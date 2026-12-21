@@ -3446,6 +3446,7 @@ namespace PSXRacing.City
                         // held at the run's end on a strip wider than it. One column for every corner drew each texel
                         // row as a bar across the strip.
                         float gU0 = texH.bandLo + 0.25f, gUSpan = texH.bandHi - texH.bandLo + 0.5f, gUk = texH.W > 0.1f ? texH.texW / texH.W : 0f;
+                        if (LineFixOn) { float lfH = 0f, lfL = 0f; LfBand(texH.bandLo, texH.bandHi, texH.texW, ref lfH, ref lfL); gU0 = lfL * texH.texW; gUSpan = Mathf.Max(0f, (lfH - lfL) * texH.texW); }   // (LINEFIX)
                         var nHv = new Vector2(-tHv.y, tHv.x); float sgnHv = Vector2.Dot(smp.inner - smp.outer, nHv) >= 0f ? 1f : -1f;
                         float Gu(Vector3 p) => (gU0 + Mathf.Clamp(sgnHv * ((p.x + orgHv.x - oHv.x) * nHv.x + (p.z + orgHv.z - oHv.y) * nHv.y) * gUk, 0f, gUSpan)) / texH.texW;
                         void GoreQuad(bool conc, Vector3 a, Vector3 b, Vector3 c, Vector3 d, float la, float lb, float arcA, float arcB)
@@ -4349,6 +4350,7 @@ namespace PSXRacing.City
                 // (a crossing of a divided road's median) is part of the
                 // intersection: plain pavement, no centre or edge line
                 float g0 = (tex.bandLo + 0.25f) / tw, g1 = (tex.bandHi + 0.75f) / tw;
+                LfBand(tex.bandLo, tex.bandHi, tw, ref g1, ref g0);   // (LINEFIX) clear of the paint beside the band
                 if (op) OpPlainQuad(A.L, B.L, B.R, A.R); else
                 bk.Quad(A.L, B.L, B.R, A.R, new Vector2(g1, v0), new Vector2(g1, v1), new Vector2(g0, v1), new Vector2(g0, v0));
                 RibbonQuads++;
@@ -4370,6 +4372,7 @@ namespace PSXRacing.City
                     float pl = (e.lmPlus != 0f || e.lmMinus != 0f ? e.lmPlus : e.width * 0.5f) + thA;
                     float PHe = lay.half;
                     float uPL = (tex.bandHi + 0.75f) / tw, uPR = (tex.bandLo + 0.25f) / tw;
+                    LfBand(tex.bandLo, tex.bandHi, tw, ref uPL, ref uPR);   // (LINEFIX)
                     float xA = latLA, xB = latLB, yA = latRA, yB = latRB;
                     int qn = 0;
                     if (kEm >= 0)
@@ -4406,6 +4409,7 @@ namespace PSXRacing.City
             {
                 // nothing of its own to paint: the shoulder's paint-free texels
                 float g0 = 0.25f / tw, g1 = (tex.x0[0] - 0.25f) / tw;
+                LfBand(0, tex.x0[0] - 1, tw, ref g1, ref g0);   // (LINEFIX)
                 if (op) OpPlainQuad(A.L, B.L, B.R, A.R); else
                 bk.Quad(A.L, B.L, B.R, A.R, new Vector2(g1, v0), new Vector2(g1, v1), new Vector2(g0, v1), new Vector2(g0, v0));
                 RibbonQuads++;
@@ -4416,6 +4420,7 @@ namespace PSXRacing.City
                 // an UNMARKED street (owner Q1): one quad of plain pavement,
                 // the texture's widest paint-free texels
                 float g0 = (tex.bandLo + 0.25f) / tw, g1 = (tex.bandHi + 0.75f) / tw;
+                LfBand(tex.bandLo, tex.bandHi, tw, ref g1, ref g0);   // (LINEFIX) an unmarked street: no pale line along either curb
                 if (op) OpPlainQuad(A.L, B.L, B.R, A.R); else
                 bk.Quad(A.L, B.L, B.R, A.R, new Vector2(g1, v0), new Vector2(g1, v1), new Vector2(g0, v1), new Vector2(g0, v0));
                 RibbonQuads++;
@@ -4493,14 +4498,14 @@ namespace PSXRacing.City
                         {
                         float uL, uR;
                         if (lay.isDefault) GapOf(lay, kn, prevK, out uL, out uR);
-                        else { uL = (tex.bandHi + 0.75f) / tw; uR = (tex.bandLo + 0.25f) / tw; }
+                        else { uL = (tex.bandHi + 0.75f) / tw; uR = (tex.bandLo + 0.25f) / tw; LfBand(tex.bandLo, tex.bandHi, tw, ref uL, ref uR); }
                         // (round A, 12-09, PSX_CITY_MERGEFIX_CUT) THE STEP AT A MERGE ZONE'S NOSE. The host widens by its
                         // joining lanes in a span 2 cm long, and the pavement strip beside its edge line - the shoulder's,
                         // with the rumble strip in its texels - was drawn from 3 m wide to 10 m wide across that span: a
                         // hairline of the rumble strip's light and dark texels across the joining lanes at the gore's
                         // point (the owner's join, 12-09: "a seam of white specks"). That strip takes plain pavement.
                         bool stepWide = B.s - A.s < 0.06f && A.s - B.s < 0.06f && Mathf.Abs((nB - cB) - (nA - cA)) > 0.5f && MergeCutAt(e);
-                        if (stepWide) { uL = (tex.bandHi + 0.75f) / tw; uR = (tex.bandLo + 0.25f) / tw; }
+                        if (stepWide) { uL = (tex.bandHi + 0.75f) / tw; uR = (tex.bandLo + 0.25f) / tw; LfBand(tex.bandLo, tex.bandHi, tw, ref uL, ref uR); }
                         if (JointStripsOn)
                         {
                             // (round D, CityMeshes.Joints.cs) a strip narrower than its paint-free band takes the band's
@@ -4532,6 +4537,7 @@ namespace PSXRacing.City
                         // a broken line its texture has no broken column for:
                         // the solid column's paint in 10 ft dashes, pavement between
                         float pL = (tex.bandHi + 0.75f) / tw, pR = (tex.bandLo + 0.25f) / tw;
+                        LfBand(tex.bandLo, tex.bandHi, tw, ref pL, ref pR);   // (LINEFIX) the gaps between cut dashes: no pale border
                         TrueBand(tex.W, pL, pR, 2f * PH, 0, out pL, out pR);   // (round D) the pavement between the dashes at its own scale
                         strips += StripDashed(bk, A, B, latLA, latRA, latLB, latRB, lA - PH, lB - PH, lA + PH, lB + PH, uHi, uLo, pL, pR, v0, v1, lay.synth[kn]);   // (ROADS-1C: a texture dash column PC133 drew as one strip had no side reach)
                     }
@@ -4641,6 +4647,7 @@ namespace PSXRacing.City
             else { lo = 0; hi = n > 0 ? lay.x0[0] - 1 : lay.texW - 1; }
             if (hi < lo) hi = lo;
             uL = (hi + 0.75f) / tw; uR = (lo + 0.25f) / tw;
+            LfBand(lo, hi, tw, ref uL, ref uR);   // (LINEFIX)
         }
 
         const float ColumnOverlapM = 0.002f;

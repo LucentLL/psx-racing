@@ -1,0 +1,41 @@
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    /// <summary>
+    /// LINEFIX-1221 (owner, PC133 slide 4: "I still see MANY areas that have overlapping lines, dashes, or slight gaps in
+    /// roads or road material types"). Baked into the tiles: PSX_CITY_LINEFIX=1 turns it on (default OFF: tiles identical).
+    ///
+    /// 1. GHOST LINES (census class i). A pavement strip of a ribbon is given a paint-free band of its profile texture
+    ///    [lo..hi] (texels) and mapped from lo + 0.25 to hi + 0.75. The PC build reads the paint from a MASK of that
+    ///    texture (TextureHDTool.MaskImport: 256 x 64, trilinear, mipped), so the strip's edge blends a quarter of the
+    ///    painted texel beside the band, lifted 1.5x by the shader (PSXLit, THE ROAD BASE): a pale hairline 37 % paint
+    ///    along every strip whose neighbouring column is NOT painted there - both curbs of an unmarked street (its one
+    ///    quad takes a lane's band), the gaps between cut dashes, a collapsed or junction-complex span, a curbed side.
+    ///    With the switch the band is mapped from texel centre to texel centre, held a further half texel in where the
+    ///    band has room (mip 1): no painted texel is ever in a pavement strip's filter footprint at mip 0. Only U of
+    ///    paint-free strips changes (a band 2 texels narrower at most: 1-2 % on a lane); no vertex moves; no line's own
+    ///    strip changes.
+    /// </summary>
+    public static partial class CityMeshes
+    {
+        public static bool LineFixOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX") == "1";
+        /// <summary>Pavement bands re-mapped clear of paint since the editor started (tools).</summary>
+        public static long LineFixBands;
+
+        /// <summary>The U range (uHi at the strip's L column, uLo at its R column) of the paint-free texel run
+        /// [lo..hi] of a texture <paramref name="tw"/> texels wide, clear of the painted texels on either side under
+        /// bilinear filtering. Leaves the old mapping when the switch is off.</summary>
+        static void LfBand(float lo, float hi, float tw, ref float uHi, ref float uLo)
+        {
+            if (!LineFixOn || tw <= 0f) return;
+            if (hi < lo) hi = lo;
+            float n = hi - lo + 1f;
+            float m = Mathf.Clamp((n - 1f) * 0.25f, 0f, 1f);
+            uLo = (lo + 0.5f + m) / tw;
+            uHi = (hi + 0.5f - m) / tw;
+            if (uHi < uLo) uHi = uLo = (lo + hi + 1f) * 0.5f / tw;
+            LineFixBands++;
+        }
+    }
+}
