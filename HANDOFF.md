@@ -1,3 +1,9 @@
+# LANES-3 12-21 (`lanes-1221`): lane count per chain and per road; city 9 -> 55 % within 0.5 m, junction gates still not held: switch stays OFF
+- Cause of LANES-2's new line-gate places (20 worst): 6 lane-count tapers with no room, 11 pavement-edge / line steps at joints (plan and line model continuous there; the step is in the mesh), 2 junction ramps, 1 split shift; plus the ramp capping shift and widen separately (edge moved at twice the MUTCD rate).
+- Now: one lane count per chain (no change at a 2-arm joint), one per road through a junction, the junction hold = the junction's largest trim then the edge's whole move on the MUTCD taper, short links (<60 m) take the plan end to end. Monroe Road five lanes; n1403 two lanes within 0.5 m each side.
+- Gates: identity OFF 0 of 293; city table up in every class 0-3; census b/d/h/i above OFF by 1-2 of 150; line gate 174 -> 217; drives 12/12, tours 0 errors, 0 wheels off the pavement (OFF 1).
+- Next: the kerb / walk / slab builders read the rule's widths (Edge.HalfMax, trims, the walk view), not the plan's. Hand-back: issues1220\lanes\LANES3.md.
+
 # LANES-2 12-21 (`lanes-1221`): the lane plan proven ON - city table yes, junctions and line gate no: switch stays OFF
 - Rule now: lanes dropped where the survey cannot hold them; standard cross-sections add lanes on untagged-width two-way streets (12.8 m = 4, 16.5 m = 4 + TWLTL; 9.5-12.8 m two lanes with an edge line at the lane); lane count per road through junctions; no new lane change at a plain joint (47 roads kept, Monroe Road among them: still 2 lanes on 18.5 m).
 - Gates: identity OFF vs 68d2faf6 0 of 293 tiles; city within 0.5 m 9 -> 56 % (every class 0-3 up, 4-5 same); fault census at 150 changed junctions a/b/d/h/i up (37 better, 62 worse); line gate 174 -> 260 places; n1403 two lanes but its east edge +1.10 m; drive 12/12 ok; tour 0 errors, 5 of 1,354 car samples with a wheel off the pavement.
