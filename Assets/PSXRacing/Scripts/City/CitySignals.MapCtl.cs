@@ -102,6 +102,24 @@ namespace PSXRacing.City
             return any;
         }
 
+        /// <summary>The arms by which traffic arrives at a mid-block signal: every direction must stand its line (a two-way
+        /// road with one direction's line refused would signal half its traffic - the signal is refused instead).</summary>
+        static int MidArriving(CityMap map, List<int> ns, int[] inCluster, int root)
+        {
+            int k = 0;
+            foreach (int n in ns)
+                foreach (int ei in map.nodeEdges[n])
+                {
+                    var e = map.edges[ei];
+                    if (e.a == e.b) continue;
+                    int o = e.a == n ? e.b : e.a;
+                    if (inCluster[o] == root) continue;
+                    if (e.oneway && e.a == n) continue;
+                    k++;
+                }
+            return k;
+        }
+
         public static string MapCtlReport() => !MapCtlOn ? "map controls OFF (PSX_CITY_MAPCTL)" :
             $"map controls ON: untagged signals walked 20-45 m to their junction {MC.walkedFar}; mid-block signal nodes {MC.mid} (carriageway pairs joined {MC.midPaired}, built on a one-way alone {MC.midOneWay}, refused {MC.midRefused}); not marked: a ramp, freeway, tunnel, bridge or roundabout {MC.midSkippedRoad}, the tag not at a node {MC.midNotAtNode}";
     }

@@ -683,8 +683,8 @@ namespace PSXRacing.City
                     }
                 // DOT-3 (PSX_CITY_MAPCTL=1): a mid-block signal has the road's own arms (two a node) and one approach a direction
                 bool mid = round2 && HasMid(ns);
-                if (mid && arms >= 2 && j.approaches.Count >= 1) { if (j.approaches.Count == 1) MC.midOneWay++; }
-                else if (arms < 3 || j.approaches.Count < 2)
+                if (mid && arms >= 2 && j.approaches.Count >= 1 && j.approaches.Count >= MidArriving(map, ns, inCluster, root)) { if (j.approaches.Count == 1) MC.midOneWay++; }
+                else if (mid || arms < 3 || j.approaches.Count < 2)
                 {
                     if (mid) { MC.midRefused++; if (MapCtlLog.Count < 400) MapCtlLog.Add($"n{root} ({map.nodes[root].x:0},{map.nodes[root].y:0}) [{NamesAt(map, ns)}]: {arms} arms, {j.approaches.Count} approaches:{ArmsWhyNot(map, trims, ns, inCluster, root)}"); }
                     if (round2)
