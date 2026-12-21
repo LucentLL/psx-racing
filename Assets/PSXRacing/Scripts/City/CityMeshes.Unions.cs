@@ -1592,6 +1592,8 @@ namespace PSXRacing.City
                 {
                     bool inV0 = uLeg0[k] < 1f || uLeg0[k + 1] < 1f, inV1 = uLeg1[k] < 1f || uLeg1[k + 1] < 1f;
                     if (!(full0 && inV0) && !(full1 && inV1))
+                        if (R2('J') && !deck) R2UnionPiece(uA[k], uB[k], uA[k + 1], uB[k + 1], uV[k], uV[k + 1], uEnd[k], uEnd[k + 1]);   // (RAISED 12-21)
+                        else
                         EmitUnionJersey(uA[k], uB[k], uA[k + 1], uB[k + 1], uV[k], uV[k + 1],
                                         deck ? BarrierH : Mathf.Lerp(TaperFootM, BarrierH, uEnd[k]), deck ? BarrierH : Mathf.Lerp(TaperFootM, BarrierH, uEnd[k + 1]));
                     if (vee0 && inV0) EmitUnionLegs(uA[k], uB[k], uA[k + 1], uB[k + 1], uLeg0[k], uLeg0[k + 1], uV[k], uV[k + 1], vO0, vP0, sp0 && (run.splitRail0 & 1) == 0, sp0 && (run.splitRail0 & 2) == 0);
@@ -1669,6 +1671,17 @@ namespace PSXRacing.City
                 outw.Normalize();
                 // (a full ground V has no Jersey end to cap)
                 bool fullV = end == 0 ? full0 : full1;
+                if (R2('J') && !deck && !fullV && uOut[k] && shape == DeckPairs.Median.Barrier)
+                {
+                    // (RAISED 12-21) the Jersey stops at one height and a crash cushion stands on its last metres
+                    int kb = k, st = end == 0 ? 1 : -1;
+                    while (kb + st >= 0 && kb + st <= pieces && uEnd[kb] * TaperLenM < R2CushionM - 1e-3f) kb += st;
+                    Vector3 tipM = 0.5f * (uA[k] + uB[k]), backM = 0.5f * (uA[kb] + uB[kb]);
+                    float have = Vector2.Distance(new Vector2(tipM.x, tipM.z), new Vector2(backM.x, backM.z));
+                    if (have > 0.2f) backM = Vector3.LerpUnclamped(tipM, backM, R2CushionM / have);
+                    R2Cushion(backM, tipM);
+                    continue;
+                }
                 EmitUnionEnd(map, tm, e, run, side, uA[k], uB[k], outw, deck, uV[k], end == 0 ? run.s0 : run.s1, uOut[k] && !fullV ? shape : DeckPairs.Median.Flush);
                 // (round 9) the split's two leg feet, carried on along each carriageway's edge
                 ConCtx("union-split-feet", e.index, side, -1, deck);

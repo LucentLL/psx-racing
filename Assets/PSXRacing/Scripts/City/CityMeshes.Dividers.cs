@@ -1795,7 +1795,7 @@ namespace PSXRacing.City
                             float toTip = WBeamTermM - u;
                             divP[j] = new Vector3(ed.x + ow.x * off - org.x, g, ed.z + ow.y * off - org.y);
                             divO[j] = ow;
-                            divD[j] = toTip >= WBeamDownM ? WBeamTopM : Mathf.Lerp(-0.15f, WBeamTopM, Mathf.Clamp01(toTip / WBeamDownM));
+                            divD[j] = toTip >= WBeamDownM || R2('L') ? WBeamTopM : Mathf.Lerp(-0.15f, WBeamTopM, Mathf.Clamp01(toTip / WBeamDownM));
                         }
                         for (int j = jA + 1; j <= jB; j++)
                             if (float.IsNaN(divP[j].y)) divP[j].y = 0.5f * (divP[j - 1].y + divP[j + 1].y);
@@ -1811,6 +1811,11 @@ namespace PSXRacing.City
                                 endA = j == 0 && r.x <= z.x - WBeamTermM + 1e-3f, endB = j == pieces - 1 && r.y >= z.y + WBeamTermM - 1e-3f,
                             });
                             WBeamColliderPiece(fa, fb, divO[j], divO[j + 1], ta, tb, j == 0, j == pieces - 1);
+                            if (R2('L'))   // (RAISED 12-21) a level end with its terminal head
+                            {
+                                if (j == 0 && r.x <= z.x - WBeamTermM + 1e-3f) R2Head(fa, divO[j], fa - fb, ta);
+                                if (j == pieces - 1 && r.y >= z.y + WBeamTermM - 1e-3f) R2Head(fb, divO[j + 1], fb - fa, tb);
+                            }
                             // posts at the road's chain distance inside this piece
                             float sa = Mathf.Lerp(r.x, r.y, (float)j / pieces), sb = Mathf.Lerp(r.x, r.y, (float)(j + 1) / pieces);
                             float mA = e.vOff + e.vDir * sa, mB = e.vOff + e.vDir * sb;

@@ -666,6 +666,7 @@ namespace PSXRacing.City
 
         static bool WBeamEligible(int i, int side)
         {
+            if (R2('W')) return R2BeamEligible(i, side);   // (RAISED 12-21) an approach too, up to the parapet itself
             int n = sections.Count;
             if (i < 1 || i >= n) return false;
             var f = spanFlags[i]; var sf = f[side];
@@ -682,6 +683,7 @@ namespace PSXRacing.City
         static void MarkWBeamRuns(bool again)
         {
             if (!WBeamRunsOn) return;
+            if (R2('W')) R2MarkWalls();
             int n = sections.Count;
             for (int side = -1; side <= 1; side += 2)
             {

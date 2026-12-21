@@ -480,6 +480,16 @@ namespace PSXRacing.City
                         from = -1;
                         if (partM < minPart) continue;
                         if (!turnDown || (!cut0 && !cut1)) { conRuns.Add(new ConRun { t0 = t0, t1 = t1, k0 = 1f, k1 = 1f, cut0 = cut0, cut1 = cut1 }); continue; }
+                        if (R2('J'))
+                        {
+                            // (RAISED 12-21) one height to the cut, a crash cushion before it where the part has the length
+                            float cl = Mathf.Min(R2CushionM, (cut0 && cut1 ? 0.35f : 0.6f) * partM);
+                            float ct = cl < R2CushionMinM ? 0f : cl / len, r0 = cut0 ? t0 + ct : t0, r1 = cut1 ? t1 - ct : t1;
+                            conRuns.Add(new ConRun { t0 = r0, t1 = r1, k0 = 1f, k1 = 1f, cut0 = cut0, cut1 = cut1 });
+                            if (ct > 0f && cut0) R2Cushion(Vector3.Lerp(a, b, r0), Vector3.Lerp(a, b, t0));
+                            if (ct > 0f && cut1) R2Cushion(Vector3.Lerp(a, b, r1), Vector3.Lerp(a, b, t1));
+                            continue;
+                        }
                         // turned down to the foot height over TaperLenM from each cut end
                         float rampT = Mathf.Min(TaperLenM, (cut0 && cut1 ? 0.5f : 1f) * partM) / len;
                         float kTop = Mathf.Clamp01(rampT * len / TaperLenM);
@@ -891,6 +901,28 @@ namespace PSXRacing.City
             {
                 var r = conTile[i];
                 int v = barrierBucket.v.Count;
+                if (R2('J'))
+                {
+                    // (RAISED 12-21) it keeps its height; its last metres are a crash cushion where the piece has the length
+                    bool cA = hA < r.hA, cB = hB < r.hB;
+                    float pl = Vector2.Distance(new Vector2(r.ea.x, r.ea.z), new Vector2(r.eb.x, r.eb.z)), cl = Mathf.Min(R2CushionM, (cA && cB ? 0.35f : 0.6f) * pl);
+                    float ct = cl < R2CushionMinM ? 0f : cl / pl, f0 = cA ? ct : 0f, f1 = cB ? 1f - ct : 1f;
+                    EmitBarrierCore(Vector3.Lerp(r.ea, r.eb, f0), Vector3.Lerp(r.ea, r.eb, f1), r.outw, Mathf.Lerp(r.u0, r.u1, f0), Mathf.Lerp(r.u0, r.u1, f1), r.capA || cA, r.capB || cB, r.hA, r.hB);
+                    conCovered += barrierBucket.v.Count - v;
+                    var half = Flat(r.outw) * (BarrierW * 0.5f);
+                    if (ct > 0f && cA) R2Cushion(Vector3.Lerp(r.ea, r.eb, f0) + half, r.ea + half);
+                    if (ct > 0f && cB) R2Cushion(Vector3.Lerp(r.ea, r.eb, f1) + half, r.eb + half);
+                    conEndsTurned++;
+                    if (concreteLog != null && r.log >= 0)
+                    {
+                        var e = concreteLog[r.log];
+                        if (e.stage == 2) { e.stage = 0; concreteLog[r.log] = e; e.stage = 1; }
+                        e.capA |= cA; e.capB |= cB; Vector3 la = e.a, lb = e.b; e.a = Vector3.Lerp(la, lb, f0); e.b = Vector3.Lerp(la, lb, f1);
+                        concreteLog.Add(e);
+                        var gone = concreteLog[r.log]; gone.stage = 0; concreteLog[r.log] = gone;
+                    }
+                    continue;
+                }
                 EmitBarrierCore(r.ea, r.eb, r.outw, r.u0, r.u1, r.capA, r.capB, hA, hB);
                 conCovered += barrierBucket.v.Count - v;
                 conEndsTurned++;

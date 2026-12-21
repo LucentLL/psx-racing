@@ -3710,7 +3710,7 @@ namespace PSXRacing.City
                     if (Vector2.Dot(perp, leg == 0 ? acrossOI : -acrossOI) < 0f) perp = -perp;
                     ConCtx(elev ? "nose-leg-deck" : "nose-leg-ground", n.H.index, side, -1, elev);
                     EmitRailOffLanes(map, trims, o3, apex, end, perp, perp, drop, v0 - noseLen / RoadVTile, v0, -1,
-                                     new RailRecord { edge = -1, node = -2 }, TaperFootM, RailH);
+                                     new RailRecord { edge = -1, node = -2 }, R2('N') ? RailH : TaperFootM, RailH);
                 }
             }
             // along the host's edge to its rail's restart (the gap ends one
@@ -6205,6 +6205,7 @@ namespace PSXRacing.City
             spanFlags.Clear(); flareL.Clear(); flareR.Clear(); shiftL.Clear(); shiftR.Clear(); taperL.Clear(); taperR.Clear(); wbUL.Clear(); wbUR.Clear(); wbDL.Clear(); wbDR.Clear();
             for (int k = 0; k < n; k++) { spanFlags.Add(default); flareL.Add(0f); flareR.Add(0f); shiftL.Add(0f); shiftR.Add(0f); taperL.Add(1f); taperR.Add(1f); wbUL.Add(float.NaN); wbUR.Add(float.NaN); wbDL.Add(float.NaN); wbDR.Add(float.NaN); }
             ResetWBeamRuns(n);   // the bridges pass: which grounded rails are W-beam
+            R2Reset(e, n);       // (RAISED 12-21) which stay a wall, and the level ends (CityMeshes.Raised2.cs)
             dropCache.Clear();
 
             // the window of sections within FlagReachM of the tile
@@ -6681,6 +6682,19 @@ namespace PSXRacing.City
                     // the bridges pass: a W-beam run's end is a W-beam's - its
                     // terminal on the open roadside, or turned down inside the run
                     if (how != EndConnect && PlanWBeamRunEnd(side, k, dir, how == EndWBeam, mineEnd ? tm : null)) continue;
+                    if (Raised2On)
+                    {
+                        // (RAISED 12-21) a wall keeps its height to its end; does it stand over a drop there?
+                        bool r2Over = false;
+                        for (int j = k; j >= 0 && j < n && !r2Over; j -= dir)
+                        {
+                            if (Mathf.Abs(sections[j].s - sections[k].s) >= TaperLenM) break;
+                            int spb = dir > 0 ? j : j + 1;
+                            if (spb < 1 || spb >= n || KindAt(spb) != KindRail) break;
+                            r2Over = spanFlags[spb].elev || spanFlags[spb][side].retain;
+                        }
+                        if (R2PlanWallEnd(side, k, dir, how, room, r2Over, mineEnd ? tm : null)) continue;
+                    }
                     if (how == EndGoreStart)
                     {
                         // (round 11) the run's own first TaperLenM sloped up from a curb (no drop exception:
@@ -6775,6 +6789,7 @@ namespace PSXRacing.City
             // parapet's end sloped down with the beam bolted along it
             MarkWBeamRuns(true);
             DeckShortWBeamRuns(map, trims, e, true);
+            if (R2('W')) R2HandOvers(w0, w1); else   // (RAISED 12-21) nothing sloped: the beam laps the wall
             WBeamHandOvers(w0, w1);
 
             // Run ends, caps and flares, by KIND of barrier: a rail, a
@@ -6869,6 +6884,8 @@ namespace PSXRacing.City
                     if (ending == KindMedian && otherSpan >= 1 && otherSpan < n && spanFlags[otherSpan][side].union
                         && R9KeepJerseyEnd(map, trims, e, side, sections[otherSpan - 1].s, sections[otherSpan].s, sections[k].s))
                         continue;
+                    // (RAISED 12-21) ...it keeps its height, and a crash cushion stands before it
+                    if (ending == KindMedian && R2('J')) { R2MarkEnd(side, k, lineL ? 1 : -1, KindMedian); continue; }
                     if (ending == KindMedian)
                     {
                         var taper = side < 0 ? taperL : taperR;
@@ -7257,6 +7274,7 @@ namespace PSXRacing.City
                 // by W-beam on posts, as a real fill is - not by a parapet
                 float outAm = flare[i - 1] + Mathf.Max(shift[i - 1], VertexRailOut(e, A, side, tm.origin) + shyA),
                       outBm = flare[i] + Mathf.Max(shift[i], VertexRailOut(e, B, side, tm.origin) + shyB);
+                if (R2('W')) EmitGuardRun(map, trims, tm, e, i, side, outAm, outBm); else   // (RAISED 12-21)
                 EmitWBeamRun(tm, e, i, side, outAm, outBm);
                 ConNote(ConKind.WBeam, "w-beam-run", eA, eB, 0.15f, WBeamTopM, WBeamTopM);
                 tm.railMetres += len;
@@ -7286,10 +7304,14 @@ namespace PSXRacing.City
                 // stands inside the standard offset from the OTHER road's edge line (its own is RailShyOut's)
                 if (MergeWallNear(map, e, side, A.s, B.s, rA, rB, tm.origin, armPieces, overArm)) overArm = true;
                 int pieces = overArm ? armPieces : shortOver ? OverhangSamples - 1 : 1;
+                bool r2Any = R2EndCut(side, i, out float r2T0, out float r2T1, out bool r2CutA, out bool r2CutB);   // (RAISED 12-21) its last metres are a cushion
                 for (int q = 0; q < pieces; q++)
                 {
                     if (overArm && railOverArm[q]) continue;
                     float t0 = (float)q / pieces, t1 = (float)(q + 1) / pieces;
+                    if (!r2Any || t1 <= r2T0 || t0 >= r2T1) continue;
+                    bool r2EndA = r2CutA && t0 <= r2T0, r2EndB = r2CutB && t1 >= r2T1;
+                    if (r2EndA) t0 = r2T0; if (r2EndB) t1 = r2T1;
                     var a = Vector3.Lerp(rA, rB, t0); var b = Vector3.Lerp(rA, rB, t1);
                     var ia = Vector2.Lerp(-outA, -outB, t0).normalized; var ib = Vector2.Lerp(-outA, -outB, t1).normalized;
                     float ovA = pieces == 1 ? RailOverhangM : OverhangAtT(t0), ovB = pieces == 1 ? RailOverhangM : OverhangAtT(t1);
@@ -7304,6 +7326,7 @@ namespace PSXRacing.City
                         if (q == pieces - 1 && i == sections.Count - 1) capB = true;
                     }
                     float tpA = Mathf.Lerp(taper[i - 1], taper[i], t0), tpB = Mathf.Lerp(taper[i - 1], taper[i], t1);
+                    if (r2EndA) capA = true; if (r2EndB) capB = true;
                     ConCtx(f.elev ? "side-rail-deck" : sf.retain ? "side-rail-retain" : "side-rail-ground", e.index, side, -1, f.elev);
                     conHold = sf.retain;   // on a retaining face: it guards an ungraded drop whatever the graded ground reads
                     EmitRail(a, b, ia, ib, drop, capA, capB,
@@ -7318,10 +7341,11 @@ namespace PSXRacing.City
                         a = a + tm.origin, b = b + tm.origin, inA = ia, inB = ib, overhang = Mathf.Min(ovA, ovB),
                     });
                 }
+                if (Raised2On) R2SpanCushion(side, i, 0f);
                 tm.railMetres += len;
             }
             // THE W-BEAM LEAD-IN (leftover item 2) over this span, if one reaches it
-            if (!f.elev)
+            if (!f.elev || R2('L'))   // (RAISED 12-21: it laps the parapet's face on the deck too)
                 for (int dir = -1; dir <= 1; dir += 2)
                 {
                     var wbu = WbList(side, dir);
@@ -7379,6 +7403,14 @@ namespace PSXRacing.City
             if (sf.median)
             {
                 ConCtx("side-median", e.index, side, -1, f.elev);
+                if (R2('J'))
+                {
+                    // (RAISED 12-21) one height to its end, and a crash cushion there
+                    if (R2EndCut(side, i, out float m0, out float m1, out bool mA, out bool mB))
+                        EmitBarrier(Vector3.Lerp(eA, eB, m0), Vector3.Lerp(eA, eB, m1), outA, Mathf.Lerp(v0, v1, m0), Mathf.Lerp(v0, v1, m1), sf.capStart || mA, sf.capEnd || mB);
+                    R2SpanCushion(side, i, 0.5f * BarrierW);
+                }
+                else
                 EmitBarrier(eA, eB, outA, v0, v1, sf.capStart, sf.capEnd,
                             Mathf.Lerp(TaperFootM, BarrierH, taper[i - 1]), Mathf.Lerp(TaperFootM, BarrierH, taper[i]));
                 tm.medianJerseyM += Vector2.Distance(new Vector2(eA.x, eA.z), new Vector2(eB.x, eB.z));
@@ -9420,6 +9452,7 @@ namespace PSXRacing.City
         /// WBeamTopM, then turned down into the ground over the last WBeamDownM.</summary>
         static float WBeamTop(float u)
         {
+            if (R2('L')) return WBeamTopM;   // (RAISED 12-21) level to its terminal head
             float t = (u - (WBeamLenM - WBeamDownM)) / WBeamDownM;
             return t <= 0f ? WBeamTopM : Mathf.Lerp(WBeamTopM, -0.15f, Mathf.Clamp01(t));
         }
@@ -9435,7 +9468,8 @@ namespace PSXRacing.City
         /// </summary>
         static void EmitWBeam(TileMeshes tm, Section A, Section B, int side, float uA, float uB, bool allCaps)
         {
-            float u0 = Mathf.Max(0f, Mathf.Min(uA, uB)), u1 = Mathf.Min(WBeamLenM, Mathf.Max(uA, uB));
+            bool lv = R2('L');   // (RAISED 12-21) lapped along the wall it is bolted to (u below 0), level, a head at its end
+            float u0 = Mathf.Max(lv ? -R2LapM : 0f, Mathf.Min(uA, uB)), u1 = Mathf.Min(WBeamLenM, Mathf.Max(uA, uB));
             if (u1 - u0 < 0.01f || Mathf.Abs(uB - uA) < 1e-4f) return;
             Vector3 eA = A.Edge(side), eB = B.Edge(side);
             Vector2 oA = A.Out(side), oB = B.Out(side);
@@ -9446,6 +9480,7 @@ namespace PSXRacing.City
                 outw = Vector2.Lerp(oA, oB, t).normalized;
                 yEdge = ed.y;
                 float o = WBeamOut(u) - (RailW + WBeamInsetM);
+                if (u < -(R2LapM - 0.6f)) o += 0.08f * Mathf.Clamp01((-u - (R2LapM - 0.6f)) / 0.6f);
                 front = ed + new Vector3(outw.x, 0f, outw.y) * o;
             }
             // pieces: at most WBeamStepM, split where the transition ends and
@@ -9454,6 +9489,7 @@ namespace PSXRacing.City
             int pieces = Mathf.Max(1, Mathf.CeilToInt((u1 - u0) / WBeamStepM));
             for (int q = 1; q < pieces; q++) us.Add(Mathf.Lerp(u0, u1, (float)q / pieces));
             foreach (float brk in WBeamBreaks) if (brk > u0 + 0.01f && brk < u1 - 0.01f) us.Add(brk);
+            if (lv && u0 < 0f) { if (u1 > 0.01f) us.Add(0f); if (u1 > -(R2LapM - 0.6f) + 0.01f && u0 < -(R2LapM - 0.6f) - 0.01f) us.Add(-(R2LapM - 0.6f)); }
             us.Sort();
             for (int q = 1; q < us.Count; q++)
             {
@@ -9466,8 +9502,9 @@ namespace PSXRacing.City
                 {
                     a = fa, b = fb, outA = na, outB = nb,
                     botA = ta - WBeamDepthM, topA = ta, botB = tb - WBeamDepthM, topB = tb,
-                    endA = uPrev <= 0.01f, endB = uNext >= WBeamLenM - 0.01f,
+                    endA = !lv && uPrev <= 0.01f, endB = uNext >= WBeamLenM - 0.01f,
                 });
+                if (lv && uNext >= WBeamLenM - 0.01f) R2Head(fb, nb, fb - fa, tb);
                 // the collider: the drawn beam itself (CityPoles.EmitWBeam) -
                 // its face, back, top, underside and two ends - and nothing
                 // the eye cannot see (INVISIBLE COLLIDERS, 2026-10-04: it was
@@ -9490,24 +9527,26 @@ namespace PSXRacing.City
                 // its terminal): an inner end stood proud at the flare's kinks, square to a car
                 // along the edge line. Round 4: on the divider corridors only (allCaps false:
                 // I-485 / NC 16 with PSX_CITY_DIVIDERS on) - every other road keeps main's caps
-                if (uPrev <= 0.01f || allCaps)
+                if (!lv && (uPrev <= 0.01f || allCaps))
                     bk.Face(new Vector3(fa.x, lowA, fa.z), new Vector3(fa.x, ta, fa.z), new Vector3(baA.x, ta, baA.z), new Vector3(baA.x, lowA, baA.z),
                             -along, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
-                if (uNext >= WBeamLenM - 0.01f || allCaps)
+                if (uNext >= WBeamLenM - 0.01f || (allCaps && !lv))
                     bk.Face(new Vector3(fb.x, lowB, fb.z), new Vector3(fb.x, tb, fb.z), new Vector3(baB.x, tb, baB.z), new Vector3(baB.x, lowB, baB.z),
                             along, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
             }
             // posts, at their stations from the parapet end (one span owns
             // each: (u0, u1]); none inside the concrete's taller half
+            // (RAISED 12-21) a lead-in shrunk to a short roadside keeps its posts' spacing
+            int every = lv ? Mathf.Max(1, Mathf.RoundToInt(Mathf.Abs(uB - uA) / Mathf.Max(0.05f, Vector2.Distance(new Vector2(eA.x, eA.z), new Vector2(eB.x, eB.z))))) : 1;
             for (int m = Mathf.FloorToInt(u0 / WBeamPostM) + 1; m * WBeamPostM <= u1 + 1e-4f; m++)
             {
                 float u = m * WBeamPostM;
-                if (u < 0.5f * TaperLenM || WBeamTop(u) < 0.35f) continue;
+                if (lv ? u < 0.3f || m % every != 0 : u < 0.5f * TaperLenM || WBeamTop(u) < 0.35f) continue;
                 At(u, out var fp, out var np, out float yp);
                 tm.wbeamPosts.Add(new WBeamPost { at = fp, outward = np, top = yp + WBeamTop(u) - 0.03f });
             }
             // the bridges pass: the terminal's object marker (OM-3) before its turned-down end
-            if (BridgeDetailOn)
+            if (BridgeDetailOn && !lv)
             {
                 float um = WBeamLenM - WBeamDownM - 0.4f;
                 if (um >= u0 && um < u1)

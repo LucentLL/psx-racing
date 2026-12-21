@@ -730,6 +730,13 @@ namespace PSXRacing.City
                                  float noseLen, float v0, bool elev, int edge, int side)
         {
             var bk = barrierBucket;
+            // (RAISED 12-21) one height, and a crash cushion on the first metres of the V where it has the length
+            var r2Tip = apex; bool r2Nose = R2('N'), r2Cush = r2Nose && noseLen >= R2CushionMinM + 1.5f;
+            if (r2Cush)
+            {
+                float cl = Mathf.Min(R2CushionM, noseLen - 1.5f);
+                apex = Vector3.Lerp(apex, 0.5f * (vOut + vIn), cl / noseLen);
+            }
             // each face's line runs from the apex to a corner of the nose; the face stands a rail's width toward the
             // lanes its corner sits beside (where a parapet's traffic face stands off its own line)
             Vector3 a0 = default, b0 = default, a1 = default, b1 = default;
@@ -747,7 +754,8 @@ namespace PSXRacing.City
                 if (leg == 0) { a0 = apex + off; b0 = end + off; } else { a1 = apex + off; b1 = end + off; }
             }
             int conV = bk.v.Count;
-            Vector3 lowA = Vector3.up * TaperFootM, lowB = Vector3.up * RailH, foot = Vector3.down * KerbFaceM;
+            Vector3 lowA = Vector3.up * (r2Nose ? RailH : TaperFootM), lowB = Vector3.up * RailH, foot = Vector3.down * KerbFaceM;
+            if (r2Cush) { R2NoseCushions++; R2Cushion(apex, r2Tip); }
             float va = v0 - noseLen / RoadVTile, vb = v0;
             var mid = 0.5f * (b0 + b1);
             // the two faces, each facing away from the wedge's middle
