@@ -282,13 +282,12 @@ namespace PSXRacing.EditorTools
                 SetHDNormal(mat, null);
                 EditorUtility.SetDirty(mat);
             }
-            var sand = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + MeshPrefix + "Sand.mat");
-            if (sand != null)
+            foreach (var sandKey in new[] { "Sand", "SandOcean" })
             {
+                var sand = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + MeshPrefix + sandKey + ".mat");
+                if (sand == null) continue;
                 sand.color = BeachSandTint;
                 BeachBlend(sand, BeachSandBlend, 1f / 7.3f, 23f, 0.34f);
-                // PSX/Lit _Shore 2: the ocean beach at its real slope, wet by the surf's own waves (PSXSurf.cginc)
-                if (beachShoreOn) sand.SetFloat("_Shore", 2f);
                 SetHDNormal(sand, null);
                 EditorUtility.SetDirty(sand);
             }

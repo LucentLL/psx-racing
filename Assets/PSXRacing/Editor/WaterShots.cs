@@ -73,7 +73,7 @@ namespace PSXRacing.EditorTools
                         else if (set == "drive") DriveCharlotte();
                         else if (set == "seastrip") SeaStrip();
                         else if (set == "rivertest") RiverHeadings();
-                        else if (set == "compile") CompileCheck();
+                        else if (set == "compile") { CompileCheck(); W1221Flush(); }
                         // water-1221 (WaterShots.W1221.cs)
                         else if (set == "w1221phys") W1221Phys();
                         else if (set == "w1221seamats") PSXRacingBuilder.RemakeSeaMaterials();

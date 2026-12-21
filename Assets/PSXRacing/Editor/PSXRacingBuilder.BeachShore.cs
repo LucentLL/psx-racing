@@ -33,6 +33,7 @@ namespace PSXRacing.EditorTools
 
         static void BeachPrepareShore(bool[] ocean, int C, int R, float cell)
         {
+            surfX0 = 1f; surfX1 = 0f;   // (no span yet: BeachSurfOwns works it out when the sea is laid)
             if (track.id != "EmeraldIsle" || !BeachShoreWanted || !(track.stageWaterY > 0f)) return;
             int N = C * R, wet = 0;
             var land = new bool[N];
@@ -87,6 +88,27 @@ namespace PSXRacing.EditorTools
             float k = s >= 0f ? 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ShoreBlendA, ShoreBlendB, s))
                               : 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(ShoreDeepA, ShoreDeepB, -s));
             return Mathf.Lerp(h, track.stageWaterY + ShoreProfile(s), k);
+        }
+
+        /// <summary>The near ground's materials for one chunk: where it holds the ocean beach, that beach's own sand (PSX/Lit
+        /// _Shore 2, wet by the surf). The sound's sand is the same height over the water and lies still: it keeps the
+        /// old sand.</summary>
+        static Material[] BeachChunkMats(Material[] mats, float ox, float oz, float size)
+        {
+            if (!beachShoreOn || mats.Length < 2) return mats;
+            bool ocean = false;
+            for (int j = 0; j <= 8 && !ocean; j++)
+                for (int i = 0; i <= 8 && !ocean; i++)
+                {
+                    float s = BeachShoreAt(ox + size * i / 8f, oz + size * j / 8f);
+                    ocean = s > -160f && s < BeachSandToM + 6f && BeachFieldAt(beachSoundD, ox + size * i / 8f, oz + size * j / 8f) > 60f;
+                }
+            if (!ocean) return mats;
+            var m = MakeMat(MeshPrefix + "SandOcean", theme.sand, affine: 0f);
+            m.SetFloat("_Shore", 2f);
+            m.SetFloat("_ShoreY", track.stageWaterY);
+            var a = (Material[])mats.Clone(); a[1] = m;
+            return a;
         }
 
         // ---- the strip ----

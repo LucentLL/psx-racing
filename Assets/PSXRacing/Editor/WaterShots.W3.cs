@@ -65,11 +65,14 @@ namespace PSXRacing.EditorTools
             CarReflections.CaptureNow(car.transform, cam);
             ChaseCamera.SteadyPose(ChaseCamera.View.Chase, 16f / 9f, 0f, ChaseCamera.DefaultSpeedFullMps, car.transform, ChaseCamera.FrameOf(car), default,
                                    out Vector3 eye, out Quaternion look, out float fov, out float shift);
-            W3Shot(cam, $"{name}_chase_{hour.ToLowerInvariant()}_{variant}", eye, look, fov, shift, car, globals, sun, path, def, world, "CHASE (the game's rig at rest), " + what);
-            if (!driver) return;
+            // no car in the picture unless its HD sheet is here (PSX_W3_CAR=1): the low-poly one is not what he drives
             var rs = car.GetComponentsInChildren<Renderer>(true);
             var was = new bool[rs.Length];
-            for (int k = 0; k < rs.Length; k++) { was[k] = rs[k].forceRenderingOff; rs[k].forceRenderingOff = true; }
+            bool show = Env("PSX_W3_CAR", "0") == "1";
+            for (int k = 0; k < rs.Length; k++) { was[k] = rs[k].forceRenderingOff; if (!show) rs[k].forceRenderingOff = true; }
+            W3Shot(cam, $"{name}_chase_{hour.ToLowerInvariant()}_{variant}", eye, look, fov, shift, car, globals, sun, path, def, world, "CHASE CAMERA (the game's rig at rest" + (show ? "" : ", the car hidden") + "), " + what);
+            if (!driver) { for (int k = 0; k < rs.Length; k++) rs[k].forceRenderingOff = was[k]; return; }
+            for (int k = 0; k < rs.Length; k++) rs[k].forceRenderingOff = true;
             Vector3 e = car.transform.position + Vector3.up * (DriverEyeM - 0.35f) - car.transform.right * 0.35f;
             Vector3 flat = car.transform.forward; flat.y = 0f;
             var q = Quaternion.LookRotation(Quaternion.Euler(0f, yaw, 0f) * flat.normalized) * Quaternion.Euler(-pitch, 0f, 0f);

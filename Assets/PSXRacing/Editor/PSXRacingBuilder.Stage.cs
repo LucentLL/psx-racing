@@ -3754,7 +3754,7 @@ namespace PSXRacing.EditorTools
                 if (mesh == null) return;
                 nearVerts += mesh.vertexCount;
                 var go = ChunkGO(root.transform, "GroundN_" + cx + "_" + cz, mesh,
-                                 mesh.subMeshCount > 1 ? nearMats : new[] { nearMat },
+                                 mesh.subMeshCount > 1 ? BeachChunkMats(nearMats, ox, oz, NearChunk) : new[] { nearMat },
                                  ox, oz, "StageGroundN_" + cx + "_" + cz);
                 // On a mountain, 120 m of collider is generous — anything
                 // further from the road is a slope you hit on the way there.
