@@ -269,7 +269,9 @@ namespace PSXRacing.City
             {
                 var fv = new List<FanCorner>(r.fillVerts.Count);
                 for (int i = 1; i < r.fillVerts.Count; i++) fv.Add(new FanCorner { pos = W(r.fillVerts[i], r.fillY[i]) });
-                EmitCutFan(tm, js.ownerNode, bk, fv, W(r.fillVerts[0], r.fillY[0]), rsNoSteiner, r.tris, out _, out _);
+                cutWeld = js.survey;   // (PATCH-2) a survey patch's sheet is welded at its cuts
+                try { EmitCutFan(tm, js.ownerNode, bk, fv, W(r.fillVerts[0], r.fillY[0]), rsNoSteiner, r.tris, out _, out _); }
+                finally { cutWeld = false; weldPieces.Clear(); }
                 ReleaseStrips();
             }
             else
