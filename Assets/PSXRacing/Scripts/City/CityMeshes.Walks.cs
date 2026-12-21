@@ -745,8 +745,8 @@ namespace PSXRacing.City
                         int node = k == 0 ? e.a : e.b;
                         if (!WalkEndKeeps(map, trims, e, node, side, pw)) continue;
                     }
-                    float w = WalkClear(map, trims, pw, outw, ed.y + CurbH, Cs3WalkW(map, e));   // (curbs 3) a roll curb alone is CurbOnlyW
-                    if (w < Cs3WalkMin(map, e) || WalkOnPavement(map, trims, pw, outw, w, ed.y, e.index)) continue;
+                    float w = WalkClear(map, trims, pw, outw, ed.y + CurbH, SurveyWalkW(map, e, side, Cs3WalkW(map, e)));   // (curbs 3) a roll curb alone is CurbOnlyW; (truth-1220) the survey's width
+                    if (w < SurveyWalkMin(map, e, side, Cs3WalkMin(map, e)) || WalkOnPavement(map, trims, pw, outw, w, ed.y, e.index)) continue;
                     arr[k] = w;
                 }
                 // and between the sections: a span whose walk would lie on
