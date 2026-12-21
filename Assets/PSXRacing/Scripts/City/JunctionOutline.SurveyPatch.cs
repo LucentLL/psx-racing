@@ -97,6 +97,34 @@ namespace PSXRacing.City
                 }
             }
         }
+        /// <summary>THE STOP BARS ON THE PATCH: CitySignals lays each signal / STOP approach's bar at the road's height 3 cm
+        /// up; on the patch (whose height is the junction's own surface) a bar can lie under the pavement. Each bar of a
+        /// patched node that stands inside the patch is drawn again on the patch itself, at its own place and size
+        /// (a.at, inL..inR across, BarM 0.45 m along, white), cut into the sheet; CitySignals is not edited.</summary>
+        public static int SpBars;
+        static void SpStopBars(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
+        {
+            var rule = trims.control ?? trims; int n = js.ownerNode;
+            foreach (var j in CitySignals.All(map, rule))
+            {
+                if (j.approaches == null) continue;
+                foreach (var a in j.approaches)
+                {
+                    if (a.node != n || (!j.signal && a.ctl != 2) || !js.rowOf.TryGetValue(a.edge, out float row)) continue;
+                    var e = map.edges[a.edge]; float d = e.a == n ? a.sStop : e.length - a.sStop;
+                    if (d >= row) continue;   // on its ribbon: drawn there
+                    RsPaintU(e, false, out int slot, out float uR, out float uL);
+                    var r = a.Right; var nl = new Vector2(-r.y, r.x).normalized;
+                    var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip();
+                    st.half = 0.225f; st.slot = slot; st.uR = uR; st.uL = uL;
+                    var p0 = a.at + r * a.inL; var p1 = a.at + r * a.inR;
+                    var q0 = new Vector2(p0.x - origin.x, p0.y - origin.z); var q1 = new Vector2(p1.x - origin.x, p1.y - origin.z);
+                    st.c.Add(q0); st.c.Add(q1); st.n.Add(nl); st.n.Add(nl); st.v.Add(0f); st.v.Add(0f); st.paint.Add(true);
+                    st.x0 = Mathf.Min(q0.x, q1.x) - 0.5f; st.x1 = Mathf.Max(q0.x, q1.x) + 0.5f; st.z0 = Mathf.Min(q0.y, q1.y) - 0.5f; st.z1 = Mathf.Max(q0.y, q1.y) + 0.5f;
+                    throughStrips.Add(st); SpBars++;
+                }
+            }
+        }
         static Trims spCapFor; static readonly Dictionary<long, float> spCap = new Dictionary<long, float>();
         public static int SpCapped, SpCapRelaxed, SpJogs; public static float SpJogMax;
         static void SpCapPut(CityMap.Edge e, bool atA, float d) { if (d < 0f || d > 60f) return; long key = ((long)e.index << 1) | (atA ? 0L : 1L); if (!spCap.TryGetValue(key, out float o) || d < o) spCap[key] = d; }

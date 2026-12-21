@@ -239,7 +239,7 @@ namespace PSXRacing.City
             // (ROADS-2) a rule junction: the through road's lines as the old fan carried them (ThroughLines: the edge
             // line stops at a side road's mouth and runs on along the kerb side, the lane lines keep their phase), cut
             // into the outline's fill below
-            if (js.survey) { SpThroughLines(map, trims, js.ownerNode, tm.origin); SpCarryLines(map, trims, js, tm.origin); SpEdgeLines(map, js, tm.origin); SpGlyphs(map, trims, js, tm.origin); na = 0; }   // (PATCH-1)
+            if (js.survey) { SpThroughLines(map, trims, js.ownerNode, tm.origin); SpCarryLines(map, trims, js, tm.origin); SpEdgeLines(map, js, tm.origin); SpGlyphs(map, trims, js, tm.origin); SpStopBars(map, trims, js, tm.origin); na = 0; }   // (PATCH-1)
             else if (js.rule) { ThroughLines(map, trims, js.ownerNode, tm.origin, false); na = 0; }
             for (int i = 0; i < na && na >= 2; i++)
             {
