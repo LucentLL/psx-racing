@@ -30,7 +30,7 @@ namespace PSXRacing.City
         static byte[] slFrom, slTo; static float[] slS0; static int[] slN, slOff;
         static short[] slL, slR, slSh;
         static int slEdges = -1; static bool slTried;
-        const float SlStep = 10f, SlMaxWiden = 6f, SlDs = 2f;   // the profiles' step: 2 m (the plan's eases are 1 in 15 and flatter)
+        const float SlMinShoulder = 0.15f, SlStep = 10f, SlMaxWiden = 6f, SlDs = 2f;   // the profiles' step: 2 m (the plan's eases are 1 in 15 and flatter)
         const short SlUnknown = short.MinValue;
 
         static bool LanePlanLoaded(CityMap map)
@@ -194,7 +194,7 @@ namespace PSXRacing.City
                         if (float.IsNaN(target)) { prof[i] = 0f; continue; }
                         float cM = cMa[i], cP = cPa[i], lM = lMa[i], lP = lPa[i];
                         float cur = side == 0 ? cP : cM, band = side == 0 ? lP - e.shl : lM - e.shr;
-                        float w = target - cur, floor = band - cur;
+                        float w = target - cur, floor = band + SlMinShoulder - cur;   // the edge line (0 - 0.12 m inside the lane) keeps pavement beside it
                         if (w < floor) { w = floor; SlFloored++; }
                         prof[i] = Mathf.Min(w, SlMaxWiden);
                         any |= Mathf.Abs(prof[i]) > 0.005f;
