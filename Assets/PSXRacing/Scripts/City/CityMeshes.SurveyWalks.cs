@@ -36,7 +36,7 @@ namespace PSXRacing.City
     //  why (likely the verge's grading of the land the fan drapes onto). So the switch stays OFF.
     public static partial class CityMeshes
     {
-        public static bool SurveyWalksOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYWALKS") == "1";
+        public static bool SurveyWalksOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYWALKS") != "0";   // (INTEG-1221) ON for the bake; PSX_CITY_SURVEYWALKS=0: today's walks
 
         /// <summary>Per edge side (index 0 = side +1, 1 = side -1): -1 unknown, 0 no walk run, 1 a walk run.</summary>
         static sbyte[,] swSide;
@@ -59,71 +59,40 @@ namespace PSXRacing.City
             public static void Reset() { squareEnds = curbCorners = 0; }
         }
 
-        /// <summary>Loads Resources/county_walks.bytes once (false when it is missing or written for another map).</summary>
+        /// <summary>(INTEG-1221) Loads the WALK PLAN, Resources/charlotte_walkplan.bytes ("PWPL" v1: the walk builder's
+        /// decisions per map edge side and 10 m sample, written by tools/city/walk_plan.py from the county's road sides;
+        /// no county geometry), once. Missing: the switch does nothing (one warning). The county's own files are never read
+        /// by the game.</summary>
         static bool SurveyLoaded(CityMap map)
         {
             if (swSide != null) return swEdges == map.edges.Length;
             if (swTried) return false;
             swTried = true;
-            var ta = Resources.Load<TextAsset>("county_walks");
-            if (ta == null) { Debug.LogWarning("[SurveyWalks] Resources/county_walks.bytes missing (tools/county-pavement.ps1): the survey is not used"); return false; }
+            var ta = Resources.Load<TextAsset>("charlotte_walkplan");
+            if (ta == null) { Debug.LogWarning("[SurveyWalks] Resources/charlotte_walkplan.bytes missing (tools/county-pavement.ps1 -WalkPlan): today's walks"); return false; }
             try
             {
                 using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(ta.bytes)))
                 {
-                    if (new string(r.ReadChars(4)) != "PCWK" || r.ReadInt32() != 1) throw new System.Exception("not PCWK v1");
+                    if (new string(r.ReadChars(4)) != "PWPL" || r.ReadInt32() != 1) throw new System.Exception("not PWPL v1");
                     int ne = r.ReadInt32();
                     swEdges = ne; swSide = new sbyte[ne, 2]; swWidth = new float[ne, 2];
                     swS0 = new float[ne]; swN = new ushort[ne]; swOff = new int[ne];
                     var W0 = new System.Collections.Generic.List<ushort>(1 << 19); var W1 = new System.Collections.Generic.List<ushort>(1 << 19);
-                    var d = new System.Collections.Generic.List<bool>(256); var a0 = new System.Collections.Generic.List<int>(256); var a1 = new System.Collections.Generic.List<int>(256);
-                    var widths = new System.Collections.Generic.List<int>(256);
                     for (int e = 0; e < ne; e++)
                     {
-                        int n = r.ReadUInt16(); swS0[e] = r.ReadSingle(); r.ReadSingle();
+                        int n = r.ReadUInt16(); swS0[e] = r.ReadSingle();
+                        swSide[e, 0] = r.ReadSByte(); swSide[e, 1] = r.ReadSByte();
+                        swWidth[e, 0] = r.ReadByte() * 0.1f; swWidth[e, 1] = r.ReadByte() * 0.1f;
                         swN[e] = (ushort)n; swOff[e] = W0.Count;
-                        d.Clear(); a0.Clear(); a1.Clear();
-                        for (int k = 0; k < n; k++)
-                        {
-                            d.Add(r.ReadByte() != 0);
-                            r.ReadUInt16(); r.ReadUInt16(); a0.Add(r.ReadUInt16());
-                            r.ReadUInt16(); r.ReadUInt16(); a1.Add(r.ReadUInt16());
-                        }
-                        int data = 0; foreach (bool b in d) if (b) data++;
-                        bool known = data >= 1 && data * 2 >= n;   // (round 3) a short edge too: a 20 m edge between two nodes (n7502) fell back to today's no-walk rule mid-run
-                        for (int side = 0; side < 2; side++)
-                        {
-                            var a = side == 0 ? a0 : a1;
-                            var w = new int[n];
-                            for (int k = 0; k < n; k++) w[k] = d[k] ? a[k] : -1;
-                            for (int k = 0; k < n; k++)
-                                if (w[k] < 0)
-                                    for (int j = 1; j < n; j++)
-                                    {
-                                        if (k - j >= 0 && d[k - j]) { w[k] = a[k - j]; break; }
-                                        if (k + j < n && d[k + j]) { w[k] = a[k + j]; break; }
-                                    }
-                            for (int k = 0; k < n; k++) if (w[k] < 0) w[k] = 0;
-                            var s = (int[])w.Clone();
-                            for (int k = 1; k + 1 < n; k++)
-                            {
-                                if (w[k] == 0 && w[k - 1] > 0 && w[k + 1] > 0) s[k] = (w[k - 1] + w[k + 1]) / 2;
-                                if (w[k] > 0 && w[k - 1] == 0 && w[k + 1] == 0) s[k] = 0;
-                            }
-                            if (n >= 3 && w[0] > 0 && w[1] == 0) s[0] = 0;
-                            if (n >= 3 && w[n - 1] > 0 && w[n - 2] == 0) s[n - 1] = 0;
-                            int run = 0, best = 0; widths.Clear();
-                            for (int k = 0; k < n; k++) { if (s[k] > 0) { run++; widths.Add(s[k]); best = Mathf.Max(best, run); } else run = 0; }
-                            swSide[e, side] = (sbyte)(!known ? -1 : best >= 2 || (n <= 2 && best >= 1) ? 1 : 0);
-                            if (widths.Count > 0) { widths.Sort(); swWidth[e, side] = widths[widths.Count / 2] * 0.01f; }
-                            for (int k = 0; k < n; k++) (side == 0 ? W0 : W1).Add((ushort)s[k]);
-                        }
+                        for (int k = 0; k < n; k++) { W0.Add((ushort)(r.ReadByte() * 10)); W1.Add((ushort)(r.ReadByte() * 10)); }
                     }
                     swW0 = W0.ToArray(); swW1 = W1.ToArray();
                 }
             }
-            catch (System.Exception ex) { Debug.LogWarning("[SurveyWalks] county_walks.bytes unreadable: " + ex.Message); swSide = null; swEdges = -1; return false; }
-            if (swEdges != map.edges.Length) Debug.LogWarning($"[SurveyWalks] county_walks.bytes has {swEdges} edges, the map {map.edges.Length}: the survey is not used");
+            catch (System.Exception ex) { Debug.LogWarning("[SurveyWalks] charlotte_walkplan.bytes unreadable: " + ex.Message); swSide = null; swEdges = -1; return false; }
+            if (swEdges != map.edges.Length) Debug.LogWarning($"[SurveyWalks] charlotte_walkplan.bytes has {swEdges} edges, the map {map.edges.Length}: today's walks");
+            else Debug.Log($"[SurveyWalks] walk plan loaded: {swEdges} edges, {swW0.Length} samples (PSX_CITY_SURVEYWALKS on)");
             return swEdges == map.edges.Length;
         }
 

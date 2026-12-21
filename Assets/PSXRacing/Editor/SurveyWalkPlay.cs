@@ -189,6 +189,54 @@ namespace PSXRacing.EditorTools
                         ok ? "ok  " : "FAIL", pl.id, steps, along, offRoad, air, maxKick, worst, maxClimb, hitsC.hits.Count == 0 ? "nothing" : string.Join(", ", hitsC.hits)));
                 }
             }
+            // (INTEG-1221) a city tour with traffic, the switches as built: the player carried at 50 km/h along the road
+            // graph from Uptown for PSX_SWP_TOUR seconds; exceptions and errors logged meanwhile; the traffic sampled every
+            // 5 s (cars live, cars standing within 30 m of a signal they approach, cars holding at a red)
+            if (int.TryParse(System.Environment.GetEnvironmentVariable("PSX_SWP_TOUR"), out int tourS) && tourS > 0)
+            {
+                int errs = 0, excs = 0; var firstErr = new List<string>();
+                Application.LogCallback cb = (msg, st, type) =>
+                {
+                    if (type == LogType.Exception) { excs++; if (firstErr.Count < 5) firstErr.Add("EXC " + msg); }
+                    else if (type == LogType.Error || type == LogType.Assert) { errs++; if (firstErr.Count < 5) firstErr.Add("ERR " + msg); }
+                };
+                Application.logMessageReceived += cb;
+                var map = mode.world.Map;
+                var tour = PathThrough(map, map.uptown);
+                // a longer path: chain PathThrough runs on from each end
+                for (int g = 0; g < 8 && tour.Count > 2; g++) { var more = PathThrough(map, new Vector2(tour[tour.Count - 1].x, tour[tour.Count - 1].z)); if (more.Count < 100) break; tour.AddRange(more.GetRange(70, more.Count - 70)); }
+                float t0 = Time.time, along = 0f, nextSample = 0f; var samples = new List<string>();
+                var traffic = CityTraffic.Instance;
+                var liveF = typeof(CityTraffic).GetField("live", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                while (Time.time - t0 < tourS && tour.Count > 2)
+                {
+                    yield return null;
+                    along = Mathf.Min(along + V * Time.deltaTime, tour.Count - 2);
+                    int i = (int)along; var p = Vector3.Lerp(tour[i], tour[i + 1], along - i); var tg = tour[i + 1] - tour[i]; tg.y = 0f;
+                    if (tg.sqrMagnitude > 1e-6f) car.TeleportTo(p + Vector3.up * 0.6f, Quaternion.LookRotation(tg));
+                    if (Time.time - t0 >= nextSample)
+                    {
+                        nextSample += 5f;
+                        int live = 0, atSig = 0, redHold = 0;
+                        if (traffic != null && liveF != null && liveF.GetValue(traffic) is System.Collections.IList lst)
+                            foreach (var c in lst)
+                            {
+                                var ty = c.GetType();
+                                if (!(bool)ty.GetField("active").GetValue(c)) continue;
+                                live++;
+                                float sp = (float)ty.GetField("speed").GetValue(c); byte ctl = (byte)ty.GetField("appCtl").GetValue(c); float ad = (float)ty.GetField("appDist").GetValue(c);
+                                if (sp < 0.3f && ctl == 4 && ad < 30f) atSig++;
+                                if ((int)ty.GetField("redStopKey").GetValue(c) >= 0) redHold++;
+                            }
+                        samples.Add(string.Format(inv, "t {0:0}s: traffic live {1}, standing within 30 m of a signal {2}, holding at a red {3}", Time.time - t0, live, atSig, redHold));
+                    }
+                }
+                Application.logMessageReceived -= cb;
+                L.AppendLine(string.Format(inv, "\n== TOUR {0} s with traffic ({1:0} m of road): exceptions {2}, errors {3}", tourS, along, excs, errs));
+                foreach (var s2 in samples) L.AppendLine("  " + s2);
+                foreach (var s2 in firstErr) L.AppendLine("  " + s2);
+                if (excs > 0) fails++;
+            }
             L.AppendLine(fails == 0 ? "\nSURVEY WALK DRIVE OK" : "\n" + fails + " FAILURE(S)");
             done = true;
             SurveyWalkPlay.Finish(fails == 0 ? 0 : 1);
