@@ -241,6 +241,81 @@ def main():
         kind = "gain" if lanes_of(q) > lanes_of(p) else "drop"
         stats[f"{kind} {LC.PROFILES[p][0]} -> {LC.PROFILES[q][0]} km"] += km
         dropLog.append((eis, p, q, Wm, km))
+    # (LANES-3, the line gate) THROUGH a junction: where the same named road goes straight on (the line model mitres
+    # it and tapers any lane change across the junction in the room there is), every chain of that road keeps one count:
+    # a road whose chains were decided differently, or which meets a straight-on edge outside the plan with another
+    # count, keeps its original lanes
+    chainOf = {}
+    for ci, ch in enumerate(chains):
+        for ei, _ in ch: chainOf[ei] = ci
+    parent = list(range(len(chains)))
+    def find(a):
+        while parent[a] != a: parent[a] = parent[parent[a]]; a = parent[a]
+        return a
+    def outdir(e, n):
+        pts = e["pts"]
+        if e["a"] == n: (x0_, z0_), (x1_, z1_) = pts[0], pts[min(len(pts) - 1, 1)]
+        else: (x0_, z0_), (x1_, z1_) = pts[-1], pts[max(0, len(pts) - 2)]
+        l = math.hypot(x1_ - x0_, z1_ - z0_) or 1.0
+        return (x1_ - x0_) / l, (z1_ - z0_) / l
+    outside = defaultdict(list)          # chain -> lane counts of straight-on edges outside the plan
+    for n in range(len(nodes)):
+        if deg[n] < 3: continue
+        es = nodeE[n]
+        for i in range(len(es)):
+            for j in range(i + 1, len(es)):
+                a, b2 = edges[es[i]], edges[es[j]]
+                if a["oneway"] != b2["oneway"] or a["name"] != b2["name"] or not a["name"]: continue
+                da, db = outdir(a, n), outdir(b2, n)
+                if da[0] * db[0] + da[1] * db[1] > -0.85: continue
+                ca, cb = chainOf.get(es[i]), chainOf.get(es[j])
+                mainp = lambda ci: max(((edges[ei]["prof"]) for ei, _ in chains[ci]), key=lambda pr: sum(edges[ei]["length"] for ei, _ in chains[ci] if edges[ei]["prof"] == pr))
+                if ca is not None and cb is not None and mainp(ca) != mainp(cb):
+                    # a road that changes its lanes here already (a tagged change): not one road for the count
+                    if lanes_of(a["prof"]) == lanes_of(b2["prof"]): outside[ca].append(es[j]); outside[cb].append(es[i])
+                    continue
+                if ca is not None and cb is not None: parent[find(ca)] = find(cb)
+                elif ca is not None: outside[ca].append(es[j])
+                elif cb is not None: outside[cb].append(es[i])
+    grp = defaultdict(list)
+    for ci in range(len(chains)): grp[find(ci)].append(ci)
+    kept_through = 0
+    for g, cis in grp.items():
+        counts = {lanes_of(newProf[chains[ci][0][0]]) for ci in cis}
+        changed = any(newProf[ei] != edges[ei]["prof"] for ci in cis for ei, _ in chains[ci])
+        if not changed: continue
+        if len(cis) > 1:
+            # the road's ONE count, from all its chains' steady survey (the same rule as a chain's)
+            lenBy = defaultdict(float)
+            for ci in cis:
+                for ei, _ in chains[ci]: lenBy[edges[ei]["prof"]] += edges[ei]["length"]
+            pg = max(lenBy, key=lambda k: lenBy[k])
+            wv = [d["L"] + d["R"] for ci in cis for d in CH[ci][0] if not d["jz"] and d["L"] is not None and d["R"] is not None]
+            if wv:
+                Wm = med(wv); fit = int((Wm + LANE_TOL) / REAL_LANE); qg = pg
+                if edges[chains[cis[0]][0][0]]["oneway"]:
+                    while lanes_of(qg) > max(1, fit) and qg in OW and OW[qg] > 1: qg -= 1
+                else:
+                    while lanes_of(qg) > max(2, fit) and qg in TW_DOWN: qg = TW_DOWN[qg]
+                    if len(wv) * STEP >= GAIN_RUN_M:
+                        want = 3 if Wm >= 16.5 else 2 if Wm >= 12.8 else None
+                        if want is not None and lanes_of(want) > lanes_of(qg) and not (qg == 1 and want == 2): qg = want
+                if all(not (ei in spltEdges and edges[ei]["prof"] != qg) for ci in cis for ei, _ in chains[ci]):
+                    for ci in cis:
+                        for ei, _ in chains[ci]: newProf[ei] = qg
+                    counts = {lanes_of(qg)}
+        bad = len(counts) > 1
+        for ci in cis:
+            for oe in outside.get(ci, []):
+                if lanes_of(newProf[oe]) != lanes_of(newProf[chains[ci][0][0]]) and lanes_of(edges[oe]["prof"]) == lanes_of(edges[chains[ci][0][0]]["prof"]): bad = True
+        if bad and DEBUG_EDGES & {ei for ci in cis for ei, _ in chains[ci]}:
+            print("DEBUG road kept: counts", counts, "outside", [(oe, edges[oe]["name"], edges[oe]["pname"], lanes_of(edges[oe]["prof"])) for ci in cis for oe in outside.get(ci, [])], "chains", [[ei for ei, _ in chains[ci]][:3] for ci in cis][:8])
+        if bad:
+            kept_through += 1
+            for ci in cis:
+                for ei, _ in chains[ci]: newProf[ei] = edges[ei]["prof"]
+    stats["roads kept (chains through a junction decided differently)"] = kept_through
+    dropLog = [r for r in dropLog if newProf[r[0][0]] != edges[r[0][0]]["prof"]]
     stats["chains kept (a plain joint to a road outside the plan)"] = kept_end
     stats["chains that mixed counts made one (bays gone)"] = bays_gone
     for ci, ch in enumerate(chains):
