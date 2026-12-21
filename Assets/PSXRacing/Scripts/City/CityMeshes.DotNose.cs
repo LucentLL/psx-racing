@@ -122,6 +122,7 @@ namespace PSXRacing.City
 
         static void DotNoseTri(Vector3 a, Vector3 b, Vector3 c, Vector3 o)
         {
+            if (LineFix4On && LfDotLaid(a, b, c)) return;   // (LINEFIX-4) the twin carriageway laid this piece already
             var bk = buckets[(int)SlotOf(JunctionProfile, dotNoseSurf)];
             bk.Tri(a, b, c, new Vector2((a.x + o.x) / 12f, (a.z + o.z) / 12f), new Vector2((b.x + o.x) / 12f, (b.z + o.z) / 12f), new Vector2((c.x + o.x) / 12f, (c.z + o.z) / 12f));
         }

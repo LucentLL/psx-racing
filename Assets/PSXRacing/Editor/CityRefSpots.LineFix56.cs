@@ -95,6 +95,39 @@ namespace PSXRacing.EditorTools
             Seg(a, b); Seg(b, c); Seg(c, a); y = by; return best;
         }
 
+        /// <summary>PSX_LF4_MAPS=file (place ids): what the census sees there, from above, 5 cm a pixel (map_ID_STATE.ppm, north up):
+        /// sheets by kind, paint, doubled pavement (red), raised tops (green), line ends (red cross), seams (magenta).</summary>
+        static HashSet<string> fcMapIds; static string fcMapTag = "", fcMapDir = "."; static readonly List<(float x, float z, int k)> fcMapMarks = new List<(float, float, int)>();
+        static void FcMapMark(float x, float z, int k) { fcMapMarks.Add((x, z, k)); }
+        static void FcMapOut(FcPlace pl, int N)
+        {
+            var px = new byte[N * N * 3]; float half = N * FcCell * 0.5f;
+            for (int j = 0; j < N; j++) for (int i = 0; i < N; i++)
+            {
+                int id = j * N + i, o = ((N - 1 - j) * N + i) * 3; int r = 38, g = 58, b = 34;
+                if (fcLay[id] != 0)
+                {
+                    var t = fcTris[fcTriAt[id]]; CityMeshes.RoadSlot(t.slot, out int prof, out int surf); int v = surf == 0 ? 70 : surf == 1 ? 100 : 150; r = g = b = v;
+                    if (prof == CityMeshes.JunctionProfile) { r = v - 18; b = v + 22; }
+                    if (((fcTriAt[id] * 7) & 15) < 8) { r -= 5; g -= 5; b -= 5; }
+                    if (fcPaint[id] == 1) r = g = b = 255; else if (fcPaint[id] == 2) { r = 255; g = 200; b = 0; }
+                    if (fcLay[id] == 2) { r = Mathf.Min(255, r + 70); g = g * 3 / 4; b = b * 3 / 4; }
+                }
+                if (!float.IsNaN(fcRaised[id]) && (fcLay[id] == 0 || fcRaised[id] - fcTop[id] > 0.04f)) { r = 120; g = 150; b = 110; }
+                px[o] = (byte)Mathf.Clamp(r, 0, 255); px[o + 1] = (byte)Mathf.Clamp(g, 0, 255); px[o + 2] = (byte)Mathf.Clamp(b, 0, 255);
+            }
+            void Dot(int i, int j, int r, int g, int b) { if (i < 0 || j < 0 || i >= N || j >= N) return; int o = ((N - 1 - j) * N + i) * 3; px[o] = (byte)r; px[o + 1] = (byte)g; px[o + 2] = (byte)b; }
+            foreach (var (x, z, k) in fcMapMarks)
+            {
+                int i = Mathf.FloorToInt((x + half) / FcCell), j = Mathf.FloorToInt((z + half) / FcCell);
+                if (k == 1) for (int q = -7; q <= 7; q++) { Dot(i + q, j + q, 255, 40, 40); Dot(i + q, j - q, 255, 40, 40); Dot(i + q + 1, j + q, 255, 40, 40); Dot(i + q + 1, j - q, 255, 40, 40); }
+                else for (int q = 0; q < 4; q++) Dot(i + (q & 1), j + (q >> 1), 255, 0, 255);
+            }
+            fcMapMarks.Clear();
+            var head = Encoding.ASCII.GetBytes($"P6\n{N} {N}\n255\n"); var all = new byte[head.Length + px.Length]; Buffer.BlockCopy(head, 0, all, 0, head.Length); Buffer.BlockCopy(px, 0, all, head.Length, px.Length);
+            File.WriteAllBytes(Path.Combine(fcMapDir, "map_" + pl.id + "_" + fcMapTag + ".ppm"), all);
+        }
+
         static readonly HashSet<int> fcRowSegs = new HashSet<int>(); static readonly List<LineModel.LineAt> fcRowLines = new List<LineModel.LineAt>(16);
         /// <summary>The roads at a world point (their ribbon within 1.5 m): index, arc / length, lateral / half width, ends' trims and degrees, class.</summary>
         static List<(int e, float s, float lat, float over)> FcRoadsAt(CityMap map, Vector2 w)
@@ -244,7 +277,8 @@ namespace PSXRacing.EditorTools
                 {
                     if (st == "none") break;
                     Lf4State(st);
-                    fcRows = new StringBuilder(FcRowHeader); emTiles.Clear();
+                    fcRows = new StringBuilder(FcRowHeader); emTiles.Clear(); fcMapDir = dir; fcMapTag = st; fcMapMarks.Clear();
+                    if (FcEnv("PSX_LF4_MAPS") != null) fcMapIds = new HashSet<string>(File.ReadAllLines(FcEnv("PSX_LF4_MAPS")).Select(l => l.Split('\t', ' ', ',')[0].Trim()).Where(s => s.Length > 0));
                     FcCensusOnce(st);
                     File.WriteAllText(Path.Combine(dir, "fc_rows_" + st + ".tsv"), fcRows.ToString()); fcRows = null; emTiles.Clear();
                     log.AppendLine($"census {st}: {sw.Elapsed.TotalSeconds:0} s"); File.WriteAllText(Path.Combine(dir, "lf4.txt"), log.ToString());
@@ -264,7 +298,7 @@ namespace PSXRacing.EditorTools
                             }
             }
             catch (Exception ex) { log.AppendLine("LF4 FAILED " + ex); Debug.LogException(ex); }
-            finally { CityMeshes.ProvHook = null; fcRows = null; CityAudit.LgOldJoin = false; bool f4 = Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX4") == "1"; Lf4State(on0 ? (f4 ? "NEW4" : "NEW") : "OLD"); }
+            finally { CityMeshes.ProvHook = null; fcRows = null; fcMapIds = null; CityAudit.LgOldJoin = false; bool f4 = Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX4") == "1"; Lf4State(on0 ? (f4 ? "NEW4" : "NEW") : "OLD"); }
             log.AppendLine($"done {sw.Elapsed.TotalSeconds:0} s"); File.WriteAllText(Path.Combine(dir, "lf4.txt"), log.ToString());
             if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(0);
         }
