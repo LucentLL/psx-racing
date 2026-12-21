@@ -25,7 +25,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool SurveyLanesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYLANES") == "1";
-        public static int SlDropped, SlGained, SlSkipped, SlShifted, SlSides, SlFloored; public static double SlMs;
+        public static int SlTwoSided, SlDropped, SlGained, SlSkipped, SlShifted, SlSides, SlFloored; public static double SlMs;
 
         static byte[] slFrom, slTo; static float[] slS0; static int[] slN, slOff;
         static short[] slL, slR, slSh;
@@ -69,7 +69,7 @@ namespace PSXRacing.City
         /// <summary>(1) CityMap's loader calls this after the lane fits and before LineModel.Init: the plan's lane drops.</summary>
         public static void SurveyLanesParse(CityMap map, float[] taprOff)
         {
-            SlDropped = SlGained = SlSkipped = 0;
+            SlDropped = SlGained = SlSkipped = SlTwoSided = 0;
             if (!SurveyLanesOn || map == null || map.edges == null || !LanePlanLoaded(map)) return;
             HashSet<int> changed = null;
             foreach (var e in map.edges)
@@ -95,7 +95,38 @@ namespace PSXRacing.City
                 foreach (var t in map.tapr) if (!changed.Contains(t.edge)) keep.Add(t);
                 map.tapr = keep.ToArray();
             }
-            Debug.Log($"[SurveyLanes] lanes: {SlDropped} edges take the plan's lane count ({SlGained} of them gain lanes the survey holds, the rest drop lanes it does not; {SlSkipped} left: their profile moved since the plan)");
+            // (LANES-2) a two-way street that gains or drops a lane EACH WAY meets its neighbour at a plain joint: the lane
+            // opens or ends on each direction's own outside (two TAPR records, one a side: LineModel.TwoSided), not both on
+            // one side of the road
+            if (changed != null)
+            {
+                var extra = new List<LineModel.Tapr>(); var keys = new HashSet<long>();
+                foreach (int ei in changed)
+                {
+                    var e = map.edges[ei]; if (e.oneway) continue;
+                    foreach (int node in new[] { e.a, e.b })
+                    {
+                        if (node < 0 || node >= map.nodeEdges.Length || map.nodeEdges[node].Count != 2) continue;
+                        int oi = map.nodeEdges[node][0] == ei ? map.nodeEdges[node][1] : map.nodeEdges[node][0];
+                        var o = map.edges[oi]; if (o == e || o.oneway) continue;
+                        int d = RoadProfiles.All[e.profile].lanes - RoadProfiles.All[o.profile].lanes;
+                        if (d == 0 || d % 2 != 0) continue;
+                        var w = d > 0 ? e : o; byte end = (byte)(w.a == node ? 0 : 1);
+                        if (!keys.Add(((long)w.index << 1) | end)) continue;
+                        float dw = Mathf.Abs(d) * 0.5f * RoadProfiles.LaneM;
+                        extra.Add(new LineModel.Tapr { edge = w.index, end = end, side = 0, dw = dw });
+                        extra.Add(new LineModel.Tapr { edge = w.index, end = end, side = 1, dw = dw });
+                    }
+                }
+                if (extra.Count > 0)
+                {
+                    var keep = new List<LineModel.Tapr>((map.tapr?.Length ?? 0) + extra.Count);
+                    if (map.tapr != null) foreach (var t in map.tapr) if (!keys.Contains(((long)t.edge << 1) | t.end)) keep.Add(t);
+                    keep.AddRange(extra); map.tapr = keep.ToArray();
+                    SlTwoSided = extra.Count / 2;
+                }
+            }
+            Debug.Log($"[SurveyLanes] lanes: {SlDropped} edges take the plan's lane count ({SlGained} of them gain lanes the survey holds, the rest drop lanes it does not; {SlSkipped} left: their profile moved since the plan; {SlTwoSided} joints open or end a lane on each side)");
         }
 
         /// <summary>The plan's value at arc s: knot 0 at s = 0, knots 1..n at s0 + (k - 1) * 10, knot n + 1 at the length.</summary>

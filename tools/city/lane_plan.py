@@ -213,9 +213,10 @@ def main():
 
         # ---- the shift (two-way): centre of the surveyed pavement less the base centre
         sh = [None] * len(S)
-        if twoway:
-            raw = [((d["L"] - d["R"]) * 0.5 - (bL[i] - bR[i]) * 0.5) if (d["L"] is not None and d["R"] is not None and not d["jz"]) else None for i, d in enumerate(S)]
-            raw = [r if r is not None and abs(r) <= MAX_SHIFT else None for r in raw]
+        # (LANES-2) one-way streets too, where both sides are surveyed (a twin's side is unknown already); a sample whose
+        # surveyed CENTRE lies over MAX_SHIFT off the map line is something else (the shift itself may be larger: a TAPR offset)
+        if True:
+            raw = [((d["L"] - d["R"]) * 0.5 - (bL[i] - bR[i]) * 0.5) if (d["L"] is not None and d["R"] is not None and not d["jz"] and abs(d["L"] - d["R"]) * 0.5 <= MAX_SHIFT) else None for i, d in enumerate(S)]
             for i in range(len(S)):
                 if raw[i] is None: continue
                 nb = [raw[j] for j in range(i - 2, i + 3) if 0 <= j < len(S) and raw[j] is not None]
