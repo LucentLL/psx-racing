@@ -651,6 +651,7 @@ namespace PSXRacing.EditorTools
         /// their UVs, as any span's), its plain pavement sp.pQuads quads of the plain slab's slot (world-plane UVs: no paint, no
         /// texel squeeze). The span's edges are the extreme corners of the quads that run its whole length, lines or plain.</summary>
         public static int LgOnePaveSpans, LgOnePavePlainQuads;
+        static readonly Dictionary<int, (float len, LgPiece pc)> lgDashBest = new Dictionary<int, (float, LgPiece)>();
         static void LgOnePaveSpan(CityMap map, CityMeshes.RoadTap.Span sp, int nq, int b, int pb, Vector3[] verts, Vector2[] uvs, Vector3 o, int tile, bool[] tapped,
                                   StringBuilder spotDump, Vector2 spot, float spotR)
         {
@@ -710,6 +711,7 @@ namespace PSXRacing.EditorTools
                 if (dump) spotDump.AppendLine(string.Format(LgInv, "quad\t{0}\t{1:0.00}\t{2:0.00}\tp{3}\t{4:0.000}\t{5:0.000}\tplain\t{6}", sp.edge, sp.sA, sp.sB, k,
                     LgLat(e, sp.sA, (double)o.x + verts[i].x, (double)o.z + verts[i].z), LgLat(e, sp.sA, (double)o.x + verts[i + 3].x, (double)o.z + verts[i + 3].z), full ? "full" : "part"));
             }
+            lgDashBest.Clear();
             // the painted lines
             for (int k = 0; k < nq && paintable; k++)
             {
@@ -737,6 +739,21 @@ namespace PSXRacing.EditorTools
                         pc.ax = 0.5 * (alx + arx); pc.az = 0.5 * (alz + arz); pc.bx = 0.5 * (blx + brx); pc.bz = 0.5 * (blz + brz);
                         pc.yA = o.y + 0.5f * (AL.y + AR.y); pc.yB = o.y + 0.5f * (BL.y + BR.y);
                         pc.w = wq; pc.glyph = wq > 0.5f || wA < 0.02f || wB < 0.02f;
+                        // (ROADS-1C) a DASH of the texture's broken column, cut out of the span: PC133 drew that column as one strip or
+                        // quad over the whole span and the gate read ONE piece from A to B. The same here: the span's longest dash of the
+                        // column, carried to the span's two ends (the paint is the same; only its reading was a piece a dash)
+                        if ((tex.kind[j] == LineModel.KWhiteDash || tex.kind[j] == LineModel.KYellowDash) && (tA > 1e-3f || tB < 1f - 1e-3f) && tB - tA > 1e-4f && !pc.glyph)
+                        {
+                            if (!lgDashBest.TryGetValue(j, out var bd) || tB - tA > bd.len)
+                            {
+                                double ax0 = pc.ax, az0 = pc.az, bx0 = pc.bx, bz0 = pc.bz; double k0 = -tA / (tB - tA), k1 = (1.0 - tA) / (tB - tA);
+                                var full = pc; full.sA = sp.sA; full.sB = sp.sB;
+                                full.ax = ax0 + (bx0 - ax0) * k0; full.az = az0 + (bz0 - az0) * k0; full.bx = ax0 + (bx0 - ax0) * k1; full.bz = az0 + (bz0 - az0) * k1;
+                                full.yA = pc.yA + (pc.yB - pc.yA) * (float)k0; full.yB = pc.yA + (pc.yB - pc.yA) * (float)k1;
+                                lgDashBest[j] = (tB - tA, full);
+                            }
+                            break;
+                        }
                     }
                     else
                     {
@@ -753,6 +770,11 @@ namespace PSXRacing.EditorTools
                     if (narrow) break;
                 }
                 if (dump) spotDump.AppendLine(string.Format(LgInv, "quad\t{0}\t{1:0.00}\t{2:0.00}\t{3}\t{4:0.000}\t{5:0.000}\t{6:0.0000}\t{7:0.0000}\tline", sp.edge, sA, sB, k, LgLat(e, sA, alx, alz), LgLat(e, sA, arx, arz), uL, uR));
+            }
+            foreach (var kv in lgDashBest)
+            {
+                var pc = kv.Value.pc; pc.latA = LgLat(e, pc.sA, pc.ax, pc.az); pc.latB = LgLat(e, pc.sB, pc.bx, pc.bz);
+                lgPaintQuads++; (lgPieces[sp.edge] ??= new List<LgPiece>(32)).Add(pc);
             }
             if (any)
             {
