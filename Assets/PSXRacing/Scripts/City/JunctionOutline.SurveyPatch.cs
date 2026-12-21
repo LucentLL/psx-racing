@@ -66,6 +66,37 @@ namespace PSXRacing.City
         /// <summary>THE PAINT STAYS: stop lines, crosswalks and every mark (arrows, lane-use lines, yields) are drawn on their
         /// approach's ribbon, at the rule's (control) trims - a row may not pass the nearest of them: per edge end, the
         /// distance from the node to the nearest mark's near end (none within 60 m: no cap).</summary>
+        /// <summary>PSX_CITY_SURVEYPATCH_HOLDPAINT=1: rows held before every mark (a patch only where no paint is: at a branch,
+        /// almost none). Default off: the rows go where the survey is steady and the glyph marks inside (crosswalk bars,
+        /// arrows, yield lines) are drawn on the patch itself (SpGlyphs); lane-use lines and the CitySignals stop bars are not.</summary>
+        public static bool SpHoldPaint = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYPATCH_HOLDPAINT") == "1";
+        public static int SpGlyphPieces, SpGlyphSkipped;
+        /// <summary>The glyph marks (MkGlyph: crosswalk bars, arrows, yield lines, ONLY) of each arm between its node and its
+        /// row, at their own place and shape (their (lat, s) pieces), into throughStrips: cut into the patch.</summary>
+        static void SpGlyphs(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
+        {
+            if (!MarksOn) return;
+            EnsureMarks(map, trims);
+            int n = js.ownerNode;
+            foreach (var kv in js.rowOf)
+            {
+                var e = map.edges[kv.Key]; bool atA = e.a == n;
+                float lo = atA ? 0f : e.length - kv.Value, hi = atA ? kv.Value : e.length;
+                var ms = MarksOf(e.index); if (ms == null) continue;
+                foreach (var mk in ms)
+                {
+                    if (mk.style != MkGlyph || mk.pieces == null) continue;
+                    if (Mathf.Max(mk.s0, mk.s1) <= lo + 0.01f || Mathf.Min(mk.s0, mk.s1) >= hi - 0.01f) continue;
+                    foreach (var pc in mk.pieces)
+                    {
+                        if (pc == null || (pc.Length != 3 && pc.Length != 4)) { SpGlyphSkipped++; continue; }
+                        float smid = 0f; foreach (var q in pc) smid += q.y; smid /= pc.Length;
+                        if (smid <= lo || smid >= hi) continue;   // that piece lies on the ribbon: drawn there
+                        RsPoly(origin, e, pc, mk.yellow); SpGlyphPieces++;
+                    }
+                }
+            }
+        }
         static Trims spCapFor; static readonly Dictionary<long, float> spCap = new Dictionary<long, float>();
         public static int SpCapped, SpCapRelaxed, SpJogs; public static float SpJogMax;
         static void SpCapPut(CityMap.Edge e, bool atA, float d) { if (d < 0f || d > 60f) return; long key = ((long)e.index << 1) | (atA ? 0L : 1L); if (!spCap.TryGetValue(key, out float o) || d < o) spCap[key] = d; }
@@ -265,7 +296,7 @@ namespace PSXRacing.City
                 Debug.Log(dg.ToString()); SpDiag[n] = dg.ToString();
             }
             var maxOk = new int[na]; var edgeRow = new bool[na]; var capK = new int[na];
-            for (int i = 0; i < na; i++) { float cd = SpCapOf(map.edges[arms[i].id], n) - 0.05f; capK[i] = cd > 1e5f ? arms[i].C.Count - 3 : Mathf.Min(arms[i].C.Count - 3, Mathf.FloorToInt(cd / St)); }
+            for (int i = 0; i < na; i++) { float cd = SpHoldPaint ? SpCapOf(map.edges[arms[i].id], n) - 0.05f : float.MaxValue; capK[i] = cd > 1e5f ? arms[i].C.Count - 3 : Mathf.Min(arms[i].C.Count - 3, Mathf.FloorToInt(cd / St)); }
             var clearMemo = new sbyte[na][];
             for (int i = 0; i < na; i++)
             {
