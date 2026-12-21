@@ -1105,9 +1105,12 @@ namespace PSXRacing.City
                 // lane runs at full width (its taper is a shift change: the test below still skips that)
                 float thr = JunctionFix.ThruOn ? LineModel.ThruShiftAt(e, sc) : 0f;
                 eM += thr; eP -= thr;
+                // (LANES-4) on a planned edge the pavement is the survey's, not the rule's: "full width" is asked of the LANES (their
+                // own frame, the plan's and the line model's shift taken out) - every turn arrow on a planned road was dropped here
+                if (e.plan != null) { LineModel.ExtentsBefore(e, sc, out eM, out eP); float shs = LineModel.ShiftAt(e, sc); eM += shs; eP += pkW - shs; }
                 if ((e.lmPlus != 0f || e.lmMinus != 0f) && (Mathf.Abs(eM - e.lmMinus) > 1e-3f || Mathf.Abs(eP - pkW - e.lmPlus) > 1e-3f))
                 { MarkStats.groupsSkipped++; return false; }
-                if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - shMid) > 0.05f || (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; return false; }
+                if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - shMid) > (e.plan != null ? 0.2f : 0.05f) || (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; return false; }
             }
             if (groupDryRun) return true;   // DOT-3: the arrow placer's fit test
             laneLat += shMid;
