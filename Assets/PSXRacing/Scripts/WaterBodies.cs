@@ -43,7 +43,7 @@ namespace PSXRacing
 
         static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
 
-        internal static void Add(WaterSurface s)
+        public static void Add(WaterSurface s)
         {
             if (s == null || all.Contains(s) || s.cols <= 0 || s.rows <= 0) return;
             all.Add(s);
@@ -63,7 +63,7 @@ namespace PSXRacing
 
         static readonly List<WaterSurface> big = new List<WaterSurface>();
 
-        internal static void Remove(WaterSurface s)
+        public static void Remove(WaterSurface s)
         {
             if (s == null || !all.Remove(s)) return;
             big.Remove(s);
