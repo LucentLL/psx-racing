@@ -65,6 +65,7 @@ namespace PSXRacing
             public Mesh lensMesh, pedMesh;
             public readonly List<Matrix4x4> heads = new List<Matrix4x4>(), peds = new List<Matrix4x4>();
             public readonly List<Vector3> at = new List<Vector3>(), pedAt = new List<Vector3>();
+            public readonly List<int> rows = new List<int>();
         }
         readonly Dictionary<GameObject, Tile> tiles = new Dictionary<GameObject, Tile>();
         static bool dirty;
@@ -160,28 +161,41 @@ namespace PSXRacing
         // ==================================================================
         //  THE LENSES' TEXTURE: a row per channel in view, 8 texels a lens from its rim to its middle
         // ==================================================================
-        const int StepsN = 8, ColsN = StepsN * 5, RowsN = 256;   // red, yellow, green | DON'T WALK, WALK
+        const int StepsN = 8, KindsN = 5, ColsN = StepsN * KindsN, RowsN = 512;   // red, yellow, green | DON'T WALK, WALK
         static Texture2D lampTex;
         static Material lampMat;
         static Color32[] px;
+        /// <summary>A row is a channel some live tile shows; given back when the last such tile goes (a drive across the city
+        /// meets thousands of channels, the ring a few hundred at a time).</summary>
         static readonly Dictionary<int, int> rowOf = new Dictionary<int, int>();
-        static readonly List<int> rowChan = new List<int>();
-        static float[] level;      // rows x 5, 0 dark .. 1 burning
-        static bool texDirty;
+        static readonly int[] rowChan = new int[RowsN], rowRef = new int[RowsN];
+        static readonly bool[] rowPed = new bool[RowsN], rowMoving = new bool[RowsN];
+        static int rowTop;
+        static float[] level;      // rows x 5, 0 dark .. 1 burning (-1: not lit yet)
         // a tungsten filament behind a tinted prismatic glass: the middle washed toward the filament's own colour, the rim the
         // glass's (CitySignals.LitColour's hues); dark glass by day is nearly black with its tint
         static readonly Color[] Core = { new Color(1.00f, 0.47f, 0.26f), new Color(1.00f, 0.86f, 0.42f), new Color(0.72f, 1.00f, 0.84f), new Color(1.00f, 0.60f, 0.22f), new Color(1.00f, 0.97f, 0.88f) };
         static readonly Color[] Rim = { new Color(0.78f, 0.13f, 0.06f), new Color(0.88f, 0.55f, 0.10f), new Color(0.22f, 0.72f, 0.48f), new Color(0.90f, 0.42f, 0.10f), new Color(0.86f, 0.83f, 0.76f) };
         static readonly Color[] Dark = { new Color(0.17f, 0.035f, 0.030f), new Color(0.17f, 0.115f, 0.022f), new Color(0.022f, 0.130f, 0.090f), new Color(0.07f, 0.045f, 0.03f), new Color(0.06f, 0.06f, 0.06f) };
 
-        static int RowOf(int channel)
+        static int RowOf(int channel, Tile t, bool ped)
         {
-            if (rowOf.TryGetValue(channel, out int r)) return r;
-            r = rowChan.Count % RowsN;
-            if (rowChan.Count < RowsN) rowChan.Add(channel);
-            rowOf[channel] = r;
-            texDirty = true;
+            if (!rowOf.TryGetValue(channel, out int r))
+            {
+                for (r = 0; r < RowsN; r++) if (rowRef[r] == 0) break;
+                if (r == RowsN) return RowsN - 1;       // (never met: 512 channels in one ring)
+                rowOf[channel] = r; rowChan[r] = channel; rowPed[r] = false; rowMoving[r] = true;
+                rowTop = Mathf.Max(rowTop, r + 1);
+                for (int k = 0; k < KindsN; k++) level[r * KindsN + k] = -1f;
+            }
+            if (ped && !rowPed[r]) { rowPed[r] = true; rowMoving[r] = true; }
+            if (!t.rows.Contains(r)) { t.rows.Add(r); rowRef[r]++; }
             return r;
+        }
+        static void RowsBack(Tile t)
+        {
+            foreach (int r in t.rows) if (--rowRef[r] == 0) rowOf.Remove(rowChan[r]);
+            t.rows.Clear();
         }
 
         static Material LampMat()
@@ -192,10 +206,11 @@ namespace PSXRacing
             lampTex = new Texture2D(ColsN, RowsN, TextureFormat.RGBA32, false)
             { name = "SignalHeadLenses", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
             px = new Color32[ColsN * RowsN];
-            level = new float[RowsN * 5];
+            level = new float[RowsN * KindsN];
+            for (int i = 0; i < level.Length; i++) level[i] = -1f;
             lampMat = new Material(src) { name = "SignalHeadLenses", hideFlags = HideFlags.HideAndDontSave, mainTexture = lampTex };
             PSXTexDecode.Stamp(lampMat);
-            texDirty = true;
+            for (int r = 0; r < rowTop; r++) rowMoving[r] = true;
             return lampMat;
         }
 
@@ -218,26 +233,31 @@ namespace PSXRacing
             return true;
         }
 
-        /// <summary>The lamps follow the clock: up in 0.12 s, out in 0.18 (a filament), the texture sent only when one moved.</summary>
-        static void TickLamps(float dt, bool snap)
+        /// <summary>The lamps follow the clock: up in 0.12 s, out in 0.18 (a filament). A row is asked every sixth frame, one whose
+        /// lamp is on the move every frame; the texture is sent only when one moved.</summary>
+        static void TickLamps(float dt, int frame)
         {
             if (lampTex == null) return;
             double now = CitySignals.Now;
             float up = 1f - Mathf.Exp(-dt / 0.05f), down = 1f - Mathf.Exp(-dt / 0.07f);
-            int rows = Mathf.Min(rowChan.Count, RowsN);
-            for (int r = 0; r < rows; r++)
-                for (int k = 0; k < 5; k++)
+            for (int r = 0; r < rowTop; r++)
+            {
+                if (rowRef[r] == 0 || (!rowMoving[r] && (r + frame) % 6 != 0)) continue;
+                bool moving = false;
+                for (int k = 0; k < (rowPed[r] ? KindsN : 3); k++)
                 {
-                    int i = r * 5 + k;
+                    int i = r * KindsN + k;
                     float want = Want(rowChan[r], k, now), was = level[i];
-                    if (!texDirty && Mathf.Abs(want - was) < 1e-4f) continue;
-                    float v = snap || texDirty ? want : was + (want - was) * (want > was ? up : down);
-                    if (Mathf.Abs(want - v) < 0.02f) v = want;
+                    if (Mathf.Abs(want - was) < 1e-4f) continue;
+                    float v = was < 0f ? want : was + (want - was) * (want > was ? up : down);
+                    if (Mathf.Abs(want - v) < 0.02f) v = want; else moving = true;
                     level[i] = v;
                     WriteLens(r, k, v);
                 }
+                rowMoving[r] = moving;
+            }
             if (!wrote) return;
-            wrote = false; texDirty = false;
+            wrote = false;
             lampTex.SetPixels32(px);
             lampTex.Apply(false, false);
         }
@@ -265,7 +285,7 @@ namespace PSXRacing
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             if (dirty) { dirty = false; Scan(); }
-            TickLamps(Mathf.Min(Time.deltaTime, 0.1f), false);
+            TickLamps(Mathf.Min(Time.deltaTime, 0.1f), Time.frameCount);
             Draw(Camera.main, null);
             LastMs = (float)sw.Elapsed.TotalMilliseconds;
         }
@@ -328,7 +348,7 @@ namespace PSXRacing
                 t.heads.Add(Matrix4x4.TRS(origin + foot, rot, Vector3.one));
                 t.at.Add(origin + c);
                 DropOld(c, face, fv, t.oldIdx, drop);
-                int row = RowOf(channel);
+                int row = RowOf(channel, t, false);
                 for (int k = 0; k < 3; k++)
                     Dome(foot + Vector3.up * ModelLensY[k] + face * ModelLensRim, face, rot * Vector3.right, row, k);
             }
@@ -453,10 +473,13 @@ namespace PSXRacing
                         if (e == null) continue;
                         var f3 = new Vector3(e.face.x, 0f, e.face.y);
                         var foot = new Vector3(pole.x, bottom, pole.y) + f3 * (0.16f + 0.15f);
+                        // two heads on one pole stand a little apart, round its corner
+                        var other = e == a ? b : a;
+                        if (other != null) foot -= new Vector3(other.face.x, 0f, other.face.y) * 0.07f;
                         var rot = Quaternion.LookRotation(f3, Vector3.up);
                         t.peds.Add(Matrix4x4.TRS(foot, rot, Vector3.one));
                         t.pedAt.Add(foot);
-                        PedLens(foot - origin, f3, rot * Vector3.right, RowOf(e.channel));
+                        PedLens(foot - origin, f3, rot * Vector3.right, RowOf(e.channel, t, true));
                     }
                 }
             }
@@ -619,6 +642,7 @@ namespace PSXRacing
             }
             if (t.lensMesh != null) Destroy(t.lensMesh);
             if (t.pedMesh != null) Destroy(t.pedMesh);
+            RowsBack(t);
         }
 
         void OnDestroy() { if (inst == this) inst = null; }
