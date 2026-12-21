@@ -81,7 +81,7 @@ namespace PSXRacing.City
         static void HouseRoofRect(TileMeshes tm, Vector2 c, Vector2 u, float hu, float hv, float eave, float slope, float over,
                                   int endN, int endP, float extN, float extP)
         {
-            var roof = buckets[(int)Slot.RoofTiles];
+            var roof = Sb2Roof;
             var sidingTint = Bucket.Tint;
             if (HouseRoofTintOn) Bucket.Tint = houseRoofTone;   // ROUND 3: the shingles' tone (alpha 255 marks a house roof)
             Vector2 v = new Vector2(-u.y, u.x);
@@ -108,6 +108,7 @@ namespace PSXRacing.City
                               new Vector2(0f, 0f), new Vector2(0.1f, 0f), new Vector2(0.1f, 0.1f), new Vector2(0f, 0.1f));
                 }
             }
+            if (Sb2Here && !houseNoSoffit && rN + rP > 0.3f) Sb2RidgeCap(tm, c - u * rN, c + u * rP, R, v, slope);   // SMALL BUILDINGS 2
             for (int end = -1; end <= 1; end += 2)
             {
                 int kind = end < 0 ? endN : endP;
@@ -146,6 +147,39 @@ namespace PSXRacing.City
                 }
             }
             Bucket.Tint = sidingTint;
+            // SMALL BUILDINGS 2: the roof's edge - fascia and gutter on each eave line (a downspout at one
+            // end), a rake board up each gable's edges; a house a street comes within 45 m of
+            if (Sb2Here && over > 0.01f && !houseNoSoffit && HouseNearStreet(c))
+            {
+                uint hs = HouseHash(Mathf.RoundToInt(c.x * 2f), Mathf.RoundToInt(c.y * 2f), 223u);
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    Vector2 e1 = c + u * aP + v * ((hv + over) * side), e0 = c - u * aN + v * ((hv + over) * side);
+                    bool atN = ((hs >> (side + 1)) & 1u) == 0u;
+                    // (the spout at an end that is not buried in another roof)
+                    if (atN && endN == EndBuried) atN = false; else if (!atN && endP == EndBuried) atN = true;
+                    bool spout = !(endN == EndBuried && endP == EndBuried);
+                    Vector2 n2 = v * side;
+                    if (atN) Sb2Eave(tm, e0, e1, yE, n2, spout, over, Mathf.Max(0f, aN - hu) + 0.12f);
+                    else Sb2Eave(tm, e1, e0, yE, n2, spout, over, Mathf.Max(0f, aP - hu) + 0.12f);
+                }
+                for (int end = -1; end <= 1; end += 2)
+                {
+                    int kind = end < 0 ? endN : endP;
+                    float rE = end < 0 ? rN : rP, aE = end < 0 ? aN : aP;
+                    if (kind == EndHip)
+                    {
+                        Vector2 eL = c + u * (aE * end) + v * (hv + over), eR = c + u * (aE * end) - v * (hv + over);
+                        Sb2Eave(tm, eL, eR, yE, u * end, false, over);
+                    }
+                    else if (kind == EndGable)
+                    {
+                        Vector2 apex = c + u * (rE * end);
+                        for (int side = -1; side <= 1; side += 2)
+                            Sb2Rake(tm, c + u * (aE * end) + v * ((hv + over) * side), yE, apex, R, u * end);
+                    }
+                }
+            }
         }
 
         // ---- ROUND 3: roof tones by era (PSX_CITY_HOUSEROOFTINT) ----
@@ -303,6 +337,19 @@ namespace PSXRacing.City
             // front: plain siding, the window cell in it
             HousePlain(tm, a, b, yF - 0.15f, e2, n, 2f * hw / HouseRepU, true);
             Vector2 wm = mid + n * 0.03f;
+            if (Sb2Here)
+            {
+                // SMALL BUILDINGS 2: the sash 3 cm out, a casing 6 cm out round it
+                int cell = Sb2SashOf(c); var kt = Bucket.Tint; Bucket.Tint = Sb2White;
+                Sb2Face(Sb2B, L(wm - u * 0.45f, yF + 0.15f, tm), L(wm + u * 0.45f, yF + 0.15f, tm), L(wm + u * 0.45f, e2 - 0.12f, tm), L(wm - u * 0.45f, e2 - 0.12f, tm), new Vector3(n.x, 0f, n.y),
+                        new Vector2(Sb2CellU0(cell), Sb2CellV0), new Vector2(Sb2CellU1(cell), Sb2CellV0), new Vector2(Sb2CellU1(cell), Sb2CellV1), new Vector2(Sb2CellU0(cell), Sb2CellV1));
+                Sb2Board(tm, mid - u * 0.55f, mid - u * 0.45f, yF + 0.05f, e2 - 0.04f, n, 0.06f, false, true);
+                Sb2Board(tm, mid + u * 0.45f, mid + u * 0.55f, yF + 0.05f, e2 - 0.04f, n, 0.06f, false, true);
+                Sb2Board(tm, mid - u * 0.45f, mid + u * 0.45f, yF + 0.05f, yF + 0.15f, n, 0.06f, true, true);
+                Sb2Board(tm, mid - u * 0.45f, mid + u * 0.45f, e2 - 0.12f, e2 - 0.04f, n, 0.06f, true, true);
+                Bucket.Tint = kt;
+            }
+            else
             bk.Wall(L(wm - u * 0.45f, 0f, tm), L(wm + u * 0.45f, 0f, tm), yF + 0.15f, e2 - 0.12f, n, HouseWinU0, HouseWinU1, HouseWinV0, HouseWinV1);
             HouseWinLaid++;
             // cheeks: (front, yF) (front, e2) (back, e2), both faces
@@ -328,6 +375,7 @@ namespace PSXRacing.City
             for (int k = 0; k <= 4; k++) { var p = Vector2.Lerp(a, c, k / 4f); foot = Mathf.Min(foot, LatticeY(hwMap, p.x, p.y)); }
             foot = Mathf.Max(foot, floor - 0.6f) - 0.05f;
             var keep = Bucket.Tint;
+            if (Sb2Here) { Sb2GarageDoor(tm, a, c, foot, n, along); Bucket.Tint = keep; HouseGarages++; return; }   // SMALL BUILDINGS 2
             Bucket.Tint = new Color32(TintByte(1.15f), TintByte(1.13f), TintByte(1.08f), 0);
             var bk = buckets[(int)Slot.FacadeHouse];
             bk.Wall(L(a, 0f, tm), L(c, 0f, tm), foot, foot + 2.2f, n, 0f, gw / HouseRepU * 2f, HousePlainV0, HousePlainV0 + 0.45f);
@@ -364,6 +412,7 @@ namespace PSXRacing.City
             var bk = buckets[(int)Slot.FacadeHouse];
             float W = Vector2.Distance(a, c); Vector2 dir = (c - a) / W, o = outward * 0.03f;
             float bw = W / bays, half = bw * (HouseWinU1 - HouseWinU0) * 0.5f, sw = Mathf.Min(0.45f, half * 0.55f);
+            if (Sb2Here) { half += Sb2CasingW; o = outward * 0.045f; }   // SMALL BUILDINGS 2: beside the casing, proud of it
             for (int i = 0; i < bays; i++)
             {
                 Vector2 m = a + dir * (bw * (i + 0.5f)) + o;
@@ -494,7 +543,7 @@ namespace PSXRacing.City
             }
             Bucket.Tint = keep;
             // the shed roof (and its underside), 0.25 m past the posts and the deck's ends
-            var roof = buckets[(int)Slot.RoofTiles];
+            var roof = Sb2Roof;
             var keepT = Bucket.Tint; if (HouseRoofTintOn) Bucket.Tint = houseRoofTone;
             Vector2 r0 = a0 - along * 0.25f, r1 = a1 + along * 0.25f;
             Vector2 e0 = r0 + n * (depth + 0.25f), e1 = r1 + n * (depth + 0.25f);

@@ -199,6 +199,9 @@ Shader "PSX/Lit"
         // the surface faces, at this many repeats a metre; the top plane is exactly a stage ground mesh's own uv, so
         // flat ground is unchanged and a steep face is no longer the top plane's streak. 0 (default): the mesh uv.
         [HideInInspector] _GroundTri ("Ground triplanar (1/tile)", Float) = 0
+        // (snow 12-21, SnowHD.cs) > 0: the main texture's uv is the WORLD ground plane at this many repeats a metre
+        // (the pack's snow at its real 2 m tile on every snowy ground, whatever the mesh's own uv); 0 (default): the mesh uv.
+        [HideInInspector] _SnowWorld ("Snow world uv (1/tile)", Float) = 0
         _Emission ("Emission", Range(0,1)) = 0
         // 1 = full PS1 affine texture warping, 0 = perspective correct.
         //
@@ -635,6 +638,11 @@ Shader "PSX/Lit"
             float4 _RockParams;
             float _RockTop;
             float _GroundTri;
+            float _SnowWorld;
+            // (snow 12-21) SnowHD's relief in flat light (PSX_HD) and its broad drifts (every tier)
+            #define SNOW_CAVITY  3.0
+            #define SNOW_SKYTILT 0.45
+            #define SNOW_MACRO   0.10
             // the lattice folded into a 512-cell period first (seamless, the
             // fold is on the integer corners): the sine hash loses its digits
             // on a coordinate in the thousands
@@ -2423,6 +2431,11 @@ Shader "PSX/Lit"
             #ifdef PSX_ATLAS
                 uv = i.atlas.xy + frac(uv) * i.atlas.zw;
             #endif
+                // (snow 12-21, SnowHD.cs) the snowy ground on the world plane at the pack's tile: a uniform branch,
+                // taken before every derivative below, so the HD normal's frame and the mips follow it. Not folded
+                // (a fold puts a one-pixel wrong-mip line on the ground at each period): the position itself holds
+                // ~1 mm at 8 km, a texel of the 2048 snow at its 2 m tile.
+                if (_SnowWorld > 0.0) uv = i.wpos.xz * _SnowWorld;
             #ifdef PSX_LODFADE
                 // TREE MATCH VIEW FADE: a 2 x 2 pixel screen-door share of the far
                 // card wears its next view (whole pixel quads, so the texture's mip
@@ -2742,6 +2755,10 @@ Shader "PSX/Lit"
                 #define PSX_NIGHT_MASK(u) tex2Dgrad(_NightMask, u, fdx, fdy)
             #else
                 fixed4 tex = PSXMainTex(_MainTex, uv) * _Color;
+                // (snow 12-21, round 2) SnowHD: broad drifts and wind-packed hollows, two octaves of world noise
+                // at 9 m and 31 m (+-SNOW_MACRO), so a field of snow is never one flat value nor a repeat at distance
+                if (_SnowWorld > 0.0)
+                    tex.rgb *= 1.0 + SNOW_MACRO * ((PSXBlendNoise(i.wpos.xz / 9.0) - 0.5) + 0.8 * (PSXBlendNoise(i.wpos.xz / 31.0 + 7.1) - 0.5));
                 // (tunnel2b) THE GROUND ON A STEEP FACE: the side planes where the surface faces sideways (weights
                 // |n|^8, so a facet under ~23 deg is the top plane alone - the uv it always had)
                 if (_GroundTri > 0.0)
@@ -3381,6 +3398,20 @@ Shader "PSX/Lit"
                 }
               #endif
                 float3 hdNT = UnpackNormal(hdN4);
+                // (snow 12-21, SnowHD) THE SNOW'S RELIEF WITHOUT A GRID: the one normal map at its 2.3 m tile drew a
+                // lattice under a low sun at 8 x 8 (tile check); a second read of it, turned a quarter and at 0.43 of
+                // the scale (a non-integer ratio, so the two periods never meet), added in the tangent plane. Only
+                // on a material that sets _SnowWorld: a uniform branch, one more fetch there.
+                [branch] if (_SnowWorld > 0.0)
+                {
+                    float2 rUV = float2(hdUV.y, -hdUV.x) * 0.43 + float2(0.31, 0.57);
+                    float3 n2 = UnpackNormal(PSX_RB_GRAD(_HDNormal, rUV, float2(hdDx.y, -hdDx.x) * 0.43, float2(hdDy.y, -hdDy.x) * 0.43));
+                    hdNT = normalize(float3(hdNT.xy * 0.75 + float2(-n2.y, n2.x) * 0.6, hdNT.z));
+                    // (snow 12-21, round 2) THE RELIEF IN FLAT LIGHT: under an overcast sky after a snowfall the sun
+                    // term is weak and the first frames read as flat white paint; real snow shows its crust by the
+                    // sky's light - the pits darker (cavity), the faces toward the brighter sky a little lighter
+                    tex.rgb *= saturate(1.0 - SNOW_CAVITY * (1.0 - hdNT.z) + SNOW_SKYTILT * dot(hdNT.xy, float2(0.55, 0.45)));
+                }
                 // road paint: thermoplastic fills the aggregate - flatter,
                 // smoother, no cavities (rbPaint 0 off the road base)
                 // the gutter pan's own relief, turned into the road's frame (its

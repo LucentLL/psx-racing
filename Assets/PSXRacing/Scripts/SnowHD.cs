@@ -1,0 +1,151 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// (snow 12-21) SNOW HD. The owner 12-21: "Snow still looks extremely low res, like PSX, even though I bought the
+    /// high res snowy terrain assets." Cause: every snowy ground in the game - Charlotte's lawns, verges and medians,
+    /// the coast, the circuits, every stage's near ground and road edge that is not the pack floor - wears ONE
+    /// generated texture, Art/BRP/Gen/Turf_Snow.png, 128 x 128 px with grey clumps, stretched over the mesh's own uv
+    /// (PSXRacingBuilder.Season SnowTurfPath); the pack's snow floor (PSX_WINTER_GROUND, LAB "snowfloor") reaches only
+    /// the forest floor of pack-built mountain stages, and is OFF by default.
+    ///
+    /// Now, live and at runtime (no scene or city bake): in the snow dress every material that wears the snow turf is
+    /// drawn with Forest 2's "Snow and Ice" terrain snow (the no-tracks sets its own winter terrain paints with):
+    /// T_snow_01 (colour + normal) on the WORLD ground plane at a 2.3 m tile (the pack paints it at 2 m), its deep
+    /// T_snow_02 in broad soft patches over it at a 2.7 m tile, so neither grid lines up and no tile repeats over
+    /// distance. Same brightness as the turf (pack mean linear 0.75, turf 0.74), the turf's own material tint kept.
+    /// The textures are store files: staged by tools\store-assets.ps1 -Only "Forest 2" under a Resources folder,
+    /// never in the repo; without them this does nothing (the turf as before).
+    ///
+    /// LAB row "snowhd"; env PSX_SNOW_HD 0/1 at start. The normal map needs PSX_HD (the Windows player); on Android
+    /// the colour sets alone.
+    /// </summary>
+    public static class SnowHD
+    {
+        /// <summary>The row's default: ONE static.</summary>
+        public static readonly bool Default = true;
+        static bool live = EnvOr("PSX_SNOW_HD", Default);
+        static bool EnvOr(string k, bool d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v != "0"; }
+
+        /// <summary>THE LAB ROW "snowhd", LIVE: true = the pack's snow on every snowy ground; false = OLD, the turf.</summary>
+        public static bool Live
+        {
+            get => live;
+            set { if (live == value) return; live = value; SeasonDress.Redress(); }
+        }
+
+        /// <summary>For the LAB row: what this build has ("NOT STAGED" when the pack's files are missing).</summary>
+        public static string Built => Ensure() ? null : "NOT STAGED";
+
+        public const string ResDir = "SnowHD/";
+        /// <summary>Repeats a metre: the main snow (2.3 m) and the deep snow's patches (2.7 m); non-integer ratio.</summary>
+        public static float MainRepeat = 1f / EnvF("PSX_SNOW_HD_TILE_M", 2.3f);
+        public static float PatchRepeat = 1f / 2.7f;
+        /// <summary>The deep snow's patches: their size (m) and their share of the ground.</summary>
+        public static float PatchM = EnvF("PSX_SNOW_HD_PATCH_M", 11f), PatchCover = EnvF("PSX_SNOW_HD_PATCH_COVER", 0.45f);
+        static float EnvF(string k, float d) { var v = System.Environment.GetEnvironmentVariable(k); return float.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var f) ? f : d; }
+
+        static Texture2D snowBC, snowN, deepBC;
+        static bool tried, ok;
+        static readonly Dictionary<Material, Material> made = new Dictionary<Material, Material>();
+        static readonly HashSet<Material> mine = new HashSet<Material>();
+        static readonly Dictionary<Material, Material> back = new Dictionary<Material, Material>();
+        static readonly HashSet<Material> roofs = new HashSet<Material>();
+        /// <summary>The ploughed edge's grime on the snow (a stage's RoadEdge strip).</summary>
+        public static Color PloughTint = new Color(1f, 1f, 1f);
+        /// <summary>(snow 12-21) the roofs' load: x the load, y..z the facing band (N.y), w the snow's albedo.</summary>
+        public static Vector4 RoofSnow = new Vector4(0.95f, 0.30f, 0.70f, 0.92f);
+        /// <summary>Charlotte's roof materials (CityWorld.MatFor marks them): they carry snow in the snow dress.</summary>
+        public static void MarkRoof(Material m) { if (m != null) roofs.Add(m); }
+        static readonly HashSet<Material> notTurf = new HashSet<Material>();   // (a material's texture never changes to the turf at runtime)
+
+        static bool Ensure()
+        {
+            if (tried) return ok;
+            tried = true;
+            snowBC = Resources.Load<Texture2D>(ResDir + "T_snow_01_noT_BC");
+            deepBC = Resources.Load<Texture2D>(ResDir + "T_snow_02_noT_BC");
+            snowN = Application.isMobilePlatform ? null : Resources.Load<Texture2D>(ResDir + "T_snow_01_noT_N");
+            ok = snowBC != null;
+            Debug.Log(ok ? "[SnowHD] the pack's snow is in (" + snowBC.width + " px, normal " + (snowN != null) + ", deep " + (deepBC != null) + ")"
+                         : "[SnowHD] the pack's snow is not staged (tools\\store-assets.ps1 -Only \"Forest 2\"): the snow turf as before");
+            return ok;
+        }
+
+        /// <summary>Is this the old snow turf (or its Enhanced twin)?</summary>
+        public static bool IsTurf(Material m)
+        {
+            if (m == null || !m.HasProperty("_MainTex")) return false;
+            var t = m.mainTexture;
+            if (t == null) return false;
+            t = TextureTier.OriginalOf(t);
+            return t != null && t.name == "Turf_Snow";
+        }
+
+        /// <summary>The material to draw in place of <paramref name="m"/>: its HD twin when the row is on, the dress
+        /// is snow and <paramref name="m"/> wears the turf; <paramref name="m"/> itself otherwise.</summary>
+        public static Material For(Material m, int dress)
+        {
+            if (m == null || !live || dress != Seasons.DressSnow || mine.Contains(m)) return m;
+            if (made.TryGetValue(m, out var hd) && hd != null) return hd;
+            if (roofs.Contains(m) && m.HasProperty("_LeafSnow"))
+            {
+                // ROOFS: the snow load on what faces the sky (PSX/Lit's _LeafSnow term, worn with SNOW ON THE
+                // CONIFERS on): a pitched roof white, a flat roof white, the walls under them as they were
+                hd = new Material(m) { name = m.name + "_SnowRoof", hideFlags = HideFlags.DontSave };
+                hd.SetVector("_LeafSnow", RoofSnow);
+                PSXTexDecode.Stamp(hd);
+                made[m] = hd; back[hd] = m; mine.Add(hd);
+                return hd;
+            }
+            if (notTurf.Contains(m)) return m;
+            if (!IsTurf(m)) { notTurf.Add(m); return m; }
+            if (!Ensure()) return m;
+            hd = new Material(m) { name = m.name + "_SnowHD", hideFlags = HideFlags.DontSave };
+            hd.mainTexture = snowBC;
+            hd.mainTextureScale = Vector2.one; hd.mainTextureOffset = Vector2.zero;
+            hd.SetFloat("_SnowWorld", MainRepeat);
+            if (hd.HasProperty("_GroundTri") && hd.GetFloat("_GroundTri") > 0f) hd.SetFloat("_GroundTri", MainRepeat);   // a bank's side planes at the same tile
+            if (hd.HasProperty("_Affine")) hd.SetFloat("_Affine", 0f);   // the HD ground is perspective-correct
+            if (snowN != null)
+            {
+                hd.SetTexture("_HDNormal", snowN);
+                hd.EnableKeyword("PSX_HD");
+            }
+            else hd.DisableKeyword("PSX_HD");
+            if (deepBC != null && hd.HasProperty("_BlendTex"))
+            {
+                hd.SetTexture("_BlendTex", deepBC);
+                hd.SetVector("_BlendParams", new Vector4(PatchRepeat, PatchM, PatchCover, 1f));   // w 1: one cheap octave
+                if (hd.HasProperty("_BlendTint")) hd.SetColor("_BlendTint", Color.white);
+                hd.EnableKeyword("PSX_GROUNDBLEND");
+            }
+            // THE PLOUGHED EDGE: a stage's road-edge strip (the builder's "RoadEdge" material, the metres beside the
+            // asphalt) is the plough's thrown snow - packed, greyer, with road grime - not the fresh field beyond
+            if (m.name.Contains("RoadEdge"))
+            {
+                hd.color = new Color(m.color.r * PloughTint.r, m.color.g * PloughTint.g, m.color.b * PloughTint.b, m.color.a);
+                if (hd.IsKeywordEnabled("PSX_GROUNDBLEND")) hd.SetVector("_BlendParams", new Vector4(PatchRepeat, 4f, 0.35f, 1f));
+            }
+            PSXTexDecode.Stamp(hd);
+            TerrainDetail.Stamp(hd);
+            Debug.Log("[SnowHD] twin " + hd.name + " colour " + hd.color + " HD " + hd.IsKeywordEnabled("PSX_HD") + " blend " + hd.IsKeywordEnabled("PSX_GROUNDBLEND")
+                      + " wet " + (hd.HasProperty("_Wet") ? hd.GetFloat("_Wet").ToString("0.00") : "-") + " affine " + (hd.HasProperty("_Affine") ? hd.GetFloat("_Affine").ToString("0.00") : "-"));
+            made[m] = hd;
+            back[hd] = m;
+            mine.Add(hd);
+            return hd;
+        }
+
+        /// <summary>The turf material an HD twin stands in for (the row turned off); <paramref name="m"/> otherwise.</summary>
+        public static Material Original(Material m)
+        {
+            return m != null && back.TryGetValue(m, out var o) && o != null ? o : m;
+        }
+
+        /// <summary>How many snowy materials wear the pack's snow now (the self-test, the log).</summary>
+        public static int Count => made.Count;
+    }
+}

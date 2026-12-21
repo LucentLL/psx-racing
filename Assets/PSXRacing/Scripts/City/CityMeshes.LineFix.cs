@@ -20,7 +20,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool LineFixOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX") == "1";
+        public static bool LineFixOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX") != "0";   // (INTEG-4, PC136) ON for the bake and the player; PSX_CITY_LINEFIX=0: off
         /// <summary>2. SLIGHT GAPS (census class h, seams): every driving sheet of a tile is laid by its own emitter with its
         /// own vertices; where one sheet's edge runs past a vertex only its neighbour has (a dash's ends against the plain
         /// strip beside it, a strip's end row against a quad's, a ribbon's end against a fan's chord) the rasteriser leaves
