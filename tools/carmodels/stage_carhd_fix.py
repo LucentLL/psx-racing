@@ -6,9 +6,13 @@
 #     (`uvPin.at`). x, y, n are pixels of the 2048 x 1024 sheet, row 0 at the top.
 #   GLOSS: a delivery whose colour alpha is a finish weight (Accord sedan v11: 217 values) instead of the game's
 #     class: 255 where it is glossy or the mask names glass / metal / paint, else 128 (matte).
+#   PAD: a sheet whose islands have too little padding (CTR yellow v08: 3 px of yellow, then the blue car's own colour;
+#     the sedan v11: about 6 px, then black). The game samples these sheets with mipmaps, so from the fourth-size mip on
+#     the background bleeds in along every panel edge (blue lines on a yellow car). The islands' edge colours are grown
+#     outward over texels NO face uses; no texel a face samples is touched. Colour only.
 import os
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 SWATCH = {
     'lux_coupe_97': dict(x=840, y=8, n=48, rgb=(18, 26, 31), orm=(255, 43, 48, 224)),
@@ -16,6 +20,34 @@ SWATCH = {
 GLOSS = {
     'sedan_98': 'Accord_Sedan_Traffic_v11/Maps/Accord_matmask_hd.png',
 }
+
+PAD = {
+    'flatsix_coupe_87': ('flatsix_coupe_87_v08/flatsix_coupe_87_v08.obj', 32),
+    'sedan_98': ('sedan_98_v11/sedan_98_v11.obj', 32),
+}
+
+def _covered(obj, w, h, skip_wheels):
+    """Every texel a face of the converted OBJ samples (faces drawn with their outline, half a texel generous)."""
+    im = Image.new('L', (w, h), 0); d = ImageDraw.Draw(im); vt = []; on = True
+    for l in open(obj, encoding='utf-8'):
+        if l.startswith('vt '): q = l.split(); vt.append((float(q[1]) * w - .5, (1 - float(q[2])) * h - .5))
+        elif l.startswith('o '): on = not (skip_wheels and l[2:].startswith('Wheel_'))
+        elif on and l.startswith('f '): d.polygon([vt[int(c.split('/')[1]) - 1] for c in l.split()[1:]], fill=255, outline=255)
+    return np.asarray(im) > 0
+
+def pad(key, rgba):
+    if key not in PAD: return rgba
+    rel, px = PAD[key]; obj = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'converted', *rel.split('/'))
+    done = _covered(obj, rgba.shape[1], rgba.shape[0], os.path.exists(os.path.join(os.path.dirname(obj), 'wheel.png')))
+    out = rgba.astype(np.float32)
+    for _ in range(px):
+        n = np.zeros_like(out); w = np.zeros(done.shape, np.float32)
+        for ax, sh in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            r = np.roll(done, sh, ax).astype(np.float32); n += np.roll(out, sh, ax) * r[..., None]; w += r
+        new = ~done & (w > 0); out[new] = n[new] / w[new][:, None]; done = done | new
+    out = np.clip(np.round(out), 0, 255).astype(np.uint8)
+    out[..., 3] = np.where(out[..., 3] >= 192, 255, 128) if set(np.unique(rgba[..., 3])) <= {128, 255} else out[..., 3]
+    return out
 
 def _block(key, a, value):
     s = SWATCH.get(key)
@@ -29,9 +61,10 @@ def colour(key, rgba, cars):
         m = np.asarray(Image.open(os.path.join(cars, GLOSS[key])).convert('RGBA'))
         gloss = (rgba[..., 3] >= 128) | (m[..., 0] >= 128) | (m[..., 1] >= 128) | (m[..., 3] >= 128)
         rgba = rgba.copy(); rgba[..., 3] = np.where(gloss, 255, 128)
+    rgba = pad(key, rgba)
     return _block(key, rgba, SWATCH[key]['rgb'] + (255,)) if key in SWATCH else rgba
 
 def normal(key, rgb): return _block(key, rgb, (128, 128, 255) + (255,) * (rgb.shape[-1] - 3))
 def orm(key, rgba): return _block(key, rgba, SWATCH[key]['orm']) if key in SWATCH else rgba
 def matmask(key, rgba): return _block(key, rgba, (255, 0, 0, 0))
-def touched(key): return key in SWATCH or key in GLOSS
+def touched(key): return key in SWATCH or key in GLOSS or key in PAD

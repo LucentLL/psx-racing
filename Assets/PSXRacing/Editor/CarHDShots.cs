@@ -80,6 +80,9 @@ namespace PSXRacing.EditorTools
                 "pony_fastback_69" };
             // cars-1221: Accord HD v23 (coupe_03), FC HD v06 (rotary_coupe_87) and MA70 HD v05 (gt_liftback_88) are in the
             // list above already (their sets are replaced in the stage, the keys do not change)
+            // cars2-1221 (evening): MA70 v06, Soarer v10, Silvia v13, NSX v41, CTR v11 / v08 and FD v38 replace their older
+            // sets under the same keys; the traffic sedan (Accord_Sedan_Traffic_v11) brings sedan_98's first HD set
+            keys.Add("sedan_98");
             foreach (var m in CarModelLibrary.Models)
                 if (File.Exists("Assets/PSXRacing/Art/Car/Models/" + m.key + "/" + m.key + "_covers.obj")) keys.Add(m.key);
             sb.AppendLine("baking: " + string.Join(" ", keys));
