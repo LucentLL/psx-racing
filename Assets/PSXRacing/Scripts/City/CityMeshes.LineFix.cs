@@ -393,6 +393,92 @@ namespace PSXRacing.City
             LineFixZips++; return true;
         }
 
+        /// <summary>12. THE SLOT BETWEEN TWO SHEETS (census class a, "slight gaps in roads"). Where two sheets of road run along
+        /// each other a hand to a foot apart at one level - a branch's edge beside its host's past the painted gore, a slab's
+        /// chord beside a bend's outside - the ground showed through as a dark sliver. After the weld every pair of open edges
+        /// that face each other 5 mm to 35 cm apart, within 3 cm of level and with no pavement between them, is joined by a
+        /// piece of the plain slab of the first one's own surface; the weld then runs again over the new corners.</summary>
+        const float Lf4GapMin = 0.005f, Lf4GapM = 0.35f, Lf4GapYM = 0.03f;
+        struct LfE { public Vector3 A, B; public Vector2 n; public float len; public int bi; }
+        static readonly List<LfE> lfEs = new List<LfE>(1024);
+        static readonly Dictionary<long, List<int>> lfEGrid = new Dictionary<long, List<int>>(1024);
+        static readonly List<(Vector3 a, Vector3 b, Vector3 c)> lfNew = new List<(Vector3, Vector3, Vector3)>(64);
+        /// <summary>Pieces laid between two facing road edges, and their area in m2, since the editor started (tools).</summary>
+        public static long LineFixFills; public static double LineFixFillM2;
+        static bool LfOnTri(Vector3 a, Vector3 b, Vector3 c, float x, float z, float y)
+        {
+            if ((a.x < x && b.x < x && c.x < x) || (a.x > x && b.x > x && c.x > x) || (a.z < z && b.z < z && c.z < z) || (a.z > z && b.z > z && c.z > z)) return false;
+            float det = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (Mathf.Abs(det) < 1e-9f) return false;
+            float u = ((x - a.x) * (c.z - a.z) - (c.x - a.x) * (z - a.z)) / det, v = ((b.x - a.x) * (z - a.z) - (x - a.x) * (b.z - a.z)) / det;
+            return u >= 0f && v >= 0f && u + v <= 1f && Mathf.Abs(a.y + (b.y - a.y) * u + (c.y - a.y) * v - y) < 0.06f;
+        }
+        static bool LfPavedAt(Vector3 p)
+        {
+            foreach (var t in lfNew) if (LfOnTri(t.a, t.b, t.c, p.x, p.z, p.y)) return true;
+            foreach (var bk in opSheets) for (int i = 0; i + 2 < bk.t.Count; i += 3) if (LfOnTri(bk.v[bk.t[i]], bk.v[bk.t[i + 1]], bk.v[bk.t[i + 2]], p.x, p.z, p.y)) return true;
+            return false;
+        }
+        static int LfFillGaps()
+        {
+            lfEs.Clear(); lfNew.Clear(); foreach (var l in lfEGrid.Values) l.Clear();
+            foreach (var kv in opEdge)
+            {
+                if (kv.Value < 0) continue;
+                int bi = (int)(kv.Value >> 40), ti = (int)((kv.Value >> 2) & 0x3fffffffffL), e = (int)(kv.Value & 3); var bk = opSheets[bi];
+                Vector3 A = bk.v[bk.t[ti + e]], B = bk.v[bk.t[ti + (e + 1) % 3]], C = bk.v[bk.t[ti + (e + 2) % 3]];
+                float len = new Vector2(B.x - A.x, B.z - A.z).magnitude; if (len < 0.05f) continue;
+                int id = lfEs.Count; lfEs.Add(new LfE { A = A, B = B, n = LfOut(A, B, C), len = len, bi = bi });
+                int st = Mathf.Max(1, Mathf.CeilToInt(len)); long last = long.MinValue;
+                for (int s = 0; s <= st; s++)
+                {
+                    var p = Vector3.Lerp(A, B, (float)s / st); long gk = ((long)(Mathf.FloorToInt(p.x) + (1 << 20)) << 22) | (uint)(Mathf.FloorToInt(p.z) + (1 << 20)); if (gk == last) continue; last = gk;
+                    if (!lfEGrid.TryGetValue(gk, out var l)) lfEGrid[gk] = l = new List<int>(4); l.Add(id);
+                }
+            }
+            int fills = 0; var seen = new HashSet<long>();
+            for (int i = 0; i < lfEs.Count; i++)
+            {
+                var E = lfEs[i]; var d = new Vector2(E.B.x - E.A.x, E.B.z - E.A.z) / E.len; int st = Mathf.Max(1, Mathf.CeilToInt(E.len));
+                for (int s = 0; s <= st; s++)
+                {
+                    var p = Vector3.Lerp(E.A, E.B, (float)s / st);
+                    for (int ox = -1; ox <= 1; ox++) for (int oz = -1; oz <= 1; oz++)
+                    {
+                        long gk = ((long)(Mathf.FloorToInt(p.x) + ox + (1 << 20)) << 22) | (uint)(Mathf.FloorToInt(p.z) + oz + (1 << 20));
+                        if (!lfEGrid.TryGetValue(gk, out var l)) continue;
+                        for (int q = 0; q < l.Count; q++)
+                        {
+                            int j = l[q]; if (j <= i) continue; var F = lfEs[j]; if (Vector2.Dot(E.n, F.n) > -0.85f || !seen.Add(((long)i << 32) | (uint)j)) continue;
+                            // F in E's frame: along (t) and outward (h)
+                            Vector2 fa = new Vector2(F.A.x - E.A.x, F.A.z - E.A.z), fb = new Vector2(F.B.x - E.A.x, F.B.z - E.A.z);
+                            float ta = Vector2.Dot(fa, d), tb = Vector2.Dot(fb, d), ha = Vector2.Dot(fa, E.n), hb = Vector2.Dot(fb, E.n); if (Mathf.Abs(tb - ta) < 0.02f) continue;
+                            float lo = Mathf.Max(0f, Mathf.Min(ta, tb)), hi = Mathf.Min(E.len, Mathf.Max(ta, tb)); if (hi - lo < 0.03f) continue;
+                            float H(float t) => ha + (hb - ha) * (t - ta) / (tb - ta);
+                            // the stretch where they stand 5 mm to 35 cm apart
+                            float h0 = H(lo), h1 = H(hi);
+                            if (h0 > Lf4GapM && h1 > Lf4GapM) continue; if (h0 < Lf4GapMin && h1 < Lf4GapMin) continue;
+                            if (Mathf.Abs(h1 - h0) > 1e-5f)
+                            {
+                                float At(float h) => lo + (hi - lo) * (h - h0) / (h1 - h0);
+                                if (h0 > Lf4GapM) lo = At(Lf4GapM); else if (h0 < 0f) lo = At(0f);
+                                if (h1 > Lf4GapM) hi = At(Lf4GapM); else if (h1 < 0f) hi = At(0f);
+                            }
+                            if (hi - lo < 0.03f) continue;
+                            Vector3 P0 = Vector3.Lerp(E.A, E.B, lo / E.len), P1 = Vector3.Lerp(E.A, E.B, hi / E.len), Q0 = Vector3.Lerp(F.A, F.B, (lo - ta) / (tb - ta)), Q1 = Vector3.Lerp(F.A, F.B, (hi - ta) / (tb - ta));
+                            if (Mathf.Abs(P0.y - Q0.y) > Lf4GapYM || Mathf.Abs(P1.y - Q1.y) > Lf4GapYM) continue;
+                            var m = (P0 + P1 + Q0 + Q1) * 0.25f; if (LfPavedAt(m) || LfPavedAt(Vector3.Lerp((P0 + Q0) * 0.5f, m, 0.2f)) || LfPavedAt(Vector3.Lerp((P1 + Q1) * 0.5f, m, 0.2f))) continue;
+                            RoadSlot(System.Array.IndexOf(buckets, opSheets[E.bi]), out _, out int surf);
+                            var bk = buckets[(int)SlotOf(JunctionProfile, (Surface)surf)]; if (!opSheets.Contains(bk)) opSheets.Add(bk);
+                            Vector2 U(Vector3 w) => new Vector2((w.x + tileOrigin.x) / 12f, (w.z + tileOrigin.z) / 12f);
+                            bk.Up(P0, P1, Q1, Q0, U(P0), U(P1), U(Q1), U(Q0));
+                            lfNew.Add((P0, P1, Q1)); lfNew.Add((P0, Q1, Q0)); fills++; LineFixFills++; LineFixFillM2 += (hi - lo) * 0.5f * (Mathf.Abs(H(lo)) + Mathf.Abs(H(hi)));
+                        }
+                    }
+                }
+            }
+            return fills;
+        }
+
         /// <summary>11. PAVEMENT LAID TWICE. The gap between a divided road's carriageways before a stop bar (DOT-3, DotPaveSection)
         /// was laid by every tile within 30 m of it, and from each carriageway's edge to the other's: 2,300 m2 of sheet on sheet
         /// in a sixteenth of the city. A piece is laid by the tile its middle is in, and not where pieces already lie under its

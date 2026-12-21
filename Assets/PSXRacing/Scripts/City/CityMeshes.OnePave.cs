@@ -279,7 +279,8 @@ namespace PSXRacing.City
                 // by painted lines), and only then the edges still open that stand a crack apart from one facing them
                 bool lf4 = LineFix4On && !OnePaveOn; lfZipNow = false;
                 for (int pass = 0; pass < (lf4 ? 8 : 3); pass++) { OpPasses++; if (OnePaveWeldPass(pass == 0) == 0) break; }
-                if (lf4) { lfZipNow = true; for (int pass = 0; pass < 5; pass++) { OpPasses++; if (OnePaveWeldPass(pass == 0) == 0) break; } lfZipNow = false; }
+                if (lf4) { lfZipNow = true; for (int pass = 0; pass < 5; pass++) { OpPasses++; if (OnePaveWeldPass(pass == 0) == 0) break; } lfZipNow = false;
+                    if (LfFillGaps() > 0) for (int pass = 0; pass < 6; pass++) { OpPasses++; if (OnePaveWeldPass(pass == 0) == 0) break; } }
             }
             OpMs = sw.Elapsed.TotalMilliseconds;
             OpTotalSplits += OpSplitTris; OpTotalNewVerts += OpNewVerts; OpTotalSnapped += OpSnapped; OpTotalMs += OpMs; OpTiles++;
