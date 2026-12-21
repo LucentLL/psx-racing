@@ -26,7 +26,14 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool SurveyPatchOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYPATCH") == "1";
+        /// <summary>(PATCH-2) THE SWITCH: PSX_CITY_SURVEYPATCH=1 on, =0 off; unset = AUTO: on exactly when the game's own
+        /// PATCH PLAN (Resources/charlotte_patchplan.bytes, "PPLN", written once at bake prep by Editor/CityPatchPlan.cs from
+        /// the county's survey; gitignored, staged like the walk plan, in the tile fingerprint) is present. A player never
+        /// sets the variable and never holds a county file: it reads the plan. Tools set the property (true / false).</summary>
+        static int spMode = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYPATCH") == "1" ? 1 : System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYPATCH") == "0" ? 0 : -1;
+        public static bool SurveyPatchOn { get => spMode == 1 || (spMode == -1 && SpPlanPresent()); set => spMode = value ? 1 : 0; }
+        /// <summary>The plan writer's mode: solve from the county survey (PSX_CITY_TRUTH or Resources/county_pavement), never read the plan.</summary>
+        public static bool SpSolveFromSurvey;
         const float SpSteadyM = 10f, SpSteadyTol = 0.3f, SpCapM = 80f, SpBlendM = 12f, SpMinRowM = 2f, SpRayM = 30f;
         static readonly string[] SpKindName = { "T", "branch", "crossing", "merge", "split", "ramp nose", "other" };
         public static readonly SortedDictionary<string, int> SpFallback = new SortedDictionary<string, int>(System.StringComparer.Ordinal);
@@ -404,7 +411,27 @@ namespace PSXRacing.City
                 float offL = hl[i][found].d - (a.L[found] - a.C[found]).magnitude, offR = hr[i][found].d - (a.R[found] - a.C[found]).magnitude;
                 info.Append($"e{a.id} row {found * St:0.0} m{(edgeRow[i] ? " AT THE DISC EDGE (not steady)" : "")}{(shared[i] ? " SHARED with the next arm" : "")} (blend L {nbL[i] * St:0.0} R {nbR[i] * St:0.0} m; survey - ribbon at the row: L {offL:+0.00;-0.00} R {offR:+0.00;-0.00}); ");
             }
-            // the surveyed edge round the corners: from arm i's left (where its blend starts) on round the ring to arm i+1's
+            // (PATCH-2) THE PAINT STAYS: every mark of an arm between its node and its row must be one the patch carries
+            // (glyph pieces of 3 or 4 points: crosswalk bars, arrows, yield lines; MkOff: a line's gap, honoured by the
+            // carried lines); a lane-use, gore, aux or forced-solid line there cannot be carried: the node falls back
+            for (int i = 0; i < na; i++)
+            {
+                var e = map.edges[arms[i].id]; bool atA = e.a == n; float row = rowK[i] * St;
+                var mks = MarksOf(e.index); if (mks == null) continue;
+                foreach (var mk in mks)
+                {
+                    float d0 = atA ? Mathf.Min(mk.s0, mk.s1) : e.length - Mathf.Max(mk.s0, mk.s1);
+                    if (d0 >= row - 0.05f) continue;
+                    if (mk.style == MkOff) continue;
+                    if (mk.style == MkGlyph)
+                    {
+                        bool okG = mk.pieces != null; if (okG) foreach (var pc in mk.pieces) okG &= pc != null && (pc.Length == 3 || pc.Length == 4);
+                        if (okG) continue;
+                        why = "a painted glyph inside the patch it cannot carry (" + (mk.what ?? "glyph") + ")"; return null;
+                    }
+                    why = "a lane-use / gore / aux line inside the patch (mark style " + mk.style + ")"; return null;
+                }
+            }            // the surveyed edge round the corners: from arm i's left (where its blend starts) on round the ring to arm i+1's
             // right; the hits in ring order once round
             int M = outer.Count;
             float Pos(SpHit h) => h.seg + h.u;
@@ -557,6 +584,8 @@ namespace PSXRacing.City
                 if (a.id == spThruA || a.id == spThruB) continue;
                 var e = map.edges[a.id]; bool fromA = e.a == n;
                 float row = js.rowOf.TryGetValue(a.id, out float rw) ? rw : 0f, old = trims.control.TrimAt(e, n);
+                // a side road's lines end at its stop bar (MUTCD 3B.16), not at the fork
+                float bar = SpStopBarAt(map, trims, e, n); if (bar > old) old = bar;
                 if (old >= row - 0.3f) continue;   // its ribbon reaches as far as it did
                 float sRow = fromA ? row : e.length - row, sOld = fromA ? old : e.length - old;
                 LineModel.LinesAt(e, sRow, spCarry);
@@ -583,11 +612,30 @@ namespace PSXRacing.City
                         float v = (e.vOff + e.vDir * s) / RoadVTile;
                         st.c.Add(cq); st.n.Add(nl); st.v.Add(v);
                         st.x0 = Mathf.Min(st.x0, cq.x - PH); st.x1 = Mathf.Max(st.x1, cq.x + PH); st.z0 = Mathf.Min(st.z0, cq.y - PH); st.z1 = Mathf.Max(st.z1, cq.y + PH);
-                        if (q > 0) st.paint.Add(!synth || Mathf.Repeat(0.5f * (st.v[q] + st.v[q - 1]), 1f) < 0.25f);
+                        if (q > 0) { float smid = s - dirS * len * 0.5f / steps; st.paint.Add((!synth || Mathf.Repeat(0.5f * (st.v[q] + st.v[q - 1]), 1f) < 0.25f) && !SpLineOff(e, la.k, smid)); }
                     }
                     throughStrips.Add(st); SpCarried++;
                 }
             }
+        }
+        /// <summary>A line (layout index k) is switched off there by a mark (MkOff: a crosswalk's span, a mouth).</summary>
+        static bool SpLineOff(CityMap.Edge e, int k, float s)
+        {
+            var ms = MarksOf(e.index); if (ms == null) return false;
+            foreach (var mk in ms) if (mk.style == MkOff && (mk.k == k || mk.k < 0) && s >= Mathf.Min(mk.s0, mk.s1) && s <= Mathf.Max(mk.s0, mk.s1)) return true;
+            return false;
+        }
+        /// <summary>The distance from node n to the far side of the stop bar on edge e's approach into n (-1: none).</summary>
+        static float SpStopBarAt(CityMap map, Trims trims, CityMap.Edge e, int n)
+        {
+            var rule = trims.control ?? trims;
+            foreach (var j in CitySignals.All(map, rule))
+            {
+                if (j.approaches == null) continue;
+                foreach (var a in j.approaches)
+                    if (a.edge == e.index && a.node == n && (j.signal || a.ctl == 2)) return (e.a == n ? a.sStop : e.length - a.sStop) + 0.225f;
+            }
+            return -1f;
         }
         /// <summary>(PATCH-1) THE EDGE LINES ON THE PATCH: along each free run of the patch (between two arms' rows), 0.3 m
         /// inside the surveyed edge, the arms' own edge line carried round, when both arms paint one on that side and the
@@ -667,8 +715,107 @@ namespace PSXRacing.City
             if (walked.Contains(((long)A.id << 32) | (uint)B.id) || walked.Contains(((long)B.id << 32) | (uint)A.id)) { skip = true; return false; }
             var ea = map.edges[A.id]; var eb = map.edges[B.id];
             // an arm's left (leaving the node) is its edge's left (+1) when it leaves the edge's a end
-            float wa = PlannedWalkW(map, ea, A.fromA ? 1 : -1), wb = PlannedWalkW(map, eb, B.fromA ? -1 : 1);
+            float ra = js.rowOf.TryGetValue(A.id, out float x1) ? x1 : 0f, rb = js.rowOf.TryGetValue(B.id, out float x2) ? x2 : 0f;
+            float wa = PlannedWalkW(map, ea, A.fromA ? 1 : -1, A.fromA ? ra : ea.length - ra), wb = PlannedWalkW(map, eb, B.fromA ? -1 : 1, B.fromA ? rb : eb.length - rb);
             return wa <= 0f && wb <= 0f;
+        }
+        // ------------------------------------------------------------------ (PATCH-2) THE PATCH PLAN
+        static bool spPlanTried; static Dictionary<int, JunctionSurfaces.Built> spPlan; static readonly Dictionary<int, long[]> spPlanOpen = new Dictionary<int, long[]>(); static readonly Dictionary<int, string> spPlanInfo = new Dictionary<int, string>(); public static double SpPlanLoadMs; public static int SpPlanCount;
+        public static string SpPlanNote = "";
+        static bool SpPlanPresent() { SpPlanEnsure(); return spPlan != null; }
+        public static void SpPlanReset() { spPlanTried = false; spPlan = null; }
+        const string SpPlanRes = "charlotte_patchplan";
+        static void SpPlanEnsure()
+        {
+            if (spPlanTried) return;
+            spPlanTried = true;
+            var ta = Resources.Load<TextAsset>(SpPlanRes);
+            if (ta == null) { SpPlanNote = "no plan"; return; }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            try { spPlan = SpPlanRead(ta.bytes, CityMap.Get()); }
+            catch (System.Exception ex) { spPlan = null; SpPlanNote = "unreadable: " + ex.Message; Debug.LogWarning("[SurveyPatch] charlotte_patchplan.bytes unreadable (" + ex.Message + "): no patches"); }
+            SpPlanLoadMs = sw.Elapsed.TotalMilliseconds;
+            if (spPlan != null) { SpPlanCount = spPlan.Count; SpPlanNote = $"{spPlan.Count} patches"; Debug.Log($"[SurveyPatch] patch plan loaded: {spPlan.Count} patched junctions in {SpPlanLoadMs:0} ms (Resources/charlotte_patchplan.bytes)"); }
+        }
+        static JunctionSurfaces.Built SpFromPlan(int n)
+        {
+            SpPlanEnsure();
+            if (spPlan == null || !spPlan.TryGetValue(n, out var b)) return null;
+            SpTaken[SpK(b.surveyKind)]++;
+            if (spPlanOpen.TryGetValue(n, out var op)) foreach (long k in op) SpOpenPairs.Add(k);
+            if (spPlanInfo.TryGetValue(n, out var inf)) SpInfo[n] = inf;
+            return b;
+        }
+        static void W2(System.IO.BinaryWriter w, Vector2 p) { w.Write(p.x); w.Write(p.y); }
+        static Vector2 R2(System.IO.BinaryReader r) => new Vector2(r.ReadSingle(), r.ReadSingle());
+        static void WL(System.IO.BinaryWriter w, List<Vector2> l) { w.Write(l.Count); foreach (var p in l) W2(w, p); }
+        static List<Vector2> RL(System.IO.BinaryReader r) { int n = r.ReadInt32(); var l = new List<Vector2>(n); for (int i = 0; i < n; i++) l.Add(R2(r)); return l; }
+        /// <summary>Writes every solved survey patch (JunctionSurfaces.All) as the game's plan: per junction its node, kind,
+        /// origin, arms (edge, end, row, row points, heights, grade), the surface (quadratic), outline, fill ring, holes,
+        /// the triangles and their heights, and its open shared pairs. No county geometry beyond the patch's own outline.</summary>
+        public static byte[] SpPlanWrite(CityMap map)
+        {
+            var ms = new System.IO.MemoryStream(); var w = new System.IO.BinaryWriter(ms);
+            var list = new List<JunctionSurfaces.Built>(); foreach (var b in JunctionSurfaces.All) if (b.survey && b.Solved) list.Add(b);
+            w.Write(new[] { 'P', 'P', 'L', 'N' }); w.Write(1); w.Write(map.edges.Length); w.Write(map.nodes.Length); w.Write(list.Count);
+            foreach (var b in list)
+            {
+                var r = b.res; int na = r.arms.Count;
+                w.Write(b.ownerNode); w.Write(b.surveyKind); W2(w, b.origin); w.Write(b.mainEdge); w.Write(na);
+                for (int i = 0; i < na; i++)
+                {
+                    var a = r.arms[i]; w.Write(a.id); w.Write(a.fromA); w.Write(b.rowOf.TryGetValue(a.id, out float rw) ? rw : 0f);
+                    W2(w, r.rowR[i]); W2(w, r.rowL[i]); w.Write(r.sR[i]); w.Write(r.sL[i]); w.Write(r.yR[i]); w.Write(r.yL[i]); w.Write(r.grade[i]);
+                    long key = ((long)a.id << 32) | (uint)r.arms[(i + 1) % na].id; w.Write(SpOpenPairs.Contains(key));
+                }
+                for (int q = 0; q < 6; q++) w.Write(r.quad != null ? r.quad[q] : 0.0);
+                W2(w, r.qc); w.Write(r.warp);
+                WL(w, r.outline); WL(w, r.ringOuter);
+                w.Write(r.holes.Count); for (int h = 0; h < r.holes.Count; h++) { WL(w, r.holes[h]); WL(w, h < r.ringHoles.Count ? r.ringHoles[h] : r.holes[h]); }
+                WL(w, r.fillVerts); w.Write(r.fillY.Count); foreach (float y in r.fillY) w.Write(y);
+                w.Write(r.tris.Count); foreach (int t in r.tris) w.Write(t); w.Write(r.ringCount);
+                w.Write(SpInfo.TryGetValue(b.ownerNode, out var inf) ? inf : "");
+            }
+            w.Flush(); return ms.ToArray();
+        }
+        static Dictionary<int, JunctionSurfaces.Built> SpPlanRead(byte[] data, CityMap map)
+        {
+            var d = new Dictionary<int, JunctionSurfaces.Built>();
+            using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(data)))
+            {
+                if (new string(r.ReadChars(4)) != "PPLN" || r.ReadInt32() != 1) throw new System.Exception("not PPLN v1");
+                int ne = r.ReadInt32(), nn = r.ReadInt32(), count = r.ReadInt32();
+                if (ne != map.edges.Length || nn != map.nodes.Length) throw new System.Exception($"made for another map ({ne} edges, {nn} nodes; the map {map.edges.Length}, {map.nodes.Length})");
+                for (int j = 0; j < count; j++)
+                {
+                    int node = r.ReadInt32(), kind = r.ReadInt32(); var origin = R2(r); int mainEdge = r.ReadInt32(), na = r.ReadInt32();
+                    var res = new JunctionOutline.Result { arms = new List<JunctionOutline.Arm>(na), provider = "survey plan" };
+                    res.rowR = new Vector2[na]; res.rowL = new Vector2[na]; res.sR = new float[na]; res.sL = new float[na]; res.yR = new float[na]; res.yL = new float[na]; res.grade = new float[na]; res.cut = new float[na];
+                    var b = new JunctionSurfaces.Built { name = "survey n" + node, rule = true, survey = true, surveyKind = kind, ownerNode = node, origin = origin, res = res, mainNode = node, mainEdge = mainEdge };
+                    b.nodes.Add(node);
+                    var ids = new int[na]; var open = new bool[na];
+                    for (int i = 0; i < na; i++)
+                    {
+                        int id = r.ReadInt32(); bool fromA = r.ReadBoolean(); float row = r.ReadSingle();
+                        res.arms.Add(new JunctionOutline.Arm { id = id, fromA = fromA, edgeLength = map.edges[id].length, name = map.edges[id].name ?? "" });
+                        b.rowOf[id] = row; ids[i] = id;
+                        res.rowR[i] = R2(r); res.rowL[i] = R2(r); res.sR[i] = r.ReadSingle(); res.sL[i] = r.ReadSingle(); res.yR[i] = r.ReadSingle(); res.yL[i] = r.ReadSingle(); res.grade[i] = r.ReadSingle();
+                        res.cut[i] = Mathf.Min(res.sR[i], res.sL[i]); open[i] = r.ReadBoolean();
+                    }
+                    var ok2 = new List<long>(); for (int i = 0; i < na; i++) if (open[i]) ok2.Add(((long)ids[i] << 32) | (uint)ids[(i + 1) % na]); spPlanOpen[node] = ok2.ToArray();
+                    res.quad = new double[6]; for (int q = 0; q < 6; q++) res.quad[q] = r.ReadDouble();
+                    res.qc = R2(r); res.warp = r.ReadSingle();
+                    res.outline = RL(r); res.ringOuter = RL(r);
+                    int nh = r.ReadInt32();
+                    for (int h = 0; h < nh; h++) { res.holes.Add(RL(r)); res.holeKind.Add(0); res.holeKerb.Add(0.15f); res.ringHoles.Add(RL(r)); }
+                    res.fillVerts = RL(r); int ny = r.ReadInt32(); res.fillY = new List<float>(ny); for (int q = 0; q < ny; q++) res.fillY.Add(r.ReadSingle());
+                    int nt = r.ReadInt32(); res.tris = new List<int>(nt); for (int q = 0; q < nt; q++) res.tris.Add(r.ReadInt32()); res.ringCount = r.ReadInt32();
+                    spPlanInfo[node] = r.ReadString();
+                    b.min = b.max = res.outline[0]; foreach (var q in res.outline) { b.min = Vector2.Min(b.min, q); b.max = Vector2.Max(b.max, q); }
+                    d[node] = b;
+                }
+            }
+            return d;
         }
     }
 }

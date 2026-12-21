@@ -1,0 +1,94 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+using PSXRacing.City;
+using UnityEditor;
+using UnityEngine;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// PATCH-2: WRITES THE GAME'S PATCH PLAN (Resources/charlotte_patchplan.bytes, "PPLN" v1) at bake prep. The survey
+    /// patches are solved ONCE here from the county's surveyed pavement (PSX_CITY_TRUTH = county_pavement.bytes outside the
+    /// repo; never in Resources) and written as the game's own decisions; bake and run time read only the plan
+    /// (CityMeshes.SurveyPatchOn is AUTO: on when the plan is present). Batch:
+    ///   PSX_CITY_TRUTH=...\county_pavement.bytes PSX_SP_PLAN_OUT=...\charlotte_patchplan.bytes
+    ///   Unity -batchmode -executeMethod PSXRacing.EditorTools.CityPatchPlan.Write
+    /// Report beside the plan (patchplan_report.txt): patched by kind, fallbacks by reason, and THE PAINT IN THE PATCHES per
+    /// kind (glyph pieces by what, line gaps, stop bars, lines carried) - a mark the patch cannot carry made its node fall back.
+    /// </summary>
+    public static class CityPatchPlan
+    {
+        public static void Write()
+        {
+            int code = 0; var log = new StringBuilder();
+            string outPath = System.Environment.GetEnvironmentVariable("PSX_SP_PLAN_OUT") ?? @"C:\Users\mcgee\PSXWork\county_pavement_2026-11-27\baked\charlotte_patchplan.bytes";
+            var go = new GameObject("~cityPlan");
+            try
+            {
+                if (Resources.Load<TextAsset>("county_pavement") != null) log.AppendLine("NOTE: Resources/county_pavement is present in this project (editor only; it must never be in a build)");
+                CityMeshes.SurveyPatchOn = true; CityMeshes.SpSolveFromSurvey = true; CityMeshes.OnePaveReset();
+                var map = CityMap.Get(); PSXRacingBuilder.EnsureCityTextures();
+                var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll();
+                var rule = world.NodeTrims;
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                var surf = CityMeshes.SurfaceTrims(map, rule);
+                log.AppendLine($"solved in {sw.Elapsed.TotalSeconds:0.0} s");
+                int n = 0; foreach (var b in JunctionSurfaces.All) if (b.survey && b.Solved) n++;
+                if (n == 0) throw new System.Exception("no survey patch solved (is PSX_CITY_TRUTH set to county_pavement.bytes?)");
+                var bytes = CityMeshes.SpPlanWrite(map);
+                Directory.CreateDirectory(Path.GetDirectoryName(outPath));
+                File.WriteAllBytes(outPath, bytes);
+                log.AppendLine($"PLAN {outPath}: {bytes.Length:N0} bytes, {n} patched junctions");
+                var s = new StringBuilder("patched:"); for (int k = 0; k < CityMeshes.SpTaken.Length; k++) s.Append($" {CityMeshes.SpKindOf(k)} {CityMeshes.SpTaken[k]};");
+                log.AppendLine(s.ToString());
+                foreach (var kv in CityMeshes.SpFallback) log.AppendLine($"  fallback [{kv.Key}] {kv.Value}   e.g. {(CityMeshes.SpExample.TryGetValue(kv.Key, out var ex) ? ex : "")}");
+                // THE PAINT IN THE PATCHES (what the patch draws itself), per kind
+                CityMeshes.EnsureMarks(map, rule);
+                var bars = new Dictionary<string, int>(); var glyph = new Dictionary<string, int>(); var off = new Dictionary<string, int>(); var lines = new Dictionary<string, int>();
+                var la = new List<LineModel.LineAt>();
+                foreach (var b in JunctionSurfaces.All)
+                {
+                    if (!b.survey || !b.Solved) continue;
+                    string kd = CityMeshes.SpKindOf(b.surveyKind);
+                    foreach (var kv in b.rowOf)
+                    {
+                        var e = map.edges[kv.Key]; bool atA = e.a == b.ownerNode; float row = kv.Value;
+                        var ms = CityMeshes.MarksOf(e.index);
+                        if (ms != null)
+                            foreach (var mk in ms)
+                            {
+                                float d0 = atA ? Mathf.Min(mk.s0, mk.s1) : e.length - Mathf.Max(mk.s0, mk.s1);
+                                if (d0 >= row - 0.05f) continue;
+                                if (mk.style == CityMeshes.MkGlyph) { string key = kd + " | " + (mk.what ?? "glyph"); glyph.TryGetValue(key, out int c); glyph[key] = c + (mk.pieces?.Count ?? 0); }
+                                else if (mk.style == CityMeshes.MkOff) { off.TryGetValue(kd, out int c); off[kd] = c + 1; }
+                            }
+                        foreach (var j in CitySignals.All(map, rule))
+                            if (j.approaches != null)
+                                foreach (var a in j.approaches)
+                                    if (a.edge == e.index && a.node == b.ownerNode && (j.signal || a.ctl == 2) && (atA ? a.sStop : e.length - a.sStop) < row) { bars.TryGetValue(kd, out int c); bars[kd] = c + 1; }
+                        LineModel.LinesAt(e, atA ? Mathf.Min(row, e.length) : Mathf.Max(0f, e.length - row), la);
+                        var lay = LineModel.LayoutOf(e); int nl = 0;
+                        foreach (var l in la) { byte k = lay.kind[l.k]; if (k != LineModel.KEdgeP && k != LineModel.KEdgeM) nl++; }
+                        lines.TryGetValue(kd, out int c2); lines[kd] = c2 + nl;
+                    }
+                }
+                log.AppendLine("PAINT INSIDE THE PATCHES, drawn on the patch itself (a mark it cannot carry = the node fell back: see 'painted' fallbacks):");
+                foreach (var kv in glyph) log.AppendLine($"  glyph pieces {kv.Key}: {kv.Value}");
+                foreach (var kv in off) log.AppendLine($"  line gaps (MkOff) honoured, {kv.Key}: {kv.Value}");
+                foreach (var kv in bars) log.AppendLine($"  stop bars inside a patch (drawn on it), {kv.Key}: {kv.Value}");
+                foreach (var kv in lines) log.AppendLine($"  lane / centre lines meeting a row, {kv.Key}: {kv.Value} (carried row to row, or to the stop bar / old trim)");
+                log.AppendLine("PLAN OK");
+            }
+            catch (System.Exception ex) { log.AppendLine("PLAN FAILED " + ex); Debug.LogException(ex); code = 1; }
+            finally
+            {
+                CityMeshes.SpSolveFromSurvey = false; CityMeshes.OnePaveReset();
+                Object.DestroyImmediate(go);
+            }
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(outPath), "patchplan_report.txt"), log.ToString());
+            Debug.Log("[PatchPlan]\n" + log);
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+    }
+}
