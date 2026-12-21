@@ -932,6 +932,15 @@ namespace PSXRacing.EditorTools
             try
             {
                 var map = CityMap.Get(); PSXRacingBuilder.EnsureCityTextures();
+                // (LINEFIX-1221) PSX_FC_HD=1: the PC picture (the HD sets imported as the PC build does, the road base and its paint
+                // mask on the city's road materials), stamped after every ring is built
+                bool hd = FcEnv("PSX_FC_HD") == "1";
+                if (hd)
+                {
+                    Environment.SetEnvironmentVariable("PSX_HD", "1"); TexturePrefs.Enhanced = true;
+                    string herr = TextureHDTool.Import(out int hsets); TextureHD.ResetMap();
+                    log.AppendLine("HD import: " + (herr ?? hsets + " sets"));
+                }
                 var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll();
                 var byId = FcPlaces(map).ToDictionary(p => p.id);
                 var want = new List<FcPlace>();
@@ -971,6 +980,7 @@ namespace PSXRacing.EditorTools
                             ep += right * (e.oneway ? 0f : arm.half * 0.45f);
                             var eye = new Vector3(ep.x, e.YAt(sAt) + 1.15f, ep.y); var look = new Vector3(pl.p.x, pl.y + 0.2f, pl.p.y);
                             world.EnsureRing(new Vector3(pl.p.x, 0f, pl.p.y), 1);
+                            if (hd) log.AppendLine("  HD stamped " + PSXTexDecode.StampAll() + " materials, HD live " + TextureHD.Applied);
                             if (pass >= 1) { NightGlow.PreviewAll(true); sunGo.GetComponent<PSXGlobals>().Apply(); }
                             string stem = pl.id + st + (pass == 1 ? "_night" : pass == 2 ? "_rain" : "");
                             Shoot(dir, stem + "_eye", eye, Quaternion.LookRotation(look - eye), 0f, 1280, 720);
