@@ -30,7 +30,7 @@ namespace PSXRacing.City
         static byte[] slFrom, slTo; static float[] slS0; static int[] slN, slOff;
         static short[] slL, slR, slSh;
         static int slEdges = -1; static bool slTried;
-        const float SlMinShoulder = 0.15f, SlStep = 10f, SlMaxWiden = 6f, SlDs = 2f;   // the profiles' step: 2 m (the plan's eases are 1 in 15 and flatter)
+        const float SlJunctionHoldM = 5f, SlJunctionSlope = 1f / 15f, SlMinShoulder = 0.15f, SlStep = 10f, SlMaxWiden = 6f, SlDs = 2f;   // the profiles' step: 2 m (the plan's eases are 1 in 15 and flatter)
         const short SlUnknown = short.MinValue;
 
         static bool LanePlanLoaded(CityMap map)
@@ -163,7 +163,15 @@ namespace PSXRacing.City
                 var add = new List<LineModel.Ease>(3);
                 // (2) the centre: the lane band's shift
                 var sh = new float[m]; bool anySh = false;
-                for (int i = 0; i < m; i++) { float s = Mathf.Min(i * SlDs, e.length); sh[i] = SlAt(slSh, ei, s, e.length); anySh |= Mathf.Abs(sh[i]) > 0.005f; }
+                bool jA0 = map.nodeEdges[e.a].Count >= 3, jB0 = map.nodeEdges[e.b].Count >= 3;
+                for (int i = 0; i < m; i++)
+                {
+                    float s = Mathf.Min(i * SlDs, e.length); sh[i] = SlAt(slSh, ei, s, e.length);
+                    // (LANES-2, the fault census) none inside a junction's trim zone: held 0 for SlJunctionHoldM, then 1 in 20
+                    float dj = Mathf.Min(jA0 ? s : float.MaxValue, jB0 ? e.length - s : float.MaxValue), cap = Mathf.Max(0f, dj - SlJunctionHoldM) / 20f;
+                    sh[i] = Mathf.Clamp(sh[i], -cap, cap);
+                    anySh |= Mathf.Abs(sh[i]) > 0.005f;
+                }
                 if (anySh)
                 {
                     add.Add(new LineModel.Ease { shift = true, side = 1, fromA = true, dw = 1f, len = e.length + 1f, d0 = 0f, prof = sh, profD0 = 0f, profDs = SlDs, tag = tag });
@@ -182,6 +190,7 @@ namespace PSXRacing.City
                     LineModel.Extents(e, s, out cMa[i], out cPa[i]);
                     LineModel.ExtentsBefore(e, s, out lMa[i], out lPa[i]);   // the lanes' frame: lanes + shoulders
                 }
+                bool jA = map.nodeEdges[e.a].Count >= 3, jB = map.nodeEdges[e.b].Count >= 3;
                 for (int side = 0; side < 2; side++)
                 {
                     var tv = side == 0 ? slL : slR;
@@ -195,6 +204,10 @@ namespace PSXRacing.City
                         float cM = cMa[i], cP = cPa[i], lM = lMa[i], lP = lPa[i];
                         float cur = side == 0 ? cP : cM, band = side == 0 ? lP - e.shl : lM - e.shr;
                         float w = target - cur, floor = band + SlMinShoulder - cur;   // the edge line (0 - 0.12 m inside the lane) keeps pavement beside it
+                        // (LANES-2, the fault census) at a junction node (3+ arms) the kerb line eases back to the rule's edge,
+                        // no faster than 1 in 15: the junction's slab, outline and paint were laid from those edges (the trims)
+                        float dj = Mathf.Min(jA ? s : float.MaxValue, jB ? e.length - s : float.MaxValue), cap = Mathf.Max(0f, dj - SlJunctionHoldM) * SlJunctionSlope;
+                        w = Mathf.Clamp(w, -cap, cap);
                         if (w < floor) { w = floor; SlFloored++; }
                         prof[i] = Mathf.Min(w, SlMaxWiden);
                         any |= Mathf.Abs(prof[i]) > 0.005f;
