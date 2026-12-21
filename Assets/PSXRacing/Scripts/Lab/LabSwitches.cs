@@ -212,7 +212,7 @@ namespace PSXRacing
             {
                 id = "cityflow", group = LabGroup.World, name = "CHARLOTTE: RUNNING WATER", when = LabWhen.NextLoad,
                 look = "Charlotte's creeks and rivers (Sugar Creek, the Catawba from the Wilkinson Blvd bridge): the water runs downstream, deeper mid-channel, and carries a car. OLD: still, like a pond.",
-                env = new[] { "PSX_WATER_CITYFLOW" }, members = new[] { "WaterBodies.CityFlow" },
+                env = new[] { "PSX_WATER_CITYFLOW" }, members = new[] { "WaterBodies.CityFlow" }, def = () => false,
             });
             // round LIFE-1219 (owner's slides 5, 11 and 7 of 2026-12-19)
             Register(new LabRow

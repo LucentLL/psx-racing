@@ -179,7 +179,7 @@ namespace PSXRacing
         /// <summary>LAB "cityflow" (water-1221): Charlotte's creeks and rivers given the water contract at tile load
         /// (depth across the channel, the flow down it), so the HD water runs down them as it does down the Rocky
         /// Broad - and the physics carries a car with them. OLD: every city water a still, turbid pond.</summary>
-        public static bool CityFlow = System.Environment.GetEnvironmentVariable("PSX_WATER_CITYFLOW") != "0";
+        public static bool CityFlow = System.Environment.GetEnvironmentVariable("PSX_WATER_CITYFLOW") == "1";   // default OLD: no creek seen running in a picture yet
 
         /// <summary>
         /// The city tile's water mesh carries no colour and no uv2 (CityMeshes.BuildWater). What it does carry says
