@@ -80,7 +80,9 @@ namespace PSXRacing.City
             var sw = System.Diagnostics.Stopwatch.StartNew();
             foreach (var e in map.edges)
             {
-                if (e.a == e.b || e.length < 4f || e.bridge || e.tunnel) continue;
+                // two-way streets up to class 3 (TRUTH-2: class 0-1 within 1 m, 2 and 3 about 3 m narrower than the survey); a
+                // one-way carriageway or a bigger road: the survey's edge may be a twin carriageway's, a ramp's or a paved median's
+                if (e.a == e.b || e.length < 4f || e.bridge || e.tunnel || e.oneway || e.link || e.cls > 3) continue;
                 var sides = swdEdge[e.index]; if (sides == null) continue;
                 int n = Mathf.CeilToInt(e.length / SwdStepM) + 1;
                 float[] wp = null, wm = null;
