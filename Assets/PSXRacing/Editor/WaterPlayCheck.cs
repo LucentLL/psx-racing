@@ -23,8 +23,8 @@ namespace PSXRacing.EditorTools
     /// Each drive prints a line every half second: what the car did, not only a verdict.
     /// With graphics on, frames from the game's own chase camera at the moments that matter: Screenshots\waterplay\.
     ///
-    /// Env: PSX_WATERPHYS=1 (the row held on), PSX_WATERPLAY=lure,beach, PSX_WATERPLAY_BUILD=EmeraldIsle (scenes built
-    /// first), PSX_WATERSHOT_SETS (WaterShots' edit-mode frames taken first). Writes PSXRacing_water_play_check.txt.
+    /// Env: PSX_WATERPHYS=1 (the row held on), PSX_WATERPLAY=lure,beach (none: no play mode), PSX_WATERPLAY_STEPS (scenes
+    /// built and edit-mode frames taken first, in order; see Run). Writes PSXRacing_water_play_check.txt.
     /// -executeMethod PSXRacing.EditorTools.WaterPlayCheck.Run (no -quit: it exits itself).
     /// </summary>
     public static class WaterPlayCheck
@@ -46,24 +46,34 @@ namespace PSXRacing.EditorTools
         {
             log.Clear(); failures = 0;
             log.AppendLine("WATER PLAY CHECK " + System.DateTime.Now.ToString("MM-dd HH:mm") + ", graphics " + SystemInfo.graphicsDeviceType + ", PSX_WATERPHYS=" + Env("PSX_WATERPHYS", "unset"));
-            foreach (var id in Env("PSX_WATERPLAY_BUILD", "").Split(','))
+            // the steps before play, in order: "build:EmeraldIsle:PSX_BEACH_SHORE=0;shots:w3beach:PSX_W3_TAG=old;build:EmeraldIsle:..."
+            foreach (var step in Env("PSX_WATERPLAY_STEPS", "").Split(';'))
             {
-                if (string.IsNullOrWhiteSpace(id)) continue;
+                var part = step.Trim().Split(':');
+                if (part.Length < 2) continue;
+                if (part.Length > 2)
+                    foreach (var kv in part[2].Split(',')) { int eq = kv.IndexOf('='); if (eq > 0) System.Environment.SetEnvironmentVariable(kv.Substring(0, eq), kv.Substring(eq + 1)); }
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {
-                    TrackCatalog.TrackDef def = null;
-                    foreach (var d in TrackCatalog.Scened) if (d.id == id.Trim()) def = d;
-                    string p = def != null ? PSXRacingBuilder.BuildOneForLab(def) : null;
-                    Note($"scene built: {p ?? "NONE for " + id} in {clock.Elapsed.TotalSeconds:0} s");
+                    if (part[0] == "build")
+                    {
+                        TrackCatalog.TrackDef def = null;
+                        foreach (var d in TrackCatalog.Scened) if (d.id == part[1]) def = d;
+                        string p = def != null ? PSXRacingBuilder.BuildOneForLab(def) : null;
+                        if (p != null) File.Copy(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_lab_build_log.txt"),
+                                                 Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_lab_build_log_" + part[1] + ".txt"), true);
+                        Note($"scene built: {p ?? "NONE for " + part[1]} ({(part.Length > 2 ? part[2] : "as it ships")}) in {clock.Elapsed.TotalSeconds:0} s");
+                    }
+                    else if (part[0] == "shots")
+                    {
+                        System.Environment.SetEnvironmentVariable("PSX_WATERSHOT_SETS", part[1]);
+                        System.Environment.SetEnvironmentVariable("PSX_WATERSHOT_KEEP", "1");
+                        WaterShots.Run();
+                        Note($"frames: {part[1]} ({(part.Length > 2 ? part[2] : "")}) in {clock.Elapsed.TotalSeconds:0} s");
+                    }
                 }
-                catch (System.Exception e) { Check(false, "scene " + id + " THREW " + e.Message); Debug.LogException(e); }
-            }
-            if (Env("PSX_WATERSHOT_SETS", "none") != "none")
-            {
-                var clock = System.Diagnostics.Stopwatch.StartNew();
-                try { WaterShots.Run(); Note($"edit-mode frames: {Env("PSX_WATERSHOT_SETS", "")} in {clock.Elapsed.TotalSeconds:0} s"); }
-                catch (System.Exception e) { Check(false, "frames THREW " + e.Message); Debug.LogException(e); }
+                catch (System.Exception e) { Check(false, step + " THREW " + e.Message); Debug.LogException(e); }
             }
             string parts = Env("PSX_WATERPLAY", "lure,beach");
             if (parts == "none") { Finish(); EditorApplication.Exit(failures == 0 ? 0 : 1); return; }

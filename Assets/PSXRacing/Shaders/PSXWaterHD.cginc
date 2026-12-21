@@ -253,6 +253,33 @@ v2f_hd vertHD(appdata_hd v)
     return o;
 }
 
+// RAPIDS (water3-1221, LAB "rapids"; the coordinator on river 2: white water you can see from the chase camera). River 2
+// drew faint lines on a flat sheet, and read them in world x,z turned onto the flow: at every bend the turn slid the
+// pattern by metres and it broke up into speckle. Here the pattern lives in the river's OWN metres (the mesh's uv: down it
+// and across it, the preset's _Absorb.w metres to a unit), and it is what a mountain river does: the bed drops over rock
+// bars every 6 to 12 m, each bent across the channel with gaps in it; the water breaks white over a bar and dies down in
+// the metres below it; between the bars foam is pulled into lines. The bars stand still, the foam runs through them.
+// q: metres down, across. w: the mesh's white water 0..1. px: metres one pixel covers. Returns white, slope down, slope across.
+float3 HDRapids(float2 q, float w, float spd, float t, float px)
+{
+    float bend = (SurfNoise(float2(q.y * 0.41, floor(q.x / 42.0) * 3.7)) - 0.5) * 4.6 + (SurfNoise(float2(q.y * 1.3, 4.0)) - 0.5) * 1.6;
+    float s = (q.x + bend) / 8.6, k = floor(s), f = (s - k) * 8.6;            // metres below the last bar
+    float gap = SurfNoise(float2(q.y * 0.74 + k * 5.3, k * 1.7));
+    float th = lerp(0.86, 0.20, saturate(w * 1.15));
+    float on = smoothstep(th - 0.10, th + 0.10, gap);
+    float lace = SurfLace(float2((q.x - t * spd * 1.1) * 0.9, q.y * 1.6));
+    float seen = saturate(1.0 - px * 0.8);                                     // the lace, while a pixel can show it
+    float fall = exp(-f / lerp(0.8, 2.6, w)) * on * smoothstep(0.0, 0.35 + px * 0.5, f);
+    float lines = SurfNoise(float2((q.x - t * spd) / 6.5, q.y / 0.55)) * 0.6 + SurfNoise(float2((q.x - t * spd * 0.8) / 2.6, q.y / 0.28 + 9.0)) * 0.4;
+    float run = smoothstep(0.66 - 0.20 * w, 0.84 - 0.14 * w, lines) * saturate(w * 1.3);
+    float white = saturate(fall * lerp(0.9, 0.18 + 1.35 * lace, seen) * 1.4);
+    white = max(white, run * lerp(0.45, smoothstep(0.22, 0.6, lace), seen) * 0.7);
+    float ph = q.x * 1.7 + q.y * 0.35 + SurfNoise(q * 0.35) * 6.0;
+    float down = -0.30 * on * exp(-f / 0.8) * w + 0.16 * w * cos(ph) + 0.05 * w * cos(q.x * 3.9 + q.y * 2.1 + t);
+    float side = 0.10 * w * sin(ph * 0.8 + 1.3);
+    return float3(white, down, side);
+}
+
 // One octave of the sheet, run downwind and advected down the flow: the
 // sheet's slope (n.xy of its normal) in world x,z, and its foam lace.
 // d = the octave's own heading; scaleM its repeat; drift its phase speed.
@@ -478,7 +505,16 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     // with clear running water between them - not one sheet across the rapids' width. The vertex passes the mesh's
     // whole white-water share (not only the rapids'); here it becomes the cover of a streak field read in the
     // flow's own frame (long down it, narrow across), moving at the surface speed.
-    if (_PSXWaterRiver2 > 0.5 && moving > 0.01 && white > 0.001)
+    float2 rapidSlope = 0.0;
+    float rapidWhite = -1.0;                        // (>= 0: rapids drew it, and the lace below leaves it alone)
+    if (_PSXWaterRiver2 > 1.5 && _Absorb.w > 0.5 && moving > 0.01 && white > 0.001)
+    {
+        float2 fd = flowSpd > 1e-3 ? flowMs / flowSpd : float2(1.0, 0.0);
+        float3 rp = HDRapids(i.uv.yx * _Absorb.w, white, flowSpd, t, eyeDist * 0.0012 / max(V.y, 0.03));
+        rapidSlope = fd * rp.y + float2(-fd.y, fd.x) * rp.z;
+        white = rp.x; rapidWhite = rp.x;
+    }
+    else if (_PSXWaterRiver2 > 0.5 && moving > 0.01 && white > 0.001)
     {
         float2 fd = flowSpd > 1e-3 ? flowMs / flowSpd : float2(1.0, 0.0);
         float2 fq = float2(dot(i.wpos.xz, fd), dot(i.wpos.xz, float2(-fd.y, fd.x)));
@@ -500,7 +536,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     float surfPx = fwidth(i.surf.x);
     float2 surfFoam = 0.0;
     [branch] if (strip) surfFoam = SurfFoam(i.surf.x, i.surf.y, i.wpos.xz, t, surfPx);
-    float whiteMesh = white;                       // (the mesh's own white water: what the lace below breaks up)
+    float whiteMesh = rapidWhite >= 0.0 ? 0.0 : white;   // (the mesh's own white water: what the lace below breaks up)
     white = max(white, surfFoam.x * 0.8);          // foam is rough and scatters
 
     // the frame's own axes on the ground (item 16): the screen's right, and the
@@ -585,6 +621,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
         // spectral sheet is the ripple now)
         slope = ws;
         if (strip) slope += i.surf.zw * SurfSlope(i.surf.x, i.surf.y, t);
+        slope += rapidSlope;
     }
     // rain rings
     float rain = rainK * saturate(1.0 - eyeDist / HD_RAIN_FADE_M);
@@ -659,7 +696,9 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     }
 
     // ---- the body: what is under it, through it, and its own colour ----
-    float3 T = exp(-_Absorb.rgb * (pathM + downM));
+    float3 sigma = _Absorb.rgb;
+    if (rapidWhite >= 0.0) sigma = min(sigma, float3(0.85, 0.66, 0.80));   // (a running creek is clearer than a clay lake)
+    float3 T = exp(-sigma * (pathM + downM));
     float3 scatterLit = _Scatter.rgb * lightAll;
     // aerated (white) water scatters white
     scatterLit = lerp(scatterLit, HD_FOAM_COLOR * lightAll, white * 0.65);
@@ -695,7 +734,8 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     // a roughness cut-off showed the sky instead, a pale sheet in rain. Rain
     // takes part of the mirror away and breaks the rest up (item 8).
     float marchW = smoothstep(HD_SSR_FRES_ON.x, HD_SSR_FRES_ON.y, fres)
-                 * (1.0 - HD_RAIN_MIRROR * rainK);
+                 * (1.0 - HD_RAIN_MIRROR * rainK)
+                 * (1.0 - 0.6 * saturate(length(rapidSlope) * 5.0));   // (rapids: broken water holds no sharp picture)
     [branch] if (_PSXWaterTier.y > 0.5 && scene && marchW > 0.01)
     {
         float3 Rm = reflect(-V, Nm);
@@ -783,6 +823,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     float foam = lerp(foamNear, foamWant * 0.85, saturate((eyeDist - 15.0) / 45.0));
     foam *= saturate(1.0 - eyeDist / 600.0);
     foam = max(foam, surfFoam.x);
+    foam = max(foam, rapidWhite);
 
     // ---- together ----
     float edge = saturate(downM / HD_SHORE_SOFT_M);

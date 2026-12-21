@@ -269,6 +269,7 @@ namespace PSXRacing
             if (v.Length == 0 || uv.Length != v.Length) return 0f;
             var col = new Color32[v.Length];
             var flow = new Vector2[v.Length];
+            bool rapids = WaterLook.Rapids;   // (water3-1221) the creeks' own metres and their riffles, for HDRapids
             for (int i = 0; i < col.Length; i++) col[i] = new Color32(Depth(1.0f), 0, 0, 255);
             int running = 0, tris = 0;
             for (int k = 0; k + 2 < tri.Length; k += 3)
@@ -288,20 +289,34 @@ namespace PSXRacing
                 float gl = gv.magnitude;
                 if (gl < 1e-5f) continue;
                 bool creek = Mathf.Abs(gl - 1f / 40f) < 0.004f;
-                float speed = creek ? 0.5f : 0.35f, deep = creek ? 0.7f : 2.5f;
+                float speed = creek ? (rapids ? 0.9f : 0.5f) : 0.35f, deep = creek ? 0.7f : 2.5f;
                 Vector2 f = gv / gl * speed;
+                float wide = gu.magnitude > 1e-4f ? 1f / gu.magnitude : 6f;   // metres to one u: the sheet's width
                 foreach (int i in new[] { a, b, c })
                 {
                     float x = Mathf.Clamp01(uv[i].x) * 2f - 1f;
-                    col[i] = new Color32(Depth(Mathf.Lerp(-0.3f, deep, 1f - x * x)), 0, 0, 255);
+                    byte white = 0;
+                    if (creek && rapids)
+                    {
+                        // riffles and pools: a creek runs white over its gravel bars and lies still between them
+                        float along = uv[i].y * 40f;
+                        float riffle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.42f, 0.72f, Mathf.PerlinNoise(along / 31f, 0.37f)));
+                        white = (byte)Mathf.RoundToInt(255f * (0.08f + 0.42f * riffle) * (1f - 0.35f * Mathf.Abs(x)));
+                        uv[i] = new Vector2(x * 0.5f * wide / RapidUvM, along / RapidUvM);
+                    }
+                    col[i] = new Color32(Depth(Mathf.Lerp(-0.3f, deep, 1f - x * x)), 0, white, 255);
                     flow[i] = f;
                 }
                 running++;
             }
             m.colors32 = col;
             m.SetUVs(1, flow);
+            if (rapids) m.uv = uv;
             return tris > 0 ? running / (float)tris : 0f;
         }
+
+        /// <summary>Metres to one unit of a running water's uv (StageRiver's own; WaterPresets' absorb.w tells the shader).</summary>
+        const float RapidUvM = 8f;
 
         // the stage builder's DepthRed: 0.5 at the waterline, +/-12 m across the byte
         static byte Depth(float d) => (byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f + d / 24f) * 255f);
