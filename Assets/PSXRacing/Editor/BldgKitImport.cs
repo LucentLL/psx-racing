@@ -95,7 +95,7 @@ namespace PSXRacing.EditorTools
                         ti.wrapMode = kv.Value.clamp ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
                         ti.mipmapEnabled = suf != "_night"; ti.filterMode = FilterMode.Trilinear; ti.anisoLevel = 6;
                         ti.npotScale = TextureImporterNPOTScale.ToNearest;
-                        ti.maxTextureSize = suf == "" ? 1024 : 512;
+                        ti.maxTextureSize = suf == "" ? (kv.Key == "bk_strip_signs" ? 2048 : 1024) : suf == "_night" ? 1024 : 512;
                         ti.textureCompression = suf == "" ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Compressed;
                         ti.SaveAndReimport();
                     }
@@ -121,6 +121,12 @@ namespace PSXRacing.EditorTools
                         {
                             var mask = AssetDatabase.LoadAssetAtPath<Texture2D>(Dir + "/" + m.tex + "_night.png");
                             mat.SetTexture("_NightMask", mask); mat.SetFloat("_NightWin", mask != null ? 1f : 0f);
+                        }
+                        if (m.key == "bk_strip_signs")
+                        {
+                            // (a lit cabinet: its face in its own colours after dark, as bright as its mask says)
+                            var mask = AssetDatabase.LoadAssetAtPath<Texture2D>(Dir + "/bk_strip_signs_night.png");
+                            mat.SetTexture("_NightMask", mask); mat.SetFloat("_NightWin", mask != null ? 1f : 0f); mat.SetFloat("_NightFace", mask != null ? 1f : 0f);
                         }
                         mat.enableInstancing = true;
                         EditorUtility.SetDirty(mat);

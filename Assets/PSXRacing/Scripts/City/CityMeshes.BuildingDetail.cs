@@ -239,7 +239,8 @@ namespace PSXRacing.City
             }
             // the sign band: a plain panel SignProud in front of the wall over the shopfront
             float sy0 = split + 0.06f, sy1 = Mathf.Min(split + 0.70f, y1 - 0.15f);
-            if (sy1 > sy0 + 0.3f)
+            if (sb4Strip && Sb4SignRow(tm, a, c, split, y1, outward)) { }   // SMALL BUILDINGS 4: the shops' own signs
+            else if (sy1 > sy0 + 0.3f)
             {
                 Vector2 s0 = a + dir * 0.6f, s1 = c - dir * 0.6f;
                 Vector2 f0 = s0 + outward * SignProud, f1 = s1 + outward * SignProud;

@@ -23,7 +23,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static int Sb4Posts, Sb4Rails, Sb4StepSets, Sb4Acs, Sb4Mail, Sb4Vents, Sb4Dishes, Sb4WinAcs, Sb4Porticos, Sb4Steeples, Sb4Canopies, Sb4Rtus, Sb4Food;
-        public static string Sb4Counts => $"posts {Sb4Posts} rails {Sb4Rails} steps {Sb4StepSets} condensers {Sb4Acs} window units {Sb4WinAcs} mailboxes {Sb4Mail} vents {Sb4Vents} dishes {Sb4Dishes} porticos {Sb4Porticos} steeples {Sb4Steeples} canopy bays {Sb4Canopies} roof units {Sb4Rtus} restaurants {Sb4Food}";
+        public static string Sb4Counts => $"posts {Sb4Posts} rails {Sb4Rails} steps {Sb4StepSets} condensers {Sb4Acs} window units {Sb4WinAcs} mailboxes {Sb4Mail} vents {Sb4Vents} dishes {Sb4Dishes} porticos {Sb4Porticos} steeples {Sb4Steeples} canopy bays {Sb4Canopies} roof units {Sb4Rtus} restaurants {Sb4Food} shop signs {Sb4Signs}";
 
         static bool Sb4Has(byte kind) => Sb3Here && CityPropKit.Has(kind);
         static uint Sb4Hash(Vector2 c, uint salt) => HouseHash(Mathf.RoundToInt(c.x * 2f), Mathf.RoundToInt(c.y * 2f), salt);
@@ -293,6 +293,30 @@ namespace PSXRacing.City
                 }
             return true;
         }
+
+        /// <summary>The shops' signs over the walk, one a shop (a bay of the storefront, about 7.5 m), on the wall over the canopy:
+        /// nine shops in ten have one, no word twice in a row.</summary>
+        static bool Sb4SignRow(TileMeshes tm, Vector2 a, Vector2 c, float split, float y1, Vector2 n)
+        {
+            if (!Sb4Has(CityPropKit.StripSign0)) return false;
+            float len = Vector2.Distance(a, c), room = y1 - 0.1f - (split + 0.05f);
+            if (len < 4.5f || room < 0.75f) return false;
+            int shops = Mathf.Max(1, Mathf.RoundToInt(len / CovBayM));
+            float bw = len / shops, sy = Mathf.Min(1f, room / 1.1f), y = split + 0.05f + Mathf.Max(0f, (room - 1.1f) * 0.35f);
+            Vector2 dir = (c - a) / len;
+            uint at = Sb4Hash(a, 353u); int k = (int)(at % CityPropKit.StripSigns);
+            for (int i = 0; i < shops; i++)
+            {
+                uint h = Sb4Hash(a + dir * (bw * i), 359u);
+                k = (k + 1 + (int)(h % 7u)) % CityPropKit.StripSigns;
+                if ((h >> 8) % 10u == 0u) continue;   // to let
+                float w = Mathf.Min(4.4f, bw - 1.0f);
+                CityPropKit.Piece(tm.props, (byte)(CityPropKit.StripSign0 + k), L(a + dir * (bw * (i + 0.5f)) + n * 0.02f, y, tm), n, w, CityPropKit.HeightCode(sy * w / 4.4f), true);
+                Sb4Signs++;
+            }
+            return true;
+        }
+        public static int Sb4Signs;
 
         /// <summary>A roof unit in place of GearBox's plain box (the box's own place and clearances).</summary>
         static bool Sb4RoofUnit(TileMeshes tm, Vector2 at, Vector2 u, float y)

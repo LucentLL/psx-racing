@@ -54,6 +54,10 @@ namespace PSXRacing.City
             "house_hvac_condenser", "house_window_ac", "house_mailbox_post", "house_roof_vent", "house_satellite_dish", "garage_detached_1car",
             "church_entry_portico", "church_steeple_small", "church_steeple_medium", "stripcentre_canopy_bay", "stripcentre_rtu",
             "clt_elizabeth_shops_3", "clt_elizabeth_shops_4", "fastfood_shell_generic", "fastfood_menu_board",
+            // (tools/city/strip_signs.py) the strip centres' shop signs, StripSign0 on
+            "strip_sign_00", "strip_sign_01", "strip_sign_02", "strip_sign_03", "strip_sign_04", "strip_sign_05", "strip_sign_06", "strip_sign_07",
+            "strip_sign_08", "strip_sign_09", "strip_sign_10", "strip_sign_11", "strip_sign_12", "strip_sign_13", "strip_sign_14", "strip_sign_15",
+            "strip_sign_16", "strip_sign_17", "strip_sign_18", "strip_sign_19", "strip_sign_20", "strip_sign_21", "strip_sign_22", "strip_sign_23",
         };
         public const byte Bench = 0, Bin = 1, PlanterSquare = 2, PlanterHotel = 3, LampTwin = 4, LampAcorn = 5,
                           StatueA = 6, Awning300 = 10, Awning450 = 11, Awning600 = 12, CanopyMetal = 13, CanopyGlass = 14,
@@ -141,7 +145,7 @@ namespace PSXRacing.City
         }
 
         /// <summary>The kit has a model for this kind: the generator writes no boxes for it. Thread-safe after Prime.</summary>
-        public static bool Has(byte kind) => On && primed && kits != null && kind < kits.Length && kits[kind] != null;
+        public static bool Has(byte kind) => (On && primed && kits != null && kind < kits.Length && kits[kind] != null) || (BldgAssume && kind >= BldgFirst);
 
         /// <summary>VERGE-1217: an ornamental lamp post the kit draws (Attach): the street's own post must not stand there too.</summary>
         public static bool DrawsLamp(in Placement q) => (q.kind == LampTwin || q.kind == LampAcorn) && (q.flags & Boxed) == 0 && kits != null && kits[q.kind] != null;

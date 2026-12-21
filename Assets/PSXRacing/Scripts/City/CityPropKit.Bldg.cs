@@ -34,13 +34,16 @@ namespace PSXRacing.City
                           StepsBrick = 31, StepsBrickRail = 32, StepsBrick5 = 33, StepsBrick5Rail = 34,
                           HvacCondenser = 35, WindowAC = 36, Mailbox = 37, RoofVent = 38, SatDish = 39, Garage1Car = 40,
                           ChurchPortico = 41, SteepleSmall = 42, SteepleMedium = 43, StripCanopy = 44, StripRtu = 45,
-                          ShopBlock3 = 46, ShopBlock4 = 47, FastFoodShell = 48, MenuBoard = 49;
+                          ShopBlock3 = 46, ShopBlock4 = 47, FastFoodShell = 48, MenuBoard = 49, StripSign0 = 50;
+        public const int StripSigns = 24;
         /// <summary>How many kinds of building piece there are (their names are the last of Names: one table, so no static
         /// of this file is read before it is made).</summary>
-        public const int BldgKinds = 27;
+        public const int BldgKinds = 27 + StripSigns;
 
         /// <summary>PSX_CITY_BLDGKIT=0: the building pieces are not loaded (the generator draws its own shapes).</summary>
         public static bool BldgOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BLDGKIT") != "0";
+        /// <summary>A tool with no prefabs (Editor/BldgSimDump.cs in CITYSIM) wants the placements all the same. Never set by the game.</summary>
+        public static bool BldgAssume;
 
         /// <summary>Level distances and the last metre a piece is drawn at, per kind (from BldgFirst). A steeple, a shop block and a
         /// restaurant go as far as their tile does.</summary>
@@ -53,6 +56,9 @@ namespace PSXRacing.City
             new Vector3(45, 120, 1200), new Vector3(70, 200, 4000), new Vector3(70, 200, 4000), new Vector3(45, 120, 900), new Vector3(35, 90, 700),
             new Vector3(60, 160, 4000), new Vector3(60, 160, 4000), new Vector3(60, 160, 4000), new Vector3(25, 70, 400),
         };
+
+        static readonly Vector3 SignRange = new Vector3(60, 160, 700);
+        static Vector3 RangeOf(int k) => k < BldgRange.Length ? BldgRange[k] : SignRange;
 
         /// <summary>The height scale as the flags' upper six bits (0 = the model's own height): 0.40 to 1.975 in steps of 0.025.</summary>
         public static byte HeightCode(float sy) =>
@@ -90,7 +96,7 @@ namespace PSXRacing.City
             {
                 if (inst.Count == 0) box = new Bounds(at, Vector3.one); else box.Encapsulate(at);
                 inst.Add(new Inst { kind = kind, m = m, at = at });
-                reach = Mathf.Max(reach, BldgRange[kind - BldgFirst].z);
+                reach = Mathf.Max(reach, RangeOf(kind - BldgFirst).z);
                 bldgDirty = true;
             }
             void OnEnable() { bldgLive.Add(this); bldgDirty = true; }
@@ -125,7 +131,7 @@ namespace PSXRacing.City
                     foreach (var i in t.inst)
                     {
                         int k = i.kind - BldgFirst;
-                        var rg = BldgRange[k];
+                        var rg = RangeOf(k);
                         float dd = (i.at - eye).sqrMagnitude;
                         if (dd > rg.z * rg.z) continue;
                         int lod = dd < rg.x * rg.x ? 0 : dd < rg.y * rg.y ? 1 : 2;
