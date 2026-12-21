@@ -34,6 +34,7 @@ namespace PSXRacing.EditorTools
         static void BeachPrepareShore(bool[] ocean, int C, int R, float cell)
         {
             surfX0 = 1f; surfX1 = 0f;   // (no span yet: BeachSurfOwns works it out when the sea is laid)
+            if (track.id == "EmeraldIsle") BeachShoreMark(false);
             if (track.id != "EmeraldIsle" || !BeachShoreWanted || !(track.stageWaterY > 0f)) return;
             int N = C * R, wet = 0;
             var land = new bool[N];
@@ -109,6 +110,15 @@ namespace PSXRacing.EditorTools
             m.SetFloat("_ShoreY", track.stageWaterY);
             var a = (Material[])mats.Clone(); a[1] = m;
             return a;
+        }
+
+        /// <summary>The mark the LAB row reads (Resources/beachshore.txt, not in git): this project's Emerald Isle has the surf.</summary>
+        static void BeachShoreMark(bool has)
+        {
+            const string at = "Assets/PSXRacing/Resources/beachshore.txt";
+            if (!has) { if (System.IO.File.Exists(ProjectRootPath(at))) UnityEditor.AssetDatabase.DeleteAsset(at); return; }
+            System.IO.File.WriteAllText(ProjectRootPath(at), "PSX_BEACH_SHORE");
+            UnityEditor.AssetDatabase.ImportAsset(at);
         }
 
         // ---- the strip ----
@@ -226,6 +236,7 @@ namespace PSXRacing.EditorTools
                 go.isStatic = true;
                 tris += idx.Count / 3; chunks++;
             }
+            BeachShoreMark(true);
             Log($"BEACH SURF: {surfX1 - surfX0:0} m of ocean front in {chunks} strips, {rows.Count} rows from {SurfInM:0} to {SurfOutM:0} m off the waterline, {tris} triangles.");
         }
     }
