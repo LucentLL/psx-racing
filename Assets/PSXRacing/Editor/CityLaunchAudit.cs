@@ -992,12 +992,13 @@ namespace PSXRacing.EditorTools
             {
                 foreach (var sp in list)
                 {
-                    int b = BaseOf(sp.slot);
-                    int nq = Math.Max(1, sp.strips);
-                    if (b < 0 || b + sp.bucketV + 4 * nq - 1 >= verts.Length) continue;
+                    int b = BaseOf(sp.slot), bp = sp.OnePave ? BaseOf(sp.pslot) : -1;
+                    int nq = sp.Quads;   // (ROADS-1B) a one-surface span's line quads and plain quads
+                    if (sp.OnePave ? bp < 0 || bp + sp.pV + 4 * sp.pQuads - 1 >= verts.Length || (sp.strips > 0 && (b < 0 || b + sp.bucketV + 4 * sp.strips - 1 >= verts.Length))
+                                   : b < 0 || b + sp.bucketV + 4 * nq - 1 >= verts.Length) continue;
                     for (int k = 0; k < nq; k++)
                     {
-                        int i = b + sp.bucketV + 4 * k;
+                        int i = sp.QuadAt(k, b, bp);
                         Vector3 AL = W(i), BL = W(i + 1), BR = W(i + 2), AR = W(i + 3);
                         if (Tri(AL, BL, BR, out float y) || Tri(AL, BR, AR, out y))
                         {

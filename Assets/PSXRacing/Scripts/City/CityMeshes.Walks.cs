@@ -1006,7 +1006,7 @@ namespace PSXRacing.City
                     var oq = Vector2.Lerp(oa, ob, t).normalized;
                     var q = new Vector2(pq.x + origin.x, pq.z + origin.z);
                     float wq = Mathf.Min(cw.w0, cw.w1);
-                    if (OnPavement(map, trims, q + oq * (0.5f * wq), pq.y, k0.edge, k1.edge, fans: false)) return 0;   // ribbons only: the fans refused 99 of 135 uptown corners
+                    if (OnPavement(map, trims, q + oq * (0.5f * wq), pq.y, k0.edge, k1.edge, fans: false)) { if (JoLogOn) JoWhy7(map, trims, node, q + oq * (0.5f * wq), pq.y, k0.edge, k1.edge, j - g0); return 0; }   // ribbons only: the fans refused 99 of 135 uptown corners
                 }
             }
             // the curb out of every arm's lanes where they run on through the fan

@@ -126,6 +126,42 @@ namespace PSXRacing.EditorTools
             {
                 foreach (var sp in list)
                 {
+                    if (sp.OnePave)
+                    {
+                        // (ROADS-1B) a PSX_CITY_ONEPAVE span: its line quads (profile slot) and its plain quads (the slab's slot), put
+                        // in a row from the L edge to the R edge by where each one's A end lies across the road (dashes by their A too)
+                        int bl = BaseOf(sp.slot), bp = BaseOf(sp.pslot);
+                        if (bp < 0 || bp + sp.pV + 4 * sp.pQuads - 1 >= verts.Length || (sp.strips > 0 && (bl < 0 || bl + sp.bucketV + 4 * sp.strips - 1 >= verts.Length))) { tapNotes++; continue; }
+                        var all = new List<(double lat, double along, int at)>(sp.strips + sp.pQuads);
+                        var ra = W(bp + sp.pV);   // any point of the span: the frame's origin
+                        Vector3d dirAB = default;
+                        { var a0 = W(bp + sp.pV); var b0 = W(bp + sp.pV + 1); dirAB = new Vector3d(b0.x - a0.x, 0, b0.z - a0.z); }
+                        double dl = Math.Sqrt(dirAB.x * dirAB.x + dirAB.z * dirAB.z); if (dl < 1e-6) { tapNotes++; continue; }
+                        double tx0 = dirAB.x / dl, tz0 = dirAB.z / dl;
+                        void Take(int at)
+                        {
+                            var m = W(at); var n2 = W(at + 3);
+                            double cx = 0.5 * (m.x + n2.x) - ra.x, cz = 0.5 * (m.z + n2.z) - ra.z;
+                            all.Add((cx * tz0 - cz * tx0, cx * tx0 + cz * tz0, at));
+                        }
+                        for (int k = 0; k < sp.pQuads; k++) Take(bp + sp.pV + 4 * k);
+                        for (int k = 0; k < sp.strips; k++) Take(bl + sp.bucketV + 4 * k);
+                        // which way across is L: the first plain quad's own AL against its AR
+                        double LatOf(Vector3d p) => (p.x - ra.x) * tz0 - (p.z - ra.z) * tx0;
+                        double sL = LatOf(W(bp + sp.pV)) >= LatOf(W(bp + sp.pV + 3)) ? 1.0 : -1.0;
+                        all.Sort((p, q) => p.lat != q.lat ? (sL * q.lat).CompareTo(sL * p.lat) : p.along.CompareTo(q.along));   // L first
+                        Quad QQ(int at) => new Quad
+                        {
+                            edge = sp.edge, slot = sp.slot, tx = tx, tz = tz, sA = sp.sA, sB = sp.sB, fA = sp.flagsA, fB = sp.flagsB,
+                            AL = W(at), BL = W(at + 1), BR = W(at + 2), AR = W(at + 3),
+                            uAL = uvs[at], uBL = uvs[at + 1], uBR = uvs[at + 2], uAR = uvs[at + 3],
+                        };
+                        var rowQ = new List<Quad>(all.Count); foreach (var a in all) rowQ.Add(QQ(a.at));
+                        var oq = QQ(all[0].at); var lq = rowQ[rowQ.Count - 1];
+                        oq.BR = lq.BR; oq.AR = lq.AR; oq.uBR = lq.uBR; oq.uAR = lq.uAR; oq.strips = rowQ;
+                        into.Add(oq);
+                        continue;
+                    }
                     int b = BaseOf(sp.slot);
                     int nq = Math.Max(1, sp.strips);
                     if (b < 0 || b + sp.bucketV + 4 * nq - 1 >= verts.Length) { tapNotes++; continue; }

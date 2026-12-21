@@ -1415,7 +1415,7 @@ namespace PSXRacing.City
         {
             float t = lR - lL > 1e-4f ? Mathf.Clamp01((lat - lL) / (lR - lL)) : 0.5f;
             if (c.zoneEnd) return Vector3.Lerp(c.L, c.R, t);
-            var q = c.P + c.right * lat + (c.s <= aS ? -along : along);
+            var q = c.P + c.right * lat + (c.s <= aS ? -along : along);   // (ROADS-1C: the paint keeps its 2 mm reach, as PC133)
             float y = Mathf.Lerp(c.L.y, c.R.y, t);
             return new Vector3(q.x - tileOrigin.x, y, q.y - tileOrigin.z);
         }
@@ -1699,6 +1699,7 @@ namespace PSXRacing.City
                 bool dash = ph < DWDash / DWPeriod;
                 float uL = dash ? uLineL : uPaveL, uR = dash ? uLineR : uPaveR;
                 float va = Mathf.Lerp(v0, v1, ta), vb = Mathf.Lerp(v0, v1, tb);
+                if (!dash && opPlain != null) OpPlainQuad(Vector3.Lerp(qAL, qBL, ta), Vector3.Lerp(qAL, qBL, tb), Vector3.Lerp(qAR, qBR, tb), Vector3.Lerp(qAR, qBR, ta)); else   // (ROADS-1220) the one surface
                 bk.Quad(Vector3.Lerp(qAL, qBL, ta), Vector3.Lerp(qAL, qBL, tb), Vector3.Lerp(qAR, qBR, tb), Vector3.Lerp(qAR, qBR, ta),
                     new Vector2(uL, va), new Vector2(uL, vb), new Vector2(uR, vb), new Vector2(uR, va));
                 quads++;
@@ -1762,6 +1763,7 @@ namespace PSXRacing.City
             if (!hit)
             {
                 Vector3 a = P(0f, cA, out float ua), b = P(1f, cB, out float ub), c = P(1f, nB, out float uc), d = P(0f, nA, out float ud);
+                if (opPlain != null) { OpPlainQuad(a, b, c, d); return 1; }   // (ROADS-1220) plain pavement: the one surface
                 bk.Quad(a, b, c, d, new Vector2(ua, v0), new Vector2(ub, v1), new Vector2(uc, v1), new Vector2(ud, v0));
                 return 1;
             }
@@ -1827,6 +1829,7 @@ namespace PSXRacing.City
                     if (na - ca > 1e-3f || nb - cb > 1e-3f)
                     {
                         Vector3 a = P(ta, ca, out float ua), b = P(tb, cb, out float ub), c = P(tb, nb, out float uc), d = P(ta, na, out float ud);
+                        if (opPlain != null) OpPlainQuad(a, b, c, d); else   // (ROADS-1220) the one surface
                         bk.Quad(a, b, c, d, new Vector2(ua, va), new Vector2(ub, vb), new Vector2(uc, vb), new Vector2(ud, va));
                         quads++;
                     }
