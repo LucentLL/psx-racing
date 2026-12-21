@@ -37,7 +37,8 @@ namespace PSXRacing.EditorTools
         public static void RunAll()
         {
             if (File.Exists(OutFile)) File.Delete(OutFile);
-            try { SnowHDShots.Capture(); } catch (Exception e) { Say("pictures THREW " + e); }
+            if (Environment.GetEnvironmentVariable("PSX_SNOWPLAY_NOPICS") != "1")
+                try { SnowHDShots.Capture(); } catch (Exception e) { Say("pictures THREW " + e); }
             SessionState.SetInt(KeyK, 0);
             Begin();
         }
@@ -95,7 +96,9 @@ namespace PSXRacing.EditorTools
             for (int d = d0; d < d1; d++) { var c = Seasons.At(d, TimeOfDay.Noon, cv); if (c.snowDepthCm >= 3f && c.precip == PrecipKind.None && !c.fog) { day = d; break; } }
             RaceHandoff.CalendarDay = day; Seasons.VenueOverride = cv; Seasons.Forced = null; Seasons.Invalidate();
             Seasons.Forced = Seasons.At(day, TimeOfDay.Noon, cv);
-            SeasonDress.Redress();
+            // the dress the forced weather calls for (Redress alone re-applies the one the scene woke in: fall)
+            var sdr = UnityEngine.Object.FindAnyObjectByType<SeasonDress>();
+            if (sdr != null) sdr.Apply(Seasons.CurrentDress);
             if (sun != null) TimeOfDay.Apply(TimeOfDay.Noon, sun);
             if (globals != null) globals.Apply();
             Say(venue + ": dress " + SeasonDress.AppliedDress + " (" + LifeRules.DateLabel(day) + "), HD twins " + SnowHD.Count);
@@ -145,17 +148,14 @@ namespace PSXRacing.EditorTools
                 ("OLD", () => Set(false, true, Vector4.zero, true, false)),
                 ("NEW", () => Set(true, true, Vector4.zero, true, false)),
                 ("NEW-bank", () => Set(true, false, Vector4.zero, true, false)),
-                ("NEW-near", () => Set(true, true, new Vector4(1, 0, 0, 0), true, false)),
-                ("NEW-sparkle", () => Set(true, true, new Vector4(0, 1, 0, 0), true, false)),
+                ("NEW-near+sparkle", () => Set(true, true, new Vector4(1, 1, 0, 0), true, false)),
                 ("NEW-normal2", () => Set(true, true, new Vector4(0, 0, 1, 0), true, false)),
-                ("NEW-drifts", () => Set(true, true, new Vector4(0, 0, 0, 1), true, false)),
-                ("NEW-deep", () => Set(true, true, Vector4.zero, false, false)),
-                ("NEW-grain", () => Set(true, true, Vector4.zero, true, true)),
+                ("NEW-drifts+deep+grain", () => Set(true, true, new Vector4(0, 0, 0, 1), false, true)),
                 ("NEW-all parts", () => Set(true, false, new Vector4(1, 1, 1, 1), false, true)),
             };
             var sums = new Dictionary<string, List<double>>();
             foreach (var c in configs) { sums[c.name] = new List<double>(); c.set(); foreach (var p in poses) Time1(p.Item1, p.Item2); }   // warm
-            for (int pass = 0; pass < 2; pass++)
+            for (int pass = 0; pass < 4; pass++)
                 foreach (var c in configs)
                 {
                     c.set();
@@ -164,7 +164,7 @@ namespace PSXRacing.EditorTools
             Set(true, true, Vector4.zero, true, false);
             double Mean(List<double> l) { double m = 0; foreach (var v in l) m += v; return m / Math.Max(1, l.Count); }
             double old = Mean(sums["OLD"]), nw = Mean(sums["NEW"]);
-            Say($"{venue}: {poses.Count} poses x 2 passes, 1920 x 1080, noon, play mode. OLD {old:0.00} ms, NEW {nw:0.00} ms (NEW - OLD {nw - old:+0.00;-0.00})");
+            Say($"{venue}: {poses.Count} poses x 4 passes, 1920 x 1080, noon, play mode. OLD {old:0.00} ms, NEW {nw:0.00} ms (NEW - OLD {nw - old:+0.00;-0.00})");
             foreach (var c in configs)
             {
                 var l = sums[c.name]; l.Sort();
