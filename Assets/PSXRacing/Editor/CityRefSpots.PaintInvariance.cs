@@ -96,6 +96,7 @@ namespace PSXRacing.EditorTools
                     // holds no paint: not counted (both sides alike). A line's strip or a full quad keeps paint inside that.
                     {
                         var tx = FcTexOf(slot); float m = 0.76f / Mathf.Max(1, tx.w), s0 = umin + m, s1 = umax - m; bool inner = false;
+                        if (s1 <= s0) { float um = 0.5f * (umin + umax); s0 = um - 1e-5f; s1 = um + 1e-5f; }   // a band under 1.5 texel: its middle
                         if (s1 > s0)
                             foreach (var r in rects)
                             {
