@@ -53,5 +53,31 @@ namespace PSXRacing.City
             if (uHi < uLo) uHi = uLo = (lo + hi + 1f) * 0.5f / tw;
             LineFixBands++;
         }
+
+        /// <summary>An IDENTITY RUN (a stretch drawn at the texture's own U, u = m / W) ends where the line model and
+        /// the texture part; a paint column of the texture just outside the run (a line the run does not draw: a curbed
+        /// side's edge line, a relayed line's old place) had its first or last texel inside the run's filter footprint
+        /// (the column's texels reach up to a texel past its m +- half): a pale line on the run's edge. Each end is held
+        /// clear of such a column's texels (at most a texel and a half: a run tens of texels wide stretches by a few
+        /// per cent); no vertex moves.</summary>
+        static void LfIdentU(LineModel.Layout tex, ref float uHi, ref float uLo)
+        {
+            if (!LineFixOn || tex == null || tex.m == null || tex.texW <= 0 || tex.W <= 1e-3f) return;
+            bool flip = uHi < uLo; float a = flip ? uHi : uLo, b = flip ? uLo : uHi;   // a < b
+            float tw = tex.texW, xLo = a * tw, xHi = b * tw, mLo = a * tex.W, mHi = b * tex.W;
+            float nLo = xLo, nHi = xHi;
+            for (int j = 0; j < tex.m.Length; j++)
+            {
+                if (tex.m[j] + tex.half <= mLo + 1e-3f) nLo = Mathf.Max(nLo, tex.x1[j] + 1.5f);       // outside, below the run
+                else if (tex.m[j] - tex.half >= mHi - 1e-3f) nHi = Mathf.Min(nHi, tex.x0[j] - 0.5f);  // outside, above it
+            }
+            if (nLo == xLo && nHi == xHi) return;
+            if (nHi - nLo < 0.5f || nHi - nLo < 0.5f * (xHi - xLo)) return;   // no room: as it was
+            a = nLo / tw; b = nHi / tw;
+            if (flip) { uHi = a; uLo = b; } else { uHi = b; uLo = a; }
+            LineFixIdent++;
+        }
+        /// <summary>Identity runs held clear of a paint column beside them since the editor started (tools).</summary>
+        public static long LineFixIdent;
     }
 }

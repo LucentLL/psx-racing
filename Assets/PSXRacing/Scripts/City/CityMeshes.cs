@@ -4557,7 +4557,9 @@ namespace PSXRacing.City
         {
             if (!(toA - fromA > 1e-3f || toB - fromB > 1e-3f)) return 0;
             if (opPlain != null && opTexNow != null) return OpIdentRegion(bk, A, B, lLA, lRA, lLB, lRB, fromA, fromB, toA, toB, plus, W, v0, v1);   // (ROADS-1C)
-            Strip(bk, A, B, lLA, lRA, lLB, lRB, fromA, fromB, toA, toB, (plus - fromA) / W, (plus - toA) / W, v0, v1);
+            float iuL = (plus - fromA) / W, iuR = (plus - toA) / W;
+            LfIdentU(opTexNow, ref iuL, ref iuR);   // (LINEFIX) no texel of a paint column the run does not draw in its footprint
+            Strip(bk, A, B, lLA, lRA, lLB, lRB, fromA, fromB, toA, toB, iuL, iuR, v0, v1);
             return 1;
         }
 
