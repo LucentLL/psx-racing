@@ -21,6 +21,10 @@ namespace PSXRacing
     public partial class MeshForest
     {
         public static bool FineReach = System.Environment.GetEnvironmentVariable("PSX_FOREST_FINEREACH") == "1";
+        /// <summary>With it: the levels past MID without the depth pre-pass (one draw a cutout, not two). The picture is the
+        /// same either way (the nearest leaf wins); a switch of its own because the two sides are paid in different places -
+        /// a draw on the CPU, a little more shading on the card.</summary>
+        public static bool FineReachPre = true;
 
         const int ReachSide = 8, ReachCells = ReachSide * ReachSide;
         struct ReachCell
@@ -128,9 +132,10 @@ namespace PSXRacing
             {
                 uint f = chunkFlag[ci];
                 if (f != 1u && f != 2u) continue;
+                bool farOnly = f == 2u;     // a far chunk: its canopy's far cards alone
+                if (farOnly && ((chunkMaskLo[ci] & ~reachLo[3]) | (chunkMaskHi[ci] & ~reachHi[3])) == 0UL) continue;
                 if (!reachBuilt[ci]) ReachBuild(ci);
                 int at = ci * ReachCells;
-                bool farOnly = f == 2u;     // a far chunk: its canopy's far cards alone
                 for (int k = at; k < at + ReachCells; k++)
                 {
                     ref ReachCell c = ref reachCell[k];

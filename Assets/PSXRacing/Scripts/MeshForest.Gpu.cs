@@ -841,7 +841,7 @@ namespace PSXRacing
                 int v = cmds[c].variant, l = cmds[c].lod;
                 if (!reachAll && ((v < 64 ? reachLo[l] >> v : reachHi[l] >> (v - 64)) & 1UL) == 0) continue;
                 // (perf-1221: past the MID level a crown is a few pixels: its depth first saves no shading there and is a second draw)
-                if (pre && cmdPre[c] && !(fine && l >= 2))
+                if (pre && cmdPre[c] && !(fine && FineReachPre && l >= 2))
                 {
                     // a cutout: its depth first, then its colour where that depth is (DepthPre)
                     cmdRpDepth[c].camera = cam; cmdRpDepth[c].worldBounds = lodBounds[l];
