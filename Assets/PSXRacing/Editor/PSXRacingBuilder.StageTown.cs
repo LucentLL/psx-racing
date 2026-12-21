@@ -411,8 +411,13 @@ namespace PSXRacing.EditorTools
                     {
                         float fb = stilts ? Mathf.Min(ga, gc) - 0.6f : baseY;
                         A0 = new Vector3(a.x, fb, a.z); C0 = new Vector3(c.x, fb, c.z);
-                        buf.Quad("stone", A0, new Vector3(a.x, floorY, a.z), new Vector3(c.x, floorY, c.z), C0,
+                        // (bldgmtn) TOWN 3: the footing stands 6 cm proud of the wall with a top to it (it was flush: one sheet)
+                        Vector3 fo = t3 && t2 != null && !party ? outN * 0.06f : Vector3.zero;
+                        buf.Quad("stone", A0 + fo, new Vector3(a.x, floorY, a.z) + fo, new Vector3(c.x, floorY, c.z) + fo, C0 + fo,
                                  new Vector2(0, 0), new Vector2(0, (floorY - fb) / 2f), new Vector2(len / 2f, (floorY - fb) / 2f), new Vector2(len / 2f, 0));
+                        if (fo != Vector3.zero)
+                            buf.Quad("stone", new Vector3(a.x, floorY, a.z), new Vector3(c.x, floorY, c.z), new Vector3(c.x, floorY, c.z) + fo, new Vector3(a.x, floorY, a.z) + fo,
+                                     Vector2.zero, new Vector2(len / 2f, 0), new Vector2(len / 2f, 0.03f), new Vector2(0, 0.03f));
                     }
                     int ci = cv.Count; cv.Add(A0); cv.Add(A1); cv.Add(C1); cv.Add(C0); ct.Add(ci); ct.Add(ci + 2); ct.Add(ci + 1); ct.Add(ci); ct.Add(ci + 3); ct.Add(ci + 2);
                     // windows (and the storefront on a shop's street side)
