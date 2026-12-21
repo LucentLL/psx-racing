@@ -20,7 +20,7 @@ namespace PSXRacing.EditorTools
         {
             notes = new StringBuilder();
             string stages = System.Environment.GetEnvironmentVariable("PSX_SNOW_STAGES");
-            if (string.IsNullOrEmpty(stages)) stages = "BlueRidge:0.42,ChimneyRock:0.5";
+            if (string.IsNullOrEmpty(stages)) stages = "LakeLure:0.4,ChimneyRock:0.5";
             string routes = System.Environment.GetEnvironmentVariable("PSX_SNOW_ROUTES");
             if (string.IsNullOrEmpty(routes)) routes = "tryon,independence";
             bool was = SnowHD.Live;
