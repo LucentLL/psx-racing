@@ -331,6 +331,16 @@ def main():
     # Only a neighbour the plan does not cover (a link, a bridge, a freeway straight on; the undivided road at a split) is met on
     # the rule's own line.
     # ==================================================================================================================
+    for ci, ch in enumerate(chains):
+        S, ends, x0 = CH[ci]
+        extra = []
+        for (ei, fwd), (xa, xb) in zip(ch, ends):
+            if edges[ei]["bridge"]:
+                for x_ in (min(xa, xb), max(xa, xb)): extra.append(dict(x=x_, ei=ei, k=None, s=0.0, L=None, R=None, jz=True, fwd=fwd))
+        for d in S: d["br"] = edges[d["ei"]]["bridge"]
+        for d in extra: d["br"] = True
+        if extra: S.extend(extra); S.sort(key=lambda d: d["x"])
+
     base = {}
     for ci, ch in enumerate(chains):
         S, ends, x0 = CH[ci]
@@ -353,7 +363,7 @@ def main():
         for oi in nodeE[n]:
             if oi == ei: continue
             o = edges[oi]
-            if o["a"] == o["b"]: continue
+            if o["a"] == o["b"] or (o["link"] and not a_["link"]): continue
             do = outdir(o, n); d = da[0] * do[0] + da[1] * do[1]
             if d < bd: bd, best = d, oi
         return best
@@ -362,14 +372,45 @@ def main():
         ei, fwd = chains[ci][0] if end == 0 else chains[ci][-1]; e = edges[ei]
         return (e["a"] if fwd else e["b"]) if end == 0 else (e["b"] if fwd else e["a"])
 
+    # the game's own test (CityMeshes.ComputeTrimsCore): a node whose other arms all hug one arm (within 60 degrees) is drawn
+    # MITRED - the through road's two ribbons meet section to section - never as a junction slab
+    def mitred(n):
+        arms = [x for x in nodeE[n]]
+        if len(arms) == 2: return True
+        ds = [outdir(edges[x], n) for x in arms]; tp, best = None, 1.0
+        for pas in (0, 1):
+            if tp: break
+            for i in range(len(arms)):
+                for j in range(i + 1, len(arms)):
+                    if pas == 0 and (edges[arms[i]]["link"] or edges[arms[j]]["link"]): continue
+                    d = ds[i][0] * ds[j][0] + ds[i][1] * ds[j][1]
+                    if d < best: best, tp = d, (i, j)
+        if tp is None or best >= -0.85: return False
+        for i in range(len(arms)):
+            if i in tp: continue
+            if not any(j != i and ds[i][0] * ds[j][0] + ds[i][1] * ds[j][1] >= 0.5 for j in range(len(arms))): return False
+        return True
+
+    def rule_edges(oi, n, into):
+        # (left, right) of edge oi's rule section, travelling into n (into) or out of it
+        e = edges[oi]; p_ = newProf[oi]; nm, ow, ln_, shl, shr = LC.PROFILES[p_]; lh = ln_ * LC.LANE * 0.5
+        off = 0.0 if p_ != e["prof"] else e["off"]; plus, minus = lh + shl + off, lh + shr - off
+        fwd = (e["b"] == n) if into else (e["a"] == n)
+        return (plus, minus) if fwd else (minus, plus)
+
     PART = {}                       # (ci, end) -> ("free",) | ("rule",) | ("pair", cj, endj)
+    NEXT = {}                       # (ci, end) -> the straight-on edge the end meets section to section (mitred), or None
     for ci, ch in enumerate(chains):
         for end in (0, 1):
             n = node_of(ci, end); ei = (ch[0] if end == 0 else ch[-1])[0]
             if n in spltNodes: PART[ci, end] = ("rule",); continue
             if deg[n] == 1: PART[ci, end] = ("free",); continue
-            if deg[n] == 2: PART[ci, end] = ("rule",); continue      # a plain joint to a road outside the plan
+            if deg[n] == 2:                                            # a plain joint to a road outside the plan
+                PART[ci, end] = ("rule",); o = [x for x in nodeE[n] if x != ei]
+                if o: NEXT[ci, end] = o[0]
+                continue
             o = best_opp(ei, n)
+            if o is not None and best_opp(o, n) == ei and mitred(n): NEXT[ci, end] = o
             if o is None: PART[ci, end] = ("free",); continue
             cj = chainOf.get(o)
             if best_opp(o, n) != ei:                                   # the arm it lines up with goes on into another one
@@ -424,6 +465,8 @@ def main():
         mph = max(chain_mph(edges[ei]) for ei, _ in ch); rate = max(20.0, mph * mph / 60.0 if mph <= 40 else mph)
         pn = {}
         x0 = X[-1]
+        for i, d in enumerate(CH[ci][0]):
+            if d["br"]: pn[i + 1] = 0.0
         if 0 in pins[ci]:
             for i, x in enumerate(X):
                 if x <= min(NODE_HOLD_M, 0.3 * x0): pn[i] = pins[ci][0]
@@ -441,7 +484,7 @@ def main():
         SHIFT[ci] = V
 
     # ---- the pavement edges, chain frame: (T with ends, known samples) per side
-    PAVE = {}
+    PAVE = {}; edgePin = {}         # edgePin[(ci, end, k)]: the kerb's place there (chain frame, k 0 left / 1 right)
     def pave_long(ci):
         ch = chains[ci]; S, ends, x0 = CH[ci]; B = base[ci]; X = Xs[ci]; V = SHIFT[ci]; xs = X[1:-1]
         mph = max(chain_mph(edges[ei]) for ei, _ in ch); rate = max(20.0, mph * mph / 60.0 if mph <= 40 else mph)
@@ -465,8 +508,18 @@ def main():
                 f = fillv(sm, xs, i, 50.0); known.append(f is not None); tv.append(f if f is not None else rule[i])
             if not any(known): out.append(None); continue
             eA, eB, pn = tv[0], tv[-1], {}
-            if PART[ci, 0][0] == "rule": eA = B[0][k_]; pn[0] = eA
-            if PART[ci, 1][0] == "rule": eB = B[-1][k_]; pn[len(X) - 1] = eB
+            for i, d in enumerate(S):
+                if d["br"]: pn[i + 1] = B[i][k_]                       # a bridge keeps the rule's section
+            for end in (0, 1):
+                v = edgePin.get((ci, end, k_)); ix = 0 if end == 0 else len(X) - 1
+                if v is None and PART[ci, end][0] == "rule":
+                    v = B[0 if end == 0 else -1][k_]
+                    if (ci, end) in NEXT:                              # never wider than the piece it meets there
+                        nb_ = rule_edges(NEXT[ci, end], node_of(ci, end), into=(end == 0))[k_]; v = nb_ if deg[node_of(ci, end)] == 2 else min(v, nb_)
+                if v is None: continue
+                if end == 0: eA = v
+                else: eB = v
+                pn[ix] = v
             T = lipschitz(X, [eA] + tv + [eB], 1.0 / max(15.0, rate), pin=pn or None)
             # a parking or bike lane (a metre and more past the rule's own shoulder over most of the road between two junctions)
             # keeps its edge line: decided once for the whole of it
@@ -485,6 +538,19 @@ def main():
         return out
     for ci in raw_shift:
         if not raw_shift[ci][2]: PAVE[ci] = pave_long(ci)
+    # a MITRED node: the through road's two pieces meet section to section, so their kerbs have one place there (the mean of the
+    # two; the known one's neighbour's rule edge where only one side of the node is surveyed)
+    for (ci, end), part in PART.items():
+        if part[0] != "pair" or (ci, end) not in NEXT or ci not in PAVE: continue
+        cj, ej = part[1], part[2]; same = ej != end
+        for k_ in (0, 1):
+            if PAVE[ci][k_] is None: continue
+            vi = PAVE[ci][k_][0][-1 if end == 1 else 0]; kj = k_ if same else 1 - k_
+            if cj in PAVE and PAVE[cj][kj] is not None: vj = PAVE[cj][kj][0][-1 if ej == 1 else 0]; edgePin[ci, end, k_] = 0.5 * (vi + vj)
+            else:
+                nb_ = rule_edges(NEXT[ci, end], node_of(ci, end), into=(end == 0))[k_]
+                sg = 1.0 if k_ == 0 else -1.0; edgePin[ci, end, k_] = nb_ + sg * SHIFT[ci][-1 if end == 1 else 0]
+    for ci in {k[0] for k in edgePin}: PAVE[ci] = pave_long(ci)
     for ci in raw_shift:
         if ci in PAVE: continue
         # a SHORT piece between two junctions: its samples are the junctions' own pavement; it runs from one straight-on
@@ -542,6 +608,7 @@ def main():
             plan[ei] = (frm, to if to != frm else 255, s0 + k0 * st, len(ks), None if e["bridge"] else knots, (2 if keep[0] else 0) | (4 if keep[1] else 0))
             stats["edges planned"] += 1; stats["km planned"] += ln / 1000.0
             if to != frm: stats["edges with their lane count changed"] += 1
+    stats["chain ends: met section to section (mitred)"] = len(NEXT)
     stats["chain ends: a straight-on pair"] = sum(1 for v in PART.values() if v[0] == "pair")
     stats["chain ends: met on the rule's line"] = sum(1 for v in PART.values() if v[0] == "rule")
     stats["chain ends: free (a side road's mouth, a dead end)"] = sum(1 for v in PART.values() if v[0] == "free")
