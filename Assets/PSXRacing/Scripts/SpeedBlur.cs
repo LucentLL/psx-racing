@@ -881,6 +881,13 @@ namespace PSXRacing
         public static bool Allowed =>
             SpeedBlurPrefs.Enabled && ViewAllowed;
 
+        /// <summary>VIEW-1220 (owner, PC133 slide 6: "Cockpit view still lacks sense of speed, I think because
+        /// there is no motion blur like other views"): the car mask takes the cockpit's windscreen cut, so the
+        /// world through the glass smears as the other views' world does, and the cabin (dash, wheel, hands,
+        /// pillars) stays sharp. OLD: the uncut shell filled the mask over the whole windscreen in ZOOM.
+        /// PSX_COCKPIT_BLUR=0 / LAB OLD.</summary>
+        public static bool CockpitThroughGlass = System.Environment.GetEnvironmentVariable("PSX_COCKPIT_BLUR") != "0";
+
         /// <summary>Whether the lens may be drawn right now: LENS FX on, and
         /// the blur's own view rule. Not on foot — the walker has no glass in
         /// front of them — and not from directly above, which is a map, not a

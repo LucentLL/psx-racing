@@ -42,6 +42,15 @@ namespace PSXRacing
         const float SlideStart = 2.6f;
         const float SlideFull = 9f;
 
+        /// <summary>LAB row "tyresmoke" (live, FEEL-1220): sideways smoke only
+        /// from a slide HELD past <see cref="HoldStart"/>; a locked or spinning
+        /// wheel smokes at once. Off = every slide over SlideStart smokes.</summary>
+        public static bool Held = System.Environment.GetEnvironmentVariable("PSX_TYRESMOKE") != "0";
+        public const float HoldStart = 0.30f, HoldRamp = 0.30f;
+        readonly float[] held = new float[4];
+        /// <summary>Puffs emitted since Awake (for checks).</summary>
+        public int Emitted;
+
         /// <summary>Puffs per second per wheel at full scrub. High enough that
         /// consecutive ones OVERLAP at racing speed — a rate that leaves gaps
         /// reads as a row of circles being dropped on the road rather than as
@@ -190,11 +199,26 @@ namespace PSXRacing
                     // Do not carry a budget across a jump: landing would dump
                     // every puff the wheel banked while it was in the air.
                     budget[i] = 0f;
+                    held[i] = 0f;
                     continue;
                 }
 
-                float t = Mathf.Clamp01((c.slide - SlideStart) / (SlideFull - SlideStart)) *
-                          Mathf.Clamp01(c.load / staticLoad);
+                float t;
+                if (Held)
+                {
+                    // FEEL-1220: a locked or spinning wheel smokes at once; a
+                    // SIDEWAYS slide only once it has been held for a moment
+                    // (a slide that is caught inside HoldStart throws no cloud).
+                    float lat = Mathf.Sqrt(Mathf.Max(0f, c.slide * c.slide - c.longSlide * c.longSlide));
+                    held[i] = lat > SlideStart ? held[i] + dt : Mathf.Max(0f, held[i] - 2f * dt);
+                    float tLat = Mathf.Clamp01((lat - SlideStart) / (SlideFull - SlideStart)) *
+                                 Mathf.Clamp01((held[i] - HoldStart) / HoldRamp);
+                    float tLong = Mathf.Clamp01((c.longSlide - SlideStart) / (SlideFull - SlideStart));
+                    t = Mathf.Max(tLat, tLong) * Mathf.Clamp01(c.load / staticLoad);
+                }
+                else
+                    t = Mathf.Clamp01((c.slide - SlideStart) / (SlideFull - SlideStart)) *
+                        Mathf.Clamp01(c.load / staticLoad);
                 // A tyre sliding on wet tarmac barely smokes: this tyre's own
                 // spot (WheelContact.wetT, RoadSurface).
                 if (c.onRoad) t *= Mathf.Lerp(1f, Seasons.WetSmokeKeep, c.wetT);
@@ -208,6 +232,7 @@ namespace PSXRacing
                 budget[i] -= n;
 
                 for (int k = 0; k < n; k++) Spawn(c, carVel, t);
+                Emitted += n;
             }
         }
 

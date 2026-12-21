@@ -202,6 +202,24 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "cockpitblur", group = LabGroup.Cars, name = "COCKPIT SPEED BLUR", when = LabWhen.Now,
+                look = "Cockpit view past 60 mph: the road and verge through the glass smear like the other views; dash, wheel and hands sharp. OLD: no blur through the glass.",
+                env = new[] { "PSX_COCKPIT_BLUR" }, members = new[] { "SpeedBlur.CockpitThroughGlass" },
+            });
+            Register(new LabRow
+            {
+                id = "cockpithud", group = LabGroup.Cars, name = "COCKPIT: CLEAN HUD", when = LabWhen.Now,
+                look = "Cockpit view: no FUEL %, road name, FREE ROAM, destination line or MENU button (touch keeps MENU). Race position, lap and time stay. OLD: all shown.",
+                env = new[] { "PSX_COCKPIT_CLEANHUD" }, members = new[] { "RaceHUD.CleanCockpitHud" },
+            });
+            Register(new LabRow
+            {
+                id = "replaydamage", group = LabGroup.Tapes, name = "REPLAY: DAMAGE IN TIME", when = LabWhen.Now,
+                look = "Crash in a race, watch the replay: the car starts as it came out and each dent, pane and lamp appears at the moment of the hit. OLD: the finished damage from the first second.",
+                env = new[] { "PSX_REPLAY_DAMAGE" }, members = new[] { "DamageLook.ReplayInTime" },
+            });
+            Register(new LabRow
+            {
                 id = "pizzacamfoot", group = LabGroup.Cars, name = "PIZZA CAM OFF ON FOOT", when = LabWhen.Now,
                 look = "Walk a pizza to a door: no pizza cam picture while you are out of the car.",
                 env = new[] { "PSX_PIZZACAM_FOOT" }, members = new[] { "PizzaCam.PizzaCamOffFoot" },
@@ -863,8 +881,27 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "platelamps", group = LabGroup.Cars, name = "PLATE LAMPS", when = LabWhen.Now,
-                look = "Every car wears a rear plate with characters, lit by a small warm lamp at night. Off: the plate sits wrong on some cars.",
+                look = "Every car wears one rear plate where its plate goes (NC style, his own text on his car), lit at night by two small bulbs. Off: no plates.",
                 env = new[] { "PSX_PLATELAMPS" }, members = new[] { "PlateLamps.On" },
+            });
+            // FEEL-1220 (owner 12-20, slide 11): read every frame by TireAudio / TireSmoke / CarBodyLean, so live
+            Register(new LabRow
+            {
+                id = "tyresqueal", group = LabGroup.Cars, name = "TYRE SQUEAL AT THE LIMIT", when = LabWhen.Now,
+                look = "Tyres are quiet in ordinary corners and lane changes; the squeal builds from 85% of the tyres' grip (slicks 92%).",
+                env = new[] { "PSX_TYRESQUEAL" }, members = new[] { "TireAudio.AtLimit" },
+            });
+            Register(new LabRow
+            {
+                id = "tyresmoke", group = LabGroup.Cars, name = "TYRE SMOKE HELD SLIDES", when = LabWhen.Now,
+                look = "Smoke from a locked or spinning wheel, or a slide held for a moment; a caught twitch throws no cloud.",
+                env = new[] { "PSX_TYRESMOKE" }, members = new[] { "TireSmoke.Held" },
+            });
+            Register(new LabRow
+            {
+                id = "bodyweight", group = LabGroup.Cars, name = "BODY WEIGHT TRANSFER", when = LabWhen.Now,
+                look = "Bodies roll and settle by their own springs: saloons lean, race cars barely; a hit rocks the body.",
+                env = new[] { "PSX_BODYWEIGHT" }, members = new[] { "CarBodyLean.Weight" },
             });
             // carparts (stage 1): live - switched off, every part on every car shuts at once
             Register(new LabRow
@@ -1089,6 +1126,13 @@ namespace PSXRacing
                 id = "homemenu", group = LabGroup.Tapes, name = "HOUSE MENU: PC + PHONE", when = LabWhen.Now,
                 look = "At home: MY CARS, INVENTORY, COMPUTER (city map, web pages) and PHONE. OLD: STORED WHEELS and NEWS tabs.",
                 env = new[] { "PSX_HOMEMENU" }, members = new[] { "LifeSim.HomeMenu.On" },
+            });
+            // INSPECT-1220 (owner 12-20, slides 7-10): one inspection screen, skill rolls shown openly; live (read at every page build)
+            Register(new LabRow
+            {
+                id = "inspectbench", group = LabGroup.Tapes, name = "INSPECT: ONE SCREEN + ODDS", when = LabWhen.Now,
+                look = "INSPECT a car: the car stays on screen with the 8 systems beside it; a part shows skill, chance, time and risk, then the roll. OLD: two pages and a pager.",
+                env = new[] { "PSX_INSPECT_BENCH" }, members = new[] { "LifeSim.Workbench.On" },
             });
             // THE DEALER'S SITE WITH PICTURES (owner, 2026-12-14; round MENUS-1214 part B).
             Register(new LabRow

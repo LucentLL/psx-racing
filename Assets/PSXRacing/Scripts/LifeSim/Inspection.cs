@@ -274,6 +274,7 @@ namespace PSXRacing.LifeSim
             LifeRules.SpendActivitySlot(s, LifeRules.ActInspect);
             car.inspectDay = s.day;
             car.inspectedSubs.Clear();
+            car.benchLeft = Workbench.BlockMin;   // INSPECT-1220: the block just spent is the bench's time
         }
 
         public static bool OpenToday(LifeState s, OwnedCar car) =>

@@ -139,7 +139,7 @@ namespace PSXRacing.City
             EnsureCs3Class(map);
             ref sbyte c = ref cs3ClassCache[e.index];
             if (c != 0) return c - 1;
-            int bits = Cs3ClassUncached(map, e, out bool sure);
+            int bits = SurveyClass(map, e, Cs3ClassUncached(map, e, out bool sure));   // (truth-1220) PSX_CITY_SURVEYWALKS: CityMeshes.SurveyWalks
             if (sure) c = (sbyte)(bits + 1);
             return bits;
         }

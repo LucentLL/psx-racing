@@ -1502,9 +1502,10 @@ namespace PSXRacing.LifeSim
                 case "junkyard": BuildJunkyard(); break;
                 case "buy": BuildBuyDetail(); break;
                 case "debugcars": BuildDebugCars(); break;
-                case "inspect": BuildInspect(); break;
-                case "inspectfocus": BuildInspectFocus(); break;
+                case "inspect": if (Workbench.On) BuildBench(); else BuildInspect(); break;   // INSPECT-1220: one screen
+                case "inspectfocus": if (Workbench.On) BuildBench(); else BuildInspectFocus(); break;
                 case "toolbox": BuildToolbox(); break;
+                case "plate": BuildPlate(); break;   // PLATES-1220: LifeHomeScreen.Plate.cs
                 case "eat": BuildEat(); break;
                 case "bills": BuildBills(); break;
                 case "jobs": BuildJobs(); break;
@@ -1750,6 +1751,7 @@ namespace PSXRacing.LifeSim
                 case "specs":
                 case "inspect":
                 case "toolbox": return "garage";
+                case "plate": return "carmenu";
                 case "carmenu":
                 case "debugcars": return "garage";
                 // The parts shelf is a door at the MY CARS base (v24).
@@ -3826,6 +3828,7 @@ namespace PSXRacing.LifeSim
             float gBtnW = Mathf.Min(300f, (ColW - 20f) / 3f);
             float gMid = ColL + gBtnW + 10f;
             float gRight = gMid + gBtnW + 10f;
+            float plateRowY = y;   // PLATES-1220: the plate beside the two rows of actions
             MenuKit.Button(body, away ? "NOT HERE  ·  " + CarWhere.Label(place)
                                  : driving ? "IN THIS CAR" : "GET IN  ·  switch",
                 new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, gBtnW), y),
@@ -3895,6 +3898,7 @@ namespace PSXRacing.LifeSim
                 MenuKit.Button(body, "SELL / LIST AD", new Vector2(0.5f, 1f),
                     new Vector2(MenuKit.ColLeft(gRight, gBtnW), y), new Vector2(gBtnW, 44f),
                     () => { tab = "market"; Rebuild(); }, 16);
+            PlateDoor(car, gRight + gBtnW + 10f, plateRowY, ref y);
             y -= 56f;
             }
             // THE HOUSE MENU (round COMPUTER 3): what you can DO with the car is on the first screen, under
@@ -5642,6 +5646,8 @@ namespace PSXRacing.LifeSim
                                                      FaultCatalog.Venue.Mechanic,
                                                      FaultCatalog.Venue.Dealer })
             {
+                // INSPECT-1220: doing it yourself is the bench's skill check, not a queue.
+                if (v == FaultCatalog.Venue.Diy && BenchDiyButton(car, f, x, y, btnW)) { x += btnStep; continue; }
                 var q = FaultCatalog.GetQuote(S, car, f, v);
                 string name = v == FaultCatalog.Venue.Diy ? "DIY"
                             : v == FaultCatalog.Venue.Mechanic ? "MECH" : "DLR";

@@ -323,14 +323,22 @@ namespace PSXRacing
         MeshRenderer[] headLens = new MeshRenderer[2];
         MeshRenderer[] tailLens = new MeshRenderer[2];
         MeshRenderer[] beams = new MeshRenderer[2];
-        /// <summary>CARS-1219: the plate lamp's wash over the rear plate (PlateLamps).</summary>
+        /// <summary>CARS-1219: the plate lamp's spill on the panel round the rear plate (PlateLamps).</summary>
         MeshRenderer plateLens;
         bool plateShown;
         bool PlateWanted => PlateLamps.On && LitNow && enabled && plateLens != null;
-        /// <summary>(round 2) The plate itself, by day and night: PlateLamps.On and the car shown.</summary>
-        MeshRenderer plateFace;
+        /// <summary>(round 2) The plate itself, by day and night: PlateLamps.On and the car shown. PLATES-1220: its
+        /// own material lights its face at night (the lamp); a holder behind it where the shell's plate art is bigger.</summary>
+        MeshRenderer plateFace, plateHolder;
         bool faceShown;
         bool FaceWanted => PlateLamps.On && enabled && plateFace != null;
+        /// <summary>PLATES-1220: the text on this car's plate. Empty = the player's own plate if this is the car he
+        /// drives, else a random issued number no other live car wears. A menu stage may set it.</summary>
+        public string plateText = "";
+        string plateShownText, plateHeld;
+        bool plateLampOn;
+        static int plateSerial;
+        int plateId;
         void UpdatePlate()
         {
             bool want = PlateWanted;
@@ -338,10 +346,40 @@ namespace PSXRacing
             plateShown = want;
             bool face = FaceWanted;
             if (plateFace != null && plateFace.enabled != face) plateFace.enabled = face;
+            if (plateHolder != null) plateHolder.enabled = face && plateHolder.transform.localScale.x > 0.01f;
             faceShown = face;
+            if (face) ApplyPlate(false);
         }
-        /// <summary>A number stable for this car: its shell and the object (a car keeps it while it lives).</summary>
-        string PlateNumber => PlateLamps.NumberFor((Def != null ? Def.key.GetHashCode() : 0) * 31 + gameObject.name.GetHashCode() ^ transform.GetSiblingIndex());
+        bool? isPlayerCar;
+        bool IsPlayerCar()
+        {
+            if (isPlayerCar.HasValue) return isPlayerCar.Value;
+            var rm = RaceManager.Instance;
+            if (rm == null || rm.playerCar == null) return false;   // not known yet: asked again
+            isPlayerCar = rm.playerCar.transform == transform || transform.IsChildOf(rm.playerCar.transform);
+            return isPlayerCar.Value;
+        }
+        /// <summary>The text this car should show now.</summary>
+        string WantedPlateText()
+        {
+            string own = PlateLamps.Clean(plateText);
+            if (own.Length > 0) return own;
+            if (IsPlayerCar()) { var p = PlateLamps.PlayerPlate(); if (!string.IsNullOrEmpty(p)) return p; }
+            if (plateHeld != null) return plateHeld;
+            plateHeld = PlateLamps.Fresh((Def != null ? PlateLamps.StableHash(Def.key) : 0) * 31 + plateId * 7907);
+            return plateHeld;
+        }
+        void ApplyPlate(bool force)
+        {
+            if (plateFace == null) return;
+            string want = WantedPlateText();
+            bool lamp = LitNow;
+            if (!force && want == plateShownText && lamp == plateLampOn) return;
+            if (plateShownText != null && plateShownText != plateHeld) PlateLamps.Release(plateShownText);
+            if (want != plateHeld) PlateLamps.Hold(want);
+            plateShownText = want; plateLampOn = lamp;
+            PlateLamps.Apply(plateFace, want, lamp);
+        }
         static Material plateMat;
         static Material PlateMat
         {
@@ -353,25 +391,33 @@ namespace PSXRacing
                 return plateMat;
             }
         }
-        /// <summary>The plate lamp on the measured plate (PlateLamps' table), else a hand under the tail lamps' line on
+        /// <summary>The plate on the measured plate (PlateLamps' table), else a hand under the tail lamps' line on
         /// the centre of the tail.</summary>
         void PlacePlate(CarModelDef def, Bounds b)
         {
             if (plateLens == null) return;
-            Vector3 p, n; Vector2 size = PlateLamps.PlateSize;
-            if (def == null || !PlateLamps.For(def.key, out p, out n, out size))
+            Vector3 p, n; Vector2 size = PlateLamps.PlateSize, holder = Vector2.zero;
+            if (def == null || !PlateLamps.For(def.key, out p, out n, out size, out holder))
             {
                 float y = def != null && def.LampsMeasured ? def.tailLamp.y - 0.08f : b.min.y + b.size.y * 0.40f;
                 p = new Vector3(0f, y, b.min.z); n = Vector3.back;
             }
             // the plate face flush on the panel (front face toward the eye behind, its text the right way round);
-            // the lamp's light a hair in front of it, its centre dropped so the spill reaches the bumper under it
+            // the lamp's spill a hair in front of it, its centre dropped so it reaches the bumper under it
             if (plateFace != null)
             {
-                var fm = PlateLamps.FaceMat(PlateNumber);
+                var fm = PlateLamps.FaceMat;
                 if (fm != null) plateFace.sharedMaterial = fm;
-                Place(plateFace.transform, p + n * 0.004f, Quaternion.LookRotation(-n, Vector3.up),
+                Place(plateFace.transform, p + n * 0.006f, Quaternion.LookRotation(-n, Vector3.up),
                       new Vector3(size.x, size.y, 1f));
+                ApplyPlate(true);
+            }
+            if (plateHolder != null)
+            {
+                bool has = holder.x > size.x + 0.01f || holder.y > size.y + 0.01f;
+                Place(plateHolder.transform, p + n * 0.003f, Quaternion.LookRotation(-n, Vector3.up),
+                      has ? new Vector3(Mathf.Max(holder.x, size.x + 0.02f), Mathf.Max(holder.y, size.y + 0.02f), 1f) : Vector3.zero);
+                plateHolder.enabled = has && faceShown;
             }
             Vector3 down = Vector3.Cross(n, Vector3.Cross(Vector3.up, n)).normalized;   // along the panel, downward
             if (down.y > 0f) down = -down;
@@ -643,6 +689,9 @@ namespace PSXRacing
         {
             if (tailLamp >= 0) StreetLights.Remove(tailLamp);
             tailLamp = -1;
+            if (plateShownText != null && plateShownText != plateHeld) PlateLamps.Release(plateShownText);
+            if (plateHeld != null) PlateLamps.Release(plateHeld);
+            plateShownText = plateHeld = null;
         }
 
         /// <summary>
@@ -814,6 +863,7 @@ namespace PSXRacing
             UpdateTailLamp();
             UpdateOwnSpill();
             if (plateShown != PlateWanted || faceShown != FaceWanted) UpdatePlate();   // the LAB row, live
+            else if (faceShown && (Time.frameCount & 31) == (plateId & 31)) ApplyPlate(false);   // the lamp, the player's new plate
             UpdateGloss();
             UpdateWind(Time.deltaTime);
 
@@ -936,7 +986,10 @@ namespace PSXRacing
                 tailLens[i] = MakeQuad("Taillight" + i, lampRoot, TailDimMat);
                 beams[i] = MakeMesh("Beam" + i, lampRoot, ConeMesh, BeamMat);
             }
-            plateFace = MakeQuad("PlateFace", lampRoot, null);
+            plateId = ++plateSerial;
+            plateHolder = MakeMesh("PlateHolder", lampRoot, QuadMesh, PlateLamps.HolderMat);
+            plateHolder.enabled = false;
+            plateFace = MakeMesh("PlateFace", lampRoot, PlateLamps.PlateMesh, PlateLamps.FaceMat);
             plateFace.enabled = false;
             plateLens = MakeQuad("PlateLamp", lampRoot, PlateMat);
             plateLens.enabled = false;

@@ -85,6 +85,12 @@ namespace PSXRacing
         void Update()
         {
             if (menuBtnRT != null && TouchControls.Showing != menuBtnTouch) PlaceMenuButton();
+            // VIEW-1220: no MENU button over the driver's view (ESC / START open the menu); a touch screen keeps it.
+            if (menuBtnRT != null)
+            {
+                bool showBtn = !(RaceHUD.CockpitClean && !TouchControls.Showing);
+                if (menuBtnRT.gameObject.activeSelf != showBtn) menuBtnRT.gameObject.SetActive(showBtn);
+            }
 
             // THE BENCH OWNS THE KEYS WHILE IT IS UP — and for the rest of the
             // frame it closed on. Escape, START and B all mean "close" to both
