@@ -37,12 +37,14 @@ float3 PSXMoonGlow(float3 dir)
     return _PSXMoonCol.rgb * (exp(-14.0 * a) * 0.10 + exp(-2.5 * a) * 0.025) * k;
 }
 
-/// How much brighter the photograph's cloud is near the moon: it is lit from behind. 0 by day.
-float PSXMoonlitCloud(float3 dir)
+/// The PHOTOGRAPH's sky round the moon: its cloud lit from behind (up to two and a half times as bright beside
+/// the disc, a fifth more 20 degrees off) and the same glow over it. Nothing by day and under a closed sky.
+float3 PSXMoonlitSky(float3 dir, float3 col)
 {
-    if (_PSXMoonPos.w <= 0.001) return 0.0;
     float a = acos(clamp(dot(dir, normalize(_PSXMoonPos.xyz)), -1.0, 1.0));
-    return 1.5 * exp(-6.0 * a) * sqrt(saturate(_PSXMoonNorth.w)) * _PSXMoonCol.a * _PSXMoonPos.w;
+    float k = _PSXMoonCol.a * _PSXMoonPos.w, l = saturate(_PSXMoonNorth.w);
+    return col * (1.0 + 1.5 * exp(-6.0 * a) * sqrt(l) * k)
+         + _PSXMoonCol.rgb * ((exp(-14.0 * a) * 0.10 + exp(-2.5 * a) * 0.025) * k * l);
 }
 
 /// The share of the disc the PHOTOGRAPH's cloud lets through in direction dir. The picture has no depth, so

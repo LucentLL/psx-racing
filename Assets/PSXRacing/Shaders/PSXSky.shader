@@ -235,9 +235,7 @@ Shader "PSX/Sky"
                 grad = lerp(grad, _BottomColor.rgb, below);
 
                 fixed3 col = grad;
-                // THE MOON (PSXMoon.cginc): what the photograph's own cloud leaves of its disc, and its glow
-                float moonVeil = 1.0;
-                float3 moonGlow = float3(0, 0, 0);
+                float moonVeil = 1.0;   // what the photograph's own cloud leaves of the moon's disc (PSXMoon.cginc)
                 // How much of the sky behind the dynamic sky's clouds shows:
                 // the stars go under them, and so does the sun's emitter.
                 float cloudT = 1.0;
@@ -279,13 +277,8 @@ Shader "PSX/Sky"
                     if (abs(gx.x) > 0.5) gx.x -= sign(gx.x);
                     if (abs(gy.x) > 0.5) gy.x -= sign(gy.x);
                     fixed3 pano = tex2Dgrad(_MainTex, uv, gx, gy).rgb * _Exposure;
-                    // THE MOON BEHIND THE PHOTOGRAPH'S CLOUD, and that cloud lit by it (PSXMoon.cginc)
-                    if (_PSXMoon2.x > 0.5)
-                    {
-                        moonVeil = PSXMoonBehind(_MainTex, uv, dir);
-                        pano *= 1.0 + PSXMoonlitCloud(dir);
-                        moonGlow = PSXMoonGlow(dir);
-                    }
+                    // THE MOON BEHIND THE PHOTOGRAPH'S CLOUD (PSXMoon.cginc)
+                    if (_PSXMoon2.x > 0.5) moonVeil = PSXMoonBehind(_MainTex, uv, dir);
 
                     // Wear the hour. The photograph keeps its structure and its
                     // luminance; the palette supplies the colour. Times two
@@ -327,9 +320,12 @@ Shader "PSX/Sky"
                     col = lerp(col, baseN4, saturate(_PSXNight4.y) * _PSXNight4.x);
                 }
                 // THE MOON (moon-1221, PSXMoon.cginc): the disc where the real moon is, in front of the stars
+                // - and the photograph lit round it, in this one place: with the glow inside the photograph's own
+                // branch the Direct3D compiler ran out of stack (2026-12-21)
+                [branch] if (_Dynamic < 0.5 && _PSXMoon2.x > 0.5) col = PSXMoonlitSky(dir, col);
                 float moonCover;
                 float3 moonCol = PSXMoonDisc(dir, moonCover) * moonVeil;
-                col += starAdd * (1.0 - moonCover) + moonGlow;
+                col += starAdd * (1.0 - moonCover);
 
                 // Into the fog at the horizon, from both sides. This is what
                 // stops the terrain ending at a visible line: the last band of
