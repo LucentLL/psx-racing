@@ -24,6 +24,7 @@ namespace PSXRacing.EditorTools
             string routes = System.Environment.GetEnvironmentVariable("PSX_SNOW_ROUTES");
             if (string.IsNullOrEmpty(routes)) routes = "tryon,independence";
             bool was = SnowHD.Live;
+            try { CompileCheck(); } catch (System.Exception e) { Note("COMPILE CHECK FAILED: " + e.Message); }
             try
             {
                 foreach (var s in stages.Split(','))
@@ -175,6 +176,43 @@ namespace PSXRacing.EditorTools
                 Seasons.VenueOverride = null; Seasons.Invalidate();
                 SkyModePrefs.Dynamic = oldDyn;
             }
+        }
+
+        /// <summary>PSX/Lit's snow variants compiled for the PC player (D3D11, PSX_HD + PSX_GROUNDBLEND) and the
+        /// Android tier (Vulkan and GLES3, PSX_GROUNDBLEND; no PSX_HD there), fragment and vertex.</summary>
+        static void CompileCheck()
+        {
+            var sh = Shader.Find("PSX/Lit");
+            if (sh == null) { Note("COMPILE: PSX/Lit not found"); return; }
+            int errs = 0;
+            foreach (var m in UnityEditor.ShaderUtil.GetShaderMessages(sh))
+                if (m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error) { Note("COMPILE editor ERROR: " + m.message + " line " + m.line); errs++; }
+            var data = UnityEditor.ShaderUtil.GetShaderData(sh);
+            var targets = new (UnityEditor.Rendering.ShaderCompilerPlatform pl, UnityEditor.BuildTarget bt, string[] kw)[]
+            {
+                (UnityEditor.Rendering.ShaderCompilerPlatform.D3D, UnityEditor.BuildTarget.StandaloneWindows64, new[] { "PSX_HD", "PSX_GROUNDBLEND" }),
+                (UnityEditor.Rendering.ShaderCompilerPlatform.Vulkan, UnityEditor.BuildTarget.Android, new[] { "PSX_GROUNDBLEND" }),
+                (UnityEditor.Rendering.ShaderCompilerPlatform.GLES3x, UnityEditor.BuildTarget.Android, new[] { "PSX_GROUNDBLEND" }),
+            };
+            for (int s = 0; s < data.SubshaderCount; s++)
+            {
+                var sub = data.GetSubshader(s);
+                for (int p = 0; p < sub.PassCount; p++)
+                {
+                    var pass = sub.GetPass(p);
+                    foreach (var t in targets)
+                        foreach (var st in new[] { UnityEditor.Rendering.ShaderType.Vertex, UnityEditor.Rendering.ShaderType.Fragment })
+                        {
+                            var info = pass.CompileVariant(st, t.kw, t.pl, t.bt);
+                            int e = 0;
+                            foreach (var m in info.Messages)
+                                if (m.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error) { e++; if (e <= 3) Note("COMPILE " + t.pl + " pass " + p + " " + st + " ERROR: " + m.message + " line " + m.line); }
+                            errs += e;
+                            Note("COMPILE " + t.pl + " pass " + p + " " + st + " [" + string.Join(" ", t.kw) + "]: " + (info.Success ? "ok" : "FAILED") + ", " + (info.ShaderData != null ? info.ShaderData.Length : 0) + " bytes");
+                        }
+                }
+            }
+            Note("COMPILE errors: " + errs);
         }
 
         static void Sync(RenderTexture rt, Texture2D tex)
