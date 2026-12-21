@@ -191,6 +191,12 @@ namespace PSXRacing
             // used in Charlotte or beach maps")
             Register(new LabRow
             {
+                id = "srpbatch", group = LabGroup.World, name = "FASTER DRAWING", when = LabWhen.Now,
+                look = "The same picture, drawn with far less work for the processor: watch the FPS counter in uptown Charlotte. OLD: every material handed over again for every draw.",
+                env = new[] { "PSX_SRPBATCH" }, members = new[] { "SrpBatching.On" },
+            });
+            Register(new LabRow
+            {
                 id = "waterphys", group = LabGroup.World, name = "WATER: ONE PHYSICS", when = LabWhen.Now,
                 look = "Drive into Lake Lure, the Rocky Broad, a Charlotte creek or pond, or the Bogue sea: the tyres wade and drag, deep water lifts and slows the car, running water pushes it downstream; IN THE WATER everywhere. OLD: only the coast's sea counted.",
                 env = new[] { "PSX_WATERPHYS" }, members = new[] { "WaterBodies.PhysicsOn" }, def = () => false,

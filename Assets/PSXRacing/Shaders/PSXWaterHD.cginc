@@ -58,9 +58,11 @@
 #define PSX_WATER_HD_INCLUDED
 
 sampler2D _RippleTex;        // RG wave normal, B foam lace, A breakup (linear)
+#ifndef PSX_BLOCK_WATERHD    // (in the material block of a shader that has one: tools/srpbatch.py)
 float4 _Absorb;              // per-metre extinction, rgb
 float4 _Scatter;             // the water's own colour (in-scatter), rgb
 float4 _WaterLook;           // x ripple tile m, y ripple strength, z foam gain, w river roughness per m/s
+#endif
 float4 _PSXWaterTier;        // x frame + depth copies, y screen-space mirror, z third octave (WaterLook.cs)
 float4 _PSXWaterWind;        // xy wind toward (world xz, unit), z speed m/s at the surface, w the sky's clear share 0..1
 float _PSXWaterRain;         // 0..1 how hard rain is falling on it

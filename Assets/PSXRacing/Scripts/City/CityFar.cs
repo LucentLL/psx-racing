@@ -503,9 +503,9 @@ namespace PSXRacing.City
             m.SetTextureScale("_MainTex", Vector2.one);
             m.SetTextureOffset("_MainTex", Vector2.zero);
             m.SetColor("_Color", Color.white);
-            // LINEAR, by hand: SetColor converts only a colour the shader
-            // declares as a property, and these are bare uniforms (round 6: the
-            // far land came out sand, its sRGB codes read as light)
+            // LINEAR, by hand: the shader names these as Vectors, which nothing
+            // converts (round 6: the far land came out sand, its sRGB codes read
+            // as light)
             m.SetVector("_FarGround", (Vector4)grass.linear);
             m.SetVector("_FarBroad", (Vector4)broad.linear);
             m.SetVector("_FarPine", (Vector4)pine.linear);

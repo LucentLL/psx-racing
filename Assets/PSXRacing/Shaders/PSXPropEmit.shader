@@ -9,6 +9,18 @@ Shader "PSX/PropEmit"
         _Color ("Tint", Color) = (1,1,1,1)
         _EmissionColor ("Emission (set at night by CityPropKit)", Color) = (0,0,0,0)
     }
+    // ==== THE MATERIAL'S OWN BUFFER (SRP batcher; tools/srpbatch.py checks and writes it) ====
+    // Every number of the Properties list the code reads, here and nowhere else, one block for every pass: then
+    // Unity keeps it on the GPU and a draw with another material costs next to nothing. A new property goes HERE,
+    // never beside the code that reads it (py tools/srpbatch.py finds a stray one; --fix moves it). No #if round it.
+    CGINCLUDE
+    CBUFFER_START(UnityPerMaterial)
+        float4 _MainTex_ST;
+        fixed4 _Color;
+        float4 _EmissionColor;
+    CBUFFER_END
+    ENDCG
+    // ==== END OF THE MATERIAL'S OWN BUFFER ====
     SubShader
     {
         Tags { "RenderType"="Opaque" "Queue"="Geometry" }
@@ -21,9 +33,6 @@ Shader "PSX/PropEmit"
             #include "UnityCG.cginc"
 
             sampler2D _MainTex;
-            float4 _MainTex_ST;
-            fixed4 _Color;
-            float4 _EmissionColor;
             float4 _PSXAmbient, _PSXSkyAmbient;
             fixed4 _PSXFogColor;
             float _PSXFogNear, _PSXFogFar;

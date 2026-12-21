@@ -248,6 +248,37 @@ Shader "PSX/CarPaint"
         [HideInInspector] _PSXZTest ("Depth test (4 less-equal)", Float) = 4
         [HideInInspector] _PSXColorMask ("Colour mask (15 all)", Float) = 15
     }
+    // ==== THE MATERIAL'S OWN BUFFER (SRP batcher; tools/srpbatch.py checks and writes it) ====
+    // Every number of the Properties list the code reads, here and nowhere else, one block for every pass: then
+    // Unity keeps it on the GPU and a draw with another material costs next to nothing. A new property goes HERE,
+    // never beside the code that reads it (py tools/srpbatch.py finds a stray one; --fix moves it). No #if round it.
+    CGINCLUDE
+    #define PSX_BLOCK_CABINOWN 1   // PSXCabinClip.cginc declares it for a shader with no block
+    #define PSX_BLOCK_CARRUN 1   // PSXCarDrops.cginc declares it for a shader with no block
+    #define PSX_BLOCK_MAINTEXRAW 1   // PSXTexDecode.cginc declares it for a shader with no block
+    CBUFFER_START(UnityPerMaterial)
+        float4 _MainTex_ST;
+        fixed4 _Color;
+        float _Cutoff;
+        float _Emission;
+        float _Affine;
+        float _Dull;
+        float _RunningLights;
+        float _Brake;
+        float4 _PSXOwnLampA, _PSXOwnLampB, _PSXOwnLampCol;
+        float _PSXGloss;
+        float4 _PSXCarWind;
+        float _HeadLights;
+        float _LensLayer;
+        float _PSXInside;
+        float _PSXHoleMode;
+        float _CarMatMaskOn;
+        float _PSXCabinOwn;
+        float4 _PSXCarRun;
+        float _MainTexRaw;
+    CBUFFER_END
+    ENDCG
+    // ==== END OF THE MATERIAL'S OWN BUFFER ====
     SubShader
     {
         Tags { "RenderType"="Opaque" "Queue"="Geometry" }
@@ -286,21 +317,10 @@ Shader "PSX/CarPaint"
             #include "PSXCabinClip.cginc"
 
             sampler2D _MainTex;
-            float4 _MainTex_ST;
-            fixed4 _Color;
-            float _Cutoff;
-            float _Emission;
-            float _Affine;
-            float _Dull;
             sampler2D _LightMask;
-            float _RunningLights;
-            float _Brake;
-            float4 _PSXOwnLampA, _PSXOwnLampB, _PSXOwnLampCol;
             // THE FINISH: this car's (_PSXGloss, per renderer) and the rain's
             // water film on every car (_PSXCarWet, global, CarLights).
-            float _PSXGloss;
             float _PSXCarWet;
-            float4 _PSXCarWind;
             // One tail lens's pool on its own body: windowed falloff to its
             // reach, on the faces turned toward it.
             float OwnLamp(float4 P, float3 wpos, float3 N)
@@ -310,10 +330,6 @@ Shader "PSX/CarPaint"
                 float a = 1.0 - saturate(d / max(P.w, 0.1));
                 return a * a * saturate(dot(N, L / d));
             }
-            float _HeadLights;
-            float _LensLayer;
-            float _PSXInside;
-            float _PSXHoleMode;
             // How far behind the glass a hole's depth is pushed (_PSXHoleMode 2): past
             // the far side of any cabin, so the cockpit model inside passes its test.
             #define HOLE_DEPTH_M 3.0
@@ -586,7 +602,6 @@ Shader "PSX/CarPaint"
             // same door with reflections off; black paint shows the world as a black car did, as paint).
             // _PSXPaintProbe 1 (tools only) = every reflection and glint off, for the "never darker" measure.
             sampler2D _CarMatMask;
-            float _CarMatMaskOn;
             float _PSXPaintRefl;
             float _PSXPaintProbe;
             float _PSXCoatR1;      // (tools only) 1 = PAINT-1217 round 1 (gates kept, PR_GIVE 0.8), for the OLD | R1 | NEW sheet
@@ -1457,8 +1472,6 @@ Shader "PSX/CarPaint"
             #include "PSXCarDamage.cginc"
 
             float _PSXSnap;
-            float _PSXInside;
-            float _PSXHoleMode;
 
             // A hair toward the lens along each vertex's own ray (same pixel,
             // less depth): MARK_PULL_M + MARK_PULL_K x its distance - 2.5 cm

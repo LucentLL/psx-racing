@@ -17,7 +17,7 @@
 //     water line through them - so pools grow as it rains and are the last
 //     thing to dry. A pool is a full mirror; the film round it mirrors R2_FILM
 //     of that. The city's gutter pans (its structure mesh's own atlas band,
-//     named per renderer in _PoolBand by WetReflections.Tag) run full.
+//     named per renderer by WetReflections.Tag: PSXRendererBits.cginc) run full.
 //   RINGS. Each drop that lands throws a ring: one drop a cell, a cell a
 //     hash, the ring a single wave travelling out from where it fell. The
 //     wave tilts the WATER's normal (_PSXSpecBend: the lamps' and beams'
@@ -43,7 +43,11 @@
 float4 _PSXRain2;
 float4 _PSXRain2Cover;          // x: world metres -> mask uv; z: 1 = the mask is bound
 sampler2D _PSXRain2CoverTex;    // R: 1 open sky .. 0 under a deck or a roof
-float4 _PoolBand;               // per renderer: (v from, v to, 1 = on) - the gutter pan's atlas band
+#include "PSXRendererBits.cginc"
+// the gutter pan's band of the structure atlas (v from, v to), on a renderer that says it has one (Rain2.TagRenderer; it was
+// a property block's _PoolBand). CityMeshes.Curbs2 UvPanGrey is 0.270..0.360.
+#define R2_PAN_LO        0.268
+#define R2_PAN_HI        0.362
 
 #define R2_FILM          0.76   // a film's mirror, as a share of standing water's (the old soft puddles averaged 0.72: the road keeps its mirror)
 #define R2_SLOPE_LO      0.008  // tilt (rise over run) where a surface starts to shed its pools..
@@ -121,7 +125,7 @@ void PSXRain2At(float wetMat, float3 wpos, float3 N, float eyeDist, float2 uv)
         float farT = saturate((eyeDist - R2_POOL_FADE_M) / R2_POOL_FADE_SPAN);
         pool = lerp(pool, saturate(0.5 + (0.5 - waterLine) * 2.4), farT);
         // the gutter pan runs full, and its water is moving
-        if (_PoolBand.z > 0.5 && uv.y > _PoolBand.x && uv.y < _PoolBand.y)
+        if ((PSXRendererBits() & PSX_BITS_PAN) != 0u && uv.y > R2_PAN_LO && uv.y < R2_PAN_HI)
         {
             pool = max(pool, saturate(level * 2.5));
             float2 q = float2(p.x + p.y, p.x - p.y) * 2.1 + _Time.y * float2(1.9, 1.3);

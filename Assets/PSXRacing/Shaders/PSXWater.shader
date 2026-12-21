@@ -82,6 +82,27 @@ Shader "PSX/Water"
         // x ripple repeat (m), y ripple strength, z foam gain, w roughness per m/s of flow
         _WaterLook ("Ripple tile m, strength, foam, flow rough", Vector) = (9, 1, 1, 0.6)
     }
+    // ==== THE MATERIAL'S OWN BUFFER (SRP batcher; tools/srpbatch.py checks and writes it) ====
+    // Every number of the Properties list the code reads, here and nowhere else, one block for every pass: then
+    // Unity keeps it on the GPU and a draw with another material costs next to nothing. A new property goes HERE,
+    // never beside the code that reads it (py tools/srpbatch.py finds a stray one; --fix moves it). No #if round it.
+    CGINCLUDE
+    #define PSX_BLOCK_MAINTEXRAW 1   // PSXTexDecode.cginc declares it for a shader with no block
+    #define PSX_BLOCK_WATERHD 1   // PSXWaterHD.cginc declares it for a shader with no block
+    CBUFFER_START(UnityPerMaterial)
+        float4 _MainTex_ST;
+        float _DeepTexRaw;
+        fixed4 _Color;
+        fixed4 _SandColor;
+        float _OceanWaves;
+        float4 _WaveDir;
+        float _MainTexRaw;
+        float4 _Absorb;
+        float4 _Scatter;
+        float4 _WaterLook;
+    CBUFFER_END
+    ENDCG
+    // ==== END OF THE MATERIAL'S OWN BUFFER ====
     SubShader
     {
         // Geometry, the old water's queue; WaterLook.HDQueue (2501, the head of
@@ -105,13 +126,7 @@ Shader "PSX/Water"
             #include "PSXTone.cginc"
 
             sampler2D _MainTex;
-            float4 _MainTex_ST;
             sampler2D _DeepTex;
-            float _DeepTexRaw;
-            fixed4 _Color;
-            fixed4 _SandColor;
-            float _OceanWaves;
-            float4 _WaveDir;
 
             // The PSX/Lit globals (PSXGlobals / TimeOfDay). See PSXLit.shader.
             float4 _PSXLightDir;

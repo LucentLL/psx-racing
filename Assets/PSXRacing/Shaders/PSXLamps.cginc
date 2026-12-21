@@ -150,6 +150,11 @@ sampler2D _PSXLampField, _PSXLampFar, _PSXLampFieldPrev, _PSXLampFarPrev, _PSXCa
 float4 _PSXNight4;
 #endif
 float4 _PSXLampFieldST;   // xy window origin (world xz), z 1/span, w on
+// (srpbatch-1221) the field's switch as THIS surface takes it. PSX/Lit gives the noise walls' _LampFieldOff its say here:
+// a material that set the global _PSXLampFieldST itself would hand its zero on to every draw batched after it.
+#ifndef PSX_FIELD_W
+#define PSX_FIELD_W _PSXLampFieldST.w
+#endif
 float4 _PSXLampFieldY;    // x base height, yz uptown centre (xz), w 1/(outer-inner)
 float4 _PSXFieldWhite;    // rgb a mercury-vapour head (linear, the bulb's luminance), w uptown outer radius (m)
 float4 _PSXFieldWarm;     // rgb the bulb (linear), w uptown's gain (its heads were white LED: the same light, warm)
@@ -192,7 +197,7 @@ float4 _PSXLampFarPrevST;
 /// facing term - rain, decals laid on the road). Zero off the city.
 float3 PSXLampField(float3 wpos, float3 N, float facingOn)
 {
-    if (_PSXLampFieldST.w < 0.5) return float3(0.0, 0.0, 0.0);
+    if (PSX_FIELD_W < 0.5) return float3(0.0, 0.0, 0.0);
     float2 uv = (wpos.xz - _PSXLampFieldST.xy) * _PSXLampFieldST.z;
     float4 f = PSX_FIELD_LOD(_PSXLampField, uv);
     float fBaseY = _PSXLampFieldY.x;
@@ -330,7 +335,7 @@ void PSXLampsCore(float3 wpos, float3 N, float3 V, float power, float specOn, fl
 {
     diff = PSXLampField(wpos, N, facingOn);
     spec = float3(0.0, 0.0, 0.0);
-    float fieldOn = step(0.5, _PSXLampFieldST.w);
+    float fieldOn = step(0.5, PSX_FIELD_W);
     if (_PSXLampCount < 0.5) return;
     int count = (int)_PSXLampCount;
     if (specOn < 0.5 && fieldOn > 0.5) count = (int)_PSXLampPoints;

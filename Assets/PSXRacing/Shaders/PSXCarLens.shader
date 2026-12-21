@@ -37,6 +37,25 @@ Shader "PSX/CarLens"
         // the windscreen for a camera inside the car (PSXCabinClip.cginc).
         [HideInInspector] _PSXCabinOwn ("Cut for a camera inside 0/1", Float) = 0
     }
+    // ==== THE MATERIAL'S OWN BUFFER (SRP batcher; tools/srpbatch.py checks and writes it) ====
+    // Every number of the Properties list the code reads, here and nowhere else, one block for every pass: then
+    // Unity keeps it on the GPU and a draw with another material costs next to nothing. A new property goes HERE,
+    // never beside the code that reads it (py tools/srpbatch.py finds a stray one; --fix moves it). No #if round it.
+    CGINCLUDE
+    #define PSX_BLOCK_CABINOWN 1   // PSXCabinClip.cginc declares it for a shader with no block
+    CBUFFER_START(UnityPerMaterial)
+        float4 _MainTex_ST;
+        float _Opacity;
+        float _TintStrength;
+        float _Smoothness;
+        float _Affine;
+        float _RunningLights;
+        float _Brake;
+        float _HeadLights;
+        float _PSXCabinOwn;
+    CBUFFER_END
+    ENDCG
+    // ==== END OF THE MATERIAL'S OWN BUFFER ====
     SubShader
     {
         Tags { "RenderType"="Transparent" "Queue"="Transparent" "IgnoreProjector"="True" }
@@ -59,15 +78,7 @@ Shader "PSX/CarLens"
             #include "PSXLampMap.cginc"
 
             sampler2D _MainTex;
-            float4 _MainTex_ST;
-            float _Opacity;
-            float _TintStrength;
-            float _Smoothness;
-            float _Affine;
             sampler2D _LightMask;
-            float _RunningLights;
-            float _Brake;
-            float _HeadLights;
 
             // PSX/CarPaint's numbers where the cover shares them (the light it
             // receives, the glass's world), its own where it is a thinner,

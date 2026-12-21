@@ -40,6 +40,20 @@ Shader "PSX/Decal"
         // 1 = lit like a raindrop (the smoke and the snow); 0 = the colour as given (the marks).
         _Lit ("Lit by the scene's lights (0/1)", Float) = 0
     }
+    // ==== THE MATERIAL'S OWN BUFFER (SRP batcher; tools/srpbatch.py checks and writes it) ====
+    // Every number of the Properties list the code reads, here and nowhere else, one block for every pass: then
+    // Unity keeps it on the GPU and a draw with another material costs next to nothing. A new property goes HERE,
+    // never beside the code that reads it (py tools/srpbatch.py finds a stray one; --fix moves it). No #if round it.
+    CGINCLUDE
+    #define PSX_BLOCK_MAINTEXRAW 1   // PSXTexDecode.cginc declares it for a shader with no block
+    CBUFFER_START(UnityPerMaterial)
+        float4 _MainTex_ST;
+        fixed4 _Tint;
+        float _Lit;
+        float _MainTexRaw;
+    CBUFFER_END
+    ENDCG
+    // ==== END OF THE MATERIAL'S OWN BUFFER ====
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" "IgnoreProjector"="True" }
@@ -76,9 +90,6 @@ Shader "PSX/Decal"
             #define DECAL_SUN  0.35
 
             sampler2D _MainTex;
-            float4 _MainTex_ST;
-            fixed4 _Tint;
-            float _Lit;
             // Declared float4 (not fixed4): the sun passes 1.0 at noon and
             // lowp would clip it on a GLES device.
             float4 _PSXLightColor;

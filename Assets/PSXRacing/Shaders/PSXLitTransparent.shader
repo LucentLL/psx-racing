@@ -47,6 +47,22 @@ Shader "PSX/LitTransparent"
         _Emission ("Emission", Range(0,1)) = 0
         _Affine ("Affine Warping", Range(0,1)) = 0
     }
+    // ==== THE MATERIAL'S OWN BUFFER (SRP batcher; tools/srpbatch.py checks and writes it) ====
+    // Every number of the Properties list the code reads, here and nowhere else, one block for every pass: then
+    // Unity keeps it on the GPU and a draw with another material costs next to nothing. A new property goes HERE,
+    // never beside the code that reads it (py tools/srpbatch.py finds a stray one; --fix moves it). No #if round it.
+    CGINCLUDE
+    #define PSX_BLOCK_MAINTEXRAW 1   // PSXTexDecode.cginc declares it for a shader with no block
+    CBUFFER_START(UnityPerMaterial)
+        float4 _MainTex_ST;
+        fixed4 _Color;
+        float _Cutoff;
+        float _Emission;
+        float _Affine;
+        float _MainTexRaw;
+    CBUFFER_END
+    ENDCG
+    // ==== END OF THE MATERIAL'S OWN BUFFER ====
     SubShader
     {
         Tags { "RenderType"="Transparent" "Queue"="Transparent" "IgnoreProjector"="True" }
@@ -75,11 +91,6 @@ Shader "PSX/LitTransparent"
             #include "PSXTone.cginc"
 
             sampler2D _MainTex;
-            float4 _MainTex_ST;
-            fixed4 _Color;
-            float _Cutoff;
-            float _Emission;
-            float _Affine;
 
             float4 _PSXLightDir;    // xyz = direction TO light (world)
             fixed4 _PSXLightColor;

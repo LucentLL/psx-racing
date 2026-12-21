@@ -188,6 +188,7 @@ namespace PSXRacing
                     r.GetPropertyBlock(pb);
                     cr.SetPropertyBlock(pb);
                 }
+                RendererBits.Copy(r, cr);
                 r.enabled = false;
                 kept++;
             }

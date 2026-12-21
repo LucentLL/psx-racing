@@ -29,7 +29,9 @@
 #define PSX_CAR_DROPS_INCLUDED
 
 float4 _PSXCarDrops;
+#ifndef PSX_BLOCK_CARRUN   // (in the material block of a shader that has one: tools/srpbatch.py)
 float4 _PSXCarRun;
+#endif
 
 // The body is seen from metres away, not from half a metre like the
 // cockpit's glass: its drops are drawn this much larger (the pattern's

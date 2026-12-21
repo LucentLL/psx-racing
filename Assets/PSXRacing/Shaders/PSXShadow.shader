@@ -6,6 +6,16 @@ Shader "PSX/Shadow"
         _MainTex ("Shadow Mask", 2D) = "white" {}
         _Strength ("Strength", Range(0,1)) = 0.55
     }
+    // ==== THE MATERIAL'S OWN BUFFER (SRP batcher; tools/srpbatch.py checks and writes it) ====
+    // Every number of the Properties list the code reads, here and nowhere else, one block for every pass: then
+    // Unity keeps it on the GPU and a draw with another material costs next to nothing. A new property goes HERE,
+    // never beside the code that reads it (py tools/srpbatch.py finds a stray one; --fix moves it). No #if round it.
+    CGINCLUDE
+    CBUFFER_START(UnityPerMaterial)
+        float _Strength;
+    CBUFFER_END
+    ENDCG
+    // ==== END OF THE MATERIAL'S OWN BUFFER ====
     SubShader
     {
         Tags { "Queue"="Transparent-100" "RenderType"="Transparent" }
@@ -23,7 +33,6 @@ Shader "PSX/Shadow"
             #include "UnityCG.cginc"
 
             sampler2D _MainTex;
-            float _Strength;
             // How much of the blob goes in full sun (SunShadows.Cars.cs): the
             // car's own shadow is the shadow then, and what is left is the
             // contact darkening under the body. 0 - never set, every scene

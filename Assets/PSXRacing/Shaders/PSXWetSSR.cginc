@@ -30,8 +30,10 @@
 #include "UnityCG.cginc"
 #include "PSXTone.cginc"
 
+#ifndef PSX_BLOCK_WETCULL   // (in the material block of a shader that has one: tools/srpbatch.py)
 float _Wet;
 float _Cull;
+#endif
 fixed4 _PSXLightColor;
 fixed4 _PSXAmbient;
 fixed4 _PSXFogColor;

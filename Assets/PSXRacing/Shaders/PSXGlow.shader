@@ -40,6 +40,19 @@ Shader "PSX/Glow"
         [HideInInspector] _LensHaloAmt ("The lens's halo amount", Float) = 0
         [HideInInspector] _LensBirth ("A spawned car's lens, coming up (0..1)", Float) = 1
     }
+    // ==== THE MATERIAL'S OWN BUFFER (SRP batcher; tools/srpbatch.py checks and writes it) ====
+    // Every number of the Properties list the code reads, here and nowhere else, one block for every pass: then
+    // Unity keeps it on the GPU and a draw with another material costs next to nothing. A new property goes HERE,
+    // never beside the code that reads it (py tools/srpbatch.py finds a stray one; --fix moves it). No #if round it.
+    CGINCLUDE
+    CBUFFER_START(UnityPerMaterial)
+        float4 _MainTex_ST;
+        fixed4 _Color;
+        float _Strength;
+        float _LensLook, _LensHaloM, _LensHaloAmt, _LensBirth;
+    CBUFFER_END
+    ENDCG
+    // ==== END OF THE MATERIAL'S OWN BUFFER ====
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" "IgnoreProjector"="True" }
@@ -62,14 +75,10 @@ Shader "PSX/Glow"
             #include "PSXTone.cginc"
 
             sampler2D _MainTex;
-            float4 _MainTex_ST;
-            fixed4 _Color;
-            float _Strength;
 
             fixed4 _PSXFogColor;
             float _PSXFogNear;
             float _PSXFogFar;
-            float _LensLook, _LensHaloM, _LensHaloAmt, _LensBirth;
             float4 _PSXLightLook;
             #define LENS_CORE_PX   1.6     // the point's least core radius (e^-1), real framebuffer pixels
             #define LENS_CORE_R    0.45    // the core's radius as a share of the lens's own half-size

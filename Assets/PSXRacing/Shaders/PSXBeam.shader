@@ -24,6 +24,17 @@ Shader "PSX/Beam"
         _Color ("Tint", Color) = (1, 0.86, 0.62, 1)
         _Strength ("Strength", Range(0, 2)) = 0.5
     }
+    // ==== THE MATERIAL'S OWN BUFFER (SRP batcher; tools/srpbatch.py checks and writes it) ====
+    // Every number of the Properties list the code reads, here and nowhere else, one block for every pass: then
+    // Unity keeps it on the GPU and a draw with another material costs next to nothing. A new property goes HERE,
+    // never beside the code that reads it (py tools/srpbatch.py finds a stray one; --fix moves it). No #if round it.
+    CGINCLUDE
+    CBUFFER_START(UnityPerMaterial)
+        fixed4 _Color;
+        float _Strength;
+    CBUFFER_END
+    ENDCG
+    // ==== END OF THE MATERIAL'S OWN BUFFER ====
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" "IgnoreProjector"="True" }
@@ -42,8 +53,6 @@ Shader "PSX/Beam"
             // the emitter mask - or a cone across the frame would halo.
             #include "PSXTone.cginc"
 
-            fixed4 _Color;
-            float _Strength;
 
             fixed4 _PSXAmbient;
             fixed4 _PSXLightColor;

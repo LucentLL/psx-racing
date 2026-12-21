@@ -466,7 +466,6 @@ namespace PSXRacing.EditorTools
             var idShader = Shader.Find("Hidden/PSX/FlickerId");
             var made = new List<Material>();
             var mpb = new MaterialPropertyBlock();
-            var rb = new MaterialPropertyBlock();
             var keepClear = cam.clearFlags; var keepBg = cam.backgroundColor; var keepNear = cam.nearClipPlane;
             bool keepHdr = cam.allowHDR, keepMsaa = cam.allowMSAA;
             var acd = cam.GetComponent<UniversalAdditionalCameraData>();
@@ -503,8 +502,7 @@ namespace PSXRacing.EditorTools
                     bool anyGlow = false;
                     foreach (var m in mats) if (m != null && m.shader != null && System.Array.IndexOf(Glows, m.shader.name) >= 0) anyGlow = true;
                     if (anyGlow) { r.forceRenderingOff = true; off.Add(r); continue; }
-                    r.GetPropertyBlock(rb);
-                    float mode = rb.GetFloat(CityTileFade.ModeId);
+                    float mode = CityTileFade.ModeOf(r);
                     Material[] repl = null;
                     for (int i = 0; i < mats.Length; i++)
                     {
