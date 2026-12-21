@@ -382,6 +382,8 @@ namespace PSXRacing.EditorTools
             // THE CAR UNDER ITS OWN CONTROLS (round 3): the player's input path - throttle, brake, steering - written each
             // physics step by a path follower; the player's own input and the stuck recovery off; nothing else touched
             foreach (var mb in car.GetComponents<MonoBehaviour>()) if (mb is PlayerCarInput || mb is StuckRecovery) mb.enabled = false;
+            // (a held brake at a standstill selects reverse after 0.4 s: the first real drive went off backwards)
+            car.allowReverse = false; car.currentGear = 1;
             var hits = car.gameObject.GetComponent<SurveyLotPlayHits>() ?? car.gameObject.AddComponent<SurveyLotPlayHits>();
             var compF = typeof(CarController).GetField("suspensionCompression", BindingFlags.NonPublic | BindingFlags.Instance);
             L.AppendLine("\nREAL DRIVES " + DateTime.Now.ToString("HH:mm") + " (the car under its own controls: steering, throttle, brake; 18 km/h), tiles built live " + !CityTileCache.On + ", muted " + Environment.CommandLine.Contains("-psx-mute"));
@@ -441,7 +443,7 @@ namespace PSXRacing.EditorTools
                             float yi = SurveyLotSuite.Ground(P[0], y0);
                             car.TeleportTo(new Vector3(P[0].x, yi + 0.8f, P[0].y), Quaternion.LookRotation(new Vector3(fwd0.x, 0f, fwd0.y)));
                         }
-                        car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = false;
+                        car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = false; car.currentGear = 1;
                         float tw = Time.time; while (Time.time - tw < 1.5f) yield return new WaitForFixedUpdate();
                         hits.hits.Clear();
                         var rb = car.Body;
@@ -457,14 +459,14 @@ namespace PSXRacing.EditorTools
                             // nearest path point ahead of the last
                             float best = float.MaxValue; int bi = idx;
                             for (int k = idx; k < Mathf.Min(P.Count, idx + 12); k++) { float dd = (P[k] - pos).sqrMagnitude; if (dd < best) { best = dd; bi = k; } }
-                            idx = bi; maxLat = Mathf.Max(maxLat, Mathf.Sqrt(best));
+                            idx = bi; if (idx >= measureFrom) maxLat = Mathf.Max(maxLat, Mathf.Sqrt(best));
                             if (idx >= P.Count - 1 || (idx >= P.Count - 2 && Mathf.Sqrt(best) < 1f)) { arrived = true; break; }
                             int ti = Mathf.Min(P.Count - 1, idx + 3);
                             var to = P[ti] - pos; var f3 = car.transform.forward; var f2 = new Vector2(f3.x, f3.z).normalized;
                             float alpha = Vector2.SignedAngle(to.normalized, f2);   // + : target to the right
                             car.steerInput = Mathf.Clamp(alpha / 28f, -1f, 1f);
                             float left = (P.Count - 1 - idx);
-                            float vt = left < 4f ? 6f : 18f, v = car.speedKmh;
+                            float vt = left < 4f ? 6f : 18f, v = car.forwardSpeed * 3.6f;
                             car.throttleInput = Mathf.Clamp((vt - v) / 6f, 0f, 1f);
                             car.brakeInput = v > vt + 3f ? Mathf.Clamp((v - vt) / 10f, 0f, 1f) : 0f;
                             float vy = rb.linearVelocity.y; float kick = Mathf.Abs(vy - prevVy) / dt / 9.81f; prevVy = vy;
