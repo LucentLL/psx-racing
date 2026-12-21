@@ -86,15 +86,32 @@ namespace PSXRacing.City
         {
             rpFresh.Clear();
             if (!RampStripOn || !RpToneOn) return;
+            // where a one-way road leaves or joins another the same way, its first piece wears the host's age; along links it runs
+            // on through every node of links alone (a ramp that forks is one pavement), each link from the road it lies nearest to
+            var q = new SortedSet<(float d, int e, bool fresh)>(); var links = new HashSet<int>();
             for (int ei = 0; ei < map.edges.Length; ei++)
                 for (int end = 0; end < 2; end++)
                 {
                     int hi = end == 0 ? t.branchA[ei] : t.branchB[ei];
-                    if (hi < 0 || rpFresh.ContainsKey(ei)) continue;
+                    if (hi < 0) continue;
                     var e = map.edges[ei]; var h = map.edges[hi]; int n = end == 0 ? e.a : e.b;
                     if (!e.oneway || !h.oneway || e.a == e.b || (h.a != n && h.b != n) || RpOpposed(e, h, n)) continue;
-                    rpFresh[ei] = IsFresh(AgeSeedOf(h));
+                    if (e.link) { if (!h.link) q.Add((0f, ei, IsFresh(AgeSeedOf(h)))); }
+                    else if (!rpFresh.ContainsKey(ei)) rpFresh[ei] = IsFresh(AgeSeedOf(h));
                 }
+            while (q.Count > 0)
+            {
+                var top = q.Min; q.Remove(top);
+                if (!links.Add(top.e)) continue;
+                rpFresh[top.e] = top.fresh; var e = map.edges[top.e];
+                for (int end = 0; end < 2; end++)
+                {
+                    int n = end == 0 ? e.a : e.b; bool only = true;
+                    foreach (int oi in map.nodeEdges[n]) if (!map.edges[oi].link) { only = false; break; }
+                    if (!only) continue;
+                    foreach (int oi in map.nodeEdges[n]) if (oi != top.e && !links.Contains(oi) && map.edges[oi].a != map.edges[oi].b) q.Add((top.d + e.length, oi, top.fresh));
+                }
+            }
         }
 
         // ---- the ramp plan ------------------------------------------------------------------------------------------------

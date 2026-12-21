@@ -34,7 +34,8 @@ namespace PSXRacing.City
         /// =1 adds the nose fillet below (still opt-in: it raises SHIFT / SJOG / SURFACE).</summary>
         public static bool Forks2On = Forks2Env() != "0";
         /// <summary>(forks2) the nose fillet: PSX_CITY_FORKS2 = 1.</summary>
-        public static bool NoseFilletOn = Forks2Env() == "1";
+        public static bool NoseFilletOn { get => noseFillet || CityMeshes.RampStripOn; set => noseFillet = value; }   // (RAMPS) part of the ramp strip: a real road's edge has no corner; the line gate reads the curve as a steep lane taper
+        static bool noseFillet = Forks2Env() == "1";
 
         /// <summary>The tag of a ramp's nose fillet (a widen profile ease: pavement, and the edge line rides it).</summary>
         public const long NoseFilletTag = long.MaxValue - 9;

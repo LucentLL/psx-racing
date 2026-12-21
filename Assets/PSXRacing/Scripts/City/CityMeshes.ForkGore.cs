@@ -41,24 +41,24 @@ namespace PSXRacing.City
         static readonly List<float> hcum = new List<float>(6);
 
         /// <summary>A one-way road from its node on through the nodes it runs through, to reach metres.</summary>
-        static void FgChain(CityMap map, Trims t, CityMap.Edge first, List<CityMap.Edge> into, float reach)
+        static void FgChain(CityMap map, Trims t, CityMap.Edge first, List<CityMap.Edge> into, float reach, bool up = false)
         {
             into.Add(first); float len = first.length; var cur = first;
             while (len < reach && into.Count < 8)
             {
-                int node = cur.b;
+                int node = up ? cur.a : cur.b;
                 if (CitySignals.ControlAt(map, t, node, -1, -1, out _) != 0) break;
                 var nx = ThroughPartner(map, cur, node);
-                if (nx == null || !nx.oneway || nx.tunnel || nx.a != node || nx.a == nx.b || into.Contains(nx)) break;
+                if (nx == null || !nx.oneway || nx.tunnel || (up ? nx.b : nx.a) != node || nx.a == nx.b || into.Contains(nx)) break;
                 into.Add(nx); len += nx.length; cur = nx;
             }
         }
         /// <summary>The chain's piece and its own s at chain distance x.</summary>
-        static void FgAt(List<CityMap.Edge> ch, List<float> cum, float x, out CityMap.Edge e, out float s)
+        static void FgAt(List<CityMap.Edge> ch, List<float> cum, float x, out CityMap.Edge e, out float s, bool up = false)
         {
             int i = ch.Count - 1;
             while (i > 0 && cum[i] > x) i--;
-            e = ch[i]; s = Mathf.Clamp(x - cum[i], 0f, e.length);
+            e = ch[i]; s = Mathf.Clamp(up ? e.length - (x - cum[i]) : x - cum[i], 0f, e.length);
         }
         /// <summary>The chain's nearest point to p: its piece (returned: its index) and s.</summary>
         static int FgProject(List<CityMap.Edge> ch, Vector2 p, out CityMap.Edge e, out float s)
@@ -85,32 +85,36 @@ namespace PSXRacing.City
             for (int nd = 0; nd < map.nodes.Length; nd++)
             {
                 // one one-way road in, two out, neither a ramp
-                CityMap.Edge I = null, X = null, Y = null; int arms = 0; bool ok = true;
+                CityMap.Edge I = null, X = null, Y = null; int arms = 0; bool ok = true; int nIn = 0, nOut = 0;
+                // (RAMPS) a merge is the same place read upstream: one road out, two in
+                if (RampStripOn) foreach (int ei in map.nodeEdges[nd]) { var e = map.edges[ei]; if (e.a != e.b) { if (e.b == nd) nIn++; else nOut++; } }
+                bool up = RampStripOn && nIn == 2 && nOut == 1;
                 foreach (int ei in map.nodeEdges[nd])
                 {
                     var e = map.edges[ei];
                     if (e.a == e.b) continue;
                     arms++;
                     if (!e.oneway || e.tunnel) { ok = false; break; }
-                    if (e.b == nd) { if (I != null) ok = false; I = e; }
+                    if ((up ? e.a : e.b) == nd) { if (I != null) ok = false; I = e; }
                     else if (X == null) X = e; else if (Y == null) Y = e; else ok = false;
                 }
                 if (!ok || arms != 3 || I == null || X == null || Y == null || ((X.link || Y.link) && !RampStripOn)) continue;   // (RAMPS) a split of two ramps, or of a ramp no zone paints, too
                 CityMap.Edge H, B;
-                if (t.branchA[X.index] == Y.index) { B = X; H = Y; } else if (t.branchA[Y.index] == X.index) { B = Y; H = X; } else continue;
+                var brT = up ? t.branchB : t.branchA;
+                if (brT[X.index] == Y.index) { B = X; H = Y; } else if (brT[Y.index] == X.index) { B = Y; H = X; } else continue;
                 FgSplits++;
                 if (ZoneAt(B.index, nd) != null || ZoneAt(H.index, nd) != null) { FgSkip(nd, "a merge zone paints it"); continue; }
                 if (LineModel.SameRefuge(B.index, H.index) || LineModel.SameSplitNose(B.index, H.index)) { FgSkip(nd, "a shaped split nose or refuge"); continue; }
                 if (CitySignals.ControlAt(map, t, nd, -1, -1, out _) != 0) { FgSkip(nd, "a signal or stop at the node"); continue; }
                 // ---- the two roads as chains: each runs on through its nodes (a split 100 m long is often three edges) ----
                 hc.Clear(); bc.Clear(); hcum.Clear();
-                FgChain(map, t, H, hc, 320f); FgChain(map, t, B, bc, 360f);
+                FgChain(map, t, H, hc, 320f, up); FgChain(map, t, B, bc, 360f, up);
                 float len = 0f; foreach (var e in hc) { hcum.Add(len); len += e.length; }
                 len = Mathf.Min(len, 300f);
                 // which side of the host the branch leaves on
                 int side = 0;
                 {
-                    float sq = Mathf.Min(len, 60f); FgAt(hc, hcum, sq, out var Hq, out float sHq);
+                    float sq = Mathf.Min(len, 60f); FgAt(hc, hcum, sq, out var Hq, out float sHq, up);
                     var p = Hq.PointAt(sHq); var tg = Hq.TangentAt(sHq);
                     FgProject(bc, p, out var Bq, out float sbq);
                     float d = Vector2.Dot(Bq.PointAt(sbq) - p, new Vector2(-tg.y, tg.x));
@@ -123,7 +127,7 @@ namespace PSXRacing.City
                 He.Clear(); Be.Clear(); EdH.Clear(); Gap.Clear(); SB.Clear(); PB.Clear();
                 for (float x = 0f; x <= len + 1e-3f; x += 1f)
                 {
-                    FgAt(hc, hcum, x, out var Hx, out float s);
+                    FgAt(hc, hcum, x, out var Hx, out float s, up);
                     var p = Hx.PointAt(s); var tg = Hx.TangentAt(s); var n = new Vector2(-tg.y, tg.x);
                     int pb = FgProject(bc, p, out var Bx, out float sb);
                     var q = Bx.PointAt(sb);
@@ -169,20 +173,21 @@ namespace PSXRacing.City
                     if (x0 >= sP) break;
                     int kH = LineOfKind(LineModel.LayoutOf(Hp), kindH);
                     if (kH < 0) continue;
-                    float L(float x) => Mathf.Clamp(x - x0, 0f, Hp.length);
+                    float L(float x) => Mathf.Clamp(up ? Hp.length - (x - x0) : x - x0, 0f, Hp.length);
+                    float Lo2(float a, float b) => Mathf.Min(L(a), L(b)); float Hi2(float a, float b) => Mathf.Max(L(a), L(b));
                     // what other rules put on this line over the split goes: this rule owns it from the node to the nose
                     if (Marks.TryGetValue(Hp.index, out var hm))
-                        hm.RemoveAll(m => m.k == kH && m.style <= MkDW && m.s0 < L(sP) && m.s1 > 0f);
+                        hm.RemoveAll(m => m.k == kH && m.style <= MkDW && m.s0 < Hi2(x0, sP) && m.s1 > Lo2(x0, sP));
                     // node to T: lanes on both sides of it, the lanes of two roads - the wide dotted line of a route split (MUTCD 3B.04)
-                    if (sT > 3f && x0 < sT) AddMark(new PaintMark { style = MkDW, edge = Hp.index, s0 = 0f, s1 = L(sT), k = kH, zone = -1, what = "fork gore: dotted to where the lanes part" });
-                    if (x1 > sT) AddMark(new PaintMark { style = MkCH, edge = Hp.index, s0 = L(sT), s1 = L(sP), k = kH, zone = -1, what = "fork gore: host edge" });
+                    if (sT > 3f && x0 < sT) AddMark(new PaintMark { style = MkDW, edge = Hp.index, s0 = Lo2(x0, sT), s1 = Hi2(x0, sT), k = kH, zone = -1, what = "fork gore: dotted to where the lanes part" });
+                    if (x1 > sT) AddMark(new PaintMark { style = MkCH, edge = Hp.index, s0 = Lo2(Mathf.Max(sT, x0), Mathf.Min(sP, x1)), s1 = Hi2(Mathf.Max(sT, x0), Mathf.Min(sP, x1)), k = kH, zone = -1, what = "fork gore: host edge" });
                     float a0 = Mathf.Max(sT, x0), a1 = Mathf.Min(sE, x1);
                     if (a1 - a0 > 0.3f)
                     {
                         var ln = new JunctionMeasures.LineM { kind = JunctionMeasures.LkSolid, paintOnly = true };
-                        for (float x = a0; x < a1; x += 2f) ln.st.Add(new Vector2(x - x0, At(Be, x)));
-                        ln.st.Add(new Vector2(a1 - x0, At(Be, a1)));
-                        AddMark(new PaintMark { style = MkPick, edge = Hp.index, s0 = a0 - x0, s1 = a1 - x0, pick = ln, zone = -1, what = "fork gore: branch inner edge on the host" });
+                        for (float x = a0; x < a1; x += 2f) ln.st.Add(new Vector2(L(x), At(Be, x)));
+                        ln.st.Add(new Vector2(L(a1), At(Be, a1))); if (up) ln.st.Reverse();
+                        AddMark(new PaintMark { style = MkPick, edge = Hp.index, s0 = Lo2(a0, a1), s1 = Hi2(a0, a1), pick = ln, zone = -1, what = "fork gore: branch inner edge on the host" });
                     }
                     // chevrons between the two lines, on the host's pavement, points toward the traffic
                     float Lo(float x) => At(He, x) + side * 0.25f;                                                    // the host's line's far side
@@ -195,9 +200,11 @@ namespace PSXRacing.City
                         float w = side * (Hi(y) - Lo(y));
                         if (w < FgMinGoreM) { y -= FgChevStepM - 1f; continue; }       // not open yet: look a metre on
                         float half = 0.5f * w, c = 0.5f * (Lo(y) + Hi(y));
-                        if (y + half + hL > yEnd) break;
-                        pieces.Add(new[] { new Vector2(c, y - x0), new Vector2(c, y + hL - x0), new Vector2(Lo(y + half + hL), y + half + hL - x0), new Vector2(Lo(y + half), y + half - x0) });
-                        pieces.Add(new[] { new Vector2(c, y - x0), new Vector2(c, y + hL - x0), new Vector2(Hi(y + half + hL), y + half + hL - x0), new Vector2(Hi(y + half), y + half - x0) });
+                        // points toward the traffic: at a split the bars trail away from the node, at a merge (up) toward it
+                        float dy = up ? -1f : 1f, y1 = y + dy * half, y2 = y1 + dy * hL;
+                        if (Mathf.Max(y1, y2) > yEnd || Mathf.Min(y1, y2) < Mathf.Max(sT + 0.3f, x0 + 0.3f)) { if (!up) break; continue; }
+                        pieces.Add(new[] { new Vector2(c, L(y)), new Vector2(c, L(y + dy * hL)), new Vector2(Lo(y2), L(y2)), new Vector2(Lo(y1), L(y1)) });
+                        pieces.Add(new[] { new Vector2(c, L(y)), new Vector2(c, L(y + dy * hL)), new Vector2(Hi(y2), L(y2)), new Vector2(Hi(y1), L(y1)) });
                         FgChevrons++;
                     }
                     if (pieces.Count > 0)
@@ -219,6 +226,7 @@ namespace PSXRacing.City
                         var Bp = bc[pi]; int kB = LineOfKind(LineModel.LayoutOf(Bp), kindB);
                         if (kB < 0) continue;
                         float q0 = pi == PB[i0] ? SB[i0] : 0f, q1 = pi == PB[i1] ? SB[i1] : Bp.length;
+                        if (up) { q0 = pi == PB[i1] ? SB[i1] : 0f; q1 = pi == PB[i0] ? SB[i0] : Bp.length; }
                         if (q1 - q0 > 0.3f) AddMark(new PaintMark { style = MkCH, edge = Bp.index, s0 = q0, s1 = q1, k = kB, zone = -1, what = "fork gore: branch inner edge" });
                     }
                 }

@@ -136,8 +136,8 @@ namespace PSXRacing.City
             Vector2 a, b;
             if (pl.merge)
             {
-                if (RlEye(br, dp + 25f, true, 0, out a, out b)) pl.eyes.Add(("ramp", a, b));
-                if (RlEye(host, dp + 25f, true, sd, out a, out b)) pl.eyes.Add(("road", a, b));
+                if (RlEye(br, dp + 9f, true, 0, out a, out b)) pl.eyes.Add(("ramp", a, b));
+                if (RlEye(host, dp + 9f, true, sd, out a, out b)) pl.eyes.Add(("road", a, b));
                 if (RlEye(host, Mathf.Max(8f, dn * 0.6f), true, sd, out a, out b)) pl.eyes.Add(("join", a, b));
             }
             else
@@ -145,9 +145,9 @@ namespace PSXRacing.City
                 if (other != null)
                 {
                     var oc = BuildChain(map, other, n, other.link, 200f, null); var dO = OutDir(other, n); int so = Vector2.Dot(new Vector2(-dO.y, dO.x), new Vector2(-dN.y, dN.x) * sd) >= 0f ? 1 : -1;
-                    if (RlEye(oc, 45f, true, so, out a, out b)) pl.eyes.Add(("road", a, b));
+                    if (RlEye(oc, 14f, true, so, out a, out b)) pl.eyes.Add(("road", a, b));
                 }
-                if (RlEye(host, Mathf.Max(2f, dn - 25f), false, sd, out a, out b)) pl.eyes.Add(("nose", a, b));
+                if (RlEye(host, Mathf.Max(2f, dn - 10f), false, sd, out a, out b)) pl.eyes.Add(("nose", a, b));
                 if (RlEye(br, Mathf.Max(2f, dn - 12f), false, 0, out a, out b)) pl.eyes.Add(("ramp", a, b));
             }
         }
