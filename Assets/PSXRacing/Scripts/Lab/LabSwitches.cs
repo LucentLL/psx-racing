@@ -187,6 +187,13 @@ namespace PSXRacing
                 look = "CAR REFLECT at 10 to 60 FPS: the game runs faster in the city; the world in the paint updates a little less often when frames are slow. No change at AUTO or FULL.",
                 env = new[] { "PSX_REFLBUDGET" }, members = new[] { "ViewRatePrefs.FrameFirst" },
             });
+            // perf-1221 (12-21; CarReflections.Direct.cs): the panorama's faces without a camera each
+            Register(new LabRow
+            {
+                id = "refldirect", group = LabGroup.Cars, name = "REFLECTIONS: FAST FACES", when = LabWhen.Now,
+                look = "The world in the paint and the windows must look the same; the game spends less time drawing it (most at CAR REFLECT 60 FPS and FULL).",
+                env = new[] { "PSX_REFLDIRECT" }, members = new[] { "CarReflections.Direct" }, def = () => false,
+            });
             // water-1221 (owner 12-21: "the new water assets are only used on Lake Lure ... New water assets/physics not
             // used in Charlotte or beach maps")
             Register(new LabRow

@@ -553,8 +553,10 @@ namespace PSXRacing
             cardsKnown = false;
         }
 
-        void OnEnable() => RenderPipelineManager.beginCameraRendering += OtherCamera;
-        void OnDisable() => RenderPipelineManager.beginCameraRendering -= OtherCamera;
+        /// <summary>(perf-1221) Every forest that draws for the other cameras (the city's streamed pool too): EmitFace asks them.</summary>
+        static readonly System.Collections.Generic.List<MeshForest> hookedForests = new System.Collections.Generic.List<MeshForest>();
+        void OnEnable() { RenderPipelineManager.beginCameraRendering += OtherCamera; hookedForests.Add(this); }
+        void OnDisable() { RenderPipelineManager.beginCameraRendering -= OtherCamera; hookedForests.Remove(this); }
 
         void OtherCamera(ScriptableRenderContext ctx, Camera cam)
         {
