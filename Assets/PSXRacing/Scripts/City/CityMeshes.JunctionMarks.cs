@@ -31,7 +31,7 @@ namespace PSXRacing.City
         /// <summary>DOT-1 tallies (the junction furniture of the tiles built since the last reset).</summary>
         public struct DotTally
         {
-            public int bars, barsNoSign, extJunctions, extLines, extDashes, extNoArm, extOffPave, extSkippedNarrow, extNotMain, ladders, twoLines;
+            public int bars, barsNoSign, extJunctions, extLines, extDashes, extNoArm, extOffPave, extSkippedNarrow, extNotMain, cwFurniture, ladders, twoLines;
             public float extM;
         }
         public static DotTally Dot;
@@ -261,6 +261,47 @@ namespace PSXRacing.City
             { tris.Add(i0); tris.Add(i0 + 1); tris.Add(i0 + 2); tris.Add(i0); tris.Add(i0 + 2); tris.Add(i0 + 3); }
             else
             { tris.Add(i0); tris.Add(i0 + 2); tris.Add(i0 + 1); tris.Add(i0); tris.Add(i0 + 3); tris.Add(i0 + 2); }
+        }
+
+        /// <summary>DOT-1: a crosswalk on an arm the ribbon draws with no line columns (an unmarked street: its ribbon
+        /// takes no paint marks, CityMeshes.cs "bool marks = lay.m.Length &gt; 0 ...") is laid here as paint quads, the
+        /// ladder the marks would draw (0.6 m bars 0.6 m apart, 0.3 m in from the pavement edges).</summary>
+        static void DotCrosswalkPaint(CityMap map, Junction j)
+        {
+            if (crosswalks == null) return;
+            foreach (var cw in crosswalks)
+            {
+                if (cw.junction != j.id) continue;
+                var e = map.edges[cw.edge];
+                var lay = LineModel.LayoutOf(e);
+                var tex = lay != null ? (lay.tex ?? lay) : null;
+                if (lay != null && lay.m.Length > 0 && tex.m.Length > 0) continue;     // the ribbon draws it
+                float sLo = Mathf.Min(cw.sNear, cw.sFar), sHi = Mathf.Max(cw.sNear, cw.sFar), sm = 0.5f * (sLo + sHi);
+                float edgeR = e.PaveEdgeM(sm, 1), edgeL = e.PaveEdgeM(sm, -1);
+                float lo = -edgeL + 0.3f, hi = edgeR - 0.3f;
+                const float bar = 0.6f, gap = 0.6f;
+                int nB = Mathf.FloorToInt((hi - lo + gap) / (bar + gap));
+                if (nB < 2) continue;
+                float start = 0.5f * (lo + hi) - 0.5f * (nB * bar + (nB - 1) * gap);
+                var t0 = e.TangentAt(sLo); var t1 = e.TangentAt(sHi);
+                Vector2 r0 = new Vector2(t0.y, -t0.x), r1 = new Vector2(t1.y, -t1.x);
+                Vector2 p0 = e.PointAt(sLo), p1 = e.PointAt(sHi);
+                float y0 = e.YAt(sLo) + 0.03f, y1 = e.YAt(sHi) + 0.03f;
+                for (int i = 0; i < nB; i++)
+                {
+                    float x0 = start + i * (bar + gap), x1 = x0 + bar;
+                    Vector2 a = p0 + r0 * x0, b = p0 + r0 * x1, c = p1 + r1 * x1, d = p1 + r1 * x0;
+                    int i0 = vs.Count;
+                    vs.Add(new Vector3(a.x, y0, a.y)); vs.Add(new Vector3(b.x, y0, b.y)); vs.Add(new Vector3(c.x, y1, c.y)); vs.Add(new Vector3(d.x, y1, d.y));
+                    for (int k = 0; k < 4; k++) { ns.Add(Vector3.up); cols.Add(CellPaint); wire.Add(Vector2.zero); }
+                    uvs.Add(new Vector2(0f, 0f)); uvs.Add(new Vector2(bar, 0f)); uvs.Add(new Vector2(bar, sHi - sLo)); uvs.Add(new Vector2(0f, sHi - sLo));
+                    if (Vector3.Dot(Vector3.Cross(vs[i0 + 1] - vs[i0], vs[i0 + 2] - vs[i0]), Vector3.up) > 0f)
+                    { tris.Add(i0); tris.Add(i0 + 1); tris.Add(i0 + 2); tris.Add(i0); tris.Add(i0 + 2); tris.Add(i0 + 3); }
+                    else
+                    { tris.Add(i0); tris.Add(i0 + 2); tris.Add(i0 + 1); tris.Add(i0); tris.Add(i0 + 3); tris.Add(i0 + 2); }
+                }
+                Dot.cwFurniture++;
+            }
         }
 
         /// <summary>The tools: junction j's extension lines (counted, not drawn) and every arm's crosswalk verdict.</summary>

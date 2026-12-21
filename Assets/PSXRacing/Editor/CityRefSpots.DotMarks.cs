@@ -96,9 +96,9 @@ namespace PSXRacing.EditorTools
                         int cwJ = cws.Select(c => c.junction).Distinct().Count();
                         var ms2 = CityMeshes.MarkStats;
                         var D = CitySignals.Dot;
-                        log.AppendLine(string.Format(inv, "CITY {0}: {1} junction tiles, {2} signalised junctions; stop bars {3} (STOP approaches with no sign: {4}, signs {5}); crosswalks {6} at {7} junctions (marks drawn {8}, two-line {9}); arrows: {10} arrow+ONLY groups, {11} pocket arrows, {12} left / {13} right; extension lines {14} at {15} junctions, {16} dashes, {17:0} m; fallbacks: no receiving arm {18}, off the pavement {19}; narrow (none needed) {20}, not the main street's through movement {24}; crosswalks kept on split-junction inner roads {25}; furniture triangles {21}; build {22:0} ms; marks {23:0} ms",
+                        log.AppendLine(string.Format(inv, "CITY {0}: {1} junction tiles, {2} signalised junctions; stop bars {3} (STOP approaches with no sign: {4}, signs {5}); crosswalks {6} at {7} junctions (marks drawn {8}, two-line {9}); arrows: {10} arrow+ONLY groups, {11} pocket arrows, {12} left / {13} right; extension lines {14} at {15} junctions, {16} dashes, {17:0} m; fallbacks: no receiving arm {18}, off the pavement {19}; narrow (none needed) {20}, not the main street's through movement {24}; crosswalks laid as furniture paint on unmarked arms {25}; furniture triangles {21}; build {22:0} ms; marks {23:0} ms",
                             on ? "ON" : "OFF", tiles, sigJ, bars, refused, stopsBuilt, cws.Count, cwJ, ms2.crosswalks, D.twoLines, ms2.groups, ms2.pocketArrows, ms2.arrowsL, ms2.arrowsR,
-                            D.extLines, D.extJunctions, D.extDashes, D.extM, D.extNoArm, D.extOffPave, D.extSkippedNarrow, tris, ms, ms2.buildMs, D.extNotMain, CityMeshes.DotStripCrosswalksKept));
+                            D.extLines, D.extJunctions, D.extDashes, D.extM, D.extNoArm, D.extOffPave, D.extSkippedNarrow, tris, ms, ms2.buildMs, D.extNotMain, D.cwFurniture));
                         if (on) { File.WriteAllLines(Path.Combine(dir, "dot_ext_log.txt"), CitySignals.DotLog); }
                     }
 

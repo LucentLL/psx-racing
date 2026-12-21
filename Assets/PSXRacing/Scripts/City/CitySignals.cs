@@ -1176,7 +1176,7 @@ namespace PSXRacing.City
             // DOT-1 (PSX_CITY_DOTMARKS=1): a STOP approach's bar only where its sign stands (below)
             bool dot = CityMeshes.DotMarksOn;
             foreach (var a in j.approaches) { if (measured || (!j.signal && a.ctl != 2) || (dot && !j.signal)) continue; StopBar(a); st.stopBars++; }
-            if (dot && !measured) DotExtensions(mapNow, trimsNow, j, true);
+            if (dot && !measured) { DotExtensions(mapNow, trimsNow, j, true); if (j.signal) DotCrosswalkPaint(mapNow, j); }
             if (!j.signal)
             {
                 foreach (var a in j.approaches)
