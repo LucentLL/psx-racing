@@ -20,6 +20,7 @@ namespace PSXRacing.EditorTools
         /// Writes dot3_report.txt, dot3_new_signals.tsv, dot3_places.tsv, &lt;id&gt;_top_OFF/ON.png and &lt;id&gt;_A&lt;k&gt;_eye_OFF/ON.png
         /// (every approach of the ON junction, 24 m back from its stop line, driver's eye height).
         /// </summary>
+        public static bool Dot3NoExit;
         public static void RunDot3()
         {
             int code = 0; var inv = CultureInfo.InvariantCulture; var log = new StringBuilder();
@@ -181,7 +182,7 @@ namespace PSXRacing.EditorTools
             finally { CitySignals.MapCtlOn = wasC; CityMeshes.TurnLanesOn = wasT; CitySignals.TurnGuideOn = wasG; CityMeshes.DotNoseOn = wasN; CitySignals.DotReset(); CityMeshes.ResetMarks(); Object.DestroyImmediate(go); }
             File.WriteAllText(Path.Combine(dir, "dot3_report.txt"), log.ToString());
             Debug.Log("[DOT3]\n" + log);
-            if (Application.isBatchMode) EditorApplication.Exit(code);
+            if (Application.isBatchMode && !Dot3NoExit) EditorApplication.Exit(code);
         }
     }
 }
