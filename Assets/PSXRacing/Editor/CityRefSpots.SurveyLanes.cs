@@ -33,6 +33,7 @@ namespace PSXRacing.EditorTools
                 var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll();
                 log.AppendLine($"SURVEYLANES {(CityMeshes.SurveyLanesOn ? "ON" : "OFF")}: dropped {CityMeshes.SlDropped} (left {CityMeshes.SlSkipped}), shifted {CityMeshes.SlShifted}, sides {CityMeshes.SlSides}, floored m {CityMeshes.SlFloored}, feed {CityMeshes.SlMs:0} ms");
                 Noon();
+                int picW = int.TryParse(Environment.GetEnvironmentVariable("PSX_LN_W"), out int pw) ? pw : 1280, picH = picW * 9 / 16;
                 var lines = new List<LineModel.LineAt>();
                 if (!string.IsNullOrEmpty(places) && File.Exists(places))
                     foreach (var ln in File.ReadAllLines(places))
@@ -43,14 +44,14 @@ namespace PSXRacing.EditorTools
                         if (!map.NearestRoadPoint(p, 60f, true, out int ei, out float s, out _)) { log.AppendLine(q[0] + ": no road"); continue; }
                         var e = map.edges[ei]; float y = e.YAt(s);
                         world.EnsureRing(new Vector3(p.x, 0f, p.y), 1);
-                        Shoot(dir, q[0] + "_" + tag + "_top", new Vector3(p.x, y + 150f, p.y), Quaternion.Euler(90f, 0f, 0f), r * 1.05f, 1280, 720);
+                        Shoot(dir, q[0] + "_" + tag + "_top", new Vector3(p.x, y + 150f, p.y), Quaternion.Euler(90f, 0f, 0f), r * 1.05f, picW, picH);
                         // the driver's eye: backM before the place along the edge, in the right-hand lane, looking along the road
                         float dirS = backM >= 0f ? 1f : -1f; float sb = Mathf.Clamp(s - dirS * Mathf.Abs(backM), 0.5f, e.length - 0.5f);
                         var tan = e.TangentAt(sb) * dirS; var right = new Vector2(tan.y, -tan.x);
                         var lp = LineModel.LanePoint(e, sb) + (e.oneway ? Vector2.zero : right * (RoadProfiles.LaneM * 0.5f));
                         var eye = new Vector3(lp.x, e.YAt(sb) + 1.15f, lp.y);
                         var aimP = e.PointAt(Mathf.Clamp(sb + dirS * 60f, 0f, e.length)); var look = new Vector3(aimP.x, e.YAt(Mathf.Clamp(sb + dirS * 60f, 0f, e.length)) + 0.6f, aimP.y);
-                        Shoot(dir, q[0] + "_" + tag + "_eye", eye, Quaternion.LookRotation(look - eye), 0f, 1280, 720);
+                        Shoot(dir, q[0] + "_" + tag + "_eye", eye, Quaternion.LookRotation(look - eye), 0f, picW, picH);
                         world.DropAll();
                         LineModel.Extents(e, s, out float eM, out float eP);
                         LineModel.LinesAt(e, s, lines);
@@ -109,6 +110,11 @@ namespace PSXRacing.EditorTools
             finally { UnityEngine.Object.DestroyImmediate(go); }
             File.WriteAllText(Path.Combine(dir, "ln_report_" + tag + ".txt"), log.ToString());
             Debug.Log("[SurveyLanes probe]\n" + log);
+            // (LANES-4) PSX_LN_CHAIN "fc,lg": the fault census and the line gate in the same editor (one start-up, not three; the
+            // line gate exits the editor itself, so it is last)
+            string chain = Environment.GetEnvironmentVariable("PSX_LN_CHAIN") ?? "";
+            if (chain.Contains("fc")) { try { code |= FcCensusOnce(null); } catch (Exception ex) { Debug.LogException(ex); code = 1; } }
+            if (chain.Contains("lg")) { CityAudit.RunLineGate(); return; }
             if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
         }
     }
