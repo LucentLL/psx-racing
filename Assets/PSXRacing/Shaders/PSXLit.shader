@@ -639,11 +639,13 @@ Shader "PSX/Lit"
             float _RockTop;
             float _GroundTri;
             float _SnowWorld;
+            float4 _PSXSnowOff;   // (snow 12-21 cost bench, global) x near layer, y sparkle, z second normal read, w drifts: 1 = off
             // (snow 12-21) SnowHD's relief in flat light (PSX_HD) and its broad drifts (every tier)
             #define SNOW_CAVITY  3.0
             #define SNOW_SKYTILT 0.45
             #define SNOW_MACRO   0.10
             #define SNOW_NEAR_M  15.0
+            #define SNOW_N2_FAR  90.0
             #define SNOW_SPARKLE 1.2
             // the lattice folded into a 512-cell period first (seamless, the
             // fold is on the integer corners): the sine hash loses its digits
@@ -2759,7 +2761,7 @@ Shader "PSX/Lit"
                 fixed4 tex = PSXMainTex(_MainTex, uv) * _Color;
                 // (snow 12-21, round 2) SnowHD: broad drifts and wind-packed hollows, two octaves of world noise
                 // at 9 m and 31 m (+-SNOW_MACRO), so a field of snow is never one flat value nor a repeat at distance
-                if (_SnowWorld > 0.0)
+                if (_SnowWorld > 0.0 && _PSXSnowOff.w < 0.5)
                     tex.rgb *= 1.0 + SNOW_MACRO * ((PSXBlendNoise(i.wpos.xz / 9.0) - 0.5) + 0.8 * (PSXBlendNoise(i.wpos.xz / 31.0 + 7.1) - 0.5));
                 // (tunnel2b) THE GROUND ON A STEEP FACE: the side planes where the surface faces sideways (weights
                 // |n|^8, so a facet under ~23 deg is the top plane alone - the uv it always had)
@@ -3406,16 +3408,21 @@ Shader "PSX/Lit"
                 // on a material that sets _SnowWorld: a uniform branch, one more fetch there.
                 [branch] if (_SnowWorld > 0.0)
                 {
-                    float2 rUV = float2(hdUV.y, -hdUV.x) * 0.43 + float2(0.31, 0.57);
-                    float3 n2 = UnpackNormal(PSX_RB_GRAD(_HDNormal, rUV, float2(hdDx.y, -hdDx.x) * 0.43, float2(hdDy.y, -hdDy.x) * 0.43));
-                    hdNT = normalize(float3(hdNT.xy * 0.75 + float2(-n2.y, n2.x) * 0.6, hdNT.z));
+                    // (cost, round 4) the second read only where its relief can still be seen: past SNOW_N2_FAR m the
+                    // map's own mips are flat at a driver's grazing angle and the lattice it hides is gone with them
+                    [branch] if (_PSXSnowOff.z < 0.5 && eyeDist < SNOW_N2_FAR)
+                    {
+                        float2 rUV = float2(hdUV.y, -hdUV.x) * 0.43 + float2(0.31, 0.57);
+                        float3 n2 = UnpackNormal(PSX_RB_GRAD(_HDNormal, rUV, float2(hdDx.y, -hdDx.x) * 0.43, float2(hdDy.y, -hdDy.x) * 0.43));
+                        hdNT = normalize(float3(hdNT.xy * 0.75 + float2(-n2.y, n2.x) * 0.6, hdNT.z));
+                    }
                     // (snow 12-21, round 2) THE RELIEF IN FLAT LIGHT: under an overcast sky after a snowfall the sun
                     // term is weak and the first frames read as flat white paint; real snow shows its crust by the
                     // sky's light - the pits darker (cavity), the faces toward the brighter sky a little lighter
                     // (snow 12-21, round 3) THE CRUST AT THE WHEELS: within ~15 m the same map once more at 4.3 x the
                     // frequency (a 53 cm repeat: footprint-scale clumps and crust edges a 2.3 m tile cannot hold at a
                     // driver's eye), faded out by 15 m before its own repeat could show
-                    float nearK = saturate(1.0 - (eyeDist - SNOW_NEAR_M * 0.4) / (SNOW_NEAR_M * 0.6));
+                    float nearK = _PSXSnowOff.x > 0.5 ? 0.0 : saturate(1.0 - (eyeDist - SNOW_NEAR_M * 0.4) / (SNOW_NEAR_M * 0.6));
                     [branch] if (nearK > 0.0)
                     {
                         float2 fUV = hdUV * 4.3 + float2(0.71, 0.13);
@@ -3426,7 +3433,7 @@ Shader "PSX/Lit"
                     // SPARKLE: ice grains a centimetre and a half across that catch the light for one view and not the
                     // next (the cell's hash keyed to the view direction, so they twinkle as the car moves); by day only,
                     // gone by ~12 m where a grain is under a pixel
-                    float spK = saturate(1.0 - eyeDist / 12.0) * saturate(1.0 - _PSXNight * 1.5);
+                    float spK = _PSXSnowOff.y > 0.5 ? 0.0 : saturate(1.0 - eyeDist / 12.0) * saturate(1.0 - _PSXNight * 1.5);
                     [branch] if (spK > 0.0)
                     {
                         float2 cell = floor(i.wpos.xz * 64.0);

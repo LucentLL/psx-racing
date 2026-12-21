@@ -94,8 +94,28 @@ namespace PSXRacing
         {
             bool on = live && Ensure() && snowN != null;
             if (on) Shader.SetGlobalTexture("_PSXSnowGrain", snowN);
-            Shader.SetGlobalFloat("_PSXSnowGrainOn", on ? 1f : 0f);
+            Shader.SetGlobalFloat("_PSXSnowGrainOn", on && !GrainOff ? 1f : 0f);
+            Shader.SetGlobalVector("_PSXSnowOff", PartsOff);
         }
+
+        /// <summary>(cost bench, round 4) parts off, 1 each: x the near crust layer, y sparkle, z the second normal read,
+        /// w the broad drifts (PSX/Lit _PSXSnowOff). Zero in the game.</summary>
+        public static Vector4 PartsOff = Vector4.zero;
+        /// <summary>(cost bench) the road cover's near grain off.</summary>
+        public static bool GrainOff;
+        /// <summary>(cost bench) the deep-snow patches (PSX_GROUNDBLEND on the twins) on or off, live.</summary>
+        public static bool DeepBlend
+        {
+            get => deepBlend;
+            set
+            {
+                deepBlend = value;
+                foreach (var kv in made)
+                    if (kv.Value != null && kv.Key != null && !roofs.Contains(kv.Key) && deepBC != null)
+                    { if (value) kv.Value.EnableKeyword("PSX_GROUNDBLEND"); else kv.Value.DisableKeyword("PSX_GROUNDBLEND"); }
+            }
+        }
+        static bool deepBlend = true;
 
         /// <summary>Is this the old snow turf (or its Enhanced twin)?</summary>
         public static bool IsTurf(Material m)

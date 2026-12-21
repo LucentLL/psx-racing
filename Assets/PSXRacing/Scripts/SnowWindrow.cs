@@ -39,16 +39,23 @@ namespace PSXRacing
         // the cross-section, from the road side outward: (share of the width, share of the height)
         static readonly Vector2[] Profile =
         {
-            new Vector2(0.00f, -0.15f), new Vector2(0.08f, 0.55f), new Vector2(0.22f, 0.95f), new Vector2(0.40f, 1.00f),
-            new Vector2(0.62f, 0.70f), new Vector2(0.84f, 0.28f), new Vector2(1.00f, -0.15f),
+            // (cost, round 4: 7 -> 5 points) the road face (0-2) steep, the crest, the long back slope
+            new Vector2(0.00f, -0.15f), new Vector2(0.12f, 0.70f), new Vector2(0.35f, 1.00f), new Vector2(0.70f, 0.55f), new Vector2(1.00f, -0.15f),
         };
 
         static void Build(TrackPath path, Material snow)
         {
             root = new GameObject("~SnowWindrow") { hideFlags = HideFlags.DontSave };
+            if (!hooked) { UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += BeforeCamera; hooked = true; }
+            chunks.Clear();
             var mat = new Material(snow) { name = "SnowWindrow", hideFlags = HideFlags.DontSave };
             mat.color = new Color(snow.color.r * 0.90f, snow.color.g * 0.89f, snow.color.b * 0.88f, 1f);   // plough grime
             if (mat.HasProperty("_GroundTri")) mat.SetFloat("_GroundTri", 0f);
+            // (round 4) THE ROAD FACE: the plough throws grit and the traffic spray greys what faces the road - a second
+            // material on the face (submesh 1), the crest and back slope clean
+            var dirty = new Material(mat) { name = "SnowWindrowRoadFace", hideFlags = HideFlags.DontSave };
+            dirty.color = new Color(snow.color.r * 0.70f, snow.color.g * 0.68f, snow.color.b * 0.65f, 1f);
+            mats2 = new[] { mat, dirty };
             int n = path.Count, P = Profile.Length;
             float half = path.roadWidth * 0.5f;
             // side roads in plan: the windrow breaks within 9 m of one (driveways and junctions are open)
@@ -57,7 +64,7 @@ namespace PSXRacing
             for (int s = 0; s < 2; s++)
             {
                 float sign = s == 0 ? 1f : -1f;   // +1 right of travel, -1 left
-                var verts = new List<Vector3>(); var cols = new List<Color>(); var uvs = new List<Vector2>(); var idx = new List<int>();
+                var verts = new List<Vector3>(); var cols = new List<Color>(); var uvs = new List<Vector2>(); var idx = new List<int>(); var idxR = new List<int>();
                 int runStart = -1, prevOk = -1;
                 for (int i = 0; i < n; i++)
                 {
@@ -91,32 +98,55 @@ namespace PSXRacing
                         for (int j = 0; j < P - 1; j++)
                         {
                             int a0 = prevOk + j, a1 = prevOk + j + 1, b0 = ring + j, b1 = ring + j + 1;
-                            if (sign > 0f) { idx.Add(a0); idx.Add(b0); idx.Add(a1); idx.Add(a1); idx.Add(b0); idx.Add(b1); }
-                            else { idx.Add(a0); idx.Add(a1); idx.Add(b0); idx.Add(a1); idx.Add(b1); idx.Add(b0); }
+                            var L = j < 2 ? idxR : idx;   // the road face: the dirty material
+                            if (sign > 0f) { L.Add(a0); L.Add(b0); L.Add(a1); L.Add(a1); L.Add(b0); L.Add(b1); }
+                            else { L.Add(a0); L.Add(a1); L.Add(b0); L.Add(a1); L.Add(b1); L.Add(b0); }
                         }
                     prevOk = ring;
                     if (runStart < 0) runStart = i;
-                    // a mesh every ~100 waypoints (400 m): culled by stretch
-                    if (verts.Count >= P * 100 && idx.Count > 0) { tris += Emit(verts, cols, uvs, idx, mat, ++made); prevOk = -1; i--; }
+                    // (round 4) a mesh every 40 waypoints (160 m), drawn within DrawM of the eye (CullFor)
+                    if (verts.Count >= P * 40 && idx.Count > 0) { tris += Emit(verts, cols, uvs, idx, idxR, ++made); prevOk = -1; i--; }
                 }
-                if (idx.Count > 0) tris += Emit(verts, cols, uvs, idx, mat, ++made);
+                if (idx.Count > 0) tris += Emit(verts, cols, uvs, idx, idxR, ++made);
             }
             Debug.Log("[SnowHD] windrow: " + made + " stretches, " + tris + " triangles (no collider)");
         }
 
-        static int Emit(List<Vector3> v, List<Color> c, List<Vector2> uv, List<int> idx, Material mat, int k)
+        static Material[] mats2;
+        static readonly List<MeshRenderer> chunks = new List<MeshRenderer>();
+        /// <summary>(cost, round 4) drawn no farther than this (m): a 30 cm bank is under three pixels past it.</summary>
+        public static float DrawM = 160f;
+        /// <summary>The cost bench's part switch: false hides the whole bank.</summary>
+        public static bool Shown = true;
+        /// <summary>Each stretch drawn only within DrawM of the eye (its bounds' nearest point). Called before each camera
+        /// renders (URP beginCameraRendering, before that camera culls), so every view - the game's, a mirror's, a tool's - is right.</summary>
+        public static void CullFor(Vector3 eye)
+        {
+            float d2 = DrawM * DrawM;
+            foreach (var r in chunks) if (r != null) r.enabled = Shown && r.bounds.SqrDistance(eye) < d2;
+        }
+        static bool hooked;
+        static void BeforeCamera(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)
+        {
+            if (root == null || cam == null || cam.cameraType == CameraType.Preview) return;
+            CullFor(cam.transform.position);
+        }
+
+        static int Emit(List<Vector3> v, List<Color> c, List<Vector2> uv, List<int> idx, List<int> idxR, int k)
         {
             var go = new GameObject("windrow" + k) { hideFlags = HideFlags.DontSave };
             go.transform.SetParent(root.transform, false);
             var m = new Mesh { name = "windrow" + k, indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-            m.SetVertices(v); m.SetColors(c); m.SetUVs(0, uv); m.SetTriangles(idx, 0);
+            m.SetVertices(v); m.SetColors(c); m.SetUVs(0, uv); m.subMeshCount = 2; m.SetTriangles(idx, 0); m.SetTriangles(idxR, 1);
             m.RecalculateNormals(); m.RecalculateBounds();
             go.AddComponent<MeshFilter>().sharedMesh = m;
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = mat;
+            mr.sharedMaterials = mats2;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            int t = idx.Count / 3;
-            v.Clear(); c.Clear(); uv.Clear(); idx.Clear();
+            mr.receiveShadows = false;
+            chunks.Add(mr);
+            int t = (idx.Count + idxR.Count) / 3;
+            v.Clear(); c.Clear(); uv.Clear(); idx.Clear(); idxR.Clear();
             return t;
         }
 

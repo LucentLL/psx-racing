@@ -21,7 +21,7 @@ namespace PSXRacing.EditorTools
         {
             notes = new StringBuilder();
             string stages = System.Environment.GetEnvironmentVariable("PSX_SNOW_STAGES");
-            if (string.IsNullOrEmpty(stages)) stages = "LakeLure:0.4,ChimneyRock:0.5";
+            if (string.IsNullOrEmpty(stages)) stages = "LakeLure:0.4,ChimneyRock:0.5,LakeLure:0.52";   // (round 4) 0.52: Lake Lure's town, its roofs
             string routes = System.Environment.GetEnvironmentVariable("PSX_SNOW_ROUTES");
             if (string.IsNullOrEmpty(routes)) routes = "tryon,independence";
             bool was = SnowHD.Live;
@@ -56,7 +56,7 @@ namespace PSXRacing.EditorTools
             Vector3 pos = p0 + right * 1.8f + Vector3.up * 0.35f;
             Place(player, pos, Quaternion.LookRotation(fwd, Vector3.up));
             Note(id + " at path " + i + "/" + path.Count + " (" + pos.x.ToString("0") + ", " + pos.z.ToString("0") + ")");
-            playerGO = player; Shoot(cam, id, id, pos, fwd, right);
+            playerGO = player; Shoot(cam, id, id + Mathf.RoundToInt(share * 100f), pos, fwd, right);
         }
 
         static void City(string[] routes)
@@ -183,6 +183,13 @@ namespace PSXRacing.EditorTools
                         foreach (var r in carR) r.enabled = false;
                         PSXScreenshotTool.ShotAs(cam, "snowhd_" + place + "_driver_" + hn + "_" + tag, drvEye, drvLook);
                         foreach (var r in carR) r.enabled = true;
+                        if (hour == TimeOfDay.Noon)   // (round 4) the driver's eye turned to the roadside: trees, roofs, the bank
+                        {
+                            foreach (var r in carR) r.enabled = false;
+                            PSXScreenshotTool.ShotAs(cam, "snowhd_" + place + "_side_" + hn + "_" + tag, drvEye, Quaternion.LookRotation(fwd * 0.45f + right * 1f + Vector3.up * 0.06f));
+                            PSXScreenshotTool.ShotAs(cam, "snowhd_" + place + "_sideL_" + hn + "_" + tag, drvEye, Quaternion.LookRotation(fwd * 0.45f - right * 1f + Vector3.up * 0.06f));
+                            foreach (var r in carR) r.enabled = true;
+                        }
                         if (hour == TimeOfDay.Noon)   // roofs and the far ground: from 30 m over the road
                             PSXScreenshotTool.ShotAs(cam, "snowhd_" + place + "_above_" + hn + "_" + tag, pos - fwd * 20f + Vector3.up * 30f,
                                                      Quaternion.LookRotation(fwd * 60f - Vector3.up * 30f));
