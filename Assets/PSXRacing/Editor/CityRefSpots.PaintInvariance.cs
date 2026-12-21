@@ -185,6 +185,26 @@ namespace PSXRacing.EditorTools
                             CityMeshes.OnePaveOn = on; CityMeshes.OnePaveReset();
                             var tm = CityMeshes.Build(map, trims, noBld, tx, tz); if (tm == null) continue;
                             org = tm.origin; var cells = PiPaint(tm);
+                            string spot = FcEnv("PSX_PI_SPOT");
+                            if (spot != null && tm.roads != null)
+                            {
+                                // every profile-slot triangle within r of the spot: slot, corners (world), UVs
+                                var s3 = spot.Split(','); float sx = float.Parse(s3[0], inv) - org.x, sz = float.Parse(s3[1], inv) - org.z, sr = float.Parse(s3[2], inv);
+                                var v = tm.roads.vertices; var uvv = tm.roads.uv;
+                                for (int sub = 0; sub < Mathf.Min(tm.roads.subMeshCount, tm.roadSlots.Length); sub++)
+                                {
+                                    int slot = (int)tm.roadSlots[sub]; if (!CityMeshes.RoadSlot(slot, out int prof, out _)) continue;
+                                    var tr = tm.roads.GetTriangles(sub);
+                                    for (int ti = 0; ti + 2 < tr.Length; ti += 3)
+                                    {
+                                        var cen = (v[tr[ti]] + v[tr[ti + 1]] + v[tr[ti + 2]]) / 3f;
+                                        if ((new Vector2(cen.x - sx, cen.z - sz)).magnitude > sr) continue;
+                                        log.Append(string.Format(inv, "{0}\tslot {1} prof {2}", on ? "NEW" : "OLD", slot, prof));
+                                        for (int k = 0; k < 3; k++) { var p = v[tr[ti + k]]; var u = uvv[tr[ti + k]]; log.Append(string.Format(inv, "\t({0:0.000},{1:0.000}) uv({2:0.0000},{3:0.0000})", p.x + org.x, p.z + org.z, u.x, u.y)); }
+                                        log.AppendLine();
+                                    }
+                                }
+                            }
                             if (on) N = cells; else O = cells;
                             foreach (var f in typeof(CityMeshes.TileMeshes).GetFields()) if (f.FieldType == typeof(Mesh) && f.GetValue(tm) is Mesh m && m != null) UnityEngine.Object.DestroyImmediate(m);
                         }
