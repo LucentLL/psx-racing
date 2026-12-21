@@ -1055,6 +1055,7 @@ namespace PSXRacing.City
         static void SpMarkLines(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
         {
             if (!MarksOn) return;
+            int hostM = -1, hostN = -1; if (SpOneLinesOn) SpHostPair(map, trims, js, out hostM, out hostN);
             foreach (var kv in js.rowOf)
             {
                 var e = map.edges[kv.Key]; bool atA = js.nodes.Contains(e.a);
@@ -1064,6 +1065,8 @@ namespace PSXRacing.City
                 foreach (var mk in ms)
                 {
                     if (mk.style != MkLS && mk.style != MkDW && mk.style != MkYS) continue;
+                    // (PATCH-7) the dotted line over "the mouth of" a road that is in truth the one that runs through (the other one stops)
+                    if (mk.style == MkDW && hostM >= 0 && e.index != hostM && e.index != hostN && mk.what != null && (mk.what.EndsWith("mouth of e" + hostM) || mk.what.EndsWith("mouth of e" + hostN))) continue;
                     // (PATCH-7) a mark's span often runs to the node; the old ribbon showed it only to its own trim (n1238, n774: lane
                     // lines drawn on through the crosswalk into the middle of the junction)
                     float old7 = SpOneLinesOn && trims.control != null ? trims.control.TrimAt(e, atA ? e.a : e.b) : 0f; float lo7 = atA ? Mathf.Max(lo, old7) : lo, hi7 = atA ? hi : Mathf.Min(hi, e.length - old7);
@@ -1086,7 +1089,8 @@ namespace PSXRacing.City
                         var p = e.PointAt(s) + lft * lat; var cq = new Vector2(p.x - origin.x, p.y - origin.z);
                         // (PATCH-5) never painted in another road's lane past its trim (n2365, n386: a lane-use line carried on its
                         // own lateral across the ramp's lane in the shared pavement)
-                        if (st.c.Count > 0) st.paint.Add((mk.style != MkDW || Mathf.Repeat(s - 0.125f - mk.s0, 3.6576f) < 0.9144f) && !(SpLaneOn && mk.style != MkDW && SpMarkLaneHit(SpInLane(map, trims, js, e.index, -1, e.PointAt(Mathf.Lerp(s0, s1, (q - 0.5f) / steps)) + lft * lat))));
+                        // (PATCH-7) a crosswalk's gap in the line (MkOff) holds for a lane-use line too (n1238, n774: a line through the bars)
+                        if (st.c.Count > 0) st.paint.Add(!(SpOneLinesOn && mk.style != MkDW && SpLineOff(e, mk.k, Mathf.Lerp(s0, s1, (q - 0.5f) / steps))) && (mk.style != MkDW || Mathf.Repeat(s - 0.125f - mk.s0, 3.6576f) < 0.9144f) && !(SpLaneOn && mk.style != MkDW && SpMarkLaneHit(SpInLane(map, trims, js, e.index, -1, e.PointAt(Mathf.Lerp(s0, s1, (q - 0.5f) / steps)) + lft * lat))));
                         // (a dotted extension, MUTCD 3B.08, guides a turn ACROSS the other lanes: it keeps its dots - cut, its cycle broke: the census's e1 / e2)
                         st.c.Add(cq); st.n.Add(lft); st.v.Add(0f);
                         st.x0 = Mathf.Min(st.x0, cq.x - half); st.x1 = Mathf.Max(st.x1, cq.x + half); st.z0 = Mathf.Min(st.z0, cq.y - half); st.z1 = Mathf.Max(st.z1, cq.y + half);
