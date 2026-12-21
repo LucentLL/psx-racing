@@ -1800,6 +1800,8 @@ namespace PSXRacing.City
             if (tm.water != null)
             {
                 var g = Child(root, "Water", 0);
+                // (water-1221, LAB "cityflow") the creeks and rivers given depth and flow (no bake: from the mesh's own uv)
+                if (WaterBodies.CityFlow && WaterLook.On && Application.isPlaying && tm.water.isReadable) WaterBodies.CityWaterContract(tm.water);   // (HD only: the classic water would foam every bank)
                 Render(g, tm.water, new[] { CityMeshes.Slot.Water }, matFor);
                 SunShadows.Exclude(g);
                 meshes.Add(tm.water);

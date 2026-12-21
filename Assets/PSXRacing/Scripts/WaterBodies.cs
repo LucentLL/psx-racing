@@ -175,6 +175,64 @@ namespace PSXRacing
             last[car] = new Reading { wheelDepth = maxWheel, bodyDepth = bodyWet, dragN = dragTotal, liftN = liftTotal, flow = flow };
         }
 
+        // ---------------------------------------------------------------- Charlotte's water, running
+        /// <summary>LAB "cityflow" (water-1221): Charlotte's creeks and rivers given the water contract at tile load
+        /// (depth across the channel, the flow down it), so the HD water runs down them as it does down the Rocky
+        /// Broad - and the physics carries a car with them. OLD: every city water a still, turbid pond.</summary>
+        public static bool CityFlow = System.Environment.GetEnvironmentVariable("PSX_WATER_CITYFLOW") != "0";
+
+        /// <summary>
+        /// The city tile's water mesh carries no colour and no uv2 (CityMeshes.BuildWater). What it does carry says
+        /// what each piece is: a lake's uv is the world over 26 m; a creek's v is metres along its line over 40 and its
+        /// u 0..1 across; a mapped river's v is its segment index over 3 and its u 0..1 across. OpenStreetMap draws
+        /// a waterway in the way it flows, so v grows downstream. Per triangle the uv's gradient on the ground gives
+        /// that heading; the contract written: colour r depth (deepest mid-channel; a lake 3 m), b white water 0,
+        /// uv2 the flow (creek 0.5, river 0.35 m/s - Charlotte's are slow, the Catawba dammed). Returns the
+        /// running triangles' share.
+        /// </summary>
+        public static float CityWaterContract(Mesh m)
+        {
+            var v = m.vertices; var uv = m.uv; var tri = m.triangles;
+            if (v.Length == 0 || uv.Length != v.Length) return 0f;
+            var col = new Color32[v.Length];
+            var flow = new Vector2[v.Length];
+            for (int i = 0; i < col.Length; i++) col[i] = new Color32(Depth(1.0f), 0, 0, 255);
+            int running = 0, tris = 0;
+            for (int k = 0; k + 2 < tri.Length; k += 3)
+            {
+                int a = tri[k], b = tri[k + 1], c = tri[k + 2];
+                Vector2 e1 = new Vector2(v[b].x - v[a].x, v[b].z - v[a].z), e2 = new Vector2(v[c].x - v[a].x, v[c].z - v[a].z);
+                float det = e1.x * e2.y - e1.y * e2.x;
+                tris++;
+                if (Mathf.Abs(det) < 1e-6f) continue;
+                Vector2 du = new Vector2(uv[b].x - uv[a].x, uv[c].x - uv[a].x), dv = new Vector2(uv[b].y - uv[a].y, uv[c].y - uv[a].y);
+                // gradient g with g.e1 = d1, g.e2 = d2
+                Vector2 gu = new Vector2((du.x * e2.y - du.y * e1.y) / det, (du.y * e1.x - du.x * e2.x) / det);
+                Vector2 gv = new Vector2((dv.x * e2.y - dv.y * e1.y) / det, (dv.y * e1.x - dv.x * e2.x) / det);
+                const float lake = 1f / 26f;
+                bool isLake = Mathf.Abs(gu.x - lake) < lake * 0.02f && Mathf.Abs(gu.y) < lake * 0.02f && Mathf.Abs(gv.y - lake) < lake * 0.02f && Mathf.Abs(gv.x) < lake * 0.02f;
+                if (isLake) { col[a] = col[b] = col[c] = new Color32(Depth(3f), 0, 0, 255); continue; }
+                float gl = gv.magnitude;
+                if (gl < 1e-5f) continue;
+                bool creek = Mathf.Abs(gl - 1f / 40f) < 0.004f;
+                float speed = creek ? 0.5f : 0.35f, deep = creek ? 0.7f : 2.5f;
+                Vector2 f = gv / gl * speed;
+                foreach (int i in new[] { a, b, c })
+                {
+                    float x = Mathf.Clamp01(uv[i].x) * 2f - 1f;
+                    col[i] = new Color32(Depth(Mathf.Lerp(-0.3f, deep, 1f - x * x)), 0, 0, 255);
+                    flow[i] = f;
+                }
+                running++;
+            }
+            m.colors32 = col;
+            m.SetUVs(1, flow);
+            return tris > 0 ? running / (float)tris : 0f;
+        }
+
+        // the stage builder's DepthRed: 0.5 at the waterline, +/-12 m across the byte
+        static byte Depth(float d) => (byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f + d / 24f) * 255f);
+
         static readonly float[] cornerShare = new float[4];
         static readonly Vector3[] cornerAt = new Vector3[4];
 

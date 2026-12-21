@@ -208,6 +208,12 @@ namespace PSXRacing
                 look = "The Rocky Broad beside US 64/74A (Chimney Rock to Bat Cave): clear running water with white water in streaks behind the rocks and riffles. OLD: a white sheet over the rapids' whole width.",
                 env = new[] { "PSX_WATER_RIVER2" }, members = new[] { "WaterLook.River2" }, def = () => WaterLook.River2Default,
             });
+            Register(new LabRow
+            {
+                id = "cityflow", group = LabGroup.World, name = "CHARLOTTE: RUNNING WATER", when = LabWhen.NextLoad,
+                look = "Charlotte's creeks and rivers (Sugar Creek, the Catawba from the Wilkinson Blvd bridge): the water runs downstream, deeper mid-channel, and carries a car. OLD: still, like a pond.",
+                env = new[] { "PSX_WATER_CITYFLOW" }, members = new[] { "WaterBodies.CityFlow" },
+            });
             // round LIFE-1219 (owner's slides 5, 11 and 7 of 2026-12-19)
             Register(new LabRow
             {
