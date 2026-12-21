@@ -69,6 +69,19 @@ namespace PSXRacing
         /// <summary>Keep only the paint that is SEEN (LAB "CARS: NO SHAPE THROUGH POLES"); false = the cardots marking.</summary>
         public static bool Seen = System.Environment.GetEnvironmentVariable("PSX_CARSEEN") != "0";
 
+        /// <summary>
+        /// (eyes 12-21, LAB "cabindots") THE CABIN TOO. The owner's cockpit picture of 12-19 (slide 15) has static on the
+        /// mirrors' glass, the sun visor, the arms and the door: the same occlusion grain, on surfaces nearer the lens than the
+        /// occlusion's own radius. PSX/Cabin and PSX/CabinGauge (the mirrors, the dials) carry a "PSXCarSeen" pass of their own;
+        /// this global opens it. Works with <see cref="Seen"/> (the marking by what is on screen), which ships.
+        /// PSX_CABINDOTS=0 = the grain.
+        /// </summary>
+        public static bool Cabin { get => cabin; set { cabin = value; PushCabin(); } }
+        static bool cabin = System.Environment.GetEnvironmentVariable("PSX_CABINDOTS") != "0";
+        static readonly int CabinKeepId = Shader.PropertyToID("_PSXCabinKeep");
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void PushCabin() => Shader.SetGlobalFloat(CabinKeepId, cabin ? 1f : 0f);
+
         static readonly int RefId = Shader.PropertyToID("_PSXStRef");
         static readonly int WriteId = Shader.PropertyToID("_PSXStWrite");
         static readonly int CompId = Shader.PropertyToID("_PSXStComp");

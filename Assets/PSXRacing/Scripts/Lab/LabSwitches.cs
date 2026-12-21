@@ -883,6 +883,13 @@ namespace PSXRacing
                 env = new[] { "PSX_CARDOTS" }, members = new[] { "CarDots.On" },
                 apply = RemarkCarPaint,
             });
+            // eyes 12-21 (owner PC132 slide 15, cockpit at noon): the static on the mirrors, the visor, the arms, the door
+            Register(new LabRow
+            {
+                id = "cabindots", group = LabGroup.Cars, name = "COCKPIT: NO STATIC", when = LabWhen.Now, pcOnly = true,
+                look = "Cockpit view by day: the mirrors' glass, the sun visor, the arms and the doors are clean. OLD: black and grey dots boil on them.",
+                env = new[] { "PSX_CABINDOTS" }, members = new[] { "CarDots.Cabin" },
+            });
             // cockpit-1219 (owner PC132 slide 15): an RHD cabin's knob icons and radio read right
             Register(new LabRow
             {
