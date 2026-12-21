@@ -202,10 +202,20 @@ namespace PSXRacing.EditorTools
                 };
                 Application.logMessageReceived += cb;
                 var map = mode.world.Map;
-                var tour = PathThrough(map, map.uptown);
+                // (LANES-2) PSX_SWP_TOUR_AT "x z|x z": the tours start there (one tourS each), and the traffic is checked
+                // every second on steady road: a wheel off the pavement, and how far a car not changing lanes is from the
+                // middle of the lane it is in (between two painted lines)
+                var starts = new List<Vector2>();
+                foreach (var part in (System.Environment.GetEnvironmentVariable("PSX_SWP_TOUR_AT") ?? "").Split('|'))
+                { var q = part.Trim().Split(' '); if (q.Length >= 2) starts.Add(new Vector2(float.Parse(q[0], inv), float.Parse(q[1], inv))); }
+                if (starts.Count == 0) starts.Add(map.uptown);
+                int carSamples = 0, offPave = 0, offLane = 0; float worstLane = 0f; string worstAt = "";
+                var linesTmp = new List<LineModel.LineAt>(); var mids = new List<float>(); var samples = new List<string>();
+                foreach (var st0 in starts) {
+                var tour = PathThrough(map, st0);
                 // a longer path: chain PathThrough runs on from each end
                 for (int g = 0; g < 8 && tour.Count > 2; g++) { var more = PathThrough(map, new Vector2(tour[tour.Count - 1].x, tour[tour.Count - 1].z)); if (more.Count < 100) break; tour.AddRange(more.GetRange(70, more.Count - 70)); }
-                float t0 = Time.time, along = 0f, nextSample = 0f; var samples = new List<string>();
+                float t0 = Time.time, along = 0f, nextSample = 0f;
                 var traffic = CityTraffic.Instance;
                 var liveF = typeof(CityTraffic).GetField("live", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
                 while (Time.time - t0 < tourS && tour.Count > 2)
@@ -230,9 +240,33 @@ namespace PSXRacing.EditorTools
                             }
                         samples.Add(string.Format(inv, "t {0:0}s: traffic live {1}, standing within 30 m of a signal {2}, holding at a red {3}", Time.time - t0, live, atSig, redHold));
                     }
+                    if (traffic != null && liveF != null && Time.frameCount % 30 == 0 && liveF.GetValue(traffic) is System.Collections.IList lst2)
+                        foreach (var c in lst2)
+                        {
+                            var ty = c.GetType();
+                            if (!(bool)ty.GetField("active").GetValue(c)) continue;
+                            var cp = (Vector2)ty.GetField("pos").GetValue(c); float hw = (float)ty.GetField("halfW").GetValue(c); bool lc = (bool)ty.GetField("lc").GetValue(c);
+                            if (!map.NearestRoadPoint(cp, 12f, false, out int ce, out float cs, out _)) continue;
+                            var E = map.edges[ce];
+                            if (cs < 25f || cs > E.length - 25f || E.a == E.b || E.bridge) continue;
+                            var tn = E.TangentAt(cs); var lat = Vector2.Dot(cp - E.PointAt(cs), new Vector2(-tn.y, tn.x));
+                            LineModel.Extents(E, cs, out float xm, out float xp);
+                            carSamples++;
+                            if (lat + hw > xp + 0.15f || -lat + hw > xm + 0.15f) { offPave++; }
+                            if (lc) continue;
+                            LineModel.LinesAt(E, cs, linesTmp); mids.Clear();
+                            var ls = new List<float>(); foreach (var la in linesTmp) ls.Add(la.lat); ls.Sort();
+                            for (int k = 0; k + 1 < ls.Count; k++) if (ls[k + 1] - ls[k] > 2.5f) mids.Add(0.5f * (ls[k] + ls[k + 1]));
+                            if (mids.Count == 0) continue;
+                            float bd2 = float.MaxValue; foreach (var m in mids) bd2 = Mathf.Min(bd2, Mathf.Abs(lat - m));
+                            if (bd2 > 0.6f) offLane++;
+                            if (bd2 > worstLane) { worstLane = bd2; worstAt = string.Format(inv, "e{0} s {1:0} ({2:0},{3:0})", ce, cs, cp.x, cp.y); }
+                        }
+                }
                 }
                 Application.logMessageReceived -= cb;
-                L.AppendLine(string.Format(inv, "\n== TOUR {0} s with traffic ({1:0} m of road): exceptions {2}, errors {3}", tourS, along, excs, errs));
+                L.AppendLine(string.Format(inv, "\n== TOUR {0} s x {4} starts with traffic ({1:0} m of road): exceptions {2}, errors {3}", tourS, 0, excs, errs, starts.Count));
+                L.AppendLine(string.Format(inv, "  traffic on steady road: {0} car samples; a wheel off the pavement {1}; not changing lanes and over 0.6 m from a lane's middle {2}; worst {3:0.00} m at {4}", carSamples, offPave, offLane, worstLane, worstAt));
                 foreach (var s2 in samples) L.AppendLine("  " + s2);
                 foreach (var s2 in firstErr) L.AppendLine("  " + s2);
                 if (excs > 0) fails++;
