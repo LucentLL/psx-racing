@@ -309,7 +309,7 @@ namespace PSXRacing.City
                     if (Vector2.Distance(0.5f * (e.pts[si] + e.pts[si + 1]), map.uptown) >= G2UptownM) continue;
                     Vector2 a = e.pts[si], d = e.pts[si + 1] - a;
                     float L2 = d.sqrMagnitude, tt = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
-                    float hw = e.width * 0.5f + WalkW + G2FrontageUptownM + 0.5f;
+                    float hw = e.PaveHalf + WalkW + G2FrontageUptownM + 0.5f;
                     if ((a + d * tt - p).sqrMagnitude <= hw * hw) return true;
                 }
             }

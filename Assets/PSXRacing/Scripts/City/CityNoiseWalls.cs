@@ -212,7 +212,7 @@ namespace PSXRacing.City
                 float L2 = d.sqrMagnitude;
                 float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
                 var foot = a + d * t;
-                float past = Vector2.Distance(p, foot) - e.width * 0.5f;
+                float past = Vector2.Distance(p, foot) - e.PaveHalf;
                 float s = e.s[si] + (e.s[si + 1] - e.s[si]) * t;
                 if (past < anyPast) anyPast = past;
                 if (past < DeckClearM && (e.bridge || e.ElevatedAt(s))) nearDeck = true;
@@ -233,7 +233,7 @@ namespace PSXRacing.City
                 Vector2 a = e.pts[si], d = e.pts[si + 1] - a;
                 float L2 = d.sqrMagnitude;
                 float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
-                float past = Vector2.Distance(p, a + d * t) - e.width * 0.5f;
+                float past = Vector2.Distance(p, a + d * t) - e.PaveHalf;
                 if (past < m && (e.bridge || e.ElevatedAt(e.s[si] + (e.s[si + 1] - e.s[si]) * t))) return true;
             }
             return false;
@@ -295,7 +295,7 @@ namespace PSXRacing.City
                     if (he < 0 || hp < -3f || hp > ShoulderMaxM + 3f) continue;
                     var o = p - hf;
                     if (o.sqrMagnitude < 1e-4f) continue;
-                    w.post[k] = hf + o.normalized * (map.edges[he].width * 0.5f + SeatM);
+                    w.post[k] = hf + o.normalized * (map.edges[he].PaveHalf + SeatM);
                     w.seated++;
                 }
                 // a post that changed lines (a ramp beside the main line) leaves a panel far off the spacing: broken there

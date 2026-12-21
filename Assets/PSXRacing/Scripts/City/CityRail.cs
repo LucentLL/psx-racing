@@ -347,7 +347,7 @@ namespace PSXRacing.City
                 Vector2 a = e.pts[si], d = e.pts[si + 1] - a;
                 float L2 = d.sqrMagnitude;
                 float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
-                float ps = Vector2.Distance(p, a + d * t) - e.width * 0.5f;
+                float ps = Vector2.Distance(p, a + d * t) - e.PaveHalf;
                 float s = e.s[si] + (e.s[si + 1] - e.s[si]) * t;
                 bool deck = e.bridge || e.ElevatedAt(s);
                 if (deck)
@@ -2652,9 +2652,11 @@ namespace PSXRacing.City
                 // approach's first track only (PC132 stood a full set at every track, the second set between the rails)
                 if (Fix19 && !FirstTrack(e, c, sX, dir)) continue;
                 // the approach lanes: the right half of a two-way road, all of a one-way
-                float l0 = e.oneway ? -e.width * 0.5f : 0f, l1 = e.width * 0.5f;   // across, + right
+                // (LANES-4) to the planned edge on a planned road: the mast stands past the pavement that is drawn
+                float eR = e.plan != null ? CityMeshes.PlannedEdge(e, dir > 0 ? -1 : 1, sX) : e.width * 0.5f, eL = e.plan != null ? CityMeshes.PlannedEdge(e, dir > 0 ? 1 : -1, sX) : e.width * 0.5f;
+                float l0 = e.oneway ? -eL : 0f, l1 = eR;   // across, + right
                 float sStop = sX - dir * (Fix19 ? Mathf.Max(Back(StopFromRail19M, l0 + 0.3f), Back(StopFromRail19M, l1 - 0.3f)) : Back(StopFromRailM, 0f));
-                float sMast = sX - dir * Back(MastFromRailM, e.width * 0.5f + (Fix19 ? MastOut19M : MastOutM));
+                float sMast = sX - dir * Back(MastFromRailM, eR + (Fix19 ? MastOut19M : MastOutM));
                 if (sStop < 0f || sStop > e.length) continue;
                 var fwd = e.TangentAt(sStop) * dir;                 // the driver's heading
                 var right = new Vector2(fwd.y, -fwd.x);
@@ -2678,11 +2680,11 @@ namespace PSXRacing.City
                 // the mast on the right, past the pavement
                 if (sMast < 0f || sMast > e.length) continue;
                 if (Fix19) { fwd = e.TangentAt(sMast) * dir; right = new Vector2(fwd.y, -fwd.x); }
-                var cM = e.PointAt(sMast) + right * (e.width * 0.5f + (Fix19 ? MastOut19M : MastOutM));
+                var cM = e.PointAt(sMast) + right * (eR + (Fix19 ? MastOut19M : MastOutM));
                 if (!InTile(cM, min, max)) continue;
                 float gy = CityMeshes.SharedGroundAt(map, trims, bld, cM.x, cM.y);
                 float ry = e.YAt(sMast);
-                float armL = Mathf.Clamp(e.oneway ? e.width - 0.5f : e.width * 0.5f - 0.3f, 2.5f, 9f);
+                float armL = Mathf.Clamp(e.oneway ? (e.plan != null ? eL + eR : e.width) - 0.5f : eR - 0.3f, 2.5f, 9f);
                 if (Fix19) Mast19(cM, Mathf.Max(gy, ry - 0.3f), fwd, right, armL + MastOut19M - 0.4f); else Mast(cM, Mathf.Max(gy, ry - 0.3f), fwd, right, armL);
             }
         }
@@ -3080,7 +3082,7 @@ namespace PSXRacing.City
                         Vector2 a = e.pts[si], d = e.pts[si + 1] - a;
                         float L2 = d.sqrMagnitude;
                         float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(w.p[i] - a, d) / L2) : 0f;
-                        float ps = Vector2.Distance(w.p[i], a + d * t) - e.width * 0.5f;
+                        float ps = Vector2.Distance(w.p[i], a + d * t) - e.PaveHalf;
                         if (ps > 12f) continue;
                         float s = e.s[si] + (e.s[si + 1] - e.s[si]) * t;
                         sb.Append(string.Format(inv, " || '{0}' cls {1}{2}{3}{4} layer {5} w {6:0.0} y {7:0.00} past {8:0.00}",

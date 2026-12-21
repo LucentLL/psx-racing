@@ -139,7 +139,7 @@ namespace PSXRacing.City
                     // in the air in the sample)
                     // (RAIL-1217: narrowed to the drawn pavement the rays found earth up to 0.4 m high on eight roads: a branch's ribbon is drawn
                     // narrower than the road that lies there. The crossing's panels run out to this width instead)
-                    float hl = e.width * 0.5f + RailRoadKeepM, hr = hl;
+                    float hl = e.PaveHalf + RailRoadKeepM, hr = hl;
                     var t = e.TangentAt(Mathf.Max(0f, s - 0.01f)) + e.TangentAt(Mathf.Min(e.length, s + 0.01f));
                     t = t.sqrMagnitude > 1e-8f ? t.normalized : e.TangentAt(s);
                     var left = new Vector2(-t.y, t.x);

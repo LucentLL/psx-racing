@@ -13,16 +13,17 @@
 #   - per edge and 10 m the pavement edge each side the kerb should follow (cm off the map line, + = that side),
 #     smoothed (median of 3), held through the junction zone from the nearest steady sample, eased no faster than
 #     1 in 15 along the CHAIN (edges joined through 2-arm nodes), continuous across the chain's joints;
-#   - per edge and 10 m the lanes' lateral shift (cm, + left of a->b) that puts the lane band's centre on the surveyed
-#     pavement's centre (two-way streets), 0 at every junction node, eased no faster than 1 in 20 (a shifting taper).
+#   - per edge and 10 m the lanes' centre (cm off the map line, + left of a->b): the surveyed pavement's centre, eased no
+#     faster than the MUTCD shifting taper; at a junction the two straight-on pieces of a road meet at one place (LANES-4).
 # Scope: classes 0-3, not links, bridges, tunnels or roundabouts; one-way sides whose survey runs 3 m or more past
 # today's edge (a twin carriageway / median / ramp shares the county polygon) are unknown; a two-way side 4 m past is
 # unknown (a lot). Unknown samples ease back to today's edge.
-# File "PLNP" v1, little-endian:
-#   char[4] "PLNP"; int32 1; int32 nEdges (= the map's edges, in order)
-#   per edge: uint8 fromProfile, toProfile (255 = keep the lanes); uint8 flags (1 = knots follow)
+# File "PLNP" v2, little-endian:
+#   char[4] "PLNP"; int32 2; int32 nEdges (= the map's edges, in order)
+#   per edge: uint8 fromProfile, toProfile (255 = keep the lanes); uint8 flags (1 = knots follow; 2 / 4 = a parking or
+#             bike lane on the left / right: that side keeps its edge line)
 #     flags & 1: uint16 n; float32 s0 (arc of sample 0; samples every 10 m); then n + 2 knots - the A end (s = 0),
-#     the n samples, the B end (s = length) - each int16 left, right, shift in cm (left / right -32768: today's edge)
+#     the n samples, the B end (s = length) - each int16 left, right, lanes' centre in cm (left / right -32768: today's edge)
 # Side "left" = +1, left of travel from the edge's A end (CityMeshes' side +1, LineModel's plus).
 import math, os, struct, sys
 from collections import defaultdict
@@ -318,96 +319,209 @@ def main():
     dropLog = [r for r in dropLog if newProf[r[0][0]] != edges[r[0][0]]["prof"]]
     stats["chains kept (a plain joint to a road outside the plan)"] = kept_end
     stats["chains that mixed counts made one (bays gone)"] = bays_gone
+    # ==================================================================================================================
+    # (LANES-4) THE PAVEMENT AND THE LANES' PLACE. The game lays its junctions from this plan now, so nothing goes back to the
+    # rule's edges at a junction: a road keeps its surveyed edges and its lanes' place to the node, and where the same road goes
+    # straight on through it the two pieces' lanes meet at ONE place (the mean of the two), held over NODE_HOLD_M each side.
+    # Only a neighbour the plan does not cover (a link, a bridge, a freeway straight on; the undivided road at a split) is met on
+    # the rule's own line.
+    # ==================================================================================================================
+    base = {}
     for ci, ch in enumerate(chains):
         S, ends, x0 = CH[ci]
-        # base extents after the plan, chain frame
-        def base(ei, fwd):
-            e = edges[ei]; p = newProf[ei]
-            nm, ow, ln_, shl, shr = LC.PROFILES[p]
+        if not S: continue
+        def ext(ei, fwd):
+            e = edges[ei]; p_ = newProf[ei]
+            nm, ow, ln_, shl, shr = LC.PROFILES[p_]
             lh = ln_ * LC.LANE * 0.5
-            off = 0.0 if p != e["prof"] else e["off"]
+            off = 0.0 if p_ != e["prof"] else e["off"]
             plus, minus = lh + shl + off, lh + shr - off
             return (plus, minus) if fwd else (minus, plus)
+        base[ci] = [ext(d["ei"], d["fwd"]) for d in S]
 
-        bL = [base(d["ei"], d["fwd"])[0] for d in S]; bR = [base(d["ei"], d["fwd"])[1] for d in S]
-        xs = [d["x"] for d in S]
-        if not S: continue
-        twoway = not edges[ch[0][0]]["oneway"]
+    def fillv(arr, xs, i, lim):
+        return next((arr[j] for r in range(0, 6) for j in (i - r, i + r) if 0 <= j < len(arr) and arr[j] is not None and abs(xs[j] - xs[i]) <= lim), None)
 
-        # ---- the shift (two-way): centre of the surveyed pavement less the base centre
+    # ---- the straight-on partner of a chain's end at a junction: (other chain, its end, planned?) - each other's most opposite arm
+    def best_opp(ei, n):
+        a_ = edges[ei]; da = outdir(a_, n); best, bd = None, -0.85
+        for oi in nodeE[n]:
+            if oi == ei: continue
+            o = edges[oi]
+            if o["a"] == o["b"]: continue
+            do = outdir(o, n); d = da[0] * do[0] + da[1] * do[1]
+            if d < bd: bd, best = d, oi
+        return best
+
+    def node_of(ci, end):
+        ei, fwd = chains[ci][0] if end == 0 else chains[ci][-1]; e = edges[ei]
+        return (e["a"] if fwd else e["b"]) if end == 0 else (e["b"] if fwd else e["a"])
+
+    PART = {}                       # (ci, end) -> ("free",) | ("rule",) | ("pair", cj, endj)
+    for ci, ch in enumerate(chains):
+        for end in (0, 1):
+            n = node_of(ci, end); ei = (ch[0] if end == 0 else ch[-1])[0]
+            if n in spltNodes: PART[ci, end] = ("rule",); continue
+            if deg[n] == 1: PART[ci, end] = ("free",); continue
+            if deg[n] == 2: PART[ci, end] = ("rule",); continue      # a plain joint to a road outside the plan
+            o = best_opp(ei, n)
+            if o is None: PART[ci, end] = ("free",); continue
+            cj = chainOf.get(o)
+            if best_opp(o, n) != ei:                                   # the arm it lines up with goes on into another one
+                PART[ci, end] = ("free",); continue
+            if cj is None or cj not in base or edges[o]["oneway"] != edges[ei]["oneway"]:
+                PART[ci, end] = ("free",) if edges[o]["link"] else ("rule",); continue
+            PART[ci, end] = ("pair", cj, 0 if chains[cj][0][0] == o and node_of(cj, 0) == n else 1)
+
+    SHORT_M, NODE_HOLD_M = 30.0, 12.0
+    raw_shift, Xs = {}, {}
+    for ci, ch in enumerate(chains):
+        if ci not in base: continue
+        S, ends, x0 = CH[ci]; B = base[ci]; xs = [d["x"] for d in S]
+        short = x0 < SHORT_M and deg[node_of(ci, 0)] >= 3 and deg[node_of(ci, 1)] >= 3
+        raw = [None if short else ((d["L"] - d["R"]) * 0.5 - (B[i][0] - B[i][1]) * 0.5) if (d["L"] is not None and d["R"] is not None and not d["jz"] and abs(d["L"] - d["R"]) * 0.5 <= MAX_SHIFT) else None for i, d in enumerate(S)]
         sh = [None] * len(S)
-        # (LANES-2) one-way streets too, where both sides are surveyed (a twin's side is unknown already); a sample whose
-        # surveyed CENTRE lies over MAX_SHIFT off the map line is something else (the shift itself may be larger: a TAPR offset)
-        if True:
-            raw = [((d["L"] - d["R"]) * 0.5 - (bL[i] - bR[i]) * 0.5) if (d["L"] is not None and d["R"] is not None and not d["jz"] and abs(d["L"] - d["R"]) * 0.5 <= MAX_SHIFT) else None for i, d in enumerate(S)]
-            for i in range(len(S)):
-                if raw[i] is None: continue
-                nb = [raw[j] for j in range(i - 4, i + 5) if 0 <= j < len(S) and raw[j] is not None]   # (LANES-2) 90 m: no S-jogs
-                sh[i] = med(nb)
-        fill = lambda arr, i, lim: next((arr[j] for r in range(0, 6) for j in (i - r, i + r) if 0 <= j < len(arr) and arr[j] is not None and abs(xs[j] - xs[i]) <= lim), None)
-        shv = [(fill(sh, i, 50.0) or 0.0) for i in range(len(S))]
-        # pins: 0 at every junction node of the chain (its two ends unless a dead end ... the end is a node in both cases)
-        X = [0.0] + xs + [x0]
-        V = [0.0] + shv + [0.0]
-        # (LANES-2, the line gate) the MUTCD shifting taper of the chain's fastest road: L = W S^2 / 60 to 40 mph, W S above
-        mph = max(chain_mph(edges[ei]) for ei, _ in ch); rate = max(20.0, mph * mph / 60.0 if mph <= 40 else mph)
-        V = [0.0 if abs(v) < 0.3 else v for v in V]
-        V = lipschitz(X, V, 1.0 / rate, pin={0: 0.0, len(X) - 1: 0.0})
-        if max(abs(v) for v in V) < 0.25: V = [0.0] * len(X)
-        shFull = V
+        for i in range(len(S)):
+            if raw[i] is None: continue
+            nb = [raw[j] for j in range(i - 4, i + 5) if 0 <= j < len(S) and raw[j] is not None]   # (LANES-2) 90 m: no S-jogs
+            sh[i] = med(nb)
+        known = any(v is not None for v in sh)
+        # a stretch the survey does not cover keeps the nearest known place (a road's lanes do not swing back to the map line)
+        shv = []
+        idx = [i for i in range(len(S)) if sh[i] is not None]
+        for i in range(len(S)):
+            if sh[i] is not None: shv.append(sh[i]); continue
+            j = min(idx, key=lambda q: abs(xs[q] - xs[i])) if idx else None
+            shv.append(sh[j] if j is not None and abs(xs[j] - xs[i]) <= 120.0 else 0.0)
+        X = [0.0] + xs + [x0]; Xs[ci] = X
+        raw_shift[ci] = ([shv[0]] + shv + [shv[-1]] if shv else [0.0, 0.0], known, short)
 
-        # ---- the pavement edges
+    def into_sign(end): return 1.0 if end == 1 else -1.0       # a chain-frame value (+ left along the chain) in the frame of travel INTO the node
+    pins = defaultdict(dict)
+    for (ci, end), part in PART.items():
+        if ci not in raw_shift: continue
+        V, known, short = raw_shift[ci]; vi = V[-1] if end == 1 else V[0]
+        if part[0] == "rule": pins[ci][end] = 0.0; continue
+        if part[0] == "free": continue
+        cj, ej = part[1], part[2]
+        Vj, knj, shj = raw_shift[cj]; vj = Vj[-1] if ej == 1 else Vj[0]
+        a_ = vi * into_sign(end); b_ = -vj * into_sign(ej)         # both in the frame of travel into the node along ci
+        if known and knj: m_ = 0.5 * (a_ + b_)
+        elif known: m_ = a_
+        elif knj: m_ = b_
+        else: m_ = 0.0
+        pins[ci][end] = m_ * into_sign(end)
+
+    SHIFT = {}
+    for ci, ch in enumerate(chains):
+        if ci not in raw_shift: continue
+        X = Xs[ci]; V, known, short = raw_shift[ci]; V = list(V)
+        mph = max(chain_mph(edges[ei]) for ei, _ in ch); rate = max(20.0, mph * mph / 60.0 if mph <= 40 else mph)
+        pn = {}
+        x0 = X[-1]
+        if 0 in pins[ci]:
+            for i, x in enumerate(X):
+                if x <= min(NODE_HOLD_M, 0.3 * x0): pn[i] = pins[ci][0]
+        if 1 in pins[ci]:
+            for i, x in enumerate(X):
+                if x >= x0 - min(NODE_HOLD_M, 0.3 * x0): pn[i] = pins[ci][1]
+        if short or not known:
+            # no place of its own: from one end's to the other's
+            v0, v1 = pins[ci].get(0), pins[ci].get(1)
+            if v0 is None: v0 = v1 if v1 is not None else 0.0
+            if v1 is None: v1 = v0
+            V = [v0 + (v1 - v0) * (x / x0 if x0 > 0 else 0.0) for x in X]
+        else: V = lipschitz(X, V, 1.0 / rate, pin=pn or None)
+        if max(abs(v) for v in V) < 0.15: V = [0.0] * len(X)
+        SHIFT[ci] = V
+
+    # ---- the pavement edges, chain frame: (T with ends, known samples) per side
+    PAVE = {}
+    def pave_long(ci):
+        ch = chains[ci]; S, ends, x0 = CH[ci]; B = base[ci]; X = Xs[ci]; V = SHIFT[ci]; xs = X[1:-1]
+        mph = max(chain_mph(edges[ei]) for ei, _ in ch); rate = max(20.0, mph * mph / 60.0 if mph <= 40 else mph)
         out = []
         for side in ("L", "R"):
             raw = [d[side] if not d["jz"] else None for d in S]
             sm = [None] * len(S)
             for i in range(len(S)):
                 if raw[i] is None: continue
-                nb = [raw[j] for j in range(i - 2, i + 3) if 0 <= j < len(S) and raw[j] is not None]
-                sm[i] = med(nb)
+                sm[i] = med([raw[j] for j in range(i - 2, i + 3) if 0 <= j < len(S) and raw[j] is not None])
             # (LANES-2, the line gate) a kerb line is smooth: the medians averaged over 50 m
             sm2 = list(sm)
             for i in range(len(S)):
                 if sm[i] is None: continue
                 nb = [sm[j] for j in range(i - 2, i + 3) if 0 <= j < len(S) and sm[j] is not None]
                 sm2[i] = sum(nb) / len(nb)
-            sm = sm2
-            tv = []
-            known = []
-            bb = bL if side == "L" else bR
+            sm = sm2; k_ = 0 if side == "L" else 1; sg = 1.0 if side == "L" else -1.0
+            rule = [B[i][k_] + sg * V[i + 1] for i in range(len(S))]
+            tv, known = [], []
             for i in range(len(S)):
-                f = fill(sm, i, 50.0)
-                known.append(f is not None)
-                tv.append(f if f is not None else bb[i] + (shFull[i + 1] if side == "L" else -shFull[i + 1]))
+                f = fillv(sm, xs, i, 50.0); known.append(f is not None); tv.append(f if f is not None else rule[i])
             if not any(known): out.append(None); continue
-            # the chain's ends: today's base edge (+ shift) where the end sample is unknown, else held
-            eA = tv[0]; eB = tv[-1]; pins = {}
-            # (LANES-3, the line gate) a chain that ends at a PLAIN joint (its neighbour outside the plan) meets it on the rule's own edge
-            e0_, f0_ = ch[0]; e1_, f1_ = ch[-1]
-            nA_ = edges[e0_]["a"] if f0_ else edges[e0_]["b"]; nB_ = edges[e1_]["b"] if f1_ else edges[e1_]["a"]
-            if deg[nA_] == 2: eA = bb[0]; pins[0] = eA
-            if deg[nB_] == 2: eB = bb[-1]; pins[len(X) - 1] = eB
-            T = lipschitz(X, [eA] + tv + [eB], 1.0 / max(15.0, rate), pin=pins or None)
-            out.append((T, [False] + known + [False]))
-        if out[0] is None and out[1] is None and max(abs(v) for v in shFull) == 0.0 and all(newProf[ei] == edges[ei]["prof"] for ei, _ in ch): continue
+            eA, eB, pn = tv[0], tv[-1], {}
+            if PART[ci, 0][0] == "rule": eA = B[0][k_]; pn[0] = eA
+            if PART[ci, 1][0] == "rule": eB = B[-1][k_]; pn[len(X) - 1] = eB
+            T = lipschitz(X, [eA] + tv + [eB], 1.0 / max(15.0, rate), pin=pn or None)
+            # a parking or bike lane (a metre and more past the rule's own shoulder over most of the road between two junctions)
+            # keeps its edge line: decided once for the whole of it
+            # (a stretch of the road with one lane count at a time: where the count changes, the lines change anyway)
+            run, runs = {}, []
+            for ei, _ in ch:
+                if not runs or newProf[runs[-1][-1]] != newProf[ei]: runs.append([])
+                runs[-1].append(ei); run[ei] = len(runs) - 1
+            wd = defaultdict(list)
+            for i, d in enumerate(S):
+                if known[i]: wd[run[d["ei"]]].append(T[i + 1] - rule[i])
+            keep = {}
+            for ei, _ in ch:
+                w_ = sorted(wd[run[ei]]); keep[ei] = bool(w_) and w_[len(w_) // 2] >= 1.0
+            out.append((T, keep))
+        return out
+    for ci in raw_shift:
+        if not raw_shift[ci][2]: PAVE[ci] = pave_long(ci)
+    for ci in raw_shift:
+        if ci in PAVE: continue
+        # a SHORT piece between two junctions: its samples are the junctions' own pavement; it runs from one straight-on
+        # neighbour's edges to the other's (the rule's where it has none)
+        X = Xs[ci]; B = base[ci]; V = SHIFT[ci]; x0 = X[-1]; out = []
+        for k_ in (0, 1):
+            sg = 1.0 if k_ == 0 else -1.0; ev = []; kp = False
+            for end in (0, 1):
+                part = PART[ci, end]; v = None
+                if part[0] == "pair" and part[1] in PAVE:
+                    pj = PAVE[part[1]]; same = part[2] != end       # the neighbour's chain runs the same way through the node
+                    q = pj[k_ if same else 1 - k_]
+                    if q is not None: v = q[0][-1] if part[2] == 1 else q[0][0]; kp = kp or q[1].get(chains[part[1]][-1 if part[2] == 1 else 0][0], False)
+                ev.append(v)
+            if ev[0] is None and ev[1] is None: out.append(None); continue
+            if ev[0] is None: ev[0] = ev[1]
+            if ev[1] is None: ev[1] = ev[0]
+            out.append(([ev[0] + (ev[1] - ev[0]) * (x / x0 if x0 > 0 else 0.0) for x in X], {ei: kp for ei, _ in chains[ci]}))
+        PAVE[ci] = out
 
-        # ---- back to the edges' own frames and grids
+    # ---- back to the edges' own frames and grids
+    for ci, ch in enumerate(chains):
+        if ci not in PAVE: continue
+        X = Xs[ci]; shFull = SHIFT[ci]; out = PAVE[ci]; S, ends, x0 = CH[ci]
+        if out[0] is None and out[1] is None and max(abs(v) for v in shFull) == 0.0 and all(newProf[ei] == edges[ei]["prof"] for ei, _ in ch): continue
+        order = [c[0] for c in ch]
+        def at(arr, x):
+            lo, hi = 0, len(X) - 1
+            if x <= X[0]: return arr[0]
+            if x >= X[-1]: return arr[-1]
+            while hi - lo > 1:
+                m = (lo + hi) // 2
+                if X[m] <= x: lo = m
+                else: hi = m
+            t = (x - X[lo]) / max(1e-6, X[hi] - X[lo]); return arr[lo] + (arr[hi] - arr[lo]) * t
         for ei, fwd in ch:
             e = edges[ei]; ln = e["length"]; s0, st, smp = W[ei]
-            xa, xb = ends[[c[0] for c in ch].index(ei)]
-            def at(arr, x):
-                # linear in the chain frame
-                lo, hi = 0, len(X) - 1
-                if x <= X[0]: return arr[0]
-                if x >= X[-1]: return arr[-1]
-                while hi - lo > 1:
-                    m = (lo + hi) // 2
-                    if X[m] <= x: lo = m
-                    else: hi = m
-                t = (x - X[lo]) / max(1e-6, X[hi] - X[lo]); return arr[lo] + (arr[hi] - arr[lo]) * t
+            xa, xb = ends[order.index(ei)]
             ks = [k for k in range(len(smp)) if 0 <= s0 + k * st <= ln]
             k0 = ks[0] if ks else 0
             pts = [0.0] + [s0 + k * st for k in ks] + [ln]
+            off = 0.0 if newProf[ei] != e["prof"] else e["off"]
             knots = []
             for s in pts:
                 x = (xa + s) if fwd else (xa - s)
@@ -415,22 +529,28 @@ def main():
                 vR = at(out[1][0], x) if out[1] else None
                 vS = at(shFull, x)
                 if not fwd: vL, vR, vS = vR, vL, -vS
-                q = lambda v: UNK if v is None else int(round(v * 20.0)) * 5
-                knots.append((q(vL), q(vR), int(round(vS * 100.0))))
+                q = lambda v: UNK if v is None else int(round(v * 100.0))
+                knots.append((q(vL), q(vR), int(round((off + vS) * 100.0))))   # (v2) the lanes' centre off the map line
+            keep = [bool(out[0] and out[0][1].get(ei)), bool(out[1] and out[1][1].get(ei))]
+            if not fwd: keep.reverse()
             frm, to = e["prof"], newProf[ei]
-            plan[ei] = (frm, to if to != frm else 255, s0 + k0 * st, len(ks), None if e["bridge"] else knots)
+            plan[ei] = (frm, to if to != frm else 255, s0 + k0 * st, len(ks), None if e["bridge"] else knots, (2 if keep[0] else 0) | (4 if keep[1] else 0))
             stats["edges planned"] += 1; stats["km planned"] += ln / 1000.0
-            if to != frm: stats["edges with a lane dropped"] += 1
+            if to != frm: stats["edges with their lane count changed"] += 1
+    stats["chain ends: a straight-on pair"] = sum(1 for v in PART.values() if v[0] == "pair")
+    stats["chain ends: met on the rule's line"] = sum(1 for v in PART.values() if v[0] == "rule")
+    stats["chain ends: free (a side road's mouth, a dead end)"] = sum(1 for v in PART.values() if v[0] == "free")
+    stats["short pieces between junctions"] = sum(1 for v in raw_shift.values() if v[2])
 
-    buf = bytearray(struct.pack("<4sii", b"PLNP", 1, ne))
+    buf = bytearray(struct.pack("<4sii", b"PLNP", 2, ne))
     for ei in range(ne):
         p = plan[ei]
         if p is None:
             buf += struct.pack("<BBB", edges[ei]["prof"], 255, 0); continue
-        frm, to, s0, n, knots = p
+        frm, to, s0, n, knots, kfl = p
         if knots is None:
             buf += struct.pack("<BBB", frm, to, 0); continue
-        buf += struct.pack("<BBBHf", frm, to, 1, n, s0)
+        buf += struct.pack("<BBBHf", frm, to, 1 | kfl, n, s0)
         for kn in knots: buf += struct.pack("<hhh", *kn)
     open(dst, "wb").write(buf)
     print(f"lane plan: {ne} edges, {len(buf)} bytes -> {dst}")

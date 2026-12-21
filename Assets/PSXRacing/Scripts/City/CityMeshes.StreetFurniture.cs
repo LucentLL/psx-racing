@@ -297,7 +297,7 @@ namespace PSXRacing.City
                 string nm = e.name ?? "";
                 if (nm.EndsWith("Tryon Street") && t == Vector2.zero) t = dir;
                 if (nm.EndsWith("Trade Street") && r == Vector2.zero) r = dir;
-                reach = Mathf.Max(reach, e.width * 0.5f);
+                reach = Mathf.Max(reach, e.plan != null ? ArmReach(e, node) : e.width * 0.5f);
             }
             if (t == Vector2.zero || r == Vector2.zero) return;
             float y0 = map.nodeY[node];

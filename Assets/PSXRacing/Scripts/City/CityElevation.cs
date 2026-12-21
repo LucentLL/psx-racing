@@ -1503,7 +1503,7 @@ namespace PSXRacing.City
             var pending = new List<(int edge, float sLo, float sHi, float target, float grade, int carry, int group)>();
             void Dig(int ci, CityMap.Edge over, float sO, CityMap.Edge under)
             {
-                float half = under.width * 0.5f + 7f;
+                float half = under.PaveHalf + 7f;
                 for (int i = 0; i < over.stS.Length; i++)
                     if (Mathf.Abs(over.stS[i] - sO) <= half) over.stElev[i] = true;
                 // (plan B2) a crossing near the street's node: its deck runs on
@@ -3607,7 +3607,7 @@ namespace PSXRacing.City
                 ProjectOn(under, c.at, out float sU);
                 float cos = Mathf.Abs(Vector2.Dot(over.TangentAt(sO), under.TangentAt(sU)));
                 float sin = Mathf.Max(0.4f, Mathf.Sqrt(Mathf.Max(0f, 1f - cos * cos)));
-                float win = (under.width * 0.5f + 3f) / sin + StationStep;
+                float win = (under.PaveHalf + 3f) / sin + StationStep;
                 float req = under.YAt(sU) + ClearanceM + DeckThick;
                 for (int i = 0; i < over.stS.Length; i++)
                     if (Mathf.Abs(over.stS[i] - sO) <= win)
@@ -3657,7 +3657,7 @@ namespace PSXRacing.City
                 ProjectOn(under, c.at, out float sU);
                 float cos = Mathf.Abs(Vector2.Dot(over.TangentAt(sO), under.TangentAt(sU)));
                 float sin = Mathf.Max(0.4f, Mathf.Sqrt(Mathf.Max(0f, 1f - cos * cos)));
-                float win = (over.width * 0.5f + 3f) / sin + StationStep;
+                float win = (over.PaveHalf + 3f) / sin + StationStep;
                 float lim = over.YAt(sO) - ClearanceM - DeckThick;
                 for (int i = 0; i < under.stS.Length; i++)
                     if (Mathf.Abs(under.stS[i] - sU) <= win) ceil[o + i] = Mathf.Min(ceil[o + i], lim);
@@ -4102,7 +4102,7 @@ namespace PSXRacing.City
                 // the deck over the road below may only rise (the hump itself
                 // is already a vertical curve, ApproachDrop; lowering its
                 // approach would only be lifted back by the fresh raise)
-                float over1 = (under.width * 0.5f + 3f) / sin + StationStep;
+                float over1 = (under.PaveHalf + 3f) / sin + StationStep;
                 var fzO = mFrozen[over.index];
                 for (int i = 0; i < over.stS.Length; i++)
                     if (Mathf.Abs(over.stS[i] - sO) <= over1)
@@ -4120,7 +4120,7 @@ namespace PSXRacing.City
                         else if (fzO != null && fzO[i]) { fzO[i] = false; if (!over.SeatedAt(i)) mob[over.index][i] = Up; }
                         else mob[over.index][i] &= Up;
                     }
-                float foot = (over.width * 0.5f + 6f) / sin + StationStep;
+                float foot = (over.PaveHalf + 6f) / sin + StationStep;
                 for (int i = 0; i < under.stS.Length; i++)
                     if (Mathf.Abs(under.stS[i] - sU) <= foot) mob[under.index][i] &= Down;
             }

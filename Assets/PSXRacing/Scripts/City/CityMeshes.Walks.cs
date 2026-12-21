@@ -1830,9 +1830,9 @@ namespace PSXRacing.City
                         if (l2 < 1e-4f || Vector2.Dot(ab / Mathf.Sqrt(l2), t) > -0.7f) continue;
                         var q = a + ab * Mathf.Clamp01(Vector2.Dot(p - a, ab) / l2);
                         float lat = Vector2.Dot(q - p, left);
-                        if (lat > 1f && lat < 45f) twin = Mathf.Min(twin, lat - o.width * 0.5f);
+                        if (lat > 1f && lat < 45f) twin = Mathf.Min(twin, lat - o.PaveHalf);
                     }
-                    float hw = e.width * 0.5f;
+                    float hw = e.PaveHalf;
                     if (twin < float.MaxValue)
                         for (float l = hw + 0.5f; l < twin; l += 2f)
                         {
@@ -1935,7 +1935,7 @@ namespace PSXRacing.City
                 float l2 = ab.sqrMagnitude;
                 float uRaw = l2 > 1e-4f ? Vector2.Dot(c - a, ab) / l2 : 0f;
                 float u = Mathf.Clamp01(uRaw);
-                if (Vector2.Distance(c, a + ab * u) < e.width * 0.5f + WalkW + FrontageM) { frontageBy = e.index; return true; }
+                if (Vector2.Distance(c, a + ab * u) < (e.plan != null ? PlannedEdge(e, e.SideOf(seg, c) > 0 ? -1 : 1, e.s[seg] + Mathf.Sqrt(l2) * u) : e.width * 0.5f) + WalkW + FrontageM) { frontageBy = e.index; return true; }
             }
             return false;
         }
@@ -2092,7 +2092,7 @@ namespace PSXRacing.City
                 float l2 = ab.sqrMagnitude;
                 float u = l2 > 1e-4f ? Mathf.Clamp01(Vector2.Dot(m - a, ab) / l2) : 0f;
                 float dist = Vector2.Distance(m, a + ab * u);
-                if (dist < e.width * 0.5f + WalkW + 3f) return false;
+                if (dist < (e.plan != null ? PlannedEdge(e, e.SideOf(seg, m) > 0 ? -1 : 1, e.s[seg] + Mathf.Sqrt(l2) * u) : e.width * 0.5f) + WalkW + 3f) return false;
                 if (fix && !e.tunnel && dist < 30f)
                 {
                     float sAt = Mathf.Clamp(e.s[seg] + Mathf.Sqrt(l2) * u, 0f, e.length);

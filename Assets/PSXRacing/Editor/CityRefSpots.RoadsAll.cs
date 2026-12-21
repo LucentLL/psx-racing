@@ -33,7 +33,7 @@ namespace PSXRacing.EditorTools
             string dir = RaEnv("PSX_RA_DIR", "ra"), tag = RaEnv("PSX_RA_TAG", "RUN"), phases = RaEnv("PSX_RA_PHASES", "stats,identity,linegate,census,shots");
             Directory.CreateDirectory(dir); int code = 0; var clock = System.Diagnostics.Stopwatch.StartNew();
             string root = Directory.GetParent(Application.dataPath).FullName;
-            Debug.Log($"[ROADSALL] {tag}: LINEFIX {CityMeshes.LineFixOn}, SURVEYLANES {CityMeshes.SurveyLanesOn}, SURVEYPATCH {CityMeshes.SurveyPatchOn}, SURVEYLOTS {CityMeshes.SurveyLotsOn}, PATCHLANES {CityMeshes.PatchLanesOn}, SURVEYWALKS {CityMeshes.SurveyWalksOn}; phases {phases}");
+            Debug.Log($"[ROADSALL] {tag}: LINEFIX {CityMeshes.LineFixOn}, SURVEYLANES {CityMeshes.SurveyLanesOn}, SURVEYPATCH {CityMeshes.SurveyPatchOn}, SURVEYLOTS {CityMeshes.SurveyLotsOn}, SURVEYWALKS {CityMeshes.SurveyWalksOn}; phases {phases}");
             void Phase(string name, Action a)
             {
                 if (!phases.Split(',').Contains(name)) return;

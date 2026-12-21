@@ -4,42 +4,48 @@ using UnityEngine;
 namespace PSXRacing.City
 {
     // ======================================================================
-    //  SURVEY LANES (LANES-1, 2026-12-21; the owner judges a road against the real road: at his fork n1403 West Sugar
+    //  SURVEY LANES (LANES-1..4, 2026-12-21; the owner judges a road against the real road: at his fork n1403 West Sugar
     //  Creek was drawn 11.6 m wide with a third lane where the county's survey and the aerial have 6.8 m and two lanes;
     //  class 2-3 streets elsewhere are drawn metres narrower than surveyed). PSX_CITY_SURVEYLANES=1 (baked into tiles:
     //  an env switch only; default OFF).
     //
-    //  Reads ONLY the game's LANE PLAN, Resources/charlotte_laneplan.bytes ("PLNP" v1, tools/city/lane_plan.py, staged by
+    //  Reads ONLY the game's LANE PLAN, Resources/charlotte_laneplan.bytes ("PLNP" v2, tools/city/lane_plan.py, staged by
     //  tools/county-pavement.ps1 -LanePlan; gitignored, never committed; no county geometry: the plan holds the game's own
     //  decisions per map edge and 10 m). Plan missing = today's roads. Bake and run time read the same plan, so the
     //  ribbon, the lanes, the paint, traffic, the AI line and the signals' stop lines all agree.
     //    1. LANES (at parse, before the line model starts): an edge the plan drops a lane on takes the smaller profile
     //       (never more lanes than the surveyed width holds at a real lane; the centre turn lane goes first; a lane is
-    //       added only where an untagged-width street's survey holds a standard cross-section, LANES-2), its line set the profile's own split, its offset 0; its TAPR records go (they were written
-    //       for the old count). The line model's joins then taper the lane drop where it meets a wider arm.
-    //    2. CENTRE (after the measures' feed): a lateral SHIFT ease (the whole lane band and its paint) puts the lanes on
-    //       the surveyed pavement's centre; 0 at every junction node, no faster than 1 in 20.
-    //    3. PAVEMENT EDGE (then): a pavement-only MEASURE ease per side takes the kerb line to the planned edge (narrower
-    //       or wider), never inside the lane band; the plan eases it no faster than 1 in 15 along the chain.
+    //       added only where an untagged-width street's survey holds a standard cross-section, LANES-2), its line set the
+    //       profile's own split, its offset 0; its TAPR records go (they were written for the old count).
+    //    2. THE PLANNED PAVEMENT (LANES-4, right after LineModel.Init): every planned edge gets its EdgePlan - where its two
+    //       pavement edges and its lanes lie, along its length - BEFORE anything reads a width. It is the one place the road's
+    //       edge comes from: CityMap.Edge.HalfMax / PaveHalf (clearances) and ArmExt / ArmReach (the junction trims, the curb
+    //       returns, the clusters) answer from it, and
+    //    3. the line model's eases (in LineModel.BuildEases, before the gores, the through alignment, the merge zones, the
+    //       aprons and the pockets) carry the same edges, so LineModel.Extents - the ribbon, the fan's corners, the curb, the
+    //       walk, the gutter, the lots - returns them too. LANES-1..3 fed the plan LAST and held it to the rule's edges near
+    //       every junction, because the trims had been laid from the rule: the kerbs then necked in and out at each junction,
+    //       and at a short edge's joint one piece ended on the rule's edge and the next began on the plan's (a kerb up to
+    //       2.6 m inside the lanes). With the junctions laid from the plan nothing is held.
     // ======================================================================
     public static partial class CityMeshes
     {
         public static bool SurveyLanesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYLANES") == "1";
-        public static int SlTwoSided, SlDropped, SlGained, SlSkipped, SlShifted, SlSides, SlFloored; public static double SlMs;
+        public static int SlTwoSided, SlDropped, SlGained, SlSkipped, SlShifted, SlSides, SlFloored, SlPlanned; public static double SlMs;
 
         static byte[] slFrom, slTo; static float[] slS0; static int[] slN, slOff;
         static short[] slL, slR, slSh;
         static int slEdges = -1; static bool slTried;
-        const float SlShortM = 60f, SlHoldMaxM = 20f, SlRampM = 7f, SlJunctionHoldM = 3f, SlJunctionSlope = 1f / 15f, SlMinShoulder = 0.15f, SlStep = 10f, SlMaxWiden = 6f, SlDs = 2f;   // the profiles' step: 2 m (the plan's eases are 1 in 15 and flatter)
+        const float SlMinShoulder = 0.15f, SlStep = 10f, SlMaxWiden = 6f, SlDs = 2f;   // the profiles' step: 2 m (the plan's eases are 1 in 15 and flatter)
         const short SlUnknown = short.MinValue;
 
         /// <summary>(ROADSALL) the tag of the plan's own eases on an edge (LineModel.PlanPart reads them back).</summary>
         public static long SurveyLaneTag(int edge) => -(9000000L + edge);
 
-        static byte[] slKeepEdge;
-        const float SlParkingM = 1.0f;
-        /// <summary>(LANES-2) bit 1 / 2: the plan widens the left / right side into a parking or bike lane: keep its edge line.</summary>
-        public static int SurveyKeepEdge(CityMap.Edge e) => SurveyLanesOn && slKeepEdge != null && e.index < slKeepEdge.Length ? slKeepEdge[e.index] : 0;
+        static byte[] slKeep;
+        /// <summary>(LANES-2) bit 1 / 2: the plan widens the left / right side into a parking or bike lane: keep its edge line.
+        /// (LANES-4) decided per road between junctions in the plan, so a line never starts or stops at a plain joint.</summary>
+        public static int SurveyKeepEdge(CityMap.Edge e) => SurveyLanesOn && slKeep != null && e.index < slKeep.Length ? slKeep[e.index] : 0;
 
         static bool LanePlanLoaded(CityMap map)
         {
@@ -52,14 +58,14 @@ namespace PSXRacing.City
             {
                 using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(ta.bytes)))
                 {
-                    if (new string(r.ReadChars(4)) != "PLNP" || r.ReadInt32() != 1) throw new System.Exception("not PLNP v1");
+                    if (new string(r.ReadChars(4)) != "PLNP" || r.ReadInt32() != 2) throw new System.Exception("not PLNP v2");
                     int ne = r.ReadInt32();
-                    slFrom = new byte[ne]; slTo = new byte[ne]; slS0 = new float[ne]; slN = new int[ne]; slOff = new int[ne];
+                    slFrom = new byte[ne]; slTo = new byte[ne]; slKeep = new byte[ne]; slS0 = new float[ne]; slN = new int[ne]; slOff = new int[ne];
                     var L = new List<short>(1 << 18); var R = new List<short>(1 << 18); var S = new List<short>(1 << 18);
                     for (int e = 0; e < ne; e++)
                     {
                         slFrom[e] = r.ReadByte(); slTo[e] = r.ReadByte(); byte fl = r.ReadByte();
-                        slN[e] = -1; slOff[e] = L.Count;
+                        slN[e] = -1; slOff[e] = L.Count; slKeep[e] = (byte)((fl >> 1) & 3);
                         if ((fl & 1) == 0) continue;
                         slN[e] = r.ReadUInt16(); slS0[e] = r.ReadSingle();
                         for (int k = 0; k < slN[e] + 2; k++) { L.Add(r.ReadInt16()); R.Add(r.ReadInt16()); S.Add(r.ReadInt16()); }
@@ -79,7 +85,6 @@ namespace PSXRacing.City
         {
             SlDropped = SlGained = SlSkipped = SlTwoSided = 0;
             if (!SurveyLanesOn || map == null || map.edges == null || !LanePlanLoaded(map)) return;
-            RaPreload();   // (ROADSALL) which junctions a survey patch owns is asked before the trims are done
             HashSet<int> changed = null;
             foreach (var e in map.edges)
             {
@@ -157,120 +162,141 @@ namespace PSXRacing.City
             return v[o + n + 1] * 0.01f;
         }
 
-        /// <summary>(2) + (3) After the measures' feed (the extents the plan's edges are measured from are final).</summary>
-        static readonly int SlDebugEdge = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_LN_DEBUGEDGE"), out int dbe) ? dbe : -1;
-        static float NodeHold(CityMap map, Trims trims, int node)
+        /// <summary>(LANES-4) THE PLANNED PAVEMENT of one edge, sampled every SlDs metres from its A end (the last sample
+        /// extrapolated so that the value AT the far end is exact: the next piece of the road starts there).</summary>
+        public sealed class EdgePlan
         {
-            if (map.nodeEdges[node].Count < 3) return 0f;
-            float h = 0f;
-            if (trims != null && trims.atA != null)
-                foreach (int oi in map.nodeEdges[node])
-                {
-                    var o = map.edges[oi];
-                    if (o.a == node && oi < trims.atA.Length) h = Mathf.Max(h, trims.atA[oi]);
-                    if (o.b == node && oi < trims.atB.Length) h = Mathf.Max(h, trims.atB[oi]);
-                }
-            return Mathf.Min(SlHoldMaxM, h + SlJunctionHoldM);
+            /// <summary>The pavement's edges off the OSM line (p: plus, left of a->b; m: minus, right) and the lanes' shift
+            /// (+ left) off the line model's own place. Never inside the lanes.</summary>
+            public float[] p, m, sh;
+            /// <summary>The survey's own edges (NaN: that side is not surveyed; the rule's edge rides the shift).</summary>
+            public float[] tp, tm;
+            public float len, max;
+            public static float At(float[] v, float s, float len)
+            {
+                float x = Mathf.Clamp(s, 0f, len) / SlDs; int i = Mathf.Min((int)x, v.Length - 1);
+                return i >= v.Length - 1 ? v[v.Length - 1] : v[i] + (v[i + 1] - v[i]) * (x - i);
+            }
+            public float P(float s) => At(p, s, len);
+            public float M(float s) => At(m, s, len);
+            /// <summary>The planned edge on a side (+1 plus / left of a->b, -1 minus / right) at an end of the edge.</summary>
+            public float AtEnd(bool endA, bool plus) => plus ? (endA ? p[0] : P(len)) : (endA ? m[0] : M(len));
         }
 
-        static void SurveyLanesFeed(CityMap map, Trims trims)
+        /// <summary>THE PLANNED EDGE at (edge, side, arc): metres off the OSM line on side +1 (left of a->b) or -1 (right);
+        /// the rule's own where the plan has none. What a builder that runs before the line model's eases asks.</summary>
+        public static float PlannedEdge(CityMap.Edge e, int side, float s) =>
+            e.plan != null ? (side > 0 ? e.plan.P(s) : e.plan.M(s))
+            : e.lmPlus == 0f && e.lmMinus == 0f ? e.width * 0.5f : side > 0 ? e.lmPlus : e.lmMinus;
+
+        /// <summary>How far an arm's pavement reaches off its OSM line at a node, on whichever side is further.</summary>
+        static float ArmReach(CityMap.Edge e, int node) =>
+            e.plan != null ? Mathf.Max(e.plan.AtEnd(e.a == node, true), e.plan.AtEnd(e.a == node, false)) : e.HalfMax;
+
+        static void SlEnd(float[] v, float len)
         {
-            SlShifted = SlSides = SlFloored = 0; slKeepEdge = null;
-            if (!SurveyLanesOn || slEdges != map.edges.Length) return;
-            RaPatchNodes(map, trims);   // (ROADSALL) no hold where the junction is the surveyed pavement
-            var clock = System.Diagnostics.Stopwatch.StartNew();
+            // the last sample stands past the edge's end: carry the last piece's slope on, so the value at the end is exact
+            int k = v.Length - 1; if (k < 1) return;
+            float back = len - (k - 1) * SlDs;
+            if (back > 0.05f) v[k] = v[k - 1] + (v[k] - v[k - 1]) * (SlDs / back);
+        }
+
+        /// <summary>(2) Called once by the map's loader, after LineModel.Init and before anything reads a width.</summary>
+        public static void SurveyPlanEdges(CityMap map)
+        {
+            SlPlanned = 0;
+            foreach (var e in map.edges) e.plan = null;
+            if (!SurveyLanesOn || !LanePlanLoaded(map)) return;
             foreach (var e in map.edges)
             {
                 int ei = e.index;
-                if (slN[ei] < 0 || e.a == e.b || e.length < 1f) continue;
-                int m = Mathf.CeilToInt(e.length / SlDs) + 1;
-                long tag = SurveyLaneTag(ei);
-                var add = new List<LineModel.Ease>(3);
-                // (2) the centre: the lane band's shift
-                var sh = new float[m]; bool anySh = false;
-                bool jA0 = map.nodeEdges[e.a].Count >= 3, jB0 = map.nodeEdges[e.b].Count >= 3, jctA = jA0, jctB = jB0;
-                if (RaPatched(e.a)) jA0 = false; if (RaPatched(e.b)) jB0 = false;   // (ROADSALL)
-                // (LANES-2) held to the rule's edges over the junction's own trim (its slab and outline) and SlJunctionHoldM more
-                // (LANES-3) the hold covers the junction's own trim (at most SlHoldMaxM), then the plan comes in linearly by SlRampEndM
-                // (never past a third of a short edge): never a whole edge
-                // (LANES-3, the fault census) the hold covers the whole junction: the largest trim of ANY arm at that node (its
-                // corner returns meet this arm's edge out there) and SlJunctionHoldM more, at most SlHoldMaxM; then the plan comes
-                // in linearly over SlRampM (at most to the middle of a short edge)
-                float HoldA = NodeHold(map, trims, e.a), HoldB = NodeHold(map, trims, e.b);
-                float RampA = Mathf.Max(HoldA + 0.5f, Mathf.Min(HoldA + SlRampM, e.length * 0.5f)), RampB = Mathf.Max(HoldB + 0.5f, Mathf.Min(HoldB + SlRampM, e.length * 0.5f));
-                if (ei == SlDebugEdge) Debug.Log($"[SurveyLanes] e{ei}: hold A {HoldA:0.0} ramp {RampA:0.0}, hold B {HoldB:0.0} ramp {RampB:0.0}, length {e.length:0.0}");
-                // (LANES-3, the line gate) out of the hold the plan comes in no faster than the MUTCD taper of the road's speed; a SHORT
-                // link between two junctions (under SlShortM) takes the plan end to end: its junctions are laid from it (n1403's e7716)
-                bool shortLink = jctA && jctB && e.length < SlShortM; float rate = Mathf.Max(15f, LineModel.ShiftRateOf(e));
-                float Cap(float s) => shortLink ? float.MaxValue : Mathf.Min(jA0 ? Mathf.Max(0f, s - HoldA) / rate : float.MaxValue, jB0 ? Mathf.Max(0f, e.length - s - HoldB) / rate : float.MaxValue);
-                for (int i = 0; i < m; i++)
-                {
-                    float s = Mathf.Min(i * SlDs, e.length); sh[i] = SlAt(slSh, ei, s, e.length);
-                    // (LANES-2, the fault census) none inside a junction's trim zone: held 0 for SlJunctionHoldM, then 1 in 20
-                    { float c = Cap(s); sh[i] = Mathf.Clamp(sh[i], -c, c); }
-                    anySh |= Mathf.Abs(sh[i]) > 0.005f;
-                }
-                if (anySh)
-                {
-                    add.Add(new LineModel.Ease { shift = true, side = 1, fromA = true, dw = 1f, len = e.length + 1f, d0 = 0f, prof = sh, profD0 = 0f, profDs = SlDs, tag = tag });
-                    var ez0 = e.lmEase; var all0 = new List<LineModel.Ease>((ez0?.Length ?? 0) + 1);
-                    if (ez0 != null) all0.AddRange(ez0);
-                    all0.AddRange(add); e.lmEase = all0.ToArray(); add.Clear();
-                    SlShifted++;
-                }
-                // (3) the pavement edge per side, pavement only, never inside the lane band (the extents read once per sample)
-                bool knL = slL[slOff[ei]] != SlUnknown, knR = slR[slOff[ei]] != SlUnknown;
-                if (!knL && !knR) goto done;
-                var cMa = new float[m]; var cPa = new float[m]; var lMa = new float[m]; var lPa = new float[m];
-                for (int i = 0; i < m; i++)
+                if (slN[ei] < 0 || e.a == e.b || e.length < 1f || (e.lmPlus == 0f && e.lmMinus == 0f)) continue;
+                int n = Mathf.CeilToInt(e.length / SlDs) + 1;
+                var pl = new EdgePlan { len = e.length, p = new float[n], m = new float[n], sh = new float[n], tp = new float[n], tm = new float[n] };
+                float lanesP = e.lmPlus - e.shl, lanesM = e.lmMinus - e.shr;   // the lanes' outer edges, unshifted
+                for (int i = 0; i < n; i++)
                 {
                     float s = Mathf.Min(i * SlDs, e.length);
-                    LineModel.Extents(e, s, out cMa[i], out cPa[i]);
-                    LineModel.ExtentsBefore(e, s, out lMa[i], out lPa[i]);   // the lanes' frame: lanes + shoulders
+                    float sh = SlAt(slSh, ei, s, e.length) - e.lmOff;   // the plan holds the lanes' centre off the OSM line
+                    if (Mathf.Abs(sh) < 0.02f) sh = 0f;
+                    float tP = SlAt(slL, ei, s, e.length), tM = SlAt(slR, ei, s, e.length);
+                    pl.sh[i] = sh; pl.tp[i] = tP; pl.tm[i] = tM;
+                    pl.p[i] = float.IsNaN(tP) ? e.lmPlus + sh : Mathf.Clamp(tP, lanesP + sh + SlMinShoulder, e.lmPlus + sh + SlMaxWiden);
+                    pl.m[i] = float.IsNaN(tM) ? e.lmMinus - sh : Mathf.Clamp(tM, lanesM - sh + SlMinShoulder, e.lmMinus - sh + SlMaxWiden);
+                    pl.max = Mathf.Max(pl.max, Mathf.Max(pl.p[i], pl.m[i]));
                 }
-                bool jA = map.nodeEdges[e.a].Count >= 3, jB = map.nodeEdges[e.b].Count >= 3;
-                for (int side = 0; side < 2; side++)
-                {
-                    var tv = side == 0 ? slL : slR;
-                    if (tv[slOff[ei]] == SlUnknown) continue;
-                    var prof = new float[m]; bool any = false;
-                    for (int i = 0; i < m; i++)
+                SlEnd(pl.p, e.length); SlEnd(pl.m, e.length); SlEnd(pl.sh, e.length); SlEnd(pl.tp, e.length); SlEnd(pl.tm, e.length);
+                e.plan = pl; SlPlanned++;
+            }
+            Debug.Log($"[SurveyLanes] planned pavement: {SlPlanned} edges (their trims, corners, kerbs and clearances read the plan)");
+        }
+
+        static void SlAdd(CityMap.Edge e, in LineModel.Ease z)
+        {
+            var ez = e.lmEase; int n = ez?.Length ?? 0; var all = new LineModel.Ease[n + 1];
+            if (n > 0) System.Array.Copy(ez, all, n);
+            all[n] = z; e.lmEase = all;
+        }
+
+        /// <summary>(3) Called by LineModel.BuildEases once its own tapers are on the edges and before the gores, the through
+        /// alignment, the merge zones, the aprons and the pockets: the plan's edges and lanes as profile eases, so that
+        /// LineModel.Extents returns the plan. Where the line model itself moves the lanes sideways (a carriageway leaving
+        /// its undivided road at a split, a re-anchored run) the plan's steady edges do not apply: the rule's stay there.</summary>
+        public static void SurveyLanesFeed(CityMap map)
+        {
+            SlShifted = SlSides = SlFloored = 0;
+            if (!SurveyLanesOn || slEdges != map.edges.Length) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            foreach (var e in map.edges)
+            {
+                var pl = e.plan; if (pl == null) continue;
+                int n = pl.p.Length; long tag = SurveyLaneTag(e.index);
+                bool ruled = e.lmEase != null;   // the line model has tapers of its own here
+                // how much of the plan applies at each sample: none where the line model's own shift is half a metre or more
+                float[] w = null;
+                if (ruled)
+                    for (int i = 0; i < n; i++)
                     {
-                        float s = Mathf.Min(i * SlDs, e.length);
-                        float target = SlAt(tv, ei, s, e.length);
-                        if (float.IsNaN(target)) { prof[i] = 0f; continue; }
-                        float cM = cMa[i], cP = cPa[i], lM = lMa[i], lP = lPa[i];
-                        float cur = side == 0 ? cP : cM, band = side == 0 ? lP - e.shl : lM - e.shr;
-                        float w = target - cur, floor = band + SlMinShoulder - cur;   // the edge line (0 - 0.12 m inside the lane) keeps pavement beside it
-                        // (LANES-2, the fault census) at a junction node (3+ arms) the kerb line eases back to the rule's edge,
-                        // no faster than 1 in 15: the junction's slab, outline and paint were laid from those edges (the trims)
-                        {
-                            // (LANES-3, the line gate) the EDGE's whole move off the rule's edge (shift and widen together) is held to the
-                            // taper, not each part: the two summed made a 1 in 10 edge out of two 1 in 20 eases
-                            float shHere = anySh ? sh[i] : 0f, ruleE = side == 0 ? cur - shHere : cur + shHere;
-                            float c = Cap(s), D = Mathf.Clamp(target - ruleE, -c, c);
-                            w = ruleE + D - cur;
-                        }
-                        if (w < floor) { w = floor; SlFloored++; }
-                        prof[i] = Mathf.Min(w, SlMaxWiden);
-                        any |= Mathf.Abs(prof[i]) > 0.005f;
+                        float rs = Mathf.Abs(LineModel.ShiftAt(e, Mathf.Min(i * SlDs, e.length)));
+                        if (rs <= 0.1f) continue;
+                        if (w == null) { w = new float[n]; for (int k = 0; k < n; k++) w[k] = 1f; }
+                        w[i] = Mathf.Clamp01(1f - (rs - 0.1f) / 0.4f);
                     }
-                    if (!any) continue;
-                    // (LANES-2) a side the plan widens 1 m or more past the profile's own shoulder over most of the edge is a
-                    // parking / bike lane: its edge line stays (CurbNoEdgeLines), at the lane, even beside a curb
-                    { var srt = (float[])prof.Clone(); System.Array.Sort(srt); if (srt[srt.Length / 2] >= SlParkingM) (slKeepEdge ??= new byte[map.edges.Length])[ei] |= (byte)(side == 0 ? 1 : 2); }
-                    add.Add(new LineModel.Ease { widen = true, measure = true, side = (sbyte)(side == 0 ? 1 : -1), fromA = true, dw = 1f, len = e.length + 1f, d0 = 0f, prof = prof, profD0 = 0f, profDs = SlDs, tag = tag });
-                    SlSides++;
+                var sh = pl.sh; bool anySh = false;
+                if (w != null) { sh = new float[n]; for (int i = 0; i < n; i++) sh[i] = pl.sh[i] * w[i]; }
+                for (int i = 0; i < n && !anySh; i++) anySh = Mathf.Abs(sh[i]) > 0.005f;
+                if (anySh)
+                {
+                    SlAdd(e, new LineModel.Ease { shift = true, side = 1, fromA = true, dw = 1f, len = e.length + 1f, d0 = 0f, prof = sh, profD0 = 0f, profDs = SlDs, tag = tag });
+                    SlShifted++;
                 }
-            done:
-                if (add.Count == 0) continue;
-                var ez = e.lmEase; var all = new List<LineModel.Ease>((ez?.Length ?? 0) + add.Count);
-                if (ez != null) all.AddRange(ez);
-                all.AddRange(add);
-                e.lmEase = all.ToArray();
+                // the pavement edge per side, pavement only, never inside the lanes (the extents read once per sample)
+                float[] wp = new float[n], wm = new float[n]; bool anyP = false, anyM = false;
+                for (int i = 0; i < n; i++)
+                {
+                    float s = Mathf.Min(i * SlDs, e.length), cM, cP, lM, lP, k = w != null ? w[i] : 1f;
+                    LineModel.Extents(e, s, out cM, out cP);
+                    if (ruled) LineModel.ExtentsBefore(e, s, out lM, out lP);   // the lanes' frame: lanes + shoulders, their tapers in
+                    else { lM = cM; lP = cP; }
+                    float tP = i == n - 1 ? SlAt(slL, e.index, s, e.length) : pl.tp[i], tM = i == n - 1 ? SlAt(slR, e.index, s, e.length) : pl.tm[i];
+                    if (!float.IsNaN(tP))
+                    {
+                        float floor = lP - e.shl + SlMinShoulder, want = Mathf.Lerp(cP, Mathf.Min(tP, cP + SlMaxWiden), k);
+                        if (want < floor) { want = floor; SlFloored++; }
+                        wp[i] = want - cP; anyP |= Mathf.Abs(wp[i]) > 0.005f;
+                    }
+                    if (!float.IsNaN(tM))
+                    {
+                        float floor = lM - e.shr + SlMinShoulder, want = Mathf.Lerp(cM, Mathf.Min(tM, cM + SlMaxWiden), k);
+                        if (want < floor) { want = floor; SlFloored++; }
+                        wm[i] = want - cM; anyM |= Mathf.Abs(wm[i]) > 0.005f;
+                    }
+                }
+                if (anyP) { SlEnd(wp, e.length); SlAdd(e, new LineModel.Ease { widen = true, measure = true, side = 1, fromA = true, dw = 1f, len = e.length + 1f, d0 = 0f, prof = wp, profD0 = 0f, profDs = SlDs, tag = tag }); SlSides++; }
+                if (anyM) { SlEnd(wm, e.length); SlAdd(e, new LineModel.Ease { widen = true, measure = true, side = -1, fromA = true, dw = 1f, len = e.length + 1f, d0 = 0f, prof = wm, profD0 = 0f, profDs = SlDs, tag = tag }); SlSides++; }
             }
             SlMs = clock.Elapsed.TotalMilliseconds;
-            Debug.Log($"[SurveyLanes] PSX_CITY_SURVEYLANES: {SlDropped} edges with a lane dropped, {SlShifted} edges' lanes centred on the survey, {SlSides} sides' kerb line to the survey ({SlFloored * SlDs:0} metres held at the lane band) in {SlMs:0} ms");
+            Debug.Log($"[SurveyLanes] PSX_CITY_SURVEYLANES: {SlDropped} edges with their lane count changed, {SlShifted} edges' lanes centred on the survey, {SlSides} sides' kerb line to the survey ({SlFloored * SlDs:0} metres held at the lane band) in {SlMs:0} ms");
         }
     }
 }
