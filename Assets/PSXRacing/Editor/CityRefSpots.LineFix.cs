@@ -68,8 +68,8 @@ namespace PSXRacing.EditorTools
             bool on0 = CityMeshes.LineFixOn, w0 = CityMeshes.lineFixWeldEnv, l0 = CityMeshes.lineFixLapsEnv, e0 = CityMeshes.lineFixEdgeEnv, n0 = CityMeshes.lineFixEndsEnv;
             var variants = new (string n, bool on, bool weld, bool laps, bool edge, bool ends)[]
             {
-                ("OLD", false, true, true, true, true), ("NEW", true, true, true, true, true), ("NOENDS", true, true, true, true, false),
-                ("NOEDGE", true, true, true, false, true), ("LAPS", true, true, false, true, true), ("NOWELD", true, false, true, true, true),
+                ("OLD", false, true, true, true, true), ("LAPS", true, true, false, true, true),
+                ("LAPS_NOENDS", true, true, false, true, false), ("LAPS_NOEDGE", true, true, false, false, true),
             };
             try
             {
