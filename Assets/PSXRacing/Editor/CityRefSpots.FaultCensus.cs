@@ -808,8 +808,9 @@ namespace PSXRacing.EditorTools
                 int tzMin = int.MaxValue; foreach (var p in places) tzMin = Mathf.Min(tzMin, Mathf.FloorToInt(p.p.y / T));
                 if (part != null)
                 {
-                    var q = part.Split('/'); int k = int.Parse(q[0], inv), n = int.Parse(q[1], inv);
-                    places.RemoveAll(p => ((Mathf.FloorToInt(p.p.y / T) - tzMin) / 4) % n != k);
+                    // (ROADS-1B) k may be a list: "1,2,3/4" = three parts in one run
+                    var q = part.Split('/'); int n = int.Parse(q[1], inv); var ks = new HashSet<int>(q[0].Split(',').Select(s => int.Parse(s, inv)));
+                    places.RemoveAll(p => !ks.Contains(((Mathf.FloorToInt(p.p.y / T) - tzMin) / 4) % n));
                 }
                 string only = FcEnv("PSX_FC_ONLY");
                 if (only != null)
