@@ -29,6 +29,13 @@ namespace PSXRacing.City
         /// no paint, no height moves (beyond the weld's 0.5 mm / 5 mm tolerance). PSX_CITY_LINEFIX_WELD=0: not this part.</summary>
         public static bool LineFixWeldOn => LineFixOn && lineFixWeldEnv;
         static readonly bool lineFixWeldEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_WELD") != "0";
+        /// <summary>3. OVERLAPS (census class b): every column span reached 2 mm past both of its sections and every cut dash
+        /// 2 mm under the strips beside it (ColumnOverlapM), so a T-vertex could not open a crack: two sheets lying over each
+        /// other in a 4 mm band at every span end of a marked road, both tiles' at a tile border (the census read b at 42 %
+        /// of tile borders, 63 % of joints). With the weld closing the T-vertices the laps go: every piece ends ON its
+        /// section and its neighbour's edge. Paint moves 2 mm at most, along the road. PSX_CITY_LINEFIX_LAPS=1 keeps them.</summary>
+        public static bool LineFixLapsOff => LineFixWeldOn && lineFixLapsEnv;
+        static readonly bool lineFixLapsEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX_LAPS") != "1";
         /// <summary>Pavement bands re-mapped clear of paint since the editor started (tools).</summary>
         public static long LineFixBands;
 

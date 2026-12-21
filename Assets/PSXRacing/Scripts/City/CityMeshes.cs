@@ -4650,7 +4650,7 @@ namespace PSXRacing.City
             LfBand(lo, hi, tw, ref uL, ref uR);   // (LINEFIX)
         }
 
-        const float ColumnOverlapM = 0.002f;
+        static float ColumnOverlapM => LineFixLapsOff ? 0f : 0.002f;   // (LINEFIX-1221: no lap; the weld closes the seams, CityMeshes.LineFix.cs)
 
         /// <summary>One strip of a span between two laterals on each section.</summary>
         static void Strip(Bucket bk, in Section A, in Section B, float lLA, float lRA, float lLB, float lRB,
