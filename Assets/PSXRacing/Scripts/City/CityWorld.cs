@@ -1800,9 +1800,15 @@ namespace PSXRacing.City
             if (tm.water != null)
             {
                 var g = Child(root, "Water", 0);
+                // (water-1221, LAB "cityflow") the creeks and rivers given depth and flow (no bake: from the mesh's own uv)
+                if (WaterBodies.CityFlow && WaterLook.On && Application.isPlaying && tm.water.isReadable) WaterBodies.CityWaterContract(tm.water);   // (HD only: the classic water would foam every bank)
                 Render(g, tm.water, new[] { CityMeshes.Slot.Water }, matFor);
                 SunShadows.Exclude(g);
                 meshes.Add(tm.water);
+                // (water-1221) the same water physics as the stages: the tile's water as a surface grid (2 m cells; the
+                // creeks are 3-8 m wide), from the mesh it draws (kept readable)
+                if (Application.isPlaying && tm.water.isReadable)   // (always: under 1 ms a tile, and the LAB row can switch live)
+                    g.AddComponent<WaterSurface>().Build(tm.water, g.transform.localToWorldMatrix, 2f);
             }
             if (tm.banks != null)
             {
@@ -2342,7 +2348,7 @@ namespace PSXRacing.City
             if (table != null && i < table.Length && table[i] != null)
             {
                 // (snow 12-21) the roofs carry snow in the snow dress (SnowHD, LAB "snowhd")
-                if (slot == CityMeshes.Slot.RoofTiles || slot == CityMeshes.Slot.RoofFlat) SnowHD.MarkRoof(table[i]);
+                if (slot == CityMeshes.Slot.RoofTiles || slot == CityMeshes.Slot.RoofFlat || slot == CityMeshes.Slot.HouseShingle) SnowHD.MarkRoof(table[i]);   // (INTEG-4) and SMALL BUILDINGS 2's shingle roofs
                 return SeasonDress.Substitute(table[i]);
             }
             // a kit built before the sidewalks: they wear the pavement concrete
@@ -2355,6 +2361,9 @@ namespace PSXRacing.City
             if (slot == CityMeshes.Slot.MedianBed) return MatFor(CityMeshes.Slot.Ground);
             // ...and one built before the Uptown street dress: the pavers wear the walk's slab
             if (slot == CityMeshes.Slot.WalkPaver) return MatFor(CityMeshes.Slot.Sidewalk);
+            // ...and one built before SMALL BUILDINGS 2: the house detail wears the siding
+            if (slot == CityMeshes.Slot.HouseDetail) return MatFor(CityMeshes.Slot.FacadeHouse);
+            if (slot == CityMeshes.Slot.HouseShingle) return MatFor(CityMeshes.Slot.RoofTiles);
             // ...and one built before the seven-lane street: it wears the six-lane street's surface
             if (i >= (int)CityMeshes.Slot.RoadXFirst && CityMeshes.RoadSlot(i, out int xp, out int xs) && xp == RoadProfiles.Tw7)
                 return MatFor(CityMeshes.SlotOf(4, (CityMeshes.Surface)xs));

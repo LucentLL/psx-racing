@@ -912,7 +912,7 @@ namespace PSXRacing
             }
             if (dropInc != null && now > dropUntil) dropInc = null;
             // WATER: the car's origin half a metre under the drawn sea
-            if (!waterDone && stuck != null && car.transform.position.y < stuck.SeaY - DamageModel.SeaDepthM)
+            if (!waterDone && stuck != null && stuck.UnderWater(DamageModel.SeaDepthM))   // (water-1221) any drawn water
             {
                 waterDone = true;
                 BankWater(Running(), now);

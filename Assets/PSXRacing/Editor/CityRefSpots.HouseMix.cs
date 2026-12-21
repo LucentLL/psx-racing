@@ -160,11 +160,12 @@ namespace PSXRacing.EditorTools
                     finally { foreach (var r in hidden) if (r != null) r.enabled = true; foreach (var b in hiddenB) if (b != null) b.enabled = true; hiddenB.Clear(); }
                     world.DropAll();
                 }
+                shots += Sb2ChurchShots(cam, sun, world, map, closeTiers, tag, log);   // SMALL BUILDINGS 2 (PSX_HM_CHURCH)
                 log.Append($"{shots} frames\nHOUSE MIX SHOTS OK\n");
             }
             catch (System.Exception ex) { log.Append("HOUSE MIX SHOTS FAILED: " + ex + "\n"); code = 1; }
             finally { File.WriteAllText(Path.Combine(dir, $"hm_log_{tag}.txt"), log.ToString()); Debug.Log("[HouseMix]\n" + log); }
-            if (Application.isBatchMode) EditorApplication.Exit(code);
+            if (Application.isBatchMode && System.Environment.GetEnvironmentVariable("PSX_HM_NOEXIT") != "1") EditorApplication.Exit(code);
         }
 
         static int HmShoot(Camera cam, Light sun, string file, List<(string name, Vector3 eye, Quaternion r)> poses, string[] hours, string[] tiers, string tag, StringBuilder log)

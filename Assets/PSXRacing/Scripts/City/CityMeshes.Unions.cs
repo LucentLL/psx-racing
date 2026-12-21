@@ -1552,7 +1552,7 @@ namespace PSXRacing.City
             var bk = buckets[(int)RoadSlot(e, deck)];
             var lay = LineModel.LayoutOf(e.profile);
             float tw = lay.texW;
-            float gA = (lay.x0.Length > 0 ? lay.x0[0] - 0.25f : tw - 0.25f) / tw, gB = 0.25f / tw;   // the paint-free shoulder texels
+            float gA = (lay.x0.Length > 0 ? lay.x0[0] - 0.25f : tw - 0.25f) / tw, gB = 0.25f / tw; LfBand(0, (lay.x0.Length > 0 ? lay.x0[0] : (int)tw) - 1, tw, ref gA, ref gB);   // (LINEFIX)   // the paint-free shoulder texels
             var con = buckets[(int)Slot.Concrete];
             float dk = CityElevation.DeckThick;
             // a median shorter than MinMedianRunM, closed at both ends, is a
@@ -1891,7 +1891,7 @@ namespace PSXRacing.City
                 Vector3 ea = new Vector3(ta.x, ba.y, ta.z) + bat, eb = new Vector3(tb.x, bb.y, tb.z) + bat;
                 var lay = LineModel.LayoutOf(e.profile);
                 float tw = lay.texW;
-                float gA = (lay.x0.Length > 0 ? lay.x0[0] - 0.25f : tw - 0.25f) / tw, gB = 0.25f / tw;
+                float gA = (lay.x0.Length > 0 ? lay.x0[0] - 0.25f : tw - 0.25f) / tw, gB = 0.25f / tw; LfBand(0, (lay.x0.Length > 0 ? lay.x0[0] : (int)tw) - 1, tw, ref gA, ref gB);   // (LINEFIX)
                 var bk = buckets[(int)RoadSlot(e, false)];
                 bk.Up(ta, ea, eb, tb, new Vector2(gA, v), new Vector2(gA, v + 0.01f), new Vector2(gB, v + 0.01f), new Vector2(gB, v));
                 bk.Up(ba, ea, ta, ta, new Vector2(gA, v), new Vector2(gA, v + 0.01f), new Vector2(gA, v), new Vector2(gA, v));

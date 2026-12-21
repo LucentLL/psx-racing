@@ -1461,6 +1461,9 @@ namespace PSXRacing.City
             // its far line is a flush concrete cut (the median's grass and island begin behind it)
             float dotCut = corners != null ? Mathf.Max(CitySignals.DotCrosswalkReach(A, n), CitySignals.DotCrosswalkReach(B, n)) : 0f;
             if (dotCut > 0f) CitySignals.DotNoseCuts++;
+            // DOT-3 item 3 (PSX_CITY_DOTNOSE=1): the median begins behind the stop bar - the nose's first metres up to it are
+            // the junction's asphalt, not grass or concrete (CityMeshes.DotNose.cs)
+            float dotPave = corners != null ? DotNosePaveTo(map, trims, A, B, n) : 0f;
             // where the island takes over
             bool split = SplitNode(map, A, n);
             bool islandClass = CurbMedianOn && CurbMedianEdge(map, A) && CurbMedianEdge(map, B);
@@ -1533,7 +1536,7 @@ namespace PSXRacing.City
                         if (attempt == 0) { poly.Add(b0); poly.Add(c0); poly.Add(a0); } else poly.Add(c0);
                         for (int i = poly.Count - 1; i > 0; i--)
                             if (new Vector2(poly[i].x - poly[i - 1].x, poly[i].z - poly[i - 1].z).sqrMagnitude < 0.01f) poly.RemoveAt(i);
-                        if (poly.Count >= 3 && !Tangled(poly)) { int cw0 = noseTriConc; if (dotCut > 0f) noseTriConc = 1; try { tris += EarFill(map, tm, poly); } finally { noseTriConc = cw0; } break; }
+                        if (poly.Count >= 3 && !Tangled(poly)) { int cw0 = noseTriConc; if (dotCut > 0f) noseTriConc = 1; if (dotPave > 0f) noseTriConc = 2; try { tris += EarFill(map, tm, poly); } finally { noseTriConc = cw0; } break; }
                         if (attempt == 1 && poly.Count >= 3) NoseFillTangled++;
                     }
                 }
@@ -1551,6 +1554,7 @@ namespace PSXRacing.City
                     c1 = UnderPave(map, trims, c1);
                     int concWas = noseTriConc;
                     if (dotCut > 0f && dd <= dotCut + 1e-3f) noseTriConc = 1;
+                    if (dotPave > 0f && dd - d0 <= dotPave + 1e-3f) { noseTriConc = 2; DotNoseTris += 4; }
                     EarTri(map, tm, a0, a1, c1); EarTri(map, tm, a0, c1, c0);
                     EarTri(map, tm, c0, c1, b1); EarTri(map, tm, c0, b1, b0);
                     noseTriConc = concWas;
@@ -1771,6 +1775,7 @@ namespace PSXRacing.City
             bool conc = noseTriConc > 0;
             if (Vector3.Cross(b - a, c - a).y > 0f) { var t = b; b = c; c = t; }
             var o = tm.origin;
+            if (noseTriConc == 2) { DotNoseTri(a - o, b - o, c - o, o); return; }   // DOT-3: the junction's asphalt
             GroundBucket(conc).Tri(a - o, b - o, c - o, GroundUV(conc, a.x, a.z), GroundUV(conc, b.x, b.z), GroundUV(conc, c.x, c.z));
         }
 
