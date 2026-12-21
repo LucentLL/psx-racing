@@ -27,6 +27,7 @@ namespace PSXRacing.City
                 int left = kv.Value & 0xFF, right = (kv.Value >> 8) & 0xFF, add = left | right;
                 if (e.a == e.b || e.oneway || !e.hasLset || add == 0) { ThruMarkSkipped++; continue; }
                 if (CityTier.Of(e) > 2 || (!e.link && e.cls >= 5)) { ThruMarkSkipped++; continue; }
+                if (TurnLanesOn && TurnLanesOf(e, forward) != null) { TL.thruSkipped++; continue; }   // DOT-3: the map's own arrows stand there
                 TurnOnly(e, out int fwd, out int bwd, out int nF, out int nB, out _);
                 int n = forward ? nF : nB, osm = forward ? fwd : bwd;
                 if (n < 2) { ThruMarkSkipped++; continue; }

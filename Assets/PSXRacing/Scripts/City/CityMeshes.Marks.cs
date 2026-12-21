@@ -91,6 +91,8 @@ namespace PSXRacing.City
             public readonly HashSet<long> f2TurnDropped = new HashSet<long>(), f2TurnKept = new HashSet<long>(), f2ExitDropped = new HashSet<long>(), f2ExitKept = new HashSet<long>();
             public readonly HashSet<int> f2NodesDropped = new HashSet<int>(), f2NodesKept = new HashSet<int>();
             public int f2GroupsDropped;
+            /// <summary>(DOT-3) turn and lane-use arrows laid per approach (edge &lt;&lt; 1 | toward b): the OFF | ON census.</summary>
+            public readonly Dictionary<long, int> arrowsPerApp = new Dictionary<long, int>();
             /// <summary>Per zone (by id): the gore's P on the host chain and
             /// the ramp travel at N and P (0: no gore).</summary>
             public readonly Dictionary<int, (float xP, float tO, float tP)> gore = new Dictionary<int, (float, float, float)>();
@@ -116,7 +118,7 @@ namespace PSXRacing.City
             EnsureJcl(map);   // Five Points round 4: short links inside a junction complex
             EnsureStrips(map, t);   // round J (J3): a split signalised junction's inner roads
             Marks.Clear();
-            MarkStats = new MarkTally(); DotStripCrosswalksKept = 0; DotArrowsAlone = DotArrowsLost = DotLaneBarLines = 0; DotLaneBarM = 0f;
+            MarkStats = new MarkTally(); TL = default; DotStripCrosswalksKept = 0; DotArrowsAlone = DotArrowsLost = DotLaneBarLines = 0; DotLaneBarM = 0f;
             if (!MarksOn || map == null || t == null) return;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             foreach (var z in Zones) ZoneMarks(map, t, z);
@@ -732,7 +734,7 @@ namespace PSXRacing.City
             {
                 if (e.a == e.b || !e.hasLset || (e.lsFlags & 1) == 0) continue;
                 TurnBits(e, out int fwd, out int bwd, out int nF, out int nB);
-                if (fwd == 0 && bwd == 0) continue;
+                if (fwd == 0 && bwd == 0 && !(TurnLanesOn && TurnLanesAny(e))) continue;   // DOT-3: a shared lane alone is tagged too
                 var lay = LineModel.LayoutOf(e);
                 var pr = RoadProfiles.All[e.profile];
                 // the white lane lines of each direction, from its leftmost lane out
@@ -774,7 +776,7 @@ namespace PSXRacing.City
                 for (int dir = 0; dir < 2; dir++)
                 {
                     int bits = dir == 0 ? fwd : bwd, n = dir == 0 ? nF : nB;
-                    if (bits == 0 || n < 2) continue;
+                    if ((bits == 0 && TurnLanesOf(e, dir == 0) == null) || n < 2) continue;
                     bool forward = dir == 0;
                     int nd = forward ? e.b : e.a;
                     if (map.nodeEdges[nd].Count < 3) { MarkStats.groupsSkipped++; continue; }
@@ -796,6 +798,8 @@ namespace PSXRacing.City
                     float cwBack = CitySignals.CrosswalkStopBack(map, t, e, nd);
                     float back = cwBack > 0f ? cwBack + 1.75f : 3.0f;
                     float sRef = forward ? sEnd - back : sEnd + back;
+                    // DOT-3 (PSX_CITY_TURNLANES=1): the map's own lane-use per lane where its count is the game's
+                    if (TurnLanesOn && !(nose && LineModel.IsRefugeNode(nd)) && TurnLanesLay(map, t, e, forward, n, sRef, cwBack, nd)) continue;
                     for (int i = 0; i < n; i++)
                     {
                         if (((bits >> i) & 1) == 0) continue;
@@ -1084,7 +1088,7 @@ namespace PSXRacing.City
         /// GroupGap (x sy) before it - read in that order by the driver. Laid
         /// only where the lane runs at full width (no taper, aux lane, relay
         /// or shift change) inside the drawn ribbon.</summary>
-        static bool Group(CityMap map, Trims t, CityMap.Edge e, float sRef, bool forward, float laneLat, int turn, float sy, string what, bool withWord = true)
+        static bool Group(CityMap map, Trims t, CityMap.Edge e, float sRef, bool forward, float laneLat, int turn, float sy, string what, bool withWord = true, int glyph = 0)
         {
             float len = (withWord ? WordH + GroupGap + ArrowH : ArrowH) * sy;
             float sLo = forward ? sRef - len : sRef, sHi = forward ? sRef : sRef + len;
@@ -1105,12 +1109,14 @@ namespace PSXRacing.City
                 { MarkStats.groupsSkipped++; return false; }
                 if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - shMid) > 0.05f || (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; return false; }
             }
+            if (groupDryRun) return true;   // DOT-3: the arrow placer's fit test
             laneLat += shMid;
             glyphLocal.Clear();
             int wordFrom = glyphLocal.Count;
             if (withWord) Only(glyphLocal);
             int wordTo = glyphLocal.Count;
-            Arrow(glyphLocal, turn);
+            if (glyph != 0) LaneArrow(glyphLocal, glyph);   // DOT-3 (PSX_CITY_TURNLANES): the lane's own arrow from turn:lanes
+            else Arrow(glyphLocal, turn);
             var pieces = new List<Vector2[]>(glyphLocal.Count);
             var bps = new List<float>(32);
             for (int g = 0; g < glyphLocal.Count; g++)
@@ -1140,6 +1146,7 @@ namespace PSXRacing.City
                                     hdg = Mathf.Repeat(Mathf.Atan2(tg.x, tg.y) * Mathf.Rad2Deg, 360f) });
             MarkStats.groups++;
             if (turn < 0) MarkStats.arrowsL++; else MarkStats.arrowsR++;
+            if (what == "turn-only" || what == "through turn-only" || what == "lane-use (turn:lanes)") { long ak = ((long)e.index << 1) | (forward ? 1L : 0L); MarkStats.arrowsPerApp.TryGetValue(ak, out int ac); MarkStats.arrowsPerApp[ak] = ac + 1; }
             return true;
         }
 
