@@ -1,0 +1,298 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    /// <summary>
+    /// PATCH-7 (12-21, fleet 5.6): what a driver still saw at a survey patch, fixed at its cause. Everything here acts only
+    /// where a survey patch stands (no plan staged: nothing here runs, the tiles are unchanged).
+    ///
+    /// 1. THE ROAD KEEPS ITS WIDTH THROUGH THE JUNCTION (SpShiftRun). A road's ribbon is up to 2.5 m narrower a side than its
+    ///    surveyed pavement; the patch took the surveyed edge as it lies and eased it onto the ribbon in the last 12 m, so
+    ///    every T grew a trapezoid bulge opposite its side street and every corner a wave (n7226, n1556, n19042). Now the
+    ///    surveyed edge between two rows is MOVED AS A WHOLE by the offset its two ribbons have there: along the far side of a
+    ///    T the edge runs straight from ribbon to ribbon, a corner keeps its surveyed radius and meets both ribbons in line.
+    ///    Where the ribbons stand on the survey (lanes-1221) the offset is nothing and the edge is the survey's own.
+    /// 2. ONE LINE MODEL (SpRibbonLines): the lines a patch carries are the lines the ribbon DRAWS at its row (an unmarked
+    ///    street's none, a curbed side's no edge line), each from the row on its own lateral to where the old ribbon ended;
+    ///    between the old ends the old junction's own through lines, edge lines included. The patch adds no line of its own.
+    /// 3. ONE KERB RULE (SpPlanW): the corner takes the kerb its two ribbons have (a curb alone too), grass only where the
+    ///    walk plan builds neither.
+    /// 4. NOTHING ELSE OF THE MAP LIES IN A PATCH (SpClearPatches): one mask, by geometry, over every ground, walk, median,
+    ///    kerb, bank and barrier piece of the tile after all of them are laid: the part inside a patch's outline that stands
+    ///    at or above its surface is cut away. No builder is asked, so none can be forgotten.
+    /// </summary>
+    public static partial class CityMeshes
+    {
+        /// <summary>PSX_CITY_SP_SHIFT=0: PATCH-6's outline (the surveyed edge as it lies, eased over the last 12 m).</summary>
+        public static bool SpShiftOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_SHIFT") != "0";
+        /// <summary>PSX_CITY_SP_ONELINES=0: PATCH-6's carried lines and its edge line along the patch's own edge.</summary>
+        public static bool SpOneLinesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_ONELINES") != "0";
+        /// <summary>PSX_CITY_SP_CLEAR=0: nothing cut out of a patch (tools).</summary>
+        public static bool SpClearOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_CLEAR") != "0";
+        /// <summary>PSX_CITY_SP_KERB7=0: PATCH-6's kerb rule.</summary>
+        public static bool SpKerb7On = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_KERB7") != "0";
+        public static int SpShifted, SpMouthsClosed; public static float SpShiftMax;
+
+        // ------------------------------------------------------------------ 1. the edge between two rows
+        static float SpSm(float x) { x = Mathf.Clamp01(x); return x * x * (3f - 2f * x); }
+
+        /// <summary>A PAVED OPENING THE MAP LACKS (a drive, an alley, an unmapped side street) between two rows: where the edge
+        /// runs away from the junction and comes back within 16 m of where it left, its mouth is closed straight across (the
+        /// kerb line runs on past a drive's mouth; the drive itself is laid by CityHouses / the lots).</summary>
+        static bool SpCloseMouths(List<Vector2> S)
+        {
+            bool any = false;
+            for (int i = 0; i + 2 < S.Count; i++)
+            {
+                float arc = 0f, far = S[i].magnitude; int best = -1;
+                for (int j = i + 1; j < S.Count; j++)
+                {
+                    arc += (S[j] - S[j - 1]).magnitude; far = Mathf.Max(far, S[j].magnitude);
+                    if (j < i + 2) continue;
+                    float chord = (S[j] - S[i]).magnitude;
+                    if (chord > 16f || arc < 2.5f * chord || far < Mathf.Max(S[i].magnitude, S[j].magnitude) + 2.5f) continue;
+                    best = j;
+                }
+                if (best > 0) { S.RemoveRange(i + 1, best - i - 1); any = true; }
+            }
+            if (any) SpMouthsClosed++;
+            return any;
+        }
+
+        /// <summary>The surveyed edge S from arm i's row (S[0]: the edge left of its line there) round to arm j's row (the last
+        /// point: the edge right of its line), moved so it starts on arm i's ribbon corner <paramref name="A"/> and ends on arm
+        /// j's <paramref name="B"/>. tI / tJ: the two arms' directions out of the junction at their rows. The moved points
+        /// between the two corners go into <paramref name="into"/>. False: over 5 m between survey and ribbon.</summary>
+        static bool SpShiftRun(List<Vector2> S, Vector2 A, Vector2 B, Vector2 tI, Vector2 tJ, List<Vector2> into)
+        {
+            int m = S.Count; if (m < 2) return true;
+            var vi = A - S[0]; var vj = B - S[m - 1];
+            var nI = new Vector2(-tI.y, tI.x); var nJ = new Vector2(tJ.y, -tJ.x);   // off the pavement on that side of each arm
+            float ai = Vector2.Dot(vi, nI), aj = Vector2.Dot(vj, nJ);
+            if (Mathf.Abs(ai) > 5f || Mathf.Abs(aj) > 5f || vi.magnitude > 5.5f || vj.magnitude > 5.5f) return false;
+            // the one displacement that puts the edge on both ribbons (least squares; held small where the two roads run side by side)
+            const float eps = 0.03f;
+            float a = nI.x * nI.x + nJ.x * nJ.x + eps, b = nI.x * nI.y + nJ.x * nJ.y, d = nI.y * nI.y + nJ.y * nJ.y + eps;
+            var r = nI * ai + nJ * aj; float det = a * d - b * b;
+            var D = det > 1e-6f ? new Vector2((d * r.x - b * r.y) / det, (a * r.y - b * r.x) / det) : 0.5f * (vi + vj);
+            if (D.magnitude > 6f) D = D.normalized * 6f;
+            // densified: the displacement changes along a straight stretch too
+            var P = new List<Vector2>(m * 2); var dir = new List<Vector2>(m * 2);
+            for (int k = 0; k + 1 < m; k++)
+            {
+                var ab = S[k + 1] - S[k]; float len = ab.magnitude; if (len < 1e-4f) continue;
+                int q = Mathf.Max(1, Mathf.CeilToInt(len / 1.25f));
+                for (int z = 0; z < q; z++) { P.Add(S[k] + ab * (z / (float)q)); dir.Add(ab / len); }
+            }
+            P.Add(S[m - 1]); dir.Add(dir.Count > 0 ? dir[dir.Count - 1] : -tJ);
+            int n = P.Count; var arc = new float[n]; for (int k = 1; k < n; k++) arc[k] = arc[k - 1] + (P[k] - P[k - 1]).magnitude;
+            float L = arc[n - 1]; if (L < 0.2f) return true;
+            float Ease(Vector2 v, Vector2 nn, float al)
+            {
+                var res = v - D; float rn = Mathf.Abs(al - Vector2.Dot(D, nn)), rt = Mathf.Abs(Vector2.Dot(res, new Vector2(-nn.y, nn.x)));
+                return rn > 0.1f ? 0.5f * L : Mathf.Min(0.45f * L, Mathf.Max(3f, 2f * rt));
+            }
+            float Li = Mathf.Max(0.5f, Ease(vi, nI, ai)), Lj = Mathf.Max(0.5f, Ease(vj, nJ, aj));
+            var last = A; int first = into.Count;
+            for (int k = 1; k + 1 < n; k++)
+            {
+                var p = P[k] + D + (vi - D) * (1f - SpSm(arc[k] / Li)) + (vj - D) * (1f - SpSm((L - arc[k]) / Lj));
+                if (Vector2.Dot(p - last, dir[k]) < 0.05f && Vector2.Dot(p - last, dir[k - 1]) < 0.05f) continue;   // the edge never runs back on itself
+                into.Add(p); last = p;
+            }
+            while (into.Count > first && Vector2.Dot(B - into[into.Count - 1], dir[n - 1]) < 0.05f) into.RemoveAt(into.Count - 1);
+            SpShifted++; SpShiftMax = Mathf.Max(SpShiftMax, Mathf.Max(Mathf.Abs(ai), Mathf.Abs(aj)));
+            return true;
+        }
+
+        // ------------------------------------------------------------------ 2. the ribbon's own lines
+        /// <summary>The lines edge e's ribbon DRAWS at arc s (CityMeshes.EmitRibbon / DrawnLines read the same): the line model's
+        /// there, less a junction complex's, an unmarked street's, a measured kerb side's and a curbed side's edge line.</summary>
+        static void SpRibbonLines(CityMap.Edge e, float s, List<LineModel.LineAt> into)
+        {
+            var lay = LineModel.LayoutOf(e);
+            if (IsJcl(e) || lay.m.Length == 0) { into.Clear(); return; }
+            LineModel.LinesAt(e, s, into);
+            if (RoadSurfaceOn) JunctionMeasures.DropKerbEdgeLines(e, s, lay, into);
+            int noEdge = CurbNoEdgeLines(e); if (noEdge == 0) return;
+            int w = 0;
+            for (int i = 0; i < into.Count; i++)
+            {
+                byte k = lay.kind[into[i].k];
+                if ((k == LineModel.KEdgeP && (noEdge & 1) != 0) || (k == LineModel.KEdgeM && (noEdge & 2) != 0)) continue;
+                into[w++] = into[i];
+            }
+            into.RemoveRange(w, into.Count - w);
+        }
+        static bool SpIsEdgeLine(CityMap.Edge e, int k) { byte kd = LineModel.LayoutOf(e).kind[k]; return kd == LineModel.KEdgeP || kd == LineModel.KEdgeM; }
+
+        /// <summary>The through lines the old junction's fan drew beside a curb the ribbon leaves unpainted (ThroughPair pairs the
+        /// line model's lines, the ribbon drops a curbed side's edge line): on a patch they go (n7226's white line that began
+        /// and ended with the patch).</summary>
+        static void SpDropUndrawnEdges(CityMap map, JunctionSurfaces.Built js, CityMap.Edge A, CityMap.Edge B, Vector3 origin, int from)
+        {
+            int nA = js.nodes.Contains(A.a) ? A.a : A.b; float sA = A.a == nA ? 1f : Mathf.Max(0f, A.length - 1f);
+            spLines.Clear(); LineModel.LinesAt(A, sA, spLines);
+            var drawn = new List<LineModel.LineAt>(12); SpRibbonLines(A, sA, drawn);
+            if (drawn.Count == spLines.Count) return;
+            var lay = LineModel.LayoutOf(A); var t = A.TangentAt(sA); var lf = new Vector2(-t.y, t.x); var p0 = A.PointAt(sA);
+            for (int q = throughStrips.Count - 1; q >= from; q--)
+            {
+                var st = throughStrips[q]; if (st.c.Count < 2) continue;
+                float lat = Vector2.Dot(st.c[0] + new Vector2(origin.x, origin.z) - p0, lf);
+                foreach (var l in spLines)
+                {
+                    if (Mathf.Abs(l.lat - lat) > 0.12f) continue;
+                    byte kd = lay.kind[l.k]; if (kd != LineModel.KEdgeP && kd != LineModel.KEdgeM) continue;
+                    bool keep = false; foreach (var dl in drawn) keep |= dl.k == l.k;
+                    if (!keep) { st.c.Clear(); st.n.Clear(); st.v.Clear(); st.paint.Clear(); st.armA = st.armB = -1; throughPool.Push(st); throughStrips.RemoveAt(q); }
+                    break;
+                }
+            }
+        }
+
+        // ------------------------------------------------------------------ 3. the kerb
+        /// <summary>The walk plan's width on this edge side at the patch's row, the widest within 9 m out of it: 0 nothing (grass
+        /// to the pavement's edge), CurbOnlyW a curb alone, else a walk.</summary>
+        static float SpPlanW(CityMap map, JunctionSurfaces.Built js, int edge, int side)
+        {
+            if (edge < 0 || edge >= map.edges.Length) return 0f;
+            var e = map.edges[edge]; float row = js.rowOf.TryGetValue(edge, out float r) ? r : 0f; bool atA = js.nodes.Contains(e.a); float w = 0f;
+            for (float d = 0f; d <= 9f; d += 3f) { float s = Mathf.Clamp(row + d, 0f, e.length); w = Mathf.Max(w, PlannedWalkW(map, e, side, atA ? s : e.length - s)); }
+            return w;
+        }
+
+        // ------------------------------------------------------------------ 4. nothing else lies in a patch
+        struct SpTri { public Vector2 a, b, c; public bool ea, eb, ec; public float y0, gx, gz, x0, z0, x1, z1, lift; }
+        static readonly List<SpTri> spTris = new List<SpTri>(1024);
+        static readonly Dictionary<long, List<int>> spGrid = new Dictionary<long, List<int>>();
+        public static long SpClearCut, SpClearDropped; public static double SpClearMs;
+        public static readonly Dictionary<string, long> SpClearBy = new Dictionary<string, long>();
+        /// <summary>A piece is cut where it stands above the patch's surface less this (well under it, it is the ground below).</summary>
+        const float SpClearBelowM = 0.05f, SpClearOverM = 3.5f, SpClearInM = 0.03f;
+
+        static void SpClearPatches(CityMap map)
+        {
+            if (!SpClearOn || rsHere.Count == 0) return;
+            bool any = false; foreach (var b in rsHere) any |= b.survey; if (!any) return;
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            spTris.Clear(); foreach (var l in spGrid.Values) l.Clear();
+            var seen = new HashSet<(long, long)>();
+            foreach (var b in rsHere)
+            {
+                if (!b.survey) continue;
+                var r = b.res; seen.Clear();
+                long K(Vector2 p) => ((long)Mathf.RoundToInt(p.x * 500f) << 32) ^ (uint)Mathf.RoundToInt(p.y * 500f);
+                for (int t = 0; t + 2 < r.tris.Count; t += 3) for (int q = 0; q < 3; q++) seen.Add((K(r.fillVerts[r.tris[t + q]]), K(r.fillVerts[r.tris[t + (q + 1) % 3]])));
+                for (int t = 0; t + 2 < r.tris.Count; t += 3)
+                {
+                    int i0 = r.tris[t], i1 = r.tris[t + 1], i2 = r.tris[t + 2];
+                    var A = r.fillVerts[i0]; var B = r.fillVerts[i1]; var C = r.fillVerts[i2];
+                    float det = (B.x - A.x) * (C.y - A.y) - (C.x - A.x) * (B.y - A.y); if (det < 1e-5f) continue;   // (the fill runs anticlockwise)
+                    var T = new SpTri
+                    {
+                        // an edge of the outline (or of an island): held 3 cm inside, so the patch's own kerb on it is never touched
+                        ea = !seen.Contains((K(B), K(A))), eb = !seen.Contains((K(C), K(B))), ec = !seen.Contains((K(A), K(C))),
+                        a = A + b.origin, b = B + b.origin, c = C + b.origin
+                    };
+                    float yA = r.fillY[i0], yB = r.fillY[i1], yC = r.fillY[i2];
+                    T.gx = ((yB - yA) * (C.y - A.y) - (yC - yA) * (B.y - A.y)) / det; T.gz = ((B.x - A.x) * (yC - yA) - (C.x - A.x) * (yB - yA)) / det;
+                    T.y0 = yA - T.gx * T.a.x - T.gz * T.a.y;
+                    T.x0 = Mathf.Min(T.a.x, Mathf.Min(T.b.x, T.c.x)); T.x1 = Mathf.Max(T.a.x, Mathf.Max(T.b.x, T.c.x));
+                    T.z0 = Mathf.Min(T.a.y, Mathf.Min(T.b.y, T.c.y)); T.z1 = Mathf.Max(T.a.y, Mathf.Max(T.b.y, T.c.y));
+                    int id = spTris.Count; spTris.Add(T);
+                    for (int cx = Mathf.FloorToInt(T.x0 / LCell); cx <= Mathf.FloorToInt(T.x1 / LCell); cx++)
+                        for (int cz = Mathf.FloorToInt(T.z0 / LCell); cz <= Mathf.FloorToInt(T.z1 / LCell); cz++)
+                        { long k = LKey(cx, cz); if (!spGrid.TryGetValue(k, out var l)) spGrid[k] = l = new List<int>(16); l.Add(id); }
+                }
+            }
+            if (spTris.Count > 0)
+            {
+                foreach (var s in new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver, Slot.Concrete }) SpClearBucket(buckets[(int)s], s.ToString());
+                SpClearBucket(kerbBucket, "kerbs"); SpClearBucket(bankBucket, "banks"); SpClearBucket(barrierBucket, "barriers"); SpClearBucket(guardBucket, "guardrails");
+            }
+            SpClearMs += sw.Elapsed.TotalMilliseconds;
+        }
+
+        struct SpV { public Vector3 p; public Vector2 uv; }
+        static List<SpV> SpHalf(List<SpV> pc, Vector2 a, Vector2 b, float inset, bool inside)
+        {
+            var o = new List<SpV>(pc.Count + 2); int m = pc.Count; if (m == 0) return o;
+            var d = b - a; float len = d.magnitude; if (len < 1e-6f) { if (inside) o.AddRange(pc); return o; }
+            var nl = new Vector2(-d.y, d.x) / len;   // the triangle's inside is on the left
+            float F(SpV v) { float f = (v.p.x - a.x) * nl.x + (v.p.z - a.y) * nl.y - inset; return inside ? f : -f; }
+            for (int i = 0; i < m; i++)
+            {
+                var u = pc[i]; var w = pc[(i + 1) % m]; float fu = F(u), fw = F(w);
+                if (fu >= 0f) o.Add(u);
+                if ((fu >= 0f) != (fw >= 0f)) { float t = fu / (fu - fw); o.Add(new SpV { p = Vector3.Lerp(u.p, w.p, t), uv = Vector2.Lerp(u.uv, w.uv, t) }); }
+            }
+            return o;
+        }
+        static float SpArea3(List<SpV> p) { var s = Vector3.zero; for (int i = 1; i + 1 < p.Count; i++) s += Vector3.Cross(p[i].p - p[0].p, p[i + 1].p - p[0].p); return 0.5f * s.magnitude; }
+
+        static void SpClearBucket(Bucket bk, string name)
+        {
+            if (bk == null || bk.v.Count == 0) return;
+            long c0 = SpClearCut + SpClearDropped;
+            SpClearList(bk, bk.t); if (bk.tn != null) SpClearList(bk, bk.tn);
+            long d = SpClearCut + SpClearDropped - c0;
+            if (d > 0) { SpClearBy.TryGetValue(name, out long n); SpClearBy[name] = n + d; }
+        }
+
+        static readonly HashSet<int> spCand = new HashSet<int>();
+        static void SpClearList(Bucket bk, List<int> tl)
+        {
+            var o = tileOrigin; int nT = tl.Count; List<int> nw = null;
+            for (int k = 0; k + 2 < nT; k += 3)
+            {
+                int i0 = tl[k], i1 = tl[k + 1], i2 = tl[k + 2];
+                Vector3 a = bk.v[i0] + o, b = bk.v[i1] + o, c = bk.v[i2] + o;
+                float x0 = Mathf.Min(a.x, Mathf.Min(b.x, c.x)), x1 = Mathf.Max(a.x, Mathf.Max(b.x, c.x)), z0 = Mathf.Min(a.z, Mathf.Min(b.z, c.z)), z1 = Mathf.Max(a.z, Mathf.Max(b.z, c.z));
+                spCand.Clear();
+                for (int cx = Mathf.FloorToInt(x0 / LCell); cx <= Mathf.FloorToInt(x1 / LCell); cx++)
+                    for (int cz = Mathf.FloorToInt(z0 / LCell); cz <= Mathf.FloorToInt(z1 / LCell); cz++)
+                        if (spGrid.TryGetValue(LKey(cx, cz), out var l))
+                            foreach (int ti in l) { var T = spTris[ti]; if (T.x1 >= x0 && T.x0 <= x1 && T.z1 >= z0 && T.z0 <= z1) spCand.Add(ti); }
+                bool cut = false; List<List<SpV>> pieces = null;
+                if (spCand.Count > 0)
+                {
+                    pieces = new List<List<SpV>> { new List<SpV> { new SpV { p = a, uv = bk.uv[i0] }, new SpV { p = b, uv = bk.uv[i1] }, new SpV { p = c, uv = bk.uv[i2] } } };
+                    foreach (int ti in spCand)
+                    {
+                        var T = spTris[ti]; var next = new List<List<SpV>>(pieces.Count + 2);
+                        foreach (var pc in pieces)
+                        {
+                            var ins = SpHalf(SpHalf(SpHalf(pc, T.a, T.b, T.ea ? SpClearInM : 0f, true), T.b, T.c, T.eb ? SpClearInM : 0f, true), T.c, T.a, T.ec ? SpClearInM : 0f, true);
+                            if (ins.Count < 3 || SpArea3(ins) < 1e-4f) { next.Add(pc); continue; }
+                            float hi = float.MinValue, lo = float.MaxValue;
+                            foreach (var v in ins) { float h = v.p.y - (T.y0 + T.gx * v.p.x + T.gz * v.p.z); hi = Mathf.Max(hi, h); lo = Mathf.Min(lo, h); }
+                            if (hi < -SpClearBelowM || lo > SpClearOverM) { next.Add(pc); continue; }
+                            cut = true; var rest = pc;
+                            for (int q = 0; q < 3 && rest.Count >= 3; q++)
+                            {
+                                var ea = q == 0 ? T.a : q == 1 ? T.b : T.c; var eb = q == 0 ? T.b : q == 1 ? T.c : T.a; float ins2 = (q == 0 ? T.ea : q == 1 ? T.eb : T.ec) ? SpClearInM : 0f;
+                                var outp = SpHalf(rest, ea, eb, ins2, false);
+                                if (outp.Count >= 3 && SpArea3(outp) > 1e-4f) next.Add(outp);
+                                rest = SpHalf(rest, ea, eb, ins2, true);
+                            }
+                        }
+                        pieces = next; if (pieces.Count == 0) break;
+                    }
+                }
+                if (!cut) { if (nw != null) { nw.Add(i0); nw.Add(i1); nw.Add(i2); } continue; }
+                if (nw == null) { nw = new List<int>(nT + 64); for (int q = 0; q < k; q++) nw.Add(tl[q]); }
+                if (pieces.Count == 0) { SpClearDropped++; continue; }
+                SpClearCut++;
+                foreach (var pc in pieces)
+                {
+                    int v0 = bk.v.Count;
+                    foreach (var v in pc) { bk.v.Add(v.p - o); bk.uv.Add(v.uv); if (bk.col != null) bk.col.Add(bk.col[i0]); if (bk.fac != null) bk.fac.Add(bk.fac[i0]); }
+                    for (int q = 1; q + 1 < pc.Count; q++) { nw.Add(v0); nw.Add(v0 + q); nw.Add(v0 + q + 1); }
+                }
+            }
+            if (nw != null) { tl.Clear(); tl.AddRange(nw); }
+        }
+    }
+}

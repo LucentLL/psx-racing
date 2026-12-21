@@ -324,7 +324,19 @@ namespace PSXRacing.City
                         if (JoLogOn) Debug.Log($"[JOutline] n{js.ownerNode} corner at e{kg.edge} side {kg.side}: walk kind {kind}{(kind == 0 ? " (none: why " + noneWhyNow + ")" : "")}; ring {jr.Count} corners");
                         if (kind == 0) { WalkStats.cornersNone++; WalkStats.noneWhy[noneWhyNow]++; JoCornerNone[Mathf.Clamp(noneWhyNow, 0, 15)]++; continue; }
                         // (PATCH-3) a survey patch takes walk / no walk from the walk plan, never from the old corner rule
-                        if (js.survey && !SpWalkPlanned(map, js, jr[cwk.g0].edge, jr[cwk.g0].side) && !SpWalkPlanned(map, js, jr[cwk.g1].edge, jr[cwk.g1].side)) { SpWalksRefused++; continue; }
+                        if (js.survey && !SpKerb7On && !SpWalkPlanned(map, js, jr[cwk.g0].edge, jr[cwk.g0].side) && !SpWalkPlanned(map, js, jr[cwk.g1].edge, jr[cwk.g1].side)) { SpWalksRefused++; continue; }
+                        if (js.survey && SpKerb7On)
+                        {
+                            // (PATCH-7) one kerb rule: neither ribbon builds a kerb there (a country section) = grass to the edge;
+                            // both a curb alone = the curb return alone; else the old corner's walk
+                            float pw0 = SpPlanW(map, js, jr[cwk.g0].edge, jr[cwk.g0].side), pw1 = SpPlanW(map, js, jr[cwk.g1].edge, jr[cwk.g1].side);
+                            if (pw0 <= 0f && pw1 <= 0f) { SpWalksRefused++; continue; }
+                            if (pw0 < 1f && pw1 < 1f)
+                            {
+                                cwk.w0 = Mathf.Min(cwk.w0, CurbOnlyW); cwk.w1 = Mathf.Min(cwk.w1, CurbOnlyW); kind = 2;
+                                if (!RingStripFits(jr, cwk, tm.origin)) { SpWalksRefused++; continue; }
+                            }
+                        }
                         EmitCornerWalk(map, trims, tm, jr, kind, cwk);
                         walked.Add(((long)jr[cwk.g0].edge << 32) | (uint)jr[cwk.g1].edge);
                         JoCornerWalks++;

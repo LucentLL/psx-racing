@@ -59,7 +59,7 @@ namespace PSXRacing.City
 
         static int SpK(int kind) => kind >= 0 && kind <= 5 ? kind : 6;
         public static string SpKindOf(int kind) => SpKindName[SpK(kind)];
-        static void SpBegin() { SpFallback.Clear(); System.Array.Clear(SpTaken, 0, SpTaken.Length); SpMs = 0; SpFillMs = 0; SpAtEdge = 0; SpCapped = 0; SpCapRelaxed = 0; SpJogs = 0; SpOrderFixed = 0; SpClusters = 0; SpBeyond = 0; SpWedgeOut = 0; SpDividedOk = 0; SpRoomOut = 0; SpRowToTrim = 0; SpNoses = 0; SpJogMax = 0f; spCapFor = null; SpDiag.Clear(); SpOpenPairs.Clear(); SpExample.Clear(); SpWhy.Clear(); SpClusterWhy.Clear(); SpInfo.Clear(); }
+        static void SpBegin() { SpFallback.Clear(); System.Array.Clear(SpTaken, 0, SpTaken.Length); SpMs = 0; SpFillMs = 0; SpAtEdge = 0; SpCapped = 0; SpCapRelaxed = 0; SpJogs = 0; SpOrderFixed = 0; SpClusters = 0; SpBeyond = 0; SpWedgeOut = 0; SpDividedOk = 0; SpRoomOut = 0; SpRowToTrim = 0; SpNoses = 0; SpShifted = 0; SpMouthsClosed = 0; SpShiftMax = 0f; SpJogMax = 0f; spCapFor = null; SpDiag.Clear(); SpOpenPairs.Clear(); SpExample.Clear(); SpWhy.Clear(); SpClusterWhy.Clear(); SpInfo.Clear(); }
         static void SpFall(int kind, string why) { string k = SpKindName[SpK(kind)] + ": " + why; SpFallback.TryGetValue(k, out int c); SpFallback[k] = c + 1; }
         static void SpDropped(JunctionSurfaces.Built b, string why) { SpWhy[b.ownerNode] = why; SpTaken[SpK(b.surveyKind)]--; SpFall(b.surveyKind, why); SpInfo.Remove(b.ownerNode); if (SpDiagNodes.Contains(b.ownerNode)) SpDiag[b.ownerNode] = (SpDiag.TryGetValue(b.ownerNode, out var d0) ? d0 : "") + "  DROPPED: " + why + "\n"; string ek = SpKindOf(b.surveyKind) + ": " + why; SpExample.TryGetValue(ek, out var ex0); if (ex0 == null || ex0.Length < 40) SpExample[ek] = (ex0 == null ? "" : ex0 + " ") + "n" + b.ownerNode; }
         static void SpReport(System.Text.StringBuilder s)
@@ -411,17 +411,36 @@ namespace PSXRacing.City
                 clearMemo[i] = new sbyte[m]; int ii = i;
                 bool Cl(int k) { if (clearMemo[ii][k] == 0) clearMemo[ii][k] = (sbyte)(Clear(ii, k) ? 1 : -1); return clearMemo[ii][k] > 0; }
                 bool useL = !shared[i], useR = !shared[(i - 1 + na) % na];
-                for (int k = Mathf.CeilToInt(SpMinRowM / St); k + steadyK < m - 2 && k <= capK[i] && found < 0; k++)
+                int Steady(float tol, int kLim)
                 {
-                    if (!hl[i][k].ok || !hr[i][k].ok) continue;
-                    bool steady = true;
-                    for (int j = k; j <= k + steadyK && steady; j++)
-                        steady = hl[i][j].ok && hr[i][j].ok && (!useL || Mathf.Abs(hl[i][j].d - hl[i][k].d) < SpSteadyTol) && (!useR || Mathf.Abs(hr[i][j].d - hr[i][k].d) < SpSteadyTol);
-                    if (!steady) continue;
-                    bool clear = true;
-                    for (int j = k; j <= k + steadyK && clear; j += 2) clear = Cl(j);
-                    if (clear) found = k;
+                    int hit = -1;
+                    for (int k = Mathf.CeilToInt(SpMinRowM / St); k + steadyK < m - 2 && k <= Mathf.Min(capK[ii], kLim) && hit < 0; k++)
+                    {
+                        if (!hl[ii][k].ok || !hr[ii][k].ok) continue;
+                        bool steady = true;
+                        for (int j = k; j <= k + steadyK && steady; j++)
+                            steady = hl[ii][j].ok && hr[ii][j].ok && (!useL || Mathf.Abs(hl[ii][j].d - hl[ii][k].d) < tol) && (!useR || Mathf.Abs(hr[ii][j].d - hr[ii][k].d) < tol);
+                        if (!steady) continue;
+                        bool clear = true;
+                        for (int j = k; j <= k + steadyK && clear; j += 2) clear = Cl(j);
+                        if (clear) hit = k;
+                    }
+                    return hit;
                 }
+                // (PATCH-7) the nearest steady station within 45 m (a looser reading before a farther row: a patch is a junction,
+                // not a street), else the first station clear of the others from there on: the offset rule (SpShiftRun) carries what
+                // is left, so a row need not stand at the disc's edge
+                if (SpShiftOn)
+                {
+                    int k45 = Mathf.RoundToInt(45f / St);
+                    found = Steady(SpSteadyTol, k45); if (found < 0) found = Steady(0.7f, k45); if (found < 0) found = Steady(SpSteadyTol, 100000);
+                    for (int k = Mathf.CeilToInt(SpMinRowM / St); found < 0 && k + 6 < m - 2 && k <= capK[i]; k++)
+                    {
+                        bool cl3 = true; for (int j = k; j <= k + 6 && cl3; j += 2) cl3 = hl[i][j].ok && hr[i][j].ok && Cl(j);
+                        if (cl3) { found = k; edgeRow[i] = true; }
+                    }
+                }
+                else found = Steady(SpSteadyTol, 100000);
                 maxOk[i] = -1;
                 // (1 m short of the arm's end: the far junction's trim stands there)
                 for (int k = Mathf.Min(m - 3, capK[i]); k >= Mathf.CeilToInt(SpMinRowM / St) && maxOk[i] < 0; k--) if (hl[i][k].ok && hr[i][k].ok && Cl(k)) maxOk[i] = k;
@@ -539,7 +558,14 @@ namespace PSXRacing.City
                 }
                 return nb;
             }
-            for (int i = 0; i < na; i++)
+            if (SpShiftOn)
+                for (int i = 0; i < na; i++)
+                {
+                    var a = arms[i]; int found = rowK[i];
+                    float offL = hl[i][found].d - (a.L[found] - a.C[found]).magnitude, offR = hr[i][found].d - (a.R[found] - a.C[found]).magnitude;
+                    info.Append($"e{a.id} row {found * St:0.0} m{(edgeRow[i] ? " (not steady)" : "")}{(shared[i] ? " SHARED with the next arm" : "")} (survey - ribbon at the row: L {offL:+0.00;-0.00} R {offR:+0.00;-0.00}); ");
+                }
+            for (int i = 0; i < na && !SpShiftOn; i++)
             {
                 var a = arms[i]; int found = rowK[i];
                 nbL[i] = shared[i] ? 0 : Blend(i, true);
@@ -644,6 +670,22 @@ namespace PSXRacing.City
                     continue;
                 }
                 if (shared[i]) continue;   // straight across to the next arm's row: open pavement
+                if (SpShiftOn)
+                {
+                    // (PATCH-7) the surveyed edge from this row round to the next arm's, whole, then moved onto the two ribbons
+                    var S7 = new List<Vector2>(64);
+                    for (int k = k0; k >= eL[i]; k--) if (hl[i][k].ok) S7.Add(hl[i][k].p);
+                    var h0 = hl[i][eL[i]]; var h1 = hr[j][eR[j]]; float run7 = Fwd(Pos(h0), Pos(h1));
+                    if (run7 > 1e-4f) for (int q = (h0.seg + 1) % M, st7 = 0; st7 <= M; q = (q + 1) % M, st7++) { if (Fwd(Pos(h0), q) >= run7) break; S7.Add(outer[q]); }
+                    for (int k = eR[j]; k <= rowK[j]; k++) if (hr[j][k].ok) S7.Add(hr[j][k].p);
+                    for (int q = S7.Count - 1; q > 0; q--) if ((S7[q] - S7[q - 1]).sqrMagnitude < 1e-4f) S7.RemoveAt(q);
+                    SpCloseMouths(S7);
+                    float reach7 = Mathf.Max(a.C[k0].magnitude, b.C[rowK[j]].magnitude) + 10f;
+                    foreach (var p in S7) if (p.magnitude > reach7 || p.magnitude > disc - 0.75f) { why = "a paved opening the map lacks (a drive, a lot) between two arms"; return null; }
+                    Vector2 Tan7(JunctionOutline.Arm z, int k) => (z.C[Mathf.Min(k + 2, z.C.Count - 1)] - z.C[Mathf.Max(k - 2, 0)]).normalized;
+                    if (!SpShiftRun(S7, a.L[k0], b.R[rowK[j]], Tan7(a, k0), Tan7(b, rowK[j]), ring)) { why = "the survey lies over 5 m off a ribbon at its row"; return null; }
+                    continue;
+                }
                 // in along arm i's left: the surveyed edge moved onto the ribbon's border, wholly at the row, not at all nb back
                 for (int k = k0 - 1; k >= k0 - nb; k--)
                 {
@@ -767,6 +809,26 @@ namespace PSXRacing.City
                     float sc = d - (same ? 0.3f : 0f);
                     if (sc < best) { best = sc; iA = i; iB = j; }
                 }
+            if (SpOneLinesOn && trims.control != null)
+            {
+                // (PATCH-7) exactly what the old junction paints between its own trims (ThroughLines / CrossingLines decide), less
+                // the edge line of a curbed side the ribbon does not draw; each arm's ribbon lines are carried to those trims
+                bool ne7 = tpNoEdges; tpNoEdges = false;
+                try { ThroughLines(map, trims.control, js.ownerNode, origin, false); } finally { tpNoEdges = ne7; }
+                if (throughStrips.Count == 0) return;
+                if (iA >= 0)
+                {
+                    var A7 = map.edges[list[iA]]; var B7 = map.edges[list[iB]];
+                    SpDropUndrawnEdges(map, js, A7, B7, origin, 0);
+                    foreach (var st in throughStrips) { st.armA = A7.index; st.armB = B7.index; }
+                    foreach (var st in throughStrips)
+                        for (int q = 0; q + 1 < st.c.Count && q < st.paint.Count; q++)
+                            if (SpLaneOn && st.paint[q] && SpInLane(map, trims, js, A7.index, B7.index, 0.5f * (st.c[q] + st.c[q + 1]) + new Vector2(origin.x, origin.z))) { st.paint[q] = false; SpThruCut++; }
+                    spThruA = A7.index; spThruB = B7.index;
+                }
+                RsThroughLines += throughStrips.Count;
+                return;
+            }
             if (iA < 0) return;
             var A = map.edges[list[iA]]; var B = map.edges[list[iB]];
             var travel = -OutDir(A, NodeOfE(A));
@@ -863,9 +925,10 @@ namespace PSXRacing.City
                 float row = js.rowOf.TryGetValue(a.id, out float rw) ? rw : 0f, old = trims.control.TrimAt(e, n);
                 // a side road's lines end at its stop bar (MUTCD 3B.16), not at the fork
                 float bar = SpStopBarAt(map, trims, e, n); if (bar > old) old = bar;
-                if (old >= row - 0.3f) continue;   // its ribbon reaches as far as it did
+                float oldEdge = SpOneLinesOn ? trims.control.TrimAt(e, n) : old;   // (PATCH-7) an edge line runs on past the bar, as on the ribbon
+                if (Mathf.Min(old, oldEdge) >= row - 0.3f) continue;   // its ribbon reaches as far as it did
                 float sRow = fromA ? row : e.length - row, sOld = fromA ? old : e.length - old;
-                LineModel.LinesAt(e, sRow, spCarry);
+                if (SpOneLinesOn) SpRibbonLines(e, sRow, spCarry); else LineModel.LinesAt(e, sRow, spCarry);
                 var lay = LineModel.LayoutOf(e);
                 int slot = (int)SlotOf(e.profile, SurfaceOf(e, false));
                 float dirS = fromA ? -1f : 1f;   // travel: from the row toward the node
@@ -886,7 +949,9 @@ namespace PSXRacing.City
                 foreach (var la in spCarry)
                 {
                     byte kd = lay.kind[la.k];
-                    if (kd == LineModel.KEdgeP || kd == LineModel.KEdgeM)
+                    bool edgeLn = kd == LineModel.KEdgeP || kd == LineModel.KEdgeM;
+                    if (SpOneLinesOn) { float to = edgeLn ? oldEdge : old; if (to >= row - 0.3f) continue; sOld = fromA ? to : e.length - to; }
+                    else if (edgeLn)
                     {
                         bool armLeft = fromA ? la.lat > 0f : la.lat < 0f;
                         if (!(armLeft ? shL : shR)) continue;
@@ -1224,10 +1289,14 @@ namespace PSXRacing.City
                     {
                         var e = map.edges[kv.Key]; bool atA = js.nodes.Contains(e.a); float sRow = atA ? kv.Value : e.length - kv.Value;
                         if (kv.Value < 0.5f || kv.Value > e.length - 0.5f) continue;
-                        LineModel.LinesAt(e, sRow, la); var tg = e.TangentAt(sRow); var lf = new Vector2(-tg.y, tg.x);
+                        int nd7 = atA ? e.a : e.b; float old7 = trims.control != null ? trims.control.TrimAt(e, nd7) : 0f, bar7 = SpStopBarAt(map, trims, e, nd7);
+                        if (SpOneLinesOn) SpRibbonLines(e, sRow, la); else LineModel.LinesAt(e, sRow, la);
+                        var tg = e.TangentAt(sRow); var lf = new Vector2(-tg.y, tg.x);
                         foreach (var l in la)
                         {
                             if (SpLineOff(e, l.k, sRow + (atA ? 0.3f : -0.3f))) continue;
+                            // (PATCH-7) the old junction's ribbon ended there too (its trim, or a side road's stop bar)
+                            if (SpOneLinesOn && (SpIsEdgeLine(e, l.k) ? old7 : Mathf.Max(old7, bar7)) >= kv.Value - 0.3f) continue;
                             var p = e.PointAt(sRow) + lf * l.lat; bool got = false;
                             foreach (var q in ends) if ((q - p).sqrMagnitude < 0.64f) { got = true; break; }
                             if (!got) { rowEnd++; if (rowEnd <= 1) where.Append($" rowend@{p.x:0.0},{p.y:0.0}(e{e.index} k{l.k})"); }
@@ -1236,6 +1305,7 @@ namespace PSXRacing.City
                 }
                 SpAuditRowEnd += rowEnd;
                 // (PATCH-6) a line the lane / crossing rules cut short ends in open pavement (the census's d and c3): not clean
+                if (SpOneLinesOn) cutHere = 0;   // (PATCH-7) a V where two roads' lines meet is a V in the old junction too: the census of the finished tile judges it
                 if (lane + cross + corner + rowEnd + cutHere > 0) SpAuditFail[js.ownerNode] = (lane > 0 ? "lane " : "") + (cross > 0 ? "cross " : "") + (corner > 0 ? "jut " : "") + (rowEnd > 0 ? "rowend " : "") + (cutHere > 0 ? "cut" : "");
                 if (lane + cross + corner + rowEnd > 0) sb.Append($"n{js.ownerNode}\t{kd}\tlane {lane}\tcross {cross}\tcorner {corner}\t{where}\n");
             }
@@ -1311,6 +1381,8 @@ namespace PSXRacing.City
                 var q = e.PointAt(s); var t = e.TangentAt(s); var lft = new Vector2(-t.y, t.x);
                 float lat = Vector2.Dot(p - q, lft); LineModel.Extents(e, s, out float eM, out float eP);
                 float along = Vector2.Dot(p - q, t);
+                // (PATCH-7) an arm's very end at the node is not its carriageway: two halves of one road meet there, their lines too
+                if (SpOneLinesOn && (js.nodes.Contains(e.a) ? s : e.length - s) < 0.3f) continue;
                 if (Mathf.Abs(along) < 0.5f && lat < eP - 0.1f && lat > -eM + 0.1f) return true;
             }
             return false;
@@ -1355,7 +1427,7 @@ namespace PSXRacing.City
         public static int SpEdgeStrips;
         static void SpEdgeLines(CityMap map, JunctionSurfaces.Built js, Vector3 origin)
         {
-            if (!ThroughPaintOn) return;
+            if (!ThroughPaintOn || SpOneLinesOn) return;   // (PATCH-7) no line of the patch's own along its edge
             var r = js.res; var ring = r.ringOuter; int m = ring.Count; if (m < 3) return;
             int RowEndR(Vector2 q) { for (int i = 0; i < r.rowR.Length; i++) if ((r.rowR[i] - q).sqrMagnitude < 1e-6f) return i; return -1; }
             int RowEndL(Vector2 q) { for (int i = 0; i < r.rowL.Length; i++) if ((r.rowL[i] - q).sqrMagnitude < 1e-6f) return i; return -1; }
@@ -1439,6 +1511,7 @@ namespace PSXRacing.City
                 wa = Mathf.Max(wa, PlannedWalkW(map, ea, A.fromA ? 1 : -1, A.fromA ? sa : ea.length - sa));
                 wb = Mathf.Max(wb, PlannedWalkW(map, eb, B.fromA ? -1 : 1, B.fromA ? sb : eb.length - sb));
             }
+            if (SpKerb7On) return wa <= 0f || wb <= 0f;   // (PATCH-7) a kerb (a curb alone is one: CurbOnlyW, 0.61 m) where BOTH ribbons bring one, as the old corner
             return wa < 1f && wb < 1f;   // (PATCH-3) no walk in the plan on either side: grass to the pavement edge, no kerb
         }
         static bool SpPavedAt(List<Vector2> outer, List<List<Vector2>> rings, Vector2 q)
