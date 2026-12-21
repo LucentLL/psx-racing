@@ -26,6 +26,7 @@ namespace PSXRacing.City
         public static readonly SortedDictionary<string, int> JoFallback = new SortedDictionary<string, int>(System.StringComparer.Ordinal);
         public static int JoTakenT, JoTakenX, JoShrunk, JoCornerWalks; public static double JoMs;
         public static readonly int[] JoCornerNone = new int[16];
+        public static int JoStops, JoStopsInside, JoWalks, JoWalksInside;
         static readonly bool JoLogOn = System.Environment.GetEnvironmentVariable("PSX_JO_LOG") == "1";
         public static readonly List<string> JoLog = new List<string>();
 
@@ -130,9 +131,22 @@ namespace PSXRacing.City
                 Fresh();
                 foreach (var b in lost) { got.Remove(b); string k = JoKind(map, b.ownerNode); JoFall(k + ": a corner walk the outline's ring does not carry"); if (k == "T") JoTakenT--; else JoTakenX--; }
             }
+            // STOP LINES AND CROSSWALKS: they stay the rule's (CitySignals, on the control trims); each must stand on its
+            // approach's ribbon, beyond the outline's row (counted; any on the fill is a fault)
+            JoStops = JoStopsInside = JoWalks = JoWalksInside = 0;
+            var taken = new Dictionary<int, JunctionSurfaces.Built>(); foreach (var b in got) taken[b.ownerNode] = b;
+            float Out(CityMap.Edge e, int node, float s) => e.a == node ? s : e.length - s;
+            foreach (var j in CitySignals.All(map, t))
+                if (j.approaches != null)
+                    foreach (var a in j.approaches)
+                        if (taken.TryGetValue(a.node, out var b) && b.rowOf.TryGetValue(a.edge, out float row))
+                        { JoStops++; if (Out(map.edges[a.edge], a.node, a.sStop) < row + 0.15f) JoStopsInside++; }
+            foreach (var cw in CitySignals.Crosswalks(map, t))
+                if (taken.TryGetValue(cw.node, out var b) && b.rowOf.TryGetValue(cw.edge, out float row))
+                { JoWalks++; if (Mathf.Min(Out(map.edges[cw.edge], cw.node, cw.sNear), Out(map.edges[cw.edge], cw.node, cw.sFar)) < row - 0.01f) JoWalksInside++; }
             JoMs = sw.Elapsed.TotalMilliseconds;
             var s = new System.Text.StringBuilder();
-            s.Append($"[JOutline] PSX_CITY_JOUTLINE: {JoTakenT} T and {JoTakenX} crossings built from one outline by rule ({JoShrunk} with a kerb return shrunk to stand before the stop line); solved in {JoMs / 1000.0:0.0} s; left on the old builder:");
+            s.Append($"[JOutline] PSX_CITY_JOUTLINE: {JoTakenT} T and {JoTakenX} crossings built from one outline by rule ({JoShrunk} with a kerb return shrunk to stand before the stop line); at them {JoStops} stop lines ({JoStopsInside} not on their approach beyond the row) and {JoWalks} crosswalks ({JoWalksInside} reaching into the fill); solved in {JoMs / 1000.0:0.0} s; left on the old builder:");
             foreach (var kv in JoFallback) s.Append($" [{kv.Key}] {kv.Value};");
             Debug.Log(s.ToString());
             return got;
