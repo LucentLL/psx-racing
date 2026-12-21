@@ -360,7 +360,7 @@ namespace PSXRacing.City
                     for (int i = 0; i < vs.Count; i++)
                     {
                         var v = vs[i]; var q = new Vector2(v.x + o.x, v.z + o.z) - mid0;
-                        float u = Vector2.Dot(q, nrm); if (u < 0f || u >= Mathf.Min(nb * Bin, d.len + 0.5f)) continue;
+                        float u = Vector2.Dot(q, nrm); if (u < -0.3f || u >= Mathf.Min(nb * Bin, d.len + 4f)) continue; if (u < 0f) u = 0f;
                         if (Mathf.Abs(Vector2.Dot(q, tan)) > hw * 0.8f) continue;
                         float y = v.y + o.y; if (y > yRef + 0.6f || y < yRef - 1.5f) continue;
                         int k = (int)(u / Bin); if (y > rampTop[k]) rampTop[k] = y;
@@ -374,8 +374,12 @@ namespace PSXRacing.City
                     var c = P((k + 0.5f) * Bin, 0f); lat[k] = LatticeY(map, c.x, c.y);
                     h = Mathf.Max(h - RampGrade * Bin, rampTop[k]);
                     hs[k] = h;
-                    bool need = h > lat[k] + 0.02f && (float.IsNegativeInfinity(rampTop[k]) || h > rampTop[k] + 0.02f);
-                    if (need) { if (k0 < 0) k0 = Mathf.Max(0, k - 1); k1 = k; }
+                    // from the first dip under the 1:10 line (a gutter, an apron under the road, the walk's back) on, as
+                    // long as the line is still over the land: the ramp runs out onto the driveway or the lot, no ledge
+                    bool dip = float.IsNegativeInfinity(rampTop[k]) || h > rampTop[k] + 0.015f;
+                    if (k0 < 0 && dip && h > lat[k] + 0.015f) k0 = Mathf.Max(0, k - 1);
+                    if (k0 >= 0 && h > lat[k] + 0.005f) k1 = k;
+                    if (k0 >= 0 && h <= lat[k] + 0.005f) break;
                 }
                 if (k0 < 0) continue;
                 k1 = Mathf.Min(nb - 1, k1 + 1);
