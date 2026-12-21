@@ -1675,7 +1675,8 @@ namespace PSXRacing
             if (skyInstance.HasProperty("_MainTex"))
             {
                 // the photograph's own baked moon out when the game draws the real one (MoonSky)
-                var tex = SkyTexture(MoonSky.On && p.skyTex == "sky_night" ? "sky_night_nomoon" : p.skyTex);
+                var tex = MoonSky.On && p.skyTex == "sky_night" ? SkyTexture("sky_night_nomoon") : null;
+                if (tex == null) tex = SkyTexture(p.skyTex);
                 float rot = SkyRotationFor(p, sun);
                 skyInstance.SetTexture("_MainTex", tex);
                 skyInstance.SetFloat("_PanoAmount", tex != null ? 1f : 0f);
