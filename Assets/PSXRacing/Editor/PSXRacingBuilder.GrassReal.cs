@@ -139,5 +139,23 @@ namespace PSXRacing.EditorTools
             AssetDatabase.SaveAssets();
             Log($"City lawn: the owner's Grass01_BigUV ({big.width} px) at {LawnRepeatM:0.#} m a repeat on {c} grass materials, patches at {LawnPatchRepeatM:0.#} m; OLD kept in {LawnSetPath} (LAB citylawn)");
         }
+
+        /// <summary>(the shots) A copy of a city grass material as CityLawnHD builds it, at a given repeat and patch repeat.</summary>
+        internal static Material LawnCopy(Material src, float repeatM, float patchM)
+        {
+            var big = AssetDatabase.LoadAssetAtPath<Texture2D>(OEGrassVerge);
+            if (big == null) return null;
+            var m = new Material(src) { name = src.name + "_lawn" + repeatM.ToString("0.##") };
+            var col = src.color * LawnMatch; col.a = src.color.a;
+            m.mainTexture = big; m.mainTextureScale = Vector2.one * (24f / repeatM); m.color = col;
+            if (m.HasProperty("_BlendTex")) m.SetTexture("_BlendTex", big);
+            if (m.HasProperty("_BlendParams")) m.SetVector("_BlendParams", new Vector4(1f / patchM, 9f, 0.45f, 1f));
+            if (m.HasProperty("_BlendTint")) m.SetColor("_BlendTint", Color.white);
+            if (patchM > 0f) m.EnableKeyword("PSX_GROUNDBLEND"); else m.DisableKeyword("PSX_GROUNDBLEND");
+            if (m.HasProperty("_HDNormal")) m.SetTexture("_HDNormal", null);
+            m.DisableKeyword("PSX_HD");
+            PSXTexDecode.Stamp(m);
+            return m;
+        }
     }
 }
