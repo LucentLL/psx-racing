@@ -36,7 +36,7 @@ namespace PSXRacing.EditorTools
             string dir = FcEnv("PSX_FC_DIR") ?? "fc"; System.IO.Directory.CreateDirectory(dir);
             var variants = new (string n, bool on, bool edge, bool ends, bool laps)[]
             {
-                ("OLD", false, true, true, true), ("NEW", true, true, true, true), ("NOENDS", true, true, false, true), ("NOEDGE", true, false, true, true),
+                ("OLD", false, true, true, true), ("NEW", true, true, true, true), ("NOENDS", true, true, false, true), ("NOEDGE", true, false, true, true), ("LAPS", true, true, true, false),
             };
             try
             {
