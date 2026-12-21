@@ -94,7 +94,7 @@ sampler2D _CameraOpaqueTexture;        // URP's copy of the frame after the sky 
 #define HD_RIVER_FLOW      1.5
 // River 2 (water-1221): the white-water streaks' size (x long, y across; z, w a finer second reading), m, the
 // share of the field's range a full rapid whitens, and that field's low and high (two readings mixed)
-#define HD_R2_STREAK_M     float4(16.0, 3.0, 6.5, 1.6)
+#define HD_R2_STREAK_M     float4(30.0, 3.0, 12.0, 1.4)
 #define HD_R2_COVER        0.55
 #define HD_R2_N            float2(0.35, 0.95)   // (the two readings' mix: 25 % under 0.35, 1 % over 0.91)
 #define HD_REFRACT_M       0.35     // how far the ripples bend the bed (screen share x metres)

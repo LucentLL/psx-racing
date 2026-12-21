@@ -278,6 +278,8 @@ namespace PSXRacing.EditorTools
                         foreach (var (variant, seaOn) in new[] { ("classic", false), ("hd", true) })
                         {
                             WaterLook.SeaOn = seaOn; WaterLook.Refresh(false);
+                            var sm = sea.sharedMaterial;
+                            W1221Note($"    {s.name} {variant}: SeaOn {WaterLook.SeaOn} On {WaterLook.On} ActiveHere {WaterLook.ActiveHere()} keyword {Shader.IsKeywordEnabled(WaterLook.Keyword)} sea shader {sm?.shader?.name} queue {sm?.renderQueue} ocean {(sm != null && sm.HasProperty("_OceanWaves") ? sm.GetFloat("_OceanWaves") : -1f)} localKw [{(sm != null ? string.Join(",", sm.shaderKeywords) : "")}]");
                             Shoot(cam, $"{s.name}_{hour.ToLowerInvariant()}_{variant}", s.eye, s.dir, s.pitch);
                         }
                         W1221Note($"  {s.name} {hour}: {s.what}");
@@ -325,7 +327,28 @@ namespace PSXRacing.EditorTools
                     best.name = onBridge ? "c_wylie_bridge" : "c_wylie_lane";
                     poses.Add(best);
                 }
-            foreach (var p in poses)
+            CityMap.Water creek = null;
+            foreach (var w in map.waters)
+                if (!w.lake && !w.ravine && (w.name ?? "").Contains("Sugar Creek") && (creek == null || w.pts.Length > creek.pts.Length)) creek = w;
+            if (creek != null)
+                foreach (bool onBridge in new[] { true, false })
+                {
+                    var cands = LanesBy(map, creek, onBridge, 4);
+                    Drive best = default; float bestSc = -1f;
+                    foreach (var c0 in cands)
+                    {
+                        var c = c0;
+                        world.DropAll();
+                        world.EnsureRing(c.road + c.fwd * 60f, 1);
+                        float sh = ScorePose(cam, car, ref c, WaterRenderers().ToArray(), out float csh);
+                        float score = sh + 0.5f * csh;
+                        if (score > bestSc) { bestSc = score; best = c; best.what += $"; water in view: driver {sh * 100f:0}%, chase {csh * 100f:0}%"; }
+                    }
+                    if (bestSc <= 0.002f) continue;
+                    best.name = onBridge ? "c_creek_bridge" : "c_creek_lane";
+                    poses.Add(best);
+                    break;
+                }            foreach (var p in poses)
             {
                 world.DropAll();
                 world.EnsureRing(p.road + p.fwd * 60f, 2);
