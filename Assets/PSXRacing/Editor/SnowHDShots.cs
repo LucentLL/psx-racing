@@ -1,5 +1,7 @@
 using System.Text;
 using UnityEngine;
+using PSXRacing.City;
+using PSXRacing.LifeSim;
 
 namespace PSXRacing.EditorTools
 {
