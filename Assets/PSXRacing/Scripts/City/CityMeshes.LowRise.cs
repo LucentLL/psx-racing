@@ -628,7 +628,7 @@ namespace PSXRacing.City
             // one tall storey: the brick column's window stretched to a church's tall window
             LrSetLook(centre, look, floor, wallH, wallH, false);
             var wallTint = Bucket.Tint;
-            bool sb2 = Sb2Here && HmReady();   // SMALL BUILDINGS 2: the nave in the owner's brick, its tall windows in depth
+            bool sb2 = Sb2BrickHere && HmReady();   // SMALL BUILDINGS 2: the nave in the owner's brick, its tall windows in depth
             if (sb2)
             {
                 Bucket.FacOn = false;

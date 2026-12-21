@@ -33,6 +33,11 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool SmallBldg2On = System.Environment.GetEnvironmentVariable("PSX_CITY_SMALLBLDG2") == "1";
+        /// <summary>The churches' nave and the small brick buildings in the owner's PBR brick (with SmallBldg2On):
+        /// OFF unless "1" - the frames of 12-21 showed them mixed (cleaner windows, flatter brick at range, the
+        /// church's tall windows less ornate), so the houses can ship without them.</summary>
+        public static bool SmallBldg2BrickOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SB2BRICK") == "1";
+        static bool Sb2BrickHere => Sb2Here && SmallBldg2BrickOn;
         /// <summary>Counters for the hand-back (reset by nobody: per process).</summary>
         public static int Sb2Windows, Sb2Doors, Sb2Gutters, Sb2CornerCount;
 
@@ -412,7 +417,7 @@ namespace PSXRacing.City
         /// not such a wall (the atlas draws it).</summary>
         static bool Sb2SmallBrick(TileMeshes tm, Vector2 a, Vector2 c, float y0, float y1, Vector2 n)
         {
-            if (!Sb2Here || !Sb2PhotoBrick(facLook) || !HmReady()) return false;
+            if (!Sb2BrickHere || !Sb2PhotoBrick(facLook) || !HmReady()) return false;
             float top = Mathf.Max(y1, float.IsNegativeInfinity(facWallTop) ? y1 : facWallTop);
             if (top - facBase > 13f) return false;
             float W = Vector2.Distance(a, c);

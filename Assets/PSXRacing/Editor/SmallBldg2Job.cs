@@ -28,7 +28,8 @@ namespace PSXRacing.EditorTools
             System.Environment.SetEnvironmentVariable("PSX_HM_NOEXIT", "1");
             CityMeshes.SmallBldg2On = false; System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "before"); Run();
             CityMeshes.Sb2Windows = CityMeshes.Sb2Doors = CityMeshes.Sb2Gutters = CityMeshes.Sb2CornerCount = 0;
-            CityMeshes.SmallBldg2On = true; System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "after");
+            CityMeshes.SmallBldg2On = true; CityMeshes.SmallBldg2BrickOn = System.Environment.GetEnvironmentVariable("PSX_SB2_JOB_BRICK") != "0";
+            System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "after");
             System.Environment.SetEnvironmentVariable("PSX_HM_FLICK", "1");   // the near-plane x1.01 twin of each NEW frame: trim / shutter depth ties show as changes
             Run();
             if (Application.isBatchMode) EditorApplication.Exit(0);
