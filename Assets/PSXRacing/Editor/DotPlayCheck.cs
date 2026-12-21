@@ -94,7 +94,7 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < 300 && (CityMode.Instance == null || CityTraffic.Instance == null); i++) yield return null;
             var mode = CityMode.Instance; var traffic = CityTraffic.Instance;
             var L = DotPlayCheck.log;
-            L.AppendLine($"DOT-1 play: PSX_CITY_DOTMARKS {(CityMeshes.DotMarksOn ? "ON" : "OFF")}");
+            L.AppendLine($"DOT-1 play: PSX_CITY_DOTMARKS {(CityMeshes.DotMarksOn ? "ON" : "OFF")}, PSX_CITY_SURVEYPATCH {(CityMeshes.SurveyPatchOn ? "ON" : "OFF")}");
             if (mode == null || traffic == null || mode.world == null) { DotPlayCheck.failures++; L.AppendLine("FAIL no free-roam session or traffic"); End(); yield break; }
             var map = mode.world.Map; var trims = mode.world.NodeTrims; var player = mode.player;
             foreach (var mb in player.GetComponents<MonoBehaviour>()) if (mb is PlayerCarInput || mb is StuckRecovery) mb.enabled = false;
@@ -102,6 +102,8 @@ namespace PSXRacing.EditorTools
             foreach (var c in player.GetComponentsInChildren<Collider>()) c.enabled = false;
             player.Body.isKinematic = true;
             var inv = System.Globalization.CultureInfo.InvariantCulture;
+            // (PATCH-3) PSX_DOT_ANYCTL=1: a STOP-controlled junction counts too (its bars are the STOP approaches')
+            bool dotAnyCtl = System.Environment.GetEnvironmentVariable("PSX_DOT_ANYCTL") == "1";
             string spots = System.Environment.GetEnvironmentVariable("PSX_DOT_SPOTS") ?? "-2449.7,3250.1;-3297.6,4091.7;-2407.6,4842.7";
             float secs = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_DOT_SECONDS") ?? "", System.Globalization.NumberStyles.Float, inv, out float sv) ? sv : 90f;
             var view = new List<CityTraffic.CarView>();
@@ -109,7 +111,7 @@ namespace PSXRacing.EditorTools
             {
                 var f = sp.Split(','); var at = new Vector2(float.Parse(f[0], inv), float.Parse(f[1], inv));
                 CitySignals.Junction j = null; float bd = 40f;
-                foreach (var q in CitySignals.All(map, trims)) { float d = Vector2.Distance(q.centre, at); if (q.signal && d < bd) { bd = d; j = q; } }
+                foreach (var q in CitySignals.All(map, trims)) { float d = Vector2.Distance(q.centre, at); if ((q.signal || dotAnyCtl) && d < bd) { bd = d; j = q; } }
                 if (j == null) { L.AppendLine($"  ({at.x:0},{at.y:0}): no signalised junction within 40 m (not a check)"); continue; }
                 float y = j.roadY;
                 var p = new Vector3(at.x, y + 30f, at.y);
@@ -130,7 +132,7 @@ namespace PSXRacing.EditorTools
                         if (stoppedNear.Contains(c.id) && c.speed > 4f) pulled.Add(c.id);
                         foreach (var a in j.approaches)
                         {
-                            if (c.edge != a.edge || c.turning) continue;
+                            if (c.edge != a.edge || c.turning || (!j.signal && a.ctl != 2)) continue;
                             var e = map.edges[a.edge];
                             int toward = e.b == a.node ? 1 : -1;
                             if (c.dir != toward) continue;

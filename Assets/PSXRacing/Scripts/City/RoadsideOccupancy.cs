@@ -627,6 +627,9 @@ namespace PSXRacing.City
                 // cell cost a lakeside tile tens of milliseconds)
                 o.MarkPolygon(w.pts, WaterMarginM + CellPadM, Water);
             }
+            // (PATCH-2) a survey patch's (or a rule junction's) pavement is road for the signs' and signals' feet too: what stood in
+            // the old corner looks for its foot by its own rule beyond the new edge
+            CityMeshes.JoMarkOccupancy(o, tx, tz);
             return o;
         }
 

@@ -17,7 +17,7 @@ param(
     [string]$Gpkg = "C:\Users\mcgee\PSXWork\county_pavement_2026-11-27\Impervious_RightOfWay.gpkg",
     [string]$Baked = "C:\Users\mcgee\PSXWork\county_pavement_2026-11-27\baked",
     [string]$Places = "",
-    [switch]$WalkPlan, [switch]$LanePlan, [switch]$County, [switch]$Force
+    [switch]$WalkPlan, [switch]$LanePlan, [switch]$County, [switch]$Force, [switch]$NoPatchPlan
 )
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
@@ -38,6 +38,13 @@ if ($WalkPlan) {
     if (-not (Test-Path $plan)) { Write-Host "FAILED no $plan"; exit 1 }
     Copy-Item $plan "$res\charlotte_walkplan.bytes" -Force
     Write-Host ("staged: {0} ({1:N0} bytes) -> {2}" -f $plan, (Get-Item $plan).Length, "$res\charlotte_walkplan.bytes")
+    # (PATCH-2) the survey PATCH PLAN, written once by Editor/CityPatchPlan.cs (tools\survey-patchplan.ps1) into the baked folder:
+    # staged with the walk plan when it exists (its presence turns PSX_CITY_SURVEYPATCH on: AUTO); -NoPatchPlan leaves it out
+    $pp = Join-Path $Baked "charlotte_patchplan.bytes"
+    if ((Test-Path $pp) -and -not $NoPatchPlan) {
+        Copy-Item $pp "$res\charlotte_patchplan.bytes" -Force
+        Write-Host ("staged: {0} ({1:N0} bytes) -> {2}" -f $pp, (Get-Item $pp).Length, "$res\charlotte_patchplan.bytes")
+    } elseif (Test-Path "$res\charlotte_patchplan.bytes") { Remove-Item "$res\charlotte_patchplan.bytes" -Force; Write-Host "removed from Resources: charlotte_patchplan.bytes (no plan staged: survey patches OFF)" }
     if (-not $County) {
         foreach ($f in "county_walks.bytes", "county_walks.bytes.meta", "county_pavement.bytes", "county_pavement.bytes.meta") {
             if (Test-Path "$res\$f") { Remove-Item "$res\$f" -Force; Write-Host "removed from Resources: $f" }

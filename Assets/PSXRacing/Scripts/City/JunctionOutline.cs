@@ -920,6 +920,8 @@ namespace PSXRacing.City
 
         /// <summary>(ROADS-2B) The rule junctions' fill: the outline thinned, interior points only where the surface bends.</summary>
         public static bool Lean;
+        /// <summary>(PATCH-1) The interior spacing never closer than this (a survey patch: 2.5 m; default 1 m, as before).</summary>
+        public static float LeanFloorM = 1f;
         /// <summary>The outline less every point within 3 mm of the chord between its kept neighbours (chords to 8 m).</summary>
         static List<Vector2> ThinRing(List<Vector2> o)
         {
@@ -989,7 +991,7 @@ namespace PSXRacing.City
                 foreach (var v in res.fillVerts) res.fillY.Add(res.HeightAt(v));
                 if (sp > 1e4f) { if (LinearDev(res) <= 0.009f) { res.planeDev = 0f; break; } sp = SteinerM; continue; }
                 res.planeDev = PlaneDev(res);
-                if (res.planeDev <= 0.009f || sp <= 1.05f) break;
+                if (res.planeDev <= 0.009f || sp <= Mathf.Max(1.05f, LeanFloorM)) break;
                 sp = Mathf.Max(1f, sp * 0.75f);
             }
             res.steinerM = sp;
@@ -1454,6 +1456,21 @@ namespace PSXRacing.City
                 return false;
             }
             return true;
+        }
+
+        /// <summary>(PATCH-1) A result whose rows the caller set (rowR/rowL, sR/sL, yR/yL, grade): the junction's surface
+        /// fitted to them (the quadratic and the warp, as Solve). Null, or why the rows cannot share one surface.</summary>
+        public static string FitRows(Result res)
+        {
+            int n = res.rowR.Length;
+            res.cut = new float[n]; for (int i = 0; i < n; i++) res.cut[i] = Mathf.Min(res.sR[i], res.sL[i]);
+            FitQuad(res);
+            float ylo = float.MaxValue, yhi = float.MinValue;
+            for (int i = 0; i < n; i++) { ylo = Mathf.Min(ylo, Mathf.Min(res.yR[i], res.yL[i])); yhi = Mathf.Max(yhi, Mathf.Max(res.yR[i], res.yL[i])); }
+            res.rise = yhi - ylo; res.warp = Warp(res);
+            if (res.quad == null) return "no surface through the rows";
+            if (res.warp > MaxRiseM * 0.5f) return "the rows lie over 1.25 m off one plane";
+            return null;
         }
 
         public static Result FillOnly(List<Vector2> outline, List<List<Vector2>> holes)

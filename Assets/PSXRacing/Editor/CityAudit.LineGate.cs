@@ -1728,7 +1728,9 @@ namespace PSXRacing.EditorTools
             lgTapNotes = lgQuads = lgPaintQuads = lgGlyphQuads = lgDoubleSpans = lgTiles = lgSeamSpans = lgMarks = lgSolidLane = lgUntappedTris = lgKinkFacets = lgEndsTypeChange = lgEndsEdgeLine = lgCtlEqual = lgKinkCorners = lgStepCorners = lgMouthPassed = lgTerminalPassed = lgJointRetyped = lgTwltlHandOvers = lgGradeFacets = lgSharpJoins = lgEndsAtJunction = lgKinkGore = lgUnderOther = lgOverlapReadings = lgHairpins = 0; lgOverlapSeen.Clear(); lgStretchedM = 0; lgStripeM = 0; lgStripeQuads = 0; lgChannelChains = 0;
             lgPolys.Clear(); lgPolyGrid.Clear(); lgFanTap = null; lgBarV.Clear(); lgCurbV.Clear();
             var t = CityMeshes.ComputeTrims(map);
-            lgTrims = t;
+            // (PATCH-2) with survey patches on, a patched arm's ribbon begins at its row: the gate reads the ribbons from there (the
+            // patch between node and row is the junction's own sheet, its lines drawn on it); OFF: the rule's trims as before
+            lgTrims = CityMeshes.SurveyPatchOn ? CityMeshes.SurfaceTrims(map, t) : t;
             var noBld = new Dictionary<long, List<CityBuildings.B>>();
 
             // ---- the tiles ----

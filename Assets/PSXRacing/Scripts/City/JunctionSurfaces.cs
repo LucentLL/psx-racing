@@ -40,6 +40,8 @@ namespace PSXRacing.City
             /// <summary>(ROADS-2) Solved by RULE (CityMeshes.JoSolveAll: a T or a plain crossing), not from hand measures:
             /// its stop lines, crosswalks and signals stay the rule's; its corner walks come from its own ring.</summary>
             public bool rule;
+            /// <summary>(PATCH-1) A SURVEY PATCH (PSX_CITY_SURVEYPATCH): the surveyed pavement is the outline (rule is set too).</summary>
+            public bool survey; public int surveyKind = -1;
             public bool Solved => res != null && res.refused == null;
             public Vector2 min, max;   // the outline's box, about origin
         }

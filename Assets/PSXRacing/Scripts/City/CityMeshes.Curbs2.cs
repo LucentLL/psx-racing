@@ -583,7 +583,8 @@ namespace PSXRacing.City
                 if (map.nodeEdges[e.a].Count >= 3 && !RolledNode(map, e.a)) offA = clear;
                 if (map.nodeEdges[e.b].Count >= 3 && !RolledNode(map, e.b)) offB = clear;
             }
-            float s0 = trims.atA[e.index] + offA, s1 = e.length - trims.atB[e.index] - offB;
+            // (PATCH-3) not inside a survey patch: its kerb is the patch's own (n13029's inlet stood in the lane at the old kerb line)
+            float s0 = Mathf.Max(trims.atA[e.index], SpRowAt(e, e.a)) + offA, s1 = e.length - Mathf.Max(trims.atB[e.index], SpRowAt(e, e.b)) - offB;
             if (s1 - s0 < 2f) return;
             // sags of the drawn profile (the real heights)
             for (float s = s0 + 10f; s <= s1 - 10f; s += 5f)

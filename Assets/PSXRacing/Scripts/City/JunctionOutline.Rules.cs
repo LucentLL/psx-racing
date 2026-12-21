@@ -67,8 +67,20 @@ namespace PSXRacing.City
             var sw = System.Diagnostics.Stopwatch.StartNew();
             JoFallback.Clear(); JoLog.Clear(); JoTruthUsed = 0; JoTruthRefused.Clear(); JoTakenT = JoTakenX = JoShrunk = 0;
             var got = new List<JunctionSurfaces.Built>(); var at = new Dictionary<int, JunctionSurfaces.Built>();
+            SpBegin();
             for (int n = 0; n < map.nodes.Length; n++)
             {
+                // (PATCH-1) PSX_CITY_SURVEYPATCH: a junction whose surveyed pavement is usable is that pavement (any kind)
+                if (SurveyPatchOn && JunctionSurfaces.AtNode(n) == null && map.nodeEdges[n] != null && map.nodeEdges[n].Count >= 3)
+                {
+                    // (PATCH-4) a cluster is solved once, at its lowest node (its members are in that patch)
+                    var spCl = t.ClusterOfNode(n); bool spOwner = true; if (spCl != null) foreach (int m in spCl.nodes) if (m < n) spOwner = false;
+                    if (!spOwner) { if (at.ContainsKey(n)) continue; goto spDone; }
+                    var sp = !SpSolveFromSurvey && SpPlanPresent() ? SpFromPlan(map, n) : SpTry(map, t, n);
+                    if (sp != null) { got.Add(sp); foreach (int m in sp.nodes) at[m] = sp; continue; }
+                }
+                spDone:
+                if (!JOutlineOn) continue;
                 string kind = JoKind(map, n);
                 if (kind == null) continue;
                 if (JunctionSurfaces.AtNode(n) != null) { JoFall("measured by hand"); continue; }
@@ -85,7 +97,7 @@ namespace PSXRacing.City
             foreach (var b in got)
                 foreach (var kv in b.rowOf)
                 {
-                    var e = map.edges[kv.Key]; int far = e.a == b.ownerNode ? e.b : e.a;
+                    var e = map.edges[kv.Key]; int far = b.nodes.Contains(e.a) ? e.b : e.a;
                     float other = at.TryGetValue(far, out var ob) && ob.rowOf.TryGetValue(e.index, out float ro) ? ro : t.TrimAt(e, far);
                     // the later node falls back (deterministic)
                     if (kv.Value + other > e.length - 0.5f) drop.Add(ob != null && ob.ownerNode > b.ownerNode ? ob : b);
@@ -93,7 +105,7 @@ namespace PSXRacing.City
             if (drop.Count > 0)
             {
                 got.RemoveAll(drop.Contains);
-                foreach (var b in drop) { string k = JoKind(map, b.ownerNode); JoFall(k + ": its row meets the next junction's on a short edge"); if (k == "T") JoTakenT--; else JoTakenX--; }
+                foreach (var b in drop) { if (b.survey) { SpDropped(b, "its row meets the next junction's on a short edge"); continue; } string k = JoKind(map, b.ownerNode); JoFall(k + ": its row meets the next junction's on a short edge"); if (k == "T") JoTakenT--; else JoTakenX--; }
             }
             // THE CORNER WALKS ARE KEPT: every corner whose walk the old fan's ring carries (CornerWalkOf on the rule's
             // trims) must carry one on the outline's ring too (on the rows), else the whole node stays on the old builder
@@ -108,6 +120,7 @@ namespace PSXRacing.City
                 Fresh();
                 foreach (var b in got)
                 {
+                    if (b.survey) continue;   // (PATCH-1) a survey patch's walks are the survey's
                     int n = b.ownerNode; var set = new HashSet<long>();
                     FanCorners(map, t, n, Vector3.zero, oldR);
                     for (int i = 0; i < oldR.Count; i++)
@@ -151,7 +164,7 @@ namespace PSXRacing.City
             var s = new System.Text.StringBuilder();
             s.Append($"[JOutline] PSX_CITY_JOUTLINE: {JoTakenT} T and {JoTakenX} crossings built from one outline by rule ({JoShrunk} with a kerb return shrunk to stand before the stop line); at them {JoStops} stop lines ({JoStopsInside} not on their approach beyond the row) and {JoWalks} crosswalks ({JoWalksInside} reaching into the fill); solved in {JoMs / 1000.0:0.0} s; left on the old builder:");
             foreach (var kv in JoFallback) s.Append($" [{kv.Key}] {kv.Value};");
-            s.Append($" surveyed outlines used: {JoTruthUsed}"); foreach (var kv in JoTruthRefused) s.Append($"; surveyed refused [{kv.Key}] {kv.Value}");
+            s.Append($" surveyed outlines used: {JoTruthUsed}"); SpReport(s); foreach (var kv in JoTruthRefused) s.Append($"; surveyed refused [{kv.Key}] {kv.Value}");
             Debug.Log(s.ToString());
             return got;
         }
@@ -299,7 +312,7 @@ namespace PSXRacing.City
         // ------------------------------------------------------------------ the outline's source (ROADS-2C)
         /// <summary>A junction's surveyed rings (world metres): the edge of pavement, its holes (grass medians, islands),
         /// the sidewalks, and the source's quality (0..1; usable at 0.5 and over).</summary>
-        public sealed class TruthRings { public List<Vector2> pave; public List<List<Vector2>> holes = new List<List<Vector2>>(), walks = new List<List<Vector2>>(); public float quality; }
+        public sealed class TruthRings { public List<Vector2> pave; public List<List<Vector2>> holes = new List<List<Vector2>>(), walks = new List<List<Vector2>>(); public float quality; public int kind = -1, qualityCode; public float discR; public Vector2 at; }
         /// <summary>The pluggable source: node -> its surveyed rings, or null. Default: JoTruthFile. A missing resource
         /// leaves every junction on the rule's ring (the build as it is without it).</summary>
         public static System.Func<int, TruthRings> JoTruthSource = JoTruthFile;
@@ -334,9 +347,9 @@ namespace PSXRacing.City
                             for (int j = 0; j < count; j++)
                             {
                                 int node = br.ReadInt32(); var at = new Vector2(br.ReadSingle(), br.ReadSingle());
-                                br.ReadByte(); byte q = br.ReadByte(); br.ReadSingle();
+                                byte kd = br.ReadByte(); byte q = br.ReadByte(); float dr = br.ReadSingle();
                                 int nr = br.ReadByte(); for (int k = 0; k < nr; k++) { br.ReadSingle(); br.ReadSingle(); br.ReadSingle(); br.ReadSingle(); }
-                                var t = new TruthRings { quality = q == 0 ? 1f : 0f };
+                                var t = new TruthRings { quality = q == 0 ? 1f : 0f, kind = kd, qualityCode = q, discR = dr, at = at };
                                 for (int block = 0; block < 2; block++)
                                 {
                                     int np = br.ReadUInt16();
@@ -426,7 +439,7 @@ namespace PSXRacing.City
         }
         static Vector2 map0(int n) => CityMap.Get().nodes[n];
 
-        static bool JoPavedBeside(CityMap map, JunctionOutline.Result r, Vector2 origin)
+        static bool JoPavedBeside(CityMap map, JunctionOutline.Result r, Vector2 origin, bool near = false)
         {
             var o = r.ringOuter; int m = o.Count;
             bool OnRow(Vector2 a, Vector2 b)
@@ -446,7 +459,7 @@ namespace PSXRacing.City
                 var outw = new Vector2(ab.y, -ab.x) / len;   // anticlockwise ring: the land on the right
                 int k = Mathf.Max(1, Mathf.CeilToInt(len));
                 for (int q = 0; q <= k; q++)
-                    foreach (float off in JoProbeOut)
+                    foreach (float off in near ? JoProbeNear : JoProbeOut)
                     {
                         var w = a + ab * ((float)q / k) + outw * off + origin;
                         if (LotEntWideAt(map, w.x, w.y) || ApronAt(map, w.x, w.y) || InLot(map, w) || PavedAt(map, w.x, w.y)) return true;
@@ -455,6 +468,7 @@ namespace PSXRacing.City
             return false;
         }
         static readonly float[] JoProbeOut = { 1.0f, 2.5f };
+        static readonly float[] JoProbeNear = { 0.3f, 0.6f, 1.0f, 2.5f };   // (PATCH-4) a survey patch: also a lot's paving right at the edge (n17635's gap)
         static bool InLot(CityMap map, Vector2 w)
         {
             var l = LotsInTile(map, Mathf.FloorToInt(w.x / TileSize), Mathf.FloorToInt(w.y / TileSize));
@@ -472,7 +486,7 @@ namespace PSXRacing.City
         /// no signal, sign, pole, lamp or tree stands there (RoadsideOccupancy.Build).</summary>
         public static void JoMarkOccupancy(RoadsideOccupancy o, int tx, int tz)
         {
-            if (!JOutlineOn) return;
+            if (!JOutlineOn && !SurveyPatchOn) return;
             var min = new Vector2(tx * TileSize, tz * TileSize) - Vector2.one * 20f; var max = min + Vector2.one * (TileSize + 40f);
             foreach (var b in JunctionSurfaces.All)
             {
@@ -490,7 +504,7 @@ namespace PSXRacing.City
         /// and street trees, counted (logged every 200 tiles, cumulative).</summary>
         static void JoCountStanding(TileMeshes tm, Vector2 min, Vector2 max)
         {
-            if (!JOutlineOn) return;
+            if (!JOutlineOn && !SurveyPatchOn) return;
             var near = new List<JunctionSurfaces.Built>();
             foreach (var b in JunctionSurfaces.All)
             {
@@ -577,7 +591,7 @@ namespace PSXRacing.City
         /// False: not a rule junction (the old ring).</summary>
         static bool JoRing(CityMap map, Trims trims, int n, Vector3 origin, List<FanCorner> corners)
         {
-            if (!JOutlineOn || trims == null || trims.control == null) return false;
+            if ((!JOutlineOn && !SurveyPatchOn) || trims == null || trims.control == null) return false;
             var b = JunctionSurfaces.AtNode(n);
             if (b == null || !b.rule) return false;
             return JoRingOf(map, b, n, origin, corners);
