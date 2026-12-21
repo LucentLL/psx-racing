@@ -199,6 +199,9 @@ Shader "PSX/Lit"
         // the surface faces, at this many repeats a metre; the top plane is exactly a stage ground mesh's own uv, so
         // flat ground is unchanged and a steep face is no longer the top plane's streak. 0 (default): the mesh uv.
         [HideInInspector] _GroundTri ("Ground triplanar (1/tile)", Float) = 0
+        // (snow 12-21, SnowHD.cs) > 0: the main texture's uv is the WORLD ground plane at this many repeats a metre
+        // (the pack's snow at its real 2 m tile on every snowy ground, whatever the mesh's own uv); 0 (default): the mesh uv.
+        [HideInInspector] _SnowWorld ("Snow world uv (1/tile)", Float) = 0
         _Emission ("Emission", Range(0,1)) = 0
         // 1 = full PS1 affine texture warping, 0 = perspective correct.
         //
@@ -635,6 +638,7 @@ Shader "PSX/Lit"
             float4 _RockParams;
             float _RockTop;
             float _GroundTri;
+            float _SnowWorld;
             // the lattice folded into a 512-cell period first (seamless, the
             // fold is on the integer corners): the sine hash loses its digits
             // on a coordinate in the thousands
@@ -2423,6 +2427,11 @@ Shader "PSX/Lit"
             #ifdef PSX_ATLAS
                 uv = i.atlas.xy + frac(uv) * i.atlas.zw;
             #endif
+                // (snow 12-21, SnowHD.cs) the snowy ground on the world plane at the pack's tile: a uniform branch,
+                // taken before every derivative below, so the HD normal's frame and the mips follow it. Not folded
+                // (a fold puts a one-pixel wrong-mip line on the ground at each period): the position itself holds
+                // ~1 mm at 8 km, a texel of the 2048 snow at its 2 m tile.
+                if (_SnowWorld > 0.0) uv = i.wpos.xz * _SnowWorld;
             #ifdef PSX_LODFADE
                 // TREE MATCH VIEW FADE: a 2 x 2 pixel screen-door share of the far
                 // card wears its next view (whole pixel quads, so the texture's mip
