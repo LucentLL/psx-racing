@@ -35,6 +35,22 @@ namespace PSXRacing.City
         }
         public static DotTally Dot;
         public static readonly List<string> DotLog = new List<string>();
+        /// <summary>The tools: log only these junctions (null: the first 400 lines).</summary>
+        public static HashSet<int> DotWatch;
+        static readonly List<(Vector2[] p, bool[] kerb)> dotFans = new List<(Vector2[] p, bool[] kerb)>(4);
+
+        /// <summary>The tools: why arm e takes no crosswalk at node n ("" = it fits).</summary>
+        public static string DotCrosswalkWhy(CityMap map, CityMeshes.Trims trims, CityMap.Edge e, int n)
+        {
+            if (e.a == e.b || e.tunnel || e.link || e.cls >= 5 || e.length < 6f) return "a ramp, freeway, tunnel or stub";
+            if (trims.Internal(e.index)) return "inside a junction cluster";
+            if (trims.BranchAt(e, n) >= 0) return "clipped onto a host (branch)";
+            if (!trims.patch[n] || trims.TrimAt(e, n) < 0.5f) return "no patch / mouth at the node (trim " + trims.TrimAt(e, n).ToString("0.0") + ")";
+            float rib = e.length - trims.atA[e.index] - trims.atB[e.index];
+            if (rib < CrossStopBackM + 2f) return "ribbon " + rib.ToString("0.0") + " m, under " + (CrossStopBackM + 2f).ToString("0.0");
+            if (!CityMeshes.WalkEdge(map, e)) return "no walk on either side";
+            return "";
+        }
 
         /// <summary>The tools' reset: the junctions, approaches and crosswalks are decided again on the next ask.</summary>
         public static void DotReset() { mapFor = null; trimsFor = null; junctions = null; nodeJunction = null; Dot = default; DotLog.Clear(); }
@@ -119,6 +135,9 @@ namespace PSXRacing.City
         {
             if (!CityMeshes.DotMarksOn || j.approaches.Count < 2) return;
             DotArmsOut(map, trims, j);
+            CityMeshes.DotFans(map, trims, j.nodes, dotFans);
+            bool OnPave(Vector2 q, float yy) => DotOnPave(map, q, yy) || CityMeshes.DotInFans(dotFans, q);
+            bool log = DotWatch != null ? DotWatch.Contains(j.id) : DotLog.Count < 400;
             float cosMin = Mathf.Cos(40f * Mathf.Deg2Rad);
             bool any = false;
             foreach (var a in j.approaches)
@@ -136,7 +155,7 @@ namespace PSXRacing.City
                     float c = Vector2.Dot(dotArms[i].d, a.u);
                     if (c > bestCos) { bestCos = c; best = i; }
                 }
-                if (best < 0) { Dot.extNoArm++; continue; }
+                if (best < 0) { Dot.extNoArm++; if (log) DotLog.Add($"ext no arm ahead: j{j.id} e{a.edge}"); continue; }
                 var R = dotArms[best];
                 var rR = new Vector2(R.d.y, -R.d.x);
                 float L = Vector2.Dot(R.P - MA, a.u);
@@ -145,7 +164,7 @@ namespace PSXRacing.City
                 var rightA = MA + rA * a.inR; var rightR = R.P + rR * R.outR;
                 float offset = Mathf.Abs(Vector2.Dot(rightR - rightA, rA));
                 if (L < 2f) continue;
-                if (L <= ExtWideM && skew <= ExtSkewDeg && offset <= ExtOffsetM) { Dot.extSkippedNarrow++; continue; }
+                if (L <= ExtWideM && skew <= ExtSkewDeg && offset <= ExtOffsetM) { Dot.extSkippedNarrow++; if (log) DotLog.Add($"ext narrow: j{j.id} e{a.edge} -> e{R.edge} L {L:0} skew {skew:0} off {offset:0.0}"); continue; }
                 // the lines: each lane line between the approach's lanes and its right edge (its left edge too on a one-way)
                 int nl = Mathf.Max(1, a.lanesIn);
                 float w = a.inR - a.inL;
@@ -184,15 +203,15 @@ namespace PSXRacing.City
                         var p0 = AtLen(ln.s, ctrl, ln.t, len, pos); var p1 = AtLen(ln.s, ctrl, ln.t, len, pos + ExtDash);
                         var pm = 0.5f * (p0 + p1);
                         float y = Mathf.Lerp(a.roadY, R.y, Mathf.Clamp01((pos + 0.5f * ExtDash) / len));
-                        if (!DotOnPave(map, pm, y) || !DotOnPave(map, p0, y) || !DotOnPave(map, p1, y)) { ok = false; break; }
+                        if (!OnPave(pm, y) || !OnPave(p0, y) || !OnPave(p1, y)) { ok = false; break; }
                         segs.Add((p0, p1, y)); dashes++; metres += ExtDash;
                         pos += ExtDash + ExtGap;
                     }
                     if (!ok) break;
                 }
-                if (!ok) { Dot.extOffPave++; if (DotLog.Count < 400) DotLog.Add($"ext off-pave: j{j.id} e{a.edge} '{e.name}' L {L:0} m skew {skew:0} off {offset:0.0}"); continue; }
+                if (!ok) { Dot.extOffPave++; if (log) DotLog.Add($"ext off-pave: j{j.id} e{a.edge} '{e.name}' L {L:0} m skew {skew:0} off {offset:0.0}"); continue; }
                 any = true; Dot.extLines += lines.Count; Dot.extDashes += dashes; Dot.extM += metres;
-                if (DotLog.Count < 400) DotLog.Add($"ext: j{j.id} e{a.edge} '{e.name}' -> e{R.edge}: L {L:0} m skew {skew:0} off {offset:0.0}, {lines.Count} lines, {dashes} dashes");
+                if (log) DotLog.Add($"ext: j{j.id} e{a.edge} '{e.name}' -> e{R.edge}: L {L:0} m skew {skew:0} off {offset:0.0}, {lines.Count} lines, {dashes} dashes");
                 if (emit) foreach (var sg in segs) DotDash(sg.p, sg.q, sg.y + 0.035f);
             }
             if (any) Dot.extJunctions++;
@@ -231,6 +250,26 @@ namespace PSXRacing.City
             { tris.Add(i0); tris.Add(i0 + 2); tris.Add(i0 + 1); tris.Add(i0); tris.Add(i0 + 3); tris.Add(i0 + 2); }
         }
 
+        /// <summary>The tools: junction j's extension lines (counted, not drawn) and every arm's crosswalk verdict.</summary>
+        public static string DotExplain(CityMap map, CityMeshes.Trims trims, Junction j)
+        {
+            var keepW = DotWatch; var keepD = Dot; var keepMap = mapNow;
+            DotWatch = new HashSet<int> { j.id }; DotLog.Clear(); mapNow = map;
+            DotExtensions(map, trims, j, false);
+            var sb = new System.Text.StringBuilder();
+            foreach (var l in DotLog) sb.Append(l).Append(" | ");
+            foreach (int n in j.nodes)
+                foreach (int ei in map.nodeEdges[n])
+                {
+                    var e = map.edges[ei]; int o = e.a == n ? e.b : e.a;
+                    if (e.a == e.b || System.Array.IndexOf(j.nodes, o) >= 0) continue;
+                    string w = DotCrosswalkWhy(map, trims, e, n);
+                    sb.Append($"cw e{ei} '{e.name}': {(w.Length == 0 ? "fits" : w)} | ");
+                }
+            DotWatch = keepW; Dot = keepD; DotLog.Clear(); mapNow = keepMap;
+            return sb.ToString();
+        }
+
         /// <summary>The tools' city count of item 5 (no meshes).</summary>
         public static void DotCountExtensions(CityMap map, CityMeshes.Trims trims)
         {
@@ -245,5 +284,46 @@ namespace PSXRacing.City
     {
         /// <summary>DOT-1 item 4: a crosswalk below class 2 is two transverse lines (0.3 m) at its edges, else the ladder.</summary>
         static bool DotTwoLines(CityMap.Edge e) => DotMarksOn && e.cls < 2;
+
+        /// <summary>DOT-1: the fan (junction patch) polygons of these nodes, plan x/z, with which sides are kerbs
+        /// (not road mouths).</summary>
+        public static void DotFans(CityMap map, Trims trims, int[] nodes, List<(Vector2[] p, bool[] kerb)> into)
+        {
+            into.Clear();
+            var seen = new HashSet<int>(); var corners = new List<FanCorner>(12);
+            foreach (int n0 in nodes)
+            {
+                if (n0 < 0 || n0 >= trims.patch.Length || !trims.patch[n0]) continue;
+                int n = FanKey(trims, n0);
+                if (!seen.Add(n) || !trims.patch[n]) continue;
+                FanCorners(map, trims, n, Vector3.zero, corners);
+                if (corners.Count < 3) continue;
+                var p = new Vector2[corners.Count]; var k = new bool[corners.Count];
+                for (int i = 0; i < corners.Count; i++) { p[i] = new Vector2(corners[i].pos.x, corners[i].pos.z); k[i] = !corners[i].mouthNext; }
+                into.Add((p, k));
+            }
+        }
+
+        /// <summary>Is q inside one of the fans, 0.2 m in from its kerb sides?</summary>
+        public static bool DotInFans(List<(Vector2[] p, bool[] kerb)> fans, Vector2 q)
+        {
+            foreach (var f in fans)
+            {
+                var p = f.p; bool inside = false;
+                for (int i = 0, j = p.Length - 1; i < p.Length; j = i++)
+                    if ((p[i].y > q.y) != (p[j].y > q.y) && q.x < (p[j].x - p[i].x) * (q.y - p[i].y) / (p[j].y - p[i].y) + p[i].x) inside = !inside;
+                if (!inside) continue;
+                bool clear = true;
+                for (int i = 0; i < p.Length && clear; i++)
+                {
+                    if (!f.kerb[i]) continue;
+                    Vector2 a = p[i], b = p[(i + 1) % p.Length], ab = b - a;
+                    float t = ab.sqrMagnitude > 1e-6f ? Mathf.Clamp01(Vector2.Dot(q - a, ab) / ab.sqrMagnitude) : 0f;
+                    if (Vector2.Distance(a + ab * t, q) < 0.2f) clear = false;
+                }
+                if (clear) return true;
+            }
+            return false;
+        }
     }
 }

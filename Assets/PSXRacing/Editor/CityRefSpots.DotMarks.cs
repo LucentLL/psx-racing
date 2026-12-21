@@ -107,7 +107,7 @@ namespace PSXRacing.EditorTools
                 {
                     Noon();
                     var eyes = new Dictionary<string, (Vector3 eye, Vector3 look)>();
-                    var tsv = new StringBuilder("id\tkind\tx\tz\tr\tstate\tjunction\tsignal\twarrant\tapproaches\tcrosswalks\n");
+                    var tsv = new StringBuilder("id\tkind\tx\tz\tr\tstate\tjunction\tsignal\twarrant\tapproaches\tcrosswalks\texplain\n");
                     foreach (bool on in new[] { false, true })
                     {
                         SetState(on);
@@ -130,7 +130,7 @@ namespace PSXRacing.EditorTools
                                 }
                                 ncw = cws.Count(q => q.junction == j.id);
                             }
-                            tsv.Append($"{id}\t{r[1]}\t{r[3]}\t{r[4]}\t{r[5]}\t{(on ? "ON" : "OFF")}\t{(j != null ? "j" + j.id : "-")}\t{(j != null && j.signal ? 1 : 0)}\t{(j != null && j.warrant ? 1 : 0)}\t{dsb}\t{ncw}\n");
+                            tsv.Append($"{id}\t{r[1]}\t{r[3]}\t{r[4]}\t{r[5]}\t{(on ? "ON" : "OFF")}\t{(j != null ? "j" + j.id : "-")}\t{(j != null && j.signal ? 1 : 0)}\t{(j != null && j.warrant ? 1 : 0)}\t{dsb}\t{ncw}\t{(j != null && on ? CitySignals.DotExplain(map, trims, j) : "")}\n");
                             // the eyes, from the OFF state's busiest approach (the same frame both states)
                             if (!on)
                             {
@@ -147,7 +147,7 @@ namespace PSXRacing.EditorTools
                             }
                             float hh = rr * 1.05f;
                             float gy = j != null ? j.roadY : 0f;
-                            var top = new Vector3(c.x, gy + 150f, c.y);
+                            var top = new Vector3(c.x, gy + 12f, c.y);
                             world.EnsureRing(top, 1);
                             Shoot(dir, id + "_top_" + (on ? "ON" : "OFF"), top, Quaternion.LookRotation(Vector3.down, Vector3.forward), hh, 1280, 720);
                             var ey = eyes[id];

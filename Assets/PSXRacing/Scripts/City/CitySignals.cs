@@ -644,7 +644,7 @@ namespace PSXRacing.City
                         int o = e.a == n ? e.b : e.a;
                         if (inCluster[o] == root) continue;
                         arms++;
-                        bool cw = walks && CrosswalkFits(map, trims, e, n) && DotArmWalks(map, e);
+                        bool cw = walks && CrosswalkFits(map, trims, e, n) && (DotArmWalks(map, e) || (!warrant && tier == CityTier.T1));
                         if (walks && !cw && !e.link && e.cls < 5) skipped++;
                         if (cw)
                         {
