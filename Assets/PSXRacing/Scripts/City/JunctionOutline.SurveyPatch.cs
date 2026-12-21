@@ -399,6 +399,9 @@ namespace PSXRacing.City
                 if (k < 4 || !clearMemoOk(i, k) || !clearMemoOk(j, k)) { why = "a shared pair's rows do not fit side by side"; return null; }
                 rowK[i] = rowK[j] = k;
                 if (SpSegX(arms[i].R[k], arms[i].L[k], arms[j].R[k], arms[j].L[k])) { why = "a shared pair's ribbons overlap at their rows"; return null; }
+                // (PATCH-3) their ribbons must meet at the rows: a gap between them leaves an unpaved wedge beyond the rows where
+                // the survey has pavement (n13927, n13012: the census's gaps)
+                if ((arms[i].L[k] - arms[j].R[k]).magnitude > 0.5f) { why = "a shared pair's ribbons part at their rows (an unpaved wedge beyond)"; return null; }
             }
             bool clearMemoOk(int i, int k) => hl[i][k].ok && hr[i][k].ok && Clear(i, k);
             for (int i = 0; i < na; i++) if (edgeRow[i]) SpAtEdge++;
@@ -581,9 +584,20 @@ namespace PSXRacing.City
             if (ctl == 4 || ctl == 3 || throughStops) return;
             // the edge lines are the patch's own (SpEdgeLines, along its surveyed edge): none carried here
             bool ne0 = tpNoEdges; tpNoEdges = true;
-            int got;
+            int got; int st0 = throughStrips.Count;
             try { got = ThroughPair(map, trims, A, n, B, n, sideLeft, sideRight, origin, false, null); }
             finally { tpNoEdges = ne0; }
+            // (PATCH-3) a dashed line carried across a long patch meets B's ribbon IN PHASE: its V is eased so it ends on B's own V
+            // (mod one repeat) - else the last dash and the ribbon's first one break the 12.19 m cycle (the census's e1)
+            float sB = B.a == n ? trims.atA[B.index] : B.length - trims.atB[B.index];
+            float vB = (B.vOff + B.vDir * sB) / RoadVTile;
+            for (int k = st0; k < throughStrips.Count; k++)
+            {
+                var st = throughStrips[k]; int m = st.v.Count; if (m < 2) continue;
+                float delta = Mathf.Repeat(vB - st.v[m - 1] + 0.5f, 1f) - 0.5f;
+                float v0 = st.v[0], span = st.v[m - 1] - v0; if (Mathf.Abs(span) < 1e-4f) continue;
+                for (int q = 0; q < m; q++) st.v[q] += delta * (st.v[q] - v0) / span;
+            }
             RsThroughLines += got;
             if (got > 0) { spThruA = A.index; spThruB = B.index; }
         }
@@ -828,6 +842,23 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>(PATCH-3) A survey patch's row on edge e at node n (metres from n; 0 when no patch there).</summary>
+        public static float SpRowAt(CityMap.Edge e, int n)
+        {
+            if (!SurveyPatchOn) return 0f;
+            var b = JunctionSurfaces.AtNode(n);
+            return b != null && b.survey && b.rowOf.TryGetValue(e.index, out float r) ? r : 0f;
+        }
+
+        /// <summary>(PATCH-3) Does the walk plan put a walk (1 m or more) on this edge side at the patch's row?</summary>
+        public static int SpWalksRefused;
+        static bool SpWalkPlanned(CityMap map, JunctionSurfaces.Built js, int edge, int side)
+        {
+            if (edge < 0 || edge >= map.edges.Length) return false;
+            var e = map.edges[edge]; float row = js.rowOf.TryGetValue(edge, out float r) ? r : 0f;
+            float s = e.a == js.ownerNode ? Mathf.Min(row, e.length) : Mathf.Max(0f, e.length - row);
+            return PlannedWalkW(map, e, side, s) >= 1f;
+        }
         /// <summary>(PATCH-1) A free run of a survey patch (from arm a's left row end to arm b's right row end): true when it
         /// is laid flush (no kerb: grass to the pavement's edge) - neither arm has a kerb or walk on that side.</summary>
         static bool SpFlushRun(CityMap map, JunctionSurfaces.Built js, List<Vector2> cp, HashSet<long> walked, out bool skip)
@@ -847,7 +878,7 @@ namespace PSXRacing.City
             // an arm's left (leaving the node) is its edge's left (+1) when it leaves the edge's a end
             float ra = js.rowOf.TryGetValue(A.id, out float x1) ? x1 : 0f, rb = js.rowOf.TryGetValue(B.id, out float x2) ? x2 : 0f;
             float wa = PlannedWalkW(map, ea, A.fromA ? 1 : -1, A.fromA ? ra : ea.length - ra), wb = PlannedWalkW(map, eb, B.fromA ? -1 : 1, B.fromA ? rb : eb.length - rb);
-            return wa <= 0f && wb <= 0f;
+            return wa < 1f && wb < 1f;   // (PATCH-3) no walk in the plan on either side: grass to the pavement edge, no kerb
         }
         // ------------------------------------------------------------------ (PATCH-2) THE PATCH PLAN
         static bool spPlanTried; static Dictionary<int, JunctionSurfaces.Built> spPlan; static readonly Dictionary<int, long[]> spPlanOpen = new Dictionary<int, long[]>(); static readonly Dictionary<int, string> spPlanInfo = new Dictionary<int, string>(); public static double SpPlanLoadMs; public static int SpPlanCount;

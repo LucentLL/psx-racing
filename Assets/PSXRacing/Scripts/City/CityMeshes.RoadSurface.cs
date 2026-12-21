@@ -318,6 +318,8 @@ namespace PSXRacing.City
                         int kind = CornerWalkOf(map, trims, js.ownerNode, jr, i, tm.origin, out var cwk);
                         if (JoLogOn) Debug.Log($"[JOutline] n{js.ownerNode} corner at e{kg.edge} side {kg.side}: walk kind {kind}{(kind == 0 ? " (none: why " + noneWhyNow + ")" : "")}; ring {jr.Count} corners");
                         if (kind == 0) { WalkStats.cornersNone++; WalkStats.noneWhy[noneWhyNow]++; JoCornerNone[Mathf.Clamp(noneWhyNow, 0, 15)]++; continue; }
+                        // (PATCH-3) a survey patch takes walk / no walk from the walk plan, never from the old corner rule
+                        if (js.survey && !SpWalkPlanned(map, js, jr[cwk.g0].edge, jr[cwk.g0].side) && !SpWalkPlanned(map, js, jr[cwk.g1].edge, jr[cwk.g1].side)) { SpWalksRefused++; continue; }
                         EmitCornerWalk(map, trims, tm, jr, kind, cwk);
                         walked.Add(((long)jr[cwk.g0].edge << 32) | (uint)jr[cwk.g1].edge);
                         JoCornerWalks++;
