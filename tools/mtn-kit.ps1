@@ -20,7 +20,7 @@ $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 $Dest = $Dest.TrimEnd("\")
 if (-not (Test-Path "$Dest\Assets\PSXRacing")) { Write-Host "MTNKIT FAILED no Unity project at $Dest"; exit 1 }
-$stampFile = "$Stage\stage.txt"; $want = "mtnkit-2"
+$stampFile = "$Stage\stage.txt"; $want = "mtnkit-3"
 if ($Force -or -not (Test-Path $stampFile) -or (Get-Content $stampFile -Raw).Trim() -ne $want) {
     if (-not (Test-Path $Zip)) { Write-Host "MTNKIT FAILED no delivery at $Zip"; exit 1 }
     New-Item -ItemType Directory -Force "$Stage\glb", "$Stage\hd", "$Stage\classic", "$Stage\night" | Out-Null
@@ -46,10 +46,11 @@ public static class MkPng {
   // one channel of the packed map (0 red = AO, 1 green = roughness) as a grey picture
   public static void Channel(string src, string dst, int ch) { int w, h; var s = Read(src, out w, out h); for (int i = 0; i < w * h; i++) { byte v = s[i * 4 + (2 - ch)]; s[i * 4] = s[i * 4 + 1] = s[i * 4 + 2] = v; } Write(dst, s, w, h, false); }
   public static void Size(string src, out int w, out int h) { using (var b = new Bitmap(src)) { w = b.Width; h = b.Height; } }
-  // the sash sheet's glass (3 x 2 windows) for the night: everything inside each sash's glass but its bars; white = lit
+  // the sash sheet's glass (3 x 2 windows) for the night, as PSX/Lit reads a window mask: red = the pane (not its bars), green = the
+  // window's own number (the shader's draw of which are lit at this hour), blue 0 = a home's warm light
   public static void SashNight(string dst, int n) { var o = new byte[n * n * 4]; for (int i = 3; i < o.Length; i += 4) o[i] = 255; int[] up = { 3, 1, 3, 3, 1, 3 }, dn = { 3, 1, 1, 3, 1, 1 }, rows = { 2, 1, 1, 2, 1, 1 };
     for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { double u = (x + 0.5) / n * 3, v = (y + 0.5) / n * 2; int c = (int)u, r = (int)v; double fu = u - c, fv = v - r; int id = r * 3 + c; double gx = (fu - 0.10) / 0.80; if (gx <= 0 || gx >= 1) continue; bool upper = fv > 0.06 && fv < 0.455, lower = fv > 0.49 && fv < 0.915; if (!upper && !lower) continue;
-      double gy = upper ? (fv - 0.06) / 0.395 : (fv - 0.49) / 0.425; int cols = upper ? up[id] : dn[id], rw = rows[id]; double bx = gx * cols, by = gy * rw; bool bar = (cols > 1 && Math.Abs(bx - Math.Round(bx)) < 0.045 * cols / 3.0 && Math.Round(bx) > 0 && Math.Round(bx) < cols) || (rw > 1 && Math.Abs(by - Math.Round(by)) < 0.035 && Math.Round(by) > 0 && Math.Round(by) < rw); byte w = bar ? (byte)0 : (byte)255; int q = (y * n + x) * 4; o[q] = o[q + 1] = o[q + 2] = w; } Write(dst, o, n, n, false); }
+      double gy = upper ? (fv - 0.06) / 0.395 : (fv - 0.49) / 0.425; int cols = upper ? up[id] : dn[id], rw = rows[id]; double bx = gx * cols, by = gy * rw; bool bar = (cols > 1 && Math.Abs(bx - Math.Round(bx)) < 0.045 * cols / 3.0 && Math.Round(bx) > 0 && Math.Round(bx) < cols) || (rw > 1 && Math.Abs(by - Math.Round(by)) < 0.035 && Math.Round(by) > 0 && Math.Round(by) < rw); int q = (y * n + x) * 4; if (!bar) { o[q + 2] = 255; o[q + 1] = (byte)(23 + 37 * id); } } Write(dst, o, n, n, false); }
   public static void Flat(string dst, int n, byte v) { var o = new byte[n * n * 4]; for (int i = 0; i < o.Length; i += 4) { o[i] = o[i + 1] = o[i + 2] = v; o[i + 3] = 255; } Write(dst, o, n, n, false); }
 }
 "@

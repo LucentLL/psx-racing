@@ -116,7 +116,7 @@ namespace PSXRacing.EditorTools
         };
 
         /// <summary>
-        /// A kit material by its key: "mk:Name", "mk:Name@tint" (a colour above, or "lit" on a window), UVs as the kit has them (metres
+        /// A kit material by its key: "mk:Name", "mk:Name@tint" (a colour above), UVs as the kit has them (metres
         /// over the map's own repeat); "mkw:Name.." the same for the generator's walls (their UVs run in 4 m tiles), "mkr:" for its roofs
         /// (2.5 m, 3 m for slate), "mkm:" for its boards and stone in plain metres.
         /// </summary>
@@ -132,10 +132,10 @@ namespace PSXRacing.EditorTools
             float rep = r.tex == "mk_stucco" ? 4f : r.tex == "mk_metal" ? 2.5f : r.tex == "mk_pantile" ? 2.75f : r.tex == "mk_trim" || r.tex == "mk_paint" || r.tex == "mk_cast" ? 1f : r.tex == "mk_wood" ? 1.25f : 2f;
             float s = pre == "mkw" ? 4f / rep : pre == "mkr" ? (r.tex == "mk_slate" || r.tex == "mk_pantile" ? 3f : 2.5f) / rep : pre == "mkm" ? 1f / rep : 1f;
             m.mainTextureScale = new Vector2(s, s);
-            // after dark: a lit window behind its bars (the era's warm light, NightGlow's own colour), a shop's display lit in its own colours
+            // after dark: a window behind its bars as the game lights every home's (its share by the hour), a shop's display lit in its own colours
             if (m.HasProperty("_NightWin"))
             {
-                bool win = r.tex == "mk_sash" && tint == "lit", face = r.tex.StartsWith("mk_stock") || r.tex == "mk_display" || r.tex == "mk_lampglass";
+                bool win = r.tex == "mk_sash", face = r.tex.StartsWith("mk_stock") || r.tex == "mk_display" || r.tex == "mk_lampglass";
                 var mask = win ? AssetDatabase.LoadAssetAtPath<Texture2D>(MkGen + "mk_sash_night.png") : face ? AssetDatabase.LoadAssetAtPath<Texture2D>(MkGen + "mk_face_night.png") : null;
                 m.SetTexture("_NightMask", mask); m.SetFloat("_NightWin", mask != null ? 1f : 0f);
                 if (m.HasProperty("_NightFace")) m.SetFloat("_NightFace", face && mask != null ? 1f : 0f);
@@ -274,7 +274,6 @@ namespace PSXRacing.EditorTools
                 case "Clapboard": case "Logs": case "Brick": case "Whitewash": return "mk:" + (m == s.f.wall ? s.Wall : m) + (s.wallT != null ? "@" + s.wallT : "");
                 case "GreenRoof": case "RedRoof": return "mk:GreenRoof@" + s.roofT;
                 case "Teal": case "Oxide": case "Graphite": return "mk:" + (s.trimT != null ? "Teal@" + s.trimT : m);
-                case "EMIT_windows": return (s.h / 7) % 5 < 2 ? "mk:EMIT_windows@lit" : "mk:EMIT_windows";
                 case "GreySeal": case "Charcoal": return "mk:Charcoal";
             }
             return "mk:" + m;
@@ -460,7 +459,6 @@ namespace PSXRacing.EditorTools
             var M = Matrix4x4.TRS(new Vector3(mid.x, floorY, mid.z), Quaternion.LookRotation(fwd, Vector3.up), new Vector3(sx, 1f, sz));
             string lapT = MkLapT[(h / 17) % MkLapT.Length], roofT = MkRoofT[(h / 23) % MkRoofT.Length], slateT = (h / 23) % 3 == 0 ? "sbrown" : null;
             string pineT = new[] { null, "silver", "barn", "dark", "green" }[(h / 17) % 5], logT = new[] { null, "dark", "silver" }[(h / 17) % 3];
-            bool lit = (h / 7) % 5 < 3;
             string Mat(string k)
             {
                 switch (k)
@@ -471,7 +469,6 @@ namespace PSXRacing.EditorTools
                     case "Logs": return "mk:Logs" + (logT != null ? "@" + logT : "");
                     case "GreenRoof": return "mk:GreenRoof@" + roofT;
                     case "Shingle": return "mk:Shingle" + (slateT != null ? "@" + slateT : "");
-                    case "EMIT_windows": return lit ? "mk:EMIT_windows@lit" : "mk:EMIT_windows";
                     case "GreySeal": case "Charcoal": return "mk:Charcoal";
                 }
                 return "mk:" + k;
@@ -529,7 +526,7 @@ namespace PSXRacing.EditorTools
             { Vector3 p = mid + rt * u + fwd * w; if (StageCorridor(p.x, p.z, halfW + 2f, out _)) return false; }
             float floorY = hi + 0.15f;
             var M = Matrix4x4.TRS(new Vector3(mid.x, floorY, mid.z) - rt * 0f, Quaternion.LookRotation(fwd, Vector3.up), Vector3.one);
-            string Mat(string k) => k == "COLLISION" || k == "GlassCover" ? null : k == "EMIT_windows" ? "mk:EMIT_windows@lit" : k == "GreySeal" || k == "Charcoal" ? "mk:Charcoal" : "mk:" + k;
+            string Mat(string k) => k == "COLLISION" || k == "GlassCover" ? null : k == "GreySeal" || k == "Charcoal" ? "mk:Charcoal" : "mk:" + k;
             MkAdd(kb, m.S("LOD" + MkLod(b.dist, true)), M, Mat);
             MkCollide(cv, ct, m, M);
             if (lo < floorY - 0.72f)
@@ -545,7 +542,7 @@ namespace PSXRacing.EditorTools
 
         // ------------------------------------------------------------ openings in the generator's walls
         /// <summary>The kit's sash sheet (3 x 2 windows, 0.67 wide to high) or a door in an opening the generator cut; true when it drew it.
-        /// A wide opening takes two sashes side by side. Which window of the six, and whether it is lit after dark, from its place.</summary>
+        /// A wide opening takes two sashes side by side. Which window of the six comes from its place; which are lit, from the hour (PSX/Lit).</summary>
         static bool MkOpening(TownBuf buf, char kind, Vector3 p00, Vector3 p01, Vector3 p11, Vector3 p10, float w, float hgt, int style)
         {
             if (kind != 'w' && kind != 'd') return false;
@@ -561,10 +558,9 @@ namespace PSXRacing.EditorTools
             for (int k = 0; k < n; k++)
             {
                 int hh = h / (7 + 4 * k), row = (hh / 5) % 2, col = style % 3; if ((hh / 11) % 4 == 0) col = (col + 1) % 3;
-                string key = (hh / 13) % 9 < 4 ? "mk:EMIT_windows@lit" : "mk:EMIT_windows";
                 float u0 = (col + 0.012f) / 3f, u1 = (col + 0.988f) / 3f, v0 = row * 0.5f + 0.006f, v1 = row * 0.5f + 0.494f;
                 Vector3 a0 = Vector3.Lerp(p00, p10, k / (float)n), a1 = Vector3.Lerp(p01, p11, k / (float)n), b1 = Vector3.Lerp(p01, p11, (k + 1) / (float)n), b0 = Vector3.Lerp(p00, p10, (k + 1) / (float)n);
-                buf.Quad(key, a0, a1, b1, b0, new Vector2(u0, v0), new Vector2(u0, v1), new Vector2(u1, v1), new Vector2(u1, v0));
+                buf.Quad("mk:EMIT_windows", a0, a1, b1, b0, new Vector2(u0, v0), new Vector2(u0, v1), new Vector2(u1, v1), new Vector2(u1, v0));
                 mkSashes++;
             }
             return true;
