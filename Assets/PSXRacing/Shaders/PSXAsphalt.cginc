@@ -37,8 +37,8 @@ Texture2D _PSXAsphCracks, _PSXAsphNoise;     // read through the HD set's own sa
 sampler2D _PSXAsphCracks, _PSXAsphNoise;
 #endif
 
-#define ASPH_TONE_NEW    float3(0.0850, 0.0862, 0.0880)
-#define ASPH_TONE_OLD    float3(0.1400, 0.1390, 0.1345)
+#define ASPH_TONE_NEW    float3(0.0950, 0.0962, 0.0980)
+#define ASPH_TONE_OLD    float3(0.1370, 0.1360, 0.1318)
 #define ASPH_TONE_BLEACH float3(0.1730, 0.1740, 0.1740)
 #define ASPH_TONE_SHOULD float3(0.1330, 0.1270, 0.1165)   // a shoulder: older than its lanes, browner
 #define ASPH_MEAN_NEW    0.0400   // the HD set's own mean, the night's level
@@ -123,7 +123,13 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
     float tone = 1.0 + 0.30 * (n.a - 0.5) + 0.34 * (n.r - 0.5) + 0.30 * (k.r - 0.5) + 0.26 * (k.g - 0.5) + 0.12 * (m.g - 0.5);
     float lc = (acr - _RoadLane.x) / lw, li = floor(lc), f = lc - li;
     float lanes = _RoadLane.z;
-    float road = step(0.5, lanes);
+    // the footprint of a pixel on the road (m), and how true the road's own frame is here: 1 on a full ribbon, about a
+    // half on an unmarked street (its lane-wide band of texels drawn across the whole road), 0 on a mark cut from the
+    // paint's own texels (a stop bar, an arrow), which must not take a crack or a wheel path from that one spot
+    float2 fa = float2(rdx.x, rdy.x) * W, fs = float2(rdx.y, rdy.y) * vM;
+    float px = max(length(fa), 1e-4), py = max(length(fs), 1e-4);
+    float jac = abs(fa.x * fs.y - fa.y * fs.x) / max(abs(wdx.x * wdy.y - wdx.y * wdy.x), 1e-10);
+    float road = step(0.5, lanes) * step(0.2, jac);
     float inL = road * step(0.0, lc) * step(lc, lanes);
     float turn = abs(li - _RoadLane2.z) < 0.5 ? 1.0 : 0.0;
     float traf = inL * lerp(1.0, 0.35, turn);
@@ -134,10 +140,6 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
     tone *= 1.0 + path * (isNew ? 0.17 : 0.15);
     tone *= 1.0 - oil * (isNew ? 0.15 : 0.20);
     s.polish = path;
-
-    // the footprint of a pixel on the road (m)
-    float2 fa = float2(rdx.x, rdy.x) * W, fs = float2(rdx.y, rdy.y) * vM;
-    float px = max(length(fa), 1e-4), py = max(length(fs), 1e-4);
 
     // THE SHOULDERS, and the grit along a kerb
     float out_ = road * (1.0 - inL);
@@ -177,7 +179,7 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
         float4 c = PSX_RB_GRAD(_PSXAsphCracks, float2(cu, cv), cdx, cdy);
         float aa = max(0.55 * max(px, py * 0.5), 0.005);
         float on = max(rowOn, laneOn) * inL * edgeG;
-        tar = saturate((0.026 - (1.0 - c.r) * 0.12) / aa + 0.5) * on * min(1.0, 0.040 / aa);
+        tar = saturate((0.026 * clamp(jac * 1.25, 0.5, 1.0) - (1.0 - c.r) * 0.12) / aa + 0.5) * on * min(1.0, 0.040 / aa);
         slit = saturate((0.0045 - (1.0 - c.g) * 0.06) / aa + 0.5) * on * min(1.0, 0.012 / aa);
         tone *= 1.0 - 0.22 * saturate(c.b * 2.0 - 1.0) * traf;                // drips and rubber
 
