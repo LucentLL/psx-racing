@@ -65,6 +65,24 @@ namespace PSXRacing.EditorTools
             var map = CityMap.Get();
             if (map == null) { Note("no city map"); return; }
             PSXRacingBuilder.EnsureCityTextures();
+            // THE CITY TREES' SNOW LOAD: does the mesh-tree kit's every material carry PSX/Lit's _LeafSnow?
+            var kit = CityTreeKit.Get();
+            if (kit == null || kit.variants == null) Note("city tree kit: none in this sandbox (cards only)");
+            else
+            {
+                var seen = new System.Collections.Generic.HashSet<Material>(); int with = 0;
+                foreach (var v in kit.variants)
+                {
+                    if (v == null) continue;
+                    foreach (var f in v.GetType().GetFields())
+                    {
+                        var val = f.GetValue(v);
+                        if (val is Material mm && seen.Add(mm) && mm.HasProperty("_LeafSnow") && mm.GetVector("_LeafSnow").x != 0f) with++;
+                        if (val is Material[] ma) foreach (var x in ma) if (x != null && seen.Add(x) && x.HasProperty("_LeafSnow") && x.GetVector("_LeafSnow").x != 0f) with++;
+                    }
+                }
+                Note("city tree kit: " + seen.Count + " materials, " + with + " carry a snow load (_LeafSnow)");
+            }
             var world = Object.FindAnyObjectByType<CityWorld>();
             GameObject made = null;
             if (world == null) { made = new GameObject("~snowWorld"); world = made.AddComponent<CityWorld>(); }
