@@ -296,6 +296,15 @@ namespace PSXRacing
                 def = () => StreetLights.LightWallsDefault,
                 apply = () => StreetLights.N4TouchNow(),
             });
+            // LIGHTS (12-21): his signal heads on the baked signals (SignalHeads.cs)
+            Register(new LabRow
+            {
+                id = "signalheads", group = LabGroup.Lights, name = "TRAFFIC SIGNALS: YOUR MODELS", when = LabWhen.Now, pcOnly = true,
+                look = "Any signal in Charlotte: your three-lens head with round visors and bulb-lit lenses, and your pedestrian head on the poles at the crosswalks. OLD: black boxes with three flat squares.",
+                env = new[] { "PSX_SIGNALHEADS" }, members = new[] { "SignalHeads.On" },
+                def = () => SignalHeads.Default,
+                apply = () => SignalHeads.Apply(),
+            });
             // night-r1 (12-07, the Afterdark lessons; NightR1.cs): three live shader rows
             Register(new LabRow
             {
