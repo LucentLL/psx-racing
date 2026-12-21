@@ -1216,7 +1216,7 @@ namespace PSXRacing.City
                     pieces.Add(new[] { new Vector2(x0, sLo), new Vector2(x0 + bar, sLo), new Vector2(x0 + bar, sHi), new Vector2(x0, sHi) });
                 }
                 var tg = e.TangentAt(0.5f * (sLo + sHi));
-                AddMark(new PaintMark { style = MkGlyph, edge = e.index, s0 = sLo, s1 = sHi, pieces = pieces, bps = new[] { sLo, sHi }, what = "crosswalk",
+                AddMark(new PaintMark { style = MkGlyph, edge = e.index, s0 = sLo, s1 = sHi, pieces = pieces, bps = DotTwoLines(e) ? new[] { sLo, sLo + 0.3f, sHi - 0.3f, sHi } : new[] { sLo, sHi }, what = "crosswalk",
                                         hdg = Mathf.Repeat(Mathf.Atan2(tg.x, tg.y) * Mathf.Rad2Deg, 360f) });
                 // every line stops at the stop bar (the patch side of it is the crosswalk's)
                 bool atA = e.a == cw.node;
