@@ -177,6 +177,7 @@ namespace PSXRacing.City
         static float SpCapOf(CityMap.Edge e, int node) => spCap.TryGetValue(((long)e.index << 1) | (e.a == node ? 0L : 1L), out float d) ? d : float.MaxValue;
 
         // (PATCH-4) rows beyond the disc from county_walks: OFF (n4805 built a hole between a one-way pair); PSX_CITY_SP_BEYOND=1 to try
+        public static bool SpThruOld = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_THRUROW") != "1";
         public static bool SpBeyondOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_BEYOND") == "1";
         static JunctionSurfaces.Built SpTry(CityMap map, Trims t, int n)
         {
@@ -757,11 +758,15 @@ namespace PSXRacing.City
             // the edge lines are the patch's own (SpEdgeLines, along its surveyed edge): none carried here
             bool ne0 = tpNoEdges; tpNoEdges = true;
             int got; int st0 = throughStrips.Count;
-            try { got = ThroughPair(map, trims, A, NodeOfE(A), B, NodeOfE(B), sideLeft, sideRight, origin, false, null); }
+            // (PATCH-4) between the rule's own trims (where the old junction joined them), not row to row: from each row to
+            // that trim the lines are carried on their arm's own lane geometry (SpCarryLines) - a straight join over a long
+            // patch ignored a turn pocket's shift (n2198: the yellow over the ONLY, the census's c3 / e3)
+            var tt = SpThruOld && trims.control != null ? trims.control : trims;
+            try { got = ThroughPair(map, tt, A, NodeOfE(A), B, NodeOfE(B), sideLeft, sideRight, origin, false, null); }
             finally { tpNoEdges = ne0; }
             // (PATCH-3) a dashed line carried across a long patch meets B's ribbon IN PHASE: its V is eased so it ends on B's own V
             // (mod one repeat) - else the last dash and the ribbon's first one break the 12.19 m cycle (the census's e1)
-            float sB = B.a == NodeOfE(B) ? trims.atA[B.index] : B.length - trims.atB[B.index];
+            float sB = B.a == NodeOfE(B) ? tt.atA[B.index] : B.length - tt.atB[B.index];
             float vB = (B.vOff + B.vDir * sB) / RoadVTile;
             for (int k = st0; k < throughStrips.Count; k++)
             {
@@ -787,7 +792,7 @@ namespace PSXRacing.City
             if (!ThroughPaintOn || trims.control == null) return;
             foreach (var a in js.res.arms)
             {
-                if (a.id == spThruA || a.id == spThruB) continue;
+                if (!SpThruOld && (a.id == spThruA || a.id == spThruB)) continue;
                 var e = map.edges[a.id]; int n = js.nodes.Contains(e.a) ? e.a : e.b; bool fromA = e.a == n;
                 float row = js.rowOf.TryGetValue(a.id, out float rw) ? rw : 0f, old = trims.control.TrimAt(e, n);
                 // a side road's lines end at its stop bar (MUTCD 3B.16), not at the fork
