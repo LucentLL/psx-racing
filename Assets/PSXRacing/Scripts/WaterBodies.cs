@@ -125,7 +125,8 @@ namespace PSXRacing
         /// Nothing (one dictionary probe) where no water is drawn near it.</summary>
         public static void Apply(CarController car, Rigidbody body, float dt)
         {
-            if (!PhysicsOn || body == null || all.Count == 0) return;
+            if (!PhysicsOn || body == null) return;
+            if (all.Count == 0 && !StageWater.Ensure()) return;   // (a stage scene built before its water had surfaces: from its data, once)
             var t = car.transform;
             Vector3 c = t.position;
             if (!SurfaceAt(c, out float surf, out Vector2 flow)) { Forget(car); return; }
