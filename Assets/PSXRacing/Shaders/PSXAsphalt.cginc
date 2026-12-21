@@ -38,7 +38,7 @@ sampler2D _PSXAsphCracks, _PSXAsphNoise;
 #endif
 
 #define ASPH_TONE_NEW    float3(0.0950, 0.0962, 0.0980)
-#define ASPH_TONE_OLD    float3(0.1370, 0.1360, 0.1318)
+#define ASPH_TONE_OLD    float3(0.1355, 0.1360, 0.1345)
 #define ASPH_TONE_BLEACH float3(0.1730, 0.1740, 0.1740)
 #define ASPH_TONE_SHOULD float3(0.1330, 0.1270, 0.1165)   // a shoulder: older than its lanes, browner
 #define ASPH_MEAN_NEW    0.0400   // the HD set's own mean, the night's level
@@ -189,7 +189,8 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
         float4 c = PSX_RB_GRAD(_PSXAsphCracks, float2(cu, cv), cdx, cdy);
         float aa = max(0.55 * max(px, py * 0.5), 0.005);
         float on = max(rowOn, laneOn) * inL * edgeG;
-        tar = saturate((0.026 * clamp(jac * 1.25, 0.5, 1.0) - (1.0 - c.r) * 0.12) / aa + 0.5) * on * min(1.0, 0.040 / aa);
+        tar = saturate((0.025 * clamp(jac * 1.25, 0.5, 1.0) + 0.012 * (m.b - 0.5) - (1.0 - c.r) * 0.12) / aa + 0.5) * on * min(1.0, 0.040 / aa);
+        tar *= 0.60 + 0.80 * saturate(m.r * 0.6 + m.g * 0.4);                 // worn thin in places
         slit = saturate((0.0045 - (1.0 - c.g) * 0.06) / aa + 0.5) * on * min(1.0, 0.012 / aa);
         tone *= 1.0 - 0.22 * saturate(c.b * 2.0 - 1.0) * traf;                // drips and rubber
 

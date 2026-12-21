@@ -16,10 +16,10 @@ def smooth(n, k):                     # a smooth random series, about -1..1
     x = np.linspace(0, k, n); a = rng.normal(size=k + 3); i = np.floor(x).astype(int); f = x - i; f = f * f * (3 - 2 * f)
     return a[i] * (1 - f) + a[i + 1] * f
 
-def walk(p0, p1, amp, step=0.05):     # a crack from p0 to p1 (metres): it wanders on three scales
+def walk(p0, p1, amp, step=0.03):     # a crack from p0 to p1 (metres): it wanders on three scales
     p0 = np.array(p0, float); p1 = np.array(p1, float); L = np.hypot(*(p1 - p0)); n = max(int(L / step), 4)
     t = np.linspace(0, 1, n); d = (p1 - p0) / L; q = np.array([-d[1], d[0]])
-    off = amp * (0.60 * smooth(n, max(2, int(L / 1.6))) + 0.28 * smooth(n, max(3, int(L / 0.45))) + 0.13 * smooth(n, max(4, int(L / 0.14))))
+    off = amp * (0.62 * smooth(n, max(2, int(L / 1.6))) + 0.24 * smooth(n, max(3, int(L / 0.45))) + 0.07 * smooth(n, max(4, int(L / 0.16))))
     env = np.minimum(1, np.minimum(t, 1 - t) * 6)
     return p0 + np.outer(t * L, d) + np.outer(off * env, q)
 
