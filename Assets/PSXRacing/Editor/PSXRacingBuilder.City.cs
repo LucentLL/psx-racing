@@ -228,6 +228,7 @@ namespace PSXRacing.EditorTools
                                    kit.MaterialFor(CityMeshes.Slot.Ground), Color.white, "grass");
             RegisterSeasonalGround("CityBank", CityBankTexPath, kit.bank, CityBankTint, "bank");
             PiedmontGround();   // (plants-1217) Codex's Piedmont tile on the city's grass, where it passed
+            CityLawnHD();       // (grass-1221) the owner's photographed lawn at real size (LAB citylawn)
         }
 
         /// <summary><see cref="RegisterCitySeasonal"/>'s entries, as a city
