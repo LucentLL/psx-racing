@@ -49,6 +49,8 @@ namespace PSXRacing.City
         public const float OpGrainScale = 4f;
         /// <summary>Spans of a clipped branch laid in their host's surface since the editor started.</summary>
         public static int OpBranchSpans, OpBranchNoLines;
+        /// <summary>(ROADS-1B) Triangles of the junction-slab slots a rail yard's cut would have taken inside the roads' plan, put back, since the editor started.</summary>
+        public static long OpYardKeptTris;
         /// <summary>PSX_CITY_ONEPAVE_BRANCH=1 (default OFF, NOT part of the first cut): two rules for a branch clipped onto its
         /// host - it wears the host's surface while it lies against it, and a two-way one paints no line there. Tried on
         /// 12-20 and taken out of the default: at a roundabout the host's dark asphalt then reaches out along every arm
@@ -57,8 +59,13 @@ namespace PSXRacing.City
         /// <summary>A column span's 2 mm reach past its section (ColumnOverlapM): with the switch on only at an end whose next
         /// span is another tile's (no weld across a tile border); inside a tile the spans end ON the section and the weld
         /// gives the two rows one set of vertices.</summary>
+        /// (ROADS-1B) NO LAP AT A TILE BORDER EITHER: both tiles lay their span's end row from the SAME section (the same
+        /// world point, lateral cuts and height, computed from the same edge), so the two rows are one row of vertices; the
+        /// 2 mm reach made every marked road's border joint a 4 mm lap of the same texels (census b and h at 81 % of border
+        /// places). PSX_CITY_ONEPAVE_BORDERLAP=1: the stage-1 lap (A/B only).
+        static readonly bool OpBorderLap = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEPAVE_BORDERLAP") == "1";
         static Vector2 OpAlong(bool atA, Vector2 along) =>
-            !OnePaveOn ? (atA ? -along : along) : atA ? (opLapA ? -along : Vector2.zero) : (opLapB ? along : Vector2.zero);
+            !OnePaveOn ? (atA ? -along : along) : !OpBorderLap ? Vector2.zero : atA ? (opLapA ? -along : Vector2.zero) : (opLapB ? along : Vector2.zero);
         static bool OpMine(CityMap.Edge e, float s0, float s1, Vector2 min, Vector2 max)
         {
             var mid = e.PointAt((s0 + s1) * 0.5f);

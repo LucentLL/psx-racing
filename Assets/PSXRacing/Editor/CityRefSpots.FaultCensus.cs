@@ -395,7 +395,7 @@ namespace PSXRacing.EditorTools
 
             // ---- b overlap, c1 stacked paint, g raised, f surface ----
             int over = 0, c1 = 0, raised = 0, f2 = 0, bleed = 0; bool wOver = false, wC1 = false, wG = false, wF2 = false, wI = false;
-            var f1pts = new List<Vector2>();
+            var f1pts = new List<Vector2>(); var medianAt = new Dictionary<long, bool>();
             for (int j = 1; j < N - 1; j++) for (int i = 1; i < N - 1; i++)
             {
                 int idx = j * N + i; if (fcLay[idx] == 0 || !In(i, j)) continue;
@@ -413,7 +413,13 @@ namespace PSXRacing.EditorTools
                 float rz = fcRaised[idx];
                 if (!float.IsNaN(rz) && rz - fcTop[idx] >= 0.04f && rz - fcTop[idx] <= 0.6f && i >= 3 && j >= 3 && i < N - 3 && j < N - 3
                     && fcLay[idx - 3] != 0 && fcLay[idx + 3] != 0 && fcLay[idx - 3 * N] != 0 && fcLay[idx + 3 * N] != 0)
-                { raised++; if (!wG) { wG = true; Where("g", Cx(i), Cz(j)); } }
+                {
+                    // (ROADS-1B) a median between a divided street's twin carriageways is the map's own island (read on a 1 m grid)
+                    long mk = ((long)Mathf.FloorToInt(Cx(i)) << 32) ^ (uint)Mathf.FloorToInt(Cz(j));
+                    if (!medianAt.TryGetValue(mk, out bool inMed)) medianAt[mk] = inMed = FcInMedian(map, pl.p + new Vector2(Mathf.Floor(Cx(i)) + 0.5f, Mathf.Floor(Cz(j)) + 0.5f));
+                    if (inMed) fcMedianCells++;
+                    else { raised++; if (!wG) { wG = true; Where("g", Cx(i), Cz(j)); } }
+                }
                 for (int nb = 0; nb < 2; nb++)
                 {
                     int id2 = nb == 0 ? idx + 1 : idx + N; if (fcLay[id2] == 0) continue;
@@ -560,6 +566,20 @@ namespace PSXRacing.EditorTools
                             else if (!float.IsNaN(fcRaised[id2]) && fcRaised[id2] - fcTop[id2] > 0.04f) reason = true;
                         }
                     }
+                    // (ROADS-1B) a kerb that BEGINS BESIDE the line's end (a curbed side paints no edge line: Curbs2 CurbNoEdgeLines):
+                    // raised 4 cm or more within 0.8 m to either side, from 0.5 m behind the end to 1.5 m past it
+                    for (float d = -0.5f; d <= 1.5f && !reason; d += 0.25f)
+                        for (float lt = -0.8f; lt <= 0.81f && !reason; lt += 0.2f)
+                        {
+                            var P = E + ax * d + nrm * lt; int i = Ci(P.x), j = Cj(P.y);
+                            if (!In(i, j)) continue;
+                            int id2 = j * N + i;
+                            if (float.IsNaN(fcRaised[id2]) || (fcLay[id2] != 0 && fcRaised[id2] - fcTop[id2] <= 0.04f)) continue;
+                            // ...and BEGINS there: nothing raised at that side 2 m back along the line (a walk all along is no reason)
+                            var Pb = E - ax * 2f + nrm * lt; int ib = Ci(Pb.x), jb = Cj(Pb.y);
+                            if (In(ib, jb) && !float.IsNaN(fcRaised[jb * N + ib])) continue;
+                            reason = true; fcKerbReasons++;
+                        }
                     // a broken line: its next dash in line within 13 m
                     float gap = 0f; int nextK = -1; bool ranOut = false;
                     if (!reason || dash)
@@ -660,7 +680,11 @@ namespace PSXRacing.EditorTools
                         float d = pass == 0 ? 0.06f : 0.11f; float qx = px + n.x * d, qz = pz + n.y * d; int i = Ci(qx), j = Cj(qz);
                         if (!Paved(i, j)) continue;
                         found = true;
-                        float dy = FcYOn(fcTris[fcTriAt[j * N + i]], qx, qz) - h0;
+                        var tOut = fcTris[fcTriAt[j * N + i]];
+                        float dy = FcYOn(tOut, qx, qz) - h0;
+                        // (ROADS-1B) a sheet that reaches 1 mm or more UNDER this edge is a lap (no crack to see through), not a seam:
+                        // the 5 cm lattice cannot see a 2 mm lap, so the edge's own point 1 mm inside is tested against that sheet
+                        if (!lapped && Mathf.Abs(dy) <= 0.01f && FcInTri(tOut, px - n.x * 0.001f, pz - n.y * 0.001f)) { lapped = true; fcLapReads++; }
                         if (Mathf.Abs(dy) <= 0.01f) { if (!lapped) { seam2 += w; if (!wH) { wH = true; Where("h", px, pz); } } }
                         else if (Mathf.Abs(dy) <= 0.30f) { step2 += w; if (!wS) { wS = true; Where("bs", px, pz); } }
                     }
@@ -676,6 +700,46 @@ namespace PSXRacing.EditorTools
             }
             res.gapM = gap2 * 0.5f; res.stepM = step2 * 0.5f; res.seamM = seam2 * 0.5f;
             return res;
+        }
+
+        /// <summary>(ROADS-1B) Since the editor started: open-edge samples read as a lap (a sheet reaching under the edge), line
+        /// ends given a kerb beginning beside them as their reason, raised cells excused as a median between twin carriageways.</summary>
+        public static long fcLapReads, fcKerbReasons, fcMedianCells;
+        static bool FcInTri(in FcTri t, float x, float z)
+        {
+            double area = (double)(t.b.x - t.a.x) * (t.c.z - t.a.z) - (double)(t.c.x - t.a.x) * (t.b.z - t.a.z);
+            if (Math.Abs(area) < 1e-12) return false;
+            double wa = ((t.b.x - x) * (t.c.z - z) - (t.c.x - x) * (t.b.z - z)) / area;
+            double wb = ((t.c.x - x) * (t.a.z - z) - (t.a.x - x) * (t.c.z - z)) / area;
+            return wa >= 0.0 && wb >= 0.0 && 1.0 - wa - wb >= 0.0;
+        }
+        static readonly HashSet<int> fcSegScratch = new HashSet<int>();
+        /// <summary>(ROADS-1B) Is world point p in a MEDIAN: outside every carriageway's paved half width, between two one-way
+        /// carriageways that run opposite ways within 30 m on its two sides (a divided street's twins)? A raised island there is
+        /// the median the map has, not a slab laid inside a road.</summary>
+        static bool FcInMedian(CityMap map, Vector2 p)
+        {
+            const float R = 30f;
+            fcSegScratch.Clear();
+            map.EdgeSegsInRect(p - new Vector2(R, R), p + new Vector2(R, R), fcSegScratch);
+            int e1 = -1, e2 = -1; float d1 = R, d2 = R; Vector2 q1 = default, q2 = default, t1 = default, t2 = default;
+            var best = new Dictionary<int, (float d, Vector2 q, Vector2 t)>();
+            foreach (var packed in fcSegScratch)
+            {
+                int ei = packed >> 12, si = packed & 0xFFF; var e = map.edges[ei];
+                Vector2 a = e.pts[si], b = e.pts[si + 1], dd = b - a; float L2 = dd.sqrMagnitude;
+                float tt = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, dd) / L2) : 0f; var q = a + dd * tt; float d = (p - q).magnitude;
+                if (d <= e.HalfMax + 0.05f) return false;   // inside a carriageway: a raised slab here is in the road
+                if (!best.TryGetValue(ei, out var bb) || d < bb.d) best[ei] = (d, q, L2 > 1e-8f ? dd / Mathf.Sqrt(L2) : Vector2.zero);
+            }
+            foreach (var kv in best)
+            {
+                var e = map.edges[kv.Key]; if (!e.oneway || e.link) continue;
+                if (kv.Value.d < d1) { e2 = e1; d2 = d1; q2 = q1; t2 = t1; e1 = kv.Key; d1 = kv.Value.d; q1 = kv.Value.q; t1 = kv.Value.t; }
+                else if (kv.Value.d < d2) { e2 = kv.Key; d2 = kv.Value.d; q2 = kv.Value.q; t2 = kv.Value.t; }
+            }
+            if (e1 < 0 || e2 < 0) return false;
+            return Vector2.Dot(t1, t2) < -0.7f && Vector2.Dot(q1 - p, q2 - p) < 0f;
         }
 
         static void FcRaster(Vector3 a, Vector3 b, Vector3 c3, int N, float half, float jx, float jz, Action<int, float, float, float> hit)
@@ -706,8 +770,24 @@ namespace PSXRacing.EditorTools
 
         public static void RunFaultCensus()
         {
+            // (ROADS-1B) PSX_FC_AB=1: OLD (PSX_CITY_ONEPAVE off) then NEW (on) in one editor, the same tool and places
+            int code;
+            if (FcEnv("PSX_FC_AB") == "1")
+            {
+                bool was = CityMeshes.OnePaveOn;
+                CityMeshes.OnePaveOn = false; CityMeshes.OnePaveReset(); code = FcCensusOnce("OLD");
+                CityMeshes.OnePaveOn = true; CityMeshes.OnePaveReset(); code |= FcCensusOnce("NEW");
+                CityMeshes.OnePaveOn = was; CityMeshes.OnePaveReset();
+            }
+            else code = FcCensusOnce(null);
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        static int FcCensusOnce(string tagOverride)
+        {
             int code = 0; var inv = CultureInfo.InvariantCulture; var log = new StringBuilder();
-            string dir = FcEnv("PSX_FC_DIR") ?? "fc", tag = FcEnv("PSX_FC_TAG") ?? "RUN", part = FcEnv("PSX_FC_PART");
+            fcLapReads = fcKerbReasons = fcMedianCells = 0; fcTriSum = fcCacheBytes = 0; fcCacheFail = 0; long yard0 = CityMeshes.OpYardKeptTris;
+            string dir = FcEnv("PSX_FC_DIR") ?? "fc", tag = tagOverride ?? FcEnv("PSX_FC_TAG") ?? "RUN", part = FcEnv("PSX_FC_PART");
             string sfx = part != null ? "_p" + part.Replace("/", "of") : "";
             Directory.CreateDirectory(dir);
             var go = new GameObject("~cityFC"); var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -764,6 +844,9 @@ namespace PSXRacing.EditorTools
                     if (tm != null)
                     {
                         t = FcRead(tm);
+                        // (ROADS-1B) cost: the whole tile's roads mesh (= its collider) and its tile-cache record
+                        if (tm.roads != null) fcTriSum += tm.roads.triangles.Length / 3;
+                        try { fcCacheBytes += CityTileCache.Encode(tm).Length; } catch (Exception) { fcCacheFail++; }
                         foreach (var m in new[] { tm.ground, tm.roads, tm.barriers, tm.kerbs, tm.water, tm.banks, tm.buildings, tm.buildingCollider, tm.lampPosts })
                             if (m != null) UnityEngine.Object.DestroyImmediate(m);
                     }
@@ -796,14 +879,18 @@ namespace PSXRacing.EditorTools
                 foreach (var kv in fcTex.OrderBy(k => k.Key)) if (kv.Value.white + kv.Value.yellow > 0 || kv.Value.w > 1) log.AppendLine($"  slot {kv.Key}: texture {kv.Value.w}x{kv.Value.h}, {kv.Value.white} white and {kv.Value.yellow} yellow texels");
                 log.AppendLine(string.Format(inv, "  the seam weld (PSX_CITY_ONEPAVE): {0} tiles, {1} vertices moved onto another, {2} triangles split, {3} vertices added, {4:0.0} ms a tile", CityMeshes.OpTiles, CityMeshes.OpTotalSnapped, CityMeshes.OpTotalSplits, CityMeshes.OpTotalNewVerts, CityMeshes.OpTiles > 0 ? CityMeshes.OpTotalMs / CityMeshes.OpTiles : 0.0) + string.Format(inv, "; clipped-branch spans in their host's surface {0}, sections of a clipped two-way branch left unpainted {1}", CityMeshes.OpBranchSpans, CityMeshes.OpBranchNoLines));
                 if (fcDump != null) File.WriteAllText(Path.Combine(dir, "fc_dump_" + tag + sfx + ".txt"), fcDump.ToString());
+                log.AppendLine(string.Format(inv, "  (ROADS-1B reading) open-edge samples read as a lap, not a seam: {0}; line ends whose reason is a kerb beginning beside them: {1}; raised cells excused as a median between twin carriageways: {2}; rail-yard cut: junction-slab triangles kept inside the roads' plan: {3}",
+                    fcLapReads, fcKerbReasons, fcMedianCells, CityMeshes.OpYardKeptTris - yard0));
+                log.AppendLine(string.Format(inv, "  cost: {1} tiles built: roads mesh (render + collider) {0} triangles, tile-cache records {2:0.0} MB ({3} not encoded)", fcTriSum, built, fcCacheBytes / 1048576.0, fcCacheFail));
                 log.AppendLine("FC OK");
             }
             catch (Exception ex) { log.AppendLine("FC FAILED " + ex); Debug.LogException(ex); code = 1; }
             finally { UnityEngine.Object.DestroyImmediate(go); }
             File.WriteAllText(Path.Combine(dir, "fc_" + tag + sfx + ".txt"), log.ToString());
             Debug.Log("[FC]\n" + log);
-            if (Application.isBatchMode) EditorApplication.Exit(code);
+            return code;
         }
+        static long fcTriSum, fcCacheBytes; static int fcCacheFail;
 
         // ------------------------------------------------------------------ the fixed sample's pictures
         public static void RunFaultShots()
