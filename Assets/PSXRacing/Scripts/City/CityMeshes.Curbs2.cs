@@ -279,6 +279,7 @@ namespace PSXRacing.City
                 if (RoadView(() => WalkSide(map, e, 1))) f |= 1;    // (truth-1220) the paint never follows PSX_CITY_SURVEYWALKS
                 if (RoadView(() => WalkSide(map, e, -1))) f |= 2;
                 if (Curbs3On && f == 0 && !CityHouses.BoundTo(map)) return 0;   // (curbs 3) not known before a tile build binds the buildings
+                if (SurveyLanesOn) f &= ~SurveyKeepEdge(e);   // (LANES-2) a surveyed parking / bike lane keeps its edge line
                 c = (sbyte)(f + 1);
             }
             return c - 1;

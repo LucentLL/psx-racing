@@ -33,6 +33,11 @@ namespace PSXRacing.City
         const float SlJunctionHoldM = 5f, SlJunctionSlope = 1f / 15f, SlMinShoulder = 0.15f, SlStep = 10f, SlMaxWiden = 6f, SlDs = 2f;   // the profiles' step: 2 m (the plan's eases are 1 in 15 and flatter)
         const short SlUnknown = short.MinValue;
 
+        static byte[] slKeepEdge;
+        const float SlParkingM = 1.0f;
+        /// <summary>(LANES-2) bit 1 / 2: the plan widens the left / right side into a parking or bike lane: keep its edge line.</summary>
+        public static int SurveyKeepEdge(CityMap.Edge e) => SurveyLanesOn && slKeepEdge != null && e.index < slKeepEdge.Length ? slKeepEdge[e.index] : 0;
+
         static bool LanePlanLoaded(CityMap map)
         {
             if (slFrom != null) return slEdges == map.edges.Length;
@@ -151,7 +156,7 @@ namespace PSXRacing.City
         /// <summary>(2) + (3) After the measures' feed (the extents the plan's edges are measured from are final).</summary>
         static void SurveyLanesFeed(CityMap map)
         {
-            SlShifted = SlSides = SlFloored = 0;
+            SlShifted = SlSides = SlFloored = 0; slKeepEdge = null;
             if (!SurveyLanesOn || slEdges != map.edges.Length) return;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             foreach (var e in map.edges)
@@ -213,6 +218,9 @@ namespace PSXRacing.City
                         any |= Mathf.Abs(prof[i]) > 0.005f;
                     }
                     if (!any) continue;
+                    // (LANES-2) a side the plan widens 1 m or more past the profile's own shoulder over most of the edge is a
+                    // parking / bike lane: its edge line stays (CurbNoEdgeLines), at the lane, even beside a curb
+                    { var srt = (float[])prof.Clone(); System.Array.Sort(srt); if (srt[srt.Length / 2] >= SlParkingM) (slKeepEdge ??= new byte[map.edges.Length])[ei] |= (byte)(side == 0 ? 1 : 2); }
                     add.Add(new LineModel.Ease { widen = true, measure = true, side = (sbyte)(side == 0 ? 1 : -1), fromA = true, dw = 1f, len = e.length + 1f, d0 = 0f, prof = prof, profD0 = 0f, profDs = SlDs, tag = tag });
                     SlSides++;
                 }
