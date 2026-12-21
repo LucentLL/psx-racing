@@ -23,7 +23,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool OnePaveOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEPAVE") != "0";
+        public static bool OnePaveOn = System.Environment.GetEnvironmentVariable("PSX_CITY_ONEPAVE") == "1";   // default OFF since 2026-12-20 23:40: ROADS-1C verdict "safe to bake: NO" (paint kept exactly = seams back, +87 % triangles)
         /// <summary>After flipping <see cref="OnePaveOn"/> in an editor tool: forget what was solved with the other value.</summary>
         public static void OnePaveReset()
         {
