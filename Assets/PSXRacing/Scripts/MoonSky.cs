@@ -43,8 +43,23 @@ namespace PSXRacing
     /// </summary>
     public static class MoonSky
     {
-        /// <summary>The LAB row's static: true = the real moon, false = the old one exactly.</summary>
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_MOON2") == "1";
+        /// <summary>The LAB row's switch: true = the real moon, false = the old one exactly. Thrown while the game
+        /// runs it re-applies the hour (its light and its sky), so a test run's "set:MoonSky.On:1" is the row.</summary>
+        public static bool On
+        {
+            get => on;
+            set { if (on == value) return; on = value; if (Application.isPlaying) TimeOfDay.Reapply(); }
+        }
+        static bool on = System.Environment.GetEnvironmentVariable("PSX_MOON2") == "1";
+
+        /// <summary>Test runs: days added to the game's date, so one run can walk a month of moons
+        /// ("set:MoonSky.DayShift:7"). 0 in play.</summary>
+        public static int DayShift
+        {
+            get => dayShift;
+            set { if (dayShift == value) return; dayShift = value; if (on && Application.isPlaying) TimeOfDay.Reapply(); }
+        }
+        static int dayShift;
 
         /// <summary>The disc's angular radius high in the sky at the moon's mean distance, degrees. The real moon
         /// is 0.26 degrees: 9 pixels across on a 1080-line screen, no face to be seen. The disc painted into the
@@ -116,7 +131,7 @@ namespace PSXRacing
             }
             int day = Seasons.CurrentDay;
             var date = day <= 0 ? DefaultDate : LifeRules.DateOf(day).Date;
-            return date.AddHours(TimeOfDay.ClockHours(hour));
+            return date.AddDays(dayShift).AddHours(TimeOfDay.ClockHours(hour));
         }
 
         /// <summary>US Eastern time to UT: EDT (UT-4) from the first Sunday of April to the last Sunday of
@@ -339,7 +354,7 @@ namespace PSXRacing
             Shader.SetGlobalVector(MoonSunId, new Vector4(s.shownSun.x, s.shownSun.y, s.shownSun.z, (float)s.illum));
             Shader.SetGlobalVector(MoonNorthId, new Vector4(s.shownNorth.x, s.shownNorth.y, s.shownNorth.z, s.brightness));
             float k = gain * veil * s.airDim;
-            Shader.SetGlobalVector(MoonColId, new Vector4(s.tint.r * k, s.tint.g * k, s.tint.b * k, name == "NIGHT" ? 1f : 0f));
+            Shader.SetGlobalVector(MoonColId, new Vector4(s.tint.r * k, s.tint.g * k, s.tint.b * k, name == "NIGHT" ? veil : 0f));
         }
 
         /// <summary>

@@ -13,7 +13,7 @@ float4 _PSXMoon2;      // x 1 = this moon (0: the old one, nothing here runs), y
 float4 _PSXMoonPos;    // xyz toward the moon, w 0..1 up (gone a degree under the horizon)
 float4 _PSXMoonSun;    // xyz toward the real sun, w illuminated fraction
 float4 _PSXMoonNorth;  // xyz the moon's north on the sky, w its light relative to a full moon
-float4 _PSXMoonCol;    // rgb the air's tint x the hour's gain x the weather's veil, a 1 at NIGHT (its glow)
+float4 _PSXMoonCol;    // rgb the air's tint x the hour's gain x the weather's veil, a the veil at NIGHT, 0 by day (its glow)
 sampler2D _PSXMoonTex;
 
 #define MOON_GAIN      1.25    // map albedo (highlands ~0.6 linear) to display: highlands ~0.75 linear (sRGB ~0.88) at full

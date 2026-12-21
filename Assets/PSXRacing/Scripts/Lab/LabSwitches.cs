@@ -392,7 +392,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "moon2", group = LabGroup.World, name = "MOON: REAL PHASES", when = LabWhen.Now,
-                look = "Night sky: a detailed moon in its real phase and place for the date; amber low, white high. OLD: the plain white disc.",
+                look = "Night sky: the moon's real face and phase for the date, big and amber when low, white when high. OLD: the same white disc every night.",
                 env = new[] { "PSX_MOON2" }, members = new[] { "MoonSky.On" },
                 // OLD until in-game OLD | NEW frames have been looked at (no sandbox for them in moon-1221)
                 def = () => false,
