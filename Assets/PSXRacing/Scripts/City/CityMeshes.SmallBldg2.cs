@@ -199,6 +199,7 @@ namespace PSXRacing.City
                 Bucket.Tint = tint;
                 Sb2Siding(tm, a + dir * x, a + dir * x0, ws, we, outward, yRef);
                 Sb2Window(tm, a + dir * x0, a + dir * x1, ws, we, outward, -1, yRef, true);
+                if (i == bays - 1) Sb4WindowUnit(tm, a + dir * x0, a + dir * x1, ws, yRef, outward);   // SMALL BUILDINGS 4
                 x = x1;
             }
             Bucket.Tint = tint;
@@ -299,6 +300,9 @@ namespace PSXRacing.City
             {
                 float xa = s * (sw + mul), xb = xa + sw;
                 Vector2 qa = i0 + dir * xa, qb = i0 + dir * xb;
+                // (round 4: a sash runs on to the middle of the mullion that stands 3 cm in front of it - the open strip behind
+                // the mullion showed as a black line between a pair of windows seen at an angle)
+                if (Sb3Here) { if (s > 0) qa -= dir * (mul * 0.5f); if (s + 1 < k) qb += dir * (mul * 0.5f); }
                 Bucket.Tint = Sb2Sash;
                 Sb2Face(Sb2B, L(qa, ws, tm), L(qb, ws, tm), L(qb, we, tm), L(qa, we, tm), N,
                         new Vector2(cu0, Sb2CellV0), new Vector2(cu1, Sb2CellV0), new Vector2(cu1, Sb2CellV1), new Vector2(cu0, Sb2CellV1));

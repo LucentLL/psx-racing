@@ -1,0 +1,338 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    /// <summary>
+    /// SMALL BUILDINGS 4 (agent BLDGCLT, 2026-12-21): the owner's hand-made building pieces (CityPropKit.Bldg.cs, Codex's
+    /// Carolina_Fidelity_R2) stood on the houses, strip centres and churches the generator makes. Behind the same switch as
+    /// the wings and storefronts, PSX_CITY_SMALLBLDG3 (OFF unless "1"): off, not one vertex and not one placement changes.
+    /// With the switch on but no models staged, each part falls back to the shape the generator drew before.
+    ///   HOUSES (a street within 45 m)
+    ///     porch     square or turned posts (mill houses turned), brick piers under the square ones, a boxed beam, rails
+    ///               between the posts and back to the wall, the steps' bay left open;
+    ///     steps     brick or concrete by the house's own masonry, three or five risers scaled to the drop, a handrail
+    ///               where it is over 0.6 m or by hash; the door's own steps go when a porch takes the door;
+    ///     yard      a condenser at a side wall, a mailbox at the street end of a driveway, two roof vents, a dish on one
+    ///               later house in seven, a window unit on one old rental in four.
+    ///   STRIP CENTRES   the covered walk in 6 m canopy bays on square columns, roof units in place of the boxes.
+    ///   CHURCHES        a white steeple (on the ridge, over a columned portico at the street gable; or on the brick
+    ///                   tower), in place of the belfry box and the four-triangle spire.
+    /// The pieces are placements of the tile (instanced, three levels), so this needs a CITY BAKE.
+    /// </summary>
+    public static partial class CityMeshes
+    {
+        public static int Sb4Posts, Sb4Rails, Sb4StepSets, Sb4Acs, Sb4Mail, Sb4Vents, Sb4Dishes, Sb4WinAcs, Sb4Porticos, Sb4Steeples, Sb4Canopies, Sb4Rtus, Sb4Food;
+        public static string Sb4Counts => $"posts {Sb4Posts} rails {Sb4Rails} steps {Sb4StepSets} condensers {Sb4Acs} window units {Sb4WinAcs} mailboxes {Sb4Mail} vents {Sb4Vents} dishes {Sb4Dishes} porticos {Sb4Porticos} steeples {Sb4Steeples} canopy bays {Sb4Canopies} roof units {Sb4Rtus} restaurants {Sb4Food}";
+
+        static bool Sb4Has(byte kind) => Sb3Here && CityPropKit.Has(kind);
+        static uint Sb4Hash(Vector2 c, uint salt) => HouseHash(Mathf.RoundToInt(c.x * 2f), Mathf.RoundToInt(c.y * 2f), salt);
+
+        // =====================================================================
+        //  STEPS
+        // =====================================================================
+        /// <summary>The placement of the front door's own steps (HouseDoor): a porch over that door takes them away.</summary>
+        static int sb4DoorSteps = -1;
+
+        /// <summary>A flight of steps from <paramref name="top"/> down to the drawn ground, its back on the wall (or the deck's
+        /// edge) at <paramref name="mid"/>, facing <paramref name="n"/>. False: too low for a flight, or no model (the caller
+        /// draws its slab).</summary>
+        static bool Sb4Flight(TileMeshes tm, Vector2 mid, Vector2 n, Vector2 along, float top)
+        {
+            if (!Sb4Has(CityPropKit.StepsConcrete) || hwMap == null) return false;
+            Vector2 q = mid + n * 1.2f, q2 = mid + n * 0.6f;
+            float g = Mathf.Min(LatticeY(hwMap, q.x, q.y), LatticeY(hwMap, q2.x, q2.y));
+            float rise = top - g;
+            if (rise < 0.24f || rise > 1.45f || !HouseStepOffRoad(mid, n, along, 1.25f, 0.8f)) return false;
+            uint h = Sb4Hash(houseBrickAt, 313u);
+            bool brick = false;
+            if (HmReady())
+            {
+                var m = HouseMixOf(houseBrickAt);
+                brick = m.cls == HmBrick || m.cls == HmBrickFront || ((m.found == HmNew || m.found == HmOld) && (h & 1u) == 0u);
+            }
+            bool five = rise > 0.78f, rail = rise > 0.62f || ((h >> 2) & 3u) == 0u;
+            byte kind = (byte)((brick ? CityPropKit.StepsBrick : CityPropKit.StepsConcrete) + (five ? 2 : 0) + (rail ? 1 : 0));
+            if (!Sb4Has(kind)) return false;
+            float nominal = five ? 0.9f : 0.6f;
+            byte code = CityPropKit.HeightCode(rise / nominal);
+            CityPropKit.Piece(tm.props, kind, L(mid + n * 0.6f, top - nominal * Sb4Scale(code), tm), n, 0f, code);
+            Sb4StepSets++;
+            return true;
+        }
+        static float Sb4Scale(byte code) => (code >> 2) == 0 ? 1f : 0.40f + 0.025f * (code >> 2);
+
+        // =====================================================================
+        //  THE PORCH'S FRONT
+        // =====================================================================
+        /// <summary>A porch's posts, beam and rails (HousePorch: the deck and the shed roof stay its own). False: no models.</summary>
+        static bool Sb4PorchFront(TileMeshes tm, Vector2 m, Vector2 n, Vector2 along, float pw, float depth, float yDeck, float hW, float pSlope)
+        {
+            if (!Sb4Has(CityPropKit.PostSquare)) return false;
+            uint h = Sb4Hash(houseBrickAt, 311u);
+            int era = HmReady() ? HouseMixOf(houseBrickAt).era : HmPrewar;
+            bool turned = Sb4Has(CityPropKit.PostTurned) && (era == HmMill ? (h & 3u) != 0u : (h & 7u) == 0u);
+            bool pier = !turned && Sb4Has(CityPropKit.PorchPier) && ((h >> 3) & 3u) != 0u;
+            float off = depth - 0.22f, half = pw * 0.5f - 0.24f;
+            float yb = hW - pSlope * off, beamLo = yb - 0.24f;
+            float baseY = yDeck + (pier ? 0.9f : 0f), hp = beamLo + 0.02f - baseY;
+            if (pier && hp < 1.05f) { pier = false; baseY = yDeck; hp = beamLo + 0.02f - baseY; }
+            if (hp < 1.0f) return false;
+            // the beam: a white box over the posts, front, back, ends and underside
+            var keep = Bucket.Tint; Bucket.Tint = Sb2White;
+            {
+                Vector2 b0 = m - along * (pw * 0.5f) + n * (off - 0.08f), b1 = m + along * (pw * 0.5f) + n * (off - 0.08f);
+                Sb2Board(tm, b0, b1, beamLo, yb, n, 0.16f, false, true);
+                Sb2Trim(tm, L(b0, beamLo, tm), L(b1, beamLo, tm), L(b1, yb, tm), L(b0, yb, tm), new Vector3(-n.x, 0f, -n.y));
+            }
+            Bucket.Tint = keep;
+            byte code = CityPropKit.HeightCode(hp / 2.6f), kind = turned ? CityPropKit.PostTurned : CityPropKit.PostSquare;
+            // corner posts, and a pair either side of the steps where the porch is wide enough
+            float mid = Mathf.Clamp(half * 0.36f, 0.98f, 1.6f);
+            bool four = half - mid > 0.75f;
+            void Post(float x)
+            {
+                Vector2 p = m + along * x + n * off;
+                if (pier) CityPropKit.Piece(tm.props, CityPropKit.PorchPier, L(p, yDeck - 0.01f, tm), n, 0f, 0, true);
+                CityPropKit.Piece(tm.props, kind, L(p, baseY - 0.01f, tm), n, 0f, code, true);
+                Sb4Posts++;
+            }
+            Post(-half); Post(half);
+            if (four) { Post(-mid); Post(mid); }
+            if (Sb4Has(CityPropKit.PorchRail) && ((h >> 6) & 7u) != 0u)
+            {
+                float w = pier ? 0.215f : 0.09f;
+                void Rail(Vector2 p, Vector2 face, float len)
+                {
+                    if (len < 0.55f) return;
+                    CityPropKit.Piece(tm.props, CityPropKit.PorchRail, L(p, yDeck, tm), face, len, 0, true);
+                    Sb4Rails++;
+                }
+                if (four) for (int s = -1; s <= 1; s += 2) Rail(m + along * (s * (half + mid) * 0.5f) + n * off, n, half - mid - 2f * w);
+                for (int s = -1; s <= 1; s += 2) Rail(m + along * (s * half) + n * ((off - w) * 0.5f), along * s, off - w);
+            }
+            return true;
+        }
+
+        /// <summary>A porch takes the front door's steps (they would stand inside its deck).</summary>
+        static void Sb4PorchTakesDoor(TileMeshes tm)
+        {
+            if (sb4DoorSteps >= 0 && sb4DoorSteps < tm.props.Count) tm.props.RemoveAt(sb4DoorSteps);
+            sb4DoorSteps = -1;
+        }
+
+        // =====================================================================
+        //  THE YARD AND THE ROOF
+        // =====================================================================
+        /// <summary>A house's condenser, roof vents and dish (HouseBoxParts, a street within 45 m).</summary>
+        static void Sb4HouseExtras(TileMeshes tm, Vector2 c, Vector2 u, Vector2 v, float hu, float hv, float eave, float slope, bool hip, bool longFront, float dU, float dV)
+        {
+            if (!Sb3Here) return;
+            uint h = Sb4Hash(c, 331u);
+            bool old = houseEra == EraPrewar;
+            // ---- the condenser: at a side wall, toward the back, on the ground
+            if (Sb4Has(CityPropKit.HvacCondenser) && (h & 15u) < (old ? 8u : 14u))
+            {
+                Vector2 front = longFront ? v * Mathf.Sign(dV) : u * Mathf.Sign(dU), side = longFront ? u : v;
+                float hs = longFront ? hu : hv, hf = longFront ? hv : hu;
+                float s0 = ((h >> 4) & 1u) == 0u ? 1f : -1f;
+                for (int t = 0; t < 2; t++)
+                {
+                    Vector2 nS = side * (t == 0 ? s0 : -s0), p = c + nS * (hs + 0.62f) - front * (hf * 0.3f);
+                    if (OnDriveway(p, 0.7f)) continue;
+                    if (hwMap.NearestRoadPoint(p, 30f, false, out int e2, out _, out float d2) && d2 < hwMap.edges[e2].width * 0.5f + 2.5f) continue;
+                    bool hit = false;
+                    foreach (var bx in tm.houseBoxes)
+                    {
+                        Vector2 q = p - bx.c, bv = new Vector2(-bx.u.y, bx.u.x);
+                        if (Mathf.Abs(Vector2.Dot(q, bx.u)) < bx.hu + 0.5f && Mathf.Abs(Vector2.Dot(q, bv)) < bx.hv + 0.5f) { hit = true; break; }
+                    }
+                    if (hit) continue;
+                    float g = LatticeY(hwMap, p.x, p.y);
+                    CityPropKit.Piece(tm.props, CityPropKit.HvacCondenser, L(p, g - 0.03f, tm), nS, 0f, 0, true);
+                    tm.houseBoxes.Add((p, nS, 0.5f, 0.5f));
+                    Sb4Acs++;
+                    break;
+                }
+            }
+            // ---- two box vents near the ridge, and on one later house in seven a dish
+            float R = eave + slope * hv, ridge = hip ? hu - hv : hu;
+            if (ridge > 1.2f && hv > 2.4f)
+            {
+                float sv = ((h >> 6) & 1u) == 0u ? 1f : -1f, d = 0.95f;
+                byte pitch = CityPropKit.PitchCode(Mathf.Atan(slope) * Mathf.Rad2Deg);
+                if (Sb4Has(CityPropKit.RoofVent) && ((h >> 7) & 3u) != 0u)
+                    for (int k = -1; k <= 1; k += 2)
+                    {
+                        Vector2 p = c + u * (ridge * 0.45f * k) + v * (sv * d);
+                        CityPropKit.Piece(tm.props, CityPropKit.RoofVent, L(p, R - slope * d + 0.01f, tm), v * sv, 0f, pitch, true);
+                        Sb4Vents++;
+                    }
+                if (Sb4Has(CityPropKit.SatDish) && !old && ((h >> 9) & 7u) == 0u)
+                {
+                    float dv2 = hv * 0.55f, su = ((h >> 12) & 1u) == 0u ? 1f : -1f;
+                    // (a dish looks south-west and up at its satellite, whichever way the house faces)
+                    Vector2 sw = new Vector2(-0.6f, -0.8f); float sg = Vector2.Dot(sw, v) >= 0f ? 1f : -1f;
+                    Vector2 p = c + u * (ridge * 0.8f * su) + v * (sg * dv2);
+                    CityPropKit.Piece(tm.props, CityPropKit.SatDish, L(p, R - slope * dv2 - 0.02f, tm), sw, 0f, 0, true);
+                    Sb4Dishes++;
+                }
+            }
+        }
+
+        /// <summary>A window unit in the lower sash of one ground-floor window (Sb2Band, a side or front wall): mill houses and old
+        /// rentals, one in four. <paramref name="p0"/>..<paramref name="p1"/> the opening, <paramref name="ws"/> its sill.</summary>
+        static void Sb4WindowUnit(TileMeshes tm, Vector2 p0, Vector2 p1, float ws, float yRef, Vector2 n)
+        {
+            if (!Sb4Has(CityPropKit.WindowAC) || hwMap == null || ws > yRef + 1.6f) return;
+            if (HouseEraOf(houseBrickAt) != EraPrewar) return;
+            uint h = Sb4Hash(houseBrickAt, 337u);
+            if ((h & 3u) != 0u || sb4WinAt == houseBrickAt) return;
+            if (Vector2.Distance(p0, p1) < 0.72f || !HouseNearStreet(houseBrickAt)) return;
+            sb4WinAt = houseBrickAt;   // one a house
+            CityPropKit.Piece(tm.props, CityPropKit.WindowAC, L((p0 + p1) * 0.5f, ws + 0.02f, tm), n, 0f, 0, true);
+            Sb4WinAcs++;
+        }
+        static Vector2 sb4WinAt = new Vector2(float.NaN, 0f);
+
+        /// <summary>The mailboxes of a tile: one at the street end of a home's driveway, a step to the side of it, 0.5 m behind the
+        /// edge, its door to the street (the old streets have theirs at the door: one in four there).</summary>
+        static void Sb4Mailboxes(CityMap map, TileMeshes tm, Vector2 min, Vector2 max)
+        {
+            if (!Sb4Has(CityPropKit.Mailbox) || hwMap == null) return;
+            foreach (var d in tileDrives)
+            {
+                if (d.toLot || d.foot.x < min.x || d.foot.x >= max.x || d.foot.y < min.y || d.foot.y >= max.y) continue;
+                var e = map.edges[d.edge];
+                if (e.cls > 2) continue;                     // no box on an arterial's kerb
+                uint h = Sb4Hash(d.foot, 347u);
+                int era = HouseEraOf(d.target);
+                if (era == EraPrewar && (h & 3u) != 0u) continue;
+                Vector2 to = (d.target - d.foot).normalized, nr = d.nrm.normalized;
+                if (Vector2.Dot(nr, to) < 0f) nr = -nr;       // away from the street
+                float s0 = ((h >> 2) & 1u) == 0u ? 1f : -1f;
+                for (int t = 0; t < 2; t++)
+                {
+                    Vector2 p = d.foot + d.along.normalized * ((t == 0 ? s0 : -s0) * (CityHouses.DriveW * 0.5f + CityHouses.FlareM + 0.55f)) + nr * 0.5f;
+                    if (OnDriveway(p, 0.3f)) continue;
+                    if (map.NearestRoadPoint(p, 30f, false, out int e2, out _, out float d2) && d2 < map.edges[e2].width * 0.5f + 0.3f) continue;
+                    CityPropKit.Piece(tm.props, CityPropKit.Mailbox, L(p, PlinthGround(map, p) - 0.02f, tm), -nr, 0f, 0, true);
+                    Sb4Mail++;
+                    break;
+                }
+            }
+        }
+
+        // =====================================================================
+        //  THE CHURCH: steeple and portico (LowRiseChurch)
+        // =====================================================================
+        /// <summary>Does this church stand its steeple on the ridge over a portico (the classic Carolina front), not on a brick
+        /// tower? Six in ten of those whose gable has room for the portico.</summary>
+        static bool Sb4RidgeSteeple(uint h, float hv) =>
+            Sb4Has(CityPropKit.SteepleSmall) && Sb4Has(CityPropKit.ChurchPortico) && hv >= 3.6f && ((h >> 13) % 10u) < 6u;
+
+        /// <summary>The steeple on a square of half width <paramref name="w"/> at <paramref name="at"/>, its foot at y.</summary>
+        static void Sb4Steeple(TileMeshes tm, Vector2 at, Vector2 front, float w, float y, float area)
+        {
+            byte kind = w >= 2.0f && Sb4Has(CityPropKit.SteepleMedium) ? CityPropKit.SteepleMedium : CityPropKit.SteepleSmall;
+            // (the medium steeple is 22 m by itself: a small nave carries it shorter)
+            float sy = kind == CityPropKit.SteepleMedium ? (area < 700f ? 0.70f : 0.85f) : area < 350f ? 0.85f : 1f;
+            CityPropKit.Piece(tm.props, kind, L(at, y, tm), front, 2f * w, CityPropKit.HeightCode(sy), true);
+            Sb4Steeples++;
+        }
+
+        /// <summary>The portico on the street gable: four columns, a pediment and the doors, on a stone platform.</summary>
+        static void Sb4Portico(TileMeshes tm, CityMap map, Vector2 mid, Vector2 n, float floor, float foot)
+        {
+            var keep = Bucket.Tint; Bucket.Tint = Sb2White;
+            var st = buckets[(int)Slot.RoofFlat];
+            Vector2 al = new Vector2(-n.y, n.x);
+            const float hw = 2.75f, dp = 2.75f;
+            Vector2 a0 = mid - al * hw, a1 = mid + al * hw, f0 = a0 + n * dp, f1 = a1 + n * dp;
+            float y = floor + 0.03f, hS = (y - foot) / RoofFlatM;
+            st.Up(L(a0, y, tm), L(a1, y, tm), L(f1, y, tm), L(f0, y, tm), new Vector2(0f, 0f), new Vector2(2f * hw / RoofFlatM, 0f), new Vector2(2f * hw / RoofFlatM, dp / RoofFlatM), new Vector2(0f, dp / RoofFlatM));
+            st.Wall(L(f0, 0f, tm), L(f1, 0f, tm), foot, y, n, 0f, 2f * hw / RoofFlatM, 0f, hS);
+            st.Wall(L(a0, 0f, tm), L(f0, 0f, tm), foot, y, -al, 0f, dp / RoofFlatM, 0f, hS);
+            st.Wall(L(f1, 0f, tm), L(a1, 0f, tm), foot, y, al, 0f, dp / RoofFlatM, 0f, hS);
+            Bucket.Tint = keep;
+            CityPropKit.Piece(tm.props, CityPropKit.ChurchPortico, L(mid + n * 1.3f, y - 0.01f, tm), n);
+            hwMap = map; houseBrickAt = mid;
+            Sb4Flight(tm, mid + n * dp, n, al, y);
+            Sb4Porticos++;
+        }
+
+        // =====================================================================
+        //  THE STRIP CENTRE: canopy bays, roof units
+        // =====================================================================
+        /// <summary>The next EmitStorefront is a strip centre's (EmitBays has just drawn its storefront).</summary>
+        static bool sb4Strip;
+
+        /// <summary>The covered walk along a strip centre's front a..c: whole canopy bays of about 6 m, square columns at their
+        /// joints. False: no model (EmitStorefront's flat canopy).</summary>
+        static bool Sb4CanopyRow(TileMeshes tm, Vector2 a, Vector2 c, float yFloor, float split, Vector2 n)
+        {
+            if (!Sb4Has(CityPropKit.StripCanopy)) return false;
+            float len = Vector2.Distance(a, c);
+            if (len < 4.5f || split < yFloor + 3.2f) return false;
+            int bays = Mathf.Max(1, Mathf.RoundToInt(len / 6f));
+            float bw = len / bays, y = Mathf.Min(yFloor + 3.05f, split - 0.95f);
+            Vector2 dir = (c - a) / len;
+            float hp = y + 0.05f - yFloor;
+            byte code = CityPropKit.HeightCode(hp / 2.6f);
+            for (int i = 0; i < bays; i++)
+            {
+                CityPropKit.Piece(tm.props, CityPropKit.StripCanopy, L(a + dir * (bw * (i + 0.5f)) + n * 1.2f, y, tm), n, bw, 0, true);
+                Sb4Canopies++;
+            }
+            if (Sb4Has(CityPropKit.PostSquare))
+                for (int i = 0; i <= bays; i++)
+                {
+                    float x = Mathf.Clamp(bw * i, 0.2f, len - 0.2f);
+                    CityPropKit.Piece(tm.props, CityPropKit.PostSquare, L(a + dir * x + n * 2.15f, yFloor - 0.02f, tm), n, 0.30f, code, true);
+                    Sb4Posts++;
+                }
+            return true;
+        }
+
+        /// <summary>A roof unit in place of GearBox's plain box (the box's own place and clearances).</summary>
+        static bool Sb4RoofUnit(TileMeshes tm, Vector2 at, Vector2 u, float y)
+        {
+            if (!Sb4Has(CityPropKit.StripRtu)) return false;
+            CityPropKit.Piece(tm.props, CityPropKit.StripRtu, L(at, y - 0.02f, tm), new Vector2(-u.y, u.x), 0f, 0, true);
+            Sb4Rtus++;
+            return true;
+        }
+
+        // =====================================================================
+        //  THE DRIVE-THROUGH RESTAURANT
+        // =====================================================================
+        /// <summary>A small shop building by a road or lot, outside the core, the size of the restaurant's shell (about 18 x 11 m),
+        /// drawn as it: four in ten of them. The shell faces the road (its colliders are the model's).</summary>
+        static bool Sb4Restaurant(CityMap map, TileMeshes tm, int fi, CityMap.Footprint f, float floor, float y0)
+        {
+            if (!Sb4Has(CityPropKit.FastFoodShell) || skylineBuild || f.style != 4 || f.hidden || f.part || f.roof != 0 || f.minH > 0.05f || f.landmark != 0) return false;
+            if (map.footprintBounds.Contains(f.centre)) return false;
+            float w = 2f * f.hu, d = 2f * f.hv;
+            if (w < 14f || w > 25f || d < 8.5f || d > 16f || LrArea(f.pts) < 0.8f * w * d) return false;
+            if (((LrHash(f.centre, 71) >> 4) % 10u) >= 4u) return false;
+            if (!map.NearestRoadPoint(f.centre, 90f, true, out int ei, out float s, out _)) return false;
+            Vector2 to = (map.edges[ei].PointAt(s) - f.centre).normalized, v = new Vector2(-f.u.y, f.u.x);
+            Vector2 n = Vector2.Dot(to, v) >= 0f ? v : -v;
+            // the platform under it, down to the building's foot
+            var keep = Bucket.Tint; Bucket.Tint = Sb2White;
+            var st = buckets[(int)Slot.RoofFlat];
+            float sx = Mathf.Clamp(w, 16f, 21.5f), hx = sx * 0.5f + 0.4f, hz = 6.5f;
+            Vector2 al = new Vector2(-n.y, n.x), p0 = f.centre + al * hx + n * hz, p1 = f.centre - al * hx + n * hz, p2 = f.centre - al * hx - n * hz, p3 = f.centre + al * hx - n * hz;
+            float y = floor + 0.02f;
+            st.Up(L(p0, y, tm), L(p1, y, tm), L(p2, y, tm), L(p3, y, tm), p0 / RoofFlatM, p1 / RoofFlatM, p2 / RoofFlatM, p3 / RoofFlatM);
+            st.Wall(L(p1, 0f, tm), L(p0, 0f, tm), y0, y, n, 0f, 2f * hx / RoofFlatM, 0f, (y - y0) / RoofFlatM);
+            st.Wall(L(p3, 0f, tm), L(p2, 0f, tm), y0, y, -n, 0f, 2f * hx / RoofFlatM, 0f, (y - y0) / RoofFlatM);
+            st.Wall(L(p2, 0f, tm), L(p1, 0f, tm), y0, y, -al, 0f, 2f * hz / RoofFlatM, 0f, (y - y0) / RoofFlatM);
+            st.Wall(L(p0, 0f, tm), L(p3, 0f, tm), y0, y, al, 0f, 2f * hz / RoofFlatM, 0f, (y - y0) / RoofFlatM);
+            Bucket.Tint = keep;
+            CityPropKit.Piece(tm.props, CityPropKit.FastFoodShell, L(f.centre, y - 0.01f, tm), n, sx);
+            Sb4Food++;
+            return true;
+        }
+    }
+}

@@ -2500,6 +2500,7 @@ namespace PSXRacing.City
             Phase(7);
             stepPhase = 8; stepItem = -1; stepPart = 0;
             BuildHouses(map, tm, tx, tz);
+            if (Sb3Here) { hwMap = map; Sb4Mailboxes(map, tm, min, max); }   // SMALL BUILDINGS 4
             Phase(8);
             yield return 0;
 
@@ -12831,6 +12832,7 @@ namespace PSXRacing.City
                 // over air - its building cut away under it - runs to the ground
                 bool hangs = floating && !onOutline && !proxyBuild && PartFillDown > 0 && PartHangs(map, fi, fitPoly);
                 AuditFoot(fi, 0, fitPoly, floorP, floating ? wallY0 : floorP, top, hangs);
+                if (Sb3Here && !floating && !onOutline && Sb4Restaurant(map, tm, fi, f, floorP, y0)) { EndFacade(); tm.footprintCount++; return; }   // SMALL BUILDINGS 4
                 bool retail = f.style == 4 && !floating && !skylineBuild;
                 // Coverage (2026-10-06): a shop outside the core is a strip
                 // centre or a big box - plain bays (no lettering) and a flat

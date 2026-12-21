@@ -423,6 +423,7 @@ namespace PSXRacing.City
         /// one - and a concrete step under it from the floor to the ground.</summary>
         static void HouseDoor(TileMeshes tm, Vector2 centre, Vector2 u, Vector2 v, float hu, float hv, float y0, float floor, float eave)
         {
+            sb4DoorSteps = -1;   // (SMALL BUILDINGS 4) this house's own
             if (!HouseDoorOn || hwMap == null || float.IsNaN(floor) || houseUnitRow) return;   // (a block of units: a door a unit)
             if (!hwMap.NearestRoadPoint(centre, 60f, true, out int ei, out float s, out _)) return;
             var q = hwMap.edges[ei].PointAt(s);
@@ -449,6 +450,7 @@ namespace PSXRacing.City
             if (!HouseStepOffRoad(mid, n, u, 1.0f, 0.75f)) return;
             float top = floor - 0.02f;
             if (top <= y0 + 0.05f) return;
+            if (Sb4Flight(tm, centre + u * along + n * hv, n, u, top)) { sb4DoorSteps = tm.props.Count - 1; return; }   // SMALL BUILDINGS 4: a flight of steps
             var st = buckets[(int)Slot.RoofFlat];
             Vector2 s0 = centre + u * (along - 0.75f) + n * hv, s1 = centre + u * (along + 0.75f) + n * hv;
             Vector2 o0 = s0 + n * 1.0f, o1 = s1 + n * 1.0f;

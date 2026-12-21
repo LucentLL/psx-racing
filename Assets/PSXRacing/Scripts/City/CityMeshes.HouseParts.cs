@@ -280,6 +280,7 @@ namespace PSXRacing.City
             Vector2 toRoad = (hwMap.edges[ei].PointAt(s) - centre).normalized;
             float dU = Vector2.Dot(toRoad, u), dV = Vector2.Dot(toRoad, v);
             bool longFront = Mathf.Abs(dV) >= Mathf.Abs(dU);
+            Sb4HouseExtras(tm, centre, u, v, hu, hv, eave, slope, hip, longFront, dU, dV);   // SMALL BUILDINGS 4: condenser, vents, dish
             // ---- dormers: half the old houses tall enough for an attic, on the street-side slope ----
             if (houseEra == EraPrewar && !hip && ((h >> 14) & 1u) == 0u && hv >= 3.6f && hu >= 4f && slope >= 0.4f && eave - floor >= 3.4f)
             {
@@ -509,6 +510,7 @@ namespace PSXRacing.City
             float hW = Mathf.Min(bandHi, floor + 3.1f);
             float hF = hW - pSlope * (depth + 0.25f);
             if (hW < bandLo || hF < floor + 2.25f) return;
+            if (hasDoor) Sb4PorchTakesDoor(tm);   // SMALL BUILDINGS 4: the door's own steps would stand inside the deck
             var st = buckets[(int)Slot.RoofFlat];
             Vector2 a0 = m - along * (pw * 0.5f), a1 = m + along * (pw * 0.5f);
             Vector2 f0 = a0 + n * depth, f1 = a1 + n * depth;
@@ -522,6 +524,8 @@ namespace PSXRacing.City
             st.Wall(L(f1, 0f, tm), L(a1, 0f, tm), yFoot, yDeck, along, 0f, depth / RoofFlatM, 0f, hS);
             // the posts: white, the siding's plain rows
             var keep = Bucket.Tint;
+            if (!Sb4PorchFront(tm, m, n, along, pw, depth, yDeck, hW, pSlope))   // SMALL BUILDINGS 4: turned or square posts, piers, rails
+            {
             Bucket.Tint = new Color32(TintByte(1.12f), TintByte(1.12f), TintByte(1.1f), 0);
             var sb = buckets[(int)Slot.FacadeHouse];
             int np = pw > 6f ? 4 : 3;
@@ -540,6 +544,7 @@ namespace PSXRacing.City
                 float yb = hW - pSlope * (depth - 0.2f);
                 Vector2 b0 = a0 + n * (depth - 0.2f + post + 0.01f), b1 = a1 + n * (depth - 0.2f + post + 0.01f);
                 sb.Wall(L(b0, 0f, tm), L(b1, 0f, tm), yb - 0.25f, yb, n, 0f, pw / HouseRepU, HousePlainV0, HousePlainV0 + 0.08f);
+            }
             }
             Bucket.Tint = keep;
             // the shed roof (and its underside), 0.25 m past the posts and the deck's ends
@@ -568,6 +573,7 @@ namespace PSXRacing.City
         static void HouseStoop(TileMeshes tm, Vector2 mid, Vector2 n, Vector2 along, float top, float y0)
         {
             if (top <= y0 + 0.05f || !HouseStepOffRoad(mid, n, along, 1.0f, 0.75f)) return;
+            if (Sb4Flight(tm, mid, n, along, top)) return;   // SMALL BUILDINGS 4: a flight of steps
             var st = buckets[(int)Slot.RoofFlat];
             Vector2 s0 = mid - along * 0.75f, s1 = mid + along * 0.75f;
             Vector2 o0 = s0 + n * 1.0f, o1 = s1 + n * 1.0f;

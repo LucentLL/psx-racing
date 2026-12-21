@@ -675,6 +675,15 @@ namespace PSXRacing.City
             }
             // the street end: a steeple (most of the smaller ones), else the door in the gable wall
             bool steeple = !proxyBuild && info.area < 1400f && ((h >> 7) % 100u) < 70u && hv >= 4f;
+            // SMALL BUILDINGS 4: the steeple on the ridge over a columned portico, or the model's on the brick tower
+            bool ridgeSt = !proxyBuild && info.area < 1400f && Sb4RidgeSteeple(h, hv);
+            if (ridgeSt)
+            {
+                float w4 = Mathf.Clamp(hv * 0.42f, 1.55f, 2.3f);
+                Sb4Steeple(tm, centre + u * fe * (hu - w4 - 1.2f), u * fe, w4, ridge - w4 * (rise / hv) - 0.10f, info.area);
+                Sb4Portico(tm, map, centre + u * (fe * hu), u * fe, floor, y0);
+                steeple = false;
+            }
             Vector2 endA = fe > 0 ? c4 : c2, endC = fe > 0 ? c1 : c3;   // the street gable, left to right seen from outside
             Vector2 endN = u * fe;
             if (steeple)
@@ -693,6 +702,15 @@ namespace PSXRacing.City
                 }
                 else
                 LrBoxAtlas(tm, tc, u, w, w, y0, towerTop);
+                if (Sb4Has(CityPropKit.SteepleSmall))
+                {
+                    // SMALL BUILDINGS 4: the model's belfry and spire on the brick tower, over a stone cap
+                    PartsTint(white, false);
+                    LrBoxParts(tm, tc, u, w + 0.15f, w + 0.15f, towerTop - 0.30f, towerTop + 0.05f, true);
+                    Sb4Steeple(tm, tc, u * fe, w * 0.98f, towerTop + 0.04f, info.area);
+                }
+                else
+                {
                 // the belfry: a white box with dark louvres, a cornice, the spire
                 float bw = w * 0.82f, b0 = towerTop, b1 = towerTop + 3.4f;
                 PartsTint(white, false);
@@ -722,12 +740,13 @@ namespace PSXRacing.City
                     else bk.Tri(A, apex, B, new Vector2(0f, PartV(sy0)), new Vector2(bw * 0.5f, PartV(sy1)), new Vector2(bw, PartV(sy0)));
                 }
                 Bucket.NoCollide = nc;
+                }
                 // the door in the tower's front
                 endA = tc + u * fe * w - v * fe * w; endC = tc + u * fe * w + v * fe * w;
                 endN = u * fe;
             }
             // the double door: white surround, dark leaves, a step
-            if (!proxyBuild)
+            if (!proxyBuild && !ridgeSt)
             {
                 gfTm = tm; gfMap = map;
                 float len = Vector2.Distance(endA, endC);

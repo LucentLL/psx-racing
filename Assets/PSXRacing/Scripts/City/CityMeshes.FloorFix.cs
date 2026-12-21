@@ -495,7 +495,8 @@ namespace PSXRacing.City
                     Bucket.Tint = keep; Bucket.FacOn = keepOn;
                 }
                 // the shop front: the lettered atlas' fronts (a 24 m repeat of four) or a strip centre's bay (each its own look)
-                if (bays)
+                if (bays && Sb3Here) { }   // SMALL BUILDINGS 3: a storefront in depth, a run at a time (below)
+                else if (bays)
                 {
                     int bi = Mathf.Clamp(Mathf.FloorToInt((sa + sb) * 0.5f * nf), 0, nf - 1);
                     uint h = (uint)(baysSeed * 73856093) ^ (uint)(bi * 19349663);
@@ -523,7 +524,9 @@ namespace PSXRacing.City
             foreach (var r in stepRuns)
             {
                 Vector2 ra = Vector2.Lerp(a, c, (float)r.i0 / nf), rc = Vector2.Lerp(a, c, (float)r.i1 / nf);
+                if (bays && Sb3Here) { Sb3Storefront(tm, ra, rc, r.rf, RunTopDrawn(r, bandTop), outward, baysSeed + r.i0 * 31); sb4Strip = true; }
                 EmitStorefront(tm, ra, rc, r.rf, r.rTop, y1, outward);
+                sb4Strip = false;
                 float foot = r.plinth ? yFoot : r.rf;
                 for (int i = r.i0; i < r.i1; i++) AuditFloor(bays ? FloorKindShopsCov : floorAuditShopKind, a, c, outward, (float)i / nf, (float)(i + 1) / nf, r.rf, foot);
             }
