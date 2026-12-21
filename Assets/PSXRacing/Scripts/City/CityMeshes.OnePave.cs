@@ -388,7 +388,11 @@ namespace PSXRacing.City
                 for (int c = 0; c < opCuts.Count; c++)
                 {
                     int ni = bk.v.Count; float t = opCuts[c].t;
-                    bk.v.Add(opPos[opCuts[c].id]); bk.uv.Add(Vector2.LerpUnclamped(uA, uB, t));
+                    var cutP = opPos[opCuts[c].id];
+                    // (LINEFIX-3) on today's roads (laps kept) a vertex standing OFF the edge - a lapped piece's corner 2 mm past
+                    // its section - is not pulled into it: the edge is split ON itself, so it never bends away from its neighbour
+                    if (LineFixOn && !OnePaveOn && !LineFixLapsOff) { var onE = Vector3.LerpUnclamped(A, B, t); if ((new Vector2(onE.x - cutP.x, onE.z - cutP.z)).sqrMagnitude > OpSameM * OpSameM) cutP = onE; }
+                    bk.v.Add(cutP); bk.uv.Add(Vector2.LerpUnclamped(uA, uB, t));
                     if (bk.col != null) bk.col.Add(bk.col[i0]);
                     if (bk.fac != null) bk.fac.Add(Vector4.LerpUnclamped(bk.fac[i0], bk.fac[i1], t));
                     if (c == 0) { bk.t[ti + e] = i0; bk.t[ti + (e + 1) % 3] = ni; bk.t[ti + (e + 2) % 3] = i2; }
