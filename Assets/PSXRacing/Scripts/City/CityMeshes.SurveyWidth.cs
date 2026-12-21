@@ -17,7 +17,7 @@ namespace PSXRacing.City
     //  The offset per side: the samples with county pavement under the centreline and an edge within 40 m; the median
     //  of three neighbours; widen only (a survey NARROWER than today's ribbon by over 0.5 m keeps today's edge, the
     //  metres counted by class); no change faster than 1 in 15 along the edge (the profile ramps from 0 at the ends and
-    //  past unknown samples); capped at 6 m.
+    //  past unknown samples; the ends keep the survey's value so a junction's rows meet the surveyed edge); capped at 6 m.
     // ======================================================================
     public static partial class CityMeshes
     {
@@ -121,8 +121,7 @@ namespace PSXRacing.City
                         prof[i] = v; any |= v > 0.02f;
                     }
                     if (!any) continue;
-                    // no faster than 1 in 15, from 0 at both ends
-                    prof[0] = 0f; prof[n - 1] = 0f;
+                    // no faster than 1 in 15 along the edge; the ends keep the survey's value (the junction's rows meet the surveyed edge)
                     for (int i = 1; i < n; i++) prof[i] = Mathf.Min(prof[i], prof[i - 1] + SwdSlope * SwdStepM);
                     for (int i = n - 2; i >= 0; i--) prof[i] = Mathf.Min(prof[i], prof[i + 1] + SwdSlope * SwdStepM);
                     double sum = 0; foreach (float v in prof) sum += v * SwdStepM;
