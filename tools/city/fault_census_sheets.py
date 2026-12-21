@@ -57,12 +57,15 @@ def row_text(r):
         g("f1_surf_m"), g("f2_grain_m"), g("g_raised_m2"), g("h_seam_m"), g("i_bleed_m"))
 
 
+NEWLABEL = "PSX_CITY_ONEPAVE=1"   # (ROADS-2) --newlabel names the switch the NEW frames were shot with
+
+
 def sheet(shots, pid, kind, x, z, out, old_row, new_row, look, night=False):
     sfx = "_night" if night else ""
     eo = load(os.path.join(shots, "%s_old%s_eye.png" % (pid, sfx)))
     en = load(os.path.join(shots, "%s_new%s_eye.png" % (pid, sfx)))
     cells = [eo.resize((W, H), Image.LANCZOS), en.resize((W, H), Image.LANCZOS), crop_zoom(eo), crop_zoom(en)]
-    labels = ["OLD, driver's eye", "NEW (PSX_CITY_ONEPAVE=1), driver's eye", "OLD, zoomed", "NEW, zoomed"]
+    labels = ["OLD, driver's eye", "NEW (" + NEWLABEL + "), driver's eye", "OLD, zoomed", "NEW, zoomed"]
     if not night:
         to = load(os.path.join(shots, "%s_old_top.png" % pid))
         tn = load(os.path.join(shots, "%s_new_top.png" % pid))
@@ -90,6 +93,11 @@ def sheet(shots, pid, kind, x, z, out, old_row, new_row, look, night=False):
 
 def main():
     a = sys.argv[1:]
+    global NEWLABEL
+    if "--newlabel" in a:
+        i = a.index("--newlabel")
+        NEWLABEL = a[i + 1]
+        del a[i:i + 2]
     look = "the grain of the asphalt across every join (road to road, road to junction slab), thin pale lines beside and between dashes, line ends, gaps, steps"
     if "--look" in a:
         i = a.index("--look")
