@@ -44,6 +44,7 @@ namespace PSXRacing.EditorTools
                     CityMeshes.SurveyWalksOn = on; CityMeshes.Curbs3Reset();
                     string st = on ? "_on" : "_off";
                     Census(map, on, log, inv);
+                    CityMeshes.WalkStats.Reset(); CityMeshes.SurveyWalkStats.Reset();
                     foreach (var pl in places)
                     {
                         float y = 0f; int best = -1; float bw = -1f;
@@ -63,9 +64,12 @@ namespace PSXRacing.EditorTools
                         world.EnsureRing(new Vector3(pl.p.x, 0f, pl.p.y), 1);
                         Shoot(dir, pl.id + st + "_top", new Vector3(pl.p.x, y + SwTopY(), pl.p.y), Quaternion.Euler(90f, 0f, 0f), pl.r * 1.05f, 1280, 720);
                         if (best >= 0) Shoot(dir, pl.id + st + "_eye", eye, Quaternion.LookRotation(look - eye), 0f, 1280, 720);
+                        if (!on && (pl.id == "n16227" || pl.id == "n7842" || pl.id == "n18230")) SlabFinder(pl.id, pl.p, y, log, inv);
                         world.DropAll();
                         if (!on) log.AppendLine(string.Format(inv, "{0}\tnode {1}\t({2:0.0},{3:0.0})\tr {4:0.0}\ty {5:0.00}\teye arm e{6}", pl.id, pl.node, pl.p.x, pl.p.y, pl.r, y, best));
                     }
+                    log.AppendLine((on ? "ON " : "OFF") + " tiles of the shot places: " + CityMeshes.WalkStats.Line());
+                    log.AppendLine(string.Format(inv, "     walk spans squared off against the curb alone {0}, corners laid as a curb return (no surveyed walk on either arm) {1}", CityMeshes.SurveyWalkStats.squareEnds, CityMeshes.SurveyWalkStats.curbCorners));
                 }
                 File.WriteAllText(Path.Combine(dir, "sw_report.txt"), log.ToString());   // (E3 first; F after)
                 // (F) PSX_SW_SAMPLE2: more places, the plan view only, the switch OFF (the game as it ships), first
@@ -100,6 +104,60 @@ namespace PSXRacing.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 
+        /// <summary>(round 3, item 3) The game's own house driveways on listed edges: PSX_SW_DRIVE_EDGES (one edge index
+        /// per line), PSX_SW_DIR. Writes sw_drives.tsv: edge, s, foot x, z, to a lot.</summary>
+        public static void RunSurveyDriveDump()
+        {
+            int code = 0; var inv = CultureInfo.InvariantCulture; var sb = new StringBuilder("edge\ts\tx\tz\ttoLot\n");
+            string dir = Environment.GetEnvironmentVariable("PSX_SW_DIR") ?? "sw";
+            Directory.CreateDirectory(dir);
+            var go = new GameObject("~citySWd");
+            try
+            {
+                var map = CityMap.Get(); PSXRacingBuilder.EnsureCityTextures();
+                var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll();
+                var list = new List<PSXRacing.City.CityHouses.Driveway>();
+                int nE = 0;
+                foreach (var ln in File.ReadAllLines(Environment.GetEnvironmentVariable("PSX_SW_DRIVE_EDGES")))
+                {
+                    if (!int.TryParse(ln.Trim(), out int ei) || ei < 0 || ei >= map.edges.Length) continue;
+                    var e = map.edges[ei]; var mid = e.PointAt(e.length * 0.5f);
+                    world.EnsureRing(new Vector3(mid.x, 0f, mid.y), 1);
+                    Vector2 mn = new Vector2(float.MaxValue, float.MaxValue), mx = new Vector2(float.MinValue, float.MinValue);
+                    foreach (var q in e.pts) { mn = Vector2.Min(mn, q); mx = Vector2.Max(mx, q); }
+                    PSXRacing.City.CityHouses.DrivewaysNearBound(map, mn - Vector2.one * 40f, mx + Vector2.one * 40f, list);
+                    foreach (var d in list) if (d.edge == ei) sb.AppendLine(string.Format(inv, "{0}\t{1:0.0}\t{2:0.00}\t{3:0.00}\t{4}", ei, d.s, d.foot.x, d.foot.y, d.toLot ? 1 : 0));
+                    world.DropAll(); nE++;
+                }
+                sb.AppendLine("# edges " + nE);
+            }
+            catch (Exception ex) { sb.AppendLine("# FAILED " + ex); code = 1; }
+            finally { UnityEngine.Object.DestroyImmediate(go); }
+            File.WriteAllText(Path.Combine(dir, "sw_drives.tsv"), sb.ToString());
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        /// <summary>(round 3, item 2) Every renderer whose bounds reach 20-160 m over the place's road within 70 m of it.</summary>
+        static void SlabFinder(string id, Vector2 p, float y, StringBuilder log, IFormatProvider inv)
+        {
+            int n = 0;
+            foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Exclude))
+            {
+                var b = r.bounds;
+                if (b.max.y < y + 20f || b.min.y > y + 160f) continue;
+                float dx = Mathf.Max(0f, Mathf.Abs(p.x - b.center.x) - b.extents.x), dz = Mathf.Max(0f, Mathf.Abs(p.y - b.center.z) - b.extents.z);
+                if (dx > 70f || dz > 70f) continue;
+                // a mesh reaching up from the ground (a tower, a tree) is not a slab: report its bottom too
+                var mf = r.GetComponent<MeshFilter>(); string mesh = mf != null && mf.sharedMesh != null ? mf.sharedMesh.name + " " + mf.sharedMesh.vertexCount + "v" : r.GetType().Name;
+                string path = r.name; var t = r.transform.parent; int g = 0; while (t != null && g++ < 4) { path = t.name + "/" + path; t = t.parent; }
+                log.AppendLine(string.Format(inv, "  SLAB? {0}: {1} | mesh {2} | material {3} | layer {4} | bounds y {5:0.0}..{6:0.0} (road {7:0.0}), x {8:0.0}..{9:0.0}, z {10:0.0}..{11:0.0} | shadows {12}",
+                    id, path, mesh, r.sharedMaterial != null ? r.sharedMaterial.name + " / " + (r.sharedMaterial.shader != null ? r.sharedMaterial.shader.name : "-") : "-", LayerMask.LayerToName(r.gameObject.layer),
+                    b.min.y, b.max.y, y, b.min.x, b.max.x, b.min.z, b.max.z, r.shadowCastingMode));
+                if (++n >= 40) break;
+            }
+            log.AppendLine(string.Format(inv, "  SLAB? {0}: {1} renderers reach 20-160 m over the road within 70 m", id, n));
+        }
+
         /// <summary>PSX_SW_TOPY: the plan camera's height over the place (default 150 m, the census's).</summary>
         static float SwTopY() => float.TryParse(Environment.GetEnvironmentVariable("PSX_SW_TOPY"), NumberStyles.Float, CultureInfo.InvariantCulture, out float v) ? v : 150f;
 
@@ -108,23 +166,40 @@ namespace PSXRacing.EditorTools
         static void Census(CityMap map, bool on, StringBuilder log, IFormatProvider inv)
         {
             var walk = new double[6]; var curb = new double[6]; var walkK = new double[6]; var curbK = new double[6]; var surv = new double[6]; var known = new double[6];
-            int agree = 0, disagree = 0;
+            int agree = 0, disagree = 0, sAgree = 0, sDis = 0, ends = 0, endsSurvey = 0;
+            const float step = 10f;
             foreach (var e in map.edges)
             {
                 if (e.tunnel || e.a == e.b || e.cls > 5) continue;
+                int n = Mathf.Max(1, Mathf.FloorToInt(e.length / step));
+                float s0 = n > 1 ? (e.length - (n - 1) * step) * 0.5f : e.length * 0.5f;
+                double km = e.length / 1000.0 / n;
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    float w = CityMeshes.PlannedWalkW(map, e, side);
-                    double km = e.length / 1000.0;
-                    if (w >= 1f) walk[e.cls] += km;
-                    if (w > 0f) curb[e.cls] += km;
-                    float sw = CityMeshes.SurveyWidthForTools(map, e, side);
-                    if (sw < 0f) continue;
-                    known[e.cls] += km;
-                    if (sw > 0f) surv[e.cls] += km;
-                    if (w >= 1f) walkK[e.cls] += km;
-                    if (w > 0f) curbK[e.cls] += km;
-                    if ((w >= 1f) == (sw > 0f)) agree++; else disagree++;
+                    bool prevW = false, prevS = false;
+                    float swSide = CityMeshes.SurveyWidthForTools(map, e, side);
+                    for (int k = 0; k < n; k++)
+                    {
+                        float s = s0 + k * step;
+                        float w = CityMeshes.PlannedWalkW(map, e, side, s);
+                        bool gw = w >= 1f;
+                        if (gw) walk[e.cls] += km;
+                        if (w > 0f) curb[e.cls] += km;
+                        if (k > 0 && gw != prevW) ends++;
+                        prevW = gw;
+                        float sv = CityMeshes.SurveyAtForTools(map, e, side, s);
+                        if (sv < 0f) continue;
+                        bool sw = sv > 0f;
+                        if (k > 0 && sw != prevS) endsSurvey++;
+                        prevS = sw;
+                        known[e.cls] += km;
+                        if (sw) surv[e.cls] += km;
+                        if (gw) walkK[e.cls] += km;
+                        if (w > 0f) curbK[e.cls] += km;
+                        if (gw == sw) sAgree++; else sDis++;
+                    }
+                    // the round-2 measure: one verdict per edge side, read at its middle
+                    if (swSide >= 0f) { bool gm = CityMeshes.PlannedWalkW(map, e, side, e.length * 0.5f) >= 1f; if (gm == (swSide > 0f)) agree++; else disagree++; }
                 }
             }
             log.AppendLine((on ? "ON " : "OFF") + " (km of road SIDE; walk = a planned walk of 1 m or more, curb = any walk side incl. the curb alone; survey-known sides only in the second half)");
@@ -134,7 +209,49 @@ namespace PSXRacing.EditorTools
             double W = 0, C = 0, K = 0, S = 0, WK = 0, CK = 0; for (int c = 0; c < 6; c++) { W += walk[c]; C += curb[c]; K += known[c]; S += surv[c]; WK += walkK[c]; CK += curbK[c]; }
             log.AppendLine(string.Format(inv, "  all: walk {0:0} km, curb {1:0} km | surveyed sides {2:0} km: survey walk {3:0} km, game walk {4:0} km, game curb {5:0} km; sides where the game's walk agrees with the survey {6} of {7} ({8:0.0} %)",
                 W, C, K, S, WK, CK, agree, agree + disagree, 100.0 * agree / Math.Max(1, agree + disagree)));
+            log.AppendLine(string.Format(inv, "  per 10 m sample on surveyed sides: the game's walk agrees with the survey {0} of {1} ({2:0.0} %); walk ends along edges (a walk starting or stopping between samples): game {3}, survey {4}",
+                sAgree, sAgree + sDis, 100.0 * sAgree / Math.Max(1, sAgree + sDis), ends, endsSurvey));
+            if (on) Census1c(map, log, inv);
+        }
+
+        /// <summary>(1c) what assumes a walk, with the switch ON: crosswalk ends, Uptown street-tree stations and the main
+        /// streets' furniture sides where the planned walk is under 1 m.</summary>
+        static void Census1c(CityMap map, StringBuilder log, IFormatProvider inv)
+        {
+            var trims = CityMeshes.ComputeTrims(map);
+            int cwEnds = 0, cwNoWalk = 0, cwNoWalkOff = 0;
+            foreach (var c in CitySignals.Crosswalks(map, trims))
+            {
+                var e = map.edges[c.edge];
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    cwEnds++;
+                    if (CityMeshes.PlannedWalkW(map, e, side, c.sNear) < 1f) cwNoWalk++;
+                    bool was = CityMeshes.SurveyWalksOn; CityMeshes.SurveyWalksOn = false; CityMeshes.Curbs3Reset();
+                    if (CityMeshes.PlannedWalkW(map, e, side, c.sNear) < 1f) cwNoWalkOff++;
+                    CityMeshes.SurveyWalksOn = was; CityMeshes.Curbs3Reset();
+                }
+            }
+            int trees = 0, treesNoWalk = 0; double mainNoWalkM = 0, mainM = 0;
+            foreach (var e in map.edges)
+            {
+                int dress = CityMeshes.StreetDressOf(map, e);
+                if (dress == 0) continue;
+                if (CityMeshes.StreetTreePlan(map, trims, e, out float lo, out float st, out int nT))
+                    for (int k = 0; k < nT; k++)
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            trees++;
+                            if (CityMeshes.PlannedWalkW(map, e, side, lo + (k + 0.5f) * st) < 1f) treesNoWalk++;
+                        }
+                if (e.name != null && (e.name.EndsWith("Tryon Street") || e.name.EndsWith("Trade Street")))
+                    for (int side = -1; side <= 1; side += 2)
+                        for (float s = 5f; s < e.length; s += 10f) { mainM += 10f; if (CityMeshes.PlannedWalkW(map, e, side, s) < 1f) mainNoWalkM += 10f; }
+            }
+            log.AppendLine(string.Format(inv, "  1c ON: crosswalk ends (both sides of every crosswalk arm) {0}: on no walk {1} (OFF {2}); Uptown street-tree stations (per side) {3}: on no walk {4}; Tryon/Trade furniture sides {5:0} m: without a walk {6:0} m",
+                cwEnds, cwNoWalk, cwNoWalkOff, trees, treesNoWalk, mainM, mainNoWalkM));
         }
     }
 }
+
 

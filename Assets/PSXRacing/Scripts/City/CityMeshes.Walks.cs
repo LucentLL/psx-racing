@@ -745,8 +745,8 @@ namespace PSXRacing.City
                         int node = k == 0 ? e.a : e.b;
                         if (!WalkEndKeeps(map, trims, e, node, side, pw)) continue;
                     }
-                    float w = WalkClear(map, trims, pw, outw, ed.y + CurbH, SurveyWalkW(map, e, side, Cs3WalkW(map, e)));   // (curbs 3) a roll curb alone is CurbOnlyW; (truth-1220) the survey's width
-                    if (w < SurveyWalkMin(map, e, side, Cs3WalkMin(map, e)) || WalkOnPavement(map, trims, pw, outw, w, ed.y, e.index)) continue;
+                    float w = WalkClear(map, trims, pw, outw, ed.y + CurbH, SurveyWalkW(map, e, side, S.s, Cs3WalkW(map, e)));   // (curbs 3) a roll curb alone is CurbOnlyW; (truth-1220) the survey's width here
+                    if (w < SurveyWalkMin(map, e, side, S.s, Cs3WalkMin(map, e)) || WalkOnPavement(map, trims, pw, outw, w, ed.y, e.index)) continue;
                     arr[k] = w;
                 }
                 // and between the sections: a span whose walk would lie on
@@ -1013,6 +1013,13 @@ namespace PSXRacing.City
             if (CurbInLanes(map, trims, node, ring, g0, g1, origin)) return 0;
             // (curbs 3) two roll-curb streets: a curb return with the lawn behind it, never a paved fan
             if (CurbOnly(map, map.edges[k0.edge]) && CurbOnly(map, map.edges[k1.edge])) { noneWhyNow = 5; return RingStripFits(ring, cw, origin) ? 2 : 0; }
+            // (truth-1220) neither arm end has a surveyed walk: the curb return alone, at the curb's width
+            if (SurveyCurbOnlyEnd(map, map.edges[k0.edge], node, k0.side) && SurveyCurbOnlyEnd(map, map.edges[k1.edge], node, k1.side))
+            {
+                cw.w0 = Mathf.Min(cw.w0, CurbOnlyW); cw.w1 = Mathf.Min(cw.w1, CurbOnlyW); noneWhyNow = 5;
+                if (!RingStripFits(ring, cw, origin)) return 0;
+                System.Threading.Interlocked.Increment(ref SurveyWalkStats.curbCorners); return 2;
+            }
             float c = Vector2.Dot(cw.n0, cw.n1);
             noneWhyNow = 5;
             if (c >= 0.866f) return RingStripFits(ring, cw, origin) ? 2 : 0;
@@ -1543,6 +1550,7 @@ namespace PSXRacing.City
             var arr = WalkArr(side);
             float wA = arr[i - 1], wB = arr[i];
             if (wA <= 0f && wB <= 0f) return false;
+            SurveySquareEnds(ref wA, ref wB);   // (truth-1220) a walk meets the curb alone square, not in a tapered pad
             {
                 // Five Points round 3: the walk ends square where a branch leaves
                 // (or joins) this side, not in a ramp across the branch's start
