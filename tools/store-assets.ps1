@@ -456,8 +456,8 @@ $wanted = @(
     # (Town3PackGen) cuts the horizontal plank panel (a mountain shop's weathered wall) and the vertical
     # board strip (porch skirting) into Assets/StoreAssets/Gen/LureTown3; without them the drawn set stays.
     @{ Pkg = "Objective Environment\3D ModelsEnvironmentsUrban\ountry House FREE.unitypackage"
-       Files = @(
-         @("557a9b4b099e55e4c96ca5de52f89a7f", "CountryHouse/OldHouseMapWood01.png")) },
+       # (the leading comma: a lone pair must stay a list of one pair, or the loop below walks its two strings)
+       Files = @(, @("557a9b4b099e55e4c96ca5de52f89a7f", "CountryHouse/OldHouseMapWood01.png")) },
     # The owner's traffic vehicles (2026-11-15, traffic-uaa): both model files, every
     # texture, the pack's prefabs (they hold the wheel positions and the colour variants)
     # and their materials. Editor/TrafficUaaBaker.cs makes the game's traffic shells from
