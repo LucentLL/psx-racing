@@ -71,8 +71,17 @@ namespace PSXRacing.City
         public static bool ArmWalksNow(CityMap map, CityMap.Edge e, int n)
         {
             if (!CityMeshes.WalkEdge(map, e)) return false;
+            if (!CityMeshes.SurveyWalksOn) return true;   // the switch off: DOT-2's own rule (a walk street)
             float s = n == e.a ? Mathf.Min(5f, e.length * 0.5f) : Mathf.Max(e.length - 5f, e.length * 0.5f);
-            return CityMeshes.PlannedWalkW(map, e, 1, s) >= 1f || CityMeshes.PlannedWalkW(map, e, -1, s) >= 1f;
+            // a walk now on a side, and no walk today's rule lays at the mouth taken away by the walk plan (else that end
+            // of the crosswalk would land on grass: the crosswalks stay a subset of today's, ends on no walk at most today's)
+            bool any = false, lost = false;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                bool now = CityMeshes.PlannedWalkW(map, e, side, s) >= 1f, today = CityMeshes.TodayWalkW(map, e, side) >= 1f;
+                any |= now; lost |= today && !now;
+            }
+            return any && !lost;
         }
 
         /// <summary>DOT-2: the 6 ft crosswalk (MUTCD 3B.18's least) for an arm whose ribbon is too short for the 10 ft one
