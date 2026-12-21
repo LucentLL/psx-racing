@@ -344,8 +344,10 @@ namespace PSXRacing.EditorTools
                     var travel = new Vector2(-m.nrm.y, m.nrm.x);
                     var lane = m.foot - m.nrm * Mathf.Min(1.8f, e.HalfMax * 0.5f);
                     var path = new List<Vector2>();
-                    for (float k = -30f; k <= 0f; k += 1f) path.Add(lane + travel * k);
-                    var c0 = lane + m.nrm * 6f;
+                    // (r2 fix) the quarter turn ENDS on the mouth's centre line: it starts 6 m before the mouth (the first
+                    // harness ended its turn 6 m past the mouth and drove the car over the verge beside the driveway)
+                    for (float k = -36f; k <= -6f; k += 1f) path.Add(lane + travel * k);
+                    var c0 = lane - travel * 6f + m.nrm * 6f;
                     for (int k = 1; k <= 10; k++) { float a = k / 10f * Mathf.PI * 0.5f; path.Add(c0 - m.nrm * 6f * Mathf.Cos(a) + travel * 6f * Mathf.Sin(a)); }
                     var turnEnd = path[path.Count - 1];
                     float into = m.what.Contains("driveway") ? 4f : 10f;
