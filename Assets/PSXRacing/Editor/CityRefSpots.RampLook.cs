@@ -76,7 +76,7 @@ namespace PSXRacing.EditorTools
                             {
                                 float y0 = y; if (RoadYAt(ey.eye, y + 5f, out float e0)) y0 = e0; float y1 = y0; if (RoadYAt(ey.look, y0 + 5f, out float l0)) y1 = l0;
                                 var eye = new Vector3(ey.eye.x, y0 + 1.2f, ey.eye.y); var look = new Vector3(ey.look.x, y1 + 0.55f, ey.look.y);
-                                RlShoot(dir, pl.id + "_" + state + "_eye_" + ey.name, eye, Quaternion.LookRotation(look - eye), 0f, 1600, 900, 0.3f, FarM);
+                                RlShoot(dir, pl.id + "_" + state + "_eye_" + ey.name, eye, Quaternion.LookRotation(look - eye), 0f, 1920, 1080, 0.3f, FarM);
                             }
                             RlMesh(world, pl.c, pl.len * 0.5f + 15f, Path.Combine(dir, "rl_mesh_" + pl.id + "_" + state + ".bin"));
                             Say(string.Format(inv, "  {0} [{1}] at {2:0},{3:0} nose {4:0} m, gore end {5:0} m, {6:0} s", pl.id, pl.cat, pl.c.x, pl.c.y, pl.dNose, pl.dPhys, clock.Elapsed.TotalSeconds));
@@ -103,7 +103,10 @@ namespace PSXRacing.EditorTools
             cam.transform.SetPositionAndRotation(pos, rot); cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = new Color(0.72f, 0.78f, 0.86f);
             cam.nearClipPlane = near; cam.farClipPlane = far; cam.fieldOfView = FovDeg;
             if (ortho > 0f) { cam.orthographic = true; cam.orthographicSize = ortho; }
-            var rt = new RenderTexture(W, H, 24) { antiAliasing = 4 }; cam.targetTexture = rt; cam.Render(); RenderTexture.active = rt;
+            var rt = new RenderTexture(W, H, 24) { antiAliasing = 4 }; cam.targetTexture = rt;
+            // the PC's trees are meshes drawn per camera, not scene objects: an edit-mode picture has to ask for them
+            try { foreach (var mf in UnityEngine.Object.FindObjectsByType<MeshForest>(FindObjectsInactive.Exclude)) mf.DrawNow(cam); } catch (Exception ex) { Debug.LogWarning("[RL] mesh trees: " + ex.Message); }
+            cam.Render(); RenderTexture.active = rt;
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, W, H), 0, 0); tex.Apply();
             RenderTexture.active = null; cam.targetTexture = null;
             File.WriteAllBytes(Path.Combine(dir, name + ".jpg"), tex.EncodeToJPG(92));
