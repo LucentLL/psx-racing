@@ -184,7 +184,8 @@ namespace PSXRacing.City
                     foreach (int li in ll)
                     {
                         var L = map.lots[li]; var b = L.box;
-                        if (L.aisleOnly || p.x < b.x - maxD || p.x > b.z + maxD || p.y < b.y - maxD || p.y > b.w + maxD) continue;
+                        // (DRIVES-1221) a surveyed lot does not turn a shopfront: the map's own lots decide it, as before
+                        if (L.aisleOnly || L.survey != 0 || p.x < b.x - maxD || p.x > b.z + maxD || p.y < b.y - maxD || p.y > b.w + maxD) continue;
                         var r = L.ring;
                         for (int a = r.Length - 1, c = 0; c < r.Length; a = c++)
                         {

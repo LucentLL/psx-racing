@@ -29,7 +29,8 @@
 #             (separators 2.74 m apart along u, 5.49 m long toward u's left); only on a big, nearly rectangular lot
 #   int32 nMouths; per mouth: int32 poly; int32 edge; float32 s; sbyte side (+1 left of travel A->B); float32 half;
 #             float32 reach (centreline to where the polygon begins); float32 s0, s1 (the arc span the polygon fronts);
-#             uint8 flags (1 frontage: the polygon fronts the street over more than 18 m, the mouth is placed by rule)
+#             uint8 flags (1 frontage: the polygon fronts the street over more than 18 m, or with a row of narrow fingers,
+#             so the mouth is placed by rule and gives way to an entrance the map already has)
 import argparse, math, os, sqlite3, struct, sys, time
 from collections import defaultdict
 
@@ -257,10 +258,25 @@ class Streets:
                     runs.append((a, b)); a = v
                 b = v
             runs.append((a, b))
+            if kind == KIND_COM:
+                # a row of narrow fingers (the front stalls between planting islands, all reaching the same line) is the
+                # lot's frontage, not a row of entrances: three or more runs under 8 m wide, under 10 m apart -> one
+                # frontage run (mouths placed by rule, giving way to an entrance the map already has)
+                k = 0; merged = []
+                while k < len(runs):
+                    j = k
+                    while j + 1 < len(runs) and runs[j + 1][0] - runs[j][1] < 10.0 and runs[j + 1][1] - runs[j + 1][0] < 8.0 and runs[j][1] - runs[j][0] < 8.0:
+                        j += 1
+                    if j - k + 1 >= 3:
+                        merged.append((runs[k][0], max(runs[j][1], runs[k][0] + FRONTAGE_M + 0.1)))
+                    else:
+                        merged.extend(runs[k:j + 1])
+                    k = j + 1
+                runs = merged
             for (a, b) in runs:
                 span = b - a
                 # a lone corner of the polygon in reach is not a way in: a mouth needs an edge of 2 m (drive) / 3 m
-                if span < (2.0 if kind == KIND_DRV else 3.0):
+                if span < (2.0 if kind == KIND_DRV else 3.6):
                     continue
                 if kind == KIND_DRV:
                     w = min(max(span, 2.7), 7.5)

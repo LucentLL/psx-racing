@@ -2098,6 +2098,9 @@ namespace PSXRacing.City
             foreach (int lj in tileLots)
             {
                 if (lj == li) continue;
+                // (DRIVES-1221) the box first: a surveyed tile holds hundreds of lots (the same answer, sooner)
+                var bj = map.lots[lj].box;
+                if (land.x < bj.x || land.x > bj.z || land.y < bj.y || land.y > bj.w) continue;
                 var r = map.lots[lj].ring;
                 if (r != null && InRing(r, land)) return false;
             }

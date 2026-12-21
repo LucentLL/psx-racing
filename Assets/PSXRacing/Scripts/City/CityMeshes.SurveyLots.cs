@@ -50,7 +50,7 @@ namespace PSXRacing.City
 
         public static class SurveyLotStats
         {
-            public static int polys, com, drv, mouths, mouthsBuilt, mouthsJunction, mouthsFar, mouthsElevated, mouthsFrontageServed, coveredCells;
+            public static int footprintHoles, polys, com, drv, mouths, mouthsBuilt, mouthsJunction, mouthsFar, mouthsElevated, mouthsFrontageServed, coveredCells;
             public static float comM2, drvM2;
             public static string report = "off";
         }
@@ -119,6 +119,10 @@ namespace PSXRacing.City
                             runFoot = rf, runN = rn, runU = ru,
                             holes = holes.ToArray(), holeKind = new byte[holes.Count], aisleOnly = kind == 2, survey = kind,
                         };
+                        // the map's own buildings standing in the paving (the survey is newer or older than the map there):
+                        // a hole round each, so the building stands on its ground and no paving runs under its walls
+                        SvFootprintHoles(map, ring, lot.box, holes);
+                        if (holes.Count != lot.holes.Length) { lot.holes = holes.ToArray(); lot.holeKind = new byte[holes.Count]; }
                         polyLot[i] = lots.Count;
                         lots.Add(lot);
                         float a = SvRingArea(ring); foreach (var h in holes) a -= SvRingArea(h);
@@ -166,8 +170,32 @@ namespace PSXRacing.City
             SurveyLotStats.polys = lots.Count - from; SurveyLotStats.mouths = svMouths.Length; SurveyLotStats.coveredCells = cov;
             surveyMapFor = map;
             lotMapFor = null;   // the lots' tile index and caches are rebuilt with them
-            SurveyLotStats.report = $"{SurveyLotStats.com} commercial paving polygons ({SurveyLotStats.comM2 / 1e6f:0.00} km2), {SurveyLotStats.drv} driveways ({SurveyLotStats.drvM2 / 1e6f:0.00} km2), {svMouths.Length} mouths, {cov} surveyed 64 m cells";
+            SurveyLotStats.report = $"{SurveyLotStats.com} commercial paving polygons ({SurveyLotStats.comM2 / 1e6f:0.00} km2), {SurveyLotStats.drv} driveways ({SurveyLotStats.drvM2 / 1e6f:0.00} km2), {svMouths.Length} mouths, {cov} surveyed 64 m cells, {SurveyLotStats.footprintHoles} map buildings cut out of the paving";
             Debug.Log($"[SurveyLots] lot plan loaded in {clock.ElapsedMilliseconds} ms: {SurveyLotStats.report} (PSX_CITY_SURVEYLOTS on)");
+        }
+
+        static void SvFootprintHoles(CityMap map, Vector2[] ring, Vector4 b, List<Vector2[]> holes)
+        {
+            if (map.footprints == null) return;
+            for (int tx = Mathf.FloorToInt(b.x / TileSize); tx <= Mathf.FloorToInt(b.z / TileSize); tx++)
+                for (int tz = Mathf.FloorToInt(b.y / TileSize); tz <= Mathf.FloorToInt(b.w / TileSize); tz++)
+                {
+                    var fl = map.FootprintsInTile(tx, tz);
+                    if (fl == null) continue;
+                    foreach (int fi in fl)
+                    {
+                        var f = map.footprints[fi];
+                        if (f == null || f.replaced || f.pts == null || f.pts.Length < 3) continue;
+                        var c = f.centre;
+                        // a footprint listed in two tiles is added once: by the tile that holds its middle
+                        if (Mathf.FloorToInt(c.x / TileSize) != tx || Mathf.FloorToInt(c.y / TileSize) != tz) continue;
+                        bool hit = c.x >= b.x && c.x <= b.z && c.y >= b.y && c.y <= b.w && InRing(ring, c);
+                        if (!hit) foreach (var q in f.pts) if (q.x >= b.x && q.x <= b.z && q.y >= b.y && q.y <= b.w && InRing(ring, q)) { hit = true; break; }
+                        if (!hit) continue;
+                        holes.Add(f.pts);
+                        SurveyLotStats.footprintHoles++;
+                    }
+                }
         }
 
         static float SvRingArea(Vector2[] r)
