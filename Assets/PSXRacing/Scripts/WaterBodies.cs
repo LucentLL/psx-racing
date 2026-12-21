@@ -23,7 +23,12 @@ namespace PSXRacing
     public static class WaterBodies
     {
         /// <summary>LAB "waterphys": the shared water physics on (default) or the old rules.</summary>
-        public static bool PhysicsOn = System.Environment.GetEnvironmentVariable("PSX_WATERPHYS") == "1";   // default OLD until a play-mode drive passes
+        public static bool PhysicsOn   // default OLD until a play-mode drive passes
+        {
+            get => physicsOn;
+            set { if (physicsOn == value) return; physicsOn = value; if (value) WaterSurface.BuildWaiting(); }   // (review136) the city tiles' grids are made only now
+        }
+        static bool physicsOn = System.Environment.GetEnvironmentVariable("PSX_WATERPHYS") == "1";
 
         const float Rho = 1000f;          // kg/m3
         const float TyreWidthM = 0.21f;
