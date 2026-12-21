@@ -121,6 +121,15 @@ namespace PSXRacing.City
             Columns(m, tris);
             if (A == null) { note = "no road edge"; return false; }
             Rows(m);
+            ends.Clear();
+            if (!m.crossTile)
+                foreach (var T in tris)
+                {
+                    if (T.kind > 1) continue;
+                    var P = new Poly { slot = T.slot, kind = T.kind }; P.p.Add(ToFrame(T.a, T.ua)); P.p.Add(ToFrame(T.b, T.ub)); P.p.Add(ToFrame(T.c, T.uc)); P.Box();
+                    if (P.a1 < A[0] || P.a0 > A[A.Length - 1] || P.v1 < depth - 2.5 || P.v0 > depth + 3.5) continue;
+                    Plane(P); if (P.flat) ends.Add(P);
+                }
             GridHeights(m);
             gridJ = A.Length; gridK = W.Length; halfW = (float)wAll;
 
@@ -340,7 +349,7 @@ namespace PSXRacing.City
                 var P = new Poly { slot = T.slot, kind = 3 };
                 P.p.Add(ToFrame(T.a, T.ua)); P.p.Add(ToFrame(T.b, T.ub)); P.p.Add(ToFrame(T.c, T.uc)); P.Box();
                 if (P.a1 < -wAll - 0.1 || P.a0 > wAll + 0.1 || P.v1 < -3.5 || P.v0 > 3.5) continue;
-                Plane(P); if (P.flat) road.Add(P);
+                Plane(P); if (P.flat && Math.Abs(P.gv) < 0.10) road.Add(P);   // a road's crossfall; not the slab's tongue that dips under the verge
             }
             for (int j = 0; j < J; j++)
             {
@@ -391,6 +400,22 @@ namespace PSXRacing.City
             v = m.ev[n - 1]; y = m.ey[n - 1];
         }
 
+        readonly List<Poly> ends = new List<Poly>(64);
+        /// <summary>The highest drawn ground at (v, a) within half a metre of <paramref name="near"/>.</summary>
+        bool TopAt(double v, double a, double near, out double y)
+        {
+            y = double.MinValue;
+            foreach (var P in ends)
+            {
+                if (v < P.v0 || v > P.v1 || a < P.a0 || a > P.a1) continue;
+                double yy = P.y0 + P.gv * v + P.ga * a; if (yy <= y || Math.Abs(yy - near) > 0.5) continue;
+                double sg = Area(P.p) > 0 ? 1 : -1; bool inside = true;
+                for (int i = 0, n = P.p.Count; i < n && inside; i++) { var u = P.p[i]; var w = P.p[i + 1 < n ? i + 1 : 0]; EdgeLine(u, w, sg, out double c0, out double cv, out double ca); inside = c0 + cv * v + ca * a >= -1e-6; }
+                if (inside) y = yy;
+            }
+            return y > double.MinValue;
+        }
+
         double LandAt(Mouth m, double a, double w)
         {
             ModelEdge(m, a, out double mv, out _);
@@ -439,6 +464,8 @@ namespace PSXRacing.City
             {
                 double a = A[j];
                 double yD = LandAt(m, a, D), s1 = (LandAt(m, a, D + 0.6) - LandAt(m, a, D - 0.6)) / 1.2;
+                // (the walk's backing, a lot's own paving: the grade ends on the surface drawn there and takes its slope)
+                if (TopAt(E[j] + D, a, yD, out double t0) && TopAt(E[j] + D + 0.7, a, t0, out double t1)) { yD = t0; s1 = Math.Max(-0.35, Math.Min(0.35, (t1 - t0) / 0.7)); }
                 for (int k = 0; k < KK; k++)
                 {
                     double x = Clamp01(W[k] / D), h;
