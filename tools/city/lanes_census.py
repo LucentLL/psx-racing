@@ -135,6 +135,42 @@ def read_dump(path, ne):
     return out
 
 
+def plan_sim(path, edges, W):
+    """A PREVIEW of the switch ON from the lane plan alone (base extents: no junction eases): per edge and survey
+    sample (eMinus, ePlus) = the plan's kerb line, never inside the planned lanes' band (lanes + the shift)."""
+    b = open(path, "rb").read()
+    magic, ver, ne = struct.unpack_from("<4sii", b, 0)
+    assert magic == b"PLNP" and ne == len(edges)
+    p = 12; out = []
+    for ei in range(ne):
+        e = edges[ei]
+        fr, to, fl = struct.unpack_from("<BBB", b, p); p += 3
+        s0w, stw, smp = W[ei]
+        if not fl & 1:
+            out.append([(e["minus"], e["plus"])] * len(smp)); continue
+        n, s0 = struct.unpack_from("<Hf", b, p); p += 6
+        kn = [struct.unpack_from("<hhh", b, p + 6 * k) for k in range(n + 2)]; p += 6 * (n + 2)
+        pos = [0.0] + [s0 + 10.0 * k for k in range(n)] + [e["length"]]
+        prof = e["prof"] if to == 255 else to
+        nm, ow, ln_, shl, shr = PROFILES[prof]
+        lh = ln_ * LANE * 0.5; off = e["off"] if to == 255 else 0.0
+        def it(j, s):
+            for k in range(1, len(pos)):
+                if s <= pos[k] or k == len(pos) - 1:
+                    t = (s - pos[k - 1]) / max(1e-6, pos[k] - pos[k - 1]); t = min(max(t, 0.0), 1.0)
+                    return (kn[k - 1][j] + (kn[k][j] - kn[k - 1][j]) * t) / 100.0
+        row = []
+        for k in range(len(smp)):
+            s = min(max(s0w + k * stw, 0.0), e["length"])
+            sh = it(2, s)
+            bandP, bandM = lh + off + sh, lh - off - sh
+            gP = lh + shl + off + sh if kn[0][0] == -32768 else max(it(0, s), bandP)
+            gM = lh + shr - off - sh if kn[0][1] == -32768 else max(it(1, s), bandM)
+            row.append((gM, gP))
+        out.append(row)
+    return out
+
+
 def spike(vals, k):
     v = vals[k]
     if v is None: return False
@@ -151,7 +187,7 @@ def main():
     nodes, edges, lent, deg = read_city(city)
     W = read_walks(walks)
     assert len(W) == len(edges), (len(W), len(edges))
-    D = read_dump(dump_path, len(edges))
+    D = plan_sim(dump_path, edges, W) if dump_path and dump_path.endswith("laneplan.bytes") else read_dump(dump_path, len(edges))
     STEP = 10.0
     # per group: [steady km, within, wide, narrow, offc, other, nosurvey, shared]
     grp = defaultdict(lambda: [0.0] * 8)
