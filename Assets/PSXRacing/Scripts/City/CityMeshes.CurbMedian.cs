@@ -207,6 +207,7 @@ namespace PSXRacing.City
                 if (ba > 0f) { float lim = trims.atA[e.index] + ba; if (lim > sFrom) { sFrom = lim; DotIslandEndsHeld++; cmDotRun = true; } }
                 if (bb > 0f) { float lim = e.length - trims.atB[e.index] - bb; if (lim < sTo) { sTo = lim; DotIslandEndsHeld++; cmDotRun = true; } }
             }
+            if (R2('K')) R2MedianLimits(map, trims, e, ref sFrom, ref sTo, dotA2, dotB2);   // (RAISED 12-21) a rounded nose before the end of its road, not a ramp at it
             var o = tm.origin;
             bool any = false;
             for (int k = 0; k < n; k++)
@@ -262,6 +263,7 @@ namespace PSXRacing.City
                     if (float.IsNaN(backRun) || backFan || clearRunBlockEdge != e.index || Mathf.Abs(backRun - edgeRun) > 1f) { if (tr) CmWhy(e, S.s, $"ray back: run {backRun:0.00} (out {edgeRun:0.00}) fan {backFan} block e{clearRunBlockEdge}"); continue; }
                     if (CurbMedianStops(map, tw, tw.a)) dTw = Mathf.Min(dTw, sTw);
                     if (CurbMedianStops(map, tw, tw.b)) dTw = Mathf.Min(dTw, tw.length - sTw);
+                    if (R2('K') && dTw < R2NoseBackM) { if (tr) CmWhy(e, S.s, $"twin e{tw.index} ends"); continue; }   // (RAISED 12-21) both halves end on one line
                 }
                 cmT[k] = dTw;
                 cmG[k] = edgeRun; cmTw[k] = tw.index; cmTwS[k] = sTw;
@@ -280,6 +282,7 @@ namespace PSXRacing.City
             // (c7roads) one median, not fragments: short runs out, the ray's short misses filled
             if (any && MedianRunsOn) any = CurbMedianRuns(n);
             if (!any) return;
+            if (R2('K')) R2MedianKinds(n);   // (RAISED 12-21) no curb that fades out and in where the width wavers
             // the ramp: in from every stop (a section without an island, a
             // junction end, a node where the carriageway goes on as one that
             // lays none - a deck, a refuge pair, a ramp)
@@ -301,6 +304,7 @@ namespace PSXRacing.City
                 // the curb fades out where the median widens past CurbMedianMaxM
                 // (and in where it narrows): the change half way between
                 if (dc < float.MaxValue) cmC[k] = cmK[k] > 0.5f ? 0.5f + 0.5f * LineModel.Smooth(dc / KerbEndRampM) : 0.5f - 0.5f * LineModel.Smooth(dc / KerbEndRampM);
+                if (R2('K')) { cmH[k] = 1f; if (dc < float.MaxValue) cmC[k] = Mathf.Clamp01(0.5f + (cmK[k] > 0.5f ? 0.5f : -0.5f) * dc / R2CurbTaperM); }   // (RAISED 12-21) one height; a curb that ends where the median widens tapers over 10 ft
             }
             // the median dress: each section's top (concrete, a planted bed, grass)
             PrepareMedianDress(map, e, n);
@@ -403,7 +407,8 @@ namespace PSXRacing.City
                 int g1 = k - 1, l = g0 - 1, r = k;
                 if (l < 0 || r >= n || cmW[l] <= 0f || cmW[r] <= 0f) continue;
                 if (cmTw[l] != cmTw[r] || Mathf.Abs(cmK[l] - cmK[r]) > 0.01f) continue;
-                if (sections[r].s - sections[l].s > MedianGapFillM + 2f * 4f || sections[g1].s - sections[g0].s > MedianGapFillM) continue;
+                float fillM = R2('K') ? R2MedianFillM : MedianGapFillM;
+                if (sections[r].s - sections[l].s > fillM + 2f * 4f || sections[g1].s - sections[g0].s > fillM) continue;
                 float sl = sections[l].s, sr = sections[r].s;
                 for (int j = g0; j <= g1; j++)
                 {
@@ -429,7 +434,7 @@ namespace PSXRacing.City
                 for (int j = r0; j <= r1; j++) if (cmK[j] > 0.5f) { flat = false; break; }
                 // a run the evaluated window cuts off is not known to be short: kept
                 bool clipped = (r0 > 0 && !cmEv[r0 - 1]) || (r1 + 1 < n && !cmEv[r1 + 1]);
-                if (!clipped && (len < MedianRunMinM || (flat && len < MedianFlatRunMinM)))
+                if (!clipped && (len < (R2('K') ? R2MedianRunMinM : MedianRunMinM) || (flat && len < MedianFlatRunMinM)))
                 {
                     for (int j = r0; j <= r1; j++) cmW[j] = 0f;
                     MedianRunsDropped++;
@@ -476,6 +481,9 @@ namespace PSXRacing.City
             float hA = wA > 0f ? cmH[i - 1] : 0f, hB = wB > 0f ? cmH[i] : 0f;
             float yA = wA > 0f ? cmY[i - 1] : cmY[i], yB = wB > 0f ? cmY[i] : cmY[i - 1];
             float cA = wA > 0f ? cmC[i - 1] : cmC[i], cB = wB > 0f ? cmC[i] : cmC[i - 1];
+            // (RAISED 12-21) where a curbed island stops: full height to a rounded nose, never a ramp
+            if (R2('K') && (cmW[i - 1] > 0f) != (cmW[i] > 0f) && cA >= 0.99f && cB >= 0.99f)
+                return R2MedianStop(map, tm, e, i, eA, eB, outA, outB, sA, sB);
             if (wA <= 0f) wA = wB; if (wB <= 0f) wB = wA;
             // the island stops at the end where it is not found: the ends of the
             // other quads match it, flat an inch under the edge there (h 0)
