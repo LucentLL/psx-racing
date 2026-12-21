@@ -158,7 +158,9 @@ namespace PSXRacing.City
             Dictionary<int, bool> fr = null;
             foreach (var b in built)
             {
-                if (!b.Solved || b.mainEdge < 0) continue;
+                // (ROADS-2) not a rule junction: its fill takes its main road's age and every arm keeps its own (the side road's
+                // own surface begins on its row, a joint square across it; one age map across neighbouring junctions)
+                if (!b.Solved || b.mainEdge < 0 || b.rule) continue;
                 var me = map.edges[b.mainEdge];
                 bool mf = IsFresh(me.hasAgeSeed ? me.ageSeed : me.pts[0]);
                 fr ??= new Dictionary<int, bool>();
@@ -225,7 +227,8 @@ namespace PSXRacing.City
 
             // 1. THE PAVEMENT: the fill, at its own heights (no lift), in its main arm's surface
             var me = map.edges[js.mainEdge];
-            var bk = buckets[(int)SlotOf(JunctionProfile, ArmSurface(map, trims, me, js.mainNode))];
+            var bk = buckets[(int)SlotOf(JunctionProfile, js.rule ? (IsFresh(me.hasAgeSeed ? me.ageSeed : me.pts[0]) ? Surface.AsphaltNew : Surface.AsphaltOld)
+                                                                 : ArmSurface(map, trims, me, js.mainNode))];
             // THE LANE PAINT: where one road goes on through the junction (a through corner between two arms) its lines
             // are carried from one arm's row to the other's (CityMeshes.Minor ThroughPair: lines of one kind within 0.3 m
             // of each other, on the arms' own tangents; an edge line only on the side the kerb runs on) and CUT INTO the
@@ -310,7 +313,8 @@ namespace PSXRacing.City
                         var kg = jr[i];
                         if (kg.arc || kg.mouthNext) continue;
                         int kind = CornerWalkOf(map, trims, js.ownerNode, jr, i, tm.origin, out var cwk);
-                        if (kind == 0) { WalkStats.cornersNone++; WalkStats.noneWhy[noneWhyNow]++; continue; }
+                        if (JoLogOn) Debug.Log($"[JOutline] n{js.ownerNode} corner at e{kg.edge} side {kg.side}: walk kind {kind}{(kind == 0 ? " (none: why " + noneWhyNow + ")" : "")}; ring {jr.Count} corners");
+                        if (kind == 0) { WalkStats.cornersNone++; WalkStats.noneWhy[noneWhyNow]++; JoCornerNone[Mathf.Clamp(noneWhyNow, 0, 15)]++; continue; }
                         EmitCornerWalk(map, trims, tm, jr, kind, cwk);
                         walked.Add(((long)jr[cwk.g0].edge << 32) | (uint)jr[cwk.g1].edge);
                         JoCornerWalks++;

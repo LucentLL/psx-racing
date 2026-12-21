@@ -25,6 +25,8 @@ namespace PSXRacing.City
         const float JoRowPastTrimM = 0.25f, JoRailM = 30f;
         public static readonly SortedDictionary<string, int> JoFallback = new SortedDictionary<string, int>(System.StringComparer.Ordinal);
         public static int JoTakenT, JoTakenX, JoShrunk, JoCornerWalks; public static double JoMs;
+        public static readonly int[] JoCornerNone = new int[16];
+        static readonly bool JoLogOn = System.Environment.GetEnvironmentVariable("PSX_JO_LOG") == "1";
         public static readonly List<string> JoLog = new List<string>();
 
         static void JoFall(string why) { JoFallback.TryGetValue(why, out int c); JoFallback[why] = c + 1; }
@@ -72,6 +74,7 @@ namespace PSXRacing.City
                 catch (System.Exception ex) { why = "exception " + ex.GetType().Name; }
                 if (b == null) { JoFall(kind + ": " + why); continue; }
                 got.Add(b); at[n] = b;
+                if (JoLogOn) Debug.Log($"[JOutline] taken n{n} {kind}: rows {string.Join(", ", b.rowOf)}");
                 if (kind == "T") JoTakenT++; else JoTakenX++;
             }
             // two rule junctions (or one and a fan) along one edge: their rows may not meet or cross on it
@@ -88,6 +91,44 @@ namespace PSXRacing.City
             {
                 got.RemoveAll(drop.Contains);
                 foreach (var b in drop) { string k = JoKind(map, b.ownerNode); JoFall(k + ": its row meets the next junction's on a short edge"); if (k == "T") JoTakenT--; else JoTakenX--; }
+            }
+            // THE CORNER WALKS ARE KEPT: every corner whose walk the old fan's ring carries (CornerWalkOf on the rule's
+            // trims) must carry one on the outline's ring too (on the rows), else the whole node stays on the old builder
+            if (WalksOn && got.Count > 0)
+            {
+                var st = t.CloneForSurface();
+                foreach (var b in got) foreach (var kv in b.rowOf) { var e = map.edges[kv.Key]; if (e.a == b.ownerNode) st.atA[e.index] = kv.Value; else st.atB[e.index] = kv.Value; }
+                var oldR = new List<FanCorner>(24); var newR = new List<FanCorner>(96);
+                var oldWalk = new Dictionary<JunctionSurfaces.Built, HashSet<long>>();
+                var lost = new List<JunctionSurfaces.Built>();
+                void Fresh() { fanPolys.Clear(); outlines.Clear(); ClearSectionCaches(); pavementVersion = -1; cornerKindCache.Clear(); }
+                Fresh();
+                foreach (var b in got)
+                {
+                    int n = b.ownerNode; var set = new HashSet<long>();
+                    FanCorners(map, t, n, Vector3.zero, oldR);
+                    for (int i = 0; i < oldR.Count; i++)
+                    {
+                        if (oldR[i].arc || oldR[i].mouthNext) continue;
+                        if (CornerWalkOf(map, t, n, oldR, i, Vector3.zero, out var cw) != 0) set.Add(((long)oldR[cw.g0].edge << 32) | (uint)oldR[cw.g1].edge);
+                    }
+                    if (set.Count > 0) oldWalk[b] = set;
+                }
+                Fresh();
+                foreach (var b in got)
+                {
+                    if (!oldWalk.TryGetValue(b, out var set)) continue;
+                    int n = b.ownerNode;
+                    if (!JoRingOf(map, b, n, Vector3.zero, newR)) { lost.Add(b); continue; }
+                    for (int i = 0; i < newR.Count; i++)
+                    {
+                        if (newR[i].arc || newR[i].mouthNext) continue;
+                        if (CornerWalkOf(map, st, n, newR, i, Vector3.zero, out var cw) != 0) set.Remove(((long)newR[cw.g0].edge << 32) | (uint)newR[cw.g1].edge);
+                    }
+                    if (set.Count > 0) lost.Add(b);
+                }
+                Fresh();
+                foreach (var b in lost) { got.Remove(b); string k = JoKind(map, b.ownerNode); JoFall(k + ": a corner walk the outline's ring does not carry"); if (k == "T") JoTakenT--; else JoTakenX--; }
             }
             JoMs = sw.Elapsed.TotalMilliseconds;
             var s = new System.Text.StringBuilder();
@@ -158,7 +199,31 @@ namespace PSXRacing.City
             return b;
         }
 
-        static string Short(string s) { int k = s.IndexOfAny(new[] { ':', '(' }); return (k > 0 ? s.Substring(0, k) : s).Trim(); }
+        /// <summary>(PSX_JO_LOG=1) Which ribbon a corner walk's probe landed on (CornerWalkOf's reason 7).</summary>
+        static void JoWhy7(CityMap map, Trims trims, int node, Vector2 q, float y, int skipA, int skipB, int chord)
+        {
+            GatherNear(map, q, q, 1f);
+            GatherPavement(map, trims);
+            foreach (int ei in nearEdges)
+            {
+                if (ei == skipA || ei == skipB) continue;
+                var ol = OutlineOf(map, trims, ei);
+                float h = OutlineHeightAt(ol, q);
+                if (!float.IsNaN(h) && Mathf.Abs(h - y) < RoadsideRules.CarBandM)
+                {
+                    var e = map.edges[ei];
+                    Debug.Log($"[JOutline] n{node} walk probe (chord {chord}) at ({q.x:0.0},{q.y:0.0}) y {y:0.00} lies on e{ei} '{e.name}' ({e.a}->{e.b}, trims {trims.atA[ei]:0.0}/{trims.atB[ei]:0.0}{(trims.control != null ? "" : " control")}, h {h:0.00}); corner e{skipA}/e{skipB}");
+                    return;
+                }
+            }
+        }
+
+        static string Short(string s)
+        {
+            if (s.StartsWith("corner ") && s.IndexOf(": ") > 0) s = "a corner: " + s.Substring(s.IndexOf(": ") + 2);
+            int k = s.IndexOfAny(new[] { ':', '(' }, s.StartsWith("a corner: ") ? 10 : 0);
+            return (k > 0 ? s.Substring(0, k) : s).Trim();
+        }
 
         static bool RailNear(Vector2 p, float r)
         {
@@ -188,6 +253,11 @@ namespace PSXRacing.City
             if (!JOutlineOn || trims == null || trims.control == null) return false;
             var b = JunctionSurfaces.AtNode(n);
             if (b == null || !b.rule) return false;
+            return JoRingOf(map, b, n, origin, corners);
+        }
+
+        static bool JoRingOf(CityMap map, JunctionSurfaces.Built b, int n, Vector3 origin, List<FanCorner> corners)
+        {
             var r = b.res; var ring = r.ringOuter; int m = ring.Count; int na = r.arms.Count;
             int RowEnd(Vector2 q, out bool left)
             {
