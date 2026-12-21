@@ -63,7 +63,7 @@ namespace PSXRacing.EditorTools
         // ------------------------------------------------------------ the owner's Country House pack (round 2)
         const string T3PackSrc = "Assets/StoreAssets/CountryHouse/OldHouseMapWood01.png";
         const string T3GenDir = "Assets/StoreAssets/Gen/LureTown3";
-        const string T3Plank = T3GenDir + "/t3_weathered_plank.png", T3Skirt = T3GenDir + "/t3_skirt_boards.png";
+        const string T3Plank = T3GenDir + "/t3_weathered_plank_v2.png", T3Skirt = T3GenDir + "/t3_skirt_boards_v2.png";
         /// <summary>World size of one repeat: the plank panel 2.86 x 3.0 m (15 boards of 0.2 m), the skirt strip 4.1 x 0.8 m.</summary>
         const float T3PlankU = 2.86f, T3PlankV = 3.0f, T3SkirtU = 4.1f, T3SkirtV = 0.8f;
         static int t3PackState = -1;   // -1 not tried, 0 none, 1 made
@@ -85,7 +85,9 @@ namespace PSXRacing.EditorTools
             int sw = t.width, sh = t.height; var src = t.GetPixels32(); UnityEngine.Object.DestroyImmediate(t);
             float S = sw / 4096f;
             Directory.CreateDirectory(T3GenDir);
-            Town3Cut(src, sw, sh, 200 * S, 1900 * S, 1560 * S, 3343 * S, 100 * S, 512, 512, 1.30f, 0.90f, T3Plank);
+            // (v2) no cross-fade on the plank: the faded 100 px showed as a ghosted vertical band every repeat (3x3 / half-offset check);
+            // the plain cut wraps on a butt joint across the boards, as a plank wall's end joints do
+            Town3Cut(src, sw, sh, 200 * S, 1900 * S, 1560 * S, 3343 * S, 0f, 512, 512, 1.30f, 0.90f, T3Plank);
             Town3Cut(src, sw, sh, 0, 4000 * S, 965 * S, 1395 * S, 96 * S, 512, 128, 1.10f, 0.95f, T3Skirt);
             AssetDatabase.Refresh();
             HmImport(T3Plank, 512); HmImport(T3Skirt, 512);
@@ -589,6 +591,9 @@ namespace PSXRacing.EditorTools
         }
 
         static void Town3CountAwning() => t3Awnings++;
+
+        /// <summary>Batch: only cut the pack tiles (for their tile checks).</summary>
+        public static void Town3PackCut() { t3PackState = -1; Debug.Log("[Town3PackCut] " + (Town3Pack() ? "made" : "pack not staged")); }
 
         /// <summary>
         /// A HOUSE'S REAR WING (round 2: "real massing instead of one box"): a one-storey lean-to 3 m deep along 60 % of the
