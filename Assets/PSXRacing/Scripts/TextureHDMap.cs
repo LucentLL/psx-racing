@@ -47,6 +47,14 @@ namespace PSXRacing
         public const string FacadeColPrefix = "city_facade_c", FacadeArrayKey = "city_facade_hd";
         public const int FacadeCols = 16, FacadeSliceW = 1024, FacadeSliceH = 2048;
 
+        /// <summary>HDBLDG (2026-12-21): the Charlotte BUILDING sets (Codex's Carolina_Fidelity_R2, staged by
+        /// tools/city/hd_buildings.py), the ones the LAB row "bldghd" takes off and puts on together
+        /// (<see cref="TextureHD.BuildingsHD"/>): a house's siding, sashes and doors, the shingles, the far houses, the
+        /// facade atlas's masonry columns and its column 7. Its glass columns (c00 - c02, 2026-11-11) are not among them.</summary>
+        public static readonly string[] BuildingKeys = { "city_house_detail", "city_house_shingle", "city_roof_tiles", "city_facade_house", FacadePartsKey };
+        public const int BuildingColsFrom = 3;
+        public static bool IsBuildingKey(string key) => System.Array.IndexOf(BuildingKeys, key) >= 0;
+
         /// <summary>THE BLACK ROAD IN SHADE (round 2, measured): R1 kept the old
         /// palette's fresh-asphalt albedo, linear 0.013 (sRGB 30) - a quarter
         /// of real fresh asphalt's ~0.04-0.05 - so wherever a tower shades an

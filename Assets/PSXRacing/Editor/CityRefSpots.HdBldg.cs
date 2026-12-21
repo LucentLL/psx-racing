@@ -1,0 +1,243 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using UnityEditor;
+using UnityEngine;
+using PSXRacing.City;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// HDBLDG'S PICTURES (2026-12-21): Charlotte's buildings with today's PC tier (OLD: the HD tier without the building
+    /// sets) and with them (NEW), live-switched in one process at every place (<see cref="TextureHD.BuildingsHD"/>, the LAB
+    /// row "bldghd"), as the PC player draws them: HD tier, Enhanced under it, the trees as models, the player's
+    /// occlusion, FXAA, 1916 x 1027.
+    ///   PSX_HB_SPOT   = "id|lat|lon|road or bearing[|metres on];..."   the driver's eye (1.2 m up, the right lane): "ahead",
+    ///                    "right" and "left" (38 degrees: the frontages passing)
+    ///   PSX_HB_CHURCH = "id|lat|lon;..."         the nearest church, from the nearest street
+    ///   PSX_HB_LOOK   = "id|lat|lon|look[|radius];..." the building of that facade column with the widest wall near the
+    ///                    point, seen from the street in front of it (a driver's eye turned to it)
+    ///   PSX_HB_HOURS (noon,night), PSX_HB_TAG, PSX_HB_IMPORT=0 (the sets are in already)
+    /// Output Screenshots/hdbldg/&lt;id&gt;_&lt;pose&gt;_&lt;hour&gt;_&lt;OLD|NEW&gt;.png and hdbldg_log.txt.
+    ///   -executeMethod PSXRacing.EditorTools.CityRefSpots.RunHdBldg   (PSX_PROFILE=PC, PSX_HD=1, PSX_TEX=enhanced)
+    /// </summary>
+    public static partial class CityRefSpots
+    {
+        const int HbW = 1916, HbH = 1027;
+
+        public static void RunHdBldg()
+        {
+            var I = CultureInfo.InvariantCulture;
+            var log = new StringBuilder("HDBLDG SHOTS " + System.DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "\n");
+            string dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "hdbldg");
+            Directory.CreateDirectory(dir);
+            int code = 0, shots = 0;
+            var t0 = System.Diagnostics.Stopwatch.StartNew();
+            void Say(string s) { log.Append($"[{t0.Elapsed.TotalSeconds:0} s] {s}\n"); Debug.Log("[HdBldg] " + s); File.WriteAllText(Path.Combine(dir, "hdbldg_log.txt"), log.ToString()); }
+            try
+            {
+                System.Environment.SetEnvironmentVariable("PSX_HD", "1");
+                System.Environment.SetEnvironmentVariable("PSX_CAR_HD", "1");
+                System.Environment.SetEnvironmentVariable("PSX_TEX", "enhanced");
+                TexturePrefs.Enhanced = true;
+                if (System.Environment.GetEnvironmentVariable("PSX_HB_KIT") != "0" && !PSXRacingBuilder.HouseMixKitBuild()) Say("the city kit did not build (housemix_kit_log.txt)");
+                if (System.Environment.GetEnvironmentVariable("PSX_HB_IMPORT") != "0")
+                {
+                    string err = TextureHDTool.Import(out int sets);
+                    Say($"HD import: {(err ?? "ok")}, {sets} sets");
+                }
+                TextureHD.ResetMap();
+                var def = TrackCatalog.At(TrackCatalog.IndexOf("Charlotte"));
+                if (def.id != "Charlotte" || !PSXScreenshotTool.Open(def, out var cam, out var player)) throw new System.Exception("Charlotte did not open");
+                var world = Object.FindAnyObjectByType<CityWorld>();
+                var map = CityMap.Get();
+                CityMeshes.HouseMixPrime(map);
+                var sun = NightLookShots.FindSun();
+                var car = player.GetComponent<CarController>();
+                var mt = CityMeshTrees.EnsureFor(world);
+                TextureHD.BuildingsHD = true; PSXTexDecode.StampAll();
+                Say($"[PCLook] profile {(PlatformProfile.PC ? "PC" : "NOT PC")}, HD {TextureHD.SetCount} sets + {TextureHD.RoadCount} roads, buildings {TextureHD.BuildingSetCount()}, live on {TextureHD.Applied} materials, enhanced {TextureTier.WantEnhanced}, HD car {CarHD.Want}, mesh trees {(mt != null ? "on" : "OFF")}, SMALLBLDG2 {CityMeshes.SmallBldg2On} SB2BRICK {CityMeshes.SmallBldg2BrickOn}, target {EditorUserBuildSettings.activeBuildTarget}");
+                HbMemory(Say);
+                var hours = Pick("PSX_HB_HOURS", "noon,night");
+                bool costDone = false;
+
+                void Place(string id, Vector3 at, List<(string name, Vector3 eye, Quaternion r)> poses, bool cost)
+                {
+                    world.EnsureRing(at, 2);
+                    if (mt != null) mt.Flush();
+                    if (car != null) car.TeleportTo(at + Vector3.down * 300f, Quaternion.identity);   // no car in the frame: the walls are the subject
+                    foreach (var h in hours)
+                    {
+                        int hour = HourOf(h);
+                        RaceHandoff.CalendarDay = 0;
+                        TimeOfDay.Apply(hour, sun);
+                        var globals = Object.FindAnyObjectByType<PSXGlobals>(); if (globals != null) globals.Apply();
+                        var hd = TimeOfDay.At(hour);
+                        NightGlow.PreviewAll(hd.lightsOn);
+                        foreach (var on in new[] { false, true })
+                        {
+                            TextureHD.BuildingsHD = on;
+                            PSXTexDecode.StampAll();
+                            foreach (var ps in poses) { HbShot(cam, mt, Path.Combine(dir, $"{id}_{ps.name}_{h}_{(on ? "NEW" : "OLD")}.png"), ps.eye, ps.r); shots++; }
+                        }
+                        if (cost && !costDone && h == "noon") { costDone = true; HbCost(cam, mt, id, poses[0].eye, poses[0].r, Say); }
+                    }
+                    Say($"{id}: {poses.Count} poses x {hours.Length} hours, HD live on {TextureHD.Applied} materials");
+                    world.DropAll();
+                }
+
+                // ---- driver's seat on a street
+                bool first = true;
+                foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_SPOT") ?? "").Split(';'))
+                {
+                    var p = item.Split('|');
+                    if (p.Length < 4) continue;
+                    Vector2 at = LL(double.Parse(p[1], I), double.Parse(p[2], I));
+                    if (!map.NearestRoadPoint(at, 200f, true, out int ei, out float s, out _)) { Say($"{p[0]}: no road"); continue; }
+                    var e = map.edges[ei]; s = Mathf.Clamp(s + (p.Length > 4 ? float.Parse(p[4], I) : 0f), 1f, e.length - 1f);
+                    Vector2 q = e.PointAt(s); var tg = e.TangentAt(s).normalized;
+                    Vector3 fw = new Vector3(tg.x, 0f, tg.y);
+                    if (p[3] != "road") { float br = float.Parse(p[3], I) * Mathf.Deg2Rad; var want = new Vector3(Mathf.Sin(br), 0f, Mathf.Cos(br)); if (Vector3.Dot(want, fw) < 0f) fw = -fw; }
+                    Vector3 eye = new Vector3(q.x, e.YAt(s) + 1.2f, q.y) + Vector3.Cross(Vector3.up, fw) * (e.width * 0.25f);
+                    Quaternion Turn(float deg, float up) => Quaternion.LookRotation(Quaternion.AngleAxis(deg, Vector3.up) * fw * 30f + Vector3.up * up);
+                    Say($"{p[0]}: '{e.name}' cls {e.cls} eye ({eye.x:0.0}, {eye.y:0.0}, {eye.z:0.0}) {LatLonOf(eye.x, eye.z)}");
+                    Place(p[0], eye, new List<(string, Vector3, Quaternion)> { ("ahead", eye, Turn(0f, 1.2f)), ("right", eye, Turn(38f, 2f)), ("left", eye, Turn(-38f, 2f)) }, first);
+                    first = false;
+                }
+                // ---- a church, from the nearest street
+                foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_CHURCH") ?? "").Split(';'))
+                {
+                    var p = item.Split('|');
+                    if (p.Length < 3) continue;
+                    if (!CityMeshes.Sb2ChurchNear(map, LL(double.Parse(p[1], I), double.Parse(p[2], I)), 1500f, out var f)) { Say($"{p[0]}: no church"); continue; }
+                    HbFront(map, f.centre, Mathf.Max(f.hu, f.hv), out var poses, out string note);
+                    Say($"{p[0]}: church {f.hu * 2f:0} x {f.hv * 2f:0} m {LatLonOf(f.centre.x, f.centre.y)} {note}");
+                    Place(p[0], poses[0].Item2, poses, false);
+                }
+                // ---- a building by its facade column
+                foreach (var item in (System.Environment.GetEnvironmentVariable("PSX_HB_LOOK") ?? "").Split(';'))
+                {
+                    var p = item.Split('|');
+                    if (p.Length < 4) continue;
+                    int look = int.Parse(p[3], I);
+                    if (!CityMeshes.HbLookNear(map, LL(double.Parse(p[1], I), double.Parse(p[2], I)), p.Length > 4 ? float.Parse(p[4], I) : 1500f, look, out var f)) { Say($"{p[0]}: no building of column {look}"); continue; }
+                    HbFront(map, f.centre, Mathf.Max(f.hu, f.hv), out var poses, out string note);
+                    Say($"{p[0]}: column {look}, {f.hu * 2f:0} x {f.hv * 2f:0} x {f.h:0} m, use {f.use} style {f.style} {LatLonOf(f.centre.x, f.centre.y)} {note}");
+                    Place(p[0], poses[0].Item2, poses, false);
+                }
+                Say($"{shots} frames\nHDBLDG SHOTS OK");
+            }
+            catch (System.Exception ex) { Say("HDBLDG SHOTS FAILED: " + ex); code = 1; }
+            TextureHD.BuildingsHD = TextureHD.BuildingsHDDefault;
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        /// <summary>A building as a driver passes it: the nearest street point to its near side, the eye 16 m before it in
+        /// the lane and turned to it, and one square on.</summary>
+        static void HbFront(CityMap map, Vector2 centre, float half, out List<(string, Vector3, Quaternion)> poses, out string note)
+        {
+            poses = new List<(string, Vector3, Quaternion)>(); note = "no street within 160 m";
+            if (!map.NearestRoadPoint(centre, 160f, true, out int ei, out float s, out _))
+            {
+                Vector2 q0 = centre + new Vector2(half + 25f, 0f);
+                var eye0 = new Vector3(q0.x, CityElevation.GroundY(map, q0.x, q0.y) + 1.4f, q0.y);
+                poses.Add(("front", eye0, Quaternion.LookRotation(new Vector3(centre.x, eye0.y + 2.5f, centre.y) - eye0)));
+                return;
+            }
+            var e = map.edges[ei];
+            float gc = CityElevation.GroundY(map, centre.x, centre.y);
+            Vector3 aim = new Vector3(centre.x, gc + 4f, centre.y);
+            Vector3 Eye(float at)
+            {
+                at = Mathf.Clamp(at, 1f, e.length - 1f);
+                var q = e.PointAt(at);
+                return new Vector3(q.x, e.YAt(at) + 1.2f, q.y);
+            }
+            float back = Mathf.Max(16f, half * 0.9f);
+            Vector3 e1 = Eye(s), e2 = Eye(s - back), e3 = Eye(s + back);
+            poses.Add(("front", e1, Quaternion.LookRotation(aim - e1)));
+            var e23 = (e2 - e1).sqrMagnitude > (e3 - e1).sqrMagnitude ? e2 : e3;
+            poses.Add(("coming", e23, Quaternion.LookRotation(aim - e23)));
+            note = $"from '{e.name}' {Vector3.Distance(e1, aim):0} m";
+        }
+
+        /// <summary>One frame as the PC player shows it (EYES' recipe, SP/fleet56/PC_LOOK.md).</summary>
+        static void HbShot(Camera cam, CityMeshTrees mt, string file, Vector3 eye, Quaternion rot)
+        {
+            var output = Object.FindFirstObjectByType<PSXCameraOutput>();
+            int w0 = CarDotsShots.W, h0 = CarDotsShots.H; float a0 = cam.aspect, f0 = cam.fieldOfView;
+            CarDotsShots.W = HbW; CarDotsShots.H = HbH;
+            try
+            {
+                cam.transform.SetPositionAndRotation(eye, rot);
+                cam.aspect = HbW / (float)HbH; cam.fieldOfView = 50f;   // (the bonnet / cockpit eye's vertical angle)
+                CarLights.PushGlobals();
+                SunShadows.RenderFor(cam);
+                if (mt != null) { MeshForest.MeshTreesOn = true; mt.Forest.DrawNow(cam); }
+                CarDotsShots.PlayerAO.Set(true);
+                var t = CarDotsShots.Render(cam, output, true);
+                File.WriteAllBytes(file, t.EncodeToPNG());
+                Object.DestroyImmediate(t);
+            }
+            finally { CarDotsShots.PlayerAO.Restore(); CarDotsShots.W = w0; CarDotsShots.H = h0; cam.aspect = a0; cam.fieldOfView = f0; }
+        }
+
+        /// <summary>What the building sets weigh (the textures the table loads, GPU bytes of every mip).</summary>
+        static void HbMemory(System.Action<string> say)
+        {
+            long all = 0; var sb = new StringBuilder("GPU memory of the building sets, every mip (MB): ");
+            foreach (var k in TextureHDMap.BuildingKeys)
+            {
+                long n = 0;
+                foreach (var x in new[] { "", TextureHD.NormalSuffix, TextureHD.RoughSuffix, TextureHD.AOSuffix, TextureHD.NightSuffix })
+                {
+                    var t = AssetDatabase.LoadAssetAtPath<Texture2D>(TextureHD.EditorSrcRoot + k + x + ".png");
+                    if (t != null) n += HbBytes(t.width, t.height, t.format, t.mipmapCount);
+                }
+                all += n; sb.Append($"{k} {n / 1048576f:0.0}, ");
+            }
+            long arr = 0; int slices = 0;
+            foreach (var x in new[] { "_col", "_nrm", "_mask" })
+            {
+                var a = AssetDatabase.LoadAssetAtPath<Texture2DArray>(TextureHD.EditorSrcRoot + TextureHDMap.FacadeArrayKey + x + ".asset");
+                if (a != null) { arr += HbBytes(a.width, a.height, a.format, a.mipmapCount) * a.depth; slices = a.depth; }
+            }
+            sb.Append($"facade arrays {arr / 1048576f:0.0} ({slices} slices, 3 of them there before), in all {(all + arr) / 1048576f:0.0}");
+            say(sb.ToString());
+        }
+        static long HbBytes(int w, int h, TextureFormat f, int mips)
+        {
+            long n = 0;
+            for (int m = 0; m < mips; m++) { int a = Mathf.Max(1, w >> m), b = Mathf.Max(1, h >> m); n += f == TextureFormat.RGBA32 ? a * b * 4L : Mathf.Max(1, (a + 3) / 4) * Mathf.Max(1, (b + 3) / 4) * (f == TextureFormat.BC4 || f == TextureFormat.DXT1 ? 8L : 16L); }
+            return n;
+        }
+
+        /// <summary>The frame's cost, OLD against NEW, swapped ABBA in one process: each frame waited for (a 1-pixel read
+        /// back), median of 40. The editor's CPU cost is in it on both sides; only the difference means anything.</summary>
+        static void HbCost(Camera cam, CityMeshTrees mt, string id, Vector3 eye, Quaternion rot, System.Action<string> say)
+        {
+            var rt = new RenderTexture(2560, 1440, 32, RenderTextureFormat.ARGB32); rt.Create();
+            var probe = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            var res = new[] { new List<double>(), new List<double>() };
+            cam.transform.SetPositionAndRotation(eye, rot);
+            if (mt != null) mt.Forest.DrawNow(cam);
+            foreach (int st in new[] { 0, 1, 1, 0, 0, 1 })
+            {
+                TextureHD.BuildingsHD = st == 1; PSXTexDecode.StampAll();
+                var times = new List<double>();
+                for (int f = 0; f < 50; f++)
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    var keep = cam.targetTexture; cam.targetTexture = rt; cam.Render(); cam.targetTexture = keep;
+                    var prev = RenderTexture.active; RenderTexture.active = rt; probe.ReadPixels(new Rect(0, 0, 1, 1), 0, 0, false); RenderTexture.active = prev;
+                    if (f >= 10) times.Add(sw.Elapsed.TotalMilliseconds);
+                }
+                times.Sort(); res[st].Add(times[times.Count / 2]);
+            }
+            say(string.Format(CultureInfo.InvariantCulture, "COST at {0}, 2560x1440, ms a frame (median of 40, three blocks each, ABBA): OLD {1:0.00} {2:0.00} {3:0.00} | NEW {4:0.00} {5:0.00} {6:0.00}",
+                id, res[0][0], res[0][1], res[0][2], res[1][0], res[1][1], res[1][2]));
+            rt.Release(); Object.DestroyImmediate(rt); Object.DestroyImmediate(probe);
+        }
+    }
+}

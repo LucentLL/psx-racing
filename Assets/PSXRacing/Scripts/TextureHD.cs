@@ -76,6 +76,46 @@ namespace PSXRacing
             }
         }
 
+        // ---- HDBLDG (2026-12-21): THE CHARLOTTE BUILDINGS' HD SETS, LIVE (LAB "bldghd") ----
+        /// <summary>The default: ON (PSX_BLDG_HD=0 = the buildings as they were on the tier below).</summary>
+        public static readonly bool BuildingsHDDefault = System.Environment.GetEnvironmentVariable("PSX_BLDG_HD") != "0";
+        static bool buildingsHD = BuildingsHDDefault;
+        /// <summary>LAB "bldghd": the building sets of <see cref="TextureHDMap.BuildingKeys"/> and the facade atlas's columns
+        /// from <see cref="TextureHDMap.BuildingColsFrom"/> up on every material that has one, or none of them. Live: the
+        /// materials are taken off the HD tier and stamped again (one hitch, as the texture tier's own switch).</summary>
+        public static bool BuildingsHD
+        {
+            get => buildingsHD;
+            set
+            {
+                if (buildingsHD == value) return;
+                buildingsHD = value;
+                if (!Want || map == null) return;
+                OffAll();
+                PSXTexDecode.StampAll();
+            }
+        }
+        /// <summary>What this build holds, for the LAB row: the building sets and columns in the table (null = some).</summary>
+        public static string BuildingsBuilt
+        {
+            get
+            {
+                if (!Want) return "HD TIER OFF";
+                if (!EnsureMap()) return "NO HD SETS (BUILD)";
+                return BuildingSetCount() > 0 ? null : "NO SETS (BUILD)";
+            }
+        }
+        /// <summary>Building sets in the table: plain sets, the column 7 parts, the masonry columns.</summary>
+        public static int BuildingSetCount()
+        {
+            if (map == null) return 0;
+            int n = 0;
+            foreach (var p in map.pairs) if (p.original != null && TextureHDMap.IsBuildingKey(p.key)) n++;
+            if (!string.IsNullOrEmpty(map.facadeParts)) n++;
+            if (map.facadeCols != null) for (int c = TextureHDMap.BuildingColsFrom; c < map.facadeCols.Length; c++) if (map.facadeCols[c]) n++;
+            return n;
+        }
+
         /// <summary>Sets in the table, and sets live on materials now (the FPS
         /// overlay's / the log's count).</summary>
         public static int SetCount => map != null && map.pairs != null ? map.pairs.Length : 0;
@@ -87,8 +127,11 @@ namespace PSXRacing
             if (!Want) return;
             foreach (var a in System.Environment.GetCommandLineArgs()) if (a == "-psx-junction-hd") JunctionOnBase = false;
             if (EnsureMap() && EnsureBundle())
+            {
                 Debug.Log($"[TextureHD] HD tier on: {SetCount} PBR sets + {RoadCount} road textures on the road base from {BundleFile}" +
                           (JunctionOnBase ? "" : " (junction slabs on their own set)"));
+                Debug.Log($"[TextureHD] buildings (LAB bldghd {(buildingsHD ? "NEW" : "OLD")}): {BuildingSetCount()} building sets of {TextureHDMap.BuildingKeys.Length} + {TextureHDMap.FacadeCols - TextureHDMap.BuildingColsFrom - 1} columns");
+            }
         }
 
         /// <summary>Forget the table (the editor, after TextureHDTool.Import
@@ -219,7 +262,9 @@ namespace PSXRacing
             var orig = TextureTier.OriginalOf(main);
             if (orig != null && roadByOriginal.TryGetValue(orig, out int ri) && (map.roads[ri].paint != null || JunctionOnBase) && ApplyRoad(m, ri))
                 return true;
-            if (orig == null || !byOriginal.TryGetValue(orig, out int i) || !Get(i, out var s)) return false;
+            if (orig == null || !byOriginal.TryGetValue(orig, out int i)) return false;
+            if (!buildingsHD && TextureHDMap.IsBuildingKey(map.pairs[i].key)) return false;   // LAB "bldghd" off
+            if (!Get(i, out var s)) return false;
             Set(m, MainTexId, s.col);
             if (s.nrm != null) Set(m, NormalId, s.nrm);
             if (s.rough != null) Set(m, RoughId, s.rough);
@@ -323,7 +368,8 @@ namespace PSXRacing
         {
             if (!m.HasProperty(PartsOnId)) return false;
             if (on && (m.GetFloat(PartsOnId) > 0.5f || m.GetFloat(FacArrOnId) > 0.5f)) return false;
-            bool parts = Special(map.facadeParts, out var s);
+            HDSet s = default;
+            bool parts = buildingsHD && Special(map.facadeParts, out s);   // (LAB "bldghd": column 7 is a building set)
             // round 3: the other columns from the three arrays (TextureHDMap.facadeCols)
             bool arrays = false;
             if (map.facadeCols != null && System.Array.IndexOf(map.facadeCols, true) >= 0 && !Skip(TextureHDMap.FacadeArrayKey))
@@ -349,12 +395,19 @@ namespace PSXRacing
                 // columns only, in column order (TextureHDTool.FacadeArrays)
                 var onCols = new float[TextureHDMap.FacadeCols];
                 int slice = 0;
-                for (int c = 0; c < onCols.Length && c < map.facadeCols.Length; c++) onCols[c] = map.facadeCols[c] ? ++slice : 0f;
+                for (int c = 0; c < onCols.Length && c < map.facadeCols.Length; c++)
+                {
+                    if (!map.facadeCols[c]) continue;
+                    ++slice;   // (the slice's place in the arrays, shown or not)
+                    onCols[c] = buildingsHD || c < TextureHDMap.BuildingColsFrom ? slice : 0f;
+                }
                 m.SetFloatArray(FacOnColsId, onCols);
                 SetF(m, FacArrOnId, 1f);
                 // the HD maps' shared sampler is the HD normal's: give it a texture
                 // with the HD import (trilinear, 8x aniso) when column 7 has none
                 if (!parts) foreach (var b in baseSets.Values) if (b.nrm != null) { Set(m, NormalId, b.nrm); break; }
+                if (!parts && m.GetTexture(NormalId) == null)   // (no road set loaded yet: any set's normal has the import the sampler wants)
+                    for (int k = 0; k < map.pairs.Length; k++) if (Get(k, out var ps) && ps.nrm != null) { Set(m, NormalId, ps.nrm); break; }
             }
             Kw(m, true);
             Applied++;
