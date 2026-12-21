@@ -28,7 +28,7 @@ namespace PSXRacing.EditorTools
             string placeSpec = System.Environment.GetEnvironmentVariable("PSX_DOT3_PLACES") ?? "n7842,-2449.7,3250.1,30;n16227,-3297.6,4091.7,30;n7519,-2407.6,4842.7,30;+new3;+guide";
             Directory.CreateDirectory(dir);
             var go = new GameObject("~cityDot3");
-            bool wasC = CitySignals.MapCtlOn, wasT = CityMeshes.TurnLanesOn, wasG = CitySignals.TurnGuideOn;
+            bool wasC = CitySignals.MapCtlOn, wasT = CityMeshes.TurnLanesOn, wasG = CitySignals.TurnGuideOn, wasN = CityMeshes.DotNoseOn;
             try
             {
                 var map = CityMap.Get(); PSXRacingBuilder.EnsureCityTextures();
@@ -38,7 +38,7 @@ namespace PSXRacing.EditorTools
 
                 void SetState(bool on)
                 {
-                    CitySignals.MapCtlOn = on; CityMeshes.TurnLanesOn = on; CitySignals.TurnGuideOn = on;
+                    CitySignals.MapCtlOn = on; CityMeshes.TurnLanesOn = on; CitySignals.TurnGuideOn = on; CityMeshes.DotNoseOn = on;
                     CitySignals.DotReset(); CityMeshes.ResetMarks();
                     CitySignals.All(map, trims); CityMeshes.EnsureMarks(map, trims);
                 }
@@ -172,12 +172,13 @@ namespace PSXRacing.EditorTools
                         }
                     }
                     File.WriteAllText(Path.Combine(dir, "dot3_places.tsv"), ptsv.ToString());
+                    log.AppendLine($"  nose sheets paved to the bar over the place frames (both states' tiles; ON only): {CityMeshes.DotNoseSheets} sheets, {CityMeshes.DotNoseTris} station triangles");
                     log.AppendLine("places: " + string.Join(", ", places.Select(p => $"{p.id} ({p.c.x:0},{p.c.y:0})")));
                 }
                 log.AppendLine("DOT3 OK");
             }
             catch (System.Exception ex) { log.AppendLine("DOT3 FAILED " + ex); Debug.LogException(ex); code = 1; }
-            finally { CitySignals.MapCtlOn = wasC; CityMeshes.TurnLanesOn = wasT; CitySignals.TurnGuideOn = wasG; CitySignals.DotReset(); CityMeshes.ResetMarks(); Object.DestroyImmediate(go); }
+            finally { CitySignals.MapCtlOn = wasC; CityMeshes.TurnLanesOn = wasT; CitySignals.TurnGuideOn = wasG; CityMeshes.DotNoseOn = wasN; CitySignals.DotReset(); CityMeshes.ResetMarks(); Object.DestroyImmediate(go); }
             File.WriteAllText(Path.Combine(dir, "dot3_report.txt"), log.ToString());
             Debug.Log("[DOT3]\n" + log);
             if (Application.isBatchMode) EditorApplication.Exit(code);
