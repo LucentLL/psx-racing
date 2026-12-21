@@ -747,6 +747,8 @@ namespace PSXRacing.City
                     ReShifts++;
                 }
             for (int i = 0; i < add.Length; i++) if (add[i] != null) map.edges[i].lmEase = add[i].ToArray();
+            // (LANES-4, PSX_CITY_SURVEYLANES) the planned pavement edges and lane places, before everything that reads an extent
+            if (CityMeshes.SurveyLanesOn) CityMeshes.SurveyLanesFeed(map);
             // c7roads round 3 (R1): arm pairs that leave a node on the same side pushed apart (LineModel.Gores.cs)
             BuildGoreSplits(map, partner, splitAt);
             // round J2 (12-07, PSX_CITY_JTHRU): a fan's straight-through pairs lined up at the box (LineModel.Through.cs)

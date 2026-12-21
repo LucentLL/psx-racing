@@ -188,7 +188,16 @@ namespace PSXRacing.City
             /// <summary>The furthest the ribbon reaches off its OSM line on
             /// either side: the clearance bound for placement that does not
             /// care which side.</summary>
-            public float HalfMax => lmPlus == 0f && lmMinus == 0f ? width * 0.5f : Mathf.Max(lmPlus, lmMinus);
+            public float HalfMax => plan != null ? plan.max : lmPlus == 0f && lmMinus == 0f ? width * 0.5f : Mathf.Max(lmPlus, lmMinus);
+            /// <summary>(LANES-4, PSX_CITY_SURVEYLANES) THE PLANNED PAVEMENT (CityMeshes.SurveyLanes.cs): where the lane plan
+            /// puts this edge's two pavement edges and its lanes, along its length. Null: the rule's edges (the switch off, or
+            /// an edge the survey does not cover). Every builder beside a road asks one of these, never the rule's width:
+            /// <see cref="PaveEdgeM"/> / LineModel.Extents at an arc, <see cref="HalfMax"/> the furthest reach,
+            /// <see cref="PaveHalf"/> for a reader of the ribbon's half width.</summary>
+            public CityMeshes.EdgePlan plan;
+            /// <summary>The ribbon's half width as a clearance: the plan's furthest edge on a planned edge, else half the
+            /// rule's width (exactly the value its readers had).</summary>
+            public float PaveHalf => plan != null ? plan.max : width * 0.5f;
 
             /// <summary>Which side of segment <paramref name="seg"/> a plan
             /// point is on: +1 right of the points' direction, -1 left.</summary>
@@ -1068,6 +1077,7 @@ namespace PSXRacing.City
                 // (LANES-1, PSX_CITY_SURVEYLANES=1) the lane plan's lane drops (CityMeshes.SurveyLanes.cs)
                 if (System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYLANES") == "1") CityMeshes.SurveyLanesParse(map, taprOff);
                 LineModel.Init(map, taprOff);
+                if (CityMeshes.SurveyLanesOn) CityMeshes.SurveyPlanEdges(map);   // (LANES-4) the planned pavement edges, before anything reads a width
                 // roads pass L8: the turning circles, the parking lots, their entrances
                 if (Has("TURN"))
                 {

@@ -389,6 +389,7 @@ namespace PSXRacing.City
             var t = H.TangentAt(sH); var left = new Vector2(-t.y, t.x); var hp = H.PointAt(sH);
             LineModel.Extents(H, sH, out float eM, out float eP);
             bool onLeft = Vector2.Dot(own - hp, left) > 0f;
+            if (H.plan != null) LineModel.ExtentsBefore(H, sH, out eM, out eP);   // (LANES-4) the lanes' own frame: a planned shoulder is wider than the rule's
             var bay = hp + left * (onLeft ? eP - H.shl - 0.5f * RoadProfiles.LaneM : -(eM - H.shr - 0.5f * RoadProfiles.LaneM));
             p = Vector2.Lerp(own, bay, Mathf.SmoothStep(0f, 1f, (d - from) / BayBlendM));
             return true;

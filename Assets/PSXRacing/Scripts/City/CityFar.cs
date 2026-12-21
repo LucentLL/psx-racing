@@ -653,7 +653,7 @@ namespace PSXRacing.City
                         list.Add(new Vector2Int(e.index, i));
                     }
                 }
-                float hw = Mathf.Max(e.width, 7f) * 0.5f;
+                float hw = Mathf.Max(2f * e.PaveHalf, 7f) * 0.5f;
                 int steps = Mathf.Max(1, Mathf.CeilToInt(e.length / RoadStepM));
                 float step = e.length / steps;
                 Vector2 pa = e.PointAt(0f);
@@ -940,7 +940,7 @@ namespace PSXRacing.City
                         // the far roads draw their own ribbons (RoadMinCls)
                         if (e.cls >= RoadMinCls && !e.link) continue;
                         if (!segSeen.Add(((long)sg.x << 20) | (uint)sg.y)) continue;
-                        p += ClipLength(e.pts[sg.y], e.pts[sg.y + 1], sx0, sz0, sx1, sz1) * Mathf.Max(e.width, 5f);
+                        p += ClipLength(e.pts[sg.y], e.pts[sg.y + 1], sx0, sz0, sx1, sz1) * Mathf.Max(2f * e.PaveHalf, 5f);
                     }
                 if (parkCells.TryGetValue(k, out var parks))
                     foreach (int i in parks)
@@ -1019,7 +1019,7 @@ namespace PSXRacing.City
                         float t = len2 > 1e-6f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / len2) : 0f;
                         // a freeway's or trunk's corridor is clear as the land's
                         // crowns are (LandY), not only its pavement
-                        float clear = e.cls >= CorridorMinCls ? Mathf.Max(e.width * 0.5f + TreeRoadClearM, CorridorM * 0.25f) : e.width * 0.5f + TreeRoadClearM;
+                        float clear = e.cls >= CorridorMinCls ? Mathf.Max(e.PaveHalf + TreeRoadClearM, CorridorM * 0.25f) : e.PaveHalf + TreeRoadClearM;
                         if (Vector2.Distance(p, a + ab * t) < clear) return true;
                     }
                 if (lotCells.TryGetValue(k, out var lots))
@@ -1730,7 +1730,7 @@ namespace PSXRacing.City
                 bool merc = CityMeshes.MercuryStreet(e);
                 int count = Mathf.Max(1, Mathf.RoundToInt(e.length / gap));
                 float step = e.length / count;
-                float lateral = e.width * 0.5f + 1.0f;
+                float lateral = e.PaveHalf + 1.0f;
                 for (int k = 0; k < count; k++)
                 {
                     if (street && (k & 1) == 1) continue;

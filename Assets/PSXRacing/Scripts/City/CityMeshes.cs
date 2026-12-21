@@ -1524,6 +1524,7 @@ namespace PSXRacing.City
         /// left of a to b).</summary>
         static float ArmExt(CityMap.Edge e, int node, bool left)
         {
+            if (e.plan != null) return e.plan.AtEnd(e.a == node, left == (e.a == node));   // (LANES-4) the planned edge at that node
             if (e.lmPlus == 0f && e.lmMinus == 0f) return e.width * 0.5f;
             bool fromA = e.a == node;
             return left == fromA ? e.lmPlus : e.lmMinus;
@@ -1689,7 +1690,7 @@ namespace PSXRacing.City
                 if (!t.mitre[m] || map.nodeEdges[m].Count < 3 || LineModel.IsRefugeNode(m)) continue;
                 if ((map.nodes[m] - R23Centre).sqrMagnitude <= (R23ScopeM + 60f) * (R23ScopeM + 60f)) continue;
                 float hwM = 0f; bool bridge = false;
-                foreach (int ei in map.nodeEdges[m]) { var e = map.edges[ei]; hwM = Mathf.Max(hwM, e.HalfMax); bridge |= e.bridge || e.tunnel; }
+                foreach (int ei in map.nodeEdges[m]) { var e = map.edges[ei]; hwM = Mathf.Max(hwM, ArmReach(e, m)); bridge |= e.bridge || e.tunnel; }
                 if (bridge) continue;
                 foreach (int ei in map.nodeEdges[m])
                 {
@@ -1991,7 +1992,7 @@ namespace PSXRacing.City
                         float sin = Mathf.Max(crossing ? CrossingMinSin : 0.5f, Mathf.Sqrt(Mathf.Max(0f, 1f - d * d)));
                         // the reach off the OSM line on the further side: an
                         // arm offset by the line model overlaps by that much more
-                        trimN = Mathf.Max(trimN, (arms[j].e.HalfMax + arms[i].e.HalfMax * Mathf.Abs(d) + 0.6f) / sin);
+                        trimN = Mathf.Max(trimN, (ArmReach(arms[j].e, n) + ArmReach(arms[i].e, n) * Mathf.Abs(d) + 0.6f) / sin);   // (LANES-4: at this node, not the edge's widest)
                         // PER ARM (plan L3 / A3 FIX-3): arm i is trimmed only as
                         // far as ITS ribbon needs to clear arm j's, by the two
                         // sides that face each other: j's half towards i, i's
@@ -2069,7 +2070,6 @@ namespace PSXRacing.City
             // edge's ribbon, lanes, paint and lane centre follow its measured pavement (JunctionMeasures.LineModel.cs)
             if (RoadSurfaceOn) JunctionMeasures.FeedLineModel(map); else { JunctionMeasures.Fed.Clear(); JunctionMeasures.Fits.Clear(); }
             if (SurveyWidthOn) SurveyWidthFeed(map);   // (ROADS-2D) the kerb on the surveyed edge of pavement (CityMeshes.SurveyWidth.cs)
-            if (SurveyLanesOn) SurveyLanesFeed(map, t);   // (LANES-1) lanes centred and the kerb on the lane plan's edge (CityMeshes.SurveyLanes.cs)
             // leftover item 4: the bulbs' necks, on the street's final extents
             BulbNecks(map, t);
             // plan A2: which parallel decks are drawn as one structure, where
@@ -4731,8 +4731,11 @@ namespace PSXRacing.City
             {
                 var ln = into[i];
                 byte kind = lay.kind[ln.k];
+                float latWas = ln.lat;
                 if (kind == LineModel.KEdgeM && movedL) { if (clipL) continue; ln.lat = latL + e.shr + RoadProfiles.PaintHalfM; }
                 if (kind == LineModel.KEdgeP && movedR) { if (clipR) continue; ln.lat = latR - e.shl - RoadProfiles.PaintHalfM; }
+                // (LANES-4) a planned shoulder is wider than the rule's: the line moves in with a squeezed edge, never out from the lane
+                if (e.plan != null && ln.lat != latWas) ln.lat = kind == LineModel.KEdgeM ? Mathf.Max(ln.lat, latWas) : Mathf.Min(ln.lat, latWas);
                 into[w++] = ln;
             }
             into.RemoveRange(w, into.Count - w);
@@ -8902,8 +8905,8 @@ namespace PSXRacing.City
                 {
                     if (oi == e.index || list.Contains((oi, n))) continue;
                     var o = map.edges[oi];
-                    float lim = (e.width + o.width) * 0.5f + MeetReachM + MeetSlackM;
-                    float zone = (e.width + o.width) * 0.5f + MeetNodeM;
+                    float lim = (e.PaveHalf + o.PaveHalf) + MeetReachM + MeetSlackM;
+                    float zone = (e.PaveHalf + o.PaveHalf) + MeetNodeM;
                     for (float w = zone; w <= Mathf.Min(o.length, MeetArmWalkM); w += MeetArmStepM)
                     {
                         var q = o.PointAt(o.a == n ? w : o.length - w);
@@ -9564,7 +9567,7 @@ namespace PSXRacing.City
                 Vector2 a = o.pts[si], dd = o.pts[si + 1] - a;
                 float L2 = dd.sqrMagnitude;
                 float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, dd) / L2) : 0f;
-                if (Vector2.Distance(p, a + dd * t) > o.width * 0.5f + WBeamRoadPadM) continue;
+                if (Vector2.Distance(p, a + dd * t) > o.PaveHalf + WBeamRoadPadM) continue;
                 if (Mathf.Abs(o.YAt(o.s[si] + Mathf.Sqrt(L2) * t) - y) > 2.5f) continue;
                 return true;
             }

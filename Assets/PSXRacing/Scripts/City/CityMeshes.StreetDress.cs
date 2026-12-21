@@ -489,7 +489,7 @@ namespace PSXRacing.City
                     foreach (int oi in map.nodeEdges[nd])
                     {
                         var arm = map.edges[oi];
-                        float tr = trims.TrimAt(arm, nd), hw = arm.width * 0.5f;
+                        float tr = trims.TrimAt(arm, nd), hw = arm.plan != null ? ArmReach(arm, nd) : arm.width * 0.5f;
                         reach = Mathf.Max(reach, Mathf.Sqrt(tr * tr + hw * hw));
                     }
                     if (Vector2.Distance(map.nodes[nd], p) < reach + pad) return true;

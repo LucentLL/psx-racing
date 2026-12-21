@@ -947,7 +947,7 @@ namespace PSXRacing.City
                 if (L2 < 1e-8f) continue;
                 float t = Mathf.Clamp01(Vector2.Dot(p - a, d) / L2);
                 var foot = a + d * t;
-                if (Vector2.Distance(p, foot) > e.width * 0.5f + 4f) continue;
+                if (Vector2.Distance(p, foot) > e.PaveHalf + 4f) continue;
                 float s = e.s[si] + Mathf.Sqrt(L2) * t;
                 float h = e.YAt(s);
                 if (h >= y - 0.15f || h <= best) continue;
@@ -988,7 +988,7 @@ namespace PSXRacing.City
                 float L2 = d.sqrMagnitude;
                 float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
                 float dist = Vector2.Distance(p, a + d * t);
-                if (dist > e.width * 0.5f + 1f) continue;
+                if (dist > e.PaveHalf + 1f) continue;
                 float at = e.s[si] + Mathf.Sqrt(L2) * t;
                 if (e.YAt(at) < y - 1f) return true;
             }
