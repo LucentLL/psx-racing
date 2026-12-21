@@ -554,7 +554,7 @@ namespace PSXRacing.City
                             lotAcc.Clear(); lotAcc.AddRange(lotStallRest);
                             foreach (var piece in lotStallIn)
                             {
-                                EmitFlat(sb, piece, o, true);
+                                EmitLotFlat(sb, piece, o, true);
                                 LotStats.stallPieces++; LotStats.stallM2 += PolyArea(piece);
                                 FreePoly(piece);
                             }
@@ -562,7 +562,7 @@ namespace PSXRacing.City
                     var bk = buckets[(int)SlotOf(JunctionProfile, IsFresh(ring[0]) ? Surface.AsphaltNew : Surface.AsphaltOld)];
                     foreach (var piece in lotAcc)
                     {
-                        EmitFlat(bk, piece, o, false);
+                        EmitLotFlat(bk, piece, o, false);
                         LotStats.pieces++; LotStats.lotM2 += PolyArea(piece);
                         FreePoly(piece);
                     }
@@ -592,7 +592,7 @@ namespace PSXRacing.City
                         // (round L2) a strip under 2 m between lots: the lots' asphalt, flush (as a yard), no ground there
                         if (GroundLotGapsOn && LotGapPaveAt(map, mid.x + o.x, mid.z + o.z))
                         {
-                            EmitFlat(buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)], piece, o, false);
+                            EmitLotFlat(buckets[(int)SlotOf(JunctionProfile, Surface.AsphaltOld)], piece, o, false);
                             FreePoly(piece);
                             continue;
                         }

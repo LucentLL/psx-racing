@@ -424,6 +424,9 @@ namespace PSXRacing.City
         static void SlabNormals(TileMeshes tm, Slot[] roadSlots)
         {
             if (slabFor != tm || tm.roads == null || roadSlots == null) return;
+            // (ROADS-3, PSX_CITY_PAVEDEPTH) a face keeps its own normal, turned out: lit from the
+            // side as the edge of a solid, darker than the top, never more road top (PaveDepth.cs)
+            if (PaveDepthOn) return;
             bool any = false;
             foreach (var l in slabVerts.Values) if (l.Count > 0) { any = true; break; }
             if (!any) return;
