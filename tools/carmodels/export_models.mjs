@@ -150,18 +150,20 @@ const MODELS = [
 // lofted mirror shells seated on the doors, a formed rear underbody return,
 // the floor contoured round the exhaust; 9,782-9,996 tris; same frame and
 // 4.280 m), converted/rx7_fd_*_t27, each spoiler's DOWN sheet box-filtered.
-  { key: 'rx7_fd_93', obj: `${here}/converted/rx7_fd_93_t27/rx7_fd_93_t27.obj`,
-    lampsUp: `${here}/converted/rx7_fd_93_t27/rx7_fd_93_t27_up.obj`,
-    tex: `${here}/converted/rx7_fd_93_t27`, skins: /^fd_shared_512x256$/,
-    gt4LengthM: 4.280, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
-  { key: 'rx7_fd_99', obj: `${here}/converted/rx7_fd_99_t27/rx7_fd_99_t27.obj`,
-    lampsUp: `${here}/converted/rx7_fd_99_t27/rx7_fd_99_t27_up.obj`,
-    tex: `${here}/converted/rx7_fd_99_t27`, skins: /^fd_shared_512x256$/,
-    gt4LengthM: 4.280, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
-  { key: 'rx7_fd_nowing', obj: `${here}/converted/rx7_fd_nowing_t27/rx7_fd_nowing_t27.obj`,
-    lampsUp: `${here}/converted/rx7_fd_nowing_t27/rx7_fd_nowing_t27_up.obj`,
-    tex: `${here}/converted/rx7_fd_nowing_t27`, skins: /^fd_shared_512x256$/,
-    gt4LengthM: 4.280, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
+  // 2026-12-21 evening (cars2-1221): FD_HD_v38, three wings, down / up, one shared sheet (body with mirrors 13,720 to
+  // 14,284 tris; the optical covers of all lamps go to the covers); rims + tyres -> wheelsheet.py, textures/wheel.png.
+  { key: 'rx7_fd_93', obj: `${here}/converted/rx7_fd_93_v38/rx7_fd_93_v38.obj`,
+    lampsUp: `${here}/converted/rx7_fd_93_v38/rx7_fd_93_v38_up.obj`,
+    tex: `${here}/converted/rx7_fd_93_v38`, skins: /^fd_shared_512x256$/,
+    gt4LengthM: 4.280, dropMtl: /^FD_OpticalCover$/ },
+  { key: 'rx7_fd_99', obj: `${here}/converted/rx7_fd_99_v38/rx7_fd_99_v38.obj`,
+    lampsUp: `${here}/converted/rx7_fd_99_v38/rx7_fd_99_v38_up.obj`,
+    tex: `${here}/converted/rx7_fd_99_v38`, skins: /^fd_shared_512x256$/,
+    gt4LengthM: 4.280, dropMtl: /^FD_OpticalCover$/ },
+  { key: 'rx7_fd_nowing', obj: `${here}/converted/rx7_fd_nowing_v38/rx7_fd_nowing_v38.obj`,
+    lampsUp: `${here}/converted/rx7_fd_nowing_v38/rx7_fd_nowing_v38_up.obj`,
+    tex: `${here}/converted/rx7_fd_nowing_v38`, skins: /^fd_shared_512x256$/,
+    gt4LengthM: 4.280, dropMtl: /^FD_OpticalCover$/ },
 
   // The owner's Viper GTS (2026-09-25, "I added Dodge Viper model"): the GT1
   // rip rebuilt as a game asset - reflection shell gone, levelled on its
@@ -218,12 +220,15 @@ const MODELS = [
   // CTR_Yellowbird_HD_v02 (9,996): mirror heads 28 mm outboard on new necks,
   // front shoulders refilled; bounds and wheels unchanged, so the same scale.
   // converted/flatsix_coupe_hd06 (flatsix_coupe_v06 is the 10-10 coupe).
-  { key: 'flatsix_coupe', obj: `${here}/converted/flatsix_coupe_hd06/flatsix_coupe_hd06.obj`,
-    tex: `${here}/converted/flatsix_coupe_hd06`, skins: /^flatsix_coupe_blue_512x256$/,
-    gt4LengthM: 4.151, parts: ['Body'] },
-  { key: 'flatsix_coupe_87', obj: `${here}/converted/flatsix_coupe_87_v02/flatsix_coupe_87_v02.obj`,
-    tex: `${here}/converted/flatsix_coupe_87_v02`, skins: /^flatsix_coupe_87_yellow_512x256$/,
-    gt4LengthM: 4.151, parts: ['Body', 'Spoiler'] },
+  // 2026-12-21 evening (cars2-1221): CTR_Blue_HD_Spoilerless_v11 (body + mirrors 11,336) and CTR_Yellowbird_HD_v08
+  // (11,640 with the wing); the fluted headlamp glasses go to the covers, rims + tyres -> wheelsheet.py,
+  // textures/wheel.png. converted/flatsix_coupe_v11, converted/flatsix_coupe_87_v08.
+  { key: 'flatsix_coupe', obj: `${here}/converted/flatsix_coupe_v11/flatsix_coupe_v11.obj`,
+    tex: `${here}/converted/flatsix_coupe_v11`, skins: /^flatsix_coupe_blue_512x256$/,
+    gt4LengthM: 4.151, dropMtl: /clear_molded_glass/ },
+  { key: 'flatsix_coupe_87', obj: `${here}/converted/flatsix_coupe_87_v08/flatsix_coupe_87_v08.obj`,
+    tex: `${here}/converted/flatsix_coupe_87_v08`, skins: /^flatsix_coupe_87_yellow_512x256$/,
+    gt4LengthM: 4.151, dropMtl: /clear_molded_glass/ },
 
   // The owner's 2026-10-01 set ("I made more"), same spec and layout as the
   // FlatSix Coupe (Body + Wheel_FL/FR/RL/RR, nose -Z, one 256 atlas, matte
@@ -252,9 +257,11 @@ const MODELS = [
 // lenses, the v29 rear lighting; down 75,716 / up 76,776 tris - seven times
 // the other shells - Body + four wheels, mirrors in the Body), down/up GLBs ->
 // converted/midship_coupe_v31, the 2048 sheet box-filtered to 512x256.
-  { key: 'midship_coupe', obj: `${here}/converted/midship_coupe_v31/midship_coupe_v31.obj`,
-    lampsUp: `${here}/converted/midship_coupe_v31/midship_coupe_v31_up.obj`,
-    tex: `${here}/converted/midship_coupe_v31`, skins: /^midship_coupe_yellow_512x256$/,
+  // 2026-12-21 evening (cars2-1221): NSX_Yellow_HD_v41 down / up (14,998 body tris with mirrors, pods and wipers,
+  // was 75,716; no clear cover); rims + tyres -> wheelsheet.py, textures/wheel.png. converted/midship_coupe_v41.
+  { key: 'midship_coupe', obj: `${here}/converted/midship_coupe_v41/midship_coupe_v41.obj`,
+    lampsUp: `${here}/converted/midship_coupe_v41/midship_coupe_v41_up.obj`,
+    tex: `${here}/converted/midship_coupe_v41`, skins: /^midship_coupe_yellow_512x256$/,
     gt4LengthM: 4.430 },
   { key: 'classic_roadster', obj: `${ownerCars}/Classic_Roadster_PSX/classic_roadster.obj`,
     tex: `${ownerCars}/Classic_Roadster_PSX`, skins: /^roadster_atlas_256$/,
@@ -410,9 +417,12 @@ const MODELS = [
   //                   its delivered 4.670 m (108 in wheelbase).
   // 2026-11-27 (cars-1127): Silvia_S13_HD_v07 (9,992 tris: front bumper and
   // sills re-sectioned, twin tips; README + Validation.json), converted/coupe_88_v07.
-  { key: 'coupe_88', obj: `${here}/converted/coupe_88_v07/coupe_88_v07.obj`,
-    tex: `${here}/converted/coupe_88_v07`, skins: /^coupe_88_green_512x256$/,
-    gt4LengthM: 4.470, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'], cover: /glazing/i },
+  // 2026-12-21 evening (cars2-1221): Silvia_S13_HD_v13 (body + fittings 11,888: fascia bars, door pulls, mirrors,
+  // rear lenses and parked wipers all kept; rims and tyres are painted off the BODY atlas, so Rim_XX + Tire_XX became
+  // Wheel_XX, UVs untouched, no wheel sheet); the two fluted covers go to the covers. converted/coupe_88_v13.
+  { key: 'coupe_88', obj: `${here}/converted/coupe_88_v13/coupe_88_v13.obj`,
+    tex: `${here}/converted/coupe_88_v13`, skins: /^coupe_88_green_512x256$/,
+    gt4LengthM: 4.470, dropMtl: /^Fluted_front_glazing$/, cover: /glazing/i },
   // 2026-12-21 (cars-1221): FC_1987_Bronze_HD_v06 closed / raised (body 11,036 / 11,616 with mirrors, wipers, rear
   // clusters, position lenses; every non-wheel object kept); cast 16 in rims + 205 tyres are separate modules ->
   // wheelsheet.py, textures/wheel.png. converted/rotary_coupe_87_v06 (v03 folder kept).
@@ -420,17 +430,22 @@ const MODELS = [
     lampsUp: `${here}/converted/rotary_coupe_87_v06/rotary_coupe_87_v06_up.obj`,
     tex: `${here}/converted/rotary_coupe_87_v06`, skins: /^rotary_coupe_87_bronze_512x256$/,
     gt4LengthM: 4.310 },
-  { key: 'lux_coupe_97', obj: `${here}/converted/lux_coupe_97_v03/lux_coupe_97_v03.obj`,
-    tex: `${here}/converted/lux_coupe_97_v03`, skins: /^lux_coupe_97_garnet_512x256$/,
-    gt4LengthM: 4.900,
-    parts: ['Body', 'Cabin', 'MirrorGlass_L', 'MirrorGlass_R', 'Window_Backlight', 'Window_Door_L', 'Window_Door_R',
-            'Window_Quarter_L', 'Window_Quarter_R', 'Window_Sunroof', 'Window_Windscreen'],
-    uvPin: { objects: ['Window_Backlight', 'Window_Sunroof'], from: 'Window_Quarter_L' } },
+  // 2026-12-21 evening (cars2-1221): Soarer_1998_HD_v10 (body 14,423 with the seven opaque smoke windows, the high
+  // stop, mirrors and parked wipers; six lens covers go to the covers; no cabin any more). The windows wear an
+  // untextured tint: stage_carhd_fix.py paints it once into an unused block of the sheet and `uvPin.at` puts every
+  // window corner on it. Rims + tyres -> wheelsheet.py, textures/wheel.png. converted/lux_coupe_97_v10.
+  { key: 'lux_coupe_97', obj: `${here}/converted/lux_coupe_97_v10/lux_coupe_97_v10.obj`,
+    tex: `${here}/converted/lux_coupe_97_v10`, skins: /^lux_coupe_97_garnet_512x256$/,
+    gt4LengthM: 4.900, dropMtl: /optical_outer_glass/,
+    uvPin: { objects: ['Window_Backlight', 'Window_Door_L', 'Window_Door_R', 'Window_Quarter_L', 'Window_Quarter_R',
+                       'Window_Sunroof', 'Window_Windscreen'], at: [864 / 2048, 1 - 32 / 1024] } },
   // 2026-12-21 (cars-1221): MA70_TurboA_HD_v05 (still headlights-up only; body 14,156 + mirrors + wipers; the two
   // sealed-beam outer glasses go to the covers by dropMtl); rims + tyres -> wheelsheet.py, textures/wheel.png.
-  // v06 was still being written (no README / checksums) and is not taken. converted/gt_liftback_88_v05.
-  { key: 'gt_liftback_88', obj: `${here}/converted/gt_liftback_88_v05/gt_liftback_88_v05_up.obj`,
-    tex: `${here}/converted/gt_liftback_88_v05`, skins: /^gt_liftback_88_black_512x256$/,
+  // converted/gt_liftback_88_v05.
+  // 2026-12-21 evening (cars2-1221): MA70_TurboA_HD_v06, v05 with re-seated parked wipers (152 tris each; every map
+  // byte-identical to v05's). converted/gt_liftback_88_v06.
+  { key: 'gt_liftback_88', obj: `${here}/converted/gt_liftback_88_v06/gt_liftback_88_v06_up.obj`,
+    tex: `${here}/converted/gt_liftback_88_v06`, skins: /^gt_liftback_88_black_512x256$/,
     gt4LengthM: 4.620, dropMtl: /sealed-beam_outer_glass/ },
   // 2026-12-17 (cars-props-1217 r2): Camaro67_SS350_HD_v04 (14,930 body + steel rims / tyres on textures/wheel.png); the
   // 512 sheet's alpha (the material class) comes from its matmask: the delivered colour alpha is surface data.
@@ -616,8 +631,13 @@ const MODELS = [
     tex: `${here}/converted/gt_liftback_97_v49`, skins: /^gt_liftback_97_512x256$/, gt4LengthM: 4.520,
     dropMtl: /flush_clear_optical_shells/,
     pinHidden: [{ objects: /^Tail_/, from: 'RearLampCarrier_1' }, { objects: /^Head_/, from: 'LensSeal__Headlight_housing_1' }] },
-  { key: 'sedan_98', obj: `${here}/converted/sedan_98/sedan_98.obj`,
-    tex: `${here}/converted/sedan_98`, skins: /^sedan_98_512x256$/, gt4LengthM: 4.680 },
+  // 2026-12-21 evening (cars2-1221): Accord_Sedan_Traffic_v11 (the near car: body 7,294 + mirrors 376, four 532-tri
+  // wheels ON the body atlas, two clear headlamp covers -> the covers; its first HD set and mask). The sheet's alpha
+  // is a finish weight in this delivery: stage_carhd_fix.py turns it into the game's 128 / 255 class. The far mesh
+  // is NOT taken (the far level is wired for the pack's kit only). converted/sedan_98_v11.
+  { key: 'sedan_98', obj: `${here}/converted/sedan_98_v11/sedan_98_v11.obj`,
+    tex: `${here}/converted/sedan_98_v11`, skins: /^sedan_98_512x256$/, gt4LengthM: 4.680,
+    dropMtl: /^Accord_Clear_Cover$/ },
   // 2026-12-14 (cars-1214): the three service liveries of Crown_Victoria_Traffic_v11 (see crown_victoria).
   { key: 'fullsize_taxi', obj: `${here}/converted/fullsize_taxi_v11/fullsize_taxi_v11.obj`,
     tex: `${here}/converted/fullsize_taxi_v11`, skins: /^fullsize_taxi_512x256$/, gt4LengthM: 5.385 },
@@ -800,15 +820,18 @@ for (const m of MODELS.concat(TEST_MODELS)) {
   // corners - their own UVs land on paint in the sheet, and the game draws
   // glass opaque off the sheet.
   if (m.uvPin) {
-    const from = src.objects.find(o => o.name === m.uvPin.from);
-    if (!from) throw new Error(`${m.key}: uvPin from ${m.uvPin.from} missing`);
     let su = 0, sv = 0, sn = 0;
-    for (const f of from.faces) for (const c of f) if (c.vt) { su += src.vt[c.vt - 1][0]; sv += src.vt[c.vt - 1][1]; sn++; }
+    if (m.uvPin.at) { [su, sv] = m.uvPin.at; sn = 1; }   // a fixed sheet position (a swatch, stage_carhd_fix.py)
+    else {
+      const from = src.objects.find(o => o.name === m.uvPin.from);
+      if (!from) throw new Error(`${m.key}: uvPin from ${m.uvPin.from} missing`);
+      for (const f of from.faces) for (const c of f) if (c.vt) { su += src.vt[c.vt - 1][0]; sv += src.vt[c.vt - 1][1]; sn++; }
+    }
     src.vt.push([su / sn, sv / sn]);
     const pin = src.vt.length;
     for (const o of src.objects)
       if (m.uvPin.objects.includes(o.name)) for (const f of o.faces) for (const c of f) c.vt = pin;
-    report.push(`${m.key.padEnd(14)} uvPin ${m.uvPin.objects.join('+')} -> (${(su / sn).toFixed(4)}, ${(sv / sn).toFixed(4)}) of ${m.uvPin.from}`);
+    report.push(`${m.key.padEnd(14)} uvPin ${m.uvPin.objects.join('+')} -> (${(su / sn).toFixed(4)}, ${(sv / sn).toFixed(4)}) of ${m.uvPin.from || 'the swatch'}`);
   }
 
   // `pinHidden` (2026-12-13, cars-1213, the Supra v47's seated lamps): a lamp that is a closed solid behind a

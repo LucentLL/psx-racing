@@ -13,6 +13,9 @@ import sys, os, json, shutil
 import numpy as np
 from PIL import Image
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import stage_carhd_fix as fix   # cars2-1221: the window swatch / alpha class corrections, shared with the 512 sheet
+
 repo, cars, stage = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(stage, exist_ok=True)
 MODELS = os.path.join(repo, 'Assets', 'PSXRacing', 'Art', 'Car', 'Models')
@@ -21,18 +24,18 @@ LAMPS = os.path.join(repo, 'Assets', 'PSXRacing', 'Resources', 'CarLights')
 # 2026-11-11 afternoon: FD Textured_18, Viper v14, CTR blue v06, Yellowbird v02.
 # 2026-11-16 (cars-1116): FD Textured_27, NSX v31, Type X v13 and the five new
 # shells (S13 Silvia v03, FC v03, Soarer v03, MA70 v03, Camaro v02).
-FD = 'FD_Shared_Independent_v01/Textured_27/'
+FD = 'FD_HD_v38/'   # cars2-1221: v38, one sheet for the three wings (was FD_Shared_Independent_v01/Textured_27)
 VIP = 'Viper_GTS_HD_v19/'   # cars-props-1217: v19 (was HoodSightline_v14); red = stem 'viper', one normal + surface for both
-CTRB = 'CTR_Blue_HD_Spoilerless_v06/Maps/'
-CTRY = 'CTR_Yellowbird_HD_v02/Maps/'
+CTRB = 'CTR_Blue_HD_Spoilerless_v11/Maps/'   # cars2-1221: v11 (was v06)
+CTRY = 'CTR_Yellowbird_HD_v08/Maps/'   # cars2-1221: v08 (was v02)
 EVO = 'EvoVI_HD_Textured_v21/'   # cars-props-1217 r2: v21 (was v17)
 EG = 'EG_Independent_Textured_v31/'   # cars-props-1217 r2: v31 (the v30 folder is gone)
 S2K = 'S2000_HD_v17/'   # cars-props-1217 r2: the AP1 HD v17 (was Independent v12)
 M69 = 'Mustang_HD_v09/'   # cars-props-1217 r2: the first HD set of pony_fastback_69
-NSX = 'NSX_Yellow_HD_v31/'
+NSX = 'NSX_Yellow_HD_v41/'   # cars2-1221: v41 (was v31)
 TYPEX = 'TypeX_White_HD_v13/'
 # 2026-11-27 (cars-1127): S13 v07, Impreza 22B v12 (first HD set for rally_coupe_98), SN95 v10 (new).
-S13 = 'Silvia_S13_HD_v07/'
+S13 = 'Silvia_S13_HD_v13/'   # cars2-1221: v13 (was v07); lamp map + mask at the folder root
 IMP = 'Impreza_22B_HD_v12/'
 SN95 = 'SN95_AtlanticBlue_HD_v26/'   # cars-1206: v26 (was v10)
 # 2026-12-06 (cars-1206): the first HD sets of the R34 (v15) and the AE86 (v20).
@@ -55,15 +58,16 @@ CV = 'Crown_Victoria_Traffic_v11/'
 # 2026-12-15 (cars-1215): Integra_HD_v20, the first HD set of liftback_95 (its body maps carry the stem 'coupe').
 ITR = 'Integra_HD_v23/'   # cars-props-1217 r2: v23 (was v20)
 FC = 'FC_1987_Bronze_HD_v06/'   # cars-1221: v06 (was v03); lamp map + mask at the folder root
-SC = 'Soarer_1998_HD_v03/'
-MA70 = 'MA70_TurboA_HD_v05/'   # cars-1221: v05 (was v03; v06 incomplete when taken); lamp map + mask at the folder root
+SC = 'Soarer_1998_HD_v10/'   # cars2-1221: v10 (was v03)
+ACS = 'Accord_Sedan_Traffic_v11/Maps/'   # cars2-1221: the traffic sedan's first HD set
+MA70 = 'MA70_TurboA_HD_v06/'   # cars2-1221: v06 (maps byte-identical to v05's); lamp map + mask at the folder root
 CAM = 'Camaro67_SS350_HD_v04/'   # cars-props-1217 r2: v04 (the v02 folder is gone)
 # body, game sheet, delivery stem, surface kind ('orm' RGB AO/rough/metal, 'ormA' RGBA AO/rough/metal/coat,
 # 'surface' RGBA coat/rough/metal/AO, 'ctr' RGB AO/rough/metal)
 SETS = [
-    ('rx7_fd_93', 'fd_shared_512x256', FD + 'fd_1993_down', 'orm'),
-    ('rx7_fd_99', 'fd_shared_512x256', FD + 'fd_1999_down', 'orm'),
-    ('rx7_fd_nowing', 'fd_shared_512x256', FD + 'fd_none_down', 'orm'),
+    ('rx7_fd_93', 'fd_shared_512x256', FD + 'RX7_FD', 'orm'),
+    ('rx7_fd_99', 'fd_shared_512x256', FD + 'RX7_FD', 'orm'),
+    ('rx7_fd_nowing', 'fd_shared_512x256', FD + 'RX7_FD', 'orm'),
     ('viper_gts', 'coupe_96_blue_white_512x256', VIP + 'viper_blue_white', 'surface@' + VIP + 'viper_overhaul1_hd_surface.png'),
     ('viper_gts', 'coupe_96_red_512x256', VIP + 'viper', 'surface'),
     ('flatsix_coupe', 'flatsix_coupe_blue_512x256', CTRB + 'ctr_blue', 'ctr'),
@@ -99,19 +103,20 @@ SETS = [
     ('fullsize_taxi', 'fullsize_taxi_512x256', CV + 'CV_Taxi', 'orm'),
     ('fullsize_police', 'fullsize_police_512x256', CV + 'CV_Police', 'orm'),
     ('fullsize_trooper', 'fullsize_trooper_512x256', CV + 'CV_Trooper', 'orm'),
+    ('sedan_98', 'sedan_98_512x256', ACS + 'Accord_Sedan', 'surface'),   # cars2-1221
 ]
 LAMPMAPS = {
-    'rx7_fd_93': FD + 'FD_LightMask_RGB.png', 'rx7_fd_99': FD + 'FD_LightMask_RGB.png', 'rx7_fd_nowing': FD + 'FD_LightMask_RGB.png',
+    'rx7_fd_93': FD + 'RX7_FD_lightmask_hd.png', 'rx7_fd_99': FD + 'RX7_FD_lightmask_hd.png', 'rx7_fd_nowing': FD + 'RX7_FD_lightmask_hd.png',
     'viper_gts': VIP + 'viper_lightmask_hd.png',
-    'flatsix_coupe': CTRB + 'ctr_blue_overhaul1_hd_lights_rgb.png',
-    'flatsix_coupe_87': CTRY + 'ctr_yellowbird_overhaul1_hd_lights_rgb.png',
+    'flatsix_coupe': CTRB + 'ctr_blue_lightmask_hd.png',
+    'flatsix_coupe_87': CTRY + 'ctr_yellowbird_lightmask_hd.png',
     'rally_sedan_99': EVO + 'evo_vi_lightmask_hd.png',
     'civic_eg': EG + 'Civic_LightMask_RGB.png',
     'roadster_99': S2K + 'S2000_AP1_lightmask_hd.png',
     'pony_fastback_69': M69 + 'Mustang69_lightmask_hd.png',
-    'midship_coupe': NSX + 'NSX_LightMask_RGB.png',
+    'midship_coupe': NSX + 'NSX_lightmask_hd.png',
     'fastback_96': TYPEX + 'Lighting/TypeX_LightMask_RGBA.png',
-    'coupe_88': S13 + 'Lighting/Silvia_S13_LightMask_RGBA.png',
+    'coupe_88': S13 + 'Silvia_S13_lightmask_hd.png',
     'rotary_coupe_87': FC + 'FC_lightmask_hd.png',
     'lux_coupe_97': SC + 'Lighting/Soarer_LightMask_RGB.png',
     'gt_liftback_88': MA70 + 'MA70_lightmask_hd.png',
@@ -135,6 +140,7 @@ LAMPMAPS = {
     'fullsize_taxi': CV + 'CV_Taxi_lightmask_hd.png',
     'fullsize_police': CV + 'CV_Police_lightmask_hd.png',
     'fullsize_trooper': CV + 'CV_Trooper_lightmask_hd.png',
+    'sedan_98': ACS + 'Accord_lightmask_hd.png',
 }
 # cars-1206: the delivered material masks (RGBA glass / bright metal / bare trim / paint, in the sheet's layout),
 # staged as <body>_matmask_hd.png for CarMatMaskBaker (a delivered mask is trusted).
@@ -166,6 +172,14 @@ MATMASKS = {
     'coupe_03': ACC + 'Accord_matmask_hd.png',
     'rotary_coupe_87': FC + 'FC_matmask_hd.png',
     'gt_liftback_88': MA70 + 'MA70_matmask_hd.png',
+    # cars2-1221: the evening batch brings its own masks too
+    'coupe_88': S13 + 'Silvia_S13_matmask_hd.png',
+    'lux_coupe_97': SC + 'Lighting/Soarer_matmask_hd.png',
+    'sedan_98': ACS + 'Accord_matmask_hd.png',
+    'midship_coupe': NSX + 'NSX_matmask_hd.png',
+    'flatsix_coupe': CTRB + 'ctr_blue_matmask_hd.png',
+    'flatsix_coupe_87': CTRY + 'ctr_yellowbird_matmask_hd.png',
+    'rx7_fd_93': FD + 'RX7_FD_matmask_hd.png', 'rx7_fd_99': FD + 'RX7_FD_matmask_hd.png', 'rx7_fd_nowing': FD + 'RX7_FD_matmask_hd.png',
 }
 # STAGE_ONLY=body,body stages only those bodies (the older deliveries need not still be on disk).
 _only = [b for b in os.environ.get('STAGE_ONLY', '').split(',') if b]
@@ -193,13 +207,15 @@ report = {'sets': [], 'lamps': []}
 for body, sheet, stem, kind in SETS:
     key = body + '__' + sheet
     src = os.path.join(cars, stem)
-    col = load(src + '_overhaul1_hd.png', 'RGBA')
+    col = fix.colour(body, load(src + '_overhaul1_hd.png', 'RGBA'), cars)
     game = load(os.path.join(MODELS, body, 'textures', sheet + '.png'), 'RGBA').astype(np.float64)
     d = np.abs(box4(col)[..., :3] - game[..., :3])
-    shutil.copyfile(src + '_overhaul1_hd.png', os.path.join(stage, key + '_hd.png'))
+    if fix.touched(body): save(col, os.path.join(stage, key + '_hd.png'), 'RGBA')
+    else: shutil.copyfile(src + '_overhaul1_hd.png', os.path.join(stage, key + '_hd.png'))
     nrm = src + '_overhaul1_hd_normal.png'
     if not os.path.exists(nrm) and body in SHARED_NORMAL: nrm = os.path.join(cars, SHARED_NORMAL[body])   # cars-props-1217
-    shutil.copyfile(nrm, os.path.join(stage, key + '_hd_normal.png'))
+    if body in fix.SWATCH: save(fix.normal(body, load(nrm, 'RGB')), os.path.join(stage, key + '_hd_normal.png'), 'RGB')
+    else: shutil.copyfile(nrm, os.path.join(stage, key + '_hd_normal.png'))
     H, W = col.shape[:2]
     packed = None
     if '@' in kind: kind, packed = kind.split('@', 1); packed = os.path.join(cars, packed)   # cars-1213
@@ -211,6 +227,7 @@ for body, sheet, stem, kind in SETS:
     else:
         s = load(packed or src + ('_overhaul1_hd_orm.png' if kind == 'orm' else '_overhaul1_hd_surface.png'), 'RGB')
         orm = np.concatenate([s, np.full((H, W, 1), 255, np.uint8)], -1)
+    orm = fix.orm(body, orm)
     save(orm, os.path.join(stage, key + '_hd_orm.png'), 'RGBA')
     # paint stats: strongly coloured, reflective-class texels
     c = col[..., :3].astype(np.float64) / 255
@@ -248,7 +265,8 @@ for body, rel in LAMPMAPS.items():
 report['matmasks'] = []
 for body, rel in MATMASKS.items():
     m = Image.open(os.path.join(cars, rel))
-    shutil.copyfile(os.path.join(cars, rel), os.path.join(stage, body + '_matmask_hd.png'))
+    if body in fix.SWATCH: save(fix.matmask(body, load(os.path.join(cars, rel), 'RGBA')), os.path.join(stage, body + '_matmask_hd.png'), 'RGBA')
+    else: shutil.copyfile(os.path.join(cars, rel), os.path.join(stage, body + '_matmask_hd.png'))
     report['matmasks'].append({'body': body, 'src': rel, 'size': list(m.size), 'mode': m.mode})
 
 json.dump(report, open(os.path.join(stage, 'stage_manifest.json'), 'w'), indent=1)
