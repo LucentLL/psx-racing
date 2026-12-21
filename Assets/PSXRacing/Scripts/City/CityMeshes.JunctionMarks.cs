@@ -6,7 +6,7 @@ namespace PSXRacing.City
     /// <summary>
     /// DOT-1 (2026-12-21, the owner on the signalised crossing n7842: "would never pass DOT and no driver would know
     /// how to navigate this"). Junction markings by rule on the junction builder the city uses, behind ONE baked switch
-    /// PSX_CITY_DOTMARKS (1 = on; anything else = today's paint):
+    /// PSX_CITY_DOTMARKS (default on; 0 = today's paint):
     ///   1 STOP LINES   a STOP approach's bar only where the game stands its STOP sign (a bar with neither a sign nor a
     ///                  signal is a phantom); 0.6 m wide on class 3 and up, 0.45 m on class 2, 0.3 m below (MUTCD 3B.16),
     ///                  its near edge where today's is.
@@ -22,7 +22,8 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool DotMarksOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DOTMARKS") == "1";
+        /// <summary>Default ON since the round's proof (12-21); PSX_CITY_DOTMARKS=0 is today's paint. Baked: a city re-bake carries it.</summary>
+        public static bool DotMarksOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DOTMARKS") != "0";
     }
 
     public static partial class CitySignals
