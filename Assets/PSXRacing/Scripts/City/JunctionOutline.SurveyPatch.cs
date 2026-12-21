@@ -102,6 +102,7 @@ namespace PSXRacing.City
             {
                 var e = map.edges[kv.Key]; bool atA = js.nodes.Contains(e.a);
                 float lo = atA ? 0f : e.length - kv.Value, hi = atA ? kv.Value : e.length;
+                if (SpOneLinesOn && trims.control != null) { float old7 = trims.control.TrimAt(e, atA ? e.a : e.b); if (old7 >= kv.Value) continue; if (atA) lo = old7; else hi = e.length - old7; }   // (PATCH-7) as far as the old ribbon showed them
                 var ms = MarksOf(e.index); if (ms == null) continue;
                 foreach (var mk in ms)
                 {
@@ -470,6 +471,23 @@ namespace PSXRacing.City
                     {
                         int k2 = -1; for (int k = kT; k <= maxOk[i] && k2 < 0; k++) if (hl[i][k].ok && hr[i][k].ok && Cl(k)) k2 = k;
                         if (k2 >= 0) { found = k2; SpRowToTrim++; }
+                    }
+                }
+                // (PATCH-7) never across a painted glyph (a crosswalk's bars, an arrow, ONLY - n1238's crosswalk came out in halves): out past it
+                if (SpShiftOn && found >= 0)
+                {
+                    var eG = map.edges[a.id]; bool atG = eG.a == NodeOf(eG); var msG = MarksOf(eG.index);
+                    for (int pass = 0; pass < 6 && msG != null; pass++)
+                    {
+                        float rowM = found * St, to = -1f;
+                        foreach (var mk in msG)
+                        {
+                            if (mk.style != MkGlyph) continue; float d0 = atG ? Mathf.Min(mk.s0, mk.s1) : eG.length - Mathf.Max(mk.s0, mk.s1), d1 = atG ? Mathf.Max(mk.s0, mk.s1) : eG.length - Mathf.Min(mk.s0, mk.s1);
+                            if (d0 - 0.25f < rowM && d1 + 0.25f > rowM) to = Mathf.Max(to, d1 + 0.3f);
+                        }
+                        if (to < 0f) break;
+                        int k7 = -1; for (int k = Mathf.CeilToInt(to / St); k <= maxOk[i] && k7 < 0; k++) if (hl[i][k].ok && hr[i][k].ok && Cl(k)) k7 = k;
+                        if (k7 < 0) break; found = k7;
                     }
                 }
                 rowK[i] = found;
@@ -1046,7 +1064,10 @@ namespace PSXRacing.City
                 foreach (var mk in ms)
                 {
                     if (mk.style != MkLS && mk.style != MkDW && mk.style != MkYS) continue;
-                    float s0 = Mathf.Max(lo, Mathf.Min(mk.s0, mk.s1)), s1 = Mathf.Min(hi, Mathf.Max(mk.s0, mk.s1));
+                    // (PATCH-7) a mark's span often runs to the node; the old ribbon showed it only to its own trim (n1238, n774: lane
+                    // lines drawn on through the crosswalk into the middle of the junction)
+                    float old7 = SpOneLinesOn && trims.control != null ? trims.control.TrimAt(e, atA ? e.a : e.b) : 0f; float lo7 = atA ? Mathf.Max(lo, old7) : lo, hi7 = atA ? hi : Mathf.Min(hi, e.length - old7);
+                    float s0 = Mathf.Max(lo7, Mathf.Min(mk.s0, mk.s1)), s1 = Mathf.Min(hi7, Mathf.Max(mk.s0, mk.s1));
                     if (s1 - s0 < 0.2f || mk.k < 0 || mk.k >= lay.kind.Length) continue;
                     byte lk = lay.kind[mk.k];
                     bool yellow = mk.style == MkYS || ((lk == LineModel.KYellow || lk == LineModel.KYellowDash) && mk.style == MkDW) || (mk.style == MkLS && (lk == LineModel.KYellow || lk == LineModel.KYellowDash));

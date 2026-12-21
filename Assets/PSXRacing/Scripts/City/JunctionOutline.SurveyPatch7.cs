@@ -176,7 +176,7 @@ namespace PSXRacing.City
             var drawn = new List<LineModel.LineAt>(12);
             for (int q = throughStrips.Count - 1; q >= from; q--)
             {
-                var st = throughStrips[q]; if (st.c.Count < 2) continue; bool drop = false;
+                var st = throughStrips[q]; if (st.c.Count < 2) continue; bool undrawn = false, drawnBy = false;   // (gone only where neither ribbon paints it)
                 // each end of the strip lies on one of the two arms' own sections: which line of it, and does the ribbon draw it?
                 foreach (var e in new[] { A, B })
                     foreach (var c in new[] { st.c[0], st.c[st.c.Count - 1] })
@@ -187,10 +187,10 @@ namespace PSXRacing.City
                         {
                             if (Mathf.Abs(l.lat - lat) > 0.12f || !SpIsEdgeLine(e, l.k)) continue;
                             if (!got) { got = true; SpRibbonLines(e, s, drawn); }
-                            bool keep = false; foreach (var dl in drawn) keep |= dl.k == l.k; drop |= !keep;
+                            bool keep = false; foreach (var dl in drawn) keep |= dl.k == l.k; if (keep) drawnBy = true; else undrawn = true;
                         }
                     }
-                if (drop) { st.c.Clear(); st.n.Clear(); st.v.Clear(); st.paint.Clear(); st.armA = st.armB = -1; throughPool.Push(st); throughStrips.RemoveAt(q); }
+                if (undrawn && !drawnBy) { st.c.Clear(); st.n.Clear(); st.v.Clear(); st.paint.Clear(); st.armA = st.armB = -1; throughPool.Push(st); throughStrips.RemoveAt(q); }
             }
         }
 
