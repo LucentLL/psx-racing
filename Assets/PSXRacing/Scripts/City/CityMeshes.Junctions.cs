@@ -676,6 +676,7 @@ namespace PSXRacing.City
         /// PSX_CITY_FANSURF=0 or no arm, the node's own age.</summary>
         public static Surface FanSurface(CityMap map, Trims t, int n)
         {
+            if (FanThruOn) return FanThroughSurface(map, t, n);   // (ROADS-2C) the through road's own surface (JunctionOutline.Rules.cs)
             int k = FanKey(t, n);
             if (FanSurfaceOn && t.fanMain != null && t.fanMain[k] >= 0)
             {

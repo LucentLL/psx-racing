@@ -249,6 +249,48 @@ namespace PSXRacing.City
             return fresh * 2 > arms.Count ? Surface.AsphaltNew : fresh * 2 < arms.Count ? Surface.AsphaltOld : ws;
         }
 
+        /// <summary>(ROADS-2C) THE OLD BUILDER'S FAN WEARS THE THROUGH ROAD'S OWN SURFACE (PSX_CITY_FANTHRU=1, baked;
+        /// independent of PSX_CITY_JOUTLINE): the fan's arms (a cluster's outside arms), the most opposite pair (one name
+        /// first, then the higher class), and exactly the surface that road's ribbon wears at its trim (SurfaceOf, as the
+        /// span's plain slab takes it): the through road runs across with no change; a side arm that differs in the map
+        /// meets the fan at its own mouth. No pair: the surface most arms wear (the widest arm's on a tie).
+        /// (PSX_CITY_FANSURF was taken: it is the older main-arm rule this replaces when on.)</summary>
+        public static bool FanThruOn = System.Environment.GetEnvironmentVariable("PSX_CITY_FANTHRU") == "1";
+        static readonly List<(CityMap.Edge e, int node)> ftArms = new List<(CityMap.Edge, int)>(12);
+        static Surface FanThroughSurface(CityMap map, Trims t, int n)
+        {
+            ftArms.Clear();
+            var cl = t.ClusterOfNode(n);
+            if (cl == null) { foreach (int ei in map.nodeEdges[n]) { var e = map.edges[ei]; if (e.a != e.b) ftArms.Add((e, n)); } }
+            else foreach (int m in cl.nodes) foreach (int ei in map.nodeEdges[m]) { var e = map.edges[ei]; if (e.a != e.b && !t.Internal(ei)) ftArms.Add((e, m)); }
+            if (ftArms.Count == 0) return IsFresh(map.nodes[n]) ? Surface.AsphaltNew : Surface.AsphaltOld;
+            int ia = -1, ib = -1; float best = float.MaxValue;
+            for (int i = 0; i < ftArms.Count; i++)
+                for (int j = i + 1; j < ftArms.Count; j++)
+                {
+                    var ei = ftArms[i].e; var ej = ftArms[j].e; if (ei.index == ej.index) continue;
+                    float d = Vector2.Dot(OutDir(ei, ftArms[i].node), OutDir(ej, ftArms[j].node)); if (d >= -0.866f) continue;
+                    bool same = RoadKey(ei.name).Length > 0 && RoadKey(ei.name) == RoadKey(ej.name);
+                    float sc = d - (same ? 1f : 0f) - 0.0001f * Mathf.Min(ArmRank(ei), ArmRank(ej));
+                    if (sc < best) { best = sc; ia = i; ib = j; }
+                }
+            if (ia >= 0)
+            {
+                var A = ftArms[ia]; var B = ftArms[ib];
+                var M = ArmRank(B.e) > ArmRank(A.e) ? B : A;
+                return SurfaceOf(M.e, ArmElevatedAtTrim(map, t, M.e, M.node));
+            }
+            int fresh = 0, cnt = 0; float wide = -1f; Surface ws = Surface.AsphaltOld;
+            foreach (var (e, node) in ftArms)
+            {
+                var s = SurfaceOf(e, ArmElevatedAtTrim(map, t, e, node)); cnt++;
+                if (s == Surface.AsphaltNew) fresh++;
+                if (e.width > wide) { wide = e.width; ws = s; }
+            }
+            if (ws != Surface.AsphaltNew && ws != Surface.AsphaltOld) return ws;
+            return fresh * 2 > cnt ? Surface.AsphaltNew : fresh * 2 < cnt ? Surface.AsphaltOld : ws;
+        }
+
         static bool JoPavedBeside(CityMap map, JunctionOutline.Result r, Vector2 origin)
         {
             var o = r.ringOuter; int m = o.Count;
