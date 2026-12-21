@@ -803,7 +803,7 @@ namespace PSXRacing.EditorTools
                 string jc = FcEnv("PSX_FC_JCHECK");
                 if (jc != null)
                 {
-                    var two = jc.Split('|'); var byId = places.ToDictionary(p => p.id);
+                    var two = jc.Split('|', ';'); var byId = places.ToDictionary(p => p.id);
                     Dictionary<string, float> F2(string path) { var d = new Dictionary<string, float>(); foreach (var ln in File.ReadAllLines(path).Skip(1)) { var c = ln.Split('\t'); if (c.Length > 18 && c[1] == "joint") d[c[0]] = float.Parse(c[18], inv); } return d; }
                     var fo = F2(two[0]); var fn = F2(two[1]); int nNew = 0, conc = 0, deck = 0, neither = 0; var sb = new StringBuilder();
                     foreach (var kv in fn)
