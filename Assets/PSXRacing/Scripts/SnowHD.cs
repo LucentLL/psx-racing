@@ -54,7 +54,7 @@ namespace PSXRacing
         static readonly Dictionary<Material, Material> back = new Dictionary<Material, Material>();
         static readonly HashSet<Material> roofs = new HashSet<Material>();
         /// <summary>The ploughed edge's grime on the snow (a stage's RoadEdge strip).</summary>
-        public static Color PloughTint = new Color(0.82f, 0.80f, 0.78f);
+        public static Color PloughTint = new Color(0.94f, 0.93f, 0.92f);
         /// <summary>(snow 12-21) the roofs' load: x the load, y..z the facing band (N.y), w the snow's albedo.</summary>
         public static Vector4 RoofSnow = new Vector4(0.95f, 0.30f, 0.70f, 0.92f);
         /// <summary>Charlotte's roof materials (CityWorld.MatFor marks them): they carry snow in the snow dress.</summary>
@@ -127,7 +127,7 @@ namespace PSXRacing
             if (m.name.Contains("RoadEdge"))
             {
                 hd.color = new Color(m.color.r * PloughTint.r, m.color.g * PloughTint.g, m.color.b * PloughTint.b, m.color.a);
-                if (hd.IsKeywordEnabled("PSX_GROUNDBLEND")) hd.SetVector("_BlendParams", new Vector4(PatchRepeat, 4f, 0.25f, 1f));
+                if (hd.IsKeywordEnabled("PSX_GROUNDBLEND")) hd.SetVector("_BlendParams", new Vector4(PatchRepeat, 4f, 0.35f, 1f));
             }
             PSXTexDecode.Stamp(hd);
             TerrainDetail.Stamp(hd);

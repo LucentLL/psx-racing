@@ -639,6 +639,10 @@ Shader "PSX/Lit"
             float _RockTop;
             float _GroundTri;
             float _SnowWorld;
+            // (snow 12-21) SnowHD's relief in flat light (PSX_HD) and its broad drifts (every tier)
+            #define SNOW_CAVITY  3.0
+            #define SNOW_SKYTILT 0.45
+            #define SNOW_MACRO   0.10
             // the lattice folded into a 512-cell period first (seamless, the
             // fold is on the integer corners): the sine hash loses its digits
             // on a coordinate in the thousands
@@ -2751,6 +2755,10 @@ Shader "PSX/Lit"
                 #define PSX_NIGHT_MASK(u) tex2Dgrad(_NightMask, u, fdx, fdy)
             #else
                 fixed4 tex = PSXMainTex(_MainTex, uv) * _Color;
+                // (snow 12-21, round 2) SnowHD: broad drifts and wind-packed hollows, two octaves of world noise
+                // at 9 m and 31 m (+-SNOW_MACRO), so a field of snow is never one flat value nor a repeat at distance
+                if (_SnowWorld > 0.0)
+                    tex.rgb *= 1.0 + SNOW_MACRO * ((PSXBlendNoise(i.wpos.xz / 9.0) - 0.5) + 0.8 * (PSXBlendNoise(i.wpos.xz / 31.0 + 7.1) - 0.5));
                 // (tunnel2b) THE GROUND ON A STEEP FACE: the side planes where the surface faces sideways (weights
                 // |n|^8, so a facet under ~23 deg is the top plane alone - the uv it always had)
                 if (_GroundTri > 0.0)
@@ -3399,6 +3407,10 @@ Shader "PSX/Lit"
                     float2 rUV = float2(hdUV.y, -hdUV.x) * 0.43 + float2(0.31, 0.57);
                     float3 n2 = UnpackNormal(PSX_RB_GRAD(_HDNormal, rUV, float2(hdDx.y, -hdDx.x) * 0.43, float2(hdDy.y, -hdDy.x) * 0.43));
                     hdNT = normalize(float3(hdNT.xy * 0.75 + float2(-n2.y, n2.x) * 0.6, hdNT.z));
+                    // (snow 12-21, round 2) THE RELIEF IN FLAT LIGHT: under an overcast sky after a snowfall the sun
+                    // term is weak and the first frames read as flat white paint; real snow shows its crust by the
+                    // sky's light - the pits darker (cavity), the faces toward the brighter sky a little lighter
+                    tex.rgb *= saturate(1.0 - SNOW_CAVITY * (1.0 - hdNT.z) + SNOW_SKYTILT * dot(hdNT.xy, float2(0.55, 0.45)));
                 }
                 // road paint: thermoplastic fills the aggregate - flatter,
                 // smoother, no cavities (rbPaint 0 off the road base)
