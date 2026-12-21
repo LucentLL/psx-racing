@@ -401,8 +401,9 @@ namespace PSXRacing.City
         //  SMALL BRICK BUILDINGS (the facade atlas's big-city photo brick)
         // =====================================================================
         public static int Sb2BrickWalls;
-        static bool Sb2PhotoBrick(int look) => look == LookBrick || look == LookRedSash || look == LookMottled || look == LookTenement
-                                             || look == LookDecoBrick || look == LookLoft || look == LookTanBrick;
+        // (round 3: only the tenement-photo columns - fire escapes, window units; the mill lofts, deco brick and the
+        // tan school brick keep the atlas: their big windows are right for what they are)
+        static bool Sb2PhotoBrick(int look) => look == LookBrick || look == LookRedSash || look == LookMottled || look == LookTenement;
 
         /// <summary>A wall of a building of three storeys or fewer that the atlas would dress in one of its
         /// photographed brick columns (fire escapes, window units: a big city's walls): drawn instead in the
@@ -416,7 +417,7 @@ namespace PSXRacing.City
             if (top - facBase > 13f) return false;
             float W = Vector2.Distance(a, c);
             if (W < 0.05f || y1 <= y0 + 0.02f) return true;
-            bool old = facLook == LookTenement || facLook == LookLoft || facLook == LookDecoBrick || facLook == LookRedSash;
+            bool old = facLook == LookTenement || facLook == LookRedSash;
             int kind = old ? HmOld : HmNew;
             uint h = FacadeHash((a + c) * 0.5f);
             var pal = old ? HmOldTints : HmNewTints;
@@ -433,11 +434,11 @@ namespace PSXRacing.City
             for (int s = 0; bays > 0 && s < 4; s++)
             {
                 float f0 = facBase + s * pitch;
-                float ws = f0 + 0.9f, we = Mathf.Min(f0 + pitch - 0.55f, ws + 1.7f);
+                float ws = f0 + 0.85f, we = Mathf.Min(f0 + pitch - 0.45f, ws + 2.0f);
                 if (we > y1 - 0.4f) break;
                 if (ws < y0 + 0.3f) continue;   // the ground band / shopfront below took this storey
                 if (ws > y + 0.005f) HmPlain(tm, kind, a, c, y, ws, n, facBase, 0f);
-                float bw = W / bays, hw = Mathf.Min(0.6f, bw * 0.22f), x = 0f;
+                float bw = W / bays, hw = Mathf.Min(0.75f, bw * 0.25f), x = 0f;
                 for (int i = 0; i < bays; i++)
                 {
                     float xm = bw * (i + 0.5f), x0 = xm - hw, x1 = xm + hw;

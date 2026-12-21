@@ -58,9 +58,14 @@ def siding(h=512, w=N):
     lp = h / laps
     y = np.arange(h)[:, None].astype(np.float64)
     t = (y % lp) / lp                      # 0 at a lap's top (under the lap above) .. 1 at its butt edge
-    # a lap leans out toward its butt: lit more at the bottom; a shadow line under the lap above
-    shade = 0.80 + 0.20 * t
-    shade = np.where(t < 0.16, 0.42 + 2.4 * t, shade)          # the shadow cast by the butt above
+    # "double 4" vinyl: each 0.2 m panel has two 0.1 m laps; the panel's own butt casts the deep shadow,
+    # the groove between its two laps a light one (round 3: one deep line every 0.1 m made moire bands
+    # on walls 20-40 m away, the sampler being the game's)
+    panel = (np.floor(y / lp) % 2) == 0
+    shade = 0.84 + 0.16 * t
+    deep = np.where(t < 0.16, 0.50 + 2.1 * t, shade)
+    light = np.where(t < 0.10, 0.80 + 0.4 * t, shade)
+    shade = np.where(panel, deep, light)
     shade = np.where(t > 0.93, shade * 1.04, shade)              # the butt edge catches the light
     # fine embossed grain along U (wraps), a little per lap
     grain = periodic_noise(h, w, 256, laps * 4, 7) - 0.5
