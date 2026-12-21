@@ -131,6 +131,7 @@ namespace PSXRacing.City
                 Fresh();
                 foreach (var b in lost) { got.Remove(b); string k = JoKind(map, b.ownerNode); JoFall(k + ": a corner walk the outline's ring does not carry"); if (k == "T") JoTakenT--; else JoTakenX--; }
             }
+            if (JoLogOn) foreach (var b in got) Debug.Log($"[JOutline] built n{b.ownerNode} {JoKind(map, b.ownerNode)}");
             // STOP LINES AND CROSSWALKS: they stay the rule's (CitySignals, on the control trims); each must stand on its
             // approach's ribbon, beyond the outline's row (counted; any on the fill is a fault)
             JoStops = JoStopsInside = JoWalks = JoWalksInside = 0;
