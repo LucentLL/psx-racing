@@ -5072,6 +5072,9 @@ namespace PSXRacing.EditorTools
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             go.AddComponent<MeshRenderer>().sharedMaterial = mat;
             go.isStatic = true;
+            // (water-1221) the sea's surface for the shared water physics: flat, everywhere in its bounds (the land
+            // stands up through it). WaterBodies also adopts a "Sea" built before this.
+            go.AddComponent<WaterSurface>().SetFlat(go.GetComponent<MeshRenderer>().bounds, 8f);
             // NO COLLIDER, deliberately. A car that goes over the parapet
             // should end up in the sound, and StuckRecovery is what brings it
             // back; a collider here would let it drive on the water instead.

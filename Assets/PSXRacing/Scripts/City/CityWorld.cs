@@ -1800,9 +1800,15 @@ namespace PSXRacing.City
             if (tm.water != null)
             {
                 var g = Child(root, "Water", 0);
+                // (water-1221, LAB "cityflow") the creeks and rivers given depth and flow (no bake: from the mesh's own uv)
+                if (WaterBodies.CityFlow && WaterLook.On && Application.isPlaying && tm.water.isReadable) WaterBodies.CityWaterContract(tm.water);   // (HD only: the classic water would foam every bank)
                 Render(g, tm.water, new[] { CityMeshes.Slot.Water }, matFor);
                 SunShadows.Exclude(g);
                 meshes.Add(tm.water);
+                // (water-1221) the same water physics as the stages: the tile's water as a surface grid (2 m cells; the
+                // creeks are 3-8 m wide), from the mesh it draws (kept readable)
+                if (Application.isPlaying && tm.water.isReadable)   // (always: under 1 ms a tile, and the LAB row can switch live)
+                    g.AddComponent<WaterSurface>().Build(tm.water, g.transform.localToWorldMatrix, 2f);
             }
             if (tm.banks != null)
             {
