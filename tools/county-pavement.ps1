@@ -5,6 +5,9 @@
 #   -WalkPlan (the bake): writes <Baked>\charlotte_walkplan.bytes with tools\city\walk_plan.py from county_walks.bytes
 #             (made once from the local GeoPackage by tools\city\county_pavement.py --walks-only), copies it into
 #             <Dest>\Assets\PSXRacing\Resources\ and REMOVES county_walks.bytes / county_pavement.bytes (+ .meta) there.
+#   -LanePlan (lanes-1221, with or without -WalkPlan): writes <Baked>\charlotte_laneplan.bytes with tools\city\lane_plan.py
+#             from county_walks.bytes and the map (the game's lane decisions per edge: lanes, centre, kerb line; no county
+#             geometry) and copies it into Resources; read only with PSX_CITY_SURVEYLANES=1.
 #   -County   (editor tools only: JOUTLINE / SURVEYWIDTH experiments): also copies the county's own two files. Never for
 #             a bake or a player build.
 # Credit: Mecklenburg County GIS. Never query the county's live map services.
@@ -14,12 +17,12 @@ param(
     [string]$Gpkg = "C:\Users\mcgee\PSXWork\county_pavement_2026-11-27\Impervious_RightOfWay.gpkg",
     [string]$Baked = "C:\Users\mcgee\PSXWork\county_pavement_2026-11-27\baked",
     [string]$Places = "",
-    [switch]$WalkPlan, [switch]$County, [switch]$Force
+    [switch]$WalkPlan, [switch]$LanePlan, [switch]$County, [switch]$Force
 )
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 if (-not (Test-Path "$Dest\Assets\PSXRacing")) { Write-Host "FAILED no Unity project at $Dest"; exit 1 }
-if (-not $WalkPlan -and -not $County) { Write-Host "FAILED say -WalkPlan (the bake) or -County (editor tools)"; exit 1 }
+if (-not $WalkPlan -and -not $LanePlan -and -not $County) { Write-Host "FAILED say -WalkPlan / -LanePlan (the bake) or -County (editor tools)"; exit 1 }
 $res = "$Dest\Assets\PSXRacing\Resources"
 New-Item -ItemType Directory -Force $res | Out-Null
 $map = "$repo\Assets\PSXRacing\Resources\charlotte_city.bytes"
