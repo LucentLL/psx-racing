@@ -27,6 +27,8 @@ namespace PSXRacing
         public Color[] oldColor, newColor;
         public Vector4[] oldBlendParams, newBlendParams;
         public bool[] oldBlend, newBlend, oldHD;
+        /// <summary>(round 3) NEW lays the lawn in world space from above (PSX/Lit _GroundWorldUV, 1/repeat m); OLD 0 (mesh UVs).</summary>
+        public float newWorldUV;
 
         static CityLawnSet set;
         static bool tried;
@@ -69,6 +71,7 @@ namespace PSXRacing
                 m.color = n ? s.newColor[i] : s.oldColor[i];
                 if (m.HasProperty("_BlendTex")) m.SetTexture("_BlendTex", n ? s.newBlendTex[i] : s.oldBlendTex[i]);
                 if (m.HasProperty("_BlendParams")) m.SetVector("_BlendParams", n ? s.newBlendParams[i] : s.oldBlendParams[i]);
+                if (m.HasProperty("_GroundWorldUV")) m.SetFloat("_GroundWorldUV", n ? s.newWorldUV : 0f);
                 if (n ? s.newBlend[i] : s.oldBlend[i]) m.EnableKeyword("PSX_GROUNDBLEND"); else m.DisableKeyword("PSX_GROUNDBLEND");
                 if (m.HasProperty("_HDNormal")) m.SetTexture("_HDNormal", n ? null : s.oldHDNormal[i]);
                 if (!n && s.oldHD[i]) m.EnableKeyword("PSX_HD"); else m.DisableKeyword("PSX_HD");

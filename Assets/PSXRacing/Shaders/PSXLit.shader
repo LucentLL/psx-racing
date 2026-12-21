@@ -199,6 +199,8 @@ Shader "PSX/Lit"
         // the surface faces, at this many repeats a metre; the top plane is exactly a stage ground mesh's own uv, so
         // flat ground is unchanged and a steep face is no longer the top plane's streak. 0 (default): the mesh uv.
         [HideInInspector] _GroundTri ("Ground triplanar (1/tile)", Float) = 0
+        // (grass-1221) the main texture laid in world space from above (1/repeat m): a lawn whose mesh UVs are stretched
+        [HideInInspector] _GroundWorldUV ("Ground world uv (1/repeat)", Float) = 0
         _Emission ("Emission", Range(0,1)) = 0
         // 1 = full PS1 affine texture warping, 0 = perspective correct.
         //
@@ -635,6 +637,7 @@ Shader "PSX/Lit"
             float4 _RockParams;
             float _RockTop;
             float _GroundTri;
+            float _GroundWorldUV;
             // the lattice folded into a 512-cell period first (seamless, the
             // fold is on the integer corners): the sine hash loses its digits
             // on a coordinate in the thousands
@@ -2741,7 +2744,17 @@ Shader "PSX/Lit"
                 float facAO = lerp(1.0, aoFoot * aoCorner, fstOn);
                 #define PSX_NIGHT_MASK(u) tex2Dgrad(_NightMask, u, fdx, fdy)
             #else
-                fixed4 tex = PSXMainTex(_MainTex, uv) * _Color;
+                fixed4 tex;
+                // (grass-1221) THE LAWN IN WORLD SPACE: the city ground's mesh UVs run stretched in strips (a yard between
+                // walk and house); from above at its own repeat the lawn is the same size everywhere
+                [branch] if (_GroundWorldUV > 0.0)
+                {
+                    float gw = _GroundWorldUV;
+                    tex = tex2Dgrad(_MainTex, i.wpos.xz * gw, dWx.xz * gw, dWy.xz * gw);
+                    tex.rgb = PSXTexDecode(tex.rgb, _MainTexRaw);
+                    tex *= _Color;
+                }
+                else tex = PSXMainTex(_MainTex, uv) * _Color;
                 // (tunnel2b) THE GROUND ON A STEEP FACE: the side planes where the surface faces sideways (weights
                 // |n|^8, so a facet under ~23 deg is the top plane alone - the uv it always had)
                 if (_GroundTri > 0.0)

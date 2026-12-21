@@ -66,6 +66,9 @@ namespace PSXRacing.EditorTools
         internal static bool CityLawnHDOn => System.Environment.GetEnvironmentVariable("PSX_CITY_LAWNHD_BUILD") != "0";
         /// <summary>The lawn's repeat (m) and the patch layer's (an unrelated length, so the two grids never meet).</summary>
         static float LawnRepeatM => EnvFG("PSX_CITY_LAWN_M", 3.25f);
+        /// <summary>(round 3) the lawn laid in world space from above (PSX/Lit _GroundWorldUV): the ground meshes' UVs run
+        /// stretched in strips. PSX_CITY_LAWN_WORLDUV=0: the mesh UVs.</summary>
+        static bool LawnWorldUV => System.Environment.GetEnvironmentVariable("PSX_CITY_LAWN_WORLDUV") != "0";
         static float LawnPatchRepeatM => EnvFG("PSX_CITY_LAWN_PATCH_M", 6.7f);
         /// <summary>Linear mean of the ENHANCED city grass over the pack sheet's, per channel (scratch measure 12-21:
         /// 0.108 / 0.144 / 0.050 against 0.083 / 0.108 / 0.035): the colour scale that keeps each dress's tint.</summary>
@@ -100,6 +103,7 @@ namespace PSXRacing.EditorTools
             s.oldBlendParams = new Vector4[c]; s.newBlendParams = new Vector4[c];
             s.oldBlend = new bool[c]; s.newBlend = new bool[c]; s.oldHD = new bool[c];
             float scale = 24f / Mathf.Max(0.5f, LawnRepeatM);
+            s.newWorldUV = LawnWorldUV ? 1f / Mathf.Max(0.5f, LawnRepeatM) : 0f;
             var had = AssetDatabase.LoadAssetAtPath<CityLawnSet>(LawnSetPath);
             for (int i = 0; i < c; i++)
             {
@@ -133,6 +137,7 @@ namespace PSXRacing.EditorTools
                 m.EnableKeyword("PSX_GROUNDBLEND");
                 if (m.HasProperty("_HDNormal")) m.SetTexture("_HDNormal", null);
                 m.DisableKeyword("PSX_HD");
+                if (m.HasProperty("_GroundWorldUV")) m.SetFloat("_GroundWorldUV", s.newWorldUV);
                 EditorUtility.SetDirty(m);
             }
             if (had != null) AssetDatabase.DeleteAsset(LawnSetPath);
@@ -155,7 +160,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>(the shots) A copy of a city grass material as CityLawnHD builds it, at a given repeat and patch repeat.</summary>
-        internal static Material LawnCopy(Material src, float repeatM, float patchM)
+        internal static Material LawnCopy(Material src, float repeatM, float patchM, bool worldUV = false)
         {
             var big = AssetDatabase.LoadAssetAtPath<Texture2D>(OEGrassVerge);
             if (big == null) return null;
@@ -168,6 +173,7 @@ namespace PSXRacing.EditorTools
             if (patchM > 0f) m.EnableKeyword("PSX_GROUNDBLEND"); else m.DisableKeyword("PSX_GROUNDBLEND");
             if (m.HasProperty("_HDNormal")) m.SetTexture("_HDNormal", null);
             m.DisableKeyword("PSX_HD");
+            if (m.HasProperty("_GroundWorldUV")) m.SetFloat("_GroundWorldUV", worldUV ? 1f / repeatM : 0f);
             PSXTexDecode.Stamp(m);
             return m;
         }

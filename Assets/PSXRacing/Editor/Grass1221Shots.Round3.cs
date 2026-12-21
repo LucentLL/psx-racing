@@ -57,26 +57,28 @@ namespace PSXRacing.EditorTools
             int aniso0 = big.anisoLevel; var filt0 = big.filterMode;
             g21log.Append($"sheet: {big.width} px, {big.format}, filter {filt0}, aniso {aniso0}, mips {big.mipmapCount}; runtime memory {UnityEngine.Profiling.Profiler.GetRuntimeMemorySizeLong(big) / 1048576.0:0.0} MB\n");
             var copies = new Dictionary<string, Material>();
+            string cur = "old";
             Material Mode(Material src, string mode)
             {
                 if (mode == "old") return src;
-                string k = src.name + "|lawn";
-                if (!copies.TryGetValue(k, out var m)) copies[k] = m = PSXRacingBuilder.LawnCopy(src, 3.25f, 6.7f);
+                bool wuv = cur == "world";
+                string k = src.name + "|lawn" + (wuv ? "w" : "");
+                if (!copies.TryGetValue(k, out var m)) copies[k] = m = PSXRacingBuilder.LawnCopy(src, 3.25f, 6.7f, wuv);
                 return m ?? src;
             }
             void Sheet(string mode)
             {
-                bool sharp = mode == "sharp";
+                bool sharp = mode == "sharp" || mode == "world";
                 big.anisoLevel = sharp ? 16 : aniso0; big.filterMode = sharp ? FilterMode.Trilinear : filt0;
             }
             void Shot(string tag, Vector3 eye, Quaternion rot, float fov, string mode, bool medNew = false)
             {
-                Sheet(mode);
-                G21CityShot(cam, world, mt, dressing, globals, sun, eye, rot, fov, tag, mode == "sharp" ? "new" : mode, Mode, medNew);
+                Sheet(mode); cur = mode;
+                G21CityShot(cam, world, mt, dressing, globals, sun, eye, rot, fov, tag, mode == "old" ? "old" : "new", Mode, medNew);
                 // (G21CityShot names by its mode: "new" here; rename the sharp file)
-                if (mode == "sharp")
+                if (mode != "old" && mode != "new")
                 {
-                    string a = Path.Combine(g21root, "Screenshots", "grass1221", "city_" + tag + "_new.jpg"), b = Path.Combine(g21root, "Screenshots", "grass1221", "city_" + tag + "_sharp.jpg");
+                    string a = Path.Combine(g21root, "Screenshots", "grass1221", "city_" + tag + "_new.jpg"), b = Path.Combine(g21root, "Screenshots", "grass1221", "city_" + tag + "_" + mode + ".jpg");
                     if (File.Exists(b)) File.Delete(b);
                     if (File.Exists(a)) File.Move(a, b);
                 }
@@ -101,7 +103,7 @@ namespace PSXRacing.EditorTools
                 G21Marker(foot, fwd);
                 var look = foot + Vector3.up * 0.3f;
                 var low = c + right * (half + 0.4f) + fwd * 1.5f; low.y = G21Ground(low) + 0.5f;
-                foreach (string mode in new[] { "old", "new", "sharp" })
+                foreach (string mode in new[] { "old", "sharp", "world" })
                 {
                     Shot(tag + "_eye", eye, Quaternion.LookRotation(look - eye), 55f, mode);
                     Shot(tag + "_low50cm", low, Quaternion.LookRotation(foot + Vector3.up * 0.1f - low), 60f, mode);
@@ -111,11 +113,18 @@ namespace PSXRacing.EditorTools
             // 2) MEDIANS WITH GRASS CARDS, found by data: the first places along these roads whose MedianPlants hold fescue /
             // switchgrass cards (atlas cells 0, 1)
             int found = 0;
-            foreach (var (road, lat, lon) in new[] { ("Harris", 35.3060, -80.7600), ("Independence", 35.1950, -80.7700), ("Johnston", 35.0900, -80.8700),
-                                                     ("Providence", 35.1300, -80.8000), ("Tryon", 35.2700, -80.7700), ("Albemarle", 35.2050, -80.7300), ("Brookshire", 35.2900, -80.9000) })
+            // candidates: divided roads by name, a few edges spread along each (the map's own edges, not guessed coordinates)
+            var cands = new List<(string road, CityMap.Edge e, float s)>();
+            foreach (var road in new[] { "Harris", "Independence", "Johnston", "Providence", "Tryon", "Albemarle", "Brookshire", "Fairview", "Rea Road", "Sardis" })
+            {
+                var es = new List<CityMap.Edge>();
+                foreach (var ed in map.edges) if (ed.name != null && ed.cls >= 2 && ed.length > 60f && ed.name.IndexOf(road, System.StringComparison.OrdinalIgnoreCase) >= 0 && CityMeshes.IslandMedianSide(map, ed)) es.Add(ed);
+                g21log.Append($"  median candidates {road}: {es.Count} edges with an island median\n");
+                for (int q = 0; q < es.Count && q < 40; q += Mathf.Max(1, es.Count / 4)) cands.Add((road, es[q], es[q].length * 0.5f));
+            }
+            foreach (var (road, em, sm) in cands)
             {
                 if (found >= 2) break;
-                if (!Snap(map, LL(lat, lon), road, out var em, out var sm, out bool named) || !named) { g21log.Append($"  median {road}: no road\n"); continue; }
                 var (c, fwd, right, half) = At(em, sm);
                 world.EnsureRing(c, 2); if (mt != null) { CityMeshTrees.VergeMedians = false; mt.Flush(); }
                 Vector3 best = Vector3.zero; float bd = 1e9f;
@@ -146,7 +155,7 @@ namespace PSXRacing.EditorTools
                 var rot = Quaternion.LookRotation(best + Vector3.up * 0.4f - eye);
                 string tag = "median_" + road.ToLower();
                 g21log.Append($"  {tag}: {em.name}, grass card at {best} ({Mathf.Sqrt(bd):0} m from the snap), eye on {map.edges[ei].name}\n");
-                foreach (string mode in new[] { "old", "sharp" })
+                foreach (string mode in new[] { "old", "world" })
                 {
                     Shot(tag, eye, rot, 55f, mode, mode != "old");
                     g21log.Append($"    {mode}: his grass plants {(mt != null ? mt.VergePlants : 0)}\n");
@@ -168,7 +177,7 @@ namespace PSXRacing.EditorTools
                 {
                     var eye = c + right * side * Mathf.Max(0f, half - 1.8f); eye.y = G21Ground(eye) + 1.15f;
                     var d35 = Quaternion.AngleAxis(side * 35f, Vector3.up) * fwd; var d15 = Quaternion.AngleAxis(side * 15f, Vector3.up) * fwd;
-                    foreach (string mode in new[] { "old", "sharp" })
+                    foreach (string mode in new[] { "old", "world" })
                     {
                         Shot(tag + (side > 0 ? "_R35" : "_L35"), eye, Quaternion.LookRotation(d35 + Vector3.down * 0.06f), 55f, mode);
                         Shot(tag + (side > 0 ? "_R15far" : "_L15far"), eye, Quaternion.LookRotation(d15 + Vector3.down * 0.02f), 40f, mode);
@@ -184,9 +193,9 @@ namespace PSXRacing.EditorTools
                 var eye = c + right * Mathf.Max(0f, half - 1.8f); eye.y = G21Ground(eye) + 1.15f;
                 var rot = Quaternion.LookRotation(Quaternion.AngleAxis(14f, Vector3.up) * fwd + Vector3.up * 0.03f);
                 var res = new List<string>();
-                foreach (string mode in new[] { "old", "sharp", "old", "sharp", "old", "sharp" })
+                foreach (string mode in new[] { "old", "world", "old", "world", "old", "world" })
                 {
-                    Sheet(mode); g21orig.Clear(); G21Swap(world, mode == "old" ? "old" : "new", Mode);
+                    Sheet(mode); cur = mode; g21orig.Clear(); G21Swap(world, mode == "old" ? "old" : "new", Mode);
                     cam.transform.SetPositionAndRotation(eye, rot); cam.fieldOfView = 55f;
                     res.Add($"{mode} {G21Time(cam, () => { if (mt != null) mt.Forest.DrawNow(cam); }, 30):0.00}");
                     G21Swap(world, "old", Mode);
