@@ -304,33 +304,62 @@ namespace PSXRacing.City
         public static System.Func<int, TruthRings> JoTruthSource = JoTruthFile;
         public static int JoTruthUsed; public static readonly SortedDictionary<string, int> JoTruthRefused = new SortedDictionary<string, int>(System.StringComparer.Ordinal);
         static Dictionary<int, TruthRings> joTruth; static bool joTruthLoaded;
-        /// <summary>The staged file (not committed): PSX_CITY_TRUTH, else &lt;project&gt;/CityTruth/junction_rings.tsv.
-        /// Assumed format (TRUTH-1220's FORMAT.md was not there when this was written), one ring a line, tab separated:
-        /// P &lt;node&gt; &lt;quality&gt; x z x z ... (the edge of pavement) | H &lt;node&gt; x z ... (a hole) | W &lt;node&gt; x z ... (a
-        /// sidewalk). '#' starts a comment.</summary>
+        /// <summary>The surveyed rings: TRUTH-1220's county_pavement.bytes ("PCPV" version 1, little-endian; FORMAT.md in
+        /// its round's scratch): Resources "county_pavement" (staged by tools\county-pavement.ps1, gitignored, never
+        /// committed), else the file PSX_CITY_TRUTH names. Per junction: the pavement polygon that holds the node (ring 0 its
+        /// edge of pavement, the rest grass holes), the sidewalks, quality 0 = usable. Missing: every junction keeps the
+        /// rule's ring. Credit Mecklenburg County GIS.</summary>
         static TruthRings JoTruthFile(int n)
         {
             if (!joTruthLoaded)
             {
                 joTruthLoaded = true;
-                string path = System.Environment.GetEnvironmentVariable("PSX_CITY_TRUTH");
-                if (string.IsNullOrEmpty(path)) path = System.IO.Path.Combine(Application.dataPath, "..", "CityTruth", "junction_rings.tsv");
-                if (System.IO.File.Exists(path))
+                byte[] data = null; string from = null;
+                var ta = Resources.Load<TextAsset>("county_pavement");
+                if (ta != null) { data = ta.bytes; from = "Resources/county_pavement"; }
+                else
                 {
-                    joTruth = new Dictionary<int, TruthRings>(); var inv = System.Globalization.CultureInfo.InvariantCulture;
-                    foreach (var ln in System.IO.File.ReadAllLines(path))
-                    {
-                        if (ln.Length < 3 || ln[0] == '#') continue;
-                        var c = ln.Split(new[] { '\t', ' ' }, System.StringSplitOptions.RemoveEmptyEntries);
-                        if (c.Length < 3 || !int.TryParse(c[1], out int node)) continue;
-                        if (!joTruth.TryGetValue(node, out var t)) joTruth[node] = t = new TruthRings();
-                        int k0 = c[0] == "P" ? 3 : 2; var pts = new List<Vector2>();
-                        for (int k = k0; k + 1 < c.Length; k += 2) pts.Add(new Vector2(float.Parse(c[k], inv), float.Parse(c[k + 1], inv)));
-                        if (c[0] == "P") { t.pave = pts; t.quality = float.Parse(c[2], inv); }
-                        else if (c[0] == "H") t.holes.Add(pts); else if (c[0] == "W") t.walks.Add(pts);
-                    }
-                    Debug.Log($"[JOutline] surveyed rings: {joTruth.Count} junctions from {path}");
+                    string path = System.Environment.GetEnvironmentVariable("PSX_CITY_TRUTH");
+                    if (!string.IsNullOrEmpty(path) && System.IO.File.Exists(path)) { data = System.IO.File.ReadAllBytes(path); from = path; }
                 }
+                if (data != null)
+                    try
+                    {
+                        joTruth = new Dictionary<int, TruthRings>();
+                        using (var br = new System.IO.BinaryReader(new System.IO.MemoryStream(data)))
+                        {
+                            var magic = new string(br.ReadChars(4)); int ver = br.ReadInt32(); int count = br.ReadInt32();
+                            if (magic != "PCPV" || ver != 1) throw new System.Exception("not PCPV v1: " + magic + " " + ver);
+                            for (int j = 0; j < count; j++)
+                            {
+                                int node = br.ReadInt32(); var at = new Vector2(br.ReadSingle(), br.ReadSingle());
+                                br.ReadByte(); byte q = br.ReadByte(); br.ReadSingle();
+                                int nr = br.ReadByte(); for (int k = 0; k < nr; k++) { br.ReadSingle(); br.ReadSingle(); br.ReadSingle(); br.ReadSingle(); }
+                                var t = new TruthRings { quality = q == 0 ? 1f : 0f };
+                                for (int block = 0; block < 2; block++)
+                                {
+                                    int np = br.ReadUInt16();
+                                    for (int p = 0; p < np; p++)
+                                    {
+                                        int nrings = br.ReadUInt16(); var rings = new List<List<Vector2>>(nrings);
+                                        for (int r = 0; r < nrings; r++)
+                                        {
+                                            int npts = br.ReadUInt16(); var pts = new List<Vector2>(npts);
+                                            for (int k = 0; k < npts; k++) pts.Add(new Vector2(br.ReadSingle(), br.ReadSingle()));
+                                            rings.Add(pts);
+                                        }
+                                        if (rings.Count == 0) continue;
+                                        if (block == 1) { t.walks.Add(rings[0]); continue; }
+                                        if (t.pave == null && rings[0].Count >= 3 && JunctionOutline.InPoly(rings[0], at))
+                                        { t.pave = rings[0]; for (int r = 1; r < rings.Count; r++) t.holes.Add(rings[r]); }
+                                    }
+                                }
+                                joTruth[node] = t;
+                            }
+                        }
+                        Debug.Log($"[JOutline] surveyed rings: {joTruth.Count} junctions from {from}");
+                    }
+                    catch (System.Exception ex) { joTruth = null; Debug.LogWarning("[JOutline] surveyed rings unreadable (" + ex.Message + "): every junction keeps the rule's ring"); }
             }
             return joTruth != null && joTruth.TryGetValue(n, out var tr) ? tr : null;
         }
