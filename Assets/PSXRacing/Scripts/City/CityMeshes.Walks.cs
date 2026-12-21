@@ -2064,6 +2064,8 @@ namespace PSXRacing.City
         {
             var land = m + outw * 0.8f;
             if (ApronAt(map, land.x, land.y) || map.AnyFootprintNear(m, 1.5f)) return false;
+            // (DRIVES-1221) a surveyed lot's edge against the ground's own paving (a yard the land use paves) is a seam, not a kerb
+            if (map.lots[li].survey != 0 && PavedAt(map, land.x, land.y)) return false;
             lotCurbSegs.Clear();
             const float reach = 30f;
             map.EdgeSegsInRect(m - Vector2.one * reach, m + Vector2.one * reach, lotCurbSegs);

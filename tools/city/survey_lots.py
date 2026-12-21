@@ -138,9 +138,14 @@ def polys_of(g):
     return []
 
 
+# a part narrower than this no car uses (a campus walkway, a planting-strip seam): opened away (mitred, so lot corners stay square)
+OPEN_M = {KIND_COM: 1.25, KIND_DRV: 1.0}
+
+
 def clean(g, kind):
     if not g.is_valid:
         g = g.buffer(0)
+    g = g.buffer(-OPEN_M[kind], join_style="mitre").buffer(OPEN_M[kind], join_style="mitre")
     g = g.simplify(SIMPLIFY, preserve_topology=True)
     out = []
     for p in polys_of(g):

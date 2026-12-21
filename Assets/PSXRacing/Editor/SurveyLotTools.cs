@@ -114,6 +114,8 @@ namespace PSXRacing.EditorTools
             finally { UnityEngine.Object.DestroyImmediate(go); }
             File.WriteAllText(Path.Combine(dir, "sl_report_" + st + ".txt"), log.ToString());
             Debug.Log("[SL]\n" + log);
+            // one Unity run for the machine (NOTICE 12-21 11:00): PSX_SL_THEN_PLAY=1 goes on to the silent drive
+            if (code == 0 && Environment.GetEnvironmentVariable("PSX_SL_THEN_PLAY") == "1") { SurveyLotPlay.Run(); return; }
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 
