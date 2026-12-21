@@ -19,7 +19,9 @@ namespace PSXRacing.EditorTools
                 var map = CityMap.Get(); PSXRacingBuilder.EnsureCityTextures();
                 var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll();
                 var sw = System.Diagnostics.Stopwatch.StartNew();
-                string rep = CityMeshes.SpPaintAudit(map, world.NodeTrims);
+                bool clean = System.Environment.GetEnvironmentVariable("PSX_SPA_CLEAN") == "1";
+                string rep = clean ? CityMeshes.SpCleanTest(map, world.NodeTrims) : CityMeshes.SpPaintAudit(map, world.NodeTrims);
+                if (clean) File.WriteAllText(outPath + ".exclude", string.Join("\n", CityMeshes.SpPlanExclude));
                 File.WriteAllText(outPath, rep + $"(audit {sw.Elapsed.TotalSeconds:0.0} s; SURVEYPATCH {(CityMeshes.SurveyPatchOn ? "on" : "off")})\n");
                 Debug.Log("[SPAUDIT] " + rep.Split('\n')[0]);
             }

@@ -1053,7 +1053,7 @@ namespace PSXRacing.City
         /// FanFloorDeepM under, lowered at most FanFloorDeepDropM; between the
         /// inset and here the two grade from the edge band's values.</summary>
         const float FanFloorDeepAtM = 2f, FanFloorDeepM = 0.28f, FanFloorDeepDropM = 0.30f, BulbBenchM = 12f;
-        sealed class FanFloorRec { public Vector3[] tris; public Vector2[] ring; public float x0, z0, x1, z1; public bool bulb; public Vector2 bc, bdir; public float by, bg, bR; }
+        sealed class FanFloorRec { public Vector3[] tris; public Vector2[] ring; public float x0, z0, x1, z1; public bool bulb, survey; public Vector2 bc, bdir; public float by, bg, bR; }
         static readonly List<FanFloorRec> fanFloors = new List<FanFloorRec>(32);
         static readonly Dictionary<int, FanFloorRec> fanFloorCache = new Dictionary<int, FanFloorRec>(1024);
         static Trims fanFloorTrims;
@@ -1155,7 +1155,7 @@ namespace PSXRacing.City
                     if (rec == null)
                     {
                         var r = b.res; var o = b.origin;
-                        rec = new FanFloorRec { tris = new Vector3[r.tris.Count], ring = new Vector2[r.outline.Count], x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue };
+                        rec = new FanFloorRec { tris = new Vector3[r.tris.Count], ring = new Vector2[r.outline.Count], x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue, survey = b.survey };
                         for (int i = 0; i < r.tris.Count; i++)
                         {
                             var p = r.fillVerts[r.tris[i]]; var v = new Vector3(p.x + o.x, r.fillY[r.tris[i]], p.y + o.y);
@@ -1222,7 +1222,9 @@ namespace PSXRacing.City
                     // edge band as L7 left it
                     float deepT = Mathf.InverseLerp(inset, FanFloorDeepAtM, Mathf.Sqrt(dmin2));
                     float fy = w1 * a.y + w2 * b.y + w3 * c.y - Mathf.Lerp(FanFloorM, FanFloorDeepM, deepT);
-                    if (fy < y) y = Mathf.Max(fy, y0 - Mathf.Lerp(FanFloorMaxDropM, FanFloorDeepDropM, deepT));
+                    // (PATCH-6) a survey patch paves land the map left as ground (a gore, a median): a corner well inside it goes
+                    // under its surface however far (n3675, n5008: grass standing on the road); its edge band as before
+                    if (fy < y) y = Mathf.Max(fy, y0 - (f.survey && deepT >= 1f ? 50f : Mathf.Lerp(FanFloorMaxDropM, FanFloorDeepDropM, deepT)));
                     break;
                 }
             }

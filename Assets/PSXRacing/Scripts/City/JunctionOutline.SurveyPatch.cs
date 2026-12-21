@@ -851,7 +851,8 @@ namespace PSXRacing.City
                 }
             }
         }
-        public static int SpCarryCut;
+        public static int SpCarryCut, SpMarkLaneCut;
+        static bool SpMarkLaneHit(bool hit) { if (hit) SpMarkLaneCut++; return hit; }
         static void SpCarryLinesCore(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
         {
             if (!ThroughPaintOn || trims.control == null) return;
@@ -956,7 +957,7 @@ namespace PSXRacing.City
                         var p = e.PointAt(s) + lft * lat; var cq = new Vector2(p.x - origin.x, p.y - origin.z);
                         // (PATCH-5) never painted in another road's lane past its trim (n2365, n386: a lane-use line carried on its
                         // own lateral across the ramp's lane in the shared pavement)
-                        if (st.c.Count > 0) st.paint.Add((mk.style != MkDW || Mathf.Repeat(s - 0.125f - mk.s0, 3.6576f) < 0.9144f) && !(SpLaneOn && mk.style != MkDW && SpInLane(map, trims, js, e.index, -1, e.PointAt(Mathf.Lerp(s0, s1, (q - 0.5f) / steps)) + lft * lat)));
+                        if (st.c.Count > 0) st.paint.Add((mk.style != MkDW || Mathf.Repeat(s - 0.125f - mk.s0, 3.6576f) < 0.9144f) && !(SpLaneOn && mk.style != MkDW && SpMarkLaneHit(SpInLane(map, trims, js, e.index, -1, e.PointAt(Mathf.Lerp(s0, s1, (q - 0.5f) / steps)) + lft * lat))));
                         // (a dotted extension, MUTCD 3B.08, guides a turn ACROSS the other lanes: it keeps its dots - cut, its cycle broke: the census's e1 / e2)
                         st.c.Add(cq); st.n.Add(lft); st.v.Add(0f);
                         st.x0 = Mathf.Min(st.x0, cq.x - half); st.x1 = Mathf.Max(st.x1, cq.x + half); st.z0 = Mathf.Min(st.z0, cq.y - half); st.z1 = Mathf.Max(st.z1, cq.y + half);
@@ -1016,31 +1017,134 @@ namespace PSXRacing.City
             st.c.Clear(); st.c.AddRange(c); st.n.Clear(); st.n.AddRange(nn); st.v.Clear(); st.v.AddRange(v); st.paint.Clear(); st.paint.AddRange(p);
         }
         /// <summary>Does p lie on another arm's carriageway (within its ribbon's half width of its line, near the node)?</summary>
+        // ------------------------------------------------------------------ (PATCH-6) THE CLEAN SUBSET
+        /// <summary>Every survey patch judged: the paint audit (lane, cross, jut, a ribbon's line ending at the row) and
+        /// GROUND (the lattice's ground or paved ground standing above the patch's own surface anywhere in it, sampled every
+        /// 0.5 m), JOIN (a row corner's fill height more than 10 mm off the ribbon's there), COVER (the fill's triangles
+        /// cover the outline less its islands within 0.5 %). Failing owners go into SpPlanExclude. Returns the report.</summary>
+        static bool SpFillY(JunctionOutline.Result r, Vector2 p, out float y)
+        {
+            y = 0f;
+            for (int t = 0; t + 2 < r.tris.Count; t += 3)
+            {
+                int ia = r.tris[t], ib = r.tris[t + 1], ic = r.tris[t + 2];
+                var A = r.fillVerts[ia]; var B = r.fillVerts[ib]; var C = r.fillVerts[ic];
+                float det = (B.x - A.x) * (C.y - A.y) - (C.x - A.x) * (B.y - A.y); if (Mathf.Abs(det) < 1e-6f) continue;
+                float w1 = ((p.x - A.x) * (C.y - A.y) - (C.x - A.x) * (p.y - A.y)) / det, w2 = ((B.x - A.x) * (p.y - A.y) - (p.x - A.x) * (B.y - A.y)) / det;
+                if (w1 < -1e-4f || w2 < -1e-4f || w1 + w2 > 1.0001f) continue;
+                y = r.fillY[ia] + w1 * (r.fillY[ib] - r.fillY[ia]) + w2 * (r.fillY[ic] - r.fillY[ia]); return true;
+            }
+            return false;
+        }
+        public static string SpCleanTest(CityMap map, Trims world)
+        {
+            SpPlanExclude.Clear();
+            string audit = SpPaintAudit(map, world);
+            var sb = new System.Text.StringBuilder();
+            var kinds = new SortedDictionary<string, int[]>();   // kind: total, kept, ground, join, cover, paint
+            foreach (var js in JunctionSurfaces.All)
+            {
+                if (!js.survey || !js.Solved) continue;
+                string kd = SpKindOf(js.surveyKind); if (!kinds.TryGetValue(kd, out var kc)) kinds[kd] = kc = new int[6];
+                kc[0]++;
+                var r = js.res; var o = js.origin; var why = new System.Text.StringBuilder();
+                if (SpAuditFail.TryGetValue(js.ownerNode, out var pf)) { why.Append("paint(" + pf.Trim() + ") "); kc[5]++; }
+                // COVER
+                float aOut = Mathf.Abs(SpArea(r.outline)); foreach (var h in r.holes) aOut -= Mathf.Abs(SpArea(h));
+                float aTri = 0f;
+                for (int t = 0; t + 2 < r.tris.Count; t += 3)
+                {
+                    var A = r.fillVerts[r.tris[t]]; var B = r.fillVerts[r.tris[t + 1]]; var C = r.fillVerts[r.tris[t + 2]];
+                    aTri += 0.5f * Mathf.Abs((B.x - A.x) * (C.y - A.y) - (C.x - A.x) * (B.y - A.y));
+                }
+                if (aOut <= 0f || Mathf.Abs(aTri - aOut) > 0.005f * aOut + 0.05f) { why.Append($"cover({aTri:0.0}/{aOut:0.0} m2) "); kc[4]++; }
+                // JOIN
+                float worst = 0f;
+                for (int i = 0; i < r.arms.Count; i++)
+                    foreach (var rc in new[] { r.rowL[i], r.rowR[i] })
+                    {
+                        int bi = -1; float bd = 0.05f; for (int v = 0; v < r.fillVerts.Count; v++) { float dd = (r.fillVerts[v] - rc).magnitude; if (dd < bd) { bd = dd; bi = v; } }
+                        if (bi < 0) { worst = Mathf.Max(worst, 1f); continue; }
+                        worst = Mathf.Max(worst, Mathf.Abs(r.fillY[bi] - r.yL[i]));
+                    }
+                // ...and a car's step across each row on its lanes: the fill 0.25 m inside against the arm's own height 0.25 m out
+                for (int i = 0; i < r.arms.Count; i++)
+                {
+                    var a = r.arms[i]; float s = Mathf.Min(r.sR[i], r.sL[i]);
+                    var mid = 0.5f * (r.rowL[i] + r.rowR[i]); var across = r.rowL[i] - r.rowR[i]; float wd = across.magnitude; if (wd < 0.5f) continue;
+                    var outw = new Vector2(across.y, -across.x).normalized; if (Vector2.Dot(outw, mid) < 0f) outw = -outw;
+                    float gOut = r.grade[i] * 0.25f, yOut = 0.5f * (r.yL[i] + r.yR[i]) + gOut;   // (the row's own height and grade: a plan's arms carry no heights)
+                    foreach (float f in new[] { 0.25f, 0.5f, 0.75f })
+                    {
+                        var q = r.rowR[i] + across * f - outw * 0.25f;
+                        if (!SpFillY(r, q, out float yIn)) continue;
+                        // the step beyond the ribbon's own grade over 0.5 m
+                        float step = Mathf.Abs((yOut - yIn) - gOut);
+                        worst = Mathf.Max(worst, step);
+                    }
+                }
+                if (worst > 0.01f) { why.Append($"join({worst * 1000f:0} mm) "); kc[3]++; }
+                // GROUND
+                float lo = float.MaxValue; var mn = new Vector2(float.MaxValue, float.MaxValue); var mx = -mn;
+                foreach (var q in r.outline) { mn = Vector2.Min(mn, q); mx = Vector2.Max(mx, q); }
+                int above = 0; Vector2 at = default;
+                for (int t = 0; t + 2 < r.tris.Count && above == 0; t += 3)
+                {
+                    int ia = r.tris[t], ib = r.tris[t + 1], ic = r.tris[t + 2];
+                    var A = r.fillVerts[ia]; var B = r.fillVerts[ib]; var C = r.fillVerts[ic];
+                    var tmn = Vector2.Min(A, Vector2.Min(B, C)); var tmx = Vector2.Max(A, Vector2.Max(B, C));
+                    float det = (B.x - A.x) * (C.y - A.y) - (C.x - A.x) * (B.y - A.y); if (Mathf.Abs(det) < 1e-6f) continue;
+                    for (float x = Mathf.Ceil(tmn.x * 2f) / 2f; x <= tmx.x && above == 0; x += 0.5f)
+                        for (float z = Mathf.Ceil(tmn.y * 2f) / 2f; z <= tmx.y; z += 0.5f)
+                        {
+                            float w1 = ((x - A.x) * (C.y - A.y) - (C.x - A.x) * (z - A.y)) / det, w2 = ((B.x - A.x) * (z - A.y) - (x - A.x) * (B.y - A.y)) / det;
+                            if (w1 < 0f || w2 < 0f || w1 + w2 > 1f) continue;
+                            float y = r.fillY[ia] + w1 * (r.fillY[ib] - r.fillY[ia]) + w2 * (r.fillY[ic] - r.fillY[ia]);
+                            float gy = LatticeY(map, x + o.x, z + o.y);
+                            if (gy > y + 0.002f) { above++; at = new Vector2(x + o.x, z + o.y); break; }
+                        }
+                }
+                if (above > 0) { why.Append($"ground@{at.x:0.0},{at.y:0.0} "); kc[2]++; }
+                if (why.Length > 0) { SpPlanExclude.Add(js.ownerNode); sb.Append($"n{js.ownerNode}\t{kd}\t{why}\n"); }
+                else kc[1]++;
+            }
+            var head = new System.Text.StringBuilder("CLEAN SUBSET (kind: patches -> kept; failing ground / join / cover / paint)\n");
+            int tot = 0, kept = 0;
+            foreach (var kv in kinds) { head.Append($"  {kv.Key}: {kv.Value[0]} -> {kv.Value[1]}; ground {kv.Value[2]}, join {kv.Value[3]}, cover {kv.Value[4]}, paint {kv.Value[5]}\n"); tot += kv.Value[0]; kept += kv.Value[1]; }
+            head.Insert(0, $"CLEAN SUBSET: {kept} of {tot} patches kept\n");
+            return head + audit.Split('\n')[0] + "\n" + sb;
+        }
         // ------------------------------------------------------------------ (PATCH-5) THE PAINT / OUTLINE AUDIT (every patch)
         /// <summary>For every survey patch: its paint built as a tile would (origin 0: world coordinates) and judged -
         /// LANE: a painted piece of one road's line inside another arm's lane past that arm's trim; CROSS: two lines of
         /// different roads crossing (not at their ends); CORNER: an outline corner turning 45 deg more than the survey's
         /// own edge there (rows' corners excepted). Returns the report; counts in SpAudit*.</summary>
-        public static int SpAuditLane, SpAuditCross, SpAuditCorner, SpAuditPatches;
+        public static int SpAuditLane, SpAuditCross, SpAuditCorner, SpAuditPatches, SpAuditRowEnd;
+        public static readonly Dictionary<int, string> SpAuditFail = new Dictionary<int, string>();
+        public static readonly HashSet<int> SpPlanExclude = new HashSet<int>();
+        static readonly List<Vector2> spAuditEnds = new List<Vector2>();
         static readonly SortedDictionary<string, int> SpAuditSrc = new SortedDictionary<string, int>(System.StringComparer.Ordinal);
         public static string SpPaintAudit(CityMap map, Trims world)
         {
-            var sb = new System.Text.StringBuilder(); SpAuditLane = SpAuditCross = SpAuditCorner = SpAuditPatches = 0; SpAuditSrc.Clear();
+            var sb = new System.Text.StringBuilder(); SpAuditLane = SpAuditCross = SpAuditCorner = SpAuditPatches = SpAuditRowEnd = 0; SpAuditSrc.Clear(); SpAuditFail.Clear();
             var trims = SurfaceTrims(map, world);
             var byKind = new SortedDictionary<string, int[]>();
             foreach (var js in JunctionSurfaces.All)
             {
                 if (!js.survey || !js.Solved) continue;
                 SpAuditPatches++;
-                int lane = 0, cross = 0, corner = 0; var where = new System.Text.StringBuilder();
+                int lane = 0, cross = 0, corner = 0, cutHere = 0; var where = new System.Text.StringBuilder();
                 try
                 {
                     var o3 = Vector3.zero;
+                    int cut0 = SpCarryCut + SpThruCut + SpMarkLaneCut;
                     var cuts = new int[6];
                     SpThroughLines(map, trims, js, o3); cuts[0] = throughStrips.Count; SpCarryLines(map, trims, js, o3); cuts[1] = throughStrips.Count; SpEdgeLines(map, js, o3); cuts[2] = throughStrips.Count;
                     SpGlyphs(map, trims, js, o3); cuts[3] = throughStrips.Count; SpStopBars(map, trims, js, o3); cuts[4] = throughStrips.Count; SpMarkLines(map, trims, js, o3); cuts[5] = throughStrips.Count;
                     string Src(int k) { string[] nm = { "thru", "carry", "edge", "glyph", "bar", "mark" }; for (int z = 0; z < 6; z++) if (k < cuts[z]) return nm[z]; return "?"; }
                     var S = throughStrips;
+                    cutHere = SpCarryCut + SpThruCut + SpMarkLaneCut - cut0;
+                    spAuditEnds.Clear(); foreach (var st in S) if (st.c.Count >= 2 && st.armA != -3 || st.c.Count >= 2) { spAuditEnds.Add(st.c[0]); spAuditEnds.Add(st.c[st.c.Count - 1]); }
                     for (int i = 0; i < S.Count; i++)
                     {
                         var A = S[i]; if (A.armA == -3) continue;
@@ -1111,9 +1215,31 @@ namespace PSXRacing.City
                 SpAuditLane += lane; SpAuditCross += cross; SpAuditCorner += corner;
                 string kd = SpKindOf(js.surveyKind); if (!byKind.TryGetValue(kd, out var ka)) byKind[kd] = ka = new int[4];
                 ka[0]++; if (lane > 0) ka[1]++; if (cross > 0) ka[2]++; if (corner > 0) ka[3]++;
-                if (lane + cross + corner > 0) sb.Append($"n{js.ownerNode}\t{kd}\tlane {lane}\tcross {cross}\tcorner {corner}\t{where}\n");
+                // ROW ENDS: every line the ribbon draws at the row (not switched off there) has a strip ending within 0.8 m of it
+                int rowEnd = 0;
+                {
+                    var ends = new List<Vector2>(); foreach (var st in spAuditEnds) ends.Add(st);
+                    var la = new List<LineModel.LineAt>();
+                    foreach (var kv in js.rowOf)
+                    {
+                        var e = map.edges[kv.Key]; bool atA = js.nodes.Contains(e.a); float sRow = atA ? kv.Value : e.length - kv.Value;
+                        if (kv.Value < 0.5f || kv.Value > e.length - 0.5f) continue;
+                        LineModel.LinesAt(e, sRow, la); var tg = e.TangentAt(sRow); var lf = new Vector2(-tg.y, tg.x);
+                        foreach (var l in la)
+                        {
+                            if (SpLineOff(e, l.k, sRow + (atA ? 0.3f : -0.3f))) continue;
+                            var p = e.PointAt(sRow) + lf * l.lat; bool got = false;
+                            foreach (var q in ends) if ((q - p).sqrMagnitude < 0.64f) { got = true; break; }
+                            if (!got) { rowEnd++; if (rowEnd <= 1) where.Append($" rowend@{p.x:0.0},{p.y:0.0}(e{e.index} k{l.k})"); }
+                        }
+                    }
+                }
+                SpAuditRowEnd += rowEnd;
+                // (PATCH-6) a line the lane / crossing rules cut short ends in open pavement (the census's d and c3): not clean
+                if (lane + cross + corner + rowEnd + cutHere > 0) SpAuditFail[js.ownerNode] = (lane > 0 ? "lane " : "") + (cross > 0 ? "cross " : "") + (corner > 0 ? "jut " : "") + (rowEnd > 0 ? "rowend " : "") + (cutHere > 0 ? "cut" : "");
+                if (lane + cross + corner + rowEnd > 0) sb.Append($"n{js.ownerNode}\t{kd}\tlane {lane}\tcross {cross}\tcorner {corner}\t{where}\n");
             }
-            var head = new System.Text.StringBuilder($"PAINT / OUTLINE AUDIT: {SpAuditPatches} patches; lane pieces {SpAuditLane}, crossings {SpAuditCross}, juts at rows {SpAuditCorner}\n  lane pieces by source:");
+            var head = new System.Text.StringBuilder($"PAINT / OUTLINE AUDIT: {SpAuditPatches} patches; lane pieces {SpAuditLane}, crossings {SpAuditCross}, juts at rows {SpAuditCorner}, lines ending at a row {SpAuditRowEnd}\n  lane pieces by source:");
             foreach (var kv in SpAuditSrc) head.Append($" {kv.Key} {kv.Value};"); head.Append("\n");
             foreach (var kv in byKind) head.Append($"  {kv.Key}: {kv.Value[0]} patches; with a line in another lane {kv.Value[1]}, with crossing lines {kv.Value[2]}, with a jut at a row {kv.Value[3]}\n");
             return head + sb.ToString();
@@ -1304,7 +1430,15 @@ namespace PSXRacing.City
             var ea = map.edges[A.id]; var eb = map.edges[B.id];
             // an arm's left (leaving the node) is its edge's left (+1) when it leaves the edge's a end
             float ra = js.rowOf.TryGetValue(A.id, out float x1) ? x1 : 0f, rb = js.rowOf.TryGetValue(B.id, out float x2) ? x2 : 0f;
-            float wa = PlannedWalkW(map, ea, A.fromA ? 1 : -1, A.fromA ? ra : ea.length - ra), wb = PlannedWalkW(map, eb, B.fromA ? -1 : 1, B.fromA ? rb : eb.length - rb);
+            // (PATCH-6) the plan's walk at the row or up to 9 m out from it (a walk that stops short of the corner still has its
+            // kerb round it: n18307's corners lost their kerbs when only the row's own station was read)
+            float wa = 0f, wb = 0f;
+            for (float dd = 0f; dd <= 9f; dd += 3f)
+            {
+                float sa = Mathf.Clamp(ra + dd, 0f, ea.length), sb = Mathf.Clamp(rb + dd, 0f, eb.length);
+                wa = Mathf.Max(wa, PlannedWalkW(map, ea, A.fromA ? 1 : -1, A.fromA ? sa : ea.length - sa));
+                wb = Mathf.Max(wb, PlannedWalkW(map, eb, B.fromA ? -1 : 1, B.fromA ? sb : eb.length - sb));
+            }
             return wa < 1f && wb < 1f;   // (PATCH-3) no walk in the plan on either side: grass to the pavement edge, no kerb
         }
         static bool SpPavedAt(List<Vector2> outer, List<List<Vector2>> rings, Vector2 q)
@@ -1375,7 +1509,7 @@ namespace PSXRacing.City
         public static byte[] SpPlanWrite(CityMap map)
         {
             var ms = new System.IO.MemoryStream(); var w = new System.IO.BinaryWriter(ms);
-            var list = new List<JunctionSurfaces.Built>(); foreach (var b in JunctionSurfaces.All) if (b.survey && b.Solved) list.Add(b);
+            var list = new List<JunctionSurfaces.Built>(); foreach (var b in JunctionSurfaces.All) if (b.survey && b.Solved && !SpPlanExclude.Contains(b.ownerNode)) list.Add(b);
             w.Write(new[] { 'P', 'P', 'L', 'N' }); w.Write(2); w.Write(map.edges.Length); w.Write(map.nodes.Length); w.Write(list.Count);
             foreach (var b in list)
             {

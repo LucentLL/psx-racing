@@ -37,11 +37,28 @@ namespace PSXRacing.EditorTools
                 log.AppendLine($"solved in {sw.Elapsed.TotalSeconds:0.0} s");
                 int n = 0; foreach (var b in JunctionSurfaces.All) if (b.survey && b.Solved) n++;
                 if (n == 0) throw new System.Exception("no survey patch solved (is PSX_CITY_TRUTH set to county_pavement.bytes?)");
+                CityMeshes.SpPlanExclude.Clear();
+                string exf = System.Environment.GetEnvironmentVariable("PSX_SP_EXCLUDE");
+                if (!string.IsNullOrEmpty(exf) && File.Exists(exf))
+                {
+                    // (PATCH-6) the clean subset decided by CitySurveyPatchAudit (PSX_SPA_CLEAN=1): its failing owners left out
+                    foreach (var l in File.ReadAllLines(exf)) if (int.TryParse(l.Trim(), out int xn)) CityMeshes.SpPlanExclude.Add(xn);
+                    int ex = 0; foreach (var b in JunctionSurfaces.All) if (b.survey && b.Solved && CityMeshes.SpPlanExclude.Contains(b.ownerNode)) ex++;
+                    log.AppendLine($"CLEAN SUBSET: {ex} patches left out by {exf}"); n -= ex;
+                }
+                if (System.Environment.GetEnvironmentVariable("PSX_SP_CLEAN") == "1")
+                {
+                    // (PATCH-6) the clean subset: a patch failing a visible test is left out of the plan (it falls back)
+                    string cr = CityMeshes.SpCleanTest(map, rule);
+                    File.WriteAllText(Path.Combine(Path.GetDirectoryName(outPath), "patchplan_clean.txt"), cr);
+                    log.AppendLine(cr.Substring(0, cr.IndexOf("PAINT")));
+                    n -= CityMeshes.SpPlanExclude.Count;
+                }
                 var bytes = CityMeshes.SpPlanWrite(map);
                 Directory.CreateDirectory(Path.GetDirectoryName(outPath));
                 File.WriteAllBytes(outPath, bytes);
                 log.AppendLine($"PLAN {outPath}: {bytes.Length:N0} bytes, {n} patched junctions");
-                { var nl = new StringBuilder("node\tkind\tmembers\tx\tz\ttags\n"); foreach (var b in JunctionSurfaces.All) if (b.survey && b.Solved) { var p0 = map.nodes[b.ownerNode]; nl.Append(b.ownerNode).Append('\t').Append(CityMeshes.SpKindOf(b.surveyKind)).Append('\t').Append(b.nodes.Count).Append('\t').Append(p0.x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append('\t').Append(p0.y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append('\t').Append(SpTags(b.ownerNode)).Append('\n'); } File.WriteAllText(Path.Combine(Path.GetDirectoryName(outPath), "patchplan_nodes.tsv"), nl.ToString()); }
+                { var nl = new StringBuilder("node\tkind\tmembers\tx\tz\ttags\n"); foreach (var b in JunctionSurfaces.All) if (b.survey && b.Solved && !CityMeshes.SpPlanExclude.Contains(b.ownerNode)) { var p0 = map.nodes[b.ownerNode]; nl.Append(b.ownerNode).Append('\t').Append(CityMeshes.SpKindOf(b.surveyKind)).Append('\t').Append(b.nodes.Count).Append('\t').Append(p0.x.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append('\t').Append(p0.y.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append('\t').Append(SpTags(b.ownerNode)).Append('\n'); } File.WriteAllText(Path.Combine(Path.GetDirectoryName(outPath), "patchplan_nodes.tsv"), nl.ToString()); }
                 var s = new StringBuilder("patched:"); for (int k = 0; k < CityMeshes.SpTaken.Length; k++) s.Append($" {CityMeshes.SpKindOf(k)} {CityMeshes.SpTaken[k]};");
                 log.AppendLine(s.ToString());
                 foreach (var kv in CityMeshes.SpFallback) log.AppendLine($"  fallback [{kv.Key}] {kv.Value}   e.g. {(CityMeshes.SpExample.TryGetValue(kv.Key, out var ex) ? ex : "")}");
