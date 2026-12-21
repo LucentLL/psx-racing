@@ -45,7 +45,7 @@ namespace PSXRacing.EditorTools
                 var s = new StringBuilder("patched:"); for (int k = 0; k < CityMeshes.SpTaken.Length; k++) s.Append($" {CityMeshes.SpKindOf(k)} {CityMeshes.SpTaken[k]};");
                 log.AppendLine(s.ToString());
                 foreach (var kv in CityMeshes.SpFallback) log.AppendLine($"  fallback [{kv.Key}] {kv.Value}   e.g. {(CityMeshes.SpExample.TryGetValue(kv.Key, out var ex) ? ex : "")}");
-                log.AppendLine($"  clusters patched {CityMeshes.SpClusters}; rows beyond the disc {CityMeshes.SpBeyond}; out-of-order fixed {CityMeshes.SpOrderFixed}; wedges paved to the nose {CityMeshes.SpWedgeOut}; divided pairs shared {CityMeshes.SpDividedOk}; rows moved out for room to blend {CityMeshes.SpRoomOut}");
+                log.AppendLine($"  clusters patched {CityMeshes.SpClusters}; rows beyond the disc {CityMeshes.SpBeyond}; out-of-order fixed {CityMeshes.SpOrderFixed}; wedges paved to the nose {CityMeshes.SpWedgeOut}; divided pairs shared {CityMeshes.SpDividedOk}; rows moved out for room to blend {CityMeshes.SpRoomOut}; rows moved out to the rule's trim {CityMeshes.SpRowToTrim}; noses followed {CityMeshes.SpNoses}");
                 foreach (var kv in CityMeshes.SpClusterWhy) log.AppendLine($"  cluster owners left: [{kv.Key}] {kv.Value}");
                 // THE PAINT IN THE PATCHES (what the patch draws itself), per kind
                 CityMeshes.EnsureMarks(map, rule);

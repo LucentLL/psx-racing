@@ -54,6 +54,7 @@ namespace PSXRacing.City
             public float half, uR, uL;
             public int slot;
             public float x0, z0, x1, z1;
+            public int armA = -1, armB = -1;   // (PATCH-5) the edge(s) whose line this is (-3: a patch's outline edge line)
         }
         static readonly List<ThroughStrip> throughStrips = new List<ThroughStrip>(8);
         static readonly Stack<ThroughStrip> throughPool = new Stack<ThroughStrip>();
@@ -70,7 +71,7 @@ namespace PSXRacing.City
         {
             foreach (var s in throughStrips)
             {
-                s.c.Clear(); s.n.Clear(); s.v.Clear(); s.paint.Clear();
+                s.c.Clear(); s.n.Clear(); s.v.Clear(); s.paint.Clear(); s.armA = s.armB = -1;
                 throughPool.Push(s);
             }
             throughStrips.Clear();
