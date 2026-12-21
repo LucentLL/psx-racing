@@ -71,7 +71,7 @@ def read_city(path):
         oneway, link, turn = bool(fl & 2), bool(fl & 1), bool(fl & 16)
         lanes = max(1, lanes)
         edges.append(dict(i=i, a=a, b=bb, name=names[nm], cls=cls, link=link, oneway=oneway, bridge=bool(fl & 4), tunnel=bool(fl & 8),
-                          turn=turn, roundabout=bool(fl & 32), lanes=lanes, npt=npt, way=wid, prof=index_for(cls, link, oneway, lanes, turn)))
+                          turn=turn, roundabout=bool(fl & 32), lanes=lanes, spd=spd, npt=npt, way=wid, prof=index_for(cls, link, oneway, lanes, turn)))
     p = tab["PNTS"][0] + 4
     for e in edges:
         pts = [struct.unpack_from("<ff", b, p + 8 * k) for k in range(e["npt"])]; p += 8 * e["npt"]

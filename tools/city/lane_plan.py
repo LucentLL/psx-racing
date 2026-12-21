@@ -78,6 +78,13 @@ def lipschitz(xs, vs, k, pin=None):
     return v
 
 
+CLASS_MPH = [25.0, 35.0, 40.0, 45.0, 55.0, 65.0]
+
+
+def chain_mph(e):
+    return e["spd"] / 1.609344 if e.get("spd") else CLASS_MPH[min(5, e["cls"])]
+
+
 def med(a):
     a = sorted(a); return a[len(a) // 2] if a else None
 
@@ -130,7 +137,7 @@ def main():
     stats = defaultdict(float)
     dropLog = []
 
-    for ch in chains:
+    def chain_samples(ch):
         # ---- samples in the chain frame
         x0 = 0.0
         S = []          # dict(x, ei, k, L, R, steady, jz)
@@ -161,42 +168,76 @@ def main():
             x0 += ln
         S.sort(key=lambda d: d["x"])
 
-        # ---- the lane count, per run of one profile
-        runs = []
-        for idx, (ei, fwd) in enumerate(ch):
-            p = edges[ei]["prof"]
-            if runs and runs[-1][0] == p: runs[-1][1].append(ei)
-            else: runs.append((p, [ei]))
-        newProf = {}
-        for p, eis in runs:
-            newProf.update({ei: p for ei in eis})
-            if any(ei in spltEdges for ei in eis): continue
-            es = set(eis)
-            steady = [d for d in S if d["ei"] in es and not d["jz"]]
-            wv = [d["L"] + d["R"] for d in steady if d["L"] is not None and d["R"] is not None]
-            if len(wv) < 1 or len(wv) * 2 < len(steady): continue
-            Wm = med(wv)
-            fit = int((Wm + LANE_TOL) / REAL_LANE)
-            q = p
-            if edges[eis[0]]["oneway"]:
-                while lanes_of(q) > max(1, fit) and q in OW and OW[q] > 1: q -= 1
-            else:
-                while lanes_of(q) > max(2, fit) and q in TW_DOWN: q = TW_DOWN[q]
-            # (LANES-2, the coordinator's rule) STANDARD CROSS-SECTIONS: a two-way street surveyed on both sides over a
-            # steady run of 150 m or more whose width clearly holds more lanes gets them: 12.8 m or more paved = four
-            # lanes, 16.5 m or more = four lanes and a centre turn lane; 9.5 - 12.8 m stays two lanes (a tagged centre
-            # turn lane stays) and the extra width is parking / bike lane outside the edge line (the kerb line below).
-            if not edges[eis[0]]["oneway"] and len(wv) * STEP >= GAIN_RUN_M:
-                want = 3 if Wm >= 16.5 else 2 if Wm >= 12.8 else None
-                if want is not None and lanes_of(want) > lanes_of(q) and not (q == 1 and want == 2):
-                    q = want
-            if q != p:
-                for ei in eis: newProf[ei] = q
-                km = sum(edges[ei]["length"] for ei in eis) / 1000.0
-                kind = "gain" if lanes_of(q) > lanes_of(p) else "drop"
-                stats[f"{kind} {LC.PROFILES[p][0]} -> {LC.PROFILES[q][0]} km"] += km
-                dropLog.append((eis, p, q, Wm, km))
+        return S, ends, x0
 
+    # ---- the lane count, per ROAD: runs of one profile inside a chain, joined through junction nodes where the same
+    # named road goes straight on with the same profile (LANES-2, the fault census: a road that gained lanes on one side
+    # of a junction and not the other stepped in width at the mouth)
+    CH = [chain_samples(ch) for ch in chains]
+    runs = []                     # (profile, [edges], chain index)
+    runOf = {}
+    for ci, ch in enumerate(chains):
+        for ei, fwd in ch:
+            p = edges[ei]["prof"]
+            if runs and runs[-1][2] == ci and runs[-1][0] == p: runs[-1][1].append(ei)
+            else: runs.append((p, [ei], ci))
+            runOf[ei] = len(runs) - 1
+    parent = list(range(len(runs)))
+    def find(a):
+        while parent[a] != a: parent[a] = parent[parent[a]]; a = parent[a]
+        return a
+    def outdir(e, n):
+        pts = e["pts"]
+        if e["a"] == n: (x0_, z0_), (x1_, z1_) = pts[0], pts[min(len(pts) - 1, 1)]
+        else: (x0_, z0_), (x1_, z1_) = pts[-1], pts[max(0, len(pts) - 2)]
+        l = math.hypot(x1_ - x0_, z1_ - z0_) or 1.0
+        return (x1_ - x0_) / l, (z1_ - z0_) / l
+    for n in range(len(nodes)):
+        if deg[n] < 3: continue
+        es = [ei for ei in nodeE[n] if ei in runOf and edges[ei]["name"]]
+        for i in range(len(es)):
+            for j in range(i + 1, len(es)):
+                a, b2 = edges[es[i]], edges[es[j]]
+                if a["name"] != b2["name"] or a["prof"] != b2["prof"] or a["oneway"] != b2["oneway"]: continue
+                da, db = outdir(a, n), outdir(b2, n)
+                if da[0] * db[0] + da[1] * db[1] > -0.85: continue
+                parent[find(runOf[es[i]])] = find(runOf[es[j]])
+    groups = defaultdict(list)
+    for ri in range(len(runs)): groups[find(ri)].append(ri)
+    newProf = {}
+    for e in edges: newProf[e["i"]] = e["prof"]
+    for g, ris in groups.items():
+        p = runs[ris[0]][0]
+        eis = [ei for ri in ris for ei in runs[ri][1]]
+        if any(ei in spltEdges for ei in eis): continue
+        es = set(eis)
+        steady = [d for ri in set(ris) for d in CH[runs[ri][2]][0] if d["ei"] in es and not d["jz"]]
+        wv = [d["L"] + d["R"] for d in steady if d["L"] is not None and d["R"] is not None]
+        if len(wv) < 1 or len(wv) * 2 < len(steady): continue
+        Wm = med(wv)
+        fit = int((Wm + LANE_TOL) / REAL_LANE)
+        q = p
+        if edges[eis[0]]["oneway"]:
+            while lanes_of(q) > max(1, fit) and q in OW and OW[q] > 1: q -= 1
+        else:
+            while lanes_of(q) > max(2, fit) and q in TW_DOWN: q = TW_DOWN[q]
+        # (LANES-2, the coordinator's rule) STANDARD CROSS-SECTIONS: a two-way street surveyed on both sides over a
+        # steady run of 150 m or more whose width clearly holds more lanes gets them: 12.8 m or more paved = four
+        # lanes, 16.5 m or more = four lanes and a centre turn lane; 9.5 - 12.8 m stays two lanes (a tagged centre
+        # turn lane stays) and the extra width is parking / bike lane outside the edge line (the kerb line below).
+        if not edges[eis[0]]["oneway"] and len(wv) * STEP >= GAIN_RUN_M:
+            want = 3 if Wm >= 16.5 else 2 if Wm >= 12.8 else None
+            if want is not None and lanes_of(want) > lanes_of(q) and not (q == 1 and want == 2):
+                q = want
+        if q != p:
+            for ei in eis: newProf[ei] = q
+            km = sum(edges[ei]["length"] for ei in eis) / 1000.0
+            kind = "gain" if lanes_of(q) > lanes_of(p) else "drop"
+            stats[f"{kind} {LC.PROFILES[p][0]} -> {LC.PROFILES[q][0]} km"] += km
+            dropLog.append((eis, p, q, Wm, km))
+
+    for ci, ch in enumerate(chains):
+        S, ends, x0 = CH[ci]
         # base extents after the plan, chain frame
         def base(ei, fwd):
             e = edges[ei]; p = newProf[ei]
@@ -219,14 +260,17 @@ def main():
             raw = [((d["L"] - d["R"]) * 0.5 - (bL[i] - bR[i]) * 0.5) if (d["L"] is not None and d["R"] is not None and not d["jz"] and abs(d["L"] - d["R"]) * 0.5 <= MAX_SHIFT) else None for i, d in enumerate(S)]
             for i in range(len(S)):
                 if raw[i] is None: continue
-                nb = [raw[j] for j in range(i - 2, i + 3) if 0 <= j < len(S) and raw[j] is not None]
+                nb = [raw[j] for j in range(i - 4, i + 5) if 0 <= j < len(S) and raw[j] is not None]   # (LANES-2) 90 m: no S-jogs
                 sh[i] = med(nb)
         fill = lambda arr, i, lim: next((arr[j] for r in range(0, 6) for j in (i - r, i + r) if 0 <= j < len(arr) and arr[j] is not None and abs(xs[j] - xs[i]) <= lim), None)
         shv = [(fill(sh, i, 50.0) or 0.0) for i in range(len(S))]
         # pins: 0 at every junction node of the chain (its two ends unless a dead end ... the end is a node in both cases)
         X = [0.0] + xs + [x0]
         V = [0.0] + shv + [0.0]
-        V = lipschitz(X, V, SHIFT_SLOPE, pin={0: 0.0, len(X) - 1: 0.0})
+        # (LANES-2, the line gate) the MUTCD shifting taper of the chain's fastest road: L = W S^2 / 60 to 40 mph, W S above
+        mph = max(chain_mph(edges[ei]) for ei, _ in ch); rate = max(20.0, mph * mph / 60.0 if mph <= 40 else mph)
+        V = [0.0 if abs(v) < 0.3 else v for v in V]
+        V = lipschitz(X, V, 1.0 / rate, pin={0: 0.0, len(X) - 1: 0.0})
         if max(abs(v) for v in V) < 0.25: V = [0.0] * len(X)
         shFull = V
 
@@ -237,8 +281,15 @@ def main():
             sm = [None] * len(S)
             for i in range(len(S)):
                 if raw[i] is None: continue
-                nb = [raw[j] for j in (i - 1, i, i + 1) if 0 <= j < len(S) and raw[j] is not None]
+                nb = [raw[j] for j in range(i - 2, i + 3) if 0 <= j < len(S) and raw[j] is not None]
                 sm[i] = med(nb)
+            # (LANES-2, the line gate) a kerb line is smooth: the medians averaged over 50 m
+            sm2 = list(sm)
+            for i in range(len(S)):
+                if sm[i] is None: continue
+                nb = [sm[j] for j in range(i - 2, i + 3) if 0 <= j < len(S) and sm[j] is not None]
+                sm2[i] = sum(nb) / len(nb)
+            sm = sm2
             tv = []
             known = []
             bb = bL if side == "L" else bR
@@ -249,7 +300,7 @@ def main():
             if not any(known): out.append(None); continue
             # the chain's ends: today's base edge (+ shift) where the end sample is unknown, else held
             eA = tv[0]; eB = tv[-1]
-            T = lipschitz(X, [eA] + tv + [eB], WIDTH_SLOPE)
+            T = lipschitz(X, [eA] + tv + [eB], 1.0 / max(15.0, rate * 0.75))
             out.append((T, [False] + known + [False]))
         if out[0] is None and out[1] is None and max(abs(v) for v in shFull) == 0.0 and all(newProf[ei] == edges[ei]["prof"] for ei, _ in ch): continue
 
