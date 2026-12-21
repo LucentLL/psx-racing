@@ -67,7 +67,7 @@ namespace PSXRacing.City
             var sw = System.Diagnostics.Stopwatch.StartNew();
             JoFallback.Clear(); JoLog.Clear(); JoTruthUsed = 0; JoTruthRefused.Clear(); JoTakenT = JoTakenX = JoShrunk = 0;
             var got = new List<JunctionSurfaces.Built>(); var at = new Dictionary<int, JunctionSurfaces.Built>();
-            SpBegin();
+            SpBegin(); RaReset();
             for (int n = 0; n < map.nodes.Length; n++)
             {
                 // (PATCH-1) PSX_CITY_SURVEYPATCH: a junction whose surveyed pavement is usable is that pavement (any kind)
@@ -165,7 +165,7 @@ namespace PSXRacing.City
             s.Append($"[JOutline] PSX_CITY_JOUTLINE: {JoTakenT} T and {JoTakenX} crossings built from one outline by rule ({JoShrunk} with a kerb return shrunk to stand before the stop line); at them {JoStops} stop lines ({JoStopsInside} not on their approach beyond the row) and {JoWalks} crosswalks ({JoWalksInside} reaching into the fill); solved in {JoMs / 1000.0:0.0} s; left on the old builder:");
             foreach (var kv in JoFallback) s.Append($" [{kv.Key}] {kv.Value};");
             s.Append($" surveyed outlines used: {JoTruthUsed}"); SpReport(s); foreach (var kv in JoTruthRefused) s.Append($"; surveyed refused [{kv.Key}] {kv.Value}");
-            Debug.Log(s.ToString());
+            Debug.Log(s.ToString()); if (RaRows > 0) Debug.Log(RaRefitReport());
             return got;
         }
 

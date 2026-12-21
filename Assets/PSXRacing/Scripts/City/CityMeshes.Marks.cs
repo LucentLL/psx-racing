@@ -1094,11 +1094,15 @@ namespace PSXRacing.City
             float sLo = forward ? sRef - len : sRef, sHi = forward ? sRef : sRef + len;
             float d0 = t.TrimAt(e, e.a) + 1f, d1 = e.length - t.TrimAt(e, e.b) - 1f;
             if (sLo < d0 || sHi > d1) { MarkStats.groupsSkipped++; return false; }
-            float shMid = LineModel.ShiftAt(e, 0.5f * (sLo + sHi));
+            float sMidG = 0.5f * (sLo + sHi), shMid = LineModel.ShiftAt(e, sMidG);
+            // (ROADSALL) the lane plan's kerb line and lane shift are not a taper of the lanes: taken out of the test (0 with the plan off)
+            float plMid = LineModel.PlanShift(e, sMidG);
             for (float s = sLo; s <= sHi + 1e-3f; s += 1f)
             {
                 float sc = Mathf.Min(s, sHi);
                 LineModel.Extents(e, sc, out float eM, out float eP);
+                float plSh = 0f;
+                if (SurveyLanesOn) { LineModel.PlanPart(e, sc, out float plM, out float plP, out plSh); eM += plSh - plM; eP -= plSh + plP; }
                 // (a left-turn pocket beside the lanes is not a change of theirs)
                 float pkW = PocketWidthAt(e, sc);
                 // (round J2) the through alignment's held shift moves the whole lane band, no lane's width: under it a
@@ -1107,7 +1111,7 @@ namespace PSXRacing.City
                 eM += thr; eP -= thr;
                 if ((e.lmPlus != 0f || e.lmMinus != 0f) && (Mathf.Abs(eM - e.lmMinus) > 1e-3f || Mathf.Abs(eP - pkW - e.lmPlus) > 1e-3f))
                 { MarkStats.groupsSkipped++; return false; }
-                if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - shMid) > 0.05f || (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; return false; }
+                if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f || (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; return false; }
             }
             if (groupDryRun) return true;   // DOT-3: the arrow placer's fit test
             laneLat += shMid;
@@ -1132,6 +1136,7 @@ namespace PSXRacing.City
                     float back = foot - p[i].y * sy;
                     float s = forward ? sRef - back : sRef + back;
                     float lat = forward ? laneLat - p[i].x : laneLat + p[i].x;
+                    if (SurveyLanesOn) lat += LineModel.PlanShift(e, s) - plMid;   // (ROADSALL) the glyph lies in its lane along the plan's slow shift
                     q[i] = new Vector2(lat, s);
                     bps.Add(s);
                 }

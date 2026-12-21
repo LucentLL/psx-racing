@@ -387,6 +387,8 @@ namespace PSXRacing.City
             public float sStop;
             public Vector2 at, u;
             public float inL, inR;
+            /// <summary>(ROADSALL) the plan's parking lane past inR at the stop line (0 with the lane plan off): poles and signs stand beyond it.</summary>
+            public float extraR;
             /// <summary>Round J fix round (review D7): the bar's left end at the line set's nominal divider
             /// (e1fcf3d7's inL; = inL with PSX_CITY_JFIX_BARS off). The controller's crossing widths read it,
             /// so the phase timing does not move with the drawn-centre bar.</summary>
@@ -981,6 +983,8 @@ namespace PSXRacing.City
             var u = atB ? tan : -tan;
             int sideR = atB ? 1 : -1;                                 // travel-right as a side of the points
             float edgeR = e.PaveEdgeM(sStop, sideR), edgeL = e.PaveEdgeM(sStop, -sideR);
+            // (ROADSALL) the lanes end where the lanes end: not across a parking lane the lane plan paves beside them (0 with the plan off)
+            float extraR = LineModel.PlanExtra(e, sStop, sideR); edgeR -= extraR; edgeL -= LineModel.PlanExtra(e, sStop, -sideR);
             float inL, inR = edgeR - 0.3f, inLNom = float.NaN;
             int lanesIn;
             if (e.oneway)
@@ -1005,6 +1009,7 @@ namespace PSXRacing.City
                 // metres, and the lanes that come IN: nF arriving at b, nB at a
                 float divider = atB ? -LineModel.DividerLat(e) : LineModel.DividerLat(e);
                 bool twltl = e.hasLset ? e.lsCentre == 2 : e.turnLane;
+                divider += atB ? -LineModel.PlanShift(e, sStop) : LineModel.PlanShift(e, sStop);   // (ROADSALL) the lanes stand on the surveyed centre
                 inL = divider + (twltl ? 1.7f : 0.15f);
                 // ROUND J (J2, PSX_CITY_JFIX_BARS): the bar ends at the centre line AS DRAWN here - the yellow
                 // nearest the approach's lanes - not at the line set's nominal divider, which the lane fit, a
@@ -1020,7 +1025,7 @@ namespace PSXRacing.City
             a = new Approach
             {
                 edge = e.index, node = n, sStop = sStop, at = e.PointAt(sStop), u = u,
-                inL = inL, inR = inR, inLNom = inLNom, lanesIn = Mathf.Clamp(lanesIn, 1, 6), roadY = e.YAt(sStop),
+                inL = inL, inR = inR, extraR = extraR, inLNom = inLNom, lanesIn = Mathf.Clamp(lanesIn, 1, 6), roadY = e.YAt(sStop),
             };
             return true;
         }
@@ -1475,7 +1480,7 @@ namespace PSXRacing.City
         static bool ViewFoot(Junction j, Approach a, int side, out Vector2 foot)
         {
             foot = default;
-            float edgeLat = side > 0 ? a.inR : LeftEdge(a);
+            float edgeLat = side > 0 ? a.inR + a.extraR : LeftEdge(a);
             for (float o = 0.9f; o <= BackSpanM; o += 1.2f)
                 for (float k = 0f; k <= (ViewFarM - ViewNearM) / 1.5f; k += 1f)
                 {
@@ -1495,7 +1500,7 @@ namespace PSXRacing.City
         static bool NearSide(Junction j, Approach a, int side, out Vector2 foot)
         {
             foot = default;
-            float edgeLat = side > 0 ? a.inR : LeftEdge(a);
+            float edgeLat = side > 0 ? a.inR + a.extraR : LeftEdge(a);
             for (float o = 0.9f; o <= BackSpanM; o += 1.0f)
                 for (float t = 0f; t >= ViewNearM; t -= 1f)
                     for (int k = 0; k < 2; k++)
@@ -1553,7 +1558,7 @@ namespace PSXRacing.City
             var rt = a.Right;
             var node = mapNow.nodes[a.node];
             float t0 = Vector2.Dot(node - a.at, a.u) + 2f;
-            float edgeLat = side > 0 ? a.inR : LeftEdge(a);
+            float edgeLat = side > 0 ? a.inR + a.extraR : LeftEdge(a);
             for (float extra = offM + r; extra <= maxOut; extra += 1.2f)
                 for (float t = t0; t <= t0 + 40f && t <= ViewFarM; t += 1.5f)
                 {
@@ -1587,7 +1592,7 @@ namespace PSXRacing.City
             foreach (float o in StopOut)
                 foreach (float t in StopAlong)
                 {
-                    var f = a.at + r * (a.inR + 0.3f + o) + a.u * t;
+                    var f = a.at + r * (a.inR + a.extraR + 0.3f + o) + a.u * t;
                     if (!PostFootOk(j, a, f)) continue;
                     foot = f;
                     return true;
@@ -1715,7 +1720,7 @@ namespace PSXRacing.City
             sb.Append($"stop line ({a.at.x:0},{a.at.y:0}) u ({a.u.x:0.00},{a.u.y:0.00}), node {tNode:0} m past it, lanes {a.inL:0.0}..{a.inR:0.0}, left edge {LeftEdge(a):0.0}, uptown {j.uptown}; ");
             foreach (int side in new[] { 1, -1 })
             {
-                float edgeLat = side > 0 ? a.inR : LeftEdge(a);
+                float edgeLat = side > 0 ? a.inR + a.extraR : LeftEdge(a);
                 var cnt = new int[8];
                 string firstOk = null;
                 for (float extra = 1f; extra <= 14f; extra += 1f)
@@ -1768,7 +1773,7 @@ namespace PSXRacing.City
             foreach (float o in StopOut)
                 foreach (float t in StopAlong)
                 {
-                    var f = a.at + r * (a.inR + 0.3f + o) + a.u * t;
+                    var f = a.at + r * (a.inR + a.extraR + 0.3f + o) + a.u * t;
                     if (!FootOk(f, 0.6f, 0.3f)) continue;
                     float g = Ground(f);
                     if (Mathf.Abs(g - a.roadY) > 2.5f) continue;
@@ -1863,7 +1868,7 @@ namespace PSXRacing.City
             for (float extra = 1.2f; extra <= 4.8f; extra += 1.2f)
                 for (float t = t0; t <= t0 + 40f && (!HeadsEvery || cornerAny || t <= ViewFarM); t += 1.5f)
                 {
-                    var f = a.at + r * (a.inR + 0.3f + extra) + a.u * t;
+                    var f = a.at + r * (a.inR + a.extraR + 0.3f + extra) + a.u * t;
                     if (!FootOk(f, 1.0f, PoleW * 0.5f)) continue;
                     if (Mathf.Abs(Ground(f) - a.roadY) > 3f) continue;
                     foot = f;

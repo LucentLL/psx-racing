@@ -192,8 +192,9 @@ namespace PSXRacing.City
                     var tan = e.TangentAt(sM);
                     var d = atA ? tan : -tan;
                     int sideOut = atA ? 1 : -1;
-                    float outR = e.PaveEdgeM(sM, sideOut) - 0.3f;
-                    float outL = e.oneway ? -e.PaveEdgeM(sM, -sideOut) + 0.3f : (atA ? -LineModel.DividerLat(e) : LineModel.DividerLat(e)) + 0.15f;
+                    // (ROADSALL) the receiving lanes, not the parking lane beside them, on the plan's lane shift (0 with the plan off)
+                    float outR = e.PaveEdgeM(sM, sideOut) - LineModel.PlanExtra(e, sM, sideOut) - 0.3f;
+                    float outL = e.oneway ? -e.PaveEdgeM(sM, -sideOut) + LineModel.PlanExtra(e, sM, -sideOut) + 0.3f : (atA ? -LineModel.DividerLat(e) - LineModel.PlanShift(e, sM) : LineModel.DividerLat(e) + LineModel.PlanShift(e, sM)) + 0.15f;
                     dotArms.Add(new Arm { edge = ei, node = n, sM = sM, outR = outR, outW = Mathf.Max(0f, outR - outL), y = e.YAt(sM), P = e.PointAt(sM), d = d });
                 }
         }

@@ -824,7 +824,7 @@ namespace PSXRacing.City
         /// across (a side road, a branch, an approach at a signal) keeps its centre and lane lines from its row on along its
         /// own lane geometry to where its ribbon ended before (the rule's trim: the stop line, the through road's edge) -
         /// none outside the patch (the strips are cut into the sheet). Edge lines: SpEdgeLines.</summary>
-        static readonly List<LineModel.LineAt> spCarry = new List<LineModel.LineAt>(12);
+        static readonly List<LineModel.LineAt> spCarry = new List<LineModel.LineAt>(12), raLines = new List<LineModel.LineAt>(12);
         public static int SpCarried;
         static void SpCarryLines(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
         {
@@ -889,7 +889,7 @@ namespace PSXRacing.City
                     if (kd == LineModel.KEdgeP || kd == LineModel.KEdgeM)
                     {
                         bool armLeft = fromA ? la.lat > 0f : la.lat < 0f;
-                        if (!(armLeft ? shL : shR)) continue;
+                        if (!(armLeft ? shL : shR) || !RaRibbonPaints(e, la.k)) continue;
                     }
                     var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip(); st.armA = a.id; st.armB = -1;
                     float PH = lay.half; st.half = PH; st.slot = slot;
@@ -902,7 +902,9 @@ namespace PSXRacing.City
                     {
                         float s = sRow + dirS * len * q / steps;
                         var t = e.TangentAt(s); var lft = new Vector2(-t.y, t.x);
-                        var p = e.PointAt(s) + lft * la.lat;
+                        // (ROADSALL) at the line's own place there (a taper, the lane plan's shift), not where it stood at the row
+                        float lat = la.lat; if (q > 0) { LineModel.LinesAt(e, s, raLines); foreach (var l2 in raLines) if (l2.k == la.k) { lat = l2.lat; break; } }
+                        var p = e.PointAt(s) + lft * lat;
                         // never into another arm's carriageway (a line runs on only over its own road)
                         if (q > 0 && SpInOtherArm(map, js, a.id, p)) break;
                         // (PATCH-4) a shared pair's lines end where they meet the partner's ribbon (the V of a fork), never cross it (n10378)
@@ -1227,7 +1229,7 @@ namespace PSXRacing.City
                         LineModel.LinesAt(e, sRow, la); var tg = e.TangentAt(sRow); var lf = new Vector2(-tg.y, tg.x);
                         foreach (var l in la)
                         {
-                            if (SpLineOff(e, l.k, sRow + (atA ? 0.3f : -0.3f))) continue;
+                            if (SpLineOff(e, l.k, sRow + (atA ? 0.3f : -0.3f)) || !RaRibbonPaints(e, l.k)) continue;   // (ROADSALL) a line the ribbon does not paint does not end
                             var p = e.PointAt(sRow) + lf * l.lat; bool got = false;
                             foreach (var q in ends) if ((q - p).sqrMagnitude < 0.64f) { got = true; break; }
                             if (!got) { rowEnd++; if (rowEnd <= 1) where.Append($" rowend@{p.x:0.0},{p.y:0.0}(e{e.index} k{l.k})"); }
@@ -1348,7 +1350,7 @@ namespace PSXRacing.City
             {
                 byte kd = lay.kind[l.k]; if (kd != LineModel.KEdgeP && kd != LineModel.KEdgeM) continue;
                 float leftLat = a.fromA ? l.lat : -l.lat;
-                if ((leftSide && leftLat > 0f) || (!leftSide && leftLat < 0f)) { k = l.k; return true; }
+                if ((leftSide && leftLat > 0f) || (!leftSide && leftLat < 0f)) { k = l.k; return RaRibbonPaints(e, k); }   // (ROADSALL) only a line the road itself paints
             }
             return false;
         }
@@ -1494,6 +1496,8 @@ namespace PSXRacing.City
         {
             SpPlanEnsure(map);
             if (spPlan == null || !spPlan.TryGetValue(n, out var b)) return null;
+            // (ROADSALL) its rows on the road's own edges and heights as they are now, or the node stays on the old builder
+            if (!RaRefit(map, b, spPlanInfo.TryGetValue(n, out var ri) ? ri : null, out string rwhy)) { SpWhy[n] = rwhy; SpFall(b.surveyKind, rwhy); return null; }
             SpTaken[SpK(b.surveyKind)]++;
             if (spPlanOpen.TryGetValue(n, out var op)) foreach (long k in op) SpOpenPairs.Add(k);
             if (spPlanInfo.TryGetValue(n, out var inf)) SpInfo[n] = inf;

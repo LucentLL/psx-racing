@@ -33,6 +33,9 @@ namespace PSXRacing.City
         const float SlShortM = 60f, SlHoldMaxM = 20f, SlRampM = 7f, SlJunctionHoldM = 3f, SlJunctionSlope = 1f / 15f, SlMinShoulder = 0.15f, SlStep = 10f, SlMaxWiden = 6f, SlDs = 2f;   // the profiles' step: 2 m (the plan's eases are 1 in 15 and flatter)
         const short SlUnknown = short.MinValue;
 
+        /// <summary>(ROADSALL) the tag of the plan's own eases on an edge (LineModel.PlanPart reads them back).</summary>
+        public static long SurveyLaneTag(int edge) => -(9000000L + edge);
+
         static byte[] slKeepEdge;
         const float SlParkingM = 1.0f;
         /// <summary>(LANES-2) bit 1 / 2: the plan widens the left / right side into a parking or bike lane: keep its edge line.</summary>
@@ -76,6 +79,7 @@ namespace PSXRacing.City
         {
             SlDropped = SlGained = SlSkipped = SlTwoSided = 0;
             if (!SurveyLanesOn || map == null || map.edges == null || !LanePlanLoaded(map)) return;
+            RaPreload();   // (ROADSALL) which junctions a survey patch owns is asked before the trims are done
             HashSet<int> changed = null;
             foreach (var e in map.edges)
             {
@@ -173,17 +177,19 @@ namespace PSXRacing.City
         {
             SlShifted = SlSides = SlFloored = 0; slKeepEdge = null;
             if (!SurveyLanesOn || slEdges != map.edges.Length) return;
+            RaPatchNodes(map, trims);   // (ROADSALL) no hold where the junction is the surveyed pavement
             var clock = System.Diagnostics.Stopwatch.StartNew();
             foreach (var e in map.edges)
             {
                 int ei = e.index;
                 if (slN[ei] < 0 || e.a == e.b || e.length < 1f) continue;
                 int m = Mathf.CeilToInt(e.length / SlDs) + 1;
-                long tag = -(9000000L + ei);
+                long tag = SurveyLaneTag(ei);
                 var add = new List<LineModel.Ease>(3);
                 // (2) the centre: the lane band's shift
                 var sh = new float[m]; bool anySh = false;
-                bool jA0 = map.nodeEdges[e.a].Count >= 3, jB0 = map.nodeEdges[e.b].Count >= 3;
+                bool jA0 = map.nodeEdges[e.a].Count >= 3, jB0 = map.nodeEdges[e.b].Count >= 3, jctA = jA0, jctB = jB0;
+                if (RaPatched(e.a)) jA0 = false; if (RaPatched(e.b)) jB0 = false;   // (ROADSALL)
                 // (LANES-2) held to the rule's edges over the junction's own trim (its slab and outline) and SlJunctionHoldM more
                 // (LANES-3) the hold covers the junction's own trim (at most SlHoldMaxM), then the plan comes in linearly by SlRampEndM
                 // (never past a third of a short edge): never a whole edge
@@ -195,7 +201,7 @@ namespace PSXRacing.City
                 if (ei == SlDebugEdge) Debug.Log($"[SurveyLanes] e{ei}: hold A {HoldA:0.0} ramp {RampA:0.0}, hold B {HoldB:0.0} ramp {RampB:0.0}, length {e.length:0.0}");
                 // (LANES-3, the line gate) out of the hold the plan comes in no faster than the MUTCD taper of the road's speed; a SHORT
                 // link between two junctions (under SlShortM) takes the plan end to end: its junctions are laid from it (n1403's e7716)
-                bool shortLink = jA0 && jB0 && e.length < SlShortM; float rate = Mathf.Max(15f, LineModel.ShiftRateOf(e));
+                bool shortLink = jctA && jctB && e.length < SlShortM; float rate = Mathf.Max(15f, LineModel.ShiftRateOf(e));
                 float Cap(float s) => shortLink ? float.MaxValue : Mathf.Min(jA0 ? Mathf.Max(0f, s - HoldA) / rate : float.MaxValue, jB0 ? Mathf.Max(0f, e.length - s - HoldB) / rate : float.MaxValue);
                 for (int i = 0; i < m; i++)
                 {
