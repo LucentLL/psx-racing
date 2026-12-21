@@ -145,5 +145,28 @@ namespace PSXRacing.City
             Bucket.Tint = keep;
             Sb3Storefronts++;
         }
+    
+        /// <summary>The pack house's lot (w along the street, d deep; <paramref name="fwd"/> toward the street) as a
+        /// generated house the size of the model's (its bounding box holds the porch): the body 0.9 w x 0.72 d, set back
+        /// so its porch's front stands where the model's did, one storey or a storey and a half by a hash, a front porch
+        /// across most of it, then the parts and wing every house gets.</summary>
+        static void Sb3LotHouse(TileMeshes tm, Vector2 pos, Vector2 rgt, Vector2 fwd, float w, float d, float y0, float floor)
+        {
+            uint h = HouseHash(Mathf.RoundToInt(pos.x * 2f), Mathf.RoundToInt(pos.y * 2f), 307u);
+            float hu = w * 0.45f, hv = d * 0.36f;
+            Vector2 c = pos - fwd * (d * 0.5f - hv - 2.4f);                       // 2.4 m of porch in front of the body
+            float storey = ((h & 3u) == 0u) ? 4.6f : 2.9f;                        // one in four a storey and a half
+            float eave = floor + storey, ridge = eave + hv * (storey > 4f ? 0.75f : 0.55f);
+            // the long side to the street: u along the street, v (its normal) toward it
+            EmitGableHouse(tm, c, rgt, hu, hv, y0, eave, ridge, Slot.FacadeHouse, floor);
+            if (Sb2Here && hwMap != null)
+            {
+                var keep = Bucket.Tint; Bucket.Tint = HouseTintOf(c);
+                houseEra = EraPrewar;   // (HousePorch's shapes: deck, posts, shed roof)
+                HousePorch(tm, c + fwd * hv, fwd, rgt, 2f * hu, eave, floor, true);
+                Bucket.Tint = keep;
+            }
+            tm.houseSeats.Add(new HouseSeat { kind = 3, c = c, u = rgt, hu = hu, hv = hv, y0 = y0, floor = floor });
+        }
     }
 }

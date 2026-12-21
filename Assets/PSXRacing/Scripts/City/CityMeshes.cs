@@ -12375,6 +12375,7 @@ namespace PSXRacing.City
                     }
                     // a suburban house: the long side faces the road
                     hwMap = map;
+                    if (sb3House) { Sb3LotHouse(tm, b.pos, rgt, fwd, b.w, b.d, y0, floorG); continue; }   // SMALL BUILDINGS 3
                     EmitGableHouse(tm, b.pos, rgt, b.w * 0.5f, b.d * 0.5f, y0, floorG - BuildingSink + b.h * 0.7f, y1, Slot.FacadeHouse, floorG);
                     tm.houseSeats.Add(new HouseSeat { kind = 3, c = b.pos, u = rgt, hu = b.w * 0.5f, hv = b.d * 0.5f, y0 = y0, floor = floorG });
                     continue;

@@ -33,7 +33,7 @@ namespace PSXRacing.EditorTools
             System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", null);
             CityMeshes.SmallBldg2On = true; System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "before"); Run();
             CityMeshes.Sb2Windows = CityMeshes.Sb2Doors = CityMeshes.Sb2Gutters = CityMeshes.Sb2CornerCount = 0;
-            CityMeshes.SmallBldg3On = true; CityMeshes.SmallBldg2BrickOn = true;
+            CityMeshes.SmallBldg3On = true; CityMeshes.SmallBldg2BrickOn = System.Environment.GetEnvironmentVariable("PSX_SB2_JOB_BRICK") != "0";
             System.Environment.SetEnvironmentVariable("PSX_HM_FLICK", "1");
             System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "after"); Run();
             if (Application.isBatchMode) EditorApplication.Exit(0);
