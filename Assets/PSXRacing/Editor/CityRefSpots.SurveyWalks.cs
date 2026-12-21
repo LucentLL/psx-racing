@@ -249,6 +249,8 @@ namespace PSXRacing.EditorTools
             }
             CityMeshes.SurveyWalksOn = wasOn; CityMeshes.Curbs3Reset(); CitySignals.DotReset();
             log.AppendLine(string.Format(inv, "  crosswalk ends: OFF {0} of which {1} on no walk; ON {2} of which {3} on no walk", cwEndsOff, cwNoWalkOff, cwEnds, cwNoWalk));
+            CityMeshes.SurveyKeepCountForTools(map, out int keepB, out int keepA);
+            log.AppendLine(string.Format(inv, "  junction keep (today's walk within {0:0} m of a 3+-arm node): arm sides with a survey verdict and a walk today {1}; kept by the INTEG-2 rule (a surveyed walk on that side within {2:0} m) {3}", CityMeshes.SurveyJunctionKeepM, keepB, CityMeshes.SurveyKeepReachM, keepA));
             int trees = 0, treesNoWalk = 0, treesNoWalkOff = 0; double mainNoWalkM = 0, mainM = 0, mainNoWalkOffM = 0;
             foreach (var e in map.edges)
             {
