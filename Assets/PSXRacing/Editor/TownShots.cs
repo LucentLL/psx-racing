@@ -20,6 +20,7 @@ namespace PSXRacing.EditorTools
     ///   (TimeOfDay's numbers; dress 0 winter .. 3 fall), T2_ST_(name) / T2_SD_(name) a set's own spots ("-" none), T2_W, T2_H,
     ///   T2_HDIMPORT=1 (TextureHDTool.Import first), T2_NOBUILD=1, TS_CARS=1 (leave the cars in).
     ///   Unity -batchmode -quit -buildTarget StandaloneWindows64 -executeMethod PSXRacing.EditorTools.TownShots.Run
+    ///   RunAndPlay: the same, then both towns in one scene (PSX_STAGETOWN3=both) in play mode for the frame cost (Town3Play; without -quit).
     /// Report: T2_OUT/townshots.txt (its TIER line proves the tier).
     /// </summary>
     public static class TownShots
@@ -102,6 +103,21 @@ namespace PSXRacing.EditorTools
             if (l.Count > 0) Say($"this pass leaves out {l.Count} HD sets ({prefix}*)");
         }
 
+        public static void RunAndPlay()
+        {
+            Run();
+            try
+            {
+                var def = Def("LakeLure"); var t0 = DateTime.Now;
+                SkipHd("-");
+                Environment.SetEnvironmentVariable("PSX_STAGETOWN3", "both"); Environment.SetEnvironmentVariable("PSX_TOWNKIT", null);
+                PSXRacingBuilder.LabBundleReset(); PSXRacingBuilder.BuildOneForLab(def);
+                Say($"both towns in one scene built in {(DateTime.Now - t0).TotalMinutes:0.0} min; play mode next");
+            }
+            catch (Exception e) { Say("both-towns build THREW " + e); EditorApplication.Exit(1); return; }
+            Town3Play.Begin();
+        }
+
         static void Import()
         {
             var t0 = DateTime.Now;
@@ -170,7 +186,8 @@ namespace PSXRacing.EditorTools
                 var q = hs.Split(':'); if (q.Length != 3) continue;
                 string hname = q[0].Trim(); int hour = int.Parse(q[1]), dress = int.Parse(q[2]);
                 string dn = dress == 0 ? "winter" : dress == 1 ? "spring" : dress == 2 ? "summer" : "fall";
-                string st = Env("T2_ST_" + hname, Env("T2_STATIONS", "")), sd = Env("T2_SD_" + hname, Env("T2_SIDE", ""));
+                // (another stage's own spots: T2_STATIONS_<id>, T2_SIDE_<id>, for every set of light)
+                string st = Env("T2_STATIONS_" + def.id, Env("T2_ST_" + hname, Env("T2_STATIONS", ""))), sd = Env("T2_SIDE_" + def.id, Env("T2_SD_" + hname, Env("T2_SIDE", "")));
                 bool set = false;
                 void Shot(string file, Vector3 eye, Quaternion rot, float vfov)
                 {

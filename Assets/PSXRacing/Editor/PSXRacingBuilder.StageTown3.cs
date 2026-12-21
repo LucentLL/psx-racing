@@ -218,7 +218,7 @@ namespace PSXRacing.EditorTools
             float target = 6.5f + (h % 5) * 0.9f;   // 6.5 - 10.1 m a shop
             int n = Mathf.Clamp(Mathf.RoundToInt(F / target), 2, 9);
             // (the kit) a bay a shopfront wide: 6, 8 or 10 m of the kit's fronts, the row's own length shared among them
-            var kitRow = MtnKitOn ? MkFit(F, 2, h, false, false, out _) : null; if (kitRow != null && kitRow.Count < 2) kitRow = null;
+            var kitRow = MtnKitOn ? MkFit(F, h, MkTwo, out _) : null; if (kitRow != null && kitRow.Count < 2) kitRow = null;
             if (kitRow != null) n = kitRow.Count;
             var wts = new float[n]; float sum = 0f;
             for (int k = 0; k < n; k++) { int hk = Hash(k * 3.1f + 0.5f, (h % 1000) + 0.25f); wts[k] = kitRow != null ? kitRow[k].w : 0.78f + 0.44f * ((hk / 7) % 97) / 96f; sum += wts[k]; }
@@ -302,7 +302,8 @@ namespace PSXRacing.EditorTools
             Vector3 dir = new Vector3(o.z, 0, -o.x);   // so that outN = (-dir.z, 0, dir.x)
             Vector3 A = p - dir * (w * 0.5f) + o * 0.02f, B = p + dir * (w * 0.5f) + o * 0.02f, up = Vector3.up * h;
             var r = Town2Cell('w', winCell);
-            buf.Quad("open", A, A + up, B + up, B, new Vector2(r.x, r.y), new Vector2(r.x, r.w), new Vector2(r.z, r.w), new Vector2(r.z, r.y));
+            if (!(mkWalls && MkOpening(buf, 'w', A, A + up, B + up, B, w, h, winCell)))
+                buf.Quad("open", A, A + up, B + up, B, new Vector2(r.x, r.y), new Vector2(r.x, r.w), new Vector2(r.z, r.w), new Vector2(r.z, r.y));
             const float cw = 0.09f, cp = 0.03f;
             CasingBoard(buf, trimKey, p - dir * (w * 0.5f + cw), p - dir * (w * 0.5f), h + cw, o, cp);
             CasingBoard(buf, trimKey, p + dir * (w * 0.5f), p + dir * (w * 0.5f + cw), h + cw, o, cp);
@@ -319,7 +320,7 @@ namespace PSXRacing.EditorTools
         /// </summary>
         static int Town3GableRoof(TownBuf buf, Vector3 cen, Vector3 ax, Vector3 az, float x0, float x1, float z0, float z1,
                                   float eave, float pitchDeg, string roofMat, string gableWall, string trimKey, int winCell,
-                                  Town3Bay bay, int h, bool shop, bool chimneyOk, Vector3 toRoad, bool house = false, float footY = 0f, Vector3 kitOut = default)
+                                  Town3Bay bay, int h, bool shop, bool chimneyOk, Vector3 toRoad, bool house = false, float footY = 0f, Vector3 kitOut = default, bool kitWhole = false)
         {
             const float ov = 0.4f;
             Vector3 Pt(float u, float w, float y) => cen + ax * u + az * w + Vector3.up * y;
@@ -366,8 +367,8 @@ namespace PSXRacing.EditorTools
                 var g0 = Pt(u, z0, eave); var g1 = Pt(u, z1, eave); var g2 = Pt(u, zm, ridge);
                 if (end < 0) buf.Tri(gableWall, g1, g0, g2, new Vector2(0, gv0), new Vector2((z1 - z0) / gt, gv0), new Vector2((z1 - z0) / (2f * gt), gv0 + rise / gt));
                 else buf.Tri(gableWall, g0, g1, g2, new Vector2(0, gv0), new Vector2((z1 - z0) / gt, gv0), new Vector2((z1 - z0) / (2f * gt), gv0 + rise / gt));
-                bool party = end < 0 ? partyX0 || kx0 : partyX1 || kx1;
-                if (party) continue;
+                bool party = end < 0 ? partyX0 : partyX1, kitGable = end < 0 ? kx0 : kx1;
+                if (party || (kitGable && kitWhole)) continue;   // (one kit gable front is this end: its own gable stands there)
                 Vector3 outN = ax * end;
                 if (ffEnd == end)
                 {
@@ -392,10 +393,10 @@ namespace PSXRacing.EditorTools
                     t3FalseFronts++;
                     continue;
                 }
-                if (rise >= 1.6f)
+                if (rise >= (kitGable ? 2.4f : 1.6f))
                 {
                     float wh = Mathf.Min(1.15f, rise * 0.48f), ww = Mathf.Min(0.85f, wh * 0.75f);
-                    Town3FlushWindow(buf, Pt(u, zm, eave + 0.3f), outN, ww, wh, trimKey, winCell);
+                    Town3FlushWindow(buf, Pt(u, zm, eave + (kitGable ? 0.95f : 0.3f)), outN, ww, wh, trimKey, winCell);
                 }
             }
             int chim = 0;
@@ -486,7 +487,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>A flat roof's edge: a coping on the parapet, proud both sides, and a cornice board under it.</summary>
-        static void Town3FlatEdges(TownBuf buf, List<Vector3> ring, float parapetTop, string trimKey)
+        static void Town3FlatEdges(TownBuf buf, List<Vector3> ring, float parapetTop, string trimKey, Vector3 kitOut = default)
         {
             int n = ring.Count;
             for (int i = 0; i < n; i++)
@@ -494,6 +495,7 @@ namespace PSXRacing.EditorTools
                 Vector3 a = ring[i], c = ring[(i + 1) % n];
                 Vector3 e = new Vector3(c.x - a.x, 0, c.z - a.z); float L = e.magnitude; if (L < 0.3f) continue;
                 Vector3 d = e / L, outN = new Vector3(-d.z, 0, d.x);
+                if (kitOut != Vector3.zero && Vector3.Dot(outN, kitOut) > 0.98f) continue;   // the kit's fronts have their own cornice
                 Vector3 mid = new Vector3((a.x + c.x) * 0.5f, parapetTop + 0.05f, (a.z + c.z) * 0.5f);
                 buf.Box("concrete", mid, d, Vector3.up, outN, L * 0.5f + 0.1f, 0.06f, 0.16f, 0.5f);
                 TrimBox(buf, trimKey, new Vector3(a.x, parapetTop - 0.36f, a.z), new Vector3(c.x, parapetTop - 0.36f, c.z), outN, 0.3f, 0.1f);

@@ -396,7 +396,8 @@ namespace PSXRacing.EditorTools
                     bool whole = role == "inn" || role == "church" ? MkLandmark(kb, buf, cv, ct, role, b, cen, ax, az, x0, x1, z0, z1, toRoad, halfW)
                                : cabin && MkCabin(kb, buf, cv, ct, b, cen, ax, az, x0, x1, z0, z1, toRoad, h, zone, halfW);
                     if (whole) { built++; byKind[role.Length > 0 ? role : kind] = (byKind.TryGetValue(role.Length > 0 ? role : kind, out int nw0) ? nw0 : 0) + 1; continue; }
-                    if (shop && floors <= 2 && role.Length == 0)
+                    // (the video's white flat-roofed shop stays the generator's: no front of the kit is like it)
+                    if (shop && floors <= 2 && (role.Length == 0 || look != null) && !(look != null && (look.noPorch || look.pitch == 0f)))
                     {
                         int pf = PorchFront(ring, toRoad, out int pl);
                         if (pf >= 0)
@@ -411,18 +412,20 @@ namespace PSXRacing.EditorTools
                             bool rect = fill >= 0.85f && len > 0.8f * (w1 - w0), deep = d1 - d0 >= (w1 - w0) * 0.7f;
                             if (clear && d1 - d0 >= 3.2f)
                             {
-                                var fits = MkFit(len, floors, h, look == null && rect && !deep, false, out float sc);
+                                var pool = floors == 1 ? MkOne : look != null && look.wall == "cedar" ? MkGables : look != null && look.wall != null ? MkVillage : rect && !deep ? MkFlat : MkTwo;
+                                var fits = MkFit(len, h, pool, out float sc);
                                 if (fits != null)
                                 {
                                     float tot = 0f; foreach (var f in fits) tot += f.w * sc;
                                     float at = (len - tot) * 0.5f; slots = new List<MkSlot>(); int k = 0;
                                     foreach (var f in fits) { slots.Add(MkColours(f, Hash(h % 9973 + 3.7f * k, 1.3f + k), at, f.w * sc)); at += f.w * sc; k++; }
                                     // the video's shops keep the walls and roofs it shows
-                                    if (look != null && look.wall == "siding") foreach (var s in slots) s.wallT = (h / 17) % 2 == 0 ? "white" : "cream";
+                                    if (look != null && look.wall == "siding") foreach (var s in slots) { s.logs = false; s.wallT = (h / 17) % 2 == 0 ? "white" : "cream"; }
+                                    if (look != null && look.wall == "cedar") foreach (var s in slots) { s.logs = true; s.wallT = null; }
                                     if (look != null && look.roof != null) foreach (var s in slots) s.roofT = look.roof == "metalred" ? "rred" : "rgreen";
                                     kf0 = pf; kf1 = pl;
                                     var first = slots[0];
-                                    t2.wall = "mkw:" + first.f.wall + (first.wallT != null ? "@" + first.wallT : ""); t2.trim = "mkm:Pearl"; t2pf = -1; awnBay = false;
+                                    t2.wall = "mkw:" + first.Wall + (first.wallT != null ? "@" + first.wallT : ""); t2.trim = "mkm:Pearl"; t2pf = -1; awnBay = false;
                                     if (slots.Count == 1 && rect)
                                     {
                                         if (first.f.gable)
@@ -580,7 +583,7 @@ namespace PSXRacing.EditorTools
                     bool house3 = !shop && role.Length == 0 && kind != "shed" && kind != "garage" && kind != "garages" && kind != "static_caravan";
                     chimneys += Town3GableRoof(buf, cen, ax, az, x0, x1, z0, z1, eave, pitchDeg, roofMat, gableWall, t2.trim, t2.win,
                                                bay, h, shop && slots == null, forms && !shop && role.Length == 0 && h % 2 == 0, toRoad, house3, gMin - 0.5f,
-                                               kitEnd == 0 ? Vector3.zero : MkOut(ring, kf0, kf1));
+                                               kitEnd == 0 ? Vector3.zero : MkOut(ring, kf0, kf1), kitEnd == 1);
                     if (house3 && !stilts && (h / 97) % 3 == 0)
                         Town3Wing(buf, cv, ct, cen, ax, az, x0, x1, z0, z1, floorY, eave, t2, roofMat, toRoad, halfW, h);
                 }
@@ -624,7 +627,7 @@ namespace PSXRacing.EditorTools
                     // (bldgmtn) TOWN 3: the parapet's coping and cornice at the walls' own top; a pitched footprint that no
                     // roof could cover has walls to the eave only, so its cap comes down inside them (it floated 0.55 m over)
                     float wallTop = eave + (pitchDeg > 0f ? 0f : 0.7f);
-                    if (t3 && t2 != null) Town3FlatEdges(buf, ring, wallTop, t2.trim);
+                    if (t3 && t2 != null) Town3FlatEdges(buf, ring, wallTop, t2.trim, slots != null ? MkOut(ring, kf0, kf1) : Vector3.zero);
                     // flat or low-slope: a cap over the footprint (ear-clipped) behind a parapet
                     var ccw = new List<Vector3>(ring); ccw.Reverse();
                     var tri = EarClip(ccw);

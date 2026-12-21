@@ -205,17 +205,22 @@ namespace PSXRacing.EditorTools
         static readonly MkFront MkCornice = new MkFront { model = "mtn_shopfront_kit_cornice_10", wall = "Brick", roof = null, w = 10f, eave = 6.8f, rise = 0f, floors = 2 };
 
         /// <summary>One front of a building's street wall: which kit front, its share of the wall, its stretch and its colours.</summary>
-        class MkSlot { public MkFront f; public float s0, w; public int h; public string wallT, roofT, trimT; }
+        class MkSlot
+        {
+            public MkFront f; public float s0, w; public int h; public string wallT, roofT, trimT;
+            /// <summary>The two-storey gable front in the kit's logs instead of its lap boards (the video's log-sided shop; one gable in five).</summary>
+            public bool logs;
+            public string Wall => logs ? "Logs" : f.wall;
+        }
 
         /// <summary>
         /// Fronts for a street wall <paramref name="L"/> long: the row of modules whose widths fill it with the least stretch (12 % at most,
         /// 18 % for a lone one); what a lone front cannot fill is left as plain wall either side of it. Null when none fits (under 5.2 m).
         /// </summary>
-        static List<MkFront> MkFit(float L, int floors, int h, bool flatOnly, bool gableOnly, out float scale)
+        static List<MkFront> MkFit(float L, int h, MkFront[] pool, out float scale)
         {
             scale = 1f;
-            var pool = floors == 1 ? new[] { MkLog } : flatOnly ? new[] { MkBalcony, MkCornice } : gableOnly ? new[] { MkGable } : new[] { MkGable, MkBalcony, MkCornice };
-            if (floors > 2 || L < 5.2f) return null;
+            if (L < 5.2f) return null;
             List<MkFront> best = null; float bestE = float.MaxValue;
             void Try(List<MkFront> cur, float sum)
             {
@@ -248,10 +253,12 @@ namespace PSXRacing.EditorTools
         static readonly string[] MkRoofT = { "rgreen", "rred", "rgrey", "rbrown", "rgreen" };
         static readonly string[] MkFrontT = { null, "navy", "forest", "plum" };
 
+        static readonly MkFront[] MkOne = { MkLog }, MkTwo = { MkGable, MkBalcony, MkCornice }, MkFlat = { MkBalcony, MkCornice }, MkVillage = { MkGable, MkBalcony }, MkGables = { MkGable };
+
         static MkSlot MkColours(MkFront f, int h, float s0, float w)
         {
-            var s = new MkSlot { f = f, s0 = s0, w = w, h = h };
-            s.wallT = f.wall == "Clapboard" ? MkLapT[(h / 17) % MkLapT.Length] : f.wall == "Logs" ? new[] { null, "dark", "silver" }[(h / 17) % 3]
+            var s = new MkSlot { f = f, s0 = s0, w = w, h = h, logs = f == MkGable && (h / 47) % 5 == 0 };
+            s.wallT = s.Wall == "Clapboard" ? MkLapT[(h / 17) % MkLapT.Length] : s.Wall == "Logs" ? new[] { null, "dark", "silver" }[(h / 17) % 3]
                     : f.wall == "Brick" ? ((h / 17) % 2 == 0 ? null : "umber") : new[] { null, "cream", "sage", "blue" }[(h / 17) % 4];
             s.roofT = MkRoofT[(h / 23) % MkRoofT.Length];
             s.trimT = MkFrontT[(h / 31) % MkFrontT.Length];
@@ -264,7 +271,7 @@ namespace PSXRacing.EditorTools
             switch (m)
             {
                 case "COLLISION": case "GlassCover": return null;
-                case "Clapboard": case "Logs": case "Brick": case "Whitewash": return "mk:" + m + (s.wallT != null ? "@" + s.wallT : "");
+                case "Clapboard": case "Logs": case "Brick": case "Whitewash": return "mk:" + (m == s.f.wall ? s.Wall : m) + (s.wallT != null ? "@" + s.wallT : "");
                 case "GreenRoof": case "RedRoof": return "mk:GreenRoof@" + s.roofT;
                 case "Teal": case "Oxide": case "Graphite": return "mk:" + (s.trimT != null ? "Teal@" + s.trimT : m);
                 case "EMIT_windows": return (s.h / 7) % 5 < 2 ? "mk:EMIT_windows@lit" : "mk:EMIT_windows";
