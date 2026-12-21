@@ -139,6 +139,7 @@ namespace PSXRacing.City
                 bool level = false, levelFar = true, lower = false;
                 float lowest = float.PositiveInfinity, top = Mathf.Max(A.y, B.y);
                 bool under = false;
+                float maxStep = 0f;   // (ROADS-3) the tallest step at one probe (a sloping edge: not its top less the lowest land)
                 for (int k = 0; k < probes.Length; k++)
                 {
                     var q = Vector3.Lerp(A, B, probes[k]);
@@ -154,12 +155,13 @@ namespace PSXRacing.City
                     float land = LatticeY(map, n1x + o.x, n1z + o.z);
                     land = Mathf.Max(land, groundGrid.Between(n1x, n1z, land, q.y + 0.3f));
                     land = Mathf.Max(land, roadGrid.Between(n1x, n1z, land, q.y + 0.3f));
-                    if (land < q.y - RiserMinM) { lower = true; lowest = Mathf.Min(lowest, land); }
+                    if (land < q.y - RiserMinM) { lower = true; lowest = Mathf.Min(lowest, land); maxStep = Mathf.Max(maxStep, q.y - land); }
                 }
                 // (ROADS-3, PSX_CITY_PAVEDEPTH) a step of a few cm (a lot's 40 mm course) always takes its
                 // face: one that short cannot stand in another road's lanes, and without it the eye saw
                 // under the lifted sheet wherever pavement lay a hand under its edge
-                if (lower && top - lowest <= SlabMaxM && !(PaveDepthOn && top - lowest <= PaveStepFaceM))
+                float stepH = PaveDepthOn ? maxStep : top - lowest;
+                if (lower && stepH <= SlabMaxM && !(PaveDepthOn && stepH <= PaveStepFaceM))
                     for (int k = 0; k < probes.Length && !under; k++)
                     {
                         // a lower road reaching in under the sheet, more than a hand down: a face
@@ -176,7 +178,7 @@ namespace PSXRacing.City
                 // eye is on, the face it meets is turned to it). The first version laid a tongue
                 // out under the pavement past, falling 1 in 12: it started level with that
                 // pavement and the flicker finder counted the depth ties (456 -> 899 px).
-                bool faceLow = lower && !under && top - lowest <= SlabMaxM;
+                bool faceLow = lower && !under && stepH <= SlabMaxM;
                 // (a face already standing along it, turned the same way - the closing pass's, or
                 // the slab's own on another sheet whose edge runs on this line: two sheets overlapping
                 // at a fan's chord - is cover; the face across a crack, turned the other way, is not)
@@ -223,6 +225,22 @@ namespace PSXRacing.City
                             continue;
                         }
                     }
+                    // (ROADS-3, PSX_CITY_PAVEDEPTH) a step face on a SLOPING edge: one flat foot (the lowest
+                    // land along it) stood over the low end, so the face was dropped whole and the eye saw
+                    // under the sheet (a lot on a hill, a ribbon on a grade). Each end its own foot: the land
+                    // beside that end, tucked SlabTuckM under it.
+                    if (PaveDepthOn && faceLow && !level)
+                    {
+                        var pA = (kerb ? new Vector3(A.x, yA, A.z) : A) + inset; var pB = (kerb ? new Vector3(B.x, yB, B.z) : B) + inset;
+                        float fA = Mathf.Min(SlabLandBeside(map, o, A, nrm) - SlabTuckM, pA.y - 0.006f);
+                        float fB = Mathf.Min(SlabLandBeside(map, o, B, nrm) - SlabTuckM, pB.y - 0.006f);
+                        if (pA.y - fA <= SlabMaxM + SlabTuckM && pB.y - fB <= SlabMaxM + SlabTuckM)
+                        {
+                            SlabLaySeated(pA, pB, fA, fB, uA, uB, nrm, bk);
+                            SlabFaceSeg(pA, pB, Mathf.Max(pA.y, pB.y), nrm);
+                            continue;
+                        }
+                    }
                     if (Mathf.Min(yA, yB) > bot + 0.005f)
                     {
                         var pA = (kerb ? new Vector3(A.x, yA, A.z) : A) + inset; var pB = (kerb ? new Vector3(B.x, yB, B.z) : B) + inset;
@@ -248,6 +266,16 @@ namespace PSXRacing.City
         {
             float y = roadGrid.Between(P.x + nrm.x * 0.003f, P.z + nrm.y * 0.003f, P.y - 0.06f, P.y - 0.0005f);   // (the height: any=true returns hi)
             return y > float.NegativeInfinity ? y : float.NaN;
+        }
+
+        /// <summary>(ROADS-3) The land (lattice, ground sheets, lower pavement) 5 cm past an edge end, under it.</summary>
+        static float SlabLandBeside(CityMap map, Vector3 o, Vector3 P, Vector2 nrm)
+        {
+            float x = P.x + nrm.x * 0.05f, z = P.z + nrm.y * 0.05f;
+            float land = LatticeY(map, x + o.x, z + o.z);
+            land = Mathf.Max(land, groundGrid.Between(x, z, land, P.y + 0.3f));
+            land = Mathf.Max(land, roadGrid.Between(x, z, land, P.y + 0.3f));
+            return Mathf.Min(land, P.y);
         }
 
         /// <summary>A step face from the sheet's edge down to the sheet past's own edge heights (not merged into runs).</summary>

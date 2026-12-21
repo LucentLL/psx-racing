@@ -38,13 +38,16 @@ namespace PSXRacing.City
         /// <summary>A lot piece (tile frame) into its bucket, lifted by
         /// <see cref="LotLiftM"/> under PSX_CITY_PAVEDEPTH (each vertex by
         /// how far it lies from the road, so pieces sharing a vertex agree).</summary>
-        static void EmitLotFlat(Bucket bk, List<Vector3> piece, Vector3 o, bool stall) => EmitFlat(bk, piece, o, stall);
+        static void EmitLotFlat(Bucket bk, List<Vector3> piece, Vector3 o, bool stall) { liftNow = true; try { EmitFlat(bk, piece, o, stall); } finally { liftNow = false; } }
+        /// <summary>Only a lot's pieces are lifted (a yard's asphalt, CityMeshes.Ground2, lies on the land: lifted, its
+        /// edges against the tracks stood in the air).</summary>
+        static bool liftNow;
 
         /// <summary>Every flat paved piece (lots, aisles, the gaps between lots, a yard's asphalt: all of
         /// <see cref="EmitFlat"/>) lifted alike, so two of them side by side stay flush.</summary>
         static void LiftFlatPiece(List<Vector3> piece, Vector3 o)
         {
-            if (PaveDepthOn && tileLots.Count > 0)   // (a tile with no lot has no bands to run the lift out against)
+            if (PaveDepthOn && liftNow && tileLots.Count > 0)   // (a tile with no lot has no bands to run the lift out against)
             {
                 if (lotLiftAt.Count > 200000 || o != lotLiftTile) { lotLiftAt.Clear(); lotLiftTile = o; }   // per tile: the bands are this tile's
                 for (int k = 0; k < piece.Count; k++)
