@@ -172,6 +172,44 @@ namespace PSXRacing.City
             }
             return sb.ToString();
         }
+        /// <summary>8. AN EDGE LINE RUNS ON TO WHERE THE CURB IS BUILT. The curbed-side rule drops an edge's edge line for its
+        /// whole length, but its curb (the walk builder's, PrepareWalks: walkL / walkR per section) often begins metres in -
+        /// after a driveway's apron, a corner's keep - so the line coming in from the uncurbed road before it stopped at the
+        /// joint with bare pavement ahead (n17229; before LINEFIX a sliver of the dropped line filled the gap). With the
+        /// switch, where the road before the node paints that edge line, the spans up to the first curbed section (and from
+        /// the last one to the far node, likewise) keep it. Mid-edge gaps in a curb take no line.</summary>
+        static int lfSpan = -1;
+        static int LfCurbStart(CityMap.Edge e, int noEdge)
+        {
+            if (walkEdgeNow != e.index || lfSpan < 1 || lfSpan >= sections.Count) return noEdge;
+            var map = CityMap.Get(); if (map == null) return noEdge;
+            int n = sections.Count;
+            for (int bit = 1; bit <= 2; bit <<= 1)
+            {
+                if ((noEdge & bit) == 0) continue;
+                int side = bit == 1 ? 1 : -1; var arr = WalkArr(side);
+                int first = -1, last = -1;
+                for (int k = 0; k < n; k++) if (arr[k] > 0f) { if (first < 0) first = k; last = k; }
+                bool keep;
+                if (first < 0) keep = LfLineComes(map, e, e.a, side) || LfLineComes(map, e, e.b, side);
+                else keep = (lfSpan <= first && LfLineComes(map, e, e.a, side)) || (lfSpan - 1 >= last && LfLineComes(map, e, e.b, side));
+                if (keep) { noEdge &= ~bit; LineFixCurbStart++; }
+            }
+            return noEdge;
+        }
+        /// <summary>Does the road on the other side of a two-road node paint its edge line on this side?</summary>
+        static bool LfLineComes(CityMap map, CityMap.Edge e, int node, int side)
+        {
+            if (!LfTwoRoads(map, node, out int i0, out int i1)) return false;
+            int oi = i0 == e.index ? i1 : i1 == e.index ? i0 : -1; if (oi < 0) return false;
+            var o = map.edges[oi];
+            bool same = (e.a == node) == (o.b == node);   // e leaves where o arrives (or the reverse): one direction of travel
+            int oside = same ? side : -side, obit = oside == 1 ? 1 : 2;
+            return LineModel.LayoutOf(o).m.Length > 0 && (CurbNoEdgeLines(o) & obit) == 0;
+        }
+        /// <summary>Spans whose edge line the curb-start rule kept (tools).</summary>
+        public static long LineFixCurbStart;
+
         /// <summary>Calls that gave a curbless country section its edge lines back (tools).</summary>
         public static long LineFixRuralEdges;
 

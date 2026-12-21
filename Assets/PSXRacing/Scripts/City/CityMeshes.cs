@@ -4363,6 +4363,7 @@ namespace PSXRacing.City
             // from the drawn edge to that line's inner side takes paint-free texels and the
             // rest stays one strip at the texture's own U (3 quads at most, not 1 per line)
             int noEdge = lay.m.Length > 0 ? CurbNoEdgeLines(e) : 0;
+            if (LineFixOn && noEdge != 0) noEdge = LfCurbStart(e, noEdge);   // (LINEFIX) an edge line runs on to where the curb is built
             // (round J2 fix, D7) a through taper's span (A and B shifted apart) beside a curb: the strips path, as before
             if (noEdge != 0 && Mathf.Abs(thA - thB) >= 1e-3f) full = false;
             if (noEdge != 0 && full && lay.isDefault && !marks && !IsJcl(e))
@@ -4870,7 +4871,9 @@ namespace PSXRacing.City
                         opLapB = i + 1 < n && (spanFlags[i + 1].skip || !OpMine(e, sections[i].s, sections[i + 1].s, min, max));
                     }
                     var opBk = opPlain; int opFirstV = opBk != null ? opBk.Count : 0; opFullLast = false;
+                    lfSpan = i;   // (LINEFIX) the span under way, for the curb-start rule
                     int strips = EmitRibbon(bk, tm, e, A, B, v0, v1);
+                    lfSpan = -1;
                     opPlain = null; opLapA = opLapB = true;
                     if (tm.tap != null)
                     {
