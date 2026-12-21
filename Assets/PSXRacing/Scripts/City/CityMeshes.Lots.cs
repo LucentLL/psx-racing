@@ -322,7 +322,7 @@ namespace PSXRacing.City
                 long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                 BuildLotBands(map, fanFloorTrims, min, max);
                 // only the bands and fans that meet one of this tile's lots
-                if (!PaveDepthOn) tileBands.RemoveAll(bd => !MeetsTileLot(map, bd.x0, bd.z0, bd.x1, bd.z1));   // (ROADS-3) the lift asks every band
+                tileBands.RemoveAll(bd => !MeetsTileLot(map, bd.x0, bd.z0, bd.x1, bd.z1));
                 lotFans.Clear();
                 foreach (var rec in fanFloors) if (MeetsTileLot(map, rec.x0, rec.z0, rec.x1, rec.z1)) lotFans.Add(rec);
                 LotStats.ticks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
@@ -718,6 +718,7 @@ namespace PSXRacing.City
                     LotStats.islands++;
                 }
             }
+            if (LotEdgeOn) EmitLotEdges(map, curb, o, min);   // (ROADS-3B) PSX_CITY_LOTEDGE: a kerb or a lip of ground at a lot's open edge (CityMeshes.PaveDepth.cs)
         }
 
         static void EmitIslandCurb(CityMap map, Bucket bk, Vector2[] ring, Vector3 o)
@@ -871,7 +872,6 @@ namespace PSXRacing.City
         /// a stall line the white column along its length.</summary>
         static void EmitFlat(Bucket bk, List<Vector3> piece, Vector3 o, bool stall)
         {
-            LiftFlatPiece(piece, o);   // (ROADS-3) PSX_CITY_PAVEDEPTH: the asphalt's 40 mm (CityMeshes.PaveDepth.cs)
             int v0 = bk.v.Count;
             foreach (var p in piece)
             {

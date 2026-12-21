@@ -168,7 +168,7 @@ namespace PSXRacing.EditorTools
             string dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "depth");
             Directory.CreateDirectory(dir);
             int code = 0, shots = 0;
-            bool pdWas = CityMeshes.PaveDepthOn, cacheWas = CityTileCache.Enabled;
+            bool leWas = CityMeshes.LotEdgeOn, pdWas = CityMeshes.PaveDepthOn, cacheWas = CityTileCache.Enabled;
             try
             {
                 CityTileCache.Enabled = false;
@@ -183,6 +183,22 @@ namespace PSXRacing.EditorTools
                 var car = player.GetComponent<CarController>();
                 var trims = CityMeshes.ComputeTrims(map);
                 var picks = PickPlaces(map, log);
+                // (ROADS-3B) PSX_DEPTH_SPOTS: a laps tsv (the audit's) - its rows the places instead
+                string spotsFile = Env("PSX_DEPTH_SPOTS");
+                var spotRows = new Dictionary<string, Place>();
+                if (spotsFile != null)
+                {
+                    picks.Clear();
+                    foreach (var line in File.ReadAllLines(spotsFile))
+                    {
+                        var f = line.Split('\t');
+                        if (f.Length < 9 || f[0] == "name") continue;
+                        var P = new Vector3(float.Parse(f[1], I), float.Parse(f[2], I), float.Parse(f[3], I));
+                        var pl0 = new Place { id = f[0], what = f[8] + " " + (f.Length > 9 ? f[9] : "") + " m", target = P, along = new Vector3(float.Parse(f[4], I), 0f, float.Parse(f[5], I)), low = new Vector3(float.Parse(f[6], I), 0f, float.Parse(f[7], I)), step = 0.005f };
+                        spotRows[f[0]] = pl0;
+                        picks.Add((f[0], pl0.what, new Vector2(P.x, P.z), -3, -1));
+                    }
+                }
                 // the owner's 11-11 seam (North Graham Street)
                 foreach (var sp in CitySeamPlaces.Find(map, trims, null))
                     if (sp.id == "owner_graham") picks.Add(("graham1111", "the owner's 11-11 seam, N Graham St (CitySeamPlaces owner_graham)", new Vector2(sp.seam.x, sp.seam.z), -2, sp.node));
@@ -192,7 +208,7 @@ namespace PSXRacing.EditorTools
                 var placeOf = new Dictionary<string, Place>();
                 foreach (var mode in modes)
                 {
-                    CityMeshes.PaveDepthOn = mode == "1";
+                    { int mb = int.Parse(mode, I); CityMeshes.PaveDepthOn = (mb & 1) != 0; CityMeshes.LotEdgeOn = (mb & 2) != 0; }
                     foreach (var pk in picks)
                     {
                         if (only != null && System.Array.IndexOf(only.Split(','), pk.id) < 0) continue;
@@ -201,7 +217,8 @@ namespace PSXRacing.EditorTools
                         Physics.SyncTransforms();
                         if (!placeOf.TryGetValue(pk.id, out var pl))
                         {
-                            if (pk.lot >= 0) pl = LotPlace(map, pk.lot, pk.id, pk.what);
+                            if (pk.lot == -3) pl = spotRows[pk.id];
+                            else                             if (pk.lot >= 0) pl = LotPlace(map, pk.lot, pk.id, pk.what);
                             else if (pk.lot == -2)
                                 pl = new Place { id = pk.id, what = pk.what, target = graham.seam + graham.right * (graham.oneway ? 0f : graham.width * 0.25f), along = graham.fwd, low = -graham.fwd, step = 0.012f };
                             else
@@ -226,6 +243,7 @@ namespace PSXRacing.EditorTools
                         // the poses: along the edge from the low side at 1.6 and 1.1 m, across it at 1.6 m
                         var poses = new List<(string name, Vector3 eye)>();
                         bool jn = pk.lot < 0;
+                        bool spot = pk.lot == -3;
                         Vector3 Eye(Vector3 off, float h)
                         {
                             var e = pl.target + off;
@@ -233,7 +251,13 @@ namespace PSXRacing.EditorTools
                             e.y = (float.IsNaN(y) || Mathf.Abs(y - pl.target.y) > 3f ? pl.target.y : y) + h;
                             return e;
                         }
-                        if (jn)
+                        if (spot)
+                        {
+                            poses.Add(("drv", Eye(-pl.along * 8f + pl.low * 0.6f, 1.1f)));
+                            poses.Add(("drv+0.5", Eye(-pl.along * 7.5f + pl.low * 0.6f, 1.1f)));
+                            poses.Add(("walk", Eye(-pl.along * 5f + pl.low * 0.8f, 1.6f)));
+                        }
+                        else                         if (jn)
                         {
                             poses.Add(("drv15", Eye(-pl.along * 15f, 1.1f)));
                             poses.Add(("std6", Eye(-pl.along * 6f + Vector3.Cross(Vector3.up, pl.along) * 2f, 1.6f)));
@@ -256,7 +280,7 @@ namespace PSXRacing.EditorTools
                             NightGlow.PreviewAll(TimeOfDay.At(hour).lightsOn);
                             foreach (var p in poses)
                             {
-                                if (h == "sunset" && p.name != "along11" && p.name != "drv15") continue;
+                                if (h == "sunset" && p.name != "along11" && p.name != "drv15" && p.name != "drv") continue;
                                 CarLights.PushGlobals();
                                 var look = p.name == "edge16" ? pl.target2 : pl.target;
                                 var rot = Quaternion.LookRotation(look - p.eye, Vector3.up);
@@ -274,7 +298,7 @@ namespace PSXRacing.EditorTools
             finally
             {
                 RaceHandoff.WeatherOverride = -1;
-                CityMeshes.PaveDepthOn = pdWas; CityTileCache.Enabled = cacheWas;
+                CityMeshes.PaveDepthOn = pdWas; CityMeshes.LotEdgeOn = leWas; CityTileCache.Enabled = cacheWas;
                 File.WriteAllText(Path.Combine(dir, $"depth_log_{tag}.txt"), log.ToString());
                 Debug.Log("[DepthShots]\n" + log);
             }
@@ -283,7 +307,9 @@ namespace PSXRacing.EditorTools
 
         // ----------------------------------------------------------------- audit
         static readonly string[] Kinds = { "ribbon", "fan/one-surface", "lot", "aisle", "apron", "concrete" };
-        static readonly string[] Cols = { "flush (c)", "proud, face to the land", "proud, face short", "proud, no face", "SEE-UNDER (a)", "paper (b)", "solid edge (d)" };
+        static readonly string[] Cols = { "flush (c)", "proud, face to the land", "proud, face short", "proud, no face", "SEE-UNDER (a)", "paper (b)", "solid edge (d)", "LAP 2-15 mm on pavement" };
+        /// <summary>(ROADS-3B) every open edge with a lap (2-15 mm over pavement past) along it: metres, where, which way, the pair.</summary>
+        static readonly List<(float m, Vector3 P, Vector3 dir, Vector3 nrm, string pair, float dy)> laps = new List<(float, Vector3, Vector3, Vector3, string, float)>();
 
         public static void Audit()
         {
@@ -291,7 +317,7 @@ namespace PSXRacing.EditorTools
             string file = Path.Combine(Directory.GetParent(Application.dataPath).FullName, $"city_depth_audit_{tag}.txt");
             var sb = new StringBuilder();
             int code = 0;
-            bool pdWas = CityMeshes.PaveDepthOn;
+            bool leWas = CityMeshes.LotEdgeOn, pdWas = CityMeshes.PaveDepthOn;
             if (CityMeshes.slabProbeAt.x > -1e8f) CityMeshes.slabProbeLog = new List<string>();
             try
             {
@@ -331,10 +357,12 @@ namespace PSXRacing.EditorTools
                 sb.AppendLine($"DEPTH AUDIT {System.DateTime.Now:yyyy-MM-dd HH:mm} tag {tag}; ONEPAVE {(CityMeshes.OnePaveOn ? 1 : 0)}; ROADSLAB {(CityMeshes.RoadSlabOn ? 1 : 0)}; open edges of the Roads mesh's lying sheets (0.5 mm weld), every 0.5 m; eyes 1.1 / 1.6 m at 5 / 15 / 40 m");
                 foreach (var mode in (Env("PSX_DEPTH_MODES") ?? "0,1").Split(','))
                 {
-                    CityMeshes.PaveDepthOn = mode == "1";
+                    { int mb = int.Parse(mode, I); CityMeshes.PaveDepthOn = (mb & 1) != 0; CityMeshes.LotEdgeOn = (mb & 2) != 0; }
                     var m = new float[Kinds.Length, Cols.Length];
                     hist.Clear();
+                    laps.Clear();
                     var worst = new List<(float, string)>();
+                    long lapE = 0, lapV = 0, kerbN = 0, lipN = 0;
                     double buildMs = 0; long tris = 0; int nt = 0; int lotsSeen = 0;
                     var clock = System.Diagnostics.Stopwatch.StartNew();
                     foreach (var (tx, tz) in tiles)
@@ -345,9 +373,10 @@ namespace PSXRacing.EditorTools
                         if (tm == null || tm.roads == null) continue;
                         nt++; tris += tm.roads.triangles.Length / 3;
                         var ll = CityMeshes.LotsInTile(map, tx, tz); if (ll != null) lotsSeen += ll.Count;
+                        lapE += CityMeshes.lapEdges; lapV += CityMeshes.lapVerts; kerbN += CityMeshes.lotKerbM; lipN += CityMeshes.lotLipM; CityMeshes.lotKerbM = CityMeshes.lotLipM = 0;
                         AuditTile(map, tm, tx, tz, m, worst);
                     }
-                    sb.AppendLine($"=== PSX_CITY_PAVEDEPTH={mode}: {nt} tiles in {clock.Elapsed.TotalSeconds:0} s; lots meeting them {lotsSeen}; road triangles {(nt > 0 ? tris / nt : 0)} a tile; build {(nt > 0 ? buildMs / nt : 0):0} ms a tile");
+                    sb.AppendLine($"=== PSX_CITY_PAVEDEPTH={mode}: {nt} tiles in {clock.Elapsed.TotalSeconds:0} s; lots meeting them {lotsSeen}; road triangles {(nt > 0 ? tris / nt : 0)} a tile; build {(nt > 0 ? buildMs / nt : 0):0} ms a tile; laps welded: {lapE} edges, {lapV} vertices; lot kerb pieces {kerbN}, lip pieces {lipN}");
                     sb.Append("  metres            ");
                     foreach (var col in Cols) sb.Append($"| {col,-24}");
                     sb.AppendLine();
@@ -364,6 +393,12 @@ namespace PSXRacing.EditorTools
                     var hl = new List<KeyValuePair<string, float>>(hist); hl.Sort((a, b) => b.Value.CompareTo(a.Value));
                     sb.AppendLine("  PROUD edges by sheet, what lies past and the step (metres):");
                     for (int i = 0; i < hl.Count && i < 30; i++) sb.AppendLine($"    {hl[i].Key,-40} {hl[i].Value:0}");
+                    laps.Sort((a, b) => b.m.CompareTo(a.m));
+                    { var lp = new Dictionary<string, float>(); foreach (var l in laps) { lp.TryGetValue(l.pair, out float x); lp[l.pair] = x + l.m; } sb.AppendLine("  LAPS by pair (metres): " + string.Join(", ", System.Linq.Enumerable.Select(System.Linq.Enumerable.OrderByDescending(lp, q => q.Value), q => $"{q.Key} {q.Value:0}"))); }
+                    var lt = new StringBuilder("name\tx\ty\tz\tdx\tdz\tnx\tnz\tpair\tm\tdy_mm\n");
+                    int nLot = 0, nRib = 0;
+                    for (int i = 0; i < laps.Count; i++) { var l = laps[i]; bool lotty = l.pair.Contains("lot") || l.pair.Contains("aisle") || l.pair.Contains("apron"); if (lotty ? nLot++ >= 40 : nRib++ >= 40) continue; lt.Append(string.Format(I, "lap{0}\t{1:0.00}\t{2:0.000}\t{3:0.00}\t{4:0.000}\t{5:0.000}\t{6:0.000}\t{7:0.000}\t{8}\t{9:0.0}\t{10:0.0}\n", i, l.P.x, l.P.y, l.P.z, l.dir.x, l.dir.z, l.nrm.x, l.nrm.z, l.pair.Replace(" ", "_"), l.m, l.dy * 1000f)); }
+                    File.WriteAllText(Path.Combine(Directory.GetParent(Application.dataPath).FullName, $"city_depth_laps_{tag}_pd{mode}.tsv"), lt.ToString());
                     worst.Sort((a, b) => b.Item1.CompareTo(a.Item1));
                     if (CityMeshes.slabProbeLog != null) { foreach (var l in CityMeshes.slabProbeLog) sb.AppendLine("  " + l); CityMeshes.slabProbeLog.Clear(); }
                     for (int i = 0; i < worst.Count && i < 25; i++) sb.AppendLine("    " + worst[i].Item2);
@@ -373,7 +408,7 @@ namespace PSXRacing.EditorTools
             catch (System.Exception ex) { sb.AppendLine("DEPTH AUDIT FAILED: " + ex); Debug.LogException(ex); code = 1; }
             finally
             {
-                CityMeshes.PaveDepthOn = pdWas;
+                CityMeshes.PaveDepthOn = pdWas; CityMeshes.LotEdgeOn = leWas;
                 File.WriteAllText(file, sb.ToString());
                 Debug.Log("[DepthAudit]\n" + sb);
             }
@@ -426,6 +461,17 @@ namespace PSXRacing.EditorTools
                         }
                     }
                 }
+                var subStart = new int[mesh.subMeshCount + 1];
+                for (int sm = 0; sm < mesh.subMeshCount; sm++) subStart[sm] = (int)(mesh.GetSubMesh(sm).indexStart / 3);
+                subStart[mesh.subMeshCount] = int.MaxValue;
+                int KindOf(int slotI, Vector2 at)
+                {
+                    if (slotI < 0 || !CityMeshes.RoadSlot(slotI, out int pf, out int sf)) return 5;
+                    if (sf >= (int)CityMeshes.Surface.ConcreteNew) return 5;
+                    if (pf != CityMeshes.JunctionProfile) return 0;
+                    int lj = CityMeshes.LotPavedForTools(map, at);
+                    return lj >= 0 ? (map.lots[lj].aisleOnly ? 3 : 2) : CityMeshes.ApronAtForTools(map, at.x, at.y) ? 4 : 1;
+                }
                 int mask = Physics.DefaultRaycastLayers;
                 bool wasBack = Physics.queriesHitBackfaces;
                 Physics.queriesHitBackfaces = false;
@@ -455,6 +501,7 @@ namespace PSXRacing.EditorTools
                     }
                     else kind = 5;
                     int steps = Mathf.Max(1, Mathf.RoundToInt(len / 0.5f)); float segM = len / steps;
+                    float lapM = 0f, lapDy = 0f; string lapPair = null; Vector3 lapP = default;
                     for (int s = 0; s < steps; s++)
                     {
                         var pl = Vector3.Lerp(A, B, (s + 0.5f) / steps);
@@ -499,11 +546,22 @@ namespace PSXRacing.EditorTools
                         bool face = Physics.Raycast(P + n3 * 0.004f + Vector3.down * (depth * 0.5f), -n3, out var f1, 0.015f, mask, QueryTriggerInteraction.Ignore) && Vector3.Dot(f1.normal, n3) > 0.3f;
                         bool reach = face && (depth < 0.006f || (Physics.Raycast(P + n3 * 0.004f + Vector3.down * (depth - 0.003f), -n3, out var f2, 0.015f, mask, QueryTriggerInteraction.Ignore) && Vector3.Dot(f2.normal, n3) > 0.3f));
                         M[kind, face ? (reach ? 1 : 2) : 3] += segM;
+                        if (hit.collider.name == "Roads" && dy <= 0.015f)
+                        {
+                            M[kind, 7] += segM; lapM += segM; lapDy = Mathf.Max(lapDy, dy);
+                            if (lapPair == null)
+                            {
+                                int psm = 0; while (psm + 1 < subStart.Length && subStart[psm + 1] <= hit.triangleIndex) psm++;
+                                int pslot = tm.roadSlots != null && psm < tm.roadSlots.Length ? (int)tm.roadSlots[psm] : -1;
+                                lapPair = Kinds[kind] + " on " + Kinds[KindOf(pslot, new Vector2(hit.point.x, hit.point.z))]; lapP = P;
+                            }
+                        }
                         if (seeUnder) M[kind, 4] += segM;
                         else if (!face || dy <= 0.015f) M[kind, 5] += segM;
                         else M[kind, 6] += segM;
                         if (seeUnder) worst.Add((segM + dy, $"SEE-UNDER {Kinds[kind]} tile {tx},{tz} at ({P.x:0.0},{P.y:0.000},{P.z:0.0}) proud {dy * 1000f:0} mm over {hit.collider.name}, face {(face ? reach ? "to the land" : "short" : "none")}, facing ({nrm.x:+0.00;-0.00},{nrm.y:+0.00;-0.00}) ray met {seen}"));
                     }
+                    if (lapM >= 0.5f) laps.Add((lapM, lapP, new Vector3(d2.x, 0f, d2.y) / len, n3, lapPair, lapDy));
                 }
                 Physics.queriesHitBackfaces = wasBack;
             }
