@@ -3827,15 +3827,20 @@ Shader "PSX/Lit"
                         effB = n4L * n4BG;
                     }
                     float n4CapA = min(1.0, _PSXNight4.z / max(effA, 1e-4)), n4CapB = min(1.0, _PSXNight4.z / max(effB, 1e-4));
-                    // (LIGHTS, 12-21) ON A ROAD THE CAP NEVER TAKES A TEXEL UNDER THE ASPHALT: the thin dark lines along the
-                    // lanes in PC107. They were pavement strips whose texels lie by the texture's edge, where the road base
-                    // is the pale gutter pan: a row of the pan as dark as the asphalt (no line to see with NIGHT 4 off) was
-                    // capped by the pan's pale mean, to a third. A texel over the asphalt's level is brought down to it, no lower.
-                    [branch] if (_Wet > 0.99)
+                    // (LIGHTS, 12-21) WHAT LIES IN A ROAD IS NEVER CAPPED UNDER THE ASPHALT: the thin dark lines along the lanes
+                    // of PC107 were the STREETCAR'S RAILS on West Trade and Elizabeth (CityRail.EmitEmbedded: dark iron on the
+                    // structure atlas). A prop-atlas texel looking up is capped by the whole sheet's mean, pale concrete: iron as
+                    // dark as the asphalt beside it (no line with NIGHT 4 off) went to a third of it. A texel over the asphalt's
+                    // level is brought down to it and no lower, on a road and on what looks up off the atlas.
+                    float n4Road = step(0.99, _Wet);
+                  #ifdef PSX_ATLAS
+                    n4Road = max(n4Road, saturate(N.y * 3.0 - 1.5));
+                  #endif
+                    [branch] if (n4Road > 0.0)
                     {
                         float n4T = dot(tex.rgb, float3(0.2126, 0.7152, 0.0722));
-                        n4CapA = max(n4CapA, min(1.0, N4_ROAD_FLOOR / max(n4T * lampGain, 1e-4)));
-                        n4CapB = max(n4CapB, min(1.0, N4_ROAD_FLOOR / max(n4T * beamGain, 1e-4)));
+                        n4CapA = max(n4CapA, n4Road * min(1.0, N4_ROAD_FLOOR / max(n4T * lampGain, 1e-4)));
+                        n4CapB = max(n4CapB, n4Road * min(1.0, N4_ROAD_FLOOR / max(n4T * beamGain, 1e-4)));
                     }
                     lampGain *= n4CapA;
                     beamGain *= lerp(1.0, n4CapB, saturate(N.y * 3.0 - 1.5));

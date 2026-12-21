@@ -43,7 +43,7 @@ namespace PSXRacing
         /// <summary>LIGHTS STOP AT WALLS (LIGHTS, 12-21; the owner, 11-23: "why does light go through walls, highway medians,
         /// etc?"; LAB row "lightwalls"). The half of NIGHT 4 that answers him, on its own: what a street lamp's head and a car's
         /// headlamps can SEE, without NIGHT 4's sky and its cap on pale pavements (the cap drew thin dark lines along the lanes
-        /// in PC107 and kept the whole row on OLD). Beside the lamps' views as NIGHT 4 finds them:
+        /// in PC107 - the streetcar's rails, PSXLit - and kept the whole row on OLD). Beside the lamps' views as NIGHT 4 finds them:
         ///   - a car looks twice, not once (CarLights.Occlusion.cs): along its beam's flat top and 5 degrees over it. What is
         ///     beyond a median barrier is dark on the ground and lit over the barrier's top, as in life; a kerb, a pole or the
         ///     road's own rise cuts nothing;
