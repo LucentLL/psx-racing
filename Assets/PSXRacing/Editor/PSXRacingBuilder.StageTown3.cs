@@ -513,7 +513,8 @@ namespace PSXRacing.EditorTools
                 if (top - Mathf.Min(b0, b1) < 0.12f) return;
                 float L = Vector3.Distance(new Vector3(s0.x, 0, s0.z), new Vector3(s1.x, 0, s1.z));
                 buf.Quad("t3skirt", new Vector3(s0.x, b0, s0.z), new Vector3(s0.x, top, s0.z), new Vector3(s1.x, top, s1.z), new Vector3(s1.x, b1, s1.z),
-                         new Vector2(0, b0), new Vector2(0, top), new Vector2(L, top), new Vector2(L, b1));
+                         // v in metres down from the floor (the strip's top under the floor: its board ends wrap only on a skirt over 0.8 m)
+                         new Vector2(0, T3SkirtV + b0 - top), new Vector2(0, T3SkirtV), new Vector2(L, T3SkirtV), new Vector2(L, T3SkirtV + b1 - top));
             }
             if (!veranda)
             {
