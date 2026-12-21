@@ -36,6 +36,7 @@ WIDTH_SLOPE, SHIFT_SLOPE = 1.0 / 15.0, 1.0 / 20.0
 JZ = 30.0
 GAIN_RUN_M = 150.0
 MIXED_TO_ONE = True
+DEBUG_EDGES = set(int(x) for x in os.environ.get('LP_DEBUG', '').split(',') if x)
 MAX_SHIFT = 2.0          # a centre further than this off the map line: the survey side is something else (unknown)
 UNK = -32768
 TW_DOWN = {20: 4, 4: 2, 3: 2, 2: 0, 1: 0}          # tw7t -> tw6, tw6 -> tw4, tw5t -> tw4, tw4 -> tw2, tw3t -> tw2
@@ -182,7 +183,7 @@ def main():
     bays_gone = kept_end = 0
     for ci, ch in enumerate(chains):
         eis = [ei for ei, _ in ch]
-        if any(ei in spltEdges for ei in eis): continue
+        # (LANES-3) a split edge (an undivided road opening into carriageways) keeps its count: the chain changes only if it already has the new one
         lenBy = defaultdict(float)
         for ei in eis: lenBy[edges[ei]["prof"]] += edges[ei]["length"]
         p = max(lenBy, key=lambda k: lenBy[k]); mixed = len(lenBy) > 1
@@ -204,6 +205,7 @@ def main():
             want = 3 if Wm >= 16.5 else 2 if Wm >= 12.8 else None
             if want is not None and lanes_of(want) > lanes_of(q) and not (q == 1 and want == 2):
                 q = want
+        if DEBUG_EDGES & set(eis): print("DEBUG chain", eis[:6], "p", LC.PROFILES[p][0], "mixed", mixed, "Wm %.2f" % Wm, "wv", len(wv), "steady", len(steady), "q", LC.PROFILES[q][0])
         # (LANES-3) a mixed chain takes ONE count: the one its surveyed width holds over most of its length (bays go)
         if q == p and not (mixed and MIXED_TO_ONE): continue
         if q == p:
@@ -224,6 +226,7 @@ def main():
                 if lanes_of(pr) > max(2 if not edges[eis[0]]["oneway"] else 1, f_): wrong = True
                 if not edges[eis[0]]["oneway"] and len(w_) * STEP >= 50.0 and (wm_ >= 16.5 and lanes_of(pr) < 5 or wm_ >= 12.8 and lanes_of(pr) < 4): wrong = True
             if not wrong: continue
+        if any(ei in spltEdges and edges[ei]["prof"] != q for ei in eis): continue
         ok = True
         for (ei0, fwd0), atEnd in ((ch[0], "first"), (ch[-1], "last")):
             e0 = edges[ei0]

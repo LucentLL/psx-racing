@@ -30,7 +30,7 @@ namespace PSXRacing.City
         static byte[] slFrom, slTo; static float[] slS0; static int[] slN, slOff;
         static short[] slL, slR, slSh;
         static int slEdges = -1; static bool slTried;
-        const float SlHoldMaxM = 8f, SlRampEndM = 15f, SlJunctionHoldM = 1f, SlJunctionSlope = 1f / 15f, SlMinShoulder = 0.15f, SlStep = 10f, SlMaxWiden = 6f, SlDs = 2f;   // the profiles' step: 2 m (the plan's eases are 1 in 15 and flatter)
+        const float SlHoldMaxM = 20f, SlRampM = 7f, SlJunctionHoldM = 3f, SlJunctionSlope = 1f / 15f, SlMinShoulder = 0.15f, SlStep = 10f, SlMaxWiden = 6f, SlDs = 2f;   // the profiles' step: 2 m (the plan's eases are 1 in 15 and flatter)
         const short SlUnknown = short.MinValue;
 
         static byte[] slKeepEdge;
@@ -154,6 +154,21 @@ namespace PSXRacing.City
         }
 
         /// <summary>(2) + (3) After the measures' feed (the extents the plan's edges are measured from are final).</summary>
+        static readonly int SlDebugEdge = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_LN_DEBUGEDGE"), out int dbe) ? dbe : -1;
+        static float NodeHold(CityMap map, Trims trims, int node)
+        {
+            if (map.nodeEdges[node].Count < 3) return 0f;
+            float h = 0f;
+            if (trims != null && trims.atA != null)
+                foreach (int oi in map.nodeEdges[node])
+                {
+                    var o = map.edges[oi];
+                    if (o.a == node && oi < trims.atA.Length) h = Mathf.Max(h, trims.atA[oi]);
+                    if (o.b == node && oi < trims.atB.Length) h = Mathf.Max(h, trims.atB[oi]);
+                }
+            return Mathf.Min(SlHoldMaxM, h + SlJunctionHoldM);
+        }
+
         static void SurveyLanesFeed(CityMap map, Trims trims)
         {
             SlShifted = SlSides = SlFloored = 0; slKeepEdge = null;
@@ -172,9 +187,12 @@ namespace PSXRacing.City
                 // (LANES-2) held to the rule's edges over the junction's own trim (its slab and outline) and SlJunctionHoldM more
                 // (LANES-3) the hold covers the junction's own trim (at most SlHoldMaxM), then the plan comes in linearly by SlRampEndM
                 // (never past a third of a short edge): never a whole edge
-                float HoldA = Mathf.Min(SlHoldMaxM, SlJunctionHoldM + (trims != null && trims.atA != null && ei < trims.atA.Length ? trims.atA[ei] : 0f));
-                float HoldB = Mathf.Min(SlHoldMaxM, SlJunctionHoldM + (trims != null && trims.atB != null && ei < trims.atB.Length ? trims.atB[ei] : 0f));
-                float RampA = Mathf.Max(HoldA + 1f, Mathf.Min(SlRampEndM, e.length / 3f)), RampB = Mathf.Max(HoldB + 1f, Mathf.Min(SlRampEndM, e.length / 3f));
+                // (LANES-3, the fault census) the hold covers the whole junction: the largest trim of ANY arm at that node (its
+                // corner returns meet this arm's edge out there) and SlJunctionHoldM more, at most SlHoldMaxM; then the plan comes
+                // in linearly over SlRampM (at most to the middle of a short edge)
+                float HoldA = NodeHold(map, trims, e.a), HoldB = NodeHold(map, trims, e.b);
+                float RampA = Mathf.Max(HoldA + 0.5f, Mathf.Min(HoldA + SlRampM, e.length * 0.5f)), RampB = Mathf.Max(HoldB + 0.5f, Mathf.Min(HoldB + SlRampM, e.length * 0.5f));
+                if (ei == SlDebugEdge) Debug.Log($"[SurveyLanes] e{ei}: hold A {HoldA:0.0} ramp {RampA:0.0}, hold B {HoldB:0.0} ramp {RampB:0.0}, length {e.length:0.0}");
                 float JF(float s) => Mathf.Min(jA0 ? Mathf.Clamp01((s - HoldA) / (RampA - HoldA)) : 1f, jB0 ? Mathf.Clamp01((e.length - s - HoldB) / (RampB - HoldB)) : 1f);
                 for (int i = 0; i < m; i++)
                 {
