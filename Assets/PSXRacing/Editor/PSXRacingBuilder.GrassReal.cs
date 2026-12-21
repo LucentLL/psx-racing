@@ -65,7 +65,7 @@ namespace PSXRacing.EditorTools
         // ---- the city lawn ----
         internal static bool CityLawnHDOn => System.Environment.GetEnvironmentVariable("PSX_CITY_LAWNHD_BUILD") != "0";
         /// <summary>The lawn's repeat (m) and the patch layer's (an unrelated length, so the two grids never meet).</summary>
-        static float LawnRepeatM => EnvFG("PSX_CITY_LAWN_M", 4f);
+        static float LawnRepeatM => EnvFG("PSX_CITY_LAWN_M", 3.25f);
         static float LawnPatchRepeatM => EnvFG("PSX_CITY_LAWN_PATCH_M", 6.7f);
         /// <summary>Linear mean of the ENHANCED city grass over the pack sheet's, per channel (scratch measure 12-21:
         /// 0.108 / 0.144 / 0.050 against 0.083 / 0.108 / 0.035): the colour scale that keeps each dress's tint.</summary>

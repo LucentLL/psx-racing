@@ -20,7 +20,7 @@ namespace PSXRacing
     /// </summary>
     public class CityLawnSet : ScriptableObject
     {
-        public const string RepeatNote = "4 m";
+        public const string RepeatNote = "3.25 m";
         public Material[] mats;
         public Texture[] oldTex, newTex, oldBlendTex, newBlendTex, oldHDNormal;
         public Vector2[] oldScale, newScale;
@@ -37,7 +37,7 @@ namespace PSXRacing
         }
 
         /// <summary>The row's default: ONE static (a player-only build flips it).</summary>
-        public static readonly bool HDDefault = false;   // (grass-1221: OFF until it is judged in the game: no in-game pictures were taken)
+        public static readonly bool HDDefault = true;   // (grass-1221 round 2: better at all ten frames, no repeat grid seen; Review\Grass_2026-12-21\ingame)
         static bool hd = EnvOr("PSX_CITY_LAWNHD", HDDefault);
         static bool EnvOr(string k, bool d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v != "0"; }
 
