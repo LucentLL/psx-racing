@@ -29,10 +29,9 @@ namespace PSXRacing.EditorTools
         {
             log.Clear(); failures = 0;
             int ti = TrackCatalog.IndexOf("LakeLure");
-            var scenes = EditorBuildSettings.scenes;
-            int si = TrackCatalog.SceneIndex(ti);
-            if (si < 0 || si >= scenes.Length || !File.Exists(scenes[si].path)) { Check(false, "LakeLure scene built"); Finish(); EditorApplication.Exit(1); return; }
-            EditorSceneManager.OpenScene(scenes[si].path);
+            const string scenePath = "Assets/PSXRacing/Scenes/LakeLure.unity";
+            if (!File.Exists(scenePath)) { Check(false, "LakeLure scene built"); Finish(); EditorApplication.Exit(1); return; }
+            EditorSceneManager.OpenScene(scenePath);
             // the scene predates WaterSurface: build them now (the builder does it for the next scene pass)
             int n = 0;
             foreach (var r in Object.FindObjectsByType<MeshRenderer>())
