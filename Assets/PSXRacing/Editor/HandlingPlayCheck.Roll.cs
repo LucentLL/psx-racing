@@ -54,6 +54,16 @@ namespace PSXRacing.EditorTools
             Object.Destroy(go);
         }
 
+        readonly List<Camera> rCams = new List<Camera>();
+        /// <summary>The scene's own cameras draw only around a picture: on a
+        /// loaded machine the drawing is most of the run's time, and nothing
+        /// measured here looks at it.</summary>
+        void RDraw(bool on)
+        {
+            if (rCams.Count == 0) foreach (var c in Camera.allCameras) rCams.Add(c);
+            foreach (var c in rCams) if (c != null) c.enabled = on;
+        }
+
         static void RSet(bool pc136, bool rates)
         {
             CarBodyLean.Pc136 = pc136;
@@ -88,13 +98,14 @@ namespace PSXRacing.EditorTools
             yield return Place(z, 0f, v80);
             drive = true; steer = 0f;
             for (float t = 0f; t < 0.7f; t += step) { throttle = HoldThrottle(v80); yield return new WaitForFixedUpdate(); }
-            for (float t = 0f; t < 5f; t += step)
+            for (float t = 0f; t < 4f; t += step)
             {
+                if (snap != null && Mathf.Abs(t - 3.4f) < step * 0.5f) RDraw(true);
                 st = Mathf.Clamp(st + (gWant - LatG()) * 0.25f * step, 0f, 1f);
                 steer = st; throttle = HoldThrottle(v80);
                 yield return new WaitForFixedUpdate();
-                if (snap != null && Mathf.Abs(t - 4.6f) < step * 0.5f) RSnap(snap);
-                if (t < 3.8f) continue;
+                if (snap != null && Mathf.Abs(t - 3.7f) < step * 0.5f) { RSnap(snap); RDraw(false); }
+                if (t < 3f) continue;
                 s.phys += PhysRollDeg(); s.seen += ShellRollDeg(); s.g += LatG(); s.n++;
                 s.lift += wBody != null && wBody.bodyRoot != null ? wBody.bodyRoot.localPosition.y - wBody.SeatPosition.y : 0f;
             }
@@ -132,6 +143,7 @@ namespace PSXRacing.EditorTools
             string lim = System.Environment.GetEnvironmentVariable("PSX_R_MINUTES");
             float tEnd = Time.realtimeSinceStartup + 60f * (string.IsNullOrEmpty(lim) ? 17f : float.Parse(lim, System.Globalization.CultureInfo.InvariantCulture));
             float lane = -1300f;
+            RDraw(false);
             foreach (var name in names)
             {
                 if (Time.realtimeSinceStartup > tEnd) { HandlingPlayCheck.Note("R: out of time before " + name + " (run it with PSX_R_CARS)"); continue; }
@@ -211,7 +223,8 @@ namespace PSXRacing.EditorTools
                     drive = true; steer = 0f;
                     for (float t = 0f; t < 1f; t += step) { throttle = HoldThrottle(v100); yield return new WaitForFixedUpdate(); }
                     prev = ShellRollDeg();
-                    for (float t = 0f; t < 4f; t += step)
+                    if (r.full && r.snap) RDraw(true);
+                    for (float t = 0f; t < 3f; t += step)
                     {
                         steer = t < 0.35f ? 1f : t < 0.7f ? -1f : 0f;
                         throttle = 0.35f;
@@ -222,6 +235,7 @@ namespace PSXRacing.EditorTools
                         if (Mathf.Abs(sr) > 0.3f) fkSettle = t;
                         if (r.full && r.snap && (Mathf.Abs(t - 0.42f) < step * 0.5f || Mathf.Abs(t - 0.80f) < step * 0.5f))
                             RSnap(file + (t < 0.6f ? "_flick1" : "_flick2"));
+                        if (t > 0.85f && t < 0.9f) RDraw(false);
                     }
                     // the 40 mph skidpad: most g, balance (what must not move)
                     float best = 0f, bF = 0f, bR = 0f;
@@ -283,6 +297,7 @@ namespace PSXRacing.EditorTools
                 HandlingPlayCheck.Check(nowTap <= wasTap * 0.5f + 0.02f, "R: ...and at most half as much under small corrections", wasTap.ToString("0.00") + " > " + nowTap.ToString("0.00") + " deg peak to peak");
                 HandlingPlayCheck.Check(Mathf.Abs(nowPad - wasPad) < 0.015f, "R: ...on the same grip", wasPad.ToString("0.000") + " / " + nowPad.ToString("0.000") + " g");
             }
+            RDraw(true);
             RSet(false, true);
             RaceHandoff.Setup = null; RaceHandoff.UpSuspension = 0; RaceHandoff.DamperMult = 1f;
             Time.captureDeltaTime = capWas;
