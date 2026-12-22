@@ -93,12 +93,14 @@ namespace PSXRacing.City
         /// lies in one of them, on the lattice.</summary>
         static bool MouthGroundSlot(int s) => s == (int)Slot.Ground || s == (int)Slot.Pavement || s == (int)Slot.Sidewalk || s == (int)Slot.WalkPaver || s == (int)Slot.MedianBed;
 
-        static void GradeMouths(CityMap map, Trims trims, TileMeshes tm, Vector2 min)
+        /// <summary>True where this tile's mouths were graded (their sheets changed after the road weld).</summary>
+        static bool GradeMouths(CityMap map, Trims trims, TileMeshes tm, Vector2 min)
         {
-            if (!SurveyLotsOn || !MouthGradeOn) return;
+            if (!SurveyLotsOn || !MouthGradeOn) return false;
+            int before = MouthStats.mouths;
             long clk = System.Diagnostics.Stopwatch.GetTimestamp();
             GatherMouths(map, min);
-            if (mouthRecs.Count == 0) return;
+            if (mouthRecs.Count == 0) return false;
             var o = tm.origin; var o2 = new Vector2(o.x, o.z);
             // the mouths' rectangles on an 8 m grid of the tile and a margin
             const float Cell = 8f; const int Mg = 4; int N = (int)(TileSize / Cell) + 2 * Mg; var hit = new bool[N * N];
@@ -121,7 +123,7 @@ namespace PSXRacing.City
                 var max = new Vector2(TileSize, TileSize);
                 foreach (var r in mouthRecs)
                 {
-                    var e = map.edges[r.edge]; var m = new MouthGrade.Mouth { F = r.F - o2, n = r.n, t = r.t, hw = r.hw };
+                    var e = map.edges[r.edge]; var m = new MouthGrade.Mouth { F = r.F - o2, n = r.n, t = r.t, hw = r.hw, lotBackSlot = (int)Slot.Pavement, firstRoadSlot = (int)Slot.RoadFirst };
                     m.walkBack = Mathf.Max(PlannedWalkW(map, e, r.side, r.s), TodayWalkW(map, e, r.side));
                     MouthEdge(e, r, m, o2);
                     m.land = (a, v) => { var q = r.F + r.n * v + r.t * a; return LatticeY(map, q.x, q.y); };
@@ -152,16 +154,30 @@ namespace PSXRacing.City
                     MouthStats.maxCut = Mathf.Min(MouthStats.maxCut, mouthGrader.maxCut); MouthStats.maxFill = Mathf.Max(MouthStats.maxFill, mouthGrader.maxFill);
                 }
                 // back into the buckets
+                mgVert.Clear(); mgVertN.Clear();
                 foreach (var T in mgWork)
                 {
-                    var bk = T.slot == MgStruct ? structBucket : buckets[T.slot]; int v0 = bk.v.Count;
-                    bk.v.Add(T.a); bk.v.Add(T.b); bk.v.Add(T.c); bk.uv.Add(T.ua); bk.uv.Add(T.ub); bk.uv.Add(T.uc);
-                    if (bk.col != null) for (int k = 0; k < 3; k++) bk.col.Add(Bucket.Tint);
-                    if (bk.fac != null) for (int k = 0; k < 3; k++) bk.fac.Add(Vector4.zero);
-                    bk.t.Add(v0); bk.t.Add(v0 + 1); bk.t.Add(v0 + 2);
+                    var bk = T.slot == MgStruct ? structBucket : buckets[T.slot]; var nT = Vector3.Cross(T.b - T.a, T.c - T.a).normalized;
+                    int i0 = MouthVert(bk, T.slot, T.a, T.ua, nT), i1 = MouthVert(bk, T.slot, T.b, T.ub, nT), i2 = MouthVert(bk, T.slot, T.c, T.uc, nT);
+                    bk.t.Add(i0); bk.t.Add(i1); bk.t.Add(i2);
                 }
+                mgVert.Clear(); mgVertN.Clear();
             }
             MouthStats.ticks += System.Diagnostics.Stopwatch.GetTimestamp() - clk;
+            return MouthStats.mouths > before;
+        }
+        /// <summary>The road weld once more after the grade (it cuts the lots' asphalt again). PSX_CITY_MOUTHWELD=0: not (tools).</summary>
+        static readonly bool MouthWeldOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHWELD") != "0";
+
+        static readonly Dictionary<(int, Vector3, Vector2), int> mgVert = new Dictionary<(int, Vector3, Vector2), int>(4096); static readonly List<(int v, Vector3 n)> mgVertN = new List<(int v, Vector3 n)>(4096);
+        /// <summary>A vertex of the graded triangles, shared where place and texture are one and the faces lie within 10 degrees
+        /// (three of its own a triangle was three times the vertices, and every triangle shaded flat).</summary>
+        static int MouthVert(Bucket bk, int slot, Vector3 p, Vector2 uv, Vector3 n)
+        {
+            var key = (slot, p, uv); if (mgVert.TryGetValue(key, out int at) && Vector3.Dot(mgVertN[at].n, n) > 0.985f) return mgVertN[at].v;
+            int v = bk.v.Count; bk.v.Add(p); bk.uv.Add(uv);
+            if (bk.col != null) bk.col.Add(Bucket.Tint); if (bk.fac != null) bk.fac.Add(Vector4.zero);
+            mgVert[key] = mgVertN.Count; mgVertN.Add((v, n)); return v;
         }
 
         /// <summary>The road's edge by the line model round a mouth, in its frame (along increasing).</summary>
@@ -205,13 +221,23 @@ namespace PSXRacing.City
                         float yR = LatticeY(map, a.x + o.x, a.z + o.z); kind = 2;
                         take = Mathf.Max(a.y, Mathf.Max(b.y, c.y)) < yR + 0.75f && Mathf.Max(a.y, Mathf.Max(b.y, c.y)) - Mathf.Min(a.y, Mathf.Min(b.y, c.y)) < 0.3f;
                     }
-                    else if (road) { if (lotSlot && onLand) kind = 0; else { kind = 3; take = false; mgRoad.Add(MouthTri(bk, i0, i1, i2, slot, 3)); } }
+                    else if (road) { if (lotSlot && onLand) kind = 0; else if (lotSlot && MouthThroat(map, (a + b + c) / 3f + o)) kind = 1; else { kind = 3; take = false; mgRoad.Add(MouthTri(bk, i0, i1, i2, slot, 3)); } }
                     else kind = (byte)(onLand && (slot == (int)Slot.Ground || slot == (int)Slot.Pavement) ? 0 : 1);
                 }
                 if (take) { mgWork.Add(MouthTri(bk, i0, i1, i2, slot, kind)); taken = true; }
                 else { mgKeepT.Add(i0); mgKeepT.Add(i1); mgKeepT.Add(i2); }
             }
             if (taken) { tl.Clear(); tl.AddRange(mgKeepT); }
+        }
+
+        /// <summary>The asphalt behind a lot entrance's walk (its throat, <see cref="LotEntThroatBucket"/>): a strip of the ground laid
+        /// in the lots' slot over the lattice, not the road's pavement - read as road it stayed a 7 cm step at the walk's back.</summary>
+        static bool MouthThroat(CityMap map, Vector3 w)
+        {
+            Bucket none = null; if (!LotEntThroatBucket(map, w, ref none)) return false;
+            var q = new Vector2(w.x, w.z);
+            foreach (var rec in fanFloors) if (rec.ring != null && q.x >= rec.x0 && q.x <= rec.x1 && q.y >= rec.z0 && q.y <= rec.z1 && InRing(rec.ring, q)) return false;   // a junction's own
+            return true;
         }
 
         static bool MouthOnLand(CityMap map, Vector3 w) => Mathf.Abs(w.y - LatticeY(map, w.x, w.z)) < 0.004f;
