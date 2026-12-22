@@ -2769,6 +2769,8 @@ namespace PSXRacing.LifeSim
                 new Vector2(x, y), new Vector2(w, 2f), MenuKit.Line);
             y -= 10f;
 
+            if (PlannerEvent(day, slot, when == BlockWhen.Past, ref y, x, w)) return;   // MENUS-1222: LifeHomeScreen.GoNow.cs
+
             // What is on the block. A local copy of y, because a local function
             // cannot capture a ref parameter.
             float ny = y;

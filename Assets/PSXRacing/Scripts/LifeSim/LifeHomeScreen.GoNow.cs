@@ -142,6 +142,33 @@ namespace PSXRacing.LifeSim
             return y0 - y;
         }
 
+        /// <summary>The event's page was opened from a block of the calendar: BACK goes there.</summary>
+        bool evFromCalendar;
+
+        /// <summary>
+        /// The calendar's column for a block that holds a signed-up race (the owner's way in: "Selecting Event button on date
+        /// and time of event"): what it is, where and when, what it paid if it is over, and the door to its page.
+        /// </summary>
+        bool PlannerEvent(int day, int slot, bool past, ref float y, float x, float w)
+        {
+            var d = Events.On ? Events.RaceAt(S, day, slot) : default;
+            if (!d.Valid || !EventBlockLines(day, slot, past, out var says)) return false;
+            int venue = Events.VenueOf(d.ev, d.race);
+            EvLine(d.ev.name, 26, x, y, w, 34f, Color.white);
+            y -= 36f;
+            EvLine("RACE " + (d.race + 1) + " OF " + d.ev.races.Length + (venue >= 0 ? "  ·  " + TrackCatalog.At(venue).name : "") + "  ·  " +
+                   TimeOfDay.At(Events.HourFor(d.ev, d.entry.edition, d.race)).clock, 20, x, y, w, 26f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
+            y -= 34f;
+            bool open = !past && Events.PlaceOf(d.entry, d.race) == Events.Pending;
+            CdPill(null, open && says.Item3.StartsWith("RACE ") ? "SIGNED UP" : says.Item3, x + CdPillW(open && says.Item3.StartsWith("RACE ") ? "SIGNED UP" : says.Item3), y,
+                says.Item4 == MenuKit.Bad ? StBadBg : StGoodBg);
+            y -= 40f;
+            CdAction("Btn_EVENT_PAGE", "OPEN THE EVENT", open ? "THE CAR, THE FIELD, GO TO EVENT WHEN IT IS ON" : null, x, y, w, 72f, MenuKit.Accent,
+                () => { tab = "events"; evView = d.ev.id; evFromCalendar = true; evConfirmWithdraw = false; Rebuild(); }, null, 26);
+            y -= 82f;
+            return true;
+        }
+
         // =================== a club's race, a club's meet ===================
 
         NowThing ClubRaceNow(ClubDef c, TrackCatalog.TrackDef t, Clubs.Opponent opp)

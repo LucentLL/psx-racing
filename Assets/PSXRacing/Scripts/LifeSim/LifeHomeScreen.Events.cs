@@ -72,6 +72,7 @@ namespace PSXRacing.LifeSim
         {
             if (tab != "events" || string.IsNullOrEmpty(evView)) return false;
             evView = "";
+            if (evFromCalendar) { evFromCalendar = false; tab = "main"; }   // MENUS-1222
             evConfirmWithdraw = false;
             Rebuild();
             return true;
@@ -195,7 +196,7 @@ namespace PSXRacing.LifeSim
                 cards.Add(ev);
                 shown++;
             }
-            EvCardGrid(cards, x0, ref y, span, "Btn_EVENT_", id => { evView = id; evConfirmWithdraw = false; Rebuild(); });
+            EvCardGrid(cards, x0, ref y, span, "Btn_EVENT_", id => { evView = id; evFromCalendar = false; evConfirmWithdraw = false; Rebuild(); });
             if (street && hidden > 0)
                 Paragraph(shown == 0
                     ? "Nobody has told you where they run yet. Street rep " + Events.StreetListRep +
