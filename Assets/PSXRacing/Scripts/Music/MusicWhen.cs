@@ -106,7 +106,7 @@ namespace PSXRacing
             if (rm != null)
             {
                 if (RaceReplay.Playing) return MusicMoment.Replay;
-                if (rm.State == RaceManager.RaceState.Finished) return MusicMoment.Results;
+                if (rm.State == RaceManager.RaceState.Finished || rm.PlayerOut) return MusicMoment.Results;
                 if (RaceHandoff.Delivery) return MusicMoment.JobDrive;
                 if (RaceHandoff.TestDrive) return MusicMoment.TestDrive;
                 if (rm.State == RaceManager.RaceState.Racing) return MusicMoment.Race;

@@ -36,12 +36,12 @@ namespace PSXRacing
         /// <summary>PSX_MUSIC=0: no music at all, nothing loaded.</summary>
         public static bool Enabled = System.Environment.GetEnvironmentVariable("PSX_MUSIC") != "0";
 
-        /// <summary>Two files playing as one.</summary>
+        /// <summary>Two files playing as one. Each layer on an object of its own: a filter component works on one
+        /// source only.</summary>
         sealed class Deck
         {
-            public GameObject go;
             public AudioSource amb, top;
-            public AudioLowPassFilter low;
+            public AudioLowPassFilter ambLow, topLow;
             public bool busy;
             public double at;       // the dsp time its first sample sounds at
             public int from;        // that sample
@@ -203,8 +203,8 @@ namespace PSXRacing
             d.top.volume = Mathf.Max(Floor, k * w);
             bool on = muffle > 0.001f;
             // log sweep, 22 kHz (nothing is taken away) down to 900 Hz
-            if (on) d.low.cutoffFrequency = 22000f * Mathf.Pow(900f / 22000f, muffle);
-            if (d.low.enabled != on) d.low.enabled = on;
+            if (on) d.ambLow.cutoffFrequency = d.topLow.cutoffFrequency = 22000f * Mathf.Pow(900f / 22000f, muffle);
+            if (d.ambLow.enabled != on) d.ambLow.enabled = d.topLow.enabled = on;
         }
 
         /// <summary>The music steps back for a moment: a crash, a voice. Decibels down (6 = half), seconds held.</summary>
@@ -366,16 +366,17 @@ namespace PSXRacing
         Deck FreeDeck()
         {
             foreach (var d in decks) if (!d.busy) return d;
-            var go = new GameObject("Deck " + (decks.Count + 1));
-            go.transform.SetParent(transform, false);
-            var n = new Deck { go = go, amb = Source(go), top = Source(go), low = go.AddComponent<AudioLowPassFilter>() };
-            n.low.enabled = false;
+            var n = new Deck();
+            n.amb = Source("Deck " + (decks.Count + 1) + " ambient", out n.ambLow);
+            n.top = Source("Deck " + (decks.Count + 1) + " drums", out n.topLow);
             decks.Add(n);
             return n;
         }
 
-        static AudioSource Source(GameObject go)
+        AudioSource Source(string name, out AudioLowPassFilter low)
         {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
             var s = go.AddComponent<AudioSource>();
             s.playOnAwake = false;
             s.spatialBlend = 0f;
@@ -390,6 +391,9 @@ namespace PSXRacing
             // not through the listener's filters: no tunnel echo, no tape, no engine tone shaping on the music
             s.bypassListenerEffects = true;
             s.bypassReverbZones = true;
+            low = go.AddComponent<AudioLowPassFilter>();        // (a filter needs the source on its object first)
+            low.enabled = false;
+            Made?.Invoke(s);
             return s;
         }
 
@@ -510,6 +514,9 @@ namespace PSXRacing
         }
 
         // ================= for the checks =================
+
+        /// <summary>A source was made (the recording hangs itself on it). Null in the game.</summary>
+        public static System.Action<AudioSource> Made;
 
         public static string Describe()
         {
