@@ -34,6 +34,14 @@ namespace PSXRacing
             if (isActiveAndEnabled) WaterBodies.Add(this);
         }
 
+        /// <summary>A flat body from a ready mask, one bit a cell (StageWater: a lake from its outline).</summary>
+        public void SetGrid(float gx, float gz, float cellM, int c, int r, float y, byte[] bits)
+        {
+            WaterBodies.Remove(this);
+            ox = gx; oz = gz; cell = cellM; cols = c; rows = r; baseY = y; mask = bits; dyCm = null; flow = null;
+            if (isActiveAndEnabled) WaterBodies.Add(this);
+        }
+
         public bool Sample(float x, float z, out float y, out Vector2 f)
         {
             y = baseY; f = Vector2.zero;

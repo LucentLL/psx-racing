@@ -188,12 +188,19 @@ float4 _PSXLampFarY;      // x base height, y end (m), z 1/(end - full)
 float4 _PSXLampFieldPrevST;
 float4 _PSXLampFarPrevST;
 
+// LIGHTS STOP AT WALLS (LAB "lightwalls", 12-21; StreetLights.LightWalls): 1 on
+float _PSXLightWalls;
+
 /// The lit street's light at `wpos` on a surface facing `N` (facingOn 0: no
 /// facing term - rain, decals laid on the road). Zero off the city.
 float3 PSXLampField(float3 wpos, float3 N, float facingOn)
 {
     if (_PSXLampFieldST.w < 0.5) return float3(0.0, 0.0, 0.0);
-    float2 uv = (wpos.xz - _PSXLampFieldST.xy) * _PSXLampFieldST.z;
+    // (LightWalls) a wall's face reads the light that falls IN FRONT of it, two metres out along its normal: the field is
+    // a plan of the street, and a wall stands on the edge of its own shadow there. The side toward the lamp is lit, the far
+    // side is not. (0 added when the row is off: the same texel.)
+    float2 faceOut = N.xz * (_PSXLightWalls * step(0.5, facingOn) * saturate(1.5 - 2.5 * abs(N.y)) * 2.0);
+    float2 uv = (wpos.xz + faceOut - _PSXLampFieldST.xy) * _PSXLampFieldST.z;
     float4 f = PSX_FIELD_LOD(_PSXLampField, uv);
     float fBaseY = _PSXLampFieldY.x;
     // NIGHT 3 (the city-night round, StreetLights.Night3.cs; w = 3): the STATIC field - world
@@ -212,6 +219,12 @@ float3 PSXLampField(float3 wpos, float3 N, float facingOn)
         {
             vG3 = saturate((un3 + 2.0) * 0.5) * saturate((FIELD_UNDER_M - un3) * FIELD_UNDER_RAMP);
             vP3 *= lerp(saturate(un3 * 2.0), 1.0, saturate(N.y * 2.0 - 0.6));
+        }
+        // (LightWalls) a surface that looks up from over the lamps' heads (a bridge over a lit street, a roof) has no lamp over it
+        if (_PSXLightWalls > 0.5 && facingOn > 0.5)
+        {
+            float overH = lerp(1.0, saturate(un3 + 0.25), saturate(N.y * 3.0 - 1.5));
+            vP3 *= overH; vG3 *= overH;
         }
         float upP3 = facingOn > 0.5 ? saturate(0.55 + 0.45 * N.y) : 1.0;
         float upG3 = facingOn > 0.5 ? saturate(0.75 + 0.25 * N.y) : 1.0;

@@ -158,6 +158,29 @@ float4 _PSXHeadOcc[PSX_MAX_HEADLIGHTS];
 float _PSXN4Tight;   // (night5) StreetLights.N4Tight: the beam ends at the solid's far face, not 1.8 m past it
 #define HEAD_OCC_INV2A 0.38197186   // 1 / (2 x 75 degrees in radians)
 
+// LIGHTS STOP AT WALLS (LAB "lightwalls", 12-21; CarLights.Occlusion.cs, TWO FANS; _PSXHeadOcc.y 2). What of a beam
+// reaches wpos: the row holds, on each bearing, the plan distance to the nearest solid at the beam's flat top (R) and 5
+// degrees over the car's floor (G). The ground and everything up to the lamp's level takes R; from there to 5 degrees up it
+// goes over to G (`slope` is over the beam's axis, which points 1.5 degrees down): the grass behind a median barrier is
+// dark, the trees and signs that stand over its top are not. The two bearings either side are each asked for themselves
+// and blended by the angle between them, so a shadow's edge is a soft line that glides as the car drives, never a step.
+#define HEAD_OCC_HI_FROM 0.036
+#define HEAD_OCC_HI_K    12.9      // 1 / (0.1137 - 0.036)
+float PSXHeadSees(float2 xz, float3 F, float3 Rt, float4 occ, float slope)
+{
+    float2 d0 = xz - occ.zw;
+    float ox = dot(d0, Rt.xz), oz = dot(d0, F.xz);
+    float x = (0.5 + atan2(ox, oz) * HEAD_OCC_INV2A) * 64.0 - 0.5;
+    float b0 = clamp(floor(x), 0.0, 62.0);
+    float2 r0 = PSX_FIELD_LOD(_PSXHeadVis, float2((b0 + 0.5) / 64.0, occ.x)).rg;
+    float2 r1 = PSX_FIELD_LOD(_PSXHeadVis, float2((b0 + 1.5) / 64.0, occ.x)).rg;
+    float hi = saturate((slope - HEAD_OCC_HI_FROM) * HEAD_OCC_HI_K);
+    float2 reach = lerp(float2(r0.x, r1.x), float2(r0.y, r1.y), hi);
+    float dd = sqrt(ox * ox + oz * oz);
+    float2 see = 1.0 - smoothstep(reach + 0.15, reach + 0.5, float2(dd, dd));
+    return lerp(see.x, see.y, saturate(x - b0));
+}
+
 /// What the beam's diffuse is multiplied by on a texel of LINEAR colour
 /// `albedo` whose normal is `N` (see BEAM_ALBEDO_FLOOR above): 1 by day, on
 /// anything facing sideways or down, and on anything as bright as the floor.
@@ -293,7 +316,13 @@ void PSXHeadlightsCore(float3 wpos, float3 N, float3 V, float power, float specO
         // and the distance are taken from the fan's own origin (zw, plan) - where the reaches were measured.
         // (4b) Only where this beam gives light at all: the atan2 and the fetch are skipped for every pixel
         // outside the spread, past the range or behind the lens (most of the screen, for most beams).
-        if (_PSXHeadOcc[j].y > 0.5 && (spread * cut * att + spill) * front > 1e-3)
+        // (LightWalls, y 2: also where only the lens's glint would show: no glare of a lamp through a wall)
+        if (_PSXHeadOcc[j].y > 1.5)
+        {
+            [branch] if (((spread * cut * att + spill) + (specOn > 0.5 ? spread : 0.0)) * front > 1e-3 && dist < range * 1.6)
+                deck *= PSXHeadSees(wpos.xz, F, Rt, _PSXHeadOcc[j], slope);
+        }
+        else if (_PSXHeadOcc[j].y > 0.5 && (spread * cut * att + spill) * front > 1e-3)
         {
             float2 d0 = wpos.xz - _PSXHeadOcc[j].zw;
             float ox = dot(d0, Rt.xz), oz = dot(d0, F.xz);
@@ -407,7 +436,8 @@ float3 PSXHeadRetro(float3 wpos, float3 N, float3 V)
         float drop = -d.y;
         float roadDrop = BEAM_DROP_M + BEAM_DROP_GRADE * length(d.xz);
         float deck = 1.0 - smoothstep(roadDrop, roadDrop + BEAM_DROP_FADE_M, drop);
-        if (_PSXHeadOcc[j].y > 0.5)
+        if (_PSXHeadOcc[j].y > 1.5) deck *= PSXHeadSees(wpos.xz, F, Rt, _PSXHeadOcc[j], slope);
+        else if (_PSXHeadOcc[j].y > 0.5)
         {
             float2 d0 = wpos.xz - _PSXHeadOcc[j].zw;
             float ox = dot(d0, Rt.xz), oz = dot(d0, F.xz);

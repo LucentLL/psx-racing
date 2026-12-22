@@ -636,6 +636,18 @@ namespace PSXRacing
                 Destroy(pgo);
                 yield break;
             }
+            // (water3-1221) &spot=creek: off the street, on the bank of the nearest creek (Scripts/Dev/WaterDrive.cs)
+            if (ShotLink.Query(Request() ?? "", "spot") == "creek")
+            {
+                bool stood = WaterDrive.StandAtCreek(map, car, out string creekWhere);
+                Say("SPOT creek: " + (stood ? creekWhere : "FAIL, no creek within 260 m"));
+                for (float w0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - w0 < 45f;)
+                {
+                    car.brakeInput = 1f; car.throttleInput = 0f;
+                    if (world.LiveTiles >= 25 && world.TreesPending == 0 && !world.TreeJobOpen && Time.realtimeSinceStartup - w0 > 6f) break;
+                    yield return null;
+                }
+            }
             if (probeArg == "park")
             {
                 // (the probe, standing here: PerfTour.Probe.cs)

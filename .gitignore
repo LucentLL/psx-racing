@@ -126,3 +126,7 @@ Assets/PSXRacing/Resources/CityLawnSet.asset.meta
 /Assets/PSXRacing/Resources/charlotte_laneplan.bytes.meta
 /Assets/PSXRacing/Resources/charlotte_patchplan.bytes
 /Assets/PSXRacing/Resources/charlotte_patchplan.bytes.meta
+
+# water3-1221: the stage builder marks a project whose Emerald Isle has the surf
+Assets/PSXRacing/Resources/beachshore.txt
+Assets/PSXRacing/Resources/beachshore.txt.meta
