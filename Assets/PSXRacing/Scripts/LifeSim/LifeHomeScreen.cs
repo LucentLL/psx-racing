@@ -4051,6 +4051,7 @@ namespace PSXRacing.LifeSim
             var car = GarageCar;
             if (car == null) { tab = "garage"; Rebuild(); return; }
             var spec = CarCatalog.Get(car.specId);
+            if (HomeMenu.On && spec != null) { BuildSpecsCards(car, spec); return; }   // MENUS-1222: LifeHomeScreen.CarPages.cs
 
             float y = -20f;
             MenuKit.Label(body, "SPECS — " + Clip(car.displayName, 34), 22,
@@ -4555,6 +4556,13 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildStoredWheels()
         {
+            if (HomeMenu.On && S.cars.Count > 0)   // MENUS-1222: LifeHomeScreen.CarPages.cs
+            {
+                var on = S.FindCar(wheelTargetId) ?? S.ActiveCar ?? S.cars[0];
+                wheelTargetId = on.id;
+                BuildStoredWheelsCards(on, CarCatalog.Get(on.specId));
+                return;
+            }
             float y = -14f;
             // Came from an inspection: back to that car, not to MAIN.
             if (wheelsFromInspect)
@@ -4755,6 +4763,7 @@ namespace PSXRacing.LifeSim
         // =================== toolbox ===================
         void BuildToolbox()
         {
+            if (HomeMenu.On) { BuildToolboxCards(); return; }   // MENUS-1222: LifeHomeScreen.CarPages.cs
             float y = -16f;
             MenuKit.Label(body, "TOOLBOX", 22, new Vector2(0.5f, 1f), new Vector2(ColL, y),
                 TextAnchor.MiddleLeft, MenuKit.Accent, ColW, height: 28f, bold: true);
@@ -6326,6 +6335,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildJunkyard()
         {
+            if (HomeMenu.On) { BuildYardCards(); return; }   // MENUS-1222: LifeHomeScreen.CarPages.cs
             float y = -16f;
             var car = S.ActiveCar;
             var spec = car != null ? CarCatalog.Get(car.specId) : null;
