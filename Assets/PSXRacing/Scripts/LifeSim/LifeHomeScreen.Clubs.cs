@@ -407,6 +407,7 @@ namespace PSXRacing.LifeSim
             var due = Clubs.RacesDueNow(S);
             int venue = Clubs.RaceVenue(c, S.day);
             var t = TrackCatalog.At(venue);
+            if (!raceFromLine) { BuildHouseClubRace(c); return; }   // MENUS-1222: at home, GO TO THE RACE / DRIVE THERE
             var opp = Clubs.RaceOpponent(S, c, S.day);
             bool fixture = Clubs.IsFixtureWeek(S.day);
 
@@ -464,48 +465,13 @@ namespace PSXRacing.LifeSim
 
             var car = S.ActiveCar;
             string wrong = Clubs.RaceCarRefusal(S, c);
-            if (raceFromLine)
-            {
-                MenuKit.Label(body, "THE CAR YOU DROVE OUT", MenuKit.Tiny, new Vector2(0.5f, 1f),
-                    new Vector2(vx, y), TextAnchor.MiddleLeft, MenuKit.Dim, vw, height: 22f);
-                y -= 24f;
-                if (car != null) CarPickRow(ref y, vx, vw, car, true, wrong == null ? "QUALIFIES" : "WRONG CAR", null);
-            }
-            else
-            {
-                MenuKit.Label(body, "PICK A CAR  ·  THE CLUB RUNS " + c.rule, MenuKit.Tiny, new Vector2(0.5f, 1f),
-                    new Vector2(vx, y), TextAnchor.MiddleLeft, MenuKit.Dim, vw, height: 22f);
-                y -= 24f;
-                foreach (var owned in S.cars)
-                {
-                    var captured = owned;
-                    bool driving = owned.id == S.activeCar;
-                    bool fits = Clubs.Fits(c, owned);
-                    CarPickRow(ref y, vx, vw, owned, driving,
-                        fits ? "QUALIFIES" : "WRONG CAR",
-                        CarWhere.Away(S, owned) ? null : (UnityEngine.Events.UnityAction)(() =>
-                        {
-                            S.activeCar = captured.id;
-                            LifeSimManager.Save();
-                            Rebuild();
-                        }));
-                }
-            }
+            MenuKit.Label(body, "THE CAR YOU DROVE OUT", MenuKit.Tiny, new Vector2(0.5f, 1f),
+                new Vector2(vx, y), TextAnchor.MiddleLeft, MenuKit.Dim, vw, height: 22f);
+            y -= 24f;
+            if (car != null) CarPickRow(ref y, vx, vw, car, true, wrong == null ? "QUALIFIES" : "WRONG CAR", null);
             y -= 6f;
 
             float bw = Mathf.Min(vw, 560f);
-            if (!raceFromLine)
-            {
-                MenuKit.Para(body,
-                    "REQUIRED. DRIVE out in a " + c.rule + " car before the " + LifeRules.SlotNames[S.slotIndex] +
-                    " block ends - the line at the end of the street starts it. Miss it, or turn up in " +
-                    "the wrong car, and it is a strike.",
-                    MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(vx + vw * 0.5f, y - 2f), out float h,
-                    TextAnchor.UpperCenter, wrong == null ? MenuKit.Accent : MenuKit.Bad, vw);
-                y -= h + 6f;
-                return;
-            }
-
             bool carGone = CarWhere.Away(S, car);
             bool lowFuel = car != null && car.fuel <= LifeRules.RequiredFuelPct(t, car);
             string label = car == null ? "NO CAR TO RACE"

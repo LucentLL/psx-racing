@@ -8218,10 +8218,12 @@ namespace PSXRacing.LifeSim
             // Saves never point races at the open city, nor at a venue this
             // edition does not carry.
             if (!TrackCatalog.Offered(venue)) { venue = TrackCatalog.FirstOffered(); S.trackIndex = venue; }
+            // MENUS-1222: at home the page ends in GO TO THE RACE / DRIVE THERE (LifeHomeScreen.RacePage.cs)
+            if (!raceFromLine) { BuildHouseRace(venue, bookedNow); return; }
             var t = TrackCatalog.At(venue);
 
             float y = -14f;
-            PageHeader(ref y, booked ? "RACE DAY" : raceFromLine ? "GO RACING" : "BOOK A RACE");
+            PageHeader(ref y, booked ? "RACE DAY" : "GO RACING");
 
             // ---- the venue, from above ----
             // THE VIEW FROM ABOVE (owner, 2026-10-19: "When selecting races, I
@@ -8328,43 +8330,11 @@ namespace PSXRacing.LifeSim
             // to the single row naming it, and it is not tappable: a list that
             // could swap the car under the driver, from a menu opened at the
             // kerb, would be offering something the world cannot do.
-            if (raceFromLine)
-            {
-                MenuKit.Label(body, "THE CAR YOU DROVE OUT", MenuKit.Tiny,
-                    new Vector2(0.5f, 1f), new Vector2(vx, y), TextAnchor.MiddleLeft,
-                    MenuKit.Dim, vw, height: 22f);
-                y -= 24f;
-                if (car != null) CarPickRow(ref y, vx, vw, car, true, "THIS ONE", null);
-            }
-            else
-            {
-                int here = 0;
-                foreach (var c in S.cars) if (CarWhere.Available(S, c)) here++;
-                MenuKit.Label(body, "PICK A CAR  ·  " + here + " OF " + S.cars.Count + " AT HOME",
-                    MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(vx, y), TextAnchor.MiddleLeft,
-                    MenuKit.Dim, vw, height: 22f);
-                y -= 24f;
-                foreach (var owned in S.cars)
-                {
-                    var captured = owned;
-                    bool driving = owned.id == S.activeCar;
-                    CarPickRow(ref y, vx, vw, owned, driving,
-                        driving ? "THIS ONE" : "tap to take it",
-                        CarWhere.Away(S, owned) ? null : (UnityEngine.Events.UnityAction)(() =>
-                        {
-                            S.activeCar = captured.id;
-                            LifeSimManager.Save();
-                            Rebuild();
-                        }));
-                }
-            }
-            if (S.cars.Count == 0)
-            {
-                MenuKit.Label(body, "No cars. The classifieds are in the paper.", MenuKit.Tiny,
-                    new Vector2(0.5f, 1f), new Vector2(vx, y), TextAnchor.MiddleLeft, MenuKit.Dim, vw,
-                    height: 24f);
-                y -= 28f;
-            }
+            MenuKit.Label(body, "THE CAR YOU DROVE OUT", MenuKit.Tiny,
+                new Vector2(0.5f, 1f), new Vector2(vx, y), TextAnchor.MiddleLeft,
+                MenuKit.Dim, vw, height: 22f);
+            y -= 24f;
+            if (car != null) CarPickRow(ref y, vx, vw, car, true, "THIS ONE", null);
             y -= 6f;
 
             // Told BEFORE the race rather than discovered halfway round it.
@@ -8431,22 +8401,7 @@ namespace PSXRacing.LifeSim
             }
             y -= 4f;
 
-            // ---- the door ----
-            //
-            // TWO DOORS, and which one is drawn depends on where the player is
-            // standing. This page is reached from the house, where it is the
-            // planner for the block the clock is in — set the venue, write it
-            // into the diary, come back to it when you drive out — and from the
-            // ZONE LINE at the end of your own street, where the player is in
-            // the car with the engine running and the only thing left to do is
-            // go. START is the line's button and only the line's; a house that
-            // could start a race would be the teleport the drive out replaced.
-            if (!raceFromLine)
-            {
-                BuildRacePlanDoor(ref y, vx, vw, venue, booked, bookedNow, raceHour,
-                                  TrafficLevels.VenueHasTraffic(t) ? raceTraffic : -1);
-                return;
-            }
+            // ---- the door ---- (this page is the ZONE LINE's: the player is in the car, and what is left is to go)
 
             // The car the keys are on is at a shop, and nothing else was
             // picked. It is the first refusal because it is the only one the
@@ -8480,64 +8435,6 @@ namespace PSXRacing.LifeSim
                     StartRace(false, null, capturedHour, capturedTraffic);
                 }) : null, 21, canRace ? RaceBg : MenuKit.BtnBgDisabled);
             y -= 70f;
-        }
-
-        /// <summary>
-        /// The pre-race page's door WHEN IT IS OPENED FROM THE HOUSE: write the
-        /// race into this block, or strike it out again. No START — the house
-        /// cannot start a race any more, and saying so plainly beats a greyed
-        /// button that looks like a bug.
-        /// </summary>
-        void BuildRacePlanDoor(ref float y, float vx, float vw, int venue, bool booked,
-                               RaceBooking bookedNow, int raceHour, int raceTraffic)
-        {
-            float bw = Mathf.Min(vw, 560f);
-            if (booked)
-            {
-                MenuKit.Button(body, "CANCEL THIS RACE", new Vector2(0.5f, 1f), new Vector2(0f, y),
-                    new Vector2(bw, 56f), () =>
-                    {
-                        LifeRules.Unbook(S, S.day);
-                        LifeSimManager.Save(); Rebuild();
-                        Toast("struck out of the diary");
-                    }, 19);
-                y -= 62f;
-                // Centred on the column's CENTRE: vx is its left edge, and a
-                // centred label placed there hung half off the page.
-                MenuKit.Para(body,
-                    "Booked for " + LifeRules.SlotNames[bookedNow.slot].ToLowerInvariant() +
-                    ". DRIVE out and the line at the end of the street starts it.",
-                    MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(vx + vw * 0.5f, y - 2f), out float hintH,
-                    TextAnchor.UpperCenter, MenuKit.Accent, vw);
-                y -= hintH + 6f;
-                return;
-            }
-
-            // RacedToday is the one refusal worth spelling out here rather than
-            // at the line: it is a fact about the DAY, and the day is what this
-            // page is for. The rest — fuel, a car on a ramp — are conditions of
-            // setting off and belong to the screen you set off from.
-            bool racedToday = LifeRules.RacedToday(S);
-            bool canBook = !racedToday && LifeRules.CanBookAt(S, S.day, S.slotIndex);
-            int capturedVenue = venue;
-            MenuKit.Button(body,
-                racedToday ? "RACED TODAY — BACK TOMORROW"
-                           : canBook ? "WRITE IT IN" : "NOT THIS BLOCK",
-                new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(bw, 56f),
-                canBook ? (UnityEngine.Events.UnityAction)(() =>
-                {
-                    S.trackIndex = capturedVenue;
-                    LifeRules.Book(S, S.day, S.slotIndex, capturedVenue, false, raceHour, raceTraffic);
-                    LifeSimManager.Save(); Rebuild();
-                    Toast("in the diary — drive out when you are ready");
-                }) : null, 19, canBook ? RaceBg : MenuKit.BtnBgDisabled);
-            y -= 62f;
-            MenuKit.Para(body,
-                racedToday ? "One purse a day. The diary is open from tomorrow."
-                           : "Sets the venue and the money. DRIVE out to start it.",
-                MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(vx + vw * 0.5f, y - 2f), out float bookH,
-                TextAnchor.UpperCenter, MenuKit.Dim, vw);
-            y -= bookH + 6f;
         }
 
         /// <summary>
