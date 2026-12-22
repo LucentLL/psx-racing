@@ -73,9 +73,9 @@ namespace PSXRacing
         /// _PSXWaterRiver2). OLD: the mesh's white water as one sheet across the rapids. PSX_WATER_RIVER2=0 / =1.</summary>
         public static bool River2 = EnvBool("PSX_WATER_RIVER2", River2Default);
         public const bool River2Default = true;
-        /// <summary>LAB "rapids" (water3-1221): white water that shows from the chase camera - bars of rock the river breaks
-        /// over, in the river's own metres (PSXWaterHD.cginc HDRapids) - on the Rocky Broad, and with "cityflow" on
-        /// Charlotte's creeks. OLD: river 2's faint lines. PSX_WATER_RAPIDS=0 / =1.</summary>
+        /// <summary>LAB "rapids" (water3-1221, its rule since 12-22 the owner's): the Rocky Broad breaks white at the boulders
+        /// that stand in it, where it falls, and nowhere else (PSXWaterHD.cginc HDRapids, StageWater's foam map); the rest is
+        /// smooth running water. OLD: river 2's faint lines. PSX_WATER_RAPIDS=0 / =1.</summary>
         public static bool Rapids
         {
             get => rapids;

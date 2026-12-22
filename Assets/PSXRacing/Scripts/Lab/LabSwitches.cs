@@ -211,7 +211,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "waterphys", group = LabGroup.World, name = "WATER: ONE PHYSICS", when = LabWhen.Now,
-                look = "Drive into Lake Lure, the Rocky Broad, a Charlotte creek or pond, or the Bogue sea: the tyres wade and drag, deep water lifts and slows the car, running water pushes it downstream; IN THE WATER everywhere. OLD: only the coast's sea counted.",
+                look = "Drive into Lake Lure, the Rocky Broad, a Charlotte creek or pond, or the Bogue sea: the tyres wade and drag, deep water lifts and slows the car and throws spray, running water pushes it downstream; a race puts you back a second after you go under; IN THE WATER everywhere. OLD: only the coast's sea counted.",
                 env = new[] { "PSX_WATERPHYS" }, members = new[] { "WaterBodies.PhysicsOn" }, def = () => false,
             });
             Register(new LabRow
@@ -236,8 +236,8 @@ namespace PSXRacing
             // water3-1221
             Register(new LabRow
             {
-                id = "rapids", group = LabGroup.World, name = "RIVER: RAPIDS YOU CAN SEE", when = LabWhen.Now, pcOnly = true,
-                look = "Chimney Rock to Bat Cave beside US 64/74A: the Rocky Broad breaks white over rock bars across its bed, foam pulled into lines between them. With RUNNING WATER on, Charlotte's creeks too (next load). OLD: faint lines on a flat sheet.",
+                id = "rapids", group = LabGroup.World, name = "RIVER: WHITE WATER AT ITS ROCKS", when = LabWhen.Now, pcOnly = true,
+                look = "Chimney Rock to Bat Cave beside US 64/74A: white water only at the boulders that stand in the Rocky Broad, where it falls: piled on their upstream side, trailing behind them. Everywhere else smooth running water. OLD: faint lines on a flat sheet.",
                 env = new[] { "PSX_WATER_RAPIDS" }, members = new[] { "WaterLook.Rapids" }, def = () => WaterLook.RapidsDefault,
             });
             if (Resources.Load<TextAsset>("beachshore") != null) Register(new LabRow   // (only in a build whose scene has it: the stage builder leaves the mark)
