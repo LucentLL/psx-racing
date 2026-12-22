@@ -160,7 +160,7 @@ namespace PSXRacing
         const float TailedNearM = 38f, TailedYieldS = 3.5f;
         const float LaneM = City.RoadProfiles.LaneM;
         /// <summary>Lateral grip a traffic driver is willing to use in a bend.</summary>
-        const float CornerAccel = 2.6f;
+        public const float CornerAccel = 2.6f;
         /// <summary>Following distance at a stop, and the time gap above it.</summary>
         const float StopGap = 9f, TimeGap = 1.4f;
         /// <summary>A soaked road's share of the cruise and the bend's grip,
@@ -410,6 +410,7 @@ namespace PSXRacing
             public Vector3[] trail; public int trailN; public float trailNext;  // (cityai round 5) last 3 s, WreckTrace only
             public string why; public float vWant, dbgGap, dbgLeaderV;   // (cityai round 6) dev trace: the rule that set its speed
             public float mergeWait;   // (cityai round 6) seconds waited under 2 m/s for a gap to change lane into
+            public float blockedS;   // (HISROWS 12-21) seconds stood behind a stopped car with no way round on the pavement
             public TrafficContact contact;   // (cityai round 6) the racer touching it now
             public float stagedUntil;   // (cityai round 6) dev harness: a staged wreck is kept until then
             public float pushedUntil;   // (cityai round 6) a push from behind counts as one knock until then
@@ -461,9 +462,9 @@ namespace PSXRacing
             // lane discipline hangs off TwoWay) - NONE means no cars, not a
             // closed circuit.
             BuildLanes(path.roadWidth, oneWay);
-            MapJogs();
             if (!oneWay) MapOneWay(def);
             MapPavement(def);
+            MapLine(def);
 
             // Enough cars for the window at this density, both ways, with a
             // quarter over for the random gaps; none at all for NONE.
@@ -525,7 +526,10 @@ namespace PSXRacing
         /// own edge under it, LineModel's extents); a car whose lane does not fit ahead moves to the nearest lane of its
         /// direction that does, and slows to a crawl where none does. Null elsewhere (stages): no change.
         /// </summary>
-        float[] paveR, paveL;
+        float[] pave0R, pave0L;   // measured from the race line
+        float[] pave1R, pave1L;   // measured from the traffic's own line where a step was evened out (MapLine); null: no such line
+        float[] paveR => SmoothBendOn && pave1R != null ? pave1R : pave0R;
+        float[] paveL => SmoothBendOn && pave1L != null ? pave1L : pave0L;
         /// <summary>(cityai round 5) the mapped pavement either side of the strip's line at s (NaN: no map).</summary>
         public float PaveAt(float s, bool right) { if (paveR == null) return float.NaN; int i = Mathf.RoundToInt(Wrap(s) / path.spacing); i = path.HasEnds ? Mathf.Clamp(i, 0, paveR.Length - 1) : ((i % paveR.Length) + paveR.Length) % paveR.Length; return right ? paveR[i] : paveL[i]; }
         public float RoadHalf => path != null ? path.roadWidth * 0.5f : 0f;
@@ -587,17 +591,24 @@ namespace PSXRacing
 
         void MapPavement(TrackCatalog.TrackDef def)
         {
-            paveR = paveL = null;
+            pave0R = pave0L = pave1R = pave1L = null;
             if (!LanesFitOn || def == null || !def.IsCityRace) return;
             var map = City.CityMap.Get();
             var route = map != null ? map.RouteById(def.cityRoute) : null;
             if (route == null || route.edges == null || route.edges.Length == 0) return;
+            pave0R = new float[path.Count]; pave0L = new float[path.Count];
+            Pavement(path, map, route, path.GetPoint, path.GetTangent, null, pave0R, pave0L);
+        }
+
+        /// <summary>The pavement either side of a line that runs with the race path, waypoint for waypoint
+        /// (<paramref name="only"/>: those marked 2, the evened steps; null: all).</summary>
+        public static void Pavement(TrackPath path, City.CityMap map, City.CityMap.Route route, System.Func<int, Vector3> at, System.Func<int, Vector3> along, byte[] only, float[] pr, float[] pl)
+        {
             int len = route.edges.Length, n = path.Count;
-            var pr = new float[n]; var pl = new float[n];
             int k = -1;
             for (int i = 0; i < n; i++)
             {
-                Vector3 w = path.GetPoint(i);
+                Vector3 w = at(i);
                 var p = new Vector2(w.x, w.z);
                 int best = 0; float bestD = float.MaxValue;
                 int from = k < 0 ? 0 : k - 1, to = k < 0 ? len - 1 : k + 3;
@@ -609,6 +620,7 @@ namespace PSXRacing
                     if (d < bestD) { bestD = d; best = e; }
                 }
                 k = best;
+                if (only != null && only[i] != 2) continue;
                 var ed = map.edges[route.edges[k]];
                 // the edge's point nearest the waypoint, and its arc
                 float sAt = 0f; float bd = float.MaxValue; Vector2 o = p;
@@ -620,14 +632,50 @@ namespace PSXRacing
                     var c = a + ab * t; float dd = (p - c).sqrMagnitude;
                     if (dd < bd) { bd = dd; sAt = ed.s[q] + t * (ed.s[q + 1] - ed.s[q]); o = c; }
                 }
-                Vector3 t3 = path.GetTangent(i); var tp = new Vector2(t3.x, t3.z).normalized;
+                Vector3 t3 = along(i); var tp = new Vector2(t3.x, t3.z).normalized;
                 var right = new Vector2(tp.y, -tp.x);
                 int sgn = Vector2.Dot(ed.TangentAt(sAt), tp) >= 0f ? 1 : -1;
                 float latO = Vector2.Dot(o - p, right);
                 pr[i] = Mathf.Max(2f, latO + ed.PaveEdgeM(sAt, sgn));
                 pl[i] = Mathf.Max(2f, -latO + ed.PaveEdgeM(sAt, -sgn));
             }
-            paveR = pr; paveL = pl;
+        }
+
+        /// <summary>(HISROWS 12-21, <see cref="SmoothBendOn"/>) THE TRAFFIC'S OWN LINE on a city race: the race line with its
+        /// junction corners laid as bends and its sideways steps evened out (<see cref="TrafficLine"/>), both within the
+        /// drawn pavement. Null on every other venue: a stage's or a circuit's road was built along its own line, so the
+        /// row changes nothing there.</summary>
+        TrafficLine line;
+        /// <summary>The line the lanes were last laid on (the row flips live: Relay).</summary>
+        bool laidOnLine;
+        bool OnLine => SmoothBendOn && line != null;
+        /// <summary>The traffic's own line while the row is on (dev traces, checks).</summary>
+        public TrafficLine Line => OnLine ? line : null;
+        void MapLine(TrackCatalog.TrackDef def)
+        {
+            line = null;
+            if (def == null || !def.IsCityRace) return;
+            var map = City.CityMap.Get();
+            var route = map != null ? map.RouteById(def.cityRoute) : null;
+            if (route == null || route.edges == null || route.edges.Length == 0) return;
+            try { line = TrafficLine.Build(path, map, lanesFwd, lanesBack, pave0R, pave0L, CornerAccel); }
+            catch (System.Exception e) { Debug.LogError("[Traffic] its own line failed, the race line instead: " + e); line = null; }
+            if (line == null) return;
+            if (pave0R != null)
+            {
+                pave1R = (float[])pave0R.Clone(); pave1L = (float[])pave0L.Clone();
+                Pavement(path, map, route, i => line.p[path.Wrap(i)], i => line.t[path.Wrap(i)], line.kind, pave1R, pave1L);
+            }
+            laidOnLine = SmoothBendOn;
+            Debug.Log("[Traffic] " + line.Describe() + (SmoothBendOn ? "" : " (row off: the race line)"));
+        }
+        /// <summary>The row flipped with cars on the road: each is put on its lane's new point outright (a servo would
+        /// throw a car in a corner some metres in one step).</summary>
+        void Relay()
+        {
+            if (laidOnLine == OnLine) return;
+            laidOnLine = OnLine;
+            foreach (var c in live) if (!c.wrecked) { Place(c, true); c.hasCommand = false; }
         }
 
         /// <summary>Does a car of half width hw at lane lat fit the pavement at s?</summary>
@@ -711,7 +759,9 @@ namespace PSXRacing
 
         /// <summary>Lane centres as the painter lays them out: US lanes packed
         /// from the centre line out, as many as fit with a 0.4 m shoulder.</summary>
-        void BuildLanes(float width, bool oneWay)
+        void BuildLanes(float width, bool oneWay) => LaneCentres(width, oneWay, lanesFwd, lanesBack);
+        /// <summary>The strip's lanes for a road this wide (the traffic line's check lays the same).</summary>
+        public static void LaneCentres(float width, bool oneWay, List<float> lanesFwd, List<float> lanesBack)
         {
             lanesFwd.Clear(); lanesBack.Clear();
             // A lane is a US lane where there is room for one, and otherwise
@@ -829,11 +879,22 @@ namespace PSXRacing
 
         void Sample(float s, out Vector3 pos, out Vector3 tan)
         {
+            if (OnLine) { line.Sample(s, out pos, out tan); return; }
             float f = s / path.spacing;
             int i = Mathf.FloorToInt(f);
             float t = f - i;
-            pos = Vector3.Lerp(LineP(i), LineP(i + 1), t);
-            tan = Vector3.Slerp(LineT(i), LineT(i + 1), t).normalized;
+            pos = Vector3.Lerp(path.GetPoint(i), path.GetPoint(i + 1), t);
+            tan = Vector3.Slerp(path.GetTangent(i), path.GetTangent(i + 1), t).normalized;
+        }
+
+        /// <summary>Metres of road from car c to race metre so, + the way it drives: along its own lane where the traffic
+        /// has its own line (on the inside of a corner ten race metres are five of road, and two cars at the race
+        /// line's gap would touch), else along the race line as it always was.</summary>
+        float AheadM(Car c, float so)
+        {
+            float d = Delta(c.s, so) * c.dir;
+            if (!OnLine || d <= 0f || d > 160f) return d;
+            return Mathf.Max(0.01f, line.Metres(line.LaneOf(c.lat, c.dir), c.s, so) * c.dir);
         }
 
         /// <summary>
@@ -878,25 +939,6 @@ namespace PSXRacing
         {
             int i = Mathf.FloorToInt(s / path.spacing);
             float k = 0f;
-            // (traffic faults 11-30) THE ROAD'S BEND, NOT THE LINE'S KINK (PSX_TRAFFIC_SMOOTH_BEND, LAB row TRAFFIC BENDS, NOT
-            // KINKS): the turn of the line over BendWindowM (its heading BendWindowM/2 before and after each point ahead),
-            // not the sharpest turn between two 4 m waypoints. Where the Tryon sprint's line steps across onto a one-way
-            // street (North Tryon, s 3737-3749: 45 deg off and back within 12 m) each waypoint read a 9 m radius and every
-            // car of the stream crawled 50 m of straight road at 4.9 m/s; the racers ran into the crawling cars there
-            // (s 3737: a Supra at 14 m/s, a wreck in lane +5.5 for the rest of the race).
-            if (SmoothBendOn)
-            {
-                int h = Mathf.Max(1, Mathf.RoundToInt(BendWindowM * 0.5f / path.spacing));
-                for (int j = 0; j <= 10; j++)
-                {
-                    int w = i + j * dir;
-                    if (path.HasEnds && (w - h < 0 || w + h >= path.Count)) break;
-                    Vector3 a = LineT(w - h), b = LineT(w + h);
-                    a.y = 0f; b.y = 0f;
-                    k = Mathf.Max(k, Vector3.Angle(a, b) * Mathf.Deg2Rad / (2f * h * path.spacing));
-                }
-                return k;
-            }
             for (int j = 0; j <= 10; j++)
             {
                 int w = i + j * dir;
@@ -933,6 +975,7 @@ namespace PSXRacing
             var swStep = System.Diagnostics.Stopwatch.StartNew();
             fitSw.Reset(); fitLooksStep = 0;
             ulong cyc0 = WreckTrace ? ThreadCycles() : 0;
+            Relay();   // (the row flipped: every car onto its lane's new line)
             float ps = PlayerS();
             double p0 = swStep.Elapsed.TotalMilliseconds;
             MeasureField();
@@ -1107,7 +1150,7 @@ namespace PSXRacing
             if (free == null) return false;
             free.active = true; free.wrecked = false; free.hasCommand = false; free.lastContact = null;
             free.box.center = free.rideCenter; free.box.size = free.rideSize;
-            free.mergeWait = 0f; free.stagedUntil = 0f;
+            free.mergeWait = 0f; free.blockedS = 0f; free.stagedUntil = 0f;
             free.dir = dir; free.lat = lat; free.latNow = lat; free.fitNext = 0f; free.fitLane = lat;   // (round 5) a recycled car kept its last life's lane look: it steered for that lane 2 s after spawning (PC77 Tryon s 727)
             free.latVel = 0f; free.s = s; free.hint = -1;
             free.haveYaw = false; free.steer = 0f; free.edgeLat = float.NaN;
@@ -1258,8 +1301,14 @@ namespace PSXRacing
             // (cityai round 6) dev trace: the rule that last lowered the target speed
             string why = "cruise"; float vT = v;
             void T(string w) { if (v < vT - 0.01f) { why = w; vT = v; } }
-            float k = Curvature(c.s, c.dir);
-            if (k > 1e-4f) v = Mathf.Min(v, Mathf.Sqrt(CornerAccel * Mathf.Lerp(1f, WetCornerAccel, wet) / k));
+            if (OnLine)
+                // the bend this lane really makes, braked for in time (TrafficLine.Speed)
+                v = Mathf.Min(v, line.Speed(line.LaneOf(c.lat, c.dir), c.s) * Mathf.Sqrt(Mathf.Lerp(1f, WetCornerAccel, wet)));
+            else
+            {
+                float k = Curvature(c.s, c.dir);
+                if (k > 1e-4f) v = Mathf.Min(v, Mathf.Sqrt(CornerAccel * Mathf.Lerp(1f, WetCornerAccel, wet) / k));
+            }
             T("bend");
             float gap = LeaderGap(c, out float leaderV, out float leaderRacerLat);
             if (Time.time < c.knockHoldUntil) v = 0f;
@@ -1372,6 +1421,19 @@ namespace PSXRacing
                 float edge = leaderRacerLat + side * (RacerHalfM + c.halfW + EdgeAirM);
                 float outer = SideEdge(c, side) - c.halfW;
                 float across = (edge - c.latNow) * side;
+                // (HISROWS 12-21, TRAFFIC OFF THE KERB) NO WAY ROUND ON THE PAVEMENT, ONE OVER THE KERB: the clamp alone held the
+                // stream behind a stopped car for the rest of the race. Now a driver waits, far enough back to pull out, and
+                // after KerbWaitS takes the kerb at a crawl, as he does at a wreck; nobody drives or rests on it otherwise.
+                if (KerbClampOn && paveR != null && side * edge > outer && side * edge <= VergeEdge - c.halfW)
+                {
+                    if (c.blockedS >= KerbWaitS) outer = VergeEdge - c.halfW;
+                    else
+                    {
+                        v = Mathf.Min(v, Mathf.Sqrt(2f * 3f * Mathf.Max(0f, gap - (Mathf.Max(across, 0f) / MaxCrabTan + 2.5f))));
+                        T("kerb-wait");
+                        if (c.speed < 1f) c.blockedS += dt;
+                    }
+                }
                 // Only outward, only as far as the verge, and only with the
                 // road to make the move in before the racer is reached.
                 if (side * leaderRacerLat < side * c.latNow + 0.5f && side * edge <= outer &&
@@ -1387,6 +1449,7 @@ namespace PSXRacing
                     why = "edge-round"; vT = v;
                 }
             }
+            else c.blockedS = Mathf.Max(0f, c.blockedS - dt * 0.5f);
             if (!float.IsNaN(c.edgeLat))
             {
                 if (Delta(c.s, c.edgeEndS) * c.dir > 0f)
@@ -1426,7 +1489,8 @@ namespace PSXRacing
             MoveAcross(c, latTarget, dt);
             c.speed = Mathf.MoveTowards(c.speed, v, (v > c.speed ? 2.5f : decel) * dt);
 
-            c.s = Wrap(c.s + c.speed * dt * c.dir);
+            // (on its own line: as many race metres as its lane is long there, so the speed it shows is its speed)
+            c.s = Wrap(c.s + c.speed * dt * c.dir / (OnLine ? line.Rate(c.s, c.latNow) : 1f));
             Place(c, false);
             SpinWheels(c, c.speed, dt);
         }
@@ -1453,7 +1517,7 @@ namespace PSXRacing
         /// the widest lane turns on a radius larger than its offset (no lane sweeps back across another at a corner).</summary>
         Vector3 LaneTangent(float s, Vector3 tan)
         {
-            Vector3 ta = LineT(Mathf.FloorToInt((s - 12f) / path.spacing)), tb = LineT(Mathf.FloorToInt((s + 12f) / path.spacing));
+            Vector3 ta = path.GetTangent(Mathf.FloorToInt((s - 12f) / path.spacing)), tb = path.GetTangent(Mathf.FloorToInt((s + 12f) / path.spacing));
             ta.y = 0f; tb.y = 0f;
             float th = Vector3.Angle(ta, tb) * Mathf.Deg2Rad;
             if (th < 0.25f) return tan;
@@ -1472,7 +1536,7 @@ namespace PSXRacing
         void Place(Car c, bool teleport)
         {
             Sample(c.s, out Vector3 p, out Vector3 tan);
-            if (LaneCornersOn && Mathf.Abs(c.latNow) > 0.5f) tan = LaneTangent(c.s, tan);
+            if (LaneCornersOn && !OnLine && Mathf.Abs(c.latNow) > 0.5f) tan = LaneTangent(c.s, tan);
             Vector3 fwd = tan * c.dir;
             Vector3 right = Vector3.Cross(Vector3.up, tan).normalized;
             Vector3 target = p + right * c.latNow;
@@ -1565,7 +1629,7 @@ namespace PSXRacing
                 if (o.wrecked)
                 {
                     float sw = SOf(o.go.transform.position, ref o.hint);
-                    float dw = Delta(c.s, sw) * c.dir;
+                    float dw = AheadM(c, sw);
                     if (dw > 0f && dw < best && LateralNear(o.go.transform.position, sw, c.latNow))
                     {
                         best = dw; leaderV = 0f;
@@ -1582,13 +1646,13 @@ namespace PSXRacing
                 // (round 4) in its lane, or where it physically is: a car changing lane (TRAFFIC KEEPS TO PAVEMENT) still
                 // sees the car ahead in the lane it is leaving (two rear-ended one in seven runs, Tryon)
                 if (o.dir != c.dir || (Mathf.Abs(o.lat - c.lat) > 1.5f && !(LanesFitOn && Mathf.Abs(o.latNow - c.latNow) < 1.9f))) continue;
-                float d = Delta(c.s, o.s) * c.dir;
+                float d = AheadM(c, o.s);
                 if (d > 0f && d < best) { best = d; leaderV = o.speed; }
             }
             for (int fi = 0; fi < field.Count; fi++)
             {
                 var f = field[fi];
-                float d = Delta(c.s, f.s) * c.dir;
+                float d = AheadM(c, f.s);
                 if (d <= 0f || d >= best || d > 120f) continue;
                 // Where this car IS across the road: pulled onto the verge, a
                 // rival parked there is ahead of it and one going by in the lane
@@ -1707,6 +1771,9 @@ namespace PSXRacing
         bool PullOverMakesRoom(Car c)
         {
             float outer = Mathf.Min(SideEdge(c, c.lat >= 0f ? 1f : -1f) - c.halfW, Mathf.Abs(c.lat) + PullOverMaxM);
+            // (HISROWS 12-21) held inside the pavement, a car in the outer lane has nowhere to go: it stayed in its lane and slowed to
+            // six-tenths all the same, and the next one ran into it (Tryon s 1658, only ever with the clamp on)
+            if (KerbClampOn && paveR != null && outer < Mathf.Abs(c.lat) + 0.4f) return false;
             return outer - c.halfW >= RoomToPassM;
         }
 
@@ -1718,64 +1785,25 @@ namespace PSXRacing
         /// width let cars rest 4.3-4.6 m off the line, half on the kerb.</summary>
         float SideEdge(Car c, float side)
         {
-            float e = path.roadWidth * 0.5f + VergeUseM;
+            float e = VergeEdge;
             if (!KerbClampOn || paveR == null) return e;
             for (float d = -KerbBackM; d <= KerbAheadM; d += path.spacing)
                 e = Mathf.Min(e, PaveAt(c.s + d * c.dir, side > 0f) - KerbAirM);
             return e;
         }
-        /// <summary>(traffic faults 11-30, with <see cref="SmoothBendOn"/>) THE LINE'S JOGS EVENED OUT FOR THE TRAFFIC. Where the
-        /// race line steps sideways and back (a waypoint turning 12 degrees or more while the line over 24 m turns under
-        /// half of that: the North Tryon one-way split at s 3737-3749 jogs 6 m left and back in 12 m), the lanes are laid
-        /// on the line's points averaged over 24 m within 24 m of the jog, and face along that evened line; everywhere
-        /// else they are the line's own. A real corner (the line turning as much over 24 m as at its sharpest step) is
-        /// left as it is. Null: no jog on the path.</summary>
-        Vector3[] jogP, jogT;
-        public int JogWaypoints { get; private set; }
-        Vector3 LineP(int i) { i = path.Wrap(i); return SmoothBendOn && jogP != null ? jogP[i] : path.GetPoint(i); }
-        Vector3 LineT(int i) { i = path.Wrap(i); return SmoothBendOn && jogT != null ? jogT[i] : path.GetTangent(i); }
-        void MapJogs()
-        {
-            jogP = jogT = null; JogWaypoints = 0;
-            int n = path.Count; if (n < 16) return;
-            const int h = 3, zone = 6;
-            var centre = new bool[n];
-            for (int i = 0; i < n; i++)
-            {
-                if (path.HasEnds && (i - h < 0 || i + h >= n)) continue;
-                float most = 0f;
-                for (int j = -h; j < h; j++)
-                {
-                    Vector3 a = path.GetTangent(path.Wrap(i + j)), b = path.GetTangent(path.Wrap(i + j + 1)); a.y = 0f; b.y = 0f;
-                    most = Mathf.Max(most, Vector3.Angle(a, b));
-                }
-                Vector3 a0 = path.GetTangent(path.Wrap(i - h)), b0 = path.GetTangent(path.Wrap(i + h)); a0.y = 0f; b0.y = 0f;
-                if (most >= 12f && Vector3.Angle(a0, b0) < most * 0.5f) centre[i] = true;
-            }
-            var zoneOn = new bool[n]; bool any = false;
-            for (int i = 0; i < n; i++) if (centre[i]) for (int j = -zone; j <= zone; j++) { int k = path.Wrap(i + j); if (k >= 0 && k < n) { zoneOn[k] = true; any = true; } }
-            if (!any) return;
-            var P = new Vector3[n]; var T = new Vector3[n];
-            for (int i = 0; i < n; i++)
-            {
-                if (!zoneOn[i]) { P[i] = path.GetPoint(i); continue; }
-                Vector3 sum = Vector3.zero; int m = 0;
-                for (int j = -h; j <= h; j++) { int k = i + j; if (path.HasEnds && (k < 0 || k >= n)) continue; sum += path.GetPoint(path.Wrap(k)); m++; }
-                P[i] = sum / m; JogWaypoints++;
-            }
-            for (int i = 0; i < n; i++)
-            {
-                if (!zoneOn[i]) { T[i] = path.GetTangent(i); continue; }
-                int a = path.HasEnds ? Mathf.Max(0, i - 1) : path.Wrap(i - 1), b = path.HasEnds ? Mathf.Min(n - 1, i + 1) : path.Wrap(i + 1);
-                Vector3 d = P[b] - P[a];
-                T[i] = d.sqrMagnitude > 1e-6f ? d.normalized : path.GetTangent(i);
-            }
-            jogP = P; jogT = T;
-            Debug.Log("[Traffic] the race line jogs at " + JogWaypoints + " waypoints: lanes laid on the evened line there");
-        }
-        public static bool SmoothBendOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_SMOOTH_BEND") == "1";   // default OLD since 12-01 (owner, PC90: "Traffic drives worse. They take turns at 90 degree angles."): the 24 m window also flattens REAL corners (a 90 degree junction corner reads a 15 m radius, not 2.5 m), so traffic takes them about 2.5 times faster on the same polyline. NEW must be limited to the jog zones before it returns.
-        const float BendWindowM = 24f;
-        public static bool KerbClampOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_KERB_CLAMP") == "1";   // default OLD: with it a car standing on the two-lane block holds the oncoming stream for good (no way round but the other lane)
+        /// <summary>LAB row TRAFFIC BENDS, NOT KINKS (PSX_TRAFFIC_SMOOTH_BEND=1). Its first version (11-30) read every bend over 24 m of
+        /// line: right for the race line's sideways steps, wrong at a real corner, which the cars then pivoted round at twice the
+        /// speed (the owner, PC90, 12-01: "Traffic drives worse. They take turns at 90 degree angles."). Since HISROWS 12-21 it is
+        /// the traffic's own line, <see cref="TrafficLine"/>: corners laid as bends inside the kerbs, steps evened out, each lane at
+        /// the speed its own bend allows. City races only; every other road is its own line.</summary>
+        public static bool SmoothBendOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_SMOOTH_BEND") == "1";
+        /// <summary>LAB row TRAFFIC OFF THE KERB (PSX_TRAFFIC_KERB_CLAMP=1). OFF until HISROWS 12-21 for two faults, both closed: a car
+        /// stopped on a two-lane block held the stream behind it for good (it now waits KerbWaitS and goes round over the kerb),
+        /// and a driver letting a racer by in the outer lane slowed down without moving over (PullOverMakesRoom).</summary>
+        public static bool KerbClampOn = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_KERB_CLAMP") == "1";
+        const float KerbWaitS = 4f;
+        /// <summary>The strip's half width and the paved verge beside it: how far out a car's outer side goes with no clamp.</summary>
+        float VergeEdge => path.roadWidth * 0.5f + VergeUseM;
         const float KerbAirM = 0.15f, KerbBackM = 3f, KerbAheadM = 12f;
 
         bool LateralNear(Vector3 pos, float s, float lat)
@@ -1935,7 +1963,7 @@ namespace PSXRacing
         public float DebugBoxClear(float s, int dir, float lat, float hw, float hl, out Vector3 at, out string touching)
         {
             Sample(s, out Vector3 p, out Vector3 tan);
-            if (LaneCornersOn && Mathf.Abs(lat) > 0.5f) tan = LaneTangent(s, tan);
+            if (LaneCornersOn && !OnLine && Mathf.Abs(lat) > 0.5f) tan = LaneTangent(s, tan);
             Vector3 fwd = tan * dir;
             Vector3 right = Vector3.Cross(Vector3.up, tan).normalized;
             Vector3 target = p + right * lat;

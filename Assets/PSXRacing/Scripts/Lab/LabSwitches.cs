@@ -564,7 +564,7 @@ namespace PSXRacing
             {
                 id = "leaflight", group = LabGroup.World, name = "TREES: SUN AND SHADE", when = LabWhen.Now,
                 option = true, def = () => false,
-                look = "Every crown has a sun side and a shade side, a dark core and underside, light through back-lit leaves, a neighbour's shade; near and far trees alike. Night unchanged.",
+                look = "Charlotte, the coast and winter: every crown has a sun side and a shade side, the shade a real wood's (a third to a half of the light), never black. Mountain stages in leaf have it always. Night unchanged.",
                 env = new[] { "PSX_LEAFLIGHT" }, members = new[] { "RainLook.LeafLight" },
             });
             // conifers (11-27): the Codex conifer models in place of the crossed cards, per species (PSXRacingBuilder.Conifers)
@@ -598,7 +598,7 @@ namespace PSXRacing
                 // (winter 12-03: LIVE; default = SeasonDress.WinterGroundDefault)
                 id = "snowfloor", group = LabGroup.World, name = "SNOW FLOOR: PATCHY", when = LabWhen.Now, pcOnly = true,
                 def = () => SeasonDress.WinterGroundDefault,
-                look = "Mountain stages: in snow the forest floor and verges are the pack's snow over roots and litter, not a flat white; on a clear winter day snow lies in patches on the litter.",
+                look = "High mountain stages on a clear winter day: snow lies in patches on the litter. In snow the ground is SNOW GROUND: PACK HD either way.",
                 env = new[] { "PSX_WINTER_GROUND" }, members = new[] { "SeasonDress.WinterGroundLive" },
                 builtValue = () => SeasonDress.WinterGroundBuilt,
             });
@@ -1269,13 +1269,13 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "traffickerb", group = LabGroup.Traffic, name = "TRAFFIC OFF THE KERB", when = LabWhen.Now, def = () => false,
-                look = "City races: pulling over or edging round a stopped car, traffic keeps its wheels inside the mapped pavement.",
+                look = "City races: traffic letting you by stays off the kerb; behind a stopped car it waits a moment, then goes round, instead of queueing for the whole race.",
                 env = new[] { "PSX_TRAFFIC_KERB_CLAMP" }, members = new[] { "TrafficSystem.KerbClampOn" },
             });
             Register(new LabRow
             {
                 id = "trafficbends", group = LabGroup.Traffic, name = "TRAFFIC BENDS, NOT KINKS", when = LabWhen.Now, def = () => false,
-                look = "City races: traffic slows for the road's bends, not for a step in the race line (North Tryon at 3.7 km).",
+                look = "City races: traffic turns a street corner on a curve inside the kerbs, slowing first, and runs straight where the race line steps sideways. OLD: a pivot at the corner.",
                 env = new[] { "PSX_TRAFFIC_SMOOTH_BEND" }, members = new[] { "TrafficSystem.SmoothBendOn" },
             });
             Register(new LabRow
