@@ -154,9 +154,15 @@ float _PSXRoadSnowFresh; // 1 while snow is falling on it (fresh), 0 = packed un
 #define COVER_GAP_MIRROR   0.6    // in a slushy stretch the gaps' water mirrors 1 - this of its own
 sampler2D _PSXRoadCoverTex;
 float _PSXRoadCoverOn;            // 1 once PSXGlobals bound the sheet
-sampler2D _PSXSnowGrain;          // (snow 12-21) SnowHD's normal map, the road cover's near grain (PC)
-float _PSXSnowGrainOn;            // 1 while SnowHD has it bound and its row is on
-#define SNOW_GRAIN_K 0.35
+// (snow 12-21; fleet 5.6) SnowHD's normal map, the road cover's near grain (LAB "snownear"): in the PC's HD variants alone and on
+// the HD maps' own sampler - D3D11 has 16 samplers and those variants stand at the limit (PSXLit.shader, THE SAMPLER BUDGET) -
+// and nothing of it, not a sampler nor an instruction, in any other variant or on a phone.
+#if defined(PSX_HD) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
+    #define PSX_SNOW_GRAIN 1
+    #define SNOW_GRAIN_K 0.35
+    Texture2D _PSXSnowGrain;
+    float _PSXSnowGrainOn;        // 1 while SnowHD has it bound and its row is on
+#endif
 
 float PSXWetPatch(float2 xz)
 {
@@ -250,13 +256,15 @@ float3 PSXRoadCoverAlbedo(float3 albedo, float wetMask, float3 N, float3 wpos, f
     // metre - a blur at a driver's eye. The pack's snow relief (SnowHD's normal map, a global, PC only) at a 55 cm
     // repeat moves the snow's grain and the slush's lumps near the camera; its mips run flat by distance.
     float gr = 0.0;
+#ifdef PSX_SNOW_GRAIN
     [branch] if (_PSXSnowGrainOn > 0.5)
     {
         float ss = 1.0 / 0.55;
-        float4 n = tex2Dgrad(_PSXSnowGrain, wpos.xz * ss + float2(0.21, 0.83), dWx.xz * ss, dWy.xz * ss);
+        float4 n = _PSXSnowGrain.SampleGrad(sampler_HDNormal, wpos.xz * ss + float2(0.21, 0.83), dWx.xz * ss, dWy.xz * ss);
         float2 nxy = float2(n.r * n.a, n.g) * 2.0 - 1.0;   // RG or AG packed (as UnpackNormalmapRGorAG)
         gr = (nxy.x * 0.6 + nxy.y * 0.4) * SNOW_GRAIN_K;
     }
+#endif
     if (cSnow > 0.0)
     {
         // FRESH: the fresh tile's fine grain over the packed tile's broad

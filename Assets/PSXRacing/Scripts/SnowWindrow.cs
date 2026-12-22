@@ -19,10 +19,12 @@ namespace PSXRacing
     /// Built at runtime from the stage's TrackPath when the snow dress goes on with the LAB rows "snowhd" and "snowbank";
     /// dropped when either comes off. Stages only: the city's edges (kerbs, driveways, junctions) are not done here.
     ///
-    /// COST (measured 12-21 on the card alone, an RTX 3070, chase view: +0.2 ms at 3840 x 2160, +0.06 ms at 1920 x 1080, with
-    /// every triangle fine; most of it distant triangles smaller than a pixel): so 80 m of one side is one mesh and ONE draw,
-    /// fine within 90 m and past that a coarse one (a section every 2 m, no clods: an eighth of the triangles); 16-bit
-    /// indices, no CPU copy kept; the distance test runs on plain arrays and touches a renderer only when its answer changes.
+    /// COST, measured 12-21 on the card alone (RTX 3070, GPU timestamps, a chase view with both banks): drawn after the ground
+    /// +0.2 ms at 3840 x 2160, all of it the ground shaded first and then covered; drawn BEFORE it (the queue below) +0.07 ms,
+    /// and about nothing at 1920 x 1080. One mesh and ONE draw per 80 m of one side, 16-bit indices, no CPU copy kept; the
+    /// distance test runs on plain arrays and touches a renderer only when its answer changes. Past 90 m a coarse mesh (a
+    /// section every 2 m, no clods: an eighth of the triangles) stands in: it saved nothing measurable, it is there so that
+    /// far lumps under a pixel do not glitter as the car moves (reasoned, not yet watched in the game).
     /// </summary>
     public static class SnowWindrow
     {
@@ -77,6 +79,7 @@ namespace PSXRacing
             lastEye = new Vector3(1e9f, 0f, 0f);
             mat = new Material(snow) { name = "SnowWindrow", hideFlags = HideFlags.DontSave };
             if (mat.HasProperty("_SnowBank")) mat.SetFloat("_SnowBank", 1f);
+            mat.renderQueue = Mathf.Max(1, snow.renderQueue - 1);   // before the ground it lies on (see COST)
             // the snow on the bank's own uv (metres over its surface), so nothing is stretched down a steep face: no side planes,
             // and no second layer, which lies on the plane from above
             if (mat.HasProperty("_GroundTri")) mat.SetFloat("_GroundTri", 0f);
