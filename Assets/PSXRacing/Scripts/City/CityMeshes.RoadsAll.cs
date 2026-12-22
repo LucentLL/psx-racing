@@ -18,8 +18,6 @@ namespace PSXRacing.City
     /// 2. ONE ANSWER TO "DOES THIS ROAD PAINT ITS EDGE LINE HERE" (RaRibbonPaints): the ribbon drops a curbed side's edge line
     ///    (CurbNoEdgeLines: the curb rule, LINEFIX's country sections, the plan's parking lanes); the patch and its audit asked only
     ///    the line model, so a patch drew an edge line its road does not have and the audit failed patches for lines nobody paints.
-    /// 3. A PATCH'S ROW HAS ONE SET OF POINTS (RaRimGhosts, RaRimFirst): PATCH-7's rim decides them, LINEFIX-4's guess at the next
-    ///    tile's points keeps off the row.
     /// </summary>
     public static partial class CityMeshes
     {
@@ -98,39 +96,6 @@ namespace PSXRacing.City
             var lay = LineModel.LayoutOf(e); if (lay == null || lay.kind == null || k < 0 || k >= lay.kind.Length) return true;
             byte kd = lay.kind[k]; if (kd != LineModel.KEdgeP && kd != LineModel.KEdgeM) return true;
             return (CurbNoEdgeLines(e) & (kd == LineModel.KEdgeP ? 1 : 2)) == 0;
-        }
-
-        // ---- 3. LINEFIX-4's weld at a survey patch's row
-        /// <summary>PSX_CITY_RA_RIM=0: the tile weld without this (tools). Nothing runs where no survey patch stands (spRims empty).</summary>
-        public static bool RaRimOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RA_RIM") != "0";
-        /// <summary>Guessed points of a neighbouring tile left out because they stood on a patch's row, since the editor started (tools).</summary>
-        public static long RaGhostsOff;
-        /// <summary>PATCH-7 works a row's points out from the road alone, so both tiles have the same ones. LINEFIX-4 also sets out what
-        /// it takes the next tile to have there (the road's span before the row moved it, the old junction slab's line ends), and the
-        /// weld cut the row at those in one tile only. The row's own points are the answer: no guessed point stands on a row.</summary>
-        static void RaRimGhosts()
-        {
-            if (!RaRimOn || spRims.Count == 0 || lfGhost.Count == 0) return;
-            int k = 0;
-            for (int i = 0; i < lfGhost.Count; i++) { if (RaOnRim(lfGhost[i])) { RaGhostsOff++; continue; } lfGhost[k++] = lfGhost[i]; }
-            lfGhost.RemoveRange(k, lfGhost.Count - k);
-        }
-        static bool RaOnRim(Vector3 p)
-        {
-            if (!spRimGrid.TryGetValue(SwKey(Mathf.FloorToInt(p.x), Mathf.FloorToInt(p.z)), out var l)) return false;
-            foreach (int ri in l)
-            {
-                var rc = spRims[ri]; var q = new Vector2(p.x, p.z) - rc.a; float t = Vector2.Dot(q, rc.d), off = Mathf.Abs(q.x * rc.d.y - q.y * rc.d.x);
-                if (off <= rc.m + OpOnEdgeM && t > -rc.m && t < rc.len + rc.m && Mathf.Abs(p.y - rc.y) <= 0.05f) return true;
-            }
-            return false;
-        }
-        /// <summary>The rows' points stand first in the weld's table: a corner within its reach goes onto the row's point, never the
-        /// row's point onto the corner (first come, first kept: which one won was each tile's own order).</summary>
-        static void RaRimFirst()
-        {
-            if (!RaRimOn) return;
-            foreach (var rc in spRims) foreach (var p in rc.p) OpCanon(p);
         }
     }
 }
