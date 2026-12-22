@@ -381,7 +381,7 @@ P(`  PSXC v${fp.city.version}, graph hash ${fp.city.graph_hash}; PDEM v${fp.dem.
   const cacheFiles = ['ways_all.json', 'streets_core.json'].map(f => join(CACHE, f));
   if (cacheFiles.every(existsSync)) {
     const tags = new Map();
-    for (const f of cacheFiles) for (const el of JSON.parse(readFileSync(f, 'utf8')).elements) if (el.type === 'way' && el.tags) tags.set(el.id, el.tags);
+    for (const f of [...cacheFiles, ...['streets_ring1.json', 'streets_ring2.json'].map(f => join(CACHE, f)).filter(existsSync)]) for (const el of JSON.parse(readFileSync(f, 'utf8')).elements) if (el.type === 'way' && el.tags) tags.set(el.id, el.tags);
     const has = (t, k) => t[k] !== undefined && t[k] !== '';
     const tg = e => tags.get(e.wayId) || {};
     const evidence = e => { const t = tg(e); return (parseInt(t['lanes:both_ways'], 10) || 0) > 0 || has(t, 'turn:lanes:both_ways') || has(t, 'centre_turn_lane'); };

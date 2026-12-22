@@ -12,6 +12,9 @@
 //        charlotte_city.bytes (the graph), charlotte_bld.bytes (the footprints),
 //        charlotte_dem.bytes, charlotte_decks.bytes; the fingerprint and
 //        baseline/culverts_q8.csv beside them (commit both with the export)
+//   1b. graft_ring.mjs --base <the plain charlotte_city.bytes step 1 wrote> --out Resources
+//        SIDE STREETS (12-21): the ring of side streets laid into the plain map, every old number kept
+//        (its --check stands in for the export's own on that one file; --no-ring leaves the plain map)
 //   2. stations.mjs --out Resources      charlotte_fuel.bytes: stamped with the graph
 //        hash and the footprints' CRC; its frontage edges, curb cuts and replaced
 //        boxes index the files step 1 wrote
@@ -23,6 +26,8 @@
 // this passes the environment on unchanged. Nothing is fetched.
 
 import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,8 +38,8 @@ const argv = process.argv.slice(2);
 const dash = argv.indexOf('--');
 const own = dash >= 0 ? argv.slice(0, dash) : argv;
 const exportExtra = dash >= 0 ? argv.slice(dash + 1) : [];
-const noExport = own.includes('--no-export'), printOnly = own.includes('--print');
-const unknown = own.filter(a => a !== '--no-export' && a !== '--print');
+const noExport = own.includes('--no-export'), printOnly = own.includes('--print'), ring = !own.includes('--no-ring');
+const unknown = own.filter(a => a !== '--no-export' && a !== '--print' && a !== '--no-ring');
 if (unknown.length) {
   console.error('regen_city.mjs: unknown ' + unknown.join(' ') + ' (export_osm arguments go after --)');
   process.exit(2);
@@ -43,17 +48,26 @@ if (unknown.length) {
 const tool = f => join(HERE, f);
 const steps = [];
 if (!noExport) steps.push(['export', [tool('export_osm.mjs'), '--out', RES, '--fingerprint', join(HERE, 'fingerprint.json'), ...exportExtra]]);
+// the plain map is kept aside: the graft reads it, and the export's own --check is against it
+const plain = ring && !noExport && !printOnly ? mkdtempSync(join(tmpdir(), 'psxcity-')) : join(tmpdir(), 'psxcity-plain');
+const keepPlain = () => { mkdirSync(plain, { recursive: true }); for (const f of ['charlotte_city.bytes', 'charlotte_bld.bytes', 'charlotte_dem.bytes', 'charlotte_decks.bytes', 'charlotte_routes.json']) copyFileSync(join(RES, f), join(plain, f)); };
+if (ring && !noExport) steps.push(['side streets', [tool('graft_ring.mjs'), '--base', plain, '--out', RES], keepPlain]);
 steps.push(['stations', [tool('stations.mjs'), '--out', RES]]);
 steps.push(['signs', [tool('signs.mjs'), '--out', RES]]);
-steps.push(['export --check', [tool('export_osm.mjs'), '--check', ...exportExtra]]);
+if (!ring) steps.push(['export --check', [tool('export_osm.mjs'), '--check', ...exportExtra]]);
+else if (!noExport) {
+  steps.push(['export --check', [tool('export_osm.mjs'), '--check', '--against', plain, ...exportExtra]]);
+  steps.push(['side streets --check', [tool('graft_ring.mjs'), '--check', '--base', plain, '--against', RES]]);
+}
 steps.push(['stations --check', [tool('stations.mjs'), '--check']]);
 steps.push(['signs --check', [tool('signs.mjs'), '--check']]);
 
 const show = a => a.map(x => (x.startsWith(REPO) ? relative(REPO, x) : x)).map(x => (/\s/.test(x) ? '"' + x + '"' : x)).join(' ');
 const t0 = Date.now();
-for (const [name, args] of steps) {
+for (const [name, args, before] of steps) {
   console.log('\n==== regen_city: ' + name + '\n     node ' + show(args));
   if (printOnly) continue;
+  if (before) before();
   const r = spawnSync(process.execPath, args, { cwd: REPO, stdio: 'inherit', env: process.env });
   if (r.status !== 0) {
     console.error('\nREGEN FAILED at "' + name + '" (exit ' + (r.status ?? r.signal) + '): fix it, then run regen_city.mjs again' +
