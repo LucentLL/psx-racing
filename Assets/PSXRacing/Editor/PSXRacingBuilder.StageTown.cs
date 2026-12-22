@@ -70,6 +70,8 @@ namespace PSXRacing.EditorTools
                 case "concrete": return MakeMat(MeshPrefix + "TownConcrete", Root + "/Art/City/Pack/concrete_pt_4_walk.png");
                 // (lure3c: on the Lake Lure stage the town streets take the same pale asphalt as the road they meet)
                 case "asphalt": return MakeMat(MeshPrefix + "TownAsphalt", LurePaleRoad(Root + "/Art/City/city_road_junction_asphalt_old.png"));
+                case "sideasphalt": return T3SideMat(false);   // (bldgmtn) TOWN 3's mouths: the blacktop and paint of the side roads
+                case "sidepaint": return T3SideMat(true);
                 case "gravel": return MakeMat(MeshPrefix + "TownGravel", Root + "/Art/City/Pack/dirt_pt_7_city.png");
                 case "paint": return MakeMat(MeshPrefix + "TownPaint", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(1.15f, 1.15f, 1.12f));
                 case "black": return MakeMat(MeshPrefix + "TownBlack", LureTex + "metal_roof.png", tint: new Color(0.10f, 0.10f, 0.11f));
@@ -913,6 +915,12 @@ namespace PSXRacing.EditorTools
                     if (started) { P.Add(line[i]); S.Add(acc); if (acc - s0 > MouthLenM) break; }
                 }
                 if (P.Count < 3 || S[S.Count - 1] - s0 < 6f) { shortOnes++; continue; }
+                if (Town3On && !LureBarricades)
+                {
+                    var whole = new List<Vector3>(line); float to = Mathf.Min(s0 + MouthLenM, acc);
+                    if (T3Pavement(surf, null, null, whole, r.w, 3.5f, to, true, null, false)) built++; else facedOut++;
+                    continue;
+                }
                 // rows every metre
                 var rows = new List<(Vector3 c, Vector3 n, float d)>();
                 for (float d = 0f; d <= Mathf.Min(MouthLenM, S[S.Count - 1] - s0); d += 1f)
@@ -1084,7 +1092,11 @@ namespace PSXRacing.EditorTools
             for (int i = 1; i < line.Count; i++) S.Add(S[i - 1] + Vector2.Distance(new Vector2(line[i].x, line[i].z), new Vector2(line[i - 1].x, line[i - 1].z)));
             int v0 = 0; int rowsMade = 0; bool started = false;
             var deckL = new List<Vector3>(); var deckR = new List<Vector3>();
-            for (int i = 0; i < line.Count; i++)
+            // (bldgmtn) TOWN 3: the bridge's first metres stood half a metre under its approach (a step across the road): down to the deck at 1 in 25
+            if (Town3On && own) for (int i = 1; i < line.Count; i++) if (S[i] > pr.deckFrom - 8f && S[i] < pr.deckTo) line[i] = new Vector3(line[i].x, Mathf.Max(line[i].y, line[i - 1].y - 0.04f * (S[i] - S[i - 1])), line[i].z);
+            // (bldgmtn) TOWN 3: rounded corners, the side roads' blacktop and paint, laid close enough that no ground shows through
+            bool t3road = Town3On && own && T3Pavement(surf, colV, colT, line, w, 6f, S[S.Count - 1], false, m => m >= pr.deckFrom - 0.5f && m <= pr.deckTo + 0.5f, true);
+            for (int i = 0; i < line.Count && !t3road; i++)
             {
                 Vector3 a = line[Mathf.Max(0, i - 1)], b = line[Mathf.Min(line.Count - 1, i + 1)];
                 Vector3 t = b - a; t.y = 0; t.Normalize(); Vector3 n = new Vector3(-t.z, 0, t.x);

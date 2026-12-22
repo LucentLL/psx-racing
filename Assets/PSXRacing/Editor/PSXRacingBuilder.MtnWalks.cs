@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using PSXRacing.City;
 
 namespace PSXRacing.EditorTools
 {
@@ -250,6 +251,114 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < 16; i++) if (i % 4 < 3 && Mathf.Abs(y[i + 1] - y[i]) > 0.95f || i < 12 && Mathf.Abs(y[i + 4] - y[i]) > 0.95f) return true;
             return false;
         }
+
+        static readonly Dictionary<string, string> t3SidePlain = new Dictionary<string, string>();
+        /// <summary>The side roads' blacktop (the race road's grain without its lines), or their paint: the same two materials BuildStageSideRoads makes.</summary>
+        static Material T3SideMat(bool paint)
+        {
+            string road = LurePaleRoad(EnsureTrackRoadTex(RoadWidth, false, StageFresh(stageWp) ? CityMeshes.Surface.AsphaltNew : CityMeshes.Surface.AsphaltOld, true));
+            if (!t3SidePlain.TryGetValue(road, out string plain)) t3SidePlain[road] = plain = SidePlainTex(road, out sideYellowU, out sideWhiteU);
+            return paint ? MakeMat(MeshPrefix + "SidePaint", road, affine: 0f, wet: WetAsphalt) : MakeMat(MeshPrefix + "SideAsphalt", plain, affine: 0f, wet: WetAsphalt);
+        }
+
+        /// <summary>
+        /// (12-22) THE PARK ROAD'S AND THE DRIVES' MOUTHS. They were rows 4 to 6 m apart with one flared end: a corner of it lay in the race road's lane,
+        /// the soil stood through between the rows, and the blacktop was another picture than the road's. Now rows a quarter metre apart where the
+        /// corners open, round corners of <paramref name="R"/> m, no point past the race road's edge line, every point over the highest ground within
+        /// 0.4 m of it, and the pavement has a side. False when a bank runs across it (<paramref name="fade"/>: a drive that narrows and sinks at its end).
+        /// </summary>
+        static bool T3Pavement(TownBuf surf, List<Vector3> colV, List<int> colT, List<Vector3> line, float w, float R, float upTo, bool fade, Func<float, bool> deck, bool paint)
+        {
+            float half = RoadWidth * 0.5f, edge = half - 0.45f; const int across = 10;
+            var S = new List<float> { 0f }; for (int i = 1; i < line.Count; i++) S.Add(S[i - 1] + new Vector2(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z).magnitude);
+            void At(float s, out Vector3 c, out Vector3 n)
+            {
+                int k = 1; while (k < S.Count - 1 && S[k] < s) k++; float t = Mathf.Clamp01(Mathf.InverseLerp(S[k - 1], S[k], s)); c = Vector3.Lerp(line[k - 1], line[k], t);
+                Vector3 T(int i) { Vector3 v = line[Mathf.Min(line.Count - 1, i + 1)] - line[Mathf.Max(0, i - 1)]; v.y = 0f; return v.normalized; }
+                Vector3 g = Vector3.Lerp(T(k - 1), T(k), t).normalized; n = new Vector3(-g.z, 0, g.x);
+            }
+            // the side it is on, and where it leaves the lanes
+            float s0 = -1f; for (float s = 0f; s < upTo; s += 0.1f) { At(s, out var c, out _); if (!StageCorridor(c.x, c.z, 80f, out RoadFoot f) || f.d >= edge) { s0 = s; break; } }
+            if (s0 < 0f) return false; At(Mathf.Min(upTo, s0 + 6f), out var cs, out _); StageCorridor(cs.x, cs.z, 80f, out RoadFoot fs); float side = fs.side; int st0 = fs.s0;
+            var rows = new List<(float s, float dm, float hw, Vector3[] p, bool[] on, bool deck)>();
+            for (float s = Mathf.Max(0f, s0 - R - w); s <= upTo + 0.01f;)
+            {
+                At(s, out var c, out var n); float dm = StageCorridor(c.x, c.z, 80f, out RoadFoot fc) ? (fc.side == side ? fc.d : -fc.d) - half : 40f; if (s > s0 + 40f) dm = 40f;
+                float q = Mathf.Clamp(dm, 0f, R), flare = dm < R ? R - Mathf.Sqrt(Mathf.Max(0f, R * R - (R - q) * (R - q))) : 0f, hw = w * 0.5f + flare, end = fade ? Mathf.Clamp01((s - (upTo - MouthFadeM)) / MouthFadeM) : 0f; hw *= Mathf.Lerp(1f, MouthFadeWidth, end);
+                bool dk = deck != null && deck(s), any = false; var p = new Vector3[across + 1]; var on = new bool[across + 1];
+                for (int k = 0; k <= across; k++)
+                {
+                    Vector3 x = c + n * (hw * (2f * k / across - 1f)); float d = 99f;
+                    if (s < s0 + 40f && StageCorridor(x.x, x.z, 80f, out RoadFoot f) && Mathf.Abs(f.s0 - st0) < 14)
+                    {
+                        d = f.side == side ? f.d : -f.d;
+                        if (d < edge) { Vector3 fp = Vector3.Lerp(stageWp[f.s0], stageWp[f.s1], f.t), rt = Vector3.Lerp(RightAt(stageWp, f.s0), RightAt(stageWp, f.s1), f.t).normalized; x = new Vector3(fp.x, 0f, fp.z) + rt * (side * edge); d = edge; on[k] = true; } else any = true;
+                    }
+                    else any = true;
+                    float y = DrapeY(x.x, x.z);
+                    if (dk) y = c.y + 0.02f;
+                    else if (d < half) y += 0.012f;
+                    else { foreach (var (ox, oz) in new[] { (0.4f, 0f), (-0.4f, 0f), (0f, 0.4f), (0f, -0.4f) }) { float g = DrapeY(x.x + ox, x.z + oz); if (g < y + 0.35f) y = Mathf.Max(y, g); } y += 0.02f; if (colV != null && s > s0 + 17f) y = Mathf.Max(y, c.y); }
+                    x.y = y - end * MouthFadeSinkM; p[k] = x;
+                }
+                if (any) rows.Add((s, dm, hw, p, on, dk));
+                s += dm < 1.6f ? 0.25f : dm < R + 1f ? 0.5f : s < s0 + 30f ? 1f : 2.5f;
+            }
+            if (rows.Count < 6) return false;
+            // a bank across it (a drive only: the park road's own ground is built for it)
+            if (fade) for (int i = 1, j = 0; i < rows.Count; i++)
+                {
+                    while (j < i - 1 && rows[i].s - rows[j + 1].s >= 0.95f) j++;
+                    for (int k = 1; k < across; k++) if (Mathf.Abs(rows[i].p[k].y - rows[j].p[k].y) > 0.5f || Mathf.Abs(rows[i].p[k].y - rows[i].p[k - 1].y) > 0.5f) return false;
+                }
+            // the roadside's own lip (its shoulder stands a hand over the verge) is graded out under it: no point more than 1 in 4 under one within 2.5 m
+            var up = new float[rows.Count][];
+            for (int i = 0; i < rows.Count; i++)
+            {
+                up[i] = new float[across + 1];
+                for (int k = 0; k <= across; k++)
+                {
+                    Vector3 p = rows[i].p[k]; up[i][k] = p.y; if (rows[i].deck || rows[i].on[k] || StageCorridor(p.x, p.z, half + 0.05f, out _)) continue;
+                    for (int j = i; j >= 0 && rows[i].s - rows[j].s < 6f; j--) Over(j); for (int j = i + 1; j < rows.Count && rows[j].s - rows[i].s < 6f; j++) Over(j);
+                    void Over(int j) { if (!rows[j].deck) foreach (var o in rows[j].p) { float d2 = (o.x - p.x) * (o.x - p.x) + (o.z - p.z) * (o.z - p.z); if (d2 < 6.25f) up[i][k] = Mathf.Max(up[i][k], o.y - 0.25f * Mathf.Sqrt(d2)); } }
+                }
+            }
+            for (int i = 0; i < rows.Count; i++) for (int k = 0; k <= across; k++) rows[i].p[k].y = up[i][k];
+            int v0 = surf.Count, c0 = colV != null ? colV.Count : 0; var tris = surf.Sub("sideasphalt");
+            for (int i = 0; i < rows.Count; i++)
+            {
+                At(rows[i].s, out var c, out var n); Vector3 g = Vector3.Cross(n, Vector3.up);
+                for (int k = 0; k <= across; k++)
+                {
+                    Vector3 p = rows[i].p[k], dd = p - c; dd.y = 0f; surf.v.Add(p); surf.uv.Add(new Vector2(Vector3.Dot(dd, n) / SidePlainW, (rows[i].s + Vector3.Dot(dd, g)) / TrackRoadVTile)); if (colV != null) colV.Add(p);
+                    if (i == 0 || k == across) continue;
+                    int a = (i - 1) * (across + 1) + k, b = a + 1, cc = a + across + 1, e = cc + 1;
+                    tris.Add(v0 + a); tris.Add(v0 + e); tris.Add(v0 + cc); tris.Add(v0 + a); tris.Add(v0 + b); tris.Add(v0 + e);
+                    if (colT != null) { colT.Add(c0 + a); colT.Add(c0 + e); colT.Add(c0 + cc); colT.Add(c0 + a); colT.Add(c0 + b); colT.Add(c0 + e); }
+                }
+            }
+            // its two sides, down into the ground
+            for (int i = 1; i < rows.Count; i++)
+                foreach (int k in new[] { 0, across })
+                {
+                    if (rows[i].on[k] || rows[i - 1].on[k] || rows[i].deck) continue; Vector3 a = rows[i - 1].p[k], b = rows[i].p[k], dn = Vector3.up * 0.3f, o = a - rows[i - 1].p[across / 2]; o.y = 0f; if ((b - a).sqrMagnitude < 0.0004f) continue;
+                    float v1 = rows[i - 1].s / TrackRoadVTile, v2 = rows[i].s / TrackRoadVTile; MkQuad(surf, "sideasphalt", a - dn, a, b, b - dn, new Vector2(0.1f, v1), new Vector2(0f, v1), new Vector2(0f, v2), new Vector2(0.1f, v2), o);
+                }
+            if (!paint) return true;
+            // the stop line, the double yellow and the edge lines, as on the other side roads
+            T3SideMat(true); int stop = 0; while (stop < rows.Count - 1 && rows[stop].dm < 2.6f) stop++; int from = stop; while (from < rows.Count - 1 && rows[from].dm < R * 0.8f) from++;
+            Vector3 On(int i, float lat) { float u = Mathf.Clamp((lat / rows[i].hw + 1f) * 0.5f * across, 0f, across - 0.001f); int k = (int)u; Vector3 p = Vector3.Lerp(rows[i].p[k], rows[i].p[k + 1], u - k); p.y += 0.012f; return p; }
+            void Strip(float u, float lat, float wide, int a, int b) { for (int i = a; i < b; i++) { float v1 = rows[i].s / TrackRoadVTile, v2 = rows[i + 1].s / TrackRoadVTile; MkQuad(surf, "sidepaint", On(i, lat - wide * 0.5f), On(i, lat + wide * 0.5f), On(i + 1, lat + wide * 0.5f), On(i + 1, lat - wide * 0.5f), new Vector2(u - 0.002f, v1), new Vector2(u + 0.002f, v1), new Vector2(u + 0.002f, v2), new Vector2(u - 0.002f, v2), Vector3.up); } }
+            Strip(sideYellowU, -0.10f, 0.10f, stop + 1, rows.Count - 1); Strip(sideYellowU, 0.10f, 0.10f, stop + 1, rows.Count - 1);
+            Strip(sideWhiteU, -(w * 0.5f - 0.22f), 0.10f, from, rows.Count - 1); Strip(sideWhiteU, w * 0.5f - 0.22f, 0.10f, from, rows.Count - 1);
+            for (int k = 0; k < 6; k++)   // a driver coming down to the race road keeps right: the left half looking out
+            {
+                float l0 = Mathf.Lerp(0.25f, w * 0.5f - 0.3f, k / 6f), l1 = Mathf.Lerp(0.25f, w * 0.5f - 0.3f, (k + 1) / 6f); int i1 = stop; while (i1 < rows.Count - 1 && rows[i1].s < rows[stop].s + 0.4f) i1++;
+                MkQuad(surf, "sidepaint", On(stop, l0), On(stop, l1), On(i1, l1), On(i1, l0), new Vector2(sideWhiteU - 0.002f, k * 0.1f), new Vector2(sideWhiteU + 0.002f, k * 0.1f), new Vector2(sideWhiteU + 0.002f, k * 0.1f + 0.04f), new Vector2(sideWhiteU - 0.002f, k * 0.1f + 0.04f), Vector3.up);
+            }
+            return true;
+        }
+        static Vector3 Flat3(Vector3 v) => new Vector3(v.x, 0f, v.z);
 
         /// <summary>At the foot of a cut bank beside the road: within <paramref name="reach"/> of it, and the ground 2 to 7 m further out stands
         /// 1.1 m or more higher.</summary>
