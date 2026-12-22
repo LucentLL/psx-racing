@@ -6,7 +6,9 @@ One seamless tile of SIZE x SIZE texels = TILE_M metres, linear, four fields:
         its ragged rim. A threshold sweeping down and up makes each flake land and melt in its own time.
         Diameters 1.6 - 9.5 mm (log-normal, median 3.4): clumps of crystals, broken stars, needles.
   B     the settled film's ORDER: 0 where snow lies first .. 1 where it lies last, ranked over the tile, so "covered
-        where B < d" covers the share d of the panel exactly. Grains of flakes on clumps of 1 - 6 cm.
+        where B < d" covers the share d of the panel exactly. An even bed of small flakes with faint clumps of
+        1 - 4 cm: anything larger is the shader's own, from A at another scale and angle, so the tile never shows
+        (a first film with 6 - 20 cm clumps in it read as lichen, and as wallpaper at 2.7 mm a pixel).
   A     a soft low field (6 - 20 cm), ranked too: where drifts lie deeper, where the powder streams.
 
 py -3.14 tools/car_snow_field.py [out.png]      (numpy, scipy, Pillow)
@@ -108,8 +110,7 @@ G = population(6.7, 0.80)
 grain = np.maximum(population(3.2, 0.95, med=2.7, sig=0.30, lo=1.4, hi=5.0, peak=(0.5, 1.0)),
                    population(3.2, 0.95, med=2.4, sig=0.30, lo=1.2, hi=4.0, peak=(0.3, 0.9)))
 grain = (grain - grain.mean()) / grain.std()
-clump = noise(3.2 * MM) * 0.75 + noise(9.0 * MM) * 0.85 + noise(22.0 * MM) * 0.70
-film = clump / clump.std() + 0.62 * grain + 0.16 * FINE
+film = grain + 0.18 * FINE + 0.62 * noise(2.6 * MM) + 0.40 * noise(6.0 * MM) + 0.16 * noise(13.0 * MM)
 B = 1.0 - rank(film)
 A = rank(noise(26.0 * MM) + 0.55 * noise(11.0 * MM))
 

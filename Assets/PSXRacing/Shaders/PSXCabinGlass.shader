@@ -863,7 +863,7 @@ Shader "PSX/CabinGlass"
                         if (_CabinWipe.w > 0.5) { rest = saturate((_CabinWipe.x - 8.0) / 200.0); keep = lerp(1.0, rest, swept); }
                         else keep = 1.0 - 0.9 * smoothstep(0.05, 0.13, min(min(dLow, dSide), vert ? _Metres.y - dLow : _Metres.x - dLow));
                     }
-                    float d = _CabinSnow.y * _CabinSnow.z * (screenP ? 1.0 : _PaneRain) * (1.0 - 0.7 * wind) * (0.55 + 0.90 * s1.a);
+                    float d = _CabinSnow.y * _CabinSnow.z * (screenP ? 1.0 : _PaneRain) * (1.0 - 0.7 * wind) * (0.62 + 0.72 * s1.a + 0.20 * s1.b);
                     d += drift * (0.12 * _CabinSnow.x + 0.95 * _CabinSnow.y) * (1.0 - 0.35 * wind) * (screenP ? 1.0 : 0.7);
                     d *= keep;
                     // the slush the blades pack along the edge of their arcs

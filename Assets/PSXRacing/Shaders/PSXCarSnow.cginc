@@ -152,7 +152,7 @@ void PSXCarSnowAt(float3 bpos, float3 bn, float3 Nw, float3 dbx, float3 dby, flo
     }
 
     // THE FILM
-    float d = L * hold * (1.0 - 0.80 * blown) * 1.25 * (0.55 + 0.90 * f1.a);
+    float d = L * hold * (1.0 - 0.80 * blown) * (0.62 + 0.72 * f1.a + 0.20 * f1.b);
     d += drift * (0.10 * fall + 0.95 * L) * (1.0 - 0.45 * wind);
     d += seam * (0.15 * fall + 0.8 * L) * (1.0 - 0.5 * blown);
     d += pack * (0.12 * fall + 0.5 * L);
@@ -207,7 +207,7 @@ void PSXCarSnowAt(float3 bpos, float3 bn, float3 Nw, float3 dbx, float3 dby, flo
         float3 gw = mul((float3x3)unity_ObjectToWorld, gb);
         float3 nS = normalize(Nw - gw);
         float3 key = normalize(lightDir * sunK + float3(0.0, 1.0, 0.0));
-        relief = clamp(1.0 + 0.85 * (dot(nS, key) - dot(Nw, key)), 0.60, 1.22);
+        relief = clamp(1.0 + 0.60 * (dot(nS, key) - dot(Nw, key)), 0.72, 1.16);
     }
 }
 #endif
