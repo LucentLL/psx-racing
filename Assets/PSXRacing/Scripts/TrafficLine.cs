@@ -184,27 +184,32 @@ namespace PSXRacing
         /// waypoints r0..r1, the two points either side held where they are. Pentadiagonal, symmetric, positive: LDL'.</summary>
         Vector2[] Solve(Vector2[] want, Vector2[] now, int r0, int r1, float L)
         {
-            int m = r1 - r0 + 1; float q = h / L, mu = q * q * q * q;
-            var rhs = new Vector2[m]; var d = new float[m]; var l1 = new float[m]; var l2 = new float[m];
-            for (int i = 0; i < m; i++) rhs[i] = want[W(r0 + i)] * mu;
-            Vector2 A2 = now[W(r0 - 2)], A1 = now[W(r0 - 1)], B1 = now[W(r1 + 1)], B2 = now[W(r1 + 2)];
-            rhs[0] += A1 * 4f - A2; if (m > 1) rhs[1] -= A1;
-            rhs[m - 1] += B1 * 4f - B2; if (m > 1) rhs[m - 2] -= B1;
+            // (REVIEW136 12-21) in double, from a point beside it: the system's condition is about 16 (L/h)^4, so in single precision at
+            // Charlotte's coordinates a long curve came out up to half a metre off at L 20 and 3 m at L 35 (14 m out at I-485)
+            int m = r1 - r0 + 1; double q = h / (double)L, mu = q * q * q * q;
+            var rx = new double[m]; var ry = new double[m]; var d = new double[m]; var l1 = new double[m]; var l2 = new double[m];
+            Vector2 o = now[W(r0 - 1)];
+            for (int i = 0; i < m; i++) { Vector2 w = want[W(r0 + i)] - o; rx[i] = w.x * mu; ry[i] = w.y * mu; }
+            Vector2 A2 = now[W(r0 - 2)] - o, B1 = now[W(r1 + 1)] - o, B2 = now[W(r1 + 2)] - o;   // (A1, the point before r0, is o itself: 0)
+            rx[0] -= A2.x; ry[0] -= A2.y;
+            rx[m - 1] += B1.x * 4.0 - B2.x; ry[m - 1] += B1.y * 4.0 - B2.y; if (m > 1) { rx[m - 2] -= B1.x; ry[m - 2] -= B1.y; }
             for (int i = 0; i < m; i++)
             {
-                l2[i] = i >= 2 ? 1f / d[i - 2] : 0f;
-                l1[i] = i >= 1 ? (-4f - (i >= 2 ? l2[i] * d[i - 2] * l1[i - 1] : 0f)) / d[i - 1] : 0f;
-                d[i] = 6f + mu - (i >= 1 ? l1[i] * l1[i] * d[i - 1] : 0f) - (i >= 2 ? l2[i] * l2[i] * d[i - 2] : 0f);
-                if (i >= 1) rhs[i] -= rhs[i - 1] * l1[i];
-                if (i >= 2) rhs[i] -= rhs[i - 2] * l2[i];
+                l2[i] = i >= 2 ? 1.0 / d[i - 2] : 0.0;
+                l1[i] = i >= 1 ? (-4.0 - (i >= 2 ? l2[i] * d[i - 2] * l1[i - 1] : 0.0)) / d[i - 1] : 0.0;
+                d[i] = 6.0 + mu - (i >= 1 ? l1[i] * l1[i] * d[i - 1] : 0.0) - (i >= 2 ? l2[i] * l2[i] * d[i - 2] : 0.0);
+                if (i >= 1) { rx[i] -= rx[i - 1] * l1[i]; ry[i] -= ry[i - 1] * l1[i]; }
+                if (i >= 2) { rx[i] -= rx[i - 2] * l2[i]; ry[i] -= ry[i - 2] * l2[i]; }
             }
-            for (int i = 0; i < m; i++) rhs[i] /= d[i];
+            for (int i = 0; i < m; i++) { rx[i] /= d[i]; ry[i] /= d[i]; }
+            var res = new Vector2[m];
             for (int i = m - 1; i >= 0; i--)
             {
-                if (i + 1 < m) rhs[i] -= rhs[i + 1] * l1[i + 1];
-                if (i + 2 < m) rhs[i] -= rhs[i + 2] * l2[i + 2];
+                if (i + 1 < m) { rx[i] -= rx[i + 1] * l1[i + 1]; ry[i] -= ry[i + 1] * l1[i + 1]; }
+                if (i + 2 < m) { rx[i] -= rx[i + 2] * l2[i + 2]; ry[i] -= ry[i + 2] * l2[i + 2]; }
+                res[i] = o + new Vector2((float)rx[i], (float)ry[i]);
             }
-            return rhs;
+            return res;
         }
 
         /// <summary>The tightest bend (1/m) of the points laid from waypoint r0, with the points beside them; an inside

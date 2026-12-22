@@ -464,7 +464,8 @@ namespace PSXRacing
             BuildLanes(path.roadWidth, oneWay);
             if (!oneWay) MapOneWay(def);
             MapPavement(def);
-            MapLine(def);
+            lineDef = def; if (SmoothBendOn) MapLine();
+            laidOnLine = OnLine;
 
             // Enough cars for the window at this density, both ways, with a
             // quarter over for the random gaps; none at all for NONE.
@@ -651,28 +652,36 @@ namespace PSXRacing
         bool OnLine => SmoothBendOn && line != null;
         /// <summary>The traffic's own line while the row is on (dev traces, checks).</summary>
         public TrafficLine Line => OnLine ? line : null;
-        void MapLine(TrackCatalog.TrackDef def)
+        /// <summary>(REVIEW136 12-21) laid the first time the row is on, at race load or as it is switched on: with the row off a race
+        /// neither waits for it (up to half a second on c7 and c2, in Mono on a busy machine) nor can fail in it.</summary>
+        TrackCatalog.TrackDef lineDef; bool lineTried;
+        void MapLine()
         {
-            line = null;
+            line = null; lineTried = true; var def = lineDef;
             if (def == null || !def.IsCityRace) return;
             var map = City.CityMap.Get();
             var route = map != null ? map.RouteById(def.cityRoute) : null;
             if (route == null || route.edges == null || route.edges.Length == 0) return;
-            try { line = TrafficLine.Build(path, map, lanesFwd, lanesBack, pave0R, pave0L, CornerAccel); }
-            catch (System.Exception e) { Debug.LogError("[Traffic] its own line failed, the race line instead: " + e); line = null; }
-            if (line == null) return;
-            if (pave0R != null)
+            try
             {
-                pave1R = (float[])pave0R.Clone(); pave1L = (float[])pave0L.Clone();
-                Pavement(path, map, route, i => line.p[path.Wrap(i)], i => line.t[path.Wrap(i)], line.kind, pave1R, pave1L);
+                var own = TrafficLine.Build(path, map, lanesFwd, lanesBack, pave0R, pave0L, CornerAccel);
+                if (own == null) return;
+                float[] pr = null, pl = null;
+                if (pave0R != null)
+                {
+                    pr = (float[])pave0R.Clone(); pl = (float[])pave0L.Clone();
+                    Pavement(path, map, route, i => own.p[path.Wrap(i)], i => own.t[path.Wrap(i)], own.kind, pr, pl);
+                }
+                pave1R = pr; pave1L = pl; line = own;
             }
-            laidOnLine = SmoothBendOn;
-            Debug.Log("[Traffic] " + line.Describe() + (SmoothBendOn ? "" : " (row off: the race line)"));
+            catch (System.Exception e) { Debug.LogError("[Traffic] its own line failed, the race line instead: " + e); line = null; pave1R = pave1L = null; return; }
+            Debug.Log("[Traffic] " + line.Describe());
         }
         /// <summary>The row flipped with cars on the road: each is put on its lane's new point outright (a servo would
         /// throw a car in a corner some metres in one step).</summary>
         void Relay()
         {
+            if (SmoothBendOn && !lineTried) MapLine();
             if (laidOnLine == OnLine) return;
             laidOnLine = OnLine;
             foreach (var c in live) if (!c.wrecked) { Place(c, true); c.hasCommand = false; }
