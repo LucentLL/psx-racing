@@ -89,7 +89,8 @@ namespace PSXRacing
             if (EnsureMap() && EnsureBundle())
                 Debug.Log($"[TextureHD] HD tier on: {SetCount} PBR sets + {RoadCount} road textures on the road base from {BundleFile}" +
                           (JunctionOnBase ? "" : " (junction slabs on their own set)") +
-                          $"; {TrackRoadCount} stage, coast and circuit roads {(TrackRoads ? "ON the base too" : "on their old texture")}");
+                          $"; {TrackRoadCount} stage, coast and circuit roads {(TracksOnBase ? "ON the base too" : "on their old texture")}");
+            AsphaltLook.Push();   // (asphalt-1221) the road surface's switch, once the bundle is in
         }
 
         /// <summary>Forget the table (the editor, after TextureHDTool.Import
@@ -219,7 +220,7 @@ namespace PSXRacing
             if (on && m.HasProperty(RoadOnId) && m.GetFloat(RoadOnId) > 0.5f) return false;   // already on the road base
             var orig = TextureTier.OriginalOf(main);
             if (orig != null && roadByOriginal.TryGetValue(orig, out int ri) && (map.roads[ri].paint != null || JunctionOnBase)
-                && (!map.roads[ri].track || TrackRoads) && ApplyRoad(m, ri))
+                && (!map.roads[ri].track || TracksOnBase) && ApplyRoad(m, ri))
                 return true;
             if (orig == null || !byOriginal.TryGetValue(orig, out int i) || !Get(i, out var s)) return false;
             Set(m, MainTexId, s.col);
@@ -301,14 +302,23 @@ namespace PSXRacing
             {
                 if (trackRoads == value) return;
                 trackRoads = value;
-                if (map == null || map.roads == null) return;   // (nothing stamped yet: the next Stamp reads the switch)
-                foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
-                {
-                    if (m == null || !m.HasProperty(RoadOnId)) continue;
-                    var orig = TextureTier.OriginalOf(m.GetTexture(MainTexId));
-                    if (orig == null || !roadByOriginal.TryGetValue(orig, out int ri) || !map.roads[ri].track) continue;
-                    if (value) Apply(m); else if (m.IsKeywordEnabled(Keyword)) Off(m);
-                }
+                RefreshTracks();
+            }
+        }
+        /// <summary>(asphalt-1221) Their roads are on the base while either row asks for it: this one, or the road surface
+        /// (AsphaltLook), which is drawn on the base only.</summary>
+        static bool TracksOnBase => trackRoads || AsphaltLook.On;
+        /// <summary>Put them on the base or give them their own texture back, as the two rows now say.</summary>
+        internal static void RefreshTracks()
+        {
+            if (map == null || map.roads == null) return;   // (nothing stamped yet: the next Stamp reads the switch)
+            bool want = TracksOnBase;
+            foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (m == null || !m.HasProperty(RoadOnId)) continue;
+                var orig = TextureTier.OriginalOf(m.GetTexture(MainTexId));
+                if (orig == null || !roadByOriginal.TryGetValue(orig, out int ri) || !map.roads[ri].track) continue;
+                if (want) Apply(m); else if (m.IsKeywordEnabled(Keyword)) Off(m);
             }
         }
         static bool trackRoads = System.Environment.GetEnvironmentVariable("PSX_TRACKROADHD") == "1";
@@ -448,6 +458,9 @@ namespace PSXRacing
             }
             SetV(m, PaintWId, pw);
             SetV(m, PaintYId, py);
+            AsphaltLook.VectorsFor(r.original.name, out var lane, out var lane2);   // (asphalt-1221) the road surface reads its lanes
+            SetV(m, AsphaltLook.LaneProp, lane);
+            SetV(m, AsphaltLook.Lane2Prop, lane2);
             SetF(m, RoadOnId, 1f);
             Kw(m, true);
             Applied++;
