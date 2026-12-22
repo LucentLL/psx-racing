@@ -31,6 +31,15 @@ inline float PSXAsphFarGain()
 }
 
 #ifdef PSX_HD
+// A PALE ROAD IS NOT A PALE WET ROAD: what the surface keeps under water, on top of the shader's own WET_DARKEN. Stone and
+// binder are dark once soaked, however thin the film, and darker again under a pool, or its rim cannot be seen. Goes out
+// where the day's tone does (PSXAsphaltAt: the night keeps the old mean, and the old mean's wet road).
+inline float PSXAsphWet(float w)
+{
+    float day = 1.0 - smoothstep(0.75, 1.0, _PSXNight);
+    float soak = saturate(w / ASPH_FILM_W), pool = saturate((w - ASPH_FILM_W) / (1.0 - ASPH_FILM_W));
+    return lerp(1.0, (1.0 - ASPH_WET * soak) * (1.0 - ASPH_POOL * pool), day);
+}
 #ifdef UNITY_SEPARATE_TEXTURE_SAMPLER
 Texture2D _PSXAsphCracks, _PSXAsphNoise;     // read through the HD set's own sampler (THE SAMPLER BUDGET)
 #else
@@ -51,7 +60,9 @@ sampler2D _PSXAsphCracks, _PSXAsphNoise;
 #define ASPH_JOB_M       118.0    // a paving job
 #define ASPH_GRID_M      420.0    // the seeds' world cell (two roads never share their cracks)
 #define ASPH_TAR         float3(0.0290, 0.0290, 0.0305)
-#define ASPH_WET         0.38     // the pale road loses this much more under water
+#define ASPH_WET         0.45     // the pale road loses this much more once it is soaked (PSXAsphWet)
+#define ASPH_POOL        0.30     // and this much more again under standing water
+#define ASPH_FILM_W      0.76     // the wetness of a road that is soaked but carries no pool (PSXRain2.cginc: R2_FILM)
 
 struct PSXAsph
 {
@@ -130,7 +141,7 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
     float4 k = m;
     [branch] if (_RoadLane.z > 0.5)
         k = PSX_RB_GRAD(_PSXAsphNoise, float2(acr / 7.3, along / 61.0) + wp / 900.0, float2(rdx.x * W / 7.3, rdx.y * vM / 61.0), float2(rdy.x * W / 7.3, rdy.y * vM / 61.0));
-    float tone = 1.0 + 0.30 * (n.a - 0.5) + 0.34 * (n.r - 0.5) + 0.30 * (k.r - 0.5) + 0.26 * (k.g - 0.5) + 0.12 * (m.g - 0.5);
+    float tone = 1.0 + 0.30 * (n.a - 0.5) + 0.34 * (n.r - 0.5) + 0.26 * (k.r - 0.5) + 0.19 * (k.g - 0.5) + 0.12 * (m.g - 0.5);
     float lc = (acr - _RoadLane.x) / lw, li = floor(lc), f = lc - li;
     float lanes = _RoadLane.z;
     // the footprint of a pixel on the road (m), and how true the road's own frame is here: 1 on a full ribbon, about a
@@ -147,7 +158,7 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
     float x = (f - 0.5) * lw + (n.r - 0.5) * 0.7;
     float ax = abs(x) - 0.80;
     float path = exp(-ax * ax * 8.0) * traf * (0.60 + 0.8 * k.r);
-    float oil = exp(-x * x * 5.6) * traf * (0.50 + 1.0 * k.g);
+    float oil = exp(-x * x * 5.6) * traf * (0.66 + 0.68 * k.g);
     tone *= 1.0 + path * (isNew ? 0.17 : 0.15);
     tone *= 1.0 - oil * (isNew ? 0.15 : 0.18);
     s.polish = path;
@@ -190,7 +201,7 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
         float2 cdx = float2(rdx.x * W / lw * 0.125, rdx.y * vM / ASPH_PANEL_M), cdy = float2(rdy.x * W / lw * 0.125, rdy.y * vM / ASPH_PANEL_M);
         float4 c = PSX_RB_GRAD(_PSXAsphCracks, float2(cu, cv), cdx, cdy);
         float aa = max(0.55 * max(px, py * 0.5), 0.005);
-        float on = max(rowOn, laneOn) * inL * edgeG;
+        float on = max(rowOn * road, laneOn * inL) * edgeG;                  // (a row goes on to the edge of the pavement)
         tar = saturate((0.025 * clamp(jac * 1.25, 0.5, 1.0) + 0.012 * (m.b - 0.5) - (1.0 - c.r) * 0.12) / aa + 0.5) * on * min(1.0, 0.040 / aa);
         tar *= 0.60 + 0.80 * saturate(m.r * 0.6 + m.g * 0.4);                 // worn thin in places
         slit = saturate((0.0085 - (1.0 - c.g) * 0.06) / aa + 0.5) * on * min(1.0, 0.012 / aa) * c.a;   // (half a sheet texel is added: between two texels the distance never reads 0; a finer crack is a fainter one, the sheet's alpha)

@@ -1063,7 +1063,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>The width, in metres, one repeat of the plain blacktop covers.</summary>
-        const float SidePlainW = 3.2f;
+        const float SidePlainW = AsphaltLook.SideWidthM;
         /// <summary>(stage-1219) The side roads' blacktop along each road, not on the map's axes. PSX_SIDEUV=0: as before.</summary>
         static bool SideUvAlong => Environment.GetEnvironmentVariable("PSX_SIDEUV") != "0";
         static float sideYellowU, sideWhiteU;

@@ -127,8 +127,16 @@ namespace PSXRacing
             foreach (char ch in key) seed = Mathf.Repeat(seed * 7f + ch, 61f);
             if (key == "junction")
             {
-                // a plain slab: world metres / 12 both ways, no lanes
-                lane = new Vector4(0f, 1f, 0f, kind); lane2 = new Vector4(12f, 12f, -1f, seed);
+                // a plain slab: world metres / 12 both ways (Lake Lure's town streets / 6), no lanes
+                float m = kind > 2.5f ? 6f : 12f;
+                lane = new Vector4(0f, 1f, 0f, kind); lane2 = new Vector4(m, m, -1f, seed);
+                return true;
+            }
+            if (key.StartsWith("track_" + SideKey))
+            {
+                // a side road's blacktop: the race road's surface without its paint, laid along it, no lanes
+                if (key.StartsWith("track_" + SideKey + Pale)) kind = 3f;
+                lane = new Vector4(0f, 1f, 0f, kind); lane2 = new Vector4(SideWidthM, City.CityMeshes.RoadVTile, -1f, seed);
                 return true;
             }
             if (key.StartsWith("track_"))
@@ -151,6 +159,11 @@ namespace PSXRacing
                 }
             return false;
         }
+
+        /// <summary>A stage's side roads (PSXRacingBuilder.SidePlainTex, city_road_track_side_*): the texture's name after "track_", and the
+        /// metres one repeat of it is laid across (its V is the race road's).</summary>
+        public const string SideKey = "side_";
+        public const float SideWidthM = 3.2f;
 
         /// <summary>The track painter's lane ladder (PSXRacingBuilder.TrackLaneLadder, an editor file): as many 12 ft lanes
         /// as leave 0.4 m of shoulder or more; a road too narrow for them has none and its lanes fitted.</summary>
