@@ -73,20 +73,28 @@ def read_splt(path):
     return nodes, edges, reach, tapr
 
 
-def lipschitz(xs, vs, k, pin=None):
-    """vs eased so |dv/dx| <= k (forward then backward clamp); pin: {index: value} held exactly."""
-    v = list(vs)
-    for i, val in (pin or {}).items(): v[i] = val
-    for i in range(1, len(v)):
-        d = k * (xs[i] - xs[i - 1]); v[i] = min(max(v[i], v[i - 1] - d), v[i - 1] + d)
-        if pin and i in pin: v[i] = pin[i]
-    for i in range(len(v) - 2, -1, -1):
-        d = k * (xs[i + 1] - xs[i]); v[i] = min(max(v[i], v[i + 1] - d), v[i + 1] + d)
-        if pin and i in pin: v[i] = pin[i]
-    # a pin can leave a too-steep step after the backward pass: once more forward (pins hold)
-    for i in range(1, len(v)):
-        if pin and i in pin: continue
-        d = k * (xs[i] - xs[i - 1]); v[i] = min(max(v[i], v[i - 1] - d), v[i - 1] + d)
+def lipschitz(xs, vs, k, pin=None, low=False):
+    """vs eased so |dv/dx| <= k (forward then backward clamp; low: never above vs, the kerb under a cap), then brought between the cones
+    of the fixed places. pin: {index: value} held exactly; between two pins closer than their taper needs: the straight way across."""
+    n = len(vs); v = list(vs)
+    if low:
+        for i in range(1, n): v[i] = min(v[i], v[i - 1] + k * (xs[i] - xs[i - 1]))
+        for i in range(n - 2, -1, -1): v[i] = min(v[i], v[i + 1] + k * (xs[i + 1] - xs[i]))
+    else:
+        for i in range(1, n):
+            d = k * (xs[i] - xs[i - 1]); v[i] = min(max(v[i], v[i - 1] - d), v[i - 1] + d)
+        for i in range(n - 2, -1, -1):
+            d = k * (xs[i + 1] - xs[i]); v[i] = min(max(v[i], v[i + 1] - d), v[i + 1] + d)
+    if not pin: return v
+    ps = sorted(pin)
+    for i in range(n):
+        if i in pin: v[i] = pin[i]; continue
+        a = max((q for q in ps if q < i), default=None); b = min((q for q in ps if q > i), default=None)
+        if a is not None and b is not None and abs(pin[a] - pin[b]) > k * (xs[b] - xs[a]):
+            v[i] = pin[a] + (pin[b] - pin[a]) * (xs[i] - xs[a]) / (xs[b] - xs[a]); continue
+        for q in (a, b):
+            if q is None: continue
+            d = k * abs(xs[i] - xs[q]); v[i] = min(max(v[i], pin[q] - d), pin[q] + d)
     return v
 
 
@@ -737,6 +745,9 @@ def main():
             keep = {}
             for ei, _ in ch:
                 w_ = sorted(wd[run[ei]]); keep[ei] = bool(w_) and w_[len(w_) // 2] >= 1.0
+            # (nobody parks on a divided road's median side: there the pavement ends a shoulder's width outside the lane)
+            for i, d in enumerate(S):
+                if (k_ == 0) == d["fwd"] and (ci, i) in TWIN: keep[d["ei"]] = False
             # (the line gate) a stretch with no edge line of its own: the kerb lane is never wider than 5.1 m, so a local bulge of
             # the survey (a bus bay, a drive's flare) is cut to a kerb 1.4 m outside the lane
             capped = False; Tc = list(T)
@@ -748,7 +759,11 @@ def main():
                 if Tc[i + 1] > lim_: Tc[i + 1] = lim_; capped = True
             if capped:
                 stats["kerb sides with a local bulge cut"] += 1
-                T = lipschitz(X, Tc, 1.0 / (KERB_EASE * max(15.0, rate)), pin=pn or None)
+                T = lipschitz(X, Tc, 1.0 / (KERB_EASE * max(15.0, rate)), pin=pn or None, low=True)
+            # where a lane opens the kerb opens with it (at the lane's own rate), as far as the survey has the pavement for it
+            need = [min(tv[i], rule[i]) if known[i] else T[i + 1] for i in range(len(S))]
+            F = lipschitz(X, [T[0]] + need + [T[-1]], 1.0 / max(10.0, rate), pin={**pn, 0: T[0], len(X) - 1: T[-1]}, low=True)
+            T = [max(a_, b_) for a_, b_ in zip(T, F)]
             if 1 in own: own.add(0)
             if len(X) - 2 in own: own.add(len(X) - 1)
             out.append((T, keep, own))
