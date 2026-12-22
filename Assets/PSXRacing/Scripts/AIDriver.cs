@@ -1250,6 +1250,70 @@ namespace PSXRacing
             return -Mathf.Sign(cs) * ex * Mathf.Rad2Deg / Mathf.Max(car.CurrentMaxSteerDeg, 1f) * CsGain;
         }
 
+        // ---- STARTSIDE 12-22: THE THROTTLE A ROAD CAN TAKE -----------------------------------------------------------
+        /// <summary>
+        /// A DRIVEN TYRE AT ITS LIMIT HOLDS NOTHING SIDEWAYS (the friction circle, CarController.TireForces: what the
+        /// drive takes is gone from the side). Rivals ran flat out wherever they were under their target speed. On slush
+        /// a 330 kW car asks its rear tyres for more than they have up to 150 km/h, so its tail had no side grip at all
+        /// down a STRAIGHT, and the first bump or line change put it into the bank (the owner's snow races: three cars in
+        /// 31 s on Blue Ridge, all on straights and open bends). A driver feeds the power in: the drive may take this
+        /// share of the axle's grip, the rest keeps the tail behind the car, and in a bend no more than the bend leaves.
+        /// Demand is linear in the pedal, so the pedal that gives the share is known from last step's. Off the line and
+        /// at low speed on a dry road nothing changes: the slides out of a hairpin stay. PSX_AI_TRACTION=0: as before.
+        /// </summary>
+        public static bool TractionOn = System.Environment.GetEnvironmentVariable("PSX_AI_TRACTION") != "0";
+        const float TractionSlickShare = 0.8f, TractionDryShare = 0.94f, TractionMinShare = 0.3f, TractionFromMps = 4f;
+        float tractionPedal = 1f;
+        /// <summary>Seconds this car's throttle has been held to the road's grip (harness).</summary>
+        [System.NonSerialized] public float TractionHeldS;
+
+        float TractionPedal(float dt, float speed)
+        {
+            if (!TractionOn || speed < TractionFromMps || car.currentGear < 1) { tractionPedal = 1f; return 1f; }
+            // 0 on a dry road .. 1 on one as slippery as snow
+            float slick = Mathf.InverseLerp(0.97f, 0.7f, car.SurfaceGripAhead);
+            // a dry road: only at the speeds where a slide is no longer wanted (SlideFreeMps..SlideTidyMps, as the slip rule)
+            float fast = Mathf.InverseLerp(SlideFreeMps, SlideTidyMps, speed);
+            float gate = Mathf.Max(slick, fast);
+            if (gate <= 0f) { tractionPedal = 1f; return 1f; }
+            float share = Mathf.Lerp(TractionDryShare, TractionSlickShare, slick);
+            if (slick > 0f && car.Body != null)
+            {
+                float latUse = Mathf.Abs(car.Body.angularVelocity.y * speed) / (9.81f * Mathf.Max(AIGrip.LateralG(car, speed), 0.2f));
+                share = Mathf.Min(share, Mathf.Lerp(1f, Mathf.Max(TractionMinShare, Mathf.Sqrt(Mathf.Max(0f, 1f - latUse * latUse))), slick));
+            }
+            share = Mathf.Lerp(1.6f, share, gate);
+
+            // what the drive asked of the driven tyres last step, as a share of what they have
+            float asked = 1f + car.wheelspinRatio;
+            if (car.wheelspinRatio <= 0f)
+            {
+                asked = 0f;
+                for (int a = 0; a < 2; a++)
+                {
+                    if ((a == 0 ? car.frontDriveShare : 1f - car.frontDriveShare) < 0.05f) continue;
+                    float has = 0f, takes = 0f;
+                    for (int w = a * 2; w < a * 2 + 2; w++)
+                    {
+                        ref readonly var c = ref car.wheelContacts[w];
+                        if (!c.grounded || c.gripCircle < 1f) continue;
+                        float lat = c.latForce / c.gripCircle;
+                        has += c.gripCircle; takes += c.gripCircle * Mathf.Sqrt(Mathf.Max(0f, c.use * c.use - lat * lat));
+                    }
+                    if (has > 1f) asked = Mathf.Max(asked, takes / has);
+                }
+            }
+            float was = car.throttleInput;
+            if (was > 0.05f && asked > 0.05f)   // not while a shift has the drive open, or off the pedal
+            {
+                float want = Mathf.Clamp01(was * share / asked);
+                tractionPedal = Mathf.MoveTowards(tractionPedal, want, dt * (want < tractionPedal ? 12f : 2.5f));
+            }
+            else if (was <= 0.05f) tractionPedal = Mathf.MoveTowards(tractionPedal, 1f, dt * 0.5f);
+            if (tractionPedal < 0.98f) TractionHeldS += dt;
+            return tractionPedal;
+        }
+
         /// <summary>
         /// THE HAIRPIN FLICK: a drifter (rear-driven, skilled, see RollPersona)
         /// pulls the handbrake for FlickHoldS at the turn-in of a bend that is
@@ -1521,6 +1585,8 @@ namespace PSXRacing
                     brake = Mathf.Max(brake, PloughBrake * Mathf.Clamp01((frontSlip - PloughSlipRad) / 0.15f));
                 }
             }
+
+            throttle = Mathf.Min(throttle, TractionPedal(dt, speed));
 
             // Closing on a car ahead: lift, and brake if the gap is going away
             // fast. Applied after the corner logic so it can only ever slow the

@@ -51,7 +51,8 @@ namespace PSXRacing.EditorTools
             SpeedBlurPrefs.Forced = blurIndex >= 0 ? (SpeedBlurMode?)blurIndex : null;
             if (blurIndex >= 0) Debug.Log("[RacePlay] SPEED BLUR forced to " + SpeedBlurPrefs.Label);
             // (STARTSIDE 12-22) two more fields, per race: the sky (snow = a day in January; rain, fog, - = the day's own) and
-            // the arm (old = the rivals without the point-by-point grip and the side-by-side rule): "BlueRidge:NONE:0:snow:old".
+            // the arm (old = the rivals of PC136; new = every STARTSIDE rule; else letters: P patch grip, S side by side,
+            // T traction): "BlueRidge:NONE:0:snow:old".
             // PSX_RACE_MATRIX = "Venue:TRAFFIC:seed;Venue:TRAFFIC:seed;..." -
             // every race in ONE editor session (a Unity start per race was
             // most of the time a sweep took). Otherwise the one race the
@@ -152,7 +153,13 @@ namespace PSXRacing.EditorTools
             EditorSceneManager.OpenScene(scenes[s].path);
             RaceHandoff.ClearAll();
             if (current.sky != null) System.Environment.SetEnvironmentVariable("PSX_WEATHER", current.sky == "-" ? "" : current.sky);
-            if (current.arm != null) { AIRoadGrip.On = AIDriver.SideBySideOn = current.arm != "old"; log.AppendLine("  rivals: " + (current.arm == "old" ? "BEFORE (12-22)" : "now")); }
+            if (current.arm != null)
+            {
+                bool all = current.arm == "new", none = current.arm == "old";
+                AIRoadGrip.On = all || (!none && current.arm.Contains("P")); AIDriver.SideBySideOn = all || (!none && current.arm.Contains("S"));
+                AIDriver.TractionOn = all || (!none && current.arm.Contains("T"));
+                log.AppendLine($"  rivals: patch grip {AIRoadGrip.On}, side by side {AIDriver.SideBySideOn}, traction {AIDriver.TractionOn}");
+            }
             Seasons.Invalidate();
             string sky = HandlingPlayCheck.ApplyEnvWeather();
             if (sky != null) Note(sky);
@@ -723,12 +730,12 @@ namespace PSXRacing.EditorTools
                 if (r != null) { dmg += r.DamageScore; hard += r.HardHits; }
             }
             return $"TABLE {TrackCatalog.At(RaceHandoff.TrackIndex).id} seed {RacePlayCheck.SeedNow} {RacePlayCheck.current.sky ?? ""} {RacePlayCheck.current.arm ?? ""} raced {raced:0} s: retired {retired}/{rivals}, unplanned {unplanned}, " +
-                   $"field mean {(n > 0 ? sum / n : 0f):0} m, leader {lead:0} m, hard hits {hard}, damage {dmg:0}, put back {respawnsN}, beside held {SideSum(true):0} s gave {SideSum(false):0} s";
+                   $"field mean {(n > 0 ? sum / n : 0f):0} m, leader {lead:0} m, hard hits {hard}, damage {dmg:0}, put back {respawnsN}, beside held {SideSum(0):0} s gave {SideSum(1):0} s, throttle held {SideSum(2):0} s";
         }
-        float SideSum(bool held)
+        float SideSum(int what)
         {
             float s = 0f;
-            foreach (var c in rm.allCars) { var ai = c != null ? c.GetComponent<AIDriver>() : null; if (ai != null) s += held ? ai.SideHeldS : ai.SideGaveS; }
+            foreach (var c in rm.allCars) { var ai = c != null ? c.GetComponent<AIDriver>() : null; if (ai != null) s += what == 0 ? ai.SideHeldS : what == 1 ? ai.SideGaveS : ai.TractionHeldS; }
             return s;
         }
         int respawnsN;
