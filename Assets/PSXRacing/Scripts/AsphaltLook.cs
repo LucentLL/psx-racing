@@ -43,8 +43,8 @@ namespace PSXRacing
             set { if (on == value) return; on = value; Apply(); }
         }
 
-        /// <summary>Tools: the tone and the grain's contrast against the shader's own numbers.</summary>
-        public static float ToneGain = 1f, GrainGain = 1f;
+        /// <summary>Tools: the tone and the grain's contrast against the shader's own numbers; 1 = the ages in flat colours.</summary>
+        public static float ToneGain = 1f, GrainGain = 1f, AgeView = 0f;
 
         const string CracksRes = "AsphaltCracks", NoiseRes = "AsphaltNoise";
         static Texture2D cracks, noise;
@@ -70,7 +70,7 @@ namespace PSXRacing
                 Shader.SetGlobalTexture(NoiseId, noise);
             }
             AsphaltRoads.Want(want);
-            Shader.SetGlobalVector(AsphId, new Vector4(want ? 1f : 0f, ToneGain, GrainGain, 0f));
+            Shader.SetGlobalVector(AsphId, new Vector4(want ? 1f : 0f, ToneGain, GrainGain, AgeView));
         }
 
         static bool Sheets()

@@ -127,6 +127,15 @@ namespace PSXRacing
             }
         }
 
+        /// <summary>Tools: what the shader is told of an edge at arc position s: the metres its road has run there, its number, its class.</summary>
+        public static void Where(City.CityMap map, City.CityMeshes.Trims trims, int edge, float s, out double metres, out int number, out int cls)
+        {
+            var r = Table(map, trims);
+            double wrap = Wrap * (double)T;
+            metres = r.at0[edge] + map.edges[edge].vDir * (double)s; metres -= System.Math.Floor(metres / wrap) * wrap;
+            number = r.id[edge]; cls = r.cls[edge];
+        }
+
         /// <summary>The chains as CityMeshes.ChainContinuity walks them (the same head, the same way round: V's phase is
         /// theirs), with the metres kept that it folds into one repeat; and a ramp counted on from the road it leaves or
         /// joins, so that the two are one paving job where they touch.</summary>

@@ -224,8 +224,8 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
 
         // CRACKS, more on tired stretches, none on a new road. A crack right across the road: drawn 1.1 to 2.4 lanes long
         // before it turns round and goes on (so it does not come back lane by lane), and a crack in one lane: every lane
-        // has its own spacing and its own place to begin (so no two stand abreast twice). Both bend with the ground's own
-        // unevenness, so one panel of the sheet never gives the same line twice
+        // has its own spacing and its own place to begin (so no two stand abreast twice). Both bend a way of
+        // their own, so one panel of the sheet never gives the same line twice
         float cv = along / ASPH_PANEL_M, cr = floor(cv);
         float tired = PSXAsphHash(float2(floor((cr + frac(seed * 0.31) * 6.0) / 6.0) * 11.0 + 3.0, seed + 13.0)).x;
         tired *= tired * (isNew ? 0.0 : !isOld ? 0.9 : bleached ? 1.5 : 2.1);
@@ -238,7 +238,7 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
             // every other piece stands half a turn round: the crack goes on over the join with its slope and its width
             float odd = step(0.25, frac(qi * 0.5));
             float fl = abs(step(0.5, frac(hr.y * 23.9)) - odd), up = abs(step(0.5, frac(hr.y * 41.3)) - odd);
-            float fu = fl > 0.5 ? 1.0 - (q - qi) : q - qi, cw = cv + (m.r - 0.5) * 0.085;
+            float fu = fl > 0.5 ? 1.0 - (q - qi) : q - qi, cw = cv + 0.040 * sin(acr * 0.61 + hs.x * 40.0) + 0.016 * sin(acr * 1.7 + hs.y * 40.0);
             c = PSX_RB_GRAD(_PSXAsphCracks, float2(((hr.y < 0.6 ? 0.0 : 1.0) + clamp(fu, 0.004, 0.996)) * 0.125, up > 0.5 ? -cw : cw),
                             float2(rdx.x * W / len * 0.125, rdx.y * vM / ASPH_PANEL_M), float2(rdy.x * W / len * 0.125, rdy.y * vM / ASPH_PANEL_M));
             on = road;                                                        // (it goes on to the edge of the pavement)
@@ -250,8 +250,8 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
         {
             float2 hs = PSXAsphHash(float2(cl * 19.0 + 3.0, li * 23.0 + seed + 307.0));
             float fu = step(0.5, frac(hl.y * 23.9)) > 0.5 ? 1.0 - f : f;
-            fu += (lv - cl - 0.5) * (hs.x - 0.5) * 0.36 + (m.g - 0.5) * 0.17;   // leaning, and bent
-            float cw = lv + (n.b - 0.5) * 0.1;
+            fu += (lv - cl - 0.5) * (hs.x - 0.5) * 0.36 + 0.040 * sin(along * 0.53 + hs.x * 40.0) + 0.018 * sin(along * 1.37 + hs.y * 40.0);   // leaning, and bent
+            float cw = lv;
             float4 d = PSX_RB_GRAD(_PSXAsphCracks, float2((2.0 + floor(hs.y * 5.999) + clamp(fu, 0.004, 0.996)) * 0.125, hl.y > 0.5 ? -cw : cw),
                                    float2(rdx.x * W / lw * 0.125, rdx.y * vM / lm), float2(rdy.x * W / lw * 0.125, rdy.y * vM / lm));
             c = float4(max(c.rg * on, d.rg), max(c.b * on, d.b), d.g > c.g * on ? d.a : c.a);
@@ -320,6 +320,8 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
     slit *= 1.0 - patchK;
     s.alb = lerp(s.alb, s.alb * 0.28, slit);
     s.alb = lerp(s.alb, ASPH_TAR, tar * 0.92);
+    // tools: the ages in flat colours - new blue, middle yellow, old red, a slab grey
+    if (_PSXAsph.w > 0.5) s.alb = lanes < 0.5 ? float3(0.12, 0.12, 0.12) : isNew ? float3(0.03, 0.12, 0.6) : isOld ? float3(0.55, 0.05, 0.03) : float3(0.5, 0.4, 0.03);
     s.tar = tar; s.slit = slit;
     s.rag = (m.b - 0.5) * (isNew ? 0.4 : 1.0);
     s.wear = saturate((isNew ? 0.05 : isOld ? 0.36 : 0.22) * smoothstep(0.50, 0.80, m.g) + 0.85 * tar + 0.6 * slit);
