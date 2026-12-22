@@ -779,6 +779,7 @@ namespace PSXRacing.City
             bool ok; var swf = System.Diagnostics.Stopwatch.StartNew();
             try { ok = JunctionOutline.Refill(res, ring, holes); } finally { JunctionOutline.Lean = false; JunctionOutline.LeanFloorM = 1f; SpFillMs += swf.Elapsed.TotalMilliseconds; }
             if (!ok) { why = "the patch's outline crosses itself or does not fill"; return null; }
+            if (SpWeldOn && SpSlit(res.outline)) { why = "the patch's outline nearly touches itself (a slit of ground under 8 cm)"; return null; }   // (PATCH-7: n6380, n12525)
             if (res.holes.Count != holes.Count) { why = "a grass island the fill does not hold"; return null; }
             // (PATCH-3) paved land (a lot, its entrance or apron) within 2.5 m outside a free edge: the old builder keeps it (the rule
             // junctions' test; n1268, n17635, n10426: gaps and laps between the patch and a lot's paving)
