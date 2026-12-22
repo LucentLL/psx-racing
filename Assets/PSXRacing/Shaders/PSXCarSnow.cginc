@@ -181,11 +181,11 @@ void PSXCarSnowAt(float3 bpos, float3 bn, float3 Nw, float3 dbx, float3 dby, flo
         float blow = run.x + run.z * (_Time.y - run.y);
         float2 us = float2(along * sc.x - frac(blow * 1.25), (ac + bend) * sc.y);
         float4 f2 = tex2Dgrad(_PSXCarSnowTex, us, float2(dot(qx, e), dot(qx, s)) * sc, float2(dot(qy, e), dot(qy, s)) * sc);
-        float gust = smoothstep(0.50, 0.90, f2.a);
+        float gust = smoothstep(0.38, 0.85, f2.a);
         float sd = wind * gust * saturate(al * 1.5) * (0.35 * fall + 0.65 * saturate(L * 2.0));
-        float T = lerp(1.02, 0.42, sd);
-        st = lerp(smoothstep(T, T + 0.30, f2.r) * 0.50, saturate(f2.r * sd * 1.2), farK);
-        powder = sd * smoothstep(0.75, 0.15, f2.b) * (0.05 + 0.16 * L);
+        float T = lerp(1.02, 0.22, sd);
+        st = lerp(smoothstep(T, T + 0.30, f2.r) * 0.68, saturate(f2.r * sd * 1.2), farK);
+        powder = sd * (1.0 - smoothstep(0.10, 0.80, f2.b)) * (0.16 + 0.40 * L);
         float keep = 1.0 - 0.8 * wiped;
         st *= keep; powder *= keep;
     }
