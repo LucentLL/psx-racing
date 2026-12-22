@@ -78,6 +78,12 @@ namespace PSXRacing.EditorTools
                             nd, e.index, RoadProfiles.All[e.profile].key, e.a == nd ? "A" : "B", s, e.length, eP, eM, lP, lM, LineModel.ShiftAt(e, s), sb2));
                     }
                 }
+                // (LANES-4) every junction's state: fan / mitre, cluster, trims, through lines
+                {
+                    var tr = CityWorld.TrimsFor(map); var st = new StringBuilder("node\tkind\tcluster\tthrough\tarms\n");
+                    for (int n = 0; n < map.nodes.Length; n++) if (map.nodeEdges[n].Count >= 2) st.Append(CityMeshes.SlNodeState(map, tr, n)).Append('\n');
+                    File.WriteAllText(Path.Combine(dir, "nodes_" + tag + ".tsv"), st.ToString());
+                }
                 // the extents dump on the survey's sample grid
                 if (!string.IsNullOrEmpty(walks) && File.Exists(walks))
                 {

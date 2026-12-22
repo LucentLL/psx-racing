@@ -4515,6 +4515,8 @@ namespace PSXRacing.City
                     {
                         if (runOpen) { strips += IdentStrip(bk, A, B, latLA, latRA, latLB, latRB, runA, runB, cA, cB, fullPl, lay.W, v0, v1); runOpen = false; }
                         if (op && !(opRumbleNow && (prevK < 0 || edge))) { opStripPlain = true; Strip(bk, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, 0f, 0f, v0, v1); opStripPlain = false; strips++; }   // (ROADS-1C: a freeway shoulder keeps its texture: the rumble strip)
+                        else if (e.plan != null && (prevK < 0 || edge) && Mathf.Max(nA - cA, nB - cB) > 0.5f)
+                            strips += SlShoulder(bk, tex, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, v0, v1);   // (LANES-4) a parking or bike lane's width outside the edge line: asphalt at its own scale
                         else
                         {
                         float uL, uR;
@@ -8466,6 +8468,14 @@ namespace PSXRacing.City
                     L = new Vector3(pc.x - right.x * hw, y, pc.y - right.y * hw),
                     R = new Vector3(pc.x + right.x * hw, y, pc.y + right.y * hw),
                 };
+                if (e.plan != null)
+                {
+                    // (LANES-4) the corners worked out as the junction's slab works out its mouth's (off the map line, not off the
+                    // ribbon's own centre): 8 km from the middle of the map a float is a millimetre, and the two ways round
+                    // rounded apart, so the slab and the ribbon had two corners a millimetre from each other and an open seam
+                    float eP1 = ePlus * widen, eM1 = eMinus * widen; Vector2 vR = p + right * eP1, vL = p - right * eM1;
+                    sec.L = new Vector3(vL.x, y, vL.y); sec.R = new Vector3(vR.x, y, vR.y);
+                }
                 var clip = ClipAt(e, s);
                 if (clip != null) ClipSection(map, trims, tm, e, s, pc, right, hw, y, clip, ref sec);
                 if (squeeze) SqueezeSection(map, trims, tm, e, pc, right, hw, y, ref sec);
