@@ -308,6 +308,26 @@ namespace PSXRacing.LifeSim
             return l;
         }
 
+        /// <summary>The row of an id the player knows of: what the list shows and the bench
+        /// works on. Never the first row of that id - that may be a hidden one, his own
+        /// repair that did not hold, with a new hit's row behind it.</summary>
+        public static CarFault KnownRow(OwnedCar car, string faultId)
+        {
+            if (car == null || car.faults == null || string.IsNullOrEmpty(faultId)) return null;
+            foreach (var f in car.faults) if (f != null && !f.hidden && f.id == faultId) return f;
+            return null;
+        }
+
+        /// <summary>A repair that did not hold, damaged anew: it is a fault like any other
+        /// again, worth its points when it is put right.</summary>
+        public static void Renew(CarFault f, string origin)
+        {
+            if (f == null || !f.botched) return;
+            f.botched = false;
+            var fresh = FaultCatalog.MakeById(f.id, origin);
+            if (fresh != null) f.add = fresh.add;
+        }
+
         public static BenchJob JobFor(OwnedCar car, string faultId)
         {
             if (car == null || car.benchJobs == null) return null;
@@ -561,15 +581,18 @@ namespace PSXRacing.LifeSim
         /// what it became.</summary>
         static string AddMishapFault(LifeState s, OwnedCar car, string id, string what)
         {
-            var f = car.faults.Find(x => x != null && x.id == id);
-            if (f != null && !f.hidden) return "It was already due for " + f.label + ".";
+            var f = KnownRow(car, id);
+            if (f != null) return "It was already due for " + f.label + ".";
+            var spec = CarCatalog.Get(car.specId);
+            string origin = spec != null ? spec.origin : "jpn";
+            f = car.faults.Find(x => x != null && x.id == id);
             if (f == null)
             {
-                var spec = CarCatalog.Get(car.specId);
-                f = FaultCatalog.MakeById(id, spec != null ? spec.origin : "jpn");
+                f = FaultCatalog.MakeById(id, origin);
                 if (f == null) return "";
                 car.faults.Add(f);
             }
+            Renew(f, origin);
             f.hidden = false;
             f.diagnosed = true;
             FaultCause.Stamp(f, FaultCause.Workmanship, s.day, car.odoMiles, "your own work: " + what);
@@ -618,7 +641,7 @@ namespace PSXRacing.LifeSim
                 job.belief = 0;
                 job.done = Mathf.Max(0, Mathf.Min(job.done, job.steps) - 1);
                 string lost = "A step's work is undone.";
-                if (RepairMishaps.TryGetValue(e.comp, out var m) && !car.faults.Exists(x => x != null && x.id == m.id && !x.hidden))
+                if (RepairMishaps.TryGetValue(e.comp, out var m) && KnownRow(car, m.id) == null)
                     r.line = "You " + m.what + ". " + lost + " " + AddMishapFault(s, car, m.id, m.what);
                 else
                 {

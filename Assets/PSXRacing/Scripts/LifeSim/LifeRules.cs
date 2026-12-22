@@ -2152,8 +2152,10 @@ namespace PSXRacing.LifeSim
         {
             if (s == null || car == null || f == null) return;
             AddToStat(car, f.stat, f.add);
-            if (holds) car.faults.RemoveAll(x => x.id == f.id);
-            else Workbench.LeaveUnfixed(s, car, f);
+            // Every row of that id goes either way (a crash leaves a lamp each side): the
+            // list must not tell. The one that stays is hidden.
+            car.faults.RemoveAll(x => x == null || (x.id == f.id && (holds || x != f)));
+            if (!holds) Workbench.LeaveUnfixed(s, car, f);
             if (f.id == "cooling_fail") CoolingModel.RenewNamedParts(car);
             s.calendarLog.Add(LogDate(s.day) + ": finished working on " + f.label + " (" + car.displayName + ")");
         }

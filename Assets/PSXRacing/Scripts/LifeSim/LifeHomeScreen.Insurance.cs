@@ -80,7 +80,7 @@ namespace PSXRacing.LifeSim
         {
             float y = -14f;
             var car = S.FindCar(claimCarId);
-            var f = car != null ? car.faults.Find(x => x != null && x.id == claimFaultId) : null;
+            var f = Workbench.KnownRow(car, claimFaultId);
             var v = (FaultCatalog.Venue)claimVenue;
             if (HomeMenu.On && f != null) { BuildClaimCards(car, f, v); return; }   // MENUS-1222: LifeHomeScreen.SmallPages.cs
             PageHeader(ref y, "FILE A CLAIM?");

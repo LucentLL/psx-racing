@@ -42,6 +42,7 @@ namespace PSXRacing.EditorTools
             {
                 Guard(nameof(TestBenchLooks), TestBenchLooks);
                 Guard(nameof(TestBenchRepairs), TestBenchRepairs);
+                Guard(nameof(TestBenchTwoRows), TestBenchTwoRows);
                 Guard(nameof(TestBenchMishaps), TestBenchMishaps);
                 Guard(nameof(TestHiddenRules), TestHiddenRules);
                 Guard(nameof(TestBenchBelief), TestBenchBelief);
@@ -301,6 +302,74 @@ namespace PSXRacing.EditorTools
                 }
             Check(jobs >= 12 && leaks == 0, jobs + " jobs: every page and number the same, right or wrong", leaks + " differ");
             Check(truths == jobs * 2, "the car itself knows: fixed when right, the fault still on it (hidden, own work) when wrong", truths + " of " + jobs * 2);
+        }
+
+        /// <summary>A crash leaves two rows of one id (a lamp each side, two panels): one job
+        /// clears both from the list, right or wrong. Then the car is hit again: the new row
+        /// is known, seen, and the one the bench prices and finishes.</summary>
+        static void TestBenchTwoRows()
+        {
+            Line("TestBenchTwoRows:");
+            string world = BenchWorld(70f);
+            foreach (var id in new[] { DamageModel.LampId, DamageModel.PanelId })
+            {
+                if (Workbench.SubOf(id, out var comp) == null) { Check(false, id + " has a check"); continue; }
+                string subKey = Workbench.SubOf(id, out comp).key;
+                var seen = new string[2];
+                for (int k = 0; k < 2; k++)
+                {
+                    var s = BenchLoad(world, out var car);
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        var h = BenchPlant(car, id, false);
+                        h.zone1 = DamageModel.ZFront; h.hitSide = side; h.stage = 2f; h.mag = 4f;
+                        FaultCause.Stamp(h, FaultCause.Impact, s.day, car.odoMiles, "a wall");
+                    }
+                    var f = Workbench.KnownRow(car, id);
+                    BenchRunJob(s, car, f, k == 1 ? 100 : 1);
+                    var sb = new StringBuilder();
+                    sb.Append(BenchPage("inspect", car, comp, subKey, id, null));
+                    Check(Workbench.CallDone(s, car, f), id + (k == 0 ? " right" : " wrong") + " is called done");
+                    sb.Append(BenchVisible(s, car, null)).Append("value ").Append(CarMarket.CarValue(car));
+                    foreach (var tab in new[] { "inspect", "carmenu", "service", "garage" }) sb.Append(tab).Append('\n').Append(BenchPage(tab, car, comp, "", "", null));
+                    seen[k] = sb.ToString();
+                    Check(Workbench.KnownRow(car, id) == null, id + (k == 0 ? " right" : " wrong") + ": neither row is left on the list");
+                    Check(car.faults.FindAll(x => x.id == id).Count == k, id + (k == 0 ? " right: none left" : " wrong: one left, hidden"), car.faults.FindAll(x => x.id == id).Count);
+                    if (k == 0) continue;
+                    // Hit again on the same place.
+                    var rec = new DamageBank.IncidentRec { hitId = 9001, zone = DamageModel.ZFront, side = -1, dv = 9f, band = 2, corner = -1 };
+                    rec.rows = new List<DamageBank.RowRec> { new DamageBank.RowRec { id = id, stage = 2, mag = 4f, zone = DamageModel.ZFront, side = -1, corner = -1 } };
+                    Check(DamageBank.Preview(car, rec, s.day).Count == 1, id + ": a new hit on it is a new row", DamageBank.Preview(car, rec, s.day).Count);
+                    var nw = BenchPlant(car, id, false);           // the row the fold adds, behind the hidden one
+                    nw.stage = 2f; nw.zone1 = DamageModel.ZFront; nw.hitSide = -1; nw.cost = 777;
+                    Check(Workbench.KnownRow(car, id) == nw && car.faults.Find(x => x.id == id) != nw, id + ": the bench takes the new row, not the hidden one before it");
+                    BenchRunJob(s, car, nw, 1);
+                    Check(Workbench.CallDone(s, car, nw) && !car.faults.Exists(x => x.id == id), id + ": done right, both are off the car");
+                }
+                string df = BenchDiff(seen[0], seen[1]);
+                Check(df == null, id + " on both sides: right = wrong", df);
+            }
+            // The other row a hit merges by id alone: a cracked roof glass.
+            var st = BenchLoad(world, out var c2);
+            var g = BenchPlant(c2, DamageModel.GlassId, false);
+            g.stage = 3f; g.severity = 2f;
+            Workbench.LeaveUnfixed(st, c2, g);
+            Check(DamageBank.StageOf(g) == 0f, "glass he put right by eye shows no stage", DamageBank.StageOf(g));
+            var r2 = new DamageBank.IncidentRec { hitId = 9002, dv = 9f, band = 2, corner = -1 };
+            r2.rows = new List<DamageBank.RowRec> { new DamageBank.RowRec { id = DamageModel.GlassId, stage = 1, mag = 2f, corner = -1 } };
+            Check(DamageBank.Preview(c2, r2, st.day).Count == 1, "and a new crack is a new crack", DamageBank.Preview(c2, r2, st.day).Count);
+        }
+
+        /// <summary>A whole job: every step right but the last, which is <paramref name="last"/>.</summary>
+        static void BenchRunJob(LifeState s, OwnedCar car, CarFault f, int last)
+        {
+            for (int i = 0; i < 8; i++)
+            {
+                var e = Workbench.ForRepair(s, car, f);
+                if (e.job != null && e.job.Assembled) return;
+                BenchDice(e.stepNo == e.steps ? last : 1);
+                if (Workbench.DoRepairStep(s, car, f).outcome == Workbench.Outcome.Stalled) { Check(false, f.id + " stalls", Workbench.ForRepair(s, car, f).stall); return; }
+            }
         }
 
         /// <summary>A mishap is seen to happen, and must not tell of a hidden fault either.</summary>

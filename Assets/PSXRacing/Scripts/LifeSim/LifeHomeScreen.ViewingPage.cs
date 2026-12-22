@@ -43,7 +43,7 @@ namespace PSXRacing.LifeSim
             bool looked = v.lookedOver || v.testDrove;
             string head = known.Count == 0 ? (looked ? "NOTHING WRONG THAT YOU HAVE FOUND" : "YOU HAVE NOT LOOKED AT IT YET")
                                            : known.Count + (known.Count == 1 ? " PROBLEM" : " PROBLEMS") + " OUT IN THE OPEN";
-            EvLine(head, 20, ColL + 14f, ly - 6f, lw - 28f, 24f, known.Count > 0 ? MenuKit.Bad : looked ? MenuKit.Good : EvSilver, TextAnchor.MiddleLeft, true, null, 0.9f);
+            EvLine(head, 20, ColL + 14f, ly - 6f, lw - 28f, 24f, known.Count > 0 ? MenuKit.Bad : looked ? Color.white : EvSilver, TextAnchor.MiddleLeft, true, null, 0.9f);   // HIDDEN-1222: not green, nothing promises it is sound
             float fy = ly - 34f;
             int cols = known.Count * 26f > fy - CdFloor - 4f ? 2 : 1, rows = Mathf.Max(1, Mathf.FloorToInt((fy - CdFloor - 4f) / 26f));
             float fw = (lw - 28f - (cols - 1) * 16f) / cols;
@@ -140,8 +140,9 @@ namespace PSXRacing.LifeSim
 
             // ---- the four things to do about it ----
             float hw = (rw - G) * 0.5f;
-            CdAction("Btn_VIEW_LOOK", v.lookedOver ? "LOOKED OVER" : "LOOK IT OVER", v.lookedOver ? "FROM THE OUTSIDE, DONE" : "WALK ROUND IT, FROM THE OUTSIDE", rx, ry, hw, bh, CdPressBg,
-                v.lookedOver ? null : (UnityEngine.Events.UnityAction)(() =>
+            bool walked = Viewings.LookedOverToday(S, v);   // HIDDEN-1222: one walk-round a day, whatever the last one showed
+            CdAction("Btn_VIEW_LOOK", walked ? "LOOKED OVER" : v.lookedOver ? "LOOK AGAIN" : "LOOK IT OVER", walked ? "AGAIN TOMORROW" : "WALK ROUND IT, FROM THE OUTSIDE", rx, ry, hw, bh, CdPressBg,
+                walked ? null : (UnityEngine.Events.UnityAction)(() =>
                 {
                     int n = Viewings.LookOver(S, v);
                     LifeSimManager.Save(); Rebuild();

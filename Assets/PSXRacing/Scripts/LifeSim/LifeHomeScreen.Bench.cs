@@ -54,7 +54,7 @@ namespace PSXRacing.LifeSim
             }
             // A job whose fault a shop has since fixed is not a job.
             if (car.benchJobs != null)
-                car.benchJobs.RemoveAll(j => j == null || !car.faults.Exists(x => x != null && x.id == j.faultId));
+                car.benchJobs.RemoveAll(j => j == null || Workbench.KnownRow(car, j.faultId) == null);
             if (string.IsNullOrEmpty(benchFloor) && car.floorCheckedDay != S.day)
                 benchFloor = Inspection.FloorCheck(S, car);
 
@@ -289,7 +289,9 @@ namespace PSXRacing.LifeSim
             }
 
             // ---------------- a part picked: LOOK or FIX, priced before anything is spent ----------------
-            var knownHere = owned ? Workbench.KnownUnder(car, sub) : new List<CarFault>();
+            // One of each id: a lamp out on each side is one job (the repair clears both).
+            var knownHere = new List<CarFault>();
+            if (owned) foreach (var f in Workbench.KnownUnder(car, sub)) if (!knownHere.Exists(q => q.id == f.id)) knownHere.Add(f);
             CarFault fix = null;
             foreach (var f in knownHere) if (f.id == benchFaultId) fix = f;
             float tabW = 72f;
@@ -378,9 +380,8 @@ namespace PSXRacing.LifeSim
 
         void BenchRepair(OwnedCar car)
         {
-            CarFault f = car.faults.Find(x => x != null && x.id == benchFaultId);
-            if (f == null && benchRoll != null && benchRoll.est.fault != null)
-                f = car.faults.Find(x => x != null && x.id == benchRoll.est.fault.id);
+            CarFault f = Workbench.KnownRow(car, benchFaultId);
+            if (f == null && benchRoll != null && benchRoll.est.fault != null) f = Workbench.KnownRow(car, benchRoll.est.fault.id);
             if (f == null) { benchRoll = null; Rebuild(); return; }
             benchFaultId = f.id;
             var r = Workbench.DoRepairStep(S, car, f);
@@ -422,7 +423,7 @@ namespace PSXRacing.LifeSim
             {
                 if (r.est.job != null) BenchSteps(r.est.job, x, w, ref y);
                 if (!stalled) BenchTook(r, r.est.job != null ? r.est.job.minutes : 0, x, w, ref y);
-                var f = car.faults.Find(q => q != null && q.id == r.est.fault.id);
+                var f = Workbench.KnownRow(car, r.est.fault.id);
                 if (f != null && Workbench.JobFor(car, f.id) != null) { BenchJobChoice(car, f, x, w, y, btnY, btnH); return; }
                 BenchButton("DONE HERE", x, btnY, (w - 10f) * 0.5f, btnH, () => BenchLeave(car, sub));
                 return;
