@@ -184,6 +184,18 @@ namespace PSXRacing.EditorTools
                     if (s >= e.length) break;
                 }
             }
+            // (LANES-4) PSX_FC_RADII = "a.tsv|b.tsv" (earlier runs' rows): each place is judged in the LARGEST circle any of them used.
+            // The circle comes from the arms' width, so a switch that widens roads was judged over more ground than its OFF.
+            if (FcEnv("PSX_FC_RADII") != null)
+            {
+                var rad = new Dictionary<string, float>();
+                foreach (var f in FcEnv("PSX_FC_RADII").Split('|'))
+                {
+                    var rows = File.ReadAllLines(f); var hd = rows[0].TrimStart('\uFEFF').Split('\t'); int ci = Array.IndexOf(hd, "id"), cr = Array.IndexOf(hd, "r");
+                    for (int i = 1; i < rows.Length; i++) { var c = rows[i].Split('\t'); if (c.Length <= cr) continue; float v = float.Parse(c[cr], CultureInfo.InvariantCulture); rad[c[ci]] = rad.TryGetValue(c[ci], out float w) ? Mathf.Max(w, v) : v; }
+                }
+                foreach (var pl in list) if (rad.TryGetValue(pl.id, out float r)) pl.r = r;
+            }
             return list;
         }
 
