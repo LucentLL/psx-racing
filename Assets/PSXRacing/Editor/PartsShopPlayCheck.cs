@@ -397,11 +397,17 @@ namespace PSXRacing.EditorTools
             Done();
         }
 
-        static void ThenHomePc(PlayModeStateChange s)
+        static MethodInfo Next()
+        {
+            string c = Environment.GetEnvironmentVariable("PSX_PARTS_THEN");
+            return string.IsNullOrEmpty(c) ? null : typeof(PartsShopPlayCheck).Assembly.GetType("PSXRacing.EditorTools." + c)?.GetMethod("Run", BindingFlags.Public | BindingFlags.Static);
+        }
+
+        static void ThenNext(PlayModeStateChange s)
         {
             if (s != PlayModeStateChange.EnteredEditMode) return;
-            EditorApplication.playModeStateChanged -= ThenHomePc;
-            HomePcPlayCheck.Run();
+            EditorApplication.playModeStateChanged -= ThenNext;
+            Next().Invoke(null, null);
         }
 
         static CarController Bench(CarSpec spec, CarSetup setup)
@@ -421,10 +427,10 @@ namespace PSXRacing.EditorTools
             hardStop = 0f;
             if (pad != null) { try { InputSystem.RemoveDevice(pad); } catch { } }
             PartsShopPlayCheck.Finish();
-            // PSX_PARTS_THEN=homepc: the house menu's own check in the same start (it ends the editor itself).
-            if (Environment.GetEnvironmentVariable("PSX_PARTS_THEN") == "homepc")
+            // PSX_PARTS_THEN=<class>: another play check of these tools in the same start (it ends the editor itself).
+            if (Next() != null)
             {
-                EditorApplication.playModeStateChanged += ThenHomePc;
+                EditorApplication.playModeStateChanged += ThenNext;
                 EditorApplication.ExitPlaymode();
                 return;
             }
