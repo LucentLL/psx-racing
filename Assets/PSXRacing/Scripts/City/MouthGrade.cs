@@ -261,6 +261,7 @@ namespace PSXRacing.City
                         double tolY = K[j, k] >= 1 && K[j + 1, k + 1] >= 1 && K[j2, k2] >= 1 ? 0.0015 : 0.005;
                         Join(moved, tolY); foreach (var q in moved) q.tol = tolY; Outline(moved); sheet.AddRange(moved);
                     }
+            if (over.Count > 0) Rim(sheet);
             Weld(sheet); foreach (var q in sheet) EmitSheet(q, into);
             // ---- the backing: the ground triangles that were cut, whole, under everything the grade made of them
             double under = 0;
@@ -694,6 +695,27 @@ namespace PSXRacing.City
                 }
                 top.RemoveRange(0, n0); if (top.Count == 0) return;
             }
+        }
+
+        /// <summary>A corner on the rim of the road's pavement, level with it but for a hair (OnSideY), takes the road's height: one
+        /// edge for both, which the road weld closes.</summary>
+        void Rim(List<Poly> ps)
+        {
+            foreach (var P in ps)
+                foreach (var B in over)
+                {
+                    if (B.v0 > P.v1 + WeldM || B.v1 < P.v0 - WeldM || B.a0 > P.a1 + WeldM || B.a1 < P.a0 - WeldM) continue;
+                    for (int e = 0; e < 3; e++)
+                    {
+                        var u = B.p[e]; var w = B.p[(e + 1) % 3]; double dv = w.v - u.v, da = w.a - u.a, l2 = dv * dv + da * da; if (l2 < 1e-8) continue; double l = Math.Sqrt(l2);
+                        for (int q = 0; q < P.p.Count; q++)
+                        {
+                            var c = P.p[q]; if (c.v < 0.01) continue; /* the road's edge itself is met already */ double f = ((c.v - u.v) * dv + (c.a - u.a) * da) / l2; if (f < -WeldM / l || f > 1 + WeldM / l) continue;
+                            if (Math.Abs((c.v - u.v) * da - (c.a - u.a) * dv) / l > WeldM) continue;
+                            double y = u.y + (w.y - u.y) * f; if (Math.Abs(y - c.y) > OnSideY || y == c.y) continue; c.y = y; P.p[q] = c;
+                        }
+                    }
+                }
         }
 
         /// <summary>The half plane inside edge u - w of a polygon wound <paramref name="sg"/>: c0 + cv v + ca a >= 0.</summary>
