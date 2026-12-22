@@ -281,6 +281,9 @@ namespace PSXRacing
             var col = new Color32[v.Length];
             var flow = new Vector2[v.Length];
             bool rapids = WaterLook.Rapids;   // (water3-1221) the creeks' own metres and their riffles, for HDRapids
+            // (water3-1222) written beside the mesh's own uv, never into it: a quad's two triangles share two corners, and the
+            // second read the first one's metres as its shares - no creek, a river's slow flow in a wrong heading, no riffle
+            var metres = rapids ? (Vector2[])uv.Clone() : null;
             for (int i = 0; i < col.Length; i++) col[i] = new Color32(Depth(1.0f), 0, 0, 255);
             int running = 0, tris = 0;
             for (int k = 0; k + 2 < tri.Length; k += 3)
@@ -313,7 +316,7 @@ namespace PSXRacing
                         float along = uv[i].y * 40f;
                         float riffle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.42f, 0.72f, Mathf.PerlinNoise(along / 31f, 0.37f)));
                         white = (byte)Mathf.RoundToInt(255f * (0.08f + 0.42f * riffle) * (1f - 0.35f * Mathf.Abs(x)));
-                        uv[i] = new Vector2(x * 0.5f * wide / RapidUvM, along / RapidUvM);
+                        metres[i] = new Vector2(x * 0.5f * wide / RapidUvM, along / RapidUvM);
                     }
                     col[i] = new Color32(Depth(Mathf.Lerp(-0.3f, deep, 1f - x * x)), 0, white, 255);
                     flow[i] = f;
@@ -322,7 +325,7 @@ namespace PSXRacing
             }
             m.colors32 = col;
             m.SetUVs(1, flow);
-            if (rapids) m.uv = uv;
+            if (rapids) m.uv = metres;
             return tris > 0 ? running / (float)tris : 0f;
         }
 
