@@ -118,6 +118,9 @@ Shader "PSX/Lit"
         [HideInInspector] _RoadGutter ("Gutter: x on, y road width m", Vector) = (0,0,0,0)
         [HideInInspector] _GutterTex ("Gutter pan colour", 2D) = "grey" {}
         [HideInInspector] _GutterNrm ("Gutter pan normal", 2D) = "bump" {}
+        // THE ROAD SURFACE (asphalt-1221, PSXAsphalt.cginc): this road's lanes and what it is laid in (AsphaltLook; runtime only)
+        [HideInInspector] _RoadLane ("Road: left shoulder m, lane m, lanes, kind", Vector) = (0,0,0,0)
+        [HideInInspector] _RoadLane2 ("Road: width m, metres a v, turn lane, seed", Vector) = (0,12.192,-1,0)
         [HideInInspector] _FacadePartsOn ("Facade column 7 parts on", Float) = 0
         [HideInInspector] _FacadeParts ("Facade column 7 parts colour", 2D) = "grey" {}
         // ROUND 3: the facade atlas's other columns in HD, one array slice a column
@@ -1286,6 +1289,8 @@ Shader "PSX/Lit"
             // THE FAR HAZE v2 (PSXFarHaze.cginc): no fog brighter than the sky behind it.
             #define PSX_FARHAZE_FOG
             #include "PSXFarHaze.cginc"
+            // THE ROAD SURFACE (asphalt-1221): the HD tier's asphalt, off unless _PSXAsph.x (Scripts/AsphaltLook.cs)
+            #include "PSXAsphalt.cginc"
         #ifdef PSX_FACADE
             // THE FACADE'S MATERIALS (Uptown B1b, 2026-10-04). The owner on the
             // B1 facades: "that white coating washed out faded look that cars
@@ -2324,9 +2329,13 @@ Shader "PSX/Lit"
                     float farBld = fmod(coverQ, 8.0) / 7.0, farPav = floor(coverQ / 8.0) / 7.0;
                     float farSum = max(1.0, farBld + farPav);
                     farBld /= farSum; farPav /= farSum;
-                    float3 farOpen = _FarGround.rgb * saturate(1.0 - farBld - farPav) + _FarRoof.rgb * farBld + _FarRoad.rgb * farPav;
+                    float3 farRoadC = _FarRoad.rgb;
+                #if defined(SHADER_API_D3D11) || defined(SHADER_API_D3D12)
+                    farRoadC *= PSXAsphFarGain();   // (asphalt-1221) the far roads and lots with the near ones: 1 while the road surface is off
+                #endif
+                    float3 farOpen = _FarGround.rgb * saturate(1.0 - farBld - farPav) + _FarRoof.rgb * farBld + farRoadC * farPav;
                     float3 farTint = v.uv.x > 2.5 ? _FarWater.rgb
-                                   : v.uv.x > 1.5 ? _FarRoad.rgb
+                                   : v.uv.x > 1.5 ? farRoadC
                                    : lerp(farOpen, lerp(_FarBroad.rgb, _FarPine.rgb, farPine), saturate(v.uv.x));
                     amb *= farTint;
                     sunL *= farTint;
@@ -2474,6 +2483,9 @@ Shader "PSX/Lit"
                 // ROUND 3: a facade pixel on an HD column (its slice), and its glass mask
                 float facArr = 0.0, facGlassHD = 0.0, facSlice = 0.0;
                 float2 gUV = float2(0.0, 0.0), gDx = float2(0.0, 0.0), gDy = float2(0.0, 0.0);
+                // (asphalt-1221) the road surface (PSXAsphalt.cginc); asphOn 0: everything as it was
+                float asphOn = 0.0;
+                PSXAsph asph = (PSXAsph)0;
             #endif
                 // the repeat the lit-window hash is anchored to: the TILED uv
                 float2 winUV = uv;
@@ -2784,7 +2796,11 @@ Shader "PSX/Lit"
                 // (B = factor / 2) on the base; the Classic grain is not drawn
                 [branch] if (_RoadBaseOn > 0.5)
                 {
-                    float3 rb = PSX_RB_GRAD(_RoadBaseTex, hdUV, hdDx, hdDy).rgb;
+                    float3 rb;
+                    // (asphalt-1221) THE ROAD SURFACE: tone, wear, cracks and repairs, the grain in world metres
+                    asphOn = (_PSXAsph.x > 0.5 && _RoadLane.w > 0.5) ? 1.0 : 0.0;
+                    [branch] if (asphOn > 0.5) { asph = PSXAsphaltAt(i.wpos.xz, dWx.xz, dWy.xz, uv, uvDx, uvDy, PSXAsphArea(i.wpos, i.wnrm)); rb = asph.alb; }
+                    else rb = PSX_RB_GRAD(_RoadBaseTex, hdUV, hdDx, hdDy).rgb;
                     // the mask's mip by its ACROSS footprint: at a driver's
                     // grazing angle the along-road derivative is many times the
                     // across one, and a mip picked by it blurred a 12 cm line
@@ -2793,8 +2809,11 @@ Shader "PSX/Lit"
                     // coverage is lifted half again so a filtered edge keeps
                     // the painted brightness.
                     float2 pDx = float2(uvDx.x, uvDx.y * 0.25), pDy = float2(uvDy.x, uvDy.y * 0.25);
-                    float4 pm = _RoadBaseRepeat.z > 0.5 ? tex2Dgrad(_RoadPaint, uv, pDx, pDy) : float4(0.0, 0.0, 0.5, 1.0);
+                    float2 pUV = uv;
+                    if (asphOn > 0.5) pUV = PSXAsphPaintUV(uv, uvDx, uvDy, asph.rag);   // (asphalt-1221) a crisp edge up close
+                    float4 pm = _RoadBaseRepeat.z > 0.5 ? tex2Dgrad(_RoadPaint, pUV, pDx, pDy) : float4(0.0, 0.0, 0.5, 1.0);
                     float cov = saturate((pm.r + pm.g) * 1.5);
+                    if (asphOn > 0.5) cov *= 1.0 - asph.wear;   // (asphalt-1221) worn paint, and tar over it
                     float3 paint = (_RoadPaintW.rgb * pm.r + _RoadPaintY.rgb * pm.g) / max(pm.r + pm.g, 1e-3);
                     rb *= pm.b * 2.0;
                     // THE GUTTER PAN (round 2): on a curbed street, the outer metre
@@ -2821,6 +2840,8 @@ Shader "PSX/Lit"
                     // to the sun and sky below, never to the lamps or the beams (the
                     // night look already reads a dark road at a real reflectance)
                     rbDayGain = lerp(_RoadBaseRepeat.w > 0.0 ? _RoadBaseRepeat.w : 1.0, 1.0, cov);
+                    // (asphalt-1221) the set's other maps on the surface's own world frame from here on
+                    if (asphOn > 0.5) { hdUV = asph.uvA; hdDx = asph.axA; hdDy = asph.ayA; rbDayGain = 1.0; }
                 }
               #endif
             #endif
@@ -3412,6 +3433,17 @@ Shader "PSX/Lit"
                     // sky's light - the pits darker (cavity), the faces toward the brighter sky a little lighter
                     tex.rgb *= saturate(1.0 - SNOW_CAVITY * (1.0 - hdNT.z) + SNOW_SKYTILT * dot(hdNT.xy, float2(0.55, 0.45)));
                 }
+                // (asphalt-1221) the second grain copy's relief turned back into the first's frame; tar flat and smooth
+                [branch] if (asphOn > 0.5)
+                {
+                    [branch] if (asph.mixB > 0.004)
+                    {
+                        float3 aN = UnpackNormal(PSX_RB_GRAD(_HDNormal, asph.uvB, asph.axB, asph.ayB));
+                        hdNT = lerp(hdNT, float3(PSXAsphBack(aN.xy), aN.z), asph.mixB);
+                    }
+                    hdNT = normalize(float3(hdNT.xy * (1.0 - 0.85 * asph.tar), max(hdNT.z, 0.2)));
+                    hdRs = lerp(hdRs - 0.06 * asph.polish, 0.50, asph.tar);
+                }
                 // road paint: thermoplastic fills the aggregate - flatter,
                 // smoother, no cavities (rbPaint 0 off the road base)
                 // the gutter pan's own relief, turned into the road's frame (its
@@ -3810,6 +3842,7 @@ Shader "PSX/Lit"
                         {
                             n4M = _PSXN4MeanRB.rgb;
                             if (_PSXN4MeanRB.w < 0.5) n4M = PSX_RB_LOD(_RoadBaseTex, hdUV, 14.0).rgb;
+                            if (asphOn > 0.5) n4M *= asph.meanK;   // (asphalt-1221)
                             if (rbGutter > 0.0)
                             {
                                 float3 n4G = _PSXN4MeanG.rgb;
@@ -3872,6 +3905,9 @@ Shader "PSX/Lit"
                 // tarmac. w <= wetMat, so wherever w is set, specOn was 1.
                 float w = PSXWetAmount(wetMat, N, i.wpos, eyeDist);
                 if (w > 0.0) tex.rgb *= 1.0 - WET_DARKEN * w;
+            #ifdef PSX_HD
+                if (asphOn > 0.5) tex.rgb *= 1.0 - ASPH_WET * saturate(w) * (1.0 - rbPaint) * (1.0 - _PSXNight);   // (asphalt-1221) a paler road is not a paler wet road
+            #endif
                 w *= PSXWetGloss(i.wpos);
                 // SNOW AND SLUSH ON THE ROAD (weather layers): an untreated
                 // road under snow, a treated one under churned slush, in the
