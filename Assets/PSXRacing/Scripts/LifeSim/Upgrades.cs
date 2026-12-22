@@ -326,6 +326,18 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
+        /// <summary>The quote for the step up from <paramref name="from"/> on a ladder, for the
+        /// parts shop's look at ANY stage (a later one, one already fitted): price, days, skill
+        /// and numbers. It says nothing about whether the car may have it now - that is
+        /// <see cref="NextStagePlan"/> and <see cref="TurboKitPlan"/>, which <see cref="Order"/>
+        /// asks. Invalid on a car this ladder is not for.</summary>
+        public static Plan PlanFrom(LifeState s, OwnedCar car, CarSpec spec, Kind kind, int from, bool turboKit)
+        {
+            if (s == null || car == null || spec == null || from < 0 || RaceCarRefuses(spec, kind) != null)
+                return new Plan { kind = kind, valid = false };
+            return PlanStep(s, car, spec, kind, from, turboKit);
+        }
+
         /// <summary>The quote for one step up a ladder from
         /// <paramref name="from"/>, with no question asked about whether the
         /// car may have it. <see cref="NextStagePlan"/> asks; the v16

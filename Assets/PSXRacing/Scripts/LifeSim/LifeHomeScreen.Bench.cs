@@ -596,8 +596,11 @@ namespace PSXRacing.LifeSim
                     Rebuild();
                 }, up ? (Color?)null : new Color(0.16f, 0.30f, 0.34f, 1f));
             }
-            MenuKit.Label(body, state, MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(0f, y), TextAnchor.MiddleCenter,
-                up ? MenuKit.Good : MenuKit.Dim, ColW - 2f * bw - 30f, height: h, bold: true);
+            // Your own car: the parts shop is a door from the bench too, and BACK comes back to it.
+            float pw = visit == null && S.FindCar(car.id) != null ? Mathf.Min(200f, ColW * 0.2f) : 0f;
+            if (pw > 0f) BenchButton("PARTS + TUNING", ColR - bw - 10f - pw, y, pw, h, () => OpenParts(car, "inspect"), new Color(0.42f, 0.34f, 0.10f, 1f));
+            EvLine(state, 20, ColL + bw + 12f, y, ColW - 2f * bw - 24f - (pw > 0f ? pw + 10f : 0f), h, up ? MenuKit.Good : MenuKit.Dim,
+                TextAnchor.MiddleCenter, true, null, 1f);
             BenchButton("FINISH INSPECTION", ColR - bw, y, bw, h, () => BenchFinish(), new Color(0.16f, 0.30f, 0.34f, 1f));
         }
 

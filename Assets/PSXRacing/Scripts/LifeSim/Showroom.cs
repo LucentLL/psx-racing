@@ -185,6 +185,10 @@ namespace PSXRacing.LifeSim
             return aspect >= 1.6f && width >= 720f && width >= room * 1.75f;
         }
 
+        /// <summary>What the last Build left free in the column beside the stage: x and y its top left (y down from the
+        /// page's top, below zero), width, height. Nothing free, or the band under the stage: width 0.</summary>
+        public static Rect SideFree { get; private set; }
+
         /// <summary>The column beside the stage: wide enough for the price, the
         /// figures and the buttons' words; the car keeps the rest.</summary>
         static float SideW(float width) => Mathf.Clamp(width * 0.24f, 270f, 300f);
@@ -206,6 +210,7 @@ namespace PSXRacing.LifeSim
                                   float top, float room, int index, int count, System.Action<int> browse)
         {
             if (count < 2) browse = null;
+            SideFree = default;
             int heroFirst = parent.childCount;
             bool acts = card.actions != null && card.actions.Count > 0;
             bool beside = BandBeside(width, room);
@@ -239,6 +244,7 @@ namespace PSXRacing.LifeSim
                 stageH = heroH - NameH;
                 bottom = top - heroH;
                 if (acts) Shift(parent, actFirst, bottom + stack);
+                SideFree = new Rect(bx, y, bandW, y - bottom - (acts ? stack + 10f : 0f));
             }
             else
             {
