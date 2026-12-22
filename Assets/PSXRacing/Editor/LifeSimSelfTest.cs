@@ -1307,9 +1307,10 @@ namespace PSXRacing.EditorTools
                   "STEERING scales the command (100% = as before) and clamps at full lock",
                   s50 + " / " + s100 + " / " + s150 + " / " + sFull);
             var audioRows = SettingsCatalog.Items(null, SettingsTab.Audio);
-            Check(audioRows.Count == 3 && audioRows.All(o => o.IsSlider) &&
-                  audioRows.Select(o => o.name).SequenceEqual(new[] { "MASTER", "ENGINE", "EFFECTS" }),
-                  "AUDIO is MASTER, ENGINE and EFFECTS - only what the sound really splits into");
+            Check(audioRows.Select(o => o.name).SequenceEqual(new[] { "MASTER", "ENGINE", "EFFECTS", "MUSIC", "SOUNDTRACK", "DRUM & BASS", "TRACK" }) &&
+                  audioRows.Take(4).All(o => o.IsSlider) && audioRows.Skip(4).All(o => !o.IsSlider),
+                  "AUDIO is MASTER, ENGINE, EFFECTS and the soundtrack's four rows: seven, no scrolling",
+                  string.Join(",", audioRows.Select(o => o.name)));
             var driveOpts = SettingsCatalog.Items(new SettingsHost { debugInfo = () => false, toggleDebugInfo = () => { },
                                                                      openBench = () => { } }, () => { });
             Check(driveOpts.Any(o => o.name == "CAMERA" && o.tab == SettingsTab.Gameplay) &&

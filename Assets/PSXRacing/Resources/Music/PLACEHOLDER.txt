@@ -1,0 +1,8 @@
+title = Placeholder
+artist = made by the game
+bpm = 170
+beats per bar = 4
+play in = everywhere
+drums in = 2
+drums out = 4
+placeholder = yes
