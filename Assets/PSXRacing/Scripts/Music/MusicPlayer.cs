@@ -114,6 +114,7 @@ namespace PSXRacing
         {
             Instance = this;
             WorstDrift = LockChecks = Relocks = 0;
+            MusicEar.Make(transform);
             MusicLibrary.Scan();
             MusicLibrary.OfferFolder();
             MusicLibrary.CheckFolders();
@@ -131,6 +132,7 @@ namespace PSXRacing
         void Update()
         {
             float dt = Mathf.Min(Time.unscaledDeltaTime, StepMax);
+            MusicEar.Watch();
             var was = moment;
             moment = MusicWhen.Now();
             var row = MusicWhen.Of(moment);
@@ -287,6 +289,7 @@ namespace PSXRacing
             }
             if (old != null && old.gain <= 0f && old.goal <= 0f && RT > startAt) Stop(ref old);
 
+            if (coming != null && coming.done && stale) { stale = false; MusicLibrary.Drop(coming); coming = null; }
             if (coming != null && coming.done && coming.error != null)
             {
                 Debug.LogWarning("[Music] " + coming.entry.track.id + " is left out: " + coming.error);
@@ -297,7 +300,7 @@ namespace PSXRacing
             if (now == null)
             {
                 if (coming == null) { var e = resume ?? Pick(); if (e != null) Load(e); }
-                else if (coming.done) Begin(coming, FirstFadeSeconds, AudioSettings.dspTime + 0.15, resume == coming.entry ? resumePos : 0.0);
+                else if (coming.done && !stale) Begin(coming, FirstFadeSeconds, AudioSettings.dspTime + 0.15, resume == coming.entry ? resumePos : 0.0);
                 return;
             }
 
@@ -492,13 +495,19 @@ namespace PSXRacing
             Debug.LogWarning("[Music] started again: " + why);
             var e = now.pair.entry;
             Stop(ref old); Stop(ref now);
-            if (coming == null) { resume = e; resumePos = lastPos; }
+            resume = e; resumePos = lastPos;
         }
 
         double lastPos;
         void LateUpdate() { if (now != null && now.cur.amb.isPlaying) lastPos = Position(now); }
 
-        void OnDevice(bool deviceChanged) { if (deviceChanged) Restart("the sound device changed"); }
+        void OnDevice(bool deviceChanged)
+        {
+            if (!deviceChanged) return;
+            Restart("the sound device changed");
+            stale = coming != null;     // what is being loaded was made for the old one
+        }
+        bool stale;
 
         // ================= the controls =================
 

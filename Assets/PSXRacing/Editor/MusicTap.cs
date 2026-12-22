@@ -29,6 +29,9 @@ namespace PSXRacing.EditorTools
         public int blocks, last;
         long prev = long.MinValue;
         volatile bool on = true;
+        /// <summary>Let the sound on to the speakers, at a ten-thousandth: 100 dB down, under the last bit of the card.
+        /// Only to read at the very end of the chain whether it gets there.</summary>
+        public static volatile bool Through;
 
         /// <summary>Record every source the player makes from now on.</summary>
         public static void Begin()
@@ -60,7 +63,7 @@ namespace PSXRacing.EditorTools
         void OnAudioFilterRead(float[] d, int ch)
         {
             try { if (on && line != null && ch == 2) Keep(d); }
-            finally { Array.Clear(d, 0, d.Length); }
+            finally { if (!Through) Array.Clear(d, 0, d.Length); }
         }
 
         void Keep(float[] d)
