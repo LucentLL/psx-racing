@@ -165,6 +165,19 @@ namespace PSXRacing.EditorTools
                 P("service_from_home", "service", ("garageCarId", second.id));
                 HomeCalls.TaxiToPlace(s, Places.ById("mechanic"), "service");
                 P("service_counter", "service", ("garageCarId", second.id));
+                // a crash on the mechanic's bill: the claim's two ways
+                var crash = new CarFault
+                {
+                    id = "panel_damage", label = "Crumpled front end", hidden = false, diagnosed = true, stat = "hp",
+                    cost = 1900, days = 3, add = 25, cause = FaultCause.Impact, hitId = 41,
+                };
+                var cover = second.insCover;
+                second.faults.Add(crash);
+                second.insCover = Insurance.Full;
+                P("claim", "claim", ("claimCarId", second.id), ("claimFaultId", crash.id), ("claimVenue", (int)FaultCatalog.Venue.Mechanic), ("claimBack", "service"));
+                P("service_crash", "service", ("garageCarId", second.id));
+                second.faults.Remove(crash);
+                second.insCover = cover;
                 HomeCalls.TaxiVisitOrd = -1;
                 second.standAt = "";
             }

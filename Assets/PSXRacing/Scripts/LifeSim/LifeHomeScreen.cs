@@ -5893,6 +5893,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildOptions()
         {
+            if (HomeMenu.On && !S.debugMode && !confirmNewGame) { BuildOptionsCards(); return; }   // MENUS-1222: LifeHomeScreen.SmallPages.cs
             float y = -14f;
             PageHeader(ref y, "OPTIONS");
 

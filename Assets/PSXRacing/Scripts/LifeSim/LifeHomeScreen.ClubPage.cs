@@ -172,6 +172,13 @@ namespace PSXRacing.LifeSim
             }
             string clash = ClashLine(c);
             string small = clash ?? (member ? "MISS " + Clubs.MissesToDrop + " IN " + Clubs.MissWindowDays + " DAYS AND YOU ARE DROPPED" : null);
+            if (Events.On && ry - 26f > y - h + foot)
+            {
+                int ours = Events.PointsOf(S, c.id), mine = Events.MyPointsOf(S, c.id);
+                EvLine("EVENTS: #" + Events.StandingRank(S, c) + ", " + ours + " POINTS" + (member ? "  ·  YOURS " + mine + ", A PLACE UP AT " + (mine / Events.PointsPerPlace + 1) * Events.PointsPerPlace : ""),
+                    20, rx + 16f, ry, rw - 32f, 26f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.80f);
+                ry -= 28f;
+            }
             if (small != null && ry - 26f > y - h + foot) EvLine(small, 20, rx + 16f, ry, rw - 32f, 26f, clash != null ? MenuKit.Bad : MenuKit.Dim, TextAnchor.MiddleLeft, false, null, 0.86f);
             if (member)
                 CdAction("Btn_CLUB_LEAVE", confirmLeaveClub ? "PRESS AGAIN: HAND YOUR CARD BACK" : "LEAVE THE CLUB", null, rx + 12f, y - h + 54f, rw - 24f, 44f,

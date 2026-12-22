@@ -79,10 +79,11 @@ namespace PSXRacing.LifeSim
         void BuildClaim()
         {
             float y = -14f;
-            PageHeader(ref y, "FILE A CLAIM?");
             var car = S.FindCar(claimCarId);
             var f = car != null ? car.faults.Find(x => x != null && x.id == claimFaultId) : null;
             var v = (FaultCatalog.Venue)claimVenue;
+            if (HomeMenu.On && f != null) { BuildClaimCards(car, f, v); return; }   // MENUS-1222: LifeHomeScreen.SmallPages.cs
+            PageHeader(ref y, "FILE A CLAIM?");
             float bw = Mathf.Min(380f, (ColW - 12f) * 0.5f);
             if (car == null || f == null)
             {
@@ -96,7 +97,7 @@ namespace PSXRacing.LifeSim
             int add = Insurance.PointsIfFiled(S, car, f.hitId, pay.insurerPaid);
             int now = Insurance.MonthlyTotal(S), after = Insurance.MonthlyTotal(S, add);
             string shop = v == FaultCatalog.Venue.Dealer ? CarWhere.DealerName : CarWhere.MechanicName;
-
+            // (the old page: LAB homemenu OFF)
             DutyRow("THE CAR", LifeRules.ShortName(car), ref y, MenuKit.Accent);
             DutyRow("THE REPAIR", f.label, ref y);
             DutyRow(shop + " QUOTE", MenuKit.Money(q.price), ref y);
