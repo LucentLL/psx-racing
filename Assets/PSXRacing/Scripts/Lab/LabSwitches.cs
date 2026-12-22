@@ -764,7 +764,7 @@ namespace PSXRacing
             {
                 id = "bldghd", group = LabGroup.World, name = "BUILDINGS: HD TEXTURES", when = LabWhen.Now, pcOnly = true,
                 def = () => TextureHD.BuildingsHDDefault,
-                look = "NEW: Charlotte's houses wear painted clapboard with real sashes, curtains and panelled doors, asphalt shingles on every pitched roof; churches, schools, apartments and small brick buildings wear real brick with stone sills in place of the big-city street photographs; shop and office ground floors real stone panels, sheet aluminium and louvres. OLD: the code-drawn siding and shingles and the street photographs at 6 to 16 pixels a metre. Look at: any house street (Dilworth, NoDa), South Boulevard's shopping strips.",
+                look = "NEW: Charlotte's houses wear painted clapboard with real sashes, curtains and panelled doors, asphalt shingles on every pitched roof; churches, schools, apartments and small brick buildings wear real brick with stone sills in place of the big-city street photographs; shop and office ground floors real stone panels, sheet aluminium and louvres. OLD: the code-drawn siding and shingles and the street photographs at 6 to 16 pixels a metre. KNOWN FAULT: NEW roofs and siding look flatter than OLD from the road. Look at: any house street (Dilworth, NoDa), South Boulevard's shopping strips.",
                 env = new[] { "PSX_BLDG_HD" }, members = new[] { "TextureHD.BuildingsHD" },
                 builtValue = () => TextureHD.BuildingsBuilt,
             });

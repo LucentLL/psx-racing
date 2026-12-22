@@ -77,8 +77,8 @@ namespace PSXRacing
         }
 
         // ---- HDBLDG (2026-12-21): THE CHARLOTTE BUILDINGS' HD SETS, LIVE (LAB "bldghd") ----
-        /// <summary>The default: ON (PSX_BLDG_HD=0 = the buildings as they were on the tier below).</summary>
-        public static readonly bool BuildingsHDDefault = System.Environment.GetEnvironmentVariable("PSX_BLDG_HD") != "0";
+        /// <summary>The default: OFF (PSX_BLDG_HD=1 = on). The first look at them (12-21, one street) had flatter shingle roofs and siding than today's.</summary>
+        public static readonly bool BuildingsHDDefault = System.Environment.GetEnvironmentVariable("PSX_BLDG_HD") == "1";
         static bool buildingsHD = BuildingsHDDefault;
         /// <summary>LAB "bldghd": the building sets of <see cref="TextureHDMap.BuildingKeys"/> and the facade atlas's columns
         /// from <see cref="TextureHDMap.BuildingColsFrom"/> up on every material that has one, or none of them. Live: the
