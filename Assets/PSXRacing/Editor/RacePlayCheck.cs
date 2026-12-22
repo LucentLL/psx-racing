@@ -443,7 +443,15 @@ namespace PSXRacing.EditorTools
                     var ai = c != null && c != car ? c.GetComponent<AIDriver>() : null;
                     if (ai != null) ai.PlanMistake(mf);
                 }
+            // PSX_RACE_NOPLAN=1 (STARTSIDE 12-22): the race's own planned driver error off, so every retirement counted here
+            // is a car that left the road or met another on its own.
+            if (System.Environment.GetEnvironmentVariable("PSX_RACE_NOPLAN") == "1")
+            {
+                foreach (var c in rm.allCars) { var ai = c != null ? c.GetComponent<AIDriver>() : null; if (ai != null) ai.PlanMistake(-1f); }
+                RacePlayCheck.Note("  no planned driver error in this run");
+            }
             var wasMaking = new Dictionary<AIDriver, bool>();
+            int unplanned = 0;
 
             float seconds = 150f;
             float.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_SECONDS") ?? "150", out seconds);
@@ -533,7 +541,10 @@ namespace PSXRacing.EditorTools
                     if (p == null || !p.retired || retiredAt.ContainsKey(c)) continue;
                     retiredAt[c] = Time.time - t0;
                     var r = c.GetComponent<CollisionResponder>();
-                    RacePlayCheck.Note($"RETIRED {c.name} at {Time.time - t0:0}s, wp {rm.path.NearestIndex(c.transform.position)} " +
+                    var who = c.GetComponent<AIDriver>();
+                    bool planned = who != null && who.MistakeRecent;
+                    if (!planned) unplanned++;
+                    RacePlayCheck.Note($"RETIRED {(planned ? "(planned) " : "")}{c.name} at {Time.time - t0:0}s, wp {rm.path.NearestIndex(c.transform.position)} " +
                                        $"({rm.path.NearestIndex(c.transform.position) * rm.path.spacing:0} m): worst hit " +
                                        $"{(r != null ? r.WorstHit.ToString("0.0") : "?")} m/s into {(r != null ? r.WorstHitWhat : "?")}, " +
                                        $"damage {(r != null ? r.DamageScore.ToString("0") : "?")}");
@@ -621,7 +632,8 @@ namespace PSXRacing.EditorTools
                 }
             }
             RacePlayCheck.Note($"hits by kind: {string.Join(", ", kinds)}");
-            RacePlayCheck.Note($"raced {raced:0} s; {retiredAt.Count} of {rivals} rivals retired");
+            RacePlayCheck.Note($"raced {raced:0} s; {retiredAt.Count} of {rivals} rivals retired, {unplanned} unplanned");
+            RacePlayCheck.Note(StartsideLine(raced, rivals, retiredAt.Count, unplanned));
             RacePlayCheck.Note($"city tree trunks hit: {trunkHits} (hard {trunkHard}); posts hit (billboards, gantries, utility poles: CityPost): {postHits} (hard {postHard})");
             RacePlayCheck.Check(retiredAt.Count <= 1, "at most one rival retires in the run", retiredAt.Count);
             if (toFinish)
@@ -675,6 +687,24 @@ namespace PSXRacing.EditorTools
             }
             Done();
         }
+
+        /// <summary>One line a race for a table (STARTSIDE 12-22): how far the field got, what it hit, how often it was put
+        /// back - so "nobody wrecked" cannot be bought by driving slowly without showing here.</summary>
+        string StartsideLine(float raced, int rivals, int retired, int unplanned)
+        {
+            float sum = 0f, lead = 0f, dmg = 0f; int n = 0, hard = 0;
+            foreach (var c in rm.allCars)
+            {
+                if (c == null || c == rm.playerCar) continue;
+                var p = rm.GetProgress(c); var r = c.GetComponent<CollisionResponder>();
+                if (p == null) continue;
+                sum += p.progress; lead = Mathf.Max(lead, p.progress); n++;
+                if (r != null) { dmg += r.DamageScore; hard += r.HardHits; }
+            }
+            return $"TABLE {TrackCatalog.At(RaceHandoff.TrackIndex).id} seed {RacePlayCheck.SeedNow} raced {raced:0} s: retired {retired}/{rivals}, unplanned {unplanned}, " +
+                   $"field mean {(n > 0 ? sum / n : 0f):0} m, leader {lead:0} m, hard hits {hard}, damage {dmg:0}, put back {respawnsN}";
+        }
+        int respawnsN;
 
         // ---- DECK RUNS (parking decks part 2) -------------------------------
         int deckFalls, deckLine;
@@ -1168,6 +1198,7 @@ namespace PSXRacing.EditorTools
         void OnRespawn(CarController c, int step, float lat)
         {
             if (rm == null || c == null) return;
+            if (c != rm.playerCar) respawnsN++;
             var ai = c.GetComponent<AIDriver>();
             RacePlayCheck.Note($"  recover {c.name} at {Time.time - t0:0}s ({(ai != null ? ai.LastRecoveryWhy : "?")}), " +
                                $"wp {rm.path.NearestIndex(c.transform.position)}: " +
