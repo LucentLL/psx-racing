@@ -58,7 +58,12 @@ namespace PSXRacing
         /// sea keeps the old water until that is fixed. Lakes, rivers and the
         /// city take the HD water.</summary>
         /// (water-1221: a live LAB row, "seahd"; the environment still sets its start.)
-        public static bool SeaOn = EnvBool("PSX_WATER_HD_SEA", SeaDefault);
+        public static bool SeaOn
+        {
+            get => seaOn;
+            set { if (seaOn == value) return; seaOn = value; Refresh(false); }   // (water3: the sea's materials change their queue with it, whoever sets it)
+        }
+        static bool seaOn = EnvBool("PSX_WATER_HD_SEA", SeaDefault);
         /// <summary>The "seahd" row's default (water-1221).</summary>
         public const bool SeaDefault = false;
 

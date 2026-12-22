@@ -488,6 +488,13 @@ namespace PSXRacing
                     car.ResetTo(path.GetPoint(i0) + Vector3.up * 0.45f, Quaternion.LookRotation(Flat(path.GetTangent(i0)), Vector3.up), seated: true);
                     yield return new WaitForSecondsRealtime(2f);
                 }
+                // (water3-1221) &spot=beach8 | sea24: off the road, on the ocean beach (Scripts/Dev/WaterDrive.cs)
+                string spotArg = ShotLink.Query(Request() ?? "", "spot") ?? "";
+                if (spotArg.StartsWith("beach") || spotArg.StartsWith("sea"))
+                {
+                    Say("SPOT " + spotArg + ": " + (WaterDrive.StandOnBeach(spotArg, car, path, out string spotWhere) ? spotWhere : "FAIL, no such place here"));
+                    for (float w0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - w0 < 3f;) { car.brakeInput = 1f; car.throttleInput = 0f; yield return null; }
+                }
                 if (LabRequested)
                 {
                     // (the LAB check, standing here: PerfTour.Lab.cs)

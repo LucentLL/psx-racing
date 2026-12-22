@@ -142,7 +142,7 @@ namespace PSXRacing
             if (lake.ok)
             {
                 yield return Drive(car, "lake60", "PLAYER into Lake Lure at 60 km/h, throttle down", lake.at, lake.dir, 60f / 3.6f, 1f, false, 9f, 0.5f, 1, true);
-                yield return Drive(car, "lake120", "PLAYER into Lake Lure again at 120 km/h", lake.at, lake.dir, 120f / 3.6f, 1f, false, 7f, 0.5f, 0, true);
+                yield return Drive(car, "lake120", "PLAYER into Lake Lure again at 120 km/h, nobody puts it back (a career)", lake.at, lake.dir, 120f / 3.6f, 1f, false, 12f, 1.0f, 0, true, true);
             }
             if (ford.ok)
             {
@@ -278,7 +278,7 @@ namespace PSXRacing
                 Note(sb.ToString());
             }
             yield return Drive(car, "sea60", "PLAYER off the beach into the sea at 60 km/h, throttle down", sea.at, sea.dir, 60f / 3.6f, 1f, false, 9f, 0.4f, 1, true);
-            yield return Drive(car, "sea110", "PLAYER off the beach into the sea again at 110 km/h", sea.at, sea.dir, 110f / 3.6f, 1f, false, 7f, 0.4f, 0, true);
+            yield return Drive(car, "sea110", "PLAYER off the beach into the sea again at 110 km/h, nobody puts it back (a career)", sea.at, sea.dir, 110f / 3.6f, 1f, false, 12f, 0.6f, 0, true, true);
             // ALONG THE WASH: two wheels in a hand's depth of water
             {
                 Vector3 along = Vector3.right; bool found = false; Vector3 at = default; float wash = 0f;
@@ -343,6 +343,15 @@ namespace PSXRacing
             resp.Damage = new DamageLedger(car, resp, false, 1221) { LiveFx = true };
         }
 
+        /// <summary>At the end of a drive with no rescue: is the car at rest, or still bobbing, sliding, climbing?</summary>
+        static bool Settled(Rec k, out string how)
+        {
+            Vector3 v = k.rb.linearVelocity; float yaw = k.rb.angularVelocity.magnitude * Mathf.Rad2Deg;
+            float deep = WaterBodies.DepthAt(k.rb.position);
+            how = $"{v.magnitude * 3.6f:0.0} km/h, up {v.y:+0.0;-0.0} m/s, turning {yaw:0} deg/s, its middle {deep:0.0} m under";
+            return v.magnitude < 2.5f && Mathf.Abs(v.y) < 0.6f && yaw < 40f;
+        }
+
         static DamageLedger LedgerOf(CarController car)
         {
             var resp = car != null ? car.GetComponent<CollisionResponder>() : null;
@@ -357,11 +366,15 @@ namespace PSXRacing
         }
 
         /// <summary><paramref name="incidents"/>: water incidents this drive must add (-1: at most one, it depends how deep).</summary>
-        IEnumerator Drive(CarController car, string id, string what, Vector3 at, Vector3 dir, float v, float throttle, bool brake, float seconds, float needDepth, int incidents, bool pictures)
+        IEnumerator Drive(CarController car, string id, string what, Vector3 at, Vector3 dir, float v, float throttle, bool brake, float seconds, float needDepth, int incidents, bool pictures, bool stays = false)
         {
             var input = car.GetComponent<PlayerCarInput>();
             var stuck = car.GetComponent<StuckRecovery>();
             if (input != null) input.enabled = false;    // no hands on the pad: the pedals below
+            // a race puts the car back on the road once it is half a metre under; a career leaves it there for the tow truck
+            // (CareerDrive.Strict): "stays" is the career's water, all of it
+            bool rescue = stuck == null || stuck.enabled;
+            if (stuck != null && stays) stuck.enabled = false;
             Ground(at.x, at.y + 3f, at.z, 10f, out float gy);
             var pos = new Vector3(at.x, gy + 0.45f, at.z);
             Vector3 up = Vector3.up;
@@ -407,6 +420,12 @@ namespace PSXRacing
             Check(k.topOverWater < 1.3f && k.peakUp < 5f, id + $": no launch (up {k.peakUp:0.0} m/s, {k.topOverWater:0.0} m over the water)");
             Check(k.peakYaw < 140f, id + $": no spin ({k.peakYaw:0} deg/s)");
             if (incidents >= 0 && L != null) Check(added == incidents, id + $": the engine floods {(incidents == 1 ? "once" : "no second time")} (+{added})");
+            if (stays)
+            {
+                bool still = Settled(k, out string how);
+                Check(still, id + ": it settles in the water (" + how + ")");
+            }
+            if (stuck != null) stuck.enabled = rescue;
             // the next drive starts with a running engine and the car on the road
             if (temp != null && temp.Seized) temp.StartCold(20f);
             if (input != null) input.enabled = true;
@@ -481,6 +500,71 @@ namespace PSXRacing
             Note($"  = {deepest:0.00} m under, all together {peakG:0.0} g, up {up:0.0} m/s, turned {yaw:0} deg/s");
             Check(deepest > 0.4f, "traffic: it really was in the lake");
             Check(finite && up < 5f, "traffic: no launch, no explosion");
+        }
+
+        // ------------------------------------------------------------------ standing at the water, for a picture
+        /// <summary>(PerfTour.Stage's &amp;spot=) Stand the car on the ocean beach: "beach8" = 8 m inland of the waterline, driving
+        /// east along it; "sea24" = 24 m inland, turned to the sea. A place a player can drive to; the chase camera and
+        /// the driver's seat follow the car there as they always do.</summary>
+        public static bool StandOnBeach(string spot, CarController car, TrackPath path, out string where)
+        {
+            where = "";
+            bool face = spot.StartsWith("sea");
+            if (!float.TryParse(spot.Substring(face ? 3 : 5), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float inland)) return false;
+            var sea = GameObject.Find("Sea")?.GetComponent<Renderer>();
+            if (sea == null || path == null || car == null) return false;
+            float seaY = sea.bounds.center.y;
+            foreach (float share in new[] { 0.34f, 0.62f, 0.5f })
+            {
+                Vector3 p = path.GetPoint(Mathf.RoundToInt(path.Count * share));
+                for (float m = 60f; m < 640f; m += 0.5f)
+                {
+                    Vector3 q = p + Vector3.back * m;
+                    if (!Ground(q.x, seaY + 60f, q.z, 120f, out float gy) || gy > seaY + 0.02f) continue;
+                    Vector3 on = p + Vector3.back * (m - inland);
+                    if (!Ground(on.x, seaY + 60f, on.z, 120f, out float y)) break;
+                    on.y = y;
+                    Stand(car, on, face ? (Vector3.back + Vector3.right * 0.8f).normalized : Quaternion.Euler(0f, 6f, 0f) * Vector3.right);
+                    where = $"{inland:0} m up the beach from the waterline ({m:0} m south of the road), {y - seaY:0.0} m over the sea, {(face ? "turned to the sea" : "facing east along it")}";
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>(PerfTour's &amp;spot=creek in the city) Stand the car on the bank of the nearest creek within 260 m, looking
+        /// down it.</summary>
+        public static bool StandAtCreek(City.CityMap map, CarController car, out string where)
+        {
+            where = "";
+            if (map == null || car == null) return false;
+            var me = new Vector2(car.transform.position.x, car.transform.position.z);
+            City.CityMap.Water w = null; int at = -1; float best = 260f;
+            foreach (var c in map.waters)
+            {
+                if (c.lake || c.ravine || c.pts == null || c.pts.Length < 4) continue;
+                for (int i = 1; i + 1 < c.pts.Length; i++) { float d = Vector2.Distance(c.pts[i], me); if (d < best) { best = d; w = c; at = i; } }
+            }
+            if (w == null) return false;
+            Vector2 a = w.pts[at], down = (w.pts[at + 1] - w.pts[at - 1]).normalized, side = new Vector2(down.y, -down.x);
+            if (Vector2.Dot(side, me - a) < 0f) side = -side;
+            Vector2 b = a + side * (w.width * 0.5f + 7.5f);
+            if (!Ground(b.x, car.transform.position.y + 60f, b.y, 160f, out float y)) return false;
+            Stand(car, new Vector3(b.x, y, b.y), new Vector3(down.x - side.x * 0.45f, 0f, down.y - side.y * 0.45f).normalized);
+            where = $"the bank of '{w.name}' at ({a.x:0}, {a.y:0}), {w.width:0.0} m wide";
+            return true;
+        }
+
+        static void Stand(CarController car, Vector3 on, Vector3 fwd)
+        {
+            Vector3 up = Vector3.up, r = Vector3.Cross(Vector3.up, fwd);
+            if (Ground(on.x + fwd.x * 1.4f, on.y + 3f, on.z + fwd.z * 1.4f, 8f, out float f) && Ground(on.x - fwd.x * 1.4f, on.y + 3f, on.z - fwd.z * 1.4f, 8f, out float b) &&
+                Ground(on.x + r.x * 0.8f, on.y + 3f, on.z + r.z * 0.8f, 8f, out float rr) && Ground(on.x - r.x * 0.8f, on.y + 3f, on.z - r.z * 0.8f, 8f, out float l))
+            {
+                up = Vector3.Cross(fwd * 2.8f + Vector3.up * (f - b), r * 1.6f + Vector3.up * (rr - l)).normalized;
+                if (up.y < 0f) up = -up;
+            }
+            car.TeleportTo(on + up * 0.45f, Quaternion.LookRotation(Vector3.ProjectOnPlane(fwd, up), up));
         }
 
         // ------------------------------------------------------------------ what the player sees
