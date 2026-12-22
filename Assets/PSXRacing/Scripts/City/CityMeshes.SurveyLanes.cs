@@ -321,7 +321,7 @@ namespace PSXRacing.City
                 float[] wp = new float[n], wm = new float[n]; bool anyP = false, anyM = false, gapP = false, gapM = false, lastP = false, lastM = false;
                 for (int i = 0; i < n; i++)
                 {
-                    float s = Mathf.Min(i * SlDs, e.length), cM, cP, lM, lP, k = w != null ? w[i] : 1f;
+                    float s = Mathf.Min(i * SlDs, e.length), cM, cP, lM, lP;
                     LineModel.Extents(e, s, out cM, out cP);
                     if (ruled) LineModel.ExtentsBefore(e, s, out lM, out lP);   // the lanes' frame: lanes + shoulders, their tapers in
                     else { lM = cM; lP = cP; }
@@ -329,14 +329,14 @@ namespace PSXRacing.City
                     gapP |= float.IsNaN(tP); gapM |= float.IsNaN(tM); if (i == n - 1) { lastP = !float.IsNaN(tP); lastM = !float.IsNaN(tM); }
                     if (!float.IsNaN(tP))
                     {
-                        float floor = lP - e.shl + SlMinShoulder, want = Mathf.Lerp(cP, Mathf.Min(tP, cP + SlMaxWiden), k);
+                        float floor = lP - e.shl + SlMinShoulder, want = Mathf.Min(tP, cP + SlMaxWiden);
                         if (ruled && !keepP) want = Mathf.Min(want, lP - e.shl + Mathf.Max(1.4f, e.shl) + SlJointRoom(e, true, pl.tp, s));   // (a lane still opening on its taper, no edge line: the kerb opens with it)
                         if (want < floor) { want = floor; SlFloored++; }
                         wp[i] = want - cP; anyP |= Mathf.Abs(wp[i]) > 0.005f;
                     }
                     if (!float.IsNaN(tM))
                     {
-                        float floor = lM - e.shr + SlMinShoulder, want = Mathf.Lerp(cM, Mathf.Min(tM, cM + SlMaxWiden), k);
+                        float floor = lM - e.shr + SlMinShoulder, want = Mathf.Min(tM, cM + SlMaxWiden);
                         if (ruled && !keepM) want = Mathf.Min(want, lM - e.shr + Mathf.Max(1.4f, e.shr) + SlJointRoom(e, false, pl.tm, s));
                         if (want < floor) { want = floor; SlFloored++; }
                         wm[i] = want - cM; anyM |= Mathf.Abs(wm[i]) > 0.005f;

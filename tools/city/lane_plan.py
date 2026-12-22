@@ -190,7 +190,7 @@ def main():
     CH = [chain_samples(ch) for ch in chains]
     newProf = {}
     for e in edges: newProf[e["i"]] = e["prof"]
-    bays_gone = kept_end = 0
+    bays_gone = kept_end = 0; ownFit = {}
     for ci, ch in enumerate(chains):
         eis = [ei for ei, _ in ch]
         # (LANES-3) a split edge (an undivided road opening into carriageways) keeps its count: the chain changes only if it already has the new one
@@ -202,7 +202,7 @@ def main():
         wv = [d["L"] + d["R"] for d in steady if d["L"] is not None and d["R"] is not None]
         if len(wv) < 1 or len(wv) * 2 < len(steady): continue
         Wm = med(wv)
-        fit = int((Wm + LANE_TOL) / REAL_LANE)
+        fit = int((Wm + LANE_TOL) / REAL_LANE); ownFit[ci] = fit
         q = p
         if edges[eis[0]]["oneway"]:
             while lanes_of(q) > max(1, fit) and q in OW and OW[q] > 1: q -= 1
@@ -268,6 +268,7 @@ def main():
         else: (x0_, z0_), (x1_, z1_) = pts[-1], pts[max(0, len(pts) - 2)]
         l = math.hypot(x1_ - x0_, z1_ - z0_) or 1.0
         return (x1_ - x0_) / l, (z1_ - z0_) / l
+    onPairs = defaultdict(list)          # chain -> (edge, edge) straight on through a junction
     outside = defaultdict(list)          # chain -> lane counts of straight-on edges outside the plan
     for n in range(len(nodes)):
         if deg[n] < 3: continue
@@ -279,6 +280,8 @@ def main():
                 da, db = outdir(a, n), outdir(b2, n)
                 if da[0] * db[0] + da[1] * db[1] > -0.5: continue   # (LANES-3) a road bending through a junction is still one road for its count
                 ca, cb = chainOf.get(es[i]), chainOf.get(es[j])
+                if ca is not None: onPairs[ca].append((es[i], es[j]))
+                if cb is not None and cb != ca: onPairs[cb].append((es[i], es[j]))
                 mainp = lambda ci: max(((edges[ei]["prof"]) for ei, _ in chains[ci]), key=lambda pr: sum(edges[ei]["length"] for ei, _ in chains[ci] if edges[ei]["prof"] == pr))
                 if ca is not None and cb is not None and mainp(ca) != mainp(cb):
                     # a road that changes its lanes here already (a tagged change): not one road for the count
@@ -289,7 +292,22 @@ def main():
                 elif cb is not None: outside[cb].append(es[i])
     grp = defaultdict(list)
     for ci in range(len(chains)): grp[find(ci)].append(ci)
-    kept_through = 0
+    kept_through = 0; own_ok = 0
+    chainQ = dict(newProf)                                          # what each chain's own survey decided
+    def count_changes(cis, prof):
+        # how often the road changes its lane count along these chains (inside them, and straight on at their ends)
+        c_, seen_ = 0, set()
+        for ci in cis:
+            for (ea, _), (eb, _) in zip(chains[ci], chains[ci][1:]): c_ += lanes_of(prof[ea]) != lanes_of(prof[eb])
+            for pr_ in onPairs.get(ci, ()):
+                if pr_ not in seen_: seen_.add(pr_); c_ += lanes_of(prof[pr_[0]]) != lanes_of(prof[pr_[1]])
+            for (ei0, fwd0), first in ((chains[ci][0], True), (chains[ci][-1], False)):
+                e0 = edges[ei0]; n = e0["a"] if fwd0 == first else e0["b"]
+                if deg[n] == 2:
+                    for oe in nodeE[n]:
+                        if oe != ei0: c_ += lanes_of(prof[oe]) != lanes_of(prof[ei0])
+        return c_
+    tagged = {e["i"]: e["prof"] for e in edges}
     for g, cis in grp.items():
         counts = {lanes_of(newProf[chains[ci][0][0]]) for ci in cis}
         changed = any(newProf[ei] != edges[ei]["prof"] for ci in cis for ei, _ in chains[ci])
@@ -310,7 +328,12 @@ def main():
                     if len(wv) * STEP >= GAIN_RUN_M:
                         want = 3 if Wm >= 16.5 else 2 if Wm >= 12.8 else None
                         if want is not None and lanes_of(want) > lanes_of(qg) and not (qg == 1 and want == 2): qg = want
-                if all(not (ei in spltEdges and edges[ei]["prof"] != qg) for ci in cis for ei, _ in chains[ci]):
+                # (LANES-4) a piece whose own surveyed width carries the lanes it has never loses them to the rest of the road:
+                # then the whole road keeps its tagged counts
+                robbed = any(lanes_of(qg) < lanes_of(edges[ei]["prof"]) <= ownFit.get(ci, 0) for ci in cis for ei, _ in chains[ci])
+                stats["roads kept (a piece's own width carries more lanes)"] += robbed
+                if robbed: counts = {-1, -2}
+                elif all(not (ei in spltEdges and edges[ei]["prof"] != qg) for ci in cis for ei, _ in chains[ci]):
                     for ci in cis:
                         for ei, _ in chains[ci]: newProf[ei] = qg
                     counts = {lanes_of(qg)}
@@ -322,8 +345,14 @@ def main():
             print("DEBUG road kept: counts", counts, "outside", [(oe, edges[oe]["name"], edges[oe]["pname"], lanes_of(edges[oe]["prof"])) for ci in cis for oe in outside.get(ci, [])], "chains", [[ei for ei, _ in chains[ci]][:3] for ci in cis][:8])
         if bad:
             kept_through += 1
+            # (LANES-4) each piece by its own survey, where that changes the road's count no more often than the tags do; else the tags
+            use = tagged
+            if len(cis) > 1:
+                a_, b_ = count_changes(cis, tagged), count_changes(cis, chainQ)
+                if b_ <= a_: use = chainQ; own_ok += 1; kept_through -= 1
             for ci in cis:
-                for ei, _ in chains[ci]: newProf[ei] = edges[ei]["prof"]
+                for ei, _ in chains[ci]: newProf[ei] = use[ei]
+    stats["roads by each piece's own survey (no more changes of count than tagged)"] = own_ok
     stats["roads kept (chains through a junction decided differently)"] = kept_through
     dropLog = [r for r in dropLog if newProf[r[0][0]] != edges[r[0][0]]["prof"]]
     stats["chains kept (a plain joint to a road outside the plan)"] = kept_end
@@ -573,6 +602,15 @@ def main():
                 elif vb is not None: put(vb, sb * (b_ + g_))
             if worst < 0.01: break
         return worst
+    def merged(ci):
+        # the stretches of a chain that keep ONE place across (tapers, splits, short pieces): [x lo, x hi, the game's own place or None]
+        zs, x0 = [], Xs[ci][-1]
+        for a_, b_, v_ in sorted(HOLDZ.get(ci, []), key=lambda q: (q[0], q[1])):
+            a_, b_ = max(0.0, a_), min(x0, b_)
+            if b_ <= a_: continue
+            if zs and a_ <= zs[-1][1] + 5.0: zs[-1] = [zs[-1][0], max(zs[-1][1], b_), v_ if v_ is not None else zs[-1][2]]
+            else: zs.append([a_, b_, v_])
+        return zs
     def own_zones(ci):
         # the stretches of a chain where its lanes stand on the game's own place: (x lo, x hi)
         z_ = [(a_, b_) for a_, b_, v_ in HOLDZ.get(ci, []) if v_ is not None]
@@ -589,13 +627,17 @@ def main():
     for ci in raw_shift:
         X = Xs[ci]; x0 = X[-1]; V, known, short = raw_shift[ci]
         mph = max(chain_mph(edges[ei]) for ei, _ in chains[ci]); rate = max(20.0, mph * mph / 60.0 if mph <= 40 else mph); k_ = 1.0 / (LANE_EASE * rate)
-        h_ = min(NODE_HOLD_M, 0.3 * x0); z_ = own_zones(ci); e0, e1 = svar.get((ci, 0)), svar.get((ci, 1))
+        h_ = min(NODE_HOLD_M, 0.3 * x0); ha = hb = h_; z_ = own_zones(ci); e0, e1 = svar.get((ci, 0)), svar.get((ci, 1))
         r0, r1 = PART[ci, 0][0] == "rule", PART[ci, 1][0] == "rule"
+        for a_, b_, v_ in merged(ci):                                # a held stretch at a junction carries the junction's place to its far end
+            if v_ is not None: continue
+            if a_ <= h_ + 5.0: ha = max(ha, b_)
+            if b_ >= x0 - h_ - 5.0: hb = max(hb, x0 - a_)
         if (e0 or r0) and (e1 or r1) and (e0 or e1):
-            spans.append((e0[0] if e0 else None, e0[1] if e0 else 0, 0.0, e1[0] if e1 else None, e1[1] if e1 else 0, 0.0, k_ * max(0.0, x0 - 2 * h_)))
+            spans.append((e0[0] if e0 else None, e0[1] if e0 else 0, 0.0, e1[0] if e1 else None, e1[1] if e1 else 0, 0.0, k_ * max(0.0, x0 - ha - hb)))
         for a_, b_ in z_:
-            if e0: spans.append((e0[0], e0[1], 0.0, None, 0, 0.0, k_ * max(0.0, a_ - h_)))
-            if e1: spans.append((None, 0, 0.0, e1[0], e1[1], 0.0, k_ * max(0.0, x0 - h_ - b_)))
+            if e0: spans.append((e0[0], e0[1], 0.0, None, 0, 0.0, k_ * max(0.0, a_ - ha)))
+            if e1: spans.append((None, 0, 0.0, e1[0], e1[1], 0.0, k_ * max(0.0, x0 - hb - b_)))
     stats["lanes' places at junctions still too close (m)"] = relax(sval.get, sval.__setitem__, spans)
     for me, (key, sg_) in svar.items(): pins[me[0]][me[1]] = sg_ * sval[key]
 
@@ -615,13 +657,8 @@ def main():
             for i, x in enumerate(X):
                 if x >= x0 - min(NODE_HOLD_M, 0.3 * x0): pn[i] = pins[ci][1]
         k_rate = 1.0 / (LANE_EASE * rate)
-        zs = []
-        for a_, b_, v_ in sorted(HOLDZ.get(ci, [])):
-            a_, b_ = max(0.0, a_), min(x0, b_)
-            if b_ <= a_: continue
-            if zs and a_ <= zs[-1][1] + 5.0: zs[-1] = [zs[-1][0], max(zs[-1][1], b_), v_ if v_ is not None else zs[-1][2]]
-            else: zs.append([a_, b_, v_])
-        for a_, b_, v_ in zs:
+        prev = None
+        for a_, b_, v_ in merged(ci):
             ii = [i for i, x in enumerate(X) if a_ <= x <= b_]
             if not ii: continue
             fixed = [pn[i] for i in ii if i in pn]
@@ -630,7 +667,9 @@ def main():
             else:
                 v = med([V[i] for i in ii])
                 if 0 in pins[ci]: d_ = max(0.0, a_ - NODE_HOLD_M) * k_rate; v = min(max(v, pins[ci][0] - d_), pins[ci][0] + d_)
+                if prev: d_ = max(0.0, a_ - prev[0]) * k_rate; v = min(max(v, prev[1] - d_), prev[1] + d_)
                 if 1 in pins[ci]: d_ = max(0.0, x0 - NODE_HOLD_M - b_) * k_rate; v = min(max(v, pins[ci][1] - d_), pins[ci][1] + d_)
+            prev = (b_, v)
             for i in ii:
                 if i not in pn: pn[i] = v
         if short or not known:
@@ -704,7 +743,7 @@ def main():
             for i, d in enumerate(S):
                 if i + 1 in pn: continue
                 sh_ = LC.PROFILES[newProf[d["ei"]]][3 if (k_ == 0) == d["fwd"] else 4]
-                lim_ = rule[i] - sh_ + max(3.8 if keep[d["ei"]] else 1.4, sh_)   # (a parking lane outside an edge line: 3.8 m at most)
+                lim_ = rule[i] - sh_ + max(3.6 if keep[d["ei"]] else 1.4, sh_)   # (a parking lane outside an edge line: 3.6 m at most)
                 lim_ = min(lim_, max(twinCap.get((ci, i, k_), 1e9), rule[i] - sh_ + 0.15))
                 if Tc[i + 1] > lim_: Tc[i + 1] = lim_; capped = True
             if capped:
