@@ -1,6 +1,6 @@
 # cars2-1221: the two corrections some deliveries' sheets need before the game can read them, used by BOTH the 512
 # sheet (hd2sheet.py's input) and the HD stage (stage_carhd.py), so the two tiers never disagree.
-#   SWATCH: a delivery whose windows wear an UNTEXTURED opaque material (Soarer v10: "exterior window tint", linear
+#   SWATCH: a delivery whose windows wear an UNTEXTURED opaque material (Soarer v10 to v13: "exterior window tint", linear
 #     0.0062 / 0.0105 / 0.014, metal 0.19, roughness 0.17). The game draws a body off ONE sheet, so the tint is
 #     painted once into a block of the sheet no UV touches, and export_models.mjs pins the windows' UVs to its middle
 #     (`uvPin.at`). x, y, n are pixels of the 2048 x 1024 sheet, row 0 at the top.

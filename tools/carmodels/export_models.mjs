@@ -430,12 +430,12 @@ const MODELS = [
     lampsUp: `${here}/converted/rotary_coupe_87_v06/rotary_coupe_87_v06_up.obj`,
     tex: `${here}/converted/rotary_coupe_87_v06`, skins: /^rotary_coupe_87_bronze_512x256$/,
     gt4LengthM: 4.310 },
-  // 2026-12-21 evening (cars2-1221): Soarer_1998_HD_v10 (body 14,423 with the seven opaque smoke windows, the high
-  // stop, mirrors and parked wipers; six lens covers go to the covers; no cabin any more). The windows wear an
+  // 2026-12-22 (cars2-1222): Soarer_1998_HD_v13 (body 14,687 with the seven opaque smoke windows, the high
+  // stop, mirrors and parked wipers; the four headlamp covers go to the covers; no cabin any more). The windows wear an
   // untextured tint: stage_carhd_fix.py paints it once into an unused block of the sheet and `uvPin.at` puts every
-  // window corner on it. Rims + tyres -> wheelsheet.py, textures/wheel.png. converted/lux_coupe_97_v10.
-  { key: 'lux_coupe_97', obj: `${here}/converted/lux_coupe_97_v10/lux_coupe_97_v10.obj`,
-    tex: `${here}/converted/lux_coupe_97_v10`, skins: /^lux_coupe_97_garnet_512x256$/,
+  // window corner on it. Rims + tyres -> wheelsheet.py, textures/wheel.png. converted/lux_coupe_97_v13.
+  { key: 'lux_coupe_97', obj: `${here}/converted/lux_coupe_97_v13/lux_coupe_97_v13.obj`,
+    tex: `${here}/converted/lux_coupe_97_v13`, skins: /^lux_coupe_97_garnet_512x256$/,
     gt4LengthM: 4.900, dropMtl: /optical_outer_glass/,
     uvPin: { objects: ['Window_Backlight', 'Window_Door_L', 'Window_Door_R', 'Window_Quarter_L', 'Window_Quarter_R',
                        'Window_Sunroof', 'Window_Windscreen'], at: [864 / 2048, 1 - 32 / 1024] } },
@@ -586,6 +586,12 @@ const MODELS = [
     tex: `${here}/converted/fixed_roof_99_v07`, skins: /^fixed_roof_99_green_512x256$/,
     gt4LengthM: 4.566, parts: ['Body', 'HeadlightCarrier_L', 'HeadlightCarrier_R', 'MirrorGlass_L', 'MirrorGlass_R',
                                'MirrorShell_L', 'MirrorShell_R', 'MirrorStem_L', 'MirrorStem_R'] },
+  // 2026-12-22 (cars2-1222): GTO_HD_v11 closed / raised (body 14,638 / 14,976 with mirrors and parked wipers; opaque
+  // glass, no clear cover), a NEW shell for the catalog's eight 3000GT rows. Kept at its delivered size: its wheelbase
+  // IS the sheet's 2.470 m. Rims + tyres -> wheelsheet.py, textures/wheel.png. converted/gt_coupe_92_v11.
+  { key: 'gt_coupe_92', obj: `${here}/converted/gt_coupe_92_v11/gt_coupe_92_v11.obj`,
+    lampsUp: `${here}/converted/gt_coupe_92_v11/gt_coupe_92_v11_up.obj`,
+    tex: `${here}/converted/gt_coupe_92_v11`, skins: /^gt_coupe_92_red_512x256$/ },
   // 2026-12-17 (cars-props-1217 round 2): the owner's newest finished delivery (glb2obj -> wheelsheet -> hd2sheet; see HANDOFF).
   // Mustang_HD_v09: steel rims + tyres on textures/wheel.png; its first HD set.
   { key: 'pony_fastback_69', obj: `${here}/converted/pony_fastback_69_v09/pony_fastback_69_v09.obj`,

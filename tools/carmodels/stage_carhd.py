@@ -58,7 +58,8 @@ CV = 'Crown_Victoria_Traffic_v11/'
 # 2026-12-15 (cars-1215): Integra_HD_v20, the first HD set of liftback_95 (its body maps carry the stem 'coupe').
 ITR = 'Integra_HD_v23/'   # cars-props-1217 r2: v23 (was v20)
 FC = 'FC_1987_Bronze_HD_v06/'   # cars-1221: v06 (was v03); lamp map + mask at the folder root
-SC = 'Soarer_1998_HD_v10/'   # cars2-1221: v10 (was v03)
+SC = 'Soarer_1998_HD_v13/'   # cars2-1222: v13 (was v03)
+GTO = 'GTO_HD_v11/'   # cars2-1222: gt_coupe_92, a new shell
 ACS = 'Accord_Sedan_Traffic_v11/Maps/'   # cars2-1221: the traffic sedan's first HD set
 MA70 = 'MA70_TurboA_HD_v06/'   # cars2-1221: v06 (maps byte-identical to v05's); lamp map + mask at the folder root
 CAM = 'Camaro67_SS350_HD_v04/'   # cars-props-1217 r2: v04 (the v02 folder is gone)
@@ -104,6 +105,7 @@ SETS = [
     ('fullsize_police', 'fullsize_police_512x256', CV + 'CV_Police', 'orm'),
     ('fullsize_trooper', 'fullsize_trooper_512x256', CV + 'CV_Trooper', 'orm'),
     ('sedan_98', 'sedan_98_512x256', ACS + 'Accord_Sedan', 'surface'),   # cars2-1221
+    ('gt_coupe_92', 'gt_coupe_92_red_512x256', GTO + 'GTO_Red', 'ormA'),   # cars2-1222
 ]
 LAMPMAPS = {
     'rx7_fd_93': FD + 'RX7_FD_lightmask_hd.png', 'rx7_fd_99': FD + 'RX7_FD_lightmask_hd.png', 'rx7_fd_nowing': FD + 'RX7_FD_lightmask_hd.png',
@@ -141,6 +143,7 @@ LAMPMAPS = {
     'fullsize_police': CV + 'CV_Police_lightmask_hd.png',
     'fullsize_trooper': CV + 'CV_Trooper_lightmask_hd.png',
     'sedan_98': ACS + 'Accord_lightmask_hd.png',
+    'gt_coupe_92': GTO + 'GTO_lightmask_hd.png',
 }
 # cars-1206: the delivered material masks (RGBA glass / bright metal / bare trim / paint, in the sheet's layout),
 # staged as <body>_matmask_hd.png for CarMatMaskBaker (a delivered mask is trusted).
@@ -176,6 +179,7 @@ MATMASKS = {
     'coupe_88': S13 + 'Silvia_S13_matmask_hd.png',
     'lux_coupe_97': SC + 'Lighting/Soarer_matmask_hd.png',
     'sedan_98': ACS + 'Accord_matmask_hd.png',
+    'gt_coupe_92': GTO + 'GTO_matmask_hd.png',
     'midship_coupe': NSX + 'NSX_matmask_hd.png',
     'flatsix_coupe': CTRB + 'ctr_blue_matmask_hd.png',
     'flatsix_coupe_87': CTRY + 'ctr_yellowbird_matmask_hd.png',
