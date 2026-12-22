@@ -166,6 +166,7 @@ namespace PSXRacing.LifeSim
             if (spec == null) return false;
             Viewer.Show(spec);
             Viewer.Dress(Viewings.Find(S, listing)?.car);   // a car looked over: as the visit holds it (DamageView)
+            Viewer.DealerPlate(CarWhere.DealerName);
             var def = Viewer.Shown;
             if (def == null) return false;
             var card = Showroom.From(spec, listing.displayName, def, Paint.FactorySkin(spec, def));
@@ -196,6 +197,9 @@ namespace PSXRacing.LifeSim
             return true;
         }
 
+        /// <summary>The car being looked over stands on the dealer's lot (it wears the dealer's insert, not a plate).</summary>
+        bool OnDealerLot() => tab == "viewing" && Viewings.ByKey(S, S.activeViewing)?.source == "lot";
+
         /// <summary>A car for sale on the stage (the viewing, the classifieds'
         /// BUY page): the picture and the figures; the page's own words follow.</summary>
         bool ViewHero(CarSpec spec, ref float y)
@@ -203,6 +207,7 @@ namespace PSXRacing.LifeSim
             if (spec == null) return false;
             Viewer.Show(spec);
             Viewer.Dress(VisitCar());   // the car being looked over, as the visit holds it (DamageView)
+            if (OnDealerLot()) Viewer.DealerPlate(CarWhere.DealerName);
             var def = Viewer.Shown;
             if (def == null) return false;
             var card = Showroom.From(spec, spec.name, def, Paint.FactorySkin(spec, def));

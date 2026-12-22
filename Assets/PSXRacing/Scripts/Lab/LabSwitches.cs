@@ -1378,6 +1378,13 @@ namespace PSXRacing
                 look = "At home: MY CARS, INVENTORY, COMPUTER (city map, web pages) and PHONE. OLD: STORED WHEELS and NEWS tabs.",
                 env = new[] { "PSX_HOMEMENU" }, members = new[] { "LifeSim.HomeMenu.On" },
             });
+            // MENUS-1222: his window (3840 x 2054) was laid out as a phone; read whenever a page is built, so live
+            Register(new LabRow
+            {
+                id = "deskmenus", group = LabGroup.Tapes, name = "MENUS: PC SIZE IN A WINDOW", when = LabWhen.Now,
+                look = "On a PC every menu uses the PC layout, also in a window a little wider than 16:9: more on a page, fewer pages. OLD: such a window got the phone's big type.",
+                env = new[] { "PSX_DESKMENUS" }, members = new[] { "LifeSim.MenuKit.DesktopColumn" },
+            });
             // INSPECT-1220 (owner 12-20, slides 7-10): one inspection screen, skill rolls shown openly; live (read at every page build)
             Register(new LabRow
             {

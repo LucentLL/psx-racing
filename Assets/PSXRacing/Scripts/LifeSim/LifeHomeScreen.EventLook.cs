@@ -403,9 +403,25 @@ namespace PSXRacing.LifeSim
             y -= ((n + 2) / 3) * 36f;
         }
 
+        /// <summary>The prizes in one row, for a race that shares the width with another.</summary>
+        void EvPrizeRow(EventDef ev, float left, ref float y, float w)
+        {
+            int n = ev.prizes != null ? Mathf.Min(6, ev.prizes.Length) : 0;
+            float cell = n > 0 ? w / n : w;
+            for (int i = 0; i < n; i++)
+            {
+                float x = left + i * cell;
+                EvRound(body, "EvPrize_" + (i + 1), x, y, 26f, 30f, MenuKit.Accent, 5f);
+                EvRound(body, "EvPrizeFace", x + 2f, y - 2f, 22f, 26f, new Color(0.20f, 0.20f, 0.21f, 1f), 3f);
+                EvLine((i + 1).ToString(), 20, x, y, 26f, 30f, MenuKit.Accent, TextAnchor.MiddleCenter, true, null, 0.9f);
+                EvLine(MenuKit.Money(ev.prizes[i]), 24, x + 30f, y, cell - 36f, 30f, Color.white, TextAnchor.MiddleLeft, true, null, 0.82f);
+            }
+            y -= 36f;
+        }
+
         /// <summary>One race: when on a chip, the road on a dark pill with its
         /// mark, the field's rough power, and the prizes as six tiles.</summary>
-        void EvRaceBlock(EventDef ev, int edition, EventEntry entry, int r, float px, ref float y, float pw)
+        void EvRaceBlock(EventDef ev, int edition, EventEntry entry, int r, float px, ref float y, float pw, bool half = false)
         {
             string when = Events.WhenLine(ev, edition, r);
             int venue = Events.VenueOf(ev, r);
@@ -416,11 +432,11 @@ namespace PSXRacing.LifeSim
             string field = hp > 0 ? "~" + hp + " HP" : "FREE";
             float whenW = EvChipW(when) + 4f, hpW = Mathf.Ceil(EvTextW(field, 26, true) * 0.9f) + 8f;
             // On a narrow window the chip sits on its own line above the pill.
-            bool stack = pw - whenW - hpW - 24f < 330f;
+            bool stack = half || pw - whenW - hpW - 24f < 330f;
             if (stack)
             {
                 EvChip(body, when, px, y - 2f, MenuKit.Accent, EvInk, 28f);
-                y -= 36f;
+                y -= half ? 34f : 36f;
             }
             else EvChip(body, when, px, y - 6f, MenuKit.Accent, EvInk, 28f);
             float pillL = stack ? px : px + whenW + 8f, pillW = px + pw - hpW - 12f - pillL;
@@ -433,14 +449,23 @@ namespace PSXRacing.LifeSim
             // How this race stands for a signed-up player (the events' own word), on a chip beside the prizes.
             var (word, ink) = RaceState(ev, edition, entry, r);
             float stateW = word.Length > 0 ? EvChipW(word) + 12f : 0f;
-            if (word.Length > 0) EvChip(body, word, px + pw - stateW + 12f, y - 2f, new Color(0.13f, 0.13f, 0.14f, 1f), ink);
-            EvPrizes(ev, px + 4f, ref y, Mathf.Min(pw - 8f - stateW, 760f));
+            if (half)
+            {
+                // Beside another race: the state on the day's own line, the six prizes in one row.
+                if (word.Length > 0) EvChip(body, word, px + pw - stateW + 12f, y + 48f + 34f - 2f, new Color(0.13f, 0.13f, 0.14f, 1f), ink, 28f);
+                EvPrizeRow(ev, px + 4f, ref y, pw - 8f);
+            }
+            else
+            {
+                if (word.Length > 0) EvChip(body, word, px + pw - stateW + 12f, y - 2f, new Color(0.13f, 0.13f, 0.14f, 1f), ink);
+                EvPrizes(ev, px + 4f, ref y, Mathf.Min(pw - 8f - stateW, 760f));
+            }
             // The start hour, the size of the field and the road, small, under the amounts.
             int hour = Events.HourFor(ev, edition, r);
             string facts = TimeOfDay.At(hour).clock + "  ·  " + (fieldOf.cars != null ? fieldOf.cars.Count + 1 : 0) + " CARS" +
                            (track != null ? "  ·  " + VenueNumbers(track).ToUpperInvariant() : "");
             EvLine(facts, 20, px + 6f, y, pw - 12f, 24f, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, 0.86f);
-            y -= 24f + 12f;
+            y -= half ? 28f : 24f + 12f;
         }
 
         /// <summary>
@@ -450,7 +475,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void EvEventPage(EventDef ev, float px, ref float y, float pw)
         {
-            const float Round = 112f;
+            float Round = CdTight ? 96f : 112f;
             int n = Events.ShownEdition(S, ev);
             var entry = Events.ActiveEntry(S, ev);
             string shut = entry == null ? Events.SignUpRefusal(S, ev) : null;
@@ -500,22 +525,24 @@ namespace PSXRacing.LifeSim
             EvChipFlow(body, chips, px + 14f, y - 7f, pw - 28f, pw - 28f);
             y -= rows * 30f + 10f + 8f;
 
+            // ---- MENUS-1222 (owner 12-22, slide 18): GO TO EVENT / DRIVE THERE when a race of it is on now, else
+            // the next one's day in the same place (LifeHomeScreen.GoNow.cs) ----
+            bool carShown = Events.DueNow(S).Valid && Events.DueNow(S).ev == ev;
+            bool dayShown = EventNowBlock(ev, entry, px, ref y, pw) > 0f;
+
             // ---- where the player stands with it: chips, not sentences ----
             Color youBg = new Color(0.13f, 0.13f, 0.14f, 1f);
             var you = new List<EvChipDef>();
-            if (entry != null)
-            {
-                int nr = Events.NextPending(entry, ev);
-                you.Add(new EvChipDef(nr >= 0 ? "IN YOUR CALENDAR  ·  NEXT " + Events.WhenLine(ev, entry.edition, nr) : "IN YOUR CALENDAR", youBg, MenuKit.Good));
-            }
+            if (entry != null) { if (!dayShown) you.Add(new EvChipDef("IN YOUR CALENDAR", youBg, MenuKit.Good)); }
             else if (shut != null) you.Add(new EvChipDef("SIGN-UP IS SHUT  ·  " + shut.ToUpperInvariant(), youBg, MenuKit.Bad));
             else if (Events.NoEligibleCarLine(S, ev) != null)
                 you.Add(new EvChipDef("NO CAR OF YOURS FITS TODAY  ·  YOU CAN STILL SIGN UP", youBg, MenuKit.Accent));
             var myCar = S.ActiveCar;
             string wrong = Events.CarRefusal(ev, myCar);
-            you.Add(new EvChipDef(myCar == null ? "NO CAR" : "YOUR CAR  ·  " + LifeRules.ShortName(myCar).ToUpperInvariant() + "  ·  " + (wrong == null ? "QUALIFIES" : wrong),
-                youBg, wrong == null ? MenuKit.Good : MenuKit.Bad));
-            if (ev.repNeed > 0)
+            if (!carShown)
+                you.Add(new EvChipDef(myCar == null ? "NO CAR" : "YOUR CAR  ·  " + LifeRules.ShortName(myCar).ToUpperInvariant() + "  ·  " + (wrong == null ? "QUALIFIES" : wrong),
+                    youBg, wrong == null ? MenuKit.Good : MenuKit.Bad));
+            if (ev.repNeed > 0 && entry == null)
             {
                 float rep = Events.RepFor(S, ev);
                 you.Add(new EvChipDef("YOUR REP " + Mathf.FloorToInt(rep) + " OF " + ev.repNeed, youBg, rep >= ev.repNeed ? MenuKit.Good : MenuKit.Bad));
@@ -545,9 +572,23 @@ namespace PSXRacing.LifeSim
                         TextAnchor.MiddleCenter, true, wb.transform, 0.86f);
                 }
             }
-            y -= Mathf.Max(youRows * 30f + 8f, noW == null ? 46f : 0f) + 6f;
+            y -= Mathf.Max(you.Count > 0 ? youRows * 30f + 8f : 0f, noW == null ? 46f : 0f) + (you.Count > 0 || noW == null ? 6f : 0f);
 
-            for (int r = 0; r < ev.races.Length; r++) EvRaceBlock(ev, n, entry, r, px, ref y, pw);
+            // Two races stand side by side where the page is wide enough: the whole event on one screen.
+            if (pw < 1000f)
+            {
+                for (int r = 0; r < ev.races.Length; r++) EvRaceBlock(ev, n, entry, r, px, ref y, pw);
+                return;
+            }
+            const float Between = 26f;
+            float half = (pw - Between) * 0.5f;
+            for (int r = 0; r < ev.races.Length; r += 2)
+            {
+                float yl = y, yr = y;
+                EvRaceBlock(ev, n, entry, r, px, ref yl, half, true);
+                if (r + 1 < ev.races.Length) EvRaceBlock(ev, n, entry, r + 1, px + half + Between, ref yr, half, true);
+                y = Mathf.Min(yl, yr);
+            }
         }
 
         // ---------------- the status bar, and the page ----------------
