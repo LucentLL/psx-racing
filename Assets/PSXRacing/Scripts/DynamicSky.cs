@@ -67,6 +67,12 @@ namespace PSXRacing
             Shader.SetGlobalVector("_PSXSunTrue", sunTrue.normalized);
             Shader.SetGlobalVector("_PSXMoonDir", night ? new Vector4(light.x, light.y, light.z, 1f)
                                                         : new Vector4(0f, -1f, 0f, 0f));
+            // THE REAL MOON (moon-1221): the clouds take its light only while it is up
+            if (MoonSky.On && night)
+            {
+                var m = MoonSky.Last;
+                Shader.SetGlobalVector("_PSXMoonDir", new Vector4(m.shownDir.x, m.shownDir.y, m.shownDir.z, m.altDeg > 0.0 ? 1f : 0f));
+            }
             int w = Mathf.Clamp((int)weather, 0, CoverByWeather.Length - 1);
             var now = Seasons.Now;
             Shader.SetGlobalFloat("_PSXCloudCover", LegacyCover ? CoverByWeather[w] : CoverBySky[Mathf.Clamp((int)now.sky, 0, 3)]);

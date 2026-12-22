@@ -82,6 +82,7 @@ namespace PSXRacing
             if (sh == null || r == null) return;
             var d = new Dial { key = key };
             d.mat = new Material(sh) { name = "Gauge_" + key, hideFlags = HideFlags.HideAndDontSave };
+            CarDots.CabinMark(d.mat);
             d.mat.SetFloat("_FlipU", flipU ? 1f : 0f);
             bool big = key == "tach" || key == "speed";
             d.mat.SetVector("_Needle", big ? new Vector4(0f, 0.84f, 0.17f, 0.024f) : new Vector4(0f, 0.80f, 0.20f, 0.045f));

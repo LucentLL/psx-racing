@@ -34,6 +34,14 @@ namespace PSXRacing
             if (isActiveAndEnabled) WaterBodies.Add(this);
         }
 
+        /// <summary>A flat body from a ready mask, one bit a cell (StageWater: a lake from its outline).</summary>
+        public void SetGrid(float gx, float gz, float cellM, int c, int r, float y, byte[] bits)
+        {
+            WaterBodies.Remove(this);
+            ox = gx; oz = gz; cell = cellM; cols = c; rows = r; baseY = y; mask = bits; dyCm = null; flow = null;
+            if (isActiveAndEnabled) WaterBodies.Add(this);
+        }
+
         public bool Sample(float x, float z, out float y, out Vector2 f)
         {
             y = baseY; f = Vector2.zero;
@@ -50,6 +58,37 @@ namespace PSXRacing
         /// smaller than a cell) holds water, at the triangle's height there; flow from the mesh's uv2 (the water
         /// contract: world x, z m/s) when it has one.</summary>
         public void Build(Mesh mesh, Matrix4x4 toWorld, float cellM)
+        {
+            // (review136) nobody asks for a grid while the water physics is off (LAB "waterphys", OLD by default): in play it
+            // is worked out only then, so a city water tile's stand-up copies no mesh and makes no arrays for it
+            if (Application.isPlaying && !WaterBodies.PhysicsOn)
+            {
+                waitMesh = mesh; waitTo = toWorld; waitCell = cellM;
+                if (!waiting.Contains(this)) waiting.Add(this);
+                return;
+            }
+            BuildNow(mesh, toWorld, cellM);
+        }
+
+        static readonly List<WaterSurface> waiting = new List<WaterSurface>();
+        Mesh waitMesh; Matrix4x4 waitTo; float waitCell;
+
+        /// <summary>(review136) The water physics was switched on: the grids that waited for it.</summary>
+        internal static void BuildWaiting()
+        {
+            var l = waiting.ToArray();
+            waiting.Clear();
+            foreach (var s in l)
+            {
+                if (s == null) continue;
+                var m = s.waitMesh; s.waitMesh = null;
+                if (m != null && m.isReadable) s.BuildNow(m, s.waitTo, s.waitCell);
+            }
+        }
+
+        void OnDestroy() => waiting.Remove(this);
+
+        void BuildNow(Mesh mesh, Matrix4x4 toWorld, float cellM)
         {
             WaterBodies.Remove(this);
             cell = cellM;
