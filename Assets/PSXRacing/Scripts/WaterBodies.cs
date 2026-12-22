@@ -37,6 +37,7 @@ namespace PSXRacing
         const float FloorClearM = 0.16f;  // the sills' height over the contact patch
         const float BodyLengthM = 4.3f, BodyWidthM = 1.75f;
         const float FloatShare = 0.55f;   // a car's shell is not watertight: share of the floor pan's volume that floats
+        const float RollDamp = 3.5f;      // N m s per kg: water round a sunken shell stops its pitching and rolling within half a second
         const float MaxLift = 0.8f;       // never more than this share of the car's weight (it settles, it does not sail)
         const float HashCell = 256f;
 
@@ -122,7 +123,7 @@ namespace PSXRacing
 
         // ---------------------------------------------------------------- the car
         /// <summary>The last step's numbers per car (tools, the self-test, the HUD's tow prompt).</summary>
-        public struct Reading { public float wheelDepth, bodyDepth, dragN, liftN; public Vector2 flow; }
+        public struct Reading { public float wheelDepth, bodyDepth, dragN, liftN, at; public Vector2 flow; }
         static readonly Dictionary<Object, Reading> last = new Dictionary<Object, Reading>();
         public static Reading LastFor(Object car) => car != null && last.TryGetValue(car, out var r) ? r : default;
 
@@ -215,15 +216,19 @@ namespace PSXRacing
                 for (int k = 0; k < 4; k++)
                 {
                     float sx = (k & 1) == 0 ? -0.5f : 0.5f, sz = k < 2 ? 0.5f : -0.5f;
-                    at[k] = floor + t.right * (sx * BodyWidthM * 0.8f) + t.forward * (sz * BodyLengthM * 0.8f);
+                    // (water3-1222) at the middle of the wetted height, where a hull's lift acts, not at the floor under the
+                    // weight: from there it pushed a sunken car over on its roof (110 km/h off the beach: tilt -1.0 and it stayed)
+                    at[k] = floor + t.up * (h * 0.5f) + t.right * (sx * BodyWidthM * 0.8f) + t.forward * (sz * BodyLengthM * 0.8f);
                     share[k] = Mathf.Max(0f, surf - at[k].y);
                     sum += share[k];
                 }
                 if (sum > 1e-4f)
                     for (int k = 0; k < 4; k++) body.AddForceAtPosition(Vector3.up * ((lift + damp) * share[k] / sum), at[k]);
                 liftTotal = lift;
+                body.AddTorque(-body.angularVelocity * (body.mass * RollDamp * Mathf.Clamp01(bodyWet / 0.6f)));
             }
-            last[car] = new Reading { wheelDepth = maxWheel, bodyDepth = bodyWet, dragN = dragTotal, liftN = liftTotal, flow = flow };
+            last[car] = new Reading { wheelDepth = maxWheel, bodyDepth = bodyWet, dragN = dragTotal, liftN = liftTotal, flow = flow, at = Time.fixedTime };
+            if (maxWheel > 0.02f) WaterSplash.EnsureOn(car);
         }
 
         /// <summary>A loose body with no wheels of its own to wade on (a wrecked traffic car, its origin at the road

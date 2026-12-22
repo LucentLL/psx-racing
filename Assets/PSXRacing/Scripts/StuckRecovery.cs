@@ -200,6 +200,11 @@ namespace PSXRacing
         /// out on marsh stays a quarter of a metre clear of this. Half a
         /// metre under the plane, the sills are under water.</summary>
         const float SeaDepthM = 0.5f;
+        /// <summary>(water3-1222, with LAB "waterphys") A race put the car back on the road the instant its middle went half a
+        /// metre under - driven in PC136: 0.2 s after touching the lake, and in a ford 0.3 m deep whose bank it dropped off.
+        /// Now it has to STAY under this long: the driver sees the car go in, a dip in a ford is only a dip.</summary>
+        const float UnderGraceS = 1.1f;
+        float underFor;
         /// <summary>The water plane's height in this scene, or negative
         /// infinity where there is no sea.</summary>
         float seaY = float.NegativeInfinity;
@@ -287,6 +292,7 @@ namespace PSXRacing
             // something the driver did. The latch lets go once a wheel is back
             // on a road (it drove out) and never while the menu is up.
             bool watching = (live || DriveSession.ResultsUp) && car != null;
+            underFor = watching && WaterBodies.PhysicsOn && UnderWater(SeaDepthM) ? underFor + Time.deltaTime : 0f;
             bool gone = watching && LeftTheRoad();
             bool strict = CareerDrive.Strict && transform.position.y >= floorY;
             if (watching && CareerDrive.Strict)
@@ -489,7 +495,7 @@ namespace PSXRacing
         bool LeftTheRoad()
         {
             float y = transform.position.y;
-            if (y < floorY || UnderWater(SeaDepthM)) return true;
+            if (y < floorY || underFor > UnderGraceS || !WaterBodies.PhysicsOn && UnderWater(SeaDepthM)) return true;
             // FREE ROAM (owner, 2026-12-19, slide 5): only a car that is truly LOST - under the world's floor, in the
             // sea, or falling with nothing at all beneath it. Wherever it can stand, it stays: the grass down the bank
             // from Beatties Ford Road to the railway is somewhere to drive, not "fallen below the road".
