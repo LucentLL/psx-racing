@@ -110,7 +110,7 @@ namespace PSXRacing
             return true;
         }
 
-        /// <summary>reachLo / reachHi again, by cells. After the chunk pass (its flags) and the cull's planes.</summary>
+        /// <summary>The reach masks again, by cells (128 kinds: the first two words of each level). After the chunk pass (its flags) and the cull's planes.</summary>
         void ReachFine(Vector3 eye)
         {
             if (reachCell == null) { reachCell = new ReachCell[chunks.Length * ReachCells]; reachBuilt = new bool[chunks.Length]; ReachSpecies(); }
@@ -127,13 +127,13 @@ namespace PSXRacing
             e0 = (e0 + 1f) * (e0 + 1f); e1 = (e1 + 1f) * (e1 + 1f); e2 = (e2 + 1f) * (e2 + 1f);
             s1 = Mathf.Max(0f, s1 - 1f); s2 = Mathf.Max(0f, s2 - 1f); s3 = Mathf.Max(0f, s3 - 1f);
             s1 *= s1; s2 *= s2; s3 *= s3;
-            for (int l = 0; l < L; l++) { reachLo[l] = 0UL; reachHi[l] = 0UL; }
+            System.Array.Clear(reach, 0, reach.Length);
             for (int ci = 0; ci < chunkWorld.Length; ci++)
             {
                 uint f = chunkFlag[ci];
                 if (f != 1u && f != 2u) continue;
                 bool farOnly = f == 2u;     // a far chunk: its canopy's far cards alone
-                if (farOnly && ((chunkMaskLo[ci] & ~reachLo[3]) | (chunkMaskHi[ci] & ~reachHi[3])) == 0UL) continue;
+                if (farOnly && ((chunkMask[ci * MaskW] & ~reach[3 * MaskW]) | (chunkMask[ci * MaskW + 1] & ~reach[3 * MaskW + 1])) == 0UL) continue;
                 if (!reachBuilt[ci]) ReachBuild(ci);
                 int at = ci * ReachCells;
                 for (int k = at; k < at + ReachCells; k++)
@@ -152,13 +152,13 @@ namespace PSXRacing
                         l0 = dn < e0; l1 = dn < e1 && df > s1; l2 = dn < e2 && df > s2; l3 = df > s3;
                     }
                     // nothing here that is not already asked for: no plane test
-                    if (!((l0 && ((a & ~reachLo[0]) | (z & ~reachHi[0])) != 0UL) || (l1 && ((a & ~reachLo[1]) | (z & ~reachHi[1])) != 0UL) ||
-                          (l2 && ((a & ~reachLo[2]) | (z & ~reachHi[2])) != 0UL) || (l3 && ((a & ~reachLo[3]) | (z & ~reachHi[3])) != 0UL))) continue;
+                    if (!((l0 && ((a & ~reach[0]) | (z & ~reach[1])) != 0UL) || (l1 && ((a & ~reach[MaskW]) | (z & ~reach[MaskW + 1])) != 0UL) ||
+                          (l2 && ((a & ~reach[2 * MaskW]) | (z & ~reach[2 * MaskW + 1])) != 0UL) || (l3 && ((a & ~reach[3 * MaskW]) | (z & ~reach[3 * MaskW + 1])) != 0UL))) continue;
                     if (!ReachSeen(c.body0, c.body1)) continue;
-                    if (l0) { reachLo[0] |= a; reachHi[0] |= z; }
-                    if (l1) { reachLo[1] |= a; reachHi[1] |= z; }
-                    if (l2) { reachLo[2] |= a; reachHi[2] |= z; }
-                    if (l3) { reachLo[3] |= a; reachHi[3] |= z; }
+                    if (l0) { reach[0] |= a; reach[1] |= z; }
+                    if (l1) { reach[MaskW] |= a; reach[MaskW + 1] |= z; }
+                    if (l2) { reach[2 * MaskW] |= a; reach[2 * MaskW + 1] |= z; }
+                    if (l3) { reach[3 * MaskW] |= a; reach[3 * MaskW + 1] |= z; }
                 }
             }
         }

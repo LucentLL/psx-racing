@@ -317,6 +317,7 @@ namespace PSXRacing
         {
             instance = this;
             inited = true;
+            if (!pooled) StageGrassArrays(StageGrass.Real);   // (grass 5.6) the forest grass at its real size, before any table is made (LAB "stagegrass")
             // (a copy: the kit's own list - a scene's, the city kit asset's - stays as it was built)
             sameOrigin = new bool[variants.Length];
             MatchCount = 0;

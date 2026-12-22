@@ -834,6 +834,15 @@ namespace PSXRacing
                 env = new[] { "PSX_CITY_REALVERGE" }, members = new[] { "CityMeshTrees.RealVerge" },
                 builtValue = () => PSXRacing.City.CityMeshTrees.RealVergeBuilt ? null : "CARDS (BUILD)",
             });
+            // grass 5.6: the planted medians' ornamental grass (needs REAL GRASS on)
+            Register(new LabRow
+            {
+                id = "mediangrass", group = LabGroup.World, name = "3D GRASS IN THE MEDIANS", when = LabWhen.Now, pcOnly = true,
+                def = () => PSXRacing.City.CityMeshTrees.VergeMediansDefault,
+                look = "The planted medians of the big divided streets (Johnston Road, South Tryon, Albemarle Road). NEW: the grass clumps are Codex's 3D fescue and broomsedge, half a metre to a metre tall. OLD: crossed pictures 1.05 to 1.6 m tall. Needs REAL GRASS on.",
+                env = new[] { "PSX_CITY_REALVERGE_MED" }, members = new[] { "CityMeshTrees.VergeMedians" },
+                builtValue = () => PSXRacing.City.CityMeshTrees.RealVergeBuilt ? null : "CARDS (BUILD)",
+            });
             // grass-1221 ("blades of grass are feet long and inches wide"): the city lawn at real size (CityLawnSet.cs)
             Register(new LabRow
             {
@@ -842,12 +851,21 @@ namespace PSXRacing
                 env = new[] { "PSX_CITY_LAWNHD" }, members = new[] { "CityLawnSet.HD" },
                 builtValue = () => CityLawnSet.Built,
             });
+            // grass 5.6: live on any mountain stage as it is built (StageGrass.cs); the scene-build switch of 12-21 stays for its own test
             Register(new LabRow
             {
-                id = "stagegrass", group = LabGroup.World, name = "REAL-SIZE STAGE GRASS", when = LabWhen.BuiltIn,
-                look = "Built into the mountain stage scenes (OFF by default: PSX_STAGE_GRASSREAL=1 at a scene build = on): the forest grass tufts at 0.2-0.6 m (they were blown up 1.5-2.6x: knee-to-waist high with blades 1-2.4 cm wide), two tufts where one stood; the mown verge at 4 m a repeat (it was 6-9 m).",
-                env = new[] { "PSX_STAGE_GRASSREAL" }, requires = "CityLawnSet.HDDefault",
-                builtValue = () => System.Environment.GetEnvironmentVariable("PSX_STAGE_GRASSREAL") == "1" ? "ON" : "OFF",
+                id = "stagegrass", group = LabGroup.World, name = "REAL-SIZE STAGE GRASS", when = LabWhen.Now, pcOnly = true,
+                def = () => StageGrass.Default,
+                look = "Mountain stages, beside the road, spring and summer above all. NEW: the forest grass stands 0.2 to 0.6 m tall, several tufts where one big one stood, and the mown strip's blades are 5 mm wide. OLD: single tufts up to 1.1 m tall with blades 1 to 2.4 cm wide, on a mown strip whose blades are 12 mm wide and 20 cm long.",
+                env = new[] { "PSX_STAGE_GRASSLIVE" }, members = new[] { "StageGrass.Real" },
+            });
+            Register(new LabRow
+            {
+                id = "lawnlow", group = LabGroup.World, name = "LAWN SEEN FROM LOW DOWN", when = LabWhen.Now, pcOnly = true,
+                def = () => CityLawnSet.LowDefault,
+                look = "Lawns that fall away from the road (Lombardy Circle) and any lawn more than about 6 m away. NEW: seen that low the lawn shows its blades standing, its patches soft. OLD: the dark patches of the lawn's picture drawn out into streaks along the road.",
+                env = new[] { "PSX_LAWN_LOW" }, members = new[] { "CityLawnSet.Low" },
+                builtValue = () => CityLawnSet.Built,
             });
             // city rail (12-04): the mapped railroad track (CityRail.cs)
             Register(new LabRow
