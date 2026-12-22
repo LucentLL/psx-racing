@@ -204,6 +204,45 @@ namespace PSXRacing.EditorTools
             W1221Flush();
         }
 
+        /// <summary>The three coast stages as they are built: what FarGroundCut leaves out of each, and a walker's look at the
+        /// worst slab with and without it.</summary>
+        static void W3Cut()
+        {
+            foreach (var id in new[] { "EmeraldIsle", "AtlanticBeachBridge", "LangstonBridge" })
+            {
+                TrackCatalog.TrackDef def = null;
+                foreach (var d0 in TrackCatalog.Scened) if (d0.id == id) def = d0;
+                if (def == null || !PSXScreenshotTool.Open(def, out var cam, out var car)) { W1221Note(id + ": cannot open"); continue; }
+                var sun = GameObject.Find("Sun")?.GetComponent<Light>();
+                var globals = Object.FindAnyObjectByType<PSXGlobals>();
+                var path = Object.FindAnyObjectByType<TrackPath>();
+                QuietKeepCar();
+                PCLook.On(w1221Log ??= new System.Text.StringBuilder());
+                bool cut = FarGroundCut.Run();
+                W1221Note($"{id} far ground: " + (cut ? FarGroundCut.Report : "NOTHING CUT"));
+                if (!cut) continue;
+                SetHour("NOON", false, sun, globals);
+                foreach (var r in car.GetComponentsInChildren<Renderer>(true)) r.forceRenderingOff = true;
+                // 26 m off to the side that lies lowest and dry, eyes 1.65 m over the ground
+                Vector3 at = FarGroundCut.WorstAt; float top = at.y + 30f, bestY = float.MaxValue; Vector3 from = at + Vector3.back * 26f;
+                for (int k = 0; k < 12; k++)
+                {
+                    Vector3 q = at + Quaternion.Euler(0f, k * 30f, 0f) * Vector3.forward * 26f;
+                    q.y = Ground(q, top);
+                    if (WaterBodies.SurfaceAt(q, out float wy) && q.y < wy) continue;
+                    if (q.y < bestY) { bestY = q.y; from = q; }
+                }
+                from.y = Ground(from, top);
+                var rot = Quaternion.LookRotation(at + Vector3.up * 1.2f - (from + Vector3.up * 1.65f));
+                foreach (var on in new[] { false, true })
+                {
+                    FarGroundCut.On = on;
+                    W3Shot(cam, $"cut_{id}_{(on ? "cut" : "asbuilt")}", from + Vector3.up * 1.65f, rot, 62f, 0f, car, globals, sun, path, def, null, $"a walker 26 m from the highest slab ({FarGroundCut.WorstM:0.0} m over the ground)");
+                }
+            }
+            W1221Flush();
+        }
+
         // ------------------------------------------------------------------ the Rocky Broad
         static void W3River()
         {

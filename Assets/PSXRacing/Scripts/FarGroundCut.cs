@@ -29,6 +29,10 @@ namespace PSXRacing
         /// <summary>The last run in one line (tests, the log).</summary>
         public static string Report = "";
         public static int Dropped;
+        /// <summary>Triangles that hang but have no near ground under a part of them: left where they are.</summary>
+        public static int Kept;
+        /// <summary>The highest any left-out triangle stood over the near ground (m), and the near ground's point under it.</summary>
+        public static float WorstM; public static Vector3 WorstAt;
 
         static readonly List<(MeshRenderer was, GameObject now)> swaps = new List<(MeshRenderer, GameObject)>();
         /// <summary>The cut shown, or the scene as it was built (an A/B in one run; both are at hand, nothing is read again).</summary>
@@ -74,7 +78,7 @@ namespace PSXRacing
                 }
             }
             if (near.Count == 0 || far.Count == 0) return false;
-            Dropped = 0; swaps.Clear(); on = true;
+            Dropped = 0; Kept = 0; WorstM = 0f; swaps.Clear(); on = true;
             Transform root = null;
             int pieces = 0, tris = 0; bool gpu = false;
             var meshes = new Dictionary<Mesh, Raw>();
@@ -120,7 +124,7 @@ namespace PSXRacing
                 swaps.Add((r, go));
                 pieces++;
             }
-            Report = $"{SceneManager.GetActiveScene().name}: {Dropped} of {tris} far triangles stood over the near ground and are left out, {pieces} pieces redrawn, read from the {(gpu ? "graphics card" : "processor's copy")}, {clock.Elapsed.TotalMilliseconds:0} ms";
+            Report = $"{SceneManager.GetActiveScene().name}: {Dropped} of {tris} far triangles stood over the near ground and are left out ({Kept} more kept: no near ground under all of them), up to {WorstM:0.0} m over it, {pieces} pieces redrawn, read from the {(gpu ? "graphics card" : "processor's copy")}, {clock.Elapsed.TotalMilliseconds:0} ms";
             Debug.Log("[FarGroundCut] " + Report);
             return Dropped > 0;
         }
@@ -136,20 +140,30 @@ namespace PSXRacing
             return false;
         }
 
-        /// <summary>Does this triangle stand above the near ground under it anywhere? Asked every 10 m or so.</summary>
+        /// <summary>Does this triangle stand above the near ground under it anywhere, with that ground under all of it (so
+        /// that leaving it out opens nothing)? Asked every 10 m or so.</summary>
         static bool Hangs(Vector3 a, Vector3 b, Vector3 c, Dictionary<(int, int), Collider> near)
         {
             Vector3 mid = (a + b + c) / 3f;
             if (!near.TryGetValue(ChunkAt(mid.x, mid.z), out var ground)) return false;   // its square lies outside the near chunks
             const int n = 6;
+            int asked = 0, got = 0; bool over = false; float worst = 0f; Vector3 worstAt = default;
             for (int i = 0; i <= n; i++)
                 for (int j = 0; j <= n - i; j++)
                 {
                     float u = i / (float)n, v = j / (float)n;
                     Vector3 p = Vector3.Lerp(a * u + b * v + c * (1f - u - v), mid, 0.01f);   // (a hair inside: the chunk's rim has no floor beyond it)
-                    if (ground.Raycast(new Ray(new Vector3(p.x, p.y + 400f, p.z), Vector3.down), out var hit, 900f) && p.y > hit.point.y + OverM) return true;
+                    asked++;
+                    if (!ground.Raycast(new Ray(new Vector3(p.x, p.y + 400f, p.z), Vector3.down), out var hit, 900f)) continue;
+                    got++;
+                    float up = p.y - hit.point.y;
+                    over |= up > OverM;
+                    if (up > worst) { worst = up; worstAt = hit.point; }
                 }
-            return false;
+            if (over && got < asked) Kept++;
+            if (!over || got != asked) return false;
+            if (worst > WorstM) { WorstM = worst; WorstAt = worstAt; }
+            return true;
         }
 
         /// <summary>A mesh's own bytes, from the processor's copy or, in a player (a static batch leaves none), from the card.</summary>

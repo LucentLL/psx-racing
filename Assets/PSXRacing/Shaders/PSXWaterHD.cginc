@@ -269,11 +269,14 @@ float3 HDRapids(float2 q, float w, float spd, float t, float px)
     float on = smoothstep(th - 0.10, th + 0.10, gap);
     float lace = SurfLace(float2((q.x - t * spd * 1.1) * 0.9, q.y * 1.6));
     float seen = saturate(1.0 - px * 0.8);                                     // the lace, while a pixel can show it
-    float fall = exp(-f / lerp(0.8, 2.6, w)) * on * smoothstep(0.0, 0.35 + px * 0.5, f);
+    // (water3-1222) seen in PC136 from the road the foam under a bar was a smooth white slab, a floe: a second, finer net,
+    // and the net bites the slab's own edge
+    float net = lerp(lace, lace * 0.58 + SurfLace(float2((q.x - t * spd * 1.25) * 2.7, q.y * 4.6)) * 0.42, saturate(1.0 - px * 2.2));
+    float fall = exp(-max(f + (0.42 - net) * 2.6 * seen, 0.0) / lerp(0.8, 2.6, w)) * on * smoothstep(0.0, 0.35 + px * 0.5, f + (net - 0.42) * 0.8 * seen);
     float lines = SurfNoise(float2((q.x - t * spd) / 6.5, q.y / 0.55)) * 0.6 + SurfNoise(float2((q.x - t * spd * 0.8) / 2.6, q.y / 0.28 + 9.0)) * 0.4;
     float run = smoothstep(0.66 - 0.20 * w, 0.84 - 0.14 * w, lines) * saturate(w * 1.3);
-    float white = saturate(fall * lerp(0.9, 0.18 + 1.35 * lace, seen) * 1.4);
-    white = max(white, run * lerp(0.45, smoothstep(0.22, 0.6, lace), seen) * 0.7);
+    float white = saturate(fall * lerp(0.62, 0.10 + 1.05 * smoothstep(0.20, 0.66, net), seen) * 1.12);
+    white = max(white, run * lerp(0.34, smoothstep(0.26, 0.64, net), seen) * 0.62);
     float ph = q.x * 1.7 + q.y * 0.35 + SurfNoise(q * 0.35) * 6.0;
     float down = -0.30 * on * exp(-f / 0.8) * w + 0.16 * w * cos(ph) + 0.05 * w * cos(q.x * 3.9 + q.y * 2.1 + t);
     float side = 0.10 * w * sin(ph * 0.8 + 1.3);
