@@ -213,6 +213,8 @@ Shader "PSX/Lit"
         // (grass 12-22, LawnBlades.cs) the lawn's photograph without its dark patches: x on (its share), y the size over which it is evened (m), z how dark a gap between blades may stay, w the soft change of tone over the field
         [HideInInspector] _LawnEven ("Lawn evened", Vector) = (0,0,0,0)
         // x the share of the lawns gone dormant (straw), y fallen leaves (cover), z thin worn turf (share), w clover (share)
+        // rgb the verge grass's colour, w the strip's width (m; 0 = not a shoulder): the grass that creeps in over a mountain road's shoulder
+        [HideInInspector] _LawnFringe ("Grass on the shoulder", Vector) = (0,0,0,0)
         [HideInInspector] _LawnKind ("Lawn: dormant, leaves, worn, clover", Vector) = (0,0,0,0)
         // (fleet 5.6, SnowWindrow.cs) 1 on the ploughed bank alone: the snow on the mesh's own uv (metres over its surface
         // from the road side, metres along) and the grit and spray on its road side
@@ -741,11 +743,13 @@ Shader "PSX/Lit"
                     float3 body = q * tone;
                     float grain = dot(q, 0.3333) - 1.0;   // (a border follows the blades, it is no airbrushed line)
                     float lot = lerp(0.42, -0.42, _LawnKind.x);
-                    lawn = lerp(lawn, float3(0.250, 0.200, 0.112) * body, _LawnKind.x > 0.0 ? smoothstep(lot - 0.07, lot + 0.07, s3 + 0.12 * s1 + 0.04 * grain) * 0.88 : 0.0);
+                    float brk = PSXCheapNoise(wpos.xz / 0.17 + 31.0) - 0.5;   // breaks every border up into tufts
+                    brk *= 1.0 - smoothstep(0.03, 0.12, pm);
+                    lawn = lerp(lawn, float3(0.222, 0.184, 0.114) * body, _LawnKind.x > 0.0 ? smoothstep(lot - 0.05, lot + 0.05, s3 + 0.14 * s1 + 0.10 * s0 + 0.16 * brk + 0.05 * grain) * 0.88 : 0.0);
                     float clo = lerp(0.62, 0.10, _LawnKind.w);
-                    lawn *= lerp(1.0, float3(0.60, 0.84, 0.86), _LawnKind.w > 0.0 ? smoothstep(clo, clo + 0.10, s1 - 0.55 * s3 + 0.35 * s0 + 0.05 * grain) : 0.0);
+                    lawn *= lerp(1.0, float3(0.60, 0.84, 0.86), _LawnKind.w > 0.0 ? smoothstep(clo, clo + 0.10, s1 - 0.55 * s3 + 0.35 * s0 + 0.18 * brk + 0.05 * grain) : 0.0);
                     float wr = lerp(0.66, 0.12, _LawnKind.z);
-                    lawn = lerp(lawn, float3(0.150, 0.112, 0.070) * body, _LawnKind.z > 0.0 ? smoothstep(wr, wr + 0.22, s2 + 0.55 * s1 + 0.30 * s0 - 0.10 * grain) * 0.62 : 0.0);
+                    lawn = lerp(lawn, float3(0.140, 0.112, 0.062) * body, _LawnKind.z > 0.0 ? smoothstep(wr, wr + 0.20, s2 + 0.55 * s1 + 0.55 * s0 + 0.60 * brk - 0.12 * grain) * 0.55 : 0.0);
                     if (_LawnKind.y > 0.0)
                     {
                         // one leaf a cell of 14 cm at the most; farther off than a leaf is two pixels wide, their mean
@@ -755,13 +759,23 @@ Shader "PSX/Lit"
                         lf -= (lh.xy - 0.5) * 0.42;
                         float la = lh.z * 6.2832; float2 ld = float2(lf.x * cos(la) + lf.y * sin(la), lf.y * cos(la) - lf.x * sin(la));
                         float r = length(ld * float2(1.0, 1.7)) / lerp(0.20, 0.30, lh.x);
-                        float3 leafMean = float3(0.235, 0.105, 0.030);
-                        float3 leaf = lerp(float3(0.33, 0.12, 0.020), float3(0.14, 0.070, 0.030), lh.y) * (0.75 + 0.5 * lh.x);
+                        float3 leafMean = float3(0.200, 0.092, 0.029);
+                        float3 leaf = lerp(float3(0.27, 0.115, 0.026), float3(0.13, 0.070, 0.032), lh.y) * (0.75 + 0.5 * lh.x);
                         float far1 = smoothstep(0.018, 0.045, pm);
                         lawn = lerp(lawn, lerp(leaf, leafMean, far1), lerp((lh.w < some * 1.6 ? 1.0 : 0.0) * (1.0 - smoothstep(0.80, 1.0, r)), some * 0.19, far1));
                     }
                 }
                 return lawn;
+            }
+            // (grass 12-22) THE GRASS THAT CREEPS IN OVER THE SHOULDER: a mountain road's gravel strip ends in a ruler line against the mown
+            // verge; here the verge comes in over it by 5 to 60 cm, in tufts. d = m from the strip's outer edge. PSX/LawnField has the same
+            // lines (PSXFringe): the blades stand where the picture is green.
+            float4 _LawnFringe;
+            float PSXFringe(float2 p, float d)
+            {
+                float reach = lerp(0.02, 0.66, PSXCheapNoise(p / 3.1 + 17.0));
+                float n = 0.6 * PSXCheapNoise(p / 0.42 + 5.0) + 0.4 * PSXCheapNoise(p / 0.13 + 9.0);
+                return smoothstep(-0.09, 0.09, reach - d + (n - 0.5) * 0.42);
             }
             // (snow 12-21) SnowHD's relief in flat light (PSX_HD) and its broad drifts (every tier)
             #define SNOW_CAVITY  3.0
@@ -3098,6 +3112,14 @@ Shader "PSX/Lit"
                 {
                     float2 lawnUV = i.uvw.xy / i.uvw.z;
                     tex.rgb = PSXLawnEven(i.wpos, lawnUV, ddx(lawnUV), ddy(lawnUV));
+                }
+                [branch] if (_LawnFringe.w > 0.0)
+                {
+                    float fv = i.uvw.y / i.uvw.z;
+                    float fw = PSXFringe(i.wpos.xz, (1.0 - fv) * _LawnFringe.w);
+                    float fg = PSXCheapNoise(i.wpos.xz * float2(61.0, 47.0)) * 0.7 + PSXCheapNoise(i.wpos.xz * 23.0) * 0.6 + 0.35;   // blades and tufts
+                    float fp = length(i.wpos - _WorldSpaceCameraPos) * 2.0 / max(abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y, 1.0);
+                    tex.rgb = lerp(tex.rgb, _LawnFringe.rgb * lerp(fg, 1.0, smoothstep(0.004, 0.02, fp)), fw * 0.92);
                 }
                 // (grass 5.6) the lawn seen from low down, over both layers (nothing left for it to do on an evened lawn)
                 [branch] if (_LawnGraze.x > 0.0 && _LawnEven.x <= 0.0)

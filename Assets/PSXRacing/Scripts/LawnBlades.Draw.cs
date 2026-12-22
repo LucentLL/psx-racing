@@ -75,9 +75,12 @@ namespace PSXRacing
         /// <summary>The window's half side as the caller must gather ground for it (m).</summary>
         public const float Half = Window * 0.5f;
 
-        readonly List<(Renderer r, int sub, bool lawn)> parts = new List<(Renderer, int, bool)>();
+        readonly List<(Renderer r, int sub, int kind)> parts = new List<(Renderer, int, int)>();
         public void Begin() => parts.Clear();
-        public void Add(Renderer r, int submesh, bool lawn) => parts.Add((r, submesh, lawn));
+        public void Add(Renderer r, int submesh, bool lawn) => parts.Add((r, submesh, lawn ? 0 : 1));
+        /// <summary>A gravel shoulder the verge creeps in over (its uv.y runs 0 at the tarmac to 1 at the grass, <paramref name="width"/> m).</summary>
+        public void AddShoulder(Renderer r, int submesh, float width) { parts.Add((r, submesh, 3)); fieldMat.SetVector(IdFringe, new Vector4(0f, 0f, 0f, width)); }
+        static readonly int IdFringe = Shader.PropertyToID("_LawnFringe");
 
         /// <summary>The ground given since <see cref="Begin"/> drawn from above round this eye.</summary>
         public void MakeField(Vector3 eye)
@@ -95,7 +98,7 @@ namespace PSXRacing
             cb.ClearRenderTarget(true, true, Color.clear);
             fieldMat.SetVector(IdField, fieldAt); fieldMat.SetVector(IdBase, fieldBase);
             int n = 0;
-            foreach (var (r, sub, lawn) in parts) { if (r == null) continue; cb.DrawRenderer(r, fieldMat, sub, lawn ? 0 : 1); if (lawn) n++; }
+            foreach (var (r, sub, kind) in parts) { if (r == null) continue; cb.DrawRenderer(r, fieldMat, sub, kind); if (kind != 1) n++; }
             LawnParts = n; OtherParts = parts.Count - n;
             // which cells have any lawn: the answer comes a few frames later, until then every cell is drawn
             if (any == null) any = new RenderTexture(CellsAcross, CellsAcross, 0, RenderTextureFormat.R8, RenderTextureReadWrite.Linear) { name = "LawnCells", filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave };

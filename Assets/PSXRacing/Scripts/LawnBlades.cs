@@ -48,7 +48,7 @@ namespace PSXRacing
         public static Vector4 Even { get => even; set { even = value; PushGround(); } }
         public static float EvenShare { get => even.x; set { even.x = value; PushGround(); } }
         public static float EvenTone { get => even.w; set { even.w = value; PushGround(); } }
-        static void PushGround() { CityLawnSet.PushEven(); StageGrass.PushVerge(); }
+        static void PushGround() { CityLawnSet.PushEven(); StageGrass.PushVerge(); PushFringe(); }
 
         /// <summary>What a lawn has on it in its dress: PSX/Lit _LawnKind (x the share of the lawns gone dormant, y fallen leaves, z thin worn turf,
         /// w clover). Charlotte's warm-season lawns turn straw with the first frosts (November) and stay so into March, lot by lot, the
@@ -95,8 +95,8 @@ namespace PSXRacing
 
         void OnEnable() => SceneManager.sceneLoaded += Loaded;
         void OnDisable() { SceneManager.sceneLoaded -= Loaded; draw?.Dispose(); draw = null; }
-        void OnDestroy() { if (instance == this) instance = null; }
-        void Loaded(Scene s, LoadSceneMode m) { stage = null; tiles.Clear(); nextField = 0f; if (on) CityLawnSet.PushEven(); }   // (another day, another dress)
+        void OnDestroy() { if (instance == this) instance = null; bool w = on; on = false; PushFringe(); on = w; }   // (the editor: a play session leaves no asset changed)
+        void Loaded(Scene s, LoadSceneMode m) { stage = null; tiles.Clear(); nextField = 0f; shoulders.Clear(); if (on) CityLawnSet.PushEven(); }   // (another day, another dress)
 
         void LateUpdate()
         {
@@ -193,15 +193,33 @@ namespace PSXRacing
             if (stage == null)
             {
                 stage = new List<(MeshRenderer, Bounds)>();
+                shoulders.Clear();
                 foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
                 {
                     if (!r.enabled || r.shadowCastingMode == ShadowCastingMode.ShadowsOnly) continue;
+                    if (lawn.Count > 0 && Shoulder(r)) { shoulders.Add(r); continue; }
                     bool ground = r.gameObject.layer == CityWorld.RoadLayer || GroundName(r.name) || (r.transform.parent != null && GroundName(r.transform.parent.name));
                     if (!ground) { r.GetSharedMaterials(mats); foreach (var m in mats) if (m != null && lawn.Contains(m)) { ground = true; break; } }
                     if (ground && r.GetComponentInParent<Rigidbody>() == null) stage.Add((r, r.bounds));
                 }
+                PushFringe();
             }
             foreach (var (r, b) in stage) if (r != null && InWindow(b, eye)) AddParts(r, lawn);
+            foreach (var r in shoulders) if (r != null && Creeps && InWindow(r.bounds, eye)) draw.AddShoulder(r, 0, ShoulderM);
+        }
+
+        // ---- the mountain road's gravel shoulder: the verge creeps in over it (PSX/Lit _LawnFringe) ----
+        /// <summary>The builder's KerbL and KerbR: a flat strip 0.9 m wide between the tarmac and the mown verge, gravel on a mountain stage.</summary>
+        const float ShoulderM = 0.9f;
+        static readonly List<MeshRenderer> shoulders = new List<MeshRenderer>();
+        static readonly int IdFringe = Shader.PropertyToID("_LawnFringe");
+        static bool Creeps => SeasonDress.AppliedDress != (int)Season.Winter && SeasonDress.AppliedDress != Seasons.DressSnow;
+        static bool Shoulder(MeshRenderer r) => (r.name == "KerbL" || r.name == "KerbR") && r.sharedMaterial != null && r.sharedMaterial.name.EndsWith("_Kerb", System.StringComparison.Ordinal);
+        static void PushFringe()
+        {
+            // (the mean of the verge's photograph; fall's verge is half straw)
+            var green = SeasonDress.AppliedDress == (int)Season.Fall ? new Vector4(0.118f, 0.104f, 0.046f, ShoulderM) : new Vector4(0.085f, 0.108f, 0.036f, ShoulderM);
+            foreach (var r in shoulders) if (r != null && r.sharedMaterial != null) r.sharedMaterial.SetVector(IdFringe, on && Creeps ? green : Vector4.zero);
         }
         static bool GroundName(string n) => n == "Ground" || n == "Road" || n == "RoadEdge" || n == "SideRoads";
     }

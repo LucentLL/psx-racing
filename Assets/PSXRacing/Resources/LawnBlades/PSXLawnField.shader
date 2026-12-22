@@ -67,5 +67,37 @@ Shader "Hidden/PSX/LawnField"
             }
             ENDCG
         }
+        // 3: a mountain road's gravel shoulder: lawn where the verge has crept in over it (PSX/Lit _LawnFringe: the same lines)
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vertUV
+            #pragma fragment frag
+            float4 _LawnFringe;
+            struct v3f { float4 pos : SV_POSITION; float h : TEXCOORD0; float3 q : TEXCOORD1; };
+            v3f vertUV(float4 vertex : POSITION, float2 uv : TEXCOORD0)
+            {
+                v2f a = vert(vertex);
+                v3f o; o.pos = a.pos; o.h = a.h;
+                o.q = float3(mul(unity_ObjectToWorld, float4(vertex.xyz, 1.0)).xz, uv.y);
+                return o;
+            }
+            float PSXCheapNoise(float2 p)
+            {
+                float2 i0 = floor(p), f = p - i0;
+                f = f * f * (3.0 - 2.0 * f);
+                float4 hx = float4(i0.x, i0.x + 1.0, i0.x, i0.x + 1.0), hy = float4(i0.y, i0.y, i0.y + 1.0, i0.y + 1.0);
+                float4 h4 = frac(frac(hx * 0.1031 + hy * 0.11369) * (hx * 0.13787 + hy * 0.09113 + 33.33) * 19.19);
+                return lerp(lerp(h4.x, h4.y, f.x), lerp(h4.z, h4.w, f.x), f.y);
+            }
+            float PSXFringe(float2 p, float d)
+            {
+                float reach = lerp(0.02, 0.66, PSXCheapNoise(p / 3.1 + 17.0));
+                float n = 0.6 * PSXCheapNoise(p / 0.42 + 5.0) + 0.4 * PSXCheapNoise(p / 0.13 + 9.0);
+                return smoothstep(-0.09, 0.09, reach - d + (n - 0.5) * 0.42);
+            }
+            float2 frag(v3f i) : SV_Target { return float2(i.h, PSXFringe(i.q.xy, (1.0 - i.q.z) * _LawnFringe.w) > 0.5 ? 1.0 : 0.0); }
+            ENDCG
+        }
     }
 }
