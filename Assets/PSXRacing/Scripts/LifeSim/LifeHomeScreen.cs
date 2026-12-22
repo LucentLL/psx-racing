@@ -7733,52 +7733,6 @@ namespace PSXRacing.LifeSim
             y -= 10f;
         }
 
-        void BuildEat()
-        {
-            float y = -14f;
-            PageHeader(ref y, "EAT");
-            MenuKit.Label(body, "FOOD STOCK: " + S.foodStock + " meals" +
-                (S.ateToday ? "   ·   eaten today: yes" : "   ·   NOT EATEN TODAY"),
-                18, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                S.ateToday ? MenuKit.Good : MenuKit.Bad, 620f);
-            y -= 52f;
-
-            bool canEat = S.foodStock > 0 && !S.ateToday;
-            MenuKit.Button(body, S.ateToday ? "ALREADY ATE TODAY" : "EAT A MEAL",
-                new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(420f, 56f),
-                canEat ? (UnityEngine.Events.UnityAction)(() =>
-                {
-                    Toast(LifeRules.EatMeal(S, S.lastMealTier == "" ? "regular" : S.lastMealTier));
-                    LifeSimManager.Save(); Rebuild();
-                }) : null, 18, canEat ? (Color?)null : MenuKit.BtnBgDisabled);
-            y -= 84f;
-
-            MenuKit.Label(body, "BUY GROCERIES", 15, new Vector2(0.5f, 1f),
-                new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Dim, 400f);
-            y -= 30f;
-            MenuKit.Para(body, "Also sold out in the world: the " + PSXRacing.OnFoot.StationBrand.Name + " at the pumps, " +
-                "STACK BURGER drive-thrus and SLICE HOUSE pizzerias around Charlotte " +
-                "and Emerald Isle.", MenuKit.Tiny, new Vector2(0.5f, 1f),
-                new Vector2(ColL, y), out float soldH, TextAnchor.UpperLeft, MenuKit.Dim, ColW);
-            y -= soldH + 8f;
-            foreach (var g in LifeRules.Groceries)
-            {
-                var captured = g;
-                bool afford = S.money >= g.cost;
-                MenuKit.Button(body,
-                    g.tier.ToUpper() + "  $" + g.cost + " → " + g.meals + " meals",
-                    new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(420f, 50f),
-                    afford ? (UnityEngine.Events.UnityAction)(() =>
-                    {
-                        S.money -= captured.cost;
-                        S.foodStock += captured.meals;
-                        S.lastMealTier = captured.tier;
-                        LifeSimManager.Save(); Rebuild();
-                    }) : null, 17, afford ? (Color?)null : MenuKit.BtnBgDisabled);
-                y -= 62f;
-            }
-        }
-
         // =================== the ladder (L4) ===================
         /// <summary>Cached so the taunt does not reroll on every Rebuild — a
         /// rival whose line changes each time you glance at the board reads as
@@ -8475,80 +8429,6 @@ namespace PSXRacing.LifeSim
                 gone ? MenuKit.Accent : known > 0 ? MenuKit.Bad : MenuKit.Dim,
                 gone ? 320f : 220f, height: 20f);
             y -= rowH + 6f;
-        }
-
-        /// <summary>
-        /// WHICH CAR — the only question the house asks about a drive.
-        ///
-        /// Everything that used to be declared here (clocking on, heading for
-        /// the meet, picking Charlotte over the town) is asked at the zone line
-        /// instead, where the player is in the car and can see the road. What
-        /// is left is the one thing the line genuinely cannot ask, because by
-        /// then it has already been answered by whatever is parked under them.
-        ///
-        /// The page draws every owned car, not just the drivable ones: "your
-        /// other car is at the paint shop until Thursday" is the answer to
-        /// "where is my car", and a list that silently omitted it would not be.
-        /// </summary>
-        void BuildDrive()
-        {
-            float y = -14f;
-            PageHeader(ref y, "DRIVE");
-            float vw = Mathf.Min(ColW, 760f);
-            float vx = -vw * 0.5f;
-
-            MenuKit.FitOneLine(MenuKit.Label(body, DriveLine(), 16, new Vector2(0.5f, 1f), new Vector2(vx, y),
-                TextAnchor.MiddleLeft, DriveLineInk(), vw, height: 24f, bold: true), vw);
-            y -= 26f;
-            MenuKit.Label(body,
-                "Take one down to the end of the street. The line there asks where you are going.",
-                MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(vx, y), TextAnchor.MiddleLeft,
-                MenuKit.Dim, vw, height: 22f);
-            y -= 28f;
-
-            MenuKit.Rect(body, "Rule", new Vector2(0.5f, 1f), new Vector2(0f, 1f),
-                new Vector2(vx, y), new Vector2(vw, 2f), MenuKit.Line);
-            y -= 8f;
-
-            int here = 0;
-            foreach (var c in S.cars) if (CarWhere.Available(S, c)) here++;
-            MenuKit.Label(body, "PICK A CAR  ·  " + here + " OF " + S.cars.Count + " AT HOME",
-                MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(vx, y), TextAnchor.MiddleLeft,
-                MenuKit.Dim, vw, height: 22f);
-            y -= 24f;
-
-            foreach (var owned in S.cars)
-            {
-                var captured = owned;
-                bool driving = owned.id == S.activeCar;
-                // DRY IS A REFUSAL HERE, not at the line. The line's own rows
-                // all want fuel too, so a car let out on fumes would drive
-                // ninety seconds to a screen with every door shut on it and no
-                // way back but the pause menu.
-                bool dry = owned.fuel <= DriveFuelPct;
-                // A blown engine is a refusal at the same door and for the same
-                // reason the dry tank is one: the line at the end of the street
-                // has no answer for a car that cannot get there.
-                bool blown = owned.engineBlown;
-                bool can = CarWhere.Available(S, owned) && !dry && !blown && !owned.noWheels;
-                CarPickRow(ref y, vx, vw, owned, driving,
-                    blown ? "ENGINE IS GONE" : owned.noWheels ? "NO WHEELS ON IT"
-                    : dry ? "TANK IS DRY" : driving ? "drive it" : "take it and go",
-                    can ? (UnityEngine.Events.UnityAction)(() =>
-                    {
-                        S.activeCar = captured.id;
-                        LifeSimManager.Save();
-                        StartTown();
-                    }) : null);
-            }
-
-            if (S.cars.Count == 0)
-            {
-                MenuKit.Label(body, "No cars. The classifieds are in the paper.", MenuKit.Tiny,
-                    new Vector2(0.5f, 1f), new Vector2(vx, y), TextAnchor.MiddleLeft, MenuKit.Dim,
-                    vw, height: 24f);
-                y -= 28f;
-            }
         }
 
         /// <summary>Title on the left, BACK on the right, for the pages that
