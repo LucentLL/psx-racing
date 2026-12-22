@@ -13,6 +13,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Dest,
     [string]$Zip = "C:\Users\mcgee\OneDrive\Documents\Game Development\PSX Assets\PSX Racing\Carolina_Fidelity_R3.zip",
+    [string]$Zip2 = "C:\Users\mcgee\OneDrive\Documents\Game Development\PSX Assets\PSX Racing\Carolina_Residential_R4.zip",
     [string]$Stage = "C:\Users\mcgee\PSXWork\dd\kits\mtnkit",
     [switch]$Sandbox, [switch]$Force
 )
@@ -20,10 +21,10 @@ $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 $Dest = $Dest.TrimEnd("\")
 if (-not (Test-Path "$Dest\Assets\PSXRacing")) { Write-Host "MTNKIT FAILED no Unity project at $Dest"; exit 1 }
-$stampFile = "$Stage\stage.txt"; $want = "mtnkit-5"
+$stampFile = "$Stage\stage.txt"; $want = "mtnkit-6"
 if ($Force -or -not (Test-Path $stampFile) -or (Get-Content $stampFile -Raw).Trim() -ne $want) {
     if (-not (Test-Path $Zip)) { Write-Host "MTNKIT FAILED no delivery at $Zip"; exit 1 }
-    New-Item -ItemType Directory -Force "$Stage\glb", "$Stage\hd", "$Stage\classic", "$Stage\night" | Out-Null
+    New-Item -ItemType Directory -Force "$Stage\glb", "$Stage\glb2", "$Stage\hd", "$Stage\classic", "$Stage\night" | Out-Null
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $z = [IO.Compression.ZipFile]::OpenRead($Zip)
     try {
@@ -32,7 +33,17 @@ if ($Force -or -not (Test-Path $stampFile) -or (Get-Content $stampFile -Raw).Tri
             elseif ($e.FullName -match "^HD/Mountain/([^/]+\.png)$") { [IO.Compression.ZipFileExtensions]::ExtractToFile($e, "$Stage\hd\$($Matches[1])", $true) }
         }
     } finally { $z.Dispose() }
-    & node "$repo\tools\roads\mtn_kit_extract.mjs" "$Stage\glb" $Stage | Write-Host
+    # R4 (2026-12-21): the frame farmhouse, and better sheets for the town's own five surfaces (t2_*). Without that zip the kit is complete without it.
+    if (Test-Path $Zip2) {
+        $z = [IO.Compression.ZipFile]::OpenRead($Zip2)
+        try {
+            foreach ($e in $z.Entries) {
+                if ($e.FullName -match "/Models/Mountain/(mtn_cabin_kit_farmhouse\.glb)$") { [IO.Compression.ZipFileExtensions]::ExtractToFile($e, "$Stage\glb2\$($Matches[1])", $true) }
+                elseif ($e.FullName -match "R4/HD/Mountain/([^/]+\.png)$") { [IO.Compression.ZipFileExtensions]::ExtractToFile($e, "$Stage\hd\$($Matches[1])", $true) }
+            }
+        } finally { $z.Dispose() }
+    } else { Write-Host "MTNKIT note: no $Zip2 (the farmhouse and the R4 sheets are left out)" }
+    & node "$repo\tools\roads\mtn_kit_extract.mjs" "$Stage\glb" $Stage "$Stage\glb2" | Write-Host
     if ($LASTEXITCODE -ne 0) { Write-Host "MTNKIT FAILED the extraction"; exit 1 }
     Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @"
 using System; using System.Drawing; using System.Drawing.Imaging; using System.Runtime.InteropServices;

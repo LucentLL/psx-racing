@@ -52,6 +52,8 @@ namespace PSXRacing.EditorTools
 
         static readonly string[] MkNames = { "batcave_church", "lure_inn", "mtn_cabin_kit_aframe", "mtn_cabin_kit_board", "mtn_cabin_kit_logs", "mtn_cabin_kit_ranch",
                                              "mtn_shopfront_kit_balcony_8", "mtn_shopfront_kit_cornice_10", "mtn_shopfront_kit_gable_6", "mtn_shopfront_kit_log_8" };
+        /// <summary>The two-storey frame farmhouse with its porch round two sides (delivery R4); the town does without it when it is not staged.</summary>
+        const string MkFarm = "mtn_cabin_kit_farmhouse";
 
         /// <summary>The kit is staged and wanted: TOWN 3 on, the PC's scene pass (PSX_PC_CONTENT=1, as the mesh trees) or PSX_TOWNKIT=1, and
         /// not PSX_TOWNKIT=0. The phone's scenes keep the generated buildings.</summary>
@@ -75,6 +77,7 @@ namespace PSXRacing.EditorTools
             mkMats = new Dictionary<string, MkMatRec>(); foreach (var r in recs.mats) mkMats[r.name] = r;
             var all = new Dictionary<string, MkModel>();
             foreach (var n in MkNames) all[n] = MkRead(Path.Combine(geo, n + ".mkb"), n);
+            if (File.Exists(Path.Combine(geo, MkFarm + ".mkb"))) all[MkFarm] = MkRead(Path.Combine(geo, MkFarm + ".mkb"), MkFarm);
             mkModels = all;
             Log($"TOWN 3: the owner's building kit is in ({all.Count} models, {mkMats.Count} materials).");
             return true;
@@ -110,6 +113,21 @@ namespace PSXRacing.EditorTools
                 m.sec[sec] = l;
             }
             if (name.StartsWith("mtn_shopfront")) MkSplitFront(m);
+            // (the farmhouse's own four steps end 0.7 m under its porch: on a slope they hung in the air - the builder's own go down to the ground)
+            if (name == MkFarm)
+                foreach (var l in m.sec.Values)
+                    for (int k = 0; k < l.Count; k++)
+                    {
+                        if (l[k].mat == "COLLISION") continue;
+                        var pr = l[k]; var keep = new List<int>();
+                        for (int t = 0; t + 2 < pr.idx.Length; t += 3)
+                        {
+                            Vector3 a = pr.p[pr.idx[t]], c = pr.p[pr.idx[t + 1]], d = pr.p[pr.idx[t + 2]];
+                            if (Mathf.Max(a.z, Mathf.Max(c.z, d.z)) > 8.42f && Mathf.Min(a.z, Mathf.Min(c.z, d.z)) > 8.2f && Mathf.Max(a.y, Mathf.Max(c.y, d.y)) < 1.9f) continue;
+                            keep.Add(pr.idx[t]); keep.Add(pr.idx[t + 1]); keep.Add(pr.idx[t + 2]);
+                        }
+                        if (keep.Count < pr.idx.Length) l[k] = MkPick(pr, keep, pr.mat);
+                    }
             return m;
         }
 
@@ -694,6 +712,8 @@ namespace PSXRacing.EditorTools
                 W0 = name == "mtn_cabin_kit_logs" ? 6f : 8f; D0 = name == "mtn_cabin_kit_logs" ? 8f : 10f;
             }
             else { name = r == 0 && A < 140f ? "mtn_cabin_kit_board" : "mtn_cabin_kit_ranch"; W0 = name == "mtn_cabin_kit_board" ? 8f : 10f; D0 = name == "mtn_cabin_kit_board" ? 10f : 12f; }
+            // a big footprint: every other one the frame farmhouse, porch round its front and one side (its box with the porch: 12.3 by 14.3 m)
+            bool farm = A >= 128f && (h / 29) % 2 == 0 && mkModels.ContainsKey(MkFarm); if (farm) { name = MkFarm; W0 = 12.3f; D0 = 14.3f; }
             float lim = 1.18f, sx = Mathf.Clamp(F / W0, 1f / lim, lim), sz = Mathf.Clamp(D / D0, 1f / lim, lim);
             Vector3 rt = Vector3.Cross(Vector3.up, fwd);
             float hx = W0 * 0.5f * sx, hz = D0 * 0.5f * sz;
@@ -703,9 +723,11 @@ namespace PSXRacing.EditorTools
             { Vector3 p = mid + rt * u + fwd * w; if (StageCorridor(p.x, p.z, halfW + 1.6f, out _)) return false; }
             float floorY = hi + 0.12f;
             var m = mkModels[name];
-            var M = Matrix4x4.TRS(new Vector3(mid.x, floorY, mid.z), Quaternion.LookRotation(fwd, Vector3.up), new Vector3(sx, 1f, sz));
+            Vector3 at = farm ? mid + rt * (1.15f * sx) - fwd * (1.15f * sz) : mid;   // the farmhouse's origin is the middle of its walls, not of its porch
+            var M = Matrix4x4.TRS(new Vector3(at.x, floorY, at.z), Quaternion.LookRotation(fwd, Vector3.up), new Vector3(sx, 1f, sz));
             string lapT = MkLapT[(h / 17) % MkLapT.Length], roofT = MkRoofT[(h / 23) % MkRoofT.Length], slateT = (h / 23) % 3 == 0 ? "sbrown" : null;
             string pineT = new[] { null, "silver", "barn", "dark", "green" }[(h / 17) % 5], logT = new[] { null, "dark", "silver" }[(h / 17) % 3];
+            if (farm) lapT = new[] { "white", "white", "cream", "white", "yellow", "white", "sage" }[(h / 17) % 7];
             string Mat(string k)
             {
                 switch (k)
@@ -731,7 +753,9 @@ namespace PSXRacing.EditorTools
                 MkSkirtRing(buf, new[] { mid + rt * hx + fwd * hz, mid - rt * hx + fwd * hz, mid - rt * hx - fwd * hz, mid + rt * hx - fwd * hz }, floorY - 0.78f, lo - 0.4f);
             }
             Vector3 front = Vector3.Lerp(c0, c1, 0.5f); front.y = floorY;
-            MkSteps(buf, front, rt, fwd, floorY, 1.5f, halfW, "mkm:Deck", "mkm:Wood");
+            if (farm) MkSteps(buf, front + rt * (1.15f * sx) + Vector3.up * 0.68f, rt, fwd, floorY + 0.68f, 1.9f, halfW, "mkm:Deck", "mkm:Pearl");
+            else MkSteps(buf, front, rt, fwd, floorY, 1.5f, halfW, "mkm:Deck", "mkm:Wood");
+            if (farm) Log($"  farmhouse at st {b.st:0}, {b.dist:0} m off on side {b.side}, floor {floorY + 0.68f:0.0}, ground {lo:0.0}-{hi:0.0}");
             MkCount(name); mkCabins++;
             return true;
         }
