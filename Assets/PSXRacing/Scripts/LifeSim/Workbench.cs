@@ -446,7 +446,7 @@ namespace PSXRacing.LifeSim
         /// left of the above, and less when the job was a long shot anyway (he knows it was),
         /// so that "you think that got it" is right more often than not at every skill.</summary>
         public static float SureWhenWrong(float skill, int need) =>
-            (1f - SureWhenRight(skill)) * Mathf.Min(1f, need / 50f);
+            (1f - SureWhenRight(skill)) * Mathf.Min(1f, need / 70f);
 
         /// <summary>1 = he thinks that got it, 2 = he is not sure. Usually right.</summary>
         static int Judge(float skill, int need, bool right, CarFault f)
