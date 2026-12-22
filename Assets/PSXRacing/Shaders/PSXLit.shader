@@ -3892,10 +3892,10 @@ Shader "PSX/Lit"
                     // THE SURF ON THE SAND (PSXSurf.cginc): each wave the strip brings in runs up as a thin sheet,
                     // drains, and leaves the sand a mirror that dulls in seconds; above it the band the tide left damp.
                     float upM = (i.wpos.y - _ShoreY) / SURF_SAND, al = i.wpos.x;
-                    float3 run = SurfSwash(max(upM, 0.0), al, _Time.y);
+                    float2 run = SurfSwash(max(upM, 0.0), al, _Time.y);
                     float shown = upM > -0.6 ? 1.0 : 0.0;                    // (the bed under the sea is only sand)
                     float over = step(upM, run.x);
-                    float film = upM < 0.0 ? 1.0 : exp(-run.z / 3.2);        // (under the sea: always wet, never pulsing with the waves)
+                    float film = upM < 0.0 ? 1.0 : run.y;                    // (under the sea: always wet, never pulsing with the waves)
                     float tide = 17.0 + 3.0 * sin(al * 0.05) + 2.0 * PSXLitNoise(i.wpos.xz * 0.35);
                     float damp = 1.0 - smoothstep(tide - 5.0, tide + 1.0, upM);
                     tex.rgb *= 1.0 - max(SURF_WET_DARK * film, SURF_DAMP_DARK * damp);

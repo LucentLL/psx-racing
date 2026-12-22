@@ -12,7 +12,7 @@
 #ifndef PSX_SURF_INCLUDED
 #define PSX_SURF_INCLUDED
 
-#define SURF_FLAG      4096.0    // the strip's vertices carry off + this in TEXCOORD2.x; every other mesh reads 0 there
+#define SURF_NOT       -4096.0   // "off" on a mesh that is not the strip
 #define SURF_T         8.5       // seconds from wave to wave
 #define SURF_ACC       0.334     // g x the bed's slope (9.81 x 0.034)
 #define SURF_H_M       0.95      // the tallest wave at the break
@@ -22,6 +22,11 @@
 #define SURF_OUT_B     112.0
 #define SURF_RUN_M     10.0      // how far up the sand a middling wave runs
 #define SURF_SAND      0.048     // the foreshore's slope (the builder's ShoreSlopeUp)
+
+// The strip's vertices, TEXCOORD2: off, 1, the way out (x, z). Every other mesh reads 0 there. Small numbers on purpose: a
+// player build squeezes this channel to half precision (ProjectSettings, VertexChannelCompressionMask 4054), where a
+// world coordinate would step by metres. "along" is therefore the vertex's own world x, as the sand's side has it.
+float4 SurfVertex(float4 v, float worldX) { return v.y > 0.5 ? float4(v.x, worldX, v.zw) : float4(SURF_NOT, 0.0, 0.0, 0.0); }
 
 float SurfHash(float2 p)
 {
@@ -123,7 +128,7 @@ float2 SurfFoam(float off, float along, float2 p, float t, float px)
     float whole1 = 1.0 - smoothstep(at1 - 6.0, at1 + 4.0, off);
     float toe = 1.0 - smoothstep(0.55, 1.15 + px, ahead + (lace - 0.4) * 0.7);
     white = max(white, whole1 * toe);
-    white *= 1.0 - smoothstep(SURF_OUT_A, SURF_OUT_B, off);
+    white *= (1.0 - smoothstep(SURF_OUT_A, SURF_OUT_B, off)) * smoothstep(0.3, 3.0, off);   // (at the sand the sheet's own edge takes over: no thread of white along the still waterline)
     float face = smoothstep(1.0 - front, 1.0 - front * 0.3, a) * (1.0 - whole1) * saturate(SurfTall(off) * 1.6);
     return float2(saturate(white), face);
 }
@@ -132,27 +137,27 @@ float2 SurfFoam(float off, float along, float2 p, float t, float px)
 // How the sheet runs: up in the first 0.36 of the wave, back over the next 0.58, then a pause.
 float SurfRun(float a) { return a < 0.36 ? 1.0 - pow(1.0 - a / 0.36, 1.6) : 1.0 - pow(saturate((a - 0.36) / 0.58), 1.7); }
 
-// x: metres up the sand the sheet's edge stands now   y: how far this wave came   z: seconds since the water last stood
-// at "up" metres (0 under the sheet)
-float3 SurfSwash(float up, float along, float t)
+// The mirror a wave leaves on the sand "up" metres in, once its sheet has drained from there: 1 as it goes, dull in seconds.
+// reach: how far that wave came; a: how much of a period ago it broke on the sand.
+float SurfFilm(float up, float reach, float a)
+{
+    float gone = (a - (0.36 + 0.58 * pow(saturate(1.0 - up / reach), 0.588))) * SURF_T;
+    return (gone > 0.0 ? exp(-gone / 3.2) : 0.0) * saturate((reach - up) / (0.10 * reach + 0.3));   // (it ends softly where the wave ended)
+}
+
+// x: metres up the sand the sheet's edge stands now   y: how wet the sand is "up" metres in (1 under the sheet)
+float2 SurfSwash(float up, float along, float t)
 {
     float q = SurfPhase(0.0, along, t);
     float n = floor(q), a = q - n;
-    // the edge is scalloped: lobes 4 to 12 m wide that grow as it runs
+    // the edge is scalloped: lobes 4 to 12 m wide, each wave its own
     float lobe = 0.5 * sin(along * 0.52 + n * 1.7) + 0.3 * sin(along * 1.31 + n * 2.9) + 0.2 * sin(along * 0.233 - n);
-    float reach = SURF_RUN_M * (0.45 + 0.85 * SurfAmp(n, along));
-    float edge = reach * SurfRun(a) * (1.0 + 0.16 * lobe);
-    // when did it leave this spot? this wave's backwash, else the last one's
-    float r0 = SURF_RUN_M * (0.45 + 0.85 * SurfAmp(n - 1.0, along));
-    float gone = 60.0;
-    if (up < r0) gone = (a + 1.0 - (0.36 + 0.58 * pow(saturate(1.0 - up / r0), 0.588))) * SURF_T;
-    if (up < reach)
-    {
-        float leave = 0.36 + 0.58 * pow(saturate(1.0 - up / reach), 0.588);
-        if (a > leave) gone = (a - leave) * SURF_T;
-    }
-    if (up < edge) gone = 0.0;
-    return float3(edge, reach, gone);
+    float last = 0.5 * sin(along * 0.52 + (n - 1.0) * 1.7) + 0.3 * sin(along * 1.31 + (n - 1.0) * 2.9) + 0.2 * sin(along * 0.233 - (n - 1.0));
+    float reach = SURF_RUN_M * (0.45 + 0.85 * SurfAmp(n, along)) * (1.0 + 0.16 * lobe);
+    float before = SURF_RUN_M * (0.45 + 0.85 * SurfAmp(n - 1.0, along)) * (1.0 + 0.16 * last);
+    float edge = reach * SurfRun(a);
+    float wet = up < edge ? 1.0 : max(SurfFilm(up, reach, a), SurfFilm(up, before, a + 1.0));
+    return float2(edge, wet);
 }
 
 #endif
