@@ -98,4 +98,10 @@ namespace PSXRacing.City
             ma.bounds = grow;
         }
     }
+
+    public static partial class CityRail
+    {
+        /// <summary>Is a vertex of the signs' submesh road paint (a stop line, an RXR marking), by its place in the atlas? (CityTileCache.GateMoves)</summary>
+        internal static bool IsPaintUv(Vector2 uv) => uv.x >= UvWhite.xMin - 1e-4f && uv.x <= UvWhite.xMax + 1e-4f && uv.y >= UvWhite.yMin - 1e-4f && uv.y <= UvWhite.yMax + 1e-4f;
+    }
 }

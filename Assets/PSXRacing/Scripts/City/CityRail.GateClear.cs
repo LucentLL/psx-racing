@@ -35,9 +35,6 @@ namespace PSXRacing.City
             public float roadY;
         }
 
-        /// <summary>Is a vertex of the signs' submesh road paint (a stop line, an RXR marking), by its place in the atlas? (CityTileCache.GateMoves)</summary>
-        internal static bool IsPaintUv(Vector2 uv) => uv.x >= UvWhite.xMin - 1e-4f && uv.x <= UvWhite.xMax + 1e-4f && uv.y >= UvWhite.yMin - 1e-4f && uv.y <= UvWhite.yMax + 1e-4f;
-
         /// <summary>From a station that ran off its edge's end, back along the same road through the node: the arm it came by (same
         /// name, straightest within 35 degrees, open to this direction of travel).</summary>
         static bool BackAlong(CityMap map, ref CityMap.Edge e, ref float s, ref int dir)
