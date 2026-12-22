@@ -1382,7 +1382,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "inspectbench", group = LabGroup.Tapes, name = "INSPECT: ONE SCREEN + ODDS", when = LabWhen.Now,
-                look = "INSPECT a car: the car stays on screen with the 8 systems beside it; a part shows skill, chance, time and risk, then the roll. OLD: two pages and a pager.",
+                look = "INSPECT a car: the car stays on screen with the 8 systems beside it; a part shows skill, chance, time and risk; after a look: the time it took and what you make of it. OLD: two pages and a pager.",
                 env = new[] { "PSX_INSPECT_BENCH" }, members = new[] { "LifeSim.Workbench.On" },
             });
             // THE DEALER'S SITE WITH PICTURES (owner, 2026-12-14; round MENUS-1214 part B).

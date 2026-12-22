@@ -18,16 +18,45 @@ namespace PSXRacing.LifeSim
         public bool partInHand;
         public int partCost;
         public int startedDay;
+        // ---- HIDDEN-1222 (owner, 12-22, slides 3-5). ADDED fields: 0 in an old save.
+        /// <summary>What is wrong with the work so far. THE TRUTH: no screen, line,
+        /// colour or number may ever read it. It decides <see cref="Workbench.CallDone"/>.</summary>
+        public int flaws;
+        /// <summary>What the player makes of the finished work: 0 not judged yet,
+        /// 1 "you think that got it", 2 "you are not sure that got it".</summary>
+        public int belief;
+        /// <summary>Minutes put into the job so far.</summary>
+        public int minutes;
+
+        /// <summary>Every step is done and it is all back together: go over it, or call it done.</summary>
+        public bool Assembled => done >= steps;
     }
 
     /// <summary>
-    /// INSPECT-1220 (owner, 2026-12-20, slides 7-10): inspecting and repairing as an
-    /// OPENLY SHOWN SKILL CHECK, like a tabletop game. Before anything is spent the
-    /// player sees his skill for that system, the tools and part the work needs and
-    /// whether he has them, the chance (rounded to 5 % - and that rounded number IS
-    /// the number the die is rolled against), the time as a range (wider the less
-    /// skilled), how often it runs long, and what can go wrong. Then the d100 is
-    /// rolled in front of him: NEEDED, ROLLED, WHAT HAPPENED.
+    /// INSPECT-1220 (owner, 2026-12-20, slides 7-10): inspecting and repairing as a
+    /// skill check whose ODDS are shown before anything is spent: his skill for that
+    /// system, the tools and part the work needs and whether he has them, the chance
+    /// (rounded to 5 % - and that rounded number IS the number the die is rolled
+    /// against), the time as a range (wider the less skilled), how often it runs long,
+    /// and what can go wrong.
+    ///
+    /// HIDDEN-1222 (owner, 2026-12-22, slides 3-5): "The player shouldn't know whether
+    /// they passed or failed. Just how long it took, whether they believe it to be
+    /// fixed, and a choice to keep inspecting/attempting to repair." So:
+    ///  - A LOOK that finds nothing reads the same whether nothing was there or it was
+    ///    missed: same words, colour, skill gained, time. What is FOUND is shown. Any
+    ///    part can be looked at again, for its time and a fresh roll.
+    ///  - A REPAIR always moves on; a step that goes wrong leaves a hidden flaw
+    ///    (<see cref="BenchJob.flaws"/>). With the last step done the player BELIEVES
+    ///    something (<see cref="Judge"/>), and goes over it again or calls it done.
+    ///    Called done with a flaw in it, the fault stays on the car, unknown to him,
+    ///    with his own work as its cause (<see cref="LeaveUnfixed"/>).
+    ///  - A MISHAP (a torn gasket) is something he sees happen. It has its own die, so
+    ///    it says nothing about the look.
+    /// Rule for whoever changes this: anything drawn, logged, paid or learnt may depend
+    /// on what was found, on the belief, on the odds and on the time - never on
+    /// <see cref="Roll.passed"/> or <see cref="BenchJob.flaws"/>. LifeSimSelfTest.Bench
+    /// walks both outcomes and compares every string and colour.
     ///
     /// Built on the game's own pieces, nothing beside them: the eight systems and
     /// their checks are <see cref="Inspection"/>'s, the tools are <see cref="Toolbox"/>'s,
@@ -106,6 +135,10 @@ namespace PSXRacing.LifeSim
             public int stepNo, steps;
             /// <summary>The first step the player's present skill cannot attempt, or -1.</summary>
             public int stallsAtStep = -1;
+            /// <summary>Looks at this part already today (a check).</summary>
+            public int looks;
+            /// <summary>Every step is done: this is going over the work again (a repair).</summary>
+            public bool goOver;
         }
 
         static int Round5(float pct) => Mathf.Clamp(Mathf.RoundToInt(pct / 5f) * 5, 5, 95);
@@ -166,29 +199,73 @@ namespace PSXRacing.LifeSim
 
         static int R5min(float m) => Mathf.Max(5, Mathf.RoundToInt(m / 5f) * 5);
 
+        /// <summary>How often this part was looked at today (0 on a day not opened yet).</summary>
+        public static int Looks(LifeState s, OwnedCar car, Inspection.Comp c, Inspection.Sub sub)
+        {
+            if (s == null || car == null || sub == null || car.inspectedSubs == null || !Inspection.OpenToday(s, car)) return 0;
+            string key = (int)c + ":" + sub.key;
+            int n = 0;
+            foreach (var k in car.inspectedSubs) if (k == key) n++;
+            return n;
+        }
+
+        /// <summary>The same eyes in the same light: every further look at a part the
+        /// same day has this much less chance (percent), four looks deep at most.</summary>
+        public const int AgainPct = 5, AgainMax = 20;
+        /// <summary>The cover is off and the way is known: a further look takes less time.</summary>
+        public const float AgainTime = 0.75f;
+
+        /// <summary>The chance that a fault here would have shown itself in today's
+        /// looks at this part, 0..1. Made from the odds the player was shown and the
+        /// number of looks, never from what the dice did.</summary>
+        public static float SeenChance(LifeState s, OwnedCar car, Inspection.Comp c, Inspection.Sub sub)
+        {
+            int n = Looks(s, car, c, sub);
+            if (n <= 0) return 0f;
+            float miss = 1f;
+            for (int i = 0; i < n; i++) miss *= 1f - NeedFor(s, car, c, sub, i, null) / 100f;
+            return 1f - miss;
+        }
+
+        /// <summary>How sure the looks leave him, in words. Same for every truth.</summary>
+        public static string SureWord(float seen) =>
+            seen < 0.50f ? "NOT VERY SURE" : seen < 0.75f ? "FAIRLY SURE" : seen < 0.90f ? "QUITE SURE" : "AS SURE AS YOU CAN BE";
+
+        static int NeedFor(LifeState s, OwnedCar car, Inspection.Comp c, Inspection.Sub sub, int looksBefore, Estimate e)
+        {
+            var into = e ?? new Estimate();
+            var acc = Toolbox.AccessFor(s, car);
+            float k = Skill(s, c);
+            float p = 0.40f + k * 0.005f;
+            into.factors.Add(new Factor { what = "skill", pct = Mathf.RoundToInt(k * 0.5f) });
+            p += Surroundings(s, car, acc, sub.underside, into);
+            if (sub.scope && acc.scope) { p += 0.15f; into.factors.Add(new Factor { what = "scope", pct = 15 }); }
+            int again = Mathf.Min(AgainMax, looksBefore * AgainPct);
+            if (again > 0) { p -= again * 0.01f; into.factors.Add(new Factor { what = "again", pct = -again }); }
+            p = Mathf.Clamp(p, 0.05f, 0.95f);
+            if (sub.wheelOff && !Inspection.WheelsComeOff(acc))
+            {
+                float cap = Mathf.Max(0.05f, 0.15f - again * 0.01f);
+                if (p > cap) into.factors.Add(new Factor { what = "wheels on", pct = -Mathf.RoundToInt((p - cap) * 100f) });
+                p = Mathf.Min(p, cap);
+            }
+            return Round5(p * 100f);
+        }
+
         /// <summary>An inspection check, priced before anything is spent.</summary>
         public static Estimate ForCheck(LifeState s, OwnedCar car, Inspection.Comp c, Inspection.Sub sub)
         {
             var e = new Estimate { comp = c, sub = sub };
             var acc = Toolbox.AccessFor(s, car);
             float k = Skill(s, c);
-            float p = 0.40f + k * 0.005f;
-            e.factors.Add(new Factor { what = "skill", pct = Mathf.RoundToInt(k * 0.5f) });
-            p += Surroundings(s, car, acc, sub.underside, e);
-            if (sub.scope && acc.scope) { p += 0.15f; e.factors.Add(new Factor { what = "scope", pct = 15 }); }
-            p = Mathf.Clamp(p, 0.05f, 0.95f);
-            if (sub.wheelOff && !Inspection.WheelsComeOff(acc))
-            {
-                if (p > 0.15f) e.factors.Add(new Factor { what = "wheels on", pct = -Mathf.RoundToInt((p - 0.15f) * 100f) });
-                p = Mathf.Min(p, 0.15f);
-            }
-            e.need = Round5(p * 100f);
+            e.looks = Looks(s, car, c, sub);
+            e.need = NeedFor(s, car, c, sub, e.looks, e);
 
             if (!Inspection.Reachable(sub, acc)) e.stall = Refusal(sub, acc);
-            else if (Inspection.AlreadyChecked(car, c, sub)) e.stall = "Already looked at that today";
 
             float baseMin = 20f + (sub.underside ? 25f : 0f) + (sub.scope ? 30f : 0f)
                           + (sub.wheelOff && Inspection.WheelsComeOff(acc) ? 30f : 0f) + (sub.liftOnly ? 15f : 0f);
+            if (e.looks > 0) baseMin *= AgainTime;
             Times(e, baseMin, k, sub.underside && acc.raise == Toolbox.Raise.Lift);
 
             if (InspectMishaps.TryGetValue(sub.key, out var m))
@@ -259,7 +336,8 @@ namespace PSXRacing.LifeSim
         /// cannot be attempted: the work stalls there.</summary>
         public const int StallGap = 35;
 
-        /// <summary>A repair's next step, priced before anything is spent.</summary>
+        /// <summary>A repair's next step, priced before anything is spent - or, with every
+        /// step done, going over the whole of it again.</summary>
         public static Estimate ForRepair(LifeState s, OwnedCar car, CarFault f)
         {
             var sub = SubOf(f.id, out var c);
@@ -269,6 +347,7 @@ namespace PSXRacing.LifeSim
             e.steps = job != null ? job.steps : StepsFor(f);
             int step = job != null ? Mathf.Clamp(job.done, 0, e.steps - 1) : 0;
             e.stepNo = step + 1;
+            e.goOver = job != null && job.Assembled;
             var acc = Toolbox.AccessFor(s, car);
             float k = Skill(s, c);
             e.stepNeed = StepNeed(f, step, e.steps);
@@ -293,7 +372,7 @@ namespace PSXRacing.LifeSim
             else if ((job == null || !job.partInHand) && s.money < e.partCost)
                 e.stall = "No part: it costs " + MenuKit.Money(e.partCost);
 
-            float baseMin = 150f + (under ? 30f : 0f);
+            float baseMin = (e.goOver ? 90f : 150f) + (under ? 30f : 0f);
             Times(e, baseMin, k, under && acc.raise == Toolbox.Raise.Lift);
             e.fumble = Mathf.Clamp(FumblePct(k) + Mathf.Max(0, (e.stepNeed - Mathf.RoundToInt(k)) / 10), 0, 15);
             e.mishapWhat = RepairMishaps.TryGetValue(c, out var m) ? m.what : "ruin the new part";
@@ -302,39 +381,83 @@ namespace PSXRacing.LifeSim
         }
 
         // ------------------------------------------------------------------ the roll
-        public enum Outcome { Found, Clean, Missed, Done, Progress, NoHeadway, Stalled, Mishap }
+        /// <summary>What the player is told happened. There is no word here for a check
+        /// that failed: LooksFine is both "nothing there" and "missed".</summary>
+        public enum Outcome { Found, LooksFine, Progress, Judged, Stalled, Mishap }
 
         public class Roll
         {
             public Estimate est;
-            public int rolled;
             public Outcome outcome;
-            public bool tookLonger;
             public int minutes;
             public float skillBefore, skillAfter;
             public string line = "";
             public readonly List<string> revealed = new List<string>();
             public int blocksSpent;
+            /// <summary>A fault he already knew of is on this part.</summary>
+            public bool knewOne;
+            /// <summary>THE TRUTH, for the tests only. No screen may read it.</summary>
+            public bool passed;
         }
 
+        /// <summary>The result's headline: what he makes of it.</summary>
         public static string OutcomeWord(Roll r)
         {
             switch (r.outcome)
             {
-                case Outcome.Found: return "FOUND";
-                case Outcome.Clean: return "NOTHING WRONG HERE";
-                case Outcome.Missed: return "MISSED - THE CHECK FAILED";
-                case Outcome.Done: return "REPAIRED";
-                case Outcome.Progress: return "STEP DONE";
-                case Outcome.NoHeadway: return "NO HEADWAY";
-                case Outcome.Stalled: return "STALLED";
+                case Outcome.Found: return r.revealed.Count > 0 ? "FOUND: " + string.Join(", ", r.revealed.ToArray()) : "FOUND: IT IS WORN";
+                case Outcome.LooksFine: return r.knewOne ? "NOTHING NEW THAT YOU CAN SEE" : "LOOKS FINE TO YOU";
+                case Outcome.Progress: return "STEP " + r.est.job.done + " OF " + r.est.job.steps + " DONE";
+                case Outcome.Judged: return BeliefWord(r.est.job);
+                case Outcome.Stalled: return "NOT NOW";
                 default: return "MISHAP";
             }
         }
 
-        /// <summary>The die. Tests may pin it.</summary>
+        /// <summary>What he believes about a job that is all back together.</summary>
+        public static string BeliefWord(BenchJob j) =>
+            j != null && j.belief == 1 ? "YOU THINK THAT GOT IT" : "YOU ARE NOT SURE THAT GOT IT";
+
+        public static string BeliefLine(BenchJob j) =>
+            j != null && j.belief == 1 ? "It went back together the way it should."
+                                       : "Something about it still bothers you.";
+
+        /// <summary>Where a job under way stands, by the steps alone.</summary>
+        public static string StepLine(BenchJob j)
+        {
+            float t = j.steps <= 1 ? 1f : j.done / (float)j.steps;
+            return t <= 0f ? "Nothing is apart yet." : t < 0.4f ? "It is apart and the old part is out."
+                 : t < 0.7f ? "The new part is going in." : "Nearly back together.";
+        }
+
+        /// <summary>The dice. Tests may pin them.</summary>
         public static Func<int> D100 = () => UnityEngine.Random.Range(1, 101);
         public static Func<float> U01 = () => UnityEngine.Random.value;
+        /// <summary>The mishap's own die: 0..1, a mishap below fumble / 100.</summary>
+        public static Func<float> Slip = () => UnityEngine.Random.value;
+        /// <summary>The die behind what he believes of finished work.</summary>
+        public static Func<float> Hunch = () => UnityEngine.Random.value;
+
+        /// <summary>How often work that IS right leaves him thinking so: 70 % at skill 0,
+        /// 82 % at 50, 95 % at 100.</summary>
+        public static float SureWhenRight(float skill) => 0.70f + 0.25f * Mathf.Clamp01(skill / 100f);
+
+        /// <summary>How often work that is NOT right still leaves him thinking it is: what is
+        /// left of the above, and less when the job was a long shot anyway (he knows it was),
+        /// so that "you think that got it" is right more often than not at every skill.</summary>
+        public static float SureWhenWrong(float skill, int need) =>
+            (1f - SureWhenRight(skill)) * Mathf.Min(1f, need / 50f);
+
+        /// <summary>1 = he thinks that got it, 2 = he is not sure. Usually right.</summary>
+        static int Judge(float skill, int need, bool right, CarFault f)
+        {
+            if (PlainToSee(f)) return right ? 1 : 2;
+            return Hunch() < (right ? SureWhenRight(skill) : SureWhenWrong(skill, need)) ? 1 : 2;
+        }
+
+        /// <summary>A wreck's rows (a bent frame, a broken knuckle): the car does not move
+        /// until they are right, so nobody can believe the wrong thing about them.</summary>
+        public static bool PlainToSee(CarFault f) => f != null && CrashFates.IsFailRow(f.id);
 
         /// <summary>Opens the day's inspection if it is not open (one block), and
         /// takes the minutes off the bench's block, buying the next block when
@@ -357,82 +480,110 @@ namespace PSXRacing.LifeSim
             return blocks;
         }
 
-        static int TimeOf(Estimate e, out bool longer)
+        /// <summary>How long it took: rolled before and apart from the check, so it says
+        /// nothing about how the check went.</summary>
+        static int TimeOf(Estimate e)
         {
-            longer = U01() * 100f < e.longPct;
+            bool longer = U01() * 100f < e.longPct;
             float t = longer
                 ? e.minHi * (1.25f + U01() * 0.35f)
                 : Mathf.Lerp(e.minLo, e.minHi, U01());
             return R5min(t);
         }
 
-        /// <summary>Roll an inspection check. The latch, the reveal and the floor's
-        /// rules are Inspection's; only how the chance is made and shown is new.</summary>
+        /// <summary>What a look teaches, found or not (less each time the same day);
+        /// finding something teaches more.</summary>
+        public const float LookGain = 0.2f, FindGain = 0.6f;
+
+        /// <summary>Roll an inspection check. The reveal is Inspection's; how the chance is
+        /// made, and that nothing here says how the roll went, is this file's.</summary>
         public static Roll DoCheck(LifeState s, OwnedCar car, Inspection.Comp c, Inspection.Sub sub)
         {
             var e = ForCheck(s, car, c, sub);
             var r = new Roll { est = e, skillBefore = Skill(s, c) };
             if (e.stall != null) { r.outcome = Outcome.Stalled; r.line = e.stall; r.skillAfter = r.skillBefore; return r; }
 
-            r.minutes = TimeOf(e, out r.tookLonger);
+            r.minutes = TimeOf(e);
             r.blocksSpent = Spend(s, car, r.minutes);
             car.inspectedSubs.Add((int)c + ":" + sub.key);
-            r.rolled = D100();
+            r.passed = D100() <= e.need;
+            bool slip = e.fumble > 0 && Slip() * 100f < e.fumble;
 
-            if (r.rolled <= e.need)
+            var known = KnownUnder(car, sub);
+            r.knewOne = known.Count > 0;
+            r.outcome = Outcome.LooksFine;
+            r.line = r.knewOne ? "Only the " + known[0].label + " you know about." : sub.clean;
+            if (r.passed)
             {
+                bool mine = false;
                 foreach (var f in car.faults)
                 {
                     if (f == null || !f.hidden || Array.IndexOf(sub.ids, f.id) < 0) continue;
                     f.hidden = false;
                     f.diagnosed = true;
+                    mine |= f.botched;
                     r.revealed.Add(f.label);
                 }
-                r.outcome = r.revealed.Count > 0 ? Outcome.Found : Outcome.Clean;
-                r.line = r.revealed.Count > 0 ? (string.IsNullOrEmpty(sub.found) ? "Found a problem." : sub.found) : sub.clean;
-                if (r.revealed.Count == 0 && sub.HasCoolPart)
+                if (r.revealed.Count > 0)
                 {
-                    float cond = LifeRules.CoolPartCond(car, sub.coolPart);
-                    if (cond < Inspection.CoolPartWornBelow)
-                        r.line = (string.IsNullOrEmpty(r.line) ? "" : r.line + "  ") + Inspection.CoolPartVerdict(sub.coolPart, cond);
+                    r.outcome = Outcome.Found;
+                    r.line = (string.IsNullOrEmpty(sub.found) ? "Found a problem." : sub.found)
+                             + (mine ? " Your own repair did not hold." : "");
                 }
-                Grow(s, c, r.revealed.Count > 0 ? 0.6f + 0.3f : 0.3f);
             }
-            else if (e.fumble > 0 && r.rolled > 100 - e.fumble)
+            if (r.revealed.Count == 0 && sub.HasCoolPart)
             {
-                r.outcome = Outcome.Mishap;
+                // Wear is plain to whoever looks, however the roll went (the car's own page
+                // says it is tired): only a FAULT can be missed.
+                float cond = LifeRules.CoolPartCond(car, sub.coolPart);
+                if (cond < Inspection.CoolPartWornBelow)
+                {
+                    r.outcome = Outcome.Found;
+                    r.line = Inspection.CoolPartVerdict(sub.coolPart, cond);
+                }
+            }
+            Grow(s, c, LookGain / (1f + e.looks) + (r.revealed.Count > 0 ? FindGain : 0f));
+            if (slip)
+            {
+                // He saw himself do it. What the look showed is told as ever.
                 var m = InspectMishaps[sub.key];
-                r.line = "You " + m.what + ". " + AddMishapFault(s, car, m.id, m.what);
-                Grow(s, c, 0.1f);
-            }
-            else
-            {
-                r.outcome = Outcome.Missed;
-                r.line = "Nothing obvious - but the check failed, so something may have been missed. Look again tomorrow.";
-                Grow(s, c, 0.1f);
+                string say = "You " + m.what + ". " + AddMishapFault(s, car, m.id, m.what);
+                r.line = r.outcome == Outcome.Found ? say + " " + r.line : say;
+                r.outcome = Outcome.Mishap;
             }
             r.skillAfter = Skill(s, c);
             return r;
         }
 
-        /// <summary>A fumble's damage as a new KNOWN fault (you did it, you saw it),
-        /// caused by your own work. Returns the words that say what it became.</summary>
+        /// <summary>A fumble's damage as a KNOWN fault (you did it, you saw it), caused by
+        /// your own work. A hidden one of the same kind becomes this one, in the same
+        /// words: the mishap must not tell that it was there. Returns the words that say
+        /// what it became.</summary>
         static string AddMishapFault(LifeState s, OwnedCar car, string id, string what)
         {
-            if (car.faults.Exists(x => x != null && x.id == id)) return "It makes a fault it already had worse.";
-            var spec = CarCatalog.Get(car.specId);
-            var f = FaultCatalog.MakeById(id, spec != null ? spec.origin : "jpn");
-            if (f == null) return "";
+            var f = car.faults.Find(x => x != null && x.id == id);
+            if (f != null && !f.hidden) return "It was already due for " + f.label + ".";
+            if (f == null)
+            {
+                var spec = CarCatalog.Get(car.specId);
+                f = FaultCatalog.MakeById(id, spec != null ? spec.origin : "jpn");
+                if (f == null) return "";
+                car.faults.Add(f);
+            }
             f.hidden = false;
             f.diagnosed = true;
             FaultCause.Stamp(f, FaultCause.Workmanship, s.day, car.odoMiles, "your own work: " + what);
-            car.faults.Add(f);
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + car.displayName + " - " + what + " (" + f.label + ")");
             return "Now it needs " + f.label + ".";
         }
 
-        /// <summary>Work one step of a repair: buy the part if it is not on the bench,
-        /// roll, and keep the progress on the car.</summary>
+        /// <summary>What a step teaches, as a share of the job's own gain: the same however
+        /// it went. Going over finished work teaches half as much.</summary>
+        const float StepGain = 0.7f, OverGain = 0.35f;
+
+        /// <summary>Work one session of a repair: buy the part if it is not on the bench and
+        /// move the job on a step; with every step done, go over it once more. How the roll
+        /// went is kept in the job and shown nowhere.</summary>
         public static Roll DoRepairStep(LifeState s, OwnedCar car, CarFault f)
         {
             var e = ForRepair(s, car, f);
@@ -453,34 +604,21 @@ namespace PSXRacing.LifeSim
                 job.partInHand = true;
             }
 
-            r.minutes = TimeOf(e, out r.tookLonger);
+            r.minutes = TimeOf(e);
+            job.minutes += r.minutes;
             r.blocksSpent = Spend(s, car, r.minutes);
-            r.rolled = D100();
+            bool slip = e.fumble > 0 && Slip() * 100f < e.fumble;
             float gain = FaultCatalog.DiySkillGain(Skill(s, e.comp), e.stepNeed) / Mathf.Max(1, job.steps);
+            Grow(s, e.comp, gain * (e.goOver ? OverGain : StepGain));
+            r.skillAfter = Skill(s, e.comp);
 
-            if (r.rolled <= e.need)
-            {
-                job.done++;
-                Grow(s, e.comp, gain);
-                if (job.done >= job.steps)
-                {
-                    r.outcome = Outcome.Done;
-                    LifeRules.FinishFaultRepair(s, car, f);
-                    car.benchJobs.Remove(job);
-                    r.line = f.label + " is fixed.";
-                }
-                else
-                {
-                    r.outcome = Outcome.Progress;
-                    r.line = "Step " + job.done + " of " + job.steps + " done.";
-                }
-            }
-            else if (e.fumble > 0 && r.rolled > 100 - e.fumble)
+            if (slip)
             {
                 r.outcome = Outcome.Mishap;
-                if (job.done > 0) job.done--;
-                string lost = "A step's progress is lost.";
-                if (RepairMishaps.TryGetValue(e.comp, out var m) && !car.faults.Exists(x => x != null && x.id == m.id))
+                job.belief = 0;
+                job.done = Mathf.Max(0, Mathf.Min(job.done, job.steps) - 1);
+                string lost = "A step's work is undone.";
+                if (RepairMishaps.TryGetValue(e.comp, out var m) && !car.faults.Exists(x => x != null && x.id == m.id && !x.hidden))
                     r.line = "You " + m.what + ". " + lost + " " + AddMishapFault(s, car, m.id, m.what);
                 else
                 {
@@ -488,16 +626,66 @@ namespace PSXRacing.LifeSim
                     r.line = "You ruin the new part. " + lost + " Another costs " + MenuKit.Money(job.partCost) + ".";
                     s.calendarLog.Add(LifeRules.LogDate(s.day) + ": ruined a part working on " + f.label + " (your own work)");
                 }
-                Grow(s, e.comp, gain * 0.3f);
+                return r;
+            }
+
+            // The truth. A step that goes right also shows and mends one thing an earlier one
+            // left wrong; going over the finished work mends all of it, or finds nothing.
+            r.passed = D100() <= e.need;
+            if (e.goOver) { if (r.passed) job.flaws = 0; }
+            else
+            {
+                job.done++;
+                job.flaws = r.passed ? Mathf.Max(0, job.flaws - 1) : Mathf.Min(3, job.flaws + 1);
+            }
+
+            if (job.Assembled)
+            {
+                job.belief = Judge(Skill(s, e.comp), e.need, job.flaws == 0, f);
+                r.outcome = Outcome.Judged;
+                r.line = BeliefLine(job);
             }
             else
             {
-                r.outcome = Outcome.NoHeadway;
-                r.line = "A seized fastener, the wrong order, a fiddly clip: no headway this step.";
-                Grow(s, e.comp, gain * 0.3f);
+                r.outcome = Outcome.Progress;
+                r.line = StepLine(job);
             }
-            r.skillAfter = Skill(s, e.comp);
             return r;
+        }
+
+        /// <summary>May this job be called done? Every step in, and nothing anybody could
+        /// see is still wrong (only a wreck's rows are plain to see).</summary>
+        public static bool CanCallDone(BenchJob j, CarFault f) => j != null && j.Assembled && !(PlainToSee(f) && j.belief != 1);
+
+        /// <summary>CALL IT DONE. Work that is right takes the fault off the car. Work that is
+        /// not leaves it there, unknown to him (<see cref="LeaveUnfixed"/>); everything he can
+        /// see - the diary, the condition, the list of known faults - is the same either way.</summary>
+        public static bool CallDone(LifeState s, OwnedCar car, CarFault f)
+        {
+            var job = car != null && f != null ? JobFor(car, f.id) : null;
+            if (!CanCallDone(job, f)) return false;
+            car.benchJobs.Remove(job);
+            LifeRules.FinishFaultRepair(s, car, f, job.flaws <= 0);
+            return true;
+        }
+
+        /// <summary>
+        /// The row of a repair that did not hold: hidden again, his own work its cause, doing
+        /// to the car what it did before - a look, a shop or the road brings it out. What could
+        /// be SEEN of it (a dent, a dark lamp, dull paint) was put right, so the car looks the
+        /// same as after a repair that held. Its condition points were just given and are not
+        /// given twice.
+        /// </summary>
+        public static void LeaveUnfixed(LifeState s, OwnedCar car, CarFault f)
+        {
+            string was = string.IsNullOrEmpty(f.cause) ? "" : " (before that: " + f.cause + (string.IsNullOrEmpty(f.causeNote) ? "" : ", " + f.causeNote) + ")";
+            f.hidden = true;
+            f.diagnosed = false;
+            f.botched = true;
+            f.add = 0;
+            FaultCause.Stamp(f, FaultCause.Workmanship, s != null ? s.day : 0, car.odoMiles, "your own repair did not hold" + was);
+            f.zone1 = 0; f.hitSide = 0; f.corner1 = 0; f.mag = 0f;
+            if (f.id != DamageModel.RadiatorId) f.stage = 0f;   // a leaking core still leaks
         }
 
         /// <summary>Drop a job: the car goes back together as it was; the part, if
@@ -528,26 +716,46 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>The odds table: chance and time for a plain check, an underside
-        /// check on stands, and a mid repair, by skill. For the hand-back.</summary>
+        /// check on stands, and a mid repair, by skill, and how far the belief can be
+        /// trusted. For the hand-back.</summary>
         public static string OddsTable()
         {
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine("skill | look (plain, day) | underside on stands (day) | on the lift | fumble | repair, first step of a difficulty-45 job (needs 20): chance");
+            sb.AppendLine("skill | look (plain, day) | looked at 2 / 3 / 4 times: chance a fault has shown | underside on stands (day) | on the lift | fumble | repair, last step of a difficulty-45 job (needs 50): chance");
             foreach (int k in new[] { 0, 15, 30, 50, 70, 90, 100 })
             {
                 float pPlain = Mathf.Clamp(0.40f + k * 0.005f, 0.05f, 0.95f);
                 float pStands = Mathf.Clamp(pPlain - 0.05f, 0.05f, 0.95f);
                 float pLift = Mathf.Clamp(pPlain + 0.15f, 0.05f, 0.95f);
-                float pRep = Mathf.Clamp(0.55f + (k - 20) * 0.012f, 0.05f, 0.95f);
+                float pRep = Mathf.Clamp(0.55f + (k - 50) * 0.012f, 0.05f, 0.95f);
                 var e1 = new Estimate(); Times(e1, 20f, k, false);
                 var e2 = new Estimate(); Times(e2, 45f, k, false);
                 var e3 = new Estimate(); Times(e3, 150f, k, false);
-                sb.AppendLine(k + " | " + Round5(pPlain * 100f) + "% " + Range(e1) + " | " + Round5(pStands * 100f) + "% " + Range(e2)
+                float miss = 1f; string seen = "";
+                for (int i = 0; i < 4; i++)
+                {
+                    miss *= 1f - Round5(Mathf.Clamp(pPlain - i * AgainPct * 0.01f, 0.05f, 0.95f) * 100f) / 100f;
+                    if (i > 0) seen += (i > 1 ? " / " : "") + Mathf.RoundToInt((1f - miss) * 100f) + "%";
+                }
+                sb.AppendLine(k + " | " + Round5(pPlain * 100f) + "% " + Range(e1) + " | " + seen + " | " + Round5(pStands * 100f) + "% " + Range(e2)
                     + " | " + Round5(pLift * 100f) + "% | " + FumblePct(k) + "% | "
-                    + (k + StallGap < 20 ? "STALLS" : Round5(pRep * 100f) + "% " + Range(e3)));
+                    + (k + StallGap < 50 ? "STALLS" : Round5(pRep * 100f) + "% " + Range(e3)));
             }
             sb.AppendLine("night without a lamp -10, lamp +5, grime underneath -5, borescope +15 inside the engine, wheels left on: capped at 15.");
-            sb.AppendLine("runs long: 10 + 0.3 x (100 - chance) percent; a long job takes 1.25-1.6 x the top of the range.");
+            sb.AppendLine("every further look the same day: -5 (at most -20), and three quarters of the time.");
+            sb.AppendLine("runs long: 10 + 0.3 x (100 - chance) percent; a long job takes 1.25-1.6 x the top of the range. Rolled apart from the check.");
+            sb.AppendLine();
+            sb.AppendLine("the belief, when a three-step job is all back together (chance = each step's):");
+            sb.AppendLine("skill | chance | the work is right | says THINK THAT GOT IT when right / when wrong | THINK THAT GOT IT is true | NOT SURE is a flaw");
+            foreach (var kn in new[] { (15, 15), (30, 30), (50, 55), (70, 75), (90, 95) })
+            {
+                float p = kn.Item2 / 100f, q = 1f - p;
+                float right = p * (1f - q * q);                // the last step right, and not both before it wrong
+                float a = SureWhenRight(kn.Item1), b = SureWhenWrong(kn.Item1, kn.Item2);
+                sb.AppendLine(kn.Item1 + " | " + kn.Item2 + "% | " + Mathf.RoundToInt(right * 100f) + "% | " + Mathf.RoundToInt(a * 100f) + "% / " + Mathf.RoundToInt(b * 100f) + "% | "
+                    + Mathf.RoundToInt(100f * right * a / (right * a + (1f - right) * b)) + "% | "
+                    + Mathf.RoundToInt(100f * (1f - right) * (1f - b) / ((1f - right) * (1f - b) + right * (1f - a))) + "%");
+            }
             return sb.ToString();
         }
     }

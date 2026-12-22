@@ -2144,15 +2144,18 @@ namespace PSXRacing.LifeSim
             }
         }
 
-        /// <summary>INSPECT-1220: a fault repair the player finished on the bench
-        /// (Workbench) - the same three things a finished DIY job in pendingParts does.</summary>
-        public static void FinishFaultRepair(LifeState s, OwnedCar car, CarFault f)
+        /// <summary>INSPECT-1220: a fault repair the player called done on the bench
+        /// (Workbench) - the same three things a finished DIY job in pendingParts does.
+        /// HIDDEN-1222: <paramref name="holds"/> false = the work is not right and nobody
+        /// knows: every visible thing is the same, only the fault stays, hidden.</summary>
+        public static void FinishFaultRepair(LifeState s, OwnedCar car, CarFault f, bool holds = true)
         {
             if (s == null || car == null || f == null) return;
             AddToStat(car, f.stat, f.add);
-            car.faults.RemoveAll(x => x.id == f.id);
+            if (holds) car.faults.RemoveAll(x => x.id == f.id);
+            else Workbench.LeaveUnfixed(s, car, f);
             if (f.id == "cooling_fail") CoolingModel.RenewNamedParts(car);
-            s.calendarLog.Add(LogDate(s.day) + ": " + f.label + " repaired on the bench");
+            s.calendarLog.Add(LogDate(s.day) + ": finished working on " + f.label + " (" + car.displayName + ")");
         }
 
         /// <summary>

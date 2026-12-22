@@ -233,7 +233,7 @@ namespace PSXRacing.LifeSim
                 new Sub { key = "panels", label = "PANELS & BUMPERS",
                     ids = new[] { "panel_rust", "bumper_crack", "bumper_dent",
                                   "panel_damage", "bumper_bar", "lamp_out", "roof_glass", "roof_crushed" },   // R1a's hit rows
-                    found = "Panel damage and rot you missed before.",
+                    found = "Panel damage, and rot along the seams.",
                     clean = "Panels line up, no filler rings when you knock." },
                 new Sub { key = "framerails", label = "FRAME RAILS", liftOnly = true, underside = true,
                     ids = new[] { "frame_rust", "frame_bent", "subframe_failed" },

@@ -6956,15 +6956,16 @@ namespace PSXRacing.LifeSim
             y -= 50f;
 
             // ---- the walk-round ----
-            MenuKit.Button(body, v.lookedOver ? "YOU HAVE LOOKED IT OVER" : "LOOK IT OVER",
+            bool lookedToday = Viewings.LookedOverToday(S, v);   // HIDDEN-1222: another day, another look
+            MenuKit.Button(body, lookedToday ? "YOU HAVE LOOKED IT OVER" : v.lookedOver ? "LOOK IT OVER AGAIN" : "LOOK IT OVER",
                 new Vector2(0.5f, 1f), new Vector2(bx, y), new Vector2(bw, 44f),
-                v.lookedOver ? null : (UnityEngine.Events.UnityAction)(() =>
+                lookedToday ? null : (UnityEngine.Events.UnityAction)(() =>
                 {
                     int n = Viewings.LookOver(S, v);
                     LifeSimManager.Save(); Rebuild();
                     Toast(n == 0 ? "looks clean from the outside"
                                  : n + (n == 1 ? " problem found" : " problems found"));
-                }), 16, v.lookedOver ? MenuKit.BtnBgDisabled : (Color?)null);
+                }), 16, lookedToday ? MenuKit.BtnBgDisabled : (Color?)null);
             y -= 50f;
 
             // ---- under it properly ----
