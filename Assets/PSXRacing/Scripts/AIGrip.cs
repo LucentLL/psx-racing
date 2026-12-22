@@ -150,11 +150,12 @@ namespace PSXRacing
         /// hardware's demand or the tyres' circle, whichever is less (AI cars
         /// have ABS: CarController.Abs), plus the drag the car has then.
         /// </summary>
-        public static float BrakeDecel(CarController c, float mps)
+        /// <param name="gripShare">The grip where the stop is made, over the grip NominalMu reads (AIRoadGrip).</param>
+        public static float BrakeDecel(CarController c, float mps, float gripShare = 1f)
         {
             if (c == null) return 8.5f;
             float hardware = c.brakeDemandG * c.faultBrakeMult * BrakeHwCal;
-            float tyres = BrakeTyreCal * NominalMu(c) * (1f + AeroFrac(c, mps));
+            float tyres = BrakeTyreCal * NominalMu(c) * gripShare * (1f + AeroFrac(c, mps));
             return 9.81f * Mathf.Min(hardware, tyres) + BrakeDragPerV2 * mps * mps;
         }
     }

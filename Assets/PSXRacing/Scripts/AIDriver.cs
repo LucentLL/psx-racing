@@ -1094,11 +1094,24 @@ namespace PSXRacing
             zone = false; bendSpeed = float.PositiveInfinity; bendAtM = 0f;
             var curv = path.curvatures;
             if (curv == null || curv.Length != path.Count) return float.PositiveInfinity;
-            float scan = Mathf.Min(speed * speed / (2f * planDecel) + speed + 25f, PlanScanMaxM);
+            // THE GRIP EACH POINT HAS (AIRoadGrip, STARTSIDE 12-22), over the grip the car reads now: 1 on a dry day
+            var wn = Seasons.Now;
+            bool patchy = AIRoadGrip.On && car.onRoad && AIRoadGrip.Matters(wn);
+            bool decksDiffer = patchy && RoadSurface.BridgeMatters(wn);
+            // looked for as far as a stop on the road's slipperiest patch takes
+            float scanDecel = planDecel;
+            if (patchy)
+            {
+                float worst = RoadSurface.OfDeck(wn.road, 1f).grip;
+                if (decksDiffer) worst = Mathf.Min(worst, RoadSurface.OfDeck(wn.bridge, 1f).grip);
+                float fullW = AIGrip.BrakeDecel(car, speed, worst / Mathf.Max(car.SurfaceGripAhead, 0.05f));
+                scanDecel = Mathf.Min(planDecel, Mathf.Max(fullW * brakeShare + 9.81f * slope, fullW * 0.4f));
+            }
+            float scan = Mathf.Min(speed * speed / (2f * scanDecel) + speed + 25f, PlanScanMaxM);
             int n = Mathf.CeilToInt(scan / path.spacing);
             n = path.HasEnds ? Mathf.Min(n, path.Count - 1 - nearestIdx) : Mathf.Min(n, path.Count / 3);
             if (n < 1) return float.PositiveInfinity;
-            if (vcBuf.Length < n + 1) { vcBuf = new float[n + 16]; kBuf = new float[n + 16]; }
+            if (vcBuf.Length < n + 1) { vcBuf = new float[n + 16]; kBuf = new float[n + 16]; decBuf = new float[n + 16]; gripBuf = new float[n + 16]; }
             Vector3 t0 = path.GetTangent(nearestIdx);
             int yawWin = Mathf.Max(1, Mathf.RoundToInt(YawWindowM / path.spacing));
             // The turn-rate ceiling is a steady circle's (AIGrip.YawRateMax),
@@ -1123,6 +1136,16 @@ namespace PSXRacing
                     k /= Mathf.Clamp(1f - (turn >= 0f ? 1f : -1f) * k * lat, 0.5f, 1.5f);
                 }
                 kBuf[j] = k;
+                float gripShare = 1f, dec = planDecel;
+                if (patchy)
+                {
+                    gripShare = AIRoadGrip.At(path, wi, wn, decksDiffer, car.SuspensionMask) / Mathf.Max(car.SurfaceGripAhead, 0.05f);
+                    float fullHere = AIGrip.BrakeDecel(car, speed, gripShare);
+                    dec = Mathf.Max(fullHere * brakeShare + 9.81f * slope, fullHere * 0.4f);
+                    // the brake taken off up to here is the brake this patch gives, never more than the plan's first metres
+                    if (j == 0) dec = Mathf.Min(dec, planDecel);
+                }
+                gripBuf[j] = gripShare; decBuf[j] = dec;
                 // The turn rate a bend asks for is over the car's length of
                 // it, not one waypoint's kink (a deck's aisle corners).
                 float kYaw = 0f;
@@ -1139,8 +1162,8 @@ namespace PSXRacing
                     bankIn = -path.CrossSlopeRight(wi, lat) * (turnB >= 0f ? 1f : -1f);
                 }
                 float vc = k < 1e-4f ? float.PositiveInfinity
-                         : Mathf.Min(AIGrip.CornerSpeed(car, k, limitShare, 0f, bankIn), AIGrip.YawSpeed(kYaw, yawShare));
-                if (PlanAeroCap && k >= 1e-4f) vc = Mathf.Min(vc, CappedCornerSpeed(k, bankIn));
+                         : Mathf.Min(AIGrip.CornerSpeed(car, k, limitShare * gripShare, 0f, bankIn), AIGrip.YawSpeed(kYaw, yawShare));
+                if (PlanAeroCap && k >= 1e-4f) vc = Mathf.Min(vc, CappedCornerSpeed(k, bankIn, gripShare));
                 if (!float.IsInfinity(vc)) vc = Mathf.Max(vc, MinCornerMps);
                 // A CREST is a corner in the vertical: over it at speed the
                 // car goes light, and a city route's brow launched racers at
@@ -1152,8 +1175,8 @@ namespace PSXRacing
             }
             float va = vcBuf[n];
             for (int j = n - 1; j >= 1; j--)
-                va = Mathf.Min(vcBuf[j], BrakeBack(va, kBuf[j], path.spacing, planDecel));
-            float atCar = Mathf.Min(vcBuf[0], BrakeBack(va, kBuf[0], Mathf.Max(0f, path.spacing - along0), planDecel));
+                va = Mathf.Min(vcBuf[j], BrakeBack(va, kBuf[j], path.spacing, decBuf[j], gripBuf[j]));
+            float atCar = Mathf.Min(vcBuf[0], BrakeBack(va, kBuf[0], Mathf.Max(0f, path.spacing - along0), decBuf[0], gripBuf[0]));
             zone = atCar < vcBuf[0] - 0.3f;
             // On the braking curve, the speed it must have a moment of travel
             // EARLIER: the pedal and the tyres take that long to bite.
@@ -1161,7 +1184,7 @@ namespace PSXRacing
                 atCar = Mathf.Sqrt(Mathf.Max(atCar * atCar - 2f * planDecel * speed * ReactS, MinCornerMps * MinCornerMps));
             return atCar;
         }
-        float[] vcBuf = new float[0], kBuf = new float[0];
+        float[] vcBuf = new float[0], kBuf = new float[0], decBuf = new float[0], gripBuf = new float[0];
         /// <summary>
         /// (stage3, 2026-11-25) THE PLANNER'S GRIP NO FASTER THAN IT WAS MEASURED. AIGrip's lateral calibration
         /// was taken up to 27 m/s; past it the plan went on adding downforce at v squared, and on Little Switzerland
@@ -1174,9 +1197,9 @@ namespace PSXRacing
         /// </summary>
         public static bool PlanAeroCap = System.Environment.GetEnvironmentVariable("PSX_AI_PLANCAP") != "0";
         public const float PlanAeroMaxMps = 27f, PlanBankMax = 0.04f;
-        float CappedCornerSpeed(float k, float bank)
+        float CappedCornerSpeed(float k, float bank, float gripShare = 1f)
         {
-            float muG = AIGrip.NominalMu(car) * limitShare * AIGrip.LateralCalHigh * (1f + AIGrip.AeroFrac(car, PlanAeroMaxMps));
+            float muG = AIGrip.NominalMu(car) * limitShare * gripShare * AIGrip.LateralCalHigh * (1f + AIGrip.AeroFrac(car, PlanAeroMaxMps));
             float e = Mathf.Clamp(bank, -0.15f, PlanBankMax);
             float den = 1f - muG * e;
             if (den <= 0.05f) return float.PositiveInfinity;
@@ -1203,12 +1226,12 @@ namespace PSXRacing
         /// before a point it may reach at <paramref name="vNext"/>, braking at
         /// <paramref name="decel"/> less what the bend of curvature
         /// <paramref name="k"/> there takes out of the tyres.</summary>
-        float BrakeBack(float vNext, float k, float ds, float decel)
+        float BrakeBack(float vNext, float k, float ds, float decel, float gripShare = 1f)
         {
             if (float.IsInfinity(vNext)) return vNext;
             float latUse = 0f;
             if (k > 1e-4f)
-                latUse = Mathf.Clamp01(Mathf.Max(vNext * vNext * k / (9.81f * Mathf.Max(AIGrip.LateralG(car, PlanAeroCap ? Mathf.Min(vNext, PlanAeroMaxMps) : vNext) * limitShare, 0.2f)),
+                latUse = Mathf.Clamp01(Mathf.Max(vNext * vNext * k / (9.81f * Mathf.Max(AIGrip.LateralG(car, PlanAeroCap ? Mathf.Min(vNext, PlanAeroMaxMps) : vNext) * limitShare * gripShare, 0.2f)),
                                                  vNext * k / (AIGrip.YawRateMax * yawShareNow)));
             float avail = decel * Mathf.Max(MinBrakeInTurn, Mathf.Sqrt(1f - latUse * latUse));
             return Mathf.Sqrt(vNext * vNext + 2f * avail * ds);
