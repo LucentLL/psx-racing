@@ -15,8 +15,6 @@ namespace PSXRacing
         static GameObject spare;
         static AudioListener scenes;
         static bool quitting;
-        /// <summary>For the check: what it is like without.</summary>
-        public static bool Off;
 
         /// <summary>The player makes the spare one, once.</summary>
         public static void Make(Transform parent)
@@ -57,8 +55,7 @@ namespace PSXRacing
 
         static void Spare(bool on)
         {
-            if (spare != null && !Off && spare.activeSelf != on) spare.SetActive(on);
-            else if (spare != null && Off && spare.activeSelf) spare.SetActive(false);
+            if (spare != null && spare.activeSelf != on) spare.SetActive(on);
         }
 
         // on the scene's own listener: it goes with its scene, in the middle of a load, where no Update comes by

@@ -99,8 +99,22 @@ namespace PSXRacing.EditorTools
 
         static double T => MusicTap.Now;
 
+        // somebody listens in every frame, and only one (counted, not heard: nothing goes to a speaker for it)
+        int deaf, two, frames, spareFrames;
+        void Listeners()
+        {
+            int n = 0; bool spare = false;
+            foreach (var l in FindObjectsByType<AudioListener>(FindObjectsInactive.Exclude))
+                if (l.isActiveAndEnabled) { n++; spare |= l.gameObject.name == "Spare listener"; }
+            frames++;
+            if (n == 0) { deaf++; if (deaf < 6) MusicPlayCheck.Say($"{T,7:0.00} s  nobody listens, {SceneManager.GetActiveScene().name}"); }
+            if (n > 1) { two++; if (two < 6) MusicPlayCheck.Say($"{T,7:0.00} s  {n} listeners, {SceneManager.GetActiveScene().name}"); }
+            if (spare) spareFrames++;
+        }
+
         void LateUpdate()
         {
+            Listeners();
             MusicPlayer.Read(out float a, out float t, out int aa, out int ta);
             var m = MusicPlayer.Moment;
             csv.Append(T.ToString("0.0000")).Append(',').Append(m).Append(',').Append(a.ToString("0.00000")).Append(',').Append(t.ToString("0.00000")).Append(',')
@@ -147,6 +161,7 @@ namespace PSXRacing.EditorTools
             Save("");
             string dir = Environment.GetEnvironmentVariable("PSX_MC_FOLDER");
             if (!string.IsNullOrEmpty(dir)) yield return Folder(dir);
+            MusicPlayCheck.Check(deaf == 0 && two == 0, $"exactly one listener in every frame ({frames} frames, {deaf} with none, {two} with two; the spare one stood in for {spareFrames})");
             MusicTap.End();
             MusicCard.ForTools = null;
             RaceFlow.ForTools = null;
@@ -222,7 +237,6 @@ namespace PSXRacing.EditorTools
             }
             AudioListener.pause = false;
             yield return Secs(3f);
-            yield return Ears();
             MusicPrefs.On = false; yield return Secs(1.5f);
             MusicPlayCheck.Check(MusicPlayer.Playing == null, "SOUNDTRACK OFF: nothing is held or played");
             MusicPrefs.On = true;
@@ -231,37 +245,6 @@ namespace PSXRacing.EditorTools
             MusicPlayCheck.Check(MusicPlayer.WorstDrift == 0 && MusicPlayer.Relocks == 0, $"together at every look ({MusicPlayer.LockChecks} looks, worst {MusicPlayer.WorstDrift}, {MusicPlayer.Relocks} times put together again)");
             Save("folder");
             Environment.SetEnvironmentVariable("PSX_MUSIC_DIR", null);
-        }
-
-        /// <summary>Is the music still played when the scene's listener is gone? Read at the end of the chain.</summary>
-        IEnumerator Ears()
-        {
-            var ear = FindAnyObjectByType<AudioListener>();
-            if (ear == null) { MusicPlayCheck.Say("no listener in this scene"); yield break; }
-            MusicTap.Through = true;
-            yield return Secs(0.4f);
-            float with = 0f, without = 0f, spare = 0f;
-            yield return Peak(1f, v => with = v);
-            MusicEar.Off = true; ear.enabled = false; yield return Secs(0.5f);
-            yield return Peak(1f, v => without = v);
-            MusicEar.Off = false; yield return Secs(0.5f);
-            yield return Peak(1f, v => spare = v);
-            ear.enabled = true; yield return Secs(0.3f);
-            MusicTap.Through = false;
-            MusicPlayCheck.Say($"at the end of the chain, peak x 10000: with the scene's listener {with * 10000f:0.000}, with none {without * 10000f:0.000}, with the spare one {spare * 10000f:0.000}");
-            MusicPlayCheck.Check(with > 0f && spare > with * 0.2f, "with the scene's listener gone the music is still played");
-        }
-
-        static IEnumerator Peak(float secs, Action<float> got)
-        {
-            var b = new float[2048];
-            float m = 0f, e = Time.realtimeSinceStartup + secs;
-            while (Time.realtimeSinceStartup < e)
-            {
-                for (int c = 0; c < 2; c++) { AudioListener.GetOutputData(b, c); foreach (var v in b) m = Mathf.Max(m, Mathf.Abs(v)); }
-                yield return null;
-            }
-            got(m);
         }
 
         IEnumerator Race()
