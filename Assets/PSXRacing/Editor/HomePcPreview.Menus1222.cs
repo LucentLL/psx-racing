@@ -146,6 +146,9 @@ namespace PSXRacing.EditorTools
             P("service", "service", ("garageCarId", car.id));
             P("classifieds", "market", ("phoneDoor", "market"));
             P("events_list", "events");
+            P("events_street", "events", ("evList", "street"));
+            P("events_results", "events", ("evList", "results"));
+            P("events_board", "computer", ("pcView", "site"), ("pcPlace", Places.BoardId));
 
             // parts and wheels in store, an advert running with an offer on it
             int n = 0;

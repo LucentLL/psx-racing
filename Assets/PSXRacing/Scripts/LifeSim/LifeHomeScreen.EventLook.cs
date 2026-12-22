@@ -333,6 +333,7 @@ namespace PSXRacing.LifeSim
                 for (int i = 0; i < evs.Count; i += per) total += RowH(i) + 12f;
                 if (y - (total - 12f) < floor)
                 {
+                    if (EvSmallGrid(evs, px, ref y, pw, floor, namePrefix, open)) return;   // MENUS-1222: all of them, in smaller cards
                     // (MORE EVENTS stands on the heading's line when the caller has one: the cards keep the room.)
                     float room = y - floor - (float.IsNaN(moreTop) ? MoreH + 10f : 0f);
                     var starts = new List<int> { 0 };
