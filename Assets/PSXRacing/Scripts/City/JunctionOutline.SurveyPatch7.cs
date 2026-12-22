@@ -34,6 +34,20 @@ namespace PSXRacing.City
         public static bool SpKerb7On = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_KERB7") != "0";
         public static int SpShifted, SpMouthsClosed; public static float SpShiftMax;
 
+        /// <summary>Junctions of the plan whose rows do not lie on today's ribbons (left on the old builder).</summary>
+        public static int SpPlanOff;
+        static bool SpPlanFits(CityMap map, JunctionSurfaces.Built b)
+        {
+            var r = b.res;
+            for (int i = 0; i < r.arms.Count; i++)
+            {
+                var a = r.arms[i]; var e = map.edges[a.id]; float row = r.sR[i], s = a.fromA ? row : e.length - row; if (s < -0.01f || s > e.length + 0.01f) return false;
+                var t = e.TangentAt(s); if (!a.fromA) t = -t; var left = new Vector2(-t.y, t.x); LineModel.Extents(e, s, out float eM, out float eP); var p = e.PointAt(s) - b.origin;
+                if ((p + left * (a.fromA ? eP : eM) - r.rowL[i]).sqrMagnitude > 0.05f * 0.05f || (p - left * (a.fromA ? eM : eP) - r.rowR[i]).sqrMagnitude > 0.05f * 0.05f || Mathf.Abs(e.YAt(s) - r.yR[i]) > 0.01f) return false;
+            }
+            return true;
+        }
+
         // ------------------------------------------------------------------ 1. the edge between two rows
         static float SpSm(float x) { x = Mathf.Clamp01(x); return x * x * (3f - 2f * x); }
 

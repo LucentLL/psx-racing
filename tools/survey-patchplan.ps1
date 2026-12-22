@@ -9,6 +9,10 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $county = Join-Path $Baked "county_pavement.bytes"
+# (PATCH-7) the 90 m disc (tools\city\county_pavement_wide.py) when it is there: rows where the roads have really parted
+$wide = Join-Path $Baked "county_pavement_r90.bytes"; if (Test-Path $wide) { $county = $wide }
+# (PATCH-7) the clean test runs with the solve, and the junctions the fault census of the finished tiles judged worse than today's stay out
+$env:PSX_SP_CLEAN = "1"; $ex = Join-Path $Baked "patchplan_exclude.txt"; if (Test-Path $ex) { $env:PSX_SP_EXCLUDE = $ex }
 if (-not (Test-Path $county)) { Write-Host "FAILED no $county (tools\county-pavement.ps1 -County bakes it)"; exit 1 }
 foreach ($f in "county_pavement.bytes", "county_pavement.bytes.meta") { $p = "$Project\Assets\PSXRacing\Resources\$f"; if (Test-Path $p) { Remove-Item $p -Force; Write-Host "removed from the project's Resources: $f" } }
 $env:PSX_CITY_TRUTH = $county; $env:PSX_CITY_TRUTH_WALKS = Join-Path $Baked "county_walks.bytes"; $env:PSX_SP_PLAN_OUT = Join-Path $Baked "charlotte_patchplan.bytes"; $env:PSX_TILECACHE = "0"
