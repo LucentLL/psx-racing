@@ -148,7 +148,7 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
     float path = exp(-ax * ax * 8.0) * traf * (0.60 + 0.8 * k.r);
     float oil = exp(-x * x * 5.6) * traf * (0.50 + 1.0 * k.g);
     tone *= 1.0 + path * (isNew ? 0.17 : 0.15);
-    tone *= 1.0 - oil * (isNew ? 0.15 : 0.20);
+    tone *= 1.0 - oil * (isNew ? 0.15 : 0.18);
     s.polish = path;
 
     // THE SHOULDERS, and the grit along a kerb
@@ -191,7 +191,7 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
         float on = max(rowOn, laneOn) * inL * edgeG;
         tar = saturate((0.025 * clamp(jac * 1.25, 0.5, 1.0) + 0.012 * (m.b - 0.5) - (1.0 - c.r) * 0.12) / aa + 0.5) * on * min(1.0, 0.040 / aa);
         tar *= 0.60 + 0.80 * saturate(m.r * 0.6 + m.g * 0.4);                 // worn thin in places
-        slit = saturate((0.0045 - (1.0 - c.g) * 0.06) / aa + 0.5) * on * min(1.0, 0.012 / aa);
+        slit = saturate((0.0085 - (1.0 - c.g) * 0.06) / aa + 0.5) * on * min(1.0, 0.012 / aa);   // (half a sheet texel is added: between two texels the distance never reads 0)
         tone *= 1.0 - 0.22 * saturate(c.b * 2.0 - 1.0) * traf;                // drips and rubber
 
         // THE JOINT between the outer lane and a wide shoulder: tar, in lengths
