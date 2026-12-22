@@ -16,10 +16,18 @@ float4 _PSXMoonNorth;  // xyz the moon's north on the sky, w its light relative 
 float4 _PSXMoonCol;    // rgb the air's tint x the hour's gain x the weather's veil, a the veil at NIGHT, 0 by day (its glow)
 sampler2D _PSXMoonTex;
 
-#define MOON_GAIN      1.25    // map albedo (highlands ~0.6 linear) to display: highlands ~0.75 linear (sRGB ~0.88) at full
+#define MOON_GAIN      1.4     // map albedo (highlands ~0.6 linear) to display, then MOON_SHOULDER: highlands ~0.90 linear at full (sRGB ~243),
+                               //   seas ~0.47 (~181). At 1.25 with no shoulder the disc read as a grey picture of a moon, not as a light (PC136 frames)
+#define MOON_SHOULDER  1.582   // 1 / (1 - exp(-1)): the bright ground rolls off, the seas keep their shapes
+#define MOON_AIR_BLUE  float3(0.70, 0.98, 1.55)   // the wide glow's colour: moonlight scattered by clear air is blue (in the disc's own
+                               //   warm white it turned the whole night sky round a full moon grey-brown)
 #define MOON_RELIEF    0.035   // height slope's share of the terminator's light
 #define MOON_TEXEL     (4.0 / 512.0)
 #define MOON_LUM       float3(0.2126, 0.7152, 0.0722)
+
+// the wide glow, a radians from the moon: a tight part, a wide one, and what a bright moon lends the whole sky (with the
+// full moon behind the driver the sky was as black as on a moonless night)
+#define MOON_AIR(a)    (exp(-14.0 * (a)) * 0.10 + exp(-2.5 * (a)) * 0.025 + 0.012)
 
 /// The angle one pixel of this camera covers at the middle of its frame, radians.
 float PSXMoonPixel()
@@ -34,7 +42,30 @@ float3 PSXMoonGlow(float3 dir)
     if (_PSXMoon2.x < 0.5 || _PSXMoonPos.w <= 0.001) return float3(0, 0, 0);
     float a = acos(clamp(dot(dir, normalize(_PSXMoonPos.xyz)), -1.0, 1.0));
     float k = _PSXMoonCol.a * _PSXMoonNorth.w * _PSXMoonPos.w;
-    return _PSXMoonCol.rgb * (exp(-14.0 * a) * 0.10 + exp(-2.5 * a) * 0.025) * k;
+    return MOON_AIR_BLUE * (dot(_PSXMoonCol.rgb, MOON_LUM) * MOON_AIR(a) * k);
+}
+
+/// The light round the disc itself, in its own colour: half gone within half a radius of the rim. Added with the
+/// disc, after the dark night's cut, so it is the same over a mountain road and over the city. Its middle is the
+/// LIT part's (a half moon's lies 0.4 radii toward the sun). Nothing by day, under a closed sky, 20 degrees off.
+float3 PSXMoonHalo(float3 dir)
+{
+    float3 md = normalize(_PSXMoonPos.xyz);
+    float k = _PSXMoonCol.a * _PSXMoonPos.w;
+    if (_PSXMoon2.x < 0.5 || k <= 0.001 || dot(dir, md) < 0.94) return float3(0, 0, 0);
+    float3 toSun = _PSXMoonSun.xyz - md * dot(_PSXMoonSun.xyz, md);
+    float lit = saturate(_PSXMoonSun.w);
+    float3 mid = md + toSun * ((1.0 - lit) * 0.8 * _PSXMoon2.w / max(length(toSun), 1e-3));
+    float x = max(0.0, length(dir - mid) / _PSXMoon2.w - lerp(0.45, 1.0, lit));
+    return _PSXMoonCol.rgb * ((exp(-1.8 * x) * 0.045 + exp(-0.45 * x) * 0.0125) * sqrt(saturate(_PSXMoonNorth.w)) * k);
+}
+
+/// What moonlight leaves of the stars and of the Milky Way in direction dir: all of them on a moonless night, two
+/// thirds under a full moon, few beside its disc.
+float PSXMoonStars(float3 dir)
+{
+    float a = length(dir - normalize(_PSXMoonPos.xyz));
+    return 1.0 - (0.33 + 0.55 * exp(-6.0 * a)) * sqrt(saturate(_PSXMoonNorth.w)) * _PSXMoonCol.a * _PSXMoonPos.w;
 }
 
 /// The PHOTOGRAPH's sky round the moon: its cloud lit from behind (up to two and a half times as bright beside
@@ -44,7 +75,7 @@ float3 PSXMoonlitSky(float3 dir, float3 col)
     float a = acos(clamp(dot(dir, normalize(_PSXMoonPos.xyz)), -1.0, 1.0));
     float k = _PSXMoonCol.a * _PSXMoonPos.w, l = saturate(_PSXMoonNorth.w);
     return col * (1.0 + 1.5 * exp(-6.0 * a) * sqrt(l) * k)
-         + _PSXMoonCol.rgb * ((exp(-14.0 * a) * 0.10 + exp(-2.5 * a) * 0.025) * k * l);
+         + MOON_AIR_BLUE * (dot(_PSXMoonCol.rgb, MOON_LUM) * MOON_AIR(a) * k * l);
 }
 
 /// The share of the disc the PHOTOGRAPH's cloud lets through in direction dir. The picture has no depth, so
@@ -100,7 +131,7 @@ float3 PSXMoonDisc(float3 dir, out float cover)
         mu0 += dh * MOON_RELIEF * saturate(1.0 - abs(mu0) * 4.0);
     }
     float ls = mu0 > 0.0 ? 2.0 * mu0 / (mu0 + z + 1e-4) : 0.0;
-    float3 col = m.rgb * MOON_GAIN * (min(ls, 1.4) + _PSXMoon2.z) * _PSXMoonCol.rgb;
+    float3 col = (1.0 - exp(-m.rgb * (MOON_GAIN * (min(ls, 1.4) + _PSXMoon2.z)))) * MOON_SHOULDER * _PSXMoonCol.rgb;
     cover = edge * _PSXMoonPos.w;
     return col * cover;
 }

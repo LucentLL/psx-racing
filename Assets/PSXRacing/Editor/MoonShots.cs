@@ -90,6 +90,106 @@ namespace PSXRacing.EditorTools
             Debug.Log("[Moon] Screenshots written to Screenshots\\moon_*");
         }
 
+        /// <summary>THE SHORT ONE (moon-1222): Lake Lure's road at the metres and nights the shipped exe was photographed at
+        /// (MOON2_SPOTS, metres), as the owner plays it - the computed sky, the PC tier, the display's own picture (PCLook) -
+        /// so a change to the disc is judged against PC136's frames from the same eye. A sky of clouds behind it on request
+        /// (MOON2_SKY=partly). MOON2_OUT = where the PNGs go.</summary>
+        public static void Look2()
+        {
+            string dir = Env("MOON2_OUT", System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "Screenshots"));
+            System.IO.Directory.CreateDirectory(dir);
+            int oldWeather = RaceHandoff.WeatherOverride;
+            CompileCheck();
+            try
+            {
+                stage = FarForestShots.Open("LakeLure");
+                if (stage == null) { Debug.LogError("[Moon] Lake Lure did not open"); return; }
+                cam = stage.cam; car = stage.player; dress = ""; sun = stage.sun;
+                SkyModePrefs.ToolSky = 1; MoonSky.On = true;
+                Dress("fall");
+                PCLook.On();
+                if (Env("MOON2_SKY", "clear") == "partly") { var w = Seasons.Now; w.sky = SkyKind.PartlyCloudy; Seasons.Forced = w; }
+                int night = TimeOfDay.Night;
+                var cases = new List<Case>
+                {
+                    new Case { tag = "old", hour = night }, new Case { tag = "d1023_99", hour = night, date = "1999-10-23" },
+                    new Case { tag = "d1021_91", hour = night, date = "1999-10-21" }, new Case { tag = "d1119_87", hour = night, date = "1999-11-19" },
+                    new Case { tag = "d1121_98", hour = night, date = "1999-11-21" }, new Case { tag = "d1117_68", hour = night, date = "1999-11-17" },
+                    new Case { tag = "d1107_none", hour = night, date = "1999-11-07" }, new Case { tag = "photo_d1023", hour = night, date = "1999-10-23" },
+                    new Case { tag = "dusk_d1212", hour = TimeOfDay.Dusk, date = "1999-12-12" }, new Case { tag = "morning_d0801", hour = TimeOfDay.Morning, date = "1999-08-01" },
+                    new Case { tag = "noon_d1201", hour = TimeOfDay.Noon, date = "1999-12-01" },
+                };
+                foreach (string at in Env("MOON2_SPOTS", "1576,1876").Split(','))
+                {
+                    int i = Mathf.Clamp(Mathf.RoundToInt(float.Parse(at, System.Globalization.CultureInfo.InvariantCulture) / Mathf.Max(0.5f, stage.path.spacing)), 2, stage.path.Count - 40);
+                    Vector3 t = stage.path.GetTangent(i), fwd = new Vector3(t.x, 0f, t.z).normalized;
+                    Place(stage.path.GetPoint(i), fwd);
+                    foreach (var c in cases)
+                    {
+                        bool isOld = c.tag == "old";
+                        SkyModePrefs.ToolSky = c.tag.StartsWith("photo") ? 0 : 1;
+                        MoonSky.On = !isOld; SetDate(c.date); Apply(c.hour);
+                        bool lit = TimeOfDay.At(c.hour).lightsOn;
+                        foreach (var l in car.GetComponentsInChildren<CarLights>(true)) l.PreviewBuild(lit, false);
+                        Chase(out Vector3 eye, out Quaternion look, out float fov);
+                        cam.transform.SetPositionAndRotation(eye, look); cam.fieldOfView = fov; cam.aspect = 16f / 9f; cam.ResetProjectionMatrix();
+                        DynamicSky.PrimeClouds(eye);
+                        if (stage.sc != null) stage.sc.Configure(cam);
+                        CarLights.PushGlobals(); StreetLights.Push(eye, look * Vector3.forward);
+                        WetReflections.PreviewSet(cam, 1); SunShadows.RenderFor(cam);
+                        PCLook.Trees(cam);
+                        var pic = Shown(1920, 1080);
+                        string file = System.IO.Path.Combine(dir, $"moon2_{at}_{c.tag}.png");
+                        System.IO.File.WriteAllBytes(file, pic.EncodeToPNG());
+                        Object.DestroyImmediate(pic);
+                        Debug.Log($"[Moon] LOOK2 {file}: {(isOld ? "the old disc" : MoonSky.Describe(MoonSky.Last))}, fov {fov:0.0}, clouds {Seasons.Now.sky}");
+                    }
+                }
+            }
+            catch (System.Exception e) { Debug.LogError("[Moon] LOOK2 threw " + e); }
+            finally
+            {
+                SetDate(null); Seasons.Forced = null; Seasons.Invalidate(); RaceHandoff.WeatherOverride = oldWeather; SkyModePrefs.ToolSky = -1;
+            }
+            Debug.Log("[Moon] LOOK2 DONE");
+        }
+
+        /// <summary>The display's own picture as <see cref="PCLook.Shot"/> makes it, but with the film grade OFF: the owner
+        /// plays with it off, and the shipped exe's frames these are laid beside were taken so.</summary>
+        static Texture2D Shown(int w, int h)
+        {
+            var output = Object.FindFirstObjectByType<PSXCameraOutput>();
+            var rt = new RenderTexture(w, h, 32, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Bilinear }; rt.Create();
+            var dst = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32); dst.Create();
+            CarDotsShots.PlayerAO.Set(true);
+            try
+            {
+                var req = new RenderPipeline.StandardRequest { destination = rt };
+                for (int k = 0; k < 2; k++) RenderPipeline.SubmitRenderRequest(cam, req);
+                var mat = output != null && output.display != null ? new Material(output.display.material) { hideFlags = HideFlags.HideAndDontSave } : null;
+                if (mat == null) Debug.LogWarning("[Moon] no display material: the bare render");
+                else
+                {
+                    mat.SetFloat("_ColorDepth", 8f); mat.SetFloat("_DitherStrength", 1f); mat.SetFloat("_Fxaa", 1f); mat.SetFloat("_Grade", 0f);
+                    var glow = Halation.Wanted(mat) ? Halation.BuildNow(rt) : null;
+                    Halation.Apply(mat, glow);
+                    Graphics.Blit(rt, dst, mat);
+                    Halation.Release(ref glow);
+                    Object.DestroyImmediate(mat);
+                }
+                RenderTexture.active = output != null && output.display != null ? dst : rt;
+                var t = new Texture2D(w, h, TextureFormat.RGB24, false);
+                t.ReadPixels(new Rect(0, 0, w, h), 0, 0); t.Apply();
+                return t;
+            }
+            finally
+            {
+                CarDotsShots.PlayerAO.Restore();
+                RenderTexture.active = null;
+                rt.Release(); dst.Release(); Object.DestroyImmediate(rt); Object.DestroyImmediate(dst);
+            }
+        }
+
         static void Venue(string venue, bool quick)
         {
             int night = TimeOfDay.Night;
