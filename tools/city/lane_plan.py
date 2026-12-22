@@ -51,6 +51,9 @@ def lanes_of(p):
     return LC.PROFILES[p][2]
 
 
+TAPR_REC = []        # (edge, end, side, width, length): every lane taper the export planned
+
+
 def read_splt(path):
     b = open(path, "rb").read()
     _, ver, nsec = struct.unpack_from("<Iii", b, 0)
@@ -69,7 +72,7 @@ def read_splt(path):
         p = tab["TAPR"][0]; n, = struct.unpack_from("<i", b, p); p += 4
         for k in range(n):
             ei, end, side, src, fl, dw, ln, room, off = struct.unpack_from("<iBBBBffff", b, p + 24 * k)
-            tapr.append((ei, end, (fl & 16) == 0, max(30.5, ln)))
+            tapr.append((ei, end, (fl & 16) == 0, max(30.5, ln))); TAPR_REC.append((ei, end, side, dw, ln))
     return nodes, edges, reach, tapr
 
 
@@ -401,6 +404,35 @@ def main():
             plus, minus = lh + shl + off, lh + shr - off
             return (plus, minus) if fwd else (minus, plus)
         base[ci] = [ext(d["ei"], d["fwd"]) for d in S]
+    # the same edge with the lanes' own tapers in it: beside a joint where a lane opens or ends the wide piece starts at the narrow
+    # one's width and has its own after the taper (the kerb's fixed places at bridges and splits stand on THIS edge)
+    baseK = {ci: list(B) for ci, B in base.items()}
+    whereB = {}
+    for ci, ch in enumerate(chains):
+        if ci in base:
+            for (ei, fwd), (xa, xb) in zip(ch, CH[ci][1]): whereB[ei] = (ci, fwd, xa, xb)
+    def narrow(ei, end, side, dw, ln):
+        ci, fwd, xa, xb = whereB[ei]; x_ = xa if end == 0 else xb; d_ = 1.0 if (xb > xa) == (end == 0) else -1.0; k_ = 0 if (side == 0) == fwd else 1
+        for i, d in enumerate(CH[ci][0]):
+            t_ = (d["x"] - x_) * d_
+            if t_ < 0.0 or t_ >= ln or newProf[d["ei"]] != newProf[ei]: continue
+            v = list(baseK[ci][i]); v[k_] = min(v[k_], base[ci][i][k_] - dw * (1.0 - t_ / ln)); baseK[ci][i] = tuple(v)
+    for ei, end, side, dw, ln in TAPR_REC:
+        if ei in whereB and ln > 1.0 and 0.0 < dw and newProf[ei] == edges[ei]["prof"]: narrow(ei, end, side, dw, ln)
+    for n in range(len(nodes)):
+        if deg[n] != 2 or len(nodeE[n]) != 2: continue
+        a_, b_ = nodeE[n]; la, lb = lanes_of(newProf[a_]), lanes_of(newProf[b_])
+        if la == lb or (newProf[a_] == edges[a_]["prof"] and newProf[b_] == edges[b_]["prof"]): continue
+        w_, n_ = (a_, b_) if la > lb else (b_, a_)
+        if w_ not in whereB: continue
+        def sides(ei, into):
+            e = edges[ei]; p_ = newProf[ei]; nm, ow, ln_, shl, shr = LC.PROFILES[p_]; lh = ln_ * LC.LANE * 0.5; off = 0.0 if p_ != e["prof"] else e["off"]
+            pl_, mi_ = lh + shl + off, lh + shr - off
+            return (pl_, mi_) if ((e["b"] == n) if into else (e["a"] == n)) else (mi_, pl_)
+        W2, N2 = sides(w_, False), sides(n_, True); mph = chain_mph(edges[w_]); r_ = mph * mph / 60.0 if mph <= 40 else mph; out_ = edges[w_]["a"] == n
+        for k_ in (0, 1):
+            dw = W2[k_] - N2[k_]
+            if dw > 0.3: narrow(w_, 0 if out_ else 1, k_ if out_ else 1 - k_, dw, min(170.0, dw * r_))
 
     def fillv(arr, xs, i, lim):
         return next((arr[j] for r in range(0, 6) for j in (i - r, i + r) if 0 <= j < len(arr) and arr[j] is not None and abs(xs[j] - xs[i]) <= lim), None)
@@ -693,7 +725,7 @@ def main():
     # ---- the pavement edges, chain frame: (T with ends, known samples) per side
     PAVE = {}; twinCap = {}; edgePin = {}         # edgePin[(ci, end, k)]: the kerb's place there (chain frame, k 0 left / 1 right)
     def pave_long(ci):
-        ch = chains[ci]; S, ends, x0 = CH[ci]; B = base[ci]; X = Xs[ci]; V = SHIFT[ci]; xs = X[1:-1]
+        ch = chains[ci]; S, ends, x0 = CH[ci]; B = baseK[ci]; X = Xs[ci]; V = SHIFT[ci]; xs = X[1:-1]
         mph = max(chain_mph(edges[ei]) for ei, _ in ch); rate = max(20.0, mph * mph / 60.0 if mph <= 40 else mph)
         out = []
         for side in ("L", "R"):
