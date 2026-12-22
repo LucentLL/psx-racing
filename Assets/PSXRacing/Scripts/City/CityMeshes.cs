@@ -2464,6 +2464,7 @@ namespace PSXRacing.City
             groundBaseV[0] = buckets[(int)Slot.Ground].v.Count; groundBaseT[0] = buckets[(int)Slot.Ground].t.Count;
             groundBaseV[1] = buckets[(int)Slot.Pavement].v.Count; groundBaseT[1] = buckets[(int)Slot.Pavement].t.Count;
             Phase(0);
+            LfLotMark();   // (LINEFIX-4) what lies in the road slots so far is parking lots and drives, not road
             clipPairs.Clear(); goreEdges.Clear();
             RsMaskOn = rsHere.Count > 0;   // (road-surface stage 1) from here to the junctions' end: the roads' own emitters
             RsPaintMaskOn = true;
@@ -2508,6 +2509,7 @@ namespace PSXRacing.City
             // phase of it, the perf probe 2026-10-25: this step was the
             // build's longest, 20-210 ms)
             ConcreteRunRulesNow();   // the concrete gate's run rules (CityMeshes.Concrete.cs), before the ground closes against what stands
+            lfMap = map; lfTrims = trims;
             if (OnePaveOn || LineFixWeldOn) { OnePaveWeld(); yield return 0; }   // (LINEFIX-1221: the same weld on today's roads, CityMeshes.LineFix.cs) (ROADS-1220) the driving sheets as ONE surface: shared vertices on every seam (CityMeshes.OnePave.cs)
             foreach (var _ in CloseOpenGround(map, trims, tm)) yield return 0;
             RsMaskOn = rsHere.Count > 0;   // (road-surface stage 1) the late road pieces too (corner pans, island solids)

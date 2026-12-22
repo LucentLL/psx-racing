@@ -1150,6 +1150,8 @@ namespace PSXRacing.EditorTools
 
         /// <summary>(LINEFIX-4, tools) read abutting pieces at a joint the old way (the second edge's point dropped).</summary>
         public static bool LgOldJoin;
+        /// <summary>(tools) PSX_LG_PHASE: the line's metre samples start this far (0 to 0.99 m) short of a metre from its start.</summary>
+        public static double LgPhase = double.TryParse(Environment.GetEnvironmentVariable("PSX_LG_PHASE"), NumberStyles.Float, CultureInfo.InvariantCulture, out double lgPh) ? lgPh : 0.0;
         static readonly bool LgOldJoinEnv = Environment.GetEnvironmentVariable("PSX_LG_OLDJOIN") == "1";
         /// <summary>The chain a strand belongs to, from its far start to its
         /// far end, as one polyline (each strand once).</summary>
@@ -1208,7 +1210,7 @@ namespace PSXRacing.EditorTools
             if (pts.Count < 2) return;
             double acc = 0, next = 0;
             into.Add(new LgR { x = pts[0].x, z = pts[0].z, lat = pts[0].lat, s = pts[0].s, e = pts[0].e });
-            next = 1;
+            next = 1 - LgPhase;   // (LINEFIX-4, tools) the metre samples moved along the line: how much of a reading is where they fall
             for (int i = 1; i < pts.Count; i++)
             {
                 var a = pts[i - 1]; var b = pts[i];

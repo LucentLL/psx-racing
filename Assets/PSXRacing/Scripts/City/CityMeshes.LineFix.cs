@@ -400,6 +400,22 @@ namespace PSXRacing.City
         /// piece of the plain slab of the first one's own surface; the weld then runs again over the new corners.</summary>
         const float Lf4GapMin = 0.005f, Lf4GapM = 0.35f, Lf4GapYM = 0.03f;
         struct LfE { public Vector3 A, B; public Vector2 n; public float len; public int bi; }
+        /// <summary>Corners of parking lots and drives (laid with the ground, before any road, in the junction slabs' slots): a slot
+        /// beside one is a curb or a verge, not a gap in the road.</summary>
+        static readonly int[] lfLotV0 = new int[(int)Slot.COUNT];
+        static readonly List<List<bool>> lfLot = new List<List<bool>>();
+        static CityMap lfMap; static Trims lfTrims;
+        static void LfLotMark() { if (LineFix4On) for (int s = 0; s < (int)Slot.COUNT; s++) lfLotV0[s] = buckets[s].v.Count; }
+        static void LfLotFlags()
+        {
+            for (int k = 0; k < opSheets.Count; k++) LfLotFlagsOf(k);
+        }
+        static void LfLotFlagsOf(int k)
+        {
+            while (lfLot.Count <= k) lfLot.Add(new List<bool>(4096));
+            var l = lfLot[k]; l.Clear(); int n = opSheets[k].v.Count, v0 = lfLotV0[System.Array.IndexOf(buckets, opSheets[k])];
+            for (int i = 0; i < n; i++) l.Add(i < v0);
+        }
         static readonly List<LfE> lfEs = new List<LfE>(1024);
         static readonly Dictionary<long, List<int>> lfEGrid = new Dictionary<long, List<int>>(1024);
         static readonly List<(Vector3 a, Vector3 b, Vector3 c)> lfNew = new List<(Vector3, Vector3, Vector3)>(64);
@@ -427,6 +443,7 @@ namespace PSXRacing.City
                 int bi = (int)(kv.Value >> 40), ti = (int)((kv.Value >> 2) & 0x3fffffffffL), e = (int)(kv.Value & 3); var bk = opSheets[bi];
                 Vector3 A = bk.v[bk.t[ti + e]], B = bk.v[bk.t[ti + (e + 1) % 3]], C = bk.v[bk.t[ti + (e + 2) % 3]];
                 float len = new Vector2(B.x - A.x, B.z - A.z).magnitude; if (len < 0.05f) continue;
+                var lot = lfLot[bi]; if (lot[bk.t[ti]] || lot[bk.t[ti + 1]] || lot[bk.t[ti + 2]]) continue;
                 int id = lfEs.Count; lfEs.Add(new LfE { A = A, B = B, n = LfOut(A, B, C), len = len, bi = bi });
                 int st = Mathf.Max(1, Mathf.CeilToInt(len)); long last = long.MinValue;
                 for (int s = 0; s <= st; s++)
@@ -466,11 +483,17 @@ namespace PSXRacing.City
                             if (hi - lo < 0.03f) continue;
                             Vector3 P0 = Vector3.Lerp(E.A, E.B, lo / E.len), P1 = Vector3.Lerp(E.A, E.B, hi / E.len), Q0 = Vector3.Lerp(F.A, F.B, (lo - ta) / (tb - ta)), Q1 = Vector3.Lerp(F.A, F.B, (hi - ta) / (tb - ta));
                             if (Mathf.Abs(P0.y - Q0.y) > Lf4GapYM || Mathf.Abs(P1.y - Q1.y) > Lf4GapYM) continue;
-                            var m = (P0 + P1 + Q0 + Q1) * 0.25f; if (LfPavedAt(m) || LfPavedAt(Vector3.Lerp((P0 + Q0) * 0.5f, m, 0.2f)) || LfPavedAt(Vector3.Lerp((P1 + Q1) * 0.5f, m, 0.2f))) continue;
+                            // nothing laid between them already, all along
+                            bool laid = false; for (int w = 0; w < 7 && !laid; w++) { float f = (w + 0.5f) / 7f; laid = LfPavedAt((Vector3.Lerp(P0, P1, f) + Vector3.Lerp(Q0, Q1, f)) * 0.5f); } if (laid) continue;
+                            // near the tile's border the next tile's roads and slabs reach in unseen: there the map's own pavement is asked
+                            var m = (P0 + P1 + Q0 + Q1) * 0.25f;
+                            if ((m.x < 30f || m.z < 30f || m.x > TileSize - 30f || m.z > TileSize - 30f) && lfMap != null)
+                            { var mw = new Vector2(m.x + tileOrigin.x, m.z + tileOrigin.z); GatherNear(lfMap, mw, mw, 1f); if (PavementAt(lfMap, lfTrims, mw, m.y, -1)) continue; }
                             RoadSlot(System.Array.IndexOf(buckets, opSheets[E.bi]), out _, out int surf);
-                            var bk = buckets[(int)SlotOf(JunctionProfile, (Surface)surf)]; if (!opSheets.Contains(bk)) opSheets.Add(bk);
+                            var bk = buckets[(int)SlotOf(JunctionProfile, (Surface)surf)]; if (!opSheets.Contains(bk)) { opSheets.Add(bk); LfLotFlagsOf(opSheets.Count - 1); }
                             Vector2 U(Vector3 w) => new Vector2((w.x + tileOrigin.x) / 12f, (w.z + tileOrigin.z) / 12f);
                             bk.Up(P0, P1, Q1, Q0, U(P0), U(P1), U(Q1), U(Q0));
+                            { var fl = lfLot[opSheets.IndexOf(bk)]; while (fl.Count < bk.v.Count) fl.Add(false); }
                             lfNew.Add((P0, P1, Q1)); lfNew.Add((P0, Q1, Q0)); fills++; LineFixFills++; LineFixFillM2 += (hi - lo) * 0.5f * (Mathf.Abs(H(lo)) + Mathf.Abs(H(hi)));
                         }
                     }
