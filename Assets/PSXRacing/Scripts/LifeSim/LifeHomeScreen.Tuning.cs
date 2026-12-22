@@ -102,6 +102,7 @@ namespace PSXRacing.LifeSim
             else if (TuneOpenOn(car, spec, setupPage) == 0)
                 for (int i = 0; i < TunePageNames.Length; i++)
                     if (TuneOpenOn(car, spec, (SetupPage)i) > 0) { setupPage = (SetupPage)i; break; }
+            if (!at.HasValue) focusAfterRebuild = "setuppage" + (int)setupPage;
             tuneSnap = null;
             tab = "setup";
             Rebuild();

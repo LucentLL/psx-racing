@@ -295,6 +295,9 @@ namespace PSXRacing.LifeSim
         {
             partHow = -1;
             partStage = 0;   // the stage just paid for stays on screen, as "on its way"
+            var line = PartShop.Find(partLine);
+            if (err == null && line != null && line.IsLadder && GarageCar != null)
+                focusAfterRebuild = "stage" + Mathf.Min(PartShop.StageOf(GarageCar, CarCatalog.Get(GarageCar.specId), line) + 1, PartShop.MaxStage(line));
             Booked(err, ok);
         }
 

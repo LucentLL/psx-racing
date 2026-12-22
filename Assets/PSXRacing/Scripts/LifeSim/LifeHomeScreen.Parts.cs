@@ -388,6 +388,10 @@ namespace PSXRacing.LifeSim
             partStage = stage;
             partHow = -1;
             partRevertArmed = false;
+            // The cursor starts on the stage shown, not on the button that spends the money.
+            var car = GarageCar;
+            if (l.IsLadder && car != null)
+                focusAfterRebuild = "stage" + (stage > 0 ? stage : Mathf.Min(PartShop.StageOf(car, CarCatalog.Get(car.specId), l) + 1, PartShop.MaxStage(l)));
             tab = "partline";
             Rebuild();
         }
