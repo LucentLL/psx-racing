@@ -8943,7 +8943,8 @@ namespace PSXRacing.LifeSim
             // THE HOUSE MENU's phone keeps HANG UP and BACK TO THE WEB PAGE at the
             // page's foot (round COMPUTER 2): the toast stands in the header there,
             // clear of every control. And a toast never takes a click, on any page.
-            bool toastUp = HomeMenu.On && tab == "phone";
+            // MENUS-1222: every page of the house fills its height now, so it stands there on all of them (INSPECT keeps its own).
+            bool toastUp = HomeMenu.On && tab != "inspect";
             var box = MenuKit.Rect(canvas.transform, "Toast",
                 new Vector2(0.5f, toastUp ? 1f : 0f), new Vector2(0.5f, toastUp ? 1f : 0f),
                 new Vector2(0f, toastUp ? -4f : 24f), new Vector2(780f, 52f), new Color(0f, 0f, 0f, toastUp ? 0.92f : 0.78f));

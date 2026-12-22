@@ -196,6 +196,17 @@ namespace PSXRacing.EditorTools
                 a.plate = "PSX RACE";
                 P("plate", "plate", ("garageCarId", a.id));
                 P("carmenu", "carmenu", ("garageCarId", a.id));
+                var sick = s.cars[s.cars.Count - 1];
+                foreach (var k in new[] { "valve_cover_gasket", "oil_leak", "timing_belt", "alignment", "cooling_fail" })
+                {
+                    var f = FaultCatalog.MakeById(k, "jpn");
+                    if (f == null) continue;
+                    f.hidden = false;
+                    sick.faults.Add(f);
+                }
+                P("carmenu_faults", "carmenu", ("garageCarId", sick.id));
+                P("carmenu_faults2", "carmenu", ("garageCarId", sick.id), ("pagerKey", "carmenu|||" + sick.id + "||Day"), ("pagerPage", 1));
+                sick.faults.Clear();
 
                 // ---- the race pages ----
                 s.slotIndex = LifeRules.MorningSlot;
@@ -229,6 +240,8 @@ namespace PSXRacing.EditorTools
                     P("event_now", "events", ("evView", "rookie"));
                     P("event_now_site", "computer", ("pcView", "site"), ("pcPlace", "event:rookie"), ("pcFromBoard", true));
                     P("race_event", "prerace");
+                    foreach (var c in Clubs.All)
+                        if (c.RaceOn(s.day) && c.raceSlot == s.slotIndex) { Clubs.Join(s, c); s.dutyFrom = 0; P("race_event_clash", "prerace", ("evOverClubOrd", Duty.NowOrd(s))); s.dutyFrom = Duty.Ord(s.day + 30, 0); Clubs.Leave(s, c); break; }
                     foreach (var c in CarCatalog.All)
                         if (!c.IsRaceCar && CarSpec.ToHp(c.hp) > 300 && PSXRacing.OnFoot.CarShell.DefFor(c) != null)
                         {
