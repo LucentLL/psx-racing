@@ -108,8 +108,26 @@ namespace PSXRacing
             return false;
         }
 
-        /// <summary>One place of the grid: false where the road is one-way (the grid as laid stands on its own
-        /// carriageway) or the lanes give no room.</summary>
+        /// <summary>A place on a one-way road: IN a lane, not on the line between two (the grid as laid stood 2.6 m either
+        /// side of the lanes' middle: every car over a lane line). The two lanes about the middle; of an odd number, the
+        /// middle one and the one right of it.</summary>
+        static bool OneWayPose(CityMap.Edge e, float s, int slot, out Vector3 pos, out Quaternion rot)
+        {
+            pos = default; rot = default;
+            if (e.lanes < 2) return false;
+            var t = e.TangentAt(s); var right = new Vector2(t.y, -t.x);
+            var mid = LineModel.LanePoint(e, s);
+            bool left = RaceField.Side(slot) < 0f;
+            float off = (e.lanes % 2 == 0 ? (left ? -0.5f : 0.5f) : (left ? 0f : 1f)) * RoadProfiles.LaneM;
+            float at = Vector2.Dot(mid - e.PointAt(s), right) + off;
+            if (at + CarHalfM > e.PaveEdgeM(s, 1) || -at + CarHalfM > e.PaveEdgeM(s, -1)) return false;
+            var q = mid + right * off;
+            pos = new Vector3(q.x, e.YAt(s) + GridLiftM, q.y);
+            rot = Quaternion.LookRotation(new Vector3(t.x, 0f, t.y), Vector3.up);
+            return true;
+        }
+
+        /// <summary>One place of the grid: false where the lanes give no room for it (the grid stays as laid).</summary>
         public static bool GridPose(CityMap map, CityMap.Route route, bool turnedRound, int slot, out Vector3 pos, out Quaternion rot)
         {
             pos = default; rot = default;
@@ -117,7 +135,7 @@ namespace PSXRacing
             float Station(float b) => !turnedRound ? route.startM - b : (route.loop ? route.startM : route.finishM) + b;
             if (!RoadAt(map, route, Station(back), out var e, out float s, out bool along)) return false;
             if (turnedRound) along = !along;
-            if (e.oneway) return false;
+            if (e.oneway) return along && OneWayPose(e, s, slot, out pos, out rot);
             OwnLanes(e, s, along, lanes, out float turn);
             float lat;
             bool left = RaceField.Side(slot) < 0f;
@@ -128,7 +146,7 @@ namespace PSXRacing
                 // one lane and nothing beside it: single file
                 if (!RoadAt(map, route, Station(GridFrontM + slot * GridRowM), out e, out s, out along)) return false;
                 if (turnedRound) along = !along;
-                if (e.oneway) return false;
+                if (e.oneway) return along && OneWayPose(e, s, slot, out pos, out rot);
                 OwnLanes(e, s, along, lanes, out _);
                 if (lanes.Count == 0) return false;
                 lat = lanes[0];
@@ -168,7 +186,7 @@ namespace PSXRacing
                 field[slot].TeleportTo(poses[slot].p, poses[slot].r);
                 field[slot].GetComponent<AIDriver>()?.ReseedPath();
             }
-            Debug.Log("[RoadSide] " + venue.id + ": the grid stands in its own half of the road (" + field.Count + " places)");
+            Debug.Log("[RoadSide] " + venue.id + ": the grid stands in its own lanes (" + field.Count + " places)");
             return field.Count;
         }
     }

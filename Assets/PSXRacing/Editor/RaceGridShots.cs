@@ -90,6 +90,11 @@ namespace PSXRacing.EditorTools
                 if (t.IsRoam) Roam(t, dir, shots); else Race(t, dir, shots);
                 File.WriteAllText(RaceGridShots.ReportPath, RaceGridShots.log.ToString());
             }
+            if (CityMap.Get() != null)
+            {
+                RaceGridShots.log.AppendLine("--- the table of every city race (RaceSideCheck), same session");
+                RaceGridShots.failures += RaceSideCheck.Table(RaceGridShots.log);
+            }
             RaceGridShots.log.AppendLine(RaceGridShots.failures == 0 ? "ALL PASS" : RaceGridShots.failures + " FAIL(s)");
             File.WriteAllText(RaceGridShots.ReportPath, RaceGridShots.log.ToString());
             Debug.Log(RaceGridShots.log.ToString());
