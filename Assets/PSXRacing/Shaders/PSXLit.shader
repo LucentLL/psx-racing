@@ -2903,7 +2903,14 @@ Shader "PSX/Lit"
                 float2 rm = float2(ruv.x * _RoadLeaves.y, ruv.y * _RoadLeaves.z);
                 float dEdge = min(rm.x, _RoadLeaves.y - rm.x);
                 float dens = lerp(0.65, 0.03, saturate((dEdge - 0.25) / 1.0)) * lerp(0.35, 1.35, saturate(_PSXFallPhase.y));
-                const float RLCell = 0.35;
+                // (eyes 12-21, RainLook.LeafCut, LAB "leafcut", _PSXRainLookOff.w -1) A LEAF, NOT A COIN: 8 to 12 cm, three times as
+                // many, five points or an oval with a tip, folded along the rib, a little dark round it where it lies on the road.
+                #ifdef SHADER_API_MOBILE
+                const bool leafCut = false;   // (a phone's shader stays as it was)
+                #else
+                bool leafCut = _PSXRainLookOff.w < -0.5;
+                #endif
+                float RLCell = leafCut ? 0.20 : 0.35;
                 // (rainlook 11-27, RainLook.RoadLeaves, _PSXRainLookOff.w 0; the owner at Linn Cove: "Stretched
                 // road textures ... causes leaves to stretch into unsightly rectangles") The road's V counts the
                 // track's nominal station spacing, not the metres its points really lie apart, so where those
@@ -2912,7 +2919,7 @@ Shader "PSX/Lit"
                 // (how thick they lie) still comes from U, which is exact across the road.
                 if (_PSXRainLookOff.w < 0.5) rm = float2(dot(i.wpos.xz, float2(0.8, 0.6)), dot(i.wpos.xz, float2(-0.6, 0.8)));
                 float pix = max(fwidth(rm.x), fwidth(rm.y));
-                float nearK = saturate(1.6 - pix * 12.0);
+                float nearK = saturate(1.6 - pix * (leafCut ? 21.0 : 12.0));
                 float3 farMix = lerp(tex.rgb, float3(0.38, 0.15, 0.03), dens * 0.16);
                 // (the leaves themselves only where they can be drawn: past ~13 cm a pixel, the mean tint alone)
                 [branch] if (nearK > 0.0)
@@ -2929,10 +2936,21 @@ Shader "PSX/Lit"
                     float sz = 0.20 + 0.10 * frac(rh.x * 7.13);   // half-length in cells (7-10 cm)
                     float e = dot(q / float2(sz, sz * 0.55), q / float2(sz, sz * 0.55));
                     float leafIn = (rh.x < dens) ? saturate((1.0 - e) * 6.0) : 0.0;
+                    float leafFold = 1.0;
+                    [branch] if (leafCut && rh.x < dens)
+                    {
+                        float2 lp = q / sz;
+                        float lt = abs(atan2(lp.y, lp.x + 1e-4)) / 0.97, lk = floor(lt + 0.5);
+                        float rr = frac(rh.w * 3.17) < 0.6 ? length(lp) / lerp(1.0 - 0.17 * lk, 0.46, sqrt(saturate(abs(lt - lk) * 2.0)))
+                                                          : lp.x * lp.x + abs(lp.y) * 2.2;
+                        leafIn = saturate((1.0 - rr) / max(2.0 * pix / (sz * RLCell), 0.12) + 0.5);
+                        leafFold = lp.y > 0.0 ? 1.15 : 0.82;
+                        tex.rgb *= 1.0 - 0.40 * saturate((1.25 - rr) * 4.0);
+                    }
                     float pick = frac(rh.y * 5.31 + rh.z * 2.17);
                     float3 leafCol = pick < 0.28 ? float3(0.55, 0.30, 0.02) : pick < 0.52 ? float3(0.50, 0.15, 0.010)
                                    : pick < 0.68 ? float3(0.40, 0.040, 0.020) : pick < 0.86 ? float3(0.25, 0.090, 0.030) : float3(0.16, 0.080, 0.030);
-                    leafCol *= 0.8 + 0.4 * frac(rh.z * 3.7);
+                    leafCol *= (0.8 + 0.4 * frac(rh.z * 3.7)) * leafFold;
                     farMix = lerp(farMix, lerp(tex.rgb, leafCol, leafIn), nearK);
                 }
                 tex.rgb = farMix;

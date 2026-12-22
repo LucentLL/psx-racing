@@ -491,6 +491,14 @@ namespace PSXRacing
                 look = "Mountain stages in fall: the leaves on the road are leaf-sized, never stretched into dashes.",
                 env = new[] { "PSX_RAINLOOK_LEAVES" }, members = new[] { "RainLook.RoadLeaves" },
             });
+            // eyes 12-21: the coins on the road in fall (RainLook.LeafCut, PSX/Lit "A LEAF, NOT A COIN")
+            Register(new LabRow
+            {
+                id = "leafcut", group = LabGroup.World, name = "LEAVES ON ROAD: REAL SHAPE", when = LabWhen.Now, pcOnly = true,
+                def = () => false,
+                look = "Mountain stages in fall, near the car: small lobed leaves, more of them. OLD: flat ovals as long as a shoe.",
+                env = new[] { "PSX_LEAFCUT" }, members = new[] { "RainLook.LeafCut" },
+            });
             Register(new LabRow
             {
                 id = "duskleaves", group = LabGroup.World, name = "NO TREE GLOW BY DAY", when = LabWhen.Now,
