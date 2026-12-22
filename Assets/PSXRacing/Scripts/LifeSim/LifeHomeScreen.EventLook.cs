@@ -619,6 +619,22 @@ namespace PSXRacing.LifeSim
                 if (r + 1 < ev.races.Length) EvRaceBlock(ev, n, entry, r + 1, px + half + Between, ref yr, half, true);
                 y = Mathf.Min(yl, yr);
             }
+            // The roads from above, with their words, where the page has the height left (one row of races, the house's page).
+            float left = y + room - 6f;
+            if (room > 0f && ev.races.Length <= 2 && left >= 150f)
+            {
+                float map = Mathf.Min(left, 210f);
+                for (int r = 0; r < ev.races.Length; r++)
+                {
+                    int venue = Events.VenueOf(ev, r);
+                    if (venue < 0) continue;
+                    var t = TrackCatalog.At(venue);
+                    float mx = px + r * (half + Between);
+                    RouteMap.Build(body, t, new Vector2(0.5f, 1f), new Vector2(mx, y - 4f), map);
+                    RoadWords(t, mx + map + 14f, y - 6f, half - map - 14f, y - 4f - map);
+                }
+                y -= map + 8f;
+            }
         }
 
         // ---------------- the status bar, and the page ----------------
