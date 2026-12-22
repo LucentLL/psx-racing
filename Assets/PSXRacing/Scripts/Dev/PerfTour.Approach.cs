@@ -205,6 +205,9 @@ namespace PSXRacing
             var rt = new RenderTexture(W, H, 32, RenderTextureFormat.Default) { antiAliasing = 1 };
             var screen = new RenderTexture(W, H, 0, RenderTextureFormat.Default) { antiAliasing = 1 };
             rt.Create(); screen.Create(); apCam = cam; apRT = rt;
+            // (grass 12-22) the view is drawn at the END of the frame's LateUpdates: drawn from this coroutine it came before
+            // MeshForest had queued its plants, and every place picture stood without trees and plants (only their shadows)
+            late = gameObject.AddComponent<LateView>(); late.tour = this;
             var outp = cam.GetComponent<PSXCameraOutput>();
             Material blit = outp != null && outp.display != null && outp.display.material != null ? new Material(outp.display.material) : null;
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
@@ -241,13 +244,15 @@ namespace PSXRacing
                 {
                     foreach (var op in pv.ops) op.on();
                     for (int i = 0; i < 30; i++) { car.ResetTo(pos, rot, seated: true); { Pump(); yield return null; } }
-                    Capture(cam, rt, screen, blit, tex, W, H);
+                    late.then = () => Capture(cam, rt, screen, blit, tex, W, H);
+                    while (late.then != null) yield return null;
                     var jpg = tex.EncodeToJPG(92);
                     PSXPerfTour_Post(tag + "_ns_" + f[0] + "_" + pv.name + ".jpg", jpg, jpg.Length);
                     for (int i = pv.ops.Count - 1; i >= 0; i--) pv.ops[i].off();
                 }
                 Say("NSHOT " + f[0] + " at " + V(pos));
             }
+            Destroy(late); late = null;
             rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
         }
 
@@ -323,7 +328,15 @@ namespace PSXRacing
         // (as PerfTour.Probe's view does), so every per-frame system that runs at render time - the lamp
         // tables, the fields, the dark-night measure, the clouds' history - runs as it does in play.
         Camera apCam; RenderTexture apRT;
-        void Pump()
+        void Pump() { if (late == null) PumpNow(); }
+        LateView late;
+        [DefaultExecutionOrder(20000)]
+        sealed class LateView : MonoBehaviour
+        {
+            public PerfTour tour; public System.Action then;
+            void LateUpdate() { if (then != null) { var t = then; then = null; t(); } else if (tour != null) tour.PumpNow(); }
+        }
+        void PumpNow()
         {
             if (apCam == null || apRT == null) return;
             var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = apRT };
