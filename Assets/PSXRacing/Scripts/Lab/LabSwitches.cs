@@ -443,7 +443,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "moon2", group = LabGroup.World, name = "MOON: REAL PHASES", when = LabWhen.Now,
-                look = "Night sky: the moon's real face and phase for the date, amber when low, white when high, a little over its real size. OLD: the same blank white disc every night.",
+                look = "Night sky: the moon's real face and phase for the date, amber when low, white when high, never larger than 1.8 degrees across. OLD: the same blank white disc every night.",
                 env = new[] { "PSX_MOON2" }, members = new[] { "MoonSky.On" },
                 apply = () => TimeOfDay.Reapply(),
             });

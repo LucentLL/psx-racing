@@ -33,8 +33,8 @@ namespace PSXRacing
     /// (22:00 to 04:00), and the moon is taken at a moment in it when it is up and the road looks at it
     /// (<see cref="NightClock"/>); (2) its HEIGHT is drawn lower than it is (<see cref="ShownAlt"/>: true near the
     /// horizon, a winter full moon 74 degrees up is shown at 19) - the order is kept, high in winter and low in
-    /// summer, and it stays inside the windscreen; the old night's light stood at 16 degrees; (3) its SIZE is a
-    /// little over life (<see cref="ShownRadiusDeg"/>), so that its face can be seen, and changes as it really does.
+    /// summer, and it stays inside the windscreen; the old night's light stood at 16 degrees; (3) its SIZE is
+    /// over life (<see cref="ShownRadiusDeg"/>), so that its face can be seen, and changes as it really does.
     ///
     /// Switch: <see cref="On"/> (LAB "MOON: REAL PHASES", NEW by default since the owner's verdict of 2026-12-22;
     /// PSX_MOON2=0 = the old moon exactly).
@@ -62,13 +62,13 @@ namespace PSXRacing
 
         /// <summary>The disc's angular radius high in the sky at the moon's mean distance, degrees. The real moon's is
         /// 0.26. PC136 drew 1.4, then up to 1.18 x for a near moon and 1.30 x for a low one: 2.6 to 4.2 degrees across,
-        /// five to eight real moons ("Moon looked nice, but sometimes too large", the owner, 2026-12-22). Now 0.70 to 0.89
-        /// across, the year's largest one and a half real moons: about 23 to 29 pixels on his 2054-line window, where the
-        /// seas can still be told apart; at the true size (18 pixels there, 9 on a 1080-line screen) they cannot.</summary>
-        public static float BaseRadiusDeg = 0.37f;
+        /// five to eight real moons ("Moon looked nice, but sometimes too large", the owner, 2026-12-22). Now 1.28 to 1.48
+        /// across high in the sky and at most 1.75 at the horizon: about 42 to 57 pixels on his 2054-line window. Still
+        /// two and a half to three real moons, so that its seas can be seen on a 1080-line screen too.</summary>
+        public static float BaseRadiusDeg = 0.675f;
 
         /// <summary>How much bigger it is drawn at the horizon than high up (the eye does this, a camera does not).</summary>
-        public static float LowBonus = 0.10f;
+        public static float LowBonus = 0.20f;
 
         /// <summary>The radius it is drawn at: its real change with distance over the month and the year (0.95 to 1.10,
         /// not exaggerated any more), and up to <see cref="LowBonus"/> more within 30 degrees of the horizon.</summary>

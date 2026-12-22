@@ -108,42 +108,58 @@ namespace PSXRacing.EditorTools
                 SkyModePrefs.ToolSky = 1; MoonSky.On = true;
                 Dress("fall");
                 PCLook.On();
-                if (Env("MOON2_SKY", "clear") == "partly") { var w = Seasons.Now; w.sky = SkyKind.PartlyCloudy; Seasons.Forced = w; }
+                if (Env("MOON2_SKY", "clear") == "partly") { var wx = Seasons.Now; wx.sky = SkyKind.PartlyCloudy; Seasons.Forced = wx; }
                 int night = TimeOfDay.Night;
-                var cases = new List<Case>
+                // name, hour, date (with a T: that minute), degrees across (0 = the game's rule)
+                var cases = new List<(string tag, int hour, string date, float across)>
                 {
-                    new Case { tag = "old", hour = night }, new Case { tag = "d1023_99", hour = night, date = "1999-10-23" },
-                    new Case { tag = "d1021_91", hour = night, date = "1999-10-21" }, new Case { tag = "d1119_87", hour = night, date = "1999-11-19" },
-                    new Case { tag = "d1121_98", hour = night, date = "1999-11-21" }, new Case { tag = "d1117_68", hour = night, date = "1999-11-17" },
-                    new Case { tag = "d1107_none", hour = night, date = "1999-11-07" }, new Case { tag = "photo_d1023", hour = night, date = "1999-10-23" },
-                    new Case { tag = "dusk_d1212", hour = TimeOfDay.Dusk, date = "1999-12-12" }, new Case { tag = "morning_d0801", hour = TimeOfDay.Morning, date = "1999-08-01" },
-                    new Case { tag = "noon_d1201", hour = TimeOfDay.Noon, date = "1999-12-01" },
+                    ("old", night, null, 0f),
+                    // one moon at one place, five sizes: 23 November, 98 %, 51 degrees up
+                    ("size088", night, "1999-11-23", 0.88f), ("size150", night, "1999-11-23", 1.5f), ("size180", night, "1999-11-23", 1.8f), ("size420", night, "1999-11-23", 4.2f),
+                    // the year's extremes on this road, by the rule and at PC136's size
+                    ("high_big_new", night, "1999-11-23", 0f), ("high_big_136", night, "1999-11-23", 3.31f), ("high_small_new", night, "1999-04-01", 0f), ("high_small_136", night, "1999-04-01", 2.59f),
+                    ("low_big_new", night, "1999-10-23T05:15", 0f), ("low_big_136", night, "1999-10-23T05:15", 3.81f), ("low_small_new", night, "1999-05-29T05:15", 0f), ("low_small_136", night, "1999-05-29T05:15", 3.15f),
+                    // the phases, the photograph's sky, and by day
+                    ("d1119_87", night, "1999-11-19", 0f), ("d1115_half", night, "1999-11-15", 0f), ("d1107_none", night, "1999-11-07", 0f), ("photo_d1023", night, "1999-10-23", 0f),
+                    ("dusk_d1212", TimeOfDay.Dusk, "1999-12-12", 0f), ("morning_d0801", TimeOfDay.Morning, "1999-08-01", 0f), ("noon_d1201", TimeOfDay.Noon, "1999-12-01", 0f),
                 };
-                foreach (string at in Env("MOON2_SPOTS", "1576,1876").Split(','))
+                string only = Env("MOON2_CASES", "");
+                float rule = MoonSky.BaseRadiusDeg;
+                int w = 3832, h = 2054;   // his window
+                foreach (string at in Env("MOON2_SPOTS", "1576").Split(','))
                 {
                     int i = Mathf.Clamp(Mathf.RoundToInt(float.Parse(at, System.Globalization.CultureInfo.InvariantCulture) / Mathf.Max(0.5f, stage.path.spacing)), 2, stage.path.Count - 40);
                     Vector3 t = stage.path.GetTangent(i), fwd = new Vector3(t.x, 0f, t.z).normalized;
                     Place(stage.path.GetPoint(i), fwd);
                     foreach (var c in cases)
                     {
-                        bool isOld = c.tag == "old";
+                        if (only.Length > 0 && !("," + only + ",").Contains("," + c.tag + ",")) continue;
                         SkyModePrefs.ToolSky = c.tag.StartsWith("photo") ? 0 : 1;
-                        MoonSky.On = !isOld; SetDate(c.date); Apply(c.hour);
+                        MoonSky.On = c.tag != "old"; MoonSky.BaseRadiusDeg = rule; SetDate(c.date); Apply(c.hour);
+                        if (c.across > 0f)
+                        {
+                            MoonSky.BaseRadiusDeg = rule * c.across / (2f * MoonSky.ShownRadiusDeg(MoonSky.Last));
+                            Apply(c.hour);
+                        }
+                        float across = 2f * MoonSky.ShownRadiusDeg(MoonSky.Last);
                         bool lit = TimeOfDay.At(c.hour).lightsOn;
                         foreach (var l in car.GetComponentsInChildren<CarLights>(true)) l.PreviewBuild(lit, false);
                         Chase(out Vector3 eye, out Quaternion look, out float fov);
-                        cam.transform.SetPositionAndRotation(eye, look); cam.fieldOfView = fov; cam.aspect = 16f / 9f; cam.ResetProjectionMatrix();
+                        cam.transform.SetPositionAndRotation(eye, look); cam.fieldOfView = fov; cam.aspect = w / (float)h; cam.ResetProjectionMatrix();
                         DynamicSky.PrimeClouds(eye);
                         if (stage.sc != null) stage.sc.Configure(cam);
                         CarLights.PushGlobals(); StreetLights.Push(eye, look * Vector3.forward);
                         WetReflections.PreviewSet(cam, 1); SunShadows.RenderFor(cam);
                         PCLook.Trees(cam);
-                        var pic = Shown(1920, 1080);
+                        // where it stands in the picture, so that the crops are cut from numbers and not by eye
+                        Vector3 v = cam.WorldToViewportPoint(eye + MoonSky.Last.shownDir * 1000f);
+                        var pic = Shown(w, h);
                         string file = System.IO.Path.Combine(dir, $"moon2_{at}_{c.tag}.png");
                         System.IO.File.WriteAllBytes(file, pic.EncodeToPNG());
                         Object.DestroyImmediate(pic);
-                        Debug.Log($"[Moon] LOOK2 {file}: {(isOld ? "the old disc" : MoonSky.Describe(MoonSky.Last))}, fov {fov:0.0}, clouds {Seasons.Now.sky}");
+                        Debug.Log($"[Moon] LOOK2 {file}: {(c.tag == "old" ? "the old disc" : $"{across:0.00} deg across at pixel {v.x * w:0},{(1f - v.y) * h:0} (ahead {v.z > 0f}); " + MoonSky.Describe(MoonSky.Last))}, fov {fov:0.0}, clouds {Seasons.Now.sky}");
                     }
+                    MoonSky.BaseRadiusDeg = rule;
                 }
             }
             catch (System.Exception e) { Debug.LogError("[Moon] LOOK2 threw " + e); }
