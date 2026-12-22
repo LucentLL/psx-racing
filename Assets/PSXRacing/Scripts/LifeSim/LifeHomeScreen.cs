@@ -7183,7 +7183,8 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildDealer()
         {
-            float y = -16f;
+            float y = HomeMenu.On ? -6f : -16f;
+            if (!StripName("CRESTLINE MOTORS"))
             MenuKit.Label(body, "CRESTLINE MOTORS — NEW & USED", 20,
                 new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 MenuKit.Accent, 600f, bold: true);
@@ -7192,9 +7193,9 @@ namespace PSXRacing.LifeSim
                     S.cars.Count + "/" + Room.GarageSlots(S),
                 15, new Vector2(0.5f, 1f), new Vector2(ColR, y), TextAnchor.MiddleRight,
                 MenuKit.Dim, ColW * 0.55f);
-            y -= 34f;
+            if (!stripNamed) y -= 34f;   // MENUS-1222: the shop's name is in the strip, its two lines are one
 
-            MenuKit.Label(body,
+            MenuKit.Label(body, stripNamed ? "TEST DRIVES WITH THE SALESMAN  ·  BRING QUESTIONS" :
                 "Test drives with the salesman riding along. Nothing disclosed — bring questions.",
                 15, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 MenuKit.Dim, 820f);
@@ -7204,10 +7205,12 @@ namespace PSXRacing.LifeSim
             // THE SHOWROOM: the lot one car at a time first, the trade-in under it
             // (LifeHomeScreen.Showroom.cs).
             if (Showroom.On && S.dealerLot.Count == 0) CarMarket.RefreshLot(S);
+            if (HomeMenu.On) heroReserve = TradeInReserve();   // MENUS-1222: the whole shop is one screen (LifeHomeScreen.CarMenuPage.cs)
             bool lotHero = Showroom.On && DealerHero(ref y);
+            heroReserve = -1f;
 
             // R0c: the appraisal and trade-in of the car the player came in.
-            TradeInBlock(ref y);
+            if (!lotHero || !TradeInCard(ref y)) TradeInBlock(ref y);
 
             if (S.dealerLot.Count == 0) CarMarket.RefreshLot(S);
 

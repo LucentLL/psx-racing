@@ -19,7 +19,7 @@ namespace PSXRacing.LifeSim
         /// <summary>A page that is not up forgets its open card.</summary>
         void CardViewsForget()
         {
-            stripOut = false;
+            stripOut = stripNamed = false;
             if (tab != "jobs") jobView = "";
             if (tab != "bills") billsView = "";
         }

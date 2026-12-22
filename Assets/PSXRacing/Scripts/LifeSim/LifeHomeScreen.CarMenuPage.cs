@@ -123,12 +123,91 @@ namespace PSXRacing.LifeSim
             return fit;
         }
 
+        // =================== the dealer: the trade-in beside the stage ===================
+
+        bool TradeInHere => Room.TradeInOn && !HomeCalls.ByTaxi(S) && S.ActiveCar != null && CarWhere.Available(S, S.ActiveCar);
+
+        /// <summary>What the dealer's stage leaves under itself: a row for the trade-in where the column beside it is too short.</summary>
+        float TradeInReserve() => TradeInHere && (CdTight || !Showroom.BandBeside(ColW, BodyH)) ? 70f : 10f;
+
+        /// <summary>The trade-in as a card in the free side column, or as one row under the stage. False: the house menu is off.</summary>
+        bool TradeInCard(ref float y)
+        {
+            if (!HomeMenu.On) return false;
+            if (!TradeInHere) return true;
+            var car = S.ActiveCar;
+            var free = Showroom.SideFree;
+            bool side = free.width >= 240f && free.height >= 150f;
+            bool asked = Room.Appraised(S, car);
+            int owed = CarMarket.LoanPayoff(S, car.id);
+            string says = !asked ? "THE APPRAISER TAKES IT ROUND THE BLOCK"
+                : "CRESTLINE OFFERS " + MenuKit.Money(Room.QuoteToday(S, car)) + (owed > 0 ? ", YOU OWE " + MenuKit.Money(owed) : "") + ", TODAY";
+            string label, name;
+            System.Action act;
+            string key = "sell:" + car.id;
+            if (!asked)
+            {
+                label = "GET IT APPRAISED  ·  15 MIN"; name = "Btn_APPRAISE";
+                act = () => { int q = Room.Appraise(S, car); LifeSimManager.Save(); Rebuild(); Toast("Crestline offers " + MenuKit.Money(q)); };
+            }
+            else
+            {
+                name = "Btn_SELL_TO_DEALER";
+                string no = S.cars.Count > 1 ? Room.TradeInRefusal(S, car, false) : "YOUR ONLY CAR: TRADE IT ON ONE OF THESE";
+                bool armed = armKey == key && no == null;
+                label = no != null ? no.ToUpperInvariant() : (armed ? "SURE?  SELL IT, " : "SELL IT, ") + MenuKit.Money(Room.TradeInNet(S, car));
+                act = no != null ? (System.Action)null : () =>
+                {
+                    if (armKey != key) { armKey = key; Rebuild(); return; }
+                    armKey = null;
+                    string sold = car.displayName, err = Room.TradeIn(S, car);
+                    // The car on the forecourt is Crestline's now: the way out of this page is home, not back to it.
+                    if (err == null) Town.TownReturn.Clear();
+                    LifeSimManager.Save(); Rebuild();
+                    Toast(err ?? ("sold the " + sold + " to Crestline"));
+                };
+            }
+            float h = side ? 150f : 58f, x = side ? free.x : ColL, w = side ? free.width : ColW, top = side ? free.y - free.height + h : y;
+            CdPanel("TradeIn", x, top, w, h);
+            var ink = asked ? MenuKit.Good : EvSilver;
+            float bx, bw, by, bh, tx = x + 58f;
+            EvRound(body, "CarPaint", x + 14f, top - (side ? 40f : 17f), 34f, 24f, PaintOf(CarCatalog.Get(car.specId), car), 6f);
+            if (side)
+            {
+                CdName("TRADE-IN", x + 14f, top - 8f, w - 28f);
+                EvLine(car.displayName, 22, tx, top - 36f, w - 72f, 30f, Color.white);
+                EvLine(says, 20, x + 14f, top - 68f, w - 28f, 24f, ink, TextAnchor.MiddleLeft, false, null, 0.86f);
+                bx = x + 8f; bw = w - 16f; bh = 46f; by = top - h + bh + 8f;
+            }
+            else
+            {
+                bw = w * 0.32f; bx = x + w - bw - 8f; bh = 42f; by = top - 8f;
+                float tw = w - bw - 80f;
+                EvLine("TRADE-IN  ·  " + car.displayName, 22, tx, top - 3f, tw, 28f, Color.white);
+                EvLine(says, 20, tx, top - 30f, tw, 24f, ink, TextAnchor.MiddleLeft, false, null, 0.86f);
+                y -= h + 8f;
+            }
+            CdAction(name, label, null, bx, by, bw, bh, armKey == key ? new Color(0.45f, 0.18f, 0.12f, 1f) : CdPressBg, act != null ? (UnityEngine.Events.UnityAction)(() => act()) : null, null, 22);
+            return true;
+        }
+
         // =================== the strip over a page: the way out of a shop, the page's name ===================
 
         UnityEngine.UI.Button tabOut;
         UnityEngine.UI.Text stripTitle;
         /// <summary>The page in hand is a shop's, with the car outside.</summary>
         bool stripOut;
+        /// <summary>The page gave the strip its own name (cleared before every page).</summary>
+        bool stripNamed;
+        string stripSays;
+
+        /// <summary>The page's name goes to the strip over it; false where there is no such strip (the page writes it itself).</summary>
+        bool StripName(string name)
+        {
+            stripNamed = HomeMenu.On && !deviceLayout && stripTitle != null && System.Array.IndexOf(tabIds, tab) < 0;
+            stripSays = stripNamed ? name : null;
+            return stripNamed;
+        }
 
         void StripBuild(Transform bar)
         {
@@ -154,7 +233,7 @@ namespace PSXRacing.LifeSim
         {
             if (tabOut != null) tabOut.gameObject.SetActive(deep && stripOut);
             if (stripTitle != null)
-                stripTitle.text = !deep || !HomeMenu.On ? "" : tab == "jobs" && jobView == "" ? "THE JOB" : tab == "bills" && billsView == "" ? "BILLS" : tab == "eat" ? "EAT" : "";
+                stripTitle.text = !deep || !HomeMenu.On ? "" : stripNamed ? stripSays : tab == "jobs" && jobView == "" ? "THE JOB" : tab == "bills" && billsView == "" ? "BILLS" : tab == "eat" ? "EAT" : "";
         }
     }
 }
