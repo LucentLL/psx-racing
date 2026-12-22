@@ -71,6 +71,34 @@ namespace PSXRacing.EditorTools
                 System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_driveside.txt"), log.ToString());
         }
 
+        /// <summary>Only what a change to springs, dampers, faults or the
+        /// lean can touch (ROLL-1222), for a shared sandbox: a minute or two,
+        /// no scene build. Writes PSXRacing_selftest_roll.txt.</summary>
+        public static void RunRoll()
+        {
+            log = new StringBuilder();
+            failures = 0;
+            var editionWas = Edition.Simulated;
+            bool homeMenuWas = HomeMenu.On;
+            Edition.Simulate(EditionKind.All);
+            HomeMenu.On = false;
+            try
+            {
+                Guard(nameof(TestFaultGate), TestFaultGate);
+                Guard(nameof(TestCarCatalog), TestCarCatalog);
+                Guard(nameof(TestRaceCarsBuilt), TestRaceCarsBuilt);
+                Guard(nameof(TestUpgrades), TestUpgrades);
+                Guard(nameof(TestAdvancedTuning), TestAdvancedTuning);
+                Guard(nameof(TestDebugBench), TestDebugBench);
+                Guard(nameof(TestDriveSideSpec), TestDriveSideSpec);
+                Guard(nameof(TestSenseOfSpeed), TestSenseOfSpeed);
+            }
+            finally { HomeMenu.On = homeMenuWas; Edition.Simulate(editionWas); }
+            Line(failures == 0 ? "ROLL SELF-TEST OK" : "ROLL SELF-TEST FAILED (" + failures + ")");
+            System.IO.File.WriteAllText(
+                System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_roll.txt"), log.ToString());
+        }
+
         /// <summary>Only the cockpit arms' pins (TestCockpitArms): seconds, no
         /// scene build. Writes PSXRacing_selftest_cockpitarms.txt.</summary>
         public static void RunCockpitArms()
@@ -12506,6 +12534,40 @@ namespace PSXRacing.EditorTools
                   CarBodyLean.RollDegFor(5f));
             Check(CarBodyLean.PitchDegFor(-1f) > 0f && CarBodyLean.PitchDegFor(1f) < 0f,
                   "braking dives the nose, throttle squats it");
+
+            // ROLL-1222: the lean comes off the car's own suspension (BodyRoll).
+            // Every catalogue car: no stage leans more than the one below, and
+            // on a stock car a stiffer spring, a stiffer bar and a lower ride
+            // each lean less, worn dampers settle later and lean no less.
+            int stageOdd = 0, partOdd = 0, asked = 0;
+            string oddName = "";
+            foreach (var s in CarCatalog.All)
+            {
+                float prev = float.MaxValue;
+                for (int k = 0; k <= CarTune.MaxStage; k++)
+                {
+                    float d = BodyRoll.Of(s, new CarTune.Stages { suspension = k }).DrawnDegPerG;
+                    if (d > prev + 0.005f) { stageOdd++; oddName = s.name; }
+                    prev = d;
+                }
+                if (s.IsBuiltToTune) continue;
+                asked++;
+                float stock = BodyRoll.Of(s, default).rollDegPerG;
+                if (BodyRoll.Of(s, default, new CarSetup { springFront = 1f, springRear = 1f }).rollDegPerG >= stock ||
+                    BodyRoll.Of(s, default, new CarSetup { arbFront = 1f, arbRear = 1f }).rollDegPerG >= stock ||
+                    BodyRoll.Of(s, default, new CarSetup { rideHeight = -1f }).rollDegPerG >= stock) { partOdd++; oddName = s.name; }
+            }
+            Check(stageOdd == 0, "no car leans more on a better suspension stage", stageOdd + " " + oddName);
+            Check(partOdd == 0, "a stiffer spring, a stiffer bar or a lower car leans less (" + asked + " road cars)", partOdd + " " + oddName);
+            var sound = new BodyRoll.Chassis { massKg = 1400f, weightFront = 0.55f, wheelbase = 2.6f, trackF = 1.5f, trackR = 1.5f,
+                springF = 30000f, springR = 28000f, barF = 12000f, barR = 8000f, damperF = 3000f, damperR = 2800f,
+                cgOverRoad = 0.5f, inertiaRoll = 500f, inertiaPitch = 2100f };
+            var worn = sound;
+            float left = FaultCatalog.DamperMultOf("strut_wear");
+            worn.damperF *= left; worn.damperR *= left;
+            Check(BodyRoll.Of(worn).rollDamping < BodyRoll.Of(sound).rollDamping * 0.5f &&
+                  Mathf.Approximately(BodyRoll.Of(worn).rollDegPerG, BodyRoll.Of(sound).rollDegPerG),
+                  "worn struts take the damping out of the roll, not the springs", BodyRoll.Of(worn).rollDamping);
 
             Check(Mathf.Approximately(CarController.EbrakeKickScrub, 0.0275f),
                   "a handbrake kick scrubs 2.75% of speed at full steer and vmax", CarController.EbrakeKickScrub);

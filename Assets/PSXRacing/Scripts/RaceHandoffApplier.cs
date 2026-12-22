@@ -269,6 +269,7 @@ namespace PSXRacing
             playerCar.faultGripMult = RaceHandoff.GripMult;
             playerCar.faultBrakeMult = RaceHandoff.BrakeMult;
             playerCar.faultShiftMult = RaceHandoff.ShiftMult;
+            playerCar.faultDamperMult = RaceHandoff.DamperMult;
             playerCar.faultSteerPull = RaceHandoff.SteerPull;
             // R0a: the alignment fault, in road-wheel degrees. hitSteerPull,
             // this drive's crash, is NOT written here (see CarController).

@@ -1151,7 +1151,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "bodyweight", group = LabGroup.Cars, name = "BODY WEIGHT TRANSFER", when = LabWhen.Now,
-                look = "Bodies roll and settle by their own springs: saloons lean, race cars barely; a hit rocks the body.",
+                look = "Bodies lean by their own springs, bars, dampers and height: soft saloons most, race cars barely.",
                 env = new[] { "PSX_BODYWEIGHT" }, members = new[] { "CarBodyLean.Weight" },
             });
             // carparts (stage 1): live - switched off, every part on every car shuts at once

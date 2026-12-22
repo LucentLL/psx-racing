@@ -77,6 +77,8 @@ namespace PSXRacing.EditorTools
                 EditorApplication.Exit(1);
                 return;
             }
+            // R's own pins of the self-test, in the same editor launch.
+            if (System.Environment.GetEnvironmentVariable("PSX_R_SELFTEST") == "1") LifeSimSelfTest.RunRoll();
             EditorSceneManager.OpenScene(scenes[s].path);
             RaceHandoff.ClearAll();
             RaceHandoff.FromLifeSim = true;
@@ -342,6 +344,8 @@ namespace PSXRacing.EditorTools
             }
             // W (FEEL-1220): only when asked by name.
             if (!string.IsNullOrEmpty(Only) && Only.ToUpperInvariant().Contains("W")) yield return TestW(Pick, applier);
+            // R (ROLL-1222): only when asked by name.
+            if (!string.IsNullOrEmpty(Only) && Only.ToUpperInvariant().Contains("R")) yield return TestR(Pick, applier);
             // Last: it reloads the scene.
             if (Want("S")) yield return TestS();
             Done();

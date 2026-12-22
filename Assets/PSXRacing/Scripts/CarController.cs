@@ -230,6 +230,10 @@ namespace PSXRacing
         public float faultGripMult = 1f;
         public float faultBrakeMult = 1f;
         public float faultShiftMult = 1f;
+        /// <summary>What a worn strut leaves of the dampers (2026-12-22): the
+        /// car floats and rocks on after a bump or a turn
+        /// (FaultCatalog.DamperMultOf). 1 = sound.</summary>
+        [System.NonSerialized] public float faultDamperMult = 1f;
         /// <summary>Signed steering bias, added to the steering target.</summary>
         public float faultSteerPull;
         /// <summary>R0a: the car's ALIGNMENT fault as a pull in ROAD-WHEEL
@@ -2094,7 +2098,10 @@ namespace PSXRacing
 
         void ScaleChassisToMass()
         {
-            var ch = StockChassisOf(activeSpec, massKg);
+            // A suspension stage is springs and dampers, not only a height
+            // (2026-12-22; CarTune.SpringAtStage). Bought stages only: a race
+            // car's springs are its sheet's (BoughtOf zeroed them above).
+            var ch = StockChassisOf(activeSpec, massKg, activeTune.suspension);
             springRateFront = ch.springF;
             springRateRear = ch.springR;
             damperFront = ch.damperF;
@@ -2187,7 +2194,11 @@ namespace PSXRacing
         public static float FactoryDiffPreloadOf(CarSpec spec, float driveRadius) =>
             spec != null && spec.lsdInit > 0 ? spec.lsdInit * 9.80665f / Mathf.Max(0.2f, driveRadius) : 0f;
 
-        public static Chassis StockChassisOf(CarSpec spec, float massKg)
+        /// <summary>The chassis at a suspension stage (0 = stock). The stage
+        /// stiffens the springs and the dampers; the bars then make up the same
+        /// front : rear roll split as before, so a stiffer car keeps its
+        /// balance and only moves less.</summary>
+        public static Chassis StockChassisOf(CarSpec spec, float massKg, int suspStage = 0)
         {
             float scale = massKg / ChassisRefMass;
             float wdF = WeightDistFrontOf(spec);
@@ -2196,10 +2207,16 @@ namespace PSXRacing
                 springF = spec != null && spec.springF > 0f ? spec.springF * KgfPerMm : SpringFrontRef * scale,
                 springR = spec != null && spec.springR > 0f ? spec.springR * KgfPerMm : SpringRearRef * scale,
             };
+            if (suspStage > 0)
+            {
+                ch.springF = CarTune.SpringAtStage(ch.springF, massKg * wdF * 0.5f, suspStage);
+                ch.springR = CarTune.SpringAtStage(ch.springR, massKg * (1f - wdF) * 0.5f, suspStage);
+            }
             // The same damping RATIO as the reference, on each axle's own rate
             // and corner mass (for the reference itself this is DamperRef x scale).
             ch.damperF = DampingRatioFront * 2f * Mathf.Sqrt(ch.springF * massKg * wdF * 0.5f);
             ch.damperR = DampingRatioRear * 2f * Mathf.Sqrt(ch.springR * massKg * (1f - wdF) * 0.5f);
+            if (suspStage > 0) { ch.damperF *= CarTune.DamperStageMult(suspStage); ch.damperR *= CarTune.DamperStageMult(suspStage); }
             // ROLL: the reference's total roll stiffness at this mass (springs
             // and bars, each axle t^2 (k/2 + bar)), with the springs now the
             // sheet's, split front:rear at the car's weight split plus the
@@ -3244,7 +3261,7 @@ namespace PSXRacing
                     // compression from 0 to full in one tick and fires the car away.
                     float compressionVel = Mathf.Clamp((compression - prevCompression[i]) / dt, -4f, 4f);
                     float k = front ? springRateFront : springRateRear;
-                    float c = front ? damperFront : damperRear;
+                    float c = (front ? damperFront : damperRear) * faultDamperMult;
                     // PRELOAD: the spring holds this axle at the reference sag
                     // (plus the sheet's rake) whatever its rate and its share of
                     // the weight - a soft front-heavy car does not sit on its

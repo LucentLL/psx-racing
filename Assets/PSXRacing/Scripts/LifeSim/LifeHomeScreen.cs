@@ -8910,6 +8910,7 @@ namespace PSXRacing.LifeSim
             RaceHandoff.AccelMult = agg.accelMult;
             RaceHandoff.GripMult = agg.gripMult;
             RaceHandoff.BrakeMult = agg.brakeMult;
+            RaceHandoff.DamperMult = agg.damperMult;   // worn struts: the body floats
             RaceHandoff.SteerPull = agg.steerPull;
             RaceHandoff.SteerPullDeg = agg.steerPullDeg;   // R0a: alignment, road-wheel degrees
             RaceHandoff.ShiftMult = agg.shiftMult;
