@@ -661,19 +661,25 @@ Shader "PSX/Lit"
                 return _LawnGraze.x * (1.0 - smoothstep(_LawnGraze.z, _LawnGraze.y, s));
             }
             float3 PSXLawnRead(float2 uv, float lod) { return PSXTexDecode(tex2Dlod(_MainTex, float4(uv, 0.0, lod)).rgb, _MainTexRaw); }
-            float3 PSXLawnTips(float3 wpos, float2 pix, float3 dWx, float3 dWy, float s)
+            float3 PSXLawnTips(float3 wpos, float3 nrm, float2 pix, float s)
             {
                 float r = _LawnSheet.x, tx = _LawnSheet.x * _LawnSheet.y;   // repeats and texels a metre
-                float2 v = wpos.xz - _WorldSpaceCameraPos.xz, px = floor(pix);
+                float3 v3 = wpos - _WorldSpaceCameraPos, n = normalize(nrm);
+                float2 v = (v3 - n * dot(v3, n)).xz, px = floor(pix);        // the way the view runs along the ground
+                // a pixel here: this many metres across the view, 1 / s times as many along it (from the lens, not from the
+                // position's derivatives: a yard that tilts sideways to the view has none that is the short one)
+                float pm = length(v3) * 2.0 / max(abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y, 1.0);
                 float d1 = frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715))));
                 float d2 = frac(52.9829189 * frac(dot(px + 17.0, float2(0.00583715, 0.06711056))));
-                float j = clamp(floor(log2(1.0 / max(s, 0.02)) + d1), 0.0, 5.0);
+                // (0.8 of a step short of the whole squeeze: a mown blade shows its upper half, and the steps' dither never
+                // draws one taller than the photograph has it)
+                float sq = log2(1.0 / max(s, 0.02)), j = clamp(floor(sq - 0.8 + d1), 0.0, 4.0);
                 float h = atan2(v.y, v.x) * 0.31830989; h -= floor(h);
                 float k = floor(h * 8.0 + d2); k -= 8.0 * step(7.5, k);
                 float sn, cs; sincos(k * 0.39269908, sn, cs);
                 float2 uv = float2(dot(wpos.xz, float2(-sn, cs)) + k * 1.37 + j * 0.71, dot(wpos.xz, float2(cs, sn)) * exp2(-j) + k * 0.53) * r;
-                float lx = dot(dWx, dWx), ly = dot(dWy, dWy), fine = log2(0.05 * tx);          // (5 cm: under it a blade, over it a patch)
-                float lod = max(0.5 * log2(max(min(lx, ly) * tx * tx, 1e-6)), 0.0), lodP = max(0.5 * log2(max(max(lx, ly) * tx * tx, 1e-6)) - 1.0, fine);
+                float fine = log2(0.05 * tx), at = log2(max(pm * tx, 1e-3));                   // (5 cm: under it a blade, over it a patch)
+                float lod = max(at + 0.5 * max(sq - j, 0.0), 0.0), lodP = max(at + sq - 1.0, fine);
                 float3 blade = PSXLawnRead(uv, lod) / max(PSXLawnRead(uv, max(lod, fine)), 1e-3);
                 float3 tone = lerp(PSXLawnRead(uv, log2(_LawnSheet.y)), PSXLawnRead(wpos.xz * r, lodP), _LawnGraze.w);
                 tone *= 1.0 + 0.16 * (PSXBlendNoise(wpos.xz / 6.0) - 0.5) + 0.12 * (PSXBlendNoise(wpos.xz / 21.0 + 5.3) - 0.5);
@@ -2953,7 +2959,7 @@ Shader "PSX/Lit"
                 [branch] if (_LawnGraze.x > 0.0)
                 {
                     float lawnS, lawnLow = PSXLawnLow(i.wpos, i.wnrm, lawnS);
-                    [branch] if (lawnLow > 0.004) tex.rgb = lerp(tex.rgb, PSXLawnTips(i.wpos, i.pos.xy, dWx, dWy, lawnS) * _Color.rgb, lawnLow);
+                    [branch] if (lawnLow > 0.004) tex.rgb = lerp(tex.rgb, PSXLawnTips(i.wpos, i.wnrm, i.pos.xy, lawnS) * _Color.rgb, lawnLow);
                 }
             #endif
                 // THE LAND AT DISTANCE (see _HorizonMacro): the floor turns into
