@@ -964,6 +964,14 @@ namespace PSXRacing
             return c;
         }
 
+        /// <summary>(fleet 5.6, LAB "snowtrees") the fade copies take their material's snow load again: it changed live.</summary>
+        public void RefreshSnowLoad()
+        {
+            foreach (var kv in faded)
+                if (kv.Key.Item1 != null && kv.Value != null && kv.Value.HasProperty("_LeafSnow")) kv.Value.SetVector("_LeafSnow", kv.Key.Item1.GetVector("_LeafSnow"));
+            preBuilt = false;   // (the depth pre-pass's twins are copies of these)
+        }
+
         /// <summary>The thinning for a level: only where that level's fade-out
         /// is the plant's draw limit, not a hand-over to the next level.</summary>
         float ThinFor(int v, int lod) =>

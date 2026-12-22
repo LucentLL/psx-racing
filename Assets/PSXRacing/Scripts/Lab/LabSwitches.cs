@@ -611,6 +611,35 @@ namespace PSXRacing
                 env = new[] { "PSX_SNOW_HD" }, members = new[] { "SnowHD.Live" },
                 builtValue = () => SnowHD.Built,
             });
+            // (fleet 5.6) THE SNOW'S LATER PARTS, one row each: each is judged, and paid for, alone
+            Register(new LabRow
+            {
+                id = "snownear", group = LabGroup.World, name = "SNOW CLOSE UP: CRUST", when = LabWhen.Now, pcOnly = true,
+                def = () => SnowHD.NearDefault,
+                look = "In snow, within 15 m: the snow's crust and wind ripples at real size, a few ice grains glinting in the sun, the snow and slush on a road sharper. Needs SNOW GROUND: PACK HD.",
+                env = new[] { "PSX_SNOW_NEAR" }, members = new[] { "SnowHD.Near" }, builtValue = () => SnowHD.Built,
+            });
+            Register(new LabRow
+            {
+                id = "snowbank", group = LabGroup.World, name = "SNOW: PLOUGHED BANKS", when = LabWhen.Now, pcOnly = true,
+                def = () => SnowHD.BankDefault,
+                look = "In snow, on mountain and coast stages: the snow the plough threw lies in a loose, broken ridge along both edges of the road, with gaps at side roads. Nothing to hit. Needs SNOW GROUND: PACK HD.",
+                env = new[] { "PSX_SNOW_BANK" }, members = new[] { "SnowHD.Bank" }, builtValue = () => SnowHD.Built,
+            });
+            Register(new LabRow
+            {
+                id = "snowtrees", group = LabGroup.World, name = "SNOW ON CITY TREES", when = LabWhen.Now, pcOnly = true,
+                def = () => SnowHD.TreesDefault,
+                look = "In snow, in Charlotte: snow lies along the upper side of the street trees' limbs and on held leaves, as it does on the mountain trees.",
+                env = new[] { "PSX_SNOW_TREES" }, members = new[] { "SnowHD.Trees" },
+            });
+            Register(new LabRow
+            {
+                id = "snowtown", group = LabGroup.World, name = "SNOW ON MOUNTAIN TOWNS", when = LabWhen.Now,
+                def = () => SnowHD.TownDefault,
+                look = "In snow, in Lake Lure, Chimney Rock and Bat Cave: white roofs, and snow on the lawns, flower beds and beach that stayed green or bare.",
+                env = new[] { "PSX_SNOW_TOWN" }, members = new[] { "SnowHD.Town" },
+            });
             Register(new LabRow
             {
                 // (asphalt-1221) the road surface, off the owner's own road photographs (AsphaltLook.cs, PSXAsphalt.cginc)

@@ -210,6 +210,9 @@ Shader "PSX/Lit"
         [HideInInspector] _LawnGraze ("Lawn at a shallow angle", Vector) = (0,0,0,0)
         // the lawn's sheet: x its repeats a metre (3.25 m a repeat), y its texels a repeat, z the blades' contrast seen low
         [HideInInspector] _LawnSheet ("Lawn sheet", Vector) = (0.3076923, 4096, 0.9, 0)
+        // (fleet 5.6, SnowWindrow.cs) 1 on the ploughed bank alone: the snow on the mesh's own uv (metres over its surface
+        // from the road side, metres along) and the grit and spray on its road side
+        [HideInInspector] _SnowBank ("Ploughed bank", Float) = 0
         _Emission ("Emission", Range(0,1)) = 0
         // 1 = full PS1 affine texture warping, 0 = perspective correct.
         //
@@ -681,6 +684,20 @@ Shader "PSX/Lit"
                 float3 tone = lerp(PSXLawnRead(uv, log2(_LawnSheet.y)), PSXLawnRead(wpos.xz * r, lodP), _LawnGraze.w);
                 tone *= 1.0 + 0.16 * (PSXBlendNoise(wpos.xz / 6.0) - 0.5) + 0.12 * (PSXBlendNoise(wpos.xz / 21.0 + 5.3) - 0.5);
                 return tone * (1.0 + _LawnSheet.z * (min(blade, 3.0) - 1.0));
+            }
+            float _SnowBank;
+            float _PSXSnowNear;   // (fleet 5.6, SnowHD.PushGlobals, LAB "snownear") a global: 1 = the crust at the wheels and sparkle
+            #define SNOW_NEAR_M  15.0
+            #define SNOW_SPARKLE 1.2
+            #define SNOW_GRIT    float3(0.47, 0.44, 0.40)   // the bank's grime, x the snow
+            // one octave of value noise on a sine-free hash (FALL 2's verge noise, as a function)
+            float PSXCheapNoise(float2 p)
+            {
+                float2 i0 = floor(p), f = p - i0;
+                f = f * f * (3.0 - 2.0 * f);
+                float4 hx = float4(i0.x, i0.x + 1.0, i0.x, i0.x + 1.0), hy = float4(i0.y, i0.y, i0.y + 1.0, i0.y + 1.0);
+                float4 h4 = frac(frac(hx * 0.1031 + hy * 0.11369) * (hx * 0.13787 + hy * 0.09113 + 33.33) * 19.19);
+                return lerp(lerp(h4.x, h4.y, f.x), lerp(h4.z, h4.w, f.x), f.y);
             }
             // (snow 12-21) SnowHD's relief in flat light (PSX_HD) and its broad drifts (every tier)
             #define SNOW_CAVITY  3.0
@@ -2490,7 +2507,9 @@ Shader "PSX/Lit"
                 // taken before every derivative below, so the HD normal's frame and the mips follow it. Not folded
                 // (a fold puts a one-pixel wrong-mip line on the ground at each period): the position itself holds
                 // ~1 mm at 8 km, a texel of the 2048 snow at its 2 m tile.
-                if (_SnowWorld > 0.0) uv = i.wpos.xz * _SnowWorld;
+                // (the ploughed bank, _SnowBank: its own metres over its surface - its faces are steep, and a plane from above
+                // smears down them)
+                if (_SnowWorld > 0.0) uv = (_SnowBank > 0.5 ? uv : i.wpos.xz) * _SnowWorld;
             #ifdef PSX_LODFADE
                 // TREE MATCH VIEW FADE: a 2 x 2 pixel screen-door share of the far
                 // card wears its next view (whole pixel quads, so the texture's mip
@@ -2991,6 +3010,20 @@ Shader "PSX/Lit"
                     }
                         tex.rgb = lerp(tex.rgb, bt.rgb * _Color.rgb * _BlendTint.rgb, bm);
                     }
+                }
+                // (fleet 5.6) THE PLOUGHED BANK'S GRIT (SnowWindrow.cs, _SnowBank; in the snow's own variant, so no other
+                // material carries it): what the blade scraped up and the wheels threw lies on the road side of the ridge, in
+                // streaks along it and specks, thinning to nothing at the crest; a few specks on its back. The mesh's own uv:
+                // x metres over the surface from the toe, y along.
+                [branch] if (_SnowBank > 0.5)
+                {
+                    float2 bq = i.uvw.xy / i.uvw.z;
+                    float bpx = max(length(dWx), length(dWy));   // a pixel here, m: the specks go to their mean before they shimmer
+                    float foot = saturate(1.0 - bq.x / 0.68); foot *= foot;
+                    float bs = PSXCheapNoise(float2(bq.y * 1.9, bq.x * 5.0)) * 0.6 + PSXCheapNoise(float2(bq.y * 5.3 + 7.0, bq.x * 11.0)) * 0.4;
+                    float bg = lerp(0.16, smoothstep(0.66, 0.84, PSXCheapNoise(bq.yx * 36.0)), saturate(1.6 - bpx * 40.0));
+                    float grime = foot * (0.22 + 0.85 * smoothstep(0.38, 0.74, bs)) + bg * (0.12 + 0.55 * foot);
+                    tex.rgb *= lerp(float3(1.0, 1.0, 1.0), SNOW_GRIT, saturate(grime));
                 }
             #endif
             #ifndef PSX_FACADE
@@ -3500,10 +3533,36 @@ Shader "PSX/Lit"
                     float2 rUV = float2(hdUV.y, -hdUV.x) * 0.43 + float2(0.31, 0.57);
                     float3 n2 = UnpackNormal(PSX_RB_GRAD(_HDNormal, rUV, float2(hdDx.y, -hdDx.x) * 0.43, float2(hdDy.y, -hdDy.x) * 0.43));
                     hdNT = normalize(float3(hdNT.xy * 0.75 + float2(-n2.y, n2.x) * 0.6, hdNT.z));
+                #ifdef PSX_GROUNDBLEND
+                    // (round 3, LAB "snownear") THE CRUST AT THE WHEELS: within ~15 m the same map once more at 4.3 x the
+                    // frequency (a 53 cm repeat: footprint-scale clumps and crust edges a 2.3 m tile cannot hold at a
+                    // driver's eye), faded out by 15 m before its own repeat could show
+                    float nearK = _PSXSnowNear < 0.5 ? 0.0 : saturate(1.0 - (eyeDist - SNOW_NEAR_M * 0.4) / (SNOW_NEAR_M * 0.6));
+                    [branch] if (nearK > 0.0)
+                    {
+                        float3 n3 = UnpackNormal(PSX_RB_GRAD(_HDNormal, hdUV * 4.3 + float2(0.71, 0.13), hdDx * 4.3, hdDy * 4.3));
+                        hdNT = normalize(float3(hdNT.xy + n3.xy * 0.7 * nearK, hdNT.z));
+                    }
+                #endif
                     // (snow 12-21, round 2) THE RELIEF IN FLAT LIGHT: under an overcast sky after a snowfall the sun
                     // term is weak and the first frames read as flat white paint; real snow shows its crust by the
                     // sky's light - the pits darker (cavity), the faces toward the brighter sky a little lighter
                     tex.rgb *= saturate(1.0 - SNOW_CAVITY * (1.0 - hdNT.z) + SNOW_SKYTILT * dot(hdNT.xy, float2(0.55, 0.45)));
+                #ifdef PSX_GROUNDBLEND
+                    // SPARKLE: ice grains that catch the light for one view and not the next (the cell's hash keyed to the
+                    // view direction, so they twinkle as the car moves); by day only, gone by ~9 m where a grain is under
+                    // a pixel. (fleet 5.6) They were 16 mm SQUARES on the ground plane: white confetti at the driver's
+                    // side, streaks down a bank's face. Now round points of 2-3 mm in 7 mm cells of all three axes.
+                    float spK = _PSXSnowNear < 0.5 ? 0.0 : saturate(1.0 - eyeDist / 9.0) * saturate(1.0 - _PSXNight * 1.5);
+                    [branch] if (spK > 0.0)
+                    {
+                        float3 spP = i.wpos * 140.0, spC = floor(spP);
+                        spC -= 2048.0 * floor(spC / 2048.0);
+                        float spH = PSXLitHash(spC.xz + spC.y * float2(37.0, 61.0) + floor(V.xz * 9.0) * 17.31);
+                        float3 spD = frac(spP) - 0.5;
+                        tex.rgb *= 1.0 + SNOW_SPARKLE * spK * step(0.9955, spH) * saturate(1.5 - dot(spD, spD) * 9.0);
+                    }
+                #endif
                 }
                 // (asphalt-1221) the second grain copy's relief turned back into the first's frame; tar flat and smooth
                 [branch] if (asphOn > 0.5)
