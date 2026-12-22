@@ -147,7 +147,8 @@ namespace PSXRacing.EditorTools
                 n += HmShoot(cam, sun, "hm_" + p[0], poses, new[] { "noon", "night" }, tiers, tag, log);
                 world.DropAll();
             }
-            if (System.Environment.GetEnvironmentVariable("PSX_SB2_TIME") == "1") Sb2Timing(cam, sun, world, map, log);
+            string timing = System.Environment.GetEnvironmentVariable("PSX_SB2_TIME");
+            if (timing == "1" || timing == "3" && CityMeshes.SmallBldg3On) Sb2Timing(cam, sun, world, map, log, timing == "3");   // (3: SMALLBLDG3 off / on, its pieces drawn)
             return n;
         }
 
@@ -158,15 +159,15 @@ namespace PSXRacing.EditorTools
         /// block), at 2560x1440 (PC) and 1280x720 (a phone's render size; the Android quality tier itself is not
         /// switched in the editor). Each frame is waited for (a 1-pixel read back), so a frame is CPU submit + GPU.
         /// Noon, chase-height eye looking along the street.</summary>
-        static void Sb2Timing(Camera cam, Light sun, CityWorld world, CityMap map, StringBuilder log)
+        static void Sb2Timing(Camera cam, Light sun, CityWorld world, CityMap map, StringBuilder log, bool three = false)
         {
             var I = CultureInfo.InvariantCulture;
             var spots = new (string id, double lat, double lon)[] { ("dilworth", 35.205589, -80.858297), ("millvillage", 35.244547, -80.800925) };
             var sizes = new (string name, int w, int h)[] { ("pc2560", 2560, 1440), ("small1280", 1280, 720) };
-            bool keep = CityMeshes.SmallBldg2On;
+            bool keep = CityMeshes.SmallBldg2On, keep3 = CityMeshes.SmallBldg3On;
             TimeOfDay.Apply(HourOf("noon"), sun);
             var probe = new Texture2D(1, 1, TextureFormat.RGBA32, false);
-            log.Append("TIMING (ms a frame: median of 60, after 15 warm-up; blocks OFF/ON alternate, 4 blocks)\n");
+            log.Append((three ? "SMALLBLDG3 " : "SMALLBLDG2 ") + "TIMING (ms a frame: median of 60, after 15 warm-up; blocks OFF/ON alternate, 4 blocks)\n");
             foreach (var sp in spots)
             {
                 Vector2 at = LL(sp.lat, sp.lon);
@@ -181,7 +182,7 @@ namespace PSXRacing.EditorTools
                     for (int block = 0; block < 4; block++)
                     {
                         bool on = (block % 2) == 1;
-                        CityMeshes.SmallBldg2On = on;
+                        if (three) CityMeshes.SmallBldg3On = on; else CityMeshes.SmallBldg2On = on;
                         world.DropAll(); world.EnsureRing(eye, 2);
                         long tc = 0;
                         foreach (var mf in world.GetComponentsInChildren<MeshFilter>())
@@ -194,6 +195,7 @@ namespace PSXRacing.EditorTools
                         for (int f = 0; f < 75; f++)
                         {
                             var sw = System.Diagnostics.Stopwatch.StartNew();
+                            if (three) CityPropKit.DrawBldg(cam);
                             var req = new RenderPipeline.StandardRequest { destination = rt };
                             if (RenderPipeline.SupportsRenderRequest(cam, req)) RenderPipeline.SubmitRenderRequest(cam, req);
                             else { cam.targetTexture = rt; cam.Render(); cam.targetTexture = null; }
@@ -208,7 +210,7 @@ namespace PSXRacing.EditorTools
                         sp.id, sz.name, res[false][0], res[false][1], res[true][0], res[true][1], tris[false], tris[true]));
                 }
             }
-            CityMeshes.SmallBldg2On = keep;
+            CityMeshes.SmallBldg2On = keep; CityMeshes.SmallBldg3On = keep3;
             world.DropAll();
             Object.DestroyImmediate(probe);
         }
