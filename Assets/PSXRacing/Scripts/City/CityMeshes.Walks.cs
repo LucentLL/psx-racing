@@ -1486,6 +1486,8 @@ namespace PSXRacing.City
             }
             float wA = W(eA, sA, out float hA), wB = W(eB, sB, out float hB);
             if (wA < 0.02f && wB < 0.02f) return false;
+            // (RAISED 12-21) an island a junction cuts, or one whose tip stays flush, begins with a rounded nose at full height, not a ramp
+            if (R2('K') && (hA < 1f || hB < 1f)) { R2IslandNose(map, e, r, side, eA, eB, outA, outB, sA, sB, fanA ? tA : float.NaN, fanB ? e.length - tB : float.NaN, flushS, flushE); IslandKerbSpans++; IslandKerbM += Vector3.Distance(eA, eB); return true; }
             if ((fanA && sA <= tA + 0.05f) || (fanB && sB >= e.length - tB - 0.05f))
             {
                 KerbFanEnds++;

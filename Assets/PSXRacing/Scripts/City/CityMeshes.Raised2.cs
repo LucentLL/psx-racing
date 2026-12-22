@@ -501,6 +501,64 @@ namespace PSXRacing.City
         }
         static readonly List<float> r2Ts = new List<float>(16);
 
+        // ---- K: a refuge island's nose -----------------------------------------------
+        /// <summary>
+        /// One span of a refuge island near an end that used to ramp up from the road (KerbEndRampM at a junction's cut,
+        /// KerbFlushTipM at a flush tip): the curb keeps its 6 in and the island's own width closes on its axis as a half
+        /// ellipse over R2IslandNoseM; between the pavement's edge and the nose, and before it, the median is flush concrete.
+        /// </summary>
+        static void R2IslandNose(CityMap map, CityMap.Edge e, LineModel.Refuge r, int side, Vector3 eA, Vector3 eB, Vector2 outA, Vector2 outB,
+                                 float sA, float sB, float fanA, float fanB, bool flushS, bool flushE)
+        {
+            var o = tileOrigin;
+            float len = Vector2.Distance(new Vector2(eA.x, eA.z), new Vector2(eB.x, eB.z));
+            int pieces = Mathf.Clamp(Mathf.CeilToInt(len / 0.15f), 1, 48);
+            // the island's width there, and how much of it stands (0 before the nose, 1 past it)
+            void At(float t, out Vector3 p, out Vector2 ow, out float w, out float f)
+            {
+                p = Vector3.Lerp(eA, eB, t); ow = Vector2.Lerp(outA, outB, t).normalized;
+                float s = Mathf.Lerp(sA, sB, t), dn = float.MaxValue;
+                r.Local(new Vector2(p.x + o.x, p.z + o.z), out float u, out float lat);
+                w = u < r.x0s - 0.05f || u > r.axLen - r.x0e + 0.05f ? 0f : Mathf.Max(0f, lat);
+                if (!float.IsNaN(fanA)) dn = Mathf.Min(dn, s - fanA);
+                if (!float.IsNaN(fanB)) dn = Mathf.Min(dn, fanB - s);
+                if (flushS) dn = Mathf.Min(dn, u - r.x0s - (KerbFlushTipM - R2IslandNoseM));
+                if (flushE) dn = Mathf.Min(dn, r.axLen - r.x0e - u - (KerbFlushTipM - R2IslandNoseM));
+                float x = Mathf.Clamp01(dn / R2IslandNoseM);
+                f = Mathf.Sqrt(Mathf.Max(0f, 1f - (1f - x) * (1f - x)));
+            }
+            Vector3 drop = Vector3.down * RoadsideRules.EdgeDropM;
+            At(0f, out var pa, out var oa, out float wa, out float fa);
+            bool nosed = false;
+            for (int q = 1; q <= pieces; q++)
+            {
+                float t0 = (q - 1f) / pieces, t1 = (float)q / pieces;
+                At(t1, out var pb, out var ob, out float wb, out float fb);
+                Vector3 ka = pa + Flat(oa) * (wa * (1f - fa)), kb = pb + Flat(ob) * (wb * (1f - fb));
+                if (wa * (1f - fa) > 0.01f || wb * (1f - fb) > 0.01f)
+                {
+                    Vector3 a = pa + drop, b = ka + drop, c = kb + drop, d = pb + drop;
+                    GroundBucket(true).Up(a, b, c, d, GroundUV(true, a.x + o.x, a.z + o.z), GroundUV(true, b.x + o.x, b.z + o.z), GroundUV(true, c.x + o.x, c.z + o.z), GroundUV(true, d.x + o.x, d.z + o.z));
+                }
+                if (wa * fa > 0.01f || wb * fb > 0.01f)
+                {
+                    IslandProfile(ka, oa, wa * fa, islProfA); IslandProfile(kb, ob, wb * fb, islProfB);
+                    float uA = Mathf.Lerp(sA, sB, t0) / WalkTexM, uB = Mathf.Lerp(sA, sB, t1) / WalkTexM;
+                    for (int k = 0; k < 2; k++)
+                        if (k == 0 && CurbFaceDarkOn) CurbFaceQuad(WalkBucket, islProfA[0], islProfA[1], islProfB[1], islProfB[0], uA, uB);
+                        else
+                            WalkBucket.Up(islProfA[k], islProfA[k + 1], islProfB[k + 1], islProfB[k],
+                                          new Vector2(uA, walkBandV[k]), new Vector2(uA, walkBandV[k + 1]), new Vector2(uB, walkBandV[k + 1]), new Vector2(uB, walkBandV[k]));
+                    Vector3 a = islProfA[2], b = islProfA[3], c = islProfB[3], d = islProfB[2];
+                    int top = MedianTopConcrete;
+                    MedianTopBucket(top).Up(a, b, c, d, MedianTopUV(top, a.x + o.x, a.z + o.z), MedianTopUV(top, b.x + o.x, b.z + o.z), MedianTopUV(top, c.x + o.x, c.z + o.z), MedianTopUV(top, d.x + o.x, d.z + o.z));
+                    if (!nosed && (fa < 1f || fb < 1f)) { nosed = true; R2IslandNoses++; R2Places?.Add(("island nose", ka + o, e.index)); }
+                }
+                pa = pb; oa = ob; wa = wb; fa = fb;
+            }
+        }
+        const float R2IslandNoseM = 1.5f; public static int R2IslandNoses;
+
         // ---- N: a nose's legs --------------------------------------------------------
         /// <summary>A gore nose's leg where a lane cuts it: only the part that reaches the nose stands (from where it last
         /// leaves a lane), and none of it under 2 m. At one height, the loose parts were blocks standing in the deck
