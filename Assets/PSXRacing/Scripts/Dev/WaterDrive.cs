@@ -142,7 +142,7 @@ namespace PSXRacing
             if (lake.ok)
             {
                 yield return Drive(car, "lake60", "PLAYER into Lake Lure at 60 km/h, throttle down", lake.at, lake.dir, 60f / 3.6f, 1f, false, 9f, 0.5f, 1, true);
-                yield return Drive(car, "lake120", "PLAYER into Lake Lure again at 120 km/h", lake.at, lake.dir, 120f / 3.6f, 1f, false, 7f, 0.5f, 0, true);
+                yield return Drive(car, "lake120", "PLAYER into Lake Lure again at 120 km/h, nobody puts it back (a career)", lake.at, lake.dir, 120f / 3.6f, 1f, false, 12f, 1.0f, 0, true, true);
             }
             if (ford.ok)
             {
@@ -278,7 +278,7 @@ namespace PSXRacing
                 Note(sb.ToString());
             }
             yield return Drive(car, "sea60", "PLAYER off the beach into the sea at 60 km/h, throttle down", sea.at, sea.dir, 60f / 3.6f, 1f, false, 9f, 0.4f, 1, true);
-            yield return Drive(car, "sea110", "PLAYER off the beach into the sea again at 110 km/h", sea.at, sea.dir, 110f / 3.6f, 1f, false, 7f, 0.4f, 0, true);
+            yield return Drive(car, "sea110", "PLAYER off the beach into the sea again at 110 km/h, nobody puts it back (a career)", sea.at, sea.dir, 110f / 3.6f, 1f, false, 12f, 0.6f, 0, true, true);
             // ALONG THE WASH: two wheels in a hand's depth of water
             {
                 Vector3 along = Vector3.right; bool found = false; Vector3 at = default; float wash = 0f;
@@ -343,6 +343,15 @@ namespace PSXRacing
             resp.Damage = new DamageLedger(car, resp, false, 1221) { LiveFx = true };
         }
 
+        /// <summary>At the end of a drive with no rescue: is the car at rest, or still bobbing, sliding, climbing?</summary>
+        static bool Settled(Rec k, out string how)
+        {
+            Vector3 v = k.rb.linearVelocity; float yaw = k.rb.angularVelocity.magnitude * Mathf.Rad2Deg;
+            float deep = WaterBodies.DepthAt(k.rb.position);
+            how = $"{v.magnitude * 3.6f:0.0} km/h, up {v.y:+0.0;-0.0} m/s, turning {yaw:0} deg/s, its middle {deep:0.0} m under";
+            return v.magnitude < 2.5f && Mathf.Abs(v.y) < 0.6f && yaw < 40f;
+        }
+
         static DamageLedger LedgerOf(CarController car)
         {
             var resp = car != null ? car.GetComponent<CollisionResponder>() : null;
@@ -357,11 +366,15 @@ namespace PSXRacing
         }
 
         /// <summary><paramref name="incidents"/>: water incidents this drive must add (-1: at most one, it depends how deep).</summary>
-        IEnumerator Drive(CarController car, string id, string what, Vector3 at, Vector3 dir, float v, float throttle, bool brake, float seconds, float needDepth, int incidents, bool pictures)
+        IEnumerator Drive(CarController car, string id, string what, Vector3 at, Vector3 dir, float v, float throttle, bool brake, float seconds, float needDepth, int incidents, bool pictures, bool stays = false)
         {
             var input = car.GetComponent<PlayerCarInput>();
             var stuck = car.GetComponent<StuckRecovery>();
             if (input != null) input.enabled = false;    // no hands on the pad: the pedals below
+            // a race puts the car back on the road once it is half a metre under; a career leaves it there for the tow truck
+            // (CareerDrive.Strict): "stays" is the career's water, all of it
+            bool rescue = stuck == null || stuck.enabled;
+            if (stuck != null && stays) stuck.enabled = false;
             Ground(at.x, at.y + 3f, at.z, 10f, out float gy);
             var pos = new Vector3(at.x, gy + 0.45f, at.z);
             Vector3 up = Vector3.up;
@@ -407,6 +420,12 @@ namespace PSXRacing
             Check(k.topOverWater < 1.3f && k.peakUp < 5f, id + $": no launch (up {k.peakUp:0.0} m/s, {k.topOverWater:0.0} m over the water)");
             Check(k.peakYaw < 140f, id + $": no spin ({k.peakYaw:0} deg/s)");
             if (incidents >= 0 && L != null) Check(added == incidents, id + $": the engine floods {(incidents == 1 ? "once" : "no second time")} (+{added})");
+            if (stays)
+            {
+                bool still = Settled(k, out string how);
+                Check(still, id + ": it settles in the water (" + how + ")");
+            }
+            if (stuck != null) stuck.enabled = rescue;
             // the next drive starts with a running engine and the car on the road
             if (temp != null && temp.Seized) temp.StartCold(20f);
             if (input != null) input.enabled = true;
