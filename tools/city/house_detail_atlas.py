@@ -85,17 +85,18 @@ def trim(h, w=N):
     return np.clip(val[..., None] * base[None, None, :] * np.ones((h, w, 1)), 0, 255)
 
 
-def glass_px(hh, ww, seed):
+def glass_px(hh, ww, seed, blind=None):
     """A pane: dark glass, the sky's reflection brighter at the top, a soft diagonal sheen,
-    a drawn blind or curtain edge in some panes (the room behind)."""
+    a drawn blind or curtain edge in some panes (the room behind). blind: None rolls for one
+    (a door's one light); 0 none; else the share of the pane it covers from the top."""
     r = np.random.default_rng(seed)
     y = np.linspace(0, 1, hh)[:, None]; x = np.linspace(0, 1, ww)[None, :]
     top = np.array([118, 132, 146.0]); bot = np.array([46, 54, 62.0])
     g = top[None, None, :] * (1 - y[..., None]) ** 1.5 + bot[None, None, :] * (1 - (1 - y[..., None]) ** 1.5)
     sheen = np.exp(-((x - y * 0.8 - 0.15) ** 2) / 0.008) * 26
     g = g + sheen[..., None]
-    if r.random() < 0.55:                       # a blind drawn part way
-        drop = r.uniform(0.15, 0.45)
+    drop = blind if blind is not None else (r.uniform(0.15, 0.45) if r.random() < 0.55 else 0)
+    if drop > 0:                                # a blind drawn part way
         m = (y < drop)[..., None] * np.ones((1, ww, 1))
         slats = 0.92 + 0.08 * ((np.arange(hh)[:, None] % 4) < 2)
         g = np.where(m > 0, np.array([170, 165, 152.0])[None, None, :] * slats[..., None] * 0.75, g)
@@ -106,8 +107,10 @@ SASH_WHITE = np.array([238, 237, 232.0])
 SASH_SHADOW = np.array([150, 150, 146.0])
 
 
-def draw_sash(cell, mask, rows_top, cols_top, rows_bot, cols_bot, seed):
-    """A double-hung window filling the cell: a frame, a meeting rail, muntins."""
+def draw_sash(cell, mask, rows_top, cols_top, rows_bot, cols_bot, seed, blind=0):
+    """A double-hung window filling the cell: a frame, a meeting rail, muntins. blind: the share of the UPPER
+    sash a blind covers. One blind a window, hung from its head (review136: each sash rolled for its own, so
+    the 1-over-1's hung from the meeting rail, a brown band across the middle of the window)."""
     H, W, _ = cell.shape
     cell[:] = SASH_WHITE
     fr = max(6, int(W * 0.07))               # side jambs / sash stiles
@@ -117,7 +120,7 @@ def draw_sash(cell, mask, rows_top, cols_top, rows_bot, cols_bot, seed):
     lower = (H // 2 + meet // 2, H - sill)
     mun = 3
     for (y0, y1), rws, cls, sd in ((upper, rows_top, cols_top, seed), (lower, rows_bot, cols_bot, seed + 1)):
-        g = glass_px(y1 - y0, gx1 - gx0, sd)
+        g = glass_px(y1 - y0, gx1 - gx0, sd, blind if y0 == head else 0)
         cell[y0:y1, gx0:gx1] = g
         mask[y0:y1, gx0:gx1] = 1
         for i in range(1, rws):
@@ -185,11 +188,11 @@ def build():
     c0 = row_of(0.42)
     cw = N // 5
     mask = np.zeros((N, N), dtype=np.uint8)
-    kinds = [("sash", 3, 2, 3, 2), ("sash", 1, 1, 1, 1), ("sash", 1, 3, 1, 1), ("door", False), ("door", True)]
+    kinds = [("sash", 3, 2, 3, 2, 0), ("sash", 1, 1, 1, 1, 0.45), ("sash", 1, 3, 1, 1, 0.33), ("door", False), ("door", True)]
     for k, kd in enumerate(kinds):
         x0 = k * cw + 4; x1 = (k + 1) * cw - 4
         cell = np.zeros((N - c0 - 8, x1 - x0, 3)); m = np.zeros(cell.shape[:2], dtype=np.uint8)
-        if kd[0] == "sash": draw_sash(cell, m, kd[1], kd[2], kd[3], kd[4], 100 + k)
+        if kd[0] == "sash": draw_sash(cell, m, kd[1], kd[2], kd[3], kd[4], 100 + k, kd[5])
         else: draw_door(cell, m, kd[1], 200 + k)
         img[c0 + 4:N - 4, x0:x1] = cell
         mask[c0 + 4:N - 4, x0:x1] = m

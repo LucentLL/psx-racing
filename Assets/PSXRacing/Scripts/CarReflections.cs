@@ -123,7 +123,7 @@ namespace PSXRacing
     /// whole session, looking each frame for the active ChaseCamera's car, so
     /// it follows races, roaming, replays and spectating alike.
     /// </summary>
-    public class CarReflections : MonoBehaviour
+    public partial class CarReflections : MonoBehaviour
     {
         public const string ShaderName = "Hidden/PSX/EnvPano";
         static readonly int EnvPanoId = Shader.PropertyToID("_PSXEnvPano");
@@ -215,7 +215,7 @@ namespace PSXRacing
             inst = go.AddComponent<CarReflections>();
         }
 
-        void OnDisable() => Shader.SetGlobalFloat(EnvOnId, 0f);
+        void OnDisable() { DirectOff(); Shader.SetGlobalFloat(EnvOnId, 0f); }
 
         void OnDestroy()
         {
@@ -228,6 +228,7 @@ namespace PSXRacing
             Shader.SetGlobalFloat(EnvOnId, 0f);
             for (int i = 0; i < 6; i++) if (faces[i] != null) { faces[i].Release(); Kill(faces[i]); faces[i] = null; }
             if (pano != null) { pano.Release(); Kill(pano); pano = null; }
+            DirectRelease();
             drawn = 0;
             next = 0;
             radiusFor = null;
@@ -257,7 +258,9 @@ namespace PSXRacing
             int res = FaceResOverride > 0 ? FaceResOverride
                     : Application.isMobilePlatform ? FaceResMobile
                     : PlatformProfile.PC ? PlatformProfile.ProbeFaceRes : FaceResDesktop;
-            if (faceRes != res) { Release(); faceRes = res; }
+            // (perf-1221: the direct faces are drawn into the float target itself; the row flips live)
+            bool hdr = WantHdrFaces;
+            if (faceRes != res || faceHdr != hdr) { Release(); faceRes = res; faceHdr = hdr; }
             if (stitch == null)
             {
                 var sh = Shader.Find(ShaderName);
@@ -285,7 +288,7 @@ namespace PSXRacing
             for (int i = 0; i < 6; i++)
             {
                 if (faces[i] != null) continue;
-                faces[i] = new RenderTexture(faceRes, faceRes, 16, RenderTextureFormat.ARGB32)
+                faces[i] = new RenderTexture(faceRes, faceRes, faceHdr ? 0 : 16, faceHdr ? RenderTextureFormat.RGB111110Float : RenderTextureFormat.ARGB32)
                 { name = "EnvFace" + i, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave };
                 faces[i].Create();
             }
@@ -352,6 +355,8 @@ namespace PSXRacing
                   : ViewRatePrefs.Auto(ViewRatePrefs.View.CarReflections) ? ExtraViews.ProbeFaces(Time.frameCount)
                   : ViewRatePrefs.ProbeFaces();
             if (n <= 0) return;
+            // (perf-1221, LAB "refldirect") drawn in the view's own render instead: CarReflections.Direct.cs
+            if (DirectOk && view != null) { QueueDirect(ch.targetCar.transform, view, n); return; }
             RenderAround(ch.targetCar.transform, view, n);
         }
 

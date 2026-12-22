@@ -407,6 +407,7 @@ namespace PSXRacing
             var src = CockpitModel.Mat(key) ?? CockpitModel.Mat("abs");
             if (src == null) return null;
             m = new Material(src) { name = "HoleCabin_" + key, hideFlags = HideFlags.HideAndDontSave };
+            CarDots.CabinMark(m);   // (LIVE136: a copy starts with every pass on; the marking pass stands as LAB "cabindots" says)
             m.SetFloat("_PSXStRef", StencilBit);
             m.SetFloat("_PSXStRead", StencilBit);
             m.SetFloat("_PSXStComp", (float)CompareFunction.Equal);

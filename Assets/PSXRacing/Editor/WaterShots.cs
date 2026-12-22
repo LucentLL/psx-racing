@@ -47,7 +47,7 @@ namespace PSXRacing.EditorTools
             tag = WaterLook.On ? "hd" : "base";
             dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "water");
             Directory.CreateDirectory(dir);
-            foreach (var f in Directory.GetFiles(dir, "*_" + tag + ".png")) File.Delete(f);
+            if (Env("PSX_WATERSHOT_KEEP", "0") != "1") foreach (var f in Directory.GetFiles(dir, "*_" + tag + ".png")) File.Delete(f);
             WaterLook.EnsureHook();
             Debug.Log($"[WaterShot] {tag}: graphics {SystemInfo.graphicsDeviceType} ({SystemInfo.graphicsDeviceName}), {width}x{lines}, " +
                       $"keyword {(Shader.IsKeywordEnabled(WaterLook.Keyword) ? "ON" : "off")}, pipeline {GraphicsSettings.currentRenderPipeline?.name}");
@@ -73,13 +73,17 @@ namespace PSXRacing.EditorTools
                         else if (set == "drive") DriveCharlotte();
                         else if (set == "seastrip") SeaStrip();
                         else if (set == "rivertest") RiverHeadings();
-                        else if (set == "compile") CompileCheck();
+                        else if (set == "compile") { CompileCheck(); W1221Flush(); }
                         // water-1221 (WaterShots.W1221.cs)
                         else if (set == "w1221phys") W1221Phys();
                         else if (set == "w1221seamats") PSXRacingBuilder.RemakeSeaMaterials();
                         else if (set == "w1221lure") W1221Lure();
                         else if (set == "w1221beach") W1221Beach();
                         else if (set == "w1221city") W1221City();
+                        // water3-1221 (WaterShots.W3.cs)
+                        else if (set == "w3beach") W3Beach();
+                        else if (set == "w3river") W3River();
+                        else if (set == "w3city") W3City();
                     }
                     catch (System.Exception e) { Debug.LogError("[WaterShot] " + set + ": " + e); }
                 }

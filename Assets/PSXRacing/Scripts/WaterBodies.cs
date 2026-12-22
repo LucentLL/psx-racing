@@ -23,7 +23,12 @@ namespace PSXRacing
     public static class WaterBodies
     {
         /// <summary>LAB "waterphys": the shared water physics on (default) or the old rules.</summary>
-        public static bool PhysicsOn = System.Environment.GetEnvironmentVariable("PSX_WATERPHYS") == "1";   // default OLD until a play-mode drive passes
+        public static bool PhysicsOn   // default OLD until a play-mode drive passes
+        {
+            get => physicsOn;
+            set { if (physicsOn == value) return; physicsOn = value; if (value) WaterSurface.BuildWaiting(); }   // (review136) the city tiles' grids are made only now
+        }
+        static bool physicsOn = System.Environment.GetEnvironmentVariable("PSX_WATERPHYS") == "1";
 
         const float Rho = 1000f;          // kg/m3
         const float TyreWidthM = 0.21f;
@@ -43,9 +48,20 @@ namespace PSXRacing
 
         static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;
 
+        /// <summary>Play begins with nothing registered. The editor without a domain reload kept the edit-mode copies,
+        /// and a scene object keeps its id into play: Add took the play-mode one for "already in", the hash held only
+        /// destroyed objects, and no car ever found water (water-1221's play check read "ALL HOLD" with a dry car).</summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() { all.Clear(); hash.Clear(); big.Clear(); last.Clear(); }
+
         public static void Add(WaterSurface s)
         {
-            if (s == null || all.Contains(s) || s.cols <= 0 || s.rows <= 0) return;
+            if (s == null || s.cols <= 0 || s.rows <= 0) return;
+            for (int i = all.Count - 1; i >= 0; i--)
+            {
+                if (ReferenceEquals(all[i], s)) return;
+                if (all[i] == null) Drop(i);   // destroyed without its OnDisable (edit mode)
+            }
             all.Add(s);
             s.hashed.Clear();
             int x0 = Mathf.FloorToInt(s.ox / HashCell), x1 = Mathf.FloorToInt((s.ox + s.cols * s.cell) / HashCell);
@@ -65,10 +81,23 @@ namespace PSXRacing
 
         public static void Remove(WaterSurface s)
         {
-            if (s == null || !all.Remove(s)) return;
-            big.Remove(s);
+            if (s is null) return;
+            for (int i = all.Count - 1; i >= 0; i--) if (ReferenceEquals(all[i], s)) Drop(i);
+        }
+
+        // by reference, never by Unity's id equality (see ResetStatics)
+        static void Drop(int at)
+        {
+            var s = all[at];
+            all.RemoveAt(at);
+            if (s is null) return;
+            for (int i = big.Count - 1; i >= 0; i--) if (ReferenceEquals(big[i], s)) big.RemoveAt(i);
             foreach (long k in s.hashed)
-                if (hash.TryGetValue(k, out var l)) { l.Remove(s); if (l.Count == 0) hash.Remove(k); }
+                if (hash.TryGetValue(k, out var l))
+                {
+                    for (int i = l.Count - 1; i >= 0; i--) if (ReferenceEquals(l[i], s)) l.RemoveAt(i);
+                    if (l.Count == 0) hash.Remove(k);
+                }
             s.hashed.Clear();
         }
 
@@ -101,7 +130,8 @@ namespace PSXRacing
         /// Nothing (one dictionary probe) where no water is drawn near it.</summary>
         public static void Apply(CarController car, Rigidbody body, float dt)
         {
-            if (!PhysicsOn || body == null || all.Count == 0) return;
+            if (!PhysicsOn || body == null) return;
+            if (all.Count == 0 && !StageWater.Ensure()) return;   // (a stage scene built before its water had surfaces: from its data, once)
             var t = car.transform;
             Vector3 c = t.position;
             if (!SurfaceAt(c, out float surf, out Vector2 flow)) { Forget(car); return; }
@@ -196,6 +226,34 @@ namespace PSXRacing
             last[car] = new Reading { wheelDepth = maxWheel, bodyDepth = bodyWet, dragN = dragTotal, liftN = liftTotal, flow = flow };
         }
 
+        /// <summary>A loose body with no wheels of its own to wade on (a wrecked traffic car, its origin at the road
+        /// under its tyres): the same drag, ceiling and lift as a car's body. Call it every physics step.</summary>
+        public static void ApplyLoose(Rigidbody body, float halfW, float halfL, float dt)
+        {
+            if (!PhysicsOn || body == null || body.isKinematic || all.Count == 0) return;
+            Vector3 c = body.position;
+            if (!SurfaceAt(c, out float surf, out Vector2 flow)) return;
+            float h = Mathf.Min(surf - c.y - FloorClearM, 1.3f);
+            if (h <= 0.005f) return;
+            float g = Physics.gravity.magnitude, weight = body.mass * g;
+            Vector3 vel = body.linearVelocity;
+            Vector3 rel = vel - new Vector3(flow.x, 0f, flow.y); rel.y = 0f;
+            float sp = rel.magnitude;
+            if (sp > 0.01f)
+            {
+                Vector3 dir = rel / sp;
+                float along = Mathf.Abs(Vector3.Dot(dir, Vector3.ProjectOnPlane(body.rotation * Vector3.forward, Vector3.up).normalized));
+                float f = 0.5f * Rho * BodyCd * 2f * Mathf.Lerp(halfL, halfW, along) * h * sp * sp;
+                float ceilN = Mathf.Min(weight * Mathf.Lerp(FordDragG, MaxDragG, Mathf.Clamp01(h / 0.6f)), body.mass * sp / Mathf.Max(dt, 1e-3f) * 0.5f);
+                body.AddForce(-dir * Mathf.Min(f, ceilN));
+            }
+            float lift = Mathf.Min(Rho * g * 4f * halfW * halfL * h * FloatShare, weight * MaxLift);
+            float vy = vel.y;
+            float damp = -Mathf.Sign(vy) * Mathf.Min(Mathf.Min(0.5f * Rho * 1.2f * 4f * halfW * halfL * vy * vy, body.mass * Mathf.Abs(vy) / Mathf.Max(dt, 1e-3f) * 0.5f), weight * MaxDragG);
+            body.AddForce(Vector3.up * (lift + damp));
+            body.AddTorque(-body.angularVelocity * (body.mass * 1.5f * Mathf.Clamp01(h / 0.6f)));   // the water stops it spinning
+        }
+
         // ---------------------------------------------------------------- Charlotte's water, running
         /// <summary>LAB "cityflow" (water-1221): Charlotte's creeks and rivers given the water contract at tile load
         /// (depth across the channel, the flow down it), so the HD water runs down them as it does down the Rocky
@@ -217,6 +275,7 @@ namespace PSXRacing
             if (v.Length == 0 || uv.Length != v.Length) return 0f;
             var col = new Color32[v.Length];
             var flow = new Vector2[v.Length];
+            bool rapids = WaterLook.Rapids;   // (water3-1221) the creeks' own metres and their riffles, for HDRapids
             for (int i = 0; i < col.Length; i++) col[i] = new Color32(Depth(1.0f), 0, 0, 255);
             int running = 0, tris = 0;
             for (int k = 0; k + 2 < tri.Length; k += 3)
@@ -236,23 +295,37 @@ namespace PSXRacing
                 float gl = gv.magnitude;
                 if (gl < 1e-5f) continue;
                 bool creek = Mathf.Abs(gl - 1f / 40f) < 0.004f;
-                float speed = creek ? 0.5f : 0.35f, deep = creek ? 0.7f : 2.5f;
+                float speed = creek ? (rapids ? 0.9f : 0.5f) : 0.35f, deep = creek ? 0.7f : 2.5f;
                 Vector2 f = gv / gl * speed;
+                float wide = gu.magnitude > 1e-4f ? 1f / gu.magnitude : 6f;   // metres to one u: the sheet's width
                 foreach (int i in new[] { a, b, c })
                 {
                     float x = Mathf.Clamp01(uv[i].x) * 2f - 1f;
-                    col[i] = new Color32(Depth(Mathf.Lerp(-0.3f, deep, 1f - x * x)), 0, 0, 255);
+                    byte white = 0;
+                    if (creek && rapids)
+                    {
+                        // riffles and pools: a creek runs white over its gravel bars and lies still between them
+                        float along = uv[i].y * 40f;
+                        float riffle = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.42f, 0.72f, Mathf.PerlinNoise(along / 31f, 0.37f)));
+                        white = (byte)Mathf.RoundToInt(255f * (0.08f + 0.42f * riffle) * (1f - 0.35f * Mathf.Abs(x)));
+                        uv[i] = new Vector2(x * 0.5f * wide / RapidUvM, along / RapidUvM);
+                    }
+                    col[i] = new Color32(Depth(Mathf.Lerp(-0.3f, deep, 1f - x * x)), 0, white, 255);
                     flow[i] = f;
                 }
                 running++;
             }
             m.colors32 = col;
             m.SetUVs(1, flow);
+            if (rapids) m.uv = uv;
             return tris > 0 ? running / (float)tris : 0f;
         }
 
+        /// <summary>Metres to one unit of a running water's uv (StageRiver's own; WaterPresets' absorb.w tells the shader).</summary>
+        public const float RapidUvM = 8f;
+
         // the stage builder's DepthRed: 0.5 at the waterline, +/-12 m across the byte
-        static byte Depth(float d) => (byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f + d / 24f) * 255f);
+        public static byte Depth(float d) => (byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f + d / 24f) * 255f);
 
         static readonly float[] cornerShare = new float[4];
         static readonly Vector3[] ptF = new Vector3[5], ptAt = new Vector3[5];

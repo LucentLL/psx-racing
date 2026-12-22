@@ -216,12 +216,12 @@ namespace PSXRacing.EditorTools
                     barkMats[stem] = m = NMLitMat("NM_" + stem, dir, stem + "_BC", stem + "_N", null, false, dir == PineDir ? PineBarkTint() : Color.white);
                 return m;
             }
-            // the gpu cull's chunk masks hold 128 species
+            // the gpu cull's chunk masks hold MeshForest.MaxKinds species
             int Load(string key, string dir, string stem, Material needles, Material snow)
             {
                 string id = key + "_" + stem;
                 if (have.TryGetValue(id, out int got)) return got;
-                if (list.Count >= 128) { Log("WARN: conifers: no room for " + id + " (128 species)"); return -1; }
+                if (list.Count >= MeshForest.MaxKinds) { Log("WARN: conifers: no room for " + id + " (" + MeshForest.MaxKinds + " species)"); return -1; }
                 // Fir_04 / Fir_05 (15,900 / 15,640 tris at LOD0): their heaviest level skipped
                 int skip = stem.Contains("Standalone") ? 1 : 0;
                 bool pine = dir == PineDir;
