@@ -3703,13 +3703,15 @@ namespace PSXRacing.City
                     // the leg's line ends a rail's width into the gore, so its
                     // traffic face ends on that pavement's edge
                     var end = leg == 0 ? vOut + inward * Mathf.Min(RailW, 0.45f * halfW) : vIn - inward * Mathf.Min(RailW, 0.45f * halfW);
+                    var apexL = apex;
                     var dl = new Vector2(end.x - apex.x, end.z - apex.z);
                     if (dl.sqrMagnitude < 1e-4f) continue;
                     var perp = new Vector2(-dl.y, dl.x).normalized;
                     // the traffic face toward the lanes this leg's end sits beside
                     if (Vector2.Dot(perp, leg == 0 ? acrossOI : -acrossOI) < 0f) perp = -perp;
                     ConCtx(elev ? "nose-leg-deck" : "nose-leg-ground", n.H.index, side, -1, elev);
-                    EmitRailOffLanes(map, trims, o3, apex, end, perp, perp, drop, v0 - noseLen / RoadVTile, v0, -1,
+                    if (R2('N') && !R2NoseLeg(map, trims, o3, ref apexL, end)) continue;   // (RAISED 12-21) no stump of a leg a lane cuts
+                    EmitRailOffLanes(map, trims, o3, apexL, end, perp, perp, drop, v0 - noseLen / RoadVTile, v0, -1,
                                      new RailRecord { edge = -1, node = -2 }, R2('N') ? RailH : TaperFootM, RailH);
                 }
             }

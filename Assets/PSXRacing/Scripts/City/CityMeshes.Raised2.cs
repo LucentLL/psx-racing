@@ -501,6 +501,20 @@ namespace PSXRacing.City
         }
         static readonly List<float> r2Ts = new List<float>(16);
 
+        // ---- N: a nose's legs --------------------------------------------------------
+        /// <summary>A gore nose's leg where a lane cuts it: only the part that reaches the nose stands (from where it last
+        /// leaves a lane), and none of it under 2 m. At one height, the loose parts were blocks standing in the deck
+        /// (Freedom Drive over I-85). False: no leg.</summary>
+        static bool R2NoseLeg(CityMap map, Trims trims, Vector3 origin, ref Vector3 apex, Vector3 end)
+        {
+            RailRunsOffLanes(map, trims, apex + origin, end + origin, -1);
+            if (railRuns.Count == 0) return false;
+            var (t0, t1) = railRuns[railRuns.Count - 1];
+            if (t1 < 0.99f) return false;
+            apex = Vector3.Lerp(apex, end, t0);
+            return Vector2.Distance(new Vector2(apex.x, apex.z), new Vector2(end.x, end.z)) >= 2f;
+        }
+
         // ---- C: a cut's retaining wall ends in a return ------------------------------
         static bool r2SealWall; public static int R2Returns;
         /// <summary>One stretch of the wall's return into the ground it holds (its own height, the land's line on top): the
