@@ -502,6 +502,26 @@ namespace PSXRacing.City
             return fills;
         }
 
+        /// <summary>13. A WHITE LINE WITH A YELLOW EDGE (census class c2). On a span with lane-use paint the pavement beside a line
+        /// is drawn from the texture's own texels where they are paint-free there; where the texture has a line of its own that
+        /// ends just at that strip's edge (a turn lane's white line on a road whose texture has a yellow one there), that
+        /// line's last texel reached into the strip: a hair of yellow along the white line, both its lengths. The strip's texels
+        /// are held clear of it, a texel and a half at most, as an identity run's are (part 1). No paint moves.</summary>
+        public static long LineFixPaveClean;
+        static void LfPaveClean(LineModel.Layout tex, float mLo, float mHi, ref float u0, ref float u1)
+        {
+            if (!LineFix4On || tex == null || tex.m == null || tex.texW <= 0) return;
+            float tw = tex.texW, a = float.NegativeInfinity, b = float.PositiveInfinity;
+            for (int j = 0; j < tex.m.Length; j++)
+            {
+                if (tex.m[j] + tex.half <= mLo + 1e-3f) a = Mathf.Max(a, (tex.x1[j] + 1.5f) / tw);
+                else if (tex.m[j] - tex.half >= mHi - 1e-3f) b = Mathf.Min(b, (tex.x0[j] - 0.5f) / tw);
+            }
+            float x0 = mLo / tex.W, x1 = mHi / tex.W; if (a <= x0 && b >= x1) return;
+            if (a > x0 + 2.5f / tw || b < x1 - 2.5f / tw || Mathf.Min(b, x1) - Mathf.Max(a, x0) < 1f / tw) return;   // no room: as it was
+            u0 = a; u1 = b; LineFixPaveClean++;
+        }
+
         /// <summary>11. PAVEMENT LAID TWICE. The gap between a divided road's carriageways before a stop bar (DOT-3, DotPaveSection)
         /// was laid by every tile within 30 m of it, and from each carriageway's edge to the other's: 2,300 m2 of sheet on sheet
         /// in a sixteenth of the city. A piece is laid by the tile its middle is in, and not where pieces already lie under its
