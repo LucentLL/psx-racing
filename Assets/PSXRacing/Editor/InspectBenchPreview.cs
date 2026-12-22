@@ -150,6 +150,21 @@ namespace PSXRacing.EditorTools
             }
             Load(out car);
             Shot("14_wheels", car, Inspection.Comp.Wheels);
+
+            // ---------------- a car for sale: walked round today, and the day after ----------------
+            Load(out car);
+            var s = LifeSimManager.State;
+            var listing = new CarListing { specId = spec.id, displayName = spec.name, price = 4000, cond = 60, odoMiles = 90000f, expiresDay = s.day + 5 };
+            s.newspaper.Add(listing);
+            var v = Viewings.Open(s, listing, "paper");
+            v.car.faults.Clear();
+            v.offerPrice = Viewings.Reprice(v);
+            v.visitDay = s.day;
+            s.activeViewing = v.key;
+            Viewings.LookOver(s, v);
+            LifeHomePreview.Shoot(outDir, "15_viewing_looked_over", "viewing", sizes: Sizes);
+            v.lookDay = s.day - 1;
+            LifeHomePreview.Shoot(outDir, "16_viewing_look_again", "viewing", sizes: Sizes);
         }
 
         static void Load(out OwnedCar car)
