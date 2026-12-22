@@ -7467,8 +7467,10 @@ namespace PSXRacing.City
                 // sealed under solid ground now, and the run's ends close it.
                 var shelf = new StripShape { start = BarrierW, rise = BarrierH, flat = true, maxRun = CutShelfMaxM };
                 EmitStrip(map, trims, tm, fA, fB, outA, outB, shelf);
+                r2SealWall = R2('C');   // (RAISED 12-21) the wall returns into the bank it holds: concrete, not a green step
                 if (sf.capStart) EmitSeal(map, trims, tm, fA, outA, shelf, -e.TangentAt(A.s));
                 if (sf.capEnd) EmitSeal(map, trims, tm, fB, outB, shelf, e.TangentAt(B.s));
+                r2SealWall = false;
                 return;
             }
 
@@ -10422,6 +10424,7 @@ namespace PSXRacing.City
             GatherNear(map, pW, pW, sh.start + sh.maxRun + RoadsideRules.ToeTuckRunM);
             if (!SolveStrip(map, trims, pW, edge.y, outw, sh, profCur)) return;
             var bk = GroundBucket(false);
+            float r2Along = 0f;
             for (int q = 0; q < 3; q++)
             {
                 var a = profCur[q]; var b = profCur[q + 1];
@@ -10429,6 +10432,7 @@ namespace PSXRacing.City
                 float ya = LatticeY(map, a.x, a.z) - RoadsideRules.ToeTuckM, yb = LatticeY(map, b.x, b.z) - RoadsideRules.ToeTuckM;
                 if (ya >= a.y && yb >= b.y) continue;
                 var aL = a - o; var bL = b - o;
+                if (r2SealWall) { R2ReturnWall(aL, bL, Mathf.Min(ya, a.y), Mathf.Min(yb, b.y), facing, ref r2Along); continue; }
                 bk.Face(new Vector3(aL.x, Mathf.Min(ya, a.y), aL.z), aL, bL, new Vector3(bL.x, Mathf.Min(yb, b.y), bL.z), Flat(facing),
                         GroundUV(false, a.x, a.z), GroundUV(false, a.x, a.z), GroundUV(false, b.x, b.z), GroundUV(false, b.x, b.z));
             }

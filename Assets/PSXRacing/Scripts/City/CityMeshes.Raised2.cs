@@ -27,6 +27,7 @@ namespace PSXRacing.City
     //    J  a concrete barrier's end is level, with a crash cushion
     //    N  a gore's nose is level, with a crash cushion
     //    K  a curbed median is one kind and one height, with rounded noses (CityMeshes.CurbMedian.cs)
+    //    C  a cut's retaining wall ends in a concrete return, not in an upright face of grass
     // ======================================================================
     public static partial class CityMeshes
     {
@@ -172,6 +173,40 @@ namespace PSXRacing.City
             return true;
         }
 
+        static readonly HashSet<int> r2Segs = new HashSet<int>();
+        /// <summary>
+        /// Does traffic run AT this end? A cushion stands only there: an end the traffic leaves behind it (the wall's far
+        /// end on a one-way carriageway, the wall between two decks where they merge) stands square on real roads. Asked
+        /// of the map: a road beside the end, or past it, whose travel runs against <paramref name="outw"/> (off the end).
+        /// </summary>
+        static bool R2Facing(Vector2 tip, float y, Vector2 outw)
+        {
+            var map = CityMap.Get();
+            if (map == null || outw.sqrMagnitude < 1e-6f) return true;
+            outw.Normalize();
+            const float AheadM = 6f, BesideM = 5f;
+            var q = tip + outw * AheadM;
+            float r = CityElevation.MaxCorridorHalf + BesideM;
+            r2Segs.Clear();
+            map.EdgeSegsInRect(q - Vector2.one * r, q + Vector2.one * r, r2Segs);
+            foreach (int packed in r2Segs)
+            {
+                var e = map.edges[packed >> 12];
+                if (e.tunnel) continue;
+                int si = packed & 0xFFF;
+                Vector2 a = e.pts[si], d = e.pts[si + 1] - a;
+                float l2 = d.sqrMagnitude;
+                if (l2 < 1e-6f) continue;
+                float t = Mathf.Clamp01(Vector2.Dot(q - a, d) / l2);
+                if (Vector2.Distance(q, a + d * t) > e.HalfMax + BesideM) continue;
+                float run = Vector2.Dot(d / Mathf.Sqrt(l2), outw);
+                if (e.oneway ? run > -0.4f : Mathf.Abs(run) < 0.4f) continue;
+                float s = e.s[si] + t * Mathf.Sqrt(l2);
+                if (Mathf.Abs(e.YAt(s) - y) < 3f) return true;
+            }
+            return false;
+        }
+
         /// <summary>Marks the metres to a barrier's level end over its last sections: the last R2CushionM of it is a
         /// crash cushion (R2EndCut). dir: from the barrier out over its end. A run too short for one keeps a plain end.</summary>
         static void R2MarkEnd(int side, int k, int dir, int kind)
@@ -191,7 +226,11 @@ namespace PSXRacing.City
                 if (sp < 1 || sp >= n || KindAt(sp) != kind) break;
                 if (run >= 2f * R2CushionM + 1f) break;
             }
-            if (run < R2CushionM + 1.5f) { R2LevelWallEnds++; return; }
+            {
+                // (the end the traffic leaves behind it stands square)
+                var ed = sections[k].Edge(side); var tn = r2Edge != null ? r2Edge.TangentAt(sections[k].s) : Vector2.zero;
+                if (run < R2CushionM + 1.5f || !R2Facing(new Vector2(ed.x + tileOrigin.x, ed.z + tileOrigin.z), ed.y, tn * dir)) { R2LevelWallEnds++; return; }
+            }
             var l = R2End(side);
             for (int j = k; j >= 0 && j < n; j -= dir)
             {
@@ -461,6 +500,25 @@ namespace PSXRacing.City
             }
         }
         static readonly List<float> r2Ts = new List<float>(16);
+
+        // ---- C: a cut's retaining wall ends in a return ------------------------------
+        static bool r2SealWall; public static int R2Returns;
+        /// <summary>One stretch of the wall's return into the ground it holds (its own height, the land's line on top): the
+        /// end of the held ground was a green upright face, a step in the grass.</summary>
+        static void R2ReturnWall(Vector3 a, Vector3 b, float footA, float footB, Vector2 facing, ref float along)
+        {
+            float len = Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
+            if (len < 0.02f) return;
+            const float T = 0.15f, LipM = 0.05f;   // its thickness; how far it stands over the ground it holds
+            var f = Flat(facing).normalized;
+            int conV = barrierBucket.v.Count;
+            float u0 = along / RoadVTile, u1 = (along + len) / RoadVTile; along += len;
+            Vector3 up = Vector3.up * LipM, oa = a + f * T, ob = b + f * T;
+            barrierBucket.WallSloped(oa, ob, footA, a.y + LipM, footB, b.y + LipM, facing, u0, u1, 0f, 0.15f);
+            barrierBucket.Up(a + up, oa + up, ob + up, b + up, new Vector2(u0, 0.10f), new Vector2(u0, 0.12f), new Vector2(u1, 0.12f), new Vector2(u1, 0.10f));
+            ConCover(conV);
+            if (along <= len + 1e-4f) R2Returns++;
+        }
 
         // ---- J: a union's median on the ground ---------------------------------------
         /// <summary>One piece of a union's Jersey between two cross-lines (owner edge a, partner edge b at each) near the

@@ -731,7 +731,7 @@ namespace PSXRacing.City
         {
             var bk = barrierBucket;
             // (RAISED 12-21) one height, and a crash cushion on the first metres of the V where it has the length
-            var r2Tip = apex; bool r2Nose = R2('N'), r2Cush = r2Nose && noseLen >= R2CushionMinM + 1.5f;
+            var r2Tip = apex; bool r2Nose = R2('N'), r2Cush = r2Nose && noseLen >= R2CushionMinM + 1.5f && R2Facing(new Vector2(apex.x + o3.x, apex.z + o3.z), apex.y, new Vector2(apex.x - 0.5f * (vOut.x + vIn.x), apex.z - 0.5f * (vOut.z + vIn.z)));
             if (r2Cush)
             {
                 float cl = Mathf.Min(R2CushionM, noseLen - 1.5f);
