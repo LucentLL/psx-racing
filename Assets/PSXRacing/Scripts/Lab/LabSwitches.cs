@@ -187,14 +187,15 @@ namespace PSXRacing
                 look = "CAR REFLECT at 10 to 60 FPS: the game runs faster in the city; the world in the paint updates a little less often when frames are slow. No change at AUTO or FULL.",
                 env = new[] { "PSX_REFLBUDGET" }, members = new[] { "ViewRatePrefs.FrameFirst" },
             });
-            // water-1221 (owner 12-21: "the new water assets are only used on Lake Lure ... New water assets/physics not
-            // used in Charlotte or beach maps")
+            // srpbatch-1221: Unity's SRP batcher (SrpBatching). OFF is the shipped game to the last property block.
             Register(new LabRow
             {
                 id = "srpbatch", group = LabGroup.World, name = "FASTER DRAWING", when = LabWhen.Now,
                 look = "The same picture, drawn with far less work for the processor: watch the FPS counter in uptown Charlotte. OLD: every material handed over again for every draw.",
                 env = new[] { "PSX_SRPBATCH" }, members = new[] { "SrpBatching.On" }, def = () => false,
             });
+            // water-1221 (owner 12-21: "the new water assets are only used on Lake Lure ... New water assets/physics not
+            // used in Charlotte or beach maps")
             Register(new LabRow
             {
                 id = "waterphys", group = LabGroup.World, name = "WATER: ONE PHYSICS", when = LabWhen.Now,

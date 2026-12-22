@@ -44,15 +44,17 @@ float4 _PSXRain2;
 float4 _PSXRain2Cover;          // x: world metres -> mask uv; z: 1 = the mask is bound
 sampler2D _PSXRain2CoverTex;    // R: 1 open sky .. 0 under a deck or a roof
 #include "PSXRendererBits.cginc"
-// the gutter pan's band of the structure atlas (v from, v to), on a renderer that says it has one (Rain2.TagRenderer; it was
-// a property block's _PoolBand). CityMeshes.Curbs2 UvPanGrey is 0.270..0.360.
+// the gutter pan's band of the structure atlas (v from, v to), on a renderer that says it has one (Rain2.TagRenderer): in a
+// property block, as shipped (the batcher off, the phone), or with a bit of its own number while the SRP batcher is on
+// (PSXRendererBits.cginc; the band is then R2_PAN_LO..HI = Rain2.PanBand). CityMeshes.Curbs2 UvPanGrey is 0.270..0.360.
+float4 _PoolBand;               // per renderer, a property block (v from, v to, 1 = on)
+#define R2_PAN_BLOCK(v)  (_PoolBand.z > 0.5 && (v) > _PoolBand.x && (v) < _PoolBand.y)
 #ifdef SHADER_API_D3D11
 #define R2_PAN_LO        0.268
 #define R2_PAN_HI        0.362
-#define R2_PAN_HERE(v)   ((PSXRendererBits() & PSX_BITS_PAN) != 0u && (v) > R2_PAN_LO && (v) < R2_PAN_HI)
+#define R2_PAN_HERE(v)   (_PSXRendererBitsOn > 0.5 ? ((PSXRendererBits() & PSX_BITS_PAN) != 0u && (v) > R2_PAN_LO && (v) < R2_PAN_HI) : R2_PAN_BLOCK(v))
 #else
-float4 _PoolBand;               // the phone: per renderer, a property block (v from, v to, 1 = on)
-#define R2_PAN_HERE(v)   (_PoolBand.z > 0.5 && (v) > _PoolBand.x && (v) < _PoolBand.y)
+#define R2_PAN_HERE(v)   R2_PAN_BLOCK(v)
 #endif
 
 #define R2_FILM          0.76   // a film's mirror, as a share of standing water's (the old soft puddles averaged 0.72: the road keeps its mirror)

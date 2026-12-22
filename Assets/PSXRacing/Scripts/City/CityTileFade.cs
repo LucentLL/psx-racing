@@ -249,8 +249,8 @@ namespace PSXRacing.City
         // ---- the per-renderer switch ----
         static MaterialPropertyBlock mpb;
         /// <summary>Put <paramref name="r"/> in a fade mode, keeping whatever else it says about itself. A mesh says it
-        /// with a number of its own (RendererBits: per-draw data), never with a property block: a block takes the
-        /// renderer off the SRP batcher, and this is every renderer of the city. Anything else keeps the block.</summary>
+        /// with a number of its own while the SRP batcher is on (RendererBits: per-draw data): a block takes the renderer
+        /// off the batcher, and this is every renderer of the city. Batcher off, the phone, or not a mesh: the block.</summary>
         public static void Mark(Renderer r, float mode)
         {
             if (r == null) return;
@@ -258,7 +258,7 @@ namespace PSXRacing.City
             mpb ??= new MaterialPropertyBlock();
             r.GetPropertyBlock(mpb);
             mpb.SetFloat(ModeId, mode);
-            r.SetPropertyBlock(mpb);
+            RendererBits.SetBlock(r, mpb);
         }
 
         /// <summary>The fade mode of a renderer (0: none of its own).</summary>

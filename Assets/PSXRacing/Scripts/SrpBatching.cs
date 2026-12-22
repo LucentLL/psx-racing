@@ -9,8 +9,9 @@ namespace PSXRacing
     /// CPU next to nothing. It was on in the pipeline asset all along and never batched one draw: no shader of the game
     /// kept its material's numbers in one block (tools/srpbatch.py checks that now), and every city renderer carried a
     /// property block (RendererBits). The picture is the same either way; only the time is not.
-    /// DEFAULT OFF until it has been seen running (12-21: typechecked and compiled, no engine run yet): every draw then takes
-    /// Unity's plain path, as in PC136. PSX_SRPBATCH=1 in the environment, or a perf tour's ab=SrpBatching.On:1: on.
+    /// DEFAULT OFF until it has been seen running (12-21: typechecked and compiled, no engine run yet). OFF is the shipped
+    /// game: Unity's plain path, and every city renderer carries its property block (RendererBits.Turn puts them back).
+    /// PSX_SRPBATCH=1 in the environment, or a perf tour's pv=new=set:SrpBatching.On:1: on.
     /// </summary>
     public static class SrpBatching
     {
@@ -19,7 +20,13 @@ namespace PSXRacing
         public static bool On
         {
             get => on;
-            set { on = value; Apply(); }
+            set
+            {
+                bool turn = on != value;
+                on = value;
+                Apply();
+                if (turn) RendererBits.Turn();
+            }
         }
 
         /// <summary>The pipeline sets the switch from its asset whenever one is made (a quality level, a new asset): ours
