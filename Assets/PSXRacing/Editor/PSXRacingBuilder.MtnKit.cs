@@ -160,7 +160,7 @@ namespace PSXRacing.EditorTools
             { "barn", new Color(0.62f, 0.25f, 0.20f) }, { "grey", new Color(0.74f, 0.75f, 0.75f) }, { "green", new Color(0.44f, 0.54f, 0.44f) }, { "yellow", new Color(1f, 0.87f, 0.61f) },
             { "rgreen", new Color(0.26f, 0.50f, 0.40f) }, { "rred", new Color(0.70f, 0.32f, 0.24f) }, { "rgrey", new Color(0.72f, 0.74f, 0.75f) }, { "rbrown", new Color(0.44f, 0.34f, 0.27f) },
             { "slate", new Color(0.77f, 0.77f, 0.79f) }, { "sbrown", new Color(0.74f, 0.64f, 0.56f) }, { "dark", new Color(0.68f, 0.58f, 0.50f) }, { "silver", new Color(0.80f, 0.80f, 0.79f) },
-            { "navy", new Color(0.14f, 0.21f, 0.34f) }, { "forest", new Color(0.16f, 0.31f, 0.21f) }, { "plum", new Color(0.38f, 0.17f, 0.21f) }, { "umber", new Color(0.80f, 0.74f, 0.72f) },
+            { "navy", new Color(0.14f, 0.21f, 0.34f) }, { "forest", new Color(0.16f, 0.31f, 0.21f) }, { "plum", new Color(0.38f, 0.17f, 0.21f) }, { "umber", new Color(0.80f, 0.74f, 0.72f) }, { "brown", new Color(0.46f, 0.33f, 0.23f) },
         };
 
         /// <summary>
@@ -177,7 +177,7 @@ namespace PSXRacing.EditorTools
             if (tint != null && MkTint.TryGetValue(tint, out var tc)) col = tc;
             var m = MakeMat(MeshPrefix + "Town3K_" + pre + "_" + spec + (tint != null ? "_" + tint : ""), MkGen + r.tex + ".png",
                             cutoff: r.alpha == "MASK" ? 0.5f : 0f, tint: col, twoSided: r.two);
-            float rep = r.tex == "mk_stucco" ? 4f : r.tex == "mk_metal" ? 2.5f : r.tex == "mk_pantile" ? 2.75f : r.tex == "mk_trim" || r.tex == "mk_paint" || r.tex == "mk_cast" ? 1f : r.tex == "mk_wood" ? 1.25f : 2f;
+            float rep = MkRep(r.tex);
             float s = pre == "mkw" ? 4f / rep : pre == "mkr" ? (r.tex == "mk_slate" || r.tex == "mk_pantile" ? 3f : 2.5f) / rep : pre == "mkm" ? 1f / rep : 1f;
             m.mainTextureScale = new Vector2(s, s);
             // after dark: a window behind its bars as the game lights every home's (its share by the hour), a shop's display lit in its own colours
@@ -193,6 +193,79 @@ namespace PSXRacing.EditorTools
             }
             EditorUtility.SetDirty(m);
             return m;
+        }
+
+        // ------------------------------------------------------------ one mesh a block, few materials
+        /// <summary>
+        /// THE COST OF A TOWN IS ITS MATERIALS (a set-pass each, 2026-12-21: 130 of them, 880 draws). The generator's own paints, boards, brick
+        /// and roofs become the kit's when the kit is there: its key -> the kit's material and how many metres one UV unit runs.
+        /// </summary>
+        static readonly Dictionary<string, (string spec, float m)> MkAlias = new Dictionary<string, (string, float)>
+        {
+            { "trim", ("Pearl", 1f) }, { "trim_white", ("Pearl", 1f) }, { "trim_cream", ("Pearl", 1f) }, { "trim_green", ("Teal@forest", 1f) }, { "trim_brown", ("Pearl@brown", 1f) }, { "t3skirt", ("Wood", 1f) },
+            { "downspout", ("Tin", 1f) }, { "galv", ("Tin", 1f) }, { "awnarm", ("Charcoal", 1f) }, { "black", ("Charcoal", 1f) }, { "darkwood", ("Wood", 1f) }, { "planks", ("Deck", 2f) },
+            { "metalgreen", ("GreenRoof@rgreen", 2.5f) }, { "metalred", ("GreenRoof@rred", 2.5f) }, { "metalgrey", ("GreenRoof@rgrey", 2.5f) }, { "shingle", ("Shingle", 3f) },
+            { "siding", ("Clapboard@white", 4f) }, { "w_siding_white", ("Clapboard@white", 4f) }, { "w_siding_cream", ("Clapboard@cream", 4f) }, { "w_siding_sage", ("Clapboard@sage", 4f) },
+            { "w_siding_yellow", ("Clapboard@yellow", 4f) }, { "w_siding_grey", ("Clapboard@grey", 4f) }, { "w_board_red", ("Clapboard@barn", 4f) }, { "w_logs", ("Logs", 4f) },
+            { "stucco", ("Whitewash@cream", 4f) }, { "w_stucco_white", ("Whitewash@cream", 4f) }, { "w_stucco_tan", ("Whitewash@cream", 4f) },
+            { "w_brick", ("Brick", 4f) }, { "t3brick", ("Brick", 4f) }, { "t3chimney", ("Brick", 1f) }, { "brick", ("Brick", 1f) },
+        };
+        /// <summary>The kit's own colours that nobody tells apart from the road, made one.</summary>
+        static readonly Dictionary<string, string> MkSame = new Dictionary<string, string>
+        {
+            { "Paint", "Pearl" }, { "GreySeal", "Charcoal" }, { "Graphite", "Charcoal" }, { "Return", "Charcoal" }, { "Sage", "Teal@forest" }, { "Clapboard@green", "Clapboard@sage" },
+            { "Pine@barn", "Pine" }, { "Pine@dark", "Pine" }, { "Pine@green", "Pine" }, { "Pine@silver", "Pine" }, { "Shingle@sbrown", "Shingle" }, { "Shingle@slate", "Shingle" }, { "Logs@silver", "Logs@dark" },
+        };
+
+        static float MkRep(string tex) => tex == "mk_stucco" ? 4f : tex == "mk_metal" ? 2.5f : tex == "mk_pantile" ? 2.75f : tex == "mk_trim" || tex == "mk_paint" || tex == "mk_cast" ? 1f : tex == "mk_wood" ? 1.25f : 2f;
+
+        /// <summary>A key's one material in a merged block, and what its UVs are multiplied by for it.</summary>
+        static string MkCanon(string key, out float scale)
+        {
+            scale = 1f; string k = key.StartsWith("b2:") ? key.Substring(3) : key, spec; float metres;
+            if (MkAlias.TryGetValue(k, out var al)) { spec = al.spec; metres = al.m; }
+            else if (k.StartsWith("mk") && k.IndexOf(':') > 0)
+            {
+                string pre = k.Substring(0, k.IndexOf(':')); spec = k.Substring(k.IndexOf(':') + 1);
+                metres = pre == "mkw" ? 4f : pre == "mkr" ? (spec.StartsWith("Shingle") || spec.StartsWith("Clay") ? 3f : 2.5f) : pre == "mkm" ? 1f : 0f;
+            }
+            else return key;
+            if (metres > 0f) { string nm = spec.IndexOf('@') >= 0 ? spec.Substring(0, spec.IndexOf('@')) : spec; if (!mkMats.TryGetValue(nm, out var r)) return key; scale = metres / MkRep(r.tex); }
+            if (MkSame.TryGetValue(spec, out var one)) spec = one;
+            return "b2:mk:" + spec;
+        }
+
+        /// <summary>Every block's generated walls and kit pieces in one mesh, one part a material (into <paramref name="bufs"/>).</summary>
+        static string MkMerge(Dictionary<int, TownBuf> bufs, Dictionary<int, TownBuf> kbufs)
+        {
+            int before = 0, after = 0; var m0 = new HashSet<string>(); var m1 = new HashSet<string>();
+            var chunks = new HashSet<int>(bufs.Keys); chunks.UnionWith(kbufs.Keys);
+            foreach (int c in chunks)
+            {
+                var o = new TownBuf { n = new List<Vector3>() };
+                foreach (var src in new[] { bufs.TryGetValue(c, out var g) ? g : null, kbufs.TryGetValue(c, out var kb) ? kb : null })
+                {
+                    if (src == null) continue;
+                    foreach (var kv in src.sub)
+                    {
+                        if (kv.Value.Count == 0) continue; before++; m0.Add(kv.Key);
+                        string key = MkCanon(kv.Key, out float s); m1.Add(key); var t = o.Sub(key); var map = new Dictionary<int, int>();
+                        for (int i = 0; i + 2 < kv.Value.Count; i += 3)
+                        {
+                            Vector3 fn = Vector3.up;
+                            if (src.n == null) { Vector3 p = src.v[kv.Value[i]], q = src.v[kv.Value[i + 1]], r = src.v[kv.Value[i + 2]]; fn = Vector3.Cross(q - p, r - p).normalized; }
+                            for (int q = 0; q < 3; q++)
+                            {
+                                int ix = kv.Value[i + q];
+                                if (!map.TryGetValue(ix, out int j)) { map[ix] = j = o.v.Count; o.v.Add(src.v[ix]); o.uv.Add(src.uv[ix] * s); o.n.Add(src.n != null ? src.n[ix] : fn); }
+                                t.Add(j);
+                            }
+                        }
+                    }
+                }
+                after += o.sub.Count; bufs[c] = o;
+            }
+            return $" Merged: {before} parts of {m0.Count} materials are {after} parts of {m1.Count}, one mesh a block ({chunks.Count}).";
         }
 
         // ------------------------------------------------------------ geometry

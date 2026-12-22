@@ -805,20 +805,19 @@ namespace PSXRacing.EditorTools
                     Log($"  building {bi}: st {b.st:0} side {b.side} floor {floorY:0.0} street {streetY:0.0} ground {gMin:0.0}-{gMax:0.0} stilts {stilts} floors {floors} wall {wall} roof {roofMat} pitch {pitchDeg:0} front {front}");
                 byKind[role.Length > 0 ? role : kind] = (byKind.TryGetValue(role.Length > 0 ? role : kind, out int nk) ? nk : 0) + 1;
             }
+            long t2tris = 0; foreach (var kv in bufs) foreach (var l in kv.Value.sub.Values) t2tris += l.Count / 3;
+            string merged = kitOn ? MkMerge(bufs, kbufs) : null;
             foreach (var kv in bufs)
             {
                 // (lure-town) NEW: "Town2B_" - baked by the sky light as a structure (PSXRacingBuilder.BakedLight)
                 TownEmit(kv.Value, (town2 ? "Town2B_" : "Buildings_") + kv.Key + town2Suffix, parent);
                 TownCollider(collV[kv.Key], collT[kv.Key], "Buildings_" + kv.Key + town2Suffix, parent, SolidLayer);
             }
-            // (bldgmtn) the kit's pieces, baked by the sky light with the rest ("Town2B")
-            foreach (var kv in kbufs) TownEmit(kv.Value, "Town2B_K" + kv.Key + town2Suffix, parent);
             mkWalls = false; t3Grid = false;
-            if (kitOn) Log("Stage world buildings, " + MkSummary());
+            if (kitOn) Log("Stage world buildings, " + MkSummary() + merged);
             if (t3) Log("Stage world buildings, " + MsSummary());
             if (town2)
             {
-                long t2tris = 0; foreach (var kv in bufs) foreach (var l in kv.Value.sub.Values) t2tris += l.Count / 3;
                 Log($"Stage world buildings, TOWN 2 (PSX_STAGETOWN2): {t2open} recessed openings; types house {t2types[0]}, shop {t2types[1]}, motel {t2types[2]}, office {t2types[3]}; {t2tris} triangles in {bufs.Count} chunks.");
                 if (t3)
                 {
