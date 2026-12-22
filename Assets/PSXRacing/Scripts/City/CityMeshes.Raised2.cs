@@ -39,7 +39,7 @@ namespace PSXRacing.City
         public static int R2BeamSpans, R2Heads, R2Cushions, R2LevelWallEnds, R2NoseCushions; public static float R2BeamM;
 
         /// <summary>How far a guardrail runs on along the parapet it is bolted to; its terminal head; the end's flare.</summary>
-        const float R2LapM = 1.6f, R2HeadL = 0.62f, R2HeadW = 0.36f, R2HeadH = 0.50f, R2EndOutM = 0.9f, R2EndOutLenM = 9f;
+        const float R2LapM = 1.6f, R2HeadL = 0.62f, R2HeadW = 0.36f, R2HeadH = 0.50f, R2EndOutM = 0.4f, R2EndOutLenM = 9f, R2WallReachM = 25f;
         /// <summary>The crash cushion: its length, half width at the barrier and at its nose, and its height
         /// (a QuadGuard's: 32 in, the barrier's own).</summary>
         const float R2CushionM = 4.8f, R2CushionHalf = 0.32f, R2CushionNoseHalf = 0.26f, R2CushionH = 0.80f, R2CushionMinM = 2.4f;
@@ -77,15 +77,21 @@ namespace PSXRacing.City
                     if (!G(i)) { i++; continue; }
                     int j = i;
                     while (G(j)) j++;
-                    bool wall = side > 0 && r2Edge != null && Barriered(r2Edge) && ConcreteMedian(r2Edge);
-                    for (int q = 0; q < 2 && !wall; q++)
+                    bool all = side > 0 && r2Edge != null && Barriered(r2Edge) && ConcreteMedian(r2Edge);
+                    for (int k = i; k < j; k++) w[k] = all || (deckJoin.Count > 0 && DeckJoinSpan(sections[k - 1].s, sections[k].s));
+                    for (int q = 0; q < 2 && !all; q++)
                     {
                         int x = q == 0 ? i - 1 : j;
                         if (x < 1 || x >= n) continue;
                         var s = spanFlags[x][side];
-                        wall = s.median || s.cut || s.union;
+                        if (!s.median && !s.cut && !s.union) continue;
+                        // (no further than this from the hand-over: a tile knows FlagReachM round it, so every tile reads the same)
+                        for (int k = q == 0 ? i : j - 1; k >= i && k < j; k += q == 0 ? 1 : -1)
+                        {
+                            if (Mathf.Abs((q == 0 ? sections[k - 1].s : sections[k].s) - (q == 0 ? sections[i - 1].s : sections[j - 1].s)) > R2WallReachM) break;
+                            w[k] = true;
+                        }
                     }
-                    for (int k = i; k < j; k++) w[k] = wall || (deckJoin.Count > 0 && DeckJoinSpan(sections[k - 1].s, sections[k].s));
                     i = j;
                 }
             }
