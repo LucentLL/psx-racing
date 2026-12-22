@@ -211,7 +211,8 @@ namespace PSXRacing.LifeSim
                 bool loan = Insurance.HasLoan(S, c), full = Insurance.CoverOf(S, c) == Insurance.Full;
                 CdPanel("Policy_" + i, x, cy, w, h);
                 float top = cy - (h - 28f - 4f - Bh) * 0.5f, pw = w * 0.26f;
-                EvLine(PolicyName(c), 22, x + 14f, top, w - pw - 34f, 28f, Color.white);
+                EvRound(body, "CarPaint", x + 14f, top - 4f, 30f, 20f, PaintOf(CarCatalog.Get(c.specId), c), 5f);
+                EvLine(c.displayName, 22, x + 52f, top, w - pw - 72f, 28f, Color.white);
                 EvLine(MenuKit.Money(Insurance.MonthlyPremium(S, c)) + " /MO", 22, x + w - pw - 14f, top, pw, 28f, MenuKit.Accent, TextAnchor.MiddleRight);
                 float bw = (w - 28f - 8f) * 0.58f, dw = w - 28f - 8f - bw, by = top - 32f;
                 var b = CdButton("Btn_COVER_" + c.id, x + 14f, by, bw, Bh, loan ? dead : full ? new Color(0.12f, 0.34f, 0.19f, 1f) : CdPressBg,

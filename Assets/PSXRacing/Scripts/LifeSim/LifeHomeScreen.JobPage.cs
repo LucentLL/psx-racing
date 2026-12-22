@@ -160,6 +160,8 @@ namespace PSXRacing.LifeSim
                     word = ShiftStatus(d, st).Item1;
                     if (word.StartsWith("NOW")) word = "NOW";
                     if (word.StartsWith("BEFORE")) word = "OFF";
+                    // a day gone by with nothing written down is over, not due
+                    if (word == "DUE" && Duty.Ord(d, st + WorkSchedule.SpanFrom(st)) <= Duty.NowOrd(S)) word = "OFF";
                     if (word != "OFF")
                     {
                         ink = word == "NOW" ? EvInk : Color.white;

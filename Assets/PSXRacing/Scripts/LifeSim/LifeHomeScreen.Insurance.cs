@@ -20,7 +20,7 @@ namespace PSXRacing.LifeSim
             string n = LifeRules.ShortName(c);
             var p = (c.displayName ?? "").Split(' ');
             string last = p.Length > 2 ? p[p.Length - 1] : "";
-            return last.StartsWith("'") && last.Length <= 4 ? n + " " + last : n;
+            return (last.StartsWith("'") || last.StartsWith("`")) && last.Length <= 4 ? n + " " + last : n;
         }
 
         // =================== the health plan ===================

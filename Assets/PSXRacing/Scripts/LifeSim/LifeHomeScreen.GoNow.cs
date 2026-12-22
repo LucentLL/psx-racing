@@ -57,13 +57,14 @@ namespace PSXRacing.LifeSim
             string stays = CarStays(S.ActiveCar);
             float bl = cl + cw + 10f, bw = left + w - pad - bl;
             bool both = t.go != null;
-            float hGo = both ? Mathf.Round((bh - 6f) * 0.6f) : bh;
+            // two ways out stand side by side, each a full-height target for a finger
+            float gw = both ? Mathf.Round((bw - 8f) * 0.56f) : 0f;
             if (both)
-                CdAction("Btn_now_go_" + t.key, t.goLabel, no == null ? t.goUnder : no, bl, rowTop, bw, hGo, MenuKit.Accent,
-                    no == null ? (UnityEngine.Events.UnityAction)(() => t.go()) : null, null, both && hGo < 56f ? 24 : 28);
-            CdAction("Btn_now_drive_" + t.key, t.driveLabel, both ? null : stays == null ? t.driveUnder : stays, bl, rowTop - (both ? hGo + 6f : 0f),
-                bw, both ? bh - hGo - 6f : bh, both ? new Color(0.20f, 0.36f, 0.55f, 1f) : MenuKit.Accent,
-                stays == null ? (UnityEngine.Events.UnityAction)(() => t.drive()) : null, null, both ? 22 : 30);
+                CdAction("Btn_now_go_" + t.key, t.goLabel, no == null ? t.goUnder : no, bl, rowTop, gw, bh, MenuKit.Accent,
+                    no == null ? (UnityEngine.Events.UnityAction)(() => t.go()) : null, null, 28);
+            CdAction("Btn_now_drive_" + t.key, t.driveLabel, stays == null ? (both ? "DOWN YOUR STREET" : t.driveUnder) : both ? null : stays, both ? bl + gw + 8f : bl, rowTop,
+                both ? bw - gw - 8f : bw, bh, both ? new Color(0.20f, 0.36f, 0.55f, 1f) : MenuKit.Accent,
+                stays == null ? (UnityEngine.Events.UnityAction)(() => t.drive()) : null, null, both ? 24 : 30);
             y -= h + CdGap;
         }
 
@@ -111,7 +112,7 @@ namespace PSXRacing.LifeSim
                 refusal = c => CarStays(c) ?? Events.CarRefusal(ev, c) ??
                                (venue < 0 ? "NOT IN THIS EDITION" : CarStays(c, LifeRules.RequiredFuelPct(t, c))),
                 fits = "QUALIFIES",
-                goLabel = "GO TO EVENT", goUnder = "STRAIGHT TO THE START LINE",
+                goLabel = "GO TO EVENT", goUnder = "TO THE START LINE",
                 go = () => StartEventRace(d),
                 driveLabel = "DRIVE THERE",
                 // (a club race due at once: the line starts the one picked here)
@@ -182,7 +183,7 @@ namespace PSXRacing.LifeSim
                 refusal = car => CarStays(car) ?? (Clubs.Fits(c, car) ? CarStays(car, LifeRules.RequiredFuelPct(t, car)) : "WRONG CAR") ??
                                  (!opp.Valid || opp.spec == null ? "NOBODY TURNED UP" : null),
                 fits = "QUALIFIES",
-                goLabel = "GO TO THE RACE", goUnder = "STRAIGHT TO THE START LINE",
+                goLabel = "GO TO RACE", goUnder = "TO THE START LINE",
                 go = () => StartClubRace(c),
                 driveLabel = "DRIVE THERE",
                 drive = () => { evOverClubOrd = -1; clubRacePick = c.id; StartTown(); },
@@ -221,7 +222,7 @@ namespace PSXRacing.LifeSim
                 title = t.name, line = TimeOfDay.Label(hour),
                 refusal = c => racedToday ? "RACED TODAY" : CarStays(c, LifeRules.RequiredFuelPct(t, c)),
                 fits = "READY",
-                goLabel = "GO TO THE RACE", goUnder = "STRAIGHT TO THE START LINE",
+                goLabel = "GO TO RACE", goUnder = "TO THE START LINE",
                 go = () => { keep(); StartRace(false, null, hour, traffic); },
                 driveLabel = "DRIVE THERE",
                 drive = () =>

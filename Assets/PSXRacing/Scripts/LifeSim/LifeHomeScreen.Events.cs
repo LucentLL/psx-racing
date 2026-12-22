@@ -228,7 +228,7 @@ namespace PSXRacing.LifeSim
         {
             // (the strip's BACK, B and Escape go to the lists: EventsBack; the room is the race's)
             float y = CdTight ? -8f : -12f;
-            EvEventPage(ev, ColL, ref y, ColW);
+            EvEventPage(ev, ColL, ref y, ColW, BodyH - 8f);
         }
 
         /// <summary>Where one race of a running stands, in a word and a colour.</summary>
@@ -272,12 +272,13 @@ namespace PSXRacing.LifeSim
             int traffic = Events.TrafficFor(ev, t);
             var field = Events.FieldFor(ev, d.entry.edition, d.race);
 
+            if (!raceFromLine) { BuildHouseEventRace(d); return; }   // MENUS-1222: at home this is the event's own page (LifeHomeScreen.RacePage.cs)
+
             float y = -14f;
             PageHeader(ref y, ev.shortName + " · RACE " + (d.race + 1) + " OF " + ev.races.Length);
             float vw = Mathf.Min(ColW, 760f);
             float vx = -vw * 0.5f;
-            if (!raceFromLine) { vw = ColW; vx = ColL; }   // MENUS-1222: the house's page, the full width and the way out on it
-            float mapSize = Mathf.Clamp(vw * 0.31f, 180f, raceFromLine ? 236f : Mathf.Min(320f, y - CdFloor - NowCardH(vw) - 12f));
+            float mapSize = Mathf.Clamp(vw * 0.31f, 180f, 236f);
             RouteMap.Build(body, t, new Vector2(0.5f, 1f), new Vector2(vx, y), mapSize);
             float top = y;
             float tx = vx + mapSize + 14f, tw = vw - mapSize - 14f;
@@ -303,18 +304,6 @@ namespace PSXRacing.LifeSim
                  bonusLive ? MenuKit.Accent : MenuKit.Dim);
             // A CLUB RACE DUE AT ONCE: run one, and the other is a miss.
             var club = Clubs.RaceDueNow(S);
-            if (!raceFromLine)
-            {
-                // MENUS-1222: which car, GO TO EVENT, DRIVE THERE (LifeHomeScreen.GoNow.cs)
-                if (club != null)
-                    ClashRow(tx, ly - 4f, tw, "CLUB RACE NOW TOO: THE ONE YOU DO NOT RUN IS A MISS",
-                        "RUN THE " + club.shortName + " RACE", () => { evOverClubOrd = -1; Rebuild(); });
-                else
-                    Line("Miss it, or turn up in the wrong car, and it is a no-show: no prize, the entry kept, rep lost.", MenuKit.Dim);
-                y = Mathf.Max(top - mapSize - 10f, CdFloor + NowCardH(vw));
-                NowCard(EventNow(d), vx, ref y, vw);
-                return;
-            }
             y = ly - 8f;
             y = Mathf.Min(y, top - mapSize - 10f);
 

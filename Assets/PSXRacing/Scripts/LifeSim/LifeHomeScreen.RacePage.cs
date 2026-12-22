@@ -48,17 +48,17 @@ namespace PSXRacing.LifeSim
 
             // ---- what can still be picked ----
             const float G = 8f;
-            float cell = (tw - 3f * G) / 4f, wide = cell;
+            float cell = (tw - 3f * G) / 4f, wide = cell, bh = CdTight ? 46f : 64f;
             if (!booked)
             {
                 float half = (cell - 6f) * 0.5f;
-                MenuKit.Button(body, "<", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(tx, half), y), new Vector2(half, 46f), () => StepTrack(-1), 22).gameObject.name = "Btn_<  VENUE";
-                MenuKit.Button(body, ">", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(tx + half + 6f, half), y), new Vector2(half, 46f), () => StepTrack(1), 22).gameObject.name = "Btn_VENUE  >";
-                StepperButton("TIME", "TIME", TimeOfDay.Label(hour), tx + cell + G, y, wide, 46f,
+                MenuKit.Button(body, "<", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(tx, half), y), new Vector2(half, bh), () => StepTrack(-1), 22).gameObject.name = "Btn_<  VENUE";
+                MenuKit.Button(body, ">", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(tx + half + 6f, half), y), new Vector2(half, bh), () => StepTrack(1), 22).gameObject.name = "Btn_VENUE  >";
+                StepperButton("TIME", "TIME", TimeOfDay.Label(hour), tx + cell + G, y, wide, bh,
                     () => { raceHourPick = TimeOfDay.StepHour(S.slotIndex, hour); Rebuild(); });
-                TrafficStepper(t, traffic, tx + 2f * (cell + G), y, wide, 46f, v => raceTrafficPick = v);
+                TrafficStepper(t, traffic, tx + 2f * (cell + G), y, wide, bh, v => raceTrafficPick = v);
                 bool can = !racedToday && LifeRules.CanBookAt(S, S.day, S.slotIndex);
-                MenuKit.Button(body, "WRITE IT IN", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(tx + 3f * (cell + G), wide), y), new Vector2(wide, 46f),
+                MenuKit.Button(body, "WRITE IT IN", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(tx + 3f * (cell + G), wide), y), new Vector2(wide, bh),
                     can ? (UnityEngine.Events.UnityAction)(() =>
                     {
                         S.trackIndex = venue;
@@ -70,23 +70,21 @@ namespace PSXRacing.LifeSim
             else
             {
                 var br = bookedNow;
-                TrafficStepper(t, traffic, tx, y, 2f * cell + G, 46f, v => { LifeRules.SetBookingTraffic(br, v); LifeSimManager.Save(); });
+                TrafficStepper(t, traffic, tx, y, 2f * cell + G, bh, v => { LifeRules.SetBookingTraffic(br, v); LifeSimManager.Save(); });
                 MenuKit.Button(body, "CANCEL THIS RACE", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(tx + 2f * (cell + G), 2f * cell + G), y),
-                    new Vector2(2f * cell + G, 46f), () =>
+                    new Vector2(2f * cell + G, bh), () =>
                     {
                         LifeRules.Unbook(S, S.day);
                         LifeSimManager.Save(); Rebuild();
                         Toast("struck out of the diary");
                     }, 18);
             }
-            y -= 54f;
-
-            // ---- the words about the road (they end on its map credit, so they come first) ----
-            if (!string.IsNullOrEmpty(t.blurb)) y -= CdPara(null, t.blurb, tx, y, tw, MenuKit.Dim) + 6f;
+            y -= bh + 10f;
 
             // ---- what the block brings: weather, and what this car should know ----
             var fc = Seasons.At(S.day, hour, t.id);
-            var say = new List<(string, Color)> { ("WEATHER  " + Seasons.SkyLine(fc) + "  ·  " + Seasons.TempLine(fc), Color.white) };
+            WeatherTiles(fc, tx, ref y, tw);
+            var say = new List<(string, Color)>();
             var car = S.ActiveCar;
             if (car != null)
             {
@@ -104,13 +102,58 @@ namespace PSXRacing.LifeSim
                 bool more = i + 1 < say.Count && y - 26f - 24f < foot;
                 if (y - 24f < foot - 2f) break;
                 EvLine(more ? "+ " + (say.Count - i) + " MORE  -  SEE MY CARS" : say[i].Item1, 20, tx, y, tw, 24f, more ? MenuKit.Bad : say[i].Item2,
-                    TextAnchor.MiddleLeft, i > 0, null, 0.86f);
+                    TextAnchor.MiddleLeft, true, null, 0.86f);
                 if (more) break;
                 y -= 26f;
             }
+            RoadWords(t, tx, y, tw, foot);
 
             y = CdFloor + NowCardH(ColW);
             NowCard(RaceNow(t, venue, booked, hour, carry, racedToday), ColL, ref y, ColW);
+        }
+
+        /// <summary>An event's race due in this block, at home: the event's own page (its NOW card has the car and the way
+        /// there), and the club race it clashes with, if one does.</summary>
+        void BuildHouseEventRace(Events.Due d)
+        {
+            float y = CdTight ? -8f : -12f;
+            var club = Clubs.RaceDueNow(S);
+            EvEventPage(d.ev, ColL, ref y, ColW, BodyH - 8f - (club != null ? 78f : 0f));
+            if (club != null)
+                ClashRow(ColL, y, ColW, "CLUB RACE NOW TOO: THE ONE YOU DO NOT RUN IS A MISS",
+                    "RUN THE " + club.shortName + " RACE", () => { evOverClubOrd = -1; Rebuild(); });
+        }
+
+        /// <summary>The sky, the road and the bridges at that hour, as three tiles with an icon each.</summary>
+        void WeatherTiles(WeatherNow w, float left, ref float y, float width)
+        {
+            const float G = 8f;
+            float h = CdTight ? 58f : 84f, cw = (width - 2f * G) / 3f, d = CdTight ? 38f : 52f, top = y;
+            string sky = w.fog ? "fog" : w.precip == PrecipKind.Snow ? "snow" : w.sky == SkyKind.Storm ? "storm" : w.precip == PrecipKind.Rain ? "rain"
+                       : w.sky == SkyKind.Clear ? "sun" : w.sky == SkyKind.PartlyCloudy ? "partly" : "cloud";
+            void Tile(int i, string icon, string value, string under, Color ink)
+            {
+                float x = left + i * (cw + G);
+                CdPanel("Weather_" + icon, x, top, cw, h);
+                CdGlyph(null, icon, x + 10f, top - (h - d) * 0.5f, d, ink == Color.white ? MenuKit.Accent : ink);
+                float cy = top - (h - 54f) * 0.5f, tx = x + d + 20f, tw = cw - d - 28f;
+                EvLine(value, 24, tx, cy, tw, 30f, ink);
+                EvLine(under, 20, tx, cy - 30f, tw, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
+            }
+            Color Deck(string word) => word == "DRY" ? Color.white : word == "ICE" || word == "SNOW" || word == "FROST" || word == "SLUSH" ? MenuKit.Bad : MeetInk;
+            string road = Seasons.RoadWord(w.road), bridge = Seasons.RoadWord(w.bridge, true);
+            Tile(0, sky, "AIR " + Seasons.Temp(w.airC), Seasons.SkyLine(w), Color.white);
+            Tile(1, "road", road, "ROAD " + Seasons.Temp(w.road.tempC), Deck(road));
+            Tile(2, "bridge", bridge, "BRIDGES " + Seasons.Temp(w.bridge.tempC), Deck(bridge));
+            y -= h + 10f;
+        }
+
+        /// <summary>The words about the road (they end on its map's credit), where the page has the room for all of them.</summary>
+        void RoadWords(TrackCatalog.TrackDef t, float x, float y, float w, float foot)
+        {
+            if (string.IsNullOrEmpty(t.blurb)) return;
+            int lines = Mathf.CeilToInt(EvTextW(t.blurb, 20, false) * 1.06f / w);
+            if (y - lines * 24f > foot - 4f) CdPara(null, t.blurb, x, y, w, MenuKit.Dim);
         }
 
         /// <summary>The club's race due in this block, at home.</summary>
@@ -129,15 +172,17 @@ namespace PSXRacing.LifeSim
                 20, tx, y, tw, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
             y -= 34f;
             // the driver to beat
-            CdPanel("Opponent", tx, y, tw, 62f);
-            CdIcon(null, "flag", tx + 10f, y - 9f, 44f, new Color(0.20f, 0.20f, 0.21f, 1f), MenuKit.Accent);
-            EvLine("#" + opp.rank + " " + opp.alias + (fixture && opp.club != null ? "  ·  " + opp.club.shortName : ""), 24, tx + 66f, y - 4f, tw - 80f, 28f, MenuKit.Good);
-            EvLine(opp.spec != null ? opp.spec.name : "NOBODY TURNED UP", 20, tx + 66f, y - 32f, tw - 80f, 24f, Color.white, TextAnchor.MiddleLeft, false);
-            y -= 70f;
+            float oh = CdTight ? 62f : 84f, oy = y - (oh - 54f) * 0.5f;
+            CdPanel("Opponent", tx, y, tw, oh);
+            CdIcon(null, "flag", tx + 12f, y - (oh - 48f) * 0.5f, 48f, new Color(0.20f, 0.20f, 0.21f, 1f), MenuKit.Accent);
+            EvLine("#" + opp.rank + " " + opp.alias + (fixture && opp.club != null ? "  ·  " + opp.club.shortName : ""), 26, tx + 74f, oy, tw - 88f, 30f, MenuKit.Good);
+            EvLine(opp.spec != null ? opp.spec.name : "NOBODY TURNED UP", 20, tx + 74f, oy - 30f, tw - 88f, 24f, Color.white, TextAnchor.MiddleLeft, false);
+            y -= oh + 8f;
             // two things in one block: run one, the other is a miss
             var due = Clubs.RacesDueNow(S);
             var other = due.Find(o => o != c);
             var ev = Events.DueNow(S);
+            if (!CdTight || (other == null && !ev.Valid)) WeatherTiles(Seasons.At(S.day, RaceHour(), t.id), tx, ref y, tw);
             if (other != null)
                 ClashRow(tx, y, tw, "TWO CLUB RACES NOW: THE ONE YOU DO NOT RUN IS A STRIKE IN THAT CLUB",
                     "RUN THE " + other.shortName + " RACE INSTEAD", () => { clubRacePick = other.id; Rebuild(); });

@@ -89,8 +89,8 @@ namespace PSXRacing.LifeSim
             // ---- the keys: ten a row, then the edits, then SAVE and CANCEL ----
             const int Per = 10;
             const float G = 6f;
-            float save = Mathf.Clamp(room * 0.17f, 62f, 80f), edit = 48f;
-            float kh = Mathf.Min((room - save - edit - 2f * CdGap - 3f * G) / 4f, 78f);
+            float save = Mathf.Clamp(room * 0.17f, 62f, 96f), edit = Mathf.Clamp(room * 0.12f, 48f, 66f);
+            float kh = Mathf.Min((room - save - edit - 2f * CdGap - 3f * G) / 4f, 92f);
             float kw = (rw - G * (Per - 1)) / Per;
             plateKeys.Clear();
             void Key(char c, int row, int col, int span)

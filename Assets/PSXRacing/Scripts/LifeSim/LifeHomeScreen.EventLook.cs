@@ -377,14 +377,31 @@ namespace PSXRacing.LifeSim
         // ---------------- one event's page ----------------
 
         /// <summary>The banner: the badge, and the name in large letters on amber.</summary>
-        void EvBanner(EventDef ev, float px, float y, float pw, float rightRoom)
+        void EvBanner(EventDef ev, float px, float y, float pw, float rightRoom, float badge = 100f, List<EvChipDef> chips = null)
         {
-            const float Badge = 100f;
-            EvRound(body, "EvBanner", px + 36f, y - 12f, pw - 36f - rightRoom * 0.5f, 76f, MenuKit.Accent, 14f);
-            EvRound(body, "EvBannerLine", px + 40f, y - 16f, pw - 44f - rightRoom * 0.5f, 68f, new Color(0.90f, 0.56f, 0.06f, 1f), 11f);
-            EvRound(body, "EvBannerFace", px + 43f, y - 19f, pw - 50f - rightRoom * 0.5f, 62f, MenuKit.Accent, 9f);
-            EvBadge(body, ev, px, y, Badge);
-            EvLine(ev.name, 46, px + Badge + 12f, y - 12f, pw - Badge - 12f - rightRoom - 10f, 76f, EvInk);
+            float bar = badge * 0.76f, by = y - badge * 0.12f;
+            EvRound(body, "EvBanner", px + 36f, by, pw - 36f - rightRoom * 0.5f, bar, MenuKit.Accent, 14f);
+            EvRound(body, "EvBannerLine", px + 40f, by - 4f, pw - 44f - rightRoom * 0.5f, bar - 8f, new Color(0.90f, 0.56f, 0.06f, 1f), 11f);
+            EvRound(body, "EvBannerFace", px + 43f, by - 7f, pw - 50f - rightRoom * 0.5f, bar - 14f, MenuKit.Accent, 9f);
+            EvBadge(body, ev, px, y, badge);
+            float x = px + badge + 12f, w = pw - badge - 12f - rightRoom - 10f;
+            if (chips != null)
+            {
+                // the entry's chips in the banner itself, on a dark strip after the name (a page with little height)
+                float cw = EvChipsW(chips) + 16f;
+                EvRound(body, "EvEntryBar", x + w - cw, by - (bar - 36f) * 0.5f, cw, 36f, EvInk, 10f);
+                EvChipFlow(body, chips, x + w - cw + 8f, by - (bar - 26f) * 0.5f, cw, cw);
+                w -= cw + 14f;
+            }
+            EvLine(ev.name, badge < 90f ? 36 : 46, x, by, w, bar, EvInk);
+        }
+
+        /// <summary>Chips in one row: how wide.</summary>
+        static float EvChipsW(List<EvChipDef> chips)
+        {
+            float w = -6f;
+            foreach (var c in chips) w += EvChipW(c.text) + 6f;
+            return w;
         }
 
         /// <summary>The six prize tiles of a race: 1 2 3 over 4 5 6, each number on its own tile.</summary>
@@ -473,61 +490,74 @@ namespace PSXRacing.LifeSim
         /// (a stamp once signed up, and WITHDRAW while the game allows it), the
         /// entry's chips, then a block per race.
         /// </summary>
-        void EvEventPage(EventDef ev, float px, ref float y, float pw)
+        void EvEventPage(EventDef ev, float px, ref float y, float pw, float room = 0f)
         {
-            float Round = CdTight ? 96f : 112f;
             int n = Events.ShownEdition(S, ev);
             var entry = Events.ActiveEntry(S, ev);
             string shut = entry == null ? Events.SignUpRefusal(S, ev) : null;
             var cev = ev;
+            var chips = EvEntryChips(ev, true);
+            chips.Add(ev.street ? new EvChipDef("NIGHT TRAFFIC ON THE ROAD", new Color(0.62f, 0.30f, 0.05f, 1f), Color.white)
+                                : new EvChipDef("NO TRAFFIC", ChipOpen, Color.white));
+            if (ev.bonus > 0) chips.Add(new EvChipDef("WIN ALL " + ev.races.Length + ": +" + MenuKit.Money(ev.bonus), new Color(0.20f, 0.20f, 0.21f, 1f), MenuKit.Accent));
 
-            EvBanner(ev, px, y, pw, Round);
+            // MENUS-1222: with a race of it on now (or signed up for) the page is one card longer; where the room is too
+            // short for all of it (the computer's window) the banner is lower and carries the entry's chips itself.
+            var dueNow = Events.DueNow(S);
+            bool nowHere = dueNow.Valid && dueNow.ev == ev;
+            float need = -y + (CdTight ? 102f : 118f) + 48f + (nowHere ? NowCardH(pw) + CdGap : entry != null ? 64f : 0f) + (nowHere ? 0f : 38f) +
+                         (pw < 1000f ? 230f * ev.races.Length : 146f * ((ev.races.Length + 1) / 2));
+            bool low = room > 0f && need > room && EvChipsW(chips) + 16f < pw - 84f - 168f - 10f - 200f;
+            float Round = low ? 72f : CdTight ? 96f : 112f, Wide = low ? 168f : Round;   // the button's height and width
+
+            EvBanner(ev, px, y, pw, Wide, low ? 72f : 100f, low ? chips : null);
 
             // ---- the one big round button ----
-            float bx = px + pw - Round, by = y + 4f;
+            float bx = px + pw - Wide, by = y + 4f;
             bool open = entry == null && shut == null;
-            EvRound(body, "EvGoRing", bx, by, Round, Round, EvInk, Round * 0.5f);
-            var go = EvButton("Btn_SIGNUP " + ev.id, bx + 5f, by - 5f, Round - 10f, Round - 10f, (Round - 10f) * 0.5f,
+            EvRound(body, "EvGoRing", bx, by, Wide, Round, EvInk, Round * 0.5f);
+            var go = EvButton("Btn_SIGNUP " + ev.id, bx + 5f, by - 5f, Wide - 10f, Round - 10f, (Round - 10f) * 0.5f,
                 open ? MenuKit.Active : entry != null ? new Color(0.10f, 0.30f, 0.16f, 1f) : new Color(0.24f, 0.24f, 0.26f, 1f),
                 open ? (UnityEngine.Events.UnityAction)(() => EventSignUp(cev)) : null);
             var goLabel = go.GetComponentInChildren<Text>();
             if (goLabel != null) goLabel.gameObject.SetActive(false);
             Transform gp = go.transform;
-            float gw = Round - 10f;
+            float gw = Wide - 10f, gh = Round - 10f;
             if (open)
             {
-                EvLine("SIGN UP", 24, -gw * 0.5f + 8f, -22f, gw - 16f, 30f, EvInk, TextAnchor.MiddleCenter, true, gp);
-                EvLine(MenuKit.Money(ev.fee), 28, -gw * 0.5f + 10f, -50f, gw - 20f, 34f, Color.white, TextAnchor.MiddleCenter, true, gp, 0.9f);
+                float t0 = -(gh - 58f) * 0.5f;
+                EvLine("SIGN UP", 24, -gw * 0.5f + 8f, t0, gw - 16f, 30f, EvInk, TextAnchor.MiddleCenter, true, gp);
+                EvLine(MenuKit.Money(ev.fee), 28, -gw * 0.5f + 10f, t0 - 28f, gw - 20f, 34f, Color.white, TextAnchor.MiddleCenter, true, gp, 0.9f);
             }
             else if (entry != null)
             {
                 // The stamp: a ring and the words, set at a slant.
-                var ring = EvRound(gp, "EvStampRing", -gw * 0.5f + 6f, -6f, gw - 12f, gw - 12f, MenuKit.Good, (gw - 12f) * 0.5f);
-                EvRound(gp, "EvStampFace", -gw * 0.5f + 10f, -10f, gw - 20f, gw - 20f, new Color(0.10f, 0.30f, 0.16f, 1f), (gw - 20f) * 0.5f);
+                var ring = EvRound(gp, "EvStampRing", -gw * 0.5f + 6f, -6f, gw - 12f, gh - 12f, MenuKit.Good, (gh - 12f) * 0.5f);
+                EvRound(gp, "EvStampFace", -gw * 0.5f + 10f, -10f, gw - 20f, gh - 20f, new Color(0.10f, 0.30f, 0.16f, 1f), (gh - 20f) * 0.5f);
                 ring.SetAsFirstSibling();
-                var st = EvLine("SIGNED UP", 20, -gw * 0.5f + 20f, -gw * 0.5f + 16f, gw - 40f, 32f, MenuKit.Good, TextAnchor.MiddleCenter, true, gp);
-                st.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 12f);
+                var st = EvLine("SIGNED UP", 20, -gw * 0.5f + 20f, -gh * 0.5f + 16f, gw - 40f, 32f, MenuKit.Good, TextAnchor.MiddleCenter, true, gp);
+                st.rectTransform.localRotation = Quaternion.Euler(0f, 0f, low ? 0f : 12f);
             }
             else
             {
-                EvLine("CAN'T", 22, -gw * 0.5f + 10f, -26f, gw - 20f, 28f, EvSilver, TextAnchor.MiddleCenter, true, gp);
-                EvLine("SIGN UP", 22, -gw * 0.5f + 10f, -52f, gw - 20f, 28f, EvSilver, TextAnchor.MiddleCenter, true, gp);
+                float t0 = -(gh - 54f) * 0.5f;
+                EvLine("CAN'T", 22, -gw * 0.5f + 10f, t0, gw - 20f, 28f, EvSilver, TextAnchor.MiddleCenter, true, gp);
+                EvLine("SIGN UP", 22, -gw * 0.5f + 10f, t0 - 26f, gw - 20f, 28f, EvSilver, TextAnchor.MiddleCenter, true, gp);
             }
             y -= Round + 6f;
 
             // ---- the entry, as chips on a bar ----
-            var chips = EvEntryChips(ev, true);
-            chips.Add(ev.street ? new EvChipDef("NIGHT TRAFFIC ON THE ROAD", new Color(0.62f, 0.30f, 0.05f, 1f), Color.white)
-                                : new EvChipDef("NO TRAFFIC", ChipOpen, Color.white));
-            if (ev.bonus > 0) chips.Add(new EvChipDef("WIN ALL " + ev.races.Length + ": +" + MenuKit.Money(ev.bonus), new Color(0.20f, 0.20f, 0.21f, 1f), MenuKit.Accent));
-            int rows = EvChipFlow(null, chips, 0f, 0f, pw - 28f, pw - 28f);
-            EvRound(body, "EvEntryBar", px, y, pw, rows * 30f + 10f, EvPill, 18f);
-            EvChipFlow(body, chips, px + 14f, y - 7f, pw - 28f, pw - 28f);
-            y -= rows * 30f + 10f + 8f;
+            if (!low)
+            {
+                int rows = EvChipFlow(null, chips, 0f, 0f, pw - 28f, pw - 28f);
+                EvRound(body, "EvEntryBar", px, y, pw, rows * 30f + 10f, EvPill, 18f);
+                EvChipFlow(body, chips, px + 14f, y - 7f, pw - 28f, pw - 28f);
+                y -= rows * 30f + 10f + 8f;
+            }
 
             // ---- MENUS-1222 (owner 12-22, slide 18): GO TO EVENT / DRIVE THERE when a race of it is on now, else
             // the next one's day in the same place (LifeHomeScreen.GoNow.cs) ----
-            bool carShown = Events.DueNow(S).Valid && Events.DueNow(S).ev == ev;
+            bool carShown = nowHere;
             bool dayShown = EventNowBlock(ev, entry, px, ref y, pw) > 0f;
 
             // ---- where the player stands with it: chips, not sentences ----
@@ -655,7 +685,7 @@ namespace PSXRacing.LifeSim
                 inner = MenuKit.ScrollBody(view);
                 body = inner;
                 float iy = -10f;
-                EvEventPage(p.ev, px, ref iy, pw);
+                EvEventPage(p.ev, px, ref iy, pw, viewH - 8f);
                 body = outer;
                 MenuKit.FitScrollContent(inner, viewH, 8f);
             }

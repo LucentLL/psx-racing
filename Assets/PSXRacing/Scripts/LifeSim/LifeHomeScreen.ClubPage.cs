@@ -63,14 +63,15 @@ namespace PSXRacing.LifeSim
                     20, l + 16f, cy - 84f, w - 32f, 26f, EvSilver, TextAnchor.MiddleLeft, false, b.transform);
         }
 
-        /// <summary>"Nissan Skyline GT-R (R32) '89" as a board can wear it: the badge and the model.</summary>
-        static string BoardCarName(string name)
+        /// <summary>"Nissan Skyline GT-R (R32) `89" as a board can wear it: the badge and the model, by whole words, as many as fit.</summary>
+        static string BoardCarName(string name, int size, float w)
         {
             if (string.IsNullOrEmpty(name)) return "";
             int cut = name.IndexOf(" (");
-            if (cut > 0) return name.Substring(0, cut);
-            int year = name.LastIndexOf(" '");
-            return year > 0 ? name.Substring(0, year) : name;
+            if (cut < 0) cut = Mathf.Max(name.LastIndexOf(" '"), name.LastIndexOf(" `"));
+            if (cut > 0) name = name.Substring(0, cut);
+            while (EvTextW(name, size, false) * EvSq > w && name.LastIndexOf(' ') > 0) name = name.Substring(0, name.LastIndexOf(' '));
+            return name;
         }
 
         void BuildClub()
@@ -132,9 +133,9 @@ namespace PSXRacing.LifeSim
                     Color tone = you ? MenuKit.Active : target ? MenuKit.Accent : r < me ? Color.white : EvSilver;
                     EvLine("#" + r + " " + (you ? "YOU" : e.alias), 22, ex, ey, cw * 0.36f, rh, tone);
                     var spec = you ? null : Clubs.MemberCar(c, e.alias);
-                    EvLine(BoardCarName(you ? (S.ActiveCar != null ? S.ActiveCar.displayName : "") : spec != null ? spec.name : ""), 20, ex + cw * 0.37f, ey, cw * 0.43f, rh,
+                    EvLine(BoardCarName(you ? (S.ActiveCar != null ? S.ActiveCar.displayName : "") : spec != null ? spec.name : "", 20, cw * 0.45f), 20, ex + cw * 0.37f, ey, cw * 0.46f, rh,
                         MenuKit.Dim, TextAnchor.MiddleLeft, false);
-                    EvLine(e.wins + "-" + e.losses, 20, ex + cw * 0.80f, ey, cw * 0.20f, rh, tone, TextAnchor.MiddleRight, false);
+                    EvLine(e.wins + "-" + e.losses, 20, ex + cw * 0.84f, ey, cw * 0.16f, rh, tone, TextAnchor.MiddleRight, false);
                 }
             }
             else
@@ -165,7 +166,7 @@ namespace PSXRacing.LifeSim
                 bool has = Clubs.HasPerk(S, p);
                 string tag = has ? "YOURS" : "AT #" + p.rank;
                 float tw = CdPillW("AT #10");
-                CdPill(null, tag, rx + 16f + tw, ry, has ? StGoodBg : StNoneBg, 26f, tw);
+                CdPill(null, tag, rx + 16f + CdPillW(tag), ry, has ? StGoodBg : StNoneBg, 26f);
                 EvLine(p.text + (p.live ? "" : " (COMING)"), 20, rx + tw + 26f, ry, rw - tw - 42f, 26f, has ? MenuKit.Good : p.live ? Color.white : MenuKit.Dim, TextAnchor.MiddleLeft, false);
                 ry -= 32f;
             }
