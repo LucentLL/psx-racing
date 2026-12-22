@@ -1907,7 +1907,8 @@ namespace PSXRacing.City
             float mph = Mathf.Max(SpeedMph(E), SpeedMph(O));
             float rate = Mathf.Max(10f, mph <= 40f ? mph * mph / 60f : mph);
             // J1b: the shifting taper's L/2 only to 35 mph; full L from 40 (and the smoothstep's Rmin)
-            float half = TaperFloorOn && mph > 37.5f ? 1f : 0.5f;
+            // (LANES-4) on a planned road the whole L: the road's own move onto the surveyed pavement comes on top of the relay's
+            float half = TaperFloorOn && mph > 37.5f || E.plan != null || O.plan != null ? 1f : 0.5f;
             float L = Mathf.Max(Mathf.Max(FloorOf(E), FloorOf(O)), Mathf.Max(move, ends ? RoadProfiles.LaneM : 0f) * rate * (ends ? 1f : half));
             if (TaperFloorOn && !ends) L = Mathf.Max(L, Mathf.Sqrt(6f * move * RminAt(mph)));
             if (handOver) L = Mathf.Max(BayCrossMinM, move * BayTaperRate(mph));
