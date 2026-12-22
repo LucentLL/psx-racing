@@ -298,6 +298,7 @@ namespace PSXRacing.EditorTools
                     }
                     if (colour != "own") PaintReflShots.Restore();
                 }
+                if (shots && Env("CS_LIGHT", "1") == "1") Light(cam, player.transform, sun, globals, def, fall, lights);
             }
             finally
             {
@@ -310,6 +311,45 @@ namespace PSXRacing.EditorTools
                 ChaseCamera.PreviewView(ChaseCamera.View.Chase);
                 CarReflections.Off();
             }
+        }
+
+        /// <summary>The snowfall's light, OLD | NEW (LAB row "snowsun"), by the hour, from the chase view turned to the bank.</summary>
+        static void Light(Camera cam, Transform car, UnityEngine.Light sun, PSXGlobals globals, TrackCatalog.TrackDef def, float fall, CarLights lights)
+        {
+            bool keep = TimeOfDay.SnowSunGrey;
+            try
+            {
+                var frame = ChaseCamera.FrameOf(car.gameObject);
+                ChaseCamera.PreviewView(ChaseCamera.View.Chase);
+                foreach (int hour in new[] { TimeOfDay.Morning, TimeOfDay.Noon, TimeOfDay.Afternoon, TimeOfDay.Dusk })
+                    foreach (bool nu in new[] { false, true })
+                    {
+                        TimeOfDay.SnowSunGrey = nu;
+                        TimeOfDay.Apply(hour, sun);
+                        NightGlow.PreviewAll(TimeOfDay.At(hour).lightsOn);
+                        ChaseCamera.SteadyPose(ChaseCamera.View.Chase, 3832f / 2054f, 0f, ChaseCamera.DefaultSpeedFullMps, car, frame, ChaseCamera.LiveDials(),
+                                               out var eye, out var look, out var fov, out _);
+                        cam.ResetProjectionMatrix();
+                        cam.transform.SetPositionAndRotation(eye, look);
+                        cam.fieldOfView = fov; cam.nearClipPlane = 0.3f; cam.aspect = 3832f / 2054f;
+                        if (globals != null)
+                        {
+                            globals.adapt = ExposureAdapt.SteadyFor(eye, car, sun != null ? -sun.transform.forward : Vector3.up, globals.night, null, def, globals.dayFill);
+                            globals.Apply();
+                        }
+                        WeatherFx.Preview(Weather.Snow, cam, 2.5f);
+                        CarLights.PushGlobals();
+                        SunShadows.RenderFor(cam);
+                        Snow(true, fall, new Cond { level = 0.4f, heat = 0.9f, wipers = true }, lights);
+                        PCLook.Trees(cam);
+                        var tex = PCLook.Shot(cam, 1916, 1027);
+                        string name = $"light_{TimeOfDay.At(hour).name}_{(nu ? "NEW" : "OLD")}";
+                        File.WriteAllBytes(Path.Combine(outDir, name + ".png"), tex.EncodeToPNG());
+                        Object.DestroyImmediate(tex);
+                        Line($"  {name}: sun {(sun != null ? sun.color * sun.intensity : Color.black)} light {Shader.GetGlobalVector("_PSXLightColor")} ambient {Shader.GetGlobalVector("_PSXSkyAmbient")}");
+                    }
+            }
+            finally { TimeOfDay.SnowSunGrey = keep; }
         }
 
         /// <summary>The snow of one side of the pair. OLD is the shader before (its one global at full, as 40 s after the

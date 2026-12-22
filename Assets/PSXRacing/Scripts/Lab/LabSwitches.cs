@@ -439,6 +439,14 @@ namespace PSXRacing
                 env = new[] { "PSX_FARHAZE2" }, members = new[] { "TimeOfDay.FarHaze2" },
                 apply = () => TimeOfDay.RefreshSky(),
             });
+            // snowcar-1222 (the owner 12-22, slide 2: the snow bank reads cream)
+            Register(new LabRow
+            {
+                id = "snowsun", group = LabGroup.World, name = "SNOWFALL: GREY LIGHT", when = LabWhen.Now,
+                look = "While snow falls by day the light is the cloud's: snow, road lines and pale cars white to cool grey, no cream or orange cast. OLD: the hour's amber sun through the snow cloud. Nothing changes in clear weather.",
+                env = new[] { "PSX_SNOWSUN" }, members = new[] { "TimeOfDay.SnowSunGrey" },
+                apply = () => TimeOfDay.Reapply(),
+            });
             // moon-1221: the real moon for the game's date (MoonSky.cs, PSXMoon.cginc)
             Register(new LabRow
             {
