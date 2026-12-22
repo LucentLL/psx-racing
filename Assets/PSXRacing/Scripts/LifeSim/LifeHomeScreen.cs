@@ -5651,14 +5651,22 @@ namespace PSXRacing.LifeSim
         {
             // R0b: no effect numbers on a player's screen - a debug career keeps them.
             string fx = S.debugMode ? FaultCatalog.EffectSummary(f.id) : "";
-            MenuKit.Label(body, "> " + f.label + (fx.Length > 0 ? "   (" + fx + ")" : ""), 16,
-                new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                f.severity >= 2f ? MenuKit.Bad : MenuKit.Accent, 820f, height: 24f);
-            y -= 26f;
+            // MENUS-1222: one line a fault where the page is wide, its name and the three ways to repair it
+            bool row = CarMenuWide;
+            float nameW = row ? ColW * 0.36f : 0f;
+            if (row)
+                EvLine(f.label + (fx.Length > 0 ? "   (" + fx + ")" : ""), 22, ColL + 2f, y, nameW - 14f, 40f, f.severity >= 2f ? MenuKit.Bad : MenuKit.Accent);
+            else
+            {
+                MenuKit.Label(body, "> " + f.label + (fx.Length > 0 ? "   (" + fx + ")" : ""), 16,
+                    new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
+                    f.severity >= 2f ? MenuKit.Bad : MenuKit.Accent, 820f, height: 24f);
+                y -= 26f;
+            }
 
-            float btnW = Mathf.Min(258f, (ColW - 16f) / 3f);
+            float btnW = Mathf.Min(258f, (ColW - nameW - 16f) / 3f);
             float btnStep = btnW + 8f;
-            float x = MenuKit.ColLeft(ColL, btnW);
+            float x = MenuKit.ColLeft(row ? ColR - 3f * btnW - 16f : ColL, btnW);
             foreach (FaultCatalog.Venue v in new[] { FaultCatalog.Venue.Diy,
                                                      FaultCatalog.Venue.Mechanic,
                                                      FaultCatalog.Venue.Dealer })
@@ -5700,7 +5708,7 @@ namespace PSXRacing.LifeSim
                     usable ? (Color?)null : MenuKit.BtnBgDisabled);
                 x += btnStep;
             }
-            y -= 50f;
+            y -= row ? 46f : 50f;
             // A spare on the shelf that replaces this (v24).
             SpareForFaultRow(car, f, ref y);
         }
