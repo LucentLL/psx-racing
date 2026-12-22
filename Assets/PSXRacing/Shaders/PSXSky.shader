@@ -240,7 +240,7 @@ Shader "PSX/Sky"
                 // the stars go under them, and so does the sun's emitter.
                 float cloudT = 1.0;
                 // NIGHT 4: the stars are added after the lit city's gradient (below), not into the source
-                float3 starAdd = float3(0, 0, 0);
+                float3 starAdd = float3(0, 0, 0), milkyAdd = float3(0, 0, 0);
                 if (_Dynamic > 0.5)
                 {
                     // THE DYNAMIC SKY (PSXAtmosphere.cginc), with the stars
@@ -252,8 +252,8 @@ Shader "PSX/Sky"
                         float clear = saturate(1.0 - lum * 3.2) * cloudT;
                         float high = saturate((y - 0.04) * 5.0);
                         float band = exp(-pow(dot(dir, normalize(MILKY_POLE)) * MILKY_WIDTH, 2.0));
-                        starAdd = StarField(dir, 0.072 + MILKY_STARS * band) * _Stars * clear * high
-                                + MILKY_GLOW * band * _Stars * clear * high;
+                        starAdd = StarField(dir, 0.072 + MILKY_STARS * band) * _Stars * clear * high;
+                        milkyAdd = MILKY_GLOW * band * _Stars * clear * high;
                     }
                 }
                 else if (_PanoAmount > 0.001)
@@ -301,8 +301,8 @@ Shader "PSX/Sky"
                         // above it, where a real star is extinguished.
                         float high = saturate((y - 0.04) * 5.0);
                         float band = exp(-pow(dot(dir, normalize(MILKY_POLE)) * MILKY_WIDTH, 2.0));
-                        starAdd = (StarField(dir, 0.072 + MILKY_STARS * band) * _Stars * clear * high
-                                 + MILKY_GLOW * band * _Stars * clear * high) * _PanoAmount;
+                        starAdd = StarField(dir, 0.072 + MILKY_STARS * band) * _Stars * clear * high * _PanoAmount;
+                        milkyAdd = MILKY_GLOW * band * _Stars * clear * high * _PanoAmount;
                     }
 
 
@@ -325,7 +325,16 @@ Shader "PSX/Sky"
                 [branch] if (_Dynamic < 0.5 && _PSXMoon2.x > 0.5) col = PSXMoonlitSky(dir, col);
                 float moonCover;
                 float3 moonCol = PSXMoonDisc(dir, moonCover) * moonVeil;
-                col += starAdd * (1.0 - moonCover);
+                // the disc hides the stars behind it; the Milky Way's glow it does not, or its dark side is a hole
+                // blacker than the sky (PC136's 19 November moon) - and moonlight washes both out
+                float3 moonHalo = float3(0, 0, 0);
+                [branch] if (_PSXMoon2.x > 0.5)
+                {
+                    float seen = PSXMoonStars(dir);
+                    starAdd *= seen * (1.0 - moonCover); milkyAdd *= seen;
+                    moonHalo = PSXMoonHalo(dir);
+                }
+                col += starAdd + milkyAdd;
 
                 // Into the fog at the horizon, from both sides. This is what
                 // stops the terrain ending at a visible line: the last band of
@@ -369,8 +378,9 @@ Shader "PSX/Sky"
                 col = lerp(upper, PSXToneSky((bandRing + sunHaze) * adapt), bandW);
                 // the moon over it all, through the clouds that cover it (the computed sky's; the photograph's
                 // cover is MoonSky's veil by the weather) and sinking into the horizon's haze
-                if (moonCover > 0.0)
-                    col += moonCol * (adapt * (_Dynamic > 0.5 ? cloudT : 1.0) * (1.0 - 0.6 * bandW));
+                // (its halo is seen on a cloud that covers it too: a quarter of it)
+                float moonT = _Dynamic > 0.5 ? cloudT : 1.0;
+                col += (moonCol * moonT + moonHalo * (0.25 + 0.75 * moonT)) * (adapt * (1.0 - 0.6 * bandW));
                 // THE CITY'S GLOW (above), over the band and the sky alike
                 col += CityGlow(dir) * adapt * (_PSXNight4.w > 0.5 ? lerp(1.0, _PSXN4SkyHor.w, _PSXNight4.x) : 1.0);
                 // And below is the ground colour, not a mirror of the sky —
