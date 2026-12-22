@@ -1,0 +1,253 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.UI;
+using PSXRacing;
+using PSXRacing.LifeSim;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// ROUND MENUS-1222's pictures and numbers (EDITOR, outside play mode): THE JOB, BILLS and every card behind them,
+    /// CHANGE PLATE, an event's page and the race pages with the NOW card, the plate on the menu cars; then the sweep of
+    /// every page the house menu can open (CaptureNoScroll3) with the pages counted.
+    ///   PSX_MENU_PART = changed | sweep | before (comma list; before = the sweep at the owner's window with the old
+    ///   phone-size column, LAB "deskmenus" off) -> Screenshots/menus1222, PSXRacing_menus1222.txt
+    /// </summary>
+    public static partial class HomePcPreview
+    {
+        static readonly (string name, int w, int h)[] M1222Sizes = { ("4k", 3840, 2160), ("1080", 1920, 1080), ("phone", 2400, 1080) };
+        static readonly (string name, int w, int h)[] M1222Sweep = { ("1080", 1920, 1080), ("phone", 2400, 1080) };
+        static readonly (string name, int w, int h)[] M1222His = { ("his", 1920, 1027) };
+        static readonly StringBuilder m1222 = new StringBuilder();
+        static readonly Dictionary<string, string> m1222Pages = new Dictionary<string, string>();
+
+        static void M1222Log(string s)
+        {
+            m1222.AppendLine(s);
+            Debug.Log("[Menus1222] " + s);
+            File.WriteAllText(Path.Combine(Directory.GetParent(Application.dataPath).FullName, "PSXRacing_menus1222.txt"), m1222.ToString());
+        }
+
+        public static void CaptureMenus1222()
+        {
+            string part = System.Environment.GetEnvironmentVariable("PSX_MENU_PART") ?? "changed";
+            string root = Directory.GetParent(Application.dataPath).FullName;
+            m1222.Clear();
+            bool deskWas = MenuKit.DesktopColumn;
+            Application.logMessageReceived += M1222Hear;
+            try
+            {
+                if (part.Contains("changed")) M1222Changed(Path.Combine(root, "Screenshots", "menus1222"));
+                if (part.Contains("sweep")) M1222SweepAll("AFTER", M1222Sweep);
+                if (part.Contains("before")) { MenuKit.DesktopColumn = false; M1222SweepAll("OLD COLUMN", M1222His); }
+            }
+            finally
+            {
+                MenuKit.DesktopColumn = deskWas;
+                Application.logMessageReceived -= M1222Hear;
+                sweepSizes = null; sweepProbe = null;
+                MenuKit.ScreenSizeOverride = Vector2.zero;
+                RaceHandoff.ClearAll();
+            }
+            M1222Log("DONE");
+        }
+
+        /// <summary>The page checks' own complaints (clipped text, unreachable controls), in this round's log as well.</summary>
+        static void M1222Hear(string msg, string stack, LogType type)
+        {
+            if (msg.StartsWith("[Menus1222]")) return;
+            if (msg.Contains("] CLIP ") || msg.Contains("UNREACHABLE") || msg.Contains("THREW") || type == LogType.Exception)
+            { m1222.AppendLine("  ! " + msg); }
+        }
+
+        /// <summary>How many pages the pager cut, and how far down the page's lowest thing stands (1 = the foot of the screen).</summary>
+        static void M1222Probe(LifeHomeScreen screen, string where)
+        {
+            const BindingFlags Any = BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+            int pages = (int)typeof(LifeHomeScreen).GetField("pagerPages", Any).GetValue(screen);
+            var body = typeof(LifeHomeScreen).GetField("body", Any).GetValue(screen) as RectTransform;
+            float bodyH = (float)typeof(LifeHomeScreen).GetProperty("BodyH", Any).GetValue(null);
+            float low = 0f;
+            if (body != null)
+                foreach (RectTransform rt in body)
+                    if (rt.gameObject.activeSelf && rt.anchorMin.y > 0.99f && rt.anchorMax.y > 0.99f)
+                        low = Mathf.Min(low, rt.anchoredPosition.y - rt.sizeDelta.y * rt.pivot.y);
+            int cut = where.LastIndexOf('/');
+            string page = where.Substring(0, cut), size = where.Substring(cut + 1);
+            m1222Pages.TryGetValue(page, out string was);
+            m1222Pages[page] = (was == null ? "" : was + "  ") + size + " " + pages + "p " + Mathf.RoundToInt(-low / bodyH * 100f) + "%";
+        }
+
+        static void M1222SweepAll(string head, (string name, int w, int h)[] sizes)
+        {
+            m1222Pages.Clear();
+            sweepSizes = sizes;
+            sweepProbe = M1222Probe;
+            try { CaptureNoScroll3(); }
+            finally { sweepSizes = null; sweepProbe = null; }
+            M1222Log("==== SWEEP " + head + " ====   (pages, and how full the page in view is)");
+            foreach (var kv in m1222Pages) M1222Log("  " + kv.Key.PadRight(44) + kv.Value);
+        }
+
+        static int M1222Day(int from, int col)
+        {
+            for (int d = from; d < from + 8; d++) if (LifeRules.WeekCol(d) == col) return d;
+            return from;
+        }
+
+        /// <summary>The owner's kind of career: seven cars, two of them on loans, a hospital bill on a plan, a full month behind it.</summary>
+        static LifeState M1222Career(int cars)
+        {
+            var s = Computer2Career(true);
+            s.healthPlan = "standard"; s.healthAsked = true;
+            s.housingType = "house3g";
+            s.monthlyHousingCost = Room.RentOf("house3g");
+            int added = 1;
+            foreach (var c in CarCatalog.All)
+            {
+                if (added >= cars) break;
+                if (c.IsRaceCar || c.IsRallyCar || PSXRacing.OnFoot.CarShell.DefFor(c) == null || s.cars.Exists(o => o.specId == c.id)) continue;
+                var more = CarMarket.MakeOwnedCar(s, c, 70 + added * 3, 20000f + added * 9000f, c.price);
+                more.fuel = 60f + added * 4f;
+                if (!s.cars.Contains(more)) s.cars.Add(more);
+                added++;
+            }
+            s.money = 6420;
+            s.pendingSalary = 288;
+            s.creditScore = 688;
+            s.calendarLog.Add("1 JAN: bills paid — $1,012");
+            return s;
+        }
+
+        static void M1222Changed(string outDir)
+        {
+            Directory.CreateDirectory(outDir);
+            foreach (var f in Directory.GetFiles(outDir, "*.png")) File.Delete(f);
+            string only = System.Environment.GetEnvironmentVariable("PSX_MENU_ONLY");   // a re-check of some pages
+            var sizes = M1222Sizes;
+            if (System.Environment.GetEnvironmentVariable("PSX_MENU_SMALL") == "1") sizes = M1222Sweep;
+            bool menuWas = HomeMenu.On, onlineWas = LifeHomeScreen.PcOnline;
+            HomeMenu.On = true;
+            LifeHomeScreen.PcOnline = true;
+            m1222Pages.Clear();
+            void P(string label, string tab, params (string, object)[] f)
+            {
+                if (!string.IsNullOrEmpty(only) && !System.Array.Exists(only.Split(','), o => label.Contains(o))) return;
+                Duty.lastNotice = null; Places.lastHeard = null;
+                try { LifeHomePreview.Shoot(outDir, label, tab, sizes: sizes, fields: f, probe: (sc, w) => { Overlaps(sc, w); M1222Probe(sc, w); }); }
+                catch (System.Exception ex) { M1222Log("THREW " + label + ": " + (ex.InnerException ?? ex)); }
+            }
+            try
+            {
+                // ---- a new career ----
+                var s = Computer2Career(false);
+                P("bills_new", "bills");
+                P("job_new", "jobs");
+
+                // ---- the owner's kind of career ----
+                s = M1222Career(7);
+                var a = s.ActiveCar;
+                int mon = M1222Day(s.day + 7, 1);
+                s.dutyFrom = s.jobFrom = Duty.Ord(mon - 8, 0);
+                s.day = mon + 1; s.slotIndex = LifeRules.MorningSlot;   // TUE morning, the shift later today
+                P("bills", "bills");
+                P("bills_ins", "bills", ("billsView", "ins"));
+                P("bills_rent", "bills", ("billsView", "rent"));
+                P("bills_bank", "bills", ("billsView", "bank"));
+                P("bills_plans_none", "bills", ("billsView", "plans"));
+                if (s.cars.Count > 2)
+                {
+                    s.carLoans.Add(new CarLoan { carId = s.cars[1].id, principal = 7200, monthlyPayment = 236, monthsRemaining = 31, apr = 0.105f });
+                    s.carLoans.Add(new CarLoan { carId = s.cars[2].id, principal = 4100, monthlyPayment = 141, monthsRemaining = 22, apr = 0.12f });
+                    s.bankLoans.Add(new BankLoan { principal = 1900, monthlyPayment = 159, monthsRemaining = 9 });
+                }
+                int dayWas = s.day, moneyWas = s.money;
+                s.day += LifeRules.DaysInMonth(s.day) - LifeRules.DayOfMonth(s.day) - 2;   // three days before the 1st, and short
+                s.money = 640; s.missedPayments = 1; s.creditScore = 612;
+                s.calendarLog.Add("1 FEB: MISSED BILLS ($1,391) — strike 1");
+                P("bills_short", "bills");
+                P("bills_loans", "bills", ("billsView", "loans"));
+                P("bills_bank_short", "bills", ("billsView", "bank"));
+                s.day = dayWas; s.money = moneyWas;
+                P("job_later_today", "jobs");
+                P("job_rules", "jobs", ("jobView", "rules"));
+                P("job_health", "jobs", ("jobView", "health"));
+                s.slotIndex = LifeRules.AfternoonSlot;
+                P("job_now", "jobs");
+                float fuel = a.fuel;
+                foreach (var c in s.cars) c.fuel = 2f;
+                P("job_walk", "jobs");
+                foreach (var c in s.cars) c.fuel = 60f;
+                a.fuel = fuel;
+                s.laidOff = true; s.layoffDay = s.day - 3;
+                P("job_laid_off", "jobs");
+                s.callBackOffered = true;
+                P("job_called_back", "jobs");
+                s.laidOff = s.callBackOffered = false;
+                s.healthAsked = false; s.healthPlan = "";
+                P("job_health_pick", "jobs", ("jobView", "health"));
+                s.healthAsked = true; s.healthPlan = "standard";
+
+                // ---- the plate ----
+                a.plate = "PSX RACE";
+                P("plate", "plate", ("garageCarId", a.id));
+                P("carmenu", "carmenu", ("garageCarId", a.id));
+
+                // ---- the race pages ----
+                s.slotIndex = LifeRules.MorningSlot;
+                P("race_pick", "prerace");
+                LifeRules.Book(s, s.day, s.slotIndex, s.trackIndex, false, -1, -1);
+                P("race_booked", "prerace");
+                LifeRules.Unbook(s, s.day);
+                P("drive", "drive");
+                var jp = Clubs.ById("japanese");
+                Clubs.Join(s, jp);
+                for (int d = s.day; d < s.day + 8; d++)
+                    if (jp.RaceOn(d)) { s.day = d; s.slotIndex = jp.raceSlot; break; }
+                P("race_club", "prerace");
+                P("club_japanese", "club", ("clubView", "japanese"));
+                for (int d = s.day; d < s.day + 8; d++)
+                    if (jp.MeetOn(d)) { s.day = d; s.slotIndex = jp.meetSlot; break; }
+                P("club_meet_now", "club", ("clubView", "japanese"));
+                P("clubs", "club", ("clubView", ""));
+
+                // ---- an event: open, signed up, on now, on now in the wrong car ----
+                s = Computer2Career(true);
+                var ev = Events.ById("rookie");
+                P("event_open", "events", ("evView", "rookie"));
+                Events.SignUp(s, ev, out _);
+                P("event_signed", "events", ("evView", "rookie"));
+                var due = Events.ActiveEntry(s, ev);
+                if (due != null)
+                {
+                    s.day = Events.RaceDay(ev, due.edition, 0); s.slotIndex = Events.RaceSlot(ev, 0);
+                    s.dutyFrom = s.jobFrom = Duty.Ord(s.day + 30, 0);
+                    P("event_now", "events", ("evView", "rookie"));
+                    P("event_now_site", "computer", ("pcView", "site"), ("pcPlace", "event:rookie"), ("pcFromBoard", true));
+                    P("race_event", "prerace");
+                    foreach (var c in CarCatalog.All)
+                        if (!c.IsRaceCar && CarSpec.ToHp(c.hp) > 300 && PSXRacing.OnFoot.CarShell.DefFor(c) != null)
+                        {
+                            var big = CarMarket.MakeOwnedCar(s, c, 88, 9000f, c.price);
+                            if (!s.cars.Contains(big)) s.cars.Add(big);
+                            s.activeCar = big.id;
+                            break;
+                        }
+                    P("event_now_wrong_car", "events", ("evView", "rookie"));
+                }
+                P("dealer", "dealer", ("phoneDoor", "dealer"));
+            }
+            finally
+            {
+                HomeMenu.On = menuWas;
+                LifeHomeScreen.PcOnline = onlineWas;
+            }
+            M1222Log("==== CHANGED PAGES ====   (pages, and how full)");
+            foreach (var kv in m1222Pages) M1222Log("  " + kv.Key.PadRight(28) + kv.Value);
+        }
+    }
+}
