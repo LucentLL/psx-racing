@@ -98,11 +98,11 @@ namespace PSXRacing
                 }
                 // P1: the ground under the lamps THIS frame (it stood still for 0.3 s while the car climbed: the
                 // pool's height gate cut the light on a grade in steps - the flicker on the ground and the trees)
-                float groundNow = StreetLights.Night4 && !float.IsNaN(l.poolLampH) ? top.y - l.poolLampH : l.poolGroundY;
+                float groundNow = StreetLights.OccOn && !float.IsNaN(l.poolLampH) ? top.y - l.poolLampH : l.poolGroundY;
                 // and the ground's slope under the car (its own floor): a pool on a grade lies on the grade
                 var upC = l.transform.up;
                 float gx = 0f, gz = 0f;
-                if (StreetLights.Night4 && upC.y > 0.5f) { gx = -upC.x / upC.y; gz = -upC.z / upC.y; }
+                if (StreetLights.OccOn && upC.y > 0.5f) { gx = -upC.x / upC.y; gz = -upC.z / upC.y; }
                 for (int i = 0; i < 2; i++)
                 {
                     if (l.beams[i] == null || l.HeadOut(i)) continue;

@@ -359,9 +359,11 @@ namespace PSXRacing.EditorTools
             var sap = new List<int>(); var shr = new List<int>(); var bra = new List<int>(); var fernL = new List<int>(); int ferns = 0;
             void Add(string form, List<int> into, float maxD, float thin, bool shadows)
             {
-                // (12-17, PC132: Mount Mitchell stood without one spruce or fir) the forest holds 128 kinds, and the conifers load after
+                // (12-17, PC132: Mount Mitchell stood without one spruce or fir) the forest held 128 kinds, and the conifers load after
                 // these: 22 new plants left the store's spruce, fir and snags no room. The conifers' 18 places are kept free.
-                if (list.Count >= 128 - StageConiferRoom) { Log("Stage plants: no room kept for " + form + " (the conifers' places)"); return; }
+                // (grass 5.6: that rule then refused the last of these - a laurel, the brambles, the ferns and the pavement fringe - on
+                // EVERY stage of PC133 to PC135; a forest holds MeshForest.MaxKinds, 256, now)
+                if (list.Count >= MeshForest.MaxKinds - StageConiferRoom) { Log("Stage plants: no room kept for " + form + " (the conifers' places)"); return; }
                 var v = PlantVariant(form, seasons, (g, s) => PlantLeafMatFor(g, s, true));
                 if (v == null) { Log("WARN: stage plants: no " + form); return; }
                 v.maxDist = maxD; v.thin = thin; v.shadows = shadows;

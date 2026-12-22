@@ -47,6 +47,56 @@ namespace PSXRacing.EditorTools
             return false;
         }
 
+        /// <summary>
+        /// (eyes 12-21) A ROAD OUTSIDE THE CITY'S PROFILES: city_road_track_[lurepale_]&lt;width x 10&gt;[_ow][_noedge]_&lt;surface&gt;
+        /// (<see cref="TrackRoadTexFile"/>, <see cref="LurePaleRoad"/>): every mountain stage, beach road and circuit. Its width in
+        /// metres and its surface; <paramref name="pale"/>: Lake Lure's sun-bleached copy. False for anything else.
+        /// </summary>
+        internal static bool TrackTexOf(string baseName, out float widthM, out CityMeshes.Surface surf, out bool pale)
+        {
+            widthM = 0f; surf = CityMeshes.Surface.AsphaltOld; pale = false;
+            const string pre = "city_road_track_", lure = "lurepale_";
+            if (baseName == null || !baseName.StartsWith(pre)) return false;
+            string rest = baseName.Substring(pre.Length);
+            if (rest.StartsWith(lure)) { pale = true; rest = rest.Substring(lure.Length); }
+            for (int s = 0; s < CityMeshes.SurfaceCount; s++)
+            {
+                string sk = "_" + SurfaceKey((CityMeshes.Surface)s);
+                if (!rest.EndsWith(sk)) continue;
+                int n = 0;
+                while (n < rest.Length && char.IsDigit(rest[n])) n++;
+                if (n == 0 || !int.TryParse(rest.Substring(0, n), out int tenths) || tenths < 20) return false;
+                widthM = tenths * 0.1f; surf = (CityMeshes.Surface)s;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>A track road's paint mask: the painter's exact White in R and Yellow in G, every other texel plain pavement (B a
+        /// half). These textures carry no rumble strip, and their grain's row count is the scene build's (PSX_ROADUV2), so it is not
+        /// compared: a city mask's test would take some of it for a groove.</summary>
+        internal static Texture2D TrackPaintMask(string pngPath, out int painted)
+        {
+            painted = 0;
+            var src = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            try
+            {
+                src.LoadImage(File.ReadAllBytes(pngPath));
+                var px = src.GetPixels32();
+                for (int i = 0; i < px.Length; i++)
+                {
+                    bool w = Same(px[i], White), y = Same(px[i], Yellow);
+                    if (w || y) painted++;
+                    px[i] = new Color32((byte)(w ? 255 : 0), (byte)(y ? 255 : 0), 128, 255);
+                }
+                var mask = new Texture2D(src.width, src.height, TextureFormat.RGBA32, false, true);
+                mask.SetPixels32(px);
+                mask.Apply();
+                return mask;
+            }
+            finally { Object.DestroyImmediate(src); }
+        }
+
         internal static float RoadProfileWidth(int profile) => RoadProfiles.All[profile].Width;
         internal static string RoadSurfaceKey(CityMeshes.Surface s) => SurfaceKey(s);
 
