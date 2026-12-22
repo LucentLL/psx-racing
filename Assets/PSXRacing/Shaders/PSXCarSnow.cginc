@@ -190,17 +190,18 @@ void PSXCarSnowAt(float3 bpos, float3 bn, float3 Nw, float3 dbx, float3 dby, flo
         float along = dot(q, e), ac = dot(q, s);
         // the air's own path over the panel: flakes follow it, so their streaks bend
         float bend = 0.013 * sin(along * 9.0 + f1.a * 6.0) + 0.0035 * sin(along * 41.0 + ac * 23.0);
-        float2 sc = 1.0 / (CS_TILE * float2(2.6, 0.62));
+        float2 sc = 1.0 / (CS_TILE * float2(2.8, 0.90));
         float blow = run.x + run.z * (_Time.y - run.y);
-        float2 us = float2(along * sc.x - frac(blow * 1.7), (ac + bend) * sc.y);
+        // (sheared, so the tile's repeats never stand in line across a pane)
+        float2 us = float2(along * sc.x - frac(blow * 1.7), (ac + bend + along * 0.21) * sc.y);
         float4 f2 = tex2Dgrad(_PSXCarSnowTex, us, float2(dot(qx, e), dot(qx, s)) * sc, float2(dot(qy, e), dot(qy, s)) * sc);
-        float gust = smoothstep(0.38, 0.85, f2.a);
+        float gust = smoothstep(0.34, 0.80, f2.a * 0.65 + f1.b * 0.20 + f1.a * 0.15);
         float sd = wind * gust * saturate(al * 1.5) * (0.35 * fall + 0.65 * saturate(L * 2.0));
         float T = lerp(1.02, 0.22, sd);
         st = lerp(smoothstep(T, T + 0.30, f2.r) * 0.68, saturate(f2.r * sd * 1.2), farK);
         powder = sd * (1.0 - smoothstep(0.10, 0.80, f2.b)) * (0.13 + 0.34 * L);
         // over the top, less on the flanks and on glass (there it reads as streaks)
-        float over = lerp(0.35, 1.0, smoothstep(0.1, 0.6, Nw.y)) * lerp(1.0, 0.6, glass);
+        float over = lerp(0.35, 1.0, smoothstep(0.1, 0.6, Nw.y)) * lerp(1.0, 0.45, glass);
         st *= over; powder *= over;
         float keep = 1.0 - 0.8 * wiped;
         st *= keep; powder *= keep;

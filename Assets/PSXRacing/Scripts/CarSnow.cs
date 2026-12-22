@@ -14,7 +14,7 @@ namespace PSXRacing
     ///
     /// NOW each car carries its own snow (<see cref="State"/>, ticked by CarLights beside its wind):
     ///   it SETTLES while it snows, a standing car in about five minutes from bare to covered;
-    ///   the WIND takes it, more the faster the car goes: about 0.3 of a cover left at 50 km/h, 0.1 at 130;
+    ///   the WIND takes it, more the faster the car goes: about a fifth of a cover left at 50 km/h, a trace at 130;
     ///   over freezing it MELTS, and the engine's HEAT clears the bonnet from its middle (the player's car by its own
     ///   coolant, the others by the time their engine runs; a car nobody sits in cools).
     /// A racer starts lightly dusted, traffic somewhere between a swept car and one that stood outside, a car in a
@@ -33,7 +33,7 @@ namespace PSXRacing
         /// <summary>Per second: what lands on a standing car (bare to covered in 300 s), and what the wind takes.</summary>
         public const float BuildPerS = 1f / 300f;
         /// <summary>The settled share a car keeps at 50 and at 130 km/h in steady snow (Blow).</summary>
-        public const float Keep50 = 0.30f, Keep130 = 0.10f;
+        public const float Keep50 = 0.22f, Keep130 = 0.06f;
         /// <summary>Melt per second and degree over freezing.</summary>
         public const float MeltPerDeg = 1f / 1500f;
         /// <summary>The settled level of a car nobody ticks (a parked shell with no CarLights).</summary>
