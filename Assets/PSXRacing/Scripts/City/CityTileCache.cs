@@ -801,6 +801,7 @@ namespace PSXRacing.City
                         if (r.ReadUInt32() != Magic) throw new IOException("the tile file ends wrong");
                         d.tm = tm;
                         d.lattice = lat;
+                        MoveGates(d);   // (MEDIANS-1222) crossing gates off the road: CityTileCache.GateMoves.cs
                     }
                 }
             }
