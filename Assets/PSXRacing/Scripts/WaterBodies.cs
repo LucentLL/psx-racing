@@ -322,10 +322,10 @@ namespace PSXRacing
         }
 
         /// <summary>Metres to one unit of a running water's uv (StageRiver's own; WaterPresets' absorb.w tells the shader).</summary>
-        const float RapidUvM = 8f;
+        public const float RapidUvM = 8f;
 
         // the stage builder's DepthRed: 0.5 at the waterline, +/-12 m across the byte
-        static byte Depth(float d) => (byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f + d / 24f) * 255f);
+        public static byte Depth(float d) => (byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f + d / 24f) * 255f);
 
         static readonly float[] cornerShare = new float[4];
         static readonly Vector3[] ptF = new Vector3[5], ptAt = new Vector3[5];

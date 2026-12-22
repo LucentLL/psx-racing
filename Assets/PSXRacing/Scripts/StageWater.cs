@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -16,7 +17,7 @@ namespace PSXRacing
     public static class StageWater
     {
         [Serializable] class Ring { public float[] xz; }
-        [Serializable] class River { public float[] xz, y, w, speed; }
+        [Serializable] class River { public float[] xz, y, w, speed, white; }
         [Serializable] class Data { public float lakeY; public Ring[] lake; public River river; }
 
         const float LakeCellM = 6f, RiverCellM = 3f, BankM = 1.2f;   // (the river's ribbon stands 1.2 m into its banks, as the builder draws it)
@@ -30,17 +31,108 @@ namespace PSXRacing
             int h = scene.GetHashCode();
             if (h == seen) return WaterBodies.Count > 0;
             seen = h;
-            var file = Resources.Load<TextAsset>("stagewater_" + scene.name);
-            if (file == null) return false;
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var d = JsonUtility.FromJson<Data>(file.text);
-            Resources.UnloadAsset(file);
+            var d = Load(scene.name);
             if (d == null) return false;
             var root = new GameObject("StageWaterSurfaces");
             int river = MakeRiver(d.river, root.transform);
             bool lake = MakeLake(d, root.transform);
             Debug.Log($"[StageWater] {scene.name}: {(lake ? "the lake" : "no lake")} and {river} pieces of river from its data, {clock.Elapsed.TotalMilliseconds:0} ms");
             return WaterBodies.Count > 0;
+        }
+
+        static Data Load(string scene)
+        {
+            var file = Resources.Load<TextAsset>("stagewater_" + scene);
+            if (file == null) return null;
+            var d = JsonUtility.FromJson<Data>(file.text);
+            Resources.UnloadAsset(file);
+            return d;
+        }
+
+        // ---- the river's picture, while LAB "rapids" is on ----
+        static readonly List<Renderer> built = new List<Renderer>(), drawn = new List<Renderer>();
+        static int drawnScene = int.MinValue;
+
+        /// <summary>
+        /// The rapids' foam lies in the river's own metres, which its mesh carries in the uv: 17 km of them. A player build
+        /// keeps that channel at half precision (ProjectSettings' VertexChannelCompressionMask, and static batching takes it
+        /// over), where a number past 1024 steps by a whole unit, 8 m: the pattern would lie still over one span and jump
+        /// over the next, though the editor shows it whole. So while the rapids are on the ribbon is drawn from this data
+        /// instead - corner for corner what PSXRacingBuilder.BuildWorldRiver makes - with its uv in full, and the scene's
+        /// own is hidden. Off, or in a stage without the data: nothing.
+        /// </summary>
+        public static void DrawRiver(bool on)
+        {
+            if (!Application.isPlaying) return;   // (the editor's own mesh is whole)
+            var scene = SceneManager.GetActiveScene();
+            int h = scene.GetHashCode();
+            if (h != drawnScene)
+            {
+                if (!on) return;
+                drawnScene = h; built.Clear(); drawn.Clear();
+                Redraw(scene.name);
+            }
+            foreach (var r in built) if (r != null) r.forceRenderingOff = on;
+            foreach (var r in drawn) if (r != null) r.forceRenderingOff = !on;
+        }
+
+        static void Redraw(string scene)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var r = Load(scene)?.river;
+            if (r == null || r.y == null || r.white == null || r.y.Length < 2 || r.white.Length != r.y.Length) return;
+            foreach (var q in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include))
+            {
+                var m = q.sharedMaterial;
+                if (m != null && m.shader != null && m.shader.name == WaterLook.ShaderName && m.name.Contains("RiverWater")) built.Add(q);
+            }
+            if (built.Count == 0) return;
+            var like = built[0];
+            var root = new GameObject("StageRiverDrawn").transform;
+            const int across = 6, row = across + 1;
+            int n = r.y.Length, verts = 0; float along = 0f;
+            for (int i0 = 0; i0 < n - 1; i0 += StationsPerPiece)
+            {
+                int m = Mathf.Min(StationsPerPiece, n - 1 - i0);
+                var v = new Vector3[(m + 1) * row]; var nrm = new Vector3[v.Length]; var col = new Color32[v.Length];
+                var uv = new Vector2[v.Length]; var flow = new Vector2[v.Length]; var t = new int[m * across * 6];
+                for (int k = 0; k <= m; k++)
+                {
+                    int i = i0 + k, a = Mathf.Max(0, i - 1), b = Mathf.Min(n - 1, i + 1);
+                    float x = r.xz[2 * i], z = r.xz[2 * i + 1], hw = r.w[i] * 0.5f + BankM;
+                    var way = new Vector2(r.xz[2 * b] - r.xz[2 * a], r.xz[2 * b + 1] - r.xz[2 * a + 1]).normalized;
+                    if (k > 0) along += Mathf.Sqrt((x - r.xz[2 * i - 2]) * (x - r.xz[2 * i - 2]) + (z - r.xz[2 * i - 1]) * (z - r.xz[2 * i - 1]));
+                    for (int c = 0; c < row; c++)
+                    {
+                        float u = -1f + 2f * c / across;
+                        int q = k * row + c;
+                        v[q] = new Vector3(x - way.y * (u * hw), r.y[i], z + way.x * (u * hw));
+                        nrm[q] = Vector3.up;
+                        float depth = Mathf.Lerp(-0.3f, 1.6f, 1f - u * u) * Mathf.Clamp(r.w[i] / 18f, 0.6f, 1.6f);
+                        col[q] = new Color32(WaterBodies.Depth(depth), 0, (byte)Mathf.RoundToInt(Mathf.Clamp01(r.white[i] * Mathf.Lerp(0.55f, 1f, 1f - Mathf.Abs(u))) * 255f), 255);
+                        uv[q] = new Vector2(u * hw / WaterBodies.RapidUvM, along / WaterBodies.RapidUvM);
+                        flow[q] = way * r.speed[i];
+                        if (k == m || c == across) continue;
+                        int j = (k * across + c) * 6;
+                        t[j] = q; t[j + 1] = q + row + 1; t[j + 2] = q + row; t[j + 3] = q; t[j + 4] = q + 1; t[j + 5] = q + row + 1;
+                    }
+                }
+                var mesh = new Mesh { name = "RiverDrawn" + drawn.Count, vertices = v, normals = nrm, colors32 = col, uv = uv, triangles = t };
+                mesh.SetUVs(1, flow);
+                mesh.UploadMeshData(true);
+                var go = new GameObject(mesh.name) { layer = like.gameObject.layer };
+                go.transform.SetParent(root, false);
+                go.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var mr = go.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = like.sharedMaterial;
+                mr.shadowCastingMode = like.shadowCastingMode; mr.receiveShadows = like.receiveShadows;
+                mr.lightProbeUsage = like.lightProbeUsage; mr.reflectionProbeUsage = like.reflectionProbeUsage;
+                mr.renderingLayerMask = like.renderingLayerMask;
+                drawn.Add(mr); verts += v.Length;
+                WaterLook.QueueIfHD(mr);
+            }
+            Debug.Log($"[StageWater] {scene}: the river drawn in full precision for the rapids: {drawn.Count} pieces, {verts} corners, {along / 1000f:0.0} km, for the scene's {built.Count}; {clock.Elapsed.TotalMilliseconds:0} ms");
         }
 
         static WaterSurface Piece(string name, Transform root)
@@ -90,7 +182,7 @@ namespace PSXRacing
             if (cols < 1 || rows < 1 || (long)cols * rows > 4000000) return false;
             var mask = new byte[(cols * rows + 7) >> 3];
             // a line through the middle of each row, in and out of the outline (its islands turn it over again)
-            var xs = new System.Collections.Generic.List<float>();
+            var xs = new List<float>();
             for (int r = 0; r < rows; r++)
             {
                 float z = z0 + (r + 0.5f) * LakeCellM;

@@ -76,7 +76,12 @@ namespace PSXRacing
         /// <summary>LAB "rapids" (water3-1221): white water that shows from the chase camera - bars of rock the river breaks
         /// over, in the river's own metres (PSXWaterHD.cginc HDRapids) - on the Rocky Broad, and with "cityflow" on
         /// Charlotte's creeks. OLD: river 2's faint lines. PSX_WATER_RAPIDS=0 / =1.</summary>
-        public static bool Rapids = EnvBool("PSX_WATER_RAPIDS", RapidsDefault);
+        public static bool Rapids
+        {
+            get => rapids;
+            set { if (rapids == value) return; rapids = value; if (On && waterHere) StageWater.DrawRiver(value); }   // (a stage's river is drawn in full precision for it)
+        }
+        static bool rapids = EnvBool("PSX_WATER_RAPIDS", RapidsDefault);
         public const bool RapidsDefault = false;
         static readonly int River2Id = Shader.PropertyToID("_PSXWaterRiver2");
 
@@ -147,6 +152,7 @@ namespace PSXRacing
                 if (SeaOn || !seaHere) foreach (var m in scanBuf) QueueMaterial(m);
                 scanBuf.Clear();
                 if (waterHere && (SeaOn || !seaHere)) Warm();
+                if (waterHere && rapids) StageWater.DrawRiver(true);
             }
             return waterHere && (SeaOn || !seaHere);
         }
