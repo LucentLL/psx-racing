@@ -33,6 +33,8 @@ or yield junctions. 16 tiles with nothing new beside them, old map against new, 
 ground and collider mesh is identical in all 16. What is NOT the same there: street furniture and lamp halos in 9 tiles (one of them far outside the ring),
 tree cards in 8, a sign and one road's asphalt sheet (old for new) in 1, undergrowth in 1. Cause not found; likely the dressing that is spaced and chosen along a
 whole road from its far end (a road now cut upstream starts anew). The city-wide skyline mesh differs too.
+The load and the 16 tiles ran on the code as of 18:48. The one later C# change (2ba6d32c: `JunctionMeasures.OntoPieces`, one cut road, e9713, University City
+Boulevard) is type-checked but has never been run; on a map without section BASE it does nothing (read, not run).
 **Not done:** no picture, no drive, no census or line gate on the new streets, no frame rate, no clean load time.
 
 **The price** is in `SP\fleet56\sidestreets\DONE.md` and the final report: about +1.45 to 1.65 GB of baked tiles (estimate), 5,064 of 39,140 tiles change.
