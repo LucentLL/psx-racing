@@ -11,7 +11,9 @@ namespace PSXRacing.EditorTools
     /// Sizes: a 4K screen, the owner's own window, a small 16:9 one and a phone (PSX_PARTS_SIZES picks some by name).
     /// PSX_PARTS_ONLY: shoot only the labels that contain one of these words (comma between).
     /// PSX_SHOT_DIR: where to; else Screenshots/partsshop.
-    /// Batch: -executeMethod PSXRacing.EditorTools.PartsShopPreview.Capture
+    /// PSX_PARTS_BUDGET: minutes of shooting at most (the rest is named in the log).
+    /// Batch: -executeMethod PSXRacing.EditorTools.PartsShopPreview.Capture   (with -quit)
+    ///        ... PartsShopPreview.CaptureThenPlay   (no -quit): the pictures, then PartsShopPlayCheck, in one start
     /// </summary>
     public static class PartsShopPreview
     {
@@ -26,15 +28,29 @@ namespace PSXRacing.EditorTools
         static string outDir;
         static (string name, int w, int h)[] sizes;
         static string[] only;
+        static System.DateTime until = System.DateTime.MaxValue;
+        /// <summary>A 4K screen has the 1080p one's shape, so the same layout: a few pages at 4K are enough.</summary>
+        static readonly string[] In4K = { "1_shop_stock", "1_shop_build", "2_group_suspension_build", "3_brakes_next", "3_turbo_kit_next", "3_engine_fitted_revert",
+            "4_repairs_faults", "5_tuning_locked_tiresbrakes", "5_tuning_full_springs", "5_tuning_full_gearing", "5_tuning_full_alignment" };
+
+        public static void CaptureThenPlay()
+        {
+            try { Capture(); }
+            catch (System.Exception e) { Debug.LogError("[PartsShop] pictures stopped: " + e); }
+            MenuKit.ScreenSizeOverride = Vector2.zero;
+            PartsShopPlayCheck.Run();
+        }
 
         static void Shot(string label, string tab, OwnedCar car, SetupPage? page = null, params (string, object)[] fields)
         {
             if (only.Length > 0 && !System.Array.Exists(only, o => label.Contains(o))) return;
+            if (System.DateTime.Now > until) { Debug.Log("[PartsShop] OUT OF TIME, not shot: " + label); return; }
             PartShop.ForgetPictures();   // a new empty scene unloads what the last one drew
+            var at = System.Array.FindAll(sizes, z => z.w != 3840 || z.h != 2160 || sizes.Length == 1 || System.Array.IndexOf(In4K, label) >= 0);
             LifeSimManager.Save();
             var all = new List<(string, object)>(fields) { ("garageCarId", car.id) };
             LifeHomePreview.Shoot(outDir, label, tab, mustFit: tab != "carmenu" && tab != "service", setupPage: page, garageCar: car.id,
-                                  sizes: sizes, fields: all.ToArray());
+                                  sizes: at, fields: all.ToArray());
         }
 
         static void Part(string label, OwnedCar car, string key, int stage = 0, int how = -1, bool armed = false)
@@ -58,6 +74,7 @@ namespace PSXRacing.EditorTools
             var ws = Words("PSX_PARTS_SIZES");
             sizes = ws.Length == 0 ? AllSizes : System.Array.FindAll(AllSizes, z => System.Array.Exists(ws, w => z.name.StartsWith(w)));
             LifeHomePreview.clipCount = 0;
+            until = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_PARTS_BUDGET"), out int min) ? System.DateTime.Now.AddMinutes(min) : System.DateTime.MaxValue;
 
             LifeSimManager.DeleteSave();
             LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex);
