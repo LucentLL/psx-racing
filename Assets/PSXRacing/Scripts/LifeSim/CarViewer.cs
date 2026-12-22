@@ -170,11 +170,13 @@ namespace PSXRacing.LifeSim
             {
                 "charger_70", "civic_eg", "coupe_03", "crown_victoria", "fastback_96", "fixed_roof_99",
                 "flatsix_coupe", "flatsix_coupe_87", "fullsize_police", "fullsize_taxi", "fullsize_trooper", "gt_hardtop_73",
-                "gtr_89", "gtr_99", "hatch_76", "hatch_83_popup", "liftback_95", "midship_coupe",
+                "gtr_89", "gtr_99", "hatch_76", "hatch_83_popup", "liftback_95",
                 "pony_fastback_69", "rally_coupe_98", "roadster_99", "roadster_na_popup",
-                "rx7_fd_93", "rx7_fd_99", "rx7_fd_nowing", "sedan_98", "viper_gts",
-                // cars-1116: the owner's five new shells (S13 painted, A70 modelled on the body, Z30, F-body, FC painted)
-                "coupe_88", "gt_liftback_88", "lux_coupe_97", "pony_coupe_67", "rotary_coupe_87",
+                "viper_gts",
+                // cars-1116: the owner's new shells (F-body, FC painted)
+                "pony_coupe_67", "rotary_coupe_87",
+                // cars2-1222: the new deliveries of the S13, A70, Z30, NSX shape, sedan 98 and the three FDs have bare
+                // walls (rendered wheels off, all four sides), so they are off this list and get the drawn disc.
                 // cars-1127: the owner's 1996 pony coupe (rotor + caliper modelled on the body)
                 "pony_coupe_96",
             };
