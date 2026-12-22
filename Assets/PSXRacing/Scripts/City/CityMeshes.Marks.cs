@@ -1160,13 +1160,13 @@ namespace PSXRacing.City
         // ================================================================
         // MUTCD 3B.03 (Figure 3B-7): a two-way left-turn lane carries, between its solid + broken yellow
         // pairs, opposing left-turn lane-use arrows - one for each direction, back to back - at or just
-        // past its start and repeated along it. Laid (PSX_CITY_LINEFIX) on every marked two-way edge whose
+        // past its start and repeated along it. Laid (PSX_CITY_ROADLINES) on every marked two-way edge whose
         // centre is a TWLTL: a pair at the middle of a drawn piece of 24 m or more, every TwltlArrowStepM on
         // a long one, where the centre lane runs at full width (Group's own rule: no taper, relay or shift).
         public const float TwltlArrowStepM = 80f, TwltlArrowMinM = 24f, TwltlArrowGapM = 2.4f;
         static void TwltlArrows(CityMap map, Trims t)
         {
-            if (!LineModel.LineFixOn) return;
+            if (!LineModel.RoadLinesOn) return;
             foreach (var e in map.edges)
             {
                 if (e.a == e.b || e.oneway || e.link || !e.hasLset || (e.lsFlags & 1) == 0 || e.lsCentre != 2 || CityTier.Of(e) > 2) continue;

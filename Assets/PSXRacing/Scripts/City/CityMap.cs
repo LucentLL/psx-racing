@@ -1073,7 +1073,7 @@ namespace PSXRacing.City
                     Close("LSET");
                     if (bad > 0) Debug.LogWarning($"[City] LSET: {bad} rows do not fit their profile's lanes - drawn with the profile's own split");
                 }
-                // the road-lines round (PSX_CITY_LINEFIX): the ways whose tags carry seven lanes take the
+                // the road-lines round (PSX_CITY_ROADLINES): the ways whose tags carry seven lanes take the
                 // seven-lane profile and their own line set (LineModel.LaneFit.cs) before the line model starts
                 LineModel.ApplyLaneFit(map);
                 // round D (12-08, PSX_CITY_JOINTFIX): a one-way chain's short lane-count dips and bumps taken out
