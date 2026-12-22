@@ -880,12 +880,12 @@ Shader "PSX/CabinGlass"
                     {
                         float along = dot(q, _Wind.xy), ac = dot(q, float2(_Wind.y, -_Wind.x));
                         float bend = 0.012 * sin(along * 11.0 + s1.a * 6.0) + 0.003 * sin(along * 43.0 + ac * 23.0);
-                        float2 sc = 1.0 / (CSG_TILE * float2(3.2, 0.60));
+                        float2 sc = 1.0 / (CSG_TILE * float2(2.6, 1.0));
                         float2 wx = float2(dot(qdx, _Wind.xy), dot(qdx, float2(_Wind.y, -_Wind.x))), wy = float2(dot(qdy, _Wind.xy), dot(qdy, float2(_Wind.y, -_Wind.x)));
-                        float4 s2 = tex2Dgrad(_PSXCarSnowTex, float2(along * sc.x - frac(_CabinBlow * 0.55), (ac + bend) * sc.y), wx * sc, wy * sc);
-                        float sd = wind * smoothstep(0.45, 0.85, s2.a) * _CabinSnow.x * (screenP ? 1.0 : 0.6);
+                        float4 s2 = tex2Dgrad(_PSXCarSnowTex, float2(along * sc.x - frac(_CabinBlow * 0.55), (ac + bend + along * 0.21) * sc.y), wx * sc, wy * sc);
+                        float sd = wind * smoothstep(0.30, 0.80, s2.a * 0.6 + s1.a * 0.4) * _CabinSnow.x * (screenP ? 1.0 : 0.6);
                         float T = lerp(1.02, 0.25, sd);
-                        st = max(smoothstep(T, T + 0.30, s2.r) * 0.60, sd * (1.0 - smoothstep(0.10, 0.80, s2.b)) * 0.14);
+                        st = smoothstep(T, T + 0.30, s2.r) * 0.50;   // (no powder here: before the eye it read as smoke)
                     }
                     float snA = (1.0 - (1.0 - film) * (1.0 - fl) * (1.0 - st)) * rainK;
                     // seen against the light: what comes through a flake is the sky's, thinner where the snow is deep
