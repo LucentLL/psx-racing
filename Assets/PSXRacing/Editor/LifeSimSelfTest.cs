@@ -230,6 +230,7 @@ namespace PSXRacing.EditorTools
             // them should inherit what that leaves behind.
             HomeMenu.On = homeMenuWas;
             RunLeaksR0bTests();
+            RunBenchTests();   // HIDDEN-1222: the bench never tells whether a check passed: LifeSimSelfTest.Bench.cs
 
             Line(failures == 0 ? "SELF-TEST OK" : "SELF-TEST FAILED (" + failures + ")");
             Debug.Log(log.ToString());

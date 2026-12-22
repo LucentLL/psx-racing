@@ -409,6 +409,7 @@ namespace PSXRacing.LifeSim
             {
                 Viewer.Show(spec);
                 Viewer.Dress(Viewings.Find(S, l)?.car);   // a car looked over: as the visit holds it
+                if (!lotIsPaper) Viewer.DealerPlate(CarWhere.DealerName);
                 def = Viewer.Shown;
                 if (def != null)
                 {

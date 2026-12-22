@@ -173,7 +173,7 @@ namespace PSXRacing.LifeSim
         /// <summary>A row's stage: its own, or (a row from before v26, or one an
         /// older path rolled) its legacy severity read as 1 -> 2, 2 -> 3.</summary>
         public static float StageOf(CarFault f) =>
-            f == null ? 0f : f.stage > 0f ? f.stage : f.severity >= 1.5f ? 3f : 2f;
+            f == null ? 0f : f.stage > 0f ? f.stage : f.botched ? 0f : f.severity >= 1.5f ? 3f : 2f;   // HIDDEN-1222: what could be seen of a repair of his own was put right
 
         /// <summary>
         /// Fold every damage file of this career's key into <paramref name="s"/>,
@@ -225,6 +225,7 @@ namespace PSXRacing.LifeSim
         static bool SameRow(CarFault f, RowRec r)
         {
             if (f == null || f.id != r.id) return false;
+            if (f.botched && f.hidden) return false;   // HIDDEN-1222: a new hit is a new row, known like any; the old one stays hidden behind it
             if (r.id == DamageModel.LampId) return f.zone1 == r.zone && f.hitSide == r.side;
             // R1a part 2 (PSX_FAULT_CRUSH): one nose (tail) panel row whichever side
             // took it - a harder hit raises its stage; a door per side

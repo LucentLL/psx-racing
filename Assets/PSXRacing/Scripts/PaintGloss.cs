@@ -35,7 +35,7 @@ namespace PSXRacing
             float g = Mathf.InverseLerp(25f, 90f, car.paint);
             if (car.faults != null)
                 foreach (var f in car.faults)
-                    if (f != null && System.Array.IndexOf(PaintFaults, f.id) >= 0) g *= 0.6f;
+                    if (f != null && !(f.botched && f.hidden) && System.Array.IndexOf(PaintFaults, f.id) >= 0) g *= 0.6f;   // HIDDEN-1222: his own repair that did not hold does not show in the paint
             g *= 1f - 0.85f * Mathf.Clamp01(car.dirt);
             return Mathf.Clamp01(g);
         }

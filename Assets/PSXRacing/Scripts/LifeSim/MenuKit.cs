@@ -106,9 +106,25 @@ namespace PSXRacing.LifeSim
                 // tool exists to inspect.
                 if (ScreenSizeOverride.y <= 0f && Application.isMobilePlatform)
                     return DesignHeightHandheld;
-                return ScreenAspect >= 1.85f ? DesignHeightHandheld : DesignHeightDesktop;
+                if (!DesktopColumn) return ScreenAspect >= 1.85f ? DesignHeightHandheld : DesignHeightDesktop;
+                // MENUS-1222: the owner's window is 3840 x 2054 (a 16:9 monitor less its title bar and the task
+                // bar: 1.87:1), so his PC game ran the PHONE's column: type 29 per cent bigger, a fifth less room
+                // on every page, and pages cut in two that a desktop shows whole. A PC is a monitor whatever its
+                // window's shape; only a browser (or the preview tools) still has to guess from the shape, and
+                // phones start at 2:1.
+                if (ScreenSizeOverride.y <= 0f && IsPcPlayer) return DesignHeightDesktop;
+                return ScreenAspect >= PhoneAspect ? DesignHeightHandheld : DesignHeightDesktop;
             }
         }
+
+        /// <summary>LAB row "deskmenus" (PSX_DESKMENUS=0 = as before: any window wider than 1.85:1 is a phone).</summary>
+        public static bool DesktopColumn = System.Environment.GetEnvironmentVariable("PSX_DESKMENUS") != "0";
+        /// <summary>The narrowest screen taken for a phone's when nothing better is known (a 16:9 monitor's
+        /// window with a title bar and a task bar is 1.87, phones held sideways are 2.0 and up).</summary>
+        public const float PhoneAspect = 1.95f;
+        static bool IsPcPlayer =>
+            Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.OSXPlayer ||
+            Application.platform == RuntimePlatform.LinuxPlayer;
 
         /// <summary>
         /// Editor-preview override: pretend the screen is this size. Zero means

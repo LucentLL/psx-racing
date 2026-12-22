@@ -1394,11 +1394,18 @@ namespace PSXRacing
                 look = "At home: MY CARS, INVENTORY, COMPUTER (city map, web pages) and PHONE. OLD: STORED WHEELS and NEWS tabs.",
                 env = new[] { "PSX_HOMEMENU" }, members = new[] { "LifeSim.HomeMenu.On" },
             });
+            // MENUS-1222: his window (3840 x 2054) was laid out as a phone; read whenever a page is built, so live
+            Register(new LabRow
+            {
+                id = "deskmenus", group = LabGroup.Tapes, name = "MENUS: PC SIZE IN A WINDOW", when = LabWhen.Now,
+                look = "On a PC every menu uses the PC layout, also in a window a little wider than 16:9: more on a page, fewer pages. OLD: such a window got the phone's big type.",
+                env = new[] { "PSX_DESKMENUS" }, members = new[] { "LifeSim.MenuKit.DesktopColumn" },
+            });
             // INSPECT-1220 (owner 12-20, slides 7-10): one inspection screen, skill rolls shown openly; live (read at every page build)
             Register(new LabRow
             {
                 id = "inspectbench", group = LabGroup.Tapes, name = "INSPECT: ONE SCREEN + ODDS", when = LabWhen.Now,
-                look = "INSPECT a car: the car stays on screen with the 8 systems beside it; a part shows skill, chance, time and risk, then the roll. OLD: two pages and a pager.",
+                look = "INSPECT a car: the car stays on screen with the 8 systems beside it; a part shows skill, chance, time and risk; after a look: the time it took and what you make of it. OLD: two pages and a pager.",
                 env = new[] { "PSX_INSPECT_BENCH" }, members = new[] { "LifeSim.Workbench.On" },
             });
             // THE DEALER'S SITE WITH PICTURES (owner, 2026-12-14; round MENUS-1214 part B).

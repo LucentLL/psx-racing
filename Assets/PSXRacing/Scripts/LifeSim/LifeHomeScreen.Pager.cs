@@ -205,6 +205,7 @@ namespace PSXRacing.LifeSim
         /// <summary>ALL MY CARS: the way back to the stage, then the list (every car a row; it turns in screens).</summary>
         void BuildGarageList(ref float y)
         {
+            if (HomeMenu.On && S.cars.Count > 0) { BuildGarageCards(); return; }   // MENUS-1222: LifeHomeScreen.EatPage.cs
             MenuKit.Button(body, "<  MY CARS", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, 240f), y), new Vector2(240f, 44f),
                 () => { garageList = false; Rebuild(); }, 17, GoBg).gameObject.name = "Btn_GARAGE_STAGE";
             y -= 54f;
