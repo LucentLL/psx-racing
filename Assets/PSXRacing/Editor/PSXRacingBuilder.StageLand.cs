@@ -631,6 +631,8 @@ namespace PSXRacing.EditorTools
                     if (hi - lo > 2.2f) { steep++; continue; }   // a lawn on a 36-degree bank is not a lawn
                     lawn[idx] = (byte)(beach[idx] != 0 ? 2 : 1);
                 }
+            // (bldgmtn) TOWN 3: no scraps of lawn (the yards' rings left 3 to 20 cells of flat green in the leaves), none over a forecourt
+            bool t3lawn = Town3On; int scraps = t3lawn ? T3LawnPatches(lawn, 56) : 0, edges = 0;
             // the cells, the staircase's outer corners cut on the diagonal (a lawn's edge is not a 3 m staircase)
             bool Lawn(int c2, int r2) => c2 >= 0 && r2 >= 0 && c2 < worldKeepCols && r2 < worldKeepRows && lawn[r2 * worldKeepCols + c2] != 0;
             for (int r = 0; r < worldKeepRows; r++)
@@ -651,6 +653,22 @@ namespace PSXRacing.EditorTools
                     Vector2 ua = new Vector2(x0 / 4f, z0 / 4f), ub = new Vector2(x0 / 4f, z1 / 4f), uc = new Vector2(x1 / 4f, z1 / 4f), ud = new Vector2(x1 / 4f, z0 / 4f);
                     bool nN = !Lawn(c, r + 1), nS = !Lawn(c, r - 1), nE = !Lawn(c + 1, r), nW = !Lawn(c - 1, r);
                     int open = (nN ? 1 : 0) + (nS ? 1 : 0) + (nE ? 1 : 0) + (nW ? 1 : 0);
+                    if (t3lawn && !isSand && open > 0 && open < 4)
+                    {
+                        // an uneven edge past the straight cut of every open side (a diagonal corner has one, along its cut)
+                        bool dg = open == 2 && ((nN && nE) || (nN && nW) || (nS && nE) || (nS && nW));
+                        Vector3 sw = new Vector3(x0, 0, z0), se = new Vector3(x1, 0, z0), ne = new Vector3(x1, 0, z1), nw = new Vector3(x0, 0, z1); const float d7 = 0.70711f;
+                        if (dg) { if (nN && nE) T3LawnEdge(buf, k, se, nw, new Vector3(d7, 0, d7), false, false); else if (nN && nW) T3LawnEdge(buf, k, sw, ne, new Vector3(-d7, 0, d7), false, false); else if (nS && nE) T3LawnEdge(buf, k, sw, ne, new Vector3(d7, 0, -d7), false, false); else T3LawnEdge(buf, k, se, nw, new Vector3(-d7, 0, -d7), false, false); }
+                        else
+                        {
+                            bool Go(int c2, int r2, int oc, int or) => Lawn(c2, r2) && !Lawn(c2 + oc, r2 + or);   // the edge runs on in the next cell
+                            if (nN) T3LawnEdge(buf, k, nw, ne, Vector3.forward, !Go(c - 1, r, 0, 1), !Go(c + 1, r, 0, 1));
+                            if (nS) T3LawnEdge(buf, k, sw, se, Vector3.back, !Go(c - 1, r, 0, -1), !Go(c + 1, r, 0, -1));
+                            if (nE) T3LawnEdge(buf, k, se, ne, Vector3.right, !Go(c, r - 1, 1, 0), !Go(c, r + 1, 1, 0));
+                            if (nW) T3LawnEdge(buf, k, sw, nw, Vector3.left, !Go(c, r - 1, -1, 0), !Go(c, r + 1, -1, 0));
+                        }
+                        edges++;
+                    }
                     bool diag = open == 2 && ((nN && nE) || (nN && nW) || (nS && nE) || (nS && nW));
                     if (LawnFine && !diag)
                     {
@@ -688,7 +706,7 @@ namespace PSXRacing.EditorTools
             int n = 0;
             foreach (var kv in bufs) { TownEmit(kv.Value, "Lawn_" + n, parent); n++; }
             Log($"Stage world lawns: {grass * WorldKeepCell * WorldKeepCell / 1e4f:0.00} ha of mown grass and {sand * WorldKeepCell * WorldKeepCell / 1e4f:0.00} ha of beach sand " +
-                $"on the open ground ({n} tiles); {steep} cells too steep for a lawn left to the ground.");
+                $"on the open ground ({n} tiles); {steep} cells too steep for a lawn left to the ground" + (t3lawn ? $"; TOWN 3: {scraps} cells of scraps left out, {edges} uneven edges." : "."));
         }
 
         /// <summary>Within the given margin of a world street's edge (another stage's frame: Main Street).</summary>

@@ -94,6 +94,14 @@ namespace PSXRacing.EditorTools
             public string trim, shutter, wall, awning;
             public float bay;
             public bool pitched;
+            // (bldgmtn, TOWN 3) a side or back wall: windows of mixed sizes laid out by the wall's own number (seed), what its features cut into
+            // it (extra: storey, opening) and stand before (avoid: a stretch, its storeys as bits), a floor band, boards at eave and foot;
+            // v0: the height its wall art counts from (the kit's fronts count theirs from their floor)
+            public bool mixed, band, frieze;
+            public int seed;
+            public float v0;
+            public List<(int, Town2Hole)> extra;
+            public List<(Vector2, int)> avoid;
         }
 
         static Town2Style Town2StyleFor(int h, string kind, string zone, string role, bool shop, int floors, float area, string wall)
@@ -270,7 +278,7 @@ namespace PSXRacing.EditorTools
             {
                 if (s1 - s0 < 0.005f || y1 - y0 < 0.005f) return;
                 buf.Quad(W, P(s0, y0), P(s0, y1), P(s1, y1), P(s1, y0),
-                         new Vector2(s0 / tile, y0 / tile), new Vector2(s0 / tile, y1 / tile), new Vector2(s1 / tile, y1 / tile), new Vector2(s1 / tile, y0 / tile));
+                         new Vector2(s0 / tile, (y0 - st.v0) / tile), new Vector2(s0 / tile, (y1 - st.v0) / tile), new Vector2(s1 / tile, (y1 - st.v0) / tile), new Vector2(s1 / tile, (y0 - st.v0) / tile));
             }
             for (int f = 0; f < floors; f++)
             {
@@ -292,6 +300,7 @@ namespace PSXRacing.EditorTools
                         holes.Add(new Town2Hole { s0 = 0.9f + half, s1 = len - 0.5f, y0 = y0 + 0.02f, y1 = hy, depth = 0.22f, kind = 's', cell = (st.shopV + 3) % 6, casing = false });
                     }
                 }
+                else if (st.mixed) Town3MixHoles(holes, st, len, f, y0, y1);
                 else
                 {
                     float ww = st.type == 3 ? (mkWalls ? 1.0f : 1.15f) : st.type == 2 ? (mkWalls ? 1.5f : 1.2f) : 0.95f;   // (the kit's sashes are 0.67 wide to high)
@@ -354,10 +363,10 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 // a band between storeys (the floor line), on a two-storey wall
-                if (f > 0) TrimBox(buf, T, P(0f, y0 - 0.09f), P(len, y0 - 0.09f), outN, 0.18f, 0.03f);
+                if (f > 0 && (!st.mixed || st.band)) TrimBox(buf, T, P(0f, y0 - 0.09f), P(len, y0 - 0.09f), outN, 0.18f, 0.03f);
             }
             // the frieze under the eave and the water table at the floor
-            if (top - floorY > 1.2f)
+            if (top - floorY > 1.2f && (!st.mixed || st.frieze))
             {
                 TrimBox(buf, T, P(0f, top - 0.26f), P(len, top - 0.26f), outN, 0.26f, 0.035f);
                 TrimBox(buf, T, P(0f, floorY), P(len, floorY), outN, 0.16f, 0.03f);

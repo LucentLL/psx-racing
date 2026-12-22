@@ -213,12 +213,14 @@ namespace PSXRacing.EditorTools
             Vector3 sAx = alongX ? ax : az, dAx = alongX ? az : ax;
             float s0 = alongX ? x0 : z0, s1 = alongX ? x1 : z1, d0 = alongX ? z0 : x0, d1 = alongX ? z1 : x1;
             float F = s1 - s0;
-            if (F < 15f) return false;
+            // (the kit) from two 6 m fronts on: as one building they stood under one roof, one blank gable over two shops
+            if (F < (MtnKitOn ? 11.4f : 15f)) return false;
             int h = Hash(b.xz[0], b.xz[1]);
             float target = 6.5f + (h % 5) * 0.9f;   // 6.5 - 10.1 m a shop
             int n = Mathf.Clamp(Mathf.RoundToInt(F / target), 2, 9);
             // (the kit) a bay a shopfront wide: 6, 8 or 10 m of the kit's fronts, the row's own length shared among them
             var kitRow = MtnKitOn ? MkFit(F, h, MkTwo, out _) : null; if (kitRow != null && kitRow.Count < 2) kitRow = null;
+            if (kitRow == null && F < 15f) return false;
             if (kitRow != null) n = kitRow.Count;
             var wts = new float[n]; float sum = 0f;
             for (int k = 0; k < n; k++) { int hk = Hash(k * 3.1f + 0.5f, (h % 1000) + 0.25f); wts[k] = kitRow != null ? kitRow[k].w : 0.78f + 0.44f * ((hk / 7) % 97) / 96f; sum += wts[k]; }
@@ -334,7 +336,7 @@ namespace PSXRacing.EditorTools
                                   float eave, float pitchDeg, string roofMat, string gableWall, string trimKey, int winCell,
                                   Town3Bay bay, int h, bool shop, bool chimneyOk, Vector3 toRoad, bool house = false, float footY = 0f, Vector3 kitOut = default, bool kitWhole = false)
         {
-            const float ov = 0.4f;
+            float ov = kitWhole ? 0.25f : 0.4f;   // (behind the kit's gable front, whose own eaves stand 0)
             Vector3 Pt(float u, float w, float y) => cen + ax * u + az * w + Vector3.up * y;
             float zm = (z0 + z1) * 0.5f, half = (z1 - z0) * 0.5f;
             float rise = Mathf.Tan(pitchDeg * Mathf.Deg2Rad) * half, ridge = eave + rise;
@@ -510,7 +512,7 @@ namespace PSXRacing.EditorTools
                 if (kitOut != Vector3.zero && Vector3.Dot(outN, kitOut) > 0.98f) continue;   // the kit's fronts have their own cornice
                 Vector3 mid = new Vector3((a.x + c.x) * 0.5f, parapetTop + 0.05f, (a.z + c.z) * 0.5f);
                 buf.Box("concrete", mid, d, Vector3.up, outN, L * 0.5f + 0.1f, 0.06f, 0.16f, 0.5f);
-                TrimBox(buf, trimKey, new Vector3(a.x, parapetTop - 0.36f, a.z), new Vector3(c.x, parapetTop - 0.36f, c.z), outN, 0.3f, 0.1f);
+                if (trimKey != null) TrimBox(buf, trimKey, new Vector3(a.x, parapetTop - 0.36f, a.z), new Vector3(c.x, parapetTop - 0.36f, c.z), outN, 0.3f, 0.1f);
             }
         }
 
@@ -539,7 +541,7 @@ namespace PSXRacing.EditorTools
                 // a porch that high stands on a fieldstone wall
                 if (top - Mathf.Min(b0, b1) > T3SkirtV + 0.35f)
                 {
-                    string sk = mkWalls ? "mkm:Stone" : "stone"; float su = mkWalls ? 1f : 0.5f;
+                    const string sk = "stone"; const float su = 0.5f;
                     buf.Quad(sk, new Vector3(s0.x, b0, s0.z), new Vector3(s0.x, top, s0.z), new Vector3(s1.x, top, s1.z), new Vector3(s1.x, b1, s1.z),
                              new Vector2(0, b0 * su), new Vector2(0, top * su), new Vector2(L * su, top * su), new Vector2(L * su, b1 * su));
                     return;

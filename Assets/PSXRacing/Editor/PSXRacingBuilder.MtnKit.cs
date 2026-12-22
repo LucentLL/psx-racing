@@ -7,8 +7,8 @@ using UnityEngine;
 namespace PSXRacing.EditorTools
 {
     /// <summary>
-    /// THE OWNER'S MOUNTAIN BUILDING KIT IN THE TOWNS (bldgmtn, 2026-12-21 evening; Codex's delivery of that morning, made for these
-    /// footprints: Carolina_Fidelity_R2.zip, Models/Mountain). Part of TOWN 3 (PSX_STAGETOWN3); PSX_TOWNKIT=0 leaves the kit out.
+    /// THE OWNER'S MOUNTAIN BUILDING KIT IN THE TOWNS (bldgmtn, 2026-12-21 evening; Codex's delivery of that day, made for these
+    /// footprints: Carolina_Fidelity_R3.zip, Models/Mountain). Part of TOWN 3 (PSX_STAGETOWN3); PSX_TOWNKIT=0 leaves the kit out.
     /// tools/mtn-kit.ps1 stages it (StoreGen/MtnKit geometry, Assets/StoreAssets/Gen/MtnKit textures, StoreGen/MtnKitHD the HD sets):
     /// the art is his and is never committed, so a checkout or a build without it makes TOWN 3's generated buildings.
     ///
@@ -109,7 +109,47 @@ namespace PSXRacing.EditorTools
                 }
                 m.sec[sec] = l;
             }
+            if (name.StartsWith("mtn_shopfront")) MkSplitFront(m);
             return m;
+        }
+
+        /// <summary>A shopfront's parts told apart: its awning ("Awning", with a colour of its own: it shares the roof's material), and what
+        /// it shows at the back - its rear wall, rear rakes and rear gable, 1.5 m behind the front, where the building's own walls and roof go
+        /// on - left out (a white rake across the middle of a roof, the picture run's fault 9).</summary>
+        static void MkSplitFront(MkModel m)
+        {
+            foreach (var l in m.sec.Values)
+            {
+                var o = new List<MkPrim>();
+                foreach (var pr in l)
+                {
+                    if (pr.mat == "COLLISION") { o.Add(pr); continue; }
+                    bool roof = pr.mat == "GreenRoof" || pr.mat == "RedRoof";
+                    var keep = new List<int>(); var awn = new List<int>();
+                    for (int t = 0; t + 2 < pr.idx.Length; t += 3)
+                    {
+                        float a = pr.p[pr.idx[t]].z, b = pr.p[pr.idx[t + 1]].z, c = pr.p[pr.idx[t + 2]].z;
+                        if (Mathf.Max(a, Mathf.Max(b, c)) < -1.49f) continue;
+                        var to = roof && Mathf.Max(a, Mathf.Max(b, c)) > 0.40f ? awn : keep;
+                        to.Add(pr.idx[t]); to.Add(pr.idx[t + 1]); to.Add(pr.idx[t + 2]);
+                    }
+                    if (keep.Count > 0) o.Add(MkPick(pr, keep, pr.mat));
+                    if (awn.Count > 0) o.Add(MkPick(pr, awn, "Awning"));
+                }
+                l.Clear(); l.AddRange(o);
+            }
+        }
+
+        /// <summary>Some of a part's triangles as a part of their own, with only the corners they use.</summary>
+        static MkPrim MkPick(MkPrim pr, List<int> idx, string mat)
+        {
+            var map = new Dictionary<int, int>(); var p = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var ix = new int[idx.Count];
+            for (int i = 0; i < idx.Count; i++)
+            {
+                if (!map.TryGetValue(idx[i], out int k)) { map[idx[i]] = k = p.Count; p.Add(pr.p[idx[i]]); n.Add(pr.n[idx[i]]); uv.Add(pr.uv[idx[i]]); }
+                ix[i] = k;
+            }
+            return new MkPrim { mat = mat, p = p.ToArray(), n = n.ToArray(), uv = uv.ToArray(), idx = ix };
         }
 
         // ------------------------------------------------------------ materials
@@ -146,7 +186,10 @@ namespace PSXRacing.EditorTools
                 bool win = r.tex == "mk_sash", face = r.tex.StartsWith("mk_stock") || r.tex == "mk_display" || r.tex == "mk_lampglass";
                 var mask = win ? AssetDatabase.LoadAssetAtPath<Texture2D>(MkGen + "mk_sash_night.png") : face ? AssetDatabase.LoadAssetAtPath<Texture2D>(MkGen + "mk_face_night.png") : null;
                 m.SetTexture("_NightMask", mask); m.SetFloat("_NightWin", mask != null ? 1f : 0f);
-                if (m.HasProperty("_NightFace")) m.SetFloat("_NightFace", face && mask != null ? 1f : 0f);
+                // (2: its own colours and nothing over them - PSX/Lit)
+                if (m.HasProperty("_NightFace")) m.SetFloat("_NightFace", face && mask != null ? 2f : 0f);
+                // a shop's own lights by day: its display stood in the recess's shade alone, near black at noon
+                if (m.HasProperty("_Emission")) m.SetFloat("_Emission", r.tex.StartsWith("mk_stock") || r.tex == "mk_display" ? 0.22f : 0f);
             }
             EditorUtility.SetDirty(m);
             return m;
@@ -215,10 +258,13 @@ namespace PSXRacing.EditorTools
         /// <summary>One front of a building's street wall: which kit front, its share of the wall, its stretch and its colours.</summary>
         class MkSlot
         {
-            public MkFront f; public float s0, w; public int h; public string wallT, roofT, trimT;
-            /// <summary>The two-storey gable front in the kit's logs instead of its lap boards (the video's log-sided shop; one gable in five).</summary>
-            public bool logs;
-            public string Wall => logs ? "Logs" : f.wall;
+            public MkFront f; public float s0, w; public int h; public string wallT, roofT, trimT, awnT;
+            /// <summary>The front in another of the kit's walls than its own (a gable in logs, the cornice front in lap boards or painted render:
+            /// ten brick fronts in one street read as one building).</summary>
+            public string wallM;
+            public string Wall => wallM ?? f.wall;
+            /// <summary>The floor it stands on (a long front steps with the street).</summary>
+            public float floorY;
         }
 
         /// <summary>
@@ -263,12 +309,20 @@ namespace PSXRacing.EditorTools
 
         static readonly MkFront[] MkOne = { MkLog }, MkTwo = { MkGable, MkBalcony, MkCornice }, MkFlat = { MkBalcony, MkCornice }, MkVillage = { MkGable, MkBalcony }, MkGables = { MkGable };
 
-        static MkSlot MkColours(MkFront f, int h, float s0, float w)
+        static readonly string[] MkCorniceW = { "Brick", "Clapboard@white", "Brick@umber", "Clapboard@sage", "Whitewash@cream", "Brick", "Clapboard@blue", "Clapboard@yellow" };
+        static readonly string[] MkBalconyW = { "Whitewash", "Clapboard@cream", "Whitewash@sage", "Clapboard@white", "Whitewash@cream", "Clapboard@grey", "Whitewash@blue" };
+
+        /// <summary>A front's walls, roof, paint and awning from its hash; <paramref name="vary"/> >= 0: its place in a row, so that two shops side
+        /// by side never wear the same.</summary>
+        static MkSlot MkColours(MkFront f, int h, float s0, float w, int vary = -1, int rowH = 0)
         {
-            var s = new MkSlot { f = f, s0 = s0, w = w, h = h, logs = f == MkGable && (h / 47) % 5 == 0 };
-            s.wallT = s.Wall == "Clapboard" ? MkLapT[(h / 17) % MkLapT.Length] : s.Wall == "Logs" ? new[] { null, "dark", "silver" }[(h / 17) % 3]
-                    : f.wall == "Brick" ? ((h / 17) % 2 == 0 ? null : "umber") : new[] { null, "cream", "sage", "blue" }[(h / 17) % 4];
+            var s = new MkSlot { f = f, s0 = s0, w = w, h = h };
+            int k = vary >= 0 ? rowH / 17 + vary * 3 : h / 17;
+            string pick = f == MkCornice ? MkCorniceW[k % MkCorniceW.Length] : f == MkBalcony ? MkBalconyW[k % MkBalconyW.Length]
+                        : f == MkGable ? (k % 9 == 8 ? "Logs" : "Clapboard@" + MkLapT[k % 9]) : "Logs" + new[] { "", "@dark", "@silver" }[k % 3];
+            int at = pick.IndexOf('@'); s.wallM = at < 0 ? pick : pick.Substring(0, at); s.wallT = at < 0 ? null : pick.Substring(at + 1);
             s.roofT = MkRoofT[(h / 23) % MkRoofT.Length];
+            s.awnT = MkRoofT[(h / 29) % MkRoofT.Length];
             s.trimT = MkFrontT[(h / 31) % MkFrontT.Length];
             return s;
         }
@@ -281,14 +335,17 @@ namespace PSXRacing.EditorTools
                 case "COLLISION": case "GlassCover": return null;
                 case "Clapboard": case "Logs": case "Brick": case "Whitewash": return "mk:" + (m == s.f.wall ? s.Wall : m) + (s.wallT != null ? "@" + s.wallT : "");
                 case "GreenRoof": case "RedRoof": return "mk:GreenRoof@" + s.roofT;
+                case "Awning": return "mk:GreenRoof@" + s.awnT;
+                case "Stone": return "stone";
                 case "Teal": case "Oxide": case "Graphite": return "mk:" + (s.trimT != null ? "Teal@" + s.trimT : m);
                 case "GreySeal": case "Charcoal": return "mk:Charcoal";
             }
             return "mk:" + m;
         }
 
-        /// <summary>The next shop's display pair: each of the kit's two sheets holds four shops (books, pottery, outfitters, antiques); a
-        /// front's own quads show one of the four, moved to another by whole quarters of the sheet.</summary>
+        /// <summary>The next shop's display pair: each of the kit's two sheets holds four shops (books, pottery, outfitters, antiques), each
+        /// 3.8 to 4.2 m of shop wide and half that high (R3: goods at their real size); a front's own quads show a window's worth of one of
+        /// the four, moved to another by whole quarters of the sheet.</summary>
         static Vector2 MkStock(string mat, Vector2 uv, int shift)
         {
             if (mat != "EMIT_display" && mat != "EMIT_display_R" || shift == 0) return uv;
@@ -302,18 +359,16 @@ namespace PSXRacing.EditorTools
         /// Stand the fronts of a street wall a-c (its outside toward <paramref name="outN"/>): each module's wall face 5 cm proud of the
         /// wall behind it, its board walk before it, its plinth in the ground (carried down in stone where the ground falls away).
         /// </summary>
-        static void MkStandFronts(TownBuf kb, TownBuf buf, List<Vector3> cv, List<int> ct, List<MkSlot> slots, Vector3 a, Vector3 dir, Vector3 outN, float floorY0, float dist, float st)
+        // back: how far a gabled front's own roof runs back over the building behind it (0: that building's roof takes over)
+        static void MkStandFronts(TownBuf kb, TownBuf buf, List<Vector3> cv, List<int> ct, List<MkSlot> slots, Vector3 a, Vector3 dir, Vector3 outN, float dist, float back)
         {
             int lod = MkLod(dist);
             foreach (var s in slots)
             {
                 var m = mkModels[s.f.model];
                 Vector3 at = a + dir * (s.s0 + s.w * 0.5f) + outN * (0.05f - 0.24f);
-                // a long front on a climbing street steps shop by shop with the street (0.55 m at most from the building's own floor)
-                float floorY = floorY0;
-                if (slots.Count > 1 && world.stage == StagePrefix && WorldOnStreet(st) && dist < 32f)
-                    floorY = Mathf.Clamp(stageWp[Town3StationNear(at, st)].y + 0.15f, floorY0 - 0.55f, floorY0 + 0.55f);
-                at.y = floorY;
+                float floorY = s.floorY; at.y = floorY;
+                if (back > 0f && s.f.gable) MkCrossRoof(buf, s, a + dir * (s.s0 + s.w * 0.5f), dir, outN, back);
                 var M = Matrix4x4.TRS(at, Quaternion.LookRotation(outN, Vector3.up), new Vector3(s.w / s.f.w, 1f, 1f));
                 int shift = (s.h / 41) % 4;
                 MkAdd(kb, m.S("LOD" + lod), M, k => MkSlotMat(s, k), (k, uv) => MkStock(k, uv, shift));
@@ -336,6 +391,41 @@ namespace PSXRacing.EditorTools
                 MkCount(s.f.model);
             }
             mkFronts++; mkBays += slots.Count;
+        }
+
+        /// <summary>The floor each front of a street wall stands on: a long front on a climbing street steps shop by shop with the street
+        /// (0.55 m at most from the building's own floor).</summary>
+        static void MkFloors(List<MkSlot> slots, Vector3 a, Vector3 dir, float floorY0, float dist, float st)
+        {
+            foreach (var s in slots)
+                s.floorY = slots.Count > 1 && world.stage == StagePrefix && WorldOnStreet(st) && dist < 32f
+                         ? Mathf.Clamp(stageWp[Town3StationNear(a + dir * (s.s0 + s.w * 0.5f), st)].y + 0.15f, floorY0 - 0.55f, floorY0 + 0.55f) : floorY0;
+        }
+
+        /// <summary>How far behind the street wall's line a front's own walls end, and its roof (the building's go on from there).</summary>
+        const float MkBackWall = 1.69f, MkBackRoof = 1.78f;
+
+        /// <summary>A quad whose face looks toward <paramref name="want"/> (a, b, c, d in either order round).</summary>
+        static void MkQuad(TownBuf buf, string k, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector2 ua, Vector2 ub, Vector2 uc, Vector2 ud, Vector3 want)
+        {
+            if (Vector3.Dot(Vector3.Cross(b - a, c - a), want) <= 0f) buf.Quad(k, a, b, c, d, ua, ub, uc, ud); else buf.QuadR(k, a, b, c, d, ua, ub, uc, ud);
+        }
+
+        /// <summary>A gabled front's roof carried back over the building behind it as a cross gable: two slopes from the front's own to
+        /// <paramref name="back"/> m behind the street wall, where the main roof has risen over them (or the back wall, on a flat roof).</summary>
+        static void MkCrossRoof(TownBuf buf, MkSlot s, Vector3 mid, Vector3 dir, Vector3 outN, float back)
+        {
+            float hw = s.w * 0.4967f, yE = s.floorY + s.f.eave - 0.045f, yR = s.floorY + s.f.eave + s.f.rise, L = back - MkBackRoof; if (L < 0.2f) return;
+            Vector3 P(float u, float t, float y) => new Vector3(mid.x + dir.x * u - outN.x * t, y, mid.z + dir.z * u - outN.z * t);
+            string k = "mkr:GreenRoof@" + s.roofT; float run = Mathf.Sqrt(hw * hw + (yR - yE) * (yR - yE)) / 2.5f, l = L / 2.5f;
+            foreach (float sd in new[] { -1f, 1f })
+                MkQuad(buf, k, P(sd * hw, MkBackRoof, yE), P(0f, MkBackRoof, yR), P(0f, back, yR), P(sd * hw, back, yE),
+                       Vector2.zero, new Vector2(0, run), new Vector2(l, run), new Vector2(l, 0), Vector3.up);
+            // its far end (over a flat roof it is seen from the side street)
+            string wk = "mkw:" + s.Wall + (s.wallT != null ? "@" + s.wallT : "");
+            Vector3 e0 = P(-hw, back, yE), e1 = P(hw, back, yE), e2 = P(0f, back, yR);
+            if (Vector3.Dot(Vector3.Cross(e2 - e0, e1 - e0), -outN) <= 0f) buf.Tri(wk, e0, e2, e1, new Vector2(0, yE / 4f), new Vector2(hw / 4f, yR / 4f), new Vector2(hw / 2f, yE / 4f));
+            else buf.Tri(wk, e0, e1, e2, new Vector2(0, yE / 4f), new Vector2(hw / 2f, yE / 4f), new Vector2(hw / 4f, yR / 4f));
         }
 
         static void MkCount(string k) => mkUse[k] = (mkUse.TryGetValue(k, out int n) ? n : 0) + 1;
@@ -371,8 +461,9 @@ namespace PSXRacing.EditorTools
             void Side(Vector3 p, Vector3 q)
             {
                 float L = Vector3.Distance(new Vector3(p.x, 0, p.z), new Vector3(q.x, 0, q.z));
-                buf.Quad("mkm:Stone", new Vector3(p.x, foot, p.z), new Vector3(p.x, top, p.z), new Vector3(q.x, top, q.z), new Vector3(q.x, foot, q.z),
-                         new Vector2(0, foot), new Vector2(0, top), new Vector2(L, top), new Vector2(L, foot));
+                // (the town's own fieldstone, big and irregular, as every other footing: the kit's small even courses read as concrete block)
+                buf.Quad("stone", new Vector3(p.x, foot, p.z), new Vector3(p.x, top, p.z), new Vector3(q.x, top, q.z), new Vector3(q.x, foot, q.z),
+                         new Vector2(0, foot * 0.5f), new Vector2(0, top * 0.5f), new Vector2(L * 0.5f, top * 0.5f), new Vector2(L * 0.5f, foot * 0.5f));
             }
             Side(f0, f1); Side(b0, f0); Side(f1, b1);
             mkSkirts++;
@@ -483,6 +574,7 @@ namespace PSXRacing.EditorTools
                     case "GreenRoof": return "mk:GreenRoof@" + roofT;
                     case "Shingle": return "mk:Shingle" + (slateT != null ? "@" + slateT : "");
                     case "GreySeal": case "Charcoal": return "mk:Charcoal";
+                    case "Stone": return "stone";
                 }
                 return "mk:" + k;
             }
@@ -511,8 +603,9 @@ namespace PSXRacing.EditorTools
                 Vector3 mid = (p + q) * 0.5f, cen = Vector3.zero; foreach (var x in r) cen += x; cen /= r.Length;
                 Vector3 outW = mid - cen; outW.y = 0f; Vector3 left = new Vector3(-e.z, 0, e.x);
                 if (Vector3.Dot(left, outW) < 0f) { var t = p; p = q; q = t; }   // the town's rule: a wall's outside is to the left of travel
-                buf.Quad("mkm:Stone", new Vector3(p.x, foot, p.z), new Vector3(p.x, top, p.z), new Vector3(q.x, top, q.z), new Vector3(q.x, foot, q.z),
-                         new Vector2(0, foot), new Vector2(0, top), new Vector2(L, top), new Vector2(L, foot));
+                // (the town's own fieldstone, big and irregular, as every other footing: the kit's small even courses read as concrete block)
+                buf.Quad("stone", new Vector3(p.x, foot, p.z), new Vector3(p.x, top, p.z), new Vector3(q.x, top, q.z), new Vector3(q.x, foot, q.z),
+                         new Vector2(0, foot * 0.5f), new Vector2(0, top * 0.5f), new Vector2(L * 0.5f, top * 0.5f), new Vector2(L * 0.5f, foot * 0.5f));
             }
             mkSkirts++;
         }
@@ -539,7 +632,7 @@ namespace PSXRacing.EditorTools
             { Vector3 p = mid + rt * u + fwd * w; if (StageCorridor(p.x, p.z, halfW + 2f, out _)) return false; }
             float floorY = hi + 0.15f;
             var M = Matrix4x4.TRS(new Vector3(mid.x, floorY, mid.z) - rt * 0f, Quaternion.LookRotation(fwd, Vector3.up), Vector3.one);
-            string Mat(string k) => k == "COLLISION" || k == "GlassCover" ? null : k == "GreySeal" || k == "Charcoal" ? "mk:Charcoal" : "mk:" + k;
+            string Mat(string k) => k == "COLLISION" || k == "GlassCover" ? null : k == "GreySeal" || k == "Charcoal" ? "mk:Charcoal" : k == "Stone" ? "stone" : "mk:" + k;
             MkAdd(kb, m.S("LOD" + MkLod(b.dist, true)), M, Mat);
             MkCollide(cv, ct, m, M);
             if (lo < floorY - 0.72f)
@@ -608,9 +701,10 @@ namespace PSXRacing.EditorTools
                 {
                     float p0 = Mathf.Lerp(r.x, r.y, k / (float)np), p1 = Mathf.Lerp(r.x, r.y, (k + 1) / (float)np), gw = p1 - p0, gh = head - bulk;
                     int q = (qi++) % 8; string sheet = q < 4 ? "mk:EMIT_display" : "mk:EMIT_display_R"; float qx = (q % 2) * 0.5f, qy = ((q / 2) % 2) * 0.5f;
-                    // the display's own shape kept: the part of its square that the glass shows
-                    float asp = gw / Mathf.Max(0.1f, gh), vu = asp >= 1f ? 0.5f / asp : 0.5f, uu = asp >= 1f ? 0.5f : 0.5f * asp;
-                    float u0 = qx + (0.5f - uu) * 0.5f + 0.004f, u1 = qx + (0.5f + uu) * 0.5f - 0.004f, v0 = qy + (0.5f - vu) * 0.4f + 0.004f, v1 = v0 + vu - 0.008f;
+                    // (R3) a cell is 3.9 m of shop wide and 1.95 m high: the window shows as much of it as it is wide and high, so the goods keep
+                    // their real size; which part, from the window's own number
+                    float uu = Mathf.Min(0.49f, 0.5f * gw / 3.9f), vu = Mathf.Min(0.49f, 0.5f * gh / 1.95f);
+                    float u0 = qx + 0.004f + (0.492f - uu) * (((h / 53 + k * 7 + q * 3) % 11) / 10f), u1 = u0 + uu, v0 = qy + 0.004f + (0.492f - vu) * 0.35f, v1 = v0 + vu;
                     buf.Quad(sheet, P(p0, bulk, -0.30f), P(p0, head, -0.30f), P(p1, head, -0.30f), P(p1, bulk, -0.30f), new Vector2(u0, v0), new Vector2(u0, v1), new Vector2(u1, v1), new Vector2(u1, v0));
                     if (trH > 0f) buf.Quad("mk:Transom", P(p0, head, -0.11f), P(p0, top, -0.11f), P(p1, top, -0.11f), P(p1, head, -0.11f), new Vector2(0.01f, 0.01f), new Vector2(0.01f, 0.99f), new Vector2(0.99f, 0.99f), new Vector2(0.99f, 0.01f));
                     Bar(p0 - (k == 0 ? 0f : 0.03f), p0 + 0.05f, bulk, top, -0.13f, -0.03f); if (k == np - 1) Bar(p1 - 0.05f, p1, bulk, top, -0.13f, -0.03f);

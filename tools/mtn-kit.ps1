@@ -1,4 +1,4 @@
-# bldgmtn-1221: stage the owner's mountain building kit (Codex, 2026-12-21: 4 village shopfronts, 4 cabins, the lakeside inn, the church,
+# bldgmtn-1221: stage the owner's mountain building kit (Codex, 2026-12-21, delivery R3: 4 village shopfronts, 4 cabins, the lakeside inn, the church,
 # a porch bay) and the HD sets of the mountain town's own textures (t2_*) for a Unity project. The art is his and stays out of the public
 # repo: everything lands in gitignored folders (StoreGen, Assets/StoreAssets, Assets/PSXRacing/HDSrc).
 #   1. once (again with -Force): the delivery's Models/Mountain/*.glb and HD/Mountain/*.png come out of the zip into -Stage; node
@@ -12,7 +12,7 @@
 # Pure ASCII. Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools\mtn-kit.ps1 -Dest <project> [-Sandbox] [-Force]
 param(
     [Parameter(Mandatory = $true)][string]$Dest,
-    [string]$Zip = "C:\Users\mcgee\OneDrive\Documents\Game Development\PSX Assets\PSX Racing\Carolina_Fidelity_R2.zip",
+    [string]$Zip = "C:\Users\mcgee\OneDrive\Documents\Game Development\PSX Assets\PSX Racing\Carolina_Fidelity_R3.zip",
     [string]$Stage = "C:\Users\mcgee\PSXWork\dd\kits\mtnkit",
     [switch]$Sandbox, [switch]$Force
 )
@@ -20,7 +20,7 @@ $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 $Dest = $Dest.TrimEnd("\")
 if (-not (Test-Path "$Dest\Assets\PSXRacing")) { Write-Host "MTNKIT FAILED no Unity project at $Dest"; exit 1 }
-$stampFile = "$Stage\stage.txt"; $want = "mtnkit-3"
+$stampFile = "$Stage\stage.txt"; $want = "mtnkit-4"
 if ($Force -or -not (Test-Path $stampFile) -or (Get-Content $stampFile -Raw).Trim() -ne $want) {
     if (-not (Test-Path $Zip)) { Write-Host "MTNKIT FAILED no delivery at $Zip"; exit 1 }
     New-Item -ItemType Directory -Force "$Stage\glb", "$Stage\hd", "$Stage\classic", "$Stage\night" | Out-Null
@@ -47,10 +47,11 @@ public static class MkPng {
   public static void Channel(string src, string dst, int ch) { int w, h; var s = Read(src, out w, out h); for (int i = 0; i < w * h; i++) { byte v = s[i * 4 + (2 - ch)]; s[i * 4] = s[i * 4 + 1] = s[i * 4 + 2] = v; } Write(dst, s, w, h, false); }
   public static void Size(string src, out int w, out int h) { using (var b = new Bitmap(src)) { w = b.Width; h = b.Height; } }
   // the sash sheet's glass (3 x 2 windows) for the night, as PSX/Lit reads a window mask: red = the pane (not its bars), green = the
-  // window's own number (the shader's draw of which are lit at this hour), blue 0 = a home's warm light
+  // window's own number over its WHOLE cell, bars and frame too (the shader's draw of which are lit at this hour: the number at a pane's filtered edge must
+  // be the pane's own - with 0 under the bars every dark window showed its outline lit), blue 0 = a home's warm light
   public static void SashNight(string dst, int n) { var o = new byte[n * n * 4]; for (int i = 3; i < o.Length; i += 4) o[i] = 255; int[] up = { 3, 1, 3, 3, 1, 3 }, dn = { 3, 1, 1, 3, 1, 1 }, rows = { 2, 1, 1, 2, 1, 1 };
-    for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { double u = (x + 0.5) / n * 3, v = (y + 0.5) / n * 2; int c = (int)u, r = (int)v; double fu = u - c, fv = v - r; int id = r * 3 + c; double gx = (fu - 0.10) / 0.80; if (gx <= 0 || gx >= 1) continue; bool upper = fv > 0.06 && fv < 0.455, lower = fv > 0.49 && fv < 0.915; if (!upper && !lower) continue;
-      double gy = upper ? (fv - 0.06) / 0.395 : (fv - 0.49) / 0.425; int cols = upper ? up[id] : dn[id], rw = rows[id]; double bx = gx * cols, by = gy * rw; bool bar = (cols > 1 && Math.Abs(bx - Math.Round(bx)) < 0.045 * cols / 3.0 && Math.Round(bx) > 0 && Math.Round(bx) < cols) || (rw > 1 && Math.Abs(by - Math.Round(by)) < 0.035 && Math.Round(by) > 0 && Math.Round(by) < rw); int q = (y * n + x) * 4; if (!bar) { o[q + 2] = 255; o[q + 1] = (byte)(23 + 37 * id); } } Write(dst, o, n, n, false); }
+    for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { double u = (x + 0.5) / n * 3, v = (y + 0.5) / n * 2; int c = (int)u, r = (int)v; double fu = u - c, fv = v - r; int id = r * 3 + c, q = (y * n + x) * 4; o[q + 1] = (byte)(23 + 37 * id); double gx = (fu - 0.10) / 0.80; if (gx <= 0 || gx >= 1) continue; bool upper = fv > 0.06 && fv < 0.455, lower = fv > 0.49 && fv < 0.915; if (!upper && !lower) continue;
+      double gy = upper ? (fv - 0.06) / 0.395 : (fv - 0.49) / 0.425; int cols = upper ? up[id] : dn[id], rw = rows[id]; double bx = gx * cols, by = gy * rw; bool bar = (cols > 1 && Math.Abs(bx - Math.Round(bx)) < 0.045 * cols / 3.0 && Math.Round(bx) > 0 && Math.Round(bx) < cols) || (rw > 1 && Math.Abs(by - Math.Round(by)) < 0.035 && Math.Round(by) > 0 && Math.Round(by) < rw); if (!bar) o[q + 2] = 255; } Write(dst, o, n, n, false); }
   public static void Flat(string dst, int n, byte v) { var o = new byte[n * n * 4]; for (int i = 0; i < o.Length; i += 4) { o[i] = o[i + 1] = o[i + 2] = v; o[i + 3] = 255; } Write(dst, o, n, n, false); }
 }
 "@
@@ -63,7 +64,7 @@ public static class MkPng {
         [MkPng]::Channel("$Stage\raw\${k}_orm.png", "$Stage\hd\${k}_overhaul1_hd_ao.png", 0)
         [MkPng]::Channel("$Stage\raw\${k}_orm.png", "$Stage\hd\${k}_overhaul1_hd_rough.png", 1)
     }
-    [MkPng]::SashNight("$Stage\night\mk_sash_night.png", 628); [MkPng]::Flat("$Stage\night\mk_face_night.png", 16, 150)
+    [MkPng]::SashNight("$Stage\night\mk_sash_night.png", 628); [MkPng]::Flat("$Stage\night\mk_face_night.png", 16, 220)
     Set-Content $stampFile $want -Encoding ascii
     Write-Host "MTNKIT staged: $(@(Get-ChildItem "$Stage\geo").Count) models, $(@(Get-ChildItem "$Stage\classic").Count) kit textures, $(@(Get-ChildItem "$Stage\hd" -Filter *_overhaul1_hd.png).Count) HD sets in $Stage"
 }

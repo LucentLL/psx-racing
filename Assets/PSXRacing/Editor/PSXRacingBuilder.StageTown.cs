@@ -286,7 +286,7 @@ namespace PSXRacing.EditorTools
             // (bldgmtn, PSX_STAGETOWN3) the NEW forms: shop rows split into bays, roofs with edges, porch rails and steps
             bool t3 = Town3On;
             // (bldgmtn, 12-21 evening) the owner's building kit, its pieces in their own buffers (they carry normals): "Town2B_K<chunk>"
-            bool kitOn = t3 && town2 && MtnKitOn; MkCounters(); mkWalls = kitOn; t3Grid = t3 && town2;
+            bool kitOn = t3 && town2 && MtnKitOn; MkCounters(); MsReset(); T3wReset(); mkWalls = kitOn; t3Grid = t3 && town2;
             var kbufs = new Dictionary<int, TownBuf>();
             int t2open = 0; var t2types = new int[4];
             float halfW = RoadWidth * 0.5f;
@@ -305,6 +305,7 @@ namespace PSXRacing.EditorTools
                 bool inRoad = false;
                 foreach (var p in ring) if (StageCorridor(p.x, p.z, halfW + 1.6f, out _)) { inRoad = true; break; }
                 if (inRoad) { skipped++; continue; }
+                if (t3) T3wSolid(ring);
                 int chunk = Mathf.FloorToInt(b.st / 400f);
                 // (lure-town) NEW: every material a building wears is its own twin ("b2:"), so the sky bake can key it
                 if (!bufs.TryGetValue(chunk, out var buf)) { bufs[chunk] = buf = new TownBuf { keyPrefix = town2 ? "b2:" : "" }; collV[chunk] = new List<Vector3>(); collT[chunk] = new List<int>(); }
@@ -386,7 +387,7 @@ namespace PSXRacing.EditorTools
                 if (awnBay) { t2pf = -1; Town3CountAwning(); }
                 // (bldgmtn) THE KIT: a house, the inn or a church whole; a shop's street front from the kit's shopfronts, the
                 // generator's own mass behind them at the same storeys and roof line
-                List<MkSlot> slots = null; int kf0 = -1, kf1 = -1; int kitEnd = 0;
+                List<MkSlot> slots = null; int kf0 = -1, kf1 = -1; int kitEnd = 0; float kitDepth = 0f, kitBack = 0f;
                 if (kitOn && !canopy)
                 {
                     if (!kbufs.TryGetValue(chunk, out var kb)) kbufs[chunk] = kb = new TownBuf { keyPrefix = "b2:", n = new List<Vector3>() };
@@ -413,17 +414,24 @@ namespace PSXRacing.EditorTools
                             if (clear && d1 - d0 >= 3.2f)
                             {
                                 var pool = floors == 1 ? MkOne : look != null && look.wall == "cedar" ? MkGables : look != null && look.wall != null ? MkVillage : rect && !deep ? MkFlat : MkTwo;
-                                var fits = MkFit(len, h, pool, out float sc);
+                                var fits = MkFit(len, h, pool, out float sc); kitDepth = d1 - d0;
                                 if (fits != null)
                                 {
                                     float tot = 0f; foreach (var f in fits) tot += f.w * sc;
                                     float at = (len - tot) * 0.5f; slots = new List<MkSlot>(); int k = 0;
-                                    foreach (var f in fits) { slots.Add(MkColours(f, Hash(h % 9973 + 3.7f * k, 1.3f + k), at, f.w * sc)); at += f.w * sc; k++; }
+                                    int rowH = bay != null ? Hash(bay.cen.x, bay.cen.z) : h, vary = bay != null ? bay.index : 0;
+                                    foreach (var f in fits) { slots.Add(MkColours(f, Hash(h % 9973 + 3.7f * k, 1.3f + k), at, f.w * sc, vary + k, rowH)); at += f.w * sc; k++; }
                                     // the video's shops keep the walls and roofs it shows
-                                    if (look != null && look.wall == "siding") foreach (var s in slots) { s.logs = false; s.wallT = (h / 17) % 2 == 0 ? "white" : "cream"; }
-                                    if (look != null && look.wall == "cedar") foreach (var s in slots) { s.logs = true; s.wallT = null; }
-                                    if (look != null && look.roof != null) foreach (var s in slots) s.roofT = look.roof == "metalred" ? "rred" : "rgreen";
+                                    if (look != null && look.wall == "siding") foreach (var s in slots) { s.wallM = "Clapboard"; s.wallT = (h / 17) % 2 == 0 ? "white" : "cream"; }
+                                    if (look != null && look.wall == "cedar") foreach (var s in slots) { s.wallM = "Logs"; s.wallT = null; }
+                                    // one roof, one colour: the building's own, on every front of it (its awnings may differ)
+                                    string rt = look != null && look.roof != null ? (look.roof == "metalred" ? "rred" : "rgreen") : slots.Count == 1 ? slots[0].roofT
+                                              : roofMat == "metalred" || roofMat == "tilered" ? "rred" : roofMat == "metalgrey" ? "rgrey" : roofMat == "shingle" ? "rbrown" : "rgreen";
+                                    foreach (var s in slots) s.roofT = rt;
                                     kf0 = pf; kf1 = pl;
+                                    // on stone to the ground, not on posts (a brick front over the void); a storey's fall behind it is a walk-out basement
+                                    stilts = false; baseY = Mathf.Min(baseY, gMin - 0.6f);
+                                    MkFloors(slots, a, dir, floorY, b.dist, b.st);
                                     var first = slots[0];
                                     t2.wall = "mkw:" + first.Wall + (first.wallT != null ? "@" + first.wallT : ""); t2.trim = "mkm:Pearl"; t2pf = -1; awnBay = false;
                                     if (slots.Count == 1 && rect)
@@ -439,8 +447,10 @@ namespace PSXRacing.EditorTools
                                     }
                                     else
                                     {
-                                        kitEnd = 2;
-                                        if (roofMat.StartsWith("metal")) roofMat = "mkr:GreenRoof@" + (look != null && look.roof != null ? slots[0].roofT : roofMat == "metalred" ? "rred" : roofMat == "metalgrey" ? "rgrey" : "rgreen");
+                                        // several fronts, or a footprint that is no plain box: never one gable over all of them (a blank triangle over a
+                                        // row of different shops) - hipped behind gabled fronts, each with its own cross gable; flat behind parapets
+                                        kitEnd = 2; gable = false; bool anyGable = false; foreach (var s in slots) anyGable |= s.f.gable;
+                                        if (!anyGable) pitchDeg = 0f; else { pitchDeg = Mathf.Max(pitchDeg, 20f); roofMat = "mkr:GreenRoof@" + rt; }
                                     }
                                     t2.pitched = pitchDeg > 0f;
                                 }
@@ -461,14 +471,17 @@ namespace PSXRacing.EditorTools
                     float wu = wall == "siding" ? 4f : 2.5f;
                     // (bldgmtn) TOWN 3: a wall between two bays of a split row - the wall art only, no openings
                     bool party = t3 && t2 != null && Town3PartyEdge(bay, a, c);
+                    bool kfront = slots != null && MkInRun(i, kf0, kf1, ring.Count), kNext = slots != null && i == (kf1 + 1) % ring.Count, kPrev = slots != null && (i + 1) % ring.Count == kf0;
                     if (t2 != null)
+                    {
                         // NEW: a corner board on every corner (masonry too: a painted quoin board)
-                        buf.Box(t2.trim, new Vector3(a.x, (floorY + eave) * 0.5f, a.z) + outN * 0.025f, dir, Vector3.up, outN, 0.11f, (eave - floorY) * 0.5f, 0.06f);
+                        // (the kit) none at the kit front's own two corners, and none on brick, stone or render
+                        if (!(slots != null && (kfront || kNext || MsMasonry(t2.wall)))) buf.Box(t2.trim, new Vector3(a.x, (floorY + eave) * 0.5f, a.z) + outN * 0.025f, dir, Vector3.up, outN, 0.11f, (eave - floorY) * 0.5f, 0.06f);
+                    }
                     else if (forms && (wall == "siding" || wall == "planks" || wall == "cedar"))
                         buf.Box("trim", new Vector3(a.x, (floorY + eave) * 0.5f, a.z) + outN * 0.02f, dir, Vector3.up, outN, 0.1f, (eave - floorY) * 0.5f, 0.06f);
                     float top = gable ? eave : eave + (pitchDeg > 0f || canopy ? 0f : 0.7f);
                     Vector3 A0 = new Vector3(a.x, baseY, a.z), C0 = new Vector3(c.x, baseY, c.z), A1 = new Vector3(a.x, top, a.z), C1 = new Vector3(c.x, top, c.z);
-                    bool kfront = slots != null && MkInRun(i, kf0, kf1, ring.Count);
                     // stone footing to the floor, then the wall - or, over a fall, posts and a beam
                     float ga = WorldGroundY(a.x, a.z), gc = WorldGroundY(c.x, c.z);
                     if (stilts && Mathf.Min(ga, gc) < floorY - 1.0f)
@@ -486,15 +499,21 @@ namespace PSXRacing.EditorTools
                     }
                     else
                     {
-                        float fb = stilts ? Mathf.Min(ga, gc) - 0.6f : baseY;
+                        float fb = stilts ? Mathf.Min(ga, gc) - 0.6f : slots != null ? Mathf.Min(baseY + 0.4f, Mathf.Min(ga, gc) - 0.6f) : baseY;
                         A0 = new Vector3(a.x, fb, a.z); C0 = new Vector3(c.x, fb, c.z);
                         // (bldgmtn) TOWN 3: the footing stands 6 cm proud of the wall with a top to it (it was flush: one sheet)
                         Vector3 fo = t3 && t2 != null && !party ? outN * 0.06f : Vector3.zero;
                         // (12-21 evening) carried 6 cm past both corners: an outside corner showed a black slit between its two faces
                         Vector3 fx = fo != Vector3.zero ? dir * 0.06f : Vector3.zero;
-                        buf.Quad("stone", A0 + fo - fx, new Vector3(a.x, floorY, a.z) + fo - fx, new Vector3(c.x, floorY, c.z) + fo + fx, C0 + fo + fx,
+                        bool basement = slots != null && !party && !kfront && floorY - Mathf.Min(ga, gc) > 2.6f && len > 3f;
+                        if (basement)
+                        {
+                            var end = kNext ? slots[slots.Count - 1] : slots[0]; string w0 = t2.wall; t2.wall = "mkw:" + end.Wall + (end.wallT != null ? "@" + end.wallT : ""); t2.v0 = end.floorY; t2.seed = h;
+                            MsBasement(buf, a, dir, outN, len, floorY, fb, t2); t2.wall = w0; t2.v0 = 0f;
+                        }
+                        else buf.Quad("stone", A0 + fo - fx, new Vector3(a.x, floorY, a.z) + fo - fx, new Vector3(c.x, floorY, c.z) + fo + fx, C0 + fo + fx,
                                  new Vector2(0, 0), new Vector2(0, (floorY - fb) / 2f), new Vector2(len / 2f, (floorY - fb) / 2f), new Vector2(len / 2f, 0));
-                        if (fo != Vector3.zero)
+                        if (fo != Vector3.zero && !basement)
                             buf.Quad("stone", new Vector3(a.x, floorY, a.z), new Vector3(c.x, floorY, c.z), new Vector3(c.x, floorY, c.z) + fo, new Vector3(a.x, floorY, a.z) + fo,
                                      Vector2.zero, new Vector2(len / 2f, 0), new Vector2(len / 2f, 0.03f), new Vector2(0, 0.03f));
                     }
@@ -510,6 +529,21 @@ namespace PSXRacing.EditorTools
                         {
                             buf.Quad(t2.wall, new Vector3(a.x, floorY, a.z), new Vector3(a.x, top, a.z), new Vector3(c.x, top, c.z), new Vector3(c.x, floorY, c.z),
                                      new Vector2(0, floorY / 4f), new Vector2(0, top / 4f), new Vector2(len / 4f, top / 4f), new Vector2(len / 4f, floorY / 4f));
+                            continue;
+                        }
+                        // (bldgmtn) TOWN 3's side and back walls: mixed windows, and a shop's free side with a piece of real building on it; beside the
+                        // kit's fronts in the end front's own wall and colour (the front turns the corner 1.7 m)
+                        if (t3 && !street && i != t2pf && (slots != null || t2.type < 2))
+                        {
+                            float halfMin = Mathf.Min(x1 - x0, z1 - z0) * 0.5f, stackTop = pitchDeg > 0f ? eave + Mathf.Min(Mathf.Tan(pitchDeg * Mathf.Deg2Rad) * halfMin, 2.8f) + 0.8f : top + 0.9f;
+                            string w0 = t2.wall; float v0 = 0f; string hood = roofMat.StartsWith("mkr:") || roofMat.StartsWith("metal") ? roofMat : "metalgrey";
+                            if (slots != null)
+                            {
+                                var end = kNext ? slots[slots.Count - 1] : slots[0]; t2.wall = "mkw:" + end.Wall + (end.wallT != null ? "@" + end.wallT : ""); v0 = end.floorY;
+                                if (pitchDeg <= 0f) hood = "mkr:GreenRoof@" + end.roofT;
+                            }
+                            t2open += Town3SideWall(buf, cv, ct, bi, a, c, dir, outN, len, floorY, top, eave, stackTop, floors, storey, t2, shop && Mathf.Abs(dot) < 0.6f, kNext, kPrev, v0, hood, toRoad, halfW, dot > 0.2f);
+                            t2.wall = w0;
                             continue;
                         }
                         // NEW: the wall in storey bands round its recessed openings, with its trim
@@ -581,7 +615,7 @@ namespace PSXRacing.EditorTools
                     // (bldgmtn) TOWN 3: the gable with its edges, gable windows, false fronts, no eave into the next bay;
                     // round 2: a house takes an outside stone chimney, dormers, and one in three a rear lean-to wing
                     bool house3 = !shop && role.Length == 0 && kind != "shed" && kind != "garage" && kind != "garages" && kind != "static_caravan";
-                    chimneys += Town3GableRoof(buf, cen, ax, az, x0, x1, z0, z1, eave, pitchDeg, roofMat, gableWall, t2.trim, t2.win,
+                    chimneys += Town3GableRoof(buf, cen, ax, az, x0, kitEnd == 1 ? x1 - MkBackRoof : x1, z0, z1, eave, pitchDeg, roofMat, gableWall, t2.trim, t2.win,
                                                bay, h, shop && slots == null, forms && !shop && role.Length == 0 && h % 2 == 0, toRoad, house3, gMin - 0.5f,
                                                kitEnd == 0 ? Vector3.zero : MkOut(ring, kf0, kf1), kitEnd == 1);
                     if (house3 && !stilts && (h / 97) % 3 == 0)
@@ -620,6 +654,7 @@ namespace PSXRacing.EditorTools
                 else if (forms && pitchDeg > 0f && HipRoof(buf, slots != null ? MkRoofRing(ring, kf0, kf1) : ring, eave, pitchDeg, roofMat, Mathf.Min(x1 - x0, z1 - z0)))
                 {
                     hips++;
+                    if (slots != null) kitBack = 1.32f / Mathf.Tan(pitchDeg * Mathf.Deg2Rad) + 1.0f;
                     if (t3 && t2 != null) Town3HipEdges(buf, slots != null ? MkRoofRing(ring, kf0, kf1) : ring, eave, pitchDeg, t2.trim, slots != null ? MkOut(ring, kf0, kf1) : Vector3.zero);
                 }
                 else
@@ -627,7 +662,8 @@ namespace PSXRacing.EditorTools
                     // (bldgmtn) TOWN 3: the parapet's coping and cornice at the walls' own top; a pitched footprint that no
                     // roof could cover has walls to the eave only, so its cap comes down inside them (it floated 0.55 m over)
                     float wallTop = eave + (pitchDeg > 0f ? 0f : 0.7f);
-                    if (t3 && t2 != null) Town3FlatEdges(buf, ring, wallTop, t2.trim, slots != null ? MkOut(ring, kf0, kf1) : Vector3.zero);
+                    if (slots != null) kitBack = kitDepth - 0.3f;
+                    if (t3 && t2 != null) Town3FlatEdges(buf, ring, wallTop, slots != null && MsMasonry(t2.wall) ? null : t2.trim, slots != null ? MkOut(ring, kf0, kf1) : Vector3.zero);
                     // flat or low-slope: a cap over the footprint (ear-clipped) behind a parapet
                     var ccw = new List<Vector3>(ring); ccw.Reverse();
                     var tri = EarClip(ccw);
@@ -643,10 +679,11 @@ namespace PSXRacing.EditorTools
                 if (slots != null)
                 {
                     Vector3 a = ring[kf0], c = ring[(kf1 + 1) % ring.Count]; Vector3 e = new Vector3(c.x - a.x, 0, c.z - a.z); Vector3 dir = e.normalized;
-                    MkStandFronts(kbufs[chunk], buf, cv, ct, slots, a, dir, new Vector3(-dir.z, 0, dir.x), floorY, b.dist, b.st);
+                    MkStandFronts(kbufs[chunk], buf, cv, ct, slots, a, dir, new Vector3(-dir.z, 0, dir.x), b.dist, kitEnd == 2 ? kitBack : 0f);
                     signs += slots.Count;
+                    T3wFront(ring, a, c, new Vector3(-dir.z, 0, dir.x), 1.31f, b.st, b.side, true);
                 }
-                int frontEnd = front;
+                int frontEnd = front; bool porchMade = false;
                 if (forms && !canopy) front = PorchFront(ring, toRoad, out frontEnd);
                 // ----- porch (and the balcony over it) on the street front
                 // (bldgmtn) TOWN 3: a lake cabin or gorge house up to 160 m off the road takes a porch two times in three
@@ -668,6 +705,7 @@ namespace PSXRacing.EditorTools
                     }
                     if (depth >= 1.3f)
                     {
+                        porchMade = true; if (t3) T3wFront(ring, a, c, outN, depth, b.st, b.side, shop || role == "inn");
                         float py = floorY + (veranda ? 2f : 1f) * storey - 0.2f;
                         Vector3 pa = a + dir * 0.3f, pc = c - dir * 0.3f;
                         Vector3 fa = pa + outN * depth, fc = pc + outN * depth;
@@ -729,6 +767,19 @@ namespace PSXRacing.EditorTools
                         }
                     }
                 }
+                // (bldgmtn) a shop with no porch: its board on the fascia over its front (it stood blank), its door on the sidewalk
+                if (t3 && t2 != null && shop && !porchMade && slots == null && !canopy && front >= 0)
+                {
+                    Vector3 a = ring[front], c = ring[(frontEnd + 1) % ring.Count]; Vector3 e = new Vector3(c.x - a.x, 0, c.z - a.z); float len = e.magnitude; Vector3 dir = e / Mathf.Max(0.01f, len), outN = new Vector3(-dir.z, 0, dir.x);
+                    T3wFront(ring, a, c, outN, 0f, b.st, b.side, true);
+                    if (Vector3.Dot(outN, toRoad) > 0.55f && len >= 4f && signShops != null && signShops.Length > 0 && !(look != null && look.noPorch))
+                    {
+                        float sy = floorY + Mathf.Min(2.85f, (floors > 1 ? storey : top0(eave)) - 0.35f) + 0.09f, sw = Mathf.Min(1.5f, len * 0.4f);
+                        SignFace(buf, "shop" + (h % signShops.Length).ToString("00"), (a + c) * 0.5f + outN * 0.075f + Vector3.up * sy, outN, sw, 0.32f, back: false);
+                        signs++;
+                        float top0(float ev) => ev + (pitchDeg > 0f ? 0f : 0.7f) - floorY;
+                    }
+                }
                 built++;
                 if (world.stage == StagePrefix && (bi == 43 || bi == 62 || (bi >= 3 && bi <= 18)))
                     Log($"  building {bi}: st {b.st:0} side {b.side} floor {floorY:0.0} street {streetY:0.0} ground {gMin:0.0}-{gMax:0.0} stilts {stilts} floors {floors} wall {wall} roof {roofMat} pitch {pitchDeg:0} front {front}");
@@ -744,6 +795,7 @@ namespace PSXRacing.EditorTools
             foreach (var kv in kbufs) TownEmit(kv.Value, "Town2B_K" + kv.Key + town2Suffix, parent);
             mkWalls = false; t3Grid = false;
             if (kitOn) Log("Stage world buildings, " + MkSummary());
+            if (t3) Log("Stage world buildings, " + MsSummary());
             if (town2)
             {
                 long t2tris = 0; foreach (var kv in bufs) foreach (var l in kv.Value.sub.Values) t2tris += l.Count / 3;
@@ -1135,6 +1187,9 @@ namespace PSXRacing.EditorTools
             float halfW = RoadWidth * 0.5f;
             // sidewalks on the village's and downtown's street fronts: concrete, flush on the shoulder, a pale
             // curb line at the verge strip's edge (flush: the stage keeps no step beside its tarmac)
+            // (bldgmtn) TOWN 3: from door to door, or not there
+            string t3w = Town3On ? Town3Walks(pts, buf, new[] { (5100f, 6000f), (6950f, 8000f) }) : null;
+            if (t3w == null)
             foreach (var (from, to) in new[] { (5100f, 6000f), (6950f, 8000f) })
                 foreach (float side in new[] { -1f, 1f })
                 {
@@ -1266,7 +1321,8 @@ namespace PSXRacing.EditorTools
                     decks++;
                 }
             TownEmit(buf, "Walks", parent);
-            Log($"Stage world walks: {walks} sidewalk panels (flush, on the shoulder), {(world.crossings?.Length ?? 0)} crosswalks, {decks} footways on decks (the lakeside boardwalk, the Flowering Bridge).");
+            Log(t3w != null ? $"Stage world walks (TOWN 3): {t3w}; {(world.crossings?.Length ?? 0)} crosswalks, {decks} footways on decks (the lakeside boardwalk, the Flowering Bridge)."
+                : $"Stage world walks: {walks} sidewalk panels (flush, on the shoulder), {(world.crossings?.Length ?? 0)} crosswalks, {decks} footways on decks (the lakeside boardwalk, the Flowering Bridge).");
         }
 
         // ------------------------------------------------ poles, lamps, signs

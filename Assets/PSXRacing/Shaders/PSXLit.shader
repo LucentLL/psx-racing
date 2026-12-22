@@ -4128,7 +4128,9 @@ Shader "PSX/Lit"
                     float3 glowG = tex.rgb * _NightTint.rgb * (i.tileUV.z * GUIDE_LIT_GAIN * _PSXNight);
                     col += glowG * (1.0 - WIN_FOG_CUT * i.fog);
                 }
-                else if (_NightWin > 0.5 && _PSXNight > 0.01)
+                // (bldgmtn 12-21) _NightFace 2 = ONLY its own colours: at 1 a lit face falls through to here too (the signs round put its
+                // own test between the two) and takes a window's flat warm light over them - a shop's display washed out to cream
+                else if (_NightWin > 0.5 && _NightFace < 1.5 && _PSXNight > 0.01)
                 {
                     float4 m = PSX_NIGHT_MASK(uv);
                     // R = A = the window. Both, multiplied: right whether or

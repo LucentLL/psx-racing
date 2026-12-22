@@ -1,4 +1,4 @@
-// The owner's mountain building kit (Codex, 2026-12-21, Carolina_Fidelity_R2.zip, Models/Mountain/*.glb) made ready for the stage
+// The owner's mountain building kit (Codex, 2026-12-21, Carolina_Fidelity_R3.zip, Models/Mountain/*.glb) made ready for the stage
 // builder (Editor/PSXRacingBuilder.MtnKit.cs). The art is his and stays out of the repo: tools/mtn-kit.ps1 runs this into a stage folder.
 //   node mtn_kit_extract.mjs <folder of .glb> <stage folder>
 // Writes <stage>/geo/<model>.mkb (geometry in the game's frame: x mirrored, winding turned, v up), <stage>/raw/<texture>_(color|normal|orm).png
