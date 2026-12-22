@@ -25,7 +25,7 @@ namespace PSXRacing.City
         public static bool SpWeldOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_WELD") != "0";
         /// <summary>Since the editor started: sheets welded, points put on an edge, rows met, their points moved, triangles cut at a
         /// row, points on a row's line but over 12 mm above or below it (left alone: a step there is not hidden).</summary>
-        public static int SpWeldSheets, SpWeldInserted, SpWeldRepaired, SpRimRows, SpRimMoved, SpRimSplit, SpRimHigh;
+        public static int SpWeldSheets, SpWeldInserted, SpWeldRepaired, SpRimRows, SpRimMoved, SpRimSplit, SpRimHigh, SpRimStray;
         static JunctionSurfaces.Built spWeldJs; static CityMap spWeldMap; static Trims spWeldTrims;
 
         /// <summary>How near two points are one: 3 mm, or 2.5 steps of a 32-bit number at that distance from the origin.</summary>
@@ -169,6 +169,22 @@ namespace PSXRacing.City
             tris.Add(lp[0]); tris.Add(lp[1]); tris.Add(lp[2]);
         }
 
+        static readonly List<Vector3[]> swRows = new List<Vector3[]>(8);
+        /// <summary>A line's end lies along the row, and cutting it by the fill's edge there crosses two near-parallel edges: a
+        /// point anywhere on the line's 10 cm, by rounding alone, which the road's own tile cannot know (14 of 264 patches). Such a
+        /// point - on a row, not one of its rim points, its piece straight through it - is left out; a real corner stays.</summary>
+        static bool SwRowStray(Vector3 before, Vector3 p, Vector3 after)
+        {
+            foreach (var rw in swRows)
+            {
+                var A = rw[0]; var Z = rw[rw.Length - 1]; float dx = Z.x - A.x, dz = Z.z - A.z, len = Mathf.Sqrt(dx * dx + dz * dz); dx /= len; dz /= len;
+                bool On(Vector3 q) { float x = q.x - A.x, z = q.z - A.z, t = x * dx + z * dz; return Mathf.Abs(x * dz - z * dx) <= swM && t > -swM && t < len + swM; }
+                if (!On(p) || !On(before) || !On(after)) continue;
+                foreach (var q in rw) { float x = q.x - p.x, z = q.z - p.z; if (x * x + z * z <= swM * swM) return false; }
+                SpRimStray++; return true;
+            }
+            return false;
+        }
         static List<(int a, int b, int c, int w)> swTris = new List<(int, int, int, int)>(4096), swTrisNext = new List<(int, int, int, int)>(4096);
         static readonly Dictionary<long, int> swOpen = new Dictionary<long, int>(4096);
         static readonly Dictionary<long, List<int>> swOpenGrid = new Dictionary<long, List<int>>(); static readonly HashSet<int> swOpenSeen = new HashSet<int>();
@@ -227,10 +243,16 @@ namespace PSXRacing.City
         {
             var js = spWeldJs; swPos.Clear(); swChains.Clear(); foreach (var l in swGrid.Values) l.Clear(); swM = SpWeldM(js.origin);
             var rim = new List<Vector3>(24); var o = tm.origin; var r = js.res;
-            for (int i = 0; i < r.arms.Count; i++) { SpRim(spWeldMap, spWeldTrims, js, i, o, rim); foreach (var p in rim) SwPoint(p); }
+            swRows.Clear(); for (int i = 0; i < r.arms.Count; i++) { SpRim(spWeldMap, spWeldTrims, js, i, o, rim); foreach (var p in rim) SwPoint(p); if (rim.Count > 1) swRows.Add(rim.ToArray()); }
             for (int i = 0; i < r.fillVerts.Count; i++) { var p = r.fillVerts[i]; SwPoint(new Vector3(p.x + js.origin.x - o.x, r.fillY[i], p.y + js.origin.y - o.z)); }
             var ids = new List<int[]>(weldPieces.Count);
-            foreach (var wp in weldPieces) { var id = new int[wp.p.Count]; for (int i = 0; i < id.Length; i++) id[i] = SwPoint(wp.p[i]); ids.Add(id); }
+            var on = new List<int>(16);
+            foreach (var wp in weldPieces)
+            {
+                on.Clear(); int m = wp.p.Count;
+                for (int i = 0; i < m; i++) if (!SwRowStray(wp.p[(i + m - 1) % m], wp.p[i], wp.p[(i + 1) % m])) on.Add(SwPoint(wp.p[i]));
+                ids.Add(on.ToArray());
+            }
             var walk = new List<int>(32); var loops = new List<List<int>>(4); var tris = new List<int>(48); swTris.Clear();
             for (int w = 0; w < weldPieces.Count; w++)
             {

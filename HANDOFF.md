@@ -1,3 +1,13 @@
+# PATCH-7 part 2, 12-21 20:30 (`patch7-1221`; PUSHED, NOT built, NEVER RUN IN THE GAME): one sheet with its roads
+**Verdict: still OFF for the bake.** Typechecked and tested offline only; no census, picture, play or identity run on this code (runs were closed until PC136 is out).
+- `Scripts/City/JunctionOutline.SurveyWeld.cs`, switch `PSX_CITY_SP_WELD=0` = the old weld. Acts only where a survey patch stands.
+- Causes of the open seams in a patch: a 32-bit city coordinate steps 1 mm past 8 km and 2 mm past 16 km while the old weld took 1 mm; it also skipped points near an edge's end and dropped flat triangles with the point on them.
+- The rim: a road end's corners and line sides are worked out from the road alone (SpRim), so the patch's tile and the road's tile are both cut at the same points (SpWeldRows, just before OnePaveWeld).
+- Offline test: this file, unchanged, compiled against small stand-ins; 2,171 patches of plan o5 with stand-in straight lines and stand-in roads. Open edges inside the sheet: 2 places, 0.30 m. With every road's end in the next tile: 14 places, 5.1 m. The game's real strips were not in the test.
+- Cost in that test: 34 ms a patch on average, 316 ms the worst (busy machine): tile-build time, not measured in the game.
+- The solve now refuses an outline with a slit of ground under 8 cm (n4805, n6380, n12525). Plans already written still hold them.
+- On roadsall-1221 GradeMouths runs AFTER the weld and cuts the sheets again (ROADSALL's note, 20:13): it needs its own weld after it; this round does not cover that.
+
 # PATCH-7 12-21 (`patch7-1221`, from patch5-wip 34fff3b5, mountain-nm d6cd57ea merged; PUSHED, NOT built) | full report: scratch `fleet56\patch\DONE.md`
 **Verdict: still OFF for the bake (stage with -NoPatchPlan).** No Unity run finished: no PC-tier picture, no silent play, no identity check.
 - Fixed at the cause: surveyed edges moved whole onto the ribbons (SpShiftRun), one function for the lines a ribbon draws (SpRibbonLines), foreign pieces cut out of the outline (SpClearPatches), kerbs and walks round the edge.
