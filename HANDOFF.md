@@ -1,3 +1,42 @@
+# SIDESTREETS (2026-12-21, branch sidestreets-1221): the wider street map the owner chose on 11-02, on today's generator
+
+**What it is.** Charlotte's side streets existed only in an 8 x 8 km box round Uptown (581 km). This branch holds them in the ring he chose
+(35.140 to 35.330 N, 80.940 to 80.720 W): 2,430 km of local streets, 2,722 side-street mouths on roads that had none, 3,866 new street ends.
+`charlotte_city.bytes` 8.4 -> 11.6 MB, 25,560 -> 41,064 edges, 20,567 -> 32,827 nodes. **It needs a full city bake. Do not merge it into a build whose
+tiles were baked on the plain map.**
+
+**How.** `tools/city/graft_ring.mjs` lays the ring INTO the shipped map; it does not re-export it. Every old node and edge keeps its number, line and
+height; a road that a side street meets between two junctions is cut there (807 roads, 1,695 further pieces), its first piece keeps the number; new
+streets come after the last old number. Section BASE says which old road and metre each further piece came from. In the game `CityMap.Base.cs`:
+`MadeFor(hash)`, `FromBase(edge, s)`, `ExpandBase(chain)`, `ArmOfBase(edge, node)`, `Edge.baseIndex`. On a plain map they are the identity.
+Both inputs are in git (base d6cd57ea, donor 62069b23): the tool runs without the Overpass cache. `regen_city.mjs` does export, graft, stations, signs.
+
+**Everything that speaks in road numbers, and what was done**
+| reader | key | now |
+|---|---|---|
+| race files `CityTracks/*.json` (9; c7, d3, h6 cross cut roads) | edges on graph b2aa3453 | `ExpandBase` at `CityTracks.Register` |
+| checkpoints `CityCheckpoints/*.json` (4 of 98 gates on cut roads) | (edge, s) | `FromBase` in `CheckpointFile.Matches` |
+| the export's three routes (section ROUT) | edges | expanded by the graft |
+| walk plan `charlotte_walkplan.bytes` | one row per edge | `SurveyPlanOntoPieces`; a new street has no survey yet (default walks) |
+| 26 graph-hash guards (kerbed medians, noses, merges held, bays, Beatties Ford splits, branch drops, gore fills) | node / edge lists | `MadeFor`, `baseIndex`, `ArmOfBase` |
+| refuge list, drawn-profile order | counts 25,560 / 20,567 | `MadeFor(edges, nodes)`, `NumberIn`; **6 of 19 refuge pairs no longer match** (a side street now meets them): RunMedianGates must decide them again |
+| junction measures (16 edges, 1 cut) | (edge, s) | `JunctionMeasures.OntoPieces` |
+| filling stations `charlotte_fuel.bytes` | (edge, s) | remade on the new map (286 of 300 unchanged) + remap |
+| signs, turn lanes, signal and stop tags | OSM way / node id | nothing to do; the ring's own turn lanes and stop tags need the raw file |
+| lot entrances `charlotte_lotent3.bytes` | hash of the map | **stale: worked out at load (seconds). Remake with CityAudit.LotEntranceBake before the bake** |
+| lane, patch, ramp, lot plans of the other road branches | edge / node on b2aa3453 | readers must ask `MadeFor` / `FromBase` when merged; plans for the new streets need one more run of their tools |
+| canopy, land use, rail, noise walls, facades, low-rise | position | nothing to do |
+| saves | no road numbers found in the life-sim code (grep, not a full read) | nothing to do |
+
+**Proof so far.** Typecheck OK. The game's own code loads the new map (outside Unity, CITYSIM): 1,181 -> 1,192 signal junctions, 3,091 -> 10,463 stop
+or yield junctions. 16 tiles with nothing new beside them, old map against new, every bit: every road, kerb, walk, junction, paint, ground and
+collider mesh identical; different are the one city-wide skyline mesh and, in 9 of the 16, the street furniture and lamp halos (lamps are spaced along whole roads; not yet looked into).
+**Not done:** no picture, no drive, no census or line gate on the new streets, no frame rate, no clean load time.
+
+**The price** is in `SP\fleet56\sidestreets\DONE.md` and the final report: about +1.5 to 1.7 GB of baked tiles, 5,064 of 39,140 tiles change.
+
+---
+
 # INTEG-4 12-21 (`integ2-1221`): PC136's merge - houses, lawn, snow
 - From mountain-nm 68d2faf6. Merged cleanly, no hand resolution: bldgclt-1221 646cd5cf, grass-1221 6e7b77cb (its later round-3 commits 211c3c9b and 5b1f3553 NOT merged), snow-1221 1d8c7dbd. linefix-1221: see the hand-back.
 - Default in code: PSX_CITY_SMALLBLDG2 ON (`!= "0"`). PSX_CITY_SB2BRICK, PSX_STAGE_GRASSREAL, PSX_CITY_REALVERGE_MED stay OFF; citylawn (CityLawnSet.HDDefault) and snowhd (SnowHD.Default) ON as their branches left them.
