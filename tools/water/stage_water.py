@@ -41,7 +41,8 @@ for scene, world, route in STAGES:
     out = {"lakeY": round(d["lakeLevelY"], 3),
            "lake": [{"xz": [round(v, 1) for q in r for v in q]} for r in rings],
            "river": {"xz": [round(v, 1) for q in line[:n] for v in q], "y": [round(v, 2) for v in R["y"][:n]],
-                     "w": [round(v, 1) for v in R["w"][:n]], "speed": [round(v, 2) for v in R["speed"][:n]]}}
+                     "w": [round(v, 1) for v in R["w"][:n]], "speed": [round(v, 2) for v in R["speed"][:n]],
+                     "white": [round(v, 2) for v in R["white"][:n]]}}      # (white: only the picture's, StageWater.DrawRiver)
     path = os.path.join(ROOT, "Resources", f"stagewater_{scene}.json")
     json.dump(out, open(path, "w", encoding="utf-8", newline="\n"), separators=(",", ":"))
     # every station of the route against it: is the road under the water anywhere?

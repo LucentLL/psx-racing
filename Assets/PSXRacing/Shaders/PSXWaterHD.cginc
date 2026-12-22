@@ -152,7 +152,7 @@ struct appdata_hd
     float4 vertex : POSITION;
     float2 uv : TEXCOORD0;
     float2 flow : TEXCOORD1;     // THE CONTRACT: uv2 = flow velocity, world x,z, m/s
-    float4 surf : TEXCOORD2;     // the surf strip (PSXSurf.cginc): metres off the waterline + SURF_FLAG, along, the way out
+    float4 surf : TEXCOORD2;     // the surf strip (PSXSurf.cginc): metres off the waterline, 1, the way out
     fixed4 color : COLOR;        // r depth, g open ocean, b white water
 };
 
@@ -219,8 +219,8 @@ v2f_hd vertHD(appdata_hd v)
     // SWASH RUN-UP (water-1221, the beach): on the open coast the sheet itself runs up the sand and back on the
     // swash period, so the surf line (the foam keys on the land's edge through it) travels over the beach instead
     // of sitting at one height round the island
-    o.surf = float4(v.surf.x - SURF_FLAG, v.surf.yzw);
-    if (v.surf.x > 1.0) disp.y += SurfHeight(o.surf.x, o.surf.y, t);   // (water3) the strip: waves of its own; the sand carries the run-up
+    o.surf = SurfVertex(v.surf, wpos.x);
+    if (v.surf.y > 0.5) disp.y += SurfHeight(o.surf.x, o.surf.y, t);   // (water3) the strip: waves of its own; the sand carries the run-up
     else if (_OceanWaves > 0.5 && open > 0.05)
     {
         float swU = sin(t * (6.2831853 / FOAM_SWASH_S) + wpos.x * 0.05 + wpos.z * 0.03);

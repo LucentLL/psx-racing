@@ -217,7 +217,7 @@ Shader "PSX/Water"
             {
                 float4 vertex : POSITION;
                 float2 uv : TEXCOORD0;
-                float4 surf : TEXCOORD2;     // the surf strip: metres off the waterline + SURF_FLAG, along it, the way out (x,z)
+                float4 surf : TEXCOORD2;     // the surf strip: metres off the waterline, 1, the way out (x,z); PSXSurf.cginc
                 fixed4 color : COLOR;
             };
 
@@ -259,8 +259,8 @@ Shader "PSX/Water"
                 Gerstner(wpos.xz, Rot(wd, 0.9), RIPPLE_A * saturate(depthM), RIPPLE_L, 0.3, t, disp, slope);
                 float crest = ocean > 0.001 ? saturate(disp.y / max(dot(SWELL_A, float3(1, 1, 1)) * ocean, 1e-3)) : 0.0;
                 o.swell = float3(ocean, crest, saturate(depthM));
-                o.surf = float4(v.surf.x - SURF_FLAG, v.surf.yzw);
-                if (v.surf.x > 1.0) disp.y += SurfHeight(o.surf.x, o.surf.y, t);
+                o.surf = SurfVertex(v.surf, wpos.x);
+                if (v.surf.y > 0.5) disp.y += SurfHeight(o.surf.x, o.surf.y, t);
                 wpos += disp;
                 float4 clipPos = mul(UNITY_MATRIX_VP, float4(wpos, 1.0));
                 if (_PSXSnap > 0.5 && clipPos.w > 0.0)

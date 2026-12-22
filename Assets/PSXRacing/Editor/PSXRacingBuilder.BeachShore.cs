@@ -29,7 +29,7 @@ namespace PSXRacing.EditorTools
         // PSXSurf.cginc's SURF_SAND and SURF_ACC / 9.81: the waves' speed and the wet band are worked out from these
         const float ShoreSlopeUp = 0.048f, ShoreSlopeDown = 0.034f;
         const float ShoreBlendA = 20f, ShoreBlendB = 48f, ShoreDeepA = 105f, ShoreDeepB = 150f;
-        const float SurfInM = -3f, SurfOutM = 124f, SurfFlag = 4096f;
+        const float SurfInM = -3f, SurfOutM = 124f;
 
         static void BeachPrepareShore(bool[] ocean, int C, int R, float cell)
         {
@@ -209,7 +209,7 @@ namespace PSXRacing.EditorTools
                         verts.Add(new Vector3(x, y, z));
                         cols.Add(new Color32((byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f + d / (2f * SeaDepthRangeM)) * 255f), 255, 0, 255));
                         uvs.Add(new Vector2(x / theme.waterTile, z / theme.waterTile));
-                        surf.Add(new Vector4(off + SurfFlag, x, way.x, way.y));
+                        surf.Add(new Vector4(off, 1f, way.x, way.y));   // (small numbers: a player build squeezes this channel to half precision)
                     }
                 }
                 for (int c = 0; c < n; c++)
