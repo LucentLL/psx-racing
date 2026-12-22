@@ -122,7 +122,7 @@ namespace PSXRacing.City
             {
                 if (loaded) return current;
                 loaded = true; current = null;
-                string path = System.Environment.GetEnvironmentVariable("PSX_CITY_MEASURES");
+                string path = System.Environment.GetEnvironmentVariable("PSX_CITY_MEASURES");   // (keyed as the shipped ones: the old map's numbers)
                 if (!string.IsNullOrEmpty(path) && System.IO.File.Exists(path))
                 {
                     current = Parse(System.IO.File.ReadAllText(path));
@@ -139,10 +139,69 @@ namespace PSXRacing.City
                         Debug.Log($"[JunctionMeasures] provider {current.provider}: {current.edges.Count} edges, {current.junctions.Count} junctions from Resources/charlotte_measures");
                     }
                 }
+                if (current != null && mapFor != null && mapFor.baseHash != 0u) OntoPieces(current, mapFor);
                 return current;
             }
         }
         public static void Reset() { loaded = false; current = null; }
+
+        /// <summary>(SIDE STREETS, 12-21) The map the measures are read for (CityMap.Parse says so before anything asks): on one
+        /// with the ring, a measure taken along a road that is now cut goes to the pieces it lies on.</summary>
+        static CityMap mapFor;
+        public static void For(CityMap map) { if (!ReferenceEquals(map, mapFor)) { mapFor = map; Reset(); } }
+
+        /// <summary>Measures keyed by the old map's edges and arcs, laid onto the grafted map's: each piece gets the stations on
+        /// it, and one at its cut end where the measure runs across the cut (held there: the next piece carries it on); an arm
+        /// named at a junction becomes the piece that touches that junction.</summary>
+        static void OntoPieces(Set set, CityMap map)
+        {
+            foreach (int b in new List<int>(set.edges.Keys))
+            {
+                var pieces = map.PiecesOfBase(b); if (pieces == null) continue;
+                var m = set.edges[b]; set.edges.Remove(b);
+                float lo = float.MaxValue, hi = float.MinValue;
+                foreach (var st in m.st) { lo = Mathf.Min(lo, st.s); hi = Mathf.Max(hi, st.s); }
+                foreach (int pe in pieces)
+                {
+                    float s0 = map.edges[pe].baseS0, s1 = s0 + map.edges[pe].length;
+                    var q = new EdgeM { edge = pe, blend = m.blend, shift = m.shift, lanes = m.lanes, kindL = m.kindL, kindR = m.kindR, shoulderL = m.shoulderL, shoulderR = m.shoulderR,
+                                        holdA = pe == pieces[0] && m.holdA, holdB = pe == pieces[pieces.Length - 1] && m.holdB };
+                    // a side's break: before this piece the side is beyond it all along (kerb), after it not reached
+                    if (!float.IsNaN(m.untilL)) { if (m.untilL <= s0) { q.kindL = 0; q.shoulderL = 0f; } else if (m.untilL < s1) q.untilL = m.untilL - s0; }
+                    if (!float.IsNaN(m.untilR)) { if (m.untilR <= s0) { q.kindR = 0; q.shoulderR = 0f; } else if (m.untilR < s1) q.untilR = m.untilR - s0; }
+                    void Cut(float at, float here, bool aEnd)
+                    {
+                        if (at <= lo + 0.5f || at >= hi - 0.5f) return;
+                        var st = new Station { s = here };
+                        if (Side(m, true, at, out float vl, out float l0, out float l1) && at >= l0 && at <= l1) st.left = vl;
+                        if (Side(m, false, at, out float vr, out float r0, out float r1) && at >= r0 && at <= r1) st.right = vr;
+                        if (float.IsNaN(st.left) && float.IsNaN(st.right)) return;
+                        q.st.Add(st); if (aEnd) q.holdA = true; else q.holdB = true;
+                    }
+                    if (pe != pieces[0]) Cut(s0, 0f, true);
+                    foreach (var st in m.st) if (st.s > s0 + 0.01f && st.s < s1 - 0.01f || (pe == pieces[0] && st.s <= s0 + 0.01f) || (pe == pieces[pieces.Length - 1] && st.s >= s1 - 0.01f)) q.st.Add(new Station { s = st.s - s0, left = st.left, right = st.right });
+                    if (pe != pieces[pieces.Length - 1]) Cut(s1, s1 - s0, false);
+                    foreach (var l in m.lines)
+                    {
+                        var ql = new LineM { index = l.index, kind = l.kind, paintOnly = l.paintOnly, hatch = l.hatch };
+                        foreach (var p in l.st) if (p.x >= s0 && p.x <= s1) ql.st.Add(new Vector2(p.x - s0, p.y));
+                        if (ql.st.Count > 0) q.lines.Add(ql);
+                    }
+                    foreach (var a in m.arrows) if (a.x >= s0 && a.x <= s1) q.arrows.Add(new Vector3(a.x - s0, a.y, a.z));
+                    if (!float.IsNaN(m.stop) && m.stop >= s0 && m.stop <= s1) q.stop = m.stop - s0;
+                    if (q.st.Count > 0 || q.lines.Count > 0 || q.arrows.Count > 0 || !float.IsNaN(q.stop)) set.edges[pe] = q;
+                }
+            }
+            foreach (var j in set.junctions)
+            {
+                int Arm(int e) { if (map.PiecesOfBase(e) == null) return e; foreach (int n in j.nodes) { int k = map.ArmOfBase(e, n); if (k >= 0) return k; } return e; }
+                foreach (var x in j.noses) { x.a = Arm(x.a); x.b = Arm(x.b); }
+                foreach (var x in j.returns) { x.a = Arm(x.a); x.b = Arm(x.b); }
+                foreach (var x in j.paved) { x.a = Arm(x.a); x.b = Arm(x.b); }
+                for (int i = 0; i < j.drop.Count; i++) j.drop[i] = Arm(j.drop[i]);
+                foreach (int e in new List<int>(j.rows.Keys)) { int k = Arm(e); if (k != e) { j.rows[k] = j.rows[e]; j.rows.Remove(e); } }
+            }
+        }
 
         /// <summary>A measures file's content as 8 hex digits (FNV-1a), "none" when it cannot be read: the tile bake's
         /// signature carries it (CityTileCache.Settings).</summary>

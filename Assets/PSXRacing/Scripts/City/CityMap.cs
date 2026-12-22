@@ -832,6 +832,7 @@ namespace PSXRacing.City
 
                 // SIDE STREETS (12-21): the old map's numbers (CityMap.Base.cs), before anything reads a list by them
                 if (Has("BASE")) { Open("BASE"); map.ReadBase(r); Close("BASE"); } else map.ReadBase(null);
+                JunctionMeasures.For(map);
 
                 Open("WATR");
                 int nw = r.ReadInt32();
