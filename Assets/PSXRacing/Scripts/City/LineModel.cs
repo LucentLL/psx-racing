@@ -1828,7 +1828,8 @@ namespace PSXRacing.City
             int j = 0;
             for (int i = 2; i < n; i++)
             {
-                bool cut = (i - j) * z.profDs > 4f;
+                // (LANES-4) a planned edge runs straight for tens of metres: a section where it bends, not every 4 m
+                bool cut = (i - j) * z.profDs > (z.tag <= CityMeshes.SlTag ? 60f : 4f);
                 for (int m = j + 1; m < i && !cut; m++)
                 {
                     float f = (m - j) / (float)(i - j);
@@ -1907,7 +1908,8 @@ namespace PSXRacing.City
             float mph = Mathf.Max(SpeedMph(E), SpeedMph(O));
             float rate = Mathf.Max(10f, mph <= 40f ? mph * mph / 60f : mph);
             // J1b: the shifting taper's L/2 only to 35 mph; full L from 40 (and the smoothstep's Rmin)
-            float half = TaperFloorOn && mph > 37.5f ? 1f : 0.5f;
+            // (LANES-4) on a planned road the whole L: the road's own move onto the surveyed pavement comes on top of the relay's
+            float half = TaperFloorOn && mph > 37.5f || E.plan != null || O.plan != null ? 1f : 0.5f;
             float L = Mathf.Max(Mathf.Max(FloorOf(E), FloorOf(O)), Mathf.Max(move, ends ? RoadProfiles.LaneM : 0f) * rate * (ends ? 1f : half));
             if (TaperFloorOn && !ends) L = Mathf.Max(L, Mathf.Sqrt(6f * move * RminAt(mph)));
             if (handOver) L = Mathf.Max(BayCrossMinM, move * BayTaperRate(mph));

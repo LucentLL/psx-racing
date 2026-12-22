@@ -38,6 +38,8 @@ namespace PSXRacing.City
         static int slEdges = -1; static bool slTried;
         const float SlMinShoulder = 0.15f, SlStep = 10f, SlMaxWiden = 6f, SlDs = 2f;   // the profiles' step: 2 m (the plan's eases are 1 in 15 and flatter)
         const short SlUnknown = short.MinValue;
+        /// <summary>The planned edges' eases carry this tag less their edge's index (LineModel.ProfSamples sections them by their bends).</summary>
+        public const long SlTag = -9000000L;
 
         /// <summary>(ROADSALL) the tag of the plan's own eases on an edge (LineModel.PlanPart reads them back).</summary>
         public static long SurveyLaneTag(int edge) => -(9000000L + edge);
