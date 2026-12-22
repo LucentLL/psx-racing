@@ -588,10 +588,11 @@ const MODELS = [
                                'MirrorShell_L', 'MirrorShell_R', 'MirrorStem_L', 'MirrorStem_R'] },
   // 2026-12-22 (cars2-1222): GTO_HD_v11 closed / raised (body 14,638 / 14,976 with mirrors and parked wipers; opaque
   // glass, no clear cover), a NEW shell for the catalog's eight 3000GT rows. Kept at its delivered size: its wheelbase
-  // IS the sheet's 2.470 m. Rims + tyres -> wheelsheet.py, textures/wheel.png. converted/gt_coupe_92_v11.
+  // IS the sheet's 2.470 m. Rims + tyres -> wheelsheet.py, textures/wheel.png. converted/gt_coupe_92_v11. Red is the
+  // delivery; black, blue, silver and white are the same map through its paint mask (recolour.py).
   { key: 'gt_coupe_92', obj: `${here}/converted/gt_coupe_92_v11/gt_coupe_92_v11.obj`,
     lampsUp: `${here}/converted/gt_coupe_92_v11/gt_coupe_92_v11_up.obj`,
-    tex: `${here}/converted/gt_coupe_92_v11`, skins: /^gt_coupe_92_red_512x256$/ },
+    tex: `${here}/converted/gt_coupe_92_v11`, skins: /^gt_coupe_92_(red|black|blue|silver|white)_512x256$/ },
   // 2026-12-17 (cars-props-1217 round 2): the owner's newest finished delivery (glb2obj -> wheelsheet -> hd2sheet; see HANDOFF).
   // Mustang_HD_v09: steel rims + tyres on textures/wheel.png; its first HD set.
   { key: 'pony_fastback_69', obj: `${here}/converted/pony_fastback_69_v09/pony_fastback_69_v09.obj`,

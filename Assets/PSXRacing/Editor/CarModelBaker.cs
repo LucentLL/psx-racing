@@ -730,6 +730,18 @@ namespace PSXRacing.EditorTools
         // ------------------------------------------------------------------
         //  Liveries
         // ------------------------------------------------------------------
+        /// <summary>cars2-1222: the paint of a shell with several liveries on one layout (tools/carmodels/recolour.py),
+        /// said outright: the sheet's mean carries the same dark glass, trim and underbody in every one of them and
+        /// put the catalog's grey cars in white.</summary>
+        static readonly Dictionary<string, Color32> PaintOf = new Dictionary<string, Color32>
+        {
+            { "gt_coupe_92_red_512x256", new Color32(212, 27, 26, 255) },
+            { "gt_coupe_92_black_512x256", new Color32(17, 18, 20, 255) },
+            { "gt_coupe_92_blue_512x256", new Color32(22, 52, 132, 255) },
+            { "gt_coupe_92_silver_512x256", new Color32(160, 163, 168, 255) },
+            { "gt_coupe_92_white_512x256", new Color32(226, 227, 223, 255) },
+        };
+
         static void BakeSkins(CarModelDef d, string texDir, string key, Shader shader)
         {
             var files = Directory.Exists(texDir)
@@ -782,7 +794,7 @@ namespace PSXRacing.EditorTools
 
                 mats.Add(mat);
                 names.Add(name);
-                colors.Add(AverageColor(file));
+                colors.Add(PaintOf.TryGetValue(name, out var paint) ? (Color)paint : AverageColor(file));
             }
 
             d.skinMaterials = mats.ToArray();

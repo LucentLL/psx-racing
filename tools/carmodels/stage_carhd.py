@@ -14,6 +14,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import recolour   # cars2-1222: further liveries through the paint mask
 import stage_carhd_fix as fix   # cars2-1221: the window swatch / alpha class corrections, shared with the 512 sheet
 
 repo, cars, stage = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -185,6 +186,11 @@ MATMASKS = {
     'flatsix_coupe_87': CTRY + 'ctr_yellowbird_matmask_hd.png',
     'rx7_fd_93': FD + 'RX7_FD_matmask_hd.png', 'rx7_fd_99': FD + 'RX7_FD_matmask_hd.png', 'rx7_fd_nowing': FD + 'RX7_FD_matmask_hd.png',
 }
+# cars2-1222: a shell's further liveries, made from its delivered one through its paint mask (recolour.py): the same
+# normal and surface maps, another colour map.
+for _b, (_sheet, _mask, _cols) in recolour.LIVERIES.items():
+    _t = next(t for t in SETS if t[0] == _b and t[1] == _sheet)
+    SETS += [(_b, s, _t[2], _t[3]) for s in _cols]
 # STAGE_ONLY=body,body stages only those bodies (the older deliveries need not still be on disk).
 _only = [b for b in os.environ.get('STAGE_ONLY', '').split(',') if b]
 if _only:
@@ -212,9 +218,11 @@ for body, sheet, stem, kind in SETS:
     key = body + '__' + sheet
     src = os.path.join(cars, stem)
     col = fix.colour(body, load(src + '_overhaul1_hd.png', 'RGBA'), cars)
+    livery = recolour.LIVERIES.get(body, (None, None, {}))
+    if sheet in livery[2]: col = recolour.paint(col, load(os.path.join(cars, livery[1]), 'RGBA'), livery[2][sheet])
     game = load(os.path.join(MODELS, body, 'textures', sheet + '.png'), 'RGBA').astype(np.float64)
     d = np.abs(box4(col)[..., :3] - game[..., :3])
-    if fix.touched(body): save(col, os.path.join(stage, key + '_hd.png'), 'RGBA')
+    if fix.touched(body) or sheet in livery[2]: save(col, os.path.join(stage, key + '_hd.png'), 'RGBA')
     else: shutil.copyfile(src + '_overhaul1_hd.png', os.path.join(stage, key + '_hd.png'))
     nrm = src + '_overhaul1_hd_normal.png'
     if not os.path.exists(nrm) and body in SHARED_NORMAL: nrm = os.path.join(cars, SHARED_NORMAL[body])   # cars-props-1217
