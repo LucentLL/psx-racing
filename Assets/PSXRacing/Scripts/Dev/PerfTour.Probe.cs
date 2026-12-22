@@ -133,7 +133,7 @@ namespace PSXRacing
             public RenderTexture rt, screen;
             public Material blitMat;
             public bool blit, halation;
-            RenderTexture was;
+            RenderTexture was, glow;
             bool held;
             public void Hold() { if (cam != null && !held) { was = cam.targetTexture; held = true; } }
             void OnDisable() { if (cam != null && held) cam.targetTexture = was; }
@@ -144,9 +144,11 @@ namespace PSXRacing
                 if (cam.targetTexture != rt) cam.targetTexture = rt;
                 long t0 = PerfClock.Now();
                 cam.Render();
-                if (halation) Halation.BuildNow(rt);
+                // (the glow was built and thrown away: a new texture a frame, and never in the picture)
+                if (glow != null) { glow.Release(); Destroy(glow); glow = null; }
+                if (halation) glow = Halation.BuildNow(rt);
                 Texture last = rt;
-                if (blit && blitMat != null && screen != null) { Graphics.Blit(rt, screen, blitMat); last = screen; }
+                if (blit && blitMat != null && screen != null) { Halation.Apply(blitMat, glow); Graphics.Blit(rt, screen, blitMat); last = screen; }
                 PerfClock.Add(PerfClock.Slot.OffscreenCpu, t0);
                 t0 = PerfClock.Now();
                 var req = AsyncGPUReadback.Request(last, 0, 0, 1, 0, 1, 0, 1, TextureFormat.RGBA32, null);
