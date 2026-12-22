@@ -443,6 +443,19 @@ namespace PSXRacing
                 // NIGHT 4: &leak= on a stage - the rock-face leak probe and the stage's night frames (PerfTour.Night4.cs)
                 if (!string.IsNullOrEmpty(ShotLink.Query(Request() ?? "", "leak"))) { yield return StageNight4(id, path); continue; }
 
+                // (water3-1221) &probe=water: the water physics driven through this build's own water (Scripts/Dev/WaterDrive.cs)
+                if (probeArg == "water")
+                {
+                    WaterDrive.Log.Length = 0; WaterDrive.Failures = 0;
+                    WaterDrive.Picture = (name, png) => PSXPerfTour_Post(tag + "_" + id + "_" + name + ".png", png, png.Length);
+                    yield return WaterDrive.Stage(id);
+                    WaterDrive.Picture = null;
+                    WaterDrive.Log.AppendLine(WaterDrive.Failures == 0 ? "WATER DRIVE: ALL HOLD." : WaterDrive.Failures + " FAILURE(S).");
+                    Post(id + "_water.txt", WaterDrive.Log.ToString());
+                    Say(id + " WATER DRIVE " + (WaterDrive.Failures == 0 ? "all hold" : WaterDrive.Failures + " failure(s)"));
+                    continue;
+                }
+
                 // offscreen=WxH: the main view into a texture of that size, waited for (see the header)
                 OffscreenView off = null;
                 if (!string.IsNullOrEmpty(offscreenArg) && Camera.main != null && string.IsNullOrEmpty(probeArg))

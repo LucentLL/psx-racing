@@ -1193,7 +1193,12 @@ namespace PSXRacing
                 if (c.trail == null) c.trail = new Vector3[30];
                 c.trail[c.trailN++ % 30] = c.rb.position; c.trailNext = Time.time + 0.1f;
             }
-            if (c.wrecked) { SpinWheels(c, Vector3.Dot(c.rb.linearVelocity, c.go.transform.forward), dt); return; }
+            if (c.wrecked)
+            {
+                WaterBodies.ApplyLoose(c.rb, c.halfW, c.fullSize.z * 0.5f, dt);   // (water-1221) knocked into a lake or a river: it wades and sinks like any car
+                SpinWheels(c, Vector3.Dot(c.rb.linearVelocity, c.go.transform.forward), dt);
+                return;
+            }
 
             // WAS IT HIT? Nothing but a contact changes this body's velocity
             // between steps (no gravity, no ground contact, no drag), so the

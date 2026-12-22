@@ -233,6 +233,20 @@ namespace PSXRacing
                 look = "Charlotte's creeks and rivers (Sugar Creek, the Catawba from the Wilkinson Blvd bridge): the water runs downstream, deeper mid-channel, and carries a car. OLD: still, like a pond.",
                 env = new[] { "PSX_WATER_CITYFLOW" }, members = new[] { "WaterBodies.CityFlow" }, def = () => false,
             });
+            // water3-1221
+            Register(new LabRow
+            {
+                id = "rapids", group = LabGroup.World, name = "RIVER: RAPIDS YOU CAN SEE", when = LabWhen.Now, pcOnly = true,
+                look = "Chimney Rock to Bat Cave beside US 64/74A: the Rocky Broad breaks white over rock bars across its bed, foam pulled into lines between them. With RUNNING WATER on, Charlotte's creeks too (next load). OLD: faint lines on a flat sheet.",
+                env = new[] { "PSX_WATER_RAPIDS" }, members = new[] { "WaterLook.Rapids" }, def = () => WaterLook.RapidsDefault,
+            });
+            if (Resources.Load<TextAsset>("beachshore") != null) Register(new LabRow   // (only in a build whose scene has it: the stage builder leaves the mark)
+            {
+                id = "beachshore", group = LabGroup.World, name = "EMERALD ISLE: SURF + WET SAND", when = LabWhen.BuiltIn,
+                look = "Drive onto the ocean beach: a sloping shore, rollers that break and run in, a sheet of foam running up the sand, wet sand that mirrors the sky. OLD: a flat sheet meeting dry sand at a step.",
+                env = new[] { "PSX_BEACH_SHORE" }, members = new string[0], requires = "WaterLook.SeaOn",
+                builtValue = () => "NEW (BUILD)",
+            });
             // round LIFE-1219 (owner's slides 5, 11 and 7 of 2026-12-19)
             Register(new LabRow
             {

@@ -1876,6 +1876,11 @@ Shader "PSX/Lit"
             #define SWASH_FOAM_H       0.035  // the bead's half-height, m
             #define SWASH_FOAM         float3(0.90, 0.92, 0.90)
 
+            // (water3-1221) _Shore 2: the ocean beach at its real slope, wet by the surf strip's own waves
+            #include "PSXSurf.cginc"
+            #define SURF_WET_DARK      0.56   // sand the sheet has just left: albedo x (1 - this)
+            #define SURF_DAMP_DARK     0.42   // the tide's damp band above it
+
             float SwashFront(float2 xz)
             {
                 // Neighbouring stretches of beach are a little out of step.
@@ -3918,7 +3923,30 @@ Shader "PSX/Lit"
 
                 // THE SWASH (the SWASH_* #defines). A uniform branch: only a
                 // beach's sand ever takes it.
-                if (_Shore > 0.5)
+                if (_Shore > 1.5)
+                {
+                    // THE SURF ON THE SAND (PSXSurf.cginc): each wave the strip brings in runs up as a thin sheet,
+                    // drains, and leaves the sand a mirror that dulls in seconds; above it the band the tide left damp.
+                    float upM = (i.wpos.y - _ShoreY) / SURF_SAND, al = i.wpos.x;
+                    float3 run = SurfSwash(max(upM, 0.0), al, _Time.y);
+                    float shown = upM > -0.6 ? 1.0 : 0.0;                    // (the bed under the sea is only sand)
+                    float over = step(upM, run.x);
+                    float film = upM < 0.0 ? 1.0 : exp(-run.z / 3.2);        // (under the sea: always wet, never pulsing with the waves)
+                    float tide = 17.0 + 3.0 * sin(al * 0.05) + 2.0 * PSXLitNoise(i.wpos.xz * 0.35);
+                    float damp = 1.0 - smoothstep(tide - 5.0, tide + 1.0, upM);
+                    tex.rgb *= 1.0 - max(SURF_WET_DARK * film, SURF_DAMP_DARK * damp);
+                    // its foam: the scalloped edge, and the net it drags behind it
+                    float pxM = eyeDist * 0.0011 / max(V.y, 0.04);
+                    float behind = run.x - upM;
+                    float lace = SurfLace(float2(al * 0.85, (upM - run.x * 0.8) * 1.25));
+                    float bead = (1.0 - smoothstep(0.10, 0.26 + min(pxM, 1.5), abs(behind - 0.16 + (lace - 0.4) * 0.25))) * step(0.4, run.x);
+                    float net = saturate((lace + 0.95 * exp(-max(behind, 0.0) / 3.0) - 1.0) * 3.0) * over;
+                    float swFoam = saturate(max(bead, net * 0.9)) * shown;
+                    tex.rgb = lerp(tex.rgb, SWASH_FOAM, swFoam);
+                    float sw = max(over * 0.95, film * 0.85 + damp * 0.12) * shown * saturate(N.y * 2.0) * (1.0 - 0.8 * swFoam);
+                    w = max(w, sw);
+                }
+                else if (_Shore > 0.5)
                 {
                     float h = i.wpos.y - _ShoreY;
                     float front = SwashFront(i.wpos.xz);
