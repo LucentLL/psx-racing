@@ -66,12 +66,14 @@ namespace PSXRacing
         //   the HIGH fan rises 5 degrees: what stands into it as well (a wall, a building) hides what is higher too.
         // The shader takes the first for the ground and the second from 5 degrees up (PSXHeadlights.cginc, PSXHeadSees). The
         // nearest solid only (one hit a ray: the same results to read as the one fan's two). A post, a trunk or a pole (under
-        // 0.9 m across, as for the street lamps) hides nothing: the bearing behind it takes its neighbours' reach.
+        // 0.9 m across, as for the street lamps) hides nothing: the bearing behind it takes its neighbours' reach. Where the
+        // level fan has come down on the road (45 m out on a level one, nearer where it climbs) the high fan answers for
+        // what stands beyond.
         static bool Occ2 => StreetLights.LightWalls;
         public const float Occ2UnderM = 0.06f, Occ2Dip = 0.013f, Occ2Up = 0.0875f, Occ2OverGroundM = 0.59f;
         [System.NonSerialized] float[] occUp;
         static int occPendFans = 1;
-        static readonly float[] occRaw = new float[OccBins];
+        static readonly float[] occRaw = new float[OccBins], occRawHi = new float[OccBins];
 
         /// <summary>The v of this car's row this frame, or -1 (no occlusion known).</summary>
         float OccV => OccOn && occRow >= 0 && occTex != null ? (occRow + 0.5f) / OccRows : -1f;
@@ -276,8 +278,8 @@ namespace PSXRacing
                 if (occPendFans == 2)
                 {
                     if (l.occUp == null) l.occUp = new float[OccBins];
-                    OccRead2(i * 2 * OccBins, up, l.occCur, snap, k, kIn);
-                    OccRead2((i * 2 + 1) * OccBins, up, l.occUp, snap, k, kIn);
+                    OccRead2((i * 2 + 1) * OccBins, up, occRawHi, null, l.occUp, snap, k, kIn);
+                    OccRead2(i * 2 * OccBins, up, occRaw, occRawHi, l.occCur, snap, k, kIn);
                     OccWriteRow(l);
                     occTexDirty = true;
                     continue;
@@ -302,34 +304,36 @@ namespace PSXRacing
             occCastCars.Clear();
         }
 
-        /// <summary>One fan of one car (LightWalls), read and eased into <paramref name="cur"/>: the nearest solid on each
-        /// bearing; ground (it looks up) hides nothing here, a thin thing takes the nearer reach beside it.</summary>
-        static void OccRead2(int at, Vector3 up, float[] cur, bool snap, float k, float kIn)
+        /// <summary>One fan of one car (LightWalls), read into <paramref name="raw"/> and eased into <paramref name="cur"/>:
+        /// the nearest solid on each bearing. Ground (it looks up) hides nothing itself: past it <paramref name="beyond"/>, the
+        /// high fan, answers. A thin thing takes the nearer reach beside it.</summary>
+        static void OccRead2(int at, Vector3 up, float[] raw, float[] beyond, float[] cur, bool snap, float k, float kIn)
         {
             bool thin = false;
             for (int b = 0; b < OccBins; b++)
             {
                 var h = occHits[at + b];
                 float reach = OccClear;
-                if (h.normal != Vector3.zero && Vector3.Dot(h.normal, up) <= 0.8f)
+                if (h.normal != Vector3.zero)
                 {
-                    if (StreetLights.N4IsThinHit(h)) { reach = -1f; thin = true; }
+                    if (Vector3.Dot(h.normal, up) > 0.8f) { if (beyond != null && beyond[b] > h.distance) reach = beyond[b]; }
+                    else if (StreetLights.N4IsThinHit(h)) { reach = -1f; thin = true; }
                     else reach = h.distance;
                 }
-                occRaw[b] = reach;
+                raw[b] = reach;
             }
             if (thin)
                 for (int b = 0; b < OccBins; b++)
                 {
-                    if (occRaw[b] >= 0f) continue;
+                    if (raw[b] >= 0f) continue;
                     int lo = b, hi = b;
-                    while (hi + 1 < OccBins && occRaw[hi + 1] < 0f) hi++;
-                    float side = Mathf.Min(lo > 0 ? occRaw[lo - 1] : OccClear, hi + 1 < OccBins ? occRaw[hi + 1] : OccClear);
-                    for (int j = lo; j <= hi; j++) occRaw[j] = side;
+                    while (hi + 1 < OccBins && raw[hi + 1] < 0f) hi++;
+                    float side = Mathf.Min(lo > 0 ? raw[lo - 1] : OccClear, hi + 1 < OccBins ? raw[hi + 1] : OccClear);
+                    for (int j = lo; j <= hi; j++) raw[j] = side;
                     b = hi;
                 }
             for (int b = 0; b < OccBins; b++)
-                cur[b] = snap ? occRaw[b] : cur[b] + (occRaw[b] - cur[b]) * (occRaw[b] < cur[b] ? kIn : k);
+                cur[b] = snap ? raw[b] : cur[b] + (raw[b] - cur[b]) * (raw[b] < cur[b] ? kIn : k);
         }
 
         /// <summary>The fan's origin (plan x, z) for the shaders: the per-pixel beams and the pools take the
