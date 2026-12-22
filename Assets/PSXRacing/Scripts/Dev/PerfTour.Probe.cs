@@ -516,6 +516,14 @@ namespace PSXRacing
             return b;
         }
 
+        /// <summary>A renderer's name without its number (the census' parts).</summary>
+        static string PartName(string n)
+        {
+            int e = n.Length;
+            while (e > 1 && (char.IsDigit(n[e - 1]) || n[e - 1] == '_' || n[e - 1] == ' ' || n[e - 1] == '-' || n[e - 1] == ')' || n[e - 1] == '(')) e--;
+            return n.Substring(0, e);
+        }
+
         /// <summary>
         /// THE CENSUS (&amp;census=1): what stands inside a view, counted from the
         /// scene itself - every enabled MeshRenderer and SkinnedMeshRenderer
@@ -540,9 +548,10 @@ namespace PSXRacing
                 return (int)n;
             }
             var rends = new List<(Renderer r, int tris, int mats)>();
-            foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            // (perf-1221: the DontSave objects too - the far city's whole 360-degree meshes stood in no census)
+            foreach (var r in Resources.FindObjectsOfTypeAll<Renderer>())
             {
-                if (r == null || !r.enabled || r.forceRenderingOff || !r.gameObject.activeInHierarchy) continue;
+                if (r == null || !r.gameObject.scene.IsValid() || !r.enabled || r.forceRenderingOff || !r.gameObject.activeInHierarchy) continue;
                 Mesh m = null;
                 if (r is MeshRenderer) { var mf = r.GetComponent<MeshFilter>(); m = mf != null ? mf.sharedMesh : null; }
                 else if (r is SkinnedMeshRenderer smr) m = smr.sharedMesh;
@@ -563,6 +572,10 @@ namespace PSXRacing
                 var byLayer = new long[32]; var byLayerN = new int[32]; var byLayerMats = new int[32];
                 var byRoot = new Dictionary<string, long>();
                 var top = new List<(long tris, string name, float dist, int layer)>();
+                // (perf-1221) by the part's own name: how many, how many draws, and how large on a 2,054-line screen -
+                // what a draw distance for small parts could save, and where it would show
+                var byPart = new Dictionary<string, float[]>();
+                float pxPerRad = 2054f / (2f * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad));
                 var planes = new Plane[6];
                 long all = 0; int allN = 0, allMats = 0;
                 foreach (var vp in vps)
@@ -581,6 +594,13 @@ namespace PSXRacing
                         string root = Root(e.r.transform);
                         byRoot.TryGetValue(root, out long was); byRoot[root] = was + e.tris;
                         top.Add((e.tris, e.r.name + " <" + root + ">", dist, layer));
+                        string part = PartName(e.r.name);
+                        if (!byPart.TryGetValue(part, out var pt)) byPart[part] = pt = new float[9];
+                        float px = dist < 1f ? 1e6f : 2f * b.extents.magnitude / dist * pxPerRad;
+                        pt[0]++; pt[1] += e.mats; pt[2] += e.tris;
+                        if (dist > 200f) { pt[3]++; pt[4] += e.mats; }
+                        if (dist > 500f) { pt[5]++; pt[6] += e.mats; }
+                        if (px < 16f) { pt[7]++; pt[8] += e.mats; }
                     }
                 }
                 sb.AppendLine($"{title}: {all / (float)views / 1e6f:0.00} M triangles, {allN / (float)views:0} renderers, {allMats / (float)views:0} material slots a view ({views} view(s))");
@@ -589,6 +609,14 @@ namespace PSXRacing
                 var roots = new List<KeyValuePair<string, long>>(byRoot);
                 roots.Sort((a, b) => b.Value.CompareTo(a.Value));
                 for (int i = 0; i < roots.Count && i < 14; i++) sb.AppendLine($"   under {roots[i].Key,-44} {roots[i].Value / (float)views / 1e6f,6:0.000} M tris a view");
+                var parts = new List<KeyValuePair<string, float[]>>(byPart);
+                parts.Sort((a, b) => b.Value[1].CompareTo(a.Value[1]));
+                sb.AppendLine("   by part name (all views): renderers / draws / k tris | past 200 m: renderers / draws | past 500 m | smaller than 16 px of 2054 lines");
+                for (int i = 0; i < parts.Count && i < 30; i++)
+                {
+                    var v = parts[i].Value;
+                    sb.AppendLine($"   part {parts[i].Key,-26} {v[0],5:0} /{v[1],5:0} /{v[2] / 1000f,7:0} | {v[3],5:0} /{v[4],5:0} | {v[5],5:0} /{v[6],5:0} | {v[7],5:0} /{v[8],5:0}");
+                }
                 top.Sort((a, b) => b.tris.CompareTo(a.tris));
                 for (int i = 0; i < top.Count && i < 12; i++) sb.AppendLine($"   heavy {top[i].tris / 1e3f,7:0.0} k  {top[i].dist,5:0} m  layer {top[i].layer,2}  {top[i].name}");
             }
