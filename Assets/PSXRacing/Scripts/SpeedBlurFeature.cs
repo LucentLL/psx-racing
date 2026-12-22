@@ -225,7 +225,7 @@ namespace PSXRacing
             // must not come from the cabin (PSX/CabinGlass). Cleared for every camera, raised below.
             Shader.SetGlobalFloat(CabinDepthLiveId, 0f);
             bool cabin = RainLook.CabinDepthFor(cam);
-            if (!WaterLook.DepthCopyFor(cam) && !cabin) { waterDepthPass?.ReleaseIdle(); return; }
+            if (!WaterLook.DepthCopyFor(cam) && !cabin && !LawnBlades.DrawnFor(cam)) { waterDepthPass?.ReleaseIdle(); return; }
             if (waterCopyMaterial == null)
             {
                 var sh = Shader.Find(WaterLook.DepthCopyShader);

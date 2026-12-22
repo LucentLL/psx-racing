@@ -48,6 +48,9 @@ namespace PSXRacing
         sealed class Was { public Vector2 scale; public Texture blendTex; public Vector4 blend; public Color blendTint; public bool blendOn, now; }
         static readonly Dictionary<Material, Was> verge = new Dictionary<Material, Was>();
         public static int VergeMats => verge.Count;
+        /// <summary>The mown verge's materials in this scene (LawnBlades stands its blades on them).</summary>
+        public static HashSet<Material> VergeSet { get { if (vergeSet.Count != verge.Count) { vergeSet.Clear(); foreach (var kv in verge) vergeSet.Add(kv.Key); } return vergeSet; } }
+        static readonly HashSet<Material> vergeSet = new HashSet<Material>();
 
         /// <summary>A scene's wardrobe is up (SeasonDress.Register): its mown-verge materials found, and dressed as the row says.</summary>
         public static void Scene(SeasonDress.Entry[] entries)
@@ -81,7 +84,7 @@ namespace PSXRacing
 
         /// <summary>The verge as the rows say. A row that is OFF writes nothing: the materials stay the scene's own.</summary>
         public static void PushVerge() { foreach (var kv in verge) if (kv.Key != null && (real || kv.Value.now)) Put(kv.Key, kv.Value, real); }
-        static void AsBuilt() { foreach (var kv in verge) if (kv.Key != null && kv.Value.now) Put(kv.Key, kv.Value, false); verge.Clear(); }
+        static void AsBuilt() { foreach (var kv in verge) if (kv.Key != null && kv.Value.now) Put(kv.Key, kv.Value, false); verge.Clear(); vergeSet.Clear(); }
 
         static void Put(Material m, Was w, bool now)
         {

@@ -1,0 +1,51 @@
+// THE LAWN SEEN FROM ABOVE (Scripts/LawnBlades.cs): the ground round the camera drawn top-down into a height and a lawn
+// mask, for PSX/LawnBlades. Pass 0 a lawn material's submesh, pass 1 anything else: the topmost surface wins, so a kerb, a
+// walk, a drive, a road or a deck over the lawn has no grass on it. R = the height above _LawnBase.y (m), G = 1 on lawn.
+// Loaded from Resources (never stripped); the Windows player draws it, no other platform does.
+Shader "Hidden/PSX/LawnField"
+{
+    SubShader
+    {
+        CGINCLUDE
+        #pragma target 4.5
+        #pragma only_renderers d3d11 vulkan metal
+        #include "UnityCG.cginc"
+        float4 _LawnField;   // xy the window's low corner (world x, z), z texels a metre, w texels a side
+        float4 _LawnBase;    // y the height the field counts from, z how far up and down it reaches (m)
+        struct v2f { float4 pos : SV_POSITION; float h : TEXCOORD0; };
+        v2f vert(float4 vertex : POSITION)
+        {
+            v2f o;
+            float3 w = mul(unity_ObjectToWorld, float4(vertex.xyz, 1.0)).xyz;
+            float2 c = (w.xz - _LawnField.xy) * (_LawnField.z / _LawnField.w) * 2.0 - 1.0;
+        #if UNITY_UV_STARTS_AT_TOP
+            c.y = -c.y;
+        #endif
+            o.h = w.y - _LawnBase.y;
+            float z = saturate(0.5 + 0.5 * o.h / _LawnBase.z);
+        #if !UNITY_REVERSED_Z
+            z = 1.0 - z;
+        #endif
+            o.pos = float4(c, z, 1.0);
+            return o;
+        }
+        ENDCG
+        Cull Off ZWrite On ZTest LEqual
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            float2 frag(v2f i) : SV_Target { return float2(i.h, 1.0); }
+            ENDCG
+        }
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            float2 frag(v2f i) : SV_Target { return float2(i.h, 0.0); }
+            ENDCG
+        }
+    }
+}

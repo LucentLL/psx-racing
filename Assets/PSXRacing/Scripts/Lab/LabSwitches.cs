@@ -930,6 +930,14 @@ namespace PSXRacing
                 env = new[] { "PSX_LAWN_LOW" }, members = new[] { "CityLawnSet.Low" },
                 builtValue = () => CityLawnSet.Built,
             });
+            // grass 12-22: real blades on the mown lawn near the car (LawnBlades.cs)
+            Register(new LabRow
+            {
+                id = "lawnblades", group = LabGroup.World, name = "REAL GRASS BLADES", when = LabWhen.Now, pcOnly = true,
+                def = () => LawnBlades.Default,
+                look = "Any lawn beside the road in Charlotte, and the mown strip of a mountain stage in spring and summer, up to 25 m away. NEW: real blades stand on it, 4 to 9 cm tall and 5 mm wide, and the lawn ends ragged at the kerb. OLD: a flat picture of grass.",
+                env = new[] { "PSX_LAWN_BLADES" }, members = new[] { "LawnBlades.On" },
+            });
             // city rail (12-04): the mapped railroad track (CityRail.cs)
             Register(new LabRow
             {
