@@ -117,18 +117,77 @@ namespace PSXRacing.EditorTools
                     ("along", At(8f), Quaternion.Euler(0f, 6f, 0f) * Vector3.right, 38f, "the car on the wet sand 8 m from the still waterline, driving east along the beach"),
                     ("sea", At(24f), (Vector3.back + Vector3.right * 0.8f).normalized, 0f, "the car 24 m up the beach, turned to the sea"),
                 };
+                // THE OLD SHORE'S BROWN SLABS (FarGroundCut): the scene as built, then with the cut a player's load makes
+                bool old = strip == null;
+                if (old)
+                {
+                    FarGroundCut.ForceGpu = false; bool cpu = FarGroundCut.Run(); W1221Note("  FarGroundCut, processor's copy: " + (cpu ? FarGroundCut.Report : "NOTHING CUT"));
+                    FarGroundCut.On = false;
+                    int n0 = FarGroundCut.Dropped;
+                    var first = GameObject.Find("FarGroundCut");
+                    if (first != null) Object.DestroyImmediate(first);
+                    FarGroundCut.ForceGpu = true; bool gpu = FarGroundCut.Run(); W1221Note("  FarGroundCut, read from the card as in a player: " + (gpu ? FarGroundCut.Report : "NOTHING CUT") + (FarGroundCut.Dropped == n0 ? " (the same triangles)" : $" - DIFFERS from {n0}"));
+                    FarGroundCut.ForceGpu = false;
+                }
+                var variants = old ? new[] { ("asbuilt_hd", true, false), ("cut_hd", true, true), ("cut_classic", false, true) }
+                                   : new[] { ("hd", true, true), ("classic", false, true) };
                 foreach (var ps in poses)
-                    foreach (var hour in ps.id == "along" ? new[] { "NOON", "SUNSET" } : new[] { "NOON" })
+                    foreach (var hour in ps.id == "sea" ? new[] { "NOON" } : new[] { "NOON", "SUNSET" })
                     {
                         SetHour(hour, false, sun, globals);
                         W3Place(car, ps.on, ps.fwd, top);
                         CarLightsFor(car, HourIndex(hour));
-                        foreach (var (variant, hd) in new[] { ("classic", false), ("hd", true) })
+                        foreach (var (variant, hd, cut) in variants)
                         {
+                            if (!hd && hour != "NOON") continue;
+                            if (old) FarGroundCut.On = cut;
                             WaterLook.SeaOn = hd; WaterLook.Refresh(false);
-                            W3Both(cam, car, "beach_" + ps.id, W3Tag + "_" + variant, hour, ps.yaw, -4f, hour == "NOON", globals, sun, path, def, null, ps.what);
+                            W3Both(cam, car, "beach_" + ps.id, W3Tag + "_" + variant, hour, ps.yaw, -4f, true, globals, sun, path, def, null, ps.what);
                         }
                     }
+                // ON FOOT: eyes 1.65 m over the sand, 14 m up from the waterline, along the wash and out over the breakers
+                // FROM THE ROAD: the driver's eye at the station whose glance to the south holds the most sea
+                var rsCar = car.GetComponentsInChildren<Renderer>(true);
+                foreach (var r in rsCar) r.forceRenderingOff = true;
+                var feet = At(14f) + Vector3.up * 1.65f;
+                var stands = new List<(string id, Vector3 eye, Quaternion rot, float fov, string what)>
+                {
+                    ("foot_along", feet, Quaternion.LookRotation(Quaternion.Euler(0f, 28f, 0f) * Vector3.right) * Quaternion.Euler(5f, 0f, 0f), 60f, "ON FOOT, eyes 1.65 m over the sand 14 m from the waterline, along the wash"),
+                    ("foot_out", feet, Quaternion.LookRotation(Vector3.back + Vector3.right * 0.25f) * Quaternion.Euler(6f, 0f, 0f), 60f, "ON FOOT, the same spot, out to sea"),
+                };
+                float bestSea = 0f; int bestAt = -1; float bestYaw = 0f; var seaR = new[] { sea };
+                for (int i = 4; i < path.Count - 4; i += Mathf.Max(1, path.Count / 160))
+                {
+                    Vector3 q = path.GetPoint(i), f = path.GetPoint(i + 2) - path.GetPoint(i - 2); f.y = 0f; f.Normalize();
+                    var e = new Vector3(q.x, Ground(q, top), q.z) + Vector3.up * DriverEyeM - Vector3.Cross(Vector3.up, f) * 0.35f;
+                    float south = Vector3.SignedAngle(f, Vector3.back, Vector3.up);
+                    foreach (float yaw in new[] { Mathf.Sign(south) * Mathf.Min(90f, Mathf.Abs(south)), Mathf.Sign(south) * Mathf.Min(45f, Mathf.Abs(south)) })
+                    {
+                        float sh = WaterShare(cam, e, Quaternion.LookRotation(Quaternion.Euler(0f, yaw, 0f) * f), 60f, 0f, seaR);
+                        if (sh > bestSea) { bestSea = sh; bestAt = i; bestYaw = yaw; }
+                    }
+                }
+                W1221Note($"  from the road, every {path.TotalLength / 160f:0} m: the most sea in a driver's glance to the south is {bestSea * 100f:0.0}% at {(bestAt < 0 ? 0f : bestAt * path.TotalLength / (path.Count - 1)):0} m");
+                if (bestAt >= 0)
+                {
+                    Vector3 q = path.GetPoint(bestAt), f = path.GetPoint(bestAt + 2) - path.GetPoint(bestAt - 2); f.y = 0f; f.Normalize();
+                    stands.Add(("road", new Vector3(q.x, Ground(q, top), q.z) + Vector3.up * DriverEyeM - Vector3.Cross(Vector3.up, f) * 0.35f,
+                                Quaternion.LookRotation(Quaternion.Euler(0f, bestYaw, 0f) * f), 60f, $"DRIVER'S EYE ON THE BEACH ROAD, glancing {bestYaw:0} deg off the nose, sea {bestSea * 100f:0.0}% of the picture"));
+                }
+                foreach (var st in stands)
+                    foreach (var hour in new[] { "NOON", "SUNSET" })
+                    {
+                        SetHour(hour, false, sun, globals);
+                        foreach (var (variant, hd, cut) in variants)
+                        {
+                            if (!hd) continue;
+                            if (old) FarGroundCut.On = cut;
+                            WaterLook.SeaOn = hd; WaterLook.Refresh(false);
+                            W3Shot(cam, $"beach_{st.id}_{hour.ToLowerInvariant()}_{W3Tag}_{variant}", st.eye, st.rot, st.fov, 0f, car, globals, sun, path, def, null, st.what);
+                        }
+                    }
+                foreach (var r in rsCar) r.forceRenderingOff = false;
+                if (old) FarGroundCut.On = true;
                 SetHour("NOON", false, sun, globals);
                 W3Place(car, poses[0].on, poses[0].fwd, top);
                 ChaseCamera.SteadyPose(ChaseCamera.View.Chase, 16f / 9f, 0f, ChaseCamera.DefaultSpeedFullMps, car.transform, ChaseCamera.FrameOf(car), default,
