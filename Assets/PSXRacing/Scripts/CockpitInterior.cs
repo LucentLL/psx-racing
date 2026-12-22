@@ -587,7 +587,8 @@ namespace PSXRacing
             if (gap > 0.25f) wipeTc += gap;
             wipeStill = v > 1.5f ? 0f : wipeStill + dt;
             if (car != null && Rain2.StoodCar == car) wipeStill = Rain2.StoodFor;
-            bool want = rain > 0.01f && WeatherFx.LensRain > 0.3f && wipeStill < WiperParkAfter;
+            bool want = (rain > 0.01f && WeatherFx.LensRain > 0.3f || CarSnow.Active && CarSnow.Fall > 0.2f)   // (snowcar-1222) and in snow, on intermittent
+                        && wipeStill < WiperParkAfter;
             wipeTc += dt;
             if (want && wipeTc >= wipePeriod)
             {
@@ -1311,8 +1312,24 @@ namespace PSXRacing
             Shader.SetGlobalFloat("_CabinWind", wind);
             Shader.SetGlobalFloat("_CabinRun", runClock);
             Shader.SetGlobalFloat("_CabinBlow", blowClock);
+            PushSnow();
             TickWipers(dt, wind);
         }
+
+        // THE SNOW ON THE GLASS (snowcar-1222): what lands now, what has settled on this car, how much of that a warm
+        // screen holds (the cabin's heat follows the engine's), 1 = drawn
+        static readonly int SnowId = Shader.PropertyToID("_CabinSnow");
+        CarLights snowLights;
+        void PushSnow()
+        {
+            if (!CarSnow.Active || car == null) { Shader.SetGlobalVector(SnowId, Vector4.zero); return; }
+            if (snowLights == null || snowLights.gameObject != car.gameObject) snowLights = car.GetComponent<CarLights>();
+            PreviewSnow(CarSnow.Fall, snowLights != null ? snowLights.SnowLevel : 0f, snowLights != null ? snowLights.SnowHeat : 1f, true);
+        }
+
+        /// <summary>The cockpit glass's snow (also for the shot tool).</summary>
+        public static void PreviewSnow(float fall, float level, float heat, bool on) =>
+            Shader.SetGlobalVector(SnowId, new Vector4(fall, level, Mathf.Lerp(0.95f, 0.45f, heat), on && CarSnow.On ? 1f : 0f));
 
         /// <summary>For the shot tool: the rain as if it had been raining
         /// for a while at this speed.</summary>

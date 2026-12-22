@@ -85,6 +85,9 @@ namespace PSXRacing
         /// that outlives the weather stops throwing water.</summary>
         public static bool Raining => instance != null && instance.rainSince >= 0f;
 
+        /// <summary>(snowcar-1222) True while this scene's snow is falling, wherever the camera stands.</summary>
+        public static bool Snowing => instance != null && instance.snowSince >= 0f;
+
         /// <summary>Seconds settled snow takes to build up on a car's body
         /// (<see cref="CarSnow"/>): it gathers, it does not arrive.</summary>
         public const float CarSnowEase = 40f;
