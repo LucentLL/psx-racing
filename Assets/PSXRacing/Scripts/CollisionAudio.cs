@@ -84,6 +84,8 @@ namespace PSXRacing
             nextShot = (nextShot + 1) % oneShots.Length;
             src.pitch = Random.Range(0.92f, 1.08f);   // no two panels ring alike
             src.PlayOneShot(impactClips[tier], vol * AudioPrefs.Effects);
+            // the player's own car (the one that is not placed in the world): the music steps back for the hit
+            if (!spatial) MusicPlayer.Crash(severity);
         }
 
         /// <summary>Continuous grind. <paramref name="intensity"/> 0..1 from the

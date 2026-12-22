@@ -115,9 +115,9 @@ namespace PSXRacing
     }
 
     /// <summary>
-    /// The three volumes the game's sound can honestly be split into
-    /// (2026-10-04). There is no music or radio: every sound is the car or the
-    /// world it touches, and it falls into two groups -
+    /// The three volumes the game's own sound can honestly be split into
+    /// (2026-10-04): every sound is the car or the world it touches, and it
+    /// falls into two groups (the MUSIC has its own: MusicPrefs) -
     ///   ENGINE  : the engine voices of every car (EngineAudio), with the
     ///             turbo, the blow-off and the blower (TurboAudio), and the
     ///             start-up and shut-down samples;
@@ -378,8 +378,9 @@ namespace PSXRacing
                  () => SunShadowPrefs.Toggle());
 
             // ---- AUDIO ------------------------------------------------------
-            // Only what the sound really splits into - see AudioPrefs. No
-            // music slider: the game has no music.
+            // Only what the sound really splits into - see AudioPrefs - and
+            // the soundtrack (2026-12-22: MusicPlayer). Seven rows: the page
+            // holds no more without scrolling.
             int top = 100 / AudioPrefs.StepPercent;
             void Volume(AudioPrefs.Channel c, string name, string blurb) =>
                 Slide(SettingsTab.Audio, name, 0, top,
@@ -389,6 +390,23 @@ namespace PSXRacing
             Volume(AudioPrefs.Channel.Master, "MASTER", "Everything the game plays.");
             Volume(AudioPrefs.Channel.Engine, "ENGINE", "Every engine on the road, with its turbo or blower.");
             Volume(AudioPrefs.Channel.Effects, "EFFECTS", "Tyres, wind, impacts, bridge joints, doors and the fuel nozzle.");
+            if (MusicPlayer.Enabled)
+            {
+                Slide(SettingsTab.Audio, "MUSIC", 0, 100 / MusicPrefs.StepPercent,
+                      () => MusicPrefs.Percent / MusicPrefs.StepPercent,
+                      v => MusicPrefs.Percent = v * MusicPrefs.StepPercent,
+                      v => (v * MusicPrefs.StepPercent) + "%", "How loud the soundtrack is.");
+                Step(SettingsTab.Audio, "SOUNDTRACK", () => MusicPrefs.On ? "ON" : "OFF",
+                     "The game's music. OFF: the engine is the music.",
+                     () => MusicPrefs.On = !MusicPrefs.On);
+                Step(SettingsTab.Audio, "DRUM & BASS", () => MusicPrefs.DnbInRaces ? "IN RACES" : "OFF",
+                     "IN RACES: the drums come in over the calm music at the countdown. OFF: calm music everywhere.",
+                     () => MusicPrefs.DnbInRaces = !MusicPrefs.DnbInRaces);
+                Step(SettingsTab.Audio, "TRACK", MusicPlayer.TrackLabel,
+                     MusicPlayer.CanSkip ? "What plays now. Press for the next track. On the road: N, or right on the pad's cross."
+                                         : "What plays now: the only track there is.",
+                     MusicPlayer.Skip);
+            }
 
             // ---- SETTINGS ---------------------------------------------------
             // FIRST: the one row the browser can undo behind the player's back
