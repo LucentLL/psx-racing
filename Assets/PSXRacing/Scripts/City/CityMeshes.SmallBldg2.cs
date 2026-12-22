@@ -82,7 +82,7 @@ namespace PSXRacing.City
 
         /// <summary>A box of trim, plan corners p (from) .. q (to) on the wall, standing
         /// <paramref name="out_"/> proud of it, from ya to yb: its front, its two ends, its top.</summary>
-        static void Sb2Board(TileMeshes tm, Vector2 p, Vector2 q, float ya, float yb, Vector2 n, float out_, bool top, bool bottom)
+        static void Sb2Board(TileMeshes tm, Vector2 p, Vector2 q, float ya, float yb, Vector2 n, float out_, bool top, bool bottom, bool ends = false)
         {
             Vector2 po = p + n * out_, qo = q + n * out_;
             Vector3 N = new Vector3(n.x, 0f, n.y);
@@ -90,7 +90,7 @@ namespace PSXRacing.City
             Sb2Trim(tm, L(po, ya, tm), L(qo, ya, tm), L(qo, yb, tm), L(po, yb, tm), N);
             // (BLDGCLT-3, the cost cut: a board under 5 cm thick has no end faces - a casing's or a
             // fascia's 2.5 cm edge is a pixel or less from the street)
-            if (out_ >= 0.09f)
+            if (ends || out_ >= 0.09f)
             {
                 Sb2Trim(tm, L(p, ya, tm), L(po, ya, tm), L(po, yb, tm), L(p, yb, tm), -D);
                 Sb2Trim(tm, L(q, ya, tm), L(qo, ya, tm), L(qo, yb, tm), L(q, yb, tm), D);
@@ -188,6 +188,7 @@ namespace PSXRacing.City
                 for (int i = 0; i < bays; i++)
                 {
                     float xm = bw * (i + 0.5f);
+                    if (HouseGarHits(a + dir * (xm - half), a + dir * (xm + half), ws, outward, Sb2CasingW)) { HouseWinLaid--; continue; }
                     Sb2FlatWindow(tm, a + dir * (xm - half), a + dir * (xm + half), ws, we, outward);
                 }
                 Bucket.Tint = tint;
@@ -196,6 +197,7 @@ namespace PSXRacing.City
             for (int i = 0; i < bays; i++)
             {
                 float xm = bw * (i + 0.5f), x0 = xm - half, x1 = xm + half;
+                if (HouseGarHits(a + dir * x0, a + dir * x1, ws, outward, Sb2CasingW)) { HouseWinLaid--; continue; }   // (the siding runs on)
                 Bucket.Tint = tint;
                 Sb2Siding(tm, a + dir * x, a + dir * x0, ws, we, outward, yRef);
                 Sb2Window(tm, a + dir * x0, a + dir * x1, ws, we, outward, -1, yRef, true);
@@ -212,24 +214,84 @@ namespace PSXRacing.City
         static bool Sb2SeenFromStreet(Vector2 outward)
         {
             if (hwMap == null) return true;
-            if (houseBrickAt != sb2StreetAt)
-            {
-                sb2StreetAt = houseBrickAt; sb2StreetOk = false;
-                if (hwMap.NearestRoadPoint(houseBrickAt, 60f, true, out int ei, out float s, out _))
-                {
-                    var d = hwMap.edges[ei].PointAt(s) - houseBrickAt;
-                    if (d.sqrMagnitude > 0.01f) { sb2StreetDir = d.normalized; sb2StreetOk = true; sb2StreetM = d.magnitude; }
-                }
-            }
-            if (!sb2StreetOk) return false;
-            float k = Vector2.Dot(outward, sb2StreetDir);
+            if (houseBrickAt != sb2StreetAt) { sb2StreetAt = houseBrickAt; Sb2StreetsNear(houseBrickAt); }
             // the front (and a wall that turns toward the street) always; a side wall only on a house near its street
             // (within 22 m of the street's centre: seen square-ish from the car); back walls never
-            return k > 0.35f || (k > -0.35f && sb2StreetM < 22f);
+            for (int i = 0; i < sb2Streets.Count; i++)
+            {
+                float k = Vector2.Dot(outward, sb2Streets[i].dir);
+                if (k > 0.35f || (k > -0.35f && sb2Streets[i].m < 22f)) return true;
+            }
+            return false;
         }
-        static Vector2 sb2StreetAt = new Vector2(float.NaN, 0f), sb2StreetDir;
-        static float sb2StreetM;
-        static bool sb2StreetOk;
+        /// <summary>(REVIEW136 12-21) The streets this house is seen from: the nearest within 60 m, and every other that PASSES it (its nearest
+        /// point is not one of its ends: the next block of the same street is no second front) within 45 m. With the nearest alone a corner
+        /// house, or one that backs on a street, showed that street its cheap back windows.</summary>
+        static void Sb2StreetsNear(Vector2 p)
+        {
+            const float R = 60f, Other = 45f;
+            sb2Streets.Clear(); sb2Segs.Clear(); sb2Edges.Clear();
+            hwMap.EdgeSegsInRect(p - Vector2.one * R, p + Vector2.one * R, sb2Segs);
+            int first = -1; float best = R;
+            foreach (int packed in sb2Segs)
+            {
+                int ei = packed >> 12, si = packed & 0xFFF; var e = hwMap.edges[ei];
+                if (e.link) continue;
+                Vector2 a = e.pts[si], ab = e.pts[si + 1] - a; float L2 = ab.sqrMagnitude;
+                float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, ab) / L2) : 0f, at = e.s[si] + Mathf.Sqrt(L2) * t;
+                Vector2 d = a + ab * t - p; float m = d.magnitude;
+                if (m > R || (sb2Edges.TryGetValue(ei, out var had) && had.m <= m)) continue;
+                sb2Edges[ei] = (d, m, at > 0.5f && at < e.length - 0.5f && !e.tunnel);
+                if (m < best || first < 0) { best = m; first = ei; }
+            }
+            foreach (var kv in sb2Edges)
+                if (kv.Value.m > 0.1f && (kv.Key == first || (kv.Value.passes && kv.Value.m <= Other))) sb2Streets.Add((kv.Value.d / kv.Value.m, kv.Value.m));
+        }
+        static Vector2 sb2StreetAt = new Vector2(float.NaN, 0f);
+        static readonly System.Collections.Generic.List<(Vector2 dir, float m)> sb2Streets = new System.Collections.Generic.List<(Vector2, float)>(8);
+        static readonly System.Collections.Generic.HashSet<int> sb2Segs = new System.Collections.Generic.HashSet<int>();
+        static readonly System.Collections.Generic.Dictionary<int, (Vector2 d, float m, bool passes)> sb2Edges = new System.Collections.Generic.Dictionary<int, (Vector2, float, bool)>();
+
+        // ---- (REVIEW136 12-21) the garage door's place, known before the walls are laid ----
+        static bool houseGar; static Vector2 houseGarA, houseGarC, houseGarN; static float houseGarTop;
+        /// <summary>Set (or clear) the garage door's place for the house about to be emitted: a window, its shutters or the front door
+        /// under it were drawn all the same, their casings and sills standing out through the garage door.</summary>
+        static void HouseGarageMark(Vector2 centre, Vector2 u, float hu, float hv, float floor)
+        {
+            houseGar = false;
+            if (!Sb2Here || !HouseGarageAt(centre, u, hu, hv, floor, out Vector2 m, out Vector2 n, out float gw, out float end)) return;
+            HouseGarageEnds(m, n, u, hu, floor, gw, end, out houseGarA, out houseGarC, out float foot);
+            houseGarN = n; houseGarTop = foot + 2.2f + 0.12f; houseGar = true;
+        }
+        /// <summary>Does an opening p0..p1 on a wall facing <paramref name="outward"/>, <paramref name="pad"/> wider each side, its foot at
+        /// <paramref name="ws"/>, meet the garage door?</summary>
+        static bool HouseGarHits(Vector2 p0, Vector2 p1, float ws, Vector2 outward, float pad)
+        {
+            if (!houseGar || ws - 0.17f >= houseGarTop || Vector2.Dot(outward, houseGarN) < 0.9f) return false;
+            Vector2 d = houseGarC - houseGarA; float w = d.magnitude; d /= w;
+            float a = Vector2.Dot(p0 - houseGarA, d), b = Vector2.Dot(p1 - houseGarA, d);
+            return Mathf.Max(a, b) + pad > -0.1f && Mathf.Min(a, b) - pad < w + 0.1f && Mathf.Abs(Vector2.Dot(p0 - houseGarA, houseGarN)) < 0.6f;
+        }
+
+        /// <summary>The underside of an eave, a rake or a porch roof, a b c d in order round its edge: painted boards (REVIEW136 12-21) - it was a
+        /// tenth of the shingle sheet stretched over the whole face, grey with black bars. With the switch off, as before.</summary>
+        static void HouseSoffit(TileMeshes tm, Bucket roof, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            if (!Sb2Here) { roof.Down(a, b, c, d, new Vector2(0f, 0f), new Vector2(0.1f, 0f), new Vector2(0.1f, 0.1f), new Vector2(0f, 0.1f)); return; }
+            var keep = Bucket.Tint; Bucket.Tint = Sb2White;
+            if (Vector3.Distance(a, b) >= Vector3.Distance(b, c)) Sb2Trim(tm, a, b, c, d, Vector3.down);
+            else Sb2Trim(tm, b, c, d, a, Vector3.down);   // (the board's grain along the longer side)
+            Bucket.Tint = keep;
+        }
+
+        /// <summary>(REVIEW136 12-21) A whole number for this window's U. The sheet repeats, so the picture is the same; PSX/Lit takes the
+        /// repeat's number into the key of a lit window, and with every sash in repeat 0 a house's windows were all lit or all dark. One
+        /// number an opening: the sashes of one window are one room.</summary>
+        static float Sb2Room(Vector2 p0, Vector2 p1, float ws)
+        {
+            Vector2 m = (p0 + p1) * 0.5f;
+            return HouseHash(Mathf.RoundToInt(m.x * 4f), Mathf.RoundToInt(m.y * 4f), 223u + (uint)Mathf.Max(0, Mathf.RoundToInt((ws + 500f) * 4f))) % 16u;
+        }
 
         /// <summary>A back wall's window: the sash 1.5 cm out from the siding, a casing frame (4 quads) round it.</summary>
         static void Sb2FlatWindow(TileMeshes tm, Vector2 p0, Vector2 p1, float ws, float we, Vector2 n)
@@ -239,13 +301,23 @@ namespace PSXRacing.City
             Vector2 dir = (p1 - p0) / W;
             Vector3 N = new Vector3(n.x, 0f, n.y);
             int cell = Sb2SashOf(houseBrickAt);
-            float cu0 = Sb2CellU0(cell), cu1 = Sb2CellU1(cell);
-            Vector2 a = p0 + n * 0.015f, b = p1 + n * 0.015f;
-            Bucket.Tint = Sb2Sash;
-            Sb2Face(Sb2B, L(a, ws, tm), L(b, ws, tm), L(b, we, tm), L(a, we, tm), N,
-                    new Vector2(cu0, Sb2CellV0), new Vector2(cu1, Sb2CellV0), new Vector2(cu1, Sb2CellV1), new Vector2(cu0, Sb2CellV1));
-            Bucket.Tint = Sb2White;
+            float room = Sb2Room(p0, p1, ws), cu0 = room + Sb2CellU0(cell), cu1 = room + Sb2CellU1(cell);
             Vector2 o = n * 0.025f;
+            // (REVIEW136 12-21: a sash a 0.8 m with a post between, as Sb2Window has them - one sash was stretched over 2 m)
+            int k = Mathf.Clamp(Mathf.RoundToInt(W / 0.8f), 1, 3);
+            const float mul = 0.09f;
+            float sw = (W - mul * (k - 1)) / k;
+            for (int s = 0; s < k; s++)
+            {
+                float xa = s * (sw + mul), xb = xa + sw;
+                Vector2 a = p0 + dir * xa + n * 0.015f, b = p0 + dir * xb + n * 0.015f;
+                Bucket.Tint = Sb2Sash;
+                Sb2Face(Sb2B, L(a, ws, tm), L(b, ws, tm), L(b, we, tm), L(a, we, tm), N,
+                        new Vector2(cu0, Sb2CellV0), new Vector2(cu1, Sb2CellV0), new Vector2(cu1, Sb2CellV1), new Vector2(cu0, Sb2CellV1));
+                Bucket.Tint = Sb2White;
+                if (s + 1 < k) Sb2Trim(tm, L(p0 + dir * xb + o, ws, tm), L(p0 + dir * (xb + mul) + o, ws, tm), L(p0 + dir * (xb + mul) + o, we, tm), L(p0 + dir * xb + o, we, tm), N);
+            }
+            Bucket.Tint = Sb2White;
             Sb2Trim(tm, L(p0 - dir * Sb2CasingW + o, ws - 0.05f, tm), L(p0 + o, ws - 0.05f, tm), L(p0 + o, we + 0.1f, tm), L(p0 - dir * Sb2CasingW + o, we + 0.1f, tm), N);
             Sb2Trim(tm, L(p1 + o, ws - 0.05f, tm), L(p1 + dir * Sb2CasingW + o, ws - 0.05f, tm), L(p1 + dir * Sb2CasingW + o, we + 0.1f, tm), L(p1 + o, we + 0.1f, tm), N);
             Sb2Trim(tm, L(p0 + o, we, tm), L(p1 + o, we, tm), L(p1 + o, we + 0.1f, tm), L(p0 + o, we + 0.1f, tm), N);
@@ -294,7 +366,7 @@ namespace PSXRacing.City
             const float mul = 0.09f;
             float sw = (W - mul * (k - 1)) / k;
             int cell = Sb2SashOf(houseBrickAt);
-            float cu0 = Sb2CellU0(cell), cu1 = Sb2CellU1(cell);
+            float room = Sb2Room(p0, p1, ws), cu0 = room + Sb2CellU0(cell), cu1 = room + Sb2CellU1(cell);
             for (int s = 0; s < k; s++)
             {
                 float xa = s * (sw + mul), xb = xa + sw;
@@ -306,7 +378,8 @@ namespace PSXRacing.City
                 if (s + 1 < k)
                 {
                     Vector2 ma = i0 + dir * xb + n * 0.03f, mb2 = i0 + dir * (xb + mul) + n * 0.03f;
-                    Sb2Board(tm, ma - n * 0.03f, mb2 - n * 0.03f, ws, we, n, 0.03f, false, false);
+                    // (REVIEW136 12-21: with its sides - from an angle one saw past its edge, through the house)
+                    Sb2Board(tm, ma - n * 0.03f, mb2 - n * 0.03f, ws, we, n, 0.03f, false, false, true);
                 }
             }
             Sb2Windows++;
@@ -363,6 +436,7 @@ namespace PSXRacing.City
             float W = Vector2.Distance(a, c);
             if (W < 2f * Sb2CornerW + 0.4f || yb <= ya + 0.3f) return;
             Vector2 dir = (c - a) / W;
+            yb -= 0.025f;   // (REVIEW136 12-21: the roof comes down over a board this proud of the wall; its top stood 1-2 cm through it)
             var keep = Bucket.Tint; Bucket.Tint = Sb2White;
             // (each wall draws its own board: at an outside corner the two meet as one L)
             Sb2Board(tm, a, a + dir * Sb2CornerW, ya, yb, outward, Sb2CornerOut, false, false);

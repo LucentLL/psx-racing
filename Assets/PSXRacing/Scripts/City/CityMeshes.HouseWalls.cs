@@ -432,6 +432,15 @@ namespace PSXRacing.City
             if (bays < 2) return;
             float along = -hu + (bays / 2) * (W / bays);
             Vector2 n = v * side;
+            // (REVIEW136 12-21) not in the garage door: the next bay line away from it, and none where none is clear
+            if (houseGar && Vector2.Dot(n, houseGarN) > 0.9f)
+            {
+                int kb = bays / 2, step = Vector2.Dot((houseGarA + houseGarC) * 0.5f - centre, u) > 0f ? -1 : 1;
+                bool Hits(int q) { Vector2 dm = centre + u * (-hu + q * (W / bays)) + n * hv; return HouseGarHits(dm - u * 0.475f, dm + u * 0.475f, floor, n, 0.18f); }
+                while (kb >= 1 && kb < bays && Hits(kb)) kb += step;
+                if (kb < 1 || kb >= bays) return;
+                along = -hu + kb * (W / bays);
+            }
             Vector2 mid = centre + u * along + n * (hv + 0.03f);
             Vector2 a = mid - u * 0.475f, c = mid + u * 0.475f;
             var bk = buckets[(int)Slot.FacadeHouse];
@@ -805,6 +814,7 @@ namespace PSXRacing.City
                 {
                     float xm = bw * (i + 0.5f), x0 = xm - half, x1 = xm + half;
                     Vector2 p0 = a + dir * x0, p1 = a + dir * x1;
+                    if (HouseGarHits(p0, p1, ws, outward, 0.05f)) { HouseWinLaid--; continue; }   // (REVIEW136: the garage door's; the masonry runs on)
                     Bucket.Tint = tint;
                     HmPlain(tm, kind, a + dir * x, p0, lo, hi, outward, floor, x);
                     // (a rowlock stops at the band's edge: only plain pieces, whose texels match, overlap the band over and under;
