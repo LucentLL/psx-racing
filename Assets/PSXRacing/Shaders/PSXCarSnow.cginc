@@ -120,18 +120,31 @@ void PSXCarSnowAt(float3 bpos, float3 bn, float3 Nw, float3 dbx, float3 dby, flo
         dn /= max(sl, 1e-3);
         float3 lat = cross(bn, dn);
         lat *= dot(lat, float3(bpos.x, 0.0, 0.0)) < 0.0 ? -1.0 : 1.0;
-        float3 D1 = glass > 0.5 ? dn * 0.075 : dn * -0.060;
-        float3 D2 = (dn + lat) * 0.085;
+        // how deep the drift lies here: 2 to 14 cm along the pane, its edge broken grain by grain
+        float rag = 0.015 + 0.110 * f1.a + 0.035 * (1.0 - f0.b);
+        float3 D1 = glass > 0.5 ? dn * rag : dn * (-0.8 * rag);
+        float3 D2 = lat * (0.9 * rag), D3 = dn * (2.0 * rag + 0.06);
         float xx = dot(dbx, dbx), yy = dot(dby, dby), xy = dot(dbx, dby);
         float dt = max(xx * yy - xy * xy, 1e-16);
-        float2 r1 = float2(dot(D1, dbx), dot(D1, dby)), r2 = float2(dot(D2, dbx), dot(D2, dby));
+        float2 r1 = float2(dot(D1, dbx), dot(D1, dby)), r2 = float2(dot(D2, dbx), dot(D2, dby)), r3 = float2(dot(D3, dbx), dot(D3, dby));
         float2 s1 = float2(r1.x * yy - r1.y * xy, r1.y * xx - r1.x * xy) / dt;
         float2 s2 = float2(r2.x * yy - r2.y * xy, r2.y * xx - r2.x * xy) / dt;
+        float2 s3 = float2(r3.x * yy - r3.y * xy, r3.y * xx - r3.x * xy) / dt;
         float2 u1 = uvD + clamp(uvDx * s1.x + uvDy * s1.y, -0.2, 0.2), u2 = uvD + clamp(uvDx * s2.x + uvDy * s2.y, -0.2, 0.2);
-        float g1, g2;
-        if (_CarMatMaskOn > 0.5) { g1 = tex2Dlod(_CarMatMask, float4(u1, 0.0, 0.5)).r; g2 = tex2Dlod(_CarMatMask, float4(u2, 0.0, 0.5)).r; }
-        else { g1 = CSGlassTap(u1); g2 = CSGlassTap(u2); }
-        drift = glass > 0.5 ? max(saturate(glass - g1), saturate(glass - g2) * 0.8) : saturate(g1 - glass) * 0.9 * step(0.3, Nw.y);
+        float2 u3 = uvD + clamp(uvDx * s3.x + uvDy * s3.y, -0.2, 0.2);
+        float g1, g2 = 1.0, g3 = 1.0;
+        if (_CarMatMaskOn > 0.5)
+        {
+            g1 = tex2Dlod(_CarMatMask, float4(u1, 0.0, 0.5)).r;
+            if (glass > 0.5) { g2 = tex2Dlod(_CarMatMask, float4(u2, 0.0, 0.5)).r; g3 = tex2Dlod(_CarMatMask, float4(u3, 0.0, 0.5)).r; }
+        }
+        else
+        {
+            g1 = CSGlassTap(u1);
+            if (glass > 0.5) { g2 = CSGlassTap(u2); g3 = CSGlassTap(u3); }
+        }
+        // on the pane: its foot, and its sides only where they come down to the foot; off it: the panel it stands on
+        drift = glass > 0.5 ? max(saturate(glass - g1), saturate(glass - g2) * saturate(glass - g3)) : saturate(g1 - glass) * 0.9 * step(0.3, Nw.y);
         drift *= saturate(sl * 8.0) * smoothstep(0.05, 0.45, Nw.y);
     }
     // the shut lines and seams (the HD sheet's occlusion)
@@ -177,15 +190,18 @@ void PSXCarSnowAt(float3 bpos, float3 bn, float3 Nw, float3 dbx, float3 dby, flo
         float along = dot(q, e), ac = dot(q, s);
         // the air's own path over the panel: flakes follow it, so their streaks bend
         float bend = 0.013 * sin(along * 9.0 + f1.a * 6.0) + 0.0035 * sin(along * 41.0 + ac * 23.0);
-        float2 sc = 1.0 / (CS_TILE * float2(3.6, 0.62));
+        float2 sc = 1.0 / (CS_TILE * float2(2.6, 0.62));
         float blow = run.x + run.z * (_Time.y - run.y);
-        float2 us = float2(along * sc.x - frac(blow * 1.25), (ac + bend) * sc.y);
+        float2 us = float2(along * sc.x - frac(blow * 1.7), (ac + bend) * sc.y);
         float4 f2 = tex2Dgrad(_PSXCarSnowTex, us, float2(dot(qx, e), dot(qx, s)) * sc, float2(dot(qy, e), dot(qy, s)) * sc);
         float gust = smoothstep(0.38, 0.85, f2.a);
         float sd = wind * gust * saturate(al * 1.5) * (0.35 * fall + 0.65 * saturate(L * 2.0));
         float T = lerp(1.02, 0.22, sd);
         st = lerp(smoothstep(T, T + 0.30, f2.r) * 0.68, saturate(f2.r * sd * 1.2), farK);
-        powder = sd * (1.0 - smoothstep(0.10, 0.80, f2.b)) * (0.16 + 0.40 * L);
+        powder = sd * (1.0 - smoothstep(0.10, 0.80, f2.b)) * (0.13 + 0.34 * L);
+        // over the top, less on the flanks and on glass (there it reads as streaks)
+        float over = lerp(0.35, 1.0, smoothstep(0.1, 0.6, Nw.y)) * lerp(1.0, 0.6, glass);
+        st *= over; powder *= over;
         float keep = 1.0 - 0.8 * wiped;
         st *= keep; powder *= keep;
     }
