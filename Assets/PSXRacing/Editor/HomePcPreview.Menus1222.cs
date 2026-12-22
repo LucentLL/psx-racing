@@ -123,6 +123,86 @@ namespace PSXRacing.EditorTools
             return s;
         }
 
+        delegate void M1222Page(string label, string tab, params (string, object)[] f);
+
+        static void M1222Sales(LifeState s, M1222Page P)
+        {
+            var car = s.ActiveCar;
+            s.dutyFrom = s.jobFrom = Duty.Ord(s.day + 40, 0);
+            s.slotIndex = LifeRules.MorningSlot;
+            s.money = 6420;
+            P("main", "main");
+            P("mycars", "garage");
+            P("mycars_list", "garage", ("garageList", true));
+            P("inventory", "inventory");
+            P("stored_parts_none", "parts");
+            P("options", "options");
+            P("rivals", "rivals");
+            P("toolbox", "toolbox", ("garageCarId", car.id));
+            P("specs", "specs", ("garageCarId", car.id));
+            P("paint", "paint", ("garageCarId", car.id));
+            P("service", "service", ("garageCarId", car.id));
+            P("classifieds", "market", ("phoneDoor", "market"));
+            P("events_list", "events");
+
+            // parts and wheels in store, an advert running with an offer on it
+            int n = 0;
+            foreach (var yp in s.junkyard) if (n++ < 9) Spares.Shelve(s, yp, car.specId, "THE YARD'S RACK", 90 + n * 10);
+            foreach (var oc in s.cars) { var sp = CarCatalog.Get(oc.specId); if (sp != null) s.wheelRack.Add(WheelSets.Current(oc, sp)); }
+            CarMarket.ListForSale(s, s.cars[2]);
+            CarMarket.ListForSale(s, s.cars[3]);
+            if (s.carAds.Count > 1) { s.carAds[1].offerAmount = s.carAds[1].askPrice - 300; s.carAds[0].daysListed = 4; }
+            P("inventory_full", "inventory");
+            P("stored_parts", "parts");
+            P("stored_wheels", "wheels");
+            P("service_own_part", "service", ("garageCarId", car.id));
+            P("service_spares", "service", ("garageCarId", car.id), ("serviceView", "spares"));
+            var second = s.cars[1];
+            if (HomeCalls.Tow(s, second, "mechanic") == null)
+            {
+                P("service_from_home", "service", ("garageCarId", second.id));
+                HomeCalls.TaxiToPlace(s, Places.ById("mechanic"), "service");
+                P("service_counter", "service", ("garageCarId", second.id));
+                HomeCalls.TaxiVisitOrd = -1;
+                second.standAt = "";
+            }
+
+            // a car in the paper: just arrived, walked round and driven, the ten answers, the hand on the door
+            if (s.newspaper.Count > 0)
+            {
+                var worst = s.newspaper[0];
+                foreach (var l in s.newspaper) if (l.cond < worst.cond) worst = l;
+                var v = Viewings.Open(s, worst, "paper");
+                s.activeViewing = v.key;
+                P("viewing_new", "viewing");
+                foreach (var k in new[] { "valve_cover_gasket", "oil_leak", "timing_belt", "alignment" })
+                {
+                    var f = FaultCatalog.MakeById(k, "jpn");
+                    if (f == null) continue;
+                    f.hidden = false;
+                    v.car.faults.Add(f);
+                }
+                Viewings.LookOver(s, v);
+                v.testDrove = true; v.driveDay = s.day; v.leverage = 1;
+                v.offerPrice = Mathf.RoundToInt(v.askPrice * 0.88f);
+                P("viewing", "viewing");
+                P("viewing_felt", "viewing", ("viewFelt", v.key));
+                P("viewing_leave", "viewing", ("walkAwayArmed", v.key));
+                P("classifieds_open", "market", ("phoneDoor", "market"));
+                s.activeViewing = "";
+            }
+            // the same on the dealer's lot, with the player's car appraised for part exchange
+            if (s.dealerLot.Count > 0)
+            {
+                s.money = 60000;
+                Room.Appraise(s, car);
+                var v = Viewings.Open(s, s.dealerLot[0], "lot");
+                s.activeViewing = v.key;
+                P("viewing_lot_trade", "viewing");
+                s.activeViewing = "";
+            }
+        }
+
         static void M1222Changed(string outDir)
         {
             Directory.CreateDirectory(outDir);
@@ -225,6 +305,9 @@ namespace PSXRacing.EditorTools
                     if (jp.MeetOn(d)) { s.day = d; s.slotIndex = jp.meetSlot; break; }
                 P("club_meet_now", "club", ("clubView", "japanese"));
                 P("clubs", "club", ("clubView", ""));
+
+                // ---- the sweep's pages: the hub, the mechanic, the classifieds, a car for sale, the inventory ----
+                M1222Sales(s, P);
 
                 // ---- an event: open, signed up, on now, on now in the wrong car ----
                 s = Computer2Career(true);
