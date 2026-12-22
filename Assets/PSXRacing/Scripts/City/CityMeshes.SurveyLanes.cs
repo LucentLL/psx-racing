@@ -228,6 +228,26 @@ namespace PSXRacing.City
             Debug.Log($"[SurveyLanes] planned pavement: {SlPlanned} edges (their trims, corners, kerbs and clearances read the plan)");
         }
 
+        /// <summary>The pavement outside an edge line on a planned road, from (cA, cB) to (nA, nB) across: the texture's widest
+        /// paint-free band at its own scale, laid there and back (mirrored) as often as the width needs. The rule's shoulder is
+        /// 0.3 m of texels: drawn over a 3 m parking lane they were streaks along the road.</summary>
+        static int SlShoulder(Bucket bk, LineModel.Layout tex, in Section A, in Section B, float lLA, float lRA, float lLB, float lRB,
+                              float cA, float cB, float nA, float nB, float v0, float v1)
+        {
+            float tw = tex.texW, uHi = (tex.bandHi + 0.75f) / tw, uLo = (tex.bandLo + 0.25f) / tw;
+            LfBand(tex.bandLo, tex.bandHi, tw, ref uHi, ref uLo);
+            float W = Mathf.Max(0.1f, tex.W), band = (uHi - uLo) * W, wide = Mathf.Max(nA - cA, nB - cB);
+            int n = Mathf.Max(1, Mathf.CeilToInt(wide / Mathf.Max(0.3f, band) - 1e-3f));
+            float dA = (nA - cA) / n, dB = (nB - cB) / n;
+            for (int i = 0; i < n; i++)
+            {
+                float uA = Mathf.Max(uLo, uHi - dA / W), uB = Mathf.Max(uLo, uHi - dB / W); bool back = (i & 1) == 1;
+                Strip4(bk, A, B, lLA, lRA, lLB, lRB, cA + dA * i, cB + dB * i, cA + dA * (i + 1), cB + dB * (i + 1),
+                       back ? uA : uHi, back ? uHi : uA, back ? uB : uHi, back ? uHi : uB, v0, v1);
+            }
+            return n;
+        }
+
         static void SlAdd(CityMap.Edge e, in LineModel.Ease z)
         {
             var ez = e.lmEase; int n = ez?.Length ?? 0; var all = new LineModel.Ease[n + 1];

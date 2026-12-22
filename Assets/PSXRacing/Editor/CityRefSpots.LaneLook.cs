@@ -58,7 +58,7 @@ namespace PSXRacing.EditorTools
 
         /// <summary>The driver's eye <paramref name="backM"/> before the road point nearest <paramref name="p"/> (negative: driving
         /// the other way), back through plain joints, in the right-hand lane as this run draws it.</summary>
-        static bool LaneLookEye(CityMap map, Vector2 p, float backM, out Vector3 eye, out Vector3 look, out string note)
+        public static bool LaneLookEye(CityMap map, Vector2 p, float backM, out Vector3 eye, out Vector3 look, out string note)
         {
             eye = look = default; note = null;
             if (!map.NearestRoadPoint(p, 60f, true, out int ei, out float s, out _)) return false;

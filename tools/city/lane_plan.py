@@ -55,13 +55,19 @@ def read_splt(path):
     for i in range(nsec):
         tag, off, ln = struct.unpack_from("<4sii", b, 12 + 12 * i)
         tab[tag.decode("ascii")] = (off, ln)
-    nodes, edges = set(), set()
+    nodes, edges, reach = set(), set(), {}
     if "SPLT" in tab:
         p = tab["SPLT"][0]; n, = struct.unpack_from("<i", b, p); p += 4
         for k in range(n):
-            node, u, a, bb = struct.unpack_from("<iiii", b, p + 28 * k)
-            nodes.add(node); edges.update((u, a, bb))
-    return nodes, edges
+            node, u, a, bb, offA, offB, rate = struct.unpack_from("<iiiifff", b, p + 28 * k)
+            nodes.add(node); edges.update((u, a, bb)); reach[node] = min(180.0, max(30.5, max(10.0, rate) * max(abs(offA), abs(offB))))
+    tapr = []           # (edge, end, taper?, length) - the line model's own sideways moves: lane tapers, re-anchored runs
+    if "TAPR" in tab:
+        p = tab["TAPR"][0]; n, = struct.unpack_from("<i", b, p); p += 4
+        for k in range(n):
+            ei, end, side, src, fl, dw, ln, room, off = struct.unpack_from("<iBBBBffff", b, p + 24 * k)
+            tapr.append((ei, end, (fl & 16) == 0, max(30.5, ln)))
+    return nodes, edges, reach, tapr
 
 
 def lipschitz(xs, vs, k, pin=None):
@@ -98,7 +104,7 @@ def main():
     nodes, edges, lent, deg = LC.read_city(city)
     W = LC.read_walks(walks)
     assert len(W) == len(edges)
-    spltNodes, spltEdges = read_splt(city)
+    spltNodes, spltEdges, spltReach, taprRec = read_splt(city)
     ne = len(edges)
 
     def eligible(e):
@@ -414,7 +420,7 @@ def main():
                 PART[ci, end] = ("free",) if edges[o]["link"] else ("rule",); continue
             PART[ci, end] = ("pair", cj, 0 if chains[cj][0][0] == o and node_of(cj, 0) == n else 1)
 
-    SHORT_M, NODE_HOLD_M = 30.0, 12.0
+    SHORT_M, NODE_HOLD_M = 30.0, 26.0        # (the hold: past the longest junction trim, so the lanes stand straight in the mouth)
     raw_shift, Xs = {}, {}
     for ci, ch in enumerate(chains):
         if ci not in base: continue
@@ -453,6 +459,27 @@ def main():
         else: m_ = 0.0
         pins[ci][end] = m_ * into_sign(end)
 
+    # where the line model moves the lanes itself - a lane opens or ends, a run is re-anchored past a junction, a carriageway leaves
+    # its undivided road - the plan's lanes stand still, so a driver meets one taper at a time and each keeps its own length
+    HOLDZ = defaultdict(list)                                       # chain -> [(x lo, x hi, value or None)]
+    where = {}
+    for ci, ch in enumerate(chains):
+        for (ei, fwd), (xa, xb) in zip(ch, CH[ci][1]): where[ei] = (ci, xa, xb)
+    def zone(ei, endA, L, v=None):
+        if ei not in where: return
+        ci, xa, xb = where[ei]; x_ = xa if endA else xb; d = 1.0 if (xb > xa) == endA else -1.0
+        a_, b_ = sorted((x_ - 8.0 * d, x_ + L * d)); HOLDZ[ci].append((a_, b_, v))
+    for ei, end, taper, ln in taprRec:
+        if 0 <= ei < ne and newProf[ei] == edges[ei]["prof"]: zone(ei, end == 0, ln + 6.0)
+    for n, L in spltReach.items():
+        for ei in nodeE[n]: zone(ei, edges[ei]["a"] == n, L, 0.0)
+    for n in range(len(nodes)):
+        if deg[n] != 2 or len(nodeE[n]) != 2: continue
+        a_, b_ = nodeE[n]; la, lb = lanes_of(newProf[a_]), lanes_of(newProf[b_])
+        if la == lb or (newProf[a_] == edges[a_]["prof"] and newProf[b_] == edges[b_]["prof"]): continue
+        w_ = a_ if la > lb else b_; mph = chain_mph(edges[w_]); r_ = mph * mph / 60.0 if mph <= 40 else mph
+        zone(w_, edges[w_]["a"] == n, min(170.0, 3.66 * r_ * max(1, abs(la - lb) // (1 if edges[w_]["oneway"] else 2)) + 6.0))
+
     SHIFT = {}
     for ci, ch in enumerate(chains):
         if ci not in raw_shift: continue
@@ -468,13 +495,32 @@ def main():
         if 1 in pins[ci]:
             for i, x in enumerate(X):
                 if x >= x0 - min(NODE_HOLD_M, 0.3 * x0): pn[i] = pins[ci][1]
+        k_rate = 1.0 / (1.25 * rate)
+        zs = []
+        for a_, b_, v_ in sorted(HOLDZ.get(ci, [])):
+            a_, b_ = max(0.0, a_), min(x0, b_)
+            if b_ <= a_: continue
+            if zs and a_ <= zs[-1][1] + 5.0: zs[-1] = [zs[-1][0], max(zs[-1][1], b_), v_ if v_ is not None else zs[-1][2]]
+            else: zs.append([a_, b_, v_])
+        for a_, b_, v_ in zs:
+            ii = [i for i, x in enumerate(X) if a_ <= x <= b_]
+            if not ii: continue
+            fixed = [pn[i] for i in ii if i in pn]
+            if fixed: v = fixed[0] if v_ is None else v_
+            elif v_ is not None: v = v_
+            else:
+                v = med([V[i] for i in ii])
+                if 0 in pins[ci]: d_ = max(0.0, a_ - NODE_HOLD_M) * k_rate; v = min(max(v, pins[ci][0] - d_), pins[ci][0] + d_)
+                if 1 in pins[ci]: d_ = max(0.0, x0 - NODE_HOLD_M - b_) * k_rate; v = min(max(v, pins[ci][1] - d_), pins[ci][1] + d_)
+            for i in ii:
+                if i not in pn: pn[i] = v
         if short or not known:
             # no place of its own: from one end's to the other's
             v0, v1 = pins[ci].get(0), pins[ci].get(1)
             if v0 is None: v0 = v1 if v1 is not None else 0.0
             if v1 is None: v1 = v0
             V = [v0 + (v1 - v0) * (x / x0 if x0 > 0 else 0.0) for x in X]
-        else: V = lipschitz(X, V, 1.0 / rate, pin=pn or None)
+        else: V = lipschitz(X, V, k_rate, pin=pn or None)
         if max(abs(v) for v in V) < 0.15: V = [0.0] * len(X)
         SHIFT[ci] = V
 
@@ -505,6 +551,10 @@ def main():
             eA, eB, pn = tv[0], tv[-1], {}
             for i, d in enumerate(S):
                 if d["br"]: pn[i + 1] = B[i][k_]                       # a bridge keeps the rule's section
+            for a_, b_, v_ in HOLDZ.get(ci, []):
+                if v_ is None: continue                                # a split's taper: the carriageway's own section rides it
+                for i, d in enumerate(S):
+                    if a_ <= d["x"] <= b_: pn[i + 1] = B[i][k_]
             for end in (0, 1):
                 v = edgePin.get((ci, end, k_)); ix = 0 if end == 0 else len(X) - 1
                 if v is None and PART[ci, end][0] == "rule":
@@ -515,7 +565,7 @@ def main():
                 if end == 0: eA = v
                 else: eB = v
                 pn[ix] = v
-            T = lipschitz(X, [eA] + tv + [eB], 1.0 / max(15.0, rate), pin=pn or None)
+            T = lipschitz(X, [eA] + tv + [eB], 1.0 / (1.15 * max(15.0, rate)), pin=pn or None)
             # a parking or bike lane (a metre and more past the rule's own shoulder over most of the road between two junctions)
             # keeps its edge line: decided once for the whole of it
             # (a stretch of the road with one lane count at a time: where the count changes, the lines change anyway)
