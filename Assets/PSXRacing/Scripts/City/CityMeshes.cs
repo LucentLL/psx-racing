@@ -2522,7 +2522,7 @@ namespace PSXRacing.City
 #if UNITY_EDITOR
             if (MouthDumpTo != null) MouthDumpTile(map, tm, min);   // (tools) the mouths' geometry before the grade
 #endif
-            GradeMouths(map, trims, tm, min);   // (DRIVES-1221, PSX_CITY_SURVEYLOTS) every driveway's and lot entrance's mouth one surface, level with the road's edge (CityMeshes.MouthGrade.cs)
+            if (GradeMouths(map, trims, tm, min) && MouthWeldOn && (OnePaveOn || LineFixWeldOn)) { yield return 0; OnePaveWeld(); yield return 0; }   // (DRIVES-1221, PSX_CITY_SURVEYLOTS) every driveway's and lot entrance's mouth one surface, level with the road's edge (CityMeshes.MouthGrade.cs)
             LaneClip(map, trims, min, max);   // (c7roads r3, R2) nothing raised or laid inside a lane (CityMeshes.LaneClip.cs)
             stepItem = 6;
             yield return 0;

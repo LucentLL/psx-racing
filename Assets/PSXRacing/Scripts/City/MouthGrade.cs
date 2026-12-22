@@ -28,12 +28,13 @@ namespace PSXRacing.City
     //      from the road's edge height (level with the tarmac, no lip) to the
     //      land's own height and slope, fading in the wings and at the far
     //      end into what stands there.
-    //  The pieces share their cut lines and the grade is linear in every grid
-    //  triangle, so the sheet has no lip and no second surface. Where pieces
-    //  of different sizes meet, a pixel can still fall between them (rounding,
-    //  not a gap): the ground's own uncut triangles stay behind the sheet,
-    //  BackingM lower, so such a pixel shows ground and not the sky, and a
-    //  wheel's ray has something under it.
+    //  The grade is linear in every grid triangle, so the sheet has no lip and
+    //  no second surface; and its pieces share every corner along every edge
+    //  (Weld): no cut ends in the middle of a neighbour's side, so no seam and
+    //  no pixel between two pieces. A cell the grade does not reach is not cut.
+    //  The ground's own uncut triangles stay behind the sheet, BackingM lower:
+    //  where a sheet that is not graded whole ends over a lower one (the wings'
+    //  outer half), the eye meets ground there and not the sky.
     //
     //  Pure geometry on a triangle list in the tile's frame: no map, no
     //  buckets, no Unity objects - the same file runs in the offline harness
@@ -62,6 +63,9 @@ namespace PSXRacing.City
             public Func<float, float, float> land;
             /// <summary>No deeper than this out of the road's edge (a building stands there).</summary>
             public float maxDepth = 16f;
+            /// <summary>The slot the backing behind a lot's asphalt takes (from firstRoadSlot up): the ground's, so nothing that
+            /// reads the driving sheets finds a second one under the lot. -1: its own.</summary>
+            public int lotBackSlot = -1, firstRoadSlot = int.MaxValue;
             /// <summary>The mouth's rectangle crosses a tile's border (each tile grades its own triangles).</summary>
             public bool crossTile;
         }
@@ -75,6 +79,8 @@ namespace PSXRacing.City
         public const float MinDepthM = 3.5f, MaxDepthM = 14f, FallGrade = 0.07f;
         /// <summary>Past the walk's back the grade runs on this far (its bank to the land lies there).</summary>
         public const float PastWalkM = 2.2f;
+        /// <summary>The rows of the grid lie this far apart at most.</summary>
+        public static double RowM = 0.8;
         /// <summary>The last stretch, over which the grade fades into the land as it is.</summary>
         public const float EndFadeM = 0.9f;
         /// <summary>The first row lies this far under the road's own edge, a hair lower: no slot where the drawn edge bends.</summary>
@@ -84,6 +90,7 @@ namespace PSXRacing.City
         /// grade and the ground.</summary>
         const double BackingM = 0.04;
         readonly List<Tri> cutGround = new List<Tri>(64);
+        readonly List<Poly> sheet = new List<Poly>(512);
 
         // ---- what it did (the harness and the suite read it) ------------------
         public int piecesIn, piecesOut, hidden, trimsDropped, gridJ, gridK; public float depth, halfW; public bool roadDrawn;
@@ -94,7 +101,7 @@ namespace PSXRacing.City
         sealed class Poly
         {
             public readonly List<V> p = new List<V>(8);
-            public int slot; public byte kind; public bool flat;
+            public int slot; public byte kind; public bool flat, outside;   // outside the rectangle: may have a corner that looks in
             public double y0, gv, ga;   // the source triangle's plane: y = y0 + gv v + ga a
             public double v0, v1, a0, a1;
             public void Box()
@@ -143,15 +150,18 @@ namespace PSXRacing.City
 
             // ---- cut every triangle: outside pieces go back as they are, inside pieces by grid triangle
             int J = A.Length - 1, KK = W.Length - 1;
-            // runs of columns along which the road's edge is straight
+            // the last row each column strip needs: past it the grade's share is nothing, and nothing is cut there
+            var last = new int[J];
+            for (int j = 0; j < J; j++) { int k = KK; while (k > 0 && K[j, k] <= 0 && K[j + 1, k] <= 0 && K[j, k - 1] <= 0 && K[j + 1, k - 1] <= 0) k--; last[j] = k; }
+            // runs of columns along which the road's edge is straight (and the last row the same)
             var runEnd = new int[J + 1];
             for (int j0 = 0; j0 < J;)
             {
                 int j1 = j0 + 1;
                 for (; j1 < J; j1++)
                 {
-                    bool straight = true; double g = (E[j1 + 1] - E[j0]) / (A[j1 + 1] - A[j0]);
-                    for (int q = j0 + 1; q <= j1 && straight; q++) straight = Math.Abs(E[q] - (E[j0] + g * (A[q] - A[j0]))) < 0.0004;
+                    bool straight = last[j1] == last[j0]; double g = (E[j1 + 1] - E[j0]) / (A[j1 + 1] - A[j0]);
+                    for (int q = j0 + 1; q <= j1 && straight; q++) straight = Math.Abs(E[q] - (E[j0] + g * (A[q] - A[j0]))) < 1e-7;
                     if (!straight) break;
                 }
                 for (int q = j0; q < j1; q++) runEnd[q] = j1;
@@ -160,7 +170,7 @@ namespace PSXRacing.City
             var cells = new List<Poly>[J * KK * 2];
             double aLo = A[0], aHi = A[J], vLo = double.MaxValue, vHi = double.MinValue;
             for (int j = 0; j <= J; j++) { vLo = Math.Min(vLo, E[j] + W[0]); vHi = Math.Max(vHi, E[j] + W[KK]); }
-            var stack = new List<Poly>(16); cutGround.Clear();
+            var stack = new List<Poly>(16); cutGround.Clear(); sheet.Clear();
             foreach (var T in tris)
             {
                 if (T.kind == 3) { into.Add(T); continue; }
@@ -181,13 +191,14 @@ namespace PSXRacing.City
                     int j1 = runEnd[j0];
                     SplitA(rest, A[j1], out var part, out rest);
                     if (part == null) continue;
+                    int kEnd = last[j0]; if (kEnd == 0) { outs.Add(part); continue; }
                     SplitLine(part, E[j0] + W[0], A[j0], E[j1] + W[0], A[j1], out var before, out part); if (before != null) outs.Add(before);
                     if (part == null) continue;
-                    SplitLine(part, E[j0] + W[KK], A[j0], E[j1] + W[KK], A[j1], out part, out var beyond); if (beyond != null) outs.Add(beyond);
+                    SplitLine(part, E[j0] + W[kEnd], A[j0], E[j1] + W[kEnd], A[j1], out part, out var beyond); if (beyond != null) outs.Add(beyond);
                     for (int j = j0; j < j1 && part != null; j++)
                     {
                     SplitA(part, A[j + 1], out var strip, out part);
-                    for (int k = 0; k < KK && strip != null; k++)
+                    for (int k = 0; k < kEnd && strip != null; k++)
                     {
                         SplitRow(strip, j, k + 1, out var cell, out strip);
                         if (cell == null) continue;
@@ -201,7 +212,8 @@ namespace PSXRacing.City
                 }
                 if (!any) { into.Add(T); continue; }
                 if (T.kind == 0) cutGround.Add(T);
-                foreach (var q in outs) Emit(q, into);
+                if (P.flat && P.kind != 2) { if (outs.Count > 1) Unite(outs); foreach (var q in outs) { q.outside = true; sheet.Add(q); } }
+                else foreach (var q in outs) Emit(q, into);
             }
 
             // ---- each grid triangle: the upper envelope, moved onto the grade
@@ -234,8 +246,9 @@ namespace PSXRacing.City
                             double sink = P.kind == 0 && m.crossTile && !drawn ? 0.012 : 0.0;
                             foreach (var q in top) { Move(q, h0, hv, ha, w0, wv, wa, sink, true); moved.Add(q); }
                         }
-                        Join(moved); foreach (var q in moved) Emit(q, into);
+                        Join(moved); sheet.AddRange(moved);
                     }
+            Weld(sheet); foreach (var q in sheet) EmitSheet(q, into);
             // ---- the backing: the ground triangles that were cut, whole, under everything the grade made of them
             double under = 0;
             for (int j = 0; j <= J; j++) for (int k = 0; k <= KK; k++) if (K[j, k] > 0.01) under = Math.Max(under, K[j, k] * (m.land((float)A[j], (float)(E[j] + W[k])) - H[j, k]));
@@ -243,6 +256,7 @@ namespace PSXRacing.City
             foreach (var T in cutGround)
             {
                 var U = T; U.kind = 1; U.a.y -= dn; U.b.y -= dn; U.c.y -= dn;
+                if (m.lotBackSlot >= 0 && U.slot >= m.firstRoadSlot) U.slot = m.lotBackSlot;
                 into.Add(U); piecesOut++;
             }
             return true;
@@ -350,7 +364,7 @@ namespace PSXRacing.City
         {
             A = null;
             double hw = m.hw, wAll = hw + WingM;
-            var c = new List<double> { -wAll, -hw - FlareM - 0.5 * FadeM, -hw - FlareM, -hw, hw, hw + FlareM, hw + FlareM + 0.5 * FadeM, wAll };
+            var c = new List<double> { -wAll, -hw - FlareM, -hw, hw, hw + FlareM, wAll };
             // the mouth itself: a column every 3 m, every 1.2 m where the road's edge bends
             double bend = 0; for (int i = 1; m.ea != null && i + 1 < m.ea.Length; i++) { double x = m.ev[i - 1] + m.ev[i + 1] - 2 * m.ev[i]; bend = Math.Max(bend, Math.Abs(x)); }
             double pitch = bend > 0.0012 ? 1.2 : 3.0;
@@ -401,6 +415,19 @@ namespace PSXRacing.City
                 }
                 if (double.IsNaN(end) || end > mv + 2.5 || end < mv - 1.2) { roadDrawn = false; if (!double.IsNaN(end)) note += $"[drawn edge {end - mv:0.00} m off the model at {a:0.0}]"; continue; }
                 E[j] = end; R[j] = ye; here[j] = true;
+            }
+            // where the edge is straight within half a millimetre it IS straight: one cut line, not two a hair apart
+            for (int j0 = 0; j0 + 1 < J;)
+            {
+                int j1 = j0 + 1;
+                for (; j1 + 1 < J; j1++)
+                {
+                    double g = (E[j1 + 1] - E[j0]) / (A[j1 + 1] - A[j0]); bool straight = true;
+                    for (int q = j0 + 1; q <= j1 && straight; q++) straight = Math.Abs(E[q] - (E[j0] + g * (A[q] - A[j0]))) < 0.0005;
+                    if (!straight) break;
+                }
+                for (int q = j0 + 1; q < j1; q++) E[q] = E[j0] + (E[j1] - E[j0]) * (A[q] - A[j0]) / (A[j1] - A[j0]);
+                j0 = j1;
             }
         }
 
@@ -467,10 +494,10 @@ namespace PSXRacing.City
             }
             depth = (float)D;
             var w = new List<double> { -UnderM, 0, 0.6 };
-            double step = D > 7 ? 0.8 : 0.65, x = 0.6;
+            double step = RowM, x = 0.6;
             int n = Math.Max(1, (int)Math.Ceiling((D - EndFadeM - x) / step - 1e-6));
             for (int i = 1; i <= n; i++) w.Add(x + (D - EndFadeM - x) * i / n);
-            w.Add(D - 0.5 * EndFadeM); w.Add(D);
+            w.Add(D);
             W = w.ToArray();
         }
 
@@ -492,7 +519,7 @@ namespace PSXRacing.City
                     h = R[j] + (c2 + c3 * x) * x * x;
                     if (W[k] < 0) h -= UnderDropM;   // under the road's own edge, out of its plane
                     H[j, k] = h;
-                    double end = W[k] >= D - 1e-9 ? 0 : W[k] > D - EndFadeM + 1e-9 ? 0.5 : 1;
+                    double end = W[k] >= D - 1e-9 ? 0 : 1;
                     double flare = FlareM * Math.Max(0, 1 - Math.Max(0, W[k]) / FlareRunM);
                     K[j, k] = Smooth((m.hw + flare + FadeM - Math.Abs(a)) / FadeM) * end;
                 }
@@ -629,20 +656,162 @@ namespace PSXRacing.City
             cv = -da / l * sg; ca = dv / l * sg; c0 = -(cv * u.v + ca * u.a);
         }
 
+        // ------------------------------------------------------------------
+        //  One sheet: every piece has every corner its neighbours have along the side they share
+        // ------------------------------------------------------------------
+        const double WeldM = 0.0002, WeldY = 0.001, OnSideY = 0.012;
+        readonly List<V> corner = new List<V>(1024); readonly Dictionary<long, int> cornerAt = new Dictionary<long, int>(1024); readonly List<int> cornerNext = new List<int>(1024);
+        int[] byV = new int[0]; double[] keyV = new double[0]; readonly List<(double f, V q)> onSide = new List<(double f, V q)>(16);
+
+        int Corner(in V q)
+        {
+            double fv = q.v / 0.001, fa = q.a / 0.001; int iv = (int)Math.Floor(fv - 0.5), ia = (int)Math.Floor(fa - 0.5);
+            for (int x = 0; x <= 1; x++) for (int z = 0; z <= 1; z++)
+                if (cornerAt.TryGetValue(((long)(iv + x) << 32) ^ (uint)(ia + z), out int id))
+                    for (; id >= 0; id = cornerNext[id]) { var o = corner[id]; if (Math.Abs(o.v - q.v) <= WeldM && Math.Abs(o.a - q.a) <= WeldM && Math.Abs(o.y - q.y) <= WeldY) return id; }
+            long k = ((long)(int)Math.Floor(fv) << 32) ^ (uint)(int)Math.Floor(fa);
+            corner.Add(q); cornerNext.Add(cornerAt.TryGetValue(k, out int old) ? old : -1); cornerAt[k] = corner.Count - 1; return corner.Count - 1;
+        }
+
+        void Weld(List<Poly> ps)
+        {
+            corner.Clear(); cornerAt.Clear(); cornerNext.Clear();
+            foreach (var P in ps)
+            {
+                for (int i = 0; i < P.p.Count; i++) { var q = P.p[i]; var c = corner[Corner(q)]; q.v = c.v; q.a = c.a; q.y = c.y; P.p[i] = q; }
+                for (int i = 0; i < P.p.Count && P.p.Count > 1;) { var q = P.p[i]; var c = P.p[i + 1 < P.p.Count ? i + 1 : 0]; if (q.v == c.v && q.a == c.a) P.p.RemoveAt(i); else i++; }   // (corners that became one)
+            }
+            int n = corner.Count; if (byV.Length < n) { byV = new int[n * 2]; keyV = new double[n * 2]; }
+            for (int i = 0; i < n; i++) { byV[i] = i; keyV[i] = corner[i].v; }
+            Array.Sort(keyV, byV, 0, n);
+            foreach (var P in ps)
+                for (int i = 0; i < P.p.Count; i++)
+                {
+                    var u = P.p[i]; var w = P.p[i + 1 < P.p.Count ? i + 1 : 0];
+                    double dv = w.v - u.v, da = w.a - u.a, l2 = dv * dv + da * da; if (l2 < 1e-7) continue;
+                    double lo = Math.Min(u.v, w.v) - WeldM, hi = Math.Max(u.v, w.v) + WeldM, al = Math.Min(u.a, w.a) - WeldM, ah = Math.Max(u.a, w.a) + WeldM, l = Math.Sqrt(l2);
+                    int at = Array.BinarySearch(keyV, 0, n, lo); if (at < 0) at = ~at;
+                    onSide.Clear();
+                    for (; at < n && keyV[at] <= hi; at++)
+                    {
+                        var c = corner[byV[at]]; if (c.a < al || c.a > ah) continue;
+                        double f = ((c.v - u.v) * dv + (c.a - u.a) * da) / l2; if (f * l < 2 * WeldM || (1 - f) * l < 2 * WeldM) continue;
+                        if (Math.Abs((c.v - u.v) * da - (c.a - u.a) * dv) / l > WeldM || Math.Abs(u.y + (w.y - u.y) * f - c.y) > OnSideY) continue;
+                        onSide.Add((f, new V { v = c.v, a = c.a, y = c.y, s = u.s + (w.s - u.s) * f, t = u.t + (w.t - u.t) * f }));
+                    }
+                    if (onSide.Count == 0) continue;
+                    if (onSide.Count > 1) onSide.Sort((x, y) => x.f.CompareTo(y.f));
+                    double was = -1; int put = 0;
+                    foreach (var o in onSide) { if ((o.f - was) * l < 2 * WeldM) continue; was = o.f; P.p.Insert(i + 1 + put++, o.q); }   // (two heights at one place: the first)
+                    i += put;
+                }
+        }
+
+        readonly List<V> uPt = new List<V>(48); readonly List<(int a, int b)> uEdge = new List<(int a, int b)>(64); readonly List<Poly> uLoop = new List<Poly>(4);
+        /// <summary>What is left of one triangle outside the rectangle, cut into convex pieces along the rectangle's lines run
+        /// on: put together again, without the corners those lines made on the triangle's own sides (its neighbour out there
+        /// is not cut). Left in pieces where that is not one simple outline.</summary>
+        void Unite(List<Poly> ps)
+        {
+            const double Same = 2e-5; uPt.Clear(); uEdge.Clear(); uLoop.Clear();
+            int Pt(in V q) { for (int i = 0; i < uPt.Count; i++) if (Math.Abs(uPt[i].v - q.v) < Same && Math.Abs(uPt[i].a - q.a) < Same) return i; uPt.Add(q); return uPt.Count - 1; }
+            double sg = 0; foreach (var P in ps) { double ar = Area(P.p); if (Math.Abs(ar) < 1e-9) continue; if (sg == 0) sg = ar > 0 ? 1 : -1; foreach (var q in P.p) Pt(q); }
+            if (sg == 0) return;
+            foreach (var P in ps)
+            {
+                int n = P.p.Count; if (Math.Abs(Area(P.p)) < 1e-9) continue;
+                for (int i = 0; i < n; i++)
+                {
+                    int u = Pt(P.p[i]), w = Pt(P.p[i + 1 < n ? i + 1 : 0]); if (u == w) continue;
+                    // the side, by every point on it
+                    onSide.Clear(); var a = uPt[u]; var b = uPt[w]; double dv = b.v - a.v, da = b.a - a.a, l2 = dv * dv + da * da, l = Math.Sqrt(l2);
+                    for (int k = 0; k < uPt.Count; k++)
+                    {
+                        if (k == u || k == w) continue; var c = uPt[k]; double f = ((c.v - a.v) * dv + (c.a - a.a) * da) / l2; if (f <= 0 || f >= 1) continue;
+                        if (Math.Abs((c.v - a.v) * da - (c.a - a.a) * dv) / l < Same) onSide.Add((f, new V { v = k }));
+                    }
+                    if (onSide.Count > 1) onSide.Sort((x, y) => x.f.CompareTo(y.f));
+                    int at = u; foreach (var o in onSide) { Side(at, (int)o.q.v); at = (int)o.q.v; }
+                    Side(at, w);
+                }
+            }
+            void Side(int a, int b) { for (int i = 0; i < uEdge.Count; i++) if (uEdge[i].a == b && uEdge[i].b == a) { uEdge.RemoveAt(i); return; } uEdge.Add((a, b)); }
+            while (uEdge.Count > 0)
+            {
+                var L = ps[0].Like(); int from = uEdge[0].a, at = uEdge[0].b; L.p.Add(uPt[from]); uEdge.RemoveAt(0);
+                while (at != from)
+                {
+                    int e = -1, many = 0; for (int i = 0; i < uEdge.Count; i++) if (uEdge[i].a == at) { e = i; many++; }
+                    if (many != 1) return;   // two ways on, or none: the pieces stay
+                    L.p.Add(uPt[at]); at = uEdge[e].b; uEdge.RemoveAt(e);
+                }
+                for (int i = 0; i < L.p.Count && L.p.Count > 3;)
+                {
+                    int n = L.p.Count; var o = L.p[(i + n - 1) % n]; var q = L.p[i]; var b = L.p[(i + 1) % n]; double l = Math.Sqrt((b.v - o.v) * (b.v - o.v) + (b.a - o.a) * (b.a - o.a));
+                    if (l > 1e-9 && Math.Abs((q.v - o.v) * (b.a - o.a) - (q.a - o.a) * (b.v - o.v)) / l < Same && (q.v - o.v) * (q.v - b.v) + (q.a - o.a) * (q.a - b.a) < 0) L.p.RemoveAt(i); else i++;
+                }
+                if (L.p.Count < 3 || Area(L.p) * sg <= 0) return;   // the rectangle lies inside the triangle: the pieces stay
+                L.Box(); uLoop.Add(L);
+            }
+            double was = 0, now = 0; foreach (var P in ps) was += Math.Abs(Area(P.p)); foreach (var P in uLoop) now += Math.Abs(Area(P.p));
+            if (Math.Abs(was - now) > 1e-4 * was + 1e-6) return;
+            ps.Clear(); ps.AddRange(uLoop);
+        }
+
+        readonly List<int> ring = new List<int>(32);
+        /// <summary>A piece with corners along its sides, as triangles: ears, the best shaped first, never one that would leave
+        /// corners in one line behind.</summary>
+        void EmitSheet(Poly P, List<Tri> into)
+        {
+            var p = P.p; int n = p.Count; if (n < 3) return; if (n == 3) { Emit(P, into); return; }
+            ring.Clear(); for (int i = 0; i < n; i++) ring.Add(i);
+            double left = Math.Abs(Area(p)), sg = Area(p) >= 0 ? 1 : -1;
+            while (ring.Count >= 3)
+            {
+                int m = ring.Count, bi = -1; double best = -10, bArea = 0;
+                for (int i = 0; i < m; i++)
+                {
+                    var a = p[ring[(i + m - 1) % m]]; var b = p[ring[i]]; var c = p[ring[(i + 1) % m]];
+                    double ar = 0.5 * sg * ((b.v - a.v) * (c.a - a.a) - (c.v - a.v) * (b.a - a.a)); if (ar < 1e-9) continue;
+                    double e0 = (b.v - a.v) * (b.v - a.v) + (b.a - a.a) * (b.a - a.a), e1 = (c.v - b.v) * (c.v - b.v) + (c.a - b.a) * (c.a - b.a), e2 = (a.v - c.v) * (a.v - c.v) + (a.a - c.a) * (a.a - c.a);
+                    double q = ar / Math.Max(e0, Math.Max(e1, e2)); if (m > 3 && left - ar < 1e-7) q -= 5;   // the last resort: it would leave only corners in one line
+                    if (q > best && !(P.outside && EarHolds(p, a, b, c, i, m, sg))) { best = q; bi = i; bArea = ar; }
+                }
+                if (bi < 0) break;
+                Put3(P, p[ring[(bi + m - 1) % m]], p[ring[bi]], p[ring[(bi + 1) % m]], into);
+                left -= bArea; ring.RemoveAt(bi);
+            }
+        }
+
+        /// <summary>Does the ear hold another corner of the ring (an outline that is not convex)?</summary>
+        bool EarHolds(List<V> p, in V a, in V b, in V c, int i, int m, double sg)
+        {
+            static double X(in V o, in V u, in V q) => (u.v - o.v) * (q.a - o.a) - (u.a - o.a) * (q.v - o.v);
+            for (int k = 2; k < m - 1; k++)
+            {
+                var q = p[ring[(i + k) % m]];
+                if (sg * X(a, b, q) > 1e-9 && sg * X(b, c, q) > 1e-9 && sg * X(c, a, q) > -1e-9) return true;
+            }
+            return false;
+        }
+
         void Emit(Poly P, List<Tri> into)
         {
             int n = P.p.Count; if (n < 3) return;
             for (int i = 1; i + 1 < n; i++)
             {
-                var a = P.p[0]; var b = P.p[i]; var c = P.p[i + 1];
-                var T = new Tri { a = ToTile(a), b = ToTile(b), c = ToTile(c), slot = P.slot, kind = P.kind,
-                                  ua = new Vector2((float)a.s, (float)a.t), ub = new Vector2((float)b.s, (float)b.t), uc = new Vector2((float)c.s, (float)c.t) };
-                // a sliver without area
-                double ux = b.v - a.v, uy = b.y - a.y, uz = b.a - a.a, wx = c.v - a.v, wy = c.y - a.y, wz = c.a - a.a;
-                double cx = uy * wz - uz * wy, cy = uz * wx - ux * wz, cz = ux * wy - uy * wx;
-                if (cx * cx + cy * cy + cz * cz < 1e-13) continue;
-                into.Add(T); piecesOut++;
+                Put3(P, P.p[0], P.p[i], P.p[i + 1], into);
             }
+        }
+
+        void Put3(Poly P, in V a, in V b, in V c, List<Tri> into)
+        {
+            // a sliver without area
+            double ux = b.v - a.v, uy = b.y - a.y, uz = b.a - a.a, wx = c.v - a.v, wy = c.y - a.y, wz = c.a - a.a;
+            double cx = uy * wz - uz * wy, cy = uz * wx - ux * wz, cz = ux * wy - uy * wx;
+            if (cx * cx + cy * cy + cz * cz < 1e-13) return;
+            into.Add(new Tri { a = ToTile(a), b = ToTile(b), c = ToTile(c), slot = P.slot, kind = P.kind,
+                               ua = new Vector2((float)a.s, (float)a.t), ub = new Vector2((float)b.s, (float)b.t), uc = new Vector2((float)c.s, (float)c.t) }); piecesOut++;
         }
     }
 }

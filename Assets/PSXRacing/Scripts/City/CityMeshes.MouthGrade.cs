@@ -93,12 +93,14 @@ namespace PSXRacing.City
         /// lies in one of them, on the lattice.</summary>
         static bool MouthGroundSlot(int s) => s == (int)Slot.Ground || s == (int)Slot.Pavement || s == (int)Slot.Sidewalk || s == (int)Slot.WalkPaver || s == (int)Slot.MedianBed;
 
-        static void GradeMouths(CityMap map, Trims trims, TileMeshes tm, Vector2 min)
+        /// <summary>True where this tile's mouths were graded (their sheets changed after the road weld).</summary>
+        static bool GradeMouths(CityMap map, Trims trims, TileMeshes tm, Vector2 min)
         {
-            if (!SurveyLotsOn || !MouthGradeOn) return;
+            if (!SurveyLotsOn || !MouthGradeOn) return false;
+            int before = MouthStats.mouths;
             long clk = System.Diagnostics.Stopwatch.GetTimestamp();
             GatherMouths(map, min);
-            if (mouthRecs.Count == 0) return;
+            if (mouthRecs.Count == 0) return false;
             var o = tm.origin; var o2 = new Vector2(o.x, o.z);
             // the mouths' rectangles on an 8 m grid of the tile and a margin
             const float Cell = 8f; const int Mg = 4; int N = (int)(TileSize / Cell) + 2 * Mg; var hit = new bool[N * N];
@@ -121,7 +123,7 @@ namespace PSXRacing.City
                 var max = new Vector2(TileSize, TileSize);
                 foreach (var r in mouthRecs)
                 {
-                    var e = map.edges[r.edge]; var m = new MouthGrade.Mouth { F = r.F - o2, n = r.n, t = r.t, hw = r.hw };
+                    var e = map.edges[r.edge]; var m = new MouthGrade.Mouth { F = r.F - o2, n = r.n, t = r.t, hw = r.hw, lotBackSlot = (int)Slot.Pavement, firstRoadSlot = (int)Slot.RoadFirst };
                     m.walkBack = Mathf.Max(PlannedWalkW(map, e, r.side, r.s), TodayWalkW(map, e, r.side));
                     MouthEdge(e, r, m, o2);
                     m.land = (a, v) => { var q = r.F + r.n * v + r.t * a; return LatticeY(map, q.x, q.y); };
@@ -162,7 +164,10 @@ namespace PSXRacing.City
                 }
             }
             MouthStats.ticks += System.Diagnostics.Stopwatch.GetTimestamp() - clk;
+            return MouthStats.mouths > before;
         }
+        /// <summary>The road weld once more after the grade (it cuts the lots' asphalt again). PSX_CITY_MOUTHWELD=0: not (tools).</summary>
+        static readonly bool MouthWeldOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHWELD") != "0";
 
         /// <summary>The road's edge by the line model round a mouth, in its frame (along increasing).</summary>
         static void MouthEdge(CityMap.Edge e, in MouthRec r, MouthGrade.Mouth m, Vector2 o2)
