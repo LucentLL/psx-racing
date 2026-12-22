@@ -56,6 +56,7 @@ namespace PSXRacing
             public Deck cur, next;
             public int rate, loopFrom, loopTo;
             public bool native;         // both files loop by themselves
+            public bool plan;           // where the loop turns next is still to be planned
             public float gain, goal, perSecond;
             public float played;        // seconds heard
             public float trim = 1f;
@@ -343,7 +344,8 @@ namespace PSXRacing
             p.goal = 1f; p.gain = 0f; p.perSecond = 1f / Mathf.Max(0.05f, fade);
             int s0 = Mathf.Clamp((int)(fromSeconds * p.rate), 0, Mathf.Max(0, p.loopTo - p.rate));
             p.cur = StartDeck(p, at, s0);
-            if (!p.native) PlanTurn(p, at + (p.loopTo - s0) / (double)p.rate, p.loopFrom);
+            // (with the clock standing still under a pause the place is not known yet: StepTurn plans it then)
+            if (!p.native && !(p.plan = AudioListener.pause)) PlanTurn(p, at + (p.loopTo - s0) / (double)p.rate, p.loopFrom);
             if (now != null)
             {
                 old = now; old.goal = 0f; old.perSecond = p.perSecond;
@@ -432,14 +434,24 @@ namespace PSXRacing
             p.cur.amb.SetScheduledEndTime(at); p.cur.top.SetScheduledEndTime(at);
         }
 
+        /// <summary>A loop still to be planned is planned at the latest this long before its end.</summary>
+        const float PlanLate = 2.5f;
+
         void StepTurn(Play p)
         {
+            if (p == null) return;
             // (not by the clock: it stands still while the listener is paused, and the music does not)
-            if (p == null || p.next == null || p.next.amb.timeSamples <= p.next.from) return;
-            Free(p.cur);
-            p.cur = p.next; p.next = null;
-            if (p.native) return;
-            // the next one right away, a whole loop ahead: a scene load may hold this up for many seconds
+            if (p.next != null && p.next.amb.timeSamples > p.next.from)
+            {
+                Free(p.cur);
+                p.cur = p.next; p.next = null;
+                p.plan = !p.native;
+            }
+            if (!p.plan || p.cur.amb.timeSamples <= p.cur.from) return;
+            // the next one right away, a whole loop ahead: a scene load may hold this up for many seconds. Only a
+            // pause puts it off, until it is over or the end is near: its clock does not say what time it is.
+            if (AudioListener.pause && p.loopTo - p.cur.amb.timeSamples > PlanLate * p.rate) return;
+            p.plan = false;
             double at; int pos;
             do { at = AudioSettings.dspTime; pos = p.cur.amb.timeSamples; } while (at != AudioSettings.dspTime);
             PlanTurn(p, at + (p.loopTo - pos) / (double)p.rate, p.loopFrom);
