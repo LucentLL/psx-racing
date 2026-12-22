@@ -99,6 +99,31 @@ namespace PSXRacing.LifeSim
             }
         }
 
+        /// <summary>The part that opens a row: a ladder and its stage (true) or a one-off part
+        /// (false). What a locked row on the tuning page names, and where pressing it goes.</summary>
+        public static bool PartFor(SetupParam p, out Upgrades.Kind kind, out int stage, out Upgrades.Mod mod) =>
+            StageGate(p, out kind, out stage, out mod);
+
+        /// <summary>The rows a one-off part opens on this car (the ones the car physically has).</summary>
+        public static System.Collections.Generic.IEnumerable<SetupParam> OpenedBy(OwnedCar car, CarSpec spec, Upgrades.Mod mod)
+        {
+            for (int i = 0; i < CarSetupTable.Count; i++)
+            {
+                var p = (SetupParam)i;
+                if (CarFact(spec, p) == null && !StageGate(p, out _, out _, out var m) && m == mod) yield return p;
+            }
+        }
+
+        /// <summary>The rows a ladder's stage opens on this car.</summary>
+        public static System.Collections.Generic.IEnumerable<SetupParam> OpenedBy(OwnedCar car, CarSpec spec, Upgrades.Kind kind, int stage)
+        {
+            for (int i = 0; i < CarSetupTable.Count; i++)
+            {
+                var p = (SetupParam)i;
+                if (CarFact(spec, p) == null && StageGate(p, out var k, out int st, out _) && k == kind && st == stage) yield return p;
+            }
+        }
+
         /// <summary>A factory LSD's diff rows on a road car: the part is there
         /// and working at its factory figures, and the bought, ADJUSTABLE one
         /// is what opens them. Shorter than "NEEDS LIMITED-SLIP DIFF", so it
