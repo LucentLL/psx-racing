@@ -6,6 +6,8 @@ using System.Text;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using PSXRacing;
@@ -237,6 +239,47 @@ namespace PSXRacing.EditorTools
             if (Press("Btn_PLATE_DELETE", "DELETE")) yield return Frames();
             if (Press("Btn_PLATE_SAVE_PLATE", "SAVE")) yield return Frames();
             Check(S.ActiveCar.plate == "RED-8", "the car wears RED-8", S.ActiveCar.plate);
+
+            // ... and typed on a keyboard: the letters go straight in, Backspace, a mouse click on a key, ENTER saves, Escape leaves it as it was
+            var bg = InputSystem.settings.backgroundBehavior;
+            var ed = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            Keyboard kbd = null;
+            try { kbd = InputSystem.AddDevice<Keyboard>(); } catch (System.Exception e) { Check(false, "a keyboard for the check", e.Message); }
+            if (kbd != null)
+            {
+                IEnumerator Tap(Key k)
+                {
+                    InputSystem.QueueStateEvent(kbd, new KeyboardState(k)); yield return Frames(3);
+                    InputSystem.QueueStateEvent(kbd, new KeyboardState()); yield return Frames(3);
+                }
+                IEnumerator Open()
+                {
+                    Set("plateDraft", null);
+                    Set("tab", "plate");
+                    Call("Rebuild");
+                    yield return Frames();
+                }
+                yield return Open();
+                if (Press("Btn_PLATE_CLEAR", "CLEAR")) yield return Frames(2);
+                foreach (char c in "go 42x") { InputSystem.QueueTextEvent(kbd, c); yield return Frames(2); }
+                Check((string)Get("plateDraft") == "GO 42X", "typed: GO 42X", Get("plateDraft"));
+                yield return Tap(Key.Backspace);
+                Check((string)Get("plateDraft") == "GO 42", "Backspace: GO 42", Get("plateDraft"));
+                Press("Key_7", "a click on the key 7");
+                yield return Frames(2);
+                yield return Tap(Key.Enter);
+                Check(S.ActiveCar.plate == "GO 427" && (string)Get("tab") == "carmenu", "ENTER saves: the car wears GO 427", S.ActiveCar.plate + ", " + Get("tab"));
+                yield return Open();
+                InputSystem.QueueTextEvent(kbd, 'z');
+                yield return Frames(2);
+                yield return Tap(Key.Escape);
+                Check(S.ActiveCar.plate == "GO 427" && (string)Get("tab") == "carmenu", "Escape cancels: still GO 427", S.ActiveCar.plate + ", " + Get("tab"));
+                InputSystem.RemoveDevice(kbd);
+            }
+            InputSystem.settings.backgroundBehavior = bg;
+            InputSystem.settings.editorInputBehaviorInPlayMode = ed;
 
             MenuGoPlayCheck.Section("E. BILLS");
             Set("tab", "bills");

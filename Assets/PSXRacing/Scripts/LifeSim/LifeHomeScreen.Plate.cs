@@ -57,12 +57,15 @@ namespace PSXRacing.LifeSim
         {
             var car = GarageCar;
             if (car == null) { tab = "garage"; Rebuild(); return; }
-            if (plateDraft == null || plateDraftCar != car.id) { plateDraftCar = car.id; plateDraft = PlateLamps.PlateOf(car); }
+            bool opened = plateDraft == null || plateDraftCar != car.id;
+            if (opened) { plateDraftCar = car.id; plateDraft = PlateLamps.PlateOf(car); }
+            StripName("CHANGE PLATE");
             float y = CdTop, room = CdTop - CdFloor;
             float lw = Mathf.Round(ColW * 0.36f), rx = ColL + lw + 14f, rw = ColR - rx;
 
             // ---- the car wearing it, and the plate ----
-            float fh = Mathf.Clamp(room * 0.29f, 118f, 150f), fw = fh * 2f, vh = room - fh - CdGap;
+            // The plate is as wide as its column (it is what the page is for), the car above it wears the same letters.
+            float ph = Mathf.Min((lw - 20f) * 0.5f, room * 0.46f), pw = ph * 2f, fh = ph + 42f, vh = room - fh - CdGap;
             var stage = CdPanel("PlateCar", ColL, y, lw, vh);
             var spec = CarCatalog.Get(car.specId);
             if (spec != null)
@@ -78,13 +81,12 @@ namespace PSXRacing.LifeSim
             var rt = plateDraftImg.rectTransform;
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 1f);
             rt.pivot = new Vector2(0f, 1f);
-            float ph = fh - 20f, pw = ph * 2f;
-            rt.anchoredPosition = new Vector2(ColL + 10f, y - vh - CdGap - 10f);
+            rt.anchoredPosition = new Vector2(ColL + (lw - pw) * 0.5f, y - vh - CdGap - 10f);
             rt.sizeDelta = new Vector2(pw, ph);
-            float tx = ColL + pw + 26f, tw = ColL + lw - 12f - tx, ty = y - vh - CdGap - (fh - 90f) * 0.5f;
-            CdName("CHANGE PLATE", tx, ty, tw);
-            plateDraftText = EvLine("8 OF 8", 26, tx, ty - 26f, tw, 34f, Color.white);
-            EvLine("FREE OF CHARGE", 20, tx, ty - 62f, tw, 24f, MenuKit.Dim, TextAnchor.MiddleLeft, false);
+            float ty = y - vh - CdGap - ph - 14f;
+            plateDraftText = EvLine("8 OF 8", 22, ColL + 12f, ty, 80f, 24f, Color.white);
+            bool keys = !Application.isMobilePlatform && UnityEngine.InputSystem.Keyboard.current != null;
+            EvLine(keys ? "FREE  ·  TYPE IT, ENTER SAVES" : "FREE OF CHARGE", 20, ColL + 96f, ty, lw - 108f, 24f, EvSilver, TextAnchor.MiddleRight, false, null, 0.86f);
 
             // ---- the keys: ten a row, then the edits, then SAVE and CANCEL ----
             const int Per = 10;
@@ -127,6 +129,18 @@ namespace PSXRacing.LifeSim
             plateKeys.Add((cb, 5, 7, 9));
             ShowDraft();
             PlateListen(true);
+            if (opened && Application.isPlaying) PlateAwake(!PlateFromKeys());
+        }
+
+        /// <summary>The page was opened with the keyboard or the mouse, not with a pad: the letters go straight in,
+        /// ENTER saves, and the menu's cursor waits for an arrow key or a pad.</summary>
+        static bool PlateFromKeys()
+        {
+            var kb = UnityEngine.InputSystem.Keyboard.current;
+            if (kb == null || Application.isMobilePlatform) return false;
+            var pad = UnityEngine.InputSystem.Gamepad.current;
+            var mouse = UnityEngine.InputSystem.Mouse.current;
+            return pad == null || System.Math.Max(kb.lastUpdateTime, mouse != null ? mouse.lastUpdateTime : 0.0) >= pad.lastUpdateTime;
         }
 
         void PlateType(char c)
@@ -174,8 +188,8 @@ namespace PSXRacing.LifeSim
         /// <summary>The page's controls by row and by the key columns they span.</summary>
         readonly System.Collections.Generic.List<(Button b, int row, int from, int to)> plateKeys = new System.Collections.Generic.List<(Button, int, int, int)>();
         UnityEngine.InputSystem.Keyboard plateKb;
-        /// <summary>Letters are coming from the keyboard: the menu's cursor sleeps (W A S D and SPACE are letters now)
-        /// until an arrow key, a pad or a click wakes it.</summary>
+        /// <summary>Letters are coming from the keyboard: the menu's cursor sleeps (W A S D and SPACE are letters now,
+        /// ENTER saves the plate, also after a click on a key) until an arrow key or a pad wakes it.</summary>
         bool plateTyping;
 
         void PlateListen(bool on)
@@ -221,9 +235,8 @@ namespace PSXRacing.LifeSim
             if (plateTyping)
             {
                 var pad = UnityEngine.InputSystem.Gamepad.current;
-                var mouse = UnityEngine.InputSystem.Mouse.current;
                 if (kb.upArrowKey.wasPressedThisFrame || kb.downArrowKey.wasPressedThisFrame || kb.leftArrowKey.wasPressedThisFrame || kb.rightArrowKey.wasPressedThisFrame ||
-                    kb.tabKey.wasPressedThisFrame || (mouse != null && mouse.leftButton.wasPressedThisFrame) ||
+                    kb.tabKey.wasPressedThisFrame ||
                     (pad != null && (pad.dpad.ReadValue().sqrMagnitude > 0.1f || pad.leftStick.ReadValue().sqrMagnitude > 0.3f || pad.buttonSouth.wasPressedThisFrame)))
                     PlateAwake(true);
                 else if (kb.enterKey.wasPressedThisFrame || kb.numpadEnterKey.wasPressedThisFrame) { PlateSave(); return true; }
