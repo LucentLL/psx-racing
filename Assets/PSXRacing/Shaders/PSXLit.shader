@@ -601,6 +601,11 @@ Shader "PSX/Lit"
             #define PSX_RAINLOOK_DECL
             float4 _PSXRainLookOff;   // (rainlook, RainLook.cs) w 0: the road's leaves in world metres
             float4 _PSXLookOff2;      // x 0: the foliage light falls with the sun (no glow at dusk and by day)
+            // (HISROWS 12-21) THE CROWN LIGHT'S SHADE FILLED where FOLIAGE LOOK does not hold (Charlotte, the coast, winter):
+            // the row TREES: SUN AND SHADE lit a crown's far side and its inside at a tenth of the road - near black, one tree
+            // neon beside another black (the owner: "strangely bright and strangely dull"). 0 = that; 1 = the shade a wood
+            // really has, as the mountain stages have had it since 12-17. The leaves keep their own colours.
+            float _PSXLeafFill;
             #endif
             float _PSXIdMask;         // (rainlook round 2, tools only) 1: the id pass (see the frag's end)
             // (rainlook round 4) TREE COLOUR: CALMER BY DAY - the share of a leaf's brightness taken off by day and at
@@ -1123,6 +1128,7 @@ Shader "PSX/Lit"
             void PSXLeafLight(float3 wpos, float3 nLeaf, float4 crown, float card, float rnd, float mapVis, float mapW, float2 cardUV, out float3 sunL, out float3 ambL, out float bounce)
             {
                 float3 L = normalize(_PSXLightDir.xyz);
+                bool folL = _PSXFol.x > 0.5 || _PSXLeafFill > 0.0;   // (the light of a real wood: FOLIAGE LOOK's stages, or the row's own fill)
                 float3 eye = _WorldSpaceCameraPos;
                 float3 vDir = normalize(wpos - eye);
                 float H = max(crown.w, 1.0);
@@ -1167,7 +1173,7 @@ Shader "PSX/Lit"
                 }
                 // (foliage-look) a small plant (a fern, a sapling, a grass tuft under 2.5 m) is no crown: no foot in its own
                 // shade, no neighbours' crowns round its top - the shadow map and the wood's shade are its light
-                float folSmall = _PSXFol.x > 0.5 && crown.w > 0.0 ? 1.0 - smoothstep(2.5, 6.0, crown.w) : 0.0;
+                float folSmall = folL && crown.w > 0.0 ? 1.0 - smoothstep(2.5, 6.0, crown.w) : 0.0;
                 hN = lerp(hN, 0.80, folSmall);
                 float r = length(q);
                 float3 cN = q / max(r, 1e-4);
@@ -1184,14 +1190,14 @@ Shader "PSX/Lit"
                     shell = lerp(LEAF_CARD_CORE, smoothstep(0.25, 1.0, length(float2(length(q0.xz) / max(_PSXCrownBox.y, 0.05), q0.y))), saturate(_PSXCrownBox.w));
                 // (foliage-look round 2) a roadside wood is mostly seen from its shaded side: with no sun at all there it stood
                 // a third darker than the same species across the valley
-                float leafWrap = _PSXFol.x > 0.5 ? _PSXFolWrap : LEAF_WRAP;
+                float leafWrap = folL ? _PSXFolWrap : LEAF_WRAP;
                 float sd = saturate((dot(nL, L) + leafWrap) / (1.0 + leafWrap));
                 // THE CROWN'S OWN SHADE: the sun's path from the leaf out of the crown toward the sun (a spheroid of
                 // leaves): a leaf on the sun's side has none of it, one on the far side or deep inside the whole chord
                 float qL = dot(q, L), qq = dot(q, q);
                 float disc = qL * qL - (qq - 1.0);
                 float path = qq <= 1.0 ? (-qL + sqrt(max(disc, 0.0))) : ((qL < 0.0 && disc > 0.0) ? 2.0 * sqrt(disc) : 0.0);
-                float leafDens = _PSXFol.x > 0.5 ? LEAF_DENS * _PSXFolLight.z : LEAF_DENS;
+                float leafDens = folL ? LEAF_DENS * _PSXFolLight.z : LEAF_DENS;
                 float selfP = exp(-leafDens * path);
                 // (round 3) A FAR CARD'S PIXEL IS A COLUMN OF LEAVES, not only its front one: the mesh shows the eye
                 // leaves at every depth through its gaps (the round-2 approach: a card's front point alone gave the
@@ -1208,10 +1214,10 @@ Shader "PSX/Lit"
                     selfP = lerp(selfP, exp(-leafDens * path0), LEAF_CARD_MID);
                 }
                 // (foliage-look) a leaf in a leaf's shadow still has a share of the sun that comes between and through them
-                if (_PSXFol.x > 0.5) { mapVis = lerp(_PSXFolLight.w, 1.0, mapVis); selfP = lerp(selfP, 1.0, folSmall); shell = lerp(shell, 0.9, folSmall); }
+                if (folL) { mapVis = lerp(_PSXFolLight.w, 1.0, mapVis); selfP = lerp(selfP, 1.0, folSmall); shell = lerp(shell, 0.9, folSmall); }
                 // (round 2) near the eye the shadow map patterns a crown, it does not decide its level: past its reach the same
                 // crown is lit by the model alone, and a near tree was a third darker than its kind at 140 m
-                float selfT = lerp(selfP, mapVis, mapW * (_PSXFol.x > 0.5 ? _PSXFolShade.x : 1.0));
+                float selfT = lerp(selfP, mapVis, mapW * (folL ? _PSXFolShade.x : 1.0));
                 // the low sun: the lower crown in the neighbours' shade, the forest lit at its tops
                 float lowSun = 1.0 - smoothstep(0.08, 0.65, L.y);
                 float nbr = lerp(1.0, smoothstep(0.15, 0.95, hN), lerp(0.35, 1.0, lowSun));
@@ -1250,7 +1256,7 @@ Shader "PSX/Lit"
                 // a third to a half of the road, ours a tenth)
                 // what stands under the canopy (a fern to a 9 m sapling) sees less of the sky than a crown does; a far card
                 // shows its lit shell only, its mesh the leaves behind it too: _PSXFol.w brings it to its mesh
-                if (_PSXFol.x > 0.5)
+                if (folL)
                 {
                     // the shade of a SUNLIT wood is filled by its own sunlit leaves; under a grey or a dusk sky there is only
                     // that sky, and a crown is never the brightest thing under it
@@ -1258,6 +1264,7 @@ Shader "PSX/Lit"
                     // (12-17, the built PC129 in rain at noon: the woods read pale mint under a dark sky) a grey sky with the sun high
                     // gives half the share a dusk sky does: picked by picture, PSX_FOL_LIGHT x = 4 / 7 / 11 / 17 in the game, between 7 and 11
                     float folSky = _PSXFolLight.x * lerp(lerp(0.30, 0.14, smoothstep(0.30, 0.60, L.y)), 1.0, folSunny) * (crown.w > 0.0 ? lerp(0.30, 1.0, smoothstep(2.0, 11.0, crown.w)) : 1.0) * lerp(1.0, _PSXFol.w, isCard);
+                    if (_PSXFol.x < 0.5) folSky = lerp(1.0, folSky, saturate(_PSXLeafFill));
                     ambL *= folSky; bounce *= folSky; sunL *= _PSXFolLight.y * lerp(1.0, _PSXFol.w, isCard);
                     // (round 2) what lights the inside of a sunlit crown came through and off its leaves: warm, not the
                     // sky's blue, which made olive mud of gold
@@ -3665,7 +3672,7 @@ Shader "PSX/Lit"
                 {
                     float bkW; PSXLeafMapVis(i.wpos, eyeDist, bkW);
                     float bkDay = saturate((1.0 - _PSXNight) * 8.0);
-                    ambIn *= lerp(1.0, _PSXFol.x > 0.5 ? 0.85 : LEAF_BARK_SKY, bkDay);
+                    ambIn *= lerp(1.0, _PSXFol.x > 0.5 || _PSXLeafFill > 0.0 ? 0.85 : LEAF_BARK_SKY, bkDay);
                     sunIn *= lerp(1.0, LEAF_BARK_SUN, (1.0 - bkW) * bkDay);
                 }
             #endif
