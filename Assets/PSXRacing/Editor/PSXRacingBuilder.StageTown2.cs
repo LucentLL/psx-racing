@@ -100,6 +100,8 @@ namespace PSXRacing.EditorTools
             public bool mixed, band, frieze;
             public int seed;
             public float v0;
+            /// <summary>No windows within so many metres of the wall's two ends (the kit's fronts stand behind it there).</summary>
+            public float inA, inC;
             public List<(int, Town2Hole)> extra;
             public List<(Vector2, int)> avoid;
         }

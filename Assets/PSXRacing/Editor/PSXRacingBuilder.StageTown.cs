@@ -429,6 +429,9 @@ namespace PSXRacing.EditorTools
                                               : roofMat == "metalred" || roofMat == "tilered" ? "rred" : roofMat == "metalgrey" ? "rgrey" : roofMat == "shingle" ? "rbrown" : "rgreen";
                                     foreach (var s in slots) s.roofT = rt;
                                     kf0 = pf; kf1 = pl;
+                                    // 3 cm in from both corners: the side walls run on past the fronts' own returns (in one plane they flickered, and a
+                                    // footprint out of square showed a slit between the two)
+                                    if (len - tot < 0.06f) { float q = (len - 0.06f) / tot; at = 0.03f; foreach (var s in slots) { s.s0 = at; s.w *= q; at += s.w; } }
                                     // on stone to the ground, not on posts (a brick front over the void); a storey's fall behind it is a walk-out basement
                                     stilts = false; baseY = Mathf.Min(baseY, gMin - 0.6f);
                                     MkFloors(slots, a, dir, floorY, b.dist, b.st);
@@ -616,7 +619,7 @@ namespace PSXRacing.EditorTools
                     // round 2: a house takes an outside stone chimney, dormers, and one in three a rear lean-to wing
                     bool house3 = !shop && role.Length == 0 && kind != "shed" && kind != "garage" && kind != "garages" && kind != "static_caravan";
                     chimneys += Town3GableRoof(buf, cen, ax, az, x0, kitEnd == 1 ? x1 - MkBackRoof : x1, z0, z1, eave, pitchDeg, roofMat, gableWall, t2.trim, t2.win,
-                                               bay, h, shop && slots == null, forms && !shop && role.Length == 0 && h % 2 == 0, toRoad, house3, gMin - 0.5f,
+                                               bay, h, shop && slots == null, forms && !shop && role.Length == 0 && h % 2 == 0 && msChimneyOf != bi, toRoad, house3, gMin - 0.5f,
                                                kitEnd == 0 ? Vector3.zero : MkOut(ring, kf0, kf1), kitEnd == 1);
                     if (house3 && !stilts && (h / 97) % 3 == 0)
                         Town3Wing(buf, cv, ct, cen, ax, az, x0, x1, z0, z1, floorY, eave, t2, roofMat, toRoad, halfW, h);

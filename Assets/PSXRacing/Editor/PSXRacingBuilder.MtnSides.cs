@@ -18,13 +18,13 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static partial class PSXRacingBuilder
     {
-        static int msCorner, msChimney, msShed, msStairs, msDoors, msBasement, msMixed;
+        static int msChimneyOf = -1, msCorner, msChimney, msShed, msStairs, msDoors, msBasement, msMixed;
         /// <summary>Every footprint of the stage (map index, corners): no lean-to or stair grows into a neighbour.</summary>
         static List<(int, Vector3[])> msRings;
 
         static void MsReset()
         {
-            msCorner = msChimney = msShed = msStairs = msDoors = msBasement = msMixed = 0;
+            msChimneyOf = -1; msCorner = msChimney = msShed = msStairs = msDoors = msBasement = msMixed = 0;
             msRings = new List<(int, Vector3[])>();
             if (world != null && world.buildings != null)
                 for (int i = 0; i < world.buildings.Length; i++) { var b = world.buildings[i]; if (b.xz != null && b.xz.Length >= 6) msRings.Add((i, WorldPts(b.xz))); }
@@ -57,6 +57,7 @@ namespace PSXRacing.EditorTools
         /// <summary>On a mapped side road or street of the town (within <paramref name="margin"/> of its edge)?</summary>
         static bool OnWorldRoad(float x, float z, float margin)
         {
+            if (SideRoadKeepOut(x, z)) return true;   // the roads laid whole from the side file (they are taken out of the world file's list)
             bool On(WorldRoad[] rs)
             {
                 if (rs == null) return false;
@@ -77,6 +78,8 @@ namespace PSXRacing.EditorTools
             return On(world.roads) || On(world.streets);
         }
 
+        /// <summary>Outside boards: the kit's deck, or without the kit the old planks.</summary>
+        static string MsWood => mkWalls ? "mkm:Deck" : "planks";
         static bool MsMasonry(string wall) => wall.IndexOf("rick", StringComparison.Ordinal) >= 0 || wall.IndexOf("tone", StringComparison.Ordinal) >= 0 || wall.IndexOf("tucco", StringComparison.Ordinal) >= 0 || wall.IndexOf("Whitewash", StringComparison.Ordinal) >= 0;
         static bool MsLap(string wall) => wall.IndexOf("iding", StringComparison.Ordinal) >= 0 || wall.IndexOf("Clapboard", StringComparison.Ordinal) >= 0;
 
@@ -88,17 +91,18 @@ namespace PSXRacing.EditorTools
                     if (ef == f) { var g = h; g.y0 += y0; g.y1 += y0; if (g.y1 < y1 - 0.12f) holes.Add(g); }
             bool Clear(float a, float b)
             {
-                if (a < 0.3f || b > len - 0.3f) return false;
+                if (a < st.inA + 0.3f || b > len - st.inC - 0.3f) return false;
                 foreach (var h in holes) if (b > h.s0 - 0.28f && a < h.s1 + 0.28f) return false;
                 if (st.avoid != null) foreach (var (v, m) in st.avoid) if ((m & (1 << f)) != 0 && b > v.x && a < v.y) return false;
                 return true;
             }
-            int nb = Mathf.Max(len > 2.3f ? 1 : 0, Mathf.FloorToInt((len - 0.6f) / 2.9f));
-            float step = nb > 0 ? (len - 0.6f) / nb : 0f; int n0 = holes.Count;
+            float use = len - st.inA - st.inC;
+            int nb = Mathf.Max(use > 2.3f ? 1 : 0, Mathf.FloorToInt((use - 0.6f) / 2.9f));
+            float step = nb > 0 ? (use - 0.6f) / nb : 0f; int n0 = holes.Count;
             for (int k = 0; k < nb; k++)
             {
                 int r = Hash(k * 1.37f + 2.1f, st.seed % 9973 + 0.5f), kind = (r / 7) % 9;
-                float cx = 0.3f + step * (k + 0.5f) + ((r / 63) % 9 - 4) * 0.055f, w = 0.95f, h = 1.45f, sill = 0.85f;
+                float cx = st.inA + 0.3f + step * (k + 0.5f) + ((r / 63) % 9 - 4) * 0.055f, w = 0.95f, h = 1.45f, sill = 0.85f;
                 bool none = false;
                 if (kind == 3 || kind == 4) w = 1.86f;
                 else if (kind == 5 && f == 0) { w = 0.62f; h = 0.8f; sill = 1.5f; }
@@ -115,7 +119,7 @@ namespace PSXRacing.EditorTools
 
         /// <summary>
         /// A side or back wall of a TOWN 3 building from a to c: mixed windows, and on a shop's free side (<paramref name="shopSide"/>) its
-        /// features. <paramref name="cutA"/> / <paramref name="cutC"/>: the kit's front stands at that corner with 1.7 m of side wall of its own.
+        /// features. <paramref name="cutA"/> / <paramref name="cutC"/>: the kit's front stands behind that corner, 1.7 m deep (nothing is cut there).
         /// </summary>
         static int Town3SideWall(TownBuf buf, List<Vector3> cv, List<int> ct, int bi, Vector3 a, Vector3 c, Vector3 dir, Vector3 outN, float len, float floorY, float top, float eave,
                                  float stackTop, int floors, float storey, Town2Style st, bool shopSide, bool cutA, bool cutC, float v0, string roofMat, Vector3 toRoad, float halfW, bool faceRoad)
@@ -123,21 +127,17 @@ namespace PSXRacing.EditorTools
             st.mixed = true; st.seed = Hash(a.x * 0.71f + 3f, a.z * 0.37f + c.x * 0.19f); st.extra = null; st.avoid = null;
             bool masonry = MsMasonry(st.wall); int hs = st.seed;
             st.band = floors > 1 && MsLap(st.wall) && (hs / 3) % 3 == 0; st.frieze = !masonry; st.v0 = v0;
-            // the front's own side goes to 1.7 m behind the street wall; over it, on a flat roof, only the parapet is missing
-            Vector3 a2 = cutA ? a + dir * MkBackWall : a, c2 = cutC ? c - dir * MkBackWall : c; float L = len - (cutA ? MkBackWall : 0f) - (cutC ? MkBackWall : 0f);
-            if (top > eave + 0.05f)
-                foreach (bool atA in new[] { true, false })
-                {
-                    if (!(atA ? cutA : cutC)) continue;
-                    float s0 = atA ? 0.21f : len - MkBackWall, s1 = atA ? MkBackWall : len - 0.21f;
-                    Vector3 p = a + dir * s0, q = a + dir * s1;
-                    buf.Quad(st.wall, new Vector3(p.x, eave, p.z), new Vector3(p.x, top, p.z), new Vector3(q.x, top, q.z), new Vector3(q.x, eave, q.z),
-                             new Vector2(0, (eave - v0) / 4f), new Vector2(0, (top - v0) / 4f), new Vector2((s1 - s0) / 4f, (top - v0) / 4f), new Vector2((s1 - s0) / 4f, (eave - v0) / 4f));
-                }
-            if (L < 0.4f) { st.mixed = false; return 0; }
+            // the wall runs the whole length, 3 cm outside the fronts' own returns; its openings and features keep off the first 1.7 m
+            float ca = cutA ? MkBackWall + 0.03f : 0f, cc = cutC ? MkBackWall + 0.03f : 0f, L = len - ca - cc; st.inA = ca; st.inC = cc;
             msMixed++;
-            if (shopSide && L >= 5.5f) MsFeatures(buf, cv, ct, bi, a2, dir, outN, L, floorY, eave, stackTop, floors, storey, st, hs, Vector3.Dot(dir, toRoad) <= 0f, roofMat, halfW);
-            int n = Town2Wall(buf, a2, c2, dir, outN, L, floorY, top, floors, storey, st, false, false, faceRoad);
+            if (shopSide && L >= 5.5f)
+            {
+                MsFeatures(buf, cv, ct, bi, a + dir * ca, dir, outN, L, floorY, eave, stackTop, floors, storey, st, hs, Vector3.Dot(dir, toRoad) <= 0f, roofMat, halfW);
+                for (int k = 0; k < st.extra.Count; k++) { var (ef, h) = st.extra[k]; h.s0 += ca; h.s1 += ca; st.extra[k] = (ef, h); }
+                for (int k = 0; k < st.avoid.Count; k++) { var (v, m) = st.avoid[k]; st.avoid[k] = (v + Vector2.one * ca, m); }
+            }
+            int n = Town2Wall(buf, a, c, dir, outN, len, floorY, top, floors, storey, st, false, false, faceRoad);
+            st.inA = st.inC = 0f;
             st.mixed = false; st.extra = null; st.avoid = null; st.v0 = 0f;
             return n;
         }
@@ -169,6 +169,7 @@ namespace PSXRacing.EditorTools
             }
             bool Chimney()
             {
+                if (msChimneyOf == bi) return false;   // one a building
                 foreach (float t in new[] { 0.62f, 0.42f, 0.8f, 0.28f })
                 {
                     float s = S(L * t); var r = new Vector2(s - 1.0f, s + 1.0f); if (r.x < 0.25f || r.y > L - 0.25f || !Free(r)) continue;
@@ -179,7 +180,7 @@ namespace PSXRacing.EditorTools
                     Stack(foot, sh, 0.78f, 0.36f); Stack(sh, sh + 0.22f, 0.66f, 0.33f); Stack(sh + 0.22f, stackTop, 0.46f, 0.29f);
                     buf.Box("stone", P(s, 0.27f, stackTop + 0.05f), dir, Vector3.up, outN, 0.54f, 0.06f, 0.37f, 0.5f);
                     MsBoxCollide(cv, ct, P(s, 0.34f, (foot + sh) * 0.5f), dir, outN, 0.78f, (sh - foot) * 0.5f, 0.36f);
-                    st.avoid.Add((r, 3)); msChimney++; return true;
+                    st.avoid.Add((r, 3)); msChimney++; msChimneyOf = bi; return true;
                 }
                 return false;
             }
@@ -200,7 +201,7 @@ namespace PSXRacing.EditorTools
                 if (flight > tL - 0.3f || rise < 2.6f) return false;
                 g0 = G(S(tL - flight), 0.7f); rise = yL - g0; n = Mathf.CeilToInt(rise / 0.2f); flight = run * (n - 1); if (flight > tL - 0.2f) return false;
                 var r = R(tL - flight - 0.5f, L - 0.3f); if (!Free(r) || !MsClear(bi, a, dir, outN, r.x, r.y, 1.35f, halfW)) return false;
-                const float o0 = 0.1f, o1 = 1.12f; string wood = "mkm:Deck", post = st.trim; float st1 = rise / n;
+                const float o0 = 0.1f, o1 = 1.12f; string wood = MsWood, post = st.trim; float st1 = rise / n;
                 for (int k = 1; k < n; k++)
                     buf.Box(wood, P(S(tL - run * (k - 0.5f)), (o0 + o1) * 0.5f, yL - st1 * k - 0.02f), dir, Vector3.up, outN, 0.15f, 0.02f, (o1 - o0) * 0.5f);
                 float sT = S(tL), sB = S(tL - flight - 0.1f);
@@ -229,7 +230,7 @@ namespace PSXRacing.EditorTools
                 {
                     float s = S(L * t), up = floorY - G(s, 0.7f); var r = new Vector2(s - 0.75f, s + 0.75f);
                     if (r.x < 0.3f || r.y > L - 0.3f || !Free(r) || up > 1.5f || up < -0.05f || !MsClear(bi, a, dir, outN, r.x, r.y, 1.2f, halfW)) continue;
-                    if (!MkSteps(buf, P(s, 0f, floorY), dir, outN, floorY, 1.2f, halfW, "mkm:Deck", st.trim)) continue;
+                    if (!MkSteps(buf, P(s, 0f, floorY), dir, outN, floorY, 1.2f, halfW, MsWood, st.trim)) continue;
                     st.extra.Add((0, new Town2Hole { s0 = s - 0.47f, s1 = s + 0.47f, y0 = 0.02f, y1 = 2.1f, depth = 0.10f, kind = 'd', cell = st.door, casing = true }));
                     // a small hood on two brackets
                     float y1 = floorY + 2.75f, y2 = floorY + 2.42f; const float hw = 0.85f, o = 0.85f; float sl = Mathf.Sqrt(o * o + (y1 - y2) * (y1 - y2));
@@ -240,10 +241,11 @@ namespace PSXRacing.EditorTools
                     msDoors++; return;
                 }
             }
-            bool any = false; int pick = (hs / 7) % 4;
-            for (int k = 0; k < 4 && !any; k++) switch ((pick + k) % 4) { case 0: any = Corner(); break; case 1: any = Chimney(); break; case 2: any = Stairs(); break; default: any = Shed(); break; }
+            // what stands where a driver sees it first: the street end; a chimney on one side in five, or where nothing else fits
+            bool any = false; int pick = (hs / 7) % 5;
+            for (int k = 0; k < 4 && !any; k++) switch ((pick + k) % 5) { case 0: any = Corner(); break; case 1: any = Stairs(); break; case 2: any = Corner(); break; case 3: any = Shed(); break; default: any = Chimney(); break; }
             // a long side takes a second one, and a door
-            if (L >= 10f && (hs / 11) % 3 != 0) { if (pick == 1) { if (!Shed()) Corner(); } else Chimney(); }
+            if (L >= 10f) { if (pick == 1 || pick == 4) Corner(); else if ((hs / 11) % 2 == 0) { if (!Shed()) Stairs(); } else if ((hs / 17) % 2 == 0) Chimney(); }
             if (L >= 7f && (hs / 13) % 4 != 0) Door();
         }
 
