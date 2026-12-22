@@ -135,11 +135,12 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
     float lanes = _RoadLane.z;
     // the footprint of a pixel on the road (m), and how true the road's own frame is here: 1 on a full ribbon, about a
     // half on an unmarked street (its lane-wide band of texels drawn across the whole road), 0 on a mark cut from the
-    // paint's own texels (a stop bar, an arrow), which must not take a crack or a wheel path from that one spot
+    // paint's own texels (a stop bar, an arrow), which must not take a crack or a wheel path from that one spot; 2 and more
+    // where a strip beside a median carries a whole road's worth of u (its lanes came out as fine stripes along the line)
     float2 fa = float2(rdx.x, rdy.x) * W, fs = float2(rdx.y, rdy.y) * vM;
     float px = max(length(fa), 1e-4), py = max(length(fs), 1e-4);
     float jac = abs(fa.x * fs.y - fa.y * fs.x) / max(area, 1e-10);
-    float road = step(0.5, lanes) * step(0.2, jac);
+    float road = step(0.5, lanes) * step(0.2, jac) * step(jac, 1.8);
     float inL = road * step(0.0, lc) * step(lc, lanes);
     float turn = abs(li - _RoadLane2.z) < 0.5 ? 1.0 : 0.0;
     float traf = inL * lerp(1.0, 0.35, turn);
@@ -192,7 +193,7 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
         float on = max(rowOn, laneOn) * inL * edgeG;
         tar = saturate((0.025 * clamp(jac * 1.25, 0.5, 1.0) + 0.012 * (m.b - 0.5) - (1.0 - c.r) * 0.12) / aa + 0.5) * on * min(1.0, 0.040 / aa);
         tar *= 0.60 + 0.80 * saturate(m.r * 0.6 + m.g * 0.4);                 // worn thin in places
-        slit = saturate((0.0085 - (1.0 - c.g) * 0.06) / aa + 0.5) * on * min(1.0, 0.012 / aa);   // (half a sheet texel is added: between two texels the distance never reads 0)
+        slit = saturate((0.0085 - (1.0 - c.g) * 0.06) / aa + 0.5) * on * min(1.0, 0.012 / aa) * c.a;   // (half a sheet texel is added: between two texels the distance never reads 0; a finer crack is a fainter one, the sheet's alpha)
         tone *= 1.0 - 0.22 * saturate(c.b * 2.0 - 1.0) * traf;                // drips and rubber
 
         // THE JOINT between the outer lane and a wide shoulder: tar, in lengths
