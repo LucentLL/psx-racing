@@ -626,6 +626,8 @@ namespace PSXRacing.EditorTools
                         if (f.d < halfW + (walk ? 4.4f : 3.2f)) continue;
                         if (BridgeAt(f.station) > 0f) continue;
                     }
+                    // (bldgmtn) TOWN 3: no lawn between the road and the foot of a bank: a yard ends at the top of its bank (scraps of it lay on the shoulder)
+                    if (Town3On && own && T3LawnFoot(x, z, halfW + 11f)) { steep++; continue; }
                     float y00 = CornerY(c, r), y10 = CornerY(c + 1, r), y11 = CornerY(c + 1, r + 1), y01 = CornerY(c, r + 1);
                     float lo = Mathf.Min(Mathf.Min(y00, y10), Mathf.Min(y11, y01)), hi = Mathf.Max(Mathf.Max(y00, y10), Mathf.Max(y11, y01));
                     if (hi - lo > 2.2f) { steep++; continue; }   // a lawn on a 36-degree bank is not a lawn

@@ -477,6 +477,9 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 string gableWall = t2 != null ? t2.wall : wall;
+                // (bldgmtn) TOWN 3 with the kit: nothing stands on bare posts any more - a storey's fall is a walk-out basement on stone, less is stone
+                bool wasStilts = stilts && t3 && t2 != null && kitOn && !canopy;
+                if (wasStilts) { stilts = false; baseY = Mathf.Min(baseY, gMin - 0.6f); }
                 // ----- walls
                 for (int i = 0; i < ring.Count && !canopy; i++)
                 {
@@ -517,16 +520,17 @@ namespace PSXRacing.EditorTools
                     }
                     else
                     {
-                        float fb = stilts ? Mathf.Min(ga, gc) - 0.6f : slots != null ? Mathf.Min(baseY + 0.4f, Mathf.Min(ga, gc) - 0.6f) : baseY;
+                        float fb = stilts || wasStilts && slots == null ? Mathf.Min(ga, gc) - 0.6f : slots != null ? Mathf.Min(baseY + 0.4f, Mathf.Min(ga, gc) - 0.6f) : baseY;
                         A0 = new Vector3(a.x, fb, a.z); C0 = new Vector3(c.x, fb, c.z);
                         // (bldgmtn) TOWN 3: the footing stands 6 cm proud of the wall with a top to it (it was flush: one sheet)
                         Vector3 fo = t3 && t2 != null && !party ? outN * 0.06f : Vector3.zero;
                         // (12-21 evening) carried 6 cm past both corners: an outside corner showed a black slit between its two faces
                         Vector3 fx = fo != Vector3.zero ? dir * 0.06f : Vector3.zero;
-                        bool basement = slots != null && !party && !kfront && floorY - Mathf.Min(ga, gc) > 2.6f && len > 3f;
+                        bool basement = (slots != null && !kfront || wasStilts && slots == null) && !party && floorY - Mathf.Min(ga, gc) > 2.6f && len > 3f;
                         if (basement)
                         {
-                            var end = kNext ? slots[slots.Count - 1] : slots[0]; string w0 = t2.wall; t2.wall = "mkw:" + end.Wall + (end.wallT != null ? "@" + end.wallT : ""); t2.v0 = end.floorY; t2.seed = h;
+                            var end = slots == null ? null : kNext ? slots[slots.Count - 1] : slots[0]; string w0 = t2.wall; t2.seed = h;
+                            if (end != null) { t2.wall = "mkw:" + end.Wall + (end.wallT != null ? "@" + end.wallT : ""); t2.v0 = end.floorY; }
                             MsBasement(buf, a, dir, outN, len, floorY, fb, t2); t2.wall = w0; t2.v0 = 0f;
                         }
                         else buf.Quad("stone", A0 + fo - fx, new Vector3(a.x, floorY, a.z) + fo - fx, new Vector3(c.x, floorY, c.z) + fo + fx, C0 + fo + fx,

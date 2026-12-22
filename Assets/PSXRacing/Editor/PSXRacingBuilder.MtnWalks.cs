@@ -234,6 +234,16 @@ namespace PSXRacing.EditorTools
             return false;
         }
 
+        /// <summary>At the foot of a cut bank beside the road: within <paramref name="reach"/> of it, and the ground 2 to 7 m further out stands
+        /// 1.1 m or more higher.</summary>
+        static bool T3LawnFoot(float x, float z, float reach)
+        {
+            if (!StageCorridor(x, z, reach, out RoadFoot f)) return false;
+            Vector3 o = new Vector3(x, 0, z) - Vector3.Lerp(stageWp[f.s0], stageWp[f.s1], f.t); o.y = 0f; if (o.sqrMagnitude < 0.01f) return true; o.Normalize();
+            float y = DrapeY(x, z); for (float t = 2f; t <= 7f; t += 1f) if (DrapeY(x + o.x * t, z + o.z * t) - y > 0.8f + 0.12f * t) return true;
+            return false;
+        }
+
         static void T3LawnEdge(TownBuf buf, string key, Vector3 p, Vector3 q, Vector3 o, bool endP, bool endQ)
         {
             const int N = 7; Vector3 pi = Vector3.zero, po = Vector3.zero;
