@@ -488,6 +488,11 @@ namespace PSXRacing.City
 
         static void Ensure(CityMap map, CityMeshes.Trims trims)
         {
+            // (REVIEW136 12-21) THE CONTROL TRIMS, whoever asks (Trims.control: the ones signals and stop lines keep). The tile build asked with its
+            // SURFACE trims (the median noses, the minor junctions), the marks, the trees and the traffic with the rule's: the whole city's
+            // table was worked out again each time the two took turns (0.35 s; 1,510 times in the first 8,500 tiles of PC136's bake), and what
+            // reads the table without asking first (DotCrosswalkReach) got whichever of the two was left standing.
+            if (trims != null && trims.control != null) trims = trims.control;
             if (mapFor == map && trimsFor == trims && junctions != null) return;
             mapFor = map; trimsFor = trims;
             nodeJunction = null;
