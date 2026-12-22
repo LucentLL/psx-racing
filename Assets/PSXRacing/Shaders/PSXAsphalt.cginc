@@ -148,7 +148,7 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
     float path = exp(-ax * ax * 8.0) * traf * (0.60 + 0.8 * k.r);
     float oil = exp(-x * x * 5.6) * traf * (0.50 + 1.0 * k.g);
     tone *= 1.0 + path * (isNew ? 0.17 : 0.15);
-    tone *= 1.0 - oil * (isNew ? 0.15 : 0.20);
+    tone *= 1.0 - oil * (isNew ? 0.15 : 0.18);
     s.polish = path;
 
     // THE SHOULDERS, and the grit along a kerb
@@ -179,10 +179,11 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
         float2 hl = PSXAsphHash(float2(cell * 7.0 + g.x * 31.0 + 5.0, li * 3.0 + g.y * 17.0 + 11.0 + seed));
         float rowOn = step(hr.x, 0.26 * tired), laneOn = (1.0 - rowOn) * step(hl.x, 0.46 * tired);
         float panel = rowOn > 0.5 ? (hr.y < 0.6 ? 0.0 : 1.0) : 2.0 + floor(hl.y * 5.999);
-        // every other lane mirrored (a row's ends meet), a lane's own panel either way round and either way up: four looks each
-        float fu = f, up = frac(hr.y * 13.7) < 0.5 ? 1.0 : 0.0;
-        if (rowOn > 0.5 ? frac(li * 0.5) > 0.25 : frac(hl.y * 23.9) < 0.5) fu = 1.0 - fu;
-        if (rowOn < 0.5) up = frac(hl.y * 41.3) < 0.5 ? 1.0 : 0.0;
+        // a panel either way round and either way up: four looks each. In a row every other lane stands half a turn round,
+        // so the crack goes on over the lane line with its slope and width, and no mirror image stands at the line
+        float odd = rowOn * step(0.25, frac(li * 0.5)), hq = rowOn > 0.5 ? hr.y : hl.y;
+        float fl = abs(step(0.5, frac(hq * 23.9)) - odd), up = abs(step(0.5, frac(hq * 41.3)) - odd);
+        float fu = fl > 0.5 ? 1.0 - f : f;
         if (up > 0.5) cv = -cv;
         float cu = (panel + clamp(fu, 0.004, 0.996)) * 0.125;
         float2 cdx = float2(rdx.x * W / lw * 0.125, rdx.y * vM / ASPH_PANEL_M), cdy = float2(rdy.x * W / lw * 0.125, rdy.y * vM / ASPH_PANEL_M);
@@ -191,7 +192,7 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
         float on = max(rowOn, laneOn) * inL * edgeG;
         tar = saturate((0.025 * clamp(jac * 1.25, 0.5, 1.0) + 0.012 * (m.b - 0.5) - (1.0 - c.r) * 0.12) / aa + 0.5) * on * min(1.0, 0.040 / aa);
         tar *= 0.60 + 0.80 * saturate(m.r * 0.6 + m.g * 0.4);                 // worn thin in places
-        slit = saturate((0.0045 - (1.0 - c.g) * 0.06) / aa + 0.5) * on * min(1.0, 0.012 / aa);
+        slit = saturate((0.0085 - (1.0 - c.g) * 0.06) / aa + 0.5) * on * min(1.0, 0.012 / aa);   // (half a sheet texel is added: between two texels the distance never reads 0)
         tone *= 1.0 - 0.22 * saturate(c.b * 2.0 - 1.0) * traf;                // drips and rubber
 
         // THE JOINT between the outer lane and a wide shoulder: tar, in lengths
