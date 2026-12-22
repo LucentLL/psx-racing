@@ -37,6 +37,14 @@ namespace PSXRacing.EditorTools
         {
             try { Capture(); }
             catch (System.Exception e) { Debug.LogError("[PartsShop] pictures stopped: " + e); }
+            // PSX_PARTS_ALSO=<class.method>: another picture tool in the same start.
+            string also = System.Environment.GetEnvironmentVariable("PSX_PARTS_ALSO") ?? "";
+            int dot = also.LastIndexOf('.');
+            if (dot > 0)
+            {
+                try { typeof(PartsShopPreview).Assembly.GetType("PSXRacing.EditorTools." + also.Substring(0, dot))?.GetMethod(also.Substring(dot + 1))?.Invoke(null, null); }
+                catch (System.Exception e) { Debug.LogError("[PartsShop] " + also + " stopped: " + e); }
+            }
             MenuKit.ScreenSizeOverride = Vector2.zero;
             if (System.Environment.GetEnvironmentVariable("PSX_PARTS_SELFTEST") == "1") LifeSimSelfTest.Run();
             PartsShopPlayCheck.Run();
