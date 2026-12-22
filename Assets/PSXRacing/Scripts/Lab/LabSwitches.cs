@@ -491,6 +491,14 @@ namespace PSXRacing
                 look = "Mountain stages in fall: the leaves on the road are leaf-sized, never stretched into dashes.",
                 env = new[] { "PSX_RAINLOOK_LEAVES" }, members = new[] { "RainLook.RoadLeaves" },
             });
+            // eyes 12-21: the woods a camera stop too dark by a clear day (ExposureAdapt.Woods)
+            Register(new LabRow
+            {
+                id = "woodseye", group = LabGroup.World, name = "MOUNTAIN WOODS: BRIGHTER DAY", when = LabWhen.Now, pcOnly = true,
+                def = () => false,
+                look = "A mountain stage on a clear morning, noon or afternoon: the shade under the trees opens up, as in a photograph. The road is lighter too. OLD: near-black woods beside a sunlit road.",
+                env = new[] { "PSX_WOODSEYE" }, members = new[] { "ExposureAdapt.Woods" },
+            });
             // eyes 12-21: the coins on the road in fall (RainLook.LeafCut, PSX/Lit "A LEAF, NOT A COIN")
             Register(new LabRow
             {
