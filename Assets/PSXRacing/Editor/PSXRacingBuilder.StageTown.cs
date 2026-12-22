@@ -374,7 +374,7 @@ namespace PSXRacing.EditorTools
                 Vector3 toRoad = (b.fx * b.fx + b.fz * b.fz) > 0.25f ? new Vector3(b.fx, 0, b.fz).normalized
                                : new Vector3(roadAt.x - cen.x, 0, roadAt.z - cen.z).normalized;
                 int front = -1; float frontDot = 0.35f, frontScore = 0f;
-                var cv = collV[chunk]; var ct = collT[chunk];
+                var cv = collV[chunk]; var ct = collT[chunk]; stepCv = cv; stepCt = ct;
                 // (lure-town) NEW: the building's type and picks; the porch front known before the walls (its door)
                 var t2 = town2 ? Town2StyleFor(h, kind, zone, role, shop, floors, b.area, wall) : null;
                 int t2pf = -1;
@@ -699,7 +699,7 @@ namespace PSXRacing.EditorTools
                 if (slots != null)
                 {
                     Vector3 a = ring[kf0], c = ring[(kf1 + 1) % ring.Count]; Vector3 e = new Vector3(c.x - a.x, 0, c.z - a.z); Vector3 dir = e.normalized;
-                    MkStandFronts(kbufs[chunk], buf, cv, ct, slots, a, dir, new Vector3(-dir.z, 0, dir.x), b.dist, kitEnd == 2 ? kitBack : 0f);
+                    MkStandFronts(kbufs[chunk], buf, cv, ct, slots, a, dir, new Vector3(-dir.z, 0, dir.x), b.dist, kitEnd == 2 ? kitBack : 0f, halfW);
                     signs += slots.Count;
                     T3wFront(ring, a, c, new Vector3(-dir.z, 0, dir.x), 1.31f, b.st, b.side, true);
                 }
@@ -800,6 +800,7 @@ namespace PSXRacing.EditorTools
                         float top0(float ev) => ev + (pitchDeg > 0f ? 0f : 0.7f) - floorY;
                     }
                 }
+                MkGenSteps(buf, cv, ct, porchMade, halfW);
                 built++;
                 if (world.stage == StagePrefix && (bi == 43 || bi == 62 || (bi >= 3 && bi <= 18)))
                     Log($"  building {bi}: st {b.st:0} side {b.side} floor {floorY:0.0} street {streetY:0.0} ground {gMin:0.0}-{gMax:0.0} stilts {stilts} floors {floors} wall {wall} roof {roofMat} pitch {pitchDeg:0} front {front}");

@@ -240,7 +240,7 @@ namespace PSXRacing.EditorTools
                 {
                     float s = S(L * t), up = floorY - G(s, 0.7f); var r = new Vector2(s - 0.75f, s + 0.75f);
                     if (r.x < 0.3f || r.y > L - 0.3f || !Free(r) || up > 1.5f || up < -0.05f || !MsClear(bi, a, dir, outN, r.x, r.y, 1.2f, halfW)) continue;
-                    if (!MkSteps(buf, P(s, 0f, floorY), dir, outN, floorY, 1.2f, halfW, MsWood, st.trim)) continue;
+                    if (!MkSteps(buf, P(s, 0f, floorY), dir, outN, floorY, 1.2f, halfW, MsWood, st.trim, mkWalls)) continue;
                     st.extra.Add((0, new Town2Hole { s0 = s - 0.47f, s1 = s + 0.47f, y0 = 0.02f, y1 = 2.1f, depth = 0.10f, kind = 'd', cell = st.door, casing = true }));
                     // a small hood on two brackets
                     float y1 = floorY + 2.75f, y2 = floorY + 2.42f; const float hw = 0.85f, o = 0.85f; float sl = Mathf.Sqrt(o * o + (y1 - y2) * (y1 - y2));
@@ -304,7 +304,7 @@ namespace PSXRacing.EditorTools
                 float s = frontAtA ? s0 : s1, e = frontAtA ? -1f : 1f, o0 = D * 0.5f - 0.45f, o1 = D * 0.5f + 0.45f; Vector3 off = dir * (e * 0.02f);
                 Vector3 p00 = P(s, frontAtA ? o0 : o1, floorY + 0.02f) + off, p10 = P(s, frontAtA ? o1 : o0, floorY + 0.02f) + off, up = Vector3.up * 2.0f;
                 if (Vector3.Dot(Vector3.Cross(up, p10 - p00), dir * e) > 0f) { var t = p00; p00 = p10; p10 = t; }
-                if (yO - floorY > 2.05f) { MsDoor(buf, p00, p00 + up, p10 + up, p10, 0.9f, 2.0f, st.door); Vector3 od = dir * e; CasingBoard(buf, st.trim, p00 + (p00 - p10).normalized * 0.09f - off, p00 - off, 2.05f, od, 0.03f); CasingBoard(buf, st.trim, p10 - off, p10 + (p10 - p00).normalized * 0.09f - off, 2.05f, od, 0.03f); }
+                if (yO - floorY > 2.05f) { if (mkWalls) MkStoneSteps(buf, cv, ct, (p00 + p10) * 0.5f, outN, dir * e, floorY, 1.3f, 5f); MsDoor(buf, p00, p00 + up, p10 + up, p10, 0.9f, 2.0f, st.door); Vector3 od = dir * e; CasingBoard(buf, st.trim, p00 + (p00 - p10).normalized * 0.09f - off, p00 - off, 2.05f, od, 0.03f); CasingBoard(buf, st.trim, p10 - off, p10 + (p10 - p00).normalized * 0.09f - off, 2.05f, od, 0.03f); }
             }
             {
                 Vector3 f0 = P(s0, D + 0.05f, foot), f1 = P(s1, D + 0.05f, foot);
