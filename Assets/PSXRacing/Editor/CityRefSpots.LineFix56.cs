@@ -121,7 +121,7 @@ namespace PSXRacing.EditorTools
             {
                 int i = Mathf.FloorToInt((x + half) / FcCell), j = Mathf.FloorToInt((z + half) / FcCell);
                 if (k == 1) for (int q = -7; q <= 7; q++) { Dot(i + q, j + q, 255, 40, 40); Dot(i + q, j - q, 255, 40, 40); Dot(i + q + 1, j + q, 255, 40, 40); Dot(i + q + 1, j - q, 255, 40, 40); }
-                else for (int q = 0; q < 4; q++) Dot(i + (q & 1), j + (q >> 1), 255, 0, 255);
+                else for (int q = 0; q < 4; q++) Dot(i + (q & 1), j + (q >> 1), k == 2 ? 0 : 255, k == 2 ? 255 : 0, 255);
             }
             fcMapMarks.Clear();
             var head = Encoding.ASCII.GetBytes($"P6\n{N} {N}\n255\n"); var all = new byte[head.Length + px.Length]; Buffer.BlockCopy(head, 0, all, 0, head.Length); Buffer.BlockCopy(px, 0, all, head.Length, px.Length);
@@ -253,6 +253,13 @@ namespace PSXRacing.EditorTools
             float VD(Vector3 p) { float bd = 9f; foreach (var q in fcTris) { if (Mathf.Abs(q.a.y - p.y) > 0.3f) continue; for (int k = 0; k < 3; k++) { var v = k == 0 ? q.a : k == 1 ? q.b : q.c; float dx = v.x - p.x, dz = v.z - p.z, d = Mathf.Sqrt(dx * dx + dz * dz); if (d > 1e-5f && d < bd && ((v - own.a).sqrMagnitude > 1e-10f && (v - own.b).sqrMagnitude > 1e-10f && (v - own.c).sqrMagnitude > 1e-10f)) bd = d; } } return bd; }
             var inP = mid - n * 0.06f; var outP = mid + n * 0.06f; float yi = FcYOn(own, inP.x, inP.y), yo = FcYOn(t, outP.x, outP.y);
             FcRow("h", pl, w, len > 0 ? ab / len : Vector2.right, len, seam, own.slot, EmAt(pl.p + inP, yi, own.slot), t.slot, EmAt(pl.p + outP, yo, t.slot), dy, gap, FcOnBorder(pl.p + new Vector2(A.x, A.z), pl.p + new Vector2(B.x, B.z)), 0, FcRoadNote(map, w), "", string.Format(CultureInfo.InvariantCulture, "vA {0:0.0000} vB {1:0.0000} yA {2:0.000} yB {3:0.000}", VD(A), VD(B), A.y, B.y));
+        }
+
+        /// <summary>A sample of class a (every fourth): the sheet that ends, the one that begins again d metres on.</summary>
+        static void FcRowGap(CityMap map, FcPlace pl, FcTri own, float px, float pz, Vector2 n, float w, float d, int outTri, float dy)
+        {
+            var at = new Vector2(px, pz); var t = fcTris[outTri]; var inP = at - n * 0.03f; var outP = at + n * d;
+            FcRow("a", pl, pl.p + at, n, w, d, own.slot, EmAt(pl.p + inP, FcYOn(own, inP.x, inP.y), own.slot), t.slot, EmAt(pl.p + outP, FcYOn(t, outP.x, outP.y), t.slot), dy, d, false, 0, FcRoadNote(map, pl.p + at), "", "");
         }
 
         static void FcRowPair(CityMap map, FcPlace pl, string cls, Vector2 at, Vector2 ax, float len, float off, float gapE, int colA, int colB, int N, float half, float c, float jx, float jz, Vector2 atB)

@@ -273,8 +273,16 @@ namespace PSXRacing.City
             OpSnapped = OpSplitTris = OpNewVerts = OpPasses = 0;
             opSheets.Clear();
             for (int s = 0; s < (int)Slot.COUNT; s++) if (RoadSlot(s, out _, out _) && buckets[s].t.Count > 0) opSheets.Add(buckets[s]);
+            if (LineFix4On && !OnePaveOn) LfLotFlags();
             if (opSheets.Count > 0)
-                for (int pass = 0; pass < 3; pass++) { OpPasses++; if (OnePaveWeldPass(pass == 0) == 0) break; }
+            {
+                // (LINEFIX-4) until nothing is left to cut (a triangle takes one side a pass: three were not enough beside a slab cut
+                // by painted lines), and only then the edges still open that stand a crack apart from one facing them
+                bool lf4 = LineFix4On && !OnePaveOn; lfZipNow = false;
+                for (int pass = 0; pass < (lf4 ? 8 : 3); pass++) { OpPasses++; if (OnePaveWeldPass(pass == 0) == 0) break; }
+                if (lf4) { lfZipNow = true; for (int pass = 0; pass < 5; pass++) { OpPasses++; if (OnePaveWeldPass(pass == 0) == 0) break; } lfZipNow = false;
+                    if (LfFillGaps() > 0) for (int pass = 0; pass < 6; pass++) { OpPasses++; if (OnePaveWeldPass(pass == 0) == 0) break; } }
+            }
             OpMs = sw.Elapsed.TotalMilliseconds;
             OpTotalSplits += OpSplitTris; OpTotalNewVerts += OpNewVerts; OpTotalSnapped += OpSnapped; OpTotalMs += OpMs; OpTiles++;
         }
@@ -399,7 +407,7 @@ namespace PSXRacing.City
                                 // (LINEFIX-4) up to 3 cm off, where the vertex is the end of an open edge that FACES this one: the crack
                                 // (or the thumb-wide lap) between two sheets laid along each other is closed on one line
                                 bool apart = ex * ex + ez * ez > OpOnEdgeM * OpOnEdgeM, high = Mathf.Abs(A.y + (B.y - A.y) * t - P.y) > OpOnEdgeYM;
-                                if ((apart || high) && !(lf4 && LfZips(id, nReal, lfN, ex, ez, A.y + (B.y - A.y) * t - P.y, t * len, (1f - t) * len, A, B, bk.v[i2], P))) continue;
+                                if ((apart || high) && !(lfZipNow && LfZips(id, nReal, lfN, ex, ez, A.y + (B.y - A.y) * t - P.y, t * len, (1f - t) * len, A, B, bk.v[i2], P))) continue;
                                 opCuts.Add((t, id));
                             }
                         }
@@ -416,7 +424,7 @@ namespace PSXRacing.City
                     // (LINEFIX-3) on today's roads (laps kept) a vertex standing OFF the edge - a lapped piece's corner 2 mm past
                     // its section - is not pulled into it: the edge is split ON itself, so it never bends away from its neighbour
                     if (LineFixOn && !OnePaveOn && !LineFixLapsOff) { var onE = Vector3.LerpUnclamped(A, B, t); if ((new Vector2(onE.x - cutP.x, onE.z - cutP.z)).sqrMagnitude > OpSameM * OpSameM) cutP = onE; }
-                    bk.v.Add(cutP); bk.uv.Add(Vector2.LerpUnclamped(uA, uB, t));
+                    bk.v.Add(cutP); bk.uv.Add(Vector2.LerpUnclamped(uA, uB, t)); if (lf4) lfLot[bi].Add(lfLot[bi][i0] || lfLot[bi][i1] || lfLot[bi][i2]);
                     if (bk.col != null) bk.col.Add(bk.col[i0]);
                     if (bk.fac != null) bk.fac.Add(Vector4.LerpUnclamped(bk.fac[i0], bk.fac[i1], t));
                     if (c == 0) { bk.t[ti + e] = i0; bk.t[ti + (e + 1) % 3] = ni; bk.t[ti + (e + 2) % 3] = i2; }

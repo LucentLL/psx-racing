@@ -65,8 +65,10 @@ namespace PSXRacing.City
             {
                 var p = dotPaveRow[dotPaveRow.Count - 1];
                 var o = dotNoseOrigin;
-                DotNoseQuadTri(p.a, ed, b, o); DotNoseQuadTri(p.a, b, p.b, o);
-                DotPaveQuads++;
+                // (LINEFIX-4) by the tile its middle is in: every tile within 30 m of the piece laid it too, one sheet on the other
+                var mid = (p.a + ed + b + p.b) * 0.25f;
+                bool mine = !LineFix4On || (mid.x >= 0f && mid.x < TileSize && mid.z >= 0f && mid.z < TileSize);
+                if (mine) { DotNoseQuadTri(p.a, ed, b, o); DotNoseQuadTri(p.a, b, p.b, o); DotPaveQuads++; } else LineFixDotTwice++;
             }
             dotPaveRow.Clear(); dotPaveRow.Add((k, ed, b));
         }

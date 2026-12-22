@@ -2465,6 +2465,7 @@ namespace PSXRacing.City
             groundBaseV[0] = buckets[(int)Slot.Ground].v.Count; groundBaseT[0] = buckets[(int)Slot.Ground].t.Count;
             groundBaseV[1] = buckets[(int)Slot.Pavement].v.Count; groundBaseT[1] = buckets[(int)Slot.Pavement].t.Count;
             Phase(0);
+            LfLotMark();   // (LINEFIX-4) what lies in the road slots so far is parking lots and drives, not road
             clipPairs.Clear(); goreEdges.Clear();
             RsMaskOn = rsHere.Count > 0;   // (road-surface stage 1) from here to the junctions' end: the roads' own emitters
             RsPaintMaskOn = true;
@@ -2509,6 +2510,7 @@ namespace PSXRacing.City
             // phase of it, the perf probe 2026-10-25: this step was the
             // build's longest, 20-210 ms)
             ConcreteRunRulesNow();   // the concrete gate's run rules (CityMeshes.Concrete.cs), before the ground closes against what stands
+            lfMap = map; lfTrims = trims;
             if (OnePaveOn || LineFixWeldOn) { OnePaveWeld(); yield return 0; }   // (LINEFIX-1221: the same weld on today's roads, CityMeshes.LineFix.cs) (ROADS-1220) the driving sheets as ONE surface: shared vertices on every seam (CityMeshes.OnePave.cs)
             foreach (var _ in CloseOpenGround(map, trims, tm)) yield return 0;
             RsMaskOn = rsHere.Count > 0;   // (road-surface stage 1) the late road pieces too (corner pans, island solids)
@@ -4863,6 +4865,7 @@ namespace PSXRacing.City
                     var mid = e.PointAt((A.s + B.s) * 0.5f);
                     bool mine = mid.x >= min.x && mid.x < max.x && mid.y >= min.y && mid.y < max.y;
                     if (!mine) { sincePier += B.s - A.s; if (LineFix4On && LineFixWeldOn) LfGhostSpan(map, trims, tm, e, i, n, min, max); continue; }   // (LINEFIX-4) the next tile's row at the border
+                    if (LineFix4On && LineFixWeldOn && (i == 1 || i == n - 1)) LfGhostFan(map, trims, tm, e, i, n, min, max);   // ...and the corners a slab of the next tile has on this road's mouth
 
                     // Per SPAN, not per edge: a road that climbs onto a
                     // viaduct halfway along is asphalt up to the abutment and
