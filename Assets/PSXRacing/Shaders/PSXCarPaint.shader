@@ -1306,7 +1306,9 @@ Shader "PSX/CarPaint"
                         // the glass keeps its own beads (the block above)
                         col = lerp(colNew, col, glass);
                         cbSpark = spark * (1.0 - glass);
-                        cbRim = saturate(CB_RING * lightB * lerp(bdB.y, areaB * CB_RING_MEAN, wAvg)) * (1.0 - glass);
+                        // (HISROWS 12-21) beads too small on the screen to have a rim darken the wet panel evenly, by the same light
+                        float rimEven = areaB * CB_RING_MEAN * (1.0 - smoothstep(CB_RIM_PX_LO, CB_RIM_PX_HI, rMean / pxLen) * (1.0 - w1)) * (1.0 - _PSXCarBeads.z);
+                        cbRim = saturate(CB_RING * lightB * lerp(bdB.y + rimEven, areaB * CB_RING_MEAN, wAvg)) * (1.0 - glass);
                         cbDbg = float3(lerp(bdB.x, areaB, wAvg) * (1.0 - glass), dot(cbSpark, float3(0.30, 0.59, 0.11)), skyK);
                         }
                     }

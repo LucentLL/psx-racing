@@ -24,6 +24,8 @@ namespace PSXRacing
     /// cells round the pixel, a 14 mm level past that, then the mean - steady under sub-pixel motion.
     /// DEFAULT OLD: the GPU cost (~0.5 ms per million sky-facing wet paint pixels, measured over the roof) is not
     /// proven inside the 0.1 ms budget for a field of wet cars. PSX_CARBEADS=1 or the LAB row: NEW.
+    /// (HISROWS 12-21) NO PEPPER: on pale paint the dark rim is drawn only on beads large enough on the screen to have one; the
+    /// small ones darken the wet panel evenly by the same light. <see cref="SmallRims"/> = the rims as they were.
     /// Pushed as the global _PSXCarBeads.x (1 NEW); an unset global is the OLD look.
     /// </summary>
     public static class CarBeads
@@ -36,10 +38,14 @@ namespace PSXRacing
 
         public static bool On { get => on; set { on = value; Push(); } }
 
+        /// <summary>A/B only: a dark dot in every small bead on pale paint, as until 12-21. PSX_CARBEADS_SMALLRIMS=1.</summary>
+        public static bool SmallRims { get => smallRims; set { smallRims = value; Push(); } }
+        static bool smallRims = System.Environment.GetEnvironmentVariable("PSX_CARBEADS_SMALLRIMS") == "1";
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
 #if UNITY_EDITOR
         [UnityEditor.InitializeOnLoadMethod]
 #endif
-        public static void Push() => Shader.SetGlobalVector(Id, new Vector4(on ? 1f : 0f, 0f, 0f, 0f));
+        public static void Push() => Shader.SetGlobalVector(Id, new Vector4(on ? 1f : 0f, 0f, smallRims ? 1f : 0f, 0f));
     }
 }

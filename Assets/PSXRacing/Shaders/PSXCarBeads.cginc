@@ -38,7 +38,8 @@
 #ifndef PSX_CAR_BEADS_INCLUDED
 #define PSX_CAR_BEADS_INCLUDED
 
-float4 _PSXCarBeads;   // x 1 = NEW (CarBeads.On); y 1 = the first round's sampling (one cell, round kernel): the bench's shimmer A/B only
+float4 _PSXCarBeads;   // x 1 = NEW (CarBeads.On); y 1 = the first round's sampling (one cell, round kernel): the bench's shimmer A/B only;
+                       // z 1 = the rim as it was until 12-21 (a dark dot in every bead too small to have a rim): A/B only
 
 #define CB_SKY_LO     0.35    // world N.y from which a panel holds water like a bonnet...
 #define CB_SKY_HI     0.80    // ...and wholly from here (roof, bonnet, boot lid, the tops of the wings)
@@ -55,6 +56,11 @@ float4 _PSXCarBeads;   // x 1 = NEW (CarBeads.On); y 1 = the first round's sampl
 #define CB_AVG_REFL   0.07    // a bead's mean reflectance (water's Fresnel over its dome, seen from a chase eye)
 #define CB_RING       0.70    // light paint: the share of the paint's light a bead's rim takes away (the rim keeps 30 %)
 #define CB_RING_MEAN  0.43    // the rim profile smoothstep(0.55, 0.95, rho) over a disc's area: a bead under a pixel
+// (HISROWS 12-21) A RIM IS DRAWN ONLY WHERE A BEAD IS LARGE ENOUGH TO HAVE ONE. From the chase camera at 4K a bead on the boot lid
+// is a pixel or two: its rim became one dark dot beside its spark, pepper on a pale car (the PC135 exe, Uptown, night rain; the
+// owner has named dots on his cars many times). Below this size the same darkening is laid evenly over the wet panel.
+#define CB_RIM_PX_LO  2.0     // the bead's radius on the screen (px) from which its rim shows...
+#define CB_RIM_PX_HI  4.0     // ...and wholly from here (the garage viewer, the showroom, a car close by)
 #define CB_LIGHT_LO   0.15    // base-colour LINEAR luma from which paint gets the rim (white 0.85, yellow 0.63, silver 0.40)...
 #define CB_LIGHT_HI   0.35    // ...wholly from here (red 0.17, blue 0.11 and black keep the never-darker look)
 
@@ -158,7 +164,9 @@ void CBLevel(float2 q, float cell, float seed, float density, float dry, float b
         float r = b.z;
         float cov = CBSpot(dq, r, Jinv, pxLen, big, one) * b.w;
         float res = (one > 0.5 ? smoothstep(0.6, 1.4, r / pxLen) : smoothstep(1.2, 2.4, r / pxLen)) * big;
-        body += float2(cov, cov * lerp(CB_RING_MEAN, smoothstep(0.55, 0.95, length(dq) / r), res));
+        float rimOld = lerp(CB_RING_MEAN, smoothstep(0.55, 0.95, length(dq) / r), res);
+        float rimNew = smoothstep(0.55, 0.95, length(dq) / r) * smoothstep(CB_RIM_PX_LO, CB_RIM_PX_HI, r / pxLen) * big;
+        body += float2(cov, cov * lerp(rimNew, rimOld, _PSXCarBeads.z));
         if (cov > best.w) best = float4(-dq, r, cov);
         spk += float4(CBSpot(dq + lpS * r, CB_SPARK * r, Jinv, pxLen, big, one),
                       CBSpot(dq + lpL * r, CB_SPARK * r, Jinv, pxLen, big, one),
