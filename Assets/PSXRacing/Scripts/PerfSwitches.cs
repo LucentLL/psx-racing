@@ -284,7 +284,9 @@ namespace PSXRacing
                         // which also tells the water the copy will be there)
                         WaterLook.CopiesOnDemand = copiesWasOpaque;
                         bool water = copiesWasOpaque && WaterLook.CopiesWanted(cam);
-                        if (urp.supportsCameraOpaqueTexture != water) urp.supportsCameraOpaqueTexture = water;
+                        // (grass 12-22) the lawn's blades take the ground's colour from it too (LawnBlades, LAB "lawnblades")
+                        bool colour = water || (copiesWasOpaque && LawnBlades.DrawnFor(cam));
+                        if (urp.supportsCameraOpaqueTexture != colour) urp.supportsCameraOpaqueTexture = colour;
                         bool depth = copiesWasDepth && water;
                         if (urp.supportsCameraDepthTexture != depth) urp.supportsCameraDepthTexture = depth;
                     }

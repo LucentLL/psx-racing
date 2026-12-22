@@ -255,12 +255,15 @@ namespace PSXRacing
             }
             LifeHomeScreen.PendingTab = "charlotte";
             LifeSimManager.Save();
+            // (grass 12-22) day= for the city too: the drive is dressed for that calendar day (without it the city is the fall it was baked as)
+            int.TryParse(dayArg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int cityDay);
             SceneManager.LoadScene(0);
             float t0 = Time.realtimeSinceStartup;
             CityMode mode = null;
             while (Time.realtimeSinceStartup - t0 < 180f)
             {
                 if (hour >= 0 && RaceHandoff.FreeRoam) RaceHandoff.TimeOfDayIndex = hour;
+                if (cityDay > 0 && RaceHandoff.FreeRoam && CityMode.Instance == null) RaceHandoff.CalendarDay = cityDay;
                 if (weather >= 0 && RaceHandoff.FreeRoam) { RaceHandoff.WeatherOverride = weather; RaceHandoff.RainRateOverride = rainRate; }
                 mode = CityMode.Instance;
                 if (mode != null && mode.player != null && mode.world != null && mode.world.Map != null && mode.Live) break;
@@ -315,8 +318,11 @@ namespace PSXRacing
             if (!string.IsNullOrEmpty(leakQ)) yield return LeakProbe(mode, leakQ);   // (NIGHT 4: PerfTour.Night4.cs)
             if (!string.IsNullOrEmpty(skyQ)) yield return SkyPano(mode, skyQ);
             if (!string.IsNullOrEmpty(leakQ) || !string.IsNullOrEmpty(skyQ)) { }
-            else if (!string.IsNullOrEmpty(clipArg)) yield return Clip(mode, clipArg);
-            else if (!string.IsNullOrEmpty(nshots)) yield return NightShots(mode, nshots);
+            else if (!string.IsNullOrEmpty(clipArg) || !string.IsNullOrEmpty(nshots))
+            {
+                if (!string.IsNullOrEmpty(nshots)) yield return NightShots(mode, nshots);
+                if (!string.IsNullOrEmpty(clipArg)) yield return Clip(mode, clipArg);
+            }
             else if (!string.IsNullOrEmpty(approachArg)) yield return Approach(mode);
             else if (!string.IsNullOrEmpty(shotsArg)) yield return Shots(mode);
             else

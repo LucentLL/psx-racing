@@ -205,6 +205,9 @@ namespace PSXRacing
             var rt = new RenderTexture(W, H, 32, RenderTextureFormat.Default) { antiAliasing = 1 };
             var screen = new RenderTexture(W, H, 0, RenderTextureFormat.Default) { antiAliasing = 1 };
             rt.Create(); screen.Create(); apCam = cam; apRT = rt;
+            // (grass 12-22) the view is drawn at the END of the frame's LateUpdates: drawn from this coroutine it came before
+            // MeshForest had queued its plants, and every place picture stood without trees and plants (only their shadows)
+            late = gameObject.AddComponent<LateView>(); late.tour = this;
             var outp = cam.GetComponent<PSXCameraOutput>();
             Material blit = outp != null && outp.display != null && outp.display.material != null ? new Material(outp.display.material) : null;
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
@@ -241,18 +244,20 @@ namespace PSXRacing
                 {
                     foreach (var op in pv.ops) op.on();
                     for (int i = 0; i < 30; i++) { car.ResetTo(pos, rot, seated: true); { Pump(); yield return null; } }
-                    Capture(cam, rt, screen, blit, tex, W, H);
+                    late.then = () => Capture(cam, rt, screen, blit, tex, W, H);
+                    while (late.then != null) yield return null;
                     var jpg = tex.EncodeToJPG(92);
                     PSXPerfTour_Post(tag + "_ns_" + f[0] + "_" + pv.name + ".jpg", jpg, jpg.Length);
                     for (int i = pv.ops.Count - 1; i >= 0; i--) pv.ops[i].off();
                 }
                 Say("NSHOT " + f[0] + " at " + V(pos));
             }
+            Destroy(late); late = null;
             rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
         }
 
-        /// <summary>&amp;clip=SPEC (an approach SPEC)[&amp;clipsecs=30]: the camera flown down the road at the
-        /// target from 1 km at a steady speed, game time stepped at 30 fps (Time.captureFramerate), every
+        /// <summary>&amp;clip=SPEC (an approach SPEC)[&amp;clipsecs=30][&amp;clipfrom=1000]: the camera flown down the road at the
+        /// target from clipfrom m at a steady speed, game time stepped at 30 fps (Time.captureFramerate), every
         /// frame written (1920 wide), once per variant: the before | after clips.</summary>
         IEnumerator Clip(CityMode mode, string spec)
         {
@@ -263,6 +268,7 @@ namespace PSXRacing
             var chase = cam.GetComponent<ChaseCamera>() ?? Object.FindAnyObjectByType<ChaseCamera>();
             string url = Request() ?? "";
             float secs = 30f; float.TryParse(ShotLink.Query(url, "clipsecs") ?? "30", NumberStyles.Float, CultureInfo.InvariantCulture, out secs);
+            float.TryParse(ShotLink.Query(url, "clipfrom") ?? "1000", NumberStyles.Float, CultureInfo.InvariantCulture, out float far);
             var vars = new List<ProbeVariant>();
             foreach (var raw in (ShotLink.Query(url, "apv") ?? "").Split(';'))
             {
@@ -284,8 +290,9 @@ namespace PSXRacing
             if (tg == null) { Say("CLIP: no target"); yield break; }
             if (tg.carGo != null) tg.carGo.SetActive(true);
             float fov = cam.fieldOfView;
-            float start = Mathf.Min(1000f, tg.path.Count - 2), speed = (start - 25f) / secs;
+            float start = Mathf.Clamp(far, 40f, Mathf.Min(1000f, tg.path.Count - 2)), speed = (start - 25f) / secs;
             if (chase != null) chase.enabled = false;
+            late = gameObject.AddComponent<LateView>(); late.tour = this;   // (as in NightShots)
             foreach (var pv in vars)
             {
                 foreach (var op in pv.ops) op.on();
@@ -304,9 +311,8 @@ namespace PSXRacing
                 {
                     float d = start - speed * (k / 30f);
                     Place(tg, d, cam, fov);
-                    { Pump(); yield return null; }
-                    Place(tg, d, cam, fov);
-                    Capture(cam, rt, screen, blit, tex, W, H);
+                    late.then = () => Capture(cam, rt, screen, blit, tex, W, H);
+                    while (late.then != null) yield return null;
                     var jpg = tex.EncodeToJPG(85);
                     PSXPerfTour_Post(tag + "_clip_" + pv.name + "_" + k.ToString("0000") + ".jpg", jpg, jpg.Length);
                 }
@@ -315,6 +321,7 @@ namespace PSXRacing
                 Say("CLIP " + tg.name + " " + pv.name + " " + frames + " frames");
             }
             if (chase != null) chase.enabled = true;
+            Destroy(late); late = null;
             if (tg.carGo != null) Destroy(tg.carGo);
             rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
         }
@@ -323,7 +330,15 @@ namespace PSXRacing
         // (as PerfTour.Probe's view does), so every per-frame system that runs at render time - the lamp
         // tables, the fields, the dark-night measure, the clouds' history - runs as it does in play.
         Camera apCam; RenderTexture apRT;
-        void Pump()
+        void Pump() { if (late == null) PumpNow(); }
+        LateView late;
+        [DefaultExecutionOrder(20000)]
+        sealed class LateView : MonoBehaviour
+        {
+            public PerfTour tour; public System.Action then;
+            void LateUpdate() { if (then != null) { var t = then; then = null; t(); } else if (tour != null) tour.PumpNow(); }
+        }
+        void PumpNow()
         {
             if (apCam == null || apRT == null) return;
             var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = apRT };

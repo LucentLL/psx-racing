@@ -88,6 +88,19 @@ namespace PSXRacing
             lowOn = on;
         }
 
+        // ---- (grass 12-22) THE LAWN'S PICTURE EVENED, with the real blades (LAB "lawnblades", LawnBlades.cs) ----
+        static bool evenOn;
+        /// <summary>The city's lawn as LawnBlades says. OFF writes nothing that was not written.</summary>
+        public static void PushEven()
+        {
+            bool on = LawnBlades.On && hd;
+            if (!on && !evenOn) return;
+            var s = Get();
+            if (s == null || s.mats == null) return;
+            foreach (var m in s.mats) if (m != null) LawnBlades.Dress(m, on);
+            evenOn = on;
+        }
+
         static bool applied = true;   // (the materials are built NEW)
         /// <summary>Put the wanted state's slots on every lawn material (a no-op when it is on already).</summary>
         public static void Apply()
@@ -112,7 +125,7 @@ namespace PSXRacing
                 if (!n && s.oldHD[i]) m.EnableKeyword("PSX_HD"); else m.DisableKeyword("PSX_HD");
                 PSXTexDecode.Stamp(m);
             }
-            PushLow();
+            PushLow(); PushEven();
         }
 
         // ---- the far fields (review136) ----------------------------------------------------------------------------
@@ -184,9 +197,9 @@ namespace PSXRacing
                 DontDestroyOnLoad(go);
                 go.AddComponent<FarFields>();
             }
-            if (!hd) Apply(); else PushLow();
+            if (!hd) Apply(); else { PushLow(); PushEven(); }
             // (the editor: a play session must not leave the material assets in the OLD state)
-            Application.quitting += () => { if (!applied) { bool w = hd; hd = true; Apply(); hd = w; } if (lowOn) { bool l = low; low = false; PushLow(); low = l; } };
+            Application.quitting += () => { if (!applied) { bool w = hd; hd = true; Apply(); hd = w; } if (lowOn) { bool l = low; low = false; PushLow(); low = l; } if (evenOn) { var g = Get(); if (g != null && g.mats != null) foreach (var m in g.mats) if (m != null) LawnBlades.Dress(m, false); evenOn = false; } };
         }
     }
 }
