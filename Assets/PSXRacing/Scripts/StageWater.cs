@@ -55,10 +55,10 @@ namespace PSXRacing
         static int drawnScene = int.MinValue;
 
         /// <summary>
-        /// The rapids' foam lies in the river's own metres, which its mesh carries in the uv: 17 km of them. A player build
+        /// The rapids' foam lies in the river's own metres, which its mesh carries in the uv: 6.5 km of them. A player build
         /// keeps that channel at half precision (ProjectSettings' VertexChannelCompressionMask, and static batching takes it
-        /// over), where a number past 1024 steps by a whole unit, 8 m: the pattern would lie still over one span and jump
-        /// over the next, though the editor shows it whole. So while the rapids are on the ribbon is drawn from this data
+        /// over): measured in PC135's level file, past the fourth kilometre a true 6 m span reads 4 m or 8 m by turns, so the
+        /// foam would be squeezed and stretched by turns too, though the editor shows it whole. So while the rapids are on the ribbon is drawn from this data
         /// instead - corner for corner what PSXRacingBuilder.BuildWorldRiver makes - with its uv in full, and the scene's
         /// own is hidden. Off, or in a stage without the data: nothing.
         /// </summary>
