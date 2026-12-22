@@ -13,6 +13,9 @@ the same, only the frame time goes. So after adding a property to a shader, or m
     py tools/srpbatch.py --fix PSXLit.shader  move what fell out into the block
     py tools/srpbatch.py --dir <folder> ...   the same for a folder of shaders somewhere else
 
+A MERGE CONFLICT in a shader's declarations: keep BOTH sides (git merge-file --union mine base theirs), then --fix: it
+takes the numbers that came back beside the code out again and moves the new ones into the block.
+
 THE RULES it checks, for each shader with a block:
   * every property of the Properties list that the code reads as a number is declared in the block and nowhere else
     (textures, samplers and globals stay outside);
@@ -196,7 +199,40 @@ def check(fn, say):
     return bad
 
 
+def guard(fn, say):
+    """A material number of this shader declared bare in an include: put it inside #ifndef PSX_BLOCK_<NAME>, so the
+    include still serves a shader without a block and the block's own #define takes it out here."""
+    b = blank(read(os.path.join(SH, fn)))
+    props, end = properties(b)
+    seen = {}
+    for m in re.finditer(r"#include\s+\"(PSX\w+\.cginc)\"", b):
+        includes(m.group(1), seen)
+    for inc in sorted(seen):
+        p = os.path.join(SH, inc)
+        s = read(p); t = blank(s)
+        nl = "\r\n" if "\r\n" in s else "\n"
+        cuts = []
+        for m in DECL.finditer(t):
+            ns = names(m.group(3))
+            mine = [(n, a) for n, a in ns if wanted(n, props) or n in EXTRA.get(fn, [])]
+            if not mine or guarded(t, m.start()):
+                continue
+            rest = [x for x in ns if x not in mine]
+            out = "" if not rest else "%s%s %s;" % (m.group(1), m.group(2), ", ".join(n + a for n, a in rest)) + nl
+            g = "PSX_BLOCK_" + mine[0][0].strip("_").upper()
+            note = s[m.start(4):m.end(4)].rstrip()
+            out += "#ifndef %s   // (in the material block of a shader that has one: tools/srpbatch.py)" % g + nl
+            out += "%s%s %s;%s" % (m.group(1), m.group(2), ", ".join(n + a for n, a in mine), note) + nl + "#endif"
+            cuts.append((m.start(), m.end(), out))
+        for x, y, out in reversed(cuts):
+            s = s[:x] + out + s[y:]
+        if cuts:
+            write(p, s)
+            say("%s: %d declaration(s) guarded for %s" % (inc, len(cuts), fn))
+
+
 def fix(fn, say):
+    guard(fn, say)
     p = os.path.join(SH, fn)
     s = read(p)
     nl = "\r\n" if "\r\n" in s else "\n"
