@@ -342,6 +342,7 @@ namespace PSXRacing.LifeSim
             if (e.accelMult < 0.999f) parts.Add("power " + Pct(e.accelMult));
             if (e.gripMult < 0.999f) parts.Add("grip " + Pct(e.gripMult));
             if (e.brakeMult < 0.999f) parts.Add("brakes " + Pct(e.brakeMult));
+            if (FaultCatalog.DamperMultOf(e.id) < 0.999f) parts.Add("damping " + Pct(FaultCatalog.DamperMultOf(e.id)));
             if (Mathf.Abs(e.steerPull) > 0.001f)
                 // R0a: the alignment row pulls in road-wheel degrees by its
                 // severity (CrashStopGap), not in shares of lock.

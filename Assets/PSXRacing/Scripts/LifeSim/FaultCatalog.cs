@@ -601,6 +601,7 @@ namespace PSXRacing.LifeSim
             if (e.gripMult < 0.999f) parts.Add("grip x" + e.gripMult.ToString("0.00"));
             if (e.brakeMult < 0.999f) parts.Add("brake x" + e.brakeMult.ToString("0.00"));
             if (e.shiftMult > 1.001f) parts.Add("shift x" + e.shiftMult.ToString("0.0"));
+            if (DamperMultOf(faultId) < 0.999f) parts.Add("damping x" + DamperMultOf(faultId).ToString("0.00"));
             if (e.fuelMult > 1.001f) parts.Add("fuel x" + e.fuelMult.ToString("0.00"));
             if (Mathf.Abs(e.steerPull) > 0.001f) parts.Add("pulls");
             if (e.engineWearMult > 1.001f) parts.Add("wear x" + e.engineWearMult.ToString("0.0"));
@@ -635,6 +636,7 @@ namespace PSXRacing.LifeSim
                 agg.fuelMult *= e.fuelMult;
                 agg.gripMult *= e.gripMult;
                 agg.brakeMult *= e.brakeMult;
+                agg.damperMult *= DamperMultOf(f.id);
                 // ALIGNMENT PULLS IN ROAD-WHEEL DEGREES (R0a): its severity is
                 // the band, its pullDir the side - the 0.25 of lock it used to
                 // be is five degrees at 100 km/h, a hundred times a real
@@ -651,12 +653,34 @@ namespace PSXRacing.LifeSim
                 agg.steerSlow |= e.steerSlow;
                 agg.hideGauges |= e.hideGauges;
             }
+            agg.damperMult = Mathf.Max(DamperMultFloor, agg.damperMult);
             return agg;
         }
 
+        /// <summary>
+        /// What a suspension fault leaves of the dampers (2026-12-22, the
+        /// owner: lean "based on ... suspension ratings"; the brief: "a worn
+        /// damper must float more"). The baked rows only cost grip; "Worn
+        /// struts - bouncy, poor grip" never bounced. Kept here and not in
+        /// rg2_faults.json, which is baked from RG2's own source.
+        /// </summary>
+        public static float DamperMultOf(string id)
+        {
+            switch (id)
+            {
+                case "strut_wear": return 0.40f;       // struts worn out: the oil is past the seals
+                case "air_susp_leak": return 0.45f;    // a collapsed corner
+                case "strut_bushings": return 0.65f;   // the strut moves in its mount before it damps
+                case "bushing_clunk": return 0.80f;
+                default: return 1f;
+            }
+        }
+        /// <summary>However many faults stack, the car stays drivable.</summary>
+        public const float DamperMultFloor = 0.35f;
+
         public class Aggregate
         {
-            public float accelMult = 1f, fuelMult = 1f, gripMult = 1f, brakeMult = 1f;
+            public float accelMult = 1f, fuelMult = 1f, gripMult = 1f, brakeMult = 1f, damperMult = 1f;
             public float steerPull, shiftMult = 1f, engineWearMult = 1f, nightVisMult = 1f;
             /// <summary>R0a: the alignment pull, road-wheel degrees (+ = right).</summary>
             public float steerPullDeg;

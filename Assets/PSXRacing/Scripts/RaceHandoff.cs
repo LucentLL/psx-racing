@@ -333,6 +333,8 @@
         public static float AccelMult = 1f;
         public static float GripMult = 1f;
         public static float BrakeMult = 1f;
+        /// <summary>What worn struts leave of the dampers (FaultCatalog.DamperMultOf).</summary>
+        public static float DamperMult = 1f;
         public static float SteerPull;         // signed
         /// <summary>R0a: the alignment fault's pull in ROAD-WHEEL DEGREES
         /// (+ = right), from FaultCatalog.Aggregate_ - SteerPull above keeps
@@ -574,7 +576,7 @@
             // player set on one car would silently be applied to another.
             Setup = null;
             Welded = Supercharged = TurboKit = false;
-            AccelMult = GripMult = BrakeMult = ShiftMult = FuelMult = CoolMult = 1f;
+            AccelMult = GripMult = BrakeMult = ShiftMult = FuelMult = CoolMult = DamperMult = 1f;
             SteerPull = 0f; SteerPullDeg = 0f; HideGauges = false; RpmFlutter = false;
             RadiatorCond = FanCond = HoseCond = CoolantPct = EngineCond = 100f;
             ClearResult();

@@ -183,7 +183,7 @@ namespace PSXRacing
             b.staticWheelLoad = b.massKg * 9.81f * 0.25f;
 
             // TO SPEC: the same sheet chassis the race builds (ScaleChassisToMass).
-            var ch = CarController.StockChassisOf(spec, b.massKg);
+            var ch = CarController.StockChassisOf(spec, b.massKg, tune.suspension);
             b.springRateFront = ch.springF;
             b.springRateRear = ch.springR;
             b.damperFront = ch.damperF;
