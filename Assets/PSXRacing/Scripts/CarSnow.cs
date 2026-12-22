@@ -103,7 +103,7 @@ namespace PSXRacing
                 if (tex != null) Shader.SetGlobalTexture(TexId, tex);
             }
             bool have = on && tex != null;
-            Shader.SetGlobalVector(Id, new Vector4(have ? 1f : 0f, fall, ParkedLevel, PlatformProfile.PC ? 1f : 0f));
+            Shader.SetGlobalVector(Id, new Vector4(have ? 1f : 0f, fall, WeatherFx.InRoom ? 0f : ParkedLevel, PlatformProfile.PC ? 1f : 0f));
         }
 
         /// <summary>Tools: the texture bound again after a domain or scene change.</summary>

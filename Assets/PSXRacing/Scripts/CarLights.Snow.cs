@@ -40,7 +40,8 @@ namespace PSXRacing
             if (!snow.started)
             {
                 // a room's car is bare; a racer swept and dusted; the street's anything from driven to stood outside
-                float h = Mathf.Repeat(Mathf.Sin(GetHashCode() * 78.233f) * 43758.5453f, 1f);
+                float h = Mathf.Repeat(Mathf.Sin((GetHashCode() & 0xffff) * 0.78233f) * 4375.85453f, 1f);
+                snowAcc = 0.2f * h;   // (a field of cars does not tick in one frame)
                 bool room = WeatherShelter.ContainsRoom(transform.position + Vector3.up * 0.5f);
                 snow.Start(room ? 0f : car != null ? Mathf.Lerp(0.20f, 0.34f, h) : Mathf.Lerp(0.22f, 0.75f, h),
                            snowTemp != null ? HeatOf(snowTemp.celsius) : car != null ? 0.35f : 0.8f);

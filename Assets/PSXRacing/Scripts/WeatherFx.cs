@@ -87,6 +87,8 @@ namespace PSXRacing
 
         /// <summary>(snowcar-1222) True while this scene's snow is falling, wherever the camera stands.</summary>
         public static bool Snowing => instance != null && instance.snowSince >= 0f;
+        /// <summary>(snowcar-1222) True while the camera is in a building's room.</summary>
+        public static bool InRoom => instance != null && instance.inRoom;
 
         /// <summary>Seconds settled snow takes to build up on a car's body
         /// (<see cref="CarSnow"/>): it gathers, it does not arrive.</summary>
