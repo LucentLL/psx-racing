@@ -110,12 +110,13 @@ namespace PSXRacing.EditorTools
                 : new[] { "Taurus SHO", "Charger 440", "SUPRA 3.0GT Turbo A", "MX-5 Miata (NA) `89", "SKYLINE GT-R (R34)" };
             bool snaps = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_R_SNAP"));
             float capWas = Time.captureDeltaTime;
+            Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0;
             Time.captureDeltaTime = 1f / 60f;   // game time by the frame, whatever this machine is doing
             if (snaps)
             {
                 var ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
                 ground.name = "R ground";
-                CarDotsShots.W = 1600; CarDotsShots.H = 900;
+                CarDotsShots.W = 1920; CarDotsShots.H = 1080;
                 Object.Destroy(ground.GetComponent<Collider>());
                 ground.transform.position = new Vector3(0f, surfaceY + 0.005f, -8000f);
                 ground.transform.localScale = new Vector3(300f, 1f, 1500f);
@@ -155,6 +156,13 @@ namespace PSXRacing.EditorTools
                     xLane = lane;
                     yield return RSwap(spec, r, applier);
                     var ride = BodyRoll.Of(car);
+                    if (!r.pc136)
+                    {
+                        // The garage's figure (no car in the scene) is the race's.
+                        var g0 = BodyRoll.Of(spec, new CarTune.Stages { suspension = r.stage }, r.setup);
+                        HandlingPlayCheck.Check(Mathf.Abs(g0.rollDegPerG / ride.rollDegPerG - 1f) < 0.03f, "R: " + spec.name + " " + r.tag + ": the garage quotes the lean the road shows",
+                                                g0.rollDegPerG.ToString("0.00") + " / " + ride.rollDegPerG.ToString("0.00") + " deg/g");
+                    }
                     string file = spec.id + "_" + r.tag.Replace(" ", "_").Replace("+", "plus").Replace("-", "minus");
                     RollStat a = default, b = default;
                     if (r.full) yield return RBend(0.5f, -14000f, s => a = s, null);
@@ -280,14 +288,24 @@ namespace PSXRacing.EditorTools
         static void RCatalogue()
         {
             var sb = new StringBuilder("id\tname\tyear\tdrive\tkg\tspring F\tspring R\tbuilt car\tstatic deg/g\tseen stock\tstage 1\tstage 2\tstage 3\tstage 4\troll Hz\troll damping\n");
-            int none = 0;
+            int none = 0, odd = 0;
+            string oddOnes = "";
             foreach (var s in CarCatalog.All)
             {
                 if (s.springF <= 0f || s.springR <= 0f || s.wdFront <= 0) none++;
                 var r0 = BodyRoll.Of(s, default);
                 sb.Append(s.id + "\t" + s.name + "\t" + s.modelYear + "\t" + s.drv + "\t" + s.kg + "\t" + s.springF + "\t" + s.springR + "\t" + (s.IsBuiltToTune ? 1 : 0) +
                           "\t" + r0.rollDegPerG.ToString("0.00") + "\t" + r0.DrawnDegPerG.ToString("0.00"));
-                for (int k = 1; k <= 4; k++) sb.Append("\t" + BodyRoll.Of(s, new CarTune.Stages { suspension = k }).DrawnDegPerG.ToString("0.00"));
+                float prev = r0.DrawnDegPerG;
+                bool up = false;
+                for (int k = 1; k <= 4; k++)
+                {
+                    float d = BodyRoll.Of(s, new CarTune.Stages { suspension = k }).DrawnDegPerG;
+                    if (d > prev + 0.005f) up = true;
+                    prev = d;
+                    sb.Append("\t" + d.ToString("0.00"));
+                }
+                if (up) { odd++; if (odd < 6) oddOnes += " " + s.name; }
                 sb.Append("\t" + r0.rollHz.ToString("0.00") + "\t" + r0.rollDamping.ToString("0.00") + "\n");
             }
             sb.Append("\nTRAFFIC (derived from class and size)\tkind\twidth\theight\tdeg/g\n");
@@ -303,6 +321,7 @@ namespace PSXRacing.EditorTools
                           BodyRoll.TrafficDegPerG(TrafficModels.KindOf(key), w, h).ToString("0.00") + "\n");
             }
             File.WriteAllText("PSXRacing_roll_cars.tsv", sb.ToString());
+            HandlingPlayCheck.Check(odd == 0, "R: no catalogue car leans more on a better suspension stage", odd + oddOnes);
             HandlingPlayCheck.Note("R: " + CarCatalog.All.Count + " catalogue cars, " + none + " without spring or weight data of their own");
         }
     }
