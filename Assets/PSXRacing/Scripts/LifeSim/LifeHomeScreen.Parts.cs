@@ -57,6 +57,7 @@ namespace PSXRacing.LifeSim
                 return PartShop.LinesOf(spec, partGroup).Count > 1 ? "partgroup" : "tune";
             }
             if (t == "tune" && partsFrom != "") return partsFrom;
+            if (t == "repairs" && repairsFrom != "") return repairsFrom;   // MENUS-1222: opened at a counter
             return null;
         }
 

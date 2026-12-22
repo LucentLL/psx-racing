@@ -195,8 +195,9 @@ namespace PSXRacing.LifeSim
 
         UnityEngine.UI.Button tabOut;
         UnityEngine.UI.Text stripTitle;
-        /// <summary>The page in hand is a shop's, with the car outside.</summary>
-        bool stripOut;
+        UnityEngine.UI.Text tabOutText;
+        /// <summary>The page in hand is a shop's, with the car outside; stripCar: BACK leads out to it, so the button is its page.</summary>
+        bool stripOut, stripCar;
         /// <summary>The page gave the strip its own name (cleared before every page).</summary>
         bool stripNamed;
         string stripSays;
@@ -212,7 +213,13 @@ namespace PSXRacing.LifeSim
         void StripBuild(Transform bar)
         {
             tabOut = MenuKit.Button(bar, "OUT TO THE CAR", new Vector2(0f, 0.5f), new Vector2(222f, 0f), new Vector2(230f, TabH - 14f),
-                () => Town.TownReturn.Go(), MenuKit.MinLabelSize, GoBg);
+                () =>
+                {
+                    // At the mechanic and the paint shop BACK is already the way out to the car: the second button is that car's page.
+                    if (stripCar) { FlushSetup(); tab = "carmenu"; Rebuild(); }
+                    else Town.TownReturn.Go();
+                }, MenuKit.MinLabelSize, GoBg);
+            tabOutText = tabOut.GetComponentInChildren<UnityEngine.UI.Text>();
             tabOut.gameObject.name = "Btn_OUT_TO_THE_CAR";
             stripTitle = MenuKit.Label(bar, "", 26, new Vector2(1f, 0.5f), new Vector2(-32f, 0f), TextAnchor.MiddleRight, MenuKit.Accent, 420f, height: 40f, bold: true);
             tabOut.gameObject.SetActive(false);
@@ -226,12 +233,14 @@ namespace PSXRacing.LifeSim
         {
             if (!HomeMenu.On || deviceLayout || tabBack == null || tabOut == null || System.Array.IndexOf(tabIds, tab) >= 0) return false;
             stripOut = Town.TownReturn.Pending;
+            stripCar = stripOut && (tab == "service" || tab == "paint") && CarWhere.Available(S, S.ActiveCar);   // (GoBack's own rule)
             return true;
         }
 
         void StripMark(bool deep)
         {
             if (tabOut != null) tabOut.gameObject.SetActive(deep && stripOut);
+            if (tabOutText != null) tabOutText.text = stripCar ? "THE CAR'S PAGE" : "OUT TO THE CAR";
             if (stripTitle != null)
                 stripTitle.text = !deep || !HomeMenu.On ? "" : stripNamed ? stripSays : tab == "jobs" && jobView == "" ? "THE JOB" : tab == "bills" && billsView == "" ? "BILLS" : tab == "eat" ? "EAT" : "";
         }

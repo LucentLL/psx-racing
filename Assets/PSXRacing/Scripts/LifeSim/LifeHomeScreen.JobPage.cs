@@ -19,11 +19,23 @@ namespace PSXRacing.LifeSim
         /// <summary>A page that is not up forgets its open card.</summary>
         void CardViewsForget()
         {
-            stripOut = stripNamed = false;
+            stripOut = stripCar = stripNamed = false;
             if (tab != "jobs") jobView = "";
             if (tab != "bills") billsView = "";
             if (tab != "service") serviceView = "";
             if (tab != "junkyard") yardView = "";
+            if (tab != "repairs" && tab != "claim") repairsFrom = "";
+        }
+
+        /// <summary>REPAIRS (the known faults, LifeHomeScreen.Parts.cs) opened at a shop's counter: BACK returns to it.</summary>
+        string repairsFrom = "";
+
+        void OpenRepairs(OwnedCar car, string from)
+        {
+            garageCarId = car.id;
+            repairsFrom = from;
+            tab = "repairs";
+            Rebuild();
         }
 
         /// <summary>B / Escape / BACK from a card's own view goes to the page it was opened on.</summary>
@@ -33,6 +45,8 @@ namespace PSXRacing.LifeSim
             if (tab == "bills" && billsView != "") { focusAfterRebuild = "BILL_" + billsView; billsView = ""; armKey = null; Rebuild(); return true; }
             if (tab == "service" && serviceView != "") { serviceView = ""; Rebuild(); return true; }
             if (tab == "junkyard" && yardView != "") { yardView = ""; Rebuild(); return true; }
+            // a club's page to the list of clubs (one opened from the phone goes back to the phone)
+            if (tab == "club" && clubView != "" && !(HomeMenu.On && phoneDoor == "club")) { focusAfterRebuild = "CLUB_" + clubView; clubView = ""; confirmLeaveClub = false; Rebuild(); return true; }
             return false;
         }
 

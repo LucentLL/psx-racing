@@ -185,6 +185,7 @@ namespace PSXRacing.LifeSim
         {
             const float G = 7f, Head = 26f;
             StripName(Junkyard.YardName.ToUpperInvariant());
+            StripExit();
             float y = CdTop;
             var car = S.ActiveCar;
             var spec = car != null ? CarCatalog.Get(car.specId) : null;

@@ -31,6 +31,7 @@ namespace PSXRacing.LifeSim
         void BuildServiceCards(OwnedCar car)
         {
             StripName("MECHANIC");
+            StripExit();
             float y = CdTop;
             string elsewhere = CarWhere.RefuseWork(S, car, CarWhere.VenueMechanic);
             // where the work is paid for, and the ways there (LifeHomeScreen.Shops.cs)
@@ -47,18 +48,38 @@ namespace PSXRacing.LifeSim
                                          Mathf.RoundToInt(Clubs.MechanicSkillBonus * 100f) + "% WORK" : null;
 
             const float G = 8f, Head = 26f;
+            // The two that open a page, always there to press: the known faults with this counter's price for each, and the
+            // shop-fitted parts. From a forecourt in town the strip's BACK is the way out to the car, so these are the only doors.
+            int known = KnownFaults(car);
+            float dh = Mathf.Clamp((y - CdFloor) * 0.14f, 54f, 68f), dw = (ColW - G) * 0.5f;
+            CdAction("Btn_REPAIRS", "REPAIR WHAT IS WRONG", known > 0 ? known + (known == 1 ? " KNOWN FAULT" : " KNOWN FAULTS") + ", WITH THE PRICES" : "NOTHING KNOWN YET", ColL, y, dw, dh,
+                known > 0 ? MenuKit.Accent : CdPressBg, () => OpenRepairs(car, "service"), "wrench", 24);
+            CdAction("Btn_parts_door", "PARTS + TUNING", "FITTED HERE, FOR THIS CAR", ColL + dw + G, y, dw, dh, CdAmberBg, () => OpenParts(car, "service"), "rules", 24);
+            y -= dh + G;
+
             int cols = ColW < 700f ? 3 : 4;
             int own = 0;
             if (S.partsShelf != null) foreach (var p in S.partsShelf) if (Spares.Plan(S, car, p, true, Spares.Use.Auto, null, gates: false).ok) own++;
             int jobs = own > 0 ? 1 : 0;
             foreach (var svc in LifeRules.MechanicServices) if (!car.noWheels || svc.stat != "tires") jobs++;
-            int rowsA = Mathf.CeilToInt(jobs / (float)cols), rowsB = Mathf.CeilToInt(LifeRules.CoolingServices.Length / (float)cols), all = rowsA + rowsB + 1;
+            int cooling = LifeRules.CoolingServices.Length;
+            int rowsA = Mathf.CeilToInt(jobs / (float)cols), rowsB = Mathf.CeilToInt(cooling / (float)cols), all = rowsA + rowsB + 1;
+            float free = y - CdFloor;
+            // Little height left (a phone, a counter with cars waiting): one grid of everything, without the headings.
+            bool tight = (free - 3f * Head - all * G - 6f) / all < 50f;
+            if (tight)
+            {
+                while (cols < 6 && (free + G) / Mathf.CeilToInt((jobs + cooling + 2) / (float)cols) - G < 50f) cols++;
+                all = Mathf.CeilToInt((jobs + cooling + 2) / (float)cols);
+                if (deal != null) { EvLine(deal, 20, ColL, y, ColW, 24f, MenuKit.Good, TextAnchor.MiddleLeft, true, null, 0.86f); y -= 26f; free -= 26f; }
+            }
             float w = (ColW - (cols - 1) * G) / cols;
-            float h = Mathf.Clamp((y - CdFloor - 3f * Head - all * G - 6f) / all, 50f, 84f);
+            float h = tight ? Mathf.Clamp((free + G) / all - G, 46f, 84f) : Mathf.Clamp((free - 3f * Head - all * G - 6f) / all, 50f, 84f);
             int k = 0;
-            float top = 0f;
+            float top = y;
             void Section(string s, string right = null)
             {
+                if (tight) return;
                 CdName(s, ColL, y, ColW * 0.4f);
                 if (right != null) EvLine(right, 20, ColL + ColW * 0.4f, y, ColW * 0.6f, 24f, MenuKit.Good, TextAnchor.MiddleRight, true, null, 0.86f);
                 y -= Head;
@@ -90,7 +111,7 @@ namespace PSXRacing.LifeSim
                 Card("Btn_JOB_OWN_PART", "FIT YOUR OWN PART", own + (own == 1 ? " FITS, LABOUR ONLY" : " FIT, LABOUR ONLY"), -1, true, () => { serviceView = "spares"; Rebuild(); });
 
             // The cooling system: PARTS, each one named thing. The price, not its condition (R0b); one just fitted says so.
-            y -= 3f;
+            if (!tight) y -= 3f;
             Section("COOLING SYSTEM");
             for (int i = 0; i < LifeRules.CoolingServices.Length; i++)
             {
@@ -106,15 +127,14 @@ namespace PSXRacing.LifeSim
             }
 
             // The other two people who are allowed to find a fault; each takes one of the day's blocks.
-            y -= 3f;
+            if (!tight) { y -= 3f; cols = 2; w = (ColW - G) * 0.5f; }
             Section("SOMEBODY ELSE LOOKS IT OVER");
-            cols = 2; w = (ColW - G) * 0.5f;
             foreach (var who in new[] { Inspection.Pro.Mechanic, Inspection.Pro.Dealer })
             {
                 var captured = who;
                 int fee = Inspection.ProCost(car, who);
                 bool canPay = S.money >= fee && Inspection.ProRefusal(S, car, captured) == null;   // v32: at that place's counter, the car there
-                Card("Btn_JOB_" + who, Inspection.ProLabel(who), (who == Inspection.Pro.Dealer ? "FINDS EVERYTHING" : "FINDS MOST OF IT") + ", TAKES A TIME SLOT", fee, canPay, () =>
+                Card("Btn_JOB_" + who, Inspection.ProLabel(who), (who == Inspection.Pro.Dealer ? "FINDS EVERYTHING" : "FINDS MOST OF IT") + (tight ? ", ONE SLOT" : ", TAKES A TIME SLOT"), fee, canPay, () =>
                 {
                     string line = Inspection.BookPro(S, car, captured);
                     LifeSimManager.Save(); Rebuild();
