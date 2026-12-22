@@ -104,10 +104,27 @@ namespace PSXRacing.EditorTools
                             if (q - s0 < 3 && !hasDoor) for (int r = s0; r < q; r++) state[r] = 3;
                         }
                         runs++;
+                        void Stub(int i, float ta, float tb, float wd, float v, float PL, bool capA, bool capB)
+                        {
+                            Vector3 Pt(float t, float e) { Vector3 p = At(i + t, e); p.y = DrapeY(p.x, p.z) + Lift; return p; }
+                            Vector3 A = Pt(ta, e0), B = Pt(tb, e0), C = Pt(tb, wd), D = Pt(ta, wd), outW = D - A, fw = B - A; outW.y = fw.y = 0f; outW.Normalize(); fw.Normalize(); float vA = v + PL * ta / Slab, vB = v + PL * tb / Slab, wu = (wd - e0) / Slab;
+                            MkQuad(buf, "concrete", A, B, C, D, new Vector2(0, vA), new Vector2(0, vB), new Vector2(wu, vB), new Vector2(wu, vA), Vector3.up);
+                            void Rim(Vector3 p, Vector3 r, Vector3 want) { Vector3 dn = Vector3.up * 0.22f; float l = Vector3.Distance(p, r) / Slab; MkQuad(buf, "concrete", p - dn, p, r, r - dn, new Vector2(0.52f, 0), new Vector2(0.4f, 0), new Vector2(0.4f, l), new Vector2(0.52f, l), want); }
+                            Rim(A, B, -outW); Rim(D, C, outW); if (capA) Rim(A, D, -fw); if (capB) Rim(B, C, fw); metres += PL * (tb - ta);
+                        }
                         float along = 0f;
                         for (int q = d0; q <= d1; q++)
                         {
                             int i = a + q; along += Vector3.Distance(pts[i], pts[i + 1]);
+                            // a side road's mouth: the walk beside it runs on to 0.4 m from the road's own edge (the 4 m panels left gaps of up to 16 m)
+                            if (state[q] == 3)
+                            {
+                                bool Free(float t) { for (float e = e0; e <= e1 + 0.05f; e += 0.45f) { Vector3 r = At(i + t, e); if (OnWorldRoad(r.x, r.z, 0.4f) || (WorldKeepBits(r.x, r.z) & 1) != 0 || T3wIn(t3wSolid, r.x, r.z)) return false; } return true; }
+                                float PL = Vector3.Distance(pts[i], pts[i + 1]);
+                                if (q > d0 && state[q - 1] == 1) { float t = 0f; while (t < 0.96f && Free(t + 0.125f)) t += 0.125f; if (t > 0.1f) Stub(i, 0f, t, wide[q - 1], (along - PL) / Slab, PL, false, true); }
+                                if (q < d1 && state[q + 1] == 1) { float t = 1f; while (t > 0.04f && Free(t - 0.125f)) t -= 0.125f; if (t < 0.9f) Stub(i, t, 1f, wide[q + 1], (along - PL) / Slab, PL, true, false); }
+                                continue;
+                            }
                             if (state[q] != 1) continue;
                             // its outer edge at each end: no further out than either neighbour's, so a narrowing is a taper
                             float wA = q > d0 && state[q - 1] == 1 ? Mathf.Min(wide[q], wide[q - 1]) : wide[q], wB = q < d1 && state[q + 1] == 1 ? Mathf.Min(wide[q], wide[q + 1]) : wide[q];
