@@ -90,7 +90,7 @@ namespace PSXRacing.EditorTools
         static readonly Dictionary<int, FcTex> fcTex = new Dictionary<int, FcTex>();
         static readonly Dictionary<long, int> fcVid = new Dictionary<long, int>(16384), fcEdge = new Dictionary<long, int>(32768);
         static readonly List<Vector3> fcVpos = new List<Vector3>(16384); static readonly List<int> fcVnext = new List<int>(16384);
-        static StringBuilder fcDump; static Vector2 fcDumpAt; static float fcDumpR; static CityMeshes.Trims fcTrims;
+        static StringBuilder fcDump, fcOpen; static Vector2 fcDumpAt; static float fcDumpR; static CityMeshes.Trims fcTrims;
         static string FcEnv(string k) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrWhiteSpace(v) ? null : v; }
 
         // ------------------------------------------------------------------ the places
@@ -648,6 +648,13 @@ namespace PSXRacing.EditorTools
 
             // ---- open pavement edges: a gap, b step, h seam ----
             fcVid.Clear(); fcEdge.Clear(); fcVpos.Clear(); fcVnext.Clear();
+            // (LANES-4) PSX_FC_OPEN=1: every open edge counted as a seam or a step, with the materials on both sides (fc_open_TAG.txt)
+            void FcOpen(char kind, FcPlace pc, FcTri tin, FcTri tout, float ox, float oy, float oz, float ow, float ody, float olen)
+            {
+                if (fcOpen == null) return;
+                float slope = 0f; { var nn = Vector3.Cross(tin.b - tin.a, tin.c - tin.a); if (Mathf.Abs(nn.y) > 1e-9f) slope = new Vector2(nn.x, nn.z).magnitude / Mathf.Abs(nn.y); }
+                fcOpen.Append(string.Format(CultureInfo.InvariantCulture, "{0}\t{1}\t{2:0.000}\t{3:0.000}\t{4:0.000}\t{5:0.000}\t{6:0.0000}\t{7}\t{8}\t{9}\t{10}\t{11:0.000}\t{12:0.000}\n", kind, pc.id, ox + pc.p.x, oy, oz + pc.p.y, ow, ody, tin.slot, tin.surf, tout.slot, tout.surf, olen, slope));
+            }
             int Vid(Vector3 p)
             {
                 double fx = p.x / 0.001, fz = p.z / 0.001; int cx0 = (int)Math.Floor(fx - 0.5), cz0 = (int)Math.Floor(fz - 0.5);
@@ -697,8 +704,8 @@ namespace PSXRacing.EditorTools
                         // (ROADS-1B) a sheet that reaches 1 mm or more UNDER this edge is a lap (no crack to see through), not a seam:
                         // the 5 cm lattice cannot see a 2 mm lap, so the edge's own point 1 mm inside is tested against that sheet
                         if (!lapped && Mathf.Abs(dy) <= 0.01f && FcInTri(tOut, px - n.x * 0.001f, pz - n.y * 0.001f)) { lapped = true; fcLapReads++; }
-                        if (Mathf.Abs(dy) <= 0.01f) { if (!lapped) { seam2 += w; if (!wH) { wH = true; Where("h", px, pz); } } }
-                        else if (Mathf.Abs(dy) <= 0.30f) { step2 += w; if (!wS) { wS = true; Where("bs", px, pz); } }
+                        if (Mathf.Abs(dy) <= 0.01f) { if (!lapped) { FcOpen('h', pl, t, tOut, px, h0, pz, w, dy, len); seam2 += w; if (!wH) { wH = true; Where("h", px, pz); } } }
+                        else if (Mathf.Abs(dy) <= 0.30f) { FcOpen('b', pl, t, tOut, px, h0, pz, w, dy, len); step2 += w; if (!wS) { wS = true; Where("bs", px, pz); } }
                     }
                     if (found || lapped) continue;
                     for (float d = 0.16f; d <= 0.315f; d += 0.05f)
@@ -857,6 +864,7 @@ namespace PSXRacing.EditorTools
                 }
                 string dumpAt = FcEnv("PSX_FC_DUMP");
                 if (dumpAt != null) { var q = dumpAt.Split(','); fcDumpAt = new Vector2(float.Parse(q[0], inv), float.Parse(q[1], inv)); fcDumpR = float.Parse(q[2], inv); fcDump = new StringBuilder(); }
+                fcOpen = FcEnv("PSX_FC_OPEN") != null ? new StringBuilder() : null;
                 string near = FcEnv("PSX_FC_NEAR");
                 if (near != null)
                 {
@@ -917,6 +925,7 @@ namespace PSXRacing.EditorTools
                 foreach (var kv in fcTex.OrderBy(k => k.Key)) if (kv.Value.white + kv.Value.yellow > 0 || kv.Value.w > 1) log.AppendLine($"  slot {kv.Key}: texture {kv.Value.w}x{kv.Value.h}, {kv.Value.white} white and {kv.Value.yellow} yellow texels");
                 log.AppendLine(string.Format(inv, "  the seam weld (PSX_CITY_ONEPAVE): {0} tiles, {1} vertices moved onto another, {2} triangles split, {3} vertices added, {4:0.0} ms a tile", CityMeshes.OpTiles, CityMeshes.OpTotalSnapped, CityMeshes.OpTotalSplits, CityMeshes.OpTotalNewVerts, CityMeshes.OpTiles > 0 ? CityMeshes.OpTotalMs / CityMeshes.OpTiles : 0.0) + string.Format(inv, "; clipped-branch spans in their host's surface {0}, sections of a clipped two-way branch left unpainted {1}", CityMeshes.OpBranchSpans, CityMeshes.OpBranchNoLines));
                 log.AppendLine(string.Format(inv, "  (LINEFIX) pavement bands mapped clear of paint {0}, identity runs held clear {1} (since the editor started); edges whose asphalt age the joint rule changed {2}; edges the marking-run rule paints {3}, leaves unpainted {4}; strips given the widest band {5}; identity-run ends cut off a paint column {6}; country-section edge lines kept {7}; spans whose edge line runs on to the curb {8}", CityMeshes.LineFixBands, CityMeshes.LineFixIdent, CityMeshes.LineFixAgeEdges, CityMeshes.LineFixMarkOn1, CityMeshes.LineFixMarkOff1, CityMeshes.LineFixWide, CityMeshes.LineFixIdentEnds, CityMeshes.LineFixRuralEdges, CityMeshes.LineFixCurbStart));
+                if (fcOpen != null) File.WriteAllText(Path.Combine(dir, "fc_open_" + tag + sfx + ".txt"), fcOpen.ToString());
                 if (fcDump != null) File.WriteAllText(Path.Combine(dir, "fc_dump_" + tag + sfx + ".txt"), fcDump.ToString());
                 log.AppendLine(string.Format(inv, "  (ROADS-1B reading) open-edge samples read as a lap, not a seam: {0}; line ends whose reason is a kerb beginning beside them: {1}; raised cells excused as a median between twin carriageways: {2}; rail-yard cut: junction-slab triangles kept inside the roads' plan: {3}",
                     fcLapReads, fcKerbReasons, fcMedianCells, CityMeshes.OpYardKeptTris - yard0));

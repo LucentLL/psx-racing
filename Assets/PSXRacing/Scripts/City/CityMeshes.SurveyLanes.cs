@@ -146,17 +146,19 @@ namespace PSXRacing.City
             int n = slN[ei], o = slOff[ei];
             float s0 = slS0[ei];
             float Pos(int k) => k == 0 ? 0f : k == n + 1 ? len : s0 + (k - 1) * SlStep;
-            if (v[o] == SlUnknown) return float.NaN;
-            if (s <= 0f) return v[o] * 0.01f;
+            // (a knot may be the game's own edge - at a bridge, a split's taper, a road the plan does not cover: NaN up to the next known knot)
+            if (s <= 0f) return v[o] == SlUnknown ? float.NaN : v[o] * 0.01f;
             // the knot at or after s, found directly (knots 1..n are 10 m apart)
             int k = s < s0 ? 1 : Mathf.Min(n + 1, Mathf.FloorToInt((s - s0) / SlStep) + 2);
             if (k <= n && Pos(k) < s) k++;
             if (k < n + 2)
             {
                 float p0 = Pos(k - 1), p1 = Pos(k), t = p1 - p0 > 1e-4f ? Mathf.Clamp01((s - p0) / (p1 - p0)) : 1f;
+                if (v[o + k - 1] == SlUnknown) return t > 0.999f && v[o + k] != SlUnknown ? v[o + k] * 0.01f : float.NaN;
+                if (v[o + k] == SlUnknown) return t < 0.001f ? v[o + k - 1] * 0.01f : float.NaN;
                 return Mathf.Lerp(v[o + k - 1], v[o + k], t) * 0.01f;
             }
-            return v[o + n + 1] * 0.01f;
+            return v[o + n + 1] == SlUnknown ? float.NaN : v[o + n + 1] * 0.01f;
         }
 
         /// <summary>(LANES-4) THE PLANNED PAVEMENT of one edge, sampled every SlDs metres from its A end (the last sample
@@ -198,6 +200,28 @@ namespace PSXRacing.City
             if (back > 0.05f) v[k] = v[k - 1] + (v[k] - v[k - 1]) * (SlDs / back);
         }
 
+        /// <summary>Where the plan leaves an edge to the game (NaN) and takes it up again: the move away from the game's own
+        /// edge fades in over the ten metres before the first planned knot, no step. d = plan less rule, u = the plan's place there.</summary>
+        static void SlFade(float[] d, float[] u, bool lastKnown)
+        {
+            int n = d.Length, m = Mathf.RoundToInt(SlStep / SlDs); bool Kn(int i) => i == n - 1 ? lastKnown : !float.IsNaN(u[i]);
+            slFadeTmp.Clear();
+            for (int i = 0; i < n; i++)
+            {
+                if (Kn(i)) continue;
+                float v = 0f; int best = m;
+                for (int r = 1; r < m; r++)
+                {
+                    int a = i - r, b = i + r; bool ka = a >= 0 && Kn(a), kb = b < n && Kn(b);
+                    if (!ka && !kb) continue;
+                    best = r; v = ka ? d[a] : d[b]; break;
+                }
+                if (best < m) slFadeTmp.Add((i, v * (1f - best / (float)m)));
+            }
+            foreach (var (i, v) in slFadeTmp) d[i] = v;
+        }
+        static readonly List<(int, float)> slFadeTmp = new List<(int, float)>(16);
+
         /// <summary>(2) Called once by the map's loader, after LineModel.Init and before anything reads a width.</summary>
         public static void SurveyPlanEdges(CityMap map)
         {
@@ -221,6 +245,11 @@ namespace PSXRacing.City
                     pl.p[i] = float.IsNaN(tP) ? e.lmPlus + sh : Mathf.Clamp(tP, lanesP + sh + SlMinShoulder, e.lmPlus + sh + SlMaxWiden);
                     pl.m[i] = float.IsNaN(tM) ? e.lmMinus - sh : Mathf.Clamp(tM, lanesM - sh + SlMinShoulder, e.lmMinus - sh + SlMaxWiden);
                     pl.max = Mathf.Max(pl.max, Mathf.Max(pl.p[i], pl.m[i]));
+                }
+                {
+                    bool gP = false, gM = false; for (int i = 0; i < n; i++) { gP |= float.IsNaN(pl.tp[i]); gM |= float.IsNaN(pl.tm[i]); }
+                    if (gP) { for (int i = 0; i < n; i++) pl.p[i] -= e.lmPlus + pl.sh[i]; SlFade(pl.p, pl.tp, !float.IsNaN(pl.tp[n - 1])); for (int i = 0; i < n; i++) pl.p[i] += e.lmPlus + pl.sh[i]; }
+                    if (gM) { for (int i = 0; i < n; i++) pl.m[i] -= e.lmMinus - pl.sh[i]; SlFade(pl.m, pl.tm, !float.IsNaN(pl.tm[n - 1])); for (int i = 0; i < n; i++) pl.m[i] += e.lmMinus - pl.sh[i]; }
                 }
                 SlEnd(pl.p, e.length); SlEnd(pl.m, e.length); SlEnd(pl.sh, e.length); SlEnd(pl.tp, e.length); SlEnd(pl.tm, e.length);
                 e.plan = pl; SlPlanned++;
@@ -288,7 +317,7 @@ namespace PSXRacing.City
                     SlShifted++;
                 }
                 // the pavement edge per side, pavement only, never inside the lanes (the extents read once per sample)
-                float[] wp = new float[n], wm = new float[n]; bool anyP = false, anyM = false;
+                float[] wp = new float[n], wm = new float[n]; bool anyP = false, anyM = false, gapP = false, gapM = false, lastP = false, lastM = false;
                 for (int i = 0; i < n; i++)
                 {
                     float s = Mathf.Min(i * SlDs, e.length), cM, cP, lM, lP, k = w != null ? w[i] : 1f;
@@ -296,6 +325,7 @@ namespace PSXRacing.City
                     if (ruled) LineModel.ExtentsBefore(e, s, out lM, out lP);   // the lanes' frame: lanes + shoulders, their tapers in
                     else { lM = cM; lP = cP; }
                     float tP = i == n - 1 ? SlAt(slL, e.index, s, e.length) : pl.tp[i], tM = i == n - 1 ? SlAt(slR, e.index, s, e.length) : pl.tm[i];
+                    gapP |= float.IsNaN(tP); gapM |= float.IsNaN(tM); if (i == n - 1) { lastP = !float.IsNaN(tP); lastM = !float.IsNaN(tM); }
                     if (!float.IsNaN(tP))
                     {
                         float floor = lP - e.shl + SlMinShoulder, want = Mathf.Lerp(cP, Mathf.Min(tP, cP + SlMaxWiden), k);
@@ -309,11 +339,26 @@ namespace PSXRacing.City
                         wm[i] = want - cM; anyM |= Mathf.Abs(wm[i]) > 0.005f;
                     }
                 }
+                if (anyP && gapP) SlFade(wp, pl.tp, lastP);
+                if (anyM && gapM) SlFade(wm, pl.tm, lastM);
                 if (anyP) { SlEnd(wp, e.length); SlAdd(e, new LineModel.Ease { widen = true, measure = true, side = 1, fromA = true, dw = 1f, len = e.length + 1f, d0 = 0f, prof = wp, profD0 = 0f, profDs = SlDs, tag = tag }); SlSides++; }
                 if (anyM) { SlEnd(wm, e.length); SlAdd(e, new LineModel.Ease { widen = true, measure = true, side = -1, fromA = true, dw = 1f, len = e.length + 1f, d0 = 0f, prof = wm, profD0 = 0f, profDs = SlDs, tag = tag }); SlSides++; }
             }
             SlMs = clock.Elapsed.TotalMilliseconds;
             Debug.Log($"[SurveyLanes] PSX_CITY_SURVEYLANES: {SlDropped} edges with their lane count changed, {SlShifted} edges' lanes centred on the survey, {SlSides} sides' kerb line to the survey ({SlFloored * SlDs:0} metres held at the lane band) in {SlMs:0} ms");
+        }
+
+        /// <summary>(LANES-4, reading only) One line of a junction's state: fan or not, its cluster, its arms' trims, its through lines.</summary>
+        public static string SlNodeState(CityMap map, Trims t, int n)
+        {
+            var sb = new System.Text.StringBuilder(); var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var c = t.ClusterOfNode(n); int before = ThroughStats.junctions;
+            int cl = ThroughStats.skipCluster, nl = ThroughStats.skipNoLines, an = ThroughStats.skipAngle;
+            string thru = "-";
+            if (t.patch[n]) { ThroughLines(map, t, n, Vector3.zero, true); thru = ThroughStats.junctions > before ? "lines" : ThroughStats.skipCluster > cl ? "cluster" : ThroughStats.skipNoLines > nl ? "nolines" : ThroughStats.skipAngle > an ? "angle" : "other"; ReleaseStrips(); }
+            sb.Append(n).Append('\t').Append(t.patch[n] ? "fan" : t.mitre != null && t.mitre[n] ? "mitre" : "none").Append('\t').Append(c != null ? "C" + c.owner + "/" + c.nodes.Length : "-").Append('\t').Append(thru);
+            foreach (int ei in map.nodeEdges[n]) { var e = map.edges[ei]; sb.Append(string.Format(inv, "\te{0}:{1:0.00}:{2}:{3:0.0}", ei, t.TrimAt(e, n), t.BranchAt(e, n), e.length)); }
+            return sb.ToString();
         }
     }
 }

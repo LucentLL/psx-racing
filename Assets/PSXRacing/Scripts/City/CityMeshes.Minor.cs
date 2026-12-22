@@ -161,6 +161,14 @@ namespace PSXRacing.City
             var tA = A.TangentAt(sA) * sgnA; var tB = B.TangentAt(sB) * sgnB;
             int slot = (int)SlotOf(A.profile, SurfaceOf(A, false));
             float PH = layA.half;
+            // (LANES-4) a planned road's lanes may still be moving over on their taper across the mouth: the same lines, compared with
+            // that sideways move taken out (they were taken for other lines and the road lost its paint past the side street)
+            float slSwing = 0f;
+            if (A.plan != null || B.plan != null)
+            {
+                float swA = LineModel.ShiftAt(A, sA) * (sgnA > 0f ? 1f : -1f), swB = LineModel.ShiftAt(B, sB) * (sgnB > 0f ? 1f : -1f);
+                if (Mathf.Abs(swA - swB) <= Mathf.Max(0.3f, Vector2.Distance(pA, pB) / 10f)) slSwing = swA - swB;
+            }
             tpUsedB.Clear();
             int drawn = 0;
             foreach (var la in tpLinesA)
@@ -189,7 +197,7 @@ namespace PSXRacing.City
                     bool edgeB = kb == LineModel.KEdgeP || kb == LineModel.KEdgeM;
                     if (edgeA != edgeB || (!edgeA && ka != kb)) continue;
                     float leftB = sgnB > 0f ? lb.lat : -lb.lat;
-                    float d = float.IsNaN(expB) ? Mathf.Abs(leftA - leftB) : Mathf.Abs(expB - lb.lat);
+                    float d = float.IsNaN(expB) ? Mathf.Abs(leftA - leftB - slSwing) : Mathf.Abs(expB - lb.lat);
                     if (d < bestD) { bestD = d; match = j; }
                 }
                 if (match < 0) continue;

@@ -35,6 +35,7 @@ STEP = 10.0
 REAL_LANE, LANE_TOL = 3.0, 0.3
 WIDTH_SLOPE, SHIFT_SLOPE = 1.0 / 15.0, 1.0 / 20.0
 JZ = 30.0
+BRIDGE_HOLD_M = 16.0
 GAIN_RUN_M = 150.0
 MIXED_TO_ONE = True
 DEBUG_EDGES = set(int(x) for x in os.environ.get('LP_DEBUG', '').split(',') if x)
@@ -340,6 +341,13 @@ def main():
                 for x_ in (min(xa, xb), max(xa, xb)): extra.append(dict(x=x_, ei=ei, k=None, s=0.0, L=None, R=None, jz=True, fwd=fwd))
         for d in S: d["br"] = edges[d["ei"]]["bridge"]
         for d in extra: d["br"] = True
+        # (LANES-4) a deck is drawn a few metres past its map end: the approach keeps the bridge's own section that far
+        brx = [(min(xa, xb) - BRIDGE_HOLD_M, max(xa, xb) + BRIDGE_HOLD_M) for (ei, fwd), (xa, xb) in zip(ch, ends) if edges[ei]["bridge"]]
+        for end in (0, 1):
+            ei, fwd = ch[0] if end == 0 else ch[-1]; n = (edges[ei]["a"] if fwd else edges[ei]["b"]) if end == 0 else (edges[ei]["b"] if fwd else edges[ei]["a"])
+            if deg[n] == 2 and any(o != ei and edges[o]["bridge"] for o in nodeE[n]): brx.append((-1.0, BRIDGE_HOLD_M) if end == 0 else (x0 - BRIDGE_HOLD_M, x0 + 1.0))
+        for d in S:
+            if any(a_ <= d["x"] <= b_ for a_, b_ in brx): d["br"] = True
         if extra: S.extend(extra); S.sort(key=lambda d: d["x"])
 
     base = {}
@@ -439,7 +447,7 @@ def main():
         for i in range(len(S)):
             if sh[i] is not None: shv.append(sh[i]); continue
             j = min(idx, key=lambda q: abs(xs[q] - xs[i])) if idx else None
-            shv.append(sh[j] if j is not None and abs(xs[j] - xs[i]) <= 120.0 else 0.0)
+            shv.append(sh[j] if j is not None else 0.0)
         X = [0.0] + xs + [x0]; Xs[ci] = X
         raw_shift[ci] = ([shv[0]] + shv + [shv[-1]] if shv else [0.0, 0.0], known, short)
 
@@ -548,17 +556,17 @@ def main():
             for i in range(len(S)):
                 f = fillv(sm, xs, i, 50.0); known.append(f is not None); tv.append(f if f is not None else rule[i])
             if not any(known): out.append(None); continue
-            eA, eB, pn = tv[0], tv[-1], {}
+            eA, eB, pn = tv[0], tv[-1], {}; own = set()               # own: knots where the game's own edge stands (its tapers in it)
             for i, d in enumerate(S):
-                if d["br"]: pn[i + 1] = B[i][k_]                       # a bridge keeps the rule's section
+                if d["br"]: pn[i + 1] = B[i][k_]; own.add(i + 1)       # a bridge keeps the rule's section
             for a_, b_, v_ in HOLDZ.get(ci, []):
                 if v_ is None: continue                                # a split's taper: the carriageway's own section rides it
                 for i, d in enumerate(S):
-                    if a_ <= d["x"] <= b_: pn[i + 1] = B[i][k_]
+                    if a_ <= d["x"] <= b_: pn[i + 1] = B[i][k_]; own.add(i + 1)
             for end in (0, 1):
                 v = edgePin.get((ci, end, k_)); ix = 0 if end == 0 else len(X) - 1
                 if v is None and PART[ci, end][0] == "rule":
-                    v = B[0 if end == 0 else -1][k_]
+                    v = B[0 if end == 0 else -1][k_]; own.add(ix)
                     if (ci, end) in NEXT:                              # never wider than the piece it meets there
                         nb_ = rule_edges(NEXT[ci, end], node_of(ci, end), into=(end == 0))[k_]; v = nb_ if deg[node_of(ci, end)] == 2 else min(v, nb_)
                 if v is None: continue
@@ -579,7 +587,20 @@ def main():
             keep = {}
             for ei, _ in ch:
                 w_ = sorted(wd[run[ei]]); keep[ei] = bool(w_) and w_[len(w_) // 2] >= 1.0
-            out.append((T, keep))
+            # (the line gate) a stretch with no edge line of its own: the kerb lane is never wider than 5.1 m, so a local bulge of
+            # the survey (a bus bay, a drive's flare) is cut to a kerb 1.4 m outside the lane
+            capped = False; Tc = list(T)
+            for i, d in enumerate(S):
+                if keep[d["ei"]] or i + 1 in pn: continue
+                sh_ = LC.PROFILES[newProf[d["ei"]]][3 if (k_ == 0) == d["fwd"] else 4]
+                lim_ = rule[i] - sh_ + max(1.4, sh_)
+                if Tc[i + 1] > lim_: Tc[i + 1] = lim_; capped = True
+            if capped:
+                stats["kerb sides with a local bulge cut"] += 1
+                T = lipschitz(X, Tc, 1.0 / (1.15 * max(15.0, rate)), pin=pn or None)
+            if 1 in own: own.add(0)
+            if len(X) - 2 in own: own.add(len(X) - 1)
+            out.append((T, keep, own))
         return out
     for ci in raw_shift:
         if not raw_shift[ci][2]: PAVE[ci] = pave_long(ci)
@@ -613,7 +634,7 @@ def main():
             if ev[0] is None and ev[1] is None: out.append(None); continue
             if ev[0] is None: ev[0] = ev[1]
             if ev[1] is None: ev[1] = ev[0]
-            out.append(([ev[0] + (ev[1] - ev[0]) * (x / x0 if x0 > 0 else 0.0) for x in X], {ei: kp for ei, _ in chains[ci]}))
+            out.append(([ev[0] + (ev[1] - ev[0]) * (x / x0 if x0 > 0 else 0.0) for x in X], {ei: kp for ei, _ in chains[ci]}, set()))
         PAVE[ci] = out
 
     # ---- back to the edges' own frames and grids
@@ -631,6 +652,13 @@ def main():
                 if X[m] <= x: lo = m
                 else: hi = m
             t = (x - X[lo]) / max(1e-6, X[hi] - X[lo]); return arr[lo] + (arr[hi] - arr[lo]) * t
+        def ruled(k_, x):
+            ow_ = out[k_][2]
+            if not ow_: return False
+            j = min(range(len(X)), key=lambda q: abs(X[q] - x))
+            if abs(X[j] - x) < 0.05: return j in ow_
+            lo = max((q for q in range(len(X)) if X[q] <= x), default=0); hi = min((q for q in range(len(X)) if X[q] >= x), default=len(X) - 1)
+            return lo in ow_ or hi in ow_
         for ei, fwd in ch:
             e = edges[ei]; ln = e["length"]; s0, st, smp = W[ei]
             xa, xb = ends[order.index(ei)]
@@ -641,8 +669,8 @@ def main():
             knots = []
             for s in pts:
                 x = (xa + s) if fwd else (xa - s)
-                vL = at(out[0][0], x) if out[0] else None
-                vR = at(out[1][0], x) if out[1] else None
+                vL = at(out[0][0], x) if out[0] and not ruled(0, x) else None
+                vR = at(out[1][0], x) if out[1] and not ruled(1, x) else None
                 vS = at(shFull, x)
                 if not fwd: vL, vR, vS = vR, vL, -vS
                 q = lambda v: UNK if v is None else int(round(v * 100.0))
