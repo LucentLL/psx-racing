@@ -106,6 +106,14 @@ namespace PSXRacing.City
             void LateUpdate() { if (bldgLive.Count > 0 && bldgLive[0] == this) DrawBldg(Camera.main); }
         }
         static readonly List<BldgTileDraw> bldgLive = new List<BldgTileDraw>();
+        /// <summary>The pictures' helper: the standing piece of this kind nearest <paramref name="at"/> within <paramref name="r"/> m.</summary>
+        public static bool BldgNear(byte kind, Vector3 at, float r, out Matrix4x4 m)
+        {
+            m = Matrix4x4.identity; float best = r * r; bool got = false;
+            foreach (var t in bldgLive)
+                if (t != null) foreach (var i in t.inst) { float d = (i.at - at).sqrMagnitude; if (i.kind == kind && d < best) { best = d; m = i.m; got = true; } }
+            return got;
+        }
         static bool bldgDirty = true;
         static Vector3 bldgEye = new Vector3(float.NaN, 0f, 0f);
         static List<Matrix4x4>[] bldgBatch;

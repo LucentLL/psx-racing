@@ -100,8 +100,9 @@ namespace PSXRacing.EditorTools
                                     if (f.Name == "buildings") { bld += t; bldV += m.vertexCount; subs += m.subMeshCount; }
                                     if (pass == 1) Hash(ref tileHash, m);
                                 }
-                                if (pass == 1) HashProps(ref tileHash, tm.props);
-                                if (pass == 1) hashes.AppendLine($"  tile {cx + dx},{cz + dz} {tileHash:X16}");
+                                ulong propHash = 1469598103934665603UL;
+                                if (pass == 1) HashProps(ref propHash, tm.props);
+                                if (pass == 1) hashes.AppendLine($"  tile {cx + dx},{cz + dz} {tileHash:X16} props {(tm.props != null ? tm.props.Count : 0)} {propHash:X16}");
                                 tileHash = 1469598103934665603UL;
                                 Kill(tm, meshFields);
                             }
@@ -139,7 +140,7 @@ namespace PSXRacing.EditorTools
         /// <summary>The tile's prop placements in its hash too (a building piece is not in any mesh).</summary>
         static void HashProps(ref ulong h, System.Collections.Generic.List<CityPropKit.Placement> l)
         {
-            if (l == null || l.Count == 0) return;   // (as the hashes taken before the pieces)
+            if (l == null || l.Count == 0) return;
             hh = h;
             long F(float f) => System.BitConverter.SingleToInt32Bits(f);
             foreach (var q in l) { Mix(q.kind); Mix(F(q.pos.x)); Mix(F(q.pos.y)); Mix(F(q.pos.z)); Mix(F(q.yaw)); Mix(F(q.length)); Mix(q.flags); }

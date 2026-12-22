@@ -342,18 +342,40 @@ namespace PSXRacing.City
         // =====================================================================
         //  THE DRIVE-THROUGH RESTAURANT
         // =====================================================================
-        /// <summary>A small shop building by a road or lot, outside the core, the size of the restaurant's shell (about 18 x 11 m),
-        /// drawn as it: four in ten of them. The shell faces the road (its colliders are the model's).</summary>
-        static bool Sb4Restaurant(CityMap map, TileMeshes tm, int fi, CityMap.Footprint f, float floor, float y0)
+        /// <summary>Is this mapped shop the restaurant's size and place, and one of the four in ten; the way it faces.</summary>
+        public static bool Sb4FoodSpot(CityMap map, CityMap.Footprint f, out Vector2 n)
         {
-            if (!Sb4Has(CityPropKit.FastFoodShell) || skylineBuild || f.style != 4 || f.hidden || f.part || f.roof != 0 || f.minH > 0.05f || f.landmark != 0) return false;
+            n = Vector2.zero;
+            if (f == null || f.pts == null || f.style != 4 || f.hidden || f.part || f.roof != 0 || f.minH > 0.05f || f.landmark != 0) return false;
             if (map.footprintBounds.Contains(f.centre)) return false;
             float w = 2f * f.hu, d = 2f * f.hv;
             if (w < 14f || w > 25f || d < 8.5f || d > 16f || LrArea(f.pts) < 0.8f * w * d) return false;
             if (((LrHash(f.centre, 71) >> 4) % 10u) >= 4u) return false;
             if (!map.NearestRoadPoint(f.centre, 90f, true, out int ei, out float s, out _)) return false;
             Vector2 to = (map.edges[ei].PointAt(s) - f.centre).normalized, v = new Vector2(-f.u.y, f.u.x);
-            Vector2 n = Vector2.Dot(to, v) >= 0f ? v : -v;
+            n = Vector2.Dot(to, v) >= 0f ? v : -v;
+            return true;
+        }
+
+        /// <summary>The pictures' helper: the churches within <paramref name="r"/> m, nearest first.</summary>
+        public static List<CityMap.Footprint> Sb4Churches(CityMap map, Vector2 p, float r)
+        {
+            var l = new List<CityMap.Footprint>();
+            for (int i = 0; i < map.footprints.Length; i++)
+            {
+                var f = map.footprints[i];
+                if (f != null && (f.centre - p).sqrMagnitude < r * r && LrInfoOf(i, out var info) && info.cls == LcChurch) l.Add(f);
+            }
+            l.Sort((a, b) => (a.centre - p).sqrMagnitude.CompareTo((b.centre - p).sqrMagnitude));
+            return l;
+        }
+
+        /// <summary>A small shop building by a road or lot, outside the core, the size of the restaurant's shell (about 18 x 11 m),
+        /// drawn as it: four in ten of them. The shell faces the road (its colliders are the model's).</summary>
+        static bool Sb4Restaurant(CityMap map, TileMeshes tm, int fi, CityMap.Footprint f, float floor, float y0)
+        {
+            if (!Sb4Has(CityPropKit.FastFoodShell) || skylineBuild || !Sb4FoodSpot(map, f, out Vector2 n)) return false;
+            float w = 2f * f.hu;
             // the platform under it, down to the building's foot
             var keep = Bucket.Tint; Bucket.Tint = Sb2White;
             var st = buckets[(int)Slot.RoofFlat];

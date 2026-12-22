@@ -99,9 +99,59 @@ namespace PSXRacing.EditorTools
                 n += HmShoot(cam, sun, "hm_" + p[0], poses, new[] { "noon", "night" }, tiers, tag, log);
                 world.DropAll();
             }
+            // PSX_HM_PIECE = "id|lat|lon|food" or "...|portico" (round 6): the mapped shop nearest the point that is drawn as the
+            // drive-through restaurant, or the nearest church with the columned portico (OLD: the same place)
+            spec = System.Environment.GetEnvironmentVariable("PSX_HM_PIECE") ?? "";
+            foreach (var item in spec.Split(';'))
+            {
+                var p = item.Split('|');
+                if (p.Length < 4) continue;
+                Vector2 at = LL(double.Parse(p[1], I), double.Parse(p[2], I)), c = Vector2.zero, fn = Vector2.zero;
+                bool got = false;
+                if (p[3] == "food")
+                {
+                    float best = 5000f * 5000f;
+                    foreach (var f in map.footprints)
+                        if (f != null && (f.centre - at).sqrMagnitude < best && CityMeshes.Sb4FoodSpot(map, f, out var nn)) { best = (f.centre - at).sqrMagnitude; c = f.centre; fn = nn; got = true; }
+                }
+                else if (sb4PorticoAt.TryGetValue(p[0], out var known)) { c = known.c; fn = known.n; got = true; }
+                else
+                {
+                    bool was3 = CityMeshes.SmallBldg3On; CityMeshes.SmallBldg3On = true;
+                    int tried = 0;
+                    foreach (var f in CityMeshes.Sb4Churches(map, at, 4000f))
+                    {
+                        if (tried++ >= 14 || got) break;
+                        Vector3 w = new Vector3(f.centre.x, CityElevation.GroundY(map, f.centre.x, f.centre.y), f.centre.y);
+                        world.DropAll(); world.EnsureRing(w, 0);
+                        if (CityPropKit.BldgNear(CityPropKit.ChurchPortico, w, 60f, out var m)) { Vector3 o = m.GetColumn(3), z = m.GetColumn(2); c = new Vector2(o.x, o.z); fn = new Vector2(z.x, z.z).normalized; got = true; }
+                    }
+                    world.DropAll(); CityMeshes.SmallBldg3On = was3;
+                    if (got) sb4PorticoAt[p[0]] = (c, fn);
+                    log.Append($"{p[0]}: {tried} churches looked at\n");
+                }
+                if (!got) { log.Append($"{p[0]}: no {p[3]} near\n"); continue; }
+                Vector2 al = new Vector2(-fn.y, fn.x);
+                Vector3 G(Vector2 q, float up) => new Vector3(q.x, CityElevation.GroundY(map, q.x, q.y) + up, q.y);
+                world.EnsureRing(G(c, 0f), 1);
+                Vector3 e1 = G(c + fn * 19f + al * 9f, 1.4f), look = G(c, 3.0f);
+                var poses = new List<(string name, Vector3 eye, Quaternion r)> { ("front", e1, Quaternion.LookRotation(look - e1)) };
+                if (map.NearestRoadPoint(c, 120f, true, out int ei, out float s, out _))
+                {
+                    var e = map.edges[ei]; Vector2 q = e.PointAt(s); var tg = e.TangentAt(s).normalized;
+                    Vector2 q2 = e.PointAt(Mathf.Clamp(s - 18f, 0f, e.length));
+                    Vector3 eye = new Vector3(q2.x, e.YAt(Mathf.Clamp(s - 18f, 0f, e.length)) + 1.2f, q2.y);
+                    poses.Add(("street", eye, Quaternion.LookRotation(look - eye)));
+                }
+                log.Append(string.Format(I, "{0}: {1} at ({2:0.0}, {3:0.0}) {4}\n", p[0], p[3], c.x, c.y, LatLonOf(c.x, c.y)));
+                n += HmShoot(cam, sun, "hm_" + p[0], poses, new[] { "noon", "night" }, tiers, tag, log);
+                world.DropAll();
+            }
             if (System.Environment.GetEnvironmentVariable("PSX_SB2_TIME") == "1") Sb2Timing(cam, sun, world, map, log);
             return n;
         }
+
+        static readonly Dictionary<string, (Vector2 c, Vector2 n)> sb4PorticoAt = new Dictionary<string, (Vector2, Vector2)>();
 
         /// <summary>BLDGCLT-3, THE COST: the main view's render time at the kerb of two dense house streets, the
         /// switch OFF and ON in alternating blocks inside this one process (the tiles dropped and built again for each

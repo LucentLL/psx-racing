@@ -11,7 +11,7 @@ param(
     [Parameter(Mandatory = $true)][string]$Dest,
     [string]$Zip = "C:\Users\mcgee\OneDrive\Documents\Game Development\PSX Assets\PSX Racing\Carolina_Fidelity_R2.zip",
     [string]$Extracted = "C:\Users\mcgee\PSXWork\dd\scratch_1221\codex_r2\x",
-    [string]$Stage = "C:\Users\mcgee\PSXWork\bldgkit",
+    [string]$Stage = "C:\Users\mcgee\PSXWork\dd\bldgkit",
     [string]$Python = "C:\Users\mcgee\AppData\Local\Programs\Python\Python313\python.exe",
     [string]$Unity = "C:\Program Files\Unity\Hub\Editor\6000.5.5f1\Editor\Unity.exe",
     [string]$Target = "StandaloneWindows64",
@@ -46,7 +46,6 @@ Write-Host "import: PSX_BLDGKIT_SRC=$Stage; '$Unity' -batchmode -quit -projectPa
 if ($Run) {
     $env:PSX_BLDGKIT_SRC = $Stage
     $p = Start-Process -FilePath $Unity -ArgumentList @("-batchmode", "-quit", "-projectPath", $Dest, "-executeMethod", "PSXRacing.EditorTools.BldgKitImport.ImportAll", "-logFile", "$Dest\bldgkit_import.log", "-buildTarget", $Target, "-psx-mute") -PassThru -WindowStyle Hidden
-    try { $p.PriorityClass = "BelowNormal" } catch {}
     Wait-Process -Id $p.Id -Timeout 3600 -ErrorAction SilentlyContinue
     $r = "$Dest\Screenshots\bldgkit_import.txt"
     if (Test-Path $r) { Get-Content $r | ForEach-Object { Write-Host $_ } } else { Write-Host "FAILED no import report (log $Dest\bldgkit_import.log)"; exit 1 }

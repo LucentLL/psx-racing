@@ -13453,7 +13453,7 @@ namespace PSXRacing.City
                 if (HouseRoofsOn)
                 {
                     HouseBoxRoof(tm, centre, u, hu, hv, eave, ridge, floor);   // ROUND 2: gable or hip (CityMeshes.HouseParts.cs)
-                    sb5LastGar = sb5Gar; sb5Gar = false;
+                    sb5LastGar = sb5Gar; sb5Gar = false; sb5GableDoor = false;
                     if (Sb3Here && hwMap != null && !float.IsNaN(floor)) Sb3Wing(tm, centre, u, hu, hv, y0, eave, floor);   // SMALL BUILDINGS 3
                     Bucket.Tint = tintKeep; return;
                 }
