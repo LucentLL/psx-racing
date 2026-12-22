@@ -8791,7 +8791,7 @@ namespace PSXRacing.EditorTools
                                        MeshTreeKit kit = null, List<MeshForest.Chunk> mfChunks = null,
                                        List<Vector4> mfInst = null, List<Vector2> mfScaleVar = null, List<Renderer> coniferAB = null)
         {
-            int farConiferN = 0;
+            int farConiferN = 0, farRockSkip = 0;
             // A mountain's distance only: a coast's is water and scrub, a
             // city's its own ground (the far material's own rule).
             if (!PCContent) return 0;   // the PC build's scene pass only (see PCContent)
@@ -8829,7 +8829,7 @@ namespace PSXRacing.EditorTools
                         double keepRoll = rng.NextDouble(), sizeRoll = rng.NextDouble(), yawRoll = rng.NextDouble();
                         float d = RouteDistanceCoarse(wx, wz);
                         if (d < ForestBand || d > to) continue;
-                        if (StageKeepOut(wx, wz)) continue;   // the world file's lake and buildings
+                        if (StageKeepOut(wx, wz, false)) continue;   // the world file's lake and buildings
                         float t = Mathf.InverseLerp(ForestBand, to, d);
                         // out of the band's thin end, not a wall of trees at 150 m
                         // NO THIN BELT where the roadside band ends (owner 2026-11-09,
@@ -8848,6 +8848,7 @@ namespace PSXRacing.EditorTools
                         // on the near lattice where that is the ground drawn, else the far grid
                         float ground = d < NearCoverage - 2f * NearCell ? StageLatticeY(wx, wz) : FarGridY(wx, wz);
                         int idx = PickSpecies(rng, wx, wz, ground);
+                        if (farRockKeep != null && FarRockKeepAt(wx, wz)) { farRockSkip++; continue; }   // (farhills) the template's bare rock; after the last roll, so no other tree changes
                         var sp = StageTrees[idx];
                         float h = sp.height * ForestHeightScale * FarForestScale * Mathf.Lerp(1f, 1.5f, t)
                                 * (0.85f + (float)sizeRoll * 0.4f);
@@ -8927,7 +8928,7 @@ namespace PSXRacing.EditorTools
                             ox, oz, "StageFarCrowns_" + cx + "_" + cz).layer = FoliageLayer;
                 chunks++;
             });
-            Log($"Stage far forest (PC profile): {planted} trees in {chunks} chunks to {to:0} m ({verts0} verts), {cliffSkip} cliff sites bare; {farMesh} as impostors ({farConiferN} of them conifers as the conifer models' own far cards, PSX_FAR_CONIFERS; {farMesh - farConiferN} beeches).");
+            Log($"Stage far forest (PC profile): {planted} trees in {chunks} chunks to {to:0} m ({verts0} verts), {cliffSkip} cliff sites bare; {farMesh} as impostors ({farConiferN} of them conifers as the conifer models' own far cards, PSX_FAR_CONIFERS; {farMesh - farConiferN} beeches).{(farRockKeep != null ? $" {farRockSkip} sites left bare for the far mountain template's rock." : "")}");
             return farMesh;
         }
 

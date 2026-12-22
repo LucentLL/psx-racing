@@ -313,6 +313,14 @@ Shader "PSX/Lit"
         [HideInInspector] _CanopyConifer ("Canopy conifer", Color) = (0.03, 0.05, 0.03, 1)
         [HideInInspector] _CanopyGap ("Canopy gap", Color) = (0.02, 0.02, 0.015, 1)
         [HideInInspector] _CanopySpruce ("Canopy spruce band", Vector) = (99999, 100000, 0.1, 0.1)
+        // THE FAR MOUNTAIN TEMPLATE (farhills 12-21, PSXRacingBuilder.FarMtn): 1 = this far land wears the stage's rock
+        // mask (_FarRockMask, 12 m texels: r the share of bare rock, g b the rock's own normal's x and z; _FarRockMaskST
+        // world x z to its uv, x 0 = no mask); 2 = this IS the rock laid on the land: it stands to the horizon (no
+        // dissolve at the detail's edge). 0 = neither (every other material).
+        [HideInInspector] _FarRock ("Far rock", Float) = 0
+        [HideInInspector] _FarRockCol ("Far rock colour", Color) = (0.12, 0.127, 0.1, 1)
+        [HideInInspector] [NoScaleOffset] _FarRockMask ("Far rock mask", 2D) = "black" {}
+        [HideInInspector] _FarRockMaskST ("Far rock mask uv", Vector) = (0, 0, 0, 0)
         // CITY POP-IN (city-popin, 2026-10-28; CityTileFade.cs): how this draw
         // takes part in Charlotte's tile fade. 0 on every material (the other
         // venues never read the table); set per renderer by a
@@ -1274,6 +1282,74 @@ Shader "PSX/Lit"
                 float lv = lerp(0.88, 1.08, rnd);
                 sunL *= lv; ambL *= lv;
             }
+            // ==== THE FAR MOUNTAIN TEMPLATE (farmtn 11-17, farhills 12-21). The owner, 11-17, of Bat Cave's hill: "I like the
+            // rockface and distant tree textures on distant mountains. This should be a template for distant mountains on
+            // other maps"; 12-17: "Why does distant mountain look completely barren of trees?". So: bare rock where the
+            // land is really a cliff (the stage's mask, from the USGS heights: PSXRacingBuilder.FarMtn), forest everywhere
+            // else - and the treeline knows it: no crown of the shells stands on the rock. The rock is lit as the land is
+            // (its own 12 m normal, not the drawn mesh's 60 m), never as leaves. Near the road the same cells are the
+            // photoscanned skin and cliffs (_FarRock 2), which no longer dissolve at the detail's edge: nothing hands over.
+            // Desktop only (a phone draws no horizon), and not in the variants the far land never wears: no sampler and no
+            // instruction added there. _PSXFarMtnOff (FarMtnSwitch, LAB) 1 = the land as it was. ====
+            float _FarRock;
+            fixed4 _FarRockCol;         // the stage's rock, linear albedo: the photoscan's own mean under the stage's tint
+            float4 _FarRockMaskST;
+            float _PSXFarMtnOff;        // GLOBAL
+        #if (defined(SHADER_API_D3D11) || defined(SHADER_API_D3D12)) && !defined(PSX_ATLAS) && !defined(PSX_FACADE) && !defined(PSX_ROCKFACE) && !defined(PSX_LODFADE)
+            #define PSX_FARROCK 1
+            #define FAR_ROCK_CELL 12.0  // m a texel of the mask
+            Texture2D _FarRockMask;
+            SamplerState psx_trilinear_clamp_sampler;
+            /// The mask's own reach (0 at its edge: no line where it ends).
+            float PSXFarRockIn(float2 uv) { float2 e = min(uv, 1.0 - uv); return saturate(min(e.x, e.y) * 40.0); }
+            bool PSXFarRockHere() { return _FarRock > 0.5 && _FarRock < 1.5 && _PSXFarMtnOff < 0.5 && _FarRockMaskST.x > 0.0; }
+            /// How much of the ground under a crown of this size (m), its foot at c (world xz), is bare rock.
+            float PSXFarRockUnder(float2 c, float cell)
+            {
+                if (!PSXFarRockHere()) return 0.0;
+                float2 uv = c * _FarRockMaskST.xy + _FarRockMaskST.zw;
+                return _FarRockMask.SampleLevel(psx_trilinear_clamp_sampler, uv, max(log2(cell / FAR_ROCK_CELL), 0.0)).r * PSXFarRockIn(uv);
+            }
+            /// The rock on this pixel of the far land. x how much of the pixel is rock: ragged at a crown's scale while that
+            /// spans pixels, the mask's own share (its mips) beyond; yzw the rock's normal.
+            float4 PSXFarRockAt(float2 w, float2 dx, float2 dy, float fp)
+            {
+                float2 uv = w * _FarRockMaskST.xy + _FarRockMaskST.zw;
+                float4 m = _FarRockMask.SampleGrad(psx_trilinear_clamp_sampler, uv, dx * _FarRockMaskST.xy, dy * _FarRockMaskST.xy);
+                float s = m.r * PSXFarRockIn(uv);
+                float2 nh = m.gb * 2.0 - 1.0;
+                float edge = PSXRockNoise(w / 8.0) * 0.6 + PSXRockNoise(w / 21.0 + 6.3) * 0.4;
+                float r = lerp(s, smoothstep(-0.14, 0.14, s - 0.25 - 0.5 * edge), saturate(1.4 - fp / 6.0));
+                return float4(s > 0.004 ? r : 0.0, nh.x, sqrt(max(1.0 - dot(nh, nh), 0.04)), nh.y);
+            }
+            // a face's pattern, metres across it and up it, on the two upright planes by the rock's facing
+            #define FAR_ROCK_N(su, sy, o) (PSXRockNoise(float2(w.z / (su) + (o), w.y / (sy))) * an.x + PSXRockNoise(float2(w.x / (su) - (o), w.y / (sy))) * an.y)
+            /// A far cliff's colour (linear albedo) and its light against the land's own (x the sun's, y the sky's): buttresses
+            /// and gullies a dozen metres across that take the sun on one side, dark seeps down from the ledges, brush on the
+            /// ledges, broad paler and browner patches. Each only while it spans a pixel or so, its mean beyond: no shimmer.
+            float3 PSXFarRockFace(float3 w, float3 n, float3 ng, float fp, float3 brush, out float2 light)
+            {
+                float2 an = abs(n.xz) + 1e-3; an *= an; an *= an; an /= an.x + an.y;
+                float kS = saturate(1.35 - fp / 5.0), kM = saturate(1.35 - fp / 14.0), kL = saturate(1.35 - fp / 34.0);
+                float rib = (FAR_ROCK_N(17.0, 95.0, 11.7) - 0.5) * kM, rib2 = (FAR_ROCK_N(52.0, 210.0, 4.3) - 0.5) * kL;
+                float seep = lerp(0.14, smoothstep(0.58, 0.80, FAR_ROCK_N(6.0, 60.0, 3.1)), kS);
+                float ledge = lerp(0.10, smoothstep(0.66, 0.80, FAR_ROCK_N(38.0, 7.0, 5.3)), kS), ledge2 = lerp(0.08, smoothstep(0.68, 0.80, FAR_ROCK_N(105.0, 19.0, 17.9)), kM);
+                float blot = (FAR_ROCK_N(44.0, 36.0, 23.1) - 0.5) * kL, grain = (FAR_ROCK_N(3.4, 2.6, 2.7) - 0.5) * kS;
+                float3 c = _FarRockCol.rgb * (1.0 + 0.55 * blot + 0.45 * grain) * lerp(float3(1.0, 1.0, 1.0), float3(1.10, 0.99, 0.86), saturate(0.5 + 1.6 * blot));
+                c *= (1.0 - 0.50 * seep) * (1.0 - 0.9 * saturate(-rib) * 0.8);
+                c = lerp(c, brush, saturate(0.55 * ledge + 0.60 * ledge2) * saturate(0.35 + n.y));
+                // the ribs' own facing: a buttress has a sunny and a shaded flank
+                float3 side = float3(-n.z, 0.0, n.x) / max(length(n.xz), 0.05);
+                float3 nr = normalize(n + side * (rib * 1.5 + rib2 * 1.1));
+                float3 ls = normalize(_PSXLightDir.xyz);
+                light.x = min(saturate(dot(nr, ls)) / max(saturate(dot(ng, ls)), 0.10), 2.4);
+                light.y = lerp(0.70, 1.0, saturate(n.y)) * (1.0 - 0.25 * seep);
+                // the snow dress: what faces up carries it, a sheer face stays bare
+                if (_PSXSnowCover > 0.5) c = lerp(c, float3(0.74, 0.76, 0.80), smoothstep(0.52, 0.80, n.y + 0.5 * blot + 0.35 * ledge) * 0.85);
+                return c;
+            }
+        #endif
+            // ==== END THE FAR MOUNTAIN TEMPLATE ====
 
             // THE WET ROAD (the NIGHT PASS in the header): its numbers, the
             // land band for a road, the hash and noise its puddles use and
@@ -2917,6 +2993,8 @@ Shader "PSX/Lit"
                 float cnSun = 1.0, cnAO = 1.0;
                 // (foliage-look) the far crowns' own light (PSXLeafLight, with the near trees'), folK of it
                 float3 folSun = 0.0, folAmb = 0.0; float folK = 0.0;
+                // (farhills 12-21) the far rock on this pixel (0 everywhere else), and the share of it the crowns' air is on
+                float farRk = 0.0, farRkAir = 0.0;
                 if (_Horizon > 0.5 && _HorizonCrowns > 0.5 && _PSXFol.x > 0.5 && _PSXFol.y > 0.5 && _PSXFol.y < 3.5 && _PSXFarCanopyOff < 0.5 && _HorizonFringe < 0.5)
                 {
                     float fD = length(i.wpos - _WorldSpaceCameraPos);
@@ -2937,6 +3015,10 @@ Shader "PSX/Lit"
                         PSXFolCrownAt(i.wpos.xz, fC0, fH, 1.0 - smoothstep(0.55, 1.0, fLf), fRes, fFoot);
                         [branch] if (fLf > 0.0) PSXFolCrownAt(i.wpos.xz, fC0 * 2.0, fH, smoothstep(0.0, 0.6, fLf), fRes, fFoot);
                         if (fShell) clip(min(fRes.w - 1e-4, frac(fRes.z * 7.77 + 0.2) - fRk * 1.3));
+                    #ifdef PSX_FARROCK
+                        // (farhills) no crown stands on bare rock: asked at its foot, so a crown is there whole or not at all
+                        if (fShell) clip(frac(fRes.z * 5.39 + 0.61) * 0.9 + 0.05 - PSXFarRockUnder(fFoot.xz * fFoot.w, fFoot.w));
+                    #endif
                         // the share of this land pixel the shells stand over: what shows between them is the shade under the crowns
                         float fUnder = fShell || _PSXFol.z <= 0.0 ? 0.0 : smoothstep(FOL_RISE_FROM, FOL_RISE_TO, fD) * (1.0 - smoothstep(_PSXFol.z * 0.75, _PSXFol.z, fD));
                         float fRnd = fRes.z;
@@ -2979,8 +3061,25 @@ Shader "PSX/Lit"
                         folSun *= fDark; folAmb *= lerp(0.5, 1.0, fDark);
                         // a cliff: bare grey rock under the land's own light
                         fCol = lerp(fCol, float3(0.13, 0.125, 0.115), fShell ? 0.0 : fRk);
-                        tex.rgb = lerp(tex.rgb, fCol, fHf);
                         folK = fHf;
+                    #ifdef PSX_FARROCK
+                        // (farhills) THE STAGE'S OWN CLIFFS: bare rock under the land's light, the crowns' light off it
+                        [branch] if (!fShell && PSXFarRockHere())
+                        {
+                            float fFp = max(length(dWx), length(dWy));
+                            float4 fRm = PSXFarRockAt(i.wpos.xz, dWx.xz, dWy.xz, fFp);
+                            [branch] if (fRm.x > 0.0)
+                            {
+                                float2 fRl;
+                                float3 fRc = PSXFarRockFace(i.wpos, fRm.yzw, fNg, fFp, fMean * 0.55, fRl);
+                                farRk = fRm.x;
+                                fCol = lerp(fCol, fRc, farRk);
+                                cnSun = lerp(1.0, fRl.x, farRk * fHf); cnAO = lerp(1.0, fRl.y, farRk * fHf);
+                                folK = fHf * (1.0 - farRk); farRkAir = fHf * farRk;
+                            }
+                        }
+                    #endif
+                        tex.rgb = lerp(tex.rgb, fCol, fHf);
                     }
                 }
                 else if (_Horizon > 0.5)
@@ -3117,6 +3216,21 @@ Shader "PSX/Lit"
                             if (_HorizonFringe > 0.5) { cnCol *= tex.rgb * 2.0; cnSunF = 1.0; cnAoF = 1.0; }
                             // FAR FOREST 2: the dress's colour graded toward the far cards in front
                             if (_PSXFarForest2 > 0.5) cnCol = PSXFF2GradeCol(cnCol);
+                        #ifdef PSX_FARROCK
+                            // (farhills) the stage's own cliffs, bare: winter, snow and the row "foliagelook" OLD
+                            [branch] if (_HorizonFringe < 0.5 && PSXFarRockHere())
+                            {
+                                float4 cnRm = PSXFarRockAt(cnW, dWx.xz, dWy.xz, cnFp);
+                                [branch] if (cnRm.x > 0.0)
+                                {
+                                    float2 cnRl;
+                                    float3 cnRc = PSXFarRockFace(i.wpos, cnRm.yzw, cnNg, cnFp, cnMean * 0.7, cnRl);
+                                    farRk = cnRm.x;
+                                    cnCol = lerp(cnCol, cnRc, farRk);
+                                    cnSunF = lerp(cnSunF, cnRl.x, farRk); cnAoF = lerp(cnAoF, cnRl.y, farRk);
+                                }
+                            }
+                        #endif
                             tex.rgb = lerp(tex.rgb, cnCol, cnHf);
                             cnSun = lerp(1.0, cnSunF, cnHf);
                             cnAO = lerp(1.0, cnAoF, cnHf);
@@ -3297,7 +3411,9 @@ Shader "PSX/Lit"
                 // THE STAGE HORIZON's corridor stand-in: nothing nearer than its cut
                 if (_NearCut > 0.0) clip(length(i.wpos - _WorldSpaceCameraPos) - _NearCut);
                 // and the detail's edge: all but the land dissolves into it
-                if (_PSXDetailFade.y > 0.0 && _Horizon < 0.5)
+                // (farhills: not the far mountains' rock, _FarRock 2 - it is the land's own face, drawn to the horizon as the
+                // land is; dissolving here it handed the hill to paint 2.2 km out)
+                if (_PSXDetailFade.y > 0.0 && _Horizon < 0.5 && (_FarRock < 1.5 || _PSXFarMtnOff > 0.5))
                 {
                     float dd = length(i.wpos - _WorldSpaceCameraPos);
                     // FAR FOREST 2: a far tree card (it grows with distance) thins out over a longer stretch, so
@@ -4022,9 +4138,9 @@ Shader "PSX/Lit"
                 float3 col = lerp(PSXTone(lit), fogCol, i.fog);
                 // (foliage-look) A LITTLE AIR on the far crowns only: a tenth of the sky's own colour at 5 km (no haze band:
                 // it starts where the cards end and never whitens a ridge)
-                if (folK > 0.0 && _PSXFolTune.w > 0.0)
+                if (folK + farRkAir > 0.0 && _PSXFolTune.w > 0.0)
                 {
-                    float aK = folK * (1.0 - exp(-max(eyeDist - 1800.0, 0.0) * _PSXFolTune.w)) * saturate((1.0 - _PSXNight) * 8.0);
+                    float aK = (folK + farRkAir) * (1.0 - exp(-max(eyeDist - 1800.0, 0.0) * _PSXFolTune.w)) * saturate((1.0 - _PSXNight) * 8.0);
                     col = lerp(col, PSXFogTone(_PSXFogColor.rgb * i.ring), min(aK, 0.35) * (1.0 - i.fog));
                 }
                 // THE BLUE DISTANCE v2 (_PSXAerial; off unless LookChoices.AerialDepth)
@@ -4420,7 +4536,8 @@ Shader "PSX/Lit"
                 // (lure-far 12-06, tools only: FarForestShots' masks) the far layers as flat keys: magenta the far
                 // canopy land, yellow the ridge fringe, cyan a far tree card, green any other cut-out foliage
                 if (_PSXFF2Debug > 0.5)
-                    return fixed4(_Horizon > 0.5 ? (_HorizonFringe > 0.5 ? float3(1, 1, 0) : float3(1, 0, 1))
+                    return fixed4(_FarRock > 1.5 || farRk > 0.5 ? float3(1, 0.5, 0)   // (farhills) orange: the far mountains' rock, laid or painted
+                                : _Horizon > 0.5 ? (_HorizonFringe > 0.5 ? float3(1, 1, 0) : float3(1, 0, 1))
                                 : _PSXFarGrow.z > 1.0 ? float3(0, 1, 1) : _Cutoff > 0.001 ? float3(0, 1, 0) : float3(0, 0, 0), 1.0);
                 return fixed4(col, _PSXEmitWrite > 0.5 ? emit : tex.a);
             }

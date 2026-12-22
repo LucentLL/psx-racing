@@ -23,23 +23,26 @@ namespace PSXRacing.EditorTools
     ///     BuildWorldGraniteSkin, the keep-out). Only Lake Lure and the
     ///     Chimney Rock stage (the same world file in its frame) had them.
     ///
-    /// The template gives every stage the rock by one rule, from the stage's
-    /// own 3DEP heights - no hand placement, no new data:
-    ///   * where the near grid is (12 m, 3DEP 1/3 arc-second, ~1 km round
-    ///     the route): a cell is rock where the ground stands at 45 degrees or
-    ///     more and the land within 24 m spans 18 m or more. On Lake Lure this
-    ///     rule against the 1 m lidar's own cliff cells (scratch farmtn
-    ///     demrock.py): precision 0.90, recall 0.99;
-    ///   * past it, over the whole far grid: the far grid's 60 m slope gives
-    ///     the share of rock the near grid shows at that slope (measured over
-    ///     the two grids' overlap on five stages: 5 % at 30-35 degrees, 16 % at
-    ///     35-40, 40 % at 40-45), laid as 12 m cells in clumps.
-    /// Both go into ONE ROCK MASK (12 m texels on the near grid's lattice over
-    /// the far grid). Within the far forest's reach its cells are drawn as the
-    /// skin; PSX/Lit paints the far land from the same mask (_FarRockMask; its
-    /// mips are the share where a cell is under a pixel), so when the skin
-    /// dissolves at the detail's edge (~2 km) the land under it shows the same
-    /// faces: nothing switches, nothing changes pattern as you drive.
+    /// The template gives every stage the rock by one rule, from the real
+    /// heights - no hand placement:
+    ///   * (farhills 12-21) &lt;pre&gt;_rock.bytes, baked by tools/roads/bake_rock.mjs
+    ///     from the finest bare-earth ground the road bakes left on disk (the
+    ///     USGS 9 m ground near every road and over much of the rest, 30 m
+    ///     elsewhere), measured against Lake Lure's lidar cliffs (precision
+    ///     0.85, recall 0.98 at 45 degrees): the crags of Grandfather's crest,
+    ///     Rumbling Bald, where they really stand;
+    ///   * without that file, the stage's own grids: the 12 m one's cells at 45
+    ///     degrees and more over 18 m of relief, and past it the share of rock
+    ///     the 60 m slope carries, in clumps (11-17's rule).
+    /// Both are ONE ROCK MASK (12 m texels on the near grid's lattice over the
+    /// far grid: the share of rock and the rock's own normal). Within the far
+    /// forest's reach its cells are the skin and the photoscanned cliffs, which
+    /// stand to the horizon (PSX/Lit _FarRock 2: they no longer dissolve at the
+    /// detail's edge, so nothing hands over); past it PSX/Lit paints the far
+    /// land from the same mask (_FarRockMask; its mips are the share where a
+    /// cell is under a pixel). THE TREELINE KNOWS IT: no crown of FarCrowns'
+    /// shells stands on the mask's rock (since PC130 they stood on Bat Cave's
+    /// granite too), no far tree on its cells.
     /// A stage whose world file carries the lidar's cliff cells (Lake Lure,
     /// Chimney Rock) keeps those as its rock near the road (its own skin and
     /// keep-out): they are the better data, and the hill the owner liked is
@@ -77,8 +80,11 @@ namespace PSXRacing.EditorTools
         /// <summary>Rock cells (12 m keys, grown one cell): no tree or plant.</summary>
         static HashSet<long> farRockKeep;
         static bool FarRockKeepAt(float x, float z) =>
-            farRockKeep != null && farRockKeep.Contains(CliffKey(Mathf.FloorToInt(x / CliffCell), Mathf.FloorToInt(z / CliffCell)))
+            farRockKeep != null && farRockKeep.Contains(CliffKey(Mathf.FloorToInt(x / FarRockKeepCell), Mathf.FloorToInt(z / FarRockKeepCell)))
             && RouteDistanceCoarse(x, z) >= ForestBand;   // never in the roadside band (see FarRockBandM)
+        /// <summary>The keep-out's grid (m): a rock cell and 4 m round it, not a
+        /// whole cell more - an outcrop's trees stand close round it.</summary>
+        const float FarRockKeepCell = 4f;
         /// <summary>THE ROADSIDE BAND IS LEFT AS IT IS: no rock cell nearer the
         /// route than the roadside forest's band and two cells. A clearing in the
         /// band moves its fill trees (and the title postcard's foreground at Linn
@@ -128,7 +134,46 @@ namespace PSXRacing.EditorTools
         /// from it (_FarRockMask) - so a face the skin draws near is the face the
         /// land draws far, cell for cell, and nothing changes as the skin
         /// dissolves at the detail's edge.</summary>
-        class FarRockMaskData { public byte[] v; public float ox, oz, cell; public int cols, rows; }
+        class FarRockMaskData
+        {
+            public byte[] v;              // the share of rock
+            public byte[] nx, nz;         // the rock's own normal, x and z (127.5 = 0)
+            public float ox, oz, cell; public int cols, rows;
+            public bool baked;            // from <pre>_rock.bytes
+            public Vector3 Normal(int i)
+            {
+                float x = (nx[i] - 127.5f) / 127.5f, z = (nz[i] - 127.5f) / 127.5f;
+                return new Vector3(x, Mathf.Sqrt(Mathf.Max(0.04f, 1f - x * x - z * z)), z);
+            }
+            public void SetNormal(int i, float gx, float gz)   // from a slope (dh/dx, dh/dz)
+            {
+                float l = Mathf.Sqrt(1f + gx * gx + gz * gz);
+                nx[i] = (byte)Mathf.Clamp(Mathf.RoundToInt(127.5f - 127.5f * gx / l), 0, 255); nz[i] = (byte)Mathf.Clamp(Mathf.RoundToInt(127.5f - 127.5f * gz / l), 0, 255);
+            }
+        }
+
+        /// <summary>The baked rock (tools/roads/bake_rock.mjs), or null: no file,
+        /// or one of another lattice (the stage's grids were baked anew since).</summary>
+        static byte[] ReadFarRockFile(FarRockMaskData M)
+        {
+            string p = ProjectRootPath(StageArtDir + "/" + StagePrefix + "_rock.bytes");
+            if (Environment.GetEnvironmentVariable("PSX_FARMTN_BAKED") == "0" || !System.IO.File.Exists(p)) return null;
+            var t = new Texture2D(2, 2, TextureFormat.RGB24, false, true);
+            try
+            {
+                if (!t.LoadImage(System.IO.File.ReadAllBytes(p))) { Log("WARN: far mountain template: " + p + " does not read - the grids' own rule."); return null; }
+                if (t.width != M.cols || t.height != M.rows)
+                {
+                    Log($"WARN: far mountain template: {p} is {t.width} x {t.height}, the stage's lattice {M.cols} x {M.rows} - bake it again (tools/roads/bake_rock.mjs); the grids' own rule.");
+                    return null;
+                }
+                var px = t.GetPixels32();   // row 0 the south edge, as the grids
+                var rgb = new byte[px.Length * 3];
+                for (int i = 0; i < px.Length; i++) { rgb[i * 3] = px[i].r; rgb[i * 3 + 1] = px[i].g; rgb[i * 3 + 2] = px[i].b; }
+                return rgb;
+            }
+            finally { UnityEngine.Object.DestroyImmediate(t); }
+        }
         /// <summary>The planned cells' slopes (tangent), in the cells' order.</summary>
         static List<float> planSteep;
         /// <summary>The template's cliff pieces' triangle budget on the PC pass
@@ -157,7 +202,12 @@ namespace PSXRacing.EditorTools
             var M = new FarRockMaskData { cell = c, ox = nm.originX - kx * c, oz = nm.originZ - kz * c };
             M.cols = Mathf.FloorToInt((fm.originX + (fm.cols - 1) * fm.cell - M.ox) / c) + 1;
             M.rows = Mathf.FloorToInt((fm.originZ + (fm.rows - 1) * fm.cell - M.oz) / c) + 1;
-            M.v = new byte[M.cols * M.rows];
+            M.v = new byte[M.cols * M.rows]; M.nx = new byte[M.v.Length]; M.nz = new byte[M.v.Length];
+            for (int k = 0; k < M.v.Length; k++) { M.nx[k] = 127; M.nz[k] = 127; }
+            var baked = ReadFarRockFile(M);
+            M.baked = baked != null;
+            if (baked != null)
+                for (int k = 0; k < M.v.Length; k++) { M.v[k] = baked[k * 3]; M.nx[k] = baked[k * 3 + 1]; M.nz[k] = baked[k * 3 + 2]; }
             var dir = new Dictionary<int, Vector2>();   // a rock texel's downhill
             var tanAt = new Dictionary<int, float>();   // and its slope's tangent
             bool InNear(int i, int j)
@@ -179,7 +229,8 @@ namespace PSXRacing.EditorTools
                     fdir[r * fm.cols + q] = g > 1e-4f ? new Vector2(-dx / g, -dz / g) : Vector2.up;
                     ftan[r * fm.cols + q] = g;
                 }
-            if (lidar)
+            if (M.baked) { }   // (the file holds it all: a lidar stage's own cells near its road too)
+            else if (lidar)
             {
                 // the lidar's cells, each on its nearest texel
                 var C = world.cliffs;
@@ -215,11 +266,12 @@ namespace PSXRacing.EditorTools
                         float g = Mathf.Sqrt(dx * dx + dz * dz);
                         dir[idx] = new Vector2(-dx / g, -dz / g);
                         tanAt[idx] = g;
+                        M.SetNormal(idx, dx, dz);
                     }
             }
             // the far grid's share, laid in clumps: past the near grid (past the
             // lidar's reach on a lidar stage)
-            for (int j = 0; j < M.rows; j++)
+            for (int j = 0; j < M.rows && !M.baked; j++)
                 for (int i = 0; i < M.cols; i++)
                 {
                     if (!lidar && InNear(i, j)) continue;
@@ -231,8 +283,10 @@ namespace PSXRacing.EditorTools
                     if (lidar && RouteDistanceCoarse(x, z) < LidarReachM) continue;
                     int idx = j * M.cols + i;
                     M.v[idx] = 255;
-                    dir[idx] = fdir[fr * fm.cols + fq];
-                    tanAt[idx] = ftan[fr * fm.cols + fq];
+                    var fd = fdir[fr * fm.cols + fq]; float ft = ftan[fr * fm.cols + fq];
+                    dir[idx] = fd;
+                    tanAt[idx] = ft;
+                    M.SetNormal(idx, -fd.x * ft, -fd.y * ft);
                 }
             // within the far forest's reach: nothing by the road or on the world's
             // keep-out (in the mask too: the land is never painted where the skin
@@ -254,6 +308,14 @@ namespace PSXRacing.EditorTools
                 if (dRoute < FarRockBandM) { M.v[idx] = 0; continue; }
                 if (dRoute > reach) continue;
                 if (!Clear(x, z)) { M.v[idx] = 0; continue; }
+                if (M.v[idx] < 128) continue;   // (the baked file's soft edge: painted, not laid)
+                if (M.baked)
+                {
+                    var bn = M.Normal(idx);
+                    float bh = Mathf.Sqrt(bn.x * bn.x + bn.z * bn.z);
+                    dir[idx] = bh > 1e-3f ? new Vector2(bn.x / bh, bn.z / bh) : Vector2.up;
+                    tanAt[idx] = bh / bn.y;
+                }
                 var dd = dir.TryGetValue(idx, out var d0) ? d0 : Vector2.up;
                 cells.Add(new Vector4(x, z, dd.x, dd.y));
                 planSteep.Add(tanAt.TryGetValue(idx, out var t0) ? t0 : 1f);
@@ -264,15 +326,16 @@ namespace PSXRacing.EditorTools
             return cells;
         }
 
-        /// <summary>The mask as a texture (one channel, linear, mips: far away a
-        /// texel's mean is the share of rock) and its world-to-uv transform.
-        /// Under Generated, out of the Art folder's 256 px importer sweep.</summary>
+        /// <summary>The mask as a texture (r the share of rock, g b its normal;
+        /// linear, mips: far away a texel's mean is the share) and its
+        /// world-to-uv transform. BC7: about 4 MB a stage. Under Generated, out
+        /// of the Art folder's 256 px importer sweep.</summary>
         static Texture2D WriteFarRockMask(FarRockMaskData M, out Vector4 st)
         {
             string path = GenDir + "/" + MeshPrefix + "FarRockMask.png";
             var tex = new Texture2D(M.cols, M.rows, TextureFormat.RGBA32, false);
             var px = new Color32[M.cols * M.rows];
-            for (int k = 0; k < px.Length; k++) { byte v = M.v[k]; px[k] = new Color32(v, v, v, 255); }
+            for (int k = 0; k < px.Length; k++) px[k] = new Color32(M.v[k], M.nx[k], M.nz[k], 255);
             tex.SetPixels32(px); tex.Apply();
             System.IO.File.WriteAllBytes(ProjectRootPath(path), tex.EncodeToPNG());
             UnityEngine.Object.DestroyImmediate(tex);
@@ -280,14 +343,11 @@ namespace PSXRacing.EditorTools
             var imp = AssetImporter.GetAtPath(path) as TextureImporter;
             if (imp != null)
             {
-                imp.textureType = TextureImporterType.SingleChannel;
-                var ts = new TextureImporterSettings();
-                imp.ReadTextureSettings(ts);
-                ts.singleChannelComponent = TextureImporterSingleChannelComponent.Red;
-                imp.SetTextureSettings(ts);
+                imp.textureType = TextureImporterType.Default;
                 imp.sRGBTexture = false; imp.mipmapEnabled = true; imp.filterMode = FilterMode.Trilinear; imp.anisoLevel = 4;
                 imp.wrapMode = TextureWrapMode.Clamp; imp.maxTextureSize = 4096; imp.npotScale = TextureImporterNPOTScale.None;
-                imp.textureCompression = TextureImporterCompression.Uncompressed;
+                imp.alphaSource = TextureImporterAlphaSource.None;
+                imp.textureCompression = TextureImporterCompression.CompressedHQ;
                 imp.SaveAndReimport();
             }
             // texel i's centre is the lattice node ox + i * cell
@@ -304,7 +364,7 @@ namespace PSXRacing.EditorTools
             var seen = new HashSet<Material>();
             foreach (var m in mats)
             {
-                if (m == null || !seen.Add(m) || !m.HasProperty("_FarRockMask") || m.GetFloat("_FarRock") < 0.5f) continue;
+                if (m == null || !seen.Add(m) || !m.HasProperty("_FarRockMask") || m.GetFloat("_FarRock") < 0.5f || m.GetFloat("_FarRock") > 1.5f) continue;
                 m.SetTexture("_FarRockMask", mask);
                 m.SetVector("_FarRockMaskST", mask != null ? st : Vector4.zero);
                 EditorUtility.SetDirty(m);
@@ -320,6 +380,7 @@ namespace PSXRacing.EditorTools
                 if (e == null) continue;
                 if (e.baseMat != null) yield return e.baseMat;
                 if (e.variants != null) foreach (var m in e.variants) if (m != null) yield return m;
+                if (e.oldVariants != null) foreach (var m in e.oldVariants) if (m != null) yield return m;   // (the winter the LAB row "snowfloor" keeps)
             }
         }
 
@@ -339,7 +400,7 @@ namespace PSXRacing.EditorTools
             var maskTex = WriteFarRockMask(mask, out var maskST);
             int dressed = SetFarRockMask(SeasonMaterials(), maskTex, maskST);
             int rockTexels = 0; foreach (var v in mask.v) if (v != 0) rockTexels++;
-            Log($"Far mountain template: rock mask {mask.cols} x {mask.rows} texels of {mask.cell:0} m, {rockTexels} rock ({rockTexels * mask.cell * mask.cell / 1e6f:0.00} km2), on {dressed} far-land material dresses.");
+            Log($"Far mountain template: rock mask {mask.cols} x {mask.rows} texels of {mask.cell:0} m ({(mask.baked ? StagePrefix + "_rock.bytes" : "the grids' own rule")}), {rockTexels} with rock, on {dressed} far-land material dresses.");
             // the root and its switch on every stage the template is built on, rock or
             // not: the switch is also the far land's (PSX/Lit _PSXFarMtnOff)
             var root = new GameObject("FarMtn");
@@ -353,18 +414,29 @@ namespace PSXRacing.EditorTools
             farRockKeep = new HashSet<long>();
             foreach (var cl in cells)
             {
-                int cx = Mathf.FloorToInt(cl.x / CliffCell), cz = Mathf.FloorToInt(cl.y / CliffCell);
-                for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) farRockKeep.Add(CliffKey(cx + dx, cz + dz));
+                const float grow = CliffCell * 0.5f + FarRockKeepCell;
+                int x0 = Mathf.FloorToInt((cl.x - grow) / FarRockKeepCell), x1 = Mathf.FloorToInt((cl.x + grow) / FarRockKeepCell);
+                int z0 = Mathf.FloorToInt((cl.y - grow) / FarRockKeepCell), z1 = Mathf.FloorToInt((cl.y + grow) / FarRockKeepCell);
+                for (int kz = z0; kz <= z1; kz++) for (int kx = x0; kx <= x1; kx++) farRockKeep.Add(CliffKey(kx, kz));
             }
             Physics.SyncTransforms();
             var rmat = FarRockMat();
-            int chunks = BuildRockSkin(rock.transform, rmat, cells, "StageFarRock_", "FarRock_");
+            // the skin faces as the rock does (the mask's 12 m normal), not as the 60 m land it lies on
+            Vector3 NormalAt(float x, float z)
+            {
+                int i = Mathf.Clamp(Mathf.RoundToInt((x - mask.ox) / mask.cell), 0, mask.cols - 1), j = Mathf.Clamp(Mathf.RoundToInt((z - mask.oz) / mask.cell), 0, mask.rows - 1);
+                Vector3 s = Vector3.zero;
+                for (int b = -1; b <= 1; b++) for (int a = -1; a <= 1; a++)
+                    { int k = Mathf.Clamp(j + b, 0, mask.rows - 1) * mask.cols + Mathf.Clamp(i + a, 0, mask.cols - 1); if (mask.v[k] > 0) s += mask.Normal(k) * (a == 0 && b == 0 ? 4f : 1f); }
+                return s.sqrMagnitude > 1e-4f ? s.normalized : Vector3.up;
+            }
+            int chunks = BuildRockSkin(rock.transform, rmat, cells, "StageFarRock_", "FarRock_", NormalAt);
             // and the photoscanned cliffs on them, as Lake Lure's granite has (the faces' relief and shade)
             int pieces = 0;
             if (System.Environment.GetEnvironmentVariable("PSX_FARMTN_PIECES") != "0" &&
                 AssetDatabase.LoadAssetAtPath<GameObject>(MeadowCliffDir + "/" + CliffNames[0] + ".FBX") != null)
                 pieces = PlaceRockPieces(rock.transform, rmat, LoadGraniteVars(rmat), cells, planSteep, FarRockPieceBudget,
-                                         "StageFarRockPiece_", "FarRockPiece_", "Far mountain template, cliff pieces");
+                                         "StageFarRockPiece_", "FarRockPiece_", "Far mountain template, cliff pieces", true);
             Log($"Far mountain template: {cells.Count} rock cells of 12 m ({nearCells} from the near grid's rule, {farCells} from the far grid's share), " +
                 $"{cells.Count * CliffCell * CliffCell / 1e6f:0.000} km2, " +
                 $"{chunks} chunks, {pieces} cliff pieces; left out: {skipRoad} by the road, {skipKeep} on the world's keep-out; keep-out {farRockKeep.Count} cells.");
@@ -377,8 +449,10 @@ namespace PSXRacing.EditorTools
         /// Lake Lure's granite skin (BuildWorldGraniteSkin), shared. Cells are
         /// (x, z, downhill x, downhill z). Returns the chunks made.
         /// </summary>
-        static int BuildRockSkin(Transform parent, Material mat, List<Vector4> cells, string meshPrefix, string goPrefix)
+        static int BuildRockSkin(Transform parent, Material mat, List<Vector4> cells, string meshPrefix, string goPrefix,
+                                 Func<float, float, Vector3> normalAt = null)
         {
+            LaidRock(mat);
             var bufs = new Dictionary<long, (List<Vector3> v, List<Vector2> uv, List<int> t)>();
             const float H = CliffCell * 0.5f, Tex = 9f;
             foreach (var cl in cells)
@@ -411,6 +485,12 @@ namespace PSXRacing.EditorTools
                 var m = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
                 m.SetVertices(kv.Value.v); m.SetUVs(0, kv.Value.uv); m.SetTriangles(kv.Value.t, 0);
                 m.RecalculateNormals(); m.RecalculateBounds();
+                if (normalAt != null)
+                {
+                    var ns = new List<Vector3>(kv.Value.v.Count);
+                    foreach (var p in kv.Value.v) ns.Add(normalAt(p.x, p.z));
+                    m.SetNormals(ns);
+                }
                 SaveMesh(m, meshPrefix + n);
                 var go = new GameObject(goPrefix + n);
                 go.transform.SetParent(parent, false);
@@ -423,21 +503,34 @@ namespace PSXRacing.EditorTools
             return n;
         }
 
-        /// <summary>The far land's own rock (PSX/Lit _FarRock), set by
-        /// HorizonDress on every far-land dress: the stage's rock colour and the
-        /// 60 m share past the mask; BuildFarMtn hands it the mask itself
-        /// (SetFarRockMask) once the cells are planned.</summary>
+        /// <summary>The far land's own rock (PSX/Lit _FarRock 1), set by
+        /// HorizonDress on every far-land dress: the stage's rock colour;
+        /// BuildFarMtn hands it the mask itself (SetFarRockMask) once the cells
+        /// are planned. With the switch off nothing is written on a material
+        /// that never had it.</summary>
         static void SetFarRock(Material m)
         {
             if (m == null || !m.HasProperty("_FarRock")) return;
-            if (!FarMtnBuild) { m.SetFloat("_FarRock", 0f); return; }
+            if (!FarMtnBuild) { if (m.GetFloat("_FarRock") != 0f) { m.SetFloat("_FarRock", 0f); m.SetTexture("_FarRockMask", null); m.SetVector("_FarRockMaskST", Vector4.zero); } return; }
             // the photoscan's own mean, linear, under the stage's tint
             var tint = FarRockTint;
             var mean = FarRockAlbedoMean;
             m.SetColor("_FarRockCol", new Color(mean.r * tint.r, mean.g * tint.g, mean.b * tint.b, 1f));
-            m.SetVector("_FarRockShare", new Vector4(Mathf.Cos(FarRockShareLo * Mathf.Deg2Rad), Mathf.Cos(FarRockShareHi * Mathf.Deg2Rad), FarRockShareMax, FarRockClumpM));
             m.SetVector("_FarRockMaskST", Vector4.zero);
             m.SetFloat("_FarRock", 1f);
+        }
+
+        /// <summary>THE ROCK LAID ON THE LAND (the skin's and the cliff pieces'
+        /// material, Lake Lure's granite too): it stands to the horizon as the
+        /// land does (PSX/Lit _FarRock 2: no dissolve at the detail's edge, so
+        /// the hill the owner likes no longer turns to paint 2.2 km out), and in
+        /// the snow dress its ledges carry snow as every rock does.</summary>
+        static void LaidRock(Material m)
+        {
+            if (m == null || !m.HasProperty("_FarRock")) return;
+            float want = FarMtnBuild ? 2f : 0f;
+            if (m.GetFloat("_FarRock") != want) { m.SetFloat("_FarRock", want); EditorUtility.SetDirty(m); }
+            if (FarMtnBuild && m.HasProperty("_LeafSnow") && m.GetVector("_LeafSnow").x == 0f) { m.SetVector("_LeafSnow", new Vector4(-0.9f, 0.45f, 0.85f, 0.8f)); EditorUtility.SetDirty(m); }
         }
 
         /// <summary>A stage's builder state without building it: the waypoints,

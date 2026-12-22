@@ -220,12 +220,15 @@ namespace PSXRacing.EditorTools
             RouteDistanceCoarse(x, z) < NearCoverage ? StageLatticeY(x, z) : StageDemY(x, z);
 
         // ------------------------------------------------------------ keep-out
-        internal static bool StageKeepOut(float x, float z)
+        internal static bool StageKeepOut(float x, float z) => StageKeepOut(x, z, true);
+        /// <summary>(farhills) farRock false: without the far mountain template's cells - the far forest asks for those by
+        /// themselves, after its dice, so every tree it plants elsewhere is the one it always planted.</summary>
+        internal static bool StageKeepOut(float x, float z, bool farRock)
         {
             if (SideRoadKeepOut(x, z)) return true;   // a road that meets the route (PSXRacingBuilder.StageSideRoads)
             if (LandmarkKeepOut(x, z)) return true;   // a Linn Cove block (PSXRacingBuilder.LandmarkRocks)
             if (T3KeepOut(x, z)) return true;         // (tunnel2) a portal's stone, its hill's rock ledges and boulders
-            if (farRockKeep != null && FarRockKeepAt(x, z)) return true;   // the far mountain template's rock (PSXRacingBuilder.FarMtn)
+            if (farRock && farRockKeep != null && FarRockKeepAt(x, z)) return true;   // the far mountain template's rock (PSXRacingBuilder.FarMtn)
             if (worldKeep == null) return false;
             if (worldCliffKeep != null && CliffKeepAt(x, z)) return true;
             int c = (int)((x - worldKeepX0) / WorldKeepCell), r = (int)((z - worldKeepZ0) / WorldKeepCell);

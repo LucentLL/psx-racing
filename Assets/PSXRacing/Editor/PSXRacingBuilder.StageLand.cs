@@ -1026,7 +1026,7 @@ namespace PSXRacing.EditorTools
         /// pieces placed.
         /// </summary>
         static int PlaceRockPieces(Transform parent, Material mat, List<GraniteVar> vars, List<Vector4> cellsIn, List<float> steepIn,
-                                   long budget, string meshPrefix, string goPrefix, string what)
+                                   long budget, string meshPrefix, string goPrefix, string what, bool bySteepness = false)
         {
             if (vars.Count == 0 || cellsIn.Count == 0) return 0;
             // 24 m clusters of the 12 m cells
@@ -1054,7 +1054,9 @@ namespace PSXRacing.EditorTools
                 var gv = vars[h % vars.Count];
                 // about 30 m of rock face per cluster, more where the cluster is full
                 float want = Mathf.Lerp(20f, 32f, Mathf.Clamp01((s.z - 1f) / 3f)) * (0.85f + 0.3f * ((h / 7) % 100) / 100f);
-                float scale = Mathf.Clamp(want / gv.length, 0.8f, 4.5f);
+                // (the template: an outcrop on a 40 degree slope is a ledge, not a 30 m wall)
+                if (bySteepness) want *= Mathf.Clamp(s.w / s.z / 1.25f, 0.5f, 1f);
+                float scale = Mathf.Clamp(want / gv.length, bySteepness ? 0.5f : 0.8f, 4.5f);
                 if (gv.height * scale > 34f) scale = 34f / gv.height;
                 float reach = gv.length * scale * 0.6f;
                 // never by the road: its own cuts are the stage builder's
