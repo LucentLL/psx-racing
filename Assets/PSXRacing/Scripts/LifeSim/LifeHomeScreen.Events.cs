@@ -129,45 +129,6 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
-        /// <summary>The club list's EVENT STANDINGS: every club by event points.</summary>
-        void ClubStandingsBlock(ref float y)
-        {
-            if (!Events.On) return;
-            MenuKit.Label(body, "EVENT STANDINGS  ·  CLUB POINTS", MenuKit.Tiny, new Vector2(0.5f, 1f),
-                new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Accent, ColW, height: 26f, bold: true);
-            y -= 28f;
-            var st = Events.Standings(S);
-            float colW = (ColW - 20f) * 0.5f;
-            int rows = (st.Count + 1) / 2;
-            for (int i = 0; i < st.Count; i++)
-            {
-                var c = st[i].Key;
-                bool member = Clubs.IsMember(S, c);
-                string text = "#" + (i + 1) + "  " + c.name + "  " + st[i].Value + " PTS" +
-                              (member ? "  ·  YOURS " + Events.MyPointsOf(S, c.id) : "");
-                float x = ColL + (i % 2) * (colW + 20f);
-                MenuKit.FitOneLine(MenuKit.Label(body, text, MenuKit.Tiny, new Vector2(0.5f, 1f),
-                    new Vector2(x, y - (i / 2) * 26f), TextAnchor.MiddleLeft, member ? MenuKit.Good : Color.white,
-                    colW, height: 24f), colW);
-            }
-            y -= rows * 26f + 8f;
-        }
-
-        /// <summary>One club's event line for its page, or null when events are off.</summary>
-        string ClubEventLine(ClubDef c)
-        {
-            if (!Events.On || c == null) return null;
-            int rank = Events.StandingRank(S, c);
-            string line = "EVENT POINTS " + Events.PointsOf(S, c.id) + " (#" + rank + " OF " + Clubs.All.Length + ")";
-            if (Clubs.IsMember(S, c))
-            {
-                int mine = Events.MyPointsOf(S, c.id);
-                int next = (mine / Events.PointsPerPlace + 1) * Events.PointsPerPlace;
-                line += "  ·  YOURS " + mine + "  ·  NEXT PLACE UP AT " + next;
-            }
-            return line;
-        }
-
         /// <summary>The club race's page, when an event race is due in the same
         /// block: run the event instead (the club race is then a miss).</summary>
         void EventInsteadButton(ref float y, float vw)

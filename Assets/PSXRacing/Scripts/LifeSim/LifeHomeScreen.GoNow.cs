@@ -158,7 +158,7 @@ namespace PSXRacing.LifeSim
                 goLabel = "GO TO THE RACE", goUnder = "STRAIGHT TO THE START LINE",
                 go = () => StartClubRace(c),
                 driveLabel = "DRIVE THERE",
-                drive = () => { evOverClubOrd = -1; StartTown(); },
+                drive = () => { evOverClubOrd = -1; clubRacePick = c.id; StartTown(); },
             };
         }
 
