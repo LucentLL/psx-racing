@@ -572,7 +572,13 @@ namespace PSXRacing.EditorTools
             if (UnityEngine.Object.FindAnyObjectByType<FarMtnSwitch>(FindObjectsInactive.Include) != null) return def.id + ": already has the template's root";
             var mats = new HashSet<Material>();
             void Take(Material m) { if (m != null && m.HasProperty("_FarRock") && m.GetFloat("_Horizon") > 0.5f && m.GetFloat("_HorizonCrowns") > 0.5f && m.GetFloat("_HorizonFringe") < 0.5f) mats.Add(m); }
-            foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include)) foreach (var m in r.sharedMaterials) Take(m);
+            var laid = new HashSet<Material>();      // the lidar granite's own material: it stands to the horizon too (LaidRock, as BuildRockSkin gives it)
+            foreach (var r in UnityEngine.Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include))
+                foreach (var m in r.sharedMaterials)
+                {
+                    Take(m);
+                    if (m != null && r.name.StartsWith("Granite") && m.HasProperty("_FarRock") && laid.Add(m)) LaidRock(m);
+                }
             foreach (var sd in UnityEngine.Object.FindObjectsByType<SeasonDress>(FindObjectsInactive.Include))
                 if (sd.entries != null) foreach (var e in sd.entries) if (e != null) { Take(e.baseMat); if (e.variants != null) foreach (var m in e.variants) Take(m); }
             foreach (var m in mats) SetFarRock(m);
@@ -588,7 +594,7 @@ namespace PSXRacing.EditorTools
             UnityEditor.SceneManagement.EditorSceneManager.MarkSceneDirty(scene);
             AssetDatabase.SaveAssets();
             bool ok = UnityEditor.SceneManagement.EditorSceneManager.SaveScene(scene);
-            return $"{def.id}: rock mask {mask.cols}x{mask.rows} ({rockTexels} rock texels), far land's rock on {dressed} of {mats.Count} material dresses, " +
+            return $"{def.id}: rock mask {mask.cols}x{mask.rows} ({rockTexels} rock texels), far land's rock on {dressed} of {mats.Count} material dresses, the granite laid to the horizon on {laid.Count} materials{(laid.Count == 0 ? " (WARN: none found)" : "")}, " +
                    $"the switch's root under {(parent != null ? parent.name : "the scene")}, saved {ok}";
         }
 
