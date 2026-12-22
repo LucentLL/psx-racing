@@ -305,7 +305,7 @@ namespace PSXRacing.EditorTools
 
         static int AddOwnerConifer(string form, Material bark, Material leaf, Material snow, List<MeshForest.Variant> list, List<MeshForest.Variant> added, List<string> names)
         {
-            if (list.Count >= 128) { Log("WARN: conifers: no room for " + form + " (128 species)"); return -1; }
+            if (list.Count >= MeshForest.MaxKinds) { Log("WARN: conifers: no room for " + form + " (" + MeshForest.MaxKinds + " species)"); return -1; }
             var v = LoadOwnerTree(ConiferDir, form, bark, leaf);
             if (v == null) return -1;
             v.leafDress = new[] { leaf, leaf, leaf, leaf, snow };

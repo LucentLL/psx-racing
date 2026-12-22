@@ -271,6 +271,11 @@ namespace PSXRacing.EditorTools
         public const string RoadBasePrefix = "city_road_base_";
         const string RoadArtDir = "Assets/PSXRacing/Art/City";
 
+        /// <summary>(eyes 12-21) Lake Lure's town streets' asphalt (PSXRacingBuilder.LurePaleRoad of the junction slab), and what the pale
+        /// road's bare texels are times the old asphalt base's mean, linear (measured: 0.160 0.164 0.171 over 0.0555 0.0507 0.0507).</summary>
+        const string LureTownAsphalt = "city_road_lurepale_junction_asphalt_old";
+        static readonly Vector3 LurePaleTint = new Vector3(2.89f, 3.23f, 3.37f);
+
         /// <summary>Every Charlotte carriageway texture whose surface has a base
         /// set: its paint mask written beside the sets (PSXRacingBuilder.RoadPaintMask)
         /// and its row in the table; the junction slabs on the base too (no mask,
@@ -279,10 +284,43 @@ namespace PSXRacing.EditorTools
         {
             var roads = new List<TextureHDMap.Road>();
             if (bases.Count == 0) return roads;
-            int masks = 0, unknown = 0;
+            int masks = 0, unknown = 0, tracks = 0;
+            // (eyes 12-21) a paint mask, written beside the sets and imported as one
+            string MaskAsset(string of, Texture2D mask)
+            {
+                string key = of + TextureHD.PaintSuffix, to = TextureHD.EditorSrcRoot + key + ".png";
+                byte[] png8 = mask.EncodeToPNG();
+                Object.DestroyImmediate(mask);
+                if (!File.Exists(to) || !SameBytes(File.ReadAllBytes(to), png8)) File.WriteAllBytes(to, png8);
+                AssetDatabase.ImportAsset(to, ImportAssetOptions.ForceSynchronousImport);
+                MaskImport(to);
+                return key;
+            }
             foreach (var png in Directory.GetFiles(RoadArtDir, "city_road_*.png"))
             {
                 string name = Path.GetFileNameWithoutExtension(png);
+                // (eyes 12-21, TextureHD.TrackRoads) the roads outside the city: the same base, a mask of their own paint
+                bool lureTown = name == LureTownAsphalt;
+                if (lureTown || PSXRacingBuilder.TrackTexOf(name, out _, out _, out _))
+                {
+                    float tw = 0f; var ts = City.CityMeshes.Surface.AsphaltOld; bool pale = lureTown;
+                    if (!lureTown) PSXRacingBuilder.TrackTexOf(name, out tw, out ts, out pale);
+                    string tb = RoadBasePrefix + PSXRacingBuilder.RoadSurfaceKey(ts);
+                    var to = AssetDatabase.LoadAssetAtPath<Texture2D>(RoadArtDir + "/" + name + ".png");
+                    if (!bases.Contains(tb) || to == null) continue;
+                    var row = new TextureHDMap.Road { original = to, baseKey = tb, track = true, tint = pale ? LurePaleTint : Vector3.zero };
+                    // (the town streets that meet the pale road: no paint, their UV is world XZ / 6 m)
+                    if (lureTown) row.repeat = new Vector2(6f, 6f) / TextureHDMap.TileM;
+                    else
+                    {
+                        row.paint = MaskAsset(name, PSXRacingBuilder.TrackPaintMask(png, out _));
+                        row.repeat = new Vector2(tw, PSXRacingBuilder.TrackRoadVTile) / TextureHDMap.TileM;
+                        row.widthM = tw;
+                    }
+                    roads.Add(row);
+                    tracks++;
+                    continue;
+                }
                 if (!PSXRacingBuilder.RoadTexOf(name, out int profile, out var surf, out bool junction)) continue;
                 string baseKey = RoadBasePrefix + PSXRacingBuilder.RoadSurfaceKey(surf);
                 if (!bases.Contains(baseKey)) continue;
@@ -309,7 +347,7 @@ namespace PSXRacing.EditorTools
                                                   repeat = new Vector2(w, City.CityMeshes.RoadVTile) / TextureHDMap.TileM,
                                                   widthM = w, gutter = PSXRacingBuilder.RoadProfileCurbed(profile) });
             }
-            log.AppendLine($"  road base: {masks} paint masks, {roads.Count - masks} junction slabs, {unknown} unclassified texels in all");
+            log.AppendLine($"  road base: {masks} paint masks, {roads.Count - masks - tracks} junction slabs, {unknown} unclassified texels in all; {tracks} stage, coast and circuit roads (row trackroadhd)");
             return roads;
         }
 

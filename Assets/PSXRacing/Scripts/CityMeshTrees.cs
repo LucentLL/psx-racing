@@ -269,6 +269,7 @@ namespace PSXRacing.City
             }
             float l0 = kit.lod0To, l1 = kit.lod1To, mr = kit.meshRange, fr = kit.farRange;
             if (LodOverride.x > 0f) { l0 = LodOverride.x; l1 = LodOverride.y; mr = LodOverride.z; }
+            SnowHD.LoadTrees(kit.variants);   // (snow 12-21) the city's mesh trees carry snow in the snow dress
             forest = MeshForest.CreatePool(null, kit.variants, slots, PerSlot, l0, l1, mr, fr, CityTrees.DressNow, kit.cull,
                                            LodFade ? LodFadeShare : -1f);
             slotOf.Clear(); moreSlots.Clear();

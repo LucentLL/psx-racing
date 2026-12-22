@@ -76,6 +76,22 @@ namespace PSXRacing
         public static double TickMsTotal;
         public static int TickCount;
 
+        /// <summary>
+        /// (eyes 12-21, LAB "cloudedge") A CUMULUS WITH A REAL EDGE: the erosion the map is too coarse for, done per screen pixel
+        /// where the sky is drawn (PSXVolClouds.cginc VolFine). Eight 3D fetches on the sky's cloudy pixels, nothing on the clear
+        /// ones, no pass, no memory (the noise is the march's own). OLD until seen in the game. PSX_CLOUDEDGE=1 / 0.
+        /// </summary>
+        public static bool FineEdges { get => fineEdges; set { fineEdges = value; PushFine(); } }
+        static bool fineEdges = System.Environment.GetEnvironmentVariable("PSX_CLOUDEDGE") == "1";
+        static readonly int idFine = Shader.PropertyToID("_PSXVolFine"), idFineTex = Shader.PropertyToID("_PSXVolFineTex"), idDrift = Shader.PropertyToID("_PSXVolDrift");
+        static void PushFine()
+        {
+            bool go = fineEdges && detail != null;
+            if (go) Shader.SetGlobalTexture(idFineTex, detail);
+            // 26 tiles a unit: billows of 0.55, 0.28 and 0.14 degrees; 0.243 and 0.765 are the noise's own 4th and 96th percentiles
+            Shader.SetGlobalVector(idFine, go ? new Vector4(1f, 26f, 0.243f, 0.765f) : Vector4.zero);
+        }
+
         static Material mat;
         static Texture3D shape, detail;
         static Texture2D weather;
@@ -297,6 +313,7 @@ namespace PSXRacing
             Shader.SetGlobalVector(idSlab, slab);
             Shader.SetGlobalVector(idLight, lightDir.normalized);
             Shader.SetGlobalFloat(idOn, 1f);
+            PushFine();
             Active = true;
             reset = true;
             Step(EyeNow(), 0f, true);
@@ -417,6 +434,7 @@ namespace PSXRacing
             // field at xz + wind), so last frame's cloud is a wind step back.
             mat.SetVector(idMove, new Vector4(move.x + dw.x, 0f, move.z + dw.y, reset ? 1f : 0f));
             Shader.SetGlobalVector(idEye, new Vector4(eye.x, eye.y, eye.z, 0f));
+            if (fineEdges) Shader.SetGlobalVector(idDrift, new Vector4(eye.x + wind.x, rise, eye.z + wind.y, 0f));
             Graphics.ExecuteCommandBuffer(aCurrent ? cbIntoB : cbIntoA);
             aCurrent = !aCurrent;
             sinceReset = reset ? 0 : sinceReset + 1;

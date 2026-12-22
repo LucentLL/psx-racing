@@ -133,7 +133,7 @@ namespace PSXRacing
             public RenderTexture rt, screen;
             public Material blitMat;
             public bool blit, halation;
-            RenderTexture was;
+            RenderTexture was, glow;
             bool held;
             public void Hold() { if (cam != null && !held) { was = cam.targetTexture; held = true; } }
             void OnDisable() { if (cam != null && held) cam.targetTexture = was; }
@@ -144,9 +144,11 @@ namespace PSXRacing
                 if (cam.targetTexture != rt) cam.targetTexture = rt;
                 long t0 = PerfClock.Now();
                 cam.Render();
-                if (halation) Halation.BuildNow(rt);
+                // (the glow was built and thrown away: a new texture a frame, and never in the picture)
+                if (glow != null) { glow.Release(); Destroy(glow); glow = null; }
+                if (halation) glow = Halation.BuildNow(rt);
                 Texture last = rt;
-                if (blit && blitMat != null && screen != null) { Graphics.Blit(rt, screen, blitMat); last = screen; }
+                if (blit && blitMat != null && screen != null) { Halation.Apply(blitMat, glow); Graphics.Blit(rt, screen, blitMat); last = screen; }
                 PerfClock.Add(PerfClock.Slot.OffscreenCpu, t0);
                 t0 = PerfClock.Now();
                 var req = AsyncGPUReadback.Request(last, 0, 0, 1, 0, 1, 0, 1, TextureFormat.RGBA32, null);
@@ -154,11 +156,13 @@ namespace PSXRacing
                 PerfClock.Add(PerfClock.Slot.OffscreenGpu, t0);
             }
 
+            /// <summary>The view as a picture: with add:blit on, as the player's screen shows it (the display's film
+            /// grade, FXAA and, with add:halation, the glow round lights), else the bare render.</summary>
             public byte[] Snap(int maxW, bool png = false)
             {
                 int w = Mathf.Min(maxW, rt.width), h = Mathf.Max(16, Mathf.RoundToInt(rt.height * (w / (float)rt.width)));
                 var small = RenderTexture.GetTemporary(w, h, 0, rt.format);
-                Graphics.Blit(rt, small);
+                Graphics.Blit(blit && blitMat != null && screen != null ? screen : rt, small);
                 var prev = RenderTexture.active;
                 RenderTexture.active = small;
                 var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
@@ -514,6 +518,14 @@ namespace PSXRacing
             return b;
         }
 
+        /// <summary>A renderer's name without its number (the census' parts).</summary>
+        static string PartName(string n)
+        {
+            int e = n.Length;
+            while (e > 1 && (char.IsDigit(n[e - 1]) || n[e - 1] == '_' || n[e - 1] == ' ' || n[e - 1] == '-' || n[e - 1] == ')' || n[e - 1] == '(')) e--;
+            return n.Substring(0, e);
+        }
+
         /// <summary>
         /// THE CENSUS (&amp;census=1): what stands inside a view, counted from the
         /// scene itself - every enabled MeshRenderer and SkinnedMeshRenderer
@@ -538,9 +550,10 @@ namespace PSXRacing
                 return (int)n;
             }
             var rends = new List<(Renderer r, int tris, int mats)>();
-            foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            // (perf-1221: the DontSave objects too - the far city's whole 360-degree meshes stood in no census)
+            foreach (var r in Resources.FindObjectsOfTypeAll<Renderer>())
             {
-                if (r == null || !r.enabled || r.forceRenderingOff || !r.gameObject.activeInHierarchy) continue;
+                if (r == null || !r.gameObject.scene.IsValid() || !r.enabled || r.forceRenderingOff || !r.gameObject.activeInHierarchy) continue;
                 Mesh m = null;
                 if (r is MeshRenderer) { var mf = r.GetComponent<MeshFilter>(); m = mf != null ? mf.sharedMesh : null; }
                 else if (r is SkinnedMeshRenderer smr) m = smr.sharedMesh;
@@ -561,6 +574,10 @@ namespace PSXRacing
                 var byLayer = new long[32]; var byLayerN = new int[32]; var byLayerMats = new int[32];
                 var byRoot = new Dictionary<string, long>();
                 var top = new List<(long tris, string name, float dist, int layer)>();
+                // (perf-1221) by the part's own name: how many, how many draws, and how large on a 2,054-line screen -
+                // what a draw distance for small parts could save, and where it would show
+                var byPart = new Dictionary<string, float[]>();
+                float pxPerRad = 2054f / (2f * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad));
                 var planes = new Plane[6];
                 long all = 0; int allN = 0, allMats = 0;
                 foreach (var vp in vps)
@@ -579,6 +596,13 @@ namespace PSXRacing
                         string root = Root(e.r.transform);
                         byRoot.TryGetValue(root, out long was); byRoot[root] = was + e.tris;
                         top.Add((e.tris, e.r.name + " <" + root + ">", dist, layer));
+                        string part = PartName(e.r.name);
+                        if (!byPart.TryGetValue(part, out var pt)) byPart[part] = pt = new float[9];
+                        float px = dist < 1f ? 1e6f : 2f * b.extents.magnitude / dist * pxPerRad;
+                        pt[0]++; pt[1] += e.mats; pt[2] += e.tris;
+                        if (dist > 200f) { pt[3]++; pt[4] += e.mats; }
+                        if (dist > 500f) { pt[5]++; pt[6] += e.mats; }
+                        if (px < 16f) { pt[7]++; pt[8] += e.mats; }
                     }
                 }
                 sb.AppendLine($"{title}: {all / (float)views / 1e6f:0.00} M triangles, {allN / (float)views:0} renderers, {allMats / (float)views:0} material slots a view ({views} view(s))");
@@ -587,6 +611,14 @@ namespace PSXRacing
                 var roots = new List<KeyValuePair<string, long>>(byRoot);
                 roots.Sort((a, b) => b.Value.CompareTo(a.Value));
                 for (int i = 0; i < roots.Count && i < 14; i++) sb.AppendLine($"   under {roots[i].Key,-44} {roots[i].Value / (float)views / 1e6f,6:0.000} M tris a view");
+                var parts = new List<KeyValuePair<string, float[]>>(byPart);
+                parts.Sort((a, b) => b.Value[1].CompareTo(a.Value[1]));
+                sb.AppendLine("   by part name (all views): renderers / draws / k tris | past 200 m: renderers / draws | past 500 m | smaller than 16 px of 2054 lines");
+                for (int i = 0; i < parts.Count && i < 30; i++)
+                {
+                    var v = parts[i].Value;
+                    sb.AppendLine($"   part {parts[i].Key,-26} {v[0],5:0} /{v[1],5:0} /{v[2] / 1000f,7:0} | {v[3],5:0} /{v[4],5:0} | {v[5],5:0} /{v[6],5:0} | {v[7],5:0} /{v[8],5:0}");
+                }
                 top.Sort((a, b) => b.tris.CompareTo(a.tris));
                 for (int i = 0; i < top.Count && i < 12; i++) sb.AppendLine($"   heavy {top[i].tris / 1e3f,7:0.0} k  {top[i].dist,5:0} m  layer {top[i].layer,2}  {top[i].name}");
             }
