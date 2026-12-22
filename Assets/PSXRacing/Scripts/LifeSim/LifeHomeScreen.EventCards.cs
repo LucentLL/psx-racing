@@ -14,25 +14,25 @@ namespace PSXRacing.LifeSim
         /// <summary>One event as a small card: badge, name and state beside it, the entry's chips and the race marks under them. Returns the height it needs.</summary>
         float EvSmallCard(EventDef ev, float left, float top, float w, float h, string name, UnityEngine.Events.UnityAction act, bool draw)
         {
-            const float Badge = 50f, Mark = 22f, Pad = 8f;
-            // (a rep the player already has is no news: its chip is left out here, the event's page has it)
-            var chips = new List<EvChipDef>();
-            foreach (var c in EvEntryChips(ev, false))
-            {
-                if (c.bg == ChipRep && (ev.street ? S.streetRep : S.racingRep) >= ev.repNeed) continue;
-                chips.Add(c);
-            }
+            const float Mark = 22f, Pad = 8f;
+            float Badge = CdTight ? 46f : 50f;
+            // (the rep it needs is no chip here: one the player has is no news, and one he has not is in the state line)
+            var chips = EvEntryChips(ev, false);
+            chips.RemoveAll(c => c.bg == ChipRep);
             float full = w - 2f * Pad, marks = ev.races.Length * (Mark + 3f) + 4f;
             int rows = EvChipFlow(null, chips, 0f, 0f, full, full - marks);
-            float need = 6f + Badge + 5f + rows * 30f - 4f + 6f;
+            float need = 5f + Badge + 5f + rows * 30f - 4f + 6f;
             if (!draw) return need;
             var b = EvButton(name, left, top, w, h, 10f, EvCardBg, act);
             var p = b.transform;
-            float l = -w * 0.5f, slack = Mathf.Min((h - need) * 0.5f, 10f), cy = -6f - slack;
+            float l = -w * 0.5f, slack = Mathf.Min((h - need) * 0.5f, 10f), cy = -5f - slack;
             EvBadge(p, ev, l + Pad, cy, Badge);
             float tx = l + Pad + Badge + 10f, tw = w - 2f * Pad - Badge - 10f;
             EvLine(ev.name, 26, tx, cy + 1f, tw, 30f, Color.white, TextAnchor.MiddleLeft, true, p);
-            string state = EvStateLine(ev, out Color ink).Replace("OPEN  ·  RUNS ", "");
+            // (short: the page has the whole line; amber = open, green = signed up, red = shut and why)
+            string state = EvStateLine(ev, out Color ink).Replace("OPEN  ·  RUNS ", "").Replace("SHUT  ·  ", "").Replace("  ·  NEXT ", ": ");
+            int have = state.IndexOf(" - YOU HAVE ");
+            if (have > 0) state = state.Substring(0, have);
             EvLine(state, 20, tx, cy - 27f, tw, 24f, ink, TextAnchor.MiddleLeft, true, p, 0.86f);
             float chipTop = -h + slack + 6f + rows * 30f - 4f;
             EvRound(p, "EvBar", l + 4f, chipTop + 4f, w - 8f, rows * 30f + 4f, EvPill, 9f);
