@@ -285,8 +285,9 @@ namespace PSXRacing.City
         /// alike, each in whichever tile draws it. Before the tile weld.</summary>
         static void SpWeldRows(CityMap map, Trims trims)
         {
+            spRims.Clear();   // (ROADSALL) before the way out: the tile weld reads them, and the last tile's are not this one's
             if (!SpWeldOn || rsHere.Count == 0) return;
-            spRims.Clear(); foreach (var l in spRimGrid.Values) l.Clear(); var o = tileOrigin; var rim = new List<Vector3>(24);
+            foreach (var l in spRimGrid.Values) l.Clear(); var o = tileOrigin; var rim = new List<Vector3>(24);
             foreach (var b in rsHere)
             {
                 if (!b.survey || !b.Solved) continue;

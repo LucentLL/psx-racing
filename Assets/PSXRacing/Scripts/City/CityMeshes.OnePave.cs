@@ -273,7 +273,7 @@ namespace PSXRacing.City
             OpSnapped = OpSplitTris = OpNewVerts = OpPasses = 0;
             opSheets.Clear();
             for (int s = 0; s < (int)Slot.COUNT; s++) if (RoadSlot(s, out _, out _) && buckets[s].t.Count > 0) opSheets.Add(buckets[s]);
-            if (LineFix4On && !OnePaveOn) LfLotFlags();
+            if (LineFix4On && !OnePaveOn) { LfLotFlags(); RaRimGhosts(); }   // (ROADSALL: no guessed point on a survey patch's row, CityMeshes.RoadsAll.cs)
             if (opSheets.Count > 0)
             {
                 // (LINEFIX-4) until nothing is left to cut (a triangle takes one side a pass: three were not enough beside a slab cut
@@ -296,6 +296,7 @@ namespace PSXRacing.City
             opGrid.Clear();
             int total = 0; foreach (var b in opSheets) total += b.v.Count;
             if (opId.Length < total) opId = new int[total + total / 2];
+            RaRimFirst();   // (ROADSALL) a survey patch's row points are the ones that stay (none: nothing)
             // 1. one position for vertices that are one point
             int off = 0;
             for (int bi = 0; bi < opSheets.Count; bi++)
