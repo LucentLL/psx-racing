@@ -20,7 +20,7 @@ namespace PSXRacing
     ///     small texture: INCANDESCENT (1999, no LEDs): a filament's hot middle and a darker rim, warm colours, and a lamp that
     ///     takes a fifth of a second to come up and to go out. The clock is CitySignals' own (AspectOf): what the traffic obeys;
     ///   - at the junctions with crosswalks, hangs the PEDESTRIAN head on the signal poles that stand by a crosswalk's ends,
-    ///     facing along it: WALK while the lane it crosses has red and will keep it, then DON'T WALK flashing, then steady.
+    ///     facing along it: WALK while the lane it crosses has red and will keep it, then DONT WALK flashing, then steady.
     /// The halos stay CitySignals' (they sit in front of the lenses, lit after dark).
     /// Without the models in the build (Resources/CityProps/signalhead3_*, written by tools/signal-heads.ps1: the owner's art,
     /// never committed) nothing changes at all.
@@ -161,7 +161,7 @@ namespace PSXRacing
         // ==================================================================
         //  THE LENSES' TEXTURE: a row per channel in view, 8 texels a lens from its rim to its middle
         // ==================================================================
-        const int StepsN = 8, KindsN = 5, ColsN = StepsN * KindsN, RowsN = 512;   // red, yellow, green | DON'T WALK, WALK
+        const int StepsN = 8, KindsN = 5, ColsN = StepsN * KindsN, RowsN = 512;   // red, yellow, green | DONT WALK, WALK
         static Texture2D lampTex;
         static Material lampMat;
         static Color32[] px;
@@ -218,7 +218,7 @@ namespace PSXRacing
         {
             if (k < 3) return (int)CitySignals.AspectOf(channel, now) == k ? 1f : 0f;
             // the crossing of the lane this channel stops: WALK once its red has stood 1 s and has 11 s and more to go; its last
-            // 11 s DON'T WALK flashes once a second (about 40 ft at 4 ft a second); steady for the rest
+            // 11 s DONT WALK flashes once a second (about 40 ft at 4 ft a second); steady for the rest
             bool red = CitySignals.AspectOf(channel, now) == CitySignals.Aspect.Red;
             bool walk = red && CitySignals.AspectOf(channel, now - 1.0) == CitySignals.Aspect.Red
                             && CitySignals.AspectOf(channel, now + 11.0) == CitySignals.Aspect.Red && RedRuns(channel, now, 11.0);
@@ -511,18 +511,14 @@ namespace PSXRacing
             var w = CityWorld.Active;
             var trims = w != null ? w.NodeTrims : null;
             if (trims == null) { pedMap = null; return pedGrid; }
-            var js = CitySignals.All(map, trims);
+            // the channel of every signalised approach, by its edge and node
+            var chanOf = new Dictionary<long, int>();
+            foreach (var j in CitySignals.All(map, trims))
+                if (j.signal) foreach (var ap in j.approaches) chanOf[((long)ap.edge << 32) | (uint)ap.node] = ap.channel;
             foreach (var cw in CitySignals.Crosswalks(map, trims))
             {
                 if (cw.edge < 0 || cw.edge >= map.edges.Length) continue;
-                int ch = -1;
-                foreach (var j in js)
-                {
-                    if (j.id != cw.junction) continue;
-                    foreach (var ap in j.approaches) if (ap.edge == cw.edge && ap.node == cw.node) { ch = ap.channel; break; }
-                    break;
-                }
-                if (ch < 0) continue;                    // (a one-way leaving the junction: no head of its own to follow)
+                if (!chanOf.TryGetValue(((long)cw.edge << 32) | (uint)cw.node, out int ch)) continue;   // (a one-way leaving the junction: no head of its own to follow)
                 var e = map.edges[cw.edge];
                 float s = 0.5f * (cw.sNear + cw.sFar);
                 var q = e.PointAt(s); var tan = e.TangentAt(s).normalized;
@@ -540,15 +536,14 @@ namespace PSXRacing
             return pedGrid;
         }
 
-        // DON'T WALK over WALK, a 1999 blank-out face: neither can be read while it is out. The letters are strokes on the
-        // lens material's texels, laid on the model's square lens; upper case, 5 x 7 dots
+        // DONT WALK over WALK (the MUTCD's own words, no apostrophe), a 1999 face: neither can be read while it is out. The
+        // letters are strokes on the lens material's texels, laid on the model's square lens; upper case, 5 x 7 dots
         static readonly string[] Font =
         {
             "D:11110 10001 10001 10001 10001 10001 11110", "O:01110 10001 10001 10001 10001 10001 01110",
             "N:10001 11001 11001 10101 10011 10011 10001", "T:11111 00100 00100 00100 00100 00100 00100",
             "W:10001 10001 10001 10101 10101 11011 10001", "A:01110 10001 10001 11111 10001 10001 10001",
             "L:10000 10000 10000 10000 10000 10000 11111", "K:10001 10010 10100 11000 10100 10010 10001",
-            "':00100 00100 01000 00000 00000 00000 00000",
         };
         static Dictionary<char, string[]> glyphs;
         static void PedLens(Vector3 foot, Vector3 face, Vector3 right, int row)
@@ -556,7 +551,7 @@ namespace PSXRacing
             if (glyphs == null) { glyphs = new Dictionary<char, string[]>(); foreach (var f in Font) glyphs[f[0]] = f.Substring(2).Split(' '); }
             var mid = foot + Vector3.up * (PedH * 0.5f) + face * PedLensZ;
             // seen from the front, a reader's right is the model's left
-            Word("DON'T", mid, face, -right, 0.105f, 0.090f, row, 3);
+            Word("DONT", mid, face, -right, 0.105f, 0.090f, row, 3);
             Word("WALK", mid, face, -right, 0.000f, 0.090f, row, 3);
             Word("WALK", mid, face, -right, -0.115f, 0.090f, row, 4);
         }
