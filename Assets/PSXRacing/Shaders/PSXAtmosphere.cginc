@@ -101,6 +101,8 @@ float2 AtmoRaySphere(float3 o, float3 d, float r)
 // The volumetric clouds (2026-10-25) - their dome map, and with
 // PSX_VOLCLOUDS_MARCH defined (Hidden/PSX/VolClouds) the march that fills it.
 #include "PSXVolClouds.cginc"
+// The moon (moon-1221): its globals, disc and glow.
+#include "PSXMoon.cginc"
 
 /// The sky straight up as AtmoScatter gives it, without marching it again: the
 /// CPU's single-scattered zenith (DynamicSky, _PSXZenith) and the multiple-
@@ -513,7 +515,11 @@ float3 PSXDynamicSkyT(float3 dir, out float cloudT)
     // Night: a floor under the scattered light, and the moon.
     float night = saturate(-sunDir.y * 6.0);
     col += NIGHT_FLOOR * night * (1.0 + 0.8 * saturate(1.0 - dir.y * 2.0));
-    if (_PSXMoonDir.w > 0.5)
+    // THE MOON (moon-1221, PSXMoon.cginc): its glow here, in the air; its disc is drawn by PSX/Sky over
+    // whichever sky is up, behind the clouds by their cover. The old flat disc only with it off.
+    if (_PSXMoon2.x > 0.5)
+        col += PSXMoonGlow(dir) * night;
+    else if (_PSXMoonDir.w > 0.5)
     {
         float3 md = normalize(_PSXMoonDir.xyz);
         float mc = dot(dir, md);

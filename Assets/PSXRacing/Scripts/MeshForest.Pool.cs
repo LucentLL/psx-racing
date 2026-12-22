@@ -102,7 +102,7 @@ namespace PSXRacing
             var rows = new NativeArray<Vector4>(poolPer * 3, Allocator.Temp, NativeArrayOptions.ClearMemory);
             var irows = new NativeArray<Vector4>(poolPer * 3, Allocator.Temp, NativeArrayOptions.ClearMemory);
             var meta = new NativeArray<MetaInfo>(poolPer, Allocator.Temp, NativeArrayOptions.UninitializedMemory);
-            ulong lo = 0, hi = 0;
+            System.Array.Clear(chunkMask, slot * MaskW, MaskW);
             for (int k = 0; k < poolPer; k++)
             {
                 int i = at + k;
@@ -126,19 +126,19 @@ namespace PSXRacing
                 irows[k * 3 + 1] = new Vector4(mi.m10, mi.m11, mi.m12, mi.m13);
                 irows[k * 3 + 2] = new Vector4(mi.m20, mi.m21, mi.m22, mi.m23);
                 meta[k] = new MetaInfo { packed = (uint)v | ((uint)slot << 10), imp = (uint)(n + i) };
-                if (v < 64) lo |= 1UL << v; else if (v < 128) hi |= 1UL << (v - 64);
+                if (v < MaxKinds) chunkMask[slot * MaskW + (v >> 6)] |= 1UL << (v & 63);
             }
             matBuf.SetData(rows, 0, at * 3, poolPer * 3);
             matBuf.SetData(irows, 0, (n + at) * 3, poolPer * 3);
             metaBuf.SetData(meta, 0, at, poolPer);
             rows.Dispose(); irows.Dispose(); meta.Dispose();
-            chunkMaskLo[slot] = lo; chunkMaskHi[slot] = hi;
             var c = chunks[slot];
             c.centre = centre; c.radius = radius; c.cards = cards;
             chunkWorld[slot] = gpuRoot.MultiplyPoint3x4(centre);
             chunkRad[slot] = radius * gpuRoot.lossyScale.x;
             if (cards != null) foreach (var r in cards) if (r != null) SunShadows.ShadowStandIns.Add(r);
             poolUsed[slot] = true;
+            if (reachBuilt != null) reachBuilt[slot] = false;   // (perf-1221: its cells again, on their next use)
             cardsKnown = false;
             return slot;
         }
@@ -159,8 +159,9 @@ namespace PSXRacing
                     if (r != null) { SunShadows.ShadowStandIns.Remove(r); r.enabled = true; }
             c.cards = null; c.centre = PoolNowhere; c.radius = 0f;
             chunkWorld[slot] = PoolNowhere; chunkRad[slot] = 0f;
-            chunkMaskLo[slot] = 0; chunkMaskHi[slot] = 0;
+            System.Array.Clear(chunkMask, slot * MaskW, MaskW);
             poolUsed[slot] = false;
+            if (reachBuilt != null) reachBuilt[slot] = false;
             cardsKnown = false;
         }
 

@@ -220,6 +220,9 @@ Shader "PSX/Water"
                 return frac((p3.x + p3.y) * p3.z);
             }
 
+            // THE SURF (water3-1221): the ocean beach's last 120 m, a fine strip whose vertices say how far off the
+            // waterline they are (TEXCOORD2; every other mesh reads 0 there and nothing below touches it).
+            #include "PSXSurf.cginc"
             #if defined(PSX_WATER_HD)
             #include "PSXWaterHD.cginc"
             v2f_hd vert (appdata_hd v) { return vertHD(v); }
@@ -229,6 +232,7 @@ Shader "PSX/Water"
             {
                 float4 vertex : POSITION;
                 float2 uv : TEXCOORD0;
+                float4 surf : TEXCOORD2;     // the surf strip: metres off the waterline, 1, the way out (x,z); PSXSurf.cginc
                 fixed4 color : COLOR;
             };
 
@@ -245,6 +249,7 @@ Shader "PSX/Water"
                 // how much ripple the depth allows (z). The slopes themselves
                 // are worked out per pixel.
                 float3 swell : TEXCOORD6;
+                float4 surf : TEXCOORD7;     // (x under -1000: not the strip)
             };
 
             v2f vert (appdata v)
@@ -269,6 +274,8 @@ Shader "PSX/Water"
                 Gerstner(wpos.xz, Rot(wd, 0.9), RIPPLE_A * saturate(depthM), RIPPLE_L, 0.3, t, disp, slope);
                 float crest = ocean > 0.001 ? saturate(disp.y / max(dot(SWELL_A, float3(1, 1, 1)) * ocean, 1e-3)) : 0.0;
                 o.swell = float3(ocean, crest, saturate(depthM));
+                o.surf = SurfVertex(v.surf, wpos.x);
+                if (v.surf.y > 0.5) disp.y += SurfHeight(o.surf.x, o.surf.y, t);
                 wpos += disp;
                 float4 clipPos = mul(UNITY_MATRIX_VP, float4(wpos, 1.0));
                 if (_PSXSnap > 0.5 && clipPos.w > 0.0)
@@ -328,6 +335,15 @@ Shader "PSX/Water"
                     Gerstner(i.wpos.xz, Rot(wd, 0.9), RIPPLE_A * i.swell.z, RIPPLE_L, 0.0, t, dummy, ws);
                     slope += ws;
                 }
+                // THE SURF STRIP: the waves' own slope, and how white they are here
+                bool strip = i.surf.x > -1000.0;
+                float surfPx = fwidth(i.surf.x);
+                float2 surfFoam = 0.0;
+                [branch] if (strip)
+                {
+                    slope += i.surf.zw * SurfSlope(i.surf.x, i.surf.y, t);
+                    surfFoam = SurfFoam(i.surf.x, i.surf.y, i.wpos.xz, t, surfPx);
+                }
                 float3 N = normalize(float3(-slope.x, 1.0, -slope.y));
 
                 float3 toEye = _WorldSpaceCameraPos - i.wpos;
@@ -353,6 +369,7 @@ Shader "PSX/Water"
                 PSXHeadlightsBoth(i.wpos, N, V, LAMP_POW, 1.0, headD, headS);
                 lampD *= expo; lampS *= expo; headD *= expo; headS *= expo;
                 float3 lit = body * (light + lampD + headD);
+                lit += surfFoam.y * float3(0.030, 0.120, 0.100) * light;   // the sun through a wave about to break
 
                 // THE SKY IN IT, with the roughness tilt.
                 float3 R = reflect(-V, N);
@@ -384,8 +401,9 @@ Shader "PSX/Water"
                 float swash = sin(t * (6.2831853 / FOAM_SWASH_S) + i.wpos.x * 0.05 + i.wpos.z * 0.03) * FOAM_RUN_M;
                 float foam = saturate(1.0 - abs(i.depth - swash) / FOAM_M);
                 float grain = WaterHash(floor(i.wpos.xz * 6.0) + floor(t * 3.0));
-                float foamOn = step(grain, foam * foam * 1.3);
+                float foamOn = strip ? 0.0 : step(grain, foam * foam * 1.3);
                 col = lerp(col, FOAM_COLOR * (light + lampD), foamOn);
+                col = lerp(col, FOAM_COLOR * (light + lampD + headD), surfFoam.x);
                 // WHITECAPS: the swell breaking white along its crests, dithered.
                 float cap = saturate((i.swell.y - WHITECAP) / (1.0 - WHITECAP));
                 float capGrain = WaterHash(floor(i.wpos.xz * 3.0) + floor(t * 2.0) * 7.0);

@@ -425,6 +425,13 @@ namespace PSXRacing
                 sun.transform.rotation = Quaternion.Euler(p.sunEuler);
                 sun.color = p.sunColor;
                 sun.intensity = p.sunIntensity;
+                // THE MOON (moon-1221, MoonSky): at NIGHT the hour's light is the real moon's - from its
+                // bearing while it is up, a little brighter at full, darker at new
+                if (MoonSky.On)
+                {
+                    MoonSky.Prepare(index);
+                    if (index == Night) sun.intensity = p.sunIntensity * MoonSky.NightLight(sun, ref p.ambient);
+                }
             }
 
             var globals = sun != null ? sun.GetComponent<PSXGlobals>() : null;
@@ -1667,7 +1674,9 @@ namespace PSXRacing
             // the old gradient and not a blank screen.
             if (skyInstance.HasProperty("_MainTex"))
             {
-                var tex = SkyTexture(p.skyTex);
+                // the photograph's own baked moon out when the game draws the real one (MoonSky)
+                var tex = MoonSky.On && p.skyTex == "sky_night" ? SkyTexture("sky_night_nomoon") : null;
+                if (tex == null) tex = SkyTexture(p.skyTex);
                 float rot = SkyRotationFor(p, sun);
                 skyInstance.SetTexture("_MainTex", tex);
                 skyInstance.SetFloat("_PanoAmount", tex != null ? 1f : 0f);
@@ -1719,9 +1728,13 @@ namespace PSXRacing
                     float e = p.skyTexElevation * Mathf.Deg2Rad;
                     toSun = flat.normalized * Mathf.Cos(e) + Vector3.up * Mathf.Sin(e);
                 }
+                // at NIGHT the light source in the sky is the moon the game draws (MoonSky): the picture's
+                // glow round a light keys on this place
+                if (MoonSky.On && lastSkyIndex == Night && MoonSky.Last.altDeg > 0.0) toSun = MoonSky.Last.shownDir;
                 SunSeen = toSun.normalized;
                 if (skyInstance.HasProperty("_SunSeen"))
                     skyInstance.SetVector("_SunSeen", new Vector4(SunSeen.x, SunSeen.y, SunSeen.z, 1f));
+                MoonSky.Push(lastSkyIndex, lastSkyWeather, dyn);
                 if (dyn)
                 {
                     skyInstance.SetFloat("_Rotation", 0f);
@@ -1748,6 +1761,12 @@ namespace PSXRacing
         public static void RefreshSky()
         {
             if (skyApplied) ApplySky(lastSkyPreset, lastSkySun);
+        }
+
+        /// <summary>Re-apply the last hour whole - its light as well as its sky (the LAB's MOON row).</summary>
+        public static void Reapply()
+        {
+            if (skyApplied) Apply(lastSkyIndex, lastSkySun);
         }
 
         /// <summary>How much of the horizon ring the fog takes (0..1).</summary>

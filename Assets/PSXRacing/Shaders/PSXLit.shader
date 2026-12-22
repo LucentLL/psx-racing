@@ -118,6 +118,9 @@ Shader "PSX/Lit"
         [HideInInspector] _RoadGutter ("Gutter: x on, y road width m", Vector) = (0,0,0,0)
         [HideInInspector] _GutterTex ("Gutter pan colour", 2D) = "grey" {}
         [HideInInspector] _GutterNrm ("Gutter pan normal", 2D) = "bump" {}
+        // THE ROAD SURFACE (asphalt-1221, PSXAsphalt.cginc): this road's lanes and what it is laid in (AsphaltLook; runtime only)
+        [HideInInspector] _RoadLane ("Road: left shoulder m, lane m, lanes, kind", Vector) = (0,0,0,0)
+        [HideInInspector] _RoadLane2 ("Road: width m, metres a v, turn lane, seed", Vector) = (0,12.192,-1,0)
         [HideInInspector] _FacadePartsOn ("Facade column 7 parts on", Float) = 0
         [HideInInspector] _FacadeParts ("Facade column 7 parts colour", 2D) = "grey" {}
         // ROUND 3: the facade atlas's other columns in HD, one array slice a column
@@ -202,6 +205,14 @@ Shader "PSX/Lit"
         // (snow 12-21, SnowHD.cs) > 0: the main texture's uv is the WORLD ground plane at this many repeats a metre
         // (the pack's snow at its real 2 m tile on every snowy ground, whatever the mesh's own uv); 0 (default): the mesh uv.
         [HideInInspector] _SnowWorld ("Snow world uv (1/tile)", Float) = 0
+        // (grass 5.6, CityLawnSet.Low / StageGrass) A LAWN SEEN ALONG ITS BLADES: x strength (0 default: off), y / z the
+        // sine of the angle the eye meets the ground at where it starts / is whole, w the share of the photograph's patches kept.
+        [HideInInspector] _LawnGraze ("Lawn at a shallow angle", Vector) = (0,0,0,0)
+        // the lawn's sheet: x its repeats a metre (3.25 m a repeat), y its texels a repeat, z the blades' contrast seen low
+        [HideInInspector] _LawnSheet ("Lawn sheet", Vector) = (0.3076923, 4096, 0.9, 0)
+        // (fleet 5.6, SnowWindrow.cs) 1 on the ploughed bank alone: the snow on the mesh's own uv (metres over its surface
+        // from the road side, metres along) and the grit and spray on its road side
+        [HideInInspector] _SnowBank ("Ploughed bank", Float) = 0
         _Emission ("Emission", Range(0,1)) = 0
         // 1 = full PS1 affine texture warping, 0 = perspective correct.
         //
@@ -376,6 +387,9 @@ Shader "PSX/Lit"
     CGINCLUDE
     #define PSX_BLOCK_MAINTEXRAW 1   // PSXTexDecode.cginc declares it for a shader with no block
     #define PSX_BLOCK_WETCULL 1   // PSXWetSSR.cginc declares it for a shader with no block
+    #define PSX_BLOCK_ROADLANE 1   // PSXAsphalt.cginc declares it for a shader with no block
+    #define PSX_BLOCK_ROADLANE2 1   // PSXAsphalt.cginc declares it for a shader with no block
+    #define PSX_BLOCK_ROADPAINT_TEXELSIZE 1   // PSXAsphalt.cginc declares it for a shader with no block
     CBUFFER_START(UnityPerMaterial)
         float _RoadBaseOn;
         float4 _RoadBaseRepeat, _RoadPaintW, _RoadPaintY;
@@ -443,6 +457,11 @@ Shader "PSX/Lit"
         float4 _FarGround, _FarBroad, _FarPine, _FarRoad, _FarBump;   // the far land's copies (THE FAR LAND'S LOOK)
         float4 _FarRoof, _FarWater;
         float _LampFieldOff;        // 1: the lamp table, not the lamp field (a noise wall)
+        float4 _LawnGraze, _LawnSheet;
+        float _SnowBank;
+        float4 _RoadLane;
+        float4 _RoadLane2;
+        float4 _RoadPaint_TexelSize;
     CBUFFER_END
     ENDCG
     // ==== END OF THE MATERIAL'S OWN BUFFER ====
@@ -667,6 +686,11 @@ Shader "PSX/Lit"
             #define PSX_RAINLOOK_DECL
             float4 _PSXRainLookOff;   // (rainlook, RainLook.cs) w 0: the road's leaves in world metres
             float4 _PSXLookOff2;      // x 0: the foliage light falls with the sun (no glow at dusk and by day)
+            // (HISROWS 12-21) THE CROWN LIGHT'S SHADE FILLED where FOLIAGE LOOK does not hold (Charlotte, the coast, winter):
+            // the row TREES: SUN AND SHADE lit a crown's far side and its inside at a tenth of the road - near black, one tree
+            // neon beside another black (the owner: "strangely bright and strangely dull"). 0 = that; 1 = the shade a wood
+            // really has, as the mountain stages have had it since 12-17. The leaves keep their own colours.
+            float _PSXLeafFill;
             #endif
             float _PSXIdMask;         // (rainlook round 2, tools only) 1: the id pass (see the frag's end)
             // (rainlook round 4) TREE COLOUR: CALMER BY DAY - the share of a leaf's brightness taken off by day and at
@@ -699,6 +723,59 @@ Shader "PSX/Lit"
             }
             sampler2D _RockTex;
             sampler2D _RockNrm;
+            // (grass 5.6) A LAWN SEEN ALONG ITS BLADES. Measured on the baked city (Lombardy Circle, the owner's "streaks on
+            // sloped yards"): the yard falls 14 degrees away from the road, the eye meets it at 3 to 10 degrees, so a round dark
+            // patch of the lawn's photograph is drawn 6 to 20 times wider than high - streaks along the road. The mesh UVs are
+            // true (planar from above, a 14 degree slope stretches them by 3 %). On a real lawn seen that low the eye meets the
+            // tips of the blades, never the pattern on the ground. So there: the photograph's patches at a third of their
+            // contrast, and its BLADES DRAWN UPRIGHT - the same sheet laid with its depth axis drawn out by as much as the view
+            // squeezes it (in steps of two, along the nearest of eight headings, the steps dithered), so a blade is as high on
+            // the screen as it is wide in the world and stays where it is as the car moves; with a soft change of tone over 6
+            // and 21 m, so a field is not one flat value. Four reads of the sheet, where the eye comes in low only.
+            float PSXLawnLow(float3 wpos, float3 nrm, out float s)
+            {
+                float3 v = wpos - _WorldSpaceCameraPos;
+                s = abs(dot(v, nrm)) / max(sqrt(dot(v, v) * max(dot(nrm, nrm), 1e-8)), 1e-6);
+                return _LawnGraze.x * (1.0 - smoothstep(_LawnGraze.z, _LawnGraze.y, s));
+            }
+            float3 PSXLawnRead(float2 uv, float lod) { return PSXTexDecode(tex2Dlod(_MainTex, float4(uv, 0.0, lod)).rgb, _MainTexRaw); }
+            float3 PSXLawnTips(float3 wpos, float3 nrm, float2 pix, float s)
+            {
+                float r = _LawnSheet.x, tx = _LawnSheet.x * _LawnSheet.y;   // repeats and texels a metre
+                float3 v3 = wpos - _WorldSpaceCameraPos, n = normalize(nrm);
+                float2 v = (v3 - n * dot(v3, n)).xz, px = floor(pix);        // the way the view runs along the ground
+                // a pixel here: this many metres across the view, 1 / s times as many along it (from the lens, not from the
+                // position's derivatives: a yard that tilts sideways to the view has none that is the short one)
+                float pm = length(v3) * 2.0 / max(abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y, 1.0);
+                float d1 = frac(52.9829189 * frac(dot(px, float2(0.06711056, 0.00583715))));
+                float d2 = frac(52.9829189 * frac(dot(px + 17.0, float2(0.00583715, 0.06711056))));
+                // (0.8 of a step short of the whole squeeze: a mown blade shows its upper half, and the steps' dither never
+                // draws one taller than the photograph has it)
+                float sq = log2(1.0 / max(s, 0.02)), j = clamp(floor(sq - 0.8 + d1), 0.0, 4.0);
+                float h = atan2(v.y, v.x) * 0.31830989; h -= floor(h);
+                float k = floor(h * 8.0 + d2); k -= 8.0 * step(7.5, k);
+                float sn, cs; sincos(k * 0.39269908, sn, cs);
+                float2 uv = float2(dot(wpos.xz, float2(-sn, cs)) + k * 1.37 + j * 0.71, dot(wpos.xz, float2(cs, sn)) * exp2(-j) + k * 0.53) * r;
+                float fine = log2(0.05 * tx), at = log2(max(pm * tx, 1e-3));                   // (5 cm: under it a blade, over it a patch)
+                float lod = max(at + 0.5 * max(sq - j, 0.0), 0.0), lodP = max(at + sq - 1.0, fine);
+                float3 blade = PSXLawnRead(uv, lod) / max(PSXLawnRead(uv, max(lod, fine)), 1e-3);
+                float3 tone = lerp(PSXLawnRead(uv, log2(_LawnSheet.y)), PSXLawnRead(wpos.xz * r, lodP), _LawnGraze.w);
+                tone *= 1.0 + 0.16 * (PSXBlendNoise(wpos.xz / 6.0) - 0.5) + 0.12 * (PSXBlendNoise(wpos.xz / 21.0 + 5.3) - 0.5);
+                return tone * (1.0 + _LawnSheet.z * (min(blade, 3.0) - 1.0));
+            }
+            float _PSXSnowNear;   // (fleet 5.6, SnowHD.PushGlobals, LAB "snownear") a global: 1 = the crust at the wheels and sparkle
+            #define SNOW_NEAR_M  15.0
+            #define SNOW_SPARKLE 1.2
+            #define SNOW_GRIT    float3(0.47, 0.44, 0.40)   // the bank's grime, x the snow
+            // one octave of value noise on a sine-free hash (FALL 2's verge noise, as a function)
+            float PSXCheapNoise(float2 p)
+            {
+                float2 i0 = floor(p), f = p - i0;
+                f = f * f * (3.0 - 2.0 * f);
+                float4 hx = float4(i0.x, i0.x + 1.0, i0.x, i0.x + 1.0), hy = float4(i0.y, i0.y, i0.y + 1.0, i0.y + 1.0);
+                float4 h4 = frac(frac(hx * 0.1031 + hy * 0.11369) * (hx * 0.13787 + hy * 0.09113 + 33.33) * 19.19);
+                return lerp(lerp(h4.x, h4.y, f.x), lerp(h4.z, h4.w, f.x), f.y);
+            }
             // (snow 12-21) SnowHD's relief in flat light (PSX_HD) and its broad drifts (every tier)
             #define SNOW_CAVITY  3.0
             #define SNOW_SKYTILT 0.45
@@ -1154,6 +1231,7 @@ Shader "PSX/Lit"
             void PSXLeafLight(float3 wpos, float3 nLeaf, float4 crown, float card, float rnd, float mapVis, float mapW, float2 cardUV, out float3 sunL, out float3 ambL, out float bounce)
             {
                 float3 L = normalize(_PSXLightDir.xyz);
+                bool folL = _PSXFol.x > 0.5 || _PSXLeafFill > 0.0;   // (the light of a real wood: FOLIAGE LOOK's stages, or the row's own fill)
                 float3 eye = _WorldSpaceCameraPos;
                 float3 vDir = normalize(wpos - eye);
                 float H = max(crown.w, 1.0);
@@ -1198,7 +1276,7 @@ Shader "PSX/Lit"
                 }
                 // (foliage-look) a small plant (a fern, a sapling, a grass tuft under 2.5 m) is no crown: no foot in its own
                 // shade, no neighbours' crowns round its top - the shadow map and the wood's shade are its light
-                float folSmall = _PSXFol.x > 0.5 && crown.w > 0.0 ? 1.0 - smoothstep(2.5, 6.0, crown.w) : 0.0;
+                float folSmall = folL && crown.w > 0.0 ? 1.0 - smoothstep(2.5, 6.0, crown.w) : 0.0;
                 hN = lerp(hN, 0.80, folSmall);
                 float r = length(q);
                 float3 cN = q / max(r, 1e-4);
@@ -1215,14 +1293,14 @@ Shader "PSX/Lit"
                     shell = lerp(LEAF_CARD_CORE, smoothstep(0.25, 1.0, length(float2(length(q0.xz) / max(_PSXCrownBox.y, 0.05), q0.y))), saturate(_PSXCrownBox.w));
                 // (foliage-look round 2) a roadside wood is mostly seen from its shaded side: with no sun at all there it stood
                 // a third darker than the same species across the valley
-                float leafWrap = _PSXFol.x > 0.5 ? _PSXFolWrap : LEAF_WRAP;
+                float leafWrap = folL ? _PSXFolWrap : LEAF_WRAP;
                 float sd = saturate((dot(nL, L) + leafWrap) / (1.0 + leafWrap));
                 // THE CROWN'S OWN SHADE: the sun's path from the leaf out of the crown toward the sun (a spheroid of
                 // leaves): a leaf on the sun's side has none of it, one on the far side or deep inside the whole chord
                 float qL = dot(q, L), qq = dot(q, q);
                 float disc = qL * qL - (qq - 1.0);
                 float path = qq <= 1.0 ? (-qL + sqrt(max(disc, 0.0))) : ((qL < 0.0 && disc > 0.0) ? 2.0 * sqrt(disc) : 0.0);
-                float leafDens = _PSXFol.x > 0.5 ? LEAF_DENS * _PSXFolLight.z : LEAF_DENS;
+                float leafDens = folL ? LEAF_DENS * _PSXFolLight.z : LEAF_DENS;
                 float selfP = exp(-leafDens * path);
                 // (round 3) A FAR CARD'S PIXEL IS A COLUMN OF LEAVES, not only its front one: the mesh shows the eye
                 // leaves at every depth through its gaps (the round-2 approach: a card's front point alone gave the
@@ -1239,10 +1317,10 @@ Shader "PSX/Lit"
                     selfP = lerp(selfP, exp(-leafDens * path0), LEAF_CARD_MID);
                 }
                 // (foliage-look) a leaf in a leaf's shadow still has a share of the sun that comes between and through them
-                if (_PSXFol.x > 0.5) { mapVis = lerp(_PSXFolLight.w, 1.0, mapVis); selfP = lerp(selfP, 1.0, folSmall); shell = lerp(shell, 0.9, folSmall); }
+                if (folL) { mapVis = lerp(_PSXFolLight.w, 1.0, mapVis); selfP = lerp(selfP, 1.0, folSmall); shell = lerp(shell, 0.9, folSmall); }
                 // (round 2) near the eye the shadow map patterns a crown, it does not decide its level: past its reach the same
                 // crown is lit by the model alone, and a near tree was a third darker than its kind at 140 m
-                float selfT = lerp(selfP, mapVis, mapW * (_PSXFol.x > 0.5 ? _PSXFolShade.x : 1.0));
+                float selfT = lerp(selfP, mapVis, mapW * (folL ? _PSXFolShade.x : 1.0));
                 // the low sun: the lower crown in the neighbours' shade, the forest lit at its tops
                 float lowSun = 1.0 - smoothstep(0.08, 0.65, L.y);
                 float nbr = lerp(1.0, smoothstep(0.15, 0.95, hN), lerp(0.35, 1.0, lowSun));
@@ -1281,7 +1359,7 @@ Shader "PSX/Lit"
                 // a third to a half of the road, ours a tenth)
                 // what stands under the canopy (a fern to a 9 m sapling) sees less of the sky than a crown does; a far card
                 // shows its lit shell only, its mesh the leaves behind it too: _PSXFol.w brings it to its mesh
-                if (_PSXFol.x > 0.5)
+                if (folL)
                 {
                     // the shade of a SUNLIT wood is filled by its own sunlit leaves; under a grey or a dusk sky there is only
                     // that sky, and a crown is never the brightest thing under it
@@ -1289,6 +1367,7 @@ Shader "PSX/Lit"
                     // (12-17, the built PC129 in rain at noon: the woods read pale mint under a dark sky) a grey sky with the sun high
                     // gives half the share a dusk sky does: picked by picture, PSX_FOL_LIGHT x = 4 / 7 / 11 / 17 in the game, between 7 and 11
                     float folSky = _PSXFolLight.x * lerp(lerp(0.30, 0.14, smoothstep(0.30, 0.60, L.y)), 1.0, folSunny) * (crown.w > 0.0 ? lerp(0.30, 1.0, smoothstep(2.0, 11.0, crown.w)) : 1.0) * lerp(1.0, _PSXFol.w, isCard);
+                    folSky = lerp(1.0, folSky, saturate(_PSXFol.x + _PSXLeafFill));   // (no branch here: the D3D compiler overflows its stack on one)
                     ambL *= folSky; bounce *= folSky; sunL *= _PSXFolLight.y * lerp(1.0, _PSXFol.w, isCard);
                     // (round 2) what lights the inside of a sunlit crown came through and off its leaves: warm, not the
                     // sky's blue, which made olive mud of gold
@@ -1317,6 +1396,8 @@ Shader "PSX/Lit"
             // THE FAR HAZE v2 (PSXFarHaze.cginc): no fog brighter than the sky behind it.
             #define PSX_FARHAZE_FOG
             #include "PSXFarHaze.cginc"
+            // THE ROAD SURFACE (asphalt-1221): the HD tier's asphalt, off unless _PSXAsph.x (Scripts/AsphaltLook.cs)
+            #include "PSXAsphalt.cginc"
         #ifdef PSX_FACADE
             // THE FACADE'S MATERIALS (Uptown B1b, 2026-10-04). The owner on the
             // B1 facades: "that white coating washed out faded look that cars
@@ -1631,6 +1712,7 @@ Shader "PSX/Lit"
             #define CROWN_GAIN_CITY    0.85   // a named landmark's floodlit crown in the lit city (NightCrowns)
             #define CITY_ROAD_KEEP     0.06   // share of the asphalt texel's tint the city's lamps keep
             #define CITY_ROAD_LIFT     1.35   // the lamps on a lit city pavement x this (night v3: refs' road Ycode 90-141)
+            #define N4_ROAD_FLOOR      0.10   // NIGHT 4's cap on a road stops here: what the lit asphalt itself reads
             #define CW_SPANDREL        0.22   // a curtain floor's dark slab, as a share of the storey
             #define CW_MULLION         0.12   // a curtain bay's mullion, as a share of the bay
             #define SIGN_GAIN          0.85   // a lit sign face after dark, as a share of its texel (WP-23)
@@ -1901,6 +1983,11 @@ Shader "PSX/Lit"
             #define SWASH_DARKEN       0.42   // wet sand is darker: albedo x (1 - this)
             #define SWASH_FOAM_H       0.035  // the bead's half-height, m
             #define SWASH_FOAM         float3(0.90, 0.92, 0.90)
+
+            // (water3-1221) _Shore 2: the ocean beach at its real slope, wet by the surf strip's own waves
+            #include "PSXSurf.cginc"
+            #define SURF_WET_DARK      0.56   // sand the sheet has just left: albedo x (1 - this)
+            #define SURF_DAMP_DARK     0.42   // the tide's damp band above it
 
             float SwashFront(float2 xz)
             {
@@ -2355,9 +2442,13 @@ Shader "PSX/Lit"
                     float farBld = fmod(coverQ, 8.0) / 7.0, farPav = floor(coverQ / 8.0) / 7.0;
                     float farSum = max(1.0, farBld + farPav);
                     farBld /= farSum; farPav /= farSum;
-                    float3 farOpen = _FarGround.rgb * saturate(1.0 - farBld - farPav) + _FarRoof.rgb * farBld + _FarRoad.rgb * farPav;
+                    float3 farRoadC = _FarRoad.rgb;
+                #if defined(SHADER_API_D3D11) || defined(SHADER_API_D3D12)
+                    farRoadC *= PSXAsphFarGain();   // (asphalt-1221) the far roads and lots with the near ones: 1 while the road surface is off
+                #endif
+                    float3 farOpen = _FarGround.rgb * saturate(1.0 - farBld - farPav) + _FarRoof.rgb * farBld + farRoadC * farPav;
                     float3 farTint = v.uv.x > 2.5 ? _FarWater.rgb
-                                   : v.uv.x > 1.5 ? _FarRoad.rgb
+                                   : v.uv.x > 1.5 ? farRoadC
                                    : lerp(farOpen, lerp(_FarBroad.rgb, _FarPine.rgb, farPine), saturate(v.uv.x));
                     amb *= farTint;
                     sunL *= farTint;
@@ -2467,7 +2558,9 @@ Shader "PSX/Lit"
                 // taken before every derivative below, so the HD normal's frame and the mips follow it. Not folded
                 // (a fold puts a one-pixel wrong-mip line on the ground at each period): the position itself holds
                 // ~1 mm at 8 km, a texel of the 2048 snow at its 2 m tile.
-                if (_SnowWorld > 0.0) uv = i.wpos.xz * _SnowWorld;
+                // (the ploughed bank, _SnowBank: its own metres over its surface - its faces are steep, and a plane from above
+                // smears down them)
+                if (_SnowWorld > 0.0) uv = (_SnowBank > 0.5 ? uv : i.wpos.xz) * _SnowWorld;
             #ifdef PSX_LODFADE
                 // TREE MATCH VIEW FADE: a 2 x 2 pixel screen-door share of the far
                 // card wears its next view (whole pixel quads, so the texture's mip
@@ -2506,6 +2599,9 @@ Shader "PSX/Lit"
                 // ROUND 3: a facade pixel on an HD column (its slice), and its glass mask
                 float facArr = 0.0, facGlassHD = 0.0, facSlice = 0.0;
                 float2 gUV = float2(0.0, 0.0), gDx = float2(0.0, 0.0), gDy = float2(0.0, 0.0);
+                // (asphalt-1221) the road surface (PSXAsphalt.cginc); asphOn 0: everything as it was
+                float asphOn = 0.0;
+                PSXAsph asph = (PSXAsph)0;
             #endif
                 // the repeat the lit-window hash is anchored to: the TILED uv
                 float2 winUV = uv;
@@ -2816,7 +2912,11 @@ Shader "PSX/Lit"
                 // (B = factor / 2) on the base; the Classic grain is not drawn
                 [branch] if (_RoadBaseOn > 0.5)
                 {
-                    float3 rb = PSX_RB_GRAD(_RoadBaseTex, hdUV, hdDx, hdDy).rgb;
+                    float3 rb;
+                    // (asphalt-1221) THE ROAD SURFACE: tone, wear, cracks and repairs, the grain in world metres
+                    asphOn = (_PSXAsph.x > 0.5 && _RoadLane.w > 0.5) ? 1.0 : 0.0;
+                    [branch] if (asphOn > 0.5) { asph = PSXAsphaltAt(i.wpos.xz, dWx.xz, dWy.xz, uv, uvDx, uvDy, PSXAsphArea(i.wpos, i.wnrm)); rb = asph.alb / max(_Color.rgb, 1e-3); }   // (its tone is its own: not the pale road's tint too)
+                    else rb = PSX_RB_GRAD(_RoadBaseTex, hdUV, hdDx, hdDy).rgb;
                     // the mask's mip by its ACROSS footprint: at a driver's
                     // grazing angle the along-road derivative is many times the
                     // across one, and a mip picked by it blurred a 12 cm line
@@ -2825,8 +2925,11 @@ Shader "PSX/Lit"
                     // coverage is lifted half again so a filtered edge keeps
                     // the painted brightness.
                     float2 pDx = float2(uvDx.x, uvDx.y * 0.25), pDy = float2(uvDy.x, uvDy.y * 0.25);
-                    float4 pm = _RoadBaseRepeat.z > 0.5 ? tex2Dgrad(_RoadPaint, uv, pDx, pDy) : float4(0.0, 0.0, 0.5, 1.0);
+                    float2 pUV = uv;
+                    if (asphOn > 0.5) pUV = PSXAsphPaintUV(uv, uvDx, uvDy, asph.rag);   // (asphalt-1221) a crisp edge up close
+                    float4 pm = _RoadBaseRepeat.z > 0.5 ? tex2Dgrad(_RoadPaint, pUV, pDx, pDy) : float4(0.0, 0.0, 0.5, 1.0);
                     float cov = saturate((pm.r + pm.g) * 1.5);
+                    if (asphOn > 0.5) cov *= 1.0 - asph.wear;   // (asphalt-1221) worn paint, and tar over it
                     float3 paint = (_RoadPaintW.rgb * pm.r + _RoadPaintY.rgb * pm.g) / max(pm.r + pm.g, 1e-3);
                     rb *= pm.b * 2.0;
                     // THE GUTTER PAN (round 2): on a curbed street, the outer metre
@@ -2853,6 +2956,8 @@ Shader "PSX/Lit"
                     // to the sun and sky below, never to the lamps or the beams (the
                     // night look already reads a dark road at a real reflectance)
                     rbDayGain = lerp(_RoadBaseRepeat.w > 0.0 ? _RoadBaseRepeat.w : 1.0, 1.0, cov);
+                    // (asphalt-1221) the set's other maps on the surface's own world frame from here on
+                    if (asphOn > 0.5) { hdUV = asph.uvA; hdDx = asph.axA; hdDy = asph.ayA; rbDayGain = 1.0; }
                 }
               #endif
             #endif
@@ -2868,7 +2973,14 @@ Shader "PSX/Lit"
                 float2 rm = float2(ruv.x * _RoadLeaves.y, ruv.y * _RoadLeaves.z);
                 float dEdge = min(rm.x, _RoadLeaves.y - rm.x);
                 float dens = lerp(0.65, 0.03, saturate((dEdge - 0.25) / 1.0)) * lerp(0.35, 1.35, saturate(_PSXFallPhase.y));
-                const float RLCell = 0.35;
+                // (eyes 12-21, RainLook.LeafCut, LAB "leafcut", _PSXRainLookOff.w -1) A LEAF, NOT A COIN: 8 to 12 cm, three times as
+                // many, five points or an oval with a tip, folded along the rib, a little dark round it where it lies on the road.
+                #ifdef SHADER_API_MOBILE
+                const bool leafCut = false;   // (a phone's shader stays as it was)
+                #else
+                bool leafCut = _PSXRainLookOff.w < -0.5;
+                #endif
+                float RLCell = leafCut ? 0.20 : 0.35;
                 // (rainlook 11-27, RainLook.RoadLeaves, _PSXRainLookOff.w 0; the owner at Linn Cove: "Stretched
                 // road textures ... causes leaves to stretch into unsightly rectangles") The road's V counts the
                 // track's nominal station spacing, not the metres its points really lie apart, so where those
@@ -2877,7 +2989,7 @@ Shader "PSX/Lit"
                 // (how thick they lie) still comes from U, which is exact across the road.
                 if (_PSXRainLookOff.w < 0.5) rm = float2(dot(i.wpos.xz, float2(0.8, 0.6)), dot(i.wpos.xz, float2(-0.6, 0.8)));
                 float pix = max(fwidth(rm.x), fwidth(rm.y));
-                float nearK = saturate(1.6 - pix * 12.0);
+                float nearK = saturate(1.6 - pix * (leafCut ? 21.0 : 12.0));
                 float3 farMix = lerp(tex.rgb, float3(0.38, 0.15, 0.03), dens * 0.16);
                 // (the leaves themselves only where they can be drawn: past ~13 cm a pixel, the mean tint alone)
                 [branch] if (nearK > 0.0)
@@ -2894,10 +3006,21 @@ Shader "PSX/Lit"
                     float sz = 0.20 + 0.10 * frac(rh.x * 7.13);   // half-length in cells (7-10 cm)
                     float e = dot(q / float2(sz, sz * 0.55), q / float2(sz, sz * 0.55));
                     float leafIn = (rh.x < dens) ? saturate((1.0 - e) * 6.0) : 0.0;
+                    float leafFold = 1.0;
+                    [branch] if (leafCut && rh.x < dens)
+                    {
+                        float2 lp = q / sz;
+                        float lt = abs(atan2(lp.y, lp.x + 1e-4)) / 0.97, lk = floor(lt + 0.5);
+                        float rr = frac(rh.w * 3.17) < 0.6 ? length(lp) / lerp(1.0 - 0.17 * lk, 0.46, sqrt(saturate(abs(lt - lk) * 2.0)))
+                                                          : lp.x * lp.x + abs(lp.y) * 2.2;
+                        leafIn = saturate((1.0 - rr) / max(2.0 * pix / (sz * RLCell), 0.12) + 0.5);
+                        leafFold = lp.y > 0.0 ? 1.15 : 0.82;
+                        tex.rgb *= 1.0 - 0.40 * saturate((1.25 - rr) * 4.0);
+                    }
                     float pick = frac(rh.y * 5.31 + rh.z * 2.17);
                     float3 leafCol = pick < 0.28 ? float3(0.55, 0.30, 0.02) : pick < 0.52 ? float3(0.50, 0.15, 0.010)
                                    : pick < 0.68 ? float3(0.40, 0.040, 0.020) : pick < 0.86 ? float3(0.25, 0.090, 0.030) : float3(0.16, 0.080, 0.030);
-                    leafCol *= 0.8 + 0.4 * frac(rh.z * 3.7);
+                    leafCol *= (0.8 + 0.4 * frac(rh.z * 3.7)) * leafFold;
                     farMix = lerp(farMix, lerp(tex.rgb, leafCol, leafIn), nearK);
                 }
                 tex.rgb = farMix;
@@ -2938,6 +3061,28 @@ Shader "PSX/Lit"
                     }
                         tex.rgb = lerp(tex.rgb, bt.rgb * _Color.rgb * _BlendTint.rgb, bm);
                     }
+                }
+                // (fleet 5.6) THE PLOUGHED BANK'S GRIT (SnowWindrow.cs, _SnowBank; in the snow's own variant, so no other
+                // material carries it): what the blade scraped up and the wheels threw lies on the road side of the ridge, in
+                // streaks along it and specks, thinning to nothing at the crest; a few specks on its back. The mesh's own uv:
+                // x metres over the surface from the toe, y along.
+                [branch] if (_SnowBank > 0.5)
+                {
+                    float2 bq = i.uvw.xy / i.uvw.z;
+                    float bpx = max(length(dWx), length(dWy));   // a pixel here, m: the specks go to their mean before they shimmer
+                    float foot = saturate(1.0 - bq.x / 0.68); foot *= foot;
+                    float bs = PSXCheapNoise(float2(bq.y * 1.9, bq.x * 5.0)) * 0.6 + PSXCheapNoise(float2(bq.y * 5.3 + 7.0, bq.x * 11.0)) * 0.4;
+                    float bg = lerp(0.16, smoothstep(0.66, 0.84, PSXCheapNoise(bq.yx * 36.0)), saturate(1.6 - bpx * 40.0));
+                    float grime = foot * (0.22 + 0.85 * smoothstep(0.38, 0.74, bs)) + bg * (0.12 + 0.55 * foot);
+                    tex.rgb *= lerp(float3(1.0, 1.0, 1.0), SNOW_GRIT, saturate(grime));
+                }
+            #endif
+            #ifndef PSX_FACADE
+                // (grass 5.6) the lawn seen from low down, over both layers
+                [branch] if (_LawnGraze.x > 0.0)
+                {
+                    float lawnS, lawnLow = PSXLawnLow(i.wpos, i.wnrm, lawnS);
+                    [branch] if (lawnLow > 0.004) tex.rgb = lerp(tex.rgb, PSXLawnTips(i.wpos, i.wnrm, i.pos.xy, lawnS) * _Color.rgb, lawnLow);
                 }
             #endif
                 // THE LAND AT DISTANCE (see _HorizonMacro): the floor turns into
@@ -3440,10 +3585,47 @@ Shader "PSX/Lit"
                     float2 rUV = float2(hdUV.y, -hdUV.x) * 0.43 + float2(0.31, 0.57);
                     float3 n2 = UnpackNormal(PSX_RB_GRAD(_HDNormal, rUV, float2(hdDx.y, -hdDx.x) * 0.43, float2(hdDy.y, -hdDy.x) * 0.43));
                     hdNT = normalize(float3(hdNT.xy * 0.75 + float2(-n2.y, n2.x) * 0.6, hdNT.z));
+                #ifdef PSX_GROUNDBLEND
+                    // (round 3, LAB "snownear") THE CRUST AT THE WHEELS: within ~15 m the same map once more at 4.3 x the
+                    // frequency (a 53 cm repeat: footprint-scale clumps and crust edges a 2.3 m tile cannot hold at a
+                    // driver's eye), faded out by 15 m before its own repeat could show
+                    float nearK = _PSXSnowNear < 0.5 ? 0.0 : saturate(1.0 - (eyeDist - SNOW_NEAR_M * 0.4) / (SNOW_NEAR_M * 0.6));
+                    [branch] if (nearK > 0.0)
+                    {
+                        float3 n3 = UnpackNormal(PSX_RB_GRAD(_HDNormal, hdUV * 4.3 + float2(0.71, 0.13), hdDx * 4.3, hdDy * 4.3));
+                        hdNT = normalize(float3(hdNT.xy + n3.xy * 0.7 * nearK, hdNT.z));
+                    }
+                #endif
                     // (snow 12-21, round 2) THE RELIEF IN FLAT LIGHT: under an overcast sky after a snowfall the sun
                     // term is weak and the first frames read as flat white paint; real snow shows its crust by the
                     // sky's light - the pits darker (cavity), the faces toward the brighter sky a little lighter
                     tex.rgb *= saturate(1.0 - SNOW_CAVITY * (1.0 - hdNT.z) + SNOW_SKYTILT * dot(hdNT.xy, float2(0.55, 0.45)));
+                #ifdef PSX_GROUNDBLEND
+                    // SPARKLE: ice grains that catch the light for one view and not the next (the cell's hash keyed to the
+                    // view direction, so they twinkle as the car moves); by day only, gone by ~9 m where a grain is under
+                    // a pixel. (fleet 5.6) They were 16 mm SQUARES on the ground plane: white confetti at the driver's
+                    // side, streaks down a bank's face. Now round points of 2-3 mm in 7 mm cells of all three axes.
+                    float spK = _PSXSnowNear < 0.5 ? 0.0 : saturate(1.0 - eyeDist / 9.0) * saturate(1.0 - _PSXNight * 1.5);
+                    [branch] if (spK > 0.0)
+                    {
+                        float3 spP = i.wpos * 140.0, spC = floor(spP);
+                        spC -= 2048.0 * floor(spC / 2048.0);
+                        float spH = PSXLitHash(spC.xz + spC.y * float2(37.0, 61.0) + floor(V.xz * 9.0) * 17.31);
+                        float3 spD = frac(spP) - 0.5;
+                        tex.rgb *= 1.0 + SNOW_SPARKLE * spK * step(0.9955, spH) * saturate(1.5 - dot(spD, spD) * 9.0);
+                    }
+                #endif
+                }
+                // (asphalt-1221) the second grain copy's relief turned back into the first's frame; tar flat and smooth
+                [branch] if (asphOn > 0.5)
+                {
+                    [branch] if (asph.mixB > 0.004)
+                    {
+                        float3 aN = UnpackNormal(PSX_RB_GRAD(_HDNormal, asph.uvB, asph.axB, asph.ayB));
+                        hdNT = lerp(hdNT, float3(PSXAsphBack(aN.xy), aN.z), asph.mixB);
+                    }
+                    hdNT = normalize(float3(hdNT.xy * (1.0 - 0.85 * asph.tar), max(hdNT.z, 0.2)));
+                    hdRs = lerp(hdRs - 0.06 * asph.polish, 0.50, asph.tar);
                 }
                 // road paint: thermoplastic fills the aggregate - flatter,
                 // smoother, no cavities (rbPaint 0 off the road base)
@@ -3698,7 +3880,7 @@ Shader "PSX/Lit"
                 {
                     float bkW; PSXLeafMapVis(i.wpos, eyeDist, bkW);
                     float bkDay = saturate((1.0 - _PSXNight) * 8.0);
-                    ambIn *= lerp(1.0, _PSXFol.x > 0.5 ? 0.85 : LEAF_BARK_SKY, bkDay);
+                    ambIn *= lerp(1.0, _PSXFol.x > 0.5 || _PSXLeafFill > 0.0 ? 0.85 : LEAF_BARK_SKY, bkDay);
                     sunIn *= lerp(1.0, LEAF_BARK_SUN, (1.0 - bkW) * bkDay);
                 }
             #endif
@@ -3843,6 +4025,7 @@ Shader "PSX/Lit"
                         {
                             n4M = _PSXN4MeanRB.rgb;
                             if (_PSXN4MeanRB.w < 0.5) n4M = PSX_RB_LOD(_RoadBaseTex, hdUV, 14.0).rgb;
+                            if (asphOn > 0.5) n4M *= asph.meanK / max(_Color.rgb, 1e-3);   // (asphalt-1221)
                             if (rbGutter > 0.0)
                             {
                                 float3 n4G = _PSXN4MeanG.rgb;
@@ -3858,8 +4041,24 @@ Shader "PSX/Lit"
                         effA = n4L * lerp(1.0, n4BG, cityNight) * roadLift;
                         effB = n4L * n4BG;
                     }
-                    lampGain *= min(1.0, _PSXNight4.z / max(effA, 1e-4));
-                    beamGain *= lerp(1.0, min(1.0, _PSXNight4.z / max(effB, 1e-4)), saturate(N.y * 3.0 - 1.5));
+                    float n4CapA = min(1.0, _PSXNight4.z / max(effA, 1e-4)), n4CapB = min(1.0, _PSXNight4.z / max(effB, 1e-4));
+                    // (LIGHTS, 12-21) WHAT LIES IN A ROAD IS NEVER CAPPED UNDER THE ASPHALT: the thin dark lines along the lanes
+                    // of PC107 were the STREETCAR'S RAILS on West Trade and Elizabeth (CityRail.EmitEmbedded: dark iron on the
+                    // structure atlas). A prop-atlas texel looking up is capped by the whole sheet's mean, pale concrete: iron as
+                    // dark as the asphalt beside it (no line with NIGHT 4 off) went to a third of it. A texel over the asphalt's
+                    // level is brought down to it and no lower, on a road and on what looks up off the atlas.
+                    float n4Road = step(0.99, _Wet);
+                  #ifdef PSX_ATLAS
+                    n4Road = max(n4Road, saturate(N.y * 3.0 - 1.5));
+                  #endif
+                    [branch] if (n4Road > 0.0)
+                    {
+                        float n4T = dot(tex.rgb, float3(0.2126, 0.7152, 0.0722));
+                        n4CapA = max(n4CapA, n4Road * min(1.0, N4_ROAD_FLOOR / max(n4T * lampGain, 1e-4)));
+                        n4CapB = max(n4CapB, n4Road * min(1.0, N4_ROAD_FLOOR / max(n4T * beamGain, 1e-4)));
+                    }
+                    lampGain *= n4CapA;
+                    beamGain *= lerp(1.0, n4CapB, saturate(N.y * 3.0 - 1.5));
                 }
                 float3 light = (sunAmb + (headD * beamGain + lampD * lampGain) * roadN) * expo;
                 // (night-r1 12-07, retroreflect; PSXHeadlights.cginc PSXHeadRetro) the paint and the signs' sheeting
@@ -3905,6 +4104,9 @@ Shader "PSX/Lit"
                 // tarmac. w <= wetMat, so wherever w is set, specOn was 1.
                 float w = PSXWetAmount(wetMat, N, i.wpos, eyeDist);
                 if (w > 0.0) tex.rgb *= 1.0 - WET_DARKEN * w;
+            #ifdef PSX_HD
+                if (asphOn > 0.5) tex.rgb *= 1.0 - ASPH_WET * saturate(w) * (1.0 - rbPaint) * (1.0 - _PSXNight);   // (asphalt-1221) a paler road is not a paler wet road
+            #endif
                 w *= PSXWetGloss(i.wpos);
                 // SNOW AND SLUSH ON THE ROAD (weather layers): an untreated
                 // road under snow, a treated one under churned slush, in the
@@ -3915,7 +4117,30 @@ Shader "PSX/Lit"
 
                 // THE SWASH (the SWASH_* #defines). A uniform branch: only a
                 // beach's sand ever takes it.
-                if (_Shore > 0.5)
+                if (_Shore > 1.5)
+                {
+                    // THE SURF ON THE SAND (PSXSurf.cginc): each wave the strip brings in runs up as a thin sheet,
+                    // drains, and leaves the sand a mirror that dulls in seconds; above it the band the tide left damp.
+                    float upM = (i.wpos.y - _ShoreY) / SURF_SAND, al = i.wpos.x;
+                    float2 run = SurfSwash(max(upM, 0.0), al, _Time.y);
+                    float shown = upM > -0.6 ? 1.0 : 0.0;                    // (the bed under the sea is only sand)
+                    float over = step(upM, run.x);
+                    float film = upM < 0.0 ? 1.0 : run.y;                    // (under the sea: always wet, never pulsing with the waves)
+                    float tide = 17.0 + 3.0 * sin(al * 0.05) + 2.0 * PSXLitNoise(i.wpos.xz * 0.35);
+                    float damp = 1.0 - smoothstep(tide - 5.0, tide + 1.0, upM);
+                    tex.rgb *= 1.0 - max(SURF_WET_DARK * film, SURF_DAMP_DARK * damp);
+                    // its foam: the scalloped edge, and the net it drags behind it
+                    float pxM = eyeDist * 0.0011 / max(V.y, 0.04);
+                    float behind = run.x - upM;
+                    float lace = SurfLace(float2(al * 0.85, (upM - run.x * 0.8) * 1.25));
+                    float bead = (1.0 - smoothstep(0.10, 0.26 + min(pxM, 1.5), abs(behind - 0.16 + (lace - 0.4) * 0.25))) * step(0.4, run.x);
+                    float net = saturate((lace + 0.95 * exp(-max(behind, 0.0) / 3.0) - 1.0) * 3.0) * over;
+                    float swFoam = saturate(max(bead, net * 0.9)) * shown;
+                    tex.rgb = lerp(tex.rgb, SWASH_FOAM, swFoam);
+                    float sw = max(over * 0.95, film * 0.85 + damp * 0.12) * shown * saturate(N.y * 2.0) * (1.0 - 0.8 * swFoam);
+                    w = max(w, sw);
+                }
+                else if (_Shore > 0.5)
                 {
                     float h = i.wpos.y - _ShoreY;
                     float front = SwashFront(i.wpos.xz);

@@ -237,5 +237,41 @@ Shader "PSX/Cabin"
             }
             ENDCG
         }
+
+        // THE CABIN KEPT FROM THE OCCLUSION (eyes 12-21; CarDots.Cabin, LAB "cabindots"). The owner's cockpit picture of 12-19 (slide 15):
+        // the mirrors' sky full of black dots, grey static on the sun visor, on the arms and on the door. URP's occlusion looks 0.6 m round
+        // every pixel with eight blue-noise samples, and here everything stands closer to the lens than that: nearly every sample lands on
+        // some other part of the cabin, and what eight of them say changes from pixel to pixel and from frame to frame. The cars' paint was
+        // taken out of it on 11-23 (CarDots); the cabin, the arms and the mirrors' glass never were. As PSX/CarPaint's own pass of this
+        // name: after every opaque, no colour, against the finished depth, bit 32 where this surface is the one on screen; CarDots hands
+        // those pixels back as they were drawn. Switched per material (CarDots.CabinMark): off, it is not drawn.
+        Pass
+        {
+            Name "PSXCarSeen"
+            Tags { "LightMode"="PSXCarSeen" }
+            Cull [_PSXCabCull]
+            ZWrite Off
+            ZTest LEqual
+            Offset -1, -1
+            ColorMask 0
+            Stencil
+            {
+                Ref 32
+                WriteMask 32
+                Comp Always
+                Pass Replace
+            }
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "UnityCG.cginc"
+            #include "PSXCameraRel.cginc"
+
+            // the first pass's position, operation for operation: the same pixels
+            float4 vert(float4 vertex : POSITION) : SV_POSITION { return PSXObjectToClipRel(vertex); }
+
+            fixed4 frag() : SV_Target { return 0; }
+            ENDCG
+        }
     }
 }

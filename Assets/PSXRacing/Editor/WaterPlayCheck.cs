@@ -10,49 +10,106 @@ using UnityEngine.SceneManagement;
 namespace PSXRacing.EditorTools
 {
     /// <summary>
-    /// WATER-1221 round 2: the shared water physics (LAB waterphys) DRIVEN in play mode, silent, with the real player
-    /// car and the stage's rivals: into Lake Lure from the road, through a ford of the Rocky Broad, parked in its
-    /// current, an AI car into the lake; then Emerald Isle: off the beach into the sea. Per run: the peak deceleration
-    /// the water put on the car (g), the peak yaw rate, how far it rose over its entry height (a launch), finite
-    /// positions, IN THE WATER / respawn, the water incident in the damage ledger.
-    /// Writes PSXRacing_water_play_check.txt; exits itself. -executeMethod PSXRacing.EditorTools.WaterPlayCheck.Run
-    /// (-batchmode -nographics: no picture is needed, and no sound).
+    /// THE WATER, DRIVEN (water3-1221). The shared water physics (WaterBodies, LAB waterphys) in play mode with the
+    /// real player car on its own pedals, the stage's rivals under their own drivers and traffic on the road, silent:
+    ///   LAKE LURE     into the lake from beside the road; through a ford of the Rocky Broad on the throttle; parked in
+    ///                 its current with the brake on; a rival into the lake (is it back in the race, does it block,
+    ///                 does it blow up); a traffic car knocked into the lake
+    ///   EMERALD ISLE  off the beach into the sea; along the wash with two wheels wet
+    /// Every spot comes from the registered water surfaces and the ground's colliders, never from a typed coordinate.
+    /// THE CHECK THAT WAS MISSING (water-1221's run said ALL HOLD with a dry car): every drive must first prove that
+    /// the car was in the water - how deep, for how long - and a spot that is not found is a failure.
+    /// Each drive prints a line every half second: what the car did, not only a verdict.
+    /// With graphics on, frames from the game's own chase camera at the moments that matter: Screenshots\waterplay\.
+    ///
+    /// Env: PSX_WATERPHYS=1 (the row held on), PSX_WATERPLAY=lure,beach (none: no play mode), PSX_WATERPLAY_STEPS (scenes
+    /// built and edit-mode frames taken first, in order; see Run). Writes PSXRacing_water_play_check.txt.
+    /// -executeMethod PSXRacing.EditorTools.WaterPlayCheck.Run (no -quit: it exits itself).
     /// </summary>
     public static class WaterPlayCheck
     {
-        internal static StringBuilder log = new StringBuilder();
-        internal static int failures;
-        internal static void Check(bool ok, string what) { if (!ok) failures++; log.AppendLine("  " + (ok ? "ok   " : "FAIL ") + what); }
-        internal static void Note(string s) => log.AppendLine("  " + s);
+        static StringBuilder log => WaterDrive.Log;
+        static int failures => WaterDrive.Failures;
+        static void Check(bool ok, string what) => WaterDrive.Check(ok, what);
+        static void Note(string s) => WaterDrive.Note(s);
+
+        internal static string Env(string n, string d) { var s = System.Environment.GetEnvironmentVariable(n); return string.IsNullOrEmpty(s) ? d : s; }
+
+        static void Save()
+        {
+            // every line at once: a run that dies still says how far it came
+            try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_water_play_check.txt"), log.ToString()); } catch (IOException) { }
+        }
 
         public static void Run()
         {
-            log.Clear(); failures = 0;
-            int ti = TrackCatalog.IndexOf("LakeLure");
-            const string scenePath = "Assets/PSXRacing/Scenes/LakeLure.unity";
-            if (!File.Exists(scenePath)) { Check(false, "LakeLure scene built"); Finish(); EditorApplication.Exit(1); return; }
+            log.Clear(); WaterDrive.Failures = 0; WaterDrive.Changed = Save;
+            log.AppendLine("WATER PLAY CHECK " + System.DateTime.Now.ToString("MM-dd HH:mm") + ", graphics " + SystemInfo.graphicsDeviceType + ", PSX_WATERPHYS=" + Env("PSX_WATERPHYS", "unset"));
+            // the steps before play, in order: "build:EmeraldIsle:PSX_BEACH_SHORE=0;shots:w3beach:PSX_W3_TAG=old;build:EmeraldIsle:..."
+            foreach (var step in Env("PSX_WATERPLAY_STEPS", "").Split(';'))
+            {
+                var part = step.Trim().Split(':');
+                if (part.Length < 2) continue;
+                if (part.Length > 2)
+                    foreach (var kv in part[2].Split(',')) { int eq = kv.IndexOf('='); if (eq > 0) System.Environment.SetEnvironmentVariable(kv.Substring(0, eq), kv.Substring(eq + 1)); }
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    if (part[0] == "build")
+                    {
+                        TrackCatalog.TrackDef def = null;
+                        foreach (var d in TrackCatalog.Scened) if (d.id == part[1]) def = d;
+                        string p = def != null ? PSXRacingBuilder.BuildOneForLab(def) : null;
+                        if (p != null) File.Copy(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_lab_build_log.txt"),
+                                                 Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_lab_build_log_" + part[1] + ".txt"), true);
+                        Note($"scene built: {p ?? "NONE for " + part[1]} ({(part.Length > 2 ? part[2] : "as it ships")}) in {clock.Elapsed.TotalSeconds:0} s");
+                    }
+                    else if (part[0] == "shots")
+                    {
+                        System.Environment.SetEnvironmentVariable("PSX_WATERSHOT_SETS", part[1]);
+                        System.Environment.SetEnvironmentVariable("PSX_WATERSHOT_KEEP", "1");
+                        WaterShots.Run();
+                        Note($"frames: {part[1]} ({(part.Length > 2 ? part[2] : "")}) in {clock.Elapsed.TotalSeconds:0} s");
+                    }
+                }
+                catch (System.Exception e) { Check(false, step + " THREW " + e.Message); Debug.LogException(e); }
+            }
+            string parts = Env("PSX_WATERPLAY", "lure,beach");
+            if (parts == "none") { Finish(); EditorApplication.Exit(failures == 0 ? 0 : 1); return; }
+            string first = parts.StartsWith("beach") ? "EmeraldIsle" : "LakeLure";
+            string scenePath = "Assets/PSXRacing/Scenes/" + first + ".unity";
+            if (!File.Exists(scenePath)) { Check(false, scenePath + " is built"); Finish(); EditorApplication.Exit(1); return; }
             EditorSceneManager.OpenScene(scenePath);
-            // the scene predates WaterSurface: build them now (the builder does it for the next scene pass)
-            int n = 0;
+            // a scene built before WaterSurface has none on its lake and river: built now, as the builder does - or, with
+            // PSX_WATERPLAY_DATA=1, left to StageWater's data in play, which is what a player with an old scene gets
+            bool data = Env("PSX_WATERPLAY_DATA", "0") == "1";
+            int n = 0, had = 0;
             foreach (var r in Object.FindObjectsByType<MeshRenderer>())
             {
                 var m = r.sharedMaterial;
                 if (m == null || m.shader == null || m.shader.name != WaterLook.ShaderName) continue;
+                if (r.GetComponent<WaterSurface>() != null) { if (data && r.name != "Sea") Object.DestroyImmediate(r.GetComponent<WaterSurface>()); else had++; continue; }
+                if (data) continue;
                 var mf = r.GetComponent<MeshFilter>();
-                if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable || r.GetComponent<WaterSurface>() != null) continue;
+                if (mf == null || mf.sharedMesh == null || !mf.sharedMesh.isReadable || r.name == "Sea") continue;
                 r.gameObject.AddComponent<WaterSurface>().Build(mf.sharedMesh, r.transform.localToWorldMatrix, m.name.Contains("River") ? 3f : 4f);
                 n++;
             }
-            Note($"Lake Lure: {n} water surfaces built in the scene before play");
-            RaceHandoff.ClearAll();
-            RaceHandoff.TrackIndex = ti;
-            RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon;
-            RaceHandoff.Solo = false;
-            WaterBodies.PhysicsOn = true;
+            Note($"{first}: {had} water surfaces in the scene, {n} built before play{(data ? "; its lake and river from the data file in play (StageWater)" : "")}");
+            Handoff(first);
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             EditorApplication.playModeStateChanged += OnState;
             EditorApplication.EnterPlaymode();
+        }
+
+        internal static void Handoff(string id)
+        {
+            RaceHandoff.ClearAll();
+            RaceHandoff.TrackIndex = TrackCatalog.IndexOf(id);
+            RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon;
+            RaceHandoff.Solo = false;
+            RaceHandoff.TrafficLevel = TrafficLevels.Medium;
         }
 
         static void OnState(PlayModeStateChange st)
@@ -65,139 +122,38 @@ namespace PSXRacing.EditorTools
         internal static void Finish()
         {
             log.AppendLine(failures == 0 ? "WATER PLAY CHECK: ALL HOLD." : failures + " FAILURE(S).");
-            File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_water_play_check.txt"), log.ToString());
+            Save();
             Debug.Log("[WaterPlay]\n" + log);
         }
     }
 
     public class WaterPlayCheckRunner : MonoBehaviour
     {
+        static string OutDir => Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "waterplay");
+
         IEnumerator Start()
         {
             DontDestroyOnLoad(gameObject);
             AudioListener.volume = 0f;
-            IEnumerator body = Body();
-            while (true)
+            WaterDrive.Picture = (name, png) => { Directory.CreateDirectory(OutDir); File.WriteAllBytes(Path.Combine(OutDir, name + ".png"), png); };
+            foreach (var part in WaterPlayCheck.Env("PSX_WATERPLAY", "lure,beach").Split(','))
             {
-                object cur = null; bool more;
-                try { more = body.MoveNext(); if (more) cur = body.Current; }
-                catch (System.Exception e) { more = false; WaterPlayCheck.Check(false, "THREW " + e.GetType().Name + ": " + e.Message); Debug.LogException(e); }
-                if (!more) break;
-                yield return cur;
+                string id = part.Trim() == "beach" ? "EmeraldIsle" : part.Trim() == "lure" ? "LakeLure" : null;
+                if (id == null) continue;
+                if (SceneManager.GetActiveScene().name != id)
+                {
+                    string scene = "Assets/PSXRacing/Scenes/" + id + ".unity";
+                    if (!File.Exists(scene)) { WaterDrive.Check(false, scene + " is built"); continue; }
+                    WaterPlayCheck.Handoff(id);
+                    var op = EditorSceneManager.LoadSceneAsyncInPlayMode(scene, new LoadSceneParameters(LoadSceneMode.Single));
+                    while (op != null && !op.isDone) yield return null;
+                    yield return null;
+                }
+                var drive = WaterDrive.Stage(id);
+                while (drive.MoveNext()) yield return drive.Current;
             }
             WaterPlayCheck.Finish();
-            EditorApplication.Exit(WaterPlayCheck.failures == 0 ? 0 : 1);
-        }
-
-        static CarController Player()
-        {
-            foreach (var c in FindObjectsByType<CarController>()) if (c.GetComponent<PlayerCarInput>() != null) return c;
-            return null;
-        }
-
-        static bool Ground(Vector3 at, out float y)
-        {
-            y = 0f;
-            if (!Physics.Raycast(at + Vector3.up * 60f, Vector3.down, out var h, 200f, ~0, QueryTriggerInteraction.Ignore)) return false;
-            y = h.point.y; return true;
-        }
-
-        IEnumerator Body()
-        {
-            for (int i = 0; i < 180; i++) yield return null;   // the race set up, the countdown under way
-            var car = Player();
-            WaterPlayCheck.Check(car != null, "a player car");
-            if (car == null) yield break;
-            var path = FindAnyObjectByType<TrackPath>();
-            var ais = new List<CarController>();
-            foreach (var c in FindObjectsByType<CarController>()) if (c != car && c.GetComponent<AIDriver>() != null) ais.Add(c);
-            WaterPlayCheck.Note($"rivals: {ais.Count}; water surfaces registered: {WaterBodies.Count}");
-
-            // ---- the spots, by data ----
-            // LAKE: a road station whose side 12-40 m out is lake (still water) at least 1.5 m deep
-            Vector3 lakeFrom = default, lakeDir = default; bool lake = false;
-            // FORD / CURRENT: river cells by depth and flow
-            Vector3 ford = default, fordDir = default, current = default; bool hasFord = false, hasCurrent = false;
-            for (int i = 0; i < path.Count && !lake; i += 5)
-            {
-                Vector3 p = path.GetPoint(i);
-                Vector3 f = path.GetTangent(i); f.y = 0f; f.Normalize();
-                foreach (float side in new[] { 1f, -1f })
-                {
-                    Vector3 r = Vector3.Cross(Vector3.up, f) * side;
-                    Vector3 q = p + r * 26f;
-                    if (WaterBodies.SurfaceAt(q, out float wy, out Vector2 fl) && fl.sqrMagnitude < 0.01f && Ground(q, out float gy) && wy - gy > 1.5f && wy < p.y)
-                    { lakeFrom = p + r * 4f; lakeDir = r; lake = true; break; }
-                }
-            }
-            foreach (var s in WaterBodies.All)
-            {
-                if (s.flow == null || (hasFord && hasCurrent)) continue;
-                for (int k = 0; k < s.cols * s.rows && !(hasFord && hasCurrent); k += 7)
-                {
-                    float x = s.ox + (k % s.cols + 0.5f) * s.cell, z = s.oz + (k / s.cols + 0.5f) * s.cell;
-                    if (!s.Sample(x, z, out float wy, out Vector2 fl) || !Ground(new Vector3(x, wy, z), out float gy)) continue;
-                    float d = wy - gy;
-                    if (!hasFord && d > 0.2f && d < 0.4f && fl.magnitude > 0.3f) { ford = new Vector3(x, gy, z); fordDir = new Vector3(-fl.y, 0f, fl.x).normalized; hasFord = true; }
-                    if (!hasCurrent && d > 0.5f && d < 1.0f && fl.magnitude > 1.0f) { current = new Vector3(x, gy, z); hasCurrent = true; }
-                }
-            }
-            WaterPlayCheck.Note($"spots: lake {(lake ? lakeFrom.ToString() : "none")}, ford {(hasFord ? ford.ToString() : "none")}, current {(hasCurrent ? current.ToString() : "none")}");
-
-            if (lake) yield return Drive(car, "PLAYER into Lake Lure from the road at 60 km/h", lakeFrom, lakeDir, 60f / 3.6f, 6f, true);
-            if (hasFord) yield return Drive(car, "PLAYER through a shallow ford of the Rocky Broad at 40 km/h (across the flow)", ford - fordDir * 6f, fordDir, 40f / 3.6f, 3f, false);
-            if (hasCurrent) yield return Drive(car, "PLAYER parked in the Rocky Broad's current", current, Vector3.forward, 0f, 6f, false);
-            if (lake && ais.Count > 0) yield return Drive(ais[0], "AI rival into Lake Lure at 80 km/h", lakeFrom, lakeDir, 80f / 3.6f, 6f, true);
-        }
-
-        IEnumerator Drive(CarController car, string what, Vector3 at, Vector3 dir, float v, float seconds, bool expectWater)
-        {
-            Ground(at, out float gy);
-            var pos = new Vector3(at.x, gy + 0.6f, at.z);
-            car.TeleportTo(pos, Quaternion.LookRotation(dir, Vector3.up));
-            yield return new WaitForFixedUpdate();
-            car.Body.linearVelocity = dir * v; car.Body.angularVelocity = Vector3.zero;
-            var ledger = DamageLedger.Current;
-            int waterBefore = CountWater(ledger);
-            var stuck = car.GetComponent<StuckRecovery>();
-            float t = 0f, peakG = 0f, peakYaw = 0f, rise = 0f, peakDrag = 0f, maxDepth = 0f;
-            bool finite = true, jumped = false;
-            Vector3 prevV = car.Body.linearVelocity, prevP = car.transform.position;
-            string prompt = null;
-            while (t < seconds)
-            {
-                yield return new WaitForFixedUpdate();
-                float dt = Time.fixedDeltaTime; t += dt;
-                var b = car.Body;
-                var rd = WaterBodies.LastFor(car);
-                Vector3 vh = b.linearVelocity; vh.y = 0f; Vector3 ph = prevV; ph.y = 0f;
-                if (rd.dragN > 0f) peakG = Mathf.Max(peakG, (ph.magnitude - vh.magnitude) / dt / 9.81f);
-                peakDrag = Mathf.Max(peakDrag, rd.dragN / (b.mass * 9.81f));
-                maxDepth = Mathf.Max(maxDepth, Mathf.Max(rd.bodyDepth, rd.wheelDepth));
-                peakYaw = Mathf.Max(peakYaw, Mathf.Abs(b.angularVelocity.y));
-                rise = Mathf.Max(rise, car.transform.position.y - pos.y);
-                var p = car.transform.position;
-                if (float.IsNaN(p.x) || float.IsInfinity(p.y)) finite = false;
-                if ((p - prevP).magnitude > 30f) jumped = true;   // a respawn
-                if (stuck != null && stuck.Prompt != null) prompt = stuck.Prompt;
-                prevV = b.linearVelocity; prevP = p;
-            }
-            int waterInc = CountWater(ledger) - waterBefore;
-            var end = car.transform.position;
-            WaterPlayCheck.Note($"{what}: peak deceleration {peakG:0.00} g (water's own force {peakDrag:0.00} g), peak yaw {peakYaw * Mathf.Rad2Deg:0} deg/s, rose {rise:0.00} m over its start, deepest {maxDepth:0.00} m, " +
-                                $"moved {Vector3.Distance(new Vector3(end.x, 0, end.z), new Vector3(pos.x, 0, pos.z)):0.0} m, ended at {car.Body.linearVelocity.magnitude * 3.6f:0} km/h, respawned {jumped}, prompt '{prompt?.Replace('\n', ' ')}', water incidents +{waterInc}");
-            WaterPlayCheck.Check(finite, what + ": stays finite");
-            WaterPlayCheck.Check(peakDrag <= 3.05f, what + ": the water's force never over ~3 g");
-            WaterPlayCheck.Check(rise < 1.0f, what + ": no launch (rose under 1 m)");
-            WaterPlayCheck.Check(peakYaw < 2.5f, what + ": no spin from the water (yaw under 140 deg/s)");
-            if (expectWater) WaterPlayCheck.Check(waterInc <= 1, what + ": the water incident at most once");
-        }
-
-        static int CountWater(DamageLedger L)
-        {
-            if (L == null) return 0;
-            int n = 0; foreach (var i in L.incidents) if (i.kind == DamageModel.KWater) n++;
-            return n;
+            EditorApplication.Exit(WaterDrive.Failures == 0 ? 0 : 1);
         }
     }
 }
