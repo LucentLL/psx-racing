@@ -202,24 +202,42 @@ namespace PSXRacing.City
 
         /// <summary>Where the plan leaves an edge to the game (NaN) and takes it up again: the move away from the game's own
         /// edge fades in over the ten metres before the first planned knot, no step. d = plan less rule, u = the plan's place there.</summary>
-        static void SlFade(float[] d, float[] u, bool lastKnown)
+        static void SlFade(CityMap.Edge e, float[] d, float[] u, bool lastKnown)
         {
             int n = d.Length, m = Mathf.RoundToInt(SlStep / SlDs); bool Kn(int i) => i == n - 1 ? lastKnown : !float.IsNaN(u[i]);
+            // 10 m into the unknown stretch, and back along the known one as far as the kerb's own taper needs and the road's end leaves
+            float mph = LineModel.SpeedMph(e), run = SlKerbRate * Mathf.Max(15f, mph <= 40f ? mph * mph / 60f : mph);
             slFadeTmp.Clear();
             for (int i = 0; i < n; i++)
             {
-                if (Kn(i)) continue;
+                if (Kn(i))
+                {
+                    float f = 1f;
+                    for (int dir = -1; dir <= 1; dir += 2)
+                    {
+                        int k = i; while (k >= 0 && k < n && Kn(k)) k += dir;
+                        if (k < 0 || k >= n) continue;                 // no unknown stretch on this side
+                        int edge = k - dir, back = edge; while (back - dir >= 0 && back - dir < n && Kn(back - dir)) back -= dir;   // the known run: edge .. back
+                        float have = Mathf.Abs(edge - back) * SlDs, want = Mathf.Abs(d[edge]) * run, F = Mathf.Min(have, Mathf.Max(0f, want - SlStep));
+                        f = Mathf.Min(f, Mathf.Clamp01((Mathf.Abs(i - edge) * SlDs + SlStep) / (F + SlStep)));
+                    }
+                    if (f < 0.999f) slFadeTmp.Add((i, d[i] * f));
+                    continue;
+                }
                 float v = 0f; int best = m;
                 for (int r = 1; r < m; r++)
                 {
                     int a = i - r, b = i + r; bool ka = a >= 0 && Kn(a), kb = b < n && Kn(b);
                     if (!ka && !kb) continue;
-                    best = r; v = ka ? d[a] : d[b]; break;
+                    int ed = ka ? a : b, dir = ka ? -1 : 1, back = ed; while (back + dir >= 0 && back + dir < n && Kn(back + dir)) back += dir;
+                    float F = Mathf.Min(Mathf.Abs(back - ed) * SlDs, Mathf.Max(0f, Mathf.Abs(d[ed]) * run - SlStep));
+                    best = r; v = d[ed] * SlStep / (F + SlStep); break;
                 }
                 if (best < m) slFadeTmp.Add((i, v * (1f - best / (float)m)));
             }
             foreach (var (i, v) in slFadeTmp) d[i] = v;
         }
+        const float SlKerbRate = 1.8f;   // a kerb moves no faster than one in this x the MUTCD rate (the plan's own)
         static readonly List<(int, float)> slFadeTmp = new List<(int, float)>(16);
 
         /// <summary>(2) Called once by the map's loader, after LineModel.Init and before anything reads a width.</summary>
@@ -248,8 +266,8 @@ namespace PSXRacing.City
                 }
                 {
                     bool gP = false, gM = false; for (int i = 0; i < n; i++) { gP |= float.IsNaN(pl.tp[i]); gM |= float.IsNaN(pl.tm[i]); }
-                    if (gP) { for (int i = 0; i < n; i++) pl.p[i] -= e.lmPlus + pl.sh[i]; SlFade(pl.p, pl.tp, !float.IsNaN(pl.tp[n - 1])); for (int i = 0; i < n; i++) pl.p[i] += e.lmPlus + pl.sh[i]; }
-                    if (gM) { for (int i = 0; i < n; i++) pl.m[i] -= e.lmMinus - pl.sh[i]; SlFade(pl.m, pl.tm, !float.IsNaN(pl.tm[n - 1])); for (int i = 0; i < n; i++) pl.m[i] += e.lmMinus - pl.sh[i]; }
+                    if (gP) { for (int i = 0; i < n; i++) pl.p[i] -= e.lmPlus + pl.sh[i]; SlFade(e, pl.p, pl.tp, !float.IsNaN(pl.tp[n - 1])); for (int i = 0; i < n; i++) pl.p[i] += e.lmPlus + pl.sh[i]; }
+                    if (gM) { for (int i = 0; i < n; i++) pl.m[i] -= e.lmMinus - pl.sh[i]; SlFade(e, pl.m, pl.tm, !float.IsNaN(pl.tm[n - 1])); for (int i = 0; i < n; i++) pl.m[i] += e.lmMinus - pl.sh[i]; }
                 }
                 SlEnd(pl.p, e.length); SlEnd(pl.m, e.length); SlEnd(pl.sh, e.length); SlEnd(pl.tp, e.length); SlEnd(pl.tm, e.length);
                 e.plan = pl; SlPlanned++;
@@ -330,20 +348,20 @@ namespace PSXRacing.City
                     if (!float.IsNaN(tP))
                     {
                         float floor = lP - e.shl + SlMinShoulder, want = Mathf.Min(tP, cP + SlMaxWiden);
-                        if (ruled && !keepP) want = Mathf.Min(want, lP - e.shl + Mathf.Max(1.4f, e.shl) + SlJointRoom(e, true, pl.tp, s));   // (a lane still opening on its taper, no edge line: the kerb opens with it)
+                        if (ruled) want = Mathf.Min(want, lP - e.shl + Mathf.Max(keepP ? 3.6f : 1.4f, e.shl) + SlJointRoom(e, true, keepP, s));   // (a lane still opening on its taper, no edge line: the kerb opens with it)
                         if (want < floor) { want = floor; SlFloored++; }
                         wp[i] = want - cP; anyP |= Mathf.Abs(wp[i]) > 0.005f;
                     }
                     if (!float.IsNaN(tM))
                     {
                         float floor = lM - e.shr + SlMinShoulder, want = Mathf.Min(tM, cM + SlMaxWiden);
-                        if (ruled && !keepM) want = Mathf.Min(want, lM - e.shr + Mathf.Max(1.4f, e.shr) + SlJointRoom(e, false, pl.tm, s));
+                        if (ruled) want = Mathf.Min(want, lM - e.shr + Mathf.Max(keepM ? 3.6f : 1.4f, e.shr) + SlJointRoom(e, false, keepM, s));
                         if (want < floor) { want = floor; SlFloored++; }
                         wm[i] = want - cM; anyM |= Mathf.Abs(wm[i]) > 0.005f;
                     }
                 }
-                if (anyP && gapP) SlFade(wp, pl.tp, lastP);
-                if (anyM && gapM) SlFade(wm, pl.tm, lastM);
+                if (anyP && gapP) SlFade(e, wp, pl.tp, lastP);
+                if (anyM && gapM) SlFade(e, wm, pl.tm, lastM);
                 if (anyP) { SlEnd(wp, e.length); SlAdd(e, new LineModel.Ease { widen = true, measure = true, side = 1, fromA = true, dw = 1f, len = e.length + 1f, d0 = 0f, prof = wp, profD0 = 0f, profDs = SlDs, tag = tag }); SlSides++; }
                 if (anyM) { SlEnd(wm, e.length); SlAdd(e, new LineModel.Ease { widen = true, measure = true, side = -1, fromA = true, dw = 1f, len = e.length + 1f, d0 = 0f, prof = wm, profD0 = 0f, profDs = SlDs, tag = tag }); SlSides++; }
             }
@@ -353,7 +371,7 @@ namespace PSXRacing.City
 
         /// <summary>How much more than "the lane and 1.4 m" the kerb may have at s because the plan has more at the road's end: what
         /// the plan has there is what the next road has too (one value per joint), and it runs out at one in SlKerbRun.</summary>
-        static float SlJointRoom(CityMap.Edge e, bool plus, float[] t, float s)
+        static float SlJointRoom(CityMap.Edge e, bool plus, bool keep, float s)
         {
             float sh = plus ? e.shl : e.shr, room = 0f;
             for (int k = 0; k < 2; k++)
@@ -361,7 +379,7 @@ namespace PSXRacing.City
                 float at = k == 0 ? 0f : e.length, v = SlAt(plus ? slL : slR, e.index, at, e.length), lM, lP;
                 if (float.IsNaN(v)) continue;
                 LineModel.ExtentsBefore(e, at, out lM, out lP);
-                room = Mathf.Max(room, v - ((plus ? lP : lM) - sh + Mathf.Max(1.4f, sh)) - Mathf.Abs(s - at) / SlKerbRun);
+                room = Mathf.Max(room, v - ((plus ? lP : lM) - sh + Mathf.Max(keep ? 3.6f : 1.4f, sh)) - Mathf.Abs(s - at) / SlKerbRun);
             }
             return room;
         }

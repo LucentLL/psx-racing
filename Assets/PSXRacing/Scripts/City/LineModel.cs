@@ -293,18 +293,18 @@ namespace PSXRacing.City
         /// <summary>pave: the PAVEMENT (aux lanes in, centre-only eases out);
         /// otherwise the LANES' frame the centre is read from (aux lanes out,
         /// centre-only eases in: traffic drives the through lanes as before).</summary>
-        static void Ext(CityMap.Edge e, float s, bool pave, out float eMinus, out float ePlus, bool nose = true)
+        static void Ext(CityMap.Edge e, float s, bool pave, out float eMinus, out float ePlus, bool nose = true, bool survey = true)
         {
             ePlus = e.lmPlus; eMinus = e.lmMinus;
             if (ePlus == 0f && eMinus == 0f) { ePlus = eMinus = e.width * 0.5f; return; }
             var ez = e.lmEase;
             if (ez == null) return;
-            float rp = 0f, rm = 0f, sh = 0f, ap = 0f, am = 0f, np = 0f, nm = 0f, mp = 0f, mm = 0f;
+            float rp = 0f, rm = 0f, sh = 0f, ap = 0f, am = 0f, np = 0f, nm = 0f, mp = 0f, mm = 0f, xp = 0f, xm = 0f; bool planned = e.plan != null;
             for (int i = 0; i < ez.Length; i++)
             {
                 if (ez[i].relay) continue;
                 // (road-surface stage 1) a measured edge's widen: summed, pavement only
-                if (ez[i].measure && ez[i].widen) { if (pave) { float w = Reduction(e, ez[i], s); if (ez[i].side > 0) mp += w; else mm += w; } continue; }
+                if (ez[i].measure && ez[i].widen) { if (pave && (survey || !planned)) { float w = Reduction(e, ez[i], s); if (ez[i].side > 0) mp += w; else mm += w; } continue; }
                 if (ez[i].aux || ez[i].widen)
                 {
                     if (!pave) continue;
@@ -314,6 +314,8 @@ namespace PSXRacing.City
                     // the two carriageways' lane bands are closer than their shoulders (only the
                     // axis-frame profile writes one; every other widen is >= 0 as before)
                     if (w < 0f) { if (ez[i].side > 0) { if (w < np) np = w; } else if (w < nm) nm = w; continue; }
+                    // (LANES-4) on a planned road the exit or turn lane lies on the surveyed pavement: past it only where it is wider
+                    if (planned && ez[i].aux) { if (!survey) continue; if (ez[i].side > 0) { if (w > xp) xp = w; } else if (w > xm) xm = w; continue; }
                     if (ez[i].side > 0) { if (w > ap) ap = w; } else if (w > am) am = w;
                     continue;
                 }
@@ -323,6 +325,7 @@ namespace PSXRacing.City
                 if (ez[i].side > 0) { if (r > rp) rp = r; } else if (r > rm) rm = r;
             }
             ePlus -= rp - sh; eMinus -= rm + sh;
+            if (planned) { ePlus += Mathf.Max(ap + np + mp, xp); eMinus += Mathf.Max(am + nm + mm, xm); return; }
             ePlus += ap + np + mp; eMinus += am + nm + mm;
         }
 
@@ -330,9 +333,11 @@ namespace PSXRacing.City
         /// the host's own edge, where a merge zone's lane is added.</summary>
         public static void ExtentsNoAux(CityMap.Edge e, float s, out float eMinus, out float ePlus)
         {
-            Ext(e, s, true, out eMinus, out ePlus, nose: false);
+            // (LANES-4) a planned road: the lanes and the rule's shoulder, without what the survey adds outside them (the exit lane
+            // starts at the through lanes, not at the far side of a parking lane)
+            Ext(e, s, true, out eMinus, out ePlus, nose: false, survey: false);
             var ez = e.lmEase;
-            if (ez == null) return;
+            if (ez == null || e.plan != null) return;
             float ap = 0f, am = 0f;
             for (int i = 0; i < ez.Length; i++)
             {
@@ -2109,7 +2114,7 @@ namespace PSXRacing.City
             return lo <= hi ? 0.5f * (lo + hi) : 0.5f * l.W;
         }
 
-        static float SpeedMph(CityMap.Edge e) => e.speedKmh > 0 ? e.speedKmh / 1.609344f : e.link ? 35f : ClassMph[Mathf.Clamp(e.cls, 0, 5)];
+        public static float SpeedMph(CityMap.Edge e) => e.speedKmh > 0 ? e.speedKmh / 1.609344f : e.link ? 35f : ClassMph[Mathf.Clamp(e.cls, 0, 5)];
 
         /// <summary>Is a relay moving this edge's lines at s? (The builder
         /// draws such a span line by line, never as the texture's one quad.)</summary>
