@@ -159,6 +159,7 @@ namespace PSXRacing.LifeSim
 
         void BuildEventList()
         {
+            if (HomeMenu.On) { BuildEventListCards(); return; }   // MENUS-1222: LifeHomeScreen.EventCards.cs
             evConfirmWithdraw = false;
             float y = -14f;
             PageHeader(ref y, "EVENTS");
