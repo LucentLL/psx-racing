@@ -49,6 +49,7 @@ namespace PSXRacing.City
             int placed = 0;
             // LOW-RISE CLASSES (CityMeshes.LowRise.cs): the real buildings' classes and heights, before anything reads them
             CityMeshes.LowRiseApply(map);
+            CityMeshes.Sb3StripHeights(map);   // SMALL BUILDINGS 3 (PSX_CITY_SMALLBLDG3=s): a strip centre is one storey
             int frontRemoved = 0, frontLowered = 0;
 
             // city fuel r1: the filling stations' lots claim their cells

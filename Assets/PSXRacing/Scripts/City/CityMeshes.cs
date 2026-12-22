@@ -12841,7 +12841,7 @@ namespace PSXRacing.City
                 if (retail && !covShop && LrIs(fi, LcStrip)) covShop = true;   // LOW-RISE CLASSES: a shop outside the loop is a strip centre
                 bool lrShed = wallSlot == Slot.FacadeGlass && !retail && LowRiseBegin(map, tm, fi, f, fitPoly, floorP, floating, hero);
                 float parapet = (covShop || lrShed) && f.roof == 0 ? CovParapetM : 0f;
-                sb3One = covShop && Sb3Strips && FloorFixOn && f.roof == 0 && HmReady() && f.h > ShopFloorH + 1.5f && f.h <= Sb3OneStoreyM;   // SMALL BUILDINGS 3, round 7
+                sb3One = covShop && Sb3Strips && FloorFixOn && HmReady() && sb3Low != null && sb3Low.ContainsKey(fi);   // SMALL BUILDINGS 3, round 7
                 if (sb3One) parapet = Sb3ParapetM;
                 // A shopfront goes on the wall that faces the nearest street.
                 // Coverage (2026-10-06): outside the core a shopping centre

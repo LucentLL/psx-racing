@@ -182,7 +182,7 @@ namespace PSXRacing.EditorTools
                     for (int block = 0; block < 4; block++)
                     {
                         bool on = (block % 2) == 1;
-                        if (three) { CityMeshes.SmallBldg3On = on; CityMeshes.SmallBldg3StripOn = on && keepS; } else CityMeshes.SmallBldg2On = on;
+                        if (three) { CityMeshes.SmallBldg3On = on; CityMeshes.SmallBldg3StripOn = on && keepS; CityMeshes.Sb3StripHeights(map); } else CityMeshes.SmallBldg2On = on;
                         world.DropAll(); world.EnsureRing(eye, 2);
                         long tc = 0;
                         foreach (var mf in world.GetComponentsInChildren<MeshFilter>())
@@ -210,7 +210,7 @@ namespace PSXRacing.EditorTools
                         sp.id, sz.name, res[false][0], res[false][1], res[true][0], res[true][1], tris[false], tris[true]));
                 }
             }
-            CityMeshes.SmallBldg2On = keep; CityMeshes.SmallBldg3On = keep3; CityMeshes.SmallBldg3StripOn = keepS;
+            CityMeshes.SmallBldg2On = keep; CityMeshes.SmallBldg3On = keep3; CityMeshes.SmallBldg3StripOn = keepS; CityMeshes.Sb3StripHeights(map);
             world.DropAll();
             Object.DestroyImmediate(probe);
         }

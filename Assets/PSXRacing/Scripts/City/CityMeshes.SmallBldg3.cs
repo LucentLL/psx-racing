@@ -216,10 +216,55 @@ namespace PSXRacing.City
         // =====================================================================
         //  THE ONE-STOREY STRIP CENTRE (round 7)
         // =====================================================================
-        /// <summary>The strip centre being drawn is one storey (its walls to the roof no more than this): it gets the covered walk, the
-        /// tall sign band and plain masonry walls. A shop building with offices over it keeps its storeys, with a plain shopfront.</summary>
-        const float Sb3OneStoreyM = 7.6f;
+        /// <summary>The strip centre being drawn is one storey (sb3Low): it gets the covered walk, the tall sign band and plain masonry
+        /// walls. A shop building with offices over it keeps its storeys, with a plain shopfront.</summary>
         static bool sb3One;
+        /// <summary>The shop buildings of one storey, and the height each has with the strips' switch on and off. Of Charlotte's 5,900 shops
+        /// outside the loop about 160 say they have two storeys or more; some 3,600 have no height in the data at all and stood at the
+        /// importer's guess of 8.5 m, one row of office windows over every strip centre. With no tag a shop is one storey and as
+        /// tall as such a building is: 5.9 m small, 7.7 m a supermarket.</summary>
+        static System.Collections.Generic.Dictionary<int, (float on, float off)> sb3Low;
+        static CityMap sb3LowMap;
+
+        /// <summary>Set the one-storey shops' heights for the switch as it stands (after LowRiseApply, before anything reads a height;
+        /// a picture job calls it again when it turns the switch). Never on: nothing is touched.</summary>
+        public static void Sb3StripHeights(CityMap map)
+        {
+            if (!SmallBldg3StripOn && (sb3Low == null || sb3LowMap != map)) return;
+            Sb3LowTable(map);
+            foreach (var kv in sb3Low) map.footprints[kv.Key].h = SmallBldg3StripOn ? kv.Value.on : kv.Value.off;
+        }
+
+        static void Sb3LowTable(CityMap map)
+        {
+            if (sb3Low == null || sb3LowMap != map)
+            {
+                var fs = map.footprints;
+                var low = new System.Collections.Generic.Dictionary<int, (float, float)>();
+                int cut = 0;
+                for (int i = 0; i < fs.Length; i++)
+                {
+                    var f = fs[i];
+                    if (f == null || f.pts == null || f.pts.Length < 3 || f.style != 4 || f.hidden || f.part || f.replaced || f.gable || f.roof != 0 || f.landmark != 0 || f.noSwap || f.minH > 0.05f) continue;
+                    if (f.h <= ShopFloorH + 1.5f || f.h > 9.1f) continue;
+                    bool data = LrInfoOf(i, out var info);
+                    if (map.footprintBounds.Contains(f.centre) && !(data && info.cls == LcStrip)) continue;   // (the loop's own shops)
+                    bool tagH = data && (info.flags & LrFHeight) != 0, tagL = data && (info.flags & LrFLevels) != 0;
+                    if (tagL && info.levels >= 2) continue;
+                    if (tagH && f.h > 7.6f && !(tagL && info.levels == 1)) continue;
+                    float h = f.h;
+                    if (!tagH && h > 7.0f)
+                    {
+                        float a = LrArea(f.pts), j = (LrHash(f.centre, 389u) & 0xFF) / 255f;
+                        h = (a < 600f ? 5.9f : a < 3000f ? 6.1f : a < 8000f ? 6.7f : 7.7f) + 0.4f * j;
+                        cut++;
+                    }
+                    low[i] = (h, f.h);
+                }
+                sb3Low = low; sb3LowMap = map;
+                Debug.Log($"[City] SMALL BUILDINGS 3: {low.Count} one-storey shop buildings, {cut} of them lowered from the importer's guess");
+            }
+        }
         /// <summary>Its parapet: less than the office block's 1.1 m, the band is tall as it is.</summary>
         const float Sb3ParapetM = 0.6f;
         public static int Sb3StripWalls, Sb3Fascias;
@@ -373,12 +418,13 @@ namespace PSXRacing.City
         public static bool Sb3StripNear(CityMap map, Vector2 p, float r, System.Collections.Generic.HashSet<int> used, out int best, out Vector2 fa, out Vector2 fc, out Vector2 fn, int one = 0)
         {
             best = -1; fa = fc = fn = Vector2.zero; float bestL = 15f;
+            if (one != 0) Sb3LowTable(map);   // (the heights stay as they are)
             for (int i = 0; i < map.footprints.Length; i++)
             {
                 var f = map.footprints[i];
                 if (f == null || f.style != 4 || f.hidden || f.part || f.replaced || f.pts == null || f.pts.Length < 3 || used.Contains(i)) continue;
                 if ((f.centre - p).sqrMagnitude > r * r || f.h <= ShopFloorH + 1.5f) continue;
-                if (one != 0 && (one == 1) != (f.h <= Sb3OneStoreyM)) continue;
+                if (one != 0 && (one == 1) != sb3Low.ContainsKey(i)) continue;
                 if (map.footprintBounds.Contains(f.centre) && !LrIs(i, LcStrip)) continue;
                 int rei = -1; float rs = 0f;
                 bool byLot = NearestLotPoint(map, f.centre, 90f, out Vector2 lotQ);
