@@ -217,6 +217,16 @@ namespace PSXRacing.City
                 else foreach (var q in outs) Emit(q, into);
             }
 
+            // the road where it reaches into the rectangle past its own edge line (a junction's pavement, a bend between two
+            // columns): it covers what lies there, or the ground raised level with it would lie in one plane with it
+            over.Clear();
+            foreach (var T in tris)
+            {
+                if (T.kind != 3) continue;
+                var P = new Poly { slot = T.slot, kind = 3 }; P.p.Add(ToFrame(T.a, T.ua)); P.p.Add(ToFrame(T.b, T.ub)); P.p.Add(ToFrame(T.c, T.uc)); P.Box();
+                if (P.a1 <= aLo || P.a0 >= aHi || P.v1 <= vLo - W[0] || P.v0 >= vHi) continue;
+                Plane(P); if (P.flat && Math.Abs(P.gv) < 0.35) over.Add(P);
+            }
             // ---- each grid triangle: the upper envelope, moved onto the grade
             var top = new List<Poly>(16); var moved = new List<Poly>(32);
             for (int j = 0; j < J; j++)
@@ -241,7 +251,7 @@ namespace PSXRacing.City
                                 if (w > (P.kind == 2 ? 0.55 : 0.97)) { trimsDropped++; continue; }
                                 Move(P, h0, hv, ha, w0, wv, wa, P.kind == 2 ? 0.02 : 0.0, false); Emit(P, into); continue;
                             }
-                            Envelope(list, i, top);
+                            Envelope(list, i, top); if (k > 0 && over.Count > 0 && top.Count > 0) Under(over, top, K[j, k] >= 1 && K[j + 1, k + 1] >= 1 && K[j2, k2] >= 1 ? -0.25 : -Eps);
                             if (top.Count == 0) { hidden++; continue; }
                             // a neighbour tile draws this piece of road and its walk: the land here lies under them, a hair down
                             double sink = P.kind == 0 && m.crossTile && !drawn ? 0.012 : 0.0;
@@ -662,6 +672,28 @@ namespace PSXRacing.City
             }
             // the caller moves what is left: its own copies
             for (int q = 0; q < top.Count; q++) if (ReferenceEquals(top[q], A0)) { var c = A0.Like(); c.p.AddRange(A0.p); c.Box(); top[q] = c; }
+        }
+
+        readonly List<Poly> over = new List<Poly>(32);
+        /// <summary>The pieces less what lies under a road triangle (one that stands higher than the piece plus thr).</summary>
+        void Under(List<Poly> roads, List<Poly> top, double thr)
+        {
+            foreach (var B in roads)
+            {
+                double ar = Area(B.p); if (Math.Abs(ar) < AreaMin) continue; double sg = ar > 0 ? 1 : -1; int n0 = top.Count;
+                for (int q = 0; q < n0; q++)
+                {
+                    var P = top[q];
+                    if (B.v0 >= P.v1 || B.v1 <= P.v0 || B.a0 >= P.a1 || B.a1 <= P.a0) { top.Add(P); continue; }
+                    double f0 = B.y0 - P.y0 - thr, fv = B.gv - P.gv, fa = B.ga - P.ga; Poly C = P, drop;
+                    for (int e = 0; e < 3 && C != null; e++) { EdgeLine(B.p[e], B.p[(e + 1) % 3], sg, out double c0, out double cv, out double ca); if (cv == 0 && ca == 0) continue; SplitBy(C, c0, cv, ca, out drop, out C); }
+                    if (C != null) SplitBy(C, f0, fv, fa, out drop, out C);
+                    if (C == null || Math.Abs(Area(C.p)) < AreaMin) { top.Add(P); continue; }
+                    var rest = P; SplitBy(rest, f0, fv, fa, out var o, out rest); if (o != null && Math.Abs(Area(o.p)) > AreaMin) top.Add(o);
+                    for (int e = 0; e < 3 && rest != null; e++) { EdgeLine(B.p[e], B.p[(e + 1) % 3], sg, out double c0, out double cv, out double ca); if (cv == 0 && ca == 0) continue; SplitBy(rest, c0, cv, ca, out o, out rest); if (o != null && Math.Abs(Area(o.p)) > AreaMin) top.Add(o); }
+                }
+                top.RemoveRange(0, n0); if (top.Count == 0) return;
+            }
         }
 
         /// <summary>The half plane inside edge u - w of a polygon wound <paramref name="sg"/>: c0 + cv v + ca a >= 0.</summary>

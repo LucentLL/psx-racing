@@ -221,13 +221,23 @@ namespace PSXRacing.City
                         float yR = LatticeY(map, a.x + o.x, a.z + o.z); kind = 2;
                         take = Mathf.Max(a.y, Mathf.Max(b.y, c.y)) < yR + 0.75f && Mathf.Max(a.y, Mathf.Max(b.y, c.y)) - Mathf.Min(a.y, Mathf.Min(b.y, c.y)) < 0.3f;
                     }
-                    else if (road) { if (lotSlot && onLand) kind = 0; else { kind = 3; take = false; mgRoad.Add(MouthTri(bk, i0, i1, i2, slot, 3)); } }
+                    else if (road) { if (lotSlot && onLand) kind = 0; else if (lotSlot && MouthThroat(map, (a + b + c) / 3f + o)) kind = 1; else { kind = 3; take = false; mgRoad.Add(MouthTri(bk, i0, i1, i2, slot, 3)); } }
                     else kind = (byte)(onLand && (slot == (int)Slot.Ground || slot == (int)Slot.Pavement) ? 0 : 1);
                 }
                 if (take) { mgWork.Add(MouthTri(bk, i0, i1, i2, slot, kind)); taken = true; }
                 else { mgKeepT.Add(i0); mgKeepT.Add(i1); mgKeepT.Add(i2); }
             }
             if (taken) { tl.Clear(); tl.AddRange(mgKeepT); }
+        }
+
+        /// <summary>The asphalt behind a lot entrance's walk (its throat, <see cref="LotEntThroatBucket"/>): a strip of the ground laid
+        /// in the lots' slot over the lattice, not the road's pavement - read as road it stayed a 7 cm step at the walk's back.</summary>
+        static bool MouthThroat(CityMap map, Vector3 w)
+        {
+            Bucket none = null; if (!LotEntThroatBucket(map, w, ref none)) return false;
+            var q = new Vector2(w.x, w.z);
+            foreach (var rec in fanFloors) if (rec.ring != null && q.x >= rec.x0 && q.x <= rec.x1 && q.y >= rec.z0 && q.y <= rec.z1 && InRing(rec.ring, q)) return false;   // a junction's own
+            return true;
         }
 
         static bool MouthOnLand(CityMap map, Vector3 w) => Mathf.Abs(w.y - LatticeY(map, w.x, w.z)) < 0.004f;
