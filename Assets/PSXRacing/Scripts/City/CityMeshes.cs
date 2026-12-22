@@ -2476,6 +2476,7 @@ namespace PSXRacing.City
             // of them, and the fans it read are cornered again too (an arm's
             // clip and squeeze decide whether it has a mouth at all).
             outlines.Clear(); ClearSectionCaches(); fanPolys.Clear(); pavementVersion = -1;
+            if (MedianSolidOn) MsSolve(map, trims, min, max);   // (MEDIANS-1222) the median strips read once, before anything is laid in them (CityMeshes.MedianSolid.cs)
             foreach (var _ in BuildRoadsAndDecks(map, trims, tm, min, max)) yield return 0;
             Phase(2);
             foreach (var _ in BuildJunctions(map, trims, tm, min, max)) yield return 0;
@@ -2534,6 +2535,7 @@ namespace PSXRacing.City
             if (GroundFixOn) foreach (var _ in GroundUnderDropSteps(map, tm, tx, tz)) yield return 0;   // (city faults 12-07) no lattice drawn under a road, walk or building (CityMeshes.GroundFix.cs)
             FloorDrawnFlushPads(map, tm);   // (city faults B2) the strip centres' raised walks, after every pass that reads the ground (CityMeshes.FloorDrawn.cs)
             SpClearPatches(map);   // (PATCH-7) nothing of the map stands or lies in a survey patch's pavement: one mask over all of it (JunctionOutline.SurveyPatch7.cs)
+            if (MedianSolidOn) { MedianSolids(map, trims, tm, min, max); yield return 0; }   // (MEDIANS-1222) each median one closed solid, the asphalt round it whole (CityMeshes.MedianSolid.cs)
             if (CityRail.Round3) BuildRail(map, trims, buildings, tm, min, max);   // (RAIL-1215 round 3) the track LAST: it cuts the finished ground, kerbs, walks and islands to its formation and lays its earthwork into the ground, so every pass above has drawn what it draws
             tm.ground = MeshFrom("ground", new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }, out var gSlots, false);
             tm.groundSlots = gSlots;

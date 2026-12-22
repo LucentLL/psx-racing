@@ -51,6 +51,7 @@ namespace PSXRacing.City
         /// junction's asphalt, flush with both edges, joined to the previous such section.</summary>
         static void DotPaveSection(CityMap map, Trims trims, CityMap.Edge e, int k, Vector3 ed, Vector2 pw, Vector2 outw, bool twinOk)
         {
+            if (MsOwns(e, sections[k].s)) { dotPaveRow.Clear(); return; }   // (MEDIANS-1222) CityMeshes.MedianSolid.cs lays the whole strip
             float reach = CurbMedianWideMaxM;
             GatherNear(map, pw, pw, reach + 1f);
             ClearRun(map, trims, pw, outw, ed.y, reach, out float oy, out float run, out bool intoFan);

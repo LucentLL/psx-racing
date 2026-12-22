@@ -300,6 +300,7 @@ namespace PSXRacing.City
                 cmH[k] = LineModel.Smooth(d / KerbEndRampM);   // (c7roads tried full height to a closed end: the roadside audit found a face in the body box's way; kept the ramp)
                 // the curb fades out where the median widens past CurbMedianMaxM
                 // (and in where it narrows): the change half way between
+                if (MedianSolidOn && cmK[k] < 0.5f) { cmC[k] = 0f; continue; }   // (MEDIANS-1222) the solid beside it comes down to grade itself
                 if (dc < float.MaxValue) cmC[k] = cmK[k] > 0.5f ? 0.5f + 0.5f * LineModel.Smooth(dc / KerbEndRampM) : 0.5f - 0.5f * LineModel.Smooth(dc / KerbEndRampM);
             }
             // the median dress: each section's top (concrete, a planted bed, grass)

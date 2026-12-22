@@ -232,6 +232,17 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>(CityMeshes.MedianSolid) Every drawn track on the ground in a box: its line as solved (a streetcar's in its lane), else as mapped.</summary>
+        public static void TracksNear(Vector2 min, Vector2 max, List<(Vector2 a, Vector2 b)> into)
+        {
+            into.Clear(); if (!On) return; Load();
+            foreach (var w in ways)
+            {
+                if (!w.Drawn || w.tunnel || w.bridge || w.isBridge || w.kind == KTram || w.max.x < min.x || w.min.x > max.x || w.max.y < min.y || w.min.y > max.y) continue;
+                for (int i = 0; i + 1 < w.pts.Length; i++) { Vector2 a = w.pts[i], b = w.pts[i + 1]; if (Mathf.Max(a.x, b.x) < min.x || Mathf.Min(a.x, b.x) > max.x || Mathf.Max(a.y, b.y) < min.y || Mathf.Min(a.y, b.y) > max.y) continue; into.Add((a, b)); }
+            }
+        }
+
         /// <summary>Tools: does the track cross this road in its pavement? The arc of a road nearest a point.</summary>
         public static bool IsLevel(Crossing c) => c.way != null && c.way.st != null && c.way.st[(c.i0 + c.i1) / 2] == StCross;
         public static float ArcAt(CityMap.Edge e, Vector2 p) => ArcOf(e, p);
