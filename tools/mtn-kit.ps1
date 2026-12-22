@@ -20,7 +20,7 @@ $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 $Dest = $Dest.TrimEnd("\")
 if (-not (Test-Path "$Dest\Assets\PSXRacing")) { Write-Host "MTNKIT FAILED no Unity project at $Dest"; exit 1 }
-$stampFile = "$Stage\stage.txt"; $want = "mtnkit-4"
+$stampFile = "$Stage\stage.txt"; $want = "mtnkit-5"
 if ($Force -or -not (Test-Path $stampFile) -or (Get-Content $stampFile -Raw).Trim() -ne $want) {
     if (-not (Test-Path $Zip)) { Write-Host "MTNKIT FAILED no delivery at $Zip"; exit 1 }
     New-Item -ItemType Directory -Force "$Stage\glb", "$Stage\hd", "$Stage\classic", "$Stage\night" | Out-Null
@@ -49,8 +49,9 @@ public static class MkPng {
   // the sash sheet's glass (3 x 2 windows) for the night, as PSX/Lit reads a window mask: red = the pane (not its bars), green = the
   // window's own number over its WHOLE cell, bars and frame too (the shader's draw of which are lit at this hour: the number at a pane's filtered edge must
   // be the pane's own - with 0 under the bars every dark window showed its outline lit), blue 0 = a home's warm light
+  // (a step of 42: PSX/Lit draws frac(number x 7.13), and 42 spreads the six windows evenly over it; 37 gave all six one draw - whole houses lit or dark)
   public static void SashNight(string dst, int n) { var o = new byte[n * n * 4]; for (int i = 3; i < o.Length; i += 4) o[i] = 255; int[] up = { 3, 1, 3, 3, 1, 3 }, dn = { 3, 1, 1, 3, 1, 1 }, rows = { 2, 1, 1, 2, 1, 1 };
-    for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { double u = (x + 0.5) / n * 3, v = (y + 0.5) / n * 2; int c = (int)u, r = (int)v; double fu = u - c, fv = v - r; int id = r * 3 + c, q = (y * n + x) * 4; o[q + 1] = (byte)(23 + 37 * id); double gx = (fu - 0.10) / 0.80; if (gx <= 0 || gx >= 1) continue; bool upper = fv > 0.06 && fv < 0.455, lower = fv > 0.49 && fv < 0.915; if (!upper && !lower) continue;
+    for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) { double u = (x + 0.5) / n * 3, v = (y + 0.5) / n * 2; int c = (int)u, r = (int)v; double fu = u - c, fv = v - r; int id = r * 3 + c, q = (y * n + x) * 4; o[q + 1] = (byte)(23 + 42 * id); double gx = (fu - 0.10) / 0.80; if (gx <= 0 || gx >= 1) continue; bool upper = fv > 0.06 && fv < 0.455, lower = fv > 0.49 && fv < 0.915; if (!upper && !lower) continue;
       double gy = upper ? (fv - 0.06) / 0.395 : (fv - 0.49) / 0.425; int cols = upper ? up[id] : dn[id], rw = rows[id]; double bx = gx * cols, by = gy * rw; bool bar = (cols > 1 && Math.Abs(bx - Math.Round(bx)) < 0.045 * cols / 3.0 && Math.Round(bx) > 0 && Math.Round(bx) < cols) || (rw > 1 && Math.Abs(by - Math.Round(by)) < 0.035 && Math.Round(by) > 0 && Math.Round(by) < rw); if (!bar) o[q + 2] = 255; } Write(dst, o, n, n, false); }
   public static void Flat(string dst, int n, byte v) { var o = new byte[n * n * 4]; for (int i = 0; i < o.Length; i += 4) { o[i] = o[i + 1] = o[i + 2] = v; o[i + 3] = 255; } Write(dst, o, n, n, false); }
 }

@@ -163,6 +163,14 @@ namespace PSXRacing.EditorTools
             { "navy", new Color(0.14f, 0.21f, 0.34f) }, { "forest", new Color(0.16f, 0.31f, 0.21f) }, { "plum", new Color(0.38f, 0.17f, 0.21f) }, { "umber", new Color(0.80f, 0.74f, 0.72f) }, { "brown", new Color(0.46f, 0.33f, 0.23f) },
         };
 
+        /// <summary>A night mask holds numbers, not colours: linear, uncompressed, unfiltered (staged without its .meta it came in as a picture).</summary>
+        static void MkMaskImport(string path)
+        {
+            var ti = AssetImporter.GetAtPath(path) as TextureImporter;
+            if (ti == null || (!ti.sRGBTexture && ti.textureCompression == TextureImporterCompression.Uncompressed && ti.filterMode == FilterMode.Point)) return;
+            ti.sRGBTexture = false; ti.textureCompression = TextureImporterCompression.Uncompressed; ti.filterMode = FilterMode.Point; ti.SaveAndReimport();
+        }
+
         /// <summary>
         /// A kit material by its key: "mk:Name", "mk:Name@tint" (a colour above), UVs as the kit has them (metres
         /// over the map's own repeat); "mkw:Name.." the same for the generator's walls (their UVs run in 4 m tiles), "mkr:" for its roofs
@@ -184,6 +192,7 @@ namespace PSXRacing.EditorTools
             if (m.HasProperty("_NightWin"))
             {
                 bool win = r.tex == "mk_sash", face = r.tex.StartsWith("mk_stock") || r.tex == "mk_display" || r.tex == "mk_lampglass";
+                if (win || face) MkMaskImport(MkGen + (win ? "mk_sash_night.png" : "mk_face_night.png"));
                 var mask = win ? AssetDatabase.LoadAssetAtPath<Texture2D>(MkGen + "mk_sash_night.png") : face ? AssetDatabase.LoadAssetAtPath<Texture2D>(MkGen + "mk_face_night.png") : null;
                 m.SetTexture("_NightMask", mask); m.SetFloat("_NightWin", mask != null ? 1f : 0f);
                 // (2: its own colours and nothing over them - PSX/Lit)
