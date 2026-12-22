@@ -82,8 +82,8 @@ namespace PSXRacing.City
         // =====================================================================
         //  STRIP-CENTRE STOREFRONTS (round 4)
         // =====================================================================
-        /// <summary>The house atlas's plain glass (the 1-over-1 sash cell's upper pane, no blind), inside its frame.</summary>
-        const float Sb3GlassU0 = 0.232f, Sb3GlassU1 = 0.368f, Sb3GlassV0 = 0.232f, Sb3GlassV1 = 0.385f;
+        /// <summary>The house atlas's plain glass (the 1-over-1 sash cell's LOWER pane: the upper has a blind), inside its frame.</summary>
+        const float Sb3GlassU0 = 0.232f, Sb3GlassU1 = 0.368f, Sb3GlassV0 = 0.036f, Sb3GlassV1 = 0.198f;
         public static int Sb3Storefronts;
 
         /// <summary>A strip centre's shopfront a..c, y0 (the walk) to y1 (the sign band's foot), in place of the shops
@@ -102,19 +102,24 @@ namespace PSXRacing.City
             float kick = y0 + 0.45f, transom = Mathf.Min(y1 - 0.25f, y0 + 3.0f);
             int bays = Mathf.Max(1, Mathf.RoundToInt(W / CovBayM));
             float bw = W / bays;
-            var st = buckets[(int)Slot.RoofFlat];
             Vector2 ab = a - n * back, cb = c - n * back;
+            // (round 6: the bulkhead under the glass in brick, or in painted panel; the header a painted band - both were the
+            // roof concrete, dark pebbles from the car)
+            uint fh = Sb4Hash(a, 373u);
+            var panel = SbPanels[(fh >> 4) % (uint)SbPanels.Length];
+            bool brick = HmReady() && (fh % 5u) < 3u;
+            var brickT = HmTint(HmNewTints[(int)((fh >> 8) % (uint)HmNewTints.Length)]);
             for (int i = 0; i < bays; i++)
             {
                 uint h = (uint)(seed * 73856093) ^ (uint)(i * 19349663); h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
                 bool door = (h % 3u) == 0u || bays == 1;
                 float x0 = bw * i, x1 = bw * (i + 1);
-                Bucket.Tint = Sb2White;
-                st.Wall(L(ab + dir * x0, 0f, tm), L(ab + dir * x1, 0f, tm), y0, kick, n, 0f, (x1 - x0) / RoofFlatM, 0f, (kick - y0) / RoofFlatM);
+                if (brick) { Bucket.Tint = brickT; HmPlain(tm, HmNew, ab + dir * x0, ab + dir * x1, y0, kick, n, y0, x0); }
+                else { Bucket.Tint = panel; Sb2Trim(tm, L(ab + dir * x0, y0, tm), L(ab + dir * x1, y0, tm), L(ab + dir * x1, kick, tm), L(ab + dir * x0, kick, tm), N); }
                 int lites = Mathf.Max(1, Mathf.RoundToInt((x1 - x0) / 1.5f));
                 float lw = (x1 - x0) / lites;
                 int doorAt = door ? lites / 2 : -1;
-                float key = Sb5Key(a + dir * x0);   // (a shop's glass is lit or dark together, its neighbour's by itself)
+                bool open = (h >> 20) % 10u < 7u;   // (round 6: seven shops in ten leave their lights on: a shop is lit or dark as one)
                 for (int k = 0; k < lites; k++)
                 {
                     float l0 = x0 + lw * k, l1 = l0 + lw;
@@ -122,6 +127,7 @@ namespace PSXRacing.City
                     Bucket.Tint = new Color32(122, 126, 130, 0);
                     // (half the lites the other way round: the same reflection in every pane reads as wallpaper)
                     bool flip = ((h >> (4 + k)) & 1u) != 0u;
+                    float key = Sb3LiteKey(ab + dir * l0, dir, lw, flip, open);
                     float gu0 = key + (flip ? Sb3GlassU1 : Sb3GlassU0), gu1 = key + (flip ? Sb3GlassU0 : Sb3GlassU1);
                     Sb2Face(Sb2B, L(ab + dir * l0, g0, tm), L(ab + dir * l1, g0, tm), L(ab + dir * l1, transom, tm), L(ab + dir * l0, transom, tm), N,
                             new Vector2(gu0, Sb3GlassV0), new Vector2(gu1, Sb3GlassV0), new Vector2(gu1, Sb3GlassV1), new Vector2(gu0, Sb3GlassV1));
@@ -139,17 +145,52 @@ namespace PSXRacing.City
             }
             Bucket.Tint = bronze;
             Sb2Board(tm, cb - dir * 0.025f, cb + dir * 0.025f, y0, transom, n, 0.06f, false, false);
-            Bucket.Tint = Sb2White;
-            st.Wall(L(a, 0f, tm), L(ab, 0f, tm), y0, y1, dir, 0f, back / RoofFlatM, 0f, (y1 - y0) / RoofFlatM);
-            st.Wall(L(cb, 0f, tm), L(c, 0f, tm), y0, y1, -dir, 0f, back / RoofFlatM, 0f, (y1 - y0) / RoofFlatM);
-            st.Down(L(a, transom + 0.1f, tm), L(c, transom + 0.1f, tm), L(cb, transom + 0.1f, tm), L(ab, transom + 0.1f, tm),
-                    new Vector2(0f, 0f), new Vector2(W / RoofFlatM, 0f), new Vector2(W / RoofFlatM, 0.04f), new Vector2(0f, 0.04f));
-            if (y1 > transom + 0.11f)
-                st.Wall(L(a, 0f, tm), L(c, 0f, tm), transom + 0.1f, y1, n, 0f, W / RoofFlatM, 0f, (y1 - transom) / RoofFlatM);
+            Vector3 D = new Vector3(dir.x, 0f, dir.y); float hd = transom + 0.1f;
+            Bucket.Tint = panel;
+            Sb2Trim(tm, L(a, y0, tm), L(ab, y0, tm), L(ab, y1, tm), L(a, y1, tm), D);
+            Sb2Trim(tm, L(cb, y0, tm), L(c, y0, tm), L(c, y1, tm), L(cb, y1, tm), -D);
+            Sb2Trim(tm, L(a, hd, tm), L(c, hd, tm), L(cb, hd, tm), L(ab, hd, tm), Vector3.down);
+            if (y1 > hd + 0.01f) Sb2Trim(tm, L(a, hd, tm), L(c, hd, tm), L(c, y1, tm), L(a, y1, tm), N);
             Bucket.Tint = keep;
             Sb3Storefronts++;
         }
     
+        /// <summary>A storefront's painted panel (bulkhead, reveals, header): stucco cream, tan, warm grey, bronze brown.</summary>
+        static readonly Color32[] SbPanels = { new Color32(134, 128, 112, 0), new Color32(118, 104, 82, 0), new Color32(112, 110, 104, 0), new Color32(70, 60, 50, 0) };
+
+        /// <summary>The U key (whole repeats) that makes one lite of shop glass lit, or dark, after dark: PSX/Lit draws a window's
+        /// coin from its texture repeat, the mask's id and the 23 m world cell its repeat starts in, so the same sum is done here
+        /// and the first repeat whose coin falls well inside the wanted side is taken - in every cell its start is within half a
+        /// metre of. <paramref name="p0"/> the lite's end the wall starts from, <paramref name="flip"/> its picture turned round.</summary>
+        static float Sb3LiteKey(Vector2 p0, Vector2 dir, float lw, bool flip, bool lit)
+        {
+            float perU = lw / (Sb3GlassU1 - Sb3GlassU0);
+            Vector2 at = flip ? p0 + dir * (lw + Sb3GlassU0 * perU) : p0 - dir * (Sb3GlassU0 * perU);
+            int best = 0; float bestV = lit ? 2f : -1f;
+            for (int k = 0; k < 48; k++)
+            {
+                float lo = 2f, hi = -1f;
+                for (int q = 0; q < 4; q++)
+                {
+                    float cx = Mathf.Floor((at.x + ((q & 1) == 0 ? -0.5f : 0.5f)) / 23f), cy = Mathf.Floor((at.y + (q < 2 ? -0.5f : 0.5f)) / 23f);
+                    float h = Sb3Frac(134f / 255f * 7.13f + Sb3Hash12(cx + k * 131f, cy));   // (134: the sheet's own id for this pane)
+                    lo = Mathf.Min(lo, h); hi = Mathf.Max(hi, h);
+                }
+                if (lit ? hi < bestV : lo > bestV) { bestV = lit ? hi : lo; best = k; }
+                if (lit ? hi < 0.10f : lo > 0.65f) break;
+            }
+            return best;
+        }
+        static float Sb3Frac(float x) => x - Mathf.Floor(x);
+        /// <summary>PSXWet.cginc's PSXLitHash.</summary>
+        static float Sb3Hash12(float x, float y)
+        {
+            float a = Sb3Frac(x * 0.1031f), b = Sb3Frac(y * 0.1031f), c = a;
+            float d = a * (b + 33.33f) + b * (c + 33.33f) + c * (a + 33.33f);
+            a += d; b += d; c += d;
+            return Sb3Frac((a + b) * c);
+        }
+
         /// <summary>The pack house's lot (w along the street, d deep; <paramref name="fwd"/> toward the street) as a
         /// generated house the size of the model's (its bounding box holds the porch): the body 0.9 w x 0.72 d, set back
         /// so its porch's front stands where the model's did, one storey or a storey and a half by a hash, a front porch

@@ -295,7 +295,7 @@ namespace PSXRacing.City
             Vector2 n, along; float W, off;
             if (longFront) { n = v * Mathf.Sign(dV); along = u; W = 2f * hu; off = hv; }
             else { n = u * Mathf.Sign(dU); along = v; W = 2f * hv; off = hu; }
-            HousePorch(tm, centre + n * off, n, along, W, eave, floor, longFront);   // (round 1's door is on the long wall)
+            HousePorch(tm, centre + n * off, n, along, W, eave, floor, longFront || sb5GableDoor);   // (round 1's door is on the long wall)
         }
 
         public static int HouseDormers, HouseGarages, HouseFarSkips, HouseShutterPairs;
@@ -485,7 +485,7 @@ namespace PSXRacing.City
         /// stands more than 1.4 m over the ground.</summary>
         static void HousePorch(TileMeshes tm, Vector2 m, Vector2 n, Vector2 along, float W, float eave, float floor, bool hasDoor)
         {
-            const float depth = 2.2f, pSlope = 0.25f, post = 0.09f;
+            const float depth = 2.2f, post = 0.09f; float pSlope = 0.25f;
             float pw = Mathf.Min(W - 0.6f, 9f);
             if (pw < 3f) return;
             if (!HouseStepOffRoad(m, n, along, depth + 1.3f, pw * 0.5f + 0.25f)) return;   // (ROUND 3: deck, roof and step clear of every street)
@@ -507,7 +507,8 @@ namespace PSXRacing.City
             float bandLo = floor + sill + winH + 0.12f, bandHi = storeys > 1 ? floor + pitch + sill - 0.1f : eave - 0.1f;
             float hW = Mathf.Min(bandHi, floor + 3.1f);
             float hF = hW - pSlope * (depth + 0.25f);
-            if (hW < bandLo || hF < floor + 2.25f) return;
+            if (Sb3Here && hF < floor + 2.25f) { pSlope = 0.13f; hF = hW - pSlope * (depth + 0.25f); if (hW >= bandLo && hF >= floor + 2.2f) Sb5LowPorches++; }   // SMALL BUILDINGS 5: a one-storey house's porch, its roof flatter
+            if (hW < bandLo || hF < floor + (Sb3Here ? 2.2f : 2.25f)) return;
             if (hasDoor) Sb4PorchTakesDoor(tm);   // SMALL BUILDINGS 4: the door's own steps would stand inside the deck
             var st = buckets[(int)Slot.RoofFlat];
             Vector2 a0 = m - along * (pw * 0.5f), a1 = m + along * (pw * 0.5f);
@@ -517,9 +518,16 @@ namespace PSXRacing.City
             st.Up(L(a0, yDeck, tm), L(a1, yDeck, tm), L(f1, yDeck, tm), L(f0, yDeck, tm),
                   new Vector2(0f, 0f), new Vector2(pw / RoofFlatM, 0f), new Vector2(pw / RoofFlatM, depth / RoofFlatM), new Vector2(0f, depth / RoofFlatM));
             float hS = (yDeck - yFoot) / RoofFlatM;
+            if (Sb5Foundation(tm, f0, f1, yFoot, yDeck, n))   // SMALL BUILDINGS 5: the deck's skirt in the house's brick
+            {
+                Sb5Foundation(tm, a0, f0, yFoot, yDeck, -along); Sb5Foundation(tm, f1, a1, yFoot, yDeck, along);
+            }
+            else
+            {
             st.Wall(L(f0, 0f, tm), L(f1, 0f, tm), yFoot, yDeck, n, 0f, pw / RoofFlatM, 0f, hS);
             st.Wall(L(a0, 0f, tm), L(f0, 0f, tm), yFoot, yDeck, -along, 0f, depth / RoofFlatM, 0f, hS);
             st.Wall(L(f1, 0f, tm), L(a1, 0f, tm), yFoot, yDeck, along, 0f, depth / RoofFlatM, 0f, hS);
+            }
             // the posts: white, the siding's plain rows
             var keep = Bucket.Tint;
             if (!Sb4PorchFront(tm, m, n, along, pw, depth, yDeck, hW, pSlope))   // SMALL BUILDINGS 4: turned or square posts, piers, rails

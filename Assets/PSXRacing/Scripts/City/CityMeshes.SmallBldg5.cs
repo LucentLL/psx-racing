@@ -82,6 +82,116 @@ namespace PSXRacing.City
             return d.sqrMagnitude > 0.01f && Vector2.Dot(d.normalized, n) > 0.7f;
         }
 
+        // ---- round 6: what r6's pictures showed ----
+        /// <summary>The canopy's height over each run of the strip centre being drawn (stepRuns), the run being drawn, the height just drawn.</summary>
+        static readonly System.Collections.Generic.List<float> sb5CanY = new System.Collections.Generic.List<float>();
+        static int sb5RunAt = -1;
+        static float sb5CanopyY = float.NaN;
+
+        /// <summary>One canopy height for neighbouring runs whose floors lie within 1.2 m (the highest one's): the walk steps down
+        /// under a level canopy, as it does at a real strip centre; past that the canopy steps too.</summary>
+        static void Sb5CanopyLevels()
+        {
+            sb5CanY.Clear(); sb5RunAt = -1; sb5CanopyY = float.NaN;
+            for (int i = 0; i < stepRuns.Count;)
+            {
+                float lo = stepRuns[i].rf, hi = lo, y = float.MinValue; int j = i;
+                for (; j < stepRuns.Count; j++)
+                {
+                    float l2 = Mathf.Min(lo, stepRuns[j].rf), h2 = Mathf.Max(hi, stepRuns[j].rf);
+                    if (h2 - l2 > 1.2f) break;
+                    lo = l2; hi = h2;
+                    y = Mathf.Max(y, Mathf.Min(stepRuns[j].rf + 3.05f, stepRuns[j].rTop - 0.95f));
+                }
+                for (; i < j; i++) sb5CanY.Add(y);
+            }
+        }
+
+        /// <summary>The front door of the house being drawn (its foot's place on the wall), and whether it is on a gable end.</summary>
+        static Vector2 sb5DoorAt = new Vector2(float.NaN, 0f);
+        static bool sb5GableDoor;
+        public static int Sb5GableDoors, Sb5OutDoors, Sb5LowPorches;
+
+        /// <summary>A house whose END faces its street has its front door there, not on the long side wall. False: no room for a
+        /// door on that end beside its window (the long wall's door stays).</summary>
+        static bool Sb5DoorOnGable(TileMeshes tm, Vector2 centre, Vector2 u, Vector2 v, float hu, float hv, float sg, float y0, float floor, float eave)
+        {
+            float W = 2f * hv;
+            int bays = W < HouseMinWinWallM ? 0 : Mathf.Max(1, Mathf.RoundToInt(W / HouseBayM));
+            float x;
+            if (bays >= 2) x = -hv + (bays / 2) * (W / bays);
+            else if (bays == 1 && W >= 5.2f)
+            {
+                float win = W * (HouseWinU1 - HouseWinU0) * 0.5f + Sb2CasingW;
+                x = (win + hv - Sb2CornerW) * 0.5f * ((Sb4Hash(centre, 379u) & 1u) == 0u ? 1f : -1f);
+            }
+            else return false;
+            Vector2 n = u * sg, mid = centre + n * hu + v * x;
+            int before = tm.props.Count;
+            HouseDoorAt(tm, mid, n, v, y0, floor, eave);
+            if (tm.props.Count > before) sb4DoorSteps = tm.props.Count - 1;   // (a porch over it takes them away)
+            sb5DoorAt = mid; sb5GableDoor = true;
+            Sb5GableDoors++;
+            return true;
+        }
+
+        /// <summary>A house box too low for a storey of windows (a garage or a shed on its lot) stood as a blank box: the wall that
+        /// looks at the street gets a garage door as tall as fits, the side walls seen from the street a small window.</summary>
+        static void Sb5Outbuilding(TileMeshes tm, Vector2 centre, Vector2 u, Vector2 v, float hu, float hv, float floor, float eave)
+        {
+            if (!Sb3Here || hwMap == null || float.IsNaN(floor) || houseUnitRow) return;
+            float avail = eave - floor;
+            if (avail >= HouseMinStoreyM || avail < 1.85f) return;
+            if (!hwMap.NearestRoadPoint(centre, 45f, true, out int ei, out float s, out _)) return;
+            Vector2 to = (hwMap.edges[ei].PointAt(s) - centre).normalized;
+            int at = -1; float best = 0.2f;
+            for (int k = 0; k < 4; k++)
+            {
+                Vector2 nk = k == 0 ? v : k == 1 ? u : k == 2 ? -v : -u; float wk = 2f * ((k & 1) == 0 ? hu : hv);
+                float d = Vector2.Dot(nk, to);
+                if (wk >= 3.0f && d > best) { best = d; at = k; }
+            }
+            if (at < 0) return;
+            var keep = Bucket.Tint;
+            for (int k = 0; k < 4; k++)
+            {
+                Vector2 n = k == 0 ? v : k == 1 ? u : k == 2 ? -v : -u, al = (k & 1) == 0 ? u : v;
+                float W = 2f * ((k & 1) == 0 ? hu : hv);
+                Vector2 m = centre + n * ((k & 1) == 0 ? hv : hu);
+                if (k == at)
+                {
+                    float gw = W >= 6.0f ? 4.9f : Mathf.Min(2.7f, W - 0.4f);
+                    Vector2 a = m - al * (gw * 0.5f), c = m + al * (gw * 0.5f);
+                    float foot = float.MaxValue;
+                    for (int i = 0; i <= 4; i++) { var p = Vector2.Lerp(a, c, i / 4f); foot = Mathf.Min(foot, LatticeY(hwMap, p.x, p.y)); }
+                    foot = Mathf.Max(foot, floor - 0.6f) - 0.05f;
+                    float H = Mathf.Min(2.2f, eave - 0.2f - foot);
+                    if (H < 1.7f) continue;
+                    Sb2GarageDoor(tm, a, c, foot, n, al, H);
+                    Sb5OutDoors++;
+                }
+                else if (W >= 2.8f && Sb2SeenFromStreet(n))
+                {
+                    float ws = floor + 0.95f, we = Mathf.Min(floor + 1.7f, eave - 0.22f);
+                    if (we < ws + 0.5f || LatticeY(hwMap, m.x, m.y) > ws - 0.15f) continue;
+                    Sb2FlatWindow(tm, m - al * 0.4f, m + al * 0.4f, ws, we, n);
+                }
+            }
+            Bucket.Tint = keep;
+        }
+
+        /// <summary>A house's (or a porch deck's) foundation in the house's own brick or stone (its chimney's), not the roof
+        /// concrete, which read as dark pebbles. False: no masonry here.</summary>
+        static bool Sb5Foundation(TileMeshes tm, Vector2 a, Vector2 c, float y0, float y1, Vector2 n)
+        {
+            if (!Sb3Here || !HmReady()) return false;
+            var m = HouseMixOf(houseBrickAt);
+            var keep = Bucket.Tint; bool on = Bucket.FacOn; Bucket.FacOn = false; Bucket.Tint = m.chimTint;
+            HmPlain(tm, m.chim, a, c, y0, y1, n, y1, 0f);
+            Bucket.Tint = keep; Bucket.FacOn = on;
+            return true;
+        }
+
         /// <summary>The underside of an eave, a rake or a porch roof: painted boards (else the roof sheet's stretched corner, as it was).</summary>
         static void HouseUnder(Bucket roof, TileMeshes tm, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
         {

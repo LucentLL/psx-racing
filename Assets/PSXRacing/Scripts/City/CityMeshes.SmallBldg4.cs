@@ -23,7 +23,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static int Sb4Posts, Sb4Rails, Sb4StepSets, Sb4Acs, Sb4Mail, Sb4Vents, Sb4Dishes, Sb4WinAcs, Sb4Porticos, Sb4Steeples, Sb4Canopies, Sb4Rtus, Sb4Food;
-        public static string Sb4Counts => $"posts {Sb4Posts} rails {Sb4Rails} steps {Sb4StepSets} condensers {Sb4Acs} window units {Sb4WinAcs} mailboxes {Sb4Mail} vents {Sb4Vents} dishes {Sb4Dishes} porticos {Sb4Porticos} steeples {Sb4Steeples} canopy bays {Sb4Canopies} roof units {Sb4Rtus} restaurants {Sb4Food} shop signs {Sb4Signs}";
+        public static string Sb4Counts => $"posts {Sb4Posts} rails {Sb4Rails} steps {Sb4StepSets} condensers {Sb4Acs} window units {Sb4WinAcs} mailboxes {Sb4Mail} vents {Sb4Vents} dishes {Sb4Dishes} porticos {Sb4Porticos} steeples {Sb4Steeples} canopy bays {Sb4Canopies} roof units {Sb4Rtus} restaurants {Sb4Food} shop signs {Sb4Signs} doors on gable ends {Sb5GableDoors} low garages {Sb5OutDoors} flat-roofed porches {Sb5LowPorches}";
 
         static bool Sb4Has(byte kind) => Sb3Here && CityPropKit.Has(kind);
         static uint Sb4Hash(Vector2 c, uint salt) => HouseHash(Mathf.RoundToInt(c.x * 2f), Mathf.RoundToInt(c.y * 2f), salt);
@@ -139,6 +139,7 @@ namespace PSXRacing.City
                 for (int t = 0; t < 2; t++)
                 {
                     Vector2 nS = side * (t == 0 ? s0 : -s0), p = c + nS * (hs + 0.62f) - front * (hf * 0.3f);
+                    if ((p - sb5DoorAt).sqrMagnitude < 2.2f * 2.2f) p -= front * 2.4f;   // (round 6: never before a door)
                     if (OnDriveway(p, 0.7f)) continue;
                     if (hwMap.NearestRoadPoint(p, 30f, false, out int e2, out _, out float d2) && d2 < hwMap.edges[e2].width * 0.5f + 2.5f) continue;
                     bool hit = false;
@@ -274,12 +275,11 @@ namespace PSXRacing.City
         {
             if (!Sb4Has(CityPropKit.StripCanopy)) return false;
             float len = Vector2.Distance(a, c);
-            if (len < 4.5f || split < yFloor + 3.2f) return false;
-            int bays = Mathf.Max(1, Mathf.RoundToInt(len / 6f));
-            float bw = len / bays, y = Mathf.Min(yFloor + 3.05f, split - 0.95f);
+            if (len < 2.5f || split < yFloor + 3.2f) return false;
+            int bays = Mathf.Max(1, Mathf.RoundToInt(len / 6f)), run = sb5RunAt;
+            bool known = run >= 0 && run < sb5CanY.Count;
+            float bw = len / bays, y = known ? sb5CanY[run] : Mathf.Min(yFloor + 3.05f, split - 0.95f);
             Vector2 dir = (c - a) / len;
-            float hp = y + 0.05f - yFloor;
-            byte code = CityPropKit.HeightCode(hp / 2.6f);
             for (int i = 0; i < bays; i++)
             {
                 CityPropKit.Piece(tm.props, CityPropKit.StripCanopy, L(a + dir * (bw * (i + 0.5f)) + n * 1.2f, y, tm), n, bw, 0, true);
@@ -288,10 +288,17 @@ namespace PSXRacing.City
             if (Sb4Has(CityPropKit.PostSquare))
                 for (int i = 0; i <= bays; i++)
                 {
-                    float x = Mathf.Clamp(bw * i, 0.2f, len - 0.2f);
-                    CityPropKit.Piece(tm.props, CityPropKit.PostSquare, L(a + dir * x + n * 2.15f, yFloor - 0.02f, tm), n, 0.30f, code, true);
+                    // (round 6: a joint of two floors under one canopy has one column, the run before it draws it, down to the lower)
+                    if (i == 0 && known && run > 0 && Mathf.Abs(sb5CanY[run - 1] - y) < 0.01f) continue;
+                    bool joint = i == bays && known && run + 1 < sb5CanY.Count && Mathf.Abs(sb5CanY[run + 1] - y) < 0.01f;
+                    float x = joint ? len : Mathf.Clamp(bw * i, 0.2f, len - 0.2f);
+                    Vector2 p = a + dir * x + n * 2.15f;
+                    float foot = joint ? Mathf.Min(yFloor, stepRuns[run + 1].rf) : yFloor;
+                    if (fixMap != null) { float g = LatticeY(fixMap, p.x, p.y); if (g > foot - 0.6f) foot = Mathf.Min(foot, g); }   // on the lot, where it falls away from the walk
+                    CityPropKit.Piece(tm.props, CityPropKit.PostSquare, L(p, foot - 0.03f, tm), n, 0.30f, CityPropKit.HeightCode((y + 0.08f - foot) / 2.6f), true);
                     Sb4Posts++;
                 }
+            sb5CanopyY = y;
             return true;
         }
 
@@ -299,11 +306,15 @@ namespace PSXRacing.City
         /// nine shops in ten have one, no word twice in a row.</summary>
         static bool Sb4SignRow(TileMeshes tm, Vector2 a, Vector2 c, float split, float y1, Vector2 n)
         {
+            float face = sb5CanopyY; sb5CanopyY = float.NaN;
             if (!Sb4Has(CityPropKit.StripSign0)) return false;
             float len = Vector2.Distance(a, c), room = y1 - 0.1f - (split + 0.05f);
-            if (len < 4.5f || room < 0.75f) return false;
+            bool onFace = !float.IsNaN(face);   // (round 6: on the canopy's face, as they hang - over the canopy they covered the storey's windows)
+            if (len < 4.5f) return onFace;
+            if (!onFace && room < 0.75f) return false;
             int shops = Mathf.Max(1, Mathf.RoundToInt(len / CovBayM));
             float bw = len / shops, sy = Mathf.Min(1f, room / 1.1f), y = split + 0.05f + Mathf.Max(0f, (room - 1.1f) * 0.35f);
+            if (onFace) { sy = 0.72f; y = face + 0.17f; }
             Vector2 dir = (c - a) / len;
             uint at = Sb4Hash(a, 353u); int k = (int)(at % CityPropKit.StripSigns);
             for (int i = 0; i < shops; i++)
@@ -311,8 +322,8 @@ namespace PSXRacing.City
                 uint h = Sb4Hash(a + dir * (bw * i), 359u);
                 k = (k + 1 + (int)(h % 7u)) % CityPropKit.StripSigns;
                 if ((h >> 8) % 10u == 0u) continue;   // to let
-                float w = Mathf.Min(4.4f, bw - 1.0f);
-                CityPropKit.Piece(tm.props, (byte)(CityPropKit.StripSign0 + k), L(a + dir * (bw * (i + 0.5f)) + n * 0.02f, y, tm), n, w, CityPropKit.HeightCode(sy * w / 4.4f), true);
+                float w = Mathf.Min(onFace ? 3.4f : 4.4f, bw - 1.0f);
+                CityPropKit.Piece(tm.props, (byte)(CityPropKit.StripSign0 + k), L(a + dir * (bw * (i + 0.5f)) + n * (onFace ? 2.39f : 0.02f), y, tm), n, w, CityPropKit.HeightCode(onFace ? sy : sy * w / 4.4f), true);
                 Sb4Signs++;
             }
             return true;

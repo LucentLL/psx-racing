@@ -629,7 +629,7 @@ namespace PSXRacing.City
             LrSetLook(centre, look, floor, wallH, wallH, false);
             var wallTint = Bucket.Tint;
             bool sb2 = Sb2BrickHere && HmReady() && !SmallBldg3On;   // (round 4: with SMALLBLDG3 the church keeps its atlas walls and ornate windows; sb2Roof below)
-            bool sb2Roof = Sb2BrickHere;   // SMALL BUILDINGS 2: the nave in the owner's brick, its tall windows in depth
+            bool sb2Roof = Sb2BrickHere || Sb3Here;   // (round 6: the shingles with SMALLBLDG3 too)  // SMALL BUILDINGS 2: the nave in the owner's brick, its tall windows in depth
             if (sb2)
             {
                 Bucket.FacOn = false;
@@ -665,14 +665,15 @@ namespace PSXRacing.City
                 float uRep = Mathf.Max(1f, Mathf.Round((hu + oz) * 2f / RoofTileM));
                 float vRep = Mathf.Max(1f, Mathf.Round(Mathf.Sqrt((hv + ox) * (hv + ox) + (rise + drop) * (rise + drop)) / RoofTileM));
                 float ye = eave - drop;
-                var keepT = Bucket.Tint;
+                var keepT = Bucket.Tint; bool keepF = Bucket.FacOn;
+                if (Sb3Here) { Bucket.Tint = new Color32(118, 118, 122, 0); Bucket.FacOn = false; }
                 roof.Up(L(r2, ridge, tm), L(r1, ridge, tm), L(e1, ye, tm), L(e2, ye, tm), new Vector2(0f, 0f), new Vector2(uRep, 0f), new Vector2(uRep, vRep), new Vector2(0f, vRep));
                 roof.Up(L(e3, ye, tm), L(e4, ye, tm), L(r1, ridge, tm), L(r2, ridge, tm), new Vector2(0f, vRep), new Vector2(uRep, vRep), new Vector2(uRep, 0f), new Vector2(0f, 0f));
                 bool nc = Bucket.NoCollide; Bucket.NoCollide = true;
                 roof.Down(L(r2, ridge - 0.05f, tm), L(r1, ridge - 0.05f, tm), L(e1, ye - 0.05f, tm), L(e2, ye - 0.05f, tm), new Vector2(0f, 0f), new Vector2(uRep, 0f), new Vector2(uRep, vRep), new Vector2(0f, vRep));
                 roof.Down(L(e3, ye - 0.05f, tm), L(e4, ye - 0.05f, tm), L(r1, ridge - 0.05f, tm), L(r2, ridge - 0.05f, tm), new Vector2(0f, vRep), new Vector2(uRep, vRep), new Vector2(uRep, 0f), new Vector2(0f, 0f));
                 Bucket.NoCollide = nc;
-                Bucket.Tint = keepT;
+                Bucket.Tint = keepT; Bucket.FacOn = keepF;
             }
             // the street end: a steeple (most of the smaller ones), else the door in the gable wall
             bool steeple = !proxyBuild && info.area < 1400f && ((h >> 7) % 100u) < 70u && hv >= 4f;

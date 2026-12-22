@@ -13442,6 +13442,7 @@ namespace PSXRacing.City
             EmitFacadeQuad(tm, wallSlot, c4, c3, y0, eave, -v);
             EmitFacadeQuad(tm, wallSlot, c3, c2, y0, eave, -u);
             if (wallSlot == Slot.FacadeHouse && HouseWallsOn && !skylineBuild && !proxyBuild) HouseDoor(tm, centre, u, v, hu, hv, y0, floor, eave);
+            if (wallSlot == Slot.FacadeHouse && HouseWallsOn) Sb5Outbuilding(tm, centre, u, v, hu, hv, floor, eave);   // SMALL BUILDINGS 5: a low garage's door
             houseFloorY = float.NaN;
             houseBrickLook = -1; houseBrickBase = false; houseStoreyM = HouseMinStoreyM;
 

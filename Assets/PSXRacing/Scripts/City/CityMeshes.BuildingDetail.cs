@@ -214,7 +214,7 @@ namespace PSXRacing.City
         {
             if (BuildingDetailOff || skylineBuild) return;
             float len = Vector2.Distance(a, c);
-            if (len < 4f) return;
+            if (len < (sb4Strip ? 2.5f : 4f)) return;   // (SMALL BUILDINGS 5: no gap in a strip centre's canopy)
             var keep = Bucket.Tint; bool keepOn = Bucket.FacOn, keepNc = Bucket.NoCollide;
             Bucket.NoCollide = true;   // drawn, never collided: no cook time, nothing a car meets
             var bk = buckets[(int)Slot.FacadeGlass];

@@ -521,10 +521,11 @@ namespace PSXRacing.City
                 padQueue.Add(new PadSpec { ra = Vector2.Lerp(a, c, (float)r.i0 / nf), rc = Vector2.Lerp(a, c, (float)r.i1 / nf), n = outward, top = r.rf, lt = lt, rt = rt, fronts = r.i1 - r.i0 });
             }
             // each run's canopy and sign band, and the audit's fronts
+            if (bays && Sb3Here) Sb5CanopyLevels();   // SMALL BUILDINGS 5: one canopy height over the walk's steps
             foreach (var r in stepRuns)
             {
                 Vector2 ra = Vector2.Lerp(a, c, (float)r.i0 / nf), rc = Vector2.Lerp(a, c, (float)r.i1 / nf);
-                if (bays && Sb3Here) { Sb3Storefront(tm, ra, rc, r.rf, RunTopDrawn(r, bandTop), outward, baysSeed + r.i0 * 31); sb4Strip = true; }
+                if (bays && Sb3Here) { Sb3Storefront(tm, ra, rc, r.rf, RunTopDrawn(r, bandTop), outward, baysSeed + r.i0 * 31); sb4Strip = true; sb5RunAt++; }
                 EmitStorefront(tm, ra, rc, r.rf, r.rTop, y1, outward);
                 sb4Strip = false;
                 float foot = r.plinth ? yFoot : r.rf;

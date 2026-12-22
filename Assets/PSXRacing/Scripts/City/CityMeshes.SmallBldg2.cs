@@ -553,9 +553,9 @@ namespace PSXRacing.City
         /// <summary>A sectional garage door a..c (on the wall line, facing <paramref name="n"/>), foot to 2.2 m:
         /// four white sections 2 cm proud with dark joints between, a row of short raised panels on each
         /// (darker borders), a jamb and a header in trim.</summary>
-        static void Sb2GarageDoor(TileMeshes tm, Vector2 a, Vector2 c, float foot, Vector2 n, Vector2 along)
+        static void Sb2GarageDoor(TileMeshes tm, Vector2 a, Vector2 c, float foot, Vector2 n, Vector2 along, float H = 2.2f)
         {
-            const float H = 2.2f; float W = Vector2.Distance(a, c);
+            float W = Vector2.Distance(a, c);
             Vector3 N = new Vector3(n.x, 0f, n.y);
             Vector2 o = n * 0.02f;
             var shade = new Color32(TintByte(0.62f), TintByte(0.62f), TintByte(0.62f), 0);

@@ -357,6 +357,7 @@ namespace PSXRacing.City
         /// <summary>The courses under a brick house's floor: concrete block (the flat-roof concrete).</summary>
         static void HouseFoundation(TileMeshes tm, Vector2 a, Vector2 c, float y0, float y1, Vector2 outward)
         {
+            if (Sb5Foundation(tm, a, c, y0, y1, outward)) return;   // SMALL BUILDINGS 5: the house's own brick
             var st = buckets[(int)Slot.RoofFlat];
             float W = Vector2.Distance(a, c);
             st.Wall(L(a, 0f, tm), L(c, 0f, tm), y0, y1, outward, 0f, W / RoofFlatM, 0f, (y1 - y0) / RoofFlatM);
@@ -424,10 +425,17 @@ namespace PSXRacing.City
         static void HouseDoor(TileMeshes tm, Vector2 centre, Vector2 u, Vector2 v, float hu, float hv, float y0, float floor, float eave)
         {
             sb4DoorSteps = -1;   // (SMALL BUILDINGS 4) this house's own
+            sb5GableDoor = false; sb5DoorAt = new Vector2(float.NaN, 0f);
             if (!HouseDoorOn || hwMap == null || float.IsNaN(floor) || houseUnitRow) return;   // (a block of units: a door a unit)
             if (!hwMap.NearestRoadPoint(centre, 60f, true, out int ei, out float s, out _)) return;
             var q = hwMap.edges[ei].PointAt(s);
             float side = Vector2.Dot(q - centre, v) >= 0f ? 1f : -1f;
+            if (Sb3Here)
+            {
+                // SMALL BUILDINGS 5: a house whose end faces the street has its door on that end
+                float dU = Vector2.Dot(q - centre, u);
+                if (Mathf.Abs(dU) > Mathf.Abs(Vector2.Dot(q - centre, v)) && Sb5DoorOnGable(tm, centre, u, v, hu, hv, Mathf.Sign(dU), y0, floor, eave)) return;
+            }
             float W = 2f * hu;
             int bays = W < HouseMinWinWallM ? 0 : Mathf.Max(1, Mathf.RoundToInt(W / HouseBayM));
             if (bays < 2) return;
@@ -435,6 +443,7 @@ namespace PSXRacing.City
             Vector2 n = v * side;
             if (Sb3Here) { along = Sb5DoorLine(hu, bays, n); if (float.IsNaN(along)) return; }   // SMALL BUILDINGS 5: beside the garage door, not behind it
             Vector2 mid = centre + u * along + n * (hv + 0.03f);
+            sb5DoorAt = mid;
             Vector2 a = mid - u * 0.475f, c = mid + u * 0.475f;
             var bk = buckets[(int)Slot.FacadeHouse];
             // its foot on the floor, or on the drawn ground where a sunk pad's ground stands over the floor

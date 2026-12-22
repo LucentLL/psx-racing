@@ -155,9 +155,9 @@ namespace PSXRacing.EditorTools
                         hmx.mat, hmx.found, hmx.stoneTable, hmx.infill, hw * 2f, hd * 2f));
                     // STAGED: the trees are hidden for the wall close-ups (a yard tree stood in front of the
                     // first one); the sheet labels these cells so
-                    var hidden = HmHideTrees();
+                    var hidden = HmHideTrees(); hmTreesHidden = true;
                     try { shots += HmShoot(cam, sun, "hm_" + id, poses, new[] { "noon" }, closeTiers, tag, log); }
-                    finally { foreach (var r in hidden) if (r != null) r.enabled = true; foreach (var b in hiddenB) if (b != null) b.enabled = true; hiddenB.Clear(); }
+                    finally { hmTreesHidden = false; foreach (var r in hidden) if (r != null) r.enabled = true; foreach (var b in hiddenB) if (b != null) b.enabled = true; hiddenB.Clear(); }
                     world.DropAll();
                 }
                 shots += Sb2ChurchShots(cam, sun, world, map, closeTiers, tag, log);   // SMALL BUILDINGS 2 (PSX_HM_CHURCH)
@@ -227,17 +227,21 @@ namespace PSXRacing.EditorTools
             var world = Object.FindAnyObjectByType<CityWorld>();
             cam.transform.SetPositionAndRotation(eye, rot);
             if (!hmPcOn) { hmPcOn = true; HmFixHdMap(log); PCLook.On(log); }
+            bool noTrees = hiddenB.Count > 0 || hmTreesHidden;   // (a staged close-up)
+            if (!noTrees) PCLook.HookTrees(world, eye);
             PSXTexDecode.StampAll();
             SunShadows.RenderFor(cam);
-            PCLook.Trees(cam, world);
+            int forests = 0;
+            if (noTrees) PCLook.NoTrees(); else forests = PCLook.Trees(cam, world);
             CityPropKit.DrawBldg(cam);
+            PCLook.Also = CityPropKit.DrawBldg;
             var tex = PCLook.Shot(cam, w, hh);
             string dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "bldg");
             File.WriteAllBytes(Path.Combine(dir, name + ".jpg"), tex.EncodeToJPG(92));
             Object.DestroyImmediate(tex);
-            log.Append($"  {name}: HD materials {TextureHD.Applied}, building pieces {CityPropKit.BldgInstances} in {CityPropKit.BldgDraws} draws, {CityPropKit.BldgTris} triangles\n");
+            log.Append($"  {name}: HD materials {TextureHD.Applied}, {(noTrees ? "trees hidden" : forests + " forest")}, building pieces {CityPropKit.BldgInstances} in {CityPropKit.BldgDraws} draws, {CityPropKit.BldgTris} triangles\n");
         }
-        static bool hmPcOn;
+        static bool hmPcOn, hmTreesHidden;
 
         /// <summary>The HD table copied from another sandbox names the house brick by that sandbox's ids: put this one's in.</summary>
         static void HmFixHdMap(StringBuilder log)
