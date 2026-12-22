@@ -78,7 +78,17 @@ Shader "PSX/LawnBlades"
                 float2 ft = ((org - _LawnField.xy) + local) * _LawnField.z;
                 if (any(ft < 2.0) || any(ft > _LawnField.w - 2.0)) return o;
                 float2 fd = Field(ft);
-                if (fd.y < 0.72) return o;   // (3 cm inside the edge: never on the kerb)
+                if (fd.y < 0.66) return o;   // (2 cm inside the edge: never on the kerb)
+                // THE EDGE: within 10 cm of a kerb, a walk or a drive the blades lean out over it, as an edge does that nobody trims
+                float2 out1 = 0.0;
+                [branch] if (dist < 16.0)
+                {
+                    int2 ep = int2(ft);
+                    float2 g = float2(_LawnTex.Load(int3(ep - int2(1, 0), 0)).y - _LawnTex.Load(int3(ep + int2(1, 0), 0)).y,
+                                      _LawnTex.Load(int3(ep - int2(0, 1), 0)).y - _LawnTex.Load(int3(ep + int2(0, 1), 0)).y);
+                    float gl = dot(g, g);
+                    if (gl > 0.5) out1 = g / sqrt(gl);
+                }
                 float3 root = float3(rel.x, fd.x + (_LawnBase.y - _WorldSpaceCameraPos.y), rel.y);
 
                 float4 rc = Clip(root);
@@ -120,6 +130,7 @@ Shader "PSX/LawnBlades"
                 float bend = lerp(0.20, 0.95, r3.x);
                 float gust = sin(_LawnWind.w * 2.1 + dot(org + local, _LawnWind.xy) * 0.9) + 0.5 * sin(_LawnWind.w * 5.3 + r3.y * 6.28);
                 float2 lean = way * bend + _LawnWind.xy * (_LawnWind.z * gust);
+                if (any(out1 != 0.0)) { lean = lean * 0.45 + out1 * lerp(0.45, 1.35, r1.y); H *= 1.0 + 0.30 * r1.x; bend = 0.95; }
                 float3 p = root;
                 p.xz += lean * (H * t * t);
                 p.y += H * t * (1.0 - 0.30 * bend * t);

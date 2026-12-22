@@ -97,7 +97,7 @@ namespace PSXRacing
             if (!on && !evenOn) return;
             var s = Get();
             if (s == null || s.mats == null) return;
-            foreach (var m in s.mats) if (m != null) m.SetVector(LawnBlades.IdEven, on ? LawnBlades.Even : Vector4.zero);
+            foreach (var m in s.mats) if (m != null) LawnBlades.Dress(m, on);
             evenOn = on;
         }
 
@@ -199,7 +199,7 @@ namespace PSXRacing
             }
             if (!hd) Apply(); else { PushLow(); PushEven(); }
             // (the editor: a play session must not leave the material assets in the OLD state)
-            Application.quitting += () => { if (!applied) { bool w = hd; hd = true; Apply(); hd = w; } if (lowOn) { bool l = low; low = false; PushLow(); low = l; } if (evenOn) { var g = Get(); if (g != null && g.mats != null) foreach (var m in g.mats) if (m != null) m.SetVector(LawnBlades.IdEven, Vector4.zero); evenOn = false; } };
+            Application.quitting += () => { if (!applied) { bool w = hd; hd = true; Apply(); hd = w; } if (lowOn) { bool l = low; low = false; PushLow(); low = l; } if (evenOn) { var g = Get(); if (g != null && g.mats != null) foreach (var m in g.mats) if (m != null) LawnBlades.Dress(m, false); evenOn = false; } };
         }
     }
 }

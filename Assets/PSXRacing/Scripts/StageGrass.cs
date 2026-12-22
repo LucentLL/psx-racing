@@ -108,7 +108,7 @@ namespace PSXRacing
             if (m.HasProperty("_BlendTint")) m.SetColor("_BlendTint", now ? Color.white : w.blendTint);
             if (now || w.blendOn) m.EnableKeyword("PSX_GROUNDBLEND"); else m.DisableKeyword("PSX_GROUNDBLEND");
             m.SetVector(CityLawnSet.IdGraze, now && CityLawnSet.Low ? CityLawnSet.LowParams : Vector4.zero);
-            m.SetVector(LawnBlades.IdEven, now && LawnBlades.On ? LawnBlades.Even : Vector4.zero);
+            LawnBlades.Dress(m, now && LawnBlades.On);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]

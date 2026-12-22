@@ -50,6 +50,28 @@ namespace PSXRacing
         public static float EvenTone { get => even.w; set { even.w = value; PushGround(); } }
         static void PushGround() { CityLawnSet.PushEven(); StageGrass.PushVerge(); }
 
+        /// <summary>What a lawn has on it in its dress: PSX/Lit _LawnKind (x the share of the lawns gone dormant, y fallen leaves, z thin worn turf,
+        /// w clover). Charlotte's warm-season lawns turn straw with the first frosts (November) and stay so into March, lot by lot, the
+        /// fescue beside them stays green; a mountain verge has no lots and its straw is the material's own.</summary>
+        public static readonly int IdKind = Shader.PropertyToID("_LawnKind");
+        static Vector4 Kind(Material m)
+        {
+            string n = m.name;
+            bool city = n.StartsWith("CityGround", System.StringComparison.Ordinal);
+            if (n.EndsWith("_Snow")) return Vector4.zero;
+            if (n.EndsWith("_Winter")) return new Vector4(city ? 0.72f : 0f, 0.16f, 0.60f, 0.20f);
+            if (n.EndsWith("_Spring")) return new Vector4(city ? 0.10f : 0f, 0f, 0.40f, 0.60f);
+            if (n.EndsWith("_Summer")) return new Vector4(0f, 0f, 0.52f, 0.50f);
+            float t = Seasons.FallPhase(RaceHandoff.CalendarDay);   // (0 in September, half at the peak of the leaves, 1 at the end of November)
+            return new Vector4(city ? Mathf.Lerp(0f, 0.55f, Mathf.InverseLerp(0.5f, 1f, t)) : 0f, 0.08f + 0.34f * Mathf.Min(1f, 1.6f * t), 0.50f, 0.36f);
+        }
+        /// <summary>The ground's half put on a lawn material, or taken off it.</summary>
+        internal static void Dress(Material m, bool now)
+        {
+            m.SetVector(IdEven, now ? even : Vector4.zero);
+            m.SetVector(IdKind, now ? Kind(m) : Vector4.zero);
+        }
+
         static LawnBlades instance;
         static Camera drawnFor; static int drawnFrame = -1;
 
@@ -74,7 +96,7 @@ namespace PSXRacing
         void OnEnable() => SceneManager.sceneLoaded += Loaded;
         void OnDisable() { SceneManager.sceneLoaded -= Loaded; draw?.Dispose(); draw = null; }
         void OnDestroy() { if (instance == this) instance = null; }
-        void Loaded(Scene s, LoadSceneMode m) { stage = null; tiles.Clear(); nextField = 0f; }
+        void Loaded(Scene s, LoadSceneMode m) { stage = null; tiles.Clear(); nextField = 0f; if (on) CityLawnSet.PushEven(); }   // (another day, another dress)
 
         void LateUpdate()
         {

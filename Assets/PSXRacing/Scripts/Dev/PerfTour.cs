@@ -255,12 +255,15 @@ namespace PSXRacing
             }
             LifeHomeScreen.PendingTab = "charlotte";
             LifeSimManager.Save();
+            // (grass 12-22) day= for the city too: the drive is dressed for that calendar day (without it the city is the fall it was baked as)
+            int.TryParse(dayArg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int cityDay);
             SceneManager.LoadScene(0);
             float t0 = Time.realtimeSinceStartup;
             CityMode mode = null;
             while (Time.realtimeSinceStartup - t0 < 180f)
             {
                 if (hour >= 0 && RaceHandoff.FreeRoam) RaceHandoff.TimeOfDayIndex = hour;
+                if (cityDay > 0 && RaceHandoff.FreeRoam && CityMode.Instance == null) RaceHandoff.CalendarDay = cityDay;
                 if (weather >= 0 && RaceHandoff.FreeRoam) { RaceHandoff.WeatherOverride = weather; RaceHandoff.RainRateOverride = rainRate; }
                 mode = CityMode.Instance;
                 if (mode != null && mode.player != null && mode.world != null && mode.world.Map != null && mode.Live) break;

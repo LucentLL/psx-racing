@@ -212,6 +212,8 @@ Shader "PSX/Lit"
         [HideInInspector] _LawnSheet ("Lawn sheet", Vector) = (0.3076923, 4096, 0.9, 0)
         // (grass 12-22, LawnBlades.cs) the lawn's photograph without its dark patches: x on (its share), y the size over which it is evened (m), z how dark a gap between blades may stay, w the soft change of tone over the field
         [HideInInspector] _LawnEven ("Lawn evened", Vector) = (0,0,0,0)
+        // x the share of the lawns gone dormant (straw), y fallen leaves (cover), z thin worn turf (share), w clover (share)
+        [HideInInspector] _LawnKind ("Lawn: dormant, leaves, worn, clover", Vector) = (0,0,0,0)
         // (fleet 5.6, SnowWindrow.cs) 1 on the ploughed bank alone: the snow on the mesh's own uv (metres over its surface
         // from the road side, metres along) and the grit and spray on its road side
         [HideInInspector] _SnowBank ("Ploughed bank", Float) = 0
@@ -718,7 +720,10 @@ Shader "PSX/Lit"
             // stays, what is wider (the gaps, the patches) goes, at every distance and every angle; and the blades go to their mean
             // where a pixel is wider than one, before they can sparkle. In place of the patches the soft change of tone and colour of a
             // mown lawn, over 0.4 (near), 1.4, 5 and 19 m: round spots, never strokes, so a field is not one flat value.
-            float4 _LawnEven;
+            // (12-22) AND WHAT A LAWN HAS ON IT (_LawnKind, a dress each: LawnBlades.KindOf): warm-season grass goes straw from the first
+            // frosts, lot by lot, while the fescue beside it stays green; thin worn turf with the soil showing through; clover, darker
+            // and bluer; fallen leaves, 5 to 8 cm, more of them in some places than in others. All from the same four noises.
+            float4 _LawnEven, _LawnKind;
             float3 PSXLawnEven(float3 wpos, float2 uv, float2 gx, float2 gy)
             {
                 float tx = _LawnSheet.x * _LawnSheet.y;   // texels a metre
@@ -730,7 +735,33 @@ Shader "PSX/Lit"
                 float s0 = (PSXCheapNoise(wpos.xz / 0.41 + 3.7) - 0.5) * (1.0 - smoothstep(0.06, 0.25, pm)), s1 = PSXCheapNoise(wpos.xz / 1.4 + 11.3) - 0.5;
                 float s2 = PSXCheapNoise(wpos.xz / 5.0) - 0.5, s3 = PSXCheapNoise(wpos.xz / 19.0 + 5.3) - 0.5;
                 float3 tone = 1.0 + _LawnEven.w * ((s0 * 0.5 + s1 * 0.8) * float3(1.0, 1.0, 0.8) + s2 * float3(1.0, 0.8, 0.4) + s3 * float3(1.6, 0.9, 0.1));
-                return lerp(near, all, _LawnEven.x) * q * tone;
+                float3 lawn = lerp(near, all, _LawnEven.x) * q * tone * _Color.rgb;
+                [branch] if (dot(_LawnKind, 1.0) > 0.0)
+                {
+                    float3 body = q * tone;
+                    float grain = dot(q, 0.3333) - 1.0;   // (a border follows the blades, it is no airbrushed line)
+                    float lot = lerp(0.42, -0.42, _LawnKind.x);
+                    lawn = lerp(lawn, float3(0.250, 0.200, 0.112) * body, _LawnKind.x > 0.0 ? smoothstep(lot - 0.07, lot + 0.07, s3 + 0.12 * s1 + 0.04 * grain) * 0.88 : 0.0);
+                    float clo = lerp(0.62, 0.10, _LawnKind.w);
+                    lawn *= lerp(1.0, float3(0.60, 0.84, 0.86), _LawnKind.w > 0.0 ? smoothstep(clo, clo + 0.10, s1 - 0.55 * s3 + 0.35 * s0 + 0.05 * grain) : 0.0);
+                    float wr = lerp(0.66, 0.12, _LawnKind.z);
+                    lawn = lerp(lawn, float3(0.150, 0.112, 0.070) * body, _LawnKind.z > 0.0 ? smoothstep(wr, wr + 0.22, s2 + 0.55 * s1 + 0.30 * s0 - 0.10 * grain) * 0.62 : 0.0);
+                    if (_LawnKind.y > 0.0)
+                    {
+                        // one leaf a cell of 14 cm at the most; farther off than a leaf is two pixels wide, their mean
+                        float some = _LawnKind.y * saturate(1.0 + 2.6 * (s2 - 0.4 * s1));
+                        float2 lp = wpos.xz / 0.14, lc = floor(lp), lf = lp - lc - 0.5;
+                        float4 lh = frac(frac(lc.x * float4(0.1031, 0.1307, 0.0973, 0.1523) + lc.y * float4(0.11369, 0.0891, 0.1471, 0.1033)) * (lc.x * 0.13787 + lc.y * 0.09113 + 33.33) * 19.19);
+                        lf -= (lh.xy - 0.5) * 0.42;
+                        float la = lh.z * 6.2832; float2 ld = float2(lf.x * cos(la) + lf.y * sin(la), lf.y * cos(la) - lf.x * sin(la));
+                        float r = length(ld * float2(1.0, 1.7)) / lerp(0.20, 0.30, lh.x);
+                        float3 leafMean = float3(0.235, 0.105, 0.030);
+                        float3 leaf = lerp(float3(0.33, 0.12, 0.020), float3(0.14, 0.070, 0.030), lh.y) * (0.75 + 0.5 * lh.x);
+                        float far1 = smoothstep(0.018, 0.045, pm);
+                        lawn = lerp(lawn, lerp(leaf, leafMean, far1), lerp((lh.w < some * 1.6 ? 1.0 : 0.0) * (1.0 - smoothstep(0.80, 1.0, r)), some * 0.19, far1));
+                    }
+                }
+                return lawn;
             }
             // (snow 12-21) SnowHD's relief in flat light (PSX_HD) and its broad drifts (every tier)
             #define SNOW_CAVITY  3.0
@@ -3066,7 +3097,7 @@ Shader "PSX/Lit"
                 [branch] if (_LawnEven.x > 0.0)
                 {
                     float2 lawnUV = i.uvw.xy / i.uvw.z;
-                    tex.rgb = PSXLawnEven(i.wpos, lawnUV, ddx(lawnUV), ddy(lawnUV)) * _Color.rgb;
+                    tex.rgb = PSXLawnEven(i.wpos, lawnUV, ddx(lawnUV), ddy(lawnUV));
                 }
                 // (grass 5.6) the lawn seen from low down, over both layers (nothing left for it to do on an evened lawn)
                 [branch] if (_LawnGraze.x > 0.0 && _LawnEven.x <= 0.0)
