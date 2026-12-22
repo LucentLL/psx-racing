@@ -25,7 +25,11 @@ namespace PSXRacing.LifeSim
             if (tab != "service") serviceView = "";
             if (tab != "junkyard") yardView = "";
             if (tab != "repairs" && tab != "claim") repairsFrom = "";
+            if (tab != "market" && tab != "buy" && tab != "viewing") marketFrom = "";
         }
+
+        /// <summary>The classifieds opened by a car's own SELL / LIST AD: BACK returns to that car, not to the phone.</summary>
+        string marketFrom = "";
 
         /// <summary>REPAIRS (the known faults, LifeHomeScreen.Parts.cs) opened at a shop's counter: BACK returns to it.</summary>
         string repairsFrom = "";

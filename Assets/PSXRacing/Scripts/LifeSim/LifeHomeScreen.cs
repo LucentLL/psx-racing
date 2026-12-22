@@ -3918,7 +3918,7 @@ namespace PSXRacing.LifeSim
             if (S.cars.Count > 1)
                 MenuKit.Button(body, "SELL / LIST AD", new Vector2(0.5f, 1f),
                     new Vector2(MenuKit.ColLeft(gRight, gBtnW), y), new Vector2(gBtnW, 44f),
-                    () => { tab = "market"; Rebuild(); }, 16);
+                    () => { marketFrom = "carmenu"; tab = "market"; Rebuild(); }, 16);
             PlateDoor(car, gRight + gBtnW + 10f, plateRowY, ref y);
             y -= 56f;
             }

@@ -58,6 +58,7 @@ namespace PSXRacing.LifeSim
             }
             if (t == "tune" && partsFrom != "") return partsFrom;
             if (t == "repairs" && repairsFrom != "") return repairsFrom;   // MENUS-1222: opened at a counter
+            if (t == "market" && marketFrom != "") return marketFrom;      // ... and SELL / LIST AD on a car's page
             return null;
         }
 
