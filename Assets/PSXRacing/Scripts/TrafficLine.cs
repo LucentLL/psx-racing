@@ -141,15 +141,49 @@ namespace PSXRacing
                     if (c == 0) roomLo = (clusters[clusters.Count - 1].b - n + a) / 2 + 1;
                     if (c == clusters.Count - 1) roomHi = (clusters[0].a + n + b) / 2 - 1;
                 }
-                if (roomHi - roomLo < 3) continue;
+                Spot whole = LayOne(a, b, roomLo, roomHi, false, out bool laid, out bool wide);
+                if (whole.minR0 <= 0f) continue;   // (no room)
+                // (FIXNEXT 5, REVIEW136 12-21) nothing fits the whole of it: a ramp's long curve and the step at its end are one corner by
+                // JoinM, and where one of the two cannot be laid better the other kept its kink too (I-485 West at 3.5 km: 5 m of radius in
+                // the outer lane at the step). Its parts, parted by any waypoint that is not sharp, each alone and only those too tight; where
+                // none can be laid it is the race line, as before.
+                int parts = 0;
+                if (!laid && !wide)
+                {
+                    var part = new List<(int a, int b)>(); int was = int.MinValue;
+                    for (int i = a; i <= b; i++)
+                    {
+                        if (!Sharp(i)) continue;
+                        if (part.Count > 0 && i - was <= 1) part[part.Count - 1] = (part[part.Count - 1].a, i); else part.Add((i, i));
+                        was = i;
+                    }
+                    for (int q = 0; q < part.Count && part.Count > 1; q++)
+                    {
+                        // (into half of the parts beside it: a step 8 m past a ramp's bend has no other road to begin in)
+                        int lo2 = q > 0 ? Mathf.Max(roomLo, (part[q - 1].a + part[q - 1].b) / 2 + 1) : roomLo;
+                        int hi2 = q + 1 < part.Count ? Mathf.Min(roomHi, (part[q + 1].a + part[q + 1].b) / 2 - 1) : roomHi;
+                        Spot one = LayOne(part[q].a, part[q].b, lo2, hi2, true, out bool ok, out _);
+                        if (ok) { spots.Add(one); parts++; }
+                    }
+                }
+                if (parts == 0) spots.Add(whole);
+            }
+            for (int i = 0; i < n; i++) p[i] = new Vector3(P[i].x, p[i].y, P[i].y);
+
+            // one corner, a..b, bending the line between roomLo and roomHi; laid: a better line was found; wide: the race line's own bend is one a driver takes
+            // (onlyTight: such a one is left alone)
+            Spot LayOne(int a, int b, int roomLo, int roomHi, bool onlyTight, out bool laid, out bool wide)
+            {
+                laid = false; wide = true;
+                if (roomHi - roomLo < 3) return default;
                 Vector2 dIn = P0[W(a)] - P0[W(a - 3)], dOut = P0[W(b + 3)] - P0[W(b)];
                 float net = RightDeg(dIn, dOut);
                 float want = 1f / WantR(net);
                 Near(map, tr, P0, a, b, kerbs, near);
                 var X0 = new Vector2[roomHi - roomLo + 1]; for (int j = roomLo; j <= roomHi; j++) X0[j - roomLo] = P[W(j)];
                 float kPk0 = Peak(X0, roomLo, P), miss0 = Miss(X0, roomLo, P0, map, tr, kerbs, paveR, paveL, a, b, false);
+                wide = kPk0 <= want; if (onlyTight && wide) return default;
                 Vector2[] best = null; float bestK = kPk0, bestMiss = miss0, bestL = 0f; int bestLo = roomLo;
-                bool done = false;
                 foreach (float len in Scales)
                 {
                     int reach = Mathf.CeilToInt(3f * len / h);
@@ -163,7 +197,7 @@ namespace PSXRacing
                     bool clean = ms <= miss0 + 0.02f;
                     // better: on the pavement and gentler; or, where the corner itself was off it, less far off
                     if (clean ? (best == null || bestMiss > miss0 + 0.02f || kp < bestK - 1e-4f) : (best == null && ms < miss0)) { best = X; bestK = kp; bestMiss = ms; bestL = len; bestLo = r0; }
-                    if (clean && kp <= want) { done = true; break; }
+                    if (clean && kp <= want) break;
                 }
                 bool corner = Mathf.Abs(net) >= 30f;
                 float moved = 0f;
@@ -174,10 +208,10 @@ namespace PSXRacing
                         moved = Mathf.Max(moved, (best[j] - P0[q]).magnitude);
                         P[q] = best[j]; kind[q] = (byte)(corner ? 1 : 2);
                     }
-                spots.Add(new Spot { a = W(a), b = W(b), net = net, L = bestL, minR0 = 1f / Mathf.Max(kPk0, 1e-4f), minR = 1f / Mathf.Max(bestK, 1e-4f), off = moved, miss0 = miss0, miss = bestMiss, corner = corner, at = P0[W((a + b) / 2)] });
-                if (!done) { /* the tightest that fits: its own radius says how slowly it is taken */ }
+                laid = best != null;
+                return new Spot { a = W(a), b = W(b), net = net, L = bestL, minR0 = 1f / Mathf.Max(kPk0, 1e-4f), minR = 1f / Mathf.Max(bestK, 1e-4f), off = moved, miss0 = miss0, miss = bestMiss, corner = corner, at = P0[W((a + b) / 2)] };
+                // (not at the wished radius: the tightest that fits, and its own radius says how slowly it is taken)
             }
-            for (int i = 0; i < n; i++) p[i] = new Vector3(P[i].x, p[i].y, P[i].y);
         }
 
         /// <summary>Least bending, near the old line: minimise the sum of |second difference|^2 plus (h/L)^4 |x - old|^2 over
