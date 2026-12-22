@@ -13430,13 +13430,11 @@ namespace PSXRacing.City
             var tintKeep = Bucket.Tint;
             if (wallSlot == Slot.FacadeHouse) Bucket.Tint = HouseTintOf(centre);   // its siding colour
             if (wallSlot == Slot.FacadeHouse && HouseWallsOn && !skylineBuild && houseBrickLook < 0) { houseBrickLook = HouseBrickChoose(centre, eave - (float.IsNaN(floor) ? y0 + BuildingSink : floor) < 4.6f); houseBrickAt = centre; }
-            if (wallSlot == Slot.FacadeHouse && HouseWallsOn) HouseGarageMark(centre, u, hu, hv, floor);   // (REVIEW136: no window or door where the garage door goes)
             EmitFacadeQuad(tm, wallSlot, c2, c1, y0, eave, v);
             EmitFacadeQuad(tm, wallSlot, c1, c4, y0, eave, u);
             EmitFacadeQuad(tm, wallSlot, c4, c3, y0, eave, -v);
             EmitFacadeQuad(tm, wallSlot, c3, c2, y0, eave, -u);
             if (wallSlot == Slot.FacadeHouse && HouseWallsOn && !skylineBuild && !proxyBuild) HouseDoor(tm, centre, u, v, hu, hv, y0, floor, eave);
-            houseGar = false;
             houseFloorY = float.NaN;
             houseBrickLook = -1; houseBrickBase = false; houseStoreyM = HouseMinStoreyM;
 
