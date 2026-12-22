@@ -29,7 +29,11 @@ namespace PSXRacing.City
     //      land's own height and slope, fading in the wings and at the far
     //      end into what stands there.
     //  The pieces share their cut lines and the grade is linear in every grid
-    //  triangle, so the sheet has no crack, no lip and no second surface.
+    //  triangle, so the sheet has no lip and no second surface. Where pieces
+    //  of different sizes meet, a pixel can still fall between them (rounding,
+    //  not a gap): the ground's own uncut triangles stay behind the sheet,
+    //  BackingM lower, so such a pixel shows ground and not the sky, and a
+    //  wheel's ray has something under it.
     //
     //  Pure geometry on a triangle list in the tile's frame: no map, no
     //  buckets, no Unity objects - the same file runs in the offline harness
@@ -76,6 +80,10 @@ namespace PSXRacing.City
         /// <summary>The first row lies this far under the road's own edge, a hair lower: no slot where the drawn edge bends.</summary>
         const double UnderM = 0.02, UnderDropM = 0.004;
         const double Eps = 0.0008, AreaMin = 2e-6;
+        /// <summary>The backing behind the sheet: the ground's triangles as they were, this far under the lowest of the
+        /// grade and the ground.</summary>
+        const double BackingM = 0.04;
+        readonly List<Tri> cutGround = new List<Tri>(64);
 
         // ---- what it did (the harness and the suite read it) ------------------
         public int piecesIn, piecesOut, hidden, trimsDropped, gridJ, gridK; public float depth, halfW; public bool roadDrawn;
@@ -152,7 +160,7 @@ namespace PSXRacing.City
             var cells = new List<Poly>[J * KK * 2];
             double aLo = A[0], aHi = A[J], vLo = double.MaxValue, vHi = double.MinValue;
             for (int j = 0; j <= J; j++) { vLo = Math.Min(vLo, E[j] + W[0]); vHi = Math.Max(vHi, E[j] + W[KK]); }
-            var stack = new List<Poly>(16);
+            var stack = new List<Poly>(16); cutGround.Clear();
             foreach (var T in tris)
             {
                 if (T.kind == 3) { into.Add(T); continue; }
@@ -192,6 +200,7 @@ namespace PSXRacing.City
                     }
                 }
                 if (!any) { into.Add(T); continue; }
+                if (T.kind == 0) cutGround.Add(T);
                 foreach (var q in outs) Emit(q, into);
             }
 
@@ -227,6 +236,15 @@ namespace PSXRacing.City
                         }
                         Join(moved); foreach (var q in moved) Emit(q, into);
                     }
+            // ---- the backing: the ground triangles that were cut, whole, under everything the grade made of them
+            double under = 0;
+            for (int j = 0; j <= J; j++) for (int k = 0; k <= KK; k++) if (K[j, k] > 0.01) under = Math.Max(under, K[j, k] * (m.land((float)A[j], (float)(E[j] + W[k])) - H[j, k]));
+            float dn = (float)(under + BackingM);
+            foreach (var T in cutGround)
+            {
+                var U = T; U.kind = 1; U.a.y -= dn; U.b.y -= dn; U.c.y -= dn;
+                into.Add(U); piecesOut++;
+            }
             return true;
         }
 

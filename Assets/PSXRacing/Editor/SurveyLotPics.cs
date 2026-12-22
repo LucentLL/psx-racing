@@ -79,6 +79,8 @@ namespace PSXRacing.EditorTools
             }
             catch (Exception ex) { log.AppendLine("PICTURES FAILED " + ex); Debug.LogException(ex); code = 1; }
             File.WriteAllText(Path.Combine(dir, "pics_report.txt"), log.ToString()); Debug.Log("[SLPICS]\n" + log);
+            // one Unity run for the machine: PSX_SLP_THEN names the suite's steps that follow in the same session ("id": identity, drive)
+            string then = Environment.GetEnvironmentVariable("PSX_SLP_THEN"); if (!string.IsNullOrEmpty(then)) { Environment.SetEnvironmentVariable("PSX_SLS_STEPS", then); CityMeshes.SurveyLotsOn = false; SurveyLotSuite.Run(); return; }
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 
