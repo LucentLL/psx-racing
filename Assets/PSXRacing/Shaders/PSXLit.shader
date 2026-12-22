@@ -3904,7 +3904,8 @@ Shader "PSX/Lit"
                     float behind = run.x - upM;
                     float lace = SurfLace(float2(al * 0.85, (upM - run.x * 0.8) * 1.25));
                     float bead = (1.0 - smoothstep(0.10, 0.26 + min(pxM, 1.5), abs(behind - 0.16 + (lace - 0.4) * 0.25))) * step(0.4, run.x);
-                    float net = saturate((lace + 0.95 * exp(-max(behind, 0.0) / 3.0) - 1.0) * 3.0) * over;
+                    float net = saturate((lace + 0.95 * exp(-max(behind, 0.0) / 3.0) - 1.0) * 3.0) * over
+                              * (1.0 - smoothstep(3.0, 8.0, behind));        // (far behind the edge only crumbs of the net are left: torn paper, not foam)
                     float swFoam = saturate(max(bead, net * 0.9)) * shown;
                     tex.rgb = lerp(tex.rgb, SWASH_FOAM, swFoam);
                     float sw = max(over * 0.95, film * 0.85 + damp * 0.12) * shown * saturate(N.y * 2.0) * (1.0 - 0.8 * swFoam);
