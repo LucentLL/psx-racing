@@ -619,7 +619,7 @@ namespace PSXRacing.EditorTools
         /// </summary>
         static bool SkyTownRays => Town3On && System.Environment.GetEnvironmentVariable("PSX_TOWNSKY") != "0";
         static bool SkyIsTown(string meshName) => meshName.Contains("LureTown2B");
-        const float SkyTownBounce = 0.22f, SkyTownFloor = 0.2f, SkyTownReach = 60f;
+        const float SkyTownBounce = 0.30f, SkyTownFloor = 0.27f, SkyTownReach = 60f;
 
         static void SkyTownBake(List<SkyJob> town)
         {
