@@ -156,6 +156,18 @@ Shader "PSX/CabinGlass"
             float _PSXNight;
             #include "PSXSkyReflect.cginc"
             #include "PSXGlassBreak.cginc"
+            // THE SNOW ON THE GLASS, FROM THE SEAT (snowcar-1222; CarSnow.cs, LAB row "carsnow"): the same drawn field as
+            // on the car's outside (PSXCarSnow.cginc), in the pane's own metres. The pane had no snow at all before.
+            float4 _CabinSnow;    // x landing now 0..1, y settled on this car 0..1, z how much of the snow holds on the screen, w 1 = on
+            sampler2D _PSXCarSnowTex;
+            #define CSG_TILE 0.40
+            float CSGFlakes(float v, float ph, float dens)
+            {
+                float f = frac(ph);
+                float g = smoothstep(0.0, 0.30, f) * (1.0 - smoothstep(0.45, 1.0, f)) * dens;
+                float T = lerp(1.02, 0.28, g);
+                return smoothstep(T, T + 0.20, v) * (0.42 + 0.45 * v);
+            }
 
             struct appdata { float4 vertex : POSITION; float3 normal : NORMAL; float2 uv : TEXCOORD0; };
             struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float3 wpos : TEXCOORD1; float3 wnrm : TEXCOORD2; };
@@ -828,6 +840,59 @@ Shader "PSX/CabinGlass"
                     }
                     rgb = rgb * (1.0 - dropA) + dropC;
                     a = a + dropA * (1.0 - a);
+                }
+                if (_CabinSnow.w > 0.5 && rainK > 0.001)
+                {
+                    bool screenP = _Wiper.w > 0.001;
+                    float4 s0 = tex2Dgrad(_PSXCarSnowTex, q / CSG_TILE, qdx / CSG_TILE, qdy / CSG_TILE);
+                    float2 q1 = float2(q.x * 0.8 - q.y * 0.6, q.x * 0.6 + q.y * 0.8) / (CSG_TILE * 4.7) + 0.37;
+                    float4 s1 = tex2Dlod(_PSXCarSnowTex, float4(q1, 0.0, 3.0));
+                    float wind = _CabinWind;
+                    // how far this point is from the pane's foot and from its nearer side
+                    float2 upM = -_Down.xy;
+                    bool vert = abs(upM.y) > abs(upM.x);
+                    float dLow = vert ? (upM.y > 0.0 ? q.y : _Metres.y - q.y) : (upM.x > 0.0 ? q.x : _Metres.x - q.x);
+                    float dSide = vert ? min(q.x, _Metres.x - q.x) : min(q.y, _Metres.y - q.y);
+                    float low = saturate(1.0 - dLow / 0.085), sideK = saturate(1.0 - dSide / 0.075);
+                    float drift = max(low * (0.65 + 0.5 * sideK), sideK * 0.55 * smoothstep(0.55, 0.0, dLow));
+                    // the wipers: what a blade passed is bare, and beads up with flakes again; a parked blade lets the
+                    // film come back over some minutes; no wipers (phones): the view stays open, the edges fill
+                    float rest = 1.0, keep = 1.0;
+                    if (screenP)
+                    {
+                        if (_CabinWipe.w > 0.5) { rest = saturate((_CabinWipe.x - 8.0) / 200.0); keep = lerp(1.0, rest, swept); }
+                        else keep = 1.0 - 0.9 * smoothstep(0.05, 0.13, min(min(dLow, dSide), vert ? _Metres.y - dLow : _Metres.x - dLow));
+                    }
+                    float d = _CabinSnow.y * _CabinSnow.z * (screenP ? 1.0 : _PaneRain) * (1.0 - 0.7 * wind) * (0.62 + 0.72 * s1.a + 0.20 * s1.b);
+                    d += drift * (0.12 * _CabinSnow.x + 0.95 * _CabinSnow.y) * (1.0 - 0.35 * wind) * (screenP ? 1.0 : 0.7);
+                    d *= keep;
+                    // the slush the blades pack along the edge of their arcs
+                    d += ridge * (0.25 * _CabinSnow.x + 0.6 * _CabinSnow.y) * (1.0 - 0.5 * s1.a) * (1.0 - rest);
+                    float c = saturate((d - s0.b) / 0.15 + 0.5) * saturate(d * 14.0);
+                    float thick = saturate((d - s0.b) * 1.5);
+                    float film = c * lerp(0.50, 0.97, thick);
+                    float dens = _CabinSnow.x * (screenP ? 1.0 : 0.6 * _PaneRain) * (1.0 - 0.45 * wind) * (screenP && _CabinWipe.w > 0.5 ? lerp(1.0, fill, swept) : 1.0);
+                    float ph = _Time.y / 9.0 + s1.a * 2.1 + s1.b * 0.6;
+                    float fl = max(CSGFlakes(s0.r, ph, dens), CSGFlakes(s0.g, ph + 0.47, dens));
+                    // the wind: loose flakes chased over the pane in gusts, short and bent
+                    float st = 0.0;
+                    if (wind > 0.02)
+                    {
+                        float along = dot(q, _Wind.xy), ac = dot(q, float2(_Wind.y, -_Wind.x));
+                        float bend = 0.012 * sin(along * 11.0 + s1.a * 6.0) + 0.003 * sin(along * 43.0 + ac * 23.0);
+                        float2 sc = 1.0 / (CSG_TILE * float2(2.6, 1.0));
+                        float2 wx = float2(dot(qdx, _Wind.xy), dot(qdx, float2(_Wind.y, -_Wind.x))), wy = float2(dot(qdy, _Wind.xy), dot(qdy, float2(_Wind.y, -_Wind.x)));
+                        float4 s2 = tex2Dgrad(_PSXCarSnowTex, float2(along * sc.x - frac(_CabinBlow * 0.55), (ac + bend + along * 0.21) * sc.y), wx * sc, wy * sc);
+                        float sd = wind * smoothstep(0.30, 0.80, s2.a * 0.6 + s1.a * 0.4) * _CabinSnow.x * (screenP ? 1.0 : 0.6);
+                        float T = lerp(1.02, 0.25, sd);
+                        st = smoothstep(T, T + 0.30, s2.r) * 0.50;   // (no powder here: before the eye it read as smoke)
+                    }
+                    float snA = (1.0 - (1.0 - film) * (1.0 - fl) * (1.0 - st)) * rainK;
+                    // seen against the light: what comes through a flake is the sky's, thinner where the snow is deep
+                    float3 lit = ambient * lerp(0.95, 0.62, thick) + _PSXLightColor.rgb * (0.22 * day) * PSXExposureGain();
+                    rgb = rgb * (1.0 - snA) + lit * float3(0.90, 0.935, 0.98) * snA;
+                    through *= 1.0 - snA;
+                    a = a + snA * (1.0 - a);
                 }
                 if (blade > 0.0)
                 {

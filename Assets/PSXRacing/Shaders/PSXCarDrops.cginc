@@ -30,6 +30,10 @@
 
 float4 _PSXCarDrops;
 float4 _PSXCarRun;
+#ifndef PSX_CARSNOW_DECL
+#define PSX_CARSNOW_DECL
+float4 _PSXCarSnow;   // (snowcar-1222) x 1 = the snow is PSXCarSnow.cginc's
+#endif
 
 // The body is seen from metres away, not from half a metre like the
 // cockpit's glass: its drops are drawn this much larger (the pattern's
@@ -309,7 +313,9 @@ float CarDropsH(float3 p, float3 n, float3 down, float3 air, float up, float win
         hRain = max(hB, max(hR, hS));
     }
     snowH = 0.0;
-    if (snow > 0.002)
+    // (snowcar-1222) with the LAB row "carsnow" on NEW the caller draws the snow itself (PSXCarSnow.cginc): this is the
+    // old look, flakes of 1.2 to 2.9 cm (CD_SCALE) and runner columns 7 cm wide and 2 m long
+    if (snow > 0.002 && _PSXCarSnow.x < 0.5)
     {
         float hF = CDBeads(q, 0.022, snow * lerp(0.10, 0.80, up) * (1.0 - 0.6 * wind), 3.3, 0.0);
         float hW = CDRunners(q, adir, 0.030, 0.90, blowT * 1.3, snow * 0.35 * smoothstep(0.15, 0.5, alen), 5.9, 1.0) * streakW * 0.6;

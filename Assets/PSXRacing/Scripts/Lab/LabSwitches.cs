@@ -439,6 +439,14 @@ namespace PSXRacing
                 env = new[] { "PSX_FARHAZE2" }, members = new[] { "TimeOfDay.FarHaze2" },
                 apply = () => TimeOfDay.RefreshSky(),
             });
+            // snowcar-1222 (the owner 12-22, slide 2: the snow bank reads cream)
+            Register(new LabRow
+            {
+                id = "snowsun", group = LabGroup.World, name = "SNOWFALL: GREY LIGHT", when = LabWhen.Now,
+                look = "While snow falls by day the light is the cloud's: snow, road lines and pale cars white to cool grey, no cream or orange cast. OLD: the hour's amber sun through the snow cloud. Nothing changes in clear weather.",
+                env = new[] { "PSX_SNOWSUN" }, members = new[] { "TimeOfDay.SnowSunGrey" },
+                apply = () => TimeOfDay.Reapply(),
+            });
             // moon-1221: the real moon for the game's date (MoonSky.cs, PSXMoon.cginc)
             Register(new LabRow
             {
@@ -1106,6 +1114,14 @@ namespace PSXRacing
                 def = () => CarBeads.Default,
                 look = "In rain and for a while after, beads on the bonnet, roof and boot lid: sparks of the street lamps and the sky on dark paint, dark rims on white, silver and yellow, steady as the car moves; on the road and in the car viewer; none on a dry car.",
                 env = new[] { "PSX_CARBEADS" }, members = new[] { "CarBeads.On" },
+            });
+            // snowcar-1222 (the owner 12-22, slide 2: "Snow on car and snow sliding over car both look very bad")
+            Register(new LabRow
+            {
+                id = "carsnow", group = LabGroup.Cars, name = "SNOW ON CARS: REAL SIZE", when = LabWhen.Now,
+                def = () => CarSnow.Default,
+                look = "In snow: single flakes that land and melt, a thin broken film on roof, bonnet and boot that builds while you stand and blows off as you drive, drifts at the foot of the glass, a warm bonnet clearing, the wipers' arcs clear - from outside and from the seat. OLD: white discs and long white lines.",
+                env = new[] { "PSX_CARSNOW" }, members = new[] { "CarSnow.On" },
             });
             // stage round 3 (merged 11-25): the lamp switch is read every frame, so live
             Register(new LabRow
