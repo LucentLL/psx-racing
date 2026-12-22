@@ -107,7 +107,7 @@ namespace PSXRacing.EditorTools
         {
             string env = System.Environment.GetEnvironmentVariable("PSX_R_CARS");
             var names = !string.IsNullOrEmpty(env) ? env.Split('|')
-                : new[] { "Taurus SHO", "Charger 440", "SUPRA 3.0GT Turbo A", "MX-5 Miata (NA) `89", "SKYLINE GT-R (R34)" };
+                : new[] { "SUPRA 3.0GT Turbo A", "Taurus SHO", "Charger 440", "MX-5 Miata (NA) `89", "SKYLINE GT-R (R34)" };
             bool snaps = !string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_R_SNAP"));
             float capWas = Time.captureDeltaTime;
             Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0;
@@ -127,9 +127,14 @@ namespace PSXRacing.EditorTools
                 "\tg A\tphys A\tseen A\tseen deg/g A\tg B\tphys B\tseen B\tseen deg/g B\tshell lift B cm" +
                 "\tlane peak g\tlane seen peak\tlane swing back\ttaps peak g\ttaps seen p-p\ttaps seen deg/s max\tflick peak g\tflick phys peak\tflick seen peak\tflick deg/s max\tflick settle s" +
                 "\tskidpad g\tbalance deg\tdive phys\tdive seen\n");
+            // A shared sandbox is held 25 minutes at most: PSX_R_MINUTES (17)
+            // of driving, then what is written stands and the rest is named.
+            string lim = System.Environment.GetEnvironmentVariable("PSX_R_MINUTES");
+            float tEnd = Time.realtimeSinceStartup + 60f * (string.IsNullOrEmpty(lim) ? 17f : float.Parse(lim, System.Globalization.CultureInfo.InvariantCulture));
             float lane = -1300f;
             foreach (var name in names)
             {
+                if (Time.realtimeSinceStartup > tEnd) { HandlingPlayCheck.Note("R: out of time before " + name + " (run it with PSX_R_CARS)"); continue; }
                 var spec = pick(name);
                 HandlingPlayCheck.Check(spec != null, "R: " + name + " is in the catalog with a model");
                 if (spec == null) continue;
