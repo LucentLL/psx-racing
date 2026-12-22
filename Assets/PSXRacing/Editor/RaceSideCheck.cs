@@ -100,7 +100,7 @@ namespace PSXRacing.EditorTools
 
         /// <summary>side: +1 its own half (or a one-way driven its way), 0 the centre turn lane, -1 the oncoming half (or
         /// against a one-way).</summary>
-        static void Judge(CityMap map, CityMap.Route route, bool turned, Vector3 pos, Quaternion rot, out string where, out bool onRoad, out int side)
+        internal static void Judge(CityMap map, CityMap.Route route, bool turned, Vector3 pos, Quaternion rot, out string where, out bool onRoad, out int side)
         {
             var p = new Vector2(pos.x, pos.z);
             // the route's own road under the place
