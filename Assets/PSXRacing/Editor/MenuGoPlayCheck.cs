@@ -71,6 +71,25 @@ namespace PSXRacing.EditorTools
             EditorApplication.EnterPlaymode();
         }
 
+        internal static void ThenParts(PlayModeStateChange s)
+        {
+            if (s != PlayModeStateChange.EnteredEditMode) return;
+            EditorApplication.playModeStateChanged -= ThenParts;
+            PartsShopPlayCheck.Run();
+        }
+
+        /// <summary>One start for the merged branch: the menus' pictures, the parts shop's, then both click-throughs.</summary>
+        public static void PicturesThenPlay()
+        {
+            if (System.Environment.GetEnvironmentVariable("PSX_MENU_THEN") == "parts")
+                try { PartsShopPreview.Capture(); } catch (System.Exception e) { Debug.LogError("[PartsShop] pictures stopped: " + e); }
+            MenuKit.ScreenSizeOverride = Vector2.zero;
+            try { HomePcPreview.CaptureMenus1222(); } catch (System.Exception e) { Debug.LogError("[Menus1222] pictures stopped: " + e); }
+            MenuKit.ScreenSizeOverride = Vector2.zero;
+            if (System.Environment.GetEnvironmentVariable("PSX_MENU_SELFTEST") == "1") LifeSimSelfTest.Run();
+            Run();
+        }
+
         static void OnState(PlayModeStateChange s)
         {
             if (s != PlayModeStateChange.EnteredPlayMode) return;
@@ -294,8 +313,77 @@ namespace PSXRacing.EditorTools
                 yield return Frames();
                 Check((string)Get("tab") == "bills" && (string)Get("billsView") == "", "BACK is the cards", Get("tab") + "/" + Get("billsView"));
             }
+            MenuGoPlayCheck.Section("F. the mechanic's counter in town: a known fault and the parts are ordered there");
+            var mech = Places.ById("mechanic");
+            var mine = S.ActiveCar;
+            CarFault fault = null;
+            foreach (var stat in new[] { "engine", "carHP", "paint", "tires" })
+            {
+                var f = FaultCatalog.RollWearFault(mine, stat, false, "wear", "jpn");
+                if (f == null || !FaultCatalog.GetQuote(S, mine, f, FaultCatalog.Venue.Mechanic).available) continue;
+                fault = f;
+                break;
+            }
+            Check(fault != null, "a fault the mechanic mends", fault?.label);
+            if (fault != null && mech != null)
+            {
+                fault.hidden = false; fault.diagnosed = true;
+                mine.faults.Add(fault);
+                mine.standAt = "mechanic";
+                HomeCalls.TaxiToPlace(S, mech, "service");
+                Set("garageCarId", mine.id);
+                Set("tab", "service");
+                Call("Rebuild");
+                yield return Frames();
+                Check((int)Get("pagerPages") <= 1, "the counter is one screen", Get("pagerPages"));
+                if (Press("Btn_parts_door", "PARTS + TUNING at the counter"))
+                {
+                    yield return Frames();
+                    Check((string)Get("tab") == "tune", "the parts shop", Get("tab"));
+                    Call("GoBack");
+                    yield return Frames();
+                    Check((string)Get("tab") == "service", "BACK is the counter", Get("tab"));
+                }
+                if (Press("Btn_REPAIRS", "REPAIR WHAT IS WRONG"))
+                {
+                    yield return Frames();
+                    Check((string)Get("tab") == "repairs", "the known faults", Get("tab"));
+                    Call("GoBack");
+                    yield return Frames();
+                    Check((string)Get("tab") == "service", "BACK is the counter", Get("tab"));
+                    Press("Btn_REPAIRS", "and in again");
+                    yield return Frames();
+                    int cash = S.money;
+                    var order = FindObjectsByType<Button>().FirstOrDefault(b => b.isActiveAndEnabled && b.interactable && b.GetComponentsInChildren<Text>().Any(t => t.text.StartsWith("MECH ")));
+                    Check(order != null, "MECH can be pressed at the counter");
+                    if (order != null)
+                    {
+                        order.onClick.Invoke();
+                        yield return Frames();
+                        Check(S.money < cash && S.pendingParts.Exists(p => p.carId == mine.id && p.faultId == fault.id), "the repair is ordered and paid", (cash - S.money) + " $");
+                    }
+                }
+                HomeCalls.TaxiVisitOrd = -1;
+            }
+
+            MenuGoPlayCheck.Section("G. BACK from a club's page");
+            Set("tab", "club");
+            Set("clubView", "japanese");
+            Call("Rebuild");
+            yield return Frames();
+            Call("GoBack");
+            yield return Frames();
+            Check((string)Get("tab") == "club" && (string)Get("clubView") == "", "is the list of clubs", Get("tab") + "/" + Get("clubView"));
+
             MenuGoPlayCheck.Finish();
             LifeSimManager.UseCareerSave();
+            // PSX_MENU_THEN=parts: the parts shop's own check in the same start (it ends the editor itself)
+            if (System.Environment.GetEnvironmentVariable("PSX_MENU_THEN") == "parts")
+            {
+                EditorApplication.playModeStateChanged += MenuGoPlayCheck.ThenParts;
+                EditorApplication.ExitPlaymode();
+                yield break;
+            }
             EditorApplication.Exit(MenuGoPlayCheck.failures == 0 ? 0 : 1);
         }
     }

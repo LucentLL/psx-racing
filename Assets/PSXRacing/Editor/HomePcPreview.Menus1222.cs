@@ -123,6 +123,8 @@ namespace PSXRacing.EditorTools
             return s;
         }
 
+        static readonly string[] M1222In4K = { "bills", "job_now", "plate", "carmenu", "event_now", "main", "service", "viewing" };
+
         delegate void M1222Page(string label, string tab, params (string, object)[] f);
 
         static void M1222Sales(LifeState s, M1222Page P)
@@ -208,6 +210,7 @@ namespace PSXRacing.EditorTools
             Directory.CreateDirectory(outDir);
             foreach (var f in Directory.GetFiles(outDir, "*.png")) File.Delete(f);
             string only = System.Environment.GetEnvironmentVariable("PSX_MENU_ONLY");   // a re-check of some pages
+            string skip = System.Environment.GetEnvironmentVariable("PSX_MENU_SKIP");
             var sizes = M1222Sizes;
             if (System.Environment.GetEnvironmentVariable("PSX_MENU_SMALL") == "1") sizes = M1222Sweep;
             bool menuWas = HomeMenu.On, onlineWas = LifeHomeScreen.PcOnline;
@@ -217,8 +220,11 @@ namespace PSXRacing.EditorTools
             void P(string label, string tab, params (string, object)[] f)
             {
                 if (!string.IsNullOrEmpty(only) && !System.Array.Exists(only.Split(','), o => label.Contains(o))) return;
+                if (!string.IsNullOrEmpty(skip) && System.Array.Exists(skip.Split(','), o => label == o)) return;
                 Duty.lastNotice = null; Places.lastHeard = null;
-                try { LifeHomePreview.Shoot(outDir, label, tab, sizes: sizes, fields: f, probe: (sc, w) => { Overlaps(sc, w); M1222Probe(sc, w); }); }
+                // (a 4K screen has the 1080p one's shape, so the same layout: a few pages at 4K are enough)
+                var at = sizes == M1222Sizes && System.Array.IndexOf(M1222In4K, label) < 0 ? M1222Sweep : sizes;
+                try { LifeHomePreview.Shoot(outDir, label, tab, sizes: at, fields: f, probe: (sc, w) => { Overlaps(sc, w); M1222Probe(sc, w); }); }
                 catch (System.Exception ex) { M1222Log("THREW " + label + ": " + (ex.InnerException ?? ex)); }
             }
             try
