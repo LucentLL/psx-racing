@@ -14,7 +14,8 @@ the same, only the frame time goes. So after adding a property to a shader, or m
     py tools/srpbatch.py --dir <folder> ...   the same for a folder of shaders somewhere else
 
 A MERGE CONFLICT in a shader's declarations: keep BOTH sides (git merge-file --union mine base theirs), then --fix: it
-takes the numbers that came back beside the code out again and moves the new ones into the block.
+takes the numbers that came back beside the code out again and moves the new ones into the block. THEN LOOK: a union of
+two branches that both add a function at one spot can swallow one closing brace (snow2 + grass3 did, 12-21).
 
 THE RULES it checks, for each shader with a block:
   * every property of the Properties list that the code reads as a number is declared in the block and nowhere else

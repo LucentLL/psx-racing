@@ -193,7 +193,7 @@ namespace PSXRacing
             {
                 id = "srpbatch", group = LabGroup.World, name = "FASTER DRAWING", when = LabWhen.Now,
                 look = "The same picture, drawn with far less work for the processor: watch the FPS counter in uptown Charlotte. OLD: every material handed over again for every draw.",
-                env = new[] { "PSX_SRPBATCH" }, members = new[] { "SrpBatching.On" },
+                env = new[] { "PSX_SRPBATCH" }, members = new[] { "SrpBatching.On" }, def = () => false,
             });
             Register(new LabRow
             {

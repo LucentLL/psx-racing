@@ -9,11 +9,12 @@ namespace PSXRacing
     /// CPU next to nothing. It was on in the pipeline asset all along and never batched one draw: no shader of the game
     /// kept its material's numbers in one block (tools/srpbatch.py checks that now), and every city renderer carried a
     /// property block (RendererBits). The picture is the same either way; only the time is not.
-    /// PSX_SRPBATCH=0 in the environment, or a perf tour's ab=SrpBatching.On:0: off.
+    /// DEFAULT OFF until it has been seen running (12-21: typechecked and compiled, no engine run yet): every draw then takes
+    /// Unity's plain path, as in PC136. PSX_SRPBATCH=1 in the environment, or a perf tour's ab=SrpBatching.On:1: on.
     /// </summary>
     public static class SrpBatching
     {
-        static bool on = System.Environment.GetEnvironmentVariable("PSX_SRPBATCH") != "0";
+        static bool on = System.Environment.GetEnvironmentVariable("PSX_SRPBATCH") == "1";
 
         public static bool On
         {
