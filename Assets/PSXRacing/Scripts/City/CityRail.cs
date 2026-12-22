@@ -2624,6 +2624,7 @@ namespace PSXRacing.City
 
         static void EmitFurniture(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Way w, Crossing c, Vector2 min, Vector2 max)
         {
+            if (GateClearOn && Fix19) { EmitFurnitureClear(map, trims, bld, w, c, min, max); return; }   // (MEDIANS-1222) CityRail.GateClear.cs
             var e = map.edges[c.edge];
             // where the line crosses the road's centre line, and the angle
             float best = float.MaxValue, sX = 0f;
@@ -2870,10 +2871,10 @@ namespace PSXRacing.City
         /// galvanized mast on its base, the crossbuck at 13 ft READ UPRIGHT FROM BOTH SIDES (PC132 laid each board's legend with its top
         /// toward the ground, so the words stood mirrored), two pairs of 12 in flashers on round backgrounds back to back at 8 ft, the
         /// bell on top, the gate mechanism at 4 ft on the road side and its arm raised.</summary>
-        static void Mast19(Vector2 foot, float y0, Vector2 fwd2, Vector2 right2, float armL)
+        static void Mast19(Vector2 foot, float y0, Vector2 fwd2, Vector2 right2, float armL, float roadside = 1f)
         {
             var b = P(foot, y0);
-            if (tileTm != null && CityPropKit.Socket(tileTm.props, CityPropKit.RxrGate, b, -fwd2, 0f, White, false)) return;
+            if (roadside > 0f && tileTm != null && CityPropKit.Socket(tileTm.props, CityPropKit.RxrGate, b, -fwd2, 0f, White, false)) return;
             var fwd = new Vector3(fwd2.x, 0f, fwd2.y); var right = new Vector3(right2.x, 0f, right2.y);
             var face = -fwd;   // toward the driver
             // the base and the mast
@@ -2899,6 +2900,7 @@ namespace PSXRacing.City
                 Disc(lc - face * 0.12f, -face, -right, 0.305f);
             }
             // the gate mechanism on the road side, its counterweights behind, and the arm raised (5 degrees off upright, over the road)
+            right *= roadside;   // (MEDIANS-1222) -1: the mast stands in the median, the road on the driver's right of it
             var mech = b + Vector3.up * 1.2f - right * 0.3f;
             Box3(mech, right * 0.2f, Vector3.up * 0.3f, fwd * 0.2f, UvGalv);
             Box3(mech + right * 0.75f + Vector3.up * 0.02f, right * 0.42f, Vector3.up * 0.11f, fwd * 0.26f, UvBlack);
