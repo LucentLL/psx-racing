@@ -347,8 +347,15 @@ namespace PSXRacing.City
                 Vector2 a = e.pts[si], d = e.pts[si + 1] - a;
                 float L2 = d.sqrMagnitude;
                 float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
-                float ps = Vector2.Distance(p, a + d * t) - e.PaveHalf;
                 float s = e.s[si] + (e.s[si + 1] - e.s[si]) * t;
+                float half = e.PaveHalf;
+                if (GateClearOn)
+                {
+                    // (MEDIANS-1222) the pavement as it is drawn: the line model lays lanes to one side of the mapped line, and a crossing's
+                    // panels lay beside the road by that much (North Tryon Street, the owner's slide 21)
+                    LineModel.Extents(e, s, out float xM, out float xP); var q = p - (a + d * t); half = d.x * q.y - d.y * q.x >= 0f ? xP : xM;
+                }
+                float ps = Vector2.Distance(p, a + d * t) - half;
                 bool deck = e.bridge || e.ElevatedAt(s);
                 if (deck)
                 {

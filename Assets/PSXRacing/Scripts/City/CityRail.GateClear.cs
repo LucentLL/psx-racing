@@ -23,7 +23,7 @@ namespace PSXRacing.City
     public static partial class CityRail
     {
         public static bool GateClearOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RXRCLEAR") == "1";
-        public const float GateKerbM = 1.25f, GateOpenM = 2.0f, GateMaxOutM = 7f, GateBackMaxM = 9f;
+        public const float GateKerbM = 1.25f, GateOpenM = 2.0f, GateMaxOutM = 7f, GateBackMaxM = 9f, GateTrackM = 2.7f;
 
         /// <summary>One approach's gate: where it stands, the way its driver looks, his right, the raised arm's length.</summary>
         public struct Gate
@@ -82,6 +82,60 @@ namespace PSXRacing.City
             return false;
         }
 
+        /// <summary>The approach's lanes at s, across the road from the mapped line (+ the driver's right): from the carriageway's far edge
+        /// (one-way) or the line between the two directions to the pavement's edge, AS DRAWN (the line model lays lanes to one side of the
+        /// mapped line; PC136 took half the nominal width either way, up to a lane beside them).</summary>
+        static void ApproachSpan(CityMap.Edge e, float s, int dir, out float l0, out float l1)
+        {
+            LineModel.Extents(e, Mathf.Clamp(s, 0f, e.length), out float eM, out float eP);
+            l1 = dir > 0 ? eM : eP; l0 = e.oneway ? -(dir > 0 ? eP : eM) : -LineModel.LaneCentre(e, Mathf.Clamp(s, 0f, e.length)) * dir;
+        }
+
+        /// <summary>Is p within d of the centre line of any drawn track?</summary>
+        static bool TrackWithin(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Vector2 p, float d)
+        {
+            Load();
+            foreach (var w in ways)
+            {
+                if (!w.Drawn || w.tunnel || p.x < w.min.x - d || p.y < w.min.y - d || p.x > w.max.x + d || p.y > w.max.y + d) continue;
+                Solve(map, trims, bld, w); if (w.p == null) continue;
+                for (int i = 0; i < w.n; i++)
+                {
+                    if (w.st[i] == StNone && w.st[i + 1] == StNone) continue;
+                    Vector2 a = w.p[i], b = w.p[i + 1] - a; float L2 = b.sqrMagnitude, t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, b) / L2) : 0f;
+                    if ((a + b * t - p).sqrMagnitude < d * d) return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>One paint mark of an approach: the stop line (lane -1) or a lane's RXR: its middle, the driver's way, half its size
+        /// across and along.</summary>
+        public struct Mark { public int lane, edge; public Vector2 c, fwd; public float ha, hl; }
+
+        /// <summary>The marks of one approach where PC136 laid them (now false) or by the rule above.</summary>
+        public static List<Mark> Marks(CityMap map, CityMeshes.Trims trims, Crossing c, Way w, int dir, bool now)
+        {
+            var l = new List<Mark>(4); var e0 = map.edges[c.edge]; var k = SkewOf(e0, w, c);
+            if ((e0.oneway && dir < 0) || (now ? EarlierTrack(map, e0, c, k.sX, dir) : !FirstTrack(e0, c, k.sX, dir))) return l;
+            var e = e0; int d = dir; float l0, l1;
+            if (now) ApproachSpan(e0, k.sX, dir, out l0, out l1);
+            else { l1 = e0.plan != null ? CityMeshes.PlannedEdge(e0, dir > 0 ? -1 : 1, k.sX) : e0.width * 0.5f; l0 = e0.oneway ? -(e0.plan != null ? CityMeshes.PlannedEdge(e0, dir > 0 ? 1 : -1, k.sX) : e0.width * 0.5f) : 0f; }
+            float s = k.sX - dir * Mathf.Max(k.Back(StopFromRail19M, l0 + 0.3f), k.Back(StopFromRail19M, l1 - 0.3f));
+            if (now) { if (!BackAlong(map, ref e, ref s, ref d)) return l; ApproachSpan(e, s, d, out l0, out l1); }
+            else if (s < 0f || s > e.length) return l;
+            var f = e.TangentAt(s) * d; var r = new Vector2(f.y, -f.x);
+            if (!InMouth(map, trims, e.index, s, MouthClearM)) l.Add(new Mark { lane = -1, edge = e.index, c = e.PointAt(s) + r * (0.5f * (l0 + l1)), fwd = f, ha = 0.5f * (l1 - l0) - 0.3f, hl = 0.3f });
+            float sR = s - d * RxrBackM;
+            if (sR > 6f && sR < e.length - 6f && !InMouth(map, trims, e.index, sR - 4.5f, MouthClearM) && !InMouth(map, trims, e.index, sR + 4.5f, MouthClearM))
+            {
+                if (now) ApproachSpan(e, sR, d, out l0, out l1);
+                f = e.TangentAt(sR) * d; r = new Vector2(f.y, -f.x); int lanes = Mathf.Max(1, e.oneway ? e.lanes : (e.lanes + 1) / 2); float lw = (l1 - l0) / lanes;
+                for (int ln = 0; ln < lanes; ln++) l.Add(new Mark { lane = ln, edge = e.index, c = e.PointAt(sR) + r * (l0 + lw * (ln + 0.5f)), fwd = f, ha = 0.5f * Mathf.Min(lw - 0.6f, 3.0f), hl = 4.2f });
+            }
+            return l;
+        }
+
         /// <summary>Crossing angle and which way a skew leans (EmitFurniture's own terms).</summary>
         struct Skew
         {
@@ -118,9 +172,11 @@ namespace PSXRacing.City
             var none = new Gate(); var e0 = map.edges[c.edge]; var k = SkewOf(e0, w, c);
             if ((e0.oneway && dir < 0) || EarlierTrack(map, e0, c, k.sX, dir)) return none;
             var best = none; float bestScore = float.MinValue;
-            for (int side = 1; side >= -1; side -= 2)
+            for (int pass = 0; pass < 3; pass++)
             {
-                if (side < 0 && !e0.oneway) break;
+                // (0) the driver's side, (1) the median of a one-way carriageway, (2) farther out: a corner whose kerb runs beside the track
+                int side = pass == 1 ? -1 : 1; float outM = pass == 2 ? 2f * GateMaxOutM : GateMaxOutM;
+                if (side < 0 && !e0.oneway) continue;
                 for (float back = 0f; back <= GateBackMaxM; back += 1.5f)
                 {
                     float edgeR = float.NaN;
@@ -134,8 +190,8 @@ namespace PSXRacing.City
                         float clear = CityMeshes.PavementClear(map, trims, p, y, need + 0.6f, out _);
                         if (clear <= 0f) { if (!float.IsNaN(edgeR) && r - edgeR > 0.5f && side < 0) break; edgeR = float.NaN; continue; }
                         if (float.IsNaN(edgeR)) edgeR = r - 0.1f;
-                        if (r - edgeR > GateMaxOutM) break;
-                        bool bed = clear >= Mathf.Min(need, 0.9f) && OnBed(map, trims, bld, p);
+                        if (r - edgeR > outM) break;
+                        bool bed = clear >= Mathf.Min(need, 0.9f) && TrackWithin(map, trims, bld, p, GateTrackM);
                         if (clear >= need && !bed)
                         {
                             return new Gate { has = true, foot = p, fwd = fwd, right = right, armL = 0f, edge = e.index, s = s, dir = d, side = side, roadY = y, clear = clear, back = back }.WithArm(map, e, r);
@@ -152,10 +208,8 @@ namespace PSXRacing.City
         /// <summary>The raised arm: from the mechanism to 0.3 m short of the far side of the lanes it closes.</summary>
         static Gate WithArm(this Gate g, CityMap map, CityMap.Edge e, float r)
         {
-            LineModel.Extents(e, Mathf.Clamp(g.s, 0f, e.length), out float eMinus, out float ePlus);
-            // the driver's left limit off the line: the carriageway's far edge on a one-way, the centre line on a two-way road
-            float farther = e.oneway ? (g.side > 0 ? (g.dir > 0 ? ePlus : eMinus) : (g.dir > 0 ? eMinus : ePlus)) : 0f;
-            g.armL = Mathf.Clamp(r + farther - 0.8f, 2.5f, 12f);
+            ApproachSpan(e, g.s, g.dir, out float l0, out float l1);
+            g.armL = Mathf.Clamp(r + (g.side > 0 ? -l0 : l1) - 0.8f, 2.5f, 12f);
             return g;
         }
 
@@ -165,22 +219,11 @@ namespace PSXRacing.City
             for (int dir = -1; dir <= 1; dir += 2)
             {
                 if ((e0.oneway && dir < 0) || EarlierTrack(map, e0, c, k.sX, dir)) continue;
+                foreach (var m in Marks(map, trims, c, w, dir, true))
                 {
-                    var e = e0; int d = dir; float eR = e0.width * 0.5f, l0q = e0.oneway ? -eR : 0f;
-                    float s = k.sX - dir * Mathf.Max(k.Back(StopFromRail19M, l0q + 0.3f), k.Back(StopFromRail19M, eR - 0.3f));
-                    if (BackAlong(map, ref e, ref s, ref d))
-                    {
-                        eR = e.plan != null ? CityMeshes.PlannedEdge(e, d > 0 ? -1 : 1, s) : e.width * 0.5f; float eL = e.plan != null ? CityMeshes.PlannedEdge(e, d > 0 ? 1 : -1, s) : e.width * 0.5f;
-                        float l0 = e.oneway ? -eL : 0f, l1 = eR; var fwd = e.TangentAt(s) * d; var right = new Vector2(fwd.y, -fwd.x); var cS = e.PointAt(s);
-                        if (InTile(cS + right * ((l0 + l1) * 0.5f), min, max) && !InMouth(map, trims, e.index, s, MouthClearM)) Paint(e, s, cS, fwd, right, l0 + 0.3f, l1 - 0.3f, -0.3f, 0.3f);
-                        float sR = s - d * RxrBackM;
-                        if (sR > 6f && sR < e.length - 6f && !InMouth(map, trims, e.index, sR - 4.5f, MouthClearM) && !InMouth(map, trims, e.index, sR + 4.5f, MouthClearM))
-                        {
-                            var cR = e.PointAt(sR); var fR = e.TangentAt(sR) * d; var rR = new Vector2(fR.y, -fR.x);
-                            int lanes = Mathf.Max(1, e.oneway ? e.lanes : (e.lanes + 1) / 2); float lw = (l1 - l0) / lanes;
-                            for (int ln = 0; ln < lanes; ln++) { float lc = l0 + lw * (ln + 0.5f); if (InTile(cR + rR * lc, min, max)) Rxr(e, sR, cR + rR * lc, fR, rR, Mathf.Min(lw - 0.6f, 3.0f)); }
-                        }
-                    }
+                    if (!InTile(m.c, min, max)) continue;
+                    var e = map.edges[m.edge]; CityElevation.ProjectOn(e, m.c, out float s); var right = new Vector2(m.fwd.y, -m.fwd.x);
+                    if (m.lane < 0) Paint(e, s, m.c, m.fwd, right, -m.ha, m.ha, -m.hl, m.hl); else Rxr(e, s, m.c, m.fwd, right, 2f * m.ha);
                 }
                 var g = GateNew(map, trims, bld, w, c, dir);
                 if (!g.has || !InTile(g.foot, min, max)) continue;
@@ -188,6 +231,10 @@ namespace PSXRacing.City
                 Mast19(g.foot, Mathf.Max(gy, g.roadY - 0.3f), g.fwd, g.right, g.armL, g.side);
             }
         }
+
+        /// <summary>Tools: does the track cross this road in its pavement? The arc of a road nearest a point.</summary>
+        public static bool IsLevel(Crossing c) => c.way != null && c.way.st != null && c.way.st[(c.i0 + c.i1) / 2] == StCross;
+        public static float ArcAt(CityMap.Edge e, Vector2 p) => ArcOf(e, p);
 
         /// <summary>Tools: every approach of every level crossing in the city with PC136's gate and the new one.</summary>
         public static List<(Crossing c, int dir, Gate was, Gate now)> GateList(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld)
