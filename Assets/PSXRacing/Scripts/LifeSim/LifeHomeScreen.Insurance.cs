@@ -14,47 +14,6 @@ namespace PSXRacing.LifeSim
         /// <summary>The wizard's health plan (Insurance.Plans key; "" = none).</summary>
         static string wizPlan = "standard";
 
-        // =================== BILLS ===================
-        /// <summary>One line per car (its cover, deductible and premium) and the total.</summary>
-        void InsuranceBills(ref float y)
-        {
-            Insurance.Sync(S);
-            MenuKit.Label(body, "CAR INSURANCE - ONE POLICY A CAR", MenuKit.Tiny, new Vector2(0.5f, 1f),
-                new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Accent, ColW, height: 28f, bold: true);
-            y -= 34f;
-            float bw = Mathf.Min(280f, (ColW - 30f) * 0.58f), dw = Mathf.Min(180f, (ColW - 30f) * 0.40f);
-            float x0 = ColL + 16f;
-            foreach (var car in S.cars)
-            {
-                if (car == null) continue;
-                var c = car;
-                Row("  " + PolicyName(c), MenuKit.Money(Insurance.MonthlyPremium(S, c)), ref y);
-                y += 4f;
-                bool loan = Insurance.HasLoan(S, c);
-                bool full = Insurance.CoverOf(S, c) == Insurance.Full;
-                string cover = loan ? "FULL - LOAN" : full ? "FULL COVERAGE" : "LIABILITY " + Insurance.MinimumLimits;
-                MenuKit.Button(body, cover, new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(x0, bw), y),
-                    new Vector2(bw, 38f), loan ? null : (UnityEngine.Events.UnityAction)(() =>
-                    {
-                        Insurance.SetCover(S, c, full ? Insurance.Liability : Insurance.Full);
-                        LifeSimManager.Save(); Rebuild();
-                    }), MenuKit.Tiny, loan ? MenuKit.BtnBgDisabled : (Color?)null);
-                if (full)
-                    MenuKit.Button(body, "DED " + MenuKit.Money(Insurance.DeductibleOf(c)), new Vector2(0.5f, 1f),
-                        new Vector2(MenuKit.ColLeft(x0 + bw + 12f, dw), y), new Vector2(dw, 38f), () =>
-                        {
-                            c.insDeductible = Insurance.NextDeductible(c);
-                            LifeSimManager.Save(); Rebuild();
-                        }, MenuKit.Tiny);
-                y -= 48f;
-            }
-            if (S.cars.Count == 0) Row("  NO CAR, NO POLICY", MenuKit.Money(0), ref y);
-            Row("INSURANCE A MONTH", MenuKit.Money(Insurance.MonthlyTotal(S)), ref y);
-            Paragraph("Tap a car's cover to switch between LIABILITY (the state minimum) and FULL " +
-                      "(collision and comprehensive), and its deductible to step $250 / $500 / $1,000. " +
-                      "A car with a loan stays FULL until the loan is paid.", ref y);
-        }
-
         /// <summary>"NISSAN SKYLINE '89": the badge and the year, so two of a make read apart.</summary>
         static string PolicyName(OwnedCar c)
         {
@@ -64,60 +23,7 @@ namespace PSXRacing.LifeSim
             return last.StartsWith("'") && last.Length <= 4 ? n + " " + last : n;
         }
 
-        /// <summary>The health plan, the driving record and what is on a payment plan.</summary>
-        void InsuranceRecordRows(ref float y)
-        {
-            if (Insurance.HealthOn)
-            {
-                var plan = Insurance.PlanOf(S);
-                Row("HEALTH PLAN", plan == null ? "NONE" : plan.name + " " + MenuKit.Money(Insurance.PaycheckPremium(S)) + "/WK",
-                    ref y, plan == null ? MenuKit.Bad : (Color?)null);
-            }
-            int pts = Insurance.Points(S);
-            Row("DRIVING RECORD", pts == 0 ? "CLEAN" : pts + (pts == 1 ? " POINT +" : " POINTS +") +
-                Mathf.RoundToInt(Insurance.Surcharge(pts) * 100f) + "%", ref y, pts == 0 ? MenuKit.Good : MenuKit.Bad);
-            if (pts > 0)
-                Paragraph("The next point comes off on " + LifeRules.DateLabel(Insurance.NextClearDay(S)) +
-                          ". A claim the policy pays puts points on your record for three years, and every " +
-                          "point raises the premium on every car.", ref y);
-            int debt = Insurance.DebtLeft(S);
-            if (debt > 0) Row("PAYMENT PLANS LEFT", MenuKit.Money(debt), ref y, MenuKit.Bad);
-        }
-
         // =================== the health plan ===================
-        /// <summary>
-        /// One row per plan (and NONE): a button with the plan's name and its
-        /// terms beside it. Returns the y under the last row. The wizard
-        /// highlights its pick; THE JOB page signs up on the press.
-        /// </summary>
-        float PlanRows(RectTransform parent, Vector2 anchor, float left, float y, float width,
-                       string selected, System.Action<string> pick, bool highlight)
-        {
-            var keys = new[] { "", "basic", "standard", "premium" };
-            var bgs = new Image[keys.Length];
-            float bw = Mathf.Min(170f, width * 0.26f), tx = left + bw + 12f, tw = width - bw - 12f;
-            for (int i = 0; i < keys.Length; i++)
-            {
-                string key = keys[i];
-                var p = Insurance.PlanByKey(key);
-                int idx = i;
-                bool on = highlight && key == (selected ?? "");
-                var btn = MenuKit.Button(parent, p != null ? p.name : "NONE", anchor,
-                    new Vector2(anchor.x < 0.25f ? left : MenuKit.ColLeft(left, bw), y), new Vector2(bw, 40f), () =>
-                    {
-                        if (highlight)
-                            for (int j = 0; j < bgs.Length; j++)
-                                if (bgs[j] != null) bgs[j].color = j == idx ? GoBg : MenuKit.BtnBg;
-                        pick(key);
-                    }, MenuKit.Tiny, on ? GoBg : (Color?)null);
-                bgs[i] = btn.GetComponent<Image>();
-                MenuKit.Para(parent, Insurance.PlanTerms(p), MenuKit.Tiny, anchor, new Vector2(tx, y - 4f),
-                    out float h, TextAnchor.UpperLeft, p == null ? MenuKit.Dim : Color.white, tw);
-                y -= Mathf.Max(46f, h + 10f);
-            }
-            return y;
-        }
-
         /// <summary>The wizard's job card: the plan picked at hire.</summary>
         float WizardPlanRows(RectTransform list, float cy, float rowRoom = -1f)
         {
@@ -156,34 +62,6 @@ namespace PSXRacing.LifeSim
                 new Vector2(0f, 1f), new Vector2(20f, cy), out float th, TextAnchor.UpperLeft, Color.white, rowW);
             // room for the longest plan's terms, whichever is picked now
             return cy - Mathf.Max(th, 46f) - 6f;
-        }
-
-        /// <summary>THE JOB page: the plan, or - for a career hired before plans
-        /// existed (v28) - the choice it was never offered.</summary>
-        void HealthPlanBlock(ref float y)
-        {
-            if (!Insurance.HealthOn) return;
-            var plan = Insurance.PlanOf(S);
-            if (S.healthAsked)
-            {
-                DutyRow("HEALTH PLAN", plan == null ? "NONE - YOU PAY EVERY BILL"
-                                                    : plan.name + ", " + MenuKit.Money(Insurance.PaycheckPremium(S)) + " A PAYCHECK",
-                    ref y, plan == null ? MenuKit.Bad : MenuKit.Good);
-                return;
-            }
-            MenuKit.Label(body, "PICK A HEALTH PLAN", MenuKit.Small, new Vector2(0.5f, 1f), new Vector2(ColL, y),
-                TextAnchor.MiddleLeft, MenuKit.Accent, ColW, height: 28f, bold: true);
-            y -= 34f;
-            Paragraph("Tony's offers three plans with the job. It comes out of each paycheck; a hospital bill " +
-                      "goes through it, and a claim it pays raises its premium for three years.", ref y);
-            y = PlanRows(body, new Vector2(0.5f, 1f), ColL, y, Mathf.Min(ColW, 900f), S.healthPlan, k =>
-            {
-                Insurance.ChoosePlan(S, k);
-                LifeSimManager.Save(); Rebuild();
-                var p = Insurance.PlanByKey(k);
-                Toast(p != null ? "SIGNED UP: " + p.name + " PLAN" : "NO HEALTH PLAN");
-            }, highlight: false);
-            y -= 6f;
         }
 
         // =================== FILE A CLAIM ===================

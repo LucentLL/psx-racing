@@ -38,86 +38,6 @@ namespace PSXRacing.LifeSim
             y -= h + 10f;
         }
 
-        // =================== THE JOB ===================
-        void BuildJobs()
-        {
-            float y = -14f;
-            PageHeader(ref y, "THE JOB");
-            if (!WorkSchedule.Employed(S))
-            {
-                Paragraph("Not on anybody's roster.", ref y);
-                ClubLink(ref y);
-                return;
-            }
-
-            string status = WorkSchedule.StatusWord(S);
-            DutyRow("CURRENT JOB", S.playerJob, ref y, MenuKit.Accent);
-            DutyRow("STATUS", status, ref y,
-                S.laidOff ? MenuKit.Bad : status.StartsWith("WARNED") ? MenuKit.Accent : MenuKit.Good);
-            DutyRow("SCHEDULE", WorkSchedule.RosterShort(S.playerJob), ref y);
-            var sh = WorkSchedule.ShiftsFor(S.playerJob);
-            if (sh.Length > 0)
-                DutyRow("HOURS", WorkSchedule.HoursLine(sh[0].slot) + "  ·  TIPS AT THE DOOR", ref y);
-            DutyRow("MISSES (" + WorkSchedule.LayoffWindowDays + " DAYS)",
-                WorkSchedule.MissesInWindow(S, S.day) + " OF " + WorkSchedule.LayoffMisses, ref y,
-                WorkSchedule.MissesInWindow(S, S.day) > 0 ? MenuKit.Bad : MenuKit.Good);
-            DutyRow("WORK REP", Mathf.RoundToInt(S.workRep) + "/100", ref y,
-                S.workRep >= 50 ? MenuKit.Good : MenuKit.Bad);
-            HealthPlanBlock(ref y);   // R1c-B: LifeHomeScreen.Insurance.cs
-            y -= 6f;
-
-            // ---- this week's shifts ----
-            MenuKit.Label(body, "THIS WEEK", MenuKit.Small, new Vector2(0.5f, 1f), new Vector2(ColL, y),
-                TextAnchor.MiddleLeft, MenuKit.Accent, ColW, height: 28f, bold: true);
-            y -= 32f;
-            int start = LifeRules.WeekStart(S.day);
-            int shown = 0;
-            for (int d = start; d < start + 7; d++)
-            {
-                if (d < 1) continue;
-                int st = WorkSchedule.ShiftStartOn(S.playerJob, d);
-                if (st < 0) continue;
-                shown++;
-                // The blocks are on the SCHEDULE row above; a day row is the
-                // day and its state (a 4:3 label column has no room for both).
-                string when = LifeRules.WeekDayNames[LifeRules.WeekCol(d)] + " " + LifeRules.DayOfMonth(d) + " " +
-                              LifeRules.MonthShort[LifeRules.MonthOf(d) - 1];
-                var (word, ink) = ShiftStatus(d, st);
-                DutyRow(when, word, ref y, ink);
-            }
-            if (shown == 0) Paragraph("No shifts this week.", ref y);
-            y -= 4f;
-
-            // ---- the call-back ----
-            if (S.laidOff)
-            {
-                if (S.callBackOffered)
-                {
-                    MenuKit.Button(body, "TAKE THE SHIFTS BACK", new Vector2(0.5f, 1f), new Vector2(0f, y),
-                        new Vector2(Mathf.Min(ColW, 520f), 54f), () =>
-                        {
-                            string line = WorkSchedule.AcceptCallBack(S);
-                            LifeSimManager.Save(); Rebuild();
-                            if (line != null) Toast(line);
-                        }, 19, GoBg);
-                    y -= 62f;
-                    Paragraph("Tony's called: there is an opening. Your schedule starts again from the " +
-                              "next block, with the misses wiped.", ref y, MenuKit.Accent);
-                }
-                else
-                    Paragraph("LAID OFF since " + LifeRules.DateLabel(S.layoffDay) +
-                              ". No shifts and no pay until Tony's calls back with an opening.", ref y,
-                              MenuKit.Bad);
-            }
-
-            Paragraph("Shifts are FIXED: clock on at Tony's counter during one, and only then. " +
-                      "Miss a shift and Tony warns you; miss " + WorkSchedule.LayoffMisses + " inside " +
-                      WorkSchedule.LayoffWindowDays + " days and you are LAID OFF - no shifts, no pay - " +
-                      "until they call you back when there is an opening (" + WorkSchedule.CallBackMinDays +
-                      " to " + WorkSchedule.CallBackMaxDays + " days).", ref y);
-            ClubLink(ref y);
-        }
-
         /// <summary>One shift's state for the JOB page.</summary>
         (string, Color) ShiftStatus(int day, int startSlot)
         {
@@ -131,15 +51,6 @@ namespace PSXRacing.LifeSim
             if (Duty.Ord(day, startSlot) <= now && now < end)
                 return (S.workedToday ? "WORKING" : "NOW - CLOCK ON", MenuKit.Accent);
             return ("DUE", Color.white);
-        }
-
-        void ClubLink(ref float y)
-        {
-            int n = Clubs.Mine(S).Count;
-            MenuKit.Button(body, n > 0 ? "YOUR CLUBS (" + n + ")" : "CAR CLUBS",
-                new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(Mathf.Min(ColW, 520f), 50f),
-                () => { tab = "club"; clubView = ""; Rebuild(); }, 18);
-            y -= 58f;
         }
 
         // =================== THE CLUBS ===================

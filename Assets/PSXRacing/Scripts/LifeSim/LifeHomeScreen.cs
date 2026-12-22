@@ -1473,6 +1473,7 @@ namespace PSXRacing.LifeSim
             if (tab != "wheels") wheelsFromInspect = false;
 
             PagerReset();   // round MENUS-1214: the page about to be built says what its frame and its pager are
+            CardViewsForget();   // MENUS-1222
             DealerPicsStop();   // (part B) pictures a page was still waiting for stop with it
             switch (tab)
             {
@@ -1602,6 +1603,7 @@ namespace PSXRacing.LifeSim
             MenuNav.Defer(watch, tabSel, rows, active);
             // A showroom's arrows: DOWN to its band's buttons (beside the stage too).
             Showroom.AfterGrid(watch, body);
+            if (tab == "plate") { LinkPlateKeys(); if (watch != null) watch.applied += LinkPlateKeys; }   // MENUS-1222
         }
 
         // ---------------- cursor continuity across a rebuild ----------------
@@ -1794,6 +1796,7 @@ namespace PSXRacing.LifeSim
             if (settings != null && (settings.IsOpen || settings.ClosedFrame == Time.frameCount)) return;
             // The house menu: the LAB flip, the dial-up, the phone's number keys.
             if (TickHomePC()) return;
+            if (TickPlate()) return;   // MENUS-1222: CHANGE PLATE types from the keyboard
 
             var pad = UnityEngine.InputSystem.Gamepad.current;
             var kb = UnityEngine.InputSystem.Keyboard.current;
@@ -1866,6 +1869,7 @@ namespace PSXRacing.LifeSim
         void GoBack()
         {
             if (EventsBack()) return;   // v29: one event's page backs out to the lists
+            if (CardViewsBack()) return;   // MENUS-1222: a card of BILLS or THE JOB backs out to its page
             if (HomePcBack()) return;   // a web page backs out to the map, a call to the list
             FlushSetup();
             bool toCar = (tab == "service" || tab == "paint") &&
@@ -8152,34 +8156,6 @@ namespace PSXRacing.LifeSim
             if (car == null || string.IsNullOrEmpty(car.displayName)) return null;
             var parts = car.displayName.Split(' ');
             return parts.Length <= 2 ? car.displayName : parts[0] + " " + parts[1];
-        }
-
-        void BuildBills()
-        {
-            float y = -14f;
-            PageHeader(ref y, "BILLS");
-            int housing = LifeRules.MonthlyHousing(S);
-            int insurance = LifeRules.MonthlyInsurance(S);
-            int loans = LifeRules.MonthlyLoanPayments(S);
-            int due = housing + insurance + loans;
-            int daysLeft = LifeRules.DaysInMonth(S.day) - LifeRules.DayOfMonth(S.day) + 1;
-
-            Row(LifeRules.HousingLabel(S.housingType), MenuKit.Money(housing), ref y);
-            // R1c-B: one policy a car, each with its own cover (Insurance).
-            if (Insurance.On) InsuranceBills(ref y);
-            else Row("INSURANCE", MenuKit.Money(insurance), ref y);
-            if (loans > 0) Row("LOAN PAYMENTS", MenuKit.Money(loans), ref y);
-            y -= 12f;
-            Row("DUE ON THE 1st (" + daysLeft + " days)", MenuKit.Money(due), ref y, MenuKit.Accent);
-            y -= 24f;
-            Row("CREDIT SCORE", S.creditScore.ToString(), ref y,
-                S.creditScore >= 660 ? MenuKit.Good : S.creditScore >= 550 ? MenuKit.Accent : MenuKit.Bad);
-            if (S.missedPayments > 0)
-                Row("MISSED PAYMENTS", S.missedPayments.ToString(), ref y, MenuKit.Bad);
-            if (S.pendingSalary > 0)
-                Row("PAY PENDING (Friday)", MenuKit.Money(S.pendingSalary), ref y, MenuKit.Good);
-            if (Insurance.On) InsuranceRecordRows(ref y);   // R1c-B
-            MoveHouseBlock(ref y);   // R0c
         }
 
         void Row(string label, string value, ref float y, Color? valueColor = null)
