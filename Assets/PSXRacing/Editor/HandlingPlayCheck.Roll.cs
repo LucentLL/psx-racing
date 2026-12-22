@@ -114,6 +114,82 @@ namespace PSXRacing.EditorTools
             done(s);
         }
 
+        /// <summary>
+        /// A real bend of the stage at 50 km/h, on its own road and through the
+        /// game's own chase camera: the lean must still be there to feel (the
+        /// owner loves the feature). The car follows the road's right lane; the
+        /// picture is taken at the bend's middle.
+        /// </summary>
+        IEnumerator RRoad(string who, string file, System.Action<string> line)
+        {
+            var path = RaceManager.Instance != null ? RaceManager.Instance.path : null;
+            if (path == null || path.curvatures == null || cam == null) { HandlingPlayCheck.Note("R road: no path or no chase camera"); yield break; }
+            // The bend: the longest run of waypoints that asks 0.4-0.7 g at 50 km/h.
+            float v = 50f / 3.6f, kLo = 0.4f * 9.81f / (v * v), kHi = 0.7f * 9.81f / (v * v);
+            int at = -1, bestLen = 0, run = 0;
+            for (int i = 40; i < path.Count - 40; i++)
+            {
+                float k = Mathf.Abs(path.curvatures[i]);
+                run = k >= kLo && k <= kHi ? run + 1 : 0;
+                if (run > bestLen) { bestLen = run; at = i - run / 2; }
+            }
+            if (at < 0) { HandlingPlayCheck.Note("R road: no bend of 0.4-0.7 g at 50 km/h on this stage"); yield break; }
+            float off = path.oneWayAt == null ? Mathf.Min(2.2f, path.roadWidth * 0.25f) : 0f;
+            Vector3 Lane(int i) { Vector3 t = path.GetTangent(i); return path.GetPoint(i) + new Vector3(t.z, 0f, -t.x).normalized * off; }
+            int from = path.Wrap(at - Mathf.RoundToInt(55f / Mathf.Max(1f, path.spacing)));
+            drive = false; hand = false; throttle = brake = steer = 0f;
+            RDraw(true);
+            car.TeleportTo(Lane(from) + Vector3.up * 0.6f, path.GetRotation(from));
+            for (int f = 0; f < 45; f++) yield return new WaitForFixedUpdate();
+            car.SetRolling(v);
+            cam.ForgetAim();
+            drive = true;
+            int near = from;
+            bool shot = false;
+            float pk = 0f, pkG = 0f, atShot = 0f, gShot = 0f;
+            for (float t = 0f; t < 9f; t += step)
+            {
+                near = path.NearestIndex(car.transform.position, near, 8);
+                Vector3 aim = car.transform.InverseTransformPoint(Lane(path.Wrap(near + Mathf.Max(2, Mathf.RoundToInt(9f / path.spacing)))));
+                float ld = Mathf.Max(4f, new Vector2(aim.x, aim.z).magnitude), want = 2f * VFwd() * (aim.x / ld) / ld;
+                float lockDeg = Mathf.Lerp(car.maxSteerLowSpeedDeg, car.maxSteerHighSpeedDeg, Mathf.Clamp01(VFwd() / car.steerSpeedFalloff));
+                float ff = Mathf.Atan(car.wheelbase * want / Mathf.Max(3f, VFwd())) * Mathf.Rad2Deg / Mathf.Max(3f, lockDeg);
+                steer = Mathf.Clamp(ff + (want - car.Body.angularVelocity.y) * 0.25f, -1f, 1f);
+                throttle = HoldThrottle(v);
+                yield return new WaitForFixedUpdate();
+                pk = Mathf.Max(pk, Mathf.Abs(ShellRollDeg() - RoadRollDeg())); pkG = Mathf.Max(pkG, LatG());
+                if (!shot && near >= at && LatG() > 0.3f)
+                {
+                    shot = true; atShot = ShellRollDeg() - RoadRollDeg(); gShot = LatG();
+                    string dir = System.Environment.GetEnvironmentVariable("PSX_R_SNAP");
+                    if (!string.IsNullOrEmpty(dir))
+                    {
+                        Directory.CreateDirectory(dir);
+                        var tex = CarDotsShots.Render(cam.GetComponent<Camera>(), Object.FindFirstObjectByType<PSXCameraOutput>(), true);
+                        File.WriteAllBytes(Path.Combine(dir, file + "_road50.png"), tex.EncodeToPNG());
+                        Object.Destroy(tex);
+                    }
+                }
+                if (near > at + 12) break;
+            }
+            RDraw(false);
+            drive = false; steer = 0f; throttle = 0f;
+            HandlingPlayCheck.Note("R road: " + who + " at 50 km/h through a bend of radius " + (1f / Mathf.Max(1e-4f, Mathf.Abs(path.curvatures[at]))).ToString("0") + " m (waypoint " + at + "): lean " +
+                Mathf.Abs(atShot).ToString("0.00") + " deg against the road at " + gShot.ToString("0.00") + " g in the picture" + (shot ? "" : " - NO PICTURE, it did not get there") +
+                ", most " + pk.ToString("0.00") + " deg at up to " + pkG.ToString("0.00") + " g");
+            line(who + "\t" + gShot.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + "\t" + Mathf.Abs(atShot).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        /// <summary>The road's own cross slope under the car, deg, signed like the shell's lean.</summary>
+        float RoadRollDeg()
+        {
+            Vector3 n = Vector3.zero;
+            for (int w = 0; w < 4; w++) if (car.wheelContacts[w].grounded) n += car.wheelContacts[w].normal;
+            if (n.sqrMagnitude < 0.1f) return 0f;
+            Vector3 r = Vector3.ProjectOnPlane(car.transform.right, n.normalized).normalized;
+            return Mathf.Asin(Mathf.Clamp(r.y, -1f, 1f)) * Mathf.Rad2Deg;
+        }
+
         IEnumerator TestR(System.Func<string, CarSpec> pick, RaceHandoffApplier applier)
         {
             string env = System.Environment.GetEnvironmentVariable("PSX_R_CARS");
@@ -133,20 +209,22 @@ namespace PSXRacing.EditorTools
                 ground.transform.localScale = new Vector3(300f, 1f, 1500f);
             }
             RCatalogue();
+            File.Delete("PSXRacing_roll_road.tsv");
 
             var tsv = new StringBuilder("car\trun\tstage\tspring F\tspring R\tbar F\tbar R\tdamper F\tdamper R\tCG over road m\tstatic deg/g\troll Hz\troll damping" +
                 "\tg A\tphys A\tseen A\tseen deg/g A\tg B\tphys B\tseen B\tseen deg/g B\tshell lift B cm" +
                 "\tlane peak g\tlane seen peak\tlane swing back\ttaps peak g\ttaps seen p-p\ttaps seen deg/s max\tflick peak g\tflick phys peak\tflick seen peak\tflick deg/s max\tflick settle s" +
                 "\tskidpad g\tbalance deg\tdive phys\tdive seen\n");
-            // A shared sandbox is held 25 minutes at most: PSX_R_MINUTES (17)
-            // of driving, then what is written stands and the rest is named.
-            string lim = System.Environment.GetEnvironmentVariable("PSX_R_MINUTES");
-            float tEnd = Time.realtimeSinceStartup + 60f * (string.IsNullOrEmpty(lim) ? 17f : float.Parse(lim, System.Globalization.CultureInfo.InvariantCulture));
+            // A shared sandbox is held for a set time: PSX_R_UNTIL (local
+            // clock, "18:59:30") ends the driving, what is written stands and
+            // the rest is named.
+            string lim = System.Environment.GetEnvironmentVariable("PSX_R_UNTIL");
+            var tEnd = string.IsNullOrEmpty(lim) ? System.DateTime.MaxValue : System.DateTime.Today + System.TimeSpan.Parse(lim, System.Globalization.CultureInfo.InvariantCulture);
             float lane = -1300f;
             RDraw(false);
             foreach (var name in names)
             {
-                if (Time.realtimeSinceStartup > tEnd) { HandlingPlayCheck.Note("R: out of time before " + name + " (run it with PSX_R_CARS)"); continue; }
+                if (System.DateTime.Now > tEnd) { HandlingPlayCheck.Note("R: out of time before " + name + " (run it with PSX_R_CARS)"); continue; }
                 var spec = pick(name);
                 HandlingPlayCheck.Check(spec != null, "R: " + name + " is in the catalog with a model");
                 if (spec == null) continue;
@@ -161,13 +239,14 @@ namespace PSXRacing.EditorTools
                 runs.Add(new RollRun { tag = "NEW worn struts", rates = true, damper = FaultCatalog.DamperMultOf("strut_wear") });
                 if (spec.name.Contains("SUPRA"))
                 {
-                    runs.Add(new RollRun { tag = "NEW bars +", rates = true, damper = 1f, setup = new CarSetup { arbFront = 1f, arbRear = 1f } });
+                    runs.Add(new RollRun { tag = "NEW front bar +", rates = true, damper = 1f, setup = new CarSetup { arbFront = 1f } });
                     runs.Add(new RollRun { tag = "NEW springs +", rates = true, damper = 1f, setup = new CarSetup { springFront = 1f, springRear = 1f } });
                     runs.Add(new RollRun { tag = "NEW height -", rates = true, damper = 1f, setup = new CarSetup { rideHeight = -1f } });
                 }
                 float was = 0f, now = 0f, wasPad = 0f, nowPad = 0f, wasTap = 0f, nowTap = 0f, last = 99f;
                 foreach (var r in runs)
                 {
+                    if (System.DateTime.Now > tEnd) { HandlingPlayCheck.Note("R: out of time before " + spec.name + " " + r.tag); continue; }
                     lane += 160f;
                     if (lane > 1300f) lane = -1300f;
                     xLane = lane;
@@ -268,6 +347,8 @@ namespace PSXRacing.EditorTools
                         }
                         brake = 0f;
                     }
+                    if (spec.name.Contains("SUPRA") && (r.full || r.stage == 4 && !r.pc136))
+                        yield return RRoad(spec.name + " " + r.tag, file, s => File.AppendAllText("PSXRacing_roll_road.tsv", s + "\n"));
                     drive = false; steer = 0f; throttle = 0f;
                     float perA = Mathf.Abs(a.seen) / Mathf.Max(0.05f, a.g), perB = Mathf.Abs(b.seen) / Mathf.Max(0.05f, b.g);
                     string N(float v, string f = "0.00") => v.ToString(f, System.Globalization.CultureInfo.InvariantCulture);
@@ -293,6 +374,7 @@ namespace PSXRacing.EditorTools
                     if (r.setup != null)
                         HandlingPlayCheck.Check(perB < now - 0.05f, "R: " + spec.name + " with " + r.tag.Substring(4) + " leans less than stock", N(now) + " > " + N(perB) + " deg/g");
                 }
+                if (was <= 0f || now <= 0f) continue;   // out of time
                 HandlingPlayCheck.Check(now <= was * 0.5f + 0.01f, "R: " + spec.name + " leans at most half of PC136's at the same g", was.ToString("0.00") + " > " + now.ToString("0.00") + " deg/g");
                 HandlingPlayCheck.Check(nowTap <= wasTap * 0.5f + 0.02f, "R: ...and at most half as much under small corrections", wasTap.ToString("0.00") + " > " + nowTap.ToString("0.00") + " deg peak to peak");
                 HandlingPlayCheck.Check(Mathf.Abs(nowPad - wasPad) < 0.015f, "R: ...on the same grip", wasPad.ToString("0.000") + " / " + nowPad.ToString("0.000") + " g");

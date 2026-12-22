@@ -77,6 +77,8 @@ namespace PSXRacing.EditorTools
                 EditorApplication.Exit(1);
                 return;
             }
+            // R's own pins of the self-test, in the same editor launch.
+            if (System.Environment.GetEnvironmentVariable("PSX_R_SELFTEST") == "1") LifeSimSelfTest.RunRoll();
             EditorSceneManager.OpenScene(scenes[s].path);
             RaceHandoff.ClearAll();
             RaceHandoff.FromLifeSim = true;

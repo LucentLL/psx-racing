@@ -71,6 +71,34 @@ namespace PSXRacing.EditorTools
                 System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_driveside.txt"), log.ToString());
         }
 
+        /// <summary>Only what a change to springs, dampers, faults or the
+        /// lean can touch (ROLL-1222), for a shared sandbox: a minute or two,
+        /// no scene build. Writes PSXRacing_selftest_roll.txt.</summary>
+        public static void RunRoll()
+        {
+            log = new StringBuilder();
+            failures = 0;
+            var editionWas = Edition.Simulated;
+            bool homeMenuWas = HomeMenu.On;
+            Edition.Simulate(EditionKind.All);
+            HomeMenu.On = false;
+            try
+            {
+                Guard(nameof(TestFaultGate), TestFaultGate);
+                Guard(nameof(TestCarCatalog), TestCarCatalog);
+                Guard(nameof(TestRaceCarsBuilt), TestRaceCarsBuilt);
+                Guard(nameof(TestUpgrades), TestUpgrades);
+                Guard(nameof(TestAdvancedTuning), TestAdvancedTuning);
+                Guard(nameof(TestDebugBench), TestDebugBench);
+                Guard(nameof(TestDriveSideSpec), TestDriveSideSpec);
+                Guard(nameof(TestSenseOfSpeed), TestSenseOfSpeed);
+            }
+            finally { HomeMenu.On = homeMenuWas; Edition.Simulate(editionWas); }
+            Line(failures == 0 ? "ROLL SELF-TEST OK" : "ROLL SELF-TEST FAILED (" + failures + ")");
+            System.IO.File.WriteAllText(
+                System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_roll.txt"), log.ToString());
+        }
+
         /// <summary>Only the cockpit arms' pins (TestCockpitArms): seconds, no
         /// scene build. Writes PSXRacing_selftest_cockpitarms.txt.</summary>
         public static void RunCockpitArms()
