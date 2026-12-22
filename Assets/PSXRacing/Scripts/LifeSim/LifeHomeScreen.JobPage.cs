@@ -22,6 +22,7 @@ namespace PSXRacing.LifeSim
             stripOut = stripNamed = false;
             if (tab != "jobs") jobView = "";
             if (tab != "bills") billsView = "";
+            if (tab != "service") serviceView = "";
         }
 
         /// <summary>B / Escape / BACK from a card's own view goes to the page it was opened on.</summary>
@@ -29,6 +30,7 @@ namespace PSXRacing.LifeSim
         {
             if (tab == "jobs" && jobView != "") { focusAfterRebuild = "JOB_" + jobView; jobView = ""; armKey = null; Rebuild(); return true; }
             if (tab == "bills" && billsView != "") { focusAfterRebuild = "BILL_" + billsView; billsView = ""; armKey = null; Rebuild(); return true; }
+            if (tab == "service" && serviceView != "") { serviceView = ""; Rebuild(); return true; }
             return false;
         }
 

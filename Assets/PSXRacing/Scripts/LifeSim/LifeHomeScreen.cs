@@ -1330,7 +1330,8 @@ namespace PSXRacing.LifeSim
         /// in the middle of the screen and not two columns hugging one edge.
         /// </summary>
         const float MainGutter = 22f;
-        static float MainColW => Mathf.Min(470f, (ColW - MainGutter) * 0.5f);
+        // MENUS-1222: the house menu's hub is the full width of the page (OPTIONS touched its tile's edges, RECENTLY lost its last word)
+        static float MainColW => Mathf.Min(HomeMenu.On ? 640f : 470f, (ColW - MainGutter) * 0.5f);
         static float MainLeftX => -(MainColW * 2f + MainGutter) * 0.5f;
         static float MainRightX => MainLeftX + MainColW + MainGutter;
 
@@ -2736,10 +2737,7 @@ namespace PSXRacing.LifeSim
                 y -= LogHead;
                 for (int i = S.calendarLog.Count - take; i < S.calendarLog.Count; i++)
                 {
-                    var logLine = MenuKit.Label(body, Clip(S.calendarLog[i], 44), MenuKit.Tiny,
-                        new Vector2(0.5f, 1f), new Vector2(x, y), TextAnchor.MiddleLeft,
-                        Color.white, w, height: LogRow);
-                    MenuKit.FitOneLine(logLine, w);
+                    EvLine(S.calendarLog[i], 20, x, y, w, LogRow, Color.white, TextAnchor.MiddleLeft, false, null, 0.90f);   // whole, never cut
                     y -= LogRow;
                 }
             }
@@ -6549,6 +6547,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildMarket()
         {
+            if (HomeMenu.On) { BuildMarketCards(); return; }   // MENUS-1222: LifeHomeScreen.ShopCards.cs
             float y = -16f;
             MenuKit.Label(body, "CLASSIFIEDS — " + LifeRules.DateLabel(S.day), 20,
                 new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
@@ -7314,6 +7313,7 @@ namespace PSXRacing.LifeSim
         {
             var car = GarageCar;
             if (car == null) return;
+            if (HomeMenu.On && !deviceLayout) { BuildServiceCards(car); return; }   // MENUS-1222: LifeHomeScreen.ShopCards.cs
             float y = -20f;
             // Two lines rather than past the column on a narrow screen.
             var headT = MenuKit.Para(body, "MECHANIC — " + car.displayName, 20, new Vector2(0.5f, 1f),
@@ -7956,9 +7956,7 @@ namespace PSXRacing.LifeSim
                 string carName = isYou
                     ? (car != null ? car.displayName : "no car")
                     : Blacklist.CarName(rival);
-                MenuKit.Label(body, Clip(carName, RivalCarChars), MenuKit.Tiny,
-                    new Vector2(0.5f, 1f), new Vector2(colCar, y), TextAnchor.MiddleLeft,
-                    isYou ? MenuKit.Accent : rank < myRank ? Color.white : MenuKit.Dim, carW);
+                EvLine(carName, 20, colCar, y - 6f, carW, 28f, isYou ? MenuKit.Accent : rank < myRank ? Color.white : MenuKit.Dim, TextAnchor.MiddleLeft, false, null, 0.90f);
 
                 // The record is what makes the churn legible: a name three rungs
                 // up this month has the results to show for it.
