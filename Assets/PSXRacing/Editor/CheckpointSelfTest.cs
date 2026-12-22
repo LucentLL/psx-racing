@@ -43,6 +43,8 @@ namespace PSXRacing.EditorTools
                     var files = Resources.LoadAll<TextAsset>(CheckpointFile.Folder);
                     sb.AppendLine(files.Length + " checkpoint file(s)");
                     foreach (var ta in files) TestFile(map, R, ta.name, sb, ref fails);
+                    // no city race, forward or back, on the wrong side of its road (STARTSIDE 12-22)
+                    sb.AppendLine("== which side of the road (RaceSideCheck)"); fails += RaceSideCheck.Table(sb);
                 }
             }
             catch (System.Exception e) { Fail("exception " + e); }

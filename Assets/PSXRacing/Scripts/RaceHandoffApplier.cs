@@ -66,7 +66,7 @@ namespace PSXRacing
             // why this is the first statement in the method rather than
             // somewhere tidier.
             var venue = TrackCatalog.At(RaceHandoff.TrackIndex);
-            if (RaceHandoff.FromLifeSim && venue.Reversed)
+            if (RaceHandoff.FromLifeSim && venue.TurnedRound)
             {
                 var tp = Object.FindFirstObjectByType<TrackPath>();
                 ApplyReversal(tp, venue);
@@ -74,6 +74,8 @@ namespace PSXRacing
             // A SPRINT ON A LOOP: same moment, same reason.
             if (RaceHandoff.FromLifeSim && venue.IsSprintVariant)
                 ApplySprint(Object.FindFirstObjectByType<TrackPath>(), venue);
+            // A CITY RACE ON A TWO-WAY STREET: the grid out of the oncoming half (RoadSide).
+            bool ownHalf = RoadSide.StageGrid(venue, aiCars, playerCar) > 0;
             // Time of day is applied EVEN on a standalone editor race, unlike
             // everything else here: the scene is baked at one hour, and the
             // hour is now the cheapest thing to vary while testing. Pressing
@@ -142,7 +144,7 @@ namespace PSXRacing
                 }
             }
 
-            ApplyField(raceField);
+            ApplyField(raceField, ownHalf);
 
             ApplyHudFlags();
         }
@@ -493,7 +495,7 @@ namespace PSXRacing
         /// good. A shorter list than the grid retires the spare cars, which is
         /// how a blacklist challenge gets its 1v1.
         /// </summary>
-        void ApplyField(List<CarController> raceField)
+        void ApplyField(List<CarController> raceField, bool ownHalf = false)
         {
             // Solo first, and BEFORE the empty-list early-out. An empty
             // OpponentSpecIds means "the track's own grid stands", so a
@@ -618,6 +620,11 @@ namespace PSXRacing
                     Vector3 lift = Vector3.up * (rival.position.y - centre.y);
                     aiCars[0].TeleportTo(centre - right * lane + lift, rot);
                     playerCar.TeleportTo(centre + right * lane + lift, rot);
+                }
+                else if (ownHalf && slots.Count > 1)
+                {
+                    // its own half of a two-way street: the front row's second place, a lane beside the rival
+                    playerCar.TeleportTo(slots[1].pos, slots[1].rot);
                 }
                 else if (path != null && path.roadWidth < RivalGridGapM * 2f)
                 {

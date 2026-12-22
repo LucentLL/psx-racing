@@ -37,7 +37,7 @@ namespace PSXRacing
         /// </summary>
         public static Ends EndsOf(TrackCatalog.TrackDef def, List<Vector3> pts)
         {
-            var e = new Ends { start = 0, finish = -1, dir = def.Reversed ? -1 : 1 };
+            var e = new Ends { start = 0, finish = -1, dir = def.TurnedRound ? -1 : 1 };
             int n = pts.Count;
             if (n < 2) return e;
             if (def.IsDeckRun) { e.start = -1; e.loop = true; e.dir = 1; return e; }
@@ -54,7 +54,7 @@ namespace PSXRacing
             int line = (def.stage || def.IsCityRace)
                 ? Mathf.Clamp(Mathf.RoundToInt(def.stageStartLineM / sp), 0, n - 1) : 0;
             int fin = def.FinishIndex > 0 && def.FinishIndex < n ? def.FinishIndex : n - 1;
-            if (def.Reversed) { e.start = fin; e.finish = line; e.dir = -1; }
+            if (def.TurnedRound) { e.start = fin; e.finish = line; e.dir = -1; }
             else { e.start = line; e.finish = fin; e.dir = 1; }
             return e;
         }
@@ -69,6 +69,13 @@ namespace PSXRacing
         /// </summary>
         public static void Frame(TrackCatalog.TrackDef def, List<Vector3> pts, out Vector2 centre, out float spanM)
         {
+            // A twin on its own road is drawn over its forward twin's baked picture (StreetKey, PhotoKey): that square.
+            // The other carriageway is a block away at most, inside the frame's margin.
+            if (def != null && def.ownRoad)
+            {
+                var f = TrackCatalog.At(TrackCatalog.IndexOf(def.reverseOf));
+                if (f.id == def.reverseOf) pts = TrackCatalog.Sample(f, TrackCatalog.Spacing);
+            }
             var lo = new Vector2(float.MaxValue, float.MaxValue);
             var hi = new Vector2(float.MinValue, float.MinValue);
             foreach (var p in pts)
@@ -88,7 +95,7 @@ namespace PSXRacing
         {
             if (def == null || !def.IsCityRace) return null;
             if (def.IsDeckRun) return "deck_" + def.deckWay;
-            return def.cityRoute;
+            return CheckpointFile.FileId(def.cityRoute);   // a twin on its own road shares its forward twin's picture
         }
 
         /// <summary>The key a venue's photograph from above is stored under

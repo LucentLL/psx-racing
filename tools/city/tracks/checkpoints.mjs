@@ -211,16 +211,107 @@ function reverseRoute(F) {
   const n = F.edges.length;
   const edges = [], dirs = [];
   for (let i = n - 1; i >= 0; i--) { edges.push(F.edges[i]); dirs.push(F.dirs[i] === 1 ? -1 : 1); }
-  for (let i = 0; i < n; i++) {
-    const e = C.edges[edges[i]];
-    if (e.oneway && dirs[i] !== 1) throw new Error(`${F.id} has a one-way road (edge ${edges[i]}): no reverse chain`);
-  }
+  if (edges.some((ei, i) => C.edges[ei].oneway && dirs[i] !== 1)) return legalReverse(F);
+
   const st = edges.map((e, i) => e * 2 + (dirs[i] === 1 ? 0 : 1));
   const cum = [0]; for (const s of st) cum.push(cum[cum.length - 1] + len[s]);
   const L = cum[cum.length - 1];
   const startM = F.loop ? ((L - F.startM) % L + L) % L : L - F.finishM;
   const finishM = F.loop ? 0 : L - F.startM;
   return { ...F, edges, dirs, st, cum, L, startM, finishM, rev: true };
+}
+/// THE LEGAL WAY BACK (STARTSIDE 12-22; owner, slide 19: "Races often start with cars on the wrong side of the road, then
+/// they drive over medians to correct"). A forward chain that runs on one carriageway of a DIVIDED road is one-way there:
+/// turned round, it is that same carriageway against its traffic (TRYON STREET SPRINT II: 1,808 m of North Tryon, its start
+/// grid in NoDa included). The way back is the OTHER carriageway. It is routed here on the directed graph, no edge ever
+/// against its one-way, held to the forward road by a corridor charge (nothing within 30 m of the forward line, rising
+/// to x8 at 100 m and beyond), from the twin beside the forward finish to the twin beside the forward start, with the
+/// road before the line (the grid's lead-in) and after the flag (the run-out) walked on along the straightest legal road.
+/// The start line slides along the chain (CLEAR_M at most) to where the whole grid stands clear of every junction.
+const GRID_BACK = 34, GRID_FRONT = 4, NODE_AIR = 14, CLEAR_M = 120, LEAD_M = 90;
+function polyNear(P, x, z) {
+  let b = Infinity;
+  for (let i = 1; i < P.length; i++) {
+    const [ax, az] = P[i - 1], [bx, bz] = P[i], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2));
+    b = Math.min(b, Math.hypot(ax + dx * t - x, az + dz * t - z));
+  }
+  return b;
+}
+/// the directed state beside a forward chain position that drives the other way: the edge itself where it is two-way,
+/// else the nearest legal edge of the same name within 60 m whose heading is within 40 degrees of the way back
+function twinState(F, m) {
+  const A = at(F, m), p = pointOn(A.st, A.t), own = C.edges[A.st >> 1];
+  if (!own.oneway) return { st: A.st ^ 1, t: len[A.st] - A.t };
+  let best = null, bd = 60;
+  const seen = new Set();
+  for (const v of segsNear(p.x, p.z, 64)) {
+    const ei = Math.floor(v / 4096); if (seen.has(ei)) continue; seen.add(ei);
+    const f = C.edges[ei];
+    if (ei === (A.st >> 1) || f.link || (own.name && f.name !== own.name)) continue;
+    for (const d of f.oneway ? [0] : [0, 1]) {
+      const st = ei * 2 + d; if (!legal[st]) continue;
+      for (let t = 0; t <= len[st]; t += 2) {
+        const q = pointOn(st, t); if (q.hx * -p.hx + q.hz * -p.hz < 0.77) continue;
+        const dd = Math.hypot(q.x - p.x, q.z - p.z); if (dd < bd) { bd = dd; best = { st, t, off: dd }; }
+      }
+    }
+  }
+  if (!best) throw new Error(`${F.id}: no other carriageway beside ${m.toFixed(0)} m`);
+  return best;
+}
+function legalReverse(F) {
+  const P = [];
+  for (const st of F.st) for (let t = 0; t <= len[st]; t += 6) { const p = pointOn(st, t); P.push([p.x, p.z]); }
+  const mul = mulTable({});
+  for (let st = 0; st < NS; st++) {
+    if (!legal[st]) continue;
+    const q = pointOn(st, len[st] / 2);
+    if (Math.abs(q.x - P[0][0]) > 9000 || Math.abs(q.z - P[0][1]) > 9000) { mul[st] *= 8; continue; }
+    mul[st] *= 1 + 7 * Math.max(0, Math.min(1, (polyNear(P, q.x, q.z) - 30) / 70));
+  }
+  const S = twinState(F, F.finishM), E = twinState(F, F.startM);
+  const mid = descend(field([{ st: E.st, g: E.t }], mul, true), S.st, S.t);
+  if (!mid) throw new Error(`${F.id}: no legal way back`);
+  // the straightest legal road before the start and past the flag
+  const walk = (st, need, back) => {
+    const out = []; let got = 0, x = st;
+    while (got < need) {
+      let bt = 0.9, by = -1;
+      const arr = back ? pred : succ, trn = back ? predTurn : succTurn, a = back ? predCount : succStart;
+      for (let k = a[x]; k < a[x + 1]; k++) if (trn[k] < bt) { bt = trn[k]; by = arr[k]; }
+      if (by < 0 || out.includes(by) || by === st) break;
+      out.push(by); got += len[by]; x = by;
+    }
+    return back ? out.reverse() : out;
+  };
+  const before = walk(S.st, Math.max(0, LEAD_M + CLEAR_M - S.t), true), after = walk(E.st, Math.max(0, 260 - (len[E.st] - E.t)), false);
+  const st = before.concat(mid.pieces.map(p => p.st), after);
+  const cum = [0]; for (const s of st) cum.push(cum[cum.length - 1] + len[s]);
+  const L = cum[cum.length - 1], iS = before.length, iE = before.length + mid.pieces.length - 1;
+  const R = { ...F, edges: st.map(s => s >> 1), dirs: st.map(s => (s & 1) ? -1 : 1), st, cum, L, rev: true, own: true };
+  R.finishM = cum[iE] + E.t;
+  R.startM = clearLine(R, cum[iS] + S.t);
+  return R;
+}
+/// junctions the grid of a start line at arc m stands on: each node of three roads or more within NODE_AIR of it
+function gridNodes(R, m) {
+  const out = [];
+  for (let i = 0; i <= R.st.length; i++) {
+    const n = i < R.st.length ? sNode[R.st[i]] : eNode[R.st[i - 1]];
+    if (nodeDeg[n] < 3) continue;
+    for (const k of R.loop ? [0, R.L, -R.L] : [0]) {
+      const s = R.cum[i] + k;
+      if (s > m - GRID_BACK - NODE_AIR && s < m + GRID_FRONT + NODE_AIR) out.push({ n, s, d: s - m });
+    }
+  }
+  return out;
+}
+/// the line nearest arc m whose grid is clear of every junction (m itself where it already is, or where none is found)
+function clearLine(R, m) {
+  if (!gridNodes(R, m).length) return m;
+  for (let d = 2; d <= CLEAR_M; d += 2) for (const q of [m + d, m - d]) if (q > LEAD_M && !gridNodes(R, q).length) return q;
+  return m;
 }
 /// a position on the chain at arc m (wrapped on a loop): {i, st, t, m}
 function at(R, m) {
@@ -461,6 +552,13 @@ function spansAt(R, ctx, m, nextM, prevM) {
   return out;
 }
 
+/// a reverse chain on its own road (legalReverse): the road itself, as the race lays it, and the menu's coarse line
+function ownRoad(R) {
+  const pts = [];
+  for (let m = 0; m < R.L; m += 20) { const A = at(R, m), p = pointOn(A.st, A.t); pts.push(+p.x.toFixed(1), +p.z.toFixed(1)); }
+  const A = at(R, R.L), p = pointOn(A.st, len[A.st]); pts.push(+p.x.toFixed(1), +p.z.toFixed(1));
+  return { lengthM: +R.L.toFixed(1), startM: +R.startM.toFixed(1), finishM: +R.finishM.toFixed(1), edges: R.edges, dirs: R.dirs, pts };
+}
 // ---------------------------------------------------------------- generate one route
 function generate(id, quiet = false, rev = false) {
   const R0 = loadRoute(id), R = rev ? reverseRoute(R0) : R0, ctx = makeCtx(R);
@@ -551,7 +649,7 @@ function generate(id, quiet = false, rev = false) {
   try { git = execSync('git rev-parse --short HEAD', { cwd: WT }).toString().trim(); } catch { }
   const file = { version: 1, graph: GRAPH, route: R.id, candidate: R.cand, generator: `checkpoints.mjs ${new Date().toISOString().slice(0, 10)} ${git}`,
                  cost: R.fwy ? 'fwy' : 'city', loop: loop ? 1 : 0, lengthM: +R.L.toFixed(1), startM: R.startM, finishM: R.finishM,
-                 chains: [{ dir: rev ? 'rev' : 'fwd', loop: loop ? 1 : 0, cps }], audit };
+                 chains: [{ dir: rev ? 'rev' : 'fwd', loop: loop ? 1 : 0, ...(R.own ? ownRoad(R) : {}), cps }], audit };
   if (!quiet) {
     console.log(`${rev ? 'REVERSE ' : ''}${R.id} (${R.cand}, ${R.kind}, ${R.fwy ? 'fwy' : 'city'} cost) L ${R.L.toFixed(0)} m, ${cps.length} gates, legs ${audit.minLegM}-${audit.maxLegM} m, freeLegs ${audit.freeLegs}, apex ${apex.length}, turnarounds ${audit.turnarounds}, failing legs ${audit.failing}`);
     cps.forEach((c, i) => console.log(`  gate ${String(i).padStart(2)} ${c.kind.padEnd(6)} @ ${c.routeM.toFixed(0).padStart(6)} m  e${c.e}${c.d > 0 ? '+' : '-'} s ${c.s.toFixed(0).padStart(4)}  spans ${c.spans.length}  clean-pen ${c.pen}  ${c.name}`));

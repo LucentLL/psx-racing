@@ -243,7 +243,7 @@ namespace PSXRacing
             Vector2 span = def.tunnels[0];
             int a = Mathf.Clamp(Mathf.RoundToInt(span.x / TrackCatalog.Spacing), 0, pts.Length - 1);
             int b = Mathf.Clamp(Mathf.RoundToInt(span.y / TrackCatalog.Spacing), 0, pts.Length - 1);
-            Vector3 pIn = def.Reversed ? pts[b] : pts[a], pOut = def.Reversed ? pts[a] : pts[b];
+            Vector3 pIn = def.TurnedRound ? pts[b] : pts[a], pOut = def.TurnedRound ? pts[a] : pts[b];
             iIn = path.NearestIndex(pIn);
             iOut = path.NearestIndex(pOut);
             if (iOut - iIn < 10 || iOut - iIn > 200) { Debug.LogWarning($"[NewGameIntro] bore {iIn}..{iOut} makes no sense"); return false; }

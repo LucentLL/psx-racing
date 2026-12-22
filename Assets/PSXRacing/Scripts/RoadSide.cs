@@ -1,0 +1,189 @@
+using System.Collections.Generic;
+using UnityEngine;
+using PSXRacing.City;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// WHICH SIDE OF THE ROAD (STARTSIDE 12-22; owner, slide 19: "Races often start with cars on the wrong side of the
+    /// road, then they drive over medians to correct"). The city's road line is the middle of ALL a road's lanes
+    /// (LineModel.LanePoint): right for a one-way carriageway, but on a two-way street it is the double yellow line. The
+    /// race grid stood two abreast about it (four of eight cars in the oncoming half), and a spawn, a respawn and the
+    /// map's jump put the player on it. Here a two-way street's own half is read off the same lane layout its paint is
+    /// (LineModel.DividerLat, the lanes each way, the centre turn lane):
+    /// - <see cref="StageGrid"/>: the race grid, in the two lanes of its own direction (one lane and a centre turn lane:
+    ///   those two; one lane alone: single file). A one-way carriageway's grid stays as laid.
+    /// - <see cref="LanePoint"/> / <see cref="KeepRight"/>: a car put down on a street, in its right-hand lane.
+    /// The other half of the fault, a reverse twin on the wrong carriageway of a divided road, is the road it is laid on:
+    /// CheckpointFile.RevRoad. PSX_ROAD_SIDE=0: the middle of the road, as before.
+    /// </summary>
+    public static class RoadSide
+    {
+        public static bool On => System.Environment.GetEnvironmentVariable("PSX_ROAD_SIDE") != "0";
+
+        const float GridFrontM = 9f, GridRowM = 6.5f, GridLiftM = 0.35f;   // the grid's own (CityMode, RaceHandoffApplier)
+        const float CarHalfM = 0.95f;
+
+        static readonly List<float> lanes = new List<float>(8);
+
+        /// <summary>The lane centres of one direction of a two-way road at <paramref name="s"/>, inner lane first, metres
+        /// right of the road's OSM line as that direction drives it; <paramref name="turn"/> the centre turn lane's (NaN:
+        /// none). Lanes whose car would not stand on the pavement (a taper) are left out.</summary>
+        public static void OwnLanes(CityMap.Edge e, float s, bool along, List<float> into, out float turn)
+        {
+            into.Clear(); turn = float.NaN;
+            int nF, nB, centre;
+            if (e.hasLset) { nF = e.lsNF; nB = e.lsNB; centre = e.lsCentre; }
+            else RoadProfiles.DefaultSplit(RoadProfiles.All[e.profile], out nF, out nB, out centre);
+            // DividerLat and the shift are + left of a->b
+            float div = LineModel.DividerLat(e) + LineModel.ShiftAt(e, s);
+            if (along) div = -div;
+            float edge = e.PaveEdgeM(s, along ? 1 : -1);
+            if (centre == 2) turn = div;
+            float at = div + (centre == 2 ? RoadProfiles.LaneM * 0.5f : 0f);
+            for (int k = 0; k < (along ? nF : nB); k++)
+            {
+                float c = at + (k + 0.5f) * RoadProfiles.LaneM;
+                if (c + CarHalfM > edge) break;
+                into.Add(c);
+            }
+        }
+
+        static Vector2 At(CityMap.Edge e, float s, bool along, float right)
+        {
+            var t = e.TangentAt(s); if (!along) t = -t;
+            return e.PointAt(s) + new Vector2(t.y, -t.x) * right;
+        }
+
+        /// <summary>Where a car driving this way is put down: the lanes' centre of a one-way (as before), the right-hand
+        /// lane of its own direction on a two-way road.</summary>
+        public static Vector2 LanePoint(CityMap.Edge e, float s, bool along)
+        {
+            if (!On || e.oneway) return LineModel.LanePoint(e, s);
+            OwnLanes(e, s, along, lanes, out _);
+            return lanes.Count == 0 ? LineModel.LanePoint(e, s) : At(e, s, along, lanes[lanes.Count - 1]);
+        }
+
+        /// <summary>A car just put down on the middle of a two-way street: across into its own right-hand lane, where
+        /// there is room for it. Anywhere else it is left alone.</summary>
+        public static bool KeepRight(CityMap map, CarController car)
+        {
+            if (!On || map == null || car == null) return false;
+            var p = car.transform.position;
+            var plan = new Vector2(p.x, p.z);
+            if (!map.NearestRoadPoint(plan, 12f, false, out int ei, out float s, out _)) return false;
+            var e = map.edges[ei];
+            if (e.oneway || Mathf.Abs(e.YAt(s) - p.y) > 3f) return false;
+            if (Vector2.Distance(plan, LineModel.LanePoint(e, s)) > 0.75f) return false;   // not on the middle: placed on purpose
+            var tan = e.TangentAt(s);
+            var f = car.transform.forward;
+            bool along = f.x * tan.x + f.z * tan.y >= 0f;
+            var q = LanePoint(e, s, along);
+            return DriveSession.TryPlace(car, new Vector3(q.x, e.YAt(s), q.y), car.transform.rotation);
+        }
+
+        // ------------------------------------------------------------------ the race grid
+        /// <summary>The road under metre <paramref name="m"/> of a route: its edge, the arc on it and whether the route
+        /// drives it a to b.</summary>
+        public static bool RoadAt(CityMap map, CityMap.Route route, float m, out CityMap.Edge e, out float s, out bool along)
+        {
+            e = null; s = 0f; along = true;
+            float total = 0f;
+            foreach (int ei in route.edges) total += map.edges[ei].length;
+            if (route.loop) m = Mathf.Repeat(m, total);
+            if (m < 0f || m > total) return false;
+            float at = 0f;
+            for (int i = 0; i < route.edges.Length; i++)
+            {
+                e = map.edges[route.edges[i]];
+                if (m <= at + e.length || i == route.edges.Length - 1)
+                {
+                    along = route.dirs[i] >= 0;
+                    float t = Mathf.Clamp(m - at, 0f, e.length);
+                    s = along ? t : e.length - t;
+                    return true;
+                }
+                at += e.length;
+            }
+            return false;
+        }
+
+        /// <summary>One place of the grid: false where the road is one-way (the grid as laid stands on its own
+        /// carriageway) or the lanes give no room.</summary>
+        public static bool GridPose(CityMap map, CityMap.Route route, bool turnedRound, int slot, out Vector3 pos, out Quaternion rot)
+        {
+            pos = default; rot = default;
+            float back = GridFrontM + RaceField.Row(slot) * GridRowM;
+            float Station(float b) => !turnedRound ? route.startM - b : (route.loop ? route.startM : route.finishM) + b;
+            if (!RoadAt(map, route, Station(back), out var e, out float s, out bool along)) return false;
+            if (turnedRound) along = !along;
+            if (e.oneway) return false;
+            OwnLanes(e, s, along, lanes, out float turn);
+            float lat;
+            bool left = RaceField.Side(slot) < 0f;
+            if (lanes.Count >= 2) lat = lanes[left ? 0 : 1];
+            else if (lanes.Count == 1 && !float.IsNaN(turn)) lat = left ? turn : lanes[0];
+            else if (lanes.Count == 1)
+            {
+                // one lane and nothing beside it: single file
+                if (!RoadAt(map, route, Station(GridFrontM + slot * GridRowM), out e, out s, out along)) return false;
+                if (turnedRound) along = !along;
+                if (e.oneway) return false;
+                OwnLanes(e, s, along, lanes, out _);
+                if (lanes.Count == 0) return false;
+                lat = lanes[0];
+            }
+            else return false;
+            var q = At(e, s, along, lat);
+            var t = e.TangentAt(s); if (!along) t = -t;
+            pos = new Vector3(q.x, e.YAt(s) + GridLiftM, q.y);
+            rot = Quaternion.LookRotation(new Vector3(t.x, 0f, t.y), Vector3.up);
+            return true;
+        }
+
+        /// <summary>
+        /// A city race's field into its own half of a two-way street. After the grid is laid (CityMode.SetupRace, or
+        /// StageReversedGrid for a road turned round), before a short field closes up on it. All of the grid or none: a
+        /// field half moved would be two grids. Returns the cars moved.
+        /// </summary>
+        public static int StageGrid(TrackCatalog.TrackDef venue, List<CarController> ai, CarController player)
+        {
+            if (!On || venue == null || !venue.IsCityRace || venue.IsDeckRun) return 0;
+            var mode = Object.FindAnyObjectByType<CityMode>(FindObjectsInactive.Include);
+            var map = CityMap.Get();
+            var route = mode != null && map != null ? map.RouteById(mode.routeId) : null;
+            if (route == null || route.edges == null || route.edges.Length == 0) return 0;
+            bool turned = venue.TurnedRound && RaceHandoff.FromLifeSim;
+            var field = new List<CarController>(ai ?? new List<CarController>());
+            if (player != null) field.Add(player);
+            var poses = new List<(Vector3 p, Quaternion r)>(field.Count);
+            for (int slot = 0; slot < field.Count; slot++)
+            {
+                if (!GridPose(map, route, turned, slot, out var p, out var r)) return 0;
+                poses.Add((p, r));
+            }
+            for (int slot = 0; slot < field.Count; slot++)
+            {
+                if (field[slot] == null) continue;
+                field[slot].TeleportTo(poses[slot].p, poses[slot].r);
+                field[slot].GetComponent<AIDriver>()?.ReseedPath();
+            }
+            Debug.Log("[RoadSide] " + venue.id + ": the grid stands in its own half of the road (" + field.Count + " places)");
+            return field.Count;
+        }
+    }
+
+    /// <summary>Free roam: the player's spawn (CityMode.Start seats it on the middle of the street) into its right-hand
+    /// lane, once, after every other Start. Added by CityTracksRegistrar.</summary>
+    [DefaultExecutionOrder(9000)]
+    public class RoadSideSpawn : MonoBehaviour
+    {
+        void Start()
+        {
+            var mode = CityMode.Instance;
+            if (mode != null && mode.player != null && mode.world != null && mode.world.Map != null &&
+                RoadSide.KeepRight(mode.world.Map, mode.player))
+                Debug.Log("[RoadSide] free roam: the player starts in the right-hand lane");
+        }
+    }
+}
