@@ -38,6 +38,8 @@ JZ = 30.0
 BRIDGE_HOLD_M = 16.0
 KERB_EASE = float(os.environ.get('LP_KERB', '1.8'))      # a kerb moves no faster than 1 in (this x the MUTCD rate)
 LANE_EASE = float(os.environ.get('LP_LANE', '2.0'))      # the lanes move sideways no faster than 1 in (this x the MUTCD rate)
+KERB_TOL = float(os.environ.get('LP_KTOL', '0.25'))      # a kerb runs straight as long as it stays this near the survey (m): no weaving along its small bumps
+LANE_TOL_M = float(os.environ.get('LP_LTOL', '0.30'))    # the lanes' place, the same
 GAIN_RUN_M = 150.0
 MIXED_TO_ONE = True
 DEBUG_EDGES = set(int(x) for x in os.environ.get('LP_DEBUG', '').split(',') if x)
@@ -99,6 +101,53 @@ def lipschitz(xs, vs, k, pin=None, low=False):
             if q is None: continue
             d = k * abs(xs[i] - xs[q]); v[i] = min(max(v[i], pin[q] - d), pin[q] + d)
     return v
+
+
+def taut(xs, lo, hi, v0=None, v1=None):
+    """The straightest line through a tube: from gate to gate (lo[i] <= v <= hi[i] at xs[i]) the shortest path, as a string pulled tight.
+    Of all the lines in the tube it has the fewest bends, the least sideways travel and the gentlest steepest place. v0 / v1: the value
+    at an end, None: free (the string runs straight on into it)."""
+    n = len(xs)
+    if n < 2: return [0.5 * (a + b) for a, b in zip(lo, hi)]
+    def free(order):
+        a, b = lo[order[0]], hi[order[0]]
+        for i in order[1:]:
+            if lo[i] > b: return b                                     # the tube climbs away: leave it on its upper side
+            if hi[i] < a: return a
+            a, b = max(a, lo[i]), min(b, hi[i])
+        return 0.5 * (a + b)
+    if v0 is None: v0 = free(range(n))
+    if v1 is None: v1 = free(range(n - 1, -1, -1))
+    lo, hi = list(lo), list(hi); lo[0] = hi[0] = v0; lo[-1] = hi[-1] = v1
+    pts = [(xs[0], v0)]; ax, av, i = xs[0], v0, 1; sl, sh, jl, jh = -1e9, 1e9, 0, 0
+    while i < n:
+        dx = xs[i] - ax
+        if dx < 1e-6: i += 1; continue
+        a, b = (lo[i] - av) / dx, (hi[i] - av) / dx
+        if a > sh + 1e-12: j, v = jh, hi[jh]                            # it must bend up round the last upper gate
+        elif b < sl - 1e-12: j, v = jl, lo[jl]
+        else:
+            if a >= sl: sl, jl = a, i
+            if b <= sh: sh, jh = b, i
+            i += 1; continue
+        pts.append((xs[j], v)); ax, av, i = xs[j], v, j + 1; sl, sh, jl, jh = -1e9, 1e9, 0, 0
+    pts.append((xs[-1], v1)); out, q = [], 0
+    for x in xs:
+        while q + 2 < len(pts) and pts[q + 1][0] < x - 1e-9: q += 1
+        (x0, y0), (x1, y1) = pts[q], pts[q + 1]
+        out.append(y0 + (y1 - y0) * (x - x0) / (x1 - x0) if x1 - x0 > 1e-6 else y1)
+    return out
+
+
+def straight(X, v, tol, pin=None, cap=None, floor=None):
+    """v (a line that keeps its slope limit already) pulled straight within tol of itself; pin: {index: value} held; cap: never above; floor: never below."""
+    if tol <= 0.0: return v
+    lo, hi = [a - tol for a in v], [a + tol for a in v]
+    if cap is not None: hi = [max(a, min(h, c)) for a, h, c in zip(v, hi, cap)]
+    if floor is not None: lo = [min(a, max(l, f)) for a, l, f in zip(v, lo, floor)]
+    if pin:
+        for i, q in pin.items(): lo[i] = hi[i] = q
+    return taut(X, lo, hi, v[0] if pin and 0 in pin else None, v[-1] if pin and len(X) - 1 in pin else None)
 
 
 CLASS_MPH = [25.0, 35.0, 40.0, 45.0, 55.0, 65.0]
@@ -718,7 +767,7 @@ def main():
             if v0 is None: v0 = v1 if v1 is not None else 0.0
             if v1 is None: v1 = v0
             V = [v0 + (v1 - v0) * (x / x0 if x0 > 0 else 0.0) for x in X]
-        else: V = lipschitz(X, V, k_rate, pin=pn or None)
+        else: V = straight(X, lipschitz(X, V, k_rate, pin=pn or None), LANE_TOL_M, pin=pn or None)
         if max(abs(v) for v in V) < 0.15: V = [0.0] * len(X)
         SHIFT[ci] = V
 
@@ -763,7 +812,8 @@ def main():
                 if end == 0: eA = v
                 else: eB = v
                 pn[ix] = v
-            T = lipschitz(X, [eA] + tv + [eB], 1.0 / (KERB_EASE * max(15.0, rate)), pin=pn or None)
+            T0 = lipschitz(X, [eA] + tv + [eB], 1.0 / (KERB_EASE * max(15.0, rate)), pin=pn or None)
+            T = straight(X, T0, KERB_TOL, pin=pn or None)
             # a parking or bike lane (a metre and more past the rule's own shoulder over most of the road between two junctions)
             # keeps its edge line: decided once for the whole of it
             # (a stretch of the road with one lane count at a time: where the count changes, the lines change anyway)
@@ -782,20 +832,24 @@ def main():
                 if (k_ == 0) == d["fwd"] and (ci, i) in TWIN: keep[d["ei"]] = False
             # (the line gate) a stretch with no edge line of its own: the kerb lane is never wider than 5.1 m, so a local bulge of
             # the survey (a bus bay, a drive's flare) is cut to a kerb 1.4 m outside the lane
-            capped = False; Tc = list(T)
+            capped = False; Tc = list(T0); cap = [1e9] * len(X)
             for i, d in enumerate(S):
                 if i + 1 in pn: continue
                 sh_ = LC.PROFILES[newProf[d["ei"]]][3 if (k_ == 0) == d["fwd"] else 4]
                 lim_ = rule[i] - sh_ + max(3.6 if keep[d["ei"]] else 1.4, sh_)   # (a parking lane outside an edge line: 3.6 m at most)
                 lim_ = min(lim_, max(twinCap.get((ci, i, k_), 1e9), rule[i] - sh_ + 0.15))
-                if Tc[i + 1] > lim_: Tc[i + 1] = lim_; capped = True
+                cap[i + 1] = lim_
+                if T[i + 1] > lim_ + 0.005 or Tc[i + 1] > lim_ + 0.005: Tc[i + 1] = min(Tc[i + 1], lim_); capped = True
             if capped:
                 stats["kerb sides with a local bulge cut"] += 1
-                T = lipschitz(X, Tc, 1.0 / (KERB_EASE * max(15.0, rate)), pin=pn or None, low=True)
+                T0 = lipschitz(X, Tc, 1.0 / (KERB_EASE * max(15.0, rate)), pin=pn or None, low=True)
+                T = straight(X, T0, KERB_TOL, pin=pn or None, cap=cap)
             # where a lane opens the kerb opens with it (at the lane's own rate), as far as the survey has the pavement for it
             need = [min(tv[i], rule[i]) if known[i] else T[i + 1] for i in range(len(S))]
             F = lipschitz(X, [T[0]] + need + [T[-1]], 1.0 / max(10.0, rate), pin={**pn, 0: T[0], len(X) - 1: T[-1]}, low=True)
-            T = [max(a_, b_) for a_, b_ in zip(T, F)]
+            if any(f_ > t_ + 0.02 for t_, f_ in zip(T, F)):
+                pe = {**pn, 0: T[0], len(X) - 1: T[-1]}
+                T = straight(X, [max(a_, b_) for a_, b_ in zip(T0, F)], KERB_TOL, pin=pe, cap=[max(c_, f_) for c_, f_ in zip(cap, F)], floor=F)
             if 1 in own: own.add(0)
             if len(X) - 2 in own: own.add(len(X) - 1)
             out.append((T, keep, own))

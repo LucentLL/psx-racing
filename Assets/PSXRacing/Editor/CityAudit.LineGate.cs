@@ -464,6 +464,11 @@ namespace PSXRacing.EditorTools
         static int lgEdgeWide, lgTapNotes, lgQuads, lgPaintQuads, lgGlyphQuads, lgDoubleSpans, lgTiles, lgSeamSpans, lgMarks, lgSolidLane, lgKinkFacets, lgEndsTypeChange, lgEndsEdgeLine, lgCtlEqual, lgKinkCorners, lgStepCorners, lgMouthPassed, lgTerminalPassed, lgJointRetyped, lgGradeFacets, lgSharpJoins, lgEndsAtJunction, lgKinkGore, lgUnderOther, lgOverlapReadings, lgHairpins, lgTwltlHandOvers;
         static double lgStretchedM, lgStripeM; static int lgStripeQuads, lgChannelChains;
         static CityMap lgMap; static CityMeshes.Trims lgTrims;
+        /// <summary>(LANES-4, 12-22) PSX_LG_RING=1, with a tile sample: the tiles round the sample are BUILT as well, and only what
+        /// stands inside the sample is JUDGED. Without it every line that runs on into a tile nobody built "ends inside its road"
+        /// (116 of the 120 such rows of the 30-tile sample stood on its border), its dashes missed their partner ("a lane 7.2 m
+        /// wide"), and the count followed the sample's edge, not the roads. Default 0: the old reading.</summary>
+        static HashSet<long> lgJudge; static int lgRingTiles, lgRingOut;
         static readonly CultureInfo LgInv = CultureInfo.InvariantCulture;
 
         static float LgLat(CityMap.Edge e, float s, double x, double z)
@@ -1770,6 +1775,7 @@ namespace PSXRacing.EditorTools
             // (round J, 12-07) PSX_LG_TILES = a file of "tx tz" lines: only those tiles, and only the edges with a point in
             // them in scope - the A/B of a change known to touch only those tiles (never compared with the baseline)
             string tileFile = Environment.GetEnvironmentVariable("PSX_LG_TILES");
+            lgJudge = null; lgRingTiles = lgRingOut = lgGradeShort = 0; int ring = int.TryParse(Environment.GetEnvironmentVariable("PSX_LG_RING"), out int rg) ? Mathf.Clamp(rg, 0, 4) : 0;
             if (!string.IsNullOrWhiteSpace(tileFile) && File.Exists(tileFile))
             {
                 var want = new HashSet<long>();
@@ -1778,7 +1784,13 @@ namespace PSXRacing.EditorTools
                     var q = ln.Split(new[] { ' ', '\t', ',' }, StringSplitOptions.RemoveEmptyEntries);
                     if (q.Length >= 2 && int.TryParse(q[0], out int qx) && int.TryParse(q[1], out int qz)) want.Add(((long)qx << 32) ^ (uint)qz);
                 }
-                tiles.RemoveAll(k => !want.Contains(((long)k.tx << 32) ^ (uint)k.tz));
+                bool Near(int tx, int tz)
+                {
+                    for (int dx = -ring; dx <= ring; dx++) for (int dz = -ring; dz <= ring; dz++) if (want.Contains(((long)(tx + dx) << 32) ^ (uint)(tz + dz))) return true;
+                    return false;
+                }
+                tiles.RemoveAll(k => !Near(k.tx, k.tz));
+                if (ring > 0) { lgJudge = want; lgRingTiles = tiles.FindAll(k => !want.Contains(((long)k.tx << 32) ^ (uint)k.tz)).Count; }
                 foreach (var e in map.edges)
                 {
                     if (!scope[e.index]) continue;
@@ -1857,6 +1869,12 @@ namespace PSXRacing.EditorTools
 
             // out-of-scope edges (a box run reads neighbours only in part): keep what lies on a road in scope
             lgFails.RemoveAll(f => f.edge >= 0 && f.edge < scope.Length && !scope[f.edge]);
+            if (lgJudge != null)
+            {
+                lgRingOut = lgFails.RemoveAll(f => !lgJudge.Contains(((long)Mathf.FloorToInt((float)f.x / T) << 32) ^ (uint)Mathf.FloorToInt((float)f.z / T)));
+                Line($"  PSX_LG_RING {ring}: {lgRingTiles} tiles round the sample built and read only; {lgRingOut} rows outside the sample left out");
+            }
+            Line($"  grade breaks read as a drawn vertical curve: {lgGradeFacets} (of these {lgGradeShort} within 40 m of a junction, on the longest chords there; PSX_LG_SHORTCURVE={(LgShortCurve ? 1 : 0)})");
             LgFinish(map, t, root, tag, whole, spotDump, spot, spotR);
             Line($"  total {clock.Elapsed.TotalSeconds:0} s");
             Debug.Log("[LineGate] DONE " + lgFails.Count + " failures");
