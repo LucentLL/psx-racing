@@ -23,7 +23,7 @@ namespace PSXRacing.EditorTools
         internal static int failures;
 
         /// <summary>One race of a run: where, at what traffic, which seed.</summary>
-        internal struct Job { public string venue; public string traffic; public int seed; public bool trees, signs, poles; }
+        internal struct Job { public string venue; public string traffic; public int seed; public bool trees, signs, poles; public string sky, arm; }
         internal static int SeedNow => current.seed;
         internal static string VenueNow => current.venue;
         static readonly Queue<Job> queue = new Queue<Job>();
@@ -50,6 +50,8 @@ namespace PSXRacing.EditorTools
                 ? -1 : System.Array.IndexOf(SpeedBlurPrefs.Names, blurMode.Trim().ToUpperInvariant());
             SpeedBlurPrefs.Forced = blurIndex >= 0 ? (SpeedBlurMode?)blurIndex : null;
             if (blurIndex >= 0) Debug.Log("[RacePlay] SPEED BLUR forced to " + SpeedBlurPrefs.Label);
+            // (STARTSIDE 12-22) two more fields, per race: the sky (snow = a day in January; rain, fog, - = the day's own) and
+            // the arm (old = the rivals without the point-by-point grip and the side-by-side rule): "BlueRidge:NONE:0:snow:old".
             // PSX_RACE_MATRIX = "Venue:TRAFFIC:seed;Venue:TRAFFIC:seed;..." -
             // every race in ONE editor session (a Unity start per race was
             // most of the time a sweep took). Otherwise the one race the
@@ -63,7 +65,8 @@ namespace PSXRacing.EditorTools
                     if (f.Length == 0 || f[0].Length == 0) continue;
                     int sd = 0;
                     if (f.Length > 2) int.TryParse(f[2], out sd);
-                    queue.Enqueue(new Job { venue = f[0], traffic = f.Length > 1 ? f[1] : "", seed = sd, trees = true, signs = true, poles = true });
+                    queue.Enqueue(new Job { venue = f[0], traffic = f.Length > 1 ? f[1] : "", seed = sd, trees = true, signs = true, poles = true,
+                                            sky = f.Length > 3 ? f[3] : null, arm = f.Length > 4 ? f[4] : null });
                 }
                 matrix = true;
                 File.WriteAllText(Path.Combine(ProjectDir, "PSXRacing_race_play_check.txt"), "");
@@ -148,6 +151,9 @@ namespace PSXRacing.EditorTools
             Check(Edition.Ships(TrackCatalog.At(index)), id + " is a venue this edition ships");
             EditorSceneManager.OpenScene(scenes[s].path);
             RaceHandoff.ClearAll();
+            if (current.sky != null) System.Environment.SetEnvironmentVariable("PSX_WEATHER", current.sky == "-" ? "" : current.sky);
+            if (current.arm != null) { AIRoadGrip.On = AIDriver.SideBySideOn = current.arm != "old"; log.AppendLine("  rivals: " + (current.arm == "old" ? "BEFORE (12-22)" : "now")); }
+            Seasons.Invalidate();
             string sky = HandlingPlayCheck.ApplyEnvWeather();
             if (sky != null) Note(sky);
             RaceHandoff.FromLifeSim = true;
@@ -159,6 +165,7 @@ namespace PSXRacing.EditorTools
                 if (!string.IsNullOrEmpty(hour) && string.Equals(TimeOfDay.All[h].name, hour, System.StringComparison.OrdinalIgnoreCase))
                     hourIdx = h;
             RaceHandoff.TimeOfDayIndex = hourIdx;
+            if (current.sky == "snow") RaceHandoff.CalendarDay = 15;
             // PSX_RACE_DAY=20: the calendar day (a winter date: the season's dress)
             if (int.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_DAY") ?? "", out int raceDay) && raceDay > 0) { RaceHandoff.CalendarDay = raceDay; log.AppendLine("  day " + raceDay); }
             log.AppendLine("  hour " + TimeOfDay.All[hourIdx].name);
@@ -314,9 +321,23 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>...and with no device no camera may draw ONE frame: the first frames of the load drew before the race
+        /// told the runner to switch them off, and in a snow scene the draw took the editor down (STARTSIDE 12-22: an
+        /// access violation in RenderOffscreenCameras, 20 minutes into a session). After every LateUpdate, before the draw.</summary>
+        [DefaultExecutionOrder(32000)]
+        class NoDraw : MonoBehaviour
+        {
+            void LateUpdate()
+            {
+                foreach (var c in Camera.allCameras) if (c != null) c.enabled = false;
+                foreach (var cr in Object.FindObjectsByType<CarReflections>()) if (cr != null) cr.enabled = false;
+            }
+        }
+
         IEnumerator Start()
         {
             DontDestroyOnLoad(gameObject);
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) gameObject.AddComponent<NoDraw>();
             yield return null;
             yield return new WaitForFixedUpdate();
             rm = RaceManager.Instance;
@@ -701,8 +722,14 @@ namespace PSXRacing.EditorTools
                 sum += p.progress; lead = Mathf.Max(lead, p.progress); n++;
                 if (r != null) { dmg += r.DamageScore; hard += r.HardHits; }
             }
-            return $"TABLE {TrackCatalog.At(RaceHandoff.TrackIndex).id} seed {RacePlayCheck.SeedNow} raced {raced:0} s: retired {retired}/{rivals}, unplanned {unplanned}, " +
-                   $"field mean {(n > 0 ? sum / n : 0f):0} m, leader {lead:0} m, hard hits {hard}, damage {dmg:0}, put back {respawnsN}";
+            return $"TABLE {TrackCatalog.At(RaceHandoff.TrackIndex).id} seed {RacePlayCheck.SeedNow} {RacePlayCheck.current.sky ?? ""} {RacePlayCheck.current.arm ?? ""} raced {raced:0} s: retired {retired}/{rivals}, unplanned {unplanned}, " +
+                   $"field mean {(n > 0 ? sum / n : 0f):0} m, leader {lead:0} m, hard hits {hard}, damage {dmg:0}, put back {respawnsN}, beside held {SideSum(true):0} s gave {SideSum(false):0} s";
+        }
+        float SideSum(bool held)
+        {
+            float s = 0f;
+            foreach (var c in rm.allCars) { var ai = c != null ? c.GetComponent<AIDriver>() : null; if (ai != null) s += held ? ai.SideHeldS : ai.SideGaveS; }
+            return s;
         }
         int respawnsN;
 

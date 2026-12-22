@@ -2905,6 +2905,9 @@ namespace PSXRacing
                 }
             }
 
+            // SIDE BY SIDE (STARTSIDE 12-22): a rival level with this car keeps its room (SideBySide).
+            if (SideBySideOn && rm != null && !OnDeck)
+                SideBySide(rm, roadHalf, ref wanted, ref slew, ref throttleLift, ref trafficBrake, ref alongsideHold, ref alongsideZ);
             // And whatever asked for it, never over the line with something
             // coming: a pass already out there comes back at the traffic slew.
             // (Gillespie/Mount Mitchell: a rival on the centreline passing
@@ -3018,6 +3021,95 @@ namespace PSXRacing
                 else passLostT = 0f;
             }
             candPass = null;
+        }
+        // ---- SIDE BY SIDE (STARTSIDE 12-22; owner's log of 12-21/22: 13 unplanned "serious crash" retirements in 9
+        // races, nearly all on a straight or a bend of 500 m radius at 100-180 km/h) ----
+        // The racer loop above looks at cars AHEAD only, and on a two-way road every rival's line is its lane's middle
+        // within half a metre: two cars level with each other both steered for the same line, touched at 40 m/s, and one
+        // of them spun into the wall. It never looked beside it, by its own rule ("turns every side-by-side moment into a
+        // swerve") - so this one does not swerve either: it is a LIMIT on this car's line, not a push. A rival level with
+        // it (or about to be) keeps the width of both cars and some air; where the road has no room for the two abreast,
+        // the one whose nose is behind lifts and files in. The player's car is a rival here like any other.
+        // PSX_AI_SIDE=0: as before.
+        public static bool SideBySideOn = System.Environment.GetEnvironmentVariable("PSX_AI_SIDE") != "0";
+        /// <summary>Air between two cars level with each other: at a crawl, per m/s, the most; and the seconds ahead a
+        /// rival's drift toward this car is read.</summary>
+        const float SideAirMinM = 0.35f, SideAirPerMps = 0.01f, SideAirMaxM = 0.8f, SideDriftS = 0.4f;
+        /// <summary>Level: noses within two half-lengths and this (m), now or in SideSoonS of the closing it has.</summary>
+        const float SideLevelM = 1.2f, SideSoonS = 0.8f;
+        /// <summary>For the harness: seconds this car's line was held off a rival beside it, and seconds it gave way.</summary>
+        public float SideHeldS { get; private set; }
+        public float SideGaveS { get; private set; }
+        void SideBySide(RaceManager rm, float roadHalf, ref float wanted, ref float slew, ref float throttleLift, ref float trafficBrake,
+                        ref bool alongsideHold, ref float alongsideZ)
+        {
+            Vector3 mr = RightAt(nearestIdx);
+            float me = Vector3.Dot(transform.position - path.GetPoint(nearestIdx), mr);
+            float v = Mathf.Max(car.forwardSpeed, 0f);
+            float air = Mathf.Min(SideAirMinM + SideAirPerMps * v, SideAirMaxM);
+            float reach = 2f * CarHalfLenM + SideLevelM;
+            // least and most this car's line may be, and the rival that says so
+            float lo = float.NegativeInfinity, hi = float.PositiveInfinity, loZ = 0f, hiZ = 0f, loGap = 9f, hiGap = 9f;
+            var others = rm.allCars;
+            for (int i = 0; i < others.Count; i++)
+            {
+                var o = others[i];
+                if (o == null || o == car || !o.gameObject.activeInHierarchy) continue;
+                Vector3 l = transform.InverseTransformPoint(o.transform.position);
+                if (Mathf.Abs(l.z) > reach + 8f || Mathf.Abs(l.x) > 7f || OtherFloor(l)) continue;
+                float soon = l.z - Mathf.Clamp((v - o.forwardSpeed) * SideSoonS, -8f, 8f);
+                bool passes = l.z > 0f != soon > 0f;
+                if (Mathf.Abs(l.z) > reach && Mathf.Abs(soon) > reach && !passes) continue;
+                int oi = path.NearestIndex(o.transform.position, nearestIdx);
+                Vector3 r = RightAt(oi);
+                float lat = Vector3.Dot(o.transform.position - path.GetPoint(oi), r);
+                float side = me - lat;
+                float h = HalfAcrossOf(o) + MyHalfW;
+                // nose to tail in one line is following: the rules above
+                if (Mathf.Abs(l.z) > CarHalfLenM * 1.6f && Mathf.Abs(side) < h * 0.6f) continue;
+                float drift = o.Body != null ? Vector3.Dot(o.Body.linearVelocity, r) * SideDriftS : 0f;
+                if (side >= 0f)
+                {
+                    float at = lat + Mathf.Clamp(drift, 0f, 1f) + h + air;
+                    if (at > lo) { lo = at; loZ = l.z; loGap = side - h; }
+                }
+                else
+                {
+                    float at = lat + Mathf.Clamp(drift, -1f, 0f) - h - air;
+                    if (at < hi) { hi = at; hiZ = l.z; hiGap = -side - h; }
+                }
+            }
+            bool left = !float.IsNegativeInfinity(lo), right = !float.IsPositiveInfinity(hi);   // a rival on its left / right
+            if (!left && !right) return;
+            float room = Mathf.Max(roadHalf - TarmacKeepM, 0.3f);
+            float line = lineOffset + wanted, to;
+            bool noRoom = false; float zOf = 0f, gap = 9f;
+            if (left && lo > room) { noRoom = true; zOf = loZ; gap = loGap; lo = room; }
+            if (right && hi < -room) { noRoom = true; zOf = hiZ; gap = Mathf.Min(gap, hiGap); hi = -room; }
+            if (lo > hi)
+            {
+                // three abreast and no room for it: between the two, and out of there
+                to = (lo + hi) * 0.5f;
+                if (!noRoom) { noRoom = true; bool l1 = loGap < hiGap; zOf = l1 ? loZ : hiZ; gap = Mathf.Min(loGap, hiGap); }
+            }
+            else to = Mathf.Clamp(line, lo, hi);
+            if (Mathf.Abs(to - line) > 0.01f)
+            {
+                wanted = to - lineOffset;
+                bool touching = (left && loGap < 0.2f && to > line) || (right && hiGap < 0.2f && to < line);
+                slew = Mathf.Max(slew, touching ? TrafficSlew : AvoidSlew);
+                SideHeldS += Time.fixedDeltaTime;
+                // the oncoming guard's business below: out left of a car, with something coming, it drops in behind
+                if (right && to < line) { alongsideHold = true; alongsideZ = hiZ; }
+            }
+            // NO ROOM for two: the car whose nose is behind (level: the one on the left) gives way, the harder the nearer.
+            // The one in front keeps its foot in and its line.
+            if (noRoom && v > DropBehindMinMps && (zOf > 0.4f || (zOf > -0.4f && right)))
+            {
+                throttleLift = 1f;
+                trafficBrake = Mathf.Max(trafficBrake, gap < 0.3f ? 0.35f : 0.15f);
+                SideGaveS += Time.fixedDeltaTime;
+            }
         }
         float passLostT;
         Rigidbody candPass, lastDone; int candSide; bool candHeld, candOncoming;
