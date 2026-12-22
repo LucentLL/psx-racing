@@ -31,6 +31,8 @@ namespace PSXRacing
         public static bool On = System.Environment.GetEnvironmentVariable("PSX_SIGNALHEADS") == "1";
         /// <summary>The LAB row's default.</summary>
         public static bool Default => false;
+        /// <summary>Tools: the row and its apply in one, so a run can flip it (PerfTour "set:SignalHeads.Shown:1").</summary>
+        public static bool Shown { get => On; set { if (On == value) return; On = value; Apply(); } }
         /// <summary>Tools: the pedestrian heads too.</summary>
         public static bool Pedestrian = System.Environment.GetEnvironmentVariable("PSX_SIGNALHEADS_PED") != "0";
 
