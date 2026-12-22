@@ -244,13 +244,22 @@ namespace PSXRacing.City
             Vector2 dir = (p1 - p0) / W;
             Vector3 N = new Vector3(n.x, 0f, n.y);
             int cell = Sb2SashOf(houseBrickAt);
-            float key = Sb5Key(p0), cu0 = Sb2CellU0(cell) + key, cu1 = Sb2CellU1(cell) + key;
-            Vector2 a = p0 + n * 0.015f, b = p1 + n * 0.015f;
-            Bucket.Tint = Sb2Sash;
-            Sb2Face(Sb2B, L(a, ws, tm), L(b, ws, tm), L(b, we, tm), L(a, we, tm), N,
-                    new Vector2(cu0, Sb2CellV0), new Vector2(cu1, Sb2CellV0), new Vector2(cu1, Sb2CellV1), new Vector2(cu0, Sb2CellV1));
-            Bucket.Tint = Sb2White;
+            float key = Sb5Key(p0, ws), cu0 = Sb2CellU0(cell) + key, cu1 = Sb2CellU1(cell) + key;
             Vector2 o = n * 0.025f;
+            // (REVIEW136: a sash a 0.8 m with a post between, as Sb2Window has them - one sash was stretched over 2 m)
+            int k = Sb3Here ? Mathf.Clamp(Mathf.RoundToInt(W / 0.8f), 1, 3) : 1;
+            const float mul = 0.09f;
+            float sw = (W - mul * (k - 1)) / k;
+            for (int s = 0; s < k; s++)
+            {
+                float xa = s * (sw + mul);
+                Vector2 a = (k == 1 ? p0 : p0 + dir * xa) + n * 0.015f, b = (k == 1 ? p1 : p0 + dir * (xa + sw)) + n * 0.015f;
+                Bucket.Tint = Sb2Sash;
+                Sb2Face(Sb2B, L(a, ws, tm), L(b, ws, tm), L(b, we, tm), L(a, we, tm), N,
+                        new Vector2(cu0, Sb2CellV0), new Vector2(cu1, Sb2CellV0), new Vector2(cu1, Sb2CellV1), new Vector2(cu0, Sb2CellV1));
+                Bucket.Tint = Sb2White;
+                if (s + 1 < k) Sb2Trim(tm, L(p0 + dir * (xa + sw) + o, ws, tm), L(p0 + dir * (xa + sw + mul) + o, ws, tm), L(p0 + dir * (xa + sw + mul) + o, we, tm), L(p0 + dir * (xa + sw) + o, we, tm), N);
+            }
             Sb2Trim(tm, L(p0 - dir * Sb2CasingW + o, ws - 0.05f, tm), L(p0 + o, ws - 0.05f, tm), L(p0 + o, we + 0.1f, tm), L(p0 - dir * Sb2CasingW + o, we + 0.1f, tm), N);
             Sb2Trim(tm, L(p1 + o, ws - 0.05f, tm), L(p1 + dir * Sb2CasingW + o, ws - 0.05f, tm), L(p1 + dir * Sb2CasingW + o, we + 0.1f, tm), L(p1 + o, we + 0.1f, tm), N);
             Sb2Trim(tm, L(p0 + o, we, tm), L(p1 + o, we, tm), L(p1 + o, we + 0.1f, tm), L(p0 + o, we + 0.1f, tm), N);
@@ -299,7 +308,7 @@ namespace PSXRacing.City
             const float mul = 0.09f;
             float sw = (W - mul * (k - 1)) / k;
             int cell = Sb2SashOf(houseBrickAt);
-            float key = Sb5Key(p0), cu0 = Sb2CellU0(cell) + key, cu1 = Sb2CellU1(cell) + key;   // (its own night-light key)
+            float key = Sb5Key(p0, ws), cu0 = Sb2CellU0(cell) + key, cu1 = Sb2CellU1(cell) + key;   // (its own night-light key)
             for (int s = 0; s < k; s++)
             {
                 float xa = s * (sw + mul), xb = xa + sw;

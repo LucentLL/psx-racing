@@ -70,7 +70,9 @@ namespace PSXRacing.City
         }
 
         /// <summary>A whole number for a window's U: the same picture of the repeating sheet, its own key for the night's lights.</summary>
-        static float Sb5Key(Vector2 p) => Sb3Here ? (float)((Sb4Hash(p, 367u) >> 5) % 13u) : 0f;
+        /// (REVIEW136: by its sill's height too - the light's key holds no height, so the windows of two storeys, one over the other,
+        /// were always lit or dark together.)
+        static float Sb5Key(Vector2 p, float ws) => Sb3Here ? (float)((Sb4Hash(p, 367u + 977u * (uint)Mathf.Max(0, Mathf.RoundToInt(ws + 500f))) >> 5) % 13u) : 0f;
 
         /// <summary>Does a street run in front of this wall (within 26 m, squarely enough to be looked at from it)? The corner house's
         /// second front, which the nearest-street rule missed.</summary>
