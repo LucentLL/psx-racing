@@ -38,6 +38,8 @@ namespace PSXRacing.City
         static int slEdges = -1; static bool slTried;
         const float SlMinShoulder = 0.15f, SlStep = 10f, SlMaxWiden = 6f, SlDs = 2f;   // the profiles' step: 2 m (the plan's eases are 1 in 15 and flatter)
         const short SlUnknown = short.MinValue;
+        /// <summary>The planned edges' eases carry this tag less their edge's index (LineModel.ProfSamples sections them by their bends).</summary>
+        public const long SlTag = -9000000L;
 
         static byte[] slKeep;
         /// <summary>(LANES-2) bit 1 / 2: the plan widens the left / right side into a parking or bike lane: keep its edge line.
@@ -314,7 +316,7 @@ namespace PSXRacing.City
             foreach (var e in map.edges)
             {
                 var pl = e.plan; if (pl == null) continue;
-                int n = pl.p.Length; long tag = -(9000000L + e.index);
+                int n = pl.p.Length; long tag = SlTag - e.index;
                 bool ruled = e.lmEase != null;   // the line model has tapers of its own here
                 // how much of the plan applies at each sample: none where the line model's own shift is half a metre or more
                 float[] w = null;

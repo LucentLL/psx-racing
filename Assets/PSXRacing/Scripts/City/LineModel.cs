@@ -1828,7 +1828,8 @@ namespace PSXRacing.City
             int j = 0;
             for (int i = 2; i < n; i++)
             {
-                bool cut = (i - j) * z.profDs > 4f;
+                // (LANES-4) a planned edge runs straight for tens of metres: a section where it bends, not every 4 m
+                bool cut = (i - j) * z.profDs > (z.tag <= CityMeshes.SlTag ? 60f : 4f);
                 for (int m = j + 1; m < i && !cut; m++)
                 {
                     float f = (m - j) / (float)(i - j);
