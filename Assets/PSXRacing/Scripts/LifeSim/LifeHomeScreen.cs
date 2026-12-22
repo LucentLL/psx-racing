@@ -1260,6 +1260,7 @@ namespace PSXRacing.LifeSim
             tabBack = MenuKit.Button(bar, "<  BACK", new Vector2(0f, 0.5f), new Vector2(32f, 0f),
                 new Vector2(180f, TabH - 14f), GoBack, MenuKit.MinLabelSize);
             MenuNav.Row(new System.Collections.Generic.List<Selectable> { tabBack });
+            StripBuild(bar);   // MENUS-1222
         }
 
         /// <summary>
@@ -1562,6 +1563,7 @@ namespace PSXRacing.LifeSim
                 MenuKit.MarkTab(tabButtons[i], tabIds[i] == root);
             }
             if (tabBack != null) tabBack.gameObject.SetActive(deep);
+            StripMark(deep);   // MENUS-1222
         }
 
         /// <summary>
@@ -1588,6 +1590,7 @@ namespace PSXRacing.LifeSim
             // like any row: it is the only control on BILLS and THE JOB.
             var tabSel = idx >= 0 ? tabButtons.ConvertAll(b => (Selectable)b)
                                   : new System.Collections.Generic.List<Selectable> { tabBack };
+            if (idx < 0 && tabOut != null && tabOut.gameObject.activeSelf) { tabSel.Add(tabOut); MenuNav.Row(tabSel); }   // MENUS-1222
             // Detail pages ("buy", "service", "tune") are reached FROM a tab and
             // are not tabs themselves, so fall back to the tab that owns them.
             Selectable active = idx >= 0 && idx < tabSel.Count ? tabSel[idx] : tabBack;
@@ -3319,6 +3322,12 @@ namespace PSXRacing.LifeSim
         /// would look to check the work.</param>
         static Color PaintOf(CarSpec spec, OwnedCar owned = null)
         {
+            // MENUS-1222: an owned car's swatch is the livery it stands there in (a red car's was the catalog's blue)
+            if (owned != null && spec != null)
+            {
+                var worn = Paint.DefFor(spec);
+                if (worn != null && worn.SkinCount > 0) return Paint.ColorOf(worn, Paint.SkinFor(owned, spec, worn));
+            }
             if (owned != null && !string.IsNullOrEmpty(owned.paintSkin))
             {
                 var def = Paint.DefFor(spec);
@@ -3769,9 +3778,10 @@ namespace PSXRacing.LifeSim
             var spec0 = CarCatalog.Get(car.specId);
             // THE SHOWROOM (owner, 2026-11-15): the car big and turning at the
             // top, LEFT / RIGHT through the garage, the page under it.
-            if (HomeMenu.On) heroReserve = PagerFoot + 100f;   // the two rows of actions stay on the first screen, under the stage
+            if (HomeMenu.On) heroReserve = CarMenuReserve(car);   // the two rows of actions stay on the first screen, under the stage
             bool hero = Showroom.On && CarMenuHero(car, ref y);
             heroReserve = -1f;
+            bool side = hero && CarMenuSide(car);   // MENUS-1222: LifeHomeScreen.CarMenuPage.cs
             float viewW = Mathf.Min(300f, ColW * 0.42f), viewH = viewW / 1.6f;
             var view = hero ? null : CarViewPanel(spec0, MenuKit.ColLeft(ColL, viewW), y, viewW, viewH,
                                     CarModelLibrary.Default, car);
@@ -3909,7 +3919,8 @@ namespace PSXRacing.LifeSim
             }
             // THE HOUSE MENU (round COMPUTER 3): what you can DO with the car is on the first screen, under
             // the stage; how it IS (the bars, the notes) follows on the next. LAB OFF: the old order.
-            if (HomeMenu.On && hero) { ActionRows(); StatusBlock(); } else { StatusBlock(); ActionRows(); }
+            if (HomeMenu.On && hero) { ActionRows(); if (!side) StatusBlock(); } else { StatusBlock(); ActionRows(); }
+            if (side && CarMenuLine(car, ref y, away)) return;
 
             // The notes, under the buttons, where a long list may scroll. What to
             // do about a dead engine comes before how it died.
@@ -7269,6 +7280,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void ExitRow(ref float y, string stayLabel, UnityEngine.Events.UnityAction stay)
         {
+            if (StripExit()) return;   // MENUS-1222: the strip over the page has them
             if (Town.TownReturn.Pending)
             {
                 MenuKit.Button(body,

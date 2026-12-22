@@ -73,7 +73,9 @@ namespace PSXRacing.LifeSim
         bool CarMenuHero(OwnedCar car, ref float y)
         {
             int ci = Mathf.Max(0, S.cars.IndexOf(car));
-            return OwnedHero(car, ref y, null, MenuKit.Accent, null, MenuKit.Dim, null, ci, S.cars.Count, d =>
+            Color tagInk = MenuKit.Accent;
+            string tag = CarMenuWide ? CarMenuTag(car, out tagInk) : null;   // MENUS-1222
+            return OwnedHero(car, ref y, tag, tagInk, null, MenuKit.Dim, null, ci, S.cars.Count, d =>
             {
                 var nx = S.cars[(ci + d + S.cars.Count) % S.cars.Count];
                 garageCarId = nx.id;

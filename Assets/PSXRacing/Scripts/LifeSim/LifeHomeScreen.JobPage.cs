@@ -19,6 +19,7 @@ namespace PSXRacing.LifeSim
         /// <summary>A page that is not up forgets its open card.</summary>
         void CardViewsForget()
         {
+            stripOut = false;
             if (tab != "jobs") jobView = "";
             if (tab != "bills") billsView = "";
         }
@@ -26,8 +27,8 @@ namespace PSXRacing.LifeSim
         /// <summary>B / Escape / BACK from a card's own view goes to the page it was opened on.</summary>
         bool CardViewsBack()
         {
-            if (tab == "jobs" && jobView != "") { focusAfterRebuild = "Btn_JOB_" + jobView; jobView = ""; armKey = null; Rebuild(); return true; }
-            if (tab == "bills" && billsView != "") { focusAfterRebuild = "Btn_BILL_" + billsView; billsView = ""; armKey = null; Rebuild(); return true; }
+            if (tab == "jobs" && jobView != "") { focusAfterRebuild = "JOB_" + jobView; jobView = ""; armKey = null; Rebuild(); return true; }
+            if (tab == "bills" && billsView != "") { focusAfterRebuild = "BILL_" + billsView; billsView = ""; armKey = null; Rebuild(); return true; }
             return false;
         }
 
