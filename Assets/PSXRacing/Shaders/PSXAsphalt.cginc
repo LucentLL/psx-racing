@@ -10,7 +10,10 @@
 // tier is the picture it was, not one instruction different):
 //   * the grain in WORLD metres, two turned copies of the owner's HD set at a real stone's size, so it is never
 //     stretched, never turns at a joint between two road pieces, and has no tile to see;
-//   * the tone by kind (new, old, the sun-bleached mountain road), drifting over tens of metres, and by paving job;
+//   * THREE AGES (the owner, 12-22: the pale road is an OLD one, "new asphalt would be darker with fewer damages"): NEW is
+//     dark, even and whole; MIDDLE greyer with a few cracks and cuts; OLD pale, blotched, cracked and patched. The age is
+//     a road's, or a stretch's of several hundred metres (AsphaltRoads.cs numbers the city's roads), and turns only at a
+//     straight joint across the whole pavement or at a junction's mouth; the tone drifts over tens of metres besides;
 //   * in each lane two paler polished wheel paths and a darker oil line; older, browner shoulders; grit at a kerb;
 //   * tar-sealed and open cracks, utility cuts with their sealed edge, the joints between paving jobs.
 // Night keeps the old mean (the lamps, the beams and the dark were tuned on it); water darkens it further.
@@ -31,7 +34,7 @@ inline float PSXAsphNightK() { return smoothstep(0.5, 1.0, _PSXNight); }
 // the far land's roads and lots (CityFar: one mean colour, the old asphalt's) with the near ones; 1 while the switch is off
 inline float PSXAsphFarGain()
 {
-    return _PSXAsph.x > 0.5 ? lerp(2.5, 1.0, PSXAsphNightK()) : 1.0;
+    return _PSXAsph.x > 0.5 ? lerp(2.1, 1.0, PSXAsphNightK()) : 1.0;
 }
 
 #ifdef PSX_HD
@@ -41,19 +44,21 @@ Texture2D _PSXAsphCracks, _PSXAsphNoise;     // read through the HD set's own sa
 sampler2D _PSXAsphCracks, _PSXAsphNoise;
 #endif
 
-#define ASPH_TONE_NEW    float3(0.0950, 0.0962, 0.0980)
+#define ASPH_TONE_NEW    float3(0.0560, 0.0568, 0.0585)   // laid in the last two years: the binder still black on the stones
+#define ASPH_TONE_MID    float3(0.0965, 0.0975, 0.0985)
 #define ASPH_TONE_OLD    float3(0.1355, 0.1360, 0.1345)
 #define ASPH_TONE_BLEACH float3(0.1730, 0.1740, 0.1740)
 #define ASPH_TONE_SHOULD float3(0.1330, 0.1270, 0.1165)   // a shoulder: older than its lanes, browner
 #define ASPH_MEAN_NEW    0.0400   // the HD set's own mean, the night's level
+#define ASPH_MEAN_MID    0.0460
 #define ASPH_MEAN_OLD    0.0517
 #define ASPH_TILE_A      1.63     // metres a copy of the 2048 sheet: its 2 to 3.5 cm stones come out near 1 cm
 #define ASPH_TILE_B      2.21
 #define ASPH_LOW_LOD     7.0      // the sheet's own blotches, divided out (they are what shows a tile)
-#define ASPH_PANEL_M     14.63    // a crack panel's length along the road
+#define ASPH_PANEL_M     14.63    // a crack panel's length along the road (a lane's own is 0.72 to 1.35 of it)
 #define ASPH_PATCH_M     27.0     // one candidate repair every so many metres of road
-#define ASPH_JOB_M       118.0    // a paving job
-#define ASPH_GRID_M      420.0    // the seeds' world cell (two roads never share their cracks)
+#define ASPH_JOB_M       118.0    // a paving job, 47 to 189 m of it
+#define ASPH_STRETCH     5.0      // jobs in a stretch of one age
 #define ASPH_TAR         float3(0.0290, 0.0290, 0.0305)
 #define ASPH_WET         0.45     // the pale road loses this much more once it is soaked (PSXAsphWet)
 #define ASPH_POOL        0.30     // and this much more again under standing water
@@ -62,11 +67,12 @@ sampler2D _PSXAsphCracks, _PSXAsphNoise;
 // A PALE ROAD IS NOT A PALE WET ROAD: what the surface keeps under water, on top of the shader's own WET_DARKEN. Stone and
 // binder are dark once soaked, however thin the film, and darker again under a pool, or its rim cannot be seen. Goes out
 // where the day's tone does (PSXAsphaltAt: the night keeps the old mean, and the old mean's wet road).
-inline float PSXAsphWet(float w)
+// `pale` 0..1: how far the surface is from the dark road the wet look was first tuned on (new asphalt loses little more)
+inline float PSXAsphWet(float w, float pale)
 {
     float day = 1.0 - PSXAsphNightK();
     float soak = saturate(w / ASPH_FILM_W), pool = saturate((w - ASPH_FILM_W) / (1.0 - ASPH_FILM_W));
-    return lerp(1.0, (1.0 - ASPH_WET * soak) * (1.0 - ASPH_POOL * pool), day);
+    return lerp(1.0, (1.0 - ASPH_WET * pale * soak) * (1.0 - ASPH_POOL * pale * pool), day);
 }
 
 struct PSXAsph
@@ -79,6 +85,7 @@ struct PSXAsph
     float wear;                    // what the paint has lost here
     float rag;                     // how ragged its edge is, -0.5..0.5
     float meanK;                   // the surface's mean over the HD set's own
+    float pale;                    // 0 a new road .. 1 an old one, for the wet
 };
 
 float2 PSXAsphHash(float2 q)
@@ -123,32 +130,59 @@ float PSXAsphArea(float3 wpos, float3 nrm)
     return p * p * z * z * z / max(abs(dot(e, normalize(nrm))), 1e-3);
 }
 
-// wp the world XZ (m) and its derivatives; ruv the road's own uv (u 0..1 across, v along) and its derivatives; area above
-PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, float2 rdy, float area)
+// THE AGE: 0 new, 1 middle, 2 old. `u` the stretch's own number 0..1; rid.y 0 = nobody numbered this road (a stage's, a slab).
+// A city road's texture is already a new one's or an old one's (CityMeshes.SurfaceOf: four roads in ten new, junctions with
+// their main road): a new one is NEW or MIDDLE, an old one OLD or MIDDLE. Freeways are resurfaced most often, side streets
+// hardly ever: of 100 stretches NEW / MIDDLE / OLD come out 33 / 49 / 18 on a freeway, 25 / 42 / 33 on a main street,
+// 13 / 45 / 42 on a side street; on a stage 15 / 35 / 50.
+float PSXAsphAge(float kind, float lanes, float4 rid, float u)
+{
+    if (lanes < 0.5) return kind < 1.5 ? 1.0 : 2.0;                          // a slab, a side road's mouth: as it was laid
+    if (rid.y < 0.5) return kind < 1.5 ? step(0.5, u) : step(0.15, u) + step(0.50, u);
+    float3 pn = float3(0.82, 0.62, 0.32), po = float3(0.30, 0.55, 0.70);
+    float r = rid.z;
+    return kind < 1.5 ? step(r < 0.5 ? pn.x : r < 1.5 ? pn.y : r < 2.5 ? pn.z : pn.y, u)
+                      : 1.0 + step(u, r < 0.5 ? po.x : r < 1.5 ? po.y : r < 2.5 ? po.z : po.y);
+}
+
+// wp the world XZ (m) and its derivatives; ruv the road's own uv (u 0..1 across, v along) and its derivatives; area above;
+// rid AsphaltRoads.cs: x metres this road has run before this edge's V began, y the road's number (0 none), z its class
+PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, float2 rdy, float area, float4 rid)
 {
     PSXAsph s = (PSXAsph)0;
-    float kind = _RoadLane.w;
-    bool isNew = kind < 1.5, bleached = kind > 2.5;
-    float3 toneC = isNew ? ASPH_TONE_NEW : bleached ? ASPH_TONE_BLEACH : ASPH_TONE_OLD;
-    float grainK = (isNew ? 0.62 : bleached ? 0.50 : 0.56) * (_PSXAsph.z > 0.0 ? _PSXAsph.z : 1.0);
+    float kind = _RoadLane.w, lanes = _RoadLane.z;
+    float W = _RoadLane2.x, vM = _RoadLane2.y, lw = max(_RoadLane.y, 1.0);
+    float acr = ruv.x * W, along = ruv.y * vM + rid.x;
+    float seed = _RoadLane2.w + rid.y * 61.0;
 
-    // four sizes of patchiness out of one sheet, read twice
-    float4 n = PSX_RB_GRAD(_PSXAsphNoise, wp / 96.0, wdx / 96.0, wdy / 96.0);
+    // THE PAVING JOBS: 118 m apart, each joint anywhere in the middle six tenths of its place; five jobs or so to an age
+    float jv = along / ASPH_JOB_M, jc = floor(jv);
+    float jd = jv - jc - (0.2 + 0.6 * PSXAsphHash(float2(jc * 3.0 + 11.0, seed + 5.0)).x);
+    float job = jd < 0.0 ? jc - 1.0 : jc;
+    float2 jh = PSXAsphHash(float2(job * 5.0 + 2.0, seed + 31.0));
+    float age = PSXAsphAge(kind, lanes, rid, PSXAsphHash(float2(floor((job + frac(seed * 0.137) * 5.0) / ASPH_STRETCH) * 7.0 + 3.0, seed + 77.0)).y);
+    bool isNew = age < 0.5, isOld = age > 1.5, bleached = kind > 2.5;
+    float3 toneC = isNew ? ASPH_TONE_NEW : !isOld ? (bleached ? ASPH_TONE_OLD : ASPH_TONE_MID) : bleached ? ASPH_TONE_BLEACH : ASPH_TONE_OLD;
+    float grainK = (isNew ? 0.66 : !isOld ? 0.60 : bleached ? 0.50 : 0.56) * (_PSXAsph.z > 0.0 ? _PSXAsph.z : 1.0);
+    float worn = isNew ? 0.35 : isOld ? 1.0 : 0.85;                            // how uneven it has become
+
+    // four sizes of patchiness out of one sheet, read twice, on two frames that no street grid lies along (a road along a
+    // sheet's own axis saw the same patches come back every 96 m)
+    float2 wn = float2(0.9231 * wp.x - 0.3846 * wp.y, 0.3846 * wp.x + 0.9231 * wp.y) / 96.0;
+    float4 n = PSX_RB_GRAD(_PSXAsphNoise, wn, wdx / 96.0, wdy / 96.0);
+    float2 wm = float2(0.9701 * wp.x + 0.2425 * wp.y, -0.2425 * wp.x + 0.9701 * wp.y) / 11.7;
+    float4 m = PSX_RB_GRAD(_PSXAsphNoise, wm + 0.37, wdx / 11.7, wdy / 11.7);
     float2 wt = PSXAsphTurn(wp), tdx = PSXAsphTurn(wdx), tdy = PSXAsphTurn(wdy);
-    float4 m = PSX_RB_GRAD(_PSXAsphNoise, wt / 11.7 + 0.37, tdx / 11.7, tdy / 11.7);
     float brown = 0.0;
 
     // THE LANES
-    float W = _RoadLane2.x, vM = _RoadLane2.y, lw = max(_RoadLane.y, 1.0);
-    float acr = ruv.x * W, along = ruv.y * vM;
     // what traffic and paving machines leave runs ALONG the road: the same sheet drawn out eight times as long as it is
-    // wide in the road's own frame (the slow world drift keeps two roads apart, with no line where it changes)
+    // wide in the road's own frame, each job at a place of its own in it, and never twice the same way past a repeat
     float4 k = m;
-    [branch] if (_RoadLane.z > 0.5)
-        k = PSX_RB_GRAD(_PSXAsphNoise, float2(acr / 7.3, along / 61.0) + wp / 900.0, float2(rdx.x * W / 7.3, rdx.y * vM / 61.0), float2(rdy.x * W / 7.3, rdy.y * vM / 61.0));
-    float tone = 1.0 + 0.30 * (n.a - 0.5) + 0.34 * (n.r - 0.5) + 0.26 * (k.r - 0.5) + 0.19 * (k.g - 0.5) + 0.12 * (m.g - 0.5);
+    [branch] if (lanes > 0.5)
+        k = PSX_RB_GRAD(_PSXAsphNoise, float2(acr / 7.3 + along / 320.0, along / 61.0) + jh, float2(rdx.x * W / 7.3, rdx.y * vM / 61.0), float2(rdy.x * W / 7.3, rdy.y * vM / 61.0));
+    float tone = 1.0 + worn * (0.30 * (n.a - 0.5) + 0.34 * (n.r - 0.5) + 0.26 * (k.r - 0.5) + 0.19 * (k.g - 0.5) + 0.12 * (m.g - 0.5));
     float lc = (acr - _RoadLane.x) / lw, li = floor(lc), f = lc - li;
-    float lanes = _RoadLane.z;
     // the footprint of a pixel on the road (m), and how true the road's own frame is here: 1 on a full ribbon, about a
     // half on an unmarked street (its lane-wide band of texels drawn across the whole road), 0 on a mark cut from the
     // paint's own texels (a stop bar, an arrow), which must not take a crack or a wheel path from that one spot; 2 and more
@@ -164,8 +198,8 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
     float ax = abs(x) - 0.80;
     float path = exp(-ax * ax * 8.0) * traf * (0.72 + 0.56 * k.r);
     float oil = exp(-x * x * 5.6) * traf * (0.66 + 0.68 * k.g);
-    tone *= 1.0 + path * (isNew ? 0.17 : 0.15);
-    tone *= 1.0 - oil * (isNew ? 0.15 : 0.18);
+    tone *= 1.0 + path * (isNew ? 0.10 : 0.15);
+    tone *= 1.0 - oil * (isNew ? 0.07 : isOld ? 0.18 : 0.16);
     s.polish = path;
 
     // THE SHOULDERS, and the grit along a kerb
@@ -173,40 +207,56 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
     float sd = (lc < 0.0 ? -lc : lc - lanes) * lw;                       // metres past the lanes
     float shW = lc < 0.0 ? _RoadLane.x : W - _RoadLane.x - lanes * lw;    // that shoulder's width
     float wide = out_ * step(0.8, shW);
-    toneC = lerp(toneC, bleached ? toneC * float3(1.02, 1.0, 0.96) : ASPH_TONE_SHOULD * (isNew ? 0.84 : 1.0), wide);
+    toneC = lerp(toneC, bleached && !isNew ? toneC * float3(1.02, 1.0, 0.96) : ASPH_TONE_SHOULD * (isNew ? 0.56 : isOld ? 1.0 : 0.84), wide);
     float ed = min(acr, W - acr);
-    float grit = road * saturate(1.0 - ed / 0.55) * (0.5 + m.g);
+    float grit = road * saturate(1.0 - ed / 0.55) * (0.5 + m.g) * (isNew ? 0.5 : 1.0);
     tone *= 1.0 - 0.10 * grit;
     brown += 0.6 * grit;
+
+    // a job's own tone (a new one's next to nothing: one crew, one mix)
+    tone *= 1.0 + road * (isNew ? 0.10 : 0.26) * (jh.x + jh.y - 1.0);
 
     float tar = 0.0, slit = 0.0, patchK = 0.0, patchT = 1.0;
     // (past where a pixel covers a quarter of a metre none of the next can be seen)
     [branch] if (road > 0.5 && py < 0.9)
     {
-        // the seeds' world cell
-        float2 g = floor(wp / ASPH_GRID_M), gf = abs(frac(wp / ASPH_GRID_M) - 0.5);
-        float edgeG = saturate((0.5 - max(gf.x, gf.y)) * ASPH_GRID_M * 0.7 - 0.2);   // a crack peters out at the cell's line
-        float seed = _RoadLane2.w;
-
-        // CRACKS: a panel a lane every 14.6 m, or one row right across the road; more on tired stretches
-        float cv = along / ASPH_PANEL_M, cell = floor(cv);
-        float tired = PSXAsphHash(float2(floor(cell / 6.0) + g.x * 11.0 + 3.0, g.y * 7.0 + seed)).x;
-        tired *= tired * (isNew ? 0.35 : bleached ? 1.3 : 2.1);
-        float2 hr = PSXAsphHash(float2(cell * 5.0 + g.x * 13.0 + 1.0, g.y * 29.0 + 101.0 + seed));
-        float2 hl = PSXAsphHash(float2(cell * 7.0 + g.x * 31.0 + 5.0, li * 3.0 + g.y * 17.0 + 11.0 + seed));
-        float rowOn = step(hr.x, 0.26 * tired), laneOn = (1.0 - rowOn) * step(hl.x, 0.46 * tired);
-        float panel = rowOn > 0.5 ? (hr.y < 0.6 ? 0.0 : 1.0) : 2.0 + floor(hl.y * 5.999);
-        // a panel either way round and either way up: four looks each. In a row every other lane stands half a turn round,
-        // so the crack goes on over the lane line with its slope and width, and no mirror image stands at the line
-        float odd = rowOn * step(0.25, frac(li * 0.5)), hq = rowOn > 0.5 ? hr.y : hl.y;
-        float fl = abs(step(0.5, frac(hq * 23.9)) - odd), up = abs(step(0.5, frac(hq * 41.3)) - odd);
-        float fu = fl > 0.5 ? 1.0 - f : f;
-        if (up > 0.5) cv = -cv;
-        float cu = (panel + clamp(fu, 0.004, 0.996)) * 0.125;
-        float2 cdx = float2(rdx.x * W / lw * 0.125, rdx.y * vM / ASPH_PANEL_M), cdy = float2(rdy.x * W / lw * 0.125, rdy.y * vM / ASPH_PANEL_M);
-        float4 c = PSX_RB_GRAD(_PSXAsphCracks, float2(cu, cv), cdx, cdy);
         float aa = max(0.55 * max(px, py * 0.5), 0.005);
-        float on = max(rowOn * road, laneOn * inL) * edgeG;                  // (a row goes on to the edge of the pavement)
+
+        // CRACKS, more on tired stretches, none on a new road. A crack right across the road: drawn 1.1 to 2.4 lanes long
+        // before it turns round and goes on (so it does not come back lane by lane), and a crack in one lane: every lane
+        // has its own spacing and its own place to begin (so no two stand abreast twice). Both bend with the ground's own
+        // unevenness, so one panel of the sheet never gives the same line twice
+        float cv = along / ASPH_PANEL_M, cr = floor(cv);
+        float tired = PSXAsphHash(float2(floor((cr + frac(seed * 0.31) * 6.0) / 6.0) * 11.0 + 3.0, seed + 13.0)).x;
+        tired *= tired * (isNew ? 0.0 : !isOld ? 0.9 : bleached ? 1.5 : 2.1);
+        float4 c = float4(0.0, 0.0, 0.0, 0.0); float on = 0.0;
+        float2 hr = PSXAsphHash(float2(cr * 5.0 + 1.0, seed + 101.0));
+        [branch] if (hr.x < 0.26 * tired)
+        {
+            float2 hs = PSXAsphHash(float2(cr * 13.0 + 7.0, seed + 211.0));
+            float len = lw * (1.1 + 1.3 * hs.x), q = acr / len + hs.y * 8.0, qi = floor(q);
+            // every other piece stands half a turn round: the crack goes on over the join with its slope and its width
+            float odd = step(0.25, frac(qi * 0.5));
+            float fl = abs(step(0.5, frac(hr.y * 23.9)) - odd), up = abs(step(0.5, frac(hr.y * 41.3)) - odd);
+            float fu = fl > 0.5 ? 1.0 - (q - qi) : q - qi, cw = cv + (m.r - 0.5) * 0.085;
+            c = PSX_RB_GRAD(_PSXAsphCracks, float2(((hr.y < 0.6 ? 0.0 : 1.0) + clamp(fu, 0.004, 0.996)) * 0.125, up > 0.5 ? -cw : cw),
+                            float2(rdx.x * W / len * 0.125, rdx.y * vM / ASPH_PANEL_M), float2(rdy.x * W / len * 0.125, rdy.y * vM / ASPH_PANEL_M));
+            on = road;                                                        // (it goes on to the edge of the pavement)
+        }
+        float2 hq = PSXAsphHash(float2(li * 3.0 + 11.0, seed + 47.0));
+        float lm = ASPH_PANEL_M * (0.72 + 0.63 * hq.x), lv = along / lm + hq.y * 9.0, cl = floor(lv);
+        float2 hl = PSXAsphHash(float2(cl * 7.0 + 5.0, li * 37.0 + seed + 11.0));
+        [branch] if (inL > 0.5 && hl.x < 0.46 * tired)
+        {
+            float2 hs = PSXAsphHash(float2(cl * 19.0 + 3.0, li * 23.0 + seed + 307.0));
+            float fu = step(0.5, frac(hl.y * 23.9)) > 0.5 ? 1.0 - f : f;
+            fu += (lv - cl - 0.5) * (hs.x - 0.5) * 0.36 + (m.g - 0.5) * 0.17;   // leaning, and bent
+            float cw = lv + (n.b - 0.5) * 0.1;
+            float4 d = PSX_RB_GRAD(_PSXAsphCracks, float2((2.0 + floor(hs.y * 5.999) + clamp(fu, 0.004, 0.996)) * 0.125, hl.y > 0.5 ? -cw : cw),
+                                   float2(rdx.x * W / lw * 0.125, rdx.y * vM / lm), float2(rdy.x * W / lw * 0.125, rdy.y * vM / lm));
+            c = float4(max(c.rg * on, d.rg), max(c.b * on, d.b), d.g > c.g * on ? d.a : c.a);
+            on = 1.0;
+        }
         tar = saturate((0.025 * clamp(jac * 1.25, 0.5, 1.0) + 0.012 * (m.b - 0.5) - (1.0 - c.r) * 0.12) / aa + 0.5) * on * min(1.0, 0.040 / aa);
         tar *= 0.60 + 0.80 * saturate(m.r * 0.6 + m.g * 0.4);                 // worn thin in places
         slit = saturate((0.0085 - (1.0 - c.g) * 0.06) / aa + 0.5) * on * min(1.0, 0.012 / aa) * c.a;   // (half a sheet texel is added: between two texels the distance never reads 0; a finer crack is a fainter one, the sheet's alpha)
@@ -214,15 +264,15 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
 
         // THE JOINT between the outer lane and a wide shoulder: tar, in lengths
         float jw = 0.016 + 0.014 * (m.b - 0.5);
-        float jd = abs(sd - 0.34 - 0.05 * (m.g - 0.5));
-        tar = max(tar, wide * saturate((jw - jd) / aa + 0.5) * smoothstep(0.44, 0.50, n.g) * min(1.0, 0.03 / aa));
+        float js = abs(sd - 0.34 - 0.05 * (m.g - 0.5));
+        tar = max(tar, wide * saturate((jw - js) / aa + 0.5) * smoothstep(0.44, 0.50, n.g) * min(1.0, 0.03 / aa) * (isNew ? 0.0 : 1.0));
 
-        // UTILITY CUTS: one candidate every 27 m - across the road, along a lane, or a box in a lane
+        // UTILITY CUTS: one candidate every 27 m - across the road, along a lane, or a box in a lane; none in a new road
         float pv = along / ASPH_PATCH_M + 0.31, pc = floor(pv), ps = (pv - pc) * ASPH_PATCH_M;
-        float2 h1 = PSXAsphHash(float2(pc * 3.0 + g.x * 19.0 + 7.0, g.y * 23.0 + 57.0 + seed));
-        [branch] if (h1.x < (isNew ? 0.13 : bleached ? 0.24 : 0.40))
+        float2 h1 = PSXAsphHash(float2(pc * 3.0 + 7.0, seed + 57.0));
+        [branch] if (h1.x < (isNew ? 0.0 : !isOld ? 0.15 : bleached ? 0.26 : 0.40))
         {
-            float2 h2 = PSXAsphHash(float2(pc * 11.0 + g.x * 5.0 + 2.0, g.y * 3.0 + 9.0 + seed)), h3 = PSXAsphHash(float2(pc * 17.0 + g.x + 13.0, g.y * 41.0 + 3.0 + seed));
+            float2 h2 = PSXAsphHash(float2(pc * 11.0 + 2.0, seed + 9.0)), h3 = PSXAsphHash(float2(pc * 17.0 + 13.0, seed + 149.0));
             float ca = _RoadLane.x + (floor(h2.y * lanes * 0.999) + 0.5 + (h3.x - 0.5) * 0.5) * lw;
             float hw = 0.45 + 0.85 * h3.y, hs = 0.6 + 2.6 * h3.x * h3.x;
             if (h1.y < 0.24) { ca = 0.5 * W; hw = W; hs = 0.32 + 0.3 * h3.y; }        // a trench across
@@ -233,20 +283,12 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
             float rim = saturate((0.020 + 0.012 * (m.b - 0.5) - abs(d)) / aa + 0.5) * min(1.0, 0.045 / aa) * (1.0 - wide);
             float pt = frac(h3.y * 7.31 + h2.x * 3.7);
             patchT = pt < 0.72 ? lerp(0.56, 0.78, pt / 0.72) : lerp(1.10, 1.22, (pt - 0.72) / 0.28);
-            if (isNew) patchT = lerp(patchT, 1.0, 0.35);
+            if (!isOld) patchT = lerp(patchT, 1.0, 0.25);
             tar = max(tar, rim * 0.85);
         }
 
-        // A PAVING JOB: its own tone, a straight joint across the road where the next begins
-        float jv = along / ASPH_JOB_M + 0.19, jc = floor(jv), jf = min(jv - jc, jc + 1.0 - jv) * ASPH_JOB_M;
-        float jt = PSX_RB_LOD(_PSXAsphNoise, float2(jc * 0.377 + seed * 0.13, jc * 0.613) + wp / 2600.0, 0.0).r - 0.5;
-        tone *= 1.0 + 0.55 * jt;
-        tar = max(tar, saturate((0.010 - jf) / aa + 0.5) * min(1.0, 0.02 / aa) * 0.7);
-    }
-    else if (road > 0.5)
-    {
-        float jv = along / ASPH_JOB_M + 0.19, jc = floor(jv);
-        tone *= 1.0 + 0.55 * (PSX_RB_LOD(_PSXAsphNoise, float2(jc * 0.377 + _RoadLane2.w * 0.13, jc * 0.613) + wp / 2600.0, 0.0).r - 0.5);
+        // a straight joint across the road where the next job begins
+        tar = max(tar, saturate((0.010 - abs(jd) * ASPH_JOB_M) / aa + 0.5) * min(1.0, 0.02 / aa) * 0.7);
     }
     tone = lerp(tone, tone * patchT, patchK);
     tone *= _PSXAsph.y > 0.0 ? _PSXAsph.y : 1.0;
@@ -263,22 +305,24 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
         r = PSXAsphGrain(s.uvB, s.axB, s.ayB, gk);
         [branch] if (s.mixB < 0.996) r = lerp(PSXAsphGrain(s.uvA, s.axA, s.ayA, gk), r, s.mixB);
     }
-    r *= isNew ? 1.040 : 1.024;                         // the eased contrast's own mean, put back to 1
+    r *= isOld ? 1.024 : 1.040;                         // the eased contrast's own mean, put back to 1
 
+    float lum = dot(toneC, float3(0.2126, 0.7152, 0.0722));
+    s.pale = saturate((lum - 0.050) / 0.070);
     float3 a = toneC * tone * lerp(float3(1.0, 1.0, 1.0), float3(1.05, 0.99, 0.90), saturate(brown));
     // the night: the old mean, whatever the day's
-    float mean0 = isNew ? ASPH_MEAN_NEW : ASPH_MEAN_OLD;
+    float mean0 = isNew ? ASPH_MEAN_NEW : isOld ? ASPH_MEAN_OLD : ASPH_MEAN_MID;
     float nightK = PSXAsphNightK();
-    float keep = lerp(1.0, mean0 / max(dot(toneC, float3(0.2126, 0.7152, 0.0722)), 1e-3), nightK);
+    float keep = lerp(1.0, mean0 / max(lum, 1e-3), nightK);
     a *= keep;
-    s.meanK = dot(toneC, float3(0.2126, 0.7152, 0.0722)) * keep / mean0;
+    s.meanK = lum * keep / mean0;
     s.alb = a * r;
     slit *= 1.0 - patchK;
     s.alb = lerp(s.alb, s.alb * 0.28, slit);
     s.alb = lerp(s.alb, ASPH_TAR, tar * 0.92);
     s.tar = tar; s.slit = slit;
-    s.rag = m.b - 0.5;
-    s.wear = saturate(0.30 * smoothstep(0.50, 0.80, m.g) + 0.85 * tar + 0.6 * slit);
+    s.rag = (m.b - 0.5) * (isNew ? 0.4 : 1.0);
+    s.wear = saturate((isNew ? 0.05 : isOld ? 0.36 : 0.22) * smoothstep(0.50, 0.80, m.g) + 0.85 * tar + 0.6 * slit);
     return s;
 }
 #endif

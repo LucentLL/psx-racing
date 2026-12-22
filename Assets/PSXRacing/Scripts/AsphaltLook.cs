@@ -13,7 +13,8 @@ namespace PSXRacing
     ///
     /// What this class does: says which lanes a road texture was painted with (<see cref="LaneOf"/>: the city's profile
     /// table, a track's ladder), hands it to the material when TextureHD puts the road base on it (<see cref="Dress"/>),
-    /// binds the two data sheets and pushes the one global (<see cref="Push"/>). Off, _PSXAsph.x is 0 and PSX/Lit takes
+    /// binds the two data sheets and pushes the one global (<see cref="Push"/>); which road a piece of the city's asphalt
+    /// belongs to, and so its age, is <see cref="AsphaltRoads"/>'s. Off, _PSXAsph.x is 0 and PSX/Lit takes
     /// the path it always took; nothing runs per frame either way.
     ///
     /// THE MOUNTAIN STAGES AND THE CIRCUITS have no HD road of their own (256 texels across, 2.5 to 4 cm each, point
@@ -24,8 +25,8 @@ namespace PSXRacing
     public static class AsphaltLook
     {
         public const string EnvName = "PSX_ASPHALT";
-        /// <summary>OFF until it has been judged in the real game (LIVE136).</summary>
-        public static bool Default => false;
+        /// <summary>ON since PC137: the owner on it, 12-22: "New HD asphalt looks great, but a little repetitive".</summary>
+        public static bool Default => true;
 
         static bool on = Start();
         static bool Start()
@@ -68,6 +69,7 @@ namespace PSXRacing
                 Shader.SetGlobalTexture(CracksId, cracks);
                 Shader.SetGlobalTexture(NoiseId, noise);
             }
+            AsphaltRoads.Want(want);
             Shader.SetGlobalVector(AsphId, new Vector4(want ? 1f : 0f, ToneGain, GrainGain, 0f));
         }
 
@@ -147,7 +149,7 @@ namespace PSXRacing
                 float total = w10 * 0.1f;
                 Ladder(total, ow, out int per, out float sh, out float lm);
                 lane = new Vector4(sh, lm, ow ? per : per * 2, kind);
-                lane2 = new Vector4(total, City.CityMeshes.RoadVTile, -1f, seed);
+                lane2 = new Vector4(total, City.CityMeshes.RoadVTile, -1f, seed + StageSeed);
                 return true;
             }
             foreach (var p in City.RoadProfiles.All)
@@ -164,6 +166,10 @@ namespace PSXRacing
         /// metres one repeat of it is laid across (its V is the race road's).</summary>
         public const string SideKey = "side_";
         public const float SideWidthM = 3.2f;
+
+        /// <summary>A stage's or a circuit's seeds are past the city's (0..60): its road's vertices carry no number (AsphaltRoads.cs),
+        /// and PSX/Lit reads none from them, whatever their colour holds.</summary>
+        const float StageSeed = 100f;
 
         /// <summary>The track painter's lane ladder (PSXRacingBuilder.TrackLaneLadder, an editor file): as many 12 ft lanes
         /// as leave 0.4 m of shoulder or more; a road too narrow for them has none and its lanes fitted.</summary>

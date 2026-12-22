@@ -1,0 +1,329 @@
+using System.Collections.Generic;
+using Unity.Collections;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// WHICH ROAD IS THIS (asphalt-1221, 2026-12-22; the owner: "a little repetitive ... new asphalt would be darker with
+    /// fewer damages").
+    ///
+    /// A city road's own V starts again at every way split (CityMeshes.ChainContinuity keeps only its phase), so the
+    /// shader, which had nothing else, laid the same cracks, cuts and paving joints at the same metres of every block of a
+    /// street, and could not know one road from the next. Here every asphalt vertex of a standing tile is told, in a colour
+    /// of its own: how many repeats of the texture its road has run before this edge (so what the shader draws runs on
+    /// through a way split, once), a number for the road (one per chain of edges, the seed of its surface's age), and what
+    /// class of road it is. PSXAsphalt.cginc makes of it the road's age (new, middle, old), its paving jobs and its damage.
+    ///
+    /// No baked tile knows about it and nothing is baked for it: a tile is read once, on a city worker, after it stood
+    /// up, and gets a second vertex stream of four bytes a vertex (MeshRenderer.additionalVertexStreams). A vertex without
+    /// one (a stage's road, a junction slab, a tile whose stream is still to come) reads white, and the shader takes the
+    /// material's own numbers. The Windows build's HD tier with the road surface on; every other build and tier: nothing.
+    /// </summary>
+    public static class AsphaltRoads
+    {
+        const float T = City.CityMeshes.RoadVTile;
+        /// <summary>Repeats before a road's count starts again (8 km: the shader keeps its millimetre).</summary>
+        public const int Wrap = 672;
+
+        /// <summary>Since load, for the log and the tools: tiles done, triangles laid to a road, and those no road claims.</summary>
+        public static int Tiles { get; private set; }
+        public static long Matched { get; private set; }
+        public static long Unmatched { get; private set; }
+        public static double WorstMs { get; private set; }
+
+        static bool wired;
+
+        /// <summary>From AsphaltLook.Push: the tiles that stand get their stream, and every tile after them.</summary>
+        internal static void Want(bool on)
+        {
+            if (on == wired) return;
+            wired = on;
+            City.CityWorld.TileBuilt -= OnTile;
+            if (!on) return;
+            City.CityWorld.TileBuilt += OnTile;
+            var w = City.CityWorld.Active;
+            if (w != null) foreach (Transform t in w.transform) if (t.name.StartsWith("Tile_")) Tile(w, t);
+        }
+
+        static void OnTile(City.CityWorld.TileTiming tt)
+        {
+            var w = City.CityWorld.Active;
+            if (w == null) return;
+            var t = w.transform.Find("Tile_" + tt.tx + "_" + tt.tz);
+            if (t != null) Tile(w, t);
+        }
+
+        /// <summary>One submesh of asphalt with lanes, and its half width.</summary>
+        struct Sub { public int index; public float halfW; }
+
+        /// <summary>The roads of one standing tile (any root CityWorld.Attach stood its meshes under).</summary>
+        public static void Tile(City.CityWorld w, Transform tile)
+        {
+            if (w == null || tile == null || w.Map == null || w.NodeTrims == null) return;
+            var roads = tile.Find("Roads");
+            if (roads == null || roads.TryGetComponent<AsphaltRoadStream>(out _)) return;
+            if (!roads.TryGetComponent<MeshRenderer>(out var mr) || !roads.TryGetComponent<MeshFilter>(out var mf) || mf.sharedMesh == null) return;
+            var mesh = mf.sharedMesh;
+            if (!mesh.isReadable) return;
+            var mats = mr.sharedMaterials;
+            var subs = new List<Sub>();
+            for (int i = 0; i < mats.Length && i < mesh.subMeshCount; i++)
+            {
+                var tex = mats[i] != null && mats[i].HasProperty("_MainTex") ? mats[i].mainTexture : null;
+                if (tex == null) continue;
+                AsphaltLook.VectorsFor(tex.name, out var lane, out var lane2);
+                if (lane.w > 0.5f && lane.z > 0.5f) subs.Add(new Sub { index = i, halfW = lane2.x * 0.5f });
+            }
+            var stream = roads.gameObject.AddComponent<AsphaltRoadStream>();   // (the mark that it is done, or on its way)
+            if (subs.Count == 0) return;
+            var map = w.Map; var trims = w.NodeTrims;
+            var at = w.transform.InverseTransformPoint(roads.position);
+            var org = new Vector2(at.x, at.z);
+            int n = mesh.vertexCount;
+            var data = Mesh.AcquireReadOnlyMeshData(mesh);
+            Color32[] col = null; long hit = 0, miss = 0;
+            City.CityWorker.Run(() =>
+            {
+                long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                var road = Table(map, trims);
+                col = Colours(map, road, data[0], subs, org, n, out hit, out miss);
+                double ms = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+                if (ms > WorstMs) WorstMs = ms;
+            }, () =>
+            {
+                data.Dispose();
+                if (col == null || stream == null || mr == null || mf == null || mf.sharedMesh != mesh || mesh.vertexCount != n) return;
+                var m = new Mesh { name = "road ages", hideFlags = HideFlags.DontSave };
+                m.SetVertexBufferParams(n, new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4));
+                m.SetVertexBufferData(col, 0, 0, n, 0, MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers);
+                m.bounds = mesh.bounds;
+                stream.mesh = m;
+                mr.additionalVertexStreams = m;
+                Tiles++; Matched += hit; Unmatched += miss;
+                if (Tiles == 1 || Tiles == 50) Debug.Log($"[AsphaltRoads] road ages on {Tiles} tiles: {Matched} triangles on their roads, {Unmatched} on none, worst tile {WorstMs:0.0} ms on a worker");
+            });
+        }
+
+        // ------------------------------------------------------------------
+        //  the roads
+        // ------------------------------------------------------------------
+        sealed class Roads
+        {
+            public City.CityMap map;
+            public double[] at0;     // metres its chain has run at s = 0 (then vDir each way)
+            public byte[] id, cls;   // 1..255; 0 freeway, 1 main street, 2 side street, 3 ramp
+        }
+        static Roads made;
+        static readonly object gate = new object();
+
+        static Roads Table(City.CityMap map, City.CityMeshes.Trims trims)
+        {
+            lock (gate)
+            {
+                if (made == null || made.map != map) made = Build(map, trims);
+                return made;
+            }
+        }
+
+        /// <summary>The chains as CityMeshes.ChainContinuity walks them (the same head, the same way round: V's phase is
+        /// theirs), with the metres kept that it folds into one repeat; and a ramp counted on from the road it leaves or
+        /// joins, so that the two are one paving job where they touch.</summary>
+        static Roads Build(City.CityMap map, City.CityMeshes.Trims t)
+        {
+            int ne = map.edges.Length;
+            var r = new Roads { map = map, at0 = new double[ne], id = new byte[ne], cls = new byte[ne] };
+            var seen = new bool[ne];
+            var chain = new List<int>(64); var fwds = new List<bool>(64);
+            int Partner(City.CityMap.Edge e, int node)
+            {
+                if (t.mitre == null || !t.mitre[node]) return -1;
+                int o = t.throughA[node] == e.index ? t.throughB[node] : t.throughB[node] == e.index ? t.throughA[node] : -1;
+                if (o < 0 || o == e.index || map.edges[o].a == map.edges[o].b) return -1;
+                return o;
+            }
+            bool Lower(Vector2 p, Vector2 q) => p.x < q.x || (p.x == q.x && p.y < q.y);
+            Vector2 End(int ei, bool first) { var e = map.edges[ei]; return first ? e.pts[0] : e.pts[e.pts.Length - 1]; }
+            for (int i = 0; i < ne; i++)
+            {
+                var e0 = map.edges[i];
+                r.cls[i] = (byte)(e0.link ? 3 : e0.cls >= 4 ? 0 : e0.cls >= 2 ? 1 : 2);
+                r.id[i] = IdOf(e0.hasAgeSeed ? e0.ageSeed : e0.pts[0]);
+                if (seen[i] || e0.a == e0.b) continue;
+                int cur = i, entry = e0.a, guard = 0;
+                bool ring = false;
+                for (;;)
+                {
+                    int p = Partner(map.edges[cur], entry);
+                    if (p == i) { ring = true; break; }
+                    if (p < 0 || seen[p] || ++guard > ne) break;
+                    var pe = map.edges[p];
+                    entry = pe.a == entry ? pe.b : pe.a;
+                    cur = p;
+                }
+                if (ring) { cur = i; entry = e0.a; }
+                chain.Clear(); fwds.Clear();
+                guard = 0;
+                while (cur >= 0 && !seen[cur] && ++guard <= ne)
+                {
+                    var e = map.edges[cur];
+                    seen[cur] = true;
+                    bool fwd = entry == e.a;
+                    chain.Add(cur); fwds.Add(fwd);
+                    int exit = fwd ? e.b : e.a;
+                    cur = Partner(e, exit);
+                    entry = exit;
+                }
+                int n = chain.Count;
+                if (ring)
+                {
+                    int best = 0;
+                    for (int k = 1; k < n; k++) if (Lower(End(chain[k], fwds[k]), End(chain[best], fwds[best]))) best = k;
+                    if (best > 0)
+                    {
+                        var c2 = new List<int>(n); var f2 = new List<bool>(n);
+                        for (int k = 0; k < n; k++) { c2.Add(chain[(best + k) % n]); f2.Add(fwds[(best + k) % n]); }
+                        chain.Clear(); chain.AddRange(c2); fwds.Clear(); fwds.AddRange(f2);
+                    }
+                }
+                else if (Lower(End(chain[n - 1], !fwds[n - 1]), End(chain[0], fwds[0])))
+                {
+                    chain.Reverse(); fwds.Reverse();
+                    for (int k = 0; k < n; k++) fwds[k] = !fwds[k];
+                }
+                double acc = 0;
+                for (int k = 0; k < n; k++)
+                {
+                    var e = map.edges[chain[k]];
+                    r.at0[chain[k]] = fwds[k] ? acc : acc + e.length;
+                    acc += e.length;
+                }
+            }
+            for (int i = 0; i < ne; i++)
+            {
+                var e = map.edges[i];
+                if (!e.link || t.branchA == null) continue;
+                int ha = t.branchA[i], hb = t.branchB[i], h = ha >= 0 && !map.edges[ha].link ? ha : hb >= 0 && !map.edges[hb].link ? hb : -1;
+                if (h < 0) continue;
+                int node = h == ha ? e.a : e.b;
+                var H = map.edges[h];
+                double want = r.at0[h] + H.vDir * (H.a == node ? 0f : H.length), have = r.at0[i] + e.vDir * (e.a == node ? 0f : e.length);
+                r.at0[i] += System.Math.Round((want - have) / T) * T;
+                r.id[i] = r.id[h]; r.cls[i] = r.cls[h];
+            }
+            return r;
+        }
+
+        static byte IdOf(Vector2 seed)
+        {
+            unchecked
+            {
+                uint h = (uint)((int)(seed.x * 100f) * (int)0x9e3779b1) ^ (uint)((int)(seed.y * 100f) * 0x6a09e667);
+                h ^= h >> 15; h *= 0x2c1b3c6d; h ^= h >> 12; h *= 0x297a2d39; h ^= h >> 15;
+                return (byte)(1 + h % 255u);
+            }
+        }
+
+        // ------------------------------------------------------------------
+        //  the vertices
+        // ------------------------------------------------------------------
+        static Color32[] Colours(City.CityMap map, Roads road, Mesh.MeshData d, List<Sub> subs, Vector2 org, int n, out long hit, out long miss)
+        {
+            hit = miss = 0;
+            var col = new Color32[n];
+            var white = new Color32(255, 255, 255, 255);
+            for (int i = 0; i < n; i++) col[i] = white;
+            using var pos = new NativeArray<Vector3>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            using var uv = new NativeArray<Vector2>(n, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+            d.GetVertices(pos); d.GetUVs(0, uv);
+            var near = new HashSet<int>();
+            foreach (var sb in subs)
+            {
+                int ni = d.GetSubMesh(sb.index).indexCount;
+                if (ni < 3) continue;
+                using var ix = new NativeArray<int>(ni, Allocator.Persistent, NativeArrayOptions.UninitializedMemory);
+                d.GetIndices(ix, sb.index);
+                int last = -1;
+                for (int k = 0; k + 2 < ni; k += 3)
+                {
+                    int a = ix[k], b = ix[k + 1], c = ix[k + 2];
+                    // the second triangle of a quad is its first's
+                    var had = col[a].a == 0 ? col[a] : col[b].a == 0 ? col[b] : col[c].a == 0 ? col[c] : white;
+                    if (had.a == 0) { col[a] = col[b] = col[c] = had; hit++; continue; }
+                    Vector3 pa = pos[a], pb = pos[b], pc = pos[c];
+                    var m = new Vector2((pa.x + pb.x + pc.x) / 3f + org.x, (pa.z + pb.z + pc.z) / 3f + org.y);
+                    float v = (uv[a].y + uv[b].y + uv[c].y) / 3f;
+                    // the way V grows here (plan), to tell a road from the one it crosses
+                    Vector2 e1 = new Vector2(pb.x - pa.x, pb.z - pa.z), e2 = new Vector2(pc.x - pa.x, pc.z - pa.z);
+                    float v1 = uv[b].y - uv[a].y, v2 = uv[c].y - uv[a].y, u1 = uv[b].x - uv[a].x, u2 = uv[c].x - uv[a].x;
+                    float det = e1.x * e2.y - e1.y * e2.x;
+                    Vector2 g = Mathf.Abs(det) > 1e-7f ? new Vector2((v1 * e2.y - v2 * e1.y) / det, (v2 * e1.x - v1 * e2.x) / det) : Vector2.zero;
+                    float best = float.MaxValue; int be = -1; double bt = 0;
+                    if (last >= 0 && Try(map, road, last, m, v, g, sb.halfW, out float s0, out double t0) && s0 < 0.6f) { best = s0; be = last; bt = t0; }
+                    if (be < 0)
+                    {
+                        near.Clear();
+                        var rr = new Vector2(sb.halfW + 8f, sb.halfW + 8f);
+                        map.EdgeSegsNear(m - rr, m + rr, near);
+                        int prev = -1;
+                        foreach (int packed in near)
+                        {
+                            int ei = packed >> 12;
+                            if (ei == prev) continue;
+                            prev = ei;
+                            if (Try(map, road, ei, m, v, g, sb.halfW, out float sc, out double tt) && sc < best) { best = sc; be = ei; bt = tt; }
+                        }
+                    }
+                    if (be < 0) { miss++; continue; }
+                    last = be;
+                    int rep = (int)System.Math.Round(bt / T - v) % Wrap; if (rep < 0) rep += Wrap;
+                    col[a] = col[b] = col[c] = new Color32((byte)(rep & 255), (byte)((rep >> 8) | (road.cls[be] << 4)), road.id[be], 0);
+                    hit++;
+                }
+            }
+            return col;
+        }
+
+        /// <summary>How well a piece of road at <paramref name="m"/> with texture V <paramref name="v"/>, V growing along
+        /// <paramref name="g"/>, fits an edge: metres outside its pavement, and more for a V whose phase is not that
+        /// edge's; false: it is not this one. <paramref name="total"/>: the metres its chain has run there.</summary>
+        static bool Try(City.CityMap map, Roads road, int ei, Vector2 m, float v, Vector2 g, float halfW, out float score, out double total)
+        {
+            score = 0f; total = 0;
+            var e = map.edges[ei];
+            var P = e.pts;
+            float d2 = float.MaxValue, s = 0f; Vector2 dir = Vector2.right;
+            for (int i = 0; i + 1 < P.Length; i++)
+            {
+                Vector2 a = P[i], ab = P[i + 1] - a;
+                float L2 = ab.sqrMagnitude;
+                if (L2 < 1e-8f) continue;
+                float t = Mathf.Clamp01(Vector2.Dot(m - a, ab) / L2);
+                float q = (a + ab * t - m).sqrMagnitude;
+                if (q < d2) { d2 = q; float L = Mathf.Sqrt(L2); s = e.s[i] + L * t; dir = ab / L; }
+            }
+            float lat = Mathf.Sqrt(d2);
+            if (lat > halfW + 8f) return false;
+            float gl = g.magnitude;
+            if (gl > 1e-4f && Vector2.Dot(g / gl, dir) * e.vDir < 0.8f) score += 3f;
+            total = road.at0[ei] + e.vDir * (double)s;
+            double f = total / T - v;
+            score += Mathf.Max(0f, lat - halfW) + Mathf.Abs((float)(f - System.Math.Round(f))) * 12f + Mathf.Abs(City.RoadProfiles.All[e.profile].Width * 0.5f - halfW) * 0.8f;
+            return true;
+        }
+    }
+
+    /// <summary>A tile's road stream: goes with the tile.</summary>
+    [DisallowMultipleComponent]
+    public sealed class AsphaltRoadStream : MonoBehaviour
+    {
+        [System.NonSerialized] public Mesh mesh;
+        void OnDestroy()
+        {
+            if (mesh == null) return;
+            if (Application.isPlaying) Destroy(mesh); else DestroyImmediate(mesh);
+            mesh = null;
+        }
+    }
+}
