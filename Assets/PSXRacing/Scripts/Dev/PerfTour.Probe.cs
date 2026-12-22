@@ -154,11 +154,13 @@ namespace PSXRacing
                 PerfClock.Add(PerfClock.Slot.OffscreenGpu, t0);
             }
 
+            /// <summary>The view as a picture: with add:blit on, as the player's screen shows it (the display's film
+            /// grade, FXAA and, with add:halation, the glow round lights), else the bare render.</summary>
             public byte[] Snap(int maxW, bool png = false)
             {
                 int w = Mathf.Min(maxW, rt.width), h = Mathf.Max(16, Mathf.RoundToInt(rt.height * (w / (float)rt.width)));
                 var small = RenderTexture.GetTemporary(w, h, 0, rt.format);
-                Graphics.Blit(rt, small);
+                Graphics.Blit(blit && blitMat != null && screen != null ? screen : rt, small);
                 var prev = RenderTexture.active;
                 RenderTexture.active = small;
                 var tex = new Texture2D(w, h, TextureFormat.RGB24, false);

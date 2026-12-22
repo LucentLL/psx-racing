@@ -30,7 +30,7 @@ namespace PSXRacing
     ///
     /// WHAT THE DRIVER SEES (2026-12-21, second round). Three things are the game's, not the almanac's, because
     /// a moon nobody can see from the driver's seat is no moon: (1) the NIGHT hour stands for its whole block
-    /// (22:00 to 04:00), and the moon is taken at the moment in it, nearest the 23:15 clock, when it is up
+    /// (22:00 to 04:00), and the moon is taken at a moment in it when it is up and the road looks at it
     /// (<see cref="NightClock"/>); (2) its HEIGHT is drawn lower than it is (<see cref="ShownAlt"/>: true near the
     /// horizon, a winter full moon 74 degrees up is shown at 19) - the order is kept, high in winter and low in
     /// summer, and it stays inside the windscreen; the old night's light stood at 16 degrees; (3) its SIZE is
@@ -285,7 +285,17 @@ namespace PSXRacing
             Seasons.VenueNow(out var region, out _);
             PlaceOf(region, out double lat, out double lon);
             var local = LocalNow(hour, out bool exact);
-            if (hour == TimeOfDay.Night && !exact) local = NightClock(local, lat, lon);
+            if (hour == TimeOfDay.Night && !exact)
+            {
+                // chosen once a scene and date: an hour applied again in mid-drive must not move the moon
+                var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+                if (nightFor != local || nightScene != scene)
+                {
+                    nightFor = local; nightScene = scene;
+                    nightPick = NightClock(local, lat, lon, RoadHeadings());
+                }
+                local = nightPick;
+            }
             var s = Compute(ToUtc(local), lat, lon);
             s.local = local;
             bool day = hour == TimeOfDay.Morning || hour == TimeOfDay.Noon || hour == TimeOfDay.Afternoon;
@@ -307,22 +317,60 @@ namespace PSXRacing
         /// <summary>
         /// THE NIGHT'S MOMENT. NIGHT is one hour of the game's table and stands for the block 22:00 to 04:00. At
         /// 23:15 sharp the real moon is under the horizon more than half the nights of the year, and a last
-        /// quarter is never seen at all. So the moon is taken at the moment in the block, nearest 23:15, when it
-        /// stands at least 7 degrees up: a half moon setting at 22:45, a waning crescent rising at 03:00. A night
-        /// with no such moment (four days before a new moon to six after it) is a moonless night.
+        /// quarter is never seen at all. So the moon is taken at a moment in the block when it stands at least 7
+        /// degrees up, and of those, on a stage or a circuit, one when the ROAD looks at it: a one-way stage has a
+        /// side of the sky its driver never faces (Lake Lure runs west and north-west all the way: at 23:15 the
+        /// moon was ahead of him on 10 % of the road, against 48 % for the old painted one). Free roam and an even
+        /// circuit get the moment nearest 23:15. A night with no such moment (four days before a new moon to six
+        /// after it) is a moonless night, and a waning moon rises behind a west-bound driver, as it does.
         /// </summary>
-        public static System.DateTime NightClock(System.DateTime at, double lat, double lon)
+        public static System.DateTime NightClock(System.DateTime at, double lat, double lon, float[] road = null)
         {
-            for (int step = 0; step <= 19; step++)
-                for (int sign = 1; sign >= -1; sign -= 2)
+            var best = at; double top = double.NegativeInfinity;
+            for (int step = -5; step <= 19; step++)       // 22:00 to 04:00 round 23:15
+            {
+                var t = at.AddMinutes(step * 15);
+                double fromTen = (t - at.Date.AddHours(22)).TotalHours;
+                if (fromTen < 0.0 || fromTen > 6.0) continue;
+                var c = Compute(ToUtc(t), lat, lon);
+                if (c.altDeg < 7.0) continue;
+                double score = -0.005 * System.Math.Abs(step);
+                if (road != null)
                 {
-                    if (step == 0 && sign < 0) continue;
-                    var t = at.AddMinutes(step * 15 * sign);
-                    double fromTen = (t - at.Date.AddHours(22)).TotalHours;
-                    if (fromTen < 0.0 || fromTen > 6.0) continue;
-                    if (Compute(ToUtc(t), lat, lon).altDeg >= 7.0) return t;
+                    // the share of the road with the moon inside a chase frame (44 degrees each side), worth more
+                    // the clearer it stands of hills and trees
+                    double seen = 0.0;
+                    for (int k = 0; k < road.Length; k++)
+                        seen += road[k] * Mathf.Clamp01((44f - Mathf.Abs(Mathf.DeltaAngle(k * 10f + 5f, (float)c.azDeg))) / 14f);
+                    score += seen * (0.35 + 0.65 * System.Math.Min(1.0, (c.altDeg - 7.0) / 18.0));
                 }
-            return at;
+                if (score > top) { top = score; best = t; }
+            }
+            return best;
+        }
+
+        static System.DateTime nightFor, nightPick;
+        static UnityEngine.SceneManagement.Scene nightScene;
+        static TrackPath headsPath; static Vector3 headsStart; static int headsCount; static float[] heads;
+        /// <summary>Where the venue's road goes: the share of it on each 10-degree bearing (36, from north), in the
+        /// direction it is driven. Null with no fixed road (free roam).</summary>
+        static float[] RoadHeadings()
+        {
+            var path = Object.FindAnyObjectByType<TrackPath>();
+            if (path == null || path.Count < 40) { headsPath = null; return null; }
+            Vector3 start = path.GetPoint(0);
+            if (heads != null && headsPath == path && headsStart == start && headsCount == path.Count) return heads;
+            var h = new float[36]; int n = 0;
+            for (int i = 0; i < path.Count; i += 6)
+            {
+                Vector3 t = path.GetTangent(i);
+                if (t.x * t.x + t.z * t.z < 1e-6f) continue;
+                h[Mathf.Clamp((int)(Mathf.Repeat(Mathf.Atan2(t.x, t.z) * Mathf.Rad2Deg, 360f) / 10f), 0, 35)] += 1f; n++;
+            }
+            if (n == 0) return null;
+            for (int k = 0; k < 36; k++) h[k] /= n;
+            headsPath = path; headsStart = start; headsCount = path.Count; heads = h;
+            return h;
         }
 
         /// <summary>The moon for the scene's hour, its globals pushed. Called by TimeOfDay.ApplySky (both
