@@ -28,14 +28,14 @@ Both inputs are in git (base d6cd57ea, donor 62069b23): the tool runs without th
 | canopy, land use, rail, noise walls, facades, low-rise | position | nothing to do |
 | saves | no road numbers found in the life-sim code (grep, not a full read) | nothing to do |
 
-**Proof so far.** Typecheck OK. The game's own code loads the new map (outside Unity, CITYSIM): 1,181 -> 1,192 signal junctions, 3,091 -> 10,463 stop
+**Proof so far.** Typecheck OK. With the ring switch off (the default) the exporter still rebuilds the shipped map byte for byte (EXPORT CHECK OK, 19:38). The game's own code loads the new map (outside Unity, CITYSIM): 1,181 -> 1,192 signal junctions, 3,091 -> 10,463 stop
 or yield junctions. 16 tiles with nothing new beside them, old map against new, every bit: the shape of every road, kerb, walk, junction, paint line,
 ground and collider mesh is identical in all 16. What is NOT the same there: street furniture and lamp halos in 9 tiles (one of them far outside the ring),
 tree cards in 8, a sign and one road's asphalt sheet (old for new) in 1, undergrowth in 1. Cause not found; likely the dressing that is spaced and chosen along a
 whole road from its far end (a road now cut upstream starts anew). The city-wide skyline mesh differs too.
 **Not done:** no picture, no drive, no census or line gate on the new streets, no frame rate, no clean load time.
 
-**The price** is in `SP\fleet56\sidestreets\DONE.md` and the final report: about +1.5 to 1.7 GB of baked tiles, 5,064 of 39,140 tiles change.
+**The price** is in `SP\fleet56\sidestreets\DONE.md` and the final report: about +1.45 to 1.65 GB of baked tiles (estimate), 5,064 of 39,140 tiles change.
 
 ---
 
