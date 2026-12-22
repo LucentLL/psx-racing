@@ -179,10 +179,11 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
         float2 hl = PSXAsphHash(float2(cell * 7.0 + g.x * 31.0 + 5.0, li * 3.0 + g.y * 17.0 + 11.0 + seed));
         float rowOn = step(hr.x, 0.26 * tired), laneOn = (1.0 - rowOn) * step(hl.x, 0.46 * tired);
         float panel = rowOn > 0.5 ? (hr.y < 0.6 ? 0.0 : 1.0) : 2.0 + floor(hl.y * 5.999);
-        // every other lane mirrored (a row's ends meet), a lane's own panel either way round and either way up: four looks each
-        float fu = f, up = frac(hr.y * 13.7) < 0.5 ? 1.0 : 0.0;
-        if (rowOn > 0.5 ? frac(li * 0.5) > 0.25 : frac(hl.y * 23.9) < 0.5) fu = 1.0 - fu;
-        if (rowOn < 0.5) up = frac(hl.y * 41.3) < 0.5 ? 1.0 : 0.0;
+        // a panel either way round and either way up: four looks each. In a row every other lane stands half a turn round,
+        // so the crack goes on over the lane line with its slope and width, and no mirror image stands at the line
+        float odd = rowOn * step(0.25, frac(li * 0.5)), hq = rowOn > 0.5 ? hr.y : hl.y;
+        float fl = abs(step(0.5, frac(hq * 23.9)) - odd), up = abs(step(0.5, frac(hq * 41.3)) - odd);
+        float fu = fl > 0.5 ? 1.0 - f : f;
         if (up > 0.5) cv = -cv;
         float cu = (panel + clamp(fu, 0.004, 0.996)) * 0.125;
         float2 cdx = float2(rdx.x * W / lw * 0.125, rdx.y * vM / ASPH_PANEL_M), cdy = float2(rdy.x * W / lw * 0.125, rdy.y * vM / ASPH_PANEL_M);
