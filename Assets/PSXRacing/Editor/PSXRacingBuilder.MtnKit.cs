@@ -718,10 +718,10 @@ namespace PSXRacing.EditorTools
             Vector3 rt = Vector3.Cross(Vector3.up, fwd);
             float hx = W0 * 0.5f * sx, hz = D0 * 0.5f * sz;
             MkGround(mid, rt, fwd, hx, hz, out float lo, out float hi);
-            if (hi - lo > 4.2f) return false;
+            if (hi - lo > 6f) return false;
             foreach (float u in new[] { -hx, hx }) foreach (float w in new[] { -hz, hz })
             { Vector3 p = mid + rt * u + fwd * w; if (StageCorridor(p.x, p.z, halfW + 1.6f, out _)) return false; }
-            float floorY = hi + 0.12f;
+            float floorY = hi + 0.12f - Mathf.Clamp(hi - lo - 2.6f, 0f, 0.8f);   // (a steep lot: the back of the house cut into the hill)
             var m = mkModels[name];
             Vector3 at = farm ? mid + rt * (1.15f * sx) - fwd * (1.15f * sz) : mid;   // the farmhouse's origin is the middle of its walls, not of its porch
             var M = Matrix4x4.TRS(new Vector3(at.x, floorY, at.z), Quaternion.LookRotation(fwd, Vector3.up), new Vector3(sx, 1f, sz));
@@ -751,6 +751,7 @@ namespace PSXRacing.EditorTools
             {
                 // (seen from the front, left to right is -rt to +rt: the quad's outside is to the left of travel, as the town's walls)
                 MkSkirtRing(buf, new[] { mid + rt * hx + fwd * hz, mid - rt * hx + fwd * hz, mid - rt * hx - fwd * hz, mid + rt * hx - fwd * hz }, floorY - 0.78f, lo - 0.4f);
+                MkCellar(buf, new[] { mid + rt * hx + fwd * hz, mid - rt * hx + fwd * hz, mid - rt * hx - fwd * hz, mid + rt * hx - fwd * hz }, floorY - 0.78f, mid + fwd * hz + rt * (farm ? 1.15f * sx : 0f), h);
             }
             Vector3 front = Vector3.Lerp(c0, c1, 0.5f); front.y = floorY;
             if (farm) MkSteps(buf, front + rt * (1.15f * sx) + Vector3.up * 0.68f, rt, fwd, floorY + 0.68f, 1.9f, halfW, "mkm:Deck", "mkm:Pearl");
@@ -776,6 +777,38 @@ namespace PSXRacing.EditorTools
             }
             mkSkirts++;
         }
+
+        /// <summary>
+        /// A house on a steep lot: where its stone stands 2.3 m or more out of the ground it is a cellar storey, with windows and one door in it
+        /// (it was up to five metres of blank stone). None where the front steps come down (<paramref name="steps"/>).
+        /// </summary>
+        static void MkCellar(TownBuf buf, Vector3[] r, float top, Vector3 steps, int seed)
+        {
+            bool was = mkWalls, door = false; mkWalls = true; Vector3 cen = Vector3.zero; foreach (var x in r) cen += x; cen /= r.Length;
+            for (int i = 0; i < r.Length; i++)
+            {
+                Vector3 p = r[i], q = r[(i + 1) % r.Length], e = q - p; e.y = 0f; float L = e.magnitude; if (L < 3f) continue;
+                Vector3 outN = new Vector3(-e.z, 0, e.x) / L; if (Vector3.Dot(outN, (p + q) * 0.5f - cen) < 0f) { var t = p; p = q; q = t; e = -e; outN = -outN; }
+                Vector3 dir = e / L; int nb = Mathf.Max(1, Mathf.FloorToInt((L - 0.8f) / 3.1f));
+                for (int k = 0; k < nb; k++)
+                {
+                    float s = 0.4f + (L - 0.8f) * (k + 0.5f) / nb; Vector3 at = new Vector3(p.x, 0, p.z) + dir * s; Vector3 ds = at - steps; ds.y = 0f; if (ds.magnitude < 2.1f) continue;
+                    float g = float.MinValue; foreach (float o in new[] { 0.3f, 1.2f }) foreach (float w in new[] { -0.6f, 0.6f }) { Vector3 x = at + outN * o + dir * w; g = Mathf.Max(g, DrapeY(x.x, x.z)); }
+                    if (top - g < 2.3f) continue;
+                    float yB = top - 2.6f;   // the cellar's own floor
+                    if (!door && Mathf.Abs(g - yB) < 0.4f)
+                    {
+                        Vector3 b = new Vector3(at.x, g + 0.03f, at.z) + outN * 0.03f, w = dir * 0.47f, up = Vector3.up * 2.05f; MsDoor(buf, b - w, b - w + up, b + w + up, b + w, 0.94f, 2.05f, 2);
+                        CasingBoard(buf, "mkm:Pearl", b - dir * 0.56f, b - w, 2.1f, outN, 0.03f); CasingBoard(buf, "mkm:Pearl", b + w, b + dir * 0.56f, 2.1f, outN, 0.03f);
+                        TrimBox(buf, "mkm:Pearl", b - dir * 0.6f + Vector3.up * 2.08f, b + dir * 0.6f + Vector3.up * 2.08f, outN, 0.12f, 0.045f); door = true; continue;
+                    }
+                    if ((Hash(k * 2.3f + i, seed % 7919) / 11) % 4 == 0) continue;
+                    Town3FlushWindow(buf, new Vector3(at.x, Mathf.Max(yB + 0.95f, g + 0.5f), at.z), outN, 0.9f, Mathf.Min(1.25f, top - 0.25f - Mathf.Max(yB + 0.95f, g + 0.5f)), "mkm:Pearl", (seed / 7) % 3);
+                }
+            }
+            mkWalls = was; mkCellars++;
+        }
+        static int mkCellars;
 
         /// <summary>The inn or a church on its footprint: its front along the footprint's long side (the inn) or its gable end (a church),
         /// toward the road's nearer side.</summary>
