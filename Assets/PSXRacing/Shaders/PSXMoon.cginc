@@ -57,7 +57,7 @@ float3 PSXMoonHalo(float3 dir)
     float lit = saturate(_PSXMoonSun.w);
     float3 mid = md + toSun * ((1.0 - lit) * 0.8 * _PSXMoon2.w / max(length(toSun), 1e-3));
     float x = max(0.0, length(dir - mid) / _PSXMoon2.w - lerp(0.45, 1.0, lit));
-    return _PSXMoonCol.rgb * ((exp(-1.8 * x) * 0.045 + exp(-0.45 * x) * 0.0125) * sqrt(saturate(_PSXMoonNorth.w)) * k);
+    return _PSXMoonCol.rgb * ((exp(-1.8 * x) * 0.035 + exp(-0.45 * x) * 0.010) * sqrt(saturate(_PSXMoonNorth.w)) * k);
 }
 
 /// What moonlight leaves of the stars and of the Milky Way in direction dir: all of them on a moonless night, two
@@ -99,7 +99,7 @@ float3 PSXMoonDisc(float3 dir, out float cover)
     if (_PSXMoon2.x < 0.5 || _PSXMoonPos.w <= 0.001) return float3(0, 0, 0);
     float3 md = normalize(_PSXMoonPos.xyz);
     float c = dot(dir, md);
-    // a pixel's margin past the rim for the soft edge (the radius is 1.2 to 2.2 degrees: cos within 2e-4)
+    // a pixel's margin past the rim for the soft edge
     if (c < _PSXMoon2.y - 0.0002) return float3(0, 0, 0);
     float3 north = normalize(_PSXMoonNorth.xyz);
     float3 right = normalize(cross(north, md));       // Unity: right = cross(up, forward)

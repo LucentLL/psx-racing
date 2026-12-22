@@ -33,12 +33,11 @@ namespace PSXRacing
     /// (22:00 to 04:00), and the moon is taken at a moment in it when it is up and the road looks at it
     /// (<see cref="NightClock"/>); (2) its HEIGHT is drawn lower than it is (<see cref="ShownAlt"/>: true near the
     /// horizon, a winter full moon 74 degrees up is shown at 19) - the order is kept, high in winter and low in
-    /// summer, and it stays inside the windscreen; the old night's light stood at 16 degrees; (3) its SIZE is
-    /// bigger than life and changes more than life (<see cref="ShownRadiusDeg"/>), biggest low over the horizon,
-    /// as people remember it.
+    /// summer, and it stays inside the windscreen; the old night's light stood at 16 degrees; (3) its SIZE is a
+    /// little over life (<see cref="ShownRadiusDeg"/>), so that its face can be seen, and changes as it really does.
     ///
-    /// Switch: <see cref="On"/> (LAB "MOON: REAL PHASES", OLD by default until judged in the game; PSX_MOON2=1 on,
-    /// anything else the old moon exactly).
+    /// Switch: <see cref="On"/> (LAB "MOON: REAL PHASES", NEW by default since the owner's verdict of 2026-12-22;
+    /// PSX_MOON2=0 = the old moon exactly).
     /// Tools: PSX_MOON_DATE=yyyy-MM-dd or yyyy-MM-ddTHH:mm (local time) forces the date (and clock).
     /// </summary>
     public static class MoonSky
@@ -50,7 +49,7 @@ namespace PSXRacing
             get => on;
             set { if (on == value) return; on = value; if (Application.isPlaying) TimeOfDay.Reapply(); }
         }
-        static bool on = System.Environment.GetEnvironmentVariable("PSX_MOON2") == "1";
+        static bool on = System.Environment.GetEnvironmentVariable("PSX_MOON2") != "0";
 
         /// <summary>Test runs: days added to the game's date, so one run can walk a month of moons
         /// ("set:MoonSky.DayShift:7"). 0 in play.</summary>
@@ -61,20 +60,22 @@ namespace PSXRacing
         }
         static int dayShift;
 
-        /// <summary>The disc's angular radius high in the sky at the moon's mean distance, degrees. The real moon
-        /// is 0.26 degrees: 9 pixels across on a 1080-line screen, no face to be seen. The disc painted into the
-        /// old night photograph was 2.8 degrees in radius, the computed sky's 0.73. At 1.4 it is about 48 pixels
-        /// across at 1080 lines and 21 at 480: its seas read.</summary>
-        public static float BaseRadiusDeg = 1.4f;
+        /// <summary>The disc's angular radius high in the sky at the moon's mean distance, degrees. The real moon's is
+        /// 0.26. PC136 drew 1.4, then up to 1.18 x for a near moon and 1.30 x for a low one: 2.6 to 4.2 degrees across,
+        /// five to eight real moons ("Moon looked nice, but sometimes too large", the owner, 2026-12-22). Now 0.70 to 0.89
+        /// across, the year's largest one and a half real moons: about 23 to 29 pixels on his 2054-line window, where the
+        /// seas can still be told apart; at the true size (18 pixels there, 9 on a 1080-line screen) they cannot.</summary>
+        public static float BaseRadiusDeg = 0.37f;
 
-        /// <summary>The radius it is drawn at: the distance's change doubled (x0.87 to x1.18 instead of 0.93 to
-        /// 1.09, which no eye would notice), and up to 30 % bigger low over the horizon - the moon as people see
-        /// it, not as a camera does.</summary>
+        /// <summary>How much bigger it is drawn at the horizon than high up (the eye does this, a camera does not).</summary>
+        public static float LowBonus = 0.10f;
+
+        /// <summary>The radius it is drawn at: its real change with distance over the month and the year (0.95 to 1.10,
+        /// not exaggerated any more), and up to <see cref="LowBonus"/> more within 30 degrees of the horizon.</summary>
         public static float ShownRadiusDeg(State s)
         {
-            float dist = 1f + (s.sizeScale - 1f) * 2f;
-            float high = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((float)s.altDeg / 35f));
-            return BaseRadiusDeg * dist * Mathf.Lerp(1.30f, 1f, high);
+            float high = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((float)s.altDeg / 30f));
+            return BaseRadiusDeg * s.sizeScale * Mathf.Lerp(1f + LowBonus, 1f, high);
         }
 
         /// <summary>The height it is drawn at for its real height (degrees), from dusk to dawn: the real one at

@@ -82,7 +82,7 @@ namespace PSXRacing.EditorTools
             finally
             {
                 SetDate(null);
-                MoonSky.On = System.Environment.GetEnvironmentVariable("PSX_MOON2") == "1";
+                MoonSky.On = System.Environment.GetEnvironmentVariable("PSX_MOON2") != "0";
                 Seasons.Forced = null; Seasons.Invalidate();
                 RaceHandoff.WeatherOverride = oldWeather;
                 SkyModePrefs.ToolSky = -1;
@@ -244,7 +244,7 @@ namespace PSXRacing.EditorTools
                 {
                     // the disc at three sizes, from the same eye
                     float keep = MoonSky.BaseRadiusDeg;
-                    foreach (float r in new[] { 0.95f, 1.9f })
+                    foreach (float r in new[] { 0.26f, 0.60f })
                     {
                         MoonSky.BaseRadiusDeg = r; Apply(c.hour);
                         Pair($"moon_{venue}_{c.tag}_r{Mathf.RoundToInt(r * 100f)}", "new", road, fwd, c.hour, 1080, false, s.shownDir);
