@@ -138,6 +138,7 @@ namespace PSXRacing
             chunkRad[slot] = radius * gpuRoot.lossyScale.x;
             if (cards != null) foreach (var r in cards) if (r != null) SunShadows.ShadowStandIns.Add(r);
             poolUsed[slot] = true;
+            if (reachBuilt != null) reachBuilt[slot] = false;   // (perf-1221: its cells again, on their next use)
             cardsKnown = false;
             return slot;
         }
@@ -160,6 +161,7 @@ namespace PSXRacing
             chunkWorld[slot] = PoolNowhere; chunkRad[slot] = 0f;
             System.Array.Clear(chunkMask, slot * MaskW, MaskW);
             poolUsed[slot] = false;
+            if (reachBuilt != null) reachBuilt[slot] = false;
             cardsKnown = false;
         }
 

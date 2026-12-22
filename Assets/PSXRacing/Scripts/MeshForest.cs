@@ -554,8 +554,10 @@ namespace PSXRacing
             cardsKnown = false;
         }
 
-        void OnEnable() => RenderPipelineManager.beginCameraRendering += OtherCamera;
-        void OnDisable() => RenderPipelineManager.beginCameraRendering -= OtherCamera;
+        /// <summary>(perf-1221) Every forest that draws for the other cameras (the city's streamed pool too): EmitFace asks them.</summary>
+        static readonly System.Collections.Generic.List<MeshForest> hookedForests = new System.Collections.Generic.List<MeshForest>();
+        void OnEnable() { RenderPipelineManager.beginCameraRendering += OtherCamera; hookedForests.Add(this); }
+        void OnDisable() { RenderPipelineManager.beginCameraRendering -= OtherCamera; hookedForests.Remove(this); }
 
         void OtherCamera(ScriptableRenderContext ctx, Camera cam)
         {
@@ -952,13 +954,22 @@ namespace PSXRacing
                 Material lf = null;
                 var vr1 = variants[variant]; var mn = matsNow[variant];
                 if (mn != null && vr1.leafSub != null) for (int s = 0; s < mn.Length && s < vr1.leafSub.Length; s++) if (vr1.leafSub[s] && mn[s] != null) { lf = mn[s]; break; }
-                FoliageLook.Stamp(c, lod >= 3 ? lf : m);
+                // (eyes 12-21) not the city's evergreen shrubs: at the trees' hue and their darkness a holly read as a dead bush
+                if (!(FoliageLook.City && !FoliageLook.Stage && vr1.height < FoliageLook.CityTreeM)) FoliageLook.Stamp(c, lod >= 3 ? lf : m);
             }
             c.SetVector("_PSXLodFade", f);
             c.SetVector("_PSXLodThin", new Vector4(thin, 0f, 0f, 0f));
             c.EnableKeyword("PSX_LODFADE");
             faded[(m, f, thin, crown, box)] = c;
             return c;
+        }
+
+        /// <summary>(fleet 5.6, LAB "snowtrees") the fade copies take their material's snow load again: it changed live.</summary>
+        public void RefreshSnowLoad()
+        {
+            foreach (var kv in faded)
+                if (kv.Key.Item1 != null && kv.Value != null && kv.Value.HasProperty("_LeafSnow")) kv.Value.SetVector("_LeafSnow", kv.Key.Item1.GetVector("_LeafSnow"));
+            preBuilt = false;   // (the depth pre-pass's twins are copies of these)
         }
 
         /// <summary>The thinning for a level: only where that level's fade-out

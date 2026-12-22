@@ -102,6 +102,7 @@ namespace PSXRacing
         {
             AppliedDress = Mathf.Clamp(dress, 0, Seasons.DressCount - 1);
             PushSnowCover();
+            SnowHD.PushGlobals();   // (snow 12-21) the road cover's near grain
             FarForest2.PushDress(AppliedDress);   // (lure-far 12-06) the far canopy's grade for this dress
             // FALL 2: early / peak / late fall on the leaves that carry _LeafFall (x 0: the peak as built)
             Shader.SetGlobalVector("_PSXFallPhase", new Vector4(Seasons.Fall2Live && AppliedDress == (int)Season.Fall ? 1f : 0f, Seasons.FallPhase(RaceHandoff.CalendarDay), 0f, 0f));
@@ -127,6 +128,7 @@ namespace PSXRacing
             }
             if (swapped > 0)
                 Debug.Log("[SeasonDress] " + Seasons.DressNames[AppliedDress] + " on " + swapped + " renderers.");
+            SnowHD.SyncWindrow(AppliedDress);   // (snow 12-21) the ploughed windrow on a stage's road edges
             FarCrowns.Sync();   // (foliage-look 12-17) the far mountains' crowns, in this dress
         }
 
@@ -175,7 +177,11 @@ namespace PSXRacing
 
         static Material VariantOf(Entry e, int dress)
         {
-            if (!winterGroundLive && e.oldVariants != null && dress < e.oldVariants.Length && e.oldVariants[dress] != null)
+            // (HISROWS 12-21) IN SNOW THE PACK'S HD SNOW IS THE FLOOR, whatever "snowfloor" says: its own snow variant is mostly brown litter
+            // with thin white patches, and with the row on it took the place of SNOW GROUND: PACK HD on every stage's floor and verge. The
+            // row is then the clear winter day's patches alone (without the HD snow: both, as before).
+            bool flat = !winterGroundLive || (dress == Seasons.DressSnow && SnowHD.Live && SnowHD.Built == null);
+            if (flat && e.oldVariants != null && dress < e.oldVariants.Length && e.oldVariants[dress] != null)
                 return e.oldVariants[dress];
             if (e.variants != null && dress < e.variants.Length && e.variants[dress] != null)
                 return e.variants[dress];

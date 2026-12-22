@@ -58,7 +58,12 @@ namespace PSXRacing
         /// sea keeps the old water until that is fixed. Lakes, rivers and the
         /// city take the HD water.</summary>
         /// (water-1221: a live LAB row, "seahd"; the environment still sets its start.)
-        public static bool SeaOn = EnvBool("PSX_WATER_HD_SEA", SeaDefault);
+        public static bool SeaOn
+        {
+            get => seaOn;
+            set { if (seaOn == value) return; seaOn = value; Refresh(false); }   // (water3: the sea's materials change their queue with it, whoever sets it)
+        }
+        static bool seaOn = EnvBool("PSX_WATER_HD_SEA", SeaDefault);
         /// <summary>The "seahd" row's default (water-1221).</summary>
         public const bool SeaDefault = false;
 
@@ -68,6 +73,16 @@ namespace PSXRacing
         /// _PSXWaterRiver2). OLD: the mesh's white water as one sheet across the rapids. PSX_WATER_RIVER2=0 / =1.</summary>
         public static bool River2 = EnvBool("PSX_WATER_RIVER2", River2Default);
         public const bool River2Default = true;
+        /// <summary>LAB "rapids" (water3-1221): white water that shows from the chase camera - bars of rock the river breaks
+        /// over, in the river's own metres (PSXWaterHD.cginc HDRapids) - on the Rocky Broad, and with "cityflow" on
+        /// Charlotte's creeks. OLD: river 2's faint lines. PSX_WATER_RAPIDS=0 / =1.</summary>
+        public static bool Rapids
+        {
+            get => rapids;
+            set { if (rapids == value) return; rapids = value; if (On && waterHere) StageWater.DrawRiver(value); }   // (a stage's river is drawn in full precision for it)
+        }
+        static bool rapids = EnvBool("PSX_WATER_RAPIDS", RapidsDefault);
+        public const bool RapidsDefault = false;
         static readonly int River2Id = Shader.PropertyToID("_PSXWaterRiver2");
 
         static bool EnvBool(string name, bool dflt)
@@ -137,6 +152,7 @@ namespace PSXRacing
                 if (SeaOn || !seaHere) foreach (var m in scanBuf) QueueMaterial(m);
                 scanBuf.Clear();
                 if (waterHere && (SeaOn || !seaHere)) Warm();
+                if (waterHere && rapids) StageWater.DrawRiver(true);
             }
             return waterHere && (SeaOn || !seaHere);
         }
@@ -367,7 +383,7 @@ namespace PSXRacing
             Vector2 dir = speed > 1e-3f ? wind / speed : new Vector2(0.8f, 0.6f);
             Shader.SetGlobalVector(WindId, new Vector4(dir.x, dir.y, speed, clear));
             Shader.SetGlobalFloat(RainId, rain);
-            Shader.SetGlobalFloat(River2Id, River2 ? 1f : 0f);
+            Shader.SetGlobalFloat(River2Id, Rapids ? 2f : River2 ? 1f : 0f);
         }
 
         static long memoKey = long.MinValue;
@@ -506,12 +522,12 @@ namespace PSXRacing
         /// stones (less absorption, so the bed shows), amber-green, its surface
         /// roughened by the flow at 0.25 per m/s, foam only at the rapids.</summary>
         public static readonly Look River = new Look(
-            new Vector4(0.30f, 0.12f, 0.14f, 0f), new Vector4(0.030f, 0.034f, 0.016f, 0f), new Vector4(4f, 1f, 0.8f, 0.25f));
+            new Vector4(0.30f, 0.12f, 0.14f, 8f), new Vector4(0.030f, 0.034f, 0.016f, 0f), new Vector4(4f, 1f, 0.8f, 0.25f));   // (absorb.w: metres to a uv unit down and across the river - StageRiver's)
         /// <summary>Charlotte's Catawba, its lakes and creeks: green-brown,
         /// turbid with red clay, slow; no shore foam (part B, item 7: the
         /// frame's depth foamed every gently sloping bank).</summary>
         public static readonly Look City = new Look(
-            new Vector4(1.5f, 1.2f, 1.45f, 0f), new Vector4(0.042f, 0.048f, 0.028f, 0f), new Vector4(8f, 0.7f, 0f, 0.6f));
+            new Vector4(1.5f, 1.2f, 1.45f, 8f), new Vector4(0.042f, 0.048f, 0.028f, 0f), new Vector4(8f, 0.7f, 0f, 0.6f));   // (absorb.w: as the river's, where WaterBodies.CityWaterContract gave a creek its metres)
 
         static readonly int AbsorbId = Shader.PropertyToID("_Absorb");
         static readonly int ScatterId = Shader.PropertyToID("_Scatter");

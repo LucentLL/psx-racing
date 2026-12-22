@@ -839,6 +839,9 @@ namespace PSXRacing
             lodBounds[1] = new Bounds(camPos + fwd * ((lod0To + lod1To) * 0.5f), size);
             lodBounds[2] = new Bounds(camPos + fwd * ((lod1To + meshRange) * 0.5f), size);
             lodBounds[3] = new Bounds(camPos + fwd * (meshRange + 400f), size);
+            // (perf-1221, LAB "forestreach") which lists can hold anything, by 32 m cells instead of whole tiles: MeshForest.Reach.cs
+            bool fine = FineReach && pooled && !reachAll && variants.Length <= 128 && !wideInstances && !DebugExact && instTilt == null;   // (LIVE136: its cells hold 128 kinds, the chunks' masks 256)
+            if (fine) ReachFine(camPos);
             int drawn = 0;
             bool pre = DepthPre;
             if (pre && !preBuilt) BuildPre();
@@ -847,7 +850,8 @@ namespace PSXRacing
                 if (!cmdOn[c]) continue;
                 int v = cmds[c].variant, l = cmds[c].lod;
                 if (!Reached(l, v)) continue;
-                if (pre && cmdPre[c])
+                // (perf-1221: past the MID level a crown is a few pixels: its depth first saves no shading there and is a second draw)
+                if (pre && cmdPre[c] && !(fine && FineReachPre && l >= 2))
                 {
                     // a cutout: its depth first, then its colour where that depth is (DepthPre)
                     cmdRpDepth[c].camera = cam; cmdRpDepth[c].worldBounds = lodBounds[l];
@@ -868,16 +872,86 @@ namespace PSXRacing
 
         /// <summary>The mirrors and the reflection faces: each canopy
         /// species' list of the drawn near chunks, as impostors.</summary>
-        void GpuOtherCamera(Camera cam)
+        void GpuOtherCamera(Camera cam) => GpuOtherCamera(cam, -1, false);
+
+        /// <summary>(perf-1221) <paramref name="layer"/> 0..31: the draws ride on that layer (a reflection face's own),
+        /// -1 the forest's. <paramref name="bySight"/>: only the species of the chunks whose sphere touches the
+        /// camera's own frustum - every other list holds nothing this camera could show, and each was a draw.</summary>
+        void GpuOtherCamera(Camera cam, int layer, bool bySight)
         {
             if (!cardsKnown) return;
+            bool all = !bySight || reachAll;
+            if (!all)
+            {
+                System.Array.Clear(sight, 0, MaskW);
+                bool some = false;
+                GeometryUtility.CalculateFrustumPlanes(cam, otherPlanes);
+                for (int ci = 0; ci < chunkWorld.Length; ci++)
+                {
+                    uint f = chunkFlag[ci];
+                    if (f != 1u && f != 3u) continue;              // (the cull lists the other cameras' cards from these alone)
+                    int cm = ci * MaskW; ulong more = 0UL;
+                    for (int k = 0; k < MaskW; k++) more |= chunkMask[cm + k] & ~sight[k];
+                    if (more == 0UL) continue;                     // nothing this chunk could add
+                    Vector3 wc = chunkWorld[ci];
+                    float rad = chunkRad[ci] + OtherSightMarginM;
+                    bool seen = true;
+                    for (int k = 0; k < 6 && seen; k++)
+                    {
+                        var pn = otherPlanes[k].normal;
+                        seen = pn.x * wc.x + pn.y * wc.y + pn.z * wc.z + otherPlanes[k].distance >= -rad;
+                    }
+                    if (!seen) continue;
+                    for (int k = 0; k < MaskW; k++) sight[k] |= chunkMask[cm + k];
+                    some = true;
+                }
+                if (!some) return;
+            }
             var b = new Bounds(cam.transform.position, Vector3.one * (2f * (Mathf.Max(farRange, meshRange) + 1000f)));
             for (int c = mainCmds; c < cmds.Length; c++)
             {
                 if (!cmdOn[c]) continue;
+                int v = cmds[c].variant;
+                if (!all && (sight[v >> 6] >> (v & 63) & 1UL) == 0UL) continue;
                 cmdRp[c].camera = cam;
                 cmdRp[c].worldBounds = b;
+                if (layer >= 0) cmdRp[c].layer = layer;
                 Graphics.RenderMeshIndirect(in cmdRp[c], cmds[c].mesh, argsBuf, 1, c);
+                if (layer >= 0) cmdRp[c].layer = gameObject.layer;
+            }
+        }
+        /// <summary>A tree's crown past its chunk's sphere (the sphere is of the plants' feet), metres.</summary>
+        const float OtherSightMarginM = 40f;
+        readonly Plane[] otherPlanes = new Plane[6];
+        readonly ulong[] sight = new ulong[MaskW];   // (LIVE136: the kinds one mirror or one face sees, a bit a kind as chunkMask)
+
+        /// <summary>(perf-1221, CarReflections.Direct) One reflection face's forest: every forest's far cards, on
+        /// <paramref name="layer"/> (the face's alone: the camera draws several faces a frame), by what the face sees.
+        /// <paramref name="first"/>: the frame's first face (the old CPU lists are queued once, on the forest's own layer).</summary>
+        public static void EmitFace(Camera face, int layer, bool first)
+        {
+            if (!MeshTreesOn || face == null) return;
+            long pc = PerfClock.On ? PerfClock.Now() : 0;
+            for (int i = 0; i < hookedForests.Count; i++)
+            {
+                var f = hookedForests[i];
+                if (f == null || f.mainCam == null || (face.cullingMask & (1 << f.gameObject.layer)) == 0) continue;
+                if (f.UseGpu) f.GpuOtherCamera(face, layer, CarReflections.FaceCull);
+                else if (first) f.OtherCameraLegacy(face);
+            }
+            if (PerfClock.On) PerfClock.Add(PerfClock.Slot.ForestOther, pc);
+        }
+
+        /// <summary>(perf-1221, CockpitInterior.Mirrors) A mirror's forest, as its own camera's hook sends it, by what it sees.</summary>
+        public static void EmitMirror(Camera cam)
+        {
+            if (!MeshTreesOn || cam == null) return;
+            for (int i = 0; i < hookedForests.Count; i++)
+            {
+                var f = hookedForests[i];
+                if (f == null || f.mainCam == null || (cam.cullingMask & (1 << f.gameObject.layer)) == 0) continue;
+                if (f.UseGpu) f.GpuOtherCamera(cam, -1, true);
+                else f.OtherCameraLegacy(cam);
             }
         }
 

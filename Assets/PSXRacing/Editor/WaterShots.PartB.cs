@@ -651,7 +651,7 @@ namespace PSXRacing.EditorTools
 
         static void CompileCheck()
         {
-            foreach (var name in new[] { WaterLook.ShaderName, WaterLook.DepthCopyShader })
+            foreach (var name in new[] { WaterLook.ShaderName, WaterLook.DepthCopyShader, "PSX/Lit" })   // (water3: the ground carries the surf's swash)
             {
                 var sh = Shader.Find(name);
                 if (sh == null) { Debug.LogError("[WaterShot] COMPILE: no shader " + name); continue; }
@@ -659,10 +659,11 @@ namespace PSXRacing.EditorTools
                 for (int si = 0; si < data.SubshaderCount; si++)
                 {
                     var sub = data.GetSubshader(si);
-                    for (int pi = 0; pi < sub.PassCount; pi++)
+                    for (int pi = 0; pi < (name == "PSX/Lit" ? 1 : sub.PassCount); pi++)
                     {
                         var pass = sub.GetPass(pi);
-                        foreach (var kw in name == WaterLook.ShaderName ? new[] { new string[0], new[] { WaterLook.Keyword } } : new[] { new string[0] })
+                        foreach (var kw in name == WaterLook.ShaderName ? new[] { new string[0], new[] { WaterLook.Keyword } }
+                                         : name == "PSX/Lit" ? new[] { new[] { "PSX_GROUNDBLEND" } } : new[] { new string[0] })
                             foreach (var plat in new[] { UnityEditor.Rendering.ShaderCompilerPlatform.GLES3x, UnityEditor.Rendering.ShaderCompilerPlatform.Vulkan, UnityEditor.Rendering.ShaderCompilerPlatform.D3D })
                                 foreach (var stage in new[] { UnityEditor.Rendering.ShaderType.Vertex, UnityEditor.Rendering.ShaderType.Fragment })
                                 {
@@ -675,6 +676,7 @@ namespace PSXRacing.EditorTools
                                         if (msg.severity == UnityEditor.Rendering.ShaderCompilerMessageSeverity.Error) errs++;
                                         sb.Append(" | ").Append(msg.severity).Append(": ").Append(msg.message).Append(" (line ").Append(msg.line).Append(')');
                                     }
+                                    W1221Note($"COMPILE {name} pass {pi} [{string.Join(" ", kw)}] {plat} {stage}: {(info.Success ? "OK" : "FAILED")}, {errs} error(s)");
                                     Debug.Log($"[WaterShot] COMPILE {name} pass {pi} [{string.Join(" ", kw)}] {plat} {stage}: {(info.Success ? "OK" : "FAILED")}, {errs} error(s), {info.ShaderData?.Length ?? 0} bytes{sb}");
                                 }
                     }

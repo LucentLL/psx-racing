@@ -22,7 +22,11 @@ namespace PSXRacing
     ///        a deck or pier;
     ///   kind car-barrier | car-wall | car-building | car-any : the player's car, lamps on,
     ///        at a spot on a road (named) where a median barrier / a wall / a building cuts
-    ///        its beams' line to ground at its own level beyond.
+    ///        its beams' line to ground at its own level beyond. (LIGHTS, 12-21) and the same spot from the game's own
+    ///        chase camera, everything off | LIGHTS STOP AT WALLS: &lt;tag&gt;_leak_&lt;name&gt;_chase_old | _chase_new.jpg;
+    ///   kind lamp-under | lamp-over : (LIGHTS) a lamp standing on a deck and the ground under it; a lamp under a deck and
+    ///        the road on top of it.
+    /// Variants n3 (nothing blocks), n4 (NIGHT 4), lw (LIGHTS STOP AT WALLS alone).
     /// On a stage (&amp;stage=ID&amp;leak=car-rock) the same for a rock face along the stage
     /// road, and a night shot of the stage (PerfTour.Stage.cs calls <see cref="StageNight4"/>).
     /// Files: &lt;tag&gt;_leak.csv, &lt;tag&gt;_leak_&lt;name&gt;_&lt;variant&gt;.jpg.
@@ -84,7 +88,7 @@ namespace PSXRacing
             var cam = Camera.main;
             var chase = cam.GetComponent<ChaseCamera>() ?? Object.FindAnyObjectByType<ChaseCamera>();
             if (chase != null) chase.enabled = false;
-            int W = 1920, H = 1030;
+            int W = 2560, H = 1372;
             var rt = new RenderTexture(W, H, 32, RenderTextureFormat.Default) { antiAliasing = 1 };
             var screen = new RenderTexture(W, H, 0, RenderTextureFormat.Default) { antiAliasing = 1 };
             rt.Create(); screen.Create(); apCam = cam; apRT = rt;
@@ -179,6 +183,24 @@ namespace PSXRacing
             {
                 if (!Physics.Raycast(head + Vector3.down * 0.3f, Vector3.down, out var gh, 40f, StreetLights.N4Mask, QueryTriggerInteraction.Ignore)) continue;
                 float gy = gh.point.y;
+                if (want == "under" || want == "over")
+                {
+                    // (LIGHTS) through a deck, straight down or straight up: the other road's surface within 6 m of the lamp's foot
+                    for (float r = 0f; r <= 6f; r += 2f)
+                        for (int b = 0; b < (r == 0f ? 1 : 8); b++)
+                        {
+                            var q = head + Quaternion.Euler(0f, b * 45f, 0f) * Vector3.forward * r;
+                            RaycastHit g2;
+                            if (want == "under") { if (!Physics.Raycast(new Vector3(q.x, gy - 2.6f, q.z), Vector3.down, out g2, 9f, StreetLights.N4Mask, QueryTriggerInteraction.Ignore)) continue; }
+                            else if (!Physics.Raycast(new Vector3(q.x, head.y + 9f, q.z), Vector3.down, out g2, 8.6f, StreetLights.N4Mask, QueryTriggerInteraction.Ignore)) continue;
+                            if (g2.normal.y < 0.8f || g2.collider == null || !(g2.collider.name.StartsWith("Roads") || g2.collider.name.StartsWith("Ground"))) continue;
+                            float gap = want == "under" ? gy - g2.point.y : g2.point.y - head.y;
+                            if (gap < (want == "under" ? 4f : 0.4f)) continue;
+                            float w2 = 10f - gap + (6f - r) * 0.1f;
+                            if (w2 > bestScore) { bestScore = w2; bestHead = head; bestP = g2.point; bestB = "deck, the other road " + gap.ToString("0.0", CultureInfo.InvariantCulture) + " m " + want; }
+                        }
+                    continue;
+                }
                 for (int b = 0; b < 48; b++)
                 {
                     float a = (b + 0.25f) / 48f * Mathf.PI * 2f;
@@ -213,11 +235,11 @@ namespace PSXRacing
             foreach (var hh in n4Heads) if ((hh - bestHead).sqrMagnitude > 300f * 300f) { offLamp = hh; break; }
             string where = "head " + V(bestHead) + " patch " + V(bestP) + " plan " + new Vector2(bestP.x - bestHead.x, bestP.z - bestHead.z).magnitude.ToString("0.0", CultureInfo.InvariantCulture) + " m";
             Say("LEAK " + name + " lamp-" + want + ": " + where + " blocker " + bestB);
-            bool n4Was = StreetLights.Night4;
-            var variants = new (string v, bool n4, bool solo)[] { ("n3_on", false, true), ("n3_off", false, false), ("n4_on", true, true), ("n4_off", true, false) };
+            bool n4Was = StreetLights.Night4, lwWas = StreetLights.LightWalls;
+            var variants = new (string v, bool n4, bool solo, bool lw)[] { ("n3_on", false, true, false), ("n3_off", false, false, false), ("lw_on", false, true, true), ("lw_off", false, false, true), ("n4_on", true, true, false), ("n4_off", true, false, false) };
             foreach (var vr in variants)
             {
-                StreetLights.Night4 = vr.n4;
+                StreetLights.Night4 = vr.n4; StreetLights.LightWalls = vr.lw;
                 // "off": another lamp alone, 300 m+ away (the field stays on, so the city-night regime is the same)
                 StreetLights.N4SoloAt = vr.solo ? bestHead : offLamp;
                 StreetLights.N4SoloM = 0.6f;
@@ -231,7 +253,13 @@ namespace PSXRacing
                 leakCsv.AppendLine(name + ",lamp-" + want + "," + bestB + "," + vr.v + "," + y.ToString("0.0", CultureInfo.InvariantCulture) + "," + light.ToString("0.0000", CultureInfo.InvariantCulture) + "," + where + " " + det);
             }
             StreetLights.N4SoloAt = new Vector3(float.NaN, 0f, 0f);
-            StreetLights.Night4 = n4Was;
+            // (LIGHTS) the place itself, every lamp burning: what a player sees there
+            foreach (bool lw in new[] { false, true })
+            {
+                StreetLights.Night4 = false; StreetLights.LightWalls = lw; StreetLights.N4Touch();
+                yield return Shoot("leak_" + name + (lw ? "_all_new" : "_all_old") + ".jpg", cam, eye, bestP, rt, screen, blit, tex, W, H, 70, LeakSettleS);
+            }
+            StreetLights.Night4 = n4Was; StreetLights.LightWalls = lwWas;
             StreetLights.N4Touch();
             for (int i = 0; i < 40; i++) { Pump(); yield return null; }
         }
@@ -314,17 +342,18 @@ namespace PSXRacing
             var eye = EyeFor(bP, srcAt);
             string where = "car " + V(bPos) + " patch " + V(bP) + " " + Vector3.Distance(srcAt, bP).ToString("0.0", CultureInfo.InvariantCulture) + " m";
             Say("LEAK " + name + " car-" + want + ": " + where + " blocker " + bB);
-            bool n4Was = StreetLights.Night4;
-            var variants = new (string v, bool n4, bool on, bool pool)[]
+            bool n4Was = StreetLights.Night4, lwWas = StreetLights.LightWalls;
+            var variants = new (string v, bool n4, bool on, bool pool, bool lw)[]
             {
-                ("n3_on", false, true, false), ("n3_off", false, false, false), ("n3_pool", false, true, true),
-                ("n4_on", true, true, false), ("n4_off", true, false, false), ("n4_pool", true, true, true),
+                ("n3_on", false, true, false, false), ("n3_off", false, false, false, false), ("n3_pool", false, true, true, false),
+                ("lw_on", false, true, false, true), ("lw_off", false, false, false, true), ("lw_pool", false, true, true, true),
+                ("n4_on", true, true, false, false), ("n4_off", true, false, false, false), ("n4_pool", true, true, true, false),
             };
             // (night5) the patch's distance from the fan's origin: the patch is lit while the reach toward it is past it
             float patchD = -1f;
             foreach (var vr in variants)
             {
-                StreetLights.Night4 = vr.n4; StreetLights.N4Touch();
+                StreetLights.Night4 = vr.n4; StreetLights.LightWalls = vr.lw; StreetLights.N4Touch();
                 CarLights.ToolPoolOnly = vr.pool;
                 if (cl != null) cl.enabled = vr.on;
                 // (night5) the frames and seconds from the switch until the reach toward the patch first ends
@@ -335,7 +364,7 @@ namespace PSXRacing
                 for (int i = 0; i < 6 || Time.time - t6 < 0.1f; i++)
                 {
                     car.ResetTo(bPos + Vector3.up * 0.45f, rot, seated: true); Pump(); yield return null; fSw++;
-                    if (vr.n4 && vr.on && cl != null && !traced) { if (patchD < 0f) patchD = cl.OccPatchDist(bP); if (cl.OccReachToward(bP) >= 0f && cl.OccReachToward(bP) < patchD) { traced = true; trace = " cut " + fSw + "f " + (Time.time - tSw).ToString("0.000", CultureInfo.InvariantCulture) + "s"; } }
+                    if ((vr.n4 || vr.lw) && vr.on && cl != null && !traced) { if (patchD < 0f) patchD = cl.OccPatchDist(bP); if (cl.OccReachToward(bP) >= 0f && cl.OccReachToward(bP) < patchD) { traced = true; trace = " cut " + fSw + "f " + (Time.time - tSw).ToString("0.000", CultureInfo.InvariantCulture) + "s"; } }
                 }
                 yield return Shoot("leak_" + name + "_" + vr.v + ".jpg", cam, eye, bP, rt, screen, blit, tex, W, H, 50, LeakSettleS);
                 float y = PatchY(cam, tex, W, H, bP);
@@ -347,6 +376,7 @@ namespace PSXRacing
             // (night5) THE SHRINK: the beam's reaches set clear on every bearing (as if the car had just turned
             // toward the barrier or met its end from open road), then frame by frame until the reach toward
             // the patch ends short of it; frames and game seconds, at this run's own frame rate
+            StreetLights.LightWalls = false;
             if (cl != null && patchD > 0f)
             {
                 StreetLights.Night4 = true; StreetLights.N4Touch(); cl.enabled = true;
@@ -364,7 +394,26 @@ namespace PSXRacing
                 Say("LEAK " + name + " shrink: the patch cut after " + res);
                 leakCsv.AppendLine(name + ",car-" + want + "," + bB + ",shrink,-1,-1," + res);
             }
-            StreetLights.Night4 = n4Was; StreetLights.N4Touch();
+            // (LIGHTS, 12-21) the same spot as the player has it: his chase camera, the car on its wheels, OLD | NEW
+            var ch = cam.GetComponent<ChaseCamera>() ?? Object.FindAnyObjectByType<ChaseCamera>();
+            if (ch != null && cl != null)
+            {
+                bool chWas = ch.enabled;
+                ch.enabled = true; cl.enabled = true;
+                ChaseCamera.PreviewView(ChaseCamera.View.Chase);
+                foreach (bool lw in new[] { false, true })
+                {
+                    StreetLights.Night4 = false; StreetLights.LightWalls = lw; StreetLights.N4Touch();
+                    float t1 = Time.time;
+                    for (int i = 0; i < 40 || Time.time - t1 < 1.5f; i++) { car.ResetTo(bPos + Vector3.up * 0.45f, rot, seated: true); Pump(); yield return null; }
+                    for (float t2 = Time.time; Time.time - t2 < 1.2f;) { Pump(); yield return null; }
+                    Capture(cam, rt, screen, blit, tex, W, H);
+                    var jpg = tex.EncodeToJPG(92);
+                    PSXPerfTour_Post(tag + "_leak_" + name + (lw ? "_chase_new" : "_chase_old") + ".jpg", jpg, jpg.Length);
+                }
+                ch.enabled = chWas;
+            }
+            StreetLights.Night4 = n4Was; StreetLights.LightWalls = lwWas; StreetLights.N4Touch();
             if (cl != null) cl.enabled = false;
         }
 
