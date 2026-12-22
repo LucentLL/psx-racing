@@ -37,6 +37,8 @@ namespace PSXRacing.City
 
         /// <summary>For the census: what the parts did since the counters were cleared.</summary>
         public static int R2BeamSpans, R2Heads, R2Cushions, R2LevelWallEnds, R2NoseCushions; public static float R2BeamM;
+        /// <summary>Null in a build. A census that sets it gets every new end: what, where (world), whose edge.</summary>
+        public static List<(string what, Vector3 at, int edge)> R2Places;
 
         /// <summary>How far a guardrail runs on along the parapet it is bolted to; its terminal head; the end's flare.</summary>
         const float R2LapM = 1.6f, R2HeadL = 0.62f, R2HeadW = 0.36f, R2HeadH = 0.50f, R2EndOutM = 0.4f, R2EndOutLenM = 9f, R2WallReachM = 25f;
@@ -315,6 +317,7 @@ namespace PSXRacing.City
                 g.Up(a + up, f + up, e + up, b + up, Vector2.zero, Vector2.zero, Vector2.zero, Vector2.zero);
             }
             R2Cushions++;
+            R2Places?.Add(("cushion " + conRule, tip + tileOrigin, conEdge));
             ConNote(ConKind.WBeam, "crash-cushion", back, tip, R2CushionHalf, R2CushionH, R2CushionH);
         }
 
@@ -346,6 +349,7 @@ namespace PSXRacing.City
                 bk.Face(P(1, -1, lo), P(1, -1, hi), P(1, 1, hi), P(1, 1, lo), along, pass == 0 ? m0 : q0, pass == 0 ? m1 : q1, pass == 0 ? m2 : q2, pass == 0 ? m3 : q3);
             }
             R2Heads++;
+            R2Places?.Add(("head", front + tileOrigin, conEdge));
         }
 
         static readonly List<(float t0, float t1, bool cut0, bool cut1)> r2Parts = new List<(float, float, bool, bool)>(8);

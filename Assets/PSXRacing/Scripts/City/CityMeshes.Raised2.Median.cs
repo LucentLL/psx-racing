@@ -173,6 +173,7 @@ namespace PSXRacing.City
                 for (int q = 0; q < 4; q++) tb.Up(r2ProfA[q], r2ProfA[q + 1], r2ProfB[q + 1], r2ProfB[q], T(r2ProfA[q]), T(r2ProfA[q + 1]), T(r2ProfB[q + 1]), T(r2ProfB[q]));
                 CurbMedianCap(tb, org, r2ProfB, dirE);
             }
+            R2Places?.Add(("median nose", tip + org, e.index));
             CurbMedianSpans++; R2MedianNoses++;
             CurbMedianM += reach; MedianConcreteSpans++; MedianConcreteM += reach;
             lock (CurbMedianByEdge) { CurbMedianByEdge.TryGetValue(e.index, out float mm); CurbMedianByEdge[e.index] = mm + reach; }
