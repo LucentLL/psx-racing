@@ -338,31 +338,6 @@ namespace PSXRacing.LifeSim
             y -= h + 8f;
         }
 
-        /// <summary>Under an upgrade row on the parts page: the next stage is
-        /// on the shelf already.</summary>
-        void SpareForUpgradeRow(OwnedCar car, Upgrades.Kind kind, ref float y)
-        {
-            var p = Spares.ForUpgrade(S, car, kind);
-            if (p == null) return;
-            var plan = Spares.Plan(S, car, p, false, Spares.Use.Upgrade);
-            float w = Mathf.Min(ColW, 640f);
-            var captured = p;
-            MenuKit.Button(body, "ON THE SHELF: " + p.label + " - FIT IT YOURSELF",
-                new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, w), y), new Vector2(w, 40f),
-                plan.ok ? (UnityEngine.Events.UnityAction)(() =>
-                {
-                    string err = Spares.Fit(S, car, captured, false, Spares.Use.Upgrade);
-                    Booked(err, captured.label + " (spare) going on");
-                }) : null, 14, plan.ok ? (Color?)new Color(0.20f, 0.30f, 0.24f, 1f) : MenuKit.BtnBgDisabled);
-            y -= 44f;
-            MenuKit.Para(body, "  you have this on the shelf: " + Junkyard.GradeWord(p.grade).ToLowerInvariant() +
-                    " " + plan.what.ToLowerInvariant() + ", no charge   ·   " +
-                    (plan.ok ? plan.days + "d" : plan.reason),
-                MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y), out float h, TextAnchor.UpperLeft,
-                plan.ok ? MenuKit.Good : MenuKit.Bad, ColW);
-            y -= h + 10f;
-        }
-
         /// <summary>On the car's own page, above its faults: how many spares on
         /// the shelf this car can take, and the door to them.</summary>
         void SpareSummaryLine(OwnedCar car, ref float y)
