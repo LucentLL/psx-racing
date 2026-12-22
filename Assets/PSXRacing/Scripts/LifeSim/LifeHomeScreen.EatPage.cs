@@ -96,13 +96,44 @@ namespace PSXRacing.LifeSim
                 DriveCard(S.cars[i], x + (i % cols) * (cw + G), y - (i / cols) * (ch + G), cw, ch);
         }
 
-        void DriveCard(OwnedCar car, float x, float y, float w, float h)
+        /// <summary>ALL MY CARS as cards (two or three across, every car on one screen); a press opens the car's page.</summary>
+        void BuildGarageCards()
+        {
+            const float G = 10f;
+            float y = CdTop, dw = S.debugMode ? 300f : 0f, bw = 200f;
+            // (MY CARS is one of the tabs, so there is no BACK over the page: the way back to the stage is here)
+            MenuKit.Button(body, "<  MY CARS", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, bw), y), new Vector2(bw, 40f),
+                () => { garageList = false; Rebuild(); }, 17, GoBg).gameObject.name = "Btn_GARAGE_STAGE";
+            int here = 0, faults = 0;
+            foreach (var c in S.cars) { if (CarWhere.Available(S, c)) here++; faults += KnownFaults(c); }
+            EvLine(S.cars.Count + (S.cars.Count == 1 ? " CAR" : " CARS") + ", " + here + " AT HOME  ·  ROOM FOR " + Mathf.Max(0, Room.GarageSlots(S) - S.cars.Count) + " MORE" +
+                   (faults > 0 ? "  ·  " + faults + (faults == 1 ? " KNOWN FAULT" : " KNOWN FAULTS") : ""), 22, ColL + bw + 18f, y, ColW - bw - dw - 40f, 40f, EvSilver);
+            if (S.debugMode)
+                MenuKit.Button(body, "DEBUG — ADD ANY CAR", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColRight(ColR, 300f), y), new Vector2(300f, 40f),
+                    () => { tab = "debugcars"; debugCarPage = 0; Rebuild(); }, 15, new Color(0.26f, 0.14f, 0.34f, 1f));
+            y -= 48f;
+            int n = S.cars.Count, cols = n <= 3 ? 1 : 2, rows;
+            while (true)
+            {
+                rows = Mathf.CeilToInt(n / (float)cols);
+                if (cols >= 3 || (y - CdFloor + G) / rows - G >= 74f) break;
+                cols++;
+            }
+            float cw = cols == 1 ? Mathf.Min(ColW, 900f) : (ColW - (cols - 1) * G) / cols, ch = Mathf.Clamp((y - CdFloor + G) / rows - G, 66f, 104f);
+            for (int i = 0; i < n; i++)
+            {
+                var car = S.cars[i];
+                DriveCard(car, ColL + (i % cols) * (cw + G), y - (i / cols) * (ch + G), cw, ch, () => { garageCarId = car.id; tab = "carmenu"; Rebuild(); });
+            }
+        }
+
+        void DriveCard(OwnedCar car, float x, float y, float w, float h, UnityEngine.Events.UnityAction open = null)
         {
             // DRY IS A REFUSAL HERE, not at the line: every road from there wants fuel too (CarStays).
-            string no = CarStays(car);
+            string no = open != null ? null : CarStays(car);
             bool mine = car.id == S.activeCar, away = CarWhere.Away(S, car);
             var b = CdButton("Btn_CAR_" + car.id, x, y, w, h, no != null ? new Color(0.13f, 0.13f, 0.135f, 1f) : mine ? new Color(0.34f, 0.26f, 0.09f, 1f) : CdPressBg,
-                no != null ? null : (UnityEngine.Events.UnityAction)(() =>
+                no != null ? null : open ?? (UnityEngine.Events.UnityAction)(() =>
                 {
                     S.activeCar = car.id;
                     LifeSimManager.Save();
@@ -111,10 +142,10 @@ namespace PSXRacing.LifeSim
             var spec = CarCatalog.Get(car.specId);
             float l = -w * 0.5f, cy = -(h - 58f) * 0.5f;
             EvRound(b.transform, "CarPaint", l + 14f, -(h - 30f) * 0.5f, 46f, 30f, PaintOf(spec, car), 7f);
-            string word = away ? CarWhere.ReadyLabel(S, car).ToUpperInvariant() : no ?? (mine ? "LAST DRIVEN" : null);
+            string word = away ? CarWhere.ReadyLabel(S, car).ToUpperInvariant() : no ?? (mine ? open != null ? "YOU DRIVE THIS" : "LAST DRIVEN" : null);
             float right = l + w - 14f, tx = l + 74f;
             float pw = 0f;
-            if (!string.IsNullOrEmpty(word)) pw = CdPill(b.transform, word, right, cy - 30f, no != null ? StBadBg : StGoodBg, 28f, w * 0.5f) + 10f;
+            if (!string.IsNullOrEmpty(word)) pw = CdPill(b.transform, word, right, cy - 30f, no != null || away ? StBadBg : StGoodBg, 28f, w * 0.5f) + 10f;
             float worst = Mathf.Min(Mathf.Min(car.engine, car.tires), Mathf.Min(car.carHP, car.paint));
             string cond = S.debugMode ? Mathf.RoundToInt(worst) + "%" : LifeRules.ConditionLabel(worst).ToUpperInvariant();
             int known = KnownFaults(car);
@@ -123,7 +154,8 @@ namespace PSXRacing.LifeSim
             EvLine(cond, 20, right - condW, cy, condW, 30f, known > 0 ? MenuKit.Bad : worst > 60f ? MenuKit.Good : worst > 30f ? MenuKit.Accent : MenuKit.Bad, TextAnchor.MiddleRight, true, b.transform);
             EvLine(car.displayName, 24, tx, cy, right - condW - 10f - tx, 30f, no != null ? EvSilver : Color.white, TextAnchor.MiddleLeft, true, b.transform);
             string facts = away ? "AT " + CarWhere.ShopName(CarWhere.PlaceOf(S, car))
-                : (spec != null ? DrvSide(spec, car) + "  ·  " + CarSpec.ToHp(Upgrades.EffectiveHp(car, spec)) + " HP  ·  " : "") + "FUEL " + Mathf.RoundToInt(car.fuel) + "%";
+                : (open != null ? CarWhere.Label(CarWhere.PlaceOf(S, car)) + "  ·  " : "") + (spec != null ? DrvSide(spec, car) + "  ·  " + CarSpec.ToHp(Upgrades.EffectiveHp(car, spec)) + " HP  ·  " : "") +
+                  (open != null ? car.odoMiles.ToString("N0") + " MI  ·  " : "") + "FUEL " + Mathf.RoundToInt(car.fuel) + "%";
             EvLine(facts, 20, tx, cy - 32f, right - pw - tx, 26f, car.fuel <= DriveFuelPct && !away ? MenuKit.Bad : EvSilver, TextAnchor.MiddleLeft, false, b.transform);
         }
     }
