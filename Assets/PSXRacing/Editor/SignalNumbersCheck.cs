@@ -172,7 +172,8 @@ namespace PSXRacing.EditorTools
         //  IN THE RUNNING GAME: one silent play run of Charlotte free roam (a parked, invisible car), the spots of PSX_SN_SPOTS
         //  ("x,z;x,z"), each with SignalNumbers off and then on: which lens of every standing head is LIT on the lamp texture the
         //  tile draws with, and which halo, against the light its approach obeys, every second for PSX_SN_SECONDS. Writes
-        //  signal_play.txt and two pictures a spot (the junction where crossing ways are green together, off and on) to PSX_SN_OUT.
+        //  signal_play.txt and four pictures a spot to PSX_SN_OUT: night and noon, off and on, from the corner between two crossing
+        //  ways, all at the same second of the signals' clock: one where the baked numbers show both ways green.
         // ------------------------------------------------------------------
         internal static StringBuilder playLog; internal static bool playOk;
         public static void RunPlay()
@@ -222,7 +223,7 @@ namespace PSXRacing.EditorTools
         }
         void End(string why) { if (done) return; done = true; if (why != null) { SignalNumbersCheck.playOk = false; SignalNumbersCheck.playLog.AppendLine(why); } SignalNumbersCheck.EndPlay(); }
 
-        sealed class HeadNow { public Vector3 at; public Vector2 face; public float[] u = new float[3]; public float v; public Texture2D tex; public Mesh halos; public int halo; public int channel; public byte group; public int junction; }
+        sealed class HeadNow { public Vector3 at; public Vector2 face; public float[] u = new float[3]; public float v; public Texture2D tex; public Mesh halos; public int halo; public int channel, baked; public byte group; public int junction; }
 
         IEnumerator Start()
         {
@@ -237,6 +238,9 @@ namespace PSXRacing.EditorTools
             foreach (var c in player.GetComponentsInChildren<Collider>()) c.enabled = false;
             foreach (var r in player.GetComponentsInChildren<Renderer>()) r.enabled = false;
             player.Body.isKinematic = true;
+            var cam = Camera.main; var output = FindAnyObjectByType<PSXCameraOutput>();
+            foreach (var mb in cam.GetComponents<MonoBehaviour>()) if (mb.GetType().Name.EndsWith("Camera") || mb is ChaseCamera) mb.enabled = false;
+            Light sun = RenderSettings.sun; if (sun == null) foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None)) if (l.type == LightType.Directional) { sun = l; break; }
             string spots = System.Environment.GetEnvironmentVariable("PSX_SN_SPOTS"); if (string.IsNullOrEmpty(spots)) spots = "-800,3069;5401,-64;-1777,2893";
             float secs = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_SN_SECONDS") ?? "", NumberStyles.Float, CI, out float sv) ? sv : 45f;
             L.AppendLine("the baked city " + (CityTileCache.On ? "ON" : "OFF: " + CityTileCache.Why) + "; night " + NightGlow.On);
@@ -263,7 +267,7 @@ namespace PSXRacing.EditorTools
                         calm = n == was && n > 0 ? calm + 1 : 0; was = n;
                     }
                     var heads = Gather(world, map, trims, all);
-                    int samples = 0, wrong = 0, dark = 0, halo = 0, crossing = 0; var ever = new HashSet<HeadNow>(); bool shot = false;
+                    int samples = 0, wrong = 0, dark = 0, halo = 0, crossing = 0; var ever = new HashSet<HeadNow>();
                     for (float t1 = Time.time; Time.time - t1 < secs;)
                     {
                         yield return new WaitForSeconds(1f);
@@ -289,25 +293,41 @@ namespace PSXRacing.EditorTools
                             if (h.junction == ji && lit == (int)CitySignals.Aspect.Green && !greens.ContainsKey(h.group)) greens[h.group] = h;
                         }
                         if (ga != null) crossing++;
-                        if (!shot && (ga != null || (on && greens.Count > 0 && Time.time - t1 > 5f)))
-                        {
-                            shot = true;
-                            if (ga == null)   // (on: no crossing green; the same view as the off picture)
-                                foreach (var h in heads) if (h.junction == ji) { if (ga == null) ga = h; else if (gb == null && Mathf.Abs(Vector2.Dot(ga.face, h.face)) < 0.5f) gb = h; }
-                            if (gb != null) Shot(Path.Combine(SignalNumbersCheck.OutDir, "j" + j.id + (on ? "_on" : "_off") + ".png"), viewA.HasValue && on ? viewA.Value : ga.face, viewB.HasValue && on ? viewB.Value : gb.face, j);
-                            if (!on && gb != null) { viewA = ga.face; viewB = gb.face; }
-                        }
                     }
                     L.AppendLine(string.Format(CI, "j{0} ({1:0}, {2:0}) {3}: {4} heads on {5} signal tiles; {6} readings: {7} show another light than the traffic obeys ({8:0.0} %), on {9} heads; {10} halos with another light; not one lens lit {11}; seconds with crossing ways green at this junction {12}",
                         j.id, j.centre.x, j.centre.y, on ? "corrected" : "as baked", heads.Count, was, samples, wrong, 100f * wrong / Mathf.Max(1, samples), ever.Count, halo, dark, crossing));
                     L.AppendLine(string.Format(CI, "    SignalNumbers: tiles {0}, heads {1}, changed {2}, not found {3}, longest {4:0.00} ms", SignalNumbers.Tiles, SignalNumbers.Heads, SignalNumbers.Changed, SignalNumbers.Lost, SignalNumbers.WorstMs));
+                    // the pictures: at one second of the clock, where the baked numbers show two crossing ways green (found once, off)
+                    if (!on) { when = -1; float bestD = -1f; for (int i = 0; i < heads.Count; i++) for (int k = i + 1; k < heads.Count; k++)
+                        {
+                            var x = heads[i]; var y = heads[k];
+                            if (x.junction != ji || y.junction != ji || x.group == y.group || Mathf.Abs(Vector2.Dot(x.face, y.face)) > 0.5f) continue;
+                            for (double t = 0; t < 300; t += 0.5)
+                                if (CitySignals.AspectOf(x.baked, t) == CitySignals.Aspect.Green && CitySignals.AspectOf(y.baked, t) == CitySignals.Aspect.Green && CitySignals.AspectOf(x.baked, t + 2) == CitySignals.Aspect.Green && CitySignals.AspectOf(y.baked, t + 2) == CitySignals.Aspect.Green)
+                                { float d = -Vector2.Distance(new Vector2(x.at.x, x.at.z), new Vector2(y.at.x, y.at.z)); if (when < 0 || d > bestD) { when = t + 1; bestD = d; viewA = x; viewB = y; } break; }
+                        }
+                        L.AppendLine(when < 0 ? "    no second with crossing ways green by the baked numbers" : string.Format(CI, "    pictures at second {0:0.0} of the clock: by the baked numbers both ways green, the traffic obeys {1} and {2}", when, CitySignals.AspectOf(viewA.channel, when), CitySignals.AspectOf(viewB.channel, when))); }
+                    if (when >= 0)
+                        foreach (int hour in new[] { TimeOfDay.Night, TimeOfDay.Noon })
+                        {
+                            if (sun != null) TimeOfDay.Apply(hour, sun);
+                            var d = (viewA.face + viewB.face).normalized; var c = (viewA.at + viewB.at) * 0.5f;
+                            var eye = c + new Vector3(d.x, 0f, d.y) * 26f; eye.y = j.roadY + 1.8f;
+                            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(c + Vector3.down * 0.8f - eye)); cam.fieldOfView = 48f;
+                            for (int w = 0; w < 40; w++) yield return null;
+                            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(c + Vector3.down * 0.8f - eye));
+                            yield return new WaitForEndOfFrame();
+                            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(c + Vector3.down * 0.8f - eye));   // (after every rig's LateUpdate)
+                            CitySignals.Tick(when);
+                            Shot(cam, output, Path.Combine(SignalNumbersCheck.OutDir, "j" + j.id + (hour == TimeOfDay.Night ? "_night" : "_noon") + (on ? "_on" : "_off") + ".png"), heads, ji);
+                        }
+                    if (sun != null) TimeOfDay.Apply(TimeOfDay.Night, sun);
                     if (heads.Count == 0 || (on && (wrong > samples / 100 || halo > samples / 100))) SignalNumbersCheck.playOk = false;
                 }
-                viewA = viewB = null;
             }
             End(null);
         }
-        Vector2? viewA, viewB;
+        HeadNow viewA, viewB; double when;
 
         /// <summary>Every standing head: its lenses' places on the lamp texture, its halos, and the channel its approach has in the game's table
         /// (CitySignals.Build run on it: the head at the same place facing the same way).</summary>
@@ -334,7 +354,7 @@ namespace PSXRacing.EditorTools
                         if (d2 < bd) { bd = d2; best = i; }
                     }
                     if (best < 0) continue;
-                    var hn = new HeadNow { at = p, face = f, tex = tex, v = uv[h * 12].y, halos = hal != null ? hal.GetComponent<MeshFilter>().sharedMesh : null, halo = h * 3, channel = truth.heads[best].channel, group = truth.heads[best].group, junction = -1 };
+                    var hn = new HeadNow { at = p, face = f, tex = tex, v = uv[h * 12].y, halos = hal != null ? hal.GetComponent<MeshFilter>().sharedMesh : null, halo = h * 3, channel = truth.heads[best].channel, baked = st.haloLens != null && st.haloLens.Length > h * 3 ? st.haloLens[h * 3] >> 2 : -1, group = truth.heads[best].group, junction = -1 };
                     for (int k = 0; k < 3; k++) hn.u[k] = uv[h * 12 + k * 4].x;
                     float jd = 90f;
                     for (int i = 0; i < all.Count; i++) { if (!all[i].signal) continue; float d = Vector2.Distance(all[i].centre, new Vector2(p.x, p.z)); if (d < jd) { jd = d; hn.junction = i; } }
@@ -344,23 +364,32 @@ namespace PSXRacing.EditorTools
             return list;
         }
 
-        /// <summary>From the corner between two crossing ways, where a head of each faces the camera.</summary>
-        static void Shot(string path, Vector2 fa, Vector2 fb, CitySignals.Junction j)
+        /// <summary>The game's own camera and picture (CarDotsShots.Render: all eight bits, its grade, its occlusion), and which head shows
+        /// what on it, by name of the light.</summary>
+        static void Shot(Camera cam, PSXCameraOutput output, string path, List<HeadNow> heads, int ji)
         {
+            int w = CarDotsShots.W, h = CarDotsShots.H; float aspect = cam.aspect;
             try
             {
-                var d = (fa + fb).normalized; var c = new Vector3(j.centre.x, j.roadY + 5.2f, j.centre.y);
-                var eye = c + new Vector3(d.x, 0f, d.y) * 34f; eye.y = j.roadY + 3.2f;
-                var go = new GameObject("~signalCam"); var cam = go.AddComponent<Camera>();
-                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(c - eye)); cam.fieldOfView = 52f; cam.nearClipPlane = 0.3f; cam.farClipPlane = 900f;
-                var rt = new RenderTexture(1916, 1027, 24); cam.targetTexture = rt; cam.Render();
-                RenderTexture.active = rt; var tex = new Texture2D(1916, 1027, TextureFormat.RGB24, false); tex.ReadPixels(new Rect(0, 0, 1916, 1027), 0, 0); tex.Apply();
-                RenderTexture.active = null; cam.targetTexture = null;
+                CarDotsShots.W = 1916; CarDotsShots.H = 1027; cam.aspect = 1916f / 1027f;
+                CarDotsShots.PlayerAO.Set(true);
+                var tex = CarDotsShots.Render(cam, output, true);
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 File.WriteAllBytes(path, tex.EncodeToPNG());
-                Destroy(tex); Destroy(rt); Destroy(go);
+                Destroy(tex);
+                var sb = new StringBuilder("    " + Path.GetFileName(path) + ":");
+                foreach (var x in heads)
+                {
+                    if (x.junction != ji || Vector3.Dot(x.at - cam.transform.position, new Vector3(x.face.x, 0f, x.face.y)) > 0f) continue;
+                    var q = cam.WorldToScreenPoint(x.at); if (q.z <= 0f) continue;
+                    var vp = cam.WorldToViewportPoint(x.at); if (vp.x < 0f || vp.x > 1f || vp.y < 0f || vp.y > 1f) continue;
+                    int lit = -1; for (int k = 0; k < 3; k++) { var c = x.tex.GetPixel((int)(x.u[k] * x.tex.width), (int)(x.v * x.tex.height)); if (Mathf.Max(c.r, c.g, c.b) > 0.6f) lit = (int)(x.u[k] * 4f); }
+                    sb.Append(string.Format(CI, " [{0:0},{1:0} way {2}: shows {3}, traffic obeys {4}]", vp.x * 1916f, (1f - vp.y) * 1027f, x.group, lit < 0 ? "nothing" : ((CitySignals.Aspect)lit).ToString(), CitySignals.AspectOf(x.channel, CitySignals.Now)));
+                }
+                SignalNumbersCheck.playLog.AppendLine(sb.ToString());
             }
-            catch (System.Exception ex) { SignalNumbersCheck.playLog.AppendLine("picture failed: " + ex.Message); }
+            catch (System.Exception ex) { SignalNumbersCheck.playLog.AppendLine("picture failed: " + ex.Message); SignalNumbersCheck.playOk = false; }
+            finally { CarDotsShots.PlayerAO.Restore(); CarDotsShots.W = w; CarDotsShots.H = h; cam.aspect = aspect; }
         }
     }
 }
