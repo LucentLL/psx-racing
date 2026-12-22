@@ -49,12 +49,16 @@ namespace PSXRacing
             if (root != null && path != null && path == builtFor) return;
             Drop();   // (another stage's, if any)
             if (path == null || path.Count < 20 || Object.FindFirstObjectByType<City.CityWorld>() != null) return;
-            Build(path, snow);
+            // NOT NOW: at a stage's load this runs in SeasonDress.Awake, and the ridge is seated by rays on the stage's
+            // colliders. Built before the first camera draws (BeforeCamera), when all of the stage stands.
+            waiting = path; waitingSnow = snow;
+            if (!hooked) { UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += BeforeCamera; hooked = true; }
         }
+        static TrackPath waiting; static Material waitingSnow;
 
         public static void Drop()
         {
-            Kill(root); root = null; builtFor = null;
+            Kill(root); root = null; builtFor = null; waiting = null; waitingSnow = null;
             foreach (var m in meshes) Kill(m);   // (the stage may have been unloaded with its bank: the meshes are ours all the same)
             Kill(mat); mat = null;
             meshes.Clear(); rend.Clear(); centre.Clear(); radius.Clear(); on.Clear(); coarse.Clear();
@@ -75,7 +79,6 @@ namespace PSXRacing
             root = new GameObject("~SnowWindrow") { hideFlags = Application.isPlaying ? HideFlags.None : HideFlags.DontSave };
             if (Application.isPlaying) UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(root, path.gameObject.scene);
             builtFor = path;
-            if (!hooked) { UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += BeforeCamera; hooked = true; }
             lastEye = new Vector3(1e9f, 0f, 0f);
             mat = new Material(snow) { name = "SnowWindrow", hideFlags = HideFlags.DontSave };
             if (mat.HasProperty("_SnowBank")) mat.SetFloat("_SnowBank", 1f);
@@ -268,7 +271,9 @@ namespace PSXRacing
         static bool hooked;
         static void BeforeCamera(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)
         {
-            if (root == null || cam == null || cam.cameraType == CameraType.Preview) return;
+            if (cam == null || cam.cameraType == CameraType.Preview) return;
+            if (waiting != null && waitingSnow != null) { var p = waiting; var sn = waitingSnow; waiting = null; waitingSnow = null; Build(p, sn); }
+            if (root == null) return;
             CullFor(cam.transform.position);
         }
 
