@@ -3099,7 +3099,11 @@ Shader "PSX/Lit"
                                 // the grain (mean-preserving), a little stronger toward a low sun (lit and shaded crowns);
                                 // per dress its strength (_PSXFF2Dress.x) and the darkest it takes a stand (.z)
                                 float ffLow = _PSXFF2Dress.z > 0.0 ? _PSXFF2Dress.z : 0.4;
-                                float ffGrain = 1.0 + clamp(ffG * _PSXFF2Tex.x * (_PSXFF2Dress.x > 0.0 ? _PSXFF2Dress.x : 1.0) * lerp(1.25, 0.9, cnHigh), ffLow - 1.0, 0.6);
+                                // (HISROWS 12-21) EASED toward both ends, not cut: winter's gain of 2.5 put a quarter of a hillside flat
+                                // on one of the two stops - two tones with hard edges, the camouflage the row was left off for
+                                float ffRaw = ffG * _PSXFF2Tex.x * (_PSXFF2Dress.x > 0.0 ? _PSXFF2Dress.x : 1.0) * lerp(1.25, 0.9, cnHigh);
+                                float ffEnd = lerp(max(1.0 - ffLow, 0.05), 0.6, step(0.0, ffRaw));
+                                float ffGrain = 1.0 + ffEnd * tanh(ffRaw / ffEnd);
                                 float3 ffFar = ffMean * ffGrain;
                                 // the crowns where they are big enough (their own colour, dome and gap), else the groups;
                                 // the gaps' colour, shade and the domes' light only as far as ffGapK allows

@@ -819,7 +819,7 @@ namespace PSXRacing
             {
                 id = "farforest2", group = LabGroup.World, name = "FAR MOUNTAINS: FOREST, NOT PAINT", when = LabWhen.Now, pcOnly = true,
                 def = () => FarForest2.Default,
-                look = "Mountain stages, past the trees' reach (2.2 km): the far slopes keep a forest's grain at every distance (groups of crowns, dark evergreen specks), coloured like the tree cards in front (winter a grey-brown leafless wood, not tan earth); the trees' far edge ends unevenly, stand by stand, instead of on a line. No haze. Default OLD (12-06: not all its gates held). OLD: the smooth painted canopy.",
+                look = "Mountain stages, past the trees' reach (2.2 km): the far slopes keep a forest's grain at every distance (groups of crowns, dark evergreen specks), coloured like the tree cards in front (winter a grey-brown leafless wood, not tan earth); no camouflage blotches in winter, and every far tree stays where it was. No haze. Default OLD (12-06: not all its gates held). OLD: the smooth painted canopy.",
                 env = new[] { "PSX_FARFOREST2" }, members = new[] { "FarForest2.On" },
             });
             // noise walls round 2 (12-03): the red wall's surface, live on every standing tile
@@ -925,7 +925,7 @@ namespace PSXRacing
             {
                 id = "carbeads", group = LabGroup.Cars, name = "RAIN BEADS ON BONNET AND ROOF", when = LabWhen.Now,
                 def = () => CarBeads.Default,
-                look = "In rain and for a while after, beads on the bonnet, roof and boot lid: sparks of the street lamps and the sky on dark paint, dark rims on white, silver and yellow, steady as the car moves; on the road and in the car viewer; none on a dry car.",
+                look = "In rain and for a while after, beads on the bonnet, roof and boot lid: sparks of the street lamps and the sky, no dark dots on pale paint (a bead's dark rim shows only close up), steady as the car moves; on the road and in the car viewer; none on a dry car.",
                 env = new[] { "PSX_CARBEADS" }, members = new[] { "CarBeads.On" },
             });
             // stage round 3 (merged 11-25): the lamp switch is read every frame, so live

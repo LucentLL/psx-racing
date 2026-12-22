@@ -64,7 +64,7 @@ namespace PSXRacing
         /// octave (lower = finer: the small groups carry the grain, the big ones only a drift).</summary>
         public static readonly Vector4[] DressDefault =
         {
-            new Vector4(2.50f, 0.35f, 0.62f, 0.50f),   // Winter (12-06 job 3b: 1.4 / 1.9 / 2.5 tried, 2.5 the least smooth)
+            new Vector4(1.00f, 0.35f, 0.62f, 0.50f),   // Winter (HISROWS 12-21: 2.5 was picked by a smoothness figure and cut a quarter of a hillside to two flat tones = the camouflage)
             new Vector4(1.30f, 1.00f, 0.50f, 0.55f),   // Spring
             new Vector4(1.30f, 1.00f, 0.50f, 0.55f),   // Summer
             new Vector4(1.10f, 1.00f, 0.50f, 0.55f),   // Fall (12-06 job 3b: 1.1 / 1.5 / 2.0 tried, 1.1 nearest the real smooth share and fine texture)
@@ -80,11 +80,13 @@ namespace PSXRacing
         /// the steepest facets (old: every facet past ~37 degrees went grey); z..w: the land under the far cards
         /// turns into the canopy from z to w metres from the eye (old 300-1,800 m), so a gap between the cards shows
         /// more forest, not the floor (zw 0 = as old).</summary>
-        public static readonly Vector4 CardDefault = new Vector4(450f, 0.55f, 500f, 1300f);
+        /// (HISROWS 12-21) x was 450 and <see cref="EdgeDefault"/>.x 300: the row took the far trees away up to 750 m nearer the eye,
+        /// on hills the owner calls bare. 0: every far tree stands as with the row off; the row only adds to the land behind them.
+        public static readonly Vector4 CardDefault = new Vector4(0f, 0.55f, 500f, 1300f);
         public static Vector4 Card = CardDefault;
         /// <summary>x: metres a stand's far edge comes nearer (world-anchored), y: the stands' size in metres, z: the
         /// evergreen specks' lift toward the stand's colour (0 = the conifer colour itself), w unused.</summary>
-        public static readonly Vector4 EdgeDefault = new Vector4(300f, 260f, 0.35f, 0f);
+        public static readonly Vector4 EdgeDefault = new Vector4(0f, 260f, 0.35f, 0f);
         public static Vector4 Edge = EdgeDefault;
 
         static bool? Env(string k)
