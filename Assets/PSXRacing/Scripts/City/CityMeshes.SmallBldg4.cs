@@ -199,6 +199,7 @@ namespace PSXRacing.City
         /// edge, its door to the street (the old streets have theirs at the door: one in four there).</summary>
         static void Sb4Mailboxes(CityMap map, TileMeshes tm, Vector2 min, Vector2 max)
         {
+            sb4WinAt = new Vector2(float.NaN, 0f);   // (the tile's houses are done: the next build of any tile starts clean)
             if (!Sb4Has(CityPropKit.Mailbox) || hwMap == null) return;
             foreach (var d in tileDrives)
             {

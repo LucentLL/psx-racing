@@ -433,6 +433,7 @@ namespace PSXRacing.City
             if (bays < 2) return;
             float along = -hu + (bays / 2) * (W / bays);
             Vector2 n = v * side;
+            if (Sb3Here) { along = Sb5DoorLine(hu, bays, n); if (float.IsNaN(along)) return; }   // SMALL BUILDINGS 5: beside the garage door, not behind it
             Vector2 mid = centre + u * along + n * (hv + 0.03f);
             Vector2 a = mid - u * 0.475f, c = mid + u * 0.475f;
             var bk = buckets[(int)Slot.FacadeHouse];
@@ -807,6 +808,7 @@ namespace PSXRacing.City
                 {
                     float xm = bw * (i + 0.5f), x0 = xm - half, x1 = xm + half;
                     Vector2 p0 = a + dir * x0, p1 = a + dir * x1;
+                    if (Sb5InGarage(p0, p1, ws, outward)) continue;   // SMALL BUILDINGS 5: the garage door stands there
                     Bucket.Tint = tint;
                     HmPlain(tm, kind, a + dir * x, p0, lo, hi, outward, floor, x);
                     // (a rowlock stops at the band's edge: only plain pieces, whose texels match, overlap the band over and under;

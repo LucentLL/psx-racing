@@ -163,7 +163,15 @@ namespace PSXRacing.City
             {
                 var keep = Bucket.Tint; Bucket.Tint = HouseTintOf(c);
                 houseEra = EraPrewar;   // (HousePorch's shapes: deck, posts, shed roof)
-                HousePorch(tm, c + fwd * hv, fwd, rgt, 2f * hu, eave, floor, true);
+                // (round 5: where the house has a garage door, the porch stands beside it, over the entrance)
+                Vector2 pm = c + fwd * hv; float pW = 2f * hu;
+                if (sb5LastGar)
+                {
+                    float left = sb5GarA + hu, right = hu - sb5GarB;
+                    pm += rgt * (right > left ? (sb5GarB + hu) * 0.5f : (sb5GarA - hu) * 0.5f);
+                    pW = Mathf.Max(left, right);
+                }
+                HousePorch(tm, pm, fwd, rgt, pW, eave, floor, true);
                 Bucket.Tint = keep;
             }
             tm.houseSeats.Add(new HouseSeat { kind = 3, c = c, u = rgt, hu = hu, hv = hv, y0 = y0, floor = floor });

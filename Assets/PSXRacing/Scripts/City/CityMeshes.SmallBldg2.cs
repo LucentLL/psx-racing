@@ -77,7 +77,9 @@ namespace PSXRacing.City
         static void Sb2Trim(TileMeshes tm, Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n)
         {
             float len = Mathf.Max(Vector3.Distance(a, b), Vector3.Distance(b, c)) / Sb2SidU;
+            bool nc = Bucket.NoCollide; if (Sb3Here) Bucket.NoCollide = true;   // SMALL BUILDINGS 5: drawn, never collided (the wall behind it is)
             Sb2Face(Sb2B, a, b, c, d, n, new Vector2(0f, Sb2TrimV0), new Vector2(len, Sb2TrimV0), new Vector2(len, Sb2TrimV1), new Vector2(0f, Sb2TrimV1));
+            Bucket.NoCollide = nc;
         }
 
         /// <summary>A box of trim, plan corners p (from) .. q (to) on the wall, standing
@@ -180,7 +182,7 @@ namespace PSXRacing.City
             Vector2 dir = (c - a) / W;
             float bw = W / bays, half = bw * (HouseWinU1 - HouseWinU0) * 0.5f, x = 0f;
             var tint = Bucket.Tint;
-            if (!Sb2SeenFromStreet(outward))
+            if (!Sb2SeenFromStreet(outward) && !Sb5StreetBefore((a + c) * 0.5f, outward))
             {
                 // BLDGCLT-3 (the cost cut): a wall that faces away from every street - its windows are the sash on
                 // the wall with a casing frame round it, no cut and no reveals (four quads, not fourteen)
@@ -188,6 +190,7 @@ namespace PSXRacing.City
                 for (int i = 0; i < bays; i++)
                 {
                     float xm = bw * (i + 0.5f);
+                    if (Sb5InGarage(a + dir * (xm - half), a + dir * (xm + half), ws, outward)) continue;
                     Sb2FlatWindow(tm, a + dir * (xm - half), a + dir * (xm + half), ws, we, outward);
                 }
                 Bucket.Tint = tint;
@@ -196,6 +199,7 @@ namespace PSXRacing.City
             for (int i = 0; i < bays; i++)
             {
                 float xm = bw * (i + 0.5f), x0 = xm - half, x1 = xm + half;
+                if (Sb5InGarage(a + dir * x0, a + dir * x1, ws, outward)) continue;   // SMALL BUILDINGS 5: the garage door stands there
                 Bucket.Tint = tint;
                 Sb2Siding(tm, a + dir * x, a + dir * x0, ws, we, outward, yRef);
                 Sb2Window(tm, a + dir * x0, a + dir * x1, ws, we, outward, -1, yRef, true);
@@ -240,7 +244,7 @@ namespace PSXRacing.City
             Vector2 dir = (p1 - p0) / W;
             Vector3 N = new Vector3(n.x, 0f, n.y);
             int cell = Sb2SashOf(houseBrickAt);
-            float cu0 = Sb2CellU0(cell), cu1 = Sb2CellU1(cell);
+            float key = Sb5Key(p0), cu0 = Sb2CellU0(cell) + key, cu1 = Sb2CellU1(cell) + key;
             Vector2 a = p0 + n * 0.015f, b = p1 + n * 0.015f;
             Bucket.Tint = Sb2Sash;
             Sb2Face(Sb2B, L(a, ws, tm), L(b, ws, tm), L(b, we, tm), L(a, we, tm), N,
@@ -295,7 +299,7 @@ namespace PSXRacing.City
             const float mul = 0.09f;
             float sw = (W - mul * (k - 1)) / k;
             int cell = Sb2SashOf(houseBrickAt);
-            float cu0 = Sb2CellU0(cell), cu1 = Sb2CellU1(cell);
+            float key = Sb5Key(p0), cu0 = Sb2CellU0(cell) + key, cu1 = Sb2CellU1(cell) + key;   // (its own night-light key)
             for (int s = 0; s < k; s++)
             {
                 float xa = s * (sw + mul), xb = xa + sw;
@@ -367,6 +371,7 @@ namespace PSXRacing.City
             float W = Vector2.Distance(a, c);
             if (W < 2f * Sb2CornerW + 0.4f || yb <= ya + 0.3f) return;
             Vector2 dir = (c - a) / W;
+            if (Sb3Here) yb -= 0.03f;   // SMALL BUILDINGS 5: under the roof's slope, not through it
             var keep = Bucket.Tint; Bucket.Tint = Sb2White;
             // (each wall draws its own board: at an outside corner the two meet as one L)
             Sb2Board(tm, a, a + dir * Sb2CornerW, ya, yb, outward, Sb2CornerOut, false, false);

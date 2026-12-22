@@ -86,7 +86,9 @@ namespace PSXRacing.City
             return Matrix4x4.TRS(origin + q.pos, r, new Vector3(sx, sy, sz));
         }
 
-        /// <summary>A tile's building pieces (its share of the one driver's batches).</summary>
+        /// <summary>A tile's building pieces (its share of the one driver's batches). In edit mode too (a picture tool stands
+        /// tiles there: without ExecuteAlways OnEnable never ran and nothing was drawn).</summary>
+        [ExecuteAlways]
         sealed class BldgTileDraw : MonoBehaviour
         {
             public struct Inst { public byte kind; public Matrix4x4 m; public Vector3 at; }

@@ -13436,6 +13436,7 @@ namespace PSXRacing.City
             var tintKeep = Bucket.Tint;
             if (wallSlot == Slot.FacadeHouse) Bucket.Tint = HouseTintOf(centre);   // its siding colour
             if (wallSlot == Slot.FacadeHouse && HouseWallsOn && !skylineBuild && houseBrickLook < 0) { houseBrickLook = HouseBrickChoose(centre, eave - (float.IsNaN(floor) ? y0 + BuildingSink : floor) < 4.6f); houseBrickAt = centre; }
+            if (wallSlot == Slot.FacadeHouse && !skylineBuild) Sb5GarageBegin(centre, u, v, hu, hv, floor); else sb5Gar = false;   // SMALL BUILDINGS 5
             EmitFacadeQuad(tm, wallSlot, c2, c1, y0, eave, v);
             EmitFacadeQuad(tm, wallSlot, c1, c4, y0, eave, u);
             EmitFacadeQuad(tm, wallSlot, c4, c3, y0, eave, -v);
@@ -13451,6 +13452,7 @@ namespace PSXRacing.City
                 if (HouseRoofsOn)
                 {
                     HouseBoxRoof(tm, centre, u, hu, hv, eave, ridge, floor);   // ROUND 2: gable or hip (CityMeshes.HouseParts.cs)
+                    sb5LastGar = sb5Gar; sb5Gar = false;
                     if (Sb3Here && hwMap != null && !float.IsNaN(floor)) Sb3Wing(tm, centre, u, hu, hv, y0, eave, floor);   // SMALL BUILDINGS 3
                     Bucket.Tint = tintKeep; return;
                 }
