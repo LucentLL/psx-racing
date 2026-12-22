@@ -1645,6 +1645,7 @@ Shader "PSX/Lit"
             #define CROWN_GAIN_CITY    0.85   // a named landmark's floodlit crown in the lit city (NightCrowns)
             #define CITY_ROAD_KEEP     0.06   // share of the asphalt texel's tint the city's lamps keep
             #define CITY_ROAD_LIFT     1.35   // the lamps on a lit city pavement x this (night v3: refs' road Ycode 90-141)
+            #define N4_ROAD_FLOOR      0.10   // NIGHT 4's cap on a road stops here: what the lit asphalt itself reads
             #define CW_SPANDREL        0.22   // a curtain floor's dark slab, as a share of the storey
             #define CW_MULLION         0.12   // a curtain bay's mullion, as a share of the bay
             #define SIGN_GAIN          0.85   // a lit sign face after dark, as a share of its texel (WP-23)
@@ -3911,8 +3912,24 @@ Shader "PSX/Lit"
                         effA = n4L * lerp(1.0, n4BG, cityNight) * roadLift;
                         effB = n4L * n4BG;
                     }
-                    lampGain *= min(1.0, _PSXNight4.z / max(effA, 1e-4));
-                    beamGain *= lerp(1.0, min(1.0, _PSXNight4.z / max(effB, 1e-4)), saturate(N.y * 3.0 - 1.5));
+                    float n4CapA = min(1.0, _PSXNight4.z / max(effA, 1e-4)), n4CapB = min(1.0, _PSXNight4.z / max(effB, 1e-4));
+                    // (LIGHTS, 12-21) WHAT LIES IN A ROAD IS NEVER CAPPED UNDER THE ASPHALT: the thin dark lines along the lanes
+                    // of PC107 were the STREETCAR'S RAILS on West Trade and Elizabeth (CityRail.EmitEmbedded: dark iron on the
+                    // structure atlas). A prop-atlas texel looking up is capped by the whole sheet's mean, pale concrete: iron as
+                    // dark as the asphalt beside it (no line with NIGHT 4 off) went to a third of it. A texel over the asphalt's
+                    // level is brought down to it and no lower, on a road and on what looks up off the atlas.
+                    float n4Road = step(0.99, _Wet);
+                  #ifdef PSX_ATLAS
+                    n4Road = max(n4Road, saturate(N.y * 3.0 - 1.5));
+                  #endif
+                    [branch] if (n4Road > 0.0)
+                    {
+                        float n4T = dot(tex.rgb, float3(0.2126, 0.7152, 0.0722));
+                        n4CapA = max(n4CapA, n4Road * min(1.0, N4_ROAD_FLOOR / max(n4T * lampGain, 1e-4)));
+                        n4CapB = max(n4CapB, n4Road * min(1.0, N4_ROAD_FLOOR / max(n4T * beamGain, 1e-4)));
+                    }
+                    lampGain *= n4CapA;
+                    beamGain *= lerp(1.0, n4CapB, saturate(N.y * 3.0 - 1.5));
                 }
                 float3 light = (sunAmb + (headD * beamGain + lampD * lampGain) * roadN) * expo;
                 // (night-r1 12-07, retroreflect; PSXHeadlights.cginc PSXHeadRetro) the paint and the signs' sheeting
