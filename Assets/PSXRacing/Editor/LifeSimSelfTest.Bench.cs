@@ -325,9 +325,8 @@ namespace PSXRacing.EditorTools
             // In a repair: a step lost, and the ruined part is bought once more, once.
             var st = BenchLoad(world, out var c2);
             var f = BenchPlant(c2, "oil_leak", false);
-            st.sysSkill[(int)comp] = 40f;
             Workbench.SubOf("oil_leak", out var oc);
-            st.sysSkill[(int)oc] = 34f;
+            st.sysSkill[(int)oc] = 25f;
             BenchDice(1);
             int m0 = st.money;
             Workbench.DoRepairStep(st, c2, f);
