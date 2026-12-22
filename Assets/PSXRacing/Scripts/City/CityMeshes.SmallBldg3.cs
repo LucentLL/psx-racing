@@ -114,13 +114,17 @@ namespace PSXRacing.City
                 int lites = Mathf.Max(1, Mathf.RoundToInt((x1 - x0) / 1.5f));
                 float lw = (x1 - x0) / lites;
                 int doorAt = door ? lites / 2 : -1;
+                float key = Sb5Key(a + dir * x0);   // (a shop's glass is lit or dark together, its neighbour's by itself)
                 for (int k = 0; k < lites; k++)
                 {
                     float l0 = x0 + lw * k, l1 = l0 + lw;
                     float g0 = k == doorAt ? y0 : kick;
                     Bucket.Tint = new Color32(122, 126, 130, 0);
+                    // (half the lites the other way round: the same reflection in every pane reads as wallpaper)
+                    bool flip = ((h >> (4 + k)) & 1u) != 0u;
+                    float gu0 = key + (flip ? Sb3GlassU1 : Sb3GlassU0), gu1 = key + (flip ? Sb3GlassU0 : Sb3GlassU1);
                     Sb2Face(Sb2B, L(ab + dir * l0, g0, tm), L(ab + dir * l1, g0, tm), L(ab + dir * l1, transom, tm), L(ab + dir * l0, transom, tm), N,
-                            new Vector2(Sb3GlassU0, Sb3GlassV0), new Vector2(Sb3GlassU1, Sb3GlassV0), new Vector2(Sb3GlassU1, Sb3GlassV1), new Vector2(Sb3GlassU0, Sb3GlassV1));
+                            new Vector2(gu0, Sb3GlassV0), new Vector2(gu1, Sb3GlassV0), new Vector2(gu1, Sb3GlassV1), new Vector2(gu0, Sb3GlassV1));
                     Bucket.Tint = bronze;
                     Sb2Board(tm, ab + dir * (l0 - 0.025f), ab + dir * (l0 + 0.025f), y0, transom, n, 0.06f, false, false);
                     if (k == doorAt)
