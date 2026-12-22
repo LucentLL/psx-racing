@@ -6880,6 +6880,7 @@ namespace PSXRacing.LifeSim
             var listing = Viewings.ListingFor(S, v);
             var spec = CarCatalog.Get(v.car.specId);
             bool lot = v.source == "lot";
+            if (HomeMenu.On && listing != null) { BuildViewingCards(v, listing, spec, lot); return; }   // MENUS-1222: LifeHomeScreen.ViewingPage.cs
 
             float y = -16f;
             MenuKit.Label(body, (lot ? "ON THE LOT — " : "PRIVATE SELLER — ") +
