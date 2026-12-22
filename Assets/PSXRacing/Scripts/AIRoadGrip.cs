@@ -1,0 +1,61 @@
+using System.Runtime.CompilerServices;
+using UnityEngine;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// THE GRIP OF THE ROAD UP AHEAD, WAYPOINT BY WAYPOINT (STARTSIDE 12-22; owner: "rivals wreck too often", three in 31 s
+    /// on Blue Ridge in snow). The weather lies on the road in patches about 40 m long (RoadSurface.Patch: a crown that
+    /// is dry, a low spot that keeps its snow), and bridge decks have a state of their own. The planner
+    /// (AIDriver.PlanSpeed) took ONE grip for the whole look ahead: the road under the car, or a second in front of it
+    /// (CarController.SurfaceGripAhead). On a dry patch it planned the bend 200 m on for a dry road and braked for it on
+    /// dry-road brakes, and found the snow there. Every waypoint now has the road's own patch (the slipperiest across
+    /// the lanes), read once per path, so a bend is planned on the grip it has and a dry one is not slowed for.
+    /// PSX_AI_PATCHGRIP=0: the one grip, as before.
+    /// </summary>
+    public static class AIRoadGrip
+    {
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_AI_PATCHGRIP") != "0";
+
+        /// <summary>Metres either side of the path the patch is read at as well.</summary>
+        const float AcrossM = 3f;
+
+        class Facts { public Vector3[] of; public float[] patch; public byte[] bridge; }
+        static readonly ConditionalWeakTable<TrackPath, Facts> known = new ConditionalWeakTable<TrackPath, Facts>();
+
+        /// <summary>Does the road differ from dry anywhere today (else there is nothing to read)?</summary>
+        public static bool Matters(in WeatherNow w) => Any(w.road) || Any(w.bridge);
+        static bool Any(in DeckState d) => d.water > 0.01f || d.slush > 0.01f || d.snow > 0.01f || d.frost || d.ice;
+
+        /// <summary>The road's grip (1 = dry tarmac) at a waypoint. <paramref name="mask"/>: the layers a wheel stands on.</summary>
+        public static float At(TrackPath path, int wi, in WeatherNow w, bool decksDiffer, int mask)
+        {
+            var f = known.GetValue(path, _ => new Facts());
+            if (!ReferenceEquals(f.of, path.waypoints))
+            {
+                f.of = path.waypoints;
+                f.patch = new float[path.Count]; f.bridge = new byte[path.Count];
+                for (int i = 0; i < f.patch.Length; i++) f.patch[i] = -1f;
+            }
+            float p = f.patch[wi];
+            if (p < 0f)
+            {
+                Vector3 c = path.GetPoint(wi), r = Vector3.Cross(Vector3.up, path.GetTangent(wi)).normalized * AcrossM;
+                p = Mathf.Max(RoadSurface.Patch(c.x, c.z), Mathf.Max(RoadSurface.Patch(c.x + r.x, c.z + r.z), RoadSurface.Patch(c.x - r.x, c.z - r.z)));
+                f.patch[wi] = p;
+            }
+            float g = RoadSurface.OfDeck(w.road, p).grip;
+            if (decksDiffer)
+            {
+                if (f.bridge[wi] == 0)
+                {
+                    bool deck = Physics.Raycast(path.GetPoint(wi) + Vector3.up * 1.5f, Vector3.down, out var hit, 3f, mask, QueryTriggerInteraction.Ignore)
+                                && RoadSurface.IsBridge(hit.point, hit.normal, hit.collider, mask);
+                    f.bridge[wi] = (byte)(deck ? 2 : 1);
+                }
+                if (f.bridge[wi] == 2) g = RoadSurface.OfDeck(w.bridge, p).grip;
+            }
+            return g;
+        }
+    }
+}

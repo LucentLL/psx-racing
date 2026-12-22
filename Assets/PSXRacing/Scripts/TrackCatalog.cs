@@ -407,6 +407,14 @@ namespace PSXRacing
             /// <summary>This entry IS a reverse of something else.</summary>
             public bool Reversed => !string.IsNullOrEmpty(reverseOf);
 
+            /// <summary>A reverse twin whose way back is ITS OWN ROAD (the other carriageway of a divided road:
+            /// CheckpointFile.RevRoad): <see cref="cityRoute"/> names that road, it is laid from its start to its
+            /// finish like a forward route, and nothing is turned round.</summary>
+            public bool ownRoad;
+            /// <summary>This entry races its forward twin's points from the far end: every reader that flips a list, an
+            /// index or a map end asks this, not <see cref="Reversed"/>.</summary>
+            public bool TurnedRound => Reversed && !ownRoad;
+
             /// <summary>
             /// A SPRINT ON ANOTHER VENUE'S ROAD: the id of the loop it is raced
             /// on, or null. Owner, 2026-09-26: "take half of the Blowing Rock
@@ -936,7 +944,17 @@ namespace PSXRacing
             // A Charlotte track (CityTracks) races in its host's scene, and so does its twin.
             hostScene = f.hostScene,
             reverseOf = f.id,
-        };
+        }.OnOwnRoad();
+
+        /// <summary>A city twin whose forward route runs on one carriageway of a divided road drives back on the other
+        /// one (owner, 12-22 slide 19: "Races often start with cars on the wrong side of the road").</summary>
+        static TrackDef OnOwnRoad(this TrackDef t)
+        {
+            if (!t.city || string.IsNullOrEmpty(t.cityRoute) || CheckpointFile.RevRoad(t.cityRoute) == null) return t;
+            t.cityRoute += CheckpointFile.RevSuffix;
+            t.ownRoad = true;
+            return t;
+        }
 
         /// <summary>
         /// Every venue the game offers, forward twins first.
@@ -1969,6 +1987,11 @@ namespace PSXRacing
                                     startM = extra.startM, finishM = extra.finishM, pts = extra.pts };
                 attribution = extraAttribution;
             }
+            // a reverse twin on its own road: the checkpoint file's "rev" chain carries it
+            var rev = r == null && def.ownRoad ? CheckpointFile.RevRoad(def.cityRoute) : null;
+            if (rev != null)
+                r = new RouteJson { id = def.cityRoute, name = def.name, loop = rev.loop, roadWidth = def.roadWidth, speed = def.speedLimitKmh,
+                                    lengthM = rev.lengthM, startM = rev.startM, finishM = rev.finishM, pts = rev.pts };
             if (r == null)
             {
                 Debug.LogError("City route missing from charlotte_routes.json: " + def.cityRoute);
@@ -2369,7 +2392,7 @@ namespace PSXRacing
             // which way you cross it — so the single dot is right either way.
             var white = new Color32(255, 255, 255, 255);
             var red = new Color32(255, 90, 70, 255);
-            bool flip = ends && def.Reversed && def.FinishIndex > 0 && def.FinishIndex < pts.Count;
+            bool flip = ends && def.TurnedRound && def.FinishIndex > 0 && def.FinishIndex < pts.Count;
             var startPt = flip ? pts[def.FinishIndex] : pts[0];
             // A sprint on a loop starts and finishes where it says, on the
             // loop's forward bake, and the map marks both.
