@@ -164,6 +164,9 @@ namespace PSXRacing.City
             "PSX_CITY_FARLIGHTSDAY", "PSX_CITY_FARPREFETCH", "PSX_CITY_FARSTAGE", "PSX_CITY_FARWORKER",
             "PSX_CITY_FUEL", "PSX_CITY_HTRACE", "PSX_CITY_TREEBAKE",
             "PSX_CITY_PROXYSHED", "PSX_CITY_FADEGUARD",   // (FLICKER-1214) a far proxy's walls, the fade table's guard: never in a tile
+            // (REVIEW136 12-22) live LAB rows read only as a tile stands up (CityMeshTrees, CityLawnSet, the halo and panel materials): a
+            // test run that set one lost the whole baked city and measured the live builder (PC136, q_c7_his_1 and _2)
+            "PSX_CITY_REALVERGE_MED", "PSX_CITY_REALVERGE", "PSX_CITY_CARD_TREES", "PSX_CITY_LAWNHD", "PSX_CITY_JFIX_HALOS", "PSX_CITY_NOISEWALL_PANELS",
         };
         /// <summary>(format 2: the tree frame's switches too - the understory's, the signs'.)</summary>
         static readonly string[] GeneratorPrefixes = { "PSX_CITY_", "PSX_BLD_", "PSX_CROWN_", "PSX_DECK_", "PSX_FAC_", "PSX_HEROES", "PSX_R11_", "PSX_UNDERSTORY", "PSX_SIGNS_" };
