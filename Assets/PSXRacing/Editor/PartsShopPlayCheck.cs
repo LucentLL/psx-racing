@@ -397,6 +397,13 @@ namespace PSXRacing.EditorTools
             Done();
         }
 
+        static void ThenHomePc(PlayModeStateChange s)
+        {
+            if (s != PlayModeStateChange.EnteredEditMode) return;
+            EditorApplication.playModeStateChanged -= ThenHomePc;
+            HomePcPlayCheck.Run();
+        }
+
         static CarController Bench(CarSpec spec, CarSetup setup)
         {
             var go = new GameObject("PartsCheckCar");
@@ -414,6 +421,13 @@ namespace PSXRacing.EditorTools
             hardStop = 0f;
             if (pad != null) { try { InputSystem.RemoveDevice(pad); } catch { } }
             PartsShopPlayCheck.Finish();
+            // PSX_PARTS_THEN=homepc: the house menu's own check in the same start (it ends the editor itself).
+            if (Environment.GetEnvironmentVariable("PSX_PARTS_THEN") == "homepc")
+            {
+                EditorApplication.playModeStateChanged += ThenHomePc;
+                EditorApplication.ExitPlaymode();
+                return;
+            }
             EditorApplication.Exit(PartsShopPlayCheck.failures == 0 ? 0 : 1);
         }
     }

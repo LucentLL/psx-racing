@@ -38,6 +38,7 @@ namespace PSXRacing.EditorTools
             try { Capture(); }
             catch (System.Exception e) { Debug.LogError("[PartsShop] pictures stopped: " + e); }
             MenuKit.ScreenSizeOverride = Vector2.zero;
+            if (System.Environment.GetEnvironmentVariable("PSX_PARTS_SELFTEST") == "1") LifeSimSelfTest.Run();
             PartsShopPlayCheck.Run();
         }
 
