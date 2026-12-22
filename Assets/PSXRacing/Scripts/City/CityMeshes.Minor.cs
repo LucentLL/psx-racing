@@ -918,7 +918,7 @@ namespace PSXRacing.City
                     { int pt0_ = fanBk.t.Count; for (int k = 1; k + 1 < piece.Count; k++) { fanBk.t.Add(v0); fanBk.t.Add(v0 + k + 1); fanBk.t.Add(v0 + k); } ProvHook?.Invoke(fanBk, fanBk.t, pt0_); }
                 }
             }
-            if (cutWeld) WeldEmit(tm);
+            if (cutWeld) { if (SpWeldOn && spWeldJs != null) SpWeldEmit(tm); else WeldEmit(tm); }   // (PATCH-7: one sheet, on the road ends' own points: JunctionOutline.SurveyWeld.cs)
             fanTriCount = (fanBk.t.Count - fanTriStart) / 3;
             if (stripBk != null && tm.tap != null && stripBk.v.Count > stripV0)
                 tm.tap.fans.Add(new RoadTap.Fan { slot = stripSlot, bucketV = stripV0, count = stripBk.v.Count - stripV0, node = node, mouths = 0,

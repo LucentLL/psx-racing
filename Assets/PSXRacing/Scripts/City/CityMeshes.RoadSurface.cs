@@ -270,13 +270,14 @@ namespace PSXRacing.City
             // (round 2) the junction's own paint: lines along islands, an inside edge's lanes, picks (RoadSurfacePaint.cs)
             if (!js.rule) RsPaint(map, trims, tm, js);
             int t0 = bk.t.Count;
-            if (throughStrips.Count > 0)
+            if (throughStrips.Count > 0 || (js.survey && SpWeldOn))
             {
                 var fv = new List<FanCorner>(r.fillVerts.Count);
                 for (int i = 1; i < r.fillVerts.Count; i++) fv.Add(new FanCorner { pos = W(r.fillVerts[i], r.fillY[i]) });
                 cutWeld = js.survey;   // (PATCH-2) a survey patch's sheet is welded at its cuts
+                if (cutWeld) { spWeldJs = js; spWeldMap = map; spWeldTrims = trims; }
                 try { EmitCutFan(tm, js.ownerNode, bk, fv, W(r.fillVerts[0], r.fillY[0]), rsNoSteiner, r.tris, out _, out _); }
-                finally { cutWeld = false; weldPieces.Clear(); }
+                finally { cutWeld = false; weldPieces.Clear(); spWeldJs = null; spWeldMap = null; spWeldTrims = null; }
                 ReleaseStrips();
             }
             else

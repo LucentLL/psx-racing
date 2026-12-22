@@ -2511,6 +2511,7 @@ namespace PSXRacing.City
             // build's longest, 20-210 ms)
             ConcreteRunRulesNow();   // the concrete gate's run rules (CityMeshes.Concrete.cs), before the ground closes against what stands
             lfMap = map; lfTrims = trims;
+            SpWeldRows(map, trims);   // (PATCH-7) a survey patch and the roads that end on it meet in the same points, across a tile border too (JunctionOutline.SurveyWeld.cs)
             if (OnePaveOn || LineFixWeldOn) { OnePaveWeld(); yield return 0; }   // (LINEFIX-1221: the same weld on today's roads, CityMeshes.LineFix.cs) (ROADS-1220) the driving sheets as ONE surface: shared vertices on every seam (CityMeshes.OnePave.cs)
             foreach (var _ in CloseOpenGround(map, trims, tm)) yield return 0;
             RsMaskOn = rsHere.Count > 0;   // (road-surface stage 1) the late road pieces too (corner pans, island solids)

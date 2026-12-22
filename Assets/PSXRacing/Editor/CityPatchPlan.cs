@@ -52,7 +52,9 @@ namespace PSXRacing.EditorTools
                     string cr = CityMeshes.SpCleanTest(map, rule);
                     File.WriteAllText(Path.Combine(Path.GetDirectoryName(outPath), "patchplan_clean.txt"), cr);
                     log.AppendLine(cr.Substring(0, cr.IndexOf("PAINT")));
-                    n -= CityMeshes.SpPlanExclude.Count;
+                    // (PATCH-7) both lists: the clean test's and the file's (the census of the finished tiles)
+                    if (!string.IsNullOrEmpty(exf) && File.Exists(exf)) foreach (var l in File.ReadAllLines(exf)) if (int.TryParse(l.Trim().TrimStart('n'), out int xn)) CityMeshes.SpPlanExclude.Add(xn);
+                    n = 0; foreach (var b in JunctionSurfaces.All) if (b.survey && b.Solved && !CityMeshes.SpPlanExclude.Contains(b.ownerNode)) n++;
                 }
                 var bytes = CityMeshes.SpPlanWrite(map);
                 Directory.CreateDirectory(Path.GetDirectoryName(outPath));

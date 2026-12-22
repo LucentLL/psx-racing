@@ -59,7 +59,7 @@ namespace PSXRacing.City
 
         static int SpK(int kind) => kind >= 0 && kind <= 5 ? kind : 6;
         public static string SpKindOf(int kind) => SpKindName[SpK(kind)];
-        static void SpBegin() { SpFallback.Clear(); System.Array.Clear(SpTaken, 0, SpTaken.Length); SpMs = 0; SpFillMs = 0; SpAtEdge = 0; SpCapped = 0; SpCapRelaxed = 0; SpJogs = 0; SpOrderFixed = 0; SpClusters = 0; SpBeyond = 0; SpWedgeOut = 0; SpDividedOk = 0; SpRoomOut = 0; SpRowToTrim = 0; SpNoses = 0; SpShifted = 0; SpMouthsClosed = 0; SpShiftMax = 0f; SpJogMax = 0f; spCapFor = null; SpDiag.Clear(); SpOpenPairs.Clear(); SpExample.Clear(); SpWhy.Clear(); SpClusterWhy.Clear(); SpInfo.Clear(); }
+        static void SpBegin() { SpPlanOff = 0; SpFallback.Clear(); System.Array.Clear(SpTaken, 0, SpTaken.Length); SpMs = 0; SpFillMs = 0; SpAtEdge = 0; SpCapped = 0; SpCapRelaxed = 0; SpJogs = 0; SpOrderFixed = 0; SpClusters = 0; SpBeyond = 0; SpWedgeOut = 0; SpDividedOk = 0; SpRoomOut = 0; SpRowToTrim = 0; SpNoses = 0; SpShifted = 0; SpMouthsClosed = 0; SpShiftMax = 0f; SpJogMax = 0f; spCapFor = null; SpDiag.Clear(); SpOpenPairs.Clear(); SpExample.Clear(); SpWhy.Clear(); SpClusterWhy.Clear(); SpInfo.Clear(); }
         static void SpFall(int kind, string why) { string k = SpKindName[SpK(kind)] + ": " + why; SpFallback.TryGetValue(k, out int c); SpFallback[k] = c + 1; }
         static void SpDropped(JunctionSurfaces.Built b, string why) { SpWhy[b.ownerNode] = why; SpTaken[SpK(b.surveyKind)]--; SpFall(b.surveyKind, why); SpInfo.Remove(b.ownerNode); if (SpDiagNodes.Contains(b.ownerNode)) SpDiag[b.ownerNode] = (SpDiag.TryGetValue(b.ownerNode, out var d0) ? d0 : "") + "  DROPPED: " + why + "\n"; string ek = SpKindOf(b.surveyKind) + ": " + why; SpExample.TryGetValue(ek, out var ex0); if (ex0 == null || ex0.Length < 40) SpExample[ek] = (ex0 == null ? "" : ex0 + " ") + "n" + b.ownerNode; }
         static void SpReport(System.Text.StringBuilder s)
@@ -779,6 +779,7 @@ namespace PSXRacing.City
             bool ok; var swf = System.Diagnostics.Stopwatch.StartNew();
             try { ok = JunctionOutline.Refill(res, ring, holes); } finally { JunctionOutline.Lean = false; JunctionOutline.LeanFloorM = 1f; SpFillMs += swf.Elapsed.TotalMilliseconds; }
             if (!ok) { why = "the patch's outline crosses itself or does not fill"; return null; }
+            if (SpWeldOn && SpSlit(res.outline)) { why = "the patch's outline nearly touches itself (a slit of ground under 8 cm)"; return null; }   // (PATCH-7: n6380, n12525)
             if (res.holes.Count != holes.Count) { why = "a grass island the fill does not hold"; return null; }
             // (PATCH-3) paved land (a lot, its entrance or apron) within 2.5 m outside a free edge: the old builder keeps it (the rule
             // junctions' test; n1268, n17635, n10426: gaps and laps between the patch and a lot's paving)
@@ -1644,8 +1645,8 @@ namespace PSXRacing.City
         {
             SpPlanEnsure(map);
             if (spPlan == null || !spPlan.TryGetValue(n, out var b)) return null;
-            // (ROADSALL) its rows on the road's own edges and heights as they are now, or the node stays on the old builder
-            if (!RaRefit(map, b, spPlanOpen.TryGetValue(n, out var ro) ? ro : null, out string rwhy)) { SpWhy[n] = rwhy; SpFall(b.surveyKind, rwhy); return null; }
+            // (ROADSALL) its rows on the road's own edges and heights as they are now, or the node stays on the old builder (in the place of PATCH-7's SpPlanFits, which refuses every moved row)
+            if (!RaRefit(map, b, spPlanOpen.TryGetValue(n, out var ro) ? ro : null, out string rwhy)) { SpPlanOff++; SpWhy[n] = rwhy; SpFall(b.surveyKind, rwhy); return null; }
             SpTaken[SpK(b.surveyKind)]++;
             if (spPlanOpen.TryGetValue(n, out var op)) foreach (long k in op) SpOpenPairs.Add(k);
             if (spPlanInfo.TryGetValue(n, out var inf)) SpInfo[n] = inf;

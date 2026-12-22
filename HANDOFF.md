@@ -53,6 +53,23 @@
 - NOT RUN with the switch ON in Unity: no pictures, ON table, identity, census, line gate or traffic tour (PSXLab reserved until 09:28; then C: under the 20 GB floor). Plan-only preview (not the game): within 0.5 m 9 % -> 60 %, no class worse.
 - Not built: a turn lane starting where the surveyed width grows. Untagged wide streets get 2 lanes and wide shoulders by rule (Monroe Road 18.5 m): needs the owner's word.
 - Build needs: nothing (switch OFF). Hand-back: issues1220\lanes\LANES1.md (scratch).
+# PATCH-7 part 2, 12-21 20:30 (`patch7-1221`; PUSHED, NOT built, NEVER RUN IN THE GAME): one sheet with its roads
+**Verdict: still OFF for the bake.** Typechecked and tested offline only; no census, picture, play or identity run on this code (runs were closed until PC136 is out).
+- `Scripts/City/JunctionOutline.SurveyWeld.cs`, switch `PSX_CITY_SP_WELD=0` = the old weld. Acts only where a survey patch stands.
+- Causes of the open seams in a patch: a 32-bit city coordinate steps 1 mm past 8 km and 2 mm past 16 km while the old weld took 1 mm; it also skipped points near an edge's end and dropped flat triangles with the point on them.
+- The rim: a road end's corners and line sides are worked out from the road alone (SpRim), so the patch's tile and the road's tile are both cut at the same points (SpWeldRows, just before OnePaveWeld).
+- Offline test: this file, unchanged, compiled against small stand-ins; 2,171 patches of plan o5 with stand-in straight lines and stand-in roads. Open edges inside the sheet: 2 places, 0.30 m. With every road's end in the next tile: 14 places, 5.1 m. The game's real strips were not in the test.
+- Cost in that test: 34 ms a patch on average, 316 ms the worst (busy machine): tile-build time, not measured in the game.
+- The solve now refuses an outline with a slit of ground under 8 cm (n4805, n6380, n12525). Plans already written still hold them.
+- On roadsall-1221 GradeMouths runs AFTER the weld and cuts the sheets again (ROADSALL's note, 20:13): it needs its own weld after it; this round does not cover that.
+
+# PATCH-7 12-21 (`patch7-1221`, from patch5-wip 34fff3b5, mountain-nm d6cd57ea merged; PUSHED, NOT built) | full report: scratch `fleet56\patch\DONE.md`
+**Verdict: still OFF for the bake (stage with -NoPatchPlan).** No Unity run finished: no PC-tier picture, no silent play, no identity check.
+- Fixed at the cause: surveyed edges moved whole onto the ribbons (SpShiftRun), one function for the lines a ribbon draws (SpRibbonLines), foreign pieces cut out of the outline (SpClearPatches), kerbs and walks round the edge.
+- Census without Unity: 2,174 of 2,239 patches pass the clean test; 1,783 are plain T and crossings. 791 of those judged, 66 worse than OFF, 992 not judged. Above OFF at the 191 faulty places: c2 3 -> 13, d 196 -> 205, e1 71 -> 72.
+- Not solved: branches, noses, merges, splits and shared or divided junctions (lines doubled or crossing at the row, blank pavement where the median was). n3104 / e19415 not judged.
+- A plan belongs to one road-width setting: solve it again if PSX_CITY_SURVEYLANES goes on. Survey input: `tools\city\county_pavement_wide.py` (90 m disc).
+
 # PATCH-4 12-21 07:26-10:05 (`patch-1221`, mountain-nm 303d301a merged; PUSHED 544655c2, NOT built) | full report: scratch `issues1220\patch\PATCH4.md`
 **Verdict: still OFF for the bake.** A_DONE written: n1403 bare in ON (RunWalkArea walk 0.00 / curb 0.00 m2). Coverage 624 -> 1,855 of 8,530 (target 3,000 NOT reached): T 1,166, crossing 495, branch 133, ramp nose 55, merge 3, split 3.
 - Solved inside the patch, no fallback added: out-of-order edges (blends shortened, 1,241); clusters as ONE patch (plan PPLN v2 with members + inside links, 44); fork/wedge rows moved out to the gore nose or the survey's reach (260); divided carriageway pairs shared where the survey paves across (190); rows moved out for room to blend (220).
