@@ -11,6 +11,7 @@ the same, only the frame time goes. So after adding a property to a shader, or m
 
     py tools/srpbatch.py                     check every shader (exit code 1 = something fell out)
     py tools/srpbatch.py --fix PSXLit.shader  move what fell out into the block
+    py tools/srpbatch.py --dir <folder> ...   the same for a folder of shaders somewhere else
 
 THE RULES it checks, for each shader with a block:
   * every property of the Properties list that the code reads as a number is declared in the block and nowhere else
@@ -269,7 +270,10 @@ def fix(fn, say):
 
 
 def main():
+    global SH
     a = sys.argv[1:]
+    if len(a) > 1 and a[0] == "--dir":      # another folder of shaders (a merge not checked out)
+        SH = a[1]; a = a[2:]
     if a and a[0] == "--fix":
         for fn in (a[1:] or WORLD):
             fix(fn, print)
