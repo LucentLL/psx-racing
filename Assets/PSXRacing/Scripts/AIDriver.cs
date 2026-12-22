@@ -1304,12 +1304,12 @@ namespace PSXRacing
                 }
             }
             float was = car.throttleInput;
-            if (was > 0.05f && asked > 0.05f)   // not while a shift has the drive open, or off the pedal
+            if ((was > 0.2f && asked > 0.05f) || (was > 0.04f && asked > 0.5f))   // not while a shift has the drive open, or on a trailing pedal (engine braking)
             {
                 float want = Mathf.Clamp01(was * share / asked);
                 tractionPedal = Mathf.MoveTowards(tractionPedal, want, dt * (want < tractionPedal ? 12f : 2.5f));
             }
-            else if (was <= 0.05f) tractionPedal = Mathf.MoveTowards(tractionPedal, 1f, dt * 0.5f);
+            else if (was <= 0.04f && tractionPedal < 0.3f) tractionPedal = 0.3f;   // never shut: the next step on the pedal has to read something
             if (tractionPedal < 0.98f) TractionHeldS += dt;
             return tractionPedal;
         }
