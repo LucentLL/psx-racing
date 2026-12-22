@@ -37,7 +37,7 @@ namespace PSXRacing.EditorTools
             var spots = (System.Environment.GetEnvironmentVariable("PSX_SIM_SPOTS") ?? "dilworth|35.205589|-80.858297").Split(';');
             foreach (var st in (System.Environment.GetEnvironmentVariable("PSX_SIM_STATES") ?? "off,old,new").Split(','))
             {
-                CityMeshes.SmallBldg2On = st != "off"; CityMeshes.SmallBldg3On = CityMeshes.SmallBldg3StripOn = st == "new";
+                CityMeshes.SmallBldg2On = st != "off"; CityMeshes.SmallBldg3On = CityMeshes.SmallBldg3StripOn = st == "new"; CityMeshes.Sb3StripHeights(map);
                 CityMeshes.SmallBldg2BrickOn = st == "new" && System.Environment.GetEnvironmentVariable("PSX_SB2_JOB_BRICK") == "1";
                 foreach (var item in spots)
                 {

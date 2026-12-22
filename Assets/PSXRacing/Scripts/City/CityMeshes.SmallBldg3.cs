@@ -284,6 +284,32 @@ namespace PSXRacing.City
             Sb3StripWalls++;
         }
 
+        /// <summary>A one-storey strip's copy past the far plane (CityMeshes.Proxies.cs) in the near walls' own brick and paint: it wore the
+        /// office block's rows of windows, lit at night, and changed class when its tile came up.</summary>
+        static bool Sb3FarHere => proxyBuild && SmallBldg3StripOn && SmallBldg2On && FloorFixOn;
+        static bool Sb3IsLow(int fi) => sb3Low != null && sb3Low.ContainsKey(fi) && HmReady();
+
+        /// <summary>One wall of that copy: a side or a back plain from its foot to the coping; the front one row of the atlas' windows (the
+        /// shops, lit at night) under the sign band.</summary>
+        static void Sb3FarWall(TileMeshes tm, Vector2 a, Vector2 c, float y0, float y1, Vector2 n, int seed, float floor, bool front)
+        {
+            if (y1 <= y0 + 0.05f) return;
+            float yg = front ? Mathf.Clamp(floor + ShopFloorH, y0, y1) : y0;
+            var keep = Bucket.Tint; bool keepOn = Bucket.FacOn;
+            if (yg > y0 + 0.05f) EmitFacadeQuad(tm, Slot.FacadeGlass, a, c, y0, yg, n);
+            if (y1 > yg + 0.05f)
+            {
+                Sb3Look(seed, out var panel, out _, out var brickT, out _);
+                bool brick = !front && ((((uint)seed * 40503u) >> 9) & 1u) == 0u;   // (Sb3StripWall's own draw)
+                Bucket.FacOn = false;
+                Bucket.Tint = brick ? brickT : HmTint(new Vector3(panel.r, panel.g, panel.b) / 118f);
+                HmPlain(tm, brick ? HmNew : HmPaint, a, c, yg, y1, n, floor, 0f);
+                Sb3FarWalls++;
+            }
+            Bucket.Tint = keep; Bucket.FacOn = keepOn;
+        }
+        public static int Sb3FarWalls;
+
         /// <summary>The front over the shops: a tall band of stucco for the signs between brick (or painted) piers, an accent stripe
         /// under it, a coping. From just under the shops' top line, 1 cm before the wall line, so no seam opens to the sky.</summary>
         static void Sb3Fascia(TileMeshes tm, Vector2 a, Vector2 c, float ya, float y1, Vector2 n, int seed, float floor)

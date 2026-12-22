@@ -12839,19 +12839,20 @@ namespace PSXRacing.City
                 // roof behind a parapet
                 bool covShop = retail && !map.footprintBounds.Contains(f.centre);
                 if (retail && !covShop && LrIs(fi, LcStrip)) covShop = true;   // LOW-RISE CLASSES: a shop outside the loop is a strip centre
-                bool lrShed = wallSlot == Slot.FacadeGlass && !retail && LowRiseBegin(map, tm, fi, f, fitPoly, floorP, floating, hero);
+                bool sb3Far = Sb3FarHere && f.style == 4 && !floating && !onOutline && Sb3IsLow(fi);   // SMALL BUILDINGS 3, round 8: a one-storey strip's far copy
+                bool lrShed = wallSlot == Slot.FacadeGlass && !retail && !sb3Far && LowRiseBegin(map, tm, fi, f, fitPoly, floorP, floating, hero);
                 float parapet = (covShop || lrShed) && f.roof == 0 ? CovParapetM : 0f;
                 sb3One = covShop && Sb3Strips && FloorFixOn && HmReady() && sb3Low != null && sb3Low.ContainsKey(fi);   // SMALL BUILDINGS 3, round 7
-                if (sb3One) parapet = Sb3ParapetM;
+                if (sb3One || sb3Far) parapet = Sb3ParapetM;
                 // A shopfront goes on the wall that faces the nearest street.
                 // Coverage (2026-10-06): outside the core a shopping centre
                 // faces its parking lot (often 100 m back from the street).
                 int frontWall = -1;
                 Vector2 lotQ = default;
-                bool byLot = covShop && f.h > ShopFloorH + 1.5f &&
+                bool byLot = (covShop || sb3Far) && f.h > ShopFloorH + 1.5f &&
                              NearestLotPoint(map, f.centre, 90f, out lotQ);
                 int rei = -1; float rs = 0f;
-                if (retail && f.h > ShopFloorH + 1.5f &&
+                if ((retail || sb3Far) && f.h > ShopFloorH + 1.5f &&
                     (byLot || map.NearestRoadPoint(f.centre, 70f, skipLinks: true, out rei, out rs, out _)))
                 {
                     var q = byLot ? lotQ : map.edges[rei].PointAt(rs);
@@ -12924,14 +12925,15 @@ namespace PSXRacing.City
                         // CITY FAULTS B (CityMeshes.FloorFix.cs): where the ground falls below the floor, a stone plinth and the storeys from the floor
                         if (FloorFixOn && !retail && !floating && !onOutline && !hangs && wy0 == wyFoot && f.style != 3 && !skylineBuild)
                             wy0 = PlinthBelowFloor(map, tm, a, c, outward, wy0, floorP);
-                        if (eaveY + parapet > wy0 + 0.05f)
+                        if (sb3Far) Sb3FarWall(tm, a, c, wy0, eaveY + parapet, outward, fi, floorP, i == frontWall);
+                        else if (eaveY + parapet > wy0 + 0.05f)
                             EmitWallStyled(tm, a, c, wy0, eaveY + parapet, outward, retail, i == frontWall, wallSlot,
                                            covShop ? fi : -1, FloorFixOn ? floorP : float.NaN);
                     }
                     facCornerA = facCornerB = 1; facWallTop = float.NegativeInfinity;
                     // the parapet's inner face (seen from a deck's roof)
                     if (sb3One) Sb3StripWall(tm, c, a, top, top + parapet, -outward, fi, floorP);
-                    else if (parapet > 0f) EmitFacadeQuad(tm, wallSlot, c, a, top, top + parapet, -outward);
+                    else if (parapet > 0f && !sb3Far) EmitFacadeQuad(tm, wallSlot, c, a, top, top + parapet, -outward);
                 }
                 houseFloorY = float.NaN; houseBrickLook = -1; houseBrickBase = false; houseStoreyM = HouseMinStoreyM; HouseBlockEnd();
                 // BUILDING PASS (CityMeshes.BuildingDetail.cs): a low or mid-rise's

@@ -38,7 +38,7 @@ namespace PSXRacing.EditorTools
                     ("three", eye3, Quaternion.LookRotation(at - eye3)),
                 };
                 log.Append(string.Format(I, "{0}: church at ({1:0.0}, {2:0.0}) {3}, {4:0} x {5:0} m\n", p[0], f.centre.x, f.centre.y, LatLonOf(f.centre.x, f.centre.y), f.hu * 2f, f.hv * 2f));
-                n += HmShoot(cam, sun, "hm_" + p[0], poses, new[] { "noon", "night" }, tiers, tag, log);
+                n += HmShoot(cam, sun, "hm_" + p[0], poses, Pick("PSX_HM_HOURS", "noon,night"), tiers, tag, log);
                 world.DropAll();
             }
             // PSX_HM_SPOT = "id|lat|lon|bearing;..." - a driver's eye (1.2 m) on the road point nearest, looking
@@ -55,15 +55,16 @@ namespace PSXRacing.EditorTools
                 if (p[3] == "road") { var tg = e.TangentAt(s).normalized; fw = new Vector3(tg.x, 0f, tg.y); }   // along the street
                 else { float br = float.Parse(p[3], I) * Mathf.Deg2Rad; fw = new Vector3(Mathf.Sin(br), 0f, Mathf.Cos(br)); }
                 Vector3 eye = new Vector3(q.x, e.YAt(s) + 1.2f, q.y) + Vector3.Cross(Vector3.up, fw) * (e.width * 0.25f);
-                world.EnsureRing(eye, 1);
+                world.EnsureRing(eye, 2);
                 var poses = new List<(string name, Vector3 eye, Quaternion r)>
                 {
+                    ("chase", eye - fw * 5.5f + Vector3.up * 1.1f, Quaternion.LookRotation(fw * 40f + Vector3.up * 0.2f)),   // (where the chase camera hangs; no car in it)
                     ("ahead", eye, Quaternion.LookRotation(fw * 40f + Vector3.up * 1.5f)),
                     ("right", eye, Quaternion.LookRotation(Quaternion.AngleAxis(35f, Vector3.up) * fw * 30f + Vector3.up * 2.5f)),
                     ("left", eye, Quaternion.LookRotation(Quaternion.AngleAxis(-35f, Vector3.up) * fw * 30f + Vector3.up * 2.5f)),
                 };
                 log.Append(string.Format(I, "{0}: '{1}' eye ({2:0.0}, {3:0.0}) bearing {4}\n", p[0], e.name, eye.x, eye.z, p[3]));
-                n += HmShoot(cam, sun, "hm_" + p[0], poses, new[] { "noon", "night" }, tiers, tag, log);
+                n += HmShoot(cam, sun, "hm_" + p[0], poses, Pick("PSX_HM_HOURS", "noon,night"), tiers, tag, log);
                 world.DropAll();
             }
             // PSX_HM_STRIP = "id|lat|lon|radius;..." (round 5) - the strip centre with the longest front near the point:
@@ -96,8 +97,16 @@ namespace PSXRacing.EditorTools
                     if (Vector2.Dot(q - mid, fn) > 4f) { poses.Add(("street", eye, Quaternion.LookRotation(At(mid, 2.5f) - eye))); street = $"'{e.name}' {Vector2.Distance(q, mid):0} m"; }
                 }
                 log.Append(string.Format(I, "{0}: strip footprint {1} front {2:0} m at ({3:0.0}, {4:0.0}) {5}; street {6}\n", p[0], fi, len, mid.x, mid.y, LatLonOf(mid.x, mid.y), street));
-                n += HmShoot(cam, sun, "hm_" + p[0], poses, new[] { "noon", "night" }, tiers, tag, log);
+                n += HmShoot(cam, sun, "hm_" + p[0], poses, Pick("PSX_HM_HOURS", "noon,night"), tiers, tag, log);
                 world.DropAll();
+                // (round 8) its copy past the far plane from the last of those eyes, no tile standing: the same building must stand there
+                var far = Sb3FarCopy(map, fi, log);
+                if (far != null)
+                {
+                    n += HmShoot(cam, sun, "hm_" + p[0] + "_farcopy", poses.GetRange(poses.Count - 1, 1), Pick("PSX_HM_HOURS", "noon,night"), tiers, tag, log);
+                    Object.DestroyImmediate(far.GetComponent<MeshFilter>().sharedMesh); Object.DestroyImmediate(far);
+                    world.DropAll();
+                }
             }
             // PSX_HM_PIECE = "id|lat|lon|food" or "...|portico" (round 6): the mapped shop nearest the point that is drawn as the
             // drive-through restaurant, or the nearest church with the columned portico (OLD: the same place)
@@ -144,7 +153,7 @@ namespace PSXRacing.EditorTools
                     poses.Add(("street", eye, Quaternion.LookRotation(look - eye)));
                 }
                 log.Append(string.Format(I, "{0}: {1} at ({2:0.0}, {3:0.0}) {4}\n", p[0], p[3], c.x, c.y, LatLonOf(c.x, c.y)));
-                n += HmShoot(cam, sun, "hm_" + p[0], poses, new[] { "noon", "night" }, tiers, tag, log);
+                n += HmShoot(cam, sun, "hm_" + p[0], poses, Pick("PSX_HM_HOURS", "noon,night"), tiers, tag, log);
                 world.DropAll();
             }
             string timing = System.Environment.GetEnvironmentVariable("PSX_SB2_TIME");
@@ -153,6 +162,30 @@ namespace PSXRacing.EditorTools
         }
 
         static readonly Dictionary<string, (Vector2 c, Vector2 n)> sb4PorticoAt = new Dictionary<string, (Vector2, Vector2)>();
+
+        /// <summary>One footprint's far copy (CityMeshes.EmitProxy) as an object of its own, in the tiles' materials.</summary>
+        static GameObject Sb3FarCopy(CityMap map, int fi, StringBuilder log)
+        {
+            var kit = CityKit.Get(); if (kit == null || kit.slots == null) return null;
+            var o = new CityMeshes.ProxyOut();
+            CityMeshes.EmitProxy(map, CityMeshes.NodeTrims(map), fi, o, Vector2.zero);
+            if (o.v.Count == 0) { log.Append($"  footprint {fi}: no far copy\n"); return null; }
+            Vector3 at = o.v[0].pos;
+            var v = new List<Vector3>(); var nr = new List<Vector3>(); var col = new List<Color32>(); var uv = new List<Vector2>(); var fac = new List<Vector4>();
+            foreach (var q in o.v) { v.Add(q.pos - at); nr.Add(new Vector3(q.nx, q.ny, q.nz).normalized); col.Add(q.col); uv.Add(q.uv); fac.Add(q.fac); }
+            var m = new Mesh { name = "far copy " + fi };
+            m.SetVertices(v); m.SetNormals(nr); m.SetColors(col); m.SetUVs(0, uv); m.SetUVs(1, fac);
+            var use = new List<int>(); var mats = new List<Material>();
+            for (int s = 0; s < o.t.Length; s++)
+                if (o.t[s] != null && o.t[s].Count > 0 && s < kit.slots.Length && kit.slots[s] != null) { use.Add(s); mats.Add(kit.slots[s]); }
+            m.subMeshCount = use.Count;
+            for (int k = 0; k < use.Count; k++) m.SetTriangles(o.t[use[k]], k);
+            m.RecalculateBounds();
+            var go = new GameObject("far copy " + fi); go.transform.position = at;
+            go.AddComponent<MeshFilter>().sharedMesh = m; go.AddComponent<MeshRenderer>().sharedMaterials = mats.ToArray();
+            log.Append($"  footprint {fi}: far copy {o.v.Count} vertices, {use.Count} materials ({string.Join(", ", use.ConvertAll(s => ((CityMeshes.Slot)s).ToString()))}), plain far walls so far {CityMeshes.Sb3FarWalls}\n");
+            return go;
+        }
 
         /// <summary>BLDGCLT-3, THE COST: the main view's render time at the kerb of two dense house streets, the
         /// switch OFF and ON in alternating blocks inside this one process (the tiles dropped and built again for each
