@@ -1748,6 +1748,7 @@ namespace PSXRacing.City
                          && PaintFree(tex, pA - nA, pA - cA) && PaintFree(tex, pB - nB, pB - cB);
             float bL = (tex.bandHi + 0.75f) / tw, bR = (tex.bandLo + 0.25f) / tw; LfBand(tex.bandLo, tex.bandHi, tw, ref bL, ref bR);   // (LINEFIX)
             float aS = A.s;
+            float uClean0 = float.NegativeInfinity, uClean1 = float.PositiveInfinity; if (ident) LfPaveClean(tex, Mathf.Min(pA - nA, pB - nB), Mathf.Max(pA - cA, pB - cB), ref uClean0, ref uClean1);   // (LINEFIX-4)
             Vector3 qAL = ColAt(A, lLA, lRA, cA, aS, along), qBL = ColAt(B, lLB, lRB, cB, aS, along),
                     qBR = ColAt(B, lLB, lRB, nB, aS, along), qAR = ColAt(A, lLA, lRA, nA, aS, along);
             // the point at (t, lat) in this column, and its pavement u
@@ -1755,7 +1756,7 @@ namespace PSXRacing.City
             {
                 float lo = Mathf.Lerp(cA, cB, t), hi = Mathf.Lerp(nA, nB, t);
                 float f = hi - lo > 1e-4f ? Mathf.Clamp01((lat - lo) / (hi - lo)) : 0.5f;
-                if (ident) u = (Mathf.Lerp(pA, pB, t) - Mathf.Lerp(lo, hi, f)) / W;
+                if (ident) u = Mathf.Clamp((Mathf.Lerp(pA, pB, t) - Mathf.Lerp(lo, hi, f)) / W, uClean0, uClean1);
                 else if (JointStripsOn && hi - lo < (bL - bR) * W * 0.98f)
                 {
                     // (round D, CityMeshes.Joints.cs) a column narrower than the band: the band's middle at its own scale
