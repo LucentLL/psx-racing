@@ -11,7 +11,7 @@ namespace PSXRacing.EditorTools
     /// so the walk stopped before each row of shops and went on in the empty stretch between two rows - short loose slabs leading nowhere.
     /// Now a sidewalk runs along the street from door to door or is not there: past every shop front (narrowed where a shop's own board
     /// walk comes to the kerb: that is the walk there), open only for side roads and lots, begun and ended at a shop; a stretch that does
-    /// not join two fronts is not laid. Between the walk and a shop's step the forecourt is paved, or, where it is
+    /// not join two fronts is not laid, unless it runs on for 100 m or more (the beach and the lake front). Between the walk and a shop's step the forecourt is paved, or, where it is
     /// deep, crossed by a path to the door.
     ///
     /// The mown grass: a patch under 0.05 ha is left to the ground, and a lawn's edge is an uneven line and not the 3 m cells' straight cuts.
@@ -92,7 +92,8 @@ namespace PSXRacing.EditorTools
                         // from the first door to the last, and two fronts at least
                         int d0 = -1, d1 = -1; var seen = new HashSet<int>();
                         for (int q = k0; q <= last; q++) if (door[q] != 0) { if (d0 < 0) d0 = q; d1 = q; seen.Add(door[q]); }
-                        if (seen.Count < 2) { dropped++; continue; }
+                        // (the walk along the beach and the lake: no doors, but 100 m and more without a break - it runs its whole length)
+                        if (seen.Count < 2) { if ((last - k0 + 1) * Spacing < 100f) { dropped++; continue; } d0 = k0; d1 = last; }
                         d0 = Mathf.Max(k0, d0 - 1); d1 = Mathf.Min(last, d1 + 1);
                         // a piece between two openings shorter than two panels, with no door on it, is one of the loose slabs again
                         for (int q = d0; q <= d1;)

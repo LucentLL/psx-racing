@@ -78,6 +78,13 @@ namespace PSXRacing.EditorTools
             return On(world.roads) || On(world.streets);
         }
 
+        /// <summary>A door in a feature's wall: the kit's, or without the kit the old sheet's.</summary>
+        static void MsDoor(TownBuf buf, Vector3 a, Vector3 a1, Vector3 b1, Vector3 b, float w, float h, int cell)
+        {
+            if (mkWalls) { MkOpening(buf, 'd', a, a1, b1, b, w, h, cell); return; }
+            var r = Town2Cell('d', cell); buf.Quad("open", a, a1, b1, b, new Vector2(r.x, r.y), new Vector2(r.x, r.w), new Vector2(r.z, r.w), new Vector2(r.z, r.y));
+        }
+
         /// <summary>Outside boards: the kit's deck, or without the kit the old planks.</summary>
         static string MsWood => mkWalls ? "mkm:Deck" : "planks";
         static bool MsMasonry(string wall) => wall.IndexOf("rick", StringComparison.Ordinal) >= 0 || wall.IndexOf("tone", StringComparison.Ordinal) >= 0 || wall.IndexOf("tucco", StringComparison.Ordinal) >= 0 || wall.IndexOf("Whitewash", StringComparison.Ordinal) >= 0;
@@ -294,7 +301,7 @@ namespace PSXRacing.EditorTools
                 float s = frontAtA ? s0 : s1, e = frontAtA ? -1f : 1f, o0 = D * 0.5f - 0.45f, o1 = D * 0.5f + 0.45f; Vector3 off = dir * (e * 0.02f);
                 Vector3 p00 = P(s, frontAtA ? o0 : o1, floorY + 0.02f) + off, p10 = P(s, frontAtA ? o1 : o0, floorY + 0.02f) + off, up = Vector3.up * 2.0f;
                 if (Vector3.Dot(Vector3.Cross(up, p10 - p00), dir * e) > 0f) { var t = p00; p00 = p10; p10 = t; }
-                if (yO - floorY > 2.05f) { MkOpening(buf, 'd', p00, p00 + up, p10 + up, p10, 0.9f, 2.0f, st.door); Vector3 od = dir * e; CasingBoard(buf, st.trim, p00 + (p00 - p10).normalized * 0.09f - off, p00 - off, 2.05f, od, 0.03f); CasingBoard(buf, st.trim, p10 - off, p10 + (p10 - p00).normalized * 0.09f - off, 2.05f, od, 0.03f); }
+                if (yO - floorY > 2.05f) { MsDoor(buf, p00, p00 + up, p10 + up, p10, 0.9f, 2.0f, st.door); Vector3 od = dir * e; CasingBoard(buf, st.trim, p00 + (p00 - p10).normalized * 0.09f - off, p00 - off, 2.05f, od, 0.03f); CasingBoard(buf, st.trim, p10 - off, p10 + (p10 - p00).normalized * 0.09f - off, 2.05f, od, 0.03f); }
             }
             {
                 Vector3 f0 = P(s0, D + 0.05f, foot), f1 = P(s1, D + 0.05f, foot);
@@ -329,7 +336,7 @@ namespace PSXRacing.EditorTools
                 if (!door && Mathf.Abs(g - yB) < 0.45f && (r / 7) % 2 == 0)
                 {
                     Vector3 p0 = P(cx - 0.47f, yB + 0.02f, 0.02f), p1 = P(cx + 0.47f, yB + 0.02f, 0.02f), up = Vector3.up * 2.05f;
-                    MkOpening(buf, 'd', p0, p0 + up, p1 + up, p1, 0.94f, 2.05f, 2); CasingBoard(buf, st.trim, P(cx - 0.56f, yB, 0f), P(cx - 0.47f, yB, 0f), 2.1f, outN, 0.03f); CasingBoard(buf, st.trim, P(cx + 0.47f, yB, 0f), P(cx + 0.56f, yB, 0f), 2.1f, outN, 0.03f);
+                    MsDoor(buf, p0, p0 + up, p1 + up, p1, 0.94f, 2.05f, 2); CasingBoard(buf, st.trim, P(cx - 0.56f, yB, 0f), P(cx - 0.47f, yB, 0f), 2.1f, outN, 0.03f); CasingBoard(buf, st.trim, P(cx + 0.47f, yB, 0f), P(cx + 0.56f, yB, 0f), 2.1f, outN, 0.03f);
                     TrimBox(buf, st.trim, P(cx - 0.6f, yB + 2.08f, 0f), P(cx + 0.6f, yB + 2.08f, 0f), outN, 0.12f, 0.045f); door = true; continue;
                 }
                 if (g > yB + 0.7f || (r / 11) % 5 == 0) continue;

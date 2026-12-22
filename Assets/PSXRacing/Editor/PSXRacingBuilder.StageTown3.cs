@@ -496,6 +496,8 @@ namespace PSXRacing.EditorTools
                 if (kitOut != Vector3.zero && Vector3.Dot(outN, kitOut) > 0.98f) continue;   // behind the kit's fronts
                 Town3EdgeBoard(buf, trimKey, a, c, outN, 0.20f, 0.03f);
                 Vector3 inset = e.normalized * 0.03f;
+                // no gutter on a front's own short return (it lay as a loose grey bar on the next bay's roof)
+                if (kitOut != Vector3.zero && e.magnitude < 5f && Mathf.Abs(Vector3.Dot(outN, kitOut)) < 0.4f) continue;
                 Town3EdgeBoard(buf, "downspout", a + inset, c - inset, outN, 0.10f, 0.11f, 0.08f);
             }
         }

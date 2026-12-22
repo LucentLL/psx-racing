@@ -370,7 +370,8 @@ namespace PSXRacing.EditorTools
             // the frieze under the eave and the water table at the floor
             if (top - floorY > 1.2f && (!st.mixed || st.frieze))
             {
-                TrimBox(buf, T, P(0f, top - 0.26f), P(len, top - 0.26f), outN, 0.26f, 0.035f);
+                float ft = top - (st.pitched && Town3On ? 0.31f : 0.26f);   // under a pitched roof its outer edge came up through the shingles as a white line
+                TrimBox(buf, T, P(0f, ft), P(len, ft), outN, 0.26f, 0.035f);
                 TrimBox(buf, T, P(0f, floorY), P(len, floorY), outN, 0.16f, 0.03f);
             }
             // a downspout at the wall's far corner where a pitched roof drains (the road's side): 7 cm, off the wall
