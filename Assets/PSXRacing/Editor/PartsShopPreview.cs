@@ -73,6 +73,7 @@ namespace PSXRacing.EditorTools
             only = Words("PSX_PARTS_ONLY");
             var ws = Words("PSX_PARTS_SIZES");
             sizes = ws.Length == 0 ? AllSizes : System.Array.FindAll(AllSizes, z => System.Array.Exists(ws, w => z.name.StartsWith(w)));
+            LifeSimManager.UseScratchSave("partspreview");   // never the career of an editor open on this PC
             LifeHomePreview.clipCount = 0;
             until = int.TryParse(System.Environment.GetEnvironmentVariable("PSX_PARTS_BUDGET"), out int min) ? System.DateTime.Now.AddMinutes(min) : System.DateTime.MaxValue;
 

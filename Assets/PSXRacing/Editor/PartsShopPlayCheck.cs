@@ -51,6 +51,7 @@ namespace PSXRacing.EditorTools
             }
             HomeMenu.On = true;
             PcModel.On = false;
+            LifeSimManager.UseScratchSave("partscheck");   // never the career of an editor open on this PC
             LifeSimManager.StartNewGame("Parts Check", 24, LifeRules.DefaultJobIndex);
             var S = LifeSimManager.State;
             S.money = 40000;
