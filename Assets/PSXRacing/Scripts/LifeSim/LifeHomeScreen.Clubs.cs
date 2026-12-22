@@ -16,7 +16,6 @@ namespace PSXRacing.LifeSim
         string clubWrongCar;
         bool confirmLeaveClub;
 
-        static readonly Color ClubRowBg = new Color(0.14f, 0.16f, 0.20f, 1f);
 
         /// <summary>A label/value row whose value has the width it needs and is
         /// fitted to it - the shared Row() gives a value 200 units, and

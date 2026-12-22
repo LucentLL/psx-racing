@@ -109,7 +109,6 @@ namespace PSXRacing.LifeSim
                 y -= 26f;
             }
 
-            y = foot - CdGap;
             y = CdFloor + NowCardH(ColW);
             NowCard(RaceNow(t, venue, booked, hour, carry, racedToday), ColL, ref y, ColW);
         }
