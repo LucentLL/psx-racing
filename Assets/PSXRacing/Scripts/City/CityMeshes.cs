@@ -11279,7 +11279,7 @@ namespace PSXRacing.City
                 // the rest face open ground.
                 // streets pass 4: the corners whose walk turns them (CornerWalkOf)
                 walkGroupOf.Clear();
-                if (WalksOn && !onStructure && trims.ClusterOfNode(n) == null && !(trims.bulb != null && trims.bulb[n]))
+                if (WalksOn && !onStructure && (KerbReturnOn || trims.ClusterOfNode(n) == null) && !(trims.bulb != null && trims.bulb[n]))
                     for (int i = 0; i < corners.Count; i++)
                     {
                         var kg = corners[i];
@@ -11287,10 +11287,12 @@ namespace PSXRacing.City
                         // city perf round 1: a corner walk a step (JunctionChordSteps)
                         if (JunctionChordSteps) { yield return 0; stepPhase = 3; stepItem = n; stepPart = 41; }
                         int kind = CornerWalkOf(map, trims, n, corners, i, tm.origin, out var cwk);
+                        KrNote(map, n, corners, i, tm.origin, kind, noneWhyNow);
                         if (kind == 0) { WalkStats.cornersNone++; WalkStats.noneWhy[noneWhyNow]++; continue; }
                         EmitCornerWalk(map, trims, tm, corners, kind, cwk);
                         for (int j = cwk.g0; j != cwk.g1; j = (j + 1) % corners.Count) walkGroupOf.Add(j);
                     }
+                if (KrTrace != null && (onStructure || (!KerbReturnOn && trims.ClusterOfNode(n) != null) || (trims.bulb != null && trims.bulb[n]))) for (int i = 0; i < corners.Count; i++) if (!corners[i].arc && !corners[i].mouthNext) KrNote(map, n, corners, i, tm.origin, 0, onStructure ? 20 : trims.ClusterOfNode(n) != null ? 21 : 22);
                 for (int i = 0; i < corners.Count; i++)
                 {
                     var k0 = corners[i];

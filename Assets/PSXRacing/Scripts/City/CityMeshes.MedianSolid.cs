@@ -36,6 +36,8 @@ namespace PSXRacing.City
         const float MsRailM = 3.0f, MsReadM = 80f, MsNoseM = 3f;
         const byte MsNone = 0, MsIsland = 1, MsOpen = 2, MsShut = 3;
 
+        /// <summary>Tools: a median this wide between these two is a fast road's flat grass, with no kerb.</summary>
+        public static bool MedianFlatFor(CityMap map, CityMap.Edge e, CityMap.Edge tw, float w) => FastMedianFlatOn && w >= MedianConcreteMaxW && MedianFast(map, e) && MedianFast(map, tw);
         public static int MsIslands, MsNoses, MsSheetTris, MsSolidTris; public static float MsIslandM, MsOpenM; public static double MsMs;
         /// <summary>Tools: every station read, as text (null: off).</summary>
         public static System.Action<string> MsTrace;
@@ -157,7 +159,8 @@ namespace PSXRacing.City
         /// <summary>The line from P along N cut with the drawn pavement at its level: the stretches of it on pavement, sorted.</summary>
         static void MsCut(Vector2 P, Vector2 N, float D, float yP, float yQ)
         {
-            msIv.Clear(); var Q = P + N * D; MsNear(Mathf.Min(P.x, Q.x), Mathf.Min(P.y, Q.y), Mathf.Max(P.x, Q.x), Mathf.Max(P.y, Q.y));
+            // (from 10 m behind either mapped line: a carriageway's pavement can lie wholly to one side of it)
+            msIv.Clear(); var A0 = P - N * 10f; var Q = P + N * (D + 10f); MsNear(Mathf.Min(A0.x, Q.x), Mathf.Min(A0.y, Q.y), Mathf.Max(A0.x, Q.x), Mathf.Max(A0.y, Q.y));
             foreach (int id in msCand)
             {
                 var p = msPieces[id]; float d0 = float.MaxValue, d1 = float.MinValue, y0 = 0f, y1 = 0f;

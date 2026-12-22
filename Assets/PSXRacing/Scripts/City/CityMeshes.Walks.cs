@@ -865,7 +865,7 @@ namespace PSXRacing.City
         {
             var arms = map.nodeEdges[node];
             if (arms.Count < 2) return false;
-            if (!trims.patch[node])
+            if (!trims.patch[node] && !(KerbReturnOn && trims.ClusterOfNode(node) != null))
             {
                 // a plain continuation (or a through road past a clipped
                 // branch, whose side there is a gap): walks on if every road
@@ -888,7 +888,7 @@ namespace PSXRacing.City
             long key = ((long)node << 24) ^ ((long)edge << 1) ^ (side > 0 ? 1L : 0L);
             if (cornerKindCache.TryGetValue(key, out var kv)) return kv;
             int kind = 0;
-            if (!(trims.bulb != null && trims.bulb[node]) && trims.ClusterOfNode(node) == null)
+            if (!(trims.bulb != null && trims.bulb[node]) && (KerbReturnOn || trims.ClusterOfNode(node) == null))
             {
                 FanCorners(map, trims, node, Vector3.zero, walkRing);
                 for (int i = 0; i < walkRing.Count; i++)
@@ -897,7 +897,7 @@ namespace PSXRacing.City
                     if (k.edge != edge || k.side != side || k.arc) continue;
                     if (Vector2.Distance(new Vector2(k.pos.x, k.pos.z), edgePt) > 0.5f) WalkStats.sideMismatch++;
                     // (truth-1220) a corner is the junction's: the road's view (the fan's verges and outline never follow PSX_CITY_SURVEYWALKS)
-                    int ii = i; kind = RoadView(() => CornerWalkOf(map, trims, node, walkRing, ii, Vector3.zero, out _));
+                    int ii = i; kind = RoadView(() => { int kd = CornerWalkOf(map, trims, node, walkRing, ii, Vector3.zero, out var cwk); return kd != 0 && cwk.wj != null && cwk.wj[walkRing[ii].mouthNext ? cwk.wj.Length - 1 : 0] <= 0f ? 0 : kd; });
                     break;
                 }
             }
@@ -914,6 +914,8 @@ namespace PSXRacing.City
             public Vector2 n0, n1;
             public float w0, w1;
             public Vector2 P;
+            /// <summary>(MEDIANS-1222, KerbReturns) the strip's width at every ring point of the group; null: w0 to w1.</summary>
+            public float[] wj;
         }
 
         /// <summary>The arm's outward unit at its fan corner k: the ribbon's
@@ -935,6 +937,11 @@ namespace PSXRacing.City
         /// round the ring (a straight-on side, phi of 150 degrees or more).
         /// </summary>
         static int CornerWalkOf(CityMap map, Trims trims, int node, List<FanCorner> ring, int i, Vector3 origin, out CornerWalk cw)
+        {
+            int kind = CornerWalkOfRule(map, trims, node, ring, i, origin, out cw);
+            return KerbReturnOn ? KrCorner(map, trims, node, ring, i, origin, kind, ref cw) : kind;   // (MEDIANS-1222) a kerbed street's kerb goes round every corner (CityMeshes.KerbReturns.cs)
+        }
+        static int CornerWalkOfRule(CityMap map, Trims trims, int node, List<FanCorner> ring, int i, Vector3 origin, out CornerWalk cw)
         {
             cw = default;
             int nR = ring.Count;
@@ -1077,6 +1084,12 @@ namespace PSXRacing.City
         /// </summary>
         static bool CurbInLanes(CityMap map, Trims trims, int node, List<FanCorner> ring, int g0, int g1, Vector3 origin)
         {
+            var cl = KerbReturnOn ? trims.ClusterOfNode(node) : null;
+            if (cl != null) { foreach (int m in cl.nodes) if (CurbInLanesOf(map, trims, m, ring, g0, g1, origin)) return true; return false; }   // (MEDIANS-1222) a divided road's junction: every member's arms
+            return CurbInLanesOf(map, trims, node, ring, g0, g1, origin);
+        }
+        static bool CurbInLanesOf(CityMap map, Trims trims, int node, List<FanCorner> ring, int g0, int g1, Vector3 origin)
+        {
             int nR = ring.Count;
             foreach (int ai in map.nodeEdges[node])
             {
@@ -1145,6 +1158,7 @@ namespace PSXRacing.City
         static float GroupW(List<FanCorner> ring, in CornerWalk cw, int j)
         {
             int nR = ring.Count, cnt = (cw.g1 - cw.g0 + nR) % nR;
+            if (cw.wj != null) return cw.wj[(j - cw.g0 + nR) % nR];
             if (cnt <= 0) return cw.w0;
             float t = (float)((j - cw.g0 + nR) % nR) / cnt;
             return Mathf.Lerp(cw.w0, cw.w1, t);
@@ -1702,6 +1716,7 @@ namespace PSXRacing.City
             // (a profile keeps its nose within 0.8 of its width, so the corner's curb ring is that much wider)
             float noseW = Curbs2On ? Mathf.Lerp(CurbChamferOn ? CNoseOut : VNoseOut, RNoseOut, cr) / 0.8f + 0.01f : CurbNoseOut + 0.01f;
             cs2FaceR = cr;
+            if (kind == 2 && cw.wj != null) { KrLay(map, trims, tm, ring, cw, cr, verge); return; }
             if (kind == 2)
             {
                 float u = 0f;

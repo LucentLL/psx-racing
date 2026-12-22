@@ -631,13 +631,14 @@ namespace PSXRacing.City
             void Put(Vector2 local, int armI, bool left, bool mouthNext, bool arc)
             {
                 var w = local + b.origin; var e = map.edges[r.arms[armI].id];
-                bool fwd = e.a == n;
+                bool fwd = e.a == n; int an = n;
+                if (KerbReturnOn && b.nodes.Count > 1) { fwd = r.arms[armI].fromA; an = fwd ? e.a : e.b; }   // (MEDIANS-1222) a junction of several nodes: the arm's own
                 int lateSide = fwd ? 1 : -1;
                 float y = r.HeightAt(local);
                 corners.Add(new FanCorner
                 {
                     ang = Mathf.Atan2(w.y - np.y, w.x - np.x), pos = new Vector3(w.x - origin.x, y, w.y - origin.z),
-                    edge = e.index, side = left ? lateSide : -lateSide, yArm = y, mouthNext = mouthNext, extra = arc, node = n, arc = arc,
+                    edge = e.index, side = left ? lateSide : -lateSide, yArm = y, mouthNext = mouthNext, extra = arc, node = an, arc = arc,
                 });
             }
             // a stretch's points closer than JoRingMinM to the last one kept (or to the row end after them) are left out:
