@@ -292,6 +292,7 @@ namespace PSXRacing.EditorTools
             Finish();
             if (!matrix || queue.Count == 0)
             {
+                if (System.Environment.GetEnvironmentVariable("PSX_RACE_SELFTEST") == "1") totalFailures += CheckpointSelfTest.RunAll();
                 EditorApplication.Exit(totalFailures == 0 ? 0 : 1);
                 return;
             }

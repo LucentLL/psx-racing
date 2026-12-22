@@ -27,6 +27,14 @@ namespace PSXRacing.EditorTools
         [MenuItem("PSX Racing/Checkpoint self-test")]
         public static void Run()
         {
+            int fails = RunAll();
+            if (Application.isBatchMode) EditorApplication.Exit(fails == 0 ? 0 : 1);
+        }
+
+        /// <summary>The whole test, its report written; the number of FAILs. No exit (RacePlayCheck runs it after its
+        /// races with PSX_RACE_SELFTEST=1: the city map is solved already).</summary>
+        internal static int RunAll()
+        {
             var sb = new StringBuilder();
             int fails = 0;
             string report = Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_checkpoint_selftest.txt");
@@ -51,7 +59,7 @@ namespace PSXRacing.EditorTools
             sb.AppendLine(fails == 0 ? "ALL PASS" : fails + " FAIL(s)");
             File.WriteAllText(report, sb.ToString());
             Debug.Log("[CheckpointSelfTest] " + (fails == 0 ? "ALL PASS" : fails + " FAILS") + " -> " + report);
-            if (Application.isBatchMode) EditorApplication.Exit(fails == 0 ? 0 : 1);
+            return fails;
         }
 
         static void TestFile(CityMap map, CityRouter R, string routeId, StringBuilder sb, ref int fails)
