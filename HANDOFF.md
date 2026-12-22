@@ -1,3 +1,10 @@
+# PATCH-7 12-21 (`patch7-1221`, from patch5-wip 34fff3b5, mountain-nm d6cd57ea merged; PUSHED, NOT built) | full report: scratch `fleet56\patch\DONE.md`
+**Verdict: still OFF for the bake (stage with -NoPatchPlan).** No Unity run finished: no PC-tier picture, no silent play, no identity check.
+- Fixed at the cause: surveyed edges moved whole onto the ribbons (SpShiftRun), one function for the lines a ribbon draws (SpRibbonLines), foreign pieces cut out of the outline (SpClearPatches), kerbs and walks round the edge.
+- Census without Unity: 2,174 of 2,239 patches pass the clean test; 1,783 are plain T and crossings. 791 of those judged, 66 worse than OFF, 992 not judged. Above OFF at the 191 faulty places: c2 3 -> 13, d 196 -> 205, e1 71 -> 72.
+- Not solved: branches, noses, merges, splits and shared or divided junctions (lines doubled or crossing at the row, blank pavement where the median was). n3104 / e19415 not judged.
+- A plan belongs to one road-width setting: solve it again if PSX_CITY_SURVEYLANES goes on. Survey input: `tools\city\county_pavement_wide.py` (90 m disc).
+
 # PATCH-4 12-21 07:26-10:05 (`patch-1221`, mountain-nm 303d301a merged; PUSHED 544655c2, NOT built) | full report: scratch `issues1220\patch\PATCH4.md`
 **Verdict: still OFF for the bake.** A_DONE written: n1403 bare in ON (RunWalkArea walk 0.00 / curb 0.00 m2). Coverage 624 -> 1,855 of 8,530 (target 3,000 NOT reached): T 1,166, crossing 495, branch 133, ramp nose 55, merge 3, split 3.
 - Solved inside the patch, no fallback added: out-of-order edges (blends shortened, 1,241); clusters as ONE patch (plan PPLN v2 with members + inside links, 44); fork/wedge rows moved out to the gore nose or the survey's reach (260); divided carriageway pairs shared where the survey paves across (190); rows moved out for room to blend (220).
