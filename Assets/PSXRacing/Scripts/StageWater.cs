@@ -82,6 +82,8 @@ namespace PSXRacing
         const float FoamTexelM = 0.3f, FoamHalfM = 19.2f; const int FoamW = 2048, FoamH = 128, FoamPad = 4;
         static readonly int FoamId = Shader.PropertyToID("_PSXRiverFoam"), FoamPId = Shader.PropertyToID("_PSXRiverFoamP");
         static Texture2D foam; static int foamScene = int.MinValue;
+        /// <summary>The boulders the river breaks at, for tools: place at the surface, and how strongly (w).</summary>
+        public static readonly System.Collections.Generic.List<Vector4> Breaks = new System.Collections.Generic.List<Vector4>();
 
         /// <summary>No other scene's water may read this river's map.</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -96,6 +98,7 @@ namespace PSXRacing
             if (hash == foamScene && (foam != null || Application.isPlaying)) return;
             foamScene = hash;
             Shader.SetGlobalVector(FoamPId, Vector4.zero);
+            Breaks.Clear();
             var r = Load(scene)?.river;
             if (r == null || r.rocks == null || r.rocks.Length < 4 || r.y == null || r.y.Length < 2) return;
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -105,7 +108,16 @@ namespace PSXRacing
             float strip = (FoamW - 2 * FoamPad) * FoamTexelM;
             int strips = Mathf.Max(1, Mathf.CeilToInt(along[n - 1] / strip)), used = 0;
             var px = new byte[FoamW * FoamH * strips];
-            for (int k = 0; k + 3 < r.rocks.Length; k += 4) if (PaintRock(px, strips, strip, r.rocks[k], r.rocks[k + 1], r.rocks[k + 2], r.rocks[k + 3], Grade(along, r.y, r.rocks[k]))) used++;
+            for (int k = 0; k + 3 < r.rocks.Length; k += 4)
+            {
+                float a = r.rocks[k], g = Grade(along, r.y, a);
+                if (!PaintRock(px, strips, strip, a, r.rocks[k + 1], r.rocks[k + 2], r.rocks[k + 3], g)) continue;
+                used++;
+                int j = Mathf.Clamp(~Mathf.Min(-1, Array.BinarySearch(along, a)), 1, n - 1);
+                Vector2 p0 = new Vector2(r.xz[2 * j - 2], r.xz[2 * j - 1]), d = new Vector2(r.xz[2 * j], r.xz[2 * j + 1]) - p0;
+                Vector2 q = p0 + d * Mathf.Clamp01((a - along[j - 1]) / Mathf.Max(1e-3f, along[j] - along[j - 1])) + new Vector2(-d.y, d.x).normalized * r.rocks[k + 1];
+                Breaks.Add(new Vector4(q.x, Lookup(along, r.y, a), q.y, Step(0.014f, 0.034f, g) * r.rocks[k + 2] * Step(-0.4f, 0.02f, r.rocks[k + 3])));
+            }
             if (foam != null) UnityEngine.Object.DestroyImmediate(foam);
             foam = new Texture2D(FoamW, FoamH * strips, TextureFormat.R8, true, true) { name = "RiverFoam", filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, anisoLevel = 4, hideFlags = HideFlags.DontSave };
             foam.SetPixelData(px, 0); foam.Apply(true, true);

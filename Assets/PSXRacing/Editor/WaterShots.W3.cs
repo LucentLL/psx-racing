@@ -285,6 +285,54 @@ namespace PSXRacing.EditorTools
                 WaterLook.ForceCamera = cam; WaterLook.ForceTier = 2;
                 W1221Time(cam, "river " + name + ", rapids", () => { WaterLook.Rapids = false; WaterLook.Push(cam); }, () => { WaterLook.Rapids = true; WaterLook.Push(cam); });
             }
+            // the owner's rule of 12-22: white at a boulder where the river falls, nothing on flat water without one
+            WaterLook.Rapids = true; WaterLook.Refresh(false);
+            W1221Note($"  the river breaks at {StageWater.Breaks.Count} boulders");
+            foreach (bool rocky in new[] { true, false })
+            {
+                int best = -1; float bestS = 0f, yawTo = 0f; string say = "";
+                for (int i = Mathf.Max(2, (int)(n * 0.30f)); i < n - 3; i += rocky ? 4 : 12)
+                {
+                    var d = W1221At(path, i, "", "", metresPer);
+                    Vector3 e = DriverEye(d); float s = 0f, top = 0f, yaw = 0f; int near = 0;
+                    foreach (var b in StageWater.Breaks)
+                    {
+                        Vector3 to = new Vector3(b.x, b.y, b.z) - e; float far = to.magnitude;
+                        if (far > (rocky ? 60f : 110f)) continue;
+                        near++;
+                        float yw = Vector3.SignedAngle(d.fwd, new Vector3(to.x, 0f, to.z), Vector3.up);
+                        if (!rocky || far < 8f || Mathf.Abs(yw) > 70f || Physics.Linecast(e, new Vector3(b.x, b.y + 0.5f, b.z))) continue;
+                        float w = b.w / far; s += w;
+                        if (w > top) { top = w; yaw = yw; }
+                    }
+                    if (rocky ? s <= bestS : near > 0) continue;
+                    PlaceCar(car, d.road, d.fwd);
+                    if (rocky)
+                    {
+                        // (trees have no collider: the picture itself says whether the water there is in view)
+                        yaw = Mathf.Clamp(yaw, -58f, 58f); d.yawToWater = yaw;
+                        if (WaterShare(cam, DriverEye(d), DriverRot(d), 60f, 0f, riverR) < 0.04f) continue;
+                    }
+                    else
+                    {
+                        s = 0f;
+                        foreach (float yw in new[] { -35f, 35f }) { d.yawToWater = yw; float sh = WaterShare(cam, DriverEye(d), DriverRot(d), 60f, 0f, riverR); if (sh > s) { s = sh; yaw = yw; } }
+                        if (s <= bestS) continue;
+                    }
+                    best = i; bestS = s; yawTo = yaw; say = rocky ? $"{near} breaking boulders within 60 m" : $"no breaking boulder within 110 m, river {s * 100f:0}% of the view";
+                }
+                string name = rocky ? "river_boulder" : "river_flat";
+                if (best < 0) { W1221Note($"  {name}: no station found"); continue; }
+                var p = W1221At(path, best, name, say, metresPer);
+                foreach (var (variant, rapids) in new[] { ("old", false), ("new", true) })
+                {
+                    WaterLook.Rapids = rapids; WaterLook.Refresh(false);
+                    SetHour("NOON", false, sun, globals);
+                    PlaceCar(car, p.road, p.fwd);
+                    CarLightsFor(car, HourIndex("NOON"));
+                    W3Both(cam, car, name, variant, "NOON", yawTo, p.pitch - 4f, true, globals, sun, path, def, null, p.what);
+                }
+            }
             WaterLook.Rapids = WaterLook.RapidsDefault; WaterLook.Refresh(false);
             W1221Flush();
         }
