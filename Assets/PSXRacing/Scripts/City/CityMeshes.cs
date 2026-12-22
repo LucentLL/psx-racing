@@ -12465,7 +12465,7 @@ namespace PSXRacing.City
         /// below its signboard). Same material as every shopfront: no draw.</summary>
         static void EmitBays(TileMeshes tm, Vector2 a, Vector2 c, float y0, float y1, Vector2 outward, int seed)
         {
-            if (Sb3Here) { Sb3Storefront(tm, a, c, y0, y1, outward, seed); return; }   // SMALL BUILDINGS 3: a storefront in depth
+            if (Sb3Strips) { Sb3Storefront(tm, a, c, y0, y1, outward, seed); return; }   // SMALL BUILDINGS 3: a storefront in depth
             var bk = buckets[(int)Slot.Shops];
             int n = Mathf.Max(1, Mathf.RoundToInt(Vector2.Distance(a, c) / CovBayM));
             for (int i = 0; i < n; i++)
@@ -12832,7 +12832,7 @@ namespace PSXRacing.City
                 // over air - its building cut away under it - runs to the ground
                 bool hangs = floating && !onOutline && !proxyBuild && PartFillDown > 0 && PartHangs(map, fi, fitPoly);
                 AuditFoot(fi, 0, fitPoly, floorP, floating ? wallY0 : floorP, top, hangs);
-                if (Sb3Here && !floating && !onOutline && Sb4Restaurant(map, tm, fi, f, floorP, y0)) { EndFacade(); tm.footprintCount++; return; }   // SMALL BUILDINGS 4
+                if (Sb3Strips && !floating && !onOutline && Sb4Restaurant(map, tm, fi, f, floorP, y0)) { EndFacade(); tm.footprintCount++; return; }   // SMALL BUILDINGS 4
                 bool retail = f.style == 4 && !floating && !skylineBuild;
                 // Coverage (2026-10-06): a shop outside the core is a strip
                 // centre or a big box - plain bays (no lettering) and a flat
@@ -12841,6 +12841,8 @@ namespace PSXRacing.City
                 if (retail && !covShop && LrIs(fi, LcStrip)) covShop = true;   // LOW-RISE CLASSES: a shop outside the loop is a strip centre
                 bool lrShed = wallSlot == Slot.FacadeGlass && !retail && LowRiseBegin(map, tm, fi, f, fitPoly, floorP, floating, hero);
                 float parapet = (covShop || lrShed) && f.roof == 0 ? CovParapetM : 0f;
+                sb3One = covShop && Sb3Strips && FloorFixOn && f.roof == 0 && HmReady() && f.h > ShopFloorH + 1.5f && f.h <= Sb3OneStoreyM;   // SMALL BUILDINGS 3, round 7
+                if (sb3One) parapet = Sb3ParapetM;
                 // A shopfront goes on the wall that faces the nearest street.
                 // Coverage (2026-10-06): outside the core a shopping centre
                 // faces its parking lot (often 100 m back from the street).
@@ -12928,12 +12930,13 @@ namespace PSXRacing.City
                     }
                     facCornerA = facCornerB = 1; facWallTop = float.NegativeInfinity;
                     // the parapet's inner face (seen from a deck's roof)
-                    if (parapet > 0f) EmitFacadeQuad(tm, wallSlot, c, a, top, top + parapet, -outward);
+                    if (sb3One) Sb3StripWall(tm, c, a, top, top + parapet, -outward, fi, floorP);
+                    else if (parapet > 0f) EmitFacadeQuad(tm, wallSlot, c, a, top, top + parapet, -outward);
                 }
                 houseFloorY = float.NaN; houseBrickLook = -1; houseBrickBase = false; houseStoreyM = HouseMinStoreyM; HouseBlockEnd();
                 // BUILDING PASS (CityMeshes.BuildingDetail.cs): a low or mid-rise's
                 // cornice, and its belt course over the ground floor (tiles only)
-                if (DetailFor(f, wallSlot, floating, top - floorP) && !hangs && !OutlineHasParts(map, fi) && !gfDeck && !lrShed)
+                if (DetailFor(f, wallSlot, floating, top - floorP) && !hangs && !OutlineHasParts(map, fi) && !gfDeck && !lrShed && !sb3One)
                     EmitCornice(tm, map, fi, f, fitPoly, eaveY + parapet, floorP, retail || gfActive);
 
                 roofScratch.Clear();

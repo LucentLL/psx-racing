@@ -58,6 +58,8 @@ namespace PSXRacing.City
             "strip_sign_00", "strip_sign_01", "strip_sign_02", "strip_sign_03", "strip_sign_04", "strip_sign_05", "strip_sign_06", "strip_sign_07",
             "strip_sign_08", "strip_sign_09", "strip_sign_10", "strip_sign_11", "strip_sign_12", "strip_sign_13", "strip_sign_14", "strip_sign_15",
             "strip_sign_16", "strip_sign_17", "strip_sign_18", "strip_sign_19", "strip_sign_20", "strip_sign_21", "strip_sign_22", "strip_sign_23",
+            // (tools/city/shop_views.py) the rooms behind their glass, StripShop0 on
+            "shop_view_00", "shop_view_01", "shop_view_02", "shop_view_03", "shop_view_04", "shop_view_05", "shop_view_06", "shop_view_07", "shop_view_08", "shop_view_09", "shop_view_10", "shop_view_11",
         };
         public const byte Bench = 0, Bin = 1, PlanterSquare = 2, PlanterHotel = 3, LampTwin = 4, LampAcorn = 5,
                           StatueA = 6, Awning300 = 10, Awning450 = 11, Awning600 = 12, CanopyMetal = 13, CanopyGlass = 14,

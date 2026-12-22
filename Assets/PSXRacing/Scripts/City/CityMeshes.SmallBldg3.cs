@@ -16,7 +16,20 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
-        public static bool SmallBldg3On = System.Environment.GetEnvironmentVariable("PSX_CITY_SMALLBLDG3") == "1";
+        /// <summary>PSX_CITY_SMALLBLDG3, by letter: h the houses and churches, s the strip centres (fronts, walls, canopies, signs,
+        /// restaurants); "1" both, "0" or nothing none. Each may ship without the other.</summary>
+        const string Sb3Default = "0";
+        static bool Sb3Letter(char c)
+        {
+            string v = System.Environment.GetEnvironmentVariable("PSX_CITY_SMALLBLDG3");
+            if (string.IsNullOrEmpty(v)) v = Sb3Default;
+            return v == "1" || v.IndexOf(c) >= 0;
+        }
+        public static bool SmallBldg3On = Sb3Letter('h');
+        public static bool SmallBldg3StripOn = Sb3Letter('s');
+        /// <summary>The strip centres' half of the switch, in a tile build.</summary>
+        static bool Sb3Strips => SmallBldg3StripOn && Sb2Here;
+        static bool Sb4HasStrip(byte kind) => Sb3Strips && CityPropKit.Has(kind);
         static bool Sb3Here => SmallBldg3On && Sb2Here;
         public static int Sb3Wings, Sb3PropHouses;
 
@@ -96,7 +109,8 @@ namespace PSXRacing.City
             if (W < 1f || y1 < y0 + 2.2f) return;
             Vector2 dir = (c - a) / W;
             Vector3 N = new Vector3(n.x, 0f, n.y);
-            var keep = Bucket.Tint;
+            var keep = Bucket.Tint; bool keepNc = Bucket.NoCollide;
+            Bucket.NoCollide = false;
             var bronze = new Color32(TintByte(0.34f), TintByte(0.31f), TintByte(0.28f), 0);
             const float back = 0.15f;
             float kick = y0 + 0.45f, transom = Mathf.Min(y1 - 0.25f, y0 + 3.0f);
@@ -105,21 +119,41 @@ namespace PSXRacing.City
             Vector2 ab = a - n * back, cb = c - n * back;
             // (round 6: the bulkhead under the glass in brick, or in painted panel; the header a painted band - both were the
             // roof concrete, dark pebbles from the car)
-            uint fh = Sb4Hash(a, 373u);
-            var panel = SbPanels[(fh >> 4) % (uint)SbPanels.Length];
-            bool brick = HmReady() && (fh % 5u) < 3u;
-            var brickT = HmTint(HmNewTints[(int)((fh >> 8) % (uint)HmNewTints.Length)]);
+            // (round 7: one brick and one paint a building, by its number)
+            Sb3Look(seed, out var panel, out _, out var brickT, out bool brick);
+            bool views = Sb4HasStrip(CityPropKit.StripShop0) && transom - y0 > 1.8f;
+            const float proud = 0.04f;   // the bulkhead stands this far before the pane, which runs behind it to the floor
             for (int i = 0; i < bays; i++)
             {
                 uint h = (uint)(seed * 73856093) ^ (uint)(i * 19349663); h ^= h >> 13; h *= 0x5bd1e995; h ^= h >> 15;
                 bool door = (h % 3u) == 0u || bays == 1;
                 float x0 = bw * i, x1 = bw * (i + 1);
-                if (brick) { Bucket.Tint = brickT; HmPlain(tm, HmNew, ab + dir * x0, ab + dir * x1, y0, kick, n, y0, x0); }
-                else { Bucket.Tint = panel; Sb2Trim(tm, L(ab + dir * x0, y0, tm), L(ab + dir * x1, y0, tm), L(ab + dir * x1, kick, tm), L(ab + dir * x0, kick, tm), N); }
                 int lites = Mathf.Max(1, Mathf.RoundToInt((x1 - x0) / 1.5f));
                 float lw = (x1 - x0) / lites;
                 int doorAt = door ? lites / 2 : -1;
                 bool open = (h >> 20) % 10u < 7u;   // (round 6: seven shops in ten leave their lights on: a shop is lit or dark as one)
+                // (round 7) the bulkhead under the glass, open at the door
+                void Bulk(float from, float to)
+                {
+                    if (to - from < 0.02f) return;
+                    Vector2 p = ab + dir * from + n * proud, q = ab + dir * to + n * proud;
+                    if (brick) { Bucket.Tint = brickT; HmPlain(tm, HmNew, p, q, y0, kick, n, y0, from); }
+                    else { Bucket.Tint = panel; Sb2Trim(tm, L(p, y0, tm), L(q, y0, tm), L(q, kick, tm), L(p, kick, tm), N); }
+                }
+                if (doorAt < 0) Bulk(x0, x1); else { Bulk(x0, x0 + lw * doorAt); Bulk(x0 + lw * (doorAt + 1), x1); }
+                // (round 7) what is behind the glass: the room its sign promises, to scale, lit after dark; one shop in ten to let,
+                // one in six shut with its blinds down
+                if (views)
+                {
+                    int word = Sb4Word(a, dir, bw, i); uint sh = Sb4Hash(a + dir * (bw * i), 383u);
+                    int view = word < 0 ? 9 : (sh >> 6) % 6u == 0u ? 10 : Sb3ViewOf[word];
+                    if (view == 4 && ((sh >> 12) & 1u) != 0u) view = 11;
+                    // (a dark wall 10 cm behind the pane: what a car meets, and what stands there past the pane's range)
+                    Bucket.Tint = new Color32(60, 62, 64, 0); Vector2 bk = n * 0.10f;
+                    Sb2Face(Sb2B, L(ab + dir * x0 - bk, y0, tm), L(ab + dir * x1 - bk, y0, tm), L(ab + dir * x1 - bk, transom, tm), L(ab + dir * x0 - bk, transom, tm), N,
+                            new Vector2(Sb3GlassU0, Sb3GlassV0), new Vector2(Sb3GlassU1, Sb3GlassV0), new Vector2(Sb3GlassU1, Sb3GlassV1), new Vector2(Sb3GlassU0, Sb3GlassV1));
+                    CityPropKit.Piece(tm.props, (byte)(CityPropKit.StripShop0 + view), L(ab + dir * ((x0 + x1) * 0.5f), y0, tm), n, x1 - x0, CityPropKit.HeightCode((transom - y0) / 3f), true);
+                }
                 for (int k = 0; k < lites; k++)
                 {
                     float l0 = x0 + lw * k, l1 = l0 + lw;
@@ -127,14 +161,21 @@ namespace PSXRacing.City
                     Bucket.Tint = new Color32(122, 126, 130, 0);
                     // (half the lites the other way round: the same reflection in every pane reads as wallpaper)
                     bool flip = ((h >> (4 + k)) & 1u) != 0u;
+                    if (!views)
+                    {
                     float key = Sb3LiteKey(ab + dir * l0, dir, lw, flip, open);
                     float gu0 = key + (flip ? Sb3GlassU1 : Sb3GlassU0), gu1 = key + (flip ? Sb3GlassU0 : Sb3GlassU1);
                     Sb2Face(Sb2B, L(ab + dir * l0, g0, tm), L(ab + dir * l1, g0, tm), L(ab + dir * l1, transom, tm), L(ab + dir * l0, transom, tm), N,
                             new Vector2(gu0, Sb3GlassV0), new Vector2(gu1, Sb3GlassV0), new Vector2(gu1, Sb3GlassV1), new Vector2(gu0, Sb3GlassV1));
+                    }
                     Bucket.Tint = bronze;
                     Sb2Board(tm, ab + dir * (l0 - 0.025f), ab + dir * (l0 + 0.025f), y0, transom, n, 0.06f, false, false);
                     if (k == doorAt)
                     {
+                        // (round 7: the door's stiles and its bottom rail)
+                        Sb2Board(tm, ab + dir * (l0 + 0.025f), ab + dir * (l0 + 0.11f), y0, y0 + 2.1f, n, 0.05f, false, false);
+                        Sb2Board(tm, ab + dir * (l1 - 0.11f), ab + dir * (l1 - 0.025f), y0, y0 + 2.1f, n, 0.05f, false, false);
+                        Sb2Board(tm, ab + dir * l0, ab + dir * l1, y0, y0 + 0.22f, n, 0.05f, true, false);
                         Sb2Board(tm, ab + dir * l0, ab + dir * l1, y0 + 2.1f, y0 + 2.16f, n, 0.05f, true, true);
                         Sb2Board(tm, ab + dir * (l0 + 0.1f), ab + dir * (l1 - 0.1f), y0 + 1.0f, y0 + 1.05f, n, 0.08f, true, true);
                     }
@@ -151,9 +192,112 @@ namespace PSXRacing.City
             Sb2Trim(tm, L(cb, y0, tm), L(c, y0, tm), L(c, y1, tm), L(cb, y1, tm), -D);
             Sb2Trim(tm, L(a, hd, tm), L(c, hd, tm), L(cb, hd, tm), L(ab, hd, tm), Vector3.down);
             if (y1 > hd + 0.01f) Sb2Trim(tm, L(a, hd, tm), L(c, hd, tm), L(c, y1, tm), L(a, y1, tm), N);
-            Bucket.Tint = keep;
+            Bucket.Tint = keep; Bucket.NoCollide = keepNc;
             Sb3Storefronts++;
         }
+
+        /// <summary>The room behind the glass for each sign's word (tools/city/strip_signs.py's order; the views' in shop_views.py:
+        /// 0 general store, 1 hardware, 2 laundry, 3 salon, 4 and 11 a place to eat, 5 beds, 6 second-hand clothes, 7 furniture, 8 office,
+        /// 9 to let, 10 shut).</summary>
+        static readonly byte[] Sb3ViewOf = { 3, 3, 8, 2, 4, 4, 0, 0, 8, 6, 1, 1, 4, 4, 8, 3, 4, 7, 1, 7, 5, 6, 0, 0 };
+
+        /// <summary>A strip centre's own colours, by its number: the painted panel (stucco), the accent (its coping, its stripe), the
+        /// brick, and whether its piers and bulkheads are brick.</summary>
+        static void Sb3Look(int seed, out Color32 panel, out Color32 accent, out Color32 brickT, out bool brick)
+        {
+            uint fh = (uint)seed * 2654435761u; fh ^= fh >> 15;
+            panel = SbPanels[(fh >> 4) % 3u];
+            accent = SbAccents[(fh >> 12) % (uint)SbAccents.Length];
+            brickT = HmTint(HmNewTints[(int)((fh >> 8) % (uint)HmNewTints.Length)]);
+            brick = HmReady() && (fh % 5u) < 4u;
+        }
+        static readonly Color32[] SbAccents = { new Color32(46, 68, 54, 0), new Color32(86, 48, 44, 0), new Color32(48, 58, 84, 0), new Color32(66, 56, 48, 0), new Color32(58, 82, 84, 0) };
+
+        // =====================================================================
+        //  THE ONE-STOREY STRIP CENTRE (round 7)
+        // =====================================================================
+        /// <summary>The strip centre being drawn is one storey (its walls to the roof no more than this): it gets the covered walk, the
+        /// tall sign band and plain masonry walls. A shop building with offices over it keeps its storeys, with a plain shopfront.</summary>
+        const float Sb3OneStoreyM = 7.6f;
+        static bool sb3One;
+        /// <summary>Its parapet: less than the office block's 1.1 m, the band is tall as it is.</summary>
+        const float Sb3ParapetM = 0.6f;
+        public static int Sb3StripWalls, Sb3Fascias;
+
+        /// <summary>A side or a back of a one-storey strip: brick, or painted block, from the foot to a coping. No windows.</summary>
+        static void Sb3StripWall(TileMeshes tm, Vector2 a, Vector2 c, float ya, float y1, Vector2 n, int seed, float floor)
+        {
+            Sb3Look(seed, out var panel, out var accent, out var brickT, out _);
+            var keep = Bucket.Tint; Vector3 N = new Vector3(n.x, 0f, n.y);
+            uint fh = (uint)seed * 40503u;
+            Bucket.Tint = ((fh >> 9) & 1u) == 0u ? brickT : HmTint(new Vector3(panel.r, panel.g, panel.b) / 118f);
+            HmPlain(tm, ((fh >> 9) & 1u) == 0u ? HmNew : HmPaint, a, c, ya, y1, n, floor, 0f);
+            Vector2 dir = (c - a).normalized;
+            Bucket.Tint = accent;
+            Sb2Board(tm, a - dir * 0.05f, c + dir * 0.05f, y1 - 0.18f, y1 + 0.03f, n, 0.06f, true, true);
+            Bucket.Tint = keep;
+            Sb3StripWalls++;
+        }
+
+        /// <summary>The front over the shops: a tall band of stucco for the signs between brick (or painted) piers, an accent stripe
+        /// under it, a coping. From just under the shops' top line, 1 cm before the wall line, so no seam opens to the sky.</summary>
+        static void Sb3Fascia(TileMeshes tm, Vector2 a, Vector2 c, float ya, float y1, Vector2 n, int seed, float floor)
+        {
+            float W = Vector2.Distance(a, c);
+            if (W < 0.3f || y1 < ya + 0.4f) return;
+            Sb3Look(seed, out var panel, out var accent, out var brickT, out bool brick);
+            var keep = Bucket.Tint; Vector3 N = new Vector3(n.x, 0f, n.y); Vector2 dir = (c - a) / W, o = n * 0.01f;
+            float y0 = ya - 0.05f;
+            // the wall itself
+            if (brick) { Bucket.Tint = brickT; HmPlain(tm, HmNew, a + o, c + o, y0, y1, n, floor, 0f); }
+            else { Bucket.Tint = panel; Sb2Trim(tm, L(a + o, y0, tm), L(c + o, y0, tm), L(c + o, y1, tm), L(a + o, y1, tm), N); }
+            // the sign band, 7 cm proud, its joints every two shops
+            float s0 = ya + 0.10f, s1 = Mathf.Min(y1 - 0.30f, s0 + 2.1f);
+            float m = brick ? Mathf.Min(0.9f, W * 0.04f) : 0f;
+            Bucket.Tint = panel;
+            if (s1 > s0 + 0.8f) Sb2Board(tm, a + dir * m, c - dir * m, s0, s1, n, 0.10f, true, true);
+            Bucket.Tint = accent;
+            if (s1 > s0 + 0.8f)
+            {
+                Sb2Board(tm, a + dir * m, c - dir * m, s0 - 0.02f, s0 + 0.16f, n, 0.13f, true, true);
+                int joints = Mathf.FloorToInt((W - 2f * m) / 15f);
+                Bucket.Tint = new Color32((byte)(panel.r * 0.62f), (byte)(panel.g * 0.62f), (byte)(panel.b * 0.62f), 0);
+                for (int j = 1; j <= joints; j++)
+                {
+                    Vector2 p = a + dir * (m + (W - 2f * m) * j / (joints + 1f));
+                    Sb2Board(tm, p - dir * 0.012f, p + dir * 0.012f, s0 + 0.16f, s1, n, 0.104f, false, false);
+                }
+                Bucket.Tint = accent;
+            }
+            Sb2Board(tm, a - dir * 0.05f, c + dir * 0.05f, y1 - 0.20f, y1 + 0.03f, n, 0.08f, true, true);
+            Bucket.Tint = keep;
+            Sb3Fascias++;
+        }
+
+        /// <summary>A boxed column of the covered walk: a square brick pier to knee height under a square painted shaft.</summary>
+        static void Sb3BoxPost(TileMeshes tm, Vector2 p, Vector2 n, float foot, float top)
+        {
+            var keep = Bucket.Tint; Vector2 t = new Vector2(-n.y, n.x);
+            void Box(float half, float ya, float yb, bool masonry)
+            {
+                for (int s = 0; s < 4; s++)
+                {
+                    Vector2 f = s == 0 ? n : s == 1 ? t : s == 2 ? -n : -t, r = new Vector2(-f.y, f.x);
+                    Vector2 q0 = p + f * half - r * half, q1 = p + f * half + r * half;
+                    if (masonry) HmPlain(tm, HmNew, q0, q1, ya, yb, f, foot, s * 2f * half);
+                    else Sb2Trim(tm, L(q0, ya, tm), L(q1, ya, tm), L(q1, yb, tm), L(q0, yb, tm), new Vector3(f.x, 0f, f.y));
+                }
+                if (masonry) { Vector2 a = p - t * half - n * half, b = p + t * half - n * half, c = p + t * half + n * half, d = p - t * half + n * half; Sb2Trim(tm, L(a, yb, tm), L(b, yb, tm), L(c, yb, tm), L(d, yb, tm), Vector3.up); }
+            }
+            Sb3Look(sb3Seed, out var panel, out _, out var brickT, out bool brick);
+            float knee = foot + 0.95f;
+            if (brick && top - foot > 2f) { Bucket.Tint = brickT; Box(0.28f, foot, knee, true); Bucket.Tint = panel; Box(0.20f, knee, top, false); }
+            else { Bucket.Tint = panel; Box(0.21f, foot, top, false); }
+            Bucket.Tint = keep;
+            Sb4Posts++;
+        }
+        static int sb3Seed;
+        static float sb3BandY;   // the foot of the front's sign band (every run's signs hang on the one line)
     
         /// <summary>A storefront's painted panel (bulkhead, reveals, header): stucco cream, tan, warm grey, bronze brown.</summary>
         static readonly Color32[] SbPanels = { new Color32(134, 128, 112, 0), new Color32(118, 104, 82, 0), new Color32(112, 110, 104, 0), new Color32(70, 60, 50, 0) };
@@ -224,8 +368,9 @@ namespace PSXRacing.City
 
         /// <summary>The pictures' helper: the strip centre (EmitFootprint's covShop: a shop outside the core, its plain
         /// shopfront on one wall) with the longest front within <paramref name="r"/> m of <paramref name="p"/>, not
-        /// one of <paramref name="used"/>: that front's ends (left to right seen from outside) and its normal.</summary>
-        public static bool Sb3StripNear(CityMap map, Vector2 p, float r, System.Collections.Generic.HashSet<int> used, out int best, out Vector2 fa, out Vector2 fc, out Vector2 fn)
+        /// one of <paramref name="used"/>: that front's ends (left to right seen from outside) and its normal. <paramref name="one"/>:
+        /// 1 a one-storey one, 2 a taller one, 0 either.</summary>
+        public static bool Sb3StripNear(CityMap map, Vector2 p, float r, System.Collections.Generic.HashSet<int> used, out int best, out Vector2 fa, out Vector2 fc, out Vector2 fn, int one = 0)
         {
             best = -1; fa = fc = fn = Vector2.zero; float bestL = 15f;
             for (int i = 0; i < map.footprints.Length; i++)
@@ -233,6 +378,7 @@ namespace PSXRacing.City
                 var f = map.footprints[i];
                 if (f == null || f.style != 4 || f.hidden || f.part || f.replaced || f.pts == null || f.pts.Length < 3 || used.Contains(i)) continue;
                 if ((f.centre - p).sqrMagnitude > r * r || f.h <= ShopFloorH + 1.5f) continue;
+                if (one != 0 && (one == 1) != (f.h <= Sb3OneStoreyM)) continue;
                 if (map.footprintBounds.Contains(f.centre) && !LrIs(i, LcStrip)) continue;
                 int rei = -1; float rs = 0f;
                 bool byLot = NearestLotPoint(map, f.centre, 90f, out Vector2 lotQ);

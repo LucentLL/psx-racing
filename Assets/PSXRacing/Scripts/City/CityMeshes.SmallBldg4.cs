@@ -23,7 +23,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static int Sb4Posts, Sb4Rails, Sb4StepSets, Sb4Acs, Sb4Mail, Sb4Vents, Sb4Dishes, Sb4WinAcs, Sb4Porticos, Sb4Steeples, Sb4Canopies, Sb4Rtus, Sb4Food;
-        public static string Sb4Counts => $"posts {Sb4Posts} rails {Sb4Rails} steps {Sb4StepSets} condensers {Sb4Acs} window units {Sb4WinAcs} mailboxes {Sb4Mail} vents {Sb4Vents} dishes {Sb4Dishes} porticos {Sb4Porticos} steeples {Sb4Steeples} canopy bays {Sb4Canopies} roof units {Sb4Rtus} restaurants {Sb4Food} shop signs {Sb4Signs} doors on gable ends {Sb5GableDoors} low garages {Sb5OutDoors} flat-roofed porches {Sb5LowPorches}";
+        public static string Sb4Counts => $"posts {Sb4Posts} rails {Sb4Rails} steps {Sb4StepSets} condensers {Sb4Acs} window units {Sb4WinAcs} mailboxes {Sb4Mail} vents {Sb4Vents} dishes {Sb4Dishes} porticos {Sb4Porticos} steeples {Sb4Steeples} canopy bays {Sb4Canopies} roof units {Sb4Rtus} restaurants {Sb4Food} shop signs {Sb4Signs} doors on gable ends {Sb5GableDoors} low garages {Sb5OutDoors} flat-roofed porches {Sb5LowPorches}, one-storey strip fronts {Sb3Fascias} walls {Sb3StripWalls}";
 
         static bool Sb4Has(byte kind) => Sb3Here && CityPropKit.Has(kind);
         static uint Sb4Hash(Vector2 c, uint salt) => HouseHash(Mathf.RoundToInt(c.x * 2f), Mathf.RoundToInt(c.y * 2f), salt);
@@ -273,7 +273,7 @@ namespace PSXRacing.City
         /// joints. False: no model (EmitStorefront's flat canopy).</summary>
         static bool Sb4CanopyRow(TileMeshes tm, Vector2 a, Vector2 c, float yFloor, float split, Vector2 n)
         {
-            if (!Sb4Has(CityPropKit.StripCanopy)) return false;
+            if (!Sb4HasStrip(CityPropKit.StripCanopy)) return false;
             float len = Vector2.Distance(a, c);
             if (len < 2.5f || split < yFloor + 3.2f) return false;
             int bays = Mathf.Max(1, Mathf.RoundToInt(len / 6f)), run = sb5RunAt;
@@ -285,7 +285,7 @@ namespace PSXRacing.City
                 CityPropKit.Piece(tm.props, CityPropKit.StripCanopy, L(a + dir * (bw * (i + 0.5f)) + n * 1.2f, y, tm), n, bw, 0, true);
                 Sb4Canopies++;
             }
-            if (Sb4Has(CityPropKit.PostSquare))
+            {
                 for (int i = 0; i <= bays; i++)
                 {
                     // (round 6: a joint of two floors under one canopy has one column, the run before it draws it, down to the lower)
@@ -295,9 +295,16 @@ namespace PSXRacing.City
                     Vector2 p = a + dir * x + n * 2.15f;
                     float foot = joint ? Mathf.Min(yFloor, stepRuns[run + 1].rf) : yFloor;
                     if (fixMap != null) { float g = LatticeY(fixMap, p.x, p.y); if (g > foot - 0.6f) foot = Mathf.Min(foot, g); }   // on the lot, where it falls away from the walk
-                    CityPropKit.Piece(tm.props, CityPropKit.PostSquare, L(p, foot - 0.03f, tm), n, 0.30f, CityPropKit.HeightCode((y + 0.08f - foot) / 2.6f), true);
-                    Sb4Posts++;
+                    Sb3BoxPost(tm, p, n, foot - 0.03f, y + 0.08f);   // (round 7: a boxed post, as the 1980s built them - the porch post was a classical column)
                 }
+            }
+            // (round 7) the walk is lit: a fluorescent fixture in the canopy's ceiling every two bays
+            for (int i = 0; i < bays; i += 2)
+            {
+                Vector2 q = a + dir * (bw * (i + (i + 1 < bays ? 1f : 0.5f))) + n * 1.3f;
+                Vector3 hd = L(q, y - 0.05f, tm);
+                tm.lamps.Add(new Lamp { foot = new Vector3(hd.x, yFloor, hd.z), head = hd, height = y - 0.05f - yFloor, kind = LampDeck, breakaway = true, mercury = true });
+            }
             sb5CanopyY = y;
             return true;
         }
@@ -307,7 +314,8 @@ namespace PSXRacing.City
         static bool Sb4SignRow(TileMeshes tm, Vector2 a, Vector2 c, float split, float y1, Vector2 n)
         {
             float face = sb5CanopyY; sb5CanopyY = float.NaN;
-            if (!Sb4Has(CityPropKit.StripSign0)) return false;
+            if (!Sb4HasStrip(CityPropKit.StripSign0)) return false;
+            if (sb3One) face = float.NaN;   // (round 7: a one-storey strip has its band for them, over the canopy)
             float len = Vector2.Distance(a, c), room = y1 - 0.1f - (split + 0.05f);
             bool onFace = !float.IsNaN(face);   // (round 6: on the canopy's face, as they hang - over the canopy they covered the storey's windows)
             if (len < 4.5f) return onFace;
@@ -315,25 +323,44 @@ namespace PSXRacing.City
             int shops = Mathf.Max(1, Mathf.RoundToInt(len / CovBayM));
             float bw = len / shops, sy = Mathf.Min(1f, room / 1.1f), y = split + 0.05f + Mathf.Max(0f, (room - 1.1f) * 0.35f);
             if (onFace) { sy = 0.72f; y = face + 0.17f; }
+            else if (sb3One)
+            {
+                // the middle of the band Sb3Fascia draws, over its stripe
+                float b0 = sb3BandY + 0.26f, b1 = Mathf.Min(y1 - 0.30f, sb3BandY + 2.2f), hs = Mathf.Min(1f, (bw - 1.0f) / 4.4f) * 1.1f;
+                sy = Mathf.Min(1f, (b1 - b0 - 0.1f) / Mathf.Max(0.1f, hs));
+                if (sy < 0.5f) return true;
+                y = b0 + (b1 - b0 - hs * sy) * 0.5f;
+            }
             Vector2 dir = (c - a) / len;
-            uint at = Sb4Hash(a, 353u); int k = (int)(at % CityPropKit.StripSigns);
             for (int i = 0; i < shops; i++)
             {
-                uint h = Sb4Hash(a + dir * (bw * i), 359u);
-                k = (k + 1 + (int)(h % 7u)) % CityPropKit.StripSigns;
-                if ((h >> 8) % 10u == 0u) continue;   // to let
+                int k = Sb4Word(a, dir, bw, i);
+                if (k < 0) continue;   // to let
                 float w = Mathf.Min(onFace ? 3.4f : 4.4f, bw - 1.0f);
-                CityPropKit.Piece(tm.props, (byte)(CityPropKit.StripSign0 + k), L(a + dir * (bw * (i + 0.5f)) + n * (onFace ? 2.39f : 0.02f), y, tm), n, w, CityPropKit.HeightCode(onFace ? sy : sy * w / 4.4f), true);
+                CityPropKit.Piece(tm.props, (byte)(CityPropKit.StripSign0 + k), L(a + dir * (bw * (i + 0.5f)) + n * (onFace ? 2.39f : sb3One ? 0.10f : 0.02f), y, tm), n, w, CityPropKit.HeightCode(onFace ? sy : sy * w / 4.4f), true);
                 Sb4Signs++;
             }
             return true;
         }
         public static int Sb4Signs;
 
+        /// <summary>Shop <paramref name="i"/>'s word on the run that starts at <paramref name="a"/> (never the same twice in a row), -1 to
+        /// let: the sign over the walk and the room behind the glass are the same shop's.</summary>
+        static int Sb4Word(Vector2 a, Vector2 dir, float bw, int i)
+        {
+            int k = (int)(Sb4Hash(a, 353u) % CityPropKit.StripSigns);
+            for (int j = 0; ; j++)
+            {
+                uint h = Sb4Hash(a + dir * (bw * j), 359u);
+                k = (k + 1 + (int)(h % 7u)) % CityPropKit.StripSigns;
+                if (j == i) return (h >> 8) % 10u == 0u ? -1 : k;
+            }
+        }
+
         /// <summary>A roof unit in place of GearBox's plain box (the box's own place and clearances).</summary>
         static bool Sb4RoofUnit(TileMeshes tm, Vector2 at, Vector2 u, float y)
         {
-            if (!Sb4Has(CityPropKit.StripRtu)) return false;
+            if (!Sb4HasStrip(CityPropKit.StripRtu)) return false;
             CityPropKit.Piece(tm.props, CityPropKit.StripRtu, L(at, y - 0.02f, tm), new Vector2(-u.y, u.x), 0f, 0, true);
             Sb4Rtus++;
             return true;
@@ -374,7 +401,7 @@ namespace PSXRacing.City
         /// drawn as it: four in ten of them. The shell faces the road (its colliders are the model's).</summary>
         static bool Sb4Restaurant(CityMap map, TileMeshes tm, int fi, CityMap.Footprint f, float floor, float y0)
         {
-            if (!Sb4Has(CityPropKit.FastFoodShell) || skylineBuild || !Sb4FoodSpot(map, f, out Vector2 n)) return false;
+            if (!Sb4HasStrip(CityPropKit.FastFoodShell) || skylineBuild || !Sb4FoodSpot(map, f, out Vector2 n)) return false;
             float w = 2f * f.hu;
             // the platform under it, down to the building's foot
             var keep = Bucket.Tint; Bucket.Tint = Sb2White;

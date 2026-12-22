@@ -8,7 +8,7 @@ namespace PSXRacing.EditorTools
 {
     /// <summary>
     /// The owner's Charlotte building pieces into the street-prop kit (CityPropKit.Bldg.cs; 2026-12-21). The delivery
-    /// (Carolina_Fidelity_R2, Models/Charlotte: 27 GLBs, three levels each) is first converted outside Unity by
+    /// (Carolina_Fidelity_R3, Models/Charlotte: 27 GLBs, three levels each) is first converted outside Unity by
     /// tools/bldg-kit.ps1 (tools/city/bldg_kit_convert.py) into a staging folder: &lt;name&gt;.kit.json / .kit.bin and the pictures
     /// bk_*.png. This makes, all gitignored (the owner's art never enters the repo):
     ///   Assets/PSXRacing/Art/CityProps/bldg/   the pictures, one material a picture, the meshes;
@@ -19,7 +19,7 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static class BldgKitImport
     {
-        const string DefaultSrc = @"C:\Users\mcgee\PSXWork\dd\scratch_1221\bldgclt\kit";
+        const string DefaultSrc = @"C:\Users\mcgee\PSXWork\dd\bldgkit";
         const string Dir = "Assets/PSXRacing/Art/CityProps/bldg";
         const string PrefabDir = "Assets/PSXRacing/Resources/CityProps";
 
@@ -48,7 +48,7 @@ namespace PSXRacing.EditorTools
             return string.IsNullOrEmpty(s) ? DefaultSrc : s;
         }
 
-        const string Version = "3";
+        const string Version = "4";
         static string Stamp(string src)
         {
             if (!Directory.Exists(src)) return null;
@@ -95,7 +95,7 @@ namespace PSXRacing.EditorTools
                         ti.wrapMode = kv.Value.clamp ? TextureWrapMode.Clamp : TextureWrapMode.Repeat;
                         ti.mipmapEnabled = suf != "_night"; ti.filterMode = FilterMode.Trilinear; ti.anisoLevel = 6;
                         ti.npotScale = TextureImporterNPOTScale.ToNearest;
-                        ti.maxTextureSize = suf == "" ? (kv.Key == "bk_strip_signs" ? 2048 : 1024) : suf == "_night" ? 1024 : 512;
+                        ti.maxTextureSize = suf == "" ? (kv.Key == "bk_shop_views" ? 4096 : kv.Key == "bk_strip_signs" ? 2048 : 1024) : suf == "_night" ? 1024 : 512;
                         ti.textureCompression = suf == "" ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Compressed;
                         ti.SaveAndReimport();
                     }
@@ -122,10 +122,10 @@ namespace PSXRacing.EditorTools
                             var mask = AssetDatabase.LoadAssetAtPath<Texture2D>(Dir + "/" + m.tex + "_night.png");
                             mat.SetTexture("_NightMask", mask); mat.SetFloat("_NightWin", mask != null ? 1f : 0f);
                         }
-                        if (m.key == "bk_strip_signs")
+                        if (m.key == "bk_strip_signs" || m.key == "bk_shop_views")
                         {
                             // (a lit cabinet: its face in its own colours after dark, as bright as its mask says)
-                            var mask = AssetDatabase.LoadAssetAtPath<Texture2D>(Dir + "/bk_strip_signs_night.png");
+                            var mask = AssetDatabase.LoadAssetAtPath<Texture2D>(Dir + "/" + m.key + "_night.png");
                             mat.SetTexture("_NightMask", mask); mat.SetFloat("_NightWin", mask != null ? 1f : 0f); mat.SetFloat("_NightFace", mask != null ? 1f : 0f);
                         }
                         mat.enableInstancing = true;

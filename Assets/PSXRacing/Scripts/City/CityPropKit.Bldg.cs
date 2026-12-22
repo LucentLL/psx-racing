@@ -34,11 +34,11 @@ namespace PSXRacing.City
                           StepsBrick = 31, StepsBrickRail = 32, StepsBrick5 = 33, StepsBrick5Rail = 34,
                           HvacCondenser = 35, WindowAC = 36, Mailbox = 37, RoofVent = 38, SatDish = 39, Garage1Car = 40,
                           ChurchPortico = 41, SteepleSmall = 42, SteepleMedium = 43, StripCanopy = 44, StripRtu = 45,
-                          ShopBlock3 = 46, ShopBlock4 = 47, FastFoodShell = 48, MenuBoard = 49, StripSign0 = 50;
-        public const int StripSigns = 24;
+                          ShopBlock3 = 46, ShopBlock4 = 47, FastFoodShell = 48, MenuBoard = 49, StripSign0 = 50, StripShop0 = 74;
+        public const int StripSigns = 24, StripShops = 12;
         /// <summary>How many kinds of building piece there are (their names are the last of Names: one table, so no static
         /// of this file is read before it is made).</summary>
-        public const int BldgKinds = 27 + StripSigns;
+        public const int BldgKinds = 27 + StripSigns + StripShops;
 
         /// <summary>PSX_CITY_BLDGKIT=0: the building pieces are not loaded (the generator draws its own shapes).</summary>
         public static bool BldgOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BLDGKIT") != "0";
@@ -168,7 +168,7 @@ namespace PSXRacing.City
                     if (mat == null) continue;
                     var rp = new RenderParams(mat)
                     {
-                        shadowCastingMode = lod < 2 ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true, worldBounds = all,
+                        shadowCastingMode = lod < 2 && b / 3 < 27 + StripSigns ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true, worldBounds = all,
                     };
                     if (kit.emit[lod][s])
                     {
