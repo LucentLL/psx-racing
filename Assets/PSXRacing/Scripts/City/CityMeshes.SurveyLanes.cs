@@ -317,6 +317,7 @@ namespace PSXRacing.City
                     SlShifted++;
                 }
                 // the pavement edge per side, pavement only, never inside the lanes (the extents read once per sample)
+                int kpe = SurveyKeepEdge(e); bool keepP = (kpe & 1) != 0, keepM = (kpe & 2) != 0;
                 float[] wp = new float[n], wm = new float[n]; bool anyP = false, anyM = false, gapP = false, gapM = false, lastP = false, lastM = false;
                 for (int i = 0; i < n; i++)
                 {
@@ -329,12 +330,14 @@ namespace PSXRacing.City
                     if (!float.IsNaN(tP))
                     {
                         float floor = lP - e.shl + SlMinShoulder, want = Mathf.Lerp(cP, Mathf.Min(tP, cP + SlMaxWiden), k);
+                        if (ruled && !keepP) want = Mathf.Min(want, lP - e.shl + Mathf.Max(1.4f, e.shl) + SlJointRoom(e, true, pl.tp, s));   // (a lane still opening on its taper, no edge line: the kerb opens with it)
                         if (want < floor) { want = floor; SlFloored++; }
                         wp[i] = want - cP; anyP |= Mathf.Abs(wp[i]) > 0.005f;
                     }
                     if (!float.IsNaN(tM))
                     {
                         float floor = lM - e.shr + SlMinShoulder, want = Mathf.Lerp(cM, Mathf.Min(tM, cM + SlMaxWiden), k);
+                        if (ruled && !keepM) want = Mathf.Min(want, lM - e.shr + Mathf.Max(1.4f, e.shr) + SlJointRoom(e, false, pl.tm, s));
                         if (want < floor) { want = floor; SlFloored++; }
                         wm[i] = want - cM; anyM |= Mathf.Abs(wm[i]) > 0.005f;
                     }
@@ -347,6 +350,22 @@ namespace PSXRacing.City
             SlMs = clock.Elapsed.TotalMilliseconds;
             Debug.Log($"[SurveyLanes] PSX_CITY_SURVEYLANES: {SlDropped} edges with their lane count changed, {SlShifted} edges' lanes centred on the survey, {SlSides} sides' kerb line to the survey ({SlFloored * SlDs:0} metres held at the lane band) in {SlMs:0} ms");
         }
+
+        /// <summary>How much more than "the lane and 1.4 m" the kerb may have at s because the plan has more at the road's end: what
+        /// the plan has there is what the next road has too (one value per joint), and it runs out at one in SlKerbRun.</summary>
+        static float SlJointRoom(CityMap.Edge e, bool plus, float[] t, float s)
+        {
+            float sh = plus ? e.shl : e.shr, room = 0f;
+            for (int k = 0; k < 2; k++)
+            {
+                float at = k == 0 ? 0f : e.length, v = SlAt(plus ? slL : slR, e.index, at, e.length), lM, lP;
+                if (float.IsNaN(v)) continue;
+                LineModel.ExtentsBefore(e, at, out lM, out lP);
+                room = Mathf.Max(room, v - ((plus ? lP : lM) - sh + Mathf.Max(1.4f, sh)) - Mathf.Abs(s - at) / SlKerbRun);
+            }
+            return room;
+        }
+        const float SlKerbRun = 36f;
 
         /// <summary>(LANES-4, reading only) One line of a junction's state: fan or not, its cluster, its arms' trims, its through lines.</summary>
         public static string SlNodeState(CityMap map, Trims t, int n)
