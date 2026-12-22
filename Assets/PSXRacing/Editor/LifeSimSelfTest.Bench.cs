@@ -127,6 +127,7 @@ namespace PSXRacing.EditorTools
             try
             {
                 Random.InitState(4242);
+                car.floorCheckedDay = LifeSimManager.State.day;   // a puddle is a real thing on the floor, seen or not: not this test's
                 var screen = new GameObject("BenchTestHome").AddComponent<LifeHomeScreen>();
                 var any = BindingFlags.NonPublic | BindingFlags.Instance;
                 System.Action<string, object> set = (n, v) =>
