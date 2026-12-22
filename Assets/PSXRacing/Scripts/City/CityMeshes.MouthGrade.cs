@@ -154,20 +154,31 @@ namespace PSXRacing.City
                     MouthStats.maxCut = Mathf.Min(MouthStats.maxCut, mouthGrader.maxCut); MouthStats.maxFill = Mathf.Max(MouthStats.maxFill, mouthGrader.maxFill);
                 }
                 // back into the buckets
+                mgVert.Clear(); mgVertN.Clear();
                 foreach (var T in mgWork)
                 {
-                    var bk = T.slot == MgStruct ? structBucket : buckets[T.slot]; int v0 = bk.v.Count;
-                    bk.v.Add(T.a); bk.v.Add(T.b); bk.v.Add(T.c); bk.uv.Add(T.ua); bk.uv.Add(T.ub); bk.uv.Add(T.uc);
-                    if (bk.col != null) for (int k = 0; k < 3; k++) bk.col.Add(Bucket.Tint);
-                    if (bk.fac != null) for (int k = 0; k < 3; k++) bk.fac.Add(Vector4.zero);
-                    bk.t.Add(v0); bk.t.Add(v0 + 1); bk.t.Add(v0 + 2);
+                    var bk = T.slot == MgStruct ? structBucket : buckets[T.slot]; var nT = Vector3.Cross(T.b - T.a, T.c - T.a).normalized;
+                    int i0 = MouthVert(bk, T.slot, T.a, T.ua, nT), i1 = MouthVert(bk, T.slot, T.b, T.ub, nT), i2 = MouthVert(bk, T.slot, T.c, T.uc, nT);
+                    bk.t.Add(i0); bk.t.Add(i1); bk.t.Add(i2);
                 }
+                mgVert.Clear(); mgVertN.Clear();
             }
             MouthStats.ticks += System.Diagnostics.Stopwatch.GetTimestamp() - clk;
             return MouthStats.mouths > before;
         }
         /// <summary>The road weld once more after the grade (it cuts the lots' asphalt again). PSX_CITY_MOUTHWELD=0: not (tools).</summary>
         static readonly bool MouthWeldOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHWELD") != "0";
+
+        static readonly Dictionary<(int, Vector3, Vector2), int> mgVert = new Dictionary<(int, Vector3, Vector2), int>(4096); static readonly List<(int v, Vector3 n)> mgVertN = new List<(int v, Vector3 n)>(4096);
+        /// <summary>A vertex of the graded triangles, shared where place and texture are one and the faces lie within 10 degrees
+        /// (three of its own a triangle was three times the vertices, and every triangle shaded flat).</summary>
+        static int MouthVert(Bucket bk, int slot, Vector3 p, Vector2 uv, Vector3 n)
+        {
+            var key = (slot, p, uv); if (mgVert.TryGetValue(key, out int at) && Vector3.Dot(mgVertN[at].n, n) > 0.985f) return mgVertN[at].v;
+            int v = bk.v.Count; bk.v.Add(p); bk.uv.Add(uv);
+            if (bk.col != null) bk.col.Add(Bucket.Tint); if (bk.fac != null) bk.fac.Add(Vector4.zero);
+            mgVert[key] = mgVertN.Count; mgVertN.Add((v, n)); return v;
+        }
 
         /// <summary>The road's edge by the line model round a mouth, in its frame (along increasing).</summary>
         static void MouthEdge(CityMap.Edge e, in MouthRec r, MouthGrade.Mouth m, Vector2 o2)

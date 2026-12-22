@@ -80,7 +80,7 @@ namespace PSXRacing.City
         /// <summary>Past the walk's back the grade runs on this far (its bank to the land lies there).</summary>
         public const float PastWalkM = 2.2f;
         /// <summary>The rows of the grid lie this far apart at most.</summary>
-        public static double RowM = 0.8;
+        public static double RowM = 1.6;
         /// <summary>The last stretch, over which the grade fades into the land as it is.</summary>
         public const float EndFadeM = 0.9f;
         /// <summary>The first row lies this far under the road's own edge, a hair lower: no slot where the drawn edge bends.</summary>
@@ -101,9 +101,10 @@ namespace PSXRacing.City
         sealed class Poly
         {
             public readonly List<V> p = new List<V>(8);
-            public int slot; public byte kind; public bool flat, outside;   // outside the rectangle: may have a corner that looks in
+            public int slot; public byte kind; public bool flat, outside;   // outside: may have a corner that looks in (an outline, no longer convex)
+            public double tol;   // how far its corners may lie off a plane it is joined on; 0: outside the rectangle, never joined
             public double y0, gv, ga;   // the source triangle's plane: y = y0 + gv v + ga a
-            public double v0, v1, a0, a1;
+            public double v0, v1, a0, a1, size;
             public void Box()
             {
                 v0 = a0 = double.MaxValue; v1 = a1 = double.MinValue;
@@ -246,18 +247,34 @@ namespace PSXRacing.City
                             double sink = P.kind == 0 && m.crossTile && !drawn ? 0.012 : 0.0;
                             foreach (var q in top) { Move(q, h0, hv, ha, w0, wv, wa, sink, true); moved.Add(q); }
                         }
-                        Join(moved); sheet.AddRange(moved);
+                        // (in the wings' fade the old relief is left in part: pieces within 5 mm of one plane are one there)
+                        double tolY = K[j, k] >= 1 && K[j + 1, k + 1] >= 1 && K[j2, k2] >= 1 ? 0.0015 : 0.005;
+                        Join(moved, tolY); foreach (var q in moved) q.tol = tolY; Outline(moved); sheet.AddRange(moved);
                     }
             Weld(sheet); foreach (var q in sheet) EmitSheet(q, into);
             // ---- the backing: the ground triangles that were cut, whole, under everything the grade made of them
             double under = 0;
             for (int j = 0; j <= J; j++) for (int k = 0; k <= KK; k++) if (K[j, k] > 0.01) under = Math.Max(under, K[j, k] * (m.land((float)A[j], (float)(E[j] + W[k])) - H[j, k]));
-            float dn = (float)(under + BackingM);
+            double dn = under + BackingM;
+            // (one outline a lattice triangle, whatever lay in it: it is seen through nothing wider than a pixel or a curb's height)
+            var back = moved; back.Clear();
             foreach (var T in cutGround)
             {
-                var U = T; U.kind = 1; U.a.y -= dn; U.b.y -= dn; U.c.y -= dn;
-                if (m.lotBackSlot >= 0 && U.slot >= m.firstRoadSlot) U.slot = m.lotBackSlot;
-                into.Add(U); piecesOut++;
+                var P = new Poly { slot = m.lotBackSlot >= 0 ? m.lotBackSlot : T.slot, kind = 1 }; P.p.Add(ToFrame(T.a, T.ua)); P.p.Add(ToFrame(T.b, T.ub)); P.p.Add(ToFrame(T.c, T.uc)); P.Box(); Plane(P); if (P.flat) back.Add(P);
+            }
+            Span<double> uv = stackalloc double[9];
+            for (int i = 0; i < back.Count; i++)
+            {
+                var P = back[i]; if (P == null || !Fit(P, uv)) continue; double sg = Area(P.p); group.Clear(); group.Add(P);
+                for (int j = i + 1; j < back.Count; j++)
+                {
+                    var Q = back[j]; if (Q == null || Q.slot != P.slot || Area(Q.p) * sg <= 0) continue; bool one = true;
+                    foreach (var x in Q.p) if (Math.Abs(uv[0] + uv[1] * x.v + uv[2] * x.a - x.y) > 0.002) { one = false; break; }
+                    if (one) { group.Add(Q); back[j] = null; }
+                }
+                foreach (var Q in group) for (int q = 0; q < Q.p.Count; q++) { var x = Q.p[q]; x.y -= dn; x.s = uv[3] + uv[4] * x.v + uv[5] * x.a; x.t = uv[6] + uv[7] * x.v + uv[8] * x.a; Q.p[q] = x; }
+                if (group.Count > 1) Unite(group);
+                foreach (var Q in group) { Q.outside = true; EmitSheet(Q, into); }
             }
             return true;
         }
@@ -265,7 +282,7 @@ namespace PSXRacing.City
         /// <summary>Pieces of a grid triangle that carry one material, one texture without a jump and one plane, joined
         /// while their union stays convex: the walk's half-metre spans and the lattice's triangles are cut by the same
         /// lines and come back as one polygon. Its corners are the pieces' own, so it meets its neighbours where they did.</summary>
-        void Join(List<Poly> ps)
+        void Join(List<Poly> ps, double tolY)
         {
             Span<double> c = stackalloc double[9];
             for (bool again = true; again && ps.Count > 1;)
@@ -281,7 +298,7 @@ namespace PSXRacing.City
                         double ap = Area(p.p), aq = Area(q.p); if (ap * aq <= 0) continue;
                         bool one = true;
                         foreach (var x in q.p)
-                            if (Math.Abs(c[0] + c[1] * x.v + c[2] * x.a - x.y) > 0.0015 || Math.Abs(c[3] + c[4] * x.v + c[5] * x.a - x.s) > 0.01 || Math.Abs(c[6] + c[7] * x.v + c[8] * x.a - x.t) > 0.01) { one = false; break; }
+                            if (Math.Abs(c[0] + c[1] * x.v + c[2] * x.a - x.y) > tolY || Math.Abs(c[3] + c[4] * x.v + c[5] * x.a - x.s) > 0.01 || Math.Abs(c[6] + c[7] * x.v + c[8] * x.a - x.t) > 0.01) { one = false; break; }
                         if (!one) continue;
                         hullIn.Clear(); hullIn.AddRange(p.p); hullIn.AddRange(q.p);
                         double ah = Hull(hullIn, hullOut); if (ah > Math.Abs(ap + aq) * 1.0008 + 1e-7 || hullOut.Count < 3) continue;
@@ -707,6 +724,48 @@ namespace PSXRacing.City
                 }
         }
 
+        readonly List<Poly> group = new List<Poly>(16);
+        /// <summary>What <see cref="Join"/> left because a union would not be convex: the pieces of a grid triangle that carry
+        /// one material and one texture and lie in one plane, one outline. The widest piece first: its plane is the best known.
+        /// (Tried over the whole mouth, across the grid's lines: a tenth fewer triangles, but 18 of 900 mouths rode worse.)</summary>
+        void Outline(List<Poly> ps)
+        {
+            Span<double> c = stackalloc double[9]; order.Clear(); foreach (var P in ps) if (P.tol > 0 && P.flat && P.kind != 2) { P.size = Math.Abs(Area(P.p)); order.Add(P); }
+            if (order.Count < 2) return;
+            order.Sort((x, y) => y.size.CompareTo(x.size)); ps.RemoveAll(q => q.tol > 0 && q.flat && q.kind != 2);
+            for (int i = 0; i < order.Count; i++)
+            {
+                var P = order[i]; if (P == null) continue;
+                if (!Fit(P, c)) { ps.Add(P); continue; }
+                double sg = Area(P.p); group.Clear(); group.Add(P); double v0 = P.v0, v1 = P.v1, a0 = P.a0, a1 = P.a1;
+                for (bool more = true; more;)
+                {
+                    more = false;
+                    for (int j = i + 1; j < order.Count; j++)
+                    {
+                        var Q = order[j]; if (Q == null || Q.slot != P.slot || Q.kind != P.kind || Q.v0 > v1 + 1e-6 || Q.v1 < v0 - 1e-6 || Q.a0 > a1 + 1e-6 || Q.a1 < a0 - 1e-6 || Area(Q.p) * sg <= 0) continue;
+                        bool one = true; double tol = Math.Min(P.tol, Q.tol);
+                        foreach (var x in Q.p) if (Math.Abs(c[0] + c[1] * x.v + c[2] * x.a - x.y) > tol || Math.Abs(c[3] + c[4] * x.v + c[5] * x.a - x.s) > 0.01 || Math.Abs(c[6] + c[7] * x.v + c[8] * x.a - x.t) > 0.01) { one = false; break; }
+                        if (!one) continue;
+                        group.Add(Q); order[j] = null; more = true; v0 = Math.Min(v0, Q.v0); v1 = Math.Max(v1, Q.v1); a0 = Math.Min(a0, Q.a0); a1 = Math.Max(a1, Q.a1);
+                    }
+                }
+                Whole(group, ps, 0);
+            }
+        }
+        /// <summary>One outline of the group; where it is not a simple one (a hole, a waist of one point) the group in halves.</summary>
+        void Whole(List<Poly> g, List<Poly> into, int depth)
+        {
+            if (g.Count == 1) { into.Add(g[0]); return; }
+            var first = g[0]; Unite(g);
+            if (!ReferenceEquals(g[0], first)) { foreach (var q in g) { q.outside = true; into.Add(q); } return; }
+            if (depth > 5) { into.AddRange(g); return; }
+            double v0 = double.MaxValue, v1 = double.MinValue, a0 = double.MaxValue, a1 = double.MinValue; foreach (var q in g) { v0 = Math.Min(v0, q.v0); v1 = Math.Max(v1, q.v1); a0 = Math.Min(a0, q.a0); a1 = Math.Max(a1, q.a1); }
+            bool byV = v1 - v0 > a1 - a0; g.Sort((x, y) => byV ? (x.v0 + x.v1).CompareTo(y.v0 + y.v1) : (x.a0 + x.a1).CompareTo(y.a0 + y.a1));
+            int h = g.Count / 2; Whole(g.GetRange(0, h), into, depth + 1); Whole(g.GetRange(h, g.Count - h), into, depth + 1);
+        }
+        readonly List<Poly> order = new List<Poly>(512);
+
         readonly List<V> uPt = new List<V>(48); readonly List<(int a, int b)> uEdge = new List<(int a, int b)>(64); readonly List<Poly> uLoop = new List<Poly>(4);
         /// <summary>What is left of one triangle outside the rectangle, cut into convex pieces along the rectangle's lines run
         /// on: put together again, without the corners those lines made on the triangle's own sides (its neighbour out there
@@ -741,8 +800,14 @@ namespace PSXRacing.City
                 var L = ps[0].Like(); int from = uEdge[0].a, at = uEdge[0].b; L.p.Add(uPt[from]); uEdge.RemoveAt(0);
                 while (at != from)
                 {
-                    int e = -1, many = 0; for (int i = 0; i < uEdge.Count; i++) if (uEdge[i].a == at) { e = i; many++; }
-                    if (many != 1) return;   // two ways on, or none: the pieces stay
+                    int e = -1; double best = double.MaxValue; var here = uPt[at]; var prev = L.p[L.p.Count - 1];
+                    for (int i = 0; i < uEdge.Count; i++)
+                    {
+                        if (uEdge[i].a != at) continue; var nx = uPt[uEdge[i].b];
+                        double ux = here.v - prev.v, uz = here.a - prev.a, wx = nx.v - here.v, wz = nx.a - here.a, turn = -sg * Math.Atan2(ux * wz - uz * wx, ux * wx + uz * wz);
+                        if (turn < best) { best = turn; e = i; }   // (a waist of one point: the way that keeps to the same side of it)
+                    }
+                    if (e < 0) return;   // no way on: the pieces stay
                     L.p.Add(uPt[at]); at = uEdge[e].b; uEdge.RemoveAt(e);
                 }
                 for (int i = 0; i < L.p.Count && L.p.Count > 3;)
@@ -753,6 +818,7 @@ namespace PSXRacing.City
                 if (L.p.Count < 3 || Area(L.p) * sg <= 0) return;   // the rectangle lies inside the triangle: the pieces stay
                 L.Box(); uLoop.Add(L);
             }
+            if (uLoop.Count == 0) return;
             double was = 0, now = 0; foreach (var P in ps) was += Math.Abs(Area(P.p)); foreach (var P in uLoop) now += Math.Abs(Area(P.p));
             if (Math.Abs(was - now) > 1e-4 * was + 1e-6) return;
             ps.Clear(); ps.AddRange(uLoop);
