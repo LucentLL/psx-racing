@@ -48,9 +48,19 @@ namespace PSXRacing
         sealed class Was { public Vector2 scale; public Texture blendTex; public Vector4 blend; public Color blendTint; public bool blendOn, now; }
         static readonly Dictionary<Material, Was> verge = new Dictionary<Material, Was>();
         public static int VergeMats => verge.Count;
-        /// <summary>The mown verge's materials in this scene (LawnBlades stands its blades on them).</summary>
-        public static HashSet<Material> VergeSet { get { if (vergeSet.Count != verge.Count) { vergeSet.Clear(); foreach (var kv in verge) vergeSet.Add(kv.Key); } return vergeSet; } }
-        static readonly HashSet<Material> vergeSet = new HashSet<Material>();
+        /// <summary>The mown verge in the dresses that show grass (LawnBlades stands its blades on these): green in spring and summer,
+        /// the ground's own straw in fall. Winter's is bare leaf litter, snow's is snow: none.</summary>
+        public static readonly HashSet<Material> BladeSet = new HashSet<Material>();
+        static void AddBlades(SeasonDress.Entry e)
+        {
+            bool mown = e.baseMat != null && verge.ContainsKey(e.baseMat);
+            if (e.variants != null) foreach (var m in e.variants) if (m != null && verge.ContainsKey(m)) mown = true;
+            if (!mown) return;
+            if (e.baseMat != null) BladeSet.Add(e.baseMat);
+            if (e.variants == null) return;
+            foreach (var m in e.variants) if (m != null) BladeSet.Add(m);
+            foreach (int d in new[] { (int)Season.Winter, Seasons.DressSnow }) if (d < e.variants.Length && e.variants[d] != null) BladeSet.Remove(e.variants[d]);
+        }
 
         /// <summary>A scene's wardrobe is up (SeasonDress.Register): its mown-verge materials found, and dressed as the row says.</summary>
         public static void Scene(SeasonDress.Entry[] entries)
@@ -62,6 +72,7 @@ namespace PSXRacing
                 if (e == null) continue;
                 Add(e.baseMat);
                 if (e.variants != null) foreach (var m in e.variants) Add(m);
+                AddBlades(e);
             }
             PushVerge();
         }
@@ -83,8 +94,10 @@ namespace PSXRacing
         }
 
         /// <summary>The verge as the rows say. A row that is OFF writes nothing: the materials stay the scene's own.</summary>
-        public static void PushVerge() { foreach (var kv in verge) if (kv.Key != null && (real || kv.Value.now)) Put(kv.Key, kv.Value, real); }
-        static void AsBuilt() { foreach (var kv in verge) if (kv.Key != null && kv.Value.now) Put(kv.Key, kv.Value, false); verge.Clear(); vergeSet.Clear(); }
+        public static void PushVerge() { foreach (var kv in verge) if (kv.Key != null && (VergeReal || kv.Value.now)) Put(kv.Key, kv.Value, VergeReal); }
+        /// <summary>The verge's photograph at its real size: with this row, and under the real blades (LawnBlades), whose size it must share.</summary>
+        static bool VergeReal => real || LawnBlades.On;
+        static void AsBuilt() { foreach (var kv in verge) if (kv.Key != null && kv.Value.now) Put(kv.Key, kv.Value, false); verge.Clear(); BladeSet.Clear(); }
 
         static void Put(Material m, Was w, bool now)
         {
@@ -95,6 +108,7 @@ namespace PSXRacing
             if (m.HasProperty("_BlendTint")) m.SetColor("_BlendTint", now ? Color.white : w.blendTint);
             if (now || w.blendOn) m.EnableKeyword("PSX_GROUNDBLEND"); else m.DisableKeyword("PSX_GROUNDBLEND");
             m.SetVector(CityLawnSet.IdGraze, now && CityLawnSet.Low ? CityLawnSet.LowParams : Vector4.zero);
+            m.SetVector(LawnBlades.IdEven, now && LawnBlades.On ? LawnBlades.Even : Vector4.zero);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]

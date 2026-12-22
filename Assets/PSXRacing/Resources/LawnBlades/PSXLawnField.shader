@@ -11,7 +11,7 @@ Shader "Hidden/PSX/LawnField"
         #pragma only_renderers d3d11 vulkan metal
         #include "UnityCG.cginc"
         float4 _LawnField;   // xy the window's low corner (world x, z), z texels a metre, w texels a side
-        float4 _LawnBase;    // y the height the field counts from, z how far up and down it reaches (m)
+        float4 _LawnBase;    // y the height the field counts from, z how far up and down it reaches (m), w (pass 2) texels a cell
         struct v2f { float4 pos : SV_POSITION; float h : TEXCOORD0; };
         v2f vert(float4 vertex : POSITION)
         {
@@ -45,6 +45,26 @@ Shader "Hidden/PSX/LawnField"
             #pragma vertex vert
             #pragma fragment frag
             float2 frag(v2f i) : SV_Target { return float2(i.h, 0.0); }
+            ENDCG
+        }
+        // 2: is there any lawn in a cell of blades at all? One texel a cell (every second texel of the field looked at), read
+        // back by the CPU, which then sends no blades to the road
+        Pass
+        {
+            ZWrite Off ZTest Always
+            CGPROGRAM
+            #pragma vertex vertAll
+            #pragma fragment fragAny
+            Texture2D<float2> _LawnTex;
+            float4 vertAll(uint id : SV_VertexID) : SV_POSITION { float2 p = float2((id << 1) & 2, id & 2); return float4(p * 2.0 - 1.0, 0.5, 1.0); }
+            float fragAny(float4 pos : SV_POSITION) : SV_Target
+            {
+                int n = (int)(_LawnBase.w + 0.5);
+                int2 o = int2(pos.xy) * n;
+                float any1 = 0.0;
+                for (int y = 0; y < n; y += 2) for (int x = 0; x < n; x += 2) any1 = max(any1, _LawnTex.Load(int3(o + int2(x, y), 0)).y);
+                return any1;
+            }
             ENDCG
         }
     }

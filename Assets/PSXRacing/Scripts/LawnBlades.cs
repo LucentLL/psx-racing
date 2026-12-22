@@ -13,8 +13,10 @@ namespace PSXRacing
     /// blade 5 mm wide on a flat sheet is thinner than a pixel from 5 m on; what the eye still sees of the sheet is its dark gaps
     /// between tufts, 20 to 25 cm long and 2 to 3 cm wide, and it takes those for the blades. And the lawn ends at the kerb as if
     /// cut with a knife.
-    /// NEW: within <see cref="LawnBladesDraw.Range"/> m of the eye stand real blades, 4 to 9 cm tall (a mown lawn; a kerb is 15 cm)
-    /// and 5 mm wide, in the colour the ground under them has on the screen. They stand on the city's lawn (CityLawnSet's materials)
+    /// NEW, THE GROUND (PSX/Lit PSXLawnEven): the photograph keeps its blades and loses those gaps and patches, at every distance; the
+    /// field gets the soft change of tone of a mown lawn instead.
+    /// NEW, THE BLADES: within <see cref="LawnBladesDraw.Range"/> m of the eye stand real blades, 4 to 8 cm tall (a mown lawn; a kerb is 15 cm)
+    /// and 4 mm wide, in the colour the ground under them has on the screen. They stand on the city's lawn (CityLawnSet's materials)
     /// and the mountain stages' mown verge (StageGrass), nowhere else; none on snow. The ground from above says where the lawn is
     /// (PSX/LawnField), so no tile and no scene is baked anew.
     /// PC only. OFF: nothing is drawn, no texture is made, the frame's copies stay as they were. PSX_LAWN_BLADES=0 / 1 holds the row.
@@ -30,7 +32,7 @@ namespace PSXRacing
         public static bool On
         {
             get => on;
-            set { if (on == value) return; on = value; Boot(); }
+            set { if (on == value) return; on = value; Boot(); PushGround(); }
         }
 
         /// <summary>The look, for the tools (PerfTour's set:): blades a square metre, tallest (m), least width on the screen (pixels), range (m).</summary>
@@ -38,6 +40,14 @@ namespace PSXRacing
         public static float Tall { get => LawnBladesDraw.Size.y; set => LawnBladesDraw.Size.y = value; }
         public static float Pixels { get => LawnBladesDraw.Size.w; set => LawnBladesDraw.Size.w = value; }
         public static float Range { get => LawnBladesDraw.Range; set => LawnBladesDraw.Range = value; }
+
+        /// <summary>The ground's half: PSX/Lit _LawnEven (the share of the photograph's patches taken out, the size over which it is evened in m,
+        /// how dark a gap between two blades may stay, the soft change of tone over the field).</summary>
+        public static readonly int IdEven = Shader.PropertyToID("_LawnEven");
+        static Vector4 even = new Vector4(0.88f, 0.02f, 0.65f, 0.17f);
+        public static Vector4 Even { get => even; set { even = value; PushGround(); } }
+        public static float EvenShare { get => even.x; set { even.x = value; PushGround(); } }
+        static void PushGround() { CityLawnSet.PushEven(); StageGrass.PushVerge(); }
 
         static LawnBlades instance;
         static Camera drawnFor; static int drawnFrame = -1;
@@ -69,7 +79,7 @@ namespace PSXRacing
         {
             if (!on || broken) { drawnFor = null; return; }
             var world = CityWorld.Active;
-            if (world == null && StageGrass.VergeMats == 0) return;
+            if (world == null && StageGrass.BladeSet.Count == 0) return;
             var cam = Camera.main;
             if (cam == null || !cam.isActiveAndEnabled || !WaterLook.CopyReady || !WaterLook.SceneCopies(cam)) return;
             if (draw == null && !Make()) return;
@@ -156,7 +166,7 @@ namespace PSXRacing
         List<(MeshRenderer r, Bounds b)> stage;
         void Stage(Vector3 eye)
         {
-            var lawn = StageGrass.VergeSet;
+            var lawn = StageGrass.BladeSet;
             if (stage == null)
             {
                 stage = new List<(MeshRenderer, Bounds)>();

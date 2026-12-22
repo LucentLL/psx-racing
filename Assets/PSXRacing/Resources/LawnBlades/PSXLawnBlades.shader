@@ -1,5 +1,5 @@
 // REAL GRASS BLADES ON THE LAWN BESIDE THE ROAD (Scripts/LawnBlades.cs says why). Drawn after the opaques: every blade is
-// five vertices, 4 to 9 cm tall and 4 to 6 mm wide, rooted in the lawn the field knows (PSX/LawnField), in the colour the
+// five vertices, 4 to 8 cm tall and 3 to 5 mm wide, rooted in the lawn the field knows (PSX/LawnField), in the colour the
 // ground under it has ON THE SCREEN - its texture, its light, the shadow it lies in, the lamps, the fog - from the frame's
 // copy, a little darker at the root and lighter at the tip. So a blade needs no light of its own and cannot stand out by day,
 // at dusk or at night. Toward the end of the range a blade shrinks into the ground, each at its own distance.
@@ -26,7 +26,7 @@ Shader "PSX/LawnBlades"
             float4 _LawnBase;    // y the height it counts from, w the first cell of this draw in _LawnCells
             float4 _LawnGrid;    // x a cell's side (m), y blades a cell, z full density to here (m), w no blade past here (m)
             float4 _LawnSize;    // x shortest, y tallest (m), z width (m), w the least width on the screen (pixels)
-            float4 _LawnTone;    // x root, y tip (times the ground's colour), z how much of both is left at the range's end, w blade to blade
+            float4 _LawnTone;    // x root, y tip (times the ground's colour), z how much of both is left on a blade far thinner than a pixel, w blade to blade
             float4 _LawnWind;    // xy its way, z how far a tip goes (share of the height), w the clock
 
             struct v2f { float4 pos : SV_POSITION; half3 col : TEXCOORD0; };
@@ -78,7 +78,7 @@ Shader "PSX/LawnBlades"
                 float2 ft = ((org - _LawnField.xy) + local) * _LawnField.z;
                 if (any(ft < 2.0) || any(ft > _LawnField.w - 2.0)) return o;
                 float2 fd = Field(ft);
-                if (fd.y < 0.5) return o;
+                if (fd.y < 0.72) return o;   // (3 cm inside the edge: never on the kerb)
                 float3 root = float3(rel.x, fd.x + (_LawnBase.y - _WorldSpaceCameraPos.y), rel.y);
 
                 float4 rc = Clip(root);
@@ -91,10 +91,10 @@ Shader "PSX/LawnBlades"
                 {
                     float3 view = normalize(root);
                     float open = 0.0;
-                    for (int q = 0; q < 5; q++)
+                    for (int q = 0; q < 4; q++)
                     {
                         float2 off = 0.0;
-                        if (q > 0) { float an = (q - 1) * 1.5707963 + r1.y * 6.2831853; off = float2(cos(an), sin(an)) * (0.05 + 0.035 * q); }
+                        if (q > 0) { float an = (q - 1) * 2.0943951 + r1.y * 6.2831853; off = float2(cos(an), sin(an)) * (0.04 + 0.04 * q); }
                         float2 qt = ft + off * _LawnField.z;
                         float2 g = _LawnTex.Load(int3(int2(qt), 0));
                         float3 qp = root + float3(off.x, g.y > 0.5 ? g.x - fd.x : 0.0, off.y);
@@ -105,7 +105,7 @@ Shader "PSX/LawnBlades"
                         float sz = SceneZ(cuv);
                         float seen = (q > 0 && any(quv != cuv)) ? 0.0 : (sz > qc.w - (0.30 + 0.03 * qc.w) ? 1.0 : 0.0);
                         if (q == 0) { open = seen; }
-                        float w = seen * (g.y > 0.5 ? 1.0 : 0.02) * (q == 0 ? 0.6 + 1.4 * step(0.999, fd.y) : 1.0);
+                        float w = seen * (g.y > 0.5 ? 1.0 : 0.02) * (q == 0 ? 0.02 + 1.98 * step(0.999, fd.y) : 1.0);
                         sum += tex2Dlod(_CameraOpaqueTexture, float4(cuv, 0.0, 0.0)).rgb * w; sw += w;
                     }
                     if (open < 0.5 || sw <= 0.0) return o;
@@ -113,7 +113,7 @@ Shader "PSX/LawnBlades"
                 float3 ground = sum / sw;
 
                 // THE BLADE: up, leaning its own way and bending over, its flat side half to the eye
-                float H = lerp(_LawnSize.x, _LawnSize.y, r2.x * r2.x) * grow;
+                float H = lerp(_LawnSize.x, _LawnSize.y, r2.x * sqrt(r2.x)) * grow;
                 float t = k < 2u ? 0.0 : k < 4u ? 0.55 : 1.0;
                 float an = r2.y * 6.2831853;
                 float2 way = float2(cos(an), sin(an));
@@ -131,9 +131,11 @@ Shader "PSX/LawnBlades"
                 if (k < 4u) p.xz += side * ((k & 1u) == 0u ? -W : W);
                 o.pos = Clip(p);
 
-                float keep = lerp(1.0, _LawnTone.z, saturate(dist / _LawnGrid.w));
+                // (where a blade is thinner than a pixel its own light and dark would only sparkle: down to the ground's tone)
+                float keep = lerp(_LawnTone.z, 1.0, saturate(1.15 * _LawnSize.z / px)) * (1.0 - 0.3 * dist / _LawnGrid.w);
                 float tone = 1.0 + (lerp(_LawnTone.x, _LawnTone.y, t) - 1.0 + (r1.x - 0.5) * _LawnTone.w) * keep;
-                float3 hue = lerp(float3(0.95, 1.01, 0.90), float3(1.09, 1.01, 0.96), r3.y);
+                // (one blade in twenty is a dry one)
+                float3 hue = r3.y > 0.95 ? float3(1.42, 1.20, 0.95) : lerp(float3(0.94, 1.02, 0.88), float3(1.08, 1.01, 0.96), r3.y);
                 o.col = ground * tone * lerp(1.0, hue, keep);
                 return o;
             }

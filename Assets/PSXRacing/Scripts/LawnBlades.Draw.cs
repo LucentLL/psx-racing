@@ -16,15 +16,16 @@ namespace PSXRacing
         public const float Cell = 2f, Window = 64f;
         public const int Texels = 1024;
         /// <summary>Blades a square metre by the car; full density to this far (m); none past this far (m).</summary>
-        public static float Density = 1100f, Full = 5.5f, Range = 26f;
+        public static float Density = 3200f, Full = 3.8f, Range = 26f;
         /// <summary>Shortest and tallest blade, its width (m), the least width on the screen (pixels).</summary>
-        public static Vector4 Size = new Vector4(0.040f, 0.085f, 0.0048f, 0.9f);
-        /// <summary>Root and tip against the ground's own colour, the share of that left at the range's end, blade to blade.</summary>
-        public static Vector4 Tone = new Vector4(0.66f, 1.30f, 0.35f, 0.34f);
+        public static Vector4 Size = new Vector4(0.040f, 0.085f, 0.0038f, 0.9f);
+        /// <summary>Root and tip against the ground's own colour, the share of that left on a blade far thinner than a pixel, blade to blade.</summary>
+        public static Vector4 Tone = new Vector4(0.64f, 1.32f, 0.15f, 0.40f);
         public static float Wind = 0.07f;
         /// <summary>The field is made again when the eye has gone this far (m).</summary>
         const float Step = 4f;
-        const int Lists = 5;   // each half the blades of the one before
+        const int Lists = 9;   // each 0.71 of the blades of the one before
+        const int CellsAcross = (int)(Window / Cell), TexelsACell = Texels / CellsAcross;
 
         static readonly int IdCells = Shader.PropertyToID("_LawnCells"), IdTex = Shader.PropertyToID("_LawnTex"), IdField = Shader.PropertyToID("_LawnField"),
             IdBase = Shader.PropertyToID("_LawnBase"), IdGrid = Shader.PropertyToID("_LawnGrid"), IdSize = Shader.PropertyToID("_LawnSize"),
@@ -32,6 +33,8 @@ namespace PSXRacing
 
         readonly Material fieldMat, bladeMat;
         RenderTexture field;
+        RenderTexture any;               // one texel a cell: is there lawn in it?
+        byte[] lawnCells; bool lawnKnown; Vector2Int lawnFrom; int asked;
         CommandBuffer cb;
         GraphicsBuffer index, cells;
         NativeArray<Vector2Int> cellData;
@@ -58,6 +61,8 @@ namespace PSXRacing
         public void Dispose()
         {
             if (field != null) { field.Release(); Object.DestroyImmediate(field); field = null; }
+            asked++;   // (an answer still on its way is for nobody)
+            if (any != null) { any.Release(); Object.DestroyImmediate(any); any = null; }
             index?.Release(); cells?.Release(); index = cells = null;
             if (cellData.IsCreated) cellData.Dispose();
             cb?.Release(); cb = null;
@@ -81,7 +86,7 @@ namespace PSXRacing
                 field = new RenderTexture(Texels, Texels, 32, RenderTextureFormat.RGFloat, RenderTextureReadWrite.Linear) { name = "LawnField", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, useMipMap = false, hideFlags = HideFlags.HideAndDontSave };
             if (!field.IsCreated()) field.Create();
             float per = Texels / Window;
-            centre = new Vector2(Mathf.Round(eye.x * per) / per, Mathf.Round(eye.z * per) / per);
+            centre = new Vector2(Mathf.Round(eye.x / Cell) * Cell, Mathf.Round(eye.z / Cell) * Cell);   // (on the cells' own grid)
             fieldAt = new Vector4(centre.x - Half, centre.y - Half, per, Texels);
             fieldBase = new Vector4(0f, eye.y, 80f, 0f);
             if (cb == null) cb = new CommandBuffer { name = "LawnField" };
@@ -92,8 +97,33 @@ namespace PSXRacing
             int n = 0;
             foreach (var (r, sub, lawn) in parts) { if (r == null) continue; cb.DrawRenderer(r, fieldMat, sub, lawn ? 0 : 1); if (lawn) n++; }
             LawnParts = n; OtherParts = parts.Count - n;
+            // which cells have any lawn: the answer comes a few frames later, until then every cell is drawn
+            if (any == null) any = new RenderTexture(CellsAcross, CellsAcross, 0, RenderTextureFormat.R8, RenderTextureReadWrite.Linear) { name = "LawnCells", filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave };
+            if (!any.IsCreated()) any.Create();
+            fieldMat.SetTexture(IdTex, field);
+            var p2 = props[0]; p2.Clear(); p2.SetVector(IdBase, new Vector4(0f, 0f, 0f, TexelsACell));
+            cb.SetRenderTarget(any);
+            cb.DrawProcedural(Matrix4x4.identity, fieldMat, 2, MeshTopology.Triangles, 3, 1, p2);
             Graphics.ExecuteCommandBuffer(cb);
             Fields++;
+            lawnKnown = false;
+            int ask = ++asked; var from = new Vector2Int(Mathf.RoundToInt((centre.x - Half) / Cell), Mathf.RoundToInt((centre.y - Half) / Cell));
+            if (SystemInfo.supportsAsyncGPUReadback)
+                AsyncGPUReadback.Request(any, 0, r =>
+                {
+                    if (ask != asked || r.hasError) return;
+                    var d = r.GetData<byte>();
+                    if (d.Length < CellsAcross * CellsAcross) return;
+                    if (lawnCells == null) lawnCells = new byte[CellsAcross * CellsAcross];
+                    NativeArray<byte>.Copy(d, lawnCells, lawnCells.Length);
+                    lawnFrom = from; lawnKnown = true;
+                });
+        }
+
+        bool NoLawn(int x, int z)
+        {
+            x -= lawnFrom.x; z -= lawnFrom.y;
+            return (uint)x < CellsAcross && (uint)z < CellsAcross && lawnCells[z * CellsAcross + x] < 128;
         }
 
         void Buffers()
@@ -144,8 +174,9 @@ namespace PSXRacing
                         float along = dx * f2.x + dz * f2.y, across = Mathf.Abs(dx * f2.y - dz * f2.x);
                         if (across * cos - along * sin > rad) continue;   // outside the cone's side
                     }
+                    if (lawnKnown && NoLawn(x, z)) continue;
                     float near = Mathf.Max(d - rad, 0f), u = near <= Full ? 1f : Full * Full / (near * near);
-                    int l = 0; while (l < Lists - 1 && u <= 0.5f) { u *= 2f; l++; }
+                    int l = 0; while (l < Lists - 1 && u <= 0.70710678f) { u *= 1.41421356f; l++; }
                     lists[l].Add(new Vector2Int(x, z));
                 }
             int at = 0;
@@ -160,7 +191,7 @@ namespace PSXRacing
                 int cnt = lists[l].Count;
                 if (cnt > 0)
                 {
-                    int blades = Mathf.Max(1, perCell >> l);
+                    int blades = Mathf.Clamp(Mathf.CeilToInt(perCell * Mathf.Pow(2f, -0.5f * l)), 1, perCell);
                     var p = props[l];
                     p.SetBuffer(IdCells, cells); p.SetTexture(IdTex, field); p.SetVector(IdField, fieldAt);
                     p.SetVector(IdBase, new Vector4(0f, fieldBase.y, 0f, first));
