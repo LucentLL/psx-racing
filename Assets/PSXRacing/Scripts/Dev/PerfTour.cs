@@ -315,8 +315,11 @@ namespace PSXRacing
             if (!string.IsNullOrEmpty(leakQ)) yield return LeakProbe(mode, leakQ);   // (NIGHT 4: PerfTour.Night4.cs)
             if (!string.IsNullOrEmpty(skyQ)) yield return SkyPano(mode, skyQ);
             if (!string.IsNullOrEmpty(leakQ) || !string.IsNullOrEmpty(skyQ)) { }
-            else if (!string.IsNullOrEmpty(clipArg)) yield return Clip(mode, clipArg);
-            else if (!string.IsNullOrEmpty(nshots)) yield return NightShots(mode, nshots);
+            else if (!string.IsNullOrEmpty(clipArg) || !string.IsNullOrEmpty(nshots))
+            {
+                if (!string.IsNullOrEmpty(nshots)) yield return NightShots(mode, nshots);
+                if (!string.IsNullOrEmpty(clipArg)) yield return Clip(mode, clipArg);
+            }
             else if (!string.IsNullOrEmpty(approachArg)) yield return Approach(mode);
             else if (!string.IsNullOrEmpty(shotsArg)) yield return Shots(mode);
             else

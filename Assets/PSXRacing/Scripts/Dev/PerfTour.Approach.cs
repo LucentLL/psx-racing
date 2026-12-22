@@ -256,8 +256,8 @@ namespace PSXRacing
             rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
         }
 
-        /// <summary>&amp;clip=SPEC (an approach SPEC)[&amp;clipsecs=30]: the camera flown down the road at the
-        /// target from 1 km at a steady speed, game time stepped at 30 fps (Time.captureFramerate), every
+        /// <summary>&amp;clip=SPEC (an approach SPEC)[&amp;clipsecs=30][&amp;clipfrom=1000]: the camera flown down the road at the
+        /// target from clipfrom m at a steady speed, game time stepped at 30 fps (Time.captureFramerate), every
         /// frame written (1920 wide), once per variant: the before | after clips.</summary>
         IEnumerator Clip(CityMode mode, string spec)
         {
@@ -268,6 +268,7 @@ namespace PSXRacing
             var chase = cam.GetComponent<ChaseCamera>() ?? Object.FindAnyObjectByType<ChaseCamera>();
             string url = Request() ?? "";
             float secs = 30f; float.TryParse(ShotLink.Query(url, "clipsecs") ?? "30", NumberStyles.Float, CultureInfo.InvariantCulture, out secs);
+            float.TryParse(ShotLink.Query(url, "clipfrom") ?? "1000", NumberStyles.Float, CultureInfo.InvariantCulture, out float far);
             var vars = new List<ProbeVariant>();
             foreach (var raw in (ShotLink.Query(url, "apv") ?? "").Split(';'))
             {
@@ -289,8 +290,9 @@ namespace PSXRacing
             if (tg == null) { Say("CLIP: no target"); yield break; }
             if (tg.carGo != null) tg.carGo.SetActive(true);
             float fov = cam.fieldOfView;
-            float start = Mathf.Min(1000f, tg.path.Count - 2), speed = (start - 25f) / secs;
+            float start = Mathf.Clamp(far, 40f, Mathf.Min(1000f, tg.path.Count - 2)), speed = (start - 25f) / secs;
             if (chase != null) chase.enabled = false;
+            late = gameObject.AddComponent<LateView>(); late.tour = this;   // (as in NightShots)
             foreach (var pv in vars)
             {
                 foreach (var op in pv.ops) op.on();
@@ -309,9 +311,8 @@ namespace PSXRacing
                 {
                     float d = start - speed * (k / 30f);
                     Place(tg, d, cam, fov);
-                    { Pump(); yield return null; }
-                    Place(tg, d, cam, fov);
-                    Capture(cam, rt, screen, blit, tex, W, H);
+                    late.then = () => Capture(cam, rt, screen, blit, tex, W, H);
+                    while (late.then != null) yield return null;
                     var jpg = tex.EncodeToJPG(85);
                     PSXPerfTour_Post(tag + "_clip_" + pv.name + "_" + k.ToString("0000") + ".jpg", jpg, jpg.Length);
                 }
@@ -320,6 +321,7 @@ namespace PSXRacing
                 Say("CLIP " + tg.name + " " + pv.name + " " + frames + " frames");
             }
             if (chase != null) chase.enabled = true;
+            Destroy(late); late = null;
             if (tg.carGo != null) Destroy(tg.carGo);
             rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
         }
