@@ -564,7 +564,7 @@ namespace PSXRacing
             {
                 id = "leaflight", group = LabGroup.World, name = "TREES: SUN AND SHADE", when = LabWhen.Now,
                 option = true, def = () => false,
-                look = "Every crown has a sun side and a shade side, a dark core and underside, light through back-lit leaves, a neighbour's shade; near and far trees alike. Night unchanged.",
+                look = "Charlotte, the coast and winter: every crown has a sun side and a shade side, the shade a real wood's (a third to a half of the light), never black. Mountain stages in leaf have it always. Night unchanged.",
                 env = new[] { "PSX_LEAFLIGHT" }, members = new[] { "RainLook.LeafLight" },
             });
             // conifers (11-27): the Codex conifer models in place of the crossed cards, per species (PSXRacingBuilder.Conifers)
@@ -598,7 +598,7 @@ namespace PSXRacing
                 // (winter 12-03: LIVE; default = SeasonDress.WinterGroundDefault)
                 id = "snowfloor", group = LabGroup.World, name = "SNOW FLOOR: PATCHY", when = LabWhen.Now, pcOnly = true,
                 def = () => SeasonDress.WinterGroundDefault,
-                look = "Mountain stages: in snow the forest floor and verges are the pack's snow over roots and litter, not a flat white; on a clear winter day snow lies in patches on the litter.",
+                look = "High mountain stages on a clear winter day: snow lies in patches on the litter. In snow the ground is SNOW GROUND: PACK HD either way.",
                 env = new[] { "PSX_WINTER_GROUND" }, members = new[] { "SeasonDress.WinterGroundLive" },
                 builtValue = () => SeasonDress.WinterGroundBuilt,
             });
