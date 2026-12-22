@@ -66,6 +66,21 @@ namespace PSXRacing
         /// <summary>The tools' switch: PSX_ADAPT=0 holds the eye at 1.</summary>
         public static bool Enabled => System.Environment.GetEnvironmentVariable("PSX_ADAPT") != "0";
 
+        /// <summary>
+        /// (eyes 12-21, LAB "woodseye") THE WOODS AT A CLEAR NOON ARE A CAMERA STOP TOO DARK. The harsh sun (TimeOfDay.HarshSunFill)
+        /// keeps a third of the sky's light and sets the hour's exposure on an open, sunlit road - but a mountain stage runs through
+        /// woods, where little is sunlit: his Bat Cave frames have 27 to 43 % of their pixels under 40 of 255 and a mean of 57 to 66;
+        /// his own photographs of such roads 11 % and 96 to 125. A camera there opens up. The rays above see colliders only, so no leaf
+        /// ever opened this eye. Here it is one gain for a mountain stage by a clear day - constant, so nothing pumps - and none at
+        /// night, at dusk, in rain, in a tunnel, in Charlotte or at the beach. It lifts the stage's road with everything else, and the
+        /// roads are the owner's colours: OLD until he has seen it. PSX_WOODSEYE=1 / 0.
+        /// </summary>
+        public static bool Woods { get; set; } = System.Environment.GetEnvironmentVariable("PSX_WOODSEYE") == "1";
+        public static float WoodsGain = 1.45f;
+        static float WoodsFor(float fill, float night) =>
+            Woods && FoliageLook.Stage && Seasons.Now.region == ClimateRegion.Mountains
+                ? Mathf.Lerp(1f, WoodsGain, Mathf.Clamp01((1f - (fill > 0f ? fill : 1f)) / (1f - TimeOfDay.HarshSunFill)) * (1f - Mathf.Clamp01(night))) : 1f;
+
         /// <summary>This frame's settled value, the openness it was read
         /// from, whether the venue's tunnel table said "roof", and the
         /// adaptation as it stands (for the play check's trace).</summary>
@@ -185,6 +200,7 @@ namespace PSXRacing
             Openness = open;
             Target = Scripted >= 0f ? Scripted : TargetFor(open, 1f - g.night, g.dayFill);
             if (Scripted < 0f && Tunnel && !ForceTunnel && TunnelLamps.Tunnel2) Target = Mathf.Min(Target, Cap);
+            if (Woods && Scripted < 0f && !Tunnel) Target = Mathf.Max(Target, WoodsFor(g.dayFill, g.night));
             Current = Step(Current, Target, dt);
             return Current;
         }
@@ -206,6 +222,7 @@ namespace PSXRacing
             Openness = open;
             Target = TargetFor(open, 1f - night, dayFill);
             if (Tunnel && TunnelLamps.Tunnel2) Target = Mathf.Min(Target, Cap);
+            if (Woods && !Tunnel) Target = Mathf.Max(Target, WoodsFor(dayFill, night));
             return Target;
         }
     }

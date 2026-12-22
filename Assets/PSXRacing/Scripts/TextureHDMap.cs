@@ -23,7 +23,14 @@ namespace PSXRacing
         /// (city_road_base_&lt;surface&gt;); <c>repeat</c> how many base tiles
         /// one unit of the original's UV spans (u across, v along).</summary>
         [System.Serializable]
-        public struct Road { public Texture2D original; public string paint, baseKey; public Vector2 repeat; public float widthM; public bool gutter; }
+        public struct Road
+        {
+            public Texture2D original; public string paint, baseKey; public Vector2 repeat; public float widthM; public bool gutter;
+            /// <summary>(eyes 12-21) a mountain stage's, a beach's or a circuit's road (city_road_track_*), drawn on the base only
+            /// while <see cref="TextureHD.TrackRoads"/> says so; and the tone its bare surface keeps, times the base's own
+            /// (linear; zero = the base as it is): Lake Lure's sun-bleached US 64/74A.</summary>
+            public bool track; public Vector3 tint;
+        }
         public Road[] roads;
 
         /// <summary>Round 2 (2026-11-11): Codex's next batch, bound by the shader

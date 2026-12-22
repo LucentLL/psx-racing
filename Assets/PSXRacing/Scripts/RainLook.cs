@@ -45,6 +45,11 @@ namespace PSXRacing
         public static bool CabinMask { get => cabinMask; set { cabinMask = value; Push(); } }
         /// <summary>Leaves on a stage road laid in world metres (square, never stretched).</summary>
         public static bool RoadLeaves { get => roadLeaves; set { roadLeaves = value; Push(); } }
+        /// <summary>(eyes 12-21, LAB "leafcut") The fallen leaves of a stage road at a leaf's size and shape: 8 to 12 cm, lobed or pointed,
+        /// folded, three times as many, where they were flat ovals 14 to 21 cm long - coins from the chase camera. He likes the leaves on
+        /// the road (11-23); OLD until he has seen these. _PSXRainLookOff.w -1. PSX_LEAFCUT=1 / 0.</summary>
+        public static bool LeafCut { get => leafCut; set { leafCut = value; Push(); } }
+        static bool leafCut = System.Environment.GetEnvironmentVariable("PSX_LEAFCUT") == "1";
         /// <summary>Foliage light at dusk and by day falls with the sun (no blacklight glow).</summary>
         public static bool DuskLeaves { get => duskLeaves; set { duskLeaves = value; Push(); } }
         /// <summary>(round 4) The leaves' brightness eased by day and at dusk; hue, saturation and night kept.</summary>
@@ -53,6 +58,12 @@ namespace PSXRacing
         /// and underside, light through back-lit leaves, a neighbour's shade; near and far trees alike. Night unchanged.
         /// PSX/Lit PSXLeafLight; _PSXLookOff2.w 1 = the old even foliage light.</summary>
         public static bool LeafLight { get => leafLight; set { leafLight = value; Push(); } }
+        /// <summary>(HISROWS 12-21) The crown light's shade where FOLIAGE LOOK does not hold - Charlotte, the coast, winter and snow: 0 the
+        /// row as it shipped (a crown's far side a tenth of the road: black trees beside neon ones in Charlotte at noon, PC135),
+        /// 1 the shade the mountain stages' trees have had since 12-17. PSX_LEAFFILL: tools.</summary>
+        public static float LeafFill = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_LEAFFILL"),
+            System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float lf) ? lf : 1f;
+        static readonly int LeafFillId = Shader.PropertyToID("_PSXLeafFill");
 
         /// <summary>The cabin mask needs the scene's depth while the cockpit glass draws: the water's depth copy
         /// (SpeedBlurFeature) is made for this camera too.</summary>
@@ -61,8 +72,9 @@ namespace PSXRacing
 
         public static void Push()
         {
-            Shader.SetGlobalVector(OffId, new Vector4(softRuns ? 0f : 1f, trueGlow ? 0f : 1f, cabinMask ? 0f : 1f, roadLeaves ? 0f : 1f));
+            Shader.SetGlobalVector(OffId, new Vector4(softRuns ? 0f : 1f, trueGlow ? 0f : 1f, cabinMask ? 0f : 1f, roadLeaves ? (leafCut ? -1f : 0f) : 1f));
             Shader.SetGlobalVector(Off2Id, new Vector4(duskLeaves ? 0f : 1f, treeCalm ? 0f : 1f, Mathf.Max(TreeCalmK, 0f), leafLight || FoliageLook.Active ? 0f : 1f));   // (foliage-look 12-17: the one light for all leaves)
+            Shader.SetGlobalFloat(LeafFillId, leafLight && !FoliageLook.Active ? Mathf.Clamp01(LeafFill) : 0f);
 #if !UNITY_EDITOR
             // the tools-only globals (PSX/Lit's id pass, the SSR's cabin split) are set only by Editor code, which a
             // player does not contain; held at 0 here as well, at boot and on every flip

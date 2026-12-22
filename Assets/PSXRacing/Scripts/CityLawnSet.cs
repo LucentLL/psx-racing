@@ -50,6 +50,44 @@ namespace PSXRacing
         /// <summary>What the LAB row says when the build has no new lawn.</summary>
         public static string Built => Get() == null ? "OLD (BUILD)" : null;
 
+        // ---- (grass 5.6) THE LAWN SEEN LOW: PSX/Lit _LawnGraze ----
+        /// <summary>LAB "lawnlow": where the eye meets a lawn at a shallow angle (a yard falling away from the road, any lawn
+        /// past about 6 m) the photograph's patches are drawn many times wider than high and read as streaks; true = they are
+        /// softened there and the blades are drawn upright (PSX/Lit _LawnGraze says how it was measured). The city's lawn and
+        /// the mountain stages' mown verge, which wear one sheet. PSX_LAWN_LOW=0 / 1 holds it.</summary>
+        public static bool Low
+        {
+            get => low;
+            set { if (low == value) return; low = value; PushLow(); StageGrass.PushVerge(); }
+        }
+        public static readonly bool LowDefault = false;   // (until judged in the game)
+        static bool low = EnvOr("PSX_LAWN_LOW", LowDefault);
+        /// <summary>x strength, y / z the sine of the eye's angle to the ground where it starts / is whole (17 and 6 degrees), w the
+        /// share of the photograph's patches kept there. PSX_LAWN_LOWV="x,y,z,w".</summary>
+        public static Vector4 LowParams = ReadLow();
+        static Vector4 ReadLow()
+        {
+            var v = new Vector4(1f, 0.30f, 0.10f, 0.35f);
+            var e = System.Environment.GetEnvironmentVariable("PSX_LAWN_LOWV");
+            if (string.IsNullOrEmpty(e)) return v;
+            var p = e.Split(',');
+            for (int i = 0; i < 4 && i < p.Length; i++)
+                if (float.TryParse(p[i], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float f)) v[i] = f;
+            return v;
+        }
+        public static readonly int IdGraze = Shader.PropertyToID("_LawnGraze");
+        static bool lowOn;
+        /// <summary>The city's lawn materials told (the photographed lawn only: the old sheet has no fine grain to keep). The row OFF from the start: nothing written.</summary>
+        public static void PushLow()
+        {
+            bool on = low && hd;
+            if (!on && !lowOn) return;
+            var s = Get();
+            if (s == null || s.mats == null) return;
+            foreach (var m in s.mats) if (m != null) m.SetVector(IdGraze, on ? LowParams : Vector4.zero);
+            lowOn = on;
+        }
+
         static bool applied = true;   // (the materials are built NEW)
         /// <summary>Put the wanted state's slots on every lawn material (a no-op when it is on already).</summary>
         public static void Apply()
@@ -74,6 +112,7 @@ namespace PSXRacing
                 if (!n && s.oldHD[i]) m.EnableKeyword("PSX_HD"); else m.DisableKeyword("PSX_HD");
                 PSXTexDecode.Stamp(m);
             }
+            PushLow();
         }
 
         // ---- the far fields (review136) ----------------------------------------------------------------------------
@@ -145,9 +184,9 @@ namespace PSXRacing
                 DontDestroyOnLoad(go);
                 go.AddComponent<FarFields>();
             }
-            if (!hd) Apply();
+            if (!hd) Apply(); else PushLow();
             // (the editor: a play session must not leave the material assets in the OLD state)
-            Application.quitting += () => { if (!applied) { bool w = hd; hd = true; Apply(); hd = w; } };
+            Application.quitting += () => { if (!applied) { bool w = hd; hd = true; Apply(); hd = w; } if (lowOn) { bool l = low; low = false; PushLow(); low = l; } };
         }
     }
 }
