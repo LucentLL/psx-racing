@@ -297,7 +297,7 @@ namespace PSXRacing.EditorTools
             foreach (var png in Directory.GetFiles(RoadArtDir, "city_road_*.png"))
             {
                 string name = Path.GetFileNameWithoutExtension(png);
-                // (eyes 12-21, TextureHD.TrackRoads; asphalt-1221 draws its road surface on the same rows) the roads outside the city: the same base, a mask of their own paint
+                // (eyes 12-21, TextureHD.TrackRoads) the roads outside the city: the same base, a mask of their own paint
                 bool lureTown = name == LureTownAsphalt;
                 if (lureTown || PSXRacingBuilder.TrackTexOf(name, out _, out _, out _))
                 {

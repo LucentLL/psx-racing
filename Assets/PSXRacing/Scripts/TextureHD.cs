@@ -89,7 +89,7 @@ namespace PSXRacing
             if (EnsureMap() && EnsureBundle())
                 Debug.Log($"[TextureHD] HD tier on: {SetCount} PBR sets + {RoadCount} road textures on the road base from {BundleFile}" +
                           (JunctionOnBase ? "" : " (junction slabs on their own set)") +
-                          $"; {TrackRoadCount} stage, coast and circuit roads {(TracksOn ? "ON the base too" : "on their old texture")}");
+                          $"; {TrackRoadCount} stage, coast and circuit roads {(TracksOnBase ? "ON the base too" : "on their old texture")}");
             AsphaltLook.Push();   // (asphalt-1221) the road surface's switch, once the bundle is in
         }
 
@@ -220,7 +220,7 @@ namespace PSXRacing
             if (on && m.HasProperty(RoadOnId) && m.GetFloat(RoadOnId) > 0.5f) return false;   // already on the road base
             var orig = TextureTier.OriginalOf(main);
             if (orig != null && roadByOriginal.TryGetValue(orig, out int ri) && (map.roads[ri].paint != null || JunctionOnBase)
-                && (!map.roads[ri].track || TracksOn) && ApplyRoad(m, ri))
+                && (!map.roads[ri].track || TracksOnBase) && ApplyRoad(m, ri))
                 return true;
             if (orig == null || !byOriginal.TryGetValue(orig, out int i) || !Get(i, out var s)) return false;
             Set(m, MainTexId, s.col);
@@ -298,7 +298,28 @@ namespace PSXRacing
         public static bool TrackRoads
         {
             get => trackRoads;
-            set { if (trackRoads == value) return; trackRoads = value; RefreshTrackRoads(); }
+            set
+            {
+                if (trackRoads == value) return;
+                trackRoads = value;
+                RefreshTracks();
+            }
+        }
+        /// <summary>(asphalt-1221) Their roads are on the base while either row asks for it: this one, or the road surface
+        /// (AsphaltLook), which is drawn on the base only.</summary>
+        static bool TracksOnBase => trackRoads || AsphaltLook.On;
+        /// <summary>Put them on the base or give them their own texture back, as the two rows now say.</summary>
+        internal static void RefreshTracks()
+        {
+            if (map == null || map.roads == null) return;   // (nothing stamped yet: the next Stamp reads the switch)
+            bool want = TracksOnBase;
+            foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+            {
+                if (m == null || !m.HasProperty(RoadOnId)) continue;
+                var orig = TextureTier.OriginalOf(m.GetTexture(MainTexId));
+                if (orig == null || !roadByOriginal.TryGetValue(orig, out int ri) || !map.roads[ri].track) continue;
+                if (want) Apply(m); else if (m.IsKeywordEnabled(Keyword)) Off(m);
+            }
         }
         static bool trackRoads = System.Environment.GetEnvironmentVariable("PSX_TRACKROADHD") == "1";
         /// <summary>The colour a tinted road's material had (Lake Lure's pale road): given back by <see cref="Off"/>.</summary>
@@ -399,33 +420,6 @@ namespace PSXRacing
             return n;
         }
 
-        /// <summary>(LIVE136) The stages', the coast's and the circuits' roads stand on the HD base for either of two rows: LAB
-        /// "trackroadhd" (<see cref="TrackRoads"/>) or LAB "asphalt" (<see cref="AsphaltLook.On"/>), whose road surface is drawn there.</summary>
-        static bool TracksOn => trackRoads || AsphaltLook.On;
-
-        /// <summary>One of those two rows was switched: their roads go on the base, back to the texture they had, or take or
-        /// lose the bleached road's tint (the road surface has its own tone for it). The city's roads are on it either way.</summary>
-        public static int RefreshTrackRoads()
-        {
-            if (!Want || !EnsureMap() || !EnsureBundle()) return 0;
-            int n = 0;
-            foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
-            {
-                if (m == null || !m.HasProperty(RoadOnId) || !m.HasProperty(MainTexId)) continue;
-                var main = m.GetTexture(MainTexId);
-                if (main == null) continue;
-                var orig = TextureTier.OriginalOf(main);
-                if (orig == null || !roadByOriginal.TryGetValue(orig, out int ri) || !map.roads[ri].track) continue;
-                bool isOn = m.IsKeywordEnabled(Keyword) && m.GetFloat(RoadOnId) > 0.5f;
-                bool tinted = tintWas.ContainsKey(m), wantTint = TracksOn && !AsphaltLook.On && map.roads[ri].tint.x > 0f && m.HasProperty(ColorId);
-                if (isOn == TracksOn && tinted == wantTint) continue;
-                if (isOn) Off(m);
-                if (TracksOn) Apply(m);
-                n++;
-            }
-            return n;
-        }
-
         static bool ApplyRoad(Material m, int ri)
         {
             if (!m.HasProperty(RoadOnId)) return false;
@@ -453,7 +447,7 @@ namespace PSXRacing
             if (gut) { Set(m, GutterTexId, gs.col); Set(m, GutterNrmId, gs.nrm); }
             SetV(m, RoadGutterId, new Vector4(gut ? 1f : 0f, r.widthM, 0f, 0f));
             Vector4 pw = map.paintWhite, py = map.paintYellow;
-            if (r.tint.x > 0f && !AsphaltLook.On && m.HasProperty(ColorId))   // (the road surface has a bleached road's own tone)
+            if (r.tint.x > 0f && m.HasProperty(ColorId))
             {
                 // the bare surface toned by the material's colour, the paint's own colour divided by it: the lines stay as painted
                 if (!tintWas.ContainsKey(m)) tintWas[m] = m.GetColor(ColorId);

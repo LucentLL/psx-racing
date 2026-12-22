@@ -18,8 +18,8 @@ namespace PSXRacing
     ///
     /// THE MOUNTAIN STAGES AND THE CIRCUITS have no HD road of their own (256 texels across, 2.5 to 4 cm each, point
     /// sampled: "soft at 1080p in every season"). While the switch is on, their roads (city_road_track_*) are drawn on the
-    /// same HD base with the paint cut from their own texture (TextureHDTool writes the masks, as for the city); while it
-    /// is off they keep the texture they had (<see cref="TrackRow"/>).
+    /// same HD base with the paint cut from their own texture: EYES' row "trackroadhd" (TextureHD.TrackRoads), which this
+    /// one brings with it; while both are off they keep the texture they had.
     /// </summary>
     public static class AsphaltLook
     {
@@ -55,7 +55,7 @@ namespace PSXRacing
         public static void Apply()
         {
             Push();
-            if (TextureHD.Want) TextureHD.RefreshTrackRoads();
+            if (TextureHD.Want) TextureHD.RefreshTracks();
         }
 
         /// <summary>The two sheets (once, on the first road that wants them) and the global. Safe to call at any time;
@@ -105,10 +105,6 @@ namespace PSXRacing
             if (!LaneOf(tex, out lane, out lane2)) { lane = Vector4.zero; lane2 = new Vector4(0f, City.CityMeshes.RoadVTile, -1f, 0f); }
             if (tex != null) lanes[tex] = (lane, lane2);
         }
-
-        /// <summary>Is this road texture a circuit's or a stage's (city_road_track_*, Lake Lure's pale copies)? Their
-        /// roads are on the HD base only while the switch is on.</summary>
-        public static bool TrackRow(string tex) => tex != null && (tex.StartsWith("city_road_track_") || tex.StartsWith("city_road_lurepale_"));
 
         /// <summary>
         /// The lanes a road texture is painted with. lane = (left shoulder m, a lane's width m, lanes, kind: 1 new

@@ -37,7 +37,11 @@ def draw(buf, panel, pts, wid=None):  # distance to a polyline (metres), divided
         s = buf[ly:hy + 1, x0 + lx:x0 + hx + 1]; np.minimum(s, d, out=s)
 
 def widths(n, lo=0.7, hi=1.35): return np.clip(1 + 0.28 * smooth(n, max(3, n // 14)), lo, hi)
-def sealed(panel, a, b, amp): p = walk(a, b, amp); draw(seal, panel, p, widths(len(p))); return p
+def sealed(panel, a, b, amp):             # the band runs out to a point where it ends inside the lane, and goes on where it leaves it
+    p = walk(a, b, amp); n = len(p); t = np.linspace(0, 1, n) * np.hypot(b[0] - a[0], b[1] - a[1]); w = widths(n)
+    if 0 < a[0] < 3.6576: w = w * np.clip(t / 0.55, 0.25, 1)
+    if 0 < b[0] < 3.6576: w = w * np.clip((t[-1] - t) / 0.55, 0.25, 1)
+    draw(seal, panel, p, w); return p
 def opened(panel, a, b, amp, k=1.0): p = walk(a, b, amp); w = widths(len(p), 0.4, 1.5) * k; draw(crack, panel, p, w); return p
 W, H = 3.6576, 14.63
 E = 0.02

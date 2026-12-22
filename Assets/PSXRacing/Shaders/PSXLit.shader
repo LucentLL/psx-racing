@@ -2799,7 +2799,7 @@ Shader "PSX/Lit"
                     float3 rb;
                     // (asphalt-1221) THE ROAD SURFACE: tone, wear, cracks and repairs, the grain in world metres
                     asphOn = (_PSXAsph.x > 0.5 && _RoadLane.w > 0.5) ? 1.0 : 0.0;
-                    [branch] if (asphOn > 0.5) { asph = PSXAsphaltAt(i.wpos.xz, dWx.xz, dWy.xz, uv, uvDx, uvDy, PSXAsphArea(i.wpos, i.wnrm)); rb = asph.alb; }
+                    [branch] if (asphOn > 0.5) { asph = PSXAsphaltAt(i.wpos.xz, dWx.xz, dWy.xz, uv, uvDx, uvDy, PSXAsphArea(i.wpos, i.wnrm)); rb = asph.alb / max(_Color.rgb, 1e-3); }   // (its tone is its own: not the pale road's tint too)
                     else rb = PSX_RB_GRAD(_RoadBaseTex, hdUV, hdDx, hdDy).rgb;
                     // the mask's mip by its ACROSS footprint: at a driver's
                     // grazing angle the along-road derivative is many times the
@@ -3842,7 +3842,7 @@ Shader "PSX/Lit"
                         {
                             n4M = _PSXN4MeanRB.rgb;
                             if (_PSXN4MeanRB.w < 0.5) n4M = PSX_RB_LOD(_RoadBaseTex, hdUV, 14.0).rgb;
-                            if (asphOn > 0.5) n4M *= asph.meanK;   // (asphalt-1221)
+                            if (asphOn > 0.5) n4M *= asph.meanK / max(_Color.rgb, 1e-3);   // (asphalt-1221)
                             if (rbGutter > 0.0)
                             {
                                 float3 n4G = _PSXN4MeanG.rgb;
