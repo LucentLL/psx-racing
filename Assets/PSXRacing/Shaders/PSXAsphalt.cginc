@@ -24,22 +24,17 @@ float4 _PSXAsph;       // GLOBAL: x 1 = on (and both sheets bound), y tone gain 
 float4 _RoadLane;      // x the left shoulder (m), y a lane's width (m), z lanes, w kind: 0 not asphalt, 1 new, 2 old, 3 sun-bleached
 float4 _RoadLane2;     // x the road's width (m), y metres a v unit, z the centre turn lane's number (-1 none), w a seed
 
+// how far the night's road has come: its lamps, beams and dark were tuned on the old, darker mean. Dusk (0.75: stars out, lamps
+// lit) is half way there, dawn and sunset (0.5 and less) are day
+inline float PSXAsphNightK() { return smoothstep(0.5, 1.0, _PSXNight); }
+
 // the far land's roads and lots (CityFar: one mean colour, the old asphalt's) with the near ones; 1 while the switch is off
 inline float PSXAsphFarGain()
 {
-    return _PSXAsph.x > 0.5 ? lerp(2.5, 1.0, smoothstep(0.75, 1.0, _PSXNight)) : 1.0;
+    return _PSXAsph.x > 0.5 ? lerp(2.5, 1.0, PSXAsphNightK()) : 1.0;
 }
 
 #ifdef PSX_HD
-// A PALE ROAD IS NOT A PALE WET ROAD: what the surface keeps under water, on top of the shader's own WET_DARKEN. Stone and
-// binder are dark once soaked, however thin the film, and darker again under a pool, or its rim cannot be seen. Goes out
-// where the day's tone does (PSXAsphaltAt: the night keeps the old mean, and the old mean's wet road).
-inline float PSXAsphWet(float w)
-{
-    float day = 1.0 - smoothstep(0.75, 1.0, _PSXNight);
-    float soak = saturate(w / ASPH_FILM_W), pool = saturate((w - ASPH_FILM_W) / (1.0 - ASPH_FILM_W));
-    return lerp(1.0, (1.0 - ASPH_WET * soak) * (1.0 - ASPH_POOL * pool), day);
-}
 #ifdef UNITY_SEPARATE_TEXTURE_SAMPLER
 Texture2D _PSXAsphCracks, _PSXAsphNoise;     // read through the HD set's own sampler (THE SAMPLER BUDGET)
 #else
@@ -63,6 +58,16 @@ sampler2D _PSXAsphCracks, _PSXAsphNoise;
 #define ASPH_WET         0.45     // the pale road loses this much more once it is soaked (PSXAsphWet)
 #define ASPH_POOL        0.30     // and this much more again under standing water
 #define ASPH_FILM_W      0.76     // the wetness of a road that is soaked but carries no pool (PSXRain2.cginc: R2_FILM)
+
+// A PALE ROAD IS NOT A PALE WET ROAD: what the surface keeps under water, on top of the shader's own WET_DARKEN. Stone and
+// binder are dark once soaked, however thin the film, and darker again under a pool, or its rim cannot be seen. Goes out
+// where the day's tone does (PSXAsphaltAt: the night keeps the old mean, and the old mean's wet road).
+inline float PSXAsphWet(float w)
+{
+    float day = 1.0 - PSXAsphNightK();
+    float soak = saturate(w / ASPH_FILM_W), pool = saturate((w - ASPH_FILM_W) / (1.0 - ASPH_FILM_W));
+    return lerp(1.0, (1.0 - ASPH_WET * soak) * (1.0 - ASPH_POOL * pool), day);
+}
 
 struct PSXAsph
 {
@@ -157,7 +162,7 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
     float traf = inL * lerp(1.0, 0.35, turn);
     float x = (f - 0.5) * lw + (n.r - 0.5) * 0.7;
     float ax = abs(x) - 0.80;
-    float path = exp(-ax * ax * 8.0) * traf * (0.60 + 0.8 * k.r);
+    float path = exp(-ax * ax * 8.0) * traf * (0.72 + 0.56 * k.r);
     float oil = exp(-x * x * 5.6) * traf * (0.66 + 0.68 * k.g);
     tone *= 1.0 + path * (isNew ? 0.17 : 0.15);
     tone *= 1.0 - oil * (isNew ? 0.15 : 0.18);
@@ -263,7 +268,7 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
     float3 a = toneC * tone * lerp(float3(1.0, 1.0, 1.0), float3(1.05, 0.99, 0.90), saturate(brown));
     // the night: the old mean, whatever the day's
     float mean0 = isNew ? ASPH_MEAN_NEW : ASPH_MEAN_OLD;
-    float nightK = smoothstep(0.75, 1.0, _PSXNight);
+    float nightK = PSXAsphNightK();
     float keep = lerp(1.0, mean0 / max(dot(toneC, float3(0.2126, 0.7152, 0.0722)), 1e-3), nightK);
     a *= keep;
     s.meanK = dot(toneC, float3(0.2126, 0.7152, 0.0722)) * keep / mean0;
