@@ -21,13 +21,14 @@ namespace PSXRacing.EditorTools
     /// (the mixer standing still) and the levels. The run is muted (MasterOut, MusicTap).
     /// tools/music/read_capture.py makes the WAV, the picture and the numbers of it.
     ///
-    /// -executeMethod PSXRacing.EditorTools.MusicPlayCheck.Run -psx-mute ; PSX_MC_VENUE = the race's venue,
-    /// PSX_MC_OUT = the folder for the recording, PSX_MUSIC_DIR = a folder of tracks to try.
+    /// -executeMethod PSXRacing.EditorTools.MusicPlayCheck.Run -psx-mute ; PSX_MC_VENUE = the race's venue (several with ; between: one race after the other),
+    /// PSX_MC_OUT = the folder for the recording, PSX_MC_FOLDER = a folder of tracks to try after the races.
     /// </summary>
     public static class MusicPlayCheck
     {
         internal static string Out;
         internal static int venue;
+        internal static readonly List<int> venues = new List<int>();
         internal static readonly StringBuilder log = new StringBuilder();
         internal static int failures;
 
@@ -42,7 +43,12 @@ namespace PSXRacing.EditorTools
             string id = Environment.GetEnvironmentVariable("PSX_MC_VENUE");
             if (string.IsNullOrEmpty(id)) id = "LangstonBridge";
             TitleScreen.Skip = true;
-            if (!TrackCatalog.TryIndexOf(id, out venue)) { Check(false, "the venue " + id + " exists"); EditorApplication.Exit(1); return; }
+            venues.Clear();
+            foreach (var one in id.Split(';'))
+            {
+                if (!TrackCatalog.TryIndexOf(one, out int v) || TrackCatalog.SceneIndex(v) < 0) { Check(false, "the venue " + one + " is here"); EditorApplication.Exit(1); return; }
+                venues.Add(v);
+            }
             LifeSimManager.UseScratchSave("musiccheck");
             LifeSimManager.StartNewGame("MUSIC", 25, LifeRules.DefaultJobIndex);
             LifeRules.SeedFallbackCar(LifeSimManager.State);
@@ -62,6 +68,7 @@ namespace PSXRacing.EditorTools
             if (st != PlayModeStateChange.EnteredPlayMode) return;
             EditorApplication.playModeStateChanged -= OnState;
             // (the player made itself with the scene; its sources come with the first track, a few frames from now)
+            MusicTap.Seconds = 900;
             MusicTap.Begin();
             var go = new GameObject("MusicCheckRunner");
             Object.DontDestroyOnLoad(go);
@@ -122,11 +129,111 @@ namespace PSXRacing.EditorTools
         {
             MusicPlayCheck.Check(MasterOut.Muted && AudioListener.volume == 0f, "the run is silent (muted " + MasterOut.Muted + ", listener " + AudioListener.volume + ")");
             yield return Until(() => MusicPlayer.Playing != null, 60f, "a track plays in the menu");
-            MusicPlayCheck.Say("the card: " + (MusicCard.Up(out var r) ? r.ToString() : "not up (yet)"));
-            yield return Secs(6f);
+            yield return Secs(2.5f);
+            Card("menu");
+            yield return Secs(4f);
             MusicPlayCheck.Check(MusicPlayer.Moment == MusicMoment.Menu, "the life menu is the menu");
             Level("menu", 0f);
 
+            foreach (var v in MusicPlayCheck.venues)
+            {
+                MusicPlayCheck.venue = v;
+                yield return Race();
+            }
+
+            MusicPlayCheck.Say("moments in order: " + string.Join(" > ", order));
+            MusicPlayCheck.Check(MusicPlayer.LockChecks > 20 && MusicPlayer.WorstDrift == 0 && MusicPlayer.Relocks == 0,
+                $"the layers were together at every look ({MusicPlayer.LockChecks} looks, worst {MusicPlayer.WorstDrift} samples, put together again {MusicPlayer.Relocks} times)");
+            Save("");
+            string dir = Environment.GetEnvironmentVariable("PSX_MC_FOLDER");
+            if (!string.IsNullOrEmpty(dir)) yield return Folder(dir);
+            MusicTap.End();
+            MusicCard.ForTools = null;
+            RaceFlow.ForTools = null;
+            MusicPlayCheck.Say(MusicPlayCheck.failures == 0 ? "MUSIC CHECK OK" : "MUSIC CHECK FAILED (" + MusicPlayCheck.failures + ")");
+            EditorApplication.Exit(MusicPlayCheck.failures == 0 ? 0 : 1);
+        }
+
+        /// <summary>The recording so far, into Out/<paramref name="sub"/>.</summary>
+        void Save(string sub)
+        {
+            string to = Path.Combine(MusicPlayCheck.Out, sub);
+            Directory.CreateDirectory(to);
+            foreach (var f in Directory.GetFiles(to, "tap*")) File.Delete(f);
+            File.WriteAllText(to + "/volumes.csv", csv.ToString());
+            int n = 0;
+            foreach (var tap in MusicTap.All)
+            {
+                if (tap == null || tap.blocks == 0) continue;
+                tap.Worst(out double hole, out double late);
+                MusicPlayCheck.Say($"{tap.name}: {tap.blocks} buffers, longest step of the mixer's clock {hole * 1000:0.0} ms, longest wait between two buffers {late * 1000:0} ms");
+                tap.Save(to + "/tap" + n++ + ".f32");
+            }
+        }
+
+        /// <summary>A folder of tracks as beside the exe, in the menu: loading WAV files, skipping, a loop inside the
+        /// file over its turns, and all of it again with every game sound stopped (the pause menu's way).</summary>
+        IEnumerator Folder(string dir)
+        {
+            MusicTap.End();
+            Destroy(MusicPlayer.Instance.gameObject);
+            yield return null;
+            foreach (var t in MusicTap.All) if (t != null) Destroy(t);
+            yield return null;
+            Environment.SetEnvironmentVariable("PSX_MUSIC_DIR", dir);
+            csv.Length = csv.ToString().IndexOf('\n') + 1;
+            MusicTap.Seconds = 200;       // several decks this time
+            MusicTap.Begin();
+            var go = new GameObject("~Music");
+            DontDestroyOnLoad(go);
+            go.AddComponent<MusicPlayer>();
+            MusicPlayCheck.Say("--- the folder " + dir + ": " + MusicLibrary.All.Count + " tracks");
+            float worst = 0f, e = Time.realtimeSinceStartup + 30f;
+            yield return null;
+            while (MusicPlayer.Playing == null && Time.realtimeSinceStartup < e) { yield return null; worst = Mathf.Max(worst, Time.unscaledDeltaTime); }
+            MusicPlayCheck.Check(MusicPlayer.Playing != null, $"a track of the folder plays (longest frame while it loaded {worst * 1000f:0} ms)");
+            yield return Secs(4f);
+            for (int i = 0; i < 2; i++)
+            {
+                var was = MusicPlayer.Playing;
+                MusicPlayer.Skip();
+                yield return Until(() => MusicPlayer.Playing != was, 20f, $"{T:0.00} s  NEXT TRACK brings another");
+                yield return Secs(4f);
+                MusicPlayCheck.Say($"{T,7:0.00} s  {MusicPlayer.Describe()}");
+            }
+            if (MusicPlayer.Playing.loopEnd <= 0.0) { var was = MusicPlayer.Playing; MusicPlayer.Skip(); yield return Until(() => MusicPlayer.Playing != was, 20f, "the one with a loop inside"); }
+            MusicPlayCheck.Say($"{T,7:0.00} s  its loop turns  {MusicPlayer.Describe()}");
+            yield return Secs(26f);
+            AudioListener.pause = true;
+            MusicPlayCheck.Say($"{T,7:0.00} s  the listener stops  {MusicPlayer.Describe()}");
+            yield return Secs(13f);
+            AudioListener.pause = false;
+            MusicPlayCheck.Say($"{T,7:0.00} s  and goes on  {MusicPlayer.Describe()}");
+            yield return Secs(13f);
+            AudioListener.pause = true;
+            yield return Secs(2f);
+            {
+                var was = MusicPlayer.Playing;
+                MusicPlayer.Skip();
+                MusicPlayCheck.Say($"{T,7:0.00} s  NEXT TRACK while stopped");
+                yield return Until(() => MusicPlayer.Playing != was, 20f, "NEXT TRACK while the game's sounds are stopped brings another");
+                yield return Secs(4f);
+                MusicPlayCheck.Say($"{T,7:0.00} s  {MusicPlayer.Describe()}");
+            }
+            AudioListener.pause = false;
+            yield return Secs(3f);
+            MusicPrefs.On = false; yield return Secs(1.5f);
+            MusicPlayCheck.Check(MusicPlayer.Playing == null, "SOUNDTRACK OFF: nothing is held or played");
+            MusicPrefs.On = true;
+            yield return Until(() => MusicPlayer.Playing != null, 20f, "SOUNDTRACK ON again");
+            yield return Secs(2f);
+            MusicPlayCheck.Check(MusicPlayer.WorstDrift == 0 && MusicPlayer.Relocks == 0, $"together at every look ({MusicPlayer.LockChecks} looks, worst {MusicPlayer.WorstDrift}, {MusicPlayer.Relocks} times put together again)");
+            Save("folder");
+            Environment.SetEnvironmentVariable("PSX_MUSIC_DIR", null);
+        }
+
+        IEnumerator Race()
+        {
             MusicPlayCheck.PrimeRace();
             MusicPlayCheck.Say($"{T,7:0.00} s  the race's scene is asked for");
             SceneManager.LoadScene(TrackCatalog.SceneIndex(MusicPlayCheck.venue));
@@ -135,7 +242,10 @@ namespace PSXRacing.EditorTools
             Level("at the end of the loading screen", 0f);
             yield return Until(() => MusicPlayer.Moment == MusicMoment.Countdown, 60f, "the countdown runs");
             yield return Until(() => MusicPlayer.Moment == MusicMoment.Race, 60f, "GO");
-            yield return Secs(5f);
+            MusicCard.Show(MusicPlayer.Playing);
+            yield return Secs(2f);
+            Card("race");
+            yield return Secs(3f);
             Level("race", 1f);
             yield return Secs(8f);
             var pm = FindAnyObjectByType<PauseMenu>();
@@ -155,32 +265,59 @@ namespace PSXRacing.EditorTools
                 break;
             }
             yield return Until(() => MusicPlayer.Moment == MusicMoment.Results, 10f, "the flag");
-            yield return Secs(9f);
+            yield return Secs(2f);
+            MusicCard.Show(MusicPlayer.Playing);
+            yield return Secs(2f);
+            Card("results");
+            yield return Secs(5f);
             Level("results", 0f);
+            Shot("results");
             RaceHandoff.ClearAll();
             MusicPlayCheck.Say($"{T,7:0.00} s  back to the menu");
             SceneManager.LoadScene(0);
             yield return Until(() => MusicPlayer.Moment == MusicMoment.Menu, 120f, "the menu again");
             yield return Secs(5f);
             Level("menu again", 0f);
+        }
 
-            MusicPlayCheck.Say("moments in order: " + string.Join(" > ", order));
-            MusicPlayCheck.Check(MusicPlayer.LockChecks > 20 && MusicPlayer.WorstDrift == 0 && MusicPlayer.Relocks == 0,
-                $"the layers were together at every look ({MusicPlayer.LockChecks} looks, worst {MusicPlayer.WorstDrift} samples, put together again {MusicPlayer.Relocks} times)");
-            File.WriteAllText(MusicPlayCheck.Out + "/volumes.csv", csv.ToString());
-            int n = 0;
-            foreach (var tap in MusicTap.All)
+        /// <summary>The now-playing card: where it stands, and that it stands on nothing.</summary>
+        void Card(string where)
+        {
+            bool up = MusicCard.Up(out var r);
+            MusicPlayCheck.Say($"the card, {where}: " + (up ? $"{r.x:0},{r.y:0} {r.width:0}x{r.height:0} of {Screen.width}x{Screen.height}" : "stayed away (no free place)"));
+            Shot(where);
+        }
+
+        void Shot(string name)
+        {
+            var cam = Camera.main;
+            if (cam == null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            int w = 1920, h = Mathf.Clamp(Mathf.RoundToInt(1920f * Screen.height / Mathf.Max(1, Screen.width)), 540, 1920);
+            var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
+            var moved = new List<(Canvas c, Camera wc, float pd)>();
+            foreach (var c in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude))
             {
-                if (tap == null || tap.blocks == 0) continue;
-                tap.Worst(out double hole, out double late);
-                MusicPlayCheck.Say($"{tap.name}: {tap.blocks} buffers, longest step of the mixer's clock {hole * 1000:0.0} ms, longest wait between two buffers {late * 1000:0} ms");
-                tap.Save(MusicPlayCheck.Out + "/tap" + n++ + ".f32");
+                if (c == null || !c.isRootCanvas || !c.enabled || c.renderMode != RenderMode.ScreenSpaceOverlay) continue;
+                moved.Add((c, c.worldCamera, c.planeDistance));
+                c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = cam.nearClipPlane + 0.05f;
             }
-            MusicTap.End();
-            MusicCard.ForTools = null;
-            RaceFlow.ForTools = null;
-            MusicPlayCheck.Say(MusicPlayCheck.failures == 0 ? "MUSIC CHECK OK" : "MUSIC CHECK FAILED (" + MusicPlayCheck.failures + ")");
-            EditorApplication.Exit(MusicPlayCheck.failures == 0 ? 0 : 1);
+            Canvas.ForceUpdateCanvases();
+            var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest();
+            if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, req))
+            {
+                req.destination = rt;
+                UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, req);
+                var prev = RenderTexture.active;
+                RenderTexture.active = rt;
+                var tex = new Texture2D(w, h, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, w, h), 0, 0);
+                RenderTexture.active = prev;
+                File.WriteAllBytes(MusicPlayCheck.Out + "/" + SceneManager.GetActiveScene().name + "_" + name + ".jpg", tex.EncodeToJPG(90));
+                Destroy(tex);
+            }
+            foreach (var m in moved) if (m.c != null) { m.c.renderMode = RenderMode.ScreenSpaceOverlay; m.c.worldCamera = m.wc; m.c.planeDistance = m.pd; }
+            rt.Release();
+            Destroy(rt);
         }
     }
 }

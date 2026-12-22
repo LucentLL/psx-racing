@@ -18,7 +18,9 @@ namespace PSXRacing.EditorTools
     {
         public static readonly List<MusicTap> All = new List<MusicTap>();
         const float Quiet = 0.0001f;
-        const int Seconds = 420, Rate = 48000, Blocks = Seconds * Rate / 1024 + 16;
+        /// <summary>How much a source made from now on can hold.</summary>
+        public static int Seconds = 900;
+        const int Rate = 48000, Blocks = 900 * Rate / 1024 + 16;
         static double t0;
         static long shift, latest;                              // samples the clock stood still
         public float[] line;                                    // stereo; whole numbers would lose a layer at the player's floor
