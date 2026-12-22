@@ -1264,7 +1264,7 @@ Shader "PSX/Lit"
                     // (12-17, the built PC129 in rain at noon: the woods read pale mint under a dark sky) a grey sky with the sun high
                     // gives half the share a dusk sky does: picked by picture, PSX_FOL_LIGHT x = 4 / 7 / 11 / 17 in the game, between 7 and 11
                     float folSky = _PSXFolLight.x * lerp(lerp(0.30, 0.14, smoothstep(0.30, 0.60, L.y)), 1.0, folSunny) * (crown.w > 0.0 ? lerp(0.30, 1.0, smoothstep(2.0, 11.0, crown.w)) : 1.0) * lerp(1.0, _PSXFol.w, isCard);
-                    if (_PSXFol.x < 0.5) folSky = lerp(1.0, folSky, saturate(_PSXLeafFill));
+                    folSky = lerp(1.0, folSky, saturate(_PSXFol.x + _PSXLeafFill));   // (no branch here: the D3D compiler overflows its stack on one)
                     ambL *= folSky; bounce *= folSky; sunL *= _PSXFolLight.y * lerp(1.0, _PSXFol.w, isCard);
                     // (round 2) what lights the inside of a sunlit crown came through and off its leaves: warm, not the
                     // sky's blue, which made olive mud of gold
