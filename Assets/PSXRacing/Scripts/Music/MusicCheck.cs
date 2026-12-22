@@ -25,6 +25,7 @@ namespace PSXRacing
             public int clipped;         // samples in runs of three and more at full scale
             public double lufs = double.NaN;
             public double silentHead, silentTail;   // seconds
+            public double fadeHead, fadeTail;       // dB the first and the last 0.3 s lie under the file's middle level
             public double seam;         // the loop's jump against the file's own steps
             public string error;
         }
@@ -131,6 +132,8 @@ namespace PSXRacing
                 bool stem = f.layer == MusicLayer.Dnb;   // drums alone may well start or end on a rest
                 if (!stem && f.silentHead > 0.01) r.warnings.Add(f.name + " starts with " + N(f.silentHead * 1000.0, "0") + " ms of silence: a hole every time it repeats" + (f.silentHead < 0.08 ? " (typical of a file that was once an MP3)." : "."));
                 if (!stem && f.silentTail > 0.01) r.warnings.Add(f.name + " ends with " + N(f.silentTail * 1000.0, "0") + " ms of silence: a hole every time it repeats. The tails of the end should run over into the start.");
+                if (!stem && f.fadeHead > 15.0 && f.silentHead <= 0.01) r.warnings.Add(f.name + " seems to fade in at its start: it sinks away every time it repeats. No fades, the end runs straight into the start.");
+                if (!stem && f.fadeTail > 15.0 && f.silentTail < 0.05) r.warnings.Add(f.name + " seems to fade out at its end: it sinks away every time it repeats. No fades, the end runs straight into the start.");
                 if (f.seam > 12.0) r.warnings.Add(f.name + ": the end does not run into the start (a step " + N(f.seam, "0") + " times the sound's own): a click may be heard where it repeats.");
             }
             if (any && same) r.good.Add("same length to the sample, same rate");
@@ -209,6 +212,15 @@ namespace PSXRacing
             f.seam = rms > 1e-7 && jump > 0.004 ? jump / rms : 0.0;
             for (int i = 3; i < hops.Count; i++) gate.Add((hops[i] + hops[i - 1] + hops[i - 2] + hops[i - 3]) / (4.0 * hop));
             f.lufs = Gated(gate);
+            if (hops.Count > 40)
+            {
+                var mid = new List<double>(hops);
+                mid.Sort();
+                double m = mid[mid.Count / 2] + 1e-12;
+                int z = hops.Count - 1;
+                f.fadeHead = 10.0 * Math.Log10(m / ((hops[0] + hops[1] + hops[2]) / 3.0 + 1e-12));
+                f.fadeTail = 10.0 * Math.Log10(m / ((hops[z] + hops[z - 1] + hops[z - 2]) / 3.0 + 1e-12));
+            }
         }
 
         static double Lufs(double z) => z <= 0.0 ? double.NegativeInfinity : -0.691 + 10.0 * Math.Log10(z);
@@ -310,6 +322,13 @@ namespace PSXRacing
             else if (Math.Abs(best) <= 2) r.good.Add("the ambient part of FULL lies on AMBIENT (" + best + " samples off: not heard)");
             else r.warnings.Add("the ambient part of FULL comes " + Math.Abs(best) + " samples (" + N(Math.Abs(best) * 1000.0 / a.rate) + " ms) " + (best > 0 ? "after" : "before") +
                                 " AMBIENT: the ambience jumps when the drums come in. Export both from the same start.");
+            if (Math.Abs(best) <= 2)
+            {
+                double g = 20.0 * Math.Log10(Math.Max(1e-3, Inside(a, f, n)));
+                if (Math.Abs(g) > 1.5)
+                    r.warnings.Add("the ambient part inside FULL is about " + N(Math.Abs(g)) + " dB " + (g < 0 ? "quieter" : "louder") + " than AMBIENT: the ambience " + (g < 0 ? "sinks" : "swells") +
+                                   " when the drums come in. Same level in both files, or send the DNB file.");
+            }
             if (wavs.TryGetValue(MusicLayer.Dnb, out var d) && d.rate == a.rate && best == 0)
             {
                 var db = new float[Len * 2];
@@ -325,6 +344,43 @@ namespace PSXRacing
                 if (dbs < -20.0) r.good.Add("AMBIENT + DNB is FULL (what is left over is " + N(dbs, "0") + " dB)");
                 else r.warnings.Add("AMBIENT + DNB does not add up to FULL (what is left over is " + N(dbs, "0") + " dB): the game plays AMBIENT + DNB; put  use = full  in " + t.id + ".txt to hear FULL as it was mastered.");
             }
+        }
+
+        /// <summary>How loud AMBIENT is inside FULL (1 = as in its own file): one compared with the other, frequency by
+        /// frequency, and the frequencies the drums fill count for little.</summary>
+        static double Inside(MusicWav a, MusicWav f, int n)
+        {
+            const int Log = 14, Len = 1 << Log, Reach = 12;
+            var ab = new float[Len * 2]; var fb = new float[Len * 2];
+            var re = new double[Len]; var im = new double[Len];
+            double num = 0.0, den = 0.0;
+            for (int w = 0; w < 48; w++)
+            {
+                int at = (int)((n - Len) * (long)w / 47);
+                a.Read(at, ab, Len); f.Read(at, fb, Len);
+                for (int i = 0; i < Len; i++)
+                {
+                    double h = 0.5 - 0.5 * Math.Cos(2.0 * Math.PI * i / Len);
+                    re[i] = h * (ab[i * 2] + ab[i * 2 + 1]); im[i] = h * (fb[i * 2] + fb[i * 2 + 1]);
+                }
+                Fft(re, im, Log, false);
+                int top = Len / 2 - Reach - 1, from = 100 * Len / a.rate + Reach + 1;
+                var cross = new double[Len / 2]; var aa = new double[Len / 2]; var bb = new double[Len / 2];
+                for (int i = 1; i < Len / 2; i++)
+                {
+                    int j = Len - i;
+                    double ar = 0.5 * (re[i] + re[j]), ai = 0.5 * (im[i] - im[j]);
+                    double br = 0.5 * (im[i] + im[j]), bi = 0.5 * (re[j] - re[i]);
+                    cross[i] = ar * br + ai * bi; aa[i] = ar * ar + ai * ai; bb[i] = br * br + bi * bi;
+                }
+                for (int i = from; i < top; i++)
+                {
+                    double near = 1e-9;
+                    for (int j = i - Reach; j <= i + Reach; j++) near += bb[j];
+                    num += cross[i] / near; den += aa[i] / near;
+                }
+            }
+            return den > 0.0 ? num / den : 1.0;
         }
 
         /// <summary>In place, radix 2.</summary>

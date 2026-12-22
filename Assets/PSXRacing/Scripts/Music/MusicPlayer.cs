@@ -43,8 +43,8 @@ namespace PSXRacing
             public AudioSource amb, top;
             public AudioLowPassFilter ambLow, topLow;
             public bool busy;
-            public double at;       // the dsp time its first sample sounds at
-            public int from;        // that sample
+            public int from;        // the sample it starts at
+            public double heard;    // realtime it is heard from
         }
 
         /// <summary>A track that plays: its deck, and the one that takes over where the loop turns (only for a
@@ -54,7 +54,6 @@ namespace PSXRacing
             public MusicLibrary.Pair pair;
             public MusicTrack track;
             public Deck cur, next;
-            public double turnAt;       // dsp time next takes over; 0 = none planned
             public int rate, loopFrom, loopTo;
             public bool native;         // both files loop by themselves
             public float gain, goal, perSecond;
@@ -199,8 +198,8 @@ namespace PSXRacing
         void Put(Deck d, float k, float w, bool stem)
         {
             if (d == null) return;
-            d.amb.volume = Mathf.Max(Floor, stem ? k : k * (1f - w));
-            d.top.volume = Mathf.Max(Floor, k * w);
+            d.amb.volume = Mathf.Max(Floor, stem ? k : k * (1f - w)) * TestScale;
+            d.top.volume = Mathf.Max(Floor, k * w) * TestScale;
             bool on = muffle > 0.001f;
             // log sweep, 22 kHz (nothing is taken away) down to 900 Hz
             if (on) d.ambLow.cutoffFrequency = d.topLow.cutoffFrequency = 22000f * Mathf.Pow(900f / 22000f, muffle);
@@ -342,7 +341,10 @@ namespace PSXRacing
             int s0 = Mathf.Clamp((int)(fromSeconds * p.rate), 0, Mathf.Max(0, p.loopTo - p.rate));
             p.cur = StartDeck(p, at, s0);
             if (!p.native) PlanTurn(p, at + (p.loopTo - s0) / (double)p.rate, p.loopFrom);
-            if (now != null) { old = now; old.goal = 0f; old.perSecond = p.perSecond; }
+            if (now != null)
+            {
+                old = now; old.goal = 0f; old.perSecond = p.perSecond;
+            }
             now = p;
             startAt = RT + (at - AudioSettings.dspTime);
             coming = null; comingForSkip = false; resume = null; skipAsked = false;
@@ -387,7 +389,8 @@ namespace PSXRacing
             // at nothing). MASTER is put into the volume here instead. IN A TEST RUN the sources obey the listener,
             // which is held at zero: nothing of the music can be heard.
             s.ignoreListenerPause = true;
-            s.ignoreListenerVolume = !MasterOut.Muted;
+            // (unless they are being recorded: MusicTap turns them down itself and lets nothing through)
+            s.ignoreListenerVolume = !MasterOut.Muted || Made != null && TestScale < 0.001f;
             // not through the listener's filters: no tunnel echo, no tape, no engine tone shaping on the music
             s.bypassListenerEffects = true;
             s.bypassReverbZones = true;
@@ -400,7 +403,7 @@ namespace PSXRacing
         Deck StartDeck(Play p, double at, int sample)
         {
             var d = FreeDeck();
-            d.busy = true; d.at = at; d.from = sample;
+            d.busy = true; d.from = sample; d.heard = RT + (at - AudioSettings.dspTime);
             d.amb.clip = p.pair.amb; d.top.clip = p.pair.top;
             d.amb.loop = d.top.loop = p.native;
             Put(d, 0f, 0f, p.pair.stem);
@@ -422,17 +425,21 @@ namespace PSXRacing
         /// together again.</summary>
         void PlanTurn(Play p, double at, int sample)
         {
-            p.turnAt = at;
             p.next = StartDeck(p, at, sample);
             p.cur.amb.SetScheduledEndTime(at); p.cur.top.SetScheduledEndTime(at);
         }
 
         void StepTurn(Play p)
         {
-            if (p == null || p.next == null || AudioSettings.dspTime < p.turnAt + 0.05) return;
+            // (not by the clock: it stands still while the listener is paused, and the music does not)
+            if (p == null || p.next == null || p.next.amb.timeSamples <= p.next.from) return;
             Free(p.cur);
-            p.cur = p.next; p.next = null; p.turnAt = 0.0;
-            if (!p.native) PlanTurn(p, p.cur.at + (p.loopTo - p.cur.from) / (double)p.rate, p.loopFrom);
+            p.cur = p.next; p.next = null;
+            if (p.native) return;
+            // the next one right away, a whole loop ahead: a scene load may hold this up for many seconds
+            double at; int pos;
+            do { at = AudioSettings.dspTime; pos = p.cur.amb.timeSamples; } while (at != AudioSettings.dspTime);
+            PlanTurn(p, at + (p.loopTo - pos) / (double)p.rate, p.loopFrom);
         }
 
         /// <summary>Where the track is, seconds into its file.</summary>
@@ -447,7 +454,7 @@ namespace PSXRacing
 
         void CheckLock()
         {
-            if (now == null || RT < lockAt || AudioSettings.dspTime < now.cur.at + 0.3) return;
+            if (now == null || RT < lockAt || RT < now.cur.heard + 0.3) return;
             lockAt = RT + 0.5;
             var d = now.cur;
             if (!d.amb.isPlaying || !d.top.isPlaying)
@@ -517,6 +524,7 @@ namespace PSXRacing
 
         /// <summary>A source was made (the recording hangs itself on it). Null in the game.</summary>
         public static System.Action<AudioSource> Made;
+        public static float TestScale = 1f;
 
         public static string Describe()
         {
@@ -524,7 +532,7 @@ namespace PSXRacing
             if (m == null) return "no music";
             if (m.now == null) return m.moment + ": nothing plays";
             var d = m.now.cur;
-            return $"{m.moment}: {m.now.track.id} at {Position(m.now):0.00} s, drums {Curve(m.mix):0.00}, amb {d.amb.volume:0.000}, top {d.top.volume:0.000}, gain {m.now.gain:0.00}" +
+            return $"{m.moment}: {m.now.track.id} at {Position(m.now):0.00} s, drums {Curve(m.mix):0.00}, amb {d.amb.volume / TestScale:0.000}, top {d.top.volume / TestScale:0.000}, gain {m.now.gain:0.00}" +
                    (m.old != null ? ", old " + m.old.track.id + " " + m.old.gain.ToString("0.00") : "");
         }
 
@@ -535,7 +543,7 @@ namespace PSXRacing
             var m = Instance;
             if (m == null || m.now == null) return false;
             var d = m.now.cur;
-            amb = d.amb.volume; top = d.top.volume; ambAt = d.amb.timeSamples; topAt = d.top.timeSamples;
+            amb = d.amb.volume / TestScale; top = d.top.volume / TestScale; ambAt = d.amb.timeSamples; topAt = d.top.timeSamples;
             return true;
         }
     }

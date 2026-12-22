@@ -2,8 +2,8 @@
 
     python tools/music/read_capture.py <capture folder> <folder with PLACEHOLDER_AMBIENT/_DNB/_FULL.wav>
 
-The recording is what the mixer took from each source BEFORE its volume, placed by the sound card's clock, plus the
-volumes the game set, frame by frame. So the WAV written here = recording x volume, the sum of the layers.
+The recording is what the mixer took from each source AFTER its volume, placed by the sound card's clock
+(Editor/MusicTap.cs): the WAV written here is the sum of the two, as it would have been heard.
 Checked against the master files: where each layer is in its file, sample for sample, ten times a second.
 """
 import csv, glob, os, struct, sys
@@ -27,10 +27,10 @@ def place(x, ref, guess, reach):
     r = ref[idx]
     size = 1 << int(np.ceil(np.log2(len(r) + len(x))))
     c = np.fft.irfft(np.fft.rfft(r, size) * np.conj(np.fft.rfft(x, size)), size)[: 2 * reach + 1]
+    cum = np.concatenate([[0.0], np.cumsum(r ** 2)])
+    c = c / np.sqrt((cum[len(x):len(x) + len(c)] - cum[:len(c)]) * (x ** 2).sum() + 1e-20)      # 1 = the same sound
     k = int(np.argmax(c))
-    seg = r[k:k + len(x)]
-    match = float((seg * x).sum() / np.sqrt((seg ** 2).sum() * (x ** 2).sum() + 1e-20))
-    return k - reach, match
+    return k - reach, float(c[k])
 
 
 def main():
@@ -42,8 +42,8 @@ def main():
     aa = np.array([int(r['ambAt']) for r in rows])
     moments = [r['moment'] for r in rows]
     dt = np.array([float(r['dtMs']) for r in rows])
-    taps = sorted(glob.glob(os.path.join(d, 'tap*.s16')))
-    x = [np.fromfile(p, np.int16).reshape(-1, 2) / 32767.0 for p in taps[:2]]
+    taps = sorted(glob.glob(os.path.join(d, 'tap*.f32')))
+    x = [np.fromfile(p, np.float32).reshape(-1, 2).astype(np.float64) for p in taps[:2]]
     blocks = [np.loadtxt(p + '.blocks.csv', delimiter=',') for p in taps[:2]]
     n = min(len(x[0]), len(x[1]))
     x = [a[:n] for a in x]
@@ -54,7 +54,7 @@ def main():
         say.append(s)
         print(s)
 
-    first = int(np.argmax(np.abs(x[0]).max(1) > 1e-4))
+    first = int(np.argmax(np.abs(x[0]).max(1) > 1e-6))
     out('recorded %.1f s from the first sound; %d frames, longest frame %.0f ms at %.1f s (%s)' % (
         (n - first) / SR, len(rows), dt.max(), t[dt.argmax()], moments[dt.argmax()]))
     for k in range(2):
@@ -80,7 +80,7 @@ def main():
     for i in range(first + 4800, n - w, SR // 10):
         for k in range(2):
             seg = x[k][i:i + w].mean(1)
-            if (seg ** 2).mean() < 1e-7:
+            if (seg ** 2).mean() < 1e-16:
                 offs[k].append((i, None, 0))
                 continue
             o, m = place(seg, ref[k], (guess + i) % N, 2400)
@@ -101,13 +101,13 @@ def main():
     longest = int((edges[1::2] - edges[::2]).max()) if len(edges) else 0
     out('longest run of silence inside the ambient layer: %d samples' % longest)
     # clicks: the biggest single-sample step against the master's own
-    s = np.abs(np.diff(x[0][first + 100:], axis=0)).max()
-    out('biggest step from one sample to the next, ambient: %.4f in the recording, %.4f in the master' % (s, np.abs(np.diff(wav24(os.path.join(masters, 'PLACEHOLDER_AMBIENT.wav')), axis=0)).max()))
+    s = np.abs(np.diff(x[0][first + 100:], axis=0)).max(1)
+    at = first + 100 + int(s.argmax())
+    out('biggest step from one sample to the next, ambient: %.4f in the recording (at %.2f s), %.4f x volume %.2f in the master' % (
+        s.max(), at / SR, np.abs(np.diff(wav24(os.path.join(masters, 'PLACEHOLDER_AMBIENT.wav')), axis=0)).max(), va.max()))
 
     # the mix as heard
-    s_t = np.arange(n) / SR
-    ga, gt = np.interp(s_t, t, va), np.interp(s_t, t, vt)
-    a, b = x[0] * ga[:, None], x[1] * gt[:, None]
+    a, b = x
     mix = a + b
     out('the music alone peaks at %.2f of full scale' % np.abs(mix).max())
     y = np.clip(np.round(mix * 32767), -32768, 32767).astype('<i2')

@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Text;
 using UnityEditor;
@@ -19,8 +18,8 @@ namespace PSXRacing.EditorTools
     /// the grid > countdown > race > a pause > the flag > the results > the menu again. Every buffer the mixer takes
     /// from the two layers is recorded with the sound card's clock and the wall clock, so the recording shows what
     /// a person would have heard: the layers' places against each other to the sample, any hole over a scene load
-    /// (the mixer standing still) and the volumes. The run is muted (MasterOut); the volumes are written beside the
-    /// sound and put in afterwards (tools/music/read_capture.py: the WAV, the picture, the numbers).
+    /// (the mixer standing still) and the levels. The run is muted (MasterOut, MusicTap).
+    /// tools/music/read_capture.py makes the WAV, the picture and the numbers of it.
     ///
     /// -executeMethod PSXRacing.EditorTools.MusicPlayCheck.Run -psx-mute ; PSX_MC_VENUE = the race's venue,
     /// PSX_MC_OUT = the folder for the recording, PSX_MUSIC_DIR = a folder of tracks to try.
@@ -53,8 +52,6 @@ namespace PSXRacing.EditorTools
             MusicCard.ForTools = true;
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
-            MusicPlayer.Made = MusicTap.Hang;
-            MusicTap.All.Clear();
             Say("music check, race at " + id + ", " + DateTime.Now.ToString("yyyy-MM-dd HH:mm"));
             EditorApplication.playModeStateChanged += OnState;
             EditorApplication.EnterPlaymode();
@@ -64,6 +61,8 @@ namespace PSXRacing.EditorTools
         {
             if (st != PlayModeStateChange.EnteredPlayMode) return;
             EditorApplication.playModeStateChanged -= OnState;
+            // (the player made itself with the scene; its sources come with the first track, a few frames from now)
+            MusicTap.Begin();
             var go = new GameObject("MusicCheckRunner");
             Object.DontDestroyOnLoad(go);
             go.AddComponent<MusicCheckRunner>();
@@ -85,60 +84,13 @@ namespace PSXRacing.EditorTools
         }
     }
 
-    /// <summary>What the mixer takes from one source, before its volume.</summary>
-    public sealed class MusicTap : MonoBehaviour
-    {
-        public static readonly List<MusicTap> All = new List<MusicTap>();
-        public static double T0;
-        const int Seconds = 600, Rate = 48000, Blocks = Seconds * Rate / 1024 + 16;
-        public short[] line;                                    // stereo, by the mixer's clock
-        public readonly double[] dsp = new double[Blocks];
-        public readonly long[] wall = new long[Blocks];
-        public int blocks, last;
-        volatile bool on = true;
-
-        public static void Hang(AudioSource s)
-        {
-            if (All.Count == 0) T0 = AudioSettings.dspTime;
-            var t = s.gameObject.AddComponent<MusicTap>();
-            t.line = new short[Seconds * Rate * 2];
-            All.Add(t);
-        }
-
-        void OnAudioFilterRead(float[] d, int ch)
-        {
-            if (!on || line == null || ch != 2) return;
-            double t = AudioSettings.dspTime;
-            int i = (int)Math.Round((t - T0) * Rate), n = d.Length / 2;
-            if (blocks < dsp.Length) { dsp[blocks] = t; wall[blocks] = Stopwatch.GetTimestamp(); }
-            blocks++;
-            if (i < 0 || (i + n) * 2 > line.Length) return;
-            for (int k = 0; k < n * 2; k++) line[i * 2 + k] = (short)Mathf.Clamp(d[k] * 32767f, -32768f, 32767f);
-            last = i + n;
-        }
-
-        public void Save(string path)
-        {
-            on = false;
-            using (var w = new BinaryWriter(File.Create(path)))
-            {
-                var b = new byte[last * 4];
-                Buffer.BlockCopy(line, 0, b, 0, b.Length);
-                w.Write(b);
-            }
-            using (var w = new StreamWriter(path + ".blocks.csv"))
-                for (int i = 0; i < Math.Min(blocks, dsp.Length); i++)
-                    w.Write(((dsp[i] - T0) * Rate).ToString("0") + "," + ((wall[i] - wall[0]) / (double)Stopwatch.Frequency).ToString("0.00000") + "\n");
-        }
-    }
-
     public sealed class MusicCheckRunner : MonoBehaviour
     {
         readonly StringBuilder csv = new StringBuilder("t,moment,ambVol,topVol,ambAt,topAt,drums,dtMs,scene\n");
         MusicMoment was = (MusicMoment)(-1);
         readonly List<string> order = new List<string>();
 
-        static double T => AudioSettings.dspTime - MusicTap.T0;
+        static double T => MusicTap.Now;
 
         void LateUpdate()
         {
@@ -220,16 +172,11 @@ namespace PSXRacing.EditorTools
             foreach (var tap in MusicTap.All)
             {
                 if (tap == null || tap.blocks == 0) continue;
-                double hole = 0, late = 0;
-                for (int i = 1; i < Math.Min(tap.blocks, tap.dsp.Length); i++)
-                {
-                    hole = Math.Max(hole, tap.dsp[i] - tap.dsp[i - 1]);
-                    late = Math.Max(late, (tap.wall[i] - tap.wall[i - 1]) / (double)Stopwatch.Frequency);
-                }
+                tap.Worst(out double hole, out double late);
                 MusicPlayCheck.Say($"{tap.name}: {tap.blocks} buffers, longest step of the mixer's clock {hole * 1000:0.0} ms, longest wait between two buffers {late * 1000:0} ms");
-                tap.Save(MusicPlayCheck.Out + "/tap" + n++ + ".s16");
+                tap.Save(MusicPlayCheck.Out + "/tap" + n++ + ".f32");
             }
-            MusicPlayer.Made = null;
+            MusicTap.End();
             MusicCard.ForTools = null;
             RaceFlow.ForTools = null;
             MusicPlayCheck.Say(MusicPlayCheck.failures == 0 ? "MUSIC CHECK OK" : "MUSIC CHECK FAILED (" + MusicPlayCheck.failures + ")");
