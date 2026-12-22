@@ -83,41 +83,55 @@ float VolCloudRange(float3 dir)
     return clamp(t, 300.0, VOL_MAX_T);
 }
 
-// ==== THE EDGE OF A FAR HEAP (eyes 12-21; VolumetricClouds.FineEdges, LAB "cloudedge"; _PSXVolFine.x 0 = as it was) ====
-// The map is 0.18 degrees a texel and the fetch below blurs three of them: on the owner's window a cumulus over the road
-// ahead has no feature under twelve pixels, and reads as a white soap blob with a soft rim (his PC128 slide 14; straight
-// ahead in most city frames). The map knows where the heap is; its cauliflower edge is cut HERE, per screen pixel, with the
-// erosion noise the march itself uses (64^3 Worley fbm, two fetches at two sizes so that no 2 degree tile shows): the soft
-// rim is a ramp of opacity, and the noise says where along that ramp the cloud ends. A second look a tenth of a degree
-// toward the light shades the billows. Far heaps only (from 2.5 to 6 km out: nearer, the map is fine enough), never an
-// overcast deck (no edge there); what the haze takes from a far cloud is taken out first and given back after. Not on a
+// ==== THE EDGE OF A HEAP (eyes 12-21; VolumetricClouds.FineEdges, LAB "cloudedge"; _PSXVolFine.x 0 = as it was) ====
+// The map is 0.18 degrees a texel and the fetch below blurs three of them: on the owner's window a cumulus has no feature
+// under twelve pixels, and reads as a white soap blob with a soft rim (his PC128 slide 14, PC132 slide 5). The map knows
+// where the heap is; its cauliflower edge is cut HERE, per screen pixel, with the erosion noise the march itself uses
+// (64^3 Worley fbm): the soft rim is a ramp of opacity, and the noise says where along that ramp the cloud ends. A second
+// look a tenth of a degree toward the light shades the billows. Never on an overcast deck (no edge there); what the haze
+// takes from a far cloud is taken out first and given back after.
+// THE BILLOWS RIDE WITH THE CLOUD: they are read on a sphere round the eye that is moved by the eye's own travel and the
+// wind (_PSXVolDrift), 1.5, 3, 6, 12 or 24 km out, the two nearest the cloud's own distance blended - so they slide past at
+// the cloud's pace, not the car's. Out to 6 km they are a real cumulus's lumps (58, 29 and 14 m), farther they keep their
+// size on the screen (0.55, 0.28 and 0.14 degrees). Two fetches a sphere, at two sizes, so that no tile shows. Not on a
 // phone: its shaders do not hold a line of this.
 #ifndef SHADER_API_MOBILE
 sampler3D _PSXVolFineTex;
 float4 _PSXVolFine;       // x 1 = on, y noise tiles a unit of direction (57 degrees), z the noise's low end, w its high end
+float4 _PSXVolDrift;      // xyz how far the eye and the wind have come through the cloud field (m)
 
-float VolBillow(float3 d)
+float VolBillow(float3 d, float r)
 {
-    float3 q = float3(d.x * 0.80 - d.z * 0.60, d.y * 0.96 + d.x * 0.28, d.x * 0.60 + d.z * 0.80);
-    float a = tex3Dlod(_PSXVolFineTex, float4(q * _PSXVolFine.y, 0.0)).r;
-    float b = tex3Dlod(_PSXVolFineTex, float4(q.zxy * (_PSXVolFine.y * 0.37) + 0.31, 0.0)).r;
-    return saturate((a * 0.6 + b * 0.4 - _PSXVolFine.z) / max(_PSXVolFine.w - _PSXVolFine.z, 0.05));
+    float3 p = (d * r + _PSXVolDrift.xyz) * (_PSXVolFine.y / max(r, 6000.0));
+    float3 q = float3(p.x * 0.80 - p.z * 0.60, p.y * 0.96 + p.x * 0.28, p.x * 0.60 + p.z * 0.80);
+    return tex3Dlod(_PSXVolFineTex, float4(q, 0.0)).r * 0.6 + tex3Dlod(_PSXVolFineTex, float4(q.zxy * 0.37 + 0.31, 0.0)).r * 0.4;
+}
+
+float VolBillows(float3 d, float r, float f)
+{
+    // (the mean of two noises is flatter than one: its contrast is given back)
+    float n = lerp(VolBillow(d, r), VolBillow(d, r * 2.0), f);
+    n = (n - 0.5) / sqrt(f * f + (1.0 - f) * (1.0 - f)) + 0.5;
+    return saturate((n - _PSXVolFine.z) / max(_PSXVolFine.w - _PSXVolFine.z, 0.05));
 }
 
 float4 VolFine(float3 dir, float4 m)
 {
     float range = VolCloudRange(dir);
-    float k = (1.0 - saturate(_PSXVolCov.z)) * smoothstep(2500.0, 6000.0, range);
+    float k = 1.0 - saturate(_PSXVolCov.z);
     float top = exp(-range / VOL_AERIAL);
     float a = saturate((1.0 - m.a) / max(top, 0.05));
     [branch] if (k <= 0.001 || a <= 0.004) return m;
+    float o = clamp(log2(range / 1500.0), 0.0, 3.999), oi = floor(o), of = smoothstep(0.0, 1.0, o - oi);
+    float r = 1500.0 * exp2(oi);
     float3 L = normalize(_PSXVolLightDir.xyz);
     float3 t = L - dir * dot(L, dir);
-    float n = VolBillow(dir);
-    float n2 = VolBillow(normalize(dir + t * (0.0022 / max(length(t), 0.05))));
-    float e = saturate((a - lerp(0.60, 0.15, n)) / 0.35);
+    float n = VolBillows(dir, r, of);
+    float n2 = VolBillows(normalize(dir + t * (0.0022 / max(length(t), 0.05))), r, of);
+    float e = saturate((a - lerp(0.55, 0.10, n)) / 0.45);
     e = lerp(a, e * e * (3.0 - 2.0 * e), k);
-    float lit = lerp(1.0, min(0.80 + 0.40 * saturate(0.5 + (n - n2) * 1.6), 1.05), k);
+    // (the body's own light and dark are the march's: inside a heap the billows only touch them)
+    float lit = lerp(1.0, min(0.80 + 0.40 * saturate(0.5 + (n - n2) * 1.6), 1.05), k * lerp(1.0, 0.40, saturate(a * 2.5 - 1.5)));
     return float4(m.rgb * (e / a) * float3(lit, lerp(1.0, lit, 0.5), 1.0), 1.0 - (1.0 - m.a) * (e / a));
 }
 #endif

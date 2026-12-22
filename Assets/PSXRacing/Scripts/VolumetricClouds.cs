@@ -77,13 +77,13 @@ namespace PSXRacing
         public static int TickCount;
 
         /// <summary>
-        /// (eyes 12-21, LAB "cloudedge") A FAR CUMULUS WITH A REAL EDGE: the erosion the map is too coarse for, done per screen pixel
-        /// where the sky is drawn (PSXVolClouds.cginc VolFine). Four 3D fetches on the sky's cloudy pixels, nothing on the clear
+        /// (eyes 12-21, LAB "cloudedge") A CUMULUS WITH A REAL EDGE: the erosion the map is too coarse for, done per screen pixel
+        /// where the sky is drawn (PSXVolClouds.cginc VolFine). Eight 3D fetches on the sky's cloudy pixels, nothing on the clear
         /// ones, no pass, no memory (the noise is the march's own). OLD until seen in the game. PSX_CLOUDEDGE=1 / 0.
         /// </summary>
         public static bool FineEdges { get => fineEdges; set { fineEdges = value; PushFine(); } }
         static bool fineEdges = System.Environment.GetEnvironmentVariable("PSX_CLOUDEDGE") == "1";
-        static readonly int idFine = Shader.PropertyToID("_PSXVolFine"), idFineTex = Shader.PropertyToID("_PSXVolFineTex");
+        static readonly int idFine = Shader.PropertyToID("_PSXVolFine"), idFineTex = Shader.PropertyToID("_PSXVolFineTex"), idDrift = Shader.PropertyToID("_PSXVolDrift");
         static void PushFine()
         {
             bool go = fineEdges && detail != null;
@@ -434,6 +434,7 @@ namespace PSXRacing
             // field at xz + wind), so last frame's cloud is a wind step back.
             mat.SetVector(idMove, new Vector4(move.x + dw.x, 0f, move.z + dw.y, reset ? 1f : 0f));
             Shader.SetGlobalVector(idEye, new Vector4(eye.x, eye.y, eye.z, 0f));
+            if (fineEdges) Shader.SetGlobalVector(idDrift, new Vector4(eye.x + wind.x, rise, eye.z + wind.y, 0f));
             Graphics.ExecuteCommandBuffer(aCurrent ? cbIntoB : cbIntoA);
             aCurrent = !aCurrent;
             sinceReset = reset ? 0 : sinceReset + 1;
