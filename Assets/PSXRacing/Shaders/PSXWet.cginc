@@ -154,6 +154,15 @@ float _PSXRoadSnowFresh; // 1 while snow is falling on it (fresh), 0 = packed un
 #define COVER_GAP_MIRROR   0.6    // in a slushy stretch the gaps' water mirrors 1 - this of its own
 sampler2D _PSXRoadCoverTex;
 float _PSXRoadCoverOn;            // 1 once PSXGlobals bound the sheet
+// (snow 12-21; fleet 5.6) SnowHD's normal map, the road cover's near grain (LAB "snownear"): in the PC's HD variants alone and on
+// the HD maps' own sampler - D3D11 has 16 samplers and those variants stand at the limit (PSXLit.shader, THE SAMPLER BUDGET) -
+// and nothing of it, not a sampler nor an instruction, in any other variant or on a phone.
+#if defined(PSX_HD) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
+    #define PSX_SNOW_GRAIN 1
+    #define SNOW_GRAIN_K 0.35
+    Texture2D _PSXSnowGrain;
+    float _PSXSnowGrainOn;        // 1 while SnowHD has it bound and its row is on
+#endif
 
 float PSXWetPatch(float2 xz)
 {
@@ -243,6 +252,19 @@ float3 PSXRoadCoverAlbedo(float3 albedo, float wetMask, float3 N, float3 wpos, f
         g = tex2Dgrad(_PSXRoadCoverTex, wpos.xz * fs, dWx.xz * fs, dWy.xz * fs);
         h = tex2Dgrad(_PSXRoadCoverTex, wpos.xz * cs + float2(0.37, 0.61), dWx.xz * cs, dWy.xz * cs);
     }
+    // (snow 12-21, SnowHD) THE GRAIN AT THE WHEELS: the 256 px cover sheet at its 2.6 m repeat is ~100 texels a
+    // metre - a blur at a driver's eye. The pack's snow relief (SnowHD's normal map, a global, PC only) at a 55 cm
+    // repeat moves the snow's grain and the slush's lumps near the camera; its mips run flat by distance.
+    float gr = 0.0;
+#ifdef PSX_SNOW_GRAIN
+    [branch] if (_PSXSnowGrainOn > 0.5)
+    {
+        float ss = 1.0 / 0.55;
+        float4 n = _PSXSnowGrain.SampleGrad(sampler_HDNormal, wpos.xz * ss + float2(0.21, 0.83), dWx.xz * ss, dWy.xz * ss);
+        float2 nxy = float2(n.r * n.a, n.g) * 2.0 - 1.0;   // RG or AG packed (as UnpackNormalmapRGorAG)
+        gr = (nxy.x * 0.6 + nxy.y * 0.4) * SNOW_GRAIN_K;
+    }
+#endif
     if (cSnow > 0.0)
     {
         // FRESH: the fresh tile's fine grain over the packed tile's broad
@@ -252,6 +274,7 @@ float3 PSXRoadCoverAlbedo(float3 albedo, float wetMask, float3 N, float3 wpos, f
         float fresh = saturate(_PSXRoadSnowFresh);
         float kFresh = 1.0 + COVER_SNOW_GRAIN * ((2.0 * g.r - 1.0) * 0.75 + (2.0 * h.b - 1.0) * 0.5);
         float kPacked = 1.0 + COVER_SNOW_GRAIN * 0.5 * (2.0 * g.r - 1.0) - COVER_PACKED_STREAK * saturate(1.0 - 2.0 * h.b);
+        kFresh *= 1.0 + gr; kPacked *= 1.0 + gr;
         float3 top = lerp(ROAD_SNOW_PACKED * kPacked, ROAD_SNOW_COLOR * kFresh, fresh);
         float3 snow = lerp(ROAD_SNOW_EDGE * kPacked, top, saturate(cSnow * 2.5 - 1.2));
         albedo = lerp(albedo, snow, cSnow);
@@ -260,7 +283,7 @@ float3 PSXRoadCoverAlbedo(float3 albedo, float wetMask, float3 N, float3 wpos, f
     {
         // the slush tile's own lumps (light, solid) in its watery churn
         // (dark, half see-through to the wet road and its paint)
-        float lumps = saturate(0.5 + COVER_SLUSH_LUMPS * ((g.g - 0.5) * 0.65 + (h.g - 0.5) * 0.35));
+        float lumps = saturate(0.5 + COVER_SLUSH_LUMPS * ((g.g - 0.5) * 0.65 + (h.g - 0.5) * 0.35) + gr * 2.0);
         float3 slush = lerp(ROAD_SLUSH_DARK, ROAD_SLUSH_LIGHT, lumps);
         albedo = lerp(albedo, slush, cSlush * lerp(COVER_SLUSH_WATERY, 1.0, lumps));
     }

@@ -34,7 +34,8 @@ namespace PSXRacing.EditorTools
         [System.Serializable] class BoxJ { public float[] c; public float[] s; }
         [System.Serializable] class BoxesJ { public BoxJ[] boxes; }
 
-        /// <summary>The kinds the generator does not stand yet (the signal heads need a generator change): not imported.</summary>
+        /// <summary>The kinds the generator does not stand yet: not imported. (The two signal heads stand since LIGHTS, 12-21, but not
+        /// through this kit: Scripts/SignalHeads.cs hangs them on the baked signals from files tools/signal-heads.ps1 writes.)</summary>
         static readonly HashSet<string> NotYet = new HashSet<string> { "SM_SignalHead3_A", "SM_SignalHeadPed_A",
             // (RAIL-1219) the crossing parts CityRail does not stand yet (it stands SM_RxrGateMast_A)
             "SM_RxrSignalMast_A", "SM_RxrCrossbuckPost_A", "SM_RxrCantilever_A", "SM_RxrRelayCabinet_A", "SM_RxrGateMastDown_A" };

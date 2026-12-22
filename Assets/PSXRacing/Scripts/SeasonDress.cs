@@ -89,6 +89,7 @@ namespace PSXRacing
             // bench, the city's tiles through Substitute) is then already
             // set to decode its 16-bit texels (PSXTexDecode).
             foreach (var m in known.Keys) PSXTexDecode.Stamp(m);
+            StageGrass.Scene(entries);   // (grass 5.6) the stage's mown verge, at the size the LAB row "stagegrass" says
             // (trees 12-01) the LAB row "snowfloor": what this scene's snow floor is
             WinterGroundBuilt = "FLAT WHITE (BUILD)";
             foreach (var e in entries)
@@ -101,6 +102,7 @@ namespace PSXRacing
         {
             AppliedDress = Mathf.Clamp(dress, 0, Seasons.DressCount - 1);
             PushSnowCover();
+            SnowHD.PushGlobals();   // (snow 12-21) the road cover's near grain
             FarForest2.PushDress(AppliedDress);   // (lure-far 12-06) the far canopy's grade for this dress
             // FALL 2: early / peak / late fall on the leaves that carry _LeafFall (x 0: the peak as built)
             Shader.SetGlobalVector("_PSXFallPhase", new Vector4(Seasons.Fall2Live && AppliedDress == (int)Season.Fall ? 1f : 0f, Seasons.FallPhase(RaceHandoff.CalendarDay), 0f, 0f));
@@ -126,6 +128,7 @@ namespace PSXRacing
             }
             if (swapped > 0)
                 Debug.Log("[SeasonDress] " + Seasons.DressNames[AppliedDress] + " on " + swapped + " renderers.");
+            SnowHD.SyncWindrow(AppliedDress);   // (snow 12-21) the ploughed windrow on a stage's road edges
             FarCrowns.Sync();   // (foliage-look 12-17) the far mountains' crowns, in this dress
         }
 
