@@ -47,7 +47,7 @@ namespace PSXRacing.EditorTools
         static Dictionary<string, MkModel> mkModels;
         static Dictionary<string, MkMatRec> mkMats;
         static bool mkTried;
-        static int mkFronts, mkBays, mkCabins, mkInns, mkChurches, mkSkirts, mkStepRuns, mkSashes, mkGenFronts; static long mkTris;
+        static int mkFronts, mkBays, mkCabins, mkInns, mkChurches, mkSkirts, mkStepRuns, mkSashes, mkGenFronts, mkCut; static long mkTris;
         static readonly Dictionary<string, int> mkUse = new Dictionary<string, int>();
 
         static readonly string[] MkNames = { "batcave_church", "lure_inn", "mtn_cabin_kit_aframe", "mtn_cabin_kit_board", "mtn_cabin_kit_logs", "mtn_cabin_kit_ranch",
@@ -724,12 +724,12 @@ namespace PSXRacing.EditorTools
             mkGenFronts++;
         }
 
-        static void MkCounters() { mkFronts = mkBays = mkCabins = mkInns = mkChurches = mkSkirts = mkStepRuns = mkSashes = mkGenFronts = 0; mkTris = 0; mkUse.Clear(); }
+        static void MkCounters() { mkFronts = mkBays = mkCabins = mkInns = mkChurches = mkSkirts = mkStepRuns = mkSashes = mkGenFronts = mkCut = 0; mkTris = 0; mkUse.Clear(); }
         static string MkSummary()
         {
             var l = new List<string>(); foreach (var kv in mkUse) if (!kv.Key.StartsWith("own")) l.Add(kv.Key.Replace("mtn_", "").Replace("_kit", "") + " " + kv.Value);
             return $"THE KIT: {mkFronts} street fronts of {mkBays} shops, {mkCabins} cabins, {mkInns} inn, {mkChurches} churches ({string.Join(", ", l)}); {mkTris} kit triangles; " +
-                   $"{mkSkirts} stone foundations, {mkStepRuns} runs of steps, {mkSashes} sashes and {mkGenFronts} built shopfronts in generated walls.";
+                   $"{mkSkirts} stone foundations, {mkStepRuns} runs of steps, {mkSashes} sashes and {mkGenFronts} built shopfronts in generated walls, {mkCut} shops cut into the hill behind them.";
         }
     }
 }

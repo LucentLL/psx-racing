@@ -225,6 +225,15 @@ namespace PSXRacing.EditorTools
         /// The uneven edge of a lawn cell's open side p-q (outward <paramref name="o"/>): grass out to 0.1 - 0.95 m past the straight cut by a
         /// world noise, running to nothing where the side ends (<paramref name="endP"/>, <paramref name="endQ"/>).
         /// </summary>
+        static bool T3LawnSteep(float x0, float z0)
+        {
+            var y = new float[16]; float lo = float.MaxValue, hi = float.MinValue;
+            for (int i = 0; i < 16; i++) { y[i] = DrapeY(x0 + i % 4 * WorldKeepCell / 3f, z0 + i / 4 * WorldKeepCell / 3f); lo = Mathf.Min(lo, y[i]); hi = Mathf.Max(hi, y[i]); }
+            if (hi - lo > 2.4f) return true;
+            for (int i = 0; i < 16; i++) if (i % 4 < 3 && Mathf.Abs(y[i + 1] - y[i]) > 0.95f || i < 12 && Mathf.Abs(y[i + 4] - y[i]) > 0.95f) return true;
+            return false;
+        }
+
         static void T3LawnEdge(TownBuf buf, string key, Vector3 p, Vector3 q, Vector3 o, bool endP, bool endQ)
         {
             const int N = 7; Vector3 pi = Vector3.zero, po = Vector3.zero;
@@ -234,7 +243,9 @@ namespace PSXRacing.EditorTools
                 float nz = Mathf.PerlinNoise(b.x * 0.55f + 137.3f, b.z * 0.55f + 41.7f) * 0.65f + Mathf.PerlinNoise(b.x * 2.1f + 11.9f, b.z * 2.1f + 73.1f) * 0.45f;
                 float w = Mathf.Lerp(0.08f, 1.0f, Mathf.Clamp01(nz)); if (endP) w *= Mathf.Clamp01(t * 2.4f); if (endQ) w *= Mathf.Clamp01((1f - t) * 2.4f);
                 Vector3 i1 = b - o * 0.12f, o1 = b + o * Mathf.Max(0.01f, w); i1.y = DrapeY(i1.x, i1.z) + 0.05f; o1.y = DrapeY(o1.x, o1.z) + 0.025f;
-                if (k > 0) MkQuad(buf, key, pi, po, o1, i1, new Vector2(pi.x / 4f, pi.z / 4f), new Vector2(po.x / 4f, po.z / 4f), new Vector2(o1.x / 4f, o1.z / 4f), new Vector2(i1.x / 4f, i1.z / 4f), Vector3.up);
+                // up or down a bank it does not go: the edge ends at the cell there
+                if (Mathf.Abs(o1.y - i1.y) > 0.6f * (w + 0.12f) + 0.08f) { o1 = b + o * 0.01f; o1.y = i1.y - 0.025f; }
+                if (k > 0 && Mathf.Abs(o1.y - po.y) < 0.5f && Mathf.Abs(i1.y - pi.y) < 0.5f) MkQuad(buf, key, pi, po, o1, i1, new Vector2(pi.x / 4f, pi.z / 4f), new Vector2(po.x / 4f, po.z / 4f), new Vector2(o1.x / 4f, o1.z / 4f), new Vector2(i1.x / 4f, i1.z / 4f), Vector3.up);
                 pi = i1; po = o1;
             }
         }

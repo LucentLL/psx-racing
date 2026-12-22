@@ -18,6 +18,7 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static partial class PSXRacingBuilder
     {
+        static Vector3 msWallA, msWallDir, msWallOut;
         static int msChimneyOf = -1, msCorner, msChimney, msShed, msStairs, msDoors, msBasement, msMixed;
         /// <summary>Every footprint of the stage (map index, corners): no lean-to or stair grows into a neighbour.</summary>
         static List<(int, Vector3[])> msRings;
@@ -119,6 +120,7 @@ namespace PSXRacing.EditorTools
                 // never a floor without a window
                 if (none && !(k == nb - 1 && holes.Count == n0)) continue;
                 h = Mathf.Min(h, y1 - y0 - sill - 0.35f); if (h < 0.5f) continue;
+                Vector3 gp = msWallA + msWallDir * cx + msWallOut * 0.6f; if (WorldGroundY(gp.x, gp.z) > y0 + sill - 0.15f) continue;   // the hill stands before it
                 if (!Clear(cx - w * 0.5f - 0.1f, cx + w * 0.5f + 0.1f)) { if (w > 1.2f && Clear(cx - 0.6f, cx + 0.6f)) w = 0.95f; else continue; }
                 holes.Add(new Town2Hole { s0 = cx - w * 0.5f, s1 = cx + w * 0.5f, y0 = y0 + sill, y1 = y0 + sill + h, depth = 0.12f, kind = 'w', cell = st.win, casing = true, sill = true });
             }
@@ -131,6 +133,7 @@ namespace PSXRacing.EditorTools
         static int Town3SideWall(TownBuf buf, List<Vector3> cv, List<int> ct, int bi, Vector3 a, Vector3 c, Vector3 dir, Vector3 outN, float len, float floorY, float top, float eave,
                                  float stackTop, int floors, float storey, Town2Style st, bool shopSide, bool cutA, bool cutC, float v0, string roofMat, Vector3 toRoad, float halfW, bool faceRoad)
         {
+            msWallA = a; msWallDir = dir; msWallOut = outN;
             st.mixed = true; st.seed = Hash(a.x * 0.71f + 3f, a.z * 0.37f + c.x * 0.19f); st.extra = null; st.avoid = null;
             bool masonry = MsMasonry(st.wall); int hs = st.seed;
             st.band = floors > 1 && MsLap(st.wall) && (hs / 3) % 3 == 0; st.frieze = !masonry; st.v0 = v0;

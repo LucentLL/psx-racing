@@ -629,6 +629,8 @@ namespace PSXRacing.EditorTools
                     float y00 = CornerY(c, r), y10 = CornerY(c + 1, r), y11 = CornerY(c + 1, r + 1), y01 = CornerY(c, r + 1);
                     float lo = Mathf.Min(Mathf.Min(y00, y10), Mathf.Min(y11, y01)), hi = Mathf.Max(Mathf.Max(y00, y10), Mathf.Max(y11, y01));
                     if (hi - lo > 2.2f) { steep++; continue; }   // a lawn on a 36-degree bank is not a lawn
+                    // (bldgmtn) TOWN 3: nor one whose middle climbs a cut bank its four corners miss (green cones against the bank)
+                    if (Town3On && T3LawnSteep(worldKeepX0 + c * WorldKeepCell, worldKeepZ0 + r * WorldKeepCell)) { steep++; continue; }
                     lawn[idx] = (byte)(beach[idx] != 0 ? 2 : 1);
                 }
             // (bldgmtn) TOWN 3: no scraps of lawn (the yards' rings left 3 to 20 cells of flat green in the leaves), none over a forecourt

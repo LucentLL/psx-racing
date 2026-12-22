@@ -405,6 +405,21 @@ namespace PSXRacing.EditorTools
                         {
                             Vector3 a = ring[pf], c = ring[(pl + 1) % ring.Count]; Vector3 e = new Vector3(c.x - a.x, 0, c.z - a.z); float len = e.magnitude;
                             Vector3 dir = e / Mathf.Max(0.01f, len), outN = new Vector3(-dir.z, 0, dir.x);
+                            // on a lot that climbs away from the street the shop stands at its own street side, cut into the hill, and two storeys
+                            // where one would go under the grass at the back (its floor was the hill's top: a shop door eight metres up on a wall)
+                            if (stilts)
+                            {
+                                float gl = float.MaxValue, gh = float.MinValue;
+                                for (int q = 0; q <= 8; q++) { Vector3 p = a + e * (q / 8f) + outN * 1.5f; float g = WorldGroundY(p.x, p.z); gl = Mathf.Min(gl, g); gh = Mathf.Max(gh, g); }
+                                // (nor behind a spur of the bank that stands before its windows; a row keeps one floor for that, all its bays)
+                                float r0 = 0f, r1 = 1f;
+                                if (bay != null && floorY - gl > 2.0f) { bool up = Vector3.Dot(bay.splitAx, dir) >= 0f; r0 = -(up ? bay.index : bay.count - 1 - bay.index); r1 = 1f + (up ? bay.count - 1 - bay.index : bay.index); }
+                                for (float q = r0; q <= r1 + 0.01f; q += 0.125f) for (float o = 0.5f; o < 6f; o += 0.9f) { Vector3 p = a + e * q + outN * o; gh = Mathf.Max(gh, DrapeY(p.x, p.z) - 1.15f); }
+                                if (floorY - gl > 2.0f)
+                                {
+                                    floorY = gh + 0.25f; if (gMax + 0.6f > floorY + floors * storey) floors = 2; eave = floorY + floors * storey; mkCut++;
+                                }
+                            }
                             bool clear = true;
                             foreach (float t in new[] { 0f, 0.25f, 0.5f, 0.75f, 1f }) { Vector3 q = a + e * t + outN * 1.4f; if (StageCorridor(q.x, q.z, halfW + 1.0f, out _)) clear = false; }
                             // the footprint across the front and back from it
@@ -523,6 +538,8 @@ namespace PSXRacing.EditorTools
                     int ci = cv.Count; cv.Add(A0); cv.Add(A1); cv.Add(C1); cv.Add(C0); ct.Add(ci); ct.Add(ci + 2); ct.Add(ci + 1); ct.Add(ci); ct.Add(ci + 3); ct.Add(ci + 2);
                     // windows (and the storefront on a shop's street side)
                     bool street = shop && dot > 0.55f && len >= 4f && !(forms && role == "inn");
+                    // (bldgmtn) no shop window under the grass where the hill stands before this wall
+                    if (street && kitOn) { Vector3 gm = (a + c) * 0.5f + outN; if (WorldGroundY(gm.x, gm.z) > floorY + 0.7f) street = false; }
                     if (t2 != null)
                     {
                         // (bldgmtn) TOWN 3: a party wall is plain; a long wall that is not a shop front takes pilasters
