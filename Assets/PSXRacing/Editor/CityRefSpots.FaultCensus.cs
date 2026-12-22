@@ -792,6 +792,14 @@ namespace PSXRacing.EditorTools
                 CityMeshes.SurveyPatchOn = true; CityMeshes.OnePaveReset(); code |= FcCensusOnce("NEW");
                 CityMeshes.SurveyPatchOn = was; CityMeshes.OnePaveReset();
             }
+            else if (FcEnv("PSX_FC_AB") == "rampstrip")
+            {
+                // (RAMPS) OLD = PSX_CITY_RAMPSTRIP off, NEW = on, in one editor (the line model is built again for each)
+                bool was = CityMeshes.RampStripOn;
+                RampLookSwitch(false); code = FcCensusOnce("OLD"); Debug.Log("[FC] " + CityMeshes.RampStripReport());
+                RampLookSwitch(true); code |= FcCensusOnce("NEW"); Debug.Log("[FC] " + CityMeshes.RampStripReport());
+                RampLookSwitch(was);
+            }
             else if (FcEnv("PSX_FC_AB") == "linefix")
             {
                 // (LINEFIX-1221) PSX_FC_AB=linefix: OLD (PSX_CITY_LINEFIX off) then NEW (on) in one editor

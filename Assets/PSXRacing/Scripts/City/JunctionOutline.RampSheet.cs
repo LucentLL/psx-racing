@@ -236,6 +236,19 @@ namespace PSXRacing.City
         }
 
         static int[] osOwner = new int[4096];
+        /// <summary>(RAMPS) The seam weld splits a ribbon's triangle at its neighbour's vertices before this pass, and the vertices it
+        /// adds lie in no recorded range: such a triangle kept its paint uncut (a chevron stopped at the first weld). A vertex
+        /// with no owner takes the one of the triangle it was split from.</summary>
+        static void OsSpread(List<int> tl, int nV)
+        {
+            for (int pass = 0; pass < 2; pass++)
+                for (int k = 0; k + 2 < tl.Count; k += 3)
+                {
+                    int i0 = tl[k], i1 = tl[k + 1], i2 = tl[k + 2]; if (i0 >= nV || i1 >= nV || i2 >= nV) continue;
+                    int o = Mathf.Max(osOwner[i0], Mathf.Max(osOwner[i1], osOwner[i2])); if (o < 0) continue;
+                    if (osOwner[i0] < 0) osOwner[i0] = o; if (osOwner[i1] < 0) osOwner[i1] = o; if (osOwner[i2] < 0) osOwner[i2] = o;
+                }
+        }
         /// <summary>Ribbon pieces ONE SHEET laid anew this tile (bucket, first vertex, count, the ribbon's edge).</summary>
         static readonly List<(Bucket bk, int v0, int n, int owner)> osAdded = new List<(Bucket, int, int, int)>(64);
         static readonly List<(Vector2[] q, float x0, float z0, float x1, float z1, HashSet<int> on)> osChev = new List<(Vector2[], float, float, float, float, HashSet<int>)>(32);
@@ -277,6 +290,7 @@ namespace PSXRacing.City
                 foreach (var r in ranges) { if (r.slot >= 0 && bkSlot < 0) bkSlot = r.slot; if (r.owner >= 0 && r.owner < OsGoreBase) for (int i = r.v0; i < r.v1 && i < nV; i++) osOwner[i] = r.owner; }
                 foreach (var ad in osAdded) if (ad.bk == bk) for (int i = ad.v0; i < ad.v0 + ad.n && i < nV; i++) osOwner[i] = ad.owner;
                 var tl = bk.t;
+                OsSpread(tl, nV);
                 osNewT.Clear();
                 bool changed = false;
                 int nT = tl.Count;
@@ -379,6 +393,7 @@ namespace PSXRacing.City
             for (int i = 0; i < nV; i++) osOwner[i] = -1;
             foreach (var r in ranges) for (int i = r.v0; i < r.v1 && i < nV; i++) osOwner[i] = r.owner;
             var tl = bk.t;
+            OsSpread(tl, nV);
             int bkSlot = -1;
             foreach (var r in ranges) if (r.slot >= 0) { bkSlot = r.slot; break; }
             osNewT.Clear();

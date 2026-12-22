@@ -112,6 +112,17 @@ namespace PSXRacing.City
                     foreach (int oi in map.nodeEdges[n]) if (oi != top.e && !links.Contains(oi) && map.edges[oi].a != map.edges[oi].b) q.Add((top.d + e.length, oi, top.fresh));
                 }
             }
+            // two ramps of different roads that join: the branch's last piece wears its host's, the joint lies across it a node back
+            for (int pass = 0; pass < 3; pass++)
+                for (int ei = 0; ei < map.edges.Length; ei++)
+                    for (int end = 0; end < 2; end++)
+                    {
+                        int hi = end == 0 ? t.branchA[ei] : t.branchB[ei];
+                        if (hi < 0) continue;
+                        var e = map.edges[ei]; var h = map.edges[hi]; int n = end == 0 ? e.a : e.b;
+                        if (!e.link || !h.link || !e.oneway || !h.oneway || e.a == e.b || (h.a != n && h.b != n) || RpOpposed(e, h, n)) continue;
+                        rpFresh[ei] = rpFresh.TryGetValue(hi, out bool hf) ? hf : IsFresh(AgeSeedOf(h));
+                    }
         }
 
         // ---- the ramp plan ------------------------------------------------------------------------------------------------
