@@ -253,33 +253,33 @@ v2f_hd vertHD(appdata_hd v)
     return o;
 }
 
-// RAPIDS (water3-1221, LAB "rapids"; the coordinator on river 2: white water you can see from the chase camera). River 2
-// drew faint lines on a flat sheet, and read them in world x,z turned onto the flow: at every bend the turn slid the
-// pattern by metres and it broke up into speckle. Here the pattern lives in the river's OWN metres (the mesh's uv: down it
-// and across it, the preset's _Absorb.w metres to a unit), and it is what a mountain river does: the bed drops over rock
-// bars every 6 to 12 m, each bent across the channel with gaps in it; the water breaks white over a bar and dies down in
-// the metres below it; between the bars foam is pulled into lines. The bars stand still, the foam runs through them.
-// q: metres down, across. w: the mesh's white water 0..1. px: metres one pixel covers. Returns white, slope down, slope across.
-float3 HDRapids(float2 q, float w, float spd, float t, float px)
+// WHITE WATER AT THE ROCKS (water3-1222; the owner, 12-22: "the white rapids didn't make much sense on a flat water
+// surface without rocks"). Foam exists only where the river's foam map has it: StageWater paints that map, in the
+// river's own metres, from the boulders standing in its bed and how steeply it runs there - a pillow on a rock's
+// upstream face, two seams off its shoulders and the broken water behind it. No rock, or no fall: no foam at all.
+// q = metres down and across the river; the map's strips are P.x metres long, P.y of them, a texel P.z, half a width P.w.
+sampler2D _PSXRiverFoam;
+float4 _PSXRiverFoamP;
+float RiverFoam(float2 q, float2 dx, float2 dy)
 {
-    float bend = (SurfNoise(float2(q.y * 0.41, floor(q.x / 42.0) * 3.7)) - 0.5) * 4.6 + (SurfNoise(float2(q.y * 1.3, 4.0)) - 0.5) * 1.6;
-    float s = (q.x + bend) / 8.6, k = floor(s), f = (s - k) * 8.6;            // metres below the last bar
-    float gap = SurfNoise(float2(q.y * 0.74 + k * 5.3, k * 1.7));
-    float th = lerp(0.86, 0.20, saturate(w * 1.15));
-    float on = smoothstep(th - 0.10, th + 0.10, gap);
+    if (_PSXRiverFoamP.x < 1.0) return 0.0;
+    float strip = clamp(floor(q.x / _PSXRiverFoamP.x), 0.0, _PSXRiverFoamP.y - 1.0);
+    float2 k = float2(1.0 / (_PSXRiverFoamP.z * 2048.0), 1.0 / (2.0 * _PSXRiverFoamP.w * _PSXRiverFoamP.y));
+    float2 uv = float2(4.0 / 2048.0 + (q.x - strip * _PSXRiverFoamP.x) * k.x, (strip + 0.5) / _PSXRiverFoamP.y + q.y * k.y);
+    return tex2Dgrad(_PSXRiverFoam, uv, dx * k, dy * k).r;
+}
+
+// white, and the slope down and across the flow. m = the map's cover here, w = how steep the river runs (the mesh's
+// own white-water share: only standing ripples now), px = metres to a pixel.
+float3 HDRapids(float2 q, float m, float w, float spd, float t, float px)
+{
     float lace = SurfLace(float2((q.x - t * spd * 1.1) * 0.9, q.y * 1.6));
-    float seen = saturate(1.0 - px * 0.8);                                     // the lace, while a pixel can show it
-    // (water3-1222) seen in PC136 from the road the foam under a bar was a smooth white slab, a floe: a second, finer net,
-    // and the net bites the slab's own edge
-    float net = lerp(lace, lace * 0.58 + SurfLace(float2((q.x - t * spd * 1.25) * 2.7, q.y * 4.6)) * 0.42, saturate(1.0 - px * 2.2));
-    float fall = exp(-max(f + (0.42 - net) * 2.6 * seen, 0.0) / lerp(0.8, 2.6, w)) * on * smoothstep(0.0, 0.35 + px * 0.5, f + (net - 0.42) * 0.8 * seen);
-    float lines = SurfNoise(float2((q.x - t * spd) / 6.5, q.y / 0.55)) * 0.6 + SurfNoise(float2((q.x - t * spd * 0.8) / 2.6, q.y / 0.28 + 9.0)) * 0.4;
-    float run = smoothstep(0.66 - 0.20 * w, 0.84 - 0.14 * w, lines) * saturate(w * 1.3);
-    float white = saturate(fall * lerp(0.62, 0.10 + 1.05 * smoothstep(0.20, 0.66, net), seen) * 1.12);
-    white = max(white, run * lerp(0.34, smoothstep(0.26, 0.64, net), seen) * 0.62);
+    float net = lerp(lace, lace * 0.55 + SurfLace(float2((q.x - t * spd * 1.3) * 2.7, q.y * 4.6)) * 0.45, saturate(1.0 - px * 2.0));
+    net = lerp(0.42, net, saturate(1.0 - px * 0.8));                            // the net, while a pixel can show it
+    float white = smoothstep(0.0, 0.42, m * 1.25 - (1.0 - net) * 0.62) * lerp(0.55, 1.0, m);
     float ph = q.x * 1.7 + q.y * 0.35 + SurfNoise(q * 0.35) * 6.0;
-    float down = -0.30 * on * exp(-f / 0.8) * w + 0.16 * w * cos(ph) + 0.05 * w * cos(q.x * 3.9 + q.y * 2.1 + t);
-    float side = 0.10 * w * sin(ph * 0.8 + 1.3);
+    float down = 0.09 * w * cos(ph) + 0.04 * w * cos(q.x * 3.9 + q.y * 2.1 + t) + 0.35 * m * (net - 0.42);
+    float side = 0.06 * w * sin(ph * 0.8 + 1.3);
     return float3(white, down, side);
 }
 
@@ -510,10 +510,11 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     // flow's own frame (long down it, narrow across), moving at the surface speed.
     float2 rapidSlope = 0.0;
     float rapidWhite = -1.0;                        // (>= 0: rapids drew it, and the lace below leaves it alone)
-    if (_PSXWaterRiver2 > 1.5 && _Absorb.w > 0.5 && moving > 0.01 && white > 0.001)
+    float2 rq = i.uv.yx * _Absorb.w, rqx = ddx(rq), rqy = ddy(rq);
+    if (_PSXWaterRiver2 > 1.5 && _Absorb.w > 0.5 && moving > 0.01)
     {
         float2 fd = flowSpd > 1e-3 ? flowMs / flowSpd : float2(1.0, 0.0);
-        float3 rp = HDRapids(i.uv.yx * _Absorb.w, white, flowSpd, t, eyeDist * 0.0012 / max(V.y, 0.03));
+        float3 rp = HDRapids(rq, RiverFoam(rq, rqx, rqy), white, flowSpd, t, eyeDist * 0.0012 / max(V.y, 0.03));
         rapidSlope = fd * rp.y + float2(-fd.y, fd.x) * rp.z;
         white = rp.x; rapidWhite = rp.x;
     }
