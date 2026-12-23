@@ -32,33 +32,40 @@ namespace PSXRacing
 
         // The place, in this canvas's units (1280 x 720, half width half height).
         const int FontSize = 14;
-        const float FromEdge = 3f, Thick = 14f, FpsLong = 270f, CityLong = 450f;
-        /// <summary>How far down the screen the lines begin: under a page's header and tab strip (21.9 %).</summary>
-        const float TopShare = 0.225f;
+        const float FromEdge = 3f, Thick = 14f;
+
+        /// <summary>The FPS line up the left edge; the same under a phone's camera hole on that side (it is at half
+        /// the height, and no page moves in for one); the city's line down the right edge, only while the city is there:
+        /// the car's panel of the shop pages reaches that far.</summary>
+        public enum Spot { Fps, FpsUnderHole, City }
+
+        /// <summary>How far down the screen a line begins (under a page's header and tab strip, 21.9 %), and its length.</summary>
+        static (float top, float len) At(Spot spot) =>
+            spot == Spot.City ? (0.225f, 450f) : (spot == Spot.Fps ? 0.225f : 0.555f, 285f);
 
         /// <summary>Where a line stands on a screen of this shape, from its lower left corner, in the units
         /// <paramref name="w"/> and <paramref name="h"/> are given in. The checks measure every page against it.</summary>
-        public static Rect PlaceOn(float w, float h, bool rightEdge, bool city = false)
+        public static Rect PlaceOn(float w, float h, Spot spot)
         {
-            float s = Mathf.Sqrt(w / 1280f * (h / 720f)), len = (city ? CityLong : FpsLong) * s;   // (CanvasScaler, match 0.5)
-            return new Rect(rightEdge ? w - (FromEdge + Thick) * s : FromEdge * s, h * (1f - TopShare) - len, Thick * s, len);
+            float s = Mathf.Sqrt(w / 1280f * (h / 720f));   // (CanvasScaler, match 0.5)
+            var (top, len) = At(spot);
+            return new Rect(spot == Spot.City ? w - (FromEdge + Thick) * s : FromEdge * s, h * (1f - top) - len * s, Thick * s, len * s);
         }
 
-        /// <summary>The FPS line on the left edge and the city's on the right; the other way round on a phone
-        /// whose camera hole is on the left (no page moves in for one).</summary>
         void Place()
         {
             var safe = Screen.safeArea;
-            bool hole = safe.xMin > 1f && safe.xMin > Screen.width - safe.xMax;
-            Lay(text, hole, FpsLong);
-            Lay(cityText, !hole, CityLong);
+            Lay(text, safe.xMin > 1f && safe.xMin > Screen.width - safe.xMax ? Spot.FpsUnderHole : Spot.Fps);
+            Lay(cityText, Spot.City);
         }
 
         /// <summary>Read upward on the left edge, downward on the right; a line grows down from its place's top.</summary>
-        static void Lay(Text t, bool right, float len)
+        static void Lay(Text t, Spot spot)
         {
+            bool right = spot == Spot.City;
+            var (top, len) = At(spot);
             var rt = t.rectTransform;
-            rt.anchorMin = rt.anchorMax = new Vector2(right ? 1f : 0f, 1f - TopShare);
+            rt.anchorMin = rt.anchorMax = new Vector2(right ? 1f : 0f, 1f - top);
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.sizeDelta = new Vector2(len, Thick);
             rt.anchoredPosition = new Vector2((right ? -1f : 1f) * (FromEdge + Thick * 0.5f), -len * 0.5f);
@@ -104,13 +111,12 @@ namespace PSXRacing
             text = go.AddComponent<SafeText>();
             text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             text.fontSize = FontSize;
+            text.fontStyle = FontStyle.Bold;
             text.horizontalOverflow = HorizontalWrapMode.Overflow;
             text.verticalOverflow = VerticalWrapMode.Overflow;
             text.raycastTarget = false;
             text.color = new Color(0.85f, 1f, 0.85f);
-            var sh = go.AddComponent<Shadow>();
-            sh.effectColor = new Color(0f, 0f, 0f, 0.9f);
-            sh.effectDistance = new Vector2(1f, -1f);
+            HudOnTop.AddOutline(go, 1f, 1);   // a dark edge on every side: it stands on teal, on sky and on road as well as on black
 
             // THE CITY LINE (Charlotte refinement WP-01), up the other edge: live
             // tiles and colliders, the slowest tile build of the last ten
@@ -126,9 +132,7 @@ namespace PSXRacing
             cityText.verticalOverflow = VerticalWrapMode.Overflow;
             cityText.raycastTarget = false;
             cityText.color = new Color(0.85f, 0.95f, 1f);
-            var csh = cgo.AddComponent<Shadow>();
-            csh.effectColor = new Color(0f, 0f, 0f, 0.9f);
-            csh.effectDistance = new Vector2(1f, -1f);
+            HudOnTop.AddOutline(cgo, 1f, 1);
             Place();
 
             canvas.enabled = FpsOverlayPrefs.Enabled;
@@ -172,9 +176,9 @@ namespace PSXRacing
 
             Place();   // (the window's shape, the phone turned round)
             float fps = frames / acc;
-            text.text = Mathf.RoundToInt(fps) + " FPS   " +
-                        (acc / frames * 1000f).ToString("0.0") + " ms   worst " +
-                        (worst * 1000f).ToString("0") + " ms   " +
+            text.text = Mathf.RoundToInt(fps) + " FPS  " +
+                        (acc / frames * 1000f).ToString("0.0") + " ms  worst " +
+                        (worst * 1000f).ToString("0") + " ms  " +
                         (FrameRatePrefs.Max ? "MAX" : "60 CAP");
             // Green when the worst frame met 60, amber when only the average
             // did, red when neither.

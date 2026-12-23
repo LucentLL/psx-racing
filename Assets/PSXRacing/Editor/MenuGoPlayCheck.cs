@@ -72,6 +72,15 @@ namespace PSXRacing.EditorTools
             EditorApplication.EnterPlaymode();
         }
 
+        /// <summary>PSX_MENU_THEN=selftest: the whole LifeSim self-test after the click-through, in the same start.</summary>
+        internal static void ThenSelfTest(PlayModeStateChange s)
+        {
+            if (s != PlayModeStateChange.EnteredEditMode) return;
+            EditorApplication.playModeStateChanged -= ThenSelfTest;
+            try { LifeSimSelfTest.Run(); } catch (System.Exception e) { Debug.LogError("[Menus1222] the self-test stopped: " + e); }
+            EditorApplication.Exit(failures == 0 ? 0 : 1);
+        }
+
         internal static void ThenParts(PlayModeStateChange s)
         {
             if (s != PlayModeStateChange.EnteredEditMode) return;
@@ -165,14 +174,14 @@ namespace PSXRacing.EditorTools
     }
 
     /// <summary>
-    /// What stands where SHOW FPS writes (FpsOverlay.PlaceOn, both edges, the city's line too). Every graphic on
+    /// What stands where SHOW FPS writes (FpsOverlay.PlaceOn: its place, the one under a camera hole, on a drive the city's too). Every graphic on
     /// screen is measured in its own canvas, so it holds for a page, the race HUD and a picture camera alike.
     /// A ground the line lies on whole is no touch; a word, a button, a frame's edge is.
     /// </summary>
     internal static class FpsPlaceCheck
     {
         /// <summary>null = free. Else the first few things in the way.</summary>
-        internal static string Touches()
+        internal static string Touches(bool drive = false)
         {
             var hits = new System.Collections.Generic.List<string>();
             foreach (var g in Object.FindObjectsByType<Graphic>())
@@ -183,14 +192,15 @@ namespace PSXRacing.EditorTools
                 if (g.canvasRenderer.GetInheritedAlpha() < 0.05f || g is Text empty && string.IsNullOrEmpty(empty.text)) continue;
                 var screen = ((RectTransform)root.transform).rect;
                 var r = On(g is Text t ? Written(t) : g.rectTransform.rect, g.rectTransform, root.transform);
-                for (int side = 0; side < 4; side++)
+                foreach (FpsOverlay.Spot spot in System.Enum.GetValues(typeof(FpsOverlay.Spot)))
                 {
-                    var p = FpsOverlay.PlaceOn(screen.width, screen.height, (side & 1) == 1, side > 1);
+                    if (spot == FpsOverlay.Spot.City && !drive) continue;
+                    var p = FpsOverlay.PlaceOn(screen.width, screen.height, spot);
                     p.position += screen.min;
                     if (!p.Overlaps(r)) continue;
                     bool ground = !(g is Text) && r.xMin <= p.xMin && r.xMax >= p.xMax && r.yMin <= p.yMin && r.yMax >= p.yMax && g.GetComponent<Selectable>() == null;
                     if (ground) continue;
-                    hits.Add(g.name + (g is Text w ? " \"" + w.text + "\"" : "") + ((side & 1) == 1 ? " (right)" : " (left)"));
+                    hits.Add(g.name + (g is Text w ? " \"" + w.text + "\"" : "") + " (" + spot + ")");
                     break;
                 }
             }
@@ -213,7 +223,7 @@ namespace PSXRacing.EditorTools
             var o = new GameObject("FpsOverlay (picture)").AddComponent<FpsOverlay>();
             typeof(FpsOverlay).GetMethod("Build", Any).Invoke(o, null);
             var line = (Text)typeof(FpsOverlay).GetField("text", Any).GetValue(o);
-            line.text = "60 FPS   16.6 ms   worst 17 ms   60 CAP";
+            line.text = "60 FPS  16.6 ms  worst 17 ms  60 CAP";
             line.color = new Color(0.55f, 1f, 0.55f);
             var canvas = o.GetComponent<Canvas>();
             canvas.enabled = true;
@@ -383,15 +393,15 @@ namespace PSXRacing.EditorTools
                 using (var rig = new PictureRig(w, h))
                 {
                     yield return Frames(12);
-                    MenuGoPlayCheck.Line("    " + rig.Take("race_" + on));
+                    MenuGoPlayCheck.Line("    " + rig.Take("race_" + on, true));
                     FpsPlaceCheck.CitySample();
-                    MenuGoPlayCheck.Line("    " + rig.Take("race_" + on + "_city"));
+                    MenuGoPlayCheck.Line("    " + rig.Take("race_" + on + "_city", true));
                     open.Invoke(pause, new object[] { true });
                     yield return Frames(6);
-                    MenuGoPlayCheck.Line("    " + rig.Take("pause_" + on));
+                    MenuGoPlayCheck.Line("    " + rig.Take("pause_" + on, true));
                     pause.OpenSettings(SettingsTab.System);
                     yield return Frames(6);
-                    MenuGoPlayCheck.Line("    " + rig.Take("system_" + on));
+                    MenuGoPlayCheck.Line("    " + rig.Take("system_" + on, true));
                     open.Invoke(pause, new object[] { false });
                     yield return Frames(4);
                 }
@@ -429,7 +439,7 @@ namespace PSXRacing.EditorTools
                 }
             }
 
-            internal string Take(string name)
+            internal string Take(string name, bool drive = false)
             {
                 if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return "no graphics device";
                 string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "menus1222");
@@ -438,7 +448,7 @@ namespace PSXRacing.EditorTools
                 Canvas.ForceUpdateCanvases();
                 foreach (var c in changed) MenuKit.Resharpen(c);
                 Canvas.ForceUpdateCanvases();
-                string touch = FpsPlaceCheck.Touches();
+                string touch = FpsPlaceCheck.Touches(drive);
                 Check(touch == null, "nothing of " + name + " stands where the FPS line does", touch);
                 var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
                 if (!UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, request)) return "the pipeline takes no request";
@@ -792,6 +802,12 @@ namespace PSXRacing.EditorTools
             if (System.Environment.GetEnvironmentVariable("PSX_MENU_THEN") == "parts")
             {
                 EditorApplication.playModeStateChanged += MenuGoPlayCheck.ThenParts;
+                EditorApplication.ExitPlaymode();
+                yield break;
+            }
+            if (System.Environment.GetEnvironmentVariable("PSX_MENU_THEN") == "selftest")
+            {
+                EditorApplication.playModeStateChanged += MenuGoPlayCheck.ThenSelfTest;
                 EditorApplication.ExitPlaymode();
                 yield break;
             }
