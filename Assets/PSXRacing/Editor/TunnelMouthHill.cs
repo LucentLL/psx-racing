@@ -244,8 +244,9 @@ namespace PSXRacing.EditorTools
     /// the drawn ground's own edges hung free over it.
     /// This one is a single surface: tied to the drawn ground all round the opening the tube cuts in it, to the verge in front, to the
     /// top of the masonry, never under the crown's cover, and drawn tight between them with the land's own shape behind. In front the two
-    /// sides come down in a V onto the wall's ends (the photographs). Rock where the slope is steep over more than one step, its border a
-    /// wandering line through the triangles, no patch under 7 m2, standing a little out of the leaves.
+    /// sides come down in a V onto the wall's ends (the photographs). Where the slope is steep over more than one step a body of rock
+    /// comes up THROUGH the closed leaf slope: its rim lies under the leaves and leaves lie in its hollows, so its outline is where the
+    /// two meet. Where a rock cut runs up to a mouth, a pile of leaves leans on its last metres and falls away along it: the cut runs out.
     /// </summary>
     public sealed class TunnelMouthHill
     {
@@ -298,7 +299,23 @@ namespace PSXRacing.EditorTools
             xa.Sort(); xs = xa.ToArray(); C = xs.Length;
         }
 
-        const byte Off = 0, Fixed = 1, Free = 2;
+        /// <summary>A cut's drawn ground beside the road at a row: heights at <see cref="CutFrom"/> + i * CutStep out, the highest within 0.3 m
+        /// along the road. Null: no upright face there.</summary>
+        float[] Cut(float d, float sd, float y0)
+        {
+            var o = new float[Mathf.CeilToInt((Beyond - 0.2f - CutFrom) / CutStep)]; float top = float.MinValue; bool face = false;
+            for (int i = 0; i < o.Length; i++) o[i] = float.NaN;
+            foreach (float e in new[] { -0.3f, 0f, 0.3f })
+            {
+                var (c, r) = frame(d + e);
+                for (int i = 0; i < o.Length; i++) { var q = c + r * (sd * (CutFrom + i * CutStep)); float g = drawn.Top(q.x, q.z); if (!(g <= o[i]) && !float.IsNaN(g)) { o[i] = g; top = Mathf.Max(top, g); } }
+            }
+            for (int i = 3; i < o.Length; i++) face |= o[i] - o[i - 3] > 0.7f;
+            return face && top - y0 > 0.6f ? o : null;
+        }
+        const float CutFrom = 4.2f, CutStep = 0.15f, PileSlope = 1.1f;
+
+        const byte Fixed = 1, Free = 2;
         const float Under = 0.04f, Beyond = 9.4f;            // how deep this hill lies under other ground; the rock cuts end nearer the road than that
 
         /// <summary>The drawn ground breaks off between two points (a sheet's edge over another one): the height of the step.</summary>
@@ -327,12 +344,14 @@ namespace PSXRacing.EditorTools
             int N = R * C;
             p = new Vector3[N]; vis = new float[N]; on = new bool[N]; open = new bool[N]; stone = new bool[N];
             var kind = new byte[N]; var y = new float[N]; var lo = new float[N]; var hi = new float[N]; var pull = new float[N]; var aim = new float[N];
-            var g = new float[N]; var rr = new Vector3[R];
+            var g = new float[N]; var rr = new Vector3[R]; var cc = new Vector3[R]; var tuck = new bool[N]; var pile = new bool[N];
             float yA = frame(0f).c.y, yB = frame(total).c.y;
             for (int ri = 0; ri < R; ri++)
             {
-                var (c, r) = frame(ds[ri]); rr[ri] = r;
+                var (c, r) = frame(ds[ri]); rr[ri] = r; cc[ri] = c;
                 float u = us[ri], y0 = atA[ri] ? yA : yB;
+                bool nearCut = u > -0.2f && u < 9f; float dc = ds[ri] + (u < 0.4f ? (atA[ri] ? -1f : 1f) * (0.4f - u) : 0f);      // the row in the wall's face looks at the cut just in front of it
+                float[] cutL = nearCut ? Cut(dc, -1f, c.y) : null, cutR = nearCut ? Cut(dc, 1f, c.y) : null;
                 for (int ci = 0; ci < C; ci++)
                 {
                     int k = ri * C + ci; float x = xs[ci], ax = Mathf.Abs(x);
@@ -371,6 +390,27 @@ namespace PSXRacing.EditorTools
                         float cover = c.y + crown - Mathf.Max(0f, ax - (halfW + 1.5f)) * 1.6f;
                         if (ax < wallX + 1f) lo[k] = Mathf.Max(lo[k], cover);
                         if (inner && u > -1.2f) { kind[k] = Fixed; y[k] = y0 + (ax <= stepX ? top : stepTop) - 0.06f; open[k] = true; continue; }
+                    }
+                    var cut0 = x < 0f ? cutL : cutR;
+                    if (cut0 != null && (under || u < 0.4f) && ax < Beyond - 0.2f)
+                    {
+                        // leaves leaning on the cut: over its edge for the first two metres, then falling away along it, steeper at first
+                        float most = float.NegativeInfinity, edge = float.MinValue, face = Beyond;
+                        for (int i = 3; i < cut0.Length && face == Beyond; i++) if (cut0[i] - cut0[i - 3] > 0.7f) face = CutFrom + (i - 1.5f) * CutStep;
+                        for (int i = 0; i < cut0.Length; i++)
+                        {
+                            if (float.IsNaN(cut0[i])) continue;
+                            // 0.25 m over the rock's edge itself: it lies between two points of the grid, and the leaves are drawn straight from one to the other
+                            float at0 = CutFrom + i * CutStep; most = Mathf.Max(most, cut0[i] + (Mathf.Abs(at0 - face) < 0.4f ? 0.25f : 0.08f) - PileSlope * Mathf.Abs(ax - at0));
+                            if (at0 < face + 1f) edge = Mathf.Max(edge, cut0[i]);
+                        }
+                        float far = Mathf.Max(0f, u - 1.8f + (Noise(q.x / 1.6f, 4.4f, q.z / 1.6f) - 0.5f) * 1.2f * Mathf.Clamp01(u - 0.5f)), fall = 0.5f * far + 0.3f * Mathf.Min(far, 1.2f);
+                        float left = edge - fall - c.y; if (left < 0.45f) fall += 3f * (0.45f - left);          // its end is a clean one, no thin film over the rock's foot
+                        most = Mathf.Max(Mathf.Min(most - fall, c.y + 1.6f * (ax - foot)), side); if (hasRail) most = Mathf.Min(most, hi[k]);
+                        kind[k] = Fixed; pile[k] = true;
+                        if (!under || most > g[k] + 0.04f && (u < 2.6f || ax < face || g[k] < c.y + 0.6f)) { y[k] = most; open[k] = true; }
+                        else { y[k] = Mathf.Min(g[k] - Under, Mathf.Max(most, c.y - 0.3f)); tuck[k] = most > c.y - 0.25f; }     // on under the rock's edge, however far that lies back
+                        continue;
                     }
                     if (under)
                     {
@@ -526,12 +566,13 @@ namespace PSXRacing.EditorTools
             for (int k = 0; k < N; k++)
             {
                 float ax = Mathf.Abs(xs[k % C]);
-                if (!on[k] || !open[k] || (us[k / C] > -0.2f && ax < roadHalf + 1.6f)) { rho[k] = -9f; continue; }
+                if (!on[k] || !open[k] || pile[k] || (us[k / C] > -0.2f && ax < roadHalf + 1.6f)) { rho[k] = -9f; continue; }
                 var q = p[k];
                 rho[k] = deg[k] - 51f + (Noise(q.x / 3.1f + 17f, y[k] / 3.1f, q.z / 3.1f) - 0.5f) * 24f + (Noise(q.x / 1.4f + 5f, y[k] / 1.4f, q.z / 1.4f) - 0.5f) * 8f
                     - Mathf.Max(0f, 1.6f - other[k]) * 12f * Mathf.Clamp01((68f - deg[k]) / 14f) - Mathf.Max(0f, 2.2f - wall[k]) * 14f;
             }
             float Area(int k) { int ri = k / C, ci = k % C; return 0.25f * (ds[Mathf.Min(R - 1, ri + 1)] - ds[Mathf.Max(0, ri - 1)]) * (xs[Mathf.Min(C - 1, ci + 1)] - xs[Mathf.Max(0, ci - 1)]); }
+            var parts = new List<int[]>();
             void Sweep(bool of, float least, float set, bool count)
             {
                 var seen = new bool[N]; var st = new Stack<int>(); var part = new List<int>();
@@ -545,7 +586,7 @@ namespace PSXRacing.EditorTools
                         void Go(int r2, int c2) { if (r2 < 0 || c2 < 0 || r2 >= R || c2 >= C) return; int j = r2 * C + c2; if (!seen[j] && on[j] && rho[j] > 0f == of && Tied(ri, ci, r2, c2)) { seen[j] = true; st.Push(j); } }
                         Go(ri - 1, ci); Go(ri + 1, ci); Go(ri, ci - 1); Go(ri, ci + 1);
                     }
-                    if (sum < least) foreach (int k in part) rho[k] = set; else if (count) rockParts++;
+                    if (sum < least) foreach (int k in part) rho[k] = set; else if (count) { rockParts++; parts.Add(part.ToArray()); }
                 }
             }
             {
@@ -559,13 +600,6 @@ namespace PSXRacing.EditorTools
                 rho = m;
             }
             Sweep(false, 4f, 1.5f, false); Sweep(true, 15f, -2f, true);
-            for (int k = 0; k < N; k++) if (rho[k] > 0f && kind[k] == Free)
-                {
-                    // standing out of the leaves, in blocks, nothing at its border
-                    float b = Noise(p[k].x / 1.7f + 31f, y[k] / 1.2f, p[k].z / 1.7f), block = 0.5f * Mathf.Floor(b * 4f) / 3f + 0.5f * b;
-                    y[k] += 0.75f * Mathf.SmoothStep(0f, 1f, rho[k] / 9f) * (0.2f + 0.8f * block);
-                    if (us[k / C] > -0.2f) y[k] = Mathf.Min(y[k], hi[k] + 0.25f);
-                }
             for (int k = 0; k < N; k++)
             {
                 if (!on[k]) continue;
@@ -585,31 +619,21 @@ namespace PSXRacing.EditorTools
                 return false;
             }
             var at = new int[N]; for (int k = 0; k < N; k++) at[k] = -1;
-            var cut = new Dictionary<long, int>();
             Vector3 Normal(int k) { Slope(k, out float a, out float b); Vector3 r = rr[k / C], f = Vector3.Cross(r, Vector3.up); return (Vector3.up - r * a - f * b).normalized; }
-            int Vert(Vector3 q, Vector3 n) { verts.Add(q); norms.Add(n); uvs.Add(new Vector2(q.x, q.z) / tile); return verts.Count - 1; }
-            int Node(int k) => at[k] >= 0 ? at[k] : at[k] = Vert(p[k], Normal(k));
-            int Between(int a, int b)
+            // the picture lies on the ground as seen from above; on the steep sides it is laid out along the slope, or its leaves would be drawn long
+            Vector2 Uv(Vector3 q, int k)
             {
-                if (a > b) { int s = a; a = b; b = s; }
-                long key = ((long)a << 32) | (uint)b;
-                if (cut.TryGetValue(key, out int i)) return i;
-                float w = Mathf.Clamp(rho[a] / (rho[a] - rho[b]), 0.08f, 0.92f);
-                return cut[key] = Vert(Vector3.Lerp(p[a], p[b], w), Vector3.Lerp(Normal(a), Normal(b), w).normalized);
+                float ax = Mathf.Abs(xs[k % C]), w = us[k / C] > -0.2f ? Mathf.SmoothStep(0f, 1f, (ax - 4.2f) / 1.5f) : Mathf.SmoothStep(0f, 1f, (ax - wallX) / 1.5f), more = 0.65f * w * (q.y - cc[k / C].y) * Mathf.Sign(xs[k % C]);
+                return new Vector2(q.x + rr[k / C].x * more, q.z + rr[k / C].z * more) / tile;
             }
-            void Put(List<int> l, int a, int b, int c)
+            int Vert(Vector3 q, int k) { verts.Add(q); norms.Add(Normal(k)); uvs.Add(Uv(q, k)); return verts.Count - 1; }
+            int Node(int k) => at[k] >= 0 ? at[k] : at[k] = Vert(p[k], k);
+            void Put(int a, int b, int c)
             {
                 Vector3 n = Vector3.Cross(verts[b] - verts[a], verts[c] - verts[a]); if (n.sqrMagnitude < 1e-10f) return;
-                l.Add(a); if (n.y >= 0f) { l.Add(b); l.Add(c); } else { l.Add(c); l.Add(b); }
+                leaves.Add(a); if (n.y >= 0f) { leaves.Add(b); leaves.Add(c); } else { leaves.Add(c); leaves.Add(b); }
             }
-            void Tri(int a, int b, int c)
-            {
-                bool A = rho[a] > 0f, B = rho[b] > 0f, D = rho[c] > 0f;
-                if (A == B && B == D) { Put(A ? rock : leaves, Node(a), Node(b), Node(c)); return; }
-                if (A == B) { int s = a; a = c; c = b; b = s; } else if (A == D) { int s = a; a = b; b = c; c = s; }     // a: the one that differs
-                int ab = Between(a, b), ac = Between(a, c); var one = rho[a] > 0f ? rock : leaves; var two = rho[a] > 0f ? leaves : rock;
-                Put(one, Node(a), ab, ac); Put(two, ab, Node(b), Node(c)); Put(two, ab, Node(c), ac);
-            }
+            void Tri(int a, int b, int c) => Put(Node(a), Node(b), Node(c));
             for (int ri = 0; ri + 1 < R; ri++)
                 for (int ci = 0; ci + 1 < C; ci++)
                 {
@@ -618,10 +642,10 @@ namespace PSXRacing.EditorTools
                     float m0 = Mathf.Min(us[ri], us[ri + 1]), m1 = Mathf.Max(us[ri], us[ri + 1]);
                     bool face = m0 < -0.2f && m0 > -1.2f && m1 > -1.2f && m1 < 0f;                                     // beside the masonry's end
                     if (face && Mathf.Abs(xs[ci]) < wallX != Mathf.Abs(xs[ci + 1]) < wallX) continue;
-                    if (!(open[a] || open[b] || open[d] || open[e]) && !Hole(p[a], p[b], p[d], p[e], m0 < -0.2f)) continue;
+                    if (!(open[a] || open[b] || open[d] || open[e]) && !(tuck[a] || tuck[b] || tuck[d] || tuck[e]) && !Hole(p[a], p[b], p[d], p[e], m0 < -0.2f)) continue;
                     if (Mathf.Abs(y[a] - y[e]) <= Mathf.Abs(y[b] - y[d])) { Tri(a, d, e); Tri(a, e, b); } else { Tri(a, d, b); Tri(b, d, e); }
                     // the lip: how far this hill lies under the edge of the ground it is tied to
-                    foreach (int k in new[] { a, b, d, e }) if (!open[k]) worstLip = Mathf.Max(worstLip, g[k] - y[k]);
+                    foreach (int k in new[] { a, b, d, e }) if (!open[k] && !pile[k]) worstLip = Mathf.Max(worstLip, g[k] - y[k]);
                 }
             // beside the masonry's end the hill runs 14 cm into it, at the height it has beside it
             for (int ri = 0; ri + 1 < R; ri++)
@@ -632,8 +656,73 @@ namespace PSXRacing.EditorTools
                     if (Mathf.Abs(Mathf.Abs(xs[ci]) - (wallX + 0.04f)) > 0.001f) continue;
                     int a = ri * C + ci, d = a + C; Vector3 wa = rr[ri] * (-Mathf.Sign(xs[ci]) * 0.14f), wd = rr[ri + 1] * (-Mathf.Sign(xs[ci]) * 0.14f);
                     if (!on[a] || !on[d] || !(open[a] || open[d])) continue;
-                    int i0 = Node(a), i1 = Node(d), i2 = Vert(p[a] + wa, Normal(a)), i3 = Vert(p[d] + wd, Normal(d)); var l = rho[a] > 0f || rho[d] > 0f ? rock : leaves;
-                    Put(l, i0, i1, i3); Put(l, i0, i3, i2);
+                    int i0 = Node(a), i1 = Node(d), i2 = Vert(p[a] + wa, a), i3 = Vert(p[d] + wd, d);
+                    Put(i0, i1, i3); Put(i0, i3, i2);
+                }
+            }
+            foreach (var part in parts) Rock(part, rho, Normal);
+        }
+
+        const float RockStep = 0.22f;
+        /// <summary>One body of rock: laid out on a plane that faces the slope (seen from above a 70 degree slope is all long slivers), each
+        /// point let down on the leaves and from there pushed out in beds and blocks, or in under the leaves toward the border.</summary>
+        void Rock(int[] part, float[] rho, Func<int, Vector3> normal)
+        {
+            var skin = new DrawnGround(); for (int i = 0; i < leaves.Count; i += 3) skin.Add(verts[leaves[i]], verts[leaves[i + 1]], verts[leaves[i + 2]]);
+            Vector3 mid = Vector3.zero, n = Vector3.zero; foreach (int k in part) { mid += p[k]; n += normal(k); }
+            mid /= part.Length; n.Normalize();
+            Vector3 ea = Vector3.Cross(Vector3.up, n).normalized, eb = Vector3.Cross(n, ea);
+            float a0 = 1e9f, a1 = -1e9f, b0 = 1e9f, b1 = -1e9f;
+            foreach (int k in part) { float a = Vector3.Dot(p[k] - mid, ea), b = Vector3.Dot(p[k] - mid, eb); a0 = Mathf.Min(a0, a); a1 = Mathf.Max(a1, a); b0 = Mathf.Min(b0, b); b1 = Mathf.Max(b1, b); }
+            a0 -= 1.5f; b0 -= 1.5f; int na = Mathf.CeilToInt((a1 + 1.5f - a0) / RockStep) + 1, nb = Mathf.CeilToInt((b1 + 1.5f - b0) / RockStep) + 1;
+            // the points of the hill round it, for "how much rock" at a place between them
+            var by = new List<int>(); for (int k = 0; k < p.Length; k++) if (on[k] && (p[k] - mid).magnitude < a1 - a0 + b1 - b0) by.Add(k);
+            var v = new List<Vector3>(); var up = new List<Vector3>(); var t = new List<int>(); var shows = new List<bool>(); var id = new int[na * nb];
+            for (int j = 0; j < nb; j++)
+                for (int i = 0; i < na; i++)
+                {
+                    id[j * na + i] = -1; Vector3 q = mid + ea * (a0 + i * RockStep) + eb * (b0 + j * RockStep); float hit = float.NaN;
+                    for (float s = 3f; s > -3f; s -= 0.08f) { var w = q + n * s; float g = skin.Top(w.x, w.z); if (!float.IsNaN(g) && w.y < g) { hit = s + 0.04f; break; } }
+                    if (float.IsNaN(hit)) continue;
+                    q += n * hit; float sum = 0f, e = 0f;
+                    foreach (int k in by) { float m = (p[k] - q).sqrMagnitude; if (m > 2.6f) continue; float w = 1f / (0.05f + m); w *= w; sum += w; e += w * Mathf.Max(rho[k], -9f); }
+                    if (sum <= 0f) continue;
+                    e = e / sum - 3.5f + (Noise(q.x / 1.7f + 7f, q.y / 1.7f, q.z / 1.7f) - 0.5f) * 7f + (Noise(q.x / 0.7f, q.y / 0.7f + 3f, q.z / 0.7f) - 0.5f) * 4f;
+                    // beds about 0.6 m thick, broken into blocks
+                    float bed = (q.y + 0.22f * q.x - 0.13f * q.z) / 0.62f + (Noise(q.x / 2.6f, 11f, q.z / 2.6f) - 0.5f) * 1.1f; int row = Mathf.FloorToInt(bed);
+                    float along = (q.x * ea.x + q.z * ea.z) / 1.25f + Hash(row, 3, 71) * 9f, block = 0.65f * Hash(Mathf.FloorToInt(along), row, 23) + 0.35f * Hash(row, 9, 41);
+                    float o = Mathf.SmoothStep(0f, 1f, (e + 1.5f) / 8f), d = -0.22f + o * (0.3f + 0.42f * block);
+                    id[j * na + i] = v.Count; v.Add(q + n * d); up.Add(n); shows.Add(d > 0.02f);
+                }
+            for (int j = 0; j + 1 < nb; j++)
+                for (int i = 0; i + 1 < na; i++)
+                {
+                    int i0 = id[j * na + i], i1 = id[j * na + i + 1], i2 = id[j * na + na + i], i3 = id[j * na + na + i + 1];
+                    if (i0 < 0 || i1 < 0 || i2 < 0 || i3 < 0 || !(shows[i0] || shows[i1] || shows[i2] || shows[i3])) continue;
+                    if ((v[i0] - v[i3]).sqrMagnitude <= (v[i1] - v[i2]).sqrMagnitude) { t.Add(i0); t.Add(i2); t.Add(i3); t.Add(i0); t.Add(i3); t.Add(i1); } else { t.Add(i0); t.Add(i2); t.Add(i1); t.Add(i1); t.Add(i2); t.Add(i3); }
+                }
+            // a scrap of rock by itself looks like litter: gone under 1.5 m2
+            int T = t.Count / 3; var root = new int[v.Count]; for (int i = 0; i < root.Length; i++) root[i] = i;
+            int Root(int i) { while (root[i] != i) i = root[i] = root[root[i]]; return i; }
+            for (int i = 0; i < T; i++) for (int c = 0; c < 3; c++) { int a = t[3 * i + c], b = t[3 * i + (c + 1) % 3]; if (shows[a] && shows[b]) root[Root(b)] = Root(a); }
+            int Own(int i) { for (int c = 0; c < 3; c++) if (shows[t[3 * i + c]]) return Root(t[3 * i + c]); return 0; }
+            var size = new float[v.Count]; var fn = new Vector3[T];
+            for (int i = 0; i < T; i++)
+            {
+                Vector3 cr = Vector3.Cross(v[t[3 * i + 1]] - v[t[3 * i]], v[t[3 * i + 2]] - v[t[3 * i]]);
+                if (Vector3.Dot(cr, up[t[3 * i]] + up[t[3 * i + 1]] + up[t[3 * i + 2]]) < 0f) { cr = -cr; int s = t[3 * i + 1]; t[3 * i + 1] = t[3 * i + 2]; t[3 * i + 2] = s; }
+                fn[i] = cr; size[Own(i)] += 0.5f * cr.magnitude;
+            }
+            var fans = new List<int>[v.Count];
+            for (int i = 0; i < 3 * T; i++) (fans[t[i]] ??= new List<int>()).Add(i / 3);
+            for (int i = 0; i < T; i++)
+            {
+                if (size[Own(i)] < 1.5f || fn[i].sqrMagnitude < 1e-10f) continue;
+                for (int c = 0; c < 3; c++)
+                {
+                    // a corner takes the light of the faces that turn less than 40 degrees from this one: the blocks keep their edges
+                    Vector3 lit = Vector3.zero, own = fn[i].normalized; foreach (int f in fans[t[3 * i + c]]) if (Vector3.Dot(fn[f].normalized, own) > 0.77f) lit += fn[f];
+                    Vector3 q = v[t[3 * i + c]]; rock.Add(verts.Count); verts.Add(q); norms.Add(lit.normalized); uvs.Add(new Vector2(q.x, q.z) / tile);
                 }
             }
         }
