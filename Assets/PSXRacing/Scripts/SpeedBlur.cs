@@ -1225,12 +1225,12 @@ namespace PSXRacing
             return true;
         }
 
-        /// <summary>How far in front of its camera the HUD hangs while it has one of its own. It was a metre: a pixel of
-        /// the 2054 lines is 0.6 mm there, and five kilometres out (Charlotte) a float steps by 0.5 mm, so every
-        /// frame the lens moved the whole HUD was rounded up to a pixel this way or that ("hud jiggles", owner
-        /// 2026-12-23). At fifty metres the same step is a sixtieth of a pixel; the size on the screen is the same,
-        /// and nothing can stand in front of it (this camera draws the HUD alone).</summary>
-        static readonly float HudPlaneM = System.Environment.GetEnvironmentVariable("PSX_HUDPLANE") == "0" ? 1f : 50f;
+        /// <summary>How far in front of its camera the HUD hangs while it has one of its own: a metre. A pixel of the
+        /// 2054 lines is 0.6 mm there, and five kilometres out (Charlotte) a float steps by 0.5 mm, so a lens that moves
+        /// CAN round the whole HUD up to a pixel this way or that ("hud jiggles", owner 2026-12-23). PSX_HUDPLANE=50
+        /// hangs it at fifty metres (a sixtieth of a pixel). Off: in the pause that was measured the lens stood without
+        /// it, and no picture has shown the HUD at fifty metres yet.</summary>
+        static readonly float HudPlaneM = System.Environment.GetEnvironmentVariable("PSX_HUDPLANE") == "50" ? 50f : 1f;
 
         Camera MakeHudCamera()
         {

@@ -66,9 +66,11 @@ namespace PSXRacing
         public static int Settles;
         public static string SettledBy = "";
 
-        /// <summary>A piece that came INTO BEING in a pause (a streamed tile, a lamp's new halo) and fades up on
-        /// <see cref="time"/>: without this it would wait at nothing until the game goes on.</summary>
-        public static float BornNow(string what, float seconds = 1.5f) { if (Standing) Settle(seconds, what); return time; }
+        /// <summary>The clock of pieces that ARRIVE and fade up once (a streamed tile, a lamp's new halo): it runs on in a
+        /// pause, or they would wait at nothing until the game goes on. They do not let anything else move: tiles arrive for
+        /// a minute of a pause in the city, and each one had the blur, the paint and the lamps' eases run on for 1.5 s
+        /// (measured 12-23: 1.7 % of the picture over 8 levels in the first 5 s of a pause).</summary>
+        public static float Arrivals => Time.unscaledTime;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Boot()
