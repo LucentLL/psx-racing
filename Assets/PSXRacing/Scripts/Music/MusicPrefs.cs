@@ -22,22 +22,29 @@ namespace PSXRacing
                 int v = Mathf.Clamp(Mathf.RoundToInt(value / (float)StepPercent) * StepPercent, 0, 100);
                 if (Percent == v) return;
                 vol = v;
-                PlayerPrefs.SetInt(VolKey, v);
-                PlayerPrefs.Save();
+                Keep(VolKey, v);
             }
         }
 
         public static bool On
         {
             get { if (on < 0) on = PlayerPrefs.GetInt(OnKey, 1) != 0 ? 1 : 0; return on == 1; }
-            set { on = value ? 1 : 0; PlayerPrefs.SetInt(OnKey, on); PlayerPrefs.Save(); }
+            set { on = value ? 1 : 0; Keep(OnKey, on); }
         }
 
         /// <summary>Off: races keep the ambient level.</summary>
         public static bool DnbInRaces
         {
             get { if (dnb < 0) dnb = PlayerPrefs.GetInt(DnbKey, 1) != 0 ? 1 : 0; return dnb == 1; }
-            set { dnb = value ? 1 : 0; PlayerPrefs.SetInt(DnbKey, dnb); PlayerPrefs.Save(); }
+            set { dnb = value ? 1 : 0; Keep(DnbKey, dnb); }
+        }
+
+        /// <summary>A test run in the built game shares the player's own settings: nothing of it is written.</summary>
+        static void Keep(string key, int v)
+        {
+            if (MasterOut.Muted && !Application.isEditor) return;
+            PlayerPrefs.SetInt(key, v);
+            PlayerPrefs.Save();
         }
 
         public static float Gain => Percent / 100f;

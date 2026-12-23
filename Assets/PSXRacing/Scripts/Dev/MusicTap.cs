@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using UnityEngine;
 
-namespace PSXRacing.EditorTools
+namespace PSXRacing
 {
     /// <summary>
     /// What a person would hear of one source of the music, recorded without a speaker. A filter gets the sound
@@ -33,6 +33,8 @@ namespace PSXRacing.EditorTools
         /// <summary>Record every source the player makes from now on.</summary>
         public static void Begin()
         {
+            // only ever in a run whose sound is held at zero anyway
+            if (!MasterOut.Muted) { UnityEngine.Debug.LogError("[MusicTap] not a silent run: nothing is recorded"); return; }
             All.Clear();
             shift = latest = 0;
             t0 = AudioSettings.dspTime;
