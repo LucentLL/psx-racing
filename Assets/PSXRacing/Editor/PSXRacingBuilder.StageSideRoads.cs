@@ -34,7 +34,10 @@ namespace PSXRacing.EditorTools
             public float[] bridges;                            // pairs of metres along it: from bank to bank
             public float[] xz, y;
         }
-        [Serializable] class SideRoadFile { public int version; public string stage; public float baseM; public SideRoadRec[] roads; }
+        [Serializable] class SideRoadFile { public int version; public string stage; public float baseM; public float[] gone; public SideRoadRec[] roads; }
+        /// <summary>(sidegrade-1223) x, z of the mouths of streets the map has and the overhead photo has not (the side file's
+        /// "gone"): no other pass lays anything there either.</summary>
+        static float[] sideGone;
 
         /// <summary>One side road ready to build: its own line every SideStepM, outward from the race road.</summary>
         class SideRoad
@@ -82,12 +85,13 @@ namespace PSXRacing.EditorTools
         /// <summary>From StageLoadDem, after the world file: this stage's side roads (none for a stage without the file).</summary>
         static void StageSideRoadsLoad()
         {
-            sideRoads = null; sideHash = null; sideMouth = null; sideGap = null;
+            sideRoads = null; sideHash = null; sideMouth = null; sideGap = null; sideGone = null;
             StageMouths.Clear();
             if (!SideRoadsOn) return;
             string path = ProjectRootPath(StageArtDir + "/" + StagePrefix + "_side.json");
             if (!File.Exists(path)) return;
             var f = JsonUtility.FromJson<SideRoadFile>(File.ReadAllText(path));
+            sideGone = f.gone;
             if (f.roads == null || f.roads.Length == 0) return;
             var list = new List<SideRoad>();
             var hash = new Dictionary<long, List<(int, int)>>();
