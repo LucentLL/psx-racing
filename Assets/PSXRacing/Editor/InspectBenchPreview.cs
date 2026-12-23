@@ -27,11 +27,12 @@ namespace PSXRacing.EditorTools
         static string outDir, world;
         static readonly List<string> report = new List<string>();
 
-        /// <summary>The bench's own test and the pictures in one start of the editor.</summary>
+        /// <summary>The pictures and the bench's own test in one start of the editor (the
+        /// pictures first: a run cut short on a loaded machine still leaves them).</summary>
         public static void CaptureAndTest()
         {
-            LifeSimSelfTest.RunBench();
-            Capture();
+            try { Capture(); }
+            finally { LifeSimSelfTest.RunBench(); }
         }
 
         public static void Capture()
@@ -214,6 +215,7 @@ namespace PSXRacing.EditorTools
                 int diff = ca.Length == cb.Length ? 0 : -1;
                 if (diff == 0) for (int i = 0; i < ca.Length; i++) if (ca[i].r != cb[i].r || ca[i].g != cb[i].g || ca[i].b != cb[i].b) diff++;
                 report.Add((diff == 0 ? "SAME      " : "DIFFERENT ") + a + " / " + b + " " + z.name + ": " + diff + " of " + ca.Length + " pixels differ");
+                File.WriteAllLines(Path.Combine(outDir, "report.txt"), report.ToArray());
                 Object.DestroyImmediate(ta); Object.DestroyImmediate(tb);
             }
         }
