@@ -31,7 +31,7 @@ namespace PSXRacing.EditorTools
     public static partial class CityRefSpots
     {
         static readonly bool scOn = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PSX_FC_SEAT")), scOnly = Environment.GetEnvironmentVariable("PSX_FC_SEAT") == "only";
-        static StringBuilder scTsv, scAt; static float[] scGrass; static byte[] scMark; static readonly Dictionary<string, int> scSlots = new Dictionary<string, int>();
+        static readonly StringBuilder scMend = Environment.GetEnvironmentVariable("PSX_FC_MEND") == "1" ? new StringBuilder() : null; static StringBuilder scTsv, scAt; static float[] scGrass; static byte[] scMark; static readonly Dictionary<string, int> scSlots = new Dictionary<string, int>();
         static readonly Vector3 scDbg = ScDbg(); static Vector3 ScDbg() { var v = Environment.GetEnvironmentVariable("PSX_FC_SEATAT"); if (string.IsNullOrEmpty(v)) return default; var q = v.Split(','); return new Vector3(float.Parse(q[0], CultureInfo.InvariantCulture), float.Parse(q[1], CultureInfo.InvariantCulture), float.Parse(q[2], CultureInfo.InvariantCulture)); }   // PSX_FC_SEATAT=x,z,r: the steep faces there, to the log
         const float ScHoleMinM2 = 0.04f, ScHoleMaxM2 = 6f, ScKinkDeg = 5f, ScGapM = 0.3f, ScThinM = 0.045f;
 
@@ -107,6 +107,55 @@ namespace PSXRacing.EditorTools
             }
             bool Road(int idx) => fcLay[idx] != 0; bool Solid(int idx) => fcLay[idx] != 0 || !float.IsNaN(fcRaised[idx]);
 
+            // ---- what closes them (PSX_FC_MEND=1: fc_mend_(tag).tsv, for tools/city/mend_plan.py) ----
+            var sm = new List<(int q, Vector2 p, Vector2 low, float hi, float lo)>();
+            void Mend(char kind, int surf, float area, List<Vector3> tri)
+            {
+                if (tri.Count < 3) return; double sx = 0, sy = 0, sz = 0; foreach (var v in tri) { sx += v.x; sy += v.y; sz += v.z; } int n = tri.Count; sx = Math.Round(sx / n + pl.p.x, 3); sy = Math.Round(sy / n, 3); sz = Math.Round(sz / n + pl.p.y, 3);
+                scMend.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3:0.000}\t{4:0.000}\t{5:0.000}\t{6:0.00}\t", pl.id, kind, surf, sx, sy, sz, area));
+                foreach (var v in tri) scMend.Append(string.Format(inv, "{0:0},{1:0},{2:0} ", (v.x + pl.p.x - sx) * 1000.0, (v.y - sy) * 1000.0, (v.z + pl.p.y - sz) * 1000.0)); scMend.Append('\n');
+            }
+            // a hole: blocks of 4 x 4 cells over it and 20 cm under its rim, 1 cm below the pavement there
+            void MendHole(List<int> cells, float area)
+            {
+                var near = new HashSet<int>(); var rim = new List<(float x, float z, float y)>(); var surfs = new int[4];
+                foreach (int k in cells) for (int dj = -5; dj <= 5; dj++) for (int di = -5; di <= 5; di++) { int x = k % N + di, z = k / N + dj; if (x < 0 || z < 0 || x >= N || z >= N) continue; int w = z * N + x; if (!near.Add(w) || !Road(w) || fcRaised[w] - fcTop[w] > 0.04f) continue; rim.Add((Cx(x), Cz(z), fcTop[w])); if (CityMeshes.RoadSlot(fcTris[fcTriAt[w]].slot, out _, out int sf)) surfs[sf]++; }
+                if (rim.Count < 8) return; int surf = 1; for (int s = 0; s < 4; s++) if (surfs[s] > surfs[surf]) surf = s;
+                float Y(int i, int j)
+                {
+                    float x = Cx(i) - 0.5f * c, z = Cz(j) - 0.5f * c; double wy = 0, ws = 0; foreach (var r in rim) { double d2 = (r.x - x) * (double)(r.x - x) + (r.z - z) * (double)(r.z - z) + 1e-3, w = 1.0 / (d2 * d2); wy += w * r.y; ws += w; } float y = (float)(wy / ws) - 0.010f;
+                    for (int dj = -1; dj <= 0; dj++) for (int di = -1; di <= 0; di++) { int a = i + di, b = j + dj; if (a < 0 || b < 0 || a >= N || b >= N) continue; int w = b * N + a; if (Road(w)) y = Mathf.Min(y, fcTop[w] - 0.008f); else if (!Solid(w) && !float.IsNaN(scGrass[w]) && scGrass[w] > y - 0.004f && scGrass[w] < y + 0.02f) y = scGrass[w] + 0.004f; } return y;
+                }
+                var tri = new List<Vector3>(); var done = new HashSet<int>();
+                foreach (int k in near)
+                {
+                    int bi = (k % N) / 4 * 4, bj = (k / N) / 4 * 4; if (!done.Add(bj * N + bi)) continue; if (bi + 4 >= N || bj + 4 >= N) continue;
+                    // (never up through anything lower than the pavement: a gutter, a lower road)
+                    bool low = false; float y00 = Y(bi, bj), y10 = Y(bi + 4, bj), y01 = Y(bi, bj + 4), y11 = Y(bi + 4, bj + 4), top = Mathf.Max(Mathf.Max(y00, y10), Mathf.Max(y01, y11)); bool any = false;
+                    for (int dj = 0; dj < 4; dj++) for (int di = 0; di < 4; di++) { int w = (bj + dj) * N + bi + di; if (!Solid(w)) { any = true; continue; } float t = Road(w) ? fcTop[w] : fcRaised[w]; if (!float.IsNaN(fcRaised[w])) t = Road(w) ? Mathf.Max(t, fcRaised[w]) : t; if (t < top - 0.03f) low = true; } if (low && !any) continue;
+                    float x0 = Cx(bi) - 0.5f * c, z0 = Cz(bj) - 0.5f * c, x1 = x0 + 4 * c, z1 = z0 + 4 * c; var A = new Vector3(x0, y00, z0); var B = new Vector3(x1, y10, z0); var C = new Vector3(x1, y11, z1); var D = new Vector3(x0, y01, z1); tri.Add(A); tri.Add(C); tri.Add(B); tri.Add(A); tri.Add(D); tri.Add(C);
+                }
+                Mend('H', surf, area, tri);
+            }
+            // a step in the grass: a slope from its top edge down over the low side, no farther than the next pavement
+            void MendStep(List<(int q, Vector2 p, Vector2 low, float hi, float lo)> l, Vector2 dir, float step)
+            {
+                for (int s = 0; s < l.Count;)
+                {
+                    int e = s; while (e + 1 < l.Count && l[e + 1].q - l[e].q <= 2 && Vector2.Dot(l[e + 1].low, l[s].low) > 0f) e++;
+                    var rows = new List<Vector3[]>(); int n = Mathf.Max(1, Mathf.CeilToInt((e - s) * step / 0.4f));
+                    float G(Vector2 p, float dflt) { int i = Ci(p.x), j = Cj(p.y); if (!In(i, j)) return dflt; float g = scGrass[j * N + i]; return float.IsNaN(g) ? dflt : g; }
+                    for (int k = 0; k <= n; k++)
+                    {
+                        var r = l[s + (e - s) * k / n]; var p = r.p + dir * (k == 0 ? -0.06f : k == n ? 0.06f : 0f); float st = r.hi - r.lo, w = Mathf.Clamp(4f * st, 0.35f, 1.2f); for (float t = 0.05f; t <= w; t += 0.05f) { var z = p + r.low * t; int i = Ci(z.x), j = Cj(z.y); if (In(i, j) && Solid(j * N + i)) { w = t - 0.04f; break; } } if (w < 0.12f) w = 0.12f;
+                        var a = p - r.low * 0.12f; var m = p + r.low * (0.5f * w); var b = p + r.low * w; float ya = Mathf.Max(r.hi, G(a, r.hi)) + 0.004f, yb = G(b, r.lo) - 0.01f, ym = Mathf.Max(0.5f * (ya + yb), G(m, r.lo) + 0.006f);
+                        rows.Add(new[] { new Vector3(a.x, ya, a.y), new Vector3(m.x, ym, m.y), new Vector3(b.x, yb, b.y) });
+                    }
+                    var tri = new List<Vector3>(); for (int k = 0; k + 1 < rows.Count; k++) for (int z = 0; z < 2; z++) { var A = rows[k][z]; var B = rows[k + 1][z]; var C = rows[k + 1][z + 1]; var D = rows[k][z + 1]; tri.Add(A); tri.Add(B); tri.Add(C); tri.Add(A); tri.Add(C); tri.Add(D); }
+                    Mend('E', 0, (e - s + 1) * step, tri); s = e + 1;
+                }
+            }
+
             // ---- H: grass inside the pavement ----
             var lotsNear = new List<CityMap.Lot>(); foreach (var l in map.lots) if (l.ring != null && l.box.x <= pl.p.x + R && l.box.z >= pl.p.x - R && l.box.y <= pl.p.y + R && l.box.w >= pl.p.y - R) lotsNear.Add(l);
             bool LotAt(float x, float z) { var q = new Vector2(x, z); if (CityMeshes.SurveyPavedAt(map, q, 0.05f)) return true; foreach (var l in lotsNear) { bool ins = false; var r = l.ring; for (int u = 0, v = r.Length - 1; u < r.Length; v = u++) if ((r[u].y > z) != (r[v].y > z) && x < (r[v].x - r[u].x) * (z - r[u].y) / (r[v].y - r[u].y) + r[u].x) ins = !ins; if (ins) return true; } return false; }
@@ -136,7 +185,7 @@ namespace PSXRacing.EditorTools
                 }
                 // (the patch without its rim: half a cell and more on every side)
                 float area = comp.Count * c * c; if (outside || !junction || area < ScHoleMinM2 || area > ScHoleMaxM2 || nRoad < 2 * nSolid || nLot * 5 > nRoad) continue;   // (a planting strip between a walk or the road and a car park is none)
-                float mx = 0f, mz = 0f; foreach (int k in comp) { mx += Cx(k % N); mz += Cz(k / N); } holes++; holeM2 += area; At("H", mx / comp.Count, mz / comp.Count, area);
+                float mx = 0f, mz = 0f; foreach (int k in comp) { mx += Cx(k % N); mz += Cz(k / N); } holes++; holeM2 += area; At("H", mx / comp.Count, mz / comp.Count, area); if (scMend != null) MendHole(comp, area);
             }
 
             // ---- E: a steep face with grass on both sides ----
@@ -146,7 +195,7 @@ namespace PSXRacing.EditorTools
                 // the longest edge in plan
                 var pa = new Vector2(a.x, a.z); var pb = new Vector2(b.x, b.z); var pc = new Vector2(cc.x, cc.z); float l0 = (pb - pa).magnitude, l1 = (pc - pb).magnitude, l2 = (pa - pc).magnitude; Vector3 u, v;
                 if (l0 >= l1 && l0 >= l2) { u = a; v = b; } else if (l1 >= l2) { u = b; v = cc; } else { u = cc; v = a; }
-                var d = new Vector2(v.x - u.x, v.z - u.z); float len = d.magnitude; if (len < 0.2f) continue; d /= len; var nr = new Vector2(-d.y, d.x); int m = Mathf.CeilToInt(len / c); float hot = 0f; Vector2 mid = default;
+                var d = new Vector2(v.x - u.x, v.z - u.z); float len = d.magnitude; if (len < 0.2f) continue; d /= len; var nr = new Vector2(-d.y, d.x); int m = Mathf.CeilToInt(len / c); float hot = 0f; Vector2 mid = default; sm.Clear();
                 if (scDbg.z > 0f && ((new Vector2(u.x + v.x, u.z + v.z) * 0.5f) + pl.p - new Vector2(scDbg.x, scDbg.y)).magnitude < scDbg.z)
                 {
                     var sb = new StringBuilder($"[seat] {pl.id} slot {slot} ({u.x + pl.p.x:0.00},{u.y:0.000},{u.z + pl.p.y:0.00})-({v.x + pl.p.x:0.00},{v.y:0.000},{v.z + pl.p.y:0.00}) low {Mathf.Min(a.y, Mathf.Min(b.y, cc.y)):0.000} |"); var pm = new Vector2(u.x + v.x, u.z + v.z) * 0.5f;
@@ -161,8 +210,9 @@ namespace PSXRacing.EditorTools
                     float lo = Mathf.Min(y1, y2); bool clear = true; for (int z = -2; z <= 2 && clear; z++) { var pz = p + nr * (z * 0.05f); int iz = Ci(pz.x), jz2 = Cj(pz.y); if (!In(iz, jz2)) continue; int kz = jz2 * N + iz; if (Solid(kz)) clear = false; else if (!float.IsNaN(scGrass[kz])) lo = Mathf.Min(lo, scGrass[kz]); } if (!clear) continue;
                     float hi = Mathf.Max(y1, y2), st = hi - lo; if (st < 0.05f || st > 1f) continue; float yf = Mathf.Max(a.y, Mathf.Max(b.y, cc.y)); if (yf < lo + 0.04f || Mathf.Min(a.y, Mathf.Min(b.y, cc.y)) > hi - 0.02f) continue;   // (the face lies under the grass, or over it)
                     for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) { int z = idx + dj * N + di; if (z >= 0 && z < NN) scMark[z] = 1; }
-                    hot += len / m; mid = p;
+                    hot += len / m; mid = p; if (scMend != null) { bool up = y1 > y2; sm.Add((q, p, up ? -nr : nr, hi, lo)); }
                 }
+                if (hot > 0f && scMend != null) MendStep(sm, d, len / m);
                 if (hot > 0f) { hot = Mathf.Max(hot, c); freeM += hot; string sn = slot == 9999 ? "road" : slot == 9998 ? "with the kerbs" : slot == 9997 ? "structure" : ((CityMeshes.Slot)slot).ToString(); scSlots.TryGetValue(sn, out int sc); scSlots[sn] = sc + 1; if (hot >= 0.15f) At("E", mid.x, mid.y, hot); }
             }
 
@@ -310,7 +360,7 @@ namespace PSXRacing.EditorTools
         }
         static void ScWrite(string dir, string tagsfx, StringBuilder log)
         {
-            if (scTsv == null) return; File.WriteAllText(Path.Combine(dir, "fc_seat_" + tagsfx + ".tsv"), scTsv.ToString()); File.WriteAllText(Path.Combine(dir, "fc_seatat_" + tagsfx + ".tsv"), scAt.ToString());
+            if (scTsv == null) return; File.WriteAllText(Path.Combine(dir, "fc_seat_" + tagsfx + ".tsv"), scTsv.ToString()); File.WriteAllText(Path.Combine(dir, "fc_seatat_" + tagsfx + ".tsv"), scAt.ToString()); if (scMend != null) File.WriteAllText(Path.Combine(dir, "fc_mend_" + tagsfx + ".tsv"), scMend.ToString());
             var sb = new StringBuilder("  (seat) steep faces with grass on both sides, by slot:"); foreach (var kv in scSlots) sb.Append(' ').Append(kv.Key).Append(' ').Append(kv.Value); log.AppendLine(sb.ToString());
         }
     }

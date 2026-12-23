@@ -2544,6 +2544,7 @@ namespace PSXRacing.City
             SpClearPatches(map);   // (PATCH-7) nothing of the map stands or lies in a survey patch's pavement: one mask over all of it (JunctionOutline.SurveyPatch7.cs)
             if (MedianSolidOn) { MedianSolids(map, trims, buildings, tm, min, max); yield return 0; }   // (MEDIANS-1222) each median one closed solid, the asphalt round it whole (CityMeshes.MedianSolid.cs)
             if (CityRail.Round3) BuildRail(map, trims, buildings, tm, min, max);   // (RAIL-1215 round 3) the track LAST: it cuts the finished ground, kerbs, walks and islands to its formation and lays its earthwork into the ground, so every pass above has drawn what it draws
+            MendTile(tm, tx, tz);   // (ROADSALL, PSX_CITY_MEND) what the seat census still finds open is closed here (CityMeshes.Mend.cs)
             tm.ground = MeshFrom("ground", new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }, out var gSlots, false);
             tm.groundSlots = gSlots;
             yield return 0;

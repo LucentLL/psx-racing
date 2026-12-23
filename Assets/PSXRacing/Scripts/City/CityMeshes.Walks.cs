@@ -366,7 +366,7 @@ namespace PSXRacing.City
             if (!WalkEdge(map, e)) return false;
             if (!e.oneway || side < 0) return true;
             ref sbyte c = ref walkTwinCache[e.index];
-            if (c == 0) c = (sbyte)(HasTwin(map, e) ? 1 : -1);
+            if (c == 0) c = (sbyte)(HasTwin(map, e) || SpAnyTwin(map, e) ? 1 : -1);
             return c < 0;
         }
 

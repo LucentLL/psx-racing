@@ -1294,7 +1294,7 @@ namespace PSXRacing.City
         /// keeps is a vertex the sheet is cut at; a 0.25 m sampled line made hundreds of tiny cuts (the census's seams).</summary>
         static void SpThinStrip(ThroughStrip st)
         {
-            int m = st.c.Count; if (m < 3) return;
+            int m = st.c.Count; SpNoJump(st); if (m < 3) return;
             var keep = new List<int> { 0 }; int i = 0;
             while (i < m - 1)
             {

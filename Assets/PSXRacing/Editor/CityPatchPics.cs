@@ -201,7 +201,15 @@ namespace PSXRacing.EditorTools
                             float den = (t.b.x - t.a.x) * (t.c.z - t.a.z) - (t.c.x - t.a.x) * (t.b.z - t.a.z); if (Mathf.Abs(den) < 1e-9f) continue; float wb = ((p.x - t.a.x) * (t.c.z - t.a.z) - (t.c.x - t.a.x) * (p.y - t.a.z)) / den, wc = ((t.b.x - t.a.x) * (p.y - t.a.z) - (p.x - t.a.x) * (t.b.z - t.a.z)) / den, wa = 1f - wb - wc;
                             if (wa < 0f || wb < 0f || wc < 0f) continue; float y = wa * t.a.y + wb * t.b.y + wc * t.c.y; hit.Add((y, string.Format(inv, "{0} {1} y {2:0.000} [({3:0.00},{4:0.00}) ({5:0.00},{6:0.00}) ({7:0.00},{8:0.00})] uv ({9:0.0000},{10:0.000}) ({11:0.0000},{12:0.000}) ({13:0.0000},{14:0.000})", t.nm, den < 0f ? "up" : "down", y, t.a.x - p.x, t.a.z - p.y, t.b.x - p.x, t.b.z - p.y, t.c.x - p.x, t.c.z - p.y, t.ua.x, t.ua.y, t.ub.x, t.ub.y, t.uc.x, t.uc.y)));
                         }
-                        hit.Sort((x, y) => y.y.CompareTo(x.y)); log.AppendLine(string.Format(inv, "AT {0:0.0},{1:0.0}", p.x, p.y)); foreach (var h in hit) log.AppendLine("  " + h.s); foreach (var w in atWho) log.AppendLine(string.Format(inv, "  laid y {0:0.000} by {1}", w.y, w.who)); atPts.Clear();
+                        hit.Sort((x, y) => y.y.CompareTo(x.y)); log.AppendLine(string.Format(inv, "AT {0:0.0},{1:0.0}", p.x, p.y));
+                        // the slivers of the road's sheets round it: over 0.5 m long, under 4.5 cm wide
+                        foreach (var t in L)
+                        {
+                            if (!t.nm.StartsWith("road")) continue; var ma = new Vector2(t.a.x, t.a.z) - p; var mb = new Vector2(t.b.x, t.b.z) - p; var mc = new Vector2(t.c.x, t.c.z) - p; if (((ma + mb + mc) / 3f).magnitude > 6f) continue;
+                            float ll = Mathf.Max((mb - ma).magnitude, Mathf.Max((mc - mb).magnitude, (ma - mc).magnitude)), cr = (mb.x - ma.x) * (mc.y - ma.y) - (mc.x - ma.x) * (mb.y - ma.y); if (ll < 0.5f || Mathf.Abs(cr) / ll > 0.045f || Mathf.Abs(cr) / ll < 0.001f) continue;
+                            log.AppendLine(string.Format(inv, "  sliver {0} {1:0.000} m wide [({2:0.000},{3:0.000}) ({4:0.000},{5:0.000}) ({6:0.000},{7:0.000})] uv ({8:0.0000},{9:0.000}) ({10:0.0000},{11:0.000}) ({12:0.0000},{13:0.000})", t.nm, cr / ll, ma.x, ma.y, mb.x, mb.y, mc.x, mc.y, t.ua.x, t.ua.y, t.ub.x, t.ub.y, t.uc.x, t.uc.y));
+                        }
+                         foreach (var h in hit) log.AppendLine("  " + h.s); foreach (var w in atWho) log.AppendLine(string.Format(inv, "  laid y {0:0.000} by {1}", w.y, w.who)); atPts.Clear();
                     }
                     foreach (var ns in (Environment.GetEnvironmentVariable("P7P_NODES") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
                     {

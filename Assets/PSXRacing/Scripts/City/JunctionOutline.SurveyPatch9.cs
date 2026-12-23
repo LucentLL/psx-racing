@@ -278,6 +278,49 @@ namespace PSXRacing.City
             spSteps.Sort(); return spSteps;
         }
 
+        // ------------------------------------------------------------------ a line that changes its place at one station
+        /// <summary>A line whose lateral jumps at a station (a pocket or a lane of the plan begins there) ends on one side and goes on at the other: the way
+        /// across was painted too, a hair a lane long (n8106, n663) or, over half a metre, a slanting hook. PSX_CITY_SP_JUMP=0: as before.</summary>
+        public static readonly bool SpJumpOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_JUMP") != "0"; public static int SpJumps, SpRibbonJumps;
+        static void SpNoJump(ThroughStrip st)
+        {
+            if (!SpJumpOn) return;
+            for (int q = 0; q + 1 < st.c.Count && q < st.paint.Count; q++)
+            {
+                if (!st.paint[q]) continue; var d = st.c[q + 1] - st.c[q]; var n = st.n[q].normalized; float over = Mathf.Abs(Vector2.Dot(d, n)), on = Mathf.Abs(d.x * n.y - d.y * n.x);
+                if (over > 0.1f && over > 1.5f * on) { st.paint[q] = false; SpJumps++; }
+            }
+        }
+        static bool SpRibbonJump(float sA, float sB, float latA, float latB)
+        {
+            if (!SpJumpOn || !SurveyPatchOn) return false; float d = Mathf.Abs(latA - latB); if (d <= 0.1f || d <= 1.5f * Mathf.Abs(sA - sB)) return false; SpRibbonJumps++; return true;
+        }
+
+        /// <summary>PSX_CITY_SP_SPLIT=0: a divided road's end gets a dotted mouth between its two halves again (MouthMarks).</summary>
+        public static readonly bool SpSplitOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_SPLIT") != "0"; public static int SpSplitMouths;
+
+        // ------------------------------------------------------------------ no sidewalk in a median
+        /// <summary>HasTwin asks for the same NAME: where a divided road changes it (North Wendover to Eastway, West to East W.T. Harris) or carries none, its
+        /// two halves were strangers and got a sidewalk each on the median's side. A one-way street of like class the other way within 35 m on the left, on at
+        /// least two of three places along the piece, is the other half. PSX_CITY_SP_INNERWALK=0: by the name alone.</summary>
+        public static readonly bool SpInnerWalkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_INNERWALK") != "0"; public static int SpInnerWalks;
+        static bool SpAnyTwin(CityMap map, CityMap.Edge e)
+        {
+            if (!SpInnerWalkOn || !SurveyPatchOn || !e.oneway || e.link || e.length < 1f) return false; int got = 0;
+            for (int k = 0; k < 3; k++)
+            {
+                float s = e.length * (0.2f + 0.3f * k); var p = e.PointAt(s); var t = e.TangentAt(s); var left = new Vector2(-t.y, t.x); walkTwinSegs.Clear(); map.EdgeSegsInRect(p - Vector2.one * 35f, p + Vector2.one * 35f, walkTwinSegs); bool hit = false;
+                foreach (int packed in walkTwinSegs)
+                {
+                    var o = map.edges[packed >> 12]; if (o.index == e.index || !o.oneway || o.link || Mathf.Abs(o.cls - e.cls) > 1) continue; int seg = packed & 0xFFF; if (seg + 1 >= o.pts.Length) continue;
+                    Vector2 a = o.pts[seg], b = o.pts[seg + 1], ab = b - a; float l2 = ab.sqrMagnitude; if (l2 < 1e-4f) continue; float u = Mathf.Clamp01(Vector2.Dot(p - a, ab) / l2); var q = a + ab * u - p; float lat = Vector2.Dot(q, left);
+                    if (lat > 1f && lat < 35f && Mathf.Abs(Vector2.Dot(q, t)) < 6f && Vector2.Dot(ab / Mathf.Sqrt(l2), t) < -0.8f) { hit = true; break; }
+                }
+                if (hit) got++;
+            }
+            if (got >= 2) SpInnerWalks++; return got >= 2;
+        }
+
         // ------------------------------------------------------------------ the driver's eyes (pictures only)
         /// <summary>The driver's eyes at a node: in the right-hand lane of every road that comes in, so many metres before the stop line (none: before the
         /// mouth of the junction), 1.2 m up, looking down the road. Over the joints of a road the way back goes on along it. Named by where the car comes from.</summary>
