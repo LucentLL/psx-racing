@@ -12492,7 +12492,7 @@ namespace PSXRacing.City
                 // forty-storey tower shows forty bands (PickFacade)
                 var lk = FacadeLooks[facLook];
                 float wallM = Vector2.Distance(a, c);
-                float ur = Mathf.Max(1f, Mathf.Round(wallM / lk.uM));
+                float ur = FacadeReps(wallM, facLook);   // (whole repeats; letter l: whole WINDOW BAYS on a wall shorter than two and a half of them)
                 float rep = facFloorH * lk.floors;
                 float va = (y0 - facBase) / rep, vb = (y1 - facBase) / rep;
                 // facade structure: the wall this is (UV1), in tile space

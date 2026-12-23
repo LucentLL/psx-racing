@@ -564,7 +564,7 @@ namespace PSXRacing.City
             if (style == Slot.FacadeGlass)
             {
                 var lk = FacadeLooks[facLook];
-                float ur = Mathf.Max(1f, Mathf.Round(wallW / lk.uM));
+                float ur = FacadeReps(wallW, facLook);
                 float rep = facFloorH * lk.floors;
                 Bucket.FacOn = true;
                 Bucket.FacA = new Vector2(a.x - tm.origin.x, a.y - tm.origin.z);

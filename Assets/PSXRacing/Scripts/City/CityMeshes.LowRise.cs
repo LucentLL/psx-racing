@@ -465,7 +465,7 @@ namespace PSXRacing.City
                     GfFront(0f, len, 0f, y0, brick0);
                     var lk = FacadeLooks[lrBrickLook];
                     Bucket.Tint = lrBrickTint; Bucket.FacOn = false;
-                    float ur = Mathf.Max(1f, Mathf.Round(len / lk.uM));
+                    float ur = FacadeReps(len, facLook);
                     float fl = 1f / lk.floors;
                     GfBk.Wall(GP(0f, 0f, 0f), GP(len, 0f, 0f), brick0, coping, gfN, 0f, ur, fl, fl * 2f);
                 }

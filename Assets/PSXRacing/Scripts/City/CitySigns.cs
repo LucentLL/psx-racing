@@ -170,7 +170,7 @@ namespace PSXRacing.City
         static RectInt BulletinCell(int i) => new RectInt(256 * (i % 2), 76 * (i / 2), 256, 76);
         static RectInt PosterCell(int i) => new RectInt(128 * i, 228, 128, 64);
         static RectInt PoleCell(int i) => new RectInt(64 * (i % 8), 292 + 64 * (i / 8), 64, 64);
-        // (0..256, 420..484: the old code-drawn gantry panels, unused since the guide signs set real legends)
+        // (0..256, 420..484: cells 16-19, four more tenant pylons, where the unused code-drawn gantry panels were; 2026-12-23)
         static readonly RectInt MetalDark = new RectInt(256, 420, 128, 92), MetalLight = new RectInt(384, 420, 128, 92);
         static readonly RectInt LensCell = new RectInt(0, 484, 16, 16), BlackSide = new RectInt(16, 484, 16, 16);
         public const int Bulletins = 6, Posters = 4;
@@ -1205,11 +1205,31 @@ namespace PSXRacing.City
         //  Business pole signs
         // ------------------------------------------------------------------
 
-        struct PoleCand { public Vector2 station, f, nominal; public int edge, cellIndex; public float s, rank, w; public bool poi; }
+        struct PoleCand { public Vector2 station, f, nominal, lot; public int edge, cellIndex; public float s, rank, w, foot; public bool poi; }
         static readonly List<PoleCand> poles = new List<PoleCand>(128);
         /// <summary>The buildings round the tile: centre, and what it is (<see cref="Store"/>, a house, a tower).</summary>
         static readonly List<(Vector2 c, byte what, Vector2 u, float hu, float hv)> near = new List<(Vector2, byte, Vector2, float, float)>(512);
         const byte Store = 0, House = 1, Tower = 2, None = 3;
+
+        // ---- SMALL BUILDINGS 15 (2026-12-23, PSX_CITY_SMALLBLDG3 letter s): THE SIGN BELONGS TO THE LOT BEHIND IT. One cabinet a building (a
+        // strip of six shops had one every 30 m of road, and a block of flats a burger board at its door); before a building of several storeys
+        // none; a strip's own board is a tenants' pylon, a mapped business alone on its lot shows its trade; its size and height by the road.
+        static readonly List<int> nearFp = new List<int>(512);
+        static int behindAt;
+        static readonly List<Vector2> lotStood = new List<Vector2>(32);
+        static bool LotSigns => CityMeshes.SmallBldg3StripOn;
+        /// <summary>The building <see cref="NearestBehind"/> found: may it have a pole sign (a one-storey shop, or a made-up store)?</summary>
+        static bool LotShop(CityMap map, bool mapped)
+        {
+            if (behindAt < 0) return mapped;
+            int fp = behindAt < nearFp.Count ? nearFp[behindAt] : -1;
+            if (fp < 0) return near[behindAt].what == Store || mapped;
+            var f = map.footprints[fp];
+            return CityMeshes.Sb3IsLow(fp) || (mapped && f.h < 9f && f.flats == 0);
+        }
+        static byte TenantCell(Vector2 lot) { int k = (int)(CityTrees.Hash01(Mathf.RoundToInt(lot.x), Mathf.RoundToInt(lot.y), 83) * 5f); return (byte)(k <= 0 ? 13 : 15 + Mathf.Min(k, 4)); }
+        static float LotW(CityMap.Edge e, float h01) => e.cls >= 4 ? 3.3f + 0.6f * h01 : e.cls >= 2 ? 2.6f + 0.6f * h01 : 1.8f + 0.4f * h01;
+        static float LotFoot(CityMap.Edge e, float h01) => e.cls >= 4 ? 5.4f + 1.6f * h01 : e.cls >= 2 ? 3.9f + 1.2f * h01 : 2.3f + 0.6f * h01;
         /// <summary>A pole sign stands only before a store whose front wall is
         /// at least this far behind it (room for the cabinet); a building at the
         /// kerb wears its sign on its wall.</summary>
@@ -1243,7 +1263,7 @@ namespace PSXRacing.City
                 var right = RightOf(e.TangentAt(s));
                 var f = Vector2.Dot(poi.pos - q, right) >= 0f ? right : -right;
                 var cells = KindCells[Mathf.Clamp(poi.kind, 0, KindCells.Length - 1)];
-                float w = 2.4f + 0.8f * CityTrees.Hash01(pi, 3, 71);
+                float w = LotSigns ? LotW(e, CityTrees.Hash01(pi, 3, 71)) : 2.4f + 0.8f * CityTrees.Hash01(pi, 3, 71);
                 var pnom = q + f * (e.HalfMax + RoadsideOccupancy.ClearZoneOf(e) + w * 0.5f + 0.8f);
                 // city fuel r1: a filling station's sign is its own pylon
                 if (CityStations.Near(map, pnom, StationSignClearM)) { if (InTile(pnom, min, max)) PoleTrace?.Invoke(ei, pnom, "poi at a filling station"); continue; }
@@ -1253,14 +1273,22 @@ namespace PSXRacing.City
                     if (InTile(pnom, min, max)) { st.poleAtKerb++; PoleTrace?.Invoke(ei, pnom, "poi at the kerb"); }
                     continue;
                 }
+                if (LotSigns && !LotShop(map, true)) { if (InTile(pnom, min, max)) { st.poleAtKerb++; PoleTrace?.Invoke(ei, pnom, "poi in a tall building"); } continue; }
                 poles.Add(new PoleCand
                 {
                     station = q, f = f, edge = ei, s = s, w = w, poi = true,
-                    nominal = pnom,
+                    nominal = pnom, lot = LotSigns && behindAt >= 0 ? near[behindAt].c : new Vector2(float.NaN, 0f), foot = LotSigns ? LotFoot(e, CityTrees.Hash01(pi, 9, 79)) : 0f,
                     cellIndex = cells[Mathf.Min(cells.Length - 1, (int)(CityTrees.Hash01(pi, 5, 73) * cells.Length))],
                     rank = CityTrees.Hash01(pi, 7, 91),
                 });
             }
+            // (several mapped businesses in one building: its board lists tenants, not the trade of one of them)
+            if (LotSigns)
+                for (int i = 0; i < poles.Count; i++)
+                {
+                    int same = 0; foreach (var o in poles) if ((o.lot - poles[i].lot).sqrMagnitude < 1f) same++;
+                    if (same > 1) { var c = poles[i]; c.cellIndex = TenantCell(c.lot); poles[i] = c; }
+                }
             // the commercial frontage where OSM maps no shop, and a store (not
             // a house, not an empty field) stands behind it
             var lo = min - Vector2.one * 70f;
@@ -1279,7 +1307,7 @@ namespace PSXRacing.City
                     for (int side = 0; side < 2; side++)
                     {
                         var f = side == 0 ? right : -right;
-                        float w = 2.4f + 0.8f * CityTrees.Hash01(ei, 2 * k + side, 57);
+                        float w = LotSigns ? LotW(e, CityTrees.Hash01(ei, 2 * k + side, 57)) : 2.4f + 0.8f * CityTrees.Hash01(ei, 2 * k + side, 57);
                         var nom = q + f * (e.HalfMax + RoadsideOccupancy.ClearZoneOf(e) + w * 0.5f + 0.8f);
                         // commercial frontage: the landuse or a business says so,
                         // or the game stands a store on an arterial here; and a
@@ -1299,6 +1327,18 @@ namespace PSXRacing.City
                             else if (landuse) { st.poleNoStore++; PoleTrace?.Invoke(ei, nom, "no store behind"); }
                         }
                         if (!store || CityTrees.Hash01(ei, 2 * k + side, 53) >= FrontShare) continue;
+                        if (LotSigns)
+                        {
+                            if (behindAt < 0 || !LotShop(map, false)) continue;
+                            var lot = near[behindAt].c;
+                            // (the bigger road first, then the place nearest the building's middle)
+                            poles.Add(new PoleCand
+                            {
+                                station = q, f = f, edge = ei, s = s, w = w, nominal = nom, lot = lot, foot = LotFoot(e, CityTrees.Hash01(ei, 2 * k + side, 63)),
+                                cellIndex = TenantCell(lot), rank = 1f + 0.5f * (4 - Mathf.Min(e.cls, 4)) + 0.004f * Mathf.Abs(Vector2.Dot(lot - q, e.TangentAt(s))) + 0.001f * CityTrees.Hash01(ei, 2 * k + side, 59),
+                            });
+                            continue;
+                        }
                         poles.Add(new PoleCand
                         {
                             station = q, f = f, edge = ei, s = s, w = w, nominal = nom,
@@ -1318,7 +1358,7 @@ namespace PSXRacing.City
             order.Clear();
             for (int i = 0; i < poles.Count; i++) if (InTile(poles[i].nominal, min, max)) order.Add(i);
             order.Sort((x, y) => poles[x].rank.CompareTo(poles[y].rank));
-            stood.Clear();
+            stood.Clear(); lotStood.Clear();
             foreach (int i in order)
             {
                 var c = poles[i];
@@ -1329,11 +1369,13 @@ namespace PSXRacing.City
                     if (j == i) continue;
                     var o = poles[j];
                     if (o.rank >= c.rank || InTile(o.nominal, min, max)) continue;
-                    lost = TooClose(o.nominal, o.f, c.nominal, c.f);
+                    lost = TooClose(o.nominal, o.f, c.nominal, c.f) || (LotSigns && (o.lot - c.lot).sqrMagnitude < 1f);
                 }
+                if (LotSigns) foreach (var l in lotStood) if ((l - c.lot).sqrMagnitude < 1f) lost = true;
                 foreach (var (sn, sf) in stood) if (!lost) lost = TooClose(sn, sf, c.nominal, c.f);
                 if (lost) { st.poleLost++; PoleTrace?.Invoke(c.edge, c.nominal, c.poi ? "poi lost the spacing" : "fill lost the spacing"); continue; }
                 int why = PoleSign(map, occ, st, c, min, max);
+                if (why == 0 && LotSigns) lotStood.Add(c.lot);
                 if (why == 0) stood.Add((lastPoleSignPos, c.f));   // (city rail: a cabinet left out on the track still stood here for the spacing)
                 PoleTrace?.Invoke(c.edge, c.nominal, (c.poi ? "poi " : "fill ") + (why == 0 ? "placed" : why == 1 ? "no drivers" : why == 2 ? "no ground " + groundWhy : "bend"));
                 switch (why)
@@ -1376,7 +1418,7 @@ namespace PSXRacing.City
         /// a store, a block, a restaurant) and the tile's fill houses.</summary>
         static void GatherBuildings(CityMap map, Dictionary<long, List<CityBuildings.B>> buildings, CityMeshes.TileMeshes tm, Vector2 min, Vector2 max)
         {
-            near.Clear();
+            near.Clear(); nearFp.Clear();
             // the fills looked at stand up to 70 m out of the tile
             var lo = min - Vector2.one * (BehindDeepM + 80f);
             var hi = max + Vector2.one * (BehindDeepM + 80f);
@@ -1392,6 +1434,7 @@ namespace PSXRacing.City
                             if (f.replaced) continue;   // a filling station stands there instead
                             if (f.centre.x < lo.x || f.centre.y < lo.y || f.centre.x > hi.x || f.centre.y > hi.y) continue;
                             near.Add((f.centre, f.style == 3 || f.gable ? House : f.style == 0 ? Tower : Store, f.u, f.hu, f.hv));
+                            if (CityMeshes.SmallBldg3StripOn) { while (nearFp.Count < near.Count - 1) nearFp.Add(-1); nearFp.Add(fi); }
                         }
                     if (buildings != null && buildings.TryGetValue(((long)bx << 24) ^ (bz & 0xFFFFFF), out var lots))
                         foreach (var b in lots)
@@ -1450,7 +1493,7 @@ namespace PSXRacing.City
         static byte NearestBehind(Vector2 P, Vector2 f, out float wallDepth)
         {
             var along = new Vector2(-f.y, f.x);
-            float best = float.MaxValue; byte what = None;
+            float best = float.MaxValue; byte what = None; behindAt = -1;
             float reach = BehindDeepM + BehindAlongM;
             int x0 = Mathf.Max(0, Mathf.FloorToInt((P.x - reach - nearLo.x) / NearCell)), x1 = Mathf.Min(NearN - 1, Mathf.FloorToInt((P.x + reach - nearLo.x) / NearCell));
             int z0 = Mathf.Max(0, Mathf.FloorToInt((P.y - reach - nearLo.y) / NearCell)), z1 = Mathf.Min(NearN - 1, Mathf.FloorToInt((P.y + reach - nearLo.y) / NearCell));
@@ -1468,7 +1511,7 @@ namespace PSXRacing.City
                         float ext = Mathf.Abs(Vector2.Dot(u, f)) * hu + Mathf.Abs(Vector2.Dot(v, f)) * hv;
                         float depth = Vector2.Dot(d, f) - ext, side = Mathf.Abs(Vector2.Dot(d, along));
                         if (depth + 2f * ext < -2f || depth > BehindDeepM || side > BehindAlongM) continue;
-                        if (depth < best || (depth == best && h < what)) { best = depth; what = h; }
+                        if (depth < best || (depth == best && h < what)) { best = depth; what = h; behindAt = ni; }
                     }
                 }
             wallDepth = best;
@@ -1515,7 +1558,7 @@ namespace PSXRacing.City
                 // 6-9 m up in the band the cabinet stands in): further back
                 if (!OffPoles(a, b, CabinetHalfD)) { groundWhy += "w,"; st.poleWireSteps++; continue; }
                 float g = CityMeshes.LatticeAt(map, P.x, P.y);
-                float bottom = g + 4.5f + 2f * CityTrees.Hash01(c.edge, (int)(c.s * 3f), 67);
+                float bottom = g + (c.foot > 0f ? c.foot : 4.5f + 2f * CityTrees.Hash01(c.edge, (int)(c.s * 3f), 67));
                 var centre = V3(P, bottom + H * 0.5f);
                 // a bend too sharp for one cabinet to face both ways
                 if (Vector3.Dot(n, (viewA - centre).normalized) < FaceDotPlace ||

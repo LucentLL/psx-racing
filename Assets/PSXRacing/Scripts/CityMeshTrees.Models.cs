@@ -35,10 +35,10 @@ namespace PSXRacing.City
         int[] gLob, gLobEdge, gSkirtLow, gSkirtTall, gRowPine, gRowHard, gBrush;
         bool NewTrees => modelsWanted && gRowPine != null && gRowPine.Length > 0 && gRowHard != null && gRowHard.Length > 0;
 
-        int[] gPineSmall;
+        int[] gPineSmall, gMagnolia;
         /// <summary>(buildings 15, 2026-12-23) A pine by a tall wall whose crown finds no room took the old kit's stand-in, a dark narrow poplar
         /// that reads as a SPRUCE (12 to 28 m of it before the block of flats on N Tryon Street). Charlotte has none: such a spot now takes a
-        /// younger loblolly or a red cedar of 7 to 14 m. PSX_CT_PINESTAND=1: the stand-in as before. Run time only, no tile changes.</summary>
+        /// younger loblolly of 7 to 14 m, or an evergreen magnolia. (Not the kit's red cedar: its model is a store pack's fir.) PSX_CT_PINESTAND=1: the stand-in as before. Run time only, no tile changes.</summary>
         public static bool PineStandIn = System.Environment.GetEnvironmentVariable("PSX_CT_PINESTAND") == "1";
         bool OwnPineSmall => !PineStandIn && NewTrees && gPineSmall != null && gPineSmall.Length > 0;
 
@@ -49,7 +49,8 @@ namespace PSXRacing.City
             // (repeats are weights: the pick is a hash into the list)
             gSkirtLow = named(new[] { "LoblollyPine_Young", "EasternRedCedar_Young", "beech_tree_00_A_edge", "LoblollyPine_Young", "SouthernMagnolia_Young", "beech_tree_00_C_edge" });
             gSkirtTall = named(new[] { "LoblollyPine_Young", "EasternRedCedar_Mature", "beech_tree_00_B_edge", "LoblollyPine_Young", "SouthernMagnolia_Mature", "EasternRedCedar_Edge", "beech_tree_00_D_edge" });
-            gPineSmall = named(new[] { "LoblollyPine_Edge", "LoblollyPine_Young", "LoblollyPine_Edge", "EasternRedCedar_Mature" });
+            gPineSmall = named(new[] { "LoblollyPine_Edge", "LoblollyPine_Young", "LoblollyPine_Edge", "LoblollyPine_Young" });
+            gMagnolia = named(new[] { "SouthernMagnolia_Mature", "SouthernMagnolia_Young" });
             gRowPine = named(new[] { "LoblollyPine_Mature_row", "LoblollyPine_Edge_row", "LoblollyPine_Mature_row" });
             gRowHard = named(new[] { "beech_tree_06_row", "beech_tree_07_row", "05_Poplar_skan_row" });
             gBrush = named(new[] { "SouthernMagnolia_Young_brush", "SouthernMagnolia_Young_brush", "EasternRedCedar_Young_brush" });

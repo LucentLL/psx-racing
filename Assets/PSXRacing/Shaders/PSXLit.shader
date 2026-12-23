@@ -1595,6 +1595,7 @@ Shader "PSX/Lit"
             // its own brightness (WIN_DIM_FAC; the hue never moves).
             #define WIN_FULL_FRAC      0.035  // stacks lit whole at the late night (WinShares: the clock's; 0.13 before pass 5)
             #define WIN_PART_FRAC      0.36   // stacks lit in blocks at the late night (WinShares; 0.50 before)
+            #define WIN_HOME_ON        0.34   // (BLDGCLT 12-23, _PSXPaintLamp) a block of flats: each window its own, this share lit in the evening, never a whole storey
             #define WIN_BLOCK_ON       0.32   // share of a part-lit stack's blocks that are lit (0.46 before)
             #define WIN_DROP           0.12   // a dark window inside a lit punched block
             #define CURT_DROP          0.30   // a dark bay inside a lit curtain block (none before)
@@ -1855,6 +1856,7 @@ Shader "PSX/Lit"
                 float isPart = step(occ, fullP + partP) * (1.0 - isFull);
                 float hB = PSXLitHash(float2(bU + bk * 977.0 + lvU * 131.0, st + bk * 389.0));
                 float on = max(isFull, isPart * step(hB, WIN_BLOCK_ON * keepW));
+                if (home > 0.5 && _PSXPaintLamp > 0.5) { on = step(hB, WIN_HOME_ON * saturate(_PSXWinOccupancy.y)); isFull = 0.0; }
                 return float4(FacWinColour(isFull > 0.5 ? occ * 7.13 + stack : hB, cityGain, FacTube(bk, stack, home)), on);
             }
 
@@ -4420,6 +4422,7 @@ Shader "PSX/Lit"
                     float keepW = facCurt > 0.5 ? 1.0 - CURT_DROP : 1.0 - WIN_DROP;
                     float onU = max(isFull, isPart * step(hb, WIN_BLOCK_ON) * step(facCurt > 0.5 ? CURT_DROP : WIN_DROP, hw));
                     // ==== END NIGHT-LOOK PASS 5 ====
+                    if (facHome > 0.5 && _PSXPaintLamp > 0.5) { onU = step(hw, WIN_HOME_ON * saturate(_PSXWinOccupancy.y)); hb = frac(hw * 91.7); isFull = 0.0; }
                     float floorMean = isFull + isPart * WIN_BLOCK_ON * keepW;
                     float litMean = fullP + partP * WIN_BLOCK_ON * keepW;
                     // THE FAR FLOORS (the owner, 2026-10-17, on the far blocks

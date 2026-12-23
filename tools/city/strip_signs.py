@@ -4,6 +4,12 @@ The covered walks of Charlotte's strip centres stood under a blank panel; a row 
 
   py tools/city/strip_signs.py <kit staging folder>     -> strip_sign_00..23.kit.json/.kit.bin, bk_strip_signs.png, bk_strip_signs_night.png
   py tools/city/strip_signs.py <folder> --sheet x.png   -> also a contact sheet
+  py tools/city/strip_signs.py <folder> --words         -> the words below; WITHOUT it the faces carry pack pictures only
+
+PICTURES OR WORDS (2026-12-23). The recorded rule for business signs is "pack faces only", and whether plain trade words drawn by us may
+stand on a shop is the owner's to say. So the default sheet has no lettering of ours: a pack picture on the trade's own colours, or a plain
+cabinet. The pieces, their places and their order are the same either way: changing over is one texture in the kit and a player build, never
+a city bake.
 
 Each sign: 4.4 x 1.1 m, 0.18 m deep; the face is one cell (512 x 128 px: 116 px a metre), the sides plain metal. After dark the
 face glows in its own colours (PSX/Lit _NightFace; the mask says how bright: full on the letters and white panels, less on dark
@@ -32,6 +38,7 @@ SIGNS = [
     ("FISH MARKET", "arialbd.ttf", "p", (255, 255, 255), (16, 110, 140)), ("DOLLAR DEALS", "impact.ttf", "p", (255, 236, 60), (20, 110, 60)),
 ]
 assert len(SIGNS) == 24
+WORDS = "--words" in sys.argv
 rng = np.random.default_rng(1221)
 W, H = CW * 4, 1024
 sheet = Image.new("RGB", (W, H), (120, 120, 118)); mask = np.zeros((H, W), np.float64)
@@ -71,8 +78,38 @@ def draw(word, font, style, ink, ground):
     return im.resize((CW, CH), Image.LANCZOS), np.asarray(Image.fromarray(np.clip(m, 0, 255).astype(np.uint8)).resize((CW, CH), Image.LANCZOS)).astype(np.float64)
 
 
+# ---- the faces without words: whole pictures out of the city's own sign sheet (signs_atlas.py, composed of the owner's packs), each on the
+# ground it already stands on there
+PIC = {   # x, y, w, h on CitySigns.png at 2048
+    "pizza": (1028, 1172, 248, 248), "banner": (1396, 40, 556, 224), "burgers": (780, 1176, 232, 160), "burger": (520, 1184, 240, 224), "eat": (8, 920, 496, 240),
+    "fruit": (1540, 1428, 248, 248), "shirt": (1298, 1478, 104, 88), "tv": (1414, 1478, 104, 88), "radio": (274, 1734, 104, 88), "drinks": (530, 1834, 104, 88), "wheel": (1040, 1440, 108, 108),
+}
+FACES = {4: ["banner"], 5: ["burgers"], 9: ["shirt", "shirt", "shirt"], 12: ["eat"], 13: ["burger", "burger"], 14: ["radio", "tv"], 16: ["pizza"], 18: ["fruit"], 19: ["tv"], 22: ["fruit"], 21: ["wheel"], 23: ["drinks", "shirt"]}
+_atlas = None
+
+
+def picture(i, word, font, style, ink, ground):
+    """Sign i without its word: its pictures side by side, whole, or a plain cabinet with a band in the trade's second colour."""
+    global _atlas
+    if _atlas is None:
+        _atlas = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Assets", "PSXRacing", "Art", "City", "Signs", "CitySigns.png")).convert("RGB")
+        assert _atlas.width == 2048, "signs_atlas.py first"
+    names = FACES.get(i, [])
+    pics = [_atlas.crop((x, y, x + w, y + h)) for x, y, w, h in (PIC[n] for n in names)]
+    g = tuple(int(v) for v in np.median(np.asarray(pics[0])[:3].reshape(-1, 3), axis=0)) if pics else (ground if style != "l" else tuple(min(255, int(c * 1.5)) for c in ground))
+    im, m = draw("", font, "p" if not pics else "c", g if pics else ink, g)
+    d = ImageDraw.Draw(im)
+    if not pics:
+        d.rectangle([6, int(CH * 0.62), CW - 7, int(CH * 0.80)], fill=ink)
+        return im, m
+    hh = CH - 14; xs = sum(round(q.width * hh / q.height) for q in pics) + 18 * (len(pics) - 1); x = (CW - xs) // 2
+    for q in pics:
+        w_ = round(q.width * hh / q.height); im.paste(q.resize((w_, hh), Image.LANCZOS), (x, 7)); x += w_ + 18
+    return im, m
+
+
 for i, sg in enumerate(SIGNS):
-    im, m = draw(*sg); cx, cy = (i % 4) * CW, (i // 4) * CH
+    im, m = draw(*sg) if WORDS else picture(i, *sg); cx, cy = (i % 4) * CW, (i // 4) * CH
     sheet.paste(im, (cx, cy)); mask[cy:cy + CH, cx:cx + CW] = m
 # the cabinets' metal sides: a plain strip under the cells
 r = np.asarray(sheet).copy(); r[24 // 4 * CH:] = (np.array([112, 112, 110]) * (0.94 + 0.1 * rng.random((H - 6 * CH, W, 1)))).astype(np.uint8)

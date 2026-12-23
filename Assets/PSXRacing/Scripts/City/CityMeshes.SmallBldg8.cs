@@ -280,6 +280,18 @@ namespace PSXRacing.City
         static bool Sb12SideOnStreet(Vector2 p, Vector2 nS)
         {
             if (hwMap == null) return false;
+            // (round 15: looked for along five sight lines, not at the nearest road alone: a house in the fork of N Tryon Street and its slip road had
+            // the bigger road at its corner "nearer" than the one its condenser looked at)
+            for (int r = -2; r <= 2; r++)
+            {
+                float w = r * 25f * Mathf.Deg2Rad, cs = Mathf.Cos(w), sn = Mathf.Sin(w); var dir = new Vector2(nS.x * cs - nS.y * sn, nS.x * sn + nS.y * cs);
+                for (float d = 5f; d <= 45f; d += 4f)
+                {
+                    Vector2 o = p + dir * d;
+                    if (!hwMap.FootprintClear(o, 0.4f)) break;
+                    if (hwMap.NearestRoadPoint(o, 9f, false, out int e0, out _, out float d0) && d0 < hwMap.edges[e0].width * 0.5f + 1f && !hwMap.edges[e0].tunnel) return true;
+                }
+            }
             for (int k = 0; k < 3; k++)
             {
                 Vector2 o = p + nS * (3f + 7f * k);

@@ -23,7 +23,9 @@ namespace PSXRacing.EditorTools
             // posters, sixteen business cabinets, the gantry panels and the
             // structure metal on one sheet, so every sign of a tile is one
             // draw. At 256 a bulletin's lettering would be 3 px tall.
-            if (assetPath.EndsWith("/Art/City/Signs/CitySigns.png")) return 512;
+            // (2026-12-23) drawn at 2048 x 2048 now, mipped, trilinear and block-compressed (BC7: 5.3 MB with its mips): that is the PC's;
+            // everywhere else 512 as before
+            if (assetPath.EndsWith("/Art/City/Signs/CitySigns.png")) return SignsHD ? 2048 : 512;
             // The freeway guide signs' atlas (the highway signs pass, 2026-10-29):
             // every letter of the guide signs' face at a 40 px capital, so a 16 in.
             // legend reads crisp from under the sign bridge; written at its size.
@@ -61,7 +63,12 @@ namespace PSXRacing.EditorTools
         /// bias). Point-sampled, a 16 in. legend read at 2-4x minification lost
         /// whole strokes - EXIT 36's "6" read as an "S" from 55 m; everything
         /// else keeps the PSX point filter.</summary>
+        static bool SignsHD => UnityEditor.EditorUserBuildSettings.activeBuildTarget == UnityEditor.BuildTarget.StandaloneWindows64;
+        /// <summary>Block-compressed rather than raw: the PC's sign sheet alone (raw it would be 21 MB).</summary>
+        public static bool CompressFor(string assetPath) => SignsHD && assetPath.EndsWith("/Art/City/Signs/CitySigns.png");
+
         public static UnityEngine.FilterMode FilterFor(string assetPath) =>
+            CompressFor(assetPath) ||
             assetPath.EndsWith("/Art/City/Signs/CityGuide.png") || IsFarLand(assetPath) || assetPath.EndsWith("/Art/LakeLure/lure_signs2.png")
             || IsStageRoad(assetPath)
                 ? UnityEngine.FilterMode.Trilinear : UnityEngine.FilterMode.Point;
@@ -84,7 +91,7 @@ namespace PSXRacing.EditorTools
             System.Environment.GetEnvironmentVariable("PSX_STAGEROADMIPS") != "0" && assetPath.Contains("/Art/City/city_road_track_");
 
         public static bool MipsFor(string assetPath) =>
-            IsFarLand(assetPath) || IsStageRoad(assetPath) ||
+            IsFarLand(assetPath) || IsStageRoad(assetPath) || CompressFor(assetPath) ||
             assetPath.Contains("/Art/City/Facade/city_facade_atlas") ||
             // the guide signs' letters: without mips a legend 200 m off sparkles
             assetPath.EndsWith("/Art/City/Signs/CityGuide.png") ||

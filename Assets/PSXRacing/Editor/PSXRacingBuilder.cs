@@ -1218,14 +1218,15 @@ namespace PSXRacing.EditorTools
                 bool wantMips = PSXTextureCaps.MipsFor(p);   // the facade atlas (Uptown B1) and the guide signs' letters
                 var wantFilter = PSXTextureCaps.FilterFor(p); // point, but the guide signs' letters (trilinear)
                 bool smooth = wantFilter != FilterMode.Point;
+                var wantComp = PSXTextureCaps.CompressFor(p) ? TextureImporterCompression.CompressedHQ : TextureImporterCompression.Uncompressed;
                 bool dirty = imp.filterMode != wantFilter || imp.mipmapEnabled != wantMips ||
-                             imp.textureCompression != TextureImporterCompression.Uncompressed ||
+                             imp.textureCompression != wantComp ||
                              (wantMax != 256 && imp.maxTextureSize != wantMax) ||
                              (smooth && (imp.anisoLevel != 4 || Mathf.Abs(imp.mipMapBias + 0.4f) > 0.001f));
                 imp.filterMode = wantFilter;
                 imp.mipmapEnabled = wantMips;
                 if (smooth) { imp.anisoLevel = 4; imp.mipMapBias = -0.4f; }
-                imp.textureCompression = TextureImporterCompression.Uncompressed;
+                imp.textureCompression = wantComp;
                 // 256 is the PS1's own texture-page ceiling, so this is both the
                 // authentic look and a 4x cut in download size for mobile.
                 imp.maxTextureSize = wantMax;

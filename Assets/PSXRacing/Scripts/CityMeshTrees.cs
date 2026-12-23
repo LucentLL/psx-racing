@@ -900,7 +900,14 @@ namespace PSXRacing.City
             foreach (var kv in slotOf)
                 if (!tileOf.TryGetValue(kv.Key, out var tr) || tr == null) (gone ??= new List<long>()).Add(kv.Key);
             if (gone != null)
-                foreach (var k in gone) { ReleaseTile(k); plantsOf.Remove(k); ctxOf.Remove(k); frames.Remove(k); tileOf.Remove(k); }
+                foreach (var k in gone)
+                {
+                    ReleaseTile(k); tileOf.Remove(k);
+                    // (bldgclt 12-23: a tile dropped AND built again since the last fill has its NEW plants waiting here: thrown away with the old
+                    // ones, the tile kept its flat cards - every picture job with two places in one neighbourhood)
+                    if (pending.Contains(k)) continue;
+                    plantsOf.Remove(k); ctxOf.Remove(k); frames.Remove(k);
+                }
             int fills = 0;
             for (int i = pending.Count - 1; i >= 0; i--)
             {
