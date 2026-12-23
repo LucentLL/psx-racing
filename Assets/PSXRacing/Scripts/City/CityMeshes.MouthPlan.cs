@@ -123,7 +123,7 @@ namespace PSXRacing.City
             foreach (int n in g)
                 foreach (int ei in map.nodeEdges[n])
                 {
-                    var e = map.edges[ei]; if (e.a == e.b || (joined ? inner(e) : medianX[ei]) || (t.BranchAt(e, n) >= 0 && !MpHalf(map, t, e, n))) continue; var x = new MpEnd { e = e, node = n, old = t.TrimAt(e, n) }; x.row = row(e, n, out x.m);
+                    var e = map.edges[ei]; if (MpWatch != null) MpLog.Add($"n{n} has e{ei} '{e.name}' {(e.a == n ? "out" : "in")} link {e.link} oneway {e.oneway} branch {t.BranchAt(e, n)} half {MpHalf(map, t, e, n)} inner {inner(e)} medianX {medianX[ei]} trim {t.TrimAt(e, n):0.0} len {e.length:0.0} row {row(e, n, out _)} joined {joined}"); if (e.a == e.b || (joined ? inner(e) : medianX[ei]) || (t.BranchAt(e, n) >= 0 && !MpHalf(map, t, e, n))) continue; var x = new MpEnd { e = e, node = n, old = t.TrimAt(e, n) }; x.row = row(e, n, out x.m);
                     // (the arm where its mouth is about to be: its direction and its edges there)
                     x.s = x.row ? Mathf.Clamp(Mathf.Max(x.m.left, x.m.right), Mathf.Min(2f, x.old), x.old) : x.old; float s = Mathf.Clamp(e.a == n ? x.s : e.length - x.s, 0f, e.length); x.p = e.PointAt(s); x.u = e.a == n ? e.TangentAt(s) : -e.TangentAt(s); var left = new Vector2(-x.u.y, x.u.x);
                     LineModel.Extents(e, s, out float em, out float ep); float eL = e.a == n ? ep : em, eR = e.a == n ? em : ep; x.l = x.p + left * eL; x.r = x.p - left * eR; x.need = MpClear(map, t, e, n, medianX); var d = x.p - c; x.ang = d.sqrMagnitude > 0.25f ? Mathf.Atan2(d.y, d.x) : Mathf.Atan2(x.u.y, x.u.x); L.Add(x);
@@ -134,7 +134,7 @@ namespace PSXRacing.City
             {
                 int j = (i + 1) % L.Count; var A = L[i]; var B = L[j]; if (!A.row && !B.row) continue; float den = A.u.x * B.u.y - A.u.y * B.u.x; if (Mathf.Abs(den) < 0.05f) continue;
                 // A's left edge line and B's right one: how far back from either mouth they meet
-                var ab = B.r - A.l; float dA = -(ab.x * B.u.y - ab.y * B.u.x) / den, dB = -(ab.x * A.u.y - ab.y * A.u.x) / den, sA = A.s - dA, sB = B.s - dB; if (Mathf.Abs(dA) > 60f || Mathf.Abs(dB) > 60f) continue;
+                var ab = B.r - A.l; float dA = -(ab.x * B.u.y - ab.y * B.u.x) / den, dB = -(ab.x * A.u.y - ab.y * A.u.x) / den, sA = A.s - dA, sB = B.s - dB; if (MpWatch != null) MpLog.Add($"n{A.node} pair e{A.e.index} | e{B.e.index} (n{B.node}): den {den:0.00} dA {dA:0.0} dB {dB:0.0} sA {sA:0.0} sB {sB:0.0} turn {Mathf.Rad2Deg * Mathf.Repeat(Mathf.Atan2(B.u.y, B.u.x) - Mathf.Atan2(A.u.y, A.u.x), 2f * Mathf.PI):0} R0 {CurbRadiusAt(A.e, A.node, B.e, B.node, Mathf.Repeat(Mathf.Atan2(B.u.y, B.u.x) - Mathf.Atan2(A.u.y, A.u.x), 2f * Mathf.PI)):0.0}"); if (Mathf.Abs(dA) > 60f || Mathf.Abs(dB) > 60f) continue;
                 float turn = Mathf.Repeat(Mathf.Atan2(B.u.y, B.u.x) - Mathf.Atan2(A.u.y, A.u.x), 2f * Mathf.PI); if (turn < minPhi || turn > maxPhi) continue;   // (the outside of a bend or a road going on: no corner)
                 A.meetL = sA; B.meetR = sB; float R0 = CurbRadiusAt(A.e, A.node, B.e, B.node, turn), tanH = Mathf.Tan(turn * 0.5f), R = R0;
                 if (R0 > 0f)
