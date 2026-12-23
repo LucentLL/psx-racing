@@ -2423,6 +2423,8 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>Tools (the whole-city censuses of medians and corners): no building is drawn, the ground, roads and walks are as ever.</summary>
+        public static bool ToolsGroundOnly;
         static IEnumerable<int> TileSteps(CityMap map, Trims trims,
             Dictionary<long, List<CityBuildings.B>> buildings, int tx, int tz, TileMeshes tm)
         {
@@ -2450,6 +2452,7 @@ namespace PSXRacing.City
             latticeCache.Clear();
             LatticeWindow(min);
             CityHouses.Bind(map, trims, buildings);   // leftover item 6: the houses' lots and driveways
+            if (KerbReturnOn) KrLotMouths(map);   // (MEDIANS-1222) CityMeshes.KerbReturns.cs
             pavedCache.Clear();
             fanStructure.Clear();
             fanPolys.Clear(); outlines.Clear(); ClearSectionCaches(); pavementVersion = -1;
@@ -2476,6 +2479,7 @@ namespace PSXRacing.City
             // of them, and the fans it read are cornered again too (an arm's
             // clip and squeeze decide whether it has a mouth at all).
             outlines.Clear(); ClearSectionCaches(); fanPolys.Clear(); pavementVersion = -1;
+            if (MedianSolidOn) MsSolve(map, trims, min, max);   // (MEDIANS-1222) the median strips read once, before anything is laid in them (CityMeshes.MedianSolid.cs)
             foreach (var _ in BuildRoadsAndDecks(map, trims, tm, min, max)) yield return 0;
             Phase(2);
             foreach (var _ in BuildJunctions(map, trims, tm, min, max)) yield return 0;
@@ -2495,13 +2499,13 @@ namespace PSXRacing.City
             yield return 0;
             stepPhase = 6; stepItem = -1; stepPart = 0;
             foreach (var _ in FloorDrawnGatherSteps(map, buildings, tx, tz)) yield return 0;   // city faults B2 (CityMeshes.FloorDrawn.cs): the shop fronts read this tile's drawn surfaces
-            BuildBuildings(map, buildings, tm, tx, tz);
+            if (!ToolsGroundOnly) BuildBuildings(map, buildings, tm, tx, tz);
             Phase(6);
             yield return 0;
-            foreach (var _ in BuildFootprints(map, trims, tm, tx, tz)) yield return 0;
+            if (!ToolsGroundOnly) foreach (var _ in BuildFootprints(map, trims, tm, tx, tz)) yield return 0;
             Phase(7);
             stepPhase = 8; stepItem = -1; stepPart = 0;
-            BuildHouses(map, tm, tx, tz);
+            if (!ToolsGroundOnly) BuildHouses(map, tm, tx, tz);
             Phase(8);
             yield return 0;
 
@@ -2535,6 +2539,7 @@ namespace PSXRacing.City
             if (GroundFixOn) foreach (var _ in GroundUnderDropSteps(map, tm, tx, tz)) yield return 0;   // (city faults 12-07) no lattice drawn under a road, walk or building (CityMeshes.GroundFix.cs)
             FloorDrawnFlushPads(map, tm);   // (city faults B2) the strip centres' raised walks, after every pass that reads the ground (CityMeshes.FloorDrawn.cs)
             SpClearPatches(map);   // (PATCH-7) nothing of the map stands or lies in a survey patch's pavement: one mask over all of it (JunctionOutline.SurveyPatch7.cs)
+            if (MedianSolidOn) { MedianSolids(map, trims, buildings, tm, min, max); yield return 0; }   // (MEDIANS-1222) each median one closed solid, the asphalt round it whole (CityMeshes.MedianSolid.cs)
             if (CityRail.Round3) BuildRail(map, trims, buildings, tm, min, max);   // (RAIL-1215 round 3) the track LAST: it cuts the finished ground, kerbs, walks and islands to its formation and lays its earthwork into the ground, so every pass above has drawn what it draws
             tm.ground = MeshFrom("ground", new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }, out var gSlots, false);
             tm.groundSlots = gSlots;
@@ -11278,18 +11283,20 @@ namespace PSXRacing.City
                 // the rest face open ground.
                 // streets pass 4: the corners whose walk turns them (CornerWalkOf)
                 walkGroupOf.Clear();
-                if (WalksOn && !onStructure && trims.ClusterOfNode(n) == null && !(trims.bulb != null && trims.bulb[n]))
+                if (WalksOn && !onStructure && (KerbReturnOn || (trims.ClusterOfNode(n) == null && !(trims.bulb != null && trims.bulb[n]))))
                     for (int i = 0; i < corners.Count; i++)
                     {
                         var kg = corners[i];
-                        if (kg.arc || kg.mouthNext) continue;
+                        if (kg.arc || kg.mouthNext || (KerbReturnOn && walkGroupOf.Contains(i))) continue;
                         // city perf round 1: a corner walk a step (JunctionChordSteps)
                         if (JunctionChordSteps) { yield return 0; stepPhase = 3; stepItem = n; stepPart = 41; }
                         int kind = CornerWalkOf(map, trims, n, corners, i, tm.origin, out var cwk);
+                        KrNote(map, n, corners, i, tm.origin, kind, noneWhyNow);
                         if (kind == 0) { WalkStats.cornersNone++; WalkStats.noneWhy[noneWhyNow]++; continue; }
                         EmitCornerWalk(map, trims, tm, corners, kind, cwk);
                         for (int j = cwk.g0; j != cwk.g1; j = (j + 1) % corners.Count) walkGroupOf.Add(j);
                     }
+                if (KrTrace != null && (onStructure || (!KerbReturnOn && (trims.ClusterOfNode(n) != null || (trims.bulb != null && trims.bulb[n]))))) for (int i = 0; i < corners.Count; i++) if (!corners[i].arc && !corners[i].mouthNext) KrNote(map, n, corners, i, tm.origin, 0, onStructure ? 20 : trims.ClusterOfNode(n) != null ? 21 : 22);
                 for (int i = 0; i < corners.Count; i++)
                 {
                     var k0 = corners[i];
@@ -11798,6 +11805,7 @@ namespace PSXRacing.City
             // wider than the chords between its neighbours (Briar Creek Road's
             // 11.8 m piece between nodes 10702 and 11156, its turn lanes past
             // the arms either side) the ring is carried out round its edges.
+            if (KerbReturnOn) KrTakeLanes(map, trims, arms, np, origin, corners);   // (MEDIANS-1222) ... and round every arm's lanes on their way to the node (CityMeshes.KerbReturns.cs)
             if (cluster != null && corners.Count >= 3)
                 foreach (int ei in cluster.inner)
                 {

@@ -437,7 +437,7 @@ namespace PSXRacing.City
         static void Cs2Gutter(int i, Vector3 pA, Vector3 pB, Vector2 oA, Vector2 oB, float uA, float uB, float rA, float rB)
         {
             if (rA > 0.5f && rB > 0.5f) return;
-            if (i < 1 || i >= sections.Count) return;
+            if (i < 1 || i >= sections.Count) return; if (MsKerbless(pA, pB, oA, oB)) return;
             // a section skewed across its edge (a junction mouth's turn) would lay the pan across the road
             var run = new Vector2(pB.x - pA.x, pB.z - pA.z);
             if (run.sqrMagnitude < 1e-4f || Mathf.Abs(Vector2.Dot(run.normalized, oA)) > 0.35f || Mathf.Abs(Vector2.Dot(run.normalized, oB)) > 0.35f) return;
@@ -464,7 +464,7 @@ namespace PSXRacing.City
         {
             if (!Curbs2On || !CornerPanOn || cr > 0.5f || cs2Granite) return;
             float len = Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
-            if (len < 0.02f) return;
+            if (len < 0.02f || MsKerbless(a, b, oa, ob)) return;
             // (cityinteg 2026-11-11) laid after the closing pass, on the junction's drawn surface
             // (Cs2EmitCornerPans): at the ring point's height the plate's inner edge sat level with
             // or under a fan rising toward its crown, and the flicker finder counted the tie
