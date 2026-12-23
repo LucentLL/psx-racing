@@ -539,7 +539,7 @@ namespace PSXRacing
             bool open = w.shape != null && w.shape.open;
             var rim = step <= 0 || w.shape == null ? Vector4.zero
                     : new Vector4(w.line, t, 1f / Mathf.Max(0.01f, w.shape.radius * w.toMetres), open ? 2f : 1f);
-            var edge = new Vector4(w.shape != null ? w.shape.opening : 0f, open ? 0.95f * w.shape.barrel / w.shape.radius : 0f, 0f, 0f);
+            var edge = new Vector4(w.shape != null ? w.shape.opening : 0f, 0f, 0f, 0f);
             w.r.GetPropertyBlock(block);
             block.SetVector(RimId, rim); block.SetVector(RimOId, edge);
             w.r.SetPropertyBlock(block);
