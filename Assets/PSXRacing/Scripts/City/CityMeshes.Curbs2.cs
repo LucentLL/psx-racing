@@ -463,6 +463,7 @@ namespace PSXRacing.City
         /// </summary>
         static void Cs2CornerPan(Vector3 a, Vector3 b, Vector2 oa, Vector2 ob, float u0, float u1, float cr)
         {
+            if (cs2Granite && PanChainNow && Curbs2On && cr <= 0.5f) { panNo.Add(new Vector2(a.x, a.z)); panNo.Add(new Vector2(b.x, b.z)); }   // (ROADSALL) a corner without a pan: the side street's runs out before it (n10960, a blunt end)
             if (!Curbs2On || !CornerPanOn || cr > 0.5f || cs2Granite) return;
             float len = Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
             if (len < 0.02f || MsKerbless(a, b, oa, ob)) return;

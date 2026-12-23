@@ -217,13 +217,14 @@ namespace PSXRacing.City
         /// Sugar Creek runs on); none at a signal or an all-way stop. Its lines are never broken by the road that joins it.</summary>
         static bool SpHostPair(CityMap map, Trims trims, JunctionSurfaces.Built js, out int hA, out int hB)
         {
-            hA = hB = -1; float best = -0.5f; var arms = js.res.arms;
+            hA = hB = -1; float best = -0.5f; var arms = js.res.arms; int tw = -1, h1 = -1, h2 = -1; bool end9 = SpUnhookOn && !js.slip && SpSplitEnd(map, js, out tw, out h1, out h2);   // (12-23) a divided road's end whose halves hook into the node from both sides: they ran "straight" into each other (n8878)
             for (int i = 0; i < arms.Count; i++)
                 for (int j = i + 1; j < arms.Count; j++)
                 {
                     var A = map.edges[arms[i].id]; var B = map.edges[arms[j].id]; int nA = js.nodes.Contains(A.a) ? A.a : A.b, nB = js.nodes.Contains(B.a) ? B.a : B.b;
                     if (IsJcl(A) || IsJcl(B) || (A.oneway && B.oneway && (A.b == nA) == (B.b == nB))) continue;
-                    float d = Vector2.Dot(OutDir(A, nA), OutDir(B, nB)); if (d >= -0.5f) continue;
+                    bool hh = end9 && (A.index == h1 || A.index == h2), hj = end9 && (B.index == h1 || B.index == h2); if (hh && hj) continue; bool th = end9 && ((hh && B.index == tw) || (hj && A.index == tw));
+                    float d = Vector2.Dot(OutDir(A, nA), OutDir(B, nB)); if (th) d = Mathf.Min(d, Vector2.Dot(SpFarDir(A, nA), SpFarDir(B, nB))); if (d >= -0.5f) continue;
                     int ctl = CitySignals.ControlAt(map, trims.control ?? trims, nA, A.index, B.index, out bool stops); if (ctl == 4 || ctl == 3) return false;
                     if (stops) continue;
                     float sc = d - (RoadKey(A.name).Length > 0 && RoadKey(A.name) == RoadKey(B.name) ? 0.3f : 0f); if (sc >= best) continue;
@@ -238,10 +239,10 @@ namespace PSXRacing.City
         {
             if (other < 0) return 0f; var o = map.edges[other]; bool eA = js.nodes.Contains(e.a), oA = js.nodes.Contains(o.a);
             float sO = oA ? 0f : o.length, sE = eA ? 0f : e.length; var near = new List<LineModel.LineAt>(12); LineModel.LinesAt(e, sE, near); float own = float.NaN; foreach (var q in near) if (q.k == l.k) own = q.lat; if (float.IsNaN(own)) own = l.lat;
-            float outE = eA ? own : -own; var ol = new List<LineModel.LineAt>(12); SpRibbonLines(o, sO, ol); float best = float.NaN;
+            float outE = (eA ? own : -own) + SpOffAt(e.index), offO = SpOffAt(other); var ol = new List<LineModel.LineAt>(12); SpRibbonLines(o, sO, ol); float best = float.NaN;
             // (ROADSALL) one half of a divided road and the two-way road it ends in: the half's yellow line meets the other's centre line, white meets white
             bool yel = SpSplitOn && SpYellowEdge(e, l.k); if (yel && !o.oneway) return SpMeetCentre(o, oA, ol, outE, eA);
-            foreach (var q in ol) if (SpIsEdgeLine(o, q.k) && !(SpSplitOn && SpYellowEdge(o, q.k) != yel)) { float oo = -(oA ? q.lat : -q.lat); if (oo * outE > 0f && (float.IsNaN(best) || Mathf.Abs(oo - outE) < Mathf.Abs(best - outE))) best = oo; }
+            foreach (var q in ol) if (SpIsEdgeLine(o, q.k) && !(SpSplitOn && SpYellowEdge(o, q.k) != yel)) { float oo = -(oA ? q.lat : -q.lat) - offO; if (oo * outE > 0f && (float.IsNaN(best) || Mathf.Abs(oo - outE) < Mathf.Abs(best - outE))) best = oo; }
             if (float.IsNaN(best) || Mathf.Abs(best - outE) < 0.03f || Mathf.Abs(best - outE) > 6f) return 0f;
             float half = 0.5f * (best - outE); return eA ? half : -half;
         }

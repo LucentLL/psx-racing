@@ -853,7 +853,9 @@ namespace PSXRacing.City
                     if (rolls && top - landOut > RoadsideRules.LedgeStepM)
                         skirtLedges?.Add(((P + Q) * 0.5f + o, top - landOut, Vector2.Distance(new Vector2(P.x, P.z), new Vector2(Q.x, Q.z)), skirtRoadPass, nrm, ForeslopesOff ? 0 : slopeWhyAt[s]));
                     skirtLog?.Add(((P + Q) * 0.5f + o, $"skirt {(rolls ? "ROLLS" : "solid")} {(bk == buckets[(int)Slot.Ground] ? "ground" : "paved")} top {top + o.y:0.00} lattice {Mathf.Min(lP, lQ) + o.y:0.00} land {landOut + o.y:0.00} [{landSeen[0] + o.y:0.00} {landSeen[1] + o.y:0.00} {landSeen[2] + o.y:0.00}] h {Mathf.Max(hP, hQ):0.00} nrm ({nrm.x:0.00},{nrm.y:0.00})"));
-                    if (rolls || Mathf.Max(hP, hQ) > RetainFaceM)
+                    // (ROADSALL) a step of under 5 cm in the grass itself: grass, not a hair of concrete or earth across it (n1403 from 35 m)
+                    bool hair = rolls && !paved && SpEarthOn && SurveyPatchOn && Mathf.Max(hP, hQ) < 0.05f && ReferenceEquals(bk, buckets[(int)Slot.Ground]);
+                    if ((rolls && !hair) || Mathf.Max(hP, hQ) > RetainFaceM)
                     {
                         // a retaining face: concrete, like the walls and fascias round it
                         var con = rolls ? kerbBucket : buckets[(int)Slot.Concrete]; bool earth = rolls && !paved && SpEarthOn && SurveyPatchOn && ReferenceEquals(bk, buckets[(int)Slot.Ground]); if (earth) con = bankBucket;   // (ROADSALL, 12-23) a verge's own step in the grass showed as a pale hair (n1403): earth, drawn only, like the kerbs' faces

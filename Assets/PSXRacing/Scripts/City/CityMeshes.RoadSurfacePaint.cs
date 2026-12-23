@@ -89,10 +89,11 @@ namespace PSXRacing.City
 
         /// <summary>A convex polygon in an edge's (lat, s) frame as a strip: a quad (4 points: p0 p1 | p3 p2 are its two
         /// ends) or a triangle (3 points: p0 p1 the base, p2 the tip).</summary>
+        static bool rsOnAxis;   // (ROADSALL: the marks of a half that hooks into its node, while its patch is painted)
         static void RsPoly(Vector3 origin, CityMap.Edge e, Vector2[] poly, bool yellow)
         {
             RsPaintU(e, yellow, out int slot, out float uR, out float uL);
-            Vector2 Wp(Vector2 q) { float s = Mathf.Clamp(q.y, 0f, e.length); var t = e.TangentAt(s); var left = new Vector2(-t.y, t.x); return e.PointAt(s) + left * q.x + t * (q.y - s); }
+            Vector2 Wp(Vector2 q) { float s = Mathf.Clamp(q.y, 0f, e.length); var t = rsOnAxis ? SpT(e, s) : e.TangentAt(s); var left = new Vector2(-t.y, t.x); return (rsOnAxis ? SpP(e, s) : e.PointAt(s)) + left * q.x + t * (q.y - s); }
             Vector2 a0 = Wp(poly[0]), a1 = Wp(poly[1]);
             Vector2 b0 = poly.Length >= 4 ? Wp(poly[3]) : Wp(poly[2]), b1 = Wp(poly[2]);
             // ends: A = (a0, a1), B = (b0, b1); the strip runs from A's middle to B's, its sides a0 -> b0 and a1 -> b1

@@ -19,11 +19,11 @@ namespace PSXRacing.City
         static bool PanChainNow => PanChainOn && SurveyPatchOn && CornerPanOn && PanSeatOn;
         const float PanOutM = 3f, PanJoinM = 1.7f;
         struct PanSeg { public Vector3 a, b; public bool corner, own, ca, cb; }
-        static readonly List<PanSeg> panSegs = new List<PanSeg>(256); static readonly List<Vector2> panEnds = new List<Vector2>(32); static readonly List<(int v0, int v1, Vector3 at)> panGrates = new List<(int, int, Vector3)>(16);
+        static readonly List<PanSeg> panSegs = new List<PanSeg>(256); static readonly List<Vector2> panEnds = new List<Vector2>(32), panNo = new List<Vector2>(64); static readonly List<(int v0, int v1, Vector3 at)> panGrates = new List<(int, int, Vector3)>(16);
         static Vector2 panMin, panMax; static bool panCa, panCb;
         public static int PanChains, PanTapers, PanJoins, PanBreaks; public static float PanChainM, PanLiftMax;
 
-        static void PanTile(Vector2 min, Vector2 max) { panSegs.Clear(); panEnds.Clear(); panGrates.Clear(); panMin = min; panMax = max; }
+        static void PanTile(Vector2 min, Vector2 max) { panSegs.Clear(); panEnds.Clear(); panNo.Clear(); panGrates.Clear(); panMin = min; panMax = max; }
         /// <summary>One piece of kerb foot with a pan before it (tile-local, on the drawn edge). ca / cb: the pan goes on past that end (another tile's, a junction's).</summary>
         static void PanAdd(Vector3 a, Vector3 b, Vector2 oa, Vector2 ob, bool corner, bool ca, bool cb)
         {
@@ -37,17 +37,20 @@ namespace PSXRacing.City
         static readonly List<(Vector3 a, Vector3 ia, Vector3 ib, Vector3 b)> panQuads = new List<(Vector3, Vector3, Vector3, Vector3)>(512);
         static void PanEmit()
         {
-            if (panSegs.Count == 0) { panGrates.Clear(); return; } panQuads.Clear();
+            if (panSegs.Count == 0) { panGrates.Clear(); return; } bool No(Vector3 p) { foreach (var q in panNo) if ((q - new Vector2(p.x, p.z)).sqrMagnitude < 1.5f) return true; return false; } panQuads.Clear();
             // 1. the street's pieces a metre at a time, less what lies in a junction's own pavement or beside a corner's piece
             var segs = new List<PanSeg>(panSegs.Count); var corner = new List<PanSeg>(); foreach (var g in panSegs) if (g.corner) { rsOwn = g.own; var m = 0.5f * (g.a + g.b); if (!(RsMaskOn && RsMasked(m))) { corner.Add(g); segs.Add(g); } rsOwn = false; }
             foreach (var g in panSegs)
             {
                 if (g.corner) continue; var ab = g.b - g.a; float L = new Vector2(ab.x, ab.z).magnitude; var n = new Vector3(-ab.z, 0f, ab.x) / Mathf.Max(L, 1e-4f); int k = Mathf.Max(1, Mathf.CeilToInt(L)); int from = -1;
-                bool Out(int q) { var p = Vector3.Lerp(g.a, g.b, (q + 0.5f) / k); if (RsMaskOn && RsMasked(p + n * 0.3f)) return true; foreach (var c in corner) { if (Mathf.Abs(c.a.x - p.x) > 40f || Mathf.Abs(c.a.z - p.z) > 40f) continue; var d = new Vector2(c.b.x - c.a.x, c.b.z - c.a.z); float l2 = d.sqrMagnitude, t = ((p.x - c.a.x) * d.x + (p.z - c.a.z) * d.y) / Mathf.Max(l2, 1e-6f); if (t < -0.02f || t > 1.02f) continue; if ((new Vector2(p.x - c.a.x, p.z - c.a.z) - d * t).sqrMagnitude < 0.35f * 0.35f) return true; } return false; }
+                bool Out(int q) => OutT((q + 0.5f) / k); bool OutT(float t9) { var p = Vector3.Lerp(g.a, g.b, t9); if (RsMaskOn && RsMasked(p + n * 0.3f)) return true; foreach (var c in corner) { if (Mathf.Abs(c.a.x - p.x) > 40f || Mathf.Abs(c.a.z - p.z) > 40f) continue; var d = new Vector2(c.b.x - c.a.x, c.b.z - c.a.z); float l2 = d.sqrMagnitude, t = ((p.x - c.a.x) * d.x + (p.z - c.a.z) * d.y) / Mathf.Max(l2, 1e-6f); if (t < -0.02f || t > 1.02f) continue; if ((new Vector2(p.x - c.a.x, p.z - c.a.z) - d * t).sqrMagnitude < 0.35f * 0.35f) return true; } return false; }
                 for (int q = 0; q <= k; q++)
                 {
                     bool o = q == k || Out(q); if (!o && from < 0) from = q; if (!o || from < 0) continue;
-                    segs.Add(new PanSeg { a = Vector3.Lerp(g.a, g.b, from / (float)k), b = Vector3.Lerp(g.a, g.b, q / (float)k), ca = from > 0 || g.ca, cb = q < k || g.cb }); from = -1;
+                    // (12-23: to the centimetre. By whole metres the street's pan stopped up to a metre short of a junction's; in one tile that was bridged, across a tile's border it was a dark notch in the gutter, n11559)
+                    float Edge(float tin, float tout) { for (int z = 0; z < 7; z++) { float tm = 0.5f * (tin + tout); if (OutT(tm)) tout = tm; else tin = tm; } return tin; }
+                    float ta = from > 0 ? Edge((from + 0.5f) / k, (from - 0.5f) / k) : 0f, tb = q < k ? Edge((q - 0.5f) / k, (q + 0.5f) / k) : 1f;
+                    segs.Add(new PanSeg { a = Vector3.Lerp(g.a, g.b, ta), b = Vector3.Lerp(g.a, g.b, tb), ca = (from > 0 || g.ca) && !(from > 0 && No(Vector3.Lerp(g.a, g.b, ta))), cb = (q < k || g.cb) && !(q < k && No(Vector3.Lerp(g.a, g.b, tb))) }); from = -1;
                 }
             }
             // 2. chained: end on start, then across the short gaps beside an inlet, a corner's first metre or a turned section
