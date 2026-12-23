@@ -1005,6 +1005,39 @@ function closeRims(m, src) {
   report.push(`${m.key.padEnd(14)} rims closed on the inside, triangles: ${said.join(', ')}`);
 }
 
+/// CALM PAINT (12-23: the coordinator saw the light break into waves and teeth along a tail). calm.json (calm.py) holds, for the
+/// shells where it helps, the paint's corners whose normals swing to and fro from one thin face to the next: place, old normal,
+/// new normal. Here those corners take the new one; no corner moves. An entry that finds no corner stops the export: the
+/// delivery has changed. The windows of panes.json get theirs afterwards (smoothPanes).
+const CALM = fs.existsSync(`${here}/calm.json`) ? JSON.parse(fs.readFileSync(`${here}/calm.json`, 'utf8')) : {};
+function calmPaint(m, dir) {
+  if (!CALM[m.key]) return;
+  const raw = Buffer.from(CALM[m.key], 'base64'), at = new Map(), all = raw.length / 18; let body = true;
+  for (let i = 0; i < all; i++) {
+    const q = Array.from({ length: 9 }, (_, k) => raw.readInt16LE(i * 18 + k * 2)), k = q.slice(0, 3).join(' ');
+    if (!at.has(k)) at.set(k, []); at.get(k).push({ i, old: q.slice(3, 6).map(x => x / 32767), vn: 'vn ' + q.slice(6).map(x => (x / 32767).toFixed(6)).join(' ') });
+  }
+  for (const file of [m.key + '.obj', m.key + '_lampsup.obj'].map(f => path.join(dir, f)).filter(f => fs.existsSync(f))) {
+    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/), v = [], vn = [], fresh = [], id = new Map(), hit = new Set(); let last = 0, corners = 0;
+    lines.forEach((l, i) => { if (l.startsWith('v ')) v.push(l.split(/\s+/).slice(1, 4).map(x => Math.round(x * 1e4))); else if (l.startsWith('vn ')) { vn.push(l.split(/\s+/).slice(1, 4).map(Number)); last = i; } });
+    const near = p => { const o = []; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) o.push(...(at.get([p[0] + a, p[1] + b, p[2] + c].join(' ')) || [])); return o; };
+    lines.forEach((l, i) => {
+      if (!l.startsWith('f ')) return;
+      lines[i] = 'f ' + l.trim().split(/\s+/).slice(1).map(c => {
+        const q = c.split('/'), n = vn[q[2] - 1], len = Math.hypot(...n) || 1; let best = null, far = Math.cos(Math.PI / 180 * 4.5);
+        for (const e of near(v[q[0] - 1])) { const d = (n[0] * e.old[0] + n[1] * e.old[1] + n[2] * e.old[2]) / len; if (d > far) { far = d; best = e; } }
+        if (!best) return c;
+        if (!id.has(best.vn)) { fresh.push(best.vn); id.set(best.vn, vn.length + fresh.length); }
+        hit.add(best.i); corners++; q[2] = String(id.get(best.vn)); return q.join('/');
+      }).join(' ');
+    });
+    if (body && hit.size < all) throw new Error(`${m.key}: ${all - hit.size} of ${all} corners of calm.json are not in ${path.basename(file)}: run tools/carmodels/calm.py on this delivery`);
+    lines.splice(last + 1, 0, ...fresh);
+    fs.writeFileSync(file, lines.join('\n'));
+    report.push(`${m.key.padEnd(14)} calm paint (${path.basename(file)}): ${hit.size} corners, ${corners} face corners turned`); body = false;
+  }
+}
+
 /// SMOOTH PANES (12-23: the coordinator saw the S13's rear window mirror a cloud in facets; ten more shells break one because
 /// the normals of their glass bend from triangle to triangle). panes.json (panes.py) names the glass faces by their centres
 /// and gives one smooth surface for each window; here those faces take its normals, in the body and its lamps-up twin. No
@@ -1105,7 +1138,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     }
     report.push(`${m.key.padEnd(14)} game files copied verbatim from ${path.relative(here, m.game)}: ${got.join(', ')}`);
   };
-  if (m.game && !m.obj) { copyGame(); smoothPanes(m, path.join(outRoot, m.key)); continue; }
+  if (m.game && !m.obj) { copyGame(); calmPaint(m, path.join(outRoot, m.key)); smoothPanes(m, path.join(outRoot, m.key)); continue; }
   const src = parseObj(m.obj);
   // THE ONE EXCEPTION to "nothing here moves geometry": a model that comes
   // with a GT4 length is scaled, uniformly, to it. A car's length is its
@@ -1420,6 +1453,7 @@ map_Kd textures/${first}.png
     fs.copyFileSync(path.join(texDir, 'wheel.png'), path.join(dir, 'textures', 'wheel.png'));
 
   if (m.game) copyGame();
+  calmPaint(m, dir);
   smoothPanes(m, dir);
   report.push(`${m.key.padEnd(14)} body=${String(stats[m.key].faces).padStart(4)}f ` +
               `wheels=${stats[m.key + '_wheels_f'].faces}+${stats[m.key + '_wheels_r'].faces}f ` +
