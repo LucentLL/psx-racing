@@ -447,7 +447,10 @@ const MODELS = [
   // 2026-11-27 (cars-1127): Silvia_S13_HD_v07 (9,992 tris: front bumper and
   // sills re-sectioned, twin tips; README + Validation.json), converted/coupe_88_v07.
   // (Silvia_S13_HD_v13 was tried in cars2-1221 and left out: its door and glass normals ripple in the reflections.)
-  { key: 'coupe_88', obj: `${here}/converted/coupe_88_v07/coupe_88_v07.obj`,
+  // the plate's cut-out is 34 mm too low for a US plate: from the chase camera it hung 20 mm under the bumper, its holder 44.
+  { key: 'coupe_88', plateSeat: { x: [0.2145, 0.3], z: 2.1, y: [[0.422, 0.422], [0.46, 0.494], [0.4725, 0.5065], [0.487, 0.514], [0.531, 0.531]], drawn: true,
+      blank: { x: [0, 0.16], y: [0.27, 0.475], z: [2.203, 2.216] } },
+    obj: `${here}/converted/coupe_88_v07/coupe_88_v07.obj`,
     tex: `${here}/converted/coupe_88_v07`, skins: /^coupe_88_green_512x256$/,
     gt4LengthM: 4.470, dropMtl: /^Fluted_front_glazing$/, cover: /glazing/i },
   // 2026-12-21 (cars-1221): FC_1987_Bronze_HD_v06 closed / raised (body 11,036 / 11,616 with mirrors, wipers, rear
@@ -864,17 +867,42 @@ function seatExhaust(m, src, what) {
 /// Heights at the tail are mapped through `y` [[as delivered, as wanted], ...], straight between the pairs, nothing outside them;
 /// in full where |x| <= x[0], not at all past x[1], only behind z. Everything there moves together, so walls, rims and trim stay
 /// closed. Game metres, before the car is lowered on its smaller tyres. A seat with no corner in it is an error.
+///   drawn  true = the drawing stays where it is on the car while the corners move over it (a two-tone line would bend with them)
+///   blank  { x, y, z }: the delivery's own plate (every connected part wholly in the box, |x|) is taken out; the game mounts its own
 function openPlateSeat(m, src, what) {
   if (!m.plateSeat) return;
   const { x: X, y: Y, z } = m.plateSeat; let n = 0, most = 0;
+  if (m.plateSeat.blank) takePart(m, src, m.plateSeat.blank, `plate of the delivery (${what})`);
   const to = y => { for (let i = 1; i < Y.length; i++) if (y >= Y[i - 1][0] && y <= Y[i][0]) return Y[i - 1][1] + (y - Y[i - 1][0]) / (Y[i][0] - Y[i - 1][0]) * (Y[i][1] - Y[i - 1][1]); return y; };
-  for (const p of src.v) {
-    if (p[2] < z || Math.abs(p[0]) >= X[1]) continue;
-    const w = Math.min(1, (X[1] - Math.abs(p[0])) / (X[1] - X[0])), d = (to(p[1]) - p[1]) * w;
-    if (Math.abs(d) > 1e-6) { p[1] += d; n++; most = Math.max(most, Math.abs(d)); }
+  const by = src.v.map(p => p[2] < z || Math.abs(p[0]) >= X[1] ? 0 : (to(p[1]) - p[1]) * Math.min(1, (X[1] - Math.abs(p[0])) / (X[1] - X[0])));
+  if (m.plateSeat.drawn) for (const o of src.objects) if (!wheelSlot(o.name)) for (const f of o.faces) {
+    if (!f.every(c => c.vt) || !f.some(c => Math.abs(by[c.v - 1]) > 1e-6)) continue;
+    // the face's own drawing continued in its plane to where each corner goes: d = a * e1 + b * e2 (least squares, d straight up)
+    const P = f.map(c => src.v[c.v - 1]), T = f.map(c => src.vt[c.vt - 1]), sub = (a, b) => a.map((q, i) => q - b[i]), dot = (a, b) => a.reduce((t, q, i) => t + q * b[i], 0);
+    let e1, e2, t1, t2, D = 0;
+    for (let i = 1; i < f.length - 1; i++) { const a = sub(P[i], P[0]), b = sub(P[i + 1], P[0]), k = dot(a, a) * dot(b, b) - dot(a, b) ** 2; if (k > D) [e1, e2, t1, t2, D] = [a, b, sub(T[i], T[0]), sub(T[i + 1], T[0]), k]; }
+    if (D < 1e-14) continue;
+    f.forEach((c, i) => {
+      const d = by[c.v - 1]; if (Math.abs(d) < 1e-6) return;
+      const p = e1[1] * d, q = e2[1] * d, a = (p * dot(e2, e2) - q * dot(e1, e2)) / D, b = (q * dot(e1, e1) - p * dot(e1, e2)) / D;
+      src.vt.push([T[i][0] + a * t1[0] + b * t2[0], T[i][1] + a * t1[1] + b * t2[1]]); c.vt = src.vt.length;
+    });
   }
+  src.v.forEach((p, i) => { const d = by[i]; if (Math.abs(d) > 1e-6) { p[1] += d; n++; most = Math.max(most, Math.abs(d)); } });
   if (!n) throw new Error(`${m.key}: plateSeat finds no corner (${what}): measure this delivery, tools/plate-check.py`);
   report.push(`${m.key.padEnd(14)} plate seat (${what}): ${n} corners, at most ${(most * 1000).toFixed(0)} mm`);
+}
+
+/// Every connected part of the bodywork that lies wholly in the box (|x|, y, z, game metres) is left out. None = an error.
+function takePart(m, src, box, why) {
+  const id = new Map(), par = [], key = i => { const k = src.v[i - 1].map(n => n.toFixed(4)).join(' '); if (!id.has(k)) { id.set(k, par.length); par.push(par.length); } return id.get(k); };
+  const root = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; }, objs = src.objects.filter(o => !wheelSlot(o.name));
+  for (const o of objs) for (const f of o.faces) for (const c of f) par[root(key(c.v))] = root(key(f[0].v));
+  const out = new Set(), inside = p => ['x', 'y', 'z'].every((a, k) => { const q = k ? p[k] : Math.abs(p[0]); return q >= box[a][0] && q <= box[a][1]; });
+  for (const o of objs) for (const f of o.faces) for (const c of f) if (!inside(src.v[c.v - 1])) out.add(root(key(c.v)));
+  let n = 0; for (const o of objs) o.faces = o.faces.filter(f => out.has(root(key(f[0].v))) || (n++, false));
+  if (!n) throw new Error(`${m.key}: ${why}: no part in the box: measure this delivery`);
+  report.push(`${m.key.padEnd(14)} ${why}: ${n} faces left out`);
 }
 
 /// A REPAIR OF SINGLE CORNERS that must outlive the next export (12-22: the 22B's mirror glass, set into its housing in

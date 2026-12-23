@@ -9,6 +9,9 @@ shell's own OBJ in the game's frame (axle middle at z 0, the body lowered with i
   tilt     the panel's slope against the plate, degrees
   over     how far the plate passes the edge of its seat (the field round its middle that runs on without a step), mm: left,
            right, below, above; a fault only where there is room on the other side, so that it could sit inside
+  under    how far the plate, or the black holder behind it, hangs below the bumper's lower edge beside it, as the chase camera
+           sees it, mm (minus = above it); a fault on a body whose plate sits in a RECESS (panel deeper than the skin left and
+           right). An old car's plate on its bracket under a chrome bumper has no recess and hangs as the real one does
 and the plate is a US plate, 305 x 152 mm, on every car.
 usage: py -I tools/plate-check.py [root] [shell ...]                 exit 1 = a fault
        py -I tools/plate-check.py --place shell[:y[:lean]] ...       put the plate into the middle of its seat (or at height y, m,
@@ -18,6 +21,7 @@ A seat lower than 152 mm is opened first: `plateSeat` in tools/carmodels/export_
 import sys, os, re, glob, numpy as np
 
 HIDE, CUT, SIDE, FLOAT = 1.0, .5, 4., 15.            # %, %, mm, mm
+RECESS, UNDER = 8., 3.                               # mm: a recess is this much deeper than the skin on both sides; under the edge
 STEP, EYE_Y, EYE_BACK, FACE = .002, 1.75, 2.62, .006
 
 # where the drawn neighbours, not the panel's bend, say where the plate goes: no fault for the bend under it
@@ -72,6 +76,28 @@ def chase(T, p, n, up, w, h, tail):
     Z = raster(P, W, H); hid = Z > .0005 / dn
     return hid.mean() * 100, hid[::-1]
 
+def under(T, tail, S):
+    """mm the plate or its holder hangs below the lower edge of the skin beside it, seen from the chase eye: that skin is followed down
+    from the plate's middle, 1 to 7 cm beside it, until it ends (nothing behind it for 60 cm, or a jump of 20 cm into the underfloor)"""
+    p, n, up, w, h, hw, hh = S; has = hw > w + .01 or hh > h + .01; w, h = (max(hw, w + .02), max(hh, h + .02)) if has else (w, h); e = np.array([0, EYE_Y, tail + EYE_BACK])
+    V = T[((e - T[:, 0]) * np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])).sum(1) > 0]; V = V[(np.abs(V[..., 0]).min(1) < .5) & (V[..., 2].max(1) > p[2] - .6)]
+    c = p + n * FACE; dn = (e - c) @ n; q = V - e; dep = -(q @ n); k = (dep > .05).all(1); q = q[k]; f = dn / dep[k]
+    Z = raster(np.stack([(q[..., 0] * f - c[0]) / STEP + 200, ((e + q * f[..., None] - c) @ up) / STEP + 200, f], 2), 401, 401, 0.); D = np.where(Z > 0, dn / np.maximum(Z, 1e-9), np.inf); E = []
+    for s in (-1, 1):
+        L = []
+        for j in 200 + s * (int(w / 2 / STEP) + np.arange(6, 36)):
+            i = 200
+            if not np.isfinite(D[i, j]): continue
+            while i > 0 and D[i - 1, j] - D[i, j] < .2: i -= 1
+            L.append((i - 200) * STEP * 1000)
+        E.append(np.median(L) if len(L) > 15 else np.nan)
+    return np.nan if np.isnan(E).all() else h * 500 + np.nanmax(E)
+
+def recess(D, w, h):
+    """is the seat deeper than the skin on both sides of the plate, at its height"""
+    a, b = int(w / 2 / STEP), int(h / 4 / STEP); r = slice(100 - b, 101 + b); floor = np.median(D[r, 135:216])
+    return min(np.median(D[r, 175 - a - 55:175 - a - 3].max(1)), np.median(D[r, 178 + a:230 + a].max(1))) - floor >= RECESS
+
 def field(T, p, n, up, w, h):
     """distance of the hindmost surface over the seat's plane, seen square on; W x H about the plate, mm"""
     N = T[(np.abs(T[..., 0] - p[0]).min(1) < .4) & (np.abs((T - p) @ up).min(1) < .3) & (np.abs((T - p) @ n).min(1) < .25)]
@@ -102,7 +128,7 @@ def measure(T, tail, S):
     p, n, up, w, h, hw, hh = S; hid, pic = chase(T, p, n, up, w, h, tail); D = field(T, p, n, up, w, h); a, b = int(round(w / 2 / STEP)), int(round(h / 2 / STEP)); R = D[100 - b:101 + b, 175 - a:176 + a]
     top = R[3:-3, 3:-3].max(); gap = FACE * 1000 - np.percentile(R, 98); m = flat(D, gap > FLOAT); l, r, lo, hi = ends(m); y, x = np.nonzero(m[60:141, 105:246]); z = D[60:141, 105:246][y, x]; tilt = np.degrees(np.arctan(np.polyfit((y - 40) * STEP * 1000, z, 1)[0])) if len(z) > 500 else 0.
     ring = np.concatenate([D[101 + b:131 + b, 175 - a:176 + a].max(0), D[70 - b:100 - b, 175 - a:176 + a].max(0)])     # what stands round it: the 6 cm above and below
-    return dict(proud=FACE * 1000 - np.median(np.sort(ring)[-len(ring) // 2:]), hid=hid, pic=pic, cut=(R > FACE * 1000 + .3).mean() * 100, D=D, gap=gap, top=top, over=(w * 500 - l, w * 500 - r, h * 500 - lo, h * 500 - hi), room=(l + r, lo + hi), tilt=tilt, m=m, S=S)
+    return dict(under=under(T, tail, S), recess=recess(D, w, h), proud=FACE * 1000 - np.median(np.sort(ring)[-len(ring) // 2:]), hid=hid, pic=pic, cut=(R > FACE * 1000 + .3).mean() * 100, D=D, gap=gap, top=top, over=(w * 500 - l, w * 500 - r, h * 500 - lo, h * 500 - hi), room=(l + r, lo + hi), tilt=tilt, m=m, S=S)
 
 def faults(r, k=''):
     p, n, up, w, h, hw, hh = r['S']; o = r['over']; f = []
@@ -112,6 +138,7 @@ def faults(r, k=''):
     if r['cut'] <= CUT and r['top'] > FACE * 1000: f.append(f"the panel comes through the plate by {r['top'] - FACE * 1000:.1f} mm")
     for i, j, nm in ((0, 1, 'left'), (1, 0, 'right'), (2, 3, 'below'), (3, 2, 'above')):
         if k not in KEEP and o[i] > SIDE and -o[j] >= o[i] - SIDE: f.append(f'{o[i]:.0f} mm over the edge {nm}, {-o[j]:.0f} mm free on the other side')
+    if r['recess'] and r['under'] > UNDER: f.append(f"hangs {r['under']:.0f} mm below the bumper's lower edge although the bumper has a recess for it")
     if r['gap'] > FLOAT and r['proud'] > 2: f.append(f"floats {r['gap']:.0f} mm off the panel and stands {r['proud']:.0f} mm out of what is round it")
     return f
 
@@ -150,5 +177,5 @@ if __name__ == '__main__':
             N += 1
             if k not in t: none.append(k); continue
             r = measure(*load(d, k, f), seat(t, k)); F = faults(r, k); bad += bool(F)
-            print(f"{'FAIL ' if F else 'ok   '} {f:25s} chase {r['hid']:4.1f}%  cut {r['cut']:4.1f}%  gap {r['gap']:5.1f}  tilt {r['tilt']:5.1f}  seat {r['room'][0]:4.0f} x {r['room'][1]:4.0f}  over l r b a " + ' '.join('%4.0f' % x for x in r['over']) + ('   ' + '; '.join(F) if F else ''))
+            print(f"{'FAIL ' if F else 'ok   '} {f:25s} chase {r['hid']:4.1f}%  cut {r['cut']:4.1f}%  gap {r['gap']:5.1f}  tilt {r['tilt']:5.1f}  under {r['under']:4.0f}{' recess' if r['recess'] else '       '}  seat {r['room'][0]:4.0f} x {r['room'][1]:4.0f}  over l r b a " + ' '.join('%4.0f' % x for x in r['over']) + ('   ' + '; '.join(F) if F else ''))
     print(f"PLATE CHECK {'FAILED' if bad else 'OK'}: {N} bodies, {bad} with a plate that is not whole or not in its place; no row: {none}"); sys.exit(1 if bad else 0)
