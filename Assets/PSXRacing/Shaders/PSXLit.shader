@@ -125,8 +125,8 @@ Shader "PSX/Lit"
         [HideInInspector] _FacadeParts ("Facade column 7 parts colour", 2D) = "grey" {}
         // ROUND 3: the facade atlas's other columns in HD, one array slice a column
         [HideInInspector] _FacadeHDArr ("Facade HD columns on", Float) = 0
-        // (srpbatch 12-22: NAMED, not arrays. An array cannot be named here and is LOST when a material is copied (measured:
-        // the copy reads 0): with the SRP batcher on, buildings of Charlotte changed from their brick to a glass look)
+        // (srpbatch 12-22: NAMED, not arrays. Measured: with the SRP batcher on a float array of a material reads 0 or leftover
+        // memory, so brick buildings changed to a glass look; and a copied material loses its arrays, batcher or not)
         [HideInInspector] _FacadeHDOn0 ("Facade columns 0-3: slice + 1", Vector) = (0,0,0,0)
         [HideInInspector] _FacadeHDOn1 ("Facade columns 4-7: slice + 1", Vector) = (0,0,0,0)
         [HideInInspector] _FacadeHDOn2 ("Facade columns 8-11: slice + 1", Vector) = (0,0,0,0)

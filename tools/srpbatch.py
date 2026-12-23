@@ -21,8 +21,9 @@ THE RULES it checks, for each shader with a block:
   * every property of the Properties list that the code reads as a number is declared in the block and nowhere else
     (textures, samplers and globals stay outside);
   * a number a SCRIPT sets on a material is NAMED in Properties like any other. That rules out arrays: they cannot be
-    named there, and new Material(source) does not copy one (measured 12-22: the copy reads 0; with the batcher on,
-    buildings of Charlotte changed from their brick to a glass look). Write name0, name1 ... as vectors instead;
+    named there; measured 12-23, with the batcher on a float array reads 0 or leftover memory (brick buildings of
+    Charlotte changed to a glass look), and new Material(source) loses arrays, batcher or not. Write name0, name1 ... as
+    vectors instead;
   * the block sits in a CGINCLUDE right after Properties, so every pass has the same one by construction.
 
 A property that only sets render state (_Cull in "Cull [_Cull]") needs no declaration at all.
