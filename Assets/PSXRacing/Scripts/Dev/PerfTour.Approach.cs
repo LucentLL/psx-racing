@@ -251,9 +251,46 @@ namespace PSXRacing
                     for (int i = pv.ops.Count - 1; i >= 0; i--) pv.ops[i].off();
                 }
                 Say("NSHOT " + f[0] + " at " + V(pos));
+                if (int.TryParse(ShotLink.Query(url, "pairs") ?? "", NumberStyles.Integer, ci, out int pairs) && pairs > 0)
+                    yield return Pairs(f[0], pairs, ShotLink.Query(url, "pairop") ?? "set:LawnBlades.On:1", pos, rot, cam, rt);
             }
             Destroy(late); late = null;
             if (cam != null) cam.targetTexture = null; rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
+        }
+
+        /// <summary>&amp;pairs=N[&amp;pairop=OP]: what one switch costs on a machine that is busy with other things: the view drawn off, off,
+        /// on, on, off, off ... N times over in the same place; the second frame of each two counts, the off frames' two halves say
+        /// how good the measure is. Load only ever adds time, so the tenth percentile is the one to read.</summary>
+        IEnumerator Pairs(string name, int count, string spec, Vector3 pos, Quaternion rot, Camera cam, RenderTexture rt)
+        {
+            var op = MakeOp(spec, null, null); if (op == null) yield break;
+            var off = new List<float>(); var off2 = new List<float>(); var on = new List<float>(); var cpuOff = new List<float>(); var cpuOn = new List<float>(); var diff = new List<float>();
+            for (int k = 0; k < count; k++)
+            {
+                float last = 0f;
+                for (int h = 0; h < 4; h++)
+                {
+                    if (h == 2) op.on();
+                    car.ResetTo(pos, rot, seated: true);
+                    float call = 0f, all = 0f;
+                    late.then = () =>
+                    {
+                        if (cam.targetTexture != rt) cam.targetTexture = rt;
+                        long t0 = PerfClock.Now(); cam.Render(); call = (PerfClock.Now() - t0) / 10000f;
+                        UnityEngine.Rendering.AsyncGPUReadback.Request(rt, 0, 0, 1, 0, 1, 0, 1, TextureFormat.RGBA32, null).WaitForCompletion();
+                        all = (PerfClock.Now() - t0) / 10000f;
+                    };
+                    while (late.then != null) yield return null;
+                    if (h == 1) { (k % 2 == 0 ? off : off2).Add(all); cpuOff.Add(call); last = all; }
+                    if (h == 3) { on.Add(all); cpuOn.Add(call); diff.Add(all - last); }
+                }
+                op.off();
+            }
+            float P(List<float> v, float q) { v.Sort(); return v.Count > 0 ? v[Mathf.Clamp((int)(v.Count * q), 0, v.Count - 1)] : 0f; }
+            var both = new List<float>(off); both.AddRange(off2);
+            Say($"PAIRS {name} {spec} x{count} at {rt.width}x{rt.height}: off p10 {P(both, 0.1f):0.00} median {P(both, 0.5f):0.00}; on p10 {P(on, 0.1f):0.00} median {P(on, 0.5f):0.00}; " +
+                $"on - off: p10 {P(on, 0.1f) - P(both, 0.1f):+0.00;-0.00}, p25 {P(on, 0.25f) - P(both, 0.25f):+0.00;-0.00}, median of the pairs {P(diff, 0.5f):+0.00;-0.00} ms; " +
+                $"off against off: p10 {P(off2, 0.1f) - P(off, 0.1f):+0.00;-0.00}, median {P(off2, 0.5f) - P(off, 0.5f):+0.00;-0.00}; of it cpu {P(cpuOn, 0.1f) - P(cpuOff, 0.1f):+0.00;-0.00}");
         }
 
         /// <summary>&amp;clip=SPEC (an approach SPEC)[&amp;clipsecs=30][&amp;clipfrom=1000]: the camera flown down the road at the
