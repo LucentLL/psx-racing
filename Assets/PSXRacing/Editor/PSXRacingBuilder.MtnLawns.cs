@@ -128,7 +128,7 @@ namespace PSXRacing.EditorTools
             var look = new (Color tint, Vector4 kind)[]
             {
                 (new Color(1.06f, 0.95f, 1.02f), new Vector4(0.60f, 0.14f, 0.55f, 0.12f)), (new Color(0.96f, 1.02f, 0.92f), new Vector4(0f, 0f, 0.28f, 0.45f)),
-                (new Color(0.95f, 0.98f, 0.94f), new Vector4(0f, 0f, 0.42f, 0.36f)), (new Color(1.13f, 0.97f, 1.06f), new Vector4(0.20f, 0.40f, 0.50f, 0.20f)),
+                (new Color(0.95f, 0.98f, 0.94f), new Vector4(0f, 0f, 0.42f, 0.36f)), (new Color(1.13f, 0.97f, 1.06f), new Vector4(0.07f, 0.40f, 0.42f, 0.20f)),
             };
             Material One(string n, int d)
             {

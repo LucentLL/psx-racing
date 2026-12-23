@@ -127,6 +127,22 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>The flag of <see cref="TnMat"/> stands on materials that other meshes and the older towns share. After the bake: a mesh that wears one
+        /// and carries no light of its own gets a row of zeros (without UV2 the shader reads the first UVs: walls that glowed by their bricks'
+        /// repeat); and when an older town is built, no material of the scene keeps the flag.</summary>
+        static void TnSettle(MeshFilter[] all)
+        {
+            int zero = 0, off = 0; var had = new List<Vector2>(); var seen = new HashSet<Mesh>();
+            foreach (var mf in all)
+            {
+                var r = mf.GetComponent<MeshRenderer>(); if (r == null || mf.sharedMesh == null) continue; bool on = false;
+                foreach (var m in r.sharedMaterials) if (m != null && m.HasProperty("_NightVtx") && m.GetFloat("_NightVtx") > 1.5f) { if (TnOn) on = true; else { TnMat(m, false); off++; } }
+                if (!on || !seen.Add(mf.sharedMesh)) continue; mf.sharedMesh.GetUVs(2, had); if (had.Count == mf.sharedMesh.vertexCount) continue;
+                mf.sharedMesh.SetUVs(2, new List<Vector2>(new Vector2[mf.sharedMesh.vertexCount])); EditorUtility.SetDirty(mf.sharedMesh); zero++;
+            }
+            Log($"BAKED LIGHT  the town's night flag: {(TnOn ? $"on; {zero} meshes that share its materials dark" : $"off; taken from {off} materials")}");
+        }
+
         /// <summary>A material of the town takes its vertices' night light (or, for the older towns, takes none).</summary>
         static void TnMat(Material m, bool lit)
         {
@@ -146,8 +162,12 @@ namespace PSXRacing.EditorTools
             if (!any || hi.x - lo.x > 2.4f || hi.y - lo.y < 1.2f) return;
             // the latch side of the door is the lamp's: the side with more wall before the model's own edge
             float s = m.b.max.x - hi.x >= lo.x - m.b.min.x ? 1f : -1f; Vector3 at = new Vector3(s > 0f ? hi.x + 0.32f : lo.x - 0.32f, Mathf.Min(hi.y - 0.22f, Mathf.Max(0f, lo.y) + 1.95f), hi.z + 0.13f);
-            Vector3 r = M.MultiplyVector(Vector3.right).normalized, f = M.MultiplyVector(Vector3.forward).normalized, u = Vector3.up, c = M.MultiplyPoint3x4(at);
-            const string K = "mkm:Charcoal", G = "mkm:EMIT_soffit";
+            TnWall(buf, M.MultiplyPoint3x4(at), M.MultiplyVector(Vector3.right).normalized, M.MultiplyVector(Vector3.forward).normalized);
+        }
+        /// <summary>The small lantern itself: its glass round <paramref name="c"/>, its plate 12 cm behind on the wall.</summary>
+        static void TnWall(TownBuf buf, Vector3 c, Vector3 r, Vector3 f)
+        {
+            Vector3 u = Vector3.up; const string K = "mkm:Charcoal", G = "mkm:EMIT_soffit";
             buf.Box(K, c - f * 0.12f, r, u, f, 0.05f, 0.11f, 0.03f); buf.Box(K, c - f * 0.06f + u * 0.12f, r, u, f, 0.015f, 0.015f, 0.07f); buf.Box(K, c + u * 0.105f, r, u, f, 0.075f, 0.014f, 0.075f); buf.Box(K, c - u * 0.098f, r, u, f, 0.055f, 0.012f, 0.055f);
             buf.Box(G, c, r, u, f, 0.05f, 0.088f, 0.05f); tnPorch++;
         }

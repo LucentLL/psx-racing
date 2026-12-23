@@ -42,8 +42,10 @@ namespace PSXRacing.EditorTools
         static int T3DoorPaths(TownBuf buf)
         {
             float halfW = RoadWidth * 0.5f; int made = 0, steep = 0, lost = 0, flights = 0; const float Lift = 0.05f, Slab = 4.5f;
-            foreach (var d in t3wDoors)
+            // (a path ends at the edge of the gravel shoulder; one that would be too steep so runs on over the gravel to a metre from the pavement)
+            foreach (var d in t3wDoors) for (int go = 0; go < 2; go++)
             {
+                float foot = go == 0 ? 1.8f : 1.0f;
                 Vector3 o = Flat3(d.outN).normalized, a = Flat3(d.dir).normalized, p0 = Flat3(d.p); float hw = Mathf.Clamp(d.w * 0.5f + 0.1f, 0.6f, 1.0f); if (!StageCorridor(d.p.x, d.p.z, halfW + 18f, out RoadFoot f0)) continue;
                 Vector3 c0 = Vector3.Lerp(stageWp[f0.s0], stageWp[f0.s1], f0.t), to = Flat3(c0 - d.p); if (Vector3.Dot(to.normalized, o) < 0.55f) continue;   // a side door has its yard
                 var near = new List<Vector3[]>(); foreach (var l in new[] { t3wWalk, t3wPaved }) foreach (var r in l) foreach (var v in r) if ((Flat3(v) - p0).sqrMagnitude < 22f * 22f) { near.Add(r); break; }
@@ -56,12 +58,12 @@ namespace PSXRacing.EditorTools
                     {
                         Vector3 m = p0 + a * ((c - 1) * hw) + o * t; if (!StageCorridor(m.x, m.z, halfW + 24f, out RoadFoot f)) break;
                         if (T3wIn(near, m.x, m.z)) { ok = walk[c] = true; end[c] = t; nw++; tw += t; break; }
-                        if (f.d < halfW + 1.8f) { ok = true; end[c] = t; break; }   // (the edge of the gravel shoulder)
+                        if (f.d < halfW + foot) { ok = true; end[c] = t; break; }   // (the edge of the gravel shoulder)
                         if (OnWorldRoad(m.x, m.z, 0.06f, true)) { ok = true; end[c] = t; break; }   // (a side road or a lot is a way out too)
                         if ((WorldKeepBits(m.x, m.z) & 1) != 0) { stop = $"water {t:0.0} m out"; break; }
                     }
                 }
-                if (!ok) { lost++; t3wDebug.Append($"\n[path {f0.station * Spacing:0} {(f0.side < 0 ? "L" : "R")}: no way out, {stop}]"); continue; }
+                if (!ok) { if (go == 0) continue; lost++; t3wDebug.Append($"\n[path {f0.station * Spacing:0} {(f0.side < 0 ? "L" : "R")}: no way out, {stop}]"); continue; }
                 if (nw > 0) for (int c = 0; c < 3; c++) if (!walk[c]) end[c] = tw / nw;   // (beside the walk's own end: straight across)
                 float far = Mathf.Max(end[0], Mathf.Max(end[1], end[2])); if (Mathf.Min(end[0], Mathf.Min(end[1], end[2])) < 0.5f) continue;   // (the steps stand on pavement)
                 float mn = Mathf.Min(end[0], Mathf.Min(end[1], end[2])); bool skew = far - mn > 0.2f;   // (its rows are square to it; only the last one follows the street's edge)
@@ -94,7 +96,7 @@ namespace PSXRacing.EditorTools
                     float y0 = g[0, c].y, yN = g[N, c].y; for (int k = 1; k <= N; k++) g[k, c].y = Mathf.Max(g[k, c].y, g[k - 1, c].y - 0.62f * dt); for (int k = N - 1; k >= 0; k--) g[k, c].y = Mathf.Max(g[k, c].y, g[k + 1, c].y - 0.62f * dt);
                     if (g[N, c].y > yN + 0.03f || g[0, c].y > y0 + 0.12f) ok = false; for (int k = 0; k <= N; k++) if (g[k, c].y - soil[k, c] > 1.1f) ok = false;
                 }
-                if (!ok) { steep++; t3wDebug.Append($"\n[path {f0.station * Spacing:0} {(f0.side < 0 ? "L" : "R")}: too steep, {far:0.0} m,"); for (int k = 0; k <= N; k++) t3wDebug.Append($" {g[k, 1].y:0.00}"); t3wDebug.Append("]"); continue; }
+                if (!ok) { if (go == 0) continue; steep++; t3wDebug.Append($"\n[path {f0.station * Spacing:0} {(f0.side < 0 ? "L" : "R")}: too steep, {far:0.0} m,"); for (int k = 0; k <= N; k++) t3wDebug.Append($" {g[k, 1].y:0.00}"); t3wDebug.Append("]"); continue; }
                 for (int k = 1; k < N; k++) if (Mathf.Abs(g[k + 1, 1].y - g[k - 1, 1].y) < 0.24f * dt) for (int c = 0; c < 3; c++) g[k, c].y = Mathf.Max(g[k, c].y, (g[k - 1, c].y + g[k + 1, c].y) * 0.5f - 0.02f);   // (no hollows a hand deep)
                 Vector2 T(int k, int c) => new Vector2(u[k, c], c * hw / Slab);
                 for (int k = 0; k < N; k++)
@@ -125,7 +127,7 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 if (nw == 0) for (int c = 0; c < 2; c++) { Vector3 A = g[N, c], B = g[N, c + 1], dn = Vector3.up * 0.2f; MkQuad(buf, "concrete", A - dn, A, B, B - dn, new Vector2(0.05f, 0.55f), new Vector2(0.05f, 0.5f), new Vector2(0.05f + hw / Slab, 0.5f), new Vector2(0.05f + hw / Slab, 0.55f), o); }
-                t3wPaved.Add(new[] { g[0, 0], g[N, 0], g[N, 2], g[0, 2] }); made++;
+                t3wPaved.Add(new[] { g[0, 0], g[N, 0], g[N, 2], g[0, 2] }); made++; break;
             }
             t3wPathNote = $" ({flights} pieces of steps in them, {steep} too steep, {lost} with no way out)"; return made;
         }

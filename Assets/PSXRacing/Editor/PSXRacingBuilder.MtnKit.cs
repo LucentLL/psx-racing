@@ -933,6 +933,7 @@ namespace PSXRacing.EditorTools
                 float d0 = c - dw * 0.5f, d1 = c + dw * 0.5f, dt = Mathf.Min(y0 + 2.12f, head);
                 buf.Quad((h / 43) % 2 == 0 ? "mk:Entry3" : "mk:Entry2", P(d0, y0, -0.16f), P(d0, dt, -0.16f), P(d1, dt, -0.16f), P(d1, y0, -0.16f), new Vector2(0.004f, 0.002f), new Vector2(0.004f, 0.998f), new Vector2(0.996f, 0.998f), new Vector2(0.996f, 0.002f));
                 mkGenDoors.Add((P(c, y0, 0f), dir, outN));
+                if (TnOn) TnWall(buf, P(c, Mathf.Min(dt + 0.24f, Mathf.Max(top, dt) + 0.02f), 0.02f), dir, outN);   // (12-23: a lamp over the door; the kit's own fronts have theirs)
                 Bar(d0 - 0.06f, d0, y0, top, -0.17f, -0.02f); Bar(d1, d1 + 0.06f, y0, top, -0.17f, -0.02f); Bar(d0, d1, dt, dt + 0.07f, -0.17f, -0.04f);
                 if (top - dt > 0.12f) buf.Quad("mk:Transom", P(d0, dt + 0.07f, -0.11f), P(d0, top, -0.11f), P(d1, top, -0.11f), P(d1, dt + 0.07f, -0.11f), new Vector2(0.01f, 0.01f), new Vector2(0.01f, 0.99f), new Vector2(0.99f, 0.99f), new Vector2(0.99f, 0.01f));
             }

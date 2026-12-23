@@ -890,6 +890,7 @@ namespace PSXRacing.EditorTools
             }
             SkyIndexCrowns();
             if (town.Count > 0) { SkyTownBake(town); TnBake(all); foreach (var j in town) Raster(j); }
+            TnSettle(all);
             long fieldMs = clock.ElapsedMilliseconds;
 
             // THE BAKE
