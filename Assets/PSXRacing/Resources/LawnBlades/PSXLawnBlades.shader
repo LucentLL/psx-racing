@@ -135,7 +135,8 @@ Shader "PSX/LawnBlades"
                 p.y += H * t * (1.0 - 0.30 * bend * t);
                 // most blades of an edge nobody trims arch over it and lie on the kerb: seen from a car, one that only leans still
                 // stands behind the line, and the line stays a ruler's
-                [branch] if (any(out1 != 0.0) && r1.y > 0.30)
+                bool arch = any(out1 != 0.0) && r1.y > 0.18;
+                [branch] if (arch)
                 {
                     float over = clamp(_LawnTex.Load(int3(int2(ft + out1 * 1.6), 0)).x - fd.x, -0.05, 0.05);   // the kerb's top against the lawn's
                     float L = H * lerp(1.0, 1.5, r1.x);
@@ -145,8 +146,9 @@ Shader "PSX/LawnBlades"
                 float2 eye = normalize(rel);
                 float2 face = float2(-eye.y, eye.x), flat2 = float2(-way.y, way.x);
                 float2 side = normalize(lerp(face, dot(flat2, face) < 0.0 ? -flat2 : flat2, 0.45));
+                if (arch) side = float2(-out1.y, out1.x);   // (it lies on its flat side)
                 float px = 2.0 * ez / (abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y);
-                float W = max(_LawnSize.z * lerp(0.8, 1.25, r3.y), px * _LawnSize.w) * (k < 2u ? 1.0 : 0.72) * 0.5 * smoothstep(0.0, 0.3, grow);
+                float W = max(_LawnSize.z * lerp(0.8, 1.25, r3.y), px * _LawnSize.w) * (k < 2u ? 1.0 : 0.72) * (arch ? 0.65 : 0.5) * smoothstep(0.0, 0.3, grow);
                 if (k < 4u) p.xz += side * ((k & 1u) == 0u ? -W : W);
                 o.pos = Clip(p);
 
