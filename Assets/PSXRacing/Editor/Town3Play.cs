@@ -159,6 +159,44 @@ namespace PSXRacing.EditorTools
                 for (int k = 0; k < places.Length; k++) Say($"  IN VIEW {t.ToUpper()} {places[k].Item1}: mean {sum[k, 0] / sum[k, 3]:0} draws, {sum[k, 1] / sum[k, 3]:0} triangles of the town ({sum[k, 2] / sum[k, 3]:0} renderers); most {most[k, 0]} draws, {most[k, 1]} triangles");
             }
             Time.timeScale = 0f; var street = poses.FindAll(p => p.Item1 == 2);   // (nothing moves while the towns take turns)
+            if (Environment.GetEnvironmentVariable("T3P_PAIRS") != "0")
+            {
+                // PAIRS (12-23): whole turns drifted by 5 ms on a busy machine, ten times what is asked for. At every pose the two are timed one straight
+                // after the other, the order changing from pose to pose and pass to pass: two unseen pictures, then the middle one and the quickest of seven
+                (double mid, double low) One(string t, (int, Vector3, Quaternion, float) p)
+                {
+                    Show(t); cam.transform.SetPositionAndRotation(p.Item2, p.Item3); cam.fieldOfView = p.Item4; StreetLights.Push(p.Item2, p.Item3 * Vector3.forward); var ms = new List<double>();
+                    for (int k = 0; k < 9; k++)
+                    {
+                        sw.Restart(); RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt });
+                        var prev = RenderTexture.active; RenderTexture.active = rt; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); one.Apply(); RenderTexture.active = prev; if (k > 1) ms.Add(sw.Elapsed.TotalMilliseconds);
+                    }
+                    ms.Sort(); return (ms[3], ms[0]);
+                }
+                foreach (var hour in new[] { "noon", "night" })
+                {
+                    if (s.globals != null && s.sun != null) FarForestShots.Condition(s, "fall", hour, e0); PSXScreenshotTool.SetNightGlow(hour == "night");
+                    foreach (var t in new[] { "old", "new" }) { Show(t); foreach (var p in poses) { Time1(p.Item2, p.Item3, p.Item4); yield return 0; } }
+                    var jobs = new List<(string a, string b, int place, int passes)> { ("old", "new", 2, hour == "noon" ? 8 : 6), ("old", "new", 3, 2), ("old", "new", 0, 1), ("old", "new", 1, 2) };
+                    if (hour == "noon") foreach (var v in new[] { "new-lawn", "new-trim", "new-shade" }) jobs.Add((v, "new", 2, 3));
+                    foreach (var j in jobs)
+                    {
+                        var dm = new List<double>(); var dl = new List<double>(); double am = 0, bm = 0; int flip = 0;
+                        for (int n = 0; n < j.passes; n++)
+                        {
+                            flip = n; foreach (var p in poses)
+                            {
+                                if (p.Item1 != j.place) continue; (double mid, double low) a, b; if ((flip++ & 1) == 0) { a = One(j.a, p); b = One(j.b, p); } else { b = One(j.b, p); a = One(j.a, p); }
+                                dm.Add(b.mid - a.mid); dl.Add(b.low - a.low); am += a.mid; bm += b.mid; yield return 0;
+                            }
+                        }
+                        // (the middle half of the differences: another program's burst in one of a pair is not the town's)
+                        string M(List<double> l) { l.Sort(); int q = l.Count / 4; double m = 0, v = 0; for (int k = q; k < l.Count - q; k++) m += l[k]; m /= l.Count - 2 * q; double w = 0; foreach (var x in l) { double y = Math.Max(l[q], Math.Min(l[l.Count - 1 - q], x)); w += y; v += y * y; } w /= l.Count; v = v / l.Count - w * w; return $"{m:+0.00;-0.00} ms (+/- {2 * Math.Sqrt(Math.Max(0, v)) / (0.5 * Math.Sqrt(l.Count)):0.00})"; }
+                        Say($"  PAIRS {hour.ToUpper()} {places[j.place].Item1}: {j.b} - {j.a} = {M(dm)}, by the quickest pictures {M(dl)}; {dm.Count} pairs; {j.a} {am / dm.Count:0.00} ms, {j.b} {bm / dm.Count:0.00} ms on the busy machine");
+                    }
+                }
+                UnityEngine.Object.Destroy(rt); yield break;
+            }
             foreach (var hour in new[] { "noon", "night" })
             {
                 if (s.globals != null && s.sun != null) FarForestShots.Condition(s, "fall", hour, e0); PSXScreenshotTool.SetNightGlow(hour == "night");
