@@ -116,13 +116,15 @@ namespace PSXRacing.City
                 var lot = map.lots[li]; if (lot.aisleOnly || lot.survey != 0 || lot.ring == null || lot.ring.Length < 3 || LotEntHiddenLot(map, li)) continue;
                 // the outline a metre at a time: how far each point lies from the nearest street's drawn edge
                 var pts = new List<Vector2>(); int n = lot.ring.Length; for (int i = 0; i < n; i++) { var a = lot.ring[i]; var b = lot.ring[(i + 1) % n]; int k = Mathf.Max(1, Mathf.CeilToInt((b - a).magnitude)); for (int j = 0; j < k; j++) pts.Add(Vector2.Lerp(a, b, (float)j / k)); }
-                int m = pts.Count; var near = new bool[m]; var foot = new Vector2[m]; var outw = new Vector2[m]; bool some = false, all = true;
-                for (int i = 0; i < m; i++) { near[i] = KrStreetNear(map, pts[i], segs, out foot[i], out outw[i], out float gap); some |= near[i]; all &= near[i]; if (gap > 9f) i += (int)(gap - 8f); }   // (far from every street: the next metres are too)
+                int m = pts.Count; var gaps = new float[m]; for (int i = 0; i < m; i++) gaps[i] = 9f; var near = new bool[m]; var foot = new Vector2[m]; var outw = new Vector2[m]; bool some = false, all = true;
+                for (int i = 0; i < m; i++) { near[i] = KrStreetNear(map, pts[i], segs, out foot[i], out outw[i], out float gap); gaps[i] = Mathf.Min(9f, gap); some |= near[i]; all &= near[i]; if (gap > 9f) i += (int)(gap - 8f); }   // (far from every street: the next metres are too)
                 if (!some || all) continue; int st = 0; while (near[st]) st++;   // start off a run
                 for (int q = 0; q < m; q++)
                 {
                     int i = (st + q) % m; if (!near[i]) continue; int len = 0; while (q + len < m && near[(st + q + len) % m]) len++; int j = (st + q + len - 1) % m; q += len;
                     float wide = (foot[j] - foot[i]).magnitude; if (wide < KrMouthMinM || wide > KrMouthMaxM) continue;
+                    // a mouth's flanks run away from the street; an outline that only swells towards it has none
+                    if (gaps[(i + m - 2) % m] - gaps[i] < 1.1f || gaps[(j + 2) % m] - gaps[j] < 1.1f) continue;
                     int mid = (i + len / 2) % m; var c = Vector2.Lerp(pts[mid], foot[mid], 0.5f); if (ApronAt(map, c.x, c.y) || map.AnyFootprintNear(c, 1.5f)) continue;
                     var Q = new[] { foot[i] - outw[i] * 1f, foot[j] - outw[j] * 1f, pts[j] + outw[j] * 0.8f, pts[i] + outw[i] * 0.8f }; float s0 = 0f; bool ok = true;
                     for (int k = 0; k < 4 && ok; k++) { var a = Q[k]; var b = Q[(k + 1) % 4]; var d = Q[(k + 2) % 4]; float s = (b.x - a.x) * (d.y - b.y) - (b.y - a.y) * (d.x - b.x); if (k == 0) s0 = s; else ok = s * s0 > 0f; }
