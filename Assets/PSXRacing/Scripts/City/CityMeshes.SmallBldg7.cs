@@ -37,7 +37,7 @@ namespace PSXRacing.City
         /// <summary>From <see cref="Sb9FlushWalks"/>, before its list is cleared: the runs of one wall are one front.</summary>
         static void Sb10Lots(CityMap map, TileMeshes tm)
         {
-            sb10At.Clear();
+            sb10At.Clear(); Sb15Begin();
             int cars = 0;
             for (int i = 0; i < sb9Walks.Count;)
             {
@@ -47,6 +47,7 @@ namespace PSXRacing.City
                 if (Vector2.Distance(a, c) >= 3f * StallW + 1f) { Sb10Fronts++; Sb10Rows(map, tm, a, c, n, ref cars); }
             }
             if (Sb10ParkOn) Sb12LotCars(map, tm, ref cars);   // SMALL BUILDINGS 12: every mapped lot's stalls
+            Sb15Fill(map, tm);   // SMALL BUILDINGS 15: what is bare yet
         }
 
         static void Sb10Rows(CityMap map, TileMeshes tm, Vector2 a, Vector2 c, Vector2 n, ref int cars)
@@ -94,7 +95,7 @@ namespace PSXRacing.City
                 for (int i = 0; i < N; i++)
                 {
                     if (!ok[i]) continue;
-                    Sb10StallCount++;
+                    Sb10StallCount++; Sb15Take(a + dir * (x0 + (i + 0.5f) * StallW) + n * (d + StallD * 0.5f), nose ? -n : n);
                     if (!Sb10ParkOn || here >= Sb10FrontCars || cars >= Sb10TileCars) continue;
                     Vector2 m = a + dir * (x0 + (i + 0.5f) * StallW) + n * (d + StallD * 0.5f);
                     if ((Sb4Hash(m, 1013u) & 1023u) >= (row == 0 ? 430u : row == 1 ? 230u : 110u)) continue;
@@ -105,23 +106,54 @@ namespace PSXRacing.City
             }
         }
 
+        // ---- (round 15) a stall line wider than its paint, as the road's lines are. A quad of the paint's own 10 cm fell under a pixel from
+        // 30 m on and broke into white dots that crawl as one drives (the owner's complaint about the road lines too). The strip is now up
+        // to 0.9 m wide and carries the piece of the road texture the line stands in, asphalt either side: far away the texture's own mips
+        // thin the paint out instead of the rasteriser dropping it. Letter s; the mapped lots' lines and the strips' own alike.
+        static float stallM, stallPerM, stallHalf;
+        static Vector2 stallFoot, stallAlong;
+        public static bool StallWide => SmallBldg3StripOn && SmallBldg2On && stallHalf > 0.2f;
+        static float StallCutHalf => StallWide ? stallHalf : 0.5f * StallLineW;
+        public static float StallStripW => 2f * StallCutHalf;
+        static void StallStripOf(LineModel.Layout lay, int k)
+        {
+            float m = lay.m[k], h = Mathf.Min(0.45f, Mathf.Min(m, lay.W - m) - 0.04f);
+            for (int j = 0; j < lay.m.Length; j++) if (j != k) h = Mathf.Min(h, Mathf.Abs(lay.m[j] - m) - lay.half - 0.12f);
+            stallHalf = h; stallPerM = 1f / lay.W; stallM = m * stallPerM;
+        }
+
+        /// <summary>A mapped lot's stall strip: across it the texture round the line, along it the road's own 12 m.</summary>
+        static void StallStripUv(Bucket bk, List<Vector3> piece, Vector3 o)
+        {
+            Vector2 v = new Vector2(-stallAlong.y, stallAlong.x); float mid = 0f;
+            foreach (var p in piece) mid += (p.x - stallFoot.x) * stallAlong.x + (p.z - stallFoot.y) * stallAlong.y;
+            mid = Mathf.Round(mid / piece.Count / StallW) * StallW;
+            foreach (var p in piece)
+            {
+                float a = (p.x - stallFoot.x) * stallAlong.x + (p.z - stallFoot.y) * stallAlong.y - mid;
+                bk.v.Add(p);
+                bk.uv.Add(new Vector2(stallM + a * stallPerM, ((p.x + o.x) * v.x + (p.z + o.z) * v.y) / 12f));
+            }
+        }
+
         /// <summary>One painted line, on the ground's own slope.</summary>
         static void Sb10Line(CityMap map, TileMeshes tm, Bucket bk, Vector2 p, Vector2 along, Vector2 side, float len, float u)
         {
-            const int K = 4; Vector2 h = side * (StallLineW * 0.5f);
+            const int K = 4; Vector2 h = side * StallCutHalf; float uL = u, uR = u;
+            if (StallWide) { uL = stallM - StallCutHalf * stallPerM; uR = stallM + StallCutHalf * stallPerM; }
             float y0 = Sb12D(map, p) + Sb10LiftM;
             for (int k = 1; k <= K; k++)
             {
                 Vector2 p0 = p + along * (len * (k - 1) / K), p1 = p + along * (len * k / K);
                 float y1 = Sb12D(map, p1) + Sb10LiftM;
-                Vector2 t0 = new Vector2(u, (p0.x + p0.y) / 12f), t1 = new Vector2(u, (p1.x + p1.y) / 12f);
-                bk.Up(L(p0 - h, y0, tm), L(p1 - h, y1, tm), L(p1 + h, y1, tm), L(p0 + h, y0, tm), t0, t1, t1, t0);
+                float t0 = StallWide ? Vector2.Dot(p0, along) / 12f : (p0.x + p0.y) / 12f, t1 = StallWide ? Vector2.Dot(p1, along) / 12f : (p1.x + p1.y) / 12f;
+                bk.Up(L(p0 - h, y0, tm), L(p1 - h, y1, tm), L(p1 + h, y1, tm), L(p0 + h, y0, tm), new Vector2(uL, t0), new Vector2(uL, t1), new Vector2(uR, t1), new Vector2(uR, t0));
                 y0 = y1;
             }
         }
 
         /// <summary>A car standing at p, its nose toward <paramref name="nose"/> (one in six backed in), on the ground's slope.</summary>
-        static bool Sb10Park(CityMap map, TileMeshes tm, Vector2 p, Vector2 nose)
+        static bool Sb10Park(CityMap map, TileMeshes tm, Vector2 p, Vector2 nose, int car = -1)
         {
             uint h = Sb4Hash(p, 1021u);
             Vector2 f = (h >> 4 & 15u) < 3u ? -nose : nose, r = new Vector2(f.y, -f.x);
@@ -130,7 +162,7 @@ namespace PSXRacing.City
             if (!(d0 && d1 && d2 && d3)) return false;
             float pitch = -Mathf.Atan((F - B) / 2.7f) * Mathf.Rad2Deg, roll = Mathf.Atan((R - Lf) / 1.56f) * Mathf.Rad2Deg;
             if (Mathf.Abs(pitch) > 7f || Mathf.Abs(roll) > 7f) return false;
-            CityPropKit.ParkCar(tm.props, (int)(h >> 16 & 255u), L(p, 0.25f * (F + B + R + Lf), tm), CityPropKit.YawOf(f) + ((h >> 24 & 15u) / 15f - 0.5f) * 3f, pitch, roll);
+            CityPropKit.ParkCar(tm.props, car >= 0 ? car + 12 * (int)(h >> 16 & 3u) : (int)(h >> 16 & 255u), L(p, 0.25f * (F + B + R + Lf), tm), CityPropKit.YawOf(f) + ((h >> 24 & 15u) / 15f - 0.5f) * 3f, pitch, roll);
             return true;
         }
 
@@ -171,6 +203,6 @@ namespace PSXRacing.City
         }
         public static int Sb10Steps;
 
-        public static string Sb10LotCounts => $"strip fronts {Sb10Fronts}, stalls painted {Sb10StallCount}, cars in them {Sb10YardCars}, in mapped stalls {Sb10LotCars}, raised parapets {Sb10Steps}";
+        public static string Sb10LotCounts => $"strip fronts {Sb10Fronts}, stalls painted {Sb10StallCount}, cars in them {Sb10YardCars}, in mapped stalls {Sb10LotCars}, a line's strip {StallStripW:0.00} m, raised parapets {Sb10Steps}";
     }
 }

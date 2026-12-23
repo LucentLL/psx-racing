@@ -26,6 +26,19 @@ namespace PSXRacing.City
         const float ParkedNearM = 60f, ParkedFarM = 320f, ParkedPaintM = 28f, ParkedWheelM = 140f;
         /// <summary>Liveries a model in the lots: each is a draw of its own.</summary>
         const int ParkedPaints = 4;
+        /// <summary>(round 15) The four liveries of a model by name: the colours of a 1999 car park - white, silver, grey, black, dark blue, dark
+        /// red, beige, a dark green. The shells' first four by the alphabet put a bright green car in every third stall. A model not named
+        /// here has one livery.</summary>
+        static readonly Dictionary<string, string[]> ParkedLiveries = new Dictionary<string, string[]>
+        {
+            { "volvo_estate", new[] { "polar_white", "silver_grey", "onyx_black", "ocean_night" } },
+            { "jdm_pickup", new[] { "white", "misty_grey", "sand", "white" } },
+            { "audi_saloon", new[] { "glacier_white", "graphite", "gomera", "indigo" } },
+            { "euro_hatch", new[] { "pearl_white", "midnight_blue", "cranberry_red", "pearl_white" } },
+            { "landrover", new[] { "sandstone_beige", "navy_blue_metallic", "moorland_green", "sandstone_beige" } },
+            { "classic_van", new[] { "snow_white", "silver_birch", "cream", "dark_brown" } },
+            { "bmw_e30", new[] { "ash_mist", "crimson_blaze", "storm_chaser", "shadow_oak" } },
+        };
 
         /// <summary>Record a parked car: <paramref name="pick"/> 0-255 chooses car and paint; pitch and roll in degrees (up to 15).</summary>
         public static void ParkCar(List<Placement> into, int pick, Vector3 localFoot, float yaw, float pitch, float roll)
@@ -50,10 +63,18 @@ namespace PSXRacing.City
             l = new List<ParkedPart>(); parkedModels[key] = l;
             var def = CarModelLibrary.Load(ParkedKeys[car]) ?? CarModelLibrary.Load(CarModelLibrary.Default);
             if (def == null) return l;
-            int skins = Mathf.Max(1, def.SkinCount);
+            int skins = Mathf.Max(1, def.SkinCount), skin = paint;
+            if (def.skinNames != null && ParkedLiveries.TryGetValue(ParkedKeys[car], out var named))
+            {
+                skin = System.Array.IndexOf(def.skinNames, named[paint % named.Length]);
+                if (skin < 0 || skin >= skins) skin = paint % skins;
+                int first = System.Array.IndexOf(named, named[paint % named.Length]);
+                if (paint != first) { l = ParkedModel(car, first); parkedModels[key] = l; return l; }   // (one draw for a livery named twice)
+            }
+            else
             if (paint >= skins) { l = ParkedModel(car, paint % skins); parkedModels[key] = l; return l; }
             var go = new GameObject("ParkedCarTemplate") { hideFlags = HideFlags.HideAndDontSave };
-            var shell = OnFoot.CarShell.Spawn(go.transform, def, paint, out _, solid: false);
+            var shell = OnFoot.CarShell.Spawn(go.transform, def, skin, out _, solid: false);
             if (shell != null)
                 foreach (var r in shell.GetComponentsInChildren<MeshRenderer>(true))
                 {
@@ -73,7 +94,7 @@ namespace PSXRacing.City
             for (int c = 0; c < ParkedKeys.Length; c++)
             {
                 var def = CarModelLibrary.Load(ParkedKeys[c]);
-                for (int p = 0; p < (def != null ? Mathf.Max(1, def.SkinCount) : 1); p++) ParkedModel(c, p);
+                for (int p = 0; p < (def != null ? Mathf.Clamp(def.SkinCount, 1, ParkedPaints) : 1); p++) ParkedModel(c, p);
             }
         }
 

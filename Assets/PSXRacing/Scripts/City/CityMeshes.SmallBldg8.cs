@@ -45,13 +45,13 @@ namespace PSXRacing.City
         //  WHAT A BAKE DREW
         // =====================================================================
         public static int Sb12Slabs;
-        public static void Sb12Reset() { Sb12Slabs = 0; Sb9WalkLen = 0f; Sb10Fronts = Sb10StallCount = Sb10YardCars = Sb10LotCars = 0; Sb12MillHouses = Sb12MillPorches = Sb12MillGableN = 0; }
+        public static void Sb12Reset() { Sb12Slabs = 0; Sb9WalkLen = 0f; Sb10Fronts = Sb10StallCount = Sb10YardCars = Sb10LotCars = Sb15Stalls = Sb15Cars = Sb15Areas = Sb15Vans = Sb15ByWall = 0; Sb12MillHouses = Sb12MillPorches = Sb12MillGableN = 0; }
 
         /// <summary>The bake's one line, and whether it holds: with letter s on and <paramref name="tiles"/> tiles built (a bake of the
         /// city, not a handful), no slab, no stall or no parked car at all is a fault, not a result.</summary>
         public static bool Sb12BakeCheck(int tiles, out string line)
         {
-            line = $"lots: {Sb12Slabs} covered-walk slabs ({Sb9WalkLen:0} m), {Sb10StallCount} stalls painted before {Sb10Fronts} fronts, {Sb10YardCars + Sb10LotCars} parked cars ({Sb10LotCars} in mapped lots); " +
+            line = $"lots: {Sb12Slabs} covered-walk slabs ({Sb9WalkLen:0} m), {Sb10StallCount} stalls painted before {Sb10Fronts} fronts, {Sb10YardCars + Sb10LotCars} parked cars ({Sb10LotCars} in mapped lots); {Sb15Counts}; " +
                    $"mill houses {Sb12MillHouses} ({Sb12MillPorches} porches across the front, {Sb12MillGableN} front gables); PSX_CITY_SMALLBLDG3 letters h {(SmallBldg3On ? 1 : 0)} s {(SmallBldg3StripOn ? 1 : 0)}";
             if (!SmallBldg3StripOn || !SmallBldg2On || tiles < 1500) return true;
             bool ok = Sb12Slabs > 0 && Sb10StallCount > 0 && (!Sb10ParkOn || Sb10YardCars + Sb10LotCars > 0);
@@ -166,7 +166,7 @@ namespace PSXRacing.City
             {
                 float L = Vector2.Distance(poly[i], poly[(i + 1) % poly.Count]);
                 if (Vector2.Dot(sb12N[i], bn) > 0.90f && L >= 4.5f && (sb12Score[i] > 0f || L < 5f)) { sb12Front[i] = 1; Sb12FrontWalls++; }
-                else if (L >= 9f && sb12Score[i] > 0f && st[i] > 0f && st[i] < 60f) { sb12Front[i] = 2; Sb12StreetSides++; }
+                else if (L >= 9f && sb12Score[i] > 0f && st[i] > 0f && st[i] < 135f) { sb12Front[i] = 2; Sb12StreetSides++; }
             }
             return true;
         }
@@ -274,8 +274,9 @@ namespace PSXRacing.City
         // =====================================================================
         //  THE CONDENSER (letter h)
         // =====================================================================
-        /// <summary>Does the house's side toward <paramref name="nS"/> look at a street within 20 m of its wall (a corner house's second
-        /// front)? <paramref name="p"/>: a spot at that wall.</summary>
+        /// <summary>Does the house's side toward <paramref name="nS"/> look at a street: one within 20 m of its wall (a corner house's second
+        /// front), or within 55 m over open ground (round 15: the house in the fork of N Tryon Street, seen from down both roads)?
+        /// <paramref name="p"/>: a spot at that wall.</summary>
         static bool Sb12SideOnStreet(Vector2 p, Vector2 nS)
         {
             if (hwMap == null) return false;
@@ -286,6 +287,16 @@ namespace PSXRacing.City
                 Vector2 q = hwMap.edges[ei].PointAt(s) - p;
                 float a = Vector2.Dot(q, nS), b = Mathf.Abs(q.x * nS.y - q.y * nS.x);
                 if (a > 1f && a > b * 0.7f) return true;
+            }
+            for (int k = 0; k < 4; k++)
+            {
+                Vector2 o = p + nS * (24f + 9f * k);
+                if (!hwMap.FootprintClear(p + nS * (5f + 6f * k), 1f) || !hwMap.FootprintClear(p + nS * (11f + 6f * k), 1f)) return false;   // (a neighbour hides it)
+                if (hwMap.NearestRoadPoint(o, 12f, false, out int e2, out float s2, out _))
+                {
+                    Vector2 q = hwMap.edges[e2].PointAt(s2) - p; float a = Vector2.Dot(q, nS), b = Mathf.Abs(q.x * nS.y - q.y * nS.x);
+                    if (a > b) return true;
+                }
             }
             return false;
         }

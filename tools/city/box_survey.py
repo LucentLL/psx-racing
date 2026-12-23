@@ -11,7 +11,8 @@
 # 1 most of its plan is paved in the survey (the game leaves it out), 2 most of it is a building (it stays). A box without a line has no survey
 # under it: the game's own rule (a mapped store within 55 m behind it) decides. Nothing else of the survey is kept.
 # Run it again when the roads change: the boxes stand along them (a box more than 5 m from its line's place has no verdict).
-# Credit: Mecklenburg County GIS.
+# Where the survey is silent box_photo.tsv has the verdict read off the State's overhead photo (NC OneMap, flown 2023-02-18; the photo stays out).
+# Credit: Mecklenburg County GIS; NC OneMap.
 import collections, math, os, sqlite3, struct, sys
 from shapely import STRtree
 from shapely.geometry import Polygon
@@ -75,11 +76,17 @@ for i, (bl, pv) in hit.items():
     share[i] = [p, b]
     if b >= 0.5 or (p + b >= 0.5 and b >= p): verdict[i] = 2
     elif p + b >= 0.5: verdict[i] = 1
+# (what the State's overhead photo shows where the survey is silent, read by eye: box_photo.tsv, x z verdict street)
+seen = 0
+for ln in open(os.path.join(HERE, "box_photo.tsv"), encoding="utf-8") if os.path.exists(os.path.join(HERE, "box_photo.tsv")) else []:
+    if ln.startswith("#"): continue
+    w = ln.rstrip("\n").split("\t"); k = min(range(len(boxes)), key=lambda i: abs(boxes[i][0] - float(w[0])) + abs(boxes[i][1] - float(w[1])))
+    if k not in verdict and abs(boxes[k][0] - float(w[0])) + abs(boxes[k][1] - float(w[1])) < 5: verdict[k] = int(w[2]); seen += 1
 out = b"".join(struct.pack("<iiB", round(boxes[i][0] * 10), round(boxes[i][1] * 10), v) for i, v in sorted(verdict.items()))
 path = os.path.join(RES, "charlotte_boxes.bytes")
 if "--dry" not in sys.argv: open(path, "wb").write(out)
 c = collections.Counter(verdict.values())
-print(f"{len(boxes)} generated shop and office boxes: {c[1]} mostly on surveyed paving (out), {c[2]} mostly on a surveyed building (stay), {len(boxes) - len(verdict)} with no survey under most of them (the 55 m rule); {len(out)} bytes")
+print(f"({seen} verdicts from the overhead photo) {len(boxes)} generated shop and office boxes: {c[1]} mostly on surveyed paving (out), {c[2]} mostly on a surveyed building (stay), {len(boxes) - len(verdict)} with no survey under most of them (the 55 m rule); {len(out)} bytes")
 st = collections.Counter(boxes[i][3] for i, v in verdict.items() if v == 1); al = collections.Counter(b[3] for b in boxes)
 print("streets that lose most:"); [print(f"  {k or '(no name)'}: {v} of {al[k]}") for k, v in st.most_common(12)]
 if arg("--list"):

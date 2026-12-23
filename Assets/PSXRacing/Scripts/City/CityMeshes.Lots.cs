@@ -119,6 +119,7 @@ namespace PSXRacing.City
                         {
                             stallSlot = p;
                             stallU0 = (lay.m[k] - lay.half * 0.6f) / lay.W; stallU1 = (lay.m[k] + lay.half * 0.6f) / lay.W;
+                            StallStripOf(lay, k);   // SMALL BUILDINGS 15
                             break;
                         }
                 }
@@ -552,6 +553,7 @@ namespace PSXRacing.City
                             lotStallIn.Clear(); lotStallRest.Clear();
                             CutRun(lotAcc, foot, ru, lot.runN[r], lotStallIn, lotStallRest);
                             lotAcc.Clear(); lotAcc.AddRange(lotStallRest);
+                            stallFoot = foot; stallAlong = ru;
                             foreach (var piece in lotStallIn)
                             {
                                 EmitFlat(sb, piece, o, true);
@@ -833,7 +835,7 @@ namespace PSXRacing.City
         static void CutRun(List<List<Vector3>> pieces, Vector2 foot, Vector2 u, int n, List<List<Vector3>> lines, List<List<Vector3>> rest)
         {
             var v = new Vector2(-u.y, u.x);
-            float v0 = Vector2.Dot(foot, v), v1 = v0 + StallD, u0 = Vector2.Dot(foot, u), h = 0.5f * StallLineW;
+            float v0 = Vector2.Dot(foot, v), v1 = v0 + StallD, u0 = Vector2.Dot(foot, u), h = StallCutHalf;
             float uA = u0 - h, uB = u0 + n * StallW + h;
             foreach (var piece in pieces)
             {
@@ -872,7 +874,8 @@ namespace PSXRacing.City
         static void EmitFlat(Bucket bk, List<Vector3> piece, Vector3 o, bool stall)
         {
             int v0 = bk.v.Count;
-            foreach (var p in piece)
+            if (stall && StallWide) StallStripUv(bk, piece, o);
+            else foreach (var p in piece)
             {
                 bk.v.Add(p);
                 bk.uv.Add(stall ? new Vector2(0.5f * (stallU0 + stallU1), (p.x + p.z + o.x + o.z) / 12f)

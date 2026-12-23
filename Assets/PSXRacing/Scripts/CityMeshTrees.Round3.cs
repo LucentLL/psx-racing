@@ -402,6 +402,8 @@ namespace PSXRacing.City
                 // loblolly and shortleaf: the tallest thing on a lot, the crown high
                 // (round 3) THE EVEN TOP: a wall's tall-row pine 19.5 to 22.5 m, like the hardwoods beside it
                 if (t.stem == CityTrees.StemWallRow && CityTrees.WoodsR3) St(gPineOld, L(19.5f, 22.5f), 12f, 28f);
+                if (OwnPineSmall && !wild) St(gPineSmall, L(9f, 14f), 6f, 15f);
+                else
                 St(PineForms && g3Pine.Length > 0 ? g3Pine : gPineOld, wild ? L(19f, 27f) : L(16f, 24f), 12f, 28f);
                 St(gMedium, L(8f, 12f), 5f, 13f);
                 St(gSmall, L(4.5f, 7f), 2.6f, 8f);

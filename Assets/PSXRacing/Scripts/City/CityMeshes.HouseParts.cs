@@ -536,6 +536,7 @@ namespace PSXRacing.City
             if (hW < bandLo || hF < floor + (Sb3Here ? 2.2f : 2.25f)) return;
             if (hasDoor) Sb4PorchTakesDoor(tm);   // SMALL BUILDINGS 4: the door's own steps would stand inside the deck
             sb10Porch = true; sb10PorchM = m; sb10PorchN = n; sb10PorchW = pw; sb10PorchD = depth;   // SMALL BUILDINGS 10: the shrubs stand before it
+            sb15PorchX = Sb15PorchX(m, along, n, W, pw, hasDoor);   // SMALL BUILDINGS 15: the steps before the door
             var st = buckets[(int)Slot.RoofFlat];
             Vector2 a0 = m - along * (pw * 0.5f), a1 = m + along * (pw * 0.5f);
             Vector2 f0 = a0 + n * depth, f1 = a1 + n * depth;
@@ -592,7 +593,7 @@ namespace PSXRacing.City
             HouseUnder(roof, tm, L(r0, hW - 0.01f, tm), L(r1, hW - 0.01f, tm), L(e1, hF - 0.01f, tm), L(e0, hF - 0.01f, tm));
             Bucket.Tint = keepT;
             // its step at the middle of the front, and (on a gable end) its door
-            HouseStoop(tm, m + n * depth, n, along, yDeck, yFoot);
+            HouseStoop(tm, m + n * depth + along * sb15PorchX, n, along, yDeck, yFoot);
             if (!hasDoor)
             {
                 int bays = W < HouseMinWinWallM ? 0 : Mathf.Max(1, Mathf.RoundToInt(W / HouseBayM));

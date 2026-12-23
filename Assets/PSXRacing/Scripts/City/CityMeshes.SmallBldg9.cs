@@ -23,7 +23,7 @@ namespace PSXRacing.City
         const byte LgNone = 0, LgApart = 1, LgPlant = 2, LgPlain = 3;
         /// <summary>A wall of the plan being drawn: 0 as it was, 1 a part's front, 2 the return between two parts.</summary>
         struct LgEdge { public byte role; public sbyte part; public float off, up; public bool down; }
-        static readonly List<LgEdge> lgE = new List<LgEdge>(64);
+        static readonly List<LgEdge> lgE = new List<LgEdge>(128);
         static readonly List<Vector2> lgSrc = new List<Vector2>(48);
         static byte lgKind;
         static uint lgH;
@@ -100,28 +100,31 @@ namespace PSXRacing.City
         static bool LongBegin(CityMap map, int fi, CityMap.Footprint f, List<Vector2> poly)
         {
             lgKind = LgNone; lgEntr = 0;
-            if (!SmallBldg3Long || !SmallBldg2On || (skylineBuild && !proxyBuild) || poly.Count < 3 || poly.Count > 60) return false;
+            if (!SmallBldg3Long || !SmallBldg2On || (skylineBuild && !proxyBuild) || poly.Count < 3 || poly.Count > 160) return false;
             byte kind = LgKindOf(map, fi, f);
             if (kind == LgNone || OutlineHasParts(map, fi)) return false;
             bool any = false;
             lgE.Clear(); lgSrc.Clear(); lgSrc.AddRange(poly);
             int n0 = lgSrc.Count;
-            for (int i = 0; i < n0 && !any; i++) any = (lgSrc[(i + 1) % n0] - lgSrc[i]).sqrMagnitude >= LgMinM * LgMinM;
+            LgRuns(n0);
+            for (int i = 0; i < n0 && !any; i++) any = lgRun[i] >= LgMinM;
             if (!any) return false;
             any = kind == LgPlant && LgMill(f);
+            int part0 = 0;   // the parts are counted round the building: the colours go on from one wall of a front to the next
             lgH = LrHash(f.centre, 53);
             poly.Clear();
             for (int i = 0; i < n0; i++)
             {
                 Vector2 a = lgSrc[i], c = lgSrc[(i + 1) % n0], d = c - a; float L = d.magnitude;
                 Vector2 u = L > 0.01f ? d / L : Vector2.right, n = new Vector2(u.y, -u.x);
-                bool brk = L >= LgMinM && LgOnStreet(map, a, c, n);
+                bool brk = lgRun[i] >= LgMinM && LgOnStreet(map, a, c, n);
                 // the plan is deep enough behind it for a part to step back
-                for (int k = 1; k <= 5 && brk; k++) brk = PolyContains(lgSrc, a + u * (L * k / 6f) - n * 6.5f);
+                for (int k = 1; k <= 5 && brk; k++) brk = PolyContains(lgSrc, a + u * (L * k / 6f) - n * (L < 30f ? 4f : 6.5f));
                 if (!brk) { poly.Add(a); lgE.Add(new LgEdge { role = 0, part = -1 }); continue; }
                 any = true; LgFronts++;
                 uint h = Sb4Hash((a + c) * 0.5f, 1301u);
-                int np = Mathf.Max(3, Mathf.RoundToInt(L / LgPartM));
+                // (round 15) a wall of a front that jogs already is one part, or two of one plane; a straight one three and more
+                int np = L >= LgMinM ? Mathf.Max(3, Mathf.RoundToInt(L / LgPartM)) : L >= 34f ? 2 : 1;
                 float back = kind == LgPlant ? 0.7f : 0.9f + 0.25f * ((h >> 3) & 1u);
                 float s0 = 0f, off = 0f;
                 for (int k = 0; k < np; k++)
@@ -132,15 +135,16 @@ namespace PSXRacing.City
                     if (k > 0 && Mathf.Abs(o - off) > 0.02f)
                     {
                         poly.Add(a + u * s0 + n * off);
-                        lgE.Add(new LgEdge { role = 2, part = (sbyte)(o > off ? k : k - 1) });
+                        lgE.Add(new LgEdge { role = 2, part = (sbyte)((part0 + (o > off ? k : k - 1)) & 63) });
                     }
                     poly.Add(a + u * s0 + n * o);
                     // the parapets: never two alike side by side
-                    int pat = (k + (int)(h >> 5 & 7u)) % (kind == LgPlant ? 2 : 3);
+                    int pat = (part0 + k + (int)(lgH >> 5 & 7u)) % (kind == LgPlant ? 2 : 3);
                     float up = kind == LgPlant ? (pat == 0 ? 0.35f : 1.0f) : pat == 0 ? 0.35f : pat == 1 ? 1.15f : 0.75f;
-                    lgE.Add(new LgEdge { role = 1, part = (sbyte)k, off = o, up = up, down = k > 0 });
+                    lgE.Add(new LgEdge { role = 1, part = (sbyte)((part0 + k) & 63), off = o, up = up, down = k > 0 });
                     LgPartsN++; s0 = s1; off = o;
                 }
+                part0 += np;
             }
             if (!any) { poly.Clear(); poly.AddRange(lgSrc); return false; }
             lgKind = kind; LgBuildings++;
@@ -148,6 +152,36 @@ namespace PSXRacing.City
             // flats: brick below, never glass from the ground up
             if (kind == LgApart && facLook <= LookTeal) { lgBaseLook = LookBrick; lgBaseTint = LgTint(LookBrick, LookPalette[LookBrick][(int)((lgH >> 4) % 6u)], true); }
             return true;
+        }
+
+        static float[] lgRun = new float[64];
+        /// <summary>(round 15) How long the FRONT is that each wall of the plan belongs to: the walls that look the same way (15 degrees) and
+        /// stand within 9 m of its line, one after another round the plan with nothing but jogs (3 m and less, or walls across) between
+        /// them. A block of 150 m whose plan steps every 25 m is as long a front as a straight one (the owner's slide 19: ten walls of 9 to
+        /// 37 m). A wall under 8 m counts and stays as it is: 0.</summary>
+        static void LgRuns(int n)
+        {
+            if (lgRun.Length < n) lgRun = new float[n + 32];
+            for (int i = 0; i < n; i++)
+            {
+                lgRun[i] = 0f;
+                Vector2 a = lgSrc[i], d = lgSrc[(i + 1) % n] - a; float L = d.magnitude;
+                if (L < 8f) continue;
+                d /= L; var nn = new Vector2(d.y, -d.x); float sum = L;
+                for (int dir = -1; dir <= 1; dir += 2)
+                {
+                    float gap = 0f;
+                    for (int k = 1; k < n; k++)
+                    {
+                        int j = ((i + dir * k) % n + n) % n; Vector2 p = lgSrc[j], e = lgSrc[(j + 1) % n] - p; float l = e.magnitude;
+                        if (l < 0.01f) continue;
+                        if (Mathf.Abs(Vector2.Dot(p + e * 0.5f - a, nn)) > 9f) break;
+                        if (Vector2.Dot(e / l, d) > 0.966f) { sum += l; gap = 0f; }
+                        else { gap += l; if (gap > 14f) break; }
+                    }
+                }
+                lgRun[i] = sum;
+            }
         }
 
         static Color32 LgTint(int look, Vector3 k, bool home) => new Color32(TintR(k.x, look), TintByte(k.y), TintByte(k.z), (byte)((look & 7) * 32 + (home ? FacadeHomeBit : 0)));
@@ -422,10 +456,11 @@ namespace PSXRacing.City
                     {
                         GfMetal(LgIron); GfBox(m - 1.8f, m + 1.8f, 0f, 0.09f, F - 0.1f, H + 0.18f, 1 | 4 | 8 | 16);
                         GfMetal(new Vector3(0.80f, 0.82f, 0.86f)); GfFront(m - 1.62f, m + 1.62f, 0.10f, F, H);
-                        LgLoading++; continue;
+                        LgLoading++; Sb15VanAt(GW(m, 0f), n); continue;
                     }
                 }
                 LgSteel(m, hw, sill, head, frame, far);
+                if (!far && e.role == 1 && Mathf.Abs(i - door) >= 1 && i != load) Sb15CarAlong(GW(m, 0f), n);   // (round 15) the staff's cars along the wall
             }
             if (!far)
             {

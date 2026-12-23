@@ -292,6 +292,32 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>What lies on the lots round each PSX_SIM_SPOTS place, for a plan drawn offline: the lots' rings, the tile's stall lines and
+        /// parked cars, the buildings and the roads. &lt;id&gt;_lots.tsv in PSX_SIM_OUT.</summary>
+        public static void LotMap()
+        {
+            CityPropKit.BldgAssume = true;
+            var I = CultureInfo.InvariantCulture; var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
+            string S(float v) => v.ToString("0.0#", I); string Pts(IEnumerable<Vector2> l) => string.Join(";", l.Select(q => S(q.x) + "," + S(q.y)));
+            foreach (var item in Env("PSX_SIM_SPOTS", "southblvd|35.173172|-80.875983").Split(';'))
+            {
+                var p = item.Split('|'); Vector2 at = LL(double.Parse(p[1], I), double.Parse(p[2], I)); float R = 170f;
+                int cx = Mathf.FloorToInt(at.x / CityMeshes.TileSize), cz = Mathf.FloorToInt(at.y / CityMeshes.TileSize); var o = new StringBuilder($"at\t{S(at.x)},{S(at.y)}\n");
+                foreach (var l in map.lots) if (l.ring.Any(q => (q - at).magnitude < R)) o.Append($"lot\t{(l.aisleOnly ? 1 : 0)}\t{(l.runN != null ? l.runN.Length : 0)}\t{Pts(l.ring)}\n");
+                for (int i = 0; i < map.footprints.Length; i++) { var f = map.footprints[i]; if (f.pts != null && !f.hidden && (f.centre - at).magnitude < R + 60f) o.Append($"b\t{i}\t{f.style}\t{S(f.h)}\t{(f.replaced ? 1 : 0)}\t{Pts(f.pts)}\n"); }
+                foreach (var e in map.edges) for (float s = 0f; s < e.length; s += 6f) { var q = e.PointAt(s); if ((q - at).magnitude < R) o.Append($"r\t{e.index}\t{S(e.width)}\t{S(q.x)},{S(q.y)}\n"); }
+                CityMeshes.Sb12Reset();
+                for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++)
+                {
+                    var tm = CityMeshes.Build(map, trims, proc, cx + dx, cz + dz); var org = new Vector2((cx + dx) * CityMeshes.TileSize, (cz + dz) * CityMeshes.TileSize);
+                    foreach (var b in CityMeshes.Sb15TakenNow()) if ((b.c - at).magnitude < R) o.Append($"s\t{S(b.c.x)},{S(b.c.y)}\t{S(b.n.x)},{S(b.n.y)}\n");
+                    foreach (var q in tm.props) if (q.kind >= CityPropKit.ParkedFirst) { var w = org + new Vector2(q.pos.x, q.pos.z); if ((w - at).magnitude < R) o.Append($"c\t{S(w.x)},{S(w.y)}\t{S(q.yaw)}\n"); }
+                }
+                File.WriteAllText(Path.Combine(Env("PSX_SIM_OUT", "."), p[0] + "_lots.tsv"), o.ToString());
+                CityMeshes.Sb12BakeCheck(9, out string line); System.Console.WriteLine($"{p[0]}: {line}; {CityMeshes.Sb15Counts}; {CityMeshes.LgCounts}");
+            }
+        }
+
         static void Mix(ref ulong h, float f) { uint v = (uint)System.BitConverter.SingleToInt32Bits(f); for (int b = 0; b < 4; b++) { h ^= (v >> (8 * b)) & 0xFF; h *= 1099511628211UL; } }
         static void Mix(ref ulong h, int v) { for (int b = 0; b < 4; b++) { h ^= (ulong)((v >> (8 * b)) & 0xFF); h *= 1099511628211UL; } }
     }

@@ -98,9 +98,12 @@ namespace PSXRacing.City
             Bucket.Tint = keep;
             byte code = CityPropKit.HeightCode(hp / 2.6f), kind = turned ? CityPropKit.PostTurned : CityPropKit.PostSquare;
             // corner posts, and a pair either side of the steps where the porch is wide enough
-            float mid = Mathf.Clamp(half * 0.36f, 0.98f, 1.6f);
-            bool four = half - mid > 0.75f;
-            int more = four && sb12Mill ? Mathf.Max(0, Mathf.CeilToInt((half - mid) / 3.1f) - 1) : 0;   // (SMALL BUILDINGS 12: a porch across the whole front has a post every 3 m)
+            float mid = Mathf.Clamp(half * 0.36f, 0.98f, 1.6f), ox = sb15PorchX;
+            // (round 15: the opening and the steps stand before the DOOR, wherever on the front it is: a rail ran across the way of every
+            // door that is not in the middle)
+            float gL = ox - mid + half, gR = half - ox - mid;
+            bool four = gL > 0.75f || gR > 0.75f;
+            int More(float len) => sb12Mill ? Mathf.Max(0, Mathf.CeilToInt(len / 3.1f) - 1) : 0;   // (SMALL BUILDINGS 12: a porch across the whole front has a post every 3 m)
             void Post(float x)
             {
                 Vector2 p = m + along * x + n * off;
@@ -109,8 +112,8 @@ namespace PSXRacing.City
                 Sb4Posts++;
             }
             Post(-half); Post(half);
-            if (four) { Post(-mid); Post(mid); }
-            for (int k = 1; k <= more; k++) { float x = Mathf.Lerp(mid, half, k / (more + 1f)); Post(-x); Post(x); }
+            if (gL > 0.75f) for (int k = 0, K = More(gL); k <= K; k++) Post(Mathf.Lerp(ox - mid, -half, k / (K + 1f)));
+            if (gR > 0.75f) for (int k = 0, K = More(gR); k <= K; k++) Post(Mathf.Lerp(ox + mid, half, k / (K + 1f)));
             if (Sb4Has(CityPropKit.PorchRail) && ((h >> 6) & 7u) != 0u)
             {
                 float w = pier ? 0.215f : 0.09f;
@@ -120,7 +123,12 @@ namespace PSXRacing.City
                     CityPropKit.Piece(tm.props, CityPropKit.PorchRail, L(p, yDeck, tm), face, len, 0, true);
                     Sb4Rails++;
                 }
-                if (four) for (int s = -1; s <= 1; s += 2) for (int k = 0; k <= more; k++) { float x0 = Mathf.Lerp(mid, half, k / (more + 1f)), x1 = Mathf.Lerp(mid, half, (k + 1f) / (more + 1f)); Rail(m + along * (s * (x0 + x1) * 0.5f) + n * off, n, x1 - x0 - 2f * w); }
+                if (four)
+                    for (int s = -1; s <= 1; s += 2)
+                    {
+                        float len = s < 0 ? gL : gR, in0 = ox + s * mid; if (len <= 0.75f) continue;
+                        for (int k = 0, K = More(len); k <= K; k++) { float x0 = Mathf.Lerp(in0, s * half, k / (K + 1f)), x1 = Mathf.Lerp(in0, s * half, (k + 1f) / (K + 1f)); Rail(m + along * ((x0 + x1) * 0.5f) + n * off, n, Mathf.Abs(x1 - x0) - 2f * w); }
+                    }
                 for (int s = -1; s <= 1; s += 2) Rail(m + along * (s * half) + n * ((off - w) * 0.5f), along * s, off - w);
             }
             return true;
@@ -373,10 +381,15 @@ namespace PSXRacing.City
             // (round 9: counted along the whole front, not from each step of its floor: r8 had one hair salon beside the next at a
             // step. Seven on in a list of 24 each time: no name twice within 24 shops)
             int g = sb9Bay0 + i;
-            uint b = (uint)sb3Seed * 2654435761u; b ^= b >> 15;
+            // (round 15: dealt by PLACE, not by building: a store of two walls had its donuts twice, and so had two neighbours. The number
+            // goes up with every 6 m along the wall's own line, counted from the middle of its 512 m square: no trade twice on one side of a
+            // street within 140 m)
+            Vector2 w0 = a - dir * (bw * sb9Bay0), o0 = new Vector2(Mathf.Round(w0.x / 512f), Mathf.Round(w0.y / 512f)) * 512f;
+            int b = Mathf.RoundToInt(Vector2.Dot(w0 - o0, dir) / 6f);
             uint h = HouseHash(sb3Seed, g + (dir.x > 0f ? 97 : 0) + (dir.y > 0f ? 193 : 0), 359u);
             if ((h >> 8) % 10u == 0u) return -1;
-            return (int)((b % CityPropKit.StripSigns + (uint)(g * 7) + (dir.x > 0f ? 5u : 0u) + (dir.y > 0f ? 11u : 0u)) % CityPropKit.StripSigns);
+            int k = ((b + g) * 7 + (dir.x > 0f ? 5 : 0) + (dir.y > 0f ? 11 : 0)) % CityPropKit.StripSigns;
+            return k < 0 ? k + CityPropKit.StripSigns : k;
         }
 
         /// <summary>A roof unit in place of GearBox's plain box (the box's own place and clearances).</summary>

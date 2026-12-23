@@ -86,7 +86,7 @@ namespace PSXRacing.City
             uint h = Sb4Hash(m, 409u);
             if ((h & 15u) >= (HouseEraOf(m) == EraPrewar ? 10u : 13u)) return;
             bool porch = sb10Porch && Vector2.Dot(sb10PorchN, n) > 0.95f;
-            float half = W * 0.5f - 0.3f, px = porch ? Vector2.Dot(sb10PorchM - m, al) : 0f;
+            float half = W * 0.5f - 0.3f, px = porch ? Vector2.Dot(sb10PorchM - m, al) : 0f, sx = porch ? sb15PorchX * Mathf.Sign(Vector2.Dot(sb15PorchAl, al)) : 0f;
             float door = float.IsNaN(sb5DoorAt.x) || Vector2.Dot(sb5DoorAt - m, n) < -0.2f ? float.NaN : Vector2.Dot(sb5DoorAt - m, al);
             int cells = Mathf.Max(2, Mathf.RoundToInt(2f * half / 1.05f));
             for (int i = 0; i <= cells; i++)
@@ -96,7 +96,7 @@ namespace PSXRacing.City
                 float x = Mathf.Lerp(-half, half, i / (float)cells) + (((r >> 3) & 15u) / 15f - 0.5f) * 0.3f, off = 0.62f;
                 if (porch && Mathf.Abs(x - px) < sb10PorchW * 0.5f + 0.5f)
                 {
-                    if (Mathf.Abs(x - px) < 1.35f) continue;               // the porch's steps
+                    if (Mathf.Abs(x - px - sx) < 1.35f) continue;          // the porch's steps
                     off += sb10PorchD;
                 }
                 else if (Mathf.Abs(x - door) < 1.35f) continue;            // the door's (NaN: no door on this wall)
