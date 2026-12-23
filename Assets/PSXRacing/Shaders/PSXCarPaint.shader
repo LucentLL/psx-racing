@@ -551,6 +551,8 @@ Shader "PSX/CarPaint"
             #define IMG_CROWN          0.35
             #define CROWN_C            float3(0.0, 0.65, 0.0)   // the box: centre in the body's frame (m, mesh origin
             #define CROWN_H            float3(0.90, 0.65, 2.20) //   on the ground) and half-extents - a typical shell's
+            #define STREAK_IN          1.6    // (lampstreak) no streak on a pane nearer the eye than this (m: the cockpit's own)...
+            #define STREAK_OUT         2.6    // ...all of it from here on
             #define DROP_LAMP          0.35   // the lamps' light in a rain bead's glint (the sun's share, below)
             // THE CLEAR COAT AT EVERY HOUR (the same pass): the coat a clean or
             // wet car wears by day (CLEAR_*), at dusk and night as well, at this
@@ -950,7 +952,8 @@ Shader "PSX/CarPaint"
                 float3 cT = cE - bN * dot(cE, bN);
                 float3 cW = mul((float3x3)unity_ObjectToWorld, cT);
                 cW *= length(cT) / max(length(cW), 1e-5);
-                float3 Rimg = reflect(-V, normalize(N + cW * (IMG_CROWN * (1.0 - dull))));
+                float3 Nimg = normalize(N + cW * (IMG_CROWN * (1.0 - dull)));
+                float3 Rimg = reflect(-V, Nimg);
                 float3 headD, headS, lampD, lampS;
                 PSXHeadlightsPaint(i.wpos, N, Rimg, imgRough, headD, headS);
                 PSXLampsPaint(i.wpos, N, Rimg, imgRough, lampD, lampS);
@@ -1158,6 +1161,18 @@ Shader "PSX/CarPaint"
                 float imgTop = max(lampGlint.r, max(lampGlint.g, lampGlint.b));
                 lampGlint = lerp(lampGlint, imgTop.xxx, IMG_WHITE * smoothstep(1.0, 4.0, imgTop));
                 hi += lampGlint;
+                // (rearglass-1223, LAB row "lampstreak") the street lamps' soft streaks in the film on the GLASS, wet
+                // night or dry (on a dry one the table above holds no street lamp, so a pane showed none). Glass only: the
+                // material mask says where; a shell without one: the sheet rule's glass, above the belt and not on the roof.
+                // Not from inside: his own panes in the cockpit view are a hand to two metres from the eye.
+                if (_PSXLampStreak.x > 0.5 && _PSXGlintCount > 0.5)
+                {
+                    float foot = 0.5 * length(fwidth(Rimg));
+                    float pane = glass * (1.0 - dull) * skyOpen;
+                    if (_CarMatMaskOn < 0.5) pane *= smoothstep(0.75, 0.95, i.hgt.x) * (1.0 - smoothstep(0.80, 0.92, N.y));
+                    pane *= saturate(dot(N, V) * 8.0) * smoothstep(STREAK_IN, STREAK_OUT, length(_WorldSpaceCameraPos - i.wpos));
+                    if (pane > 0.004) hi += PSXLampStreaks(i.wpos, Nimg, V, foot) * (pane * expo);
+                }
 
                 k *= 1.0 - glsFlat;
                 refl *= 1.0 - glsFlat;

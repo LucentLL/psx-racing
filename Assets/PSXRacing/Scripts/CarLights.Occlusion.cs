@@ -190,6 +190,7 @@ namespace PSXRacing
                     // side of the count, and the cars of the other side never had a turn
                     bool due = ToolOccSnap || l.occCur == null || l.occFrame < Time.frameCount - 8 || ((l.occRow + Time.frameCount) % every) == 0
                                || (OccHoldReach && Time.frameCount - l.occFrame >= every);
+                    if (OccStands && !ToolOccSnap) due = l.occCur == null;
                     if (due) occCastCars.Add(l);
                 }
                 int fans = Occ2 ? 2 : 1, perRay = Occ2 ? 1 : 2;   // (rays a bearing, hits a ray)
@@ -274,6 +275,10 @@ namespace PSXRacing
         /// machine; a measuring run waits for the graphics card and never sees that. "set:CarLights.OccTestLate:5".</summary>
         public static int OccTestLate;
         static int occSentFrame;
+        /// <summary>A pause: every beam keeps the reach it was paused with. The rays that were out when the clock stopped came
+        /// back a few frames later and moved each beam once more (12-23: a wall and a verge changed 1.7 s into a pause with
+        /// slow rays). A car that has no reach yet still gets one.</summary>
+        static bool OccStands => PictureClock.Standing && PictureClock.HoldEases;
         [System.NonSerialized] Vector3 occPos, occDir;
         bool OccElsewhere(float m) => occCur == null || (transform.position - occPos).sqrMagnitude > m * m || Vector3.Dot(transform.forward, occDir) < 0.8f;
 
@@ -285,10 +290,11 @@ namespace PSXRacing
             occJob.Complete();
             occPending = false;
             float now = PictureClock.time;
+            bool still = OccStands;
             for (int i = 0; i < occCastCars.Count; i++)
             {
                 var l = occCastCars[i];
-                if (l == null) continue;
+                if (l == null || (still && l.occCur != null)) continue;
                 var up = l.transform.up;
                 bool late = l.occCur != null && l.occFrame < Time.frameCount - 8;
                 bool snap = l.occCur == null || (OccHoldReach ? l.OccElsewhere(OccStaleM) : late);

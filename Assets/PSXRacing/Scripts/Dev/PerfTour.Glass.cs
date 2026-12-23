@@ -11,10 +11,12 @@ namespace PSXRacing
     /// a camera swung round it, with the panorama made three ways.
     ///
     ///   -perftour "stage=UptownLoop&amp;from=3060&amp;hour=Night&amp;probe=glass&amp;offscreen=1916x1027&amp;view=chase
-    ///              [&amp;cars=gt_liftback_88,gt_coupe_92][&amp;faces=2][&amp;crop=820x560]"
+    ///              [&amp;cars=gt_liftback_88,gt_coupe_92][&amp;faces=2][&amp;crop=820x560][&amp;views=chase,front]"
     ///
+    /// views: two of chase (from behind), turn (swung 38 degrees), side (90) and front (180: the windscreen); chase,turn if
+    /// none is asked.
     /// The frames stay in memory; written are a table (_glass.txt: every shell's differences), pages of eight shells at half
-    /// size (_glass_pageN.png: a row a shell in the table's order; chase cam, shared, own, turn cam, shared, own) and the six
+    /// size (_glass_pageN.png: a row a shell in the table's order; first view cam, shared, own, second view cam, shared, own) and the six
     /// pictures whose "own" is furthest from "cam", at full size (_glass_worst.png: cam, shared, own).
     ///   cam     a camera request a face (REFLECTIONS: FAST FACES off)
     ///   shared  the fast faces, the pose read from the shared camera at the submit (as PC137)
@@ -57,6 +59,10 @@ namespace PSXRacing
             Size(offscreenArg, ref ow, ref oh);
             Size(ShotLink.Query(q, "crop"), ref cw, ref ch);
             int.TryParse(ShotLink.Query(q, "faces") ?? "2", out int faces);
+
+            string[] views = (ShotLink.Query(q, "views") ?? "chase,turn").Split(',');
+            if (views.Length != 2) views = new[] { "chase", "turn" };
+            float Yaw(string v) => v == "turn" ? 38f : v == "side" ? 90f : v == "front" ? 180f : 0f;
 
             var keys = new List<string>();
             string want = ShotLink.Query(q, "cars") ?? "";
@@ -112,7 +118,7 @@ namespace PSXRacing
                 Time.timeScale = 0f; VolumetricClouds.Paused = true;
                 for (int v = 0; v < 2; v++)
                 {
-                    swing.yaw = v == 0 ? 0f : 38f;
+                    swing.yaw = Yaw(views[v]);
                     var shot = new Color32[4][];
                     for (int w = 0; w < 4; w++)
                     {
@@ -123,9 +129,9 @@ namespace PSXRacing
                         shot[w] = GlassCrop(view.blitMat != null ? screen : full, cam, car.transform.position + Vector3.up * 0.7f, cw, ch, out rw, out rh);
                     }
                     var own = GlassPair.Of(shot[2], shot[0]); var sh = GlassPair.Of(shot[1], shot[0]); var no = GlassPair.Of(shot[3], shot[0]);
-                    table.AppendLine($"{key,-20} {(v == 0 ? "chase" : "turn"),-6} {own.Text,-23} {sh.Text,-23} {no.Text}");
+                    table.AppendLine($"{key,-20} {views[v],-6} {own.Text,-23} {sh.Text,-23} {no.Text}");
                     for (int w = 0; w < 3; w++) page.Add(GlassHalf(shot[w], rw, rh));
-                    own.cam = shot[0]; own.shared = shot[1]; own.own = shot[2]; own.name = key + (v == 0 ? " chase" : " turn");
+                    own.cam = shot[0]; own.shared = shot[1]; own.own = shot[2]; own.name = key + " " + views[v];
                     worst.Add(own);
                     worst.Sort((x, y) => y.mean.CompareTo(x.mean));
                     if (worst.Count > 6) worst.RemoveAt(6);

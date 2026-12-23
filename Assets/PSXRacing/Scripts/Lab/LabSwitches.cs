@@ -201,6 +201,13 @@ namespace PSXRacing
                 look = "With REFLECTIONS: FAST FACES on, from behind the car: the rear window mirrors the sky and the city from edge to edge. OLD: the road in the middle of the glass, black beside it.",
                 env = new[] { "PSX_FACEPOSE" }, members = new[] { "FaceDrawer.OwnPose" },
             });
+            // (12-23) a window's film of dust and damp: PSXLamps.cginc PSXLampStreaks
+            Register(new LabRow
+            {
+                id = "lampstreak", group = LabGroup.Cars, name = "STREET LAMPS STREAK IN CAR GLASS", when = LabWhen.Now,
+                look = "Night in the city, from behind the car: each street lamp you pass runs along the rear window as a soft streak in the lamp's own colour; rivals and traffic too, never on the paint. OLD: dry glass shows no lamp.",
+                env = new[] { "PSX_LAMPSTREAK" }, members = new[] { "LampStreak.On" }, def = () => false,
+            });
             // (12-23, owner: "hud jiggles" in a pause)
             Register(new LabRow
             {
