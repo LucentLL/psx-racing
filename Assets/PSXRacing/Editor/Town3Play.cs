@@ -60,10 +60,12 @@ namespace PSXRacing.EditorTools
             if (!EditorApplication.isPlaying) { if (frames > 0 && !EditorApplication.isPlayingOrWillChangePlaymode) Finish(); return; }
             frames++;
             if (frames < 120) return;
+            // one pose a tick (12-23): in one long tick no frame ends, and D3D12 ran out of descriptors after some 3,000 pictures (r6)
+            try { run ??= Measure().GetEnumerator(); if (run.MoveNext()) { EditorApplication.QueuePlayerLoopUpdate(); return; } } catch (Exception e) { Say("THREW " + e); }
             EditorApplication.update -= Tick;
-            try { Measure(); } catch (Exception e) { Say("THREW " + e); }
             Finish();
         }
+        static IEnumerator<int> run;
 
         static void Finish()
         {
@@ -72,10 +74,10 @@ namespace PSXRacing.EditorTools
             EditorApplication.Exit(0);
         }
 
-        static void Measure()
+        static IEnumerable<int> Measure()
         {
             var tOld = GameObject.Find("TownOLD"); var tNew = GameObject.Find("TownNEW");
-            if (tOld == null || tNew == null) { Say("no TownOLD / TownNEW in the played scene"); return; }
+            if (tOld == null || tNew == null) { Say("no TownOLD / TownNEW in the played scene"); yield break; }
             int inBatch = 0; foreach (var r in UnityEngine.Object.FindObjectsByType<MeshRenderer>(FindObjectsSortMode.None)) if (r.isPartOfStaticBatch) inBatch++;
             var cam = Camera.main;
             var s = new FarForestShots.Scene
@@ -86,7 +88,7 @@ namespace PSXRacing.EditorTools
             };
             var car = UnityEngine.Object.FindAnyObjectByType<CarController>();
             s.player = car != null ? car.gameObject : null;
-            if (cam == null || s.path == null || s.player == null) { Say($"parts missing cam {cam != null} path {s.path != null} car {s.player != null}"); return; }
+            if (cam == null || s.path == null || s.player == null) { Say($"parts missing cam {cam != null} path {s.path != null} car {s.player != null}"); yield break; }
             foreach (var cm in cam.GetComponents<MonoBehaviour>()) if (cm is ChaseCamera) cm.enabled = false;
             FarForestShots.Pose(s, 5000f, out var e0, out _, out _, out _);
             if (s.sc != null) s.sc.Configure(cam);
@@ -101,21 +103,45 @@ namespace PSXRacing.EditorTools
             var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             var sw = new System.Diagnostics.Stopwatch();
             var rescan = typeof(SunShadows).GetField("scanned", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var whole = new Dictionary<MeshRenderer, Mesh>(); var cut = new Dictionary<MeshRenderer, Mesh>(); foreach (var q in tNew.GetComponentsInChildren<MeshRenderer>(true)) whole[q] = q.GetComponent<MeshFilter>()?.sharedMesh;
+            Mesh Without(MeshRenderer q, Material[] mats)
+            {
+                if (cut.TryGetValue(q, out var c)) return c; c = UnityEngine.Object.Instantiate(whole[q]);
+                for (int k = 0; k < mats.Length && k < c.subMeshCount; k++) if (mats[k] != null && mats[k].name.Contains("Town3K_all_mk_trim")) c.SetTriangles(new int[0], k, false);
+                return cut[q] = c;
+            }
             var rs = new Dictionary<string, MeshRenderer[]> { ["old"] = tOld.GetComponentsInChildren<MeshRenderer>(true), ["new"] = tNew.GetComponentsInChildren<MeshRenderer>(true) };
-            void Show(string t) { tOld.SetActive(t == "old"); tNew.SetActive(t == "new"); rescan?.SetValue(null, false); }   // (the sun's list of what throws a shadow is made anew)
-            double Time1(Vector3 eye, Quaternion rot, float fov)
+            // what a part of the new town costs: the same without it ("new-lawn", "new-trim": the small painted parts, "new-shade": it throws no shadow)
+            var lawns = new List<MeshRenderer>(); foreach (var q in rs["new"]) if (q.name.StartsWith("Lawn_")) lawns.Add(q);
+            var trims = new List<(MeshRenderer r, Material[] with)>();
+            foreach (var q in rs["new"]) { var a = q.sharedMaterials; int k = Array.FindIndex(a, m => m != null && m.name.Contains("Town3K_all_mk_trim")); if (k >= 0) trims.Add((q, a)); }
+            string last = ""; void Show(string t)
+            {
+                tOld.SetActive(t == "old"); tNew.SetActive(t != "old"); foreach (var q in lawns) q.enabled = t != "new-lawn";
+                foreach (var q in trims) q.r.GetComponent<MeshFilter>().sharedMesh = t == "new-trim" ? Without(q.r, q.with) : whole[q.r];
+                rescan?.SetValue(null, false); bool swap = t == "new-shade" || last == "new-shade"; last = t; if (!swap) return;
+                // (the sun's list of what throws a shadow is made anew; who is left out of it is kept in a set)
+                var ex = typeof(SunShadows).GetField("excluded", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null) as HashSet<Renderer>;
+                var not = typeof(SunShadows).GetField("notCasters", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null) as HashSet<Renderer>;
+                var kn = typeof(SunShadows).GetField("known", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null) as System.Collections.IDictionary;
+                var ca = typeof(SunShadows).GetField("casters", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null) as System.Collections.IList;
+                if (ex != null) foreach (var q in rs["new"]) if (t == "new-shade") ex.Add(q); else ex.Remove(q);
+                not?.Clear(); kn?.Clear(); ca?.Clear();
+            }
+            double submit = 0;
+            (double mid, double low, double cpu) Time1(Vector3 eye, Quaternion rot, float fov)
             {
                 cam.transform.SetPositionAndRotation(eye, rot); cam.fieldOfView = fov;
                 StreetLights.Push(eye, rot * Vector3.forward);
-                var best = new double[5];
+                var best = new double[5]; var cpu = new double[5];
                 for (int k = 0; k < best.Length; k++)
                 {
                     sw.Restart();
-                    RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt });
+                    RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt }); cpu[k] = sw.Elapsed.TotalMilliseconds;
                     var prev = RenderTexture.active; RenderTexture.active = rt; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); one.Apply(); RenderTexture.active = prev;
                     best[k] = sw.Elapsed.TotalMilliseconds;
                 }
-                Array.Sort(best); return best[2];
+                Array.Sort(best); Array.Sort(cpu); submit = cpu[2]; return (best[2], best[0], cpu[2]);
             }
             double Mid(List<double> l) { l.Sort(); return l[l.Count / 2]; }
             double Mean(List<double> l) { double v = 0; foreach (var x in l) v += x; return v / Math.Max(1, l.Count); }
@@ -132,23 +158,31 @@ namespace PSXRacing.EditorTools
                 }
                 for (int k = 0; k < places.Length; k++) Say($"  IN VIEW {t.ToUpper()} {places[k].Item1}: mean {sum[k, 0] / sum[k, 3]:0} draws, {sum[k, 1] / sum[k, 3]:0} triangles of the town ({sum[k, 2] / sum[k, 3]:0} renderers); most {most[k, 0]} draws, {most[k, 1]} triangles");
             }
+            Time.timeScale = 0f; var street = poses.FindAll(p => p.Item1 == 2);   // (nothing moves while the towns take turns)
             foreach (var hour in new[] { "noon", "night" })
             {
                 if (s.globals != null && s.sun != null) FarForestShots.Condition(s, "fall", hour, e0); PSXScreenshotTool.SetNightGlow(hour == "night");
-                var all = new Dictionary<string, List<double>[]>(); foreach (var t in new[] { "old", "new" }) { all[t] = new List<double>[places.Length]; for (int k = 0; k < places.Length; k++) all[t][k] = new List<double>(); }
-                // warm both (shader and texture uploads), then by turns
-                foreach (var t in new[] { "old", "new" }) { Show(t); foreach (var p in poses) Time1(p.Item2, p.Item3, p.Item4); }
-                var turns = hour == "noon" ? new[] { "old", "new", "new", "old", "old", "new", "new", "old" } : new[] { "old", "new", "new", "old" };
-                foreach (var t in turns)
+                // warm both (shader and texture uploads); then the street by turns, the parts between; the other places once each way
+                foreach (var t in new[] { "old", "new" }) { Show(t); foreach (var p in poses) { Time1(p.Item2, p.Item3, p.Item4); yield return 0; } }
+                var all = new Dictionary<string, List<double>[]>(); List<double>[] Of(string t) { if (!all.TryGetValue(t, out var l)) all[t] = l = new[] { new List<double>(), new List<double>(), new List<double>() }; return l; }
+                var turns = hour == "noon" ? "old new new old old new new old new-lawn new new-trim new new-shade new new old old new new old old new" : "old new new old old new new old old new";
+                foreach (var t in turns.Split(' '))
                 {
-                    Show(t); Time1(poses[0].Item2, poses[0].Item3, poses[0].Item4); var here = new List<double>();
-                    foreach (var p in poses) { double v = Time1(p.Item2, p.Item3, p.Item4); all[t][p.Item1].Add(v); if (p.Item1 == 2) here.Add(v); }
-                    Say($"  {hour} turn {t}: village street mean {Mean(here):0.00} ms, p50 {Mid(here):0.00}, worst {here[here.Count - 1]:0.00}");
+                    Show(t); Time1(street[0].Item2, street[0].Item3, street[0].Item4); yield return 0; var here = new List<double>(); var low = new List<double>(); var cpu = new List<double>();
+                    foreach (var p in street) { var v = Time1(p.Item2, p.Item3, p.Item4); here.Add(v.mid); low.Add(v.low); cpu.Add(v.cpu); yield return 0; }
+                    var o = Of(t); o[0].Add(Mean(here)); o[1].Add(Mean(low)); o[2].Add(Mean(cpu));
+                    Say($"  {hour} turn {t}: village street mean {Mean(here):0.00} ms, the quickest of five {Mean(low):0.00}, submitted in {Mean(cpu):0.00}");
+                }
+                foreach (var kv in all)
+                {
+                    var b = all["old"]; var l = kv.Value; string N(int k) => $"{Mid(new List<double>(l[k])):0.00} ({Mid(new List<double>(l[k])) - Mid(new List<double>(b[k])):+0.00;-0.00})";
+                    Say($"  {hour.ToUpper()} VILLAGE STREET {kv.Key}: the middle one of {l[0].Count} turns {N(0)} ms, the quickest of five {N(1)}, submitted in {N(2)}   (in brackets: against OLD)");
                 }
                 for (int k = 0; k < places.Length; k++)
                 {
-                    double o = Mean(all["old"][k]), n = Mean(all["new"][k]);
-                    Say($"  {hour.ToUpper()} {places[k].Item1}: OLD mean {o:0.00} ms (p50 {Mid(all["old"][k]):0.00}), NEW mean {n:0.00} ms (p50 {Mid(all["new"][k]):0.00}), NEW - OLD {n - o:+0.00;-0.00} ms");
+                    if (k == 2) continue; var a = new Dictionary<string, List<double>>();
+                    foreach (var t in new[] { "old", "new" }) { Show(t); a[t] = new List<double>(); foreach (var p in poses) if (p.Item1 == k) { a[t].Add(Time1(p.Item2, p.Item3, p.Item4).low); yield return 0; } }
+                    Say($"  {hour.ToUpper()} {places[k].Item1}, one turn each, the quickest of five: OLD {Mean(a["old"]):0.00} ms, NEW {Mean(a["new"]):0.00}, NEW - OLD {Mean(a["new"]) - Mean(a["old"]):+0.00;-0.00}");
                 }
             }
             UnityEngine.Object.Destroy(rt);
