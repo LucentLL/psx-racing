@@ -241,7 +241,7 @@ namespace PSXRacing.City
         /// corners (its kerb stands on them), then the cuts'.</summary>
         static void SpWeldEmit(TileMeshes tm)
         {
-            var js = spWeldJs; swPos.Clear(); swChains.Clear(); foreach (var l in swGrid.Values) l.Clear(); swM = SpWeldM(js.origin);
+            var js = spWeldJs; SpAgeSplit(spWeldMap, js); swPos.Clear(); swChains.Clear(); foreach (var l in swGrid.Values) l.Clear(); swM = SpWeldM(js.origin);
             var rim = new List<Vector3>(24); var o = tm.origin; var r = js.res;
             swRows.Clear(); for (int i = 0; i < r.arms.Count; i++) { SpRim(spWeldMap, spWeldTrims, js, i, o, rim); foreach (var p in rim) SwPoint(p); if (rim.Count > 1) swRows.Add(rim.ToArray()); }
             for (int i = 0; i < r.fillVerts.Count; i++) { var p = r.fillVerts[i]; SwPoint(new Vector3(p.x + js.origin.x - o.x, r.fillY[i], p.y + js.origin.y - o.z)); }

@@ -23,6 +23,9 @@ namespace PSXRacing.EditorTools
     ///   E  A PAVEMENT EDGE (or any steep face of the ground) STANDING FREE IN THE GRASS: grass on both sides, 5 cm to 1 m apart
     ///      in height (metres).
     ///   L  A LINE THINNER THAN 4.5 cm for over a metre (the rest of a solid line under a broken one: n7842).
+    ///   M  A LOOSE MARK: a painted stroke of a line's width, 0.3 to 4.5 m long, on the road (not in a car park) with no stroke of its colour in line
+    ///      with it within 14 m on either side, none beside it within 1.6 m (a crosswalk, a hatching, an arrow's parts, an edge line's double) and
+    ///      none touching it (South Boulevard: single dashes and a thick arc alone in the open asphalt).
     /// Out: fc_seat_(tag).tsv one row a place, fc_seatat_(tag).tsv one row a find.
     /// </summary>
     public static partial class CityRefSpots
@@ -66,10 +69,17 @@ namespace PSXRacing.EditorTools
             return iA >= 0;
         }
 
+        static Dictionary<long, List<int>> scNodes; static CityMap scNodesOf;
+        static List<int> ScNodesNear(CityMap map, Vector2 p, float r)
+        {
+            const float C = 32f; if (!ReferenceEquals(scNodesOf, map)) { scNodesOf = map; scNodes = new Dictionary<long, List<int>>(); for (int i = 0; i < map.nodes.Length; i++) { var q = map.nodes[i]; long k = ((long)Mathf.FloorToInt(q.x / C) << 32) ^ (uint)Mathf.FloorToInt(q.y / C); if (!scNodes.TryGetValue(k, out var l)) scNodes[k] = l = new List<int>(); l.Add(i); } }
+            var res = new List<int>(); for (int x = Mathf.FloorToInt((p.x - r) / C); x <= Mathf.FloorToInt((p.x + r) / C); x++) for (int y = Mathf.FloorToInt((p.y - r) / C); y <= Mathf.FloorToInt((p.y + r) / C); y++) if (scNodes.TryGetValue(((long)x << 32) ^ (uint)y, out var l)) foreach (int i in l) if ((map.nodes[i] - p).sqrMagnitude <= r * r) res.Add(i); return res;
+        }
+
         static void ScPlace(CityMap map, FcPlace pl, Func<int, int, FcTile> tileAt, int N, float half, float c, float jx, float jz)
         {
             if (pl.node < 0) return; var inv = CultureInfo.InvariantCulture; int NN = N * N, h2 = N / 2; long rc2 = (long)(h2 - 3) * (h2 - 3);
-            if (scTsv == null) { scTsv = new StringBuilder("id\tkind\tnode\tx\tz\tr\tarms\tholes\thole_m2\tcorners\tgaps\tgap_m\tfree_m\tthin_m\n"); scAt = new StringBuilder("id\tclass\tx\tz\tvalue\n"); }
+            if (scTsv == null) { scTsv = new StringBuilder("id\tkind\tnode\tx\tz\tr\tarms\tholes\thole_m2\tcorners\tgaps\tgap_m\tfree_m\tthin_m\tloose\n"); scAt = new StringBuilder("id\tclass\tx\tz\tvalue\n"); }
             if (scGrass == null) { scGrass = new float[FcNMax * FcNMax]; scMark = new byte[FcNMax * FcNMax]; }
             bool In(int i, int j) => i >= 0 && j >= 0 && i < N && j < N && (long)(i - h2) * (i - h2) + (long)(j - h2) * (j - h2) <= rc2;
             float Cx(int i) => -half + (i + 0.5f) * c + jx; float Cz(int j) => -half + (j + 0.5f) * c + jz;
@@ -98,6 +108,8 @@ namespace PSXRacing.EditorTools
             bool Road(int idx) => fcLay[idx] != 0; bool Solid(int idx) => fcLay[idx] != 0 || !float.IsNaN(fcRaised[idx]);
 
             // ---- H: grass inside the pavement ----
+            var lotsNear = new List<CityMap.Lot>(); foreach (var l in map.lots) if (l.ring != null && l.box.x <= pl.p.x + R && l.box.z >= pl.p.x - R && l.box.y <= pl.p.y + R && l.box.w >= pl.p.y - R) lotsNear.Add(l);
+            bool LotAt(float x, float z) { var q = new Vector2(x, z); if (CityMeshes.SurveyPavedAt(map, q, 0.05f)) return true; foreach (var l in lotsNear) { bool ins = false; var r = l.ring; for (int u = 0, v = r.Length - 1; u < r.Length; v = u++) if ((r[u].y > z) != (r[v].y > z) && x < (r[v].x - r[u].x) * (z - r[u].y) / (r[v].y - r[u].y) + r[u].x) ins = !ins; if (ins) return true; } return false; }
             // open cells = 3 x 3 cells of nothing but grass (a crack under 15 cm joins nothing)
             int holes = 0; float holeM2 = 0f; bool junction = pl.arms.Count >= 3;
             for (int j = 1; j < N - 1; j++) for (int i = 1; i < N - 1; i++)
@@ -110,7 +122,7 @@ namespace PSXRacing.EditorTools
             for (int j = 1; j < N - 1; j++) for (int i = 1; i < N - 1; i++)
             {
                 int s0 = j * N + i; if (scMark[s0] != 1 || !In(i, j)) continue;
-                comp.Clear(); comp.Add(s0); scMark[s0] = 2; bool outside = false; int nRoad = 0, nSolid = 0;
+                comp.Clear(); comp.Add(s0); scMark[s0] = 2; bool outside = false; int nRoad = 0, nSolid = 0, nLot = 0;
                 for (int h = 0; h < comp.Count; h++)
                 {
                     int k = comp[h], x = k % N, z = k / N; if (!In(x, z)) { outside = true; continue; }
@@ -119,11 +131,11 @@ namespace PSXRacing.EditorTools
                         int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), nz = z + (d == 2 ? 1 : d == 3 ? -1 : 0); if (nx < 1 || nz < 1 || nx >= N - 1 || nz >= N - 1) { outside = true; continue; }
                         int q = nz * N + nx; if (scMark[q] == 1) { scMark[q] = 2; comp.Add(q); continue; } if (scMark[q] != 0) continue;
                         // the edge of the open patch: what stands two cells on
-                        int qx = x + (nx - x) * 2, qz = z + (nz - z) * 2; if (qx < 0 || qz < 0 || qx >= N || qz >= N) continue; int w = qz * N + qx; if (Road(w) && !(fcRaised[w] - fcTop[w] > 0.04f)) nRoad++; else if (Solid(w)) nSolid++;
+                        int qx = x + (nx - x) * 2, qz = z + (nz - z) * 2; if (qx < 0 || qz < 0 || qx >= N || qz >= N) continue; int w = qz * N + qx; if (Road(w) && !(fcRaised[w] - fcTop[w] > 0.04f)) { nRoad++; if (LotAt(Cx(qx) + pl.p.x, Cz(qz) + pl.p.y)) nLot++; } else if (Solid(w)) nSolid++;
                     }
                 }
                 // (the patch without its rim: half a cell and more on every side)
-                float area = comp.Count * c * c; if (outside || !junction || area < ScHoleMinM2 || area > ScHoleMaxM2 || nRoad < 2 * nSolid) continue;
+                float area = comp.Count * c * c; if (outside || !junction || area < ScHoleMinM2 || area > ScHoleMaxM2 || nRoad < 2 * nSolid || nLot * 5 > nRoad) continue;   // (a planting strip between a walk or the road and a car park is none)
                 float mx = 0f, mz = 0f; foreach (int k in comp) { mx += Cx(k % N); mz += Cz(k / N); } holes++; holeM2 += area; At("H", mx / comp.Count, mz / comp.Count, area);
             }
 
@@ -172,6 +184,13 @@ namespace PSXRacing.EditorTools
                     return at;
                 }
                 var arA = pl.arms[iA]; var arB = pl.arms[iB]; var eA = map.edges[arA.edge]; float d0 = Mathf.Min(R - 1.5f, eA.length - 0.5f); float sA = arA.fromA ? d0 : eA.length - d0;
+                // another road's mouth within r of a gap (it belongs to another node: a divided road, a joint beside the junction)
+                bool Mouth(Vector2 g0, float r)
+                {
+                    var g = g0 + pl.p;
+                    foreach (int m in ScNodesNear(map, g, r)) { if (m == pl.node) continue; int k = 0; foreach (int ei in map.nodeEdges[m]) if (map.edges[ei].a != map.edges[ei].b) k++; if (k >= 3) return true; }
+                    return false;
+                }
                 // is there a road on the left / right of the way A to B?
                 bool sideL = false, sideR = false; var way = -arA.dir;
                 for (int q = 0; q < pl.arms.Count; q++) { if (q == iA || q == iB) continue; float tb = Vector2.SignedAngle(way, arB.dir), tq = Vector2.SignedAngle(way, pl.arms[q].dir); if (tq > tb) sideL = true; else sideR = true; }
@@ -220,12 +239,45 @@ namespace PSXRacing.EditorTools
                         }
                         foreach (var (ga, gb) in gl)
                         {
-                            float g = (gb - ga).magnitude - 0.25f; if (g <= ScGapM) continue; if (white && (left ? sideL : sideR)) continue;
+                            float g = (gb - ga).magnitude - 0.25f; if (g <= ScGapM) continue; if (white ? (left ? sideL : sideR) : sideL || sideR) continue; if (Mouth(0.5f * (ga + gb), 0.5f * g + 6f)) continue;   // (a yellow line opens where a road joins, on either side: MUTCD 3B.01; a divided road's side street hangs on the other half's node)
                             // a crosswalk's bars, a stop line beside the gap
                             var gd = (gb - ga).normalized; var gn = new Vector2(-gd.y, gd.x); bool bars = false; for (float s = 0.2f; s < g && !bars; s += 0.15f) for (float o = -1.5f; o <= 1.5f && !bars; o += 0.1f) if (Mathf.Abs(o) > 0.3f && PaintAt(ga + gd * s + gn * o) == 1 && PaintAt(ga + gd * s + gn * (o + 0.15f)) == 1) bars = true; if (bars) continue;
                             var gm = 0.5f * (ga + gb); bool have = false; foreach (var f in found) if ((f - gm).sqrMagnitude < 1.5f) have = true; if (have) continue; found.Add(gm); gaps++; gapM += g; At(white ? "Gw" : "Gy", gm.x, gm.y, g);
                         }
                     }
+                }
+            }
+
+            // ---- M: loose marks ----
+            int loose = 0;
+            {
+                Array.Clear(scMark, 0, NN); var st = new List<(Vector2 a, Vector2 b, Vector2 d, float len, float wide, byte col, int n)>(); var q = new List<int>();
+                for (int j = 1; j < N - 1; j++) for (int i = 1; i < N - 1; i++)
+                {
+                    int s0 = j * N + i; byte col = fcPaint[s0]; if (col == 0 || fcLay[s0] == 0 || scMark[s0] != 0) continue; q.Clear(); q.Add(s0); scMark[s0] = 1; double sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+                    for (int h = 0; h < q.Count; h++)
+                    {
+                        int k = q[h], x = k % N, z = k / N; double wx = Cx(x), wz = Cz(z); sx += wx; sy += wz; sxx += wx * wx; syy += wz * wz; sxy += wx * wz; if (x < 1 || z < 1 || x >= N - 1 || z >= N - 1) continue;
+                        for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) { int w = k + dz * N + dx; if (scMark[w] == 0 && fcPaint[w] == col && fcLay[w] != 0) { scMark[w] = 1; q.Add(w); } }
+                    }
+                    int m = q.Count; if (m < 6) continue; double mx = sx / m, my = sy / m, cxx = sxx / m - mx * mx, cyy = syy / m - my * my, cxy = sxy / m - mx * my; double th = 0.5 * Math.Atan2(2 * cxy, cxx - cyy); var d = new Vector2((float)Math.Cos(th), (float)Math.Sin(th));
+                    float lo = float.MaxValue, hi = float.MinValue; foreach (int k in q) { float t = Vector2.Dot(new Vector2(Cx(k % N), Cz(k / N)), d); lo = Mathf.Min(lo, t); hi = Mathf.Max(hi, t); } float len = hi - lo + c, wide = m * c * c / len; var mid = new Vector2((float)mx, (float)my); float tm = Vector2.Dot(mid, d);
+                    st.Add((mid + d * (lo - tm), mid + d * (hi - tm), d, len, wide, col, m));
+                }
+                foreach (var s in st)
+                {
+                    if (s.len < 0.3f || s.len > 4.5f || s.wide > 0.26f || s.len < 2.2f * s.wide) continue; var mid = 0.5f * (s.a + s.b); int mi = Ci(mid.x), mj = Cj(mid.y); if (!In(mi, mj) || LotAt(mid.x + pl.p.x, mid.y + pl.p.y)) continue; bool has = false;
+                    var e0 = s.a - s.d * 14f; var e1 = s.b + s.d * 14f; if (!In(Ci(e0.x), Cj(e0.y)) && !In(Ci(e1.x), Cj(e1.y))) continue;
+                    foreach (var o in st)
+                    {
+                        if (o.a == s.a && o.b == s.b) continue;
+                        // near its side or touching: the nearest point of the other stroke
+                        for (int z = 0; z <= 8 && !has; z++) { var p = Vector2.Lerp(o.a, o.b, z / 8f) - mid; float t = Mathf.Abs(Vector2.Dot(p, s.d)) - 0.5f * s.len, l = Mathf.Abs(p.x * -s.d.y + p.y * s.d.x); if (t <= 0.4f && l <= 1.6f) has = true; else if (o.col == s.col && t > 0f && t <= 14f && l <= 0.5f + 0.12f * t) has = true; }
+                        if (!has) { var ab = o.b - o.a; float l2 = ab.sqrMagnitude; for (int z = 0; z < 3 && !has; z++) { var p = z == 0 ? s.a : z == 1 ? s.b : mid; float t = l2 > 1e-6f ? Mathf.Clamp01(Vector2.Dot(p - o.a, ab) / l2) : 0f; if ((o.a + ab * t - p).magnitude < 1.2f) has = true; } }
+                        if (has) break;
+                    }
+                    if (has) continue; if ((!In(Ci(e0.x), Cj(e0.y)) || !In(Ci(e1.x), Cj(e1.y))) && s.len > 1.5f) continue;   // (its neighbour may lie outside the disc)
+                    loose++; At("M", mid.x, mid.y, s.len);
                 }
             }
 
@@ -254,7 +306,7 @@ namespace PSXRacing.EditorTools
                 if (wide >= ScThinM || wide < 0.002f) continue; thinM += L * 0.5f; At("L", cen.x, cen.y, L * 0.5f);
             }
             if (thinM < 1f) thinM = 0f;
-            scTsv.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5:0.0}\t{6}\t{7}\t{8:0.00}\t{9}\t{10}\t{11:0.0}\t{12:0.00}\t{13:0.0}\n", pl.id, pl.kind, pl.node, pl.p.x, pl.p.y, pl.r, pl.arms.Count, holes, holeM2, corners, gaps, gapM, freeM, thinM));
+            scTsv.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5:0.0}\t{6}\t{7}\t{8:0.00}\t{9}\t{10}\t{11:0.0}\t{12:0.00}\t{13:0.0}\t{14}\n", pl.id, pl.kind, pl.node, pl.p.x, pl.p.y, pl.r, pl.arms.Count, holes, holeM2, corners, gaps, gapM, freeM, thinM, loose));
         }
         static void ScWrite(string dir, string tagsfx, StringBuilder log)
         {

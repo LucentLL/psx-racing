@@ -16,13 +16,13 @@ TURN = 1 | 2 | 4 | 16 | 32 | 64          # the tag's lane byte: any left or righ
 BAY_LANE_M = 2.7
 
 
-def read_lset(city):
+def read_lset(city, form='<BB'):
     b = open(city, 'rb').read(); _, _, nsec = struct.unpack_from('<Iii', b, 0)
     for i in range(nsec):
         tag, off, ln = struct.unpack_from('<4sii', b, 12 + 12 * i)
         if tag == b'LSET':
             n, = struct.unpack_from('<i', b, off)
-            return [struct.unpack_from('<BB', b, off + 4 + 8 * k) for k in range(n)]
+            return [struct.unpack_from(form, b, off + 4 + 8 * k) for k in range(n)]
     return None
 
 

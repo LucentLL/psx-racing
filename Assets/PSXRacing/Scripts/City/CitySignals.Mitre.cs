@@ -221,6 +221,7 @@ namespace PSXRacing.City
                 inL = divider + (twltl ? 1.7f : 0.15f);
                 // round J fix round (review D7): the bar's end as MakeApproach draws it with BARS on
                 if (JunctionFix.BarsOn && DrawnCentre(e, s, atB, out float yIn)) inL = yIn + 0.15f;
+                if (CityMeshes.CentrePocketM(e, !atB) > Mathf.Abs(s - (atB ? e.length : 0f))) inL -= RoadProfiles.LaneM - 0.4f;   // (LANES-8) as MakeApproach
             }
             if (inR - inL < 2.4f) inL = inR - 2.4f;
             float y = e.YAt(s);

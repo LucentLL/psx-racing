@@ -191,6 +191,7 @@ namespace PSXRacing.EditorTools
                         }
                         cache[key] = l; return l;
                     }
+                    CityMeshes.PanTell = Environment.GetEnvironmentVariable("P7P_PAN") == "1" ? s => log.AppendLine(s) : (Action<string>)null;   // P7P_PAN=1: where the gutter pan is not laid
                     // P7P_AT=x,z;x,z : what lies there, from the top down (surface, height, the triangle's corners from the point), and a close picture
                     foreach (var at in (Environment.GetEnvironmentVariable("P7P_AT") ?? "").Split(new[] { ';', '|' }, StringSplitOptions.RemoveEmptyEntries))
                     {
