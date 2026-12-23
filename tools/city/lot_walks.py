@@ -17,6 +17,13 @@
 # the surveyed lot's own kerb: the metre round every laid polygon is taken out of it. A map lot the survey (grown 1 m) covers to 90 %
 # or more was never trimmed at all and stuck out the same way (n1547: the surveyed lot's kerb broke off wherever the map's
 # lot lay behind it, "against another lot"): it is trimmed here.
+# In the whole city (ROADSALL-22, 12-22): the same class also holds private STREETS the map has as streets (the airport's
+# approach, campus and shopping centre roads, 73 km), and thin walks. survey_lots.py put mouths on them too:
+#   * a mouth whose street runs over the very polygon it leads to is no entrance: what begins there is the far edge of the
+#     street's own pavement (n5574, Josh Birmingham Parkway: a row of concrete aprons lay where the hedge is). It goes;
+#     and what is left of such a polygon between the drawn street and its own edge, narrower than SIDE_M, goes with it;
+#   * a mouth with less than a car's length of paving behind it, on a strip or a crumb, leads nowhere and goes;
+#   * a polygon thinner than THIN_M everywhere that no mouth leads to is a walk: kind 3, concrete without a kerb.
 # Same file format as survey_lots.py's ("PLOT" v1). A plan that already holds kind 3 is copied as it is. Offline.
 import math, os, struct, sys
 
@@ -26,6 +33,7 @@ from shapely.geometry import LineString, Point, Polygon
 
 DISC_M, WIDE_M, CORE_M2, THROUGH_M, WALK_M2 = 1000.0, 10.0, 250.0, 25.0, 2.0
 PLANTER_M2, CRUMB_M2 = 150.0, 60.0
+SIDE_M, THIN_M, SHORT_M, CAR_M = 4.0, 4.5, 3.5, 5.0
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
@@ -63,6 +71,51 @@ def uptown(path):
                 if not c & 128: break
             return struct.unpack_from("<ff", b, o + k)
     raise SystemExit("no META in " + path)
+
+
+def foot(edges, m):
+    # a mouth's foot on its street's centreline, the way along the street and the way in
+    e = edges[m[1]]; pts, ss = e["pts"], e["s"]
+    k = 1
+    while k < len(ss) - 1 and ss[k] < m[2]: k += 1
+    (x0, z0), (x1, z1) = pts[k - 1], pts[k]; L = math.dist(pts[k - 1], pts[k]) or 1.0
+    t = (m[2] - ss[k - 1]) / L; ux, uz = (x1 - x0) / L, (z1 - z0) / L
+    return x0 + ux * L * t, z0 + uz * L * t, ux, uz, (-uz if m[3] > 0 else uz), (ux if m[3] > 0 else -ux)
+
+
+def leads_in(edges, m, g):
+    # is there paving a car can use behind this mouth? (see the head: ROADSALL-22)
+    qx, qz, ux, uz, nx, nz = foot(edges, m)
+    if g.contains(Point(qx, qz)): return "street"
+    deep = 0.0
+    for o in (-0.6, -0.3, 0.0, 0.3, 0.6):
+        ox, oz = qx + ux * m[4] * o, qz + uz * m[4] * o
+        c = LineString([(ox + nx * (m[5] - 1), oz + nz * (m[5] - 1)), (ox + nx * (m[5] + 12), oz + nz * (m[5] + 12))]).intersection(g)
+        for q in [c] if c.geom_type == "LineString" else getattr(c, "geoms", []):
+            if q.geom_type == "LineString" and not q.is_empty and min(math.hypot(a[0] - ox, a[1] - oz) for a in q.coords) <= m[5] + 2.5: deep = max(deep, q.length)
+    P = np.asarray(g.exterior.coords if g.geom_type == "Polygon" else g.convex_hull.exterior.coords)
+    along = float(np.ptp(P @ np.array([ux, uz])))
+    return "" if deep >= CAR_M or (deep >= SHORT_M and along <= 10.0 and g.area >= 20.0) else "short"
+
+
+def sides(g, streets, tree):
+    # a polygon with a street inside: the strips it leaves beside the street
+    c = tree.query(g, predicate="intersects")
+    on = [streets[k] for k in c if streets[k][0].intersection(g).length > 3.0]
+    if not on: return None
+    road = shapely.union_all([q.buffer(h + 0.3, cap_style="flat") for q, h in on]); rest = g.difference(road)
+    core = rest.buffer(-0.5 * SIDE_M, join_style="mitre").buffer(0.5 * SIDE_M + 0.02, join_style="mitre")
+    gone = []
+    # (a drive, a stall row or a side road that runs on away from the street stays, with the paving it stands on)
+    far = rest.difference(road.buffer(SIDE_M + 0.2))
+    for q in polys_of(rest.difference(core).difference(far.buffer(6.0))):
+        if q.area < WALK_M2 or q.distance(road) > 1.0: continue
+        if q.boundary.intersection(rest.difference(q.buffer(0.03)).buffer(0.06)).length > 0.25 * q.length: continue   # part of a wider bay
+        c0 = q.representative_point(); ln = min(on, key=lambda w: w[0].distance(c0))[0]; s = ln.project(c0)
+        a, b = ln.interpolate(max(0.0, s - 2.0)), ln.interpolate(s + 2.0); L = a.distance(b) or 1.0
+        u = np.array([(b.x - a.x) / L, (b.y - a.y) / L]); P = np.asarray(q.exterior.coords)
+        if np.ptp(P @ u) >= max(6.0, 2.0 * q.area / max(1.0, np.ptp(P @ u))): gone.append(q)
+    return valid(g.difference(shapely.union_all(gone).buffer(0.02))) if gone else None
 
 
 def rings_of(p):
@@ -104,13 +157,39 @@ def main():
     head = b[:p]
     st = dict(polys=0, asphalt=0, m2_before=0.0, m2_asphalt=0.0, m2_walk=0.0, mouths=0, gone=0, onward=0, trims=0, rims=0, untrimmed=0, kept_on=0, rim_m2=0.0)
     new, pieces = [], {}   # the new polygons (raw bytes); old index -> [(new index, kind, shape)] where it was split
-    first = {}; had = False; shapes = []
-    n, = take("i")
+    first = {}; had = False; shapes = []; split = {}
+    n, = take("i"); p0 = p; G = {}
+    for i in range(n):
+        kind, = take("B"); rs = rings(); nr, = take("B"); p += 17 * nr
+        if kind == 1 and rs and len(rs[0]) >= 3: G[i] = valid(Polygon(rs[0], [r for r in rs[1:] if len(r) >= 3]))
+    out_of = {}; led = set()
+    for k in range(take("i")[0]):
+        m = take("iifbffffB")
+        if m[0] not in G: continue
+        w = leads_in(edges, m, G[m[0]])
+        # (in the disc the walk before a car park counts as the way in: judged below)
+        if w and not (w == "short" and G[m[0]].intersects(disc)): out_of[k] = w; st["no_" + w] = st.get("no_" + w, 0) + 1
+        else: led.add(m[0])
+    p = p0
+    sts = [(LineString(e["pts"]), 0.5 * e["width"]) for e in edges if not (e["cls"] > 3 or e["link"] or e["tunnel"] or e["bridge"] or e["a"] == e["b"] or len(e["pts"]) < 2)]
+    stree = shapely.STRtree([q for q, _ in sts])
     for i in range(n):
         q0 = p; kind, = take("B"); rs = rings(); nr, = take("B"); runs = b[p:p + 17 * nr]; p += 17 * nr
         had |= kind == 3
         g = valid(Polygon(rs[0], [r for r in rs[1:] if len(r) >= 3])) if rs and len(rs[0]) >= 3 else None
         if g is not None: shapes.append(g)
+        if g is not None and kind == 1 and not g.intersects(disc):
+            if i not in led and g.buffer(-0.5 * THIN_M).is_empty:
+                first[i] = len(new); new.append(b"\3" + pack_rings(rs) + b"\0"); st["thin_walks"] = st.get("thin_walks", 0) + 1; continue
+            h = sides(g, sts, stree)
+            if h is not None:
+                qs = sorted((q for q in polys_of(h) if q.area >= WALK_M2 and not q.buffer(-0.3).is_empty), key=lambda q: -q.area)
+                if qs:
+                    st["street_sides"] = st.get("street_sides", 0) + 1; st["side_m2"] = st.get("side_m2", 0.0) + g.area - h.area
+                    first[i] = len(new)
+                    for q in qs: new.append(struct.pack("<B", 1) + pack_rings(rings_of(q)) + (struct.pack("<B", nr) + runs if q is qs[0] else b"\0"))
+                    if len(qs) > 1: split[i] = [(first[i] + j, q) for j, q in enumerate(qs)]
+                    continue
         if g is None or kind != 1 or not g.intersects(disc):
             first[i] = len(new); new.append(b[q0:p]); continue
         st["polys"] += 1; inn = g.intersection(disc)
@@ -129,16 +208,15 @@ def main():
             st["m2_asphalt" if k == 1 else "m2_walk"] += q.intersection(disc).area
         pieces[i] = got
     mouths = []
-    for _ in range(take("i")[0]):
+    for no in range(take("i")[0]):
         m = list(take("iifbffffB"))
+        if no in out_of: continue
+        qx, qz, ux, uz, nx, nz = foot(edges, m)
+        if m[0] in split:
+            tip = Point(qx + nx * (m[5] + 1.0), qz + nz * (m[5] + 1.0)); m[0] = min(split[m[0]], key=lambda w: w[1].distance(tip))[0]; mouths.append(m); continue
         if m[0] not in pieces:
             m[0] = first[m[0]]; mouths.append(m); continue
-        st["mouths"] += 1; e = edges[m[1]]; pts, ss = e["pts"], e["s"]
-        k = 1
-        while k < len(ss) - 1 and ss[k] < m[2]: k += 1
-        (x0, z0), (x1, z1) = pts[k - 1], pts[k]; L = math.dist(pts[k - 1], pts[k]) or 1.0
-        t = (m[2] - ss[k - 1]) / L; ux, uz = (x1 - x0) / L, (z1 - z0) / L
-        nx, nz = (-uz, ux) if m[3] > 0 else (uz, -ux); qx, qz = x0 + ux * L * t, z0 + uz * L * t
+        st["mouths"] += 1
         at = lambda d: Point(qx + nx * d, qz + nz * d)
         best = None
         for idx, kd, g in pieces[m[0]]:
