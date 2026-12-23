@@ -1595,6 +1595,8 @@ Shader "PSX/Lit"
             // its own brightness (WIN_DIM_FAC; the hue never moves).
             #define WIN_FULL_FRAC      0.035  // stacks lit whole at the late night (WinShares: the clock's; 0.13 before pass 5)
             #define WIN_PART_FRAC      0.36   // stacks lit in blocks at the late night (WinShares; 0.50 before)
+            #define WIN_PLANT_ON       0.13   // (BLDGCLT 12-23) a plant's windows: the share lit for the night shift, and how brightly
+            #define WIN_PLANT_DIM      0.45
             #define WIN_HOME_ON        0.34   // (BLDGCLT 12-23, _PSXPaintLamp) a block of flats: each window its own, this share lit in the evening, never a whole storey
             #define WIN_BLOCK_ON       0.32   // share of a part-lit stack's blocks that are lit (0.46 before)
             #define WIN_DROP           0.12   // a dark window inside a lit punched block
@@ -2594,6 +2596,9 @@ Shader "PSX/Lit"
                 // warm, 2 metal halide, 3 dark: CityMeshes.NightCrowns)
                 float facHome = step(3.5, facLed);
                 float facFlood = facLed - 4.0 * facHome;
+                // (BLDGCLT 12-23) a home, dark and "metal" at once: a plant's steel window (CityMeshes.LgSteel), lit whole or not at all
+                float facPlant = facMetal * facHome * step(2.5, facFlood);
+                facMetal *= 1.0 - facPlant;
                 // BUILDING PASS: column 7 drawn as a SURFACE (cornices, canopies,
                 // roof gear: CityMeshes.BuildingDetail.cs) wraps inside its stone
                 // half, or on a metal vertex its aluminium-panel quarter
@@ -4458,6 +4463,7 @@ Shader "PSX/Lit"
                     }
                     // (NIGHT-LOOK PASS 5: the brightness by the window, hw, not the block)
                     else unitGlow = FacWinColour(hw * 3.17 + (isFull > 0.5 ? occ * 7.13 + stack : hb), cityGain, FacTube(bk, stack, facHome)) * onU;
+                    if (facPlant > 0.5) unitGlow = lerp(FAC_WIN_GOLD, FAC_WIN_TUBE, step(0.35, frac(bk * 91.3))) * (WIN_GAIN * cityGain * WIN_PLANT_DIM * step(frac(bk * 37.7), WIN_PLANT_ON));
                     // a shopfront in the facade's own colours (WIN_SHOP's cream
                     // under vivid office floors was a second shade, 2026-10-26):
                     // the 1990s city's tubes in some, warm display light in the rest
@@ -4487,6 +4493,8 @@ Shader "PSX/Lit"
                     float roomK = _PSXRoomsOn * (1.0 - step(0.5, farOn)) * (1.0 - shop)
                                 * (1.0 - smoothstep(ROOM_NEAR, ROOM_FAR, eyeDist)) * smoothstep(3.0, 6.0, roomPx)
                                 * step(0.5, mPerU) * step(0.5, storeyM);
+                    // (BLDGCLT 12-23) most flats have their curtains or blinds drawn: the picture's own, lit from behind
+                    if (facHome > 0.5 && _PSXPaintLamp > 0.5) { roomK *= step(frac(hw * 53.7), 0.25); detail = 0.12 + 1.55 * sqrt(max(lumT, 0.0)); }
                     float roomL = 1.0;
                     if (roomK > 0.001 && max(unitGlow.r, unitGlow.g) * cover > 1e-4)
                     {
@@ -4584,7 +4592,7 @@ Shader "PSX/Lit"
                     float hs = facYF * WIN_STOREY_M;
                     float side = 1.0 - saturate(abs(N.y));
                     // (BLDGCLT 12-23) a block of flats: always some, the lamps at its doors and walks, whatever its brick's hash says
-                    float uplOn = (facHome > 0.5 && _PSXPaintLamp > 0.5) ? 0.5 : step(frac(ch * 7.7), UPL_SHARE);
+                    float uplOn = (facHome > 0.5 && _PSXPaintLamp > 0.5) ? 0.5 * (1.0 - facPlant) : step(frac(ch * 7.7), UPL_SHARE);
                     float upl = uplOn * exp2(-max(hs, 0.0) / UPL_FALL_M) * side;
                     float3 low = saturate(tex.rgb) * UPL_COL * (upl * UPL_GAIN);
                     low *= (1.0 - WIN_FOG_CUT * i.fog) * adapt * _PSXNight;

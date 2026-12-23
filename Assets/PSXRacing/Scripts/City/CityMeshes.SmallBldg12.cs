@@ -87,7 +87,82 @@ namespace PSXRacing.City
             sb15Vans.Clear();
             foreach (var v in sb15Along) if (Sb10ParkOn) Sb15Along(map, tm, v);
             sb15Along.Clear();
+            Sb18LotLamps(map, tm);
         }
+
+        // =====================================================================
+        //  (round 18, letter s) A LOT'S OWN LAMPS: 400 W sodium at 8.5 m on every lot of more than 40 stalls, about 30 m apart, where the noses
+        //  of two rows meet. The night's light is one field for all lamps (no slot, no draw), the posts stand in the tile's own lamp mesh.
+        // =====================================================================
+        public static int Sb18Lamps;
+        const float LotLampH = 8.5f, LotLampM = 28f;
+        static readonly List<Vector4> sb18At = new List<Vector4>();
+        static void Sb18LotLamps(CityMap map, TileMeshes tm)
+        {
+            if (!SmallBldg3StripOn || !Sb15FillOn) return;
+            sb18At.Clear();
+            foreach (var (c, n) in Sb15TakenNow()) sb18At.Add(new Vector4(c.x, c.y, n.x, n.y));
+            var ll = map.lots != null && LotsOn ? LotsInTile(map, Mathf.FloorToInt((fdMin.x + 1f) / TileSize), Mathf.FloorToInt((fdMin.y + 1f) / TileSize)) : null;
+            if (ll != null)
+                foreach (int li in ll)
+                {
+                    var lot = map.lots[li]; if (lot.aisleOnly || lot.runFoot == null) continue;
+                    for (int r = 0; r < lot.runFoot.Length; r++)
+                    {
+                        Vector2 u = lot.runU != null ? lot.runU[r] : lot.u, v = new Vector2(-u.y, u.x);
+                        for (int i = 0; i < lot.runN[r]; i++) { Vector2 m = lot.runFoot[r] + u * ((i + 0.5f) * StallW) + v * (StallD * 0.5f); sb18At.Add(new Vector4(m.x, m.y, v.x, v.y)); }
+                    }
+                }
+            int N = sb18At.Count; if (N < 41) return;
+            const int G = 32; var cnt = new int[G * G]; float inv = G / (float)TileSize;
+            foreach (var q in sb18At) { int x = Mathf.FloorToInt((q.x - fdMin.x) * inv), z = Mathf.FloorToInt((q.y - fdMin.y) * inv); if (x >= 0 && z >= 0 && x < G && z < G) cnt[z * G + x]++; }
+            for (int i = 0; i < N; i++)
+            {
+                var q = sb18At[i]; Vector2 n = new Vector2(q.z, q.w), t = new Vector2(-n.y, n.x), p = new Vector2(q.x, q.y) + n * (StallD * 0.5f + 0.05f) + t * (StallW * 0.5f);
+                if (p.x < fdMin.x + 4f || p.y < fdMin.y + 4f || p.x > fdMin.x + TileSize - 4f || p.y > fdMin.y + TileSize - 4f) continue;
+                bool near = false;
+                foreach (var l in tm.lamps)
+                {
+                    if (l.kind == LampDeck || l.kind == LampWall) continue;
+                    float dx = tm.origin.x + l.foot.x - p.x, dz = tm.origin.z + l.foot.z - p.y, R = l.kind == LampLot ? LotLampM : 21f;
+                    if (dx * dx + dz * dz < R * R) { near = true; break; }
+                }
+                if (near) continue;
+                int cx = Mathf.FloorToInt((p.x - fdMin.x) * inv), cz = Mathf.FloorToInt((p.y - fdMin.y) * inv), sum = 0;
+                for (int dz = -4; dz <= 4; dz++) for (int dx = -4; dx <= 4; dx++) { int x = cx + dx, z = cz + dz; if (x >= 0 && z >= 0 && x < G && z < G) sum += cnt[z * G + x]; }
+                if (sum < 41) continue;
+                if (!map.FootprintClear(p, 7f) || CityStations.Near(map, p, 6f) || Sb15Taken(p, -0.25f)) continue;
+                if (map.NearestRoadPoint(p, 40f, false, out int ei, out _, out float rd) && rd < map.edges[ei].width * 0.5f + 3.2f) continue;
+                float y = Sb12D(map, p, out bool drawn); if (!drawn) continue;
+                // both ways where a second row stands nose to nose with this one, else over its own row only
+                bool two = false; Vector2 other = p + n * (StallD * 0.5f);
+                foreach (var w in sb18At) if ((w.x - other.x) * (w.x - other.x) + (w.y - other.y) * (w.y - other.y) < 4f && w.z * n.x + w.w * n.y < -0.9f) { two = true; break; }
+                for (int k = 0; k < (two ? 2 : 1); k++)
+                {
+                    Vector2 a = k == 0 ? -n : n, h = p + a * 1.3f;
+                    Vector3 foot = new Vector3(p.x, y - LampSinkM, p.y) - tm.origin, head = new Vector3(h.x, y + LotLampH, h.y) - tm.origin;
+                    tm.lamps.Add(new Lamp { foot = foot, head = head, height = LotLampH + LampSinkM, kind = LampLot, breakaway = k > 0 });
+                    EmitLamp(foot, head, -a);
+                }
+                Sb18Lamps++;
+            }
+        }
+        /// <summary>(a tool's map) What the ground of the tile last built is at p, one letter: why a yard has no stalls.</summary>
+        public static char Sb18Ground(CityMap map, Vector2 p)
+        {
+            if (p.x < fdMin.x || p.y < fdMin.y || p.x >= fdMin.x + TileSize || p.y >= fdMin.y + TileSize) return ' ';
+            if (!map.FootprintClear(p, 0f)) return '#';
+            if (map.NearestRoadPoint(p, 40f, false, out int ei, out _, out float rd) && rd < map.edges[ei].width * 0.5f) return '=';
+            int li = LotPavementAt(map, p); int k = G2ClassAt(p);
+            if (li < 0 && k != 2) return k <= 0 ? '.' : (char)('0' + Mathf.Min(k, 9));
+            if (!map.FootprintClear(p, 1f)) return 'f';
+            if (OnDriveway(p, 0.8f)) return 'd';
+            if (LotEntOnWay(map, p, 0.6f)) return 'e';
+            if (!Sb10Asphalt(map, p, false, out _)) return li >= 0 ? 'l' : 'x';
+            return li >= 0 ? 'L' : 'A';
+        }
+        /// <summary>A lamp of a parking lot: a street's davit in every way but where it stands.</summary>
+        public const byte LampLot = 7;
 
         static void Sb15Rows(CityMap map, TileMeshes tm)
         {
@@ -262,6 +337,6 @@ namespace PSXRacing.City
             return lim <= 0f || Mathf.Abs(x) > pw * 0.5f ? 0f : Mathf.Clamp(x, -lim, lim);
         }
 
-        public static string Sb15Counts => $"bare asphalt: {Sb15Areas} areas, {Sb15Stalls} stalls, {Sb15Cars} cars, {Sb15Vans} vans at loading doors, {Sb15ByWall} cars along a plant's wall";
+        public static string Sb15Counts => $"bare asphalt: {Sb15Areas} areas, {Sb15Stalls} stalls, {Sb15Cars} cars, {Sb15Vans} vans at loading doors, {Sb18Lamps} lamps in the lots, {LgWallLamps} on plants' walls, {Sb15ByWall} cars along a plant's wall";
     }
 }

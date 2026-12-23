@@ -318,6 +318,8 @@ namespace PSXRacing.EditorTools
                 {
                     var tm = CityMeshes.Build(map, trims, proc, cx + dx, cz + dz); var org = new Vector2((cx + dx) * CityMeshes.TileSize, (cz + dz) * CityMeshes.TileSize);
                     foreach (var b in CityMeshes.Sb15TakenNow()) if ((b.c - at).magnitude < R) o.Append($"s\t{S(b.c.x)},{S(b.c.y)}\t{S(b.n.x)},{S(b.n.y)}\n");
+                    foreach (var l in tm.lamps) { var w = org + new Vector2(l.foot.x, l.foot.z); if ((w - at).magnitude < R) o.Append($"p\t{l.kind}\t{S(w.x)},{S(w.y)}\n"); }
+                    for (int gz = 0; gz < 128; gz++) { var row = new StringBuilder(); for (int gx = 0; gx < 128; gx++) row.Append(CityMeshes.Sb18Ground(map, org + new Vector2(gx * 2f + 1f, gz * 2f + 1f))); o.Append($"g\t{S(org.x)},{S(org.y + gz * 2f)}\t{row}\n"); }
                     foreach (var q in tm.props) if (q.kind >= CityPropKit.ParkedFirst) { var w = org + new Vector2(q.pos.x, q.pos.z); if ((w - at).magnitude < R) o.Append($"c\t{S(w.x)},{S(w.y)}\t{S(q.yaw)}\n"); }
                 }
                 File.WriteAllText(Path.Combine(Env("PSX_SIM_OUT", "."), p[0] + "_lots.tsv"), o.ToString());

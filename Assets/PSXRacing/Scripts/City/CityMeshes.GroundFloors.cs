@@ -400,7 +400,7 @@ namespace PSXRacing.City
         {
             // (a few texels inside one brick of the strip: a flat dark colour, no courses showing on a bollard)
             if (gfDarkUv) { u0 = GfDarkU0; u1 = GfDarkU1; v0 = GfDarkV0; v1 = GfDarkV1; return; }
-            u0 = a0 * 0.5f; u1 = a1 * 0.5f; v0 = b0 / 8f; v1 = b1 / 8f;
+            u0 = a0 * 0.5f; u1 = a1 * 0.5f; v0 = (b0 - gfV0) / 8f; v1 = (b1 - gfV0) / 8f;
         }
         /// <summary>A box in the wall's frame: faces 1 front, 2 back, 4 start side, 8 end side, 16 top, 32 underside.</summary>
         static void GfBox(float s0, float s1, float o0, float o1, float y0, float y1, int faces)
@@ -418,7 +418,7 @@ namespace PSXRacing.City
         {
             if (s1 - s0 < 0.05f || y1 - y0 < 0.05f) return;
             var keep = Bucket.Tint;
-            Bucket.Tint = new Color32(TintR(k.x, look), TintByte(k.y), TintByte(k.z), (byte)((look & 7) * 32));
+            Bucket.Tint = new Color32(TintR(k.x, look), TintByte(k.y), TintByte(k.z), (byte)((look & 7) * 32 | gfGlassBits));
             Bucket.FacOn = false;
             var lk = FacadeLooks[look];
             // whole mullion bays across the pane (the column's 8 bays a repeat)

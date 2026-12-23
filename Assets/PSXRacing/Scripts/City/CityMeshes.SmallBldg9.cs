@@ -320,6 +320,7 @@ namespace PSXRacing.City
             {
                 if (lgKind == LgPlant) { LgPlantWall(tm, map, e, a, c, y0, top, n, floor); return; }
                 bool flats = lgKind == LgApart, street = e.role == 1 || e.role == 3;
+                if (flats) { gfPartsBits = FacadeHomeBit; gfV0 = facBase; }   // (its stone and metal take the night's wash with the brick they sit on)
                 if (FloorFixOn) { LgLook(-1); y0 = PlinthBelowFloor(map, tm, a, c, n, y0, floor); }
                 // the ground storey of a flats' rendered part in the building's own brick
                 float y = y0, g1 = floor + facFloorH;
@@ -347,7 +348,7 @@ namespace PSXRacing.City
                 LgLook(e.part);
                 if (flats) { LgBalconyStacks(L, nb, bm, bw, e.door ? s : float.NaN, floor, top, tower); lgBayRun += nb; }
             }
-            finally { Bucket.Tint = keep; Bucket.FacOn = keepOn; Bucket.NoCollide = keepNc; facLook = keepLook; facScheme = keepScheme; gfDarkUv = false; }
+            finally { Bucket.Tint = keep; Bucket.FacOn = keepOn; Bucket.NoCollide = keepNc; facLook = keepLook; facScheme = keepScheme; gfDarkUv = false; gfPartsBits = 0; gfV0 = 0f; }
         }
 
         /// <summary>The wall colour being drawn, as column 7's stone.</summary>
@@ -600,9 +601,27 @@ namespace PSXRacing.City
                 }
                 GfStone(LgStoneK * 0.92f);
                 for (int i = 0; i <= nb; i++) { float s0 = Mathf.Clamp(i * bw - 0.32f, 0f, L - 0.64f); GfBox(s0 - 0.03f, s0 + 0.67f, 0f, 0.34f, pt, pt + 0.13f, 1 | 4 | 8 | 16 | 32); }
-                if (e.role == 1) { LgFoot(map, L, e.off); if (e.down) LgSpout(0.72f, floor, top); }
+                if (e.role == 1)
+                {
+                    LgFoot(map, L, e.off); if (e.down) LgSpout(0.72f, floor, top);
+                    for (int i = 0; i <= nb; i++) if (i == door || (load == 0 && i == 1) || (load > 0 && i == load)) LgWallPack(map, Mathf.Clamp(i * bw, 0.3f, L - 0.3f), 0.30f, floor, pt - 0.45f);   // on the pier beside each door
+                }
             }
             Bucket.NoCollide = nc;
+        }
+
+        /// <summary>(round 18) A wall lamp of a plant or a gate: a sodium wall pack, its light and its halo the lamp's own (nothing stands under it).</summary>
+        public const byte LampWall = 6;
+        public static int LgWallLamps;
+        static void LgWallPack(CityMap map, float s, float o, float floor, float cap)
+        {
+            var p = GW(s, o + 0.8f); float g = LatticeY(map, p.x, p.y), y = Mathf.Min(Mathf.Max(floor, g) + 4.2f, cap);
+            if (y - g < 2.6f) return;
+            GfMetal(LgIron); GfBox(s - 0.19f, s + 0.19f, o, o + 0.24f, y, y + 0.26f, 1 | 4 | 8 | 16 | 32);
+            GfStone(new Vector3(1.35f, 1.28f, 1.05f)); GfFront(s - 0.15f, s + 0.15f, o + 0.245f, y + 0.03f, y + 0.19f);
+            var h = GP(s, o + 0.55f, y);
+            gfTm.lamps.Add(new Lamp { foot = new Vector3(h.x, g, h.z), head = h, height = y - g, kind = LampWall, breakaway = true });
+            LgWallLamps++;
         }
 
         /// <summary>A steel factory window: its frame, small panes, a stone sill and lintel.</summary>
@@ -614,7 +633,11 @@ namespace PSXRacing.City
                 GfStone(LgStoneK); GfBox(m - hw - 0.15f, m + hw + 0.15f, 0f, 0.11f, y0 - 0.20f, y0 - 0.05f, 1 | 4 | 8 | 16);
                 GfBox(m - hw - 0.18f, m + hw + 0.18f, 0f, 0.05f, y1 + 0.07f, y1 + 0.30f, 1 | 32);
             }
-            GfGlass(m - hw, m + hw, 0.035f, y0, y1, LookSilver, new Vector3(0.62f, 0.72f, 0.74f), Mathf.Max(2f, Mathf.Round((y1 - y0) / 0.75f)), 0.75f);
+            // (round 18) the night shift: one window in eight dimly lit, whole (the shader's draw is by the tint, so each window has a shade of its own)
+            uint wh = Sb4Hash(GW(m, 0f), 1709u); float w1 = 0.985f + 0.03f * ((wh >> 3 & 7u) / 7f), w2 = 0.985f + 0.03f * ((wh >> 9 & 7u) / 7f), w3 = 0.985f + 0.03f * ((wh >> 15 & 7u) / 7f);
+            gfGlassBits = FacadeMetalBit | FacadeHomeBit | FacadeFloodMask;   // (the three together stand for nothing else)
+            try { GfGlass(m - hw, m + hw, 0.035f, y0, y1, LookSilver, new Vector3(0.62f * w1, 0.72f * w2, 0.74f * w3), Mathf.Max(2f, Mathf.Round((y1 - y0) / 0.75f)), 0.75f); } finally { gfGlassBits = 0; }
         }
+        static byte gfGlassBits, gfPartsBits; static float gfV0;
     }
 }

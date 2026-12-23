@@ -721,7 +721,7 @@ namespace PSXRacing.City
                     // a parking deck draws its own fixtures and roof poles
                     // (CityMeshes.Decks): a street post here stood floor to
                     // ceiling in the aisle under every one (the black pole)
-                    if (l.kind == CityMeshes.LampDeck) continue;
+                    if (l.kind == CityMeshes.LampDeck || l.kind == CityMeshes.LampWall) continue;
                     if (!LampSocket(pt, l)) EmitLamp(tm.origin + l.foot, tm.origin + l.head, l.kind); pt.lampsDrawn++;
                 }
             // a deck's dark parts: the Lamps mesh that also carries them is

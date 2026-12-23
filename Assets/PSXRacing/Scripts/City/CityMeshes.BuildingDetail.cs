@@ -68,7 +68,7 @@ namespace PSXRacing.City
         /// (linear, x the grey), stone or (metal) aluminium panels.</summary>
         static void PartsTint(Vector3 k, bool metal)
         {
-            Bucket.Tint = new Color32(TintByte(k.x), TintByte(k.y), TintByte(k.z), (byte)(LookParts * 32 + (metal ? FacadeMetalBit : 0)));
+            Bucket.Tint = new Color32(TintByte(k.x), TintByte(k.y), TintByte(k.z), (byte)(LookParts * 32 + (metal ? FacadeMetalBit : 0) + gfPartsBits));
             Bucket.FacOn = false;
         }
 
