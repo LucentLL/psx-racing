@@ -175,13 +175,63 @@ namespace PSXRacing
             return true;
         }
 
+        /// <summary>Where the grid stands on its road: metres further on than laid, and the metres from row to row.</summary>
+        public struct GridPlan { public float ahead, row; public int blocked; }
+
+        /// <summary>
+        /// NO CAR ON A CROSSWALK OR IN A JUNCTION. A single file is twice as long as two abreast: the last three cars of the
+        /// Tryon Street Sprint stood on the crosswalk and in the junction behind it (seen in its picture, 12-22). The grid
+        /// moves up, and closes up if it must, until every car stands on plain road. On a road with ends the line is only
+        /// where the grid was measured from (the race is timed from the green), so it may stand past it; on a circuit the
+        /// front row stays behind it. Where nothing clears them all, the plan with the fewest in the way.
+        /// </summary>
+        public static GridPlan PlanGrid(CityMap map, CityMap.Route route, bool turnedRound, int cars)
+        {
+            var best = new GridPlan { ahead = 0f, row = GridRowM, blocked = int.MaxValue };
+            var tr = CityWorld.TrimsFor(map); if (tr != null && tr.control != null) tr = tr.control;
+            float most = route.loop ? 5f : 24f;
+            foreach (float row in new[] { GridRowM, 6f, 5.6f })
+                for (float ahead = 0f; ahead <= most; ahead += 1f)
+                {
+                    var p = new GridPlan { ahead = ahead, row = row };
+                    for (int slot = 0; slot < cars; slot++)
+                    {
+                        if (!GridPose(map, route, turnedRound, slot, p, out _, out _, out var e, out float s)) { p.blocked = int.MaxValue; break; }
+                        if (InJunction(map, tr, e, s)) p.blocked++;
+                    }
+                    if (p.blocked < best.blocked) best = p;
+                    if (best.blocked == 0) return best;
+                }
+            return best;
+        }
+
+        /// <summary>Does a car centred at <paramref name="s"/> reach onto a junction's patch or the crosswalk beside it?</summary>
+        static bool InJunction(CityMap map, CityMeshes.Trims tr, CityMap.Edge e, float s)
+        {
+            if (!ReferenceEquals(e, askedEdge)) { askedEdge = e; askedIndex = System.Array.IndexOf(map.edges, e); }
+            int ei = askedIndex;
+            if (tr == null || ei < 0 || ei >= tr.atA.Length) return false;
+            const float Walk = CitySignals.CrossInsetM + CitySignals.CrossWideM + 0.3f + CarHalfLenM;
+            return (Patch(map, tr, e.a) && s < tr.atA[ei] + Walk) || (Patch(map, tr, e.b) && e.length - s < tr.atB[ei] + Walk);
+        }
+        const float CarHalfLenM = 2.4f;
+        static CityMap.Edge askedEdge; static int askedIndex;
+
+        static bool Patch(CityMap map, CityMeshes.Trims tr, int node) =>
+            Junction(map, node) && (tr.patch == null || node >= tr.patch.Length || tr.patch[node]);
+
         /// <summary>One place of the grid: false where the lanes give no room for it (the grid stays as laid).</summary>
-        public static bool GridPose(CityMap map, CityMap.Route route, bool turnedRound, int slot, out Vector3 pos, out Quaternion rot)
+        public static bool GridPose(CityMap map, CityMap.Route route, bool turnedRound, int slot, GridPlan plan, out Vector3 pos, out Quaternion rot)
+            => GridPose(map, route, turnedRound, slot, plan, out pos, out rot, out _, out _);
+
+        static bool GridPose(CityMap map, CityMap.Route route, bool turnedRound, int slot, GridPlan plan, out Vector3 pos, out Quaternion rot,
+                             out CityMap.Edge e, out float s)
         {
             pos = default; rot = default;
-            float back = GridFrontM + RaceField.Row(slot) * GridRowM;
+            float front = GridFrontM - plan.ahead;
+            float back = front + RaceField.Row(slot) * plan.row;
             float Station(float b) => !turnedRound ? route.startM - b : (route.loop ? route.startM : route.finishM) + b;
-            if (!RoadAt(map, route, Station(back), out var e, out float s, out bool along)) return false;
+            if (!RoadAt(map, route, Station(back), out e, out s, out bool along)) return false;
             if (turnedRound) along = !along;
             if (e.oneway) return along && OneWayPose(e, s, slot, out pos, out rot);
             OwnLanes(e, s, along, lanes, out float turn);
@@ -192,7 +242,7 @@ namespace PSXRacing
             else if (lanes.Count == 1)
             {
                 // one lane and nothing beside it: single file
-                if (!RoadAt(map, route, Station(GridFrontM + slot * GridRowM), out e, out s, out along)) return false;
+                if (!RoadAt(map, route, Station(front + slot * plan.row), out e, out s, out along)) return false;
                 if (turnedRound) along = !along;
                 if (e.oneway) return along && OneWayPose(e, s, slot, out pos, out rot);
                 OwnLanes(e, s, along, lanes, out _);
@@ -223,9 +273,10 @@ namespace PSXRacing
             var field = new List<CarController>(ai ?? new List<CarController>());
             if (player != null) field.Add(player);
             var poses = new List<(Vector3 p, Quaternion r)>(field.Count);
+            var plan = PlanGrid(map, route, turned, field.Count);
             for (int slot = 0; slot < field.Count; slot++)
             {
-                if (!GridPose(map, route, turned, slot, out var p, out var r)) return 0;
+                if (!GridPose(map, route, turned, slot, plan, out var p, out var r)) return 0;
                 poses.Add((p, r));
             }
             for (int slot = 0; slot < field.Count; slot++)
@@ -234,7 +285,8 @@ namespace PSXRacing
                 field[slot].TeleportTo(poses[slot].p, poses[slot].r);
                 field[slot].GetComponent<AIDriver>()?.ReseedPath();
             }
-            Debug.Log("[RoadSide] " + venue.id + ": the grid stands in its own lanes (" + field.Count + " places)");
+            Debug.Log("[RoadSide] " + venue.id + ": the grid stands in its own lanes (" + field.Count + " places, " + plan.ahead.ToString("0") + " m further on, rows " +
+                      plan.row.ToString("0.0") + " m, on a junction or crosswalk " + plan.blocked + ")");
             return field.Count;
         }
     }

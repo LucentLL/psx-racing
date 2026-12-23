@@ -58,21 +58,23 @@ namespace PSXRacing.EditorTools
                 int datum = route.loop ? 0 : TrackCatalog.RouteIndex(route.startM);
                 if (turned) { tp.ReverseInPlace(); datum = RaceHandoffApplier.ReversedStartIndex(tp); }
                 int own = 0, lane = 0, wrong = 0, off = 0;
+                var plan = RoadSide.PlanGrid(map, route, turned, RaceField.MaxCars);
+                int onWalk = RoadSide.On ? plan.blocked : 0;
                 var each = new StringBuilder();
                 for (int slot = 0; slot < RaceField.MaxCars; slot++)
                 {
-                    bool staged = RoadSide.On && RoadSide.GridPose(map, route, turned, slot, out var pos, out var rot);
+                    bool staged = RoadSide.On && RoadSide.GridPose(map, route, turned, slot, plan, out var pos, out var rot);
                     if (!staged) Laid(tp, datum, slot, out pos, out rot);
-                    else RoadSide.GridPose(map, route, turned, slot, out pos, out rot);
+                    else RoadSide.GridPose(map, route, turned, slot, plan, out pos, out rot);
                     Judge(map, route, turned, pos, rot, out string where, out bool onRoad, out int side);
                     if (side < 0) wrong++; else if (side == 0) lane++; else own++;
                     if (!onRoad) off++;
                     each.Append((slot > 0 ? ", " : "") + where + (onRoad ? "" : " OFF THE PAVEMENT"));
                 }
                 Object.DestroyImmediate(go);
-                bool ok = against < 1f && wrong == 0 && off == 0;
+                bool ok = against < 1f && wrong == 0 && off == 0 && onWalk == 0;
                 if (!ok) fails++;
-                sb.AppendLine($"{(ok ? "ok  " : "FAIL")} {t.id,-20} {len,5:0} m  against one-way {against,4:0} m | start {start} | finish {finish} | grid: {own} in their own lanes, {lane} in the centre turn lane, {wrong} ONCOMING, {off} off the pavement");
+                sb.AppendLine($"{(ok ? "ok  " : "FAIL")} {t.id,-20} {len,5:0} m  against one-way {against,4:0} m | start {start} | finish {finish} | grid: {own} in their own lanes, {lane} in the centre turn lane, {wrong} ONCOMING, {off} off the pavement, {onWalk} on a junction or crosswalk (grid {plan.ahead:0} m further on, rows {plan.row:0.0} m)");
                 sb.AppendLine("       places, front left first (m right of the double yellow, or of a one-way's middle): " + each);
             }
             return fails;
