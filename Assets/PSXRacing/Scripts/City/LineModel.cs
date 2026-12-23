@@ -594,7 +594,6 @@ namespace PSXRacing.City
                                 len2 = Mathf.Max(len2, LengthFor(W, n, sideT * (wForward ? 1 : -1), d, out bool ft));
                                 fromT2 &= ft;
                             }
-                            if (CityMeshes.SurveyOpenM(W.index, W.a == n, out _)) len2 = Mathf.Max(len2, 8f * (Mathf.Max(0f, dl2) + Mathf.Max(0f, dr2)));   // the lanes between move with both edges
                             len2 = Mathf.Max(0.5f, Mathf.Min(len2, RoomAlong(map, partner, W, n, 1, true)));
                             bool lead = true;
                             for (int sideT = 1; sideT >= -1; sideT -= 2)
@@ -2505,12 +2504,18 @@ namespace PSXRacing.City
 
         static float LengthFor(CityMap.Edge w, int node, int side, float dw, out bool fromTapr)
         {
-            fromTapr = false;
+            float rule = LengthByRule(w, node, side, dw, out fromTapr);
             // (LANES-6) where a photograph shows the road's lanes complete sooner than the rule would have them: there (Harris Boulevard e6356:
-            // four lanes 44 m past the joint, the rule opened two over the whole 170 m and drew no line between them)
-            const float OpenRate = 8f;
-            if (CityMeshes.SurveyOpenM(w.index, w.a == node, out float seenM)) return Mathf.Max(BayCrossMinM, Mathf.Max(OpenRate * dw, seenM));   // (never steeper than a bay at 30 mph, 1:8)
-            if (CityMeshes.SurveyLanesOn && RightTurnLaneOpens(w, node, side, dw)) return Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w)));
+            // four lanes 44 m past the joint, the rule opened two over the whole 170 m and drew no line between them); never steeper than a bay
+            // at 30 mph (1:8) for it, and later than the rule only where the photograph itself shows it later
+            if (CityMeshes.SurveyOpenM(w.index, w.a == node, out float seenM))
+                return seenM > rule ? seenM : Mathf.Min(rule, Mathf.Max(BayCrossMinM, Mathf.Max(8f * dw, seenM)));
+            if (CityMeshes.SurveyLanesOn && RightTurnLaneOpens(w, node, side, dw)) return Mathf.Min(rule, Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w))));
+            return rule;
+        }
+        static float LengthByRule(CityMap.Edge w, int node, int side, float dw, out bool fromTapr)
+        {
+            fromTapr = false;
             if (taprAt != null && taprAt.TryGetValue(TaprKey(w.index, w.a == node ? 0 : 1, side > 0 ? 0 : 1), out int ti))
             {
                 var t = taprMap.tapr[ti];
