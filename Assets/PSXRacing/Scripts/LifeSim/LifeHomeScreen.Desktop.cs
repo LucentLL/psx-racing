@@ -652,9 +652,13 @@ namespace PSXRacing.LifeSim
             cy -= 10f;
             PcPara(p.HasPhone ? "To ask, or to make an appointment: CALL " + p.phone + " (the button on the bar). Nothing is sold on this page - you pay in person."
                               : "Nothing is sold on this page.", 20, px, ref cy, pw, ink, bold: true);
-            MenuKit.FitOneLine(PcText("You are visitor no. " + (1200 + (S.day * 37 + p.site.Length * 211) % 8800).ToString("000000"),
-                20, px, cy, pw, 26f, PcDim), pw);
-            cy -= 30f;
+            // (the counter only where it fits: it was a second screen by itself)
+            if (-cy + 34f <= boxH - 6f)
+            {
+                MenuKit.FitOneLine(PcText("You are visitor no. " + (1200 + (S.day * 37 + p.site.Length * 211) % 8800).ToString("000000"),
+                    20, px, cy, pw, 26f, PcDim), pw);
+                cy -= 30f;
+            }
             body = outer;
             float viewH = boxH - 6f;
             MenuKit.FitScrollContent(inner, viewH, 8f);

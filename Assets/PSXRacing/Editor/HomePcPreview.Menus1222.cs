@@ -266,6 +266,7 @@ namespace PSXRacing.EditorTools
                 bad.hidden = true;
                 v.car.faults.RemoveAll(f => f.hidden);   // (the picture's own find only)
                 v.car.faults.Add(bad);
+                v.offerPrice = Viewings.Reprice(v);
                 Toolbox.SetRaise(s, v.car, Toolbox.Raise.Stands);
                 Inspection.Enter(s, v.car);
                 var dice = Workbench.D100; var slip = Workbench.Slip;
