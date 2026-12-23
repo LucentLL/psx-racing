@@ -1141,12 +1141,26 @@ namespace PSXRacing.City
                 }
             }
         }
+        /// <summary>(LANES-8) An earlier mark of the road says how line k is drawn at s: on the ribbon the first one holds (ProfileMarks), so in the patch
+        /// too. Both laid, "to the bar" and "turn-only" were one line twice in one place and neither was left (n8327: the turn lanes' lines
+        /// ended 7 m short of the stop line).</summary>
+        static bool SpMarkedBefore(List<PaintMark> ms, PaintMark mk, float s)
+        {
+            foreach (var o in ms)
+            {
+                if (ReferenceEquals(o, mk)) return false;
+                if (o.k == mk.k && o.k >= 0 && (o.style == MkLS || o.style == MkYS || o.style == MkDW) && s >= Mathf.Min(o.s0, o.s1) && s <= Mathf.Max(o.s0, o.s1)) return true;
+            }
+            return false;
+        }
         /// <summary>(PATCH-2) THE LINE MARKS INSIDE A PATCH, at their own place: a turn-only / lane-use line drawn solid (MkLS),
         /// a forced-solid yellow (MkYS), a dotted extension or a dotted mouth (MkDW: 0.9144 m dots every 3.6576 m, 0.2 m wide,
         /// the colour of the line it extends) - on the line's own lateral (LineModel.LinesAt, line k) over the mark's span
         /// between the node and the row, cut into the patch.</summary>
         static readonly List<LineModel.LineAt> spMk = new List<LineModel.LineAt>(12);
         public static int SpMarkStrips;
+        /// <summary>(LANES-8, tools) every mark laid inside a patch and what cut it; null = not kept.</summary>
+        public static System.Text.StringBuilder SpMarkTrace;
         static void SpMarkLines(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
         {
             if (!MarksOn) return;
@@ -1189,10 +1203,16 @@ namespace PSXRacing.City
                         // (PATCH-5) never painted in another road's lane past its trim (n2365, n386: a lane-use line carried on its
                         // own lateral across the ramp's lane in the shared pavement)
                         // (PATCH-7) a crosswalk's gap in the line (MkOff) holds for a lane-use line too (n1238, n774: a line through the bars)
-                        if (st.c.Count > 0) st.paint.Add(!(SpOneLinesOn && mk.style != MkDW && SpLineOff(e, mk.k, Mathf.Lerp(s0, s1, (q - 0.5f) / steps))) && (!dot8 || Mathf.Repeat(s - 0.125f - mk.s0, 3.6576f) < 0.9144f) && !(SpLaneOn && mk.style != MkDW && SpMarkLaneHit(SpInLane(map, trims, js, e.index, -1, e.PointAt(Mathf.Lerp(s0, s1, (q - 0.5f) / steps)) + lft * lat))));
+                        if (st.c.Count > 0) st.paint.Add(!(SpOneLinesOn && (mk.style != MkDW || mk.what == "turn lane opens") && SpLineOff(e, mk.k, Mathf.Lerp(s0, s1, (q - 0.5f) / steps))) && !(!own8 && SpMarkedBefore(ms, mk, Mathf.Lerp(s0, s1, (q - 0.5f) / steps))) && (!dot8 || Mathf.Repeat(s - 0.125f - mk.s0, 3.6576f) < 0.9144f) && !(SpLaneOn && mk.style != MkDW && SpMarkLaneHit(SpInLane(map, trims, js, e.index, -1, e.PointAt(Mathf.Lerp(s0, s1, (q - 0.5f) / steps)) + lft * lat))));
                         // (a dotted extension, MUTCD 3B.08, guides a turn ACROSS the other lanes: it keeps its dots - cut, its cycle broke: the census's e1 / e2)
                         st.c.Add(cq); st.n.Add(lft); st.v.Add(0f);
                         st.x0 = Mathf.Min(st.x0, cq.x - half); st.x1 = Mathf.Max(st.x1, cq.x + half); st.z0 = Mathf.Min(st.z0, cq.y - half); st.z1 = Mathf.Max(st.z1, cq.y + half);
+                    }
+                    if (SpMarkTrace != null)
+                    {
+                        int on = 0, off = 0, lane = 0; foreach (bool b in st.paint) if (b) on++;
+                        for (int q = 0; q < steps; q++) { float sq = Mathf.Lerp(s0, s1, (q + 0.5f) / steps); if (SpLineOff(e, mk.k, sq)) off++; if (st.c.Count > 0 && SpInLane(map, trims, js, e.index, -1, new Vector2(st.c[Mathf.Min(q, st.c.Count - 1)].x + origin.x, st.c[Mathf.Min(q, st.c.Count - 1)].y + origin.z))) lane++; }
+                        SpMarkTrace.Append($"    patch n{js.ownerNode} e{e.index} '{mk.what}' style {mk.style} k {mk.k} {s0:0.0}-{s1:0.0} row {kv.row:0.0} mouth {old7:0.0}: {on} of {steps} pieces painted, {off} in a gap, {lane} in another road's lane\n");
                     }
                     if (st.c.Count >= 2) { SpThinStrip(st); throughStrips.Add(st); SpMarkStrips++; } else { st.c.Clear(); st.n.Clear(); st.v.Clear(); st.paint.Clear(); throughPool.Push(st); }
                 }

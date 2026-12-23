@@ -227,7 +227,8 @@ def strip_sections(path, edges, stats, same_width=None, today=None, widths=None)
 
 def openings(path, edges, sect):
     """{(edge, end 0 a / 1 b): metres from that end where the road first has all the lanes the plan gives it}, where the photographs show
-    the road from near its end on (the first 20 m are often the junction's own)."""
+    the road from near its end on (the first 20 m are often the junction's own). Negative (LANES-8): the photograph begins there with every
+    lane open, so they open in that length at most."""
     if not path or not os.path.exists(path): return {}
     by = defaultdict(list); L = [l.rstrip('\r\n') for l in open(path, encoding='utf-8') if l.strip() and l[0] != '#']; head = L[0].split('\t')
     for l in L[1:]:
@@ -242,7 +243,10 @@ def openings(path, edges, sect):
         for end in (0, 1):
             q = sorted((a if end == 0 else ln - b, b if end == 0 else ln - a, f + k + (1 if c else 0)) for a, b, f, k, c in rows)
             full = next((x for x in q if x[2] >= need), None)
-            if full is None or q[0][0] > 20.0 and full is q[0]: continue
+            if full is None: continue
+            if q[0][0] > 20.0 and full is q[0]:
+                if full[0] < 0.75 * ln: out[i, end] = -full[0]
+                continue
             if max(full[0], 0.0) < 0.75 * ln: out[i, end] = max(full[0], 0.0)
     return out
 

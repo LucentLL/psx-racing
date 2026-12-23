@@ -1455,12 +1455,13 @@ def main(today=frozenset(), sourced=None):
     #   kind 0: a lane that turns at that traffic's own junction, solid for s1 metres back from its stop line (it may run back over further edges);
     #   kind 1: a bay that ends inside the piece of road (a drive the map has not got), solid and with its arrows from s0 to s1 metres from node a
     #   kind 2: (traffic = the end, 0 a / 1 b) the road has all its lanes s1 metres from that end: the lanes that open there open in that length
+    #           (s0 = 1: s1 is an upper bound, the photograph begins there)
     #   kind 4: (traffic = the end) over the last s1 metres before that end the two-way centre lane is the arriving traffic's own turn lane
     if POCKETS:
         runs = {}
         if OPENINGS:
             for (ei, end), m_ in lane_photos.openings(os.environ.get('LP_STRIPS', ''), edges, split).items():
-                if plan[ei] is not None: runs[ei, end, 2, 2] = (0.0, m_)
+                if plan[ei] is not None: runs[ei, end, 2, 2] = (1.0 if m_ < 0 else 0.0, abs(m_))
         for ln_ in open(POCKETS, encoding="utf-8"):
             q = ln_.rstrip("\n").split("\t")
             if len(q) < 13 or not q[0].isdigit() or q[4] != "1" or q[7] not in ("seen", "part") or q[2] not in "FB" or q[3] not in "LR": continue

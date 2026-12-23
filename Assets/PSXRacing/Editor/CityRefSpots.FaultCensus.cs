@@ -944,7 +944,7 @@ namespace PSXRacing.EditorTools
                     cache[key] = t; built++; buildMs += swB.Elapsed.TotalMilliseconds;
                     return t;
                 }
-                var tsv = new StringBuilder(FcHeader); int done = 0, rowNow = int.MinValue;
+                var tsv = new StringBuilder(FcHeader); int done = 0, rowNow = int.MinValue; CityMeshes.SpMarkTrace = FcEnv("PSX_FC_LINES") != null ? new StringBuilder() : null;
                 if (FcEnv("PSX_FC_AT") != null && FcEnv("PSX_FC_LINES") != null)
                 {
                     // (LANES-6) the line model of a road read out every 5 m: the lines' places, the shift, the pavement's edges
@@ -993,6 +993,7 @@ namespace PSXRacing.EditorTools
             {
                 var bsb = new StringBuilder("bleed cells by slot\n"); foreach (var kv in fcBleedSlot.OrderByDescending(k => k.Value)) bsb.Append(kv.Key).Append('\t').Append(FcSlotLabel(kv.Key)).Append('\t').Append(kv.Value).Append('\n');
                 bsb.Append("f1 cell borders by slot pair\n"); foreach (var kv in fcF1Pair.OrderByDescending(k => k.Value).Take(30)) bsb.Append(FcSlotLabel((int)(kv.Key >> 32))).Append(" | ").Append(FcSlotLabel((int)(kv.Key & 0xffffffff))).Append('\t').Append(kv.Value).Append('\n');
+                if (CityMeshes.SpMarkTrace != null) { File.WriteAllText(Path.Combine(dir, "fc_marks_" + tag + sfx + ".txt"), CityMeshes.SpMarkTrace.ToString()); CityMeshes.SpMarkTrace = null; }
                 File.WriteAllText(Path.Combine(dir, "fc_slots_" + tag + sfx + ".txt"), bsb.ToString()); fcBleedSlot.Clear(); fcF1Pair.Clear();
                 if (fcBleedDump != null) { File.WriteAllText(Path.Combine(dir, "fc_bleed_" + tag + sfx + ".tsv"), fcBleedDump.ToString()); fcBleedDump.Clear(); }
             }

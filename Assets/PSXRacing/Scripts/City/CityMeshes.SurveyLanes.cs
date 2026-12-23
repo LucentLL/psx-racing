@@ -54,7 +54,9 @@ namespace PSXRacing.City
         static readonly Dictionary<int, float> slTurnM = new Dictionary<int, float>(256);
         static readonly Dictionary<int, float> slOpenM = new Dictionary<int, float>(256);
         /// <summary>(LANES-6) Metres from this end of the road where a photograph shows all the lanes the plan gives it (kind 2 of the plan's trailer).</summary>
-        public static bool SurveyOpenM(int edge, bool atA, out float m) { m = 0f; return SurveyLanesOn && slOpenM.TryGetValue(edge * 2 + (atA ? 0 : 1), out m); }
+        public static bool SurveyOpenM(int edge, bool atA, out float m) { m = 0f; if (!SurveyLanesOn || !slOpenM.TryGetValue(edge * 2 + (atA ? 0 : 1), out m)) return false; m = Mathf.Abs(m); return true; }
+        /// <summary>(LANES-8) That length is an upper bound: the photograph begins there, with every lane already open.</summary>
+        public static bool SurveyOpenAtMost(int edge, bool atA) => SurveyLanesOn && slOpenM.TryGetValue(edge * 2 + (atA ? 0 : 1), out float m) && m < 0f;
         // ---- (LANES-8, 12-23) A TWO-WAY CENTRE LANE ENDS IN A POCKET ----
         // At the lights the two-way left-turn lane is one direction's own turn lane (East Morehead Street, Matthews-Mint Hill Road: two yellow
         // lines beside the oncoming traffic, a white one beside the through lanes, left arrows; MUTCD 3B.03). The game ran the two-way lane and its
@@ -149,7 +151,7 @@ namespace PSXRacing.City
                         {
                             int e = r.ReadInt32(); byte traffic = r.ReadByte(), side = r.ReadByte(), kind = r.ReadByte(); float a0 = r.ReadSingle(), a1 = r.ReadSingle();
                             if (kind == 0) slTurnM[TurnKey(e, traffic == 0, side == 0)] = a1;
-                            else if (kind == 2) slOpenM[e * 2 + traffic] = a1;
+                            else if (kind == 2) slOpenM[e * 2 + traffic] = a0 > 0.5f ? -Mathf.Max(0.01f, a1) : a1;   // (s0 1: at most that far)
                             else if (kind == 4) slCentre[e * 2 + traffic] = a1;
                             else { if (!slBays.TryGetValue(e, out var bl)) slBays[e] = bl = new List<(bool, bool, float, float)>(2); bl.Add((traffic == 0, side == 0, a0, a1)); }
                         }

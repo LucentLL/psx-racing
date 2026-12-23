@@ -2509,7 +2509,7 @@ namespace PSXRacing.City
             // four lanes 44 m past the joint, the rule opened two over the whole 170 m and drew no line between them); never steeper than a bay
             // at 30 mph (1:8) for it, and later than the rule only where the photograph itself shows it later
             if (CityMeshes.SurveyOpenM(w.index, w.a == node, out float seenM))
-                return seenM > rule ? seenM : Mathf.Min(rule, Mathf.Max(BayCrossMinM, Mathf.Max(8f * dw, seenM)));
+                return seenM > rule ? (CityMeshes.SurveyOpenAtMost(w.index, w.a == node) ? rule : seenM) : Mathf.Min(rule, Mathf.Max(BayCrossMinM, Mathf.Max(8f * dw, seenM)));
             if (CityMeshes.SurveyLanesOn && RightTurnLaneOpens(w, node, side, dw)) return Mathf.Min(rule, Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w))));
             return rule;
         }
@@ -2517,7 +2517,7 @@ namespace PSXRacing.City
         /// road goes on to there and the lane opens in a bay's taper, not in one slow widening over the whole block.</summary>
         static float OpeningHold(CityMap.Edge w, int node, float dw, float len)
         {
-            if (!CityMeshes.SurveyOpenM(w.index, w.a == node, out float seenM)) return 0f;
+            if (!CityMeshes.SurveyOpenM(w.index, w.a == node, out float seenM) || CityMeshes.SurveyOpenAtMost(w.index, w.a == node)) return 0f;
             float hold = Mathf.Min(seenM, len) - Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w)));
             return hold > 3f ? hold : 0f;
         }
