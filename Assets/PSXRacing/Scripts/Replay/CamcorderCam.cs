@@ -247,6 +247,9 @@ namespace PSXRacing
             float t = replay.ReplayTime;
             int ci = TapeClips.At(clips, t);
             bool ended = false;
+            // (paused in a race's own replay: the moment stays, whichever lens looks at it - the C key moved it to another clip)
+            bool stay = PictureClock.On && replay.Paused && !replay.VcrControls;
+            if (ci < 0 && stay) ci = curClip >= 0 ? curClip : Nearest(t);
             if (ci < 0 && !holding)
             {
                 bool backwards = lastT >= 0f && t < lastT - 0.001f;
@@ -297,6 +300,7 @@ namespace PSXRacing
                 if ((there && now >= holdUntil) || now >= holdGiveUp) holding = false;
             }
             replay.Hold = holding;
+            if (holding && replay.Paused) PictureClock.Settle(1.5f, "the camcorder waits for its place");
             Camcorder.Static = holding ? 1f : Mathf.MoveTowards(Camcorder.Static, 0f, Time.unscaledDeltaTime * 8f);
             Camcorder.ClipLabel = TapeClips.Label(clip, plan.course.Checkpoints, plan.course.laps);
             Camcorder.ClipSub = plan.course.laps > 1 && clip.kind == TapeClip.Kind.Checkpoint
@@ -353,8 +357,9 @@ namespace PSXRacing
             if (!seeded)
             {
                 yaw = wantYaw; pitch = wantPitch; yawVel = pitchVel = 0f;
-                fov = wantFov * Rnd(1, 0.9f, 1.3f);
-                focusDist = to3.magnitude * Rnd(2, 0.6f, 1.6f);
+                // (a clip met in a pause: its operator has long found zoom and focus - with the clock standing they never would)
+                fov = wantFov * (stay ? 1f : Rnd(1, 0.9f, 1.3f));
+                focusDist = to3.magnitude * (stay ? 1f : Rnd(2, 0.6f, 1.6f));
                 focusVel = 0f;
                 seeded = true;
             }
@@ -402,6 +407,18 @@ namespace PSXRacing
             Camcorder.Tracking = glitch;
         }
 
+        /// <summary>The clip whose time is nearest to a moment that no clip covers.</summary>
+        int Nearest(float t)
+        {
+            int best = 0; float d = float.MaxValue;
+            for (int i = 0; i < clips.Count; i++)
+            {
+                float m = t < clips[i].tIn ? clips[i].tIn - t : t - clips[i].tOut;
+                if (m < d) { d = m; best = i; }
+            }
+            return best;
+        }
+
         /// <summary>A draw of the operator's (how far off the zoom starts, the focus, the exposure): by the clip, the
         /// lens and which draw it is, so a recording played twice is filmed the same twice.</summary>
         float Rnd(int which, float a, float b)
@@ -423,6 +440,8 @@ namespace PSXRacing
             Camcorder.EyeReset = true;
             Camcorder.EyeKick = Rnd(3, 0.6f, 1.6f);
             glitch = Rnd(4, 0f, 1f) < 0.6f ? Rnd(5, 0.25f, 0.6f) : 0f;
+            // in a pause of a race's own replay: no kick and no tear that the standing clock would never let fade
+            if (PictureClock.On && replay.Paused && !replay.VcrControls) { Camcorder.EyeKick = 1f; glitch = 0f; PictureClock.Settle(1.5f, "a camcorder's cut"); }
         }
     }
 }

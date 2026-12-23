@@ -95,7 +95,7 @@ namespace PSXRacing
         IEnumerator StillRange(string name, float secs, int shots, OffscreenView off)
         {
             var cam = off.cam; int w = off.rt.width, h = off.rt.height;
-            byte[] lo = null, hi = null, last = null, first = null; int stepMax = 0; long stepMost = 0;
+            byte[] lo = null, hi = null, last = null, first = null; int stepMax = 0; long stepMost = 0; var steps = new StringBuilder();
             var poses = new HashSet<(Vector3, Quaternion)>(); Vector3 p0 = cam.transform.position; Quaternion q0 = cam.transform.rotation; float far = 0f, turn = 0f;
             int late0 = CarLights.OccLate, thrown0 = CarLights.OccThrown, set0 = PictureClock.Settles, frames = 0;
             float t0 = Time.realtimeSinceStartup;
@@ -104,6 +104,7 @@ namespace PSXRacing
                 do
                 {
                     yield return null;
+                    if (frames == 0) { p0 = cam.transform.position; q0 = cam.transform.rotation; }
                     frames++; poses.Add((cam.transform.position, cam.transform.rotation));
                     far = Mathf.Max(far, (cam.transform.position - p0).magnitude); turn = Mathf.Max(turn, Quaternion.Angle(cam.transform.rotation, q0));
                 }
@@ -112,19 +113,20 @@ namespace PSXRacing
                 if (first == null) { first = a; lo = (byte[])a.Clone(); hi = (byte[])a.Clone(); }
                 else
                 {
-                    var L = lo; var H = hi; var P = last; long over = 0; int mx = 0; object gate = new object();
-                    Parallel.For(0, h, () => (0L, 0), (y, st, acc) =>
+                    var L = lo; var H = hi; var P = last; long over = 0, any = 0; int mx = 0; object gate = new object();
+                    Parallel.For(0, h, () => (0L, 0, 0L), (y, st, acc) =>
                     {
                         int e = (y + 1) * w * 3;
-                        for (int i = y * w * 3; i < e; i++) { byte v = a[i]; if (v < L[i]) L[i] = v; if (v > H[i]) H[i] = v; int dd = v > P[i] ? v - P[i] : P[i] - v; if (dd > 8) acc.Item1++; if (dd > acc.Item2) acc.Item2 = dd; }
+                        for (int i = y * w * 3; i < e; i++) { byte v = a[i]; if (v < L[i]) L[i] = v; if (v > H[i]) H[i] = v; int dd = v > P[i] ? v - P[i] : P[i] - v; if (dd > 0) acc.Item3++; if (dd > 8) acc.Item1++; if (dd > acc.Item2) acc.Item2 = dd; }
                         return acc;
-                    }, acc => { lock (gate) { over += acc.Item1; if (acc.Item2 > mx) mx = acc.Item2; } });
+                    }, acc => { lock (gate) { over += acc.Item1; any += acc.Item3; if (acc.Item2 > mx) mx = acc.Item2; } });
                     stepMost = System.Math.Max(stepMost, over); stepMax = Mathf.Max(stepMax, mx);
+                    if (any > 0) steps.Append($" {k}@{(Time.realtimeSinceStartup - t0).ToString("0.00", SCI)}s={any / 3}/{over / 3}/{mx}");
                 }
                 last = a;
             }
             var d = new byte[lo.Length]; for (int i = 0; i < d.Length; i++) d[i] = (byte)(hi[i] - lo[i]);
-            StillSay($"RANGE {name}: {shots} pictures {w}x{h} in {(Time.realtimeSinceStartup - t0).ToString("0.0", SCI)} s, {frames} frames drawn: {StillStats(d, w, h)}; between neighbours at most {stepMost / 3} pixels over 8, {stepMax} levels");
+            StillSay($"RANGE {name}: {shots} pictures {w}x{h} in {(Time.realtimeSinceStartup - t0).ToString("0.0", SCI)} s, {frames} frames drawn: {StillStats(d, w, h)}; between neighbours at most {stepMost / 3} pixels over 8, {stepMax} levels; pictures that differ from the one before (any/over 8/greatest):{(steps.Length > 0 ? steps.ToString() : " none")}");
             StillSay($"   lens: {poses.Count} different poses, up to {(far * 1000f).ToString("0.000", SCI)} mm and {turn.ToString("0.00000", SCI)} deg apart; headlight reaches late {CarLights.OccLate - late0}, thrown {CarLights.OccThrown - thrown0}; settles {PictureClock.Settles - set0} {PictureClock.SettledBy}; clock x{Time.timeScale}, {PictureClock.Describe()}");
             StillPng(name + "_first", first, w, h, true);
             StillPng(name + "_moved", StillAmp(d, 16), w, h, false);

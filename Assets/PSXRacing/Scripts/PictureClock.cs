@@ -3,6 +3,7 @@ using System.Reflection;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
 using UnityEngine.Rendering.Universal;
 
 namespace PSXRacing
@@ -121,6 +122,7 @@ namespace PSXRacing
 
         static void Begin(ScriptableRenderContext ctx, Camera cam)
         {
+            ReplayShaders(cam);
             if (!Stopped || !HoldNoise) { depth = 0; return; }
             if (depth++ > 0) return;
             was = Random.state;
@@ -166,6 +168,53 @@ namespace PSXRacing
             catch (System.Exception e)
             {
                 if (!aoWarned) { aoWarned = true; Debug.LogWarning("[PictureClock] the occlusion's noise is not held: " + e.Message); }
+            }
+        }
+
+        // ------------------------------------------------------------------
+        //  THE SHADERS' CLOCK IN A REPLAY
+        // ------------------------------------------------------------------
+        /// <summary>What moves by itself in a shader (waves, falling rain and snow, the runs on the glass, the towers'
+        /// beacons, the stars) goes by _Time, the game's clock: in a replay it showed the moment it was WATCHED. While
+        /// one plays _Time is the race's own (RaceReplay.SceneTime), so the wave at the car's side is the wave that
+        /// was there, and the same one each time it is played.</summary>
+        public static bool ReplayTime = System.Environment.GetEnvironmentVariable("PSX_REPLAYTIME") != "0";
+        /// <summary>What _Time.y is in the picture: a moment handed to a shader to count from is written in this.</summary>
+        public static float ShaderTime => On && ReplayTime && RaceReplay.Playing ? (float)RaceReplay.SceneTime : Time.time;
+        static TimePass timePass;
+
+        static void ReplayShaders(Camera cam)
+        {
+            if (!On || !ReplayTime || !RaceReplay.Playing || cam == null || cam.cameraType != CameraType.Game) return;
+            var data = cam.GetUniversalAdditionalCameraData();
+            if (data == null || data.renderType != CameraRenderType.Base || data.scriptableRenderer == null) return;
+            if (timePass == null) timePass = new TimePass();
+            data.scriptableRenderer.EnqueuePass(timePass);
+        }
+
+        sealed class TimePass : ScriptableRenderPass
+        {
+            class Data { public float t; }
+            static readonly int T = Shader.PropertyToID("_Time"), S = Shader.PropertyToID("_SinTime"), C = Shader.PropertyToID("_CosTime"), P = Shader.PropertyToID("_TimeParameters");
+            // (after the shadows: the pipeline writes the clock again behind them)
+            public TimePass() { renderPassEvent = RenderPassEvent.AfterRenderingShadows; }
+
+            public override void RecordRenderGraph(RenderGraph graph, ContextContainer frame)
+            {
+                using (var b = graph.AddUnsafePass<Data>("Replay's clock", out var d))
+                {
+                    d.t = ShaderTime;
+                    b.AllowPassCulling(false);
+                    b.AllowGlobalStateModification(true);
+                    b.SetRenderFunc(static (Data x, UnsafeGraphContext c) =>
+                    {
+                        float t = x.t;
+                        c.cmd.SetGlobalVector(T, new Vector4(t / 20f, t, t * 2f, t * 3f));
+                        c.cmd.SetGlobalVector(S, new Vector4(Mathf.Sin(t / 8f), Mathf.Sin(t / 4f), Mathf.Sin(t / 2f), Mathf.Sin(t)));
+                        c.cmd.SetGlobalVector(C, new Vector4(Mathf.Cos(t / 8f), Mathf.Cos(t / 4f), Mathf.Cos(t / 2f), Mathf.Cos(t)));
+                        c.cmd.SetGlobalVector(P, new Vector4(t, Mathf.Sin(t), Mathf.Cos(t), 0f));
+                    });
+                }
             }
         }
 

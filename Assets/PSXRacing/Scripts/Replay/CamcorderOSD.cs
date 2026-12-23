@@ -210,7 +210,7 @@ namespace PSXRacing
             label.color = sub.color = Camcorder.Vcr ? new Color(0.55f, 1f, 0.6f) : Color.white;
             Place(label.rectTransform, x0 + mx, top - fs * 1.3f, pw * 0.7f, fs * 1.3f, new Vector2(0f, 1f));
             Place(sub.rectTransform, x0 + mx, top - fs * 2.55f, pw * 0.7f, fs * 1.1f, new Vector2(0f, 1f));
-            float blink = Mathf.Repeat(Time.unscaledTime, 1f);
+            float blink = Mathf.Repeat(PictureClock.On && !Camcorder.Vcr ? rp.DrawnTime : Time.unscaledTime, 1f);   // (stands with the picture)
             if (Camcorder.Vcr)
             {
                 // The deck's own words.
