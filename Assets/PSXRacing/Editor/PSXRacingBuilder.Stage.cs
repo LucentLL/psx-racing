@@ -7411,6 +7411,14 @@ namespace PSXRacing.EditorTools
                     dist += step.magnitude;
                 }
                 distAt[k] = dist;
+                // (rockbeds) the top edge goes back into the hill, along the ground that lies there: room for ledges and masses that stand
+                // back. Before anything reads it: rock, solid, soil edge, ground top, the forest's own top. Not where the face ends.
+                if (RockBedsOn && PCContent && facedAt[k] && !CutGrassAt(i) && k > 0 && k + 1 < R && facedAt[k - 1] && !closing[k + 1] && !graded[k + 1]
+                    && RockBeds.MoveEdge(ring, RockBeds.SetBack(dist, h, no * 7 + s)) > 0f)
+                {
+                    crest[k] = pts[i] + outw * (half + ring[0].x);
+                    crest[k].y = ring[0].y;
+                }
                 int v = verts.Count;
                 verts.Add(toe[k]); verts.Add(plinthTop[k]); verts.Add(crest[k]);
                 float vSh = (plinthTop[k].y - toe[k].y) / 4.5f;
@@ -7656,7 +7664,7 @@ namespace PSXRacing.EditorTools
                     edgeAt = new float[R];
                     for (int k = 0; k < R; k++) edgeAt[k] = Y(st[k]);
                 }
-                BuildCrestLip(parent, topMat, no, crest, outwAt, facedAt, distAt, R, no * 7 + s, edgeAt);
+                BuildCrestLip(parent, topMat, no, crest, outwAt, facedAt, distAt, R, no * 7 + s, edgeAt, toe, plinthTop);
             }
             var mesh = new Mesh
             {

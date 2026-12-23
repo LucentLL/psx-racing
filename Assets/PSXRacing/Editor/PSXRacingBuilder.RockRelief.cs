@@ -164,6 +164,8 @@ namespace PSXRacing.EditorTools
                 if (!faced[k - 1] || !faced[k]) continue;
                 float toeMid = (toe[k - 1].y + toe[k].y) * 0.5f;
                 var rc = ReliefChordCols(k, toe, plinthTop, crest, faced, distAt, outw, R, seed, colD, out Vector3 facing);
+                // (rockbeds) a piece of the top that falls a little towards the hill still faces up, not down
+                if (rc[0].key != null) facing = (facing + Vector3.up * 0.5f).normalized;
                 int na = rc.Count - 1;
                 var cols = new List<Vector3[]>(na + 1);
                 var cuvs = new List<Vector2[]>(na + 1);
@@ -272,9 +274,10 @@ namespace PSXRacing.EditorTools
             // met at depth 0, so the two meet edge to edge
             float wA = k - 2 >= 0 && faced[k - 2] ? 1f : 0f;
             float wB = k + 1 < R && faced[k + 1] ? 1f : 0f;
+            var ts = RockBedsOn && colD == null ? RockBeds.Columns(distAt[k - 1], distAt[k], na, seed) : null;
             for (int ia = 0; ia <= na; ia++)
             {
-                float t = ia / (float)na;
+                float t = ts != null ? ts[ia] : ia / (float)na;
                 float endW = Mathf.SmoothStep(0f, 1f, Mathf.Lerp(wA, wB, t));
                 inward = Vector3.Lerp(outw[k - 1], outw[k], t); inward.y = 0f; inward.Normalize();
                 facing -= inward;
@@ -381,13 +384,14 @@ namespace PSXRacing.EditorTools
         /// top's collider is unchanged). Plant spots on its top and nose go
         /// through PlantClear like every ledge.</summary>
         static void BuildCrestLip(Transform parent, Material topMat, int no, Vector3[] crest, Vector3[] outw,
-                                  bool[] faced, float[] distAt, int R, int seed, float[] edgeAt = null)
+                                  bool[] faced, float[] distAt, int R, int seed, float[] edgeAt = null,
+                                  Vector3[] toe = null, Vector3[] plinthTop = null)
         {
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var tr = new List<int>();
             // (stage4, PSX_BANKSOLID: edgeAt = each station's tarmac edge height) the lip's quads within LipReachH
             // of the edge, as its collider
             var ctr = edgeAt != null ? new List<int>() : null;
-            CrestLipLists(v, uv, tr, ctr, crest, outw, faced, distAt, R, seed, edgeAt);
+            CrestLipLists(v, uv, tr, ctr, crest, outw, faced, distAt, R, seed, edgeAt, toe, plinthTop);
             if (tr.Count == 0) return;
             var mesh = new Mesh
             {
@@ -419,7 +423,8 @@ namespace PSXRacing.EditorTools
 
         /// <summary>The lip's vertices and triangles (no scene: tools run it without the editor).</summary>
         static void CrestLipLists(List<Vector3> v, List<Vector2> uv, List<int> tr, List<int> ctr, Vector3[] crest, Vector3[] outw,
-                                  bool[] faced, float[] distAt, int R, int seed, float[] edgeAt)
+                                  bool[] faced, float[] distAt, int R, int seed, float[] edgeAt,
+                                  Vector3[] toe = null, Vector3[] plinthTop = null)
         {
             float g = Mathf.Max(theme.groundTile, 0.01f);
             const int P = 5;
@@ -430,10 +435,13 @@ namespace PSXRacing.EditorTools
                 float wB = k + 1 < R && faced[k + 1] ? 1f : 0f;
                 Vector3 step = crest[k] - crest[k - 1]; step.y = 0f;
                 int na = Mathf.Max(1, Mathf.CeilToInt(step.magnitude / ReliefAlong));
+                // (rockbeds) the soil lies on the shoulder of the rock under it: the very columns the face is drawn from
+                List<ReliefCol> rc = RockBedsOn && toe != null ? ReliefChordCols(k, toe, plinthTop, crest, faced, distAt, outw, R, seed, null, out _) : null;
+                if (rc != null) na = rc.Count - 1;
                 int first = v.Count;
                 for (int ia = 0; ia <= na; ia++)
                 {
-                    float t = ia / (float)na;
+                    float t = rc != null ? Mathf.InverseLerp(distAt[k - 1], distAt[k], rc[ia].a) : ia / (float)na;
                     float w = Mathf.SmoothStep(0f, 1f, Mathf.Lerp(wA, wB, t));
                     Vector3 I = Vector3.Lerp(outw[k - 1], outw[k], t); I.y = 0f; I.Normalize();
                     Vector3 C = Vector3.Lerp(crest[k - 1], crest[k], t);
@@ -464,6 +472,20 @@ namespace PSXRacing.EditorTools
                         C + I * 0.7f + Vector3.up * (rise * 0.6f - 0.1f - 0.15f * (1f - w)),
                         C + I * 1.2f - Vector3.up * 0.45f,                                              // tucked into the rock top
                     };
+                    if (rc != null)
+                    {
+                        var p = rc[ia].p; int n = p.Length;
+                        Vector3 F = p[Mathf.Max(0, n - 2)];                                             // the shoulder's front edge, on the rock
+                        float wide = Vector3.Dot(C - F, I);
+                        // how much of the shoulder lies bare: its front hand's breadth, here and there half of it
+                        Vector3 E = Vector3.Lerp(F, C, wide > 0.25f ? 0.10f + 0.45f * Mathf.Clamp01(n2 * 1.6f - 0.6f) : 0f);
+                        float th = 0.06f + 0.12f * n1;
+                        col[0] = E - I * 0.05f - Vector3.up * (0.05f + 0.25f * n2 * w);
+                        col[1] = E + I * 0.09f + Vector3.up * th;                                        // (nowhere steep: its leaves lie, they do not streak)
+                        col[2] = C + I * 0.30f + Vector3.up * (0.08f + rise * 0.40f);
+                        col[3] = C + I * 1.0f + Vector3.up * (rise * 0.40f + 0.02f);
+                        col[4] = C + I * 1.7f - Vector3.up * 0.35f;
+                    }
                     // uv: along the cut, and down the lip's own profile (a plan
                     // projection streaked the hanging front like thatch)
                     float sp = 0f;
@@ -476,6 +498,7 @@ namespace PSXRacing.EditorTools
                     if (w > 0.5f && RHash(ia + k * 37, 3, seed + 73) < 0.32f) { AddLedge(col[2], RHash(ia, k, seed + 79) < 0.35f ? 1 : 2); lipPlants++; }
                     if (w > 0.5f && RHash(ia + k * 37, 5, seed + 83) < 0.18f) { AddLedge(col[1] + I * 0.15f, 2); lipPlants++; }
                 }
+                if (rc != null) for (int ia = 0; ia < na; ia++) LedgeLitter(v, uv, tr, rc[ia], rc[ia + 1], seed, g);
                 for (int ia = 0; ia < na; ia++)
                     for (int q = 0; q + 1 < P; q++)
                     {
@@ -491,6 +514,47 @@ namespace PSXRacing.EditorTools
                             if (lo < edge + LipReachH) for (int q2 = t0; q2 < tr.Count; q2++) ctr.Add(tr[q2]);
                         }
                     }
+            }
+        }
+
+        /// <summary>(rockbeds) SOIL AND LEAVES ON THE LEDGES between two columns, in the soil edge's own mesh: a thin wedge in
+        /// the ledge's inner corner, here and there along the bed, and only where leaves would lie: not on a steep slab, not over a joint. Drawn only (behind the rock's edge, over a
+        /// car's bumper).</summary>
+        static void LedgeLitter(List<Vector3> v, List<Vector2> uv, List<int> tr, ReliefCol L, ReliefCol R, int seed, float g)
+        {
+            bool Wedge(ReliefCol c, float key, out Vector3 lo, out Vector3 hi)
+            {
+                lo = hi = default;
+                for (int i = 1; i + 1 < c.p.Length; i++)
+                {
+                    if (c.key[i] != key) continue;
+                    if (i + 2 >= c.p.Length || c.key[i + 1] != key + 1f) return false;
+                    Vector3 A = c.p[i], B = c.p[i + 1];
+                    float wide = Vector3.Dot(B - A, c.inward);
+                    float have = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.30f, 0.55f, RNoise(c.a / 2.6f, key * 1.7f, seed + 107))) * Mathf.InverseLerp(0.12f, 0.32f, wide)
+                                 * Mathf.InverseLerp(0.95f, 0.70f, (B.y - A.y) / Mathf.Max(wide, 0.01f));
+                    float up = c.p[i + 2].y - B.y;                                                  // (never over the next ledge's edge)
+                    float far = Mathf.Lerp(1f, 0.35f + 0.5f * RNoise(c.a / 0.75f, key, seed + 109), have);
+                    lo = Vector3.Lerp(A, B, far) + Vector3.up * 0.02f - c.inward * 0.02f * have;
+                    hi = B + Vector3.up * (Mathf.Min(0.04f + 0.10f * wide, 0.8f * Mathf.Max(0f, up)) * have) + c.inward * 0.02f;
+                    return have > 0.01f;
+                }
+                return false;
+            }
+            foreach (float key in L.key)
+            {
+                if (key < -1e8f || key > 1e7f || Mathf.Abs(key % 2f) != 1f) continue;
+                bool l = Wedge(L, key, out Vector3 l0, out Vector3 l1), r = Wedge(R, key, out Vector3 r0, out Vector3 r1);
+                if (!l && !r) continue;
+                if (l0 == default || r0 == default) continue;                                       // (the bed ends between the two)
+                if (Mathf.Abs(l1.y - r1.y) > 0.45f * Mathf.Abs(L.a - R.a) + 0.03f || Mathf.Abs(Vector3.Dot(l1 - r1, L.inward)) > 0.30f) continue;
+                int n = v.Count;
+                v.Add(l0); v.Add(l1); v.Add(r0); v.Add(r1);
+                uv.Add(new Vector2(L.a / g, 0f)); uv.Add(new Vector2(L.a / g, Vector3.Distance(l0, l1) / g));
+                uv.Add(new Vector2(R.a / g, 0f)); uv.Add(new Vector2(R.a / g, Vector3.Distance(r0, r1) / g));
+                int t0 = tr.Count;
+                QuadFacingSkipFlat(v, tr, n, n + 1, n + 3, n + 2, Vector3.up - L.inward * 0.5f);
+                lipTris += (tr.Count - t0) / 3;
             }
         }
 
