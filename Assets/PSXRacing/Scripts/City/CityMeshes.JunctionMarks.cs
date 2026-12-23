@@ -70,6 +70,7 @@ namespace PSXRacing.City
         /// it ends on a walk - it is not laid, by the tier-1 rule either (census: 76 such ends, 74 on country sections).</summary>
         static bool DotArmLostWalk(CityMap map, CityMap.Edge e, float sNear, float sFar)
         {
+            if (sNear >= 0f && CityMeshes.SurveyCountryAt(map, e, sNear)) return true;   // (ROADSALL) no surveyed walk within 60 m along the street: the photographed ones have no crosswalk either (n2717)
             if (!CityMeshes.DotMarksOn || !CityMeshes.SurveyWalksOn || !CityMeshes.WalkEdge(map, e) || sNear < 0f) return false;
             for (int side = -1; side <= 1; side += 2)
                 if (CityMeshes.TodayWalkW(map, e, side) >= 1f &&

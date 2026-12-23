@@ -171,8 +171,8 @@ namespace PSXRacing.City
             }
             if (!Curbs3On) return CurbNone;
             bool built = Cs3Built(map, e, out sure);
-            if (!built) return SurveyKerbWalked(map, e) ? CurbVertical | CurbResidBit : (byte)CurbNone;   // (ROADSALL) CityMeshes.SurveyWalks.cs
-            return e.cls == 0 ? CurbRollOnly | CurbResidBit : CurbVertical;
+            if (!built) return SurveyKerbWalked(map, e) ? CurbVertical | CurbResidBit : e.cls == 0 && SurveyRollWalked(map, e) ? CurbRollWalk | CurbResidBit : (byte)CurbNone;   // (ROADSALL) CityMeshes.SurveyWalks.cs
+            return e.cls == 0 ? (SurveyRollWalked(map, e) ? CurbRollWalk : CurbRollOnly) | CurbResidBit : CurbVertical;   // (ROADSALL) CityMeshes.SurveyWalks.cs
         }
 
         /// <summary>Built-up: the share of the street's reads (every BuiltStepM) with a building within

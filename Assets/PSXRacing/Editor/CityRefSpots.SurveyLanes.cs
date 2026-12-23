@@ -22,6 +22,7 @@ namespace PSXRacing.EditorTools
     {
         public static void RunSurveyLaneShots()
         {
+            if (FcEnv("PSX_FC_WHY") == "1") { CityMeshes.groupWhy = new List<(int edge, bool fwd, float s, string why, float a, float b)>(); CityMeshes.ZoneRejectAll = new List<(int edge, int node, string why)>(); }   // (before the city is read: its marks are laid then)
             int code = 0; var inv = CultureInfo.InvariantCulture; var log = new StringBuilder();
             string dir = Environment.GetEnvironmentVariable("PSX_LN_DIR") ?? "ln", tag = Environment.GetEnvironmentVariable("PSX_LN_TAG") ?? "run";
             string places = Environment.GetEnvironmentVariable("PSX_LN_PLACES"), walks = Environment.GetEnvironmentVariable("PSX_LN_WALKS");

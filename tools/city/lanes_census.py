@@ -144,7 +144,7 @@ def plan_sim(path, edges, W):
     p = 12; out = []
     for ei in range(ne):
         e = edges[ei]
-        fr, to, fl = struct.unpack_from("<BBB", b, p); p += 8 if fl & 8 else 3          # (v3: the line set of a photographed edge)
+        fr, to, fl = struct.unpack_from("<BBB", b, p); p += (8 if fl & 8 else 3) + (2 if fl & 32 else 0)        # (v3: the line set of a photographed edge)
         s0w, stw, smp = W[ei]
         if not fl & 1:
             out.append([(e["minus"], e["plus"])] * len(smp)); continue

@@ -195,6 +195,18 @@ namespace PSXRacing.EditorTools
                     if (s >= e.length) break;
                 }
             }
+            // (LANES-5) PSX_FC_AT = file (id, edge, metres from its node a, radius): places anywhere along a road, judged like a tile border
+            // (the raster under an aerial photograph that shows a stretch of road and no junction)
+            if (FcEnv("PSX_FC_AT") != null)
+                foreach (var ln in File.ReadAllLines(FcEnv("PSX_FC_AT")))
+                {
+                    var q = ln.Split('\t'); if (q.Length < 4 || !int.TryParse(q[1], out int ei) || ei < 0 || ei >= map.edges.Length) continue;
+                    var e = map.edges[ei]; float sm = Mathf.Clamp(float.Parse(q[2], CultureInfo.InvariantCulture), 1f, e.length - 1f);
+                    var pl = new FcPlace { id = q[0], kind = "tile border", edge = ei, p = e.PointAt(sm), s = sm, y = e.YAt(sm), r = float.Parse(q[3], CultureInfo.InvariantCulture) };
+                    var tg = e.TangentAt(sm); float half = Mathf.Max(e.HalfMax, e.width * 0.5f);
+                    pl.arms.Add(new FcArm { edge = ei, fromA = true, through = true, dir = tg, half = half }); pl.arms.Add(new FcArm { edge = ei, fromA = false, through = true, dir = -tg, half = half });
+                    list.Add(pl);
+                }
             // (LANES-4) PSX_FC_RADII = "a.tsv|b.tsv" (earlier runs' rows): each place is judged in the LARGEST circle any of them used.
             // The circle comes from the arms' width, so a switch that widens roads was judged over more ground than its OFF.
             if (FcEnv("PSX_FC_RADII") != null)
@@ -933,6 +945,23 @@ namespace PSXRacing.EditorTools
                     return t;
                 }
                 var tsv = new StringBuilder(FcHeader); int done = 0, rowNow = int.MinValue;
+                if (FcEnv("PSX_FC_AT") != null && FcEnv("PSX_FC_LINES") != null)
+                {
+                    // (LANES-6) the line model of a road read out every 5 m: the lines' places, the shift, the pavement's edges
+                    var at = new List<LineModel.LineAt>(16);
+                    foreach (var pl in places)
+                    {
+                        if (pl.kind != "tile border" || pl.edge < 0) continue; var e = map.edges[pl.edge]; var lay = LineModel.LayoutOf(e);
+                        log.AppendLine($"LINES {pl.id} e{e.index} '{e.name}' profile {e.profile} off {e.lmOff:0.00} set {e.lsNF}|{e.lsNB} centre {e.lsCentre} turn {e.lsTurnOnly:x} flags {e.lsFlags}");
+                        if (e.lmEase != null) foreach (var z in e.lmEase) log.AppendLine($"    ease side {z.side} fromA {z.fromA} shift {z.shift} relay {z.relay} aux {z.aux} widen {z.widen} centreOnly {z.centreOnly} dw {z.dw:0.00} len {z.len:0.0} d0 {z.d0:0.0} two {z.twoRole} tag {z.tag}");
+                        for (float s = Mathf.Max(0f, pl.s - pl.r); s <= Mathf.Min(e.length, pl.s + pl.r); s += 5f)
+                        {
+                            LineModel.LinesAt(e, s, at); LineModel.Extents(e, s, out float mM, out float mP);
+                            log.AppendLine($"    s {s:0} edges {-mM:0.00} {mP:0.00} shift {LineModel.ShiftAt(e, s):0.00} plan {LineModel.PlanShift(e, s):0.00} | " + string.Join(" ", at.Select(q => $"{q.lat:0.00}:{lay.kind[q.k]}")));
+                        }
+                        var mk = CityMeshes.MarksOf(e.index); if (mk != null) foreach (var m in mk) log.AppendLine($"    mark {m.style} k {m.k} {m.s0:0.0}-{m.s1:0.0} {m.what}");
+                    }
+                }
                 foreach (var pl in places)
                 {
                     int tz = Mathf.FloorToInt(pl.p.y / T);
@@ -944,7 +973,7 @@ namespace PSXRacing.EditorTools
                     }
                     FcRes r;
                     try { sw.Restart(); r = FcAnalyze(map, pl, TileAt); }
-                    catch (Exception ex) { log.AppendLine($"  {pl.id}: FAILED {ex.GetType().Name} {ex.Message}"); r = new FcRes(); }
+                    catch (Exception ex) { log.AppendLine($"  {pl.id}: FAILED {ex.GetType().Name} {ex.Message}" + string.Join(" |", (ex.StackTrace ?? "").Split('\n').Take(6))); r = new FcRes(); }
                     judgeMs += sw.Elapsed.TotalMilliseconds;
                     tsv.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5:0.0}\t{6:0.00}\t{7:0.00}\t{8:0.000}\t{9:0.00}\t{10:0.00}\t{11}\t{12}\t{13}\t{14}\t{15}\t{16}\t{17:0.00}\t{18:0.00}\t{19:0.000}\t{20:0.00}\t{24:0.00}\t{21}\t{22}\t{23}\t{25}\t{26:0.0}\t{27:0.0}\t{28:0.0}\t{29}\t{30}\n",
                         pl.id, pl.kind, pl.node, pl.p.x, pl.p.y, pl.r, r.Score, r.gapM, r.overM2, r.stepM, r.c1M, r.c2, r.c3, r.d, r.e1, r.e2, r.e3, r.f1M, r.f2M, r.raisedM2, r.seamM, r.tris, r.comps, r.at.ToString().Trim(), r.bleedM, r.islN, r.islM2, r.medM2, r.walkM2, r.arrows, r.islAt.ToString().Trim()));

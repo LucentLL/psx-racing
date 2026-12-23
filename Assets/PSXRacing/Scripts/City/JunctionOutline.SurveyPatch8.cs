@@ -195,11 +195,11 @@ namespace PSXRacing.City
             var ctl = t.control ?? t; HashSet<int> main = cset;
             if (ext != null) main = ext.core;
             // each half's inner edge from its row in, and beside it the lane's own edge line there
-            List<Vector2> Side(JunctionOutline.Arm z, int k0, bool left, List<Vector2> L, out int at)
+            List<Vector2> Side(JunctionOutline.Arm z, int k0, bool left, List<Vector2> L, List<Vector2> D, out int at)
             {
                 Vector2 Line(CityMap.Edge q, float s, bool plus) { float lat = plus ? -99f : 99f; LineModel.LinesAt(q, s, spOwn); foreach (var l in spOwn) lat = plus ? Mathf.Max(lat, l.lat) : Mathf.Min(lat, l.lat); if (Mathf.Abs(lat) > 90f) { LineModel.Extents(q, s, out float m0, out float p0); lat = plus ? p0 : -m0; } var tq = q.TangentAt(s); return q.PointAt(s) - origin + new Vector2(-tq.y, tq.x) * lat; }
                 var P = new List<Vector2>(); var e = map.edges[z.id]; int n = z.fromA ? e.a : e.b; float St = JunctionOutline.Step, stop = main.Contains(n) ? SpNoseAt(map, ctl, e, n) : 0f;
-                for (int k = k0 - 1; k >= 0 && k * St >= stop; k--) { P.Add(left ? z.L[k] : z.R[k]); L.Add(Line(e, z.fromA ? k * St : e.length - k * St, left == z.fromA)); }
+                for (int k = k0 - 1; k >= 0 && k * St >= stop; k--) { P.Add(left ? z.L[k] : z.R[k]); D.Add(z.fromA ? e.TangentAt(k * St) : -e.TangentAt(e.length - k * St)); L.Add(Line(e, z.fromA ? k * St : e.length - k * St, left == z.fromA)); }
                 for (int guard = 0; guard < 12 && !main.Contains(n); guard++)
                 {
                     int f = -1; float bd = 0.7f; var back = -OutDir(e, n);
@@ -209,12 +209,12 @@ namespace PSXRacing.City
                     for (float q = e.length; q >= end; q -= St)
                     {
                         float s = toA ? q : e.length - q; var tg = e.TangentAt(s); if (!toA) tg = -tg; var lf = new Vector2(-tg.y, tg.x); LineModel.Extents(e, s, out float eM, out float eP);
-                        var c = e.PointAt(s) - origin; P.Add(left ? c + lf * (toA ? eP : eM) : c - lf * (toA ? eM : eP)); L.Add(Line(e, s, left == toA));
+                        var c = e.PointAt(s) - origin; P.Add(left ? c + lf * (toA ? eP : eM) : c - lf * (toA ? eM : eP)); L.Add(Line(e, s, left == toA)); D.Add(tg);
                     }
                 }
                 at = main.Contains(n) ? n : -1; return P;
             }
-            var LA = new List<Vector2>(); var LB = new List<Vector2>(); var A = Side(a, kA, true, LA, out int na); var B = Side(b, kB, false, LB, out int nb); if (A.Count < 4 || B.Count < 4) return false;
+            var LA = new List<Vector2>(); var LB = new List<Vector2>(); var DA = new List<Vector2>(); var A = Side(a, kA, true, LA, DA, out int na); var B = Side(b, kB, false, LB, new List<Vector2>(), out int nb); if (A.Count < 4 || B.Count < 4) return false;
             int uE = 0, vE = 0, v0 = 0;
             for (int u = 0; u < A.Count; u++)
             {
@@ -228,7 +228,7 @@ namespace PSXRacing.City
             var XA = new List<Vector2>(); var XB = new List<Vector2>();
             if (na >= 0 && na == nb && uE > 0)
             {
-                Vector2 Out(int u) { int u0 = Mathf.Max(0, u - 3), u1 = Mathf.Min(A.Count - 1, u + 3); return (A[u0] - A[u1]).normalized; }
+                Vector2 Out(int u) { var o = Vector2.zero; for (int q = Mathf.Max(0, u - 3); q <= Mathf.Min(A.Count - 1, u + 3); q++) o += DA[q]; return o.normalized; }   // (the road's own way: its inner edge may step 2 m where its lanes change)
                 int Near(int u, int from) { int r = from; float bd = float.MaxValue; for (int v = from; v < Mathf.Min(B.Count, from + 24); v++) { float d = (B[v] - A[u]).sqrMagnitude; if (d < bd) { bd = d; r = v; } } return r; }
                 int uS = -1, vS = -1, vv = 0; float W = 0f;
                 for (int u = 0; u <= uE; u++) { vv = Near(u, vv); var o = Out(u); float w = Vector2.Dot(B[vv] - A[u], new Vector2(-o.y, o.x)); if (w >= 1.3f) { uS = u; vS = vv; W = Mathf.Min(w, 2.2f); } }
@@ -254,10 +254,13 @@ namespace PSXRacing.City
                             XA[q] += nr * da; XB[q] += nr * db;
                         }
                     }
+                    // (the strip goes on inward from the last pair, never a step back beside it)
+                    { int cut = 0; while (cut < XA.Count && (Vector2.Dot(A[uS] - XA[cut], o0) < 0.15f || Vector2.Dot(B[vS] - XB[cut], o0) < 0.15f)) cut++; XA.RemoveRange(0, cut); XB.RemoveRange(0, cut); }
                     if (XA.Count >= 4) { uE = uS; vE = vS; SpSlotsOn++; } else { XA.Clear(); XB.Clear(); }
                 }
             }
             if ((uE < 4 || vE < 2) && XA.Count < 4) return false;
+            if (SpLogOn && SpDiagNodes.Contains(na)) { var sb = new System.Text.StringBuilder($"[SurveyPatch] slot n{na}/{nb} e{a.id} e{b.id} uE {uE} vE {vE} XA {XA.Count}\n"); for (int u = 0; u < A.Count; u++) sb.Append($"A{u} {A[u] + origin:0.00} L {LA[u] + origin:0.00}\n"); for (int v = 0; v < B.Count; v++) sb.Append($"B{v} {B[v] + origin:0.00} L {LB[v] + origin:0.00}\n"); for (int q = 0; q < XA.Count; q++) sb.Append($"X{q} {XA[q] + origin:0.00} {XB[q] + origin:0.00}\n"); Debug.Log(sb.ToString()); }
             var last = ring[ring.Count - 1]; void Put(Vector2 p) { if ((p - last).sqrMagnitude < 0.0004f) return; ring.Add(p); last = p; }
             for (int u = 0; u <= uE; u++) Put(A[u]); foreach (var p in XA) Put(p); for (int k = XB.Count - 1; k >= 0; k--) Put(XB[k]); for (int v = vE; v >= 0; v--) Put(B[v]);
             return true;
@@ -747,6 +750,63 @@ namespace PSXRacing.City
                     st.x0 = Mathf.Min(q0.x, q1.x) - 0.5f; st.x1 = Mathf.Max(q0.x, q1.x) + 0.5f; st.z0 = Mathf.Min(q0.y, q1.y) - 0.5f; st.z1 = Mathf.Max(q0.y, q1.y) + 0.5f;
                     throughStrips.Add(st); SpBars++;
                 }
+            }
+        }
+
+        // ------------------------------------------------------------------ where two ages of asphalt meet
+        /// <summary>THE SEAM LIES BEHIND THE CROSSWALK: where a road of one age meets a junction of the other, the junction's asphalt runs
+        /// out on the road as far as its crosswalk (0.5 m past it) and ends there in one straight cut across the road. The ribbon began at
+        /// the mouth in its own asphalt, so a dark rectangle of the side road lay in the crossing in front of the crosswalk (n7842). An arm
+        /// with no crosswalk keeps its seam at the mouth. PSX_CITY_SP_SEAM=0: as before.</summary>
+        public static readonly bool SpSeamOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_SEAM") != "0";
+        const float SpSeamBackM = 0.5f, SpSeamMaxM = 45f;
+        public static int SpSeams;
+        static Trims spSeamFor; static readonly Dictionary<long, float> spSeamFar = new Dictionary<long, float>();
+        struct SpSeam { public float a, b; public Surface sa, sb; }   // (arcs from e.a: up to a, and from b on; a < 0, b > length: none)
+        static readonly Dictionary<int, SpSeam> spSeamOf = new Dictionary<int, SpSeam>();
+        static bool SpSeamAt(CityMap map, Trims t, CityMap.Edge e, out SpSeam q)
+        {
+            q = default; if (!SpSeamOn || !SpGen8On || !SurveyPatchOn || !SurveyLanesOn || t == null || e.link) return false;
+            if (!ReferenceEquals(spSeamFor, t))
+            {
+                spSeamFor = t; spSeamFar.Clear(); spSeamOf.Clear(); SpSeams = 0;
+                foreach (var cw in CitySignals.Crosswalks(map, t))
+                {
+                    var ce = map.edges[cw.edge]; bool atA = ce.a == cw.node; float d = atA ? Mathf.Max(cw.sNear, cw.sFar) : ce.length - Mathf.Min(cw.sNear, cw.sFar);
+                    long key = ((long)cw.edge << 1) | (atA ? 0L : 1L); d += CitySignals.CpLeanOf(map, cw) + SpSeamBackM; if (!spSeamFar.TryGetValue(key, out float o) || d > o) spSeamFar[key] = d;
+                }
+            }
+            if (!spSeamOf.TryGetValue(e.index, out q))
+            {
+                q = new SpSeam { a = -1f, b = float.MaxValue }; var own = SurfaceOf(e, false);
+                for (int end = 0; end < 2; end++)
+                {
+                    int n = end == 0 ? e.a : e.b; float trim = end == 0 ? t.atA[e.index] : t.atB[e.index];
+                    if (!spSeamFar.TryGetValue(((long)e.index << 1) | (end == 0 ? 0L : 1L), out float d) || d < trim + 0.8f || d > SpSeamMaxM) continue;
+                    // (a short piece: the crosswalk may lie at its far end or on the next one's line - then all of it goes with the junction)
+                    float far = e.length - (end == 0 ? t.atB[e.index] : t.atA[e.index]); int o = end == 0 ? e.b : e.a; if (map.nodeEdges[o].Count >= 3 ? d > e.length * 0.6f : d > far + 6f) continue;
+                    if (d > far - 1f) d = e.length + 1f;
+                    { float dd = Mathf.Min(d, e.length); if (e.ElevatedAt(end == 0 ? dd : e.length - dd) || e.ElevatedAt(end == 0 ? trim : e.length - trim)) continue; }
+                    var fs = FanSurface(map, t, n); if (fs == own || (fs != Surface.AsphaltNew && fs != Surface.AsphaltOld)) continue;
+                    if (end == 0) { q.a = d; q.sa = fs; } else { q.b = e.length - d; q.sb = fs; } SpSeams++;
+                }
+                spSeamOf[e.index] = q;
+            }
+            return q.a >= 0f || q.b < 1e9f;
+        }
+        /// <summary>The asphalt a road wears at s: the junction's as far as its crosswalk, then its own.</summary>
+        static Surface SpSurfaceAt(CityMap map, Trims t, CityMap.Edge e, float s) =>
+            !SpSeamAt(map, t, e, out var q) ? SurfaceOf(e, false) : s < q.a ? q.sa : s > q.b ? q.sb : SurfaceOf(e, false);
+        /// <summary>A section exactly at each seam, so both halves of a divided road are cut on one line.</summary>
+        static void SpSeamStations(CityMap map, Trims t, CityMap.Edge e, float sMin, float sMax, List<float> S)
+        {
+            if (!SpSeamAt(map, t, e, out var q)) return;
+            for (int end = 0; end < 2; end++)
+            {
+                float s = end == 0 ? q.a : q.b; if (s < sMin + 0.3f || s > sMax - 0.3f) continue;
+                int k = 0; while (k < S.Count && S[k] < s) k++;
+                if ((k < S.Count && S[k] - s < 0.02f) || (k > 0 && s - S[k - 1] < 0.02f)) continue;
+                S.Insert(k, s);
             }
         }
     }
