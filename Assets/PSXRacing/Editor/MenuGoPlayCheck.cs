@@ -323,6 +323,12 @@ namespace PSXRacing.EditorTools
             DontDestroyOnLoad(gameObject);
             yield return Frames(30);
             var rookie = Events.ById("rookie");
+            // PSX_MENUGO_FROM=counter: only F on (the mechanic's counter, the toolbox, GET UNDER IT), no road is loaded
+            if (System.Environment.GetEnvironmentVariable("PSX_MENUGO_FROM") == "counter")
+            {
+                yield return Home("main");
+                goto Counter;
+            }
 
             MenuGoPlayCheck.Section("A. SAT 2 MORNING: the ROOKIE CUP is on");
             yield return Home("main");
@@ -463,6 +469,7 @@ namespace PSXRacing.EditorTools
                 yield return Frames();
                 Check((string)Get("tab") == "bills" && (string)Get("billsView") == "", "BACK is the cards", Get("tab") + "/" + Get("billsView"));
             }
+            Counter:
             MenuGoPlayCheck.Section("F. the mechanic's counter in town: a known fault and the parts are ordered there");
             var mech = Places.ById("mechanic");
             var mine = S.ActiveCar;
@@ -536,6 +543,15 @@ namespace PSXRacing.EditorTools
                 Call("Rebuild");
                 yield return Frames();
                 {
+                    var drive = Find("Btn_TOOLS_DRIVE");
+                    Check(drive != null && !drive.interactable && drive.GetComponentsInChildren<Text>().Any(t => t.text.Contains("DELMAR")), "with the car in the shop DRIVE THERE is grey and says why");
+                }
+                // the car is back
+                S.pendingParts.RemoveAll(p => p.carId == mine.id);
+                mine.standAt = "";
+                Call("Rebuild");
+                yield return Frames();
+                {
                     int cash = S.money;
                     var card = Find("Btn_TOOL_" + Toolbox.Lamp);
                     if (card != null && card.interactable) card.onClick.Invoke();
@@ -563,6 +579,10 @@ namespace PSXRacing.EditorTools
                 yield return Frames();
                 int asked = v.offerPrice;
                 if (Press("Btn_VIEW_UNDER", "GET UNDER IT")) yield return Frames();
+                v.standsAsked = true; v.standsRefused = false;   // (this seller lets it off its wheels)
+                Call("Rebuild");
+                yield return Frames();
+                if (Press("Btn_PUT IT ON", "and up on stands")) yield return Frames();
                 var sub = Workbench.SubOf("oil_leak", out var comp);
                 var dice = Workbench.D100;
                 Workbench.D100 = () => 1;
