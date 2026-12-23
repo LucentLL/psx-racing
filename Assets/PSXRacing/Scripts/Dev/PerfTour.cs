@@ -666,6 +666,13 @@ namespace PSXRacing
                     yield return null;
                 }
             }
+            // (srpbatch 12-23) the same drive once a variant, every tile loaded under it: PerfTour.Walk.cs
+            if (probeArg == "walk")
+            {
+                yield return Walk(id, path, i0);
+                Destroy(pgo);
+                yield break;
+            }
             if (probeArg == "park")
             {
                 // (the probe, standing here: PerfTour.Probe.cs)
