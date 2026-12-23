@@ -12,13 +12,13 @@ namespace PSXRacing.EditorTools
     /// Here a cut is a row of ROCK MASSES 2-7 m long with upright joints between them. One stands forward to nearly its full height,
     /// the next stands back over a ledge at bumper to roof height; each is stepped at its own beds. All of the room between the foot
     /// and the top edge goes to those ledges, the rock between them stands nearly upright, and the top edge itself is set back
-    /// into the hill by up to a metre (SetBack, MoveEdge), so there is room for ledges and set-backs of 0.6-1 m on a low cut too.
+    /// into the hill by up to 1.7 m (SetBack, MoveEdge), so there is room for ledges and set-backs of 0.6-1 m on a low cut too.
     /// Every row stands behind the one under it: nothing faces down. Pure numbers, no scene: tools can run it without the editor.
     /// </summary>
     internal static class RockBeds
     {
         /// <summary>Mean length of a mass; mean thickness of a bed; the top edge is set back by at most this much.</summary>
-        internal static float Cell = 5.2f, Thick = 1.05f, BackMost = 1.2f;
+        internal static float Cell = 5.2f, Thick = 1.05f, BackMost = 1.7f;
         /// <summary>A bed's own lean over a metre of height (from, and this much more at most), how far a mass turns per metre along the
         /// cut, and how far a block of a bed turns besides: little. A steep face turned away from a low sun is a hard black patch
         /// in the default light; one that leans back catches the sky. So the relief leans and steps, it does not turn.</summary>
@@ -37,7 +37,9 @@ namespace PSXRacing.EditorTools
         /// <summary>The toe is this far under the road edge; a cut's own slope over its plinth (level per metre of height).</summary>
         const float ToeUnder = 0.5f, Batter = 0.5f;
         /// <summary>At a car's height: this much in front of the smooth face at most, and behind it. The first ledge lies over LedgeFrom.</summary>
-        const float ContactOut = 0.03f, ContactIn = 0.35f, LedgeFrom = 0.55f;
+        const float ContactOut = 0f, ContactIn = 0.40f, LedgeFrom = 0.55f;
+        /// <summary>How far the foot of a mass stands behind the smooth face at least, on average.</summary>
+        internal static float FootIn = 0.14f;
         internal const float ToeKey = -1e9f, ShoulderKey = 1e8f, CrestKey = 1e9f;
 
         internal static float Hash(int a, int b, int c)
@@ -144,7 +146,8 @@ namespace PSXRacing.EditorTools
             float b = Hash(m, 21, seed + 17);
             b = (((m & 1) == 1) ^ (Hash(m, 22, seed + 7) < Flip)) ? 0.5f + 0.5f * b : 0.38f * b;
             float turn = (Hash(m, 23, seed + 9) - 0.5f) * 2f * Turn * (f - 0.5f) * len;
-            float x0 = Mathf.Clamp(0.20f * b + (Hash(m, 27, seed + 13) - 0.5f) * 0.14f + turn * 0.4f, -ContactOut, ContactIn);
+            // (the foot as far from the road as the relief it replaces, metre for metre: a car must not meet the rock earlier)
+            float x0 = Mathf.Clamp(FootIn + 0.20f * b + (Hash(m, 27, seed + 13) - 0.5f) * 0.14f + turn * 0.4f, -ContactOut, ContactIn);
             float yL = ToeUnder + LedgeFrom;
 
             // THE BEDS: their lines dip one way, 9-21 degrees, the length of the cut; each mass has slipped a little against the next

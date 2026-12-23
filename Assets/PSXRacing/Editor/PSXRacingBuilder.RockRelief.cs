@@ -479,9 +479,10 @@ namespace PSXRacing.EditorTools
                         float wide = Vector3.Dot(C - F, I);
                         // how much of the shoulder lies bare: its front hand's breadth, here and there half of it
                         Vector3 E = Vector3.Lerp(F, C, wide > 0.25f ? 0.10f + 0.45f * Mathf.Clamp01(n2 * 1.6f - 0.6f) : 0f);
-                        float th = 0.06f + 0.12f * n1;
-                        col[0] = E - I * 0.05f - Vector3.up * (0.05f + 0.25f * n2 * w);
-                        col[1] = E + I * 0.09f + Vector3.up * th;                                        // (nowhere steep: its leaves lie, they do not streak)
+                        float th = 0.08f + 0.12f * n1;
+                        // (its front passes OVER the rock's corner: hung lower, the corner came through it as a grey strip with leaves under it)
+                        col[0] = E - I * 0.06f - Vector3.up * 0.05f;
+                        col[1] = E + I * 0.07f + Vector3.up * th;                                        // (nowhere steep: its leaves lie, they do not streak)
                         col[2] = C + I * 0.30f + Vector3.up * (0.08f + rise * 0.40f);
                         col[3] = C + I * 1.0f + Vector3.up * (rise * 0.40f + 0.02f);
                         col[4] = C + I * 1.7f - Vector3.up * 0.35f;
@@ -530,6 +531,7 @@ namespace PSXRacing.EditorTools
                     if (c.key[i] != key) continue;
                     if (i + 2 >= c.p.Length || c.key[i + 1] != key + 1f) return false;
                     Vector3 A = c.p[i], B = c.p[i + 1];
+                    if (c.p[c.p.Length - 1].y - B.y < 0.75f) return false;                           // (close under the soil the rock between read as a loose flake)
                     float wide = Vector3.Dot(B - A, c.inward);
                     float have = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.30f, 0.55f, RNoise(c.a / 2.6f, key * 1.7f, seed + 107))) * Mathf.InverseLerp(0.12f, 0.32f, wide)
                                  * Mathf.InverseLerp(0.95f, 0.70f, (B.y - A.y) / Mathf.Max(wide, 0.01f));
