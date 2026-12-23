@@ -799,6 +799,14 @@ namespace PSXRacing
             // drawn twice is the same picture - the snaps (lossless, full size) then differ only by the switch
             bool freeze = (Request() ?? "").Contains("freeze=1");
             float wasScale = Time.timeScale; bool wasPaused = VolumetricClouds.Paused;
+            // &clock=90: stopped at exactly that second of the game's time, so that two RUNS (two versions of the game) can be
+            // laid over each other: wind, water and waves then stand alike. The clouds, the rain and the car's paint do not.
+            if (freeze && float.TryParse(ShotLink.Query(Request() ?? "", "clock") ?? "", NumberStyles.Float, CultureInfo.InvariantCulture, out float at))
+            {
+                while (at - Time.time > 0.0005f) { float left = at - Time.time; Time.captureDeltaTime = left > 0.2f ? 0.1f : left; yield return null; }
+                Time.captureDeltaTime = 0f;
+                Say($"PROBE {id}: the clock stopped at {Time.time:0.00000} s (asked for {at})");
+            }
             if (freeze) { Time.timeScale = 0f; VolumetricClouds.Paused = true; for (int i = 0; i < 12; i++) yield return null; }
             var pcity = City.CityWorld.Active;
             if (freeze && pcity != null && car != null)
