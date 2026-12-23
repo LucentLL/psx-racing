@@ -606,7 +606,11 @@ def main(today=frozenset(), sourced=None):
         ins, outs = [w for s, w in q if a <= s <= b], [w for s, w in q if not a <= s <= b]
         if not ins or len(outs) < 0.5 * (len(smp) - len(ins)): return False
         m = med(ins); return sum(abs(w - m) <= 1.0 for w in outs) >= 0.8 * len(outs)
-    photo = lane_photos.sections(edges, stats, same_width=same_width); lset = turn_bays.read_lset(city); split, src, stay = {}, {}, set(); ext_m = 0.0
+    lset = turn_bays.read_lset(city)
+    def today(i): p = LC.PROFILES[edges[i]["prof"]]; f, b_ = turn_bays.split_of(edges[i]["prof"], LC.PROFILES)[:2] if lset is None or p[1] else lset[i][:2]; return f, b_, p[2]
+    def widths(i): s0, st, smp = W[i]; return [(s0 + k * st, c[1] + c[2]) for k, c in enumerate(smp) if c[0] and c[1] is not None and c[2] is not None]
+    parts = os.environ.get("LP_PARTS", "1") == "1"
+    photo = lane_photos.sections(edges, stats, same_width=same_width, today=today if parts else None, widths=widths); split, src, stay = {}, {}, set(); ext_m = 0.0
     def width_at(ci, ei):
         w_ = [d["L"] + d["R"] for d in CH[ci][0] if d["ei"] == ei and d["L"] is not None and d["R"] is not None]
         return med(w_) or 0.0

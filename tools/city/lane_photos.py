@@ -72,7 +72,69 @@ def section(r, e, stats):
     return dict(prof=TW[n], nF=F, nB=B, centre=c or 1, tF=tF, tB=tB)
 
 
-def strip_sections(path, edges, stats, same_width=None):
+PARTS = {}                                                             # (filled by strip_sections, read by openings) edge -> (far end, metres from it where the lanes are complete)
+
+
+def part_section(i, e, got, today, widths, stats):
+    """(LANES-8) The photograph shows more lanes than the map only at one end of a long piece of road (a pocket at the lights, two lanes that
+    leave them): the piece takes that count, and its lanes open that far from its other end. How far they run back: as seen; where they run
+    out of the photograph, on to where the surveyed pavement is a good metre and a half narrower, at least the common length of a pocket."""
+    if e['pname'][:2] not in ('tw', 'ow'): return None                 # (streets; a ramp's or a freeway's lanes are the merge zones')
+    ln = e['length']; bF, bB, bn = today(i); found = []
+    for end in (0, 1):
+        q = sorted(((a if end == 0 else ln - b, b if end == 0 else ln - a, g) for g in got for a, b in [(g[1], g[2])]), key=lambda x: x[0])
+        if not q or q[0][0] > 20.0: continue
+        k = 0
+        while k + 1 < len(q) and q[k][1] < 15.0 and q[k + 1][0] < 20.0: k += 1            # (the first metres are often the junction's own)
+        R = q[k][2]; F, B, c, lane = R[3], R[4], R[5], R[6]; n = F + B + lane
+        if n <= bn or c == 4 and not e['oneway'] or F < bF or B < bB: continue
+        reach, exact = q[k][1], False
+        for x in q[k + 1:]:
+            if x[0] > reach + 2.0: break
+            if x[2][3] + x[2][4] + x[2][6] == n: reach = x[1]
+            else: exact = x[2][3] + x[2][4] + x[2][6] < n; break
+        if not exact:
+            sm = widths(i) if widths else []
+            d = sorted((s if end == 0 else ln - s, w) for s, w in sm); ins = sorted(w for s, w in d if q[k][0] <= s <= reach)
+            col = 'turnF' if end == 1 else 'turnB'; tq = (R[7].get(col) or '').split('|'); turns = tq[0] == 'l' or tq[-1] == 'r'
+            wide = reach
+            if ins:
+                m = ins[len(ins) // 2]; run = 0
+                for s, w in d:
+                    if s <= reach: continue
+                    if w < m - 1.5:
+                        run += 1
+                        if run >= 2: break
+                    else: run = 0; wide = s
+            reach = max(reach, min(wide, 90.0) if turns else wide, 60.0 if turns and not ins else 0.0)
+        if ln - reach < 12.0: reach = ln
+        found.append((n, end, reach, R))
+    if len(found) != 1: 
+        if found: stats['pieces of road with more lanes at both ends (not used)'] += 1
+        return None
+    n, end, reach, R = found[0]; F, B, c, lane = R[3], R[4], R[5], R[6]
+    def bits(col, k):
+        q = (R[7].get(col) or '').split('|'); o = 0
+        if len(q) != k or k < 2: return 0
+        for j in range(k):
+            if q[j] != 'l': break
+            o |= 1 << j
+        for j in range(k - 1, -1, -1):
+            if q[j] != 'r': break
+            o |= 1 << j
+        return 0 if o == (1 << k) - 1 else o
+    tF, tB = bits('turnF', F) if end == 1 else 0, bits('turnB', B) if end == 0 and not e['oneway'] else 0
+    if e['oneway']:
+        if n not in OW: return None
+        s = dict(prof=OW[n], nF=n, nB=0, centre=0, tF=tF, tB=0)
+    else:
+        if n not in TW or F < 1 or B < 1: return None
+        s = dict(prof=TW[n], nF=F, nB=B, centre=c if lane else 1, tF=tF, tB=tB)
+    s['block'] = None; PARTS[i] = (1 - end, max(0.0, ln - reach), end); stats['pieces of road with more lanes at one end, as photographed'] += 1
+    return s
+
+
+def strip_sections(path, edges, stats, same_width=None, today=None, widths=None):
     """photolanes_xsec.tsv (one row a stretch: edge, s0, s1, nF, nB with turn lanes, centre 0-4, turnF, turnB, conf ...) -> edge ->
     section. The game has one line set an edge: the lane count that covers most of the edge, and in it the centre that does."""
     if not path or not os.path.exists(path): return {}
@@ -101,6 +163,8 @@ def strip_sections(path, edges, stats, same_width=None):
         if not tot: stats['strip edges with nothing seen (not used)'] += 1; continue
         if sum(tot.values()) < 0.5 * ln:                                  # the rest of the edge counts as seen only on the same pavement
             if not (same_width and sum(tot.values()) >= 25.0 and same_width(i, min(g[1] for g in got), max(g[2] for g in got))):
+                p = part_section(i, e, got, today, widths, stats) if today else None
+                if p: out[i] = p; continue
                 stats['strip edges seen on less than half their length, the rest wider or narrower (not used)'] += 1; continue
             stats['strip edges seen on less than half their length, the rest the same pavement'] += 1
         n = max(tot, key=lambda k: tot[k])
@@ -150,7 +214,10 @@ def openings(path, edges, sect):
         r = dict(zip(head, l.split('\t'))); i = int(r['edge'].lstrip('e')); c = (r.get('conf') or '').split(',')
         if i in sect and c[0] == 'seen' and r['nF'].isdigit() and r['nB'].isdigit(): by[i].append((float(r['s0']), float(r['s1']), int(r['nF']), int(r['nB']), int(r['centre']) in (2, 3)))
     out = {}
+    for i, (far, m, near) in PARTS.items():
+        if i in sect: out[i, far] = m; out[i, near] = 0.0
     for i, rows in by.items():
+        if i in PARTS: continue
         s, ln = sect[i], edges[i]['length']; need = s['nF'] + s['nB'] + (1 if s['centre'] in (2, 3) else 0)
         for end in (0, 1):
             q = sorted((a if end == 0 else ln - b, b if end == 0 else ln - a, f + k + (1 if c else 0)) for a, b, f, k, c in rows)
@@ -202,7 +269,7 @@ def edge_lines(edges, path=None):
     return yes, no, on, wide
 
 
-def sections(edges, stats, path=None, same_width=None):
+def sections(edges, stats, path=None, same_width=None, today=None, widths=None):
     """edge -> section, for every row whose nodes are the map's"""
     out = {}
     for r in read_rows(path or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lane_photos.tsv')):
@@ -217,7 +284,7 @@ def sections(edges, stats, path=None, same_width=None):
         # what the rest of the block has: the same without the bays, unless the centre lane is made of them
         s['block'] = s if s['centre'] in (2, 3) or not r['pockets'].strip() else section(dict(r, pockets=''), edges[i], defaultdict(int))
         out[i] = s; stats['photo rows used'] += 1
-    strips = strip_sections(os.environ.get('LP_STRIPS', ''), edges, stats, same_width)     # the strips read road by road speak for more of an edge
+    strips = strip_sections(os.environ.get('LP_STRIPS', ''), edges, stats, same_width, today, widths)     # the strips read road by road speak for more of an edge
     for i, s in strips.items():
         if i in out and (out[i]['prof'], out[i]['nF'], out[i]['nB'], out[i]['centre']) != (s['prof'], s['nF'], s['nB'], s['centre']): stats['edges the two readings differ on (the strip is taken)'] += 1
     out.update(strips)

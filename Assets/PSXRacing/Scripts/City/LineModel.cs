@@ -60,7 +60,7 @@ namespace PSXRacing.City
         /// other (2) only its own edge line.</summary>
         public struct Ease
         {
-            public sbyte side; public bool fromA, narrowFlip, shift, relay; public float dw, len, d0, span, dwOther; public byte twoRole; public int narrow; public float[] partner; public Layout narrowLay;
+            public sbyte side; public bool fromA, narrowFlip, shift, relay; public float dw, len, d0, span, dwOther, hold; public byte twoRole; public int narrow; public float[] partner; public Layout narrowLay;
             /// <summary>Roads pass L5: the join this ease was made for
             /// (<see cref="EaseTag"/>; every edge it runs on through carries
             /// the same tag), and CENTRE ONLY - a merge zone's host now carries
@@ -422,7 +422,7 @@ namespace PSXRacing.City
             float d = z.d0 + (z.fromA ? s : e.length - s);
             if (z.prof != null) return ProfAt(z, d);
             if (d >= z.len) return 0f;
-            return z.dw * (1f - Smooth(Mathf.Max(0f, d) / z.len));
+            return z.dw * (1f - Smooth(Mathf.Max(0f, d - z.hold) / (z.len - z.hold)));   // (hold: LANES-8, the narrow road goes on that far past the joint; 0 without a photograph)
         }
 
         /// <summary>A profile ease's value at chain distance d (linear between
@@ -2246,15 +2246,15 @@ namespace PSXRacing.City
 
         static void Propagate(CityMap map, List<Ease>[] add, System.Func<CityMap.Edge, int, int> partner,
                               CityMap.Edge e, int fromNode, int side, float dw, float len, float d0, CityMap.Edge narrow, bool flip, int depth,
-                              float dwOther = 0f, byte twoRole = 0, long tag = 0, bool coin = false, int narrowProf = -1)
+                              float dwOther = 0f, byte twoRole = 0, long tag = 0, bool coin = false, int narrowProf = -1, float hold = 0f)
         {
             // the join's tag (roads pass L5): set at the join, carried on through
             if (depth == 0) tag = EaseTag(fromNode, e.index, side);
             // never longer than the run it eases: the next change along owns the
             // ribbon from there (a default length ran past a 35 m piece into the
             // next join, whose own step it then did not see)
-            if (depth == 0) len = Mathf.Max(0.5f, Mathf.Min(len, RoomAlongFloor(map, partner, e, fromNode, side, false, len)));
-            var z = new Ease { side = (sbyte)side, fromA = e.a == fromNode, dw = dw, len = len, d0 = d0, narrow = narrowProf >= 0 ? narrowProf : narrow.profile, narrowLay = narrowProf >= 0 ? LayoutOf(narrowProf) : LayoutOf(narrow), narrowFlip = flip, dwOther = dwOther, twoRole = twoRole, tag = tag, coin = coin };
+            if (depth == 0) { len = Mathf.Max(0.5f, Mathf.Min(len, RoomAlongFloor(map, partner, e, fromNode, side, false, len))); hold = OpeningHold(e, fromNode, dw + dwOther, len); }
+            var z = new Ease { hold = hold, side = (sbyte)side, fromA = e.a == fromNode, dw = dw, len = len, d0 = d0, narrow = narrowProf >= 0 ? narrowProf : narrow.profile, narrowLay = narrowProf >= 0 ? LayoutOf(narrowProf) : LayoutOf(narrow), narrowFlip = flip, dwOther = dwOther, twoRole = twoRole, tag = tag, coin = coin };
             if (taggedEdges != null) { if (!taggedEdges.TryGetValue(tag, out var tl)) taggedEdges[tag] = tl = new List<int>(2); tl.Add(e.index); }
             var lay = LayoutOf(e);
             z.partner = new float[lay.m.Length];
@@ -2273,7 +2273,7 @@ namespace PSXRacing.City
             float extE = side > 0 ? e.lmPlus : e.lmMinus, extP = pSide > 0 ? p.lmPlus : p.lmMinus;
             if (Mathf.Abs(extE - extP) > 0.05f) return;
             bool pFlip = flip ^ ((e.a == fromNode) != (p.a == far));
-            Propagate(map, add, partner, p, far, pSide, dw, len, d0 + e.length, narrow, pFlip, depth + 1, dwOther, twoRole, tag, coin, narrowProf);
+            Propagate(map, add, partner, p, far, pSide, dw, len, d0 + e.length, narrow, pFlip, depth + 1, dwOther, twoRole, tag, coin, narrowProf, hold);
         }
 
         /// <summary>A taper's length: TAPR's MUTCD length where the exporter
@@ -2513,6 +2513,14 @@ namespace PSXRacing.City
             if (CityMeshes.SurveyLanesOn && RightTurnLaneOpens(w, node, side, dw)) return Mathf.Min(rule, Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w))));
             return rule;
         }
+        /// <summary>(LANES-8) Where a photograph has the lanes complete only far down the road (a pocket at the other end of a long block), the narrow
+        /// road goes on to there and the lane opens in a bay's taper, not in one slow widening over the whole block.</summary>
+        static float OpeningHold(CityMap.Edge w, int node, float dw, float len)
+        {
+            if (!CityMeshes.SurveyOpenM(w.index, w.a == node, out float seenM)) return 0f;
+            float hold = Mathf.Min(seenM, len) - Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w)));
+            return hold > 3f ? hold : 0f;
+        }
         static float LengthByRule(CityMap.Edge w, int node, int side, float dw, out bool fromTapr)
         {
             fromTapr = false;
@@ -2602,12 +2610,12 @@ namespace PSXRacing.City
                 if (sEnd > sMin + 0.3f && sEnd < sMax - 0.3f) into.Add(sEnd);
                 // sagitta of the eased edge: max curvature 6 dw / L^2, chord c
                 // gives c^2 k / 8 <= 2 cm
-                float k = 6f * (z.relay ? z.span : Mathf.Abs(z.dw)) / (z.len * z.len);
-                float step = k > 1e-6f ? Mathf.Sqrt(8f * TaperSagM / k) : z.len;
-                int n = Mathf.Max(1, Mathf.CeilToInt(z.len / Mathf.Max(0.5f, step)));
-                for (int i = 1; i < n; i++)
+                float run = z.len - z.hold, k = 6f * (z.relay ? z.span : Mathf.Abs(z.dw)) / (run * run);
+                float step = k > 1e-6f ? Mathf.Sqrt(8f * TaperSagM / k) : run;
+                int n = Mathf.Max(1, Mathf.CeilToInt(run / Mathf.Max(0.5f, step)));
+                for (int i = z.hold > 0f ? 0 : 1; i < n; i++)
                 {
-                    float d = z.len * i / n;
+                    float d = z.hold + run * i / n;
                     float sv = z.fromA ? d - z.d0 : e.length - (d - z.d0);
                     if (sv > sMin + 0.3f && sv < sMax - 0.3f) into.Add(sv);
                 }
