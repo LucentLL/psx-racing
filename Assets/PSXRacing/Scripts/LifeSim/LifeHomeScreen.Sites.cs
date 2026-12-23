@@ -397,7 +397,7 @@ namespace PSXRacing.LifeSim
             PcDesktop("Street List");
             float H = BodyH - PcTaskH;
             float left = ColL, w = ColW, top = -4f, h = H - 8f;
-            float y = PcWindow(Site + " - LOL Navigator", left, top, w, h, PcGoDesktop);
+            float y = PcBrowser(Site + " - LOL Navigator", left, top, w, h);
             float x0 = left + 10f, cw = w - 20f;
             const float PageBtn = 158f;
             float barY = y;

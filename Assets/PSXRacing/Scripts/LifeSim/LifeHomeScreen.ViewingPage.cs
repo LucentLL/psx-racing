@@ -17,7 +17,7 @@ namespace PSXRacing.LifeSim
         void BuildViewingCards(Viewing v, CarListing listing, CarSpec spec, bool lot)
         {
             const float G = 8f;
-            StripName(lot ? CarWhere.DealerName.ToUpperInvariant() : "PRIVATE SELLER");
+            StripName("CAR FOR SALE");   // (whose it is, is in the header: HeaderWhere)
             float y = CdTop, room = CdTop - CdFloor, lw = Mathf.Round(ColW * 0.47f), rx = ColL + lw + 16f, rw = ColR - rx;
 
             // ---- left: the car ----
@@ -144,9 +144,10 @@ namespace PSXRacing.LifeSim
             CdAction("Btn_VIEW_LOOK", walked ? "LOOKED OVER" : v.lookedOver ? "LOOK AGAIN" : "LOOK IT OVER", walked ? "AGAIN TOMORROW" : "WALK ROUND IT, FROM THE OUTSIDE", rx, ry, hw, bh, CdPressBg,
                 walked ? null : (UnityEngine.Events.UnityAction)(() =>
                 {
-                    int n = Viewings.LookOver(S, v);
+                    int was = v.offerPrice, n = Viewings.LookOver(S, v);
                     LifeSimManager.Save(); Rebuild();
-                    Toast(n == 0 ? "looks clean from the outside" : n + (n == 1 ? " problem found" : " problems found"));
+                    Toast(n == 0 ? "looks clean from the outside" : n + (n == 1 ? " problem found" : " problems found") +
+                                                                     (v.offerPrice < was ? "" : "  ·  the price stays at " + MenuKit.Money(v.offerPrice)));
                 }), null, 24);
             CdAction("Btn_VIEW_UNDER", "GET UNDER IT", "THE FULL INSPECTION", rx + hw + G, ry, hw, bh, CdPressBg, () =>
             {

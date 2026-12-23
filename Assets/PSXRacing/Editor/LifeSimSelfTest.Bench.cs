@@ -30,6 +30,9 @@ namespace PSXRacing.EditorTools
                 RunBenchTests();
                 LifeSimManager.UseScratchSave("selftest.inspection");   // never on the player's own key
                 Guard(nameof(TestInspection), TestInspection);
+                Guard(nameof(TestFaultCauseStamps), TestFaultCauseStamps);
+                Guard(nameof(TestPuddleAndStarter), TestPuddleAndStarter);
+                Guard(nameof(TestNoPartLeak), TestNoPartLeak);   // its own scratch key
             }
             finally { LifeSimManager.UseCareerSave(); Edition.Simulate(editionWas); }
             Line(failures == 0 ? "BENCH SELF-TEST OK" : "BENCH SELF-TEST FAILED (" + failures + ")");
@@ -46,8 +49,10 @@ namespace PSXRacing.EditorTools
             try
             {
                 // The result so far after each part: a run cut short still tells what it found.
-                foreach (var t in new System.Action[] { TestBenchLooks, TestBenchRepairs, TestBenchTwoRows, TestBenchMishaps, TestHiddenRules, TestBenchBelief })
+                string only = System.Environment.GetEnvironmentVariable("PSX_BENCH_ONLY");   // a re-check of some of them
+                foreach (var t in new System.Action[] { TestBenchLooks, TestBenchPlainView, TestBenchRepairs, TestBenchTwoRows, TestBenchMishaps, TestHiddenRules, TestBenchBelief })
                 {
+                    if (!string.IsNullOrEmpty(only) && System.Array.IndexOf(only.Split(','), t.Method.Name) < 0) continue;
                     float t0 = Time.realtimeSinceStartup;
                     Guard(t.Method.Name, t);
                     Line("    (" + t.Method.Name + ": " + (Time.realtimeSinceStartup - t0).ToString("0") + " s, " + failures + " failed so far)");
@@ -169,27 +174,100 @@ namespace PSXRacing.EditorTools
         static void BenchDump(Transform t, int depth, StringBuilder sb)
         {
             sb.Append(depth).Append(' ').Append(t.name).Append(t.gameObject.activeSelf ? "" : " (off)");
-            if (t is RectTransform rt) sb.Append(' ').Append(rt.anchoredPosition).Append(rt.sizeDelta);
-            var tx = t.GetComponent<Text>();
-            if (tx != null) sb.Append(" \"").Append(tx.text).Append("\" ").Append(tx.color).Append(' ').Append(tx.fontSize).Append(tx.fontStyle);
-            else { var g = t.GetComponent<Graphic>(); if (g != null) sb.Append(' ').Append(g.color); }
+            // The ONE thing left out is the root canvas's own rect: the engine sets it from the window whenever it next updates
+            // its canvases, during the build of one page and after that of the next. No page writes it.
+            var cv = t.GetComponent<Canvas>();
+            if (cv == null || !cv.isRootCanvas)
+            {
+                if (t is RectTransform rt)
+                {
+                    sb.Append(' ').Append(rt.anchoredPosition).Append(rt.sizeDelta);
+                    if (rt.anchorMin != rt.anchorMax || rt.anchorMin != rt.pivot) sb.Append(" at ").Append(rt.anchorMin).Append(rt.anchorMax).Append(rt.pivot);
+                }
+                if (t.localScale != Vector3.one) sb.Append(" scale ").Append(t.localScale);
+                if (t.localRotation != Quaternion.identity) sb.Append(" turned ").Append(t.localEulerAngles);
+            }
+            var g = t.GetComponent<Graphic>();
+            if (g is Text tx) sb.Append(" \"").Append(tx.text).Append("\" ").Append(tx.color).Append(' ').Append(tx.fontSize).Append(tx.fontStyle).Append(tx.alignment);
+            else if (g != null) sb.Append(' ').Append(g.color);
+            if (g is Image im) sb.Append(BenchPicture(im.sprite != null ? im.sprite.texture : null, im.sprite != null ? im.sprite.name : "")).Append(im.fillAmount < 1f ? " filled " + im.fillAmount.ToString("0.000") : "");
+            if (g is RawImage ri) sb.Append(BenchPicture(ri.texture, "")).Append(ri.uvRect);
+            if (g != null && !g.enabled) sb.Append(" (not drawn)");
+            var cg = t.GetComponent<CanvasGroup>();
+            if (cg != null) sb.Append(" group ").Append(cg.alpha).Append(cg.interactable ? "" : " dead");
             var b = t.GetComponent<Button>();
             if (b != null) sb.Append(b.interactable ? " button" : " dead button").Append(b.colors.normalColor);
             sb.Append('\n');
             for (int i = 0; i < t.childCount; i++) BenchDump(t.GetChild(i), depth + 1, sb);
         }
 
-        /// <summary>The first line two texts differ in, or null.</summary>
+        static readonly Dictionary<Texture, string> benchPictures = new Dictionary<Texture, string>();
+        /// <summary>A picture by its name and size, and by its pixels where they can be read (the icons are
+        /// drawn at run time and have no names). What a camera drew is told by its size only.</summary>
+        static string BenchPicture(Texture tex, string sprite)
+        {
+            if (tex == null) return "";
+            if (!benchPictures.TryGetValue(tex, out var s))
+            {
+                s = " [" + tex.name + " " + tex.width + "x" + tex.height;
+                if (tex is Texture2D t2 && t2.isReadable && t2.width <= 256 && t2.height <= 256) s += " " + Hash128.Compute(t2.GetRawTextureData()).ToString().Substring(0, 8);
+                benchPictures[tex] = s += "]";
+            }
+            return s + sprite;
+        }
+
+        /// <summary>EVERY line two texts differ in (with the page it is on), or null. The first 40 are in the
+        /// answer; the whole list is in PSXRacing_bench_differences.txt beside the result.</summary>
         static string BenchDiff(string a, string b)
         {
             if (a == b) return null;
+            var all = BenchDiffs(a, b);
+            var sb = new StringBuilder(all.Count + " line(s) differ:");
+            for (int i = 0; i < Mathf.Min(40, all.Count); i++) sb.Append("\n        ").Append(i + 1).Append(") ").Append(all[i]);
+            if (all.Count > 40) sb.Append("\n        and ").Append(all.Count - 40).Append(" more");
+            System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "PSXRacing_bench_differences.txt"),
+                System.DateTime.Now.ToString("MM-dd HH:mm:ss") + "  " + all.Count + " line(s)\n    " + string.Join("\n    ", all.ToArray()) + "\n");
+            return sb.ToString();
+        }
+
+        static List<string> BenchDiffs(string a, string b)
+        {
             var la = a.Split('\n'); var lb = b.Split('\n');
-            for (int i = 0; i < Mathf.Max(la.Length, lb.Length); i++)
+            System.Func<int, int, bool> same = (p, q) => (p < la.Length ? la[p] : null) == (q < lb.Length ? lb[q] : null);
+            var all = new List<string>();
+            string page = "";
+            int i = 0, j = 0;
+            while (i < la.Length || j < lb.Length)
             {
-                string x = i < la.Length ? la[i] : "(nothing)", y = i < lb.Length ? lb[i] : "(nothing)";
-                if (x != y) return x + "   <>   " + y;
+                if (i + 1 < la.Length && la[i + 1].StartsWith("0 ") && !la[i].StartsWith("0 ") && la[i].Length > 0 && !char.IsDigit(la[i][0])) page = "on \"" + la[i] + "\": ";
+                if (same(i, j)) { i++; j++; continue; }
+                // How far each side runs before the two agree again (two lines running).
+                int di = -1, dj = -1;
+                for (int d = 1; d <= 120 && di < 0; d++)
+                    for (int k = 0; k <= d; k++)
+                        if (i + k <= la.Length && j + d - k <= lb.Length && same(i + k, j + d - k) && same(i + k + 1, j + d - k + 1)) { di = k; dj = d - k; break; }
+                if (di < 0) { di = i < la.Length ? 1 : 0; dj = j < lb.Length ? 1 : 0; }
+                // Between, only what is not on both sides (the longest common run of lines is taken out).
+                var common = new int[di + 1, dj + 1];
+                for (int p = di - 1; p >= 0; p--)
+                    for (int q = dj - 1; q >= 0; q--)
+                        common[p, q] = same(i + p, j + q) ? common[p + 1, q + 1] + 1 : Mathf.Max(common[p + 1, q], common[p, q + 1]);
+                var gone = new List<string>(); var come = new List<string>();
+                System.Action pair = () =>
+                {
+                    for (int k = 0; k < Mathf.Max(gone.Count, come.Count); k++) all.Add(page + (k < gone.Count ? gone[k] : "(nothing)") + "   <>   " + (k < come.Count ? come[k] : "(nothing)"));
+                    gone.Clear(); come.Clear();
+                };
+                for (int p = 0, q = 0; p < di || q < dj;)
+                {
+                    if (p < di && q < dj && same(i + p, j + q)) { pair(); p++; q++; }
+                    else if (q >= dj || (p < di && common[p + 1, q] >= common[p, q + 1])) gone.Add(la[i + p++]);
+                    else come.Add(lb[j + q++]);
+                }
+                pair();
+                i += di; j += dj;
             }
-            return "?";
+            return all;
         }
 
         static void BenchDice(int d100, float slip = 0.99f, float hunch = 0f)
@@ -264,6 +342,30 @@ namespace PSXRacing.EditorTools
             Check(leaks == 0, "the car's other pages say nothing about a missed fault", leaks + " differ");
         }
 
+        /// <summary>Damage the car's own picture shows is told by any look at that part, however
+        /// the roll went: "LOOKS FINE TO YOU" beside a dented door would say it had failed. The
+        /// same row with nothing to see (his own repair of it did not hold) still takes a roll.</summary>
+        static void TestBenchPlainView()
+        {
+            Line("TestBenchPlainView (what shows is found by any look):");
+            string world = BenchWorld(15f);
+            foreach (var id in new[] { DamageModel.PanelId, DamageModel.LampId, DamageModel.GlassId, WheelScuff.IdFor(0), SrsBag.Id, CrashFates.FrameId, DamageModel.BarId, DamageModel.ExhaustId })
+                foreach (bool shows in new[] { true, false })
+                {
+                    var s = BenchLoad(world, out var car);
+                    var sub = Workbench.SubOf(id, out var comp);
+                    var f = BenchPlant(car, id, true);
+                    if (sub == null || f == null) { Check(false, id + " has a row and a check"); break; }
+                    f.stage = shows ? 2f : 0f; f.mag = shows ? 4f : 0f; f.zone1 = shows ? DamageModel.ZFront : 0; f.hitSide = shows ? -1 : 0;
+                    // A crushed bar is behind the cover and an exhaust is under the car: neither shows. A wreck always does.
+                    bool want = id == CrashFates.FrameId || (shows && id != DamageModel.BarId && id != DamageModel.ExhaustId);
+                    BenchDice(100);
+                    var r = Workbench.DoCheck(s, car, comp, sub);
+                    Check(!r.passed && f.hidden == !want && r.outcome == (want ? Workbench.Outcome.Found : Workbench.Outcome.LooksFine),
+                          id + (shows ? ", struck" : ", nothing to see") + ": a look that fails its roll " + (want ? "still tells it" : "finds nothing"), Workbench.OutcomeWord(r));
+                }
+        }
+
         /// <summary>The same job done right and done wrong, with the same belief: every page
         /// on the way, and the whole of what is left after CALL IT DONE.</summary>
         static void TestBenchRepairs()
@@ -327,6 +429,8 @@ namespace PSXRacing.EditorTools
         static void TestBenchTwoRows()
         {
             Line("TestBenchTwoRows:");
+            var three = BenchDiffs("0 page\n1 a\n1 b\n1 c\n1 d\n1 e\n1 f\n", "0 page\n1 a\n1 X\n1 c\n1 d\n1 NEW\n1 e\n1 Y\n");
+            Check(three.Count == 3, "the comparison of two pages tells every difference, not the first", string.Join(" | ", three.ToArray()));
             string world = BenchWorld(70f);
             foreach (var id in new[] { DamageModel.LampId, DamageModel.PanelId })
             {
@@ -404,6 +508,10 @@ namespace PSXRacing.EditorTools
                 BenchDice(100, 0f);
                 var r = Workbench.DoCheck(s, car, comp, sub);
                 Check(r.outcome == Workbench.Outcome.Mishap, "a look can slip", r.outcome);
+                // Workbench.AddMishapFault: one stamp for the row it makes and for the one that was there hidden.
+                var made = car.faults.FindAll(x => FaultView.Known(x));
+                Check(made.Count == 1 && made[0].cause == FaultCause.Workmanship && made[0].causeNote.StartsWith("your own work: ") && made[0].bornDay == s.day,
+                      k == 0 ? "the fault it leaves is stamped as his own work" : "and so is one that was there hidden", made.Count > 0 ? made[0].cause + " / " + made[0].causeNote : "no row");
                 seen[k] = BenchVisible(s, car, r) + BenchPage("inspect", car, comp, sub.key, "", r);
             }
             Check(BenchDiff(seen[0], seen[1]) == null, "a slip reads the same with the same fault hidden there", BenchDiff(seen[0], seen[1]));
@@ -536,6 +644,151 @@ namespace PSXRacing.EditorTools
             Check(Viewings.LookedOverToday(s, v), "walked round today");
             s.day = 13;
             Check(!Viewings.LookedOverToday(s, v), "tomorrow he may again");
+
+            // ---- GET UNDER IT on a car for sale: the seller comes down for what is found, and for nothing else.
+            var oilSub = Workbench.SubOf("oil_leak", out var oilComp);
+            Viewing ForSale()
+            {
+                s = BenchLoad(world, out car);
+                BenchPlant(car, "oil_leak", true);
+                var sale = new Viewing { key = "bench-sale", source = "paper", car = car, askPrice = 4000, offerPrice = 4000 };
+                s.viewings.Add(sale);
+                return sale;
+            }
+            var sold = ForSale();
+            BenchDice(100);
+            var look = Workbench.DoCheck(s, car, oilComp, oilSub);
+            Check(look.outcome == Workbench.Outcome.LooksFine && look.priceOff == 0 && sold.offerPrice == 4000, "a look that misses it leaves the price alone", sold.offerPrice);
+            BenchDice(1);
+            look = Workbench.DoCheck(s, car, oilComp, oilSub);
+            Check(look.outcome == Workbench.Outcome.Found && sold.offerPrice == Viewings.Reprice(sold) && look.priceOff == 4000 - sold.offerPrice && look.priceOff > 0,
+                  "a find under the car takes off what the walk-round would", look.priceOff + " off, to " + sold.offerPrice);
+            int after = sold.offerPrice;
+            look = Workbench.DoCheck(s, car, oilComp, oilSub);
+            Check(look.priceOff == 0 && sold.offerPrice == after, "and only once", sold.offerPrice);
+            sold = ForSale();
+            sold.offerPrice = 3600;   // talked down 10 % before he got under it
+            BenchDice(1);
+            Workbench.DoCheck(s, car, oilComp, oilSub);
+            Check(sold.offerPrice < 3600 && sold.offerPrice < Viewings.Reprice(sold), "a haggle already won is kept", sold.offerPrice + " / " + Viewings.Reprice(sold));
+            sold = ForSale();
+            car.faults[0].cause = FaultCause.Workmanship; car.faults[0].hidden = false; car.faults[0].diagnosed = true;
+            Check(Viewings.Reprice(sold) == 4000, "what he broke himself is no reason to come down", Viewings.Reprice(sold));
+
+            // ---- a find that brings no cut says so: at the seller's lowest price, and for what the advert owned up to.
+            string Found(string which, System.Action<Viewing> how)
+            {
+                sold = ForSale();
+                how(sold);
+                sold.offerPrice = Viewings.Reprice(sold);
+                int before = sold.offerPrice;
+                BenchDice(1);
+                look = Workbench.DoCheck(s, car, oilComp, oilSub);
+                Check(look.outcome == Workbench.Outcome.Found && look.priceOff == 0 && sold.offerPrice == before, which + ": found, and nothing comes off", before);
+                return BenchPage("inspect", car, oilComp, oilSub.key, "", look);
+            }
+            string lowest = Found("at his lowest price", v1 =>
+            {
+                foreach (var id in new[] { "timing_belt", "trans_slip", "cooling_fail", "alternator", "frame_rust", "strut_wear", "rotor_warp", "ball_joint" }) BenchPlant(car, id, false);
+            });
+            Check(sold.offerPrice == 1400 && lowest.Contains("The price stays at " + MenuKit.Money(1400)), "the page says the price stays at his lowest", sold.offerPrice);
+            string told = Found("the advert's own problem", v1 => car.faults[0].cause = FaultCause.Seller);
+            Check(told.Contains("The price stays at " + MenuKit.Money(4000)), "and that it was in the price already");
+            sold = ForSale();
+            BenchDice(100);
+            look = Workbench.DoCheck(s, car, oilComp, oilSub);
+            string missed = BenchPage("inspect", car, oilComp, oilSub.key, "", look);
+            Check(!missed.Contains("The price stays") && !missed.Contains("The seller comes down"), "a look that misses it speaks of no price");
+            BenchDice(1);
+            look = Workbench.DoCheck(s, car, oilComp, oilSub);
+            string cut = BenchPage("inspect", car, oilComp, oilSub.key, "", look);
+            Check(cut.Contains("The seller comes down ") && !cut.Contains("The price stays"), "one that brings a cut names the cut", look.priceOff);
+
+            // ---- a fault's cut held to N repairs of it (Viewings.RepairCap: the owner is asked, OFF until he says).
+            Check(!Viewings.RepairCap, "the cap on a fault's cut is off");
+            bool capWas = Viewings.RepairCap;
+            try
+            {
+                sold = ForSale();
+                sold.askPrice = sold.offerPrice = 9788;
+                var leak = car.faults[0];
+                leak.hidden = false; leak.diagnosed = true; leak.cost = 160;
+                float table = FaultCatalog.TierPriceMult(FaultCatalog.TierOf(leak.id));
+                int byTable = Mathf.RoundToInt(9788 * table);
+                Check(Viewings.Reprice(sold) == byTable, "off: the table alone, whatever the repair costs", Viewings.Reprice(sold));
+                Viewings.RepairCap = true;
+                Check(Viewings.Reprice(sold) == 9788 - Viewings.CutRepairs * 160, "on: a $160 leak takes off " + Viewings.CutRepairs + " repairs", 9788 - Viewings.Reprice(sold));
+                leak.cost = 5000;
+                Check(Viewings.Reprice(sold) == byTable, "a dear repair: the table, which is less", Viewings.Reprice(sold));
+                leak.cost = 0;
+                Check(Viewings.Reprice(sold) == byTable, "no repair price: the table", Viewings.Reprice(sold));
+                leak.cost = 160;
+                var second = BenchPlant(car, "alignment", false);
+                second.cost = 60;
+                Check(Viewings.Reprice(sold) == 9788 - Viewings.CutRepairs * 220, "two faults: each its own repairs", 9788 - Viewings.Reprice(sold));
+                car.faults.Clear();
+                for (int i = 0; i < 12; i++) { var f1 = FaultCatalog.MakeById("oil_leak", "jpn"); f1.hidden = false; f1.diagnosed = true; f1.cost = 900; car.faults.Add(f1); }
+                Check(Viewings.Reprice(sold) == Mathf.RoundToInt(9788 * 0.35f), "all of them together: never under 35 %", Viewings.Reprice(sold));
+                // the look under the car goes by the same rule
+                sold = ForSale();
+                sold.askPrice = sold.offerPrice = 9788;
+                car.faults[0].cost = 160;
+                BenchDice(1);
+                look = Workbench.DoCheck(s, car, oilComp, oilSub);
+                Check(look.priceOff == Viewings.CutRepairs * 160, "GET UNDER IT by the same rule", look.priceOff);
+            }
+            finally { Viewings.RepairCap = capWas; }
+
+            // ---- the header names where he stands (12-23: AT HOME stood over a stranger's car).
+            {
+                sold = ForSale();
+                var screen = new GameObject("BenchTestHeader").AddComponent<LifeHomeScreen>();
+                int cabWas = HomeCalls.TaxiVisitOrd; string cabTo = HomeCalls.TaxiPlaceId;
+                try
+                {
+                    HomeCalls.TaxiVisitOrd = -1;
+                    PSXRacing.Town.TownReturn.Clear();
+                    var any = BindingFlags.NonPublic | BindingFlags.Instance;
+                    string Where(string tab, string inspected)
+                    {
+                        typeof(LifeHomeScreen).GetField("tab", any).SetValue(screen, tab);
+                        typeof(LifeHomeScreen).GetField("inspectCarId", any).SetValue(screen, inspected);
+                        return (string)typeof(LifeHomeScreen).GetMethod("HeaderWhere", any).Invoke(screen, null);
+                    }
+                    void Says(string tab, string inspected, string want, string what) { string got = Where(tab, inspected); Check(got == want, what, got); }
+                    s.activeCar = "";
+                    sold.car = car = new OwnedCar { id = "view#bench", specId = car.specId, displayName = car.displayName };
+                    s.activeViewing = sold.key;
+                    foreach (var tab in new[] { "viewing", "inspect", "inspectfocus" }) Says(tab, car.id, "AT A PRIVATE SELLER'S", "a private seller's car, " + tab);
+                    sold.source = "lot";
+                    foreach (var tab in new[] { "viewing", "inspect", "dealer" }) Says(tab, car.id, "AT " + CarWhere.DealerName, "a car on the lot, " + tab);
+                    Says("inspect", BenchCar, "AT HOME", "his own car under his own roof");
+                    Says("main", car.id, "AT HOME", "the hub");
+                    Says("videostore", "", "AT THE VIDEO STORE", "the tape counter");
+                    s.fate.page = "hospital";
+                    Says("fate", "", "AT THE HOSPITAL", "waking up after the crash");
+                    s.fate.page = "";
+                    HomeCalls.TaxiVisitOrd = Duty.NowOrd(s); HomeCalls.TaxiPlaceId = "mechanic";
+                    Says("service", "", "AT " + Places.ById("mechanic").name, "the cab's stop");
+                }
+                finally { HomeCalls.TaxiVisitOrd = cabWas; HomeCalls.TaxiPlaceId = cabTo; Object.DestroyImmediate(screen.gameObject); }
+            }
+
+            // ---- tools: over a mechanic's counter, never at home.
+            bool menuWas = HomeMenu.On;
+            int visitWas = HomeCalls.TaxiVisitOrd; string placeWas = HomeCalls.TaxiPlaceId;
+            try
+            {
+                HomeMenu.On = true;
+                HomeCalls.TaxiVisitOrd = -1;
+                s = BenchLoad(world, out car);
+                s.tools.Remove(Toolbox.Lamp);
+                int had = s.money;
+                Check(Toolbox.BuyAtCounter(s, Toolbox.Lamp) != null && !Toolbox.Owned(s, Toolbox.Lamp) && s.money == had, "no tool is bought at home", Toolbox.CounterRefusal(s));
+                HomeCalls.TaxiVisitOrd = Duty.NowOrd(s); HomeCalls.TaxiPlaceId = "mechanic";
+                Check(Toolbox.BuyAtCounter(s, Toolbox.Lamp) == null && Toolbox.Owned(s, Toolbox.Lamp) && s.money < had, "at the mechanic's counter it is", (had - s.money) + " $");
+            }
+            finally { HomeMenu.On = menuWas; HomeCalls.TaxiVisitOrd = visitWas; HomeCalls.TaxiPlaceId = placeWas; }
         }
 
         /// <summary>How far the belief can be trusted, by rolling whole jobs. Printed for the

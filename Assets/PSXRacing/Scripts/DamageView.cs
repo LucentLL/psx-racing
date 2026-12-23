@@ -129,6 +129,15 @@ namespace PSXRacing
             return k;
         }
 
+        /// <summary>Does this row alone show on the car's picture (a dent, a dark lamp, a
+        /// broken pane, a scraped rim)? What shows has been seen, written down or not.</summary>
+        public static bool Shows(CarFault f)
+        {
+            if (!On || f == null) return false;
+            var k = LookOf(new OwnedCar { faults = new List<CarFault> { f } });
+            return k.Any || k.rash != Vector4.zero;
+        }
+
         static DamageLedger LiveLedger(OwnedCar car)
         {
             var cur = DamageLedger.Current;

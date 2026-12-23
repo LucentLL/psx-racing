@@ -205,9 +205,23 @@ namespace PSXRacing.LifeSim
         /// said AT HOME over a shop's counter). AT <PLACE> while they stand at
         /// a counter, the yard or a lot - walked in from the forecourt
         /// (Town.TownReturn) or set down by the cab (HomeCalls) - else AT HOME.
+        /// 12-23: and the pages that ARE a place, whichever way they were reached:
+        /// a car for sale (and the look under it) at the seller's or on the lot, the
+        /// lot again after a test drive (which ends the way back), the video store's
+        /// counter, the hospital. A closed career is nowhere.
         /// </summary>
         string HeaderWhere()
         {
+            if (tab == "fate" && S.fate != null)
+            {
+                if (S.fate.dead) return "GAME OVER";
+                if (S.fate.page == "hospital") return "AT THE HOSPITAL";
+            }
+            var sale = tab == "viewing" ? Viewings.ByKey(S, S.activeViewing)
+                     : (tab == "inspect" || tab == "inspectfocus") && InspectingAVisit ? Viewings.VisitOf(S, InspectTarget) : null;
+            if (sale != null && sale.source != "lot") return "AT A PRIVATE SELLER'S";
+            if (sale != null || tab == "dealer") return "AT " + CarWhere.DealerName;
+            if (tab == "videostore") return "AT THE VIDEO STORE";
             if (Town.TownReturn.Pending)
             {
                 var p = CarWhere.PlaceOfName(Town.TownReturn.VenueName);

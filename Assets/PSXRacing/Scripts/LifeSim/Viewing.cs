@@ -257,7 +257,7 @@ namespace PSXRacing.LifeSim
             if (v == null || v.car == null || LookedOverToday(s, v)) return 0;
             v.lookedOver = true;
             v.lookDay = s != null ? s.day : 0;
-            int found = 0;
+            int found = 0, was = Reprice(v);
             foreach (var f in v.car.faults)
             {
                 if (!f.hidden) continue;
@@ -268,8 +268,32 @@ namespace PSXRacing.LifeSim
                 f.hidden = false; f.diagnosed = true;
                 found++;
             }
-            if (found > 0) v.offerPrice = Reprice(v);
+            if (found > 0) ComeDown(v, was);
             return found;
+        }
+
+        /// <summary>The visit this car belongs to (a car for sale, being looked at), or null.</summary>
+        public static Viewing VisitOf(LifeState s, OwnedCar car)
+        {
+            if (s == null || car == null || s.viewings == null) return null;
+            foreach (var v in s.viewings) if (v != null && v.car != null && v.car.id == car.id) return v;
+            return null;
+        }
+
+        /// <summary>
+        /// Something new is out in the open: the seller comes down for it, from where the
+        /// conversation stands (a haggle already won is not given back). One rule for the
+        /// walk-round, for what turns up under the car (GET UNDER IT) and for NAME WHAT YOU FELT.
+        /// <paramref name="was"/> is
+        /// Reprice before the look. Returns how much came off.
+        /// </summary>
+        public static int ComeDown(Viewing v, int was)
+        {
+            if (v == null || was <= 0) return 0;
+            int now = Reprice(v), offer = v.offerPrice;
+            if (now >= was) return 0;
+            v.offerPrice = Mathf.Max(200, Mathf.Min(now, Mathf.RoundToInt(offer * (now / (float)was))));
+            return Mathf.Max(0, offer - v.offerPrice);
         }
 
         /// <summary>Has the walk-round been done today?</summary>
@@ -371,15 +395,16 @@ namespace PSXRacing.LifeSim
             }
             if (match == null)
                 return "\"" + said + " - yes, we went over that.\" Nothing new";
-            v.felt.Add(match.id);
-            int was = v.offerPrice;
             // By that fault's tier, from where the conversation stands (a
-            // haggle already won is not given back), never below the floor.
-            v.offerPrice = Mathf.Max(200, Mathf.Min(Reprice(v), Mathf.RoundToInt(
-                v.offerPrice * FaultCatalog.TierPriceMult(FaultCatalog.TierOf(match.id)))));
+            // haggle already won is not given back), never below the floor:
+            // the one rule for whatever comes out (ComeDown).
+            int was = Reprice(v);
+            v.felt.Add(match.id);
+            int off = ComeDown(v, was);
             v.haggled = false;   // new information, new conversation
-            return "\"" + said + " - fair enough.\" Down to " + MenuKit.Money(v.offerPrice) +
-                   (was > v.offerPrice ? " (" + MenuKit.Money(was - v.offerPrice) + " off)" : "");
+            return "\"" + said + " - fair enough.\" " + (off > 0
+                ? "Down to " + MenuKit.Money(v.offerPrice) + " (" + MenuKit.Money(off) + " off)"
+                : "The price stays at " + MenuKit.Money(v.offerPrice));
         }
 
         // ---- asking for access, and what a "no" is worth ----
@@ -476,6 +501,22 @@ namespace PSXRacing.LifeSim
             return line;
         }
 
+        /// <summary>The most one fault takes off a seller's price: this many times its repair (the price
+        /// beside it on the seller's page). Only with <see cref="RepairCap"/> on.</summary>
+        public const int CutRepairs = 3;
+        /// <summary>12-23, the owner is asked: a $160 leak takes $1,958 off a $9,788 car by the table alone.
+        /// OFF = the table alone, as it was.</summary>
+        public static bool RepairCap = false;
+
+        /// <summary>The share one fault leaves of <paramref name="price"/>, what the car stands at before it:
+        /// its tier's (8, 20, 35 or 60 % off), with the cap on never more off than <see cref="CutRepairs"/>
+        /// repairs. A fault with no repair price keeps the table.</summary>
+        static float Leaves(CarFault f, float price)
+        {
+            float table = FaultCatalog.TierPriceMult(FaultCatalog.TierOf(f.id));
+            return !RepairCap || f.cost <= 0 || price <= 0f ? table : Mathf.Max(table, 1f - CutRepairs * f.cost / price);
+        }
+
         /// <summary>
         /// The asking price less what is now openly wrong with it.
         ///
@@ -498,10 +539,12 @@ namespace PSXRacing.LifeSim
                     // the gearbox row and not a random one, counting it again
                     // would halve the offer.
                     if (f == null || (FaultLeaks.UsedIdsOn && f.cause == FaultCause.Seller)) continue;
+                    // What the player broke himself under it is no reason for the seller to come down.
+                    if (f.cause == FaultCause.Workmanship) continue;
                     // R0b: a fault the seller owned up to after NAME WHAT YOU
                     // FELT prices like a find, unnamed.
                     if (FaultView.Known(f) || (v.felt != null && v.felt.Contains(f.id)))
-                        mult *= FaultCatalog.TierPriceMult(FaultCatalog.TierOf(f.id));
+                        mult *= Leaves(f, v.askPrice * mult);
                 }
             int price = Mathf.Max(200, Mathf.RoundToInt(v.askPrice * Mathf.Max(0.35f, mult)));
             // ON THE DEALER'S LOT the salesman's price follows the standing with
