@@ -216,6 +216,39 @@ namespace PSXRacing
             return best;
         }
 
+        /// <summary>For the harness: where a car stands on its street: the edge, metres on from the junction behind it (the way
+        /// it faces), metres right of the centre of the nearest lane of its own direction, and right of the line that parts
+        /// the two directions (two-way) or of the lanes' middle (one-way).</summary>
+        public static string Stands(CityMap map, Vector3 p, Vector3 fwd)
+        {
+            var plan = new Vector2(p.x, p.z);
+            CityMap.Edge e = null; float s = 0f, best = float.MaxValue;
+            foreach (bool skip in new[] { true, false })
+                if (map.NearestRoadPoint(plan, 60f, skip, out int ei, out float si, out _))
+                {
+                    // the street it is on rather than the one it crosses
+                    var c = map.edges[ei]; var ct = c.TangentAt(si);
+                    float score = Vector2.Distance(plan, c.PointAt(si)) + (Mathf.Abs(fwd.x * ct.x + fwd.z * ct.y) < 0.7f ? 20f : 0f);
+                    if (score < best) { best = score; e = c; s = si; }
+                }
+            if (e == null) return "no street near";
+            var t = e.TangentAt(s); bool along = fwd.x * t.x + fwd.z * t.y >= 0f;
+            var right = along ? new Vector2(t.y, -t.x) : new Vector2(-t.y, t.x);
+            float lat = Vector2.Dot(plan - e.PointAt(s), right);
+            float mid = e.oneway ? Vector2.Dot(LineModel.LanePoint(e, s) - e.PointAt(s), right)
+                                 : (along ? -1f : 1f) * (LineModel.DividerLat(e) + LineModel.ShiftAt(e, s));
+            float lane = float.NaN;
+            if (!e.oneway)
+            {
+                OwnLanes(e, s, along, lanes, out _);
+                foreach (float c in lanes) if (float.IsNaN(lane) || Mathf.Abs(lat - c) < Mathf.Abs(lane)) lane = lat - c;
+            }
+            bool walk = OnJunction(map, e, s, out _, out _);
+            return (along ? s : e.length - s).ToString("0.0") + " of " + e.length.ToString("0.0") + " m of " + e.name + " (edge " + e.index + "), " +
+                   (float.IsNaN(lane) ? "" : lane.ToString("+0.0;-0.0") + " m from its lane's centre, ") + (lat - mid).ToString("+0.0;-0.0") +
+                   (e.oneway ? " m from the lanes' middle" : " m right of the double yellow") + (walk ? ", ON A JUNCTION OR CROSSWALK" : "");
+        }
+
         /// <summary>For the harness: is a car centred at <paramref name="s"/> on a junction or a crosswalk, and the plain road
         /// from its ends to the nearest patch behind and ahead (along the edge, a to b).</summary>
         public static bool OnJunction(CityMap map, CityMap.Edge e, float s, out float toA, out float toB)

@@ -272,6 +272,7 @@ namespace PSXRacing
                 if (cityDay > 0 && RaceHandoff.FreeRoam && CityMode.Instance == null) RaceHandoff.CalendarDay = cityDay;
                 if (weather >= 0 && RaceHandoff.FreeRoam) { RaceHandoff.WeatherOverride = weather; RaceHandoff.RainRateOverride = rainRate; }
                 mode = CityMode.Instance;
+                if (spawnFirst) SpawnWatch(mode);
                 if (mode != null && mode.player != null && mode.world != null && mode.world.Map != null && mode.Live) break;
                 yield return null;
             }
