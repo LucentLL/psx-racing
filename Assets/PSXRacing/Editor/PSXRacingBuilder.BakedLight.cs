@@ -718,7 +718,7 @@ namespace PSXRacing.EditorTools
         static void TnBake(MeshFilter[] all)
         {
             if (!TnOn || tnSrc.Count == 0) return;
-            var clock = System.Diagnostics.Stopwatch.StartNew(); const int layer = 31; var root = new GameObject("TownNightRays"); long rays = 0; int lit = 0, corners = 0, meshes = 0; float top = 0f;
+            var clock = System.Diagnostics.Stopwatch.StartNew(); const int layer = 31; var root = new GameObject("TownNightRays"); tnSash = tnRoom = 0; long rays = 0; int lit = 0, corners = 0, meshes = 0; float top = 0f;
             try
             {
                 var list = new List<MeshFilter>(); foreach (var mf in all) if (mf.sharedMesh != null && TnLitMesh(mf.sharedMesh.name)) list.Add(mf);
@@ -753,7 +753,7 @@ namespace PSXRacing.EditorTools
                 }
             }
             finally { Object.DestroyImmediate(root); }
-            Log($"BAKED LIGHT  the town's shop windows and lamps after dark (PSX_TOWNNIGHT): {tnSrc.Count} sources, {meshes} meshes, {lit} of {corners} corners lit (brightest {top:0.00}), {rays / 1000} k rays in {clock.ElapsedMilliseconds} ms");
+            Log($"BAKED LIGHT  the town's shop windows and lamps after dark (PSX_TOWNNIGHT): {tnSrc.Count} sources, {meshes} meshes, {lit} of {corners} corners lit (brightest {top:0.00}), {rays / 1000} k rays in {clock.ElapsedMilliseconds} ms; {tnSash} sashes in {tnRoom} windows");
         }
 
         static void BakeSkyLightInner()

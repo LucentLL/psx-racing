@@ -127,17 +127,34 @@ namespace PSXRacing.EditorTools
             }
         }
 
-        /// <summary>Every sash of the kit's window sheet its own number (UV2.y, 1 to 63 of 64) for PSX/Lit's choice of the lit ones: both halves of a
-        /// window have one and the same box, so they get the same.</summary>
+        /// <summary>Every sash of the kit's window sheet its own number (UV2.y, 1 to 63 of 64) for PSX/Lit's choice of the lit ones: both triangles of a
+        /// sash have one and the same box, so they get the same; so do two sashes that stand side by side in one opening (one room behind them).</summary>
+        static int tnSash, tnRoom;
         static void TnSashes(MeshFilter mf, Mesh m, Vector3[] v, List<Vector2> uv)
         {
             var r = mf.GetComponent<MeshRenderer>(); if (r == null) return; var mats = r.sharedMaterials;
             for (int s = 0; s < m.subMeshCount && s < mats.Length; s++)
             {
                 if (mats[s] == null || !mats[s].name.Contains("EMIT_windows")) continue; var t = m.GetTriangles(s);
+                var box = new List<(Vector3 lo, Vector3 hi)>(); var own = new List<int>(); var at = new Dictionary<(int, int, int, int), int>(); var of = new int[t.Length / 3];
                 for (int i = 0; i + 2 < t.Length; i += 3)
                 {
-                    Vector3 c = Vector3.Min(v[t[i]], Vector3.Min(v[t[i + 1]], v[t[i + 2]])) + Vector3.Max(v[t[i]], Vector3.Max(v[t[i + 1]], v[t[i + 2]]));
+                    Vector3 lo = Vector3.Min(v[t[i]], Vector3.Min(v[t[i + 1]], v[t[i + 2]])), hi = Vector3.Max(v[t[i]], Vector3.Max(v[t[i + 1]], v[t[i + 2]])), c = lo + hi;
+                    var key = (Mathf.RoundToInt(c.x * 8f), Mathf.RoundToInt(c.y * 8f), Mathf.RoundToInt(c.z * 8f), Mathf.RoundToInt((hi.y - lo.y) * 8f));
+                    if (!at.TryGetValue(key, out int b)) { at[key] = b = box.Count; box.Add((lo, hi)); own.Add(b); } of[i / 3] = b;
+                }
+                int Root(int b) { while (own[b] != b) b = own[b]; return b; }
+                tnSash += box.Count; tnRoom += box.Count;
+                for (int a = 0; a < box.Count; a++)
+                    for (int b = a + 1; b < box.Count; b++)
+                    {
+                        if (Mathf.Abs(box[a].lo.y - box[b].lo.y) > 0.08f || Mathf.Abs(box[a].hi.y - box[b].hi.y) > 0.08f) continue;
+                        // (the gap between two mullioned sashes is under 0.3 m; between two windows there is wall)
+                        Vector3 g = Vector3.Max(Vector3.Max(box[a].lo - box[b].hi, box[b].lo - box[a].hi), Vector3.zero); g.y = 0f; if (g.sqrMagnitude < 0.09f) { int ra = Root(a), rb = Root(b); if (ra != rb) { own[Mathf.Max(ra, rb)] = Mathf.Min(ra, rb); tnRoom--; } }
+                    }
+                for (int i = 0; i + 2 < t.Length; i += 3)
+                {
+                    Vector3 c = box[Root(of[i / 3])].lo + box[Root(of[i / 3])].hi;
                     float k = (1 + Hash(Mathf.Round(c.x * 8f) + Mathf.Round(c.y * 8f) * 7.3f, Mathf.Round(c.z * 8f)) % 63) / 64f; for (int q = 0; q < 3; q++) uv[t[i + q]] = new Vector2(uv[t[i + q]].x, k);
                 }
             }
