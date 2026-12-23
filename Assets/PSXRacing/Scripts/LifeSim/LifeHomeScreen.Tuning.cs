@@ -249,26 +249,32 @@ namespace PSXRacing.LifeSim
             var knob = PcRect(body, "TuneKnob", bx, by + (kh - 6f) * 0.5f, 6f, kh, Color.white);
 
             int gear = CarSetupTable.GearIndex(p);
+            RawImage less = null, more1 = null;
+            // Some ranges end at the factory's value (the brakes are at full pressure): a step that changes nothing is not taken.
+            bool Moves(float from, float to) => Mathf.Abs(range.Value(to) - range.Value(from)) > 1e-6f * Mathf.Max(1f, Mathf.Abs(range.max));
+            float Next(float d) => Mathf.Clamp(setup.Get(p) + d, -1f, 1f);
             void Draw()
             {
                 float v = setup.Get(p);
+                if (less != null) less.color = Moves(v, -1f) ? Color.white : PsDead;
+                if (more1 != null) more1.color = Moves(v, 1f) ? Color.white : PsDead;
                 // A gear shows the ratio the car will be BUILT with: the gears keep their order whatever is asked.
                 var built = gear >= 0 ? TunedRatios(setup, basis) : null;
                 value.text = built != null && gear < built.Length
                     ? (built[gear] * range.display).ToString("F" + range.decimals) + (string.IsNullOrEmpty(range.unit) ? "" : " " + range.unit)
                     : TuneText(p, range, v);
-                value.color = Mathf.Abs(v) > 1e-4f ? MenuKit.Accent : Color.white;
+                value.color = Moves(0f, v) ? MenuKit.Accent : Color.white;
                 float at = range.Fill01(v), a = Mathf.Min(at, def01) * bw, b = Mathf.Max(at, def01) * bw;
                 fill.anchoredPosition = new Vector2(bx + a, by);
                 fill.sizeDelta = new Vector2(Mathf.Max(0f, b - a), 6f);
                 knob.anchoredPosition = new Vector2(bx + at * bw - 3f, by + (kh - 6f) * 0.5f);
             }
-            Draw();
             tuneCells.Add(Draw);
 
             void Nudge(float d)
             {
-                float was = setup.Get(p), now = Mathf.Clamp(was + d, -1f, 1f);
+                float was = setup.Get(p), now = Next(d);
+                if (!Moves(was, d > 0f ? 1f : -1f)) now = was;   // at the end of what the part can do
                 if (Mathf.Abs(now) < 1e-3f) now = 0f;   // ten steps of 0.1 and back are the factory setting again
                 if (now != was) { setup.Set(p, now); SetupTouched(); }
                 TuneSelect(p);
@@ -280,10 +286,12 @@ namespace PSXRacing.LifeSim
                 var b = PsButton("tune_" + p + (more ? "_inc" : "_dec"), more ? x + w - Aw : x, cy, Aw, bh, 8f, EvPill,
                     () => Nudge(more ? CarSetupTable.Step : -CarSetupTable.Step), () => TuneSelect(p));
                 float s = Mathf.Min(24f, bh - 14f);
-                PsIcon(b.transform, more ? "more" : "less", -s * 0.5f, -(bh - s) * 0.5f, s, Color.white);
+                var icon = PsIcon(b.transform, more ? "more" : "less", -s * 0.5f, -(bh - s) * 0.5f, s, Color.white);
+                if (more) more1 = icon; else less = icon;
             }
             Arrow(false);
             Arrow(true);
+            Draw();
         }
 
         /// <summary>A range's end without its unit (the value has it).</summary>
@@ -426,7 +434,7 @@ namespace PSXRacing.LifeSim
                 {
                     bool same = f[i].value == was[i].value;
                     now[i].text = same ? f[i].value : f[i].value + "    was " + was[i].value;
-                    now[i].color = same ? Color.white : MenuKit.Good;
+                    now[i].color = same ? Color.white : MenuKit.Accent;   // changed, not "better"
                 }
             }
             Draw();
@@ -485,8 +493,6 @@ namespace PSXRacing.LifeSim
                     // Roll stiffness split: springs and bars together, the balance the bars are bought for.
                     float rF = kF + 2f * V(SetupParam.ArbFront), rR = kR + 2f * V(SetupParam.ArbRear);
                     F("ROLL STIFFNESS, FRONT", Mathf.RoundToInt(100f * rF / Mathf.Max(1f, rF + rR)) + " %");
-                    int low = Mathf.RoundToInt((V(SetupParam.RideHeight) - CarController.DefaultRestLength) * 1000f);
-                    F("HEIGHT AGAINST STOCK", (low > 0 ? "+" : "") + low + " MM");
                     break;
                 }
                 case SetupPage.Differential:

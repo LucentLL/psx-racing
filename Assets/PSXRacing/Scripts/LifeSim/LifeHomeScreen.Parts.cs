@@ -37,6 +37,8 @@ namespace PSXRacing.LifeSim
         static readonly Color PsTile = MenuKit.Accent;
         static readonly Color PsInk = new Color(0.07f, 0.06f, 0.05f, 1f);
         static readonly Color PsBox = new Color(0.115f, 0.115f, 0.12f, 1f);
+        /// <summary>An arrow with nothing left in its direction.</summary>
+        static readonly Color PsDead = new Color(1f, 1f, 1f, 0.18f);
         /// <summary>A card that can be pressed but is not the chosen one: well above the page's own black.</summary>
         static readonly Color PsCard = new Color(0.18f, 0.18f, 0.185f, 1f);
         static readonly Color PsBoxLit = new Color(0.27f, 0.20f, 0.07f, 1f);
@@ -497,12 +499,21 @@ namespace PSXRacing.LifeSim
             {
                 if (HomeMenu.On && CarWhere.HerePlace(S) == null)
                 {
-                    MenuKit.Para(body, "MECH and DLR repairs are paid at " + CarWhere.MechanicName + "'s or " + CarWhere.DealerName +
-                        "'s counter, with the car there: drive it there, or have it towed.", 20, new Vector2(0.5f, 1f), new Vector2(ColL, y),
+                    MenuKit.Para(body, "A shop's repair is ordered at its counter with the car there: MECH is " + CarWhere.MechanicName +
+                        ", DLR is " + CarWhere.DealerName + ".", 20, new Vector2(0.5f, 1f), new Vector2(ColL, y),
                         out float h, TextAnchor.UpperLeft, MenuKit.Accent, ColW);
                     y -= h + 14f;
                 }
-                foreach (var f in FaultView.KnownList(car)) DrawFaultRow(car, f, ref y);
+                y -= 6f;
+                foreach (var f in FaultView.KnownList(car))
+                {
+                    // A card a fault: its name, the three ways, and the spare on the shelf that mends it.
+                    int under = body.childCount;
+                    float top = y;
+                    DrawFaultRow(car, f, ref y);
+                    EvRound(body, "FaultCard", ColL - 10f, top + 8f, ColW + 20f, top - y + 8f, EvCardBg, 10f).transform.SetSiblingIndex(under);
+                    y -= 10f;
+                }
                 return;
             }
             const float Bh = 64f;

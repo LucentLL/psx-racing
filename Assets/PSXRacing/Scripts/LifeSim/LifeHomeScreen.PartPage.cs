@@ -293,7 +293,7 @@ namespace PSXRacing.LifeSim
                 line1 = "NO SKILL NEEDED: 100% SURE", line2 = days + "  ·  THEY KEEP THE CAR",
                 no = noWheels ?? PsUpper(CarWhere.RefuseWork(S, car, CarWhere.VenueMechanic, counter: false)) ?? PsShort(plan.shopPrice),
                 button = "BOOK THE SHOP   " + MenuKit.Money(plan.shopPrice),
-                under = CarWhere.MechanicName + " keeps the car for " + days.ToLowerInvariant() + ".",
+                under = CarWhere.MechanicName + " keeps the car for " + days.ToLowerInvariant() + (HomeMenu.On ? "; you pick it up there." : "."),
                 go = () => PsOrdered(Upgrades.Order(S, car, spec, kind, true, turboKit: startKit), plan.stageName + " ordered"),
             });
             return ways;
