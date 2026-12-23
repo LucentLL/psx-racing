@@ -112,6 +112,14 @@ namespace PSXRacing
         public const int EveryPhone = 4;
         /// <summary>A mirror's box, padded for the body's lean, is never cut.</summary>
         public const float KeepPad = 0.03f;
+        /// <summary>
+        /// (owner 12-22: "mirrors keep being placed outside of side mirror recesses") THE PICTURE LIES IN THE RECESS. The table's
+        /// triangles stand 5 mm off the shell's own glass; most housings' lips stand only 2 to 4 mm proud of that glass, so on 32
+        /// shells the live glass hung outside its housing. It is drawn this much nearer the shell's glass: 2 mm off it. That is still
+        /// twice what a vertex rounds to in the city's far corners, and PSX/CabinGauge's own depth offset helps.
+        /// tools/mirror-fit-check.py measures every shell before a build.
+        /// </summary>
+        public const float Inset = 0.003f;
     }
 
     /// <summary>One car's live door mirrors: the quads on the glass and the
@@ -200,7 +208,9 @@ namespace PSXRacing
             if (u.y < 0f) u = -u;
             if (a.x * xSign < 0f) a = -a;
             float aa = Mathf.Max(1e-8f, a.sqrMagnitude), uu = Mathf.Max(1e-8f, u.sqrMagnitude);
-            var v = g.tris;
+            var v = new Vector3[g.tris.Length];
+            Vector3 sink = g.normal.normalized * DoorMirrors.Inset;
+            for (int i = 0; i < v.Length; i++) v[i] = g.tris[i] - sink;
             var uv = new Vector2[v.Length];
             var tri = new int[v.Length];
             for (int i = 0; i < v.Length; i++)
