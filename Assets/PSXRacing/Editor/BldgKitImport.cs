@@ -122,7 +122,7 @@ namespace PSXRacing.EditorTools
                             var mask = AssetDatabase.LoadAssetAtPath<Texture2D>(Dir + "/" + m.tex + "_night.png");
                             mat.SetTexture("_NightMask", mask); mat.SetFloat("_NightWin", mask != null ? 1f : 0f);
                         }
-                        if (m.key == "bk_strip_signs" || m.key == "bk_shop_views")
+                        if (m.key == "bk_strip_signs" || m.key == "bk_shop_views" || m.key == "bk_display_a4a6")   // (the last: the restaurant's dining room)
                         {
                             // (a lit cabinet: its face in its own colours after dark, as bright as its mask says)
                             var mask = AssetDatabase.LoadAssetAtPath<Texture2D>(Dir + "/" + m.key + "_night.png");

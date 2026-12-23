@@ -233,6 +233,7 @@ namespace PSXRacing.EditorTools
             SunShadows.RenderFor(cam);
             int forests = 0;
             if (noTrees) PCLook.NoTrees(); else forests = PCLook.Trees(cam, world);
+            CityMeshes.Sb3PaintLamp();
             CityPropKit.DrawBldg(cam);
             PCLook.Also = CityPropKit.DrawBldg;
             var tex = PCLook.Shot(cam, w, hh);

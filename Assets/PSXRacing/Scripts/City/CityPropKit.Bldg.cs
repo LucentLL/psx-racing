@@ -82,7 +82,7 @@ namespace PSXRacing.City
             float sy = 1f, sz = 1f;
             if (q.kind == RoofVent) r = r * Quaternion.Euler(code, 0f, 0f);
             else sy = HeightOf(code);
-            if (q.kind == SteepleSmall || q.kind == SteepleMedium) sz = sx;
+            if (q.kind == SteepleSmall || q.kind == SteepleMedium || q.kind == ChurchPortico) sz = sx;
             return Matrix4x4.TRS(origin + q.pos, r, new Vector3(sx, sy, sz));
         }
 
@@ -172,7 +172,7 @@ namespace PSXRacing.City
                     };
                     if (kit.emit[lod][s])
                     {
-                        bldgGlow.Clear(); bldgGlow.SetColor(BldgEmitId, new Color(1.0f, 0.82f, 0.55f) * (1.6f * glow));
+                        bldgGlow.Clear(); bldgGlow.SetColor(BldgEmitId, (b / 3 == StripCanopy - BldgFirst ? new Color(0.76f, 0.88f, 1.0f) : new Color(1.0f, 0.82f, 0.55f)) * (1.6f * glow));   // (the covered walk's tubes are fluorescent: PSX/PropEmit warms what it is given)
                         rp.matProps = bldgGlow;
                     }
                     for (int at = 0; at < list.Count; at += 480)

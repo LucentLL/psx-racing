@@ -12904,6 +12904,8 @@ namespace PSXRacing.City
                 }
                 gfActive = gfKeep;
                 if (wallSlot == Slot.FacadeHouse) { houseFloorY = floorP; hwMap = proxyBuild ? null : map; Bucket.Tint = HouseTintOf(f.centre); if (HouseWallsOn && !skylineBuild) { if (polySiding) HouseBlockBegin(f, f.centre, houseMainSlope, hpHalfDepth); else { houseBrickLook = HouseBrickChoose(f.centre, f.h < 6.5f); houseBrickBase = false; houseStoreyM = HouseMinStoreyM; houseBrickAt = f.centre; } } }   // HOUSE WALLS: storeys from the pad, its colour, brick or siding
+                sb9End = sb9Poly = false;
+                if (wallSlot == Slot.FacadeHouse && !block && !floating && !onOutline) Sb9PolyBegin(f, fitPoly, floorP, eaveY);   // SMALL BUILDINGS 3, round 9: its front door's wall
                 int n0 = fitPoly.Count;
                 for (int i = 0; i < n0; i++)
                 {
@@ -12935,6 +12937,7 @@ namespace PSXRacing.City
                     if (sb3One) Sb3StripWall(tm, c, a, top, top + parapet, -outward, fi, floorP);
                     else if (parapet > 0f && !sb3Far) EmitFacadeQuad(tm, wallSlot, c, a, top, top + parapet, -outward);
                 }
+                if (sb9Poly) Sb9PolyDoor(tm, y0, floorP, eaveY);
                 houseFloorY = float.NaN; houseBrickLook = -1; houseBrickBase = false; houseStoreyM = HouseMinStoreyM; HouseBlockEnd();
                 // BUILDING PASS (CityMeshes.BuildingDetail.cs): a low or mid-rise's
                 // cornice, and its belt course over the ground floor (tiles only)
@@ -13441,7 +13444,7 @@ namespace PSXRacing.City
             var tintKeep = Bucket.Tint;
             if (wallSlot == Slot.FacadeHouse) Bucket.Tint = HouseTintOf(centre);   // its siding colour
             if (wallSlot == Slot.FacadeHouse && HouseWallsOn && !skylineBuild && houseBrickLook < 0) { houseBrickLook = HouseBrickChoose(centre, eave - (float.IsNaN(floor) ? y0 + BuildingSink : floor) < 4.6f); houseBrickAt = centre; }
-            if (wallSlot == Slot.FacadeHouse && !skylineBuild) Sb5GarageBegin(centre, u, v, hu, hv, floor); else sb5Gar = false;   // SMALL BUILDINGS 5
+            if (wallSlot == Slot.FacadeHouse && !skylineBuild) { Sb9Begin(centre, u, v, hu, hv, floor, eave); Sb5GarageBegin(centre, u, v, hu, hv, floor); } else { sb5Gar = false; sb9End = false; }   // SMALL BUILDINGS 5
             EmitFacadeQuad(tm, wallSlot, c2, c1, y0, eave, v);
             EmitFacadeQuad(tm, wallSlot, c1, c4, y0, eave, u);
             EmitFacadeQuad(tm, wallSlot, c4, c3, y0, eave, -v);

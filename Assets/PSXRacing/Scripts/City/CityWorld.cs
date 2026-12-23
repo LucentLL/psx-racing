@@ -133,8 +133,8 @@ namespace PSXRacing.City
         /// <summary>The world streaming now, for the FPS overlay's CITY line
         /// (null outside Charlotte).</summary>
         public static CityWorld Active { get; private set; }
-        void OnEnable() => Active = this;
-        void OnDisable() { if (Active == this) Active = null; }
+        void OnEnable() { Active = this; CityMeshes.Sb3PaintLamp(); }
+        void OnDisable() { if (Active == this) Active = null; Shader.SetGlobalFloat("_PSXPaintLamp", 0f); }
 
         // ---- THE COURSE, LOADED BEFORE THE START (owner, 2026-11-02: "Load
         // times are fine if the end result is seamless courses like Dirty

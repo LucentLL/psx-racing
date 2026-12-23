@@ -32,6 +32,9 @@ namespace PSXRacing.City
         static bool Sb4HasStrip(byte kind) => Sb3Strips && CityPropKit.Has(kind);
         static bool Sb3Here => SmallBldg3On && Sb2Here;
         public static int Sb3Wings, Sb3PropHouses;
+        /// <summary>PSX/Lit keeps a wall's paint under the street lamps and the headlights while either letter is on (it was dropped
+        /// there: every painted house, black iron and bronze frames went cream at night).</summary>
+        public static void Sb3PaintLamp() => Shader.SetGlobalFloat("_PSXPaintLamp", SmallBldg3On || SmallBldg3StripOn ? 1f : 0f);
 
         /// <summary>Is a frontage lot of this kind the pack house the generator now draws?</summary>
         static bool Sb3PropHouse(byte kind)
@@ -48,7 +51,7 @@ namespace PSXRacing.City
             if ((h & 0xFF) >= 102u || hu < 3.5f) return;   // two in five
             Vector2 v = new Vector2(-u.y, u.x);
             if (!hwMap.NearestRoadPoint(centre, 80f, true, out int ei, out float s, out _)) return;
-            Vector2 toRoad = hwMap.edges[ei].PointAt(s) - centre;
+            Vector2 toRoad = Sb9To(centre, hwMap.edges[ei].PointAt(s)) - centre;
             // the back: the long side away from the street (a house whose end faces the street: no wing)
             float dv = Vector2.Dot(toRoad, v), du = Vector2.Dot(toRoad, u);
             if (Mathf.Abs(du) > Mathf.Abs(dv)) return;
@@ -208,9 +211,11 @@ namespace PSXRacing.City
             uint fh = (uint)seed * 2654435761u; fh ^= fh >> 15;
             panel = SbPanels[(fh >> 4) % 3u];
             accent = SbAccents[(fh >> 12) % (uint)SbAccents.Length];
-            brickT = HmTint(HmNewTints[(int)((fh >> 8) % (uint)HmNewTints.Length)]);
+            brickT = HmTint(SbBricks[(int)((fh >> 8) % (uint)SbBricks.Length)]);
             brick = HmReady() && (fh % 5u) < 4u;
         }
+        /// <summary>A strip centre's bricks (round 9: browner than the houses', whose red over a whole centre was a poster).</summary>
+        static readonly Vector3[] SbBricks = { new Vector3(0.82f, 0.82f, 0.82f), new Vector3(0.70f, 0.76f, 0.80f), new Vector3(0.90f, 0.98f, 0.98f), new Vector3(0.96f, 0.90f, 0.86f) };
         static readonly Color32[] SbAccents = { new Color32(46, 68, 54, 0), new Color32(86, 48, 44, 0), new Color32(48, 58, 84, 0), new Color32(66, 56, 48, 0), new Color32(58, 82, 84, 0) };
 
         // =====================================================================
@@ -275,9 +280,59 @@ namespace PSXRacing.City
             Sb3Look(seed, out var panel, out var accent, out var brickT, out _);
             var keep = Bucket.Tint; Vector3 N = new Vector3(n.x, 0f, n.y);
             uint fh = (uint)seed * 40503u;
-            Bucket.Tint = ((fh >> 9) & 1u) == 0u ? brickT : HmTint(new Vector3(panel.r, panel.g, panel.b) / 118f);
-            HmPlain(tm, ((fh >> 9) & 1u) == 0u ? HmNew : HmPaint, a, c, ya, y1, n, floor, 0f);
+            bool brick = ((fh >> 9) & 1u) == 0u; int kind = brick ? HmNew : HmPaint;
+            Color32 wall = brick ? brickT : HmTint(new Vector3(panel.r, panel.g, panel.b) / 118f);
+            float W = Vector2.Distance(a, c);
             Vector2 dir = (c - a).normalized;
+            Color32 Shade(Color32 k, float g) => new Color32((byte)Mathf.Clamp(k.r * g, 0f, 255f), (byte)Mathf.Clamp(k.g * g, 0f, 255f), (byte)Mathf.Clamp(k.b * g, 0f, 255f), k.a);
+            // (round 9: r8's 55 m of one brick on N Tryon Street was a flat red slab whose courses beat against the screen. In bays, as
+            // such walls are laid: a pier every 7.6 m, each bay a little of its own shade and with its courses' joints elsewhere, a dark
+            // foot, a painted band under the coping, downspouts, a steel service door)
+            int bays = y1 - ya > 3f && W >= 9f && Bucket.NoCollide == false ? Mathf.Max(1, Mathf.RoundToInt(W / 7.6f)) : 1;
+            for (int k = 0; k < bays; k++)
+            {
+                uint bh = Sb4Hash(a + dir * (k * 7.6f), 397u);
+                Bucket.Tint = bays == 1 ? wall : Shade(wall, 1f + ((bh & 15u) - 7.5f) * 0.006f);
+                HmPlain(tm, kind, a + dir * (W * k / bays), a + dir * (W * (k + 1) / bays), ya, y1, n, floor, bays == 1 ? 0f : ((bh >> 4) & 31u) * 0.11f);
+            }
+            if (bays > 1)
+            {
+                bool nc = Bucket.NoCollide; Bucket.NoCollide = true;
+                Vector2 o = n * 0.025f;
+                Bucket.Tint = Shade(wall, 0.72f);
+                HmPlain(tm, kind, a + o, c + o, ya, Mathf.Max(floor, ya) + 0.75f, n, floor, 0f);
+                Bucket.Tint = panel;
+                Sb2Trim(tm, L(a + o, y1 - 0.86f, tm), L(c + o, y1 - 0.86f, tm), L(c + o, y1 - 0.58f, tm), L(a + o, y1 - 0.58f, tm), N);
+                for (int k = 0; k <= bays; k++)
+                {
+                    const float hw = 0.22f, pr = 0.11f;
+                    float x = Mathf.Clamp(W * k / bays, hw, W - hw);
+                    Vector2 p0 = a + dir * (x - hw), p1 = a + dir * (x + hw), q0 = p0 + n * pr, q1 = p1 + n * pr;
+                    Bucket.Tint = Shade(wall, 0.93f);
+                    HmPlain(tm, kind, q0, q1, ya, y1 - 0.18f, n, floor, x);
+                    HmPlain(tm, kind, p0, q0, ya, y1 - 0.18f, -dir, floor, x);
+                    HmPlain(tm, kind, q1, p1, ya, y1 - 0.18f, dir, floor, x);
+                    if ((k & 1) == 1 && x + 0.5f < W)
+                    {
+                        Bucket.Tint = accent;
+                        Sb2Board(tm, a + dir * (x + hw + 0.05f), a + dir * (x + hw + 0.15f), ya, y1 - 0.18f, n, 0.09f, false, false);
+                    }
+                }
+                Vector2 dm = a + dir * (W * ((fh >> 12) % (uint)bays + 0.5f) / bays);
+                float gy = fixMap != null ? LatticeY(fixMap, dm.x + n.x * 0.3f, dm.y + n.y * 0.3f) : float.NaN;
+                if (Mathf.Abs(gy - floor) < 0.3f)
+                {
+                    float dy = Mathf.Max(gy, floor);
+                    void Leaf(float hw, float top, float pr, Color32 t)
+                    {
+                        Bucket.Tint = t; Vector2 p = dm - dir * hw + n * pr, q = dm + dir * hw + n * pr;
+                        Sb2Trim(tm, L(p, dy, tm), L(q, dy, tm), L(q, dy + top, tm), L(p, dy + top, tm), N);
+                    }
+                    Leaf(0.56f, 2.18f, 0.035f, new Color32(52, 52, 52, 0));
+                    Leaf(0.48f, 2.10f, 0.045f, new Color32(92, 94, 96, 0));
+                }
+                Bucket.NoCollide = nc;
+            }
             Bucket.Tint = accent;
             Sb2Board(tm, a - dir * 0.05f, c + dir * 0.05f, y1 - 0.18f, y1 + 0.03f, n, 0.06f, true, true);
             Bucket.Tint = keep;
@@ -289,14 +344,36 @@ namespace PSXRacing.City
         static bool Sb3FarHere => proxyBuild && SmallBldg3StripOn && SmallBldg2On && FloorFixOn;
         static bool Sb3IsLow(int fi) => sb3Low != null && sb3Low.ContainsKey(fi) && HmReady();
 
-        /// <summary>One wall of that copy: a side or a back plain from its foot to the coping; the front one row of the atlas' windows (the
-        /// shops, lit at night) under the sign band.</summary>
+        /// <summary>One wall of that copy: a side or a back plain from its foot to the coping; the front one pane a shop
+        /// (lit at night) under the sign band.</summary>
         static void Sb3FarWall(TileMeshes tm, Vector2 a, Vector2 c, float y0, float y1, Vector2 n, int seed, float floor, bool front)
         {
             if (y1 <= y0 + 0.05f) return;
             float yg = front ? Mathf.Clamp(floor + ShopFloorH, y0, y1) : y0;
             var keep = Bucket.Tint; bool keepOn = Bucket.FacOn;
-            if (yg > y0 + 0.05f) EmitFacadeQuad(tm, Slot.FacadeGlass, a, c, y0, yg, n);
+            // (round 9: the row of the atlas' office windows was dark at night where the tile's shops are lit, so a centre's lights came
+            // on as its tile did. One pane a shop, lit where that shop is: its name's draw, its shutters', as the tile's)
+            if (front && yg > floor + 1.5f)
+            {
+                float W = Vector2.Distance(a, c); int nf = ShopFrontCount(W, true); float bw = W / nf; Vector2 dir = (c - a) / Mathf.Max(W, 0.01f);
+                Sb3Look(seed, out var pn, out _, out var bt, out bool bulk);
+                sb9Bay0 = 0; sb3Seed = seed; Bucket.FacOn = false;
+                float kick = Mathf.Max(floor + 0.45f, y0 + 0.02f);
+                yg = Mathf.Min(yg, floor + 3.1f);
+                Bucket.Tint = bulk ? bt : HmTint(new Vector3(pn.r, pn.g, pn.b) / 118f);
+                HmPlain(tm, bulk ? HmNew : HmPaint, a, c, y0, kick, n, floor, 0f);
+                Bucket.Tint = new Color32(122, 126, 130, 0);
+                for (int i = 0; i < nf && yg > kick + 0.5f; i++)
+                {
+                    Vector2 p = a + dir * (bw * i), q = a + dir * (bw * (i + 1));
+                    bool lit = Sb4Word(a, dir, bw, i) >= 0 && (Sb4Hash(p, 383u) >> 6) % 6u != 0u;
+                    float key = Sb3LiteKey(p, dir, bw, false, lit);
+                    Sb2Face(Sb2B, L(p, kick, tm), L(q, kick, tm), L(q, yg, tm), L(p, yg, tm), new Vector3(n.x, 0f, n.y),
+                            new Vector2(key + Sb3GlassU0, Sb3GlassV0), new Vector2(key + Sb3GlassU1, Sb3GlassV0), new Vector2(key + Sb3GlassU1, Sb3GlassV1), new Vector2(key + Sb3GlassU0, Sb3GlassV1));
+                }
+                Bucket.Tint = keep; Bucket.FacOn = keepOn;
+            }
+            else if (yg > y0 + 0.05f) EmitFacadeQuad(tm, Slot.FacadeGlass, a, c, y0, yg, n);
             if (y1 > yg + 0.05f)
             {
                 Sb3Look(seed, out var panel, out _, out var brickT, out _);

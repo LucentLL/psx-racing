@@ -189,21 +189,22 @@ namespace PSXRacing.City
                 Sb2Siding(tm, a, c, ws, we, outward, yRef);
                 for (int i = 0; i < bays; i++)
                 {
-                    float xm = bw * (i + 0.5f);
-                    if (Sb5InGarage(a + dir * (xm - half), a + dir * (xm + half), ws, outward)) continue;
-                    Sb2FlatWindow(tm, a + dir * (xm - half), a + dir * (xm + half), ws, we, outward);
+                    float xm = bw * (i + 0.5f), hh = half; Sb9Bay(a, dir, bays, ws, outward, ref xm, ref hh);
+                    if (Sb5InGarage(a + dir * (xm - hh), a + dir * (xm + hh), ws, outward)) continue;
+                    Sb2FlatWindow(tm, a + dir * (xm - hh), a + dir * (xm + hh), ws, we, outward);
                 }
                 Bucket.Tint = tint;
                 return;
             }
             for (int i = 0; i < bays; i++)
             {
-                float xm = bw * (i + 0.5f), x0 = xm - half, x1 = xm + half;
+                float xm = bw * (i + 0.5f), hh = half; bool byDoor = Sb9Bay(a, dir, bays, ws, outward, ref xm, ref hh);   // SMALL BUILDINGS 3, round 9
+                float x0 = xm - hh, x1 = xm + hh;
                 if (Sb5InGarage(a + dir * x0, a + dir * x1, ws, outward)) continue;   // SMALL BUILDINGS 5: the garage door stands there
                 Bucket.Tint = tint;
                 Sb2Siding(tm, a + dir * x, a + dir * x0, ws, we, outward, yRef);
                 Sb2Window(tm, a + dir * x0, a + dir * x1, ws, we, outward, -1, yRef, true);
-                if (i == bays - 1) Sb4WindowUnit(tm, a + dir * x0, a + dir * x1, ws, yRef, outward);   // SMALL BUILDINGS 4
+                if (i == bays - 1 && !byDoor) Sb4WindowUnit(tm, a + dir * x0, a + dir * x1, ws, yRef, outward);   // SMALL BUILDINGS 4
                 x = x1;
             }
             Bucket.Tint = tint;
@@ -222,7 +223,7 @@ namespace PSXRacing.City
                 sb2StreetAt = houseBrickAt; sb2StreetOk = false;
                 if (hwMap.NearestRoadPoint(houseBrickAt, 60f, true, out int ei, out float s, out _))
                 {
-                    var d = hwMap.edges[ei].PointAt(s) - houseBrickAt;
+                    var d = Sb9To(houseBrickAt, hwMap.edges[ei].PointAt(s)) - houseBrickAt;
                     if (d.sqrMagnitude > 0.01f) { sb2StreetDir = d.normalized; sb2StreetOk = true; sb2StreetM = d.magnitude; }
                 }
             }
@@ -569,20 +570,26 @@ namespace PSXRacing.City
             Vector2 o = n * 0.02f;
             var shade = new Color32(TintByte(0.62f), TintByte(0.62f), TintByte(0.62f), 0);
             int panels = Mathf.Max(2, Mathf.RoundToInt(W / 0.55f));
+            // (round 9: 1.5 cm lines broke up into loose strokes from the road - the door read as white brick. Lines a pixel wide at
+            // 25 m, soft enough to go quietly past that)
+            float lw = Sb3Here ? 0.028f : 0.015f, lv = Sb3Here ? 0.013f : 0.008f;
+            var line = Sb3Here ? new Color32(TintByte(0.80f), TintByte(0.80f), TintByte(0.80f), 0) : shade;
             for (int k = 0; k < 4; k++)
             {
                 float y0 = foot + k * H / 4f, y1 = y0 + H / 4f - 0.02f;
                 Bucket.Tint = Sb2White;
                 Sb2Trim(tm, L(a + o, y0, tm), L(c + o, y0, tm), L(c + o, y1, tm), L(a + o, y1, tm), N);
                 Bucket.Tint = shade;   // the joint
-                Sb2Trim(tm, L(a + o * 0.5f, y1, tm), L(c + o * 0.5f, y1, tm), L(c + o * 0.5f, y1 + 0.02f, tm), L(a + o * 0.5f, y1 + 0.02f, tm), N);
+                float jt = Sb3Here ? 0.03f : 0f;   // (r8: seen from over it the wall behind showed through as a dotted black line)
+                Sb2Trim(tm, L(a + o * 0.5f, y1 - jt, tm), L(c + o * 0.5f, y1 - jt, tm), L(c + o * 0.5f, y1 + 0.02f + jt, tm), L(a + o * 0.5f, y1 + 0.02f + jt, tm), N);
                 // the raised panels' shadow lines (a line under each panel row, and between panels)
+                Bucket.Tint = line;
                 float py = y0 + 0.08f;
-                Sb2Trim(tm, L(a + o * 1.2f, py, tm), L(c + o * 1.2f, py, tm), L(c + o * 1.2f, py + 0.015f, tm), L(a + o * 1.2f, py + 0.015f, tm), N);
+                Sb2Trim(tm, L(a + o * 1.2f, py, tm), L(c + o * 1.2f, py, tm), L(c + o * 1.2f, py + lw, tm), L(a + o * 1.2f, py + lw, tm), N);
                 for (int i = 1; i < panels; i++)
                 {
                     Vector2 m = a + along * (W * i / panels) * Mathf.Sign(Vector2.Dot(c - a, along)) + o * 1.2f;
-                    Sb2Trim(tm, L(m - along * 0.008f, y0 + 0.08f, tm), L(m + along * 0.008f, y0 + 0.08f, tm), L(m + along * 0.008f, y1 - 0.08f, tm), L(m - along * 0.008f, y1 - 0.08f, tm), N);
+                    Sb2Trim(tm, L(m - along * lv, y0 + 0.08f, tm), L(m + along * lv, y0 + 0.08f, tm), L(m + along * lv, y1 - 0.08f, tm), L(m - along * lv, y1 - 0.08f, tm), N);
                 }
             }
             Bucket.Tint = Sb2White;

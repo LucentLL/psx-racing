@@ -528,6 +528,7 @@ namespace PSXRacing.City
             foreach (var r in stepRuns)
             {
                 Vector2 ra = Vector2.Lerp(a, c, (float)r.i0 / nf), rc = Vector2.Lerp(a, c, (float)r.i1 / nf);
+                sb9Bay0 = r.i0;   // SMALL BUILDINGS 5: the run's first bay, for the shops' names
                 if (bays && Sb3Strips) { Sb3Storefront(tm, ra, rc, r.rf, RunTopDrawn(r, bandTop), outward, baysSeed); sb4Strip = sb3One; sb5RunAt++; }   // (round 7: the covered walk and its signs on a one-storey strip only)
                 EmitStorefront(tm, ra, rc, r.rf, r.rTop, y1, outward);
                 sb4Strip = false;

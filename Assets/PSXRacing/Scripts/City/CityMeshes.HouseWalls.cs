@@ -428,7 +428,7 @@ namespace PSXRacing.City
             sb5GableDoor = false; sb5DoorAt = new Vector2(float.NaN, 0f);
             if (!HouseDoorOn || hwMap == null || float.IsNaN(floor) || houseUnitRow) return;   // (a block of units: a door a unit)
             if (!hwMap.NearestRoadPoint(centre, 60f, true, out int ei, out float s, out _)) return;
-            var q = hwMap.edges[ei].PointAt(s);
+            var q = Sb9To(centre, hwMap.edges[ei].PointAt(s));   // (SMALL BUILDINGS 3, round 9: its own driveway's street)
             float side = Vector2.Dot(q - centre, v) >= 0f ? 1f : -1f;
             if (Sb3Here)
             {
@@ -743,7 +743,7 @@ namespace PSXRacing.City
                 if (hm.cls == HmBrickFront || hm.cls == HmStoneFront) HouseMixNoFront++;
                 return;
             }
-            Vector2 to = hwMap.edges[ei].PointAt(s) - hmAt;
+            Vector2 to = Sb9To(hmAt, hwMap.edges[ei].PointAt(s)) - hmAt;
             if (to.sqrMagnitude < 1f) return;
             to.Normalize();
             Vector2 dir = (c - a).normalized, perp = new Vector2(-dir.y, dir.x);
@@ -815,7 +815,8 @@ namespace PSXRacing.City
                 float bw = W / bays, half = bw * (HouseWinU1 - HouseWinU0) * 0.5f, x = 0f;
                 for (int i = 0; i < bays; i++)
                 {
-                    float xm = bw * (i + 0.5f), x0 = xm - half, x1 = xm + half;
+                    float xm = bw * (i + 0.5f), hh = half; Sb9Bay(a, dir, bays, ws, outward, ref xm, ref hh);
+                    float x0 = xm - hh, x1 = xm + hh;
                     Vector2 p0 = a + dir * x0, p1 = a + dir * x1;
                     if (Sb5InGarage(p0, p1, ws, outward)) continue;   // SMALL BUILDINGS 5: the garage door stands there
                     Bucket.Tint = tint;

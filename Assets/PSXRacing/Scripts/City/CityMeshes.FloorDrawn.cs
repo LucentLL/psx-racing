@@ -103,6 +103,7 @@ namespace PSXRacing.City
             fdGathered = false; fdGathering = false;
             fdMin = tileMin;
             padQueue.Clear();
+            sb9Walks.Clear();
         }
 
         /// <summary>Triangles gathered a step of the time-sliced build (about 2-3 ms in the editor; the city perf
@@ -365,6 +366,7 @@ namespace PSXRacing.City
         /// concrete (a bay takes one only on a tile already drawing paved ground: no new submesh, so no new draw).</summary>
         static void FloorDrawnFlushPads(CityMap map, TileMeshes tm)
         {
+            Sb9FlushWalks(map, tm);   // SMALL BUILDINGS 5: the strip centres' covered walks (their switch on)
             if (padQueue.Count == 0) return;
             foreach (var p in padQueue) EmitPad(tm, map, p.ra, p.rc, p.n, p.top, p.lt, p.rt, p.fronts);
             padQueue.Clear();

@@ -28,7 +28,9 @@ NAMES = {}      # picture digest -> a readable name (the first material that use
 NICE = {"f8056c33": "enamel", "b5fff999": "cast", "f4b2c9e7": "paint", "2784abb5": "brick", "81560af3": "whitewash",
         "2bd41960": "wood", "0ac23d44": "coil", "a9057a5c": "fan", "2746673a": "louvre", "83ec2344": "railcard",
         "80001be6": "clapboard", "0f9dfb17": "shingle", "348ac774": "garage", "cb4674d9": "door", "9fc48691": "metalroof",
-        "a1f2250b": "display1", "828ddfe0": "display2", "b4b622cd": "display3", "fd3d7cbf": "windows"}
+        "a1f2250b": "display1", "828ddfe0": "display2", "b4b622cd": "display3", "fd3d7cbf": "windows",
+        "4259997f": "trim"}      # (Carolina_Residential_R4: the painted porch pieces)
+ROOM, ROOM_UP = "display_a4a6", 1.8   # the restaurant's dining room
 pictures = {}
 
 
@@ -103,6 +105,14 @@ for f in sorted(os.listdir(src)):
                     ao = np.clip(o[..., 0:1] / 255.0, 0, 1) ** (1 / 2.2)
                     c = c * ao
                     Image.fromarray(smooth(o[..., 1])).save(os.path.join(out, f"bk_{key}_r.png"))
+            if key == ROOM:
+                # (round 9: the restaurant's dining room is lit after dark, PSX/Lit _NightFace: the picture as bright as a lit room,
+                # the day's dimness in the vertex colour, which the glow does not read; the frames and the panels under them stay dark)
+                c = np.clip(c * ROOM_UP, 0, 255); q = 512 / 700.0; nm = np.zeros((512, 512), np.uint8)
+                for x0, x1 in ((11, 223), (245, 454), (476, 687)):
+                    nm[int(151 * q):int(619 * q), int(x0 * q):int(x1 * q)] = 255; nm[int(12 * q):int(127 * q), int(x0 * q):int(x1 * q)] = 170
+                z = np.zeros_like(nm)
+                Image.fromarray(np.stack([nm, z + 60, z, z + 255], 2), "RGBA").save(os.path.join(out, f"bk_{key}_night.png"))
             if m.get("alphaMode") == "MASK":
                 a = np.asarray(Image.open(io.BytesIO(col)).convert("RGBA"))[..., 3:4]
                 Image.fromarray(np.concatenate([smooth(c), a], 2), "RGBA").save(os.path.join(out, f"bk_{key}.png"))
@@ -133,7 +143,7 @@ for f in sorted(os.listdir(src)):
                 idx = acc(p["indices"]).astype(np.int64).reshape(-1, 3)
                 pos[:, 0] *= -1; nr[:, 0] *= -1; uv[:, 1] = 1.0 - uv[:, 1]
                 idx = idx[:, [0, 2, 1]] + base
-                c = np.clip(np.round(np.array(m["fac"][:3]) * 127.5), 0, 255).astype(np.uint8)
+                c = np.clip(np.round(np.array(m["fac"][:3]) * 127.5 / (ROOM_UP if m["tex"] == "bk_" + ROOM else 1.0)), 0, 255).astype(np.uint8)
                 P.append(pos); N.append(nr); U.append(uv); C.append(np.tile(np.array([c[0], c[1], c[2], 0], np.uint8), (len(pos), 1)))
                 groups.setdefault(m["key"], []).append(idx); base += len(pos)
         if not P:

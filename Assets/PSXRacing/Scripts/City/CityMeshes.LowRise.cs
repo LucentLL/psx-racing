@@ -683,7 +683,7 @@ namespace PSXRacing.City
             {
                 float w4 = Mathf.Clamp(hv * 0.42f, 1.55f, 2.3f);
                 Sb4Steeple(tm, centre + u * fe * (hu - w4 - 1.2f), u * fe, w4, ridge - w4 * (rise / hv) - 0.10f, info.area);
-                Sb4Portico(tm, map, centre + u * (fe * hu), u * fe, floor, y0);
+                Sb4Portico(tm, map, centre + u * (fe * hu), u * fe, floor, y0, eave, 2f * hv);
                 steeple = false;
             }
             Vector2 endA = fe > 0 ? c4 : c2, endC = fe > 0 ? c1 : c3;   // the street gable, left to right seen from outside

@@ -33,12 +33,60 @@ namespace PSXRacing.EditorTools
             CityMeshes.SmallBldg2On = false; CityMeshes.SmallBldg3On = false; CityMeshes.SmallBldg3StripOn = false; CityMeshes.SmallBldg2BrickOn = false;
             System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "off"); System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", "1"); Run();
             System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", null);
-            CityMeshes.SmallBldg2On = true; System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "before"); Run();
+            CityMeshes.SmallBldg2On = true; ByLetter();
+            System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "before"); Run();
             CityMeshes.Sb2Windows = CityMeshes.Sb2Doors = CityMeshes.Sb2Gutters = CityMeshes.Sb2CornerCount = 0;
             CityMeshes.SmallBldg3On = true; CityMeshes.SmallBldg3StripOn = System.Environment.GetEnvironmentVariable("PSX_SB3_JOB_STRIPS") != "0"; CityMeshes.SmallBldg2BrickOn = System.Environment.GetEnvironmentVariable("PSX_SB2_JOB_BRICK") != "0";
             System.Environment.SetEnvironmentVariable("PSX_HM_FLICK", "1");
             System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "after"); Run();
             if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern System.IntPtr GetCurrentThread();
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetThreadTimes(System.IntPtr t, out long made, out long gone, out long kernel, out long user);
+        static double ThreadMs() { GetThreadTimes(GetCurrentThread(), out _, out _, out long k, out long u); return (k + u) / 10000.0; }
+
+        /// <summary>What each letter of PSX_CITY_SMALLBLDG3 costs by itself: triangles a tile, and the build in this thread's own
+        /// processor time (the clock on the wall measured the machine's other work: r8 read 408 and 3,807 ms), the states in turn,
+        /// the least of three. Screenshots/bldg/sb2_letters.txt.</summary>
+        static void ByLetter()
+        {
+            var sb = new StringBuilder("BY LETTER: triangles a tile (3 x 3 ring), thread ms a tile (least of 3 rounds)\n");
+            try
+            {
+                var map = CityMap.Get(); CityMeshes.HouseMixPrime(map);
+                var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
+                var fields = typeof(CityMeshes.TileMeshes).GetFields().Where(f => f.FieldType == typeof(Mesh)).ToArray();
+                var states = new (string, bool, bool)[] { ("old", false, false), ("h", true, false), ("s", false, true), ("hs", true, true) };
+                foreach (var (name, c) in new (string, Vector2)[] { ("dilworth", LL(35.2050, -80.8530)), ("millvillage", LL(35.2470, -80.8010)), ("ranch", LL(35.2300, -80.7850)), ("strip", LL(35.1737, -80.8487)), ("tryon start", LL(35.251798, -80.810356)) })
+                {
+                    int cx = Mathf.FloorToInt(c.x / CityMeshes.TileSize), cz = Mathf.FloorToInt(c.y / CityMeshes.TileSize);
+                    var ms = new double[states.Length]; var tris = new long[states.Length]; var most = new long[states.Length];
+                    for (int r = 0; r < 4; r++)   // (round 0 warms up)
+                        for (int s = 0; s < states.Length; s++)
+                        {
+                            CityMeshes.SmallBldg3On = states[s].Item2; CityMeshes.SmallBldg3StripOn = states[s].Item3; CityMeshes.Sb3StripHeights(map);
+                            double t0 = ThreadMs(), kill = 0; long all = 0, top = 0;
+                            for (int dz = -1; dz <= 1; dz++)
+                                for (int dx = -1; dx <= 1; dx++)
+                                {
+                                    var tm = CityMeshes.Build(map, trims, proc, cx + dx, cz + dz);
+                                    double k0 = ThreadMs(); long one = 0;
+                                    foreach (var f in fields) { var m = f.GetValue(tm) as Mesh; if (m != null) for (int q = 0; q < m.subMeshCount; q++) one += (long)m.GetIndexCount(q) / 3; }
+                                    all += one; if (one > top) top = one;
+                                    Kill(tm, fields); kill += ThreadMs() - k0;
+                                }
+                            double e = (ThreadMs() - t0 - kill) / 9.0;
+                            tris[s] = all / 9; most[s] = top;
+                            if (r > 0) ms[s] = r == 1 ? e : System.Math.Min(ms[s], e);
+                        }
+                    for (int s = 0; s < states.Length; s++) sb.AppendLine($"  {name} {states[s].Item1}: {tris[s]:N0} triangles a tile, densest {most[s]:N0}, {ms[s]:0.0} ms");
+                }
+                CityMeshes.SmallBldg3On = CityMeshes.SmallBldg3StripOn = false; CityMeshes.Sb3StripHeights(map);
+            }
+            catch (System.Exception ex) { sb.AppendLine("BY LETTER FAILED " + ex); }
+            Debug.Log("[SmallBldg2] " + sb);
+            File.WriteAllText(Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "bldg", "sb2_letters.txt"), sb.ToString());
         }
 
         public static void RunBoth()

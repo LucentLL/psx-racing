@@ -23,7 +23,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static int Sb4Posts, Sb4Rails, Sb4StepSets, Sb4Acs, Sb4Mail, Sb4Vents, Sb4Dishes, Sb4WinAcs, Sb4Porticos, Sb4Steeples, Sb4Canopies, Sb4Rtus, Sb4Food;
-        public static string Sb4Counts => $"posts {Sb4Posts} rails {Sb4Rails} steps {Sb4StepSets} condensers {Sb4Acs} window units {Sb4WinAcs} mailboxes {Sb4Mail} vents {Sb4Vents} dishes {Sb4Dishes} porticos {Sb4Porticos} steeples {Sb4Steeples} canopy bays {Sb4Canopies} roof units {Sb4Rtus} restaurants {Sb4Food} shop signs {Sb4Signs} doors on gable ends {Sb5GableDoors} low garages {Sb5OutDoors} flat-roofed porches {Sb5LowPorches}, one-storey strip fronts {Sb3Fascias} walls {Sb3StripWalls}";
+        public static string Sb4Counts => $"posts {Sb4Posts} rails {Sb4Rails} steps {Sb4StepSets} condensers {Sb4Acs} window units {Sb4WinAcs} mailboxes {Sb4Mail} vents {Sb4Vents} dishes {Sb4Dishes} porticos {Sb4Porticos} steeples {Sb4Steeples} canopy bays {Sb4Canopies} roof units {Sb4Rtus} restaurants {Sb4Food} shop signs {Sb4Signs} doors on gable ends {Sb5GableDoors} low garages {Sb5OutDoors} flat-roofed porches {Sb5LowPorches}, one-storey strip fronts {Sb3Fascias} walls {Sb3StripWalls}; fronts by their driveway {Sb9Drives}, narrow ends with a door {Sb9Ends}, own-plan houses with a door {Sb9PolyDoors} (none fits {Sb9PolyNone}), covered walks {Sb9WalkLen:0} m";
 
         static bool Sb4Has(byte kind) => Sb3Here && CityPropKit.Has(kind);
         static uint Sb4Hash(Vector2 c, uint salt) => HouseHash(Mathf.RoundToInt(c.x * 2f), Mathf.RoundToInt(c.y * 2f), salt);
@@ -213,9 +213,15 @@ namespace PSXRacing.City
                 Vector2 to = (d.target - d.foot).normalized, nr = d.nrm.normalized;
                 if (Vector2.Dot(nr, to) < 0f) nr = -nr;       // away from the street
                 float s0 = ((h >> 2) & 1u) == 0u ? 1f : -1f;
+                // (round 9: where a sidewalk lies along the kerb the post stood in the middle of it. An old street has its boxes at the
+                // doors; a newer one has them at the back of the walk)
+                float back = 0.5f;
+                Vector2 t1 = e.PointAt(d.s + 1f) - e.PointAt(d.s - 1f);
+                float wk = WalkWidthForTools(map, e, t1.x * nr.y - t1.y * nr.x > 0f ? 1 : -1);
+                if (wk > 0.3f) { if (era != EraModern) continue; back = wk + 0.3f; }
                 for (int t = 0; t < 2; t++)
                 {
-                    Vector2 p = d.foot + d.along.normalized * ((t == 0 ? s0 : -s0) * (CityHouses.DriveW * 0.5f + CityHouses.FlareM + 0.55f)) + nr * 0.5f;
+                    Vector2 p = d.foot + d.along.normalized * ((t == 0 ? s0 : -s0) * (CityHouses.DriveW * 0.5f + CityHouses.FlareM + 0.55f)) + nr * back;
                     if (OnDriveway(p, 0.3f)) continue;
                     if (map.NearestRoadPoint(p, 30f, false, out int e2, out _, out float d2) && d2 < map.edges[e2].width * 0.5f + 0.3f) continue;
                     CityPropKit.Piece(tm.props, CityPropKit.Mailbox, L(p, PlinthGround(map, p) - 0.02f, tm), -nr, 0f, 0, true);
@@ -244,12 +250,14 @@ namespace PSXRacing.City
         }
 
         /// <summary>The portico on the street gable: four columns, a pediment and the doors, on a stone platform.</summary>
-        static void Sb4Portico(TileMeshes tm, CityMap map, Vector2 mid, Vector2 n, float floor, float foot)
+        static void Sb4Portico(TileMeshes tm, CityMap map, Vector2 mid, Vector2 n, float floor, float foot, float eave, float wall)
         {
+            // (round 9: to the front's size, up to 1.6 times: on a 28 m gable r8's stood as a garden porch)
+            float k = Mathf.Clamp(Mathf.Min((eave - floor + 0.9f) / 5.99f, wall * 0.36f / 5.06f), 1f, 1.6f);
             var keep = Bucket.Tint; Bucket.Tint = Sb2White;
             var st = buckets[(int)Slot.RoofFlat];
             Vector2 al = new Vector2(-n.y, n.x);
-            const float hw = 2.75f, dp = 2.75f;
+            float hw = 2.75f * k, dp = 2.75f * k;
             Vector2 a0 = mid - al * hw, a1 = mid + al * hw, f0 = a0 + n * dp, f1 = a1 + n * dp;
             float y = floor + 0.03f, hS = (y - foot) / RoofFlatM;
             st.Up(L(a0, y, tm), L(a1, y, tm), L(f1, y, tm), L(f0, y, tm), new Vector2(0f, 0f), new Vector2(2f * hw / RoofFlatM, 0f), new Vector2(2f * hw / RoofFlatM, dp / RoofFlatM), new Vector2(0f, dp / RoofFlatM));
@@ -257,7 +265,7 @@ namespace PSXRacing.City
             st.Wall(L(a0, 0f, tm), L(f0, 0f, tm), foot, y, -al, 0f, dp / RoofFlatM, 0f, hS);
             st.Wall(L(f1, 0f, tm), L(a1, 0f, tm), foot, y, al, 0f, dp / RoofFlatM, 0f, hS);
             Bucket.Tint = keep;
-            CityPropKit.Piece(tm.props, CityPropKit.ChurchPortico, L(mid + n * 1.3f, y - 0.01f, tm), n);
+            CityPropKit.Piece(tm.props, CityPropKit.ChurchPortico, L(mid + n * (1.3f * k), y - 0.01f, tm), n, 5.055f * k, CityPropKit.HeightCode(k));
             hwMap = map; houseBrickAt = mid;
             Sb4Flight(tm, mid + n * dp, n, al, y);
             Sb4Porticos++;
@@ -306,6 +314,7 @@ namespace PSXRacing.City
                 tm.lamps.Add(new Lamp { foot = new Vector3(hd.x, yFloor, hd.z), head = hd, height = y - 0.05f - yFloor, kind = LampDeck, breakaway = true, mercury = true });
             }
             sb5CanopyY = y;
+            Sb9QueueWalk(a, c, n, yFloor);
             return true;
         }
 
@@ -348,13 +357,13 @@ namespace PSXRacing.City
         /// let: the sign over the walk and the room behind the glass are the same shop's.</summary>
         static int Sb4Word(Vector2 a, Vector2 dir, float bw, int i)
         {
-            int k = (int)(Sb4Hash(a, 353u) % CityPropKit.StripSigns);
-            for (int j = 0; ; j++)
-            {
-                uint h = Sb4Hash(a + dir * (bw * j), 359u);
-                k = (k + 1 + (int)(h % 7u)) % CityPropKit.StripSigns;
-                if (j == i) return (h >> 8) % 10u == 0u ? -1 : k;
-            }
+            // (round 9: counted along the whole front, not from each step of its floor: r8 had one hair salon beside the next at a
+            // step. Seven on in a list of 24 each time: no name twice within 24 shops)
+            int g = sb9Bay0 + i;
+            uint b = (uint)sb3Seed * 2654435761u; b ^= b >> 15;
+            uint h = HouseHash(sb3Seed, g + (dir.x > 0f ? 97 : 0) + (dir.y > 0f ? 193 : 0), 359u);
+            if ((h >> 8) % 10u == 0u) return -1;
+            return (int)((b % CityPropKit.StripSigns + (uint)(g * 7) + (dir.x > 0f ? 5u : 0u) + (dir.y > 0f ? 11u : 0u)) % CityPropKit.StripSigns);
         }
 
         /// <summary>A roof unit in place of GearBox's plain box (the box's own place and clearances).</summary>
@@ -397,6 +406,8 @@ namespace PSXRacing.City
             return l;
         }
 
+        static readonly byte[] Sb4FoodWords = { 4, 5, 12, 13, 16 };   // (strip_signs.py: pizza, wings, donuts, tacos, Chinese food)
+
         /// <summary>A small shop building by a road or lot, outside the core, the size of the restaurant's shell (about 18 x 11 m),
         /// drawn as it: four in ten of them. The shell faces the road (its colliders are the model's).</summary>
         static bool Sb4Restaurant(CityMap map, TileMeshes tm, int fi, CityMap.Footprint f, float floor, float y0)
@@ -416,6 +427,13 @@ namespace PSXRacing.City
             st.Wall(L(p0, 0f, tm), L(p3, 0f, tm), y0, y, al, 0f, 2f * hz / RoofFlatM, 0f, (y - y0) / RoofFlatM);
             Bucket.Tint = keep;
             CityPropKit.Piece(tm.props, CityPropKit.FastFoodShell, L(f.centre, y - 0.01f, tm), n, sx);
+            // (round 9) its sign: r8's board was blank. One of the strip centres' own food words over the board on the mansard
+            if (Sb4HasStrip(CityPropKit.StripSign0))
+            {
+                float bw = Mathf.Min(4.8f, 4.82f * sx / 18f), bh = bw * 0.25f;
+                CityPropKit.Piece(tm.props, (byte)(CityPropKit.StripSign0 + Sb4FoodWords[(LrHash(f.centre, 71) >> 12) % (uint)Sb4FoodWords.Length]),
+                                  L(f.centre + n * 6.0f, y - 0.01f + 4.69f - bh * 0.5f, tm), n, bw, CityPropKit.HeightCode(bh / 1.1f), true);
+            }
             Sb4Food++;
             return true;
         }

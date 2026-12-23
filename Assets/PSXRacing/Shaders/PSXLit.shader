@@ -1088,6 +1088,7 @@ Shader "PSX/Lit"
             // 1 once an hour has been applied (TimeOfDay.Apply): the shoulder
             // and the per-pixel sun. 0 = the old vertex clamp, bit for bit.
             float _PSXSunModel;
+            float _PSXPaintLamp;   // (BLDGCLT 12-22) 1: a painted surface (_HouseTint) keeps its paint under the lamps and the headlights (CityWorld)
 
             // THE SHOULDER (the DAY PASS in the header). Linear light. Up to
             // the toe nothing changes; above it the light approaches
@@ -2027,6 +2028,12 @@ Shader "PSX/Lit"
                 // CITY POP-IN: xy the fade table's texel, z 1 = a proxy of a tile
                 // the proxies wholly draw
                 float3 tileUV : TEXCOORD9;
+            #if !defined(PSX_FACADE) && !defined(PSX_ATLAS) && !defined(PSX_LODFADE)
+                #define PSX_PAINTVARY 1
+                // (BLDGCLT 12-22) the paint (_HouseTint: x2 the vertex colour), for the lights added per pixel. It rode on the sun's
+                // and the sky's light only: at night a green house, a black mailbox and a bronze shopfront were all cream under a lamp
+                half3 paint : TEXCOORD10;
+            #endif
             #ifdef PSX_LODFADE
                 // the INSTANCE's distance (its origin), not the pixel's: a level
                 // hands over for the whole tree at once (MeshForest buckets by it)
@@ -2421,7 +2428,11 @@ Shader "PSX/Lit"
                 // number it used to be given.
                 // HOUSE WALLS (CityMeshes.HouseWalls.cs): a house's siding colour, x2 the vertex colour (128 grey = as painted)
                 // (houses round 3: 2 = the roof shingles - only vertices marked alpha 1 by the house roofs take it)
-                if (_HouseTint > 0.5 && (_HouseTint < 1.5 || v.color.a > 0.99)) { half3 hk = (half3)(v.color.rgb * 2.0); amb *= hk; sunL *= hk; }
+                half3 hkL = half3(1, 1, 1);
+                if (_HouseTint > 0.5 && (_HouseTint < 1.5 || v.color.a > 0.99)) { half3 hk = (half3)(v.color.rgb * 2.0); amb *= hk; sunL *= hk; if (_PSXPaintLamp > 0.5) hkL = hk; }
+            #ifdef PSX_PAINTVARY
+                o.paint = hkL;
+            #endif
                 if (_PSXSunModel < 0.5) { amb = saturate(amb + sunL); sunL = half3(0, 0, 0); }
             #ifdef PSX_BAKEDSKY
                 // no hour applied, the sun is inside amb: leave it whole
@@ -3760,6 +3771,9 @@ Shader "PSX/Lit"
                 float3 headD, headS, lampD, lampS;
                 PSXHeadlightsBoth(i.wpos, N, V, WET_HEAD_POW, specOn, headD, headS);
                 PSXLampsBoth(i.wpos, N, V, WET_LAMP_POW, specOn, lampD, lampS);
+            #ifdef PSX_PAINTVARY
+                headD *= i.paint; lampD *= i.paint;
+            #endif
             #ifdef PSX_FACADE
                 // (night-r1 12-07, lampglints; NightR1.cs) THE LAMPS IN DRY GLASS AND METAL, at night: the facade's
                 // glass and metal (the materials block below) walk the facades' own glint table (StreetLights: the
@@ -4510,7 +4524,7 @@ Shader "PSX/Lit"
                     // factor (was x _PSXNight), a shopfront while it is open
                     float homeK = _PSXWinOccupancy.y;
                     float on = max(shop * step(frac(h * 5.31 + 0.17), _PSXWinOccupancy.z),
-                                   step(h, min(lerp(WIN_LIT_FRAC, WIN_LIT_FRAC_CITY, cityNight) * homeK, WIN_HOME_CAP)));
+                                   step(h, min(lerp(WIN_LIT_FRAC, WIN_LIT_FRAC_CITY, cityNight * (_PSXPaintLamp > 0.5 && _HouseTint > 0.5 ? 0.0 : 1.0)) * homeK, WIN_HOME_CAP)));
                     float3 hue = WIN_WARM;
                     // the city's whole lit storeys: one key per building and
                     // storey, so a band runs the width of the building
@@ -4518,6 +4532,8 @@ Shader "PSX/Lit"
                     float storey = floor((i.wpos.y - streetY) / WIN_STOREY_M);
                     float bh = PSXLitHash(float2(bk * 113.0 + 7.0, storey));
                     float band = cityNight * step(bh, min(WIN_BAND_FRAC * homeK, WIN_HOME_CAP)) * step(1.0, storey);
+                    // (BLDGCLT 12-22: a house has no lit storeys - the storey's line ran through its windows, lit above it and dark under it)
+                    if (_PSXPaintLamp > 0.5 && _HouseTint > 0.5) band = 0.0;
                     on = max(on, band);
                     hue = lerp(hue, WIN_SHOP, shop);
                     float bright = lerp(WIN_DIM, 1.0, frac(h * 11.3)) * WIN_GAIN * cityGain;
