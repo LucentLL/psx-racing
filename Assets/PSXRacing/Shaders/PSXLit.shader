@@ -5063,17 +5063,20 @@ Shader "PSX/Lit"
         // THE WORLD IN THE WATER (2026-10-17; PSXWetSSR.cginc says it all):
         // drawn only by SpeedBlurFeature's WetPass, only for the renderers
         // WetReflections tagged wet, only on a PC with REFLECTIONS on. URP's
-        // own passes never pick it: its LightMode is nobody else's. No depth
-        // test or write - the depth buffer is bound as a TEXTURE here, and the
-        // fragment tests itself against it.
+        // own passes never pick it: its LightMode is nobody else's. The
+        // camera's depth is bound as a TEXTURE here and the fragment tests
+        // itself against it, with a tolerance of 5 cm and a little; where two
+        // wet surfaces lie closer than that (a kerb's foot, the gutter over the
+        // road) THE NEAREST WINS, by the pass's own depth buffer (12-23: the
+        // last one drawn did, and Unity's order moves with the view).
         Pass
         {
             Name "WetSSR"
             Tags { "LightMode" = "PSXWetSSR" }
             Cull [_Cull]
-            Offset [_ZOffF], [_ZOffU]   // (read only when the pass has a depth buffer of its own: WetReflections.NearestWins)
-            ZWrite Off
-            ZTest Always
+            Offset [_ZOffF], [_ZOffU]
+            ZWrite On
+            ZTest LEqual
             CGPROGRAM
             #pragma vertex vertSSR
             #pragma fragment fragSSR

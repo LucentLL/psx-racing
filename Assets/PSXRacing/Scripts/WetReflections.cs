@@ -65,15 +65,6 @@ namespace PSXRacing
         /// <summary>The mirror's strength (1 in the game); tools may turn it.</summary>
         public static float Strength = 1f;
 
-        /// <summary>(srpbatch) WHICH OF TWO WET SURFACES MIRRORS. The pass has no depth test, only the shader's own
-        /// tolerance (5 cm and a little). Where two wet surfaces lie closer than that - a kerb's foot, the gutter over the
-        /// road under it - both pass, and the LAST ONE DRAWN stayed: Unity's sorting, which moves with the view and is
-        /// another one with the batcher on (12-23, C7 in the night rain: 14,575 pixels along the kerbs). True: the pass
-        /// has a depth buffer of its own and the NEAREST wins, in any order. On with the batcher; without it the picture
-        /// is the shipped one to the pixel. Tools: 0 never, 1 always, -1 the game's rule.</summary>
-        public static int Nearest = -1;
-        public static bool NearestWins => Nearest < 0 ? SrpBatching.On : Nearest > 0;
-
         public static void PreviewSet(Camera cam, int mode)
         {
             PreviewCamera = cam;

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -528,8 +527,6 @@ namespace PSXRacing
             }
 
             static readonly int MipsId = Shader.PropertyToID("_PSXSSRMips");
-            static readonly ShaderTagId[] nearTag = new ShaderTagId[1];
-            static readonly RenderStateBlock[] nearState = new RenderStateBlock[1];
 
             class MipData { public TextureHandle copy; }
 
@@ -599,24 +596,19 @@ namespace PSXRacing
                                                                     SortingCriteria.CommonOpaque);
                     var filter = new FilteringSettings(RenderQueueRange.opaque, -1, WetReflections.WetRenderingLayer);
                     var list = new RendererListParams(renderingData.cullResults, draw, filter);
-                    if (WetReflections.NearestWins)
-                    {
-                        // (srpbatch) a depth buffer of the pass's own, empty at the start (WetReflections.NearestWins
-                        // says why; the camera's is being read as a texture here)
-                        var zd = renderGraph.GetTextureDesc(colour);
-                        zd.name = "_PSXSSROwnDepth";
-                        zd.format = GraphicsFormat.D32_SFloat;
-                        zd.clearBuffer = true;
-                        zd.filterMode = FilterMode.Point;
-                        zd.anisoLevel = 0;
-                        zd.useMipMap = zd.autoGenerateMips = zd.enableRandomWrite = false;
-                        builder.SetRenderAttachmentDepth(renderGraph.CreateTexture(zd), AccessFlags.Write);
-                        nearTag[0] = ShaderTagId.none;
-                        nearState[0] = new RenderStateBlock(RenderStateMask.Depth) { depthState = new DepthState(true, CompareFunction.LessEqual) };
-                        list.tagValues = new NativeArray<ShaderTagId>(nearTag, Allocator.Temp);
-                        list.stateBlocks = new NativeArray<RenderStateBlock>(nearState, Allocator.Temp);
-                        list.isPassTagName = false;
-                    }
+                    // WHICH OF TWO WET SURFACES MIRRORS (12-23): the pass has a small depth buffer of its own, empty at the
+                    // start, and the nearest wins (the camera's own depth is being read as a texture here). Without it the
+                    // last one drawn stayed wherever two lie closer than the shader's tolerance - a kerb's foot, the gutter
+                    // over the road - and Unity's order moves with the view, the tiles and the batcher: 14,575 pixels along
+                    // the kerbs of C7 in the night rain. 4 bytes a pixel for this one pass.
+                    var zd = renderGraph.GetTextureDesc(colour);
+                    zd.name = "_PSXSSROwnDepth";
+                    zd.format = GraphicsFormat.D32_SFloat;
+                    zd.clearBuffer = true;
+                    zd.filterMode = FilterMode.Point;
+                    zd.anisoLevel = 0;
+                    zd.useMipMap = zd.autoGenerateMips = zd.enableRandomWrite = false;
+                    builder.SetRenderAttachmentDepth(renderGraph.CreateTexture(zd), AccessFlags.Write);
                     data.wet = renderGraph.CreateRendererList(list);
                     data.copy = copy;
                     data.depth = depth;
