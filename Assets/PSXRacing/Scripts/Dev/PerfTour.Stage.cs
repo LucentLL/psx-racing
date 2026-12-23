@@ -557,6 +557,15 @@ namespace PSXRacing
                     Destroy(ai);
                     continue;
                 }
+                // &still=...: does a pause stand still, does a replay repeat itself (PerfTour.Still.cs)
+                if (off != null && !string.IsNullOrEmpty(ShotLink.Query(Request() ?? "", "still")))
+                {
+                    batches.Dispose(); setPass.Dispose(); tris.Dispose();
+                    MeshForest.StatsOn = false;
+                    yield return StillCheck(id, off);
+                    Destroy(ai); Destroy(off.gameObject);
+                    continue;
+                }
                 PerfClock.CamReset();
                 recT0 = Time.realtimeSinceStartup;
                 PerfClock.FrameDone = OnFrame;

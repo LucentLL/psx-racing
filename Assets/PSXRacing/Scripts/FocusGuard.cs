@@ -123,6 +123,9 @@ namespace PSXRacing
             if (focused != 0) Thaw(); else Freeze();
         }
 
+        /// <summary>The measuring run (PerfTour.Still.cs): the window left and come back to (a tour stands the guard aside).</summary>
+        public void ToolFocus(bool has) { if (has) { Thaw(); armed = false; } else { armed = true; Freeze(); } }
+
         void Freeze()
         {
             // Nothing to hold in a menu, and nothing to hold on top of a pause
