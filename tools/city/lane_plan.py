@@ -18,10 +18,12 @@
 # Scope: classes 0-3, not links, bridges, tunnels or roundabouts; one-way sides whose survey runs 3 m or more past
 # today's edge (a twin carriageway / median / ramp shares the county polygon) are unknown; a two-way side 4 m past is
 # unknown (a lot). Unknown samples ease back to today's edge.
-# File "PLNP" v2, little-endian:
-#   char[4] "PLNP"; int32 2; int32 nEdges (= the map's edges, in order)
+# File "PLNP" v3, little-endian:
+#   char[4] "PLNP"; int32 3; int32 nEdges (= the map's edges, in order)
 #   per edge: uint8 fromProfile, toProfile (255 = keep the lanes); uint8 flags (1 = knots follow; 2 / 4 = a parking or
-#             bike lane on the left / right: that side keeps its edge line)
+#             bike lane on the left / right: that side keeps its edge line; 8 = the line set follows)
+#     flags & 8: uint8 lanes a->b, lanes b->a, centre (0 none, 1 double yellow, 2 two-way left-turn lane, 3 painted median),
+#                turn-only bits a->b, b->a (bit 0 the leftmost lane): the lanes as photographed (lane_photos.tsv)
 #     flags & 1: uint16 n; float32 s0 (arc of sample 0; samples every 10 m); then n + 2 knots - the A end (s = 0),
 #     the n samples, the B end (s = length) - each int16 left, right, lanes' centre in cm (left / right -32768: today's edge)
 # Side "left" = +1, left of travel from the edge's A end (CityMeshes' side +1, LineModel's plus).
@@ -30,7 +32,7 @@ from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lanes_census as LC
-import turn_bays
+import turn_bays, lane_photos
 
 STEP = 10.0
 REAL_LANE, LANE_TOL = 3.0, 0.3
@@ -51,6 +53,15 @@ KEEP_MEDIANS = os.environ.get('LP_MEDIANS', '0') != '0'  # (12-22, being measure
 GAIN_RUN_M = 150.0
 FOUR_M = float(os.environ.get('LP_FOUR', '13.6'))
 MIXED_TO_ONE = True
+# (12-22, the coordinator's condition) WHERE A NEW LANE COUNT COMES FROM. A road's count changes only on a source named here:
+#   photo   somebody read the lanes off a photograph from above (tools/city/lane_photos.tsv; lane_photos.py)
+#   nofit   the pavement is too narrow for the map's lanes at 2.6 m each (four real lanes stand on 10.9 m of N Graham Street)
+#   width   the surveyed width alone. It is NO evidence: of the 31 roads read on 12-22 it had the lane count right on 5. Bike lanes,
+#           painted medians, bays, shoulders, parking lanes and bus stops are paved as wide as lanes
+# (the map's own tags are no change: the count stays). A road with a change on any other source stays as it is today, whole.
+SOURCES_OK = set(os.environ.get('LP_SOURCES', 'photo').split(','))
+SOURCE_LIST = os.environ.get('LP_SOURCELIST', '')       # write every changed piece with its source to this file
+FIT_MIN_M = 2.6
 GAIN_ALL = os.environ.get('LP_GAINALL', '1') == '1'; GAIN_LOG = os.environ.get('LP_GAINLOG', '')
 DEBUG_EDGES = set(int(x) for x in os.environ.get('LP_DEBUG', '').split(',') if x)
 MAX_SHIFT = 2.0          # a centre further than this off the map line: the survey side is something else (unknown)
@@ -206,7 +217,7 @@ def med(a):
     a = sorted(a); return a[len(a) // 2] if a else None
 
 
-def main():
+def main(today=frozenset(), sourced=None):
     city, walks, dst = sys.argv[1], sys.argv[2], sys.argv[3]
     rep = sys.argv[4] if len(sys.argv) > 4 else None
     nodes, edges, lent, deg = LC.read_city(city)
@@ -260,6 +271,11 @@ def main():
             for ei, _ in ch: elig[ei] = False
         chains = [ch for ch in chains if elig[ch[0][0]]]
         print('left out by choice: %d roads (chains), %d edges, %.1f km' % (len(gone), sum(len(c) for c in gone), sum(edges[ei]['length'] for c in gone for ei, _ in c) / 1000.0))
+    if today:                                                       # roads whose new count would rest on their width alone
+        for ch in chains:
+            if any(ei in today for ei, _ in ch):
+                for ei, _ in ch: elig[ei] = False
+        chains = [ch for ch in chains if elig[ch[0][0]]]
     if CHAINS:                                                      # the roads as the tool sees them, for whoever chooses
         with open(CHAINS, 'w', encoding='utf-8', newline='\n') as f_:
             f_.write('chain\tin\tkm\tnodeA\tnodeB\tname\tedges\n')
@@ -514,6 +530,63 @@ def main():
     bays, bays_map, bays_narrow = turn_bays.keep_mapped_bays(city, edges, W, newProf, LC.PROFILES, LC.spike)
     stats["mapped turn bays kept: pieces"] = len(bays); stats["  of them on the map's word alone (not surveyed)"] = bays_map
     stats["mapped turn bays given up (the survey is too narrow)"] = bays_narrow; stats["mapped turn bays kept km"] = sum(edges[i]["length"] for i in bays) / 1000.0
+    # ---- THE LANES SEEN IN A PHOTOGRAPH go before everything else, piece by piece. A photograph speaks for the piece it shows and for
+    # the pieces of the same block (no junction between them) that carry the same tags on the same width
+    photo = lane_photos.sections(edges, stats); lset = turn_bays.read_lset(city); split, src, stay = {}, {}, set(); ext_m = 0.0
+    def width_at(ci, ei):
+        w_ = [d["L"] + d["R"] for d in CH[ci][0] if d["ei"] == ei and d["L"] is not None and d["R"] is not None]
+        return med(w_) or 0.0
+    for ci, ch in enumerate(chains):
+        have = [(ei, fwd) for ei, fwd in ch if ei in photo]
+        if not have: continue
+        for ei, fwd in ch:
+            newProf[ei] = tagged[ei]
+            p_ = photo.get(ei)
+            if p_ is None:
+                same = [(o, f_) for o, f_ in have if edges[o]["prof"] == edges[ei]["prof"] and (lset is None or sorted(lset[o]) == sorted(lset[ei]))
+                        and (abs(width_at(ci, o) - width_at(ci, ei)) <= 1.5 or width_at(ci, ei) == 0.0)]
+                if not same: continue
+                at_ = [e_ for e_, _ in ch].index(ei); o, f_ = min(same, key=lambda q: abs([e_ for e_, _ in ch].index(q[0]) - at_)); p_ = dict(photo[o])
+                if f_ != fwd: p_["nF"], p_["nB"], p_["tF"], p_["tB"] = p_["nB"], p_["nF"], p_["tB"], p_["tF"]
+                p_["tF"] = p_["tB"] = 0; ext_m += edges[ei]["length"]
+            was = (edges[ei]["prof"],) + turn_bays.split_of(edges[ei]["prof"], LC.PROFILES) if lset is None else (edges[ei]["prof"],) + tuple(lset[ei])
+            if ei in spltEdges and lanes_of(p_["prof"]) != lanes_of(edges[ei]["prof"]): stats["photo rows not used (the road splits there)"] += 1; continue
+            if p_["prof"] == edges[ei]["prof"] and (p_["nF"], p_["nB"]) == was[1:] and p_["centre"] < 3 and ei not in photo: continue
+            newProf[ei] = p_["prof"]; split[ei] = p_
+            src[ei] = ("photo", lanes_of(edges[ei]["prof"]), lanes_of(p_["prof"]), width_at(ci, ei))
+    stats["photographed lanes: pieces"] = len(split); stats["photographed lanes: km"] = sum(edges[ei]["length"] for ei in split) / 1000.0
+    stats["photographed lanes: of it the rest of the same block km"] = ext_m / 1000.0
+    # ---- the source of every other changed count; a road that changes on its width alone stays as it is today
+    for g, cis in grp.items():
+        for ci in cis:
+            eis_ = [ei for ei, _ in chains[ci]]; w_ = defaultdict(list)
+            if any(ei in photo for ei in eis_): continue
+            for d in CH[ci][0]:
+                if d["L"] is not None and d["R"] is not None: w_[edges[d["ei"]]["prof"]].append(d["L"] + d["R"])
+            for ei in eis_:
+                a_, b_ = lanes_of(edges[ei]["prof"]), lanes_of(newProf[ei])
+                if a_ == b_: continue
+                wm_ = med(w_[edges[ei]["prof"]]) or 0.0
+                src[ei] = ("nofit" if b_ < a_ and 0.0 < wm_ < FIT_MIN_M * a_ else "width", a_, b_, wm_)
+        cis = [ci for ci in cis if not any(ei in photo for ei, _ in chains[ci])]
+        for ci in cis:                                              # a tagged bay of a road that keeps its count otherwise: the map's word stands
+            es_ = [ei for ei, _ in chains[ci]]
+            if any(ei in src and src[ei][0] not in SOURCES_OK for ei in es_) and len({edges[ei]["prof"] for ei in es_}) > 1 \
+               and sum(edges[ei]["length"] for ei in es_ if ei not in src) > 0.5 * sum(edges[ei]["length"] for ei in es_):
+                for ei in es_: newProf[ei] = tagged[ei]; src.pop(ei, None)
+        if any(ei in src and src[ei][0] not in SOURCES_OK for ci in cis for ei, _ in chains[ci]): stay |= {ei for ci in cis for ei, _ in chains[ci]}
+    sourced = dict(sourced or {}); sourced.update({ei: v_ for ei, v_ in src.items() if ei in stay})
+    if stay:
+        print('stay as today (the new lane count rests on the width alone): %d pieces, %.1f km' % (len(stay), sum(edges[ei]["length"] for ei in stay) / 1000.0), flush=True)
+        return main(today | stay, sourced)
+    sourced.update(src)
+    if SOURCE_LIST:
+        with open(SOURCE_LIST, 'w', encoding='utf-8', newline='\n') as f_:
+            f_.write('edge\tname\tclass\tlanes map\tlanes new\twidth\tsource\tin the plan\tm\n')
+            for ei, (k_, a_, b_, wm_) in sorted(sourced.items()):
+                f_.write('%d\t%s\t%d\t%d\t%d\t%.1f\t%s\t%s\t%.0f\n' % (ei, edges[ei]["name"] or '-', edges[ei]["cls"], a_, b_, wm_, k_, 'no, as today' if ei in today else 'yes', edges[ei]["length"]))
+    for ei, (k_, a_, b_, wm_) in sourced.items(): stats['lane count changed, source %s (%s) km' % (k_, 'left as today' if ei in today else 'in the plan')] += edges[ei]["length"] / 1000.0
+    stats['km left as today with their roads (width only)'] = sum(edges[ei]["length"] for ei in today) / 1000.0
     dropLog = [r for r in dropLog if newProf[r[0][0]] != edges[r[0][0]]["prof"]]
     stats["chains kept (a plain joint to a road outside the plan)"] = kept_end
     stats["chains that mixed counts made one (bays gone)"] = bays_gone
@@ -1108,15 +1181,17 @@ def main():
     stats["chain ends: free (a side road's mouth, a dead end)"] = sum(1 for v in PART.values() if v[0] == "free")
     stats["short pieces between junctions"] = sum(1 for v in raw_shift.values() if v[2])
 
-    buf = bytearray(struct.pack("<4sii", b"PLNP", 2, ne))
+    buf = bytearray(struct.pack("<4sii", b"PLNP", 3, ne))
     for ei in range(ne):
         p = plan[ei]
         if p is None:
             buf += struct.pack("<BBB", edges[ei]["prof"], 255, 0); continue
         frm, to, s0, n, knots, kfl = p
+        q_ = split.get(ei); set_ = b"" if q_ is None else struct.pack("<BBBBB", q_["nF"], q_["nB"], q_["centre"], q_["tF"], q_["tB"])
+        if q_ is not None: kfl |= 8
         if knots is None:
-            buf += struct.pack("<BBB", frm, to, 0); continue
-        buf += struct.pack("<BBBHf", frm, to, 1 | kfl, n, s0)
+            buf += struct.pack("<BBB", frm, to, kfl & 8) + set_; continue
+        buf += struct.pack("<BBB", frm, to, 1 | kfl) + set_ + struct.pack("<Hf", n, s0)
         for kn in knots: buf += struct.pack("<hhh", *kn)
     open(dst, "wb").write(buf)
     print(f"lane plan: {ne} edges, {len(buf)} bytes -> {dst}")

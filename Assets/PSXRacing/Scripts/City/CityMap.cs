@@ -91,6 +91,9 @@ namespace PSXRacing.City
             /// own lines are drawn (<see cref="LineModel.LayoutOf(Edge)"/>).</summary>
             public bool hasLset;
             public byte lsNF, lsNB, lsCentre, lsFlags, lsSub, lsBike;
+            /// <summary>(LANES-5) the centre lane (lsCentre 2) is a PAINTED MEDIAN: one solid yellow line each side and yellow
+            /// diagonals between them, no arrows. Set only by the lane plan (PSX_CITY_SURVEYLANES), from a photograph.</summary>
+            public bool lsHatch;
             public ushort lsTurnOnly;
 
             public Vector2[] pts;    // plan polyline, metres

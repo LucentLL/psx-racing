@@ -2736,12 +2736,12 @@ namespace PSXRacing.City
             var pr = RoadProfiles.All[e.profile];
             RoadProfiles.DefaultSplit(pr, out int dF, out int dB, out int dC);
             bool marked = CityMeshes.LfMarked(e, (e.lsFlags & 1) != 0);   // (LINEFIX-1221: one marking from junction to junction)
-            if (marked && e.lsNF == dF && e.lsNB == dB && e.lsCentre == dC) return tex;
-            int key = (e.profile << 24) | (e.lsNF << 16) | (e.lsNB << 8) | (e.lsCentre << 1) | (marked ? 1 : 0);
+            if (marked && e.lsNF == dF && e.lsNB == dB && e.lsCentre == dC && !e.lsHatch) return tex;
+            int key = (e.profile << 24) | (e.lsNF << 16) | (e.lsNB << 8) | (e.lsHatch ? 8 : 0) | (e.lsCentre << 1) | (marked ? 1 : 0);
             edgeLayouts ??= new Dictionary<int, Layout>();
             if (edgeLayouts.TryGetValue(key, out var l)) return l;
             var ms = new List<float>(); var ks = new List<byte>();
-            RoadProfiles.LinesFor(pr, e.lsNF, e.lsNB, e.lsCentre, marked, ms, ks);
+            RoadProfiles.LinesFor(pr, e.lsNF, e.lsNB, e.lsHatch ? 3 : e.lsCentre, marked, ms, ks);
             l = Build(pr, ms, ks, tex);
             // the same lines as the texture after all (a one-way's split is its own)
             l.isDefault = SameLines(l, tex);

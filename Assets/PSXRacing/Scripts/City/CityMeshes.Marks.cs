@@ -130,6 +130,7 @@ namespace PSXRacing.City
             TurnMarks(map, t);
             if (JunctionFix.ThruOn) ThroughTurnMarks(map, t);   // round J2 fix: LEFT / RIGHT ONLY where a lane does not run on (CityMeshes.Through.cs)
             TwltlArrows(map, t);
+            PaintedMedians(map, t);   // (LANES-5) CityMeshes.SurveyLanes.cs
             PocketMarks(map, t);
             MeasureMarks(map, t);   // (road-surface round 2) a measured edge's fitted and picked paint
             NoseMarks(map, t);
@@ -910,7 +911,7 @@ namespace PSXRacing.City
             {
                 if (sp.u < 0 || sp.u >= map.edges.Length) continue;
                 var U = map.edges[sp.u];
-                if (U.a == U.b || U.oneway || U.link || Barriered(U) || CityTier.Of(U) > 2) continue;
+                if (U.a == U.b || U.oneway || U.link || Barriered(U) || CityTier.Of(U) > 2 || U.lsHatch) continue;
                 bool meeting = !noseNodes.Contains(sp.node);
                 if (meeting ? !SameNameArms(map, sp.node, U) : !PlainSplitNose(map, sp.node, U)) continue;
                 if (meeting) MarkStats.noseMeeting++;
@@ -1177,7 +1178,7 @@ namespace PSXRacing.City
             if (!LineModel.RoadLinesOn) return;
             foreach (var e in map.edges)
             {
-                if (e.a == e.b || e.oneway || e.link || !e.hasLset || (e.lsFlags & 1) == 0 || e.lsCentre != 2 || CityTier.Of(e) > 2) continue;
+                if (e.a == e.b || e.oneway || e.link || !e.hasLset || (e.lsFlags & 1) == 0 || e.lsCentre != 2 || e.lsHatch || CityTier.Of(e) > 2) continue;
                 var pr = RoadProfiles.All[e.profile];
                 float d0 = t.TrimAt(e, e.a) + 1f, d1 = e.length - t.TrimAt(e, e.b) - 1f;
                 float drawn = d1 - d0;
