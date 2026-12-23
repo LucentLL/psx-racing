@@ -19,7 +19,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         const float CiCell = 0.25f, CiCoarse = 0.5f, CiPadM = 64f, CiNoseM = 0.6f, CiMaxM2 = 1500f, CiMinM2 = 5f, CiSliverM2 = 40f, CiTipM = 14f, CiRimM = 0.8f, CiConcreteM2 = 90f, CiLongM = 60f, CiKerbed = 0.5f;
-        public static int CiCount, CiPaved, CiTris; public static float CiAreaM2; public static double CiMs;
+        public static int CiCount, CiPaved, CiTris, CiPoints; public static float CiAreaM2; public static double CiMs;
         /// <summary>One island: its kerb's foot anticlockwise, the top's triangles, and the land it stands in (with a rim under the pavement). p null: a
         /// blade of land too thin for an island, paved.</summary>
         sealed class CiIsland { public Vector3[] p; public int[] tri; public Vector3[] rim; public int[] rimTri; public Vector3[] band; public int[] bandTri; public byte top; public int edge; public float area; public Vector2 lo, hi; }
@@ -97,7 +97,7 @@ namespace PSXRacing.City
                 int s = j * N + i; if (road[s] || c2[s] != 0) continue; rid++; var raw = CiFlood(s, N, c2, rid, k => !road[k], (int)(CiSliverM2 / (CiCell * CiCell)), float.MaxValue, null); if (raw == null || raw.Count < 3) continue; bool wide = false; foreach (int k in raw) if (toRoad[k] >= r) { wide = true; break; } if (wide) continue;
                 long key = Key(raw, 1); if (!ciDone.ContainsKey(key)) ciDone[key] = CiBlade(map, raw, N, lo); if (ciDone[key] != null) res.Add(key);
             }
-            foreach (var core in cores) { long key = Key(core, 0); if (!ciDone.ContainsKey(key)) ciDone[key] = CiMake(map, core, road, N, lo); if (ciDone[key] != null) res.Add(key); }
+            foreach (var core in cores) { long key = Key(core, 0); if (!ciDone.ContainsKey(key)) ciDone[key] = CiMake(map, core, road, toRoad, N, lo); if (ciDone[key] != null) res.Add(key); }
             return res;
         }
         static bool CiOnTrack(Vector2 p, float by) { foreach (var (a, b) in ciTracks) { var ab = b - a; float u = Mathf.Clamp01(Vector2.Dot(p - a, ab) / Mathf.Max(1e-6f, ab.sqrMagnitude)); if ((p - a - ab * u).sqrMagnitude < by * by) return true; } return false; }
@@ -170,15 +170,22 @@ namespace PSXRacing.City
             for (int k = 0; k < f.Length; k++) f[k] = Mathf.Sqrt(f[k]); return f;
         }
 
-        static CiIsland CiMake(CityMap map, List<int> core, bool[] road, int N, Vector2 lo)
+        static CiIsland CiMake(CityMap map, List<int> core, bool[] road, float[] toRoad, int N, Vector2 lo)
         {
             float a2 = CiCell * CiCell; if (core.Count * a2 < 0.3f) return null; float r = CiNoseM / CiCell; var set = new bool[N * N]; foreach (int k in core) set[k] = true; var toCore = CiDist(set, N); Vector2 Mid(int k) => new Vector2(lo.x + (k % N + 0.5f) * CiCell, lo.y + (k / N + 0.5f) * CiCell);
-            var ring = CiContour(toCore, r - 0.25f, N, lo); if (ring == null || ring.Count < 6) return null; ring = CiThin(ring, 0.05f); float area = CiArea(ring); if (area > CiMaxM2) return null; if (area < CiMinM2) return CiBlade(map, CiLand(core, road, N), N, lo);   // (too small to raise: AASHTO's least island)
+            var ring = CiContour(toCore, r - 0.25f, N, lo); if (ring == null || ring.Count < 6) return null; var fair = CiFairOn ? CiFair(ring) : null; if (fair != null && !CiEars(fair, new List<int>())) fair = null; if (fair == null) CiRaw++; ring = fair ?? CiThin(ring, 0.05f); float area = CiArea(ring); if (area > CiMaxM2) return null; if (area < CiMinM2) return CiBlade(map, CiLand(core, road, N), N, lo);   // (too small to raise: AASHTO's least island)
             string Why(string s) { if (MsTrace != null) MsTrace(string.Format(System.Globalization.CultureInfo.InvariantCulture, "island ({0:0.0},{1:0.0}) {2:0} m2 : {3}", ring[0].x, ring[0].y, area, s)); return s; }
             // not an island: a block with a house on it, a car park, a railway's bed, land between roads without kerbs
             for (int h = 0; h < core.Count; h += 23) { var q = Mid(core[h]); if (CiOnTrack(q, 4f) || (LotsOn && LotPavementAt(map, q) >= 0) || map.AnyFootprintNear(q, 1.5f)) { Why("a track, a car park or a house"); return null; } } float ks = CiKerbShare(map, ring); if (ks < CiKerbed) { Why($"kerbed streets round {ks:0.00} of it"); return null; }
             // the land it stands in, out into the points; and a hand's breadth over the pavement round it
             var comp = new int[N * N]; foreach (int k in core) comp[k] = 1; var raw = CiFlood(-1, N, comp, 1, k => !road[k], core.Count + (int)((40f + 0.6f * area) / a2), CiTipM, core);
+            if (raw == null)
+            {
+                // (ROADSALL, n1403) the land runs on through a crack: the points alone - land too narrow for an island, clear of any other wide piece - so
+                // the pavement still reaches from the island's nose to where the lanes meet (it ended a metre past the kerb and left a blade of grass)
+                var wide = new bool[N * N]; for (int k = 0; k < wide.Length; k++) wide[k] = toRoad[k] >= r && toCore[k] > 0f; var toWide = CiDist(wide, N); System.Array.Clear(comp, 0, comp.Length); foreach (int k in core) comp[k] = 1;
+                raw = CiFlood(-1, N, comp, 1, k => !road[k] && toRoad[k] < r && toWide[k] > r + 1.5f, core.Count + (int)((40f + 0.6f * area) / a2), CiTipM, core); if (raw != null) CiPoints++;
+            }
             if (raw == null) { raw = new List<int>(); for (int k = 0; k < toCore.Length; k++) if (toCore[k] <= r + 1.5f && !road[k]) raw.Add(k); }
             System.Array.Clear(set, 0, set.Length); foreach (int k in raw) set[k] = true; foreach (int k in core) set[k] = true; var rimRing = CiContour(CiDist(set, N), CiRimM / CiCell, N, lo); if (rimRing == null) return null; rimRing = CiThin(rimRing, 0.08f);
             var I = new CiIsland { area = area, edge = CiOwner(map, rimRing), top = (byte)(area < CiConcreteM2 ? MedianTopConcrete : MedianTopGrass) };
@@ -325,7 +332,7 @@ namespace PSXRacing.City
             bool Mine(Vector3 p) => p.x >= min.x && p.x < max.x && p.z >= min.y && p.z < max.y; msIsl.Clear(); msIslAt.Clear();
             foreach (var I in ciNow)
             {
-                var sheet = buckets[(int)SlotOf(JunctionProfile, SurfaceOf(map.edges[I.edge], false))]; Vector3 dn = Vector3.down * MsDropM;
+                var sheet = buckets[(int)SlotOf(JunctionProfile, SurfaceOf(map.edges[I.edge], false))]; Vector3 dn = Vector3.down * MsDrop;
                 var sv = I.band ?? I.rim; var si = I.bandTri ?? I.rimTri; for (int q = 0; q + 2 < si.Length; q += 3) { Vector3 a = sv[si[q]], b = sv[si[q + 1]], c = sv[si[q + 2]]; if (Mine((a + b + c) / 3f)) MsSheet(sheet, o, a + dn, b + dn, c + dn, 0f, 0f); }
                 if (I.p == null) { if (Mine(I.rim[0])) CiPaved++; continue; }
                 int n = I.p.Length; var p1 = new Vector3[n]; var p2 = new Vector3[n]; float s = 0f; var tb = MedianTopBucket(I.top); if (Mine(0.5f * (I.p[0] + I.p[n / 2]))) { CiCount++; CiAreaM2 += I.area; }

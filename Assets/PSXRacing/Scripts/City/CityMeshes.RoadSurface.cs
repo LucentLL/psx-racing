@@ -418,6 +418,7 @@ namespace PSXRacing.City
             if (flush)
             {
                 // a shoulder: no kerb; the open ground starts at the pavement's own edge, at its height
+                if (js.survey && SpVergeRun(map, trims, tm, js, cp, cy)) return;   // (ROADSALL) one verge with the roads' own
                 var o0 = tm.origin; var org0 = js.origin;
                 Vector3 W0(Vector2 p, float y) => new Vector3(p.x + org0.x - o0.x, y, p.y + org0.y - o0.z);
                 var kp = RsThin(cp, cy);

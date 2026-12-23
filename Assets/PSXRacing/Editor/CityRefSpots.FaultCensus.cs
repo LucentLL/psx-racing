@@ -73,6 +73,7 @@ namespace PSXRacing.EditorTools
             public Vector3 origin;
             public Vector3[] rv; public Vector2[] ruv; public int[] rt; public ushort[] rslot;   // lying pavement triangles
             public Vector3[] gv; public int[] gt;                                              // lying raised triangles
+            public Vector3[] xv, sv; public ushort[] ss;                                       // (ROADSALL) the other ground, lying and steep (CityRefSpots.SeatCensus)
         }
         struct FcTri { public Vector3 a, b, c; public Vector2 ua, ub, uc; public int slot; public byte surf; public float ang, scl; public bool frame, narrow; public FcTex tex; public int tile; }
         sealed class FcTex { public int w = 1, h = 1; public byte[] cls = new byte[1]; public int white, yellow; }
@@ -207,6 +208,8 @@ namespace PSXRacing.EditorTools
                     pl.arms.Add(new FcArm { edge = ei, fromA = true, through = true, dir = tg, half = half }); pl.arms.Add(new FcArm { edge = ei, fromA = false, through = true, dir = -tg, half = half });
                     list.Add(pl);
                 }
+            // (ROADSALL) seen from the driver's seat: the whole of a junction, the same circle in every state
+            if (scOn) foreach (var pl in list) if (pl.node >= 0 && pl.arms.Count >= 3) pl.r = Mathf.Clamp(pl.r + 10f, 26f, 30f);
             // (LANES-4) PSX_FC_RADII = "a.tsv|b.tsv" (earlier runs' rows): each place is judged in the LARGEST circle any of them used.
             // The circle comes from the arms' width, so a switch that widens roads was judged over more ground than its OFF.
             if (FcEnv("PSX_FC_RADII") != null)
@@ -430,6 +433,7 @@ namespace PSXRacing.EditorTools
             void Where(string cls, float x, float z) { if (res.at.Length < 200) res.at.Append(cls).Append(':').Append((pl.p.x + x).ToString("0.0", inv)).Append(',').Append((pl.p.y + z).ToString("0.0", inv)).Append(' '); }
 
             // ---- b overlap, c1 stacked paint, g raised, f surface ----
+            if (scOn) { ScPlace(map, pl, tileAt, N, half, c, jx, jz); if (scOnly) return res; }
             int over = 0, c1 = 0, raised = 0, f2 = 0, bleed = 0; bool wOver = false, wC1 = false, wG = false, wF2 = false, wI = false;
             var f1pts = new List<Vector2>(); var medianAt = new Dictionary<long, bool>();
             for (int j = 1; j < N - 1; j++) for (int i = 1; i < N - 1; i++)
@@ -934,7 +938,7 @@ namespace PSXRacing.EditorTools
                     EmEnd(tx, tz, tm);
                     if (tm != null)
                     {
-                        t = FcRead(tm);
+                        t = FcRead(tm); ScRead(tm, t);
                         // (ROADS-1B) cost: the whole tile's roads mesh (= its collider) and its tile-cache record
                         if (tm.roads != null) fcTriSum += tm.roads.triangles.Length / 3;
                         try { fcCacheBytes += CityTileCache.Encode(tm).Length; } catch (Exception) { fcCacheFail++; }
@@ -1004,7 +1008,7 @@ namespace PSXRacing.EditorTools
                 log.AppendLine("  " + CityMeshes.RaStitchReport());
                 log.AppendLine(FcArrowsOfCity(map, Path.Combine(dir, "fc_arrows_" + tag + sfx + ".tsv")));
                 if (CityMeshes.lotCurbLog != null) FcLotCurbs(Path.Combine(dir, "fc_lotcurbs_" + tag + sfx + ".tsv"));
-                log.AppendLine("FC OK");
+                ScWrite(dir, tag + sfx, log); log.AppendLine("FC OK");
             }
             catch (Exception ex) { log.AppendLine("FC FAILED " + ex); Debug.LogException(ex); code = 1; }
             finally { UnityEngine.Object.DestroyImmediate(go); }
