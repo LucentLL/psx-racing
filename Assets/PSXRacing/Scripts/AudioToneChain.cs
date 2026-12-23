@@ -159,8 +159,10 @@ namespace PSXRacing
                 native = value;
                 if (!Application.isPlaying) return;
                 foreach (var c in FindObjectsByType<AudioToneChain>(FindObjectsInactive.Exclude)) if (c.coded != null) c.coded.enabled = !native;
+                // the fader stands somewhere else now: the listener has it before the sounds leave the mixer
+                if (!native) MasterOut.Level = MasterOut.Level;
                 SoundMix.RouteAll();
-                MasterOut.Level = MasterOut.Level;      // the fader stands somewhere else now
+                if (native) MasterOut.Level = MasterOut.Level;
                 CamcorderMic.Refit();
             }
         }

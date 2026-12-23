@@ -97,6 +97,8 @@ namespace PSXRacing
 
         void OnAudioFilterRead(float[] data, int channels)
         {
+            // a test run is silent: the wind and the hiss are made here, behind the listener's volume
+            if (MasterOut.Muted) { System.Array.Clear(data, 0, data.Length); return; }
             if (delay == null || channels < 1) return;
             int frames = data.Length / channels;
             float wind = Mathf.Clamp01(Wind);
