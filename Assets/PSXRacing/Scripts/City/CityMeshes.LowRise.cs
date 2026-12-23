@@ -384,6 +384,7 @@ namespace PSXRacing.City
             // tilt-up concrete 35 %, ribbed metal 20 % (OSM's material first)
             int wp = (int)((lrHash >> 4) % 100u);
             lrWall = (info.flags & LrFMetal) != 0 ? 0 : (info.flags & LrFBrick) != 0 ? 2 : wp < 20 ? 0 : wp < 55 ? 1 : 2;
+            lrWorks = KdWorks(fi); if (lrWorks) { lrWall = 1; kdMat = KdWallOf(fi); }   // (SMALL BUILDINGS 21, letter k) brick, painted block or tan block
             lrMetal = lrWall == 0;
             lrPanelK = LrPanelCols[(lrHash >> 9) % (uint)LrPanelCols.Length];
             lrBlockK = LrBlockCols[(lrHash >> 13) % (uint)LrBlockCols.Length];
@@ -421,7 +422,7 @@ namespace PSXRacing.City
                 if (KdWorks(fi) && !KdYardBefore(map, a, c, nn)) continue;   // (SMALL BUILDINGS 17, letter k) no loading door over a lawn
                 bestLen = len; lrDock = i;
             }
-            lrOfficeEnd = (int)((lrHash >> 25) & 1u); lrWorks = KdWorks(fi);
+            lrOfficeEnd = (int)((lrHash >> 25) & 1u);
             lrActive = true;
             return true;
         }
@@ -441,7 +442,8 @@ namespace PSXRacing.City
                 float baseTop = Mathf.Min(F + 1.0f, T - 1f);
                 float coping = Mathf.Max(baseTop + 0.5f, T - 0.35f);
                 // the body
-                if (lrWall == 1)
+                if (lrWorks) KdWorksBody(tm, map, a, c, n, len, y0, F, coping, wi);
+                else if (lrWall == 1)
                 {
                     // tilt-up concrete: the panels' stone, a painted accent band under the coping
                     GfStone(lrBlockK);
@@ -479,13 +481,15 @@ namespace PSXRacing.City
                 // a few high windows on a metal wall (every ~11 m, dark)
                 if ((lrMetal || lrWorks && lrWall == 1) && wi != lrDock && T - F > (lrWorks ? 4.6f : 5.5f) && len >= 12f)
                 {
-                    int nw = Mathf.FloorToInt(len / 11f);
+                    int nw = lrWorks && kdBays > 0 ? kdBays : Mathf.FloorToInt(len / 11f);
+                    float dr = lrWorks && wi == lrFront && lrDock < 0 && len >= 14f ? len * (lrOfficeEnd == 0 ? 0.72f : 0.28f) : -99f;
                     float wy = Mathf.Min(coping - 1.4f, F + (T - F) * 0.66f);
                     gfDarkUv = true; GfDark(DarkGrey);
                     for (int k = 0; k < nw; k++)
                     {
                         float s = (k + 0.5f) * len / nw;
                         if (wi == lrFront && OfficeSpan(len, out float o0, out float o1) && s > o0 - 1f && s < o1 + 1f) continue;
+                        if (Mathf.Abs(s - dr) < 3.1f) continue;
                         GfBox(s - 0.9f, s + 0.9f, 0f, 0.05f, wy, wy + 0.9f, 1 | 4 | 8 | 16);
                     }
                     gfDarkUv = false;

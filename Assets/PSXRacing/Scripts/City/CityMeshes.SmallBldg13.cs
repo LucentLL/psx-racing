@@ -45,8 +45,8 @@ namespace PSXRacing.City
             bool gate = len >= 7.6f && coping - F >= 3.4f, left = lrOfficeEnd == 0;
             float dm = gate ? (left ? 1.45f : len - 1.45f) : len * 0.5f + (len > 5f ? (left ? -1.1f : 1.1f) : 0f);
             Bucket.NoCollide = true;
-            GfMetal(new Vector3(0.55f, 0.57f, 0.60f)); GfBox(dm - 0.60f, dm + 0.60f, 0f, 0.08f, F, F + 2.28f, 1 | 4 | 8 | 16);
-            GfMetal(lrTrimK * 0.8f); GfFront(dm - 0.49f, dm + 0.49f, 0.09f, F + 0.02f, F + 2.16f);
+            GfMetal(new Vector3(1.12f, 1.12f, 1.08f)); GfBox(dm - 0.62f, dm + 0.62f, 0f, 0.08f, F, F + 2.30f, 1 | 4 | 8 | 16);
+            gfDarkUv = true; GfDark(KdDoorCols[(lrHash >> 15) % (uint)KdDoorCols.Length]); GfFront(dm - 0.49f, dm + 0.49f, 0.09f, F + 0.02f, F + 2.16f); gfDarkUv = false;   // (round 21) its own colour: a door, not a grey smudge, at 25 m
             GfMetal(lrTrimK); GfBox(dm - 0.95f, dm + 0.95f, 0f, 0.95f, F + 2.55f, F + 2.68f, 1 | 4 | 8 | 16 | 32);
             GfStone(new Vector3(1.10f, 1.08f, 1.02f)); GfBox(dm - 0.9f, dm + 0.9f, 0f, 1.1f, F - 0.30f, F + 0.01f, 1 | 4 | 8 | 16);
             var at = GP(dm, 0.6f, F + 2.5f); gfTm.lamps.Add(new Lamp { foot = new Vector3(at.x, F, at.z), head = at, height = 2.5f, kind = LampWall, breakaway = true });
@@ -61,6 +61,71 @@ namespace PSXRacing.City
             if (gate) LrDriveIn(left ? len - 2.65f : 2.65f, F, coping);
         }
         public static int KdFronts;
+        static readonly Vector3[] KdDoorCols = { new Vector3(0.50f, 1.25f, 0.62f), new Vector3(1.30f, 0.86f, 0.52f), DarkRed };   // green, brown, dark red
+
+        // ---- (round 21) a works' walls: brick, painted block over a brick base or tan block, never the wall of the works next to it; a long wall toward a
+        //      street in bays of 6 to 8 m between pilasters, a high window in each
+        static int kdMat, kdBays;
+        static readonly Dictionary<int, byte> kdWall = new Dictionary<int, byte>();
+        static int KdWallOf(int fi) => kdWall.TryGetValue(fi, out byte m) ? m : 1;
+        static readonly Vector3[] KdPaint = { new Vector3(1.32f, 1.32f, 1.28f), new Vector3(1.02f, 1.12f, 0.96f), new Vector3(0.94f, 1.03f, 1.14f) };
+        static readonly Vector3[] KdTan = { new Vector3(1.42f, 1.17f, 0.82f), new Vector3(1.26f, 1.02f, 0.74f) };
+        static void KdWallsPick(CityMap map)
+        {
+            kdWall.Clear(); var works = new List<int>();
+            foreach (var kv in kindsOf) if (kv.Value == LrWork) works.Add(kv.Key);
+            works.Sort();
+            foreach (int fi in works)
+            {
+                var c = map.footprints[fi].centre; int m = (int)((LrHash(c, 83) >> 6) % 3u);
+                var gap = new float[3]; for (int k = 0; k < 3; k++) gap[k] = 90f;   // to the nearest works that has this wall already (90 m: none that shows beside it)
+                foreach (var kv in kdWall)
+                {
+                    var g = map.footprints[kv.Key]; var f = map.footprints[fi];
+                    gap[kv.Value] = Mathf.Min(gap[kv.Value], Mathf.Max(0f, Vector2.Distance(g.centre, c) - 0.5f * (g.hv + f.hv)));
+                }
+                for (int k = 0; k < 3; k++) if (gap[k] > gap[m] + 0.5f) m = k;
+                kdWall[fi] = (byte)m;
+            }
+        }
+        static void KdWorksBody(TileMeshes tm, CityMap map, Vector2 a, Vector2 c, Vector2 n, float len, float y0, float F, float coping, int wi)
+        {
+            bool real = !proxyBuild && HmReady(); int kind = ((lrHash >> 7) & 1u) == 0u ? HmNew : HmOld;
+            var pal = kind == HmOld ? HmOldTints : HmNewTints; Vector3 bk = pal[(int)((lrHash >> 9) % (uint)pal.Length)] * 1.2f;
+            Vector3 body = kdMat == 2 ? KdTan[(lrHash >> 13) % (uint)KdTan.Length] : KdPaint[(lrHash >> 13) % (uint)KdPaint.Length];
+            void Brick(Vector2 p, Vector2 q, float ya, float yb, Vector2 o, float u)
+            {
+                Bucket.FacOn = false; Bucket.Tint = HmTint(bk); HmPlain(tm, kind, p, q, ya, yb, o, F, u);
+            }
+            void Face(float s0, float s1, float ya, float yb) { if (real) Brick(GW(s0, 0f), GW(s1, 0f), ya, yb, n, s0); else { GfStone(new Vector3(bk.x * 0.78f, bk.y * 0.40f, bk.z * 0.32f)); GfFront(s0, s1, 0f, ya, yb); } }
+            float foot = kdMat == 0 ? coping : Mathf.Min(F + 1.05f, coping - 1.5f);
+            Face(0f, len, y0, foot);
+            if (kdMat != 0)
+            {
+                GfStone(body); GfFront(0f, len, 0f, foot, coping - 1.05f);
+                GfStone(kdMat == 2 ? new Vector3(0.62f, 0.44f, 0.34f) : lrTrimK * 1.25f); GfFront(0f, len, 0f, coping - 1.05f, coping - 0.55f);
+                GfStone(body); GfFront(0f, len, 0f, coping - 0.55f, coping);
+            }
+            kdBays = 0;
+            if (proxyBuild || len <= 20f || wi == lrDock || !LgOnStreet(map, a, c, n)) return;
+            kdBays = Mathf.Max(3, Mathf.RoundToInt(len / 7f)); float bw = len / kdBays, pt = coping - 0.30f;
+            bool nc = Bucket.NoCollide; Bucket.NoCollide = true;
+            bool office = wi == lrFront && OfficeSpan(len, out _, out _); OfficeSpan(len, out float o0, out float o1);
+            float dr = wi == lrFront && lrDock < 0 ? len * (lrOfficeEnd == 0 ? 0.72f : 0.28f) : -99f;
+            for (int i = 0; i <= kdBays; i++)
+            {
+                float s0 = Mathf.Clamp(i * bw - 0.28f, 0f, len - 0.56f), sm = s0 + 0.28f;
+                if (office && sm > o0 - 0.6f && sm < o1 + 0.6f || Mathf.Abs(sm - dr) < 2.9f) continue;   // (not before the office's glass or a drive-in door)
+                if (kdMat == 0 && real)
+                {
+                    Vector2 p0 = GW(s0, 0f), p1 = GW(s0 + 0.56f, 0f), q0 = GW(s0, 0.20f), q1 = GW(s0 + 0.56f, 0.20f);
+                    Brick(q0, q1, y0, pt, n, s0); Brick(p0, q0, y0, pt, -gfD, 0f); Brick(q1, p1, y0, pt, gfD, 0f);
+                }
+                else { GfStone(body * 0.90f); GfBox(s0, s0 + 0.56f, 0f, 0.20f, y0, pt, 1 | 4 | 8); }
+                GfStone(new Vector3(0.94f, 0.91f, 0.86f)); GfBox(s0 - 0.03f, s0 + 0.59f, 0f, 0.24f, pt, pt + 0.12f, 1 | 4 | 8 | 16 | 32);
+            }
+            Bucket.NoCollide = nc;
+        }
 
         /// <summary>Once a map, after FlatUseApply and before FlatsApply (CityBuildings.Precompute).</summary>
         public static void KindsApply(CityMap map)
@@ -142,6 +207,7 @@ namespace PSXRacing.City
                 }
                 lrOf[best] = info;
             }
+            KdWallsPick(map);
             KindsReport = $"what the shops are: {rows} rows; works {n[1]}, churches {n[3]}, schools {n[4]}, flats {n[5]}, offices {n[8]}, houses {n[9]}, small {n[10]}, inns {n[11]}; {other} not a shop any more, {none} without a building of ours";
             Debug.Log("[City] SMALL BUILDINGS 17 " + KindsReport);
         }

@@ -3,7 +3,7 @@ using UnityEngine;
 namespace PSXRacing.City
 {
     /// <summary>
-    /// SMALL BUILDINGS 3 (agent BLDGCLT, 2026-12-21 round 4; PSX_CITY_SMALLBLDG3=1, OFF unless "1"; meant with
+    /// SMALL BUILDINGS 3 (agent BLDGCLT, 2026-12-21 round 4; PSX_CITY_SMALLBLDG3, on since 2026-12-23: Sb3Default below; meant with
     /// PSX_CITY_SMALLBLDG2=1). On top of the houses of round 2:
     ///   - THE PACK HOUSE'S LOTS (CityBuildings.PickProp: 62 % of the suburban frontage got the store pack's one
     ///     house model, house_simple - the same house, wide flat boards and a black slab garage door, street after
@@ -21,7 +21,7 @@ namespace PSXRacing.City
         /// stations' places (CityStations.CanopyOn), f the heights that are feet (CityMeshes.Feet.cs), a the missing flats and the flats and town
         /// houses the map took for shops (SmallBldg7, 11), l the long fronts in parts (SmallBldg9), k what the other "shops" are (SmallBldg13); "1" all, "0" or nothing none. Each may ship
         /// without the others.</summary>
-        const string Sb3Default = "0";
+        const string Sb3Default = "hsgfalk";   // (12-23: every letter on for PC138's city bake; PSX_CITY_SMALLBLDG3=0 is PC137's city)
         static bool Sb3Letter(char c)
         {
             string v = System.Environment.GetEnvironmentVariable("PSX_CITY_SMALLBLDG3");
