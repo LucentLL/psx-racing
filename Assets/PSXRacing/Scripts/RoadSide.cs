@@ -13,7 +13,8 @@ namespace PSXRacing
     /// (LineModel.DividerLat, the lanes each way, the centre turn lane):
     /// - <see cref="StageGrid"/>: the race grid, in the two lanes of its own direction (one lane and a centre turn lane:
     ///   those two; one lane alone: single file). A one-way carriageway's grid stays as laid.
-    /// - <see cref="LanePoint"/> / <see cref="KeepRight"/>: a car put down on a street, in its right-hand lane.
+    /// - <see cref="LanePoint"/> / <see cref="ClearOfJunctions"/>: a car put down on a street, in its right-hand lane. An ANSWER,
+    ///   not a placement: whoever places the car asks first and places it once.
     /// The other half of the fault, a reverse twin on the wrong carriageway of a divided road, is the road it is laid on:
     /// CheckpointFile.RevRoad. PSX_ROAD_SIDE=0: the middle of the road, as before.
     /// </summary>
@@ -55,83 +56,55 @@ namespace PSXRacing
             return e.PointAt(s) + new Vector2(t.y, -t.x) * right;
         }
 
-        /// <summary>Where a car driving this way is put down: the lanes' centre of a one-way (as before), the right-hand
-        /// lane of its own direction on a two-way road.</summary>
+        /// <summary>Where a car driving this way is put down: the right-hand lane of its own direction on a two-way road;
+        /// on a one-way the lanes' middle, or the lane right of it where that middle is a lane line.</summary>
         public static Vector2 LanePoint(CityMap.Edge e, float s, bool along)
         {
-            if (!On || e.oneway) return LineModel.LanePoint(e, s);
+            if (!On) return LineModel.LanePoint(e, s);
+            if (e.oneway)
+            {
+                var mid = LineModel.LanePoint(e, s);
+                if (e.lanes < 2 || e.lanes % 2 != 0) return mid;
+                var t = e.TangentAt(s); var right = new Vector2(t.y, -t.x);
+                var q = mid + right * (0.5f * RoadProfiles.LaneM);
+                return Vector2.Dot(q - e.PointAt(s), right) + CarHalfM > e.PaveEdgeM(s, 1) ? mid : q;
+            }
             OwnLanes(e, s, along, lanes, out _);
             return lanes.Count == 0 ? LineModel.LanePoint(e, s) : At(e, s, along, lanes[lanes.Count - 1]);
         }
 
-        /// <summary>A car just put down on the middle of a two-way street: across into its own right-hand lane, where
-        /// there is room for it. Anywhere else it is left alone.</summary>
-        public static bool KeepRight(CityMap map, CarController car)
+        /// <summary>The way a car driving this way faces at <paramref name="s"/>.</summary>
+        public static Quaternion Heading(CityMap.Edge e, float s, bool along)
         {
-            if (!On || map == null || car == null) return false;
-            var p = car.transform.position;
-            var plan = new Vector2(p.x, p.z);
-            if (!map.NearestRoadPoint(plan, 12f, true, out int ei, out float s, out _) &&
-                !map.NearestRoadPoint(plan, 12f, false, out ei, out s, out _)) return false;
-            var e = map.edges[ei];
-            if (e.oneway || Mathf.Abs(e.YAt(s) - p.y) > 3f) return false;
-            // just put on a street's middle; beside a junction the nearest street can be the next one, its middle 1.8 m to the side
-            if (Vector2.Distance(plan, LineModel.LanePoint(e, s)) > 2.5f) return false;
-            var tan = e.TangentAt(s);
-            var f = car.transform.forward;
-            if (Mathf.Abs(f.x * tan.x + f.z * tan.y) < 0.7f) return false;   // the street that crosses its own
-            bool along = f.x * tan.x + f.z * tan.y >= 0f;
-            var q = LanePoint(e, s, along);
-            return DriveSession.TryPlace(car, new Vector3(q.x, e.YAt(s), q.y), car.transform.rotation);
+            var t = e.TangentAt(s); if (!along) t = -t;
+            return Quaternion.LookRotation(new Vector3(t.x, 0f, t.y), Vector3.up);
         }
 
         /// <summary>Centre of the car behind the end of the road's own pavement (the junction's patch): crosswalk, stop
         /// line and a car's length. And ahead of the junction it has just left.</summary>
         const float BehindPatchM = 12f, PastPatchM = 8f;
-        /// <summary>How far off the lanes' middle a car just seated on a street may be found.</summary>
-        const float SeatedWithinM = 6f;
 
-        /// <summary>FREE ROAM: CityMode seats the player on the MIDDLE of the nearest street, wherever that is: uptown it
-        /// was the middle of the Trade and Tryon junction, ten metres past its crosswalk. Into the right-hand lane of the
-        /// way it faces, and out of a junction: behind the stop line of the one ahead, or clear of the one behind.
-        /// Returns what was done, for the log; the car is left alone where it does not stand on a street's middle.</summary>
-        public static string SeatSpawn(CityWorld world, CarController car)
+        /// <summary>
+        /// The place on this street nearest <paramref name="s"/> where a car may START: behind the stop line of the junction
+        /// ahead, clear of the one behind. Free roam's own start lay in the middle of the Trade and Tryon junction, ten metres
+        /// past its crosswalk. A street too short for both: half way between them.
+        /// The two starts (CityMode.SeatOnStreet, CityRaceStarts.PlaceShort) ask here and <see cref="LanePoint"/> BEFORE they
+        /// place the car, and place it once; the reset and the map's jump ask only for the lane. PC137 had a second rule that
+        /// moved the car afterwards: the two ran in the wrong order and it started on the yellow line (Editor/RoamStartCheck).
+        /// </summary>
+        public static float ClearOfJunctions(CityWorld world, CityMap.Edge e, float s, bool along)
         {
-            if (!On || world == null || world.Map == null || car == null) return "off, or no city";
+            if (!On || world == null || world.Map == null) return s;
             var map = world.Map;
-            var p = car.transform.position;
-            var plan = new Vector2(p.x, p.z);
-            // the street CityMode seated it on: the same two questions, in its order
-            if (!map.NearestRoadPoint(plan, 120f, true, out int ei, out float s, out _) &&
-                !map.NearestRoadPoint(plan, 600f, false, out ei, out s, out _)) return "no street near";
-            var e = map.edges[ei];
-            float off = Vector2.Distance(plan, LineModel.LanePoint(e, s));
-            // Free roam always seats it on a street's middle, so near enough is that street: at Trade and Tryon it was seated on one
-            // edge and the nearest was the next one, whose middle lies 1.8 m to the side ("left where it is", seen in the exe)
-            if (off > SeatedWithinM || Mathf.Abs(e.YAt(s) - p.y) > 3f) return "left where it is (" + off.ToString("0.0") + " m off the middle of " + e.name + ", " + (p.y - e.YAt(s)).ToString("0.0") + " m above it)";
-            var tan = e.TangentAt(s);
-            var f = car.transform.forward;
-            bool along = e.oneway || f.x * tan.x + f.z * tan.y >= 0f;
             // the ribbon's ends: the junctions' patches (the CONTROL trims: what the stop lines are laid on)
-            var tr = world.NodeTrims; if (tr != null && tr.control != null) tr = tr.control;
+            var tr = world.NodeTrims ?? CityWorld.TrimsFor(map); if (tr != null && tr.control != null) tr = tr.control;
+            int ei = e.index;
             float a = tr != null && ei < tr.atA.Length ? tr.atA[ei] : 0f, b = tr != null && ei < tr.atB.Length ? tr.atB[ei] : 0f;
             float gone = along ? s : e.length - s;
             float from = (along ? a : b) + (Junction(map, along ? e.a : e.b) ? PastPatchM : 0f);
             float to = e.length - (along ? b : a) - (Junction(map, along ? e.b : e.a) ? BehindPatchM : 0f);
             float at = from <= to ? Mathf.Clamp(gone, from, to) : Mathf.Clamp((from + to) * 0.5f, 0f, e.length);
-            s = along ? at : e.length - at;
-            var q = LanePoint(e, s, along);
-            if (e.oneway && e.lanes >= 2 && e.lanes % 2 == 0)
-            {
-                // the lanes' middle of an even number is a lane line
-                var t1 = e.TangentAt(s); q += new Vector2(t1.y, -t1.x) * (0.5f * RoadProfiles.LaneM);
-            }
-            var t2 = e.TangentAt(s); if (!along) t2 = -t2;
-            var pos = new Vector3(q.x, e.YAt(s) + GridLiftM, q.y);
-            world.EnsureRing(pos, 1);
-            car.TeleportTo(pos, Quaternion.LookRotation(new Vector3(t2.x, 0f, t2.y), Vector3.up));
-            return "the player starts in the right-hand lane of " + e.name + ", moved " + Vector2.Distance(plan, q).ToString("0.0") + " m; it stood " + gone.ToString("0.0") + " m on from the junction behind, now " +
-                   at.ToString("0.0") + " of " + e.length.ToString("0.0") + " m (plain road " + from.ToString("0.0") + " to " + to.ToString("0.0") + ")";
+            return along ? at : e.length - at;
         }
 
         static bool Junction(CityMap map, int node) =>
@@ -339,23 +312,6 @@ namespace PSXRacing
             Debug.Log("[RoadSide] " + venue.id + ": the grid stands in its own lanes (" + field.Count + " places, " + plan.ahead.ToString("0") + " m further on, rows " +
                       plan.row.ToString("0.0") + " m, on a junction or crosswalk " + plan.blocked + ")");
             return field.Count;
-        }
-    }
-
-    /// <summary>Free roam: the player's spawn (CityMode.Start seats it on the middle of the street) into its right-hand
-    /// lane and out of the junction, once, after every other Start. Added by CityTracksRegistrar.</summary>
-    [DefaultExecutionOrder(9000)]
-    public class RoadSideSpawn : MonoBehaviour
-    {
-        // A frame later, not in Start: this component is added while the scene wakes, its order (9000) then says nothing about
-        // whose Start comes first, and CityMode.Start came second: it took the car from its lane back to the street's middle
-        // (the log of the PC137 test, 12-22 22:55: placed in the lane, CityTraffic attached by CityMode.Start, car on the yellow).
-        System.Collections.IEnumerator Start()
-        {
-            yield return null;
-            var mode = CityMode.Instance;
-            if (mode == null) mode = Object.FindAnyObjectByType<CityMode>();
-            Debug.Log("[RoadSide] free roam: " + (mode != null ? RoadSide.SeatSpawn(mode.world, mode.player) : "no city mode"));
         }
     }
 }

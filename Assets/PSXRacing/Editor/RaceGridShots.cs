@@ -158,7 +158,7 @@ namespace PSXRacing.EditorTools
             return y;
         }
 
-        static void Pictures(string id, string dir, Transform player, Vector3 mid)
+        internal static void Pictures(string id, string dir, Transform player, Vector3 mid)
         {
             var cam = Camera.main;
             if (cam == null) return;

@@ -4685,6 +4685,10 @@ namespace PSXRacing
         /// Awake — the city grid teleports before it.
         /// </summary>
         public int TeleportCount { get; private set; }
+#if UNITY_EDITOR
+        /// <summary>For the checks (Editor/RoamStartCheck): every placement of any car, from where to where.</summary>
+        public static System.Action<CarController, Vector3, Vector3> Teleported;
+#endif
 
         /// <summary>
         /// Put the car EXACTLY here, standing still — no ground probe, no ride-
@@ -4716,6 +4720,9 @@ namespace PSXRacing
         public void TeleportTo(Vector3 position, Quaternion rotation)
         {
             TeleportCount++;
+#if UNITY_EDITOR
+            Teleported?.Invoke(this, transform.position, position);
+#endif
             // A tyre put down somewhere new has nothing stuck to that road yet.
             System.Array.Clear(patchLat, 0, 4);
             System.Array.Clear(patchLong, 0, 4);
