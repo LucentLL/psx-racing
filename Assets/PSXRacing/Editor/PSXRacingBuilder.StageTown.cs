@@ -144,6 +144,7 @@ namespace PSXRacing.EditorTools
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mats = new Material[keys.Count];
             for (int k = 0; k < keys.Count; k++) mats[k] = TownMat(keys[k]);
+            if (TnOn && TnLitMesh("Lure" + name)) foreach (var tm in mats) TnMat(tm, true);
             go.AddComponent<MeshRenderer>().sharedMaterials = mats;
             go.isStatic = true;
             // (black-1220, the owner's black sheets over Lake Lure, 12-19 and 12-20) NEVER STATIC-BATCHED. A town mesh is
@@ -818,6 +819,12 @@ namespace PSXRacing.EditorTools
             }
             long t2tris = 0; foreach (var kv in bufs) foreach (var l in kv.Value.sub.Values) t2tris += l.Count / 3;
             string merged = kitOn ? MkMerge(bufs, kbufs) : null;
+            // (bldgmtn 12-22, PSX_TOWNNIGHT) the shop windows and lamps light what stands round them after dark (MtnNight.cs)
+            if (kitOn && TnOn)
+            {
+                foreach (var kv in bufs) TnCollect(kv.Value); foreach (var kv in bufs) TnSplit(kv.Value);
+                merged += $" NIGHT: {tnShop} pieces of lit shop window and {tnLamps} lamps ({tnPorch} of them at a house's door) are sources; {tnCut} edges cut for their light.";
+            }
             foreach (var kv in bufs)
             {
                 // (lure-town) NEW: "Town2B_" - baked by the sky light as a structure (PSXRacingBuilder.BakedLight)
@@ -1360,6 +1367,7 @@ namespace PSXRacing.EditorTools
                     }
                     decks++;
                 }
+            if (t3w != null && TnOn) TnSplit(buf);
             TownEmit(buf, "Walks", parent);
             Log(t3w != null ? $"Stage world walks (TOWN 3): {t3w}; {(world.crossings?.Length ?? 0)} crosswalks, {decks} footways on decks (the lakeside boardwalk, the Flowering Bridge)."
                 : $"Stage world walks: {walks} sidewalk panels (flush, on the shoulder), {(world.crossings?.Length ?? 0)} crosswalks, {decks} footways on decks (the lakeside boardwalk, the Flowering Bridge).");
@@ -1387,7 +1395,7 @@ namespace PSXRacing.EditorTools
             var lampHeads = new List<Vector3>();
             // ---- wooden utility poles with their wires: every 45 m, on the side away from the water
             var poleAt = new List<Vector3>(); var poleSide = new List<float>();
-            float sideNow = 1f; Vector3 prev = Vector3.zero; bool havePrev = false;
+            float sideNow = 1f; Vector3 prev = Vector3.zero; bool havePrev = false; int t3yard = 0;
             // (stage-1219, the owner's slide 3: "power lines extending into road") A SPAN NEVER OVER THE PAVEMENT ALONG
             // IT. On the inside of a bend a 45 m chord between two poles 6 m off the edge cut across the lanes (its sag 8 m on
             // a 30 m bend): a line strung over the road lengthwise, not across it. The span is shortened in 5 m steps (to
@@ -1434,6 +1442,7 @@ namespace PSXRacing.EditorTools
                 if (!Clear(p, 0.3f) || Mathf.Abs(p.y - pts[i].y) > 3f || WalledNear(i, sideNow, 2)) { havePrev = false; continue; }
                 Vector3 rt = RightAt(pts, i);
                 if (town2) Town2Pole(buf, p, rt);
+                if (town2 && T3YardWanted(p, m, lampHeads)) { lampHeads.Add(T3YardLight(buf, p, -rt * sideNow)); t3yard++; }
                 else
                 {
                     buf.Box("darkwood", p + Vector3.up * 5.2f, Vector3.right, Vector3.up, Vector3.forward, 0.13f, 6.0f, 0.13f);
@@ -1460,6 +1469,19 @@ namespace PSXRacing.EditorTools
                         int i = StationAt(m);
                         Vector3 p = pts[i] + RightAt(pts, i) * side * (halfW + 2.2f) + (pts[Mathf.Min(pts.Count - 1, i + 1)] - pts[i]).normalized * 2f;
                         p.y = DrapeY(p.x, p.z);
+                        if (town2 && TnOn)
+                        {
+                            // (bldgmtn 12-22) TOWN 3: before the shops as well - the place is tried against the buildings themselves
+                            bool ok = false;
+                            foreach (float off in new[] { 0f, 3f, -3f, 6f, -6f })
+                            {
+                                i = StationAt(m + off); p = pts[i] + RightAt(pts, i) * side * (halfW + 2.2f); p.y = DrapeY(p.x, p.z);
+                                if (StageCorridor(p.x, p.z, halfW + 1.4f, out _) || Mathf.Abs(p.y - pts[i].y) > 1.5f || WalledNear(i, side, 1) || (WorldKeepBits(p.x, p.z) & 1) != 0 || OnWorldRoad(p.x, p.z, 0.8f) || !T3LampClear(p)) continue;
+                                ok = true; break;
+                            }
+                            if (ok) { lampHeads.Add(Town2Lantern(buf, p, -RightAt(pts, i) * side)); lamps++; }
+                            continue;
+                        }
                         if (StageCorridor(p.x, p.z, halfW + 1.4f, out _) || Mathf.Abs(p.y - pts[i].y) > 1.5f || WalledNear(i, side, 1)) continue;
                         if (StageKeepOut(p.x, p.z) && (worldKeep[(int)((p.z - worldKeepZ0) / WorldKeepCell) * worldKeepCols + (int)((p.x - worldKeepX0) / WorldKeepCell)] & 2) != 0) continue;
                         if (town2)
@@ -1532,7 +1554,7 @@ namespace PSXRacing.EditorTools
             if (wires2) Town2WireEmit(parent);
             if (town2) Town2LampGlows(lampHeads, parent);
             Log($"Stage world furniture: {poles} wooden utility poles with their wires (45 m, the side away from the water, 6 m past the tarmac edge, solid), {lamps} lantern lamps and {placedSigns} signs (thin posts, drawn and not solid, as the reflector posts)." +
-                (town2 ? $" TOWN 2: round poles with pins; wires {(wires2 ? "a pixel wide at least (" + t2wt.Count / 3 + " triangles)" : "as before (no furniture atlas)")}; {lampHeads.Count} lanterns lit at night (Glow markers under TownLampLights)." : ""));
+                (town2 ? $" TOWN 2: round poles with pins; wires {(wires2 ? "a pixel wide at least (" + t2wt.Count / 3 + " triangles)" : "as before (no furniture atlas)")}; {t3yard} yard lights on poles; {lampHeads.Count} lanterns lit at night (Glow markers under TownLampLights)." : ""));
         }
 
         /// <summary>One wire between two points, sagging: a thin cross of two

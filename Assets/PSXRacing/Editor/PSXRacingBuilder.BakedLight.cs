@@ -712,6 +712,49 @@ namespace PSXRacing.EditorTools
             skyReport.AppendLine($"  the town by rays: {town.Count} meshes, {uniq} corners, {rays / 1000} k rays in {clock.ElapsedMilliseconds} ms");
         }
 
+        // ---- A TOWN'S SHOP WINDOWS AND LAMPS AFTER DARK (bldgmtn, 2026-12-22; MtnNight.cs) ----
+        /// <summary>Each corner of the town near a lit shop window or a lamp gets its share of their light in UV2.x: every source within 9 m is
+        /// tried by a ray against the town's own walls; an eighth comes round a corner all the same (bounce).</summary>
+        static void TnBake(MeshFilter[] all)
+        {
+            if (!TnOn || tnSrc.Count == 0) return;
+            var clock = System.Diagnostics.Stopwatch.StartNew(); const int layer = 31; var root = new GameObject("TownNightRays"); long rays = 0; int lit = 0, corners = 0, meshes = 0; float top = 0f;
+            try
+            {
+                var list = new List<MeshFilter>(); foreach (var mf in all) if (mf.sharedMesh != null && TnLitMesh(mf.sharedMesh.name)) list.Add(mf);
+                foreach (var mf in list)
+                {
+                    var go = new GameObject("t") { layer = layer }; go.transform.SetParent(root.transform, false);
+                    go.transform.SetPositionAndRotation(mf.transform.position, mf.transform.rotation); go.transform.localScale = mf.transform.lossyScale; go.AddComponent<MeshCollider>().sharedMesh = mf.sharedMesh;
+                }
+                Physics.SyncTransforms();
+                var qp = new QueryParameters(1 << layer, false, QueryTriggerInteraction.Ignore, true); var near = new List<int>();
+                foreach (var mf in list)
+                {
+                    var m = mf.sharedMesh; var v = m.vertices; var n = m.normals; if (n == null || n.Length != v.Length) continue; var M = mf.transform.localToWorldMatrix;
+                    var uv = new List<Vector2>(v.Length); for (int i = 0; i < v.Length; i++) uv.Add(Vector2.zero);
+                    var from = new List<Vector3>(); var to = new List<Vector3>(); var e = new List<float>(); var of = new List<int>(); var cut = new List<float>();
+                    for (int i = 0; i < v.Length; i++)
+                    {
+                        Vector3 p = M.MultiplyPoint3x4(v[i]), nn = M.MultiplyVector(n[i]).normalized; TnNear(p, near);
+                        foreach (int s in near) { float x = TnOne(tnSrc[s], p, nn); if (x < 0.004f) continue; from.Add(p + nn * 0.07f); to.Add(tnSrc[s].c); e.Add(x); of.Add(i); cut.Add(tnSrc[s].lamp ? 0.30f : 0.05f); }
+                    }
+                    if (e.Count > 0)
+                    {
+                        var cmd = new Unity.Collections.NativeArray<RaycastCommand>(e.Count, Unity.Collections.Allocator.TempJob); var hit = new Unity.Collections.NativeArray<RaycastHit>(e.Count, Unity.Collections.Allocator.TempJob);
+                        for (int k = 0; k < e.Count; k++) { Vector3 d = to[k] - from[k]; float r = d.magnitude; cmd[k] = new RaycastCommand(from[k], r > 1e-3f ? d / r : Vector3.up, qp, Mathf.Max(0.01f, r - cut[k])); }
+                        RaycastCommand.ScheduleBatch(cmd, hit, 256, 1).Complete();
+                        for (int k = 0; k < e.Count; k++) { var u = uv[of[k]]; u.x += hit[k].normal.sqrMagnitude > 0.25f ? e[k] * 0.12f : e[k]; uv[of[k]] = u; }
+                        rays += e.Count; cmd.Dispose(); hit.Dispose();
+                        for (int i = 0; i < uv.Count; i++) { float x = Mathf.Min(uv[i].x, 1.5f); uv[i] = new Vector2(x, 0f); if (x > 0.02f) lit++; if (x > top) top = x; }
+                    }
+                    corners += v.Length; m.SetUVs(2, uv); EditorUtility.SetDirty(m); meshes++;
+                }
+            }
+            finally { Object.DestroyImmediate(root); }
+            Log($"BAKED LIGHT  the town's shop windows and lamps after dark (PSX_TOWNNIGHT): {tnSrc.Count} sources, {meshes} meshes, {lit} of {corners} corners lit (brightest {top:0.00}), {rays / 1000} k rays in {clock.ElapsedMilliseconds} ms");
+        }
+
         static void BakeSkyLightInner()
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -845,7 +888,7 @@ namespace PSXRacing.EditorTools
                 occluders++;
             }
             SkyIndexCrowns();
-            if (town.Count > 0) { SkyTownBake(town); foreach (var j in town) Raster(j); }
+            if (town.Count > 0) { SkyTownBake(town); TnBake(all); foreach (var j in town) Raster(j); }
             long fieldMs = clock.ElapsedMilliseconds;
 
             // THE BAKE

@@ -18,7 +18,8 @@ namespace PSXRacing.EditorTools
     /// and the driver's eye (1.15 m over the lane) turned T2_SIDE "m:yaw" degrees to the roadside.
     ///   Env: T2_OUT, T2_PASSES "old|A=0;new|A=1" (comma between switches), TS_STAGES (LakeLure), T2_HOURS "name:hour:dress,.."
     ///   (TimeOfDay's numbers; dress 0 winter .. 3 fall), T2_ST_(name) / T2_SD_(name) a set's own spots ("-" none), T2_W, T2_H,
-    ///   T2_HDIMPORT=1 (TextureHDTool.Import first), T2_NOBUILD=1, TS_CARS=1 (leave the cars in).
+    ///   T2_HDIMPORT=1 (TextureHDTool.Import first), T2_NOBUILD=1, TS_CARS=1 (leave the cars in), TS_LIGHTS=0 (without the player's own
+    ///   headlights at dusk and night, as before 12-22). T2_HOURS may be a pass's own too (between + in T2_PASSES).
     ///   Unity -batchmode -quit -buildTarget StandaloneWindows64 -executeMethod PSXRacing.EditorTools.TownShots.Run
     ///   RunAndPlay: the same, then both towns in one scene (PSX_STAGETOWN3=both) in play mode for the frame cost (Town3Play; without -quit).
     /// Report: T2_OUT/townshots.txt (its TIER line proves the tier).
@@ -136,7 +137,7 @@ namespace PSXRacing.EditorTools
             SunShadows.RenderFor(cam);
             foreach (var f in forests) if (f != null) f.DrawNow(cam);
             PSXTexDecode.StampAll();
-            StreetLights.Push(eye, rot * Vector3.forward);
+            StreetLights.Push(eye, rot * Vector3.forward); CarLights.PushGlobals();
             var rt = new RenderTexture(W, H, 32, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Bilinear }; rt.Create();
             var req = new RenderPipeline.StandardRequest { destination = rt };
             for (int k = 0; k < 2; k++) { foreach (var f in forests) if (f != null) f.DrawNow(cam); RenderPipeline.SubmitRenderRequest(cam, req); }
@@ -176,12 +177,23 @@ namespace PSXRacing.EditorTools
             if (Env("TS_CARS") != "1")
                 foreach (var car in Object.FindObjectsByType<CarController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
                     foreach (var r in car.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+            // the player's headlights light his picture after dark, though his car is not drawn
+            var own = Env("TS_LIGHTS") != "0" && s.player != null ? s.player.GetComponentsInChildren<CarLights>(true) : new CarLights[0];
+            CarLights.OccAsync = false; CarLights.ToolOccSnap = true;
+            void Beams(bool on)
+            {
+                foreach (var cl in own)
+                {
+                    if (cl.car == null) cl.car = cl.GetComponentInParent<CarController>();
+                    cl.PreviewBuild(on); if (Env("TS_CARS") != "1") foreach (var r in s.player.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+                }
+            }
             string ao = CarDotsShots.PlayerAO.Set(true);
             int W = int.Parse(Env("T2_W", "3832")), H = int.Parse(Env("T2_H", "2054"));
             Say($"TIER ({pass}, {def.id}): PC profile {PlatformProfile.PC}, HD {TextureHD.Want} with {TextureHD.SetCount} sets + {TextureHD.RoadCount} road textures, on {TextureHD.Applied} materials now; " +
                 $"ENHANCED {TextureTier.WantEnhanced}; mesh forests {forests.Length}; display pass {(output != null && output.display != null)}; occlusion {ao}; {W}x{H}");
             int n = 0; var t0 = DateTime.Now;
-            foreach (var hs in Env("T2_HOURS", "day:3:3").Split(','))
+            foreach (var hs in Env("T2_HOURS", "day:3:3").Split(',', '+'))
             {
                 var q = hs.Split(':'); if (q.Length != 3) continue;
                 string hname = q[0].Trim(); int hour = int.Parse(q[1]), dress = int.Parse(q[2]);
@@ -192,6 +204,7 @@ namespace PSXRacing.EditorTools
                 void Shot(string file, Vector3 eye, Quaternion rot, float vfov)
                 {
                     if (!set) { FarForestShots.Condition(s, dn, TimeOfDay.At(hour).name, eye); PSXScreenshotTool.SetNightGlow(TimeOfDay.At(hour).lightsOn); set = true; }
+                    if (TimeOfDay.At(hour).lightsOn) Beams(true);
                     var t = Render(s, output, forests, eye, rot, vfov, W, H);
                     File.WriteAllBytes(Path.Combine(dir, file + ".jpg"), t.EncodeToJPG(94)); Object.DestroyImmediate(t); n++;
                 }
@@ -216,7 +229,7 @@ namespace PSXRacing.EditorTools
                     Shot($"town_{def.id}_{hname}_side_{m:0}_{(yaw < 0 ? "L" : "R")}{Mathf.Abs(yaw):0}", at + Vector3.up * 1.15f, rot, fov);
                 }
             }
-            PSXScreenshotTool.SetNightGlow(false);
+            PSXScreenshotTool.SetNightGlow(false); Beams(false);
             CarDotsShots.PlayerAO.Restore();
             Say($"pass {pass} {def.id}: {n} frames in {(DateTime.Now - t0).TotalSeconds:0} s; HD now on {TextureHD.Applied} materials");
             Count(pass);
