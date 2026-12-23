@@ -131,6 +131,9 @@ namespace PSXRacing
             }
         }
 
+        /// <summary>The measuring run (PerfTour.Still.cs): opened and closed as the player does.</summary>
+        public void ToolOpen(bool v) => SetOpen(v);
+
         void SetOpen(bool v)
         {
             // The replay has its own exit (and its own use for START/ESC);

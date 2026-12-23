@@ -804,7 +804,7 @@ namespace PSXRacing.City
             // city perf round 1: what the worker threads finished, into the world
             CityWorker.Pump();
             // the one clock every signal head in the city runs on
-            CitySignals.Tick(Time.timeAsDouble);
+            CitySignals.Tick(RaceReplay.SceneTime);   // (a replay: the race's own clock)
             // the course before the start: the loading frame is the course's
             if (CourseLoading) { RunCourse(); return; }
             if (player == null || Map == null) return;

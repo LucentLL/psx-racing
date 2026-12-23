@@ -289,7 +289,7 @@ namespace PSXRacing
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             if (dirty) { dirty = false; Scan(); }
-            TickLamps(Mathf.Min(Time.deltaTime, 0.1f), Time.frameCount);
+            TickLamps(Mathf.Min(PictureClock.Stopped ? (PictureClock.Standing ? 0f : Time.unscaledDeltaTime) : Time.deltaTime, 0.1f), Time.frameCount);   // (a seek in a paused replay: the lamps arrive)
             Draw(Camera.main, null);
             LastMs = (float)sw.Elapsed.TotalMilliseconds;
         }

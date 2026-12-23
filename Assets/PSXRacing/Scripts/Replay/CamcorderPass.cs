@@ -160,10 +160,13 @@ namespace PSXRacing
         /// <summary>Write this frame's camcorder state onto the material.</summary>
         public static void Publish(Material m, Camera cam)
         {
-            float now = Time.unscaledTime;
+            // a tape in the deck hisses on in its PAUSE, as one did; a race's own replay stands still
+            float now = Camcorder.Vcr ? Time.unscaledTime : PictureClock.time;
             float dt = lastFrameTime < 0f ? 1f / 60f : Mathf.Clamp(now - lastFrameTime, 0f, 0.25f);
             if (now != lastFrameTime) frameCounter++;
             lastFrameTime = now;
+            // the grain of a race's own replay is the tape's: the same second has the same grain each time
+            if (PictureClock.On && !Camcorder.Vcr && RaceReplay.Playing) { now = RaceReplay.Instance.DrawnTime; frameCounter = (int)(now * 60f); }
             int w = cam.pixelWidth, h = cam.pixelHeight;
             if (cam.targetTexture != null) { w = cam.targetTexture.width; h = cam.targetTexture.height; }
             float aspect = h > 0 ? (float)w / h : cam.aspect;

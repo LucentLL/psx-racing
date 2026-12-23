@@ -94,6 +94,10 @@ def main():
         scanned += 1
         if path.endswith(".mat") and (b"_MainTexRaw: 1" in data or b"_DeepTexRaw: 1" in data):
             stored_flag.append(os.path.relpath(path, root))
+        # an audio mixer lists its exposed parameters as "- guid: <id>": its own knobs (m_Volume: <id> in the same file),
+        # not assets; its references to assets are {fileID: .., guid: .., type: ..} like everybody's
+        if path.endswith(".mixer"):
+            data = re.sub(rb"(?m)^\s*- guid: [0-9a-f]{32}\s*$", b"", data)
         for m in GUID_RE.finditer(data):
             g = m.group(1).decode()
             if g in BUILTIN:

@@ -1,0 +1,257 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Reflection;
+using System.Text;
+using System.Threading.Tasks;
+using UnityEngine;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// DOES A PAUSE STAND STILL, DOES A REPLAY REPEAT ITSELF (2026-12-23; PictureClock, RaceReplay). A measuring run
+    /// only: <c>-perftour "stage=X&amp;field=1&amp;traffic=3&amp;offscreen=3840x2054&amp;still=STEP;STEP;..."</c>. The race AI drives the
+    /// player's car in the field; the steps are taken in order. The picture measured is the game's own view, HUD and all,
+    /// as it goes into the framebuffer. Every number goes to &lt;stage&gt;_still.txt.
+    ///
+    ///  run:S            the game runs S seconds of its own time      wait:S   S real seconds pass
+    ///  arm:new|old|-camera|-noise|-clouds|-eases   the cures on; all off with the headlight fix (as PC137); all but one
+    ///  pause:1|0        the pause menu, opened and closed as the player does
+    ///  range:NAME:S:N   N pictures over S seconds: what any two of them differ by, every pixel (map: NAME_moved.png)
+    ///  shot:NAME        one picture kept and written                 cmp:A:B  two kept pictures compared
+    ///  view:NAME        the driver's view                            hud:M    the HUD at M metres
+    ///  lab:ID           a LAB row turned over (again: back)          set:Type.Member:V  a static
+    ///  hudonly:1|0      nothing of the world drawn, the race goes on: what of the HUD moves by itself
+    ///  gpuwait:0|1      0 = the frames run as they come, not one by one behind the graphics card
+    ///  even:1|0         every frame a 60th of a second of the game   state:NAME  the clocks and the sound, logged
+    ///  mark:NAME        this moment of the race: picture, cars, lens
+    ///  replay:1|0       the replay begins / is left                  rcam:MODE  its lens    rpause:1|0
+    ///  rseek:S          its clock moved by S seconds                 rto:MARK:NAME  played up to a marked moment exactly
+    ///  focus:0|1        the window loses / gets the focus
+    /// </summary>
+    public partial class PerfTour
+    {
+        sealed class StillShot { public byte[] px; public int w, h; public Vector3 lens; public Quaternion turn; public double at; public List<(string who, Vector3 p, Quaternion r, float rpm, float kmh)> cars; }
+        readonly Dictionary<string, StillShot> stillShots = new Dictionary<string, StillShot>();
+        StringBuilder stillLog;
+        int? stillMask; CameraClearFlags stillClear; Color stillBack;
+        Texture2D stillTex;
+        static readonly CultureInfo SCI = CultureInfo.InvariantCulture;
+
+        void StillSay(string s) { stillLog.AppendLine(s); Say("still: " + s); }
+
+        byte[] StillRead(RenderTexture rt)
+        {
+            if (stillTex == null || stillTex.width != rt.width || stillTex.height != rt.height)
+            { if (stillTex != null) Destroy(stillTex); stillTex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false); }
+            var was = RenderTexture.active; RenderTexture.active = rt;
+            stillTex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0, false);
+            RenderTexture.active = was;
+            var raw = stillTex.GetRawTextureData<byte>();
+            var a = new byte[rt.width * rt.height * 3];
+            Unity.Collections.NativeArray<byte>.Copy(raw, 0, a, 0, a.Length);
+            return a;
+        }
+
+        void StillPng(string name, byte[] px, int w, int h, bool jpg)
+        {
+            var t = new Texture2D(w, h, TextureFormat.RGB24, false);
+            t.LoadRawTextureData(px); t.Apply(false);
+            var b = jpg ? t.EncodeToJPG(93) : t.EncodeToPNG();
+            PSXPerfTour_Post(tag + "_" + name + (jpg ? ".jpg" : ".png"), b, b.Length);
+            Destroy(t);
+        }
+
+        static List<(string, Vector3, Quaternion, float, float)> StillCars()
+        {
+            var l = new List<(string, Vector3, Quaternion, float, float)>();
+            var rm = RaceManager.Instance;
+            if (rm != null && rm.allCars != null)
+                foreach (var c in rm.allCars) if (c != null) l.Add((c.name, c.transform.position, c.transform.rotation, c.currentRPM, c.speedKmh));
+            var ts = TrafficSystem.Instance;
+            if (ts != null) for (int j = 0; j < ts.PoolCount; j++) if (ts.PoolOn(j)) l.Add(("traffic" + j, ts.PoolCar(j).position, ts.PoolCar(j).rotation, 0f, 0f));
+            return l;
+        }
+
+        /// <summary>What a map of differences says: the shares over 0, 2, 8 and 32 levels, the greatest, and the parts of the frame (16 x 9) that hold most of it.</summary>
+        static string StillStats(byte[] d, int w, int h)
+        {
+            long n0 = 0, n2 = 0, n8 = 0, n32 = 0, sum = 0; int max = 0; var cell = new long[16 * 9];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int o = (y * w + x) * 3; int v = Mathf.Max(d[o], Mathf.Max(d[o + 1], d[o + 2]));
+                    if (v == 0) continue;
+                    n0++; sum += v; if (v > 2) { n2++; cell[(8 - y * 9 / h) * 16 + x * 16 / w]++; } if (v > 8) n8++; if (v > 32) n32++; if (v > max) max = v;
+                }
+            double all = w * (double)h;
+            var s = new StringBuilder();
+            s.Append($"pixels that differ at all {n0} ({(100.0 * n0 / all).ToString("0.0000", SCI)} %), over 2 levels {n2} ({(100.0 * n2 / all).ToString("0.0000", SCI)} %), over 8 {n8} ({(100.0 * n8 / all).ToString("0.0000", SCI)} %), over 32 {n32}, greatest {max}, mean {(sum / all).ToString("0.0000", SCI)}");
+            var idx = new List<int>(); for (int i = 0; i < cell.Length; i++) if (cell[i] > 0) idx.Add(i);
+            idx.Sort((a, b) => cell[b].CompareTo(cell[a]));
+            if (idx.Count > 0) { s.Append("; most over 2 in (col of 16, row of 9 from the top):"); for (int i = 0; i < Mathf.Min(6, idx.Count); i++) s.Append($" {idx[i] % 16},{idx[i] / 16}={cell[idx[i]]}"); }
+            return s.ToString();
+        }
+
+        static byte[] StillAmp(byte[] d, int k) { var a = new byte[d.Length]; Parallel.For(0, d.Length / 4096 + 1, b => { int e = Mathf.Min(d.Length, (b + 1) * 4096); for (int i = b * 4096; i < e; i++) a[i] = (byte)Mathf.Min(255, d[i] * k); }); return a; }
+
+        IEnumerator StillRange(string name, float secs, int shots, OffscreenView off)
+        {
+            var cam = off.cam; int w = off.rt.width, h = off.rt.height;
+            byte[] lo = null, hi = null, last = null, first = null; int stepMax = 0; long stepMost = 0; var steps = new StringBuilder();
+            var poses = new HashSet<(Vector3, Quaternion)>(); Vector3 p0 = cam.transform.position; Quaternion q0 = cam.transform.rotation; float far = 0f, turn = 0f;
+            int late0 = CarLights.OccLate, thrown0 = CarLights.OccThrown, set0 = PictureClock.Settles, frames = 0;
+            float t0 = Time.realtimeSinceStartup;
+            for (int k = 0; k < shots; k++)
+            {
+                do
+                {
+                    yield return null;
+                    if (frames == 0) { p0 = cam.transform.position; q0 = cam.transform.rotation; }
+                    frames++; poses.Add((cam.transform.position, cam.transform.rotation));
+                    far = Mathf.Max(far, (cam.transform.position - p0).magnitude); turn = Mathf.Max(turn, Quaternion.Angle(cam.transform.rotation, q0));
+                }
+                while (Time.realtimeSinceStartup - t0 < secs * k / Mathf.Max(1, shots - 1));
+                var a = StillRead(off.rt);
+                if (first == null) { first = a; lo = (byte[])a.Clone(); hi = (byte[])a.Clone(); }
+                else
+                {
+                    var L = lo; var H = hi; var P = last; long over = 0, any = 0; int mx = 0; object gate = new object();
+                    Parallel.For(0, h, () => (0L, 0, 0L), (y, st, acc) =>
+                    {
+                        int e = (y + 1) * w * 3;
+                        for (int i = y * w * 3; i < e; i++) { byte v = a[i]; if (v < L[i]) L[i] = v; if (v > H[i]) H[i] = v; int dd = v > P[i] ? v - P[i] : P[i] - v; if (dd > 0) acc.Item3++; if (dd > 8) acc.Item1++; if (dd > acc.Item2) acc.Item2 = dd; }
+                        return acc;
+                    }, acc => { lock (gate) { over += acc.Item1; any += acc.Item3; if (acc.Item2 > mx) mx = acc.Item2; } });
+                    stepMost = System.Math.Max(stepMost, over); stepMax = Mathf.Max(stepMax, mx);
+                    if (any > 0) steps.Append($" {k}@{(Time.realtimeSinceStartup - t0).ToString("0.00", SCI)}s={any / 3}/{over / 3}/{mx}");
+                }
+                last = a;
+            }
+            var d = new byte[lo.Length]; for (int i = 0; i < d.Length; i++) d[i] = (byte)(hi[i] - lo[i]);
+            StillSay($"RANGE {name}: {shots} pictures {w}x{h} in {(Time.realtimeSinceStartup - t0).ToString("0.0", SCI)} s, {frames} frames drawn: {StillStats(d, w, h)}; between neighbours at most {stepMost / 3} pixels over 8, {stepMax} levels; pictures that differ from the one before (any/over 8/greatest):{(steps.Length > 0 ? steps.ToString() : " none")}");
+            StillSay($"   lens: {poses.Count} different poses, up to {(far * 1000f).ToString("0.000", SCI)} mm and {turn.ToString("0.00000", SCI)} deg apart; headlight reaches late {CarLights.OccLate - late0}, thrown {CarLights.OccThrown - thrown0}; settles {PictureClock.Settles - set0} {PictureClock.SettledBy}; clock x{Time.timeScale}, {PictureClock.Describe()}");
+            StillPng(name + "_first", first, w, h, true);
+            StillPng(name + "_moved", StillAmp(d, 16), w, h, false);
+            stillShots[name] = new StillShot { px = first, w = w, h = h, lens = p0, turn = q0 };
+        }
+
+        static void StillArm(string arm)
+        {
+            bool old = arm == "old";
+            PictureClock.On = !old; CarLights.OccHoldReach = !old;
+            PictureClock.HoldCamera = arm != "-camera"; PictureClock.HoldNoise = arm != "-noise";
+            PictureClock.HoldClouds = arm != "-clouds"; PictureClock.HoldEases = arm != "-eases";
+            if (!old) PictureClock.Settle(1.5f, "the tool");
+        }
+
+        string StillState() => $"timeScale {Time.timeScale}, sound {(AudioListener.pause ? "PAUSED" : "running")} at {AudioListener.volume.ToString("0.00", SCI)}, menu {(PauseMenu.IsOpen ? "open" : "shut")}, focus notice {(FocusGuard.Frozen ? "UP" : "down")}, " +
+            $"replay {(RaceReplay.Playing ? (RaceReplay.Instance.Paused ? "paused" : "playing") + " " + RaceReplay.Instance.Mode + " at " + RaceReplay.Instance.DrawnTime.ToString("0.000", SCI) : "off")}{(RaceReplay.HoldsClock ? " holding the clock" : "")}, game time {Time.time.ToString("0.000", SCI)}, race {(RaceManager.Instance != null ? RaceManager.Instance.State.ToString() : "?")}";
+
+        void StillCompare(string na, string nb)
+        {
+            if (!stillShots.TryGetValue(na, out var a) || !stillShots.TryGetValue(nb, out var b) || a.w != b.w || a.h != b.h) { StillSay($"CMP {na} {nb}: a picture is missing"); return; }
+            var d = new byte[a.px.Length]; for (int i = 0; i < d.Length; i++) d[i] = (byte)Mathf.Abs(a.px[i] - b.px[i]);
+            var s = new StringBuilder($"CMP {na} : {nb}: {StillStats(d, a.w, a.h)}; lens {((a.lens - b.lens).magnitude * 1000f).ToString("0.0", SCI)} mm, {Quaternion.Angle(a.turn, b.turn).ToString("0.000", SCI)} deg");
+            if (a.cars != null && b.cars != null)
+            {
+                float far = 0f, ang = 0f, rpm = 0f, kmh = 0f; int met = 0; string who = "";
+                foreach (var ca in a.cars) foreach (var cb in b.cars) if (ca.who == cb.who)
+                { met++; float m = (ca.p - cb.p).magnitude; if (m > far) { far = m; who = ca.who; } ang = Mathf.Max(ang, Quaternion.Angle(ca.r, cb.r)); if (!ca.who.StartsWith("traffic")) { rpm = Mathf.Max(rpm, Mathf.Abs(ca.rpm - cb.rpm)); kmh = Mathf.Max(kmh, Mathf.Abs(ca.kmh - cb.kmh)); } }
+                s.Append($"; cars {a.cars.Count} and {b.cars.Count}, {met} in both: at most {(far * 100f).ToString("0.0", SCI)} cm ({who}), {ang.ToString("0.00", SCI)} deg, {rpm.ToString("0", SCI)} rpm, {kmh.ToString("0.0", SCI)} km/h apart");
+            }
+            StillSay(s.ToString());
+            StillPng("cmp_" + na + "_" + nb, StillAmp(d, 8), a.w, a.h, false);
+        }
+
+        IEnumerator StillCheck(string id, OffscreenView off)
+        {
+            stillLog = new StringBuilder(); stillShots.Clear();
+            string script = ShotLink.Query(Request() ?? "", "still") ?? "";
+            StillSay($"STILL {id}, {Application.version}, {(Application.isEditor ? "editor" : "built game")}, view {ChaseCamera.Current}, blur {SpeedBlurPrefs.Mode}, {off.rt.width}x{off.rt.height}");
+            foreach (var raw in script.Split(';'))
+            {
+                var q = raw.Trim().Split(':'); string A(int i) => i < q.Length ? q[i] : ""; float F(int i, float dflt) => float.TryParse(A(i), NumberStyles.Float, SCI, out float v) ? v : dflt;
+                if (q[0].Length == 0) continue;
+                var rr = RaceReplay.Instance;
+                switch (q[0])
+                {
+                    case "run": { float t0 = Time.time, r0 = Time.realtimeSinceStartup; while (Time.time - t0 < F(1, 1f) && Time.realtimeSinceStartup - r0 < 600f) yield return null; break; }
+                    case "wait": { float r0 = Time.realtimeSinceStartup; while (Time.realtimeSinceStartup - r0 < F(1, 1f)) yield return null; break; }
+                    case "arm": StillArm(A(1)); StillSay("ARM " + A(1)); break;
+                    case "pause": { var pm = FindFirstObjectByType<PauseMenu>(FindObjectsInactive.Include); if (pm != null) pm.ToolOpen(A(1) != "0"); StillSay("PAUSE " + A(1) + ": " + (pm == null ? "no pause menu here; " : "") + StillState()); break; }
+                    case "range": yield return StillRange(A(1), F(2, 5f), Mathf.Max(2, (int)F(3, 21f)), off); break;
+                    case "shot": case "mark":
+                    {
+                        var s = new StillShot { w = off.rt.width, h = off.rt.height, at = Time.timeAsDouble, cars = StillCars() };
+                        yield return null;   // (the texture holds the frame just drawn)
+                        s.lens = off.cam.transform.position; s.turn = off.cam.transform.rotation; s.px = StillRead(off.rt);
+                        stillShots[A(1)] = s; StillPng(A(1), s.px, s.w, s.h, true);
+                        StillSay($"{q[0].ToUpperInvariant()} {A(1)} at game time {s.at.ToString("0.0000", SCI)}; " + StillState());
+                        break;
+                    }
+                    case "cmp": StillCompare(A(1), A(2)); break;
+                    case "view": if (System.Enum.TryParse(A(1), true, out ChaseCamera.View vw)) ChaseCamera.PreviewView(vw); break;
+                    case "hud": { var sb = FindFirstObjectByType<SpeedBlur>(); if (sb != null && sb.hudCanvas != null) { sb.hudCanvas.planeDistance = F(1, 50f); if (sb.HudCamera != null) sb.HudCamera.farClipPlane = Mathf.Max(2f, F(1, 50f) * 2f); } StillSay("HUD at " + A(1) + " m" + (sb == null ? ": no SpeedBlur" : ", own camera " + (sb.hudCanvas.worldCamera != off.cam))); break; }
+                    case "lab": { var row = LabSwitches.Find(A(1)); if (row != null) LabSwitches.Set(row, !row.chosen, false); StillSay("LAB " + A(1) + (row == null ? ": no such row" : " now " + (row.chosen ? "on" : "off"))); break; }
+                    case "set":
+                    {
+                        int dot = A(1).LastIndexOf('.'); var ty = dot > 0 ? typeof(PerfTour).Assembly.GetType("PSXRacing." + A(1).Substring(0, dot)) : null;
+                        const BindingFlags BF = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic; string mem = dot > 0 ? A(1).Substring(dot + 1) : ""; bool done = false;
+                        var fi = ty?.GetField(mem, BF); var pi = fi == null ? ty?.GetProperty(mem, BF) : null; var mt = fi?.FieldType ?? pi?.PropertyType;
+                        if (mt != null) { var u = System.Nullable.GetUnderlyingType(mt) ?? mt; object v = u == typeof(bool) ? A(2) == "1" : u.IsEnum ? System.Enum.Parse(u, A(2), true) : System.Convert.ChangeType(A(2), u, SCI); if (fi != null) fi.SetValue(null, v); else pi.SetValue(null, v); done = true; }
+                        StillSay("SET " + A(1) + " = " + A(2) + (done ? "" : ": NOT FOUND"));
+                        break;
+                    }
+                    case "hudonly":   // the HUD over black, the race running on behind it
+                        if (A(1) != "0") { if (stillMask == null) { stillMask = off.cam.cullingMask; stillClear = off.cam.clearFlags; stillBack = off.cam.backgroundColor; } off.cam.cullingMask = 0; off.cam.clearFlags = CameraClearFlags.SolidColor; off.cam.backgroundColor = Color.black; }
+                        else if (stillMask != null) { off.cam.cullingMask = stillMask.Value; off.cam.clearFlags = stillClear; off.cam.backgroundColor = stillBack; stillMask = null; }
+                        yield return null; yield return null; StillSay("HUDONLY " + A(1)); break;
+                    case "gpuwait": OffscreenView.Wait = A(1) != "0"; StillSay("GPUWAIT " + A(1)); break;
+                    case "even": Time.captureDeltaTime = A(1) == "0" ? 0f : 1f / 60f; break;
+                    case "state": StillSay("STATE " + A(1) + ": " + StillState()); break;
+                    case "replay":
+                        if (rr == null) { StillSay("REPLAY: none here"); break; }
+                        if (A(1) == "0") rr.End(); else rr.Begin();
+                        StillSay("REPLAY " + A(1) + ": " + (RaceReplay.Playing ? rr.FrameCount + " samples, " + rr.Duration.ToString("0.0", SCI) + " s, traffic samples " + rr.TrafficSamples : "not playing") + "; " + StillState());
+                        break;
+                    case "rcam": if (rr != null && System.Enum.TryParse(A(1), true, out RaceReplay.CamMode cm)) rr.ToolLens(cm); break;
+                    case "rpause": if (rr != null) rr.ToolPause(A(1) != "0"); yield return null; yield return null; StillSay("RPAUSE " + A(1) + ": " + StillState()); break;
+                    case "rseek": if (rr != null) rr.Seek(rr.ReplayTime + F(1, 5f), hard: true); break;
+                    case "rto":
+                    {
+                        if (rr == null || !RaceReplay.Playing || !stillShots.TryGetValue(A(1), out var mk)) { StillSay("RTO " + A(1) + ": no replay or no such mark"); break; }
+                        float want = (float)(mk.at - rr.RecordStartFixedTime), r0 = Time.realtimeSinceStartup;
+                        rr.Seek(want - F(3, 4f), hard: true);
+                        yield return null; yield return null;
+                        while (Time.realtimeSinceStartup - r0 < 180f)
+                        {
+                            float left = want - rr.DrawnTime;
+                            if (left < 0.0008f) break;
+                            if (left <= 1.02f / 60f) Time.captureDeltaTime = Mathf.Max(0.0005f, left);   // the last frame ends on the moment itself
+                            yield return null;
+                        }
+                        var s = new StillShot { w = off.rt.width, h = off.rt.height, at = Time.timeAsDouble, cars = StillCars() };
+                        float shown = rr.DrawnTime;
+                        yield return null;
+                        Time.captureDeltaTime = 1f / 60f;
+                        s.lens = off.cam.transform.position; s.turn = off.cam.transform.rotation; s.px = StillRead(off.rt);
+                        string nm = A(2).Length > 0 ? A(2) : A(1) + "_replay";
+                        stillShots[nm] = s; StillPng(nm, s.px, s.w, s.h, true);
+                        StillSay($"RTO {A(1)} as {nm}: wanted replay time {want.ToString("0.0000", SCI)}, shown {shown.ToString("0.0000", SCI)} ({((shown - want) * 1000f).ToString("0.0", SCI)} ms off); " + StillState());
+                        break;
+                    }
+                    case "focus": { var fg = FindFirstObjectByType<FocusGuard>(); if (fg != null) fg.ToolFocus(A(1) != "0"); yield return null; yield return null; StillSay("FOCUS " + A(1) + ": " + (fg == null ? "no guard here; " : "") + StillState()); break; }
+                    default: StillSay("unknown step " + raw); break;
+                }
+                Post(id + "_still.txt", stillLog.ToString());
+            }
+            Time.captureDeltaTime = 0f; StillArm("new"); OffscreenView.Wait = true;
+            if (RaceReplay.Playing) RaceReplay.Instance.End();
+            Time.timeScale = 1f; AudioListener.pause = false;
+            StillSay("STILL DONE " + id);
+            Post(id + "_still.txt", stillLog.ToString());
+            stillShots.Clear();
+        }
+    }
+}

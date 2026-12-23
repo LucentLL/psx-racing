@@ -1196,7 +1196,7 @@ namespace PSXRacing
             {
                 n4SkyFrame = Time.frameCount;
                 float target = Night3 && City.CityWorld.Active != null ? 1f : 0f;
-                float dt = Application.isPlaying ? Mathf.Min(Time.unscaledDeltaTime, 0.1f) : 1f;
+                float dt = Application.isPlaying ? Mathf.Min(PictureClock.delta, 0.1f) : 1f;
                 n4CityW = Mathf.MoveTowards(n4CityW, target, dt * 0.5f);
             }
             float w = n4CityW * Mathf.Clamp01(night);
