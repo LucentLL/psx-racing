@@ -73,7 +73,7 @@ namespace PSXRacing
         /// it any more. PSX_WATER_RIVER2=0, for the picture tools: the mesh's white water as one sheet across the rapids.</summary>
         public static bool River2 = EnvBool("PSX_WATER_RIVER2", River2Default);
         public const bool River2Default = true;
-        /// <summary>LAB "rapids" (water3-1221, its rule since 12-22 the owner's): the Rocky Broad breaks white at the boulders
+        /// <summary>LAB "riverwhite" (water3-1221, its rule since 12-22 the owner's): the Rocky Broad breaks white at the boulders
         /// that stand in it, where it falls, and nowhere else (PSXWaterHD.cginc HDRapids, StageWater's foam map); the rest is
         /// smooth running water. OFF: no white water at all. PSX_WATER_RAPIDS=0 / =1.</summary>
         public static bool Rapids
@@ -84,6 +84,10 @@ namespace PSXRacing
         static bool rapids = EnvBool("PSX_WATER_RAPIDS", RapidsDefault);
         public const bool RapidsDefault = false;
         static readonly int River2Id = Shader.PropertyToID("_PSXWaterRiver2");
+        /// <summary>LAB "watermirror" (water4-1222): where the mirror's search slips through the holes in the leaves, the water
+        /// shows the leaves it went past and not blue sky (PSXWaterHD.cginc HDMarch). PSX_WATER_MIRRORPAST=0 / =1.</summary>
+        public static bool MirrorPast = EnvBool("PSX_WATER_MIRRORPAST", MirrorPastDefault);
+        public const bool MirrorPastDefault = true;
 
         static bool EnvBool(string name, bool dflt)
         {
@@ -377,7 +381,7 @@ namespace PSXRacing
             ApplyKeyword();
             if (!ActiveHere()) return;
             int tier = TierFor(cam);
-            Shader.SetGlobalVector(TierId, new Vector4(tier >= 1 ? 1f : 0f, tier >= 2 ? 1f : 0f, tier >= 2 ? 1f : 0f, 0f));
+            Shader.SetGlobalVector(TierId, new Vector4(tier >= 1 ? 1f : 0f, tier >= 2 ? 1f : 0f, tier >= 2 ? 1f : 0f, tier >= 2 && MirrorPast ? 1f : 0f));
             Weather(out Vector2 wind, out float rain, out float clear);
             float speed = wind.magnitude;
             Vector2 dir = speed > 1e-3f ? wind / speed : new Vector2(0.8f, 0.6f);

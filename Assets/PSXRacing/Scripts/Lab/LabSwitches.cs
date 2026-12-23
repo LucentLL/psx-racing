@@ -230,9 +230,16 @@ namespace PSXRacing
             // water3-1221
             Register(new LabRow
             {
-                id = "rapids", group = LabGroup.World, name = "RIVER: WHITE WATER AT ITS ROCKS", when = LabWhen.Now, pcOnly = true, option = true,
+                // (its key was "rapids" up to PC137; a new one, so that a choice saved for the old foam is not taken for this)
+                id = "riverwhite", group = LabGroup.World, name = "RIVER: WHITE WATER AT ITS ROCKS", when = LabWhen.Now, pcOnly = true, option = true,
                 look = "Chimney Rock to Bat Cave beside US 64/74A: a little white water against the upstream side of the boulders that stand in the Rocky Broad, where it falls, and a short tail behind them. Everywhere else smooth running water. OFF: no white water at all.",
                 env = new[] { "PSX_WATER_RAPIDS" }, members = new[] { "WaterLook.Rapids" }, def = () => WaterLook.RapidsDefault,
+            });
+            Register(new LabRow   // water4-1222
+            {
+                id = "watermirror", group = LabGroup.World, name = "WATER: NO SKY DOTS IN THE TREES", when = LabWhen.Now, pcOnly = true, option = true,
+                look = "Any calm water with trees behind it (Lake Lure, the Rocky Broad, a Charlotte pond), with REFLECTIONS on: the mirrored trees are whole. OFF: they are full of small blue dots of sky.",
+                env = new[] { "PSX_WATER_MIRRORPAST" }, members = new[] { "WaterLook.MirrorPast" }, def = () => WaterLook.MirrorPastDefault,
             });
             Register(new LabRow
             {

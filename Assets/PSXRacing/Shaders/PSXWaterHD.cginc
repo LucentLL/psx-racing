@@ -61,7 +61,7 @@ sampler2D _RippleTex;        // RG wave normal, B foam lace, A breakup (linear)
 float4 _Absorb;              // per-metre extinction, rgb
 float4 _Scatter;             // the water's own colour (in-scatter), rgb
 float4 _WaterLook;           // x ripple tile m, y ripple strength, z foam gain, w river roughness per m/s
-float4 _PSXWaterTier;        // x frame + depth copies, y screen-space mirror, z third octave (WaterLook.cs)
+float4 _PSXWaterTier;        // x frame + depth copies, y screen-space mirror, z third octave, w a ray that finds nothing keeps what it went past (WaterLook.cs)
 float4 _PSXWaterWind;        // xy wind toward (world xz, unit), z speed m/s at the surface, w the sky's clear share 0..1
 float _PSXWaterRain;         // 0..1 how hard rain is falling on it
 float _PSXWaterRiver2;       // (water-1221) 2 = the running river: white only from its foam map (LAB "rapids"); 0 = the mesh's sheet (tools)
@@ -123,6 +123,8 @@ sampler2D _CameraOpaqueTexture;        // URP's copy of the frame after the sky 
 #define HD_SSR_THICK_M     0.30     // a crossing counts while the surface stands no further in front of the
 #define HD_SSR_THICK_K     0.020    //   ray's last step than this (+ this share of its depth), fading out to twice it
 #define HD_SSR_EDGE        0.06
+#define HD_SSR_PAST        float2(0.15, 0.60)   // a ray that found nothing keeps the leaves it went past: all of them while
+                                    //   it is this share of its own depth behind, none by the second
 #define HD_SSR_SMOOTH      0.30     // the march reads the ripples at this share (a steadier mirror)...
 #define HD_SSR_WOBBLE      0.035    //   ...and they wobble what it found by this much of the frame
 #define HD_ENV_GAIN        0.85     // the world round the car (CarReflections' panorama) where the mirror finds nothing
@@ -425,10 +427,15 @@ float HDRefine(float2 s0, float2 s1, float k0, float k1, float len, float tLo, f
 // something in front (a rail, a tree) and the march goes on; in between, it
 // fades - and a partial first crossing blends with the next one, so nothing
 // switches. Returns up to two hits (uv, weight x confidence).
-void HDMarch(float3 wpos, float3 R, float eyeDist, out float2 uvA, out float wA, out float2 uvB, out float wB)
+// WHERE IT FINDS NOTHING (water4-1222; the blue dots on every lake). Leaves have holes: the one step that would have
+// met a tree looks through a hole, every later step finds that tree too far in front of the ray, and the pixel fell
+// back to blue sky beside neighbours that found the leaves. So the ray remembers, at no extra reading, what it went
+// past: uvC/wC = the leaves it is just behind (fading the further behind), else what the frame shows where the ray
+// ends. Never something nearer than the water itself (a rail, the car). Sky at the end of the ray stays sky.
+void HDMarch(float3 wpos, float3 R, float eyeDist, out float2 uvA, out float wA, out float2 uvB, out float wB, out float2 uvC, out float wC)
 {
-    uvA = uvB = float2(0.0, 0.0);
-    wA = wB = 0.0;
+    uvA = uvB = uvC = float2(0.0, 0.0);
+    wA = wB = wC = 0.0;
     float3 p0 = mul(UNITY_MATRIX_V, float4(wpos + R * HD_SSR_START_M, 1.0)).xyz;
     float3 d = mul((float3x3)UNITY_MATRIX_V, R);
     float len = HD_SSR_MAX_M;
@@ -477,6 +484,13 @@ void HDMarch(float3 wpos, float3 R, float eyeDist, out float2 uvA, out float wA,
                     uvB = uv; wB = w * conf;
                     return;
                 }
+            }
+            else if (_PSXWaterTier.w > 0.5)
+            {
+                float past = s == steps ? 1.0 : 1.0 - smoothstep(HD_SSR_PAST.x, HD_SSR_PAST.y, gap / max(zPrev, 1e-3));
+                float2 at = HDRayUV(s0, s1, tt);
+                past *= step(1.0 / k0, seenZ) * saturate(min(at.y, 1.0 - at.y) / HD_SSR_EDGE);
+                if (past > 0.0 && past >= wC) { wC = past; uvC = at; }
             }
         }
         tPrev = tt;
@@ -727,9 +741,9 @@ fixed4 fragHD(v2f_hd i) : SV_Target
         float3 Rm = reflect(-V, Nm);
         Rm.y = max(Rm.y, 0.004);
         Rm = normalize(Rm);
-        float2 uvA, uvB;
-        float wA, wB;
-        HDMarch(i.wpos, Rm, eyeDist, uvA, wA, uvB, wB);
+        float2 uvA, uvB, uvC;
+        float wA, wB, wC;
+        HDMarch(i.wpos, Rm, eyeDist, uvA, wA, uvB, wB, uvC, wC);
         // the ripples wobble what it found - less as they average away
         // the soft ripples (and the rain's rings) wobble what it found: the
         // shapes of the waves, never single-pixel detail (item 6)
@@ -738,11 +752,17 @@ fixed4 fragHD(v2f_hd i) : SV_Target
         float3 hit = reflToned;
         float he = 0.0;
         float blur = HD_SSR_BLUR * saturate((rough - 0.25) / 0.75);
+        [branch] if (wC > 0.0)
+        {
+            float4 mc = HDMirrorTap(uvC + wob, blur);
+            hit = lerp(hit, mc.rgb, wC);
+            he = mc.a * wC;
+        }
         [branch] if (wB > 0.0)
         {
             float4 mb = HDMirrorTap(uvB + wob, blur);
             hit = lerp(hit, mb.rgb, wB);
-            he = mb.a * wB;
+            he = lerp(he, mb.a, wB);
         }
         [branch] if (wA > 0.0)
         {
@@ -752,7 +772,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
         }
         reflToned = lerp(reflToned, hit, marchW);
         reflEmit = he * marchW;
-        dbgConf = max(wA, wB) * marchW;
+        dbgConf = max(max(wA, wB), wC) * marchW;
     }
 
     // ---- the sun's (the moon's) highlight ----
