@@ -32,6 +32,20 @@ namespace PSXRacing.EditorTools
         }
         static string MsSummary() => $"SIDES: {msMixed} side and back walls with mixed windows, {msCorner} corner shop windows, {msChimney} outside chimneys, {msShed} lean-tos, {msStairs} outside stairs, {msDoors} side doors, {msBasement} walk-out basement walls.";
 
+        /// <summary>Does the greater part of the wall a-c look into another building? Two mapped footprints that overlap hid a whole kit front in the neighbour,
+        /// and its last post and board stood out of the neighbour's shop window (6450 m right).</summary>
+        static bool MsBuried(int own, Vector3 a, Vector3 c)
+        {
+            if (msRings == null) return false; Vector3 e = new Vector3(c.x - a.x, 0, c.z - a.z); float len = e.magnitude; if (len < 0.5f) return false; Vector3 o = new Vector3(-e.z, 0, e.x) / len; int n = 0;
+            for (int k = 0; k < 9; k++) { Vector3 p = a + e * ((k + 0.5f) / 9f) + o * 0.45f; foreach (var (j, r) in msRings) if (j != own && world.buildings[j].kind != "roof" && Mathf.Abs(r[0].x - p.x) < 120f && Mathf.Abs(r[0].z - p.z) < 120f && MsInRing(r, p.x, p.z)) { n++; break; } }
+            return n >= 4;
+        }
+        /// <summary><see cref="PorchFront"/>, but no wall that stands inside the neighbour.</summary>
+        static int MsPorchFront(List<Vector3> ring, Vector3 toRoad, out int last, int own)
+        {
+            int f = PorchFront(ring, toRoad, out last); if (f >= 0 && MsBuried(own, ring[f], ring[(last + 1) % ring.Count])) { f = -1; msHidden++; } return f;
+        }
+        static int msHidden;
         static bool MsInRing(Vector3[] r, float x, float z)
         {
             bool inside = false;

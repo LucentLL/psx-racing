@@ -581,28 +581,36 @@ namespace PSXRacing.EditorTools
             if (lift < 0.22f) return true;
             // a side door two or three steps up has cast ones (open treads that low read as a ladder lying there)
             if (solid && lift < 0.95f) return MkStoneSteps(buf, stepCv, stepCt, new Vector3(mid.x, floorY, mid.z), dir, outN, floorY, width + 0.2f, halfW);
-            int n = Mathf.Clamp(Mathf.CeilToInt(lift / 0.185f) - 1, 1, 24);
-            const float run = 0.28f;
-            Vector3 far = mid + outN * (run * n + 0.2f);
-            if (StageCorridor(far.x, far.z, halfW + 0.9f, out _)) return false;
-            g = Mathf.Min(g, WorldGroundY(far.x, far.z)); lift = floorY - g; n = Mathf.Clamp(Mathf.CeilToInt(lift / 0.185f) - 1, 1, 24);
-            float rise = lift / (n + 1);
-            for (int k = 0; k < n; k++)
-                buf.Box(wood, new Vector3(mid.x, floorY - rise * (k + 1) - 0.02f, mid.z) + outN * (run * (k + 0.5f) + 0.02f), dir, Vector3.up, outN, width * 0.5f, 0.02f, 0.15f);
+            // tread by tread down the ground: a straight flight to the far ground ran into a rounded bank and only its rails came out below
+            const float run = 0.28f; var tr = new List<Vector2>(); float y = floorY, s0 = 0f; bool foot = false;
+            float Gd(float x, float z) => Mathf.Max(DrapeY(x, z), WorldGroundY(x, z));
+            float Gs(float d) { Vector3 q = mid + outN * d; return Mathf.Max(Gd(q.x, q.z), Mathf.Max(Gd(q.x + dir.x * width * 0.45f, q.z + dir.z * width * 0.45f), Gd(q.x - dir.x * width * 0.45f, q.z - dir.z * width * 0.45f))); }
+            for (int k = 0; k < 40; k++)
+            {
+                s0 = run * (k + 0.5f) + 0.02f; Vector3 q = mid + outN * (s0 + 0.2f); if (StageCorridor(q.x, q.z, halfW + 0.9f, out _)) break;
+                float gk = Gs(s0); y = Mathf.Max(y - 0.185f, Mathf.Max(gk, Mathf.Min(Gs(s0 - 0.14f), gk + 0.12f)) + 0.04f); tr.Add(new Vector2(s0, y));
+                if (y - gk < 0.24f && gk - Gs(s0 + 0.7f) < 0.24f) { foot = true; break; }
+            }
+            if (tr.Count == 0 || !foot && y - Gs(s0) > 0.3f) return false;
+            Vector3 At(Vector2 t, float up) { Vector3 q = mid + outN * t.x; return new Vector3(q.x, t.y + up, q.z); }
+            foreach (var t in tr) buf.Box(wood, At(t, -0.02f), dir, Vector3.up, outN, width * 0.5f, 0.02f, 0.15f);
+            // the flight's line where it bends: stringers and rails run from bend to bend
+            var ln = new List<Vector2> { new Vector2(0f, floorY + 0.02f) }; ln.AddRange(tr); var keep = new List<int> { 0 };
+            void Split(int i0, int i1) { float worst = 0.07f; int at = -1; for (int k = i0 + 1; k < i1; k++) { float d = Mathf.Abs(Mathf.Lerp(ln[i0].y, ln[i1].y, (ln[k].x - ln[i0].x) / (ln[i1].x - ln[i0].x)) - ln[k].y); if (d > worst) { worst = d; at = k; } } if (at < 0) { keep.Add(i1); return; } Split(i0, at); Split(at, i1); }
+            Split(0, ln.Count - 1);
             foreach (float sd in new[] { -1f, 1f })
             {
-                Vector3 p0 = new Vector3(mid.x, floorY - 0.16f, mid.z) + dir * (sd * width * 0.5f), p1 = p0 + outN * (run * n + 0.1f); p1.y = g - 0.05f;
-                MkBeam(buf, wood, p0, p1, 0.025f, 0.12f);
-                if (n < 4) continue;
-                Vector3 up = Vector3.up * 0.9f, r0 = p0 + Vector3.up * 0.16f + up, r1 = p1 + Vector3.up * 0.14f + up;
-                MkBeam(buf, rail, r0, r1, 0.03f, 0.045f);
-                int np = Mathf.Max(1, n / 5);
-                for (int k = 0; k <= np; k++)
+                Vector3 w = dir * (sd * width * 0.5f);
+                for (int i = 0; i + 1 < keep.Count; i++)
                 {
-                    float t = k / (float)np; Vector3 q = Vector3.Lerp(r0, r1, t), f = Vector3.Lerp(p0, p1, t);
-                    buf.Box(rail, new Vector3(q.x, (q.y + f.y) * 0.5f, q.z), dir, Vector3.up, outN, 0.035f, (q.y - f.y) * 0.5f, 0.035f);
+                    Vector3 p0 = At(ln[keep[i]], -0.14f) + w, p1 = At(ln[keep[i + 1]], -0.14f) + w; MkBeam(buf, wood, p0, p1, 0.025f, 0.12f);
+                    if (tr.Count < 4) continue;
+                    Vector3 up = Vector3.up * 1.04f, r0 = p0 + up, r1 = p1 + up; MkBeam(buf, rail, r0, r1, 0.03f, 0.045f);
+                    int np = Mathf.Max(1, Mathf.RoundToInt((ln[keep[i + 1]].x - ln[keep[i]].x) / 1.4f));
+                    for (int k = i == 0 ? 0 : 1; k <= np; k++) { Vector3 q = Vector3.Lerp(r0, r1, k / (float)np); buf.Box(rail, q - Vector3.up * 0.5f, dir, Vector3.up, outN, 0.035f, 0.5f, 0.035f); }
                 }
             }
+            t3wDoors.Add((At(tr[tr.Count - 1], 0f), dir, outN, width));
             mkStepRuns++;
             return true;
         }
@@ -637,7 +645,7 @@ namespace PSXRacing.EditorTools
         /// </summary>
         static bool MkStoneSteps(TownBuf buf, List<Vector3> cv, List<int> ct, Vector3 mid, Vector3 dir, Vector3 outN, float floorY, float width, float halfW)
         {
-            t3wSteps.Add(mid); const float run = 0.3f; int n = 0; float g = 0f; Vector3 far = mid;
+            t3wSteps.Add(mid); t3wDoors.Add((mid, dir, outN, Mathf.Min(width, 1.8f))); const float run = 0.3f; int n = 0; float g = 0f; Vector3 far = mid;
             for (int it = 0; it < 3; it++)
             {
                 far = mid + outN * (run * Mathf.Max(1, n)); g = DrapeY(far.x, far.z) + 0.05f;

@@ -287,19 +287,20 @@ namespace PSXRacing.EditorTools
                 float y0 = floorY + f * storey, y1 = f == floors - 1 ? top : y0 + storey;
                 if (y1 - y0 < 0.4f) { WallRect(0f, len, y0, y1); continue; }
                 var holes = new List<Town2Hole>();
-                if (f == 0 && street && len >= 4f)
+                float eA = Mathf.Max(0.5f, st.inA), eC = Mathf.Max(0.5f, st.inC);
+                if (f == 0 && street && len >= 4f && (st.inA + st.inC < 0.1f || len - eA - eC >= 2f))
                 {
                     // the shopfront: recessed 0.22 m between end piers, glass and door from the atlas, a fascia over it
-                    float sw = Mathf.Min(len - 1.0f, 9f), s0 = (len - sw) * 0.5f;
+                    float sw = Mathf.Min(len - eA - eC, 9f), s0 = eA + (len - eA - eC - sw) * 0.5f;
                     float hy = Mathf.Min(y0 + 2.85f, y1 - 0.35f);
                     holes.Add(new Town2Hole { s0 = s0, s1 = s0 + sw, y0 = y0 + 0.02f, y1 = hy, depth = 0.22f, kind = 's', cell = st.shopV, casing = false });
                     // a second shopfront on a long front
                     if (len >= 13f)
                     {
                         holes.Clear();
-                        float half = (len - 1.4f) * 0.5f;
-                        holes.Add(new Town2Hole { s0 = 0.5f, s1 = 0.5f + half, y0 = y0 + 0.02f, y1 = hy, depth = 0.22f, kind = 's', cell = st.shopV, casing = false });
-                        holes.Add(new Town2Hole { s0 = 0.9f + half, s1 = len - 0.5f, y0 = y0 + 0.02f, y1 = hy, depth = 0.22f, kind = 's', cell = (st.shopV + 3) % 6, casing = false });
+                        float half = (len - eA - eC - 0.4f) * 0.5f;
+                        holes.Add(new Town2Hole { s0 = eA, s1 = eA + half, y0 = y0 + 0.02f, y1 = hy, depth = 0.22f, kind = 's', cell = st.shopV, casing = false });
+                        holes.Add(new Town2Hole { s0 = eA + 0.4f + half, s1 = len - eC, y0 = y0 + 0.02f, y1 = hy, depth = 0.22f, kind = 's', cell = (st.shopV + 3) % 6, casing = false });
                     }
                 }
                 else if (st.mixed) Town3MixHoles(holes, st, len, f, y0, y1);

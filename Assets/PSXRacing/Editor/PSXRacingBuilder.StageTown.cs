@@ -292,7 +292,7 @@ namespace PSXRacing.EditorTools
             var kbufs = new Dictionary<int, TownBuf>();
             int t2open = 0; var t2types = new int[4];
             float halfW = RoadWidth * 0.5f;
-            int bi = -1;
+            int bi = -1; msHidden = 0;
             foreach (var (bIdx, b, bay) in Town3Expand(world.buildings, t3))
             {
                 bi = bIdx;
@@ -381,7 +381,7 @@ namespace PSXRacing.EditorTools
                 var t2 = town2 ? Town2StyleFor(h, kind, zone, role, shop, floors, b.area, wall) : null;
                 int t2pf = -1;
                 if (t2 != null && t3 && t2.wall == "w_brick") t2.wall = "t3brick";
-                if (t2 != null) { t2types[t2.type]++; t2.pitched = pitchDeg > 0f && !canopy; if (forms && !canopy) t2pf = PorchFront(ring, toRoad, out _); }
+                if (t2 != null) { t2types[t2.type]++; t2.pitched = pitchDeg > 0f && !canopy; if (forms && !canopy) t2pf = t3 ? MsPorchFront(ring, toRoad, out _, bIdx) : PorchFront(ring, toRoad, out _); }
                 // (bldgmtn) TOWN 3 round 2: the pack's weathered plank on mountain board walls; one shop bay in two that has an
                 // awning keeps it over its front instead of a porch (the old long row had both, round 1's bays had porches only)
                 if (t2 != null && t3) t2.wall = Town3WallPick(t2.wall, zone, h, shop);
@@ -402,7 +402,7 @@ namespace PSXRacing.EditorTools
                     // (the video's white flat-roofed shop stays the generator's: no front of the kit is like it)
                     if (shop && floors <= 2 && (role.Length == 0 || look != null) && !(look != null && (look.noPorch || look.pitch == 0f)))
                     {
-                        int pf = PorchFront(ring, toRoad, out int pl);
+                        int pf = MsPorchFront(ring, toRoad, out int pl, bIdx);
                         if (pf >= 0)
                         {
                             Vector3 a = ring[pf], c = ring[(pl + 1) % ring.Count]; Vector3 e = new Vector3(c.x - a.x, 0, c.z - a.z); float len = e.magnitude;
@@ -546,6 +546,7 @@ namespace PSXRacing.EditorTools
                     bool street = shop && dot > 0.55f && len >= 4f && !(forms && role == "inn");
                     // (bldgmtn) no shop window under the grass where the hill stands before this wall
                     if (street && kitOn) { Vector3 gm = (a + c) * 0.5f + outN; if (WorldGroundY(gm.x, gm.z) > floorY + 0.7f) street = false; }
+                    if (street && t3 && MsBuried(bIdx, a, c)) street = false;
                     if (t2 != null)
                     {
                         // (bldgmtn) TOWN 3: a party wall is plain; a long wall that is not a shop front takes pilasters
@@ -573,7 +574,10 @@ namespace PSXRacing.EditorTools
                             continue;
                         }
                         // NEW: the wall in storey bands round its recessed openings, with its trim
+                        // (the kit's front turns the corner 1.7 m behind this wall: no shop window there, it showed boards in its last pane)
+                        t2.inA = street && kNext ? 1.85f : 0f; t2.inC = street && kPrev ? 1.85f : 0f;
                         t2open += Town2Wall(buf, a, c, dir, outN, len, floorY, top, floors, storey, t2, street, i == t2pf, dot > 0.2f);
+                        t2.inA = t2.inC = 0f;
                         if (t3 && !street) Town3Pilasters(buf, a, dir, outN, len, floorY, top, t2.bay, t2.trim);
                         continue;
                     }
@@ -710,7 +714,7 @@ namespace PSXRacing.EditorTools
                     T3wFront(ring, a, c, new Vector3(-dir.z, 0, dir.x), 1.31f, b.st, b.side, true);
                 }
                 int frontEnd = front; bool porchMade = false;
-                if (forms && !canopy) front = PorchFront(ring, toRoad, out frontEnd);
+                if (forms && !canopy) front = t3 ? MsPorchFront(ring, toRoad, out frontEnd, bIdx) : PorchFront(ring, toRoad, out frontEnd);
                 // ----- porch (and the balcony over it) on the street front
                 // (bldgmtn) TOWN 3: a lake cabin or gorge house up to 160 m off the road takes a porch two times in three
                 bool porchRule = t3 && t2 != null

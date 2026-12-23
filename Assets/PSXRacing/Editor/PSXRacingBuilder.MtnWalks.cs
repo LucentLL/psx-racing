@@ -29,6 +29,42 @@ namespace PSXRacing.EditorTools
         static readonly System.Text.StringBuilder t3wDebug = new System.Text.StringBuilder();
         /// <summary>Where cast steps come down: nothing stands before them.</summary>
         static readonly List<Vector3> t3wSteps = new List<Vector3>();
+        /// <summary>The foot of every flight of steps: where, along the wall, the way out, how wide.</summary>
+        static readonly List<(Vector3 p, Vector3 dir, Vector3 outN, float w)> t3wDoors = new List<(Vector3, Vector3, Vector3, float)>();
+        /// <summary>
+        /// Where no sidewalk runs a door's steps ended in the leaves: a concrete path from their foot to the road's shoulder (12 m at most, on
+        /// ground one can walk on, never over water, a road or a neighbour's path).
+        /// </summary>
+        static int T3DoorPaths(TownBuf buf)
+        {
+            float halfW = RoadWidth * 0.5f; int made = 0;
+            foreach (var d in t3wDoors)
+            {
+                Vector3 o = Flat3(d.outN).normalized, a = Flat3(d.dir).normalized; float hw = Mathf.Clamp(d.w * 0.5f + 0.1f, 0.6f, 1.0f); if (!StageCorridor(d.p.x, d.p.z, halfW + 14f, out RoadFoot f0)) continue;
+                Vector3 c0 = Vector3.Lerp(stageWp[f0.s0], stageWp[f0.s1], f0.t), to = Flat3(c0 - d.p); if (Vector3.Dot(to.normalized, o) < 0.55f) continue;   // a side door has its yard
+                var rows = new List<(Vector3 l, Vector3 r, float t)>(); bool ok = true, end = false;
+                for (float t = 0.05f; t < 12.5f && ok && !end; t += 0.6f)
+                {
+                    Vector3 m = Flat3(d.p) + o * t; if (!StageCorridor(m.x, m.z, halfW + 16f, out RoadFoot f)) { ok = false; break; }
+                    if (f.d < halfW + 2.1f) { if (f.d < halfW + 1.7f) break; end = true; }
+                    Vector3 l = m - a * hw, r = m + a * hw; foreach (var v in new[] { l, m, r }) if (OnWorldRoad(v.x, v.z, 0.1f) || (WorldKeepBits(v.x, v.z) & 1) != 0 || T3wIn(t3wPaved, v.x, v.z)) { if (rows.Count > 2 && T3wIn(t3wPaved, v.x, v.z)) end = true; else ok = false; break; }
+                    if (!ok) break;
+                    l.y = DrapeY(l.x, l.z) + 0.05f; r.y = DrapeY(r.x, r.z) + 0.05f; float hi = Mathf.Max(l.y, r.y); if (hi - Mathf.Min(l.y, r.y) > 0.3f) { ok = false; break; } l.y = r.y = Mathf.Max(hi, DrapeY(m.x, m.z) + 0.05f);
+                    if (rows.Count > 0 && Mathf.Abs(l.y - rows[rows.Count - 1].l.y) > 0.27f) { ok = false; break; }
+                    rows.Add((l, r, t));
+                }
+                if (!ok || rows.Count < 3) continue;
+                Vector3 dn = Vector3.up * 0.22f; float u1 = hw * 2f / 1.5f;
+                for (int k = 0; k + 1 < rows.Count; k++)
+                {
+                    var p = rows[k]; var q = rows[k + 1]; float v0 = p.t / 1.5f, v1 = q.t / 1.5f;
+                    MkQuad(buf, "concrete", p.l, p.r, q.r, q.l, new Vector2(0, v0), new Vector2(u1, v0), new Vector2(u1, v1), new Vector2(0, v1), Vector3.up);
+                    MkQuad(buf, "concrete", p.l - dn, p.l, q.l, q.l - dn, new Vector2(0.52f, v0), new Vector2(0.4f, v0), new Vector2(0.4f, v1), new Vector2(0.52f, v1), -a); MkQuad(buf, "concrete", p.r - dn, p.r, q.r, q.r - dn, new Vector2(0.52f, v0), new Vector2(0.4f, v0), new Vector2(0.4f, v1), new Vector2(0.52f, v1), a);
+                }
+                t3wPaved.Add(new[] { rows[0].l, rows[rows.Count - 1].l, rows[rows.Count - 1].r, rows[0].r }); made++;
+            }
+            return made;
+        }
         /// <summary>The benches, boards and bins, a mesh each 300 m or so, in the blocks' own materials.</summary>
         static readonly Dictionary<int, TownBuf> t3wThings = new Dictionary<int, TownBuf>();
         static void T3wEmitThings(Transform parent)
@@ -38,7 +74,7 @@ namespace PSXRacing.EditorTools
             foreach (var kv in t3wThings) TownEmit(kv.Value, "StreetThings_" + kv.Key, parent);
             t3wThings.Clear();
         }
-        static void T3wReset() { t3lawnY.Clear(); t3wThings.Clear(); t3wSteps.Clear(); t3wFronts.Clear(); t3wSolid.Clear(); t3wPaved.Clear(); }
+        static void T3wReset() { t3wDoors.Clear(); t3lawnY.Clear(); t3wThings.Clear(); t3wSteps.Clear(); t3wFronts.Clear(); t3wSolid.Clear(); t3wPaved.Clear(); }
         static void T3wSolid(List<Vector3> ring) => t3wSolid.Add(ring.ToArray());
         /// <summary>A shop's street front: its wall from a to c, and how far its board walk or porch comes out of it.</summary>
         static void T3wFront(List<Vector3> ring, Vector3 a, Vector3 c, Vector3 outN, float deck, float st, int side, bool shop)
@@ -215,7 +251,8 @@ namespace PSXRacing.EditorTools
                 }
             }
             if (Environment.GetEnvironmentVariable("T3W_DEBUG") == "1") Log(t3wDebug.ToString());
-            return $"{panels} sidewalk panels, {metres:0} m in {runs} stretches from door to door ({dropped} stretches without two shop fronts not laid), {courts} forecourts before {t3wFronts.Count} shop fronts, {things} benches, boards and bins on them";
+            int paths = T3DoorPaths(buf);
+            return $"{paths} paths from steps to the shoulder where no sidewalk runs, {panels} sidewalk panels, {metres:0} m in {runs} stretches from door to door ({dropped} stretches without two shop fronts not laid), {courts} forecourts before {t3wFronts.Count} shop fronts, {things} benches, boards and bins on them";
         }
 
         // ------------------------------------------------------------ lawns
