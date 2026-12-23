@@ -158,7 +158,7 @@ namespace PSXRacing.EditorTools
             RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon;
             DebugWorldOps.SetWeather((int)Weather.Rain, -1, 0.45f);
             Debug.Log("[BenchPreview] light rain forced: index " + DebugWorldOps.ForcedWeatherIndex + " road water " + Seasons.Now.road.water.ToString("0.00"));
-            for (int sub = 0; sub < 4; sub++)
+            for (int sub = 0; sub < 3; sub++)
             {
                 DebugCarPanel.worldSub = sub;
                 Shoot(outDir, "world" + sub + "_lightrain", null, DebugCarPanel.Page.World,
@@ -167,6 +167,14 @@ namespace PSXRacing.EditorTools
             DebugCarPanel.worldSub = 0;
             RaceHandoff.ClearAll();
             MenuKit.ScreenSizeOverride = Vector2.zero;
+        }
+
+        /// <summary>(weatherlayers-1223) the bench's CONDITIONS screen as the handoff stands.</summary>
+        internal static void ShootConditions(string outDir, string label, (string name, int w, int h)[] sizes)
+        {
+            DebugCarPanel.worldSub = 1;
+            Shoot(outDir, label, null, DebugCarPanel.Page.World, sizes: sizes);
+            DebugCarPanel.worldSub = 0;
         }
 
         /// <summary>The four sizes the owner judges a page at (rules of 12-13):
@@ -511,6 +519,7 @@ namespace PSXRacing.EditorTools
                     BindingFlags.NonPublic | BindingFlags.Instance);
                 if (build == null) { Debug.LogError("[BenchPreview] no PauseMenu.BuildUI"); return; }
                 build.Invoke(menu, null);
+                menu.TellWeather();
                 PauseMenu.PreviewFuelRow = false;
                 if (tab.HasValue) menu.OpenSettings(tab.Value);
                 }

@@ -151,17 +151,7 @@ namespace PSXRacing
             if (v && fuelLabel != null) FitRow(fuelLabel, FuelLabel());
             if (v && exitLabel != null) FitRow(exitLabel, ExitLabel());
             // And the temperatures out there (weather layers, 2026-10-25).
-            if (v && weatherLabel != null) 
-            {
-                // the weather's five layers, and the three temperatures under them
-                var w = Seasons.Now;
-                weatherLabel.text = Seasons.FiveLine(w, Seasons.Current);
-                LifeSim.MenuKit.FitOneLine(weatherLabel, weatherLabel.rectTransform.sizeDelta.x);
-                if (tempLabel != null)
-                    tempLabel.text = WeatherLayers.Separate ? "AIR " + Seasons.Temp(w.airC) + "  ·  ROAD " + Seasons.Temp(w.road.tempC) + "  ·  BRIDGES " + Seasons.Temp(w.bridge.tempC)
-                                                              + (Seasons.RoadWord(w.bridge, true) != Seasons.RoadWord(w.road) ? " " + Seasons.RoadWord(w.bridge, true) : "")
-                                     : Seasons.TempLine(w);
-            }
+            if (v) TellWeather();
             if (v) RefreshLabLine();
 
             // Put the cursor on RESUME when the panel opens, and take it off
@@ -379,6 +369,21 @@ namespace PSXRacing
         /// <summary>The weather's layers right now and, under them, the air,
         /// the road and the bridges (filled when the menu opens).</summary>
         Text weatherLabel, tempLabel;
+
+        /// <summary>The weather's five layers, and the three temperatures under them.</summary>
+        public void TellWeather()
+        {
+            if (weatherLabel == null) return;
+            var w = Seasons.Now;
+            weatherLabel.text = Seasons.FiveLine(w, Seasons.Current);
+            LifeSim.MenuKit.FitOneLine(weatherLabel, weatherLabel.rectTransform.sizeDelta.x);
+            if (tempLabel == null) return;
+            // the road's word is on the line above; the bridges' only where it is another
+            string bridge = Seasons.RoadWord(w.bridge, true);
+            tempLabel.text = !WeatherLayers.Separate ? Seasons.TempLine(w)
+                : "AIR " + Seasons.Temp(w.airC) + "  ·  ROAD " + Seasons.Temp(w.road.tempC) + "  ·  BRIDGES " + Seasons.Temp(w.bridge.tempC) +
+                  (bridge != Seasons.RoadWord(w.road) ? " " + bridge : "");
+        }
 
         FuelTank Tank => playerCar != null ? playerCar.GetComponent<FuelTank>() : null;
 
