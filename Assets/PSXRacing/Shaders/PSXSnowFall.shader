@@ -23,6 +23,12 @@ Shader "PSX/SnowFall"
     Properties
     {
         _MainTex ("Flakes, 4 x 4 (R = cover)", 2D) = "white" {}
+        // Named on purpose, and in no material block: that keeps this one draw off the SRP batcher. A shader that names no
+        // number may be taken for compatible, and then nothing SnowFall.cs sets arrives, the shelters' arrays first of all.
+        [HideInInspector] _SnowOff ("", Vector) = (0,0,0,0)
+        [HideInInspector] _SnowVel ("", Vector) = (0,0,0,0)
+        [HideInInspector] _SnowWind ("", Vector) = (0,0,0,0)
+        [HideInInspector] _SnowLook ("", Vector) = (0,0,0,0)
     }
     SubShader
     {

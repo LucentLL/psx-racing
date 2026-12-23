@@ -2458,8 +2458,10 @@ Shader "PSX/Lit"
                 // one thing that makes a roof under a blue sky read as being
                 // under a blue sky.
                 half3 amb = lerp(_PSXAmbient.rgb, _PSXSkyAmbient.rgb, saturate(n.y));
-                // (rockshade) what the lit road and verge throw back up at a cut's undersides: they never were black
-                amb += (half3)(_PSXLightColor.rgb * float3(0.30, 0.25, 0.19) * (rkUnder * saturate(normalize(_PSXLightDir.xyz).y)));
+                // (rockshade) what the lit road and verge throw back up at a cut's undersides: they never were black.
+                // A cut turned from the sun stands over a road in its own shadow: nothing to throw.
+                float3 rkL = normalize(_PSXLightDir.xyz);
+                amb += (half3)(_PSXLightColor.rgb * float3(0.30, 0.25, 0.19) * (rkUnder * saturate(rkL.y) * saturate(0.3 + 1.2 * dot(n.xz, rkL.xz))));
                 // FOLIAGE LIGHT (the mountain forest's leaves, _LeafVivid.z):
                 // a leaf is not a wall. Turned from the sun it still passes
                 // light (wrap), looked at against the sun it glows

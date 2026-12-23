@@ -23,6 +23,14 @@ namespace PSXRacing
         static string built;
         static bool looked;
 
+        /// <summary>Does a cut's vertex colour hold the second light? (a byte of alpha under 253; the mesh also keeps corners that
+        /// no triangle uses, and those stay at 255, the very first one mostly)</summary>
+        public static bool Measured(Color32[] c)
+        {
+            for (int i = 0; i < c.Length; i++) if (c[i].a < 253) return true;
+            return false;
+        }
+
         /// <summary>null, or why the row can do nothing here (LAB).</summary>
         public static string Built { get { if (!looked) Look(); return built; } }
 
@@ -36,7 +44,7 @@ namespace PSXRacing
                 if (m == null || m.vertexCount == 0 || !m.isReadable || m.name.IndexOf("_StageBank", System.StringComparison.Ordinal) < 0 || m.name.Contains("Lip")) continue;
                 var c = m.colors32;
                 if (c == null || c.Length == 0) continue;
-                built = c[0].a < 253 ? null : "NOT BAKED";
+                built = Measured(c) ? null : "NOT BAKED";
                 return;
             }
         }

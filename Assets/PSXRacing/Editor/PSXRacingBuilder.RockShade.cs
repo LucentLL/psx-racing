@@ -152,7 +152,10 @@ namespace PSXRacing.EditorTools
         public static void RockShadePass()
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            int done = 0, plain = 0, empty = 0; long tris = 0;
+            // a mesh that has its second light is left alone (saving packs the bytes again): a second run changes nothing.
+            // PSX_ROCKSHADE_REDO=1 measures them all again, for new numbers.
+            bool redo = System.Environment.GetEnvironmentVariable("PSX_ROCKSHADE_REDO") == "1";
+            int done = 0, plain = 0, empty = 0, had = 0; long tris = 0;
             foreach (var file in System.IO.Directory.GetFiles(GenDir, "*_StageBank*.asset"))
             {
                 string p = file.Replace('\\', '/');
@@ -163,13 +166,14 @@ namespace PSXRacing.EditorTools
                 if (idx.Length == 0) { empty++; continue; }
                 var cols = m.colors32;
                 if (cols == null || cols.Length != m.vertexCount) { plain++; Log("ROCK SHADE: no baked sky on " + m.name + ", left alone"); continue; }
+                if (!redo && RockShade.Measured(cols)) { had++; continue; }
                 if (!RockSecondLight(m.vertices, idx, cols)) { plain++; continue; }
                 m.colors32 = cols;
                 EditorUtility.SetDirty(m);
                 done++; tris += idx.Length / 3;
             }
-            AssetDatabase.SaveAssets();
-            Log($"ROCK SHADE: second light on {done} rock cut meshes, {tris} triangles ({empty} empty, {plain} without a baked sky), {clock.ElapsedMilliseconds} ms");
+            if (done > 0) AssetDatabase.SaveAssets();
+            Log($"ROCK SHADE: second light on {done} rock cut meshes, {tris} triangles ({had} had it, {empty} empty, {plain} without a baked sky), {clock.ElapsedMilliseconds} ms");
         }
     }
 }
