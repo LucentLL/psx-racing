@@ -73,7 +73,11 @@ namespace PSXRacing
             {
                 var tex = mats[i] != null && mats[i].HasProperty("_MainTex") ? mats[i].mainTexture : null;
                 if (tex == null) continue;
-                AsphaltLook.VectorsFor(tex.name, out var lane, out var lane2);
+                // (12-23: by the ORIGINAL's name, as TextureHD reads it. The two-lane street is the one road texture with an Enhanced
+                //  twin, and the twin's own name says nothing here: every two-lane street of PC137 went without its number, so every
+                //  block of it began with the same cuts)
+                var orig = TextureTier.OriginalOf(tex);
+                AsphaltLook.VectorsFor((orig != null ? orig : tex).name, out var lane, out var lane2);
                 if (lane.w > 0.5f && lane.z > 0.5f) subs.Add(new Sub { index = i, halfW = lane2.x * 0.5f });
             }
             var stream = roads.gameObject.AddComponent<AsphaltRoadStream>();   // (the mark that it is done, or on its way)
@@ -146,6 +150,7 @@ namespace PSXRacing
             var seen = new bool[ne];
             var chain = new List<int>(64); var fwds = new List<bool>(64);
             var ramps = new List<int[]>();   // the ramps of each chain, in its order
+            var runs = new List<Run>();
             int Partner(City.CityMap.Edge e, int node)
             {
                 if (t.mitre == null || !t.mitre[node]) return -1;
@@ -209,9 +214,14 @@ namespace PSXRacing
                     r.at0[chain[k]] = fwds[k] ? acc : acc + e.length;
                     acc += e.length;
                 }
+                {
+                    var h = map.edges[chain[0]]; var q = map.edges[chain[n - 1]];
+                    runs.Add(new Run { edges = chain.ToArray(), len = acc, head = fwds[0] ? h.a : h.b, tail = fwds[n - 1] ? q.b : q.a });
+                }
                 var links = chain.FindAll(c => map.edges[c].link);
                 if (links.Count > 0) ramps.Add(links.ToArray());
             }
+            Lay(r, runs);
             // the first of a ramp's pieces that leaves or joins a road says for all of them (a piece of its own number would
             // begin a new paving in the middle of the ramp)
             if (t.branchA != null)
@@ -229,6 +239,53 @@ namespace PSXRacing
                         break;
                     }
             return r;
+        }
+
+        sealed class Run { public int[] edges; public double len, at; public int head, tail; public bool laid; }
+
+        /// <summary>One road's chains laid end to end (12-23). A chain ends at every junction that is no plain way through, and
+        /// each began to count at nought: the blocks of one street, which have one number, had the same cracks at the same
+        /// metres. Now a chain counts on from the one it meets (its V moved by whole repeats, so nothing shifts on the road:
+        /// the metres jump by up to half a repeat inside the junction), or, where two meet head to head, from past the road's
+        /// end so far. So the road keeps its age through the junction too, and no two blocks of it are alike.</summary>
+        static void Lay(Roads r, List<Run> runs)
+        {
+            var at = new Dictionary<int, List<int>>();
+            void Put(int node, int k) { if (!at.TryGetValue(node, out var l)) at[node] = l = new List<int>(4); if (!l.Contains(k)) l.Add(k); }
+            for (int k = 0; k < runs.Count; k++) { Put(runs[k].head, k); Put(runs[k].tail, k); }
+            byte Id(Run u, bool head) => r.id[head ? u.edges[0] : u.edges[u.edges.Length - 1]];
+            var group = new List<Run>(); var todo = new Queue<Run>();
+            foreach (var first in runs)
+            {
+                if (first.laid) continue;
+                group.Clear(); group.Add(first); first.laid = true; todo.Enqueue(first);
+                double lo = 0, hi = first.len;
+                bool Free(double a, double b) { foreach (var g in group) if (a < g.at + g.len - 1.0 && b > g.at + 1.0) return false; return true; }
+                while (todo.Count > 0)
+                {
+                    var u = todo.Dequeue();
+                    for (int end = 0; end < 2; end++)
+                    {
+                        bool uh = end == 0;
+                        foreach (int k in at[uh ? u.head : u.tail])
+                        {
+                            var o = runs[k];
+                            if (o.laid) continue;
+                            bool oh = o.head == (uh ? u.head : u.tail);
+                            if (Id(o, oh) != Id(u, uh)) continue;
+                            double a = uh ? u.at - o.len : u.at + u.len;
+                            if (oh == uh || !Free(a, a + o.len)) a = hi;
+                            o.at = a; o.laid = true; lo = System.Math.Min(lo, a); hi = System.Math.Max(hi, a + o.len);
+                            group.Add(o); todo.Enqueue(o);
+                        }
+                    }
+                }
+                foreach (var g in group)
+                {
+                    double by = System.Math.Round((g.at - lo) / T) * T;
+                    if (by != 0) foreach (int e in g.edges) r.at0[e] += by;
+                }
+            }
         }
 
         static byte IdOf(Vector2 seed)
