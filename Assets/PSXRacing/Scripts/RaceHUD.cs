@@ -352,9 +352,7 @@ namespace PSXRacing
                 new Vector3(car.transform.forward.x, 0f, car.transform.forward.z), to, Vector3.up);
             int oct = Mathf.RoundToInt(Mathf.Repeat(rel, 360f) / 45f) % 8;
 
-            string range = dist >= 1000f
-                ? (dist / 1000f).ToString("0.0") + " km"
-                : Mathf.RoundToInt(dist / 10f) * 10 + " m";
+            string range = SpeedUnits.Range(dist);
             foodLine = FoodArrows[oct] + "  " + label + "  " + range;
             return foodLine;
         }
@@ -1008,7 +1006,7 @@ namespace PSXRacing
         float nextDropAt;
 
         /// <summary>
-        /// "DROP 640 m" / "DROP 1.2 km" in the lap slot: how far the door is.
+        /// "DROP 450 ft" / "DROP 0.8 mi" (or m and km) in the lap slot: how far the door is.
         /// Off RaceManager.RemainingToFinishM, which is the same progress the
         /// standings use. Same cadence as the tip beside it (TipRefreshSeconds)
         /// and the same formatter as the city's food cue, for the same reason:
@@ -1022,13 +1020,10 @@ namespace PSXRacing
             nextDropAt = Time.unscaledTime + TipRefreshSeconds;
 
             float m = Mathf.Max(0f, rm.RemainingToFinishM(p));
-            int key = m >= 1000f ? Mathf.RoundToInt(m / 100f) * 100
-                                 : Mathf.RoundToInt(m / 10f) * 10;
+            int key = SpeedUnits.RangeKey(m);
             if (key == lastDropM) return;
             lastDropM = key;
-            Set(lapText, "DROP " + (key >= 1000
-                ? (key / 1000f).ToString("0.0", CultureInfo.InvariantCulture) + " km"
-                : key + " m"));
+            Set(lapText, "DROP " + SpeedUnits.RangeText(key));
         }
 
         void UpdateDeliveryTip(RaceManager.CarProgress p)
