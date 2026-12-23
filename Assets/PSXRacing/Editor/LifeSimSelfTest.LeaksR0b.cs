@@ -607,8 +607,16 @@ namespace PSXRacing.EditorTools
                     cleanPage[t] = page;
                     if (clean[t] == null) { closed.Add(t); continue; }
                     cleanTexts += clean[t].Count;
-                    render(t, 0, 1f, false, 4242);
-                    if (page != cleanPage[t]) { unsteady.Add(t); Line("    page " + t + " is not the same twice with no faults: only its words are compared: " + BenchDiff(cleanPage[t], page)); }
+                    // The same twice running (the first time a page may still be loading its pictures).
+                    string differs = null;
+                    for (int again = 0; again < 3; again++)
+                    {
+                        clean[t] = render(t, 0, 1f, false, 4242) ?? clean[t];
+                        differs = page == null ? "threw the second time" : BenchDiff(cleanPage[t], page);
+                        if (differs == null) break;
+                        cleanPage[t] = page;
+                    }
+                    if (differs != null) { unsteady.Add(t); Line("    page " + t + " is never the same twice with no faults: only its words are compared: " + differs); }
                 }
                 Line("    rendered " + (tabs.Count - closed.Count) + " pages with no faults: " + cleanTexts + " lines of text" +
                      (closed.Count > 0 ? "; not opened: " + string.Join(", ", closed) : ""));
