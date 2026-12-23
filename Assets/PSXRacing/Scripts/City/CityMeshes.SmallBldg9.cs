@@ -1,0 +1,440 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    /// <summary>
+    /// LONG ROWS (SMALL BUILDINGS 13, agent BLDGCLT, 2026-12-23; PSX_CITY_SMALLBLDG3 letter l). A building with 45 m and more of wall on a
+    /// street stood as one plane of the same window (the owner's slides 19 and 21 of 12-22, N Davidson Street, Farm Pond Lane). Such a front is
+    /// now broken into parts of 16 to 30 m:
+    ///   - a flat-roofed one (apartment wraps, offices, factories): every other part steps back 0.7 to 1.4 m, its parapet stands higher or
+    ///     lower than the next, two or three walls that belong together, a downspout in each break, an entrance with a canopy and steps in
+    ///     each part. Flats of three storeys and more: stair towers of glass and stacks of balconies. A low plant or an old factory: one tall
+    ///     storey, brick piers, steel windows, a loading door here and there;
+    ///   - a walk-up (a block of flats under a pitched roof): in each 22 m an open stair standing 1 m out under its own gable, its flights and
+    ///     landings, and balconies on posts either side.
+    /// Parts only ever step BACK from the plan the map gives (its clearances stand), and no mesh but the buildings' changes. The far copy has the
+    /// same parts, parapets and walls; the small pieces are the tile's.
+    /// </summary>
+    public static partial class CityMeshes
+    {
+        public static bool SmallBldg3Long = Sb3Letter('l');
+        const float LgMinM = 45f, LgPartM = 24f;
+        const byte LgNone = 0, LgApart = 1, LgPlant = 2, LgPlain = 3;
+        /// <summary>A wall of the plan being drawn: 0 as it was, 1 a part's front, 2 the return between two parts.</summary>
+        struct LgEdge { public byte role; public sbyte part; public float off, up; public bool down; }
+        static readonly List<LgEdge> lgE = new List<LgEdge>(64);
+        static readonly List<Vector2> lgSrc = new List<Vector2>(48);
+        static byte lgKind;
+        static uint lgH;
+        static int lgEntr, lgBaseLook;
+        static Color32 lgBaseTint;
+        public static int LgBuildings, LgFronts, LgPartsN, LgEntrances, LgTowers, LgBalconies, LgPiers, LgLoading, LgStairBays;
+        public static string LgCounts => $"long rows: {LgBuildings} buildings, {LgFronts} street fronts in {LgPartsN} parts, {LgEntrances} entrances, {LgTowers} stair towers, {LgBalconies} balconies, {LgPiers} piers, {LgLoading} loading doors, {LgStairBays} open stairs";
+
+        /// <summary>What a footprint is to this class (the long list's log, Editor/BldgSimDump.cs).</summary>
+        public static string LongDescribe(CityMap map, int fi)
+        {
+            var f = map.footprints[fi]; LrInfo i = default; bool has = lrOf != null && lrOf.TryGetValue(fi, out i);
+            return $"style {f.style} use {f.use} mat {f.mat} roof {f.roof} h {f.h:0.0} was {f.wasStyle} flats {f.flats} gable {(f.gable ? 1 : 0)} block {(HouseBlock(f) ? 1 : 0)} lr {(has ? $"kind {i.kind} cls {LcNames[i.cls]} flags {i.flags} lev {i.levels} h0 {i.h0:0.0}" : "-")} parcel {ParcelKindForTools(map, f.centre, out _)} m2 {LrArea(f.pts):0} long {LgKindOf(map, fi, f)}";
+        }
+
+        /// <summary>Apartments, a plant, or another long building; none for what has a front of its own already.</summary>
+        static byte LgKindOf(CityMap map, int fi, CityMap.Footprint f)
+        {
+            if (f.part || f.landmark != 0 || f.roof != 0 || f.style == 3 || f.style == 4 || f.gable || f.minH > 0.05f || f.h > 32f || CityPoles.Uptown(map, f.centre)) return LgNone;
+            LrInfo i = default; bool has = lrOf != null && lrOf.TryGetValue(fi, out i);
+            if (has && (i.cls == LcShed || i.cls == LcChurch || i.cls == LcStrip)) return LgNone;
+            if (f.use == 2 || (has && (i.cls == LcApart || i.kind == LrHomes))) return f.h >= 8f ? LgApart : LgPlain;
+            if (f.h <= 10.5f && ((has && (i.kind == LrMill || i.kind == LrWork || i.cls == LcMill)) || ParcelKindForTools(map, f.centre, out _) == 3)) return LgPlant;
+            return LgPlain;
+        }
+
+        /// <summary>Does this wall look at a street (or a lot) within 85 m, nothing standing right before it?</summary>
+        static bool LgOnStreet(CityMap map, Vector2 a, Vector2 c, Vector2 n)
+        {
+            int clear = 0;
+            for (int k = 1; k <= 3; k++)
+            {
+                Vector2 m = Vector2.Lerp(a, c, k * 0.25f);
+                if (!map.FootprintClear(m + n * 5f, 0.5f)) continue;
+                clear++;
+                for (int d = 0; d < 3; d++)
+                {
+                    float o = d == 0 ? 10f : d == 1 ? 32f : 62f;
+                    if (!map.NearestRoadPoint(m + n * o, 16f + o * 0.15f, false, out int ei, out float s, out _)) continue;
+                    var e = map.edges[ei]; if (e.tunnel) continue;
+                    Vector2 q = e.PointAt(s) - m; float L = q.magnitude;
+                    if (L > 1f && Vector2.Dot(q, n) > 0.55f * L) return true;
+                }
+            }
+            return clear >= 2 && LotsOn && map.lots != null && LotPavementAt(map, (a + c) * 0.5f + n * 12f) >= 0;
+        }
+
+        /// <summary>Break the plan's long street walls into parts (EmitFootprint, the walls about to be laid). The plan is changed in place, its
+        /// new corners all inside the old ones; <see cref="lgE"/> says what each wall is. False: nothing to break.</summary>
+        static bool LongBegin(CityMap map, int fi, CityMap.Footprint f, List<Vector2> poly)
+        {
+            lgKind = LgNone; lgEntr = 0;
+            if (!SmallBldg3Long || !SmallBldg2On || (skylineBuild && !proxyBuild) || poly.Count < 3 || poly.Count > 60) return false;
+            byte kind = LgKindOf(map, fi, f);
+            if (kind == LgNone || OutlineHasParts(map, fi)) return false;
+            bool any = false;
+            lgE.Clear(); lgSrc.Clear(); lgSrc.AddRange(poly);
+            int n0 = lgSrc.Count;
+            for (int i = 0; i < n0 && !any; i++) any = (lgSrc[(i + 1) % n0] - lgSrc[i]).sqrMagnitude >= LgMinM * LgMinM;
+            if (!any) return false;
+            any = false;
+            lgH = LrHash(f.centre, 53);
+            poly.Clear();
+            for (int i = 0; i < n0; i++)
+            {
+                Vector2 a = lgSrc[i], c = lgSrc[(i + 1) % n0], d = c - a; float L = d.magnitude;
+                Vector2 u = L > 0.01f ? d / L : Vector2.right, n = new Vector2(u.y, -u.x);
+                bool brk = L >= LgMinM && LgOnStreet(map, a, c, n);
+                // the plan is deep enough behind it for a part to step back
+                for (int k = 1; k <= 5 && brk; k++) brk = PolyContains(lgSrc, a + u * (L * k / 6f) - n * 6.5f);
+                if (!brk) { poly.Add(a); lgE.Add(new LgEdge { role = 0, part = -1 }); continue; }
+                any = true; LgFronts++;
+                uint h = Sb4Hash((a + c) * 0.5f, 1301u);
+                int np = Mathf.Max(3, Mathf.RoundToInt(L / LgPartM));
+                float back = kind == LgPlant ? 0.7f : 0.9f + 0.25f * ((h >> 3) & 1u);
+                float s0 = 0f, off = 0f;
+                for (int k = 0; k < np; k++)
+                {
+                    // widths a little uneven, whole in sum; the ends at the plan's corners
+                    float s1 = k == np - 1 ? L : L * (k + 1) / np + ((Sb4Hash((a + c) * 0.5f, 1303u + (uint)k) & 255u) / 255f - 0.5f) * Mathf.Min(5f, L / np * 0.22f);
+                    float o = k == 0 || k == np - 1 ? 0f : (k & 1) == 1 ? -back : (np & 1) == 0 && k == np - 2 ? -back * 0.45f : 0f;
+                    if (k > 0 && Mathf.Abs(o - off) > 0.02f)
+                    {
+                        poly.Add(a + u * s0 + n * off);
+                        lgE.Add(new LgEdge { role = 2, part = (sbyte)(o > off ? k : k - 1) });
+                    }
+                    poly.Add(a + u * s0 + n * o);
+                    // the parapets: never two alike side by side
+                    int pat = (k + (int)(h >> 5 & 7u)) % (kind == LgPlant ? 2 : 3);
+                    float up = kind == LgPlant ? (pat == 0 ? 0.35f : 1.0f) : pat == 0 ? 0.35f : pat == 1 ? 1.15f : 0.75f;
+                    lgE.Add(new LgEdge { role = 1, part = (sbyte)k, off = o, up = up, down = k > 0 });
+                    LgPartsN++; s0 = s1; off = o;
+                }
+            }
+            if (!any) { poly.Clear(); poly.AddRange(lgSrc); return false; }
+            lgKind = kind; LgBuildings++;
+            lgBaseLook = facLook; lgBaseTint = Bucket.Tint;
+            // flats: brick below, never glass from the ground up
+            if (kind == LgApart && facLook <= LookTeal) { lgBaseLook = LookBrick; lgBaseTint = LgTint(LookBrick, LookPalette[LookBrick][(int)((lgH >> 4) % 6u)], true); }
+            return true;
+        }
+
+        static Color32 LgTint(int look, Vector3 k, bool home) => new Color32(TintR(k.x, look), TintByte(k.y), TintByte(k.z), (byte)((look & 7) * 32 + (home ? FacadeHomeBit : 0)));
+
+        static readonly Vector3[] LgLight = { new Vector3(1.55f, 1.55f, 1.52f), new Vector3(1.42f, 1.32f, 1.12f), new Vector3(1.20f, 1.24f, 1.28f), new Vector3(1.48f, 1.44f, 1.30f) };
+        static readonly Vector3[] LgDeep = { new Vector3(0.52f, 0.55f, 0.60f), new Vector3(0.50f, 0.62f, 0.82f), new Vector3(0.62f, 0.70f, 0.52f), new Vector3(1.05f, 0.62f, 0.40f), new Vector3(0.70f, 0.52f, 0.46f) };
+        static readonly int[] LgBricks = { LookBrick, LookRedSash, LookMottled, LookTanBrick, LookDecoBrick };
+
+        /// <summary>The walls of part <paramref name="k"/>: the building's own on every other one, a second and a third between.</summary>
+        static void LgLook(int k)
+        {
+            int q = k < 0 ? 0 : (k + (int)((lgH >> 9) & 1u)) & 3, look = lgBaseLook; var t = lgBaseTint;
+            if (k >= 0 && lgKind == LgApart)
+            {
+                if (q == 1) { look = LookApartment; t = LgTint(look, LgLight[(int)((lgH >> 11) % 4u)], true); }
+                else if (q == 3) { look = LookApartment; t = LgTint(look, LgDeep[(int)((lgH >> 14) % 5u)], true); }
+            }
+            else if (q == 3 && IsPlainLook(look) && look != LookStone && look != LookApartment)
+            {
+                look = LgBricks[(int)((lgH >> 16) % 5u)];
+                t = LgTint(look, LookPalette[look][0], (lgBaseTint.a & FacadeHomeBit) != 0);
+            }
+            else if (q == 1 || q == 3)
+            {
+                // the same walls a shade darker or lighter
+                float m = q == 1 ? 0.80f : 1.16f;
+                t = new Color32((byte)((Mathf.Min(254, Mathf.RoundToInt((t.r & 0xFE) * m)) & 0xFE) | (t.r & 1)), (byte)Mathf.Min(255, Mathf.RoundToInt(t.g * m)), (byte)Mathf.Min(255, Mathf.RoundToInt(t.b * m)), t.a);
+            }
+            facLook = look; Bucket.Tint = t;
+            FacadeStructure(look, 0, lgH, 12f);
+        }
+
+        static void LgFrame(TileMeshes tm, CityMap map, Vector2 a, Vector2 c, Vector2 n) { gfTm = tm; gfMap = map; gfA = a; gfLen = Vector2.Distance(a, c); gfD = (c - a) / gfLen; gfN = n; gfDarkUv = false; }
+
+        static readonly Vector3 LgIron = new Vector3(0.42f, 0.43f, 0.46f), LgStoneK = new Vector3(1.02f, 0.99f, 0.93f), LgStepK = new Vector3(1.10f, 1.08f, 1.02f);
+
+        /// <summary>One wall of a long building: its body, its parapet and coping, and (a part's front, in a tile) its entrance and what hangs on it.</summary>
+        static void LongWall(TileMeshes tm, CityMap map, int i, Vector2 a, Vector2 c, float y0, float top, Vector2 n, float floor)
+        {
+            float L = Vector2.Distance(a, c);
+            if (L < 0.05f || i >= lgE.Count) return;
+            var e = lgE[i]; bool far = proxyBuild;
+            var keep = Bucket.Tint; bool keepOn = Bucket.FacOn, keepNc = Bucket.NoCollide; int keepLook = facLook, keepScheme = facScheme;
+            try
+            {
+                if (lgKind == LgPlant) { LgPlantWall(tm, map, e, a, c, y0, top, n, floor); return; }
+                if (FloorFixOn) { LgLook(-1); y0 = PlinthBelowFloor(map, tm, a, c, n, y0, floor); }
+                // the ground storey of a flats' rendered part in the building's own brick
+                float y = y0, g1 = floor + facFloorH;
+                bool own = lgKind == LgApart && e.role != 0 && top > g1 + 2f && lgBaseLook != LookApartment;
+                if (own) { LgLook(-1); if (g1 > y + 0.05f) { if (e.role == 2) { var kt = Bucket.Tint; LgFrame(tm, map, a, c, n); GfStone(LgStoneOfWall()); GfFront(0f, L, 0f, y, g1); Bucket.Tint = kt; } else EmitFacadeQuad(tm, Slot.FacadeGlass, a, c, y, g1, n); y = g1; } }
+                LgLook(e.role == 0 ? -1 : e.part);
+                LgFrame(tm, map, a, c, n);
+                if (e.role == 2) { var kt = Bucket.Tint; GfStone(LgStoneOfWall()); GfFront(0f, L, 0f, y, top); Bucket.Tint = kt; }   // (a metre of return: no window squeezed into it)
+                else EmitFacadeQuad(tm, Slot.FacadeGlass, a, c, y, top, n);
+                bool course = own && facLook != lgBaseLook;
+                LgParapet(e, L, top, lgKind == LgApart, far);
+                if (far) return;
+                Bucket.NoCollide = true;
+                if (course) { GfStone(LgStoneK); GfBox(0f, L, 0f, 0.07f, g1 - 0.12f, g1 + 0.12f, 1 | 16 | 32); }
+                if (e.role != 1) return;
+                LgFoot(map, L, e.off);
+                if (e.down) LgSpout(0.10f, floor, top);
+                float s = L * 0.5f;
+                bool tower = lgKind == LgApart && ((e.part + (int)((lgH >> 6) & 1u)) & 1) == 0 && L > 15f;
+                if (tower) { LgTower(s, floor, top, e.up); LgTowers++; }
+                LgEntrance(map, s, floor, tower ? LgTowerOut : 0f);
+                LgLook(e.part);
+                if (lgKind == LgApart) LgBalconyStacks(L, s, floor, top, tower);
+            }
+            finally { Bucket.Tint = keep; Bucket.FacOn = keepOn; Bucket.NoCollide = keepNc; facLook = keepLook; facScheme = keepScheme; gfDarkUv = false; }
+        }
+
+        /// <summary>The wall colour being drawn, as column 7's stone.</summary>
+        static Vector3 LgStoneOfWall()
+        {
+            var t = Bucket.Tint; var k = Vector3.Scale(new Vector3(t.r & 0xFE, t.g, t.b) / 127.5f, FacadeLooks[facLook].meanLin) * 2f;
+            float m = Mathf.Max(k.x, Mathf.Max(k.y, k.z)); return m > 1.9f ? k * (1.9f / m) : k;
+        }
+
+        /// <summary>A part's own parapet over the roof (its face, its ends and back) and the coping along it.</summary>
+        static void LgParapet(LgEdge e, float L, float top, bool metal, bool far)
+        {
+            float T = top + (e.role == 1 ? e.up : 0f);
+            if (e.role == 1 && e.up > 0.05f)
+            {
+                GfStone(LgStoneOfWall());
+                GfFront(0f, L, 0f, top, T);
+                GfBox(0f, L, -0.32f, 0f, top - 0.02f, T, far ? 2 : 2 | 4 | 8);
+            }
+            bool nc = Bucket.NoCollide; Bucket.NoCollide = true;
+            if (metal) GfMetal(new Vector3(0.50f, 0.52f, 0.55f)); else GfStone(LgStoneK);
+            float tall = metal ? 0.22f : 0.38f, deep = metal ? 0.07f : 0.13f;
+            GfBox(e.role == 2 ? 0f : -deep, e.role == 2 ? L : L + deep, e.role == 1 ? -0.32f : -0.05f, deep, T - tall, T + 0.05f, e.role == 1 && !far ? 1 | 2 | 4 | 8 | 16 | 32 : 1 | 16);
+            Bucket.NoCollide = nc;
+        }
+
+        /// <summary>The ground a part that steps back leaves before it: a strip of paving on the drawn ground, to the line the others stand on.</summary>
+        static void LgFoot(CityMap map, float L, float off)
+        {
+            if (off > -0.05f) return;
+            GfStone(new Vector3(0.95f, 0.93f, 0.88f));
+            int n = Mathf.Max(1, Mathf.CeilToInt(L / 3f)); float d = -off + 0.12f;
+            float Y(float s, float o) { var p = GW(s, o); return LatticeY(map, p.x, p.y) + 0.035f; }
+            for (int k = 0; k < n; k++)
+            {
+                float s0 = L * k / n, s1 = L * (k + 1) / n;
+                GfUv(s0, s1, 0f, d, out float u0, out float u1, out float v0, out float v1);
+                GfBk.Up(GP(s0, 0f, Y(s0, 0f)), GP(s1, 0f, Y(s1, 0f)), GP(s1, d, Y(s1, d)), GP(s0, d, Y(s0, d)), new Vector2(u0, v0), new Vector2(u1, v0), new Vector2(u1, v1), new Vector2(u0, v1));
+            }
+        }
+
+        /// <summary>A downspout in the break: its box head under the coping, its pipe to the ground.</summary>
+        static void LgSpout(float s, float floor, float top)
+        {
+            GfMetal(LgIron);
+            GfBox(s, s + 0.11f, 0f, 0.11f, floor - 0.2f, top - 0.55f, 1 | 4 | 8);
+            GfBox(s - 0.08f, s + 0.19f, 0f, 0.20f, top - 0.55f, top - 0.22f, 1 | 4 | 8 | 32);
+        }
+
+        /// <summary>Is the ground before the door free for <paramref name="reach"/> m (no street, no walk, no other building)?</summary>
+        static bool LgFree(CityMap map, float s, float half, float o0, float reach)
+        {
+            for (int k = -1; k <= 1; k++)
+            {
+                Vector2 p = GW(s + half * k, o0 + reach);
+                if (map.NearestRoadPoint(p, 30f, false, out int ei, out _, out float d) && d < map.edges[ei].width * 0.5f + 1.9f) return false;
+                if (!map.FootprintClear(p + gfN * 0.4f, 0.3f)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>An entrance: a glazed pair of doors in a frame, a flat canopy on it with its lamp, and as many steps as the floor stands over
+        /// the drawn ground. <paramref name="o"/>: how far out its wall stands.</summary>
+        static void LgEntrance(CityMap map, float s, float floor, float o)
+        {
+            var p = GW(s, o + 0.8f); float g = LatticeY(map, p.x, p.y);
+            float F = Mathf.Max(floor, g + 0.03f);
+            if (F - g > 2.2f) return;
+            GfMetal(LgIron);
+            GfBox(s - 1.25f, s + 1.25f, o, o + 0.10f, F, F + 2.75f, 1 | 4 | 8 | 16);
+            var gk = new Vector3(1.20f, 1.32f, 1.50f);
+            GfGlass(s - 1.13f, s - 0.03f, o + 0.115f, F + 0.08f, F + 2.62f, LookBlue, gk, 1f, 1.1f);
+            GfGlass(s + 0.03f, s + 1.13f, o + 0.115f, F + 0.08f, F + 2.62f, LookBlue, gk, 1f, 1.1f);
+            GfMetal(new Vector3(0.95f, 0.96f, 0.98f));
+            GfBox(s - 0.16f, s - 0.12f, o + 0.115f, o + 0.18f, F + 0.85f, F + 1.45f, 1 | 4 | 8);
+            GfBox(s + 0.12f, s + 0.16f, o + 0.115f, o + 0.18f, F + 0.85f, F + 1.45f, 1 | 4 | 8);
+            LgEntrances++;
+            if (!LgFree(map, s, 1.6f, o, 0.9f)) return;
+            float reach = LgFree(map, s, 1.9f, o, 1.7f) ? 1.6f : 0.9f;
+            GfMetal(new Vector3(0.50f, 0.52f, 0.55f));
+            GfBox(s - 1.9f, s + 1.9f, o, o + reach, F + 2.95f, F + 3.17f, 1 | 4 | 8 | 16 | 32);
+            if (lgEntr++ < 6)
+            {
+                var at = GP(s, o + reach * 0.55f, F + 2.90f);
+                gfTm.lamps.Add(new Lamp { foot = new Vector3(at.x, F, at.z), head = at, height = 2.90f, kind = LampDeck, breakaway = true });
+            }
+            // the landing and its steps
+            float rise = F - g, land = Mathf.Min(1.5f, reach + 0.3f);
+            GfStone(LgStepK);
+            GfBox(s - 1.5f, s + 1.5f, o + 0.02f, o + land, g - 0.35f, F - 0.005f, 1 | 4 | 8 | 16);
+            int ns = rise > 0.20f ? Mathf.Clamp(Mathf.CeilToInt(rise / 0.17f) - 1, 1, 7) : 0;
+            if (ns > 0 && LgFree(map, s, 1.5f, o, land + ns * 0.30f))
+                for (int k = 1; k <= ns; k++) GfBox(s - 1.5f, s + 1.5f, o + land + (k - 1) * 0.30f, o + land + k * 0.30f, g - 0.35f, F - rise * k / (ns + 1f), 1 | 4 | 8 | 16);
+        }
+
+        const float LgTowerOut = 0.62f;
+        /// <summary>A stair tower: a 5 m bay standing 0.6 m out and over the roof, a strip of glass up it over the entrance.</summary>
+        static void LgTower(float s, float floor, float top, float up)
+        {
+            const float hw = 2.5f, D = LgTowerOut;
+            float T = top + Mathf.Max(up, 0.4f) + 1.3f;
+            bool nc = Bucket.NoCollide; Bucket.NoCollide = false;
+            GfStone(((lgH >> 18) & 1u) == 0u ? LgDeep[(int)((lgH >> 14) % 5u)] * 0.9f : new Vector3(1.10f, 1.08f, 1.02f));
+            GfBox(s - hw, s + hw, 0f, D, floor - 1.2f, T, 1 | 4 | 8);
+            GfBox(s - hw, s + hw, -2.6f, D, top - 0.02f, T, 2 | 16);
+            GfSide(s - hw, -2.6f, 0f, top - 0.02f, T, -1); GfSide(s + hw, -2.6f, 0f, top - 0.02f, T, 1);
+            Bucket.NoCollide = nc;
+            GfMetal(new Vector3(0.50f, 0.52f, 0.55f));
+            GfBox(s - hw - 0.06f, s + hw + 0.06f, -2.66f, D + 0.06f, T - 0.20f, T + 0.05f, 1 | 2 | 4 | 8 | 16 | 32);
+            float g0 = floor + 3.5f, g1 = T - 0.75f;
+            if (g1 - g0 < 1.5f) return;
+            GfMetal(LgIron);
+            GfBox(s - 1.32f, s + 1.32f, D, D + 0.07f, g0 - 0.1f, g1 + 0.1f, 1 | 4 | 8 | 16 | 32);
+            GfGlass(s - 1.22f, s + 1.22f, D + 0.085f, g0, g1, LookSilver, new Vector3(0.80f, 0.86f, 0.92f), Mathf.Max(1f, Mathf.Round((g1 - g0) / 1.6f)), 1.2f);
+        }
+
+        /// <summary>Two stacks of balconies either side of the part's middle, each on a window bay of its wall.</summary>
+        static void LgBalconyStacks(float L, float mid, float floor, float top, bool tower)
+        {
+            float fh = facFloorH; int n = Mathf.RoundToInt((top - floor) / Mathf.Max(fh, 2.6f));
+            if (n < 2) return;
+            var lk = FacadeLooks[facLook];
+            int bays = Mathf.Max(1, Mathf.RoundToInt(L / lk.uM)) * (facLook == LookTanTile ? 3 : facLook == LookTenement ? 6 : HouseLookBays(facLook));
+            float bw = L / bays, W = Mathf.Clamp(bw * (bw < 2.4f ? 2f : 1f) - 0.2f, 2.4f, 3.8f), clear = tower ? 2.9f : 2.3f;
+            bool solid = ((lgH >> 23) & 1u) == 0u;
+            for (int side = -1; side <= 1; side += 2)
+            {
+                int b = Mathf.Clamp(Mathf.FloorToInt((mid + side * (mid + clear) * 0.5f) / bw), 0, bays - 1);
+                float s = (b + 0.5f) * bw;
+                if (Mathf.Abs(s - mid) < clear + W * 0.5f || s - W * 0.5f < 0.4f || s + W * 0.5f > L - 0.4f) continue;
+                for (int j = 1; j < n; j++)
+                {
+                    float y = floor + j * fh;
+                    if (y + 2.4f > top) break;
+                    // the door behind it, lit as a home's
+                    GfMetal(new Vector3(1.05f, 1.05f, 1.04f)); GfFront(s - 1.02f, s + 1.02f, 0.03f, y + 0.02f, y + 2.22f);
+                    LgHomeGlass(s - 0.94f, s + 0.94f, 0.045f, y + 0.08f, y + 2.14f);
+                    GfStone(LgStoneK);
+                    GfBox(s - W * 0.5f, s + W * 0.5f, 0f, 1.35f, y - 0.17f, y, 1 | 4 | 8 | 16 | 32);
+                    GfMetal(solid ? new Vector3(0.62f, 0.64f, 0.68f) : LgIron);
+                    float r0 = y + 0.10f, r1 = y + 1.02f, x0 = s - W * 0.5f + 0.03f, x1 = s + W * 0.5f - 0.03f;
+                    if (solid)
+                    {
+                        GfFront(x0, x1, 1.32f, r0, r1); GfFront(x0, x1, 1.30f, r0, r1, true);
+                        GfSide(x0, 0f, 1.32f, r0, r1, -1); GfSide(x1, 0f, 1.32f, r0, r1, 1);
+                    }
+                    else
+                    {
+                        GfBox(x0, x1, 1.28f, 1.33f, r1 - 0.06f, r1, 1 | 2 | 16); GfBox(x0, x1, 1.28f, 1.33f, r0, r0 + 0.05f, 1);
+                        GfSide(x0, 0f, 1.33f, r1 - 0.06f, r1, -1); GfSide(x1, 0f, 1.33f, r1 - 0.06f, r1, 1);
+                        int np = Mathf.RoundToInt((x1 - x0) / 0.32f);
+                        for (int k = 0; k <= np; k++) { float x = Mathf.Lerp(x0, x1 - 0.045f, k / (float)np); GfFront(x, x + 0.045f, 1.305f, r0, r1); }
+                    }
+                    LgBalconies++;
+                }
+            }
+        }
+
+        static void LgHomeGlass(float s0, float s1, float o, float y0, float y1)
+        {
+            var keep = Bucket.Tint; var k = new Vector3(1.15f, 1.25f, 1.40f); var lk = FacadeLooks[LookBlue];
+            Bucket.Tint = new Color32(TintR(k.x, LookBlue), TintByte(k.y), TintByte(k.z), (byte)((LookBlue & 7) * 32 + FacadeHomeBit)); Bucket.FacOn = false;
+            float ub = 2f / 8f, fl = 1f / lk.floors;
+            GfBk.Wall(GP(s0, o, 0f), GP(s1, o, 0f), y0, y1, gfN, 0f, ub, fl, fl * 2f);
+            Bucket.Tint = keep;
+        }
+
+        // =====================================================================
+        //  A PLANT: one tall storey, brick piers, steel windows
+        // =====================================================================
+        const float LgBayM = 5.4f;
+        static void LgPlantWall(TileMeshes tm, CityMap map, LgEdge e, Vector2 a, Vector2 c, float y0, float top, Vector2 n, float floor)
+        {
+            float L = Vector2.Distance(a, c); bool far = proxyBuild, brick = !far && HmReady();
+            int kind = ((lgH >> 7) & 3u) == 0u ? HmNew : HmOld;
+            var pal = kind == HmOld ? HmOldTints : HmNewTints; Vector3 bk = pal[(int)((lgH >> 9) % (uint)pal.Length)] * 1.25f;
+            if (e.role != 0 && (e.part & 1) == 1) bk *= 0.86f;   // the parts: two shades of one brick
+            void Brick() { Bucket.FacOn = false; if (brick) Bucket.Tint = HmTint(bk); else GfStone(new Vector3(bk.x * 0.78f, bk.y * 0.40f, bk.z * 0.32f)); }
+            LgFrame(tm, map, a, c, n);
+            float T = top + (e.role == 1 ? e.up : 0.35f);
+            Brick();
+            if (brick) HmPlain(tm, kind, a, c, y0, T, n, floor, 0f); else GfFront(0f, L, 0f, y0, T);
+            if (!far) { if (brick) HmPlain(tm, kind, c - n * 0.32f, a - n * 0.32f, top - 0.02f, T, -n, floor, 0f); else GfFront(0f, L, -0.32f, top - 0.02f, T, true); }
+            bool nc = Bucket.NoCollide; Bucket.NoCollide = true;
+            GfStone(LgStoneK * 0.92f);
+            GfBox(e.role == 2 ? 0f : -0.04f, e.role == 2 ? L : L + 0.04f, -0.34f, 0.07f, T - 0.16f, T + 0.04f, e.role == 1 && !far ? 1 | 2 | 4 | 8 | 16 | 32 : 1 | 16);
+            int nb = Mathf.Max(1, Mathf.RoundToInt(L / LgBayM)); float bw = L / nb;
+            float sill = floor + 1.15f, head = Mathf.Min(sill + 3.7f, top - 0.95f);
+            if (e.role == 2 || L < 3.6f || head - sill < 1.2f) { Bucket.NoCollide = nc; return; }
+            int door = e.role == 1 ? nb / 2 : -1, load = e.role == 1 && nb >= 4 && ((lgH >> (12 + (e.part & 7))) & 1u) == 0u ? (((lgH >> 20) & 1u) == 0u ? 0 : nb - 1) : -1;
+            var frame = ((lgH >> 24) & 1u) == 0u ? new Vector3(0.36f, 0.40f, 0.42f) : new Vector3(0.95f, 0.96f, 0.95f);
+            for (int i = 0; i < nb; i++)
+            {
+                float m = (i + 0.5f) * bw, hw = Mathf.Min(bw * 0.5f - 0.75f, 1.9f);
+                if (hw < 0.5f) continue;
+                if (i == door && !far) { LgEntrance(map, m, floor, 0f); if (floor + 3.6f < head - 0.8f) LgSteel(m, hw, floor + 3.6f, head, frame, far); continue; }
+                if (i == load && !far)
+                {
+                    var p = GW(m, 1f); float F = Mathf.Max(floor, LatticeY(map, p.x, p.y) + 0.02f), H = Mathf.Min(F + 3.6f, top - 0.8f);
+                    if (H - F > 2.4f)
+                    {
+                        GfMetal(LgIron); GfBox(m - 1.8f, m + 1.8f, 0f, 0.09f, F - 0.1f, H + 0.18f, 1 | 4 | 8 | 16);
+                        GfMetal(new Vector3(0.80f, 0.82f, 0.86f)); GfFront(m - 1.62f, m + 1.62f, 0.10f, F, H);
+                        LgLoading++; continue;
+                    }
+                }
+                LgSteel(m, hw, sill, head, frame, far);
+            }
+            if (!far)
+            {
+                Brick();
+                float pt = T - 0.55f;
+                for (int i = 0; i <= nb; i++)
+                {
+                    float s0 = Mathf.Clamp(i * bw - 0.32f, 0f, L - 0.64f);
+                    if (brick)
+                    {
+                        Vector2 p0 = GW(s0, 0f), p1 = GW(s0 + 0.64f, 0f), q0 = GW(s0, 0.30f), q1 = GW(s0 + 0.64f, 0.30f);
+                        HmPlain(tm, kind, q0, q1, y0, pt, n, floor, s0); HmPlain(tm, kind, p0, q0, y0, pt, -gfD, floor, 0f); HmPlain(tm, kind, q1, p1, y0, pt, gfD, floor, 0f);
+                    }
+                    else GfBox(s0, s0 + 0.64f, 0f, 0.30f, y0, pt, 1 | 4 | 8);
+                    LgPiers++;
+                }
+                GfStone(LgStoneK * 0.92f);
+                for (int i = 0; i <= nb; i++) { float s0 = Mathf.Clamp(i * bw - 0.32f, 0f, L - 0.64f); GfBox(s0 - 0.03f, s0 + 0.67f, 0f, 0.34f, pt, pt + 0.13f, 1 | 4 | 8 | 16 | 32); }
+                if (e.role == 1) { LgFoot(map, L, e.off); if (e.down) LgSpout(0.72f, floor, top); }
+            }
+            Bucket.NoCollide = nc;
+        }
+
+        /// <summary>A steel factory window: its frame, small panes, a stone sill and lintel.</summary>
+        static void LgSteel(float m, float hw, float y0, float y1, Vector3 frame, bool far)
+        {
+            if (!far)
+            {
+                GfMetal(frame); GfFront(m - hw - 0.07f, m + hw + 0.07f, 0.02f, y0 - 0.05f, y1 + 0.07f);
+                GfStone(LgStoneK); GfBox(m - hw - 0.15f, m + hw + 0.15f, 0f, 0.11f, y0 - 0.20f, y0 - 0.05f, 1 | 4 | 8 | 16);
+                GfBox(m - hw - 0.18f, m + hw + 0.18f, 0f, 0.05f, y1 + 0.07f, y1 + 0.30f, 1 | 32);
+            }
+            GfGlass(m - hw, m + hw, 0.035f, y0, y1, LookSilver, new Vector3(0.62f, 0.72f, 0.74f), Mathf.Max(2f, Mathf.Round((y1 - y0) / 0.75f)), 0.75f);
+        }
+    }
+}

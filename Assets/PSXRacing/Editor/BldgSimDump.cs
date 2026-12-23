@@ -92,6 +92,96 @@ namespace PSXRacing.EditorTools
             Debug.Log(log.ToString()); System.Console.WriteLine(log.ToString());
         }
 
+        static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
+
+        /// <summary>SMALL BUILDINGS 12: a corrected height must not move a road. Every mesh of a tile but its buildings (and the furniture the
+        /// buildings carry), hashed on its own, for the tiles a lowered building touches and the ring round them. Run once with letter f (it
+        /// writes PSX_SIM_OUT/tiles.txt) and once without: the two hash files must be equal. PSX_SIM_PART = k/n.</summary>
+        public static void GroundHash()
+        {
+            string dir = Env("PSX_SIM_OUT", "simdump"), tag = Env("PSX_SIM_TAG", "x"), tf = Path.Combine(dir, "tiles.txt"); Directory.CreateDirectory(dir);
+            var part = Env("PSX_SIM_PART", "0/1").Split('/'); int pk = int.Parse(part[0]), pn = int.Parse(part[1]);
+            var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
+            float T = CityMeshes.TileSize;
+            if (!File.Exists(tf))
+            {
+                var core = new HashSet<(int, int)>();
+                foreach (int fi in CityMeshes.FeetSet)
+                {
+                    var f = map.footprints[fi]; float r = f.hu + f.hv;
+                    for (int z = Mathf.FloorToInt((f.centre.y - r) / T); z <= Mathf.FloorToInt((f.centre.y + r) / T); z++)
+                        for (int x = Mathf.FloorToInt((f.centre.x - r) / T); x <= Mathf.FloorToInt((f.centre.x + r) / T); x++) core.Add((x, z));
+                }
+                int every = int.Parse(Env("PSX_SIM_EVERY", "1")); var l = core.OrderBy(q => q.Item1).ThenBy(q => q.Item2).ToList(); var all = new SortedSet<(int, int)>();
+                for (int i = 0; i < l.Count; i += every) for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) all.Add((l[i].Item1 + dx, l[i].Item2 + dz));
+                File.WriteAllLines(tf, all.Select(q => q.Item1 + " " + q.Item2)); System.Console.WriteLine($"{CityMeshes.FeetSet.Count} buildings in {l.Count} tiles; with neighbours {all.Count}");
+            }
+            var tiles = File.ReadAllLines(tf).Select(s => s.Split(' ')).Select(s => (x: int.Parse(s[0]), z: int.Parse(s[1]))).ToList();
+            var fields = typeof(CityMeshes.TileMeshes).GetFields().Where(f => f.FieldType == typeof(Mesh)).ToArray();
+            var sw = System.Diagnostics.Stopwatch.StartNew(); int done = 0;
+            using (var w = new StreamWriter(Path.Combine(dir, $"ground_{tag}_{pk}.txt")))
+                for (int i = pk; i < tiles.Count; i += pn)
+                {
+                    var tm = CityMeshes.Build(map, trims, proc, tiles[i].x, tiles[i].z); var sb = new StringBuilder(tiles[i].x + "," + tiles[i].z);
+                    foreach (var f in fields)
+                    {
+                        var m = f.GetValue(tm) as Mesh; if (m == null) { sb.Append(' ').Append(f.Name).Append(":-"); continue; }
+                        ulong h = 1469598103934665603UL;
+                        foreach (var q in m.vertices) { Mix(ref h, q.x); Mix(ref h, q.y); Mix(ref h, q.z); }
+                        foreach (var q in m.uv) { Mix(ref h, q.x); Mix(ref h, q.y); }
+                        foreach (var c in m.colors32) Mix(ref h, c.r | c.g << 8 | c.b << 16 | c.a << 24);
+                        for (int s = 0; s < m.subMeshCount; s++) foreach (int t in m.GetTriangles(s)) Mix(ref h, t);
+                        sb.Append(' ').Append(f.Name).Append(':').Append(h.ToString("x16")); Object.DestroyImmediate(m);
+                    }
+                    w.WriteLine(sb); done++;
+                    if (done % 50 == 0) { w.Flush(); System.Console.WriteLine($"{pk}: {done} tiles, {sw.Elapsed.TotalSeconds / done:0.00} s each"); }
+                }
+            System.Console.WriteLine($"{pk}: {done} tiles in {sw.Elapsed.TotalSeconds:0} s");
+        }
+
+        /// <summary>SMALL BUILDINGS 12: every generated shop and office box of the frontage loop (PSX_SIM_OUT/boxes.txt: x z width depth yaw height
+        /// style street), for the offline check against the county's commercial survey (tools/city/box_survey.py).</summary>
+        public static void Boxes()
+        {
+            string dir = Env("PSX_SIM_OUT", "simdump"); Directory.CreateDirectory(dir);
+            CityBuildings.FrontageLog = new List<string>(); CityBuildings.Precompute(CityMap.Get());
+            File.WriteAllLines(Path.Combine(dir, "boxes_" + Env("PSX_SIM_TAG", "x") + ".txt"), CityBuildings.FrontageLog);
+            System.Console.WriteLine(CityBuildings.FrontageLog.Count + " boxes; " + CityBuildings.FrontageReport);
+        }
+
+        /// <summary>SMALL BUILDINGS 13: every building with a wall longer than PSX_SIM_LONG (45) m, what class draws it, and the street it looks at.</summary>
+        public static void LongList()
+        {
+            var I = CultureInfo.InvariantCulture; string dir = Env("PSX_SIM_OUT", "simdump"); Directory.CreateDirectory(dir); float min = float.Parse(Env("PSX_SIM_LONG", "45"), I);
+            var map = CityMap.Get(); CityBuildings.Precompute(map); var sb = new StringBuilder();
+            for (int i = 0; i < map.footprints.Length; i++)
+            {
+                var f = map.footprints[i]; if (f.pts == null || f.pts.Length < 3 || f.hidden || f.part || f.replaced || f.landmark != 0) continue;
+                float L = 0f; for (int k = 0; k < f.pts.Length; k++) L = Mathf.Max(L, Vector2.Distance(f.pts[k], f.pts[(k + 1) % f.pts.Length]));
+                if (L < min) continue;
+                sb.AppendLine(string.Format(I, "{0}\t{1:0.0}\t{2:0}\t{3}\t{4:0.0}\t{5:0.0}", i, L, map.footprintBounds.Contains(f.centre) ? 1 : 0, CityMeshes.LongDescribe(map, i), f.centre.x, f.centre.y));
+            }
+            File.WriteAllText(Path.Combine(dir, "long.txt"), sb.ToString()); System.Console.WriteLine("long list written");
+        }
+
+        /// <summary>SMALL BUILDINGS 12: what letter s lays on the tiles round PSX_SIM_SPOTS (slabs, stalls, cars, mill houses) and what a tile costs.</summary>
+        public static void Lots()
+        {
+            var I = CultureInfo.InvariantCulture; var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
+            foreach (var item in Env("PSX_SIM_SPOTS", "southblvd|35.173172|-80.875983").Split(';'))
+            {
+                var p = item.Split('|'); Vector2 at = LL(double.Parse(p[1], I), double.Parse(p[2], I)); int cx = Mathf.FloorToInt(at.x / CityMeshes.TileSize), cz = Mathf.FloorToInt(at.y / CityMeshes.TileSize);
+                CityMeshes.Sb12Reset(); var sw = System.Diagnostics.Stopwatch.StartNew(); long tris = 0; double worst = 0;
+                for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++)
+                {
+                    double t0 = sw.Elapsed.TotalMilliseconds; var tm = CityMeshes.Build(map, trims, proc, cx + dx, cz + dz); worst = System.Math.Max(worst, sw.Elapsed.TotalMilliseconds - t0);
+                    foreach (var f in typeof(CityMeshes.TileMeshes).GetFields()) if (f.FieldType == typeof(Mesh) && f.GetValue(tm) is Mesh m && m != null) { for (int s = 0; s < m.subMeshCount; s++) tris += m.GetTriangles(s).Length / 3; Object.DestroyImmediate(m); }
+                }
+                CityMeshes.Sb12BakeCheck(9, out string line);
+                System.Console.WriteLine($"{p[0]}: tile {cx},{cz}; {sw.Elapsed.TotalMilliseconds / 9:0} ms a tile (max {worst:0}), {tris / 9} triangles a tile; {line}");
+            }
+        }
+
         static void Mix(ref ulong h, float f) { uint v = (uint)System.BitConverter.SingleToInt32Bits(f); for (int b = 0; b < 4; b++) { h ^= (v >> (8 * b)) & 0xFF; h *= 1099511628211UL; } }
         static void Mix(ref ulong h, int v) { for (int b = 0; b < 4; b++) { h ^= (ulong)((v >> (8 * b)) & 0xFF); h *= 1099511628211UL; } }
     }

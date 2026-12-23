@@ -113,6 +113,7 @@ namespace PSXRacing.City
         {
             float W = Vector2.Distance(a, c);
             if (W < 0.05f || y1 <= y0 + 0.02f) return;
+            if (LgFlatWall(tm, a, c, y0, y1, outward)) return;   // LONG ROWS (CityMeshes.SmallBldg10.cs): a walk-up's stairs and balconies
             if (HouseUnitWall(tm, a, c, y0, y1, outward)) return;   // ROUND 2 (CityMeshes.HouseParts.cs): a block's wall as units
             float floor = float.IsNaN(houseFloorY) ? y0 + BuildingSink : Mathf.Clamp(houseFloorY, y0, y1);
             int bays = W < HouseMinWinWallM ? 0 : houseUnitInner ? 2 : Mathf.Max(1, Mathf.RoundToInt(W / HouseBayM));

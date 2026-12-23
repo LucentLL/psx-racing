@@ -12909,6 +12909,8 @@ namespace PSXRacing.City
                 }
                 gfActive = gfKeep;
                 if (wallSlot == Slot.FacadeHouse) { houseFloorY = floorP; hwMap = proxyBuild ? null : map; Bucket.Tint = HouseTintOf(f.centre); if (HouseWallsOn && !skylineBuild) { if (polySiding) HouseBlockBegin(f, f.centre, houseMainSlope, hpHalfDepth); else { houseBrickLook = HouseBrickChoose(f.centre, f.h < 6.5f); houseBrickBase = false; houseStoreyM = HouseMinStoreyM; houseBrickAt = f.centre; } } }   // HOUSE WALLS: storeys from the pad, its colour, brick or siding
+                // LONG ROWS (CityMeshes.SmallBldg9.cs, letter l): a front of 45 m and more in parts
+                bool lgOn = wallSlot == Slot.FacadeGlass && !retail && !floating && !onOutline && !hangs && !block && !lrShed && !sb3Far && !gfActive && hero < 0 && LongBegin(map, fi, f, fitPoly);
                 sb9End = sb9Poly = false;
                 if (wallSlot == Slot.FacadeHouse && !block && !floating && !onOutline) Sb9PolyBegin(f, fitPoly, floorP, eaveY);   // SMALL BUILDINGS 3, round 9: its front door's wall
                 int n0 = fitPoly.Count;
@@ -12922,7 +12924,8 @@ namespace PSXRacing.City
                     facCornerA = CornerKind(fitPoly[(i + n0 - 1) % n0], a, c);
                     facCornerB = CornerKind(a, c, fitPoly[(i + 2) % n0]);
                     facWallTop = eaveY + parapet;
-                    if (eaveY > wallY0 + 0.05f)
+                    if (lgOn) LongWall(tm, map, i, a, c, wallY0, eaveY, outward, floorP);
+                    else if (eaveY > wallY0 + 0.05f)
                     {
                         float wy0 = hangs ? HangFoot(i, y0, floorP, wallY0) : wallY0;
                         float wyFoot = wy0;
@@ -12946,7 +12949,7 @@ namespace PSXRacing.City
                 houseFloorY = float.NaN; houseBrickLook = -1; houseBrickBase = false; houseStoreyM = HouseMinStoreyM; HouseBlockEnd();
                 // BUILDING PASS (CityMeshes.BuildingDetail.cs): a low or mid-rise's
                 // cornice, and its belt course over the ground floor (tiles only)
-                if (DetailFor(f, wallSlot, floating, top - floorP) && !hangs && !OutlineHasParts(map, fi) && !gfDeck && !lrShed && !sb3One)
+                if (DetailFor(f, wallSlot, floating, top - floorP) && !hangs && !OutlineHasParts(map, fi) && !gfDeck && !lrShed && !sb3One && !lgOn)
                     EmitCornice(tm, map, fi, f, fitPoly, eaveY + parapet, floorP, retail || gfActive);
 
                 roofScratch.Clear();

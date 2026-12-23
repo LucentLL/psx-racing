@@ -171,6 +171,7 @@ namespace PSXRacing.City
                         if (!byTile.TryGetValue(key, out var list)) byTile[key] = list = new List<B>(24);
                         list.Add(b);
                         placed++;
+                        FrontageLog?.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.0}\t{1:0.0}\t{2:0.0}\t{3:0.0}\t{4:0.000}\t{5:0.0}\t{6}\t{7}\t{8}\t{9}\t{10}", c.x, c.y, bw, bd, b.yaw, bh, style, kind, b.gable ? 1 : 0, e.cls, e.name));
 
                         at += step;
                     }
@@ -191,6 +192,8 @@ namespace PSXRacing.City
         /// <summary>PSX_CITY_LRFRONTAGE=0: the frontage boxes as they were (a 3-storey block among ranches).</summary>
         public static bool FrontageRuleOn = System.Environment.GetEnvironmentVariable("PSX_CITY_LRFRONTAGE") != "0";
         public static string FrontageReport = "";
+        /// <summary>Not null: Precompute writes one line per generated building into it (Editor/BldgSimDump.cs).</summary>
+        public static List<string> FrontageLog;
         const float HouseClearM = 60f, TwoStoreyM = 7.6f;
 
         /// <summary>A mapped house (OSM: a style-3 or gabled footprint) within <paramref name="r"/> m of p.</summary>
