@@ -37,7 +37,7 @@ namespace PSXRacing.EditorTools
                         sb.Append(string.Format(inv, "{0}\t{1:0.0}\t{2}\t{3:0.00}\t{4:0.00}\t{5:0.00}\t{6:0.00}\t{7}\n", ei, s, inside ? 1 : 0, mM, mP, LineModel.AuxWidth(e, s, 1), LineModel.AuxWidth(e, s, -1),
                                                 (e.lsFlags & 1) == 0 ? "-" : string.Join(" ", at.Select(a => string.Format(inv, "{0:0.00}:{1}", a.lat, lay.kind[a.k]))))); n++;
                     }
-                    File.WriteAllText(outf, sb.ToString()); log.AppendLine($"[LR] {n} stations read");
+                    File.WriteAllText(outf, sb.ToString()); log.AppendLine($"[LR] {n} stations read"); log.AppendLine($"[LR] roads that start with fewer lanes: {LineModel.NarrowLaid} laid, {LineModel.NarrowJoint} at a joint (not laid), {LineModel.NarrowNoRoom} with no row or no room");
                 }
                 if (!string.IsNullOrEmpty(halves)) log.AppendLine(LrHalves(map, t, over, halves));
             }

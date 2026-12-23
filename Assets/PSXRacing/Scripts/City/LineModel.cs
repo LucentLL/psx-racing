@@ -677,6 +677,7 @@ namespace PSXRacing.City
                     Propagate(map, add, partner, W, n, wSide, Mathf.Abs(d), len, 0f, N, flip, 0);
                 }
             }
+            NarrowStarts(map, add, partner);
             // THE MEDIAN TAPERS (critic C11, section SPLT): each carriageway
             // starts where its lanes are in the undivided road and eases onto
             // its own line over the MUTCD shifting taper - two carriageways,
@@ -2554,6 +2555,47 @@ namespace PSXRacing.City
             float hold = Mathf.Min(seenM, len) - Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w)));
             return hold > 3f ? hold : 0f;
         }
+        /// <summary>(LANES-11, 12-23) A LANE THAT OPENS PART-WAY ALONG A BLOCK THAT STARTS AT A JUNCTION. There is no narrower road before it for
+        /// a taper to start from, so the block had all its lanes from its first metre (North Tryon e2269: four over 578 m, the photograph has
+        /// two for 470 of them). The lane plan says how many are missing at that end and where they are complete: one ease a side and step,
+        /// against the same road with that many lanes less, held to a bay's taper before the place. Not where a joint already eases there.</summary>
+        static void NarrowStarts(CityMap map, List<Ease>[] add, System.Func<CityMap.Edge, int, int> partner)
+        {
+            NarrowLaid = NarrowJoint = NarrowNoRoom = 0; if (!CityMeshes.SurveyLanesOn) return;
+            var had = new HashSet<int>();                                     // edge ends that ease already, by a joint (2 x edge + end)
+            foreach (var q in CityMeshes.SlNarrow)
+            {
+                var l = q.edge < map.edges.Length ? add[q.edge] : null; if (l == null) continue;
+                foreach (var z in l) if (z.fromA == q.atA && !z.shift && !z.relay && !z.aux && !z.widen && !z.centreOnly && z.dw > 0.5f) had.Add(q.edge * 2 + (q.atA ? 0 : 1));
+            }
+            foreach (var (ei, atA, side, lanes, m) in CityMeshes.SlNarrow)
+            {
+                if (ei >= map.edges.Length) continue; var e = map.edges[ei]; int n = atA ? e.a : e.b, pi = partner(e, n);
+                if (e.plan == null || had.Contains(ei * 2 + (atA ? 0 : 1))) { NarrowJoint++; continue; }
+                if (pi >= 0 && pi != ei) { NarrowJoint++; continue; }          // a joint the builder mitres, its neighbour as wide: a step
+                var pr = RoadProfiles.All[e.profile]; int nF, nB, c;
+                if (e.hasLset) { nF = e.lsNF; nB = e.lsNB; c = e.lsCentre; } else RoadProfiles.DefaultSplit(pr, out nF, out nB, out c);
+                if (e.oneway) { if (lanes >= pr.lanes) { NarrowNoRoom++; continue; } nF = pr.lanes - lanes; nB = 0; c = 0; }
+                else if (side == 2) { if (c != 2 && !e.lsHatch) { NarrowNoRoom++; continue; } c = 1; }
+                else if (side == 1) nF -= lanes; else nB -= lanes;
+                if (nF < 1 || (!e.oneway && nB < 1)) { NarrowNoRoom++; continue; }
+                bool hatch = e.lsHatch && side != 2; int count = nF + nB + (!e.oneway && (c == 2 || hatch) ? 1 : 0);
+                int np = RoadProfiles.RowOf(pr.kind, count); if (np < 0) { NarrowNoRoom++; continue; }
+                var lay = LayoutFor(np, nF, nB, c, hatch, CityMeshes.LfMarked(e, (e.lsFlags & 1) != 0));
+                float dw = (side == 2 ? 1 : lanes) * RoadProfiles.LaneM, len = Mathf.Min(m, e.length - 4f);
+                float taper = Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(e))), hold = Mathf.Max(0f, len - taper); if (len < 10f) { NarrowNoRoom++; continue; }
+                void Lay(int sd, float d, float other, byte role)
+                {
+                    var z = new Ease { hold = hold, side = (sbyte)sd, fromA = atA, dw = d, len = len, d0 = 0f, narrow = np, narrowLay = lay, dwOther = other, twoRole = role, tag = EaseTag(n, ei, sd) };
+                    var L = LayoutOf(e); z.partner = new float[L.m.Length]; for (int k = 0; k < L.m.Length; k++) z.partner[k] = PartnerLat(e, L, k, z);
+                    (add[ei] ??= new List<Ease>(2)).Add(z);
+                }
+                if (side == 2) { Lay(1, 0.5f * dw, 0.5f * dw, 1); Lay(-1, 0.5f * dw, 0.5f * dw, 2); } else Lay(side == 0 ? 1 : -1, dw, 0f, 0);
+                NarrowLaid++;
+            }
+        }
+        public static int NarrowLaid, NarrowJoint, NarrowNoRoom;
+
         static float LengthByRule(CityMap.Edge w, int node, int side, float dw, out bool fromTapr)
         {
             fromTapr = false;
@@ -2853,6 +2895,16 @@ namespace PSXRacing.City
             return l;
         }
         static Dictionary<int, Layout> edgeLayouts;
+        /// <summary>The lines of a road of that profile with that split (no edge has it: a road where some of its lanes are not there yet).</summary>
+        static Layout LayoutFor(int profile, int nF, int nB, int centre, bool hatch, bool marked)
+        {
+            var tex = LayoutOf(profile); var pr = RoadProfiles.All[profile]; RoadProfiles.DefaultSplit(pr, out int dF, out int dB, out int dC);
+            if (marked && nF == dF && nB == dB && centre == dC && !hatch) return tex;
+            int key = (profile << 24) | (nF << 16) | (nB << 8) | (hatch ? 8 : 0) | (centre << 1) | (marked ? 1 : 0); edgeLayouts ??= new Dictionary<int, Layout>();
+            if (edgeLayouts.TryGetValue(key, out var l)) return l;
+            var ms = new List<float>(); var ks = new List<byte>(); RoadProfiles.LinesFor(pr, nF, nB, hatch ? 3 : centre, marked, ms, ks);
+            l = Build(pr, ms, ks, tex); l.isDefault = SameLines(l, tex); if (l.isDefault) l = tex; edgeLayouts[key] = l; return l;
+        }
         static bool SameLines(Layout a, Layout b)
         {
             if (a.m.Length != b.m.Length) return false;
