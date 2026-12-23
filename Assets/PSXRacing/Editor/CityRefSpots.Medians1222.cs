@@ -152,10 +152,11 @@ namespace PSXRacing.EditorTools
             try
             {
                 var map = CityMap.Get(); var world = go.AddComponent<CityWorld>(); world.EnsureRing(new Vector3(0f, 0f, 0f), 0); world.DropAll(); var trims = world.NodeTrims; int n = 0; var at = new Dictionary<long, CitySignals.Crosswalk>();
+                var onRoute = new Dictionary<int, string>(); foreach (var r in map.routes) if (r.edges != null) foreach (int ei in r.edges) onRoute[ei] = onRoute.TryGetValue(ei, out var had) ? (had.Contains(r.id) ? had : had + "," + r.id) : r.id;
                 foreach (var c in CitySignals.Crosswalks(map, trims)) at[((long)c.edge << 1) | (map.edges[c.edge].b == c.node ? 1L : 0L)] = c;
                 using (var w = new StreamWriter(Path.Combine(dir, $"arms_{tag}.tsv")))
                 {
-                    w.NewLine = "\n"; w.WriteLine("j\tcx\tcz\tnode\tedge\tname\tcls\tlink\toneway\tarrives\tlen\tmouth\tpx\tpz\tux\tuz\tel\ter\tcw\tnear\tfar\tpatch\twalkL\twalkR\twhy");
+                    w.NewLine = "\n"; w.WriteLine("j\tcx\tcz\tnode\tedge\tname\tcls\tlink\toneway\tarrives\tlen\tmouth\tpx\tpz\tux\tuz\tel\ter\tcw\tnear\tfar\tpatch\twalkL\twalkR\twhy\troutes");
                     foreach (var j in CitySignals.All(map, trims))
                     {
                         if (!j.signal) continue; var own = new HashSet<int>(j.nodes);
@@ -163,8 +164,8 @@ namespace PSXRacing.EditorTools
                         {
                             var e = map.edges[ei]; if (e.a == e.b) continue; bool atA = e.a == nd; if (own.Contains(atA ? e.b : e.a)) continue; float m = atA ? trims.atA[ei] : trims.atB[ei], s = Mathf.Clamp(atA ? m : e.length - m, 0f, e.length), s3 = Mathf.Clamp(atA ? m + 3f : e.length - m - 3f, 0f, e.length);
                             var p = e.PointAt(s); var u = e.TangentAt(s3) * (atA ? 1f : -1f); LineModel.Extents(e, s3, out float em, out float ep); bool has = at.TryGetValue(((long)ei << 1) | (atA ? 0L : 1L), out var cw); float D(float q) => atA ? q : e.length - q;
-                            n++; w.WriteLine(string.Format(inv, "{0}\t{1:0.0}\t{2:0.0}\t{3}\t{4}\t{5}\t{6}\t{7}\t{8}\t{9}\t{10:0.0}\t{11:0.00}\t{12:0.00}\t{13:0.00}\t{14:0.0000}\t{15:0.0000}\t{16:0.00}\t{17:0.00}\t{18}\t{19:0.00}\t{20:0.00}\t{21}\t{22:0.0}\t{23:0.0}\t{24}", j.id, j.centre.x, j.centre.y, nd, ei, e.name, e.cls, e.link ? 1 : 0, e.oneway ? 1 : 0, !e.oneway || !atA ? 1 : 0, e.length, m, p.x, p.y, u.x, u.y, atA ? ep : em, atA ? em : ep, has ? 1 : 0, has ? D(cw.sNear) : 0f, has ? D(cw.sFar) : 0f, JunctionSurfaces.AtNode(nd) is { survey: true } ? 1 : 0,
-                                CityMeshes.PlannedWalkW(map, e, atA ? 1 : -1, s3), CityMeshes.PlannedWalkW(map, e, atA ? -1 : 1, s3), CitySignals.DotCrosswalkWhy(map, trims, e, nd)));
+                            n++; w.WriteLine(string.Format(inv, "{0}\t{1:0.0}\t{2:0.0}\t{3}\t{4}\t{5}\t{6}\t{7}\t{8}\t{9}\t{10:0.0}\t{11:0.00}\t{12:0.00}\t{13:0.00}\t{14:0.0000}\t{15:0.0000}\t{16:0.00}\t{17:0.00}\t{18}\t{19:0.00}\t{20:0.00}\t{21}\t{22:0.0}\t{23:0.0}\t{24}\t{25}", j.id, j.centre.x, j.centre.y, nd, ei, e.name, e.cls, e.link ? 1 : 0, e.oneway ? 1 : 0, !e.oneway || !atA ? 1 : 0, e.length, m, p.x, p.y, u.x, u.y, atA ? ep : em, atA ? em : ep, has ? 1 : 0, has ? D(cw.sNear) : 0f, has ? D(cw.sFar) : 0f, JunctionSurfaces.AtNode(nd) is { survey: true } ? 1 : 0,
+                                CityMeshes.PlannedWalkW(map, e, atA ? 1 : -1, s3), CityMeshes.PlannedWalkW(map, e, atA ? -1 : 1, s3), CitySignals.DotCrosswalkWhy(map, trims, e, nd), onRoute.TryGetValue(ei, out var rts) ? rts : "-"));
                         }
                     }
                 }

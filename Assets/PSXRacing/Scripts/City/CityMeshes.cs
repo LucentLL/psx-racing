@@ -2479,6 +2479,7 @@ namespace PSXRacing.City
             // of them, and the fans it read are cornered again too (an arm's
             // clip and squeeze decide whether it has a mouth at all).
             outlines.Clear(); ClearSectionCaches(); fanPolys.Clear(); pavementVersion = -1;
+            if (CityRail.GateClearOn) RailLineCuts(map, trims, buildings);   // (MEDIANS-1222) no lane dash through a rail crossing's stop line
             if (MedianSolidOn) MsSolve(map, trims, min, max);   // (MEDIANS-1222) the median strips read once, before anything is laid in them (CityMeshes.MedianSolid.cs)
             foreach (var _ in BuildRoadsAndDecks(map, trims, tm, min, max)) yield return 0;
             Phase(2);

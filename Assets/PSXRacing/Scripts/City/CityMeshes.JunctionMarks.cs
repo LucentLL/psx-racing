@@ -486,6 +486,31 @@ namespace PSXRacing.City
                 }
         }
 
+        static MarkTally rlFor;
+        /// <summary>Tools: lane lines stood off at rail crossings.</summary>
+        public static int RailLinesCut;
+        /// <summary>(MEDIANS-1222, PSX_CITY_RXRCLEAR) At a rail crossing the lane and centre lines end at the stop line and go on past the
+        /// tracks; a white dash ends half a metre short of the line, so none runs through it. (After EnsureMarks, once: the crossings are known
+        /// when the rails are solved.)</summary>
+        static void RailLineCuts(CityMap map, Trims trims, Dictionary<long, List<CityBuildings.B>> bld)
+        {
+            EnsureMarks(map, trims); if (!MarksOn || ReferenceEquals(rlFor, MarkStats)) return; rlFor = MarkStats; RailLinesCut = 0;
+            CityRail.LineCuts(map, trims, bld, (ei, s0, s1, dir, bar) =>
+            {
+                var e = map.edges[ei]; var lay = LineModel.LayoutOf(e); if (lay == null || lay.m.Length == 0) return; float lo = float.MaxValue, hi = float.MinValue;
+                for (int k = 0; k < lay.m.Length; k++) if (lay.kind[k] == LineModel.KYellow || lay.kind[k] == LineModel.KYellowDash) { lo = Mathf.Min(lo, lay.m[k]); hi = Mathf.Max(hi, lay.m[k]); }
+                float mid = 0.5f * (lo + hi);
+                for (int k = 0; k < lay.m.Length; k++)
+                {
+                    byte kd = lay.kind[k]; if (kd == LineModel.KEdgeP || kd == LineModel.KEdgeM) continue;
+                    bool white = kd == LineModel.KWhiteDash; if (!e.oneway && white && lo <= hi && (lay.m[k] > mid) != (dir > 0)) continue;   // (the other way's lanes: their own stop line)
+                    float back = bar && white ? 0.8f : 0f, a = dir > 0 ? s0 - back : s0, b = dir > 0 ? s1 : s1 + back;
+                    AddMark(new PaintMark { style = MkOff, edge = ei, s0 = Mathf.Max(0f, a), s1 = Mathf.Min(e.length, b), k = k, what = "rail crossing" }); RailLinesCut++;
+                }
+            });
+            Debug.Log($"[Marks] rail crossings: {RailLinesCut} lane and centre lines end at the stop line");
+        }
+
         /// <summary>DOT-1: crosswalks kept on a split junction's inner roads (their other marks go, as before).</summary>
         public static int DotStripCrosswalksKept;
         static bool DotTwoLines(CityMap.Edge e) => DotMarksOn && DotTwoLinesOn && e.cls < 2;

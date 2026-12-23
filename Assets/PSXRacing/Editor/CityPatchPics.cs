@@ -14,7 +14,7 @@ namespace PSXRacing.EditorTools
     /// curbs) with their own textures, drawn by a small software rasteriser - so the no-Unity city program (tools\citysim) can show a
     /// junction OFF and ON in seconds. Geometry and paint are the game's; light is flat, no trees, no buildings, no HD tier: for LOOKING at
     /// the road's shape between Unity runs, never the owner's picture. PSXRacing.EditorTools.CityPatchPics.Run
-    ///   P7P_DIR out; P7P_NODES comma list; P7P_PLAN the patch plan; P7P_STATES off,on; P7P_EYE metres out of the driver's eye (22).
+    ///   P7P_DIR out; P7P_NODES comma list (a node, or a place x:z: from above only); P7P_TOPM how wide the view from above (96 m); P7P_EYES=0 no driver's eyes; P7P_PLAN the patch plan; P7P_STATES off,on; P7P_EYE metres out of the driver's eye (22).
     /// Out: n(node)_(off|on)_top.ppm (96 x 54 m, 6 cm a pixel, north up) and _eye(k).ppm (1.15 m up, in the inbound lane of arm k).
     /// </summary>
     public static class CityPatchPics
@@ -152,9 +152,9 @@ namespace PSXRacing.EditorTools
                     }
                     foreach (var ns in (Environment.GetEnvironmentVariable("P7P_NODES") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
                     {
-                        int n = int.Parse(ns.Trim().TrimStart('n'), inv); var np = map.nodes[n]; float T = CityMeshes.TileSize; var L = new List<Tr>();
+                        var xz = ns.Trim().Split(':'); int n = xz.Length > 1 ? -1 : int.Parse(xz[0].TrimStart('n'), inv); var np = n < 0 ? new Vector2(float.Parse(xz[0], inv), float.Parse(xz[1], inv)) : map.nodes[n]; /* (a place: x:z) */ float T = CityMeshes.TileSize; var L = new List<Tr>();
                         for (int tz = Mathf.FloorToInt((np.y - 75f) / T); tz <= Mathf.FloorToInt((np.y + 75f) / T); tz++) for (int tx = Mathf.FloorToInt((np.x - 75f) / T); tx <= Mathf.FloorToInt((np.x + 75f) / T); tx++) L.AddRange(Tile(tx, tz));
-                        string stem = Path.Combine(dir, "n" + n + (on ? "_on" : "_off")); Top(L, np, 0.06f, 1600, 900, stem + "_top.ppm"); int k = 0;
+                        string stem = Path.Combine(dir, (n < 0 ? "p" + xz[0] + "_" + xz[1] : "n" + n) + (on ? "_on" : "_off")); float topM = float.TryParse(Environment.GetEnvironmentVariable("P7P_TOPM"), System.Globalization.NumberStyles.Float, inv, out var tw) ? tw : 96f; Top(L, np, topM / 1600f, 1600, 900, stem + "_top.ppm"); int k = 0; if (n < 0 || Environment.GetEnvironmentVariable("P7P_EYES") == "0") continue;
                         foreach (int ei in map.nodeEdges[n])
                         {
                             var e = map.edges[ei]; if (e.a == e.b || e.length < 8f) continue; bool atA = e.a == n; float d = Mathf.Min(back, e.length - 1f), s = atA ? d : e.length - d; var tIn = atA ? -e.TangentAt(s) : e.TangentAt(s); var right = new Vector2(tIn.y, -tIn.x);
