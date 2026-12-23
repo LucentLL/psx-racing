@@ -141,15 +141,25 @@ namespace PSXRacing.EditorTools
         internal static void Check(bool ok, string what, object got = null)
         {
             if (!ok) failures++;
-            log.AppendLine("  " + (ok ? "ok   " : "FAIL ") + what + (got != null ? "  [" + got + "]" : ""));
+            Line("  " + (ok ? "ok   " : "FAIL ") + what + (got != null ? "  [" + got + "]" : ""));
         }
 
-        internal static void Section(string s) => log.AppendLine("--- " + s);
+        internal static void Section(string s) => Line("--- " + s);
+
+        /// <summary>Every line goes to the file at once: a run that is cut off still shows how far it came.</summary>
+        static void Line(string s)
+        {
+            log.AppendLine(s);
+            Save(log + "(NOT FINISHED)\n");
+        }
+
+        static void Save(string s) =>
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_menugo_play_check.txt"), s);
 
         internal static void Finish()
         {
             log.AppendLine(failures == 0 ? "MENUS: FROM THE NOTICE TO THE DRIVE, ALL PLAYED." : failures + " FAILURE(S).");
-            File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_menugo_play_check.txt"), log.ToString());
+            Save(log.ToString());
             Debug.Log(log.ToString());
         }
     }
