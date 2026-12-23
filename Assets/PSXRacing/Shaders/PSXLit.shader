@@ -1228,6 +1228,7 @@ Shader "PSX/Lit"
             // windowed.
             float _PSXWetness;
             float _PSXNight;
+            float _PSXRoadEven;      // 1: concrete and asphalt take the city night's UNLIT light closer together (NightDark.RoadEven)
             float4 _PSXCityBounce;   // the lit city's bounce on a facade (StreetLights.Field.cs), 0 off it
             // 1 once an hour has been applied (TimeOfDay.Apply): the shoulder
             // and the per-pixel sun. 0 = the old vertex clamp, bit for bit.
@@ -1819,6 +1820,14 @@ Shader "PSX/Lit"
             #define CROWN_GAIN_CITY    0.85   // a named landmark's floodlit crown in the lit city (NightCrowns)
             #define CITY_ROAD_KEEP     0.06   // share of the asphalt texel's tint the city's lamps keep
             #define CITY_ROAD_LIFT     1.35   // the lamps on a lit city pavement x this (night v3: refs' road Ycode 90-141)
+            // (pause-1223) THE UNLIT ROAD OF THE CITY NIGHT (NightDark.RoadEven, LAB row "roadeven"). Bridge decks are concrete
+            // (mean 0.24-0.47), the ground's roads asphalt (0.04-0.05 at night): under the same unlit light a deck read 8/4/3
+            // of 255 and the road after it the picture's floor, a black hole with a straight edge where the bridge ends. The
+            // lamps and the beams level the two already (BEAM_ALBEDO_FLOOR, NIGHT 4's cap); this does it for the unlit light:
+            // x (REF / the surface's mean) ^ POW. 5-9 : 1 becomes about 1.7-2.4 : 1, the step the same two have by day.
+            #define ROAD_EVEN_REF      0.14
+            #define ROAD_EVEN_POW      0.65
+            #define ROAD_EVEN_GREY     0.5    // share of the pavement's own tint taken away, as the lamps take it (roadN)
             #define N4_ROAD_FLOOR      0.10   // NIGHT 4's cap on a road stops here: what the lit asphalt itself reads
             #define CW_SPANDREL        0.22   // a curtain floor's dark slab, as a share of the storey
             #define CW_MULLION         0.12   // a curtain bay's mullion, as a share of the bay
@@ -4384,6 +4393,30 @@ Shader "PSX/Lit"
                     beamGain = lerp(beamGain, cvG, cv); lampGain = lerp(lampGain, cvG, cv);
                 }
                 #endif
+                // (pause-1223) the unlit light on concrete and on asphalt (ROAD_EVEN_* above). The surface's MEAN sets it, never the
+                // texel: grain, cracks and joints keep their own contrast. Not the paint, the gutter pan, snow or slush, a face, or
+                // anything by day, at dusk or outside the lit city: there the branch is not taken.
+            #if !defined(PSX_FACADE) && !defined(PSX_ATLAS)
+                [branch] if (_PSXRoadEven > 0.0 && cityNight > 0.5 && _PSXNight > 0.75 && _Wet > 0.99)
+                {
+                    float3 reM = _PSXN4Mean.rgb;
+                    float reK = _PSXRoadEven * saturate((_PSXNight - 0.75) * 4.0) * saturate(N.y * 3.0 - 1.5);   // (NightDark.NightGate: at dusk, 0.75, the sky still lights the road)
+                    [branch] if (_PSXN4Mean.w < 0.5) reM = tex2Dlod(_MainTex, float4(uv, 0.0, 14.0)).rgb;
+                    reM = PSXTexDecode(reM, _MainTexRaw);
+                  #ifdef PSX_HD
+                    [branch] if (_RoadBaseOn > 0.5)
+                    {
+                        reM = _PSXN4MeanRB.rgb;
+                        [branch] if (_PSXN4MeanRB.w < 0.5) reM = PSX_RB_LOD(_RoadBaseTex, hdUV, 14.0).rgb;
+                        if (asphOn > 0.5) reM *= asph.meanK / max(_Color.rgb, 1e-3);
+                        reK *= (1.0 - rbPaint) * (1.0 - rbGutter);
+                    }
+                  #endif
+                    [branch] if (_PSXRoadSnow + _PSXRoadSlush > 0.01) reK *= 1.0 - PSXRoadCoverAt(N, i.wpos);
+                    float reL = max(dot(reM * _Color.rgb, float3(0.2126, 0.7152, 0.0722)), 0.01);
+                    sunAmb *= lerp(float3(1.0, 1.0, 1.0), pow(ROAD_EVEN_REF / reL, ROAD_EVEN_POW) * lerp(float3(1.0, 1.0, 1.0), roadN, ROAD_EVEN_GREY), reK);
+                }
+            #endif
                 float3 light = (sunAmb + (headD * beamGain + lampD * lampGain) * roadN) * expo;
                 // (night-r1 12-07, retroreflect; PSXHeadlights.cginc PSXHeadRetro) the paint and the signs' sheeting
                 // send the own car's low beam back to the eye: the road base's paint mask (the HD road, PC), and a
