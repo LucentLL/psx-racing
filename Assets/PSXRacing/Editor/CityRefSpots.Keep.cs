@@ -113,6 +113,11 @@ namespace PSXRacing.EditorTools
             foreach (var kv in CityMeshes.Marks) foreach (var m in kv.Value) if (m.style == CityMeshes.MkGlyph) { var e = map.edges[kv.Key]; long ak = ((long)kv.Key << 1) | (0.5f * (m.s0 + m.s1) > e.length * 0.5f ? 1L : 0L); by.TryGetValue(ak, out int n); by[ak] = n + 1; }
             foreach (var kv in by) { var e = map.edges[(int)(kv.Key >> 1)]; bool f = (kv.Key & 1) == 1; apps++; sb.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3}\t{4}\t{5}\n", e.index, f ? "b" : "a", f ? e.b : e.a, kv.Value, e.cls, e.name)); }
             File.WriteAllText(file, sb.ToString());
+            // (LANES-7) every painted group by what it is and the road it is on: a loss can be told from a mark that only moved
+            var ky = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            foreach (var kv in CityMeshes.Marks) foreach (var m in kv.Value) if (m.style == CityMeshes.MkGlyph) { string kk = kv.Key + "\t" + (m.what ?? "-"); ky.TryGetValue(kk, out int kn); ky[kk] = kn + 1; }
+            var kb = new StringBuilder("edge\twhat\tgroups\n"); foreach (var kv in ky) kb.Append(kv.Key).Append('\t').Append(kv.Value).Append('\n');
+            File.WriteAllText(file + ".kinds.tsv", kb.ToString());
             if (CityMeshes.groupWhy != null)   // PSX_FC_WHY=1: every group refused, and by which test (fc_arrows_TAG.tsv.why.tsv)
             {
                 var wy = new StringBuilder("edge\tdir\ts\twhy\ta\tb\tplanned\tclass\tname\n");

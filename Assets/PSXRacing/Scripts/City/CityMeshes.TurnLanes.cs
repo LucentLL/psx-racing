@@ -159,6 +159,9 @@ namespace PSXRacing.City
                 if (fit > bestFit) { bestFit = fit; bestBack = back; }
                 if (fit == want.Count) break;
             }
+            // (the readout: a set that fits nowhere says why at its first place and 12 m behind it; Group lays nothing there, it does not fit)
+            if (bestFit <= 0 && groupWhy != null && want.Count > 0)
+                for (float back = 0f; back <= 12f; back += 12f) if (!Fits(0, SAt(back), false, 1f)) Group(map, t, E, SAt(back), fwd, LaneLatOf(E, fwd, want[0].i), want[0].turn, 1f, "lane-use (turn:lanes)", false, want[0].glyph);
             if (bestFit <= 0 && !(own && cwBack > 0f)) return 0;
             if (bestBack > 0f) TL.movedBack++;
             int laid = 0;
