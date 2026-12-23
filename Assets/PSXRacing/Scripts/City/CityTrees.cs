@@ -1293,8 +1293,10 @@ namespace PSXRacing.City
                           float canopy, float distUp, float road, int edge, Vector2 roadDir, out Vector2 push)
         {
             push = Vector2.zero;
-            if (CityStations.CanopyOn && !lotNow && CityStations.Near(map, p, 3f)) return false;   // (SMALL BUILDINGS 19: a bare trunk stood in front of a station's price sign)
+            if (CityStations.CanopyOn && !lotNow && CityStations.Near(map, p, 6f)) return false;   // (SMALL BUILDINGS 19: a bare trunk stood in front of a station's price sign)
             var sp = SpeciesAt(map, occ, p, road, edge, distUp, Hash01(gx, gz, 100 + k), wallNow);
+            // (SMALL BUILDINGS 20, letter s) a dead tree stands in the woods: by a street, before a shop or a house, somebody has felled it long ago
+            if (sp == Species.Bare && CityMeshes.SmallBldg3StripOn && !wallNow && (road < 30f || map.AnyFootprintNear(p, 14f))) sp = Species.Hardwood;
             var cells = Cells[(int)sp];
             byte cell = cells[Mathf.Min(cells.Length - 1, (int)(Hash01(gx, gz, 200 + k) * cells.Length))];
             // (round 2) a BACKDROP ROW tree wears a billboard whose leaves come low (the kit's low-reach table): a painted
