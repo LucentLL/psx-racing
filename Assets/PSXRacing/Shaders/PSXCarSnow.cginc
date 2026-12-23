@@ -7,7 +7,7 @@
 // cell, on every panel alike and never melting; and the snow that slides was a rain runner's column, 7 cm wide and
 // 2 m long, a straight white line from the roof to the tail panel.
 //
-// NOW, from one drawn tile (Resources/CarSnow/CarSnowField.png, tools/car_snow_field.py: 40 cm, seamless):
+// NOW, from one drawn tile (Resources/CarSnow/CarSnowField.png, tools/car_snow_field.py: 64 cm, seamless):
 //   FLAKES    1.6 - 9.5 mm, clumps, broken stars and needles, mostly translucent. Each lands and melts in its own
 //             time (a threshold sweeps through its height), fewer on steep panels, on a hot bonnet, in the wind.
 //   THE FILM  what has settled (_PSXCarSnowS.x, per car, CarSnow.State): grains first, then a broken film, then a soft
@@ -31,7 +31,7 @@ float4 _PSXCarSnowG;   // PER CAR  the windscreen: x its width, + when the nose 
                        //          height and place along the mesh (m); w 1 = its wipers run
 sampler2D _PSXCarSnowTex;
 
-#define CS_TILE     0.40     // metres a tile
+#define CS_TILE     0.64     // metres a tile (at 0.40 the same few clumps showed five times over a boot lid)
 #define CS_LIFE     11.0     // seconds a flake's round takes: it lands, lies, melts
 #define CS_FAR_LO   1.1      // millimetres a pixel from which the grains start to give way to their mean...
 #define CS_FAR_HI   4.2      // ...and are gone
@@ -113,7 +113,7 @@ void PSXCarSnowAt(float3 bpos, float3 bn, float3 Nw, float3 dbx, float3 dby, flo
 
     // THE DRIFT: against the foot of a pane and in its low corners, and on the panel that a pane stands on
     float drift = 0.0;
-    if (full)
+    if (full && Nw.y > 0.05)
     {
         float3 dn = downB - bn * dot(downB, bn);
         float sl = length(dn);
@@ -193,13 +193,14 @@ void PSXCarSnowAt(float3 bpos, float3 bn, float3 Nw, float3 dbx, float3 dby, flo
         float2 sc = 1.0 / (CS_TILE * float2(2.8, 0.90));
         float blow = run.x + run.z * (_Time.y - run.y);
         // (sheared, so the tile's repeats never stand in line across a pane)
-        float2 us = float2(along * sc.x - frac(blow * 1.7), (ac + bend + along * 0.21) * sc.y);
-        float4 f2 = tex2Dgrad(_PSXCarSnowTex, us, float2(dot(qx, e), dot(qx, s)) * sc, float2(dot(qy, e), dot(qy, s)) * sc);
+        float2 us = float2(along * sc.x - frac(blow * 1.06), (ac + bend + along * 0.21) * sc.y);
+        // (one plain read at the footprint across the streaks: they are smeared along the wind anyway)
+        float4 f2 = tex2Dlod(_PSXCarSnowTex, float4(us, 0.0, max(log2(max(fp, 0.01) / 0.56), 0.0)));
         float gust = smoothstep(0.34, 0.80, f2.a * 0.65 + f1.b * 0.20 + f1.a * 0.15);
         float sd = wind * gust * saturate(al * 1.5) * (0.35 * fall + 0.65 * saturate(L * 2.0));
         float T = lerp(1.02, 0.22, sd);
         st = lerp(smoothstep(T, T + 0.30, f2.r) * 0.68, saturate(f2.r * sd * 1.2), farK);
-        powder = sd * (1.0 - smoothstep(0.10, 0.80, f2.b)) * (0.13 + 0.34 * L);
+        powder = sd * (1.0 - smoothstep(0.10, 0.80, f2.b)) * (0.08 + 0.36 * L);
         // over the top, less on the flanks and on glass (there it reads as streaks)
         float over = lerp(0.35, 1.0, smoothstep(0.1, 0.6, Nw.y)) * lerp(1.0, 0.45, glass);
         st *= over; powder *= over;

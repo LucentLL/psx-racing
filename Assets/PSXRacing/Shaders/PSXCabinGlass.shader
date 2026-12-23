@@ -160,7 +160,7 @@ Shader "PSX/CabinGlass"
             // on the car's outside (PSXCarSnow.cginc), in the pane's own metres. The pane had no snow at all before.
             float4 _CabinSnow;    // x landing now 0..1, y settled on this car 0..1, z how much of the snow holds on the screen, w 1 = on
             sampler2D _PSXCarSnowTex;
-            #define CSG_TILE 0.40
+            #define CSG_TILE 0.64
             float CSGFlakes(float v, float ph, float dens)
             {
                 float f = frac(ph);
@@ -882,7 +882,7 @@ Shader "PSX/CabinGlass"
                         float bend = 0.012 * sin(along * 11.0 + s1.a * 6.0) + 0.003 * sin(along * 43.0 + ac * 23.0);
                         float2 sc = 1.0 / (CSG_TILE * float2(2.6, 1.0));
                         float2 wx = float2(dot(qdx, _Wind.xy), dot(qdx, float2(_Wind.y, -_Wind.x))), wy = float2(dot(qdy, _Wind.xy), dot(qdy, float2(_Wind.y, -_Wind.x)));
-                        float4 s2 = tex2Dgrad(_PSXCarSnowTex, float2(along * sc.x - frac(_CabinBlow * 0.55), (ac + bend + along * 0.21) * sc.y), wx * sc, wy * sc);
+                        float4 s2 = tex2Dgrad(_PSXCarSnowTex, float2(along * sc.x - frac(_CabinBlow * 0.34), (ac + bend + along * 0.21) * sc.y), wx * sc, wy * sc);
                         float sd = wind * smoothstep(0.30, 0.80, s2.a * 0.6 + s1.a * 0.4) * _CabinSnow.x * (screenP ? 1.0 : 0.6);
                         float T = lerp(1.02, 0.25, sd);
                         st = smoothstep(T, T + 0.30, s2.r) * 0.50;   // (no powder here: before the eye it read as smoke)
