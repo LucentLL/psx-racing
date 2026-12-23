@@ -576,7 +576,7 @@ namespace PSXRacing.City
             }
             return false;
         }
-        sealed class SpSwing { public bool ok, back, only; public Vector2 V, W, P0, D0, P1, D1; public float row, cut, to; public int kT = -1; }
+        sealed class SpSwing { public bool ok, back, only, none; public Vector2 V, W, P0, D0, P1, D1; public float row, cut, to; public int kT = -1; }
         static readonly Dictionary<long, SpSwing> spSwing = new Dictionary<long, SpSwing>(); static readonly List<LineModel.LineAt> sp9c = new List<LineModel.LineAt>(12);
         /// <summary>A road's direction for a line drawn beside it: over 1.5 m each way, less where the ribbon begins (room). The map's own direction changes
         /// at once at each of its points, and a line three metres aside stepped there, a small tooth every few metres (n8656, n8734).</summary>
@@ -619,7 +619,9 @@ namespace PSXRacing.City
                 if (inside > most) { most = inside; take = 1f - z / 3f; } if (inside == 12) break;
             }
             w.W = full * take; w.ok = true; SpSplitCurves++; if (take < 0.99f) SpSplitCurvesCut++; if (SpSwingTrace != null) SpSwingTrace.AppendLine($"   inside {most} of 12, turned by {take:0.00}");
-            if (take < 0.99f && Vector2.Dot(c, o0) < 0.985f) SpSwingBack(map, js, e, k, eA, T, tA, kt, ls, M, c, o0, w); return w;
+            if (take < 0.99f && Vector2.Dot(c, o0) < 0.985f) SpSwingBack(map, js, e, k, eA, T, tA, kt, ls, M, c, o0, w);
+            // (12-23) a third of the swung line off the pavement: a hook and then nothing for 6 m (n17237, n10571). Rather none of it: the pair ends at the node, the half's line begins at the row
+            if (SpFarSwingOn && !w.back && most < 9) { w.ok = false; w.none = true; } return w;
         }
         /// <summary>Does the half's own line, not swung, keep clear of the pavement's edge there? Where it does not (the line runs hard by its median) a swung line that does not either is no worse
         /// (n14183: 5 of 16 places, and the line kept a corner of 32 degrees).</summary>
@@ -668,6 +670,8 @@ namespace PSXRacing.City
             }
             dir = default; if (!SpHalfAt(e, k, eA, d, out p, out var o, w.row - d)) return false; float u = Mathf.Clamp01(d / w.row), v = 1f - u; p += w.V * (v * v * (1f + 2f * u)) + w.W * (w.row * u * v * v); dir = o + w.V * (-6f * u * v / w.row) + w.W * (v * (1f - 3f * u)); dir = dir.sqrMagnitude > 1e-6f ? dir.normalized : o; return true;
         }
+        /// <summary>The half's yellow line is not drawn in the patch: it has no way over to the centre line.</summary>
+        static bool SpSplitNone(CityMap map, JunctionSurfaces.Built js, CityMap.Edge e, int k, int two) => SpSplitCurveOn && SpYellowEdge(e, k) && SpSwingOf(map, js, e, k, two).none;
         /// <summary>The place of a half's yellow line in the patch of a divided road's end; false: not such a line.</summary>
         static bool SpSplitLine(CityMap map, JunctionSurfaces.Built js, CityMap.Edge e, int k, int two, float s, out Vector2 p, out Vector2 lft)
         {

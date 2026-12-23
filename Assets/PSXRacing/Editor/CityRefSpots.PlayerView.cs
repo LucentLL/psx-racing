@@ -21,7 +21,7 @@ namespace PSXRacing.EditorTools
     {
         static void RaPatchNodes(string dir, string tag)
         {
-            var map = CityMap.Get(); var b = CityMeshes.SpNodesWrite(map); if (b == null) throw new Exception("no patch plan in CityPlan");
+            var map = CityMap.Get(); CityMeshes.SurfaceTrims(map, CityWorld.TrimsFor(map)); var b = CityMeshes.SpNodesWrite(map); if (b == null) throw new Exception("no patch plan in CityPlan");
             string f = RaEnv("PSX_PN_OUT", Path.Combine(dir, "charlotte_patchnodes.bytes")); File.WriteAllBytes(f, b); Debug.Log($"[PATCHNODES] {b.Length} bytes -> {f}");
         }
 

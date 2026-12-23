@@ -1178,7 +1178,7 @@ namespace PSXRacing.City
                     if (dirS < 0f) { float t0 = st.uR; st.uR = st.uL; st.uL = t0; }
                     st.x0 = st.z0 = float.MaxValue; st.x1 = st.z1 = float.MinValue;
                     float len = Mathf.Abs(sOld - sRow);
-                    bool synth = lay.synth[la.k]; var at9 = SpCarrySteps(e, la.k, sRow, sOld);
+                    bool synth = lay.synth[la.k]; var at9 = SpCarrySteps(e, la.k, sRow, sOld); bool none10 = spl && edgeLn && a.id != sT && !nine && SpSplitNone(map, js, e, la.k, sT), swung = false;
                     for (int q = 0; q < at9.Count; q++)
                     {
                         float s = sRow + dirS * len * at9[q];
@@ -1187,15 +1187,15 @@ namespace PSXRacing.City
                         // the through road's two edge lines eased to meet at the node (meet7 is read there)
                         float lat = la.lat; if (q > 0) { LineModel.LinesAt(e, s, raLines); foreach (var l2 in raLines) if (l2.k == la.k) { lat = l2.lat; break; } }
                         var p = SpP(e, s) + lft * (lat + (meet7 != 0f ? meet7 * SpSm(at9[q]) : 0f)); if (nine) SpLineAt9(map, js, e, s, lat, la.k, out p, out lft);
-                        if (spl && edgeLn && a.id != sT && !nine && SpSplitLine(map, js, e, la.k, sT, s, out var p10, out var l10)) { p = p10; lft = l10; }   // (ROADSALL) a half's yellow line swings into the centre line
-                        bool off10 = edgeLn && q > 0 && !SpKeepIn(js, ref p, PH);   // (ROADSALL) an edge line stays on the pavement
+                        if (spl && edgeLn && a.id != sT && !nine && SpSplitLine(map, js, e, la.k, sT, s, out var p10, out var l10)) { p = p10; lft = l10; swung = SpFarSwingOn; }   // (ROADSALL) a half's yellow line swings into the centre line
+                        bool off10 = none10 || (edgeLn && q > 0 && !SpKeepIn(js, ref p, PH));   // (ROADSALL) an edge line stays on the pavement
                         if (spl && !edgeLn && a.id != sT && q > 0 && e.oneway) off10 = SpPinch(map, js, e, sT, s, p, lft, nine);   // (ROADSALL)
                         // never into another arm's carriageway (a line runs on only over its own road)
-                        if (q > 0 && !host && !fork && !far9 && SpInOtherArm(map, js, a.id, p)) break;
+                        if (q > 0 && !host && !fork && !far9 && !swung && SpInOtherArm(map, js, a.id, p)) break;
                         // (PATCH-4) a shared pair's lines end where they meet the partner's ribbon (the V of a fork), never cross it (n10378)
-                        if (q > 0 && !host && !fork && !far9 && partners.Count > 0 && SpInRibbon(map, partners, p)) break;
+                        if (q > 0 && !host && !fork && !far9 && !swung && partners.Count > 0 && SpInRibbon(map, partners, p)) break;
                         // (PATCH-5) never into another road's lane where that road is drawn (past its own trim): n2365
-                        if (q > 0 && !host && !fork && !far9 && SpLaneOn && SpInLane(map, trims, js, a.id, -1, p)) break;
+                        if (q > 0 && !host && !fork && !far9 && !swung && SpLaneOn && SpInLane(map, trims, js, a.id, -1, p)) break;
                         if (SpCarryTell != null && edgeLn && q > 0) SpCarryTell.Append($"    e{a.id} k{la.k} q{q} s {s:0.0} p {p.x - js.origin.x:0.0},{p.y - js.origin.y:0.0} away {SpLineAway(e, la.k, s - dirS * len * 0.5f * (at9[q] - at9[q - 1]))} off {off10} far {far9} host {host} in {SpInOtherArm(map, js, a.id, p, a.id == hostA ? hostB : hostA, SpAwayOn ? (la.lat > 0f ? 1 : -1) : 0)}\n");
                         var cq = new Vector2(p.x - origin.x, p.y - origin.z);
                         var nl = dirS > 0f ? lft : -lft;
