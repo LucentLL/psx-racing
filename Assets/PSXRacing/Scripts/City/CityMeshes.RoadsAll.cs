@@ -74,9 +74,9 @@ namespace PSXRacing.City
             string fit = JunctionOutline.FitRows(r); bool ok = fit == null;
             if (ok)
             {
-                var holes = new List<List<Vector2>>(r.holes); int nh = holes.Count;
+                var holes = new List<List<Vector2>>(r.holes); int nh = holes.Count; var hk8 = r.holeKind;
                 JunctionOutline.Lean = true; JunctionOutline.LeanFloorM = 2.5f;
-                try { ok = JunctionOutline.Refill(r, o, holes) && r.holes.Count == nh; } finally { JunctionOutline.Lean = false; JunctionOutline.LeanFloorM = 1f; }
+                try { ok = JunctionOutline.Refill(r, o, holes) && r.holes.Count == nh; if (ok) for (int h = 0; h < nh && h < hk8.Count; h++) r.holeKind[h] = hk8[h]; } finally { JunctionOutline.Lean = false; JunctionOutline.LeanFloorM = 1f; }
                 if (!ok) fit = "the outline crosses itself or does not fill with its rows on the road's edges";
             }
             if (!ok)

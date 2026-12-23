@@ -20,7 +20,7 @@ namespace PSXRacing.EditorTools
     public static class CityPatchPics
     {
         sealed class Tex { public int w, h; public List<Color32[]> mip = new List<Color32[]>(); }
-        struct Tr { public Vector3 a, b, c; public Vector2 ua, ub, uc; public Tex tex; public Color32 flat; public float tpm; }
+        struct Tr { public Vector3 a, b, c; public Vector2 ua, ub, uc; public Tex tex; public Color32 flat; public float tpm; public string nm; }
         static readonly Dictionary<object, Tex> texOf = new Dictionary<object, Tex>();
         static Tex TexOf(Material m)
         {
@@ -49,12 +49,12 @@ namespace PSXRacing.EditorTools
             catch (Exception ex) { Debug.LogWarning("[P7P] texture " + t.name + ": " + ex.Message); x = null; }
             texOf[t] = x; return x;
         }
-        static void Take(List<Tr> into, Mesh m, int sub, Vector3 o, Tex tex, Color32 flat)
+        static void Take(List<Tr> into, Mesh m, int sub, Vector3 o, Tex tex, Color32 flat, string nm = "")
         {
             var v = m.vertices; var uv = m.uv; bool hu = uv != null && uv.Length == v.Length; var t = m.GetTriangles(sub);
             for (int i = 0; i + 2 < t.Length; i += 3)
             {
-                var r = new Tr { a = v[t[i]] + o, b = v[t[i + 1]] + o, c = v[t[i + 2]] + o, tex = hu ? tex : null, flat = flat };
+                var r = new Tr { a = v[t[i]] + o, b = v[t[i + 1]] + o, c = v[t[i + 2]] + o, tex = hu ? tex : null, flat = flat, nm = nm };
                 if (r.tex != null)
                 {
                     r.ua = uv[t[i]]; r.ub = uv[t[i + 1]]; r.uc = uv[t[i + 2]]; float aw = Vector3.Cross(r.b - r.a, r.c - r.a).magnitude, at = Mathf.Abs((r.ub.x - r.ua.x) * (r.uc.y - r.ua.y) - (r.uc.x - r.ua.x) * (r.ub.y - r.ua.y)) * tex.w * tex.h;
@@ -143,12 +143,25 @@ namespace PSXRacing.EditorTools
                         long key = ((long)tx << 32) ^ (uint)tz; if (cache.TryGetValue(key, out var l)) return l; l = new List<Tr>(); var tm = CityMeshes.Build(map, trims, none, tx, tz);
                         if (tm != null)
                         {
-                            if (tm.ground != null) for (int s = 0; s < tm.ground.subMeshCount && s < tm.groundSlots.Length; s++) Take(l, tm.ground, s, tm.origin, TexOf(Mat((int)tm.groundSlots[s])), tm.groundSlots[s] == CityMeshes.Slot.Ground ? new Color32(92, 112, 60, 255) : new Color32(150, 145, 130, 255));
-                            if (tm.roads != null) for (int s = 0; s < tm.roads.subMeshCount && s < tm.roadSlots.Length; s++) Take(l, tm.roads, s, tm.origin, TexOf(Mat((int)tm.roadSlots[s])), new Color32(60, 60, 60, 255));
-                            void Flat(Mesh m, Color32 c) { if (m != null) for (int s = 0; s < m.subMeshCount; s++) Take(l, m, s, tm.origin, null, c); }
-                            Flat(tm.kerbs, new Color32(186, 182, 172, 255)); Flat(tm.barriers, new Color32(160, 160, 155, 255)); Flat(tm.structure, new Color32(172, 168, 158, 255)); Flat(tm.banks, new Color32(120, 104, 80, 255));
+                            if (tm.ground != null) for (int s = 0; s < tm.ground.subMeshCount && s < tm.groundSlots.Length; s++) Take(l, tm.ground, s, tm.origin, TexOf(Mat((int)tm.groundSlots[s])), tm.groundSlots[s] == CityMeshes.Slot.Ground ? new Color32(92, 112, 60, 255) : new Color32(150, 145, 130, 255), "ground " + tm.groundSlots[s]);
+                            if (tm.roads != null) for (int s = 0; s < tm.roads.subMeshCount && s < tm.roadSlots.Length; s++) Take(l, tm.roads, s, tm.origin, TexOf(Mat((int)tm.roadSlots[s])), new Color32(60, 60, 60, 255), "road " + tm.roadSlots[s]);
+                            void Flat(Mesh m, Color32 c, string nm = "other") { if (m != null) for (int s = 0; s < m.subMeshCount; s++) Take(l, m, s, tm.origin, null, c, nm); }
+                            Flat(tm.kerbs, new Color32(186, 182, 172, 255), "kerb"); Flat(tm.barriers, new Color32(160, 160, 155, 255)); Flat(tm.structure, new Color32(172, 168, 158, 255)); Flat(tm.banks, new Color32(120, 104, 80, 255));
                         }
                         cache[key] = l; return l;
+                    }
+                    // P7P_AT=x,z;x,z : what lies there, from the top down (surface, height, the triangle's corners from the point), and a close picture
+                    foreach (var at in (Environment.GetEnvironmentVariable("P7P_AT") ?? "").Split(new[] { ';', '|' }, StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        var q = at.Split(','); var p = new Vector2(float.Parse(q[0], inv), float.Parse(q[1], inv)); float T = CityMeshes.TileSize; var L = new List<Tr>();
+                        for (int tz = Mathf.FloorToInt((p.y - 12f) / T); tz <= Mathf.FloorToInt((p.y + 12f) / T); tz++) for (int tx = Mathf.FloorToInt((p.x - 12f) / T); tx <= Mathf.FloorToInt((p.x + 12f) / T); tx++) L.AddRange(Tile(tx, tz));
+                        Top(L, p, 0.012f, 1600, 900, Path.Combine(dir, string.Format(inv, "at_{0:0}_{1:0}.ppm", p.x, p.y))); var hit = new List<(float y, string s)>();
+                        foreach (var t in L)
+                        {
+                            float den = (t.b.x - t.a.x) * (t.c.z - t.a.z) - (t.c.x - t.a.x) * (t.b.z - t.a.z); if (Mathf.Abs(den) < 1e-9f) continue; float wb = ((p.x - t.a.x) * (t.c.z - t.a.z) - (t.c.x - t.a.x) * (p.y - t.a.z)) / den, wc = ((t.b.x - t.a.x) * (p.y - t.a.z) - (p.x - t.a.x) * (t.b.z - t.a.z)) / den, wa = 1f - wb - wc;
+                            if (wa < 0f || wb < 0f || wc < 0f) continue; float y = wa * t.a.y + wb * t.b.y + wc * t.c.y; hit.Add((y, string.Format(inv, "{0} {1} y {2:0.000} [({3:0.00},{4:0.00}) ({5:0.00},{6:0.00}) ({7:0.00},{8:0.00})]", t.nm, den < 0f ? "up" : "down", y, t.a.x - p.x, t.a.z - p.y, t.b.x - p.x, t.b.z - p.y, t.c.x - p.x, t.c.z - p.y)));
+                        }
+                        hit.Sort((x, y) => y.y.CompareTo(x.y)); log.AppendLine(string.Format(inv, "AT {0:0.0},{1:0.0}", p.x, p.y)); foreach (var h in hit) log.AppendLine("  " + h.s);
                     }
                     foreach (var ns in (Environment.GetEnvironmentVariable("P7P_NODES") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
                     {

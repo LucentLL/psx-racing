@@ -100,8 +100,8 @@ namespace PSXRacing.City
                     continue;
                 }
                 float b = 0f, a = 0f;
-                if (before != null) b = trims.atB[before.index] + Mathf.Max(0.6f, MsNoseBack(map, trims, before, node));
-                if (after != null) a = trims.atA[after.index] + Mathf.Max(0.6f, MsNoseBack(map, trims, after, node));
+                if (before != null) b = SpMedianTrim(trims, before, false) + Mathf.Max(0.6f, MsNoseBack(map, trims, before, node));
+                if (after != null) a = SpMedianTrim(trims, after, true) + Mathf.Max(0.6f, MsNoseBack(map, trims, after, node));
                 l.Add(new Vector2(S - b, S + a));
             }
             c.open = l; c.openFor = trims; return l;

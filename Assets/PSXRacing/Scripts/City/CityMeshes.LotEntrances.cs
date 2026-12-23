@@ -732,7 +732,7 @@ namespace PSXRacing.City
                 // (+ 0.8 m: the strip quad that leads from the throat's grade back to the street's own backing is asphalt too -
                 //  a short flare; left in the ground's paving it lay as a tan spike on the lot's asphalt beside the throat)
                 if (Mathf.Abs(dx * a.z + dz * a.w) > b.z + 0.8f) continue;
-                bk = buckets[(int)SlotOf(JunctionProfile, b.w > 0.5f ? Surface.AsphaltNew : Surface.AsphaltOld)];
+                bk = buckets[(int)SlotOf(JunctionProfile, b.w > 0.5f && !SurveyLotsOn ? Surface.AsphaltNew : Surface.AsphaltOld)];
                 return true;
             }
             return false;

@@ -109,7 +109,7 @@ namespace PSXRacing.City
                 {
                     if (f.a == f.b || map.nodeEdges[m].Count < 3) continue; var F = f.TangentAt(f.a == m ? 0f : f.length); if (f.b == m) F = -F; var d = map.nodes[m] - P; if (Vector2.Dot(F, T) < 0.8f || Mathf.Abs(Vector2.Dot(d, T)) > 14f || d.magnitude > 34f) continue;
                     // (measured from this carriageway's own mouth: the twin's node lies a little farther along or back)
-                    float to = CitySignals.DotCrosswalkReach(f, m); if (to > 0f) best = Mathf.Max(best, to + Vector2.Dot(d, T) + (f.a == m ? trims.atA[f.index] : trims.atB[f.index]) - (e.a == n ? trims.atA[e.index] : trims.atB[e.index]));
+                    float to = CitySignals.DotCrosswalkReach(f, m); if (to > 0f) best = Mathf.Max(best, to + Vector2.Dot(d, T) + SpMedianTrim(trims, f, f.a == m) - SpMedianTrim(trims, e, e.a == n));
                 }
             }
             return Mathf.Min(best, DotNoseMaxM);
