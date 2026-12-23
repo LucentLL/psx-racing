@@ -321,7 +321,7 @@ namespace PSXRacing.LifeSim
             var p = Spares.ForFault(S, car, f);
             if (p == null) return;
             var plan = Spares.Plan(S, car, p, false, Spares.Use.Replace, f.id);
-            float w = Mathf.Min(ColW, 640f);
+            float w = Mathf.Min(ColW, 720f);
             var captured = p;
             MenuKit.Button(body, "ON THE SHELF: " + p.label + " - FIT IT YOURSELF",
                 new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, w), y), new Vector2(w, 40f),

@@ -188,6 +188,13 @@ namespace PSXRacing.LifeSim
                 string n = CarSetupTable.GearIndex(p) >= 0 ? "EVERY GEAR" : TuneRowName(p);
                 if (!names.Contains(n)) names.Add(n);
             }
+            // Both ends of one setting are one name: SPRINGS, not FRONT SPRINGS and REAR SPRINGS.
+            for (int i = 0; i < names.Count; i++)
+                if (names[i].StartsWith("FRONT ") && names.Contains("REAR " + names[i].Substring(6)))
+                {
+                    names[i] = names[i].Substring(6);
+                    names.Remove("REAR " + names[i]);
+                }
             return string.Join("  ·  ", names.ToArray());
         }
 

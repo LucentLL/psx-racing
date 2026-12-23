@@ -496,7 +496,7 @@ namespace PSXRacing.LifeSim
                 LotBar("TOP SPEED", Mathf.RoundToInt(SpeedUnits.FromKmh(spec.topSpeedMps * 3.6f)) + SpeedUnits.Suffix,
                     LotBar01(spec.topSpeedMps > 1f ? spec.topSpeedMps : 0f, lotTopLo, lotTopHi), rx, ry, rw, u);
                 ry -= u;
-                LotBar("ACCELERATION", Mathf.RoundToInt(pwt) + " hp/tonne", LotBar01(pwt, lotPwLo, lotPwHi), rx, ry, rw, u);
+                LotBar("ACCELERATION", Upgrades.PowerToWeightIn(CarSpec.ToHp(spec.hp), Mathf.RoundToInt(spec.kg)) + (SpeedUnits.Mph ? " hp/ton" : " hp/tonne"), LotBar01(pwt, lotPwLo, lotPwHi), rx, ry, rw, u);
                 ry -= u;
                 LotBar("HANDLING", "grip " + grip.ToString("0.#"), LotBar01(grip, lotGripLo, lotGripHi), rx, ry, rw, u);
                 ry -= u + 4f;

@@ -112,7 +112,7 @@ namespace PSXRacing.LifeSim
             if (car.coolant < CoolingModel.CoolantLowPct) { bits.Add("THE OVERFLOW TANK READS LOW"); ink = MenuKit.Accent; }
             else if (CoolingModel.Health(car) <= 70f) bits.Add("THE COOLING IS TIRED");
             var fuel = FuelProfile.For(car);
-            bits.Add("ABOUT " + Mathf.RoundToInt(fuel.RangeKm(FuelModel.RacePaceLoad) * car.fuel / 100f) + " KM OF FUEL, DRIVEN HARD");
+            bits.Add("FUEL FOR ABOUT " + SpeedUnits.Distance(fuel.RangeKm(FuelModel.RacePaceLoad) * car.fuel * 10f, "0").ToUpperInvariant() + ", DRIVEN HARD");
             int spares = SparesThatFit(car);
             if (spares > 0) bits.Add(spares + (spares == 1 ? " PART" : " PARTS") + " ON YOUR SHELF FIT IT");
             float bw = 0f;

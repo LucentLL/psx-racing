@@ -152,8 +152,9 @@ namespace PSXRacing.LifeSim
         void RoadWords(TrackCatalog.TrackDef t, float x, float y, float w, float foot)
         {
             if (string.IsNullOrEmpty(t.blurb)) return;
-            int lines = Mathf.CeilToInt(EvTextW(t.blurb, 20, false) * 1.06f / w);
-            if (y - lines * 24f > foot - 4f) CdPara(null, t.blurb, x, y, w, MenuKit.Dim);
+            string words = SpeedUnits.Prose(t.blurb);
+            int lines = Mathf.CeilToInt(EvTextW(words, 20, false) * 1.06f / w);
+            if (y - lines * 24f > foot - 4f) CdPara(null, words, x, y, w, MenuKit.Dim);
         }
 
         /// <summary>The club's race due in this block, at home.</summary>

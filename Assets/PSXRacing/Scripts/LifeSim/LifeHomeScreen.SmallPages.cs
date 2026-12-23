@@ -68,6 +68,72 @@ namespace PSXRacing.LifeSim
             }
         }
 
+        /// <summary>AN ADVERT: the car, what it asks, its figures, and one button: go and see it.</summary>
+        void BuildAdvertCards(CarListing listing, CarSpec spec)
+        {
+            const float G = 8f;
+            StripName("FOR SALE IN THE HERALD");
+            float y = CdTop, room = CdTop - CdFloor, lw = Mathf.Round(ColW * 0.52f), rx = ColL + lw + 16f, rw = ColR - rx;
+
+            // ---- the car ----
+            EvLine(listing.displayName, 26, ColL, y, lw, 32f, MenuKit.Accent);
+            if (spec != null)
+            {
+                Viewer.Show(spec);
+                Viewer.Dress(VisitCar());   // a car already looked over: as the visit holds it
+                if (Viewer.Shown != null) Viewer.AttachStudio(CdPanel("ViewCar", ColL, y - 34f, lw, room - 34f));
+            }
+
+            // ---- what it asks ----
+            float ph = CdTight ? 58f : 66f, ry = y;
+            CdFrame("Ask", rx, ry, rw, ph, MenuKit.Accent, CdAmberBg);
+            float pw = Mathf.Ceil(EvTextW(MenuKit.Money(listing.price), 34, true) * EvSq) + 6f;
+            EvLine(MenuKit.Money(listing.price), 34, rx + rw - 16f - pw, ry, pw, ph, Color.white, TextAnchor.MiddleRight, true, null, 0.9f);
+            EvLine("ASKING", 22, rx + 16f, ry, 120f, ph, MenuKit.Accent);
+            int left = Mathf.Max(0, listing.expiresDay - S.day);
+            CdPill(null, left == 0 ? "LAST DAY" : left + (left == 1 ? " DAY LEFT" : " DAYS LEFT"), rx + rw - pw - 30f, ry - (ph - 28f) * 0.5f, left <= 1 ? StBadBg : StWaitBg);
+            ry -= ph + G;
+
+            // ---- the foot: one button, and what stands in its way later ----
+            bool full = S.cars.Count >= Room.GarageSlots(S), paper = S.newspaper.Contains(listing);
+            float bh = CdTight ? 62f : 72f, foot = CdFloor + bh;
+            if (paper)
+                CdAction("Btn_SEE_IT", "GO AND SEE IT", "IT TAKES AN AFTERNOON", rx, foot, rw, bh, MenuKit.Accent, () => DriveToSeller(listing), "road", 28);
+            float ny = foot + 26f;
+            EvLine("You buy it at the seller's, in person.", 20, rx, ny, rw, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.9f);
+            if (full) { ny += 24f; EvLine("YOUR GARAGE IS FULL (" + Room.GarageSlots(S) + "): SELL ONE FIRST", 20, rx, ny, rw, 24f, MenuKit.Bad, TextAnchor.MiddleLeft, true, null, 0.86f); }
+            if (listing.problem.Length > 0)
+            {
+                float hh = 58f;
+                ny += hh + 4f;
+                CdPanel("Problem", rx, ny, rw, hh, new Color(0.30f, 0.10f, 0.09f, 1f));
+                EvLine("THE SELLER SAYS: " + listing.problem.ToUpperInvariant(), 20, rx + 14f, ny - 4f, rw - 28f, 26f, Color.white);
+                EvLine("PRICED 45% UNDER BOOK, YOU MEND IT", 20, rx + 14f, ny - 29f, rw - 28f, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
+            }
+
+            // ---- the figures ----
+            var facts = new List<(string k, string v)> { ("MILES", listing.odoMiles.ToString("N0")), ("CONDITION", listing.cond + " OF 100") };
+            if (spec != null)
+            {
+                string boost = spec.IsTurbo ? "TURBO" : spec.IsSupercharged ? "SUPERCHARGED" : "NATURALLY ASPIRATED";
+                facts.Add(("POWER", CarSpec.ToHp(spec.hp) + " HP" + (spec.IsBuiltToTune ? "" : ", BUILDS TO " + CarSpec.ToHp(spec.builtHp))));
+                facts.Add(("WEIGHT", Upgrades.WeightText(spec.kg).ToUpperInvariant()));
+                facts.Add(("TOP SPEED", Mathf.RoundToInt(SpeedUnits.FromKmh(spec.topSpeedMps * 3.6f)) + " " + SpeedUnits.Label));
+                facts.Add(("DRIVE", spec.drv + "  ·  " + DriveSide.Label(spec.id).ToUpperInvariant() + "  ·  " + spec.gears + " GEARS"));
+                facts.Add(("ENGINE", ((spec.dispCc > 0 ? spec.dispCc + "CC  " : "") + (spec.eType ?? "") + "  " + boost).ToUpperInvariant()));
+                facts.Add(("YEAR", spec.modelYear.ToString()));
+            }
+            float fh = ry - ny - G, lh = Mathf.Min((fh - 10f) / facts.Count, 38f);
+            CdPanel("Facts", rx, ry, rw, lh * facts.Count + 10f);
+            ry -= 5f;
+            for (int i = 0; i < facts.Count; i++, ry -= lh)
+            {
+                if (i > 0) CdRule(rx + 14f, ry, rw - 28f);
+                EvLine(facts[i].k, 20, rx + 16f, ry, rw * 0.3f, lh, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
+                EvLine(facts[i].v, 20, rx + rw * 0.3f + 16f, ry, rw * 0.7f - 32f, lh, Color.white, TextAnchor.MiddleRight, true, null, 0.86f);
+            }
+        }
+
         void BuildClaimCards(OwnedCar car, CarFault f, FaultCatalog.Venue v)
         {
             const float G = 12f;

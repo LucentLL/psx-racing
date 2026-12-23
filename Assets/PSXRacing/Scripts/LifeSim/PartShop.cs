@@ -377,6 +377,10 @@ namespace PSXRacing.LifeSim
         /// <summary>One of our own drawn icons (tools/part_icons.ps1), white on clear: the page colours it.</summary>
         public static Texture2D Icon(string key) => Load("PartIcons/" + key);
 
+        /// <summary>The big drawing on a group's tile. Its detail runs together when it is small, so the title's pill
+        /// and the rows keep the simple icon of the same name.</summary>
+        public static Texture2D TileIcon(string key) => Load("PartIcons/tile_" + key);
+
         public static void ForgetPictures() => pics.Clear();
     }
 }
