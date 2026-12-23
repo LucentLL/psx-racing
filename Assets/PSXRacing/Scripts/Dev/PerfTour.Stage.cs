@@ -272,7 +272,7 @@ namespace PSXRacing
             /// the player's loop, which draws nothing in a run with no window: such pictures had no HUD.</summary>
             void Hud(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera c)
             {
-                if (Application.isBatchMode && cam != null && c != cam && c.transform.parent == cam.transform && c.targetTexture == rt)
+                if (Application.isBatchMode && cam != null && c != cam && c.targetTexture == rt && SpeedBlur.DrawsHudOnly(c))
                     UnityEngine.Rendering.ScriptableRenderContext.EmitGeometryForCamera(c);
             }
             void LateUpdate()
