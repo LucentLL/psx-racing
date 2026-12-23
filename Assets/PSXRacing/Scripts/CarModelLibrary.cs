@@ -996,7 +996,7 @@ namespace PSXRacing
             { "mitsubishi_lancer_evolution_v_gsr__98", "rally_sedan_99" },
             { "mercedes_benz_190_e_2_5___16_evolution_ii__91", "rally_sedan_99" },   // four doors and a wing; were a 911
             { "amg_mercedes_190_e_2_5___16_evolution_ii_touring_car__92", "rally_sedan_99" },
-            { "nissan_fairlady_z_280z_l_2seater__s130___78", "longnose_71" },   // the next Z after his own; was the R32
+            { "nissan_fairlady_z_280z_l_2seater__s130___78", "longnose_71" },   // the next Z after his own; was the '69 fastback
             { "nissan_skyline_hard_top_2000gt_r__kpgc10___70", "gt_hardtop_73" },   // one generation before his '73; was the R32
             { "lotus_elan_s1__62", "roadster_na_popup" },   // open cars; were a 911 or a closed coupe
             { "alfa_romeo_spider_1600_duetto__66", "roadster_na_popup" },

@@ -48,7 +48,9 @@ const MODELS = [
   { key: 'daytona_69',   obj: `${pack}/American/muscle/muscle.obj`,
     skins: /^(?!.*_(black|white|no)_stripe$)/ },
 
-  { key: 'bmw_e30',      obj: `${pack}/European/2door_saloon/2door_saloon.obj` },
+  // (12-23, wheel-paint-check.py: a twentieth of its tread lay on the paint beside the tyre's picture, a texel too far out)
+  { key: 'bmw_e30',      obj: `${pack}/European/2door_saloon/2door_saloon.obj`,
+    treadUv: { size: 128, move: [{ from: [89.7, 23.7, 92.3, 26.6], by: [-1, 0] }, { from: [93.4, 20.1, 96.1, 23.0], by: [-2, 0] }] } },
   { key: 'audi_saloon',  obj: `${pack}/European/4_door_saloon/4_door_saloon.obj` },
   { key: 'euro_hatch',   obj: `${pack}/European/compact_hatchback/compact_hatchback.obj` },
   { key: 'volvo_estate', obj: `${pack}/European/estate/estate.obj` },
@@ -887,6 +889,18 @@ function turnMirrors(m, src, what) {
   report.push(`${m.key.padEnd(14)} ${R.why} (${what}): ${heads} parts, ${vs.size} vertices turned ${R.deg} degrees`);
 }
 
+/// THE TREAD'S PLACE ON THE SHEET MOVED ONTO RUBBER (`treadUv`): the wheel faces whose corners all lie in `from` (texels, V
+/// up) move `by` texels. No face there is an error.
+function moveTread(m, src) {
+  if (!m.treadUv) return;
+  for (const { from: [a, b, c, d], by } of m.treadUv.move) {
+    const in_ = i => { const [x, y] = src.vt[i - 1].map(t => t * m.treadUv.size); return x >= a && x <= c && y >= b && y <= d; }; let n = 0;
+    for (const o of src.objects) if (wheelSlot(o.name)) for (const f of o.faces) if (f.every(k => k.vt && in_(k.vt))) { n++; for (const k of f) { const t = src.vt[k.vt - 1]; src.vt.push([t[0] + by[0] / m.treadUv.size, t[1] + by[1] / m.treadUv.size]); k.vt = src.vt.length; } }
+    if (!n) throw new Error(`${m.key}: treadUv finds no wheel face at ${a} ${b}: look at tools/wheel-paint-check.py`);
+    report.push(`${m.key.padEnd(14)} tread moved on the sheet by ${by} texels: ${n} faces`);
+  }
+}
+
 /// THE RIMS CLOSED ON THE INSIDE (`closeRims`, 12-22: the '69 and the '73, whose barrel has one side only: from low down
 /// one looked through the far wheel, and from beside it between the spokes through the whole car). A dark disc on the
 /// tyre's own open ring, both sides, two triangles an edge; its texel is the mean of the ring's (rubber). Nothing moves,
@@ -926,6 +940,55 @@ function closeRims(m, src) {
     said.push(`${o.name} ${2 * ring.length}`);
   }
   report.push(`${m.key.padEnd(14)} rims closed on the inside, triangles: ${said.join(', ')}`);
+}
+
+/// SMOOTH PANES (12-23: the coordinator saw the S13's rear window mirror a cloud in facets; ten more shells break one because
+/// the normals of their glass bend from triangle to triangle). panes.json (panes.py) names the glass faces by their centres
+/// and gives one smooth surface for each window; here those faces take its normals, in the body and its lamps-up twin. No
+/// corner moves; the neighbours keep their own normals. A pane that is not all there is an error: a new delivery, run panes.py.
+const PANES = fs.existsSync(`${here}/panes.json`) ? JSON.parse(fs.readFileSync(`${here}/panes.json`, 'utf8')) : {};
+function smoothPanes(m, dir) {
+  if (!PANES[m.key]) return;
+  const down = new Map();   // window -> the corners and the area it has on the body
+  for (const file of [m.key + '.obj', m.key + '_lampsup.obj'].map(f => path.join(dir, f)).filter(f => fs.existsSync(f))) {
+    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/), v = [], vn = []; let last = 0;
+    lines.forEach((l, i) => { if (l.startsWith('v ')) v.push(l.split(/\s+/).slice(1, 4).map(Number)); else if (l.startsWith('vn ')) { vn.push(l); last = i; } });
+    const faces = lines.map((l, i) => l.startsWith('f ') ? [i, l.trim().split(/\s+/).slice(1).map(c => c.split('/'))] : null).filter(Boolean);
+    const mid = faces.map(([, f]) => [0, 1, 2].map(k => 1000 * f.reduce((a, c) => a + v[c[0] - 1][k], 0) / f.length));
+    const cell = p => p.map(x => Math.floor(x / 4)).join(' '), grid = new Map();
+    mid.forEach((p, i) => { const k = cell(p); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); });
+    const fresh = [], id = new Map(), said = [];
+    const at = c => v[c[0] - 1].map(x => x.toFixed(4)).join(' ');
+    const cross = f => { const [a, b, c] = f.map(q => v[q[0] - 1]), e = b.map((x, k) => x - a[k]), g = c.map((x, k) => x - a[k]); return [e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]]; };
+    const area = set => [...set].reduce((a, i) => a + Math.hypot(...cross(faces[i][1])) / 2, 0);
+    for (const S of PANES[m.key]) {
+      let lost = 0; const hit = new Set(), was = down.get(S.pane);
+      // (the lamps-up body may cut the same window into other triangles: there it is every face between the body's corners)
+      if (was) faces.forEach(([, f], i) => { if (f.every(c => was.on.has(at(c)))) { const g = cross(f), n = Math.hypot(...g); if (n > 0 && (g[0] * S.n[0] + g[1] * S.n[1] + g[2] * S.n[2]) / n > 0.5) hit.add(i); } });
+      else for (let q = 0; q < S.faces.length; q += 3) {
+        const p = S.faces.slice(q, q + 3); let best = -1, far = 1.2;
+        for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++)
+          for (const i of grid.get(cell([p[0] + 4 * a, p[1] + 4 * b, p[2] + 4 * c])) || []) { const d = Math.hypot(...mid[i].map((x, k) => x - p[k])); if (d < far && !hit.has(i)) { far = d; best = i; } }
+        if (best < 0) lost++; else hit.add(best);
+      }
+      if (was && Math.abs(area(hit) / was.area - 1) > 0.01) lost = Math.round(1000 * Math.abs(area(hit) / was.area - 1));
+      if (!was) down.set(S.pane, { on: new Set([...hit].flatMap(i => faces[i][1].map(at))), area: area(hit) });
+      if (lost) throw new Error(`${m.key}: the ${S.pane} pane is not all in ${path.basename(file)} (${lost} ${was ? 'thousandths of its area' : `of ${S.faces.length / 3} faces`}): run tools/carmodels/panes.py on this delivery`);
+      const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], K = S.k;
+      for (const i of hit) for (const c of faces[i][1]) {
+        const p = v[c[0] - 1], x = p[0], u = dot(p.map((w, k) => w - S.c[k]), S.e);
+        const hx = 2 * K[4] * x + 4 * K[5] * x ** 3 + 2 * K[6] * x * u + 2 * K[7] * x * u * u, hu = K[1] + 2 * K[2] * u + 3 * K[3] * u * u + K[6] * x * x + 2 * K[7] * x * x * u;
+        const n = [0, 1, 2].map(k => S.n[k] - S.e[k] * hu - (k ? 0 : hx)), len = Math.hypot(...n), t = 'vn ' + n.map(w => (w / len).toFixed(6)).join(' ');
+        if (!id.has(t)) { fresh.push(t); id.set(t, vn.length + fresh.length); }
+        c[2] = String(id.get(t));
+      }
+      for (const i of hit) lines[faces[i][0]] = 'f ' + faces[i][1].map(c => c.join('/')).join(' ');
+      said.push(`${S.pane} ${hit.size} faces`);
+    }
+    lines.splice(last + 1, 0, ...fresh);
+    fs.writeFileSync(file, lines.join('\n'));
+    report.push(`${m.key.padEnd(14)} smooth panes (${path.basename(file)}): ${said.join(', ')}; ${fresh.length} new normals`);
+  }
 }
 
 /// Emit one OBJ. `groups` is [{name, faces}] over the shared vertex pools,
@@ -979,7 +1042,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     }
     report.push(`${m.key.padEnd(14)} game files copied verbatim from ${path.relative(here, m.game)}: ${got.join(', ')}`);
   };
-  if (m.game && !m.obj) { copyGame(); continue; }
+  if (m.game && !m.obj) { copyGame(); smoothPanes(m, path.join(outRoot, m.key)); continue; }
   const src = parseObj(m.obj);
   // THE ONE EXCEPTION to "nothing here moves geometry": a model that comes
   // with a GT4 length is scaled, uniformly, to it. A car's length is its
@@ -1001,6 +1064,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
   turnMirrors(m, src, 'body');
   seatExhaust(m, src, 'body');
   closeRims(m, src);
+  moveTread(m, src);
   const texDir = m.tex || path.join(path.dirname(m.obj), 'textures');
   const dir = path.join(outRoot, m.key);
   fs.mkdirSync(path.join(dir, 'textures'), { recursive: true });
@@ -1291,6 +1355,7 @@ map_Kd textures/${first}.png
     fs.copyFileSync(path.join(texDir, 'wheel.png'), path.join(dir, 'textures', 'wheel.png'));
 
   if (m.game) copyGame();
+  smoothPanes(m, dir);
   report.push(`${m.key.padEnd(14)} body=${String(stats[m.key].faces).padStart(4)}f ` +
               `wheels=${stats[m.key + '_wheels_f'].faces}+${stats[m.key + '_wheels_r'].faces}f ` +
               `skins=${String(skins.length).padStart(2)}  ${m.parts ? 'parts=' + m.parts.join('+') : ''}`);
