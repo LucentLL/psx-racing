@@ -431,6 +431,7 @@ namespace PSXRacing.LifeSim
         {
             EnsureRig();
             if (cam == null || !Visible) return;
+            PosePlate();
             // The showroom (CarViewer.Studio.cs) draws its own, bigger picture.
             if (studio && studioImage != null) { RenderStudio(); return; }
             RenderClassic();
@@ -553,6 +554,7 @@ namespace PSXRacing.LifeSim
             nextWheelKey = null;
             if (def.key == shownKey && skin == shownSkin && geo.Equals(shownGeo) && wheelKey == shownWheelKey)
             {
+                PlateFor(owner);
                 Dress(owner);   // the same shell: another car's rows (< >), or a repair since
                 return;
             }
@@ -633,6 +635,8 @@ namespace PSXRacing.LifeSim
             PlaceCamera();
             if (wheelsOff) SetWheelsOff(true);
             shownSlide = new Vector3(0f, 0f, -centre);
+            SeatPlate(def);
+            PlateFor(owner);
             Dress(owner);
         }
 
@@ -662,6 +666,7 @@ namespace PSXRacing.LifeSim
         {
             if (Shown == null || rig == null || bodyRenderer == null) return;
             DamageView.Dress(rig, bodyRenderer, Shown, shownFit, shownSlide, car, wheelRenderers);
+            if (car != null) PlateFor(car);   // the visit's car: its owner's plate
         }
 
         void PlaceCamera()
@@ -758,6 +763,7 @@ namespace PSXRacing.LifeSim
         public RawImage AttachTo(RectTransform panel)
         {
             EnsureRig();
+            EndFaceTail();
             LeaveStudio();   // a panel, not the showroom (no-op unless one was up)
             var go = new GameObject("CarView");
             go.transform.SetParent(panel, false);

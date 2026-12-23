@@ -59,6 +59,9 @@ namespace PSXRacing.LifeSim
                 return PartShop.LinesOf(spec, partGroup).Count > 1 ? "partgroup" : "tune";
             }
             if (t == "tune" && partsFrom != "") return partsFrom;
+            if (t == "repairs" && repairsFrom != "") return repairsFrom;   // MENUS-1222: opened at a counter
+            if (t == "claim") return string.IsNullOrEmpty(claimBack) ? "garage" : claimBack;
+            if (t == "market" && marketFrom != "") return marketFrom;      // ... and SELL / LIST AD on a car's page
             return null;
         }
 

@@ -96,6 +96,14 @@ namespace PSXRacing.LifeSim
                 skin < 0 || skin >= def.skinNames.Length) return "FACTORY";
             string raw = def.skinNames[skin];
             if (string.IsNullOrEmpty(raw)) return "FACTORY";
+            // MENUS-1222: "hatch_93_red_512x256" is RED, where no other finish of this car is the same word.
+            string word = Showroom.PaintName(def, skin);
+            if (word != null)
+            {
+                bool only = true;
+                for (int i = 0; i < def.skinNames.Length; i++) if (i != skin && Showroom.PaintName(def, i) == word) only = false;
+                if (only) return word;
+            }
             return raw.Replace('_', ' ').Replace('-', ' ').ToUpperInvariant();
         }
 
