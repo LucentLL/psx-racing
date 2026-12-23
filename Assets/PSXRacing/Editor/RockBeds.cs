@@ -159,7 +159,8 @@ namespace PSXRacing.EditorTools
                 return (Hash(q, j, seed + 65) - 0.5f) * 0.16f + (Hash(q, j, seed + 67) - 0.5f) * 2f * BlockTurn * (u - q - 0.5f) * Mathf.Min(w, 2.6f);
             }
             var yb = new List<float>(); var wb = new List<float>(); var lb = new List<float>(); var kb = new List<int>();
-            float yTop = top - 0.35f, shoulder = (1f - b) * (0.5f + 1.1f * Hash(m, 29, seed + 15)) + 0.08f;
+            // (no bed close under the edge: a hand of rock between its leaves and the soil read as a loose flake)
+            float yTop = top - Mathf.Lerp(0.35f, 0.8f, Mathf.InverseLerp(1.7f, 3f, top)), shoulder = (1f - b) * (0.5f + 1.1f * Hash(m, 29, seed + 15)) + 0.08f;
             int j0 = Mathf.FloorToInt((y0 - a * dip) / Thick) - 2, below = j0;
             for (int j = j0; ; j++)
             {

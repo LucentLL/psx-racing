@@ -518,8 +518,8 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>(rockbeds) SOIL AND LEAVES ON THE LEDGES between two columns, in the soil edge's own mesh: a thin wedge in
-        /// the ledge's inner corner, here and there along the bed, and only where leaves would lie: not on a steep slab, not over a joint. Drawn only (behind the rock's edge, over a
-        /// car's bumper).</summary>
+        /// the ledge's inner corner, here and there along the bed, and only where leaves would lie: not on a steep slab, not over a joint.
+        /// Where it ends it goes in under the rock. Drawn only (behind the rock's edge, over a car's bumper).</summary>
         static void LedgeLitter(List<Vector3> v, List<Vector2> uv, List<int> tr, ReliefCol L, ReliefCol R, int seed, float g)
         {
             bool Wedge(ReliefCol c, float key, out Vector3 lo, out Vector3 hi)
@@ -535,8 +535,8 @@ namespace PSXRacing.EditorTools
                                  * Mathf.InverseLerp(0.95f, 0.70f, (B.y - A.y) / Mathf.Max(wide, 0.01f));
                     float up = c.p[i + 2].y - B.y;                                                  // (never over the next ledge's edge)
                     float far = Mathf.Lerp(1f, 0.35f + 0.5f * RNoise(c.a / 0.75f, key, seed + 109), have);
-                    lo = Vector3.Lerp(A, B, far) + Vector3.up * 0.02f - c.inward * 0.02f * have;
-                    hi = B + Vector3.up * (Mathf.Min(0.04f + 0.10f * wide, 0.8f * Mathf.Max(0f, up)) * have) + c.inward * 0.02f;
+                    lo = Vector3.Lerp(A, B, far) + Vector3.up * (0.06f * have - 0.04f) - c.inward * 0.02f * have;
+                    hi = B + Vector3.up * (Mathf.Min(0.04f + 0.10f * wide, 0.8f * Mathf.Max(0f, up)) * have - 0.04f * (1f - have)) + c.inward * 0.03f;
                     return have > 0.01f;
                 }
                 return false;
