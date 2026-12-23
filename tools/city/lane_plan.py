@@ -1304,7 +1304,7 @@ def main(today=frozenset(), sourced=None):
             if me in HELD and me not in drop_: v = v if asked[me] > 0.0 else -v; HELD[me] -= v; asked[me] -= v
         stats["straight on: arms that gave way for a bend"] = stats.get("straight on: arms that gave way for a bend", 0) + len(less)
         if (drop_ or dropS or less) and pass_ < PASSES - 1:
-            for me in drop_: HELD.pop(me); heldBy.pop(me); stats["re-anchored runs left to the game (no room for the bend)"] += 1
+            for me in drop_: HELD.pop(me); heldBy.pop(me); asked.pop(me, None); stats["re-anchored runs left to the game (no room for the bend)"] += 1
             for ci in dropS: STEPS[ci].remove(max(STEPS[ci], key=lambda q: abs(q[1]))); lay_steps(ci); stats["re-anchored runs: joints inside a road left to the game (no room)"] += 1
             continue
         for me, (key, sg_) in svar.items(): pins[me[0]][me[1]] = sg_ * sval[key] + HELD.get(me, 0.0)
@@ -1314,7 +1314,7 @@ def main(today=frozenset(), sourced=None):
         with open(os.environ['LP_ENDS'], 'w', encoding='utf-8') as f_:
             for (ci, end), part in sorted(PART.items()):
                 n = node_of(ci, end); ei = (chains[ci][0] if end == 0 else chains[ci][-1])[0]; rs_ = raw_shift.get(ci)
-                f_.write('%d\t%d\t%s\t%.2f\t%.2f\t%s\t%d\t%s\n' % (n, ei, part[0], STRAIGHT.get((n, ei), 0.0), HELD.get((ci, end), 0.0), '%.2f' % pins[ci][end] if end in pins.get(ci, {}) else '-', n in spltNodes, '-' if rs_ is None else '%.2f%s%s x%.0f' % (rs_[0][-1 if end else 0], ' known' if rs_[1] else '', ' short' if rs_[2] else '', Xs[ci][-1])))
+                f_.write('%d\t%d\t%s\t%.2f\t%.2f\t%s\t%d\t%s\t%.3f\n' % (n, ei, part[0], STRAIGHT.get((n, ei), 0.0), HELD.get((ci, end), 0.0), '%.2f' % pins[ci][end] if end in pins.get(ci, {}) else '-', n in spltNodes, '-' if rs_ is None else '%.2f%s%s x%.0f' % (rs_[0][-1 if end else 0], ' known' if rs_[1] else '', ' short' if rs_[2] else '', Xs[ci][-1]), asked.get((ci, end), 0.0) * into_sign(end)))
     stats["re-anchored runs held by the plan"] = len(HELD); stats["re-anchored runs: joints inside a road"] = sum(len(v) for v in STEPS.values())
     for ci in raw_shift:                                            # from here on in A, the lanes' real place (JE), and back at the end
         if 1 in pins[ci]: pins[ci][1] += JE[chains[ci][-1][0]]
@@ -1525,7 +1525,7 @@ def main(today=frozenset(), sourced=None):
                 pn[ix] = v
                 if (ci, end, k_) in holdPin:                           # (as far as the junction's own pavement reaches, or the kerb is somewhere else where the ribbon ends)
                     for q_, xq in enumerate(X):
-                        if abs(xq - X[ix]) <= min(14.0, 0.3 * X[-1]): pn[q_] = v
+                        if abs(xq - X[ix]) <= min(NODE_HOLD_M - 2.0, 0.45 * X[-1]): pn[q_] = v
             # which way the traffic beside this kerb runs: the chain's own way on its right side and on both sides of a one-way road
             ow_ = edges[ch[0][0]]["oneway"]; with_ = ch[0][1] if ow_ else k_ == 1; kE = 1.0 / kerb_run(mph, rate)
             kO = 1.0 / max(10.0, KERB_OPEN * bay_rate(mph)) if KERB_OPEN > 0 else kE; kC = 1.0 / (KERB_CLOSE * max(15.0, rate)) if KERB_CLOSE > 0 else kE
