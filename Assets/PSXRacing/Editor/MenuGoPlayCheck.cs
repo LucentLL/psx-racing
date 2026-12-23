@@ -513,8 +513,71 @@ namespace PSXRacing.EditorTools
                         Check(S.money < cash && S.pendingParts.Exists(p => p.carId == mine.id && p.faultId == fault.id), "the repair is ordered and paid", (cash - S.money) + " $");
                     }
                 }
+                // ---- the tools the counter sells (none is sold at home)
+                Set("tab", "service");
+                Call("Rebuild");
+                yield return Frames();
+                S.tools.Remove(Toolbox.Lamp);
+                if (Press("Btn_tools_door", "TOOLS FOR SALE at the counter"))
+                {
+                    yield return Frames();
+                    Check((int)Get("pagerPages") <= 1, "every tool on one screen", Get("pagerPages"));
+                    int cash = S.money;
+                    Press("Btn_BUY_TOOL_" + Toolbox.Lamp, "a tool is bought");
+                    yield return Frames();
+                    Check(Toolbox.Owned(S, Toolbox.Lamp) && S.money < cash, "paid and owned", (cash - S.money) + " $");
+                    Call("GoBack");
+                    yield return Frames();
+                    Check((string)Get("tab") == "service" && (string)Get("serviceView") == "", "BACK is the counter", Get("tab") + "/" + Get("serviceView"));
+                }
                 HomeCalls.TaxiVisitOrd = -1;
+                S.tools.Remove(Toolbox.Lamp);
+                Set("tab", "toolbox");
+                Call("Rebuild");
+                yield return Frames();
+                {
+                    int cash = S.money;
+                    var card = Find("Btn_TOOL_" + Toolbox.Lamp);
+                    if (card != null && card.interactable) card.onClick.Invoke();
+                    yield return Frames();
+                    Check(!Toolbox.Owned(S, Toolbox.Lamp) && S.money == cash && Find("Btn_BUY_TOOL_") == null, "at home the toolbox sells nothing");
+                    if (Press("Btn_TOOLS_DRIVE", "DRIVE THERE")) yield return Frames();
+                    Check((string)Get("tab") == "drive", "is the page to drive out by", Get("tab"));
+                }
             }
+
+            MenuGoPlayCheck.Section("H. GET UNDER IT on a car for sale: a find lowers the price");
+            if (S.newspaper.Count > 0)
+            {
+                var listing = S.newspaper[0];
+                var v = Viewings.Open(S, listing, "paper");
+                v.car.faults.Clear();
+                var oil = FaultCatalog.MakeById("oil_leak", "jpn");
+                oil.hidden = true;
+                v.car.faults.Add(oil);
+                v.offerPrice = Viewings.Reprice(v);
+                v.visitDay = S.day;
+                S.activeViewing = v.key;
+                Set("tab", "viewing");
+                Call("Rebuild");
+                yield return Frames();
+                int asked = v.offerPrice;
+                if (Press("Btn_VIEW_UNDER", "GET UNDER IT")) yield return Frames();
+                var sub = Workbench.SubOf("oil_leak", out var comp);
+                var dice = Workbench.D100;
+                Workbench.D100 = () => 1;
+                Set("inspectComp", comp);
+                Set("benchSubKey", sub.key);
+                Call("Rebuild");
+                yield return Frames();
+                if (!Inspection.Reachable(sub, Toolbox.AccessFor(S, v.car))) Check(false, "the part can be reached", Inspection.RefusalFor(sub, Toolbox.AccessFor(S, v.car)));
+                if (Press("Btn_INSPECT", "the look itself")) yield return Frames();
+                Workbench.D100 = dice;
+                Check(!oil.hidden && v.offerPrice < asked, "found, and the seller has come down", asked + " > " + v.offerPrice);
+                Check(FindObjectsByType<Text>().Any(t => t.isActiveAndEnabled && t.text.StartsWith("The seller comes down")), "the page says so");
+                S.activeViewing = "";
+            }
+
 
             MenuGoPlayCheck.Section("G. BACK from a club's page");
             Set("tab", "club");
