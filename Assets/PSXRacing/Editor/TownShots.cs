@@ -248,12 +248,52 @@ namespace PSXRacing.EditorTools
                     at.y = Mathf.Min(at.y, car.position.y);
                     var rot = Quaternion.LookRotation(Quaternion.AngleAxis(yaw, Vector3.up) * fwd, Vector3.up) * Quaternion.Euler(-3f, 0f, 0f);
                     Shot($"town_{def.id}_{hname}_side_{m:0}_{(yaw < 0 ? "L" : "R")}{Mathf.Abs(yaw):0}", at + Vector3.up * 1.15f, rot, fov);
+                    if (p.Length > 3) Names(s.cam, $"{m:0} {(yaw < 0 ? "L" : "R")}{Mathf.Abs(yaw):0}", at + Vector3.up * 1.15f, rot, fov, W / (float)H, p[3]);
                 }
             }
             PSXScreenshotTool.SetNightGlow(false); Beams(false);
             CarDotsShots.PlayerAO.Restore();
             Say($"pass {pass} {def.id}: {n} frames in {(DateTime.Now - t0).TotalSeconds:0} s; HD now on {TextureHD.Applied} materials");
             Count(pass);
+        }
+
+        /// <summary>What is seen at a point of the picture (12-23: a fault handed to somebody else goes with its mesh and place). The fourth
+        /// part of a T2_SD entry: x/y+x/y, in parts of the picture's width and height from its top left corner.</summary>
+        static void Names(Camera cam, string what, Vector3 eye, Quaternion rot, float vfov, float aspect, string points)
+        {
+            cam.transform.SetPositionAndRotation(eye, rot); cam.fieldOfView = vfov; cam.aspect = aspect;
+            var all = Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            foreach (var pt in points.Split('+'))
+            {
+                var xy = pt.Split('/'); if (xy.Length != 2) continue;
+                var ray = cam.ViewportPointToRay(new Vector3(F(xy[0]), 1f - F(xy[1]), 0f));
+                var hits = new List<(float d, string t)>();
+                foreach (var r in all)
+                {
+                    if (!r.enabled || !r.bounds.IntersectRay(ray, out float near) || near > 400f) continue;
+                    var mesh = r.GetComponent<MeshFilter>()?.sharedMesh; if (mesh == null) continue;
+                    var to = r.transform.worldToLocalMatrix; Vector3 o = to.MultiplyPoint3x4(ray.origin), v = to.MultiplyVector(ray.direction);
+                    var vs = mesh.vertices; var mats = r.sharedMaterials;
+                    for (int k = 0; k < mesh.subMeshCount; k++)
+                    {
+                        if (mesh.GetTopology(k) != MeshTopology.Triangles) continue;
+                        var ix = mesh.GetIndices(k);
+                        for (int i = 0; i + 2 < ix.Length; i += 3)
+                        {
+                            Vector3 a = vs[ix[i]], e1 = vs[ix[i + 1]] - a, e2 = vs[ix[i + 2]] - a, h = Vector3.Cross(v, e2); float det = Vector3.Dot(e1, h);
+                            if (Mathf.Abs(det) < 1e-9f) continue;
+                            Vector3 q = o - a; float u = Vector3.Dot(q, h) / det; if (u < 0f || u > 1f) continue;
+                            Vector3 c = Vector3.Cross(q, e1); float w = Vector3.Dot(v, c) / det; if (w < 0f || u + w > 1f) continue;
+                            float t = Vector3.Dot(e2, c) / det; if (t < 0.05f) continue;
+                            Vector3 at = ray.GetPoint(t), nn = r.transform.TransformDirection(Vector3.Cross(e1, e2).normalized);
+                            hits.Add((t, $"{r.name} / mesh {mesh.name} / material {(k < mats.Length && mats[k] != null ? mats[k].name : "none")} at ({at.x:0.00}, {at.y:0.00}, {at.z:0.00}), {t:0.0} m away, normal ({nn.x:0.00}, {nn.y:0.00}, {nn.z:0.00}), {(Vector3.Dot(nn, ray.direction) < 0f ? "front" : "BACK")} side"));
+                        }
+                    }
+                }
+                hits.Sort((x, y) => x.d.CompareTo(y.d));
+                Say($"  AT {what}, picture point {pt}: {(hits.Count == 0 ? "no mesh within 400 m" : "")}");
+                for (int i = 0; i < Mathf.Min(4, hits.Count); i++) Say("     " + hits[i].t);
+            }
         }
 
         /// <summary>The town's triangles, submeshes and materials, by kind.</summary>
