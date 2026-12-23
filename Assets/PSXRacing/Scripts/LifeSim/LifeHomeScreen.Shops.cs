@@ -46,7 +46,7 @@ namespace PSXRacing.LifeSim
             {
                 bool standsHere = st != null && CarWhere.VenueOfKind(st.kind) == venue;
                 string shop = standsHere ? st.name : CarWhere.ShopNameOf(venue);
-                string line = "PAID IN PERSON: this work is ordered and paid for at " + shop + "'s counter, with the car there.";
+                string line = "PAID IN PERSON at " + shop + ", with the car there.";
                 if (st != null) line += " The car is at " + st.name + " - " + CarWhere.ReadyLabel(S, car).ToLowerInvariant() + ".";
                 // round MENU-OPEN: a waiting car can be fetched in another one.
                 if (st != null && CarWhere.WaitingAt(S, car) && S.cars != null && S.cars.Count > 1)

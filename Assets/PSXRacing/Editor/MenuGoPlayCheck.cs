@@ -1,0 +1,540 @@
+using System.Collections;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+using PSXRacing;
+using PSXRacing.LifeSim;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// MENUS-1222, clicked through in the running game, headless: from the notice to the drive in one press each time.
+    ///   A. an event's race is on: the hub's row -> GO TO EVENT -> its start line; the calendar's block -> its page -> BACK;
+    ///      the EVENTS list -> its page -> DRIVE THERE -> the street
+    ///   B. the shift is on: JOB -> DRIVE TO WORK -> the street
+    ///   C. a club's meet is on: its page -> DRIVE TO THE MEET -> the street
+    ///   D. CHANGE PLATE: keys, delete, save, the car wears it
+    ///   E. BILLS: a card opens, BACK returns to the cards
+    /// Its own scratch career, never the player's save. -> PSXRacing_menugo_play_check.txt
+    /// </summary>
+    public static class MenuGoPlayCheck
+    {
+        internal static StringBuilder log;
+        internal static int failures;
+
+        public static void Run()
+        {
+            log = new StringBuilder();
+            failures = 0;
+            var scenes = EditorBuildSettings.scenes;
+            if (scenes.Length == 0 || !File.Exists(scenes[0].path))
+            {
+                Check(false, "the LifeHome scene is built");
+                Finish();
+                EditorApplication.Exit(1);
+                return;
+            }
+            LifeSimManager.UseScratchSave("menugo");
+            LifeSimManager.StartNewGame("Menu Check", 24, LifeRules.DefaultJobIndex);
+            var S = LifeSimManager.State;
+            S.money = 50000;
+            S.health = 100f;
+            S.debugMode = true;
+            var spec = CarCatalog.All.FirstOrDefault(c => !c.IsRaceCar && !c.IsRallyCar && c.origin == "jpn" &&
+                                                          CarSpec.ToHp(c.hp) <= 170 && PSXRacing.OnFoot.CarShell.DefFor(c) != null);
+            if (spec == null) { Check(false, "a Japanese car under 170 hp"); Finish(); EditorApplication.Exit(1); return; }
+            var car = CarMarket.MakeOwnedCar(S, spec, 92, 3000f, spec.price);
+            car.fuel = 95f;
+            S.activeCar = car.id;
+            var jp = Clubs.ById("japanese");
+            Clubs.Invite(S, jp, "check");
+            Clubs.Join(S, jp);
+            Check(Events.SignUp(S, Events.ById("rookie"), out string la), "signed up for the ROOKIE CUP", la);
+            BarsTellOnlyWhatIsKnown();
+            S.jobFrom = Duty.Ord(400, 0);
+            S.day = 2; S.slotIndex = LifeRules.MorningSlot;
+            Duty.lastNotice = null;
+            LifeSimManager.Save();
+
+            RaceHandoff.ClearAll();
+            EditorSceneManager.OpenScene(scenes[0].path);
+            EditorSettings.enterPlayModeOptionsEnabled = true;
+            EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
+            EditorApplication.playModeStateChanged += OnState;
+            EditorApplication.EnterPlaymode();
+        }
+
+        internal static void ThenParts(PlayModeStateChange s)
+        {
+            if (s != PlayModeStateChange.EnteredEditMode) return;
+            EditorApplication.playModeStateChanged -= ThenParts;
+            PartsShopPlayCheck.Run();
+        }
+
+        /// <summary>One start for the merged branch: the menus' pictures, the parts shop's, then both click-throughs.</summary>
+        public static void PicturesThenPlay()
+        {
+            if (System.Environment.GetEnvironmentVariable("PSX_MENU_THEN") == "parts")
+                try { PartsShopPreview.Capture(); } catch (System.Exception e) { Debug.LogError("[PartsShop] pictures stopped: " + e); }
+            MenuKit.ScreenSizeOverride = Vector2.zero;
+            try { HomePcPreview.CaptureMenus1222(); } catch (System.Exception e) { Debug.LogError("[Menus1222] pictures stopped: " + e); }
+            MenuKit.ScreenSizeOverride = Vector2.zero;
+            // PSX_MENU_ALSO=<Class.Method>;<Class.Method>: more picture tools and tests of these editor tools, in the same start
+            foreach (var one in (System.Environment.GetEnvironmentVariable("PSX_MENU_ALSO") ?? "").Split(';'))
+            {
+                int dot = one.LastIndexOf('.');
+                if (dot <= 0) continue;
+                float t0 = Time.realtimeSinceStartup;
+                try
+                {
+                    var m = typeof(MenuGoPlayCheck).Assembly.GetType("PSXRacing.EditorTools." + one.Substring(0, dot))?.GetMethod(one.Substring(dot + 1), System.Type.EmptyTypes);
+                    if (m == null) Debug.LogError("[Menus1222] no method " + one);
+                    else m.Invoke(null, null);
+                }
+                catch (System.Exception e) { Debug.LogError("[Menus1222] " + one + " stopped: " + (e.InnerException ?? e)); }
+                Debug.Log("[Menus1222] " + one + " took " + Mathf.RoundToInt(Time.realtimeSinceStartup - t0) + " s");
+                MenuKit.ScreenSizeOverride = Vector2.zero;
+            }
+            if (System.Environment.GetEnvironmentVariable("PSX_MENU_SELFTEST") == "1") LifeSimSelfTest.Run();
+            Run();
+        }
+
+        static void OnState(PlayModeStateChange s)
+        {
+            if (s != PlayModeStateChange.EnteredPlayMode) return;
+            EditorApplication.playModeStateChanged -= OnState;
+            new GameObject("MenuGoRunner").AddComponent<MenuGoRunner>();
+        }
+
+        /// <summary>A known fault reads FAULT; one nobody has found leaves every bar as on the same car without it.</summary>
+        static void BarsTellOnlyWhatIsKnown()
+        {
+            foreach (var id in new[] { "cooling_fail", "radiator_leak", "valve_cover_gasket", "alternator", "tire_wear", "panel_rust", "paint_fade" })
+            {
+                OwnedCar Car(bool ill)
+                {
+                    var c = new OwnedCar { id = "bars", displayName = "Bars" };
+                    if (ill) c.faults.Add(new CarFault { id = id, label = id, hidden = true });
+                    CoolingModel.Seed(c, 70f);
+                    return c;
+                }
+                var well = Car(false);
+                var sick = Car(true);
+                bool any = false;
+                foreach (CarBars.Part p in System.Enum.GetValues(typeof(CarBars.Part))) any |= CarBars.Fault(sick, p);
+                Check(!any && Mathf.Abs(CarBars.Cooling(sick) - CarBars.Cooling(well)) < 0.5f, id + ", not found: the bars say nothing", CarBars.Cooling(sick) + " / " + CarBars.Cooling(well));
+                sick.faults[0].hidden = false;
+                int bars = 0;
+                foreach (CarBars.Part p in System.Enum.GetValues(typeof(CarBars.Part))) if (CarBars.Fault(sick, p)) bars++;
+                Check(bars == 1, id + ", found: one bar reads FAULT", bars);
+            }
+        }
+
+        internal static void Check(bool ok, string what, object got = null)
+        {
+            if (!ok) failures++;
+            Line("  " + (ok ? "ok   " : "FAIL ") + what + (got != null ? "  [" + got + "]" : ""));
+        }
+
+        internal static void Section(string s) => Line("--- " + s);
+
+        /// <summary>Every line goes to the file at once: a run that is cut off still shows how far it came.</summary>
+        static void Line(string s)
+        {
+            log.AppendLine(s);
+            Save(log + "(NOT FINISHED)\n");
+        }
+
+        static void Save(string s) =>
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_menugo_play_check.txt"), s);
+
+        internal static void Finish()
+        {
+            log.AppendLine(failures == 0 ? "MENUS: FROM THE NOTICE TO THE DRIVE, ALL PLAYED." : failures + " FAILURE(S).");
+            Save(log.ToString());
+            Debug.Log(log.ToString());
+        }
+    }
+
+    public class MenuGoRunner : MonoBehaviour
+    {
+        const BindingFlags Any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
+        static void Check(bool ok, string what, object got = null) => MenuGoPlayCheck.Check(ok, what, got);
+        static LifeState S => LifeSimManager.State;
+        LifeHomeScreen screen;
+
+        object Get(string name) => typeof(LifeHomeScreen).GetField(name, Any)?.GetValue(screen);
+        void Set(string name, object v)
+        {
+            var f = typeof(LifeHomeScreen).GetField(name, Any);
+            if (f == null) Check(false, "LifeHomeScreen has a field " + name);
+            else f.SetValue(screen, v);
+        }
+        void Call(string name, params object[] args)
+        {
+            var m = typeof(LifeHomeScreen).GetMethod(name, Any);
+            if (m == null) Check(false, "LifeHomeScreen has a method " + name);
+            else m.Invoke(screen, args);
+        }
+
+        static Button Find(string name) =>
+            // (the whole name first: "Key_D" is also how "Key_DASH" begins)
+            Object.FindObjectsByType<Button>().Where(b => b != null && b.isActiveAndEnabled && b.gameObject.name.StartsWith(name)).OrderBy(b => b.gameObject.name == name ? 0 : 1).FirstOrDefault();
+
+        /// <summary>Press the button of this name, as the player would; false = it is not there or it is dead.</summary>
+        bool Press(string name, string what)
+        {
+            var b = Find(name);
+            Check(b != null && b.interactable, what, b == null ? "no button " + name : b.interactable ? name : name + " is dead");
+            if (b == null || !b.interactable) return false;
+            b.onClick.Invoke();
+            return true;
+        }
+
+        IEnumerator Frames(int n = 4) { for (int i = 0; i < n; i++) yield return null; }
+
+        IEnumerator WaitScene(int idx, float seconds = 150f)
+        {
+            float t0 = Time.realtimeSinceStartup;
+            while (SceneManager.GetActiveScene().buildIndex != idx && Time.realtimeSinceStartup - t0 < seconds) yield return null;
+            yield return Frames(20);
+        }
+
+        IEnumerator Home(string tab)
+        {
+            SceneManager.LoadScene(0);
+            yield return WaitScene(0);
+            screen = null;
+            float t0 = Time.realtimeSinceStartup;
+            while (screen == null && Time.realtimeSinceStartup - t0 < 20f) { screen = Object.FindAnyObjectByType<LifeHomeScreen>(); yield return null; }
+            yield return Frames(10);
+            Set("tab", tab);
+            Call("LookAtNow");
+            Call("Rebuild");
+            yield return Frames();
+        }
+
+        /// <summary>Texts on screen whose letters were cut for another scale than the canvas has (they look soft).</summary>
+        static string Soft()
+        {
+            var last = typeof(TextGenerator).GetField("m_LastSettings", BindingFlags.NonPublic | BindingFlags.Instance);
+            if (last == null) return "no m_LastSettings";
+            int all = 0; var soft = new System.Collections.Generic.List<string>();
+            foreach (var t in Object.FindObjectsByType<Text>())
+            {
+                if (!t.isActiveAndEnabled || t.canvas == null || string.IsNullOrEmpty(t.text) || t.cachedTextGenerator.characterCount == 0) continue;
+                all++;
+                float cut = ((TextGenerationSettings)last.GetValue(t.cachedTextGenerator)).scaleFactor;
+                if (Mathf.Abs(cut - t.pixelsPerUnit) > 0.01f * t.pixelsPerUnit) soft.Add(t.text + " " + cut.ToString("0.00") + "/" + t.pixelsPerUnit.ToString("0.00"));
+            }
+            if (all == 0) return "no text on screen";
+            return soft.Count == 0 ? null : soft.Count + " of " + all + ": " + string.Join(", ", soft.Take(4));
+        }
+
+        /// <summary>The distance on the race HUD in both units, and a picture of the HUD alone for each (Screenshots\menus1222\hud_*.png).</summary>
+        IEnumerator HudDistances()
+        {
+            bool was = SpeedUnits.Mph;
+            var map = Object.FindFirstObjectByType<HudMinimap>();
+            var field = typeof(HudMinimap).GetField("distText", BindingFlags.Instance | BindingFlags.NonPublic);
+            foreach (bool mph in new[] { true, false })
+            {
+                SpeedUnits.Mph = mph;
+                float t = Time.realtimeSinceStartup;
+                while (Time.realtimeSinceStartup - t < 0.8f) yield return null;
+                var text = map != null ? field.GetValue(map) as Text : null;
+                string says = text != null ? text.text : "no minimap";
+                Check(mph ? says.EndsWith(" mi") || says.EndsWith(" ft") : says.EndsWith(" km") || says.EndsWith(" m"),
+                      "the distance under the race map with " + SpeedUnits.Label, says);
+                string shot = null;
+                try { shot = HudPicture(mph ? "hud_mph" : "hud_kmh"); }
+                catch (System.Exception ex) { shot = "no picture: " + ex.Message; }
+                MenuGoPlayCheck.Section("  " + shot);
+                yield return null;
+            }
+            SpeedUnits.Mph = was;
+        }
+
+        static string HudPicture(string name)
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return "no graphics device";
+            string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "menus1222");
+            Directory.CreateDirectory(dir);
+            string path = Path.Combine(dir, name + ".png");
+            var go = new GameObject("HudPictureCamera");
+            var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32);
+            var changed = new System.Collections.Generic.List<Canvas>();
+            try
+            {
+                go.transform.position = new Vector3(0f, -9000f, 0f);
+                var cam = go.AddComponent<Camera>();
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = new Color(0.25f, 0.27f, 0.30f, 1f);
+                cam.nearClipPlane = 0.1f; cam.farClipPlane = 10f;
+                cam.targetTexture = rt;
+                foreach (var c in Object.FindObjectsByType<Canvas>())
+                {
+                    if (!c.isRootCanvas || !c.isActiveAndEnabled || c.renderMode != RenderMode.ScreenSpaceOverlay) continue;
+                    c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = 1f;
+                    changed.Add(c);
+                }
+                Canvas.ForceUpdateCanvases();
+                foreach (var c in changed) MenuKit.Resharpen(c);
+                Canvas.ForceUpdateCanvases();
+                var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
+                if (!UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, request)) return "the pipeline takes no request";
+                UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, request);
+                var prev = RenderTexture.active;
+                RenderTexture.active = rt;
+                var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+                tex.Apply();
+                RenderTexture.active = prev;
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.Destroy(tex);
+                return path + " (" + changed.Count + " canvases)";
+            }
+            finally
+            {
+                foreach (var c in changed) if (c != null) { c.renderMode = RenderMode.ScreenSpaceOverlay; c.worldCamera = null; }
+                Object.Destroy(go);
+                rt.Release();
+                Object.Destroy(rt);
+            }
+        }
+
+        IEnumerator IsStreet(string what)
+        {
+            int town = PSXRacing.Town.TownLayout.HomeSceneIndex;
+            yield return WaitScene(town);
+            Check(SceneManager.GetActiveScene().buildIndex == town && RaceHandoff.FreeRoam, what + ": in the car, in your own street", SceneManager.GetActiveScene().name);
+        }
+
+        IEnumerator Start()
+        {
+            DontDestroyOnLoad(gameObject);
+            yield return Frames(30);
+            var rookie = Events.ById("rookie");
+
+            MenuGoPlayCheck.Section("A. SAT 2 MORNING: the ROOKIE CUP is on");
+            yield return Home("main");
+            if (Press("Btn_ROOKIE", "the hub's row names the race")) yield return Frames();
+            Check((string)Get("tab") == "prerace" && Find("Btn_now_go_event") != null && Find("Btn_now_drive_event") != null, "its page has GO TO EVENT and DRIVE THERE", Get("tab"));
+            int venue = Events.VenueOf(rookie, 0);
+            if (Press("Btn_now_go_event", "GO TO EVENT, one press"))
+            {
+                yield return WaitScene(TrackCatalog.SceneIndex(venue));
+                Check(SceneManager.GetActiveScene().buildIndex == TrackCatalog.SceneIndex(venue), "the event's road loads", SceneManager.GetActiveScene().name);
+                Check(RaceHandoff.EventKey == "rookie#0" && RaceHandoff.EventRace == 0 && RaceHandoff.TrafficLevel == TrafficLevels.None &&
+                      TimeOfDay.InSlot(RaceHandoff.TimeOfDayIndex, LifeRules.MorningSlot), "with the event's key, hour and closed roads", RaceHandoff.EventKey);
+                float t1 = Time.realtimeSinceStartup;
+                while (Time.realtimeSinceStartup - t1 < 2f) yield return null;
+                yield return HudDistances();
+                RaceHandoff.FinishPos = 2; RaceHandoff.FieldSize = 8; RaceHandoff.MetersDriven = 3000f; RaceHandoff.RaceTimeSeconds = 240f;
+                RaceHandoff.ResultReady = true;
+                yield return Home("main");
+                Check(Events.PlaceOf(Events.EntryFor(S, rookie, 0), 0) == 2, "the result is banked at the house: P2");
+            }
+
+            // the second race, from the calendar and from the list
+            int day2 = Events.RaceDay(rookie, 0, 1), slot2 = Events.RaceSlot(rookie, 1);
+            Call("LookAt", day2, slot2);
+            Set("tab", "main");
+            Call("Rebuild");
+            yield return Frames();
+            if (Press("Btn_EVENT_PAGE", "the calendar's block of race 2 opens the event"))
+            {
+                yield return Frames();
+                Check((string)Get("tab") == "events" && (string)Get("evView") == "rookie", "on the event's page", Get("tab") + "/" + Get("evView"));
+                Check(Find("Btn_now_go_event") == null, "no GO TO EVENT before the day");
+                Call("GoBack");
+                yield return Frames();
+                Check((string)Get("tab") == "main", "BACK goes to the calendar", Get("tab"));
+            }
+            S.day = day2; S.slotIndex = slot2;
+            LifeSimManager.Save();
+            yield return Home("events");
+            if (Press("Btn_EVENT_rookie", "the EVENTS list opens it")) yield return Frames();
+            if (Press("Btn_now_drive_event", "DRIVE THERE, one press")) yield return IsStreet("the event");
+
+            MenuGoPlayCheck.Section("B. TUE AFTERNOON: the shift is on");
+            S.jobFrom = S.dutyFrom = 0;
+            int tue = S.day + 1;
+            while (LifeRules.WeekCol(tue) != 2) tue++;
+            S.day = tue; S.slotIndex = LifeRules.AfternoonSlot;
+            foreach (var c in S.cars) c.fuel = 95f;
+            LifeSimManager.Save();
+            yield return Home("main");
+            if (Press("Btn_JOB", "the hub's JOB tile")) yield return Frames();
+            Check((string)Get("tab") == "jobs" && (int)Get("pagerPages") <= 1, "THE JOB is one screen", Get("pagerPages"));
+            if (Press("Btn_now_drive_work", "DRIVE TO WORK, one press")) yield return IsStreet("the shift");
+
+            MenuGoPlayCheck.Section("C. the JAPANESE CLUB's meet is on");
+            var jp = Clubs.ById("japanese");
+            while (!jp.MeetOn(S.day)) S.day++;
+            S.slotIndex = jp.meetSlot;
+            LifeSimManager.Save();
+            yield return Home("club");
+            Set("clubView", "japanese");
+            Call("Rebuild");
+            yield return Frames();
+            if (Press("Btn_now_drive_meet", "DRIVE TO THE MEET, one press")) yield return IsStreet("the meet");
+
+            MenuGoPlayCheck.Section("D. CHANGE PLATE");
+            yield return Home("main");
+            Set("garageCarId", S.ActiveCar.id);
+            Set("tab", "plate");
+            Call("Rebuild");
+            yield return Frames();
+            Check((int)Get("pagerPages") <= 1, "one screen", Get("pagerPages"));
+            Check(Soft() == null, "every letter is cut for the size it is shown at", Soft());
+            Set("tab", "carmenu");
+            Call("Rebuild");
+            yield return Frames();
+            Check(Soft() == null, "and on the car's page", Soft());
+            Set("tab", "plate");
+            Call("Rebuild");
+            yield return Frames();
+            if (Press("Btn_PLATE_CLEAR", "CLEAR")) yield return Frames();
+            foreach (var k in new[] { "Key_R", "Key_E", "Key_D", "Key_DASH", "Key_8", "Key_9" }) { Press(k, "key " + k); yield return Frames(2); }
+            if (Press("Btn_PLATE_DELETE", "DELETE")) yield return Frames();
+            if (Press("Btn_PLATE_SAVE_PLATE", "SAVE")) yield return Frames();
+            Check(S.ActiveCar.plate == "RED-8", "the car wears RED-8", S.ActiveCar.plate);
+
+            // ... and typed on a keyboard: the letters go straight in, Backspace, a mouse click on a key, ENTER saves, Escape leaves it as it was
+            var bg = InputSystem.settings.backgroundBehavior;
+            var ed = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            Keyboard kbd = null;
+            try { kbd = InputSystem.AddDevice<Keyboard>(); } catch (System.Exception e) { Check(false, "a keyboard for the check", e.Message); }
+            if (kbd != null)
+            {
+                IEnumerator Tap(Key k)
+                {
+                    InputSystem.QueueStateEvent(kbd, new KeyboardState(k)); yield return Frames(3);
+                    InputSystem.QueueStateEvent(kbd, new KeyboardState()); yield return Frames(3);
+                }
+                IEnumerator Open()
+                {
+                    Set("plateDraft", null);
+                    Set("tab", "plate");
+                    Call("Rebuild");
+                    yield return Frames();
+                }
+                yield return Open();
+                if (Press("Btn_PLATE_CLEAR", "CLEAR")) yield return Frames(2);
+                foreach (char c in "go 42x") { InputSystem.QueueTextEvent(kbd, c); yield return Frames(2); }
+                Check((string)Get("plateDraft") == "GO 42X", "typed: GO 42X", Get("plateDraft"));
+                yield return Tap(Key.Backspace);
+                Check((string)Get("plateDraft") == "GO 42", "Backspace: GO 42", Get("plateDraft"));
+                Press("Key_7", "a click on the key 7");
+                yield return Frames(2);
+                yield return Tap(Key.Enter);
+                Check(S.ActiveCar.plate == "GO 427" && (string)Get("tab") == "carmenu", "ENTER saves: the car wears GO 427", S.ActiveCar.plate + ", " + Get("tab"));
+                yield return Open();
+                InputSystem.QueueTextEvent(kbd, 'z');
+                yield return Frames(2);
+                yield return Tap(Key.Escape);
+                Check(S.ActiveCar.plate == "GO 427" && (string)Get("tab") == "carmenu", "Escape cancels: still GO 427", S.ActiveCar.plate + ", " + Get("tab"));
+                InputSystem.RemoveDevice(kbd);
+            }
+            InputSystem.settings.backgroundBehavior = bg;
+            InputSystem.settings.editorInputBehaviorInPlayMode = ed;
+
+            MenuGoPlayCheck.Section("E. BILLS");
+            Set("tab", "bills");
+            Call("Rebuild");
+            yield return Frames();
+            Check((int)Get("pagerPages") <= 1, "one screen", Get("pagerPages"));
+            if (Press("Btn_BILL_ins", "the insurance card opens"))
+            {
+                yield return Frames();
+                Check((string)Get("billsView") == "ins", "its details", Get("billsView"));
+                Call("GoBack");
+                yield return Frames();
+                Check((string)Get("tab") == "bills" && (string)Get("billsView") == "", "BACK is the cards", Get("tab") + "/" + Get("billsView"));
+            }
+            MenuGoPlayCheck.Section("F. the mechanic's counter in town: a known fault and the parts are ordered there");
+            var mech = Places.ById("mechanic");
+            var mine = S.ActiveCar;
+            CarFault fault = null;
+            foreach (var stat in new[] { "engine", "carHP", "paint", "tires" })
+            {
+                var f = FaultCatalog.RollWearFault(mine, stat, false, "wear", "jpn");
+                if (f == null || !FaultCatalog.GetQuote(S, mine, f, FaultCatalog.Venue.Mechanic).available) continue;
+                fault = f;
+                break;
+            }
+            Check(fault != null, "a fault the mechanic mends", fault?.label);
+            if (fault != null && mech != null)
+            {
+                fault.hidden = false; fault.diagnosed = true;
+                mine.faults.Add(fault);
+                mine.standAt = "mechanic";
+                HomeCalls.TaxiToPlace(S, mech, "service");
+                Set("garageCarId", mine.id);
+                Set("tab", "service");
+                Call("Rebuild");
+                yield return Frames();
+                Check((int)Get("pagerPages") <= 1, "the counter is one screen", Get("pagerPages"));
+                if (Press("Btn_parts_door", "PARTS + TUNING at the counter"))
+                {
+                    yield return Frames();
+                    Check((string)Get("tab") == "tune", "the parts shop", Get("tab"));
+                    Call("GoBack");
+                    yield return Frames();
+                    Check((string)Get("tab") == "service", "BACK is the counter", Get("tab"));
+                }
+                if (Press("Btn_REPAIRS", "REPAIR WHAT IS WRONG"))
+                {
+                    yield return Frames();
+                    Check((string)Get("tab") == "repairs", "the known faults", Get("tab"));
+                    Call("GoBack");
+                    yield return Frames();
+                    Check((string)Get("tab") == "service", "BACK is the counter", Get("tab"));
+                    Press("Btn_REPAIRS", "and in again");
+                    yield return Frames();
+                    int cash = S.money;
+                    var order = FindObjectsByType<Button>().FirstOrDefault(b => b.isActiveAndEnabled && b.interactable && b.GetComponentsInChildren<Text>().Any(t => t.text.StartsWith("MECH ")));
+                    Check(order != null, "MECH can be pressed at the counter");
+                    if (order != null)
+                    {
+                        order.onClick.Invoke();
+                        yield return Frames();
+                        Check(S.money < cash && S.pendingParts.Exists(p => p.carId == mine.id && p.faultId == fault.id), "the repair is ordered and paid", (cash - S.money) + " $");
+                    }
+                }
+                HomeCalls.TaxiVisitOrd = -1;
+            }
+
+            MenuGoPlayCheck.Section("G. BACK from a club's page");
+            Set("tab", "club");
+            Set("clubView", "japanese");
+            Call("Rebuild");
+            yield return Frames();
+            Call("GoBack");
+            yield return Frames();
+            Check((string)Get("tab") == "club" && (string)Get("clubView") == "", "is the list of clubs", Get("tab") + "/" + Get("clubView"));
+
+            MenuGoPlayCheck.Finish();
+            LifeSimManager.UseCareerSave();
+            // PSX_MENU_THEN=parts: the parts shop's own check in the same start (it ends the editor itself)
+            if (System.Environment.GetEnvironmentVariable("PSX_MENU_THEN") == "parts")
+            {
+                EditorApplication.playModeStateChanged += MenuGoPlayCheck.ThenParts;
+                EditorApplication.ExitPlaymode();
+                yield break;
+            }
+            EditorApplication.Exit(MenuGoPlayCheck.failures == 0 ? 0 : 1);
+        }
+    }
+}

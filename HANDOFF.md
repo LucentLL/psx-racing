@@ -1,3 +1,10 @@
+# ROLL-1222 12-22 (`roll-1222`): body lean from each car's own suspension, less than half of PC136's
+- Owner, PC136 slide 1: "way too sensitive ... tuned down at least 50% ... based on stock suspension ratings, and suspension upgrades". Two causes: 1.8 x the car's own figure, and in quick moves the physics' own roll was taken off 0.25 s late (up to 2.6 x).
+- `Scripts/BodyRoll.cs` is the ONE derivation (springs, bars, dampers, tracks, mass, split, height -> deg per g, rhythm, damping): the race reads it off the CarController, the garage off spec + stages + setup (`BodyRoll.Of(spec, stages, setup).DrawnDegPerG`), traffic off class and size. `CarBodyLean.CalmBody` draws 0.85 of it (`DrawnShare`). No per-car table; all 321 cars have spring and weight data on their sheet.
+- PHYSICS CHANGE, bought stages only: a suspension stage now stiffens springs and dampers (`CarTune.SpringAtStage`: x1.5 / 1.5 / 1.8 / 2.4, from the GT4 sheet's Suspension tab, capped at a 3.2 Hz wheel frequency; bars re-solved so the front : rear balance stays). Stock and built race cars: unchanged. `PSX_SUSPRATES=0` = the old stages.
+- Worn struts take the dampers down (`FaultCatalog.DamperMultOf` -> `RaceHandoff.DamperMult` -> `CarController.faultDamperMult`). City traffic leans too now (`CityTraffic.LeanBody`).
+- `PSX_ROLL136=1` = PC136's lean for a comparison. Check: `HandlingPlayCheck` R (`PSX_HANDLING_ONLY=R`, `PSX_R_CARS`, `PSX_R_SNAP`, `PSX_R_UNTIL`, `PSX_R_SELFTEST=1`). Numbers and pictures: scratch `fleet1222\roll\DONE.md`.
+
 # INTEG-4 12-21 (`integ2-1221`): PC136's merge - houses, lawn, snow
 - From mountain-nm 68d2faf6. Merged cleanly, no hand resolution: bldgclt-1221 646cd5cf, grass-1221 6e7b77cb (its later round-3 commits 211c3c9b and 5b1f3553 NOT merged), snow-1221 1d8c7dbd. linefix-1221: see the hand-back.
 - Default in code: PSX_CITY_SMALLBLDG2 ON (`!= "0"`). PSX_CITY_SB2BRICK, PSX_STAGE_GRASSREAL, PSX_CITY_REALVERGE_MED stay OFF; citylawn (CityLawnSet.HDDefault) and snowhd (SnowHD.Default) ON as their branches left them.

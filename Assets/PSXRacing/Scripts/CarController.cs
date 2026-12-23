@@ -230,6 +230,10 @@ namespace PSXRacing
         public float faultGripMult = 1f;
         public float faultBrakeMult = 1f;
         public float faultShiftMult = 1f;
+        /// <summary>What a worn strut leaves of the dampers (2026-12-22): the
+        /// car floats and rocks on after a bump or a turn
+        /// (FaultCatalog.DamperMultOf). 1 = sound.</summary>
+        [System.NonSerialized] public float faultDamperMult = 1f;
         /// <summary>Signed steering bias, added to the steering target.</summary>
         public float faultSteerPull;
         /// <summary>R0a: the car's ALIGNMENT fault as a pull in ROAD-WHEEL
@@ -1046,7 +1050,31 @@ namespace PSXRacing
         /// <summary>The weather's multiplier on the road under the grounded
         /// tyres (their mean): the arcade stabilizer's cap falls with it.</summary>
         float roadSurfaceGrip = 1f;
-        readonly float[] wheelRollAngle = new float[4];
+        /// <summary>
+        /// HOW FAST EACH DRAWN WHEEL TURNS (owner 12-22: "the wheels/tires don't
+        /// seem to rotate at the accurate speeds, matching their cars").
+        /// VISUAL ONLY - nothing here feeds a force. Each wheel rolls at the
+        /// speed of its own patch of road over its own radius; on top of that
+        /// what the tyre solver found for THIS wheel: a driven tyre asked for
+        /// more than its circle runs ahead by the same slide the marks and the
+        /// smoke use (a share of its own speed, never past what the gear and
+        /// the rev limiter allow), a locked one or a rear held by the lever
+        /// stands still. Before: 2 turns a second on both REAR wheels of every
+        /// car, front-drive ones too, and a locked wheel rolled on.
+        /// PSX_WHEELTURN136=1 = as it was, for a comparison.
+        /// </summary>
+        public static bool WheelTurn136 = System.Environment.GetEnvironmentVariable("PSX_WHEELTURN136") == "1";
+        const float WheelLockSeconds = 0.08f, WheelSlipSeconds = 0.08f, WheelCoastSeconds = 4f;
+        readonly double[] wheelRollAngle = new double[4];
+        /// <summary>This tick, per wheel: road speed under it along its own heading; what its slide adds; stands still.</summary>
+        readonly float[] wheelRoadMps = new float[4], wheelRunsAhead = new float[4];
+        readonly bool[] wheelStands = new bool[4];
+        /// <summary>The drawn state: slide eased in, share of the lock, and the tyre's surface speed.</summary>
+        readonly float[] drawnAhead = new float[4], drawnLock = new float[4], drawnMps = new float[4];
+        /// <summary>Degrees wheel i (FL, FR, RL, RR) has turned since the car was made, as drawn, forwards positive.</summary>
+        public double WheelTurnedDeg(int i) => wheelRollAngle[i];
+        /// <summary>The drawn tyre's surface speed, m/s (road speed when it neither slips nor stands).</summary>
+        public float WheelSurfaceMps(int i) => drawnMps[i];
         float steerAngleDeg;
         float shiftTimer;
         float gearJustChangedTimer;
@@ -2094,7 +2122,10 @@ namespace PSXRacing
 
         void ScaleChassisToMass()
         {
-            var ch = StockChassisOf(activeSpec, massKg);
+            // A suspension stage is springs and dampers, not only a height
+            // (2026-12-22; CarTune.SpringAtStage). Bought stages only: a race
+            // car's springs are its sheet's (BoughtOf zeroed them above).
+            var ch = StockChassisOf(activeSpec, massKg, activeTune.suspension);
             springRateFront = ch.springF;
             springRateRear = ch.springR;
             damperFront = ch.damperF;
@@ -2187,7 +2218,11 @@ namespace PSXRacing
         public static float FactoryDiffPreloadOf(CarSpec spec, float driveRadius) =>
             spec != null && spec.lsdInit > 0 ? spec.lsdInit * 9.80665f / Mathf.Max(0.2f, driveRadius) : 0f;
 
-        public static Chassis StockChassisOf(CarSpec spec, float massKg)
+        /// <summary>The chassis at a suspension stage (0 = stock). The stage
+        /// stiffens the springs and the dampers; the bars then make up the same
+        /// front : rear roll split as before, so a stiffer car keeps its
+        /// balance and only moves less.</summary>
+        public static Chassis StockChassisOf(CarSpec spec, float massKg, int suspStage = 0)
         {
             float scale = massKg / ChassisRefMass;
             float wdF = WeightDistFrontOf(spec);
@@ -2196,10 +2231,16 @@ namespace PSXRacing
                 springF = spec != null && spec.springF > 0f ? spec.springF * KgfPerMm : SpringFrontRef * scale,
                 springR = spec != null && spec.springR > 0f ? spec.springR * KgfPerMm : SpringRearRef * scale,
             };
+            if (suspStage > 0)
+            {
+                ch.springF = CarTune.SpringAtStage(ch.springF, massKg * wdF * 0.5f, suspStage);
+                ch.springR = CarTune.SpringAtStage(ch.springR, massKg * (1f - wdF) * 0.5f, suspStage);
+            }
             // The same damping RATIO as the reference, on each axle's own rate
             // and corner mass (for the reference itself this is DamperRef x scale).
             ch.damperF = DampingRatioFront * 2f * Mathf.Sqrt(ch.springF * massKg * wdF * 0.5f);
             ch.damperR = DampingRatioRear * 2f * Mathf.Sqrt(ch.springR * massKg * (1f - wdF) * 0.5f);
+            if (suspStage > 0) { ch.damperF *= CarTune.DamperStageMult(suspStage); ch.damperR *= CarTune.DamperStageMult(suspStage); }
             // ROLL: the reference's total roll stiffness at this mass (springs
             // and bars, each axle t^2 (k/2 + bar)), with the springs now the
             // sheet's, split front:rear at the car's weight split plus the
@@ -3244,7 +3285,7 @@ namespace PSXRacing
                     // compression from 0 to full in one tick and fires the car away.
                     float compressionVel = Mathf.Clamp((compression - prevCompression[i]) / dt, -4f, 4f);
                     float k = front ? springRateFront : springRateRear;
-                    float c = front ? damperFront : damperRear;
+                    float c = (front ? damperFront : damperRear) * faultDamperMult;
                     // PRELOAD: the spring holds this axle at the reference sag
                     // (plus the sheet's rake) whatever its rate and its share of
                     // the weight - a soft front-heavy car does not sit on its
@@ -4148,6 +4189,23 @@ namespace PSXRacing
                 wheelContacts[i].slide = Mathf.Sqrt(latSlide * latSlide + longSlide * longSlide);
                 wheelContacts[i].longSlide = longSlide;
                 wheelContacts[i].forward = wheelForward;
+                // What the drawn wheel does with it (WheelTurn136): read by UpdateWheelVisuals, by no force.
+                wheelRoadMps[i] = vLong;
+                wheelStands[i] = handLocked || parkHold || wheelLocked[i];
+                wheelRunsAhead[i] = 0f;
+                if (driveOver > 0f && !wheelStands[i])
+                {
+                    float ahead = driveOver * Mathf.Max(rollSpeed, SpinScrubSpeed);
+                    if (spinAgainst) ahead = Mathf.Max(ahead, rollSpeed);
+                    float way = Mathf.Sign(driveDemand);
+                    if (ratio != 0f && way == Mathf.Sign(ratio))
+                    {
+                        // Power: no faster than the engine can turn it in this gear.
+                        float limit = revLimitRPM / (Mathf.Abs(ratio) * finalDrive) * (2f * Mathf.PI / 60f) * WheelRadiusOf(i);
+                        wheelRunsAhead[i] = way * Mathf.Min(ahead, Mathf.Max(0f, limit - way * vLong));
+                    }
+                    else wheelRunsAhead[i] = -Mathf.Sign(vLong) * Mathf.Min(ahead, rollSpeed);   // engine braking past the grip drags it slower, never backwards
+                }
 
                 float fLat = TireCurve(slip, C);
                 float latCap = Mathf.Sqrt(Mathf.Max(circle * circle - fLong * fLong, 0f));
@@ -4493,6 +4551,7 @@ namespace PSXRacing
         {
             float rollPerR = forwardSpeed * Mathf.Rad2Deg * dt;
             float spinExtra = wheelSpin * 720f * dt;
+            float ease = 1f - Mathf.Exp(-dt / WheelSlipSeconds);
 
             for (int i = 0; i < 4; i++)
             {
@@ -4518,11 +4577,20 @@ namespace PSXRacing
                     ? Quaternion.Euler(0f, SteerDegFor(i), 0f)
                     : Quaternion.identity;
 
+                if (wheelGrounded[i])
+                {
+                    drawnAhead[i] += (wheelRunsAhead[i] - drawnAhead[i]) * ease;
+                    drawnLock[i] = Mathf.MoveTowards(drawnLock[i], wheelStands[i] ? 1f : 0f, dt / WheelLockSeconds);
+                    drawnMps[i] = (wheelRoadMps[i] + drawnAhead[i]) * (1f - drawnLock[i]);
+                }
+                else drawnMps[i] *= Mathf.Exp(-dt / WheelCoastSeconds);   // in the air it runs on
+
                 if (wheelMeshes[i] != null)
                 {
-                    wheelRollAngle[i] += rollPerR / WheelRadiusOf(i) + (front ? 0f : spinExtra);
+                    wheelRollAngle[i] += WheelTurn136 ? rollPerR / WheelRadiusOf(i) + (front ? 0f : spinExtra)
+                                                      : drawnMps[i] / WheelRadiusOf(i) * Mathf.Rad2Deg * dt;
                     float sign = (i % 2 == 0) ? -1f : 1f;
-                    wheelMeshes[i].localRotation = Quaternion.Euler(wheelRollAngle[i] * sign, 0f, 0f);
+                    wheelMeshes[i].localRotation = Quaternion.Euler((float)(wheelRollAngle[i] % 360.0) * sign, 0f, 0f);
                 }
             }
         }
@@ -4702,6 +4770,7 @@ namespace PSXRacing
             currentRPM = idleRPM;
             wheelSpin = 0f;
             wheelspinRatio = 0f;
+            System.Array.Clear(drawnAhead, 0, 4); System.Array.Clear(drawnLock, 0, 4); System.Array.Clear(drawnMps, 0, 4);
             EbrakeTimer = 0f;
             clutchKickTimer = 0f;
             ebrakePending = 0f;

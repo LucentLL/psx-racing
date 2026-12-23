@@ -169,12 +169,14 @@ namespace PSXRacing.LifeSim
             new System.Collections.Generic.HashSet<string>
             {
                 "charger_70", "civic_eg", "coupe_03", "crown_victoria", "fastback_96", "fixed_roof_99",
-                "flatsix_coupe", "flatsix_coupe_87", "fullsize_police", "fullsize_taxi", "fullsize_trooper", "gt_hardtop_73",
-                "gtr_89", "gtr_99", "hatch_76", "hatch_83_popup", "liftback_95", "midship_coupe",
+                "fullsize_police", "fullsize_taxi", "fullsize_trooper", "gt_hardtop_73",
+                "gtr_89", "gtr_99", "hatch_76", "hatch_83_popup", "liftback_95",
                 "pony_fastback_69", "rally_coupe_98", "roadster_99", "roadster_na_popup",
-                "rx7_fd_93", "rx7_fd_99", "rx7_fd_nowing", "sedan_98", "viper_gts",
-                // cars-1116: the owner's five new shells (S13 painted, A70 modelled on the body, Z30, F-body, FC painted)
-                "coupe_88", "gt_liftback_88", "lux_coupe_97", "pony_coupe_67", "rotary_coupe_87",
+                "viper_gts",
+                // cars-1116: the owner's new shells (S13, F-body, FC painted)
+                "coupe_88", "pony_coupe_67", "rotary_coupe_87",
+                // cars2-1222: the new deliveries of the A70, Z30, NSX shape, sedan 98 and the three FDs have bare
+                // walls, the two 911 shapes a dark hub (rendered wheels off, all four sides): off this list, they get the drawn disc.
                 // cars-1127: the owner's 1996 pony coupe (rotor + caliper modelled on the body)
                 "pony_coupe_96",
             };
@@ -431,6 +433,7 @@ namespace PSXRacing.LifeSim
         {
             EnsureRig();
             if (cam == null || !Visible) return;
+            PosePlate();
             // The showroom (CarViewer.Studio.cs) draws its own, bigger picture.
             if (studio && studioImage != null) { RenderStudio(); return; }
             RenderClassic();
@@ -553,6 +556,7 @@ namespace PSXRacing.LifeSim
             nextWheelKey = null;
             if (def.key == shownKey && skin == shownSkin && geo.Equals(shownGeo) && wheelKey == shownWheelKey)
             {
+                PlateFor(owner);
                 Dress(owner);   // the same shell: another car's rows (< >), or a repair since
                 return;
             }
@@ -633,6 +637,8 @@ namespace PSXRacing.LifeSim
             PlaceCamera();
             if (wheelsOff) SetWheelsOff(true);
             shownSlide = new Vector3(0f, 0f, -centre);
+            SeatPlate(def);
+            PlateFor(owner);
             Dress(owner);
         }
 
@@ -662,6 +668,7 @@ namespace PSXRacing.LifeSim
         {
             if (Shown == null || rig == null || bodyRenderer == null) return;
             DamageView.Dress(rig, bodyRenderer, Shown, shownFit, shownSlide, car, wheelRenderers);
+            if (car != null) PlateFor(car);   // the visit's car: its owner's plate
         }
 
         void PlaceCamera()
@@ -758,6 +765,7 @@ namespace PSXRacing.LifeSim
         public RawImage AttachTo(RectTransform panel)
         {
             EnsureRig();
+            EndFaceTail();
             LeaveStudio();   // a panel, not the showroom (no-op unless one was up)
             var go = new GameObject("CarView");
             go.transform.SetParent(panel, false);

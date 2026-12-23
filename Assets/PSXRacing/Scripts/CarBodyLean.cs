@@ -105,9 +105,97 @@ namespace PSXRacing
         // of it: lap times and balance cannot move. RollGain 1.8 puts the
         // 1990s bands where the brief has them (soft saloon 5-7 deg/g, sports
         // coupe 3-4, race car 1-2) from each car's own physics gradient.
+        // ---- 2026-12-22: BY ITS OWN SUSPENSION, AND CALM ---------------------
+        // The owner, after two days with the above: "a great step forward for
+        // immersion, but it is currently way too sensitive. Could probably be
+        // tuned down at least 50%. Then should be based on stock suspension
+        // ratings, and suspension upgrades." Two causes:
+        //  1. SIZE: 1.8 x the car's own figure, on every car.
+        //  2. SPEED: the lean asked for the total minus the physics' own roll
+        //     SMOOTHED over 0.25 s, so for the first quarter second of every
+        //     steering move the body was sent past the total by the physics'
+        //     whole roll: 2.6 x in a flick, 1.6 x in a small correction.
+        // NOW the drawn body is one sprung mass on the car's own numbers
+        // (BodyRoll: springs, bars, dampers, tracks, height, mass - parts,
+        // tuning and worn dampers included), leaning BodyRoll.DrawnShare of its
+        // static figure. The rigid body underneath rolls too, so the shell turns
+        // by the DIFFERENCE of two models fed the same g: the body the player
+        // should see, less the roll the physics makes of that g. In a steady
+        // turn the two nearly cancel and the picture IS the physics; a kerb or a
+        // camber, which the model of the physics does not contain, still shows.
+        /// <summary>The g the drawn body leans to, eased over this (s): a tap
+        /// of the wheel is over before the body has gone anywhere.</summary>
+        const float CalmGTau = 0.08f;
+        /// <summary>The drawn body's damping over the dampers' own share of
+        /// critical in roll: tyres, bushes and seats take the ringing out of a
+        /// real car as well. A stock car comes to 0.5-0.8 (one soft roll, no
+        /// wag), a worn strut to 0.2-0.3 (it floats and rocks on), a race
+        /// coilover to 1 (it is just there).</summary>
+        const float CalmDamping = 1.7f;
+        /// <summary>Dive and squat on top of the physics' own, as a share of
+        /// the car's own pitch figure (1.2 deg/g on every car before: the
+        /// catalogue's middle car keeps about what it had, a soft one dives
+        /// more, a stiff one less).</summary>
+        const float PitchShare = 0.5f;
+        /// <summary>PSX_ROLL136=1: PC136's lean, for a before / after
+        /// (HandlingPlayCheck R).</summary>
+        public static bool Pc136 = System.Environment.GetEnvironmentVariable("PSX_ROLL136") == "1";
+
+        BodyRoll.Ride ride;
+        int rideAge;
+        /// <summary>This car's figures, re-read off the car a few times a
+        /// second (a fault or a setup can change them under way).</summary>
+        public BodyRoll.Ride Ride
+        {
+            get
+            {
+                if (rideAge <= 0) { ride = BodyRoll.Of(car); rideAge = 20; }
+                return ride;
+            }
+        }
+        float calmG, pitchG;
+        float seen, seenV, below, belowV;   // the body the player sees; the model of the physics' own roll
+
+        void CalmBody(float dt, bool grounded, float hitLatDv)
+        {
+            rideAge--;
+            var r = Ride;
+            float w = 2f * Mathf.PI * Mathf.Clamp(r.rollHz, 0.6f, 4.5f);
+            float zBelow = Mathf.Clamp(r.rollDamping, 0.06f, 1.2f);
+            float zSeen = Mathf.Clamp(r.rollDamping * CalmDamping, 0.15f, 1.2f);
+            calmG = Mathf.Lerp(calmG, latG, 1f - Mathf.Exp(-dt / CalmGTau));
+            float gSeen = r.rollDegPerG * BodyRoll.DrawnShare;
+            // OUT OF THE TURN: latG is accel . right, + in a right turn, and a
+            // right turn lifts the right sill (+z). See SprungBody.
+            float wantSeen = grounded ? Mathf.Clamp(calmG, -WeightMaxG, WeightMaxG) * gSeen : 0f;
+            float wantBelow = grounded ? Mathf.Clamp(latG, -WeightMaxG, WeightMaxG) * r.rollDegPerG * BodyRoll.PhysicsShare : 0f;
+            // A hit's sideways velocity change, as the roll rate it gives a
+            // sprung body about its roll axis: w^2 (m g h / K) dv / g.
+            if (hitLatDv != 0f) seenV += w * w * r.rollDegPerG * hitLatDv / 9.81f;
+            float cap = gSeen * WeightClampG;
+            int n = Mathf.Clamp(Mathf.CeilToInt(dt * 240f), 1, 16);
+            float h = dt / n;
+            for (int k = 0; k < n; k++)
+            {
+                seenV += (w * w * (wantSeen - seen) - 2f * zSeen * w * seenV) * h;
+                seen += seenV * h;
+                if (Mathf.Abs(seen) > cap) { seen = Mathf.Sign(seen) * cap; if (seenV * seen > 0f) seenV *= -0.3f; }
+                belowV += (w * w * (wantBelow - below) - 2f * zBelow * w * belowV) * h;
+                below += belowV * h;
+            }
+            roll = seen - below;
+            rollV = seenV - belowV;
+
+            pitchG = Mathf.Lerp(pitchG, Mathf.Clamp(longG, -PitchMaxG, PitchMaxG), 1f - Mathf.Exp(-dt / LongGTau));
+            float wantPitch = grounded ? -pitchG * r.pitchDegPerG * PitchShare : 0f;
+            float next = Mathf.Lerp(pitch, wantPitch, 1f - Mathf.Exp(-dt / PitchTau));
+            pitch = Mathf.MoveTowards(pitch, next, PitchRateDegPerSec * dt);
+            pitchV = 0f;
+        }
+
         /// <summary>LAB row "bodyweight" (live). Off = the old flat lean.</summary>
         public static bool Weight = System.Environment.GetEnvironmentVariable("PSX_BODYWEIGHT") != "0";
-        /// <summary>The drawn body's total lean over the physics' own (both axes).</summary>
+        /// <summary>PC136: the drawn body's total lean over the physics' own (both axes).</summary>
         public const float RollGain = 1.8f;
         /// <summary>g filter (NEW): only the per-tick jitter of a differenced
         /// velocity; the sprung body below does the rest.</summary>
@@ -169,6 +257,7 @@ namespace PSXRacing
         /// body, hit near its CG, barely rolls).</summary>
         void SprungBody(float dt, bool grounded, float hitLatDv, float hitLongDv)
         {
+            if (!Pc136) { CalmBody(dt, grounded, hitLatDv); return; }
             var s = SprungOf(car);
             float wr = 2f * Mathf.PI * Mathf.Clamp(s.rollHz, 0.6f, 4f);
             float wp = 2f * Mathf.PI * Mathf.Clamp(s.pitchHz, 0.6f, 4f);
@@ -300,7 +389,7 @@ namespace PSXRacing
             // its gradient in a steady bend). NEW reads only on frames that
             // stepped, over the time the physics actually advanced, and holds
             // the last reading between them.
-            if (Weight) OldPitch(dt, fwdV, car.anyWheelGrounded);
+            if (Weight && Pc136) OldPitch(dt, fwdV, car.anyWheelGrounded);
             if (Weight && Application.isPlaying)
             {
                 double ft = Time.fixedTimeAsDouble;

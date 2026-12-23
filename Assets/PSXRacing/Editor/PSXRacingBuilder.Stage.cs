@@ -3744,6 +3744,7 @@ namespace PSXRacing.EditorTools
             int nearChunks = 0, farChunks = 0, nearVerts = 0, farVerts = 0, withColl = 0;
 
             // NEAR: 12 m cells in 240 m chunks over the corridor band.
+            beachNearLaid.Clear(); beachFarCut = 0;
             ForEachChunk(b, NearChunk, NearCoverage, (cx, cz, ox, oz) =>
             {
                 float mid = RouteDistanceCoarse(ox + NearChunk * 0.5f, oz + NearChunk * 0.5f);
@@ -3752,6 +3753,7 @@ namespace PSXRacing.EditorTools
                                          splitSand: sandy, sandTile: theme.sandTile,
                                          marshTile: theme.marshTile);
                 if (mesh == null) return;
+                beachNearLaid.Add((cx, cz));
                 nearVerts += mesh.vertexCount;
                 var go = ChunkGO(root.transform, "GroundN_" + cx + "_" + cz, mesh,
                                  mesh.subMeshCount > 1 ? BeachChunkMats(nearMats, ox, oz, NearChunk) : new[] { nearMat },
@@ -3806,7 +3808,7 @@ namespace PSXRacing.EditorTools
             BuildStageHorizon(b, root.transform, farMat);
 
             Log($"Stage ground: {nearChunks} near chunks ({nearVerts} verts, {withColl} with colliders), " +
-                $"{farChunks} far chunks ({farVerts} verts).");
+                $"{farChunks} far chunks ({farVerts} verts)" + (beachFarCut > 0 ? $"; {beachFarCut} far squares left out over the ocean beach." : "."));
 
             BuildStageSea(b, root.transform);
         }
@@ -5261,6 +5263,8 @@ namespace PSXRacing.EditorTools
                     // two grids overlap by a cell and the seam stays sealed.
                     if (routeD != null && routeD[a] < dropInside && routeD[b] < dropInside &&
                         routeD[c] < dropInside && routeD[e2] < dropInside) continue;
+                    // (water3) the ocean beach: no 60 m square over ground the near chunks already draw (BeachFarOverNear)
+                    if (routeD != null && BeachFarOverNear(ox + (gx + 0.5f) * cell, oz + (gz + 0.5f) * cell)) continue;
                     // ANY corner inside the tube's footprint: the quad goes.
                     // A quad that straddles the tube's edge would run its
                     // diagonal from the ridge above down through the road

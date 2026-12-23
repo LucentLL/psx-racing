@@ -66,6 +66,7 @@ namespace PSXRacing.LifeSim
         public RawImage AttachStudio(RectTransform panel)
         {
             EnsureRig();
+            EndFaceTail();
             // The angle carries over a rebuild of the same page (a button
             // pressed under the stage); a browse to another car starts it at
             // the showroom angle (ResetStudioAngle), and so does a car first
@@ -115,6 +116,7 @@ namespace PSXRacing.LifeSim
         {
             clock = now;
             dt = Mathf.Clamp(dt, 0f, 0.1f);
+            if (TickTail()) return;   // CHANGE PLATE: at rest, its tail to the camera
             if (!turning && turnVel != 0f)
             {
                 yaw += turnVel * dt;
@@ -294,6 +296,7 @@ namespace PSXRacing.LifeSim
         /// look adds) up, from a little above the roof line.</summary>
         void PlaceStudioCamera(float aspect)
         {
+            if (plateClose) { PlaceTailCamera(aspect); return; }
             float vf = StudioFov * Mathf.Deg2Rad * 0.5f;
             float hf = Mathf.Atan(Mathf.Tan(vf) * aspect);
             float pitch = StudioPitch * Mathf.Deg2Rad;

@@ -71,6 +71,34 @@ namespace PSXRacing.EditorTools
                 System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_driveside.txt"), log.ToString());
         }
 
+        /// <summary>Only what a change to springs, dampers, faults or the
+        /// lean can touch (ROLL-1222), for a shared sandbox: a minute or two,
+        /// no scene build. Writes PSXRacing_selftest_roll.txt.</summary>
+        public static void RunRoll()
+        {
+            log = new StringBuilder();
+            failures = 0;
+            var editionWas = Edition.Simulated;
+            bool homeMenuWas = HomeMenu.On;
+            Edition.Simulate(EditionKind.All);
+            HomeMenu.On = false;
+            try
+            {
+                Guard(nameof(TestFaultGate), TestFaultGate);
+                Guard(nameof(TestCarCatalog), TestCarCatalog);
+                Guard(nameof(TestRaceCarsBuilt), TestRaceCarsBuilt);
+                Guard(nameof(TestUpgrades), TestUpgrades);
+                Guard(nameof(TestAdvancedTuning), TestAdvancedTuning);
+                Guard(nameof(TestDebugBench), TestDebugBench);
+                Guard(nameof(TestDriveSideSpec), TestDriveSideSpec);
+                Guard(nameof(TestSenseOfSpeed), TestSenseOfSpeed);
+            }
+            finally { HomeMenu.On = homeMenuWas; Edition.Simulate(editionWas); }
+            Line(failures == 0 ? "ROLL SELF-TEST OK" : "ROLL SELF-TEST FAILED (" + failures + ")");
+            System.IO.File.WriteAllText(
+                System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_roll.txt"), log.ToString());
+        }
+
         /// <summary>Only the cockpit arms' pins (TestCockpitArms): seconds, no
         /// scene build. Writes PSXRacing_selftest_cockpitarms.txt.</summary>
         public static void RunCockpitArms()
@@ -202,6 +230,7 @@ namespace PSXRacing.EditorTools
             // them should inherit what that leaves behind.
             HomeMenu.On = homeMenuWas;
             RunLeaksR0bTests();
+            RunBenchTests();   // HIDDEN-1222: the bench never tells whether a check passed: LifeSimSelfTest.Bench.cs
 
             Line(failures == 0 ? "SELF-TEST OK" : "SELF-TEST FAILED (" + failures + ")");
             Debug.Log(log.ToString());
@@ -1307,9 +1336,10 @@ namespace PSXRacing.EditorTools
                   "STEERING scales the command (100% = as before) and clamps at full lock",
                   s50 + " / " + s100 + " / " + s150 + " / " + sFull);
             var audioRows = SettingsCatalog.Items(null, SettingsTab.Audio);
-            Check(audioRows.Count == 3 && audioRows.All(o => o.IsSlider) &&
-                  audioRows.Select(o => o.name).SequenceEqual(new[] { "MASTER", "ENGINE", "EFFECTS" }),
-                  "AUDIO is MASTER, ENGINE and EFFECTS - only what the sound really splits into");
+            Check(audioRows.Select(o => o.name).SequenceEqual(new[] { "MASTER", "ENGINE", "EFFECTS", "MUSIC", "SOUNDTRACK", "DRUM & BASS", "TRACK" }) &&
+                  audioRows.Take(4).All(o => o.IsSlider) && audioRows.Skip(4).All(o => !o.IsSlider),
+                  "AUDIO is MASTER, ENGINE, EFFECTS and the soundtrack's four rows: seven, no scrolling",
+                  string.Join(",", audioRows.Select(o => o.name)));
             var driveOpts = SettingsCatalog.Items(new SettingsHost { debugInfo = () => false, toggleDebugInfo = () => { },
                                                                      openBench = () => { } }, () => { });
             Check(driveOpts.Any(o => o.name == "CAMERA" && o.tab == SettingsTab.Gameplay) &&
@@ -10118,6 +10148,7 @@ namespace PSXRacing.EditorTools
                         { "gt_liftback_88", @"^Toyota SUPRA (3\.0GT Turbo A `88|2\.5GT Twin Turbo R `90)$" },
                         { "pony_coupe_67", @"^Chevrolet Camaro SS 350 `67$" },
                         { "pony_coupe_96", @"^Pony Coupe GT `96$" },   // cars-1127: the owner's 1996 pony coupe, new row
+                        { "gt_coupe_92", @"^Mitsubishi 3000GT .*`9[568]$" },   // cars2-1222: his GTO on the eight 3000GT rows
                     };
                     var rows = new System.Collections.Generic.Dictionary<string, int>();
                     int stray = 0;
@@ -10133,9 +10164,9 @@ namespace PSXRacing.EditorTools
                     }
                     int Rows(string k) => rows.TryGetValue(k, out int n) ? n : 0;
                     Check(stray == 0 && Rows("coupe_88") == 4 && Rows("rotary_coupe_87") == 3 && Rows("lux_coupe_97") == 1 &&
-                          Rows("gt_liftback_88") == 2 && Rows("pony_coupe_67") == 1 && Rows("pony_coupe_96") == 1,
+                          Rows("gt_liftback_88") == 2 && Rows("pony_coupe_67") == 1 && Rows("pony_coupe_96") == 1 && Rows("gt_coupe_92") == 8,
                           "cars-1116/1127: the S13 notchback, FC, Z30, A70, `67 and `96 pony coupes dress exactly their rows",
-                          $"S13 {Rows("coupe_88")}/4 FC {Rows("rotary_coupe_87")}/3 Z30 {Rows("lux_coupe_97")}/1 A70 {Rows("gt_liftback_88")}/2 67 {Rows("pony_coupe_67")}/1 96 {Rows("pony_coupe_96")}/1, stray {stray}");
+                          $"S13 {Rows("coupe_88")}/4 FC {Rows("rotary_coupe_87")}/3 Z30 {Rows("lux_coupe_97")}/1 A70 {Rows("gt_liftback_88")}/2 67 {Rows("pony_coupe_67")}/1 96 {Rows("pony_coupe_96")}/1 3000GT {Rows("gt_coupe_92")}/8, stray {stray}");
                 }
                 // The owner's 2026-10-02 set.
                 int integra = 0, integraOk = 0, s2k = 0, s2kOk = 0, prelude = 0, preludeOk = 0;
@@ -12506,6 +12537,40 @@ namespace PSXRacing.EditorTools
                   CarBodyLean.RollDegFor(5f));
             Check(CarBodyLean.PitchDegFor(-1f) > 0f && CarBodyLean.PitchDegFor(1f) < 0f,
                   "braking dives the nose, throttle squats it");
+
+            // ROLL-1222: the lean comes off the car's own suspension (BodyRoll).
+            // Every catalogue car: no stage leans more than the one below, and
+            // on a stock car a stiffer spring, a stiffer bar and a lower ride
+            // each lean less, worn dampers settle later and lean no less.
+            int stageOdd = 0, partOdd = 0, asked = 0;
+            string oddName = "";
+            foreach (var s in CarCatalog.All)
+            {
+                float prev = float.MaxValue;
+                for (int k = 0; k <= CarTune.MaxStage; k++)
+                {
+                    float d = BodyRoll.Of(s, new CarTune.Stages { suspension = k }).DrawnDegPerG;
+                    if (d > prev + 0.005f) { stageOdd++; oddName = s.name; }
+                    prev = d;
+                }
+                if (s.IsBuiltToTune) continue;
+                asked++;
+                float stock = BodyRoll.Of(s, default).rollDegPerG;
+                if (BodyRoll.Of(s, default, new CarSetup { springFront = 1f, springRear = 1f }).rollDegPerG >= stock ||
+                    BodyRoll.Of(s, default, new CarSetup { arbFront = 1f, arbRear = 1f }).rollDegPerG >= stock ||
+                    BodyRoll.Of(s, default, new CarSetup { rideHeight = -1f }).rollDegPerG >= stock) { partOdd++; oddName = s.name; }
+            }
+            Check(stageOdd == 0, "no car leans more on a better suspension stage", stageOdd + " " + oddName);
+            Check(partOdd == 0, "a stiffer spring, a stiffer bar or a lower car leans less (" + asked + " road cars)", partOdd + " " + oddName);
+            var sound = new BodyRoll.Chassis { massKg = 1400f, weightFront = 0.55f, wheelbase = 2.6f, trackF = 1.5f, trackR = 1.5f,
+                springF = 30000f, springR = 28000f, barF = 12000f, barR = 8000f, damperF = 3000f, damperR = 2800f,
+                cgOverRoad = 0.5f, inertiaRoll = 500f, inertiaPitch = 2100f };
+            var worn = sound;
+            float left = FaultCatalog.DamperMultOf("strut_wear");
+            worn.damperF *= left; worn.damperR *= left;
+            Check(BodyRoll.Of(worn).rollDamping < BodyRoll.Of(sound).rollDamping * 0.5f &&
+                  Mathf.Approximately(BodyRoll.Of(worn).rollDegPerG, BodyRoll.Of(sound).rollDegPerG),
+                  "worn struts take the damping out of the roll, not the springs", BodyRoll.Of(worn).rollDamping);
 
             Check(Mathf.Approximately(CarController.EbrakeKickScrub, 0.0275f),
                   "a handbrake kick scrubs 2.75% of speed at full steer and vmax", CarController.EbrakeKickScrub);

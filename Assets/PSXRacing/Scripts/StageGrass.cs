@@ -45,9 +45,22 @@ namespace PSXRacing
         const float VergeNew = 4f;
         const string Sheet = "Grass01_BigUV";
         /// <summary>A verge material as its scene was built (put back exactly), and whether it wears the real size now.</summary>
-        sealed class Was { public Vector2 scale; public Texture blendTex; public Vector4 blend; public Color blendTint; public bool blendOn, now; }
+        sealed class Was { public Vector2 scale; public Texture blendTex; public Vector4 blend; public Color blendTint; public bool blendOn, now; public Texture town; public Color tint; public float rep; }
         static readonly Dictionary<Material, Was> verge = new Dictionary<Material, Was>();
         public static int VergeMats => verge.Count;
+        /// <summary>The mown verge in the dresses that show grass (LawnBlades stands its blades on these): green in spring and summer,
+        /// the ground's own straw in fall. Winter's is bare leaf litter, snow's is snow: none.</summary>
+        public static readonly HashSet<Material> BladeSet = new HashSet<Material>();
+        static void AddBlades(SeasonDress.Entry e)
+        {
+            bool mown = e.baseMat != null && verge.ContainsKey(e.baseMat);
+            if (e.variants != null) foreach (var m in e.variants) if (m != null && verge.ContainsKey(m)) mown = true;
+            if (!mown) return;
+            if (e.baseMat != null) BladeSet.Add(e.baseMat);
+            if (e.variants == null) return;
+            foreach (var m in e.variants) if (m != null) BladeSet.Add(m);
+            foreach (int d in new[] { (int)Season.Winter, Seasons.DressSnow }) if (d < e.variants.Length && e.variants[d] != null) BladeSet.Remove(e.variants[d]);
+        }
 
         /// <summary>A scene's wardrobe is up (SeasonDress.Register): its mown-verge materials found, and dressed as the row says.</summary>
         public static void Scene(SeasonDress.Entry[] entries)
@@ -59,6 +72,7 @@ namespace PSXRacing
                 if (e == null) continue;
                 Add(e.baseMat);
                 if (e.variants != null) foreach (var m in e.variants) Add(m);
+                AddBlades(e);
             }
             PushVerge();
         }
@@ -79,19 +93,49 @@ namespace PSXRacing
             };
         }
 
+        /// <summary>Lake Lure's lawns and low grass cuts (LakeLure_TownGrass, _BankGrass) wear another, coarser photograph, 4 and 4.5 m a repeat,
+        /// and no season of their own. Under the real blades they get the verge's sheet at its size and the verge's colour, while grass is
+        /// green or turning; in winter and in snow they stay as built. Called for every material of the scene's one search (LawnBlades.Stage).</summary>
+        internal static void Lawn(Material m)
+        {
+            if (m == null || verge.ContainsKey(m)) return;
+            bool bank = m.name.EndsWith("_BankGrass", System.StringComparison.Ordinal);
+            if (!bank && !m.name.EndsWith("_TownGrass", System.StringComparison.Ordinal)) return;
+            int d = SeasonDress.AppliedDress;
+            if (d < 0 || d == (int)Season.Winter || d == Seasons.DressSnow || !m.HasProperty("_BlendTex") || !m.HasProperty("_LawnEven")) return;
+            Texture sheet = null;
+            foreach (var kv in verge) if (kv.Key != null && kv.Value.town == null) { sheet = kv.Key.mainTexture; break; }
+            if (sheet == null || m.mainTexture == null) return;
+            var w = new Was
+            {
+                scale = m.mainTextureScale, blendTex = m.GetTexture("_BlendTex"), blend = m.GetVector("_BlendParams"), blendTint = m.GetColor("_BlendTint"),
+                blendOn = m.IsKeywordEnabled("PSX_GROUNDBLEND"), town = TextureTier.OriginalOf(m.mainTexture) ?? m.mainTexture, tint = m.color, rep = (bank ? 4.5f : 4f) / 3.25f,
+            };
+            townSheet = sheet; verge[m] = w; BladeSet.Add(m);
+            if (LawnBlades.On) Put(m, w, true);
+        }
+        static Texture townSheet;
+
         /// <summary>The verge as the rows say. A row that is OFF writes nothing: the materials stay the scene's own.</summary>
-        public static void PushVerge() { foreach (var kv in verge) if (kv.Key != null && (real || kv.Value.now)) Put(kv.Key, kv.Value, real); }
-        static void AsBuilt() { foreach (var kv in verge) if (kv.Key != null && kv.Value.now) Put(kv.Key, kv.Value, false); verge.Clear(); }
+        public static void PushVerge() { foreach (var kv in verge) { bool to = kv.Value.town != null ? LawnBlades.On : VergeReal; if (kv.Key != null && (to || kv.Value.now)) Put(kv.Key, kv.Value, to); } }
+        /// <summary>The verge's photograph at its real size: with this row, and under the real blades (LawnBlades), whose size it must share.</summary>
+        static bool VergeReal => real || LawnBlades.On;
+        static void AsBuilt() { foreach (var kv in verge) if (kv.Key != null && kv.Value.now) Put(kv.Key, kv.Value, false); verge.Clear(); BladeSet.Clear(); }
 
         static void Put(Material m, Was w, bool now)
         {
             w.now = now;
-            m.mainTextureScale = now ? new Vector2(VergeNew, VergeNew) : w.scale;
+            // (the old sheet's HD normal and roughness go with it; put back, Stamp dresses the original in its tier again)
+            if (w.town != null && now) m.DisableKeyword("PSX_HD");
+            // (Stamp: the old sheet is raw 16-bit data the shader decodes, the new one is not: without it these lawns were nearly black)
+            if (w.town != null) { m.mainTexture = now ? townSheet : w.town; m.color = now ? Color.white : w.tint; PSXTexDecode.Stamp(m); }
+            m.mainTextureScale = now ? Vector2.one * (w.town != null ? w.rep : VergeNew) : w.scale;
             if (m.HasProperty("_BlendTex")) m.SetTexture("_BlendTex", now ? m.mainTexture : w.blendTex);
             if (m.HasProperty("_BlendParams")) m.SetVector("_BlendParams", now ? new Vector4(1f / 6.7f, 9f, 0.45f, 1f) : w.blend);
             if (m.HasProperty("_BlendTint")) m.SetColor("_BlendTint", now ? Color.white : w.blendTint);
             if (now || w.blendOn) m.EnableKeyword("PSX_GROUNDBLEND"); else m.DisableKeyword("PSX_GROUNDBLEND");
             m.SetVector(CityLawnSet.IdGraze, now && CityLawnSet.Low ? CityLawnSet.LowParams : Vector4.zero);
+            LawnBlades.Dress(m, now && LawnBlades.On);
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]

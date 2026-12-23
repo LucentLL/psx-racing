@@ -50,6 +50,13 @@ namespace PSXRacing
             public string dir;           // fwd | rev
             public int loop;
             public Gate[] cps;
+            /// <summary>A REVERSE ON ITS OWN ROAD (12-22): where the forward chain runs on one carriageway of a divided
+            /// road, the way back is the other carriageway (checkpoints.mjs, legalReverse). Its road, laid like a route's,
+            /// and the menu's coarse line (x, z every 20 m). Empty: the reverse is the forward road turned round.</summary>
+            public float lengthM, startM, finishM;
+            public int[] edges, dirs;
+            public float[] pts;
+            public bool HasRoad => edges != null && dirs != null && edges.Length > 0 && edges.Length == dirs.Length && pts != null && pts.Length >= 4;
         }
 
         [System.Serializable]
@@ -104,6 +111,7 @@ namespace PSXRacing
         /// <summary>The file for a route id, parsed once (null: no file, or it does not parse).</summary>
         public static Data Load(string routeId)
         {
+            routeId = FileId(routeId);
             if (string.IsNullOrEmpty(routeId)) return null;
             if (cache.TryGetValue(routeId, out var d)) return d;
             d = null;
@@ -125,6 +133,27 @@ namespace PSXRacing
             }
             cache[routeId] = d;
             return d;
+        }
+
+        /// <summary>The route id of a reverse on its own road: its forward route's id and this. It has no file of its own:
+        /// it is the "rev" chain of the forward route's.</summary>
+        public const string RevSuffix = "_rev";
+        public static string FileId(string routeId) =>
+            !string.IsNullOrEmpty(routeId) && routeId.EndsWith(RevSuffix, System.StringComparison.Ordinal)
+                ? routeId.Substring(0, routeId.Length - RevSuffix.Length) : routeId;
+
+        /// <summary>PSX_REV_ROAD=0: every reverse twin drives its forward road turned round, as before 12-22 (TRYON STREET
+        /// SPRINT II: 1.8 km against North Tryon's one-way carriageway, its grid included).</summary>
+        public static bool RevRoadOn => System.Environment.GetEnvironmentVariable("PSX_REV_ROAD") != "0";
+
+        /// <summary>The "rev" chain of a route that has a road of its own, or null.</summary>
+        public static Chain RevRoad(string routeId)
+        {
+            if (!RevRoadOn) return null;
+            var d = Load(routeId);
+            if (d == null || d.chains == null) return null;
+            foreach (var c in d.chains) if (c != null && c.dir == "rev" && c.HasRoad) return c;
+            return null;
         }
 
         /// <summary>The race card's facts for a venue that races as a checkpoint race ("  ·  15 CHECKPOINTS  ·  ANY

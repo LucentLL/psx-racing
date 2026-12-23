@@ -424,7 +424,7 @@ namespace PSXRacing.EditorTools
                 CityPlayCheck.Check(!DriveThru.AtBay && DriveThru.Prompt == null && !center.Contains("ORDER"),
                     "CITY: no ORDER prompt at the window", "centre: '" + center + "'");
                 CityPlayCheck.Check(action == "", "CITY: no ORDER button");
-                CityPlayCheck.Check(!lap.Contains(label) && !lap.Contains(" km") && !lap.EndsWith(" m"),
+                CityPlayCheck.Check(!lap.Contains(label) && !lap.Contains(" km") && !lap.EndsWith(" m") && !lap.Contains(" mi") && !lap.EndsWith(" ft"),
                     "CITY: no food signpost in the lap slot", "lap slot: '" + lap + "'");
                 CityPlayCheck.Check(!storeOpen, "CITY: no store is open");
             }

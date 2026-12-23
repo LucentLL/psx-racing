@@ -297,6 +297,8 @@ namespace PSXRacing.EditorTools
             { "flatsix_coupe", 0.27f },
             { "flatsix_coupe_87", 0.27f },
             { "classic_van", 0.68f },
+            { "gt_coupe_92", 0.456f },   // cars2-1222: the black plate recess in the bumper (the flat-panel rule took the red panel between the lamps)
+            { "lux_coupe_97", 0.423f },  // cars2-1222: v13, the recess in the bumper (as v03; the rule took the boot lid)
             { "mustang_67", 0.40f },   // a 67 fastback: the cap in the lamp panel, the plate under the bumper (as pony_fastback_69)
         };
 
