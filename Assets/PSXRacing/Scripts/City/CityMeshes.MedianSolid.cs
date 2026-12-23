@@ -46,6 +46,9 @@ namespace PSXRacing.City
         sealed class MsChain { public int id; public int[] e; public float[] s0; public float len; public List<Vector2> open; public object openFor; }
         static CityMap msMap; static MsChain[] msOf; static float[] msAt;
 
+        /// <summary>A carriageway with a median of this pass: CurbMedian's own, and the refuge pairs (a short island between two split nodes).</summary>
+        static bool MsClass(CityMap.Edge e) => CurbMedianClass(e) || (LineModel.RefugeOf(e.index) != null && e.oneway && !e.link && !e.bridge && !e.tunnel && e.cls <= 4 && e.a != e.b && !string.IsNullOrEmpty(e.name));
+
         static void MsChains(CityMap map)
         {
             if (msMap == map) return;
@@ -53,13 +56,13 @@ namespace PSXRacing.City
             for (int i = 0; i < n; i++) next[i] = prev[i] = -1;
             for (int i = 0; i < n; i++)
             {
-                var e = map.edges[i]; if (!CurbMedianClass(e)) continue; var o = MedianOnward(map, e, e.b);
-                if (o != null && o.index != i && CurbMedianClass(o) && prev[o.index] < 0) { next[i] = o.index; prev[o.index] = i; }
+                var e = map.edges[i]; if (!MsClass(e)) continue; var o = MedianOnward(map, e, e.b);
+                if (o != null && o.index != i && MsClass(o) && prev[o.index] < 0) { next[i] = o.index; prev[o.index] = i; }
             }
             for (int pass = 0; pass < 2; pass++)   // (1) what a ring leaves over
                 for (int i = 0; i < n; i++)
                 {
-                    if (msOf[i] != null || !CurbMedianClass(map.edges[i]) || (pass == 0 && prev[i] >= 0)) continue;
+                    if (msOf[i] != null || !MsClass(map.edges[i]) || (pass == 0 && prev[i] >= 0)) continue;
                     var c = new MsChain { id = i }; var l = new List<int>(); var s0 = new List<float>(); float s = 0f;
                     for (int k = i; k >= 0 && msOf[k] == null; k = next[k]) { msOf[k] = c; msAt[k] = s; l.Add(k); s0.Add(s); s += map.edges[k].length; }
                     c.e = l.ToArray(); c.s0 = s0.ToArray(); c.len = s;
@@ -178,7 +181,7 @@ namespace PSXRacing.City
 
         sealed class MsRun
         {
-            public MsChain c; public int i0, n; public float[] S, s, D, yP, yQ, ra, rb, ya, yb, eA, eB, k, ts; public Vector2[] P, N; public int[] e, tw, fan; public byte[] st, top; public bool[] wide, keep;
+            public MsChain c; public int i0, n; public float[] S, s, D, yP, yQ, ra, rb, ya, yb, eA, eB, k, ts; public Vector2[] P, N; public int[] e, tw, fan; public byte[] st, top; public bool[] wide, keep; public bool sub;
             public Vector2 A(int i) => P[i] + N[i] * eA[i]; public Vector2 B(int i) => P[i] + N[i] * eB[i];
             public float Y(int i, float d) => rb[i] - ra[i] > 0.01f ? Mathf.LerpUnclamped(ya[i], yb[i], Mathf.Clamp((d - ra[i]) / (rb[i] - ra[i]), -0.5f, 1.5f)) : ya[i];
             public Vector3 V(int i, float d, float up) { var p = P[i] + N[i] * d; return new Vector3(p.x, Y(i, d) + up, p.y); }
@@ -239,7 +242,7 @@ namespace PSXRacing.City
             int i0 = Mathf.Max(0, Mathf.FloorToInt(lo)), i1 = Mathf.Min(Mathf.CeilToInt(c.len), Mathf.CeilToInt(hi)), n = i1 - i0 + 1; if (n < 3) return;
             var R = new MsRun { c = c, i0 = i0, n = n, S = new float[n], s = new float[n], D = new float[n], yP = new float[n], yQ = new float[n], ra = new float[n], rb = new float[n], ya = new float[n], yb = new float[n], eA = new float[n], eB = new float[n], k = new float[n], ts = new float[n],
                 P = new Vector2[n], N = new Vector2[n], e = new int[n], tw = new int[n], fan = new int[n], st = new byte[n], top = new byte[n], wide = new bool[n], keep = new bool[n] };
-            var own = MsOpens(map, trims, c); bool any = false; var why = MsTrace != null ? new string[n] : null;
+            byte[] r2 = null; float[] t0 = null, t1 = null; var own = MsOpens(map, trims, c); bool any = false; var why = MsTrace != null ? new string[n] : null;
             for (int i = 0; i < n; i++)
             {
                 float S = R.S[i] = Mathf.Min(i0 + i, c.len); var e = MsEdgeAt(map, c, S, out float s); R.e[i] = e.index; R.s[i] = s; R.tw[i] = -1; R.P[i] = e.PointAt(s);
@@ -264,7 +267,11 @@ namespace PSXRacing.City
                 if (Mathf.Abs(ya - yb) > 0.3f + 0.25f * Mathf.Min(g, 14f)) { if (why != null) why[i] = $"step {yb - ya:0.00} over {g:0.0}"; continue; }
                 bool mid = false; foreach (var v in msIv) if (v.d0 > ra + 0.06f && v.d1 < rb - 0.06f && v.d1 - v.d0 > 0.15f) { mid = true; break; }
                 Vector2 qa = R.P[i] + R.N[i] * ra, qb = R.P[i] + R.N[i] * rb; int rail = MsRail(qa, qb, T);
-                if (rail == 2) { if (why != null) why[i] = "a track along it"; continue; }
+                if (rail == 2)
+                {
+                    if (why != null) why[i] = "a track along it"; MsTrackSpan(R.P[i], R.N[i], ra, rb, T, out float d0, out float d1); if (d0 > d1) continue;
+                    r2 ??= new byte[n]; t0 ??= new float[n]; t1 ??= new float[n]; t0[i] = d0 - MsRailM; t1[i] = d1 + MsRailM; r2[i] = mid || MsInOpen(own, S) || MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw) ? MsOpen : MsIsland; continue;
+                }
                 bool open = mid || rail == 1 || MsInOpen(own, S) || MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw);
                 R.st[i] = open ? MsOpen : MsIsland; if (why != null) why[i] = $"gap {g:0.00}{(mid ? " a road in it" : "")}{(rail == 1 ? " a track" : "")}{(MsInOpen(own, S) ? " own junction" : "")}{(MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw) ? " twin's junction" : "")}";
             }
@@ -275,6 +282,18 @@ namespace PSXRacing.City
                 if (R.st[i] == MsNone) continue; MsNote(R.e[i], R.s[i]); MsNote(R.tw[i], R.ts[i]);
             }
             msRuns.Add(R);
+            // A MEDIAN WITH TRACK ALONG IT (the light rail in North Tryon Street and beside South Boulevard): an island on either side of the
+            // track's bed, each closed like any other; the ground under the track stays as its own builder lays it
+            for (int side = 0; side < 2 && r2 != null; side++)
+            {
+                var Q = new MsRun { sub = true, c = c, i0 = i0, n = n, S = R.S, s = R.s, D = R.D, yP = R.yP, yQ = R.yQ, P = R.P, N = R.N, e = R.e, tw = R.tw, fan = R.fan, ts = R.ts, ra = (float[])R.ra.Clone(), rb = (float[])R.rb.Clone(), ya = (float[])R.ya.Clone(), yb = (float[])R.yb.Clone(), eA = new float[n], eB = new float[n], k = new float[n], st = new byte[n], top = new byte[n], wide = new bool[n], keep = new bool[n] }; bool some = false;
+                for (int i = 0; i < n; i++)
+                {
+                    if (r2[i] == 0) continue; float d = side == 0 ? t0[i] : t1[i], y = R.Y(i, d); if (side == 0) { Q.rb[i] = d; Q.yb[i] = y; } else { Q.ra[i] = d; Q.ya[i] = y; }
+                    if (Q.rb[i] - Q.ra[i] < 0.3f) continue; Q.st[i] = r2[i]; some = true;
+                }
+                if (!some) continue; MsShape(map, Q); msRuns.Add(Q);
+            }
             if (why != null) for (int i = 0; i < n; i++) MsTrace(string.Format(System.Globalization.CultureInfo.InvariantCulture, "c{0} S{1:0} e{2} {3:0.0} tw e{4} ({5:0.0},{6:0.0}) {7} ra {8:0.00} rb {9:0.00} eA {10:0.00} eB {11:0.00} k {12:0.0} top {13} : {14}", c.id, R.S[i], R.e[i], R.s[i], R.tw[i], R.P[i].x, R.P[i].y, "-IO="[R.st[i]], R.ra[i], R.rb[i], R.eA[i], R.eB[i], R.k[i], R.top[i], why[i]));
         }
         static void MsNote(int e, float s)
@@ -282,6 +301,15 @@ namespace PSXRacing.City
             if (!msMine.TryGetValue(e, out var l)) msMine[e] = l = new List<Vector2>();
             for (int i = 0; i < l.Count; i++) if (s >= l[i].x - 2.5f && s <= l[i].y + 2.5f) { l[i] = new Vector2(Mathf.Min(l[i].x, s), Mathf.Max(l[i].y, s)); return; }
             l.Add(new Vector2(s, s));
+        }
+        /// <summary>Where the tracks running along the strip cross its line: the first and the last, metres from P along N (d0 over d1: none).</summary>
+        static void MsTrackSpan(Vector2 P, Vector2 N, float ra, float rb, Vector2 T, out float d0, out float d1)
+        {
+            d0 = float.MaxValue; d1 = float.MinValue; foreach (var (p, q) in msTracks)
+            {
+                var u = q - p; if (Mathf.Abs(Vector2.Dot(u.normalized, T)) <= 0.87f) continue; float den = N.x * u.y - N.y * u.x; if (Mathf.Abs(den) < 1e-6f) continue; var w = p - P; float d = (w.x * u.y - w.y * u.x) / den, t = (w.x * N.y - w.y * N.x) / den;
+                if (t < -0.35f || t > 1.35f || d < ra - MsRailM || d > rb + MsRailM) continue; d0 = Mathf.Min(d0, d); d1 = Mathf.Max(d1, d);
+            }
         }
         /// <summary>0 no track near the strip's line here, 1 one across it, 2 one along it.</summary>
         static int MsRail(Vector2 a, Vector2 b, Vector2 T)

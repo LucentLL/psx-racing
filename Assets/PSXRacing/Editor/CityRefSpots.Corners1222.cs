@@ -66,7 +66,7 @@ namespace PSXRacing.EditorTools
                         float score = nokerb + 3f * torn + 2f * hole * mk + 4f * on * mk; bool bad = nokerb > 1f || torn > 0 || hole * mk > 0.6f || on * mk > 0.6f; if (bad) nBad++; if (score >= 10f) nBig++;
                         int w = r.kind != 0 ? 0 : r.why; byWhy.TryGetValue(w, out var g); g.n++; if (bad) g.bad++; g.nokerb += nokerb; g.torn += torn; g.hole += hole * mk; g.onroad += on * mk; byWhy[w] = g;
                         var pm = r.pts[r.pts.Length / 2]; if (r.pts.Length == 2) pm = 0.5f * (r.pts[0] + r.pts[1]);
-                        if (FcEnv("PSX_MC_DUMP") == "1") all.Append(string.Format(inv, "n{0} e{1} e{2} kind {3} why {4} at {5:0.0},{6:0.0} len {7:0.0} score {8:0.0} read {9} | {10}\n", r.node, r.e0, r.e1, r.kind, r.why, pm.x, pm.z, len, score, sb, r.note));
+                        if (FcEnv("PSX_MC_DUMP") == "1") all.Append(string.Format(inv, "n{0} e{1} e{2} kind {3} why {4} at {5:0.0},{6:0.0} len {7:0.0} score {8:0.0} read {9} | {10} pts {11}\n", r.node, r.e0, r.e1, r.kind, r.why, pm.x, pm.z, len, score, sb, r.note, string.Join(" ", r.pts.Take(24).Select(q => string.Format(inv, "{0:0.0},{1:0.0},{2:0.00}", q.x, q.z, q.y)))));
                         if (bad) tsv.Add((score, string.Format(inv, "{0:0.0}\tn{1}\te{2}\te{3}\t{4}\t{5}\t{6}\t{7}\t{8:0.0}\t{9:0.0}\t{10:0.0}\t{11}\t{12:0.0}\t{13:0.0}\t{14:0.0}\t{15}\t{16}", score, r.node, r.e0, r.e1, r.kind, w < KcWhy.Length ? KcWhy[w] : w == 21 ? "cluster" : w == 22 ? "bulb" : "deck", r.walk0 ? 1 : 0, r.walk1 ? 1 : 0, pm.x, pm.z, len, torn, nokerb, hole * mk, on * mk, sb, r.e0 >= 0 ? map.edges[r.e0].name + " / " + (r.e1 >= 0 ? map.edges[r.e1].name : "") : "")));
                     }
                 recs.Clear();

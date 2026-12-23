@@ -205,7 +205,7 @@ namespace PSXRacing.City
             float s = e.a == k.node ? trims.atA[e.index] : e.length - trims.atB[e.index]; float w = PlannedWalkW(map, e, k.side, Mathf.Clamp(s, 0f, e.length)); return w >= CurbOnlyMinM ? w : 0f;
         }
 
-        const float KrTakeMaxM = 4f;
+        const float KrTakeMaxM = 4f; static readonly HashSet<long> krKerbed = new HashSet<long>();
         /// <summary>
         /// THE PAVEMENT REACHES ROUND ITS LANES. A junction's edge between two streets was one straight chord from corner to corner; where a street
         /// bends on its way to the node (West Sugar Creek Road at Graham, a 49 m side) the chord cut its outer lane: grass in the lane, and no kerb
@@ -214,17 +214,24 @@ namespace PSXRacing.City
         static void KrTakeLanes(CityMap map, Trims trims, List<FanArm> arms, Vector2 np, Vector3 origin, List<FanCorner> ring)
         {
             if (map.nodeY == null || ring.Count < 3) return;
+            // (kerbed streets only: a country road's and a ramp's merge keeps its edge as it is)
+            krKerbed.Clear(); foreach (var k in ring) if (!k.arc && !k.extra && k.edge >= 0) { var e = map.edges[k.edge]; if (e.cls >= 5 || e.stY == null || e.stY.Length == 0) continue; if (KrArmW(map, trims, e, k) > 0f) krKerbed.Add(((long)k.edge << 2) | (uint)(k.side + 1)); }
+            if (krKerbed.Count == 0) return;
             foreach (var A in arms)
             {
                 var e = map.edges[A.edge]; if (e.stY == null || e.stY.Length == 0 || A.trim < LaneStepM || trims.BranchAt(e, A.node) >= 0) continue; bool atA = e.a == A.node; if (e.ElevatedAt(atA ? A.trim : e.length - A.trim)) continue;
                 for (float d = A.trim - 1.5f; d > 0f; d -= 3f)
                 {
                     float s = Mathf.Clamp(atA ? d : e.length - d, 0f, e.length); var p = e.PointAt(s); var right = LineModel.SectionLeft(e, s); LineModel.Extents(e, s, out float eM, out float eP); float y = Mathf.Lerp(A.yArm, A.yNode, (A.trim - d) / A.trim);
-                    KrTakeIn(ring, np, origin, p - right * eM, y, A.edge, -1, A.node); KrTakeIn(ring, np, origin, p + right * eP, y, A.edge, 1, A.node);
+                    KrTakeIn(map, ring, np, origin, p - right * eM, y, A.edge, -1, A.node); KrTakeIn(map, ring, np, origin, p + right * eP, y, A.edge, 1, A.node);
                 }
             }
         }
-        static void KrTakeIn(List<FanCorner> ring, Vector2 c, Vector3 origin, Vector2 q, float y, int edge, int side, int node)
+        static float KrOutDot(CityMap map, in FanCorner a, in FanCorner b)
+        {
+            var ea = map.edges[a.edge]; var eb = map.edges[b.edge]; var ta = ea.a == a.node ? ea.TangentAt(0f) : -ea.TangentAt(ea.length); var tb = eb.a == b.node ? eb.TangentAt(0f) : -eb.TangentAt(eb.length); return Vector2.Dot(ta, tb);
+        }
+        static void KrTakeIn(CityMap map, List<FanCorner> ring, Vector2 c, Vector3 origin, Vector2 q, float y, int edge, int side, int node)
         {
             var d = q - c; float dm = d.magnitude; if (dm < 0.5f) return; int nR = ring.Count;
             for (int i = 0; i < nR; i++)
@@ -233,7 +240,8 @@ namespace PSXRacing.City
                 float t = Cross2(a - c, ab) / den, u = Cross2(a - c, d) / den; if (u <= 0f || u >= 1f || t <= 0f || t >= 1f) continue;
                 float outBy = Mathf.Abs(Cross2(ab, q - a)) / Mathf.Max(ab.magnitude, 1e-4f); if (outBy < 0.12f || (1f - t) * dm > KrTakeMaxM) return;
                 // (only the side beside this street: its lanes at the node may poke past the far edge of the one it ends on)
-                int g0 = i, g1 = (i + 1) % nR, guard = 0; while (ring[g0].arc && guard++ < nR) g0 = (g0 + nR - 1) % nR; guard = 0; while (ring[g1].arc && guard++ < nR) g1 = (g1 + 1) % nR; if (ring[g0].edge != edge && ring[g1].edge != edge) return;
+                int g0 = i, g1 = (i + 1) % nR, guard = 0; while (ring[g0].arc && guard++ < nR) g0 = (g0 + nR - 1) % nR; guard = 0; while (ring[g1].arc && guard++ < nR) g1 = (g1 + 1) % nR; if (ring[g0].edge != edge && ring[g1].edge != edge) return; if (map.edges[ring[g0].edge].link || map.edges[ring[g1].edge].link) { if (KrOutDot(map, ring[g0], ring[g1]) > 0.8f) return; }   // (a ramp's gore is no corner)
+                if (!krKerbed.Contains(((long)ring[g0].edge << 2) | (uint)(ring[g0].side + 1)) && !krKerbed.Contains(((long)ring[g1].edge << 2) | (uint)(ring[g1].side + 1))) return;
                 ring.Insert(i + 1, new FanCorner { ang = Mathf.Atan2(d.y, d.x), pos = new Vector3(q.x - origin.x, y + FanProudM, q.y - origin.z), edge = edge, side = side, yArm = y, mouthNext = false, extra = true, node = node, arc = true });
                 return;
             }
