@@ -154,6 +154,7 @@ struct appdata_hd
     float2 flow : TEXCOORD1;     // THE CONTRACT: uv2 = flow velocity, world x,z, m/s
     float4 surf : TEXCOORD2;     // the surf strip (PSXSurf.cginc): metres off the waterline, 1, the way out
     fixed4 color : COLOR;        // r depth, g open ocean, b white water
+    float3 normal : NORMAL;      // (up, but over the lip of a river's step)
 };
 
 struct v2f_hd
@@ -239,7 +240,9 @@ v2f_hd vertHD(appdata_hd v)
     o.spos = ComputeScreenPos(clipPos);
     o.uv = TRANSFORM_TEX(v.uv, _MainTex);
     o.wpos = wpos;
-    o.data = float4(depthM, open, white, has);
+    // (water3-1222) a river's sheet leans where it drops: how much, down its flow, in the whole part's fraction
+    float lean = has > 0.5 && dot(flow, flow) > 1e-4 && v.normal.y > 0.3 ? clamp(dot(v.normal.xz, normalize(flow)) / v.normal.y, 0.0, 1.0) : 0.0;
+    o.data = float4(depthM, open, white, has * (1.0 + lean));
     o.flow = flow;
     float ndl = saturate(normalize(_PSXLightDir.xyz).y);
     half3 amb = _PSXSkyAmbient.rgb;
@@ -276,7 +279,8 @@ float3 HDRapids(float2 q, float m, float w, float spd, float t, float px)
     float lace = SurfLace(float2((q.x - t * spd * 1.1) * 0.9, q.y * 1.6));
     float net = lerp(lace, lace * 0.55 + SurfLace(float2((q.x - t * spd * 1.3) * 2.7, q.y * 4.6)) * 0.45, saturate(1.0 - px * 2.0));
     net = lerp(0.42, net, saturate(1.0 - px * 0.8));                            // the net, while a pixel can show it
-    float white = smoothstep(0.0, 0.42, m * 1.25 - (1.0 - net) * 0.62) * lerp(0.55, 1.0, m);
+    float white = smoothstep(0.0, 0.42, m * 1.25 - (1.0 - net) * 0.62) * lerp(0.45, 0.88, m);
+    white = lerp(white, 0.55 * m, saturate(px * 0.9 - 0.1));                    // (far: what the net covers on the whole, not a white patch)
     float ph = q.x * 1.7 + q.y * 0.35 + SurfNoise(q * 0.35) * 6.0;
     float down = 0.09 * w * cos(ph) + 0.04 * w * cos(q.x * 3.9 + q.y * 2.1 + t) + 0.35 * m * (net - 0.42);
     float side = 0.06 * w * sin(ph * 0.8 + 1.3);
@@ -515,7 +519,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     {
         float2 fd = flowSpd > 1e-3 ? flowMs / flowSpd : float2(1.0, 0.0);
         float3 rp = HDRapids(rq, RiverFoam(rq, rqx, rqy), white, flowSpd, t, eyeDist * 0.0012 / max(V.y, 0.03));
-        rapidSlope = fd * rp.y + float2(-fd.y, fd.x) * rp.z;
+        rapidSlope = fd * (rp.y - saturate(i.data.w - 1.0)) + float2(-fd.y, fd.x) * rp.z;
         white = rp.x; rapidWhite = rp.x;
     }
     else if (_PSXWaterRiver2 > 0.5 && moving > 0.01 && white > 0.001)
