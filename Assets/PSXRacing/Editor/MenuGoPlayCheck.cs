@@ -197,6 +197,34 @@ namespace PSXRacing.EditorTools
             return hits.Count == 0 ? null : hits.Count + ": " + string.Join(", ", hits.Take(4));
         }
 
+        const BindingFlags Any = BindingFlags.NonPublic | BindingFlags.Instance;
+
+        /// <summary>The city's line with a sample in it, until the display next writes itself.</summary>
+        internal static void CitySample()
+        {
+            foreach (var o in Object.FindObjectsByType<FpsOverlay>())
+                ((Text)typeof(FpsOverlay).GetField("cityText", Any).GetValue(o)).text = "CITY 25 tiles  112 colliders  build max 12.3 ms  1284 draws  321 SetPass";
+        }
+
+        /// <summary>The display itself in a picture of the edit-mode tools, where the game's own is not running (a sample reading).</summary>
+        internal static void Stage(Camera cam)
+        {
+            if (cam == null || cam.targetTexture == null) return;
+            var o = new GameObject("FpsOverlay (picture)").AddComponent<FpsOverlay>();
+            typeof(FpsOverlay).GetMethod("Build", Any).Invoke(o, null);
+            var line = (Text)typeof(FpsOverlay).GetField("text", Any).GetValue(o);
+            line.text = "60 FPS   16.6 ms   worst 17 ms   60 CAP";
+            line.color = new Color(0.55f, 1f, 0.55f);
+            var canvas = o.GetComponent<Canvas>();
+            canvas.enabled = true;
+            canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = cam; canvas.planeDistance = 9.5f;
+            var scaler = o.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
+            scaler.scaleFactor = Mathf.Sqrt(cam.targetTexture.width / 1280f * (cam.targetTexture.height / 720f));
+            Canvas.ForceUpdateCanvases();
+            MenuKit.Resharpen(canvas);
+        }
+
         /// <summary>What is written, not the box it is written in.</summary>
         static Rect Written(Text t)
         {
@@ -327,17 +355,68 @@ namespace PSXRacing.EditorTools
 
         static string HudPicture(string name)
         {
-            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return "no graphics device";
-            string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "menus1222");
-            Directory.CreateDirectory(dir);
-            string path = Path.Combine(dir, name + ".png");
-            var go = new GameObject("HudPictureCamera");
-            var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32);
-            var changed = new System.Collections.Generic.List<Canvas>();
-            try
+            using (var rig = new PictureRig(1920, 1080)) return rig.Take(name);
+        }
+
+        /// <summary>
+        /// The race as a PC and as a phone show it: the game's own picture in the screen's shape, the touch panel up on the
+        /// phone, SHOW FPS where it stands; then the pause menu and its SYSTEM page. The last ones carry a sample of the line
+        /// that is only there in the city. (race_*, pause_*, system_*.png)
+        /// </summary>
+        IEnumerator RacePictures()
+        {
+            var picture = Object.FindFirstObjectByType<PSXCameraOutput>();
+            var pause = Object.FindFirstObjectByType<PauseMenu>();
+            var touch = TouchControls.Instance;
+            Check(picture != null && pause != null && touch != null, "the race has its picture, its menu and its touch panel");
+            if (picture == null || pause == null || touch == null) yield break;
+            var rebuild = typeof(PSXCameraOutput).GetMethod("Rebuild", Any);
+            var open = typeof(PauseMenu).GetMethod("SetOpen", Any);
+            float min = picture.minAspect, max = picture.maxAspect;
+            bool shown = touch.Visible;
+            foreach (var (on, w, h, thumbs) in new[] { ("pc", 1920, 1080, false), ("phone", 2400, 1080, true) })
             {
+                picture.minAspect = picture.maxAspect = w / (float)h;
+                rebuild.Invoke(picture, null);
+                touch.SetVisible(thumbs);
+                MenuKit.ScreenSizeOverride = new Vector2(w, h);
+                using (var rig = new PictureRig(w, h))
+                {
+                    yield return Frames(12);
+                    MenuGoPlayCheck.Line("    " + rig.Take("race_" + on));
+                    FpsPlaceCheck.CitySample();
+                    MenuGoPlayCheck.Line("    " + rig.Take("race_" + on + "_city"));
+                    open.Invoke(pause, new object[] { true });
+                    yield return Frames(6);
+                    MenuGoPlayCheck.Line("    " + rig.Take("pause_" + on));
+                    pause.OpenSettings(SettingsTab.System);
+                    yield return Frames(6);
+                    MenuGoPlayCheck.Line("    " + rig.Take("system_" + on));
+                    open.Invoke(pause, new object[] { false });
+                    yield return Frames(4);
+                }
+            }
+            MenuKit.ScreenSizeOverride = Vector2.zero;
+            touch.SetVisible(shown);
+            picture.minAspect = min; picture.maxAspect = max;
+            rebuild.Invoke(picture, null);
+            yield return Frames();
+        }
+
+        /// <summary>The overlay canvases on a camera of a given size, until it is disposed of.</summary>
+        sealed class PictureRig : System.IDisposable
+        {
+            readonly GameObject go;
+            readonly RenderTexture rt;
+            readonly Camera cam;
+            readonly System.Collections.Generic.List<Canvas> changed = new System.Collections.Generic.List<Canvas>();
+
+            internal PictureRig(int w, int h)
+            {
+                go = new GameObject("HudPictureCamera");
+                rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
                 go.transform.position = new Vector3(0f, -9000f, 0f);
-                var cam = go.AddComponent<Camera>();
+                cam = go.AddComponent<Camera>();
                 cam.clearFlags = CameraClearFlags.SolidColor;
                 cam.backgroundColor = new Color(0.25f, 0.27f, 0.30f, 1f);
                 cam.nearClipPlane = 0.1f; cam.farClipPlane = 10f;
@@ -348,6 +427,14 @@ namespace PSXRacing.EditorTools
                     c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = 1f;
                     changed.Add(c);
                 }
+            }
+
+            internal string Take(string name)
+            {
+                if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return "no graphics device";
+                string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "menus1222");
+                Directory.CreateDirectory(dir);
+                string path = Path.Combine(dir, name + ".png");
                 Canvas.ForceUpdateCanvases();
                 foreach (var c in changed) MenuKit.Resharpen(c);
                 Canvas.ForceUpdateCanvases();
@@ -366,7 +453,8 @@ namespace PSXRacing.EditorTools
                 Object.Destroy(tex);
                 return path + " (" + changed.Count + " canvases)";
             }
-            finally
+
+            public void Dispose()
             {
                 foreach (var c in changed) if (c != null) { c.renderMode = RenderMode.ScreenSpaceOverlay; c.worldCamera = null; }
                 Object.Destroy(go);
@@ -387,8 +475,10 @@ namespace PSXRacing.EditorTools
             DontDestroyOnLoad(gameObject);
             yield return Frames(30);
             var rookie = Events.ById("rookie");
-            // PSX_MENUGO_FROM=counter: only F on (the mechanic's counter, the toolbox, GET UNDER IT), no road is loaded
-            if (System.Environment.GetEnvironmentVariable("PSX_MENUGO_FROM") == "counter")
+            // PSX_MENUGO_FROM=counter: only F on (the mechanic's counter, the toolbox, GET UNDER IT), no road is loaded;
+            // =race,counter: the first race's pictures before that
+            string from = System.Environment.GetEnvironmentVariable("PSX_MENUGO_FROM");
+            if (from == "counter")
             {
                 yield return Home("main");
                 goto Counter;
@@ -408,11 +498,13 @@ namespace PSXRacing.EditorTools
                 float t1 = Time.realtimeSinceStartup;
                 while (Time.realtimeSinceStartup - t1 < 2f) yield return null;
                 yield return HudDistances();
+                yield return RacePictures();
                 RaceHandoff.FinishPos = 2; RaceHandoff.FieldSize = 8; RaceHandoff.MetersDriven = 3000f; RaceHandoff.RaceTimeSeconds = 240f;
                 RaceHandoff.ResultReady = true;
                 yield return Home("main");
                 Check(Events.PlaceOf(Events.EntryFor(S, rookie, 0), 0) == 2, "the result is banked at the house: P2");
             }
+            if (from == "race,counter") goto Counter;
 
             // the second race, from the calendar and from the list
             int day2 = Events.RaceDay(rookie, 0, 1), slot2 = Events.RaceSlot(rookie, 1);
