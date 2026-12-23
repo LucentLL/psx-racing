@@ -418,9 +418,10 @@ namespace PSXRacing.City
                 if (len < 14f || len <= bestLen) continue;
                 var nn = new Vector2(c.y - a.y, a.x - c.x) / len;
                 if (!map.FootprintClear((a + c) * 0.5f + nn * 4f, 1.5f)) continue;
+                if (KdWorks(fi) && !KdYardBefore(map, a, c, nn)) continue;   // (SMALL BUILDINGS 17, letter k) no loading door over a lawn
                 bestLen = len; lrDock = i;
             }
-            lrOfficeEnd = (int)((lrHash >> 25) & 1u);
+            lrOfficeEnd = (int)((lrHash >> 25) & 1u); lrWorks = KdWorks(fi);
             lrActive = true;
             return true;
         }
@@ -476,7 +477,7 @@ namespace PSXRacing.City
                 // (FLICKER-1214) the far proxy: the body and the coping only - the small parts are the tile's
                 if (proxyBuild) { Bucket.NoCollide = keepNc; return y1; }
                 // a few high windows on a metal wall (every ~11 m, dark)
-                if (lrMetal && wi != lrDock && T - F > 5.5f && len >= 12f)
+                if ((lrMetal || lrWorks && lrWall == 1) && wi != lrDock && T - F > (lrWorks ? 4.6f : 5.5f) && len >= 12f)
                 {
                     int nw = Mathf.FloorToInt(len / 11f);
                     float wy = Mathf.Min(coping - 1.4f, F + (T - F) * 0.66f);
@@ -492,6 +493,7 @@ namespace PSXRacing.City
                 Bucket.NoCollide = keepNc;
                 // the office corner on the front
                 if (wi == lrFront) LrOffice(len, F);
+                if (SmallBldg3Kinds && wi == lrFront && len < 12f) KdSmallFront(len, F, coping);
                 // the docks
                 if (wi == lrDock) LrDocks(len, F, T, coping);
                 else if (wi == lrFront && lrDock < 0 && len >= 14f) LrDriveIn(len * (lrOfficeEnd == 0 ? 0.72f : 0.28f), F, coping);

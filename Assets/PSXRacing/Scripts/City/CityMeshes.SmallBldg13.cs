@@ -29,6 +29,39 @@ namespace PSXRacing.City
         /// <summary>What letter k makes of a footprint (0: nothing).</summary>
         public static byte KindOf(int fi) => kindsOf.TryGetValue(fi, out byte k) ? k : (byte)0;
 
+        // ---- a works shed (kind 1): its loading doors only where a yard is paved before them, and a door in every front
+        static bool lrWorks;
+        static bool KdWorks(int fi) => SmallBldg3Kinds && KindOf(fi) == 1;
+        static bool KdYardBefore(CityMap map, Vector2 a, Vector2 c, Vector2 n)
+        {
+            for (int k = 1; k <= 3; k++) { var p = Vector2.Lerp(a, c, k * 0.25f) + n * 7f; if (LotsOn && map.lots != null && LotPavementAt(map, p) >= 0) return true; }
+            return false;
+        }
+        /// <summary>A shed's front too short for the office corner (12 m) stood as a bare sheet of metal: a door for people under its small roof and lamp, a window,
+        /// and where it fits one drive-in door.</summary>
+        static void KdSmallFront(float len, float F, float coping)
+        {
+            if (len < 3.2f || coping - F < 2.9f) return;
+            bool gate = len >= 7.6f && coping - F >= 3.4f, left = lrOfficeEnd == 0;
+            float dm = gate ? (left ? 1.45f : len - 1.45f) : len * 0.5f + (len > 5f ? (left ? -1.1f : 1.1f) : 0f);
+            Bucket.NoCollide = true;
+            GfMetal(new Vector3(0.55f, 0.57f, 0.60f)); GfBox(dm - 0.60f, dm + 0.60f, 0f, 0.08f, F, F + 2.28f, 1 | 4 | 8 | 16);
+            GfMetal(lrTrimK * 0.8f); GfFront(dm - 0.49f, dm + 0.49f, 0.09f, F + 0.02f, F + 2.16f);
+            GfMetal(lrTrimK); GfBox(dm - 0.95f, dm + 0.95f, 0f, 0.95f, F + 2.55f, F + 2.68f, 1 | 4 | 8 | 16 | 32);
+            GfStone(new Vector3(1.10f, 1.08f, 1.02f)); GfBox(dm - 0.9f, dm + 0.9f, 0f, 1.1f, F - 0.30f, F + 0.01f, 1 | 4 | 8 | 16);
+            var at = GP(dm, 0.6f, F + 2.5f); gfTm.lamps.Add(new Lamp { foot = new Vector3(at.x, F, at.z), head = at, height = 2.5f, kind = LampWall, breakaway = true });
+            if (!gate && len > 5f)
+            {
+                float wm = len * 0.5f + (left ? 1.2f : -1.2f);
+                GfMetal(new Vector3(0.55f, 0.57f, 0.60f)); GfBox(wm - 0.72f, wm + 0.72f, 0f, 0.06f, F + 0.95f, F + 2.20f, 1 | 4 | 8 | 16);
+                GfGlass(wm - 0.64f, wm + 0.64f, 0.07f, F + 1.03f, F + 2.12f, LookBlue, new Vector3(1.20f, 1.32f, 1.50f), 1f, 1.28f);
+            }
+            Bucket.NoCollide = false;
+            KdFronts++;
+            if (gate) LrDriveIn(left ? len - 2.65f : 2.65f, F, coping);
+        }
+        public static int KdFronts;
+
         /// <summary>Once a map, after FlatUseApply and before FlatsApply (CityBuildings.Precompute).</summary>
         public static void KindsApply(CityMap map)
         {

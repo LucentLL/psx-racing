@@ -97,6 +97,13 @@ namespace PSXRacing.EditorTools
                 try
                 {
                     if (w[2] == "feet") { CityBuildings.Precompute(map); File.WriteAllText("Screenshots/bldg/feet_over15m.txt", CityMeshes.FeetReportText + "\nlowered\twas\tis\tm2\tkind\tlat\tlon\n" + string.Join("\n", CityMeshes.FeetBigDrops)); File.WriteAllText("Screenshots/bldg/feet_check.txt", FeetCheck.Run(map)); }
+                    else if (w[2] == "time")   // what a frame costs with h, s and l off and on in turn (the other letters as this step has them)
+                    {
+                        System.Environment.SetEnvironmentVariable("PSX_HM_SPOT", null); System.Environment.SetEnvironmentVariable("PSX_SB2_TIME", "3");
+                        if (!kit && !PSXRacingBuilder.HouseMixKitBuild()) Debug.LogError("[SmallBldg2] the city kit did not build");
+                        kit = true; System.Environment.SetEnvironmentVariable("PSX_HM_KIT", "0");
+                        CityMeshes.HouseMixPrime(map); CityRefSpots.RunHouseMix(); System.Environment.SetEnvironmentVariable("PSX_SB2_TIME", null);
+                    }
                     else if (w[2] == "flats") File.WriteAllText("Screenshots/bldg/flats_check.txt", FlatsCheck.Run(noFlats, map));
                     else if (w[2] == "cost") { System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", "1"); Run(); System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", null); }
                     else

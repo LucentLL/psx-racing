@@ -195,9 +195,10 @@ namespace PSXRacing.EditorTools
         static void Sb2Timing(Camera cam, Light sun, CityWorld world, CityMap map, StringBuilder log, bool three = false)
         {
             var I = CultureInfo.InvariantCulture;
-            var spots = new (string id, double lat, double lon)[] { ("dilworth", 35.205589, -80.858297), ("millvillage", 35.244547, -80.800925) };
+            var spots = three ? new (string id, double lat, double lon)[] { ("southblvd (s)", 35.173172, -80.875983), ("slide19 (l)", 35.251798, -80.810356), ("mill village (h)", 35.243087, -80.805515), ("dilworth (h)", 35.205589, -80.858297) }
+                              : new (string id, double lat, double lon)[] { ("dilworth", 35.205589, -80.858297), ("millvillage", 35.244547, -80.800925) };
             var sizes = new (string name, int w, int h)[] { ("pc2560", 2560, 1440), ("small1280", 1280, 720) };
-            bool keep = CityMeshes.SmallBldg2On, keep3 = CityMeshes.SmallBldg3On, keepS = CityMeshes.SmallBldg3StripOn;
+            bool keep = CityMeshes.SmallBldg2On, keep3 = CityMeshes.SmallBldg3On, keepS = CityMeshes.SmallBldg3StripOn, keepL = CityMeshes.SmallBldg3Long;
             TimeOfDay.Apply(HourOf("noon"), sun);
             var probe = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             log.Append((three ? "SMALLBLDG3 " : "SMALLBLDG2 ") + "TIMING (ms a frame: median of 60, after 15 warm-up; blocks OFF/ON alternate, 4 blocks)\n");
@@ -215,7 +216,7 @@ namespace PSXRacing.EditorTools
                     for (int block = 0; block < 4; block++)
                     {
                         bool on = (block % 2) == 1;
-                        if (three) { CityMeshes.SmallBldg3On = on; CityMeshes.SmallBldg3StripOn = on && keepS; CityMeshes.Sb3StripHeights(map); } else CityMeshes.SmallBldg2On = on;
+                        if (three) { CityMeshes.SmallBldg3On = on; CityMeshes.SmallBldg3StripOn = on && keepS; CityMeshes.SmallBldg3Long = on && keepL; CityMeshes.Sb3StripHeights(map); } else CityMeshes.SmallBldg2On = on;
                         world.DropAll(); world.EnsureRing(eye, 2);
                         long tc = 0;
                         foreach (var mf in world.GetComponentsInChildren<MeshFilter>())
@@ -243,7 +244,7 @@ namespace PSXRacing.EditorTools
                         sp.id, sz.name, res[false][0], res[false][1], res[true][0], res[true][1], tris[false], tris[true]));
                 }
             }
-            CityMeshes.SmallBldg2On = keep; CityMeshes.SmallBldg3On = keep3; CityMeshes.SmallBldg3StripOn = keepS; CityMeshes.Sb3StripHeights(map);
+            CityMeshes.SmallBldg2On = keep; CityMeshes.SmallBldg3On = keep3; CityMeshes.SmallBldg3StripOn = keepS; CityMeshes.SmallBldg3Long = keepL; CityMeshes.Sb3StripHeights(map);
             world.DropAll();
             Object.DestroyImmediate(probe);
         }
