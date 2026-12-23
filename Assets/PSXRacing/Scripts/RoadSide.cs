@@ -208,14 +208,12 @@ namespace PSXRacing
         /// <summary>Does a car centred at <paramref name="s"/> reach onto a junction's patch or the crosswalk beside it?</summary>
         static bool InJunction(CityMap map, CityMeshes.Trims tr, CityMap.Edge e, float s)
         {
-            if (!ReferenceEquals(e, askedEdge)) { askedEdge = e; askedIndex = System.Array.IndexOf(map.edges, e); }
-            int ei = askedIndex;
+            int ei = e.index;
             if (tr == null || ei < 0 || ei >= tr.atA.Length) return false;
             const float Walk = CitySignals.CrossInsetM + CitySignals.CrossWideM + 0.3f + CarHalfLenM;
             return (Patch(map, tr, e.a) && s < tr.atA[ei] + Walk) || (Patch(map, tr, e.b) && e.length - s < tr.atB[ei] + Walk);
         }
         const float CarHalfLenM = 2.4f;
-        static CityMap.Edge askedEdge; static int askedIndex;
 
         static bool Patch(CityMap map, CityMeshes.Trims tr, int node) =>
             Junction(map, node) && (tr.patch == null || node >= tr.patch.Length || tr.patch[node]);
