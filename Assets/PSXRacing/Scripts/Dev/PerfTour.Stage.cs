@@ -360,7 +360,9 @@ namespace PSXRacing
             {
                 string id = raw.Trim();
                 if (id.Length == 0) continue;
+                id = RivalArm(id, out string outId);   // (STARTSIDE 12-22) "BlueRidge@PST:2": this race's rival rules and seed
                 if (!TrackCatalog.TryIndexOfShipped(id, out int venue)) { Say("SKIP " + id + ": no such course in this build"); Post(id + "_summary.txt", "SKIP no such course"); continue; }
+                id = outId;
                 int scene = TrackCatalog.SceneIndex(venue);
                 var spec = CarCatalog.Get(CityFrontEnd.DefaultCarId());
                 if (spec == null || !TrackCatalog.SceneShipped(scene)) { Say("SKIP " + id + ": scene or car missing"); continue; }
@@ -555,6 +557,7 @@ namespace PSXRacing
                 double bSum = 0, sSum = 0, tSum = 0; long bMax = 0, tMax = 0; int rn = 0;
                 while (Time.realtimeSinceStartup - recT0 < maxSecs)
                 {
+                    if (raceScale > 1f && Time.timeScale == 1f) { Time.timeScale = raceScale; Time.maximumDeltaTime = 0.1f * raceScale; }
                     QualitySettings.vSyncCount = 0;
                     Application.targetFrameRate = cap <= 0 ? -1 : cap;
                     if (Time.realtimeSinceStartup - recT0 >= nextSnap)

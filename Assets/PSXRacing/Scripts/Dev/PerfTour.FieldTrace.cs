@@ -521,10 +521,30 @@ namespace PSXRacing
             ftb = null;
         }
 
+        int raceSeed = -1; float raceScale = 1f;
+        /// <summary>(STARTSIDE 12-22) RIVAL RULES RACE BY RACE IN ONE PROCESS: a stage named "BlueRidge@PST:2" races with the
+        /// rules whose letters it names (P patch grip, S side by side, T traction; "BlueRidge@-" with none) and seed 2; its
+        /// files are BlueRidge_PST_s2_*. A plain name leaves the rules as the build has them. &amp;scale=3: game time runs
+        /// three times as fast during the drive (the physics step is the same).</summary>
+        string RivalArm(string id, out string outId)
+        {
+            Time.timeScale = 1f; raceSeed = -1; outId = id;
+            raceScale = float.TryParse(ShotLink.Query(Request() ?? "", "scale") ?? "", System.Globalization.NumberStyles.Float, FtCI, out float sc) ? Mathf.Clamp(sc, 1f, 6f) : 1f;
+            int at = id.IndexOf('@');
+            if (at < 0) return id;
+            string arm = id.Substring(at + 1); id = id.Substring(0, at);
+            int c = arm.IndexOf(':');
+            if (c >= 0) { if (!int.TryParse(arm.Substring(c + 1), out raceSeed)) raceSeed = -1; arm = arm.Substring(0, c); }
+            AIRoadGrip.On = arm.Contains("P"); AIDriver.SideBySideOn = arm.Contains("S"); AIDriver.TractionOn = arm.Contains("T");
+            outId = id + "_" + (arm == "-" || arm.Length == 0 ? "old" : arm) + (raceSeed >= 0 ? "_s" + raceSeed : "");
+            Say("RIVAL RULES " + outId + ": patch grip " + AIRoadGrip.On + ", side by side " + AIDriver.SideBySideOn + ", traction " + AIDriver.TractionOn);
+            return id;
+        }
+
         /// <summary>&amp;seed=N: the race's draws seeded (RacePlayCheck's recipe), once the race manager is up.</summary>
         void FieldSeed()
         {
-            string s = ShotLink.Query(Request() ?? "", "seed");
+            string s = raceSeed >= 0 ? raceSeed.ToString() : ShotLink.Query(Request() ?? "", "seed");
             if (!string.IsNullOrEmpty(s) && int.TryParse(s, out int seed)) Random.InitState(9173 + seed * 101);
         }
     }
