@@ -57,7 +57,7 @@ if ($Force -or $have -lt 63 -or $stamp -ne $source) {
     if ($n4 -ne 13 -or @(Get-ChildItem $glb -Filter *.glb).Count -ne 27) { Write-Host "FAILED $n4 of 13 R4 pieces, $(@(Get-ChildItem $glb -Filter *.glb).Count) of 27 in all"; exit 1 }
     Get-ChildItem $Stage -File | Where-Object { $_.Name -match "\.kit\.(json|bin)$|^bk_.*\.png$|^SOURCE\.txt$" } | Remove-Item -Force -Confirm:$false   # (no leftovers of an older delivery)
     & $Python -I "$repo\tools\city\bldg_kit_convert.py" $glb $Stage | Select-String "^KIT " | ForEach-Object { Write-Host $_.Line }
-    & $Python -I "$repo\tools\city\strip_signs.py" $Stage | Select-String "^KIT " | ForEach-Object { Write-Host $_.Line }   # the strip centres' shop signs (code-drawn, the game's own)
+    & $Python -I "$repo\tools\city\strip_signs.py" $Stage --shops "$Dest\Assets\PSXRacing\HDSrc\TexHD\city_shops.png" | Select-String "^KIT " | ForEach-Object { Write-Host $_.Line }   # the strip centres' shop signs (code-drawn, the game's own)
     & $Python -I "$repo\tools\city\shop_views.py" $Stage $Extracted | Select-String "^KIT shops" | ForEach-Object { Write-Host $_.Line }   # the rooms behind their glass (two minutes)
 }
 $have = @(Get-ChildItem $Stage -Filter "*.kit.bin").Count; $pngs = @(Get-ChildItem $Stage -Filter "bk_*.png").Count

@@ -7,8 +7,8 @@ The covered walks of Charlotte's strip centres stood under a blank panel; a row 
   py tools/city/strip_signs.py <folder> --words         -> the words below; WITHOUT it the faces carry pack pictures only
 
 PICTURES OR WORDS (2026-12-23). The recorded rule for business signs is "pack faces only", and whether plain trade words drawn by us may
-stand on a shop is the owner's to say. So the default sheet has no lettering of ours: a pack picture on the trade's own colours, or a plain
-cabinet. The pieces, their places and their order are the same either way: changing over is one texture in the kit and a player build, never
+stand on a shop is the owner's to say. So the default sheet has no lettering of ours: a coloured panel in a frame under a lamp bar, with whole
+pack pictures where one fits the trade, and the owner's own three made-up shops (--shops <the 4096 x 1024 city_shops.png>, else the small one). The pieces, their places and their order are the same either way: changing over is one texture in the kit and a player build, never
 a city bake.
 
 Each sign: 4.4 x 1.1 m, 0.18 m deep; the face is one cell (512 x 128 px: 116 px a metre), the sides plain metal. After dark the
@@ -78,34 +78,86 @@ def draw(word, font, style, ink, ground):
     return im.resize((CW, CH), Image.LANCZOS), np.asarray(Image.fromarray(np.clip(m, 0, 255).astype(np.uint8)).resize((CW, CH), Image.LANCZOS)).astype(np.float64)
 
 
-# ---- the faces without words: whole pictures out of the city's own sign sheet (signs_atlas.py, composed of the owner's packs), each on the
-# ground it already stands on there
-PIC = {   # x, y, w, h on CitySigns.png at 2048
-    "pizza": (1028, 1172, 248, 248), "banner": (1396, 40, 556, 224), "burgers": (780, 1176, 232, 160), "burger": (520, 1184, 240, 224), "eat": (8, 920, 496, 240),
-    "fruit": (1540, 1428, 248, 248), "shirt": (1298, 1478, 104, 88), "tv": (1414, 1478, 104, 88), "radio": (274, 1734, 104, 88), "drinks": (530, 1834, 104, 88), "wheel": (1040, 1440, 108, 108),
+# ---- the faces without words. A row of blank panels reads as a strip where every shop has closed (the coordinator, 2026-12-23), so each one is a
+# sign that is in use: a coloured panel in a frame, a lamp bar over it that lights it from above, and, wherever one fits the trade, whole pictures
+# out of the city's own sign sheet (signs_atlas.py, composed of the owner's packs) or one of the owner's own three made-up shops (his edits of the
+# pack's shop fronts, already on the city's walls: city_shops.png). NOTHING IS LETTERED HERE.
+PIC = {   # x, y, w, h on CitySigns.png at 2048, and whether its ground is lifted off
+    "banner": (1436, 40, 484, 224, 0), "burgers": (780, 1176, 232, 160, 0), "burger": (520, 1184, 240, 224, 1), "eat": (12, 920, 488, 244, 0), "eat2": (1548, 1180, 232, 142, 0),
+    "pizza": (1036, 1180, 232, 232, 1), "pizza2": (1340, 1290, 136, 126, 1), "fruit": (1546, 1434, 236, 240, 1), "shirt": (1304, 1482, 88, 80, 1), "tv": (1416, 1480, 100, 84, 0),
+    "radio": (280, 1751, 92, 57, 0), "drinks": (532, 1836, 100, 84, 1), "wheel": (1042, 1442, 102, 102, 1), "fries": (806, 1346, 176, 74, 1), "gold": (32, 1456, 192, 192, 0),
+    "rx": (270, 1522, 232, 108, 0), "palms": (1804, 1234, 232, 174, 0), "desert": (1552, 624, 470, 272, 0), "waffle": (44, 1738, 48, 84, 0), "dance": (1832, 1436, 184, 236, 0),
 }
-FACES = {4: ["banner"], 5: ["burgers"], 9: ["shirt", "shirt", "shirt"], 12: ["eat"], 13: ["burger", "burger"], 14: ["radio", "tv"], 16: ["pizza"], 18: ["fruit"], 19: ["tv"], 22: ["fruit"], 21: ["wheel"], 23: ["drinks", "shirt"]}
-_atlas = None
+OWN = {"curbkite": (8, 12, 1004, 204), "pawpixel": (2056, 212, 488, 240), "brickmoon": (2560, 28, 508, 420)}   # on city_shops.png at 4096 x 1024; each cell is a front 1.70 times as wide as it is drawn
+CRM, WHT, DRK = (250, 244, 226), (246, 246, 242), (30, 30, 34)
+FACES = {   # ground, second colour, frame inside the panel (l line, b bands at the ends, d diagonal stripes at the ends, t two-tone), pictures
+    0: (CRM, (204, 44, 104), "b", []), 1: (WHT, (30, 56, 140), "d", []), 2: ((26, 78, 158), WHT, "l", ["shirt", "shirt", "shirt"]), 3: ((40, 134, 190), (250, 224, 90), "t", []),
+    4: (WHT, (24, 120, 116), "b", ["banner"]), 5: ((236, 206, 120), (150, 30, 24), "l", ["burgers"]), 6: ((104, 34, 98), (244, 214, 236), "l", []), 7: (WHT, (170, 26, 32), "b", ["rx"]),
+    8: (WHT, (28, 62, 120), "", ["brickmoon"]), 9: (CRM, (36, 104, 80), "l", ["shirt", "radio", "shirt"]), 10: ((58, 56, 54), (214, 66, 34), "b", ["wheel", "wheel", "wheel"]), 11: ((26, 26, 30), (214, 172, 62), "l", []),
+    12: ((250, 238, 200), (130, 62, 30), "l", ["eat"]), 13: ((20, 84, 60), CRM, "l", ["burger", "drinks", "burger"]), 14: ((44, 58, 84), (150, 190, 230), "l", ["radio", "tv", "radio"]),
+    15: ((58, 44, 54), (240, 190, 214), "l", ["dance", "palms", "dance"]), 16: ((24, 98, 52), CRM, "l", ["pizza", "pizza2"]), 17: ((120, 22, 26), (226, 184, 72), "l", ["gold", "radio", "gold"]),
+    18: (WHT, (30, 90, 160), "", ["pawpixel"]), 19: ((74, 54, 40), (232, 208, 160), "l", ["desert", "palms"]), 20: ((32, 60, 136), WHT, "b", []), 21: ((38, 40, 60), WHT, "", ["curbkite"]),
+    22: ((30, 104, 58), CRM, "l", ["fruit"]), 23: ((226, 178, 60), (150, 30, 24), "l", ["drinks", "shirt", "waffle", "fries"]),
+}
+_atlas = _own = None
+
+
+def lift(q):
+    """A picture off the plain ground it stands on: only the ground that reaches the edge goes, so nothing of it shows on another colour."""
+    a = np.asarray(q).astype(np.float64); rim = np.concatenate([a[0], a[-1], a[:, 0], a[:, -1]]); g = np.median(rim, axis=0)
+    near = np.abs(a - g).max(axis=2) < 26; out = np.zeros(near.shape, bool); out[0], out[-1], out[:, 0], out[:, -1] = near[0], near[-1], near[:, 0], near[:, -1]
+    while True:
+        k = out.copy(); k[1:] |= out[:-1]; k[:-1] |= out[1:]; k[:, 1:] |= out[:, :-1]; k[:, :-1] |= out[:, 1:]; k &= near
+        if (k == out).all(): break
+        out = k
+    al = np.asarray(Image.fromarray(((~out) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(1.2))).astype(np.float64)
+    return Image.fromarray(np.dstack([a, np.clip((al - 110) * 1.8, 0, 255)]).astype(np.uint8), "RGBA")
 
 
 def picture(i, word, font, style, ink, ground):
-    """Sign i without its word: its pictures side by side, whole, or a plain cabinet with a band in the trade's second colour."""
-    global _atlas
+    """Sign i without its word."""
+    global _atlas, _own
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Assets", "PSXRacing", "Art", "City")
     if _atlas is None:
-        _atlas = Image.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "Assets", "PSXRacing", "Art", "City", "Signs", "CitySigns.png")).convert("RGB")
-        assert _atlas.width == 2048, "signs_atlas.py first"
-    names = FACES.get(i, [])
-    pics = [_atlas.crop((x, y, x + w, y + h)) for x, y, w, h in (PIC[n] for n in names)]
-    g = tuple(int(v) for v in np.median(np.asarray(pics[0])[:3].reshape(-1, 3), axis=0)) if pics else (ground if style != "l" else tuple(min(255, int(c * 1.5)) for c in ground))
-    im, m = draw("", font, "p" if not pics else "c", g if pics else ink, g)
-    d = ImageDraw.Draw(im)
-    if not pics:
-        d.rectangle([6, int(CH * 0.62), CW - 7, int(CH * 0.80)], fill=ink)
-        return im, m
-    hh = CH - 14; xs = sum(round(q.width * hh / q.height) for q in pics) + 18 * (len(pics) - 1); x = (CW - xs) // 2
-    for q in pics:
-        w_ = round(q.width * hh / q.height); im.paste(q.resize((w_, hh), Image.LANCZOS), (x, 7)); x += w_ + 18
-    return im, m
+        _atlas = Image.open(os.path.join(here, "Signs", "CitySigns.png")).convert("RGB"); assert _atlas.width == 2048, "signs_atlas.py first"
+        p = sys.argv[sys.argv.index("--shops") + 1] if "--shops" in sys.argv else ""
+        _own = Image.open(p if os.path.isfile(p) else os.path.join(here, "city_shops.png")).convert("RGB").resize((4096, 1024), Image.LANCZOS)
+    g, k2, how, names = FACES[i]
+    if names and names[0] in OWN:                        # the owner's own faces run out into a panel of their own colour
+        x, y, w, h = OWN[names[0]]; g = tuple(int(v) for v in np.median(np.asarray(_own.crop((x + 4, y + h // 3, x + 14, y + h - h // 4))).reshape(-1, 3), axis=0) * 1.04)
+    im, m = draw("", font, "p", ink, g); a = np.asarray(im).astype(np.float64)
+    a[int(CH * 0.79):] = a[int(CH * 0.79) - 24:int(CH * 0.79) - 24 + 1]   # (no skirt)
+    im = Image.fromarray(a.astype(np.uint8)); d = ImageDraw.Draw(im)
+    top = 15                                             # under the lamp bar
+    if how == "l":
+        d.rectangle([12, top + 5, CW - 13, CH - 11], outline=k2, width=3)
+    elif how == "b":
+        d.rectangle([4, top, 44, CH - 5], fill=k2); d.rectangle([CW - 45, top, CW - 5, CH - 5], fill=k2); d.line([54, top, 54, CH - 5], fill=k2, width=3); d.line([CW - 55, top, CW - 55, CH - 5], fill=k2, width=3)
+    elif how == "t":
+        d.rectangle([4, int(CH * 0.60), CW - 5, CH - 5], fill=k2); d.line([4, int(CH * 0.54), CW - 5, int(CH * 0.54)], fill=k2, width=3)
+    elif how == "d":
+        st = Image.new("RGB", (120 * S, CH * S), WHT); ds = ImageDraw.Draw(st)
+        for q in range(-2, 9):
+            for w0, col in ((0, (184, 30, 36)), (22, (30, 56, 140))): x = (q * 44 + w0) * S; ds.polygon([(x, CH * S), (x + 12 * S, CH * S), (x + 60 * S, 0), (x + 48 * S, 0)], fill=col)
+        st = st.resize((120, CH), Image.LANCZOS).crop((0, top, 120, CH - 5)); im.paste(st, (5, top)); im.paste(st, (CW - 125, top))
+    y0, y1 = top + 11, CH - 17; pics = []
+    for n in names:
+        if n in OWN:
+            x, y, w, h = OWN[n]; q = _own.crop((x, y, x + w, y + h)); q = q.resize((round(w * 1.70), h), Image.LANCZOS); y0, y1 = top + 1, CH - 6
+        else:
+            x, y, w, h, up = PIC[n]; q = _atlas.crop((x, y, x + w, y + h)); q = lift(q) if up else q
+        pics.append(q)
+    if pics:
+        hh = y1 - y0; gap = 26; room = CW - 44 - (90 if how == "b" else 0); ws = [q.width * hh / q.height for q in pics]
+        k = min(1.0, (room - gap * (len(pics) - 1)) / sum(ws)); x = (CW - sum(ws) * k - gap * (len(pics) - 1)) / 2
+        for q, w in zip(pics, ws):
+            z = q.resize((max(1, round(w * k)), max(1, round(hh * k))), Image.LANCZOS); at = (round(x), round((y0 + y1) / 2 - z.height / 2))
+            im.paste(z, at, z if z.mode == "RGBA" else None); x += w * k + gap
+    # the lamp bar over it, and its light falling down the face
+    a = np.asarray(im).astype(np.float64); yy = np.clip((np.arange(CH) - top) / (CH - top), 0, 1)[:, None]
+    fall = 1.10 - 0.20 * yy; a *= fall[..., None]; a[:top - 2] = (58, 58, 60); a[top - 2:top + 1] = (30, 30, 32); a[2:4] = (120, 120, 122)
+    m = np.where(np.arange(CH)[:, None] >= top + 1, 235 - 120 * yy, 0) * np.ones((1, CW)); m[:, :4] = 0; m[:, -4:] = 0; m[-4:] = 0; a[:, :4] = (74, 74, 76); a[:, -4:] = (74, 74, 76); a[-4:] = (74, 74, 76)
+    return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)), m
 
 
 for i, sg in enumerate(SIGNS):

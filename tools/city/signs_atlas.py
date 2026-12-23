@@ -224,7 +224,7 @@ def compose():
     # ---- pack pictures
     menu = pack(r'BurgerPiz\BurgerPiz\Textures\menu_burger.png')
     burger = cut_out(menu.crop((399, 13, 511, 102)))                    # (whole since 2026-12-23: both were cut at their edges)
-    b2 = menu.crop((386, 130, 471, 205)).convert('RGB'); b2.paste((255, 255, 255), (74, 0, 85, 33))   # (the red glass beside it)
+    b2 = menu.crop((386, 130, 471, 205)).convert('RGB'); [b2.paste((255, 255, 255), q) for q in ((77, 0, 85, 33), (80, 0, 85, 53), (82, 53, 85, 75), (0, 39, 5, 57))]   # (its neighbours on the menu)
     burger2 = cut_out(b2)
     fries = cut_out(menu.crop((14, 148, 124, 199)))
     drinks = cut_out(menu.crop((262, 320, 388, 402)), whole=False)
