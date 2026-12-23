@@ -19,7 +19,8 @@ namespace PSXRacing.City
         /// <summary>PSX_CITY_SMALLBLDG3, by letter: h the houses and churches, s the strip centres (fronts, walls, canopies, signs,
         /// restaurants, their lots with stalls and parked cars, the pole signs by lot, the made-up shop boxes by the survey), g the filling
         /// stations' places (CityStations.CanopyOn), f the heights that are feet (CityMeshes.Feet.cs), a the missing flats and the flats and town
-        /// houses the map took for shops (SmallBldg7, 11), l the long fronts in parts (SmallBldg9), k what the other "shops" are (SmallBldg13); "1" all, "0" or nothing none. Each may ship
+        /// houses the map took for shops (SmallBldg7, 11), l the long fronts in parts (SmallBldg9), k what the other "shops" are (SmallBldg13), p patios and balconies on the
+        /// flats' street walls (SmallBldg14); "1" all, "0" or nothing none. Each may ship
         /// without the others.</summary>
         const string Sb3Default = "hsgfalk";   // (12-23: every letter on for the city bake of PC139; PSX_CITY_SMALLBLDG3=0 is PC138's city. A player with this line needs tiles baked with it)
         static bool Sb3Letter(char c)

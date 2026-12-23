@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using UnityEngine;
@@ -8,6 +9,7 @@ namespace PSXRacing.EditorTools
     /// <summary>
     /// Two rules of the small buildings, counted over the whole city (BLDGCLT, 2026-12-23), in CITYSIM: no mailbox on a sidewalk or on the pavement
     /// (asked of the MESH: is there a triangle of the roads or the kerbs over or under its foot?), and every house by a street has its front door.
+    /// And letter p: no corner of a patio on a street or a walk, and the patios that stand highest over a slope.
     ///   BldgGates.Run, with BldgIdent's PSX_SIM_TILES_FILE, PSX_SIM_PART, PSX_SIM_OUT, PSX_SIM_TAG. Writes gates_tag_part.txt.
     /// </summary>
     public static class BldgGates
@@ -38,12 +40,19 @@ namespace PSXRacing.EditorTools
             CityPropKit.BldgAssume = true;
             var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
             var tiles = File.ReadAllLines(Env("PSX_SIM_TILES_FILE", "")).Where((s, i) => i % pn == pk && s.Length > 2).Select(s => s.Split(' ')).Select(s => (x: int.Parse(s[0]), z: int.Parse(s[1]))).ToList();
-            int mail = 0, onRoad = 0, onWalk = 0;
+            int mail = 0, onRoad = 0, onWalk = 0, ptRoad = 0, ptWalk = 0; var steep = new List<Vector4>(); CityMeshes.PtKeep = new List<Vector4>();
             using (var w = new StreamWriter(Path.Combine(dir, $"gates_{tag}_{pk}.txt")))
             {
                 foreach (var t in tiles)
                 {
+                    CityMeshes.PtKeep.Clear();
                     var tm = CityMeshes.Build(map, trims, proc, t.x, t.z);
+                    foreach (var c in CityMeshes.PtKeep)   // (a patio's outer corners; a street of the next tile is not asked)
+                    {
+                        var q = new Vector3(c.x - tm.origin.x, c.y, c.z - tm.origin.z); bool r = Over(tm.roads, q), k = !r && Over(tm.kerbs, q);
+                        if (r) ptRoad++; if (k) ptWalk++; if (r || k) w.WriteLine($"patio {(r ? "roads" : "kerbs")} {c.x:0.0},{c.z:0.0} tile {t.x},{t.z}");
+                        if (c.w > 0.5f) steep.Add(c);
+                    }
                     foreach (var q in tm.props)
                     {
                         if (q.kind != CityPropKit.Mailbox) continue;
@@ -55,6 +64,8 @@ namespace PSXRacing.EditorTools
                 }
                 w.WriteLine($"TOTAL tiles {tiles.Count} mailboxes {mail} over the roads' mesh {onRoad} over the kerbs' and walks' {onWalk} houses without a front door {CityMeshes.Sb9NoDoor}:{CityMeshes.Sb9NoDoorAt}");
                 w.WriteLine("TOTAL " + CityMeshes.Sb4Counts);
+                w.WriteLine($"TOTAL {CityMeshes.PtCounts}; corners over the roads' mesh {ptRoad}, over the kerbs' and walks' {ptWalk}, over 0.5 m high {steep.Count}");
+                foreach (var c in steep.OrderByDescending(c => c.w).Take(12)) w.WriteLine($"high {c.w:0.00} m {c.x:0},{c.z:0}");
             }
             System.Console.WriteLine($"{pk}: {tiles.Count} tiles, mailboxes {mail}, on the road {onRoad}, on a walk {onWalk}, no front door {CityMeshes.Sb9NoDoor}");
         }

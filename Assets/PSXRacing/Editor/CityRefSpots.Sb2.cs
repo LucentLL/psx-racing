@@ -192,14 +192,14 @@ namespace PSXRacing.EditorTools
         /// block), at 2560x1440 (PC) and 1280x720 (a phone's render size; the Android quality tier itself is not
         /// switched in the editor). Each frame is waited for (a 1-pixel read back), so a frame is CPU submit + GPU.
         /// Noon, chase-height eye looking along the street.</summary>
-        /// <summary>Letters h, s and l off and on, ms a frame. A batch editor has no player loop, so what is queued for drawing stays queued and is drawn
+        /// <summary>Letters h, s, l and p off and on, ms a frame. A batch editor has no player loop, so what is queued for drawing stays queued and is drawn
         /// again by every later render of the same call (the first version of this test ran from 56 to 1,668 ms that way). Therefore: at each place OFF first,
         /// before anything is queued there; ON queues its pieces ONCE; the pieces' box is small, so that a place does not draw the one before it.</summary>
         static void Sb3Timing(Camera cam, Light sun, CityWorld world, CityMap map, StringBuilder log)
         {
             var I = CultureInfo.InvariantCulture;
-            var spots = new (string id, double lat, double lon)[] { ("southblvd (s)", 35.173172, -80.875983), ("slide19 (l)", 35.251798, -80.810356), ("dilworth (h)", 35.205589, -80.858297) };
-            bool keep3 = CityMeshes.SmallBldg3On, keepS = CityMeshes.SmallBldg3StripOn, keepL = CityMeshes.SmallBldg3Long; float keepB = CityPropKit.BldgBoundsM;
+            var spots = new (string id, double lat, double lon)[] { ("southblvd (s)", 35.173172, -80.875983), ("slide19 (l)", 35.251798, -80.810356), ("dilworth (h)", 35.205589, -80.858297), ("farmpond (p)", 35.206228, -80.738397) };
+            bool keep3 = CityMeshes.SmallBldg3On, keepS = CityMeshes.SmallBldg3StripOn, keepL = CityMeshes.SmallBldg3Long, keepP = CityMeshes.SmallBldg3Patio; float keepB = CityPropKit.BldgBoundsM;
             TimeOfDay.Apply(HourOf("noon"), sun);
             var probe = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             log.Append("SMALLBLDG3 TIMING 2 (2560 x 1440, processor and graphics card one after the other: median of 60 after 20, four rounds a state; OFF first, then ON, at each place)\n");
@@ -213,7 +213,7 @@ namespace PSXRacing.EditorTools
                 for (int st = 0; st < 2; st++)
                 {
                     bool on = st == 1;
-                    CityMeshes.SmallBldg3On = on; CityMeshes.SmallBldg3StripOn = on && keepS; CityMeshes.SmallBldg3Long = on && keepL; CityMeshes.Sb3StripHeights(map);
+                    CityMeshes.SmallBldg3On = on; CityMeshes.SmallBldg3StripOn = on && keepS; CityMeshes.SmallBldg3Long = on && keepL; CityMeshes.SmallBldg3Patio = on && keepP; CityMeshes.Sb3StripHeights(map);
                     world.DropAll(); world.EnsureRing(eye, 2);
                     var rt = new RenderTexture(2560, 1440, 32, RenderTextureFormat.ARGB32); rt.Create();
                     cam.transform.SetPositionAndRotation(eye, rot);
@@ -238,7 +238,7 @@ namespace PSXRacing.EditorTools
                     rt.Release(); Object.DestroyImmediate(rt);
                 }
             }
-            CityMeshes.SmallBldg3On = keep3; CityMeshes.SmallBldg3StripOn = keepS; CityMeshes.SmallBldg3Long = keepL; CityMeshes.Sb3StripHeights(map); CityPropKit.BldgBoundsM = keepB;
+            CityMeshes.SmallBldg3On = keep3; CityMeshes.SmallBldg3StripOn = keepS; CityMeshes.SmallBldg3Long = keepL; CityMeshes.SmallBldg3Patio = keepP; CityMeshes.Sb3StripHeights(map); CityPropKit.BldgBoundsM = keepB;
             world.DropAll(); Object.DestroyImmediate(probe);
         }
 

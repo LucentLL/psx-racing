@@ -87,7 +87,7 @@ namespace PSXRacing.EditorTools
                 string data = (L('l') ? "l" : "") + (L('g') ? "g" : "") + (L('f') ? "f" : "") + (L('a') ? "a" : "") + (L('s') ? "s" : "") + (L('k') ? "k" : "");   // (what the map's stations, footprints and heights hang on)
                 if (data != last)
                 {
-                    CityStations.CanopyOn = L('g'); CityMeshes.SmallBldg3Feet = L('f'); CityMeshes.SmallBldg3Flats = L('a'); CityMeshes.SmallBldg3Kinds = L('k');
+                    CityStations.CanopyOn = L('g'); CityMeshes.SmallBldg3Feet = L('f'); CityMeshes.SmallBldg3Flats = L('a'); CityMeshes.SmallBldg3Kinds = L('k'); CityMeshes.SmallBldg3Patio = L('p');
                     typeof(CityMap).GetField("loaded", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, null);
                     last = data;
                 }

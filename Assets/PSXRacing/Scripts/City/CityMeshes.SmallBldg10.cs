@@ -37,7 +37,8 @@ namespace PSXRacing.City
                         for (int q = 0; q < nu; q++) { Bucket.Tint = tint; HouseWall(tm, a + dir * Mathf.Lerp(s0, s1, q / (float)nu), a + dir * Mathf.Lerp(s0, s1, (q + 1f) / nu), y0, y1, n); HouseUnitsLaid++; }
                         // (the balcony between the two windows of the unit in the middle)
                         Vector2 at = a + dir * Mathf.Lerp(s0, s1, (nu / 2 + 0.5f) / nu);
-                        if (hwMap.FootprintClear(at + n * 2.2f, 1f) && HouseStepOffRoad(at, n, dir, 1.6f, 1.6f)) LgWalkBalcony(tm, at, n, dir, F, pitch, st);
+                        if (SmallBldg3Patio) PtStack(tm, at, n, dir, F, Mathf.Min(pitch, 3.4f), st, (s1 - s0) / nu);   // (letter p: the glass door, its slab on the slope, never on a walk)
+                        else if (hwMap.FootprintClear(at + n * 2.2f, 1f) && HouseStepOffRoad(at, n, dir, 1.6f, 1.6f)) LgWalkBalcony(tm, at, n, dir, F, pitch, st);
                     }
                     if (bay) LgStairBay(tm, mid, n, dir, y0, F, pitch, st, y1, tint, h);
                     if (k > 0) { Bucket.Tint = Sb2White; Vector2 p = a + dir * (k * wp); Sb2Board(tm, p - dir * 0.05f, p + dir * 0.05f, y0 + 0.4f, y1 - 0.1f, n, 0.10f, false, false); Bucket.Tint = tint; }
