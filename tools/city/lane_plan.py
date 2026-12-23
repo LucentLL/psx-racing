@@ -546,7 +546,9 @@ def main(today=frozenset(), sourced=None):
                 same = [(o, f_) for o, f_ in have if edges[o]["prof"] == edges[ei]["prof"] and (lset is None or sorted(lset[o]) == sorted(lset[ei]))
                         and (abs(width_at(ci, o) - width_at(ci, ei)) <= 1.5 or width_at(ci, ei) == 0.0)]
                 if not same: continue
-                at_ = [e_ for e_, _ in ch].index(ei); o, f_ = min(same, key=lambda q: abs([e_ for e_, _ in ch].index(q[0]) - at_)); p_ = dict(photo[o])
+                at_ = [e_ for e_, _ in ch].index(ei); o, f_ = min(same, key=lambda q: abs([e_ for e_, _ in ch].index(q[0]) - at_))
+                if photo[o]["block"] is None or lanes_of(photo[o]["block"]["prof"]) < lanes_of(photo[o]["prof"]) and lanes_of(photo[o]["block"]["prof"]) < lanes_of(edges[ei]["prof"]): continue
+                p_ = dict(photo[o]["block"])
                 if f_ != fwd: p_["nF"], p_["nB"], p_["tF"], p_["tB"] = p_["nB"], p_["nF"], p_["tB"], p_["tF"]
                 p_["tF"] = p_["tB"] = 0; ext_m += edges[ei]["length"]
             was = (edges[ei]["prof"],) + turn_bays.split_of(edges[ei]["prof"], LC.PROFILES) if lset is None else (edges[ei]["prof"],) + tuple(lset[ei])
