@@ -65,7 +65,6 @@ namespace PSXRacing
             public Mesh face;            // the outer face, for the picture
             public Vector4 h0, h1, h2, h3;   // how far out the disc stands, ring by ring (14 / 15 the barrel band's ends)
             public float barrel;         // the barrel's radius behind the spokes, mesh units; 0 none found
-            public float lip;            // the barrel's front stretch, between the spokes' feet: cut with them from this depth out
             public float xLo, xHi;
         }
         struct Key : System.IEquatable<Key>
@@ -229,7 +228,7 @@ namespace PSXRacing
                     foreach (var p in new[] { a, c, d }) { far = Mathf.Max(far, Mathf.Sqrt(p.y * p.y + p.z * p.z)); back = Mathf.Min(back, p.x); front = Mathf.Max(front, p.x); }
                     area += w; sum += w * far;
                 }
-                if (area > 0.02f * R * R && front - back > 0.02f * R) { s.barrel = sum / area * 1.004f; h[14] = Mathf.Min(front, h[DiscRings]); h[15] = back; s.lip = front - 0.4f * (front - back); }
+                if (area > 0.02f * R * R && front - back > 0.02f * R) { s.barrel = sum / area * 1.004f; h[14] = Mathf.Min(front, h[DiscRings]); h[15] = back; }
                 s.h0 = new Vector4(h[0], h[1], h[2], h[3]); s.h1 = new Vector4(h[4], h[5], h[6], h[7]);
                 s.h2 = new Vector4(h[8], h[9], h[10], h[11]); s.h3 = new Vector4(h[12], h[13], h[14], h[15]);
             }
@@ -518,7 +517,7 @@ namespace PSXRacing
             bool open = w.shape != null && w.shape.open;
             var rim = step <= 0 || w.shape == null ? Vector4.zero
                     : new Vector4(w.line, t, 1f / Mathf.Max(0.01f, w.shape.radius * w.toMetres), open ? 2f : 1f);
-            var edge = new Vector4(w.shape != null ? w.shape.opening : 0f, open && w.shape.barrel > 0f ? w.shape.lip * w.t.TransformVector(Vector3.right).magnitude : 1e9f, 0f, 0f);
+            var edge = new Vector4(w.shape != null ? w.shape.opening : 0f, 0f, 0f, 0f);
             w.r.GetPropertyBlock(block);
             block.SetVector(RimId, rim); block.SetVector(RimOId, edge);
             w.r.SetPropertyBlock(block);
