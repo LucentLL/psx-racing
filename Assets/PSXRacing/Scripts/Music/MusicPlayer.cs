@@ -63,6 +63,7 @@ namespace PSXRacing
             public float gain, goal, perSecond;
             public float played;        // seconds heard
             public float trim = 1f;
+            public double quietAt = -1; // realtime its volume came to nothing
         }
 
         readonly List<Deck> decks = new List<Deck>();
@@ -225,10 +226,9 @@ namespace PSXRacing
             if (d == null) return;
             d.amb.volume = Mathf.Max(Floor, stem ? k : k * (1f - w)) * TestScale;
             d.top.volume = Mathf.Max(Floor, k * w) * TestScale;
-            bool on = muffle > 0.001f;
-            // log sweep, 22 kHz (nothing is taken away) down to 900 Hz
-            if (on) d.ambLow.cutoffFrequency = d.topLow.cutoffFrequency = 22000f * Mathf.Pow(900f / 22000f, muffle);
-            if (d.ambLow.enabled != on) d.ambLow.enabled = d.topLow.enabled = on;
+            // log sweep, 22 kHz (nothing is taken away) down to 900 Hz. The filters are never switched on or off:
+            // one that is switched on starts from nothing, and that is a click (seen in the recording of 12-22).
+            d.ambLow.cutoffFrequency = d.topLow.cutoffFrequency = 22000f * Mathf.Pow(900f / 22000f, muffle);
         }
 
         /// <summary>The music steps back for a moment: a crash, a voice. Decibels down (6 = half), seconds held.</summary>
@@ -305,12 +305,13 @@ namespace PSXRacing
             if (!MusicPrefs.On)
             {
                 // off: the sound is dropped, not played at nothing
-                if (onGain > 0f) return;
+                if (onGain > 0f) { if (now != null) now.quietAt = -1; return; }
+                if (now != null && !Quiet(now)) return;
                 Stop(ref now); Stop(ref old);
                 if (coming != null && coming.done) { MusicLibrary.Drop(coming); coming = null; }
                 return;
             }
-            if (old != null && old.gain <= 0f && old.goal <= 0f && RT > startAt) Stop(ref old);
+            if (old != null && old.gain <= 0f && old.goal <= 0f && RT > startAt && Quiet(old)) Stop(ref old);
 
             if (coming != null && coming.done && stale) { stale = false; MusicLibrary.Drop(coming); coming = null; }
             if (coming != null && coming.done && coming.error != null)
@@ -381,6 +382,14 @@ namespace PSXRacing
             MusicCard.Show(t);
         }
 
+        /// <summary>A few buffers after its volume came to nothing: the mixer takes a volume up with its next buffer,
+        /// and a source stopped before that is cut off where it was - a tick.</summary>
+        static bool Quiet(Play p)
+        {
+            if (p.quietAt < 0) p.quietAt = RT;
+            return RT - p.quietAt > 0.12;
+        }
+
         void Stop(ref Play p)
         {
             if (p == null) return;
@@ -421,7 +430,7 @@ namespace PSXRacing
             s.bypassListenerEffects = true;
             s.bypassReverbZones = true;
             low = go.AddComponent<AudioLowPassFilter>();        // (a filter needs the source on its object first)
-            low.enabled = false;
+            low.cutoffFrequency = 22000f;
             Made?.Invoke(s);
             return s;
         }

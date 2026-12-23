@@ -76,11 +76,11 @@ def main():
         g.line([((x - w - 34) * S, (panels[0][0] - 15) * S), ((x - w - 8) * S, (panels[0][0] - 15) * S)], fill=c, width=3 * S)
         x -= w + 60
 
-    Y = frame(1, -10, 10, [-10, 0, 10], 'Where each layer is against its own file, in samples (0 = exactly in place; 48 samples = 1 thousandth of a second)')
+    Y = frame(1, -48, 24, [-48, -24, 0, 24], 'Where each layer is against its own file, in samples (0 = exactly in place; 48 = 1 thousandth of a second; the pause menu\'s muffling delays both by about 20)')
     for q, c, r in ((e['da'], AMB, 3.2), (e['dd'], TOP, 1.6)):
         for i, o, mt in q:
             if abs(o) < 5000 and mt > 0.8:
-                xx, yy = X(i / SR), Y(max(-10, min(10, o)))
+                xx, yy = X(i / SR), Y(max(-48, min(24, o)))
                 g.ellipse([xx - r * S, yy - r * S, xx + r * S, yy + r * S], fill=c)
 
     top = max(0.5, float(e['dt'].max()) / 1000)
