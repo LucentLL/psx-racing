@@ -109,7 +109,7 @@ namespace PSXRacing
             var w = new Was
             {
                 scale = m.mainTextureScale, blendTex = m.GetTexture("_BlendTex"), blend = m.GetVector("_BlendParams"), blendTint = m.GetColor("_BlendTint"),
-                blendOn = m.IsKeywordEnabled("PSX_GROUNDBLEND"), town = m.mainTexture, tint = m.color, rep = (bank ? 4.5f : 4f) / 3.25f,
+                blendOn = m.IsKeywordEnabled("PSX_GROUNDBLEND"), town = TextureTier.OriginalOf(m.mainTexture) ?? m.mainTexture, tint = m.color, rep = (bank ? 4.5f : 4f) / 3.25f,
             };
             townSheet = sheet; verge[m] = w; BladeSet.Add(m);
             if (LawnBlades.On) Put(m, w, true);
@@ -125,7 +125,10 @@ namespace PSXRacing
         static void Put(Material m, Was w, bool now)
         {
             w.now = now;
-            if (w.town != null) { m.mainTexture = now ? townSheet : w.town; m.color = now ? Color.white : w.tint; }
+            // (the old sheet's HD normal and roughness go with it; put back, Stamp dresses the original in its tier again)
+            if (w.town != null && now) m.DisableKeyword("PSX_HD");
+            // (Stamp: the old sheet is raw 16-bit data the shader decodes, the new one is not: without it these lawns were nearly black)
+            if (w.town != null) { m.mainTexture = now ? townSheet : w.town; m.color = now ? Color.white : w.tint; PSXTexDecode.Stamp(m); }
             m.mainTextureScale = now ? Vector2.one * (w.town != null ? w.rep : VergeNew) : w.scale;
             if (m.HasProperty("_BlendTex")) m.SetTexture("_BlendTex", now ? m.mainTexture : w.blendTex);
             if (m.HasProperty("_BlendParams")) m.SetVector("_BlendParams", now ? new Vector4(1f / 6.7f, 9f, 0.45f, 1f) : w.blend);
