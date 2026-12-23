@@ -1124,6 +1124,7 @@ namespace PSXRacing
             // resize, rotation and PICTURE change. URP itself ignores an
             // overlay camera's target; this is for the canvas.
             if (!split || hudCam == null) return;
+            SeatHudCamera(hudCam);
             if (hudCam.targetTexture != cam.targetTexture)
                 hudCam.targetTexture = cam.targetTexture;
             // The HUD grows at runtime — the track map, a rival's dot, the
@@ -1253,7 +1254,25 @@ namespace PSXRacing
             data.renderShadows = false;
             data.requiresColorOption = CameraOverrideOption.Off;
             data.requiresDepthOption = CameraOverrideOption.Off;
+            SeatHudCamera(c);
             return c;
+        }
+
+        /// <summary>THE HUD STANDS ON ITS OWN CAMERA (owner 12-23: "hud jiggles"). The canvas hangs a metre before the HUD
+        /// camera, and that camera was a child of the lens: five kilometres from the origin (Charlotte) a float steps by
+        /// 0.5 mm, a pixel of the 2054 lines is 0.6 mm at a metre, so each time the lens moved, by however little, the whole
+        /// HUD was rounded up to a pixel this way or that. The HUD has no business in the world: its camera stands at the
+        /// origin and never moves, and nothing the lens does can reach it. It draws its own layer alone, two metres deep.
+        /// LAB row "hudsteady"; PSX_HUDSTEADY=0: a child of the lens, as PC137.</summary>
+        public static bool HudSteady = System.Environment.GetEnvironmentVariable("PSX_HUDSTEADY") != "0";
+
+        void SeatHudCamera(Camera c)
+        {
+            var t = c.transform;
+            var want = HudSteady && Application.isPlaying ? null : cam.transform;
+            if (t.parent == want) return;
+            t.SetParent(want, false);
+            t.localPosition = Vector3.zero; t.localRotation = Quaternion.identity; t.localScale = Vector3.one;
         }
 
         static void SetLayer(Transform root, int layer)
