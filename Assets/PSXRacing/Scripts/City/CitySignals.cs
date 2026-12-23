@@ -1843,6 +1843,7 @@ namespace PSXRacing.City
 
         static void StopBar(Approach a)
         {
+            if (CityMeshes.SpPaintsBar(mapNow, a.node, a.edge, a.sStop)) return;   // (ROADSALL) cut into the patch's own sheet (SpStopBars): a second bar over it showed in two tones where the sheet rises through it
             var r = a.Right;
             float y = a.roadY + 0.03f;
             float w = a.inR - a.inL;

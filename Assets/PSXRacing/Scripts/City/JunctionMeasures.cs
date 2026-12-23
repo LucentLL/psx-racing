@@ -122,6 +122,9 @@ namespace PSXRacing.City
             {
                 if (loaded) return current;
                 loaded = true; current = null;
+                // (ROADSALL, 12-23) PSX_CITY_SP_NOHAND=1, with the lane plan and the survey patches on: the two junctions measured by hand in November
+                // (University City Boulevard at W.T. Harris and the crossover beside it) come from the same plans as every other
+                if (CityMeshes.SurveyLanesOn && CityMeshes.SurveyPatchOn && System.Environment.GetEnvironmentVariable("PSX_CITY_SP_NOHAND") == "1") { Debug.Log("[JunctionMeasures] the lane plan and the survey patches are on: no hand measures"); return null; }
                 string path = System.Environment.GetEnvironmentVariable("PSX_CITY_MEASURES");
                 if (!string.IsNullOrEmpty(path) && System.IO.File.Exists(path))
                 {

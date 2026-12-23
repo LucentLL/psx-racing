@@ -870,7 +870,7 @@ namespace PSXRacing.City
                 // a plain continuation (or a through road past a clipped
                 // branch, whose side there is a gap): walks on if every road
                 // here is a walk street
-                foreach (int ai in arms) if (!WalkEdge(map, map.edges[ai])) return false;
+                foreach (int ai in arms) if (!WalkEdge(map, map.edges[ai])) return SpWalkRunsOn(map, e, node, side);
                 return true;
             }
             return CornerKindAt(map, trims, node, e.index, side, edgePt) != 0;

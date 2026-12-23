@@ -161,6 +161,13 @@ namespace PSXRacing.City
             }
             catch (System.Exception ex) { Debug.LogWarning("[SurveyLanes] charlotte_laneplan.bytes unreadable: " + ex.Message); slFrom = null; slEdges = -1; return false; }
             if (slEdges != map.edges.Length) { Debug.LogWarning($"[SurveyLanes] charlotte_laneplan.bytes has {slEdges} edges, the map {map.edges.Length}: today's roads"); return false; }
+            // (ROADSALL, 12-23) the 16 road pieces of the two junctions measured by hand in November (University City Boulevard at W.T. Harris and the
+            // crossover beside it) have their lanes from that measure, on the same photographs: the plan moved them a second time and drew a lane line
+            // through the median's concrete (n4441). PSX_CITY_SP_HANDLANES=0: both on them.
+            var hand = RoadSurfaceOn && SurveyPatchOn && System.Environment.GetEnvironmentVariable("PSX_CITY_SP_HANDLANES") != "0" ? JunctionMeasures.Current : null; int kept = 0;
+            if (hand != null) foreach (int e in hand.edges.Keys)
+                if (e >= 0 && e < slEdges) { slTo[e] = 255; slHasSet[e] = false; slN[e] = -1; slKeep[e] = 0; slReal[e] = 0; slHold[e] = 0; slOffs[e] = float.NaN; kept++; for (int q = 0; q < 4; q++) slTurnM.Remove((e << 2) | q); slBays.Remove(e); for (int q = 0; q < 2; q++) { slOpenM.Remove(2 * e + q); slCentre.Remove(2 * e + q); } }
+            if (kept > 0) Debug.Log($"[SurveyLanes] {kept} road pieces measured by hand keep their measure");
             Debug.Log($"[SurveyLanes] lane plan loaded: {slEdges} edges, {slL.Length} knots (PSX_CITY_SURVEYLANES on)");
             return true;
         }

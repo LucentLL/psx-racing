@@ -176,7 +176,9 @@ namespace PSXRacing.City
             if (other < 0) return 0f; var o = map.edges[other]; bool eA = js.nodes.Contains(e.a), oA = js.nodes.Contains(o.a);
             float sO = oA ? 0f : o.length, sE = eA ? 0f : e.length; var near = new List<LineModel.LineAt>(12); LineModel.LinesAt(e, sE, near); float own = float.NaN; foreach (var q in near) if (q.k == l.k) own = q.lat; if (float.IsNaN(own)) own = l.lat;
             float outE = eA ? own : -own; var ol = new List<LineModel.LineAt>(12); SpRibbonLines(o, sO, ol); float best = float.NaN;
-            foreach (var q in ol) if (SpIsEdgeLine(o, q.k)) { float oo = -(oA ? q.lat : -q.lat); if (oo * outE > 0f && (float.IsNaN(best) || Mathf.Abs(oo - outE) < Mathf.Abs(best - outE))) best = oo; }
+            // (ROADSALL) one half of a divided road and the two-way road it ends in: the half's yellow line meets the other's centre line, white meets white
+            bool yel = SpSplitOn && SpYellowEdge(e, l.k); if (yel && !o.oneway) return SpMeetCentre(o, oA, ol, outE, eA);
+            foreach (var q in ol) if (SpIsEdgeLine(o, q.k) && !(SpSplitOn && SpYellowEdge(o, q.k) != yel)) { float oo = -(oA ? q.lat : -q.lat); if (oo * outE > 0f && (float.IsNaN(best) || Mathf.Abs(oo - outE) < Mathf.Abs(best - outE))) best = oo; }
             if (float.IsNaN(best) || Mathf.Abs(best - outE) < 0.03f || Mathf.Abs(best - outE) > 6f) return 0f;
             float half = 0.5f * (best - outE); return eA ? half : -half;
         }
