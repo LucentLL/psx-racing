@@ -17,8 +17,9 @@ namespace PSXRacing.EditorTools
     /// end by the drive.
     ///
     ///   Unity.exe -batchmode -projectPath ... -executeMethod PSXRacing.EditorTools.KerbRoundCheck.Run
-    ///   PSX_KERBROUND_BUILD=1 builds the Town scene first (and says how long it took); PSX_KERBROUND_TAG=after
-    ///   -> PSXRacing_kerbround_[tag].txt, Screenshots/kerbround_*_[tag].png
+    ///   PSX_KERBROUND_BUILD=1 builds the Town scene first (and says how long it took)
+    ///   PSX_KERBROUND_SCENES=before=Assets/.../TownWas.unity;after=Assets/.../Town.unity (the last one has to pass)
+    ///   -> PSXRacing_kerbround.txt, Screenshots/kerbround_*_[before / after].png
     /// </summary>
     public static class KerbRoundCheck
     {
@@ -28,7 +29,6 @@ namespace PSXRacing.EditorTools
         [MenuItem("PSX Racing/Check Round Kerb")]
         public static void Run()
         {
-            string tag = System.Environment.GetEnvironmentVariable("PSX_KERBROUND_TAG") ?? "after";
             var log = new StringBuilder();
             int bad = 0;
             try
@@ -49,16 +49,21 @@ namespace PSXRacing.EditorTools
                     log.AppendLine($"--- Town built in {(System.DateTime.Now - began).TotalMinutes:0.0} min ---");
                 }
                 PSXScreenshotTool.HeightOverride = 1080;
-                EditorSceneManager.OpenScene(PSXRacingBuilder.TownScenePath);
-                bad += Measure(log);
-                log.AppendLine("--- every road edge of the town (TownProbe), now ---");
-                TownProbe.ProbeEdgeLips(log);
-                Shots(tag);
+                foreach (var pair in (System.Environment.GetEnvironmentVariable("PSX_KERBROUND_SCENES") ?? "after=" + PSXRacingBuilder.TownScenePath).Split(';'))
+                {
+                    var f = pair.Split('=');
+                    log.AppendLine("=== " + f[0] + ": " + f[1] + " ===");
+                    EditorSceneManager.OpenScene(f[1]);
+                    bad = Measure(log);
+                    log.AppendLine("--- every road edge of the town (TownProbe) ---");
+                    TownProbe.ProbeEdgeLips(log);
+                    Shots(f[0]);
+                }
             }
             catch (System.Exception e) { log.AppendLine("STOPPED " + e); Debug.LogException(e); bad++; }
             finally { PSXScreenshotTool.HeightOverride = 0; }
             log.AppendLine(bad == 0 ? "KERB ROUND OK" : "KERB ROUND: " + bad + " FAILURE(S)");
-            File.WriteAllText("PSXRacing_kerbround_" + tag + ".txt", log.ToString());
+            File.WriteAllText("PSXRacing_kerbround.txt", log.ToString());
             Debug.Log("[KerbRound]\n" + log);
             if (Application.isBatchMode) EditorApplication.Exit(bad == 0 ? 0 : 1);
         }
@@ -223,7 +228,11 @@ namespace PSXRacing.EditorTools
             TimeOfDay.Apply(TimeOfDay.Morning, NightLookShots.FindSun());
             var globals = Object.FindAnyObjectByType<PSXGlobals>();
             if (globals != null) globals.Apply();
+            // the car a career puts on the drive (the scene is built with the old plain shell, which no player sees), and
             // the PC's own tier: a player puts it on as a scene loads, an edit-mode picture has to ask for it
+            var car = Object.FindObjectsByType<CarController>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Select(c => c.GetComponent<CarBody>()).FirstOrDefault(b => b != null);
+            var shell = CarModelLibrary.Load("rx7_fd_99");
+            if (car != null && shell != null) car.Apply(shell, 0);
             TextureTier.ApplyAll();
             Physics.SyncTransforms();
             var home = Object.FindFirstObjectByType<OnFoot.HomeArrival>();
