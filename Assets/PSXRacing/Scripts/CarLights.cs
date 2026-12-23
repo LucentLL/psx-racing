@@ -756,7 +756,9 @@ namespace PSXRacing
             windAirSet = airCar;
             // re-base the streaks' clock where it is now, then run it at this
             // speed's rate: continuous, so the pattern never jumps
-            float now = Time.timeSinceLevelLoad;
+            // (the clock the shader counts by: URP's _Time is the time since the START, not since the level was loaded -
+            // with the level's, the pattern jumped at every change of speed by all the time spent before this race)
+            float now = PictureClock.On ? PictureClock.ShaderTime : Time.timeSinceLevelLoad;
             blowClk += blowRate * (now - blowT0);
             blowT0 = now;
             blowRate = Mathf.Lerp(BlowRateLo, BlowRateHi, wind);

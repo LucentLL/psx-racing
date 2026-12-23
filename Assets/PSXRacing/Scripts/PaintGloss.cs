@@ -21,7 +21,7 @@ namespace PSXRacing
         public static readonly int CarDropsId = Shader.PropertyToID("_PSXCarDrops");
         public static readonly int CarWindId = Shader.PropertyToID("_PSXCarWind");
         /// <summary>Per renderer, the streaks' clock: x its value at
-        /// _Time.y = y (Time.timeSinceLevelLoad), rising z a second.</summary>
+        /// _Time.y = y (PictureClock.ShaderTime), rising z a second.</summary>
         public static readonly int CarRunId = Shader.PropertyToID("_PSXCarRun");
         const string PaintShader = "PSX/CarPaint";
         static readonly string[] PaintFaults = { "paint_fade", "paint_bubble", "minor_rust", "panel_rust" };
