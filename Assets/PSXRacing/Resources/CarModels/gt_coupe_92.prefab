@@ -1,0 +1,116 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &5932558189099753635
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 6797705557440791139}
+  - component: {fileID: 4118375584238527097}
+  m_Layer: 0
+  m_Name: gt_coupe_92
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &6797705557440791139
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5932558189099753635}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4118375584238527097
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5932558189099753635}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9003aa5af5df0914a836bf189308f6ae, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PSXRacing.CarModelDef
+  key: gt_coupe_92
+  displayName: GT Coupe 92 (Z16A)
+  bodyMesh: {fileID: -2432090755550338912, guid: d6e019f6b31504342b38a7a0b54a864c, type: 3}
+  wheelMesh: {fileID: 4300000, guid: 6c62d3a42551830419ff19495d478466, type: 2}
+  skinMaterials:
+  - {fileID: 2100000, guid: db620d9db5509ee42abb709efd021dfb, type: 2}
+  - {fileID: 2100000, guid: 774a3bf21be1c184aaaabb516b18868a, type: 2}
+  - {fileID: 2100000, guid: 6ca46accd28d26344a5def368021ed4c, type: 2}
+  - {fileID: 2100000, guid: 67795daf75a913247a2458fad5ab9342, type: 2}
+  - {fileID: 2100000, guid: 630a4b9b4de3da74eaddfdec12adea70, type: 2}
+  skinNames:
+  - gt_coupe_92_black_512x256
+  - gt_coupe_92_blue_512x256
+  - gt_coupe_92_red_512x256
+  - gt_coupe_92_silver_512x256
+  - gt_coupe_92_white_512x256
+  wheelMaterial: {fileID: 2100000, guid: 54df1bbbb01a78b4daac116696a72e2b, type: 2}
+  skinColors:
+  - {r: 0.06666667, g: 0.07058824, b: 0.078431375, a: 1}
+  - {r: 0.08627451, g: 0.20392157, b: 0.5176471, a: 1}
+  - {r: 0.83137256, g: 0.105882354, b: 0.101960786, a: 1}
+  - {r: 0.627451, g: 0.6392157, b: 0.65882355, a: 1}
+  - {r: 0.8862745, g: 0.8901961, b: 0.8745098, a: 1}
+  bodyYaw: 180
+  bodyYOffset: -0.024034496
+  bodyZOffset: 0
+  wheelbase: 2.47
+  trackWidth: 1.606
+  wheelRadius: 0.3193155
+  wheelMeshScale: 0.93
+  trackRear: 1.606
+  tyreRadiusRear: 0.34335
+  tyreWidthRear: 0.255
+  lowerBodyWidth: 1.900176
+  cowlZ: 0.7752624
+  cowlY: 0.89354825
+  noseZ: 2.234
+  roofY: 1.3041232
+  headLamp: {x: 0.661938, y: 0.60810375, z: 1.996057}
+  headLampNormal: {x: 0.27699992, y: 0.7603729, z: 0.5874557}
+  headLampSize: {x: 0.5, y: 0.28}
+  tailLamp: {x: 0.64851475, y: 0.7961699, z: -2.1127632}
+  tailLampNormal: {x: 0.22105858, y: 0, z: -0.97526056}
+  tailLampSize: {x: 0.42995405, y: 0.12634677}
+  lampsUpMesh: {fileID: -2432090755550338912, guid: 464ff80416ef7b4448d7b50d0fbab0e9, type: 3}
+  headLampUp: {x: 0.59319556, y: 0.6844662, z: 1.9491754}
+  headLampUpNormal: {x: 0.13157897, y: -0.07197291, z: 0.9886895}
+  headLampUpSize: {x: 0.15889421, y: 0.11466673}
+  lensBodyMesh: {fileID: 0}
+  lensHeadMesh: {fileID: 0}
+  lensTailMesh: {fileID: 0}
+  lensHeadMaterial: {fileID: 0}
+  lensTailMaterial: {fileID: 0}
+  coverMesh: {fileID: 0}
+  coverUpMesh: {fileID: 0}
+  coverMaterial: {fileID: 0}
+  bodyOpenMesh: {fileID: 0}
+  openingParts: []
+  coverOpenMesh: {fileID: 0}
+  hasEngineMount: 0
+  engineMountPos: {x: 0, y: 0, z: 0}
+  engineMountRot: {x: 0, y: 0, z: 0, w: 1}
+  engineLayout: 0
+  engineClearBox: []
+  engineDownpipe: {x: 0, y: 0, z: 0}
+  engineDownpipeSide: 0
+  kitMounts: []
+  colliderCenter: {x: 0, y: 0.7441385, z: -0.032000065}
+  colliderSize: {x: 1.9537848, y: 1.0443114, z: 4.32806}
+  blobSize: {x: 2.6050465, y: 4.8492403}

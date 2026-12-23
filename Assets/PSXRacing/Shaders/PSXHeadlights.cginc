@@ -164,9 +164,12 @@ float _PSXN4Tight;   // (night5) StreetLights.N4Tight: the beam ends at the soli
 // goes over to G (`slope` is over the beam's axis, which points 1.5 degrees down): the grass behind a median barrier is
 // dark, the trees and signs that stand over its top are not. The two bearings either side are each asked for themselves
 // and blended by the angle between them, so a shadow's edge is a soft line that glides as the car drives, never a step.
+// A face that stands across the beam at a slant is the solid that was met: from one bearing to the next its own distance
+// runs on by (a bearing's width) x (distance) x (tan of the slant), and it is given that much, or it was striped.
 #define HEAD_OCC_HI_FROM 0.036
 #define HEAD_OCC_HI_K    12.9      // 1 / (0.1137 - 0.036)
-float PSXHeadSees(float2 xz, float3 F, float3 Rt, float4 occ, float slope)
+#define HEAD_OCC_BIN    0.0409      // one bearing of the 64 over 150 degrees, radians
+float PSXHeadSees(float2 xz, float3 N, float3 F, float3 Rt, float4 occ, float slope)
 {
     float2 d0 = xz - occ.zw;
     float ox = dot(d0, Rt.xz), oz = dot(d0, F.xz);
@@ -177,6 +180,8 @@ float PSXHeadSees(float2 xz, float3 F, float3 Rt, float4 occ, float slope)
     float hi = saturate((slope - HEAD_OCC_HI_FROM) * HEAD_OCC_HI_K);
     float2 reach = lerp(float2(r0.x, r1.x), float2(r0.y, r1.y), hi);
     float dd = sqrt(ox * ox + oz * oz);
+    float nh = length(N.xz), across = abs(dot(N.xz, d0)) / max(dd, 0.1);
+    reach += saturate(nh * 3.0 - 1.5) * min(dd * HEAD_OCC_BIN * sqrt(max(nh * nh - across * across, 0.0)) / max(across, 0.05), 3.0);
     float2 see = 1.0 - smoothstep(reach + 0.15, reach + 0.5, float2(dd, dd));
     return lerp(see.x, see.y, saturate(x - b0));
 }
@@ -320,7 +325,7 @@ void PSXHeadlightsCore(float3 wpos, float3 N, float3 V, float power, float specO
         if (_PSXHeadOcc[j].y > 1.5)
         {
             [branch] if (((spread * cut * att + spill) + (specOn > 0.5 ? spread : 0.0)) * front > 1e-3 && dist < range * 1.6)
-                deck *= PSXHeadSees(wpos.xz, F, Rt, _PSXHeadOcc[j], slope);
+                deck *= PSXHeadSees(wpos.xz, N, F, Rt, _PSXHeadOcc[j], slope);
         }
         else if (_PSXHeadOcc[j].y > 0.5 && (spread * cut * att + spill) * front > 1e-3)
         {
@@ -436,7 +441,7 @@ float3 PSXHeadRetro(float3 wpos, float3 N, float3 V)
         float drop = -d.y;
         float roadDrop = BEAM_DROP_M + BEAM_DROP_GRADE * length(d.xz);
         float deck = 1.0 - smoothstep(roadDrop, roadDrop + BEAM_DROP_FADE_M, drop);
-        if (_PSXHeadOcc[j].y > 1.5) deck *= PSXHeadSees(wpos.xz, F, Rt, _PSXHeadOcc[j], slope);
+        if (_PSXHeadOcc[j].y > 1.5) deck *= PSXHeadSees(wpos.xz, N, F, Rt, _PSXHeadOcc[j], slope);
         else if (_PSXHeadOcc[j].y > 0.5)
         {
             float2 d0 = wpos.xz - _PSXHeadOcc[j].zw;

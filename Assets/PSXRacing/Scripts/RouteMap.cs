@@ -37,7 +37,7 @@ namespace PSXRacing
         /// </summary>
         public static Ends EndsOf(TrackCatalog.TrackDef def, List<Vector3> pts)
         {
-            var e = new Ends { start = 0, finish = -1, dir = def.Reversed ? -1 : 1 };
+            var e = new Ends { start = 0, finish = -1, dir = def.TurnedRound ? -1 : 1 };
             int n = pts.Count;
             if (n < 2) return e;
             if (def.IsDeckRun) { e.start = -1; e.loop = true; e.dir = 1; return e; }
@@ -54,7 +54,7 @@ namespace PSXRacing
             int line = (def.stage || def.IsCityRace)
                 ? Mathf.Clamp(Mathf.RoundToInt(def.stageStartLineM / sp), 0, n - 1) : 0;
             int fin = def.FinishIndex > 0 && def.FinishIndex < n ? def.FinishIndex : n - 1;
-            if (def.Reversed) { e.start = fin; e.finish = line; e.dir = -1; }
+            if (def.TurnedRound) { e.start = fin; e.finish = line; e.dir = -1; }
             else { e.start = line; e.finish = fin; e.dir = 1; }
             return e;
         }
@@ -69,6 +69,13 @@ namespace PSXRacing
         /// </summary>
         public static void Frame(TrackCatalog.TrackDef def, List<Vector3> pts, out Vector2 centre, out float spanM)
         {
+            // A twin on its own road is drawn over its forward twin's baked picture (StreetKey, PhotoKey): that square.
+            // The other carriageway is a block away at most, inside the frame's margin.
+            if (def != null && def.ownRoad)
+            {
+                var f = TrackCatalog.At(TrackCatalog.IndexOf(def.reverseOf));
+                if (f.id == def.reverseOf) pts = TrackCatalog.Sample(f, TrackCatalog.Spacing);
+            }
             var lo = new Vector2(float.MaxValue, float.MaxValue);
             var hi = new Vector2(float.MinValue, float.MinValue);
             foreach (var p in pts)
@@ -88,7 +95,7 @@ namespace PSXRacing
         {
             if (def == null || !def.IsCityRace) return null;
             if (def.IsDeckRun) return "deck_" + def.deckWay;
-            return def.cityRoute;
+            return CheckpointFile.FileId(def.cityRoute);   // a twin on its own road shares its forward twin's picture
         }
 
         /// <summary>The key a venue's photograph from above is stored under
@@ -270,7 +277,8 @@ namespace PSXRacing
             MenuKit.Label(ground, "N", MenuKit.MinLabelSize, new Vector2(1f, 1f), new Vector2(-10f, -6f),
                 TextAnchor.MiddleRight, new Color(1f, 1f, 1f, 0.9f), 30f, height: 26f, bold: true)
                 .rectTransform.pivot = new Vector2(1f, 1f);
-            var scale = MenuKit.Label(ground, "GRID " + (step >= 1000f ? (step / 1000f).ToString("0.#") + " KM"
+            var scale = MenuKit.Label(ground, "GRID " + (SpeedUnits.Mph ? (step / 1609.344f).ToString("0.##") + " MI"
+                                                         : step >= 1000f ? (step / 1000f).ToString("0.#") + " KM"
                                                                           : step.ToString("0") + " M"),
                 MenuKit.MinLabelSize, new Vector2(0f, 0f), new Vector2(10f, 6f), TextAnchor.MiddleLeft,
                 new Color(0.80f, 0.82f, 0.88f, 0.95f), size - 20f, height: 26f);
@@ -371,6 +379,35 @@ namespace PSXRacing
         static string PhotoPath(string key) =>
             Application.streamingAssetsPath + "/" + PhotoFolder + "/" + key + ".jpg";
 
+        /// <summary>
+        /// The mountains' pictures were taken in the fall: orange ground with a dot of noise in every pixel, and the
+        /// amber line of the road drowned in it. Half the size (each pixel the mean of four), under half the colour,
+        /// darker, and with mips, so the line, the start and the finish are what the eye finds first.
+        /// </summary>
+        static Texture2D Calm(Texture2D t)
+        {
+            const float sat = 0.45f, dark = 0.80f;
+            int w = t.width / 2, h = t.height / 2;
+            if (w < 64 || h < 64) return t;
+            var a = t.GetPixels32();
+            var b = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int i = y * 2 * t.width + x * 2;
+                    Color32 p = a[i], q = a[i + 1], r = a[i + t.width], s = a[i + t.width + 1];
+                    float cr = (p.r + q.r + r.r + s.r) * 0.25f, cg = (p.g + q.g + r.g + s.g) * 0.25f, cb = (p.b + q.b + r.b + s.b) * 0.25f;
+                    float l = 0.30f * cr + 0.59f * cg + 0.11f * cb;
+                    b[y * w + x] = new Color32((byte)((l + (cr - l) * sat) * dark), (byte)((l + (cg - l) * sat) * dark),
+                                               (byte)((l + (cb - l) * sat) * dark), 255);
+                }
+            var c = new Texture2D(w, h, TextureFormat.RGB24, true) { name = t.name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear };
+            c.SetPixels32(b);
+            c.Apply(true, true);
+            if (Application.isPlaying) Object.Destroy(t); else Object.DestroyImmediate(t);
+            return c;
+        }
+
         /// <summary>The picture, or null while a browser fetches it (the
         /// image is filled in when it lands, if its card is still up).</summary>
         static Texture2D PhotoTexture(string key, RawImage img)
@@ -387,6 +424,7 @@ namespace PSXRacing
                     if (Application.isPlaying) Object.Destroy(t); else Object.DestroyImmediate(t);
                     return null;
                 }
+                t = Calm(t);
                 photos[key] = t;
                 return t;
             }
@@ -468,6 +506,12 @@ namespace PSXRacing
         public static float GridStep(float span)
         {
             float want = span / 6f;
+            if (SpeedUnits.Mph)   // round parts of a mile
+            {
+                foreach (float s in new[] { 0.05f, 0.1f, 0.25f, 0.5f, 1f, 2f, 5f })
+                    if (s * 1609.344f >= want) return s * 1609.344f;
+                return 10f * 1609.344f;
+            }
             foreach (float s in new[] { 50f, 100f, 200f, 250f, 500f, 1000f, 2000f, 2500f, 5000f })
                 if (s >= want) return s;
             return 10000f;

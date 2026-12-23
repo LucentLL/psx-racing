@@ -1011,6 +1011,7 @@ namespace PSXRacing
             // darkened to 60% — which is the one tell that a weather layer
             // is a filter over a sunny scene. See SunMul.
             p.sunIntensity *= SunMul(weather);
+            if (weather == Weather.Snow && SnowSunGrey && index != Night) p.sunColor = Grey(p.sunColor, SnowSunGreyBy);
             // THE OVERCAST SKY (2026-10-25, the owner: rain and snow had "the
             // same blue sky cloudy skybox (should be overcast with sky full of
             // clouds, grays)"). Under the grey light, a grey panorama - and
@@ -1524,6 +1525,17 @@ namespace PSXRacing
                 default: return 1f;
             }
         }
+
+        /// <summary>
+        /// FALLING SNOW HAS NO WARM SUN (snowcar-1222; the owner's slide 2, 12-22: the bank beside his car reads cream).
+        /// Measured on it: the snow (237,219,196) and the white edge line (243,224,200) carry one cast, so it is the light
+        /// and not the snow's colour: <see cref="SunMul"/> dims the sun under a snow cloud but left it the hour's own amber
+        /// (afternoon 1.00/0.92/0.78, dusk 1.00/0.66/0.40), over a sky already greyed (<see cref="Overcast"/>). What comes
+        /// through a snow cloud is the cloud's grey: the same luminance, a fifth of the hue. The night keeps its blue.
+        /// LAB row "snowsun"; PSX_SNOWSUN=0 the old light.
+        /// </summary>
+        public static bool SnowSunGrey = System.Environment.GetEnvironmentVariable("PSX_SNOWSUN") != "0";
+        const float SnowSunGreyBy = 0.80f;
 
         /// <summary>How much of a city's sodium skyglow an hour shows before
         /// the venue scales it: all of it at night, half at dusk (the sky is

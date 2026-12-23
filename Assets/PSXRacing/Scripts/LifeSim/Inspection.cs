@@ -233,7 +233,7 @@ namespace PSXRacing.LifeSim
                 new Sub { key = "panels", label = "PANELS & BUMPERS",
                     ids = new[] { "panel_rust", "bumper_crack", "bumper_dent",
                                   "panel_damage", "bumper_bar", "lamp_out", "roof_glass", "roof_crushed" },   // R1a's hit rows
-                    found = "Panel damage and rot you missed before.",
+                    found = "Panel damage, and rot along the seams.",
                     clean = "Panels line up, no filler rings when you knock." },
                 new Sub { key = "framerails", label = "FRAME RAILS", liftOnly = true, underside = true,
                     ids = new[] { "frame_rust", "frame_bent", "subframe_failed" },
@@ -372,13 +372,15 @@ namespace PSXRacing.LifeSim
                 return r;
             }
             car.inspectedSubs.Add(LatchKey(c, sub));
+            var visit = Viewings.VisitOf(s, car);   // a car for sale: the seller comes down for what is found
+            int asked = visit != null ? Viewings.Reprice(visit) : 0;
 
             float p = FindChance(s, sub, acc);
             foreach (var f in car.faults)
             {
                 if (!f.hidden) continue;
                 if (System.Array.IndexOf(sub.ids, f.id) < 0) continue;
-                if (Random.value > p) continue;
+                if (Random.value > p && !Workbench.InPlainView(f)) continue;
                 f.hidden = false;
                 f.diagnosed = true;
                 r.revealed.Add(f.label);
@@ -386,6 +388,7 @@ namespace PSXRacing.LifeSim
                 // side effect of playing rather than a grind target.
                 s.mechSkill = Mathf.Min(100f, s.mechSkill + 0.6f);
             }
+            if (visit != null && r.revealed.Count > 0) Viewings.ComeDown(visit, asked);
 
             r.line = r.revealed.Count > 0
                 ? (string.IsNullOrEmpty(sub.found) ? "Found a problem." : sub.found)
@@ -484,8 +487,11 @@ namespace PSXRacing.LifeSim
                 if (!puddle && !f.hidden) continue;
                 if (Random.value > 0.25f) continue;
                 if (puddle) return FaultSymptoms.Puddle(f) ?? "There is a fresh puddle under the car.";
+                var visit = Viewings.VisitOf(s, car);
+                int asked = visit != null ? Viewings.Reprice(visit) : 0;
                 f.hidden = false;
                 f.diagnosed = true;
+                if (visit != null) Viewings.ComeDown(visit, asked);
                 return "There is a fresh puddle under the car. " + f.label + ".";
             }
             return "No leaks are seen on the garage floor.";
@@ -636,7 +642,7 @@ namespace PSXRacing.LifeSim
             foreach (var f in car.faults)
             {
                 if (!f.hidden) continue;
-                if (Random.value > rate && !CrashFates.IsFailRow(f.id)) continue;   // R1c-A: nobody misses a wreck
+                if (Random.value > rate && !Workbench.InPlainView(f)) continue;   // R1c-A: nobody misses a wreck (HIDDEN-1222: nor a dented door)
                 f.hidden = false;
                 f.diagnosed = true;
                 found.Add(f.label);

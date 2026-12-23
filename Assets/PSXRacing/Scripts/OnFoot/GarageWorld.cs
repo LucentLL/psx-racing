@@ -1029,9 +1029,9 @@ namespace PSXRacing.OnFoot
             (LifeSimManager.State != null && LifeSimManager.State.debugMode
                 ? "ENG " + Mathf.RoundToInt(car.engine) + "%   TYR " + Mathf.RoundToInt(car.tires) +
                   "%   BODY " + Mathf.RoundToInt(car.carHP) + "%"
-                : "ENG " + LifeRules.ConditionLabel(car.engine) +
-                  "   TYR " + LifeRules.ConditionLabel(car.tires) +
-                  "   BODY " + LifeRules.ConditionLabel(car.carHP))
+                : "ENG " + CarBars.Word(car, CarBars.Part.Engine, car.engine) +
+                  "   TYR " + CarBars.Word(car, CarBars.Part.Tires, car.tires) +
+                  "   BODY " + CarBars.Word(car, CarBars.Part.Body, car.carHP))
             + "   FUEL " + Mathf.RoundToInt(car.fuel) + "%";
 
         string RackLine(OwnedCar car)
@@ -1071,7 +1071,7 @@ namespace PSXRacing.OnFoot
             }
             if (n == 0) return "Bare board.";
             int missing = Toolbox.Missing(S).Count;
-            if (missing > 0) sb.Append("   ·   ").Append(missing).Append(" still to buy");
+            if (missing > 0) sb.Append("   ·   ").Append(missing).Append(" more at the mechanic's");
             return sb.ToString();
         }
 

@@ -67,23 +67,27 @@ namespace PSXRacing
         /// <summary>The "seahd" row's default (water-1221).</summary>
         public const bool SeaDefault = false;
 
-        /// <summary>LAB "river2" (water-1221; the owner: "the new water assets are only used on Lake Lure, but not the
-        /// river next to the road in Bat Cave/Chimney Rock"): a river's white water broken into streaks and patches
-        /// that run down the flow behind the rocks and riffles, the channel between them clear (PSXWaterHD.cginc,
-        /// _PSXWaterRiver2). OLD: the mesh's white water as one sheet across the rapids. PSX_WATER_RIVER2=0 / =1.</summary>
+        /// <summary>The running river (water-1221; the owner: "the new water assets are only used on Lake Lure, but not the
+        /// river next to the road in Bat Cave/Chimney Rock"): smooth moving water with small ripples, white only as
+        /// <see cref="Rapids"/> says. Its first form, faint white streaks on flat water, he sent back on 12-22 and nothing draws
+        /// it any more. PSX_WATER_RIVER2=0, for the picture tools: the mesh's white water as one sheet across the rapids.</summary>
         public static bool River2 = EnvBool("PSX_WATER_RIVER2", River2Default);
         public const bool River2Default = true;
-        /// <summary>LAB "rapids" (water3-1221): white water that shows from the chase camera - bars of rock the river breaks
-        /// over, in the river's own metres (PSXWaterHD.cginc HDRapids) - on the Rocky Broad, and with "cityflow" on
-        /// Charlotte's creeks. OLD: river 2's faint lines. PSX_WATER_RAPIDS=0 / =1.</summary>
+        /// <summary>LAB "riverwhite" (water3-1221, its rule since 12-22 the owner's): the Rocky Broad breaks white at the boulders
+        /// that stand in it, where it falls, and nowhere else (PSXWaterHD.cginc HDRapids, StageWater's foam map); the rest is
+        /// smooth running water. OFF: no white water at all. PSX_WATER_RAPIDS=0 / =1.</summary>
         public static bool Rapids
         {
             get => rapids;
-            set { if (rapids == value) return; rapids = value; if (On && waterHere) StageWater.DrawRiver(value); }   // (a stage's river is drawn in full precision for it)
+            set { rapids = value; StageWater.ShowFoam(); }
         }
         static bool rapids = EnvBool("PSX_WATER_RAPIDS", RapidsDefault);
         public const bool RapidsDefault = false;
         static readonly int River2Id = Shader.PropertyToID("_PSXWaterRiver2");
+        /// <summary>LAB "watermirror" (water4-1222): where the mirror's search slips through the holes in the leaves, the water
+        /// shows the leaves it went past and not blue sky (PSXWaterHD.cginc HDMarch). PSX_WATER_MIRRORPAST=0 / =1.</summary>
+        public static bool MirrorPast = EnvBool("PSX_WATER_MIRRORPAST", MirrorPastDefault);
+        public const bool MirrorPastDefault = false;
 
         static bool EnvBool(string name, bool dflt)
         {
@@ -152,7 +156,7 @@ namespace PSXRacing
                 if (SeaOn || !seaHere) foreach (var m in scanBuf) QueueMaterial(m);
                 scanBuf.Clear();
                 if (waterHere && (SeaOn || !seaHere)) Warm();
-                if (waterHere && rapids) StageWater.DrawRiver(true);
+                if (waterHere) StageWater.DrawRiver(true);   // (in full precision: its ripples and its foam lie in the river's own metres)
             }
             return waterHere && (SeaOn || !seaHere);
         }
@@ -377,13 +381,13 @@ namespace PSXRacing
             ApplyKeyword();
             if (!ActiveHere()) return;
             int tier = TierFor(cam);
-            Shader.SetGlobalVector(TierId, new Vector4(tier >= 1 ? 1f : 0f, tier >= 2 ? 1f : 0f, tier >= 2 ? 1f : 0f, 0f));
+            Shader.SetGlobalVector(TierId, new Vector4(tier >= 1 ? 1f : 0f, tier >= 2 ? 1f : 0f, tier >= 2 ? 1f : 0f, tier >= 2 && MirrorPast ? 1f : 0f));
             Weather(out Vector2 wind, out float rain, out float clear);
             float speed = wind.magnitude;
             Vector2 dir = speed > 1e-3f ? wind / speed : new Vector2(0.8f, 0.6f);
             Shader.SetGlobalVector(WindId, new Vector4(dir.x, dir.y, speed, clear));
             Shader.SetGlobalFloat(RainId, rain);
-            Shader.SetGlobalFloat(River2Id, Rapids ? 2f : River2 ? 1f : 0f);
+            Shader.SetGlobalFloat(River2Id, River2 ? 2f : 0f);
         }
 
         static long memoKey = long.MinValue;

@@ -61,10 +61,10 @@ sampler2D _RippleTex;        // RG wave normal, B foam lace, A breakup (linear)
 float4 _Absorb;              // per-metre extinction, rgb
 float4 _Scatter;             // the water's own colour (in-scatter), rgb
 float4 _WaterLook;           // x ripple tile m, y ripple strength, z foam gain, w river roughness per m/s
-float4 _PSXWaterTier;        // x frame + depth copies, y screen-space mirror, z third octave (WaterLook.cs)
+float4 _PSXWaterTier;        // x frame + depth copies, y screen-space mirror, z third octave, w a ray that finds nothing keeps what it went past (WaterLook.cs)
 float4 _PSXWaterWind;        // xy wind toward (world xz, unit), z speed m/s at the surface, w the sky's clear share 0..1
 float _PSXWaterRain;         // 0..1 how hard rain is falling on it
-float _PSXWaterRiver2;       // (water-1221) 1 = a river's white water in streaks behind the rocks (LAB "river2")
+float _PSXWaterRiver2;       // (water-1221) 2 = the running river: white only from its foam map (LAB "rapids"); 0 = the mesh's sheet (tools)
 float _PSXWaterDebug;        // tools: 1 = r copies on, g mirror hit, b depth/10 m
 float4 _PSXDistHaze;         // PSX/Lit's distant haze (the lit city at dusk and night): x amount, y start m, z 1/scale m
 sampler2D_float _PSXWaterDepth;        // the depth attachment after the sky (SpeedBlurFeature.WaterDepthPass; no water in it)
@@ -92,12 +92,6 @@ sampler2D _CameraOpaqueTexture;        // URP's copy of the frame after the sky 
 // surface of a boulder-bed mountain river runs faster than its mean, and the
 // Rocky Broad's gorge (2-4 % grade) runs 1.5-2.7 m/s by Manning's: this gain.
 #define HD_RIVER_FLOW      1.5
-// River 2 (water-1221): the white-water streaks' size (x long, y across; z, w a finer second reading), m, the
-// share of the field's range a full rapid whitens, and that field's low and high (two readings mixed)
-#define HD_R2_STREAK_M     float4(30.0, 3.0, 12.0, 1.4)
-#define HD_R2_LACE_M       float2(5.0, 0.45)   // the foam lines inside a patch: m down the flow, across
-#define HD_R2_COVER        0.55
-#define HD_R2_N            float2(0.35, 0.95)   // (the two readings' mix: 25 % under 0.35, 1 % over 0.91)
 #define HD_REFRACT_M       0.35     // how far the ripples bend the bed (screen share x metres)
 #define HD_SHORE_SOFT_M    0.06     // the waterline melts into the ground over this depth
 #define HD_FOAM_M          0.55     // shore foam reaches this deep
@@ -129,6 +123,8 @@ sampler2D _CameraOpaqueTexture;        // URP's copy of the frame after the sky 
 #define HD_SSR_THICK_M     0.30     // a crossing counts while the surface stands no further in front of the
 #define HD_SSR_THICK_K     0.020    //   ray's last step than this (+ this share of its depth), fading out to twice it
 #define HD_SSR_EDGE        0.06
+#define HD_SSR_PAST        float2(0.15, 0.60)   // a ray that found nothing keeps the leaves it went past: all of them while
+                                    //   it is this share of its own depth behind, none by the second
 #define HD_SSR_SMOOTH      0.30     // the march reads the ripples at this share (a steadier mirror)...
 #define HD_SSR_WOBBLE      0.035    //   ...and they wobble what it found by this much of the frame
 #define HD_ENV_GAIN        0.85     // the world round the car (CarReflections' panorama) where the mirror finds nothing
@@ -154,6 +150,7 @@ struct appdata_hd
     float2 flow : TEXCOORD1;     // THE CONTRACT: uv2 = flow velocity, world x,z, m/s
     float4 surf : TEXCOORD2;     // the surf strip (PSXSurf.cginc): metres off the waterline, 1, the way out
     fixed4 color : COLOR;        // r depth, g open ocean, b white water
+    float3 normal : NORMAL;      // (up, but over the lip of a river's step)
 };
 
 struct v2f_hd
@@ -191,7 +188,7 @@ v2f_hd vertHD(appdata_hd v)
     // 0.3 m outside the water (depth <= 0). It used to read as a grey veil
     // over half the Rocky Broad with a white ribbon down both banks.
     float white = has * smoothstep(0.35, 0.9, v.color.b) * saturate(depthM / 0.6);
-    // (river 2: the whole white-water share; the fragment breaks it into streaks)
+    // (the running river: the whole share, to the fragment as how steep it runs)
     if (_PSXWaterRiver2 > 0.5) white = has * saturate(v.color.b * 1.15) * saturate(depthM / 0.5);
     float2 flow = has > 0.5 ? v.flow : float2(0.0, 0.0);
 
@@ -220,7 +217,7 @@ v2f_hd vertHD(appdata_hd v)
     // swash period, so the surf line (the foam keys on the land's edge through it) travels over the beach instead
     // of sitting at one height round the island
     o.surf = SurfVertex(v.surf, wpos.x);
-    if (v.surf.y > 0.5) disp.y += SurfHeight(o.surf.x, o.surf.y, t);   // (water3) the strip: waves of its own; the sand carries the run-up
+    if (SurfStrip(v.surf)) disp.y += SurfHeight(o.surf.x, o.surf.y, t);   // (water3) the strip: waves of its own; the sand carries the run-up
     else if (_OceanWaves > 0.5 && open > 0.05)
     {
         float swU = sin(t * (6.2831853 / FOAM_SWASH_S) + wpos.x * 0.05 + wpos.z * 0.03);
@@ -239,7 +236,9 @@ v2f_hd vertHD(appdata_hd v)
     o.spos = ComputeScreenPos(clipPos);
     o.uv = TRANSFORM_TEX(v.uv, _MainTex);
     o.wpos = wpos;
-    o.data = float4(depthM, open, white, has);
+    // (water3-1222) a river's sheet leans where it drops: how much, down its flow, in the whole part's fraction
+    float lean = has > 0.5 && dot(flow, flow) > 1e-4 && v.normal.y > 0.3 ? clamp(dot(v.normal.xz, normalize(flow)) / v.normal.y, 0.0, 1.0) : 0.0;
+    o.data = float4(depthM, open, white, has * (1.0 + lean));
     o.flow = flow;
     float ndl = saturate(normalize(_PSXLightDir.xyz).y);
     half3 amb = _PSXSkyAmbient.rgb;
@@ -253,30 +252,34 @@ v2f_hd vertHD(appdata_hd v)
     return o;
 }
 
-// RAPIDS (water3-1221, LAB "rapids"; the coordinator on river 2: white water you can see from the chase camera). River 2
-// drew faint lines on a flat sheet, and read them in world x,z turned onto the flow: at every bend the turn slid the
-// pattern by metres and it broke up into speckle. Here the pattern lives in the river's OWN metres (the mesh's uv: down it
-// and across it, the preset's _Absorb.w metres to a unit), and it is what a mountain river does: the bed drops over rock
-// bars every 6 to 12 m, each bent across the channel with gaps in it; the water breaks white over a bar and dies down in
-// the metres below it; between the bars foam is pulled into lines. The bars stand still, the foam runs through them.
-// q: metres down, across. w: the mesh's white water 0..1. px: metres one pixel covers. Returns white, slope down, slope across.
-float3 HDRapids(float2 q, float w, float spd, float t, float px)
+// WHITE WATER AT THE ROCKS (water3-1222; the owner, 12-22: "the white rapids didn't make much sense on a flat water
+// surface without rocks"). Foam exists only where the river's foam map has it: StageWater paints that map, in the
+// river's own metres, from the boulders standing in its bed and how steeply it runs there - a pillow on a rock's
+// upstream face, two seams off its shoulders and the broken water behind it. No rock, or no fall: no foam at all.
+// q = metres down and across the river; the map's strips are P.x metres long, P.y of them, a texel P.z, half a width P.w.
+sampler2D _PSXRiverFoam;
+float4 _PSXRiverFoamP;
+float RiverFoam(float2 q, float2 dx, float2 dy)
 {
-    float bend = (SurfNoise(float2(q.y * 0.41, floor(q.x / 42.0) * 3.7)) - 0.5) * 4.6 + (SurfNoise(float2(q.y * 1.3, 4.0)) - 0.5) * 1.6;
-    float s = (q.x + bend) / 8.6, k = floor(s), f = (s - k) * 8.6;            // metres below the last bar
-    float gap = SurfNoise(float2(q.y * 0.74 + k * 5.3, k * 1.7));
-    float th = lerp(0.86, 0.20, saturate(w * 1.15));
-    float on = smoothstep(th - 0.10, th + 0.10, gap);
+    if (_PSXRiverFoamP.x < 1.0) return 0.0;
+    float strip = clamp(floor(q.x / _PSXRiverFoamP.x), 0.0, _PSXRiverFoamP.y - 1.0);
+    float2 k = float2(1.0 / (_PSXRiverFoamP.z * 2048.0), 1.0 / (2.0 * _PSXRiverFoamP.w * _PSXRiverFoamP.y));
+    float2 uv = float2(4.0 / 2048.0 + (q.x - strip * _PSXRiverFoamP.x) * k.x, (strip + 0.5) / _PSXRiverFoamP.y + q.y * k.y);
+    return tex2Dgrad(_PSXRiverFoam, uv, dx * k, dy * k).r;
+}
+
+// white, and the slope down and across the flow. m = the map's cover here, w = how steep the river runs (the mesh's
+// own white-water share: only standing ripples now), px = metres to a pixel.
+float3 HDRapids(float2 q, float m, float w, float spd, float t, float px)
+{
     float lace = SurfLace(float2((q.x - t * spd * 1.1) * 0.9, q.y * 1.6));
-    float seen = saturate(1.0 - px * 0.8);                                     // the lace, while a pixel can show it
-    float fall = exp(-f / lerp(0.8, 2.6, w)) * on * smoothstep(0.0, 0.35 + px * 0.5, f);
-    float lines = SurfNoise(float2((q.x - t * spd) / 6.5, q.y / 0.55)) * 0.6 + SurfNoise(float2((q.x - t * spd * 0.8) / 2.6, q.y / 0.28 + 9.0)) * 0.4;
-    float run = smoothstep(0.66 - 0.20 * w, 0.84 - 0.14 * w, lines) * saturate(w * 1.3);
-    float white = saturate(fall * lerp(0.9, 0.18 + 1.35 * lace, seen) * 1.4);
-    white = max(white, run * lerp(0.45, smoothstep(0.22, 0.6, lace), seen) * 0.7);
+    float net = lerp(lace, lace * 0.55 + SurfLace(float2((q.x - t * spd * 1.3) * 2.7, q.y * 4.6)) * 0.45, saturate(1.0 - px * 2.0));
+    net = lerp(0.42, net, saturate(1.0 - px * 0.8));                            // the net, while a pixel can show it
+    float white = smoothstep(0.0, 0.42, m * 1.25 - (1.0 - net) * 0.62) * lerp(0.45, 0.88, m);
+    white = lerp(white, 0.55 * m, saturate(px * 0.9 - 0.1));                    // (far: what the net covers on the whole, not a white patch)
     float ph = q.x * 1.7 + q.y * 0.35 + SurfNoise(q * 0.35) * 6.0;
-    float down = -0.30 * on * exp(-f / 0.8) * w + 0.16 * w * cos(ph) + 0.05 * w * cos(q.x * 3.9 + q.y * 2.1 + t);
-    float side = 0.10 * w * sin(ph * 0.8 + 1.3);
+    float down = 0.09 * w * cos(ph) + 0.04 * w * cos(q.x * 3.9 + q.y * 2.1 + t) + 0.35 * m * (net - 0.42);
+    float side = 0.06 * w * sin(ph * 0.8 + 1.3);
     return float3(white, down, side);
 }
 
@@ -424,10 +427,15 @@ float HDRefine(float2 s0, float2 s1, float k0, float k1, float len, float tLo, f
 // something in front (a rail, a tree) and the march goes on; in between, it
 // fades - and a partial first crossing blends with the next one, so nothing
 // switches. Returns up to two hits (uv, weight x confidence).
-void HDMarch(float3 wpos, float3 R, float eyeDist, out float2 uvA, out float wA, out float2 uvB, out float wB)
+// WHERE IT FINDS NOTHING (water4-1222; the blue dots on every lake). Leaves have holes: the one step that would have
+// met a tree looks through a hole, every later step finds that tree too far in front of the ray, and the pixel fell
+// back to blue sky beside neighbours that found the leaves. So the ray remembers, at no extra reading, what it went
+// past: uvC/wC = the leaves it is just behind (fading the further behind), else what the frame shows where the ray
+// ends. Never something nearer than the water itself (a rail, the car). Sky at the end of the ray stays sky.
+void HDMarch(float3 wpos, float3 R, float eyeDist, out float2 uvA, out float wA, out float2 uvB, out float wB, out float2 uvC, out float wC)
 {
-    uvA = uvB = float2(0.0, 0.0);
-    wA = wB = 0.0;
+    uvA = uvB = uvC = float2(0.0, 0.0);
+    wA = wB = wC = 0.0;
     float3 p0 = mul(UNITY_MATRIX_V, float4(wpos + R * HD_SSR_START_M, 1.0)).xyz;
     float3 d = mul((float3x3)UNITY_MATRIX_V, R);
     float len = HD_SSR_MAX_M;
@@ -451,6 +459,8 @@ void HDMarch(float3 wpos, float3 R, float eyeDist, out float2 uvA, out float wA,
     float farZ = _ProjectionParams.z * 0.999;
     float tPrev = 0.0, zPrev = 1.0 / k0;
     float left = 1.0;
+    float tC = 0.0, endY = HDRayUV(s0, s1, tEnd).y;
+    float endK = saturate(min(endY, 1.0 - endY) / HD_SSR_EDGE);    // (nothing, where the ray leaves by the frame's top)
     [loop]
     for (int s = 1; s <= steps; s++)
     {
@@ -477,9 +487,19 @@ void HDMarch(float3 wpos, float3 R, float eyeDist, out float2 uvA, out float wA,
                     return;
                 }
             }
+            else if (_PSXWaterTier.w > 0.5)
+            {
+                float past = s == steps ? endK : 1.0 - smoothstep(HD_SSR_PAST.x, HD_SSR_PAST.y, gap / max(zPrev, 1e-3));
+                if (past > 0.0 && past >= wC && seenZ >= 1.0 / k0) { wC = past; tC = tt; }
+            }
         }
         tPrev = tt;
         zPrev = rayZ;
+    }
+    if (wC > 0.0)
+    {
+        uvC = HDRayUV(s0, s1, tC);
+        wC *= tC < tEnd * 0.999 ? saturate(min(uvC.y, 1.0 - uvC.y) / HD_SSR_EDGE) : 1.0;
     }
 }
 
@@ -500,36 +520,21 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     float rainK = saturate(_PSXWaterRain);
     float clearSky = saturate(_PSXWaterWind.w);
 
-    // RIVER 2 (water-1221; the owner: the new water "not the river next to the road in Bat Cave/Chimney Rock"):
-    // a mountain river's white water is streaks and patches behind its rocks and riffles, carried down the flow,
-    // with clear running water between them - not one sheet across the rapids' width. The vertex passes the mesh's
-    // whole white-water share (not only the rapids'); here it becomes the cover of a streak field read in the
-    // flow's own frame (long down it, narrow across), moving at the surface speed.
+    // THE RUNNING RIVER (water-1221, water3-1221; the owner on 12-22: "the white rapids didn't make much sense on a flat
+    // water surface without rocks"): smooth moving water with small standing ripples where it runs steep; white only
+    // where the foam map has it, at the stones that stand in it and on the lip of a drop. The mesh's own white-water
+    // share says how steep it runs, and is never drawn white itself.
     float2 rapidSlope = 0.0;
     float rapidWhite = -1.0;                        // (>= 0: rapids drew it, and the lace below leaves it alone)
-    if (_PSXWaterRiver2 > 1.5 && _Absorb.w > 0.5 && moving > 0.01 && white > 0.001)
+    float2 rq = i.uv.yx * _Absorb.w, rqx = ddx(rq), rqy = ddy(rq);
+    if (_PSXWaterRiver2 > 1.5 && _Absorb.w > 0.5 && moving > 0.01)
     {
         float2 fd = flowSpd > 1e-3 ? flowMs / flowSpd : float2(1.0, 0.0);
-        float3 rp = HDRapids(i.uv.yx * _Absorb.w, white, flowSpd, t, eyeDist * 0.0012 / max(V.y, 0.03));
-        rapidSlope = fd * rp.y + float2(-fd.y, fd.x) * rp.z;
+        float3 rp = HDRapids(rq, RiverFoam(rq, rqx, rqy), white, flowSpd, t, eyeDist * 0.0012 / max(V.y, 0.03));
+        rapidSlope = fd * (rp.y - saturate(i.data.w - 1.0)) + float2(-fd.y, fd.x) * rp.z;
         white = rp.x; rapidWhite = rp.x;
     }
-    else if (_PSXWaterRiver2 > 0.5 && moving > 0.01 && white > 0.001)
-    {
-        float2 fd = flowSpd > 1e-3 ? flowMs / flowSpd : float2(1.0, 0.0);
-        float2 fq = float2(dot(i.wpos.xz, fd), dot(i.wpos.xz, float2(-fd.y, fd.x)));
-        float n1 = tex2D(_RippleTex, float2((fq.x - t * flowSpd) / HD_R2_STREAK_M.x, fq.y / HD_R2_STREAK_M.y)).a;
-        float n2 = tex2D(_RippleTex, float2((fq.x - t * flowSpd * 0.8) / HD_R2_STREAK_M.z, fq.y / HD_R2_STREAK_M.w + 0.37)).a;
-        float n = n1 * 0.6 + n2 * 0.4;
-        float thr = lerp(HD_R2_N.y, HD_R2_N.x, white * HD_R2_COVER);   // none whiter than the field's top at no white water
-        // the patch's edge as soft as the field changes across a pixel (no hard-edged blocks at chase distance)
-        float aa = max(0.05, fwidth(n) * 1.5);
-        float m = smoothstep(thr - aa, thr + aa, n);
-        // inside a patch, foam LINES: the lace read fine across the flow and long down it, carried with it
-        float lace = tex2D(_RippleTex, float2((fq.x - t * flowSpd * 1.1) / HD_R2_LACE_M.x, fq.y / HD_R2_LACE_M.y + 0.13)).b;
-        m *= lerp(smoothstep(0.35, 0.75, lace), 0.6, saturate((length(_WorldSpaceCameraPos - i.wpos) - 25.0) / 60.0));
-        white = saturate(m * (0.5 + 0.5 * white));
-    }
+    else if (_PSXWaterRiver2 > 0.5 && moving > 0.01) { white = 0.0; rapidWhite = 0.0; }   // (running water that carries no river's metres: smooth)
 
     // THE SURF STRIP (PSXSurf.cginc): how white it is here, and the lit face of a wave about to break
     bool strip = i.surf.x > -1000.0;
@@ -741,9 +746,9 @@ fixed4 fragHD(v2f_hd i) : SV_Target
         float3 Rm = reflect(-V, Nm);
         Rm.y = max(Rm.y, 0.004);
         Rm = normalize(Rm);
-        float2 uvA, uvB;
-        float wA, wB;
-        HDMarch(i.wpos, Rm, eyeDist, uvA, wA, uvB, wB);
+        float2 uvA, uvB, uvC;
+        float wA, wB, wC;
+        HDMarch(i.wpos, Rm, eyeDist, uvA, wA, uvB, wB, uvC, wC);
         // the ripples wobble what it found - less as they average away
         // the soft ripples (and the rain's rings) wobble what it found: the
         // shapes of the waves, never single-pixel detail (item 6)
@@ -752,11 +757,17 @@ fixed4 fragHD(v2f_hd i) : SV_Target
         float3 hit = reflToned;
         float he = 0.0;
         float blur = HD_SSR_BLUR * saturate((rough - 0.25) / 0.75);
+        [branch] if (wC > 0.0)
+        {
+            float4 mc = HDMirrorTap(uvC + wob, blur);
+            hit = lerp(hit, mc.rgb, wC);
+            he = mc.a * wC;
+        }
         [branch] if (wB > 0.0)
         {
             float4 mb = HDMirrorTap(uvB + wob, blur);
             hit = lerp(hit, mb.rgb, wB);
-            he = mb.a * wB;
+            he = lerp(he, mb.a, wB);
         }
         [branch] if (wA > 0.0)
         {
@@ -766,7 +777,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
         }
         reflToned = lerp(reflToned, hit, marchW);
         reflEmit = he * marchW;
-        dbgConf = max(wA, wB) * marchW;
+        dbgConf = max(max(wA, wB), wC) * marchW;
     }
 
     // ---- the sun's (the moon's) highlight ----
@@ -822,6 +833,8 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     float foamNear = saturate((laceMix + foamWant - 1.0) * 2.4 + foamWant * 0.35);
     float foam = lerp(foamNear, foamWant * 0.85, saturate((eyeDist - 15.0) / 45.0));
     foam *= saturate(1.0 - eyeDist / 600.0);
+    float foamLit = 1.0;
+    if (strip) { surfFoam.x = SurfBubbles(surfFoam.x, i.wpos.xz, surfPx); if (surfFoam.x > 0.004) foamLit = SurfFoamLit(i.surf.x, i.surf.y, i.wpos.xz, t, surfPx); }
     foam = max(foam, surfFoam.x);
     foam = max(foam, rapidWhite);
 
@@ -839,7 +852,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
         float3 lin = own + sunGlint + lampGlint;
         float3 w = PSXTone(lin) + reflToned * fres;
         float3 tau = T * (1.0 - fres);
-        w = lerp(w, HD_FOAM_COLOR * lightAll, foam);
+        w = lerp(w, HD_FOAM_COLOR * lightAll * foamLit, foam);
         tau *= 1.0 - foam;
         float3 bed = tex2Dlod(_CameraOpaqueTexture, float4(ruv, 0.0, 0.0)).rgb;
         col = w * (1.0 - fog) + fogCol * fog * (1.0 - tau) + bed * tau;
@@ -852,7 +865,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     else
     {
         float3 lin = bodyCheap * (1.0 - fres) + sunGlint + lampGlint;
-        lin = lerp(lin, HD_FOAM_COLOR * lightAll, foam);
+        lin = lerp(lin, HD_FOAM_COLOR * lightAll * foamLit, foam);
         col = PSXTone(lin) + reflToned * fres * (1.0 - foam);
         col = lerp(col, fogCol, fog);
         emit = PSXEmitShare(sunGlint + lampS * (LAMP_GAIN * (0.3 + fres)), lin);

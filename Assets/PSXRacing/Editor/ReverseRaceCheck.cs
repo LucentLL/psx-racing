@@ -156,7 +156,8 @@ namespace PSXRacing.EditorTools
             { ReverseRaceCheck.Check(false, "the race scene has a manager and a path"); return; }
 
             var tp = rm.path;
-            ReverseRaceCheck.Check(tp.reversed, "the path is turned round");
+            // a twin on its OWN road (STARTSIDE 12-22) is laid the way it runs: nothing is turned round
+            ReverseRaceCheck.Check(tp.reversed == twin.TurnedRound, twin.TurnedRound ? "the path is turned round" : "the path is its own road, not turned round");
 
             var player = rm.playerCar;
             if (player == null)

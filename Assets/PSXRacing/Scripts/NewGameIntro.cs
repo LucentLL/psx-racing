@@ -243,7 +243,7 @@ namespace PSXRacing
             Vector2 span = def.tunnels[0];
             int a = Mathf.Clamp(Mathf.RoundToInt(span.x / TrackCatalog.Spacing), 0, pts.Length - 1);
             int b = Mathf.Clamp(Mathf.RoundToInt(span.y / TrackCatalog.Spacing), 0, pts.Length - 1);
-            Vector3 pIn = def.Reversed ? pts[b] : pts[a], pOut = def.Reversed ? pts[a] : pts[b];
+            Vector3 pIn = def.TurnedRound ? pts[b] : pts[a], pOut = def.TurnedRound ? pts[a] : pts[b];
             iIn = path.NearestIndex(pIn);
             iOut = path.NearestIndex(pOut);
             if (iOut - iIn < 10 || iOut - iIn > 200) { Debug.LogWarning($"[NewGameIntro] bore {iIn}..{iOut} makes no sense"); return false; }
@@ -889,6 +889,7 @@ namespace PSXRacing
                     draught.clip = wind; draught.loop = true; draught.spatialBlend = 0f;
                     draught.pitch = 0.62f;
                     draught.bypassListenerEffects = true;
+                    SoundMix.Route(draught);
                     draught.volume = 0.30f * fx;
                     var lp = go.AddComponent<AudioLowPassFilter>();
                     lp.cutoffFrequency = 420f;
@@ -901,6 +902,7 @@ namespace PSXRacing
                 drips = dg.AddComponent<AudioSource>();
                 drips.spatialBlend = 0f;
                 drips.bypassListenerEffects = true;
+                SoundMix.Route(drips);
                 drips.playOnAwake = false;
                 var echo = dg.AddComponent<AudioEchoFilter>();
                 echo.delay = 240f; echo.decayRatio = 0.38f; echo.wetMix = 0.55f; echo.dryMix = 1f;

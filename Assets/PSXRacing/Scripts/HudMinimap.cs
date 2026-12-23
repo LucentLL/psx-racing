@@ -457,10 +457,13 @@ namespace PSXRacing
             if (Application.isPlaying && Time.unscaledTime < nextDist) return;
             nextDist = Time.unscaledTime + 0.25f;
             float m = RemainingM();
-            int key = m < 0f ? -1 : Mathf.RoundToInt(m / 10f);
+            // miles with one decimal and feet; kilometres keep their two decimals here
+            bool miles = SpeedUnits.Mph;
+            int key = m < 0f ? -1 : miles ? 1000000 + SpeedUnits.RangeKey(m) : Mathf.RoundToInt(m / 10f);
             if (key == lastDistKey) return;
             lastDistKey = key;
             if (key < 0) { distText.text = ""; return; }
+            if (miles) { distText.text = SpeedUnits.RangeText(key - 1000000); return; }
             float mm = key * 10f;
             distText.text = mm >= 1000f
                 ? (mm / 1000f).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " km"

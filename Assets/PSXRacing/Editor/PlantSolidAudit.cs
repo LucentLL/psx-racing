@@ -188,7 +188,8 @@ namespace PSXRacing.EditorTools
         public static string AuditForLab(TrackCatalog.TrackDef def, string scenePath)
         {
             if (EditorSceneManager.GetActiveScene().path != scenePath)
-                EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+                AuditScene.Open(def.id, scenePath);
+            AuditScene.Check(def.id, scenePath);
             var r = Audit();
             return Describe(def.id, r);
         }

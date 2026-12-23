@@ -625,9 +625,9 @@ namespace PSXRacing.LifeSim
         /// same day is free; a new day costs an activity slot and clears the
         /// per-sub latch below.</summary>
         public int inspectDay = -1;
-        /// <summary>"comp:sub" keys already checked today. A failed roll has to
-        /// stay failed until tomorrow, or the player just taps until the dice
-        /// agree with them and the tools stop meaning anything.</summary>
+        /// <summary>"comp:sub" keys looked at today, one entry a look (HIDDEN-1222:
+        /// a part may be looked at again, for its time and less chance each time -
+        /// Workbench.Looks). The old two-page inspection rolls once a day.</summary>
         public List<string> inspectedSubs = new List<string>();
         /// <summary>Day the free look at the garage floor was taken.</summary>
         public int floorCheckedDay = -1;
@@ -762,6 +762,9 @@ namespace PSXRacing.LifeSim
         /// <summary>The row's size: value % (panels, glass), %/min (radiator),
         /// power % (exhaust), x1.3 (a crushed bar).</summary>
         public float mag;
+        /// <summary>HIDDEN-1222: the player repaired it himself, called it done, and it is
+        /// not (Workbench.LeaveUnfixed). ADDED, false in an old save. Never shown while hidden.</summary>
+        public bool botched;
     }
 
     /// <summary>R1a (v26): one entry in a car's history - a hit, a bump-stop

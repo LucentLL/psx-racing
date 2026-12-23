@@ -132,7 +132,7 @@ namespace PSXRacing
             public Camera cam;
             public RenderTexture rt, screen;
             public Material blitMat;
-            public bool blit, halation;
+            public bool blit, halation, mirrors;
             RenderTexture was, glow;
             bool held;
             public void Hold() { if (cam != null && !held) { was = cam.targetTexture; held = true; } }
@@ -142,6 +142,11 @@ namespace PSXRacing
                 if (cam == null || rt == null) return;
                 Hold();
                 if (cam.targetTexture != rt) cam.targetTexture = rt;
+                // &mirrors=1 (12-22): a hidden run draws no camera of its own accord, so a cockpit's mirrors stayed black in
+                // every picture; here each one that is due is drawn first, by its own camera, as the window's frame draws it
+                if (mirrors && Application.isBatchMode)
+                    foreach (var c in Camera.allCameras)
+                        if (c != cam && c.targetTexture != null && c.name.Contains("Mirror")) c.Render();
                 long t0 = PerfClock.Now();
                 cam.Render();
                 // (the glow was built and thrown away: a new texture a frame, and never in the picture)
@@ -687,6 +692,7 @@ namespace PSXRacing
             holder.SetActive(false);
             var view = holder.AddComponent<ProbeView>();
             view.cam = cam; view.rt = full; view.screen = screen;
+            view.mirrors = (Request() ?? "").Contains("mirrors=1");
             var outp = cam.GetComponent<PSXCameraOutput>();
             if (outp != null && outp.display != null) view.blitMat = outp.display.material;
             if (onscreen) { view.enabled = false; ow = Screen.width; oh = Screen.height; full.Release(); screen.Release(); }

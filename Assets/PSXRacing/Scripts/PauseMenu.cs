@@ -78,6 +78,13 @@ namespace PSXRacing
 
         public static readonly Vector2 MenuButtonSize = new Vector2(120f, 62f);
 
+        static RectTransform theButton;
+        /// <summary>From the screen's left edge to where a line of text beside the button begins, in this canvas's units
+        /// (1280 x 720, half width half height).</summary>
+        public const float BesideButton = 24f + 120f + 18f;
+        /// <summary>The button is in the top left corner now: a PC, and a walker's phone (the wheel is put away).</summary>
+        public static bool InCorner => theButton != null && theButton.gameObject.activeInHierarchy && !TouchControls.Showing;
+
         /// <summary>Between the wheel's box and the MENU button: enough that a
         /// thumb reaching for the top of the rim does not pause the race.</summary>
         const float MenuOverWheelGap = 16f;
@@ -530,6 +537,7 @@ namespace PSXRacing
               .Append("  grip x").Append(car.faultGripMult.ToString("0.00"))
               .Append("  brake x").Append(car.faultBrakeMult.ToString("0.00"))
               .Append("  shift x").Append(car.faultShiftMult.ToString("0.0"))
+              .Append("  damping x").Append(car.faultDamperMult.ToString("0.00"))
               .Append("  pull ").Append(car.faultSteerPull.ToString("+0.00;-0.00;0")).Append('\n');
             // R0a: the alignment and a fresh crash pull in road-wheel degrees,
             // combined as the steering combines them - a car that is pulling
@@ -603,7 +611,7 @@ namespace PSXRacing
                        new Vector2(24f, -24f), MenuButtonSize, 20, () => SetOpen(true));
             menuBtn.navigation = new Navigation { mode = Navigation.Mode.None };
             DarkenMenuButton(menuBtn);
-            menuBtnRT = (RectTransform)menuBtn.transform;
+            menuBtnRT = theButton = (RectTransform)menuBtn.transform;
             PlaceMenuButton();
 
             // THE PAUSE SCREEN (2026-10-04). The things that act on the drive

@@ -135,6 +135,19 @@ namespace PSXRacing.EditorTools
             Debug.Log("[BenchPreview] done");
         }
 
+        /// <summary>(music-1222) OPTIONS, AUDIO alone with the soundtrack's four rows, at the three sizes of the rules,
+        /// from a drive's pause menu and from the front end. Writes Screenshots/music/.</summary>
+        public static void CaptureAudio()
+        {
+            string outDir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "music");
+            Directory.CreateDirectory(outDir);
+            var three = new[] { ("4k", 3840, 2160), ("hd", 1920, 1080), ("phone", 2400, 1080) };
+            ShootPause(outDir, "audio_pause", SettingsTab.Audio, sizes: three);
+            ShootPause(outDir, "audio_front", SettingsTab.Audio, frontEnd: true, sizes: three);
+            MenuKit.ScreenSizeOverride = Vector2.zero;
+            RaceHandoff.ClearAll();
+        }
+
         /// <summary>(wet-look-1217) the WORLD page alone with LIGHT RAIN chosen, at his window and a phone held
         /// both ways: every weather a button, the reach / overflow / clip lines as in Capture.
         /// Writes Screenshots/wetlook/.</summary>
@@ -468,9 +481,9 @@ namespace PSXRacing.EditorTools
         /// <param name="arcade">An arcade session (its DAMAGE row).</param>
         internal static void ShootPause(string outDir, string label, SettingsTab? tab = null, int wheelPage = -1,
                                         float scrollTo = 1f, bool padWalk = false, bool arcade = false,
-                                        SettingsPages sub = null, bool frontEnd = false)
+                                        SettingsPages sub = null, bool frontEnd = false, (string name, int w, int h)[] sizes = null)
         {
-            foreach (var size in PauseSizes)
+            foreach (var size in sizes ?? PauseSizes)
             {
                 var cam = NewStage(size.w, size.h, out var rt);
                 MenuKit.ScreenSizeOverride = new Vector2(size.w, size.h);

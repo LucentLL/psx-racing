@@ -550,7 +550,7 @@ namespace PSXRacing.EditorTools
             var summary = new StringBuilder(SummaryHeader() + "\n");
             int p;
             try { p = AuditOne(def, scenePath, sb, summary, false); }
-            catch (Exception e) { sb.AppendLine("  FAIL THREW " + e.Message); p = 1; }
+            catch (Exception e) when (!(e is AuditScene.WrongScene)) { sb.AppendLine("  FAIL THREW " + e.Message); p = 1; }
             sb.Append(summary);
             sb.AppendLine(p == 0 ? "LANE AUDIT OK" : "LANE AUDIT: " + p + " PROBLEM(S)");
             return sb.ToString();
@@ -559,7 +559,7 @@ namespace PSXRacing.EditorTools
         /// <summary>One scene; returns the number of failing checks.</summary>
         static int AuditOne(TrackCatalog.TrackDef def, string scene, StringBuilder sb, StringBuilder summary, bool heldBack)
         {
-            EditorSceneManager.OpenScene(scene, OpenSceneMode.Single);
+            AuditScene.Open(def.id, scene);
             var path = Object.FindFirstObjectByType<TrackPath>();
             var track = GameObject.Find("Track");
             var road = track != null ? track.transform.Find("Road") : null;

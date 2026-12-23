@@ -22,7 +22,7 @@ Invoke-UnityJob -Log "$proj\stagelab.log" -MaxMinutes ([Math]::Max(30, 12 * $Ids
     "-executeMethod","PSXRacing.EditorTools.StageLab.Run",
     "-logFile","$proj\stagelab.log","-accept-apiupdate") | Out-Null
 Select-String -Path "$proj\stagelab.log" -Pattern "error CS" | Select-Object -First 15 | ForEach-Object { $_.Line }
-if (Test-Path "$proj\PSXRacing_stage_lab.txt") { Get-Content "$proj\PSXRacing_stage_lab.txt"; exit 0 }
+if (Test-Path "$proj\PSXRacing_stage_lab.txt") { Get-Content "$proj\PSXRacing_stage_lab.txt"; if (Select-String -Path "$proj\PSXRacing_stage_lab.txt" -Pattern '^THREW ' -CaseSensitive -Quiet) { exit 1 }; exit 0 }
 "NO REPORT. Tail of stagelab.log:"
 Get-Content "$proj\stagelab.log" -Tail 40
 exit 1

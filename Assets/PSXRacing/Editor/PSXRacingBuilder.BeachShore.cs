@@ -16,12 +16,13 @@ namespace PSXRacing.EditorTools
     ///    15 m there), each vertex carrying its distance from the waterline and the way out (TEXCOORD2), so PSXSurf.cginc
     ///    can stand real waves on it; the sea's own cells under it are left out;
     ///  - the beach's sand (PSX/Lit _Shore 2) is wet by the same waves on the same clock.
-    /// PSX_BEACH_SHORE=0: the bake's shore as before, no strip. A scene build; the LAB row "beachshore" says which.
+    /// Only a scene build with PSX_BEACH_SHORE=1 has it (OFF until its pictures are approved); without it the bake's shore
+    /// as before, no strip. The LAB row "beachshore" says which.
     /// </summary>
     public static partial class PSXRacingBuilder
     {
         internal const string SurfObjectName = "SeaSurf";
-        static bool BeachShoreWanted => System.Environment.GetEnvironmentVariable("PSX_BEACH_SHORE") != "0";
+        static bool BeachShoreWanted => System.Environment.GetEnvironmentVariable("PSX_BEACH_SHORE") == "1";
         static bool beachShoreOn;
         /// <summary>Per NEAR cell: metres inland of the ocean's still waterline (minus: out to sea), smoothed.</summary>
         static float[] beachShoreS;
@@ -112,6 +113,27 @@ namespace PSXRacing.EditorTools
             return a;
         }
 
+        /// <summary>The near ground's chunks laid in this scene (their numbers), and how many far squares the beach left out.</summary>
+        static readonly HashSet<(int, int)> beachNearLaid = new HashSet<(int, int)>();
+        static int beachFarCut;
+
+        /// <summary>
+        /// Is the far ground's 60 m square with this middle one the ocean beach must not have? The two grounds overlap by a
+        /// ring from 280 m off the road, which hides the seam on a hillside; the ocean beach lies 240 to 280 m off it, and
+        /// there a square runs straight from the 8 m dune to the sea's bed and hangs over the hollow beach between them: brown
+        /// slabs over the sand, and with the new shore a black band across it, their shadow (pictures of 12-21 21:18). A near
+        /// chunk is 4 x 4 far squares on the same lines, so a square under one is simply left out and its neighbour closes.
+        /// </summary>
+        static bool BeachFarOverNear(float x, float z)
+        {
+            if (!beachShoreOn) return false;
+            float s = BeachShoreAt(x, z);
+            if (s > 160f || s < -400f) return false;   // (the land behind the dune and the open sea keep their overlap)
+            if (!beachNearLaid.Contains((Mathf.FloorToInt(x / NearChunk), Mathf.FloorToInt(z / NearChunk)))) return false;
+            beachFarCut++;
+            return true;
+        }
+
         /// <summary>The mark the LAB row reads (Resources/beachshore.txt, not in git): this project's Emerald Isle has the surf.</summary>
         static void BeachShoreMark(bool has)
         {
@@ -156,7 +178,9 @@ namespace PSXRacing.EditorTools
             return false;
         }
 
-        /// <summary>True for a square of the sea's fine grid that lies wholly inside the strip.</summary>
+        /// <summary>True for a square of the sea's fine grid the strip draws instead. A square across the waterline belongs to the
+        /// strip whole, however far its landward corner reaches up the beach (15 m squares: 21 m at most): left to the sea it lay
+        /// under the strip, and the HD sea's own run-up lifted it out of the wet sand as a blue wedge.</summary>
         static bool BeachSurfOwns(float x, float z, float size)
         {
             if (!beachShoreOn || size > SeaFineCell + 0.1f) return false;
@@ -166,7 +190,7 @@ namespace PSXRacing.EditorTools
                 for (int i = 0; i < 2; i++)
                 {
                     float off = -BeachShoreAt(x + i * size, z + j * size);
-                    if (off < -14f || off > SurfOutM - 10f) return false;
+                    if (off < -45f || off > SurfOutM - 10f) return false;
                 }
             return true;
         }
@@ -205,6 +229,7 @@ namespace PSXRacing.EditorTools
                         float gx = BeachShoreAt(x + 9f, z) - BeachShoreAt(x - 9f, z), gz = BeachShoreAt(x, z + 9f) - BeachShoreAt(x, z - 9f);
                         var way = new Vector2(-gx, -gz);
                         way = way.sqrMagnitude > 1e-4f && way.sqrMagnitude < 1e8f ? way.normalized : new Vector2(0f, -1f);
+                        way.y = Mathf.Min(way.y, 0.99f);   // (1 there is what a mesh without this channel reads: PSXSurf.cginc, SurfStrip)
                         float d = off < ShoreDeepA ? -ShoreProfile(-off) : SeaDepthAt(x, z, y);
                         verts.Add(new Vector3(x, y, z));
                         cols.Add(new Color32((byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f + d / (2f * SeaDepthRangeM)) * 255f), 255, 0, 255));

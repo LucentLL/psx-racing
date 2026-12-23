@@ -576,6 +576,7 @@ namespace PSXRacing.EditorTools
             int last = n - 1;
             for (int i = 0; i < n; i++) if (InLake(line[i])) { last = i; break; }
             var mat = WorldWaterMat("RiverWater");
+            if (Environment.GetEnvironmentVariable("PSX_RIVER_STEPS") == "1") { BuildSteppedRiver(parent, R, last, mat); return; }
             const int across = 6;
             const float chunkM = 300f;
             int built = 0, rocks = 0; float along = 0f;

@@ -27,7 +27,7 @@ namespace PSXRacing
             if (mode == null || string.IsNullOrEmpty(mode.routeId)) return;   // free roam: the routes only
             var venue = TrackCatalog.At(RaceHandoff.TrackIndex);
             if (venue == null || !venue.IsCityRace || venue.IsDeckRun) return;  // a deck run builds its own lap
-            if (venue.cityRoute != mode.routeId && CityTracks.Has(venue.cityRoute) && map.RouteById(venue.cityRoute) != null)
+            if (venue.cityRoute != mode.routeId && (venue.ownRoad || CityTracks.Has(venue.cityRoute)) && map.RouteById(venue.cityRoute) != null)
             {
                 Debug.Log("[CityTracks] " + venue.id + " races in this scene on route " + venue.cityRoute + " (was " + mode.routeId + ")");
                 mode.routeId = venue.cityRoute;

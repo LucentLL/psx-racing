@@ -741,6 +741,18 @@ namespace PSXRacing
                 transform.position = pivot + to * Mathf.Max(0.2f, hit.distance);
         }
 
+        /// <summary>(water3-1222, LAB "waterphys") A car in the lake or the sea is watched from above the water. The lens followed
+        /// it under: no water is drawn from below, so the seabed stood there like a dry field with a car on its roof.</summary>
+        const float OverWaterM = 0.55f;
+        void WaterClamp()
+        {
+            if (!WaterBodies.PhysicsOn || targetCar == null) return;
+            var r = WaterBodies.LastFor(targetCar);
+            if (r.bodyDepth < 0.05f || Time.fixedTime - r.at > 0.12f) return;   // only behind a car that is in it
+            Vector3 p = transform.position;
+            if (WaterBodies.SurfaceAt(p, out float wy) && p.y < wy + OverWaterM) transform.position = smoothPos = new Vector3(p.x, wy + OverWaterM, p.z);   // (the follow state too: the lens is aimed from it)
+        }
+
         void LateUpdate()
         {
             if (target == null) return;
@@ -1020,6 +1032,7 @@ namespace PSXRacing
             if (bounded != along) smoothPos += fwdG * (bounded - along);
             transform.position = smoothPos;
             CoverClamp();
+            WaterClamp();
 
             // ---- WHERE THE LENS POINTS: along the same rig, at the car. (The
             // aim used to be the heading pulled at most 0.6 x 28 deg toward
@@ -2225,6 +2238,7 @@ namespace PSXRacing
             smoothPos = Vector3.Lerp(smoothPos, wanted, 1f - Mathf.Exp(-9f * Time.deltaTime));
             transform.position = smoothPos;
             CoverClamp();
+            WaterClamp();
 
             Quaternion wantedRot = Quaternion.LookRotation(Vector3.down, fwd);
             followRot = Quaternion.Slerp(followRot, wantedRot, 1f - Mathf.Exp(-8f * Time.deltaTime));
