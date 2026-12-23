@@ -40,6 +40,7 @@ BRIDGE_HOLD_M = 16.0
 KERB_EASE = float(os.environ.get('LP_KERB', '1.8'))      # a kerb moves no faster than 1 in (this x the MUTCD rate)
 KERB_OPEN = float(os.environ.get('LP_KOPEN', '0'))       # (12-22, being measured: 1.3) opening in the direction of travel (a turn lane's bay): 1 in (this x the bay rate); 0: KERB_EASE
 KERB_CLOSE = float(os.environ.get('LP_KCLOSE', '0'))     # (12-22, being measured: 1.3) closing (a lane's end): 1 in (this x the MUTCD rate); 0: KERB_EASE
+KERB_SLOW = float(os.environ.get('LP_KSLOW', '0'))       # (12-22, being measured: 1.2) streets of 30 mph and less: 1 in (this x the MUTCD rate itself, 25 mph 10:1); 0: as every road (36:1 at 25 mph, and a parking bay's end ran 70 m past itself)
 LANE_EASE = float(os.environ.get('LP_LANE', '2.0'))      # the lanes move sideways no faster than 1 in (this x the MUTCD rate)
 KERB_TOL = float(os.environ.get('LP_KTOL', '0.25'))      # a kerb runs straight as long as it stays this near the survey (m): no weaving along its small bumps
 LANE_TOL_M = float(os.environ.get('LP_LTOL', '0.30'))    # the lanes' place, the same
@@ -134,6 +135,12 @@ def lipschitz2(xs, vs, up, dn, pin=None, low=False):
         if b is not None: d = xs[b] - xs[i]; lo_ = max(lo_, pin[b] - up * d); hi_ = min(hi_, pin[b] + dn * d)
         v[i] = min(max(v[i], lo_), hi_)
     return v
+
+
+def kerb_run(mph, rate):
+    """Metres along the road for one metre a kerb moves sideways."""
+    if KERB_SLOW > 0 and mph <= 30.5: return max(10.0, KERB_SLOW * mph * mph / 60.0)
+    return KERB_EASE * max(15.0, rate)
 
 
 def bay_rate(mph): return 8.0 + 7.0 * max(0.0, min(1.0, (mph - 30.0) / 20.0))      # AASHTO Green Book 9.7.2.3, the gate's own
@@ -245,7 +252,7 @@ def main():
     # junctions keeps the rule's lanes and edges, and what meets it eases back to the rule's section at the junction, as beside any
     # road the plan does not cover
     if SKIP:
-        out_ = {int(q.lstrip('e')) for q in open(SKIP).read().replace(',', ' ').split() if q.lstrip('e').isdigit()}
+        out_ = {int(q.lstrip('e')) for l_ in open(SKIP, encoding='utf-8') for q in l_.split('#')[0].replace(',', ' ').split() if q.lstrip('e').isdigit()}      # (after a #: why)
         gone = [ch for ch in chains if any(ei in out_ for ei, _ in ch)]
         for ch in gone:
             for ei, _ in ch: elig[ei] = False
@@ -894,7 +901,7 @@ def main():
                 else: eB = v
                 pn[ix] = v
             # which way the traffic beside this kerb runs: the chain's own way on its right side and on both sides of a one-way road
-            ow_ = edges[ch[0][0]]["oneway"]; with_ = ch[0][1] if ow_ else k_ == 1; kE = 1.0 / (KERB_EASE * max(15.0, rate))
+            ow_ = edges[ch[0][0]]["oneway"]; with_ = ch[0][1] if ow_ else k_ == 1; kE = 1.0 / kerb_run(mph, rate)
             kO = 1.0 / max(10.0, KERB_OPEN * bay_rate(mph)) if KERB_OPEN > 0 else kE; kC = 1.0 / (KERB_CLOSE * max(15.0, rate)) if KERB_CLOSE > 0 else kE
             up_, dn_ = (kO, kC) if with_ else (kC, kO)
             T0 = lipschitz2(X, [eA] + tv + [eB], up_, dn_, pin=pn or None)
@@ -959,7 +966,7 @@ def main():
         me = (ci, end, k_); ot = (cj, ej, kj); key = min(me, ot) if ot in edgePin else me
         kvar[me] = key; kval[key] = edgePin[key]
     for ci in {k[0] for k in edgePin}:
-        X = Xs[ci]; x0 = X[-1]; mph = max(chain_mph(edges[ei]) for ei, _ in chains[ci]); rate = max(20.0, mph * mph / 60.0 if mph <= 40 else mph); kk = 1.0 / (KERB_EASE * max(15.0, rate))
+        X = Xs[ci]; x0 = X[-1]; mph = max(chain_mph(edges[ei]) for ei, _ in chains[ci]); rate = max(20.0, mph * mph / 60.0 if mph <= 40 else mph); kk = 1.0 / kerb_run(mph, rate)
         for k_ in (0, 1):
             if PAVE[ci][k_] is None: continue
             T, _, own = PAVE[ci][k_]; a_, b_ = kvar.get((ci, 0, k_)), kvar.get((ci, 1, k_))
