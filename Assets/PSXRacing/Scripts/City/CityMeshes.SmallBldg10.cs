@@ -12,10 +12,11 @@ namespace PSXRacing.City
         /// them. False: too short, one storey, or not a block of flats.</summary>
         static bool LgFlatWall(TileMeshes tm, Vector2 a, Vector2 c, float y0, float y1, Vector2 n)
         {
-            if (!SmallBldg3Long || !Sb2Here || flatNow == null || houseUnitInner || !houseUnitRow || float.IsNaN(houseFloorY) || hwMap == null) return false;
+            if (!(SmallBldg3Long || SmallBldg3Flats) || !Sb2Here || flatNow == null || houseUnitInner || !houseUnitRow || float.IsNaN(houseFloorY) || hwMap == null) return false;
             float W = Vector2.Distance(a, c), F = houseFloorY;
             int st = FlatsStoreys(flatNow.h); float pitch = (y1 - F) / Mathf.Max(1, st);
             if (W < LgWalkMinM || st < 2 || pitch < 2.35f) return false;
+            if (!Sb2SeenFromStreet(n) && !Sb5StreetBefore((a + c) * 0.5f, n)) return false;   // (a back wall, a block no road of ours passes: its windows only)
             Vector2 dir = (c - a) / W;
             int np = Mathf.Max(1, Mathf.RoundToInt(W / LgWalkPartM)); float wp = W / np;
             uint h = LrHash(flatNow.flatsAt, 59);

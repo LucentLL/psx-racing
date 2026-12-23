@@ -193,7 +193,13 @@ namespace PSXRacing.City
                     y = fTop; foundDone = true;
                 }
             }
-            if (houseBrickLook >= 0 && avail > 2.2f && (!houseBrickBase || storeys > 1))
+            if (houseBrickLook >= 0 && flatNow != null)   // SMALL BUILDINGS 14: a walk-up's brick (CityMeshes.SmallBldg11.cs)
+            {
+                float yf = FlatsBrickWall(tm, a, c, y0, y1, outward, floor, bays, storeys, pitch, winH, sill, groundHi);
+                if (yf >= y1 - 0.01f) return;
+                if (yf > y0) { y = yf; s0 = 1; }
+            }
+            if (s0 == 0 && houseBrickLook >= 0 && avail > 2.2f && (!houseBrickBase || storeys > 1))
             {
                 // BRICK: the atlas's brick column, one whole floor row a storey
                 // (whole repeats along, so its windows are whole), the courses

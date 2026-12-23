@@ -53,6 +53,7 @@ namespace PSXRacing.City
             // LOW-RISE CLASSES (CityMeshes.LowRise.cs): the real buildings' classes and heights, before anything reads them
             CityMeshes.LowRiseApply(map);
             CityMeshes.FeetApply(map);   // SMALL BUILDINGS 10 (letter f): the import's feet read as metres
+            CityMeshes.FlatUseApply(map);   // SMALL BUILDINGS 14 (letter a): flats the export took for shops
             CityMeshes.FlatsApply(map);   // SMALL BUILDINGS 11: the complexes of flats
             CityMeshes.LgKnownApply(map);   // SMALL BUILDINGS 13 (letter l)
             CityMeshes.Sb3StripHeights(map);   // SMALL BUILDINGS 3 (PSX_CITY_SMALLBLDG3=s): a strip centre is one storey

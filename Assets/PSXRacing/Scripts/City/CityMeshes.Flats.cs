@@ -122,7 +122,7 @@ namespace PSXRacing.City
         {
             tint = default;
             if (flatNow == null || (c - flatNow.centre).sqrMagnitude > 9f) return false;
-            var k = skylineBuild && flatNow.flats == FlatBrick ? new Vector3(0.72f, 0.42f, 0.34f) : SidingCols[FlatsPaints[(int)((LrHash(flatNow.flatsAt, 43) >> 5) % (uint)FlatsPaints.Length)]];
+            var k = skylineBuild && flatNow.flats == FlatBrick ? new Vector3(0.72f, 0.42f, 0.34f) : SidingCols[FlatsPaintOf(flatNow)];
             tint = new Color32(TintByte(k.x), TintByte(k.y), TintByte(k.z), 0);
             return true;
         }
