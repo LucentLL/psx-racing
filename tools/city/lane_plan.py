@@ -40,6 +40,8 @@ KERB_EASE = float(os.environ.get('LP_KERB', '1.8'))      # a kerb moves no faste
 LANE_EASE = float(os.environ.get('LP_LANE', '2.0'))      # the lanes move sideways no faster than 1 in (this x the MUTCD rate)
 KERB_TOL = float(os.environ.get('LP_KTOL', '0.25'))      # a kerb runs straight as long as it stays this near the survey (m): no weaving along its small bumps
 LANE_TOL_M = float(os.environ.get('LP_LTOL', '0.30'))    # the lanes' place, the same
+SKIP = os.environ.get('LP_SKIP', '')                    # edge numbers whose roads stay as they are
+RELAYS = os.environ.get('LP_RELAYS', '')                # the game's list of relays (edge, end, length): the lanes stand still there
 GAIN_RUN_M = 150.0
 MIXED_TO_ONE = True
 DEBUG_EDGES = set(int(x) for x in os.environ.get('LP_DEBUG', '').split(',') if x)
@@ -205,6 +207,16 @@ def main():
             cur, node = o[0], far
         chains.append(ch)
 
+    # (LANES-4, 12-22) roads left out of the plan by choice (LP_SKIP: a text file of edge numbers): the whole chain between two
+    # junctions keeps the rule's lanes and edges, and what meets it eases back to the rule's section at the junction, as beside any
+    # road the plan does not cover
+    if SKIP:
+        out_ = {int(q.lstrip('e')) for q in open(SKIP).read().replace(',', ' ').split() if q.lstrip('e').isdigit()}
+        gone = [ch for ch in chains if any(ei in out_ for ei, _ in ch)]
+        for ch in gone:
+            for ei, _ in ch: elig[ei] = False
+        chains = [ch for ch in chains if elig[ch[0][0]]]
+        print('left out by choice: %d roads (chains), %d edges, %.1f km' % (len(gone), sum(len(c) for c in gone), sum(edges[ei]['length'] for c in gone for ei, _ in c) / 1000.0))
     plan = [None] * ne            # (from, to, s0, n, knots[(L, R, sh)])
     stats = defaultdict(float)
     dropLog = []
@@ -668,6 +680,13 @@ def main():
         if 0 <= ei < ne and newProf[ei] == edges[ei]["prof"]: zone(ei, end == 0, ln + 6.0)
     for n, L in spltReach.items():
         for ei in nodeE[n]: zone(ei, edges[ei]["a"] == n, L, 0.0)
+    # (LANES-4, 12-22) a RELAY: two pieces of one width whose lanes are split differently (2 + 1 against 1 + 2); the line model runs
+    # the lines across on both arms. Its list comes from the game itself (PSX_SL_RELAYS=<file> on a run with the switch on writes
+    # edge, end, length); without it the plan is built as before.
+    if RELAYS:
+        for ln_ in open(RELAYS):
+            q = ln_.split('\t')
+            if len(q) == 3 and float(q[2]) > 0.5: zone(int(q[0]), q[1] == '0', float(q[2]) + 4.0)
     for n in range(len(nodes)):
         if deg[n] != 2 or len(nodeE[n]) != 2: continue
         a_, b_ = nodeE[n]; la, lb = lanes_of(newProf[a_]), lanes_of(newProf[b_])
