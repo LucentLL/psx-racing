@@ -72,6 +72,7 @@ def section(r, e, stats):
     return dict(prof=TW[n], nF=F, nB=B, centre=c or 1, tF=tF, tB=tB)
 
 
+WEAK = defaultdict(list)                                              # edge -> (s0, s1, lanes in all) of rows whose lane count is clear and whose centre line is not: they say only how far a count runs on
 PARTS = {}                                                             # (filled by strip_sections, read by openings) edge -> (far end, metres from it where the lanes are complete)
 
 
@@ -93,10 +94,19 @@ def part_section(i, e, got, today, widths, stats):
         if n <= bn or c == 4 and not e['oneway'] or F < bF or B < bB: continue
         reach, exact = q[k][1], False
         for x in q[k + 1:]:
-            if x[0] > reach + 2.0: break
-            if x[2][3] + x[2][4] + x[2][6] == n: reach = x[1]
+            nx = x[2][3] + x[2][4] + x[2][6]
+            if x[0] > reach + 2.0:
+                # (LANES-9) a stretch between that is not clearly seen (a rail crossing, a tree): on past it where the lanes are as many again
+                # (Remount Road e16649 opened its centre lane across the light rail); where they are fewer the lane ends in it
+                if x[0] > reach + 40.0: break
+                if nx == n: reach = x[1]; continue
+                if nx < n: reach = x[0] if x[0] - reach <= 15.0 else 0.5 * (reach + x[0]); exact = True
+                break
+            if nx == n: reach = x[1]
             else: exact = x[2][3] + x[2][4] + x[2][6] < n; break
         if not exact:
+            for a, b, m in sorted(((a, b, m) if end == 0 else (ln - b, ln - a, m) for a, b, m in WEAK.get(i, ()))):
+                if reach < a <= reach + 40.0 and m == n: reach = b
             sm = widths(i) if widths else []
             d = sorted((s if end == 0 else ln - s, w) for s, w in sm); ins = sorted(w for s, w in d if q[k][0] <= s <= reach)
             col = 'turnF' if end == 1 else 'turnB'; tq = (R[7].get(col) or '').split('|'); turns = tq[0] == 'l' or tq[-1] == 'r'
@@ -159,7 +169,9 @@ def strip_sections(path, edges, stats, same_width=None, today=None, widths=None)
         e = edges[i]; ln = e['length']; tot = defaultdict(float); got = []
         for r in rows:
             c_ = (r.get('conf') or '').replace(',', ' ').replace('|', ' ').split()
-            if not c_ or not c_[0].endswith('seen') or len(c_) > 1 and not c_[1].endswith('seen') and not e['oneway']: continue   # (a one-way road has no centre)
+            if not c_ or not c_[0].endswith('seen') or len(c_) > 1 and not c_[1].endswith('seen') and not e['oneway']:   # (a one-way road has no centre)
+                if c_ and c_[0].endswith('seen') and r['nF'].isdigit() and r['nB'].isdigit(): WEAK[i].append((float(r['s0']), float(r['s1']), int(r['nF']) + int(r['nB']) + (r['centre'] in '23')))
+                continue
             try: nF, nB, c = int(r['nF']), int(r['nB']), int(r['centre'])
             except ValueError: continue
             if e['oneway'] and nF == 5:                                   # no road type has five: the second left-turn lane goes, else one through lane
@@ -241,7 +253,7 @@ def openings(path, edges, sect):
         if i in PARTS: continue
         s, ln = sect[i], edges[i]['length']; need = s['nF'] + s['nB'] + (1 if s['centre'] in (2, 3) else 0)
         for end in (0, 1):
-            q = sorted((a if end == 0 else ln - b, b if end == 0 else ln - a, f + k + (1 if c else 0)) for a, b, f, k, c in rows)
+            q = sorted((a if end == 0 else ln - b, b if end == 0 else ln - a, (f + k + (1 if c else 0)) if f >= s['nF'] and k >= s['nB'] else 0) for a, b, f, k, c in rows)   # (LANES-9: each way its own)
             full = next((x for x in q if x[2] >= need), None)
             if full is None: continue
             if q[0][0] > 20.0 and full is q[0]:
