@@ -639,6 +639,14 @@ namespace PSXRacing
                 look = "On every mountain road, the rock beside it: light and shade run over the stone in one piece. OLD: hard squares and triangles on the face, some nearly black beside light ones. The shape of the rock is the same.",
                 env = new[] { "PSX_ROCKSHADE" }, members = new[] { "RockShade.On" }, builtValue = () => RockShade.Built,
             });
+            // (skybake-1223) THE GROUND'S SHARE OF THE SKY: baked in every stage up to PC129, lost from PC130 on by accident
+            Register(new LabRow
+            {
+                id = "groundsky", group = LabGroup.World, name = "GROUND: DARKER UNDER TREES AND ROCK", when = LabWhen.Now, pcOnly = true,
+                def = () => GroundSky.Default,
+                look = "On every mountain road, the verge and the forest floor: darker under the trees and at the foot of the rock, unchanged in the open. Best seen in shade, at dusk and under cloud. OLD: the ground in the wood as light as an open field.",
+                env = new[] { "PSX_GROUNDSKY" }, members = new[] { "GroundSky.On" }, builtValue = () => GroundSky.Built,
+            });
             // (leafsize-1223) THE LEAVES ON THE MOUNTAIN ROADS' GROUND: one size on steep and flat; their true size
             Register(new LabRow
             {

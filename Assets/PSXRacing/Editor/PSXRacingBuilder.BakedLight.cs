@@ -110,6 +110,12 @@ namespace PSXRacing.EditorTools
         static SkyRole SkyRoleOf(string meshName)
         {
             string n = meshName.StartsWith(MeshPrefix) ? meshName.Substring(MeshPrefix.Length) : meshName;
+            // (skybake-1223) THE SIDE ROADS AND THE HILL OVER A TUNNEL. Their slopes wear the stage's own ground, verge and rock
+            // (StageSideRoads.cs since 12-17, Tunnel3.cs since 11-23). With no role here they were never measured, and by the rule
+            // below one unmeasured wearer keeps a material plain: since PC130 no mountain stage's ground had its baked sky any
+            // more, nor the rock of the three stages where a side road's slope is steep enough for rock.
+            if (n.StartsWith("SideRoad_") && !n.Contains("Coll")) return n.EndsWith("_Edge") ? SkyRole.Structure : SkyRole.Surface;
+            if (IsTunnelHill(n)) return SkyRole.Surface;
             if (n.StartsWith("Coll") || n.Contains("Coll") || n.StartsWith("StageGroundF") || n.StartsWith("StageHorizon") || n.StartsWith("StageSea")
                 || n.Contains("Post") || n.StartsWith("Tunnel")) return SkyRole.None;
             if (n.StartsWith("StageForest")) return SkyRole.Card;
@@ -128,6 +134,17 @@ namespace PSXRacing.EditorTools
             // porches, at wall feet) and standing in the field as occluders for the ground round them
             if (n.StartsWith("LureTown2B")) return SkyRole.Structure;
             return SkyRole.None;
+        }
+
+        static bool IsTunnelHill(string n) => n.StartsWith("TunnelHill") && n.Length > 10 && char.IsDigit(n[10]);
+
+        /// <summary>(skybake-1223) Measured, but no part of the field the others are measured against: the hill over a bore (the
+        /// field holds one height a cell, and the road in the tunnel would lie under it) and a side road's pavement (the same
+        /// under its bridges; its slopes do stand in the field).</summary>
+        static bool SkyNoField(string meshName)
+        {
+            string n = meshName.StartsWith(MeshPrefix) ? meshName.Substring(MeshPrefix.Length) : meshName;
+            return IsTunnelHill(n) || n.StartsWith("SideRoad_") && !n.EndsWith("_Edge");
         }
 
         /// <summary>Ground meshes are the land: never part of a deck's slab,
@@ -863,7 +880,7 @@ namespace PSXRacing.EditorTools
                     tris += idx.Length / 3;
                 }
             }
-            foreach (var j in jobs) if (j.role != SkyRole.Card && !town.Contains(j)) Raster(j);
+            foreach (var j in jobs) if (j.role != SkyRole.Card && !town.Contains(j) && !SkyNoField(j.mesh.name)) Raster(j);
             if (skySlabTop != null)
                 foreach (var tile in skySlabTop) if (tile != null) { skyHasSlabs = true; break; }
 
@@ -917,6 +934,7 @@ namespace PSXRacing.EditorTools
             var baked = new HashSet<Mesh>();
             foreach (var j in jobs) baked.Add(j.mesh);
             var users = new Dictionary<Material, bool>();
+            var plainBy = new Dictionary<Material, (int with, int without, string first)>();   // (skybake-1223) who keeps a material plain
             foreach (var r in Object.FindObjectsByType<Renderer>(FindObjectsInactive.Include))
             {
                 var mf = r.GetComponent<MeshFilter>();
@@ -925,6 +943,8 @@ namespace PSXRacing.EditorTools
                 {
                     if (mat == null) continue;
                     users[mat] = (users.TryGetValue(mat, out bool was) ? was : true) && isBaked;
+                    plainBy.TryGetValue(mat, out var pb);
+                    plainBy[mat] = isBaked ? (pb.with + 1, pb.without, pb.first) : (pb.with, pb.without + 1, pb.first ?? r.name);
                 }
             }
             var keyed = new List<Material>();
@@ -995,6 +1015,15 @@ namespace PSXRacing.EditorTools
             skyReport.AppendLine($"  two-level field: {deckCells} deck cells (slab {(skyHasSlabs ? "yes" : "none")}); {occluders} building meshes as occluders");
             skyReport.AppendLine($"  keyed {keyed.Count} materials (+{variantsKeyed} season dresses); coloured {meshesColoured} meshes, {meshesSkipped} left plain; +{bytes / 1024} KB of vertex colour (4 B a vertex, before compression)");
             foreach (var mat in keyed) skyReport.AppendLine("    " + mat.name);
+            // (skybake-1223) the ground, the verge and the rock lost their sky for six days and the report only named what had it
+            string lost = "";
+            foreach (var kv in plainBy)
+            {
+                if (kv.Value.with == 0 || kv.Value.without == 0 || !kv.Key.name.StartsWith(MeshPrefix)) continue;
+                skyReport.AppendLine($"    kept plain: {kv.Key.name}: {kv.Value.without} of its {kv.Value.with + kv.Value.without} renderers are not measured (the first: {kv.Value.first})");
+                if (IsSkyLand(kv.Key.name)) lost += (lost.Length > 0 ? "; " : "") + kv.Key.name + " because of " + kv.Value.first;
+            }
+            SkyCheck(lost.Length == 0, "the stage's ground, verge and rock have the baked sky", lost.Length == 0 ? null : lost);
             skyReport.AppendLine($"  second light on {rockCuts} rock cut meshes (LAB rockshade)");
             SkyStats(jobs);
             // every renderer wearing a keyed material carries a colour a vertex
@@ -1032,6 +1061,9 @@ namespace PSXRacing.EditorTools
             skyDeckLo = skySlabBot = skySlabTop = null; skyHasSlabs = false;
         }
 
+        /// <summary>(skybake-1223) A stage's own ground, its verge and its cuts' rock: the materials that must have the baked sky.</summary>
+        static bool IsSkyLand(string matName) => matName == MeshPrefix + "Ground" || matName == MeshPrefix + "RoadEdge" || matName == MeshPrefix + "Bank";
+
         /// <summary>Distributions per role, and the three checks the look
         /// rests on: open ground keeps its sky, the canopy floor loses it,
         /// the wall's and the cut's foot is darker than the open verge.</summary>
@@ -1055,6 +1087,7 @@ namespace PSXRacing.EditorTools
                 string n = j.mesh.name.Substring(Mathf.Min(MeshPrefix.Length, j.mesh.name.Length));
                 string fam = n.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '_', 'n', '-');
                 if (n.StartsWith("StageGround")) fam = n.Substring(0, Mathf.Min(12, n.Length));
+                if (n.StartsWith("SideRoad_")) fam = n.EndsWith("_Edge") ? "SideRoadEdge" : "SideRoad";
                 for (int i = 0; i < j.vis.Length; i++)
                 {
                     Add(fam, j.vis[i]);
