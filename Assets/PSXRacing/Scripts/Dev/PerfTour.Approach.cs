@@ -178,7 +178,7 @@ namespace PSXRacing
                 Say("APPROACH " + tg.name + " done");
             }
             if (chase != null) chase.enabled = true;
-            rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
+            if (cam != null) cam.targetTexture = null; rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
         }
 
         /// <summary>&amp;nshots=name~lat~lon~towardLat~towardLon~RoadNameHas~view;... : the player's car on
@@ -253,7 +253,7 @@ namespace PSXRacing
                 Say("NSHOT " + f[0] + " at " + V(pos));
             }
             Destroy(late); late = null;
-            rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
+            if (cam != null) cam.targetTexture = null; rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
         }
 
         /// <summary>&amp;clip=SPEC (an approach SPEC)[&amp;clipsecs=30][&amp;clipfrom=1000]: the camera flown down the road at the
@@ -323,7 +323,7 @@ namespace PSXRacing
             if (chase != null) chase.enabled = true;
             Destroy(late); late = null;
             if (tg.carGo != null) Destroy(tg.carGo);
-            rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
+            if (cam != null) cam.targetTexture = null; rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
         }
 
         // A batch-mode player draws nothing by itself: the game's view is rendered here every frame
@@ -341,8 +341,10 @@ namespace PSXRacing
         void PumpNow()
         {
             if (apCam == null || apRT == null) return;
-            var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = apRT };
-            if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(apCam, request)) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(apCam, request);
+            // (grass 12-22) Camera.Render, not SubmitRenderRequest: a render request draws nothing that was queued for the frame
+            // (MeshForest's trees and plants, LawnBlades), so every place picture and clip stood without them
+            if (apCam.targetTexture != apRT) apCam.targetTexture = apRT;
+            apCam.Render();
         }
 
         static string V(Vector3 v) => v.x.ToString("0") + "/" + v.y.ToString("0.0") + "/" + v.z.ToString("0");
@@ -503,13 +505,8 @@ namespace PSXRacing
 
         static void Capture(Camera cam, RenderTexture rt, RenderTexture screen, Material blit, Texture2D tex, int W, int H)
         {
-            var was = cam.targetTexture;
-            for (int pass = 0; pass < 2; pass++)   // a warm-up render first (the speed blur's and the clouds' history)
-            {
-                var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
-                if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, request)) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, request);
-                else { cam.targetTexture = rt; cam.Render(); cam.targetTexture = was; }
-            }
+            if (cam.targetTexture != rt) cam.targetTexture = rt;
+            for (int pass = 0; pass < 2; pass++) cam.Render();   // a warm-up render first (the speed blur's and the clouds' history)
             RenderTexture glow = null;
             if (blit != null && Halation.Wanted(blit)) glow = Halation.BuildNow(rt);
             if (blit != null) { Halation.Apply(blit, glow); Graphics.Blit(rt, screen, blit); }
