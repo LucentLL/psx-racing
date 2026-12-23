@@ -1988,7 +1988,7 @@ namespace PSXRacing.City
                         var m = 0.5f * (pa + pb);
                         float uA = uAcc + len * j / k, uB = uAcc + len * (j + 1) / k;
                         if (m.x < min.x || m.x >= min.x + TileSize || m.y < min.y || m.y >= min.y + TileSize) continue;
-                        if (!LotCurbHere(map, li, m, outw)) continue;
+                        if (!LotCurbLaid(map, li, r, sgn, i, j, m, outw)) continue;
                         // (DRIVES-1221) a surveyed lot's 4 m kerb piece stops short of a mouth at either end too (judged by its
                         // middle alone, a piece beside a mouth ran on across it: a kerb in the way in)
                         if (lot.survey != 0)
@@ -2036,7 +2036,7 @@ namespace PSXRacing.City
                 // the two pieces that meet here: both laid?
                 int k0 = Mathf.Max(1, Mathf.CeilToInt(l0 / 4f)), k1 = Mathf.Max(1, Mathf.CeilToInt(l1 / 4f));
                 var m0 = v - d0 * (0.5f / k0); var m1 = v + d1 * (0.5f / k1);
-                if (!LotCurbHere(map, li, m0, o0) || !LotCurbHere(map, li, m1, o1)) continue;
+                if (!LotCurbLaid(map, li, r, sgn, (i + n - 1) % n, k0 - 1, m0, o0) || !LotCurbLaid(map, li, r, sgn, i, 0, m1, o1)) continue;
                 float ang = Vector2.SignedAngle(o0, o1);
                 int steps = Mathf.Max(1, Mathf.CeilToInt(Mathf.Abs(ang) / 30f));
                 for (int s = 0; s < steps; s++)
@@ -2071,6 +2071,7 @@ namespace PSXRacing.City
         static bool LotCurbHere(CityMap map, int li, Vector2 m, Vector2 outw)
         {
             var land = m + outw * 0.8f;
+            lotCurbSoft = false; bool sv = map.lots[li].survey == 1, soft = false;
             if (ApronAt(map, land.x, land.y) || map.AnyFootprintNear(m, 1.5f)) return false;
             // (DRIVES-1221) a surveyed lot's edge against the ground's own paving (a yard the land use paves) is a seam, not a kerb
             if (map.lots[li].survey != 0 && PavedAt(map, land.x, land.y)) return false;
@@ -2093,7 +2094,8 @@ namespace PSXRacing.City
                 float l2 = ab.sqrMagnitude;
                 float u = l2 > 1e-4f ? Mathf.Clamp01(Vector2.Dot(m - a, ab) / l2) : 0f;
                 float dist = Vector2.Distance(m, a + ab * u);
-                if (dist < (e.plan != null ? PlannedEdge(e, e.SideOf(seg, m) > 0 ? -1 : 1, e.s[seg] + Mathf.Sqrt(l2) * u) : e.width * 0.5f) + WalkW + 3f) return false;
+                float street = (e.plan != null ? PlannedEdge(e, e.SideOf(seg, m) > 0 ? -1 : 1, e.s[seg] + Mathf.Sqrt(l2) * u) : e.width * 0.5f) + WalkW;
+                if (dist < street + 3f) { if (!sv || dist < street + 1f) return false; soft = true; }
                 if (fix && !e.tunnel && dist < 30f)
                 {
                     float sAt = Mathf.Clamp(e.s[seg] + Mathf.Sqrt(l2) * u, 0f, e.length);
@@ -2102,7 +2104,7 @@ namespace PSXRacing.City
                     LineModel.Extents(e, sAt, out float eMinus, out float ePlus);
                     float walk = WalkSide(map, e, side) ? Cs3WalkW(map, e) : 0f;
                     float beyond = e.link || e.cls >= 5 ? 3f : open;
-                    if (dist < (side > 0 ? ePlus : eMinus) + walk + beyond) return false;
+                    if (dist < (side > 0 ? ePlus : eMinus) + walk + beyond) { if (!sv || dist < (side > 0 ? ePlus : eMinus) + walk + 1f) return false; soft = true; }
                 }
             }
             foreach (int lj in tileLots)
@@ -2119,6 +2121,45 @@ namespace PSXRacing.City
             // (LotGapPaveAt) - the kerbs that faced each other there shut one lot off from the next (the owner's shot 2)
             // (not while the lot entrance pass works: its kept result, charlotte_lotent*.bytes, is the same either way)
             if (GroundLotGapsOn && !lotEntPassRunning && LotAcrossNarrowGap(map, m, outw)) return false;
+            if (soft) { lotCurbSoft = true; return false; }
+            return true;
+        }
+
+        /// <summary>(ROADSALL-18) the last refusal of a surveyed lot's kerb was the street's nearness alone, 1 to 3 m past its
+        /// walk: nothing stands or passes there.</summary>
+        static bool lotCurbSoft;
+        const float LotCurbBridgeM = 16f;
+
+        /// <summary>(ROADSALL-18) Is the kerb laid on piece <paramref name="j"/> of the ring's edge <paramref name="i"/>? As
+        /// LotCurbHere says; and a surveyed lot's edge that runs along a street right at the limit does not break its kerb into
+        /// pieces (n1547): up to 16 m refused for the street's nearness alone, between two pieces that are laid, are laid too.
+        /// The way in is the surveyed mouth's (an apron refuses as before).</summary>
+        static bool LotCurbLaid(CityMap map, int li, Vector2[] r, float sgn, int i, int j, Vector2 m, Vector2 outw)
+        {
+            if (LotCurbHere(map, li, m, outw)) return true;
+            if (!lotCurbSoft) return false;
+            float run = 0f; int n = r.Length;
+            for (int dir = -1; dir <= 1; dir += 2)
+            {
+                int ei = i, pj = j; bool met = false;
+                for (int guard = 0; guard < 64; guard++)
+                {
+                    float len = (r[(ei + 1) % n] - r[ei]).magnitude; int k = Mathf.Max(1, Mathf.CeilToInt(len / 4f));
+                    if (guard > 0 || dir < 0) run += len / k;   // the piece asked about counts once
+                    if (run > LotCurbBridgeM) return false;
+                    pj += dir;
+                    if (pj < 0 || pj >= k)
+                    {
+                        int hop = 0;
+                        do { ei = (ei + dir + n) % n; len = (r[(ei + 1) % n] - r[ei]).magnitude; } while (len < 0.05f && ++hop < n);
+                        k = Mathf.Max(1, Mathf.CeilToInt(len / 4f)); pj = dir > 0 ? 0 : k - 1;
+                    }
+                    Vector2 a = r[ei], d = r[(ei + 1) % n] - a;
+                    if (LotCurbHere(map, li, a + d * ((pj + 0.5f) / k), new Vector2(d.y, -d.x) / len * sgn)) { met = true; break; }
+                    if (!lotCurbSoft) return false;
+                }
+                if (!met) return false;
+            }
             return true;
         }
 

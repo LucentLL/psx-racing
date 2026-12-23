@@ -13,6 +13,8 @@
 #     same polygon within THROUGH_M. A mouth onto a walk or a plaza was a driveway to nowhere;
 #   * a piece of the map's own lots that was trimmed to the survey loses its strips the same way (the block's paving
 #     stays there), unless nothing of the lot would be left.
+# In the whole city: such a trimmed piece was cut to the survey GROWN 1 m, and that metre lay as a strip of asphalt outside
+# the surveyed lot's own kerb (n1547): the metre round every laid polygon is taken out of it.
 # Same file format as survey_lots.py's ("PLOT" v1). A plan that already holds kind 3 is copied as it is. Offline.
 import math, os, struct, sys
 
@@ -98,15 +100,16 @@ def main():
     if b[:4] != b"PLOT": raise SystemExit("not a lot plan: " + src)
     p = 12; gw, gh = struct.unpack_from("<ii", b, p + 12); p += 20 + (gw * gh + 7) // 8
     head = b[:p]
-    st = dict(polys=0, asphalt=0, m2_before=0.0, m2_asphalt=0.0, m2_walk=0.0, mouths=0, gone=0, onward=0, trims=0)
+    st = dict(polys=0, asphalt=0, m2_before=0.0, m2_asphalt=0.0, m2_walk=0.0, mouths=0, gone=0, onward=0, trims=0, rims=0, rim_m2=0.0)
     new, pieces = [], {}   # the new polygons (raw bytes); old index -> [(new index, kind, shape)] where it was split
-    first = {}; had = False
+    first = {}; had = False; shapes = []
     n, = take("i")
     for i in range(n):
         q0 = p; kind, = take("B"); rs = rings(); nr, = take("B"); runs = b[p:p + 17 * nr]; p += 17 * nr
         had |= kind == 3
-        g = valid(Polygon(rs[0], [r for r in rs[1:] if len(r) >= 3])) if kind == 1 and rs and len(rs[0]) >= 3 else None
-        if g is None or not g.intersects(disc):
+        g = valid(Polygon(rs[0], [r for r in rs[1:] if len(r) >= 3])) if rs and len(rs[0]) >= 3 else None
+        if g is not None: shapes.append(g)
+        if g is None or kind != 1 or not g.intersects(disc):
             first[i] = len(new); new.append(b[q0:p]); continue
         st["polys"] += 1; inn = g.intersection(disc)
         # judged whole (a car park across the disc's edge is not cut thin by it); outside the disc nothing is taken
@@ -152,10 +155,18 @@ def main():
             else: st["onward"] += 1
         if best is None: st["gone"] += 1; continue
         m[0] = best[1]; mouths.append(m)
-    trims = []
+    trims = []; laid = shapely.STRtree(shapes)
     for _ in range(take("i")[0]):
         li, np_ = take("iH"); ps = [rings() for _ in range(np_)]
         gs = [valid(Polygon(r[0], [h for h in r[1:] if len(h) >= 3])) for r in ps]
+        a0 = sum(g.area for g in gs); cut = []
+        for g in gs:
+            near = [shapes[k] for k in laid.query(g, predicate="dwithin", distance=1.2)]
+            if near:
+                u = shapely.union_all(near); g = g.difference(u.buffer(1.05, join_style="mitre").difference(u))
+            cut += [q.simplify(0.05, preserve_topology=True) for q in polys_of(g) if q.area >= WALK_M2 and not q.buffer(-0.3).is_empty]
+        if cut and sum(g.area for g in cut) < a0 - 0.5:
+            st["rims"] += 1; st["rim_m2"] += a0 - sum(g.area for g in cut); gs = cut; ps = [rings_of(q) for q in gs]
         if any(g.intersects(disc) for g in gs):
             out = []
             for g in gs: out += [q for q in polys_of(g.difference(g.intersection(disc).difference(wide(g)))) if q.area >= WALK_M2]
