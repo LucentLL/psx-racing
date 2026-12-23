@@ -127,7 +127,7 @@ namespace PSXRacing.EditorTools
                 if (end.Item1.StartsWith("09"))
                 {
                     Workbench.CallDone(LifeSimManager.State, car, f);
-                    LifeHomePreview.Shoot(outDir, end.Item1.Substring(0, 3) + "_after_called_done", "carmenu", garageCar: car.id, sizes: Sizes);
+                    LifeHomePreview.Shoot(outDir, end.Item1.Substring(0, 3) + "_after_called_done", "repairs", garageCar: car.id, sizes: Sizes);
                 }
             }
             Same("09a_think_got_it_fixed", "09b_think_got_it_not_fixed");
