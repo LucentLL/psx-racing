@@ -141,8 +141,12 @@ namespace PSXRacing
         //    last     over all sounds together one limiter: 0.9 at most, whatever the music and a tunnel add.
         // =================================================================
 
-        /// <summary>The state until the owner has heard both: OLD, the C# filter.</summary>
+        /// <summary>NEW since PC138 on Windows (the coordinator, 12-23). Android keeps OLD until somebody has heard NEW there.</summary>
+#if UNITY_ANDROID && !UNITY_EDITOR
         public const bool NativeDefault = false;
+#else
+        public const bool NativeDefault = true;
+#endif
         static bool native = System.Environment.GetEnvironmentVariable("PSX_SOUND_NATIVE") is string e && e.Length > 0 ? e != "0" : NativeDefault;
         /// <summary>LAB "soundnative": the sound's way through the engine's own effects (SoundMix). Heard at once; the
         /// holes only stay away in a game that was started with it (see above).</summary>
