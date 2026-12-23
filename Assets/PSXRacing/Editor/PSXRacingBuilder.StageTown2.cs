@@ -94,6 +94,16 @@ namespace PSXRacing.EditorTools
             public string trim, shutter, wall, awning;
             public float bay;
             public bool pitched;
+            // (bldgmtn, TOWN 3) a side or back wall: windows of mixed sizes laid out by the wall's own number (seed), what its features cut into
+            // it (extra: storey, opening) and stand before (avoid: a stretch, its storeys as bits), a floor band, boards at eave and foot;
+            // v0: the height its wall art counts from (the kit's fronts count theirs from their floor)
+            public bool mixed, band, frieze;
+            public int seed;
+            public float v0;
+            /// <summary>No windows within so many metres of the wall's two ends (the kit's fronts stand behind it there).</summary>
+            public float inA, inC;
+            public List<(int, Town2Hole)> extra;
+            public List<(Vector2, int)> avoid;
         }
 
         static Town2Style Town2StyleFor(int h, string kind, string zone, string role, bool shop, int floors, float area, string wall)
@@ -199,6 +209,21 @@ namespace PSXRacing.EditorTools
                 case "signs": return MakeMat(P + "Signs", Root + "/Art/LakeLure/lure_signs2.png", cutoff: 0.5f, twoSided: false);
                 case "window": return TownMat2("open");
                 case "store": return TownMat2("open");
+                // ---- (bldgmtn, TOWN 3) the owner's PBR Bricks pack where the sandbox made it (PSXRacingBuilder.HouseMix:
+                // 3 whole bricks x 8 courses a tile = 0.64 x 0.533 m), else TOWN 2's drawn brick; a tar-and-gravel flat roof
+                // (the caps wore the city's sidewalk)
+                case "t3brick":
+                case "t3chimney":
+                {
+                    string pack = HmGenDir + "/house_brick_red.png";
+                    bool have = AssetDatabase.LoadAssetAtPath<Texture2D>(pack) != null;
+                    var m = have ? MakeMat(P + (key == "t3brick" ? "PackBrick" : "PackChimney"), pack) : MakeMat(P + "Brick", LureTex2 + "t2_brick.png");
+                    // wall UVs run in 4 m tiles, a box's in metres
+                    float per = key == "t3brick" ? 4f : 1f;
+                    if (have) { m.mainTextureScale = new Vector2(per / 0.64f, per / 0.533f); EditorUtility.SetDirty(m); }
+                    return m;
+                }
+                case "t3roofgravel": return MakeMat(P + "RoofGravel", Root + "/Art/City/Pack/dirt_pt_7_city.png", tint: new Color(0.46f, 0.46f, 0.47f));
                 // ---- the lamp (furniture: never baked)
                 case "lampblack": return MakeMat(P + "LampIron", LureTex2 + "t2_trim.png", tint: new Color(0.13f, 0.14f, 0.13f));
                 case "lampglass":
@@ -216,6 +241,7 @@ namespace PSXRacing.EditorTools
                 case "polewood": return MakeMat(P + "PoleWood", LureTex2 + "t2_polewood.png");
                 case "insulator": return MakeMat(P + "Insulator", LureTex2 + "t2_trim.png", tint: new Color(0.55f, 0.62f, 0.58f));
             }
+            var t3m = Town3Mat(key); if (t3m != null) return t3m;   // (bldgmtn) TOWN 3's pack materials
             Log("WARN: town2 has no material " + key + " - the old one");
             return TownMat(key);
         }
@@ -246,7 +272,7 @@ namespace PSXRacing.EditorTools
         static int Town2Wall(TownBuf buf, Vector3 a, Vector3 c, Vector3 dir, Vector3 outN, float len, float floorY, float top,
                              int floors, float storey, Town2Style st, bool street, bool porchFront, bool faceRoad)
         {
-            int openings = 0;
+            int openings = 0; mkOnPorch = porchFront;
             string W = st.wall, T = st.trim;
             const float tile = 4f;
             Vector3 P(float s, float y, float o = 0f) => new Vector3(a.x + dir.x * s + outN.x * o, y, a.z + dir.z * s + outN.z * o);
@@ -254,38 +280,46 @@ namespace PSXRacing.EditorTools
             {
                 if (s1 - s0 < 0.005f || y1 - y0 < 0.005f) return;
                 buf.Quad(W, P(s0, y0), P(s0, y1), P(s1, y1), P(s1, y0),
-                         new Vector2(s0 / tile, y0 / tile), new Vector2(s0 / tile, y1 / tile), new Vector2(s1 / tile, y1 / tile), new Vector2(s1 / tile, y0 / tile));
+                         new Vector2(s0 / tile, (y0 - st.v0) / tile), new Vector2(s0 / tile, (y1 - st.v0) / tile), new Vector2(s1 / tile, (y1 - st.v0) / tile), new Vector2(s1 / tile, (y0 - st.v0) / tile));
             }
             for (int f = 0; f < floors; f++)
             {
                 float y0 = floorY + f * storey, y1 = f == floors - 1 ? top : y0 + storey;
                 if (y1 - y0 < 0.4f) { WallRect(0f, len, y0, y1); continue; }
                 var holes = new List<Town2Hole>();
-                if (f == 0 && street && len >= 4f)
+                float eA = Mathf.Max(0.5f, st.inA), eC = Mathf.Max(0.5f, st.inC);
+                if (f == 0 && street && len >= 4f && (st.inA + st.inC < 0.1f || len - eA - eC >= 2f))
                 {
                     // the shopfront: recessed 0.22 m between end piers, glass and door from the atlas, a fascia over it
-                    float sw = Mathf.Min(len - 1.0f, 9f), s0 = (len - sw) * 0.5f;
+                    float sw = Mathf.Min(len - eA - eC, 9f), s0 = eA + (len - eA - eC - sw) * 0.5f;
                     float hy = Mathf.Min(y0 + 2.85f, y1 - 0.35f);
                     holes.Add(new Town2Hole { s0 = s0, s1 = s0 + sw, y0 = y0 + 0.02f, y1 = hy, depth = 0.22f, kind = 's', cell = st.shopV, casing = false });
                     // a second shopfront on a long front
                     if (len >= 13f)
                     {
                         holes.Clear();
-                        float half = (len - 1.4f) * 0.5f;
-                        holes.Add(new Town2Hole { s0 = 0.5f, s1 = 0.5f + half, y0 = y0 + 0.02f, y1 = hy, depth = 0.22f, kind = 's', cell = st.shopV, casing = false });
-                        holes.Add(new Town2Hole { s0 = 0.9f + half, s1 = len - 0.5f, y0 = y0 + 0.02f, y1 = hy, depth = 0.22f, kind = 's', cell = (st.shopV + 3) % 6, casing = false });
+                        float half = (len - eA - eC - 0.4f) * 0.5f;
+                        holes.Add(new Town2Hole { s0 = eA, s1 = eA + half, y0 = y0 + 0.02f, y1 = hy, depth = 0.22f, kind = 's', cell = st.shopV, casing = false });
+                        holes.Add(new Town2Hole { s0 = eA + 0.4f + half, s1 = len - eC, y0 = y0 + 0.02f, y1 = hy, depth = 0.22f, kind = 's', cell = (st.shopV + 3) % 6, casing = false });
                     }
                 }
+                else if (st.mixed) Town3MixHoles(holes, st, len, f, y0, y1);
                 else
                 {
-                    float ww = st.type == 3 ? 1.15f : st.type == 2 ? 1.2f : 0.95f;
+                    float ww = st.type == 3 ? (mkWalls ? 1.0f : 1.15f) : st.type == 2 ? (mkWalls ? 1.5f : 1.2f) : 0.95f;   // (the kit's sashes are 0.67 wide to high)
                     float wh = st.type == 3 ? 1.55f : st.type == 2 ? 1.15f : 1.45f;
                     float sill = st.type == 2 ? 1.0f : 0.85f;
                     wh = Mathf.Min(wh, y1 - y0 - sill - 0.35f);
-                    if (wh < 0.6f) { WallRect(0f, len, y0, y1); continue; }
+                    if (wh < 0.6f) { if (t3Grid) Town3WallGrid(holes, len, y0, y1, f == floors - 1, WallRect); else WallRect(0f, len, y0, y1); continue; }
                     int nb = Mathf.FloorToInt((len - 0.7f) / st.bay);
                     float start = (len - nb * st.bay) * 0.5f;
                     int doorBay = (f == 0 && porchFront && st.type == 0 && nb >= 1) ? nb / 2 : -1;
+                    // (12-23, TOWN 3) no room before it for a porch (the road): a door there only with steps of its own, else a window
+                    if (mkWalls && doorBay >= 0)
+                    {
+                        Vector3 dq = P(start + st.bay * (doorBay + 0.5f), y0), dw = dq + outN * 2.3f;
+                        if (StageCorridor(dw.x, dw.z, RoadWidth * 0.5f + 1.6f, out _)) { int room = MkDoorRoom(dq, outN, y0); if (room < 0) { doorBay = -1; mkNoDoor++; } else if (room > 0) mkGenDoors.Add((dq, dir, outN)); }
+                    }
                     for (int k = 0; k < nb; k++)
                     {
                         float cx = start + st.bay * (k + 0.5f);
@@ -293,8 +327,15 @@ namespace PSXRacing.EditorTools
                         {
                             // a motel room: its door, then its window
                             float dx = cx - 0.75f, wx = cx + 0.7f;
-                            holes.Add(new Town2Hole { s0 = dx - 0.46f, s1 = dx + 0.46f, y0 = y0 + 0.02f, y1 = y0 + 2.1f, depth = 0.10f, kind = 'd', cell = st.door, casing = true });
-                            holes.Add(new Town2Hole { s0 = wx - 0.6f, s1 = wx + 0.6f, y0 = y0 + sill, y1 = y0 + sill + wh, depth = 0.12f, kind = 'w', cell = st.win, casing = true, sill = true });
+                            // (12-23, TOWN 3) a room's door only where one can leave by it: the lodge's lake side had a row of them 2.7 m up
+                            int room = mkWalls && !porchFront ? MkDoorRoom(P(dx, y0), outN, y0) : 0;
+                            if (room < 0) mkNoDoor++;
+                            else
+                            {
+                                holes.Add(new Town2Hole { s0 = dx - 0.46f, s1 = dx + 0.46f, y0 = y0 + 0.02f, y1 = y0 + 2.1f, depth = 0.10f, kind = 'd', cell = st.door, casing = true });
+                                if (room > 0) mkGenDoors.Add((P(dx, y0), dir, outN));
+                            }
+                            holes.Add(new Town2Hole { s0 = wx - ww * 0.5f, s1 = wx + ww * 0.5f, y0 = y0 + sill, y1 = y0 + sill + wh, depth = 0.12f, kind = 'w', cell = st.win, casing = true, sill = true });
                         }
                         else if (k == doorBay)
                             holes.Add(new Town2Hole { s0 = cx - 0.46f, s1 = cx + 0.46f, y0 = y0 + 0.02f, y1 = y0 + 2.1f, depth = 0.10f, kind = 'd', cell = st.door, casing = true });
@@ -303,15 +344,19 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 // the wall round the holes: piers between them full height, and above and below each
-                float sPrev = 0f;
-                foreach (var hh in holes)
+                if (t3Grid) Town3WallGrid(holes, len, y0, y1, f == floors - 1, WallRect);
+                else
                 {
-                    WallRect(sPrev, hh.s0, y0, y1);
-                    WallRect(hh.s0, hh.s1, y0, hh.y0);
-                    WallRect(hh.s0, hh.s1, hh.y1, y1);
-                    sPrev = hh.s1;
+                    float sPrev = 0f;
+                    foreach (var hh in holes)
+                    {
+                        WallRect(sPrev, hh.s0, y0, y1);
+                        WallRect(hh.s0, hh.s1, y0, hh.y0);
+                        WallRect(hh.s0, hh.s1, hh.y1, y1);
+                        sPrev = hh.s1;
+                    }
+                    WallRect(sPrev, len, y0, y1);
                 }
-                WallRect(sPrev, len, y0, y1);
                 foreach (var hh in holes) { Town2Opening(buf, a, dir, outN, hh, T, st); openings++; }
                 // the shop's fascia board over its front, proud of the wall
                 if (f == 0 && street && holes.Count > 0 && holes[0].kind == 's')
@@ -334,12 +379,13 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 // a band between storeys (the floor line), on a two-storey wall
-                if (f > 0) TrimBox(buf, T, P(0f, y0 - 0.09f), P(len, y0 - 0.09f), outN, 0.18f, 0.03f);
+                if (f > 0 && (!st.mixed || st.band)) TrimBox(buf, T, P(0f, y0 - 0.09f), P(len, y0 - 0.09f), outN, 0.18f, 0.03f);
             }
             // the frieze under the eave and the water table at the floor
-            if (top - floorY > 1.2f)
+            if (top - floorY > 1.2f && (!st.mixed || st.frieze))
             {
-                TrimBox(buf, T, P(0f, top - 0.26f), P(len, top - 0.26f), outN, 0.26f, 0.035f);
+                float ft = top - (st.pitched && Town3On ? 0.31f : 0.26f);   // under a pitched roof its outer edge came up through the shingles as a white line
+                TrimBox(buf, T, P(0f, ft), P(len, ft), outN, 0.26f, 0.035f);
                 TrimBox(buf, T, P(0f, floorY), P(len, floorY), outN, 0.16f, 0.03f);
             }
             // a downspout at the wall's far corner where a pitched roof drains (the road's side): 7 cm, off the wall
@@ -384,6 +430,9 @@ namespace PSXRacing.EditorTools
             // each the whole design, so its texels stay square)
             var r = Town2Cell(h.kind, h.cell);
             int np = h.kind == 's' ? Mathf.Max(1, Mathf.RoundToInt((h.s1 - h.s0) / 4.5f)) : 1;
+            // (the kit) real sashes and doors; a shopfront built of the kit's displays, not one painted panel
+            if (mkWalls && h.kind == 's') { MkShopfront(buf, a, dir, outN, h.s0, h.s1, h.y0, h.y1, T, Hash(a.x * 1.7f, a.z * 2.3f + h.s0)); np = 0; }
+            else if (mkWalls && MkOpening(buf, h.kind, P(h.s0, h.y0, d), P(h.s0, h.y1, d), P(h.s1, h.y1, d), P(h.s1, h.y0, d), h.s1 - h.s0, h.y1 - h.y0, h.cell)) np = 0;
             for (int k = 0; k < np; k++)
             {
                 float sa = Mathf.Lerp(h.s0, h.s1, k / (float)np), sb = Mathf.Lerp(h.s0, h.s1, (k + 1) / (float)np);

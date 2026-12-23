@@ -53,6 +53,8 @@ namespace PSXRacing.EditorTools
             foreach (var d in SrcDir.Split(';', '|')) if (!string.IsNullOrWhiteSpace(d) && Directory.Exists(d.Trim())) dirs.Add(d.Trim());
             // HOUSE MIX (2026-11-15): the house brick's HD sets, made from the owner's PBR Bricks pack at kit-build time
             if (Directory.Exists(PSXRacingBuilder.HouseMixHdStage)) dirs.Add(PSXRacingBuilder.HouseMixHdStage);
+            // THE MOUNTAIN TOWNS (2026-12-21): the owner's building kit and the towns' own t2_* sets, staged by tools/mtn-kit.ps1
+            if (Directory.Exists(PSXRacingBuilder.MtnKitHdStage)) dirs.Add(PSXRacingBuilder.MtnKitHdStage);
             if (dirs.Count == 0)
             {
                 WriteMap(pairs);

@@ -41,10 +41,22 @@ namespace PSXRacing.EditorTools
             bool both = Env("T2_BOTH") == "1";
             // T2_CONFIG=1: the Lake Lure art imported as a full build imports it (point, whole, mips where named)
             if (Env("T2_CONFIG") == "1") report.AppendLine($"Lake Lure art importers set as a full build sets them: {PSXRacingBuilder.Town2ConfigureLureImporters()} changed");
+            // (bldgmtn, 12-21) THE PC'S PICTURE: PSX_PROFILE=PC, PSX_HD=1, PSX_PC_CONTENT=1, PSX_TEX=enhanced come from the job's
+            // environment; T2_HDIMPORT=1 imports the HD sets first (PSX_HD_SRC, as the player build does), or PSX_HD=1 does
+            // nothing in a sandbox that never ran a player build. The line below is the tier's proof.
+            if (Env("T2_HDIMPORT") == "1")
+            {
+                string err = TextureHDTool.Import(out int hdSets);
+                TextureHD.ResetMap();
+                report.AppendLine($"HD sets imported from {Env("PSX_HD_SRC", "the default release folder")}: {hdSets} {err}");
+            }
+            report.AppendLine($"TIER: profile PC {PlatformProfile.PC}, PSX_HD {TextureHD.Want} ({TextureHD.SetCount} sets in the map), PSX_TEX {Env("PSX_TEX", "classic")}, PSX_PC_CONTENT {Env("PSX_PC_CONTENT", "0")}, lab bundle {Env("PSX_LAB_BUNDLE", "0")}, {Env("T2_W", "3832")}x{Env("T2_H", "2054")}");
+            File.WriteAllText(Path.Combine(outDir, "t2_job.txt"), report.ToString());
             if (both && Env("T2_NOBUILD") != "1")
             {
                 var tb = System.DateTime.Now;
-                System.Environment.SetEnvironmentVariable("PSX_STAGETOWN2", "both");
+                // (bldgmtn) T2_BOTHVAR: the switch whose "both" builds TownOLD + TownNEW (PSX_STAGETOWN3: round 3 vs round 2)
+                System.Environment.SetEnvironmentVariable(Env("T2_BOTHVAR", "PSX_STAGETOWN2"), "both");
                 try
                 {
                     PSXRacingBuilder.BuildOneForLab(def);
@@ -135,8 +147,23 @@ namespace PSXRacing.EditorTools
             foreach (var s in Env("T2_STATIONS", "5170,5500,6510,6940,7400,7870").Split(',')) stations.Add(float.Parse(s.Trim(), System.Globalization.CultureInfo.InvariantCulture));
             string shotDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots");
             float keepFov = cam.fieldOfView;
-            foreach (var (hour, hname) in new[] { (TimeOfDay.Afternoon, "day"), (TimeOfDay.Night, "night") })
+            // (bldgmtn) T2_WINTER=1: a third set by day in the winter dress (SeasonDress 0), then fall again
+            var hours = new List<(int, string, int)> { (TimeOfDay.Afternoon, "day", 3), (TimeOfDay.Night, "night", 3) };
+            if (Env("T2_WINTER") == "1") hours.Add((TimeOfDay.Afternoon, "winter", 0));
+            // (bldgmtn, 12-21) T2_HOURS "name:hour:dress,..." replaces the three sets (TimeOfDay's numbers); T2_ST_<name> / T2_SD_<name>
+            // give one set its own stations / side views (else the common ones; "-" = none)
+            if (Env("T2_HOURS") != null)
             {
+                hours.Clear();
+                foreach (var hs in Env("T2_HOURS").Split(',')) { var q = hs.Split(':'); if (q.Length == 3) hours.Add((int.Parse(q[1]), q[0].Trim(), int.Parse(q[2]))); }
+            }
+            var allStations = stations;
+            foreach (var (hour, hname, dress) in hours)
+            {
+                string stE = Env("T2_ST_" + hname), sdE = Env("T2_SD_" + hname, Env("T2_SIDE", ""));
+                stations = allStations;
+                if (stE != null) { stations = new List<float>(); if (stE != "-") foreach (var x in stE.Split(',')) stations.Add(float.Parse(x.Trim(), System.Globalization.CultureInfo.InvariantCulture)); }
+                if (sd != null) sd.Apply(dress);
                 if (sun != null) TimeOfDay.Apply(hour, sun);
                 if (g != null) g.Apply();
                 PSXScreenshotTool.SetNightGlow(hour == TimeOfDay.Night);
@@ -153,7 +180,34 @@ namespace PSXRacing.EditorTools
                     }
                     sb.AppendLine($"  frame {fn}: eye {eye.x:0.0},{eye.y:0.0},{eye.z:0.0} vfov {fov:0.0}");
                 }
+                // (bldgmtn) T2_SIDE "m:yaw,...": the driver's eye (1.15 m over the car's place in its lane, vfov 42) turned
+                // yaw degrees from the road's heading (+ right), as a driver glances at the buildings beside the road
+                foreach (var spec in sdE.Split(','))
+                {
+                    var sp = spec.Trim().Split(':');
+                    if (sp.Length != 2) continue;
+                    float m = float.Parse(sp[0], System.Globalization.CultureInfo.InvariantCulture), yaw = float.Parse(sp[1], System.Globalization.CultureInfo.InvariantCulture);
+                    Pose(m, out _, out _, out _);
+                    Vector3 eye = t.position + Vector3.up * (1.15f - lift) + t.forward * 0.3f;
+                    Quaternion rot = Quaternion.LookRotation(Quaternion.AngleAxis(yaw, Vector3.up) * t.forward, Vector3.up) * Quaternion.Euler(2f, 0f, 0f);
+                    cam.fieldOfView = 42f;
+                    // the player car is not in a driver's view of the roadside
+                    var pr = player.GetComponentsInChildren<Renderer>(); var was = new bool[pr.Length];
+                    for (int k = 0; k < pr.Length; k++) { was[k] = pr[k].enabled; pr[k].enabled = false; }
+                    string fn = $"t2_{pass}_{hname}_side_{m:0}_{(yaw < 0 ? "L" : "R")}{Mathf.Abs(yaw):0}";
+                    PSXScreenshotTool.ShotAs(cam, fn, eye, rot);
+                    for (int k = 0; k < pr.Length; k++) pr[k].enabled = was[k];
+                    foreach (var ext in new[] { ".png", ".json" })
+                    {
+                        string from = Path.Combine(shotDir, fn + ext), to = Path.Combine(dir, fn + ext);
+                        if (File.Exists(from)) { if (File.Exists(to)) File.Delete(to); File.Move(from, to); }
+                    }
+                    sb.AppendLine($"  frame {fn}: eye {eye.x:0.0},{eye.y:0.0},{eye.z:0.0} yaw {yaw:0}");
+                }
             }
+            stations = allStations;
+            sb.AppendLine($"  HD tier on {TextureHD.Applied} materials in these frames");
+            if (sd != null) sd.Apply(3);   // (bldgmtn) back to fall after the winter set
             // ---- the fix round (12-06 late): the detail ceiling masks (every pass), and for the NEW pass the pop-in
             // drive, the night tile boards and lamp-lit facades, and the Enhanced / HD binding check
             if (Env("T2_MASKS") == "1") sb.Append(Masks(cam, dir, pass, stations, Pose, sun, g));
@@ -163,9 +217,14 @@ namespace PSXRacing.EditorTools
             {
                 if (Env("T2_TILES") == "1") sb.Append(NightTiles(cam, dir, path, Pose, sun, g));
                 if (Env("T2_TIERS") == "1") sb.Append(Tiers());
-                if (Env("T2_DRIVE") == "1") sb.Append(Drive(cam, dir, Pose, sun, g, W, H,
-                    float.Parse(Env("T2_DRIVE_FROM", "4900"), System.Globalization.CultureInfo.InvariantCulture),
-                    float.Parse(Env("T2_DRIVE_TO", "8100"), System.Globalization.CultureInfo.InvariantCulture)));
+                // (bldgmtn) T2_DRIVE_RANGES "a-b,c-d" (else T2_DRIVE_FROM / _TO); T2_DRIVE_W / _H the drive's frame size
+                if (Env("T2_DRIVE") == "1")
+                    foreach (var rg in Env("T2_DRIVE_RANGES", Env("T2_DRIVE_FROM", "4900") + "-" + Env("T2_DRIVE_TO", "8100")).Split(','))
+                    {
+                        var ab = rg.Split('-'); if (ab.Length != 2) continue;
+                        sb.Append(Drive(cam, dir, Pose, sun, g, int.Parse(Env("T2_DRIVE_W", W.ToString())), int.Parse(Env("T2_DRIVE_H", H.ToString())),
+                            float.Parse(ab[0], System.Globalization.CultureInfo.InvariantCulture), float.Parse(ab[1], System.Globalization.CultureInfo.InvariantCulture)));
+                    }
             }
             cam.fieldOfView = keepFov;
             PSXScreenshotTool.SetNightGlow(false);
@@ -325,7 +384,7 @@ namespace PSXRacing.EditorTools
             int setLayers = 0; foreach (var d in cullD) if (d > 0f) setLayers++;
             var fade = Shader.GetGlobalVector("_PSXDetailFade");
             sb.AppendLine($"  DRIVE {m0:0}-{m1:0} m every 2.5 m: StageCulling {(sc != null ? "configured as the game does" : "MISSING")}, far plane {farA:0} m, {setLayers} layers with a distance, detail dissolve {fade.x:0}-{fade.y:0} m, lamp slots {StreetLights.StreetCapNow}, NoPop {StreetLights.NoPop}");
-            string ddir = Path.Combine(dir, "drive"); Directory.CreateDirectory(ddir);
+            string ddir = Path.Combine(dir, $"drive_{m0:0}"); Directory.CreateDirectory(ddir);
             int qw = W / 4, qh = H / 4;
             var full = new RenderTexture(W, H, 32, RenderTextureFormat.ARGB32); full.Create();
             var half = new RenderTexture(W / 2, H / 2, 0, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Bilinear }; half.Create();
