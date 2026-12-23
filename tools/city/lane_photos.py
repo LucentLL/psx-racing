@@ -389,7 +389,7 @@ def centre_pockets(path, edges, now):
             if not q[k][2]: continue
             reach, over = q[k][1], False
             for x in q[k + 1:]:
-                if x[0] > reach + 2.0: break
+                if x[0] > reach + (2.0 if x[2] else 12.0): break        # (LANES-12: a gap of a few metres before the stretch without the pocket still ends it)
                 if x[2]: reach = x[1]
                 else: over = True; break
             if not over: reach = max(reach, 45.0)                      # (it runs out of the photograph: at least the common length)

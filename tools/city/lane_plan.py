@@ -355,8 +355,10 @@ def main(today=frozenset(), sourced=None):
     # (LANES-4, 12-22) roads left out of the plan by choice (LP_SKIP: a text file of edge numbers): the whole chain between two
     # junctions keeps the rule's lanes and edges, and what meets it eases back to the rule's section at the junction, as beside any
     # road the plan does not cover
+    left_out = set()
     if SKIP:
         out_ = {int(q.lstrip('e')) for l_ in open(SKIP, encoding='utf-8') for q in l_.split('#')[0].replace(',', ' ').split() if q.lstrip('e').isdigit()}      # (after a #: why)
+        left_out = set(out_)
         gone = [ch for ch in chains if any(ei in out_ for ei, _ in ch)]
         for ch in gone:
             for ei, _ in ch: elig[ei] = False
@@ -651,6 +653,11 @@ def main(today=frozenset(), sourced=None):
         if not ins or len(outs) < 0.5 * (len(smp) - len(ins)): return False
         m = med(ins); return sum(abs(w - m) <= 1.0 for w in outs) >= 0.8 * len(outs)
     lset = turn_bays.read_lset(city); BAYHOST = bay_hosts(BAYS, edges)
+    BAYOUT = defaultdict(list)                                      # (LANES-12) the lanes ramps add on the right of one-way pieces today (PSX_LR_BAYIN of a run with the plan off)
+    if os.environ.get('LP_BAYOFF'):
+        for l_ in open(os.environ['LP_BAYOFF'], encoding='utf-8'):
+            q = l_.rstrip('\n').split('\t')
+            if q[0].isdigit() and len(q) > 3 and float(q[3]) > 0.3: BAYOUT[int(q[0])].append((float(q[1]), float(q[3])))
     def count_now(i): p = LC.PROFILES[edges[i]["prof"]]; f, b_ = turn_bays.split_of(edges[i]["prof"], LC.PROFILES)[:2] if lset is None or p[1] else lset[i][:2]; return f, b_, p[2]
     def widths(i): s0, st, smp = W[i]; return [(s0 + k * st, c[1] + c[2]) for k, c in enumerate(smp) if c[0] and c[1] is not None and c[2] is not None]
     parts = os.environ.get("LP_PARTS", "1") == "1"
@@ -1000,6 +1007,9 @@ def main(today=frozenset(), sourced=None):
                 # e6392 swung 2 m), and no jump between "in the middle" and "by the outer kerb" where the pavement passes a lane's width more
                 if outK[i] is not None: out_ = min(out_, outK[i])
                 slack = inn + out_ - lw
+                # (LANES-12) the lane to spare is a ramp's, on the right, where the game lays one today: not a left turn's (West W T Harris Boulevard
+                # e2211: its three lanes went over by a lane and the ramp found its own taken)
+                if slack > 0.3: rl_ = min(slack, max((w for x, w in BAYOUT.get(d["ei"], ()) if abs(x - d["s"]) <= 80.0), default=0.0)); out_ -= rl_; slack -= rl_; divd["a ramp's lane on the right"] += rl_ > 1.0
                 if slack > 2.2: v = -(out_ - max(0.6, 1.1 - 0.5 * (slack - 2.2) / 1.1) - 0.5 * lw) + 0.5 * (mi_ - mo_) - offN[d["ei"]]; divd["lanes by the outer kerb"] += 1
                 else: v = (inn - out_) * 0.5 - (B[i][0] - B[i][1]) * 0.5 * (1.0 if d["fwd"] else -1.0)
             elif inn + out_ - lw < 3.3: v = (inn - out_) * 0.5 - (B[i][0] - B[i][1]) * 0.5 * (1.0 if d["fwd"] else -1.0)
@@ -1260,6 +1270,8 @@ def main(today=frozenset(), sourced=None):
     # e3343 / e5403 by 2.5 m). Checked where the lanes stand now, and what is too much goes outwards, along the road and through its plain
     # junctions, never faster than lanes ease; a split's own taper, a bridge and the end at a road outside the plan stay where they are.
     if HALVES_APART:
+        # (where a piece's lanes stand off its own map line is A - JE: a step the game lays at a joint is run out before the piece's middle)
+        def place_of(r_, oi): return 0.0 if r_ is None else (r_[0] - JE[oi]) * (1.0 if r_[1] else -1.0)
         inn = {ci: (1.0 if ch[0][1] else -1.0) for ci, ch in enumerate(chains) if ci in SHA and edges[ch[0][0]]["oneway"]}
         def lanes_in(ei, s): return left_lanes(ei) - max(0.0, LC.PROFILES[newProf[ei]][3] - 0.15) - (missing(ei, s)[0] if NARROW else 0.0)
         # (LANES-12) and the left-turn bay the game itself lays beside them there (PSX_LR_BAYIN: edge, s, metres), which the plan does not draw
@@ -1267,7 +1279,7 @@ def main(today=frozenset(), sourced=None):
         if os.environ.get('LP_BAYIN'):
             for l_ in open(os.environ['LP_BAYIN'], encoding='utf-8'):
                 q = l_.split('\t')
-                if q[0].isdigit(): BAYIN[int(q[0])].append((float(q[1]), float(q[2])))
+                if q[0].isdigit() and float(q[2]) > 0.05: BAYIN[int(q[0])].append((float(q[1]), float(q[2])))
         def bay_in(ei, s): return max((w for x, w in BAYIN.get(ei, ()) if abs(x - s) <= 7.0), default=0.0)
         def half_edge(ei, s): return lanes_in(ei, s) + bay_in(ei, s)
         def near_split(ei, s): return any(n_ in spltNodes and (s if edges[ei]["a"] == n_ else edges[ei]["length"] - s) < max(25.0, spltReach.get(n_, 0.0)) for n_ in (edges[ei]["a"], edges[ei]["b"]))
@@ -1279,21 +1291,40 @@ def main(today=frozenset(), sourced=None):
             for i, d in enumerate(CH[ci][0]):
                 if d["br"] or near_split(d["ei"], d["s"]): f_.add(i + 1)
             fix[ci] = f_
+        # (LANES-12) beside a split the count above says nothing (its own taper is not known here): there, what the game drew over the other half
+        # with a plan that did not push there (LP_LAPS: edge, s, the other, metres), taken off by both, the node itself left where it is
+        LAPS = defaultdict(list)
+        if os.environ.get('LP_LAPS'):
+            for l_ in open(os.environ['LP_LAPS'], encoding='utf-8'):
+                q = l_.split('\t')
+                if q[0].isdigit() and 0.05 < float(q[3]) < 2.5: LAPS[int(q[0]), int(q[2])].append((float(q[1]), float(q[3])))
+        def lap_at(ei, s, oi): return max((v for x, v in LAPS.get((ei, oi), ()) if abs(x - s) <= 7.0), default=0.0)
+        lapped = 0
+        for (ci, i), (dl, oi, so) in TWIN.items():
+            if ci in inn and lap_at(CH[ci][0][i]["ei"], CH[ci][0][i]["s"], oi) > 0.0 and (near_split(CH[ci][0][i]["ei"], CH[ci][0][i]["s"]) or near_split(oi, so)): fix[ci].discard(i + 1); lapped += 1
+        stats["samples beside a split pushed off what the game drew there"] = lapped
         first = {ci: list(SHA[ci]) for ci in inn}; moved = set(); worst_ = 0.0
+        def lap_first(oi, so, cj):
+            r_ = sampled(first, oi, so, lambda t, f: t) if cj in inn else None
+            return place_of(r_, oi)
         for turn in range(12):
             caps = defaultdict(list); worst_ = 0.0
             for (ci, i), (dl, oi, so) in TWIN.items():
                 if ci not in inn: continue
                 d = CH[ci][0][i]; w_ = whereE.get(oi); cj = w_[0] if w_ else None; share = {edges[oi]["a"], edges[oi]["b"]} & {edges[d["ei"]]["a"], edges[d["ei"]]["b"]}
-                if near_split(d["ei"], d["s"]) or near_split(oi, so): continue
-                if any((d["s"] if edges[d["ei"]]["a"] == n_ else edges[d["ei"]]["length"] - d["s"]) < 25.0 for n_ in share) and deg[next(iter(share))] >= 3 and dl < 8.0: continue
+                lap_ = None
+                if near_split(d["ei"], d["s"]) or near_split(oi, so):
+                    lap_ = lap_at(d["ei"], d["s"], oi)
+                    if lap_ <= 0.0: continue
+                elif any((d["s"] if edges[d["ei"]]["a"] == n_ else edges[d["ei"]]["length"] - d["s"]) < 25.0 for n_ in share) and deg[next(iter(share))] >= 3 and dl < 8.0: continue
                 ot = 0.0
-                if cj in inn: r_ = sampled(SHA, oi, so, lambda t, f: t); ot = (r_[0] if r_[1] else -r_[0]) if r_ is not None else 0.0
-                me = inn[ci] * SHA[ci][i + 1]; ex = half_edge(d["ei"], d["s"]) + half_edge(oi, so) + me + ot - (dl - HALVES_GAP_M)
+                if cj in inn: r_ = sampled(SHA, oi, so, lambda t, f: t); ot = place_of(r_, oi)
+                me = inn[ci] * (SHA[ci][i + 1] - JE[d["ei"]]); ex = half_edge(d["ei"], d["s"]) + half_edge(oi, so) + me + ot - (dl - HALVES_GAP_M)
+                if lap_ is not None: ex = lap_ + HALVES_GAP_M + (me - inn[ci] * (first[ci][i + 1] - JE[d["ei"]])) + (ot - lap_first(oi, so, cj))
                 if ex <= 0.02 or ex > 6.0: continue
                 worst_ = max(worst_, ex); a_ = max(0.0, me); b_ = max(0.0, ot) if cj in inn else 0.0
                 give = ex if cj not in inn else ex * a_ / (a_ + b_) if a_ + b_ >= ex else a_ + 0.5 * (ex - a_ - b_)
-                if give > 0.01: caps[ci].append((i + 1, me - give))
+                if give > 0.01: caps[ci].append((i + 1, inn[ci] * SHA[ci][i + 1] - give))
             if not caps or worst_ < 0.05: break
             hit = set(caps)
             for ci, lst in caps.items():
@@ -1484,7 +1515,7 @@ def main(today=frozenset(), sourced=None):
             if ci not in PAVE or ci not in inn: continue
             d = CH[ci][0][i]; k_ = 0 if d["fwd"] else 1
             if PAVE[ci][k_] is None: continue
-            f0 = half_edge(d["ei"], d["s"]) + inn[ci] * SHA[ci][i + 1]; r_ = sampled(SHA, oi, so, lambda t, f: t); f1 = half_edge(oi, so) + (0.0 if r_ is None else r_[0] if r_[1] else -r_[0])
+            f0 = half_edge(d["ei"], d["s"]) + inn[ci] * (SHA[ci][i + 1] - JE[d["ei"]]); r_ = sampled(SHA, oi, so, lambda t, f: t); f1 = half_edge(oi, so) + place_of(r_, oi)
             q_ = sampled(PAVE, oi, so, lambda t, f: t[0 if f else 1][0] if t[0 if f else 1] is not None else None)
             k0 = max(f0, min(PAVE[ci][k_][0][i + 1], twinCap.get((ci, i, k_), 1e9))); k1 = max(f1, q_[0] if q_ is not None else left_lanes(oi)); ex = k0 + k1 - (dl - HALVES_GAP_M)
             if ex > 0.01 and k0 - f0 > 0.01: twinCap[ci, i, k_] = min(twinCap.get((ci, i, k_), 1e9), max(f0, k0 - ex * ((k0 - f0) / (k0 - f0 + k1 - f1) if q_ is not None else 1.0))); more += 1
@@ -1529,7 +1560,7 @@ def main(today=frozenset(), sourced=None):
         with open(os.environ['LP_DBGAPART'], 'w', encoding='utf-8') as f_:
             f_.write('edge\ts\tother\tso\tdl\thalf\thalf_o\tshift\tshift_o\tlanes_ex\tkerb\tkerb_o\tkerb_ex\tsplit\tfix\tdivided_o\tends\n')
             for (ci, i), (dl, oi, so) in sorted(TWIN.items()):
-                d = CH[ci][0][i]; w_ = whereE.get(oi); r_ = sampled(SHA, oi, so, lambda t, f: t); ot = 0.0 if r_ is None else (r_[0] if r_[1] else -r_[0]); me = (1.0 if d['fwd'] else -1.0) * SHA[ci][i + 1]
+                d = CH[ci][0][i]; w_ = whereE.get(oi); r_ = sampled(SHA, oi, so, lambda t, f: t); ot = place_of(r_, oi); me = (1.0 if d['fwd'] else -1.0) * (SHA[ci][i + 1] - JE[d['ei']])
                 k_ = 0 if d['fwd'] else 1; ka = PAVE[ci][k_][0][i + 1] if ci in PAVE and PAVE[ci][k_] is not None else None
                 q_ = sampled(PAVE, oi, so, lambda t, f: t[0 if f else 1][0] if t[0 if f else 1] is not None else None); kb = None if q_ is None else q_[0]
                 ha, hb = half_edge(d['ei'], d['s']), half_edge(oi, so); na = lambda v: '-' if v is None else '%.2f' % v
@@ -1647,7 +1678,8 @@ def main(today=frozenset(), sourced=None):
                 if i in split: return split[i]["nF"], split[i]["nB"], split[i]["centre"]
                 if set3 is None: p_ = LC.PROFILES[edges[i]["prof"]]; return turn_bays.split_of(edges[i]["prof"], LC.PROFILES) + ((0 if p_[1] else 2 if p_[2] % 2 else 1),)
                 return set3[i]
-            for (ei, end), m_ in lane_photos.centre_pockets(os.environ.get('LP_STRIPS', ''), edges, set_now).items(): runs[ei, end, 0, 4] = (0.0, m_)
+            for (ei, end), m_ in lane_photos.centre_pockets(os.environ.get('LP_STRIPS', ''), edges, set_now).items():
+                if ei not in left_out: runs[ei, end, 0, 4] = (0.0, m_)
             stats["two-way centre lanes that end in a pocket, as photographed"] = sum(1 for k in runs if k[3] == 4)
         buf += struct.pack("<4si", b"TRNS", len(runs))
         for (ei, dir_, side, kind), (s0, s1) in sorted(runs.items()): buf += struct.pack("<iBBBff", ei, dir_, side, kind, s0, s1)
