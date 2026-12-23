@@ -1731,7 +1731,7 @@ def main(today=frozenset(), sourced=None):
             for sd_, k_ in (("r", end), ("l", 1 - end)):
                 v = KM.get((n, d["ei"], sd_))
                 if v is None: continue
-                if d["br"] or n in spltNodes or any(v_ is not None and a_ <= d["x"] <= b_ for a_, b_, v_ in HOLDZ.get(ci, [])): stats["kerb places asked for: not this one's to give"] += 1; continue
+                if d["br"] or any(v_ is not None and a_ <= d["x"] <= b_ for a_, b_, v_ in HOLDZ.get(ci, [])): stats["kerb places asked for: not this one's to give"] += 1; continue
                 want_[ci, k_][end] = v
         for (ci, k_), ask in want_.items():
             S = CH[ci][0]; X = Xs[ci]; x0 = X[-1]; sg = 1.0 if k_ == 0 else -1.0; B = baseK[ci]; V = SHIFT[ci]; sh_ = []; lane_ = []
@@ -1746,12 +1746,14 @@ def main(today=frozenset(), sourced=None):
                 median_ = (k_ == 0) == d["fwd"] and me in TWIN; out_ = 3.6 if keep.get(d["ei"]) or d["ei"] in realE else max(1.4, sh_[ix])
                 v = min(max(v, lane_[ix] + min(sh_[ix], 0.3)), lane_[ix] + out_)
                 if median_ and v > T[ix]: stats["kerb places asked for: a median is not cut back"] += 1; continue
-                if abs(v - T[ix]) < 0.02: continue
-                r_ = max(4.0, min(run_ * abs(v - T[ix]), x0 - H - (H if len(ask) == 2 else 0.0))); wt.append((v - T[ix], [min(1.0, max(0.0, 1.0 - (abs(x - X[ix]) - H) / r_)) for x in X])); stats["kerb places asked for: set"] += 1
+                # (constant over the hold: the ribbon ends anywhere in it and what the map line and the survey do there must not show; beyond it what is left over)
+                xh = X[ix] + (H if end == 0 else -H); j = min(range(len(X) - 1), key=lambda q: 0.0 if X[q] <= xh <= X[q + 1] else min(abs(xh - X[q]), abs(xh - X[q + 1]))); th = T[j] + (T[j + 1] - T[j]) * min(1.0, max(0.0, (xh - X[j]) / max(1e-6, X[j + 1] - X[j])))
+                r_ = max(4.0, min(run_ * abs(v - th), x0 - H - (H if len(ask) == 2 else 0.0)))
+                wt.append([(v - T[q_], 1.0) if abs(x - X[ix]) <= H else (v - th, max(0.0, 1.0 - (abs(x - X[ix]) - H) / r_)) for q_, x in enumerate(X)]); stats["kerb places asked for: set"] += 1
             if not wt: continue
             new_ = []
             for q_ in range(len(X)):
-                w_ = [w[1][q_] for w in wt]; su = max(1.0, sum(w_)); dl_ = sum(w[0] * a_ / su for w, a_ in zip(wt, w_))
+                su = max(1.0, sum(w[q_][1] for w in wt)); dl_ = sum(w[q_][0] * w[q_][1] / su for w in wt)
                 new_.append(max(T[q_] + dl_, min(T[q_], lane_[q_] + min(sh_[q_], 0.3))))
                 if abs(dl_) > 0.01: own.discard(q_)
             PAVE[ci][k_] = (new_, keep, own)
