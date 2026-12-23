@@ -824,7 +824,8 @@ Shader "PSX/Lit"
                 float4 lo = float4(PSXRockHash3(i0), PSXRockHash3(i0 + float3(1, 0, 0)), PSXRockHash3(i0 + float3(0, 1, 0)), PSXRockHash3(i0 + float3(1, 1, 0)));
                 float4 hi = float4(PSXRockHash3(i0 + float3(0, 0, 1)), PSXRockHash3(i0 + float3(1, 0, 1)), PSXRockHash3(i0 + float3(0, 1, 1)), PSXRockHash3(i0 + float3(1, 1, 1)));
                 float4 v = lerp(lo, hi, f.z);
-                return lerp(lerp(v.x, v.y, f.x), lerp(v.z, v.w, f.x), f.y);
+                // (blending eight corners flattens it by 0.86 against four: opened again, so the thresholds below mean the same)
+                return 0.5 + 1.16 * (lerp(lerp(v.x, v.y, f.x), lerp(v.z, v.w, f.x), f.y) - 0.5);
             }
             // ah: along the face and height; fr: waves a metre in each; off: the patch's own place
             float PSXRockPatch(float3 wp, float2 ah, float2 fr, float2 off)
