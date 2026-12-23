@@ -362,7 +362,7 @@ namespace PSXRacing
                 if (id.Length == 0) continue;
                 if (!TrackCatalog.TryIndexOfShipped(id, out int venue)) { Say("SKIP " + id + ": no such course in this build"); Post(id + "_summary.txt", "SKIP no such course"); continue; }
                 int scene = TrackCatalog.SceneIndex(venue);
-                var spec = CarCatalog.Get(CityFrontEnd.DefaultCarId());
+                var spec = CarCatalog.Get(System.Environment.GetEnvironmentVariable("PSX_TOUR_CAR")) ?? CarCatalog.Get(CityFrontEnd.DefaultCarId());   // (snowcar-1222) PSX_TOUR_CAR here too
                 if (spec == null || !TrackCatalog.SceneShipped(scene)) { Say("SKIP " + id + ": scene or car missing"); continue; }
 
                 // ARCADE's time trial, as its front end fills it (ArcadeFrontEnd.Launch)
