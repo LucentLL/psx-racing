@@ -1227,6 +1227,14 @@ namespace PSXRacing
                 look = "Dealer, garage and every race: no pack or first-build bodies, only your current car models.",
                 env = new[] { "PSX_CARS_OWN" }, members = new[] { "CarModelLibrary.CarsOwnOn" },
             });
+            Register(new LabRow
+            {
+                // (music 12-22) every sound stood still in a city's load and in long frames of a drive: AudioToneChain's note
+                id = "soundnative", group = LabGroup.Cars, name = "SOUND: NO DROPOUTS", when = LabWhen.Now,
+                def = () => AudioToneChain.NativeDefault,
+                look = "The engines must sound the same with both. NEW, once the game was started with it: music and engines no longer drop out in a load or a long frame. A full grid with music no longer crackles. The camcorder records in stereo.",
+                env = new[] { "PSX_SOUND_NATIVE" }, members = new[] { "AudioToneChain.Native" },
+            });
             // ---- TRAFFIC --------------------------------------------------------
             Register(new LabRow
             {

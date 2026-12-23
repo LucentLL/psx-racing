@@ -210,6 +210,7 @@ namespace PSXRacing.OnFoot
                 carAudio.spatialBlend = 1f;
                 carAudio.rolloffMode = AudioRolloffMode.Linear;
                 carAudio.maxDistance = 40f;
+                SoundMix.Route(carAudio);
             }
             if (engine != null) engineVolume = engine.masterVolume;
         }
