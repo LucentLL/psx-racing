@@ -25,6 +25,24 @@ namespace PSXRacing.EditorTools
             string f = RaEnv("PSX_PN_OUT", Path.Combine(dir, "charlotte_patchnodes.bytes")); File.WriteAllBytes(f, b); Debug.Log($"[PATCHNODES] {b.Length} bytes -> {f}");
         }
 
+        /// <summary>(ROADSALL-62) What a surveyed car park's arm can lead to, for tools/city/lot_tidy.py: every mouth as the game builds it (or
+        /// refuses it), the map's own lots, the buildings, the roads' pavement as it stands. Text, one thing a line.</summary>
+        static void RaLotWays(string dir)
+        {
+            var c = CultureInfo.InvariantCulture; var map = CityMap.Get(); var trims = CityWorld.TrimsFor(map); CityMeshes.SurfaceTrims(map, trims); var L = new List<string>(300000);
+            string Pts(IEnumerable<Vector2> q) { var b = new System.Text.StringBuilder(); foreach (var v in q) b.Append(' ').Append(v.x.ToString("0.00", c)).Append(',').Append(v.y.ToString("0.00", c)); return b.ToString(); }
+            for (int i = 0; i < CityMeshes.SurveyMouthCount; i++) { var m = CityMeshes.SurveyMouthForTools(i); var d = CityMeshes.SurveyDriveForTools(map, trims, i); var e = map.edges[m.edge]; var P = e.PointAt(Mathf.Clamp(m.s, 0f, e.length)); L.Add($"M {i} {m.poly - map.surveyLotsFrom} {(d != null ? 1 : 0)}" + Pts(d != null ? d.quad : new[] { P })); }
+            for (int i = 0; i < map.lots.Length; i++) if (map.lots[i].survey == 0) L.Add($"L {i} {(map.lots[i].aisleOnly ? 1 : 0)}" + Pts(map.lots[i].ring));
+            for (int i = 0; map.footprints != null && i < map.footprints.Length; i++) { var f = map.footprints[i]; if (f != null && !f.replaced && f.pts != null && f.pts.Length >= 3) L.Add($"F {i} 0" + Pts(f.pts)); }
+            foreach (var e in map.edges)
+            {
+                if (e.a == e.b || e.tunnel || e.length < 0.5f) continue; int n = Mathf.Max(1, Mathf.CeilToInt(e.length / 6f)); var A = new List<Vector2>(); var B = new List<Vector2>();
+                for (int k = 0; k <= n; k++) { float s = e.length * k / n; if (e.ElevatedAt(s)) { if (A.Count > 1) { B.Reverse(); A.AddRange(B); L.Add($"R {e.index} {e.cls}" + Pts(A)); } A.Clear(); B.Clear(); continue; } var p = e.PointAt(s); var l = LineModel.SectionLeft(e, s); LineModel.Extents(e, s, out float em, out float ep); A.Add(p + l * ep); B.Add(p - l * em); }
+                if (A.Count > 1) { B.Reverse(); A.AddRange(B); L.Add($"R {e.index} {e.cls}" + Pts(A)); }
+            }
+            string f9 = Path.Combine(dir, "lotways.txt"); File.WriteAllLines(f9, L); Debug.Log($"[LOTWAYS] {L.Count} lines -> {f9}; mouths built {CityMeshes.SurveyLotStats.mouthsBuilt}, refused at a junction {CityMeshes.SurveyLotStats.mouthsJunction}, too far {CityMeshes.SurveyLotStats.mouthsFar}, road in the air {CityMeshes.SurveyLotStats.mouthsElevated}, an entrance of the map's own is there {CityMeshes.SurveyLotStats.mouthsFrontageServed}");
+        }
+
         static void RaPlayerView(string dir, string tag)
         {
             var c = CultureInfo.InvariantCulture; var map = CityMap.Get(); var rule = CityWorld.TrimsFor(map); var L = new List<string>(400000);

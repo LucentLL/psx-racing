@@ -1884,7 +1884,7 @@ namespace PSXRacing.City
             var r = a.Right;
             float y = a.roadY + 0.03f;
             float w = a.inR - a.inL;
-            int n = Mathf.Max(1, Mathf.CeilToInt(w / 2f));
+            int n = Mathf.Max(1, Mathf.CeilToInt(CityMeshes.LineFix4On ? w : w / 2f));   // (ROADSALL-61: in metres, so that it follows the pavement below)
             var u3 = new Vector3(a.u.x, 0f, a.u.y);
             // DOT-1: the bar's width by class, its near (junction) edge where today's is
             float bw = DotBarW(a), c0 = 0.5f * (BarM - bw);
@@ -1897,6 +1897,7 @@ namespace PSXRacing.City
                 {
                     var q = new Vector3(p.x, y, p.y) + u3 * (c0 + (s == 0 ? -0.5f : 0.5f) * bw);
                     if (CityMeshes.MouthPlanOn && CityMeshes.MpFanY(mapNow, trimsNow, a.node, new Vector2(q.x, q.z), out float fanY)) q.y = fanY + 0.03f;   // (a bar in front of the arm's mouth lies on the junction's paving)
+                    if (CityMeshes.LineFix4On) { float top = DotPaveY(mapNow, new Vector2(q.x, q.z), a.roadY) + 0.01f; if (top > q.y && top < q.y + 0.4f) q.y = top; }   // (ROADSALL-61: the other half's carriageway lies over this one's edge and stood over the bar: n7842)
                     vs.Add(q); ns.Add(Vector3.up); cols.Add(CellPaint); wire.Add(Vector2.zero);
                     uvs.Add(new Vector2(o, s * bw));
                 }

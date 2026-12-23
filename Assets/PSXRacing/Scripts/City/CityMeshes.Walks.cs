@@ -2026,6 +2026,22 @@ namespace PSXRacing.City
                             if (ApronAt(map, la.x, la.y) || ApronAt(map, lb.x, lb.y)) continue;
                         }
                         if (groundLog != null) groundTag = $"lot curb lot {li}";
+                        // (ROADSALL-62) with the surveyed lots: the kerb stands only where the lot's asphalt does (not on in the grass of the
+                        // roadside strip the asphalt was cut along: slivers of it showed there), and where the ground bows up between
+                        // a piece's two ends it goes in metres, not drowned in the grass in the middle
+                        int parts = 1; bool strip = false;
+                        if (map.surveyLotsFrom >= 0)
+                        {
+                            var ka = pa + outw * 0.1f; var kb = pb + outw * 0.1f; float ya = LatticeY(map, ka.x, ka.y), yb = LatticeY(map, kb.x, kb.y), bow = 0f;
+                            for (int t = 1; t < 4; t++) { var kc = Vector2.Lerp(ka, kb, 0.25f * t); bow = Mathf.Max(bow, LatticeY(map, kc.x, kc.y) - Mathf.Lerp(ya, yb, 0.25f * t)); }
+                            if ((lot.survey & 1) != 0 && tileStrips.Count > 0) for (int t = 0; t <= 4 && !strip; t++) strip = OnRoadStrip(Vector2.Lerp(pa, pb, 0.25f * t) - outw * 0.3f);
+                            if (bow > 0.03f || strip) parts = Mathf.Max(1, Mathf.CeilToInt(len / k));
+                        }
+                        Vector2 pa0 = pa, pb0 = pb; float uA0 = uA, uB0 = uB;
+                        for (int part = 0; part < parts; part++)
+                        {
+                        if (parts > 1) { pa = Vector2.Lerp(pa0, pb0, (float)part / parts); pb = Vector2.Lerp(pa0, pb0, (part + 1f) / parts); uA = Mathf.Lerp(uA0, uB0, (float)part / parts); uB = Mathf.Lerp(uA0, uB0, (part + 1f) / parts); }
+                        if (strip && OnRoadStrip(0.5f * (pa + pb) - outw * 0.3f)) continue;
                         for (int q = 0; q < 4; q++)
                         {
                             var qa = pa + outw * lotCurbU[q]; var qb = pb + outw * lotCurbU[q];
@@ -2037,7 +2053,8 @@ namespace PSXRacing.City
                                   new Vector2(uA / WalkTexM, lotCurbU[q] / WalkTexM), new Vector2(uA / WalkTexM, lotCurbU[q + 1] / WalkTexM),
                                   new Vector2(uB / WalkTexM, lotCurbU[q + 1] / WalkTexM), new Vector2(uB / WalkTexM, lotCurbU[q] / WalkTexM));
                         for (int q = 0; q < 3; q++) LogWalkQuad(" band" + q, lotCurbA[q], lotCurbA[q + 1], lotCurbB[q + 1], lotCurbB[q]);
-                        lotCurbM += len / k;
+                        lotCurbM += len / k / parts;
+                        }
                     }
                     uAcc += len;
                 }
@@ -2066,6 +2083,7 @@ namespace PSXRacing.City
                 int k0 = Mathf.Max(1, Mathf.CeilToInt(l0 / 4f)), k1 = Mathf.Max(1, Mathf.CeilToInt(l1 / 4f));
                 var m0 = v - d0 * (0.5f / k0); var m1 = v + d1 * (0.5f / k1);
                 if (!LotCurbLaid(map, li, r, sgn, (i + n - 1) % n, k0 - 1, m0, o0) || !LotCurbLaid(map, li, r, sgn, i, 0, m1, o1)) continue;
+                if (map.surveyLotsFrom >= 0 && (map.lots[li].survey & 1) != 0 && tileStrips.Count > 0 && OnRoadStrip(v - (o0 + o1).normalized * 0.3f)) continue;   // (ROADSALL-62)
                 float ang = Vector2.SignedAngle(o0, o1);
                 int steps = Mathf.Max(1, Mathf.CeilToInt(Mathf.Abs(ang) / 30f));
                 for (int s = 0; s < steps; s++)
