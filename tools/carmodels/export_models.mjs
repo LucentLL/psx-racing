@@ -474,6 +474,10 @@ const MODELS = [
   // 2026-12-17 (cars-props-1217 r2): Camaro67_SS350_HD_v04 (14,930 body + steel rims / tyres on textures/wheel.png); the
   // 512 sheet's alpha (the material class) comes from its matmask: the delivered colour alpha is surface data.
   { key: 'pony_coupe_67', obj: `${here}/converted/pony_coupe_67_v04/pony_coupe_67_v04.obj`,
+    // delivered with both mirror heads looking 20 degrees OUTWARD: the far one showed the driver its back. 40 back in, as
+    // the other shells' mirrors stand (12-22)
+    turn: { why: 'mirror heads turned to the driver', objects: /^Mirror(Housing|Glass)_[LR]$/, box: { x: [0.80, 0.95], y: [0.86, 0.97], z: [-0.24, -0.11] },
+            pivot: [0.8700, -0.1750], deg: 40 },
     tex: `${here}/converted/pony_coupe_67_v04`, skins: /^pony_coupe_67_blue_512x256$/ },
   // THE OWNER'S 2026-11-26/27 SN95 (cars-1127, "You can add/update the models
   // 11/26 and 11/27"): SN95_AtlanticBlue_HD_v10, an unbadged 1996 pony coupe
@@ -682,7 +686,13 @@ const MODELS = [
   { key: 'sedan_98', exhaust: { box: { x: [0.42, 0.63], y: [0.1, 0.22], z: [1.88, 2.3] }, inside: 0.148, y: 0.210, hold: 2.155, silencer: { to: 2.16, y: 0.225 } },
     obj: `${here}/converted/sedan_98_v11/sedan_98_v11.obj`,
     tex: `${here}/converted/sedan_98_v11`, skins: /^sedan_98_512x256$/, gt4LengthM: 4.680,
-    dropMtl: /^Accord_Clear_Cover$/ },
+    dropMtl: /^Accord_Clear_Cover$/,
+    // the mirrors' feet stood 60 mm further back than the arm needs, before the glass's lower inner corner as the driver
+    // sees it: 9 % of the far picture (12-22)
+    corners: [{ why: 'mirror feet clear of the glass', objects: /^MirrorFoot_[LR]$/, list: [
+      [[0.7571, 0.9885, -0.6284], [0.7571, 0.9885, -0.6700]], [[0.7597, 0.9905, -0.5880], [0.7597, 0.9905, -0.6480]],
+      [[0.7817, 0.9885, -0.6284], [0.7817, 0.9885, -0.6700]], [[0.7843, 0.9905, -0.5880], [0.7843, 0.9905, -0.6480]],
+      [[0.7884, 0.9244, -0.5870], [0.7884, 0.9244, -0.6380]], [[0.8131, 0.9244, -0.5870], [0.8131, 0.9244, -0.6380]]] }] },
   // 2026-12-14 (cars-1214): the three service liveries of Crown_Victoria_Traffic_v11 (see crown_victoria).
   { key: 'fullsize_taxi', obj: `${here}/converted/fullsize_taxi_v11/fullsize_taxi_v11.obj`,
     tex: `${here}/converted/fullsize_taxi_v11`, skins: /^fullsize_taxi_512x256$/, gt4LengthM: 5.385 },
@@ -847,6 +857,36 @@ function moveCorners(m, src, what) {
   }
 }
 
+/// A MIRROR HEAD TURNED TO THE DRIVER (`turn`, 12-22: both heads of the '67 looked 20 degrees OUTWARD, the far one's glass
+/// away from the driver). Every connected part of the named objects that lies wholly in the box (|x|, y, z, game metres)
+/// turns by `deg` about the vertical through `pivot` [x, z], places and normals; the -x side is the mirror image. Positive
+/// = the glass (it faces +Z) toward the car's middle. No part in the box is an error. DoorMirrors.Table.cs carries the
+/// same turn.
+function turnMirrors(m, src, what) {
+  if (!m.turn) return;
+  const R = m.turn, id = new Map(), par = [];
+  const key = i => { const k = src.v[i - 1].map(n => n.toFixed(4)).join(' '); if (!id.has(k)) { id.set(k, par.length); par.push(par.length); } return id.get(k); };
+  const root = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
+  const faces = src.objects.filter(o => R.objects.test(o.name)).flatMap(o => o.faces);
+  for (const f of faces) for (const c of f) par[root(key(c.v))] = root(key(f[0].v));
+  const parts = new Map();
+  for (const f of faces) { const r = root(key(f[0].v)); if (!parts.has(r)) parts.set(r, []); parts.get(r).push(f); }
+  const inBox = p => ['x', 'y', 'z'].every((a, k) => { const q = k ? p[k] : Math.abs(p[0]); return q >= R.box[a][0] && q <= R.box[a][1]; });
+  const vs = new Map(), ns = new Map(); let heads = 0;
+  for (const fs of parts.values()) {
+    if (!fs.every(f => f.every(c => inBox(src.v[c.v - 1])))) continue;
+    heads++;
+    for (const f of fs) for (const c of f) { const side = Math.sign(src.v[c.v - 1][0]); vs.set(c.v, side); if (c.vn) ns.set(`${c.vn} ${side}`, 0); }
+  }
+  if (!heads) throw new Error(`${m.key}: ${R.why} (${what}): no part in the box: measure this delivery, tools/mirror-fit-check.py`);
+  const spin = (x, z, side) => { const a = -side * R.deg * Math.PI / 180, c = Math.cos(a), n = Math.sin(a); return [x * c + z * n, z * c - x * n]; };
+  // (a normal may be shared with the other side or with a part that stays: every turned one is a new one)
+  for (const k of ns.keys()) { const [i, side] = k.split(' ').map(Number), q = src.vn[i - 1], [x, z] = spin(q[0], q[2], side); src.vn.push([x, q[1], z]); ns.set(k, src.vn.length); }
+  for (const fs of parts.values()) for (const f of fs) for (const c of f) if (vs.has(c.v) && c.vn) c.vn = ns.get(`${c.vn} ${vs.get(c.v)}`) || c.vn;
+  for (const [i, side] of vs) { const p = src.v[i - 1], px = side * R.pivot[0], [x, z] = spin(p[0] - px, p[2] - R.pivot[1], side); src.v[i - 1] = [px + x, p[1], R.pivot[1] + z]; }
+  report.push(`${m.key.padEnd(14)} ${R.why} (${what}): ${heads} parts, ${vs.size} vertices turned ${R.deg} degrees`);
+}
+
 /// THE RIMS CLOSED ON THE INSIDE (`closeRims`, 12-22: the '69 and the '73, whose barrel has one side only: from low down
 /// one looked through the far wheel, and from beside it between the spokes through the whole car). A dark disc on the
 /// tyre's own open ring, both sides, two triangles an edge; its texel is the mean of the ring's (rubber). Nothing moves,
@@ -958,6 +998,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     report.push(`${m.key.padEnd(14)} scaled x${s.toFixed(4)}: ${len.toFixed(3)} m -> GT4 ${m.gt4LengthM.toFixed(3)} m long`);
   }
   moveCorners(m, src, 'body');
+  turnMirrors(m, src, 'body');
   seatExhaust(m, src, 'body');
   closeRims(m, src);
   const texDir = m.tex || path.join(path.dirname(m.obj), 'textures');
@@ -1189,6 +1230,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     const up = parseObj(m.lampsUp);
     for (const p of up.v) { p[0] *= s; p[1] *= s; p[2] *= s; }
     moveCorners(m, up, 'lamps up');
+    turnMirrors(m, up, 'lamps up');
     seatExhaust(m, up, 'lamps up');
     const upFaces = [];
     for (const o of up.objects)

@@ -1,6 +1,8 @@
 # MIRROR FIT CHECK (owner 12-22: mirror glass outside its housing). Run before a build: python tools/mirror-fit-check.py <project>; exit 1 = a car that is not in KNOWN fails.
 # every shell: does the mirror's glass (the game's own row) sit inside its housing's recess? per mirror, seen square on:
-# the ring 2..10 mm outside the glass's outline: is there housing there (cover %), and does it stand nearer the driver than the glass (rim mm)?
+# GATE 2 (12-22, the reviewer: 'Evo in cockpit view, the housing's edge covers 18 and 22 % of the picture'): from the driver's own eye, both
+# hands, the share of each live picture that the car's own shell stands in front of. More than EYE_MAX % = fail.
+# GATE 1, the ring 2..10 mm outside the glass's outline: is there housing there (cover %), and does it stand nearer the driver than the glass (rim mm)?
 import re,glob,os,sys,numpy as np
 R=(sys.argv[1] if len(sys.argv)>1 else ".").replace("\\","/")+"/Assets/PSXRacing"
 _m=re.search(r"Inset = ([0-9.]+)f",open(R+"/Scripts/DoorMirrors.cs",encoding="utf-8-sig").read()); INSET=float(_m.group(1))*1000 if _m else 0.0
@@ -80,5 +82,49 @@ bad=0
 for key,side,gap,rim,_,area,lost,poke,over in sorted([o for o in out if o[1]],key=lambda r:-r[2]):
     proud=0 if rim!=rim else max(0,-(rim+INSET)); g,p=KNOWN.get(key,(.6,1.0)); fail=gap>g or proud>p or (lost>.1 and key not in KNOWN) or (poke>1.5 and key not in KNOWN) or (over>OVER.get(key,.6)); bad+=fail
     if fail or key in KNOWN: print('%s %-18s %s  open gap beside the glass %.1f cm2, glass outside the lip %.1f mm, past the housing %.1f cm2, covered by an arm %.1f cm2, row off the shell %.0f%%'%("FAIL " if fail else "known",key,side,gap,proud,poke,over,lost*100))
+# ---- GATE 2. The eye as CockpitInterior.Fit3 places it (Scripts/CockpitFit.cs + CockpitFit.Table.cs, the shell's prefab), the cut as CabinClip makes it.
+import math
+EYE_MAX=10.0
+EYE_KNOWN={k:"traffic only, nobody sits in it" for k in("crown_victoria","fullsize_police","fullsize_taxi","fullsize_trooper","ford_transit")}
+_s=open(R+"/Scripts/CockpitFit.Table.cs",encoding="utf-8-sig").read(); _c=re.search(r"CalibZ = ([\d.]+)f, CalibY = ([\d.]+)f",_s); CZ,CY=float(_c[1]),float(_c[2])
+FITS={k:[float(x.rstrip("f")) for x in v.split(", ")] for k,v in re.findall(r'new Row\("(\w+)", ([^)]*)\)',_s)}   # header z, y, side glass, belt
+def see(T,e,w,r,u,px,half,buf,keep=None):
+    n=buf.shape[0]
+    for t in T-e:
+        d=t@w
+        if d.min()<.05: continue
+        a=((t@r)/d+half)/px; b=((t@u)/d+half)/px; x0,x1,y0,y1=max(0,int(a.min())),min(n,int(a.max())+2),max(0,int(b.min())),min(n,int(b.max())+2)
+        det=(a[1]-a[0])*(b[2]-b[0])-(a[2]-a[0])*(b[1]-b[0])
+        if x0>=x1 or y0>=y1 or abs(det)<1e-12: continue
+        I,J=np.meshgrid(np.arange(x0,x1)+.5,np.arange(y0,y1)+.5,indexing='ij'); p=((I-a[0])*(b[2]-b[0])-(J-b[0])*(a[2]-a[0]))/det; q=((J-b[0])*(a[1]-a[0])-(I-a[0])*(b[1]-b[0]))/det
+        ok=(p>=-1e-6)&(q>=-1e-6)&(p+q<=1+1e-6); z=1/((1-p-q)/d[0]+p/d[1]+q/d[2])
+        if keep is not None: ok&=keep(e+z[...,None]*(w+(I*px-half)[...,None]*r+(J*px-half)[...,None]*u))
+        B=buf[x0:x1,y0:y1]; B[ok]=np.minimum(B[ok],z[ok])
+def hidden(key,a,rhd):
+    d={m[1]:float(m[2]) for m in re.finditer(r"(?m)^  (bodyYaw|bodyYOffset|bodyZOffset|cowlZ|cowlY): (\S+)",open(f"{R}/Resources/CarModels/{key}.prefab").read())}
+    back=-1 if abs(d['bodyYaw']-180)<90 else 1; car=lambda P:P*[back,1,back]+[0,d['bodyYOffset'],d['bodyZOffset']]; hz,hy,side,_=FITS[key]; hy-=.015; M=[(a[i],a[i+1].reshape(-1,3,3)) for i in range(0,len(a)-1,2)]
+    Z=np.clip((d['cowlZ']-hz)/.622/CZ,.75,1.05); Y=np.clip((hy-d['cowlY'])/.398/CY,.85,1.12); an=np.clip(Y/Z,1/1.18,1.18); g=math.sqrt(Y*Z); Y,Z=g*math.sqrt(an),g/math.sqrt(an)
+    Z=np.clip(max(Z,(d['cowlZ']-min(back*f[2]+d['bodyZOffset'] for f,_ in M)+.30)/1.2178),.75,1.25); A=np.clip((min(min(abs(f[12]),abs(f[15])) for f,_ in M)-.01)/.714,.8,1); A=np.clip(min(A,(side-.015)/.714),.8,1)
+    e=np.array([(.405 if rhd else -.405)*A,d['cowlY']+Y*.293,d['cowlZ']-Z*1.2178]); tail=e[2]-Z*1.1167; KB=[np.sort(car(np.array([f[12:15],f[15:18]])),0)+[[-.03],[.03]] for f,_ in M]
+    keep=lambda q:~((q[...,2]<d['cowlZ'])&(q[...,2]>tail)&(np.abs(q[...,0])<.714*A+.01))|np.any([((q>=b[0])&(q<=b[1])).all(-1) for b in KB],0)
+    V,F=obj(f"{R}/Art/Car/Models/{key}/{key}.obj"); H=V[F][:,::-1]; res=[]
+    for f,t in M:
+        N=f[9:12]/np.linalg.norm(f[9:12]); own=np.zeros(len(H),bool); gc=t.mean(1); n=np.cross(H[:,1]-H[:,0],H[:,2]-H[:,0]); n/=np.maximum(np.linalg.norm(n,axis=1),1e-12)[:,None]
+        for i in np.nonzero((np.abs(H.mean(1)-f[:3])<.3).all(1))[0]:   # the shell's own glass: not drawn under a live picture (DoorMirrors.HideOwnGlass)
+            q=gc-H[i].mean(0); own[i]=abs(n[i]@N)>.6 and (np.linalg.norm(q-np.outer(q@N,N),axis=1)<.0015).any()
+        Q=car(t-N*INSET/1000); P=car(H[~own]); c=Q.reshape(-1,3).mean(0)-e; D=np.linalg.norm(c); w=c/D; k=(P-e)@w; P=P[(k.max(1)>.05)&(k.min(1)<D+.3)]
+        m=np.cross(P[:,1]-P[:,0],P[:,2]-P[:,0]); P=P[((e-P[:,0])*m).sum(1)>0]; r=np.cross([0,1,0],w); r/=np.linalg.norm(r); u=np.cross(w,r); half=.16/D; px=.0008/D; pic=np.full((400,400),np.inf); hou=pic.copy()
+        see(Q,e,w,r,u,px,half,pic); see(P,e,w,r,u,px,half,hou,keep); s=np.isfinite(pic); res.append((100*(s&(hou<pic-1e-5)).sum()/max(1,s.sum()),'L' if Q[...,0].mean()<0 else 'R'))
+    return res
+eyes=0; worst=(0,'')
+for key,a in rows.items():
+    if key not in FITS or not os.path.exists(f"{R}/Art/Car/Models/{key}/{key}.obj"): continue
+    for hand in(False,True):
+        for v,side in hidden(key,a,hand):
+            if len(a)<4 and (side=='R')!=hand: continue   # one mirror, the driver's (the '70: a left-hand car)
+            eyes+=1; f=v>EYE_MAX and key not in EYE_KNOWN; bad+=f
+            if key not in EYE_KNOWN: worst=max(worst,(v,f"{key} {'RHD' if hand else 'LHD'} {side}"))
+            if v>EYE_MAX: print('%s %-18s %s %s  %.1f %% of the picture hidden from the driver by the car itself%s'%("FAIL " if f else "known",key,'RHD' if hand else 'LHD',side,v,'' if f else ' ('+EYE_KNOWN[key]+')'))
+print("MIRROR SEEN FROM THE SEAT: %d pictures, most hidden %.1f %% (%s), limit %.0f %%"%(eyes,worst[0],worst[1],EYE_MAX))
 miss=[o[0] for o in out if o[1] is None]
 print("MIRROR FIT %s: %d mirrors measured, %d fail; no mesh of that name: %s"%("FAILED" if bad else "OK",len([o for o in out if o[1]]),bad,miss)); sys.exit(1 if bad else 0)

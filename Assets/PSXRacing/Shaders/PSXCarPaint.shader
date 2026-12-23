@@ -663,7 +663,7 @@ Shader "PSX/CarPaint"
                 fixed fog : TEXCOORD1;
                 float3 wnrm : TEXCOORD2;
                 float3 wpos : TEXCOORD3;
-                float hgt : TEXCOORD4;      // metres above the model's ground (mesh y, scaled)
+                float4 hgt : TEXCOORD4;     // x: metres above the model's ground (mesh y, scaled); yzw: the mesh's own point, before dents (PSXMirrorGlassClip)
                 float3 bpos : TEXCOORD5;    // the body's frame, metres (PSXCarDrops)
                 float3 bnrm : TEXCOORD6;
             #ifdef PSX_CAR_HD
@@ -674,6 +674,7 @@ Shader "PSX/CarPaint"
             v2f vert (appdata v)
             {
                 v2f o;
+                o.hgt.yzw = v.vertex.xyz;
                 v.vertex.xyz = PSXArchFlare(v.vertex.xyz);   // borrowed shell, bigger tyre (ArchFlare.cs)
                 v.vertex.xyz = PSXCarDamageVert(v.vertex.xyz);   // R1a part 2a: a dent pushes the skin in
                 v.vertex.xyz = PSXWheelBend(v.vertex.xyz);       // DAMAGE-1219: a gouged wheel is bent
@@ -708,7 +709,7 @@ Shader "PSX/CarPaint"
                 float nl2 = dot(rawN, rawN);
                 o.wnrm = nl2 > 1e-8 ? rawN * rsqrt(nl2) : float3(0, 1, 0);
                 o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
-                o.hgt = v.vertex.y * length(float3(unity_ObjectToWorld._m01, unity_ObjectToWorld._m11, unity_ObjectToWorld._m21));
+                o.hgt.x = v.vertex.y * length(float3(unity_ObjectToWorld._m01, unity_ObjectToWorld._m11, unity_ObjectToWorld._m21));
                 float3 axisLen = float3(length(unity_ObjectToWorld._m00_m10_m20), length(unity_ObjectToWorld._m01_m11_m21),
                                         length(unity_ObjectToWorld._m02_m12_m22));
                 o.bpos = v.vertex.xyz * axisLen;
@@ -756,6 +757,7 @@ Shader "PSX/CarPaint"
             fixed4 frag (v2f i) : SV_Target
             {
                 PSXCabinClip(i.wpos);
+                PSXMirrorGlassClip(i.hgt.yzw);
                 if (_PSXInside > 0.5)
                 {
                     float3 cp = mul(_PSXCabinW2L, float4(i.wpos, 1.0)).xyz;
@@ -889,7 +891,7 @@ Shader "PSX/CarPaint"
                 // ...and low on the body the car itself hides the sky: the
                 // roof-to-sill gradient (not on a wheel, whose mesh is centred
                 // on its axle).
-                float occ = lerp(lerp(SILL_SKY, 1.0, smoothstep(SILL_LO, SILL_HI, i.hgt)), 1.0, dull);
+                float occ = lerp(lerp(SILL_SKY, 1.0, smoothstep(SILL_LO, SILL_HI, i.hgt.x)), 1.0, dull);
                 amb *= PAINT_AMBIENT * skyOpen * occ * lerp(1.0, hdAO, HD_AO_SKY);
                 // What the shadow map lets through: the sun's lambert, its
                 // glint and the flake's sheen all go with it - a shadowed
@@ -1191,7 +1193,7 @@ Shader "PSX/CarPaint"
                         float2 up2; float pxR;
                         float4 bl = CarBeadLens(i.bpos, normalize(i.bnrm), downB, saturate(_PSXCarWind.w), glass, up2, pxR);
                         float lens = bl.x * saturate(1.0 - dull * 3.0)    // (not on a wheel: its tyre would sparkle - nor on the
-                                   * lerp(1.0, smoothstep(0.55, 0.80, i.hgt), glass);   // dark rubber low on a body whose wheels are its own texels)
+                                   * lerp(1.0, smoothstep(0.55, 0.80, i.hgt.x), glass);   // dark rubber low on a body whose wheels are its own texels)
                         float resolved = saturate((pxR - 0.8) / 1.6);
                         float pt = 1.0 - smoothstep(0.0, 0.38, length(bl.yz - up2 * 0.45));
                         float ring = smoothstep(0.55, 0.95, length(bl.yz)) * step(0.001, lens);
@@ -1497,11 +1499,12 @@ Shader "PSX/CarPaint"
             #define MARK_PULL_K 0.0005
 
             struct appdata { float4 vertex : POSITION; };
-            struct v2f { float4 pos : SV_POSITION; float3 wpos : TEXCOORD0; };
+            struct v2f { float4 pos : SV_POSITION; float3 wpos : TEXCOORD0; float3 mpos : TEXCOORD1; };
 
             v2f vert (appdata v)
             {
                 v2f o;
+                o.mpos = v.vertex.xyz;
                 v.vertex.xyz = PSXArchFlare(v.vertex.xyz);
                 v.vertex.xyz = PSXCarDamageVert(v.vertex.xyz);
                 v.vertex.xyz = PSXWheelBend(v.vertex.xyz);
@@ -1532,8 +1535,9 @@ Shader "PSX/CarPaint"
 
             fixed4 frag (v2f i) : SV_Target
             {
-                // the pass above's cuts (the player's shell from the cockpit, its dark inside)
+                // the pass above's cuts (the player's shell from the cockpit, its own mirror glass, its dark inside)
                 PSXCabinClip(i.wpos);
+                PSXMirrorGlassClip(i.mpos);
                 if (_PSXInside > 0.5)
                 {
                     float3 cp = mul(_PSXCabinW2L, float4(i.wpos, 1.0)).xyz;

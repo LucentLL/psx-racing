@@ -115,13 +115,18 @@ namespace PSXRacing
         /// <summary>
         /// (owner 12-22: "mirrors keep being placed outside of side mirror recesses") THE PICTURE LIES IN THE RECESS. The table's
         /// triangles stand 5 mm off the shell's own glass; most housings' lips stand only 2 to 4 mm proud of that glass, so on 32
-        /// shells the live glass hung outside its housing. It is drawn this much nearer the shell's glass: 2 mm off it. The shell's
-        /// own vertices round to 0.5 mm at 5 km from the map's middle and 2 mm at 17 km, where that glass would flash through: from
-        /// <see cref="InsetFull"/> to <see cref="InsetNone"/> metres out the picture goes back to the table's 5 mm.
+        /// shells the live glass hung outside its housing. It is drawn this much nearer the shell's glass: 2 mm off it, at every
+        /// place on the map. The shell's own vertices round to 0.5 mm at 5 km from the map's middle and 1 mm at 12 km, where that
+        /// glass flashed through the picture: so the shell's glass is NOT DRAWN under a live picture (<see cref="HideOwnGlass"/>),
+        /// and the picture's edge is turned back to where that glass was (DoorMirrorRig.GlassMesh), so no slit opens beside it.
         /// tools/mirror-fit-check.py measures every shell before a build.
         /// </summary>
         public const float Inset = 0.003f;
-        public const float InsetFull = 9000f, InsetNone = 14000f;
+        /// <summary>The table's triangles stand this far off the shell's own glass.</summary>
+        public const float TableStand = 0.005f;
+        /// <summary>The shell's own glass goes where a live picture lies on it (12-22; Editor/DoorMirrorShots.cs flips it for its
+        /// flicker test 12 km out). Off = both are drawn, as before.</summary>
+        public static bool HideOwnGlass = System.Environment.GetEnvironmentVariable("PSX_MIRROROWNGLASS") != "1";
     }
 
     /// <summary>One car's live door mirrors: the quads on the glass and the
@@ -149,6 +154,9 @@ namespace PSXRacing
         readonly Side[] sides;
         readonly Plane[] planes = new Plane[6];
         bool active = true;
+        // The shell's own glass under the pictures (PSXMirrorGlassClip): the outlines, and each mirror's frame as three rows.
+        Texture2D outlines;
+        readonly Vector4[] rowA = new Vector4[2], rowU = new Vector4[2], rowN = new Vector4[2];
 
         public int Count => sides.Length;
         /// <summary>Mirrors drawn this frame (for the shot tool's log).</summary>
@@ -195,6 +203,7 @@ namespace PSXRacing
                 list.Add(s);
             }
             var rig = new DoorMirrorRig(owner, car, body, list.ToArray(), root, halfWidth);
+            rig.Outlines();
             rig.Pose();
             return rig;
         }
@@ -203,21 +212,37 @@ namespace PSXRacing
         /// winding faces the driver), the picture projected across and up its
         /// frame. U runs from the car's right (0) to its left (1): the camera
         /// looking back has the car's left on ITS right, and a mirror shows
-        /// the scene the other way round.</summary>
+        /// the scene the other way round. Its open edge is turned back to
+        /// where the shell's own glass was (12-22): that glass is not drawn
+        /// under it, and from the seat one would look past the near edge
+        /// into the housing.</summary>
         static Mesh GlassMesh(DoorMirrors.Glass g, float xSign)
         {
             Vector3 a = g.across, u = g.up;
             if (u.y < 0f) u = -u;
             if (a.x * xSign < 0f) a = -a;
             float aa = Mathf.Max(1e-8f, a.sqrMagnitude), uu = Mathf.Max(1e-8f, u.sqrMagnitude);
-            var v = new Vector3[g.tris.Length];
-            Vector3 sink = g.normal.normalized * DoorMirrors.Inset;
-            for (int i = 0; i < v.Length; i++) v[i] = g.tris[i] - sink;
+            var edge = OpenEdges(g.tris);
+            int face = g.tris.Length;
+            var v = new Vector3[face + edge.Count * 3];
+            var on = new Vector3[v.Length];      // the point of the face whose picture it shows
+            Vector3 n = g.normal.normalized, sink = n * DoorMirrors.Inset, back = n * (DoorMirrors.TableStand - DoorMirrors.Inset + 0.0005f);
+            for (int i = 0; i < face; i++) v[i] = on[i] = g.tris[i] - sink;
+            for (int i = 0; i < edge.Count; i += 2)
+            {
+                // the face has the edge as p to q; the strip beside it runs q to p, so it faces outward
+                Vector3 p = edge[i] - sink, q = edge[i + 1] - sink;
+                int k = face + i * 3;
+                on[k] = on[k + 3] = v[k] = v[k + 3] = q;
+                on[k + 1] = v[k + 1] = p;
+                on[k + 2] = on[k + 4] = p; v[k + 2] = v[k + 4] = p - back;
+                on[k + 5] = q; v[k + 5] = q - back;
+            }
             var uv = new Vector2[v.Length];
             var tri = new int[v.Length];
             for (int i = 0; i < v.Length; i++)
             {
-                Vector3 r = v[i] - g.centre;
+                Vector3 r = on[i] - g.centre;
                 uv[i] = new Vector2(Mathf.Clamp01(0.5f - 0.5f * Vector3.Dot(r, a) / aa), Mathf.Clamp01(0.5f + 0.5f * Vector3.Dot(r, u) / uu));
                 tri[i] = i;
             }
@@ -230,6 +255,69 @@ namespace PSXRacing
             return m;
         }
 
+        /// <summary>The edges only one triangle has, as that triangle runs them (two points each).</summary>
+        static System.Collections.Generic.List<Vector3> OpenEdges(Vector3[] tris)
+        {
+            var list = new System.Collections.Generic.List<Vector3>();
+            const float Same = 1e-8f;   // 0.1 mm, the table's own rounding
+            for (int i = 0; i < tris.Length; i++)
+            {
+                Vector3 p = tris[i], q = tris[i % 3 == 2 ? i - 2 : i + 1];
+                if ((p - q).sqrMagnitude < Same) continue;
+                bool shared = false;
+                for (int j = 0; j < tris.Length && !shared; j++)
+                {
+                    if (j / 3 == i / 3) continue;
+                    Vector3 a = tris[j], b = tris[j % 3 == 2 ? j - 2 : j + 1];
+                    shared = (a - q).sqrMagnitude < Same && (b - p).sqrMagnitude < Same;
+                }
+                if (!shared) { list.Add(p); list.Add(q); }
+            }
+            return list;
+        }
+
+        /// <summary>
+        /// THE SHELL'S OWN GLASS, SO THAT IT CAN BE LEFT OUT (12-22). The two sat 2 mm apart, one drawn camera-relative, one
+        /// through world space: at the edge of the map the paint flashed through the picture. No shell here can be read or cut at
+        /// run time, so its glass is known by its place: each mirror's outline and height, painted once into a small picture
+        /// (left half the first mirror, right half the second), asked by every pixel of the player's shell near a mirror.
+        /// </summary>
+        void Outlines()
+        {
+            const int W = 256, H = 128;
+            var h = new ushort[W * 2 * H];
+            ushort none = Mathf.FloatToHalf(-1f);
+            for (int i = 0; i < h.Length; i++) h[i] = none;
+            for (int m = 0; m < 2; m++)
+            {
+                if (m >= sides.Length) { rowA[m] = rowU[m] = new Vector4(0f, 0f, 0f, 9f); rowN[m] = new Vector4(0f, 0f, 0f, 9f); continue; }
+                var g = sides[m].g;
+                Vector3 a = g.across / Mathf.Max(1e-8f, g.across.sqrMagnitude), u = g.up / Mathf.Max(1e-8f, g.up.sqrMagnitude), n = g.normal.normalized;
+                rowA[m] = new Vector4(a.x, a.y, a.z, -Vector3.Dot(a, g.centre));
+                rowU[m] = new Vector4(u.x, u.y, u.z, -Vector3.Dot(u, g.centre));
+                rowN[m] = new Vector4(n.x, n.y, n.z, -Vector3.Dot(n, g.centre));
+                Vector3 At(Vector3 p) { p -= g.centre; return new Vector3((Vector3.Dot(p, a) * 0.5f + 0.5f) * W - 0.5f, (Vector3.Dot(p, u) * 0.5f + 0.5f) * H - 0.5f, Vector3.Dot(p, n)); }
+                for (int t = 0; t + 2 < g.tris.Length; t += 3)
+                {
+                    Vector3 p = At(g.tris[t]), q = At(g.tris[t + 1]), r = At(g.tris[t + 2]);
+                    float det = (q.x - p.x) * (r.y - p.y) - (r.x - p.x) * (q.y - p.y);
+                    if (Mathf.Abs(det) < 1e-6f) continue;
+                    int x0 = Mathf.Max(0, Mathf.CeilToInt(Mathf.Min(p.x, Mathf.Min(q.x, r.x)))), x1 = Mathf.Min(W - 1, Mathf.FloorToInt(Mathf.Max(p.x, Mathf.Max(q.x, r.x))));
+                    int y0 = Mathf.Max(0, Mathf.CeilToInt(Mathf.Min(p.y, Mathf.Min(q.y, r.y)))), y1 = Mathf.Min(H - 1, Mathf.FloorToInt(Mathf.Max(p.y, Mathf.Max(q.y, r.y))));
+                    for (int y = y0; y <= y1; y++)
+                        for (int x = x0; x <= x1; x++)
+                        {
+                            float s = ((x - p.x) * (r.y - p.y) - (r.x - p.x) * (y - p.y)) / det, w = ((q.x - p.x) * (y - p.y) - (x - p.x) * (q.y - p.y)) / det;
+                            if (s < -1e-4f || w < -1e-4f || s + w > 1.0001f) continue;
+                            h[y * W * 2 + m * W + x] = Mathf.FloatToHalf(p.z + s * (q.z - p.z) + w * (r.z - p.z));
+                        }
+                }
+            }
+            outlines = new Texture2D(W * 2, H, TextureFormat.RHalf, false, true) { name = "DoorMirrorOutlines", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+            outlines.SetPixelData(h, 0);
+            outlines.Apply(false, true);
+        }
+
         /// <summary>The quads onto the body as it stands now (its fit and its
         /// lean): the root copies the body's transform.</summary>
         public void Pose()
@@ -238,16 +326,19 @@ namespace PSXRacing
             root.SetPositionAndRotation(body.position, body.rotation);
             Vector3 ps = owner.lossyScale, bs = body.lossyScale;
             root.localScale = new Vector3(bs.x / Mathf.Max(1e-4f, ps.x), bs.y / Mathf.Max(1e-4f, ps.y), bs.z / Mathf.Max(1e-4f, ps.z));
-            Vector3 at = body.position;
-            float back = DoorMirrors.Inset * Mathf.InverseLerp(DoorMirrors.InsetFull, DoorMirrors.InsetNone, Mathf.Max(Mathf.Abs(at.x), Mathf.Abs(at.z)));
-            foreach (var s in sides) if (s.rend != null) s.rend.transform.localPosition = s.g.normal.normalized * back;
         }
 
         /// <summary>Each mirror's box in the CUT's frame as the body stands
         /// now (CabinClip.W2L: the cut rides the body with the cabin),
-        /// padded: the cut keeps it whole.</summary>
+        /// padded: the cut keeps it whole. And the shell's own glass is
+        /// left out where a picture lies on it.</summary>
         public void Keep()
         {
+            bool shown = outlines != null && DoorMirrors.HideOwnGlass;
+            foreach (var s in sides) shown &= s.rend != null && s.rend.enabled;
+            if (shown)
+                CabinClip.OwnGlass(outlines, rowA, rowU, rowN,
+                    new Vector4(1f, -(DoorMirrors.TableStand + 0.0015f), -(DoorMirrors.Inset + 0.0002f), 0f));
             for (int i = 0; i < 2; i++)
             {
                 if (i >= sides.Length || body == null || car == null) { CabinClip.Keep(i, default, false); continue; }
@@ -448,6 +539,7 @@ namespace PSXRacing
                 if (s.mat != null) Object.DestroyImmediate(s.mat);
                 if (s.mesh != null) Object.DestroyImmediate(s.mesh);
             }
+            if (outlines != null) Object.DestroyImmediate(outlines);
             if (root != null) Object.DestroyImmediate(root.gameObject);
             for (int i = 0; i < 2; i++) CabinClip.Keep(i, default, false);
         }
