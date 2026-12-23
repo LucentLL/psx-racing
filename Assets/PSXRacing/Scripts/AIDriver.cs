@@ -1259,9 +1259,9 @@ namespace PSXRacing
         /// 31 s on Blue Ridge, all on straights and open bends). A driver feeds the power in: the drive may take this
         /// share of the axle's grip, the rest keeps the tail behind the car, and in a bend no more than the bend leaves.
         /// Demand is linear in the pedal, so the pedal that gives the share is known from last step's. Off the line and
-        /// at low speed on a dry road nothing changes: the slides out of a hairpin stay. PSX_AI_TRACTION=0: as before.
+        /// at low speed on a dry road nothing changes: the slides out of a hairpin stay. PSX_AI_TRACTION: 1 = this, 0 = as before; not set = AIRoadGrip's default.
         /// </summary>
-        public static bool TractionOn = System.Environment.GetEnvironmentVariable("PSX_AI_TRACTION") != "0";
+        public static bool TractionOn = AIRoadGrip.Switch("PSX_AI_TRACTION", AIRoadGrip.DefaultTraction);
         const float TractionSlickShare = 0.8f, TractionDryShare = 0.94f, TractionMinShare = 0.3f, TractionFromMps = 4f;
         float tractionPedal = 1f;
         /// <summary>Seconds this car's throttle has been held to the road's grip (harness).</summary>
@@ -3096,8 +3096,8 @@ namespace PSXRacing
         // swerve") - so this one does not swerve either: it is a LIMIT on this car's line, not a push. A rival level with
         // it (or about to be) keeps the width of both cars and some air; where the road has no room for the two abreast,
         // the one whose nose is behind lifts and files in. The player's car is a rival here like any other.
-        // PSX_AI_SIDE=0: as before.
-        public static bool SideBySideOn = System.Environment.GetEnvironmentVariable("PSX_AI_SIDE") != "0";
+        // PSX_AI_SIDE: 1 = this, 0 = as before; not set = AIRoadGrip's default.
+        public static bool SideBySideOn = AIRoadGrip.Switch("PSX_AI_SIDE", AIRoadGrip.DefaultSideBySide);
         /// <summary>Air between two cars level with each other: at a crawl, per m/s, the most; and the seconds ahead a
         /// rival's drift toward this car is read.</summary>
         const float SideAirMinM = 0.35f, SideAirPerMps = 0.01f, SideAirMaxM = 0.8f, SideDriftS = 0.4f;
