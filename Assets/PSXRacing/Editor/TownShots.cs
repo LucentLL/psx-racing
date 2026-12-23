@@ -19,7 +19,7 @@ namespace PSXRacing.EditorTools
     ///   Env: T2_OUT, T2_PASSES "old|A=0;new|A=1" (comma between switches), TS_STAGES (LakeLure), T2_HOURS "name:hour:dress,.."
     ///   (TimeOfDay's numbers; dress 0 winter .. 3 fall), T2_ST_(name) / T2_SD_(name) a set's own spots ("-" none), T2_W, T2_H,
     ///   T2_HDIMPORT=1 (TextureHDTool.Import first), T2_NOBUILD=1, TS_CARS=1 (leave the cars in), TS_LIGHTS=0 (without the player's own
-    ///   headlights at dusk and night, as before 12-22). T2_HOURS may be a pass's own too (between + in T2_PASSES).
+    ///   headlights at dusk and night, as before 12-22). A pass may have its own T2_HOURS, T2_ST_.. in T2_PASSES (+ between the parts of a list).
     ///   Unity -batchmode -quit -buildTarget StandaloneWindows64 -executeMethod PSXRacing.EditorTools.TownShots.Run
     ///   RunAndPlay: the same, then both towns in one scene (PSX_STAGETOWN3=both) in play mode for the frame cost (Town3Play; without -quit).
     /// Report: T2_OUT/townshots.txt (its TIER line proves the tier).
@@ -60,7 +60,7 @@ namespace PSXRacing.EditorTools
                         foreach (var kv in parts[1].Split(','))
                         {
                             int eq = kv.IndexOf('='); if (eq <= 0) continue;
-                            string v = kv.Substring(eq + 1).Trim();
+                            string v = kv.Substring(eq + 1).Trim().Replace('+', ',');   // (a list of a pass's own: + between its parts)
                             Environment.SetEnvironmentVariable(kv.Substring(0, eq).Trim(), v.Length == 0 ? null : v);
                         }
                     string dir = Path.Combine(outDir, name); Directory.CreateDirectory(dir);
@@ -193,7 +193,7 @@ namespace PSXRacing.EditorTools
             Say($"TIER ({pass}, {def.id}): PC profile {PlatformProfile.PC}, HD {TextureHD.Want} with {TextureHD.SetCount} sets + {TextureHD.RoadCount} road textures, on {TextureHD.Applied} materials now; " +
                 $"ENHANCED {TextureTier.WantEnhanced}; mesh forests {forests.Length}; display pass {(output != null && output.display != null)}; occlusion {ao}; {W}x{H}");
             int n = 0; var t0 = DateTime.Now;
-            foreach (var hs in Env("T2_HOURS", "day:3:3").Split(',', '+'))
+            foreach (var hs in Env("T2_HOURS", "day:3:3").Split(','))
             {
                 var q = hs.Split(':'); if (q.Length != 3) continue;
                 string hname = q[0].Trim(); int hour = int.Parse(q[1]), dress = int.Parse(q[2]);

@@ -2499,7 +2499,7 @@ Shader "PSX/Lit"
                 // in bands at a distance (I-85 exit 36's "6"). At most
                 // GUIDE_LEAD_MAX: the catwalk and the luminaires below a panel
                 // (0.85-0.95 m in front) cover its foot on screen only within ~12 m.
-                if (_NightVtx > 0.5 && v.uv2.y > 0.5)
+                if (_NightVtx > 0.5 && _NightVtx < 1.5 && v.uv2.y > 0.5)
                 {
                     float3 relL = wpos - _WorldSpaceCameraPos;
                     float dL = length(relL);
@@ -4048,7 +4048,7 @@ Shader "PSX/Lit"
                         float yellowP = smoothstep(0.28, 0.38, tp.r) * step(0.5, grP) * step(grP, 0.8) * smoothstep(0.6, 0.8, chP);
                         retroM = max(whiteP, yellowP);
                     }
-                    if (_NightVtx > 0.5) { retroM = step(RETRO_GUIDE_V, frac(uv.y)); retroK = 1.0; }
+                    if (_NightVtx > 0.5 && _NightVtx < 1.5) { retroM = step(RETRO_GUIDE_V, frac(uv.y)); retroK = 1.0; }
                     // (snow or slush over a line hides its beads: PSXWet.cginc's cover, 0 on a sign)
                     [branch] if (PSX_R1_RETRO && _PSXRetroOwn.z > 0.5 && retroM > 0.001)
                         retroC = tex.rgb * (retroM * retroK * expo * (1.0 - PSXRoadCoverAt(N, i.wpos))) * PSXHeadRetro(i.wpos, N, V);
@@ -4342,6 +4342,8 @@ Shader "PSX/Lit"
                 }
                 // LIT GUIDE SIGNS (signs round 2): the face in its own colours
                 // under its mercury lamps, as bright as its vertices say
+                // (bldgmtn 12-22: 2 = a mountain town's walls, porches and walks in the light of its shop windows and lamps, baked: the
+                // glow alone, none of the guide signs' other rules, and a window of the same material still lights below)
                 if (_NightVtx > 0.5 && _PSXNight > 0.01)
                 {
                     float3 glowG = tex.rgb * _NightTint.rgb * (i.tileUV.z * GUIDE_LIT_GAIN * _PSXNight);
@@ -4349,7 +4351,7 @@ Shader "PSX/Lit"
                 }
                 // (bldgmtn 12-21) _NightFace 2 = ONLY its own colours: at 1 a lit face falls through to here too (the signs round put its
                 // own test between the two) and takes a window's flat warm light over them - a shop's display washed out to cream
-                else if (_NightWin > 0.5 && _NightFace < 1.5 && _PSXNight > 0.01)
+                if ((_NightVtx < 0.5 || _NightVtx > 1.5) && _NightWin > 0.5 && _NightFace < 1.5 && _PSXNight > 0.01)
                 {
                     float4 m = PSX_NIGHT_MASK(uv);
                     // R = A = the window. Both, multiplied: right whether or
