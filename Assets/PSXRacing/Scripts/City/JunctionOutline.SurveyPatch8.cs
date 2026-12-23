@@ -189,15 +189,17 @@ namespace PSXRacing.City
         /// as far as they stay apart: that strip is no part of the patch, and the median's own builder lays its one solid in it from beyond
         /// the rows to the nose. False: the halves run together at once (nothing added; the rows' chord is open pavement).
         /// </summary>
-        public static int SpSlots;
+        public static int SpSlots, SpSlotsOn;
         static bool SpMedianSlot(CityMap map, Trims t, SpExt ext, HashSet<int> cset, JunctionOutline.Arm a, int kA, JunctionOutline.Arm b, int kB, Vector2 origin, List<Vector2> ring)
         {
             var ctl = t.control ?? t; HashSet<int> main = cset;
             if (ext != null) main = ext.core;
-            List<Vector2> Side(JunctionOutline.Arm z, int k0, bool left)
+            // each half's inner edge from its row in, and beside it the lane's own edge line there
+            List<Vector2> Side(JunctionOutline.Arm z, int k0, bool left, List<Vector2> L, out int at)
             {
+                Vector2 Line(CityMap.Edge q, float s, bool plus) { float lat = plus ? -99f : 99f; LineModel.LinesAt(q, s, spOwn); foreach (var l in spOwn) lat = plus ? Mathf.Max(lat, l.lat) : Mathf.Min(lat, l.lat); if (Mathf.Abs(lat) > 90f) { LineModel.Extents(q, s, out float m0, out float p0); lat = plus ? p0 : -m0; } var tq = q.TangentAt(s); return q.PointAt(s) - origin + new Vector2(-tq.y, tq.x) * lat; }
                 var P = new List<Vector2>(); var e = map.edges[z.id]; int n = z.fromA ? e.a : e.b; float St = JunctionOutline.Step, stop = main.Contains(n) ? ctl.TrimAt(e, n) : 0f;
-                for (int k = k0 - 1; k >= 0 && k * St >= stop; k--) P.Add(left ? z.L[k] : z.R[k]);
+                for (int k = k0 - 1; k >= 0 && k * St >= stop; k--) { P.Add(left ? z.L[k] : z.R[k]); L.Add(Line(e, z.fromA ? k * St : e.length - k * St, left == z.fromA)); }
                 for (int guard = 0; guard < 12 && !main.Contains(n); guard++)
                 {
                     int f = -1; float bd = 0.7f; var back = -OutDir(e, n);
@@ -207,12 +209,12 @@ namespace PSXRacing.City
                     for (float q = e.length; q >= end; q -= St)
                     {
                         float s = toA ? q : e.length - q; var tg = e.TangentAt(s); if (!toA) tg = -tg; var lf = new Vector2(-tg.y, tg.x); LineModel.Extents(e, s, out float eM, out float eP);
-                        var c = e.PointAt(s) - origin; P.Add(left ? c + lf * (toA ? eP : eM) : c - lf * (toA ? eM : eP));
+                        var c = e.PointAt(s) - origin; P.Add(left ? c + lf * (toA ? eP : eM) : c - lf * (toA ? eM : eP)); L.Add(Line(e, s, left == toA));
                     }
                 }
-                return P;
+                at = main.Contains(n) ? n : -1; return P;
             }
-            var A = Side(a, kA, true); var B = Side(b, kB, false); if (A.Count < 4 || B.Count < 4) return false;
+            var LA = new List<Vector2>(); var LB = new List<Vector2>(); var A = Side(a, kA, true, LA, out int na); var B = Side(b, kB, false, LB, out int nb); if (A.Count < 4 || B.Count < 4) return false;
             int uE = 0, vE = 0, v0 = 0;
             for (int u = 0; u < A.Count; u++)
             {
@@ -221,9 +223,29 @@ namespace PSXRacing.City
                 if (Vector2.Dot(w, new Vector2(-o.y, o.x)) < 0.4f || Mathf.Abs(Vector2.Dot(w, o)) > 1.5f) { if (uE > 0) break; continue; }   // (one row may stand farther out than the other)
                 uE = u; vE = bv; v0 = bv;
             }
-            if (uE < 4 || vE < 2) return false;
+            // THE ROAD DIVIDES AT THE JUNCTION ITSELF (both halves end on one node, n2717): their ribbons run together over the last 10 to 40 m, the
+            // median does not end there. It goes on between the two inner lines, no wider than it was, to where the lanes leave it no room.
+            var XA = new List<Vector2>(); var XB = new List<Vector2>();
+            if (na >= 0 && na == nb && uE > 0)
+            {
+                Vector2 Out(int u) { int u0 = Mathf.Max(0, u - 3), u1 = Mathf.Min(A.Count - 1, u + 3); return (A[u0] - A[u1]).normalized; }
+                int Near(int u, int from) { int r = from; float bd = float.MaxValue; for (int v = from; v < Mathf.Min(B.Count, from + 24); v++) { float d = (B[v] - A[u]).sqrMagnitude; if (d < bd) { bd = d; r = v; } } return r; }
+                int uS = -1, vS = -1, vv = 0; float W = 0f;
+                for (int u = 0; u <= uE; u++) { vv = Near(u, vv); var o = Out(u); float w = Vector2.Dot(B[vv] - A[u], new Vector2(-o.y, o.x)); if (w >= 1.3f) { uS = u; vS = vv; W = Mathf.Min(w, 2.2f); } }
+                if (uS >= 0)
+                {
+                    vv = vS; var o0 = Out(uS); var m0 = 0.5f * (A[uS] + B[vS]) - 0.5f * (LA[uS] + LB[vS]); float off0 = Vector2.Dot(m0, new Vector2(-o0.y, o0.x));
+                    for (int u = uS + 1; u < A.Count; u++)
+                    {
+                        vv = Near(u, vv); if (vv >= B.Count - 1) break; var o = Out(u); var nr = new Vector2(-o.y, o.x); float gap = Vector2.Dot(LB[vv] - LA[u], nr); if (gap < 1.3f + 0.5f) break;
+                        float w = Mathf.Min(W, gap - 0.5f); float ease = Mathf.Clamp01(1f - (u - uS) / 12f), off = Mathf.Clamp(off0 * ease, -0.5f * (gap - w) + 0.2f, 0.5f * (gap - w) - 0.2f); var m = 0.5f * (LA[u] + LB[vv]) + nr * off; XA.Add(m - nr * (0.5f * w)); XB.Add(m + nr * (0.5f * w)); W = w;
+                    }
+                    if (XA.Count >= 4) { uE = uS; vE = vS; SpSlotsOn++; } else { XA.Clear(); XB.Clear(); }
+                }
+            }
+            if ((uE < 4 || vE < 2) && XA.Count < 4) return false;
             var last = ring[ring.Count - 1]; void Put(Vector2 p) { if ((p - last).sqrMagnitude < 0.0004f) return; ring.Add(p); last = p; }
-            for (int u = 0; u <= uE; u++) Put(A[u]); for (int v = vE; v >= 0; v--) Put(B[v]);
+            for (int u = 0; u <= uE; u++) Put(A[u]); foreach (var p in XA) Put(p); for (int k = XB.Count - 1; k >= 0; k--) Put(XB[k]); for (int v = vE; v >= 0; v--) Put(B[v]);
             return true;
         }
         /// <summary>The halves of divided roads whose median runs into a patch: for the median's builder the junction begins at the old mouth there, not at the row.</summary>
@@ -552,7 +574,10 @@ namespace PSXRacing.City
                 foreach (var la in ks)
                 {
                     var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip(); st.armA = e.index; st.armB = -1;
-                    float PH = lay.half, srcM = lay.srcM[la.k]; st.half = PH; st.slot = slot; st.uR = (srcM + PH) / lay.W; st.uL = (srcM - PH) / lay.W;
+                    float PH = lay.half, srcM = lay.srcM[la.k];
+                    // (a turning lane round an island has white lines on both sides, not a ramp's yellow on its left)
+                    if (e.link && lay.kind[la.k] == LineModel.KYellow) for (int k2 = 0; k2 < lay.kind.Length; k2++) if ((lay.kind[k2] == LineModel.KEdgeP || lay.kind[k2] == LineModel.KEdgeM) && !lay.synth[k2]) { srcM = lay.srcM[k2]; break; }
+                    st.half = PH; st.slot = slot; st.uR = (srcM + PH) / lay.W; st.uL = (srcM - PH) / lay.W;
                     st.x0 = st.z0 = float.MaxValue; st.x1 = st.z1 = float.MinValue; bool synth = lay.synth[la.k];
                     int steps = Mathf.Max(1, Mathf.CeilToInt((hi - lo) / 0.5f)); float prev = lo;
                     for (int q = 0; q <= steps; q++)
