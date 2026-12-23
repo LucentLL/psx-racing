@@ -2043,7 +2043,18 @@ namespace PSXRacing.City
         static bool SurveyLaneSide(CityMap.Edge W, CityMap.Edge N, bool wForward, bool nForward, out int heldT)
         {
             heldT = 0;
-            if (W.plan == null && N.plan == null || !W.oneway || !N.oneway || wForward != nForward || !W.hasLset || !N.hasLset || (W.lsFlags & 1) == 0 || (N.lsFlags & 1) == 0) return false;
+            if (W.plan == null && N.plan == null || W.oneway != N.oneway || !W.hasLset || !N.hasLset || (W.lsFlags & 1) == 0 || (N.lsFlags & 1) == 0) return false;
+            if (!W.oneway)
+            {
+                // a two-way road where ONE direction gains or loses a lane: the other direction's lanes and the yellow line stand (South Tryon
+                // Street e2203: the double yellow swung a whole lane over 25 m where the photograph has it straight)
+                if (W.lsCentre != N.lsCentre) return false;
+                int f = W.lsNF - (wForward == nForward ? N.lsNF : N.lsNB), g = W.lsNB - (wForward == nForward ? N.lsNB : N.lsNF);
+                if (f > 0 == g > 0 || f < 0 || g < 0) return false;
+                heldT = (f > 0 ? 1 : -1) * (wForward ? 1 : -1);
+                return true;
+            }
+            if (wForward != nForward) return false;
             CityMeshes.TurnOnly(W, out int wb, out _, out int nW, out _, out _); CityMeshes.TurnOnly(N, out int nb, out _, out int nN, out _, out _);
             if (nW <= nN || nN < 1 || (wb == 0 && nb == 0)) return false;
             // 0 through, 1 left-turn only, 2 right-turn only (lane 0 is the left-hand one, seen in the direction of travel)

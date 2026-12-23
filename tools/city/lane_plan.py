@@ -72,6 +72,7 @@ GAIN_RUN_M = 150.0
 FOUR_M = float(os.environ.get('LP_FOUR', '13.6'))
 MIXED_TO_ONE = True
 # (12-22, the coordinator's condition) WHERE A NEW LANE COUNT COMES FROM. A road's count changes only on a source named here:
+#   halves  both carriageways of a short divided piece carry the whole road's lanes in the map and lie on top of each other (halves_of)
 #   photo   somebody read the lanes off a photograph from above (tools/city/lane_photos.tsv; lane_photos.py)
 #   between no photograph of the piece itself, but one of its neighbour and the same lanes on its other side, on the same pavement
 #   nofit   the pavement is too narrow for the map's lanes at 2.6 m each (four real lanes stand on 10.9 m of N Graham Street)
@@ -79,7 +80,7 @@ MIXED_TO_ONE = True
 #           painted medians, bays, shoulders, parking lanes and bus stops are paved as wide as lanes
 # (the map's own tags are no change: the count stays). A road with a change on any other source stays as it is today, whole.
 LOCAL_EDGE = int(os.environ.get('LP_LOCAL_EDGE', '0'))     # 1: an edge line on a local street as well, where its pavement is a metre wider than the lanes
-SOURCES_OK = set(os.environ.get('LP_SOURCES', 'photo,between').split(','))
+SOURCES_OK = set(os.environ.get('LP_SOURCES', 'photo,between,halves').split(','))
 SOURCE_LIST = os.environ.get('LP_SOURCELIST', '')       # write every changed piece with its source to this file
 FIT_MIN_M = 2.6
 GAIN_ALL = os.environ.get('LP_GAINALL', '1') == '1'; GAIN_LOG = os.environ.get('LP_GAINLOG', '')
@@ -694,6 +695,27 @@ def main(today=frozenset(), sourced=None):
             p_ = dict(q_); p_["nF"], p_["nB"] = (q_["nF"], q_["nB"]) if f_ == fwd else (q_["nB"], q_["nF"])
             newProf[ei] = p_["prof"]; split[ei] = p_; ext_m += edges[ei]["length"]
             src[ei] = ("between", lanes_of(edges[ei]["prof"]), lanes_of(p_["prof"]), w)
+    # (LANES-9) a short divided piece whose two halves each carry the lanes of the WHOLE road (the map's tag counted both ways): the two
+    # carriageways lie on top of each other and their paint crosses (South Boulevard e16714 / e18510: four lanes each, 7 m apart, the
+    # photograph has two each side of a narrow island). Each half takes its share of the road that goes on past the piece
+    if os.environ.get('LP_HALVES', '1') != '0':
+        where = {ei: (ci, fwd) for ci, ch in enumerate(chains) for ei, fwd in ch}; ends = defaultdict(list); at_n = defaultdict(list)
+        for ei, e_ in enumerate(edges):
+            at_n[e_["a"]].append(ei); at_n[e_["b"]].append(ei)
+            if e_["oneway"] and e_["pname"][:2] == "ow": ends[e_["a"], e_["b"]].append(ei)
+        for (a_, b_), es_ in sorted(ends.items()):
+            if a_ >= b_ or len(es_) != 1 or len(ends.get((b_, a_), ())) != 1: continue
+            i, j = es_[0], ends[b_, a_][0]; P_, Q_ = edges[i]["pts"], edges[j]["pts"]; m_ = P_[len(P_) // 2] if len(P_) > 2 else ((P_[0][0] + P_[-1][0]) / 2, (P_[0][1] + P_[-1][1]) / 2)
+            apart = min(math.hypot(m_[0] - (u[0] + (v[0] - u[0]) * t), m_[1] - (u[1] + (v[1] - u[1]) * t)) for u, v in zip(Q_, Q_[1:]) for t in
+                        [max(0.0, min(1.0, ((m_[0] - u[0]) * (v[0] - u[0]) + (m_[1] - u[1]) * (v[1] - u[1])) / max(1e-9, (v[0] - u[0]) ** 2 + (v[1] - u[1]) ** 2)))])
+            on_ = [lanes_of(newProf[o]) for n_ in (a_, b_) for o in at_n[n_] if not edges[o]["oneway"] and edges[o]["name"] == edges[i]["name"]]
+            if not on_ or max(edges[i]["length"], edges[j]["length"]) > 200.0: continue
+            both = lanes_of(newProf[i]) + lanes_of(newProf[j])
+            for ei in (i, j):
+                have = lanes_of(newProf[ei]); share = max(1, (max(on_) + 1) // 2)
+                if ei in photo or have <= share or apart > both * 1.83 + 0.5: continue
+                newProf[ei] = lane_photos.OW[share]; split[ei] = dict(prof=lane_photos.OW[share], nF=share, nB=0, centre=0, tF=0, tB=0)
+                src[ei] = ("halves", have, share, width_at(*(where[ei][0], ei)) if ei in where else 0.0); stats["halves that carried the whole road's lanes"] += 1
     stats["photographed lanes: pieces"] = len(split); stats["photographed lanes: km"] = sum(edges[ei]["length"] for ei in split) / 1000.0
     stats["photographed lanes: of it the rest of the same block km"] = ext_m / 1000.0
     # ---- the source of every other changed count; a road that changes on its width alone stays as it is today
@@ -705,7 +727,7 @@ def main(today=frozenset(), sourced=None):
                 if d["L"] is not None and d["R"] is not None: w_[edges[d["ei"]]["prof"]].append(d["L"] + d["R"])
             for ei in eis_:
                 a_, b_ = lanes_of(edges[ei]["prof"]), lanes_of(newProf[ei])
-                if a_ == b_: continue
+                if a_ == b_ or ei in split: continue
                 wm_ = med(w_[edges[ei]["prof"]]) or 0.0
                 src[ei] = ("nofit" if b_ < a_ and 0.0 < wm_ < FIT_MIN_M * a_ else "width", a_, b_, wm_)
         cis = [ci for ci in cis if not any(ei in photo for ei, _ in chains[ci])]
