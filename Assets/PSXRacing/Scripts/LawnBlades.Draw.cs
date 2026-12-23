@@ -24,9 +24,7 @@ namespace PSXRacing
         public static float Wind = 0.07f;
         /// <summary>The field is made again when the eye has gone this far (m).</summary>
         const float Step = 4f;
-        const int Lists = 9;   // each 0.71 of the blades of the one before
-        /// <summary>From this list on (2: 5 m, 4: 8 m) a blade is one triangle: there it is a pixel wide.</summary>
-        public static int PlainFrom = 4;
+        const int Chunk = 128, MaxChunks = 16384;   // blades an instance; instances a frame (some 6,000 on an open lawn, looking down)
         const int CellsAcross = (int)(Window / Cell), TexelsACell = Texels / CellsAcross;
 
         static readonly int IdCells = Shader.PropertyToID("_LawnCells"), IdTex = Shader.PropertyToID("_LawnTex"), IdField = Shader.PropertyToID("_LawnField"),
@@ -38,10 +36,9 @@ namespace PSXRacing
         RenderTexture any;               // one texel a cell: is there lawn in it?
         byte[] lawnCells; bool lawnKnown; Vector2Int lawnFrom; int asked;
         CommandBuffer cb;
-        GraphicsBuffer index, indexPlain, cells;
+        GraphicsBuffer index, cells;
         NativeArray<Vector2Int> cellData;
-        readonly MaterialPropertyBlock[] props = new MaterialPropertyBlock[Lists];
-        readonly List<Vector2Int>[] lists = new List<Vector2Int>[Lists];
+        readonly MaterialPropertyBlock props = new MaterialPropertyBlock();
         int perCell;
         Vector4 fieldAt, fieldBase;
         Vector2 centre = new Vector2(1e9f, 1e9f);
@@ -57,7 +54,6 @@ namespace PSXRacing
         {
             fieldMat = new Material(fieldShader) { hideFlags = HideFlags.HideAndDontSave };
             bladeMat = new Material(bladeShader) { hideFlags = HideFlags.HideAndDontSave };
-            for (int i = 0; i < Lists; i++) { props[i] = new MaterialPropertyBlock(); lists[i] = new List<Vector2Int>(256); }
         }
 
         public void Dispose()
@@ -65,7 +61,7 @@ namespace PSXRacing
             if (field != null) { field.Release(); Object.DestroyImmediate(field); field = null; }
             asked++;   // (an answer still on its way is for nobody)
             if (any != null) { any.Release(); Object.DestroyImmediate(any); any = null; }
-            index?.Release(); indexPlain?.Release(); cells?.Release(); index = indexPlain = cells = null;
+            index?.Release(); cells?.Release(); index = cells = null;
             if (cellData.IsCreated) cellData.Dispose();
             cb?.Release(); cb = null;
             Object.DestroyImmediate(fieldMat); Object.DestroyImmediate(bladeMat);
@@ -106,7 +102,7 @@ namespace PSXRacing
             if (any == null) any = new RenderTexture(CellsAcross, CellsAcross, 0, RenderTextureFormat.R8, RenderTextureReadWrite.Linear) { name = "LawnCells", filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave };
             if (!any.IsCreated()) any.Create();
             fieldMat.SetTexture(IdTex, field);
-            var p2 = props[0]; p2.Clear(); p2.SetVector(IdBase, new Vector4(0f, 0f, 0f, TexelsACell));
+            var p2 = props; p2.Clear(); p2.SetVector(IdBase, new Vector4(0f, 0f, 0f, TexelsACell));
             cb.SetRenderTarget(any);
             cb.DrawProcedural(Matrix4x4.identity, fieldMat, 2, MeshTopology.Triangles, 3, 1, p2);
             Graphics.ExecuteCommandBuffer(cb);
@@ -133,12 +129,10 @@ namespace PSXRacing
 
         void Buffers()
         {
-            int want = Mathf.Min(13000, Mathf.RoundToInt(Density * Cell * Cell));   // (five vertices a blade under 65,536)
-            if (index != null && perCell == want) return;
-            index?.Release(); indexPlain?.Release(); cells?.Release(); if (cellData.IsCreated) cellData.Dispose();
-            perCell = want;
-            var ix = new ushort[perCell * 9];
-            for (int b = 0; b < perCell; b++)
+            perCell = Mathf.Clamp(Mathf.RoundToInt(Density * Cell * Cell / Chunk), 1, 2047) * Chunk;
+            if (index != null) return;
+            var ix = new ushort[Chunk * 9];
+            for (int b = 0; b < Chunk; b++)
             {
                 int v = b * 5, i = b * 9;
                 ix[i] = (ushort)v; ix[i + 1] = (ushort)(v + 2); ix[i + 2] = (ushort)(v + 1);
@@ -146,12 +140,8 @@ namespace PSXRacing
                 ix[i + 6] = (ushort)(v + 2); ix[i + 7] = (ushort)(v + 4); ix[i + 8] = (ushort)(v + 3);
             }
             index = new GraphicsBuffer(GraphicsBuffer.Target.Index, ix.Length, 2); index.SetData(ix);
-            ix = new ushort[perCell * 3];
-            for (int i = 0; i < ix.Length; i += 3) { ix[i] = (ushort)i; ix[i + 1] = (ushort)(i + 2); ix[i + 2] = (ushort)(i + 1); }
-            indexPlain = new GraphicsBuffer(GraphicsBuffer.Target.Index, ix.Length, 2); indexPlain.SetData(ix);
-            int side = Mathf.CeilToInt(40f * 2f / Cell) + 2;
-            cells = new GraphicsBuffer(GraphicsBuffer.Target.Structured, side * side, 8);
-            cellData = new NativeArray<Vector2Int>(side * side, Allocator.Persistent);
+            cells = new GraphicsBuffer(GraphicsBuffer.Target.Structured, MaxChunks, 8);
+            cellData = new NativeArray<Vector2Int>(MaxChunks, Allocator.Persistent);
         }
 
         /// <summary>This frame's blades, queued for one camera. False: nothing to draw.</summary>
@@ -160,7 +150,7 @@ namespace PSXRacing
             CellsDrawn = BladesDrawn = 0;
             if (field == null || LawnParts == 0) return false;
             Buffers();
-            for (int i = 0; i < Lists; i++) lists[i].Clear();
+            int at = 0;
             var t = cam.transform; Vector3 eye = t.position, fwd = t.forward;
             // the view's cone on the ground; looking down steeply it is the whole round
             float hor = Mathf.Sqrt(fwd.x * fwd.x + fwd.z * fwd.z);
@@ -184,34 +174,25 @@ namespace PSXRacing
                     }
                     if (lawnKnown && NoLawn(x, z)) continue;
                     float near = Mathf.Max(d - rad, 0f), u = near <= Full ? 1f : Full * Full / (near * near);
-                    int l = 0; while (l < Lists - 1 && u <= 0.70710678f) { u *= 1.41421356f; l++; }
-                    lists[l].Add(new Vector2Int(x, z));
+                    // (ONE draw for all: nine of them, one a density, cost more on the main thread than all the blades on the card.
+                    // An instance is 128 blades of a cell: which cell, and in the high bits of x which 128)
+                    int n128 = Mathf.CeilToInt(u * (perCell / Chunk));
+                    for (int c = 0; c < n128 && at < MaxChunks; c++) cellData[at++] = new Vector2Int((x + 65536) | (c << 20), z);
+                    CellsDrawn++;
                 }
-            int at = 0;
-            for (int l = 0; l < Lists; l++) foreach (var c in lists[l]) if (at < cellData.Length) cellData[at++] = c;
             if (at == 0) return false;
             cells.SetData(cellData, 0, 0, at);
-            CellsDrawn = at;
-            var b = new Bounds(eye, new Vector3(Range * 2f + 4f, 120f, Range * 2f + 4f));
-            int first = 0;
-            for (int l = 0; l < Lists; l++)
+            BladesDrawn = at * Chunk;
+            var p = props; p.Clear();
+            p.SetBuffer(IdCells, cells); p.SetTexture(IdTex, field); p.SetVector(IdField, fieldAt);
+            p.SetVector(IdBase, new Vector4(0f, fieldBase.y, 0f, 0f)); p.SetVector(IdGrid, new Vector4(Cell, perCell, Full, Range));
+            p.SetVector(IdSize, Size); p.SetVector(IdTone, Tone); p.SetVector(IdWind, new Vector4(0.8f, 0.6f, Wind, Time.time));
+            var rp = new RenderParams(bladeMat)
             {
-                int cnt = lists[l].Count;
-                if (cnt > 0)
-                {
-                    int blades = Mathf.Clamp(Mathf.CeilToInt(perCell * Mathf.Pow(2f, -0.5f * l)), 1, perCell);
-                    var p = props[l];
-                    p.SetBuffer(IdCells, cells); p.SetTexture(IdTex, field); p.SetVector(IdField, fieldAt);
-                    bool plain = l >= PlainFrom;
-                    p.SetVector(IdBase, new Vector4(plain ? 3f : 5f, fieldBase.y, 0f, first));
-                    p.SetVector(IdGrid, new Vector4(Cell, perCell, Full, Range));
-                    p.SetVector(IdSize, Size); p.SetVector(IdTone, Tone); p.SetVector(IdWind, new Vector4(0.8f, 0.6f, Wind, Time.time));
-                    var rp = new RenderParams(bladeMat) { camera = cam, layer = layer, worldBounds = b, matProps = p, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, lightProbeUsage = LightProbeUsage.Off, reflectionProbeUsage = ReflectionProbeUsage.Off };
-                    Graphics.RenderPrimitivesIndexed(rp, MeshTopology.Triangles, plain ? indexPlain : index, blades * (plain ? 3 : 9), 0, cnt);
-                    BladesDrawn += blades * cnt;
-                }
-                first += cnt;
-            }
+                camera = cam, layer = layer, matProps = p, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, lightProbeUsage = LightProbeUsage.Off, reflectionProbeUsage = ReflectionProbeUsage.Off,
+                worldBounds = new Bounds(eye, new Vector3(Range * 2f + 4f, 120f, Range * 2f + 4f)),
+            };
+            Graphics.RenderPrimitivesIndexed(rp, MeshTopology.Triangles, index, Chunk * 9, 0, at);
             return true;
         }
     }
