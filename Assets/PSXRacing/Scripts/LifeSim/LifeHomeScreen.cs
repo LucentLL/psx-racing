@@ -1095,7 +1095,7 @@ namespace PSXRacing.LifeSim
             var view = MenuKit.Rect(root, "View", new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(30f, -86f), new Vector2(ViewW, ViewH), new Color(0f, 0f, 0f, 0.55f));
             Viewer.Show(spec);
-            Viewer.AttachTo(view);
+            if (Showroom.On) Viewer.AttachStudio(view); else Viewer.AttachTo(view);
             MenuKit.Label(root, "drag to turn it", 13, new Vector2(0f, 1f),
                 new Vector2(30f, -86f - ViewH - 4f), TextAnchor.MiddleLeft, MenuKit.Dim, ViewW, height: 20f)
                 .raycastTarget = false;
@@ -3330,13 +3330,13 @@ namespace PSXRacing.LifeSim
             if (owned != null && spec != null)
             {
                 var worn = Paint.DefFor(spec);
-                if (worn != null && worn.SkinCount > 0) return Paint.ColorOf(worn, Paint.SkinFor(owned, spec, worn));
+                if (worn != null && worn.SkinCount > 0) return Paint.SwatchOf(worn, Paint.SkinFor(owned, spec, worn));
             }
             if (owned != null && !string.IsNullOrEmpty(owned.paintSkin))
             {
                 var def = Paint.DefFor(spec);
                 int skin = Paint.IndexOf(def, owned.paintSkin);
-                if (skin >= 0) return Paint.ColorOf(def, skin);
+                if (skin >= 0) return Paint.SwatchOf(def, skin);
             }
             if (spec != null && !string.IsNullOrEmpty(spec.color) &&
                 ColorUtility.TryParseHtmlString(spec.color, out var c))
@@ -3350,7 +3350,7 @@ namespace PSXRacing.LifeSim
             {
                 var def = Paint.DefFor(null);
                 if (def != null && def.SkinCount > 0)
-                    return Paint.ColorOf(def, Paint.SkinFor(owned, null, def));
+                    return Paint.SwatchOf(def, Paint.SkinFor(owned, null, def));
             }
             return new Color(0.45f, 0.45f, 0.5f, 1f);
         }
@@ -3496,7 +3496,8 @@ namespace PSXRacing.LifeSim
             var panel = MenuKit.Rect(viewParent != null ? viewParent : body, "CarViewPanel",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(centreX, y), new Vector2(w, height), new Color(0f, 0f, 0f, 0.6f));
-            Viewer.AttachTo(panel);
+            // (MENUS-1222: the studio's sharp picture; the 320 x 200 one showed its pixels beside sharp letters)
+            if (Showroom.On) Viewer.AttachStudio(panel); else Viewer.AttachTo(panel);
             // A gold hairline round the viewport. Without it a dark panel on a
             // dark page reads as blank space, which is how a player scrolls
             // straight past their own car and reports that the garage does not
@@ -6914,7 +6915,7 @@ namespace PSXRacing.LifeSim
                     picked ? new Color(0.42f, 0.34f, 0.10f, 1f) : (Color?)null);
                 var rt = (RectTransform)chip.transform;
                 var sw = MenuKit.Rect(rt, "Chip", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                    new Vector2(26f, 0f), new Vector2(40f, 24f), Paint.ColorOf(def, idx));
+                    new Vector2(26f, 0f), new Vector2(40f, 24f), Paint.SwatchOf(def, idx));
                 sw.GetComponent<Image>().raycastTarget = false;
                 // Clear of the swatch, which runs 26..66. The first cut put the
                 // caption at 56 and the chip sat on top of its first letter.

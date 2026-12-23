@@ -277,7 +277,8 @@ namespace PSXRacing
             MenuKit.Label(ground, "N", MenuKit.MinLabelSize, new Vector2(1f, 1f), new Vector2(-10f, -6f),
                 TextAnchor.MiddleRight, new Color(1f, 1f, 1f, 0.9f), 30f, height: 26f, bold: true)
                 .rectTransform.pivot = new Vector2(1f, 1f);
-            var scale = MenuKit.Label(ground, "GRID " + (step >= 1000f ? (step / 1000f).ToString("0.#") + " KM"
+            var scale = MenuKit.Label(ground, "GRID " + (SpeedUnits.Mph ? (step / 1609.344f).ToString("0.##") + " MI"
+                                                         : step >= 1000f ? (step / 1000f).ToString("0.#") + " KM"
                                                                           : step.ToString("0") + " M"),
                 MenuKit.MinLabelSize, new Vector2(0f, 0f), new Vector2(10f, 6f), TextAnchor.MiddleLeft,
                 new Color(0.80f, 0.82f, 0.88f, 0.95f), size - 20f, height: 26f);
@@ -475,6 +476,12 @@ namespace PSXRacing
         public static float GridStep(float span)
         {
             float want = span / 6f;
+            if (SpeedUnits.Mph)   // round parts of a mile
+            {
+                foreach (float s in new[] { 0.05f, 0.1f, 0.25f, 0.5f, 1f, 2f, 5f })
+                    if (s * 1609.344f >= want) return s * 1609.344f;
+                return 10f * 1609.344f;
+            }
             foreach (float s in new[] { 50f, 100f, 200f, 250f, 500f, 1000f, 2000f, 2500f, 5000f })
                 if (s >= want) return s;
             return 10000f;

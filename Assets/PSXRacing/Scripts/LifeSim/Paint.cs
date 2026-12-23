@@ -120,6 +120,24 @@ namespace PSXRacing.LifeSim
             return c;
         }
 
+        /// <summary>
+        /// MENUS-1222: the swatch a page shows. The sheet's mean is a car with its glass, tyres and seams in it, so a
+        /// bright red car had a brown-red patch beside it. The paint's own name settles the greys; a colour gets back
+        /// the light and strength the mean took from it.
+        /// </summary>
+        public static Color SwatchOf(CarModelDef def, int skin)
+        {
+            var mean = ColorOf(def, skin);
+            string word = Showroom.PaintName(def, skin) ?? "";
+            bool Has(string w) => word.IndexOf(w, System.StringComparison.Ordinal) >= 0;
+            if (Has("WHITE") || Has("PEARL") || Has("CREAM")) return new Color(0.90f, 0.90f, 0.87f);
+            if (Has("SILVER")) return new Color(0.70f, 0.72f, 0.75f);
+            if (Has("BLACK")) return new Color(0.10f, 0.10f, 0.115f);
+            Color.RGBToHSV(mean, out float hue, out float sat, out float val);
+            if (Has("GREY") || sat < 0.10f) return Color.HSVToRGB(hue, sat, Mathf.Clamp(val * 1.35f, 0.12f, 0.85f));
+            return Color.HSVToRGB(hue, Mathf.Clamp01(sat * 1.35f + 0.10f), Mathf.Clamp(val * 1.8f, Has("DARK") || Has("MIDNIGHT") || Has("NAVY") ? 0.30f : 0.50f, 0.88f));
+        }
+
         /// <summary>What the body shop wants for it. The same
         /// clamp(sqrt(price/15000), 0.6, 3.5) curve every other service on a
         /// car uses, so a respray on an exotic costs more than one on a beater

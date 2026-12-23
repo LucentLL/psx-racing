@@ -148,8 +148,8 @@ namespace PSXRacing.EditorTools
             {
                 var was = s.blChallenge;
                 s.blChallenge = new RankChallenge();
-                Blacklist.ChallengeDown(s);
-                s.blChallenge.themLegs = 1;   // called out, and a race down
+                if (Blacklist.ChallengeDown(s) == null) Blacklist.ChallengeUp(s);   // (nobody under the last name)
+                s.blChallenge.themLegs = 1;   // in a call-out, and a race down
                 P("rivals_called_out", "rivals");
                 s.blChallenge = was;
             }
