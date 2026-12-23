@@ -85,6 +85,8 @@ namespace PSXRacing.EditorTools
             keys.Add("sedan_98");
             // cars2-1222: GTO_HD_v11, a new shell with its first HD set and no clear covers (the rule below would miss it)
             keys.Add("gt_coupe_92");
+            // cars3-1222: the 180SX has no HD set and no clear covers; its repaired body (wheel wells, mirrors) needs the bake too
+            keys.Add("nissan_180sx");
             foreach (var m in CarModelLibrary.Models)
                 if (File.Exists("Assets/PSXRacing/Art/Car/Models/" + m.key + "/" + m.key + "_covers.obj")) keys.Add(m.key);
             sb.AppendLine("baking: " + string.Join(" ", keys));
