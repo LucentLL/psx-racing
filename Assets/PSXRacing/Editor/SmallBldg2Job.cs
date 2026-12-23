@@ -52,6 +52,7 @@ namespace PSXRacing.EditorTools
             CityMeshes.SmallBldg3On = true; CityMeshes.SmallBldg3StripOn = System.Environment.GetEnvironmentVariable("PSX_SB3_JOB_STRIPS") != "0"; CityMeshes.SmallBldg2BrickOn = System.Environment.GetEnvironmentVariable("PSX_SB2_JOB_BRICK") != "0";
             System.Environment.SetEnvironmentVariable("PSX_HM_FLICK", "1");
             System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "after"); Run();
+            if (CityMeshes.SmallBldg3Feet) { System.IO.File.WriteAllText("Screenshots/bldg/feet_over15m.txt", CityMeshes.FeetReportText + "\nlowered\twas\tis\tm2\tkind\tlat\tlon\n" + string.Join("\n", CityMeshes.FeetBigDrops)); }
             if (System.Environment.GetEnvironmentVariable("PSX_SB2_NOLETTERS") != "1") ByLetter();   // (last: the pictures first)
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }

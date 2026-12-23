@@ -10,7 +10,7 @@ namespace PSXRacing.City
     /// stood as a seven-storey brick slab, a 16-foot shop as five storeys (the long flat brick blocks of N Tryon Street and NoDa on the owner's
     /// slides 19 and 21 of 12-22). tools/city/feet.py names them (CityFeet.Data.cs); here each gets its height, and the wall such a building has:
     ///   - tagged a shop, or one storey in a shopping or office parcel: a shop (the strip centre's rules take it from there);
-    ///   - a block of flats: the apartment walls; elsewhere the plain brick block (the exporter guessed "shop" for each big building=yes).
+    ///   - a block of flats: siding over a brick ground storey under a pitched roof, the small ones brick; elsewhere the plain brick block (the exporter guessed "shop" for each big building=yes).
     /// A height LowRiseApply already set is left alone, so is all of Uptown inside the loop, every landmark and every building drawn by its parts.
     /// OFF: no footprint is touched.
     /// </summary>
@@ -21,15 +21,17 @@ namespace PSXRacing.City
         static CityMap feetMap;
         /// <summary>The last FeetApply's counts (the picture job's log).</summary>
         public static string FeetReportText = "";
+        /// <summary>The buildings the last FeetApply lowered by more than 15 m: metres lowered, was, is, plan m2, kind, lat, lon.</summary>
+        public static readonly List<string> FeetBigDrops = new List<string>();
 
         /// <summary>Once a map, after LowRiseApply and before anything else reads a height (CityBuildings.Precompute).</summary>
         public static void FeetApply(CityMap map)
         {
             if (!SmallBldg3Feet || feetMap == map) return;
-            feetMap = map;
+            feetMap = map; FeetBigDrops.Clear();
             var blob = System.Convert.FromBase64String(string.Concat(FeetRows));
             var fs = map.footprints;
-            int rows = blob.Length / 10, done = 0, already = 0, uptown = 0, none = 0, shops = 0, flats = 0, plain = 0, houses = 0, towers = 0;
+            int rows = blob.Length / 10, done = 0, already = 0, uptown = 0, none = 0, shops = 0, flats = 0, plain = 0, houses = 0, towers = 0, walkups = 0;
             var seen = new HashSet<int>();
             float sum0 = 0f, sum1 = 0f;
             for (int r = 0; r < rows; r++)
@@ -62,17 +64,22 @@ namespace PSXRacing.City
                 float area = LrArea(f.pts), h1 = Mathf.Max(3.2f, num * 0.3048f);
                 sum0 += f.h; sum1 += h1; done++;
                 if (f.h >= 20f) towers++;
+                if (f.h - h1 > 15f) FeetBigDrops.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.0}\t{1:0}\t{2:0.0}\t{3:0}\t{4}\t{5:0.000000}\t{6:0.000000}",
+                    f.h - h1, f.h, h1, area, kind == FeetHomes ? "flats" : kind == FeetHouse ? "house" : kind == FeetBig ? "big" : kind == FeetShop ? "shop" : "plain",
+                    35.18456015184093 + f.centre.y / 111132.0, -80.81770185962013 + f.centre.x / (111320.0 * System.Math.Cos(35.18456 * System.Math.PI / 180.0))));
                 f.h = h1;
                 if (f.style == 3) { houses++; continue; }
                 bool has = LrInfoOf(best, out var info);
                 if (kind == FeetHomes || (has && info.kind == LrHomes))
                 {
-                    // two and three storeys of flats (the import's median: 24 feet)
-                    f.style = 2; flats++;
+                    // two and three storeys of flats (the import's median: 24 feet, to the ridge). A walk-up block of 450 m2 and more is
+                    // the residential block of CityMeshes.HouseWalls.cs - siding over a brick ground storey under a pitched roof
+                    f.style = (byte)(area >= BlockMinAreaM2 && area <= 3500f && h1 <= 14f && f.roof == 0 && !f.noSwap ? 3 : 2); flats++;
+                    if (f.style == 3) walkups++;
                     if (!has) lrOf[best] = new LrInfo { kind = LrHomes, flags = LrFHeight | LrFHeightInt, h0 = num, area = area, cls = LcApart };
                     continue;
                 }
-                if (f.style == 3 || h1 >= 20f) { plain++; continue; }
+                if (h1 >= 20f) { plain++; continue; }
                 int parcel = ParcelKindForTools(map, f.centre, out _);
                 bool shop = kind != FeetBig && h1 <= 9.1f && area >= 150f && (kind == FeetShop || parcel == 2 || (parcel == 1 && h1 <= 7.6f));
                 if (shop)
@@ -83,7 +90,7 @@ namespace PSXRacing.City
                 }
                 else { plain++; f.style = 2; }
             }
-            FeetReportText = $"feet: {rows} rows, {done} heights set (mean {sum0 / Mathf.Max(1, done):0.0} -> {sum1 / Mathf.Max(1, done):0.0} m; {towers} stood at 20 m or more): {flats} flats, {shops} shops, {houses} houses, {plain} plain; " +
+            FeetReportText = $"feet: {rows} rows, {done} heights set (mean {sum0 / Mathf.Max(1, done):0.0} -> {sum1 / Mathf.Max(1, done):0.0} m; {towers} stood at 20 m or more): {flats} flats ({walkups} walk-up blocks under a pitched roof), {shops} shops, {houses} houses, {plain} plain; " +
                              $"{already} had another height already, {uptown} inside the Uptown loop, {none} rows with no building of ours";
             Debug.Log("[City] SMALL BUILDINGS 10 " + FeetReportText);
         }
