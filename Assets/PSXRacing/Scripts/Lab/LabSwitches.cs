@@ -223,8 +223,8 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "river2", group = LabGroup.World, name = "RIVER: WHITE WATER AT THE ROCKS", when = LabWhen.Now, pcOnly = true,
-                look = "The Rocky Broad beside US 64/74A (Chimney Rock to Bat Cave): clear running water with white water in streaks behind the rocks and riffles. OLD: a white sheet over the rapids' whole width.",
+                id = "river2", group = LabGroup.World, name = "RIVER: FAINT STREAKS", when = LabWhen.Now, pcOnly = true,
+                look = "Counts only with WHITE WATER AT ITS ROCKS off. The Rocky Broad beside US 64/74A: faint white streaks down the flow. OLD: a white sheet over the rapids' whole width.",
                 env = new[] { "PSX_WATER_RIVER2" }, members = new[] { "WaterLook.River2" }, def = () => WaterLook.River2Default,
             });
             Register(new LabRow

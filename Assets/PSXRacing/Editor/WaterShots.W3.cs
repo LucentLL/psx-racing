@@ -244,6 +244,13 @@ namespace PSXRacing.EditorTools
         }
 
         // ------------------------------------------------------------------ the Rocky Broad
+        /// <summary>PSX_W3_POSE=boulder,flat: only these of the river's four places (gorge, batcave, boulder, flat). Unset: all.</summary>
+        static bool W3Wants(string place)
+        {
+            string only = System.Environment.GetEnvironmentVariable("PSX_W3_POSE");
+            return string.IsNullOrEmpty(only) || System.Array.IndexOf(only.Split(','), place) >= 0;
+        }
+
         static void W3River()
         {
             TrackCatalog.TrackDef def = null;
@@ -261,6 +268,7 @@ namespace PSXRacing.EditorTools
             foreach (var (from, to, name, what) in new[] { (0.56f, 0.80f, "gorge", "the Rocky Broad beside US 64/74A, Chimney Rock to the gorge"),
                                                            (0.80f, 1.00f, "batcave", "the Rocky Broad beside the road at the Bat Cave end") })
             {
+                if (!W3Wants(name)) continue;
                 int best = -1; float bestSh = 0f;
                 for (int i = Mathf.Max(2, (int)(n * from)); i < Mathf.Min(n - 3, (int)(n * to)); i += 10)
                 {
@@ -290,6 +298,7 @@ namespace PSXRacing.EditorTools
             W1221Note($"  the river breaks at {StageWater.Breaks.Count} boulders");
             foreach (bool rocky in new[] { true, false })
             {
+                if (!W3Wants(rocky ? "boulder" : "flat")) continue;
                 int best = -1; float bestS = 0f, yawTo = 0f; string say = "";
                 for (int i = Mathf.Max(2, (int)(n * 0.30f)); i < n - 3; i += rocky ? 4 : 12)
                 {

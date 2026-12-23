@@ -62,8 +62,11 @@ namespace PSXRacing
             return new Vector3(q.x, Mathf.Lerp(r.y[k - 1], r.y[k], u), q.y);
         }
 
-        /// <summary>A lip is no ruler's edge: how far down the river it lies, c metres left of the middle (within 0.8 m).</summary>
-        public static float LipRag(float number, float c) => number == 0f ? 0f : 0.45f * Mathf.Sin(c * 0.83f + number) + 0.25f * Mathf.Sin(c * 1.9f + number * 1.7f) + 0.1f * Mathf.Sin(c * 4.3f + number * 2.3f);
+        /// <summary>A lip crosses the river at a slant (up to 1 in 5), not square like a weir.</summary>
+        static float LipSlant(float number, float c) => 0.2f * Mathf.Sin(number * 7.3f) * Mathf.Clamp(c, -11f, 11f);
+        /// <summary>And it is no ruler's edge: how far down the river it lies, c metres left of the middle.</summary>
+        public static float LipRag(float number, float c) => number == 0f ? 0f : LipSlant(number, c) + LipTeeth(number, c);
+        static float LipTeeth(float number, float c) => 0.45f * Mathf.Sin(c * 0.83f + number) + 0.25f * Mathf.Sin(c * 1.9f + number * 1.7f) + 0.1f * Mathf.Sin(c * 4.3f + number * 2.3f);
 
         /// <summary>The line with its falls in lips: pools that run at under 0.8 in 100, and between them drops of 0.2 to 0.9 m
         /// over a metre or two, every 10 to 30 m, closer the steeper it is. Its height never leaves the old one's by more than
@@ -102,7 +105,7 @@ namespace PSXRacing
                 if (s < seg.Count && a >= seg[s].a0)
                 {
                     var g = seg[s];
-                    if (a > g.s0 - 2.4f && a < g.s1 + 2.4f) continue;
+                    if (a > g.s0 - 4.4f && a < g.s1 + 4.4f) continue;   // (a slanted lip's rows reach 2.2 m up and down the river at its ends)
                     float pool = ((g.y0 - g.y1) - g.drop) / Mathf.Max(0.1f, (g.s0 - g.a0) + (g.a1 - g.s1));
                     st.Add((a, a < g.s0 ? g.y0 - pool * (a - g.a0) : g.y1 + pool * (g.a1 - a), 0f, 0.8f));
                 }
@@ -133,7 +136,7 @@ namespace PSXRacing
         }
 
         /// <summary>The offset down the river of a station's corner (its lip's rag; the rows before and after go half as far).</summary>
-        public static float Rag(RiverLine r, int i, float c) => r.rag == null || r.rag.Length == 0 || r.rag[i] == 0f ? 0f : r.rag[i] > 0f ? LipRag(r.rag[i], c) : 0.5f * LipRag(-r.rag[i], c);
+        public static float Rag(RiverLine r, int i, float c) => r.rag == null || r.rag.Length == 0 || r.rag[i] == 0f ? 0f : r.rag[i] > 0f ? LipRag(r.rag[i], c) : LipSlant(-r.rag[i], c) + 0.5f * LipTeeth(-r.rag[i], c);
 
         /// <summary>Which way station i runs, and its two edges (metres left and right of the middle, both positive).</summary>
         public static Vector2 Way(RiverLine r, int i, out float left, out float right)
@@ -212,7 +215,7 @@ namespace PSXRacing
         /// pool below, sooner the lower the drop.</summary>
         public static void PaintLip(byte[] px, int strips, float strip, float a, float drop, float len, float number, float left, float right)
         {
-            float big = Step(0.10f, 0.42f, drop), fade = 0.9f + 4.2f * drop, from = a - 1.2f, to = a + len + 3.2f * fade + 1f;
+            float big = Step(0.10f, 0.42f, drop), fade = 0.9f + 4.2f * drop, from = a - 3.4f, to = a + len + 3.2f * fade + 3.4f;
             for (int s = Mathf.Max(0, Mathf.FloorToInt((from - FoamPad * FoamTexelM) / strip)); s < strips && s * strip - FoamPad * FoamTexelM < to; s++)
             {
                 float o = s * strip - FoamPad * FoamTexelM;
