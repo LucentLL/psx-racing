@@ -144,8 +144,21 @@ namespace PSXRacing.City
             }
             foreach (int n in nearFans)
             {
-                if (!msHaveN.Add(n)) continue; var t = fanPolys[n].tris;
+                if (MsPatchOn && SpPatchNode(trims, n)) continue; if (!msHaveN.Add(n)) continue; var t = fanPolys[n].tris;
                 for (int i = 0; i + 2 < t.Length; i += 3) { float ar = MsArea(t[i], t[i + 1], t[i + 2]); if (Mathf.Abs(ar) < 1e-4f) continue; if (ar > 0f) MsAddPiece(t[i], t[i + 1], t[i + 2], t[i + 2], 3, -1 - n); else MsAddPiece(t[i + 2], t[i + 1], t[i], t[i], 3, -1 - n); }
+            }
+            if (MsPatchOn && SurveyPatchOn) MsGatherPatches(map, trims);
+        }
+        static readonly bool MsPatchOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MSPATCH") != "0";
+        /// <summary>(ROADSALL) A survey patch by its own triangles. A divided road's end is a mitre without a fan (trims.patch false), so its patch was
+        /// not known here: the asphalt round the median's nose was laid over it, up to 14 cm high, and hid its lines (n8656, n8734).</summary>
+        static void MsGatherPatches(CityMap map, Trims trims)
+        {
+            for (int q = 0; q < nearEdges.Count; q++) for (int end = 0; end < 2; end++)
+            {
+                var e = map.edges[nearEdges[q]]; int n = end == 0 ? e.a : e.b; if (!SpPatchNode(trims, n)) continue; var js = JunctionSurfaces.AtNode(n); int own = js.ownerNode; if (!msHaveN.Add(-2 - own)) continue; var r = js.res; if (r.fillVerts == null) continue;
+                Vector3 V(int i) => new Vector3(r.fillVerts[i].x + js.origin.x, r.fillY[i], r.fillVerts[i].y + js.origin.y);
+                for (int i = 0; i + 2 < r.tris.Count; i += 3) { Vector3 a = V(r.tris[i]), b = V(r.tris[i + 1]), c = V(r.tris[i + 2]); float ar = MsArea(a, b, c); if (Mathf.Abs(ar) < 1e-4f) continue; if (ar > 0f) MsAddPiece(a, b, c, c, 3, -1 - own); else MsAddPiece(c, b, a, a, 3, -1 - own); }
             }
         }
         static void MsNear(float x0, float z0, float x1, float z1)
