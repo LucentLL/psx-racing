@@ -65,19 +65,28 @@ namespace PSXRacing.EditorTools
                         }
                     string dir = Path.Combine(outDir, name); Directory.CreateDirectory(dir);
                     SkipHd(Env("TS_SKIP"));
+                    // (a run that was ended goes on where it was: T2_KEY = the commit. A stage scene built whole from it with the same
+                    // switches is not built again, a picture that is there is not taken again)
+                    string key = Env("T2_KEY"); var sw = new List<string>();
+                    if (parts.Length > 1) foreach (var kv in parts[1].Split(',')) if (kv.StartsWith("PSX_")) sw.Add(kv.Trim());
                     foreach (var id in Env("TS_STAGES", "LakeLure").Split(','))
                     {
                         var def = Def(id.Trim()); if (def == null) { Say("no venue " + id); continue; }
                         try
                         {
-                            if (Env("T2_NOBUILD") != "1")
+                            string mark = Path.Combine(root, "TOWNSHOTS_BUILT_" + def.id + ".txt"), want = key + "|" + string.Join(",", sw);
+                            bool have = key != null && File.Exists(mark) && File.ReadAllText(mark) == want;
+                            if (have) Say($"pass {name}: {def.id} stands as built before ({want})");
+                            if (Env("T2_NOBUILD") != "1" && !have)
                             {
+                                if (File.Exists(mark)) File.Delete(mark);
                                 var t0 = DateTime.Now;
                                 PSXRacingBuilder.LabBundleReset();
                                 PSXRacingBuilder.BuildOneForLab(def);
                                 foreach (var f in new[] { "PSXRacing_lab_build_log.txt", "PSXRacing_bakedlight_" + def.id + ".txt" })
                                     if (File.Exists(Path.Combine(root, f))) File.Copy(Path.Combine(root, f), Path.Combine(dir, def.id + "_" + f), true);
                                 Say($"pass {name}: {def.id} built in {(DateTime.Now - t0).TotalMinutes:0.0} min");
+                                if (key != null) File.WriteAllText(mark, want);
                             }
                             // the kit's textures are made by the build: their HD sets come in after it
                             if (Env("T2_HDIMPORT") == "2") Import();
@@ -203,6 +212,7 @@ namespace PSXRacing.EditorTools
                 bool set = false;
                 void Shot(string file, Vector3 eye, Quaternion rot, float vfov)
                 {
+                    if (Env("T2_KEY") != null && File.Exists(Path.Combine(dir, file + ".jpg"))) return;
                     if (!set) { FarForestShots.Condition(s, dn, TimeOfDay.At(hour).name, eye); PSXScreenshotTool.SetNightGlow(TimeOfDay.At(hour).lightsOn); set = true; }
                     if (TimeOfDay.At(hour).lightsOn) Beams(true);
                     var t = Render(s, output, forests, eye, rot, vfov, W, H);
