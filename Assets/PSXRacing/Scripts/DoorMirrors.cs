@@ -115,11 +115,13 @@ namespace PSXRacing
         /// <summary>
         /// (owner 12-22: "mirrors keep being placed outside of side mirror recesses") THE PICTURE LIES IN THE RECESS. The table's
         /// triangles stand 5 mm off the shell's own glass; most housings' lips stand only 2 to 4 mm proud of that glass, so on 32
-        /// shells the live glass hung outside its housing. It is drawn this much nearer the shell's glass: 2 mm off it. That is still
-        /// twice what a vertex rounds to in the city's far corners, and PSX/CabinGauge's own depth offset helps.
+        /// shells the live glass hung outside its housing. It is drawn this much nearer the shell's glass: 2 mm off it. The shell's
+        /// own vertices round to 0.5 mm at 5 km from the map's middle and 2 mm at 17 km, where that glass would flash through: from
+        /// <see cref="InsetFull"/> to <see cref="InsetNone"/> metres out the picture goes back to the table's 5 mm.
         /// tools/mirror-fit-check.py measures every shell before a build.
         /// </summary>
         public const float Inset = 0.003f;
+        public const float InsetFull = 9000f, InsetNone = 14000f;
     }
 
     /// <summary>One car's live door mirrors: the quads on the glass and the
@@ -236,6 +238,9 @@ namespace PSXRacing
             root.SetPositionAndRotation(body.position, body.rotation);
             Vector3 ps = owner.lossyScale, bs = body.lossyScale;
             root.localScale = new Vector3(bs.x / Mathf.Max(1e-4f, ps.x), bs.y / Mathf.Max(1e-4f, ps.y), bs.z / Mathf.Max(1e-4f, ps.z));
+            Vector3 at = body.position;
+            float back = DoorMirrors.Inset * Mathf.InverseLerp(DoorMirrors.InsetFull, DoorMirrors.InsetNone, Mathf.Max(Mathf.Abs(at.x), Mathf.Abs(at.z)));
+            foreach (var s in sides) if (s.rend != null) s.rend.transform.localPosition = s.g.normal.normalized * back;
         }
 
         /// <summary>Each mirror's box in the CUT's frame as the body stands
