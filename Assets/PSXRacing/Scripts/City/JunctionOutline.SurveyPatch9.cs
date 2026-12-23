@@ -162,7 +162,7 @@ namespace PSXRacing.City
             // on the pavement at least as well as the map's own
             LineModel.Extents(e, At(x.h), out float hM, out _); int own = 0, neu = 0, ownY = 0, neuY = 0;
             for (int q = 0; q < 12; q++) for (int z = 0; z < 2; z++) { float la = z == 0 ? lat - 0.2f : 0.3f - hM; float d = x.h * (q + 0.5f) / 12f; var p = SpAxisAt(x, d, out var o); var te2 = eA ? o : -o; if (In(p + new Vector2(-te2.y, te2.x) * la)) { neu++; if (z == 0) neuY++; } var o1 = Out(d); te2 = eA ? o1 : -o1; if (In(e.PointAt(At(d)) + new Vector2(-te2.y, te2.x) * la)) { own++; if (z == 0) ownY++; } }
-            if (SpSwingTrace != null) SpSwingTrace.AppendLine($"unhook e{half}: {most:0} degrees, from {x.h:0.0} m of {row:0.0}, on the pavement {neu} of 24 (as the map draws it {own}), the yellow line {neuY} of 12 ({ownY})"); if ((neuY < ownY && neuY < 11) || (neu < own && neu < 17))   // (a white line's end off the pavement is left out by itself, SpKeepIn) { SpUnhookedNot++; return; }
+            if (SpSwingTrace != null) SpSwingTrace.AppendLine($"unhook e{half}: {most:0} degrees, from {x.h:0.0} m of {row:0.0}, on the pavement {neu} of 24 (as the map draws it {own}), the yellow line {neuY} of 12 ({ownY})"); if ((neuY < ownY && neuY < 11) || (neu < own && neu < 17)) { SpUnhookedNot++; return; }   // (a white line's end off the pavement is left out by itself, SpKeepIn)
             spAxis[half] = x; SpUnhooked++;
             bool In(Vector2 p) { var g = p - js.origin; if (!JunctionOutline.InPoly(js.res.ringOuter, g)) return false; foreach (var hole in js.res.ringHoles) if (JunctionOutline.InPoly(hole, g)) return false; return true; }
         }
@@ -493,22 +493,38 @@ namespace PSXRacing.City
                 float dV = -1f; Vector2 P1 = default, D1 = default; for (float d = 0.25f; d < Mathf.Min(25f, L.length - 1f); d += 0.25f) { if (!SpHalfAt(L, k, eA, d, out P1, out D1)) break; if (!In(H, P1, out _, out _) && !In(T, P1, out _, out _)) { dV = d; break; } }
                 if (dV < 0.5f) continue;
                 // the pair's line on its side
-                var c = -OutDir(T, n); var side = eA ? new Vector2(c.y, -c.x) : new Vector2(-c.y, c.x); float sT = tA ? 0f : T.length, most = float.MinValue; var uT = T.TangentAt(sT); var lT = new Vector2(-uT.y, uT.x); var kt = LineModel.LayoutOf(T).kind; Vector2 M = default;
-                LineModel.LinesAt(T, sT, ls); foreach (var l in ls) { if (l.k >= kt.Length || (kt[l.k] != LineModel.KYellow && kt[l.k] != LineModel.KYellowDash)) continue; var q = T.PointAt(sT) + lT * l.lat; float v = Vector2.Dot(q, side); if (v > most) { most = v; M = q; } }
+                var c = -OutDir(T, n); var side = eA ? new Vector2(c.y, -c.x) : new Vector2(-c.y, c.x); float sT = tA ? 0f : T.length, most = float.MinValue; int kM = -1, yM = 0; float latM = 0f; var uT = T.TangentAt(sT); var lT = new Vector2(-uT.y, uT.x); var kt = LineModel.LayoutOf(T).kind; Vector2 M = default;
+                LineModel.LinesAt(T, sT, ls); foreach (var l in ls) { if (l.k >= kt.Length || (kt[l.k] != LineModel.KYellow && kt[l.k] != LineModel.KYellowDash)) continue; var q = T.PointAt(sT) + lT * l.lat; float v = Vector2.Dot(q, side); yM++; if (v > most) { most = v; M = q; kM = l.k; latM = l.lat; } }
+                // (12-23) from as far back on the pair, and to as far out on the half's line, as it needs to turn easily: a kink of 20 to 26 degrees at n10511, n7605, n2122
+                float back = 0f, land = dV; if (most != float.MinValue && kM >= 0)
+                {
+                    float bestK = float.MaxValue; var M0 = M; var P0 = P1; var d0 = D1; var c0 = c;
+                    foreach (float ld in new[] { dV, dV + 1.5f, dV + 3f, dV + 5f }) foreach (float bk in new[] { 0f, 3f, 6f, 9f, 12f })
+                    {
+                        if (ld > L.length - 1.5f || bk > T.length - 3f || !SpHalfAt(L, k, eA, ld, out var p1, out var o1)) continue; float sB = tA ? bk : T.length - bk, lB = latM; bool has = bk == 0f; if (bk > 0f) { LineModel.LinesAt(T, sB, ls); foreach (var l in ls) if (l.k == kM) { lB = l.lat; has = true; } } if (!has) continue;
+                        var uB = T.TangentAt(sB); var m1 = T.PointAt(sB) + new Vector2(-uB.y, uB.x) * lB; var cB = tA ? -uB : uB; float Lb = (p1 - m1).magnitude, tight = 0f, stray = 0f; if (Lb < 0.3f || Vector2.Dot(p1 - m1, cB) < 0.3f) continue; Vector2 last = cB; float run = 0f;
+                        for (int i = 1; i <= 20; i++) { float x = i / 20f, x2 = x * x; var dr = ((6f * x2 - 6f * x) * m1 + (3f * x2 - 4f * x + 1f) * Lb * cB + (6f * x - 6f * x2) * p1 + (3f * x2 - 2f * x) * Lb * o1); run = dr.magnitude / 20f; dr = dr.normalized; tight = Mathf.Max(tight, Vector2.Angle(last, dr) / Mathf.Max(0.2f, run)); last = dr; }
+                        // the way it cuts inside the half's own line lies towards the median: a hand's breadth at most
+                        for (float d = dV; d < ld; d += 0.5f) { if (!SpHalfAt(L, k, eA, d, out var q, out _)) continue; float near = float.MaxValue; for (int i = 0; i <= 20; i++) { float x = i / 20f, x2 = x * x, x3 = x2 * x; near = Mathf.Min(near, ((2f * x3 - 3f * x2 + 1f) * m1 + (x3 - 2f * x2 + x) * Lb * cB + (3f * x2 - 2f * x3) * p1 + (x3 - x2) * Lb * o1 - q).magnitude); } stray = Mathf.Max(stray, near); }
+                        float cost = Mathf.Max(tight, 3f) + 0.04f * (bk + 2f * (ld - dV)) + (stray > 0.35f ? 20f : 0f); if (cost < bestK) { bestK = cost; back = bk; land = ld; M0 = m1; P0 = p1; d0 = o1; c0 = cB; }
+                    }
+                    M = M0; P1 = P0; D1 = d0; c = c0;
+                }
                 var w = P1 - M; float Lc = w.magnitude; if (most == float.MinValue || Lc < 0.3f || Lc > 30f || Vector2.Dot(w, c) < 0.3f || Vector2.Dot(D1, c) < 0.5f) continue;
                 float half = LineModel.LayoutOf(L).half; int seg = Mathf.Max(2, Mathf.CeilToInt(Lc / 0.4f)); var byE = new Dictionary<CityMap.Edge, List<Vector2[]>>(); var way = new List<Vector2>(seg + 24);
                 for (int i = 0; i <= seg; i++) { float x = i / (float)seg, x2 = x * x, x3 = x2 * x; way.Add((2f * x3 - 3f * x2 + 1f) * M + (x3 - 2f * x2 + x) * Lc * c + (3f * x2 - 2f * x3) * P1 + (x3 - x2) * Lc * D1); }
                 // ...and on along the branch's own line as far as its ribbon draws it: from the first section whose whole edge is clear of the through road (sections stand up to 4 m apart)
-                float dC = dV; for (float d = dV; d < Mathf.Min(dV + 14f, L.length - 1f); d += 0.25f) { dC = d; float s = eA ? d : L.length - d; LineModel.Extents(L, s, out _, out float eP); var u = L.TangentAt(s); var q = L.PointAt(s) + new Vector2(-u.y, u.x) * eP; if (!In(H, q, out _, out _) && !In(T, q, out _, out _)) break; }
-                for (float d = dV + 0.5f; d < Mathf.Min(dC + 4.25f, L.length - 1f); d += 0.5f) if (SpHalfAt(L, k, eA, d, out var q, out _)) way.Add(q);
-                Vector2 Nl(int i) { var g = (way[Mathf.Min(i + 1, way.Count - 1)] - way[Mathf.Max(i - 1, 0)]).normalized; return new Vector2(-g.y, g.x) * half; }
+                float dC = land; for (float d = land; d < Mathf.Min(dV + 14f, L.length - 1f); d += 0.25f) { dC = d; float s = eA ? d : L.length - d; LineModel.Extents(L, s, out _, out float eP); var u = L.TangentAt(s); var q = L.PointAt(s) + new Vector2(-u.y, u.x) * eP; if (!In(H, q, out _, out _) && !In(T, q, out _, out _)) break; }
+                for (float d = land + 0.5f; d < Mathf.Min(dC + 4.25f, L.length - 1f); d += 0.5f) if (SpHalfAt(L, k, eA, d, out var q, out _)) way.Add(q);
                 for (int i = 0; i + 1 < way.Count; i++)
                 {
-                    var a = way[i]; var b = way[i + 1]; var na = Nl(i); var nb = Nl(i + 1); var mid = 0.5f * (a + b);
+                    var a = way[i]; var b = way[i + 1]; var mid = 0.5f * (a + b);
                     foreach (var x in new[] { L, H, T })
                     {
-                        CityElevation.ProjectOn(x, mid, out float s); var u = x.TangentAt(s); var lf = new Vector2(-u.y, u.x); var o = x.PointAt(s); Vector2 F(Vector2 q) => new Vector2(Vector2.Dot(q - o, lf), s + Vector2.Dot(q - o, u));
-                        var pc = new[] { F(a - na), F(a + na), F(b + nb), F(b - nb) }; float lo = Mathf.Min(Mathf.Min(pc[0].y, pc[1].y), Mathf.Min(pc[2].y, pc[3].y)), hi = Mathf.Max(Mathf.Max(pc[0].y, pc[1].y), Mathf.Max(pc[2].y, pc[3].y)); if (hi < 0.01f || lo > x.length - 0.01f) continue;
+                        CityElevation.ProjectOn(x, mid, out float s);
+                        // (12-23) each point at its own place along the ribbon, both sides of the line cut there: with corners a centimetre apart whole rows of the ribbon went without paint (gaps of 20 to 40 cm, n10511)
+                        Vector2 F(Vector2 q) { CityElevation.ProjectOn(x, q, out float s1); var u1 = x.TangentAt(s1); var r1 = q - x.PointAt(s1); return new Vector2(r1.x * -u1.y + r1.y * u1.x, s1 + (s1 < 0.02f || s1 > x.length - 0.02f ? Vector2.Dot(r1, u1) : 0f)); }
+                        var fa = F(a); var fb = F(b); float ds = fb.y - fa.y, len = (b - a).magnitude; if (Mathf.Abs(ds) < 0.02f) continue; var hw = new Vector2(half * Mathf.Clamp(len / Mathf.Abs(ds), 1f, 2f), 0f); var pc = new[] { fa - hw, fa + hw, fb + hw, fb - hw }; float lo = Mathf.Min(Mathf.Min(pc[0].y, pc[1].y), Mathf.Min(pc[2].y, pc[3].y)), hi = Mathf.Max(Mathf.Max(pc[0].y, pc[1].y), Mathf.Max(pc[2].y, pc[3].y)); if (hi < 0.01f || lo > x.length - 0.01f) continue;
                         LineModel.Extents(x, s, out float eM, out float eP); if (0.5f * (pc[0].x + pc[2].x) > eP + 0.2f || 0.5f * (pc[0].x + pc[2].x) < -eM - 0.2f) continue;
                         if (!byE.TryGetValue(x, out var pl)) byE[x] = pl = new List<Vector2[]>(); pl.Add(pc);
                     }
@@ -517,6 +533,7 @@ namespace PSXRacing.City
                 {
                     var bp = new List<float>(); foreach (var pc in kv.Value) foreach (var v in pc) bp.Add(Mathf.Clamp(v.y, 0f, kv.Key.length)); bp.Sort(); var uq = new List<float>(bp.Count); foreach (float v in bp) if (uq.Count == 0 || v - uq[uq.Count - 1] > 0.02f) uq.Add(v); if (uq.Count < 2) continue;
                     if (kv.Key == L) { float dE = Mathf.Min(dC + 4.25f, L.length - 1f); AddMark(new PaintMark { style = MkOff, edge = L.index, s0 = eA ? 0f : L.length - dE, s1 = eA ? dE : L.length, k = k, what = "split: drawn by the curve" }); }
+                    if (kv.Key == T && back > 0.1f && yM > 1) AddMark(new PaintMark { style = MkOff, edge = T.index, s0 = tA ? 0f : T.length - back, s1 = tA ? back : T.length, k = kM, what = "split: drawn by the curve" });
                     AddMark(new PaintMark { style = MkGlyph, edge = kv.Key.index, s0 = uq[0], s1 = uq[uq.Count - 1], pieces = kv.Value, bps = uq.ToArray(), side = 0, zone = SpSplitZone, what = "split: the half's yellow line", yellow = true });
                 }
                 SpSplitMarks++;

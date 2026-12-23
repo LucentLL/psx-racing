@@ -157,11 +157,13 @@ namespace PSXRacing.City
                     var e = map.edges[a.edge]; float d = e.a == a.node ? a.sStop : e.length - a.sStop;
                     if (d >= row) continue;   // on its ribbon: drawn there
                     RsPaintU(e, false, out int slot, out float uR, out float uL);
-                    var r = a.Right; var at0 = a.at; if (spAxis.TryGetValue(a.edge, out var ax) && d < ax.h) { at0 = SpAxisAt(ax, d, out var oa); r = new Vector2(-oa.y, oa.x); }   // (ROADSALL: a hooked half's bar, square to its lines; travel is into the node)
+                    var r = a.Right; var at0 = a.at; Vector2 oa = default; bool hk9 = spAxis.TryGetValue(a.edge, out var ax) && d < ax.h; if (hk9) { at0 = SpAxisAt(ax, d, out oa); r = new Vector2(-oa.y, oa.x); }   // (ROADSALL: a hooked half's bar, square to its lines; travel is into the node)
                     var nl = new Vector2(-r.y, r.x).normalized;
                     var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip(); st.armA = a.edge; st.armB = -1;
                     st.half = 0.225f; st.slot = slot; st.uR = uR; st.uL = uL;
                     var p0 = at0 + r * a.inL; var p1 = at0 + r * a.inR;
+                    // (a hooked half before a crosswalk: the bar stays parallel to the crosswalk, on its old line, and reaches over the lanes where they lie now, n4080)
+                    if (hk9 && j.walks && Mathf.Abs(Vector2.Dot(oa, a.u)) > 0.82f) { float c0 = Vector2.Dot(a.at, a.u), w9 = Vector2.Dot(oa, a.u); p0 += oa * ((c0 - Vector2.Dot(p0, a.u)) / w9); p1 += oa * ((c0 - Vector2.Dot(p1, a.u)) / w9); var r9 = (p1 - p0).normalized; nl = new Vector2(-r9.y, r9.x); }
                     var q0 = new Vector2(p0.x - origin.x, p0.y - origin.z); var q1 = new Vector2(p1.x - origin.x, p1.y - origin.z);
                     st.c.Add(q0); st.c.Add(q1); st.n.Add(nl); st.n.Add(nl); st.v.Add(0f); st.v.Add(0f); st.paint.Add(true);
                     st.x0 = Mathf.Min(q0.x, q1.x) - 0.5f; st.x1 = Mathf.Max(q0.x, q1.x) + 0.5f; st.z0 = Mathf.Min(q0.y, q1.y) - 0.5f; st.z1 = Mathf.Max(q0.y, q1.y) + 0.5f;
