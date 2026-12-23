@@ -32,12 +32,41 @@ namespace PSXRacing
         }
 
         static void Quit() { quitting = true; }
-        static void Loaded(Scene s, LoadSceneMode m) { Look(); }
+        static void Loaded(Scene s, LoadSceneMode m)
+        {
+            Look();
+            loadedAt = Time.realtimeSinceStartupAsDouble;
+            Tone(false);        // the clean-up after a scene comes right behind this
+        }
 
         /// <summary>Every frame: is the scene's listener still there and on? Cheap while it is.</summary>
         public static void Watch()
         {
             if (scenes == null || !scenes.isActiveAndEnabled) Look();
+        }
+
+        // ---- the filter on the listener ----
+        // A clean-up of the game's memory stops every C# thread, and with it the sound card's mixer when a filter
+        // written in C# stands in its path: AudioToneChain does, on the scene's listener. After a city load that is
+        // a second of nothing, music and all (seen in PC137's recording: 1025 ms in the Uptown load, 624 ms on the
+        // way back to the menu; and measured apart: with such a filter the mixer stands still for as long as the
+        // clean-up takes, without one it goes on). Behind a loading screen the game itself makes no sound that
+        // needs the filter, so it is out of the path there and for a moment after every scene load.
+        static AudioToneChain tone;
+        static double loadedAt = -10.0;
+
+        /// <summary>PSX_MUSIC_TONEHOLD=0: the filter stays in the path, as in PC137 (for the comparison).</summary>
+        static readonly bool HoldOn = System.Environment.GetEnvironmentVariable("PSX_MUSIC_TONEHOLD") != "0";
+
+        /// <summary>Every frame: is the loading screen up?</summary>
+        public static void Covered(bool loading) => Tone(!loading && Time.realtimeSinceStartupAsDouble - loadedAt > 0.3);
+
+        static void Tone(bool on)
+        {
+#if !UNITY_WEBGL || UNITY_EDITOR
+            if (!HoldOn || tone == null || tone.enabled == on) return;
+            tone.enabled = on;
+#endif
         }
 
         static void Look()
@@ -50,6 +79,7 @@ namespace PSXRacing
                     if (l != null && l.isActiveAndEnabled && l.gameObject != spare) { scenes = l; break; }
                 if (scenes != null && scenes.GetComponent<MusicEar>() == null) scenes.gameObject.AddComponent<MusicEar>();
             }
+            tone = scenes != null ? scenes.GetComponent<AudioToneChain>() : null;
             Spare(scenes == null);
         }
 

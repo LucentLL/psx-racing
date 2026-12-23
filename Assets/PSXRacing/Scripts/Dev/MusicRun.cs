@@ -19,6 +19,8 @@ namespace PSXRacing
     /// tools/music/read_capture.py makes the WAV, the picture and the numbers of it.
     ///
     /// In the built game: PSXRacing.exe -batchmode -psx-music-check OUTFOLDER [-psx-music-venues A;B] [-psx-music-folder TRACKS].
+    /// With -psx-music-clock nothing is recorded: the recorder is a C# filter itself, and a clean-up of the game's
+    /// memory holds the mixer up through it. Only how long the music stood still is measured then, as in the game.
     /// In the editor: Editor/MusicPlayCheck.cs. INERT without the argument, and in any run that is not muted (MasterOut).
     /// </summary>
     public sealed partial class MusicRun : MonoBehaviour
@@ -82,8 +84,9 @@ namespace PSXRacing
         public static void Begin(bool newCareer)
         {
             fresh = newCareer;
-            MusicTap.Seconds = 900;
-            MusicTap.Begin();
+            clockOnly = Array.IndexOf(System.Environment.GetCommandLineArgs(), "-psx-music-clock") >= 0;
+            if (clockOnly) TracksDir = null;
+            else { MusicTap.Seconds = 900; MusicTap.Begin(); }
             var go = new GameObject("MusicCheckRunner");
             DontDestroyOnLoad(go);
             go.AddComponent<MusicRun>();
@@ -117,7 +120,26 @@ namespace PSXRacing
         MusicMoment was = (MusicMoment)(-1);
         readonly List<string> order = new List<string>();
 
-        static double T => MusicTap.Now;
+        static bool clockOnly;
+        static double T => clockOnly ? Time.realtimeSinceStartupAsDouble : MusicTap.Now;
+
+        // how long the music stood still: its place in the file against the wall clock, from look to look
+        double seenAt; int seenPos; MusicTrack seen; double stood, stoodMost;
+        void Stood()
+        {
+            MusicPlayer.Read(out _, out _, out int pos, out _);
+            double at = Time.realtimeSinceStartupAsDouble;
+            var tr = MusicPlayer.Playing; var clip = MusicPlayer.Clip;
+            if (tr != null && tr == seen && clip != null)
+            {
+                double loop = clip.length, went = (pos - seenPos) / (double)clip.frequency, real = at - seenAt;
+                went += System.Math.Round((real - went) / loop) * loop;     // (a long frame may hold whole loops)
+                double held = real - went;
+                stood += held;                                              // the places come in buffers: the sum is what counts
+                if (held > 0.085) { stoodMost = System.Math.Max(stoodMost, held); Say($"{T,7:0.00} s  the music stood still for about {held * 1000:0} ms, {MusicPlayer.Moment}, {SceneManager.GetActiveScene().name}, a frame of {real * 1000:0} ms"); }
+            }
+            seen = tr; seenPos = pos; seenAt = at;
+        }
 
         // somebody listens in every frame, and only one (counted, not heard: nothing goes to a speaker for it)
         int deaf, two, frames, spareFrames;
@@ -135,6 +157,7 @@ namespace PSXRacing
         void LateUpdate()
         {
             Listeners();
+            Stood();
             MusicPlayer.Read(out float a, out float t, out int aa, out int ta);
             var m = MusicPlayer.Moment;
             csv.Append(T.ToString("0.0000")).Append(',').Append(m).Append(',').Append(a.ToString("0.00000")).Append(',').Append(t.ToString("0.00000")).Append(',')
@@ -185,6 +208,7 @@ namespace PSXRacing
             Say("moments in order: " + string.Join(" > ", order));
             Check(MusicPlayer.LockChecks > 20 && MusicPlayer.WorstDrift == 0 && MusicPlayer.Relocks == 0,
                 $"the layers were together at every look ({MusicPlayer.LockChecks} looks, worst {MusicPlayer.WorstDrift} samples, put together again {MusicPlayer.Relocks} times)");
+            Say($"the music stood still for {stood * 1000:0} ms in all, {stoodMost * 1000:0} ms at most at once{(clockOnly ? "" : " (with the recorder in the path)")}");
             Save("");
             if (!string.IsNullOrEmpty(TracksDir)) yield return Folder(TracksDir);
             Check(deaf == 0 && two == 0, $"exactly one listener in every frame ({frames} frames, {deaf} with none, {two} with two; the spare one stood in for {spareFrames})");
@@ -297,7 +321,8 @@ namespace PSXRacing
                 Level("pause", 0f);
                 foreach (var z in new[] { new Vector2Int(3840, 2160), new Vector2Int(1920, 1080), new Vector2Int(2400, 1080) })
                 {
-                    MenuKit.ScreenSizeOverride = z;
+                    foreach (var sp in FindObjectsByType<SettingsPanel>(FindObjectsInactive.Exclude)) if (sp.IsOpen) sp.Close();
+                    MenuKit.ScreenSizeOverride = z;     // (a page is laid out for the size it opens at)
                     pm.OpenSettings(SettingsTab.Audio);
                     yield return null; yield return null;
                     Shot("audio_" + z.x + "x" + z.y, z.x, z.y);

@@ -22,7 +22,7 @@ namespace PSXRacing
         CanvasGroup group;
         RectTransform box;
         Text line;
-        float t;
+        float t, look;
         int wait;
         string want;
 
@@ -169,12 +169,18 @@ namespace PSXRacing
                 Build(want);
                 if (!Place()) { group.alpha = 0f; return; }
                 want = null;
-                t = 0f;
+                t = look = 0f;
                 group.alpha = 0f;
                 canvas.enabled = true;
             }
             if (canvas == null || !canvas.enabled) return;
             t += Mathf.Min(Time.unscaledDeltaTime, 0.1f);
+            // a page opened or turned under the card: it makes way at once (the race's dials stay where they are)
+            if ((look += Time.unscaledDeltaTime) > 0.2f && !MusicWhen.IsRace(MusicPlayer.Moment))
+            {
+                look = 0f;
+                if (!Place()) { canvas.enabled = false; return; }
+            }
             group.alpha = Mathf.Clamp01(Mathf.Min(t, Seconds - t) / FadeSeconds);
             if (t >= Seconds) canvas.enabled = false;
         }
