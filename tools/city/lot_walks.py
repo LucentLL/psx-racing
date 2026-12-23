@@ -14,7 +14,9 @@
 #   * a piece of the map's own lots that was trimmed to the survey loses its strips the same way (the block's paving
 #     stays there), unless nothing of the lot would be left.
 # In the whole city: such a trimmed piece was cut to the survey GROWN 1 m, and that metre lay as a strip of asphalt outside
-# the surveyed lot's own kerb (n1547): the metre round every laid polygon is taken out of it.
+# the surveyed lot's own kerb: the metre round every laid polygon is taken out of it. A map lot the survey covers to 90 %
+# or more was never trimmed at all and stuck out the same way (n1547: the surveyed lot's kerb broke off wherever the map's
+# lot lay behind it, "against another lot"): it is trimmed here.
 # Same file format as survey_lots.py's ("PLOT" v1). A plan that already holds kind 3 is copied as it is. Offline.
 import math, os, struct, sys
 
@@ -81,7 +83,7 @@ def main():
     mp = os.path.join(HERE, "..", "..", "Assets", "PSXRacing", "Resources", "charlotte_city.bytes")
     if "--map" in a: i = a.index("--map"); mp = a[i + 1]; del a[i:i + 2]
     src, dst = a
-    sys.path.insert(0, HERE); import lanes_census
+    sys.path.insert(0, HERE); import lanes_census, survey_lots
     edges = lanes_census.read_city(mp)[1]
     disc = Point(*uptown(mp)).buffer(DISC_M, 64)
     b = open(src, "rb").read(); p = 0
@@ -100,7 +102,7 @@ def main():
     if b[:4] != b"PLOT": raise SystemExit("not a lot plan: " + src)
     p = 12; gw, gh = struct.unpack_from("<ii", b, p + 12); p += 20 + (gw * gh + 7) // 8
     head = b[:p]
-    st = dict(polys=0, asphalt=0, m2_before=0.0, m2_asphalt=0.0, m2_walk=0.0, mouths=0, gone=0, onward=0, trims=0, rims=0, rim_m2=0.0)
+    st = dict(polys=0, asphalt=0, m2_before=0.0, m2_asphalt=0.0, m2_walk=0.0, mouths=0, gone=0, onward=0, trims=0, rims=0, untrimmed=0, rim_m2=0.0)
     new, pieces = [], {}   # the new polygons (raw bytes); old index -> [(new index, kind, shape)] where it was split
     first = {}; had = False; shapes = []
     n, = take("i")
@@ -155,7 +157,7 @@ def main():
             else: st["onward"] += 1
         if best is None: st["gone"] += 1; continue
         m[0] = best[1]; mouths.append(m)
-    trims = []; laid = shapely.STRtree(shapes)
+    trims = []; laid = shapely.STRtree(shapes); done = set()
     for _ in range(take("i")[0]):
         li, np_ = take("iH"); ps = [rings() for _ in range(np_)]
         gs = [valid(Polygon(r[0], [h for h in r[1:] if len(h) >= 3])) for r in ps]
@@ -173,7 +175,21 @@ def main():
             if out and sum(q.area for q in out) < sum(g.area for g in gs) - 1.0:
                 st["trims"] += 1; ps = [rings_of(q) for q in out]
         trims.append(struct.pack("<iH", li, len(ps)) + b"".join(pack_rings(r) for r in ps))
+        done.add(li)
     if p != len(b): raise SystemExit("read %d of %d bytes" % (p, len(b)))
+    for li, g in enumerate(survey_lots.read_lots(mp)):
+        if g is None or g.is_empty or li in done or g.area < 30.0: continue
+        near = [shapes[k] for k in laid.query(g, predicate="dwithin", distance=1.2)]
+        if not near: continue
+        u = shapely.union_all(near)
+        if g.intersection(u).area < 0.9 * g.area: continue
+        # what the survey leaves out inside a lot (a planter, a building) is not the map lot's to pave either
+        full = shapely.union_all([Polygon(q.exterior) for q in polys_of(u)])
+        h = g.difference(u.buffer(1.05, join_style="mitre").union(full).difference(u))
+        qs = [q.simplify(0.05, preserve_topology=True) for q in polys_of(h) if q.area >= 20.0 and not q.buffer(-0.6).is_empty]
+        if not qs or g.area - sum(q.area for q in qs) < 0.5: continue
+        st["untrimmed"] += 1; st["rim_m2"] += g.area - sum(q.area for q in qs)
+        trims.append(struct.pack("<iH", li, len(qs)) + b"".join(pack_rings(rings_of(q)) for q in qs))
     if had: open(dst, "wb").write(b); print("already split, copied: " + dst); return
     o = head + struct.pack("<i", len(new)) + b"".join(new) + struct.pack("<i", len(mouths))
     o += b"".join(struct.pack("<iifbffffB", *m) for m in mouths) + struct.pack("<i", len(trims)) + b"".join(trims)
