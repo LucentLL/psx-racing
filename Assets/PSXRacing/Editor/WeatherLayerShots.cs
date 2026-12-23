@@ -56,6 +56,7 @@ namespace PSXRacing.EditorTools
             try
             {
                 if (!WeatherLayersCheck.Run(out string five)) Say(five);
+                ListScenes();
                 if (!Handoff(Ids[0].Trim(), out int scene)) { Finish(1); return; }
                 EditorSceneManager.OpenScene(EditorBuildSettings.scenes[scene].path);
                 EditorSettings.enterPlayModeOptionsEnabled = true;
@@ -65,6 +66,21 @@ namespace PSXRacing.EditorTools
             }
             catch (Exception e) { Say("FAILED before play: " + e); Finish(1); }
         }
+
+        /// <summary>The run's venues in the project's own build list (a sandbox's may hold a few of its scenes), for this run.</summary>
+        static void ListScenes()
+        {
+            scenesWere = EditorBuildSettings.scenes;
+            var all = new List<EditorBuildSettingsScene>(scenesWere);
+            foreach (var id in Ids)
+            {
+                int ti = TrackCatalog.IndexOf(id.Trim());
+                string path = "Assets/PSXRacing/Scenes/" + (ti >= 0 ? TrackCatalog.SceneIdOf(ti) : id.Trim()) + ".unity";
+                if (File.Exists(path) && !all.Exists(x => x.path == path)) { all.Add(new EditorBuildSettingsScene(path, true)); Say("listed " + path); }
+            }
+            EditorBuildSettings.scenes = all.ToArray();
+        }
+        static EditorBuildSettingsScene[] scenesWere;
 
         internal static bool Handoff(string id, out int scene)
         {
@@ -104,6 +120,7 @@ namespace PSXRacing.EditorTools
         static void Finish(int code)
         {
             EditorApplication.update -= Watchdog;
+            if (scenesWere != null) EditorBuildSettings.scenes = scenesWere;
             Say("DONE " + DateTime.Now.ToString("HH:mm:ss") + " code " + code);
             EditorApplication.Exit(code);
         }
