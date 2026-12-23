@@ -146,7 +146,7 @@ namespace PSXRacing.EditorTools
             // (12-23) and what a car meets of them (it drove through a bench)
             TownCollider(t3wHitV, t3wHitT, "StreetThings", parent, SolidLayer); t3wHitV.Clear(); t3wHitT.Clear();
         }
-        static void T3wReset() { TnReset(); t3wThingAt.Clear(); t3wDoors.Clear(); t3lawnY.Clear(); t3wThings.Clear(); t3wSteps.Clear(); t3wFronts.Clear(); t3wSolid.Clear(); t3wPaved.Clear(); t3wWalk.Clear(); }
+        static void T3wReset() { t3wGrid = null; TnReset(); t3wThingAt.Clear(); t3wDoors.Clear(); t3lawnY.Clear(); t3wThings.Clear(); t3wSteps.Clear(); t3wFronts.Clear(); t3wSolid.Clear(); t3wPaved.Clear(); t3wWalk.Clear(); }
         static void T3wSolid(List<Vector3> ring) => t3wSolid.Add(ring.ToArray());
         /// <summary>A shop's street front: its wall from a to c, and how far its board walk or porch comes out of it.</summary>
         static void T3wFront(List<Vector3> ring, Vector3 a, Vector3 c, Vector3 outN, float deck, float st, int side, bool shop)
@@ -154,6 +154,44 @@ namespace PSXRacing.EditorTools
             if (deck > 0.05f) t3wSolid.Add(new[] { a, a + outN * deck, c + outN * deck, c });
             if (shop) t3wFronts.Add(new T3Front { a = a, c = c, outN = outN, deck = deck, st = st, side = side, ring = ring.ToArray() });
         }
+        // ---- NOTHING GROWS THROUGH THE CONCRETE (12-23: a fern and branches through a flight of steps at 11450 m right, a boulder half on the
+        // sidewalk at 7250 m right: the forest's 3 m keep-out cells know the houses, not the walks). Built when the town and the side roads stand,
+        // before the stones are seated and the forest is planted.
+        static Dictionary<long, List<Vector3[]>> t3wGrid; static int t3wPlantsOut;
+        static long T3wKey(int x, int z) => ((long)x << 32) ^ (uint)z;
+        static void T3wPlantsBuild()
+        {
+            t3wGrid = null; t3wPlantsOut = 0; if (t3wWalk.Count + t3wPaved.Count == 0) return;
+            t3wGrid = new Dictionary<long, List<Vector3[]>>(); int stones = 0;
+            foreach (var l in new[] { t3wWalk, t3wPaved }) foreach (var r in l)
+            {
+                float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue; foreach (var v in r) { x0 = Mathf.Min(x0, v.x); x1 = Mathf.Max(x1, v.x); z0 = Mathf.Min(z0, v.z); z1 = Mathf.Max(z1, v.z); }
+                for (int x = Mathf.FloorToInt((x0 - 2f) / 6f); x <= Mathf.FloorToInt((x1 + 2f) / 6f); x++) for (int z = Mathf.FloorToInt((z0 - 2f) / 6f); z <= Mathf.FloorToInt((z1 + 2f) / 6f); z++)
+                { long k = T3wKey(x, z); if (!t3wGrid.TryGetValue(k, out var q)) t3wGrid[k] = q = new List<Vector3[]>(); q.Add(r); }
+            }
+            for (int i = cliffPlaces.Count - 1; i >= 0; i--)
+            {
+                var c = cliffPlaces[i]; if (c.r <= 0f || !T3wOnWalk(c.pos.x, c.pos.z, Mathf.Min(2f, c.r * 0.8f))) continue;
+                if (c.solid != null) UnityEngine.Object.DestroyImmediate(c.solid); cliffPlaces.RemoveAt(i); stones++;
+            }
+            Log($"Stage world walks (TOWN 3), kept clear: {t3wWalk.Count + t3wPaved.Count} pieces of concrete, {stones} stones that lay on them left out.");
+        }
+        /// <summary>Is there concrete of the town's within <paramref name="m"/> metres (2 at most) of a point?</summary>
+        static bool T3wOnWalk(float x, float z, float m)
+        {
+            if (t3wGrid == null || !t3wGrid.TryGetValue(T3wKey(Mathf.FloorToInt(x / 6f), Mathf.FloorToInt(z / 6f)), out var l)) return false;
+            foreach (var r in l)
+            {
+                if (MsInRing(r, x, z)) return true;
+                for (int i = 0, j = r.Length - 1; i < r.Length; j = i++)
+                {
+                    float ex = r[i].x - r[j].x, ez = r[i].z - r[j].z, t = Mathf.Clamp01(((x - r[j].x) * ex + (z - r[j].z) * ez) / Mathf.Max(1e-6f, ex * ex + ez * ez)), dx = r[j].x + ex * t - x, dz = r[j].z + ez * t - z;
+                    if (dx * dx + dz * dz < m * m) return true;
+                }
+            }
+            return false;
+        }
+
         static bool T3wIn(List<Vector3[]> l, float x, float z) { foreach (var r in l) if (MsInRing(r, x, z)) return true; return false; }
 
         /// <summary>The sidewalks of the town's street fronts (metres from-to along the route), and the forecourts.</summary>

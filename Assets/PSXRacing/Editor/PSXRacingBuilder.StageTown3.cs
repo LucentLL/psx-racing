@@ -183,10 +183,45 @@ namespace PSXRacing.EditorTools
             t3PartyWin = 0; t3Awnings = 0; t3Piers = 0; t3Dormers = 0; t3StoneChim = 0; t3Wings = 0; t3PackWalls = 0;
             for (int i = 0; i < bs.Length; i++)
             {
-                var b = bs[i];
+                var b = on ? T3CutBack(i, bs[i]) : bs[i];
                 if (!on || !Town3Splits(i, b, o)) o.Add((i, b, null));
             }
             return o;
+        }
+
+        static int t3Short;
+        /// <summary>
+        /// (12-23) A shop on a lot that climbs behind it stands at its street side, cut into the hill. A deep one (32 m, 7806 m right) ran on into the
+        /// slope until the grass lay on its roof: such a building ends where the ground behind comes within 1.6 m of its eave (9 m deep at the least).
+        /// </summary>
+        static WorldBuilding T3CutBack(int i, WorldBuilding b)
+        {
+            if (b.xz == null || b.xz.Length < 8 || b.area < 60f || b.area > 4000f || (b.role ?? "").Length > 0 || b.fx * b.fx + b.fz * b.fz <= 0.25f) return b;
+            string kind = b.kind ?? "yes", zone = b.zone ?? "lake";
+            if (!(zone == "village" || zone == "downtown" || zone == "inlet" || (zone == "batcave" && b.dist < 40f)) || kind == "house" || kind == "shed" || kind == "garage" || kind == "garages" || kind == "roof") return b;
+            var ring = WorldPts(b.xz); Vector3 cen = Vector3.zero; foreach (var p in ring) cen += p; cen /= ring.Length;
+            float sxx = 0, szz = 0, sxz = 0; foreach (var p in ring) { float dx = p.x - cen.x, dz = p.z - cen.z; sxx += dx * dx; szz += dz * dz; sxz += dx * dz; }
+            float ang = 0.5f * Mathf.Atan2(2f * sxz, sxx - szz); Vector3 ax = new Vector3(Mathf.Cos(ang), 0, Mathf.Sin(ang)), az = new Vector3(-ax.z, 0, ax.x), toRoad = new Vector3(b.fx, 0, b.fz).normalized;
+            // o: the way out of its front; s: along the front
+            Vector3 o = Mathf.Abs(Vector3.Dot(toRoad, ax)) > Mathf.Abs(Vector3.Dot(toRoad, az)) ? ax : az; if (Vector3.Dot(o, toRoad) < 0f) o = -o; Vector3 s = new Vector3(o.z, 0, -o.x);
+            float s0 = float.MaxValue, s1 = float.MinValue, d0 = float.MaxValue, d1 = float.MinValue, gMax = b.g1;
+            foreach (var p in ring) { float u = Vector3.Dot(p - cen, s), w = Vector3.Dot(p - cen, o); s0 = Mathf.Min(s0, u); s1 = Mathf.Max(s1, u); d0 = Mathf.Min(d0, w); d1 = Mathf.Max(d1, w); gMax = Mathf.Max(gMax, WorldGroundY(p.x, p.z)); }
+            if (d1 - d0 < 11f || b.area / Mathf.Max(1f, (s1 - s0) * (d1 - d0)) < 0.85f) return b;
+            float gl = float.MaxValue, gh = float.MinValue;
+            for (int q = 0; q <= 8; q++) { Vector3 p = cen + s * Mathf.Lerp(s0, s1, q / 8f) + o * (d1 + 1.5f); float g = WorldGroundY(p.x, p.z); gl = Mathf.Min(gl, g); gh = Mathf.Max(gh, g); }
+            if (gMax + 0.2f - gl <= 2f) return b;
+            float eave = gh + 0.25f + 2f * 3.4f, deep = d1 - d0;
+            for (float t = 9f; t < d1 - d0; t += 0.5f)
+            {
+                float g = float.MinValue; for (int q = 0; q <= 8; q++) { Vector3 p = cen + s * Mathf.Lerp(s0 - 0.5f, s1 + 0.5f, q / 8f) + o * (d1 - t); g = Mathf.Max(g, Mathf.Max(WorldGroundY(p.x, p.z), DrapeY(p.x, p.z))); }
+                if (g > eave - 1.6f) { deep = t; break; }
+            }
+            if (deep > d1 - d0 - 1f) return b;
+            var c = new[] { cen + s * s0 + o * d1, cen + s * s1 + o * d1, cen + s * s1 + o * (d1 - deep), cen + s * s0 + o * (d1 - deep) };
+            float g0 = float.MaxValue, g1 = float.MinValue; foreach (var p in c) { float g = WorldGroundY(p.x, p.z); g0 = Mathf.Min(g0, g); g1 = Mathf.Max(g1, g); }
+            t3Short++; t3wDebug.Append($"\n[short {i} {b.st:0} {(b.side > 0 ? "L" : "R")}: {deep:0.0} m deep of {d1 - d0:0.0}, eave {eave:0.0}]");
+            return new WorldBuilding { xz = new[] { c[0].x, c[0].z, c[1].x, c[1].z, c[2].x, c[2].z, c[3].x, c[3].z }, kind = b.kind, levels = b.levels, roof = b.roof, height = b.height, st = b.st, side = b.side, dist = b.dist,
+                area = (s1 - s0) * deep, zone = b.zone, role = b.role, fx = b.fx, fz = b.fz, g0 = g0, g1 = g1 };
         }
 
         static bool Town3Splits(int i, WorldBuilding b, List<(int, WorldBuilding, Town3Bay)> o)
