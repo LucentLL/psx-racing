@@ -21,7 +21,7 @@ namespace PSXRacing.EditorTools
     ///   no traffic car born within 30 m of it.
     /// Then DRIVE TO THE START, the debug map's jump and R reset, the same questions. The scene's own start also stands
     /// 20 s with nobody at the wheel.
-    ///   -executeMethod PSXRacing.EditorTools.RoamStartCheck.Run   [PSX_ROAM_SHOTS=folder: two pictures of the start]
+    ///   -executeMethod PSXRacing.EditorTools.RoamStartCheck.Run   (-nographics will do) [PSX_ROAM_SHOTS=folder: two pictures of the start]
     /// Report: PSXRacing_roam_start.txt at the project root, last line ALL PASS or n FAIL(s).
     /// </summary>
     public static class RoamStartCheck
@@ -35,11 +35,19 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < TrackCatalog.Count && venue < 0; i++) if (TrackCatalog.At(i).IsRoam) venue = i;   // Offered() never lists free roam
             if (venue < 0) { File.WriteAllText(ReportPath, "FAIL no free roam in this build"); EditorApplication.Exit(1); return; }
             EditorSceneManager.OpenScene(EditorBuildSettings.scenes[TrackCatalog.SceneIndex(venue)].path);
+            NoCameras();
             RaceGridShots.Prime(venue);
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             EditorApplication.playModeStateChanged += OnState;
             EditorApplication.EnterPlaymode();
+        }
+
+        /// <summary>-nographics: URP's city passes crash without a device, and nothing is looked at.</summary>
+        internal static void NoCameras()
+        {
+            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null) return;
+            foreach (var c in Object.FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None)) c.enabled = false;
         }
 
         static void OnState(PlayModeStateChange st)
@@ -130,6 +138,8 @@ namespace PSXRacing.EditorTools
             EditorApplication.Exit(failures == 0 ? 0 : 1);
         }
 
+        void Update() => RoamStartCheck.NoCameras();   // one made or switched on since
+
         static IEnumerator Settle() { float t = Time.time + 1.5f; while (Time.time < t) yield return null; }
         static Vector2 Flat(Vector3 v) => new Vector2(v.x, v.z);
         void Say(bool ok, string s) { if (!ok) failures++; Line((ok ? "ok   " : "FAIL ") + s); }
@@ -137,6 +147,7 @@ namespace PSXRacing.EditorTools
         /// <summary>After every Awake, before any Start: the scene as if it had been built with its spawn on this street.</summary>
         void Loaded(Scene sc, LoadSceneMode m)
         {
+            RoamStartCheck.NoCameras();
             var mode = FindAnyObjectByType<CityMode>(FindObjectsInactive.Include);
             player = mode != null ? mode.player : null;
             if (player == null || now == null || now.edge < 0) return;
