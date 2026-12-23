@@ -205,7 +205,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "hudsteady", group = LabGroup.World, name = "HUD: STEADY", when = LabWhen.Now,
-                look = "In Charlotte, driving and paused: the speedo, the map and the times stand still on the screen. OLD: they tremble by up to a pixel.",
+                look = "In Charlotte, driving and paused: the speedo, the map and the times stand still on the screen. OLD: they may tremble a little.",
                 env = new[] { "PSX_HUDSTEADY" }, members = new[] { "SpeedBlur.HudSteady" },
             });
             Register(new LabRow

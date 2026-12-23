@@ -21,6 +21,7 @@ namespace PSXRacing
     ///  shot:NAME        one picture kept and written                 cmp:A:B  two kept pictures compared
     ///  view:NAME        the driver's view                            hud:M    the HUD at M metres
     ///  lab:ID           a LAB row turned over (again: back)          set:Type.Member:V  a static
+    ///  hudonly:1|0      nothing of the world drawn, the race goes on: what of the HUD moves by itself
     ///  gpuwait:0|1      0 = the frames run as they come, not one by one behind the graphics card
     ///  even:1|0         every frame a 60th of a second of the game   state:NAME  the clocks and the sound, logged
     ///  mark:NAME        this moment of the race: picture, cars, lens
@@ -33,6 +34,7 @@ namespace PSXRacing
         sealed class StillShot { public byte[] px; public int w, h; public Vector3 lens; public Quaternion turn; public double at; public List<(string who, Vector3 p, Quaternion r, float rpm, float kmh)> cars; }
         readonly Dictionary<string, StillShot> stillShots = new Dictionary<string, StillShot>();
         StringBuilder stillLog;
+        int? stillMask; CameraClearFlags stillClear; Color stillBack;
         Texture2D stillTex;
         static readonly CultureInfo SCI = CultureInfo.InvariantCulture;
 
@@ -201,6 +203,10 @@ namespace PSXRacing
                         StillSay("SET " + A(1) + " = " + A(2) + (done ? "" : ": NOT FOUND"));
                         break;
                     }
+                    case "hudonly":   // the HUD over black, the race running on behind it
+                        if (A(1) != "0") { if (stillMask == null) { stillMask = off.cam.cullingMask; stillClear = off.cam.clearFlags; stillBack = off.cam.backgroundColor; } off.cam.cullingMask = 0; off.cam.clearFlags = CameraClearFlags.SolidColor; off.cam.backgroundColor = Color.black; }
+                        else if (stillMask != null) { off.cam.cullingMask = stillMask.Value; off.cam.clearFlags = stillClear; off.cam.backgroundColor = stillBack; stillMask = null; }
+                        yield return null; yield return null; StillSay("HUDONLY " + A(1)); break;
                     case "gpuwait": OffscreenView.Wait = A(1) != "0"; StillSay("GPUWAIT " + A(1)); break;
                     case "even": Time.captureDeltaTime = A(1) == "0" ? 0f : 1f / 60f; break;
                     case "state": StillSay("STATE " + A(1) + ": " + StillState()); break;

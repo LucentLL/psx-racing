@@ -1266,6 +1266,11 @@ namespace PSXRacing
         /// LAB row "hudsteady"; PSX_HUDSTEADY=0: a child of the lens, as PC137.</summary>
         public static bool HudSteady = System.Environment.GetEnvironmentVariable("PSX_HUDSTEADY") != "0";
 
+        /// <summary>A camera that draws the HUD's layer and nothing of the world. What is chosen by its distance from the
+        /// camera (snow windrows, a broken car's cabin) passes it by: at the origin it is far from everything, and it
+        /// switched all of that off and the view on again every frame.</summary>
+        public static bool DrawsHudOnly(Camera c) => c != null && (c.cullingMask & ~(1 << HudLayer)) == 0;
+
         void SeatHudCamera(Camera c)
         {
             var t = c.transform;
