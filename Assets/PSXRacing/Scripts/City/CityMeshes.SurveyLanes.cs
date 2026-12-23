@@ -250,6 +250,7 @@ namespace PSXRacing.City
         {
             SlPlanned = 0;
             foreach (var e in map.edges) e.plan = null;
+            LineModel.RelayList = string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_SL_RELAYS")) ? null : new Dictionary<(int e, bool atA), float>();
             if (!SurveyLanesOn || !LanePlanLoaded(map)) return;
             foreach (var e in map.edges)
             {
@@ -315,6 +316,13 @@ namespace PSXRacing.City
         {
             SlShifted = SlSides = SlFloored = 0;
             if (!SurveyLanesOn || slEdges != map.edges.Length) return;
+            // for tools/city/lane_plan.py (LP_RELAYS): where the line model runs the lanes across itself, the plan holds them still
+            if (LineModel.RelayList != null)
+            {
+                var sb = new System.Text.StringBuilder(); var keys = new List<(int e, bool atA)>(LineModel.RelayList.Keys); keys.Sort();
+                foreach (var q in keys) sb.Append(q.e).Append('\t').Append(q.atA ? 0 : 1).Append('\t').Append(LineModel.RelayList[q].ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
+                System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("PSX_SL_RELAYS"), sb.ToString());
+            }
             var clock = System.Diagnostics.Stopwatch.StartNew();
             foreach (var e in map.edges)
             {
