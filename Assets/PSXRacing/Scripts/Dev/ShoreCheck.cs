@@ -26,7 +26,7 @@ namespace PSXRacing
         public sealed class Seen
         {
             public int sand, whiteDry, linePoints; public float straight, corner; public Vector3 worst, straightAt, cornerAt;
-            public bool CanJudge => sand >= 400;
+            public bool judged; public bool CanJudge => judged && sand >= 400;
             public bool DryOk => CanJudge && whiteDry == 0;
             public bool LineOk => linePoints >= 40 && straight <= StraightMaxM;
             public bool CornerOk => corner <= CornerMaxDeg;
@@ -60,7 +60,7 @@ namespace PSXRacing
             int n = Mathf.CeilToInt(FarM / StepM);
             var spots = new List<(int col, int row, float x, float z, float h, Color32 c)>(60000);
             int side = 2 * n + 1; var bright = new short[side * side]; for (int k = 0; k < bright.Length; k++) bright[k] = -1;
-            var blue = new List<int>(20000);
+            var blue = new List<int>(20000); var low = new List<int>(20000);
             for (int i = -n; i <= n; i++)
             {
                 float x = eye.x + i * StepM;
@@ -76,11 +76,14 @@ namespace PSXRacing
                     var c = px[Mathf.Min(h - 1, (int)(v.y * h)) * w + Mathf.Min(w - 1, (int)(v.x * w))];
                     float over = y - seaY - WhiteEnds(newShore, x, t);
                     spots.Add((i + n, j + n, x, z, over, c)); bright[(j + n) * side + i + n] = c.b;
-                    if (over > 0.10f) blue.Add(c.b);
+                    if (over > 0.10f) blue.Add(c.b); else if (over > 0f) low.Add(c.b);
                 }
             }
             s.sand = 0; foreach (var p in spots) if (p.h > 0f) s.sand++;
-            if (blue.Count > 0)
+            // (the sand's own colour: from well above the wave, or, when the picture has little of that, from just above it)
+            if (blue.Count < 200) blue.AddRange(low);
+            s.judged = blue.Count >= 200;
+            if (s.judged)
             {
                 blue.Sort(); float mid = blue[blue.Count / 2];
                 bool White(Color32 c) { int hi = Mathf.Max(c.r, Mathf.Max(c.g, c.b)), lo = Mathf.Min(c.r, Mathf.Min(c.g, c.b)); return c.b > mid * 1.4f + 6f && hi - lo < 0.22f * hi; }
