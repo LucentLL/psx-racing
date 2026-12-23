@@ -406,6 +406,10 @@ namespace PSXRacing
                 if (k.jumps > 0 && respawnAt < 0) { respawnAt = Mathf.RoundToInt(t * 10f); if (t > 1f) break; }
             }
             rec = null;
+            // a car that was put back: the lens has a second to follow it there (the first run's picture was the lens on its way)
+            if (k.jumps > 0) for (float w = 0f; w < 1.2f; w += Time.deltaTime) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; }
+            var lens = Camera.main;
+            if (k.jumps > 0 && lens != null) Check(Vector3.Distance(lens.transform.position, car.Body.position) < 15f, id + $": the camera is with the car after it is put back ({Vector3.Distance(lens.transform.position, car.Body.position):0.0} m)");
             if (pictures) Png("play_" + id + "_3_end");
             var L = LedgerOf(car);
             int added = CountWater(L) - before;
