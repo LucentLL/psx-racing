@@ -274,14 +274,21 @@ namespace PSXRacing.City
         const float Sb3ParapetM = 0.6f;
         public static int Sb3StripWalls, Sb3Fascias;
 
+        /// <summary>Are its side and back walls brick (five in eight), or painted block?</summary>
+        static bool Sb9SideBrick(int seed) => ((((uint)seed * 40503u) >> 9) & 7u) < 5u;
+        /// <summary>The paint of a block wall: buff, putty, grey, tan. (It wore the front's white panel: in the sun a 45 m end wall was a
+        /// blank white box, brighter than the sky behind it.)</summary>
+        static Color32 Sb9BlockPaint(int seed) => HmTint(SbBlocks[(((uint)seed * 40503u) >> 17) % (uint)SbBlocks.Length]);
+        static readonly Vector3[] SbBlocks = { new Vector3(0.76f, 0.68f, 0.54f), new Vector3(0.66f, 0.63f, 0.56f), new Vector3(0.58f, 0.60f, 0.61f), new Vector3(0.70f, 0.58f, 0.46f) };
+
         /// <summary>A side or a back of a one-storey strip: brick, or painted block, from the foot to a coping. No windows.</summary>
         static void Sb3StripWall(TileMeshes tm, Vector2 a, Vector2 c, float ya, float y1, Vector2 n, int seed, float floor)
         {
             Sb3Look(seed, out var panel, out var accent, out var brickT, out _);
             var keep = Bucket.Tint; Vector3 N = new Vector3(n.x, 0f, n.y);
             uint fh = (uint)seed * 40503u;
-            bool brick = ((fh >> 9) & 1u) == 0u; int kind = brick ? HmNew : HmPaint;
-            Color32 wall = brick ? brickT : HmTint(new Vector3(panel.r, panel.g, panel.b) / 118f);
+            bool brick = Sb9SideBrick(seed); int kind = brick ? HmNew : HmPaint;
+            Color32 wall = brick ? brickT : Sb9BlockPaint(seed);
             float W = Vector2.Distance(a, c);
             Vector2 dir = (c - a).normalized;
             Color32 Shade(Color32 k, float g) => new Color32((byte)Mathf.Clamp(k.r * g, 0f, 255f), (byte)Mathf.Clamp(k.g * g, 0f, 255f), (byte)Mathf.Clamp(k.b * g, 0f, 255f), k.a);
@@ -301,7 +308,7 @@ namespace PSXRacing.City
                 Vector2 o = n * 0.025f;
                 Bucket.Tint = Shade(wall, 0.72f);
                 HmPlain(tm, kind, a + o, c + o, ya, Mathf.Max(floor, ya) + 0.75f, n, floor, 0f);
-                Bucket.Tint = panel;
+                Bucket.Tint = brick ? panel : accent;
                 Sb2Trim(tm, L(a + o, y1 - 0.86f, tm), L(c + o, y1 - 0.86f, tm), L(c + o, y1 - 0.58f, tm), L(a + o, y1 - 0.58f, tm), N);
                 for (int k = 0; k <= bays; k++)
                 {
@@ -377,9 +384,9 @@ namespace PSXRacing.City
             if (y1 > yg + 0.05f)
             {
                 Sb3Look(seed, out var panel, out _, out var brickT, out _);
-                bool brick = !front && ((((uint)seed * 40503u) >> 9) & 1u) == 0u;   // (Sb3StripWall's own draw)
+                bool brick = !front && Sb9SideBrick(seed);   // (Sb3StripWall's own draw)
                 Bucket.FacOn = false;
-                Bucket.Tint = brick ? brickT : HmTint(new Vector3(panel.r, panel.g, panel.b) / 118f);
+                Bucket.Tint = brick ? brickT : front ? HmTint(new Vector3(panel.r, panel.g, panel.b) / 118f) : Sb9BlockPaint(seed);
                 HmPlain(tm, brick ? HmNew : HmPaint, a, c, yg, y1, n, floor, 0f);
                 Sb3FarWalls++;
             }
