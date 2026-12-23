@@ -274,6 +274,7 @@ namespace PSXRacing
             if (cam == null || cam.cameraType == CameraType.Preview) return;
             if (waiting != null && waitingSnow != null) { var p = waiting; var sn = waitingSnow; waiting = null; waitingSnow = null; Build(p, sn); }
             if (root == null) return;
+            if (SpeedBlur.DrawsHudOnly(cam)) return;   // (the HUD's camera stands at the origin)
             CullFor(cam.transform.position);
         }
 

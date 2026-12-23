@@ -233,7 +233,7 @@ namespace PSXRacing
                     occPendFans = fans;
                     occJob = RaycastCommand.ScheduleBatch(occCmds.GetSubArray(0, total), occHits.GetSubArray(0, total * perRay), 32, perRay, fill);
                     occPending = true;
-                    occAt0 = Time.realtimeSinceStartup;
+                    occAt0 = Time.realtimeSinceStartup; occSentFrame = Time.frameCount;
                     Night4PhysicsFence.Ensure();
                     Unity.Jobs.JobHandle.ScheduleBatchedJobs();
                     if (!OccAsync) OccCollect(true);
@@ -270,6 +270,10 @@ namespace PSXRacing
         public const float OccStaleM = 40f, OccRowStaleM = 6f;
         /// <summary>Since load (tests): reaches read over 8 frames after the one before, and reaches thrown away.</summary>
         public static int OccLate, OccThrown;
+        /// <summary>Tests only (0 in the game): a batch counts as back this many frames after it went out, as it does on a busy
+        /// machine; a measuring run waits for the graphics card and never sees that. "set:CarLights.OccTestLate:5".</summary>
+        public static int OccTestLate;
+        static int occSentFrame;
         [System.NonSerialized] Vector3 occPos, occDir;
         bool OccElsewhere(float m) => occCur == null || (transform.position - occPos).sqrMagnitude > m * m || Vector3.Dot(transform.forward, occDir) < 0.8f;
 
@@ -277,7 +281,7 @@ namespace PSXRacing
         static void OccCollect(bool wait)
         {
             if (!occPending) return;
-            if (!wait && !occJob.IsCompleted) return;
+            if (!wait && (!occJob.IsCompleted || (OccTestLate > 0 && Time.frameCount - occSentFrame < OccTestLate))) return;
             occJob.Complete();
             occPending = false;
             float now = PictureClock.time;

@@ -21,6 +21,8 @@ namespace PSXRacing
     ///  shot:NAME        one picture kept and written                 cmp:A:B  two kept pictures compared
     ///  view:NAME        the driver's view                            hud:M    the HUD at M metres
     ///  lab:ID           a LAB row turned over (again: back)          set:Type.Member:V  a static
+    ///  hudonly:1|0      nothing of the world drawn, the race goes on: what of the HUD moves by itself
+    ///  gpuwait:0|1      0 = the frames run as they come, not one by one behind the graphics card
     ///  even:1|0         every frame a 60th of a second of the game   state:NAME  the clocks and the sound, logged
     ///  mark:NAME        this moment of the race: picture, cars, lens
     ///  replay:1|0       the replay begins / is left                  rcam:MODE  its lens    rpause:1|0
@@ -32,6 +34,7 @@ namespace PSXRacing
         sealed class StillShot { public byte[] px; public int w, h; public Vector3 lens; public Quaternion turn; public double at; public List<(string who, Vector3 p, Quaternion r, float rpm, float kmh)> cars; }
         readonly Dictionary<string, StillShot> stillShots = new Dictionary<string, StillShot>();
         StringBuilder stillLog;
+        int? stillMask; CameraClearFlags stillClear; Color stillBack;
         Texture2D stillTex;
         static readonly CultureInfo SCI = CultureInfo.InvariantCulture;
 
@@ -189,7 +192,7 @@ namespace PSXRacing
                     }
                     case "cmp": StillCompare(A(1), A(2)); break;
                     case "view": if (System.Enum.TryParse(A(1), true, out ChaseCamera.View vw)) ChaseCamera.PreviewView(vw); break;
-                    case "hud": { var sb = FindFirstObjectByType<SpeedBlur>(); if (sb != null && sb.hudCanvas != null) sb.hudCanvas.planeDistance = F(1, 50f); StillSay("HUD at " + A(1) + " m" + (sb == null ? ": no SpeedBlur" : ", own camera " + (sb.hudCanvas.worldCamera != off.cam))); break; }
+                    case "hud": { var sb = FindFirstObjectByType<SpeedBlur>(); if (sb != null && sb.hudCanvas != null) { sb.hudCanvas.planeDistance = F(1, 50f); if (sb.HudCamera != null) sb.HudCamera.farClipPlane = Mathf.Max(2f, F(1, 50f) * 2f); } StillSay("HUD at " + A(1) + " m" + (sb == null ? ": no SpeedBlur" : ", own camera " + (sb.hudCanvas.worldCamera != off.cam))); break; }
                     case "lab": { var row = LabSwitches.Find(A(1)); if (row != null) LabSwitches.Set(row, !row.chosen, false); StillSay("LAB " + A(1) + (row == null ? ": no such row" : " now " + (row.chosen ? "on" : "off"))); break; }
                     case "set":
                     {
@@ -200,6 +203,11 @@ namespace PSXRacing
                         StillSay("SET " + A(1) + " = " + A(2) + (done ? "" : ": NOT FOUND"));
                         break;
                     }
+                    case "hudonly":   // the HUD over black, the race running on behind it
+                        if (A(1) != "0") { if (stillMask == null) { stillMask = off.cam.cullingMask; stillClear = off.cam.clearFlags; stillBack = off.cam.backgroundColor; } off.cam.cullingMask = 0; off.cam.clearFlags = CameraClearFlags.SolidColor; off.cam.backgroundColor = Color.black; }
+                        else if (stillMask != null) { off.cam.cullingMask = stillMask.Value; off.cam.clearFlags = stillClear; off.cam.backgroundColor = stillBack; stillMask = null; }
+                        yield return null; yield return null; StillSay("HUDONLY " + A(1)); break;
+                    case "gpuwait": OffscreenView.Wait = A(1) != "0"; StillSay("GPUWAIT " + A(1)); break;
                     case "even": Time.captureDeltaTime = A(1) == "0" ? 0f : 1f / 60f; break;
                     case "state": StillSay("STATE " + A(1) + ": " + StillState()); break;
                     case "replay":
@@ -238,7 +246,7 @@ namespace PSXRacing
                 }
                 Post(id + "_still.txt", stillLog.ToString());
             }
-            Time.captureDeltaTime = 0f; StillArm("new");
+            Time.captureDeltaTime = 0f; StillArm("new"); OffscreenView.Wait = true;
             if (RaceReplay.Playing) RaceReplay.Instance.End();
             Time.timeScale = 1f; AudioListener.pause = false;
             StillSay("STILL DONE " + id);

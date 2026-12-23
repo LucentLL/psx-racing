@@ -201,6 +201,13 @@ namespace PSXRacing
                 look = "With REFLECTIONS: FAST FACES on, from behind the car: the rear window mirrors the sky and the city from edge to edge. OLD: the road in the middle of the glass, black beside it.",
                 env = new[] { "PSX_FACEPOSE" }, members = new[] { "FaceDrawer.OwnPose" },
             });
+            // (12-23, owner: "hud jiggles" in a pause)
+            Register(new LabRow
+            {
+                id = "hudsteady", group = LabGroup.World, name = "HUD: STEADY", when = LabWhen.Now,
+                look = "In Charlotte, driving and paused: the speedo, the map and the times stand still on the screen. OLD: they may tremble a little.",
+                env = new[] { "PSX_HUDSTEADY" }, members = new[] { "SpeedBlur.HudSteady" },
+            });
             Register(new LabRow
             {
                 id = "mirrordirect", group = LabGroup.Cars, name = "MIRRORS: FAST", when = LabWhen.Now,

@@ -1124,6 +1124,7 @@ namespace PSXRacing
             // resize, rotation and PICTURE change. URP itself ignores an
             // overlay camera's target; this is for the canvas.
             if (!split || hudCam == null) return;
+            SeatHudCamera(hudCam);
             if (hudCam.targetTexture != cam.targetTexture)
                 hudCam.targetTexture = cam.targetTexture;
             // The HUD grows at runtime — the track map, a rival's dot, the
@@ -1225,12 +1226,12 @@ namespace PSXRacing
             return true;
         }
 
-        /// <summary>How far in front of its camera the HUD hangs while it has one of its own. It was a metre: a pixel of
-        /// the 2054 lines is 0.6 mm there, and five kilometres out (Charlotte) a float steps by 0.5 mm, so every
-        /// frame the lens moved the whole HUD was rounded up to a pixel this way or that ("hud jiggles", owner
-        /// 2026-12-23). At fifty metres the same step is a sixtieth of a pixel; the size on the screen is the same,
-        /// and nothing can stand in front of it (this camera draws the HUD alone).</summary>
-        static readonly float HudPlaneM = System.Environment.GetEnvironmentVariable("PSX_HUDPLANE") == "0" ? 1f : 50f;
+        /// <summary>How far in front of its camera the HUD hangs while it has one of its own: a metre. A pixel of the
+        /// 2054 lines is 0.6 mm there, and five kilometres out (Charlotte) a float steps by 0.5 mm, so a lens that moves
+        /// CAN round the whole HUD up to a pixel this way or that ("hud jiggles", owner 2026-12-23). PSX_HUDPLANE=50
+        /// hangs it at fifty metres (a sixtieth of a pixel). Off: in the pause that was measured the lens stood without
+        /// it, and no picture has shown the HUD at fifty metres yet.</summary>
+        static readonly float HudPlaneM = System.Environment.GetEnvironmentVariable("PSX_HUDPLANE") == "50" ? 50f : 1f;
 
         Camera MakeHudCamera()
         {
@@ -1253,7 +1254,30 @@ namespace PSXRacing
             data.renderShadows = false;
             data.requiresColorOption = CameraOverrideOption.Off;
             data.requiresDepthOption = CameraOverrideOption.Off;
+            SeatHudCamera(c);
             return c;
+        }
+
+        /// <summary>THE HUD STANDS ON ITS OWN CAMERA (owner 12-23: "hud jiggles"). The canvas hangs a metre before the HUD
+        /// camera, and that camera was a child of the lens: five kilometres from the origin (Charlotte) a float steps by
+        /// 0.5 mm, a pixel of the 2054 lines is 0.6 mm at a metre, so each time the lens moved, by however little, the whole
+        /// HUD was rounded up to a pixel this way or that. The HUD has no business in the world: its camera stands at the
+        /// origin and never moves, and nothing the lens does can reach it. It draws its own layer alone, two metres deep.
+        /// LAB row "hudsteady"; PSX_HUDSTEADY=0: a child of the lens, as PC137.</summary>
+        public static bool HudSteady = System.Environment.GetEnvironmentVariable("PSX_HUDSTEADY") != "0";
+
+        /// <summary>A camera that draws the HUD's layer and nothing of the world. What is chosen by its distance from the
+        /// camera (snow windrows, a broken car's cabin) passes it by: at the origin it is far from everything, and it
+        /// switched all of that off and the view on again every frame.</summary>
+        public static bool DrawsHudOnly(Camera c) => c != null && (c.cullingMask & ~(1 << HudLayer)) == 0;
+
+        void SeatHudCamera(Camera c)
+        {
+            var t = c.transform;
+            var want = HudSteady && Application.isPlaying ? null : cam.transform;
+            if (t.parent == want) return;
+            t.SetParent(want, false);
+            t.localPosition = Vector3.zero; t.localRotation = Quaternion.identity; t.localScale = Vector3.one;
         }
 
         static void SetLayer(Transform root, int layer)

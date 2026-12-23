@@ -123,6 +123,10 @@ namespace PSXRacing.City
             }
             return twin;
         }
+        /// <summary>PC: the pool stands at 512 tiles from the start (12-23). A city race's 220 tiles of course and the ring round the car
+        /// passed 256 in the owner's own session and in a paused test: the whole forest was made again, and for a moment every tree
+        /// showed its far form. The same 512 it grew to; 72 MB more on the graphics card in a small ring. PSX_TREE_POOL=0: as before.</summary>
+        static readonly bool WholePool = !Application.isMobilePlatform && System.Environment.GetEnvironmentVariable("PSX_TREE_POOL") != "0";
         const int FirstSlots = 128;   // the baked city's 9 x 9 ring (PlatformProfile.CityRingBaked), its anchors and the tiles leaving
 
         CityTreeKit kit;
@@ -244,7 +248,7 @@ namespace PSXRacing.City
             byRole = new int[nr][];
             for (int r = 0; r < nr; r++) byRole[r] = lists[r].ToArray();
             Setup3();
-            MakeForest(NewTrees ? FirstSlots * 2 : FirstSlots);   // (trees-1217: the cards' trees are plants too - grown at once, not in the middle of a drive)
+            MakeForest(NewTrees ? FirstSlots * (WholePool ? 4 : 2) : FirstSlots);   // (trees-1217: the cards' trees are plants too - grown at once, not in the middle of a drive)
             MatchCards(true);
             string tp = System.Environment.GetEnvironmentVariable("PSX_CT_TRACE");
             if (string.IsNullOrEmpty(tp) && PerfTour.Active)
