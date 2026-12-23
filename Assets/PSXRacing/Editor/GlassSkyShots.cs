@@ -30,6 +30,7 @@ namespace PSXRacing.EditorTools
             string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "glasssky");
             Directory.CreateDirectory(dir);
             foreach (var f in Directory.GetFiles(dir)) File.Delete(f);
+            Debug.Log("[GlassSky] drawing");   // (the runner: the import is over)
             var log = new StringBuilder();
             CarDotsShots.W = 1280; CarDotsShots.H = 720;
             SkyModePrefs.Dynamic = true;
