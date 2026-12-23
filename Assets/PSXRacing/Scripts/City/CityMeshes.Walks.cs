@@ -1274,7 +1274,18 @@ namespace PSXRacing.City
         const float WalkRollFaceOut = 0.22f, WalkRollNoseOut = 0.40f;
         /// <summary>How finely a walk span (and its wings past the ends) is read for cuts.</summary>
         const float CurbWingStepM = 0.5f;
-        static readonly List<float> wingCutU = new List<float>(64);
+        static readonly List<float> wingCutU = new List<float>(64); static readonly List<float> wingCutW = new List<float>(32);   // (ROADSALL-63) and each cut's own wing
+        /// <summary>(ROADSALL-63) Is the plan point on the mouth of a surveyed CAR PARK? Beside it the curb comes up over LotEntTaperM, as beside every lot entrance today.</summary>
+        static bool SurveyLotMouthAt(CityMap map, float x, float z)
+        {
+            if (map.surveyLotsFrom < 0 || svMouths == null) return false; var q = new Vector2(x, z);
+            foreach (var d in tileDrives)
+            {
+                if (d.owner >= 0 || q.x < d.min.x || q.x > d.max.x || q.y < d.min.y || q.y > d.max.y) continue; int i = (int)(-1 - d.owner);
+                if (i < svMouths.Length && map.lots[svMouths[i].poly].survey == 1 && (CityHouses.InConvex(d.quad, q, 0f) || CityHouses.InConvex(d.flare, q, 0f))) return true;
+            }
+            return false;
+        }
         /// <summary>The walk's ramp ends (a section of width 0 beside one with a walk)
         /// within a wing of the span, as metres from its start (EmitWalkSpan fills it).</summary>
         static readonly List<float> wingRampU = new List<float>(8);
@@ -1284,7 +1295,7 @@ namespace PSXRacing.City
         /// wing off it. True where any sample is cut.</summary>
         static bool CurbCutWings(CityMap map, Vector3 o, Vector3 eA, Vector3 eB, Vector2 outA, Vector2 outB, float wA, float wB, float len, int steps)
         {
-            wingCutU.Clear();
+            wingCutU.Clear(); wingCutW.Clear();
             float wMax = Mathf.Max(wA, wB);
             if (len < 1e-3f) { cutT.Add(0f); cutC.Add(1f); cutA.Add(1f); cutT.Add(1f); cutC.Add(1f); cutA.Add(1f); return false; }
             // the aprons along the span and a wing past either end (the line extended)
@@ -1298,13 +1309,18 @@ namespace PSXRacing.City
                 float ax = ep.x + o.x + ou.x * w * 0.5f, az = ep.z + o.z + ou.y * w * 0.5f;
                 return ApronAt(map, ax, az) || (CurbOpeningAt != null && CurbOpeningAt(map, ax, az));
             }
+            float WingAt(float u)
+            {
+                float t = u / len, tc = Mathf.Clamp01(t), w = t < 0f || t > 1f ? wMax : Mathf.Lerp(wA, wB, tc); var ou = Vector2.Lerp(outA, outB, tc).normalized; var ep = Vector3.LerpUnclamped(eA, eB, t);
+                return SurveyLotMouthAt(map, ep.x + o.x + ou.x * w * 0.5f, ep.z + o.z + ou.y * w * 0.5f) ? Mathf.Max(0.1f, LotEntTaperM) : cutWingNow;
+            }
             // wingCutU: the apron's intervals along the span [u0, u1], their
             // ends found to 6 cm (both spans either side of a joint find the
             // same ends, so the walk meets itself there)
             int n = Mathf.CeilToInt((len + 2f * CurbCutWingM) / CurbWingStepM);
             float pitch = (len + 2f * CurbCutWingM) / n, uPrev = -CurbCutWingM;
             bool prev = CutAt(uPrev), open = prev;
-            if (open) wingCutU.Add(float.NegativeInfinity);
+            if (open) { wingCutU.Add(float.NegativeInfinity); wingCutW.Add(WingAt(uPrev)); }
             for (int k = 1; k <= n; k++)
             {
                 float u = -CurbCutWingM + k * pitch;
@@ -1313,7 +1329,7 @@ namespace PSXRacing.City
                 {
                     float lo = uPrev, hi = u;
                     for (int b = 0; b < 3; b++) { float mid = 0.5f * (lo + hi); if (CutAt(mid) == prev) lo = mid; else hi = mid; }
-                    wingCutU.Add(0.5f * (lo + hi));
+                    wingCutU.Add(0.5f * (lo + hi)); if (cut) wingCutW.Add(WingAt(u));
                     open = cut;
                 }
                 prev = cut; uPrev = u;
@@ -1329,12 +1345,12 @@ namespace PSXRacing.City
                     float u0 = wingCutU[q], u1 = wingCutU[q + 1];
                     float dd = u < u0 ? u0 - u : u > u1 ? u - u1 : 0f;
                     // (curbs 3) a roll curb is not cut at an apron (a car drives over it): only its backing gives way there
-                    if (cs3NoCutNow) dA = Mathf.Min(dA, dd); else d = Mathf.Min(d, dd);
+                    if (cs3NoCutNow) dA = Mathf.Min(dA, dd); else d = Mathf.Min(d, map.surveyLotsFrom < 0 ? dd : dd / wingCutW[q >> 1]);   // (with the surveyed lots: in wings, not metres)
                 }
                 // a walk's ramp end (its width to 0, at a junction mouth) eases in the same way
                 foreach (float ru in wingRampU) dR = Mathf.Min(dR, Mathf.Abs(ru - u));
                 if (map.surveyLotsFrom < 0) { d = Mathf.Min(d, dR); dR = float.MaxValue; }
-                float c = d == float.MaxValue ? 1f : Mathf.Lerp(CurbCutShare, 1f, LineModel.Smooth(d / cutWingNow));
+                float c = d == float.MaxValue ? 1f : Mathf.Lerp(CurbCutShare, 1f, LineModel.Smooth(map.surveyLotsFrom < 0 ? d / CurbCutWingM : d));
                 if (dR != float.MaxValue) c = Mathf.Min(c, Mathf.Lerp(CurbCutShare, 1f, LineModel.Smooth(dR / CurbCutWingM)));
                 // a ramp end's zero width keeps the full share (it is collapsed onto the foot)
                 if (Mathf.Lerp(wA, wB, t) <= 0f) c = 1f;
