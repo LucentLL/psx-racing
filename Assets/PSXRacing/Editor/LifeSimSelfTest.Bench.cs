@@ -30,6 +30,9 @@ namespace PSXRacing.EditorTools
                 RunBenchTests();
                 LifeSimManager.UseScratchSave("selftest.inspection");   // never on the player's own key
                 Guard(nameof(TestInspection), TestInspection);
+                Guard(nameof(TestFaultCauseStamps), TestFaultCauseStamps);
+                Guard(nameof(TestPuddleAndStarter), TestPuddleAndStarter);
+                Guard(nameof(TestNoPartLeak), TestNoPartLeak);   // its own scratch key
             }
             finally { LifeSimManager.UseCareerSave(); Edition.Simulate(editionWas); }
             Line(failures == 0 ? "BENCH SELF-TEST OK" : "BENCH SELF-TEST FAILED (" + failures + ")");
@@ -46,7 +49,7 @@ namespace PSXRacing.EditorTools
             try
             {
                 // The result so far after each part: a run cut short still tells what it found.
-                foreach (var t in new System.Action[] { TestBenchLooks, TestBenchRepairs, TestBenchTwoRows, TestBenchMishaps, TestHiddenRules, TestBenchBelief })
+                foreach (var t in new System.Action[] { TestBenchLooks, TestBenchPlainView, TestBenchRepairs, TestBenchTwoRows, TestBenchMishaps, TestHiddenRules, TestBenchBelief })
                 {
                     float t0 = Time.realtimeSinceStartup;
                     Guard(t.Method.Name, t);
@@ -264,6 +267,30 @@ namespace PSXRacing.EditorTools
             Check(leaks == 0, "the car's other pages say nothing about a missed fault", leaks + " differ");
         }
 
+        /// <summary>Damage the car's own picture shows is told by any look at that part, however
+        /// the roll went: "LOOKS FINE TO YOU" beside a dented door would say it had failed. The
+        /// same row with nothing to see (his own repair of it did not hold) still takes a roll.</summary>
+        static void TestBenchPlainView()
+        {
+            Line("TestBenchPlainView (what shows is found by any look):");
+            string world = BenchWorld(15f);
+            foreach (var id in new[] { DamageModel.PanelId, DamageModel.LampId, DamageModel.GlassId, WheelScuff.IdFor(0), SrsBag.Id, CrashFates.FrameId, DamageModel.BarId, DamageModel.ExhaustId })
+                foreach (bool shows in new[] { true, false })
+                {
+                    var s = BenchLoad(world, out var car);
+                    var sub = Workbench.SubOf(id, out var comp);
+                    var f = BenchPlant(car, id, true);
+                    if (sub == null || f == null) { Check(false, id + " has a row and a check"); break; }
+                    f.stage = shows ? 2f : 0f; f.mag = shows ? 4f : 0f; f.zone1 = shows ? DamageModel.ZFront : 0; f.hitSide = shows ? -1 : 0;
+                    // A crushed bar is behind the cover and an exhaust is under the car: neither shows. A wreck always does.
+                    bool want = id == CrashFates.FrameId || (shows && id != DamageModel.BarId && id != DamageModel.ExhaustId);
+                    BenchDice(100);
+                    var r = Workbench.DoCheck(s, car, comp, sub);
+                    Check(!r.passed && f.hidden == !want && r.outcome == (want ? Workbench.Outcome.Found : Workbench.Outcome.LooksFine),
+                          id + (shows ? ", struck" : ", nothing to see") + ": a look that fails its roll " + (want ? "still tells it" : "finds nothing"), Workbench.OutcomeWord(r));
+                }
+        }
+
         /// <summary>The same job done right and done wrong, with the same belief: every page
         /// on the way, and the whole of what is left after CALL IT DONE.</summary>
         static void TestBenchRepairs()
@@ -404,6 +431,10 @@ namespace PSXRacing.EditorTools
                 BenchDice(100, 0f);
                 var r = Workbench.DoCheck(s, car, comp, sub);
                 Check(r.outcome == Workbench.Outcome.Mishap, "a look can slip", r.outcome);
+                // Workbench.AddMishapFault: one stamp for the row it makes and for the one that was there hidden.
+                var made = car.faults.FindAll(x => FaultView.Known(x));
+                Check(made.Count == 1 && made[0].cause == FaultCause.Workmanship && made[0].causeNote.StartsWith("your own work: ") && made[0].bornDay == s.day,
+                      k == 0 ? "the fault it leaves is stamped as his own work" : "and so is one that was there hidden", made.Count > 0 ? made[0].cause + " / " + made[0].causeNote : "no row");
                 seen[k] = BenchVisible(s, car, r) + BenchPage("inspect", car, comp, sub.key, "", r);
             }
             Check(BenchDiff(seen[0], seen[1]) == null, "a slip reads the same with the same fault hidden there", BenchDiff(seen[0], seen[1]));

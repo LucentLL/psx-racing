@@ -423,13 +423,16 @@ namespace PSXRacing.EditorTools
                 DebugCarOps.SetFault(car, spec, "rotor_warp", true);
                 Check(car.faults.Count == 1 && car.faults[0].cause == FaultCause.Planted, "the debug bench: planted");
             }
-            // 8. the source: every runtime line that adds a fault row has a stamp near it.
+            // 8. the source: every runtime line that adds a fault row has a stamp near it: up to 12
+            // lines above, or below it before that method ends (Workbench.AddMishapFault stamps the
+            // row it made and the hidden one it found in one place, five lines under the Add).
             string root = Path.Combine(Application.dataPath, "PSXRacing/Scripts");
             var unstamped = new List<string>();
             var add = new Regex(@"\bfaults\.(Add|AddRange)\(|\bAddFault\(\s*s\s*,");
             foreach (var path in Directory.GetFiles(root, "*.cs", SearchOption.AllDirectories))
             {
                 if (path.Replace('\\', '/').Contains("/City/")) continue;
+                if (Path.GetFileName(path) == "MusicCheck.cs") continue;   // a music file's faults, not a car's
                 var lines = File.ReadAllLines(path);
                 for (int i = 0; i < lines.Length; i++)
                 {
@@ -437,7 +440,8 @@ namespace PSXRacing.EditorTools
                     if (t.StartsWith("//") || t.StartsWith("///") || !add.IsMatch(t)) continue;
                     if (t.Contains("static void AddFault(")) continue;
                     bool near = false;
-                    for (int k = System.Math.Max(0, i - 12); k <= System.Math.Min(lines.Length - 1, i + 2) && !near; k++)
+                    for (int k = System.Math.Max(0, i - 12); k <= i && !near; k++) near = lines[k].Contains("FaultCause.");
+                    for (int k = i + 1; k <= System.Math.Min(lines.Length - 1, i + 8) && !near && !lines[k].StartsWith("        }"); k++)
                         near = lines[k].Contains("FaultCause.");
                     if (!near) unstamped.Add(Path.GetFileName(path) + ":" + (i + 1));
                 }
@@ -513,16 +517,20 @@ namespace PSXRacing.EditorTools
         /// <summary>
         /// THE GATE (design §6 "Closing the leaks"): render every page a
         /// player reads with the car's faults HIDDEN, at both stages (severity
-        /// 1 and 2), and with none; any line the hidden faults add or change is
-        /// a leak (the condition bars are the one exception until R2a - they
-        /// read the lanes, which planting a fault does not touch). With every
-        /// fault FOUND, the names may show but no effect number may. Then the
-        /// string sources no page shows: the floor, the pre-race line, the
-        /// seizure story, the result note, the heat prompt, DEBUG INFO.
+        /// 1 and 2), and with none. HIDDEN-1222 (the owner, 12-22: "The player
+        /// shouldn't know whether they passed or failed"): the two must be the
+        /// same page, not only the same words - every string, colour, size,
+        /// picture and button, whether it works, and nothing missing.
+        /// ONE exception, by name: THE FLOOR. A leak drips whether anybody has
+        /// found it or not, so the inspect page says what is on the floor
+        /// (<see cref="IsFloorLine"/>); it names no part and reads the same
+        /// for a found fault. With every fault FOUND, the names may show but no
+        /// effect number may. Then the string sources no page shows: the
+        /// pre-race line, the seizure story, the result note, DEBUG INFO.
         /// </summary>
         static void TestNoPartLeak()
         {
-            Line("TestNoPartLeak (exception listed: the condition bars stay until R2a):");
+            Line("TestNoPartLeak (exception listed: the puddle on the garage floor):");
             var all = FaultCatalog.AllIdsWithUsed();
             var labels = new List<string>();
             foreach (var id in all) { var r = FaultCatalog.MakeById(id, "jpn"); if (r != null) labels.Add(r.label); }
@@ -551,67 +559,117 @@ namespace PSXRacing.EditorTools
                 S.activeViewing = v.key;
                 RaceHandoff.ClearAll();
 
-                string[] tabs = { "main", "garage", "carmenu", "service", "prerace", "viewing", "inspect", "market",
-                                  "dealer", "junkyard", "parts", "specs" };
+                // The car's own pages: each must open.
+                string[] carTabs = { "main", "garage", "carmenu", "service", "prerace", "viewing", "inspect", "market",
+                                     "dealer", "junkyard", "parts", "specs", "repairs" };
+                // Every other page the home screen opens. One that wants something picked first
+                // does not open here, and is named.
+                string[] more = { "wheels", "partfit", "inventory", "toolbox", "paint", "tune", "setup", "partgroup",
+                                  "partline", "buy", "claim", "plate", "news", "options", "drive", "rivals", "rivalroad",
+                                  "eat", "bills", "jobs", "club", "events", "prints", "computer", "phone", "tapes", "videostore" };
+                var tabs = new List<string>(carTabs);
+                tabs.AddRange(more);
                 // Every render starts from the SAME career (a page that spends a
                 // block or refreshes a paper must not read as a leak), with the
-                // same dice, and differs only in the faults planted.
+                // same dice, and differs only in the faults planted and in what
+                // they do to the car (Seed: a cooling fault takes the radiator
+                // and the hoses down with it, as on a used car).
                 string baseJson = JsonUtility.ToJson(S);
                 string carId = car.id, vKey = v.key;
                 var stateField = typeof(LifeSimManager).GetField("state", BindingFlags.NonPublic | BindingFlags.Static);
-                System.Func<string, int, float, List<string>> render = (tab, mode, sev) =>
+                BenchHoldSaves(true);
+                string page = null;
+                System.Func<string, int, float, bool, int, List<string>> render = (tab, mode, sev, floor, seed) =>
                 {
                     var st = JsonUtility.FromJson<LifeState>(baseJson);
                     stateField.SetValue(null, st);
-                    var c = st.FindCar(carId);
-                    var vv = Viewings.ByKey(st, vKey);
-                    if (mode > 0 && c != null && vv != null)
+                    foreach (var c in new[] { st.FindCar(carId), Viewings.ByKey(st, vKey)?.car })
                     {
-                        Plant(c, all, sev, hidden: mode == 1);
-                        Plant(vv.car, all, sev, hidden: mode == 1);
+                        if (c == null) continue;
+                        if (mode > 0) Plant(c, all, sev, hidden: mode == 1);
+                        CoolingModel.Seed(c, 70f);
+                        c.floorCheckedDay = floor ? st.day - 1 : st.day;
                     }
-                    UnityEngine.Random.InitState(4242);
-                    return RenderTab(tab, carId);
+                    UnityEngine.Random.InitState(seed);
+                    var sb = new StringBuilder();
+                    var got = RenderTab(tab, carId, sb);
+                    page = got != null ? sb.ToString() : null;
+                    return got;
                 };
                 var clean = new Dictionary<string, List<string>>();
-                foreach (var t in tabs) clean[t] = render(t, 0, 1f);
+                var cleanPage = new Dictionary<string, string>();
+                var closed = new List<string>();
+                var unsteady = new List<string>();
                 int cleanTexts = 0;
-                foreach (var t in tabs) if (clean[t] != null) cleanTexts += clean[t].Count;
-                Line("    rendered " + tabs.Length + " pages with no faults: " + cleanTexts + " lines of text");
+                foreach (var t in tabs)
+                {
+                    clean[t] = render(t, 0, 1f, false, 4242);
+                    cleanPage[t] = page;
+                    if (clean[t] == null) { closed.Add(t); continue; }
+                    cleanTexts += clean[t].Count;
+                    render(t, 0, 1f, false, 4242);
+                    if (page != cleanPage[t]) { unsteady.Add(t); Line("    page " + t + " is not the same twice with no faults: only its words are compared: " + BenchDiff(cleanPage[t], page)); }
+                }
+                Line("    rendered " + (tabs.Count - closed.Count) + " pages with no faults: " + cleanTexts + " lines of text" +
+                     (closed.Count > 0 ? "; not opened: " + string.Join(", ", closed) : ""));
+                foreach (var t in carTabs) if (clean[t] == null) Check(false, "page " + t + " opens", "threw");
 
-                int leaks = 0, numberNotes = 0;
+                int leaks = 0;
                 foreach (var sev in new[] { 1f, 2f })
                 {
                     foreach (var t in tabs)
                     {
-                        var got = render(t, 1, sev);
-                        if (got == null || clean[t] == null) { Check(false, "page " + t + " renders", "threw"); leaks++; continue; }
-                        var was = new HashSet<string>(clean[t]);
-                        var wasNum = new HashSet<string>();
-                        foreach (var x in clean[t]) wasNum.Add(Regex.Replace(x, @"\d", "#"));
-                        foreach (var x in got)
+                        if (clean[t] == null) continue;
+                        var got = render(t, 1, sev, false, 4242);
+                        if (got == null) { Check(false, "page " + t + " opens with hidden faults (stage " + sev + ")", "threw"); leaks++; continue; }
+                        int before = leaks;
+                        foreach (var x in Extra(got, clean[t]))
                         {
-                            if (was.Contains(x)) continue;
-                            if (wasNum.Contains(Regex.Replace(x, @"\d", "#")) && Names(x, labels) == null)
-                            {
-                                numberNotes++;
-                                Line("    note (numbers, R3's gate): " + t + ": \"" + Short(x) + "\"");
-                                continue;
-                            }
                             leaks++;
                             Check(false, "hidden faults (stage " + sev + ") add nothing to " + t, "\"" + Short(x) + "\"");
                         }
+                        foreach (var x in Extra(clean[t], got))
+                        {
+                            leaks++;
+                            Check(false, "hidden faults (stage " + sev + ") take nothing from " + t, "\"" + Short(x) + "\"");
+                        }
+                        if (leaks != before || unsteady.Contains(t) || page == cleanPage[t]) continue;
+                        leaks++;
+                        Check(false, "hidden faults (stage " + sev + ") change no colour, place or button on " + t, BenchDiff(cleanPage[t], page));
                     }
                 }
-                Check(leaks == 0, "with every fault HIDDEN at both stages, no page shows anything it did not show " +
-                                  "for a car with no faults (" + tabs.Length + " pages)", leaks);
-                Line("    number differences noted for R3: " + numberNotes);
+                Check(leaks == 0, "with every fault HIDDEN at both stages, every page is the page of a car with no faults (" +
+                                  (tabs.Count - closed.Count) + " pages, " + unsteady.Count + " of them by their words alone)", leaks);
+
+                // THE FLOOR, on the one page that has it.
+                foreach (var sev in new[] { 1f, 2f })
+                {
+                    string said = null;
+                    int seed = 1;
+                    for (; seed <= 12 && said == null; seed++)
+                    {
+                        var none = render("inspect", 0, sev, true, seed);
+                        var got = render("inspect", 1, sev, true, seed);
+                        if (none == null || got == null) break;
+                        var plus = Extra(got, none);
+                        var minus = Extra(none, got);
+                        if (plus.Count == 0 && minus.Count == 0) continue;   // nothing on the floor this morning
+                        said = plus.Count > 0 ? plus[0] : "(nothing)";
+                        Check(plus.Count == 1 && minus.Count == 1 && IsFloorLine(plus[0], sev) && minus[0] == DryFloor && Names(plus[0], labels) == null,
+                              "stage " + sev + ": the floor is the one line hidden leaks change on the inspect page, and it names no part",
+                              "+" + string.Join(" | +", plus.ToArray()) + " -" + string.Join(" | -", minus.ToArray()));
+                        var found = render("inspect", 2, sev, true, seed);
+                        Check(found != null && found.Contains(said), "stage " + sev + ": and the same drip is there when the fault is found", Short(said));
+                    }
+                    Check(said != null, "stage " + sev + ": a leaking car leaves something on the floor", seed + " mornings");
+                }
 
                 // Found: the names may show, never an effect number.
-                int numbers = 0, foundTexts = 0;
-                foreach (var t in tabs)
+                int numbers = 0, foundTexts = 0, carTexts = 0;
+                foreach (var t in carTabs)
                 {
-                    var got = render(t, 2, 1f);
+                    if (clean[t] != null) carTexts += clean[t].Count;
+                    var got = render(t, 2, 1f, false, 4242);
                     if (got == null) continue;
                     foundTexts += got.Count;
                     foreach (var x in got)
@@ -620,8 +678,8 @@ namespace PSXRacing.EditorTools
                 Check(numbers == 0, "with every fault FOUND, no page shows an effect number (" + foundTexts + " lines)");
                 // The gate can see a leak: the same pages DO show the faults
                 // once they are found, so a hidden one shown would differ.
-                Check(foundTexts > cleanTexts, "the pages show found faults (the comparison would catch a hidden one shown)",
-                      cleanTexts + " -> " + foundTexts);
+                Check(foundTexts > carTexts, "the pages show found faults (the comparison would catch a hidden one shown)",
+                      carTexts + " -> " + foundTexts);
 
                 // DEBUG INFO: a debug career only.
                 stateField.SetValue(null, JsonUtility.FromJson<LifeState>(baseJson));
@@ -637,10 +695,30 @@ namespace PSXRacing.EditorTools
             }
             finally
             {
+                BenchHoldSaves(false);
                 LifeSimManager.UseCareerSave();
             }
 
             // ---- the string sources no page shows ----
+            // The pre-race line goes by what the COOLING bar tells (CarBars.Cooling): a cooling
+            // fault nobody has found has taken the radiator down and must not be told here.
+            foreach (var id in new[] { "cooling_fail", DamageModel.RadiatorId })
+            {
+                System.Func<int, OwnedCar> cooled = k =>   // 0 no fault, 1 hidden, 2 found
+                {
+                    var c = new OwnedCar { id = "leak#prerace", displayName = "Prerace" };
+                    if (k > 0) c.faults.Add(new CarFault { id = id, label = id, hidden = k == 1 });
+                    CoolingModel.Seed(c, 70f);
+                    if (k > 0) c.radiator = Mathf.Min(c.radiator, 20f);
+                    return c;
+                };
+                foreach (var amb in new[] { 16f, 33f })
+                {
+                    string none = CoolingModel.PreRaceWarning(cooled(0), amb), hid = CoolingModel.PreRaceWarning(cooled(1), amb), known = CoolingModel.PreRaceWarning(cooled(2), amb);
+                    Check(hid == none, "the pre-race line (" + amb + " C) with " + id + " not found = with none", (none ?? "(none)") + " / " + (hid ?? "(none)"));
+                    Check(known != null && known != none, "and says so once it is found", known);
+                }
+            }
             var tired = new OwnedCar { id = "leak#cool", displayName = "Tired" };
             CoolingModel.Seed(tired, 100f);
             tired.radiator = 15f; tired.hoses = 20f; tired.fan = 30f;
@@ -712,6 +790,30 @@ namespace PSXRacing.EditorTools
                   filters.Count == 0 ? null : string.Join(", ", filters));
         }
 
+        const string DryFloor = "No leaks are seen on the garage floor.";
+
+        /// <summary>The exception, by name: what the floor shows for one of the ids that leave
+        /// something on it (<see cref="FaultSymptoms.Puddle"/>), word for word.</summary>
+        static bool IsFloorLine(string x, float severity)
+        {
+            foreach (var id in FaultSymptoms.FloorIds)
+            {
+                var f = FaultCatalog.MakeById(id, "jpn") ?? new CarFault { id = id };
+                f.severity = severity;
+                if (FaultSymptoms.Puddle(f) == x) return true;
+            }
+            return false;
+        }
+
+        /// <summary>The lines of <paramref name="a"/> that <paramref name="b"/> has not, or has fewer times.</summary>
+        static List<string> Extra(List<string> a, List<string> b)
+        {
+            var left = new List<string>(b);
+            var plus = new List<string>();
+            foreach (var x in a) if (!left.Remove(x)) plus.Add(x);
+            return plus;
+        }
+
         static string Short(string x) => x == null ? "" : (x.Length > 90 ? x.Substring(0, 90) + "..." : x).Replace("\n", " / ");
 
         static void Plant(OwnedCar car, List<string> ids, float severity, bool hidden)
@@ -729,13 +831,15 @@ namespace PSXRacing.EditorTools
 
         /// <summary>Build one LifeHomeScreen page in edit mode (the tab set
         /// before Start, as LifeHomePreview does) and return every Text on it;
-        /// null when the page threw. Everything it made is destroyed.</summary>
-        static List<string> RenderTab(string tab, string carId)
+        /// null when the page threw. Everything it made is destroyed. The whole
+        /// page is written into <paramref name="dump"/> (<see cref="BenchDump"/>).</summary>
+        static List<string> RenderTab(string tab, string carId, StringBuilder dump)
         {
             var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
             var before = new HashSet<GameObject>(scene.GetRootGameObjects());
             var texts = new List<string>();
             GameObject host = null;
+            MenuKit.ScreenSizeOverride = new Vector2(1920, 1080);
             try
             {
                 host = new GameObject("LeakTestHome");
@@ -750,6 +854,7 @@ namespace PSXRacing.EditorTools
                     if (before.Contains(go)) continue;
                     foreach (var t in go.GetComponentsInChildren<Text>(true))
                         if (t != null && !string.IsNullOrEmpty(t.text)) texts.Add(t.text);
+                    BenchDump(go.transform, 0, dump);
                 }
             }
             catch (System.Exception e)
@@ -759,6 +864,7 @@ namespace PSXRacing.EditorTools
             }
             finally
             {
+                MenuKit.ScreenSizeOverride = Vector2.zero;
                 foreach (var go in scene.GetRootGameObjects())
                     if (!before.Contains(go)) Object.DestroyImmediate(go);
             }
