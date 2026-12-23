@@ -42,6 +42,117 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>Everything that cuts a kerb or shapes the ground beside a street, as points in the plan: E a car park's entrance, L a car park (its
+        /// outline), S a station, F a footprint (its outline), D a home's driveway (its foot and its end). Two states' lists say what MOVED.</summary>
+        public static void Cuts()
+        {
+            string dir = Env("PSX_SIM_OUT", "simdump"), tag = Env("PSX_SIM_TAG", "x"); var part = Env("PSX_SIM_PART", "0/1").Split('/'); int pk = int.Parse(part[0]), pn = int.Parse(part[1]);
+            var I = System.Globalization.CultureInfo.InvariantCulture; const System.Reflection.BindingFlags BF = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static;
+            typeof(CityPropKit).GetField("BldgAssume")?.SetValue(null, true);
+            var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
+            var tiles = File.ReadAllLines(Env("PSX_SIM_TILES_FILE", Path.Combine(dir, "tiles.txt"))).Where(s => s.Length > 2).Select(s => s.Split(' ')).Select(s => (x: int.Parse(s[0]), z: int.Parse(s[1]))).ToList();
+            var drives = (List<CityHouses.Driveway>)typeof(CityMeshes).GetField("tileDrives", BF).GetValue(null); var frame = typeof(CityMeshes).GetMethod("LotEntFrame", BF);
+            using (var w = new StreamWriter(Path.Combine(dir, $"cuts_{tag}_{pk}.txt")))
+            {
+                if (Env("PSX_SIM_KEEP", "") is string kf && kf.Length > 0) CityHouses.KeepBytes = kf == "none" ? new byte[0] : File.ReadAllBytes(kf);
+                void P(char c, Vector2 p, string more) => w.WriteLine(string.Format(I, "{0} {1:0.00} {2:0.00} {3}", c, p.x, p.y, more));
+                void Ring(char c, Vector2[] r) { for (int i = 0; i < r.Length; i++) { Vector2 a = r[i], b = r[(i + 1) % r.Length]; int n = Mathf.Max(1, Mathf.CeilToInt((b - a).magnitude / 3f)); for (int k = 0; k < n; k++) P(c, Vector2.Lerp(a, b, k / (float)n), "0"); } }
+                for (int i = pk; i < tiles.Count; i += pn)
+                {
+                    var tm = CityMeshes.Build(map, trims, proc, tiles[i].x, tiles[i].z);
+                    foreach (var d in drives) { P('D', d.foot, d.toLot ? "1" : "0"); P('D', d.target, d.toLot ? "1" : "0"); }
+                    foreach (var f in typeof(CityMeshes.TileMeshes).GetFields()) if (f.FieldType == typeof(Mesh) && f.GetValue(tm) is Mesh m && m != null) Object.DestroyImmediate(m);
+                }
+                if (pk == 0)
+                {
+                    foreach (var e in map.lotEntrances) { var a = new object[] { map.edges[e.edge], e.s, (int)e.side, null, null, null }; frame.Invoke(null, a); P('E', (Vector2)a[3], e.half.ToString("0.00", I)); }
+                    foreach (var l in map.lots) Ring('L', l.ring);
+                    foreach (var f in map.footprints) if (f.pts != null) Ring('F', f.pts);
+                }
+            }
+            System.Console.WriteLine($"{pk}: {map.lotEntrances.Length} entrances, {map.lots.Length} lots, {map.stations.Length} stations, {map.footprints.Length} footprints");
+        }
+
+        /// <summary>THE STREET'S SURFACE as heights: on a 2 m grid, every upward face of the roads, the ground's paved submeshes (walks, median beds,
+        /// pavers) and the kerbs within 3.5 m of a pavement's edge -> tops_tag_part.bin, a record a hit: tile x, z; grid x, z; the material (200 kerbs,
+        /// 201 any other ground); the distance from the pavement's edge in decimetres; the height in mm. And everything of the rail, the noise walls, the
+        /// barriers and the bridges' structure as corners (mesh 210 to 213) in solid_tag_part.bin. Two states are compared by tops.py.</summary>
+        /// <summary>The rail's solve: every station's ground, bounds and height (rail_TAG.txt).</summary>
+        public static void RailY()
+        {
+            string dir = Env("PSX_SIM_OUT", "."), tag = Env("PSX_IDENT_TAG", "x"); const System.Reflection.BindingFlags BF = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Instance; var I = System.Globalization.CultureInfo.InvariantCulture;
+            typeof(CityPropKit).GetField("BldgAssume")?.SetValue(null, true);
+            if (Env("PSX_SIM_KEEP", "") is string kf && kf.Length > 0) CityHouses.KeepBytes = kf == "none" ? new byte[0] : File.ReadAllBytes(kf);
+            var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
+            CityMeshes.Build(map, trims, proc, -1, 25);
+            var T = typeof(CityRail); var ways = (System.Array)T.GetField("ways", BF).GetValue(null);
+            using (var w = new StreamWriter(Path.Combine(dir, $"rail_{tag}.txt")))
+                foreach (var q in ways)
+                {
+                    object F(string n) => q.GetType().GetField(n, BF).GetValue(q); int nb = (int)F("nb"), n = (int)F("n"); if (nb < 0) continue; var p = (Vector2[])F("p"); var tor = (float[])F("tor"); var gg = (float[])F("g"); var gl = (float[])F("gl"); var gr = (float[])F("gr"); var st = (System.Array)F("st"); if (p == null || tor == null) continue;
+                    for (int i = 0; i <= n; i++) w.WriteLine(string.Format(I, "{0} {1} {2:0.000} {3:0.000} {4:0.0000} {5:0.0000} {6:0.0000} {7} {8:0.0000}", nb, i, p[i].x, p[i].y, gg == null ? 0f : gg[i], gl == null ? 0f : gl[i], gr == null ? 0f : gr[i], st == null ? "-" : System.Convert.ToInt32(st.GetValue(i)).ToString(), tor[i]));
+                }
+        }
+
+        public static void Tops()
+        {
+            string dir = Env("PSX_SIM_OUT", "simdump"), tag = Env("PSX_SIM_TAG", "x"); var part = Env("PSX_SIM_PART", "0/1").Split('/'); int pk = int.Parse(part[0]), pn = int.Parse(part[1]);
+            typeof(CityPropKit).GetField("BldgAssume")?.SetValue(null, true);
+            if (Env("PSX_SIM_KEEP", "") is string kf && kf.Length > 0) CityHouses.KeepBytes = kf == "none" ? new byte[0] : File.ReadAllBytes(kf);
+            var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
+            const System.Reflection.BindingFlags BF = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static; var I = System.Globalization.CultureInfo.InvariantCulture;
+            var drives = (List<CityHouses.Driveway>)typeof(CityMeshes).GetField("tileDrives", BF).GetValue(null);
+            var tiles = File.ReadAllLines(Env("PSX_SIM_TILES_FILE", Path.Combine(dir, "tiles.txt"))).Where(s => s.Length > 2).Select(s => s.Split(' ')).Select(s => (x: int.Parse(s[0]), z: int.Parse(s[1]))).ToList();
+            const int N = 128; const float G = 2f, O = 0.37f; var far = new sbyte[N * N]; var known = new bool[N * N]; long hits = 0;
+            using (var w = new BinaryWriter(new BufferedStream(File.Create(Path.Combine(dir, $"tops_{tag}_{pk}.bin")), 1 << 20)))
+            using (var u = new BinaryWriter(new BufferedStream(File.Create(Path.Combine(dir, $"solid_{tag}_{pk}.bin")), 1 << 20)))
+            using (var cw = new StreamWriter(Path.Combine(dir, $"cuts_{tag}_{pk}.txt")))
+            {
+                for (int i = pk; i < tiles.Count; i += pn)
+                {
+                    var tm = CityMeshes.Build(map, trims, proc, tiles[i].x, tiles[i].z); System.Array.Clear(known, 0, known.Length);
+                    foreach (var d in drives) cw.WriteLine(string.Format(I, "D {0:0.00} {1:0.00} {2}", d.foot.x, d.foot.y, d.toLot ? 1 : 0));
+                    void Raster(Mesh m, System.Func<int, int> slotOf)
+                    {
+                        if (m == null) return; var v = m.vertices;
+                        for (int s = 0; s < m.subMeshCount; s++)
+                        {
+                            int slot = slotOf(s); var ix = m.GetTriangles(s);
+                            for (int k = 0; k + 2 < ix.Length; k += 3)
+                            {
+                                Vector3 a = v[ix[k]], b = v[ix[k + 1]], c = v[ix[k + 2]]; float D = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x);
+                                if (Mathf.Abs(D) < 1e-5f) continue;
+                                int x0 = Mathf.Max(0, Mathf.CeilToInt((Mathf.Min(a.x, Mathf.Min(b.x, c.x)) - O) / G)), x1 = Mathf.Min(N - 1, Mathf.FloorToInt((Mathf.Max(a.x, Mathf.Max(b.x, c.x)) - O) / G));
+                                int z0 = Mathf.Max(0, Mathf.CeilToInt((Mathf.Min(a.z, Mathf.Min(b.z, c.z)) - O) / G)), z1 = Mathf.Min(N - 1, Mathf.FloorToInt((Mathf.Max(a.z, Mathf.Max(b.z, c.z)) - O) / G));
+                                for (int gz = z0; gz <= z1; gz++)
+                                    for (int gx = x0; gx <= x1; gx++)
+                                    {
+                                        float px = gx * G + O, pz = gz * G + O, wb = ((px - a.x) * (c.z - a.z) - (pz - a.z) * (c.x - a.x)) / D, wc = ((b.x - a.x) * (pz - a.z) - (b.z - a.z) * (px - a.x)) / D;
+                                        if (wb < 0f || wc < 0f || wb + wc > 1f) continue;
+                                        int q = gz * N + gx;
+                                        if (!known[q]) { known[q] = true; far[q] = 127; if (map.NearestRoadPoint(new Vector2(px + tm.origin.x, pz + tm.origin.z), 30f, false, out int e, out _, out float d)) far[q] = (sbyte)Mathf.Clamp(Mathf.RoundToInt((d - map.edges[e].width * 0.5f) * 10f), -127, 127); }
+                                        if (far[q] > 35) continue;
+                                        w.Write((short)tiles[i].x); w.Write((short)tiles[i].z); w.Write((byte)gx); w.Write((byte)gz); w.Write((byte)slot); w.Write(far[q]); w.Write(Mathf.RoundToInt((a.y + wb * (b.y - a.y) + wc * (c.y - a.y) + tm.origin.y) * 1000f)); hits++;
+                                    }
+                            }
+                        }
+                    }
+                    Raster(tm.roads, s => (int)tm.roadSlots[s]); Raster(tm.kerbs, s => 200);
+                    Raster(tm.ground, s => tm.groundSlots[s] == CityMeshes.Slot.Sidewalk || tm.groundSlots[s] == CityMeshes.Slot.MedianBed || tm.groundSlots[s] == CityMeshes.Slot.WalkPaver ? (int)tm.groundSlots[s] : 201);
+                    void Solid(Mesh m, byte id) { if (m == null) return; var v = m.vertices; for (int s = 0; s < m.subMeshCount; s++) foreach (int k in m.GetTriangles(s)) { u.Write((short)tiles[i].x); u.Write((short)tiles[i].z); u.Write(id); u.Write((byte)s); u.Write((short)0); u.Write(v[k].x + tm.origin.x); u.Write(v[k].y + tm.origin.y); u.Write(v[k].z + tm.origin.z); } }
+                    Solid(tm.rail, 210); Solid(tm.noiseWalls, 211); Solid(tm.barriers, 212); Solid(tm.structure, 213);
+                    foreach (var f in typeof(CityMeshes.TileMeshes).GetFields()) if (f.FieldType == typeof(Mesh) && f.GetValue(tm) is Mesh m && m != null) Object.DestroyImmediate(m);
+                }
+                if (pk == 0)
+                {
+                    var frame = typeof(CityMeshes).GetMethod("LotEntFrame", BF);
+                    foreach (var e in map.lotEntrances) { var a = new object[] { map.edges[e.edge], e.s, (int)e.side, null, null, null }; frame.Invoke(null, a); var q = (Vector2)a[3]; cw.WriteLine(string.Format(I, "E {0:0.00} {1:0.00} {2:0.00}", q.x, q.y, e.half)); }
+                    foreach (var l in map.lots) for (int c = 0; c < l.ring.Length; c++) { Vector2 a = l.ring[c], b = l.ring[(c + 1) % l.ring.Length]; int n = Mathf.Max(1, Mathf.CeilToInt((b - a).magnitude / 3f)); for (int k = 0; k < n; k++) { var q = Vector2.Lerp(a, b, k / (float)n); cw.WriteLine(string.Format(I, "L {0:0.00} {1:0.00} 0", q.x, q.y)); } }
+                }
+            }
+            System.Console.WriteLine($"{pk}: {hits} hits; kept ground: {CityHouses.KeepReport}");
+        }
+
         public static void Where()
         {
             string dir = Env("PSX_SIM_OUT", "simdump"), tag = Env("PSX_SIM_TAG", "x"); var part = Env("PSX_SIM_PART", "0/1").Split('/'); int pk = int.Parse(part[0]), pn = int.Parse(part[1]);

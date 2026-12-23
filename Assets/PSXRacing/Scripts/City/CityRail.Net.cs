@@ -680,7 +680,7 @@ namespace PSXRacing.City
             for (int v = 0; v < T; v++)
             {
                 var w = nW[v]; if (w.kind == KTram || nEq[v] || over[v] || !float.IsNaN(dY[v])) continue;
-                if (CityMeshes.RailOnLotSlab(map, w.p[nI[v]])) nLo[v] = Mathf.Max(nLo[v], nG[v] - BedRise + 0.06f);
+                if (CityHouses.RailSlab(map, w.p[nI[v]])) nLo[v] = Mathf.Max(nLo[v], nG[v] - BedRise + 0.06f);
             }
             foreach (var w in ways)
             {

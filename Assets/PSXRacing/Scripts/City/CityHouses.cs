@@ -43,7 +43,7 @@ namespace PSXRacing.City
     ///
     /// PSX_CITY_HOUSEPADS=0 / PSX_CITY_DRIVEWAYS=0 turn either off.
     /// </summary>
-    public static class CityHouses
+    public static partial class CityHouses
     {
         public static bool PadsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_HOUSEPADS") != "0";
         public static bool DrivewaysOn = System.Environment.GetEnvironmentVariable("PSX_CITY_DRIVEWAYS") != "0";
@@ -152,6 +152,7 @@ namespace PSXRacing.City
             if (map == mapB && trims == trimsB && buildings == bldB) return;
             mapB = map; trimsB = trims; bldB = buildings;
             tiles.Clear(); order.Clear(); natCache.Clear(); fanReach.Clear();
+            KeepLoad(map);
         }
         public static bool Bound => mapB != null;
         /// <summary>(curbs 3) Bound to this map with its generated buildings?</summary>
@@ -519,9 +520,10 @@ namespace PSXRacing.City
                     if (r.up < upMin) upMin = r.up;
                     if (r.lo > loMax) loMax = r.lo;
                 }
+            bool keep = KeepNear(map, h, out float ktop); if (keep && ktop > loMax) loMax = ktop;   // (the floor stands over the kept ground)
             if (loMax <= upMin) P = Mathf.Clamp(P, loMax, upMin);
             else P = Mathf.Min(P, upMin);
-            if (CityMeshes.SmallBldg3On && h.kind != StationKind) P += LawnUp(map, h);   // SMALL BUILDINGS 10 (each corner keeps its own road limit: Lattice)
+            if (CityMeshes.SmallBldg3On && h.kind != StationKind && !keep) P += LawnUp(map, h);   // SMALL BUILDINGS 10 (each corner keeps its own road limit: Lattice)
             h.pad = P;
             return h.pad;
         }
@@ -555,6 +557,7 @@ namespace PSXRacing.City
         {
             if (map != mapB) return CityElevation.GroundY(map, ix * LatCell, iz * LatCell);
             var r = Rec(map, ix, iz);
+            if (Kept(map, ix, iz, r.nat, out float ky)) return ky;   // SMALL BUILDINGS (CityHouses.Keep.cs): the ground the rail, a noise wall or a bridge stands on
             if (!PadsOn || r.carve) return r.nat;   // a creek's or a lake's banks keep their land
             var p = new Vector2(ix * LatCell, iz * LatCell);
             var best = Owner(p, out float bestD);

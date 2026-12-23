@@ -273,6 +273,9 @@ namespace PSXRacing.City
             platforms = pl.ToArray();
         }
 
+        /// <summary>The map's own lines, drawn and not in a tunnel (CityHouses.Keep.cs: the ground beside them is kept).</summary>
+        public static IEnumerable<Vector2[]> KeepLines() { Load(); foreach (var w in ways) if (w.Drawn && !w.mapTunnel && w.raw != null) yield return w.raw; }
+
         /// <summary>(JUNCTION-1217, the owner's slides 20 - 26: houses standing on the line) Does a track of the map (heavy or light rail, not
         /// a streetcar, not a tunnel) run within r of p? The houses the game invents ask it and stand elsewhere (CityHouses.OnRealSite).
         /// The map's own lines, read once into 64 m cells: no road, no ground, no solve. PSX_CITY_RAILHOUSES=0: as PC129.</summary>
