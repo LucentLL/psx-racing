@@ -102,6 +102,7 @@ namespace PSXRacing.EditorTools
             string dir = Env("PSX_SIM_OUT", "simdump"), tag = Env("PSX_SIM_TAG", "x"), tf = Path.Combine(dir, "tiles.txt"); Directory.CreateDirectory(dir);
             var part = Env("PSX_SIM_PART", "0/1").Split('/'); int pk = int.Parse(part[0]), pn = int.Parse(part[1]);
             CityPropKit.BldgAssume = true;   // (the walks' slabs and stalls hang on the canopy's model)
+            CityMeshes.Sb10ShrubsOn = Env("PSX_SIM_SHRUBS", "0") == "1";   // (they share the median plants' mesh)
             var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
             float T = CityMeshes.TileSize;
             if (!File.Exists(tf))
@@ -165,6 +166,85 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 File.WriteAllText(Path.Combine(dir, $"tris_{t}_{tag}.txt"), sb.ToString());
+            }
+        }
+
+        /// <summary>Which of the things letter f changes moves a tile's ground: the tiles built with f, then with its heights, classes and
+        /// height-table rows put back one after the other. Prints the ground meshes' hash after each (compare with GroundHash without f).</summary>
+        public static void FeetWhy()
+        {
+            CityPropKit.BldgAssume = true;
+            var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
+            var tiles = Env("PSX_SIM_TILES", "1,14").Split(';').Select(t => t.Split(',')).Select(c => (x: int.Parse(c[0]), z: int.Parse(c[1]))).ToList();
+            string H(int x, int z)
+            {
+                var tm = CityMeshes.Build(map, trims, proc, x, z); var sb = new StringBuilder();
+                foreach (var name in new[] { "ground", "roads", "kerbs", "medianPlants" })
+                {
+                    var m = typeof(CityMeshes.TileMeshes).GetField(name).GetValue(tm) as Mesh; if (m == null) { sb.Append(" -"); continue; }
+                    ulong h = 1469598103934665603UL;
+                    foreach (var q in m.vertices) { Mix(ref h, q.x); Mix(ref h, q.y); Mix(ref h, q.z); }
+                    foreach (var q in m.uv) { Mix(ref h, q.x); Mix(ref h, q.y); }
+                    foreach (var c in m.colors32) Mix(ref h, c.r | c.g << 8 | c.b << 16 | c.a << 24);
+                    for (int s = 0; s < m.subMeshCount; s++) foreach (int t in m.GetTriangles(s)) Mix(ref h, t);
+                    sb.Append(' ').Append(h.ToString("x16").Substring(0, 8));
+                }
+                return sb.ToString();
+            }
+            void All(string what) { foreach (var t in tiles) System.Console.WriteLine($"WHY {t.x},{t.z} {what}:{H(t.x, t.z)}"); }
+            All("f"); All("again");
+            var set = CityMeshes.FeetSet.ToList(); var fs = map.footprints;
+            var now = set.Select(i => (fs[i].h, fs[i].style, fs[i].flats, fs[i].propKind)).ToList();
+            var lr = (System.Collections.IDictionary)typeof(CityMeshes).GetField("lrOf", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public).GetValue(null);
+            foreach (int i in set) fs[i].h = fs[i].feetH0; All("heights");
+            for (int k = 0; k < set.Count; k++) { fs[set[k]].h = now[k].h; fs[set[k]].style = fs[set[k]].wasStyle; fs[set[k]].flats = 0; } All("classes");
+            for (int k = 0; k < set.Count; k++) { fs[set[k]].style = now[k].style; fs[set[k]].flats = now[k].flats; if (fs[set[k]].propGround != 0) fs[set[k]].propKind = fs[set[k]].propGround; } All("towers");
+            foreach (int i in set) { fs[i].propKind = 0; if (fs[i].feetUse) lr.Remove(i); } All("rows");
+            foreach (int i in set) { fs[i].h = fs[i].feetH0; fs[i].style = fs[i].wasStyle; fs[i].flats = 0; } All("rows+heights+classes");
+            foreach (int i in set) if (fs[i].propGround != 0) fs[i].propKind = fs[i].propGround; All("everything");
+        }
+
+        /// <summary>What a tile's ground reads round PSX_SIM_TILES, as text for a diff: the generated buildings, the yards' houses, the outlines' ground
+        /// classes, the stations, the lots, the streets' curb classes and every plain static number or cache of CityMeshes.</summary>
+        public static void GroundReads()
+        {
+            const System.Reflection.BindingFlags All = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance;
+            string dir = Env("PSX_SIM_OUT", "simdump"), tag = Env("PSX_SIM_TAG", "x"); Directory.CreateDirectory(dir); CityPropKit.BldgAssume = true; CityMeshes.Sb10ShrubsOn = false;
+            var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
+            using (var w = new StreamWriter(Path.Combine(dir, "reads_" + tag + ".txt")))
+            {
+                string Show(object o)
+                {
+                    if (o == null) return "null";
+                    var t = o.GetType();
+                    if (o is string || t.IsPrimitive || t.IsEnum) return System.Convert.ToString(o, CultureInfo.InvariantCulture);
+                    if (o is Vector2 v2) return $"({v2.x:0.###} {v2.y:0.###})"; if (o is Vector3 v3) return $"({v3.x:0.###} {v3.y:0.###} {v3.z:0.###})"; if (o is Vector4 v4) return $"({v4.x:0.###} {v4.y:0.###} {v4.z:0.###} {v4.w:0.###})";
+                    if (o is System.Collections.IEnumerable en) { var q = new List<string>(); foreach (var x in en) { q.Add(Show(x)); if (q.Count > 60) break; } return "[" + string.Join(" ", q) + "]"; }
+                    if (o is Object) return t.Name;
+                    return "{" + string.Join(" ", t.GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance).Select(f => f.Name + "=" + Show(f.GetValue(o)))) + "}";
+                }
+                foreach (var tt in Env("PSX_SIM_TILES", "1,14").Split(';'))
+                {
+                    var c = tt.Split(','); int X = int.Parse(c[0]), Z = int.Parse(c[1]);
+                    var tm = CityMeshes.Build(map, trims, proc, X, Z);
+                    for (int z = Z - 1; z <= Z + 1; z++)
+                        for (int x = X - 1; x <= X + 1; x++)
+                        {
+                            if (proc.TryGetValue(((long)x << 24) ^ (z & 0xFFFFFF), out var bl)) foreach (var b in bl) w.WriteLine($"{tt} B {x},{z} {b.pos.x:0.00} {b.pos.y:0.00} yaw {b.yaw:0.000} {b.w:0.00} {b.d:0.00} kind {b.kind} gable {b.gable}");
+                            var ht = typeof(CityHouses).GetMethod("TileOf", All).Invoke(null, new object[] { x, z });
+                            foreach (var h in (System.Collections.IEnumerable)ht.GetType().GetField("houses", All).GetValue(ht)) w.WriteLine($"{tt} H {x},{z} {Show(h)}");
+                            var fl = map.FootprintsInTile(x, z);
+                            if (fl != null) foreach (int i in fl) { var f = map.footprints[i]; w.WriteLine($"{tt} F {x},{z} {i} {f.GroundHouse} {f.GroundProp} {f.gable} {f.replaced} {f.hidden} {f.part} {f.landmark} {f.minH} apron {CityMeshes.G2ApronOf(map, i)} yard {CityMeshes.G2YardOf(map, i)} {f.centre.x:0.00} {f.centre.y:0.00} {f.hu:0.00} {f.hv:0.00} {f.pts.Length}"); }
+                        }
+                    foreach (var e in map.edges)
+                    {
+                        var m = e.PointAt(e.length * 0.5f); if (m.x < (X - 1) * 256 || m.x > (X + 2) * 256 || m.y < (Z - 1) * 256 || m.y > (Z + 2) * 256) continue;
+                        w.WriteLine($"{tt} E {e.index} {e.name} curb {Show(typeof(CityMeshes).GetMethod("Cs3ClassBits", All)?.Invoke(null, new object[] { map, e }))} w {e.width:0.00}");
+                    }
+                    foreach (var f in typeof(CityMeshes.TileMeshes).GetFields()) if (!typeof(Object).IsAssignableFrom(f.FieldType)) { string t = Show(f.GetValue(tm)); w.WriteLine($"{tt} TM {f.Name} {t.Substring(0, System.Math.Min(4000, t.Length))}"); }
+                }
+                foreach (var st in map.stations ?? new CityStations.Station[0]) w.WriteLine($"ST {st.index} {st.centre.x:0.00} {st.centre.y:0.00} {st.replaced} {st.claims.Length} {st.lotIndex} {st.paveLots}");
+                w.WriteLine("LOTS " + map.lots.Length);
             }
         }
 

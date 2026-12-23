@@ -91,7 +91,7 @@ namespace PSXRacing.City
             if (du < G2UptownCoreM) return G2ApronUptownCore;
             if (du < G2UptownM) return G2ApronUptown;
             byte kind = 0;
-            if (!f.feetUse && lrOf != null && lrOf.TryGetValue(fi, out var info)) kind = info.kind;
+            if (f.feetUse) kind = f.feetUse0; else if (lrOf != null && lrOf.TryGetValue(fi, out var info)) kind = info.kind;
             switch (kind)
             {
                 case LrShop: return G2ApronShop;
@@ -110,7 +110,7 @@ namespace PSXRacing.City
             if (f.GroundHouse || f.gable || f.replaced || f.part) return 0f;
             if (Vector2.Distance(f.centre, map.uptown) < G2UptownM) return 0f;
             byte kind = 0;
-            if (!f.feetUse && lrOf != null && lrOf.TryGetValue(fi, out var info)) kind = info.kind;
+            if (f.feetUse) kind = f.feetUse0; else if (lrOf != null && lrOf.TryGetValue(fi, out var info)) kind = info.kind;
             switch (kind)
             {
                 case LrShop: return G2YardShop;

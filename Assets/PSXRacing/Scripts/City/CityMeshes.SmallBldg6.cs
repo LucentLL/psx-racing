@@ -14,6 +14,8 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityMeshes
     {
+        /// <summary>The shrubs share the median plants' mesh: a proof that a building's height moves no median turns them off (Editor/BldgSimDump.cs).</summary>
+        public static bool Sb10ShrubsOn = true;
         public static int Sb10Raised, Sb10Shrub, Sb10Flights2;
         public static string Sb10Counts => $"raised floors {Sb10Raised} shrubs {Sb10Shrub} two-flight steps {Sb10Flights2}";
 
@@ -80,7 +82,7 @@ namespace PSXRacing.City
         /// for the most part, the ends a little fuller. The cards of the medians' beds: no collider, no new material.</summary>
         static void Sb10Shrubs(TileMeshes tm, Vector2 m, Vector2 n, Vector2 al, float W, bool gar)
         {
-            if (!MedianPlantsOn || hwMap == null || !HouseNearStreet(houseBrickAt)) return;
+            if (!Sb10ShrubsOn || !MedianPlantsOn || hwMap == null || !HouseNearStreet(houseBrickAt)) return;
             uint h = Sb4Hash(m, 409u);
             if ((h & 15u) >= (HouseEraOf(m) == EraPrewar ? 10u : 13u)) return;
             bool porch = sb10Porch && Vector2.Dot(sb10PorchN, n) > 0.95f;

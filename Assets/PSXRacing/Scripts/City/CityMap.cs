@@ -436,6 +436,8 @@ namespace PSXRacing.City
             /// never moves a road.</summary>
             public byte wasStyle = 255;
             public bool feetUse;
+            /// <summary>The use its row had before that (0 none): what its apron and its yard go on being laid for (CityMeshes.Ground2.cs).</summary>
+            public byte feetUse0;
             /// <summary>A house to the GROUND (walks, kerbs, yards, pads): <see cref="style"/> 3 before any corrected height.</summary>
             public bool GroundHouse => (wasStyle == 255 ? style : wasStyle) == 3;
             /// <summary>Its height before the correction (0: never changed), and the pack tower that height would have stood on its lot

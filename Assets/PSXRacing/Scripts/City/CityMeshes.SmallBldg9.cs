@@ -70,7 +70,7 @@ namespace PSXRacing.City
             LrInfo i = default; bool has = lrOf != null && lrOf.TryGetValue(fi, out i);
             if (has && (i.cls == LcShed || i.cls == LcChurch || i.cls == LcStrip)) return LgNone;
             if (f.use == 2 || (has && (i.cls == LcApart || i.kind == LrHomes))) return f.h >= 8f ? LgApart : LgPlain;
-            if (f.h <= 10.5f && ((has && (i.kind == LrMill || i.kind == LrWork || i.cls == LcMill)) || ParcelKindForTools(map, f.centre, out _) == 3)) return LgPlant;
+            if (f.h <= 10.5f && ((has && (i.kind == LrMill || i.kind == LrWork || i.cls == LcMill)) || ParcelKindOnly(map, f.centre) == 3)) return LgPlant;
             return LgPlain;
         }
 

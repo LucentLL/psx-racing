@@ -110,6 +110,26 @@ namespace PSXRacing.City
             return kind;
         }
 
+        /// <summary>SMALL BUILDINGS 13: the landuse parcel kind at a point (0 none) and nothing else. Read before the filling stations have taken
+        /// their lots (CityMeshes.Feet.cs): asking whether the parcel holds a building there would keep an answer that counts the station's own
+        /// outline, and pave yards that are lawn (24 tiles of the city, the first proof of letter f).</summary>
+        static int ParcelKindOnly(CityMap map, Vector2 p)
+        {
+            EnsureParcels();
+            if (parcels == null) return 0;
+            long key = ((long)Mathf.FloorToInt(p.x / TileSize) << 32) ^ (uint)Mathf.FloorToInt(p.y / TileSize);
+            if (!parcelTiles.TryGetValue(key, out var l)) return 0;
+            int kind = 0;
+            foreach (int pi in l)
+            {
+                var pc = parcels[pi];
+                if (p.x < pc.box.x || p.x > pc.box.z || p.y < pc.box.y || p.y > pc.box.w || !G2InPoly(pc.ring, p)) continue;
+                if (pc.hole) return 0;
+                kind = pc.kind;
+            }
+            return kind;
+        }
+
         /// <summary>For the ground audit: the landuse parcel kind at a point (0 none), whatever the rule.</summary>
         public static int ParcelKindForTools(CityMap map, Vector2 p, out bool hasBuilding)
         {

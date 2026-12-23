@@ -26,6 +26,13 @@ namespace PSXRacing.City
         /// <summary>The footprints the last FeetApply changed (Editor/FeetCheck.cs measures some of them as built).</summary>
         public static readonly List<int> FeetSet = new List<int>();
 
+        /// <summary>The correction gives this building its use: remember what its row said before (a row without a look counts for the yard, not for the walls).</summary>
+        static void FeetUse(CityMap.Footprint f, int fi, bool has)
+        {
+            f.feetUse = !has;
+            if (!has && lrOf != null && lrOf.TryGetValue(fi, out var old)) f.feetUse0 = old.kind;
+        }
+
         /// <summary>Once a map, after LowRiseApply and before anything else reads a height (CityBuildings.Precompute).</summary>
         public static void FeetApply(CityMap map)
         {
@@ -78,17 +85,17 @@ namespace PSXRacing.City
                     // residential block of CityMeshes.HouseWalls.cs under a pitched roof, its walls its complex's
                     f.style = 2; flats++;
                     if (area >= 150f && area <= 3500f && h1 <= 14f && f.roof == 0 && !f.noSwap) { FlatsMark(f); walkups++; }   // (CityMeshes.Flats.cs)
-                    f.feetUse = !has; if (!has) lrOf[best] = new LrInfo { kind = LrHomes, flags = LrFHeight | LrFHeightInt, h0 = num, area = area, cls = LcApart };
+                    FeetUse(f, best, has); if (!has) lrOf[best] = new LrInfo { kind = LrHomes, flags = LrFHeight | LrFHeightInt, h0 = num, area = area, cls = LcApart };
                     continue;
                 }
                 if (h1 >= 20f) { plain++; continue; }
-                int parcel = ParcelKindForTools(map, f.centre, out _);
+                int parcel = ParcelKindOnly(map, f.centre);
                 bool shop = kind != FeetBig && h1 <= 9.1f && area >= 150f && (kind == FeetShop || parcel == 2 || (parcel == 1 && h1 <= 7.6f));
                 if (shop)
                 {
                     shops++; f.style = 4;
                     if (f.h < 5.9f && area >= 250f) f.h = 5.9f + 0.4f * ((LrHash(f.centre, 7) >> 8) & 0xFF) / 255f;   // (the shopfront needs ShopFloorH + 1.5 m)
-                    f.feetUse = !has; if (!has) lrOf[best] = new LrInfo { kind = LrShop, flags = LrFHeight | LrFHeightInt, h0 = num, area = area, cls = LcStrip };
+                    FeetUse(f, best, has); if (!has) lrOf[best] = new LrInfo { kind = LrShop, flags = LrFHeight | LrFHeightInt, h0 = num, area = area, cls = LcStrip };
                 }
                 else { plain++; f.style = 2; }
             }
