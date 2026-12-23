@@ -23,7 +23,7 @@
 #ifndef PSX_ASPHALT_INCLUDED
 #define PSX_ASPHALT_INCLUDED
 
-float4 _PSXAsph;       // GLOBAL: x 1 = on (and both sheets bound), y tone gain (0 = 1), z grain contrast gain (0 = 1), w tools' view
+float4 _PSXAsph;       // GLOBAL: x 1 = on (and both sheets bound), y tone gain (0 = 1), z grain contrast gain (0 = 1), w bits: 1 tools' view, 2 the ages OFF, 4 the road numbers OFF
 float4 _RoadLane;      // x the left shoulder (m), y a lane's width (m), z lanes, w kind: 0 not asphalt, 1 new, 2 old, 3 sun-bleached
 float4 _RoadLane2;     // x the road's width (m), y metres a v unit, z the centre turn lane's number (-1 none), w a seed
 
@@ -58,7 +58,8 @@ sampler2D _PSXAsphCracks, _PSXAsphNoise;
 #define ASPH_PANEL_M     14.63    // a crack panel's length along the road (a lane's own is 0.72 to 1.35 of it)
 #define ASPH_PATCH_M     27.0     // one candidate repair every so many metres of road
 #define ASPH_JOB_M       118.0    // a paving job, 47 to 189 m of it
-#define ASPH_STRETCH     5.0      // jobs in a stretch of one age
+#define ASPH_STRETCH     5.0      // jobs in a stretch of one age, 590 m of a street...
+#define ASPH_STRETCH_FWY 9.0      // ...and a kilometre of a freeway or a stage
 #define ASPH_TAR         float3(0.0290, 0.0290, 0.0305)
 #define ASPH_WET         0.45     // the pale road loses this much more once it is soaked (PSXAsphWet)
 #define ASPH_POOL        0.30     // and this much more again under standing water
@@ -153,14 +154,18 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
     float kind = _RoadLane.w, lanes = _RoadLane.z;
     float W = _RoadLane2.x, vM = _RoadLane2.y, lw = max(_RoadLane.y, 1.0);
     float acr = ruv.x * W, along = ruv.y * vM + rid.x;
+    float3 sw = frac(floor(_PSXAsph.w + 0.5) / float3(2.0, 4.0, 8.0)) >= 0.5;       // the three bits of _PSXAsph.w
     float seed = _RoadLane2.w + rid.y * 61.0;
 
-    // THE PAVING JOBS: 118 m apart, each joint anywhere in the middle six tenths of its place; five jobs or so to an age
+    // THE PAVING JOBS: 118 m apart, each joint anywhere in the middle six tenths of its place; five jobs to an age, or nine
     float jv = along / ASPH_JOB_M, jc = floor(jv);
     float jd = jv - jc - (0.2 + 0.6 * PSXAsphHash(float2(jc * 3.0 + 11.0, seed + 5.0)).x);
     float job = jd < 0.0 ? jc - 1.0 : jc;
     float2 jh = PSXAsphHash(float2(job * 5.0 + 2.0, seed + 31.0));
-    float age = PSXAsphAge(kind, lanes, rid, PSXAsphHash(float2(floor((job + frac(seed * 0.137) * 5.0) / ASPH_STRETCH) * 7.0 + 3.0, seed + 77.0)).y);
+    float jn = rid.y < 0.5 || rid.z < 0.5 ? ASPH_STRETCH_FWY : ASPH_STRETCH;
+    float age = PSXAsphAge(kind, lanes, rid, PSXAsphHash(float2(floor((job + frac(seed * 0.137) * jn) / jn) * 7.0 + 3.0, seed + 77.0)).y);
+    if (sw.y > 0.5) age = kind < 1.5 ? 1.0 : 2.0;                             // (LAB asphalt_ages OLD) every road as it was laid
+    if (sw.z > 0.5) { along = ruv.y * vM; seed = _RoadLane2.w; }              // (LAB asphalt_vary OLD) every block counts from its own start
     bool isNew = age < 0.5, isOld = age > 1.5, bleached = kind > 2.5;
     float3 toneC = isNew ? ASPH_TONE_NEW : !isOld ? (bleached ? ASPH_TONE_OLD : ASPH_TONE_MID) : bleached ? ASPH_TONE_BLEACH : ASPH_TONE_OLD;
     float grainK = (isNew ? 0.66 : !isOld ? 0.60 : bleached ? 0.50 : 0.56) * (_PSXAsph.z > 0.0 ? _PSXAsph.z : 1.0);
@@ -321,7 +326,7 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
     s.alb = lerp(s.alb, s.alb * 0.28, slit);
     s.alb = lerp(s.alb, ASPH_TAR, tar * 0.92);
     // tools: the ages in flat colours - new blue, middle yellow, old red, a slab grey
-    if (_PSXAsph.w > 0.5) s.alb = lanes < 0.5 ? float3(0.12, 0.12, 0.12) : isNew ? float3(0.03, 0.12, 0.6) : isOld ? float3(0.55, 0.05, 0.03) : float3(0.5, 0.4, 0.03);
+    if (sw.x > 0.5) s.alb = lanes < 0.5 ? float3(0.12, 0.12, 0.12) : isNew ? float3(0.03, 0.12, 0.6) : isOld ? float3(0.55, 0.05, 0.03) : float3(0.5, 0.4, 0.03);
     s.tar = tar; s.slit = slit;
     s.rag = (m.b - 0.5) * (isNew ? 0.4 : 1.0);
     s.wear = saturate((isNew ? 0.05 : isOld ? 0.36 : 0.22) * smoothstep(0.50, 0.80, m.g) + 0.85 * tar + 0.6 * slit);

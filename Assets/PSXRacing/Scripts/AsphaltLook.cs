@@ -43,6 +43,30 @@ namespace PSXRacing
             set { if (on == value) return; on = value; Apply(); }
         }
 
+        /// <summary>THE AGES (12-22, his words: "New asphalt would be darker with fewer damages"): new, middle and old roads.
+        /// Off: every road as its texture was laid (two tones). Live: the LAB row "asphalt_ages".</summary>
+        public const string AgesEnv = "PSX_ASPHALT_AGES";
+        static bool ages = Flag(AgesEnv);
+        public static bool Ages
+        {
+            get => ages;
+            [UnityEngine.Scripting.Preserve]
+            set { if (ages == value) return; ages = value; Push(); }
+        }
+
+        /// <summary>NO BLOCK LIKE THE LAST (12-22: "a little repetitive"): cracks, cuts and stains count along the whole road.
+        /// Off: every block counts from its own start, and so begins with the same ones. Live: the LAB row "asphalt_vary".</summary>
+        public const string VaryEnv = "PSX_ASPHALT_VARY";
+        static bool vary = Flag(VaryEnv);
+        public static bool Vary
+        {
+            get => vary;
+            [UnityEngine.Scripting.Preserve]
+            set { if (vary == value) return; vary = value; Push(); }
+        }
+
+        static bool Flag(string env) => System.Environment.GetEnvironmentVariable(env) != "0";
+
         /// <summary>Tools: the tone and the grain's contrast against the shader's own numbers; 1 = the ages in flat colours.</summary>
         public static float ToneGain = 1f, GrainGain = 1f, AgeView = 0f;
 
@@ -69,8 +93,8 @@ namespace PSXRacing
                 Shader.SetGlobalTexture(CracksId, cracks);
                 Shader.SetGlobalTexture(NoiseId, noise);
             }
-            AsphaltRoads.Want(want);
-            Shader.SetGlobalVector(AsphId, new Vector4(want ? 1f : 0f, ToneGain, GrainGain, AgeView));
+            AsphaltRoads.Want(want && (ages || vary));
+            Shader.SetGlobalVector(AsphId, new Vector4(want ? 1f : 0f, ToneGain, GrainGain, (AgeView > 0.5f ? 1f : 0f) + (ages ? 0f : 2f) + (vary ? 0f : 4f)));
         }
 
         static bool Sheets()

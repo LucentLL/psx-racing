@@ -658,6 +658,20 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "asphalt_ages", group = LabGroup.World, name = "ROAD AGES: NEW, MIDDLE, OLD", when = LabWhen.Now, pcOnly = true,
+                def = () => true,
+                look = "With ROAD SURFACE on. New roads are dark, even and whole; old ones pale, with cracks, tar seals and patches; most lie in between. An age starts and ends at a straight joint or a junction. OLD: nearly every road as pale and cracked as the next.",
+                env = new[] { AsphaltLook.AgesEnv }, members = new[] { "AsphaltLook.Ages" },
+            });
+            Register(new LabRow
+            {
+                id = "asphalt_vary", group = LabGroup.World, name = "ROAD SURFACE: NO REPEATS", when = LabWhen.Now, pcOnly = true,
+                def = () => true,
+                look = "With ROAD SURFACE on, in the city. Cracks, patches and stains run on along a whole street. OLD: every block starts with the same ones.",
+                env = new[] { AsphaltLook.VaryEnv }, members = new[] { "AsphaltLook.Vary" },
+            });
+            Register(new LabRow
+            {
                 id = "tunnel2", group = LabGroup.World, name = "PARKWAY TUNNELS", when = LabWhen.BuiltIn,
                 look = "Built into the stage scenes: the tunnels' bore, walls and fixtures. A scene build.",
                 env = new[] { "PSX_TUNNEL2" }, requires = "TunnelLamps.Tunnel2",

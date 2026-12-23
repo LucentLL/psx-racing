@@ -2034,11 +2034,19 @@ Shader "PSX/Lit"
                 // (leaflight) the tree's foot (xyz) and its height in metres (w), for the crown's light (PSXLeafLight)
                 float4 crownF : TEXCOORD11;
             #endif
-            #ifdef PSX_HD
+            // (PSX_HD is the FRAGMENT stage's alone: a v2f member under it is missing from the vertex stage and the draw is lost)
+            #if defined(SHADER_API_D3D11) || defined(SHADER_API_D3D12)
+                #define PSX_ROAD_ID 1
                 // (asphalt-1221) which road this is (AsphaltRoads.cs): x metres run before it, y its number (0 none), z its class
                 nointerpolation float4 road : TEXCOORD12;
             #endif
             };
+
+            #ifdef PSX_ROAD_ID
+                #define PSX_ROAD_OF(i) i.road
+            #else
+                #define PSX_ROAD_OF(i) float4(0.0, 0.0, 0.0, 0.0)
+            #endif
 
             v2f vert (appdata v)
             {
@@ -2479,7 +2487,7 @@ Shader "PSX/Lit"
                 // object by its origin (the tile root's corner; a prop at its
                 // lot), a proxy or skyline copy by its building's tile (UV2)
                 o.tileUV = float3(0.0, 0.0, 1.0);
-            #ifdef PSX_HD
+            #ifdef PSX_ROAD_ID
                 o.road = float4(0.0, 0.0, 0.0, 0.0);
                 if (_RoadLane.z > 0.5 && _RoadLane2.w < 80.0 && v.color.a < 0.5)
                 {
@@ -2890,7 +2898,7 @@ Shader "PSX/Lit"
                     float3 rb;
                     // (asphalt-1221) THE ROAD SURFACE: tone, wear, cracks and repairs, the grain in world metres
                     asphOn = (_PSXAsph.x > 0.5 && _RoadLane.w > 0.5) ? 1.0 : 0.0;
-                    [branch] if (asphOn > 0.5) { asph = PSXAsphaltAt(i.wpos.xz, dWx.xz, dWy.xz, uv, uvDx, uvDy, PSXAsphArea(i.wpos, i.wnrm), i.road); rb = asph.alb / max(_Color.rgb, 1e-3); }   // (its tone is its own: not the pale road's tint too)
+                    [branch] if (asphOn > 0.5) { asph = PSXAsphaltAt(i.wpos.xz, dWx.xz, dWy.xz, uv, uvDx, uvDy, PSXAsphArea(i.wpos, i.wnrm), PSX_ROAD_OF(i)); rb = asph.alb / max(_Color.rgb, 1e-3); }   // (its tone is its own: not the pale road's tint too)
                     else rb = PSX_RB_GRAD(_RoadBaseTex, hdUV, hdDx, hdDy).rgb;
                     // the mask's mip by its ACROSS footprint: at a driver's
                     // grazing angle the along-road derivative is many times the
