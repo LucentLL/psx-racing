@@ -2058,6 +2058,8 @@ namespace PSXRacing
         public int PoolCount => pool.Count;
         public Transform PoolCar(int j) => pool[j].go.transform;
         public bool PoolOn(int j) => pool[j].go.activeSelf;
+        /// <summary>How far its wheels have turned, degrees 0..360 (for ReplayCheck).</summary>
+        public float PoolSpin(int j) => pool[j].spin;
 
         /// <summary>Every pool car's pose, in pool order, off the physics step
         /// the recorder is sampling (the body's pose, not the interpolated

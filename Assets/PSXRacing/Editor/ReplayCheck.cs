@@ -42,10 +42,12 @@ namespace PSXRacing.EditorTools
 
             var scenes = EditorBuildSettings.scenes;
             int s = TrackCatalog.SceneIndex(venue);
-            if (s >= scenes.Length || !System.IO.File.Exists(scenes[s].path))
+            // (a sandbox made for another job has the scene, but not in its build list)
+            string path = s >= 0 && s < scenes.Length ? scenes[s].path : "Assets/PSXRacing/Scenes/" + TrackCatalog.SceneIdOf(venue) + ".unity";
+            if (!System.IO.File.Exists(path))
             { failures++; log.AppendLine("  FAIL scene not built"); Finish(); return; }
 
-            EditorSceneManager.OpenScene(scenes[s].path);
+            EditorSceneManager.OpenScene(path);
             Prime();
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
@@ -97,11 +99,11 @@ namespace PSXRacing.EditorTools
         }
     }
 
-    public class ReplayCheckRunner : MonoBehaviour
+    public partial class ReplayCheckRunner : MonoBehaviour
     {
         /// <summary>Seconds of race recorded before the replay starts. The
         /// countdown is four of them, so the field is moving for the rest.</summary>
-        const float RecordSeconds = 12f;
+        static readonly float RecordSeconds = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_REPLAY_SECONDS") ?? "", out float rs) ? rs : 12f;   // (more = up to speed: the wheels)
         /// <summary>How far a replayed car may sit from its recorded pose. The
         /// sample is interpolated between 30 Hz frames; a car at 30 m/s moves
         /// a metre between them, and the physics-step lag is one more.</summary>
@@ -135,6 +137,8 @@ namespace PSXRacing.EditorTools
             ReplayCheck.Check(ts != null && ts.PoolCount > 0, "the race has traffic", ts != null ? ts.PoolCount : 0);
             var ttrace = ts != null ? gameObject.AddComponent<TrafficTrace>() : null;
             if (ttrace != null) ttrace.traffic = ts;
+            var wtrace = gameObject.AddComponent<WheelTrace>();
+            wtrace.rm = rm; wtrace.traffic = ts;
 
             // The player never touches a key; the AI race on. Twelve seconds
             // is a grid, a countdown and eight seconds of driving — and at
@@ -348,6 +352,7 @@ namespace PSXRacing.EditorTools
                 }
             }
             pauseField.SetValue(rp, false);
+            yield return WatchWheels(rp, wtrace);
 
             // End: everything back.
             rp.End();
