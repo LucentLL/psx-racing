@@ -101,9 +101,10 @@ namespace PSXRacing.City
             if (!c0) PanTapers++; if (!c1) PanTapers++;
             // the stations
             var st = new List<(float s, Vector3 p, Vector2 n, bool hard)>();
-            for (int i = 0; i + 1 < m; i++) { float L = S[i + 1] - S[i]; int k = Mathf.Max(1, Mathf.CeilToInt(L / 1.25f)); for (int q = 0; q < k; q++) { float t = q / (float)k; st.Add((S[i] + L * t, Vector3.Lerp(K[i], K[i + 1], t), Vector2.Lerp(nm[i], nm[i + 1], t), q == 0)); } } st.Add((len, K[m - 1], nm[m - 1], true));
+            for (int i = 0; i + 1 < m; i++) { float L = S[i + 1] - S[i]; int k = Mathf.Max(1, Mathf.CeilToInt(L / 0.8f)); for (int q = 0; q < k; q++) { float t = q / (float)k; st.Add((S[i] + L * t, Vector3.Lerp(K[i], K[i + 1], t), Vector2.Lerp(nm[i], nm[i + 1], t), q == 0)); } } st.Add((len, K[m - 1], nm[m - 1], true));
             int n = st.Count; var ya = new float[n]; var yi = new float[n]; var ok2 = new bool[n];
             for (int i = 0; i < n; i++) ok2[i] = PanSeat(st[i].p, st[i].n * Wide(st[i].s), out ya[i], out yi[i]);
+            if (PanTell != null) for (int i = 0; i < n; i++) if (!ok2[i]) { float hi = roadGrid.Between(st[i].p.x, st[i].p.z, -1e4f, 1e4f), hin = roadGrid.Between(st[i].p.x + st[i].n.x * 0.4f, st[i].p.z + st[i].n.y * 0.4f, -1e4f, 1e4f); PanTell($"pan off at {st[i].p.x + tileOrigin.x:0.0},{st[i].p.z + tileOrigin.z:0.0}: kerb foot {st[i].p.y:0.000}, road there {hi:0.000}, 0.4 m in {hin:0.000}; {st[i].s:0.0} m of {len:0.0}"); }
             // (a flat plate between two seated stations may still be cut by a crease of the road between them)
             for (int i = 0; i + 1 < n; i++) if (ok2[i] && ok2[i + 1]) { var p = Vector3.Lerp(st[i].p, st[i + 1].p, 0.5f); if (!PanSeat(p, 0.5f * (st[i].n * Wide(st[i].s) + st[i + 1].n * Wide(st[i + 1].s)), out float a, out float b)) continue; float da = a - 0.5f * (ya[i] + ya[i + 1]), db = b - 0.5f * (yi[i] + yi[i + 1]); if (da > 0.001f) { da = Mathf.Min(da, 0.02f); ya[i] += da; ya[i + 1] += da; } if (db > 0.001f) { db = Mathf.Min(db, 0.02f); yi[i] += db; yi[i + 1] += db; } }
             var pb = PanBand; float um = CurbGutterM / pb.height; Vector3 I(int i) { var w = st[i].n * Wide(st[i].s); return new Vector3(st[i].p.x + w.x, yi[i], st[i].p.z + w.y); } Vector3 A(int i) => new Vector3(st[i].p.x, ya[i], st[i].p.z); bool own = rsOwn; rsOwn = true; PanChains++;
@@ -118,11 +119,13 @@ namespace PSXRacing.City
         /// <summary>The plate's two edges over the drawn road at a kerb foot: over it everywhere across. False: no road there.</summary>
         static bool PanSeat(Vector3 p, Vector2 w, out float ya, out float yi)
         {
-            float y0 = float.NaN, y1 = float.NaN; int have = 0; for (int k = 0; k < 6; k++) { float t = PanT[k]; float y = roadGrid.Between(p.x + w.x * t, p.z + w.y * t, p.y - 0.25f, p.y + 0.25f); panY[k] = y > float.NegativeInfinity ? y : float.NaN; if (float.IsNaN(panY[k])) continue; have++; if (float.IsNaN(y0)) y0 = panY[k]; y1 = panY[k]; }
+            float y0 = float.NaN, y1 = float.NaN; int have = 0; for (int k = 0; k < PanT.Length; k++) { float t = PanT[k]; float y = roadGrid.Between(p.x + w.x * t, p.z + w.y * t, p.y - 0.25f, p.y + 0.25f); panY[k] = y > float.NegativeInfinity ? y : float.NaN; if (float.IsNaN(panY[k])) continue; have++; if (float.IsNaN(y0)) y0 = panY[k]; y1 = panY[k]; }
             ya = yi = p.y + GutterLiftM; if (have < 2) return false; ya = y0 + GutterLiftM; yi = y1 + GutterLiftM; float a0 = ya, i0 = yi;
-            for (int pass = 0; pass < 2; pass++) for (int k = 0; k < 6; k++) { if (float.IsNaN(panY[k])) continue; float t = PanT[k], d = panY[k] + 0.8f * GutterLiftM - Mathf.Lerp(ya, yi, t); if (d <= 0f) continue; if (t < 0.5f) ya += d / (1f - t); else yi += d / t; }
+            for (int pass = 0; pass < 2; pass++) for (int k = 0; k < PanT.Length; k++) { if (float.IsNaN(panY[k])) continue; float t = PanT[k], d = panY[k] + 0.8f * GutterLiftM - Mathf.Lerp(ya, yi, t); if (d <= 0f) continue; if (t < 0.5f) ya += d / (1f - t); else yi += d / t; }
             ya = Mathf.Min(ya, a0 + 0.04f); yi = Mathf.Min(yi, i0 + 0.04f); PanLiftMax = Mathf.Max(PanLiftMax, Mathf.Max(ya - a0, yi - i0)); return true;
         }
-        static readonly float[] PanT = { 0.02f, 0.2f, 0.4f, 0.6f, 0.8f, 0.98f }, panY = new float[6];
+        static readonly float[] PanT = { 0.02f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 0.98f }, panY = new float[11];
+        /// <summary>(tools) where a plate is not laid, and why.</summary>
+        public static System.Action<string> PanTell;
     }
 }

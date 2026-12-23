@@ -38,7 +38,12 @@ if ($LotPlan) {
     if (Test-Path $lw) { Remove-Item $lw -Force }
     & py -3 "$repo\tools\city\lot_walks.py" $lp $lw --map "$repo\Assets\PSXRacing\Resources\charlotte_city.bytes"
     if (-not (Test-Path $lw)) { Write-Host "FAILED no $lw"; exit 1 }
-    $lp = $lw
+    # (ROADSALL 12-23) asphalt only where something says that cars stand there; the plazas, patios and small drives are light paving
+    $lc = Join-Path $Baked "charlotte_lotplan_cars.bytes"
+    if (Test-Path $lc) { Remove-Item $lc -Force }
+    & py -3 "$repo\tools\city\lot_cars.py" $lw $lc --map "$repo\Assets\PSXRacing\Resources\charlotte_city.bytes"
+    if (-not (Test-Path $lc)) { Write-Host "FAILED no $lc"; exit 1 }
+    $lp = $lc
     New-Item -ItemType Directory -Force "$Dest\CityPlan" | Out-Null
     Copy-Item $lp "$Dest\CityPlan\charlotte_lotplan.bytes" -Force
     Write-Host ("staged: {0} ({1:N0} bytes) -> {2}" -f $lp, (Get-Item $lp).Length, "$Dest\CityPlan\charlotte_lotplan.bytes")

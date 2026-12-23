@@ -136,7 +136,7 @@ namespace PSXRacing.City
         public static int SpBars;
         static void SpStopBars(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
         {
-            var rule = trims.control ?? trims;
+            var rule = trims.control ?? trims; spBarOf.Clear();
             foreach (var j in CitySignals.All(map, rule))
             {
                 if (j.approaches == null) continue;
@@ -153,7 +153,7 @@ namespace PSXRacing.City
                     var q0 = new Vector2(p0.x - origin.x, p0.y - origin.z); var q1 = new Vector2(p1.x - origin.x, p1.y - origin.z);
                     st.c.Add(q0); st.c.Add(q1); st.n.Add(nl); st.n.Add(nl); st.v.Add(0f); st.v.Add(0f); st.paint.Add(true);
                     st.x0 = Mathf.Min(q0.x, q1.x) - 0.5f; st.x1 = Mathf.Max(q0.x, q1.x) + 0.5f; st.z0 = Mathf.Min(q0.y, q1.y) - 0.5f; st.z1 = Mathf.Max(q0.y, q1.y) + 0.5f;
-                    throughStrips.Add(st); SpBars++;
+                    throughStrips.Add(st); SpBars++; spBarOf[a.edge] = (q0, q1);
                 }
             }
         }
