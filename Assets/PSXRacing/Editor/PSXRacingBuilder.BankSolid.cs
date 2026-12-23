@@ -192,12 +192,12 @@ namespace PSXRacing.EditorTools
 
         /// <summary>The ZIP that draws the relief between two columns (ReliefFace), run until both columns have
         /// reached their band top: where it stands then.</summary>
-        static void BandZipStop(int nl, int nr, int tl, int tr, out int si, out int sj)
+        static void BandZipStop(ReliefCol L, ReliefCol R, int tl, int tr, out int si, out int sj)
         {
-            int i = 0, j = 0;
+            int nl = L.p.Length - 1, nr = R.p.Length - 1, i = 0, j = 0;
             while (!(i >= tl && j >= tr) && (i < nl || j < nr))
             {
-                bool stepL = j >= nr || (i < nl && (i + 1) / (float)nl <= (j + 1) / (float)nr);
+                bool stepL = ReliefStepLeft(L, R, i, j);
                 if (stepL) i++; else j++;
             }
             si = i; sj = j;
@@ -223,7 +223,7 @@ namespace PSXRacing.EditorTools
                 bool changed = false;
                 for (int j = 0; j + 1 < N; j++)
                 {
-                    BandZipStop(C[j].p.Length - 1, C[j + 1].p.Length - 1, T[j], T[j + 1], out int si, out int sj);
+                    BandZipStop(C[j], C[j + 1], T[j], T[j + 1], out int si, out int sj);
                     if (si > T[j]) { T[j] = si; changed = true; }
                     if (sj > T[j + 1]) { T[j + 1] = sj; changed = true; }
                 }
@@ -401,7 +401,7 @@ namespace PSXRacing.EditorTools
                 // the drawn zip, to both tops
                 while (!(i >= T[j] && k >= T[j + 1]))
                 {
-                    bool stepL = k >= nr || (i < nl && (i + 1) / (float)nl <= (k + 1) / (float)nr);
+                    bool stepL = ReliefStepLeft(C[j], C[j + 1], i, k);
                     // (never past a top: the tops above make the zip pass through both, this only guards it)
                     if (stepL && i >= T[j]) stepL = false;
                     else if (!stepL && k >= T[j + 1]) stepL = true;

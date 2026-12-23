@@ -58,6 +58,8 @@ namespace PSXRacing.EditorTools
         /// <summary>Per ledge: 0 any, 1 over a crest (bush, young tree), 2 out of a face (fern, grass), 3 a cut's foot.</summary>
         static readonly List<int> rockLedgeKind = new List<int>();
         static int reliefChords, reliefTris;
+        /// <summary>(rockbeds) the share of the beds' ledges that get a plant spot: as many plants on a stage as the first relief had (about 700 on all nine).</summary>
+        const float RockBedPlants = 0.004f;
 
         static float RHash(int a, int b, int c)
         {
@@ -184,7 +186,7 @@ namespace PSXRacing.EditorTools
                     int nl = L.Length - 1, nr = Rr.Length - 1, i = 0, j = 0;
                     while (i < nl || j < nr)
                     {
-                        bool stepL = j >= nr || (i < nl && (i + 1) / (float)nl <= (j + 1) / (float)nr);
+                        bool stepL = ReliefStepLeft(rc[ia], rc[ia + 1], i, j);
                         int b = verts.Count;
                         float dMax = Mathf.Max(Ld[i], Rd[j]);
                         verts.Add(L[i]); uvs.Add(Lu[i]);
@@ -196,8 +198,11 @@ namespace PSXRacing.EditorTools
                         if (Vector3.Dot(nrm, facing) >= 0f) tris.AddRange(new[] { b, b + 1, b + 2 });
                         else tris.AddRange(new[] { b, b + 2, b + 1 });
                         var c = (verts[b] + verts[b + 1] + verts[b + 2]) / 3f;
-                        if (dMax <= 0.05f && Mathf.Abs(nrm.normalized.y) > 0.7f && c.y > toeMid + 1.3f
-                            && RHash(ia + k * 131, i + j * 17, seed + 17) < 0.5f)
+                        // (rockbeds) the solid is the drawn rock itself: a ledge holds its plants however deep it lies
+                        bool ledge = rc[ia].key == null ? dMax <= 0.05f && Mathf.Abs(nrm.normalized.y) > 0.7f
+                                                        : nrm.magnitude > 0.10f && nrm.normalized.y * Mathf.Sign(Vector3.Dot(nrm, facing)) > 0.6f;
+                        if (ledge && c.y > toeMid + 1.3f
+                            && RHash(ia + k * 131, i + j * 17, seed + 17) < (rc[ia].key == null ? 0.5f : RockBedPlants))
                         { AddLedge(c, 2); reliefLedges++; }
                     }
                 }
@@ -213,6 +218,20 @@ namespace PSXRacing.EditorTools
         {
             public Vector3[] p, smooth; public Vector2[] uv; public float[] d;
             public Vector3 inward; public float a, toeY;
+            /// <summary>(rockbeds) each row's bed (RockBeds), null on the first relief's even grid.</summary>
+            public float[] key;
+        }
+
+        /// <summary>(rockbeds-1223) PSX_ROCKBEDS=1: the cuts' rock in beds (RockBeds.cs) instead of blocks on a square grid.
+        /// The shape is in the baked meshes and the band solid: a stage bake, no live row.</summary>
+        internal static readonly bool RockBedsOn = System.Environment.GetEnvironmentVariable("PSX_ROCKBEDS") == "1";
+
+        /// <summary>The zip between two neighbouring columns, drawn face and band solid alike: true = the left one steps.</summary>
+        static bool ReliefStepLeft(ReliefCol L, ReliefCol R, int i, int j)
+        {
+            if (L.key != null && R.key != null) return RockBeds.StepLeft(L.key, L.p, i, R.key, R.p, j);
+            int nl = L.p.Length - 1, nr = R.p.Length - 1;
+            return j >= nr || (i < nl && (i + 1) / (float)nl <= (j + 1) / (float)nr);
         }
 
         /// <summary>The relief's columns over the faced chord ending at station <paramref name="k"/>, exactly as
@@ -241,6 +260,20 @@ namespace PSXRacing.EditorTools
                 float a = Mathf.Lerp(distAt[k - 1], distAt[k], t);
                 float toeY = Mathf.Lerp(toe[k - 1].y, toe[k].y, t);
                 float lenAt = Mathf.Lerp(lenA, lenB, t);
+                if (RockBedsOn && colD == null)
+                {
+                    var sm = new List<Vector3>(); var dp = new List<float>(); var ky = new List<float>();
+                    RockBeds.Column(a, Vector3.Lerp(toe[k - 1], toe[k], t), Vector3.Lerp(plinthTop[k - 1], plinthTop[k], t),
+                                    Vector3.Lerp(crest[k - 1], crest[k], t), inward, seed, endW, sm, dp, ky);
+                    var pb = new Vector3[sm.Count]; var ub = new Vector2[sm.Count];
+                    for (int q = 0; q < sm.Count; q++)
+                    {
+                        pb[q] = sm[q] + inward * dp[q];
+                        ub[q] = new Vector2(a / 4.5f, (pb[q].y - toeY) / 4.5f);
+                    }
+                    outCols.Add(new ReliefCol { p = pb, uv = ub, d = dp.ToArray(), smooth = sm.ToArray(), inward = inward, a = a, toeY = toeY, key = ky.ToArray() });
+                    continue;
+                }
                 int nu = Mathf.Clamp(Mathf.CeilToInt(lenAt / ReliefUp), 2, 48);
                 var col = new Vector3[nu + 1];
                 var cuv = new Vector2[nu + 1];
