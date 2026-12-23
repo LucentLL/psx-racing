@@ -18,7 +18,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage as ndi
 
-SIZE, TILE_M = 1024, 0.40
+SIZE, TILE_M = 1024, 0.64
 MM = SIZE / (TILE_M * 1000.0)          # texels a millimetre
 rng = np.random.default_rng(12221999)
 
