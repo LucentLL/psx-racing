@@ -47,9 +47,12 @@ def section(r, e, stats):
         if side == 'L' and jn or side == 'R' and jn and run >= FULL * ln: mouth.add((d, side))
     F, B = f + full['F'], b + full['B']; tF = tB = 0
     if e['oneway']:
-        F += 1 if left['F'] >= FULL * ln else 0
+        nl_ = sum(n for d, side, n, run, jn in pockets(r['pockets'], ln) if d == 'F' and side == 'L' and run >= FULL * ln); F += nl_
+        if F > 4 and nl_ > 1: nl_ -= F - 4; F = 4; stats['photo rows: five lanes one way, four drawn (no profile for five)'] += 1
         if F not in OW: stats['photo rows no profile fits'] += 1; return None
-        return dict(prof=OW[F], nF=F, nB=0, centre=0, tF=0, tB=0)
+        tF = (1 << nl_) - 1 if F > nl_ and ('F', 'L') in mouth else 0
+        if F > nl_ + full['F'] and ('F', 'R') in mouth: tF |= sum(1 << (F - 1 - k) for k in range(full['F']))
+        return dict(prof=OW[F], nF=F, nB=0, centre=0, tF=tF, tB=0)
     c = 2 if kind == 'twltl' else 3 if kind == 'hatch' else 0
     w_ = seen(r['centre']).partition(':')[2]
     if c == 3 and w_ and float(w_) < 2.2: c = 0                        # a painted median narrower than that is no lane's width: the double yellow

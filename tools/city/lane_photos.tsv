@@ -61,3 +61,19 @@ edge	a	b	s0	s1	nF	nB	centre	pockets	bike	side	cross	stop	med	photo	note
 7161	8749	8750			2	2	yellow							aerial n8748	Monroe Road at Buford Avenue
 7715	2355	1403			1	1	yellow							aerial n1403	West Sugar Creek Road
 7716	1403	9361			1	1	yellow							aerial n1403	West Sugar Creek Road
+6535	3410	8207			2	2	yellow	B:L1:*			A	A		aerial n3410	Park South Drive: two lanes away from Fairview Road, three towards it (left only, left or straight, the third under parked shade)
+3285	4570	4571			2	0	none				A			aerial n7361	North Sharon Amity Road northbound: two lanes in the 49 m the photo shows; the surveyed pavement is 7 m wide to the far end
+13477	6557	13243			1	0	none	F:L1:*	F		A			aerial n6557	The Plaza southbound: one lane straight on, one that turns left into Mecklenburg Avenue, a bike lane at the kerb
+4082	5573	5574			3	0	none	F:L1:* F:R1:*						aerial n5574	Josh Birmingham Parkway: five lanes, the left one ONLY, the right one leaves on the right
+10166	5574	5149			3	0	none	F:L1:* F:R1:*						aerial n5574	Josh Birmingham Parkway
+3599	4996	4997			2	0	none	F:L2:* F:R1:*			B	B	B:3	aerial n3410	Fairview Road westbound: two left-turn lanes, two straight on, one right-turn ONLY lane
+1715	2716	2717			2	1	yellow	F:L1:*		F:edge B:edge		B		aerial n2717	Rocky River Road
+10875	11662	8751			2	0	none	F:L1:* F:R1:*						aerial n8754	Monroe Road southbound
+18394	11620	7361			2	0	none	F:L2:*			B	B		aerial n7361	North Sharon Amity Road northbound
+10800	11618	11619			1	0	none	F:L1:* F:R1:*			B	B		aerial n7361	Shamrock Drive eastbound
+3999	5506	5507			2	2	yellow							aerial n5507	North Graham Street at West 7th Street
+4000	5507	5508			2	2	yellow							aerial n5507	North Graham Street at West 7th Street
+4692	6248	6249	222	275	1	1	yellow							aerial n6249	Atando Avenue: two wide lanes, no lane line
+4693	6249	6250	0	55	1	1	yellow							aerial n6249	Atando Avenue: two wide lanes, no lane line
+906	1547	1548	0	44	1	1	yellow							aerial n1547	West Craighead Road
+905	1546	1547	91	132	1	1	hatch							aerial n1547	West Craighead Road: the painted median closes to the double yellow 15 m before the junction

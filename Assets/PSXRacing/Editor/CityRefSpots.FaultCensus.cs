@@ -195,6 +195,18 @@ namespace PSXRacing.EditorTools
                     if (s >= e.length) break;
                 }
             }
+            // (LANES-5) PSX_FC_AT = file (id, edge, metres from its node a, radius): places anywhere along a road, judged like a tile border
+            // (the raster under an aerial photograph that shows a stretch of road and no junction)
+            if (FcEnv("PSX_FC_AT") != null)
+                foreach (var ln in File.ReadAllLines(FcEnv("PSX_FC_AT")))
+                {
+                    var q = ln.Split('\t'); if (q.Length < 4 || !int.TryParse(q[1], out int ei) || ei < 0 || ei >= map.edges.Length) continue;
+                    var e = map.edges[ei]; float sm = Mathf.Clamp(float.Parse(q[2], CultureInfo.InvariantCulture), 1f, e.length - 1f);
+                    var pl = new FcPlace { id = q[0], kind = "tile border", edge = ei, p = e.PointAt(sm), s = sm, y = e.YAt(sm), r = float.Parse(q[3], CultureInfo.InvariantCulture) };
+                    var tg = e.TangentAt(sm); float half = Mathf.Max(e.HalfMax, e.width * 0.5f);
+                    pl.arms.Add(new FcArm { edge = ei, fromA = true, through = true, dir = tg, half = half }); pl.arms.Add(new FcArm { edge = ei, fromA = false, through = true, dir = -tg, half = half });
+                    list.Add(pl);
+                }
             // (LANES-4) PSX_FC_RADII = "a.tsv|b.tsv" (earlier runs' rows): each place is judged in the LARGEST circle any of them used.
             // The circle comes from the arms' width, so a switch that widens roads was judged over more ground than its OFF.
             if (FcEnv("PSX_FC_RADII") != null)

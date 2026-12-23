@@ -55,11 +55,12 @@ FOUR_M = float(os.environ.get('LP_FOUR', '13.6'))
 MIXED_TO_ONE = True
 # (12-22, the coordinator's condition) WHERE A NEW LANE COUNT COMES FROM. A road's count changes only on a source named here:
 #   photo   somebody read the lanes off a photograph from above (tools/city/lane_photos.tsv; lane_photos.py)
+#   between no photograph of the piece itself, but one of its neighbour and the same lanes on its other side, on the same pavement
 #   nofit   the pavement is too narrow for the map's lanes at 2.6 m each (four real lanes stand on 10.9 m of N Graham Street)
 #   width   the surveyed width alone. It is NO evidence: of the 31 roads read on 12-22 it had the lane count right on 5. Bike lanes,
 #           painted medians, bays, shoulders, parking lanes and bus stops are paved as wide as lanes
 # (the map's own tags are no change: the count stays). A road with a change on any other source stays as it is today, whole.
-SOURCES_OK = set(os.environ.get('LP_SOURCES', 'photo').split(','))
+SOURCES_OK = set(os.environ.get('LP_SOURCES', 'photo,between').split(','))
 SOURCE_LIST = os.environ.get('LP_SOURCELIST', '')       # write every changed piece with its source to this file
 FIT_MIN_M = 2.6
 GAIN_ALL = os.environ.get('LP_GAINALL', '1') == '1'; GAIN_LOG = os.environ.get('LP_GAINLOG', '')
@@ -536,6 +537,10 @@ def main(today=frozenset(), sourced=None):
     def width_at(ci, ei):
         w_ = [d["L"] + d["R"] for d in CH[ci][0] if d["ei"] == ei and d["L"] is not None and d["R"] is not None]
         return med(w_) or 0.0
+    if os.environ.get('LP_WIDTHS'):                                  # the surveyed pavement's width of every piece (its middle half's median), for readers
+        with open(os.environ['LP_WIDTHS'], 'w', encoding='utf-8', newline='\n') as f_:
+            f_.write('edge\twidth\n'); f_.writelines('%d\t%.1f\n' % (ei, width_at(ci, ei)) for ci, ch in enumerate(chains) for ei, _ in ch)
+        if os.environ.get('LP_WIDTHS_ONLY'): return
     for ci, ch in enumerate(chains):
         have = [(ei, fwd) for ei, fwd in ch if ei in photo]
         if not have: continue
@@ -556,6 +561,20 @@ def main(today=frozenset(), sourced=None):
             if p_["prof"] == edges[ei]["prof"] and (p_["nF"], p_["nB"]) == was[1:] and p_["centre"] < 3 and ei not in photo: continue
             newProf[ei] = p_["prof"]; split[ei] = p_
             src[ei] = ("photo", lanes_of(edges[ei]["prof"]), lanes_of(p_["prof"]), width_at(ci, ei))
+        # a piece nobody has photographed between a photographed one and one the map gives the SAME lanes (or another photographed one),
+        # its pavement no narrower than theirs: the road does not lose its lanes for one piece (Ashley Road e8346: five lanes in the
+        # photograph south of it, five in the map's tag north of it, 15.8 m like the northern one)
+        for i_, (ei, fwd) in enumerate(ch):
+            if ei in split or ei in photo or ei in spltEdges or edges[ei]["oneway"] or i_ == 0 or i_ == len(ch) - 1: continue
+            (p0, f0), (p1, f1) = ch[i_ - 1], ch[i_ + 1]
+            if not (p0 in split or p1 in split): continue
+            n0, n1 = lanes_of(newProf[p0]), lanes_of(newProf[p1]); w0, w1, w = width_at(ci, p0), width_at(ci, p1), width_at(ci, ei)
+            if n0 != n1 or n0 <= lanes_of(edges[ei]["prof"]) or w <= 0.0 or w < min(x_ for x_ in (w0, w1, 99.0) if x_ > 0.0) - 0.7: continue
+            o, f_ = (p0, f0) if p0 in split and split[p0]["centre"] in (2, 3) or p1 not in split else (p1, f1); q_ = split[o] if o in split else None
+            if q_ is None or q_["tF"] or q_["tB"]: continue
+            p_ = dict(q_); p_["nF"], p_["nB"] = (q_["nF"], q_["nB"]) if f_ == fwd else (q_["nB"], q_["nF"])
+            newProf[ei] = p_["prof"]; split[ei] = p_; ext_m += edges[ei]["length"]
+            src[ei] = ("between", lanes_of(edges[ei]["prof"]), lanes_of(p_["prof"]), w)
     stats["photographed lanes: pieces"] = len(split); stats["photographed lanes: km"] = sum(edges[ei]["length"] for ei in split) / 1000.0
     stats["photographed lanes: of it the rest of the same block km"] = ext_m / 1000.0
     # ---- the source of every other changed count; a road that changes on its width alone stays as it is today
