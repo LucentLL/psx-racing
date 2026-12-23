@@ -1091,6 +1091,20 @@ namespace PSXRacing.EditorTools
         /// <summary>Round the head from its south pole, radians, the same on both
         /// sides: where the street's edge meets it, and your own drive's.</summary>
         static float NbThroatPsi => Mathf.Asin(HomeRoadW * 0.5f / NbBulbR);
+
+        // THE CORNER BETWEEN THEM IS ROUND. The street's edge ran into the
+        // head's as a point, and the kerb turned it as a mitred 63° corner
+        // nobody pours. An arc of NbReturnR touches both instead; its middle
+        // stands on the lawn, this far off the street's edge and that far
+        // south of the head's centre.
+        const float NbReturnR = 1f;
+        static float NbReturnX => HomeRoadW * 0.5f + NbReturnR;
+        static float NbReturnDz => Mathf.Sqrt((NbBulbR + NbReturnR) * (NbBulbR + NbReturnR) - NbReturnX * NbReturnX);
+        /// <summary>Where the arc leaves the street's edge (z), and where it comes onto the head's.</summary>
+        static float NbReturnZ => NbBulbCz - NbReturnDz;
+        static float NbReturnPsi => Mathf.Asin(NbReturnX / (NbBulbR + NbReturnR));
+        /// <summary>The longest straight piece of it: 1.4 mm off the true arc.</summary>
+        const float NbReturnPieceM = 0.105f;
         static float NbHomeDrivePsi => Mathf.PI - Mathf.Asin(HomeDriveW * 0.5f / NbBulbR);
 
         /// <summary>
@@ -1103,7 +1117,7 @@ namespace PSXRacing.EditorTools
         static List<float> NbHeadPsis()
         {
             float drive = NbHomeDrivePsi, drop = WorldKit.KerbTaperM / NbBulbR;
-            var keys = new[] { 0f, NbThroatPsi, drive - drop, drive - drop * 0.75f, drive - drop * 0.5f,
+            var keys = new[] { 0f, NbThroatPsi, NbReturnPsi, drive - drop, drive - drop * 0.75f, drive - drop * 0.5f,
                                drive - drop * 0.25f, drive, Mathf.PI };
             var psis = new List<float> { 0f };
             for (int k = 1; k < keys.Length; k++)
@@ -1146,6 +1160,68 @@ namespace PSXRacing.EditorTools
             return NbRoadY(z) + Mathf.Lerp(NbStreetLift, NbBulbLift,
                                            Mathf.Clamp01(Mathf.Sqrt(dx * dx + dz * dz) / over));
         }
+        /// <summary>
+        /// THE ROUND CORNER'S EDGE, from the street's side to the head's, and
+        /// which way is out of the asphalt at each point. Its two ends are on
+        /// the two edges it joins, at the heights those are drawn at there (the
+        /// street's is a straight line between two rows 2 m apart).
+        /// </summary>
+        internal static List<(Vector3 at, Vector3 outward)> NbReturnEdge(int side)
+        {
+            var street = NbStreetGrid;
+            float row = (NbReturnZ - street.WorldZ(0)) / (street.WorldZ(1) - street.WorldZ(0));
+            int j = Mathf.Clamp(Mathf.FloorToInt(row), 0, street.nz - 1);
+            float first = Mathf.Lerp(NbRoadY(street.WorldZ(j)), NbRoadY(street.WorldZ(j + 1)), row - j) + NbStreetLift - NbRoadY(NbReturnZ);
+            var end = NbHeadDir(side, NbReturnPsi) * NbBulbR;
+            float last = NbHeadY(HomeStreetX + end.x, NbBulbCz + end.y) - NbRoadY(NbBulbCz + end.y);
+            float turn = Mathf.PI * 0.5f - NbReturnPsi;      // from square to the street round to square to the head
+            int pieces = Mathf.Max(2, Mathf.CeilToInt(turn * NbReturnR / NbReturnPieceM));
+            var arc = new List<(Vector3, Vector3)>();
+            for (int k = 0; k <= pieces; k++)
+            {
+                float a = turn * k / pieces;
+                var o = new Vector3(side * Mathf.Cos(a), 0f, -Mathf.Sin(a));
+                float x = HomeStreetX + side * NbReturnX - o.x * NbReturnR, z = NbReturnZ - o.z * NbReturnR;
+                arc.Add((new Vector3(x, NbRoadY(z) + Mathf.Lerp(first, last, k / (float)pieces), z), o));
+            }
+            return arc;
+        }
+
+        static WorldKit.SlabGrid NbStreetGrid => new WorldKit.SlabGrid(new Vector3(HomeStreetX, 0f, NbStreetMidZ),
+                                                                       HomeRoadW, NbStreetLen, NbStreetCell);
+
+        /// <summary>
+        /// The asphalt behind the round corner: from the arc in under the edge
+        /// of the street and the rim of the head, a few millimetres below them
+        /// there, so no seam between the three can show the grass.
+        /// </summary>
+        static void BuildNbReturns(Transform parent, TownMats m)
+        {
+            const float Under = 0.03f, Below = 0.003f;
+            foreach (int side in new[] { -1, 1 })
+            {
+                var arc = NbReturnEdge(side);
+                var corner = NbHeadDir(side, NbThroatPsi);
+                var inner = new List<Vector3>();
+                void In(Vector3 p, Vector3 away)
+                {
+                    p += away.normalized * Under;
+                    p.y = NbRoadY(p.z) + NbStreetLift - Below;
+                    inner.Add(p);
+                }
+                In(arc[0].at, new Vector3(-side, 0f, 0f));
+                In(new Vector3(HomeStreetX + side * HomeRoadW * 0.5f, 0f, NbBulbThroatZ), new Vector3(-side - corner.x, 0f, -corner.y));
+                foreach (float psi in NbHeadPsis())
+                {
+                    if (psi < NbThroatPsi + 1e-4f || psi > NbReturnPsi + 1e-4f) continue;
+                    var d = NbHeadDir(side, psi);
+                    In(new Vector3(HomeStreetX + d.x * NbBulbR, 0f, NbBulbCz + d.y * NbBulbR), new Vector3(-d.x, 0f, -d.y));
+                }
+                WorldKit.Between(parent, "NbReturn" + (side < 0 ? "W" : "E"), inner, arc.ConvertAll(a => a.at),
+                                 z => NbRoadY(z), m.road, 12f, WorldKit.RoadLayer);
+            }
+        }
+
         /// <summary>How far the lawn mesh is sunk under the height field, for
         /// the same grazing-angle band of grass the town's is sunk against.</summary>
         const float NbLawnSink = 0.06f;
@@ -1272,6 +1348,11 @@ namespace PSXRacing.EditorTools
                 float hx = x - HomeStreetX, hz = z - NbBulbCz;
                 if (hx * hx + hz * hz <= (headReach + Eps) * (headReach + Eps))
                     c = Mathf.Min(c, NbHeadY(x, z));
+                // the round corner between the two, to the back of its kerb
+                float rx = NbReturnX - Mathf.Abs(hx), rz = z - NbReturnZ;
+                if (rx >= -Eps && rz >= -Eps && rz <= rx * NbReturnDz / NbReturnX + Eps &&
+                    rx * rx + rz * rz >= (NbReturnR - WorldKit.KerbWidthM - Eps) * (NbReturnR - WorldKit.KerbWidthM - Eps))
+                    c = Mathf.Min(c, NbRoadY(z) + NbStreetLift);
                 foreach (var d in drives)
                     if (x >= d.foot.xMin - Eps && x <= d.foot.xMax + Eps &&
                         z >= d.foot.yMin - Eps && z <= d.foot.yMax + Eps)
@@ -1292,7 +1373,7 @@ namespace PSXRacing.EditorTools
                 HomeStreetX - streetHalf, HomeStreetX - HomeRoadW * 0.5f,
                 HomeStreetX + HomeRoadW * 0.5f, HomeStreetX + streetHalf,
             };
-            var linesZ = new List<float> { NbStreetEnd, NbBulbThroatZ };
+            var linesZ = new List<float> { NbStreetEnd, NbReturnZ, NbBulbThroatZ };
             foreach (var d in drives)
             {
                 for (int i = 0; i <= d.grid.nx; i++) linesX.Add(d.grid.WorldX(i));
@@ -1487,6 +1568,7 @@ namespace PSXRacing.EditorTools
             // 1.6% cross-fall, and that is a feature rather than a compromise.
             WorldKit.Disc(parent, "NbBulb", new Vector3(HomeStreetX, 0f, NbBulbCz),
                 NbBulbR, NbBulbCell, m.road, true, 12f, WorldKit.RoadLayer, NbHeadY, NbHeadRim());
+            BuildNbReturns(parent, m);
 
             // NO CENTRE LINE. There was one — 23 yellow dashes down the middle
             // — and the comment justifying it argued only about whether it
@@ -1525,8 +1607,7 @@ namespace PSXRacing.EditorTools
         {
             var root = new GameObject("NbKerbs");
             root.transform.SetParent(parent, false);
-            var street = new WorldKit.SlabGrid(new Vector3(HomeStreetX, 0f, NbStreetMidZ),
-                                               HomeRoadW, NbStreetLen, NbStreetCell);
+            var street = NbStreetGrid;
             var psis = NbHeadPsis();
             int built = 0;
             for (int s = -1; s <= 1; s += 2)
@@ -1537,28 +1618,26 @@ namespace PSXRacing.EditorTools
                 for (int j = 0; j <= street.nz; j++)
                 {
                     float z = street.WorldZ(j);
+                    if (z > NbReturnZ - 0.02f) break;
                     edge.Add(new Vector3(HomeStreetX + side * HomeRoadW * 0.5f, NbRoadY(z) + NbStreetLift, z));
                     outward.Add(new Vector3(side, 0f, 0f));
                 }
 
-                // Round the head from the throat to your drive's side, on the
-                // rim's own points. The first of them IS the street's last edge
-                // point, where the kerb turns the corner onto the head.
-                int corner = street.nz;
+                // Round the corner, on the asphalt's own points, and round the
+                // head from there to your drive's side, on the rim's.
+                foreach (var (at, o) in NbReturnEdge(side)) { edge.Add(at); outward.Add(o); }
                 foreach (float psi in psis)
                 {
-                    if (psi < NbThroatPsi + 1e-4f || psi > NbHomeDrivePsi + 1e-4f) continue;
+                    if (psi < NbReturnPsi + 1e-4f || psi > NbHomeDrivePsi + 1e-4f) continue;
                     var d = NbHeadDir(side, psi);
                     float x = HomeStreetX + d.x * NbBulbR, z = NbBulbCz + d.y * NbBulbR;
                     edge.Add(new Vector3(x, NbHeadY(x, z), z));
                     outward.Add(new Vector3(d.x, 0f, d.y));
                 }
-                // THE MITRE. With the street's own +x at the corner, the stone's
-                // back edge would run south while its foot runs north — a folded
-                // quad, two kerb tops in one plane z-fighting.
-                var throatDir = NbHeadDir(side, NbThroatPsi);
-                Vector3 mitre = new Vector3(side + throatDir.x, 0f, throatDir.y).normalized;
-                outward[corner] = mitre;
+                // The lawn's falls behind an inside corner cross; from square
+                // to the street to straight out of the head they turn evenly
+                // instead, over the corner and NbThroatFanM round the head.
+                var fanTo = NbHeadDir(side, NbReturnPsi + NbThroatFanM / NbBulbR);
 
                 bool InGap(Vector3 p) => p.z <= NbBulbThroatZ + 1e-3f && NbInDriveway(side, p.z);
                 var runs = WorldKit.KerbRuns(edge, outward, InGap, WorldKit.KerbHeightM,
@@ -1567,16 +1646,16 @@ namespace PSXRacing.EditorTools
                     for (int k = 0; k < run.Count; k++)
                     {
                         var st = run[k];
-                        if (st.foot.z < NbBulbThroatZ - 1e-3f) continue;
+                        if (st.foot.z < NbReturnZ - 1e-3f) continue;
                         float psi = Mathf.Atan2(Mathf.Abs(st.foot.x - HomeStreetX), NbBulbCz - st.foot.z);
-                        float past = (psi - NbThroatPsi) * NbBulbR, left = (NbHomeDrivePsi - psi) * NbBulbR;
-                        // As wide at the corner as everywhere else, square to
-                        // either edge; and the lawn behind it fans round.
-                        if (past < 1e-2f) st.outward = mitre / Mathf.Max(0.5f, mitre.x * side);
+                        float past = (psi - NbReturnPsi) * NbBulbR, left = (NbHomeDrivePsi - psi) * NbBulbR;
                         if (past < NbThroatFanM)
                         {
-                            var there = NbHeadDir(side, NbThroatPsi + NbThroatFanM / NbBulbR);
-                            st.lawn = Vector3.Slerp(mitre, new Vector3(there.x, 0f, there.y), past / NbThroatFanM);
+                            // 0 at the corner's start on the street, 1 on the head: two fifths of the turn are made by
+                            // the first, two thirds by the end of the corner
+                            float round = Mathf.InverseLerp(NbReturnZ, NbBulbCz - NbBulbR * Mathf.Cos(NbReturnPsi), st.foot.z);
+                            float turned = past < -1e-3f ? Mathf.Lerp(0.41f, 0.67f, round) : Mathf.Lerp(0.67f, 1f, past / NbThroatFanM);
+                            st.lawn = Vector3.Slerp(new Vector3(side, 0f, 0f), new Vector3(fanTo.x, 0f, fanTo.y), turned);
                         }
                         // YOUR DRIVE'S SIDE runs straight up from the head, and
                         // the stone's end square to the rim left a wedge of lawn

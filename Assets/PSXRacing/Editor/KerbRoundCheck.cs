@@ -94,13 +94,25 @@ namespace PSXRacing.EditorTools
             int bad = 0;
             if (off > OffArcM) { log.AppendLine("  FAIL over " + OffArcM * 1000f + " mm"); bad++; }
 
-            // the nearest point of the rim: how far in plan, and how much higher
+            // the edge the kerb stands on: the rim, and the round corners where the street meets it (a scene built before
+            // 12-23 06:00 has none)
+            var edges = new List<(Vector3 a, Vector3 b)>();
+            for (int i = 0; i < rim.Count; i++) edges.Add((rim[i], rim[(i + 1) % rim.Count]));
+            var corners = new List<List<Vector3>>();
+            foreach (int side in new[] { -1, 1 })
+                if (all.Any(t => t.name == "NbReturn" + (side < 0 ? "W" : "E")))
+                {
+                    var arc = PSXRacingBuilder.NbReturnEdge(side).ConvertAll(q => head.InverseTransformPoint(q.at));
+                    corners.Add(arc);
+                    for (int i = 1; i < arc.Count; i++) edges.Add((arc[i - 1], arc[i]));
+                }
+            // the nearest point of it: how far in plan, and how much higher
             void ToRim(Vector3 p, out float away, out float up)
             {
                 away = float.MaxValue; up = 0f;
-                for (int i = 0; i < rim.Count; i++)
+                foreach (var (a, b) in edges)
                 {
-                    Vector3 a = rim[i], b = rim[(i + 1) % rim.Count], ab = b - a, ap = p - a;
+                    Vector3 ab = b - a, ap = p - a;
                     ab.y = 0f; ap.y = 0f;
                     float t = Mathf.Clamp01(Vector3.Dot(ap, ab) / ab.sqrMagnitude);
                     var on = Vector3.Lerp(a, b, t);
@@ -141,7 +153,7 @@ namespace PSXRacing.EditorTools
                 {
                     Vector3 f = In(t, rv[i]), b = In(t, rv[i + 1]);
                     if (vv != null) grass = Mathf.Max(grass, Flat(In(verge, vv[i / 2 * per]) - b));
-                    if (Mathf.Abs(Flat(f) - R) > 0.3f) continue;          // the street's straight kerb
+                    if (corners.Count > 0 ? f.z < corners[0][0].z - 1e-3f : Mathf.Abs(Flat(f) - R) > 0.3f) continue;          // the street's straight kerb
                     ToRim(f, out float away, out float up);
                     foot = Mathf.Max(foot, away); footUp = Mathf.Max(footUp, up); footDown = Mathf.Max(footDown, -up);
                     if (i + 3 < rv.Length)
@@ -214,7 +226,33 @@ namespace PSXRacing.EditorTools
                 if (holes > 0) { log.AppendLine("  FAIL a hole at a throat"); bad++; }
             }
 
-            int plates = all.Where(t => t.name.StartsWith("NbStreetThroat")).Sum(Tris);
+            // the round corners: 5 mm to 10 cm inside the arc, is it road all along, and how far does the arc's own line leave a true one
+            if (corners.Count > 0)
+            {
+                int holes = 0, asked = 0; float step = 0f;
+                foreach (var arc in corners)
+                    for (int i = 1; i < arc.Count; i++)
+                    {
+                        Vector3 along = arc[i] - arc[i - 1], into = new Vector3(-along.z, 0f, along.x).normalized;
+                        if (Vector3.Dot(into, -arc[i]) < 0f) into = -into;       // toward the head's middle
+                        for (int k = 0; k < 4; k++)
+                        {
+                            float was = float.NaN;
+                            for (int j = 1; j <= 20; j++)
+                            {
+                                asked++;
+                                var from = head.TransformPoint(Vector3.Lerp(arc[i - 1], arc[i], (k + 0.5f) / 4f) + into * (j * 0.005f)) + Vector3.up * 3f;
+                                if (!Physics.Raycast(from, Vector3.down, out var hit, 8f, ~(1 << 2), QueryTriggerInteraction.Ignore) || hit.collider.gameObject.layer != WorldKit.RoadLayer) { holes++; continue; }
+                                if (!float.IsNaN(was)) step = Mathf.Max(step, Mathf.Abs(hit.point.y - was));
+                                was = hit.point.y;
+                            }
+                        }
+                    }
+                log.AppendLine($"round corners where the street meets the head: {corners.Count}, {corners[0].Count - 1} pieces each, {holes} of {asked} points off the tarmac, biggest step on it {step * 1000f:0.0} mm");
+                if (holes > 0 || step > 0.02f) { log.AppendLine("  FAIL a hole or a step at a round corner"); bad++; }
+            }
+
+            int plates = all.Where(t => t.name.StartsWith("NbReturn") || t.name.StartsWith("NbStreetThroat")).Sum(Tris);
             log.AppendLine($"triangles: head {Tris(head)}, throat plates {plates}, street and head kerbs {kerbTris} in {kerbs} runs, their grass {vergeTris}, main street kerbs {townTris} in {townRuns} runs, ramps (never drawn) {rampTris}");
             return bad;
         }
@@ -250,6 +288,7 @@ namespace PSXRacing.EditorTools
             Look("end", At(1.0f, 7.2f, 1.62f), At(2.4f, 10f, 0f));
             Look("round", At(-3f, -2f, 1.62f), At(9f, 6f, 0f));
             Look("throat", At(0f, -5f, 1.62f), At(6f, -9f, 0f));
+            Look("corner", At(2.6f, -8.2f, 1.62f), At(4.9f, -9.1f, 0f));
         }
     }
 }
