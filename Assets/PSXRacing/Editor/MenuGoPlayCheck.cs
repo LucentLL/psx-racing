@@ -86,6 +86,22 @@ namespace PSXRacing.EditorTools
             MenuKit.ScreenSizeOverride = Vector2.zero;
             try { HomePcPreview.CaptureMenus1222(); } catch (System.Exception e) { Debug.LogError("[Menus1222] pictures stopped: " + e); }
             MenuKit.ScreenSizeOverride = Vector2.zero;
+            // PSX_MENU_ALSO=<Class.Method>;<Class.Method>: more picture tools and tests of these editor tools, in the same start
+            foreach (var one in (System.Environment.GetEnvironmentVariable("PSX_MENU_ALSO") ?? "").Split(';'))
+            {
+                int dot = one.LastIndexOf('.');
+                if (dot <= 0) continue;
+                float t0 = Time.realtimeSinceStartup;
+                try
+                {
+                    var m = typeof(MenuGoPlayCheck).Assembly.GetType("PSXRacing.EditorTools." + one.Substring(0, dot))?.GetMethod(one.Substring(dot + 1), System.Type.EmptyTypes);
+                    if (m == null) Debug.LogError("[Menus1222] no method " + one);
+                    else m.Invoke(null, null);
+                }
+                catch (System.Exception e) { Debug.LogError("[Menus1222] " + one + " stopped: " + (e.InnerException ?? e)); }
+                Debug.Log("[Menus1222] " + one + " took " + Mathf.RoundToInt(Time.realtimeSinceStartup - t0) + " s");
+                MenuKit.ScreenSizeOverride = Vector2.zero;
+            }
             if (System.Environment.GetEnvironmentVariable("PSX_MENU_SELFTEST") == "1") LifeSimSelfTest.Run();
             Run();
         }

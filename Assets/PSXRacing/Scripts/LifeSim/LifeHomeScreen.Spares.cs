@@ -128,6 +128,7 @@ namespace PSXRacing.LifeSim
 
         void BuildStoredParts()
         {
+            if (HomeMenu.On) { BuildStoredPartsCards(); return; }   // MENUS-1222: LifeHomeScreen.SmallPages.cs
             float y = -14f;
             int n = S.partsShelf != null ? S.partsShelf.Count : 0;
             PageHeader(ref y, "STORED PARTS  " + n + "/" + Spares.Capacity);
