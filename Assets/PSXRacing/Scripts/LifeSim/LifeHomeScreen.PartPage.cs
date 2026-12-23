@@ -82,7 +82,15 @@ namespace PSXRacing.LifeSim
 
             ry = PsNumbers(PartShop.Changes(S, car, spec, line, stage), x, ry, w, 46f + Mathf.Min(16f, slack * 0.12f)) - 2f;
             string opens = PsOpens(car, spec, line, stage);
-            if (opens != "")
+            if (opens != "" && line.mod.HasValue)
+            {
+                // An adjustable part changes nothing until it is set: what it opens is its whole point.
+                EvRound(body, "NumBox", x, ry, w, 54f, EvCardBg, 8f);
+                EvLine(stage <= fitted ? "OPEN ON THE TUNING PAGE" : "OPENS ON THE TUNING PAGE", 20, x + 10f, ry - 4f, w - 20f, 21f, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, 0.84f);
+                EvLine(opens, 24, x + 10f, ry - 24f, w - 20f, 26f, MenuKit.Accent, TextAnchor.MiddleLeft, true, null, PsSq);
+                ry -= 62f;
+            }
+            else if (opens != "")
             {
                 EvLine((stage <= fitted ? "OPEN ON THE TUNING PAGE:  " : "OPENS ON THE TUNING PAGE:  ") + opens, 20, x, ry, w, 24f, MenuKit.Accent,
                     TextAnchor.MiddleLeft, false, null, PsSq);
@@ -180,7 +188,7 @@ namespace PSXRacing.LifeSim
                 string n = CarSetupTable.GearIndex(p) >= 0 ? "EVERY GEAR" : TuneRowName(p);
                 if (!names.Contains(n)) names.Add(n);
             }
-            return string.Join(", ", names.ToArray());
+            return string.Join("  ·  ", names.ToArray());
         }
 
         /// <summary>A hint about the choice, not the stage: the ceilings of the two power paths, the tires' limit on the brakes.</summary>
@@ -219,7 +227,7 @@ namespace PSXRacing.LifeSim
                 if (on) EvRound(body, "WayEdge", cx - 3f, top + 3f, cw + 6f, h + 6f, can ? MenuKit.Accent : PsGrey, 13f);
                 int cap = way.how;
                 string name = way.how == 0 ? "way_diy" : way.how == 1 ? "way_shop" : "way_shelf";
-                var b = PsButton(name, cx, top, cw, h, 10f, on ? PsBoxLit : PsBox, () => { partHow = cap; Rebuild(); });
+                var b = PsButton(name, cx, top, cw, h, 10f, on ? PsBoxLit : PsCard, () => { partHow = cap; Rebuild(); });
                 Transform p = b.transform;
                 float X(float fromLeft) => fromLeft - cw * 0.5f;
                 float py = -(h - 98f) * 0.5f;
@@ -285,7 +293,7 @@ namespace PSXRacing.LifeSim
                 line1 = "NO SKILL NEEDED: 100% SURE", line2 = days + "  ·  THEY KEEP THE CAR",
                 no = noWheels ?? PsUpper(CarWhere.RefuseWork(S, car, CarWhere.VenueMechanic, counter: false)) ?? PsShort(plan.shopPrice),
                 button = "BOOK THE SHOP   " + MenuKit.Money(plan.shopPrice),
-                under = CarWhere.MechanicName + " keeps the car for " + days.ToLowerInvariant() + ".",
+                under = CarWhere.MechanicName + " keeps the car for " + days.ToLowerInvariant() + (HomeMenu.On ? "; you pick it up there." : "."),
                 go = () => PsOrdered(Upgrades.Order(S, car, spec, kind, true, turboKit: startKit), plan.stageName + " ordered"),
             });
             return ways;

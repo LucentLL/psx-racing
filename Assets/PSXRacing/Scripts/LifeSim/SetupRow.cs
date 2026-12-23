@@ -62,9 +62,12 @@ namespace PSXRacing.LifeSim
             MenuKit.Label(panel, "REDLINE " + Mathf.RoundToInt(redline) + " RPM", 20,
                 new Vector2(0f, 0f), new Vector2(padL, 4f), TextAnchor.LowerLeft,
                 MenuKit.Dim, 200f, 22f);
-            MenuKit.Label(panel, Mathf.RoundToInt(SpeedUnits.FromKmh(vMaxKmh)) + SpeedUnits.Suffix, 20,
-                new Vector2(1f, 0f), new Vector2(-padR, 4f), TextAnchor.LowerRight,
-                MenuKit.Dim, 110f, 22f);
+            // Under its line: what the car can reach, whatever the gears could.
+            const float TopW = 150f;
+            float tx = Mathf.Clamp(At(basis.topSpeedMps * 3.6f, 0f).x + TopW * 0.5f, 0f, w - padR);
+            MenuKit.Label(panel, "TOP " + Mathf.RoundToInt(SpeedUnits.FromKmh(basis.topSpeedMps * 3.6f)) + SpeedUnits.Suffix, 20,
+                new Vector2(0f, 0f), new Vector2(tx - TopW, 4f), TextAnchor.LowerRight,
+                MenuKit.Dim, TopW, 22f);
             return panel;
         }
 

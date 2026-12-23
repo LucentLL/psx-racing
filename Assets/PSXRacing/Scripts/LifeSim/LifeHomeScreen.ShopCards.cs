@@ -28,6 +28,45 @@ namespace PSXRacing.LifeSim
             else EvLine(does, 20, l + 12f, cy - 25f, w - pw - 32f, 24f, can ? EvSilver : grey, TextAnchor.MiddleLeft, false, b.transform, 0.86f);
         }
 
+        /// <summary>The player's own parts that suit this car, all on one screen: what each does here, the labour and the days.</summary>
+        void MechanicSpareCards(OwnedCar car, string elsewhere, float y)
+        {
+            var fit = new List<(SparePart p, Spares.FitPlan plan)>();
+            if (S.partsShelf != null)
+                foreach (var p in S.partsShelf)
+                {
+                    var plan = Spares.Plan(S, car, p, true, Spares.Use.Auto, null, gates: false);
+                    if (plan.ok) fit.Add((p, plan));
+                }
+            CdName("YOUR OWN PARTS", ColL, y, ColW * 0.4f);
+            EvLine("OFF YOUR SHELF, FOR LABOUR ONLY  ·  THE CAR STAYS UNTIL IT IS DONE", 20, ColL + ColW * 0.4f, y, ColW * 0.6f, 24f, EvSilver, TextAnchor.MiddleRight, false, null, 0.86f);
+            y -= 30f;
+            if (fit.Count == 0)
+            {
+                CdPanel("NoSpares", ColL, y, ColW, 60f);
+                EvLine("NOTHING ON YOUR SHELF SUITS THIS CAR", 22, ColL + 16f, y, ColW - 32f, 60f, MenuKit.Dim, TextAnchor.MiddleLeft, false);
+                return;
+            }
+            const float G = 8f;
+            int cols = 2;
+            while (cols < 5 && (y - CdFloor + G) / Mathf.CeilToInt(fit.Count / (float)cols) - G < 50f) cols++;
+            float w = (ColW - (cols - 1) * G) / cols, h = Mathf.Clamp((y - CdFloor + G) / Mathf.CeilToInt(fit.Count / (float)cols) - G, 46f, 70f);
+            for (int i = 0; i < fit.Count; i++)
+            {
+                var part = fit[i].p;
+                var plan = fit[i].plan;
+                var now = Spares.Plan(S, car, part, true);
+                bool can = now.ok && elsewhere == null;
+                string does = !can && elsewhere == null && !string.IsNullOrEmpty(now.reason) ? now.reason.ToUpperInvariant()
+                    : (plan.what ?? "") + "  ·  " + plan.days + (plan.days == 1 ? " DAY" : " DAYS");
+                JobCard("Btn_OWN_" + part.id, part.label, does, MenuKit.Money(plan.labour), ColL + (i % cols) * (w + G), y - (i / cols) * (h + G), w, h, can, () =>
+                {
+                    string err = Spares.Fit(S, car, part, true);
+                    Booked(err, part.label + " (spare) booked in");
+                });
+            }
+        }
+
         void BuildServiceCards(OwnedCar car)
         {
             StripName("MECHANIC");
@@ -41,7 +80,7 @@ namespace PSXRacing.LifeSim
                 EvLine("THE " + elsewhere.ToUpperInvariant() + "  ·  " + CarWhere.ReadyLabel(S, car) + "  ·  NOTHING HERE UNTIL THEN", 20, ColL, y, ColW, 24f, MenuKit.Bad);
                 y -= 28f;
             }
-            if (serviceView == "spares") { MechanicSpareRows(car, elsewhere, ref y); return; }
+            if (serviceView == "spares") { MechanicSpareCards(car, elsewhere, y); return; }
             // THE CLUB MECHANIC (Clubs.Perks): a club perk on a car that club takes.
             float clubOff = Clubs.BestPerk(S, car, Clubs.PerkMechanic, out ClubDef mechClub);
             string deal = clubOff > 0f ? "THE " + mechClub.shortName + " CLUB'S MECHANIC: " + Mathf.RoundToInt(clubOff * 100f) + "% OFF, +" +
@@ -134,7 +173,8 @@ namespace PSXRacing.LifeSim
                 var captured = who;
                 int fee = Inspection.ProCost(car, who);
                 bool canPay = S.money >= fee && Inspection.ProRefusal(S, car, captured) == null;   // v32: at that place's counter, the car there
-                Card("Btn_JOB_" + who, Inspection.ProLabel(who), (who == Inspection.Pro.Dealer ? "FINDS EVERYTHING" : "FINDS MOST OF IT") + (tight ? ", ONE SLOT" : ", TAKES A TIME SLOT"), fee, canPay, () =>
+                Card("Btn_JOB_" + who, Inspection.ProLabel(who), tight ? (who == Inspection.Pro.Dealer ? "FINDS ALL" : "FINDS MOST") + (cols < 5 ? ", 1 SLOT" : "")
+                    : (who == Inspection.Pro.Dealer ? "FINDS EVERYTHING" : "FINDS MOST OF IT") + ", TAKES A TIME SLOT", fee, canPay, () =>
                 {
                     string line = Inspection.BookPro(S, car, captured);
                     LifeSimManager.Save(); Rebuild();
@@ -159,7 +199,7 @@ namespace PSXRacing.LifeSim
                 y -= 56f;
             }
             CdName("FOR SALE  ·  " + LifeRules.DateLabel(S.day), ColL, y, lw);
-            CdName("YOUR CARS", rx, y, rw * 0.4f);
+            CdName(S.cars.Count > 0 ? "YOUR CARS' WORTH" : "YOUR CARS", rx, y, rw * 0.4f);
             EvLine("ROOM FOR " + Mathf.Max(0, Room.GarageSlots(S) - S.cars.Count) + " MORE  ·  CREDIT " + S.creditScore, 20, rx + rw * 0.4f, y, rw * 0.6f, 24f, EvSilver, TextAnchor.MiddleRight, false, null, 0.86f);
             y -= 28f;
 
@@ -211,7 +251,8 @@ namespace PSXRacing.LifeSim
                 }
                 else
                 {
-                    float ww = Mathf.Min(tw * 0.42f, Mathf.Ceil(EvTextW(worth, 20, false) * 0.86f) + 4f);
+                    worth = MenuKit.Money(CarMarket.CarValue(car)) + (owes > 0 ? ", OWES " + MenuKit.Money(owes) : "");
+                    float ww = Mathf.Min(tw * 0.55f, Mathf.Ceil(EvTextW(worth, 20, false) * 0.86f) + 4f);
                     EvLine(car.displayName, 22, tx, ry, tw - ww - 8f, rh, ink);
                     EvLine(worth, 20, tx + tw - ww, ry, ww, rh, EvSilver, TextAnchor.MiddleRight, false, null, 0.86f);
                 }

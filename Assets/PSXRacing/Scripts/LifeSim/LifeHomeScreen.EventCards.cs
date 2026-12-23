@@ -14,25 +14,25 @@ namespace PSXRacing.LifeSim
         /// <summary>One event as a small card: badge, name and state beside it, the entry's chips and the race marks under them. Returns the height it needs.</summary>
         float EvSmallCard(EventDef ev, float left, float top, float w, float h, string name, UnityEngine.Events.UnityAction act, bool draw)
         {
-            const float Badge = 50f, Mark = 22f, Pad = 8f;
-            // (a rep the player already has is no news: its chip is left out here, the event's page has it)
-            var chips = new List<EvChipDef>();
-            foreach (var c in EvEntryChips(ev, false))
-            {
-                if (c.bg == ChipRep && (ev.street ? S.streetRep : S.racingRep) >= ev.repNeed) continue;
-                chips.Add(c);
-            }
+            const float Mark = 22f, Pad = 8f;
+            float Badge = CdTight ? 46f : 50f;
+            // (the rep it needs is no chip here: one the player has is no news, and one he has not is in the state line)
+            var chips = EvEntryChips(ev, false);
+            chips.RemoveAll(c => c.bg == ChipRep);
             float full = w - 2f * Pad, marks = ev.races.Length * (Mark + 3f) + 4f;
             int rows = EvChipFlow(null, chips, 0f, 0f, full, full - marks);
-            float need = 6f + Badge + 5f + rows * 30f - 4f + 6f;
+            float need = 5f + Badge + 5f + rows * 30f - 4f + 6f;
             if (!draw) return need;
             var b = EvButton(name, left, top, w, h, 10f, EvCardBg, act);
             var p = b.transform;
-            float l = -w * 0.5f, slack = Mathf.Min((h - need) * 0.5f, 10f), cy = -6f - slack;
-            EvBadge(p, ev, l + Pad, cy, Badge);
+            float l = -w * 0.5f, slack = Mathf.Min((h - need) * 0.5f, 10f), cy = -5f - slack;
+            EvBadge(p, ev, l + Pad, cy, Badge, tag: false);
             float tx = l + Pad + Badge + 10f, tw = w - 2f * Pad - Badge - 10f;
             EvLine(ev.name, 26, tx, cy + 1f, tw, 30f, Color.white, TextAnchor.MiddleLeft, true, p);
-            string state = EvStateLine(ev, out Color ink).Replace("OPEN  ·  RUNS ", "");
+            // (short: the page has the whole line; amber = open, green = signed up, red = shut and why)
+            string state = EvStateLine(ev, out Color ink).Replace("OPEN  ·  RUNS ", "").Replace("SHUT  ·  ", "").Replace("  ·  NEXT ", ": ");
+            int have = state.IndexOf(" - YOU HAVE ");
+            if (have > 0) state = state.Substring(0, have);
             EvLine(state, 20, tx, cy - 27f, tw, 24f, ink, TextAnchor.MiddleLeft, true, p, 0.86f);
             float chipTop = -h + slack + 6f + rows * 30f - 4f;
             EvRound(p, "EvBar", l + 4f, chipTop + 4f, w - 8f, rows * 30f + 4f, EvPill, 9f);
@@ -42,6 +42,43 @@ namespace PSXRacing.LifeSim
             return need;
         }
 
+        /// <summary>One event as a two-line row where there is little height: name and date over the chips and the race marks.</summary>
+        void EvRowCard(EventDef ev, float left, float top, float w, float h, string name, UnityEngine.Events.UnityAction act)
+        {
+            const float Badge = 46f, Mark = 18f;
+            var b = EvButton(name, left, top, w, h, 10f, EvCardBg, act);
+            var p = b.transform;
+            float l = -w * 0.5f, cy = -(h - 60f) * 0.5f, tx = l + 8f + Badge + 9f, right = l + w - 9f;
+            EvBadge(p, ev, l + 8f, -(h - Badge) * 0.5f, Badge, tag: false);
+            var e = Events.ActiveEntry(S, ev);
+            string full = EvStateLine(ev, out Color ink), when;
+            int r = e != null ? Events.NextPending(e, ev) : 0;
+            if (e != null) when = "IN: " + (r >= 0 ? EvShortDate(Events.WhenLine(ev, e.edition, r)) : "DONE");
+            else if (full.StartsWith("SHUT")) when = RepShort(ev) ?? "SHUT";
+            else when = EvShortDate(Events.WhenLine(ev, Events.ShownEdition(S, ev), 0));
+            float dw = Mathf.Ceil(EvTextW(when, 20, true) * EvSq) + 6f;
+            EvLine(when, 20, right - dw, cy - 1f, dw, 28f, ink, TextAnchor.MiddleRight, true, p, EvSq);
+            EvLine(ev.name, 24, tx, cy - 1f, right - dw - 10f - tx, 28f, Color.white, TextAnchor.MiddleLeft, true, p);
+            float marks = ev.races.Length * (Mark + 2f) + 4f, room = right - tx - marks;
+            EvRound(p, "EvBar", tx - 5f, cy - 28f, right - tx + 9f, 30f, EvPill, 8f);
+            var chips = EvEntryChips(ev, false);
+            chips.RemoveAll(c => c.bg == ChipRep);
+            // (the club of a street event is on its page when the chips are too many for one line)
+            while (chips.Count > 2 && EvChipsW(chips) > room) chips.RemoveAt(chips.Count - 1);
+            EvChipFlow(p, chips, tx, cy - 30f, 10000f, 10000f);
+            for (int i = 0; i < ev.races.Length; i++)
+                EvMark(p, ev, i, right - (ev.races.Length - i) * (Mark + 2f) + 4f, cy - 34f, Mark);
+        }
+
+        /// <summary>"SAT 30 JAN · MORNING" as "SAT 30 JAN".</summary>
+        static string EvShortDate(string when)
+        {
+            int cut = when.IndexOf('·');
+            return cut > 0 ? when.Substring(0, cut).Trim() : when;
+        }
+
+        string RepShort(EventDef ev) => (ev.street ? S.streetRep : S.racingRep) < ev.repNeed ? "NEEDS REP " + ev.repNeed : null;
+
         /// <summary>All of them at once in small cards, if they fit above the floor; false = nothing drawn.</summary>
         bool EvSmallGrid(List<EventDef> evs, float px, ref float y, float pw, float floor, string namePrefix, System.Action<string> open)
         {
@@ -50,7 +87,7 @@ namespace PSXRacing.LifeSim
             for (int cols = 2; cols <= 5; cols++)
             {
                 float w = (pw - (cols - 1) * G) / cols;
-                if (w < 262f) return false;
+                if (w < 262f) break;
                 int rows = Mathf.CeilToInt(evs.Count / (float)cols);
                 float h = (y - floor + G) / rows - G, need = 0f;
                 foreach (var ev in evs) need = Mathf.Max(need, EvSmallCard(ev, 0f, 0f, w, 0f, "", null, false));
@@ -64,7 +101,50 @@ namespace PSXRacing.LifeSim
                 y -= rows * (h + G);
                 return true;
             }
+            const float R = 7f;
+            for (int cols = 2; cols <= 3; cols++)
+            {
+                float w = (pw - (cols - 1) * R) / cols;
+                if (w < 340f) break;
+                int rows = Mathf.CeilToInt(evs.Count / (float)cols);
+                float h = Mathf.Min((y - floor + R) / rows - R, 78f);
+                if (h < 60f) continue;
+                for (int i = 0; i < evs.Count; i++)
+                {
+                    string id = evs[i].id;
+                    EvRowCard(evs[i], px + (i % cols) * (w + R), y - (i / cols) * (h + R), w, h, namePrefix + id, () => open(id));
+                }
+                y -= rows * (h + R);
+                return true;
+            }
             return false;
+        }
+
+        /// <summary>Too little height even for all the rows (a phone's computer): as many rows as fit, MORE EVENTS turns to the rest.</summary>
+        bool EvRowPages(List<EventDef> evs, float px, ref float y, float pw, float floor, string namePrefix, System.Action<string> open, float moreTop)
+        {
+            const float R = 7f;
+            int cols = (pw - 2f * R) / 3f >= 340f ? 3 : 2;
+            if (!HomeMenu.On || float.IsNaN(moreTop) || evs.Count == 0) return false;
+            float w = (pw - (cols - 1) * R) / cols;
+            int rows = Mathf.FloorToInt((y - floor + R) / (62f + R)), per = rows * cols;
+            if (rows < 1 || w < 340f) return false;
+            int pages = Mathf.CeilToInt(evs.Count / (float)per);
+            evCardPage = ((evCardPage % pages) + pages) % pages;
+            float h = Mathf.Min((y - floor + R) / rows - R, 78f);
+            for (int k = 0; k < per && evCardPage * per + k < evs.Count; k++)
+            {
+                var ev = evs[evCardPage * per + k];
+                string id = ev.id;
+                EvRowCard(ev, px + (k % cols) * (w + R), y - (k / cols) * (h + R), w, h, namePrefix + id, () => open(id));
+            }
+            y -= rows * (h + R);
+            const float mw = 300f, mh = 36f;
+            var more = EvButton(namePrefix + "more", px + pw - mw, moreTop, mw, mh, 12f, MenuKit.Accent, () => { evCardPage++; Rebuild(); });
+            var ml = more.GetComponentInChildren<UnityEngine.UI.Text>();
+            if (ml != null) ml.gameObject.SetActive(false);
+            EvLine("MORE EVENTS   " + (evCardPage + 1) + " / " + pages, 22, -mw * 0.5f + 10f, 0f, mw - 20f, mh, EvInk, TextAnchor.MiddleCenter, true, more.transform);
+            return true;
         }
 
         /// <summary>EVENTS at home: the two lists and the results as three tabs on one line, the events under them.</summary>

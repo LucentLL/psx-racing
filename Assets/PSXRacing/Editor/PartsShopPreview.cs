@@ -116,7 +116,7 @@ namespace PSXRacing.EditorTools
                 Shot("5_tuning_locked_" + p.ToString().ToLowerInvariant(), "setup", car, p);
 
             // ---- a build under way ----
-            s.mechSkill = 46f; s.money = 38650;
+            s.mechSkill = 60f; s.money = 38650;
             Upgrades.SetStage(car, Upgrades.Kind.Power, 2);
             Upgrades.SetStage(car, Upgrades.Kind.Weight, 1);
             Upgrades.SetStage(car, Upgrades.Kind.Brakes, 2);
