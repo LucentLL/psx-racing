@@ -518,7 +518,7 @@ namespace PSXRacing.City
             }
             return false;
         }
-        sealed class SpSwing { public bool ok, back, only; public Vector2 V, W, P0, D0, P1, D1; public float row, cut; public int kT = -1; }
+        sealed class SpSwing { public bool ok, back, only; public Vector2 V, W, P0, D0, P1, D1; public float row, cut, to; public int kT = -1; }
         static readonly Dictionary<long, SpSwing> spSwing = new Dictionary<long, SpSwing>(); static readonly List<LineModel.LineAt> sp9c = new List<LineModel.LineAt>(12);
         /// <summary>A road's direction for a line drawn beside it: over 1.5 m each way, less where the ribbon begins (room). The map's own direction changes
         /// at once at each of its points, and a line three metres aside stepped there, a small tooth every few metres (n8656, n8734).</summary>
@@ -559,6 +559,13 @@ namespace PSXRacing.City
             w.W = full * take; w.ok = true; SpSplitCurves++; if (take < 0.99f) SpSplitCurvesCut++; if (SpSwingTrace != null) SpSwingTrace.AppendLine($"   inside {most} of 12, turned by {take:0.00}");
             if (take < 0.99f && Vector2.Dot(c, o0) < 0.985f) SpSwingBack(map, js, e, k, eA, T, tA, kt, ls, M, c, o0, w); return w;
         }
+        /// <summary>Does the half's own line, not swung, keep clear of the pavement's edge there? Where it does not (the line runs hard by its median) a swung line that does not either is no worse
+        /// (n14183: 5 of 16 places, and the line kept a corner of 32 degrees).</summary>
+        static bool SpPlainIn(JunctionSurfaces.Built js, CityMap.Edge e, int k, bool eA, float d, float row, bool both)
+        {
+            if (!SpHalfAt(e, k, eA, d, out var p, out var o, row - d)) return true; var n = new Vector2(-o.y, o.x) * (both ? 0.15f : eA ? 0.2f : -0.2f); if (!Good(p + n)) return false; return !both || Good(p - n);
+            bool Good(Vector2 q) { var g = q - js.origin; if (!JunctionOutline.InPoly(js.res.ringOuter, g)) return false; foreach (var hole in js.res.ringHoles) if (JunctionOutline.InPoly(hole, g)) return false; return true; }
+        }
         // The gore begins at the node itself, so there is no room to swing on the half: the line leaves the centre line further back, on the two-way road (its own
         // line of the pair ends there), and goes over in one arc to the half's line at the row, inside the corner.
         public static int SpSplitBacks;
@@ -570,14 +577,17 @@ namespace PSXRacing.City
             float turn = c.x * o0.y - c.y * o0.x; var nrm = SpOwnSideOn ? (eA ? new Vector2(c.y, -c.x) : new Vector2(-c.y, c.x)) : new Vector2(-c.y, c.x) * Mathf.Sign(turn); int kk0 = -1, yellows = 0; float lt0 = 0f, side = float.MinValue; var at = new List<(int k, float lat, Vector2 p)>(4);
             foreach (var l in ls) if (l.k < kt.Length && (kt[l.k] == LineModel.KYellow || kt[l.k] == LineModel.KYellowDash)) { yellows++; at.Add((l.k, l.lat, On(l.k, l.lat, 0f))); }
             foreach (var q in at) if ((q.p - M).magnitude < 0.5f && Vector2.Dot(q.p, nrm) > side) { side = Vector2.Dot(q.p, nrm); kk0 = q.k; lt0 = q.lat; }
-            if (kk0 < 0) return; float full = Mathf.Min(rowT - 0.3f, w.row), best = -1f; int top = -1; Vector2 bP = default, bD = default;
+            if (kk0 < 0) return; float full = Mathf.Min(rowT - 0.3f, w.row), best = -1f, bTo = w.row; int top = -1; Vector2 bP = default, bD = default, bP1 = p1, bD1 = d1;
+            // (a half that turns off and bends back again before its row, n14183: 32 degrees at the node, and one arc to the row cut over the grass between the halves: the arc ends on the half's line nearer by)
+            for (int zf = 0; zf < 3 && top < 16; zf++)
             for (int z = 0; z < 4; z++)
             {
+                w.to = w.row * (1f - 0.25f * zf); if (zf > 0) { if (w.to < 6f || !SpHalfAt(e, k, eA, w.to, out p1, out d1)) break; }
                 float L = full * (1f - 0.25f * z); if (L < 1.5f) break; w.P0 = On(kk0, lt0, L); w.D0 = (On(kk0, lt0, Mathf.Max(0f, L - 0.5f)) - w.P0).normalized; w.P1 = p1; w.D1 = d1; w.back = true; int inside = 0;
-                for (int q = 1; q <= 16; q++) { SpSwingAt(e, k, eA, w, w.row * q / 17f, out var p, out var dr); var n2 = new Vector2(-dr.y, dr.x) * 0.15f; bool good = true; foreach (var g0 in new[] { p + n2, p - n2 }) { var g = g0 - js.origin; good &= JunctionOutline.InPoly(js.res.ringOuter, g); foreach (var hole in js.res.ringHoles) good &= !JunctionOutline.InPoly(hole, g); } if (good) inside++; }
-                if (inside > top) { top = inside; best = L; bP = w.P0; bD = w.D0; } if (inside == 16) break;
+                for (int q = 1; q <= 16; q++) { SpSwingAt(e, k, eA, w, w.to * q / 17f, out var p, out var dr); var n2 = new Vector2(-dr.y, dr.x) * 0.15f; bool good = true; foreach (var g0 in new[] { p + n2, p - n2 }) { var g = g0 - js.origin; good &= JunctionOutline.InPoly(js.res.ringOuter, g); foreach (var hole in js.res.ringHoles) good &= !JunctionOutline.InPoly(hole, g); } if (good || !SpPlainIn(js, e, k, eA, w.to * q / 17f, w.row, true)) inside++; else if (SpSwingTrace != null) SpSwingTrace.Append($"      L {L:0.0} out at {q}: {p.x - js.origin.x:0.0},{p.y - js.origin.y:0.0}"); }
+                if (inside > top) { top = inside; best = L; bP = w.P0; bD = w.D0; bP1 = p1; bD1 = d1; bTo = w.to; } if (inside == 16) break;
             }
-            w.back = top >= 14; if (SpSwingTrace != null) SpSwingTrace.AppendLine($"   from {best:0.0} m back on e{T.index} k{kk0}: inside {top} of 16"); if (!w.back) return; w.P0 = bP; w.D0 = bD; w.cut = best; w.only = yellows < 2; w.kT = kk0; SpSplitBacks++;
+            w.back = top >= 14; if (SpSwingTrace != null) SpSwingTrace.AppendLine($"   from {best:0.0} m back on e{T.index} k{kk0} to {bTo:0.0} m: inside {top} of 16"); if (!w.back) return; w.P0 = bP; w.D0 = bD; w.P1 = bP1; w.D1 = bD1; w.to = bTo; w.cut = best; w.only = yellows < 2; w.kT = kk0; SpSplitBacks++;
         }
         /// <summary>How far from the node line k of the two-way road ends because a half's line has left it there (0: it runs to the node).</summary>
         static float SpSwingCut(CityMap map, JunctionSurfaces.Built js, int two, int k, int h1, int h2)
@@ -590,7 +600,8 @@ namespace PSXRacing.City
         {
             if (w.back)
             {
-                float t = Mathf.Clamp01(d / w.row), t2 = t * t, t3 = t2 * t, Lc = (w.P1 - w.P0).magnitude; p = (2f * t3 - 3f * t2 + 1f) * w.P0 + (t3 - 2f * t2 + t) * Lc * w.D0 + (-2f * t3 + 3f * t2) * w.P1 + (t3 - t2) * Lc * w.D1;
+                if (d >= w.to && w.to < w.row) { bool on = SpHalfAt(e, k, eA, d, out p, out dir, w.row - d); return on; }
+                float t = Mathf.Clamp01(d / w.to), t2 = t * t, t3 = t2 * t, Lc = (w.P1 - w.P0).magnitude; p = (2f * t3 - 3f * t2 + 1f) * w.P0 + (t3 - 2f * t2 + t) * Lc * w.D0 + (-2f * t3 + 3f * t2) * w.P1 + (t3 - t2) * Lc * w.D1;
                 dir = ((6f * t2 - 6f * t) * w.P0 + (3f * t2 - 4f * t + 1f) * Lc * w.D0 + (-6f * t2 + 6f * t) * w.P1 + (3f * t2 - 2f * t) * Lc * w.D1).normalized; return true;
             }
             dir = default; if (!SpHalfAt(e, k, eA, d, out p, out var o, w.row - d)) return false; float u = Mathf.Clamp01(d / w.row), v = 1f - u; p += w.V * (v * v * (1f + 2f * u)) + w.W * (w.row * u * v * v); dir = o + w.V * (-6f * u * v / w.row) + w.W * (v * (1f - 3f * u)); dir = dir.sqrMagnitude > 1e-6f ? dir.normalized : o; return true;
