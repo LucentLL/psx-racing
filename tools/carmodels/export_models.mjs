@@ -442,7 +442,10 @@ const MODELS = [
   // converted/gt_liftback_88_v05.
   // 2026-12-21 evening (cars2-1221): MA70_TurboA_HD_v06, v05 with re-seated parked wipers (152 tris each; every map
   // byte-identical to v05's). converted/gt_liftback_88_v06.
-  { key: 'gt_liftback_88', obj: `${here}/converted/gt_liftback_88_v06/gt_liftback_88_v06_up.obj`,
+  // cars3-1222: lamps DOWN in daylight like every other pop-up. The delivery has only the raised pose, so gt_liftback_88_v06.obj
+  // is ours: v06 with each lamp pod folded about its rear edge until its lid lies in the bonnet. Replace it when a lamps-down body comes.
+  { key: 'gt_liftback_88', obj: `${here}/converted/gt_liftback_88_v06/gt_liftback_88_v06.obj`,
+    lampsUp: `${here}/converted/gt_liftback_88_v06/gt_liftback_88_v06_up.obj`,
     tex: `${here}/converted/gt_liftback_88_v06`, skins: /^gt_liftback_88_black_512x256$/,
     gt4LengthM: 4.620, dropMtl: /sealed-beam_outer_glass/ },
   // 2026-12-17 (cars-props-1217 r2): Camaro67_SS350_HD_v04 (14,930 body + steel rims / tyres on textures/wheel.png); the
