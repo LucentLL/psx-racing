@@ -235,9 +235,9 @@ namespace PSXRacing.EditorTools
         {
             int c = key.IndexOf(':'); string pre = key.Substring(0, c), spec = key.Substring(c + 1), tint = null;
             int a = spec.IndexOf('@'); if (a >= 0) { tint = spec.Substring(a + 1); spec = spec.Substring(0, a); }
+            if (spec[0] == '=') return MakeMat(MeshPrefix + "Town3K_all_" + spec.Substring(1), MkGen + spec.Substring(1) + ".png", tint: Color.white, twoSided: false);   // (its colour in the vertices, MkOneColour)
             if (!mkMats.TryGetValue(spec, out var r)) { Log("WARN: the kit has no material " + spec); return TownMat2("trim_white"); }
-            Color col = new Color(r.tint[0], r.tint[1], r.tint[2], 1f).gamma; col.a = 1f;   // the factors are linear, a material colour is not
-            if (tint != null && MkTint.TryGetValue(tint, out var tc)) col = tc;
+            Color col = MkColour(r, tint);
             var m = MakeMat(MeshPrefix + "Town3K_" + pre + "_" + spec + (tint != null ? "_" + tint : ""), MkGen + r.tex + ".png",
                             cutoff: r.alpha == "MASK" ? 0.5f : 0f, tint: col, twoSided: r.two);
             float rep = MkRep(r.tex);
@@ -259,7 +259,45 @@ namespace PSXRacing.EditorTools
             return m;
         }
 
+        /// <summary>A kit material's colour as a material takes it (the kit's factors are linear, a material colour is not).</summary>
+        static Color MkColour(MkMatRec r, string tint)
+        {
+            if (tint != null && MkTint.TryGetValue(tint, out var tc)) return tc;
+            Color col = new Color(r.tint[0], r.tint[1], r.tint[2], 1f).gamma; col.a = 1f; return col;
+        }
+
         // ------------------------------------------------------------ one mesh a block, few materials
+        static int mkOneFrom, mkOneTo;
+        /// <summary>
+        /// (12-23) ONE MATERIAL A TEXTURE. Eight colours of one clapboard were eight draws a block: the parts of a block that wear the same picture
+        /// become one, and each corner carries its colour (seven bits a channel of the root of the linear colour, from 2 up in UV2.y, where a pane
+        /// carries its number and a lawn its edge: both stay under 1; PSX/Lit reads it with _NightVtx 2, so only with the towns' night light).
+        /// The very last step on a buffer: what cuts faces does not know of it.
+        /// </summary>
+        static void MkOneColour(TownBuf b)
+        {
+            if (!TnOn || mkMats == null || Environment.GetEnvironmentVariable("PSX_TOWNONE") == "0") return;
+            mkOneFrom += b.sub.Count; var by = new Dictionary<string, List<string>>();
+            foreach (var key in b.sub.Keys)
+            {
+                if (!key.StartsWith("b2:mk:")) continue; string spec = key.Substring(6); int a = spec.IndexOf('@'); if (a >= 0) spec = spec.Substring(0, a);
+                if (!mkMats.TryGetValue(spec, out var r) || r.two || r.alpha != "OPAQUE" || r.tex == "mk_sash" || r.tex == "mk_lampglass" || TnShopTex(r.tex)) continue;
+                if (!by.TryGetValue(r.tex, out var l)) by[r.tex] = l = new List<string>(); l.Add(key);
+            }
+            foreach (var kv in by)
+            {
+                if (kv.Value.Count < 2 && kv.Key != "mk_trim" && kv.Key != "mk_paint" && kv.Key != "mk_lap" && kv.Key != "mk_metal" && kv.Key != "mk_stucco" && kv.Key != "mk_logs") continue;
+                b.cov ??= new List<Vector2>(); while (b.cov.Count < b.v.Count) b.cov.Add(Vector2.zero); var one = b.Sub("b2:mk:=" + kv.Key);
+                foreach (var key in kv.Value)
+                {
+                    string spec = key.Substring(6), tint = null; int a = spec.IndexOf('@'); if (a >= 0) { tint = spec.Substring(a + 1); spec = spec.Substring(0, a); }
+                    Color c = MkColour(mkMats[spec], tint).linear; int Q(float x) => Mathf.Clamp(Mathf.RoundToInt(Mathf.Sqrt(Mathf.Clamp01(x)) * 127f), 0, 127);
+                    float pack = 2.5f + Q(c.r) * 16384f + Q(c.g) * 128f + Q(c.b); var l = b.sub[key]; foreach (int i in l) b.cov[i] = new Vector2(b.cov[i].x, pack); one.AddRange(l); b.sub.Remove(key);
+                }
+            }
+            mkOneTo += b.sub.Count;
+        }
+
         /// <summary>
         /// THE COST OF A TOWN IS ITS MATERIALS (a set-pass each, 2026-12-21: 130 of them, 880 draws). The generator's own paints, boards, brick
         /// and roofs become the kit's when the kit is there: its key -> the kit's material and how many metres one UV unit runs.
@@ -327,9 +365,90 @@ namespace PSXRacing.EditorTools
                         }
                     }
                 }
-                after += o.sub.Count; bufs[c] = o;
+                after += o.sub.Count; bufs[c] = Environment.GetEnvironmentVariable("PSX_TOWNHIDE") == "0" ? o : MkHide(o);
             }
-            return $" Merged: {before} parts of {m0.Count} materials are {after} parts of {m1.Count}, one mesh a block ({chunks.Count}).";
+            return $" Merged: {before} parts of {m0.Count} materials are {after} parts of {m1.Count}, one mesh a block ({chunks.Count}); {mkHid} faces nobody can see left out ({mkHideMs} ms).";
+        }
+
+        static int mkHid; static long mkHideMs;
+        /// <summary>
+        /// (12-23) THE FACES NOBODY CAN SEE: a board's back on its wall, a baluster's two ends in its rails, a post's foot in the floor. Half of a
+        /// small box, and a town is made of small boxes. A face goes when every place on it (8 cm apart) is covered: another face looks at it from
+        /// 12 mm or less; or it stands inside something (it meets the inner side of a face within 10 cm); or it is the back of a thing on a wall or let
+        /// into it. (A roof and its soffit in one plane are two sides of a sheet: that is no cover.) Glass,
+        /// shop windows, lamps and letters are never tried. What is left keeps only the corners it uses.
+        /// </summary>
+        static TownBuf MkHide(TownBuf b)
+        {
+            var clock = System.Diagnostics.Stopwatch.StartNew(); const float Cell = 0.4f, Reach = 0.11f;
+            var keys = new List<string>(b.sub.Keys); int nt = 0; foreach (var k in keys) nt += b.sub[k].Count / 3; if (nt == 0) return b;
+            var P = new Vector3[nt * 3]; var N = new Vector3[nt]; var wall = new bool[nt]; var sheet = new bool[nt]; var may = new bool[nt]; int at = 0;
+            foreach (var k in keys)
+            {
+                string s = k.StartsWith("b2:mk:") ? k.Substring(6) : ""; int a = s.IndexOf('@'); if (a >= 0) s = s.Substring(0, a); MkMatRec r = null; if (s.Length > 0) mkMats.TryGetValue(s, out r);
+                bool isWall = s == "Clapboard" || s == "Logs" || s == "Pine" || s == "Brick" || s == "Whitewash" || s == "Stone" || k.Contains("w_") || k.Contains("stone"), isSheet = r != null ? r.alpha != "OPAQUE" : k.Contains("awn") || k.Contains("sign") || k.Contains("Awning");
+                bool ok = !isSheet && !s.StartsWith("EMIT") && !s.StartsWith("Lettering") && !s.StartsWith("Display") && !k.Contains("sign");
+                var l = b.sub[k];
+                for (int i = 0; i + 2 < l.Count; i += 3, at++) { Vector3 p = P[at * 3] = b.v[l[i]], q = P[at * 3 + 1] = b.v[l[i + 1]], w = P[at * 3 + 2] = b.v[l[i + 2]]; Vector3 x = Vector3.Cross(q - p, w - p); float m = x.magnitude; N[at] = m > 1e-9f ? x / m : Vector3.zero; wall[at] = isWall; sheet[at] = isSheet; may[at] = ok && m > 1e-9f; }
+            }
+            // every face in the cells it passes within a hand of
+            var cells = new Dictionary<(int, int, int), List<int>>(); int C(float x) => Mathf.FloorToInt(x / Cell); float half = Cell * 0.8661f + Reach;
+            for (int t = 0; t < nt; t++)
+            {
+                if (N[t] == Vector3.zero) continue; Vector3 lo = Vector3.Min(P[t * 3], Vector3.Min(P[t * 3 + 1], P[t * 3 + 2])) - Vector3.one * Reach, hi = Vector3.Max(P[t * 3], Vector3.Max(P[t * 3 + 1], P[t * 3 + 2])) + Vector3.one * Reach; float d = Vector3.Dot(N[t], P[t * 3]);
+                for (int x = C(lo.x); x <= C(hi.x); x++) for (int y = C(lo.y); y <= C(hi.y); y++) for (int z = C(lo.z); z <= C(hi.z); z++)
+                {
+                    if (Mathf.Abs(Vector3.Dot(N[t], new Vector3((x + 0.5f) * Cell, (y + 0.5f) * Cell, (z + 0.5f) * Cell)) - d) > half) continue;
+                    if (!cells.TryGetValue((x, y, z), out var l)) cells[(x, y, z)] = l = new List<int>(); l.Add(t);
+                }
+            }
+            bool Over(int t, Vector3 s, float tol)
+            {
+                Vector3 n = N[t]; for (int e = 0; e < 3; e++) { Vector3 p = P[t * 3 + e], q = P[t * 3 + (e + 1) % 3]; Vector3 d = q - p; float L = d.magnitude; if (L < 1e-6f) return false; if (Vector3.Dot(Vector3.Cross(d, s - p), n) < -tol * L) return false; } return true;
+            }
+            // (a box's two opposite faces, or a sheet's two sides: seen along their normal they stand on the same corners)
+            bool Twin(int a, int t) { int same = 0; Vector3 n = N[a]; for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { Vector3 d = P[a * 3 + i] - P[t * 3 + j]; d -= n * Vector3.Dot(d, n); if (d.sqrMagnitude < 4e-6f) { same++; break; } } return same >= 2; }
+            bool Hidden(int a, Vector3 s)
+            {
+                if (!cells.TryGetValue((C(s.x), C(s.y), C(s.z)), out var l)) return false; Vector3 n = N[a]; float exit = 1f, entry = 1f, back = -1f, front = -1f;
+                foreach (int t in l)
+                {
+                    if (t == a) continue; float dot = Vector3.Dot(n, N[t]); if (dot < 0.985f && dot > -0.985f) continue; float d = Vector3.Dot(P[t * 3] - s, n); if (d < -0.06f || d > 0.10f) continue;
+                    if (dot < 0f)
+                    {
+                        if (!Over(t, s, 0.002f)) continue; bool twin = Twin(a, t);
+                        if (twin) continue; if (d > 0.0005f && d <= 0.012f) return true;
+                        if (d > 0f) entry = Mathf.Min(entry, d); else if (wall[t] && Mathf.Abs(n.y) < 0.3f) back = Mathf.Max(back, d);
+                    }
+                    else if (Over(t, s, 0f)) { if (d > 0.001f) { if (!sheet[t]) exit = Mathf.Min(exit, d); } else if (d < -0.001f) front = Mathf.Max(front, d); }
+                }
+                return exit < 0.9f && exit < entry || back > -0.9f && front < back;
+            }
+            var gone = new bool[nt]; int hid = 0;
+            System.Threading.Tasks.Parallel.For(0, nt, t =>
+            {
+                if (!may[t]) return; Vector3 p = P[t * 3], q = P[t * 3 + 1], r = P[t * 3 + 2]; float e0 = (q - p).magnitude, e1 = (r - q).magnitude, e2 = (p - r).magnitude, lg = Mathf.Max(e0, Mathf.Max(e1, e2));
+                if (e1 >= e0 && e1 >= e2) (p, q, r) = (q, r, p); else if (e2 >= e0 && e2 >= e1) (p, q, r) = (r, p, q);   // (p-q the long side)
+                float ht = Vector3.Cross(q - p, r - p).magnitude / lg; if (ht > 1.2f && lg > 1.2f) return;   // (a wall)
+                int nu = Mathf.Max(2, Mathf.CeilToInt(lg / 0.08f)), nv = Mathf.Max(2, Mathf.CeilToInt(ht / 0.08f)); float iu = Mathf.Min(0.2f, 0.006f / lg), iv = Mathf.Min(0.2f, 0.004f / ht);
+                for (int j = 0; j < nv; j++)
+                {
+                    float v = Mathf.Lerp(iv, 1f - iv * 3f, j / (float)(nv - 1)); Vector3 a = Vector3.Lerp(p, r, v), c = Vector3.Lerp(q, r, v); int m = Mathf.Max(1, Mathf.CeilToInt(nu * (1f - v)));
+                    for (int i = 0; i <= m; i++) if (!Hidden(t, Vector3.Lerp(a, c, Mathf.Lerp(iu, 1f - iu, i / (float)m)))) return;
+                }
+                gone[t] = true;
+            });
+            var o = new TownBuf { n = b.n != null ? new List<Vector3>() : null, keyPrefix = b.keyPrefix }; at = 0;
+            foreach (var k in keys)
+            {
+                var l = b.sub[k]; List<int> to = null; var map = new Dictionary<int, int>();
+                for (int i = 0; i + 2 < l.Count; i += 3, at++)
+                {
+                    if (gone[at]) { hid++; continue; } to ??= o.Sub(k);
+                    for (int q = 0; q < 3; q++) { int ix = l[i + q]; if (!map.TryGetValue(ix, out int j)) { map[ix] = j = o.v.Count; o.v.Add(b.v[ix]); o.uv.Add(b.uv[ix]); if (b.n != null) o.n.Add(b.n[ix]); } to.Add(j); }
+                }
+            }
+            mkHid += hid; mkHideMs += clock.ElapsedMilliseconds; return o;
         }
 
         // ------------------------------------------------------------ geometry
@@ -1074,7 +1193,7 @@ namespace PSXRacing.EditorTools
             mkGenFronts++;
         }
 
-        static void MkCounters() { mkFronts = mkBays = mkCabins = mkInns = mkChurches = mkSkirts = mkStepRuns = mkSashes = mkGenFronts = mkCut = mkNoSteps = mkRaised = mkNoDoor = 0; mkTris = 0; mkUse.Clear(); mkShops.Clear(); mkBoardAt.Clear(); mkGenTrade = -1; }
+        static void MkCounters() { mkFronts = mkBays = mkCabins = mkInns = mkChurches = mkSkirts = mkStepRuns = mkSashes = mkGenFronts = mkOneFrom = mkOneTo = mkHid = 0; mkHideMs = 0; mkCut = mkNoSteps = mkRaised = mkNoDoor = 0; mkTris = 0; mkUse.Clear(); mkShops.Clear(); mkBoardAt.Clear(); mkGenTrade = -1; }
         static string MkSummary()
         {
             var l = new List<string>(); foreach (var kv in mkUse) if (!kv.Key.StartsWith("own")) l.Add(kv.Key.Replace("mtn_", "").Replace("_kit", "") + " " + kv.Value);

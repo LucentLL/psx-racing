@@ -2952,6 +2952,13 @@ Shader "PSX/Lit"
                 #define PSX_NIGHT_MASK(u) tex2Dgrad(_NightMask, u, fdx, fdy)
             #else
                 fixed4 tex = PSXMainTex(_MainTex, uv) * _Color;
+                // (bldgmtn 12-23) a mountain town's paint: eight colours of one clapboard in one draw, the colour in the corner (from 2 up;
+                // a pane's number and a lawn's edge stay under 1): 7 bits a channel of the linear colour's root (MkOneColour)
+                if (_NightVtx > 1.5 && i.tileUV.x > 1.9)
+                {
+                    float tq = floor(i.tileUV.x - 2.0), tr = floor(tq / 16384.0); tq -= tr * 16384.0; float tg = floor(tq / 128.0);
+                    float3 tc = float3(tr, tg, tq - tg * 128.0) / 127.0; tex.rgb *= tc * tc;
+                }
                 // (snow 12-21, round 2) SnowHD: broad drifts and wind-packed hollows, two octaves of world noise
                 // at 9 m and 31 m (+-SNOW_MACRO), so a field of snow is never one flat value nor a repeat at distance
                 if (_SnowWorld > 0.0)

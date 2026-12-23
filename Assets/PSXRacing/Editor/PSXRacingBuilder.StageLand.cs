@@ -719,9 +719,9 @@ namespace PSXRacing.EditorTools
                     if (isSand) sand++; else grass++;
                 }
             int n = 0;
-            foreach (var kv in bufs) { TownEmit(kv.Value, "Lawn_" + n, parent); n++; }
+            lwFrom = lwTo = 0; foreach (var kv in bufs) { TownEmit(lw ? LwMerge(kv.Value) : kv.Value, "Lawn_" + n, parent); n++; }
             Log($"Stage world lawns: {grass * WorldKeepCell * WorldKeepCell / 1e4f:0.00} ha of mown grass and {sand * WorldKeepCell * WorldKeepCell / 1e4f:0.00} ha of beach sand " +
-                $"on the open ground ({n} tiles); {steep} cells too steep for a lawn left to the ground" + (t3lawn ? $"; TOWN 3: {scraps} cells of scraps left out, {edges} uneven edges, {grown} cells grown up to walls and walks." : "."));
+                $"on the open ground ({n} tiles); {steep} cells too steep for a lawn left to the ground" + (t3lawn ? $"; TOWN 3: {scraps} cells of scraps left out, {edges} uneven edges, {grown} cells grown up to walls and walks; {lwFrom} triangles of lawn are {lwTo}." : "."));
         }
 
         /// <summary>Within the given margin of a world street's edge (another stage's frame: Main Street).</summary>

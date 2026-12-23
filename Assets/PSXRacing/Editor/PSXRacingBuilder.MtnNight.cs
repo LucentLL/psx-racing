@@ -20,6 +20,7 @@ namespace PSXRacing.EditorTools
         static readonly Dictionary<(int, int), List<int>> tnCells = new Dictionary<(int, int), List<int>>();
         static int tnCut, tnShop, tnLamps; internal static Dictionary<string, int> tnBy;
         const float TnReach = 9f, TnCell = 9f, TnLampGain = 0.32f, TnShopGain = 2.6f;
+        const float TnCutAbs = 0.03f, TnCutRel = 0.2f;   // (how far the light on an edge may stand from the straight line)
         static bool TnOn => Town3On && Environment.GetEnvironmentVariable("PSX_TOWNNIGHT") != "0";
         static bool TnLitMesh(string n) => (n.Contains("LureTown2B") || n.Contains("LureStreetThings") || n.EndsWith("LureWalks") || LwOn && n.Contains("LureLawn_")) && !n.EndsWith("_O3");
 
@@ -84,15 +85,28 @@ namespace PSXRacing.EditorTools
         /// <summary>All of it at a face with nothing between (the offline preview; the build tries rays).</summary>
         internal static float TnOpen(Vector3 p, Vector3 n) { TnNear(p, tnNearBuf); float e = 0f; foreach (int i in tnNearBuf) e += TnOne(tnSrc[i], p, n); return Mathf.Min(e, 1.5f); }
 
-        /// <summary>Cuts the faces near a source to its falloff. The rule looks at an edge alone, so two faces that share one cut it at the same place.</summary>
+        /// <summary>What comes past a place whichever way the face there looks (what decides whether an edge is cut may not know the face).</summary>
+        static float TnPast(List<int> near, Vector3 p)
+        {
+            float e = 0f;
+            foreach (int i in near)
+            {
+                var s = tnSrc[i]; Vector3 d = s.c - p; float r2 = d.sqrMagnitude; if (r2 > TnReach * TnReach) continue; float f = 1f - r2 / (TnReach * TnReach);
+                e += f * f * (s.lamp ? TnLampGain / (r2 + 0.14f) : TnShopGain * s.a * Mathf.Clamp01(-Vector3.Dot(s.n, d) / Mathf.Sqrt(r2 + 1e-4f)) / (Mathf.PI * r2 + s.a));
+            }
+            return Mathf.Min(e, 1.5f);
+        }
+
+        /// <summary>Cuts the faces near a source to its falloff: where the light along an edge is not the straight line between its ends (12-23; by its
+        /// distance alone every shop's own wall was cut too, which its window does not reach: a quarter of the town's triangles). The rule looks at an
+        /// edge alone, so two faces that share one cut it at the same place.</summary>
         static void TnSplit(TownBuf b)
         {
             if (tnSrc.Count == 0) return; var near = new List<int>();
-            float Dist(Vector3 p) { float m = 1e9f; foreach (int i in near) { float d = (tnSrc[i].c - p).sqrMagnitude; if (d < m) m = d; } return Mathf.Sqrt(m); }
             bool Need(Vector3 p, Vector3 q)
             {
-                float len = (q - p).magnitude; if (len < 1.1f) return false; Vector3 m = (p + q) * 0.5f; TnNear(m, near); if (near.Count == 0) return false;
-                float d = Mathf.Min(Dist(m), Mathf.Min(Dist(p), Dist(q))); return len > (d < 1.6f ? 1.1f : d < 3.5f ? 2f : d < 7f ? 3.6f : 1e9f);
+                float len = (q - p).magnitude; if (len < 1.1f) return false; TnNear((p + q) * 0.5f, near); if (near.Count == 0) return false;
+                float a = TnPast(near, p), c = TnPast(near, q); for (int k = 1; k < 4; k++) { float t = k * 0.25f, e = TnPast(near, Vector3.Lerp(p, q, t)), l = Mathf.Lerp(a, c, t); if (Mathf.Abs(e - l) > Mathf.Max(TnCutAbs, TnCutRel * e)) return true; } return false;
             }
             foreach (var key in new List<string>(b.sub.Keys))
             {

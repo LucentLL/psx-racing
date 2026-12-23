@@ -114,6 +114,66 @@ namespace PSXRacing.EditorTools
             return any;
         }
 
+        static int lwFrom, lwTo;
+        /// <summary>
+        /// (12-23) A lawn's 1 m pieces made larger where nothing asks for them: 8, 4 or 2 m squares where the ground is plane to 2 cm (the sheet lies 5 cm
+        /// over it), well inside the lawn and out of the reach of a lit window or a lamp. A square keeps every 1 m corner on a side whose neighbour is
+        /// not its equal, so no two pieces meet along different lines (no slit). And one corner for all the pieces that meet in it: their light runs on.
+        /// </summary>
+        static TownBuf LwMerge(TownBuf b)
+        {
+            if (!b.sub.TryGetValue("lawn", out var src) || Environment.GetEnvironmentVariable("PSX_LAWNMERGE") == "0") return b;
+            int G(float x, float o) => Mathf.RoundToInt((x - o) / LawnStep); var y = new Dictionary<(int, int), (float y, float c)>(); var cell = new HashSet<(int, int)>();
+            for (int i = 0; i + 5 < src.Count; i += 6)
+            {
+                int x0 = int.MaxValue, z0 = int.MaxValue;
+                for (int q = 0; q < 6; q++) { Vector3 p = b.v[src[i + q]]; int gx = G(p.x, worldKeepX0), gz = G(p.z, worldKeepZ0); x0 = Mathf.Min(x0, gx); z0 = Mathf.Min(z0, gz); y[(gx, gz)] = (p.y, b.cov[src[i + q]].y); }
+                cell.Add((x0, z0));
+            }
+            lwFrom += src.Count / 3; var size = new Dictionary<(int, int), int>(); var near = new List<int>(); var list = new List<(int, int, int)>();   // (each 1 m piece: the side of its square, negative = not its corner)
+            Vector3 V(int gx, int gz) => new Vector3(worldKeepX0 + gx * LawnStep, y[(gx, gz)].y, worldKeepZ0 + gz * LawnStep);
+            bool Fits(int gx, int gz, int S)
+            {
+                for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) if (!cell.Contains((gx + i, gz + j)) || size.ContainsKey((gx + i, gz + j))) return false;
+                int h = S / 2; float m = y[(gx + h, gz + h)].y, a = y[(gx, gz)].y, c = y[(gx + S, gz)].y, d = y[(gx + S, gz + S)].y, e = y[(gx, gz + S)].y;
+                for (int j = 0; j <= S; j++) for (int i = 0; i <= S; i++)
+                {
+                    var (yy, cv) = y[(gx + i, gz + j)]; if (cv > 0.002f) return false; float u = (i - h) / (float)h, v = (j - h) / (float)h, k = Mathf.Max(Mathf.Abs(u), Mathf.Abs(v)); float f = m;
+                    if (k > 0f) { float t; float p, q; if (Mathf.Abs(u) >= Mathf.Abs(v)) { t = (v / k + 1f) * 0.5f; (p, q) = u > 0f ? (c, d) : (a, e); } else { t = (u / k + 1f) * 0.5f; (p, q) = v > 0f ? (e, d) : (a, c); } f = Mathf.Lerp(m, Mathf.Lerp(p, q, t), k); }
+                    if (Mathf.Abs(f - yy) > 0.02f) return false;
+                }
+                if (TnOn && tnSrc.Count > 0) foreach (var p in new[] { V(gx + h, gz + h), V(gx, gz), V(gx + S, gz), V(gx + S, gz + S), V(gx, gz + S) }) { TnNear(p, near); if (near.Count > 0 && TnPast(near, p) > (S == 2 ? 0.05f : 0.015f)) return false; }
+                return true;
+            }
+            foreach (int S in new[] { 8, 4, 2 })
+                foreach (var (gx, gz) in cell)
+                {
+                    if ((gx & (S - 1)) != 0 || (gz & (S - 1)) != 0 || size.ContainsKey((gx, gz)) || !Fits(gx, gz, S)) continue;
+                    for (int j = 0; j < S; j++) for (int i = 0; i < S; i++) size[(gx + i, gz + j)] = S; list.Add((gx, gz, S));
+                }
+            var o = new TownBuf { cov = new List<Vector2>(), keyPrefix = b.keyPrefix }; var id = new Dictionary<(int, int), int>(); var to = o.Sub("lawn");
+            int I(int gx, int gz) { if (id.TryGetValue((gx, gz), out int k)) return k; Vector3 p = V(gx, gz); id[(gx, gz)] = k = o.v.Count; o.v.Add(p); o.uv.Add(new Vector2(p.x / LwRepeat, p.z / LwRepeat)); o.cov.Add(new Vector2(0f, y[(gx, gz)].c)); return k; }
+            void Up(int a, int c, int d) { Vector3 p = o.v[a]; if (Vector3.Cross(o.v[c] - p, o.v[d] - p).y < 0f) (c, d) = (d, c); to.Add(a); to.Add(c); to.Add(d); }
+            foreach (var (gx, gz) in cell)
+            {
+                if (size.ContainsKey((gx, gz))) continue; int a = I(gx, gz), c = I(gx + 1, gz), d = I(gx + 1, gz + 1), e = I(gx, gz + 1);
+                if (Mathf.Abs(o.v[a].y - o.v[d].y) <= Mathf.Abs(o.v[c].y - o.v[e].y)) { Up(a, c, d); Up(a, d, e); } else { Up(c, d, e); Up(c, e, a); }
+            }
+            foreach (var (gx, gz, S) in list)
+            {
+                int m = I(gx + S / 2, gz + S / 2); bool Same(int x, int z) => size.TryGetValue((x, z), out int s) && s == S;
+                void Side(int x, int z, int dx, int dz, bool whole) { if (whole) { Up(m, I(x, z), I(x + dx * S, z + dz * S)); return; } for (int k = 0; k < S; k++) Up(m, I(x + dx * k, z + dz * k), I(x + dx * (k + 1), z + dz * (k + 1))); }
+                Side(gx, gz, 1, 0, Same(gx, gz - 1)); Side(gx, gz + S, 1, 0, Same(gx, gz + S)); Side(gx, gz, 0, 1, Same(gx - 1, gz)); Side(gx + S, gz, 0, 1, Same(gx + S, gz));
+            }
+            lwTo += to.Count / 3;
+            foreach (var kv in b.sub)
+            {
+                if (kv.Key == "lawn") continue; var l = o.Sub(kv.Key); var map = new Dictionary<int, int>();
+                foreach (int ix in kv.Value) { if (!map.TryGetValue(ix, out int j)) { map[ix] = j = o.v.Count; o.v.Add(b.v[ix]); o.uv.Add(b.uv[ix]); o.cov.Add(b.cov != null && ix < b.cov.Count ? b.cov[ix] : Vector2.zero); } l.Add(j); }
+            }
+            return o;
+        }
+
         /// <summary>Beside the road the lawn ends at the top of the bank (a mower does not go down it).</summary>
         static bool LwBank(float x0, float z0, float halfW)
         {

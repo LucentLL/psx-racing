@@ -141,7 +141,7 @@ namespace PSXRacing.EditorTools
         {
             if (t3wThings.Count == 0) return;
             if (mkModels != null && mkModels.Count > 0) MkMerge(t3wThings, new Dictionary<int, TownBuf>());
-            foreach (var kv in t3wThings) { if (TnOn) TnSplit(kv.Value); TownEmit(kv.Value, "StreetThings_" + kv.Key, parent); }
+            foreach (var kv in t3wThings) { if (TnOn) { TnSplit(kv.Value); if (mkModels != null && mkModels.Count > 0) MkOneColour(kv.Value); } TownEmit(kv.Value, "StreetThings_" + kv.Key, parent); }
             t3wThings.Clear();
             // (12-23) and what a car meets of them (it drove through a bench)
             TownCollider(t3wHitV, t3wHitT, "StreetThings", parent, SolidLayer); t3wHitV.Clear(); t3wHitT.Clear();

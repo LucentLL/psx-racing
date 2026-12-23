@@ -836,7 +836,8 @@ namespace PSXRacing.EditorTools
             // (bldgmtn 12-22, PSX_TOWNNIGHT) the shop windows and lamps light what stands round them after dark (MtnNight.cs)
             if (kitOn && TnOn)
             {
-                foreach (var kv in bufs) TnCollect(kv.Value); foreach (var kv in bufs) TnSplit(kv.Value);
+                foreach (var kv in bufs) TnCollect(kv.Value); foreach (var kv in bufs) TnSplit(kv.Value); foreach (var kv in bufs) MkOneColour(kv.Value);
+                merged += $" ONE COLOUR A CORNER: {mkOneFrom} parts are {mkOneTo}.";
                 merged += $" NIGHT: {tnShop} pieces of lit shop window and {tnLamps} lamps ({tnPorch} of them at a house's door) are sources; {tnCut} edges cut for their light.";
             }
             foreach (var kv in bufs)
