@@ -125,6 +125,28 @@ Shader "PSX/Lit"
         [HideInInspector] _FacadeParts ("Facade column 7 parts colour", 2D) = "grey" {}
         // ROUND 3: the facade atlas's other columns in HD, one array slice a column
         [HideInInspector] _FacadeHDArr ("Facade HD columns on", Float) = 0
+        // (srpbatch 12-22: NAMED, not arrays. An array cannot be named here and is LOST when a material is copied (measured:
+        // the copy reads 0): with the SRP batcher on, buildings of Charlotte changed from their brick to a glass look)
+        [HideInInspector] _FacadeHDOn0 ("Facade columns 0-3: slice + 1", Vector) = (0,0,0,0)
+        [HideInInspector] _FacadeHDOn1 ("Facade columns 4-7: slice + 1", Vector) = (0,0,0,0)
+        [HideInInspector] _FacadeHDOn2 ("Facade columns 8-11: slice + 1", Vector) = (0,0,0,0)
+        [HideInInspector] _FacadeHDOn3 ("Facade columns 12-15: slice + 1", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean0 ("Night 4: facade column 0 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean1 ("Night 4: facade column 1 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean2 ("Night 4: facade column 2 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean3 ("Night 4: facade column 3 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean4 ("Night 4: facade column 4 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean5 ("Night 4: facade column 5 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean6 ("Night 4: facade column 6 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean7 ("Night 4: facade column 7 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean8 ("Night 4: facade column 8 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean9 ("Night 4: facade column 9 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean10 ("Night 4: facade column 10 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean11 ("Night 4: facade column 11 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean12 ("Night 4: facade column 12 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean13 ("Night 4: facade column 13 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean14 ("Night 4: facade column 14 mean", Vector) = (0,0,0,0)
+        [HideInInspector] _PSXN4FacMean15 ("Night 4: facade column 15 mean", Vector) = (0,0,0,0)
         [HideInInspector] _FacadeHDCol ("Facade HD colour (array)", 2DArray) = "" {}
         [HideInInspector] _FacadeHDNrm ("Facade HD normal (array)", 2DArray) = "" {}
         [HideInInspector] _FacadeHDMask ("Facade HD rough/ao/glass (array)", 2DArray) = "" {}
@@ -396,11 +418,13 @@ Shader "PSX/Lit"
         float4 _RoadGutter;
         float _FacadePartsOn;
         float _FacadeHDArr;
-        float _FacadeHDOn[16];
+        float4 _FacadeHDOn0, _FacadeHDOn1, _FacadeHDOn2, _FacadeHDOn3;   // (column c: vector c / 4, part c % 4)
         float4 _MainTex_ST;
         float4 _MainTex_TexelSize;   // (night5: the surface mean's mip, NIGHT 4's cap)
         float4 _PSXN4Mean, _PSXN4MeanRB, _PSXN4MeanG;   // (night5: the measured means, w 1 when known)
-        float4 _PSXN4FacMean[16];   // (NIGHT 4 round 3: each facade column's mean, w 1 when known; StreetLights.N4MeansBatch)
+        // (NIGHT 4 round 3: each facade column's mean, w 1 when known; StreetLights.N4MeansBatch)
+        float4 _PSXN4FacMean0, _PSXN4FacMean1, _PSXN4FacMean2, _PSXN4FacMean3, _PSXN4FacMean4, _PSXN4FacMean5, _PSXN4FacMean6, _PSXN4FacMean7;
+        float4 _PSXN4FacMean8, _PSXN4FacMean9, _PSXN4FacMean10, _PSXN4FacMean11, _PSXN4FacMean12, _PSXN4FacMean13, _PSXN4FacMean14, _PSXN4FacMean15;
         fixed4 _Color;
         float _Cutoff;
         float4 _PSXLodFade;
@@ -1477,6 +1501,25 @@ Shader "PSX/Lit"
             #define FAC_CITY_CLEAR_TO   120.0  // ...and from this high only the horizon's sky above level
             #define FAC_CITY_HAZE_DAY   0.55   // the day's haze over the mirrored city
             float _PSXFacDayOff;
+            // A column's entry in the material's two tables (0..15, whole), picked by its bits
+            float PSXFacHDOn(float c)
+            {
+                float4 v = c < 7.5 ? (c < 3.5 ? _FacadeHDOn0 : _FacadeHDOn1) : (c < 11.5 ? _FacadeHDOn2 : _FacadeHDOn3);
+                float k = c - 4.0 * floor(c * 0.25);
+                return k < 1.5 ? (k < 0.5 ? v.x : v.y) : (k < 2.5 ? v.z : v.w);
+            }
+            float4 PSXN4FacMean(float c)
+            {
+                float h = floor(c * 0.5);
+                bool b0 = c - 2.0 * h > 0.5;
+                float4 a0 = b0 ? _PSXN4FacMean1 : _PSXN4FacMean0, a1 = b0 ? _PSXN4FacMean3 : _PSXN4FacMean2;
+                float4 a2 = b0 ? _PSXN4FacMean5 : _PSXN4FacMean4, a3 = b0 ? _PSXN4FacMean7 : _PSXN4FacMean6;
+                float4 a4 = b0 ? _PSXN4FacMean9 : _PSXN4FacMean8, a5 = b0 ? _PSXN4FacMean11 : _PSXN4FacMean10;
+                float4 a6 = b0 ? _PSXN4FacMean13 : _PSXN4FacMean12, a7 = b0 ? _PSXN4FacMean15 : _PSXN4FacMean14;
+                float4 lo = h < 1.5 ? (h < 0.5 ? a0 : a1) : (h < 2.5 ? a2 : a3);
+                float4 hi = h < 5.5 ? (h < 4.5 ? a4 : a5) : (h < 6.5 ? a6 : a7);
+                return h < 3.5 ? lo : hi;
+            }
             // How much of the day a facade sees (0 at dusk and night: the night is as shipped)
             inline float FacDay() { return saturate(_PSXPaintWorld.x) * _PSXSunModel * (1.0 - step(0.5, _PSXFacDayOff)); }
             // The city's light bouncing onto a facade by day (lower half-sky):
@@ -2690,7 +2733,7 @@ Shader "PSX/Lit"
                     // column-local uv: the column 8x across and 8x up)
                     // (tex4: _FacadeHDOn is the column's slice + 1, 0 = none: the
                     // arrays hold only the delivered columns)
-                    float facOnV = _FacadeHDOn[(int)clamp(floor(facCol + 0.5), 0.0, 15.0)];
+                    float facOnV = PSXFacHDOn(clamp(floor(facCol + 0.5), 0.0, 15.0));
                     facSlice = max(facOnV - 1.0, 0.0);
                     facArr = (_FacadeHDArr > 0.5 && facPartsK < 0.5 && facC7 < 0.5) ? step(0.5, facOnV) : 0.0;
                     [branch] if (facArr > 0.5)
@@ -3993,7 +4036,7 @@ Shader "PSX/Lit"
                         float2 n4UV = float2((floor(frac(uv.x) * FACADE_COLS) + 0.5) / FACADE_COLS, uv.y);
                         // (round 3, _PSXNight4.w 3) the COLUMN's own mean, measured once: night5's read at the texel's own
                         // height capped the window rows and the wall rows each to one level - the pattern flattened
-                        float4 n4FM = _PSXN4FacMean[(int)clamp(facCol, 0.0, 15.0)];
+                        float4 n4FM = PSXN4FacMean(floor(clamp(facCol, 0.0, 15.0)));
                         float3 n4FT = n4FM.rgb;
                         [branch] if (_PSXNight4.w < 2.5 || n4FM.w < 0.5) n4FT = tex2Dlod(_MainTex, float4(n4UV, 0.0, n4Lod)).rgb;
                         float3 n4M = PSXTexDecode(n4FT, _MainTexRaw) * _Color.rgb * i.facade.rgb;

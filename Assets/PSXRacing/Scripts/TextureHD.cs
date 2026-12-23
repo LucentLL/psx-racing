@@ -394,7 +394,8 @@ namespace PSXRacing
                 var onCols = new float[TextureHDMap.FacadeCols];
                 int slice = 0;
                 for (int c = 0; c < onCols.Length && c < map.facadeCols.Length; c++) onCols[c] = map.facadeCols[c] ? ++slice : 0f;
-                m.SetFloatArray(FacOnColsId, onCols);
+                // (srpbatch 12-22: four named vectors, not an array - PSX/Lit _FacadeHDOn0..3)
+                for (int v = 0; v < FacOnColsIds.Length; v++) SetV(m, FacOnColsIds[v], new Vector4(onCols[v * 4], onCols[v * 4 + 1], onCols[v * 4 + 2], onCols[v * 4 + 3]));
                 SetF(m, FacArrOnId, 1f);
                 // the HD maps' shared sampler is the HD normal's: give it a texture
                 // with the HD import (trilinear, 8x aniso) when column 7 has none
@@ -406,8 +407,9 @@ namespace PSXRacing
         }
         static Texture2DArray facArrCol, facArrNrm, facArrMask;
         static readonly int FacArrColId = Shader.PropertyToID("_FacadeHDCol"), FacArrNrmId = Shader.PropertyToID("_FacadeHDNrm"),
-                            FacArrMaskId = Shader.PropertyToID("_FacadeHDMask"), FacOnColsId = Shader.PropertyToID("_FacadeHDOn"),
+                            FacArrMaskId = Shader.PropertyToID("_FacadeHDMask"),
                             FacArrOnId = Shader.PropertyToID("_FacadeHDArr");
+        static readonly int[] FacOnColsIds = { Shader.PropertyToID("_FacadeHDOn0"), Shader.PropertyToID("_FacadeHDOn1"), Shader.PropertyToID("_FacadeHDOn2"), Shader.PropertyToID("_FacadeHDOn3") };
 
         /// <summary>Road base textures in the table (the log's count).</summary>
         public static int RoadCount => Roads(false);

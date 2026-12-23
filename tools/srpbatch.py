@@ -20,8 +20,9 @@ two branches that both add a function at one spot can swallow one closing brace 
 THE RULES it checks, for each shader with a block:
   * every property of the Properties list that the code reads as a number is declared in the block and nowhere else
     (textures, samplers and globals stay outside);
-  * a number a SCRIPT sets on a material without the shader naming it as a property is listed in EXTRA below, and is
-    in the block too: outside it, one material's value leaks onto every material batched after it;
+  * a number a SCRIPT sets on a material is NAMED in Properties like any other. That rules out arrays: they cannot be
+    named there, and new Material(source) does not copy one (measured 12-22: the copy reads 0; with the batcher on,
+    buildings of Charlotte changed from their brick to a glass look). Write name0, name1 ... as vectors instead;
   * the block sits in a CGINCLUDE right after Properties, so every pass has the same one by construction.
 
 A property that only sets render state (_Cull in "Cull [_Cull]") needs no declaration at all.
@@ -42,10 +43,8 @@ WORLD = ["PSXLit.shader", "PSXLitTransparent.shader", "PSXWater.shader", "PSXCar
 # left on the old path on purpose: PSX/Cabin (the player's own cockpit, a dozen draws; its trim takes arrays from a
 # script), PSX/Rain (one draw), the full-screen and sky shaders (one draw each)
 
-# numbers scripts set on a MATERIAL that the shader does not name as a property (arrays cannot be named there)
-EXTRA = {
-    "PSXLit.shader": ["_FacadeHDOn", "_PSXN4FacMean"],
-}
+# numbers scripts set on a MATERIAL that the shader does not name as a property: none is allowed any more (THE RULES)
+EXTRA = {}
 
 NUM = r"float|half|fixed|int|uint|bool|float[234]|half[234]|fixed[234]|float4x4|float3x3"
 DECL = re.compile(r"^([ \t]*)(?:uniform[ \t]+)?(" + NUM + r")[ \t]+(_\w+[^;(){}=]*);([^\r\n]*)(?=\r?\n|\Z)", re.M)
@@ -166,6 +165,10 @@ def check(fn, say):
             if n in inside:
                 say("%-28s %s twice in the block" % (fn, n)); bad += 1
             inside[n] = (m.group(2), arr)
+            if arr:
+                say("%-28s %s%s is an ARRAY in the block: write it as named vectors" % (fn, n, arr)); bad += 1
+            elif not wanted(n, props):
+                say("%-28s %s is in the block and not in Properties: name it there" % (fn, n)); bad += 1
     # the shader's own code outside the block
     out = b[:span[0]] + " " * (span[1] - span[0]) + b[span[1]:]
     for m in DECL.finditer(out, end):
