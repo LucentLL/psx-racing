@@ -1,0 +1,170 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    /// <summary>
+    /// SMALL BUILDINGS 10c (agent BLDGCLT, 2026-12-22; PSX_CITY_SMALLBLDG3's letter s): the lot before a strip centre. The street
+    /// photos have it full of painted stalls and cars; ours was an empty sheet of asphalt, or a mapped lot with lines and no car.
+    ///   - on the asphalt before a covered walk (a yard, or a lot without lines of its own): a row of head-in stalls along the walk,
+    ///     a 24 ft aisle, a double row, the next aisle - as deep as the asphalt goes. The lots' own paint, stall size and slot;
+    ///   - parked cars in them and in the mapped lots' stalls near the shops: the traffic's own shells, standing (CityPropKit.Parked.cs).
+    /// A stall stands only where every part of it, and the aisle it is entered from, is this tile's drawn asphalt, off the streets,
+    /// the driveways, the kerbs and the buildings.
+    /// </summary>
+    public static partial class CityMeshes
+    {
+        /// <summary>PSX_CITY_PARKED=0: the stalls without cars.</summary>
+        public static bool Sb10ParkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_PARKED") != "0";
+        public static int Sb10StallCount, Sb10LotCars, Sb10YardCars, Sb10Fronts;
+        const float Sb10NoseM = Sb9WalkDeepM + 0.35f, Sb10AisleM = 7.3f, Sb10LiftM = 0.018f;
+        const int Sb10FrontCars = 16, Sb10TileCars = 30;
+
+        /// <summary>Asphalt to park on at p: a yard's or a lot's (not a lot's own stalls), flat, clear of everything; its height.</summary>
+        static bool Sb10Asphalt(CityMap map, Vector2 p, bool ownStalls, out float y)
+        {
+            y = FrontD(map, p, out bool drawn);
+            if (!drawn || y > LatticeY(map, p.x, p.y) + 0.06f) return false;   // (outside the tile; a walk, an island)
+            int li = LotPavementAt(map, p);
+            if (li < 0) { if (G2ClassAt(p) != 2) return false; }
+            else if (!ownStalls && map.lots[li].runFoot != null && InStallBand(map.lots[li], p)) return false;
+            if (!map.FootprintClear(p, 0.9f) || LotEntOnWay(map, p, 0.6f) || OnDriveway(p, 0.8f)) return false;
+            return !(map.NearestRoadPoint(p, 40f, false, out int ei, out _, out float rd) && rd < map.edges[ei].width * 0.5f + 3.0f);
+        }
+
+        static readonly List<Vector4> sb10At = new List<Vector4>();   // the fronts of this tile: a, c
+
+        /// <summary>From <see cref="Sb9FlushWalks"/>, before its list is cleared: the runs of one wall are one front.</summary>
+        static void Sb10Lots(CityMap map, TileMeshes tm)
+        {
+            sb10At.Clear();
+            int cars = 0;
+            for (int i = 0; i < sb9Walks.Count;)
+            {
+                Vector2 a = sb9Walks[i].a, c = sb9Walks[i].c, n = sb9Walks[i].n; i++;
+                while (i < sb9Walks.Count && Vector2.Dot(sb9Walks[i].n, n) > 0.999f && (sb9Walks[i].a - c).sqrMagnitude < 0.01f) { c = sb9Walks[i].c; i++; }
+                sb10At.Add(new Vector4(a.x, a.y, c.x, c.y));
+                if (Vector2.Distance(a, c) >= 3f * StallW + 1f) { Sb10Fronts++; Sb10Rows(map, tm, a, c, n, ref cars); }
+            }
+            if (Sb10ParkOn) Sb10LotStalls(map, tm, ref cars);
+        }
+
+        static void Sb10Rows(CityMap map, TileMeshes tm, Vector2 a, Vector2 c, Vector2 n, ref int cars)
+        {
+            float len = Vector2.Distance(a, c); Vector2 dir = (c - a) / len;
+            int N = Mathf.Min(120, Mathf.FloorToInt(len / StallW));
+            float x0 = 0.5f * (len - N * StallW);
+            var ok = new bool[N];
+            float d = Sb10NoseM; int here = 0;
+            Bucket paint = null; float u = 0.5f * (stallU0 + stallU1);
+            for (int row = 0; row < 5; row++)
+            {
+                // row 0 and the even ones: noses to the shops, entered from the far side; the odd ones the other way round
+                bool nose = (row & 1) == 0; float aisle = nose ? d + StallD + 3.6f : d - 3.6f;
+                int any = 0;
+                for (int i = 0; i < N; i++)
+                {
+                    Vector2 m = a + dir * (x0 + (i + 0.5f) * StallW);
+                    ok[i] = Sb10Asphalt(map, m + n * aisle, false, out _);
+                    float lo = float.MaxValue, hi = float.MinValue;
+                    for (int k = 0; k < 6 && ok[i]; k++)
+                    {
+                        ok[i] = Sb10Asphalt(map, m + dir * ((k & 1) == 0 ? -1.3f : 1.3f) + n * (d + 0.15f + (k >> 1) * 2.55f), false, out float y);
+                        lo = Mathf.Min(lo, y); hi = Mathf.Max(hi, y);
+                    }
+                    if (hi - lo > 0.5f) ok[i] = false;
+                }
+                for (int i = 0; i < N;)   // (no row of one or two)
+                {
+                    int j = i; while (j < N && ok[j]) j++;
+                    if (j - i < 3) for (int k = i; k < j; k++) ok[k] = false; else any += j - i;
+                    i = Mathf.Max(j, i + 1);
+                }
+                if (any > 0 && paint == null)
+                {
+                    EnsureLots(map);
+                    if (stallSlot < 0) return;
+                    var worn = buckets[(int)SlotOf(stallSlot, Surface.AsphaltOld)]; var fresh = buckets[(int)SlotOf(stallSlot, Surface.AsphaltNew)];
+                    paint = worn.Count > 0 || fresh.Count == 0 ? worn : fresh;   // (a slot the tile draws already, where there is one)
+                }
+                bool keep = Bucket.NoCollide; Bucket.NoCollide = true;
+                for (int i = 0; i <= N; i++)
+                    if ((i > 0 && ok[i - 1]) || (i < N && ok[i])) Sb10Line(map, tm, paint, a + dir * (x0 + i * StallW) + n * (d + 0.05f), n, dir, StallD - 0.1f, u);
+                Bucket.NoCollide = keep;
+                for (int i = 0; i < N; i++)
+                {
+                    if (!ok[i]) continue;
+                    Sb10StallCount++;
+                    if (!Sb10ParkOn || here >= Sb10FrontCars || cars >= Sb10TileCars) continue;
+                    Vector2 m = a + dir * (x0 + (i + 0.5f) * StallW) + n * (d + StallD * 0.5f);
+                    if ((Sb4Hash(m, 1013u) & 1023u) >= (row == 0 ? 430u : row == 1 ? 230u : 110u)) continue;
+                    if (Sb10Park(map, tm, m, nose ? -n : n)) { here++; cars++; Sb10YardCars++; }
+                }
+                if (row > 0 && any == 0 && nose) break;
+                d += nose ? StallD + Sb10AisleM : StallD;
+            }
+        }
+
+        /// <summary>One painted line, on the ground's own slope.</summary>
+        static void Sb10Line(CityMap map, TileMeshes tm, Bucket bk, Vector2 p, Vector2 along, Vector2 side, float len, float u)
+        {
+            const int K = 4; Vector2 h = side * (StallLineW * 0.5f);
+            float y0 = FrontD(map, p) + Sb10LiftM;
+            for (int k = 1; k <= K; k++)
+            {
+                Vector2 p0 = p + along * (len * (k - 1) / K), p1 = p + along * (len * k / K);
+                float y1 = FrontD(map, p1) + Sb10LiftM;
+                Vector2 t0 = new Vector2(u, (p0.x + p0.y) / 12f), t1 = new Vector2(u, (p1.x + p1.y) / 12f);
+                bk.Up(L(p0 - h, y0, tm), L(p1 - h, y1, tm), L(p1 + h, y1, tm), L(p0 + h, y0, tm), t0, t1, t1, t0);
+                y0 = y1;
+            }
+        }
+
+        /// <summary>Cars in the mapped lots' own stalls within 42 m of a covered walk of this tile.</summary>
+        static void Sb10LotStalls(CityMap map, TileMeshes tm, ref int cars)
+        {
+            if (sb10At.Count == 0 || map.lots == null) return;
+            var ll = LotsInTile(map, Mathf.FloorToInt((fdMin.x + 1f) / TileSize), Mathf.FloorToInt((fdMin.y + 1f) / TileSize));
+            if (ll == null) return;
+            foreach (int li in ll)
+            {
+                var lot = map.lots[li];
+                if (lot.aisleOnly || lot.runFoot == null) continue;
+                for (int r = 0; r < lot.runFoot.Length; r++)
+                {
+                    Vector2 u = lot.runU != null ? lot.runU[r] : lot.u, v = new Vector2(-u.y, u.x);
+                    for (int i = 0; i < lot.runN[r] && cars < Sb10TileCars; i++)
+                    {
+                        Vector2 m = lot.runFoot[r] + u * ((i + 0.5f) * StallW) + v * (StallD * 0.5f);
+                        float near = float.MaxValue;
+                        foreach (var f in sb10At)
+                        {
+                            Vector2 a = new Vector2(f.x, f.y), e = new Vector2(f.z, f.w) - a;
+                            near = Mathf.Min(near, Vector2.Distance(m, a + e * Mathf.Clamp01(Vector2.Dot(m - a, e) / e.sqrMagnitude)));
+                        }
+                        if (near > 42f || (Sb4Hash(m, 1019u) & 1023u) >= (near < 20f ? 420u : 200u)) continue;
+                        bool ok = true;
+                        for (int k = 0; k < 4 && ok; k++) ok = Sb10Asphalt(map, m + u * ((k & 1) == 0 ? -0.9f : 0.9f) + v * (k < 2 ? -2.2f : 2.2f), true, out _);
+                        if (ok && Sb10Park(map, tm, m, v)) { cars++; Sb10LotCars++; }
+                    }
+                }
+            }
+        }
+
+        /// <summary>A car standing at p, its nose toward <paramref name="nose"/> (one in six backed in), on the ground's slope.</summary>
+        static bool Sb10Park(CityMap map, TileMeshes tm, Vector2 p, Vector2 nose)
+        {
+            uint h = Sb4Hash(p, 1021u);
+            Vector2 f = (h >> 4 & 15u) < 3u ? -nose : nose, r = new Vector2(f.y, -f.x);
+            p += r * (((h >> 8 & 15u) / 15f - 0.5f) * 0.3f) + f * (((h >> 12 & 15u) / 15f - 0.5f) * 0.4f);
+            float F = FrontD(map, p + f * 1.35f, out bool d0), B = FrontD(map, p - f * 1.35f, out bool d1), R = FrontD(map, p + r * 0.78f, out bool d2), Lf = FrontD(map, p - r * 0.78f, out bool d3);
+            if (!(d0 && d1 && d2 && d3)) return false;
+            float pitch = -Mathf.Atan((F - B) / 2.7f) * Mathf.Rad2Deg, roll = Mathf.Atan((R - Lf) / 1.56f) * Mathf.Rad2Deg;
+            if (Mathf.Abs(pitch) > 7f || Mathf.Abs(roll) > 7f) return false;
+            CityPropKit.ParkCar(tm.props, (int)(h >> 16 & 255u), L(p, 0.25f * (F + B + R + Lf), tm), CityPropKit.YawOf(f) + ((h >> 24 & 15u) / 15f - 0.5f) * 3f, pitch, roll);
+            return true;
+        }
+
+        public static string Sb10LotCounts => $"strip fronts {Sb10Fronts}, stalls painted {Sb10StallCount}, cars in them {Sb10YardCars}, in mapped stalls {Sb10LotCars}";
+    }
+}

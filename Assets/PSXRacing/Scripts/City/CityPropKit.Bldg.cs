@@ -93,10 +93,16 @@ namespace PSXRacing.City
         {
             public struct Inst { public byte kind; public Matrix4x4 m; public Vector3 at; }
             public readonly List<Inst> inst = new List<Inst>();
+            public readonly List<ParkedInst> cars = new List<ParkedInst>();
             public Bounds box; public float reach;
+            public void AddCar(in ParkedInst c)
+            {
+                if (inst.Count + cars.Count == 0) box = new Bounds(c.at, Vector3.one); else box.Encapsulate(c.at);
+                cars.Add(c);
+            }
             public void Add(byte kind, Matrix4x4 m, Vector3 at)
             {
-                if (inst.Count == 0) box = new Bounds(at, Vector3.one); else box.Encapsulate(at);
+                if (inst.Count + cars.Count == 0) box = new Bounds(at, Vector3.one); else box.Encapsulate(at);
                 inst.Add(new Inst { kind = kind, m = m, at = at });
                 reach = Mathf.Max(reach, RangeOf(kind - BldgFirst).z);
                 bldgDirty = true;
@@ -128,6 +134,7 @@ namespace PSXRacing.City
         {
             if (cam == null || kits == null || bldgLive.Count == 0) return;
             var eye = cam.transform.position;
+            DrawParked(eye);
             const int nk = BldgKinds;
             bldgBatch ??= new List<Matrix4x4>[nk * 3];
             if (bldgDirty || !((eye - bldgEye).sqrMagnitude < 1.5f * 1.5f))

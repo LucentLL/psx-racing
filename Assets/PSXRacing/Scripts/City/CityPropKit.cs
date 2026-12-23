@@ -144,6 +144,7 @@ namespace PSXRacing.City
             }
             Debug.Log($"[CityPropKit] {n} of {Names.Length} street-prop models in the kit (Resources/{ResourceDir}); the rest stay boxes");
             if (BldgLoaded > 0) BldgMaps();
+            if (CityMeshes.SmallBldg3StripOn && CityMeshes.Sb10ParkOn && BldgLoaded > 0) ParkedPrime();
         }
 
         /// <summary>The kit has a model for this kind: the generator writes no boxes for it. Thread-safe after Prime.</summary>
@@ -185,7 +186,7 @@ namespace PSXRacing.City
         {
             if (list == null || list.Count == 0 || kits == null) return;
             List<Placement> drawn = null;
-            foreach (var q in list) if ((q.flags & Boxed) == 0 && q.kind < kits.Length && kits[q.kind] != null) (drawn ??= new List<Placement>()).Add(q);
+            foreach (var q in list) if ((q.flags & Boxed) == 0 && (IsParked(q.kind) || (q.kind < kits.Length && kits[q.kind] != null))) (drawn ??= new List<Placement>()).Add(q);
             if (drawn == null) return;
             var g = new GameObject("Props");
             g.transform.SetParent(root.transform, false);
@@ -194,6 +195,17 @@ namespace PSXRacing.City
             GameObject colRoot = null;
             foreach (var q in drawn)
             {
+                if (IsParked(q.kind))   // (SMALL BUILDINGS 10: a parked car, one box to hit)
+                {
+                    var cm = ParkedMatrix(origin, q);
+                    if (bd == null) bd = g.AddComponent<BldgTileDraw>();
+                    bd.AddCar(new ParkedInst { car = q.kind - ParkedFirst, paint = q.tint.b, m = cm, at = origin + q.pos });
+                    if (colRoot == null) { colRoot = new GameObject("PropColliders"); colRoot.layer = solidLayer; colRoot.transform.SetParent(root.transform, false); }
+                    var pg = new GameObject("car"); pg.layer = solidLayer; pg.transform.SetParent(colRoot.transform, false);
+                    pg.transform.SetPositionAndRotation(cm.MultiplyPoint3x4(new Vector3(0f, 0.78f, 0f)), cm.rotation);
+                    pg.AddComponent<BoxCollider>().size = new Vector3(1.76f, 1.2f, 4.5f);
+                    continue;
+                }
                 var kit = kits[q.kind];
                 var m = Matrix(origin, q, kit);
                 if (q.kind >= BldgFirst) { if (bd == null) bd = g.AddComponent<BldgTileDraw>(); bd.Add(q.kind, m, origin + q.pos); }   // (BLDG KIT) the shared driver

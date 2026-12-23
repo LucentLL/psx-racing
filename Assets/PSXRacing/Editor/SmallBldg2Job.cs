@@ -177,7 +177,7 @@ namespace PSXRacing.EditorTools
                 }
                 sb.Append("TILE HASHES (every mesh of the tile: positions, UVs, colours, each submesh's triangles)\n").Append(hashes);
                 sb.AppendLine($"SB3 {CityMeshes.SmallBldg3On}: pack-house lots drawn {CityMeshes.Sb3PropHouses}, wings {CityMeshes.Sb3Wings}, storefronts {CityMeshes.Sb3Storefronts}; brick {CityMeshes.SmallBldg2BrickOn}");
-                sb.AppendLine("SB10 " + CityMeshes.Sb10Counts); sb.AppendLine($"SB4 models {CityPropKit.BldgLoaded} of {CityPropKit.BldgKinds}: {CityMeshes.Sb4Counts} (all builds of this process)");
+                sb.AppendLine("SB10 " + CityMeshes.Sb10Counts + "; " + CityMeshes.Sb10LotCounts); sb.AppendLine($"SB4 models {CityPropKit.BldgLoaded} of {CityPropKit.BldgKinds}: {CityMeshes.Sb4Counts} (all builds of this process)");
             sb.AppendLine($"windows {CityMeshes.Sb2Windows} doors {CityMeshes.Sb2Doors} gutters {CityMeshes.Sb2Gutters} corner walls {CityMeshes.Sb2CornerCount} (all builds of this process)");
             }
             catch (System.Exception ex) { sb.AppendLine("COST FAILED " + ex); }

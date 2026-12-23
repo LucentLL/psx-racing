@@ -434,8 +434,9 @@ namespace PSXRacing.City
                 }
                 if (on) End(p0, t0, D);
             }
-            sb9Walks.Clear();
             Bucket.NoCollide = keepNc;
+            Sb10Lots(map, tm);   // SMALL BUILDINGS 10: the lot before them
+            sb9Walks.Clear();
         }
 
         /// <summary>The underside of an eave, a rake or a porch roof: painted boards (else the roof sheet's stretched corner, as it was).</summary>
