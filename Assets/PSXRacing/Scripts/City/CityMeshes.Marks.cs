@@ -1335,7 +1335,7 @@ namespace PSXRacing.City
                 else
                 for (int i = 0; i < nB; i++)
                 {
-                    float x0 = start + i * (bar + gap);
+                    float x0 = start + i * (bar + gap); if (CitySignals.CpTwins(map, cw, x0 + 0.5f * bar)) continue;
                     if (cw.k != 0f) { float k0 = cw.k * x0, k1 = cw.k * (x0 + bar); pieces.Add(new[] { new Vector2(x0, sLo + k0), new Vector2(x0 + bar, sLo + k1), new Vector2(x0 + bar, sHi + k1), new Vector2(x0, sHi + k0) }); continue; }
                     pieces.Add(new[] { new Vector2(x0, sLo), new Vector2(x0 + bar, sLo), new Vector2(x0 + bar, sHi), new Vector2(x0, sHi) });
                 }

@@ -792,6 +792,13 @@ namespace PSXRacing.City
                     long key = ((long)cw.edge << 1) | (atA ? 0L : 1L); d += CitySignals.CpLeanOf(map, cw) + SpSeamBackM; if (MouthPlanOn) d = Mathf.Max(d, atA ? cw.sStop : ce.length - cw.sStop);   // (MEDIANS-1222) the stop bar hides the seam
                     if (!spSeamFar.TryGetValue(key, out float o) || d > o) spSeamFar[key] = d;
                 }
+                // (MEDIANS-1222) a divided road's halves change their asphalt on ONE line, the stop bar's, carried across to the half that leaves the junction
+                if (MouthPlanOn) foreach (var cw in CitySignals.Crosswalks(map, t))
+                {
+                    if (cw.twin < 0) continue; var ce = map.edges[cw.edge]; var te = map.edges[cw.twin >> 1]; bool atA = ce.a == cw.node, tA = (cw.twin & 1) == 0; if (!ce.oneway || !te.oneway || atA || !tA) continue;   // (ce arrives, te leaves)
+                    CityElevation.ProjectOn(te, ce.PointAt(cw.sStop), out float sT); if (!spSeamFar.TryGetValue(cw.twin, out float dT)) continue; float lo = dT - SpSeamBackM + 0.1f; if (sT < lo - 3f || sT > dT + 8f) continue; if (sT < lo) sT = lo;
+                    spSeamFar[cw.twin] = sT;
+                }
                 // (MEDIANS-1222) a road between two nodes of one signal is the junction's own pavement: the crossing between a divided road's halves
                 if (MouthPlanOn) foreach (var j in CitySignals.All(map, t)) if (j.signal && j.nodes != null && j.nodes.Length > 1) foreach (int jn in j.nodes) foreach (int ei in map.nodeEdges[jn]) SpInside(map, j.nodes, jn, ei);
                 if (MouthPlanOn && MpWatch != null) foreach (var j in CitySignals.All(map, t)) foreach (var w in MpWatch.Split(',')) if (j.nodes != null && int.TryParse(w, out int wn) && System.Array.IndexOf(j.nodes, wn) >= 0) { var sb = new System.Text.StringBuilder(); foreach (var kv in spSeamIn) if (System.Array.IndexOf(j.nodes, kv.Value.x) >= 0) sb.Append($" e{kv.Key} {map.edges[kv.Key].length:0} m {FanSurface(map, t, kv.Value.x)}/{FanSurface(map, t, kv.Value.y)} own {SurfaceOf(map.edges[kv.Key], false)} up {map.edges[kv.Key].ElevatedAt(map.edges[kv.Key].length * 0.5f)}"); Debug.Log($"[Mouths] signal {j.id} nodes {string.Join(",", j.nodes)} inside:{sb}"); }

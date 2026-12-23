@@ -1360,7 +1360,7 @@ namespace PSXRacing.City
         static float AlongOf(Approach a, Vector2 p) => Vector2.Dot(p - a.at, a.u);
         static bool CanPrimary(Junction j, Approach a)
         {
-            for (int side = 1; side >= -1; side -= 2) if (SideCorner(j, a, side, 1.0f, PoleW * 0.5f, 3f, out var f, BackSpanM) && AlongOf(a, f) >= PrimaryM - 0.3f || SideCorner(j, a, side, FarPostOffM, SigBaseW * 0.5f, 2.5f, out f, BackSpanM) && InView(a, f) && AlongOf(a, f) >= PrimaryM - 0.3f) return true;
+            for (int side = 1; side >= -1; side -= 2) if (SideCorner(j, a, side, 1.0f, PoleW * 0.5f, 3f, out var f, BackSpanM) && AlongOf(a, f) >= PrimaryM - 0.3f || SideCorner(j, a, side, FarPostOffM, SigBaseW * 0.5f, 2.5f, out f, BackSpanM) && InCone(a, f) && AlongOf(a, f) >= PrimaryM - 0.3f) return true;
             return false;
         }
         /// <summary>FarCorner looks past the view (as before round 3): a span wire's corners.</summary>
@@ -1394,6 +1394,12 @@ namespace PSXRacing.City
             var d = p - a.at;
             float along = Vector2.Dot(d, a.u), lat = Vector2.Dot(d, a.Right) - (a.inL + a.inR) * 0.5f;
             return along >= ViewNearM && along <= ViewFarM && Mathf.Abs(lat) <= ViewLatM;
+        }
+
+        /// <summary>(MEDIANS-1222) In view as MUTCD 4D.13 has it: inside 20 degrees either side of the lanes' middle, seen from 10 ft behind the bar.</summary>
+        static bool InCone(Approach a, Vector2 p)
+        {
+            if (!InView(a, p)) return false; if (!PrimaryOn) return true; var d = p - a.at; return Mathf.Abs(Vector2.Dot(d, a.Right) - (a.inL + a.inR) * 0.5f) <= 0.364f * (Vector2.Dot(d, a.u) + 3f);
         }
 
         /// <summary>The housing's bottom over the ground of a post- or
@@ -1446,7 +1452,7 @@ namespace PSXRacing.City
                 if (pass == 0)
                 {
                     howNow = HowPostFar;
-                    ok = farRight != null && InView(a, farRight.Value) && PostFootOk(j, a, farRight.Value, FarPostOffM);
+                    ok = farRight != null && InCone(a, farRight.Value) && PostFootOk(j, a, farRight.Value, FarPostOffM);
                     f = ok ? farRight.Value : default;
                     if (!ok) ok = SideCorner(j, a, 1, FarPostOffM, SigBaseW * 0.5f, 2.5f, out f);
                 }
@@ -1489,7 +1495,7 @@ namespace PSXRacing.City
                     if (MastArm(j, a, f, st, side)) { st.mastArms++; if (side < 0) st.leftArms++; }
                 }
             for (int side = 1; side >= -1 && furnishView[i] == 0; side -= 2)
-                if (SideCorner(j, a, side, FarPostOffM, SigBaseW * 0.5f, 2.5f, out var f, BackSpanM) && InView(a, f))
+                if (SideCorner(j, a, side, FarPostOffM, SigBaseW * 0.5f, 2.5f, out var f, BackSpanM) && InCone(a, f))
                 {
                     howNow = side > 0 ? HowPostFar : HowPostLeft;
                     PostHead(a, f, st); st.postHeads++;
@@ -1525,7 +1531,7 @@ namespace PSXRacing.City
                     if (t > ViewFarM) t = 12f - (t - ViewFarM);
                     if (t < ViewNearM) break;
                     var f = a.at + a.Right * (edgeLat + side * (0.3f + o)) + a.u * t;
-                    if (!InView(a, f) || !PostFootOk(j, a, f)) continue;
+                    if (!InCone(a, f) || !PostFootOk(j, a, f)) continue;
                     foot = f;
                     return true;
                 }
@@ -1544,7 +1550,7 @@ namespace PSXRacing.City
                     {
                         float tt = k == 0 ? t : -t * 0.5f;   // and a little past the line
                         var f = a.at + a.Right * (edgeLat + side * (0.3f + o)) + a.u * tt;
-                        if (!InView(a, f) || !PostFootOk(j, a, f)) continue;
+                        if (!InCone(a, f) || !PostFootOk(j, a, f)) continue;
                         foot = f;
                         return true;
                     }
@@ -1769,7 +1775,7 @@ namespace PSXRacing.City
                         int why = FootWhy(f, 1.0f, PoleW * 0.5f);
                         if (why == 7) { if (Mathf.Abs(Ground(f) - a.roadY) > 3f) why = 5; else if (OnCurbRamp(j, f, PoleW * 0.5f)) why = 6; }
                         cnt[why]++;
-                        if (why == 7 && firstOk == null) firstOk = $"({t:0} along, {extra:0} out at {f.x:0},{f.y:0})";
+                        if (why == 7 && firstOk == null && (!PrimaryOn || t >= PrimaryM)) firstOk = $"({t:0} along, {extra:0} out at {f.x:0},{f.y:0})";
                     }
                 sb.Append(side > 0 ? "RIGHT" : "LEFT").Append($" building/water/deck {cnt[0]}, lamp/sign/pole {cnt[1]}, race run-off {cnt[2]}, lane {cnt[3]}, junction pavement {cnt[4]}, ground {cnt[5]}, curb ramp {cnt[6]}, clear {cnt[7]}{(firstOk != null ? " first " + firstOk : "")}; ");
             }
@@ -1931,7 +1937,7 @@ namespace PSXRacing.City
                 var p0 = a.at + a.Right * o;
                 if (!Cross(p0, a.u, A, B, out float along, out float t)) continue;
                 if (along < 1f || t < 0.08f || t > 0.92f) continue;
-                if (viewOnly && (!InView(a, Vector2.Lerp(A, B, t)) || PrimaryOn && AlongOf(a, Vector2.Lerp(A, B, t)) < PrimaryM - 0.3f)) continue;
+                if (viewOnly && (!InCone(a, Vector2.Lerp(A, B, t)) || PrimaryOn && AlongOf(a, Vector2.Lerp(A, B, t)) < PrimaryM - 0.3f)) continue;
                 hangs?.Add((Vector2.Lerp(A, B, t), t, q));
                 got++;
             }
@@ -2094,7 +2100,7 @@ namespace PSXRacing.City
                     {
                         furnishHeads[q]++; furnishHow[q] |= howNow;
                         var c2 = new Vector2(c.x, c.z);
-                        if (InView(a, c2))
+                        if (InCone(a, c2))
                         {
                             float along = Vector2.Dot(c2 - a.at, a.u); if (!PrimaryOn || along >= PrimaryM - 0.3f) furnishView[q]++;
                             if (along < 4f) furnishNear[q] = true;

@@ -98,6 +98,11 @@ namespace PSXRacing.City
                 if (w[q] <= 0f) continue; var v = bb[q] - pp[q]; float d = v.magnitude; if (d < CurbOnlyMinM || Vector2.Dot(v, o2[q]) <= 0.2f * d) { w[q] = Mathf.Min(w[q], CurbOnlyW); continue; }
                 o2[q] = v / d; w[q] = Mathf.Min(d, w[q] * 1.4f);
             }
+            // (MEDIANS-1222) a scrap of kerb left between two cuts, joined to neither arm's own walk and under 6 m long, is no kerb: it stood alone in the asphalt beside a median's nose (n11023)
+            if (MouthPlanOn && MedianSolidOn) for (int q = 1; q < cnt; q++)
+                {
+                    if (w[q] <= 0f) continue; int r = q; while (r < cnt && w[r] > 0f) r++; if (r < cnt && w[q - 1] <= 0f && at[r - 1] - at[q] < 6f) for (int m = q; m < r; m++) w[m] = 0f; q = r;
+                }
             // the steps that say nothing (straight on, the same width) go again
             {
                 var kr = new List<FanCorner>(nR); var kw = new List<float>(nR); var ko = new List<Vector2>(nR); int last = 0; kr.Add(ring[0]); kw.Add(w[0]); ko.Add(o2[0]);

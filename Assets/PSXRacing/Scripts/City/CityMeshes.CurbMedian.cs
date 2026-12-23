@@ -220,6 +220,7 @@ namespace PSXRacing.City
                 bool tr = CurbMedianTrace != null;
                 if (DotNoseOn && (S.s <= dotA2 || S.s >= dotB2)) DotPaveSection(map, trims, e, k, ed, new Vector2(wx, wz), S.Out(side), S.s <= dotA + DotNoseRoundM || S.s >= dotB - DotNoseRoundM);   // DOT-3: the gap to the twin is the junction's asphalt up to the bar
                 if (S.s < sFrom || S.s > sTo) { if (tr) CmWhy(e, S.s, "split set-back"); continue; }
+                if (MedianSolidOn && (MsOwns(e, S.s) || MsLeaves(e, S.s))) { if (tr) CmWhy(e, S.s, "the median pass lays it"); continue; }   // (MEDIANS-1222) a leftover end cap stood in the land before a bridge (n369)
                 if (k > 0 && !WalkableSpan(k, side)) { if (tr) CmWhy(e, S.s, "span not a plain verge: " + SpanWhy(k, side)); continue; }
                 if (k + 1 < n && !WalkableSpan(k + 1, side)) { if (tr) CmWhy(e, S.s, "next span not a plain verge: " + SpanWhy(k + 1, side)); continue; }
                 var pw = new Vector2(wx, wz);
