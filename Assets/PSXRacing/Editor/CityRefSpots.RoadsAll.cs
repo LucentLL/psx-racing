@@ -119,6 +119,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>The driver's eyes of one line of the places file, off the map's own lines: the same spots in every switch state.</summary>
+        static CityMeshes.Trims raTrims;
         static List<(string name, Vector3 eye, Vector3 look)> RaEyes(CityMap map, string[] q, Vector2 p, int e0, float s0, float y)
         {
             var inv = CultureInfo.InvariantCulture; var eyes = new List<(string name, Vector3 eye, Vector3 look)>();
@@ -131,7 +132,9 @@ namespace PSXRacing.EditorTools
             }
             if (q[1].StartsWith("node:"))
             {
-                int n = int.Parse(q[1].Substring(5), inv); int k = 0;
+                // (ROADSALL-37) 35 m and 12 m before the stop line, in the right-hand lane, 1.2 m up, looking down the road (the old eyes stood 28 m from the
+                // node: inside the crossing at a wide one)
+                int n = int.Parse(q[1].Substring(5), inv); int k = 0; if (raTrims != null) eyes.AddRange(CityMeshes.SpDriverEyes(map, raTrims, n, new[] { 35f, 12f }, 4)); if (eyes.Count > 0) return eyes;
                 foreach (int ei in map.nodeEdges[n])
                 {
                     var e = map.edges[ei]; if (e.a == e.b || e.length < 8f || k >= 4) continue; bool fromA = e.a == n; float back = Mathf.Min(28f, e.length - 1f);
@@ -160,7 +163,7 @@ namespace PSXRacing.EditorTools
             {
                 var def = TrackCatalog.At(TrackCatalog.IndexOf("Charlotte"));
                 if (def.id != "Charlotte" || !PSXScreenshotTool.Open(def, out var cam, out var player)) throw new Exception("Charlotte.unity did not open");
-                var world = UnityEngine.Object.FindAnyObjectByType<CityWorld>(); var map = CityMap.Get(); if (world == null || map == null) throw new Exception("no CityWorld / city data");
+                var world = UnityEngine.Object.FindAnyObjectByType<CityWorld>(); var map = CityMap.Get(); if (world == null || map == null) throw new Exception("no CityWorld / city data"); raTrims = world.NodeTrims ?? CityMeshes.NodeTrims(map);
                 TimeOfDay.Apply(TimeOfDay.Noon, NightLookShots.FindSun()); player.SetActive(false);
                 foreach (var c in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)) if (c.renderMode != RenderMode.WorldSpace) c.enabled = false;
                 float near = Mathf.Min(cam.nearClipPlane, 0.2f); cam.nearClipPlane = near; bool first = true; if (!int.TryParse(RaEnv("PSX_RA_RING"), out int ring)) ring = 2;

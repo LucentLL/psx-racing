@@ -1,0 +1,350 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    /// <summary>
+    /// ROADSALL-37 (12-23), seen from the driver's seat at n1403 (the owner's own place) and n7842. Only where a survey patch
+    /// stands (no plan staged: nothing here runs, the tiles are unchanged).
+    ///
+    /// 1. THE THROUGH ROAD'S LINES ARE ONE CURVE. The map's line has a corner at the node (20 degrees at n1403); its yellow and
+    ///    its edge line were carried to the node straight from either side and met there in a corner, a hand apart. Now they
+    ///    run on one curve from road to road (SpBend: tangent to both, as long as the bend needs and the pavement allows).
+    ///    Where a road comes in at a flat angle, the edge line on that side is one curve too, from the through road's edge
+    ///    line to that road's (the outer edge of the fork).
+    /// 2. A SOLID LINE IS NOT CUT AWAY BY THE BROKEN ONE UNDER IT: before a stop line the lane lines are solid (the turn
+    ///    lanes' marks). The patch cut the road's broken line in first, gaps and all, and what was left of the solid one was a
+    ///    hair along its edge (n7842). A line a solid mark lies on is not carried there (SpLineAway), to the centimetre
+    ///    (SpCarrySteps).
+    /// 3. THE GRASS ROUND A PATCH AND THE GRASS BESIDE THE ROAD ARE ONE. Each stretch of the patch's edge laid its own strip
+    ///    of verge square to itself with its own shoulder: at the road's end and at every bend two strips stood side by side
+    ///    at two heights, a dark slab between them (n1403). Now neighbouring strips share their cross-section, and the last
+    ///    one takes the road's own.
+    /// </summary>
+    public static partial class CityMeshes
+    {
+        /// <summary>PSX_CITY_SP_CURVE=0 / PSX_CITY_SP_SOLIDLINE=0 / PSX_CITY_SP_VERGE9=0: each as before (tools).</summary>
+        public static bool SpCurveOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_CURVE") != "0";
+        public static bool SpSolidLineOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_SOLIDLINE") != "0";
+        public static bool SpVergeMateOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_VERGE9") != "0";
+
+        // ------------------------------------------------------------------ 1. one curve
+        /// <summary>From road a into road b: h metres on either side of the node, from a's section there to b's.</summary>
+        sealed class SpBend { public int a, b; public float h; public Vector2 PA, PB, TA, TB; public bool aA, bA; public int edgeA = -1, edgeB = -1; }
+        static SpBend spBendHost; static readonly List<SpBend> spBendSide = new List<SpBend>(2);
+        static JunctionSurfaces.Built spBendJs; static Trims spBendTrims; static int spHost9a = -1, spHost9b = -1;
+        static readonly Dictionary<long, float> spMeet9 = new Dictionary<long, float>();
+        public static int SpBends, SpBendsShort, SpBendsRefused, SpForkEdges;
+        const float SpBendMinDeg = 2.5f, SpBendMaxDeg = 60f, SpBendRadiusM = 150f, SpBendLeastM = 12f, SpBendShortM = 5f;
+
+        /// <summary>The bend at u (0 on road a, 1 on road b) and its travel direction.</summary>
+        static Vector2 SpBendAt(SpBend b, float u, out Vector2 dir)
+        {
+            float L = 2f * b.h, u2 = u * u, u3 = u2 * u;
+            dir = ((6f * u2 - 6f * u) * b.PA + (3f * u2 - 4f * u + 1f) * L * b.TA + (-6f * u2 + 6f * u) * b.PB + (3f * u2 - 2f * u) * L * b.TB).normalized;
+            return (2f * u3 - 3f * u2 + 1f) * b.PA + (u3 - 2f * u2 + u) * L * b.TA + (-2f * u3 + 3f * u2) * b.PB + (u3 - u2) * L * b.TB;
+        }
+        static bool SpBendSet(CityMap map, SpBend b, float h)
+        {
+            var A = map.edges[b.a]; var B = map.edges[b.b]; b.h = h; float sA = b.aA ? h : A.length - h, sB = b.bA ? h : B.length - h;
+            if (h <= 0f || sA < 0f || sA > A.length || sB < 0f || sB > B.length) return false;
+            b.PA = A.PointAt(sA); b.TA = b.aA ? -A.TangentAt(sA) : A.TangentAt(sA); b.PB = B.PointAt(sB); b.TB = b.bA ? B.TangentAt(sB) : -B.TangentAt(sB); return true;
+        }
+        /// <summary>The bend from road a to road b at node n; null: straight, too sharp, or no room on the pavement. lats: the lines
+        /// to keep on the pavement (left of the travel, on a's section and on b's).</summary>
+        static SpBend SpBendOf(CityMap map, JunctionSurfaces.Built js, int a, int b, int n, System.Func<SpBend, List<Vector2>> lats)
+        {
+            var A = map.edges[a]; var B = map.edges[b]; if (!js.rowOf.TryGetValue(a, out float ra) || !js.rowOf.TryGetValue(b, out float rb)) return null;
+            float turn = Vector2.Angle(-OutDir(A, n), OutDir(B, n)); if (turn < SpBendMinDeg || turn > SpBendMaxDeg) return null;
+            var bd = new SpBend { a = a, b = b, aA = A.a == n, bA = B.a == n };
+            float room = Mathf.Min(ra, rb) - 0.05f, h = Mathf.Min(room, Mathf.Max(SpBendLeastM, 0.5f * turn * Mathf.Deg2Rad * SpBendRadiusM));
+            for (bool first = true; h >= SpBendShortM; h *= 0.8f, first = false)
+            {
+                if (!SpBendSet(map, bd, h)) continue; bool fits = true; var L = lats(bd);
+                for (int q = 1; q < 24 && fits; q++)
+                {
+                    float u = q / 24f; var c = SpBendAt(bd, u, out var d) - js.origin; var nl = new Vector2(-d.y, d.x);
+                    foreach (var l in L)
+                    {
+                        var p = c + nl * (Mathf.Lerp(l.x, l.y, u) + (l.x + l.y > 0f ? 0.12f : -0.12f));
+                        fits = JunctionOutline.InPoly(js.res.ringOuter, p); foreach (var hole in js.res.ringHoles) fits &= !JunctionOutline.InPoly(hole, p);
+                        if (!fits) break;
+                    }
+                }
+                if (fits) { if (!first) SpBendsShort++; return bd; }
+            }
+            SpBendsRefused++; return null;
+        }
+        static readonly List<LineModel.LineAt> sp9a = new List<LineModel.LineAt>(12), sp9b = new List<LineModel.LineAt>(12);
+        /// <summary>The through road of this patch and its bends (once a patch).</summary>
+        static void SpBendsFor(CityMap map, Trims trims, JunctionSurfaces.Built js)
+        {
+            if (ReferenceEquals(spBendJs, js) && ReferenceEquals(spBendTrims, trims)) return;
+            spBendJs = js; spBendTrims = trims; spBendHost = null; spBendSide.Clear(); spMeet9.Clear(); spHost9a = spHost9b = -1;
+            if (!SpCurveOn || !SpOneLinesOn || trims.control == null || js.slip || !SpHostPair(map, trims, js, out int ha, out int hb)) return;
+            var A = map.edges[ha]; var B = map.edges[hb]; int na = js.nodes.Contains(A.a) ? A.a : A.b, nb = js.nodes.Contains(B.a) ? B.a : B.b; if (na != nb) return;
+            spHost9a = ha; spHost9b = hb;
+            float At(CityMap.Edge e, bool eA, float h) => eA ? h : e.length - h;
+            // the outermost painted lines of the pair, left of the travel, on a's section and on b's
+            List<Vector2> Outer(SpBend bd)
+            {
+                var ea = map.edges[bd.a]; var eb = map.edges[bd.b]; SpRibbonLines(ea, At(ea, bd.aA, bd.h), sp9a); SpRibbonLines(eb, At(eb, bd.bA, bd.h), sp9b);
+                float la = 0f, lb = 0f, ra = 0f, rb = 0f;
+                foreach (var l in sp9a) { float x = bd.aA ? -l.lat : l.lat; la = Mathf.Max(la, x); ra = Mathf.Min(ra, x); }
+                foreach (var l in sp9b) { float x = bd.bA ? l.lat : -l.lat; lb = Mathf.Max(lb, x); rb = Mathf.Min(rb, x); }
+                return new List<Vector2> { new Vector2(la, lb), new Vector2(ra, rb) };
+            }
+            spBendHost = SpBendOf(map, js, ha, hb, na, Outer); if (spBendHost != null) SpBends++;
+            // a road that comes in at a flat angle: the edge line on its side runs from the through road into it
+            foreach (var arm in js.res.arms)
+            {
+                if (arm.id == ha || arm.id == hb) continue; var C = map.edges[arm.id]; if (C.a == C.b || C.link || IsJcl(C)) continue;
+                int nc = js.nodes.Contains(C.a) ? C.a : C.b; if (nc != na) continue; var dc = OutDir(C, nc);
+                bool fromA = Vector2.Dot(dc, OutDir(A, na)) < Vector2.Dot(dc, OutDir(B, nb)); var X = map.edges[fromA ? ha : hb]; var Y = map.edges[fromA ? hb : ha];
+                var dx = OutDir(X, na); if (Vector2.Dot(dc, dx) > -0.72f) continue; var trv = -dx;
+                // C leaves the through road on this side of its far arm; nothing else lies on that side of the way from X into C
+                float turnC = Vector2.SignedAngle(trv, dc), turnY = Vector2.SignedAngle(trv, OutDir(Y, na)); if (Mathf.Abs(turnC - turnY) < 3f) continue; bool leftOut = turnC > turnY, free = true;
+                foreach (var o in js.res.arms)
+                {
+                    if (o.id == ha || o.id == hb || o.id == arm.id) continue; var eo = map.edges[o.id]; int no = js.nodes.Contains(eo.a) ? eo.a : eo.b;
+                    float to = Vector2.SignedAngle(trv, OutDir(eo, no)); if (leftOut ? to > turnC : to < turnC) free = false;
+                }
+                if (!free) continue;
+                int kx = SpEdgeK(X, na, !leftOut), kc = SpEdgeK(C, nc, leftOut); if (kx < 0 || kc < 0) continue;
+                List<Vector2> One(SpBend bd)
+                {
+                    SpRibbonLines(X, At(X, bd.aA, bd.h), sp9a); SpRibbonLines(C, At(C, bd.bA, bd.h), sp9b); float u = float.NaN, v = float.NaN;
+                    foreach (var l in sp9a) if (l.k == kx) u = bd.aA ? -l.lat : l.lat; foreach (var l in sp9b) if (l.k == kc) v = bd.bA ? l.lat : -l.lat;
+                    return float.IsNaN(u) || float.IsNaN(v) ? new List<Vector2>() : new List<Vector2> { new Vector2(u, v) };
+                }
+                SpBend bs;
+                if (Mathf.Abs(turnC) >= SpBendMinDeg) bs = SpBendOf(map, js, X.index, C.index, na, One);
+                else
+                {
+                    bs = new SpBend { a = X.index, b = C.index, aA = X.a == na, bA = C.a == nc };
+                    if (!js.rowOf.TryGetValue(X.index, out float r1) || !js.rowOf.TryGetValue(C.index, out float r2) || !SpBendSet(map, bs, Mathf.Min(r1, r2) - 0.05f)) bs = null;
+                }
+                if (bs == null) continue; bs.edgeA = kx; bs.edgeB = kc; spBendSide.Add(bs); SpForkEdges++;
+            }
+        }
+        /// <summary>The edge line a road's ribbon paints on its left / right, looking out of node n (-1: none).</summary>
+        static int SpEdgeK(CityMap.Edge e, int n, bool left)
+        {
+            bool eA = e.a == n; SpRibbonLines(e, eA ? Mathf.Min(1f, e.length) : Mathf.Max(0f, e.length - 1f), sp9a); int res = -1; float best = 0f;
+            foreach (var l in sp9a) { if (!SpIsEdgeLine(e, l.k)) continue; float x = eA ? l.lat : -l.lat; if ((x > 0f) == left && Mathf.Abs(x) > best) { best = Mathf.Abs(x); res = l.k; } }
+            return res;
+        }
+        /// <summary>The fork's edge line of road e: it goes on to the node and into the other road (never broken over a mouth); null: another line.</summary>
+        static SpBend SpForkOf(int e, int k) { if (k >= 0) foreach (var s in spBendSide) if ((s.a == e && s.edgeA == k) || (s.b == e && s.edgeB == k)) return s; return null; }
+        /// <summary>The bend line k of road e follows (its own fork's edge line first), null: none.</summary>
+        static SpBend SpBendFor(int e, int k) => SpForkOf(e, k) ?? (spBendHost != null && (spBendHost.a == e || spBendHost.b == e) ? spBendHost : null);
+        static int SpPartner9(int e, int k)
+        {
+            var fk = SpForkOf(e, k); if (fk != null) return fk.a == e ? fk.b : fk.a;
+            return e == spHost9a ? spHost9b : e == spHost9b ? spHost9a : -1;
+        }
+
+        /// <summary>How far line k of road e moves over (its own lateral) by the node, so it meets the same line of the road it runs on into: half
+        /// way each. Edge line to edge line, the yellow pair as one, a lane line to the nearest within 1.2 m.</summary>
+        static float SpMeet9(CityMap map, JunctionSurfaces.Built js, CityMap.Edge e, int k)
+        {
+            if (k < 0 || spHost9a < 0) return 0f; int other = SpPartner9(e.index, k); if (other < 0) return 0f; var fk = SpForkOf(e.index, k);
+            long key = ((long)e.index << 8) | (uint)k; if (spMeet9.TryGetValue(key, out float got)) return got; float res = 0f;
+            var o = map.edges[other]; bool eA = js.nodes.Contains(e.a), oA = js.nodes.Contains(o.a); var kind = LineModel.LayoutOf(e).kind; var ko = LineModel.LayoutOf(o).kind;
+            SpRibbonLines(e, eA ? 0f : e.length, sp9a); SpRibbonLines(o, oA ? 0f : o.length, sp9b);
+            bool Yel(byte x) => x == LineModel.KYellow || x == LineModel.KYellowDash;
+            // both read left of the way out along e
+            float Le(LineModel.LineAt l) => eA ? l.lat : -l.lat; float Lo(LineModel.LineAt l) => oA ? -l.lat : l.lat;
+            float own = float.NaN; foreach (var l in sp9a) if (l.k == k) own = Le(l);
+            if (!float.IsNaN(own) && k < kind.Length)
+            {
+                if (Yel(kind[k]))
+                {
+                    float s0 = 0f, s1 = 0f; int n0 = 0, n1 = 0; foreach (var l in sp9a) if (Yel(kind[l.k])) { s0 += Le(l); n0++; } foreach (var l in sp9b) if (Yel(ko[l.k])) { s1 += Lo(l); n1++; }
+                    if (n0 > 0 && n1 > 0) { float d = s1 / n1 - s0 / n0; if (Mathf.Abs(d) < 3f) res = d; }
+                }
+                else
+                {
+                    bool edge = SpIsEdgeLine(e, k); float best = edge ? 6f : 1.2f; int want = fk != null ? (fk.a == e.index ? fk.edgeB : fk.edgeA) : -1;
+                    foreach (var l in sp9b)
+                    {
+                        if (want >= 0 ? l.k != want : SpIsEdgeLine(o, l.k) != edge || Yel(ko[l.k])) continue; float x = Lo(l); if (edge && want < 0 && x * own <= 0f) continue;
+                        if (Mathf.Abs(x - own) < best) { best = Mathf.Abs(x - own); res = x - own; }
+                    }
+                }
+            }
+            res *= 0.5f; if (!eA) res = -res; if (Mathf.Abs(res) < 0.004f) res = 0f; spMeet9[key] = res; return res;
+        }
+        /// <summary>Where line k of road e (its lateral lat at s; k -1: a mark of its own) lies on the patch, and the left normal of the edge there.</summary>
+        static void SpLineAt9(CityMap map, JunctionSurfaces.Built js, CityMap.Edge e, float s, float lat, int k, out Vector2 p, out Vector2 lft)
+        {
+            bool eA = js.nodes.Contains(e.a); float d = eA ? s : e.length - s; float row = js.rowOf.TryGetValue(e.index, out float r) ? r : 0f;
+            if (row > 0.1f) { float m = SpMeet9(map, js, e, k); if (m != 0f) lat += m * SpSm(1f - d / row); }
+            var b = SpBendFor(e.index, k); var t = e.TangentAt(s); lft = new Vector2(-t.y, t.x); p = e.PointAt(s) + lft * lat; if (b == null || d >= b.h) return;
+            bool isA = b.a == e.index; float u = isA ? 0.5f * (1f - d / b.h) : 0.5f * (1f + d / b.h); var c = SpBendAt(b, u, out var dir);
+            // the edge's own direction there: with the travel or against it
+            var ed = (isA ? !eA : eA) ? dir : -dir; lft = new Vector2(-ed.y, ed.x); p = c + lft * lat;
+        }
+        /// <summary>An arrow, a word on a road that bends: moved and turned with its lane.</summary>
+        static void SpBendGlyphs(CityMap map, JunctionSurfaces.Built js, CityMap.Edge e, Vector3 origin, int from)
+        {
+            if (spBendHost == null || (spBendHost.a != e.index && spBendHost.b != e.index)) return; var o = new Vector2(origin.x, origin.z);
+            for (int i = from; i < throughStrips.Count; i++)
+            {
+                var st = throughStrips[i]; if (st.c.Count < 2) continue; var m = Vector2.zero; foreach (var c in st.c) m += c; m = m / st.c.Count + o;
+                CityElevation.ProjectOn(e, m, out float s); if (s <= 0.01f || s >= e.length - 0.01f) continue;
+                var t = e.TangentAt(s); var l0 = new Vector2(-t.y, t.x); float lat = Vector2.Dot(m - e.PointAt(s), l0); SpLineAt9(map, js, e, s, lat, -1, out var p, out var l1);
+                float cs = Vector2.Dot(l0, l1), sn = l0.x * l1.y - l0.y * l1.x; if ((p - m).sqrMagnitude < 1e-8f) continue;
+                Vector2 Turn(Vector2 v) => new Vector2(v.x * cs - v.y * sn, v.x * sn + v.y * cs); float pad = 0f;
+                for (int q = 0; q < st.c.Count; q++) { st.c[q] = p + Turn(st.c[q] + o - m) - o; st.n[q] = Turn(st.n[q]); pad = Mathf.Max(pad, st.half * Mathf.Max(1f, st.n[q].magnitude) + 0.01f); }
+                st.x0 = st.z0 = float.MaxValue; st.x1 = st.z1 = float.MinValue;
+                foreach (var c in st.c) { st.x0 = Mathf.Min(st.x0, c.x - pad); st.x1 = Mathf.Max(st.x1, c.x + pad); st.z0 = Mathf.Min(st.z0, c.y - pad); st.z1 = Mathf.Max(st.z1, c.y + pad); }
+            }
+        }
+
+        // the fork's inner side: the through road's edge line there is dotted from the island's nose on until it meets the outer edge
+        // line of the fork (the photo of n1403; MUTCD 3B.08), and the joining road's own inner line ends at the nose
+        static MarkTally spMouthsFor; public static int SpMouthsTurned, SpForkDotLines;
+        /// <summary>"The dotted mouth of e(n)" on a road that is in truth the one that joins (the other runs through): no dots, no line there.</summary>
+        static void SpMouthMarks(CityMap map, Trims trims)
+        {
+            if (!SpCurveOn || !SpOneLinesOn || !MarksOn || trims == null || !SurveyPatchOn) return; EnsureMarks(map, trims); if (ReferenceEquals(spMouthsFor, MarkStats)) return; spMouthsFor = MarkStats;
+            foreach (var js in JunctionSurfaces.All)
+            {
+                if (!js.survey || !js.Solved || !SpHostPair(map, trims, js, out int ha, out int hb)) continue;
+                foreach (var a in js.res.arms)
+                {
+                    if (a.id == ha || a.id == hb) continue; var ms = MarksOf(a.id); if (ms == null) continue;
+                    foreach (var mk in ms) if (mk.style == MkDW && mk.what != null && (mk.what == "dotted mouth of e" + ha || mk.what == "dotted mouth of e" + hb)) { mk.style = MkOff; if (js.nodes.Contains(map.edges[a.id].a)) mk.s1 += 3f; else mk.s0 -= 3f; mk.what = "the inner line of a road that joins e" + ha; SpMouthsTurned++; }
+                }
+            }
+        }
+        /// <summary>The inner edge line of the through road at a fork (bs: from half X into the joining road): its layout index on the other half Y.</summary>
+        static bool SpForkInner(CityMap map, JunctionSurfaces.Built js, SpBend bs, out int y, out int ky, out bool leftOut)
+        {
+            y = bs.a == spHost9a ? spHost9b : bs.a == spHost9b ? spHost9a : -1; ky = -1; leftOut = false; if (y < 0) return false; var X = map.edges[bs.a]; var Y = map.edges[y]; var C2 = map.edges[bs.b]; int n = bs.aA ? X.a : X.b;
+            var trv = -OutDir(X, n); leftOut = Vector2.SignedAngle(trv, OutDir(C2, n)) > Vector2.SignedAngle(trv, OutDir(Y, n)); ky = SpEdgeK(Y, n, leftOut); return ky >= 0;
+        }
+        static void SpForkDots(CityMap map, JunctionSurfaces.Built js, Vector3 origin)
+        {
+            foreach (var bs in spBendSide)
+            {
+                if (!SpForkInner(map, js, bs, out int y, out int ky, out _)) continue; var X = map.edges[bs.a]; var Y = map.edges[y]; bool yA = js.nodes.Contains(Y.a); float ry = js.rowOf[y], rx = Mathf.Min(js.rowOf[bs.a], bs.h);
+                float LatOf(CityMap.Edge e, int k, float s) { LineModel.LinesAt(e, s, sp9a); foreach (var l in sp9a) if (l.k == k) return l.lat; return float.NaN; }
+                // left of the way from Y over the node into X, at the node: half way between the two edge lines
+                float yN = LatOf(Y, ky, yA ? 0f : Y.length), xN = LatOf(X, bs.edgeA, bs.aA ? 0f : X.length); if (float.IsNaN(yN) || float.IsNaN(xN)) continue; float mid = 0.5f * ((yA ? -yN : yN) + (bs.aA ? xN : -xN));
+                bool At(float d, out Vector2 p, out Vector2 dir)   // d: metres past the row of Y
+                {
+                    p = dir = default; bool onY = d < ry; var e = onY ? Y : X; bool eA = onY ? yA : bs.aA; float q = onY ? ry - d : d - ry; if (!onY && q > rx) return false; float s = eA ? q : e.length - q, l = LatOf(e, onY ? ky : bs.edgeA, s); if (float.IsNaN(l)) return false;
+                    float w = onY == eA ? -l : l; w = Mathf.Lerp(w, mid, SpSm(1f - q / Mathf.Max(0.1f, onY ? ry : rx))); float el = onY == eA ? -w : w;
+                    SpLineAt9(map, js, e, s, el, -1, out p, out var lft); var t = new Vector2(lft.y, -lft.x); dir = onY == eA ? -t : t;
+                    if (!onY) { SpLineAt9(map, js, e, s, l, bs.edgeA, out var f, out _); if ((f - p).sqrMagnitude < 0.4f * 0.4f) return false; }
+                    return true;
+                }
+                RsPaintU(Y, false, out int slot, out float uR, out float uL); bool any = false;
+                for (float d = 0f; d < ry + rx; d += 3.6576f)
+                {
+                    if (!At(d + 0.9144f, out var pe, out _)) { if (d > ry) break; continue; } if (!At(d, out var p0, out var d0)) { if (d > ry) break; continue; }
+                    bool fits = true; foreach (var p in new[] { p0, pe }) { fits &= JunctionOutline.InPoly(js.res.ringOuter, p - js.origin); foreach (var hole in js.res.ringHoles) fits &= !JunctionOutline.InPoly(hole, p - js.origin); } if (!fits) continue;
+                    if (!At(d + 0.4572f, out var pm, out var dm)) continue; At(d + 0.9144f, out _, out var de);
+                    var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip(); st.armA = y; st.armB = -4; st.half = DWHalf; st.slot = slot; st.uR = uR; st.uL = uL; st.x0 = st.z0 = float.MaxValue; st.x1 = st.z1 = float.MinValue;
+                    for (int q = 0; q < 3; q++)
+                    {
+                        var p = (q == 0 ? p0 : q == 1 ? pm : pe) - new Vector2(origin.x, origin.z); var dr = q == 0 ? d0 : q == 1 ? dm : de; st.c.Add(p); st.n.Add(new Vector2(-dr.y, dr.x)); st.v.Add(0f); if (q > 0) st.paint.Add(true);
+                        st.x0 = Mathf.Min(st.x0, p.x - DWHalf); st.x1 = Mathf.Max(st.x1, p.x + DWHalf); st.z0 = Mathf.Min(st.z0, p.y - DWHalf); st.z1 = Mathf.Max(st.z1, p.y + DWHalf);
+                    }
+                    throughStrips.Add(st); any = true;
+                }
+                if (any) SpForkDotLines++;
+            }
+        }
+
+        // ------------------------------------------------------------------ 2. a line's steps
+        static readonly List<float> spSteps = new List<float>(64);
+        /// <summary>The stations a line is carried at from s0 to s1 (shares of the way): every half metre, and where a mark on it begins and ends.</summary>
+        static List<float> SpCarrySteps(CityMap.Edge e, int k, float s0, float s1)
+        {
+            spSteps.Clear(); float len = Mathf.Abs(s1 - s0); int n = Mathf.Max(1, Mathf.CeilToInt(len / 0.5f)); for (int q = 0; q <= n; q++) spSteps.Add(q / (float)n);
+            var ms = SpSolidLineOn && MarksOn ? MarksOf(e.index) : null; if (ms == null || len < 0.1f) return spSteps;
+            foreach (var mk in ms)
+            {
+                if (!(mk.k == k && (mk.style == MkLS || mk.style == MkYS || mk.style == MkCH || mk.style == MkOff)) && !(mk.k < 0 && mk.style == MkOff)) continue;
+                for (int z = 0; z < 2; z++)
+                {
+                    float f = ((z == 0 ? mk.s0 : mk.s1) - s0) / (s1 - s0); if (f * len <= 0.01f || (1f - f) * len <= 0.01f) continue;
+                    bool have = false; foreach (float g in spSteps) have |= Mathf.Abs(g - f) * len < 0.01f; if (!have) spSteps.Add(f);
+                }
+            }
+            spSteps.Sort(); return spSteps;
+        }
+
+        // ------------------------------------------------------------------ the driver's eyes (pictures only)
+        /// <summary>The driver's eyes at a node: in the right-hand lane of every road that comes in, so many metres before the stop line (none: before the
+        /// mouth of the junction), 1.2 m up, looking down the road. Over the joints of a road the way back goes on along it. Named by where the car comes from.</summary>
+        public static List<(string name, Vector3 eye, Vector3 look)> SpDriverEyes(CityMap map, Trims trims, int n, float[] backs, int most)
+        {
+            var res = new List<(string, Vector3, Vector3)>(); var used = new HashSet<string>(); var rule = trims.control ?? trims; JunctionSurfaces.Built js = null; foreach (var b in JunctionSurfaces.All) if (b.Solved && b.survey && b.nodes.Contains(n)) js = b;
+            var arms = new List<int>(map.nodeEdges[n]); arms.Sort((x, y) => map.edges[y].HalfMax.CompareTo(map.edges[x].HalfMax)); int k = 0;
+            foreach (int ei in arms)
+            {
+                var e0 = map.edges[ei]; if (e0.a == e0.b || k >= most || (e0.oneway && e0.a == n) || IsJcl(e0)) continue; float bar = SpStopBarAt(map, rule, e0, n); if (bar < 0f) bar = js != null && js.rowOf.TryGetValue(ei, out float rw) ? rw : rule.TrimAt(e0, n);
+                // the way back
+                var way = new List<(CityMap.Edge e, bool atA)>(); { var e = e0; int at = n; float len = 0f; while (way.Count < 12) { way.Add((e, e.a == at)); len += e.length; if (len > 160f) break; int m = e.a == at ? e.b : e.a; CityMap.Edge nx = null; float best = -0.8f; foreach (int q in map.nodeEdges[m]) { var f = map.edges[q]; if (f == e || f.a == f.b || (f.oneway && f.b != m)) continue; float dt = Vector2.Dot(OutDir(e, m), OutDir(f, m)); if (dt < best) { best = dt; nx = f; } } if (nx == null) break; at = m; e = nx; } }
+                bool Pos(float d, float lane, out Vector2 p, out float y, out Vector2 inb)
+                {
+                    if (d < 0f) { inb = -OutDir(e0, n); p = map.nodes[n] - inb * d + new Vector2(inb.y, -inb.x) * lane; y = e0.YAt(e0.a == n ? 0f : e0.length); return true; }
+                    foreach (var (e, atA) in way) { if (d <= e.length) { float s = atA ? d : e.length - d; var t = e.TangentAt(s); inb = atA ? -t : t; p = e.PointAt(s) + new Vector2(inb.y, -inb.x) * lane; y = e.YAt(s); return true; } d -= e.length; } p = inb = default; y = 0f; return false;
+                }
+                float Lane(float d)
+                {
+                    foreach (var (e, atA) in way)
+                    {
+                        if (d > e.length) { d -= e.length; continue; } float s = atA ? d : e.length - d; LineModel.Extents(e, s, out float eM, out float eP); LineModel.LinesAt(e, s, sp9a); var rs = new List<float>(); foreach (var l in sp9a) rs.Add(atA ? l.lat : -l.lat);
+                        rs.Sort(); float edge = (atA ? eM : eP) - 0.3f; if (rs.Count > 0 && rs[rs.Count - 1] > edge - 1.6f) { edge = rs[rs.Count - 1]; rs.RemoveAt(rs.Count - 1); } float inner = rs.Count > 0 ? rs[rs.Count - 1] : -(atA ? eP : eM); return edge - inner > 4.4f ? edge - 1.8f : 0.5f * (edge + inner);
+                    }
+                    return 1.8f;
+                }
+                var dirIn = OutDir(e0, n); string from = new[] { "E", "NE", "N", "NW", "W", "SW", "S", "SE" }[(Mathf.RoundToInt(Mathf.Atan2(dirIn.y, dirIn.x) * Mathf.Rad2Deg / 45f) + 8) % 8]; if (!used.Add(from)) from += "b"; used.Add(from);
+                foreach (float back in backs) { float d = bar + back, lane = Lane(d); if (!Pos(d, lane, out var pe, out float ye, out _) || !Pos(d - 32f, lane, out var pl, out float yl, out _)) continue; res.Add(($"{from}{back:0}", new Vector3(pe.x, ye + 1.2f, pe.y), new Vector3(pl.x, yl + 0.3f, pl.y))); }
+                k++;
+            }
+            return res;
+        }
+
+        // ------------------------------------------------------------------ 3. one verge
+        /// <summary>The verge along a run of the patch's edge with no kerb (from arm ia's left corner round to arm ib's right one).</summary>
+        static bool SpVergeRun(CityMap map, Trims trims, TileMeshes tm, JunctionSurfaces.Built js, List<Vector2> cp, List<float> cy)
+        {
+            if (!SpVergeMateOn) return false; var r = js.res; int ia = -1, ib = -1;
+            for (int i = 0; i < r.rowR.Length; i++) { if ((r.rowL[i] - cp[0]).sqrMagnitude < 1e-6f) ia = i; if ((r.rowR[i] - cp[cp.Count - 1]).sqrMagnitude < 1e-6f) ib = i; }
+            var kp = RsThin(cp, cy); int m = kp.Count; if (m < 2) return false; var o = tm.origin;
+            var P = new List<Vector3>(m); var N = new List<Vector2>(m); var L = new List<float>(m) { 0f };
+            for (int k = 0; k < m; k++) { var p = cp[kp[k]]; P.Add(new Vector3(p.x + js.origin.x - o.x, cy[kp[k]], p.y + js.origin.y - o.z)); if (k > 0) L.Add(L[k - 1] + (p - cp[kp[k - 1]]).magnitude); }
+            Vector2 D(int q) { var d = new Vector2(P[q + 1].x - P[q].x, P[q + 1].z - P[q].z); return d.sqrMagnitude > 1e-10f ? d.normalized : Vector2.zero; }
+            for (int k = 0; k < m; k++)
+            {
+                var d0 = k > 0 ? D(k - 1) : D(0); var d1 = k + 1 < m ? D(k) : d0; var n = new Vector2(d0.y, -d0.x) + new Vector2(d1.y, -d1.x);
+                N.Add(n.sqrMagnitude > 1e-6f ? n.normalized : new Vector2(d1.y, -d1.x));
+            }
+            // the road's own corner, direction and shoulder where its verge begins
+            float End(int i, bool left, int k)
+            {
+                if (i < 0) return VergeShoulderM; var a = r.arms[i]; var e = map.edges[a.id]; float row = r.sR[i], s = a.fromA ? row : e.length - row;
+                var right = RightAt(map, trims, e, s, out float widen); var t = e.TangentAt(s); if (!a.fromA) t = -t;
+                var want = left ? new Vector2(-t.y, t.x) : new Vector2(t.y, -t.x); int side = Vector2.Dot(want, right) > 0f ? 1 : -1;
+                LineModel.Extents(e, s, out float eM, out float eP); float hw = 0.5f * (eM + eP) * widen, c = 0.5f * (eP - eM);
+                var q = e.PointAt(s) + right * (c + side * hw); var w = new Vector3(q.x - o.x, e.YAt(s), q.y - o.z); if ((w - P[k]).sqrMagnitude > 0.06f * 0.06f) return VergeShoulderM;
+                P[k] = w; N[k] = right * side; float sv = Mathf.Clamp(a.fromA ? s + 1f : s - 1f, 0f, e.length); return SurveyNoShoulder(map, e, side, sv) ? 0f : ShoulderOf(e, side);
+            }
+            float shA = End(ia, true, 0), shB = End(ib, false, m - 1), all = L[m - 1];
+            for (int k = 0; k + 1 < m; k++)
+            {
+                if (new Vector2(P[k + 1].x - P[k].x, P[k + 1].z - P[k].z).sqrMagnitude < 1e-8f) continue; if (groundLog != null) groundTag = $"road-surface shoulder {js.name}";
+                float a = Mathf.Lerp(shA, shB, all > 0f ? L[k] / all : 0f), b = Mathf.Lerp(shA, shB, all > 0f ? L[k + 1] / all : 1f);
+                EmitStrip(map, trims, tm, P[k], P[k + 1], N[k], N[k + 1], new StripShape { shoulder = 0.5f * (a + b), shoulderA = a, shoulderB = b, shoulders = true, maxRun = VergeMaxRunM, noFins = true });
+                tm.vergeMetres += L[k + 1] - L[k];
+            }
+            return true;
+        }
+    }
+}

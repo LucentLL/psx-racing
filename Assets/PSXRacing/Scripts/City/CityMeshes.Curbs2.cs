@@ -483,8 +483,9 @@ namespace PSXRacing.City
         static readonly List<(Vector3 a, Vector3 b, Vector2 oa, Vector2 ob, float u0, float u1)> cs2CornerPans = new List<(Vector3, Vector3, Vector2, Vector2, float, float)>(64);
 
         /// <summary>The corner pans of this tile, each corner on the highest drawn road
-        /// surface within -10..+20 cm of its ring height (CityMeshes.Skirts roadGrid), GutterLiftM over it.</summary>
+        /// surface within -10..+20 cm of its ring height (CityMeshes.Skirts roadGrid), GutterLiftM over it.
         static readonly List<bool> cs2PanOwn = new List<bool>(64);   // (PATCH-7) per corner pan: laid by a solved junction's own corner (its pan lies ON its pavement: not masked)
+        /// (ROADSALL, with a survey patch plan) a long pan in pieces, each on the pavement under it: one 30 m plate dipped under it and left a loose triangle in the road (n1403).</summary>
         static void Cs2EmitCornerPans()
         {
             int panI = 0;
@@ -499,6 +500,16 @@ namespace PSXRacing.City
             {
                 Vector3 ia = a - new Vector3(oa.x, 0f, oa.y) * CurbGutterM, ib = b - new Vector3(ob.x, 0f, ob.y) * CurbGutterM;
                 var pb = PanBand; bool own0 = rsOwn; rsOwn = panI < cs2PanOwn.Count && cs2PanOwn[panI]; panI++;
+                if (SurveyPatchOn && SpVergeMateOn && (b - a).magnitude > 2.5f)
+                {
+                    int np = Mathf.CeilToInt((b - a).magnitude / 2f); var ya = new float[np + 1]; var yi = new float[np + 1]; for (int q = 0; q <= np; q++) { ya[q] = Seat(Vector3.Lerp(a, b, q / (float)np)).y; yi[q] = Seat(Vector3.Lerp(ia, ib, q / (float)np)).y; }
+                    for (int q = 0, q1; q < np; q = q1)
+                    {
+                        // as long a piece as lies on the pavement to 2 mm
+                        for (q1 = q + 1; q1 < np; q1++) { bool ok = true; for (int z = q + 1; z <= q1 && ok; z++) { float w = (z - q) / (q1 + 1f - q); ok = Mathf.Abs(Mathf.Lerp(ya[q], ya[q1 + 1], w) - ya[z]) < 0.002f && Mathf.Abs(Mathf.Lerp(yi[q], yi[q1 + 1], w) - yi[z]) < 0.002f; } if (!ok) break; }
+                        float t0 = q / (float)np, t1 = q1 / (float)np, w0 = Mathf.Lerp(u0, u1, t0) * WalkTexM / 8f, w1 = Mathf.Lerp(u0, u1, t1) * WalkTexM / 8f; structBucket.Up(Seat(Vector3.Lerp(a, b, t0)), Seat(Vector3.Lerp(ia, ib, t0)), Seat(Vector3.Lerp(ia, ib, t1)), Seat(Vector3.Lerp(a, b, t1)), new Vector2(w0, pb.y), new Vector2(w0, pb.yMax), new Vector2(w1, pb.yMax), new Vector2(w1, pb.y)); }
+                    rsOwn = own0; continue;
+                }
                 structBucket.Up(Seat(a), Seat(ia), Seat(ib), Seat(b),
                     new Vector2(u0 * WalkTexM / 8f, pb.y), new Vector2(u0 * WalkTexM / 8f, pb.yMax), new Vector2(u1 * WalkTexM / 8f, pb.yMax), new Vector2(u1 * WalkTexM / 8f, pb.y));
                 rsOwn = own0;

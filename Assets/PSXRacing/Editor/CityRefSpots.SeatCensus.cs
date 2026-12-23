@@ -1,0 +1,265 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using UnityEngine;
+using PSXRacing.City;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// ROADSALL-37 (12-23): WHAT THE DRIVER'S SEAT SHOWED AND THE DRAWINGS HID, counted over the whole city from the baked
+    /// meshes (never from the plan), as part of the fault census. PSX_FC_SEAT=1: beside the other classes; =only: these alone.
+    /// At every node where two or more roads meet, a disc 26-30 m round (a junction) / as the census (a joint):
+    ///
+    ///   H  A HOLE: grass (or nothing) inside the pavement: a patch of 0.04 to 6 m2 with neither road nor kerb nor concrete on
+    ///      it, at least 15 cm wide, half or more of its edge against the driving surface (n1403: before the island's nose).
+    ///   C  A CORNER in a line of the road that runs through (no signal, neither half stops): the painted line is followed on
+    ///      the mesh from one side to the other; the directions of the 2 m before and the 2 m after a point differ by over
+    ///      5 degrees more than 2.5 m to either side (a curve is not a corner).
+    ///   G  A GAP over 0.3 m in such a line where it goes on beyond (not where a road joins on that side of an edge line, not
+    ///      over a crosswalk's bars).
+    ///   E  A PAVEMENT EDGE (or any steep face of the ground) STANDING FREE IN THE GRASS: grass on both sides, 5 cm to 1 m apart
+    ///      in height (metres).
+    ///   L  A LINE THINNER THAN 4.5 cm for over a metre (the rest of a solid line under a broken one: n7842).
+    /// Out: fc_seat_(tag).tsv one row a place, fc_seatat_(tag).tsv one row a find.
+    /// </summary>
+    public static partial class CityRefSpots
+    {
+        static readonly bool scOn = !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PSX_FC_SEAT")), scOnly = Environment.GetEnvironmentVariable("PSX_FC_SEAT") == "only";
+        static StringBuilder scTsv, scAt; static float[] scGrass; static byte[] scMark; static readonly Dictionary<string, int> scSlots = new Dictionary<string, int>();
+        static readonly Vector3 scDbg = ScDbg(); static Vector3 ScDbg() { var v = Environment.GetEnvironmentVariable("PSX_FC_SEATAT"); if (string.IsNullOrEmpty(v)) return default; var q = v.Split(','); return new Vector3(float.Parse(q[0], CultureInfo.InvariantCulture), float.Parse(q[1], CultureInfo.InvariantCulture), float.Parse(q[2], CultureInfo.InvariantCulture)); }   // PSX_FC_SEATAT=x,z,r: the steep faces there, to the log
+        const float ScHoleMinM2 = 0.04f, ScHoleMaxM2 = 6f, ScKinkDeg = 5f, ScGapM = 0.3f, ScThinM = 0.045f;
+
+        /// <summary>A tile's other ground: lying triangles (grass and all that is not raised pavement) and the steep ones.</summary>
+        static void ScRead(CityMeshes.TileMeshes tm, FcTile t)
+        {
+            if (!scOn) return; var gv = new List<Vector3>(); var gt = new List<Vector3>(); var ss = new List<ushort>(); if (tm.ground == null || tm.groundSlots == null) { t.xv = t.sv = new Vector3[0]; t.ss = new ushort[0]; return; }
+            var v = tm.ground.vertices;
+            for (int sub = 0; sub < tm.ground.subMeshCount && sub < tm.groundSlots.Length; sub++)
+            {
+                var s = tm.groundSlots[sub]; bool solid = s == CityMeshes.Slot.Sidewalk || s == CityMeshes.Slot.WalkPaver || s == CityMeshes.Slot.MedianBed || s == CityMeshes.Slot.Pavement; var tr = tm.ground.GetTriangles(sub);
+                for (int i = 0; i + 2 < tr.Length; i += 3)
+                {
+                    var a = v[tr[i]]; var b = v[tr[i + 1]]; var c = v[tr[i + 2]]; var n = Vector3.Cross(b - a, c - a); if (n.sqrMagnitude < 1e-10f) continue;
+                    if (n.y > 0f && n.y * n.y >= 0.25f * n.sqrMagnitude) { if (!solid) { gv.Add(a); gv.Add(b); gv.Add(c); } }
+                    else if (n.y * n.y < 0.25f * n.sqrMagnitude) { gt.Add(a); gt.Add(b); gt.Add(c); ss.Add((ushort)s); }
+                }
+            }
+            // the faces under open edges: in the road's own mesh, a step under the land's height with the kerbs (CityMeshes.Skirts)
+            foreach (var (mesh, id) in new[] { (tm.roads, 9999), (tm.kerbs, 9998), (tm.structure, 9997) }) if (mesh != null) { var rv = mesh.vertices; for (int sub = 0; sub < mesh.subMeshCount; sub++) { var tr = mesh.GetTriangles(sub); for (int i = 0; i + 2 < tr.Length; i += 3) { var a = rv[tr[i]]; var b = rv[tr[i + 1]]; var c = rv[tr[i + 2]]; var n = Vector3.Cross(b - a, c - a); if (n.sqrMagnitude < 1e-10f || n.y * n.y >= 0.25f * n.sqrMagnitude) continue; gt.Add(a); gt.Add(b); gt.Add(c); ss.Add((ushort)id); } } }
+            t.xv = gv.ToArray(); t.sv = gt.ToArray(); t.ss = ss.ToArray();
+        }
+
+        /// <summary>The road that runs through a node: the straightest pair neither of which stops, a name in common first; false at a signal or an all-way stop.</summary>
+        static bool ScThrough(CityMap map, int n, List<FcArm> arms, out int iA, out int iB)
+        {
+            iA = iB = -1; float best = -0.5f; if (fcTrims == null) return false;
+            for (int i = 0; i < arms.Count; i++) for (int j = i + 1; j < arms.Count; j++)
+            {
+                var A = map.edges[arms[i].edge]; var B = map.edges[arms[j].edge]; if (A.oneway && B.oneway && arms[i].fromA == arms[j].fromA) continue;
+                float d = Vector2.Dot(arms[i].dir, arms[j].dir); if (d >= -0.5f) continue;
+                if (arms.Count >= 3) { int ctl = CitySignals.ControlAt(map, fcTrims, n, A.index, B.index, out bool stops); if (ctl == 4 || ctl == 3) return false; if (stops) continue; }
+                if (!string.IsNullOrEmpty(A.name) && A.name == B.name) d -= 1f; if (d < best) { best = d; iA = i; iB = j; }
+            }
+            return iA >= 0;
+        }
+
+        static void ScPlace(CityMap map, FcPlace pl, Func<int, int, FcTile> tileAt, int N, float half, float c, float jx, float jz)
+        {
+            if (pl.node < 0) return; var inv = CultureInfo.InvariantCulture; int NN = N * N, h2 = N / 2; long rc2 = (long)(h2 - 3) * (h2 - 3);
+            if (scTsv == null) { scTsv = new StringBuilder("id\tkind\tnode\tx\tz\tr\tarms\tholes\thole_m2\tcorners\tgaps\tgap_m\tfree_m\tthin_m\n"); scAt = new StringBuilder("id\tclass\tx\tz\tvalue\n"); }
+            if (scGrass == null) { scGrass = new float[FcNMax * FcNMax]; scMark = new byte[FcNMax * FcNMax]; }
+            bool In(int i, int j) => i >= 0 && j >= 0 && i < N && j < N && (long)(i - h2) * (i - h2) + (long)(j - h2) * (j - h2) <= rc2;
+            float Cx(int i) => -half + (i + 0.5f) * c + jx; float Cz(int j) => -half + (j + 0.5f) * c + jz;
+            int Ci(float x) => Mathf.FloorToInt((x - jx + half) / c); int Cj(float z) => Mathf.FloorToInt((z - jz + half) / c);
+            void At(string cls, float x, float z, float val) => scAt.Append(string.Format(inv, "{0}\t{1}\t{2:0.00}\t{3:0.00}\t{4:0.00}\n", pl.id, cls, pl.p.x + x, pl.p.y + z, val));
+            for (int i = 0; i < NN; i++) scGrass[i] = float.NaN; Array.Clear(scMark, 0, NN);
+            // ---- the grass, and the steep faces ----
+            float T = CityMeshes.TileSize, R = pl.r; var steep = new List<(Vector3 a, Vector3 b, Vector3 c, int s)>();
+            int tx0 = Mathf.FloorToInt((pl.p.x - R) / T), tx1 = Mathf.FloorToInt((pl.p.x + R) / T), tz0 = Mathf.FloorToInt((pl.p.y - R) / T), tz1 = Mathf.FloorToInt((pl.p.y + R) / T);
+            for (int tz = tz0; tz <= tz1; tz++) for (int tx = tx0; tx <= tx1; tx++)
+            {
+                var tl = tileAt(tx, tz); if (tl == null || tl.xv == null) continue; float ox = (float)((double)tl.origin.x - pl.p.x), oz = (float)((double)tl.origin.z - pl.p.y);
+                bool Near(ref Vector3 A, ref Vector3 B, ref Vector3 C)
+                {
+                    A.x += ox; A.z += oz; B.x += ox; B.z += oz; C.x += ox; C.z += oz;
+                    if ((A.x < -half && B.x < -half && C.x < -half) || (A.x > half && B.x > half && C.x > half) || (A.z < -half && B.z < -half && C.z < -half) || (A.z > half && B.z > half && C.z > half)) return false;
+                    return Mathf.Abs(A.y - pl.y) <= 4f;
+                }
+                for (int t = 0; t + 2 < tl.xv.Length; t += 3)
+                {
+                    var A = tl.xv[t]; var B = tl.xv[t + 1]; var C = tl.xv[t + 2]; if (!Near(ref A, ref B, ref C)) continue;
+                    FcRaster(A, B, C, N, half, jx, jz, (idx, wa, wb, wc) => { float y = wa * A.y + wb * B.y + wc * C.y; if (float.IsNaN(scGrass[idx]) || y > scGrass[idx]) scGrass[idx] = y; });
+                }
+                for (int t = 0, q = 0; t + 2 < tl.sv.Length; t += 3, q++) { var A = tl.sv[t]; var B = tl.sv[t + 1]; var C = tl.sv[t + 2]; if (Near(ref A, ref B, ref C)) steep.Add((A, B, C, tl.ss[q])); }
+            }
+            bool Road(int idx) => fcLay[idx] != 0; bool Solid(int idx) => fcLay[idx] != 0 || !float.IsNaN(fcRaised[idx]);
+
+            // ---- H: grass inside the pavement ----
+            // open cells = 3 x 3 cells of nothing but grass (a crack under 15 cm joins nothing)
+            int holes = 0; float holeM2 = 0f; bool junction = pl.arms.Count >= 3;
+            for (int j = 1; j < N - 1; j++) for (int i = 1; i < N - 1; i++)
+            {
+                int idx = j * N + i; bool open = true;
+                for (int dj = -1; dj <= 1 && open; dj++) for (int di = -1; di <= 1; di++) if (Solid(idx + dj * N + di)) { open = false; break; }
+                if (open) scMark[idx] = 1;
+            }
+            var comp = new List<int>();
+            for (int j = 1; j < N - 1; j++) for (int i = 1; i < N - 1; i++)
+            {
+                int s0 = j * N + i; if (scMark[s0] != 1 || !In(i, j)) continue;
+                comp.Clear(); comp.Add(s0); scMark[s0] = 2; bool outside = false; int nRoad = 0, nSolid = 0;
+                for (int h = 0; h < comp.Count; h++)
+                {
+                    int k = comp[h], x = k % N, z = k / N; if (!In(x, z)) { outside = true; continue; }
+                    for (int d = 0; d < 4; d++)
+                    {
+                        int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), nz = z + (d == 2 ? 1 : d == 3 ? -1 : 0); if (nx < 1 || nz < 1 || nx >= N - 1 || nz >= N - 1) { outside = true; continue; }
+                        int q = nz * N + nx; if (scMark[q] == 1) { scMark[q] = 2; comp.Add(q); continue; } if (scMark[q] != 0) continue;
+                        // the edge of the open patch: what stands two cells on
+                        int qx = x + (nx - x) * 2, qz = z + (nz - z) * 2; if (qx < 0 || qz < 0 || qx >= N || qz >= N) continue; int w = qz * N + qx; if (Road(w) && !(fcRaised[w] - fcTop[w] > 0.04f)) nRoad++; else if (Solid(w)) nSolid++;
+                    }
+                }
+                // (the patch without its rim: half a cell and more on every side)
+                float area = comp.Count * c * c; if (outside || !junction || area < ScHoleMinM2 || area > ScHoleMaxM2 || nRoad < 2 * nSolid) continue;
+                float mx = 0f, mz = 0f; foreach (int k in comp) { mx += Cx(k % N); mz += Cz(k / N); } holes++; holeM2 += area; At("H", mx / comp.Count, mz / comp.Count, area);
+            }
+
+            // ---- E: a steep face with grass on both sides ----
+            Array.Clear(scMark, 0, NN); float freeM = 0f;
+            foreach (var (a, b, cc, slot) in steep)
+            {
+                // the longest edge in plan
+                var pa = new Vector2(a.x, a.z); var pb = new Vector2(b.x, b.z); var pc = new Vector2(cc.x, cc.z); float l0 = (pb - pa).magnitude, l1 = (pc - pb).magnitude, l2 = (pa - pc).magnitude; Vector3 u, v;
+                if (l0 >= l1 && l0 >= l2) { u = a; v = b; } else if (l1 >= l2) { u = b; v = cc; } else { u = cc; v = a; }
+                var d = new Vector2(v.x - u.x, v.z - u.z); float len = d.magnitude; if (len < 0.2f) continue; d /= len; var nr = new Vector2(-d.y, d.x); int m = Mathf.CeilToInt(len / c); float hot = 0f; Vector2 mid = default;
+                if (scDbg.z > 0f && ((new Vector2(u.x + v.x, u.z + v.z) * 0.5f) + pl.p - new Vector2(scDbg.x, scDbg.y)).magnitude < scDbg.z)
+                {
+                    var sb = new StringBuilder($"[seat] {pl.id} slot {slot} ({u.x + pl.p.x:0.00},{u.y:0.000},{u.z + pl.p.y:0.00})-({v.x + pl.p.x:0.00},{v.y:0.000},{v.z + pl.p.y:0.00}) low {Mathf.Min(a.y, Mathf.Min(b.y, cc.y)):0.000} |"); var pm = new Vector2(u.x + v.x, u.z + v.z) * 0.5f;
+                    for (int z = -4; z <= 4; z++) { var pz = pm + nr * (z * 0.05f); int iz = Ci(pz.x), jz2 = Cj(pz.y); if (!In(iz, jz2)) { sb.Append(" out"); continue; } int kz = jz2 * N + iz; sb.Append(fcLay[kz] != 0 ? $" R{fcTop[kz]:0.000}" : "").Append(!float.IsNaN(fcRaised[kz]) ? $" S{fcRaised[kz]:0.000}" : "").Append(float.IsNaN(scGrass[kz]) ? " -" : $" g{scGrass[kz]:0.000}"); } Debug.Log(sb.ToString());
+                }
+                for (int q = 0; q < m; q++)
+                {
+                    var p = new Vector2(u.x, u.z) + d * ((q + 0.5f) * len / m); int i = Ci(p.x), j = Cj(p.y); if (!In(i, j)) continue; int idx = j * N + i; if (scMark[idx] != 0) continue;
+                    var p1 = p + nr * 0.12f; var p2 = p - nr * 0.12f; int i1 = Ci(p1.x), j1 = Cj(p1.y), i2 = Ci(p2.x), j2 = Cj(p2.y); if (!In(i1, j1) || !In(i2, j2)) continue; int k1 = j1 * N + i1, k2 = j2 * N + i2;
+                    if (Solid(k1) || Solid(k2)) continue; float y1 = scGrass[k1], y2 = scGrass[k2]; if (float.IsNaN(y1) || float.IsNaN(y2)) continue; 
+                    // the lowest ground from 12 cm on one side to 12 cm on the other (two strips a hand apart show the face between them), against the higher side
+                    float lo = Mathf.Min(y1, y2); bool clear = true; for (int z = -2; z <= 2 && clear; z++) { var pz = p + nr * (z * 0.05f); int iz = Ci(pz.x), jz2 = Cj(pz.y); if (!In(iz, jz2)) continue; int kz = jz2 * N + iz; if (Solid(kz)) clear = false; else if (!float.IsNaN(scGrass[kz])) lo = Mathf.Min(lo, scGrass[kz]); } if (!clear) continue;
+                    float hi = Mathf.Max(y1, y2), st = hi - lo; if (st < 0.05f || st > 1f) continue; float yf = Mathf.Max(a.y, Mathf.Max(b.y, cc.y)); if (yf < lo + 0.04f || Mathf.Min(a.y, Mathf.Min(b.y, cc.y)) > hi - 0.02f) continue;   // (the face lies under the grass, or over it)
+                    for (int dj = -1; dj <= 1; dj++) for (int di = -1; di <= 1; di++) { int z = idx + dj * N + di; if (z >= 0 && z < NN) scMark[z] = 1; }
+                    hot += len / m; mid = p;
+                }
+                if (hot > 0f) { hot = Mathf.Max(hot, c); freeM += hot; string sn = slot == 9999 ? "road" : slot == 9998 ? "with the kerbs" : slot == 9997 ? "structure" : ((CityMeshes.Slot)slot).ToString(); scSlots.TryGetValue(sn, out int sc); scSlots[sn] = sc + 1; if (hot >= 0.15f) At("E", mid.x, mid.y, hot); }
+            }
+
+            // ---- C, G: the lines of the road that runs through ----
+            int corners = 0, gaps = 0; float gapM = 0f;
+            if (ScThrough(map, pl.node, pl.arms, out int iA, out int iB))
+            {
+                var found = new List<Vector2>(); byte PaintAt(Vector2 p) { int i = Ci(p.x), j = Cj(p.y); return In(i, j) && fcLay[j * N + i] != 0 ? fcPaint[j * N + i] : (byte)0; }
+                // the middle of the painted run of this colour nearest to p on the line through it across D (within w); NaN: none
+                float Across(Vector2 p, Vector2 D, float w, byte col, out float wide)
+                {
+                    var nr = new Vector2(-D.y, D.x); float best = float.NaN, at = float.NaN; wide = 0f; int m = Mathf.CeilToInt((w + 0.2f) / 0.025f); float from = float.NaN;
+                    for (int q = -m; q <= m + 1; q++)
+                    {
+                        float o = q * 0.025f; bool on = q <= m && PaintAt(p + nr * o) == col;
+                        if (on && float.IsNaN(from)) from = o; if (on || float.IsNaN(from)) continue;
+                        float cen = 0.5f * (from + o - 0.025f), wd = o - from; from = float.NaN; if (wd > 0.4f || Mathf.Abs(cen) > w) continue; if (float.IsNaN(best) || Mathf.Abs(cen) < best) { best = Mathf.Abs(cen); at = cen; wide = wd; }
+                    }
+                    return at;
+                }
+                var arA = pl.arms[iA]; var arB = pl.arms[iB]; var eA = map.edges[arA.edge]; float d0 = Mathf.Min(R - 1.5f, eA.length - 0.5f); float sA = arA.fromA ? d0 : eA.length - d0;
+                // is there a road on the left / right of the way A to B?
+                bool sideL = false, sideR = false; var way = -arA.dir;
+                for (int q = 0; q < pl.arms.Count; q++) { if (q == iA || q == iB) continue; float tb = Vector2.SignedAngle(way, arB.dir), tq = Vector2.SignedAngle(way, pl.arms[q].dir); if (tq > tb) sideL = true; else sideR = true; }
+                if (d0 > 4f)
+                {
+                    var P0 = eA.PointAt(sA) - pl.p; var D0 = eA.TangentAt(sA) * (arA.fromA ? -1f : 1f); var nr0 = new Vector2(-D0.y, D0.x); var starts = new List<(Vector2 p, byte col, float lat)>();
+                    // every painted run across the road, looked for on 5 m of it (a broken line's gap)
+                    float wd0 = arA.half + 3f; byte cur = 0; float fr = 0f;
+                    for (float o = -wd0; o <= wd0; o += 0.025f) { byte q = PaintAt(P0 + nr0 * o); if (q == cur) continue; if (cur != 0 && o - fr <= 0.4f) starts.Add((P0 + nr0 * (0.5f * (fr + o)), cur, 0.5f * (fr + o))); cur = q; fr = o; }
+                    float latL = float.MinValue, latR = float.MaxValue; foreach (var st in starts) if (st.col == 1) { latL = Mathf.Max(latL, st.lat); latR = Mathf.Min(latR, st.lat); }
+                    foreach (var st in starts)
+                    {
+                        bool white = st.col == 1; if (white && st.lat != latL && st.lat != latR) continue; bool left = st.lat == latL; if (white && arA.half - Mathf.Abs(st.lat) > 2.5f) continue;
+                        var path = new List<Vector2> { st.p }; var brk = new List<int>(); var D = D0; var P = st.p; float run = 0f; bool solid = true, lost = false; var gl = new List<(Vector2 a, Vector2 b)>();
+                        for (int step = 0; step < 600 && !lost; step++)
+                        {
+                            var nx = P + D * 0.25f; float o = Across(nx, D, 0.22f, st.col, out _);
+                            if (!float.IsNaN(o))
+                            {
+                                P = nx + new Vector2(-D.y, D.x) * o; path.Add(P); run += 0.25f; int k0 = brk.Count > 0 ? brk[brk.Count - 1] : 0; int bk = Mathf.Max(k0, path.Count - 7);
+                                if (path.Count - 1 - bk >= 4) D = (P - path[bk]).normalized; continue;
+                            }
+                            // lost: does it go on ahead?
+                            lost = true;
+                            for (float g = 0.5f; g <= 14f; g += 0.25f)
+                            {
+                                var q = P + D * g; if (!In(Ci(q.x), Cj(q.y))) break; float o2 = Across(q, D, Mathf.Min(1.5f, 0.25f + 0.12f * g), st.col, out _); if (float.IsNaN(o2)) continue;
+                                var P2 = q + new Vector2(-D.y, D.x) * o2; gl.Add((P, P2)); P = P2; if (g >= 1.25f) brk.Add(path.Count); path.Add(P); lost = false; break;
+                            }
+                            if (path.Count > 1 && gl.Count > 0 && run < 4.5f) { solid = false; break; }   // a broken line
+                        }
+                        if (!solid || run < 5f) continue; var end = path[path.Count - 1]; if (Vector2.Dot(end, arB.dir) < 4f) continue;   // it does not go through
+                        // corners
+                        float Dir(int a0, int a1)
+                        {
+                            double sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0; int m = a1 - a0 + 1; for (int q = a0; q <= a1; q++) { sx += path[q].x; sy += path[q].y; } sx /= m; sy /= m; for (int q = a0; q <= a1; q++) { double x = path[q].x - sx, y = path[q].y - sy; sxx += x * x; syy += y * y; sxy += x * y; }
+                            float th = (float)(0.5 * Math.Atan2(2 * sxy, sxx - syy)) * Mathf.Rad2Deg; var ch = path[a1] - path[a0]; if (Mathf.Cos(th * Mathf.Deg2Rad) * ch.x + Mathf.Sin(th * Mathf.Deg2Rad) * ch.y < 0f) th += 180f; return th;
+                        }
+                        float Turn(int i) { if (i - 8 < 0 || i + 8 >= path.Count) return float.NaN; foreach (int b in brk) if (b > i - 8 && b <= i + 8) return float.NaN; return Mathf.Abs(Mathf.DeltaAngle(Dir(i - 8, i), Dir(i, i + 8))); }
+                        for (int i = 8; i + 8 < path.Count; i++)
+                        {
+                            float t = Turn(i); if (float.IsNaN(t) || t <= ScKinkDeg) continue; float t1 = Turn(i - 10), t2 = Turn(i + 10); if (float.IsNaN(t1)) t1 = 0f; if (float.IsNaN(t2)) t2 = 0f; if (t - Mathf.Max(t1, t2) <= ScKinkDeg) continue;
+                            // the sharpest of the next 2 m
+                            int bi = i; float bt = t; for (int q = i + 1; q < i + 8 && q + 8 < path.Count; q++) { float tq = Turn(q); if (tq > bt) { bt = tq; bi = q; } } i += 12;
+                            bool have = false; foreach (var f in found) if ((f - path[bi]).sqrMagnitude < 1.5f) have = true; if (have) continue; found.Add(path[bi]); corners++; At(white ? "Cw" : "Cy", path[bi].x, path[bi].y, bt);
+                        }
+                        foreach (var (ga, gb) in gl)
+                        {
+                            float g = (gb - ga).magnitude - 0.25f; if (g <= ScGapM) continue; if (white && (left ? sideL : sideR)) continue;
+                            // a crosswalk's bars, a stop line beside the gap
+                            var gd = (gb - ga).normalized; var gn = new Vector2(-gd.y, gd.x); bool bars = false; for (float s = 0.2f; s < g && !bars; s += 0.15f) for (float o = -1.5f; o <= 1.5f && !bars; o += 0.1f) if (Mathf.Abs(o) > 0.3f && PaintAt(ga + gd * s + gn * o) == 1 && PaintAt(ga + gd * s + gn * (o + 0.15f)) == 1) bars = true; if (bars) continue;
+                            var gm = 0.5f * (ga + gb); bool have = false; foreach (var f in found) if ((f - gm).sqrMagnitude < 1.5f) have = true; if (have) continue; found.Add(gm); gaps++; gapM += g; At(white ? "Gw" : "Gy", gm.x, gm.y, g);
+                        }
+                    }
+                }
+            }
+
+            // ---- L: lines a hair wide ----
+            float thinM = 0f;
+            for (int k = 0; k < fcTris.Count; k++)
+            {
+                var t = fcTris[k]; if (!t.narrow) continue; var pa = new Vector2(t.a.x, t.a.z); var pb = new Vector2(t.b.x, t.b.z); var pc = new Vector2(t.c.x, t.c.z); float l0 = (pb - pa).magnitude, l1 = (pc - pb).magnitude, l2 = (pa - pc).magnitude, L = Mathf.Max(l0, Mathf.Max(l1, l2));
+                float ar = Mathf.Abs((pb.x - pa.x) * (pc.y - pa.y) - (pc.x - pa.x) * (pb.y - pa.y)); if (L < 0.5f || ar / L > 0.045f || ar / L < 0.002f) continue;
+                byte Cls(in FcTri q, Vector2 p, out float y)
+                {
+                    y = float.MinValue; double area = (double)(q.b.x - q.a.x) * (q.c.z - q.a.z) - (double)(q.c.x - q.a.x) * (q.b.z - q.a.z); if (Math.Abs(area) < 1e-12) return 255;
+                    double wa = ((q.b.x - p.x) * (double)(q.c.z - p.y) - (q.c.x - p.x) * (double)(q.b.z - p.y)) / area, wb = ((q.c.x - p.x) * (double)(q.a.z - p.y) - (q.a.x - p.x) * (double)(q.c.z - p.y)) / area, wc = 1.0 - wa - wb; if (wa < 0 || wb < 0 || wc < 0) return 255;
+                    y = (float)(wa * q.a.y + wb * q.b.y + wc * q.c.y); float u = (float)(wa * q.ua.x + wb * q.ub.x + wc * q.uc.x), v = (float)(wa * q.ua.y + wb * q.ub.y + wc * q.uc.y); u -= Mathf.Floor(u); v -= Mathf.Floor(v);
+                    return q.tex.cls[Mathf.Min(q.tex.h - 1, (int)(v * q.tex.h)) * q.tex.w + Mathf.Min(q.tex.w - 1, (int)(u * q.tex.w))];
+                }
+                var cen = (pa + pb + pc) / 3f; int ci = Ci(cen.x), cj = Cj(cen.y); if (!In(ci, cj)) continue; byte col = Cls(t, cen, out float y0); if (col == 0 || col == 255 || y0 < fcTop[cj * N + ci] - 0.02f) continue;
+                var ld = l0 >= l1 && l0 >= l2 ? pb - pa : l1 >= l2 ? pc - pb : pa - pc; ld /= L; var ln = new Vector2(-ld.y, ld.x); float wide = 0f;
+                var cand = new List<int>(); for (int q = 0; q < fcTris.Count; q++) { var w = fcTris[q]; if (Mathf.Min(w.a.x, Mathf.Min(w.b.x, w.c.x)) > cen.x + 0.1f || Mathf.Max(w.a.x, Mathf.Max(w.b.x, w.c.x)) < cen.x - 0.1f || Mathf.Min(w.a.z, Mathf.Min(w.b.z, w.c.z)) > cen.y + 0.1f || Mathf.Max(w.a.z, Mathf.Max(w.b.z, w.c.z)) < cen.y - 0.1f) continue; cand.Add(q); }
+                for (int sg = -1; sg <= 1; sg += 2)
+                    for (int st = sg < 0 ? 0 : 1; st <= 14; st++)
+                    {
+                        var p = cen + ln * (sg * st * 0.005f); float yb = float.MinValue; byte cb = 0; foreach (int q in cand) { byte cq = Cls(fcTris[q], p, out float y); if (cq != 255 && y > yb) { yb = y; cb = cq; } }
+                        if (cb != col) break; wide += 0.005f;
+                    }
+                if (wide >= ScThinM || wide < 0.002f) continue; thinM += L * 0.5f; At("L", cen.x, cen.y, L * 0.5f);
+            }
+            if (thinM < 1f) thinM = 0f;
+            scTsv.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5:0.0}\t{6}\t{7}\t{8:0.00}\t{9}\t{10}\t{11:0.0}\t{12:0.00}\t{13:0.0}\n", pl.id, pl.kind, pl.node, pl.p.x, pl.p.y, pl.r, pl.arms.Count, holes, holeM2, corners, gaps, gapM, freeM, thinM));
+        }
+        static void ScWrite(string dir, string tagsfx, StringBuilder log)
+        {
+            if (scTsv == null) return; File.WriteAllText(Path.Combine(dir, "fc_seat_" + tagsfx + ".tsv"), scTsv.ToString()); File.WriteAllText(Path.Combine(dir, "fc_seatat_" + tagsfx + ".tsv"), scAt.ToString());
+            var sb = new StringBuilder("  (seat) steep faces with grass on both sides, by slot:"); foreach (var kv in scSlots) sb.Append(' ').Append(kv.Key).Append(' ').Append(kv.Value); log.AppendLine(sb.ToString());
+        }
+    }
+}

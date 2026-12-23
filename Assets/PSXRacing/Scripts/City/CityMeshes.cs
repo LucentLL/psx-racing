@@ -2432,7 +2432,7 @@ namespace PSXRacing.City
             var max = min + new Vector2(TileSize, TileSize);
             // (road-surface stage 1) the tile is built on the SURFACE trims; every other reader keeps the control trims
             trims = SurfaceTrims(map, trims);
-            RsTileBegin(tm, min, max);
+            RsTileBegin(tm, min, max); SpMouthMarks(map, trims);
 
             foreach (var b in buckets) b.Clear();
             barrierBucket.Clear();
@@ -9629,6 +9629,8 @@ namespace PSXRacing.City
             /// RoadsideRules.EdgeDropM down.</summary>
             public float start, rise;
             public float shoulder, maxRun;
+            /// <summary>(ROADSALL) the shoulder at either end where they differ (a patch's edge between two roads).</summary>
+            public float shoulderA, shoulderB; public bool shoulders;
             /// <summary>No cross-fall and no foreslope: level until it meets
             /// the lattice.</summary>
             public bool flat;
@@ -9836,6 +9838,7 @@ namespace PSXRacing.City
             outw = outw.sqrMagnitude > 1e-6f ? outw.normalized : outA;
             var edgeW = Vector2.Lerp(pa, pb, t); float yEdge = Mathf.Lerp(ya, yb, t);
             walkBackK = sh.backing ? Mathf.Lerp(sh.backA, sh.backB, t) : 0f;
+            if (sh.shoulders) sh.shoulder = Mathf.Lerp(sh.shoulderA, sh.shoulderB, t);
             if (!SolveStrip(map, trims, edgeW, yEdge, outw, sh, prof)) return false;
             // Five Points round 2: a median's nose in a junction gap graded flush
             // (CityMeshes.Walks NoseFlushAt) - the verge held at the edge's drop,
