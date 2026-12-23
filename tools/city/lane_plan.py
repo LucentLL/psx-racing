@@ -41,6 +41,7 @@ LANE_EASE = float(os.environ.get('LP_LANE', '2.0'))      # the lanes move sidewa
 KERB_TOL = float(os.environ.get('LP_KTOL', '0.25'))      # a kerb runs straight as long as it stays this near the survey (m): no weaving along its small bumps
 LANE_TOL_M = float(os.environ.get('LP_LTOL', '0.30'))    # the lanes' place, the same
 SKIP = os.environ.get('LP_SKIP', '')                    # edge numbers whose roads stay as they are
+CHAINS = os.environ.get('LP_CHAINS', '')                # write the list of roads (chains) to this file
 RELAYS = os.environ.get('LP_RELAYS', '')                # the game's list of relays (edge, end, length): the lanes stand still there
 GAIN_RUN_M = 150.0
 MIXED_TO_ONE = True
@@ -217,6 +218,13 @@ def main():
             for ei, _ in ch: elig[ei] = False
         chains = [ch for ch in chains if elig[ch[0][0]]]
         print('left out by choice: %d roads (chains), %d edges, %.1f km' % (len(gone), sum(len(c) for c in gone), sum(edges[ei]['length'] for c in gone for ei, _ in c) / 1000.0))
+    if CHAINS:                                                      # the roads as the tool sees them, for whoever chooses
+        with open(CHAINS, 'w', encoding='utf-8', newline='\n') as f_:
+            f_.write('chain\tin\tkm\tnodeA\tnodeB\tname\tedges\n')
+            for k_, (ch, in_) in enumerate([(c, 1) for c in chains] + [(c, 0) for c in (gone if SKIP else [])]):
+                (e0_, f0_), (e1_, f1_) = ch[0], ch[-1]
+                f_.write('%d\t%d\t%.3f\t%d\t%d\t%s\t%s\n' % (k_, in_, sum(edges[ei]['length'] for ei, _ in ch) / 1000.0, edges[e0_]['a' if f0_ else 'b'],
+                         edges[e1_]['b' if f1_ else 'a'], edges[e0_]['name'] or '-', ' '.join(str(ei) for ei, _ in ch)))
     plan = [None] * ne            # (from, to, s0, n, knots[(L, R, sh)])
     stats = defaultdict(float)
     dropLog = []
