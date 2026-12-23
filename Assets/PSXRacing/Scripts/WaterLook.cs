@@ -87,7 +87,7 @@ namespace PSXRacing
         /// <summary>LAB "watermirror" (water4-1222): where the mirror's search slips through the holes in the leaves, the water
         /// shows the leaves it went past and not blue sky (PSXWaterHD.cginc HDMarch). PSX_WATER_MIRRORPAST=0 / =1.</summary>
         public static bool MirrorPast = EnvBool("PSX_WATER_MIRRORPAST", MirrorPastDefault);
-        public const bool MirrorPastDefault = true;
+        public const bool MirrorPastDefault = false;
 
         static bool EnvBool(string name, bool dflt)
         {

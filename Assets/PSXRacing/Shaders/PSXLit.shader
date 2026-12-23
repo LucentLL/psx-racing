@@ -4114,7 +4114,7 @@ Shader "PSX/Lit"
                     // The foam bead, dithered on world texels like the sea's.
                     float bead = saturate(1.0 - abs(h - front) / SWASH_FOAM_H) * step(SWASH_BASE + 0.03, front);
                     float grain = PSXLitHash(floor(i.wpos.xz * 6.0) + floor(_Time.y * 3.0));
-                    tex.rgb = lerp(tex.rgb, SWASH_FOAM, step(grain, bead * 1.2));
+                    tex.rgb = lerp(tex.rgb, SWASH_FOAM, grain < bead * 1.2 ? 1.0 : 0.0);   // (not step(): the hash is exactly 0 in one square of 2,000, and those stood white on the dry sand)
                 }
 
                 float3 lit = tex.rgb * lerp(light, float3(1,1,1), _Emission);

@@ -459,6 +459,8 @@ void HDMarch(float3 wpos, float3 R, float eyeDist, out float2 uvA, out float wA,
     float farZ = _ProjectionParams.z * 0.999;
     float tPrev = 0.0, zPrev = 1.0 / k0;
     float left = 1.0;
+    float tC = 0.0, endY = HDRayUV(s0, s1, tEnd).y;
+    float endK = saturate(min(endY, 1.0 - endY) / HD_SSR_EDGE);    // (nothing, where the ray leaves by the frame's top)
     [loop]
     for (int s = 1; s <= steps; s++)
     {
@@ -487,14 +489,17 @@ void HDMarch(float3 wpos, float3 R, float eyeDist, out float2 uvA, out float wA,
             }
             else if (_PSXWaterTier.w > 0.5)
             {
-                float past = s == steps ? 1.0 : 1.0 - smoothstep(HD_SSR_PAST.x, HD_SSR_PAST.y, gap / max(zPrev, 1e-3));
-                float2 at = HDRayUV(s0, s1, tt);
-                past *= step(1.0 / k0, seenZ) * saturate(min(at.y, 1.0 - at.y) / HD_SSR_EDGE);
-                if (past > 0.0 && past >= wC) { wC = past; uvC = at; }
+                float past = s == steps ? endK : 1.0 - smoothstep(HD_SSR_PAST.x, HD_SSR_PAST.y, gap / max(zPrev, 1e-3));
+                if (past > 0.0 && past >= wC && seenZ >= 1.0 / k0) { wC = past; tC = tt; }
             }
         }
         tPrev = tt;
         zPrev = rayZ;
+    }
+    if (wC > 0.0)
+    {
+        uvC = HDRayUV(s0, s1, tC);
+        wC *= tC < tEnd * 0.999 ? saturate(min(uvC.y, 1.0 - uvC.y) / HD_SSR_EDGE) : 1.0;
     }
 }
 
