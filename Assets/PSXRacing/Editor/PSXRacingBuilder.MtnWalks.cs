@@ -31,40 +31,102 @@ namespace PSXRacing.EditorTools
         static readonly List<Vector3> t3wSteps = new List<Vector3>();
         /// <summary>The foot of every flight of steps: where, along the wall, the way out, how wide.</summary>
         static readonly List<(Vector3 p, Vector3 dir, Vector3 outN, float w)> t3wDoors = new List<(Vector3, Vector3, Vector3, float)>();
+        /// <summary>Every piece of sidewalk laid (its four corners).</summary>
+        static readonly List<Vector3[]> t3wWalk = new List<Vector3[]>();
         /// <summary>
-        /// Where no sidewalk runs a door's steps ended in the leaves: a concrete path from their foot to the road's shoulder (12 m at most, on
-        /// ground one can walk on, never over water, a road or a neighbour's path).
+        /// A concrete path from the foot of a door's steps to the sidewalk (it ends at the walk's edge, at the walk's height) or, where none runs, to the
+        /// road's gravel edge (21 m at most, on ground one can walk on, never over water or a road). It lies on the ground: a little of the ground's own
+        /// cross slope in it, its sides down into the soil wherever that falls away, a face at its end.
+        /// (12-23: it was laid level at its higher side with sides 22 cm deep and no end: on a slope a ramp that ended in the air, 6440 m right.)
         /// </summary>
         static int T3DoorPaths(TownBuf buf)
         {
-            float halfW = RoadWidth * 0.5f; int made = 0;
+            float halfW = RoadWidth * 0.5f; int made = 0, steep = 0, lost = 0, flights = 0; const float Lift = 0.05f, Slab = 4.5f;
             foreach (var d in t3wDoors)
             {
-                Vector3 o = Flat3(d.outN).normalized, a = Flat3(d.dir).normalized; float hw = Mathf.Clamp(d.w * 0.5f + 0.1f, 0.6f, 1.0f); if (!StageCorridor(d.p.x, d.p.z, halfW + 18f, out RoadFoot f0)) continue;
+                Vector3 o = Flat3(d.outN).normalized, a = Flat3(d.dir).normalized, p0 = Flat3(d.p); float hw = Mathf.Clamp(d.w * 0.5f + 0.1f, 0.6f, 1.0f); if (!StageCorridor(d.p.x, d.p.z, halfW + 18f, out RoadFoot f0)) continue;
                 Vector3 c0 = Vector3.Lerp(stageWp[f0.s0], stageWp[f0.s1], f0.t), to = Flat3(c0 - d.p); if (Vector3.Dot(to.normalized, o) < 0.55f) continue;   // a side door has its yard
-                var rows = new List<(Vector3 l, Vector3 r, float t)>(); bool ok = true, end = false;
-                for (float t = 0.05f; t < 17f && ok && !end; t += 0.6f)
+                var near = new List<Vector3[]>(); foreach (var l in new[] { t3wWalk, t3wPaved }) foreach (var r in l) foreach (var v in r) if ((Flat3(v) - p0).sqrMagnitude < 22f * 22f) { near.Add(r); break; }
+                // where its two sides and its middle end
+                var end = new float[3]; var walk = new bool[3]; bool ok = true; int nw = 0; float tw = 0f; string stop = "";
+                for (int c = 0; c < 3 && ok; c++)
                 {
-                    Vector3 m = Flat3(d.p) + o * t; if (!StageCorridor(m.x, m.z, halfW + 20f, out RoadFoot f)) { ok = false; break; }
-                    if (f.d < halfW + 2.1f) { if (f.d < halfW + 1.7f) break; end = true; }
-                    Vector3 l = m - a * hw, r = m + a * hw; foreach (var v in new[] { l, m, r }) if (OnWorldRoad(v.x, v.z, 0.1f) || (WorldKeepBits(v.x, v.z) & 1) != 0 || T3wIn(t3wPaved, v.x, v.z)) { if (rows.Count > 2 && T3wIn(t3wPaved, v.x, v.z)) end = true; else ok = false; break; }
-                    if (!ok) break;
-                    l.y = DrapeY(l.x, l.z) + 0.05f; r.y = DrapeY(r.x, r.z) + 0.05f; float hi = Mathf.Max(l.y, r.y); if (hi - Mathf.Min(l.y, r.y) > 0.3f) { ok = false; break; } l.y = r.y = Mathf.Max(hi, DrapeY(m.x, m.z) + 0.05f);
-                    if (rows.Count > 0 && Mathf.Abs(l.y - rows[rows.Count - 1].l.y) > 0.27f) { ok = false; break; }
-                    rows.Add((l, r, t));
+                    ok = false;
+                    stop = "none in 21 m"; for (float t = 0.05f; t < 21f; t += 0.08f)
+                    {
+                        Vector3 m = p0 + a * ((c - 1) * hw) + o * t; if (!StageCorridor(m.x, m.z, halfW + 24f, out RoadFoot f)) break;
+                        if (T3wIn(near, m.x, m.z)) { ok = walk[c] = true; end[c] = t; nw++; tw += t; break; }
+                        if (f.d < halfW + 1.0f) { ok = true; end[c] = t; break; }
+                        if (OnWorldRoad(m.x, m.z, 0.06f, true)) { ok = true; end[c] = t; break; }   // (a side road or a lot is a way out too)
+                        if ((WorldKeepBits(m.x, m.z) & 1) != 0) { stop = $"water {t:0.0} m out"; break; }
+                    }
                 }
-                if (!ok || !end && rows.Count > 26 || rows.Count < 3) continue;   // (a path that never came to the shoulder is none)
-                Vector3 dn = Vector3.up * 0.22f; float u1 = hw * 2f / 4.5f;
-                for (int k = 0; k + 1 < rows.Count; k++)
+                if (!ok) { lost++; t3wDebug.Append($"\n[path {f0.station * Spacing:0} {(f0.side < 0 ? "L" : "R")}: no way out, {stop}]"); continue; }
+                if (nw > 0) for (int c = 0; c < 3; c++) if (!walk[c]) end[c] = tw / nw;   // (beside the walk's own end: straight across)
+                float far = Mathf.Max(end[0], Mathf.Max(end[1], end[2])); if (Mathf.Min(end[0], Mathf.Min(end[1], end[2])) < 0.5f) continue;   // (the steps stand on pavement)
+                int N = Mathf.Max(2, Mathf.CeilToInt(far / 0.6f)); var g = new Vector3[N + 1, 3]; var u = new float[N + 1, 3]; var soil = new float[N + 1, 3];
+                for (int k = 0; k <= N; k++)
                 {
-                    var p = rows[k]; var q = rows[k + 1]; float v0 = p.t / 4.5f, v1 = q.t / 4.5f;   // (the joints run across the walk: U along it)
-                    MkQuad(buf, "concrete", p.l, p.r, q.r, q.l, new Vector2(v0, 0), new Vector2(v0, u1), new Vector2(v1, u1), new Vector2(v1, 0), Vector3.up);
-                    MkQuad(buf, "concrete", p.l - dn, p.l, q.l, q.l - dn, new Vector2(v0, 0.55f), new Vector2(v0, 0.5f), new Vector2(v1, 0.5f), new Vector2(v1, 0.55f), -a); MkQuad(buf, "concrete", p.r - dn, p.r, q.r, q.r - dn, new Vector2(v0, 0.55f), new Vector2(v0, 0.5f), new Vector2(v1, 0.5f), new Vector2(v1, 0.55f), a);
+                    bool last = k == N; float s = k / (float)N; var h = new float[3];
+                    for (int c = 0; c < 3; c++)
+                    {
+                        float t = Mathf.Lerp(0.05f, end[c] + (last && nw > 0 ? 0.05f : 0f), s); Vector3 v = p0 + a * ((c - 1) * hw) + o * t; h[c] = v.y = DrapeY(v.x, v.z); g[k, c] = v; u[k, c] = t / Slab; soil[k, c] = v.y;
+                        // (over what stands between two rows)
+                        if (!last) { Vector3 b = v + o * 0.3f; h[c] = Mathf.Max(h[c], (h[c] + DrapeY(b.x, b.z)) * 0.5f); }
+                    }
+                    float tilt = Mathf.Clamp((h[2] - h[0]) / (2f * hw), -0.07f, 0.07f), y = Mathf.Max(h[1], Mathf.Max(h[0] + tilt * hw, h[2] - tilt * hw)) + Lift;
+                    for (int c = 0; c < 3; c++) g[k, c].y = !last ? y + tilt * (c - 1) * hw : nw > 0 ? h[c] + Lift - 0.004f : h[c] + 0.02f;
                 }
-                t3wPaved.Add(new[] { rows[0].l, rows[rows.Count - 1].l, rows[rows.Count - 1].r, rows[0].r }); made++;
+                // over the crest of a bank between two rows
+                for (int pass = 0; pass < 2; pass++) for (int k = 0; k < N; k++) for (int c = 0; c < 3; c++) for (int q = 1; q < 4; q++)
+                        {
+                            Vector3 v = Vector3.Lerp(g[k, c], g[k + 1, c], q * 0.25f); float up = Mathf.Min(0.5f, DrapeY(v.x, v.z) + 0.03f - v.y); if (up <= 0f) continue;
+                            if (k > 0) g[k, c].y += up; if (k + 1 < N) g[k + 1, c].y += up;
+                        }
+                // on its way down to the road it never climbs again: level to the crest of the bank, and then down
+                for (int c = 0; c < 3; c++) if (g[0, c].y > g[N, c].y) for (int k = N - 1; k > 0; k--) if (g[k + 1, c].y <= g[0, c].y + 0.03f) g[k, c].y = Mathf.Max(g[k, c].y, g[k + 1, c].y);
+                // no steeper than a flight of steps (0.62): where the ground falls faster the flight stands over it
+                float dt = Mathf.Max(0.05f, end[1] / N); for (int c = 0; c < 3 && ok; c++)
+                {
+                    float y0 = g[0, c].y, yN = g[N, c].y; for (int k = 1; k <= N; k++) g[k, c].y = Mathf.Max(g[k, c].y, g[k - 1, c].y - 0.62f * dt); for (int k = N - 1; k >= 0; k--) g[k, c].y = Mathf.Max(g[k, c].y, g[k + 1, c].y - 0.62f * dt);
+                    if (g[N, c].y > yN + 0.03f || g[0, c].y > y0 + 0.12f) ok = false; for (int k = 0; k <= N; k++) if (g[k, c].y - soil[k, c] > 1.1f) ok = false;
+                }
+                if (!ok) { steep++; t3wDebug.Append($"\n[path {f0.station * Spacing:0} {(f0.side < 0 ? "L" : "R")}: too steep, {far:0.0} m,"); for (int k = 0; k <= N; k++) t3wDebug.Append($" {g[k, 1].y:0.00}"); t3wDebug.Append("]"); continue; }
+                for (int k = 1; k < N; k++) if (Mathf.Abs(g[k + 1, 1].y - g[k - 1, 1].y) < 0.24f * dt) for (int c = 0; c < 3; c++) g[k, c].y = Mathf.Max(g[k, c].y, (g[k - 1, c].y + g[k + 1, c].y) * 0.5f - 0.02f);   // (no hollows a hand deep)
+                Vector2 T(int k, int c) => new Vector2(u[k, c], c * hw / Slab);
+                for (int k = 0; k < N; k++)
+                {
+                    float fall = g[k, 1].y - g[k + 1, 1].y; if (Mathf.Abs(fall) > 0.24f * dt)
+                    {
+                        // steps: level treads, their risers, their two sides
+                        int nr = Mathf.Max(1, Mathf.CeilToInt(Mathf.Abs(fall) / 0.175f)); flights++; Vector2 U0(float x, float y) => new Vector2(0.05f + x / Slab, 0.05f + y / Slab);
+                        for (int q = 0; q < nr; q++)
+                        {
+                            float s0 = q / (float)nr, s1 = (q + 1) / (float)nr; Vector3 P(int c, float x, float at) { Vector3 v = Vector3.Lerp(g[k, c], g[k + 1, c], x); v.y = Mathf.Lerp(g[k, c].y, g[k + 1, c].y, at); return v; }
+                            float hi = fall > 0f ? s0 : s1, lo = fall > 0f ? s1 : s0, edge = fall > 0f ? s1 : s0; Vector3 a0 = P(0, s0, hi), a1 = P(2, s0, hi), b0 = P(0, s1, hi), b1 = P(2, s1, hi), e0 = P(0, edge, hi), e1 = P(2, edge, hi), f0a = P(0, edge, lo), f1a = P(2, edge, lo); float run = dt / nr;
+                            MkQuad(buf, "concrete", a0, a1, b1, b0, U0(0, 0), U0(0, 2f * hw), U0(run, 2f * hw), U0(run, 0), Vector3.up);
+                            MkQuad(buf, "concrete", f0a, e0, e1, f1a, U0(0, 0), U0(0.17f, 0), U0(0.17f, 2f * hw), U0(0, 2f * hw), fall > 0f ? o : -o);
+                            foreach (int c in new[] { 0, 2 })
+                            {
+                                Vector3 A = c == 0 ? a0 : a1, B = c == 0 ? b0 : b1; float gA = Mathf.Lerp(soil[k, c], soil[k + 1, c], s0) - 0.12f, gB = Mathf.Lerp(soil[k, c], soil[k + 1, c], s1) - 0.12f;
+                                MkQuad(buf, "concrete", new Vector3(A.x, Mathf.Min(A.y - 0.1f, gA), A.z), A, B, new Vector3(B.x, Mathf.Min(B.y - 0.1f, gB), B.z), U0(0, Mathf.Max(0.1f, A.y - gA)), U0(0, 0), U0(run, 0), U0(run, Mathf.Max(0.1f, B.y - gB)), c == 0 ? -a : a);
+                            }
+                        }
+                        continue;
+                    }
+                    for (int c = 0; c < 2; c++) MkQuad(buf, "concrete", g[k, c], g[k, c + 1], g[k + 1, c + 1], g[k + 1, c], T(k, c), T(k, c + 1), T(k + 1, c + 1), T(k + 1, c), Vector3.up);   // (the joints run across the path: U along it)
+                    foreach (int c in new[] { 0, 2 })
+                    {
+                        Vector3 A = g[k, c], B = g[k + 1, c], A1 = new Vector3(A.x, Mathf.Min(A.y - 0.12f, soil[k, c] - 0.1f), A.z), B1 = new Vector3(B.x, Mathf.Min(B.y - 0.12f, soil[k + 1, c] - 0.1f), B.z);
+                        MkQuad(buf, "concrete", A1, A, B, B1, new Vector2(u[k, c], 0.5f + (A.y - A1.y) / Slab), new Vector2(u[k, c], 0.5f), new Vector2(u[k + 1, c], 0.5f), new Vector2(u[k + 1, c], 0.5f + (B.y - B1.y) / Slab), c == 0 ? -a : a);
+                    }
+                }
+                if (nw == 0) for (int c = 0; c < 2; c++) { Vector3 A = g[N, c], B = g[N, c + 1], dn = Vector3.up * 0.2f; MkQuad(buf, "concrete", A - dn, A, B, B - dn, new Vector2(0.05f, 0.55f), new Vector2(0.05f, 0.5f), new Vector2(0.05f + hw / Slab, 0.5f), new Vector2(0.05f + hw / Slab, 0.55f), o); }
+                t3wPaved.Add(new[] { g[0, 0], g[N, 0], g[N, 2], g[0, 2] }); made++;
             }
-            return made;
+            t3wPathNote = $" ({flights} pieces of steps in them, {steep} too steep, {lost} with no way out)"; return made;
         }
+        static string t3wPathNote = "";
         /// <summary>The benches, boards and bins, a mesh each 300 m or so, in the blocks' own materials.</summary>
         static readonly Dictionary<int, TownBuf> t3wThings = new Dictionary<int, TownBuf>();
         static void T3wEmitThings(Transform parent)
@@ -74,7 +136,7 @@ namespace PSXRacing.EditorTools
             foreach (var kv in t3wThings) { if (TnOn) TnSplit(kv.Value); TownEmit(kv.Value, "StreetThings_" + kv.Key, parent); }
             t3wThings.Clear();
         }
-        static void T3wReset() { TnReset(); t3wThingAt.Clear(); t3wDoors.Clear(); t3lawnY.Clear(); t3wThings.Clear(); t3wSteps.Clear(); t3wFronts.Clear(); t3wSolid.Clear(); t3wPaved.Clear(); }
+        static void T3wReset() { TnReset(); t3wThingAt.Clear(); t3wDoors.Clear(); t3lawnY.Clear(); t3wThings.Clear(); t3wSteps.Clear(); t3wFronts.Clear(); t3wSolid.Clear(); t3wPaved.Clear(); t3wWalk.Clear(); }
         static void T3wSolid(List<Vector3> ring) => t3wSolid.Add(ring.ToArray());
         /// <summary>A shop's street front: its wall from a to c, and how far its board walk or porch comes out of it.</summary>
         static void T3wFront(List<Vector3> ring, Vector3 a, Vector3 c, Vector3 outN, float deck, float st, int side, bool shop)
@@ -94,7 +156,7 @@ namespace PSXRacing.EditorTools
             int runs = 0, panels = 0, dropped = 0, courts = 0, things = 0; float metres = 0f;
             foreach (float side in new[] { -1f, 1f })
             {
-                int n = pts.Count; var walkOut = new float[n];
+                int n = pts.Count; var walkOut = new float[n]; var walkAl = new float[n];
                 foreach (var (from, to) in zones)
                 {
                     int a = StationAt(from), z = StationAt(to), m = z - a; if (m < 3) continue;
@@ -157,12 +219,13 @@ namespace PSXRacing.EditorTools
                         void Stub(int i, float ta, float tb, float wd, float v, float PL, bool capA, bool capB)
                         {
                             Vector3 Pt(float t, float e) { Vector3 p = At(i + t, e); p.y = DrapeY(p.x, p.z) + Lift; return p; }
-                            Vector3 A = Pt(ta, e0), B = Pt(tb, e0), C = Pt(tb, wd), D = Pt(ta, wd), outW = D - A, fw = B - A; outW.y = fw.y = 0f; outW.Normalize(); fw.Normalize(); float vA = v + PL * ta / Slab, vB = v + PL * tb / Slab, wu = (wd - e0) / Slab;
+                            Vector3 A = Pt(ta, e0), B = Pt(tb, e0), C = Pt(tb, wd), D = Pt(ta, wd), outW = D - A, fw = B - A; t3wWalk.Add(new[] { A, B, C, D }); outW.y = fw.y = 0f; outW.Normalize(); fw.Normalize(); float vA = v + PL * ta / Slab, vB = v + PL * tb / Slab, wu = (wd - e0) / Slab;
                             MkQuad(buf, "concrete", A, B, C, D, new Vector2(vA, 0), new Vector2(vB, 0), new Vector2(vB, wu), new Vector2(vA, wu), Vector3.up);
                             void Rim(Vector3 p, Vector3 r, Vector3 want, float u0 = 0.02f) { Vector3 dn = Vector3.up * 0.22f; float l = Vector3.Distance(p, r) / Slab; MkQuad(buf, "concrete", p - dn, p, r, r - dn, new Vector2(u0, 0.55f), new Vector2(u0, 0.5f), new Vector2(u0 + l, 0.5f), new Vector2(u0 + l, 0.55f), want); }
                             Rim(A, B, -outW, vA); Rim(D, C, outW, vA); if (capA) Rim(A, D, -fw); if (capB) Rim(B, C, fw); metres += PL * (tb - ta);
                         }
                         float along = 0f;
+                        { float al = 0f; for (int i = a + d0; i <= Mathf.Min(n - 2, a + d1 + 5); i++) { walkAl[i] = al; al += Vector3.Distance(pts[i], pts[i + 1]); } al = 0f; for (int i = a + d0 - 1; i >= Mathf.Max(0, a + d0 - 5); i--) { al -= Vector3.Distance(pts[i], pts[i + 1]); walkAl[i] = al; } }
                         for (int q = d0; q <= d1; q++)
                         {
                             int i = a + q; along += Vector3.Distance(pts[i], pts[i + 1]);
@@ -183,7 +246,7 @@ namespace PSXRacing.EditorTools
                             {
                                 float t0 = u / (float)Sub, t1 = (u + 1) / (float)Sub, x0 = Mathf.Lerp(wA, wB, t0), x1 = Mathf.Lerp(wA, wB, t1), v0 = (along - L + L * t0) / Slab, v1 = (along - L + L * t1) / Slab;
                                 Vector3 Pt(float t, float e) { Vector3 p = At(i + t, e); p.y = DrapeY(p.x, p.z) + Lift; return p; }
-                                Vector3 A = Pt(t0, e0), B = Pt(t1, e0), C = Pt(t1, x1), D = Pt(t0, x0); Vector3 outW = D - A; outW.y = 0f; outW.Normalize(); Vector3 fw = B - A; fw.y = 0f; fw.Normalize();
+                                Vector3 A = Pt(t0, e0), B = Pt(t1, e0), C = Pt(t1, x1), D = Pt(t0, x0); t3wWalk.Add(new[] { A, B, C, D }); Vector3 outW = D - A; outW.y = 0f; outW.Normalize(); Vector3 fw = B - A; fw.y = 0f; fw.Normalize();
                                 MkQuad(buf, "concrete", A, B, C, D, new Vector2(v0, 0), new Vector2(v1, 0), new Vector2(v1, (x1 - e0) / Slab), new Vector2(v0, (x0 - e0) / Slab), Vector3.up);
                                 // it has a thickness: the kerb face, the back edge, the ends
                                 Vector3 dn = Vector3.up * 0.22f;
@@ -211,6 +274,13 @@ namespace PSXRacing.EditorTools
                     if (k + 1 < row.Count) { float gap = Vector3.Distance(Flat(row[k].q), Flat(row[k + 1].p)); if (gap > 0.15f && gap < 6.5f) Court(row[k].q, row[k + 1].p, (row[k].o + row[k + 1].o).normalized, true); }
                 }
                 Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
+                // the place along the street abreast of a point, on the same lines the walk's own joints lie on
+                float Abreast(Vector3 x)
+                {
+                    if (!StageCorridor(x.x, x.z, halfW + 20f, out RoadFoot w)) return 0f; float lo = w.station - 1.2f, hi = w.station + 1.2f;
+                    float G(float s) { int i = Mathf.Clamp(Mathf.FloorToInt(s), 0, n - 2); float t = s - i; Vector3 c = Vector3.LerpUnclamped(pts[i], pts[i + 1], t), r = Vector3.LerpUnclamped(RightAt(pts, i), RightAt(pts, i + 1), t), f = pts[i + 1] - pts[i], e = x - c; float g = e.x * r.z - e.z * r.x; return g * (f.x * r.z - f.z * r.x) >= 0f ? Mathf.Abs(g) : -Mathf.Abs(g); }
+                    for (int k = 0; k < 14; k++) { float m = (lo + hi) * 0.5f; if (G(m) > 0f) lo = m; else hi = m; } return (lo + hi) * 0.5f;
+                }
                 // the concrete from the line p-q out to the walk's back edge; true when something was laid
                 bool Court(Vector3 p, Vector3 q, Vector3 o, bool filler)
                 {
@@ -220,7 +290,7 @@ namespace PSXRacing.EditorTools
                     if (deep > 4.8f)
                     {
                         if (filler) return false; bool any = false;
-                        int np = Mathf.Max(1, Mathf.RoundToInt(len / 8.5f)); for (int k = 0; k < np; k++) { Vector3 m = p + dir * (len * (k + 0.5f) / np); any |= Slab2(m - dir * 1.1f, m + dir * 1.1f, dir, o); }
+                        int np = Mathf.Max(1, Mathf.RoundToInt(len / 8.5f)); for (int k = 0; k < np; k++) { Vector3 m = p + dir * (len * (k + 0.5f) / np); any |= Slab2(m - dir * 1.1f, m + dir * 1.1f, dir, o, true); }
                         return any;
                     }
                     if (Slab2(p, q, dir, o)) return true; if (filler) return false;
@@ -228,22 +298,25 @@ namespace PSXRacing.EditorTools
                     bool some = false; int parts = Mathf.Max(2, Mathf.RoundToInt(len / 2.4f)); for (int k = 0; k < parts; k++) some |= Slab2(p + dir * (len * k / parts), p + dir * (len * (k + 1) / parts), dir, o);
                     return some;
 
-                    bool Slab2(Vector3 s0, Vector3 s1, Vector3 dr, Vector3 od)
+                    bool Slab2(Vector3 s0, Vector3 s1, Vector3 dr, Vector3 od, bool path = false)
                     {
-                        float L = Vector3.Distance(Flat(s0), Flat(s1)); int nc = Mathf.Max(1, Mathf.RoundToInt(L / 1.9f)), nr = Mathf.Max(1, Mathf.RoundToInt(deep / 1.6f)); var g = new Vector3[nc + 1, nr + 1];
+                        float L = Vector3.Distance(Flat(s0), Flat(s1)); int nc = Mathf.Max(1, Mathf.RoundToInt(L / 1.9f)), nr = Mathf.Max(1, Mathf.RoundToInt(deep / 1.6f)); var g = new Vector3[nc + 1, nr + 1]; var al = new float[nc + 1, nr + 1]; var rc = new float[nc + 1];
                         for (int cc = 0; cc <= nc; cc++)
                         {
                             Vector3 p0 = Vector3.Lerp(s0, s1, cc / (float)nc); float reach = Reach(p0); if (reach < 0f) { t3wDebug.Append($" [court {p0.x:0},{p0.z:0}: no walk]"); return false; }
+                            rc[cc] = reach / Slab;
                             for (int rr = 0; rr <= nr; rr++)
                             {
                                 Vector3 x = p0 + od * (reach * rr / nr); if (OnWorldRoad(x.x, x.z, 0.2f) || (WorldKeepBits(x.x, x.z) & 1) != 0) { t3wDebug.Append($" [court {x.x:0},{x.z:0}: road {OnWorldRoad(x.x, x.z, 0.2f)}]"); return false; }
+                                // (12-23: the joints of the sidewalk run on through the forecourt, square to the street: U is the walk's own length abreast of here)
+                                { float ws = Abreast(x), w0 = Mathf.Floor(ws); int wi = Mathf.Clamp((int)w0, 0, n - 2); al[cc, rr] = (walkAl[wi] + (ws - wi) * Vector3.Distance(pts[wi], pts[wi + 1])) / Slab; }
                                 x.y = DrapeY(x.x, x.z) + 0.045f; g[cc, rr] = x; if (rr > 0 && Mathf.Abs(x.y - g[cc, rr - 1].y) > 0.5f * Mathf.Max(0.5f, reach / nr)) { t3wDebug.Append($" [court {x.x:0},{x.z:0}: step {x.y - g[cc, rr - 1].y:0.00} in {reach / nr:0.00}]"); return false; }
                             }
                         }
                         for (int cc = 0; cc < nc; cc++)
                             for (int rr = 0; rr < nr; rr++)
                             {
-                                Vector2 U(int x, int y) => new Vector2(L * x / nc / Slab, deep * y / nr / Slab);
+                                Vector2 U(int x, int y) => path ? new Vector2(rc[x] * (1f - y / (float)nr), L * x / nc / Slab) : new Vector2(al[x, y], rc[x] * y / nr);
                                 MkQuad(buf, "concrete", g[cc, rr], g[cc + 1, rr], g[cc + 1, rr + 1], g[cc, rr + 1], U(cc, rr), U(cc + 1, rr), U(cc + 1, rr + 1), U(cc, rr + 1), Vector3.up);
                             }
                         Vector3 dn2 = Vector3.up * 0.2f; float l1 = deep / nr / Slab;
@@ -252,9 +325,9 @@ namespace PSXRacing.EditorTools
                     }
                 }
             }
-            if (Environment.GetEnvironmentVariable("T3W_DEBUG") == "1") Log(t3wDebug.ToString());
             int paths = T3DoorPaths(buf);
-            return $"{paths} paths from steps to the shoulder where no sidewalk runs, {panels} sidewalk panels, {metres:0} m in {runs} stretches from door to door ({dropped} stretches without two shop fronts not laid), {courts} forecourts before {t3wFronts.Count} shop fronts, {things} benches, boards and bins on them";
+            if (Environment.GetEnvironmentVariable("T3W_DEBUG") == "1") Log(t3wDebug.ToString());
+            return $"{paths} paths from steps to the walk or the shoulder{t3wPathNote}, {panels} sidewalk panels, {metres:0} m in {runs} stretches from door to door ({dropped} stretches without two shop fronts not laid), {courts} forecourts before {t3wFronts.Count} shop fronts, {things} benches, boards and bins on them";
         }
 
         // ------------------------------------------------------------ lawns
