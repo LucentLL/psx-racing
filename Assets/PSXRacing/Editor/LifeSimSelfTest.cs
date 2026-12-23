@@ -5937,7 +5937,7 @@ namespace PSXRacing.EditorTools
                   TimeOfDay.WetnessFor(TimeOfDay.Noon, Weather.Snow) + " / " + TimeOfDay.WetnessFor(TimeOfDay.Night, Weather.Snow));
             // Every shader that ends in the curve has it, and compiles.
             foreach (var sh in new[] { "PSX/Lit", "PSX/LitTransparent", "PSX/CarPaint", "PSX/Water", "PSX/Sky", "PSX/Decal",
-                                       "PSX/Glow", "PSX/Halo", "PSX/Beam", "PSX/Rain", "PSX/Blit", "PSX/Lens", "PSX/Shadow", "PSX/ZoneLine" })
+                                       "PSX/Glow", "PSX/Halo", "PSX/Beam", "PSX/Rain", "PSX/Splash", "PSX/Blit", "PSX/Lens", "PSX/Shadow", "PSX/ZoneLine" })
             {
                 var s = Shader.Find(sh);
                 Check(s != null && !ShaderUtil.ShaderHasError(s), sh + " compiles with the colour pass");
@@ -14339,7 +14339,7 @@ namespace PSXRacing.EditorTools
             };
             string shadowed = "";
             foreach (var name in new[] { "PSX/Lit", "PSX/LitTransparent", "PSX/CarPaint", "PSX/Blit",
-                                         "PSX/Halo", "PSX/Rain", "PSX/Lens", "PSX/Sky", "PSX/LampCone" })
+                                         "PSX/Halo", "PSX/Rain", "PSX/Splash", "PSX/Lens", "PSX/Sky", "PSX/LampCone" })
             {
                 var sh = Shader.Find(name);
                 if (sh == null) continue;

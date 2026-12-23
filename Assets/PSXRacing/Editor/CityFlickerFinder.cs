@@ -429,7 +429,7 @@ namespace PSXRacing.EditorTools
         // ------------------------------------------------------------------
         //  THE ID RENDERS
         // ------------------------------------------------------------------
-        static readonly string[] Glows = { "PSX/Halo", "PSX/Glow", "PSX/Beam", "PSX/LampCone", "PSX/Sky", "PSX/Rain", "PSX/SunGlare", "PSX/Lens", "PSX/CarLens", "PSX/SpeedBlur", "PSX/ZoneLine", "Hidden/PSX/VolClouds", "PSX/Shadow" };
+        static readonly string[] Glows = { "PSX/Halo", "PSX/Glow", "PSX/Beam", "PSX/LampCone", "PSX/Sky", "PSX/Rain", "PSX/Splash", "PSX/SunGlare", "PSX/Lens", "PSX/CarLens", "PSX/SpeedBlur", "PSX/ZoneLine", "Hidden/PSX/VolClouds", "PSX/Shadow" };
         static readonly int IdOnId = Shader.PropertyToID("_PSXIdOn"), IdColId = Shader.PropertyToID("_PSXIdCol");
 
         /// <summary>The last view's tie pixels, and each pair's tie centroid in it
