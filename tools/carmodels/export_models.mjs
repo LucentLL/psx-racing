@@ -265,7 +265,7 @@ const MODELS = [
     lampsUp: `${here}/converted/midship_coupe_v41/midship_coupe_v41_up.obj`,
     tex: `${here}/converted/midship_coupe_v41`, skins: /^midship_coupe_yellow_512x256$/,
     // his pipes end 18 mm before the bumper line; on both reference NSXs it is 85 to 125 mm, at the same height
-    exhaust: { box: { x: [0, 0.66], y: [0.15, 0.33], z: [1.8, 2.26] }, inside: 0.095, y: 0.255, hold: 1.99 },
+    exhaust: { box: { x: [0, 0.66], y: [0.15, 0.33], z: [1.8, 2.26] }, inside: 0.095, y: 0.267, hold: 1.99 },
     gt4LengthM: 4.430 },
   { key: 'classic_roadster', obj: `${ownerCars}/Classic_Roadster_PSX/classic_roadster.obj`,
     tex: `${ownerCars}/Classic_Roadster_PSX`, skins: /^roadster_atlas_256$/,
@@ -285,7 +285,8 @@ const MODELS = [
   // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Miata_NA_HD_v15 closed / raised (body 14,287 / 15,115 tris with
   // the detachable mirrors; 2048x1024 HD set box-filtered to the 512 sheet; opaque lamp optics, no clear cover; daisy
   // rims + 185 tyres are separate modules -> wheelsheet.py, textures/wheel.png), converted/roadster_na_popup_v15.
-  { key: 'roadster_na_popup', obj: `${here}/converted/roadster_na_popup_v15/roadster_na_popup_v15.obj`,
+  // exhaust (tools/exhaust-check.py, 12-23): 15 mm up in its cut-out
+  { key: 'roadster_na_popup', exhaust: { box: { x: [0.33, 0.58], y: [0.24, 0.39], z: [1.69, 1.95] }, inside: 0, y: 0.309 }, obj: `${here}/converted/roadster_na_popup_v15/roadster_na_popup_v15.obj`,
     lampsUp: `${here}/converted/roadster_na_popup_v15/roadster_na_popup_v15_up.obj`,
     tex: `${here}/converted/roadster_na_popup_v15`, skins: /^roadster_na_red_512x256$/,
     gt4LengthM: 3.955 },
@@ -314,7 +315,7 @@ const MODELS = [
   // into Wheel_XX on a dedicated textures/wheel.png (the baker's "wheel" sheet).
   // exhaust: the pipe ended 7 mm BEHIND the bumper line; on both reference AE86s 64 and 69 mm before it, 0.275 up. The
   // silencer sits where theirs does: it stays, the pipe is shortened
-  { key: 'hatch_83_popup', exhaust: { box: { x: [0.37, 0.57], y: [0.22, 0.36], z: [1.57, 2.2] }, inside: 0.066, y: 0.275, hold: 1.944 },
+  { key: 'hatch_83_popup', exhaust: { box: { x: [0.37, 0.57], y: [0.22, 0.36], z: [1.57, 2.2] }, inside: 0.066, y: 0.315, hold: 1.944, silencer: { to: 1.944, y: 0.323 } },
     obj: `${here}/converted/hatch_83_popup_v20/hatch_83_popup_v20.obj`,
     lampsUp: `${here}/converted/hatch_83_popup_v20/hatch_83_popup_v20_up.obj`,
     tex: `${here}/converted/hatch_83_popup_v20`, skins: /^hatch_83_white_black_512x256$/,
@@ -386,7 +387,8 @@ const MODELS = [
   // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Fairlady_280Z_HD_v06 (301 light brown metallic; body + mirrors
   // 11,212 tris, its first HD set; stock rim + tyre modules -> wheelsheet.py, textures/wheel.png) replaces the
   // 10-10 first build on the same row, scaled as v01 was to the row's 4.305 m. converted/longnose_71_v06.
-  { key: 'longnose_71', obj: `${here}/converted/longnose_71_v06/longnose_71_v06.obj`,
+  // exhaust (tools/exhaust-check.py, 12-23): the pipe hung 20 mm free under the valance
+  { key: 'longnose_71', exhaust: { box: { x: [0.44, 0.53], y: [0.24, 0.34], z: [1.55, 2.08] }, inside: 0, y: 0.286 }, obj: `${here}/converted/longnose_71_v06/longnose_71_v06.obj`,
     tex: `${here}/converted/longnose_71_v06`, skins: /^longnose_71_brown_512x256$/,
     gt4LengthM: 4.305 },
   // 2026-11-11: EvoVI_HD_Textured_v17 (GSR, reference blue; 10,000 tris; HD
@@ -469,7 +471,9 @@ const MODELS = [
   // byte-identical to v05's). converted/gt_liftback_88_v06.
   // cars3-1222: lamps DOWN in daylight like every other pop-up. The delivery has only the raised pose, so gt_liftback_88_v06.obj
   // is ours: v06 with each lamp pod folded about its rear edge until its lid lies in the bonnet. Replace it when a lamps-down body comes.
-  { key: 'gt_liftback_88', obj: `${here}/converted/gt_liftback_88_v06/gt_liftback_88_v06.obj`,
+  // exhaust (tools/exhaust-check.py, 12-23): seen in PC137 from the chase camera, both tips hung 65 mm free under the bumper with
+  // road round them, the silencer with them; up until the mouths meet the edge
+  { key: 'gt_liftback_88', exhaust: { box: { x: [0.3, 0.53], y: [0.2, 0.33], z: [1.76, 2.23] }, inside: 0, y: 0.305 }, obj: `${here}/converted/gt_liftback_88_v06/gt_liftback_88_v06.obj`,
     lampsUp: `${here}/converted/gt_liftback_88_v06/gt_liftback_88_v06_up.obj`,
     tex: `${here}/converted/gt_liftback_88_v06`, skins: /^gt_liftback_88_black_512x256$/,
     gt4LengthM: 4.620, dropMtl: /sealed-beam_outer_glass/ },
@@ -518,7 +522,8 @@ const MODELS = [
   // cover) is gone: no shell carries one any more. 2048x1024 HD set box-filtered to the 512 sheet (hd2sheet.py);
   // rims and tyres on a dedicated textures/wheel.png (wheelsheet.py). converted/liftback_95_v20.
   // 2026-12-17 (cars-props-1217 round 2): the owner's newest finished delivery (glb2obj -> wheelsheet -> hd2sheet; see HANDOFF).
-  { key: 'liftback_95', obj: `${here}/converted/liftback_95_v23/liftback_95_v23.obj`,
+  // exhaust (tools/exhaust-check.py, 12-23): 4 mm up, as far as the bumper's lip lets it; the box ends under that lip
+  { key: 'liftback_95', exhaust: { box: { x: [0.26, 0.51], y: [0.17, 0.3185], z: [1.6, 2.13] }, inside: 0, y: 0.2805, hold: 1.66, welded: 1 }, obj: `${here}/converted/liftback_95_v23/liftback_95_v23.obj`,
     tex: `${here}/converted/liftback_95_v23`, skins: /^liftback_95_512x256$/,
     gt4LengthM: 4.380, dropMtl: /^Clear_lens$/ },
   // 2026-10-10: roadster_99 v07 (3,636 tris), converted/roadster_99_v07, its
@@ -618,7 +623,8 @@ const MODELS = [
   // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): C5_DarkBowlingGreen_HD_v07 closed / raised (non-wheel 16,658
   // tris; the two clear Lens_L/R covers go to the covers / covers_up; five-spoke 17 / 18 in rims + tyres are
   // separate modules -> wheelsheet.py, textures/wheel.png; its first HD set), converted/fixed_roof_99_v07.
-  { key: 'fixed_roof_99', obj: `${here}/converted/fixed_roof_99_v07/fixed_roof_99_v07.obj`,
+  // exhaust (tools/exhaust-check.py, 12-23): 12 mm up, the four mouths under the arch of the bumper instead of below it
+  { key: 'fixed_roof_99', exhaust: { box: { x: [0.06, 0.65], y: [0.22, 0.35], z: [1.73, 2.15] }, inside: 0, y: 0.286 }, obj: `${here}/converted/fixed_roof_99_v07/fixed_roof_99_v07.obj`,
     lampsUp: `${here}/converted/fixed_roof_99_v07/fixed_roof_99_v07_up.obj`,
     tex: `${here}/converted/fixed_roof_99_v07`, skins: /^fixed_roof_99_green_512x256$/,
     gt4LengthM: 4.566, parts: ['Body', 'HeadlightCarrier_L', 'HeadlightCarrier_R', 'MirrorGlass_L', 'MirrorGlass_R',
@@ -632,7 +638,8 @@ const MODELS = [
     tex: `${here}/converted/gt_coupe_92_v11`, skins: /^gt_coupe_92_(red|black|blue|silver|white)_512x256$/ },
   // 2026-12-17 (cars-props-1217 round 2): the owner's newest finished delivery (glb2obj -> wheelsheet -> hd2sheet; see HANDOFF).
   // Mustang_HD_v09: steel rims + tyres on textures/wheel.png; its first HD set.
-  { key: 'pony_fastback_69', obj: `${here}/converted/pony_fastback_69_v09/pony_fastback_69_v09.obj`,
+  // exhaust (tools/exhaust-check.py, 12-23): the tips hung 47 mm free under the valance
+  { key: 'pony_fastback_69', exhaust: { box: { x: [0.43, 0.51], y: [0.18, 0.3], z: [2.02, 2.27] }, inside: 0, y: 0.271 }, obj: `${here}/converted/pony_fastback_69_v09/pony_fastback_69_v09.obj`,
     tex: `${here}/converted/pony_fastback_69_v09`, skins: /^pony_fastback_69_blue_512x256$/, closeRims: true },
   // 2026-12-13 (cars-1213): Kenmeri_Silver_HD_v04 (landed 18:28 that day, complete: README, hashes, ZIP; non-wheel
   // 15,596 tris; the clear Headlight_Lenses go to the covers; steel rims + tyres are separate modules ->
@@ -642,7 +649,7 @@ const MODELS = [
   // under the rear glass; non-wheel 14,902 tris), converted/gt_hardtop_73_v07.
   // exhaust: the two big pipes are the car's and stay in sight, but they ended 32 mm BEHIND the chrome bumper and the
   // silencer hung 133 mm under the valance. No reference model of this car: pipes just before the bumper, right under the edge
-  { key: 'gt_hardtop_73', exhaust: { box: { x: [0.44, 0.69], y: [0.15, 0.3], z: [1.95, 2.41] }, inside: 0.030, y: 0.250 },
+  { key: 'gt_hardtop_73', exhaust: { box: { x: [0.44, 0.69], y: [0.15, 0.3], z: [1.95, 2.41] }, inside: 0.030, y: 0.264 },
     obj: `${here}/converted/gt_hardtop_73_v07/gt_hardtop_73_v07.obj`,
     tex: `${here}/converted/gt_hardtop_73_v07`, skins: /^gt_hardtop_73_silver_512x256$/, closeRims: true,
     dropMtl: /^Headlight_clear/ },
@@ -663,7 +670,8 @@ const MODELS = [
   // 10,268 + the one door mirror 340 tris, no clear cover; pressed five-slot road wheels + redline tyres are
   // separate modules -> wheelsheet.py, textures/wheel.png; its first HD set) replaces Charger_Independent_v01 under
   // the same key (the catalog's one Charger row of the owner's, the 440 R/T `70). converted/charger_70_v06.
-  { key: 'charger_70', obj: `${here}/converted/charger_70_v06/charger_70_v06.obj`,
+  // exhaust (tools/exhaust-check.py, 12-23): the mouths hung 21 mm free under the edge
+  { key: 'charger_70', exhaust: { box: { x: [0.33, 0.45], y: [0.31, 0.39], z: [2.5, 2.67] }, inside: 0, y: 0.365 }, obj: `${here}/converted/charger_70_v06/charger_70_v06.obj`,
     tex: `${here}/converted/charger_70_v06`, skins: /^charger_70_512x256$/, gt4LengthM: 5.283 },
   // 2026-10-26: the owner's fourth-generation turbo liftback
   // (Supra_MKIV_GlossBlack_v37: unbadged, gloss black, 10,000 tris; mirrors in
@@ -807,6 +815,7 @@ function wheelSlot(name) {
 ///   inside how far the tip must end before the rearmost point of the bodywork (under 0.6 m)
 ///   y, x   height and |x| of the tip's middle (left out = as delivered); sideways the whole exhaust goes, hold or not
 ///   hold   parts up to this z stay, the pipe behind it is shortened; left out = the whole exhaust moves as one piece
+///   welded 1 or -1: a pipe that is one mesh with the floor, on that side; needs `hold` past its foremost ring; keep the box clear of the bumper's lip
 ///   silencer { to, y }: what lies up to this z (as delivered) gets its middle at this height instead of the tip's
 /// The numbers come from the detailed reference models of the real cars (Cars/References); of the '73 there is none. A tip that already ends far
 /// enough inside is not pulled out. No part in the box = an error: measure the new delivery, do not drop the rule.
@@ -822,6 +831,8 @@ function seatExhaust(m, src, what) {
   const inBox = p => Math.abs(p[0]) >= R.box.x[0] && Math.abs(p[0]) <= R.box.x[1] && p[1] >= R.box.y[0] && p[1] <= R.box.y[1] && p[2] >= R.box.z[0] && p[2] <= R.box.z[1];
   const own = new Set(); let rear = -Infinity;
   for (const s of parts.values()) if ([...s].every(i => inBox(src.v[i - 1]))) for (const i of s) own.add(i);
+  // `welded`: the pipe is one mesh with the floor, so it is the faces that lie wholly in the box; its foremost ring holds on (`hold`)
+  if (R.welded) for (const f of faces) if (f.every(c => inBox(src.v[c.v - 1]) && src.v[c.v - 1][0] * R.welded > 0)) for (const c of f) own.add(c.v);
   if (!own.size) throw new Error(`${m.key}: exhaust rule finds no part in its box (${what}): measure this delivery and set the box`);
   for (const s of parts.values()) for (const i of s) { const p = src.v[i - 1]; if (!own.has(i) && p[1] < 0.6) rear = Math.max(rear, p[2]); }
   const P = [...own].map(i => src.v[i - 1]), z0 = P.map(p => p[2]), end = Math.max(...P.map(p => p[2])), tip = P.filter(p => p[2] > end - 0.012);
