@@ -610,9 +610,9 @@ namespace PSXRacing
                 clusterWasActive = cluster.activeSelf;
                 cluster.SetActive(false);
             }
-            // The blur is the DRIVER's speed; a trackside lens is standing still.
+            // The blur is the speed of the lens: none beside the road, the car's where the lens rides on it.
             speedBlur = Object.FindFirstObjectByType<SpeedBlur>();
-            if (speedBlur != null) speedBlur.suspended = true;
+            BlurOfLens();
             TouchControls.Instance?.SetReplayMode(true);
 
             Seek(0f, hard: true);
@@ -668,7 +668,8 @@ namespace PSXRacing
                 ChaseCamera.PreviewView(savedView);
             }
             if (cluster != null) cluster.SetActive(clusterWasActive);
-            if (speedBlur != null) speedBlur.suspended = false;
+            if (speedBlur != null) speedBlur.ReplayLeft();
+            speedBlur = null;
             TouchControls.Instance?.SetReplayMode(false);
         }
 
@@ -818,6 +819,25 @@ namespace PSXRacing
             if (paused) PictureClock.Settle(1.5f, "the replay");
         }
 
+        /// <summary>PSX_REPLAYBLUR=0: no blur in a replay at all, as PC138.</summary>
+        public static bool BlurInReplay = System.Environment.GetEnvironmentVariable("PSX_REPLAYBLUR") != "0";
+
+        /// <summary>The lens is another one now, or on another car, or at another moment (SpeedBlur.ReplayLens).</summary>
+        void BlurOfLens()
+        {
+            if (speedBlur == null || !playing) return;
+            bool stands = Mode == CamMode.Trackside || Mode == CamMode.Camcorder;
+            speedBlur.ReplayLens(BlurInReplay && !stands ? Focus : null);
+        }
+
+        /// <summary>Where the watched car was going and how fast, m/s, off its own recording.</summary>
+        public Vector3 FocusVelocity()
+        {
+            if (focus >= tracks.Count || tracks[focus].frames.Count < 2) return Vector3.zero;
+            float t = DrawnReplayTime(), a = Mathf.Max(0f, t - 0.05f), b = Mathf.Min(Duration, t + 0.05f);
+            return b - a < 0.01f ? Vector3.zero : (Sample(tracks[focus], b).pos - Sample(tracks[focus], a).pos) / (b - a);
+        }
+
         void SetFocus(int i)
         {
             if (tracks.Count == 0) return;
@@ -828,6 +848,7 @@ namespace PSXRacing
             {
                 chase.target = Focus.transform; chase.targetCar = Focus;
             }
+            BlurOfLens();
             if (paused) Placed();
         }
 
@@ -856,6 +877,7 @@ namespace PSXRacing
                 }
                 else if (trackside) ChaseCamera.PreviewView(ChaseCamera.View.Chase);
             }
+            BlurOfLens();
             if (paused) Placed();
         }
 
@@ -873,7 +895,7 @@ namespace PSXRacing
             }
             if (replayCam != null) replayCam.Retarget();
             if (camcorderCam != null && hard) camcorderCam.Retarget();
-            if (hard) { seated = true; Placed(); }
+            if (hard) { seated = true; Placed(); BlurOfLens(); }
             ApplyVisuals(replayTime);
             ApplyCargo(replayTime);
             ApplyTraffic(replayTime, hard);
