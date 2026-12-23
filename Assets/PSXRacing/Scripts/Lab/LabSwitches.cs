@@ -624,6 +624,14 @@ namespace PSXRacing
                 look = "In snow: the beeches' limbs and held leaves, the barks, logs, stumps, stones, rails and the road cuts' ledges white on what faces the sky, as the conifers. OLD: the conifers only.",
                 env = new[] { "PSX_SNOW_ALL" }, members = new[] { "SeasonDress.SnowAll" },
             });
+            // (rockshade-1223) THE ROAD CUTS' LIGHT: smoothed over the relief, the sky's share the right way round
+            Register(new LabRow
+            {
+                id = "rockshade", group = LabGroup.World, name = "ROCK CUTS: LIGHT WITHOUT SQUARES", when = LabWhen.Now, pcOnly = true,
+                def = () => RockShade.Default,
+                look = "On every mountain road, the rock beside it: light and shade run over the stone in one piece. OLD: hard squares and triangles on the face, some nearly black beside light ones. The shape of the rock is the same.",
+                env = new[] { "PSX_ROCKSHADE" }, members = new[] { "RockShade.On" }, builtValue = () => RockShade.Built,
+            });
             // (rocktile-1222) THE ROAD CUTS' ROCK: a real tile in place of a scan's unwrapped sheet
             Register(new LabRow
             {

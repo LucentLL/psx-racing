@@ -199,6 +199,7 @@ Shader "PSX/Lit"
         // stone's top): the two side planes alone stretch the scan to streaks there. 0 (default): as before.
         [HideInInspector] _RockTop ("Rock top plane", Float) = 0
         [HideInInspector] _RockTile ("Its texture is a tile (RockTile.cs)", Float) = 0
+        [HideInInspector] _RockShade ("The cuts' second light, vertex colour gba (RockShade.cs)", Float) = 0
         // (tunnel2b, PSX_ROADSIDEUV2) > 0: the main texture (and the second ground layer) sampled on the world plane
         // the surface faces, at this many repeats a metre; the top plane is exactly a stage ground mesh's own uv, so
         // flat ground is unchanged and a steep face is no longer the top plane's streak. 0 (default): the mesh uv.
@@ -665,6 +666,7 @@ Shader "PSX/Lit"
             float4 _RockParams;
             float _RockTop;
             float _RockTile;    // (rocktile-1222, RockTile.cs) 1: _RockTex / _RockNrm are a seamless tile
+            float _RockShade;   // (rockshade-1223, RockShade.cs) 1: the light by the cut's smoothed normal and its own sky share (vertex colour gba)
             float _GroundTri;
             float _SnowWorld;
             // (grass 5.6) A LAWN SEEN ALONG ITS BLADES. Measured on the baked city (Lombardy Circle, the owner's "streaks on
@@ -2412,6 +2414,20 @@ Shader "PSX/Lit"
                 float3 rawN = UnityObjectToWorldNormal(v.normal);
                 float nl2 = dot(rawN, rawN);
                 float3 n = nl2 > 1e-8 ? rawN * rsqrt(nl2) : float3(0, 1, 0);
+                // (rockshade-1223, LAB "rockshade", RockShade.cs) THE ROCK CUTS' SECOND LIGHT. The relief's facets are lit one by one
+                // (every triangle its own normal, and a baked sky share that is the wrong way round on them): hard squares, some
+                // near black. The builder keeps a second light in the free bytes of the vertex colour: g the sky's share taken from
+                // the cut round the vertex, b and a the smoothed normal (octahedral, +y the middle). g at 1: never measured.
+                float rkShare = v.color.r;
+                float3 rkFacet = n;
+                [branch] if (_RockShade > 0.5 && v.color.g < 0.99)
+                {
+                    float2 oc = v.color.ba * 2.0 - 1.0;
+                    float3 on = float3(oc.x, 1.0 - abs(oc.x) - abs(oc.y), oc.y);
+                    if (on.y < 0.0) on.xz = (1.0 - abs(on.zx)) * float2(on.x >= 0.0 ? 1.0 : -1.0, on.z >= 0.0 ? 1.0 : -1.0);
+                    n = normalize(UnityObjectToWorldNormal(on));
+                    rkShare = v.color.g;
+                }
                 float3 wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 // A face drawn from both sides is lit from the side you SEE.
                 // The vertex normal points out of the front, so from behind
@@ -2560,7 +2576,7 @@ Shader "PSX/Lit"
                 if (_PSXSunModel < 0.5) { amb = saturate(amb + sunL); sunL = half3(0, 0, 0); }
             #ifdef PSX_BAKEDSKY
                 // no hour applied, the sun is inside amb: leave it whole
-                o.amb = half4(amb, _PSXSunModel < 0.5 ? 1.0 : v.color.r);
+                o.amb = half4(amb, _PSXSunModel < 0.5 ? 1.0 : rkShare);
             #else
                 o.amb = amb;
             #endif
@@ -2619,6 +2635,7 @@ Shader "PSX/Lit"
                     o.road = float4((rc.r + (rc.g - rh * 16.0) * 256.0) * _RoadLane2.y, rc.b, rh, 0.0);
                 }
             #endif
+                if (_RockShade > 0.5) o.tileUV = rkFacet;   // (rockshade) the facet's own normal: no rock is a proxy, a sign or a far crown
                 if (_HorizonShell > 0.5) o.tileUV.x = v.color.a * FOL_SHELL_TOP;
                 if (_TileFade > 0.5)
                 {
@@ -3820,9 +3837,14 @@ Shader "PSX/Lit"
                 // a coarse scale on a turned frame - no tile reads twice - and
                 // its normal map lighting the sun per pixel below.
                 float3 rkN0 = N;
+                // (rockshade) which plane the stone is drawn on goes by the facet the player sees, not by the light's smoothed
+                // normal: a flat ledge drawn from the side is a comb of streaks. A share of the smoothed one keeps the change
+                // from facet to facet soft
+                float3 rkNw = N;
+                if (_RockShade > 0.5) rkNw = normalize(normalize(i.tileUV) + 0.7 * N);
                 float rkSun = 1.0, rkAO = 1.0;
                 {
-                    float3 an = abs(N);
+                    float3 an = abs(rkNw);
                     float2 wSide = pow(an.xz + 1e-3, 4.0); wSide /= (wSide.x + wSide.y);
                     float s1 = _RockParams.x, s2 = _RockParams.y;
                     // (tunnel2, _RockTop) the up / down plane's share
@@ -3843,7 +3865,7 @@ Shader "PSX/Lit"
                         // between its islands were laid on the cuts with the stone, every 7.5 m. This is the owner's Mountain pack's layered
                         // gneiss, seamless both ways, twice - at two sizes, its layers dipping 11 and 26 degrees the same way all along the
                         // road - and patches of the one lie in the other, so neither repeat can be counted.
-                        if (rkN0.y > 0.0) rkFlat = smoothstep(0.35, 0.65, wTop);
+                        if (rkNw.y > 0.0) rkFlat = smoothstep(0.35, 0.65, wTop);
                         float mk = PSXRockNoise3(i.wpos / 6.3 + 9.1) * 0.66 + PSXRockNoise3(i.wpos / 1.9 + 3.3) * 0.34;
                         float rA = _RockParams.x * 1.10, rB = _RockParams.x * 0.71;
                         float3 cA = 0.0, cB = 0.0, dA = 0.0, dB = 0.0;
@@ -3912,7 +3934,7 @@ Shader "PSX/Lit"
                     rock = lerp(rock, rock * float3(0.85, 0.95, 0.80), seepM * 0.5);
                     // MOSS where the rock faces up (the ledges, the block tops)
                     // and a mossy band in patches; LICHEN as pale flecks
-                    float up = saturate((rkN0.y - 0.28) / 0.35);
+                    float up = saturate((rkNw.y - 0.28) / 0.35);
                     float mossN = PSXRockPatch(i.wpos, float2(along, hY), 0.7, 0.0) * 0.6 + PSXRockPatch(i.wpos, float2(along, hY), 1.0 / 6.0, 2.2) * 0.4;
                     // (in patches, never a whole ledge: a lit up-facing facet
                     // took the moss to a lime band the length of the cut)
@@ -3933,12 +3955,12 @@ Shader "PSX/Lit"
                     // carries it, broken in patches, never on a sheer face
                     if (_PSXSnowCover > 1.5)   // (2: PSX_SNOW_ALL=1, the next round)
                     {
-                        float snUp = saturate((rkN0.y - 0.22) / 0.33);
+                        float snUp = saturate((rkNw.y - 0.22) / 0.33);
                         float snNz = PSXRockPatch(i.wpos, float2(along, hY), 1.3, 4.1) * 0.65 + PSXRockPatch(i.wpos, float2(along, hY), 4.0, 1.9) * 0.35;
                         // (snowcar2-1222, "snowsteep") on what faces up the side planes' "along" flips from one axis to the other
                         // with the least tilt, and drew a comb of stripes over every ledge: from above there
                         [branch] if (_PSXSnowSteep > 0.5)
-                            snNz = lerp(snNz, PSXRockNoise(i.wpos.xz * 1.3 + 4.1) * 0.65 + PSXRockNoise(i.wpos.xz * 4.0 + 1.9) * 0.35, smoothstep(0.35, 0.70, abs(rkN0.y)));
+                            snNz = lerp(snNz, PSXRockNoise(i.wpos.xz * 1.3 + 4.1) * 0.65 + PSXRockNoise(i.wpos.xz * 4.0 + 1.9) * 0.35, smoothstep(0.35, 0.70, abs(rkNw.y)));
                         float snR = saturate(snUp * 1.25 - smoothstep(0.55, 0.85, snNz) * 0.6) * smoothstep(0.02, 0.12, snUp);
                         rock = lerp(rock, LEAF_SNOW_TINT * 0.80 * (0.88 + 0.24 * lf), snR);
                         moss *= 1.0 - snR;
@@ -3953,7 +3975,7 @@ Shader "PSX/Lit"
                         // THE NORMAL: the scan's own, on whichever plane carries it
                         float3 nX = UnpackNormal(tex2Dgrad(_RockNrm, pX * s1, gXx * s1, gXy * s1));
                         float3 nZ = UnpackNormal(tex2Dgrad(_RockNrm, pZ * s1 + 0.37, gZx * s1, gZy * s1));
-                        float sx = rkN0.x >= 0.0 ? 1.0 : -1.0, sz = rkN0.z >= 0.0 ? 1.0 : -1.0;
+                        float sx = rkNw.x >= 0.0 ? 1.0 : -1.0, sz = rkNw.z >= 0.0 ? 1.0 : -1.0;
                         // plane x: tangent along z (flipped with the face), up y
                         float3 dX = float3(0.0, nX.y, nX.x * sx);
                         float3 dZ = float3(nZ.x * -sz, nZ.y, 0.0);
