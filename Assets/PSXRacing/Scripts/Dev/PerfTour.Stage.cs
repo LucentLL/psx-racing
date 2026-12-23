@@ -419,6 +419,10 @@ namespace PSXRacing
                 }
                 if (car == null || path == null) { Say("FAIL " + id + ": the stage never came up"); Post(id + "_summary.txt", "FAIL the stage never came up"); continue; }
                 float loadS = Time.realtimeSinceStartup - l0;
+                // (STARTSIDE 12-22) &gridpic=1: the grid as it stands at the green, before a car has moved; &gridpic=only: and no drive
+                string gridPic = ShotLink.Query(Request() ?? "", "gridpic") ?? "";
+                if (gridPic.Length > 0) StartPictures(id, RaceManager.Instance.allCars);
+                if (gridPic == "only") continue;
                 if (!string.IsNullOrEmpty(viewArg) && System.Enum.TryParse(viewArg, true, out ChaseCamera.View v)) ChaseCamera.PreviewView(v);
                 // (P0) every car of the grid on its road 10 s after the green: <id>_onroad.txt
                 StartCoroutine(OnRoadAfter(id, RaceManager.Instance, path, 10f));
