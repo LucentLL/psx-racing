@@ -82,6 +82,8 @@ namespace PSXRacing.EditorTools
             string page = where.Substring(0, cut), size = where.Substring(cut + 1);
             string fps = FpsPlaceCheck.Touches();
             if (fps != null) m1222.AppendLine("  ! " + where + " stands where the FPS line does: " + fps);
+            fps = FpsPlaceCheck.TouchesUpright();
+            if (fps != null) m1222.AppendLine("    (" + where + ": upright at the top edge it would touch " + fps + ")");
             // PSX_MENU_FPS=1: the line itself in every picture, to judge how it reads
             if (System.Environment.GetEnvironmentVariable("PSX_MENU_FPS") == "1") FpsPlaceCheck.Stage(GameObject.Find("PreviewCam")?.GetComponent<Camera>());
             m1222Pages.TryGetValue(page, out string was);

@@ -11,7 +11,7 @@ namespace PSXRacing
     /// inspection page's "THE CAR IS ON STANDS". Every page, the race and the
     /// walk-ins leave a margin at the sides (2.5 % on a page, 18 units beside the
     /// touch wheel and pedals, 24 beside the race's MENU button), so the line
-    /// stands in it, turned a quarter, from under the tab strip down
+    /// stands in it, turned a quarter, from under a phone's race map down
     /// (<see cref="PlaceOn"/>; the page pictures and the click-through check it).
     ///
     /// For the owner's "60fps minimum, preferably 120" on the phone they test
@@ -39,9 +39,12 @@ namespace PSXRacing
         /// the car's panel of the shop pages reaches that far.</summary>
         public enum Spot { Fps, FpsUnderHole, City }
 
-        /// <summary>How far down the screen a line begins (under a page's header and tab strip, 21.9 %), and its length.</summary>
+        /// <summary>How far down the screen a line begins, and its length: the FPS line under a phone's race map (35 %)
+        /// and above a computer page's taskbar (93.5 %); the city's under a page's header and tab strip (21.9 %).</summary>
         static (float top, float len) At(Spot spot) =>
-            spot == Spot.City ? (0.225f, 450f) : (spot == Spot.Fps ? 0.225f : 0.555f, 285f);
+            spot == Spot.City ? (0.225f, 490f) : spot == Spot.Fps ? (0.36f, 285f) : (0.555f, 215f);
+
+        bool underHole;
 
         /// <summary>Where a line stands on a screen of this shape, from its lower left corner, in the units
         /// <paramref name="w"/> and <paramref name="h"/> are given in. The checks measure every page against it.</summary>
@@ -55,7 +58,8 @@ namespace PSXRacing
         void Place()
         {
             var safe = Screen.safeArea;
-            Lay(text, safe.xMin > 1f && safe.xMin > Screen.width - safe.xMax ? Spot.FpsUnderHole : Spot.Fps);
+            underHole = safe.xMin > 1f && safe.xMin > Screen.width - safe.xMax;
+            Lay(text, underHole ? Spot.FpsUnderHole : Spot.Fps);
             Lay(cityText, Spot.City);
         }
 
@@ -178,8 +182,8 @@ namespace PSXRacing
             float fps = frames / acc;
             text.text = Mathf.RoundToInt(fps) + " FPS  " +
                         (acc / frames * 1000f).ToString("0.0") + " ms  worst " +
-                        (worst * 1000f).ToString("0") + " ms  " +
-                        (FrameRatePrefs.Max ? "MAX" : "60 CAP");
+                        (worst * 1000f).ToString("0") + " ms" +
+                        (underHole ? "" : FrameRatePrefs.Max ? "  MAX" : "  60 CAP");   // (no room for it there)
             // Green when the worst frame met 60, amber when only the average
             // did, red when neither.
             text.color = worst <= 1f / 58f ? new Color(0.55f, 1f, 0.55f)

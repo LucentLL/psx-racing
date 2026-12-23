@@ -181,7 +181,18 @@ namespace PSXRacing.EditorTools
     internal static class FpsPlaceCheck
     {
         /// <summary>null = free. Else the first few things in the way.</summary>
-        internal static string Touches(bool drive = false)
+        internal static string Touches(bool drive = false) => Hits((w, h) =>
+            System.Enum.GetValues(typeof(FpsOverlay.Spot)).Cast<FpsOverlay.Spot>().Where(s => s != FpsOverlay.Spot.City || drive)
+                  .Select(s => (s.ToString(), FpsOverlay.PlaceOn(w, h, s))));
+
+        /// <summary>The other place looked at for the line: upright along the top edge, right of the middle.</summary>
+        internal static string TouchesUpright() => Hits((w, h) =>
+        {
+            float s = Mathf.Sqrt(w / 1280f * (h / 720f));
+            return new[] { ("upright", new Rect(w * 0.60f, h - 16f * s, 285f * s, 14f * s)) };
+        });
+
+        static string Hits(System.Func<float, float, System.Collections.Generic.IEnumerable<(string name, Rect at)>> places)
         {
             var hits = new System.Collections.Generic.List<string>();
             foreach (var g in Object.FindObjectsByType<Graphic>())
@@ -192,10 +203,9 @@ namespace PSXRacing.EditorTools
                 if (g.canvasRenderer.GetInheritedAlpha() < 0.05f || g is Text empty && string.IsNullOrEmpty(empty.text)) continue;
                 var screen = ((RectTransform)root.transform).rect;
                 var r = On(g is Text t ? Written(t) : g.rectTransform.rect, g.rectTransform, root.transform);
-                foreach (FpsOverlay.Spot spot in System.Enum.GetValues(typeof(FpsOverlay.Spot)))
+                foreach (var (spot, at) in places(screen.width, screen.height))
                 {
-                    if (spot == FpsOverlay.Spot.City && !drive) continue;
-                    var p = FpsOverlay.PlaceOn(screen.width, screen.height, spot);
+                    var p = at;
                     p.position += screen.min;
                     if (!p.Overlaps(r)) continue;
                     bool ground = !(g is Text) && r.xMin <= p.xMin && r.xMax >= p.xMax && r.yMin <= p.yMin && r.yMax >= p.yMax && g.GetComponent<Selectable>() == null;
@@ -400,6 +410,7 @@ namespace PSXRacing.EditorTools
                     yield return Frames(6);
                     MenuGoPlayCheck.Line("    " + rig.Take("pause_" + on, true));
                     pause.OpenSettings(SettingsTab.System);
+                    rig.Adopt();
                     yield return Frames(6);
                     MenuGoPlayCheck.Line("    " + rig.Take("system_" + on, true));
                     open.Invoke(pause, new object[] { false });
@@ -431,6 +442,12 @@ namespace PSXRacing.EditorTools
                 cam.backgroundColor = new Color(0.25f, 0.27f, 0.30f, 1f);
                 cam.nearClipPlane = 0.1f; cam.farClipPlane = 10f;
                 cam.targetTexture = rt;
+                Adopt();
+            }
+
+            /// <summary>What has come up since (the settings menu makes its canvas when it is opened).</summary>
+            internal void Adopt()
+            {
                 foreach (var c in Object.FindObjectsByType<Canvas>())
                 {
                     if (!c.isRootCanvas || !c.isActiveAndEnabled || c.renderMode != RenderMode.ScreenSpaceOverlay) continue;
@@ -450,6 +467,7 @@ namespace PSXRacing.EditorTools
                 Canvas.ForceUpdateCanvases();
                 string touch = FpsPlaceCheck.Touches(drive);
                 Check(touch == null, "nothing of " + name + " stands where the FPS line does", touch);
+                MenuGoPlayCheck.Line("    upright at the top edge it would touch: " + (FpsPlaceCheck.TouchesUpright() ?? "nothing"));
                 var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
                 if (!UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, request)) return "the pipeline takes no request";
                 UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, request);
