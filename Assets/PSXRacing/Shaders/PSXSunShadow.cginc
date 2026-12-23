@@ -88,7 +88,16 @@ float4 _PSXCarShadowParams;
 // texel its own trunk lip cut a staircase into its rear bumper's highlight -
 // but a car beside it, a metre or more along the ray, still does.
 // y = one texel of this map in ray units (the world receiver's slope bias).
+// z, w = one metre in ray units of the cars' map and of the sun's map.
 float4 _PSXCarShadowBias;
+// NO CAR SHADES ITSELF (cars4, 12-23: a row of slanted teeth along the 22B's
+// rear bumper). x above keeps a car's paint clear of what is under 0.45 m up
+// the ray, and a boot lid, a wing or a roof is further than that from the
+// bumper it stands over: its edge came back at 3.9 cm a texel, one step every
+// 20 cm. So the paint says how far up the ray its own body reaches (metres;
+// PSXCarOwnReach there) and nothing nearer than that shades it. Another car, a wall
+// or a bridge is further away and shades it as before. 0 = not a car's body.
+static float psxCarOwnReach = 0.0;
 // rgb = what the haze gains looking straight at the sun (linear),
 // a = how tight that glow is (the exponent). Alpha under 1 = off.
 float4 _PSXFogSun;
@@ -192,7 +201,7 @@ float PSXCarShadow(float3 wpos, float3 N)
     float bias = _PSXCarShadowParams.w + _PSXCarShadowBias.y * tanL;
 #else
     float offsetM = _PSXCarShadowParams.z;
-    float bias = _PSXCarShadowBias.x;
+    float bias = max(_PSXCarShadowBias.x, psxCarOwnReach * _PSXCarShadowBias.z);
 #endif
     float3 p = wpos + N * (offsetM * sqrt(1.0 - ndl * ndl));
     float3 s = mul(_PSXCarShadowMatrix, float4(p, 1.0)).xyz;
@@ -261,7 +270,7 @@ float PSXSunShadowCar(float3 wpos, float3 N, float eyeDist, float leaf, out floa
     float2 f = frac(t);
     float2 uv0 = (floor(t) + 0.5) / res;
     float step1 = 1.0 / res;
-    float z = s.z - _PSXShadowParams.w;
+    float z = s.z - max(_PSXShadowParams.w, psxCarOwnReach * _PSXCarShadowBias.w);
     float s00 = PSXShadowTap(uv0, z, dapple);
     float s10 = PSXShadowTap(uv0 + float2(step1, 0.0), z, dapple);
     float s01 = PSXShadowTap(uv0 + float2(0.0, step1), z, dapple);

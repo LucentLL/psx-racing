@@ -73,9 +73,11 @@ namespace PSXRacing
         /// in metres: what keeps a car's paint out of its own shadow (the
         /// road is never in this map, so it cannot shade itself here).</summary>
         public const float CarNormalOffsetTexels = 1.5f, CarDepthBiasM = 0.03f;
-        /// <summary>The bias for a car's own paint as a receiver: no car
+        /// <summary>The least bias for a car's own paint as a receiver: no car
         /// shades itself from this map (its trunk lip cut a staircase into its
-        /// bumper's highlight), a car a metre or more along the ray still does.</summary>
+        /// bumper's highlight), a car a metre or more along the ray still does.
+        /// The body's own reach up the ray comes on top (12-23, PSXCarOwnReach:
+        /// a boot lid or a wing over half a metre up cut the same staircase).</summary>
         public const float CarSelfBiasM = 0.45f;
         /// <summary>How much of the blob shadow goes in full sun: what is
         /// left (0.45 of it) is the contact darkening under the body.</summary>
@@ -277,13 +279,20 @@ namespace PSXRacing
         static void PushCars()
         {
             Shader.SetGlobalFloat(BlobFadeId, BlobDayFade * Strength);
-            if (!carMapThisFrame) { Shader.SetGlobalVector(CarParamsId, Vector4.zero); return; }
+            // (the box of a car's own body reaches up the rays of both maps: PSXSunShadow.cginc, NO CAR SHADES ITSELF)
+            float carMetre = 1f / (CarTowardM + CarAwayM), sunMetre = 1f / (TowardSunM + AwayM);
+            if (!carMapThisFrame)
+            {
+                Shader.SetGlobalVector(CarParamsId, Vector4.zero);
+                Shader.SetGlobalVector(CarSelfId, new Vector4(CarSelfBiasM * carMetre, 0f, carMetre, sunMetre));
+                return;
+            }
             float texel = CarHalf * 2f / carMap.width;
             Shader.SetGlobalTexture(CarMapId, carMap);
             Shader.SetGlobalMatrix(CarMatrixId, WorldToCarMap);
             Shader.SetGlobalVector(CarParamsId, new Vector4(Strength, carMap.width, texel * CarNormalOffsetTexels,
                                                             CarDepthBiasM / (CarTowardM + CarAwayM)));
-            Shader.SetGlobalVector(CarSelfId, new Vector4(CarSelfBiasM / (CarTowardM + CarAwayM), texel / (CarTowardM + CarAwayM), 0f, 0f));
+            Shader.SetGlobalVector(CarSelfId, new Vector4(CarSelfBiasM * carMetre, texel * carMetre, carMetre, sunMetre));
         }
     }
 }
