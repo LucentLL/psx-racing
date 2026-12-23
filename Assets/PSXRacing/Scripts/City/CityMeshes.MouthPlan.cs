@@ -19,6 +19,8 @@ namespace PSXRacing.City
         public static bool MouthPlanOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHPLAN") != "0";
         const float MpMinRUptown = 4.5f, MpMinR = 7.5f;
         struct MpArm { public float left, right; public byte src; }
+        /// <summary>A street that comes apart into its two halves at the junction has real corners there (MpHalf). OFF until looked at from the seat.</summary>
+        public static bool HalfArmsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_HALFARMS") == "1";
         static Dictionary<int, MpArm> mpPlan; static bool mpMouthsTried;
         /// <summary>The corners' planned radii, by the two arms' ends (MpKey, the lower first).</summary>
         static readonly Dictionary<(long, long), float> mpR = new Dictionary<(long, long), float>();
@@ -56,6 +58,16 @@ namespace PSXRacing.City
         /// <summary>Does a planned arm end here, and where do its corners' edge lines meet (left, right of the way out)?</summary>
         internal static bool MpArmMeet(CityMap.Edge e, int node, out Vector2 meet) => mpMeet.TryGetValue(MpKey(e.index, e.b == node), out meet);
 
+        /// <summary>A two-way street that comes apart into its two halves at the junction itself (South McDowell Street at Trade): the second half is cut against the first ("branch") but is an arm like any other,
+        /// with a corner, a mouth and a crosswalk of its own. Its corner was a straight chord across the walk.</summary>
+        static bool MpHalf(CityMap map, Trims t, CityMap.Edge e, int n)
+        {
+            if (!HalfArmsOn || !MouthPlanOn || e.link || !e.oneway || t.patch == null || !t.patch[n]) return false; int h = t.BranchAt(e, n); if (h < 0) return false; var o = map.edges[h];
+            return o.oneway && !o.link && o.name == e.name && !string.IsNullOrEmpty(e.name) && (o.a == n || o.b == n) && (o.a == n) != (e.a == n) && t.BranchAt(o, n) < 0 && Vector2.Dot(ArmChordDir(map, e, n), ArmChordDir(map, o, n)) > 0.85f;
+        }
+        /// <summary>The same, where the photo's mouth plan has moved it.</summary>
+        internal static bool MpHalfArm(CityMap map, Trims t, CityMap.Edge e, int n) => MouthPlanOn && mpMeet.ContainsKey(MpKey(e.index, e.b == n)) && MpHalf(map, t, e, n);
+
         /// <summary>The fan's surface under a point (the junction this node draws into); false outside it.</summary>
         internal static bool MpFanY(CityMap map, Trims trims, int node, Vector2 q, out float y) { if (!InsideFanY(map, trims, FanKey(trims, node), q, out y)) return false; y += FanProudM; return true; }
 
@@ -67,7 +79,10 @@ namespace PSXRacing.City
         static void MpPull(CityMap map, Trims t, bool[] medianX)
         {
             Mp = default; MpLog.Clear(); MpLoad(map); if (mpPlan == null) return; Mp.planArms = mpPlan.Count; int nn = map.nodes.Length;
-            bool Row(CityMap.Edge e, int n, out MpArm m) { m = default; return !e.link && t.BranchAt(e, n) < 0 && mpPlan.TryGetValue(e.index << 1 | (e.b == n ? 1 : 0), out m); }
+            bool Row(CityMap.Edge e, int n, out MpArm m) { m = default; if (e.link || (t.BranchAt(e, n) >= 0 && !MpHalf(map, t, e, n))) return false; if (mpPlan.TryGetValue(e.index << 1 | (e.b == n ? 1 : 0), out m)) return true;
+                // (one of a street's two halves is read: the other's mouth lies beside it)
+                foreach (int oi in map.nodeEdges[n]) { var o = map.edges[oi]; if (!HalfArmsOn || oi == e.index || o.a == o.b || !(t.BranchAt(e, n) == oi || (t.BranchAt(o, n) == e.index && MpHalf(map, t, o, n))) || !mpPlan.TryGetValue(oi << 1 | (o.b == n ? 1 : 0), out m)) continue; m.left = m.right = Mathf.Max(m.left, m.right); return true; }
+                return false; }
             bool Inner(CityMap.Edge e) => e.a != e.b && t.patch[e.a] && t.patch[e.b] && (e.length - t.atA[e.index] - t.atB[e.index] < 0.6f || medianX[e.index] || (mitreFanEdge != null && mitreFanEdge[e.index]));
             var parent = new int[nn]; for (int i = 0; i < nn; i++) parent[i] = i; int Find(int x) { while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
             if (ClustersOn) foreach (var e in map.edges) if (Inner(e)) { int ra = Find(e.a), rb = Find(e.b); if (ra != rb) parent[Mathf.Max(ra, rb)] = Mathf.Min(ra, rb); }
@@ -108,7 +123,7 @@ namespace PSXRacing.City
             foreach (int n in g)
                 foreach (int ei in map.nodeEdges[n])
                 {
-                    var e = map.edges[ei]; if (e.a == e.b || (joined ? inner(e) : medianX[ei]) || t.BranchAt(e, n) >= 0) continue; var x = new MpEnd { e = e, node = n, old = t.TrimAt(e, n) }; x.row = row(e, n, out x.m);
+                    var e = map.edges[ei]; if (e.a == e.b || (joined ? inner(e) : medianX[ei]) || (t.BranchAt(e, n) >= 0 && !MpHalf(map, t, e, n))) continue; var x = new MpEnd { e = e, node = n, old = t.TrimAt(e, n) }; x.row = row(e, n, out x.m);
                     // (the arm where its mouth is about to be: its direction and its edges there)
                     x.s = x.row ? Mathf.Clamp(Mathf.Max(x.m.left, x.m.right), Mathf.Min(2f, x.old), x.old) : x.old; float s = Mathf.Clamp(e.a == n ? x.s : e.length - x.s, 0f, e.length); x.p = e.PointAt(s); x.u = e.a == n ? e.TangentAt(s) : -e.TangentAt(s); var left = new Vector2(-x.u.y, x.u.x);
                     LineModel.Extents(e, s, out float em, out float ep); float eL = e.a == n ? ep : em, eR = e.a == n ? em : ep; x.l = x.p + left * eL; x.r = x.p - left * eR; x.need = MpClear(map, t, e, n, medianX); var d = x.p - c; x.ang = d.sqrMagnitude > 0.25f ? Mathf.Atan2(d.y, d.x) : Mathf.Atan2(x.u.y, x.u.x); L.Add(x);
@@ -135,6 +150,8 @@ namespace PSXRacing.City
                 }
                 L[i] = A; L[j] = B;
             }
+            // (the two halves of one street keep one mouth: the second is cut against the first)
+            for (int i = 0; i < L.Count; i++) { var x = L[i]; if (!MpHalf(map, t, x.e, x.node)) continue; int h = t.BranchAt(x.e, x.node); for (int j = 0; j < L.Count; j++) { var y = L[j]; if (y.e.index != h || y.node != x.node) continue; x.need = y.need = Mathf.Max(x.row ? Mathf.Max(x.need, Mathf.Min(x.s, x.old)) : x.old, y.row ? Mathf.Max(y.need, Mathf.Min(y.s, y.old)) : y.old); L[i] = x; L[j] = y; } }
             foreach (var z in L)
             {
                 var x = z; if (!x.row) continue; x.need = Mathf.Max(x.need, Mathf.Min(x.s, x.old)); Mp.arms++; mpMeet[MpKey(x.e.index, x.e.b == x.node)] = new Vector2(x.meetL, x.meetR); if (x.need >= x.old - 0.05f) { if (MpWatch != null) MpLog.Add($"n{x.node} e{x.e.index} '{x.e.name}' {x.old:0.0} stays, needs {x.need:0.0} (plan {x.m.left:0.0} | {x.m.right:0.0} src {x.m.src}, edge lines meet at {x.meetL:0.0} | {x.meetR:0.0})"); continue; }

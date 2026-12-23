@@ -1328,7 +1328,7 @@ namespace PSXRacing.City
                 int nB = Mathf.FloorToInt((hi - lo + gap) / (bar + gap));
                 if (nB < 2) { MarkStats.crosswalksSkipped++; continue; }
                 float start = 0.5f * (lo + hi) - 0.5f * (nB * bar + (nB - 1) * gap);
-                var pieces = new List<Vector2[]>(nB); bool onTop = CitySignals.CpOnFan(map, t, cw);
+                var pieces = new List<Vector2[]>(nB); bool onTop = cw.twin == -2 || CitySignals.CpOnFan(map, t, cw);
                 if (onTop) { }   // (MEDIANS-1222) CitySignals.CpFanPaint lays the whole of it
                 else if (DotTwoLines(e))
                 {

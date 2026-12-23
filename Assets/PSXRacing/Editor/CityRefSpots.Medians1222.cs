@@ -32,6 +32,8 @@ namespace PSXRacing.EditorTools
         const float McCell = 2f; const int McN = 129;   // 256 m tile
         const short McAsphalt = 1, McGrass = 2, McPaved = 3, McWalk = 4, McBed = 5, McConc = 6;
 
+        /// <summary>The track's bed and the water as well (what lies where the ground was cut out).</summary>
+        static bool McWhole;
         static McTile McRead(CityMeshes.TileMeshes tm)
         {
             var t = new McTile { o = tm.origin, cell = new List<int>[McN * McN], face = new List<Vector4>(), faceCell = new List<int>[McN * McN] };
@@ -75,7 +77,7 @@ namespace PSXRacing.EditorTools
                 if (tm.roadSlots == null || s >= tm.roadSlots.Length) return ((short)0, 0); int k = (int)tm.roadSlots[s];
                 return (CityMeshes.RoadSlot(k, out _, out _) ? McAsphalt : k == (int)CityMeshes.Slot.Concrete ? McConc : (short)0, k);
             });
-            Take(tm.kerbs, s => (McConc, (int)CityMeshes.Slot.Concrete)); Take(tm.banks, s => (McGrass, 0)); Take(tm.barriers, s => (McConc, 0));
+            Take(tm.kerbs, s => (McConc, (int)CityMeshes.Slot.Concrete)); Take(tm.banks, s => (McGrass, 0)); Take(tm.barriers, s => (McConc, 0)); if (McWhole) { Take(tm.rail, s => (McConc, 1000)); Take(tm.water, s => (McConc, 1001)); }
             t.tri = l.ToArray(); return t;
         }
 

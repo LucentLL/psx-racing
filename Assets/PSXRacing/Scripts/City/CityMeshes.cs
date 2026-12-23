@@ -11685,7 +11685,7 @@ namespace PSXRacing.City
             bool CurbArc(FanArm A, FanArm B, Vector2 X, float dA, float dB, int earlyB)
             {
                 var eA = map.edges[A.edge]; var eB = map.edges[B.edge];
-                if (trims.BranchAt(eA, A.node) >= 0 || trims.BranchAt(eB, B.node) >= 0) return false;
+                if ((trims.BranchAt(eA, A.node) >= 0 && !MpHalfArm(map, trims, eA, A.node)) || (trims.BranchAt(eB, B.node) >= 0 && !MpHalfArm(map, trims, eB, B.node))) return false;
                 float phi = Mathf.Acos(Mathf.Clamp(Vector2.Dot(A.outDir, B.outDir), -1f, 1f));
                 if (phi < CurbMinPhiDeg * Mathf.Deg2Rad || phi > CurbMaxPhiDeg * Mathf.Deg2Rad) return false;
                 float tanH = Mathf.Tan(phi * 0.5f);
