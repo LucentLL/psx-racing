@@ -63,6 +63,7 @@ namespace PSXRacing
             public float gain, goal, perSecond;
             public float played;        // seconds heard
             public float trim = 1f;
+            public double quietAt = -1; // realtime its volume came to nothing
         }
 
         readonly List<Deck> decks = new List<Deck>();
@@ -304,12 +305,13 @@ namespace PSXRacing
             if (!MusicPrefs.On)
             {
                 // off: the sound is dropped, not played at nothing
-                if (onGain > 0f) return;
+                if (onGain > 0f) { if (now != null) now.quietAt = -1; return; }
+                if (now != null && !Quiet(now)) return;
                 Stop(ref now); Stop(ref old);
                 if (coming != null && coming.done) { MusicLibrary.Drop(coming); coming = null; }
                 return;
             }
-            if (old != null && old.gain <= 0f && old.goal <= 0f && RT > startAt) Stop(ref old);
+            if (old != null && old.gain <= 0f && old.goal <= 0f && RT > startAt && Quiet(old)) Stop(ref old);
 
             if (coming != null && coming.done && stale) { stale = false; MusicLibrary.Drop(coming); coming = null; }
             if (coming != null && coming.done && coming.error != null)
@@ -378,6 +380,14 @@ namespace PSXRacing
                       $"{(p.native ? "the whole file repeats" : $"repeats {p.loopFrom}..{p.loopTo}")}, loaded in {pair.seconds:0.00} s)");
             Changed?.Invoke(t);
             MusicCard.Show(t);
+        }
+
+        /// <summary>A few buffers after its volume came to nothing: the mixer takes a volume up with its next buffer,
+        /// and a source stopped before that is cut off where it was - a tick.</summary>
+        static bool Quiet(Play p)
+        {
+            if (p.quietAt < 0) p.quietAt = RT;
+            return RT - p.quietAt > 0.12;
         }
 
         void Stop(ref Play p)
