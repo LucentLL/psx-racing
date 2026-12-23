@@ -8,15 +8,17 @@ namespace PSXRacing
     /// <summary>
     /// (water4-1223) What a picture of the beach shows, measured on the picture itself. The first shoreline check read "ok"
     /// from the strip's own numbers while the picture had white squares on the dry sand and a line in 12 m straight pieces.
-    ///   * WHITE ON DRY SAND: every 10 cm of sand within 28 m of the lens is looked up in the picture; above the reach of the
-    ///     last two waves none of it may be white.
+    ///   * WHITE ABOVE THE WAVE: every 10 cm of sand within 28 m of the lens is looked up in the picture; above the edge of the
+    ///     wave that runs up now (once it drains: above its reach) none of it may be white, whether that sand is dry or still
+    ///     wet from the wave before. (Until 01:40 it asked only the dry sand above the last TWO waves, and a white spot planted
+    ///     between the two went by.) A spot much smaller than 10 cm can fall between the samples.
     ///   * THE LONGEST STRAIGHT PIECE of the white line (the seen one, traced in the picture), and the sharpest corner of the
     ///     waterline in the ground under it.
     /// Used by the tour (WaterDrive.ShoreLook) and, word for word, by the art bench.
     /// </summary>
     public static class ShoreCheck
     {
-        public const float NearM = 4f, FarM = 28f, StepM = 0.1f;
+        public const float NearM = 2f, FarM = 28f, StepM = 0.1f;
         public const float StraightTolM = 0.12f;   // a piece is straight while the line stays this near its chord
         public const float StraightMaxM = 8f;      // the waves' lobes are 4 to 12 m wide: half of one, and some more
         public const float CornerMaxDeg = 20f;     // over 2 m of waterline (the 12 m squares turned by 45)
@@ -29,7 +31,7 @@ namespace PSXRacing
             public bool LineOk => linePoints >= 40 && straight <= StraightMaxM;
             public bool CornerOk => corner <= CornerMaxDeg;
             static string P(Vector3 p) => p.x.ToString("0.0", CultureInfo.InvariantCulture) + ", " + p.z.ToString("0.0", CultureInfo.InvariantCulture);
-            public string Dry() => !CanJudge ? $"white on dry sand: CANNOT JUDGE, only {sand} spots of dry sand in the picture" : $"white on dry sand: {whiteDry} of {sand} spots" + (whiteDry > 0 ? " (one at " + P(worst) + ")" : "");
+            public string Dry() => !CanJudge ? $"white above the wave: CANNOT JUDGE, only {sand} spots of sand above it in the picture" : $"white above the wave: {whiteDry} of {sand} spots" + (whiteDry > 0 ? " (one at " + P(worst) + ")" : "");
             public string Line() => linePoints < 40 ? $"white line: CANNOT JUDGE, only {linePoints} spots of it in the picture" : $"white line: longest straight piece {straight:0.0} m of {linePoints * StepM:0} m seen (at most {StraightMaxM:0}; at {P(straightAt)})";
             public string Corner() => $"waterline in the ground: sharpest corner {corner:0} degrees within 2 m (at most {CornerMaxDeg:0}; at {P(cornerAt)})";
         }
@@ -39,12 +41,14 @@ namespace PSXRacing
         static float Amp(float n, float al) => Mathf.Clamp(0.66f + 0.22f * Mathf.Sin(n * 2.3999f + al * 0.0083f) + 0.20f * Mathf.Sin(n * 1.113f + 1.7f - al * 0.0217f) + 0.06f * Mathf.Sin(n * 4.1f + al * 0.071f), 0.2f, 1f);
         static float Reach(float n, float al) => 10f * (0.45f + 0.85f * Amp(n, al)) * (1f + 0.16f * (0.5f * Mathf.Sin(al * 0.52f + n * 1.7f) + 0.3f * Mathf.Sin(al * 1.31f + n * 2.9f) + 0.2f * Mathf.Sin(al * 0.233f - n)));
 
-        /// <summary>Metres over the still sea above which the sand is dry now.</summary>
-        static float DryAbove(bool newShore, float al, float t)
+        static float Run(float a) => a < 0.36f ? 1f - Mathf.Pow(1f - a / 0.36f, 1.6f) : 1f;   // (it drains, but what it carried up may lie at its reach)
+
+        /// <summary>Metres over the still sea above which nothing may be white now.</summary>
+        static float WhiteEnds(bool newShore, float al, float t)
         {
-            if (!newShore) return 0.40f + 0.50f + 0.08f + 0.03f;   // PSXLit's SWASH_BASE + RUN + LOBE
-            float n = Mathf.Floor(t / 8.5f + Wob(al));
-            return (Mathf.Max(Reach(n, al), Reach(n - 1f, al)) + 0.4f) * 0.048f;
+            if (!newShore) return 0.40f + 0.50f + 0.08f + 0.03f;   // PSXLit's SWASH_BASE + RUN + LOBE (the old shore: its highest reach)
+            float q = t / 8.5f + Wob(al), n = Mathf.Floor(q);
+            return (Reach(n, al) * Run(q - n) + 0.3f) * 0.048f;
         }
 
         /// <param name="px">the picture, bottom row first</param>
@@ -54,7 +58,8 @@ namespace PSXRacing
         {
             var s = new Seen();
             int n = Mathf.CeilToInt(FarM / StepM);
-            var spots = new List<(int col, float x, float z, float h, Color32 c)>(60000);
+            var spots = new List<(int col, int row, float x, float z, float h, Color32 c)>(60000);
+            int side = 2 * n + 1; var bright = new short[side * side]; for (int k = 0; k < bright.Length; k++) bright[k] = -1;
             var blue = new List<int>(20000);
             for (int i = -n; i <= n; i++)
             {
@@ -69,8 +74,8 @@ namespace PSXRacing
                     if (float.IsNaN(y) || y < seaY + 0.02f || y > seaY + 2.2f) continue;
                     if (!At(worldToClip, new Vector3(x, y, z), out var v) || v.x < 0f || v.x >= 1f || v.y < 0f || v.y >= 1f || hidden != null && hidden(v)) continue;
                     var c = px[Mathf.Min(h - 1, (int)(v.y * h)) * w + Mathf.Min(w - 1, (int)(v.x * w))];
-                    float over = y - seaY - DryAbove(newShore, x, t);
-                    spots.Add((i + n, x, z, over, c));
+                    float over = y - seaY - WhiteEnds(newShore, x, t);
+                    spots.Add((i + n, j + n, x, z, over, c)); bright[(j + n) * side + i + n] = c.b;
                     if (over > 0.10f) blue.Add(c.b);
                 }
             }
@@ -86,11 +91,20 @@ namespace PSXRacing
                     for (int k = 1; k < 24; k++) { float f = k / 24f, g = ground(Mathf.Lerp(eye.x, x, f), Mathf.Lerp(eye.z, z, f)); if (!float.IsNaN(g) && g > Mathf.Lerp(eye.y, y, f) + 0.02f) return true; }
                     return false;
                 }
+                // (wet sand mirrors a pale sky: what is white there is also far brighter than the sand 0.6 m around it)
+                var ring = new List<int>(16);
+                bool Stands(int col, int row, int own)
+                {
+                    ring.Clear();
+                    for (int k = 0; k < 16; k++) { int x = col + Mathf.RoundToInt(6f * Mathf.Cos(k * 0.3927f)), y = row + Mathf.RoundToInt(6f * Mathf.Sin(k * 0.3927f)); if (x >= 0 && y >= 0 && x < side && y < side && bright[y * side + x] >= 0) ring.Add(bright[y * side + x]); }
+                    if (ring.Count < 5) return true;
+                    ring.Sort(); return own > ring[ring.Count / 4] * 1.25f + 6f;
+                }
                 var line = new Dictionary<int, Vector2>();
                 foreach (var p in spots)
                 {
                     if (!White(p.c) || Behind(p.x, p.z)) continue;
-                    if (p.h > 0f) { s.whiteDry++; s.worst = new Vector3(p.x, 0f, p.z); }
+                    if (p.h > 0f) { if (!Stands(p.col, p.row, p.c.b)) continue; s.whiteDry++; s.worst = new Vector3(p.x, 0f, p.z); }
                     else if (!line.TryGetValue(p.col, out var was) || p.z > was.y) line[p.col] = new Vector2(p.x, p.z);   // (the beach faces south: the most inland one)
                 }
                 s.linePoints = line.Count;
