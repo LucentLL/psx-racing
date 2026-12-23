@@ -39,10 +39,34 @@ namespace PSXRacing.City
             return $"style {f.style} use {f.use} mat {f.mat} roof {f.roof} h {f.h:0.0} was {f.wasStyle} flats {f.flats} gable {(f.gable ? 1 : 0)} block {(HouseBlock(f) ? 1 : 0)} lr {(has ? $"kind {i.kind} cls {LcNames[i.cls]} flags {i.flags} lev {i.levels} h0 {i.h0:0.0}" : "-")} parcel {ParcelKindForTools(map, f.centre, out _)} m2 {LrArea(f.pts):0} long {LgKindOf(map, fi, f)}";
         }
 
+        /// <summary>A long low building of the old mill districts (NoDa, Belmont, Optimist Park, Hoskins): a brick factory whatever the map calls it,
+        /// never the metal shed of the interstate's parks (the owner's slide 21: both halves of it are converted factories).</summary>
+        static bool LgMill(CityMap.Footprint f)
+        {
+            if (!SmallBldg3Long || !SmallBldg2On || (skylineBuild && !proxyBuild) || f.part || f.landmark != 0 || f.roof != 0 || f.gable || f.minH > 0.05f || f.h < 4.5f || f.h > 10.5f || f.use == 2 || f.use == 3 || f.style == 3 || f.style == 4 || f.pts == null) return false;
+            if (!Sb12MillPlace(f.centre)) return false;
+            for (int i = 0; i < f.pts.Length; i++) if ((f.pts[(i + 1) % f.pts.Length] - f.pts[i]).sqrMagnitude >= LgMinM * LgMinM) return true;
+            return false;
+        }
+
+        /// <summary>Heights the map has wrong for long buildings seen from the air (storeys counted; no name): the block of flats round a deck in
+        /// NoDa (the owner's slide 19) has five storeys, the map says four.</summary>
+        static readonly (Vector2 at, float h)[] LgKnown = { (new Vector2(554.5f, 7549.1f), 16.2f) };
+        static CityMap lgKnownMap;
+        public static void LgKnownApply(CityMap map)
+        {
+            if (!SmallBldg3Long || !SmallBldg2On || lgKnownMap == map) return;
+            lgKnownMap = map;
+            foreach (var k in LgKnown)
+                foreach (int fi in map.FootprintsInTile(Mathf.FloorToInt(k.at.x / CityMap.FootCell), Mathf.FloorToInt(k.at.y / CityMap.FootCell)) ?? new List<int>())
+                { var f = map.footprints[fi]; if ((f.centre - k.at).sqrMagnitude < 9f) f.h = k.h; }
+        }
+
         /// <summary>Apartments, a plant, or another long building; none for what has a front of its own already.</summary>
         static byte LgKindOf(CityMap map, int fi, CityMap.Footprint f)
         {
             if (f.part || f.landmark != 0 || f.roof != 0 || f.style == 3 || f.style == 4 || f.gable || f.minH > 0.05f || f.h > 32f || CityPoles.Uptown(map, f.centre)) return LgNone;
+            if (LgMill(f)) return LgPlant;
             LrInfo i = default; bool has = lrOf != null && lrOf.TryGetValue(fi, out i);
             if (has && (i.cls == LcShed || i.cls == LcChurch || i.cls == LcStrip)) return LgNone;
             if (f.use == 2 || (has && (i.cls == LcApart || i.kind == LrHomes))) return f.h >= 8f ? LgApart : LgPlain;
@@ -84,7 +108,7 @@ namespace PSXRacing.City
             int n0 = lgSrc.Count;
             for (int i = 0; i < n0 && !any; i++) any = (lgSrc[(i + 1) % n0] - lgSrc[i]).sqrMagnitude >= LgMinM * LgMinM;
             if (!any) return false;
-            any = false;
+            any = kind == LgPlant && LgMill(f);
             lgH = LrHash(f.centre, 53);
             poly.Clear();
             for (int i = 0; i < n0; i++)

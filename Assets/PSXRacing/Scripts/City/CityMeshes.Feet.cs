@@ -69,7 +69,7 @@ namespace PSXRacing.City
                 if (f.h - h1 > 15f) FeetBigDrops.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.0}\t{1:0}\t{2:0.0}\t{3:0}\t{4}\t{5:0.000000}\t{6:0.000000}",
                     f.h - h1, f.h, h1, area, kind == FeetHomes ? "flats" : kind == FeetHouse ? "house" : kind == FeetBig ? "big" : kind == FeetShop ? "shop" : "plain",
                     35.18456015184093 + f.centre.y / 111132.0, -80.81770185962013 + f.centre.x / (111320.0 * System.Math.Cos(35.18456 * System.Math.PI / 180.0))));
-                f.h = h1; f.wasStyle = f.style;
+                f.feetH0 = f.h; f.h = h1; f.wasStyle = f.style;
                 if (f.style == 3) { houses++; continue; }
                 bool has = LrInfoOf(best, out var info);
                 if (kind == FeetHomes || (has && info.kind == LrHomes))

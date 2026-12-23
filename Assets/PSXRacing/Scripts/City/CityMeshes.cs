@@ -12844,7 +12844,7 @@ namespace PSXRacing.City
                 bool covShop = retail && !map.footprintBounds.Contains(f.centre);
                 if (retail && !covShop && LrIs(fi, LcStrip)) covShop = true;   // LOW-RISE CLASSES: a shop outside the loop is a strip centre
                 bool sb3Far = Sb3FarHere && f.style == 4 && !floating && !onOutline && Sb3IsLow(fi);   // SMALL BUILDINGS 3, round 8: a one-storey strip's far copy
-                bool lrShed = wallSlot == Slot.FacadeGlass && !retail && !sb3Far && LowRiseBegin(map, tm, fi, f, fitPoly, floorP, floating, hero);
+                bool lrShed = wallSlot == Slot.FacadeGlass && !retail && !sb3Far && !LgMill(f) && LowRiseBegin(map, tm, fi, f, fitPoly, floorP, floating, hero);
                 float parapet = (covShop || lrShed) && f.roof == 0 ? CovParapetM : 0f;
                 sb3One = covShop && Sb3Strips && FloorFixOn && HmReady() && sb3Low != null && sb3Low.ContainsKey(fi);   // SMALL BUILDINGS 3, round 7
                 if (sb3One || sb3Far) parapet = Sb3ParapetM;

@@ -289,5 +289,49 @@ namespace PSXRacing.City
             }
             return false;
         }
+
+        // =====================================================================
+        //  THE GENERATED SHOP BOXES (CityBuildings.Precompute's frontage loop)
+        // =====================================================================
+        const float Sb12BoxBackM = 55f;
+        static Dictionary<(int, int), List<(Vector2 p, byte v)>> sb12Boxes;
+        static int sb12Paved, sb12Built, sb12Rule, sb12NoSurvey;
+        public static string Sb12BoxReport => !SmallBldg3StripOn || !SmallBldg2On ? "" : $" shop boxes (tools/city/box_survey.py): {sb12Paved} left out on surveyed paving, {sb12Built} kept on a surveyed building, {sb12NoSurvey} without a survey, {sb12Rule} of them left out before a mapped store within {Sb12BoxBackM:0} m;";
+
+        public static void Sb12BoxBegin()
+        {
+            sb12Paved = sb12Built = sb12Rule = sb12NoSurvey = 0;
+            if (sb12Boxes != null || !SmallBldg3StripOn || !SmallBldg2On) return;
+            sb12Boxes = new Dictionary<(int, int), List<(Vector2, byte)>>();
+            var t = Resources.Load<TextAsset>("charlotte_boxes"); if (t == null) return;
+            var b = t.bytes;
+            for (int o = 0; o + 9 <= b.Length; o += 9)
+            {
+                var p = new Vector2(System.BitConverter.ToInt32(b, o) * 0.1f, System.BitConverter.ToInt32(b, o + 4) * 0.1f);
+                var k = (Mathf.FloorToInt(p.x / 8f), Mathf.FloorToInt(p.y / 8f));
+                if (!sb12Boxes.TryGetValue(k, out var l)) sb12Boxes[k] = l = new List<(Vector2, byte)>(2);
+                l.Add((p, b[o + 8]));
+            }
+        }
+
+        /// <summary>Does the made-up shop at c stand on a real car park? The survey's verdict on its plan (Resources/charlotte_boxes.bytes), and
+        /// where there is none a mapped building that is no house behind it (away from the road) within <see cref="Sb12BoxBackM"/>.</summary>
+        public static bool Sb12BoxOut(CityMap map, Vector2 c, Vector2 nrm, float bw, float bd)
+        {
+            if (!SmallBldg3StripOn || !SmallBldg2On || sb12Boxes == null) return false;
+            int cx = Mathf.FloorToInt(c.x / 8f), cz = Mathf.FloorToInt(c.y / 8f); byte v = 0; float best = 25f;
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                    if (sb12Boxes.TryGetValue((cx + dx, cz + dz), out var l))
+                        foreach (var q in l) { float d = (q.p - c).sqrMagnitude; if (d < best) { best = d; v = q.v; } }
+            if (v == 1) { sb12Paved++; return true; }
+            if (v == 2) { sb12Built++; return false; }
+            sb12NoSurvey++;
+            var tan = new Vector2(-nrm.y, nrm.x);
+            for (int s = -1; s <= 1; s++)
+                for (float d = bd * 0.5f; d <= Sb12BoxBackM; d += 5f)
+                    if (map.AnyFootprintNear(c + tan * (0.4f * bw * s) + nrm * d, 2f, true)) { sb12Rule++; return true; }
+            return false;
+        }
     }
 }

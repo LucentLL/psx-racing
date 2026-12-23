@@ -438,6 +438,11 @@ namespace PSXRacing.City
             public bool feetUse;
             /// <summary>A house to the GROUND (walks, kerbs, yards, pads): <see cref="style"/> 3 before any corrected height.</summary>
             public bool GroundHouse => (wasStyle == 255 ? style : wasStyle) == 3;
+            /// <summary>Its height before the correction (0: never changed), and the pack tower that height would have stood on its lot
+            /// (CityBuildings.SubstituteTowers): gone with the height, but the ground under it stays laid as for one.</summary>
+            public float feetH0;
+            public byte propGround;
+            public bool GroundProp => propKind != 0 || propGround != 0;
             public Vector2 centre;     // OBB centre
             public Vector2 u;          // OBB long axis, unit
             public float hu, hv;       // OBB half extents along u and across it
