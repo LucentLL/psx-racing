@@ -212,8 +212,8 @@ namespace PSXRacing.EditorTools
             CityMeshes.EnsureMarks(map, t);
             if (!map.NearestRoadPoint(P0, 60f, false, out int e0, out float s0, out _)) { Fail("no road within 60 m of the point"); FinishTo("city_linespot.txt"); return; }
             var E0 = map.edges[e0];
-            Line($"LINE SPOT '{tag}': ({P0.x:0.0},{P0.y:0.0}) hdg {hdg:0.0}; PSX_CITY_SPLITAXIS {LineModel.SplitAxis}, taper floors {(LineModel.TaperFloorOn ? "on" : "off")}, PSX_CITY_LINEFIX {(LineModel.LineFixOn ? "on" : "off")}; graph {map.graphHash:x8}; on e{e0} '{E0.name}' s {s0:0.0}");
-            Line($"  LANE FIT (the seven-lane street, PSX_CITY_LINEFIX): {LineModel.LaneFitWays} ways listed, {LineModel.LaneFitEdges} edges on the seven-lane profile with their tagged lanes");
+            Line($"LINE SPOT '{tag}': ({P0.x:0.0},{P0.y:0.0}) hdg {hdg:0.0}; PSX_CITY_SPLITAXIS {LineModel.SplitAxis}, taper floors {(LineModel.TaperFloorOn ? "on" : "off")}, PSX_CITY_LINEFIX {(CityMeshes.LineFixOn ? "on" : "off")}, PSX_CITY_ROADLINES {(LineModel.RoadLinesOn ? "on" : "off")}; graph {map.graphHash:x8}; on e{e0} '{E0.name}' s {s0:0.0}");
+            Line($"  LANE FIT (the seven-lane street, PSX_CITY_ROADLINES): {LineModel.LaneFitWays} ways listed, {LineModel.LaneFitEdges} edges on the seven-lane profile with their tagged lanes");
             { int q = 0; foreach (var l in LineModel.LaneFitLog) if (q++ < 80) Line("    " + l); }
             Line($"  RELAYS city-wide: {LineModel.RelayJoins} joins relayed ({LineModel.RelayShort} short, {LineModel.RelayBayCross} bay crossings); {LineModel.RelayHandOvers} hand-overs with no line moved; {LineModel.OuterLaneEnds} lane-count changes eased on the outer turn lane's side; {LineModel.CentreRunsMade} short centre-lane bays drawn as two-way lanes ({LineModel.CentreRunEdges} edges)");
             var splitNodes = new HashSet<int>();
