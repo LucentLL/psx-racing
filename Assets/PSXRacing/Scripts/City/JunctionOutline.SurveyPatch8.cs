@@ -511,7 +511,7 @@ namespace PSXRacing.City
             var o = new Vector2(origin.x, origin.z); var S = throughStrips; int n = S.Count;
             // 1 / 2: the strip starts / ends on its arm's row
             int At(ThroughStrip s, Vector2 p) { if (!js.rowOf.TryGetValue(s.armA, out float r) && !(s.armB >= 0 && js.rowOf.TryGetValue(s.armB, out r))) return 0; foreach (int ei in new[] { s.armA, s.armB }) if (ei >= 0 && js.rowOf.TryGetValue(ei, out float row)) { CityElevation.ProjectOn(map.edges[ei], p + o, out float sp); if (Mathf.Abs(sp - row) < 0.8f) return 1; } return 0; }
-            int Rank(int e) => e < 0 ? 0 : map.edges[e].link ? 0 : 10 + map.edges[e].cls;
+            int Rank(int e) => e < 0 ? 0 : map.edges[e].link ? (js.slip && js.inside.Contains(e) ? 0 : 1) : 10 + map.edges[e].cls;   // (a slip gives way to the ramp it leaves)
             for (int i = 0; i < n; i++)
             {
                 var A = S[i]; if (A.armA < 0 || A.armB == -4 || A.c.Count < 2) continue;
