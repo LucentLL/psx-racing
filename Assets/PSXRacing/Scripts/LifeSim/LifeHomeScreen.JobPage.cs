@@ -157,7 +157,7 @@ namespace PSXRacing.LifeSim
             JobTile(2, x, y, cw, th, "warning", "MISSED SHIFTS", misses + " OF " + WorkSchedule.LayoffMisses,
                 "IN " + WorkSchedule.LayoffWindowDays + " DAYS;  " + WorkSchedule.LayoffMisses + " = LAID OFF", misses > 0 ? MenuKit.Bad : MenuKit.Good);
             int rep = Mathf.RoundToInt(S.workRep);
-            JobTile(3, x, y, cw, th, "star", "WORK REP", rep + " OF 100", null, rep >= 50 ? MenuKit.Good : MenuKit.Bad, S.workRep / 100f);
+            JobTile(3, x, y, cw, th, "star", "WORK REP", rep + " OF 100", null, rep >= 50 ? MenuKit.Good : rep >= 10 ? MenuKit.Accent : MenuKit.Bad, S.workRep / 100f);   // (a new hire has 25: no alarm)
             y -= th + CdGap;
 
             // ---- the week ----

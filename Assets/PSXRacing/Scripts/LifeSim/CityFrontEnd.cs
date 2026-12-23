@@ -407,7 +407,7 @@ namespace PSXRacing.LifeSim
         }
 
         static string CarLine(CarSpec c) =>
-            CarSpec.ToHp(c.hp) + " HP  ·  " + c.kg.ToString("N0") + " KG  ·  " + c.drv +
+            CarSpec.ToHp(c.hp) + " HP  ·  " + Upgrades.WeightText(c.kg).ToUpperInvariant() + "  ·  " + c.drv +
             " · " + DriveSide.Label(c.id) +
             (c.modelYear > 0 ? "  ·  " + c.modelYear : "");
 

@@ -187,6 +187,23 @@ namespace PSXRacing.EditorTools
             yield return Frames();
         }
 
+        /// <summary>Texts on screen whose letters were cut for another scale than the canvas has (they look soft).</summary>
+        static string Soft()
+        {
+            var last = typeof(TextGenerator).GetField("m_LastSettings", BindingFlags.NonPublic | BindingFlags.Instance);
+            if (last == null) return "no m_LastSettings";
+            int all = 0; var soft = new System.Collections.Generic.List<string>();
+            foreach (var t in Object.FindObjectsByType<Text>())
+            {
+                if (!t.isActiveAndEnabled || t.canvas == null || string.IsNullOrEmpty(t.text) || t.cachedTextGenerator.characterCount == 0) continue;
+                all++;
+                float cut = ((TextGenerationSettings)last.GetValue(t.cachedTextGenerator)).scaleFactor;
+                if (Mathf.Abs(cut - t.pixelsPerUnit) > 0.01f * t.pixelsPerUnit) soft.Add(t.text + " " + cut.ToString("0.00") + "/" + t.pixelsPerUnit.ToString("0.00"));
+            }
+            if (all == 0) return "no text on screen";
+            return soft.Count == 0 ? null : soft.Count + " of " + all + ": " + string.Join(", ", soft.Take(4));
+        }
+
         IEnumerator IsStreet(string what)
         {
             int town = PSXRacing.Town.TownLayout.HomeSceneIndex;
@@ -270,6 +287,14 @@ namespace PSXRacing.EditorTools
             Call("Rebuild");
             yield return Frames();
             Check((int)Get("pagerPages") <= 1, "one screen", Get("pagerPages"));
+            Check(Soft() == null, "every letter is cut for the size it is shown at", Soft());
+            Set("tab", "carmenu");
+            Call("Rebuild");
+            yield return Frames();
+            Check(Soft() == null, "and on the car's page", Soft());
+            Set("tab", "plate");
+            Call("Rebuild");
+            yield return Frames();
             if (Press("Btn_PLATE_CLEAR", "CLEAR")) yield return Frames();
             foreach (var k in new[] { "Key_R", "Key_E", "Key_D", "Key_DASH", "Key_8", "Key_9" }) { Press(k, "key " + k); yield return Frames(2); }
             if (Press("Btn_PLATE_DELETE", "DELETE")) yield return Frames();

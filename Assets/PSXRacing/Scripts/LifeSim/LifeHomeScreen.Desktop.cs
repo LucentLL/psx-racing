@@ -698,7 +698,7 @@ namespace PSXRacing.LifeSim
             else Line("FOR SALE IN THE HERALD", MenuKit.Accent, true);
             if (spec != null)
             {
-                Line(CarSpec.ToHp(spec.hp) + " hp  ·  " + spec.kg + " kg  ·  " + spec.drv + " · " + DriveSide.Label(spec.id) +
+                Line(CarSpec.ToHp(spec.hp) + " hp  ·  " + Upgrades.WeightText(spec.kg) + "  ·  " + spec.drv + " · " + DriveSide.Label(spec.id) +
                      "  ·  " + spec.gears + "-speed  ·  " + spec.modelYear + "  ·  " +
                      Mathf.RoundToInt(SpeedUnits.FromKmh(spec.topSpeedMps * 3.6f)) + SpeedUnits.Suffix, Color.white);
                 string boost = spec.IsTurbo ? "turbo" : spec.IsSupercharged ? "supercharged" : "naturally aspirated";

@@ -32,7 +32,7 @@ namespace PSXRacing.LifeSim
             }
             float ly = sy - sh - G;
             string figures = v.car.odoMiles.ToString("N0") + " MI  ·  CONDITION " + listing.cond +
-                             (spec != null ? "  ·  " + CarSpec.ToHp(spec.hp) + " HP  ·  " + spec.kg + " KG  ·  " + spec.drv + "  ·  " + DriveSide.Label(spec.id).ToUpperInvariant() : "");
+                             (spec != null ? "  ·  " + CarSpec.ToHp(spec.hp) + " HP  ·  " + Upgrades.WeightText(spec.kg).ToUpperInvariant() + "  ·  " + spec.drv + "  ·  " + DriveSide.Label(spec.id).ToUpperInvariant() : "");
             EvLine(figures, 20, ColL, ly, lw, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.8f);
             ly -= 28f;
 
