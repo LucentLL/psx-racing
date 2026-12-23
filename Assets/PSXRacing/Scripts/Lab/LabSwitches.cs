@@ -1181,10 +1181,10 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                // (music 12-22) every sound stood still for up to a second while a city loaded: AudioToneChain's note
-                id = "soundnative", group = LabGroup.Cars, name = "SOUND: NO GAPS IN LOADS", when = LabWhen.Now,
+                // (music 12-22) every sound stood still in a city's load and in long frames of a drive: AudioToneChain's note
+                id = "soundnative", group = LabGroup.Cars, name = "SOUND: NO DROPOUTS", when = LabWhen.Now,
                 def = () => AudioToneChain.NativeDefault,
-                look = "The engines must sound the same with both. NEW, after the game was started with it: music and engines no longer drop out while a city loads.",
+                look = "The engines must sound the same with both. NEW, once the game was started with it: music and engines no longer drop out in a load or a long frame. A camcorder replay brings the dropouts back until the next start.",
                 env = new[] { "PSX_SOUND_NATIVE" }, members = new[] { "AudioToneChain.Native" },
             });
             // ---- TRAFFIC --------------------------------------------------------
