@@ -40,6 +40,8 @@ import turn_bays, lane_photos
 STEP = 10.0
 REAL_LANE, LANE_TOL = 3.0, 0.3
 WIDTH_SLOPE, SHIFT_SLOPE = 1.0 / 15.0, 1.0 / 20.0
+EDGE_MEETS = os.environ.get('LP_EDGEMEETS', '1') != '0'      # (LANES-15) the kerb goes straight on across a junction where the survey's does
+CORNER_M = 12.0          # no survey sample nearer to a junction than this says where the kerb stands (a corner's radius)
 JZ = 30.0
 BRIDGE_HOLD_M = 16.0
 KERB_EASE = float(os.environ.get('LP_KERB', '1.8'))      # a kerb moves no faster than 1 in (this x the MUTCD rate)
@@ -922,6 +924,27 @@ def main(today=frozenset(), sourced=None):
         fwd = (e["b"] == n) if into else (e["a"] == n)
         return (plus, minus) if fwd else (minus, plus)
 
+    # (LANES-15) LP_HANDS: where a photograph unrolled along the road gives the lanes' middle and both kerbs (edge, metres from node a, middle, left
+    # kerb, right kerb; metres off the map line, + left of a -> b for the middle): it goes before the survey there, and 45 m on it has faded out
+    HANDS = defaultdict(list)
+    if os.environ.get('LP_HANDS'):
+        for ln_ in open(os.environ['LP_HANDS'], encoding='utf-8'):
+            q = ln_.split()
+            if len(q) >= 5 and q[0].isdigit(): HANDS[int(q[0])].append((float(q[1]),) + tuple(None if v_ == '-' else float(v_) for v_ in q[2:5]))
+        for q in HANDS.values(): q.sort()
+    def by_hand(rows, s, vL, vR, vS):
+        a_, b_ = rows[0][0], rows[-1][0]; w = 1.0 if a_ <= s <= b_ else max(0.0, 1.0 - (a_ - s if s < a_ else s - b_) / 45.0); out_ = []
+        if w <= 0.0: return vL, vR, vS
+        for k, v in ((2, vL), (3, vR), (1, vS)):
+            pts_ = [(x[0], x[k]) for x in rows if x[k] is not None]
+            h = pts_[0][1] if s <= pts_[0][0] else pts_[-1][1] if s >= pts_[-1][0] else next(p0[1] + (p1[1] - p0[1]) * (s - p0[0]) / (p1[0] - p0[0]) for p0, p1 in zip(pts_, pts_[1:]) if p0[0] <= s <= p1[0])
+            out_.append(h if v is None else v + (h - v) * w)
+        return tuple(out_)
+    STRAIGHT = {}                   # (node, edge) -> metres that edge's lanes move to the left, travelling into the node (LP_STRAIGHT)
+    if os.environ.get('LP_STRAIGHT'):
+        for ln_ in open(os.environ['LP_STRAIGHT'], encoding='utf-8'):
+            q = ln_.split('\t')
+            if q[0].isdigit(): STRAIGHT[int(q[0]), int(q[1])] = float(q[2])
     HELD = {}                       # (ci, end) -> the re-anchored run's own shift there, in the chain's frame (+ left along it): in the plan, not the game's
     PART = {}                       # (ci, end) -> ("free",) | ("rule",) | ("pair", cj, endj)
     NEXT = {}                       # (ci, end) -> the straight-on edge the end meets section to section (mitred), or None
@@ -955,7 +978,8 @@ def main(today=frozenset(), sourced=None):
     # their real place, so a lane that opens on one side is no bend.
     JE = defaultdict(float); STEPS = defaultdict(list); heldBy = {} # heldBy: (ci, end) -> the edge ends the game leaves alone there
     def lay_steps(ci):
-        d_ = {eb: v for eb, v, ks_ in STEPS[ci]}; j_ = 0.0
+        d_ = defaultdict(float); j_ = 0.0
+        for eb, v, ks_ in STEPS[ci]: d_[eb] += v
         for ei, _ in chains[ci]: j_ += d_.get(ei, 0.0); JE[ei] = j_
     if HOLD_RUNS and JOINS:
         js = defaultdict(float)
@@ -965,7 +989,8 @@ def main(today=frozenset(), sourced=None):
         for ci, ch in enumerate(chains):
             if ci not in base: continue
             for (ea, fa), (eb, fb) in zip(ch, ch[1:]):
-                n = edges[ea]["b"] if fa else edges[ea]["a"]; ka, kb = (ea, 1 if fa else 0), (eb, 0 if fb else 1)
+                n = edges[ea]["b"] if fa else edges[ea]["a"]; ka, kb = (ea, 1 if fa else 0), (eb, 0 if fb else 1); st_ = STRAIGHT.get((n, ea), 0.0) + STRAIGHT.get((n, eb), 0.0)
+                if st_ and n not in spltNodes and not edges[ea]["bridge"] and not edges[eb]["bridge"]: STEPS[ci].append((eb, st_, set())); stats["straight on: joints inside a road set right"] += 1
                 if (ka in js or kb in js) and n not in spltNodes and not edges[ea]["bridge"] and not edges[eb]["bridge"]:
                     STEPS[ci].append((eb, (js.get(ka, 0.0) if fa else -js.get(ka, 0.0)) - (js.get(kb, 0.0) if fb else -js.get(kb, 0.0)), {k for k in (ka, kb) if k in js}))
             lay_steps(ci)
@@ -1086,7 +1111,7 @@ def main(today=frozenset(), sourced=None):
     for (ci, i), (dl, oi, so) in TWIN.items():
         d = CH[ci][0][i]; V = raw_shift[ci][0]; me = V[i + 1] if d["fwd"] else -V[i + 1]
         r_ = sampled(raw_shift, oi, so, lambda t, f: t[0]); ot = 0.0 if r_ is None else (r_[0] if r_[1] else -r_[0])
-        room = ROOM[ci, i] - (left_lanes(d["ei"]) + left_lanes(oi))
+        room = ROOM[ci, i] - (left_lanes(d["ei"]) + left_lanes(oi)) + (missing(d["ei"], d["s"])[0] + missing(oi, so)[0] if NARROW else 0.0)     # (LANES-15: a lane that is not there yet takes no room)
         ex = me + ot - room
         if str(d["ei"]) in DBG_TWIN: print('twin e%d s %.0f beside e%d s %.0f: lines %.2f apart, lanes %.2f + %.2f, shifts %.2f %.2f, room %.2f, too much %.2f, survey inner %s known %s short %s pins %s' % (d["ei"], d["s"], oi, so, dl, left_lanes(d["ei"]), left_lanes(oi), me, ot, room, ex, d['L' if d['fwd'] else 'R'], raw_shift[ci][1], raw_shift[ci][2], [PART[ci, q_][0] for q_ in (0, 1)]), flush=True)
         if ex <= 0.01: continue
@@ -1105,6 +1130,50 @@ def main(today=frozenset(), sourced=None):
     stats["samples: lanes kept off the other carriageway"] = cut_sh
 
     def into_sign(end): return 1.0 if end == 1 else -1.0       # a chain-frame value (+ left along the chain) in the frame of travel INTO the node
+    # (LANES-15, 12-23) THE MIDDLE OF THE LANES THAT ARE THERE. Where a lane of the road is not open yet at its end, the plan's place (the middle of all
+    # its lanes) stands half a lane beside the middle of the lanes there; the two arms of a crossing shared the first, so South Boulevard's four lanes
+    # stood 1.8 m to the right on one side of n7424 and 1.8 m to the left on the other.
+    for (ci, end), part in sorted(PART.items()):
+        if ci not in raw_shift or part[0] != "pair" or not CH[ci][0]: continue
+        mL, mR = hereW.get((ci, 0 if end == 0 else len(CH[ci][0]) - 1), (0.0, 0.0)); z_ = 0.5 * (mL - mR)
+        if abs(z_) < 0.3: continue
+        ei = (chains[ci][0] if end == 0 else chains[ci][-1])[0]; k_ = (ei, 0 if edges[ei]["a"] == node_of(ci, end) else 1)
+        HELD[ci, end] = HELD.get((ci, end), 0.0) + z_; heldBy.setdefault((ci, end), {k_} if HOLD_RUNS and JOINS and k_ in js else set()); stats["ends where the lanes that are there hold the middle"] += 1
+    # (LANES-15, 12-23) LANE AGAINST LANE ACROSS A JUNCTION. Two one-way arms that share one MIDDLE miss each other by half a lane wherever their
+    # counts differ by one: three lanes of McDowell Street ran onto two that stood 1.8 m aside (54 junctions). Their lanes stand on one grid now;
+    # which of the possible places: the one nearest to where the two pavements lie, a painted bay on the larger arm counting for its side.
+    if os.environ.get('LP_LANEGRID', '1') == '1':
+        def grid_end(ci, end):
+            ei, fwd = chains[ci][0] if end == 0 else chains[ci][-1]; i_ = into_sign(end); V = raw_shift[ci][0]; v = V[-1] if end == 1 else V[0]
+            return ei, i_, i_ * offN[ei] * (1.0 if fwd else -1.0), i_ * v, i_ * HELD.get((ci, end), 0.0), (edges[ei]["b"] == node_of(ci, end))
+        for (ci, end), part in sorted(PART.items()):
+            if part[0] != "pair" or ci not in raw_shift or part[1] not in raw_shift or (part[1], part[2]) < (ci, end): continue
+            ea, ia, oa, va, ha, arrA = grid_end(ci, end); eb, ib, ob, vb, hb, arrB = grid_end(part[1], part[2])
+            if not edges[ea]["oneway"] or not edges[eb]["oneway"] or edges[ea]["link"] or edges[eb]["link"]: continue
+            na, nb_ = lanes_of(newProf[ea]), lanes_of(newProf[eb]); g = (oa + ha) + (ob + hb); r_ = (oa + va) + (ob + vb)      # A's middle - B's, + left, travelling into the node along A
+            half = LC.LANE * 0.5; ds_ = [half * k for k in range(-abs(na - nb_), abs(na - nb_) + 1, 2)]
+            if min(abs(g - d_) for d_ in ds_) <= 0.3: continue
+            big = ea if na > nb_ else eb; bias = 0.0
+            if na != nb_ and split.get(big) and (arrA if big == ea else arrB):                       # the larger arm arrives here with its bays painted
+                tb = split[big].get("tF", 0); nF_ = split[big].get("nF", 0); lft, rgt = bin(tb & ((1 << max(1, nF_ // 2 + nF_ % 2)) - 1)).count('1'), bin(tb >> max(1, nF_ // 2 + nF_ % 2)).count('1')
+                bias = 1.0 if lft > rgt else -1.0 if rgt > lft else 0.0                          # (a bay on the left: its middle lies left of the through lanes')
+            want = min(ds_, key=lambda d_: abs(d_ - r_) - (0.9 if bias * d_ > 0 else 0.0)); c_ = want - g
+            if abs(c_) > 3.0: stats["one-way arms more than 3 m off the lane grid: left"] += 1; continue
+            for (cx, ex), ex_i, ei_ in (((ci, end), ia, ea), ((part[1], part[2]), ib, eb)):
+                k_ = (ei_, 0 if edges[ei_]["a"] == node_of(cx, ex) else 1)
+                HELD[cx, ex] = HELD.get((cx, ex), 0.0) + 0.5 * c_ * ex_i; heldBy.setdefault((cx, ex), {k_} if HOLD_RUNS and JOINS and k_ in js else set())
+            stats["junctions of a one-way street whose lanes stand on one grid now"] += 1
+    # (LANES-15, 12-23) WHAT THE LINE GATE'S OWN CHECK MEASURED: STRAIGHT (CityAudit.StraightOn) lists for every junction how far the lanes that
+    # leave stand beside the lanes that arrive, in the state an earlier plan gave. The list splits it between the two arms so that both keep to
+    # the surveyed pavement; a road whose two directions want opposite moves (a turn lane on one side only) is left in the middle.
+    if STRAIGHT:
+        for (ci, end), part in sorted(PART.items()):
+            if ci not in raw_shift or part[0] == "free": continue
+            n = node_of(ci, end); ei = (chains[ci][0] if end == 0 else chains[ci][-1])[0]
+            v = STRAIGHT.get((n, ei), 0.0)
+            if not v or n in spltNodes: continue
+            k_ = (ei, 0 if edges[ei]["a"] == n else 1); HELD[ci, end] = HELD.get((ci, end), 0.0) + v * into_sign(end); heldBy.setdefault((ci, end), {k_} if HOLD_RUNS and JOINS and k_ in js else set())
+            stats["straight on: arms moved so that lane meets lane"] += 1
     for pass_ in range(12):
         pins = defaultdict(dict)
         for (ci, end), part in PART.items():
@@ -1261,7 +1330,14 @@ def main(today=frozenset(), sourced=None):
             v0, v1 = pins[ci].get(0), pins[ci].get(1)
             if v0 is None: v0 = v1 if v1 is not None else 0.0
             if v1 is None: v1 = v0
-            V = [v0 + (v1 - v0) * (x / x0 if x0 > 0 else 0.0) for x in X]
+            # (LANES-15, 12-23) and from a bridge to the next one: the deck keeps the game's own place, so the road has to meet it there (Pleasant
+            # Road's lanes stood 4 m beside the bridge's: the road outside the county's survey ran straight from one far junction to the other)
+            at_ = {0: v0, len(X) - 1: v1}; at_.update({i: v for i, v in pn.items() if 0 < i < len(X) - 1 and CH[ci][0][i - 1]["br"]}); ia = sorted(at_)
+            if len(ia) > 2 and 0 not in pins[ci]: at_[0] = at_[ia[1]]
+            if len(ia) > 2 and 1 not in pins[ci]: at_[ia[-1]] = at_[ia[-2]]
+            V = [0.0] * len(X)
+            for ja, jb in zip(ia, ia[1:]):
+                for i in range(ja, jb + 1): V[i] = at_[ja] + (at_[jb] - at_[ja]) * ((X[i] - X[ja]) / (X[jb] - X[ja]) if X[jb] - X[ja] > 1e-6 else 0.0)
         else: V = straight(X, lipschitz(X, V, k_rate, pin=pn or None), LANE_TOL_M, pin=pn or None)
         if max(abs(v) for v in V) < 0.15 and not any(JX): V = [0.0] * len(X)
         SHA[ci] = V; SHIFT[ci] = [v - j for v, j in zip(V, JX)]
@@ -1380,6 +1456,17 @@ def main(today=frozenset(), sourced=None):
             tv, known = [], []
             for i in range(len(S)):
                 f = fillv(sm, xs, i, 50.0); known.append(f is not None); tv.append(f if f is not None else rule[i])
+            if not any(known) and EDGE_MEETS:
+                # (LANES-15) a block whose middle the survey could not measure (Rozzelles Ferry e7596: 15.5 m of pavement on both sides of it, 8 m on
+                # it): its samples near the two junctions, no nearer than a corner's radius, say it
+                for i, d in enumerate(S):
+                    if d[side] is not None and min(d["s"], edges[d["ei"]]["length"] - d["s"]) >= CORNER_M: sm[i] = d[side]
+                got_ = [v_ for v_ in sm if v_ is not None]
+                if got_:
+                    m_ = med(got_); sm = [None if v_ is None else m_ for v_ in sm]; stats["kerb sides known from the samples near a junction only"] += 1
+                    tv, known = [], []
+                    for i in range(len(S)):
+                        f = fillv(sm, xs, i, 120.0); known.append(f is not None); tv.append(f if f is not None else rule[i])
             if not any(known): out.append(None); continue
             twin_ = DIVIDED and edges[ch[0][0]]["oneway"] and (k_ == 0) == ch[0][1] and any((ci, i) in TWIN for i in range(len(S)))
             if twin_ and DIV_RATE <= 0:
@@ -1481,10 +1568,37 @@ def main(today=frozenset(), sourced=None):
             else:
                 nb_ = rule_edges(NEXT[ci, end], node_of(ci, end), into=(end == 0))[k_]
                 sg = 1.0 if k_ == 0 else -1.0; edgePin[ci, end, k_] = nb_ + sg * SHIFT[ci][-1 if end == 1 else 0]
+    # (LANES-15, 12-23) THE KERB GOES STRAIGHT ON ACROSS A JUNCTION where the survey's does. A strip outside the lanes is cut to 1.4 m on a block
+    # without an edge line and to 3.6 m on one with it, so the two sides of a crossing could stand 2 m apart on one and the same pavement.
+    # Where the plan's step is larger than the survey's own, both arms end where the survey has them (3.6 m outside the lanes at the most).
+    ownPin = set()
+    if EDGE_MEETS:
+        def near_sv(ci, end, k_):
+            S = CH[ci][0]; x_ = 0.0 if end == 0 else Xs[ci][-1]; side = "L" if k_ == 0 else "R"
+            q_ = sorted((abs(d["x"] - x_), i) for i, d in enumerate(S) if d[side] is not None and CORNER_M <= abs(d["x"] - x_) <= 60.0)[:3]
+            if not q_: return None
+            i = 0 if end == 0 else len(S) - 1; d = S[i]; sg = 1.0 if k_ == 0 else -1.0
+            if d["br"] or ((k_ == 0) == d["fwd"] and (ci, i) in TWIN): return None                  # (a divided road's median side has its own rules)
+            ru = baseK[ci][i][k_] + sg * SHIFT[ci][i + 1]; sh_ = LC.PROFILES[newProf[d["ei"]]][3 if (k_ == 0) == d["fwd"] else 4]
+            return min(max(med([S[j][side] for _, j in q_]), ru - sh_ + min(sh_, 0.3)), ru - sh_ + 3.6)
+        for (ci, end), part in sorted(PART.items()):
+            if part[0] != "pair" or (ci, end) in NEXT or ci not in PAVE or part[1] not in PAVE or (part[1], part[2]) < (ci, end) or node_of(ci, end) in spltNodes: continue
+            cj, ej = part[1], part[2]
+            for k_ in (0, 1):
+                kj = k_ if ej != end else 1 - k_
+                if PAVE[ci][k_] is None or PAVE[cj][kj] is None: continue
+                vi, vj = PAVE[ci][k_][0][-1 if end == 1 else 0], PAVE[cj][kj][0][-1 if ej == 1 else 0]
+                if abs(vi - vj) <= 0.45: continue
+                ti, tj = near_sv(ci, end, k_), near_sv(cj, ej, kj)
+                if ti is None or tj is None: stats["kerbs that step across a junction: survey not known there"] += 1; continue
+                if abs(ti - tj) >= abs(vi - vj) - 0.2: stats["kerbs that step across a junction as the survey's do"] += 1; continue
+                if abs(ti - tj) <= 0.6: ti = tj = 0.5 * (ti + tj)
+                else: ownPin.update(((ci, end, k_), (cj, ej, kj)))
+                edgePin[ci, end, k_] = ti; edgePin[cj, ej, kj] = tj; stats["kerbs that stepped across a junction: set to the survey"] += 1
     kvar, kval, spans = {}, {}, []
     for (ci, end, k_), v in edgePin.items():
         cj, ej = PART[ci, end][1], PART[ci, end][2]; kj = k_ if ej != end else 1 - k_
-        me = (ci, end, k_); ot = (cj, ej, kj); key = min(me, ot) if ot in edgePin else me
+        me = (ci, end, k_); ot = (cj, ej, kj); key = min(me, ot) if ot in edgePin and me not in ownPin else me
         kvar[me] = key; kval[key] = edgePin[key]
     for ci in {k[0] for k in edgePin}:
         X = Xs[ci]; x0 = X[-1]; mph = max(chain_mph(edges[ei]) for ei, _ in chains[ci]); rate = max(20.0, mph * mph / 60.0 if mph <= 40 else mph); kk = 1.0 / kerb_run(mph, rate)
@@ -1604,6 +1718,7 @@ def main(today=frozenset(), sourced=None):
                 vR = at(out[1][0], x) if out[1] and not ruled(1, x) else None
                 vS = at(shFull, x) - JE[ei]
                 if not fwd: vL, vR, vS = vR, vL, -vS
+                if ei in HANDS: vL, vR, vS = by_hand(HANDS[ei], s, vL, vR, vS + off); vS -= off
                 q = lambda v: UNK if v is None else int(round(v * 100.0))
                 knots.append((q(vL), q(vR), int(round((off + vS) * 100.0))))   # (v2) the lanes' centre off the map line
             keep = [bool(out[0] and out[0][1].get(ei)), bool(out[1] and out[1][1].get(ei))]

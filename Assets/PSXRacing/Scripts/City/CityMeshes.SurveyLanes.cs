@@ -86,7 +86,9 @@ namespace PSXRacing.City
                 ys.Sort((p, q) => lay.m[p].CompareTo(lay.m[q]));   // from the plus edge: solid, broken, the centre lane, broken, solid; a painted median: solid, solid
                 bool two = ys.Count == 4;
                 float s0 = atA ? 0f : e.length - len, s1 = atA ? len : e.length;
-                AddMark(new PaintMark { style = MkLS, edge = e.index, s0 = s0, s1 = s1, k = atA ? ys[0] : ys[ys.Count - 1], what = "centre pocket" });
+                bool goesOn = len < e.length - 1f; const float clear = 0.4f; int kw = atA ? ys[0] : ys[ys.Count - 1];   // (LANES-13) the white line begins clear of the yellow one it takes over from
+                AddMark(new PaintMark { style = MkLS, edge = e.index, s0 = goesOn && !atA ? s0 + clear : s0, s1 = goesOn && atA ? s1 - clear : s1, k = kw, what = "centre pocket" });
+                if (goesOn) AddMark(new PaintMark { style = MkOff, edge = e.index, s0 = atA ? s1 - clear : s0, s1 = atA ? s1 : s0 + clear, k = kw, what = "centre pocket" });
                 if (two) AddMark(new PaintMark { style = MkOff, edge = e.index, s0 = s0, s1 = s1, k = atA ? ys[1] : ys[2], what = "centre pocket" });
                 if (two) AddMark(new PaintMark { style = MkYS, edge = e.index, s0 = s0, s1 = s1, k = atA ? ys[2] : ys[1], what = "centre pocket" });
                 CentrePocketsDrawn++;

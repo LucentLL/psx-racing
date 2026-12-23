@@ -108,7 +108,7 @@ try {
     }
     else { $json = $FromJson; if (-not (Test-Path $json)) { Write-Host "no such file: $json"; exit 2 } }
     $run = Get-Content $json -Raw | ConvertFrom-Json
-    $classes = @("SHIFT", "SJOG", "KINK", "WIDTH", "CONT", "SURFACE", "JUNCTION", "MEDIAN", "STEP", "BARRIER", "BRIDGE")
+    $classes = @("SHIFT", "SJOG", "KINK", "WIDTH", "CONT", "SURFACE", "JUNCTION", "MEDIAN", "STEP", "BARRIER", "BRIDGE", "STRAIGHT")
     $line = "LINE GATE " + $run.tag + " graph " + $run.graph + ":"
     $total = 0
     foreach ($c in $classes) { $v = $run.classes.$c.places; $total += $v; $line += " $c $v" }
