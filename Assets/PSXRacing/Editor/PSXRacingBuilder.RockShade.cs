@@ -146,8 +146,12 @@ namespace PSXRacing.EditorTools
             return true;
         }
 
-        /// <summary>The second light on every rock cut mesh already in Generated, scenes untouched:
-        /// -executeMethod PSXRacing.EditorTools.PSXRacingBuilder.RockShadePass</summary>
+        /// <summary>The second light on every rock cut mesh the baked stages DRAW, scenes untouched:
+        /// -executeMethod PSXRacing.EditorTools.PSXRacingBuilder.RockShadePass
+        /// A stage built with PSX_LAB_BUNDLE=1 (every PC build since 131) draws the meshes packed in LAB_&lt;stage&gt;_N.asset; its single
+        /// files are left from an older bake and nothing draws them. So the scene is asked which it uses. At the end every such
+        /// mesh must carry the light, or the pass throws (the editor ends with an error code: a stop for the list of build steps,
+        /// before LAB could say NOT BAKED).</summary>
         [MenuItem("PSX Racing/Rock Cuts - Second Light On Baked Meshes")]
         public static void RockShadePass()
         {
@@ -155,25 +159,61 @@ namespace PSXRacing.EditorTools
             // a mesh that has its second light is left alone (saving packs the bytes again): a second run changes nothing.
             // PSX_ROCKSHADE_REDO=1 measures them all again, for new numbers.
             bool redo = System.Environment.GetEnvironmentVariable("PSX_ROCKSHADE_REDO") == "1";
-            int done = 0, plain = 0, empty = 0, had = 0; long tris = 0;
-            foreach (var file in System.IO.Directory.GetFiles(GenDir, "*_StageBank*.asset"))
+            int all = 0, dark = 0; long tris = 0; var without = new List<string>();
+            var stages = new SortedSet<string>();
+            foreach (var f in System.IO.Directory.GetFiles(GenDir, "*_StageBank*.asset"))
             {
-                string p = file.Replace('\\', '/');
-                if (!IsRockCutMesh(System.IO.Path.GetFileNameWithoutExtension(p))) continue;
-                var m = AssetDatabase.LoadAssetAtPath<Mesh>(p);
-                if (m == null) continue;
-                var idx = m.triangles;
-                if (idx.Length == 0) { empty++; continue; }
-                var cols = m.colors32;
-                if (cols == null || cols.Length != m.vertexCount) { plain++; Log("ROCK SHADE: no baked sky on " + m.name + ", left alone"); continue; }
-                if (!redo && RockShade.Measured(cols)) { had++; continue; }
-                if (!RockSecondLight(m.vertices, idx, cols)) { plain++; continue; }
-                m.colors32 = cols;
-                EditorUtility.SetDirty(m);
-                done++; tris += idx.Length / 3;
+                string n = System.IO.Path.GetFileNameWithoutExtension(f);
+                if (IsRockCutMesh(n)) stages.Add(n.Substring(0, n.LastIndexOf("_StageBank", System.StringComparison.Ordinal)));
             }
-            if (done > 0) AssetDatabase.SaveAssets();
-            Log($"ROCK SHADE: second light on {done} rock cut meshes, {tris} triangles ({had} had it, {empty} empty, {plain} without a baked sky), {clock.ElapsedMilliseconds} ms");
+            foreach (var f in System.IO.Directory.GetFiles(GenDir, "LAB_*.asset"))
+            {
+                string n = System.IO.Path.GetFileNameWithoutExtension(f);
+                int cut = n.LastIndexOf('_'); if (cut > 4) stages.Add(n.Substring(4, cut - 4));
+            }
+            foreach (var id in stages)
+            {
+                string scene = Root + "/Scenes/" + id + ".unity", text = System.IO.File.Exists(scene) ? System.IO.File.ReadAllText(scene) : "";
+                var files = new List<string>();
+                foreach (var f in System.IO.Directory.GetFiles(GenDir, "LAB_" + id + "_*.asset"))
+                {
+                    string p = f.Replace('\\', '/'), guid = AssetDatabase.AssetPathToGUID(p);
+                    if (!string.IsNullOrEmpty(guid) && text.Contains(guid)) files.Add(p);
+                }
+                bool packed = files.Count > 0;
+                if (!packed)
+                    foreach (var f in System.IO.Directory.GetFiles(GenDir, id + "_StageBank*.asset"))
+                        if (IsRockCutMesh(System.IO.Path.GetFileNameWithoutExtension(f))) files.Add(f.Replace('\\', '/'));
+                int done = 0, had = 0, empty = 0, bad = 0;
+                foreach (var p in files)
+                {
+                    bool changed = false;
+                    foreach (var o in packed ? AssetDatabase.LoadAllAssetsAtPath(p) : new Object[] { AssetDatabase.LoadAssetAtPath<Mesh>(p) })
+                    {
+                        var m = o as Mesh;
+                        if (m == null || !IsRockCutMesh(m.name)) continue;
+                        var idx = m.triangles;
+                        if (idx.Length == 0) { empty++; continue; }
+                        all++;
+                        var cols = m.colors32;
+                        if (cols == null || cols.Length != m.vertexCount) { bad++; without.Add(m.name + " (no baked sky)"); continue; }
+                        if (!redo && RockShade.Measured(cols)) { had++; continue; }
+                        if (!RockSecondLight(m.vertices, idx, cols) || !RockShade.Measured(cols)) { bad++; without.Add(m.name); continue; }
+                        m.colors32 = cols;
+                        EditorUtility.SetDirty(m);
+                        changed = true; done++; tris += idx.Length / 3;
+                    }
+                    if (changed) AssetDatabase.SaveAssets();
+                    if (packed) EditorUtility.UnloadUnusedAssetsImmediate();
+                }
+                dark += done;
+                if (done + had + empty + bad > 0)
+                    Log($"ROCK SHADE {id}: {(packed ? files.Count + " packed files" : "single files")}, {done} measured, {had} had it, {empty} empty, {bad} WITHOUT{(text == "" ? " - no scene" : "")}");
+            }
+            Log($"ROCK SHADE: second light on {dark} of {all} rock cut meshes ({tris} triangles) in {clock.ElapsedMilliseconds} ms; " +
+                (all == 0 ? "NOTHING FOUND" : without.Count == 0 ? "every cut a stage draws has it: OK" : "NOT BAKED on " + without.Count));
+            if (all == 0 || without.Count > 0)
+                throw new System.Exception("ROCK SHADE: NOT BAKED: " + (all == 0 ? "no rock cut mesh found" : string.Join(", ", without.GetRange(0, Mathf.Min(12, without.Count)))));
         }
     }
 }
