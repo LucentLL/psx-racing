@@ -202,7 +202,7 @@ namespace PSXRacing
             // VIEW-1220: from the driver's seat no road name, no mode label and no signpost line (the map
             // keeps the way); the OSM attribution keeps its seven seconds.
             bool clean = CockpitClean;
-            Set(lapText, clean ? "" : string.IsNullOrEmpty(street) ? city.VenueName : street);
+            SetName(clean ? "" : string.IsNullOrEmpty(street) ? city.VenueName : street);
 
             int centis = Mathf.FloorToInt(city.SessionSeconds * 100f);
             if (centis != lastTimeCentis) { lastTimeCentis = centis; Set(timeText, FormatTime(city.SessionSeconds)); }
@@ -620,7 +620,7 @@ namespace PSXRacing
             // the whole readout - a bystander's tape has no lap counter on it.
             if (rp.Mode == RaceReplay.CamMode.Camcorder || Camcorder.Vcr)
             {
-                Set(lapText, ""); Set(timeText, ""); lastTimeCentis = int.MinValue;
+                SetName(""); Set(timeText, ""); lastTimeCentis = int.MinValue;
                 Set(lastLapText, ""); Set(posText, "");
                 Set(centerText, rp.Paused && !Camcorder.Vcr ? "PAUSED" : "");
                 Set(replayText, ""); Set(replayCarText, "");
@@ -629,7 +629,7 @@ namespace PSXRacing
             }
             var f = rp.FocusFrame;
             bool ends = rm.path != null && rm.path.HasEnds;
-            Set(lapText, ends ? rm.path.dragLabel : "LAP " + Mathf.Max(1, (int)f.lap) + "/" + rm.totalLaps);
+            SetName(ends ? rm.path.dragLabel : "LAP " + Mathf.Max(1, (int)f.lap) + "/" + rm.totalLaps);
             int centis = Mathf.FloorToInt(rp.ReplayTime * 100f);
             if (centis != lastTimeCentis) { lastTimeCentis = centis; Set(timeText, FormatTime(rp.ReplayTime)); }
             Set(lastLapText, "");
@@ -716,33 +716,76 @@ namespace PSXRacing
             return PauseMenu.BesideButton * s;
         }
 
-        /// <summary>The size a name is written in: the HUD's 12, less when it would reach the timer in the middle.</summary>
-        public static int NameFont(float left, float frameW, float wideAt12)
+        /// <summary>
+        /// How a name is written between the button and the timer: as it is, in the HUD's 12, wherever it fits. Else the
+        /// first of a road's two names; then Boulevard as a street sign has it, Blvd; and only then in smaller letters.
+        /// </summary>
+        public static string NameFit(string said, float left, float frameW, System.Func<string, float> wideAt12, out int size)
         {
-            float room = frameW * 0.5f - TimerHalf - left;
-            return wideAt12 <= room ? NameSize : Mathf.Clamp(Mathf.FloorToInt(NameSize * room / wideAt12), 7, NameSize);
+            float room = frameW * 0.5f - TimerHalf - left, wide = wideAt12(said);
+            size = NameSize;
+            if (wide <= room) return said;
+            int two = said.IndexOf(" / ", System.StringComparison.Ordinal);
+            if (two > 0) { said = said.Substring(0, two); wide = wideAt12(said); if (wide <= room) return said; }
+            string sign = said + " ";
+            for (int i = 0; i < OnASign.Length; i += 2) sign = sign.Replace(OnASign[i], OnASign[i + 1], System.StringComparison.OrdinalIgnoreCase);
+            if (sign.Length <= said.Length)
+            {
+                said = said == said.ToUpperInvariant() ? sign.ToUpperInvariant().TrimEnd() : sign.TrimEnd();
+                wide = wideAt12(said);
+                if (wide <= room) return said;
+            }
+            size = Mathf.Clamp(Mathf.FloorToInt(NameSize * room / wide), NameLeast, NameSize);
+            return said;
         }
 
-        public const int NameSize = 12;
+        static readonly string[] OnASign =
+        {
+            " Boulevard ", " Blvd ", " Street ", " St ", " Road ", " Rd ", " Avenue ", " Ave ", " Drive ", " Dr ",
+            " Parkway ", " Pkwy ", " Highway ", " Hwy ", " Expressway ", " Expy ", " Freeway ", " Fwy ", " Lane ", " Ln ",
+            " Court ", " Ct ", " Place ", " Pl ", " Circle ", " Cir ", " Terrace ", " Ter ",
+            " North ", " N ", " South ", " S ", " East ", " E ", " West ", " W ",
+        };
+
+        /// <summary>How wide a string is in the name's own type at 12, in the frame's units.</summary>
+        public static float NameWide(Text t, string s)
+        {
+            var g = t.GetGenerationSettings(Vector2.zero);
+            g.fontSize = NameSize;
+            return t.cachedTextGeneratorForLayout.GetPreferredWidth(s, g) / t.pixelsPerUnit;
+        }
+
+        /// <summary>(7 is met only on a 4:3 screen in the 240-line picture, where a letter is twice the size)</summary>
+        public const int NameSize = 12, NameLeast = 7;
         /// <summary>Half the timer's width with ten minutes on it, and the space before it.</summary>
         public const float TimerHalf = 38f;
         const float NameTouchX = 44f;
 
         Vector2 nameFrame;
         bool nameTouch;
-        string nameSaid;
+        string nameSaid, nameShown;
+
+        /// <summary>The top left line: the road, the lap, the checkpoint, the drop.</summary>
+        void SetName(string s)
+        {
+            if (lapText == null || s == nameSaid) return;
+            nameSaid = s;
+            nameShown = null;
+        }
 
         void LateUpdate()
         {
             if (lapText == null) return;
+            nameSaid ??= lapText.text ?? "";    // (what the scene was built with, until the race says something)
             var frame = ((RectTransform)transform).rect.size;
             bool touch = TouchControls.Showing;
-            if (frame == nameFrame && touch == nameTouch && lapText.text == nameSaid) return;
-            nameFrame = frame; nameTouch = touch; nameSaid = lapText.text;
+            if (nameShown != null && frame == nameFrame && touch == nameTouch) return;
+            nameFrame = frame; nameTouch = touch;
             float left = NameLeft(touch, frame);
-            lapText.fontSize = NameSize;
-            lapText.fontSize = NameFont(left, frame.x, lapText.preferredWidth);
+            nameShown = NameFit(Glyphs.Safe(nameSaid), left, frame.x, s => NameWide(lapText, s), out int size);
+            lapText.fontSize = size;
             lapText.rectTransform.anchoredPosition = new Vector2(left, lapText.rectTransform.anchoredPosition.y);
+            lapText.text = nameShown;
         }
 
         /// <summary>Whether the last frame was drawn for somebody on foot.
@@ -764,7 +807,7 @@ namespace PSXRacing
             lastFoot = foot;
             if (foot)
             {
-                Set(lapText, ""); Set(timeText, ""); Set(lastLapText, "");
+                SetName(""); Set(timeText, ""); Set(lastLapText, "");
                 Set(posText, ""); Set(centerText, ""); Set(camText, "");
                 Set(fuelText, "");
                 HideMinimap();
@@ -838,7 +881,7 @@ namespace PSXRacing
                     // A CHECKPOINT RACE: CHECKPOINT k/N (with the lap on a circuit of more than one), FINISH for the
                     // last gate. Change-gated: the string only moves at a gate or a lap.
                     string cpLine = rm.Checkpoints.LapLine(car);
-                    if (cpLine != lastCpLine) { lastCpLine = cpLine; Set(lapText, cpLine); }
+                    if (cpLine != lastCpLine) { lastCpLine = cpLine; SetName(cpLine); }
                 }
                 else
                 {
@@ -849,7 +892,7 @@ namespace PSXRacing
                     if (lap != lastLap)
                     {
                         lastLap = lap;
-                        Set(lapText, oneRun ? rm.path.dragLabel : "LAP " + lap + "/" + rm.totalLaps);
+                        SetName(oneRun ? rm.path.dragLabel : "LAP " + lap + "/" + rm.totalLaps);
                     }
                 }
 
@@ -1066,7 +1109,7 @@ namespace PSXRacing
             int key = SpeedUnits.RangeKey(m);
             if (key == lastDropM) return;
             lastDropM = key;
-            Set(lapText, "DROP " + SpeedUnits.RangeText(key));
+            SetName("DROP " + SpeedUnits.RangeText(key));
         }
 
         void UpdateDeliveryTip(RaceManager.CarProgress p)

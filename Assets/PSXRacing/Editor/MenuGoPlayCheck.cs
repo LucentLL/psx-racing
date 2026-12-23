@@ -473,7 +473,8 @@ namespace PSXRacing.EditorTools
         IEnumerator Names(PictureRig rig, string on)
         {
             var hud = Object.FindFirstObjectByType<RaceHUD>();
-            string was = hud.lapText.text;
+            var say = typeof(RaceHUD).GetMethod("SetName", Any);
+            var wasSaid = typeof(RaceHUD).GetField("nameSaid", Any).GetValue(hud);
             var view = ChaseCamera.Current;
             foreach (ChaseCamera.View v in System.Enum.GetValues(typeof(ChaseCamera.View)))
             {
@@ -486,22 +487,20 @@ namespace PSXRacing.EditorTools
             }
             ChaseCamera.PreviewView(view);
             var map = City.CityMap.Get();
-            string street = map == null ? "" : map.edges.Select(e => e.name ?? "").OrderByDescending(n => n.Length).First().ToUpperInvariant();
+            string street = map == null ? "" : map.edges.Select(e => e.name ?? "").OrderByDescending(n => n.Length).First();
             string run = TrackCatalog.All.Select(t => t.dragLabel ?? "").OrderByDescending(n => n.Length).First();
-            var wide = new System.Collections.Generic.List<(string said, float at12)>();
-            foreach (var (tag, said) in new[] { ("long", "LITTLE SWITZERLAND"), ("street", street), ("", run), ("", "LAP 3/3  CP 12/12"), ("", "CHECKPOINT 12/12"), ("", "DROP 12.5 mi") })
+            var names = new[] { ("long", "LITTLE SWITZERLAND"), ("street", street), ("", run), ("", "LAP 3/3  CP 12/12"), ("", "CHECKPOINT 12/12"), ("", "DROP 12.5 mi"), ("", "INDEPENDENCE BOULEVARD SOUTH") }.Where(n => n.Item2 != "").ToArray();
+            foreach (var (tag, said) in names)
             {
-                if (said == "") continue;
-                hud.lapText.text = said;
+                say.Invoke(hud, new object[] { said });
                 yield return Frames(3);
                 Canvas.ForceUpdateCanvases();
-                Check(hud.lapText.text == said, on + ": the name is the test's", hud.lapText.text);
+                Check(hud.lapText.text.StartsWith(said.Substring(0, 6)), on + ": the name is the test's", hud.lapText.text);
                 string hit = FpsPlaceCheck.Pairs();
-                Check(hit == null, on + ": \"" + said + "\" is clear of MENU, the timer and the map, size " + hud.lapText.fontSize, hit);
-                wide.Add((said, hud.lapText.preferredWidth * RaceHUD.NameSize / hud.lapText.fontSize));
+                Check(hit == null, on + ": \"" + said + "\" is clear of MENU, the timer and the map: \"" + hud.lapText.text + "\" in " + hud.lapText.fontSize, hit);
                 if (tag != "") MenuGoPlayCheck.Line("    " + rig.Take("race_" + on + "_" + tag, true));
             }
-            hud.lapText.text = was;
+            say.Invoke(hud, new[] { wasSaid });
             // other windows, in the units of a frame of 480 lines and of the 240 of the old picture
             string tight = null;
             foreach (var (w, h) in new[] { (1280, 720), (3840, 2160), (2560, 1080), (3440, 1440), (1920, 1200), (1280, 960), (1024, 768), (2400, 1080) })
@@ -509,14 +508,17 @@ namespace PSXRacing.EditorTools
                 {
                     var frame = new Vector2(lines * w / h, lines);
                     float left = RaceHUD.NameLeft(on == "phone", frame);
-                    foreach (var (said, at12) in wide)
+                    foreach (var (_, said) in names)
                     {
-                        int size = RaceHUD.NameFont(left, frame.x, at12);
-                        if (left + at12 * size / RaceHUD.NameSize > frame.x * 0.5f - 30f || size < 8)
-                            tight = (tight == null ? "" : tight + ", ") + w + "x" + h + " at " + lines + " lines \"" + said + "\" size " + size;
+                        string shown = RaceHUD.NameFit(said, left, frame.x, s => RaceHUD.NameWide(hud.lapText, s), out int size);
+                        float end = left + RaceHUD.NameWide(hud.lapText, shown) * size / RaceHUD.NameSize;
+                        // (30: half of the timer with ten minutes on it; a letter of the 240-line picture is twice as large on the screen)
+                        if (end > frame.x * 0.5f - 30f || size < (lines > 240f ? 9 : 7))
+                            tight = (tight == null ? "" : tight + ", ") + w + "x" + h + " at " + lines + " lines \"" + shown + "\" size " + size + " to " + end.ToString("0") + " of " + (frame.x * 0.5f).ToString("0");
+                        else if (size < RaceHUD.NameSize) MenuGoPlayCheck.Line("    " + w + "x" + h + " at " + lines + " lines: \"" + shown + "\" in " + size);
                     }
                 }
-            Check(tight == null, on + ": on eight other window shapes too, at size 8 or more", tight);
+            Check(tight == null, on + ": clear of the timer on eight other window shapes too", tight);
             yield return Frames(3);
         }
 
@@ -531,10 +533,10 @@ namespace PSXRacing.EditorTools
             PcModel.On = false;     // (a handheld's own default)
             MenuKit.ScreenSizeOverride = new Vector2(2400, 1080);
             FpsOverlay.PhoneForTools = true;
+            yield return Home("main");  // (a scene that loads takes the picture's camera with it)
             using (var rig = new PictureRig(2400, 1080))
             {
-                yield return Home("main");
-                rig.Adopt();
+                yield return Frames();
                 Call("Rebuild");
                 Set("toastExpires", 0f);
                 yield return Frames(8);
