@@ -5,7 +5,9 @@
 #   python tools/see-through-check.py . coupe_03 sedan_98     only these shells
 #   ... --pictures DIR     a picture per failing view: the car grey, the see-through pixels red
 #   ... --write            after repairs: lowers the known numbers (never raises one; new shells under the limit are added)
-#   ... --accept KEY       takes this shell's numbers as they are. Only after somebody has LOOKED at its pictures
+#   ... --accept KEY --why "what one sees, and why it may stay"     takes this shell's numbers as they are. Only after somebody has
+#                          LOOKED at its pictures; the reason is written beside the numbers. No reason = refused, and a number over
+#                          the limit for new shells that stands in the list without a reason is a fault (nobody raises one quietly)
 # The numbers are what the shells have today, not what is right: the list at the end, worst first, is the work left.
 import sys, os, glob, math
 from concurrent.futures import ProcessPoolExecutor
@@ -79,13 +81,16 @@ def measure(job):
 def main():
     a = sys.argv[1:]; opt = lambda o: a[a.index(o) + 1] if o in a else None
     pics, accept = opt('--pictures'), [a[i + 1] for i, x in enumerate(a) if x == '--accept']; write = '--write' in a or bool(accept)
-    free = [x for i, x in enumerate(a) if not x.startswith('--') and (i == 0 or a[i - 1] not in ('--pictures', '--accept'))]
+    reason = (opt('--why') or '').replace('#', ' ').strip()
+    if accept and len(reason) < 20: print('SEE-THROUGH CHECK FAILED: --accept needs --why "what one sees in the pictures, and why it may stay"'); return 1
+    free = [x for i, x in enumerate(a) if not x.startswith('--') and (i == 0 or a[i - 1] not in ('--pictures', '--accept', '--why'))]
     project = free[0] if free else '.'; root = project + '/Assets/PSXRacing/Art/Car/Models'; only = set(free[1:]) | set(accept)
-    listed = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'see-through-known.txt'); known = {}; head = []
+    listed = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'see-through-known.txt'); known = {}; why = {}
     if os.path.exists(listed):
         for l in open(listed):
-            if l.startswith('#'): head.append(l.rstrip('\n'))
-            elif l.strip(): k, _, r = l.partition(':'); known[k.strip()] = [int(x) for x in r.split()]
+            if l.startswith('#') or not l.strip(): continue
+            k, _, r = l.partition(':'); r, _, w = r.partition('#'); known[k.strip()] = [int(x) for x in r.split()]
+            if w.strip(): why[k.strip()] = w.strip()
     keys = sorted(os.path.basename(d) for d in glob.glob(root + '/*') if os.path.exists('%s/%s.obj' % (d, os.path.basename(d))))
     names = [n for k in keys if not only or k in only for n in ([k, k + '+up'] if os.path.exists('%s/%s/%s_lampsup.obj' % (root, k, k)) else [k])]
     if not names: print('SEE-THROUGH CHECK FAILED: no shell found under ' + root); return 1
@@ -96,7 +101,11 @@ def main():
         lim = [k + SLACK for k in known[n]] if n in known and len(known[n]) == len(VIEWS) else [NEW_LIMIT] * len(VIEWS)
         over = [(v[0], p, l) for v, p, l in zip(VIEWS, got[n], lim) if p > l]
         if over and n.replace('+up', '') not in accept: bad[n] = over
+    mute = [n for n in names if n in known and max(known[n]) > NEW_LIMIT and n not in why and n.replace('+up', '') not in accept]
     for n in sorted(names, key=lambda n: -sum(got[n])): print('%-5s %-24s %6d px see-through in 24 views, biggest gap %5d px%s' % ('FAIL' if n in bad else 'ok', n, sum(got[n]), most[n], '' if n in known else '   (not in the list)'))
+    for n in names:
+        if n in why: print('allowed  %s, up to %d px in one view: %s' % (n, max(known.get(n, [0])), why[n]))
+    for n in mute: print('FAIL  %s: %d px in one view stand in %s without a reason. Look at its pictures, then --accept %s --why "..."' % (n, max(known[n]), os.path.basename(listed), n.replace('+up', '')))
     for n, o in bad.items(): print('FAIL  %s: ' % n + ', '.join('%s %d px (allowed %d)' % x for x in o))
     if pics and bad:
         for n, o in bad.items(): measure((root, n, (pics, {x[0] for x in o})))
@@ -105,13 +114,15 @@ def main():
     if gone: print('in the list but no such shell: ' + ', '.join(gone))
     if write:
         for n in names:
-            if n.replace('+up', '') in accept: known[n] = got[n]
+            if n.replace('+up', '') in accept: known[n] = got[n]; why[n] = reason
             elif n in bad: continue
             else: known[n] = [min(x) for x in zip(known[n], got[n])] if n in known else got[n]
         for k in gone: known.pop(k)
-        head = ['# see-through pixels per shell and view (see-through-check.py), in the order of its VIEWS. Written by the tool: --write only lowers, --accept KEY raises.']
-        open(listed, 'w', newline='\n').write('\n'.join(head + ['%s: %s' % (k, ' '.join(map(str, known[k]))) for k in sorted(known)]) + '\n')
-    print('SEE-THROUGH CHECK %s: %d bodies measured, %d fail' % ('FAILED' if bad else 'OK', len(names), len(bad))); return 1 if bad else 0
+        head = ['# see-through pixels per shell and view (see-through-check.py), in the order of its VIEWS. Written by the tool: --write only lowers, --accept KEY --why "..." raises.',
+                '# Behind a #: why this shell may show more than %d px in one view. Without it such a number is a fault.' % NEW_LIMIT]
+        open(listed, 'w', newline='\n').write('\n'.join(head + ['%s: %s' % (k, ' '.join(map(str, known[k]))) + ('   # ' + why[k] if k in why else '') for k in sorted(known)]) + '\n')
+    out = set(bad) | set(mute)
+    print('SEE-THROUGH CHECK %s: %d bodies measured, %d fail' % ('FAILED' if out else 'OK', len(names), len(out))); return 1 if out else 0
 
 
 if __name__ == '__main__': sys.exit(main())

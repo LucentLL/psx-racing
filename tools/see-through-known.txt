@@ -1,7 +1,8 @@
-# see-through pixels per shell and view (see-through-check.py), in the order of its VIEWS. Written by the tool: --write only lowers, --accept KEY raises.
+# see-through pixels per shell and view (see-through-check.py), in the order of its VIEWS. Written by the tool: --write only lowers, --accept KEY --why "..." raises.
+# Behind a #: why this shell may show more than 250 px in one view. Without it such a number is a fault.
 audi_saloon: 0 0 0 17 17 0 0 31 31 189 188 22 22 67 67 0 0 0 0 0 24 24 26 26
 bmw_e30: 0 34 0 0 0 0 0 16 16 109 108 0 0 14 14 0 78 0 0 0 13 13 14 13
-camry_2001: 0 0 0 12 13 0 0 0 311 38 561 44 56 0 0 28 0 0 0 0 12 12 0 0
+camry_2001: 0 0 0 12 13 0 0 0 311 38 561 44 56 0 0 28 0 0 0 0 12 12 0 0   # ripped traffic car, not his model: the back of the hanging plate shows under the rear bumper, looked at 12-22
 charger_69: 0 0 0 20 20 0 0 19 19 0 0 17 17 0 0 0 0 0 0 0 19 19 0 0
 charger_70: 23 37 112 0 14 66 58 53 52 0 0 20 21 0 0 80 0 0 29 52 79 53 16 16
 citroen_cx: 0 0 0 0 0 0 0 0 0 16 16 28 28 0 0 0 0 0 0 0 0 0 0 0
@@ -27,7 +28,7 @@ fullsize_taxi: 0 0 0 27 27 0 0 31 32 35 35 0 0 0 0 0 0 24 0 0 15 15 51 43
 fullsize_trooper: 0 0 0 27 27 13 13 42 31 35 35 0 0 0 0 0 0 57 0 0 36 45 80 70
 gt_coupe_92: 0 0 0 78 29 0 0 0 0 33 12 100 110 0 0 0 20 36 0 0 13 13 0 33
 gt_coupe_92+up: 0 0 0 78 29 0 0 0 0 33 14 100 110 0 0 13 20 36 0 0 13 13 0 33
-gt_hardtop_73: 215 80 13 459 459 17 17 42 52 33 16 62 389 59 61 110 0 33 0 0 78 78 29 29
+gt_hardtop_73: 37 0 13 39 39 17 17 42 52 33 16 22 35 59 61 0 0 33 0 0 71 70 29 29
 gt_liftback_88: 0 0 0 69 69 0 13 34 28 78 105 0 0 67 66 94 0 0 54 0 15 14 17 0
 gt_liftback_88+up: 0 0 0 69 69 0 13 34 28 78 105 0 13 67 66 94 0 0 54 0 15 14 17 0
 gt_liftback_97: 16 28 13 54 13 42 26 24 27 76 60 19 15 44 30 76 26 0 42 16 0 0 0 13
@@ -46,11 +47,11 @@ mb_pagoda: 0 0 0 58 58 13 13 0 0 0 0 127 127 61 62 25 54 0 0 0 0 0 0 0
 midship_coupe: 0 0 0 0 0 14 0 0 0 54 54 15 15 0 0 44 0 0 17 0 0 0 12 0
 midship_coupe+up: 0 0 0 0 0 14 0 12 12 54 54 15 15 0 0 44 0 0 17 0 13 13 12 0
 mustang_67: 0 0 0 0 0 0 0 15 15 0 0 0 0 0 0 0 0 0 0 0 17 17 0 0
-nissan_180sx: 0 27 274 28 28 175 176 264 292 224 224 14 57 310 268 173 320 259 684 90 454 450 187 256
-nissan_180sx+up: 0 27 274 77 77 195 196 264 292 254 254 14 57 310 268 173 320 259 684 90 454 450 187 256
+nissan_180sx: 0 27 274 28 28 175 176 264 292 224 224 14 57 310 268 173 320 259 684 90 454 450 187 256   # undertray sticks out past the bumper skin at the front corners, both lamp poses: looked at 12-22, nothing to see from above, no catalog row wears it
+nissan_180sx+up: 0 27 274 77 77 195 196 264 292 254 254 14 57 310 268 173 320 259 684 90 454 450 187 256   # undertray sticks out past the bumper skin at the front corners, both lamp poses: looked at 12-22, nothing to see from above, no catalog row wears it
 pony_coupe_67: 0 0 33 96 33 50 50 13 13 40 39 32 63 15 24 0 82 0 0 0 12 12 16 15
 pony_coupe_96: 0 0 63 29 16 18 18 0 0 30 68 13 122 17 15 93 13 60 0 0 30 32 0 0
-pony_fastback_69: 250 62 0 372 359 0 0 62 62 395 393 1063 1086 64 64 400 170 0 0 0 58 58 66 79
+pony_fastback_69: 0 62 0 41 28 0 0 62 62 0 0 78 91 64 64 36 0 0 0 0 54 54 62 76
 rally_coupe_98: 0 0 59 28 76 0 35 0 16 13 0 50 49 84 96 28 26 150 14 0 0 13 17 17
 rally_sedan_99: 0 13 12 28 42 20 0 0 0 46 38 0 0 0 0 0 15 0 38 27 14 58 12 0
 roadster_99: 71 0 0 31 31 0 0 0 12 14 31 0 12 0 0 26 0 0 0 14 0 0 0 0

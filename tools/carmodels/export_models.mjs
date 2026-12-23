@@ -310,7 +310,10 @@ const MODELS = [
   // hd2sheet.py), converted/hatch_83_popup_v20. Its stock wheels are separate
   // rim + tyre modules with their own textures: wheelsheet.py merges each corner
   // into Wheel_XX on a dedicated textures/wheel.png (the baker's "wheel" sheet).
-  { key: 'hatch_83_popup', obj: `${here}/converted/hatch_83_popup_v20/hatch_83_popup_v20.obj`,
+  // exhaust: the pipe ended 7 mm BEHIND the bumper line; on both reference AE86s 64 and 69 mm before it, 0.275 up. The
+  // silencer sits where theirs does: it stays, the pipe is shortened
+  { key: 'hatch_83_popup', exhaust: { box: { x: [0.37, 0.57], y: [0.22, 0.36], z: [1.57, 2.2] }, inside: 0.066, y: 0.275, hold: 1.944 },
+    obj: `${here}/converted/hatch_83_popup_v20/hatch_83_popup_v20.obj`,
     lampsUp: `${here}/converted/hatch_83_popup_v20/hatch_83_popup_v20_up.obj`,
     tex: `${here}/converted/hatch_83_popup_v20`, skins: /^hatch_83_white_black_512x256$/,
     gt4LengthM: 4.205, parts: ['Body', 'MirrorAssembly_L', 'MirrorAssembly_R', 'MirrorGlass_L', 'MirrorGlass_R', 'Taillight_Lenses'] },
@@ -390,7 +393,10 @@ const MODELS = [
   // are left off; the mirror inserts stay.
   // 2026-12-17 (cars-props-1217 round 2): the owner's newest finished delivery (glb2obj -> wheelsheet -> hd2sheet; see HANDOFF).
   // EvoVI_HD_Textured_v21: its two clear headlamp covers go to the covers; GSR rims + tyres on textures/wheel.png.
-  { key: 'rally_sedan_99', obj: `${here}/converted/rally_sedan_99_v21/rally_sedan_99_v21.obj`,
+  // exhaust: stood 4 cm past the bumper's lower edge and half inside it; on the reference Evo VI it ends with the edge, whole
+  // in sight in a notch. This bumper has no notch: the pipe goes right under the edge and 1 cm past it
+  { key: 'rally_sedan_99', exhaust: { box: { x: [0.34, 0.57], y: [0.19, 0.43], z: [1.32, 2.2] }, inside: 0.047, y: 0.316 },
+    obj: `${here}/converted/rally_sedan_99_v21/rally_sedan_99_v21.obj`,
     tex: `${here}/converted/rally_sedan_99_v21`, skins: /^rally_sedan_99_blue_512x256$/,
     gt4LengthM: 4.350, dropMtl: /fitted_clear_optical_covers/ },
   // 2026-11-01: TypeX_Refined_v08_White headlights down/up, converted/fastback_96_v08;
@@ -398,7 +404,9 @@ const MODELS = [
 // 2026-11-16: TypeX_White_HD_v13 (11-15: both 10,000-tri poses on the v12
 // panel paths, soft recesses at the bumper steps and lamp joins; 2048 HD
 // PBR), converted/fastback_96_v13; the sealed-beam Lens_L/R are covers.
-  { key: 'fastback_96', obj: `${here}/converted/fastback_96_v13/fastback_96_v13.obj`,
+  // exhaust: ended 8 mm before the bumper line and hung 18 mm lower than on the reference Type X (81 mm, 0.228 up)
+  { key: 'fastback_96', exhaust: { box: { x: [0.36, 0.67], y: [0.12, 0.26], z: [1.45, 2.31] }, inside: 0.081, y: 0.227 },
+    obj: `${here}/converted/fastback_96_v13/fastback_96_v13.obj`,
     lampsUp: `${here}/converted/fastback_96_v13/fastback_96_v13_up.obj`,
     tex: `${here}/converted/fastback_96_v13`, skins: /^fastback_96_white_512x256$/,
     gt4LengthM: 4.520, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
@@ -567,7 +575,9 @@ const MODELS = [
   // set). The delivery has NO wheels ("production wheel library IDs are pending"): the game's own v09 R32 wheels
   // are carried over onto the v17 mounts (2-3 mm apart, same 0.316 m radius) on textures/wheel.png = the v09 atlas
   // (carry_wheels.py). converted/gtr_89_v17.
-  { key: 'gtr_89', obj: `${here}/converted/gtr_89_v17/gtr_89_v17.obj`,
+  // exhaust: ended 17 mm before the bumper line, on the reference R32 33; the height is right
+  { key: 'gtr_89', exhaust: { box: { x: [0.37, 0.63], y: [0.19, 0.37], z: [1.69, 2.28] }, inside: 0.033 },
+    obj: `${here}/converted/gtr_89_v17/gtr_89_v17.obj`,
     tex: `${here}/converted/gtr_89_v17`, skins: /^gtr_89_512x256$/, gt4LengthM: 4.545,
     parts: ['Body', 'Spoiler', 'Mirror_L', 'Mirror_R', 'MirrorGlass_L', 'MirrorGlass_R', 'ColoredLamp_Lenses'] },
   // 2026-11-01: Accord_Coupe_Independent_v09 (Nighthawk black), converted/coupe_03_v09;
@@ -582,7 +592,12 @@ const MODELS = [
   // flap and parked wipers now kept too; the two Accord_Clear_Cover headlamp covers go to the covers by dropMtl).
   // Its 680 rim + 320 tyre per corner are painted off the BODY atlas, so conv2 merged Rim_XX + Tire_XX into
   // Wheel_XX (UVs untouched, no wheel sheet), as v18's wheels were. converted/coupe_03_v23 (v18 folder kept).
-  { key: 'coupe_03', obj: `${here}/converted/coupe_03_v23/coupe_03_v23.obj`,
+  // exhaust: the tips stood 11 cm past the bumper's lower edge like two rods and everything hung under it (silencers 98 mm).
+  // On the reference Accord coupe tip and edge end together, 0.268 up. This bumper tucks further under, its edge is 0.245 up
+  // at z 2.13: tips right under it and 4 cm past, silencers behind it, 44 mm nearer the middle (reference 0.515) or their
+  // outer corners come through the bumper
+  { key: 'coupe_03', exhaust: { box: { x: [0.5, 0.73], y: [0.13, 0.26], z: [1.7, 2.26] }, inside: 0.231, y: 0.216, x: 0.575, hold: 2.063, silencer: { to: 2.07, y: 0.265 } },
+    obj: `${here}/converted/coupe_03_v23/coupe_03_v23.obj`,
     tex: `${here}/converted/coupe_03_v23`, skins: /^coupe_03_512x256$/, gt4LengthM: 4.680,
     dropMtl: /^Accord_Clear_Cover$/ },
   // 2026-11-01, three new hand-only shells:
@@ -612,15 +627,18 @@ const MODELS = [
   // 2026-12-17 (cars-props-1217 round 2): the owner's newest finished delivery (glb2obj -> wheelsheet -> hd2sheet; see HANDOFF).
   // Mustang_HD_v09: steel rims + tyres on textures/wheel.png; its first HD set.
   { key: 'pony_fastback_69', obj: `${here}/converted/pony_fastback_69_v09/pony_fastback_69_v09.obj`,
-    tex: `${here}/converted/pony_fastback_69_v09`, skins: /^pony_fastback_69_blue_512x256$/ },
+    tex: `${here}/converted/pony_fastback_69_v09`, skins: /^pony_fastback_69_blue_512x256$/, closeRims: true },
   // 2026-12-13 (cars-1213): Kenmeri_Silver_HD_v04 (landed 18:28 that day, complete: README, hashes, ZIP; non-wheel
   // 15,596 tris; the clear Headlight_Lenses go to the covers; steel rims + tyres are separate modules ->
   // wheelsheet.py, textures/wheel.png; its first HD set), kept at its delivered size as v03 was (wb 2.610).
   // converted/gt_hardtop_73_v04.
   // 2026-12-14 (cars-1214): Kenmeri_Silver_HD_v07 (the rear body repair: bumper corners, lamp seats, the crease
   // under the rear glass; non-wheel 14,902 tris), converted/gt_hardtop_73_v07.
-  { key: 'gt_hardtop_73', obj: `${here}/converted/gt_hardtop_73_v07/gt_hardtop_73_v07.obj`,
-    tex: `${here}/converted/gt_hardtop_73_v07`, skins: /^gt_hardtop_73_silver_512x256$/,
+  // exhaust: the two big pipes are the car's and stay in sight, but they ended 32 mm BEHIND the chrome bumper and the
+  // silencer hung 133 mm under the valance. No reference model of this car: pipes just before the bumper, right under the edge
+  { key: 'gt_hardtop_73', exhaust: { box: { x: [0.44, 0.69], y: [0.15, 0.3], z: [1.95, 2.41] }, inside: 0.030, y: 0.250 },
+    obj: `${here}/converted/gt_hardtop_73_v07/gt_hardtop_73_v07.obj`,
+    tex: `${here}/converted/gt_hardtop_73_v07`, skins: /^gt_hardtop_73_silver_512x256$/, closeRims: true,
     dropMtl: /^Headlight_clear/ },
   // 2026-10-18: R34_Bayside_Blue v05 (every R34 GT-R) and Charger_Independent
   // v01 (the Charger 440 R/T `70), via glb2obj.py. The R34's two clear covers
@@ -658,7 +676,11 @@ const MODELS = [
   // wheels ON the body atlas, two clear headlamp covers -> the covers; its first HD set and mask). The sheet's alpha
   // is a finish weight in this delivery: stage_carhd_fix.py turns it into the game's 128 / 255 class. The far mesh
   // is NOT taken (the far level is wired for the pack's kit only). converted/sedan_98_v11.
-  { key: 'sedan_98', obj: `${here}/converted/sedan_98_v11/sedan_98_v11.obj`,
+  // exhaust: the tip stood 14 cm past the bumper's lower edge and the silencer hung 137 mm under it; on the reference Accord
+  // sedan tip and edge end together, 0.248 up, silencer 0.25. This bumper's edge is 0.248 up at z 2.16, the floor 0.22: tip
+  // right under the edge and 5 cm past it, silencer into the floor
+  { key: 'sedan_98', exhaust: { box: { x: [0.42, 0.63], y: [0.1, 0.22], z: [1.88, 2.3] }, inside: 0.148, y: 0.210, hold: 2.155, silencer: { to: 2.16, y: 0.225 } },
+    obj: `${here}/converted/sedan_98_v11/sedan_98_v11.obj`,
     tex: `${here}/converted/sedan_98_v11`, skins: /^sedan_98_512x256$/, gt4LengthM: 4.680,
     dropMtl: /^Accord_Clear_Cover$/ },
   // 2026-12-14 (cars-1214): the three service liveries of Crown_Victoria_Traffic_v11 (see crown_victoria).
@@ -771,10 +793,10 @@ function wheelSlot(name) {
 /// scale is taken from the file as delivered and nothing but the exhaust moves).
 ///   box    |x|, y and z limits; every connected part that lies wholly inside one is the exhaust
 ///   inside how far the tip must end before the rearmost point of the bodywork (under 0.6 m)
-///   y, x   height and |x| of the tip's middle (left out = as delivered)
+///   y, x   height and |x| of the tip's middle (left out = as delivered); sideways the whole exhaust goes, hold or not
 ///   hold   parts up to this z stay, the pipe behind it is shortened; left out = the whole exhaust moves as one piece
 ///   silencer { to, y }: what lies up to this z (as delivered) gets its middle at this height instead of the tip's
-/// The numbers come from the detailed reference models of the real cars (Cars/References). A tip that already ends far
+/// The numbers come from the detailed reference models of the real cars (Cars/References); of the '73 there is none. A tip that already ends far
 /// enough inside is not pulled out. No part in the box = an error: measure the new delivery, do not drop the rule.
 function seatExhaust(m, src, what) {
   if (!m.exhaust) return;
@@ -790,17 +812,17 @@ function seatExhaust(m, src, what) {
   for (const s of parts.values()) if ([...s].every(i => inBox(src.v[i - 1]))) for (const i of s) own.add(i);
   if (!own.size) throw new Error(`${m.key}: exhaust rule finds no part in its box (${what}): measure this delivery and set the box`);
   for (const s of parts.values()) for (const i of s) { const p = src.v[i - 1]; if (!own.has(i) && p[1] < 0.6) rear = Math.max(rear, p[2]); }
-  const P = [...own].map(i => src.v[i - 1]), end = Math.max(...P.map(p => p[2])), tip = P.filter(p => p[2] > end - 0.012);
+  const P = [...own].map(i => src.v[i - 1]), z0 = P.map(p => p[2]), end = Math.max(...P.map(p => p[2])), tip = P.filter(p => p[2] > end - 0.012);
   const mid = k => { const a = tip.map(p => k ? p[1] : Math.abs(p[0])); return (Math.min(...a) + Math.max(...a)) / 2; };
   const dz = Math.min(0, rear - R.inside - end), dy = R.y === undefined ? 0 : R.y - mid(1), dx = R.x === undefined ? 0 : R.x - mid(0);
   for (const p of P) {
     let w = 1, z = p[2] + dz;
     if (R.hold !== undefined) { const t = Math.max(0, (p[2] - R.hold) / (end - R.hold)); z = p[2] + dz * t; w = Math.min(1, t / 0.3); }
-    p[0] += Math.sign(p[0]) * dx * w; p[1] += dy * w; p[2] = z;
+    p[0] += Math.sign(p[0]) * dx; p[1] += dy * w; p[2] = z;
   }
   const mm = n => (n * 1000).toFixed(0);
   if (R.silencer) {
-    const S = P.filter(p => p[2] - dz <= R.silencer.to), ys = S.map(p => p[1]);
+    const S = P.filter((p, i) => z0[i] <= R.silencer.to), ys = S.map(p => p[1]);
     if (!S.length) throw new Error(`${m.key}: exhaust rule finds no silencer up to z ${R.silencer.to} (${what})`);
     const up = R.silencer.y - (Math.min(...ys) + Math.max(...ys)) / 2;
     for (const p of S) p[1] += up;
@@ -823,6 +845,47 @@ function moveCorners(m, src, what) {
     for (const [i, p] of jobs) { src.v[i - 1] = p; n++; }
     report.push(`${m.key.padEnd(14)} ${R.why} (${what}): ${n} corners`);
   }
+}
+
+/// THE RIMS CLOSED ON THE INSIDE (`closeRims`, 12-22: the '69 and the '73, whose barrel has one side only: from low down
+/// one looked through the far wheel, and from beside it between the spokes through the whole car). A dark disc on the
+/// tyre's own open ring, both sides, two triangles an edge; its texel is the mean of the ring's (rubber). Nothing moves,
+/// no extent changes. A tyre without exactly one such ring is an error: the delivery has changed, look whether it still
+/// needs the disc.
+function closeRims(m, src) {
+  if (!m.closeRims) return;
+  const said = [];
+  for (const o of src.objects) {
+    if (!wheelSlot(o.name)) continue;
+    const id = new Map(), par = [];
+    const key = i => { const k = src.v[i - 1].map(n => n.toFixed(4)).join(' '); if (!id.has(k)) { id.set(k, par.length); par.push(par.length); } return id.get(k); };
+    const root = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
+    for (const f of o.faces) for (const c of f) par[root(key(c.v))] = root(key(f[0].v));
+    const P = [...new Set(o.faces.flat().map(c => c.v))].map(i => src.v[i - 1]);
+    const mid = [0, 1, 2].map(k => (Math.min(...P.map(p => p[k])) + Math.max(...P.map(p => p[k]))) / 2);
+    const rad = i => { const p = src.v[i - 1]; return Math.hypot(p[1] - mid[1], p[2] - mid[2]); };
+    let far = 0, tyre = -1;
+    for (const f of o.faces) for (const c of f) if (rad(c.v) > far) { far = rad(c.v); tyre = root(key(c.v)); }
+    const edges = new Map();
+    for (const f of o.faces) if (root(key(f[0].v)) === tyre)
+      for (let i = 0; i < f.length; i++) {
+        const a = f[i], b = f[(i + 1) % f.length], ka = key(a.v), kb = key(b.v), k = ka < kb ? `${ka} ${kb}` : `${kb} ${ka}`;
+        if (!edges.has(k)) edges.set(k, []); edges.get(k).push([a, b]);
+      }
+    const ring = [...edges.values()].filter(e => e.length === 1).map(e => e[0]).filter(e => e.every(c => Math.abs(src.v[c.v - 1][0]) < Math.abs(mid[0])));
+    const ends = new Map(); for (const e of ring) for (const c of e) ends.set(key(c.v), (ends.get(key(c.v)) || 0) + 1);
+    if (ring.length < 8 || ends.size !== ring.length || [...ends.values()].some(n => n !== 2))
+      throw new Error(`${m.key}: closeRims finds no single open ring on the inside of ${o.name}'s tyre (${ring.length} edges, ${ends.size} corners)`);
+    const mean = (pool, pick) => { const L = ring.map(e => pool[pick(e[0]) - 1]); return L[0].map((_, k) => L.reduce((a, p) => a + p[k], 0) / L.length); };
+    src.v.push(mean(src.v, c => c.v)); src.vt.push(mean(src.vt, c => c.vt)); src.vn.push([-Math.sign(mid[0]), 0, 0], [Math.sign(mid[0]), 0, 0]);
+    const at = (v, out) => ({ v, vt: src.vt.length, vn: src.vn.length - (out ? 0 : 1) }), hub = src.v.length;
+    for (const [a, b] of ring) for (const out of [false, true]) {
+      const f = out ? [at(a.v, out), at(b.v, out), at(hub, out)] : [at(b.v, out), at(a.v, out), at(hub, out)];
+      f.mtl = o.faces[0].mtl; o.faces.push(f);
+    }
+    said.push(`${o.name} ${2 * ring.length}`);
+  }
+  report.push(`${m.key.padEnd(14)} rims closed on the inside, triangles: ${said.join(', ')}`);
 }
 
 /// Emit one OBJ. `groups` is [{name, faces}] over the shared vertex pools,
@@ -896,6 +959,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
   }
   moveCorners(m, src, 'body');
   seatExhaust(m, src, 'body');
+  closeRims(m, src);
   const texDir = m.tex || path.join(path.dirname(m.obj), 'textures');
   const dir = path.join(outRoot, m.key);
   fs.mkdirSync(path.join(dir, 'textures'), { recursive: true });
