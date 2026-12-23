@@ -240,6 +240,8 @@ Shader "PSX/Lit"
         // rgb the verge grass's colour, w the strip's width (m; 0 = not a shoulder): the grass that creeps in over a mountain road's shoulder
         [HideInInspector] _LawnFringe ("Grass on the shoulder", Vector) = (0,0,0,0)
         [HideInInspector] _LawnKind ("Lawn: dormant, leaves, worn, clover", Vector) = (0,0,0,0)
+        // (bldgmtn 12-23) a mountain town's lawn carries its own edge in UV2.y (0 inside, 0.5 the edge, 1 outside): x on, y the metres from 0 to 1, z the fallen leaves that gather along the edge
+        [HideInInspector] _LawnRim ("Town lawn's edge", Vector) = (0,0,0,0)
         // (fleet 5.6, SnowWindrow.cs) 1 on the ploughed bank alone: the snow on the mesh's own uv (metres over its surface
         // from the road side, metres along) and the grit and spray on its road side
         [HideInInspector] _SnowBank ("Ploughed bank", Float) = 0
@@ -293,7 +295,7 @@ Shader "PSX/Lit"
         // _NightWin on, the mask's cover makes the texel glow in ITS OWN
         // colours after dark (a floodlit or lit-from-inside face), not in a
         // window's flat warm or cool. 0 everywhere else: a facade is unchanged.
-        _NightFace ("Night: lit sign faces", Float) = 0
+        _NightFace ("Night: lit sign faces (fraction: the share by day)", Float) = 0
         // LIT GUIDE SIGNS (signs round 2): the freeway guide signs' overhead
         // panels, lit from below by the 1990s mercury-vapour luminaires on
         // their catwalks. Each vertex carries its share of the light in UV2.x
@@ -503,6 +505,7 @@ Shader "PSX/Lit"
         float _RockTile;    // (rocktile-1222, RockTile.cs) 1: _RockTex / _RockNrm are a seamless tile
         float _RockShade;   // (rockshade-1223, RockShade.cs) 1: the light by the cut's smoothed normal and its own sky share (vertex colour gba)
         float _SnowEarthS;
+        float4 _LawnRim;
     CBUFFER_END
     ENDCG
     // ==== END OF THE MATERIAL'S OWN BUFFER ====
@@ -838,6 +841,7 @@ Shader "PSX/Lit"
             // frosts, lot by lot, while the fescue beside it stays green; thin worn turf with the soil showing through; clover, darker
             // and bluer; fallen leaves, 5 to 8 cm, more of them in some places than in others. All from the same four noises.
             #define LAWN_FINE 2.0
+            static float psxLawnLeaves = 0.0;   // (leaves more than the lawn's own, set by its edge)
             float3 PSXLawnEven(float3 wpos, float2 uv, float2 gx, float2 gy)
             {
                 float gl = max(length(gx), length(gy)) / max(_LawnSheet.x, 1e-3);   // the pixel's long side on the ground, m
@@ -869,7 +873,7 @@ Shader "PSX/Lit"
                     if (_LawnKind.y > 0.0)
                     {
                         // one leaf a cell of 14 cm at the most; farther off than a leaf is two pixels wide, their mean
-                        float some = _LawnKind.y * saturate(1.0 + 2.6 * (s2 - 0.4 * s1));
+                        float some = min(_LawnKind.y * saturate(1.0 + 2.6 * (s2 - 0.4 * s1)) + psxLawnLeaves, 0.62);
                         float2 lp = wpos.xz / 0.14, lc = floor(lp), lf = lp - lc - 0.5;
                         float4 lh = frac(frac(lc.x * float4(0.1031, 0.1307, 0.0973, 0.1523) + lc.y * float4(0.11369, 0.0891, 0.1471, 0.1033)) * (lc.x * 0.13787 + lc.y * 0.09113 + 33.33) * 19.19);
                         lf -= (lh.xy - 0.5) * 0.42;
@@ -882,6 +886,19 @@ Shader "PSX/Lit"
                     }
                 }
                 return lawn;
+            }
+            // (bldgmtn 12-23) A TOWN LAWN'S EDGE: no line. The edge itself wanders by half a metre and more, and over the last metre the turf goes
+            // over into the leaves in tufts: a share of it stands, less and less. Returns the turf's share here, 0 to 1 (under 0: nothing drawn).
+            float PSXLawnRim(float2 p, float far0, float pm)
+            {
+                float d = (0.5 - far0) * _LawnRim.y + (PSXCheapNoise(p / 2.7 + 41.0) - 0.5) * 1.3 + (PSXCheapNoise(p / 0.62 + 7.0) - 0.5) * 0.6;   // m inside
+                float share = smoothstep(-0.50, 0.45, d);
+                float tuft = PSXCheapNoise(p / 0.13 + 3.0) * 0.62 + PSXCheapNoise(p / 0.045 + 19.0) * 0.38;
+                // (where a tuft is under two pixels: its mean, a cut at half the share)
+                tuft = lerp(saturate((tuft - 0.5) * 1.5 + 0.5), 0.5, smoothstep(0.03, 0.11, pm));
+                clip(share - tuft * 0.96 - 0.02);
+                psxLawnLeaves = _LawnRim.z * (1.0 - smoothstep(-0.2, 1.7, d));
+                return share;
             }
             // (grass 12-22) THE GRASS THAT CREEPS IN OVER THE SHOULDER: a mountain road's gravel strip ends in a ruler line against the mown
             // verge; here the verge comes in over it by 5 to 60 cm, in tufts. d = m from the strip's outer edge. PSX/LawnField has the same
@@ -2747,6 +2764,7 @@ Shader "PSX/Lit"
                 // luminaires' light rides in tileUV.z (a guide draw is never a
                 // proxy, the only reader of z): no new interpolator
                 if (_NightVtx > 0.5) o.tileUV.z = v.uv2.x;
+                if (_LawnRim.x > 0.5 || _NightVtx > 1.5) o.tileUV.x = v.uv2.y;   // (a town's lawn: how far out of it; a town's sash: its own number)
                 // THE GUIDE LEGENDS LEAD (signs round 2, the glyph fix): a legend
                 // mosaic's vertex (UV2.y 1) is pulled GUIDE_LEAD_STEPS steps of a
                 // 24-bit depth buffer toward the eye along its own ray - the same
@@ -2755,7 +2773,7 @@ Shader "PSX/Lit"
                 // in bands at a distance (I-85 exit 36's "6"). At most
                 // GUIDE_LEAD_MAX: the catwalk and the luminaires below a panel
                 // (0.85-0.95 m in front) cover its foot on screen only within ~12 m.
-                if (_NightVtx > 0.5 && v.uv2.y > 0.5)
+                if (_NightVtx > 0.5 && _NightVtx < 1.5 && v.uv2.y > 0.5)
                 {
                     float3 relL = wpos - _WorldSpaceCameraPos;
                     float dL = length(relL);
@@ -3104,6 +3122,13 @@ Shader "PSX/Lit"
                 #define PSX_NIGHT_MASK(u) tex2Dgrad(_NightMask, u, fdx, fdy)
             #else
                 fixed4 tex = PSXMainTex(_MainTex, uv) * _Color;
+                // (bldgmtn 12-23) a mountain town's paint: eight colours of one clapboard in one draw, the colour in the corner (from 2 up;
+                // a pane's number and a lawn's edge stay under 1): 7 bits a channel of the linear colour's root (MkOneColour)
+                if (_NightVtx > 1.5 && i.tileUV.x > 1.9)
+                {
+                    float tq = floor(i.tileUV.x - 2.0), tr = floor(tq / 16384.0); tq -= tr * 16384.0; float tg = floor(tq / 128.0);
+                    float3 tc = float3(tr, tg, tq - tg * 128.0) / 127.0; tex.rgb *= tc * tc;
+                }
                 // (snow 12-21, round 2) SnowHD: broad drifts and wind-packed hollows, two octaves of world noise
                 // at 9 m and 31 m (+-SNOW_MACRO), so a field of snow is never one flat value nor a repeat at distance
                 if (_SnowWorld > 0.0)
@@ -3331,8 +3356,12 @@ Shader "PSX/Lit"
                 // (grass 12-22) the lawn's picture without its dark patches (it needs no second layer: with them goes the repeat)
                 [branch] if (_LawnEven.x > 0.0)
                 {
-                    float2 lawnUV = i.uvw.xy / i.uvw.z;
-                    tex.rgb = PSXLawnEven(i.wpos, lawnUV, ddx(lawnUV), ddy(lawnUV));
+                    float2 lawnUV = i.uvw.xy / i.uvw.z, lgx = ddx(lawnUV), lgy = ddy(lawnUV);
+                    float turf = 1.0;
+                    [branch] if (_LawnRim.x > 0.5) turf = PSXLawnRim(i.wpos.xz, i.tileUV.x, length(i.wpos - _WorldSpaceCameraPos) * 2.0 / max(abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y, 1.0));
+                    tex.rgb = PSXLawnEven(i.wpos, lawnUV, lgx, lgy);
+                    // (thin turf at its edge: drier, the soil in it)
+                    tex.rgb = lerp(tex.rgb, tex.rgb * float3(1.02, 0.86, 0.80), (1.0 - turf) * 0.8);
                 }
                 [branch] if (_LawnFringe.w > 0.0)
                 {
@@ -3815,12 +3844,12 @@ Shader "PSX/Lit"
                 float3 toEye = _WorldSpaceCameraPos - i.wpos;
                 float eyeDist = length(toEye);
                 float3 V = toEye / max(eyeDist, 1e-4);
+                float3 Ngeo = N;   // (the face's own; N below may take the HD relief)
             #ifdef PSX_HD
                 // THE HD NORMAL: the set's tangent-space normal in a frame built
                 // from the screen derivatives of position and uv (Schueler's
                 // cotangent frame) - the generated meshes carry no tangents, and
                 // need none. Every light below reads this N.
-                float3 Ngeo = N;
                 float3 hdT, hdB;
                 {
                     float3 p1 = cross(dWy, N), p2 = cross(N, dWx);
@@ -4251,6 +4280,9 @@ Shader "PSX/Lit"
                     float dayG = lerp(rbDayGain, 1.0, saturate(_PSXNight / 0.75));
                     sunIn *= dayG; ambIn *= dayG;
                 }
+                // (bldgmtn 12-22) a mountain town's wall the sun only grazes (under ~9 degrees) leaves the sun by degrees: such a wall runs
+                // along its own shadow map's texels and stood in upright dark stripes. Only the towns' materials (_NightVtx 2), only walls
+                if (_NightVtx > 1.5 && abs(Ngeo.y) < 0.35) sunIn *= smoothstep(0.03, 0.16, geoNdl);
             #endif
             #ifdef PSX_ROCKFACE
                 sunIn *= rkSun;
@@ -4265,6 +4297,15 @@ Shader "PSX/Lit"
                     float fkD = folK * saturate((1.0 - _PSXNight) * 8.0);
                     sunIn = lerp(sunIn, folSun, fkD);
                     ambIn = lerp(ambIn, folAmb, fkD);
+                }
+                // (bldgmtn 12-23) A MOUNTAIN TOWN'S WALL AFTER DARK: beside grass in a lamp's light the walls the lamps do not reach stood black. No
+                // lamp more: the night's own light on them, stronger, the dark walls (brick, logs) more than the pale ones, and the baked shade of
+                // eaves and trees half as deep. _NightTint.a = how much (1 = as it was)
+                if (_NightVtx > 1.5 && _PSXNight > 0.01 && _NightTint.a > 1.0 && abs(Ngeo.y) < 0.35)
+                {
+                    float pale = saturate(dot(tex.rgb, float3(0.2126, 0.7152, 0.0722)) * 2.5);
+                    ambIn *= lerp(1.0, lerp(_NightTint.a, 1.0 + (_NightTint.a - 1.0) * 0.3, pale), _PSXNight);
+                    skyKeep = lerp(skyKeep, sqrt(saturate(skyKeep)), _PSXNight);
                 }
                 float3 sunAmb = ambIn * (skyKeep * PSXCarAmbientKeep(carVis, ambIn, sunIn, N)) + sunIn * sunVis;
                 // (bridgeshade) shade keeps the lit surface's hue: scaled, not re-coloured
@@ -4453,7 +4494,7 @@ Shader "PSX/Lit"
                         float yellowP = smoothstep(0.28, 0.38, tp.r) * step(0.5, grP) * step(grP, 0.8) * smoothstep(0.6, 0.8, chP);
                         retroM = max(whiteP, yellowP);
                     }
-                    if (_NightVtx > 0.5) { retroM = step(RETRO_GUIDE_V, frac(uv.y)); retroK = 1.0; }
+                    if (_NightVtx > 0.5 && _NightVtx < 1.5) { retroM = step(RETRO_GUIDE_V, frac(uv.y)); retroK = 1.0; }
                     // (snow or slush over a line hides its beads: PSXWet.cginc's cover, 0 on a sign)
                     [branch] if (PSX_R1_RETRO && _PSXRetroOwn.z > 0.5 && retroM > 0.001)
                         retroC = tex.rgb * (retroM * retroK * expo * (1.0 - PSXRoadCoverAt(N, i.wpos))) * PSXHeadRetro(i.wpos, N, V);
@@ -4745,23 +4786,30 @@ Shader "PSX/Lit"
                 // read only by a facade material, only at night; tex2Dlod
                 // because the mask has no mips (LOD 0 is what tex2D would
                 // pick) and needs no derivative inside this branch.
-                if (_NightWin > 0.5 && _PSXNight > 0.01 && _NightFace > 0.5)
+                // (bldgmtn 12-23) _NightFace's fraction = the share of it by day: a shop's own warm lamps on its goods, so that they can be read from
+                // the road under an awning; no light source (no bloom), gone in the night's own share
+                if (_NightWin > 0.5 && _NightFace > 0.5 && (_PSXNight > 0.01 || frac(_NightFace) > 0.01))
                 {
                     // A lit sign: the face in its own colours, as bright as
                     // the mask says (brightest at a billboard's foot, where
                     // its floodlights are), fogged like a window.
                     float4 m = PSX_NIGHT_MASK(uv);
                     float3 glow = tex.rgb * (m.r * m.a * SIGN_GAIN * _PSXNight);
+                    glow += tex.rgb * float3(1.0, 0.92, 0.80) * (m.r * m.a * SIGN_GAIN * frac(_NightFace) * (1.0 - _PSXNight));
                     col += glow * (1.0 - WIN_FOG_CUT * i.fog);
                 }
                 // LIT GUIDE SIGNS (signs round 2): the face in its own colours
                 // under its mercury lamps, as bright as its vertices say
+                // (bldgmtn 12-22: 2 = a mountain town's walls, porches and walks in the light of its shop windows and lamps, baked: the
+                // glow alone, none of the guide signs' other rules, and a window of the same material still lights below)
                 if (_NightVtx > 0.5 && _PSXNight > 0.01)
                 {
                     float3 glowG = tex.rgb * _NightTint.rgb * (i.tileUV.z * GUIDE_LIT_GAIN * _PSXNight);
                     col += glowG * (1.0 - WIN_FOG_CUT * i.fog);
                 }
-                else if (_NightWin > 0.5 && _PSXNight > 0.01)
+                // (bldgmtn 12-21) _NightFace 2 = ONLY its own colours: at 1 a lit face falls through to here too (the signs round put its
+                // own test between the two) and takes a window's flat warm light over them - a shop's display washed out to cream
+                if ((_NightVtx < 0.5 || _NightVtx > 1.5) && _NightWin > 0.5 && _NightFace < 1.5 && _PSXNight > 0.01)
                 {
                     float4 m = PSX_NIGHT_MASK(uv);
                     // R = A = the window. Both, multiplied: right whether or
@@ -4919,6 +4967,9 @@ Shader "PSX/Lit"
                     float2 anchor = i.wpos.xz - perU * frac(winUV.x);
                     float2 cell = floor(anchor / WIN_CELL_M);
                     float h = frac(m.g * 7.13 + PSXLitHash(cell + floor(winUV) * float2(131.0, 37.0)));
+                    // (bldgmtn 12-23) a mountain town's sash brings its own number (UV2.y, k / 64): where a repeat's origin lay on a line of the 23 m grid
+                    // each pixel drew its own cell - black specks over a lit window (Chimney Rock village, 7900 m right)
+                    if (_NightVtx > 1.5 && i.tileUV.x > 0.008) h = frac(m.g * 7.13 + floor(i.tileUV.x * 64.0 + 0.5) / 64.0);
                     float shop = step(0.5, m.b);
                     // THE CLOCK'S WINDOWS: the late night's share x the home
                     // factor (was x _PSXNight), a shopfront while it is open

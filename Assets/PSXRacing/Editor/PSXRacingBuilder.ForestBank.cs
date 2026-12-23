@@ -193,6 +193,7 @@ namespace PSXRacing.EditorTools
                 float reach = sp.kind == 1 ? 1.5f : sp.kind == 2 ? 1.2f : sp.kind == 3 ? 0.5f : 0.4f;      // a leaf patch or a branch is metres long
                 foreach (var (c, r) in bankRockAt) if ((c.x - p.x) * (c.x - p.x) + (c.z - p.z) * (c.z - p.z) < (r + reach) * (r + reach)) { inRock = true; break; }
                 if (inRock || !RockClearOfSolids(p + Vector3.up * 0.3f, reach + 0.6f, true)) continue;
+                if (T3wOnWalk(p.x, p.z, reach + 0.15f)) { t3wPlantsOut++; continue; }   // (the town's walks and steps)
                 if (StageCorridor(p.x, p.z, RoadWidth * 0.5f + 1.3f + Mathf.Max(0.9f, reach), out _)) continue;
                 var pool = sp.kind == 0 ? kit.cover : kit.debris[sp.kind - 1];
                 if (pool == null || pool.Length == 0) continue;

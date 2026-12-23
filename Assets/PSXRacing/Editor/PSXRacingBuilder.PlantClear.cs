@@ -75,6 +75,7 @@ namespace PSXRacing.EditorTools
                 sb.Append($"{PlantClassNames[c]} {plantFit[c, 0]} near the road: {plantFit[c, 1]} clear, {plantFit[c, 2]} moved, " +
                           $"{plantFit[c, 3]} shortened, {plantFit[c, 4]} swapped, {plantFit[c, 5]} dropped; ");
             }
+            if (t3wPlantsOut > 0) sb.Append($"{t3wPlantsOut} on the town's concrete left out; ");
             sb.Append("first met:");
             for (int k = 1; k < plantFitWhat.Length; k++) sb.Append(" " + SolidNames[k] + " " + plantFitWhat[k]);
             return sb.ToString();
@@ -276,6 +277,13 @@ namespace PSXRacing.EditorTools
                                  float yaw, Vector2 tilt = default,
                                  bool canMove = true, float[] steps = null, bool tilted = false, float envFloor = 0.02f)
         {
+            // (bldgmtn 12-23) nor over a sidewalk or a flight of steps, as far as it reaches at knee height (a crown may hang over one)
+            if (t3wGrid != null)
+            {
+                var low = PlantShape.Of(kit.variants[vi]); float reach = 0.35f;
+                if (low != null) for (int b = 0; b < PlantShape.Bands; b++) if (tilted || b * low.height * s / PlantShape.Bands < 0.6f) reach = Mathf.Max(reach, low.r[b] * s);
+                if (T3wOnWalk(x, z, Mathf.Min(2f, reach))) { t3wPlantsOut++; return PlantFit.Dropped; }
+            }
             plantEnvFloor = envFloor;
             SetCurrent(kit.variants[vi], yaw, tilt);
             try { return FitPlantCore(cls, kit, ref x, ref z, ref y, ref s, ref vi, baseAt, minScaleFrac, swaps, canMove, steps, tilted); }
