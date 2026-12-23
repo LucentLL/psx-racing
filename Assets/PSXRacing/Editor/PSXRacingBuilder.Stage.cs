@@ -7223,7 +7223,7 @@ namespace PSXRacing.EditorTools
                     if (faced && lo > lastE + 0.25f)
                     {
                         Vector3 sp = pts[i] + rsRight[i] * (side * (half + lo));
-                        float sHill = Mathf.Min(StageDemY(sp.x, sp.z), crestY + (lo - crestE) * climb);
+                        float sHill = SideRoadCap(sp.x, sp.z, Mathf.Min(StageDemY(sp.x, sp.z), crestY + (lo - crestE) * climb));
                         float sKeep = release * (1f - Mathf.SmoothStep(0f, 1f,
                                           Mathf.InverseLerp(farE - BankTopTailM, farE, lo)));
                         float sy = Mathf.Lerp(RingGroundY(sp.x, sp.z) - RoadsideRules.ToeTuckM, sHill, sKeep);
@@ -7254,7 +7254,7 @@ namespace PSXRacing.EditorTools
                 }
                 if (stopped) { ring[k + 1] = new Vector2(lastE, lastY); continue; }
                 float lattice = RingGroundY(p.x, p.z);
-                float hill = Mathf.Min(StageDemY(p.x, p.z), crestY + (e - crestE) * climb);
+                float hill = SideRoadCap(p.x, p.z, Mathf.Min(StageDemY(p.x, p.z), crestY + (e - crestE) * climb));
                 float keep = release * (1f - Mathf.SmoothStep(0f, 1f,
                                  Mathf.InverseLerp(farE - BankTopTailM, farE, e)));
                 float y = Mathf.Lerp(lattice - RoadsideRules.ToeTuckM, hill, keep);
@@ -7271,7 +7271,8 @@ namespace PSXRacing.EditorTools
             for (int k = 1; k < count; k++)
             {
                 float y = Mathf.Max(ring[k].y, crestY - (ring[k].x - crestE) * fall);
-                ring[k].y = Mathf.Min(y, far.y + (far.x - ring[k].x) * RoadsideRules.TraversableSlope);
+                Vector3 at = pts[i] + rsRight[i] * (side * (half + ring[k].x));       // (a side road cut through the hill behind the crest)
+                ring[k].y = SideRoadCap(at.x, at.z, Mathf.Min(y, far.y + (far.x - ring[k].x) * RoadsideRules.TraversableSlope));
             }
             return ring;
         }

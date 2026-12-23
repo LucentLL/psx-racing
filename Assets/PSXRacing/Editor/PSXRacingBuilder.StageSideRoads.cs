@@ -348,6 +348,11 @@ namespace PSXRacing.EditorTools
             return Mathf.Lerp(g, y + RoadLift - SideLandUnderM, w);
         }
 
+        /// <summary>From BankTopRing: a rock top behind a race road's cut comes down to a side road that passes through it
+        /// (the tops followed the hill as it was, and the pavement was then held over them, 4 to 6 m up in one step at the
+        /// mouth: NC 226A 7,643 and 7,887 m).</summary>
+        static float SideRoadCap(float x, float z, float y) => sideHash == null ? y : Mathf.Min(y, SideRoadGround(x, z, y));
+
         /// <summary>The built surface of a side road at a point (row position at, lateral lat): the race road's own surface
         /// where it lies over its edge, carried on past the edge, then the side road's own grade (which
         /// bake_side.mjs starts at that edge, so the ease here is only across a skewed row).</summary>
@@ -579,7 +584,7 @@ namespace PSXRacing.EditorTools
                 if (!any) continue;
                 // the lowest profile over all of it with no grade over that
                 var v = (float[])need.Clone();
-                float Step(int i) => SideStepM * (i < e0 + SideNearM / SideStepM + 2 || e1 >= 0 && i > e1 - SideNearM / SideStepM - 2 ? SideNearG : 0.20f);
+                float Step(int i) => SideStepM * (i < e0 + SideNearM / SideStepM + 6 || e1 >= 0 && i > e1 - SideNearM / SideStepM - 6 ? SideNearG : 0.20f);
                 var held = new float[n]; for (int i = 0; i < n; i++) held[i] = need[i] > y[i] + 0.01f ? need[i] : float.NegativeInfinity;
                 for (int i = 1; i < n; i++) held[i] = Mathf.Max(held[i], held[i - 1] - Step(i));
                 for (int i = n - 2; i >= 0; i--) held[i] = Mathf.Max(held[i], held[i + 1] - Step(i + 1));
