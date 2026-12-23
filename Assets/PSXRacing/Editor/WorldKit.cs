@@ -546,14 +546,19 @@ namespace PSXRacing.EditorTools
         /// <param name="cell">Target edge length, used for BOTH the ring pitch
         /// and the sector count, so the facets stay roughly square rather than
         /// becoming long thin wedges near the rim.</param>
+        /// <param name="rim">Where the rim's vertices stand, as unit (x, z)
+        /// directions in anticlockwise order, instead of
+        /// <see cref="DiscSectors"/> even ones: for an edge something else is
+        /// laid along, so that both are given the same points.</param>
         public static GameObject Disc(Transform parent, string name, Vector3 centre,
                                       float radius, float cell,
                                       Material mat, bool solid, float tile,
                                       int layer = 0,
-                                      System.Func<float, float, float> heightAt = null)
+                                      System.Func<float, float, float> heightAt = null,
+                                      Vector2[] rim = null)
         {
             int rings = Mathf.Max(2, Mathf.RoundToInt(radius / cell));
-            int sectors = DiscSectors(radius, cell);
+            int sectors = rim != null ? rim.Length : DiscSectors(radius, cell);
 
             var verts = new Vector3[1 + rings * sectors];
             var uvs = new Vector2[verts.Length];
@@ -577,7 +582,8 @@ namespace PSXRacing.EditorTools
                 for (int s = 0; s < sectors; s++)
                 {
                     float a = s * 2f * Mathf.PI / sectors;
-                    Put(1 + (r - 1) * sectors + s, Mathf.Cos(a) * rad, Mathf.Sin(a) * rad);
+                    Vector2 d = rim != null ? rim[s] : new Vector2(Mathf.Cos(a), Mathf.Sin(a));
+                    Put(1 + (r - 1) * sectors + s, d.x * rad, d.y * rad);
                 }
             }
 
@@ -636,12 +642,11 @@ namespace PSXRacing.EditorTools
             return go;
         }
 
-        /// <summary>How many sectors <see cref="Disc"/> cuts a circle into, and
-        /// therefore how many vertices its rim has. Public because a kerb
-        /// round a turning head has to stand on the rim the disc ACTUALLY has
-        /// — a polygon whose chords sag 5 cm inside the true circle at a 10 m
-        /// radius — or a slot of lawn opens between the two.</summary>
-        public static int DiscSectors(float radius, float cell) =>
+        /// <summary>How many sectors <see cref="Disc"/> cuts a circle into when
+        /// it is not told where its rim's vertices stand: a polygon, whose
+        /// chords sag 5 cm inside the true circle at a 10 m radius and a 2 m
+        /// cell. Good for a pad; not for an edge with a kerb round it.</summary>
+        static int DiscSectors(float radius, float cell) =>
             Mathf.Max(8, Mathf.RoundToInt(2f * Mathf.PI * radius / cell));
 
         // ------------------------------------------------------------------
@@ -674,12 +679,26 @@ namespace PSXRacing.EditorTools
         public const float KerbFaceBatterM = 0.03f;
         /// <summary>
         /// A DROPPED KERB's transition: the stone falls from full height to
-        /// flush over this length on either side of an entrance. Real
-        /// transition kerbs are about a metre; half again that, because the
-        /// end of a raised stone is otherwise a 14 cm block standing across
-        /// the line of a wheel running along the gutter.
+        /// flush over this length on either side of an entrance, as a real
+        /// driveway cut does. It was 1.5 m, and that long the fall was not
+        /// seen as one: the stone seemed to fade out and end in a cut face.
+        /// Half a metre is steep enough to read and still a ramp to a car: the
+        /// collider's worst face stays a landing (KerbRoundCheck: over 0.8).
         /// </summary>
-        public const float KerbTaperM = 1.5f;
+        public const float KerbTaperM = 0.5f;
+        /// <summary>Stations across a transition, so its fall is eased at the
+        /// top and the bottom instead of folding twice.</summary>
+        const int KerbTaperSteps = 4;
+        /// <summary>The rounding between the stone's face and its top.</summary>
+        const float KerbNoseM = 0.02f;
+        /// <summary>The stone goes on down this far below the tarmac's edge,
+        /// as a real one does: at a joint where the two meshes have different
+        /// vertices, what shows through a hair crack is stone, not lawn.</summary>
+        const float KerbToeHangM = 0.05f;
+        /// <summary>A corner in an edge sharper than this (15 degrees either
+        /// side of its station) is shaded as a corner; anything less is a
+        /// piece of a curve and shaded round.</summary>
+        const float KerbSmoothCos = 0.966f;
         /// <summary>How far the drawn back face hangs below the verge it meets,
         /// so no angle shows daylight under the stone.</summary>
         const float KerbBackHangM = 0.10f;
@@ -714,8 +733,18 @@ namespace PSXRacing.EditorTools
             /// <summary>The kerb's foot: on the edge of the surface it borders,
             /// at that surface's height there.</summary>
             public Vector3 foot;
-            /// <summary>Horizontal, unit, away from the surface.</summary>
+            /// <summary>Horizontal, away from the surface, to the back of the
+            /// stone: a unit long, or a little more at a corner's mitre, where
+            /// the stone is KerbWidthM wide measured square to its two edges.</summary>
             public Vector3 outward;
+            /// <summary>Horizontal, unit, square to the edge itself: what the
+            /// face is lit by. <see cref="outward"/> turns away from it where a
+            /// kerb's end is cut along a drive.</summary>
+            public Vector3 normal;
+            /// <summary>Which way the lawn behind the stone falls, or zero for
+            /// <see cref="outward"/>. Round an inside corner the falls of
+            /// neighbouring stations would cross.</summary>
+            public Vector3 lawn;
             /// <summary>The face's height here: <see cref="KerbHeightM"/> on a
             /// run, falling to zero at a dropped kerb — or to whatever lays the
             /// back of the stone flush with the entrance it is dropped for,
@@ -811,19 +840,23 @@ namespace PSXRacing.EditorTools
                 }
                 if (taperStart) d = Mathf.Min(d, a);
                 if (taperEnd) d = Mathf.Min(d, total - a);
-                return height * Mathf.Clamp01(d / KerbTaperM);
+                float t = Mathf.Clamp01(d / KerbTaperM);
+                // Halfway between a straight fall and an eased one: the eased
+                // one alone is half again as steep in its middle.
+                return height * 0.5f * (t + t * t * (3f - 2f * t));
             }
 
             // ---- every place the section changes ----
             var breaks = new List<float> { 0f, total };
             breaks.AddRange(arc);
-            foreach (var g in gaps)
+            foreach (var g in gaps) { breaks.Add(g.x); breaks.Add(g.y); }
+            for (int s = 1; s <= KerbTaperSteps; s++)
             {
-                breaks.Add(g.x); breaks.Add(g.y);
-                breaks.Add(g.x - KerbTaperM); breaks.Add(g.y + KerbTaperM);
+                float into = KerbTaperM * s / KerbTaperSteps;
+                foreach (var g in gaps) { breaks.Add(g.x - into); breaks.Add(g.y + into); }
+                if (taperStart) breaks.Add(into);
+                if (taperEnd) breaks.Add(total - into);
             }
-            if (taperStart) breaks.Add(KerbTaperM);
-            if (taperEnd) breaks.Add(total - KerbTaperM);
             breaks.RemoveAll(b => b < 0f || b > total);
             breaks.Sort();
             var stations = new List<float>();
@@ -850,10 +883,10 @@ namespace PSXRacing.EditorTools
                     run = new List<EdgeStation>();
                     runs.Add(run);
                     At(a0, out var p0, out var o0);
-                    run.Add(new EdgeStation { foot = p0, outward = o0, lift = Lift(a0) });
+                    run.Add(new EdgeStation { foot = p0, outward = o0, normal = o0, lift = Lift(a0) });
                 }
                 At(a1, out var p1, out var o1);
-                run.Add(new EdgeStation { foot = p1, outward = o1, lift = Lift(a1) });
+                run.Add(new EdgeStation { foot = p1, outward = o1, normal = o1, lift = Lift(a1) });
             }
             return runs;
         }
@@ -874,8 +907,10 @@ namespace PSXRacing.EditorTools
         ///
         /// So the two halves of a kerb are two meshes, the way the circuits'
         /// street curb already works:
-        ///   * the STONE, render-only: a battered face, a flat top, and a back
-        ///     face hanging below the verge behind it;
+        ///   * the STONE, render-only: a battered face, a rounded nose, a flat
+        ///     top, and a back face hanging below the verge behind it, each lit
+        ///     by the normal it would have on the true curve and not by its own
+        ///     short pieces' (a corner sharper than KerbSmoothCos stays one);
         ///   * the RAMP, a child MeshCollider on <paramref name="colliderLayer"/>:
         ///     from the foot straight to the back of the top, a 31% climb
         ///     (<see cref="KerbWidthM"/>). Over its first 30 cm a wheel sits a
@@ -889,18 +924,23 @@ namespace PSXRacing.EditorTools
                                       Material mat, int colliderLayer)
         {
             if (run == null || run.Count < 2) return null;
+            int n = run.Count;
             var v = new List<Vector3>();
+            var nv = new List<Vector3>();
             var uv = new List<Vector2>();
             var tri = new List<int>();
             var cv = new List<Vector3>();
             var ctri = new List<int>();
-            float dist = 0f;
-            for (int i = 0; i < run.Count; i++)
+
+            // ---- the section of the stone at every station ----
+            // 0 below the tarmac's edge, 1 the foot, 2 the top of the face,
+            // 3 past the nose, 4 the back, 5 hanging behind the verge.
+            var at = new Vector3[n][];
+            var dist = new float[n];
+            for (int i = 0; i < n; i++)
             {
                 var st = run[i];
-                if (i > 0) dist += HorizontalDistance(run[i - 1].foot, st.foot);
                 Vector3 up = Vector3.up;
-                Vector3 a = st.foot;
                 // A NEGATIVE lift is a dropped kerb laid flush with an entrance
                 // that falls away from the gutter (a downhill drive): there is
                 // no face to draw, so the top of the "face" sits on the ramp's
@@ -908,34 +948,90 @@ namespace PSXRacing.EditorTools
                 // was a notch as deep as the drive's fall under the gutter, with
                 // the collider riding over it.
                 float faceLift = st.lift >= 0f ? st.lift : st.lift * (KerbFaceBatterM / KerbWidthM);
-                Vector3 b = st.foot + st.outward * KerbFaceBatterM + up * faceLift;
+                float nose = Mathf.Clamp(st.lift * 0.35f, 0f, KerbNoseM);
+                float faceOut = faceLift > 1e-4f ? KerbFaceBatterM * (faceLift - nose) / faceLift : KerbFaceBatterM;
                 Vector3 c = st.BackTop;
-                Vector3 d = c - up * (RoadsideRules.EdgeDropM + KerbBackHangM);
-                float u = dist / 2f;
-                v.Add(a); v.Add(b); v.Add(c); v.Add(d);
-                uv.Add(new Vector2(u, 0f)); uv.Add(new Vector2(u, 0.25f));
-                uv.Add(new Vector2(u, 0.5f)); uv.Add(new Vector2(u, 1f));
-                cv.Add(a); cv.Add(c);
+                at[i] = new[]
+                {
+                    st.foot - up * KerbToeHangM,
+                    st.foot,
+                    st.foot + st.outward * faceOut + up * (faceLift - nose),
+                    st.foot + st.outward * (KerbFaceBatterM + nose) + up * faceLift,
+                    c,
+                    c - up * (RoadsideRules.EdgeDropM + KerbBackHangM),
+                };
+                cv.Add(st.foot); cv.Add(c);
+                if (i > 0) dist[i] = dist[i - 1] + HorizontalDistance((at[i - 1][1] + at[i - 1][4]) * 0.5f,
+                                                                      (at[i][1] + at[i][4]) * 0.5f);
             }
-            for (int i = 0; i + 1 < run.Count; i++)
+
+            // ---- the top's normal: each piece's own, the longer one weighing
+            // more, so a two-metre flat length does not take on the slope of
+            // the transition that starts at its end ----
+            var top = new Vector3[n];
+            for (int i = 0; i + 1 < n; i++)
             {
-                int s0 = i * 4, s1 = (i + 1) * 4;
-                Vector3 o = run[i].outward;
+                Vector3 along = (at[i + 1][3] + at[i + 1][4] - at[i][3] - at[i][4]) * 0.5f;
+                Vector3 across = at[i][4] + at[i + 1][4] - at[i][3] - at[i + 1][3];
+                Vector3 t = Vector3.Cross(along, across).normalized * along.magnitude;
+                if (t.y < 0f) t = -t;
+                top[i] += t; top[i + 1] += t;
+            }
+
+            int Ring(int i, Vector3 side)
+            {
+                float rise = Mathf.Max(0f, run[i].lift);
+                Vector3 face = (-side * rise + Vector3.up * KerbFaceBatterM).normalized;
+                Vector3 flat = top[i].normalized;
+                int first = v.Count;
+                float across = -KerbToeHangM;
+                void Put(int p, Vector3 normal)
+                {
+                    v.Add(at[i][p]); nv.Add(normal);
+                    uv.Add(new Vector2(dist[i] / 2f, across / 2f));
+                }
+                for (int p = 0; p <= 4; p++)
+                {
+                    if (p > 0) across += (at[i][p] - at[i][p - 1]).magnitude;
+                    Put(p, p < 3 ? face : flat);
+                }
+                Put(4, side);
+                across += (at[i][5] - at[i][4]).magnitude;
+                Put(5, side);
+                return first;
+            }
+
+            int ring = -1;
+            Vector3 lit = Vector3.zero;
+            for (int i = 0; i + 1 < n; i++)
+            {
+                Vector3 piece = run[i + 1].foot - run[i].foot;
+                Vector3 square = new Vector3(piece.z, 0f, -piece.x).normalized;
+                if (Vector3.Dot(square, run[i].outward) < 0f) square = -square;
+                Vector3 n0 = Vector3.Dot(square, run[i].normal) > KerbSmoothCos ? run[i].normal : square;
+                Vector3 n1 = Vector3.Dot(square, run[i + 1].normal) > KerbSmoothCos ? run[i + 1].normal : square;
+                int s0 = ring >= 0 && (n0 - lit).sqrMagnitude < 1e-6f ? ring : Ring(i, n0);
+                int s1 = Ring(i + 1, n1);
+                ring = s1;
+                lit = n1;
+                Vector3 o = square;
                 // Face toward the road, top up, back toward the verge. The
                 // desired directions carry a little UP so a face that has shrunk
                 // to a flat strip at a dropped kerb still resolves to facing
                 // the sky rather than a coin flip.
-                Quad(v, tri, s0 + 0, s1 + 0, s1 + 1, s0 + 1, (-o + Vector3.up * 0.2f));
-                Quad(v, tri, s0 + 1, s1 + 1, s1 + 2, s0 + 2, Vector3.up);
-                Quad(v, tri, s0 + 2, s1 + 2, s1 + 3, s0 + 3, (o + Vector3.up * 0.2f));
+                Quad(v, tri, s0 + 0, s1 + 0, s1 + 1, s0 + 1, -o);
+                Quad(v, tri, s0 + 1, s1 + 1, s1 + 2, s0 + 2, (-o + Vector3.up * 0.2f));
+                Quad(v, tri, s0 + 2, s1 + 2, s1 + 3, s0 + 3, (-o + Vector3.up));
+                Quad(v, tri, s0 + 3, s1 + 3, s1 + 4, s0 + 4, Vector3.up);
+                Quad(v, tri, s0 + 5, s1 + 5, s1 + 6, s0 + 6, (o + Vector3.up * 0.2f));
                 Quad(cv, ctri, i * 2, (i + 1) * 2, (i + 1) * 2 + 1, i * 2 + 1, Vector3.up);
             }
 
             var mesh = new Mesh { name = name };
             mesh.SetVertices(v);
+            mesh.SetNormals(nv);
             mesh.SetUVs(0, uv);
             mesh.SetTriangles(tri, 0);
-            mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             SaveMesh(mesh, name);
 
@@ -1067,7 +1163,7 @@ namespace PSXRacing.EditorTools
             if (run == null || run.Count < 2) return null;
             var edge = new List<Vector3>(run.Count);
             var outs = new List<Vector3>(run.Count);
-            foreach (var st in run) { edge.Add(st.BackTop); outs.Add(st.outward); }
+            foreach (var st in run) { edge.Add(st.BackTop); outs.Add(st.lawn != Vector3.zero ? st.lawn : st.outward); }
             return Feather(parent, name, edge, outs, groundAt, mat, tile);
         }
 
