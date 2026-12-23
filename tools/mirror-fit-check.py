@@ -33,6 +33,12 @@ def dil(m,r):
         for dy in range(-r,r+1):
             if dx*dx+dy*dy<=r*r: o|=np.roll(np.roll(m,dx,0),dy,1)
     return o
+def filled(m):   # the outline with its inside: an open-backed housing still holds its glass
+    o=np.zeros_like(m); o[0,:]=o[-1,:]=o[:,0]=o[:,-1]=True; o&=~m
+    while True:
+        n=dil(o,1)&~m
+        if n.sum()==o.sum(): return ~o
+        o=n
 out=[]
 for key,a in rows.items():
     fs=glob.glob(f"{R}/Art/Car/Models/{key}/{key}.obj")
@@ -64,10 +70,10 @@ for key,a in rows.items():
         ring=dil(gm,8)&~dil(gm,1)&(h>-8); near=(h>gz-.012)
         rr=h[ring&near]; rim=(np.percentile(rr,75)-gz)*1000 if ring.any() and len(rr)>30 else float('nan')
         ow=np.full(shape,-9.); raster(pl(H[own]),dz(H[own]),org,shape,px,ow); lost=(gm&~dil(ow>-8,2)).sum()/max(1,gm.sum())   # a row that no longer lies on the shell's own glass
-        al=np.full(shape,-9.); raster(pl(H[~own]),dz(H[~own]),org,shape,px,al); poke=(gm&~dil(al>-8,2)).sum()*px*px*1e4 if (al>-8).sum()>gm.sum()*.8 else 0.   # glass past the housing's outer edge
+        al=np.full(shape,-9.); raster(pl(H[~own]),dz(H[~own]),org,shape,px,al); poke=(gm&~filled(dil(al>-8,2))).sum()*px*px*1e4 if (al>-8).sum()>gm.sum()*.8 else 0.   # glass past the housing's outer edge
         out.append((key,'L' if s==0 else 'R',seed.sum()*px*px*1e4,rim,rim+5,gm.sum()*px*px*1e4,lost,poke))
 # known and open on 12-22: gap (cm2) or glass (mm over the lip) of today; a car may get better, not worse. Take a row out when its mesh is repaired.
-KNOWN={"landrover":(11,1),"mustang_67":(1.8,1),"mb_pagoda":(1.5,1),"charger_69":(1.4,1),"daytona_69":(1.4,1),"nissan_180sx":(1.3,1),"fastback_96":(.6,1.0),"gt_liftback_88":(.6,1.0),"classic_roadster":(.6,7.5),"charger_70":(.6,2.5)}
+KNOWN={"landrover":(11,1),"mustang_67":(1.8,1),"mb_pagoda":(1.5,1),"charger_69":(1.4,1),"daytona_69":(1.4,1),"classic_roadster":(.6,7.5)}
 bad=0
 for key,side,gap,rim,_,area,lost,poke in sorted([o for o in out if o[1]],key=lambda r:-r[2]):
     proud=0 if rim!=rim else max(0,-(rim+INSET)); g,p=KNOWN.get(key,(.6,1.0)); fail=gap>g or proud>p or (lost>.1 and key not in KNOWN) or (poke>1.5 and key not in KNOWN); bad+=fail

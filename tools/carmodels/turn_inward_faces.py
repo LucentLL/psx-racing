@@ -126,7 +126,7 @@ def small_pieces(T, size=.45):
 
 def main():
     path = sys.argv[1]; write = '--write' in sys.argv
-    skip = re.compile(sys.argv[sys.argv.index('--skip') + 1] if '--skip' in sys.argv else r'wheel|rim_|tire|tyre|clear|lens|glass_outer|outer_glass', re.I)
+    skip = re.compile(sys.argv[sys.argv.index('--skip') + 1] if '--skip' in sys.argv else r'wheel|(?<![a-z])rim_|tire|tyre|clear|lens|glass_outer|outer_glass', re.I)
     passes = int(sys.argv[sys.argv.index('--passes') + 1]) if '--passes' in sys.argv else 3
     lines, nl, v, vn, faces, line, group = read(path)
     I = np.array([[int(c[0]) - 1 for c in f] for f in faces]); own = np.array([not skip.search(g) for g in group])
@@ -146,6 +146,9 @@ def main():
         b = own & (bs >= 3) & ~np.isin(np.arange(len(T)), list(copied))
         one = np.nonzero(b & (fs <= .02 * bs))[0]; two = np.nonzero(b & (fs > .02 * bs) & (bs >= 6))[0]
         one = [i for i in one if i not in turned]
+        if '--mirrors' in sys.argv and '--copy' not in sys.argv:
+            if len(two): print('  %d single faces seen from both sides left alone (mostly the open end of a stalk; --copy gives them a second side)' % len(two))
+            two = []
         print('pass %d: back first %d faces (%d px): turn %d, copy %d; other parts seen by the back: %d px' % (p + 1, b.sum(), bs[b].sum(), len(one), len(two), bs[~own].sum()), flush=True)
         if not one and not len(two): break
         T[one] = T[one][:, ::-1]; turned |= set(int(i) for i in one)
