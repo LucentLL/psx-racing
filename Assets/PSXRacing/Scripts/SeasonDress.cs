@@ -72,7 +72,7 @@ namespace PSXRacing
             current = this;
             Register();
             ApplyNow();
-            if (weatherFx) WeatherFx.Ensure(Seasons.CurrentPrecipWeather);
+            if (weatherFx) WeatherFx.Ensure(Seasons.FallWeather);
         }
 
         // (trees 12-01) a scene without a wardrobe after a snowy one must not keep the snow term on

@@ -32,7 +32,7 @@ namespace PSXRacing
         static readonly ConditionalWeakTable<TrackPath, Facts> known = new ConditionalWeakTable<TrackPath, Facts>();
 
         /// <summary>Does the road differ from dry anywhere today (else there is nothing to read)?</summary>
-        public static bool Matters(in WeatherNow w) => Any(w.road) || Any(w.bridge);
+        public static bool Matters(in WeatherNow w) => Any(w.road) || Any(w.bridge) || ShowersDriver.Wettest > 0.05f;
         static bool Any(in DeckState d) => d.water > 0.01f || d.slush > 0.01f || d.snow > 0.01f || d.frost || d.ice;
 
         /// <summary>The road's grip (1 = dry tarmac) at a waypoint. <paramref name="mask"/>: the layers a wheel stands on.</summary>
@@ -53,7 +53,8 @@ namespace PSXRacing
                 f.patch[wi] = p;
                 f.field[wi] = Mathf.Max(RoadSurface.Field(c.x, c.z), Mathf.Max(RoadSurface.Field(c.x + r.x, c.z + r.z), RoadSurface.Field(c.x - r.x, c.z - r.z)));
             }
-            float g = RoadSurface.OfDeck(w.road, p, f.field[wi], 0f).grip;
+            bool wetted = ShowersDriver.Active;
+            float g = RoadSurface.OfDeck(wetted ? RoadSurface.Under(w.road, path.GetPoint(wi)) : w.road, p, f.field[wi], 0f).grip;
             if (decksDiffer)
             {
                 if (f.bridge[wi] == 0)
@@ -62,7 +63,7 @@ namespace PSXRacing
                                 && RoadSurface.IsBridge(hit.point, hit.normal, hit.collider, mask);
                     f.bridge[wi] = (byte)(deck ? 2 : 1);
                 }
-                if (f.bridge[wi] == 2) g = RoadSurface.OfDeck(w.bridge, p, f.field[wi], 0f).grip;
+                if (f.bridge[wi] == 2) g = RoadSurface.OfDeck(wetted ? RoadSurface.Under(w.bridge, path.GetPoint(wi)) : w.bridge, p, f.field[wi], 0f).grip;
             }
             return g;
         }

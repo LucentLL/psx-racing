@@ -106,7 +106,7 @@ namespace PSXRacing
                     verts[v] = lastP[k] - lastEdge[k]; verts[v + 1] = lastP[k] + lastEdge[k];
                     verts[v + 2] = p + edge; verts[v + 3] = p - edge;
                     born[s] = Time.time;
-                    float pool = Rain2.PoolLevel > 0.001f ? Rain2.PoolAt(c.point, n) : 0f;
+                    float pool = Rain2.PoolLevel > 0.001f || ShowersDriver.Wettest > 0f ? Rain2.PoolAt(c.point, n) : 0f;
                     baseA[s] = (byte)(255f * Mathf.Lerp(AlphaFilm, AlphaPool, pool) * Mathf.Clamp01(c.wetT));
                     lastP[k] = p; lastEdge[k] = edge;
                     dirty = true; anyLive = true;

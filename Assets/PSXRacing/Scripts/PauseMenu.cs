@@ -374,7 +374,7 @@ namespace PSXRacing
         public void TellWeather()
         {
             if (weatherLabel == null) return;
-            var w = Seasons.Now;
+            var w = ShowersDriver.Here(Seasons.Now);
             weatherLabel.text = Seasons.FiveLine(w, Seasons.Current);
             LifeSim.MenuKit.FitOneLine(weatherLabel, weatherLabel.rectTransform.sizeDelta.x);
             if (tempLabel == null) return;

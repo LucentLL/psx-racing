@@ -202,6 +202,18 @@ struct VolColumn
     float thick;    // base to crown (m)
 };
 
+// THE CLOUDS THAT RAIN (weatherlayers-1223; ShowersDriver.Sky): under each shower the field is filled up, its base lower and
+// its crown up to _PSXVolCells.z over it, so a shower's cloud is the thickest and the darkest about, in the same noise and the
+// same drift as the rest.
+float4 _PSXVolCells;      // x on, y how much lower its base (m), z base to crown (m)
+float4 _PSXShowerC0, _PSXShowerC1, _PSXShowerC2, _PSXShowerC3, _PSXShowerC4, _PSXShowerC5;
+float VolCell(float2 xz, float4 c)
+{
+    float2 d = (xz - c.xy) * c.z;
+    float k = saturate((1.0 - dot(d, d)) * 1.7);
+    return k * k * (3.0 - 2.0 * k) * c.w;
+}
+
 VolColumn VolColumnAt(float2 xz)
 {
     float4 wm = tex2Dlod(_PSXVolWeather, float4((xz + _PSXVolWind.xy) * (1.0 / VOL_WEATHER_TILE), 0, 0));
@@ -211,6 +223,16 @@ VolColumn VolColumnAt(float2 xz)
     c.kind = saturate(wm.g * 0.6 + _PSXVolCov.y * 0.7 - 0.15);
     c.baseAlt = _PSXVolSlab.x + (wm.b - 0.5) * 320.0;
     c.thick = lerp(400.0, max(_PSXVolSlab.y, 400.0), c.kind) * (0.6 + 0.4 * c.cov);
+    [branch] if (_PSXVolCells.x > 0.5)
+    {
+        float k = max(max(max(VolCell(xz, _PSXShowerC0), VolCell(xz, _PSXShowerC1)), max(VolCell(xz, _PSXShowerC2), VolCell(xz, _PSXShowerC3))),
+                      max(VolCell(xz, _PSXShowerC4), VolCell(xz, _PSXShowerC5)));
+        [branch] if (k > 0.0)
+        {
+            c.cov = max(c.cov, k); c.kind = lerp(c.kind, max(c.kind, 0.85), k);
+            c.baseAlt -= k * _PSXVolCells.y; c.thick = lerp(c.thick, max(c.thick, _PSXVolCells.z), k);
+        }
+    }
     return c;
 }
 
@@ -273,6 +295,7 @@ float4 VolMarch(float3 dir, float jitter)
     float3 o = float3(0.0, 6360e3 + VOL_EYE_ALT, 0.0);
     float lo = _PSXVolSlab.x - 330.0;
     float hi = max(_PSXVolSlab.x + 170.0 + _PSXVolSlab.y, _PSXVolSlab.x + _PSXVolSlab.z + 80.0);
+    if (_PSXVolCells.x > 0.5) { lo -= _PSXVolCells.y; hi = max(hi, _PSXVolSlab.x + 100.0 + _PSXVolCells.z); }
     float t0 = AtmoRaySphere(o, dir, 6360e3 + lo).y;
     float t1 = AtmoRaySphere(o, dir, 6360e3 + hi).y;
     if (t0 > VOL_MAX_T) return float4(0, 0, 0, 1);

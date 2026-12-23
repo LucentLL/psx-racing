@@ -61,8 +61,33 @@ namespace PSXRacing
             get
             {
                 if (instance == null || instance.rainSince < 0f || instance.covered) return 0f;
-                float x = Mathf.Clamp01((Time.time - instance.rainSince) / LensRainEase);
+                float x = ShowersDriver.Active ? instance.lensWet : Mathf.Clamp01((Time.time - instance.rainSince) / LensRainEase);
                 return x * x * (3f - 2f * x);
+            }
+        }
+
+        // ---- a shower comes and goes (weatherlayers-1223, ShowersDriver) ---------------------------------------------------
+        /// <summary>What falls round the camera, eased; the drops on the glass (they gather over 3 s and run and dry off over
+        /// 8) and on the paint (a car stays wet for a minute and a half), 0..1.</summary>
+        float fallNow, lensWet, carWet;
+        const float LensDryS = 8f, CarDryS = 90f;
+
+        void StepShower(float dt)
+        {
+            float here = ShowersDriver.RainHere;
+            fallNow = Mathf.MoveTowards(fallNow, here, dt * 0.8f);
+            lensWet = Mathf.MoveTowards(lensWet, here > 0.03f ? 1f : 0f, dt / (here > 0.03f ? LensRainEase : LensDryS));
+            carWet = Mathf.MoveTowards(carWet, here > 0.03f ? 1f : 0f, dt / (here > 0.03f ? LensRainEase : CarDryS));
+        }
+
+        /// <summary>(weatherlayers-1223) Is there water on the road for a tyre to throw: the ROAD layer's own, or a shower's?</summary>
+        public static bool WetRoadNow
+        {
+            get
+            {
+                if (ShowersDriver.Wettest > 0.1f) return true;
+                var d = Seasons.Now.road;
+                return d.water > 0.25f && !d.ice && d.snow < 0.3f && d.slush < 0.3f;
             }
         }
 
@@ -75,7 +100,7 @@ namespace PSXRacing
             get
             {
                 if (instance == null || instance.rainSince < 0f || instance.inRoom) return 0f;
-                float x = Mathf.Clamp01((Time.time - instance.rainSince) / LensRainEase);
+                float x = ShowersDriver.Active ? instance.carWet : Mathf.Clamp01((Time.time - instance.rainSince) / LensRainEase);
                 return x * x * (3f - 2f * x);
             }
         }
@@ -83,7 +108,7 @@ namespace PSXRacing
         /// <summary>True while this scene's rain is falling (built as rain,
         /// not snow, and not yet destroyed). TireSpray gates on it, so a car
         /// that outlives the weather stops throwing water.</summary>
-        public static bool Raining => instance != null && instance.rainSince >= 0f;
+        public static bool Raining => instance != null && instance.rainSince >= 0f && (!ShowersDriver.Active || instance.fallNow > 0.02f);
 
         /// <summary>(snowcar-1222) True while this scene's snow is falling, wherever the camera stands.</summary>
         public static bool Snowing => instance != null && instance.snowSince >= 0f;
@@ -199,6 +224,7 @@ namespace PSXRacing
             // Every car on a rain day throws spray; cars that appear later
             // (respawns, meet arrivals) are found by the poll. Ahead of the
             // camera check: the spray does not need a main camera.
+            if (rainSince >= 0f && ShowersDriver.Active) StepShower(Time.deltaTime);
             if (rainSince >= 0f)
             {
                 sprayPoll -= Time.unscaledDeltaTime;
@@ -212,8 +238,8 @@ namespace PSXRacing
                 // of it (and half its particles). PSX_RAIN2=0: always the full rate.
                 if (ps != null)
                 {
-                    float want = Rain2.On ? RainRate * Mathf.Lerp(0.5f, 1f, Mathf.InverseLerp(0.55f, 1f, Rain2.RainNow)) : RainRate;
-                    if (Mathf.Abs(want - rainRateNow) > 20f)
+                    float want = ShowersDriver.Active ? ShowerRate() : Rain2.On ? RainRate * Mathf.Lerp(0.5f, 1f, Mathf.InverseLerp(0.55f, 1f, Rain2.RainNow)) : RainRate;
+                    if (Mathf.Abs(want - rainRateNow) > 20f || want == 0f && rainRateNow != 0f)
                     {
                         var em = ps.emission;
                         em.rateOverTime = want;
@@ -386,10 +412,19 @@ namespace PSXRacing
             return Vector3.ClampMagnitude(camVel * (RainHeight / RainSpeed), MaxLead);
         }
 
+        /// <summary>The drops a second for the rain where the slab stands: over the road a car at speed is about to reach, and
+        /// none where that lies under a deck.</summary>
+        float ShowerRate()
+        {
+            Vector3 p = transform.position - Vector3.up * RainHeight;
+            float r = ShowersDriver.CoveredAt(p) ? 0f : ShowersDriver.RainAt(p);
+            return r <= 0.01f ? 0f : RainRate * Mathf.Lerp(0.5f, 1f, Mathf.InverseLerp(0.45f, 1f, r)) * RoadSurface.SmoothStep01(0f, 0.25f, r);
+        }
+
         /// <summary>Give every live car without one a <see cref="TireSpray"/>.
         /// Idle sprays cost a component and nothing else (the particle system
         /// is built on the first frame a car actually sprays).</summary>
-        static void AttachSpray()
+        internal static void AttachSpray()
         {
             bool trails = Rain2.On && Rain2.Trails;
             foreach (var car in FindObjectsByType<CarController>(FindObjectsInactive.Exclude))
@@ -443,7 +478,7 @@ namespace PSXRacing
             main.gravityModifier = 0f;
 
             var emission = ps.emission;
-            emission.rateOverTime = snow ? 220f : 2400f;
+            emission.rateOverTime = snow ? 220f : ShowersDriver.Active ? rainRateNow = 0f : 2400f;
 
             var shape = ps.shape;
             shape.shapeType = ParticleSystemShapeType.Box;

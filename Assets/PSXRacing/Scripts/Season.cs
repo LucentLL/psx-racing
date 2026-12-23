@@ -223,8 +223,10 @@ namespace PSXRacing
             var w = Climate.At(r, elev, WeatherLayers.ClimateDay(day, ownDay, picks.season), TimeOfDay.ClockHours(hour));
             if (overrideW >= 0 && overrideW <= (int)Weather.Snow) w = BenchWeather((Weather)overrideW, w, RaceHandoff.RainRateOverride);
             w = BenchLayers(w, sky, road);
-            w = WeatherLayers.Apply(w, picks, picks.season >= 0 ? (Season)picks.season : Of(day > 0 ? day : ownDay), SnowRoad);
-            return EnvOverrides(w);
+            var season = picks.season >= 0 ? (Season)picks.season : Of(day > 0 ? day : ownDay);
+            w = EnvOverrides(WeatherLayers.Apply(w, picks, season, SnowRoad));
+            Showers.Settle(ref w, picks, season, picks.road >= 0 || road >= 0 || Env("PSX_ROAD") != null, picks.ground >= 0 || Env("PSX_SCENERY") != null);
+            return w;
         }
 
         /// <summary>
@@ -455,6 +457,10 @@ namespace PSXRacing
             }
         }
 
+        /// <summary>(weatherlayers-1223) What the scene needs an effect for (WeatherFx): what falls now, or what will pass
+        /// over in a shower.</summary>
+        public static Weather FallWeather => Now.showers != ShowerKind.None ? Weather.Rain : CurrentPrecipWeather;
+
         /// <summary>
         /// THE PLANTS' dress (the forests, the far slopes, the city's trees): the SEASON's. Snow on the ground does not
         /// undress a tree (weatherlayers-1223: October under snow keeps its leaves); winter's trees under snow wear the
@@ -533,6 +539,8 @@ namespace PSXRacing
             get
             {
                 var w = Now;
+                // a shower wets it while it rains on it, and it dries behind it (WeatherFx.CarRain is slow to go)
+                if (ShowersDriver.Active) return Mathf.Clamp01(Mathf.Max(WeatherFx.CarRain * 0.75f, 0.7f * Mathf.Max(ShowersDriver.WaterHere, w.road.slush)));
                 float fall = w.precip != PrecipKind.None ? Mathf.Max(0.6f, w.precipRate) : 0f;
                 return Mathf.Clamp01(Mathf.Max(fall, 0.7f * Mathf.Max(w.road.water, w.road.slush)));
             }
@@ -578,6 +586,7 @@ namespace PSXRacing
             if (WeatherLayers.Separate)
             {
                 var a = WeatherLayers.AmbientOf(w); var g = WeatherLayers.GroundOf(w);
+                if (w.showers != ShowerKind.None) return s + ", " + Showers.Word(w);
                 if (w.precip != PrecipKind.None) return s + ", " + WeatherLayers.Word(WeatherPicks.Ambient, (int)a);
                 return g == GroundCover.Snow ? s + ", SNOW ON GROUND" : g == GroundCover.PatchySnow ? s + ", PATCHY SNOW" : g == GroundCover.Wet ? s + ", WET GROUND" : s;
             }
@@ -587,13 +596,15 @@ namespace PSXRacing
             return s;
         }
 
+        /// <summary>The AMBIENT layer in a word or two: "LIGHT RAIN"; "LIGHT SHOWERS" where it comes and goes.</summary>
+        public static string AirWord(in WeatherNow w) => Showers.Word(w) ?? WeatherLayers.Word(WeatherPicks.Ambient, (int)WeatherLayers.AmbientOf(w));
+
         /// <summary>(weatherlayers-1223) All five layers in one line, a word each: "FALL  ·  PARTLY CLOUDY  ·  LIGHT RAIN  ·
         /// ROAD DAMP  ·  GROUND WET". Clear air says nothing: the sky has said it.</summary>
         public static string FiveLine(in WeatherNow w, Season season)
         {
-            var a = WeatherLayers.AmbientOf(w);
             return WeatherLayers.Word(WeatherPicks.Season, (int)season) + "  ·  " + SkyWord(w.sky) +
-                   (a == AmbientKind.Clear ? "" : "  ·  " + WeatherLayers.Word(WeatherPicks.Ambient, (int)a)) +
+                   (AirWord(w) == "CLEAR" ? "" : "  ·  " + AirWord(w)) +
                    "  ·  ROAD " + RoadWord(w.road) + "  ·  GROUND " + WeatherLayers.Word(WeatherPicks.Ground, (int)WeatherLayers.GroundOf(w));
         }
 

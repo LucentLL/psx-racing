@@ -80,6 +80,8 @@ namespace PSXRacing
         static bool separate = EnvOr("PSX_WLAYERS", SeparateDefault);
         /// <summary>Counts every flip of a switch here (the memo in <see cref="Seasons.Now"/> keys on it).</summary>
         public static int Version { get; private set; }
+        /// <summary>A switch of the weather elsewhere was flipped (<see cref="Showers.On"/>).</summary>
+        public static void Bump() => Version++;
         /// <summary>LAB "weatherlayers": false = PC138.</summary>
         public static bool Separate
         {
@@ -216,10 +218,12 @@ namespace PSXRacing
             return d;
         }
 
+        /// <summary>A deck's water from here on is a WET road, under it a damp one.</summary>
+        public const float WetFrom = 0.7f;
         /// <summary>What a road deck was chosen as, read back off the deck (Dry .. Ice).</summary>
         public static SurfaceKind RoadOf(in DeckState d) =>
             d.ice ? SurfaceKind.Ice : d.frost ? SurfaceKind.Frost : d.snow > 0.5f ? SurfaceKind.Snow : d.slush > 0.5f ? SurfaceKind.Slush
-            : d.water >= 0.7f ? SurfaceKind.Wet : d.water >= 0.3f ? SurfaceKind.Damp : SurfaceKind.Dry;
+            : d.water >= WetFrom ? SurfaceKind.Wet : d.water >= 0.3f ? SurfaceKind.Damp : SurfaceKind.Dry;
 
         /// <summary>
         /// The choices over the climate's hour <paramref name="w"/>, in a season (chosen or the day's).
@@ -385,6 +389,7 @@ namespace PSXRacing
         /// <summary>How much of the sun is left through what falls from a broken sky (1 = all of it): a downpour takes half,
         /// a light rain a fifth. Under a closed sky the hour's grey light has it already.</summary>
         public static float SunThrough(in WeatherNow w) =>
-            !separate || w.precip == PrecipKind.None || w.sky >= SkyKind.Overcast ? 1f : 1f - 0.5f * Clamp(w.precipRate, 0f, 1f);
+            !separate || w.precip == PrecipKind.None || w.sky >= SkyKind.Overcast || w.showers != ShowerKind.None ? 1f   // (a shower's own cloud takes it, where it stands)
+             : 1f - 0.5f * Clamp(w.precipRate, 0f, 1f);
     }
 }

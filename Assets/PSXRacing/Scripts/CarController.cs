@@ -3255,7 +3255,7 @@ namespace PSXRacing
             // (weatherlayers-1223) the pools that are drawn, not a noise of the tyres' own
             if (WeatherLayers.Separate && Rain2.On && Rain2.Pools)
             {
-                float v = Mathf.Abs(forwardSpeed) * 3.6f, deep = Mathf.Clamp01((Rain2.PoolLevel - 0.35f) / 0.35f);
+                float v = Mathf.Abs(forwardSpeed) * 3.6f, deep = Mathf.Clamp01((Mathf.Max(Rain2.PoolLevel, ShowersDriver.Standing(at)) - 0.35f) / 0.35f);
                 if (v <= AquaFromKph || deep <= 0f) return 0f;
                 return AquaFrontCut * Mathf.Clamp01((v - AquaFromKph) / (AquaFullKph - AquaFromKph)) * deep * Rain2.PoolAt(at, n);
             }

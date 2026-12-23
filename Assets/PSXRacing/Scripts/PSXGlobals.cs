@@ -382,10 +382,21 @@ namespace PSXRacing
         {
             Vector3 dir = sun != null ? -sun.transform.forward : new Vector3(0.3f, 0.8f, 0.2f).normalized;
             Color lightCol = sun != null ? sun.color * sun.intensity : Color.white;
+            Color ambient = this.ambient, skyAmbient = this.skyAmbient.a > 0f ? this.skyAmbient : this.ambient;
+            float wetness = this.wetness;
+            if (ShowersDriver.Active)
+            {
+                // (weatherlayers-1223) THE CLOUD OF A SHOWER over the camera: the sun it takes and a part of the sky's light
+                // (PSX/Lit takes the sun per vertex as a ratio to this: the road ahead stands in the sun it has). And a road
+                // wet from one opens the wet road's passes; how wet is the map's to say (PSXShower.cginc).
+                float s = ShowersDriver.SunHere, k = Mathf.Lerp(0.78f, 1f, s), a0 = lightCol.a, a1 = ambient.a, a2 = skyAmbient.a;
+                lightCol *= s; lightCol.a = a0; ambient *= k; ambient.a = a1; skyAmbient *= k; skyAmbient.a = a2;
+                wetness = Mathf.Max(wetness, Mathf.Clamp01(ShowersDriver.Wettest * 4f));
+            }
             Shader.SetGlobalVector("_PSXLightDir", dir);
             Shader.SetGlobalColor("_PSXLightColor", lightCol);
             Shader.SetGlobalColor("_PSXAmbient", ambient);
-            Shader.SetGlobalColor("_PSXSkyAmbient", skyAmbient.a > 0f ? skyAmbient : ambient);
+            Shader.SetGlobalColor("_PSXSkyAmbient", skyAmbient);
             Shader.SetGlobalColor("_PSXFogColor", fogColor);
             Shader.SetGlobalFloat("_PSXFogNear", fogNear);
             Shader.SetGlobalFloat("_PSXFogFar", fogFar);
@@ -425,7 +436,7 @@ namespace PSXRacing
             // the base it scales; it re-pushes the ambient, the sky ambient, the
             // moon and the fog colour scaled by how unlit the eye's surroundings
             // are, and _PSXNightDark. 0 at every hour but NIGHT: unchanged.
-            NightDark.FromGlobals(ambient, skyAmbient.a > 0f ? skyAmbient : ambient, lightCol, fogColor, night);
+            NightDark.FromGlobals(ambient, skyAmbient, lightCol, fogColor, night);
             // The map itself is drawn per camera at render time (the hook in
             // OnEnable); this only says how strong and from where.
             // Times the player's own switch (OPTIONS, SUN SHADOWS): the hour

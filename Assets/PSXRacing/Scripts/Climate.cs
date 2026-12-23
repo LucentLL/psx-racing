@@ -68,6 +68,11 @@ namespace PSXRacing
         public SceneryKind scenery;
         /// <summary>True for the editor's day 0 and anything else with no calendar.</summary>
         public bool fixedDay;
+        /// <summary>(weatherlayers-1223) 1 = this hour's rain is a summer afternoon's storm, not a front's; 0.5 = the dry
+        /// hours beside one, with single showers about; 0 = neither.</summary>
+        public float convective;
+        /// <summary>(weatherlayers-1223) The rain passes in cells (<see cref="Showers"/>); None = steady, or dry.</summary>
+        public ShowerKind showers;
     }
 
     /// <summary>
@@ -472,7 +477,7 @@ namespace PSXRacing
         struct Hour
         {
             public float air, road, bridge, rate, depth, groundWet;
-            public byte precip, sky;
+            public byte precip, sky, conv;
             public bool fog, treated;
             public DeckState rd, br;
         }
@@ -649,8 +654,13 @@ namespace PSXRacing
                         else if (pk == PrecipKind.Rain && U01(SRIDGE, day) < ridgeFog) fog = true;
                     }
 
+                    // (weatherlayers-1223) an afternoon's storm, and the hours it builds and breaks up in
+                    bool near = !conv && pk == PrecipKind.None && today.precipDay && today.convective &&
+                                (clock < today.pStart ? today.pStart - clock <= 3f : clock - today.pStart - today.pDur <= 1.5f);
+
                     t.hours[ti++] = new Hour
                     {
+                        conv = (byte)(conv && pk == PrecipKind.Rain ? 2 : near ? 1 : 0),
                         air = air, road = roadC, bridge = bridgeC, rate = pk == PrecipKind.None ? 0f : rate,
                         depth = depth, groundWet = groundWet, precip = (byte)pk, sky = (byte)sky,
                         fog = fog, treated = treated, rd = rd, br = br,
@@ -776,7 +786,7 @@ namespace PSXRacing
             w.sky = (SkyKind)hr.sky; w.precip = (PrecipKind)hr.precip; w.precipRate = hr.rate; w.fog = hr.fog;
             w.road = hr.rd; w.bridge = hr.br; w.road.tempC = hr.road; w.bridge.tempC = hr.bridge;
             w.treated = hr.treated;
-            w.snowDepthCm = hr.depth; w.groundWet = hr.groundWet;
+            w.snowDepthCm = hr.depth; w.groundWet = hr.groundWet; w.convective = hr.conv * 0.5f;
             w.scenery = hr.depth >= 1f ? SceneryKind.Snow : hr.groundWet > 0.35f ? SceneryKind.Wet : SceneryKind.Dry;
             return w;
         }

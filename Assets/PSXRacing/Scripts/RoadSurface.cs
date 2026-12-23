@@ -103,7 +103,10 @@ namespace PSXRacing
 
         /// <summary>A deck at a place: the one reading for every tyre, the player's, the AI's and the traffic's.</summary>
         public static Sample DeckAt(in DeckState d, Vector3 p, Vector3 n) =>
-            OfDeck(d, Patch(p.x, p.z), Field(p.x, p.z), Even ? Mathf.Sqrt(n.x * n.x + n.z * n.z) / Mathf.Max(n.y, 0.2f) : 0f);
+            OfDeck(ShowersDriver.Active ? Under(d, p) : d, Patch(p.x, p.z), Field(p.x, p.z), Even ? Mathf.Sqrt(n.x * n.x + n.z * n.z) / Mathf.Max(n.y, 0.2f) : 0f);
+
+        /// <summary>(weatherlayers-1223) The deck with what the showers have left on it there.</summary>
+        public static DeckState Under(DeckState d, Vector3 p) { if (!d.ice) d.water = ShowersDriver.Water(d.water, p); return d; }
 
         /// <summary>...with the two fields of that place known (<see cref="Patch"/>, <see cref="Field"/>).</summary>
         public static Sample OfDeck(in DeckState d, float patch, float field, float slope)
@@ -116,7 +119,8 @@ namespace PSXRacing
             if (lw > 0f)
             {
                 s.grip = Mathf.Lerp(1f, Climate.WetGrip, lw);
-                s.kind = lw >= 0.5f ? SurfaceKind.Wet : SurfaceKind.Damp;
+                // (weatherlayers-1223: how much water the deck holds is its word, not how evenly it lies: a road chosen DAMP is told as damp)
+                s.kind = lw >= 0.5f && (!WeatherLayers.Separate || d.water >= WeatherLayers.WetFrom) ? SurfaceKind.Wet : SurfaceKind.Damp;
                 if (d.ice && lw > 0.2f) { s.grip = Climate.IceGrip; s.kind = SurfaceKind.Ice; }
             }
             if (lsl > 0f)
@@ -143,8 +147,13 @@ namespace PSXRacing
         }
 
         /// <summary>The ground off the road at a point: in patchy snow, on a patch or between them.</summary>
-        public static Sample OffRoadAt(in WeatherNow w, Vector3 p) =>
-            WeatherLayers.Separate && WeatherLayers.GroundOf(w) == GroundCover.PatchySnow ? Patchy(w, PatchySnow.Cover(p.x, p.z)) : OffRoad(w);
+        public static Sample OffRoadAt(in WeatherNow w, Vector3 p)
+        {
+            if (WeatherLayers.Separate && WeatherLayers.GroundOf(w) == GroundCover.PatchySnow) return Patchy(w, PatchySnow.Cover(p.x, p.z));
+            if (!ShowersDriver.Active) return OffRoad(w);
+            var l = w; l.groundWet = ShowersDriver.Ground(w.groundWet, p);
+            return OffRoad(l);
+        }
 
         /// <summary>The ground off the road: snow lying, or wet.</summary>
         public static Sample OffRoad(in WeatherNow w)

@@ -177,6 +177,14 @@ namespace PSXRacing
             bool raining = WeatherFx.Raining;
             float rainT = raining ? Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(wn.precipRate)) : 0f;
             float levelT = Rain2.LevelFor(raining, wn.precipRate, Shader.GetGlobalFloat(WetWaterId));
+            if (ShowersDriver.Active)
+            {
+                // (weatherlayers-1223) as hard as it falls HERE; what stands on the road between the showers is the road's own,
+                // and what they leave is laid over it place by place (PSXShower.cginc, ShowersDriver.Standing)
+                float here = ShowersDriver.RainHere, steady = ShowersDriver.Plan.steady;
+                rainT = raining ? Mathf.Lerp(0.55f, 1f, here) * RoadSurface.SmoothStep01(0f, 0.15f, here) : 0f;
+                levelT = Rain2.LevelFor(steady > 0f, steady, Shader.GetGlobalFloat(WetWaterId));
+            }
             if (snap) { rain = rainT; level = levelT; snap = false; }
             else
             {

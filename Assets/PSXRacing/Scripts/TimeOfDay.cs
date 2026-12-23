@@ -494,7 +494,7 @@ namespace PSXRacing
                     if (WeatherLayers.Separate)
                     {
                         var air = Seasons.Now;
-                        rain = air.precip == PrecipKind.Rain && (air.sky >= SkyKind.Overcast || air.precipRate >= RainRule.LightTop);
+                        rain = air.precip == PrecipKind.Rain && air.showers != ShowerKind.Passing && (air.sky >= SkyKind.Overcast || air.precipRate >= RainRule.LightTop);
                     }
                     float dark = rain ? 1f : Mathf.Lerp(0.68f, 0.32f, NightFor(index));
                     var hz = p.skyHorizon;
@@ -605,6 +605,10 @@ namespace PSXRacing
             ApplySky(p, sun);
             CarLights.SetAll(lights);
             NightGlow.SetAll(p.lightsOn);
+            // (weatherlayers-1223) the GROUND layer's water (PSX/Lit; under OLD the ground stays as PC138 drew it)
+            var gw = Seasons.Now;
+            Shader.SetGlobalFloat("_PSXGroundWet", WeatherLayers.Separate && gw.scenery != SceneryKind.Snow ? Mathf.Clamp01(gw.groundWet) : 0f);
+            ShowersDriver.Apply(Seasons.Now, sun != null ? -sun.transform.forward : -(Quaternion.Euler(p.sunEuler) * Vector3.forward));
         }
 
         /// <summary>

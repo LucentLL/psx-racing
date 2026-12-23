@@ -90,6 +90,7 @@ namespace PSXRacing
             // the weather that was driven: its five layers, or (a tape from before them) its one word
             if (h.layers > 0) RaceHandoff.Picks = WeatherPicks.Unpack(h.layers);
             else RaceHandoff.WeatherOverride = h.weather;
+            ShowersDriver.PlayTape(h.showers);
             if (h.day > 0) RaceHandoff.CalendarDay = h.day;
             RaceHandoff.TrafficLevel = 0;
             PendingPath = h.path;

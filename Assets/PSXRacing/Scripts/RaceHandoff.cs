@@ -95,6 +95,9 @@
         /// over them. Rides with the request as <see cref="WeatherOverride"/> does.
         /// </summary>
         public static WeatherPicks Picks;
+        /// <summary>(weatherlayers-1223) This drive's showers (<see cref="Showers"/>): 0 = not drawn yet. Kept through a RESTART;
+        /// a calendar day's hour has its own.</summary>
+        public static uint ShowerSeed;
         /// <summary>The day whose climate the AUTO layers read where the calendar has none (<see cref="CalendarDay"/> 0:
         /// Arcade and the city's own races), or 0 for the fixed mild afternoon every scene was baked as.</summary>
         public static int ClimateDay;
@@ -558,7 +561,7 @@
             // roam since the fictional circuits went (v22).
             TimeOfDayIndex = TimeOfDay.Sunset; TrackIndex = TrackCatalog.FirstOffered(); IsPractice = false;
             WeatherOverride = -1; SkyOverride = -1; RoadOverride = -1; RainRateOverride = -1f;
-            Picks = default; ClimateDay = 0;
+            Picks = default; ClimateDay = 0; ShowerSeed = 0; ShowersDriver.EndTape();
             TrafficLevel = -1;
             FreeRoam = false; FreeRoamPlace = null;
             FirstDrive = false;

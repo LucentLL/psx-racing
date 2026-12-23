@@ -206,7 +206,7 @@ namespace PSXRacing
             // split either, and the rings ride the old picture's water
             PushGlass2();
             RainRule.Push(RainNow);   // (rain-1214) the water on glass and cars by how hard it rains
-            Shader.SetGlobalVector(R2Id, new Vector4(On && (PoolLevel > 0.001f || (layers > 0f && RainNow > 0.01f)) ? 1f : 0f,
+            Shader.SetGlobalVector(R2Id, new Vector4(On && (PoolLevel > 0.001f || (layers > 0f && RainNow > 0.01f) || (Pools && ShowersDriver.Wettest > 0.01f)) ? 1f : 0f,
                                                      RainNow, PoolLevel, layers));
         }
 
@@ -221,7 +221,8 @@ namespace PSXRacing
         /// <summary>The cover mask (Rain2Driver): world metres to its uv, or off.</summary>
         public static void PushCover(Texture mask, float metresAcross)
         {
-            if (mask == null) { Shader.SetGlobalVector(CoverId, Vector4.zero); return; }
+            // (weatherlayers-1223: while showers are about the texture is theirs, with a cover of its own in it)
+            if (mask == null || ShowersDriver.Active) { Shader.SetGlobalVector(CoverId, Vector4.zero); return; }
             Shader.SetGlobalTexture(CoverTexId, mask);
             Shader.SetGlobalVector(CoverId, new Vector4(1f / metresAcross, 0f, 1f, 0f));
         }
@@ -236,7 +237,7 @@ namespace PSXRacing
         /// gutter pans are not in it (a tyre is not in the gutter).</summary>
         public static float PoolAt(Vector3 p, Vector3 n)
         {
-            float level = PoolLevel;
+            float level = On && Pools && ShowersDriver.Wettest > 0f ? Mathf.Max(PoolLevel, ShowersDriver.Standing(p)) : PoolLevel;
             if (level <= 0.001f || n.y * 4f - 2.8f <= 0f) return 0f;
             float slope = Mathf.Sqrt(n.x * n.x + n.z * n.z) / Mathf.Max(n.y, 0.25f);
             float shed = RoadSurface.SmoothStep01(SlopeLo, SlopeHi, slope);

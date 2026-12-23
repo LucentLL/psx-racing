@@ -43,6 +43,7 @@
 float4 _PSXRain2;
 float4 _PSXRain2Cover;          // x: world metres -> mask uv; z: 1 = the mask is bound
 sampler2D _PSXRain2CoverTex;    // R: 1 open sky .. 0 under a deck or a roof
+#include "PSXShower.cginc"      // (weatherlayers-1223) while showers are about, the texture is theirs and _PSXRain2Cover is off
 float4 _PoolBand;               // per renderer: (v from, v to, 1 = on) - the gutter pan's atlas band
 
 #define R2_FILM          0.76   // a film's mirror, as a share of standing water's (the old soft puddles averaged 0.72: the road keeps its mirror)
@@ -104,6 +105,7 @@ void PSXRain2At(float wetMat, float3 wpos, float3 N, float eyeDist, float2 uv)
     PSXR2Pool = 0.0;
     _PSXSpecBend = float3(0.0, 0.0, 0.0);
     float level = _PSXRain2.z;
+    if (_PSXShower.x > 0.5) level = max(level, _PSXShower.w * smoothstep(0.45, 1.0, PSXShRoad));   // (what a shower left here)
     if (_PSXRain2.x < 0.5 || wetMat <= 0.001) return;
     if (N.y * 4.0 - 2.8 <= 0.0) return;         // PSXWet's own rule: only faces that look up are wet
 
@@ -135,7 +137,7 @@ void PSXRain2At(float wetMat, float3 wpos, float3 N, float eyeDist, float2 uv)
     float2 bend = chop;
     if (rain > 0.01 && _PSXRain2.w > 0.5 && eyeDist < R2_RING_FAR)
     {
-        float open = 1.0;
+        float open = _PSXShower.x > 0.5 ? PSXShOpen : 1.0;
         if (_PSXRain2Cover.z > 0.5) open = tex2Dlod(_PSXRain2CoverTex, float4(p * _PSXRain2Cover.x, 0.0, 0.0)).r;
         float amp = R2_RING_AMP * open * (1.0 - smoothstep(R2_RING_FAR * 0.55, R2_RING_FAR, eyeDist))
                   * lerp(R2_RING_FILM, 1.0, pool);

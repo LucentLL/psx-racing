@@ -91,7 +91,7 @@ namespace PSXRacing
             {
                 if (SeasonDress.AppliedDress != Seasons.CurrentDress || SeasonDress.AppliedGround != Seasons.GroundDress ||
                     SeasonDress.AppliedPatchy != Seasons.GroundPatchy) dressNow.ApplyNow();
-                if (dressNow.weatherFx) WeatherFx.Set(Seasons.CurrentPrecipWeather);
+                if (dressNow.weatherFx) WeatherFx.Set(Seasons.FallWeather);
             }
 
             if (!RaceHandoff.FromLifeSim) { DressBuiltInField(); return; }
@@ -453,7 +453,7 @@ namespace PSXRacing
                 dress.ApplyNow();
                 // Only where the scene draws weather at all — an interior
                 // opts out, and the bench must not rain in one.
-                if (dress.weatherFx) WeatherFx.Set(Seasons.CurrentPrecipWeather);
+                if (dress.weatherFx) WeatherFx.Set(Seasons.FallWeather);
             }
 
             var temp = playerCar != null ? playerCar.GetComponent<EngineTemp>() : null;
@@ -471,7 +471,7 @@ namespace PSXRacing
             var dress = Object.FindFirstObjectByType<SeasonDress>();
             if (dress == null) return;
             dress.ApplyNow();
-            if (dress.weatherFx) WeatherFx.Set(Seasons.CurrentPrecipWeather);
+            if (dress.weatherFx) WeatherFx.Set(Seasons.FallWeather);
         }
 
         /// <summary>The built-in grid's catalog ids (RacerPool.BuiltInField) around the handoff's car, seeded

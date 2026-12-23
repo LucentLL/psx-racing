@@ -1232,7 +1232,7 @@ namespace PSXRacing
         static float GripAhead(Car c)
         {
             var w = Seasons.Now;
-            if (w.road.water <= 0f && w.road.slush <= 0f && w.road.snow <= 0f && !w.road.frost) return 1f;
+            if (w.road.water <= 0f && w.road.slush <= 0f && w.road.snow <= 0f && !w.road.frost && ShowersDriver.Wettest <= 0f) return 1f;
             Vector3 p = c.go.transform.position + c.rb.linearVelocity * 1.5f;
             return RoadSurface.DeckAt(w.road, p, Vector3.up).grip;
         }

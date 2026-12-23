@@ -367,13 +367,15 @@ float PSXWetAmount(float wetMat, float3 N, float3 wpos, float eyeDist)
     {
         // wetMat is _Wet x _PSXWetness, and _PSXWetness is the larger of the
         // two below: rescale to THIS spot's share.
-        float g = max(_PSXWetDamp, _PSXWetLook.x > 0.5 ? PSXDampShare(_PSXWetWater, N, wpos.xz)
-                                                        : PSXLocalShare(_PSXWetWater, PSXWetPatch(wpos.xz)));
+        // (weatherlayers-1223) the road's own water and what a shower has left on it here, as the tyres count it
+        float water = _PSXWetWater + (1.0 - _PSXWetWater) * PSXShRoad;
+        float g = max(_PSXWetDamp, _PSXWetLook.x > 0.5 ? PSXDampShare(water, N, wpos.xz)
+                                                        : PSXLocalShare(water, PSXWetPatch(wpos.xz)));
         w *= g / max(_PSXWetness, 1e-4);
         open2 = 1.0 - PSXRoadCoverAt(N, wpos);
         w *= open2;
     }
-    if (_PSXRain2.x > 0.5 && _PSXRain2.z > 0.001)
+    if (_PSXRain2.x > 0.5 && (_PSXRain2.z > 0.001 || _PSXShower.x > 0.5))
     {
         // RAIN 2 (PSXRain2.cginc; the caller ran PSXRain2At): a film where the
         // patches say water, a full mirror where it stands - in place of the

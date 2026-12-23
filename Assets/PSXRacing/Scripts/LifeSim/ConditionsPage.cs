@@ -118,7 +118,7 @@ namespace PSXRacing.LifeSim
             if (p[axis] >= 0) return WeatherLayers.Word(axis, p[axis]);
             string s = axis == WeatherPicks.Season ? WeatherLayers.Word(axis, (int)autoSeason)
                      : axis == WeatherPicks.Sky ? Seasons.SkyWord(w.sky)
-                     : axis == WeatherPicks.Ambient ? WeatherLayers.Word(axis, (int)WeatherLayers.AmbientOf(w))
+                     : axis == WeatherPicks.Ambient ? Seasons.AirWord(w)
                      : axis == WeatherPicks.Road ? Seasons.RoadWord(w.road)
                      : WeatherLayers.Word(axis, (int)WeatherLayers.GroundOf(w));
             return "AUTO (" + s + ")";
