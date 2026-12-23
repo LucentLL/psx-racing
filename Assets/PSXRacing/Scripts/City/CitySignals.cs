@@ -355,10 +355,11 @@ namespace PSXRacing.City
         public static float CrosswalkStopBack(CityMap map, CityMeshes.Trims trims, CityMap.Edge e, int node)
         {
             Ensure(map, trims);
-            if (crosswalkAt == null || !crosswalkAt.TryGetValue(((long)e.index << 1) | (e.b == node ? 1L : 0L), out int ci)) return 0f;
+            if (crosswalkAt == null || !crosswalkAt.TryGetValue(((long)e.index << 1) | (e.b == node ? 1L : 0L), out int ci)) return CityMeshes.CrossPlanOn ? CpBarBack(trims, e, node) : 0f;
             // DOT-2: a narrow (6 ft) crosswalk's bar stands nearer: this crosswalk's own
             if (!CityMeshes.DotMarksOn) return CrossStopBackM;   // (INTEG-2) off: the constant as before (the arc difference differs in the last bit: it moved paint and kerbs)
-            var c = crosswalks[ci]; return Mathf.Abs(c.sStop - c.sNear) + CrossInsetM;
+            var c = crosswalks[ci]; if (CityMeshes.CrossPlanOn) return Mathf.Max(0.6f, (e.a == node ? c.sStop : e.length - c.sStop) - trims.TrimAt(e, node));   // (from the arm's own mouth to the bar: the crosswalk need not stand right at that mouth; the arrows and ONLY follow it)
+            return Mathf.Abs(c.sStop - c.sNear) + CrossInsetM;
         }
 
         /// <summary>Does this arm take a crosswalk: a street (not a freeway
@@ -501,7 +502,7 @@ namespace PSXRacing.City
             junctions = new List<Junction>();
             byTile = new Dictionary<long, List<Junction>>();
             crosswalks = new List<Crosswalk>();
-            crosswalkAt = new Dictionary<long, int>();
+            crosswalkAt = new Dictionary<long, int>(); cpBar.Clear(); cpInside.Clear(); cpSig.Clear();
             CrosswalkJunctions = 0; CrosswalkArmsSkipped = 0; Cp = default; CpLog.Clear();
             Counts = default;
             MitreReset();
@@ -618,6 +619,7 @@ namespace PSXRacing.City
                             if (e.a == e.b) continue;
                             int o = e.a == n ? e.b : e.a;
                             if (inCluster[o] >= 0 || Degree(map, o) != 2) continue;
+                            if (CityMeshes.CrossPlanOn && CityMeshes.DotMarksOn && stubLen[n] + e.length <= StubReachM && CpBehind(map, e, o)) { inCluster[o] = root; stubLen[o] = stubLen[n] + e.length; touched[o] = true; ns.Add(o); cpInside.Add(ei); Cp.stubs++; isNew = true; continue; }   // (MEDIANS-1222) the photo has the crosswalk behind that joint: the arm begins there
                             if (e.oneway && e.a == n) continue;                      // it leaves: no line to stand
                             if (stubLen[n] + e.length > StubReachM || !ArmTooShort(trims, e, n)) continue;
                             inCluster[o] = root; stubLen[o] = stubLen[n] + e.length; touched[o] = true;
@@ -692,7 +694,7 @@ namespace PSXRacing.City
                             float lb = lineBack[(ei << 1) | (e.b == n ? 1 : 0)];
                             float tagBack = lb > 0f ? Mathf.Min(lb, SignalReachM) - trims.TrimAt(e, n) : 0f;
                             if (trims.patch[n]) tagBack = Mathf.Min(tagBack, stopBack + 15f);
-                            if (tagBack > stopBack && MakeApproach(map, trims, e, n, out var at, tagBack)) { j.approaches.Add(at); S2.linesAtTag++; continue; }
+                            if (tagBack > stopBack && MakeApproach(map, trims, e, n, out var at, tagBack)) { j.approaches.Add(at); S2.linesAtTag++; if (CityMeshes.CrossPlanOn) cpBar[((long)ei << 1) | (e.b == n ? 1L : 0L)] = tagBack; continue; }
                         }
                         if (MakeApproach(map, trims, e, n, out var a, stopBack)) j.approaches.Add(a);
                     }
@@ -711,6 +713,7 @@ namespace PSXRacing.City
                 }
                 for (int i = 0; i < j.approaches.Count; i++) { var ap = j.approaches[i]; ap.ctl = 4; j.approaches[i] = ap; }
                 Finish(map, j, root);
+                if (CityMeshes.CrossPlanOn && !warrant) foreach (int m in ns) cpSig[m] = root;
                 j.walks = cwPending.Count > 0;
                 if (cwPending.Count > 0) CrosswalkJunctions++;
                 CrosswalkArmsSkipped += skipped;

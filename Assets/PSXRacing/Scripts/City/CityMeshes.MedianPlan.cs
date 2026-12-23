@@ -59,7 +59,7 @@ namespace PSXRacing.City
             {
                 if (R.st[i] != MsIsland || (R.track != null && R.track[i] != 0)) continue; byte kind = MedianPlanAt(R.e[i], R.s[i], out float a, out float b); byte dress = 0; if (kind == MpGrass || kind == MpBed) { dress = kind; kind = MpPlanted; } if (kind == MpLawn) { R.pd[i] = MpLawn; continue; } if (kind == MpPaint) { R.st[i] = MsOpen; continue; } if (kind == MpUnknown || (part && kind != MpConcrete)) continue;
                 float ra = R.ra[i], rb = R.rb[i];
-                if (kind == MpPlanted) { a = Mathf.Max(a, ra); b = Mathf.Min(b, rb); if (b - a < MpMinM) continue; }
+                if (kind == MpPlanted) { float w = Mathf.Min(b - a, rb - ra); if (w < MpMinM) continue; a = Mathf.Clamp(a, ra, rb - w); b = a + w; }   // (it keeps its width: where the lanes stand off their place it slides with the strip, it is not cut)
                 else if (kind == MpPaved) { a = ra; b = rb; }
                 else
                 {
@@ -74,7 +74,7 @@ namespace PSXRacing.City
             var ua = (float[])R.pa.Clone(); var ub = (float[])R.pb.Clone();
             for (int i = 0; i < n; i++)
             {
-                if (R.pk[i] != MpConcrete) continue; int r = 0; while (r < 4 && i - r - 1 >= 0 && i + r + 1 < n && R.pk[i - r - 1] == MpConcrete && R.pk[i + r + 1] == MpConcrete) r++;
+                byte pk = R.pk[i]; if (pk != MpConcrete && pk != MpPlanted) continue; int r = 0; while (r < 4 && i - r - 1 >= 0 && i + r + 1 < n && R.pk[i - r - 1] == pk && R.pk[i + r + 1] == pk) r++;
                 float sa = 0f, sb = 0f; for (int j = i - r; j <= i + r; j++) { sa += ua[j]; sb += ub[j]; } R.pa[i] = Mathf.Max(R.ra[i], sa / (2 * r + 1)); R.pb[i] = Mathf.Min(R.rb[i], sb / (2 * r + 1));
             }
         }

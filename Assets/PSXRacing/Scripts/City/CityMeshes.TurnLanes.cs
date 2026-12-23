@@ -103,21 +103,23 @@ namespace PSXRacing.City
             // a lane that fits nowhere with the others takes its own nearest place. Round 3: where no lane fits anywhere on
             // the approach's own piece of road (a short piece all taper, n7842's NW Morehead), the piece before it of the same
             // road, direction and lane count takes the set (counted).
-            int laid = LaySet(map, t, e, forward, sRef, cwBack, want, nd, true);
+            bool inside = CitySignals.CpInside(e);   // (MEDIANS-1222) the stop bar stands before this piece: so do the arrows
+            int laid = inside ? 0 : LaySet(map, t, e, forward, sRef, cwBack, want, nd, true);
             if (laid == 0 && want.Count > 0)
             {
                 int far = forward ? e.a : e.b;
-                if (map.nodeEdges[far].Count == 2)   // a joint only: past a junction the arrows would speak for the wrong one
+                if (map.nodeEdges[far].Count == 2 || inside)   // a joint only: past a junction the arrows would speak for the wrong one
                 foreach (int ui in map.nodeEdges[far])
                 {
                     var U = map.edges[ui];
                     if (U == e || U.a == U.b || U.name != e.name || !U.hasLset || (U.lsFlags & 1) == 0) continue;
                     bool uf = U.b == far;                                   // U's traffic arrives at the joint, then runs on into e
                     if (U.oneway && !uf) continue;
+                    if (inside && map.nodeEdges[far].Count > 2 && (CitySignals.CpInside(U) || TurnLanesOf(U, uf) != null || Vector2.Dot(uf ? U.TangentAt(U.length) : -U.TangentAt(0f), forward ? e.TangentAt(0f) : -e.TangentAt(e.length)) < 0.8f)) continue;   // the road before it straight on, without arrows of its own
                     TurnOnly(U, out _, out _, out int unF, out int unB, out _);
                     if ((uf ? unF : unB) != n) continue;
                     float uEnd = uf ? U.length - t.TrimAt(U, far) : t.TrimAt(U, far);
-                    float uRef = uf ? uEnd - 2f : uEnd + 2f;
+                    float uBack = inside ? CitySignals.CrosswalkStopBack(map, t, U, far) + CitySignals.CpMarkBack : 2f, uRef = uf ? uEnd - uBack : uEnd + uBack;
                     laid = LaySet(map, t, U, uf, uRef, 0f, want, nd, false);
                     if (laid > 0) { TL.upstream++; break; }
                 }

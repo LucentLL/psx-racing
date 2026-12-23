@@ -184,6 +184,7 @@ namespace PSXRacing.EditorTools
                             if (tm.ground != null) for (int s = 0; s < tm.ground.subMeshCount && s < tm.groundSlots.Length; s++) Take(l, tm.ground, s, tm.origin, TexOf(Mat((int)tm.groundSlots[s])), tm.groundSlots[s] == CityMeshes.Slot.Ground ? new Color32(92, 112, 60, 255) : new Color32(150, 145, 130, 255), "ground " + tm.groundSlots[s]);
                             if (tm.roads != null) for (int s = 0; s < tm.roads.subMeshCount && s < tm.roadSlots.Length; s++) Take(l, tm.roads, s, tm.origin, TexOf(Mat((int)tm.roadSlots[s])), new Color32(60, 60, 60, 255), "road " + tm.roadSlots[s]);
                             void Flat(Mesh m, Color32 c, string nm = "other") { if (m != null) for (int s = 0; s < m.subMeshCount; s++) Take(l, m, s, tm.origin, null, c, nm); }
+                            var fu = CitySignals.Build(map, trims, none, tm, null, tx, tz).mesh; if (fu != null) { var fv = fu.vertices; var fc = fu.colors32; var ft = fu.triangles; for (int i = 0; i + 2 < ft.Length; i += 3) if (CitySignals.IsPaint(fc[ft[i]])) l.Add(new Tr { a = fv[ft[i]] + tm.origin, b = fv[ft[i + 1]] + tm.origin, c = fv[ft[i + 2]] + tm.origin, flat = new Color32(225, 225, 222, 255), nm = "junction paint" }); }
                             Flat(tm.kerbs, new Color32(186, 182, 172, 255), "kerb"); Flat(tm.barriers, new Color32(160, 160, 155, 255)); Flat(tm.structure, new Color32(172, 168, 158, 255)); Flat(tm.banks, new Color32(120, 104, 80, 255));
                         }
                         cache[key] = l; return l;

@@ -125,6 +125,7 @@ namespace PSXRacing.City
             float t0 = (float)sw.Elapsed.TotalMilliseconds;
             MouthMarks(map, t);
             CrosswalkMarks(map, t);
+            BarLineEnds(map, t);   // (MEDIANS-1222) with the crosswalk plan on
             DotLanesToBar(map, t);   // DOT-1: every approach's lane lines solid into its bar
             float t1 = (float)sw.Elapsed.TotalMilliseconds;
             TurnMarks(map, t);
@@ -820,7 +821,8 @@ namespace PSXRacing.City
                     if ((bits == 0 && TurnLanesOf(e, dir == 0) == null) || n < 2) continue;
                     bool forward = dir == 0;
                     int nd = forward ? e.b : e.a;
-                    if (map.nodeEdges[nd].Count < 3) { MarkStats.groupsSkipped++; continue; }
+                    bool cpJ = map.nodeEdges[nd].Count < 3 && CitySignals.CpArmAtJoint(map, e, nd) && !CpStubArrows(map, e, nd);   // (MEDIANS-1222) the arm begins at a plain joint: its arrows stand here, unless the short piece behind it carries the map's own
+                    if (map.nodeEdges[nd].Count < 3 && !cpJ) { MarkStats.groupsSkipped++; continue; }
                     // the medians pass (2026-11-02): a lane that runs into the
                     // nose of a plain carriageway split (no street of another
                     // name there) turns nowhere - no arrow and ONLY into a kerb
@@ -837,10 +839,11 @@ namespace PSXRacing.City
                     float sEnd = forward ? e.length - t.TrimAt(e, e.b) : t.TrimAt(e, e.a);
                     // behind a crosswalk's stop bar (roads pass L7), else 3 m back
                     float cwBack = CitySignals.CrosswalkStopBack(map, t, e, nd);
-                    float back = cwBack > 0f ? cwBack + 1.75f : 3.0f;
+                    float back = cwBack > 0f ? cwBack + CitySignals.CpMarkBack : 3.0f;
                     float sRef = forward ? sEnd - back : sEnd + back;
                     // DOT-3 (PSX_CITY_TURNLANES=1): the map's own lane-use per lane where its count is the game's
                     if (TurnLanesOn && !(nose && LineModel.IsRefugeNode(nd)) && TurnLanesLay(map, t, e, forward, n, sRef, cwBack, nd)) continue;
+                    if (CitySignals.CpInside(e)) continue;   // (MEDIANS-1222) this short piece lies inside the junction
                     for (int i = 0; i < n; i++)
                     {
                         if (((bits >> i) & 1) == 0) continue;
@@ -912,7 +915,7 @@ namespace PSXRacing.City
             float seenM = SurveyTurnSolid(cur, fw, left); if (seenM > 0f) TurnSolidM = seenM;   // (this very lane's, off a photograph)
             float solid = TurnSolidM - on;
             if (solid < TurnSolidRestM) return false;                  // the turn is further on: dashes, as between any two lanes
-            float trim = on > 0f ? 0f : Mathf.Max(closing, forward ? t.TrimAt(e, e.b) : t.TrimAt(e, e.a));   // (closing: a lane that ends at a plain joint, its last metres dotted)
+            float trim = on > 0f ? 0f : Mathf.Max(closing, (forward ? t.TrimAt(e, e.b) : t.TrimAt(e, e.a)) + (CrossPlanOn ? CitySignals.CrosswalkStopBack(map, t, e, forward ? e.b : e.a) : 0f));   // (closing: a lane that ends at a plain joint, its last metres dotted)
             if (e.length - trim - solid < TurnSolidRestM) return true;  // no short piece of dashes left over
             if (forward) s0 = e.length - trim - solid; else s1 = trim + solid;
             return true;
@@ -1344,6 +1347,27 @@ namespace PSXRacing.City
                     AddMark(new PaintMark { style = MkOff, edge = e.index, s0 = oLo, s1 = oHi, k = k, what = "crosswalk" });
                 MarkStats.crosswalks++; MarkStats.crosswalkBars += nB;
             }
+        }
+
+        /// <summary>(MEDIANS-1222) With the crosswalk plan on, an arm's lines end at its stop bar also where the bar stands far out without a crosswalk
+        /// (at the map's own tag), and a short piece of road between a junction and the joint its crosswalk stands behind has none.</summary>
+        static void BarLineEnds(CityMap map, Trims t)
+        {
+            if (!CrossPlanOn || !CitySignals.CrosswalksOn) return;
+            void Off(CityMap.Edge e, float a, float b) { var lay = LineModel.LayoutOf(e); for (int k = 0; lay != null && k < lay.kind.Length; k++) AddMark(new PaintMark { style = MkOff, edge = e.index, s0 = Mathf.Min(a, b), s1 = Mathf.Max(a, b), k = k, what = "stop bar" }); }
+            foreach (var j in CitySignals.All(map, t))
+            {
+                if (!j.signal || j.approaches == null) continue;
+                foreach (var a in j.approaches) { var e = map.edges[a.edge]; if (CitySignals.CpHasWalk(e, a.node)) continue; float back = CitySignals.CrosswalkStopBack(map, t, e, a.node); if (back <= 0f) continue; float m = t.TrimAt(e, a.node); Off(e, e.a == a.node ? m : e.length - m, a.sStop); }
+            }
+            foreach (var e in map.edges) if (CitySignals.CpStub(e.index)) Off(e, 0f, e.length);
+        }
+        /// <summary>Does the short piece behind this joint, inside the junction, carry the map's own lane arrows (they are then laid on this arm)?</summary>
+        static bool CpStubArrows(CityMap map, CityMap.Edge e, int nd)
+        {
+            if (!TurnLanesOn) return false;
+            foreach (int oi in map.nodeEdges[nd]) { var o = map.edges[oi]; if (oi == e.index || !CitySignals.CpInside(o)) continue; bool fw = o.a == nd; if (o.oneway && !fw) continue; var tl = TurnLanesOf(o, fw); if (tl == null) continue; TurnOnly(o, out _, out _, out int nF, out int nB, out _); if (tl.Length == (fw ? nF : nB)) return true; }
+            return false;
         }
 
         static void YieldMarks(CityMap map, Trims t)
