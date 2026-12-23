@@ -208,6 +208,12 @@ namespace PSXRacing.EditorTools
                     if (packed) EditorUtility.UnloadUnusedAssetsImmediate();
                 }
                 dark += done;
+                // (skybake-1223) and the ground and the rock have their baked sky at all (one unmeasured wearer keeps a material plain)
+                if (done + had + bad > 0) foreach (var part in new[] { "Ground", "RoadEdge", "Bank" })
+                {
+                    var mat = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + id + "_" + part + ".mat");
+                    if (text != "" && mat != null && !mat.IsKeywordEnabled(SkyVisKeyword)) without.Add(mat.name + " (a material with no baked sky: PSXRacing_bakedlight_" + id + ".txt says who keeps it plain)");
+                }
                 if (done + had + empty + bad > 0)
                     Log($"ROCK SHADE {id}: {(packed ? files.Count + " packed files" : "single files")}, {done} measured, {had} had it, {empty} empty, {bad} WITHOUT{(text == "" ? " - no scene" : "")}");
             }

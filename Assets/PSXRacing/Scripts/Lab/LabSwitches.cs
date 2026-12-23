@@ -208,6 +208,19 @@ namespace PSXRacing
                 look = "With REFLECTIONS: FAST FACES on, from behind the car: the rear window mirrors the sky and the city from edge to edge. OLD: the road in the middle of the glass, black beside it.",
                 env = new[] { "PSX_FACEPOSE" }, members = new[] { "FaceDrawer.OwnPose" },
             });
+            // (12-23) a window's film of dust and damp: PSXLamps.cginc PSXLampStreaks
+            Register(new LabRow
+            {
+                id = "lampstreak", group = LabGroup.Cars, name = "STREET LAMPS STREAK IN CAR GLASS", when = LabWhen.Now,
+                look = "Night in the city, from behind the car: each street lamp you pass runs along the rear window as a soft streak in the lamp's own colour; rivals and traffic too, never on the paint. OLD: dry glass shows no lamp.",
+                env = new[] { "PSX_LAMPSTREAK" }, members = new[] { "LampStreak.On" }, def = () => false,
+            });
+            Register(new LabRow
+            {
+                id = "glasssky", group = LabGroup.Cars, name = "CAR GLASS: DAY SKY EDGE TO EDGE", when = LabWhen.Now,
+                look = "By day, from behind the car: the blue sky stands in the whole rear window and a cloud is a pale shape in it. OLD: a dark pane with a small cloud cut out white in the middle. Night is the same in both.",
+                env = new[] { "PSX_GLASSSKY" }, members = new[] { "GlassSky.On" }, def = () => false,
+            });
             // (12-23, owner: "hud jiggles" in a pause)
             Register(new LabRow
             {
@@ -372,6 +385,14 @@ namespace PSXRacing
                 env = new[] { "PSX_SIGNALHEADS" }, members = new[] { "SignalHeads.On" },
                 def = () => SignalHeads.Default,
                 apply = () => SignalHeads.Apply(),
+            });
+            // pause-1223: concrete decks and asphalt under the city night's unlit light (NightDark.RoadEven, PSX/Lit ROAD_EVEN_*)
+            Register(new LabRow
+            {
+                id = "roadeven", group = LabGroup.Lights, name = "NIGHT ROADS: NO BLACK HOLES", when = LabWhen.Now,
+                look = "Charlotte at night, at the end of a bridge, between the street lamps: the asphalt after the concrete stays a road you can see. The Uptown Loop's start shows it. OLD: it turns black at a straight edge.",
+                env = new[] { NightDark.RoadEvenEnv }, members = new[] { "NightDark.RoadEven" },
+                def = () => NightDark.RoadEvenDefault,
             });
             // night-r1 (12-07, the Afterdark lessons; NightR1.cs): three live shader rows
             Register(new LabRow
@@ -666,6 +687,14 @@ namespace PSXRacing
                 def = () => RockShade.Default,
                 look = "On every mountain road, the rock beside it: light and shade run over the stone in one piece. OLD: hard squares and triangles on the face, some nearly black beside light ones. The shape of the rock is the same.",
                 env = new[] { "PSX_ROCKSHADE" }, members = new[] { "RockShade.On" }, builtValue = () => RockShade.Built,
+            });
+            // (skybake-1223) THE GROUND'S SHARE OF THE SKY: baked in every stage up to PC129, lost from PC130 on by accident
+            Register(new LabRow
+            {
+                id = "groundsky", group = LabGroup.World, name = "GROUND: DARKER UNDER TREES AND ROCK", when = LabWhen.Now, pcOnly = true,
+                def = () => GroundSky.Default,
+                look = "On every mountain road, the verge and the forest floor: darker under the trees and at the foot of the rock, unchanged in the open. Best seen in shade, at dusk and under cloud. OLD: the ground in the wood as light as an open field.",
+                env = new[] { "PSX_GROUNDSKY" }, members = new[] { "GroundSky.On" }, builtValue = () => GroundSky.Built,
             });
             // (leafsize-1223) THE LEAVES ON THE MOUNTAIN ROADS' GROUND: one size on steep and flat; their true size
             Register(new LabRow

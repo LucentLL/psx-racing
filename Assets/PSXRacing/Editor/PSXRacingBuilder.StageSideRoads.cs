@@ -348,6 +348,11 @@ namespace PSXRacing.EditorTools
             return Mathf.Lerp(g, y + RoadLift - SideLandUnderM, w);
         }
 
+        /// <summary>From BankTopRing: a rock top behind a race road's cut comes down to a side road that passes through it
+        /// (the tops followed the hill as it was, and the pavement was then held over them, 4 to 6 m up in one step at the
+        /// mouth: NC 226A 7,643 and 7,887 m).</summary>
+        static float SideRoadCap(float x, float z, float y) => sideHash == null ? y : Mathf.Min(y, SideRoadGround(x, z, y));
+
         /// <summary>The built surface of a side road at a point (row position at, lateral lat): the race road's own surface
         /// where it lies over its edge, carried on past the edge, then the side road's own grade (which
         /// bake_side.mjs starts at that edge, so the ease here is only across a skewed row).</summary>
@@ -521,7 +526,7 @@ namespace PSXRacing.EditorTools
             SideRoadsOverRoadside();
             for (int r = 0; r < sideRoads.Count; r++)
                 SideRoadBuild(r, root.transform, shoulderM, asphalt, gravel, edge, paint, uox, uoz, tile, ref tris, ref bars, ref deepest, ref deepAt);
-            Log(SideRoadsBuried());
+            Log(SideRoadsBuried()); Log(SideRoadsGrade());
             int signs = BuildSideSigns(pts, root.transform, RoadWidth * 0.5f);
             // the minimap's thin lines (HudMinimap.DrawRace): each road's own middle, a point every 16 m or so
             var tp = parent.GetComponentInParent<TrackPath>();
@@ -547,16 +552,16 @@ namespace PSXRacing.EditorTools
         /// <summary>
         /// A road that drops away beside the race road (NC 226A, Wrenlock Drive) ran UNDER the race road's own shoulder and
         /// foreslope, which were built first: its pavement showed in pieces through the soil. Every row is held a hand over
-        /// what already lies there, the grades either side of that no steeper than 20 %; where the foreslope has run out it
-        /// comes down to its own height again.
+        /// what already lies there, the grades either side of that no steeper than 20 % (15 % in the first 40 m from the
+        /// race road, as bake_side.mjs lays it); where the foreslope has run out it comes down to its own height again.
         /// </summary>
         static void SideRoadsOverRoadside()
         {
-            const float G = 0.20f; float half = RoadWidth * 0.5f; int raised = 0; float most = 0f; string at = "";
+            float half = RoadWidth * 0.5f; int raised = 0; float most = 0f; string at = "";
             foreach (var sr in sideRoads)
             {
                 if (sr.r.cont != 0) continue;
-                int n = sr.Count; var y = new float[n]; var need = new float[n]; var free = new bool[n]; bool any = false;
+                int n = sr.Count; var y = new float[n]; var need = new float[n]; var free = new bool[n]; bool any = false; int e0 = SideEdgeRow(sr, 0), e1 = sr.joined ? SideEdgeRow(sr, 1) : -1;
                 for (int i = 0; i < n; i++)
                 {
                     y[i] = need[i] = sr.c[i].y;
@@ -577,15 +582,56 @@ namespace PSXRacing.EditorTools
                     if (need[i] > y[i] + 0.01f) any = true;
                 }
                 if (!any) continue;
-                // the lowest profile over all of it with no grade change over G
-                var v = new float[n];
-                for (int i = 0; i < n; i++) { v[i] = need[i]; for (int j = 0; j < n; j++) if (need[j] > y[j] + 0.01f) v[i] = Mathf.Max(v[i], need[j] - G * Mathf.Abs(i - j) * SideStepM); if (!free[i]) v[i] = y[i]; }
+                // the lowest profile over all of it with no grade over that
+                var v = (float[])need.Clone();
+                float Step(int i) => PlanDist(sr.c[i], sr.c[i - 1]) * (i < e0 + SideNearM / SideStepM + 6 || e1 >= 0 && i > e1 - SideNearM / SideStepM - 6 ? SideNearG - 0.008f : 0.20f);
+                var held = new float[n]; for (int i = 0; i < n; i++) held[i] = need[i] > y[i] + 0.01f ? need[i] : float.NegativeInfinity;
+                for (int i = 1; i < n; i++) held[i] = Mathf.Max(held[i], held[i - 1] - Step(i));
+                for (int i = n - 2; i >= 0; i--) held[i] = Mathf.Max(held[i], held[i + 1] - Step(i + 1));
+                for (int i = 0; i < n; i++) v[i] = free[i] ? Mathf.Max(need[i], held[i]) : y[i];
                 for (int pass = 0; pass < 6; pass++)
                     for (int i = 1; i + 1 < n; i++) if (free[i]) v[i] = Mathf.Max(need[i], (v[i - 1] + 2f * v[i] + v[i + 1]) * 0.25f);
                 float up = 0f; for (int i = 0; i < n; i++) { up = Mathf.Max(up, v[i] - y[i]); sr.c[i].y = v[i]; }
                 if (up > 0.03f) { raised++; if (up > most) { most = up; at = $"{sr.r.st:0} m {(string.IsNullOrEmpty(sr.Name) ? sr.r.cls : sr.Name)}"; } }
             }
             Log($"Stage side roads over the race road's roadside: {raised} held over its shoulder and foreslope, at most {most:0.0} m up ({at}).");
+        }
+
+        /// <summary>No side road steeper than this in its first metres from the race road's edge.</summary>
+        const float SideNearM = 40f, SideNearG = 0.15f;
+        /// <summary>The first (end 0) or last (end 1) row past the race road's edge.</summary>
+        static int SideEdgeRow(SideRoad sr, int end)
+        {
+            int n = sr.Count, i = end == 0 ? 0 : n - 1, d = end == 0 ? 1 : -1;
+            while (i + d >= 0 && i + d < n && StageCorridor(sr.c[i].x, sr.c[i].z, RoadWidth * 0.5f, out _)) i += d;
+            return i;
+        }
+
+        /// <summary>After the build: how steep the laid pavement is beside the race road (over 4 m, its middle), and every
+        /// road over SideNearG there. A gate: more than half a percent over it is a FAIL.</summary>
+        static string SideRoadsGrade()
+        {
+            int asked = 0, over = 0; var worst = new List<(float g, string at)>(); var bad = new List<string>();
+            foreach (var sr in sideRoads)
+            {
+                if (sr.r.cont != 0) continue;
+                for (int end = 0; end < (sr.joined ? 2 : 1); end++)
+                {
+                    int d = end == 0 ? 1 : -1, i0 = SideEdgeRow(sr, end); float g = 0f, at = 0f; asked++;
+                    float Y(int i) => SideSurfaceY(sr, sr.c[i], i, 0f);
+                    for (int k = 0; k + 2 <= SideNearM / SideStepM; k++)
+                    {
+                        int a = i0 + d * k, b = a + 2 * d; if (b < 0 || b >= sr.Count || a < 0 || a >= sr.Count) break;
+                        if (!sr.solid && b * SideStepM > sr.len - SideEndM || SideOnBridge(sr, a * SideStepM) > 0f) break;
+                        float q = Mathf.Abs(Y(b) - Y(a)) / Mathf.Max(0.5f, PlanDist(sr.c[a], sr.c[b])); if (q > g) { g = q; at = k * SideStepM; }
+                    }
+                    string name = $"{(end == 0 ? sr.r.st : sr.r.st2):0} m {(string.IsNullOrEmpty(sr.Name) ? sr.r.cls : sr.Name)} {g * 100f:0.0} % at {at:0} m";
+                    worst.Add((g, name)); if (g > SideNearG) over++; if (g > SideNearG + 0.005f) bad.Add(name);
+                }
+            }
+            worst.Sort((a, b) => b.g.CompareTo(a.g));
+            return (bad.Count > 0 ? "SIDE ROAD GRADE FAIL: " : "Stage side roads' grade: ") + $"{over} of {asked} mouths steeper than {SideNearG * 100f:0} % within {SideNearM:0} m of the race road; steepest: " +
+                string.Join("; ", worst.GetRange(0, Mathf.Min(bad.Count > 3 ? Mathf.Min(bad.Count, 12) : 3, worst.Count)).ConvertAll(w => w.at)) + ".";
         }
 
         /// <summary>After the build: how much side-road pavement something lies over (a ray down on every second row's middle

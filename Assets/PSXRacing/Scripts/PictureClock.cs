@@ -20,7 +20,8 @@ namespace PSXRacing
     ///
     ///  - SHADOWS DANCE: URP's ambient occlusion (the dark where cars, walls and trees meet the ground) takes a new
     ///    noise texture and two new random offsets EVERY frame (ScreenSpaceAmbientOcclusionPass, blue noise), so its
-    ///    grain crawls for ever. While the clock stands, the same draw every frame: <see cref="HoldNoise"/>, here.
+    ///    grain crawls for ever. The draw is a function of the race's clock now, so it stands when that stands, on the
+    ///    very frame that was driven, and a moment in a replay has the grain it had: <see cref="HoldNoise"/>, here.
     ///  - HUD JIGGLES: the chase rig fed its own result back into itself with a step of zero seconds, so the lens
     ///    wandered by the last bits of its floats; five kilometres from the origin one such bit is half a millimetre
     ///    and the HUD hangs a metre in front of the lens. ChaseCamera works every paused frame out of the SAME
@@ -54,6 +55,10 @@ namespace PSXRacing
         /// or a disk wait stays on the real clock.</summary>
         public static float time => Time.unscaledTime - held;
         public static float delta => standingEases ? 0f : Time.unscaledDeltaTime;
+        /// <summary>For what follows the CAR and not a switch (the blur's speed, the map's zoom, the drops' flow): it stands
+        /// for the whole of a pause, <see cref="Settle"/> or not. A LAB row flipped in a pause let these slide on to where
+        /// they were going: flipped and flipped back, 0.6 % of the picture was another (12-23).</summary>
+        public static float raceDelta => HoldEases && Stopped ? 0f : Time.unscaledDeltaTime;
 
         /// <summary>Something the player changed in a pause (a row, a setting, a seek in a paused replay): let the
         /// eases and the clouds run for <paramref name="seconds"/>, then the picture stands again.</summary>
@@ -113,8 +118,9 @@ namespace PSXRacing
         //  THE OCCLUSION'S NOISE
         // ------------------------------------------------------------------
         // URP draws two UnityEngine.Random numbers and steps a texture index per camera per frame while it records
-        // the pass; both are put to the same value before each camera of a paused frame. The game's own random
-        // sequence is put back after the camera.
+        // the pass; both are set before each camera from the race's clock (RaceReplay.SceneTime, in 240ths of a second):
+        // another grain each frame while it runs, the same one while it stands and each time the same moment is played.
+        // The game's own random sequence is put back after the camera.
         static Random.State was;
         static int depth;
         static readonly List<ScriptableRendererFeature> aoFeatures = new List<ScriptableRendererFeature>();
@@ -125,11 +131,12 @@ namespace PSXRacing
         static void Begin(ScriptableRenderContext ctx, Camera cam)
         {
             ReplayShaders(cam);
-            if (!Stopped || !HoldNoise) { depth = 0; return; }
+            if (!On || !HoldNoise || !Application.isPlaying) { depth = 0; return; }
             if (depth++ > 0) return;
             was = Random.state;
-            Random.InitState(1223);
-            FixIndex();
+            int grain = (int)((long)System.Math.Round(RaceReplay.SceneTime * 240.0) & 0xFFFFFF);
+            Random.InitState(unchecked(grain * (int)2654435761u));
+            FixIndex(grain);
         }
 
         static void End(ScriptableRenderContext ctx, Camera cam)
@@ -138,7 +145,10 @@ namespace PSXRacing
             if (--depth == 0) Random.state = was;
         }
 
-        static void FixIndex()
+        static readonly object[] turns = MakeTurns();   // (boxed once: this runs for every camera of every frame)
+        static object[] MakeTurns() { var o = new object[64]; for (int i = 0; i < o.Length; i++) o[i] = i; return o; }
+
+        static void FixIndex(int grain)
         {
             try
             {
@@ -163,7 +173,7 @@ namespace PSXRacing
                     var p = aoFeatures[i] != null && aoPass != null ? aoPass.GetValue(aoFeatures[i]) : null;
                     if (p == null) continue;
                     if (aoIndex == null) aoIndex = p.GetType().GetField("m_BlueNoiseTextureIndex", BindingFlags.NonPublic | BindingFlags.Instance);
-                    if (aoIndex != null) aoIndex.SetValue(p, 0);
+                    if (aoIndex != null) aoIndex.SetValue(p, turns[grain & 63]);
                     else if (!aoWarned) { aoWarned = true; Debug.LogWarning("[PictureClock] the occlusion's noise index was not found: its texture still turns in a pause"); }
                 }
             }

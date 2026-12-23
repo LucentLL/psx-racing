@@ -48,6 +48,21 @@ namespace PSXRacing
         /// <summary>PSX_NIGHTDARK=0 (editor A/B): today's night everywhere.</summary>
         public static bool Enabled = System.Environment.GetEnvironmentVariable("PSX_NIGHTDARK") != "0";
 
+        /// <summary>
+        /// (pause-1223, off his own Uptown Loop start) The lit city's night: a bridge's concrete and the ground's asphalt take the
+        /// UNLIT light closer together (PSX/Lit, ROAD_EVEN_*). OLD: the concrete deck shows a dull brown, the asphalt after it
+        /// nothing at all - a black hole with a straight edge, at 421 places in the city (44 on the Uptown Loop). Live: the LAB
+        /// row "roadeven"; PSX_ROADEVEN=1 / 0. Off until its picture has been looked at.
+        /// </summary>
+        public const bool RoadEvenDefault = false;
+        public const string RoadEvenEnv = "PSX_ROADEVEN";
+        public static bool RoadEven = RoadEvenStart();
+        static bool RoadEvenStart()
+        {
+            string e = System.Environment.GetEnvironmentVariable(RoadEvenEnv);
+            return string.IsNullOrEmpty(e) ? RoadEvenDefault : e != "0";
+        }
+
         /// <summary>What a fully unlit night keeps of the hour's ambient and sky
         /// ambient (linear in the authored number - the census finding, see
         /// psx-racing-dark-night).</summary>
@@ -88,6 +103,7 @@ namespace PSXRacing
         /// <summary>The lit share at the last measured eye, 0..1.</summary>
         public static float LitShare { get; private set; }
 
+        static readonly int RoadEvenId = Shader.PropertyToID("_PSXRoadEven");
         static readonly int DarkId = Shader.PropertyToID("_PSXNightDark");
         static readonly int AmbId = Shader.PropertyToID("_PSXAmbient");
         static readonly int SkyAmbId = Shader.PropertyToID("_PSXSkyAmbient");
@@ -182,6 +198,7 @@ namespace PSXRacing
         {
             float k = Amount;
             Shader.SetGlobalFloat(DarkId, k);
+            Shader.SetGlobalFloat(RoadEvenId, RoadEven ? 1f : 0f);
             if (!haveBase) return;
             Shader.SetGlobalColor(AmbId, Mul(bAmb, Mathf.Lerp(1f, AmbientKeep, k)));
             Shader.SetGlobalColor(SkyAmbId, Mul(bSky, Mathf.Lerp(1f, AmbientKeep, k)));

@@ -10,6 +10,13 @@
 #     the sedan v11: about 6 px, then black). The game samples these sheets with mipmaps, so from the fourth-size mip on
 #     the background bleeds in along every panel edge (blue lines on a yellow car). The islands' edge colours are grown
 #     outward over texels NO face uses; no texel a face samples is touched. Colour only.
+#   SHADE: a shadow baked into the paint that the model no longer has (rearglass-1223; the full-size sedan family v11: a
+#     rectangle of paint x 0.69 round the number plate's recess, whose housing is a trapezoid now, so its corners stood
+#     on the boot lid as a flat darker rectangle). The paint in the box is divided by the factor; `keep` = the bright
+#     bar's own colour, which was never in the shadow.
+#   STUB: bright trim cut to the same old rectangle (the same sedans: the strip over the plate's recess stood 9 texels, 4 cm,
+#     past the frame on both sides). Each box goes back to the paint above and below it in colour, ORM and mask, and flat
+#     in the normal map (with the strip's bevel round it); the strip over the frame stays.
 import os
 import numpy as np
 from PIL import Image, ImageDraw
@@ -20,6 +27,12 @@ SWATCH = {
 GLOSS = {
     'sedan_98': 'Accord_Sedan_Traffic_v11/Maps/Accord_matmask_hd.png',
 }
+
+_CV = dict(x0=1421, x1=1567, y0=291, y1=350, k=0.69, keep=(170, 180, 187))
+SHADE = {'crown_victoria': _CV, 'fullsize_taxi': _CV, 'fullsize_police': _CV, 'fullsize_trooper': _CV}
+
+_CV_STUB = ((1419, 1430, 283, 290), (1558, 1569, 283, 290))   # x0, x1, y0, y1
+STUB = {'crown_victoria': _CV_STUB, 'fullsize_taxi': _CV_STUB, 'fullsize_police': _CV_STUB, 'fullsize_trooper': _CV_STUB}
 
 PAD = {
     'flatsix_coupe_87': ('flatsix_coupe_87_v08/flatsix_coupe_87_v08.obj', 32),
@@ -49,6 +62,26 @@ def pad(key, rgba):
     out[..., 3] = np.where(out[..., 3] >= 192, 255, 128) if set(np.unique(rgba[..., 3])) <= {128, 255} else out[..., 3]
     return out
 
+def shade(key, rgba):
+    s = SHADE.get(key)
+    if s is None: return rgba
+    out = rgba.copy(); b = out[s['y0']:s['y1'], s['x0']:s['x1'], :3]; c = b.astype(np.float32)
+    lit = np.clip(np.round(c / s['k']), 0, 255)
+    bar = np.abs(c - np.array(s['keep'], np.float32)).max(-1) <= 6
+    b[:] = np.where(bar[..., None], c, lit).astype(np.uint8)
+    return out
+
+def stub(key, a, bevel=0):
+    if key not in STUB: return a
+    a = a.copy()
+    for i, (x0, x1, y0, y1) in enumerate(STUB[key]):
+        if bevel:
+            a[y0 - bevel:y1 + bevel, x0 - (bevel if i == 0 else 0):x1 + (bevel if i else 0), :3] = (128, 128, 255); continue
+        t = ((np.arange(y0, y1) - y0 + 1) / (y1 - y0 + 1.0))[:, None, None]
+        up, down = a[y0 - 1, x0:x1].astype(np.float64)[None], a[y1, x0:x1].astype(np.float64)[None]
+        a[y0:y1, x0:x1] = np.clip(np.round(up * (1 - t) + down * t), 0, 255).astype(a.dtype)
+    return a
+
 def _block(key, a, value):
     s = SWATCH.get(key)
     if s is None: return a
@@ -61,10 +94,10 @@ def colour(key, rgba, cars):
         m = np.asarray(Image.open(os.path.join(cars, GLOSS[key])).convert('RGBA'))
         gloss = (rgba[..., 3] >= 128) | (m[..., 0] >= 128) | (m[..., 1] >= 128) | (m[..., 3] >= 128)
         rgba = rgba.copy(); rgba[..., 3] = np.where(gloss, 255, 128)
-    rgba = pad(key, rgba)
+    rgba = stub(key, shade(key, pad(key, rgba)))
     return _block(key, rgba, SWATCH[key]['rgb'] + (255,)) if key in SWATCH else rgba
 
-def normal(key, rgb): return _block(key, rgb, (128, 128, 255) + (255,) * (rgb.shape[-1] - 3))
-def orm(key, rgba): return _block(key, rgba, SWATCH[key]['orm']) if key in SWATCH else rgba
-def matmask(key, rgba): return _block(key, rgba, (255, 0, 0, 0))
-def touched(key): return key in SWATCH or key in GLOSS or key in PAD
+def normal(key, rgb): return _block(key, stub(key, rgb, 5), (128, 128, 255) + (255,) * (rgb.shape[-1] - 3))
+def orm(key, rgba): return _block(key, rgba, SWATCH[key]['orm']) if key in SWATCH else stub(key, rgba)
+def matmask(key, rgba): return _block(key, stub(key, rgba), (255, 0, 0, 0))
+def touched(key): return key in SWATCH or key in GLOSS or key in PAD or key in SHADE

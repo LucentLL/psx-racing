@@ -17,7 +17,8 @@ namespace PSXRacing.EditorTools
     /// longest deck, or a route fraction), PSX_BL_VIEWS (comma list:
     /// "chase"; "sideL"/"sideR" = standing on the land 18 m off that side of
     /// the deck, looking back at it; "highL"/"highR" = 12 m over the road,
-    /// looking down at the land 14 m off that side), PSX_BL_PAIR (1: each
+    /// looking down at the land 14 m off that side; "mouthL"/"mouthR" =
+    /// a driver stopped 15 m before it, looking into a side road), PSX_BL_PAIR (1: each
     /// view twice, the bake on (after_) and PSX_SKYVIS off on every material
     /// (before_) - the colour is read only under the keyword, so off is
     /// exactly the venue without the bake), PSX_BL_PREFIX (the file prefix
@@ -29,7 +30,8 @@ namespace PSXRacing.EditorTools
     {
         internal static string outDir, prefix, name, spot, carId;
         internal static string[] views;
-        internal static bool pair;
+        internal static bool pair, land;       // land: OLD = the ground, the side roads and the rock without their baked sky (skybake-1223)
+        internal static string[] hours;        // PSX_BL_HOURS: every view at each of these, one after the other
         internal static readonly System.Text.StringBuilder log = new System.Text.StringBuilder();
         static string ProjectDir => Path.GetDirectoryName(Application.dataPath);
 
@@ -48,7 +50,9 @@ namespace PSXRacing.EditorTools
             name = Env("PSX_BL_NAME", venue);
             spot = Env("PSX_BL_SPOT", "0.3");
             views = Env("PSX_BL_VIEWS", "chase").Split(',');
-            pair = Env("PSX_BL_PAIR", "0") == "1";
+            land = Env("PSX_BL_PAIR", "0") == "land";
+            pair = Env("PSX_BL_PAIR", "0") == "1" || land;
+            hours = Env("PSX_BL_HOURS", "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries);
             Directory.CreateDirectory(outDir);
             int trackIndex = -1;
             for (int i = 0; i < TrackCatalog.Count; i++) if (TrackCatalog.At(i).id == venue) trackIndex = i;
@@ -62,11 +66,11 @@ namespace PSXRacing.EditorTools
             RaceHandoff.FromLifeSim = true;
             RaceHandoff.TrackIndex = trackIndex;
             RaceHandoff.TimeOfDayIndex = hour;
-            RaceHandoff.WeatherOverride = (int)Weather.Clear;
+            RaceHandoff.WeatherOverride = (int)(System.Enum.TryParse(Env("PSX_BL_WEATHER", "Clear"), true, out Weather wx) ? wx : Weather.Clear);
             RaceHandoff.TrafficLevel = 0;
             int day = 1;
             while (day < 400 && Seasons.Of(day) != Season.Summer) day++;
-            RaceHandoff.CalendarDay = day + 20;
+            RaceHandoff.CalendarDay = int.TryParse(Env("PSX_BL_DAY", ""), out int calDay) ? calDay : day + 20;
             RaceHandoff.CarSpecId = carId;
             var cars = CarCatalog.All;
             int b = Mathf.Clamp(20, 0, cars.Count - 5);
@@ -103,8 +107,19 @@ namespace PSXRacing.EditorTools
         }
     }
 
+    // (after every camera script of the frame, and after the forests queued their draws)
+    [DefaultExecutionOrder(20000)]
     public class BakedLightShotsRunner : MonoBehaviour
     {
+        // a hidden run (-batchmode, with a graphics card) draws no frames: the camera is rendered on request, as FallShots does
+        string want; Camera wantCam;
+        void LateUpdate()
+        {
+            if (want == null) return;
+            PSXScreenshotTool.ShotAs(wantCam, "bakedlight/" + want, wantCam.transform.position, wantCam.transform.rotation);
+            want = null;
+        }
+
         IEnumerator Start()
         {
             var L = BakedLightShots.log;
@@ -115,6 +130,7 @@ namespace PSXRacing.EditorTools
                 if (go != null) cam = go.GetComponent<Camera>();
                 yield return null;
             }
+            if (Application.isBatchMode) { QualitySettings.vSyncCount = 0; Time.captureFramerate = 30; }
             var rm = Object.FindAnyObjectByType<RaceManager>();
             var player = rm != null ? rm.playerCar : null;
             if (cam == null || player == null || rm.path == null || rm.path.Count < 8) { BakedLightShots.Done("no camera, player or path"); yield break; }
@@ -150,6 +166,92 @@ namespace PSXRacing.EditorTools
                 i0 = Mathf.Clamp(Mathf.RoundToInt((best.x + best.y) * 0.5f / path.spacing), 1, path.Count - 2);
                 L.AppendLine($"  longest deck {best.x:0}-{best.y:0} m: wp {i0}");
             }
+            else if (spotId.StartsWith("side"))
+            {
+                // side1: before the mouth of a side road whose slope is rock, near the race road, the largest first; side2 the next ...
+                var near = new List<(int tri, int wp, string who)>();
+                foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Exclude))
+                {
+                    var m = mf.sharedMesh; var mr = mf.GetComponent<MeshRenderer>();
+                    if (m == null || mr == null || !mf.name.StartsWith("SideRoad_") || !mf.name.EndsWith("_Edge")) continue;
+                    var v = m.vertices; var ms = mr.sharedMaterials;
+                    for (int k = 0; k < m.subMeshCount && k < ms.Length; k++)
+                    {
+                        if (ms[k] == null || !ms[k].name.Contains("_Bank")) continue;
+                        var ix = m.GetTriangles(k); float best = 25f; int at0 = -1;
+                        for (int q = 0; q < ix.Length; q += 9)
+                        {
+                            Vector3 p = mf.transform.TransformPoint(v[ix[q]]); int w = path.NearestIndex(p); Vector3 d = p - path.GetPoint(w); d.y = 0f;
+                            if (d.magnitude < best) { best = d.magnitude; at0 = w; }
+                        }
+                        if (at0 >= 0) near.Add((ix.Length / 3, at0, $"{mf.name}, rock {best:0} m from the road's middle"));
+                    }
+                }
+                near.Sort((x, y) => y.tri.CompareTo(x.tri));
+                int ks = int.Parse(spotId.Substring(4)) - 1;
+                if (ks >= near.Count) { L.AppendLine("  no " + spotId); continue; }
+                i0 = Mathf.Clamp(near[ks].wp - Mathf.RoundToInt(16f / path.spacing), 1, path.Count - 2);
+                L.AppendLine($"  {spotId} = wp {i0} ({i0 * path.spacing:0} m), {near[ks].who}");
+            }
+            else if (spotId.StartsWith("open") || spotId.StartsWith("wood"))
+            {
+                // open1 / wood1: where the baked ground beside the road (4 to 14 m off its middle) sees the most / the least sky,
+                // over 25 m of road; open2, wood2 the next ... (150 m apart)
+                bool wood = spotId.StartsWith("wood");
+                var sum = new float[path.Count]; var num = new int[path.Count];
+                foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Exclude))
+                {
+                    var m = mf.sharedMesh; var mr = mf.GetComponent<MeshRenderer>();
+                    if (m == null || mr == null || mr.sharedMaterial == null || !(mr.sharedMaterial.name.EndsWith("_Ground") || mr.sharedMaterial.name.Contains("_Ground_") || mr.sharedMaterial.name.Contains("_RoadEdge"))) continue;
+                    if (m.name.Contains("BankTop") || m.name.Contains("BankLip")) continue;
+                    var c = m.colors32; var v = m.vertices; if (c == null || c.Length != v.Length) continue;
+                    for (int k = 0; k < v.Length; k += 5)
+                    {
+                        Vector3 p = mf.transform.TransformPoint(v[k]); int w = path.NearestIndex(p);
+                        Vector3 d = p - path.GetPoint(w); d.y = 0f;
+                        if (d.magnitude < 4f || d.magnitude > 14f) continue;
+                        sum[w] += c[k].r / 255f; num[w]++;
+                    }
+                }
+                int half = Mathf.Max(1, Mathf.RoundToInt(12f / path.spacing));
+                var list = new List<(float a, int wp)>();
+                for (int w = half; w < path.Count - half - 1; w++)
+                {
+                    float ss = 0f; int nn = 0;
+                    for (int q = w - half; q <= w + half; q++) { ss += sum[q]; nn += num[q]; }
+                    if (nn >= 12) list.Add((wood ? ss / nn : -ss / nn, w));
+                }
+                list.Sort((x, y) => x.a.CompareTo(y.a));
+                var got = new List<(float a, int wp)>();
+                foreach (var c in list) if (!got.Exists(g => Mathf.Abs(g.wp - c.wp) * path.spacing < 150f)) got.Add(c);
+                int k0 = int.Parse(spotId.Substring(4)) - 1;
+                if (k0 >= got.Count) { L.AppendLine("  no " + spotId); continue; }
+                i0 = Mathf.Clamp(got[k0].wp - Mathf.RoundToInt(10f / path.spacing), 1, path.Count - 2);
+                L.AppendLine($"  {spotId} = wp {i0} ({i0 * path.spacing:0} m), the ground beside it sees {Mathf.Abs(got[k0].a):0.00} of the sky");
+            }
+            else if (spotId[0] == 'm' && float.TryParse(spotId.Substring(1), out float metres))
+            {
+                i0 = Mathf.Clamp(Mathf.RoundToInt(metres / path.spacing), 1, path.Count - 2);      // m1234: that far along the road
+                L.AppendLine($"  {spotId} = wp {i0}");
+            }
+            else if (spotId.StartsWith("rock"))
+            {
+                // rock1: the largest road cut's middle, rock2 the next ... (each at least 150 m from those before it)
+                var cuts = new List<(float a, int wp)>();
+                foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Exclude))
+                {
+                    var m = mf.sharedMesh;
+                    if (m == null || m.name.IndexOf("_StageBank", System.StringComparison.Ordinal) < 0 || m.name.Contains("Lip")) continue;
+                    cuts.Add((m.bounds.size.y * Mathf.Max(m.bounds.size.x, m.bounds.size.z), path.NearestIndex(mf.transform.TransformPoint(m.bounds.center))));
+                }
+                cuts.Sort((x, y) => y.a.CompareTo(x.a));
+                var far = new List<int>();
+                foreach (var c in cuts) if (!far.Exists(w => Mathf.Abs(w - c.wp) * path.spacing < 150f)) far.Add(c.wp);
+                int k = int.Parse(spotId.Substring(4)) - 1;
+                if (k >= far.Count) { L.AppendLine("  no " + spotId); continue; }
+                i0 = Mathf.Clamp(far[k] - Mathf.RoundToInt(14f / path.spacing), 1, path.Count - 2);
+                L.AppendLine($"  {spotId} = wp {i0} ({i0 * path.spacing:0} m)");
+            }
             else
             {
                 float f = float.Parse(spotId, System.Globalization.CultureInfo.InvariantCulture);
@@ -168,12 +270,19 @@ namespace PSXRacing.EditorTools
             {
                 string v = raw.Trim();
                 if (v.Length == 0) continue;
-                bool posed = v != "chase";
+                bool posed = v != "chase" && v != "seat";
+                var keepView = ChaseCamera.Current;
+                if (v == "seat") { ChaseCamera.SetView(ChaseCamera.View.Cockpit); yield return Wait(1.5f); }
                 if (posed)
                 {
                     float side = v.EndsWith("L") ? -1f : 1f;
                     Vector3 eye, look;
-                    if (v.StartsWith("side"))
+                    if (v.StartsWith("mouth"))      // from the driver's eye, stopped before a side road and looking into it (m = its own metres)
+                    {
+                        eye = at - fwd * 15f + right * (path.roadWidth * (side > 0f ? -0.25f : 0.25f)) + Vector3.up * 1.25f;
+                        look = at + right * (side * 14f) + Vector3.up * 1.6f;
+                    }
+                    else if (v.StartsWith("side"))
                     {
                         Vector3 foot = at + right * (side * 18f) - fwd * 6f;
                         eye = new Vector3(foot.x, Ground(foot, at.y) + 3f, foot.z);
@@ -189,14 +298,40 @@ namespace PSXRacing.EditorTools
                     cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(look - eye));
                     L.AppendLine($"  {v}: eye {eye.x:0.0},{eye.y:0.0},{eye.z:0.0} ({eye.y - at.y:0.0} m off the road), looking at {look.y - at.y:0.0} m");
                 }
-                if (BakedLightShots.pair)
+                var sunL = Object.FindAnyObjectByType<PSXGlobals>()?.sun;
+                foreach (var hr in BakedLightShots.hours.Length > 0 ? BakedLightShots.hours : new[] { "" })
                 {
-                    yield return Grab(cam, "after_" + stem + "_" + v);
+                string tail = "_" + v;
+                if (hr.Length > 0)
+                {
+                    int hi = System.Array.FindIndex(TimeOfDay.All, t0 => t0.name.Equals(hr.Trim(), System.StringComparison.OrdinalIgnoreCase));
+                    if (hi < 0 || sunL == null) { L.AppendLine("  no hour " + hr + (sunL == null ? " (no sun)" : "")); continue; }
+                    TimeOfDay.Apply(hi, sunL); tail += "_" + hr.Trim(); yield return Wait(1.5f);
+                }
+                if (BakedLightShots.land)
+                {
+                    Time.timeScale = 0f;      // (one moment for both: the wind moves every leaf between two frames)
+                    PSXScreenshotTool.HeightOverride = 1080;
+                    bool was = GroundSky.On;
+                    GroundSky.On = true; yield return Grab(cam, "new_" + stem + tail);
+                    // (a third picture where rock stands: LAB rockshade ON over the same baked sky)
+                    if (spotId.StartsWith("rock") || spotId.StartsWith("side")) { bool rs = RockShade.On; RockShade.On = true; yield return Grab(cam, "shade_" + stem + tail); RockShade.On = rs; }
+                    GroundSky.On = false;
+                    foreach (var m in keyed) if (m.name.Contains("_Bank")) m.DisableKeyword("PSX_SKYVIS");
+                    yield return Grab(cam, "old_" + stem + tail);
+                    foreach (var m in keyed) if (m.name.Contains("_Bank")) m.EnableKeyword("PSX_SKYVIS");
+                    GroundSky.On = was; Time.timeScale = 1f; PSXScreenshotTool.HeightOverride = 0;
+                }
+                else if (BakedLightShots.pair)
+                {
+                    yield return Grab(cam, "after_" + stem + tail);
                     foreach (var m in keyed) m.DisableKeyword("PSX_SKYVIS");
-                    yield return Grab(cam, "before_" + stem + "_" + v);
+                    yield return Grab(cam, "before_" + stem + tail);
                     foreach (var m in keyed) m.EnableKeyword("PSX_SKYVIS");
                 }
-                else yield return Grab(cam, BakedLightShots.prefix + "_" + stem + "_" + v);
+                else { PSXScreenshotTool.HeightOverride = 1080; yield return Grab(cam, BakedLightShots.prefix + "_" + stem + tail); PSXScreenshotTool.HeightOverride = 0; }
+                }
+                if (v == "seat") ChaseCamera.SetView(keepView);
                 if (posed && rig != null) rig.enabled = true;
             }
             }
@@ -230,6 +365,13 @@ namespace PSXRacing.EditorTools
             yield return null;
             yield return null;
             yield return null;
+            if (Application.isBatchMode)
+            {
+                want = file; wantCam = cam;
+                while (want != null) yield return null;
+                BakedLightShots.log.AppendLine("  shot Screenshots/bakedlight/" + file + ".png");
+                yield break;
+            }
             var rt = cam.targetTexture;
             if (rt == null) { BakedLightShots.log.AppendLine("  " + file + ": camera has no target"); yield break; }
             var prev = RenderTexture.active;

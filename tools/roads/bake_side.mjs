@@ -31,6 +31,8 @@ const args = process.argv.slice(2), LIST = args.includes('--list');
 const cache = process.env.PSX_ROADS_CACHE || join(HERE, 'cache');
 const SP = 4, MAX_M = 320, MIN_M = 130, NODE_TOL = 8, EDGE_TOL = 4.5;
 const store = open3dep({ offline: true }); store.saveLedger = () => {};
+// (sidegrade-1223) a side road's grade beside the race road: over the first metres, then until so many metres along it
+const MOUTH_M = 8, MOUTH_G = 0.06, NEAR_M = 40, NEAR_G = 0.146, DEEP_M = 6;
 const lidar = dem1m(store, 0), dem10 = dem13(store, 0);
 
 /// What a road of each class is: paved width (m), gravel when the map does not say, lines, rank.
@@ -41,6 +43,15 @@ const KIND = {
   construction: { w: 6.1, centre: 1, rank: 5 },       // the Parkway's Helene closures: the road is there (fetch_loop prices it as road)
 };
 const PARKWAY = /blue ridge parkway/i;
+/// (sidegrade-1223) What the overhead photo shows where the map's line cannot be a road (NC OneMap Orthoimagery_Latest, looked at
+/// 2026-12-23, reference only): st = the mouth's metres in this file, none = no street there in the photo nor on the lidar, xz = the
+/// drive's own middle read off the photo, from the race road's middle outward.
+const PHOTO = {
+  swa: [{ st: 7887, gravel: 1, xz: [349, 224.5, 351, 231, 350, 237, 347.5, 243, 342.5, 248, 335, 251.5, 329, 254] }],      // onto the level yard in the mouth of the draw (the lidar ends it there too); nothing joins at 8,092 m
+  lure: [{ st: 672, none: 1 }, { st: 3398, none: 1 },                                                                // Heming Way, Spruce Hill: woods and the roofs of houses
+    { st: 4137, gravel: 1, xz: [1006, -86.5, 1000, -78.5, 990, -73, 978, -69, 966, -66, 952, -65.5, 938, -67, 927, -68] },    // along the foot of the hill to the house
+    { st: 8694, xz: [-2761, 1068, -2759.5, 1076, -2757, 1085, -2754.5, 1095, -2752.5, 1105, -2750, 1113, -2747, 1121, -2742, 1129, -2738, 1138, -2734, 1148, -2730, 1158, -2726.5, 1169, -2722, 1180] }],      // Buena Vista
+};
 
 function nearest(line, loop, x, z, i0 = 0, i1 = line.length) {
   let best = { d: Infinity, s: 0, i: 0 };
@@ -164,6 +175,12 @@ async function bake(pre) {
   let miss = 0; const ok = [];
   for (const p of pts) { try { await lidar.prepare([p]); ok.push(p); } catch { miss++; } }
   const sampleXZ = (x, z) => { const ll = proj.toLL(x, z); try { const h = lidar.sample(ll.lat, ll.lon); if (Number.isFinite(h)) return h; } catch { } return ground(x, z) + json.baseM; };
+  for (const f of PHOTO[pre] || []) {
+    const at = a => nearest(wp, loop, a.q.x, a.q.z).s, a = kept.filter(a => !a.cont && Math.abs(at(a) - f.st) < 6)[0]; if (!a) throw new Error(`${pre}: no side road at ${f.st} m for the photo's word on it`);
+    if (f.none) { console.log(`   ${pre} ${f.st} m ${a.name || a.cls}: not laid, no street there in the overhead photo`); kept.splice(kept.indexOf(a), 1); dropFor('no street there in the overhead photo'); continue; }
+    a.path = []; for (let k = 0; k + 1 < f.xz.length; k += 2) a.path.push({ x: f.xz[k], z: f.xz[k + 1], k: `photo ${f.st} ${k}` });
+    a.q = { ...a.q, x: f.xz[0], z: f.xz[1] }; a.ways = [a.wayRef]; a.joins = null; a.photo = f; if (f.gravel) { a.gravel = 1; a.centre = 0; }
+  }
   const roads = [];
   const taken = new Map();                                  // map nodes of the roads already laid (the bigger ones first)
   for (const a of kept) {
@@ -189,7 +206,7 @@ async function bake(pre) {
       dE = onto ? { x: onto.x - line.at(-1).x, z: onto.z - line.at(-1).z } : { x: 0, z: 0 }, Ltot = lenOf(line);
     line = line.map((p, i) => { const s = i * SP, u = 1 - smooth01(s / Math.min(36, onto ? Ltot * 0.6 : 36)), v = onto ? 1 - smooth01((Ltot - s) / Math.min(36, Ltot * 0.6)) : 0; return { x: p.x + d0.x * u + dE.x * v, z: p.z + d0.z * u + dE.z * v }; });
     // how far the race road's own pavement and shoulder reach: no shelf is read there
-    const rd = line.map((p, i) => a.cont ? Math.max(i * SP, 0) : nearest(wp, loop, p.x, p.z).d), M = line.length;
+    const outOf = l => l.map((p, i) => a.cont ? Math.max(i * SP, 0) : nearest(wp, loop, p.x, p.z).d); let M = line.length, rd = outOf(line);
     if (M >= 12) {
       const al = alignLine(line, { loop: false, spacing: SP, sampleXZ, paved: a.w, mph: 22, mapTube: 2.2, skip: i => rd[i] < 16, hold: i => i < (a.cont ? 4 : 3) || (onto && i > M - 4) ? 6 : rd[i] < 14 ? 1.2 : 0 });
       const keep0 = line[0], keepE = line[M - 1]; line = al.wp; line[0] = keep0; if (onto) line[M - 1] = keepE;
@@ -216,6 +233,7 @@ async function bake(pre) {
     }
     // heights: the lidar on the bench, then as grades and curves, eased onto the race road at the mouth
     // the ground under the line itself (the middle of 2.5 m across): the line already lies on the shelf
+    const lay = (line, rd) => {
     const { tx, tz } = tangents(line, false);
     const raw = line.map((p, i) => { const v = []; for (let o = -1.25; o <= 1.26; o += 0.5) v.push(sampleXZ(p.x - tz[i] * o, p.z + tx[i] * o)); v.sort((q, r) => q - r); return (v[2] + v[3]) / 2; });
     // its own bridges: from the map's bridge ways on this path, as metres along the laid line (a deck at least 13 m out from the
@@ -231,6 +249,22 @@ async function bake(pre) {
     const c0 = yAt(j0) - y[0];
     if (!a.cont) y = sideProfile(a, line, y, rd, end2); else { const e0 = yAt(j0) - y[0]; y = y.map((v, i) => v + e0 * (1 - smooth01((i * SP - 4) / 60))); }
     const offG = y.map((v, i) => v - (raw[i] - json.baseM));
+    let deep = 0; for (let i = 3; i < Math.min(M, MAX_M / SP); i++) if (!spans.some(v => i * SP > v[0] - 6 && i * SP < v[1] + 6)) deep = Math.max(deep, Math.abs(offG[i]));
+    return { y, raw, bare, spans, offG, c0, deep };
+    };
+    let laid = lay(line, rd);
+    // (sidegrade-1223) a cut or a fill over 3.5 m: the map's line is not where the hill lets a road go. Look up to 10 m (18 m if that does not help) to either
+    // side of it for the way whose own ground climbs as a road may, bending gently and never nearer to the race road
+    if (!a.cont && !a.photo && laid.deep > 3.5 && M >= 12) {
+      const l0 = line, rd0 = rd; for (const O of [10, 18]) { if (O > 10 && laid.deep <= DEEP_M) break; const l2 = easierLine(l0, rd0, onto, O), rd2 = l2 && outOf(l2), t = l2 && lay(l2, rd2);
+      if (t && t.deep < laid.deep - 1) { console.log(`   ${pre} ${j0.s.toFixed(0)} m ${a.name || a.cls}: ${laid.deep.toFixed(1)} m of cut or fill on the map's line, ${t.deep.toFixed(1)} m on a line beside it`); line = l2; rd = rd2; laid = t; } }
+    }
+    // still over 6 m: the line is wrong or there is no such road. Look at the photo and write into PHOTO what it shows
+    if (laid.deep > DEEP_M && a.photo) {      // a real street too steep to be graded: it turns along the slope past its mouth and is lost in the trees
+      const l2 = bendLine(line, laid), rd2 = l2 && outOf(l2); if (l2) { M = l2.length; const t = lay(l2, rd2); console.log(`   ${pre} ${j0.s.toFixed(0)} m ${a.name || a.cls}: ${laid.deep.toFixed(1)} m of cut or fill on the photo's line, ${t.deep.toFixed(1)} m turning along the slope`); line = l2; rd = rd2; laid = t; }
+    }
+    if (laid.deep > DEEP_M) console.log(`   ${pre} ${j0.s.toFixed(0)} m ${a.name || a.cls}: LOOK AT THE PHOTO, ${laid.deep.toFixed(1)} m of cut or fill at 15 %`);
+    const { y, raw, bare, spans, offG, c0 } = laid;
     // where it ends
     let end = end2 ? 'comes back to the route' : 'its real end', cut = M;
     if (a.meet) { end = 'meets ' + (a.meet.name || a.meet.cls); const o = a.meet.rec, l = o.y.map((_, i) => ({ x: o.xz[2 * i], z: o.xz[2 * i + 1] }));
@@ -269,7 +303,7 @@ async function bake(pre) {
     for (const v of spans) { const i0 = Math.ceil(v[0] / SP), i1 = Math.min(cut - 1, Math.floor(v[1] / SP)); let deep = 0; for (let i = i0; i <= i1; i++) deep = Math.max(deep, y[i] + json.baseM - bare[i]);
       if (deep >= 1.5 && v[1] - v[0] >= 8 && v[1] < (cut - 1) * SP - 4) bridges.push(+v[0].toFixed(1), +v[1].toFixed(1)); }
     if (bridges.length) console.log(`   ${pre} ${j0.s.toFixed(0)} m ${a.name || a.cls}: bridge ${bridges.join('-')} of ${(cut - 1) * SP} m`);
-    let g = 0; for (let i = 1; i < cut; i++) g = Math.max(g, Math.abs(Y[i] - Y[i - 1]) / SP);
+    let g = 0; for (let i = 1; i < cut; i++) g = Math.max(g, Math.abs(Y[i] - Y[i - 1]) / Math.max(1, Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z)));
     const p1 = L[Math.min(5, cut - 1)], side = Math.sign((p1.x - j0.x) * j0.tz - (p1.z - j0.z) * j0.tx) || 1, ang = Math.acos(Math.max(-1, Math.min(1, Math.abs(((p1.x - j0.x) * j0.tx + (p1.z - j0.z) * j0.tz) / Math.hypot(p1.x - j0.x, p1.z - j0.z))))) * 180 / Math.PI;
     // does the road run straight on where the race turns off it? Then it is the through road: no STOP on it, and the race's own arrow
     const wrapN = i => loop ? ((i % n) + n) % n : Math.max(0, Math.min(n - 1, i)), dirOf = (a, b) => { const P = wp[wrapN(a)], Q = wp[wrapN(b)], l = Math.hypot(Q.x - P.x, Q.z - P.z) || 1; return { x: (Q.x - P.x) / l, z: (Q.z - P.z) / l }; };
@@ -287,9 +321,11 @@ async function bake(pre) {
   /// A profile a car can take: from the race road's own edge (its height there, its cross slope carried on), no steeper
   /// than the road really is or than its class (15 % a public road, 18 % a drive, 20 % a track), every change of grade over
   /// 15 m or so. Where the ground beside the race road is a bank or a ditch the road is cut or filled through it.
+  /// (sidegrade-1223) Near the race road it stays flatter than that whatever the lidar shows: a car and a half at 6 % from the
+  /// race road's edge, then up to 15 % until 40 m along it; only past that may it be as steep as the real one.
   function sideProfile(a, line, y, rd, end2) {
     const yAt = q => { const i = q.i, k = (i + 1) % n; return (S.h[i] + (S.h[k] - S.h[i]) * q.t) - json.baseM; };
-    const M = line.length, half = st.paved / 2, N2 = (M - 1) * SP + 1, at = (v, t) => { const i = Math.min(M - 2, Math.floor(t / SP)), f = t / SP - i; return v[i] + (v[i + 1] - v[i]) * f; };
+    const M = line.length, seg = line.map((p, i) => i + 1 < M ? Math.hypot(line[i + 1].x - p.x, line[i + 1].z - p.z) / SP : 1), half = st.paved / 2, N2 = (M - 1) * SP + 1, at = (v, t) => { const i = Math.min(M - 2, Math.floor(t / SP)), f = t / SP - i; return v[i] + (v[i + 1] - v[i]) * f; };
     const T = new Float64Array(N2); for (let k = 0; k < N2; k++) T[k] = at(y, k);
     const gr = []; for (let k = 30; k + 12 < N2; k += 4) gr.push(Math.abs(T[k + 12] - T[k]) / 12); gr.sort((p, q) => p - q);
     const G = Math.min(0.22, Math.max(a.cls === 'track' ? 0.2 : a.cls === 'service' ? 0.18 : 0.15, (gr[Math.floor(gr.length * 0.85)] || 0) * 1.05));
@@ -305,26 +341,78 @@ async function bake(pre) {
     let k1 = N2 - 1; if (end2) while (k1 > k0 + 6 && dm[k1] < 1) k1--;
     for (let k = 0; k < N2; k++) if (dm[k] < 9) T[k] = near[k] + (T[k] - near[k]) * smooth01((dm[k] - 1) / 8);
     pin(k0, 1); if (end2) pin(k1, -1);
-    else if (a.meet && a.meet.rec) { const o = a.meet.rec, E = line[M - 1]; let b = { d: Infinity }; for (let i = 0; i < o.y.length; i++) { const d = Math.hypot(o.xz[2 * i] - E.x, o.xz[2 * i + 1] - E.z); if (d < b.d) b = { d, y: o.y[i] }; } T[N2 - 1] = b.y; pin(N2 - 1, -1, true); }
+    else if (a.meet && a.meet.rec) { const o = a.meet.rec, E = line[M - 1]; let b = { d: Infinity }; for (let i = 0; i < o.y.length; i++) { const d = Math.hypot(o.xz[2 * i] - E.x, o.xz[2 * i + 1] - E.z); if (d < b.d) b = { d, y: o.y[i] }; } T[N2 - 1] = b.y; pin(N2 - 1, -1, true); pins.at(-1).meet = true; }
     const beyond = (p, k) => (k - p.k) * p.dir <= 0;
-    for (let k = 0; k < N2; k++) for (const p of pins) { const d = (k - p.k) * p.dir; if (d <= 0) continue;
+    // the grade allowed d metres past the race road's edge; the smoothing below adds a little, so the caps are tightened until the
+    // finished profile keeps them
+    const mouths = pins.filter(p => !p.meet), lim = d => d <= 0 ? G : d < MOUTH_M ? MOUTH_G : d < 2 * MOUTH_M ? MOUTH_G + (NEAR_G - MOUTH_G) * (d - MOUTH_M) / MOUTH_M : d <= NEAR_M + 6 ? NEAR_G : Math.min(G, NEAR_G + (d - NEAR_M - 6) * 0.005);
+    // (the points stand 4 m apart along the map's line, but closer on the inside of a bend of the finished one: the grade is over the real metres)
+    const real = k => seg[Math.max(0, Math.min(M - 2, Math.ceil(k / SP) - 1))], over = k => { let v = 0; for (let o = 1; o <= SP; o++) v += real(k + o); return v; };
+    const allowed = Float64Array.from({ length: N2 }, (_, k) => real(k) * Math.min(G, ...mouths.map(p => lim((k - p.k) * p.dir))));
+    const T0 = Float64Array.from(T); let F;
+    for (let tM = 1, tN = 1, turn = 0; ; turn++) {
+    const GA = allowed.map((g, k) => { let t = 1; for (const p of mouths) { const d = (k - p.k) * p.dir; if (d > 0 && d <= NEAR_M + 6) t = Math.min(t, d < 1.5 * MOUTH_M ? tM : tN); } return g * t; }); T.set(T0);
+    for (const p of pins) {
       // it leaves the race road's edge on the edge's own fall and bends away from that no faster than a car can take (2.5 % a metre)
-      const C = 0.025, dG = G / C, room = d < dG ? C * d * d / 2 : C * dG * dG / 2 + G * (d - dG), on = p.y + p.g * Math.min(d, dG); T[k] = Math.max(on - room, Math.min(on + room, T[k])); }
-    const U = Float64Array.from(T), V = Float64Array.from(T);                     // the nearest profile no steeper than G, from both sides
-    for (let k = 1; k < N2; k++) { U[k] = Math.max(U[k], U[k - 1] - G); V[k] = Math.min(V[k], V[k - 1] + G); }
-    for (let k = N2 - 2; k >= 0; k--) { U[k] = Math.max(U[k], U[k + 1] - G); V[k] = Math.min(V[k], V[k + 1] + G); }
-    let F = T.map((_, k) => (U[k] + V[k]) / 2);
+      const C = 0.025; let up = p.y, dn = p.y, gu = p.g, gd = p.g;
+      for (let k = p.k + p.dir; k >= 0 && k < N2; k += p.dir) { const g = GA[k]; gu = gu > g ? Math.max(g, gu - C) : Math.min(g, gu + C); gd = gd < -g ? Math.min(-g, gd + C) : Math.max(-g, gd - C); up += gu; dn += gd; T[k] = Math.max(dn, Math.min(up, T[k])); }
+    }
+    const U = Float64Array.from(T), V = Float64Array.from(T);                     // the nearest profile no steeper than that, from both sides
+    for (let k = 1; k < N2; k++) { U[k] = Math.max(U[k], U[k - 1] - GA[k]); V[k] = Math.min(V[k], V[k - 1] + GA[k]); }
+    for (let k = N2 - 2; k >= 0; k--) { U[k] = Math.max(U[k], U[k + 1] - GA[k + 1]); V[k] = Math.min(V[k], V[k + 1] + GA[k + 1]); }
+    F = T.map((_, k) => (U[k] + V[k]) / 2);
     const W = 15, sg = 5, w = []; for (let o = -W; o <= W; o++) w.push(Math.exp(-o * o / (2 * sg * sg)));
     const ext = k => { if (k >= 0 && k < N2) return F[k]; if (k < 0) return F[0] + (F[0] - F[Math.min(N2 - 1, 8)]) / 8 * -k; return F[N2 - 1] + (F[N2 - 1] - F[Math.max(0, N2 - 9)]) / 8 * (k - N2 + 1); };
     F = F.map((_, k) => { let v = 0, c = 0; for (let o = -W; o <= W; o++) { v += w[o + W] * ext(k + o); c += w[o + W]; } return v / c; });
     for (const p of pins) { const miss = p.y - F[p.k]; for (let k = 0; k < N2; k++) if (!beyond(p, k)) F[k] += miss * (1 - smooth01(Math.abs(k - p.k) / 24)); for (let k = 0; k < N2; k++) if (beyond(p, k)) F[k] = T[k]; }
+    // (over 4 m, as the file holds it; the race road's own fall at the edge may be steeper than the mouth's limit)
+    let oM = 0, oN = 0;
+    for (let k = 0; k + SP < N2; k++) for (const p of mouths) { const d = Math.min((k - p.k) * p.dir, (k + SP - p.k) * p.dir); if (d < 0 || d > NEAR_M) continue; const o = Math.abs(F[k + SP] - F[k]) / over(k) - Math.max(lim(d + SP), Math.abs(p.g) - 0.025 * d); if (d < MOUTH_M) oM = Math.max(oM, o); else oN = Math.max(oN, o); }
+    if (oM < 0.004 && oN < 0.001 || turn > 11) break; if (oM >= 0.004 && tM > 0.4) tM -= 0.1; if (oN >= 0.001) tN -= 0.03;
+    }
     return Array.from({ length: M }, (_, i) => F[i * SP]);
+  }
+  /// From 16 m on another way up: 4 m steps, bends of 19 m radius or more, nowhere nearer to the race road than 16 m, on the ground that
+  /// the road's own grade can follow with the least cut and fill, 128 m long (it ends where it is out of sight).
+  function bendLine(line, laid) {
+    const K0 = 4, N = 28, BINS = 30, st0 = { x: line[K0].x, z: line[K0].z, h: Math.atan2(line[K0].z - line[K0 - 2].z, line[K0].x - line[K0 - 2].x), y: laid.y[K0] + json.baseM, c: 0, k: 0, up: null };
+    let beam = [st0]; const g = i => { const d = (K0 + i) * SP - 5; return d < MOUTH_M ? MOUTH_G : d < 2 * MOUTH_M ? MOUTH_G + (NEAR_G - MOUTH_G) * (d - MOUTH_M) / MOUTH_M : NEAR_G - 0.006; };
+    for (let i = 1; i <= N; i++) {
+      const next = new Map();
+      for (const s of beam) for (let t = -2; t <= 2; t++) {
+        const turn = t * 0.105; if (Math.abs(t - s.k) > 1) continue; const h = s.h + turn, x = s.x + Math.cos(h) * SP, z = s.z + Math.sin(h) * SP, G = sampleXZ(x, z), y = Math.max(s.y - g(i) * SP, Math.min(s.y + g(i) * SP, G)), off = Math.abs(y - G), dr = nearest(wp, loop, x, z).d;
+        const c = s.c + off * off * 0.12 + 0.05 * t * t + (dr < 16 ? 40 : dr < 26 ? 0.4 : 0), key = Math.round(x / 2) + ',' + Math.round(z / 2) + ',' + Math.round(h / (2 * Math.PI) * BINS), o = next.get(key);
+        if (!o || c < o.c) next.set(key, { x, z, h, y, c, k: t, up: s });
+      }
+      beam = [...next.values()].sort((p, q) => p.c - q.c).slice(0, 2500);
+    }
+    const l = []; for (let s = beam[0]; s && s.up; s = s.up) l.unshift({ x: s.x, z: s.z }); if (!l.length || beam[0].c > 200) return null;
+    const all = [...line.slice(0, K0 + 1).map(p => ({ x: p.x, z: p.z })), ...l], sx = gaussSmooth(all.map(p => p.x), 1.2), sz = gaussSmooth(all.map(p => p.z), 1.2);
+    return resample(all.map((p, i) => i < 3 ? p : { x: sx[i], z: sz[i] }), SP);
+  }
+  /// The way beside the map's line (O metres at most, a metre sideways in 4 at most) whose ground climbs least over what a road may.
+  function easierLine(line, rd, onto, O) {
+    const M = line.length, S = 2 * O + 1, { tx, tz } = tangents(line, false), at = (i, o) => ({ x: line[i].x - tz[i] * o, z: line[i].z + tx[i] * o });
+    const h = [], near = []; for (let i = 0; i < M; i++) { h.push([]); near.push([]); for (let o = -O; o <= O; o++) { const p = at(i, o); h[i].push((sampleXZ(p.x, p.z) + sampleXZ(p.x - tz[i], p.z + tx[i]) + sampleXZ(p.x + tz[i], p.z - tx[i])) / 3); near[i].push(nearest(wp, loop, p.x, p.z).d); } }
+    const K = S * 3, cost = [], from = [], fixed = i => i < 3 || onto && i > M - 4; cost.push(new Float64Array(K).fill(Infinity)); cost[0][O * 3 + 1] = 0; from.push(null);
+    for (let i = 1; i < M; i++) {
+      const c = new Float64Array(K).fill(Infinity), f = new Int32Array(K).fill(-1), d = Math.min(i, onto ? M - 1 - i : Infinity) * SP - 5, cap = d < MOUTH_M ? MOUTH_G : d < NEAR_M + 6 ? NEAR_G : 0.18;
+      for (let q = 0; q < K; q++) { if (!(cost[i - 1][q] < Infinity)) continue; const o = Math.floor(q / 3), v = q % 3 - 1;
+        for (let w = -1; w <= 1; w++) { const o2 = o + w; if (o2 < 0 || o2 >= S || Math.abs(w - v) > 1 || fixed(i) && o2 !== O) continue;
+          const e = Math.max(0, Math.abs(h[i][o2] - h[i - 1][o]) / SP - cap), n = cost[i - 1][q] + 60 * e * e + 0.02 * (w - v) ** 2 + 0.0004 * (o2 - O) ** 2 + (near[i][o2] < Math.min(rd[i], 14) - 0.5 ? 5 : 0), k = o2 * 3 + w + 1;
+          if (n < c[k]) { c[k] = n; f[k] = q; } } }
+      cost.push(c); from.push(f);
+    }
+    let q = -1; for (let k = 0; k < K; k++) if (q < 0 || cost[M - 1][k] < cost[M - 1][q]) q = k; if (!(cost[M - 1][q] < Infinity)) return null;
+    const off = new Float64Array(M); for (let i = M - 1; i >= 0; i--) { off[i] = Math.floor(q / 3) - O; if (i) q = from[i][q]; }
+    const sm = gaussSmooth(off, 2), l = line.map((p, i) => at(i, fixed(i) ? 0 : sm[i]));
+    return l;
   }
   function dirCos(line, t, q) { const i = Math.min(line.length - 2, Math.floor(t / SP)), dx = line[i + 1].x - line[i].x, dz = line[i + 1].z - line[i].z; return (dx * q.tx + dz * q.tz) / (Math.hypot(dx, dz) || 1); }
   function wayLeaves(a) { const g = a.wayRef.geometry, i0 = g.findIndex(p => p.lat.toFixed(7) + ',' + p.lon.toFixed(7) === a.N.k), k1 = a.path[1].k, i1 = g.findIndex(p => p.lat.toFixed(7) + ',' + p.lon.toFixed(7) === k1); return i1 > i0; }
   roads.sort((p, q) => p.st - q.st);
   const out = { version: 1, stage: pre, source: 'OpenStreetMap contributors (ODbL), the stage\'s own map file; heights U.S. Geological Survey 3DEP', baseM: json.baseM, roads };
-  const path = join(ROOT, 'Assets', 'PSXRacing', 'Art', st.art, pre + '_side.json'); writeFileSync(path, JSON.stringify(out));
+  const path = join(ROOT, 'Assets', 'PSXRacing', 'Art', st.art, pre + '_side.json'); writeFileSync(process.env.PSX_SIDE_OUT ? join(process.env.PSX_SIDE_OUT, pre + '_side.json') : path, JSON.stringify(out, (k, v) => k === 'probe' ? undefined : v));
   const pub = roads.filter(r => r.name || r.ref).length, km = roads.reduce((s, r) => s + r.lenM, 0) / 1000;
   console.log(`${pre}: ${arms.length} arms at the route in the map, ${roads.length} roads laid (${pub} with a name, ${roads.filter(r => r.st2 >= 0).length} come back to the route, ${roads.filter(r => r.gravel).length} gravel), ${km.toFixed(1)} km; left out ${JSON.stringify(drop)}; ${miss} probe points outside the lidar cache`);
   if (LIST) for (const r of roads) console.log(`   ${String(r.st).padStart(7)} ${r.side > 0 ? 'R' : 'L'} ${String(r.angle).padStart(3)} deg ${r.cls.padEnd(14)} w ${r.w} ${r.gravel ? 'gravel' : 'paved '} ${String(r.lenM).padStart(4)} m, grade ${String(r.maxGrade).padStart(4)} %, tie ${r.tie} dig ${r.dig}  ${r.name || r.ref || '-'}${r.st2 >= 0 ? ' -> ' + r.st2 : ''} (${r.end})`);
