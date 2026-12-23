@@ -633,9 +633,10 @@ namespace PSXRacing.EditorTools
         static List<Vector3> stepCv; static List<int> stepCt;   // the collision mesh of the block at hand
         /// <summary>The doors of the shopfronts the generator made in the building at hand (their sills), for <see cref="MkGenSteps"/>.</summary>
         static readonly List<(Vector3 p, Vector3 dir, Vector3 outN)> mkGenDoors = new List<(Vector3, Vector3, Vector3)>();
-        static void MkGenSteps(TownBuf buf, List<Vector3> cv, List<int> ct, bool porch, float halfW)
+        static void MkGenSteps(TownBuf buf, List<Vector3> cv, List<int> ct, Vector3[] porch, float halfW)
         {
-            if (!porch) foreach (var d in mkGenDoors) MkStoneSteps(buf, cv, ct, d.p, d.dir, d.outN, d.p.y, 1.6f, halfW);
+            // (a door on the porch has the porch's steps; one beside it needs its own - a lodge's row of shops stood with its doors a metre up)
+            foreach (var d in mkGenDoors) { Vector3 q = d.p + d.outN * 0.4f; if (porch == null || !MsInRing(porch, q.x, q.z)) MkStoneSteps(buf, cv, ct, d.p, d.dir, d.outN, d.p.y, 1.6f, halfW); }
             mkGenDoors.Clear();
         }
 
@@ -652,7 +653,7 @@ namespace PSXRacing.EditorTools
                 int k = Mathf.CeilToInt((floorY - g) / 0.18f) - 1; if (k == n) break; n = Mathf.Clamp(k, 0, 9);
             }
             if (n < 1 || floorY - g < 0.24f || floorY - g > 1.9f) return false;
-            if (StageCorridor(far.x, far.z, halfW + 1.2f, out _) || OnWorldRoad(far.x, far.z, 0.3f)) return false;
+            if (StageCorridor(far.x, far.z, halfW + 1.2f, out _) || OnWorldRoad(far.x, far.z, 0.7f, true)) return false;
             float rise = (floorY - g) / (n + 1), hw = width * 0.5f;
             for (int k = 0; k < n; k++)
             {

@@ -40,12 +40,12 @@ namespace PSXRacing.EditorTools
             float halfW = RoadWidth * 0.5f; int made = 0;
             foreach (var d in t3wDoors)
             {
-                Vector3 o = Flat3(d.outN).normalized, a = Flat3(d.dir).normalized; float hw = Mathf.Clamp(d.w * 0.5f + 0.1f, 0.6f, 1.0f); if (!StageCorridor(d.p.x, d.p.z, halfW + 14f, out RoadFoot f0)) continue;
+                Vector3 o = Flat3(d.outN).normalized, a = Flat3(d.dir).normalized; float hw = Mathf.Clamp(d.w * 0.5f + 0.1f, 0.6f, 1.0f); if (!StageCorridor(d.p.x, d.p.z, halfW + 18f, out RoadFoot f0)) continue;
                 Vector3 c0 = Vector3.Lerp(stageWp[f0.s0], stageWp[f0.s1], f0.t), to = Flat3(c0 - d.p); if (Vector3.Dot(to.normalized, o) < 0.55f) continue;   // a side door has its yard
                 var rows = new List<(Vector3 l, Vector3 r, float t)>(); bool ok = true, end = false;
-                for (float t = 0.05f; t < 12.5f && ok && !end; t += 0.6f)
+                for (float t = 0.05f; t < 17f && ok && !end; t += 0.6f)
                 {
-                    Vector3 m = Flat3(d.p) + o * t; if (!StageCorridor(m.x, m.z, halfW + 16f, out RoadFoot f)) { ok = false; break; }
+                    Vector3 m = Flat3(d.p) + o * t; if (!StageCorridor(m.x, m.z, halfW + 20f, out RoadFoot f)) { ok = false; break; }
                     if (f.d < halfW + 2.1f) { if (f.d < halfW + 1.7f) break; end = true; }
                     Vector3 l = m - a * hw, r = m + a * hw; foreach (var v in new[] { l, m, r }) if (OnWorldRoad(v.x, v.z, 0.1f) || (WorldKeepBits(v.x, v.z) & 1) != 0 || T3wIn(t3wPaved, v.x, v.z)) { if (rows.Count > 2 && T3wIn(t3wPaved, v.x, v.z)) end = true; else ok = false; break; }
                     if (!ok) break;
@@ -53,7 +53,7 @@ namespace PSXRacing.EditorTools
                     if (rows.Count > 0 && Mathf.Abs(l.y - rows[rows.Count - 1].l.y) > 0.27f) { ok = false; break; }
                     rows.Add((l, r, t));
                 }
-                if (!ok || rows.Count < 3) continue;
+                if (!ok || !end && rows.Count > 26 || rows.Count < 3) continue;   // (a path that never came to the shoulder is none)
                 Vector3 dn = Vector3.up * 0.22f; float u1 = hw * 2f / 4.5f;
                 for (int k = 0; k + 1 < rows.Count; k++)
                 {

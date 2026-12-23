@@ -714,7 +714,7 @@ namespace PSXRacing.EditorTools
                     signs += slots.Count;
                     T3wFront(ring, a, c, new Vector3(-dir.z, 0, dir.x), 1.31f, b.st, b.side, true);
                 }
-                int frontEnd = front; bool porchMade = false;
+                int frontEnd = front; bool porchMade = false; Vector3[] porchOn = null;
                 if (forms && !canopy) front = t3 ? MsPorchFront(ring, toRoad, out frontEnd, bIdx) : PorchFront(ring, toRoad, out frontEnd);
                 // ----- porch (and the balcony over it) on the street front
                 // (bldgmtn) TOWN 3: a lake cabin or gorge house up to 160 m off the road takes a porch two times in three
@@ -739,7 +739,7 @@ namespace PSXRacing.EditorTools
                         porchMade = true; if (t3) T3wFront(ring, a, c, outN, depth, b.st, b.side, shop || role == "inn");
                         float py = floorY + (veranda ? 2f : 1f) * storey - 0.2f;
                         Vector3 pa = a + dir * 0.3f, pc = c - dir * 0.3f;
-                        Vector3 fa = pa + outN * depth, fc = pc + outN * depth;
+                        Vector3 fa = pa + outN * depth, fc = pc + outN * depth; porchOn = new[] { pa - outN * 0.6f, fa, fc, pc - outN * 0.6f };
                         string pr = roofMat == "tilered" ? "tilered" : roofMat == "shingle" ? "shingle" : roofMat;
                         buf.Quad(pr, new Vector3(pa.x, py + 0.35f, pa.z), new Vector3(pc.x, py + 0.35f, pc.z), new Vector3(fc.x, py, fc.z), new Vector3(fa.x, py, fa.z),
                                  Vector2.zero, new Vector2(len / 2.5f, 0), new Vector2(len / 2.5f, depth / 2.5f), new Vector2(0, depth / 2.5f));
@@ -811,7 +811,7 @@ namespace PSXRacing.EditorTools
                         float top0(float ev) => ev + (pitchDeg > 0f ? 0f : 0.7f) - floorY;
                     }
                 }
-                MkGenSteps(buf, cv, ct, porchMade, halfW);
+                MkGenSteps(buf, cv, ct, porchOn, halfW);
                 built++;
                 if (world.stage == StagePrefix && (bi == 43 || bi == 62 || (bi >= 3 && bi <= 18)))
                     Log($"  building {bi}: st {b.st:0} side {b.side} floor {floorY:0.0} street {streetY:0.0} ground {gMin:0.0}-{gMax:0.0} stilts {stilts} floors {floors} wall {wall} roof {roofMat} pitch {pitchDeg:0} front {front}");

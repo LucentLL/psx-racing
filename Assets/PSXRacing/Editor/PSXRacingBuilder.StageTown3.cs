@@ -588,12 +588,15 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 Vector3 f0 = fa - outN * 0.15f, f1 = fc - outN * 0.15f;
-                Vector3 g0 = mid - dir * (gap * 0.5f) - outN * 0.15f, g1 = mid + dir * (gap * 0.5f) - outN * 0.15f;
-                Rail(f0, g0); Rail(g1, f1);
+                // (12-22) a long porch has a flight of steps every 16 m or so (a 50 m row of shops had one)
+                int flights = mkWalls ? Mathf.Max(1, Mathf.RoundToInt(len / 16f)) : 1; Vector3 from = f0;
+                Vector3 FlightAt(int k) => Vector3.Lerp(fa, fc, (k + 0.5f) / flights);
+                for (int k = 0; k < flights; k++) { Vector3 fm = FlightAt(k) - outN * 0.15f; Rail(from, fm - dir * (gap * 0.5f)); from = fm + dir * (gap * 0.5f); }
+                Rail(from, f1);
                 Rail(pa - outN * 0.0f + outN * 0.05f, f0); Rail(f1, pc + outN * 0.05f);
                 t3Rails++;
                 // (the kit's wood) open steps - stringers, treads, a hand rail on a long run - in place of the solid blocks
-                if (mkWalls) { if (MkSteps(buf, new Vector3(mid.x, floorY, mid.z), dir, outN, floorY, gap - 0.1f, halfW, "mkm:Deck", trimKey)) t3Steps++; return; }
+                if (mkWalls) { for (int k = 0; k < flights; k++) { Vector3 fm = FlightAt(k); if (MkSteps(buf, new Vector3(fm.x, floorY, fm.z), dir, outN, floorY, gap - 0.1f, halfW, "mkm:Deck", trimKey)) t3Steps++; } return; }
                 // the steps: risers of at most 0.19 m, treads 0.28 m, out from the porch's front at the gap
                 int nSteps = Mathf.Clamp(Mathf.CeilToInt(lift / 0.19f) - 1, 1, 8);
                 float rise = lift / (nSteps + 1);

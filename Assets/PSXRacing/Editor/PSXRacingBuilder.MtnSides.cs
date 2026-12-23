@@ -70,9 +70,12 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>On a mapped side road or street of the town (within <paramref name="margin"/> of its edge)?</summary>
-        static bool OnWorldRoad(float x, float z, float margin)
+        static bool OnWorldRoad(float x, float z, float margin, bool pavedOnly = false)
         {
-            if (SideRoadKeepOut(x, z)) return true;   // the roads laid whole from the side file (they are taken out of the world file's list)
+            // the roads laid whole from the side file (they are taken out of the world file's list); pavedOnly = their pavement and the margin,
+            // not their verges and sight corners (2.6 to 5 m)
+            if (!pavedOnly) { if (SideRoadKeepOut(x, z)) return true; }
+            else if (sideHash != null && SideNear(x, z, 14f, out SideRoad sr, out _, out float lat, out _) && Mathf.Abs(lat) < sr.r.w * 0.5f + margin) return true;
             bool On(WorldRoad[] rs)
             {
                 if (rs == null) return false;
