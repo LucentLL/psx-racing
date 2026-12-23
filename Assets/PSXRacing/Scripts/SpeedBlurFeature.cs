@@ -195,6 +195,8 @@ namespace PSXRacing
             AddCamcorder(renderer, cam);
             // (cardots, PSX_CARDOTS: the cars' paint kept out of the SSAO laid over the opaques)
             if (CarDots.On && EnsureMaterial()) CarDots.Add(renderer, material);
+            // (LAB rimblur: the rolling rims' discs, one draw)
+            RimBlur.AddPass(renderer, cam);
         }
 
         void AddCamcorder(ScriptableRenderer renderer, Camera cam)

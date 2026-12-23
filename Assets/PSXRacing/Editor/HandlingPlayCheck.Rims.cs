@@ -348,8 +348,6 @@ namespace PSXRacing.EditorTools
             var rt = new RenderTexture(3840, 2054, 32); rt.Create();
             var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
             double Md(List<double> l) { if (l.Count == 0) return -1; var s = new List<double>(l); s.Sort(); return s[s.Count / 2]; }
-            foreach (var rb in rims) for (int i = 0; i < 4; i++) if (rb.OpenRim(i)) discs++;
-            var disc = new List<Renderer>();
             for (int round = 0; round < 40; round++)
             {
                 var mC = new double[5]; var mB = new double[5];
@@ -357,9 +355,8 @@ namespace PSXRacing.EditorTools
                 {
                     int st = (q + round) % 5;
                     RimBlur.On = st >= 2; pane.SetActive(st >= 1 && st <= 3);
-                    foreach (var d in disc) if (d != null) d.forceRenderingOff = st == 3;
+                    RimBlur.NoDiscs = st == 3;
                     yield return null; yield return null;
-                    if (st >= 2 && disc.Count == 0) foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true)) if (r.name == "RollingRim") disc.Add(r);
                     var rC = new List<double>(); var rB = new List<double>();
                     for (int k = 0; k < 9; k++)
                     {
@@ -370,7 +367,7 @@ namespace PSXRacing.EditorTools
                         px.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); RenderTexture.active = was;   // (waits for the card)
                         if (k > 1) { rC.Add(t); rB.Add(w.Elapsed.TotalMilliseconds); }
                     }
-                    mC[st] = Md(rC); mB[st] = Md(rB);
+                    mC[st] = Md(rC); mB[st] = Md(rB); if (st == 2) discs = RimBlur.LastDiscs;
                 }
                 for (int i = 0; i < 5; i++) { cpu[i].Add(mC[i]); both[i].Add(mB[i]); int to = i == 1 || i == 4 ? 0 : 1; dCpu[i].Add(mC[i] - mC[to]); dBoth[i].Add(mB[i] - mB[to]); }
             }
@@ -378,12 +375,12 @@ namespace PSXRacing.EditorTools
             for (int k = 0; k < 500; k++) foreach (var rb in rims) rb.SendMessage("LateUpdate");
             double script = sw.Elapsed.TotalMilliseconds / 500;
             for (int i = 0; i < 5; i++)
-                HandlingPlayCheck.Note("Q: " + rims.Count + " cars at 40 mph, " + discs + " discs, " + disc.Count + " objects, 3840 x 2054, 40 rounds: " + states[i] + ": processor " + Md(cpu[i]).ToString("0.000") + " ms, with the card waited for " + Md(both[i]).ToString("0.000") +
+                HandlingPlayCheck.Note("Q: " + rims.Count + " cars at 40 mph, " + discs + " discs in one draw, 3840 x 2054, 40 rounds: " + states[i] + ": processor " + Md(cpu[i]).ToString("0.000") + " ms, with the card waited for " + Md(both[i]).ToString("0.000") +
                                        (i == 0 ? "" : "; more than \"" + states[i == 1 || i == 4 ? 0 : 1] + "\": processor " + Md(dCpu[i]).ToString("+0.000;-0.000") + ", processor and card " + Md(dBoth[i]).ToString("+0.000;-0.000")));
             HandlingPlayCheck.Note("Q: the script, all cars, one frame: " + script.ToString("0.0000") + " ms");
             HandlingPlayCheck.Check(Md(dCpu[2]) <= 0.15 && Md(dBoth[2]) - Md(dCpu[2]) <= 0.15, "Q: eight cars' rims cost no more than 0.15 ms, processor and card each",
                                     Md(dCpu[2]).ToString("0.000") + " and " + (Md(dBoth[2]) - Md(dCpu[2])).ToString("0.000"));
-            foreach (var d in disc) if (d != null) d.forceRenderingOff = false;
+            RimBlur.NoDiscs = false;
             Object.Destroy(pane); Object.Destroy(paneMat);
             if (!string.IsNullOrEmpty(dir)) { Directory.CreateDirectory(dir); File.WriteAllText(Path.Combine(dir, "cost.txt"), HandlingPlayCheck.log.ToString()); }
             if (!string.IsNullOrEmpty(dir))

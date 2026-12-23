@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.RenderGraphModule;
+using UnityEngine.Rendering.Universal;
 
 namespace PSXRacing
 {
@@ -20,7 +22,9 @@ namespace PSXRacing
     /// A closed, painted face takes the picture in its own draw. An open rim's
     /// spokes give way to a disc in front of them, see-through where the gaps
     /// are, so the brake and the arch stay visible behind. Every disc of every
-    /// car is ONE instanced draw (12-23: a draw each was 0.6 ms for seven cars).
+    /// car is ONE instanced draw in a pass of its own, put in the frame by
+    /// SpeedBlurFeature (12-23: a renderer each cost the processor 0.3 ms for
+    /// eight cars even drawn together: culled, sorted and gathered one by one).
     /// Player, rivals, traffic and replay hand in each wheel's turning speed
     /// (<see cref="Rate"/>); a parked, slow or locked wheel stays sharp.
     /// </summary>
@@ -61,6 +65,7 @@ namespace PSXRacing
             public Mesh face;            // the outer face, for the picture
             public Vector4 h0, h1, h2, h3;   // how far out the disc stands, ring by ring (14 / 15 the barrel band's ends)
             public float barrel;         // the barrel's radius behind the spokes, mesh units; 0 none found
+            public float lip;            // the barrel's front stretch, between the spokes' feet: cut with them from this depth out
             public float xLo, xHi;
         }
         struct Key : System.IEquatable<Key>
@@ -89,7 +94,7 @@ namespace PSXRacing
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void Fresh()
         {
-            shapes.Clear(); lines.Clear();
+            shapes.Clear(); lines.Clear(); cars.Clear(); discPass = null; discBlock = null; NoDiscs = false;
             atlas = null; bakeMat = null; discMat = null; discMesh = null; failed = false; dtShown = EyeSeconds; dtFrame = -1;
             On = Default;
         }
@@ -224,7 +229,7 @@ namespace PSXRacing
                     foreach (var p in new[] { a, c, d }) { far = Mathf.Max(far, Mathf.Sqrt(p.y * p.y + p.z * p.z)); back = Mathf.Min(back, p.x); front = Mathf.Max(front, p.x); }
                     area += w; sum += w * far;
                 }
-                if (area > 0.02f * R * R && front - back > 0.02f * R) { s.barrel = sum / area * 1.004f; h[14] = Mathf.Min(front, h[DiscRings]); h[15] = back; }
+                if (area > 0.02f * R * R && front - back > 0.02f * R) { s.barrel = sum / area * 1.004f; h[14] = Mathf.Min(front, h[DiscRings]); h[15] = back; s.lip = front - 0.4f * (front - back); }
                 s.h0 = new Vector4(h[0], h[1], h[2], h[3]); s.h1 = new Vector4(h[4], h[5], h[6], h[7]);
                 s.h2 = new Vector4(h[8], h[9], h[10], h[11]); s.h3 = new Vector4(h[12], h[13], h[14], h[15]);
             }
@@ -389,10 +394,11 @@ namespace PSXRacing
             public Mesh mesh; public Texture tex;    // what it was asked for with
             public Shape shape; public int line = -1, version;
             public float toMetres;
-            public MeshRenderer disc;
+            public float gloss = 1f;                 // of the paint, as it stood when the picture was put on
+            public bool lod;                         // near level of a car that has a far one
         }
         Wheel[] wheels = System.Array.Empty<Wheel>();
-        static MaterialPropertyBlock block, discBlock;
+        static MaterialPropertyBlock block;
 
         /// <summary>The car's wheels (their turning transforms). Safe to call
         /// again after a re-dress; nulls are skipped.</summary>
@@ -406,7 +412,6 @@ namespace PSXRacing
 
         void Take(IList<Transform> turning)
         {
-            foreach (var o in wheels) if (o != null && o.disc != null) Destroy(o.disc.gameObject);
             wheels = new Wheel[turning.Count];
             for (int i = 0; i < wheels.Length; i++)
             {
@@ -501,33 +506,7 @@ namespace PSXRacing
             var up = w.t.TransformVector(Vector3.up);
             w.toMetres = up.magnitude;
             w.shown = -1;
-            if (w.disc != null) { Destroy(w.disc.gameObject); w.disc = null; }
-            if (w.shape.open)
-            {
-                var go = new GameObject("RollingRim") { layer = w.t.gameObject.layer };
-                go.transform.SetParent(w.t, false);
-                go.AddComponent<MeshFilter>().sharedMesh = DiscMesh();
-                w.disc = go.AddComponent<MeshRenderer>();
-                w.disc.localBounds = mesh.bounds;
-                w.disc.sharedMaterial = discMat;
-                w.disc.shadowCastingMode = ShadowCastingMode.Off;
-                w.disc.receiveShadows = false;
-                w.disc.lightProbeUsage = LightProbeUsage.Off; w.disc.reflectionProbeUsage = ReflectionProbeUsage.Off;
-                w.disc.renderingLayerMask = w.r.renderingLayerMask;
-                w.disc.enabled = false;
-                // with the near level of a car that has a far one
-                var lod = w.t.GetComponentInParent<LODGroup>();
-                if (lod != null)
-                {
-                    var l = lod.GetLODs();
-                    if (l.Length > 0 && System.Array.IndexOf(l[0].renderers, w.r) >= 0)
-                    {
-                        System.Array.Resize(ref l[0].renderers, l[0].renderers.Length + 1);
-                        l[0].renderers[l[0].renderers.Length - 1] = w.disc;
-                        lod.SetLODs(l);
-                    }
-                }
-            }
+            w.lod = w.t.GetComponentInParent<LODGroup>() != null;
             return true;
         }
 
@@ -539,20 +518,12 @@ namespace PSXRacing
             bool open = w.shape != null && w.shape.open;
             var rim = step <= 0 || w.shape == null ? Vector4.zero
                     : new Vector4(w.line, t, 1f / Mathf.Max(0.01f, w.shape.radius * w.toMetres), open ? 2f : 1f);
-            var edge = new Vector4(w.shape != null ? w.shape.opening : 0f, 0f, 0f, 0f);
+            var edge = new Vector4(w.shape != null ? w.shape.opening : 0f, open && w.shape.barrel > 0f ? w.shape.lip * w.t.TransformVector(Vector3.right).magnitude : 1e9f, 0f, 0f);
             w.r.GetPropertyBlock(block);
             block.SetVector(RimId, rim); block.SetVector(RimOId, edge);
             w.r.SetPropertyBlock(block);
-            if (w.disc == null) return;
-            w.disc.enabled = step > 0;
-            if (step <= 0) return;
             // (of what else the wheel carries only the paint's gloss shows on a dull rim)
-            rim.w = 3f + (block.HasFloat(PaintGloss.GlossId) ? Mathf.Clamp01(block.GetFloat(PaintGloss.GlossId)) : 1f);
-            if (discBlock == null) discBlock = new MaterialPropertyBlock();
-            discBlock.SetVector(RimId, rim); discBlock.SetVector(RimOId, new Vector4(edge.x, w.shape.radius, w.shape.barrel, 0f));
-            discBlock.SetVector(H0Id, w.shape.h0); discBlock.SetVector(H1Id, w.shape.h1);
-            discBlock.SetVector(H2Id, w.shape.h2); discBlock.SetVector(H3Id, w.shape.h3);
-            w.disc.SetPropertyBlock(discBlock);
+            w.gloss = block.HasFloat(PaintGloss.GlossId) ? Mathf.Clamp01(block.GetFloat(PaintGloss.GlossId)) : 1f;
         }
 
         /// <summary>The wheels were dressed again (their property blocks are
@@ -563,8 +534,99 @@ namespace PSXRacing
                 if (w != null) { if (w.shown > 0) w.shown = -1; w.line = -1; }
         }
 
+        // ------------------------------------------------------------------
+        //  The discs: one draw a camera
+        // ------------------------------------------------------------------
+        static readonly List<RimBlur> cars = new List<RimBlur>();
+        const int MaxDiscs = 256;
+        static readonly Matrix4x4[] discAt = new Matrix4x4[MaxDiscs];
+        static readonly Vector4[] discRim = new Vector4[MaxDiscs], discO = new Vector4[MaxDiscs], disc0 = new Vector4[MaxDiscs],
+                                  disc1 = new Vector4[MaxDiscs], disc2 = new Vector4[MaxDiscs], disc3 = new Vector4[MaxDiscs];
+        static MaterialPropertyBlock discBlock;
+        static DiscPass discPass;
+        /// <summary>For the checks: the wheels blurred, their discs left out (what the discs alone cost); how many the last camera got.</summary>
+        public static bool NoDiscs;
+        public static int LastDiscs;
+
+        /// <summary>Every blurred open rim this camera may see. (No frustum: a disc out of the picture is a few triangles.)</summary>
+        static int Gather(Camera cam)
+        {
+            int n = 0;
+            if (cars.Count == 0 || discMat == null || NoDiscs) return 0;
+            int mask = cam.cullingMask;
+            var ct = cam.transform; Vector3 eye = ct.position, ahead = ct.forward;
+            for (int i = 0; i < cars.Count; i++)
+            {
+                var ws = cars[i].wheels;
+                for (int k = 0; k < ws.Length; k++)
+                {
+                    var w = ws[k];
+                    if (w == null || w.shown <= 0 || w.shape == null || !w.shape.open || w.r == null) continue;
+                    var go = w.r.gameObject;
+                    if (!w.r.enabled || w.r.forceRenderingOff || !go.activeInHierarchy || (mask & (1 << go.layer)) == 0 || w.lod && !w.r.isVisible) continue;
+                    var m = w.t.localToWorldMatrix;
+                    if ((m.m03 - eye.x) * ahead.x + (m.m13 - eye.y) * ahead.y + (m.m23 - eye.z) * ahead.z < -1f) continue;
+                    if (n >= MaxDiscs) return n;
+                    var s = w.shape;
+                    discAt[n] = m;
+                    discRim[n] = new Vector4(w.line, w.shown / (float)Steps, 1f / Mathf.Max(0.01f, s.radius * w.toMetres), 3f + w.gloss);
+                    discO[n] = new Vector4(s.opening, s.radius, s.barrel, 0f);
+                    disc0[n] = s.h0; disc1[n] = s.h1; disc2[n] = s.h2; disc3[n] = s.h3;
+                    n++;
+                }
+            }
+            if (n == 0) return 0;
+            if (discBlock == null) discBlock = new MaterialPropertyBlock();
+            discBlock.SetVectorArray(RimId, discRim); discBlock.SetVectorArray(RimOId, discO);
+            discBlock.SetVectorArray(H0Id, disc0); discBlock.SetVectorArray(H1Id, disc1); discBlock.SetVectorArray(H2Id, disc2); discBlock.SetVectorArray(H3Id, disc3);
+            return n;
+        }
+
+        /// <summary>SpeedBlurFeature, once a camera: after the opaques and the sky, before anything see-through.</summary>
+        public static void AddPass(ScriptableRenderer renderer, Camera cam)
+        {
+            int n = LastDiscs = cam.cameraType == CameraType.Preview ? 0 : Gather(cam);
+            if (n == 0) return;
+            discPass ??= new DiscPass { renderPassEvent = RenderPassEvent.BeforeRenderingTransparents + 2 };
+            discPass.count = n;
+            renderer.EnqueuePass(discPass);
+        }
+
+        /// <summary>The mirrors and the paint's reflection, which draw their views themselves (FaceDrawer).</summary>
+        public static void Draw(CommandBuffer cmd, Camera cam)
+        {
+            int n = Gather(cam);
+            if (n > 0) cmd.DrawMeshInstanced(DiscMesh(), 0, discMat, 0, discAt, n, discBlock);
+        }
+
+        sealed class DiscPass : ScriptableRenderPass
+        {
+            public int count;
+            class Data { public int count; }
+            public DiscPass() { profilingSampler = new ProfilingSampler("PSX Rolling Rims"); }
+
+            public override void RecordRenderGraph(RenderGraph renderGraph, ContextContainer frameData)
+            {
+                var resources = frameData.Get<UniversalResourceData>();
+                var colour = resources.activeColorTexture; var depth = resources.activeDepthTexture;
+                if (!colour.IsValid() || !depth.IsValid()) return;
+                using (var builder = renderGraph.AddRasterRenderPass<Data>("PSX Rolling Rims", out var data, profilingSampler))
+                {
+                    data.count = count;
+                    builder.SetRenderAttachment(colour, 0, AccessFlags.ReadWrite);
+                    builder.SetRenderAttachmentDepth(depth, AccessFlags.ReadWrite);
+                    // (the sun's shadow map and the lamp tables are the frame's globals)
+                    builder.UseAllGlobalTextures(true);
+                    builder.SetRenderFunc(static (Data d, RasterGraphContext ctx) => ctx.cmd.DrawMeshInstanced(DiscMesh(), 0, discMat, 0, discAt, d.count, discBlock));
+                }
+            }
+        }
+
+        void OnEnable() => cars.Add(this);
+
         void OnDisable()
         {
+            cars.Remove(this);
             foreach (var w in wheels)
                 if (w != null && w.r != null && w.shown > 0) Show(w, 0);
         }

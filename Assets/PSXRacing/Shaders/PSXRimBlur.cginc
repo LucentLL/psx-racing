@@ -6,7 +6,7 @@
 //             1 a closed painted face (the picture goes on the face itself), 2 an open rim (its spokes give way to
 //             the disc), 3 and up the disc in front of an open rim (alpha blended: what stands behind shows between
 //             spokes; the part over 3 is the paint's gloss)
-//   _PSXRimO  x where the openings end (share of the drawn radius)
+//   _PSXRimO  x where the openings end (share of the drawn radius); y on the wheel: how far out (m) its barrel stays
 //             ONE DRAW FOR EVERY DISC OF EVERY CAR (12-23: a draw of its own for each came to 0.6 ms for seven cars).
 //             INSTANCING_ON is the disc and nothing else: one mesh of unit rings, its depth by ring (_PSXRimH0..3), its
 //             radius (_PSXRimO.y) and the barrel's (_PSXRimO.z: a band that closes the holes the feet of the spokes
@@ -73,7 +73,8 @@ bool PSXRimAt(float3 bpos, float3 bnrm, out PSXRimPix p)
     if (p.ru >= 1.0 || bnrm.x < -0.3) return false;
     // the barrel behind an open rim's spokes (it faces the axle) is round already: it stays as it is. Cut by the radius
     // its flats went and its corners stayed: a ragged line behind the disc (seen on the first pictures).
-    if (rimP.w > 1.5 && rimP.w < 2.5 && dot(bnrm.yz, bpos.yz) < -0.5 * length(bpos.yz)) return false;
+    // Only its front stretch, in pieces between the spokes' feet, goes with them: the disc's band stands there.
+    if (rimP.w > 1.5 && rimP.w < 2.5 && bpos.x < rimO.y && dot(bnrm.yz, bpos.yz) < -0.5 * length(bpos.yz)) return false;
     p.t = rimP.y * (1.0 - smoothstep(RIM_EDGE, 1.0, p.ru));
     float4 a = PSXRimLine(p.ru, 0.0);
     float k = 1.0 / max(a.a, 0.004);

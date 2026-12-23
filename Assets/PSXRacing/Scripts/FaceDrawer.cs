@@ -35,6 +35,7 @@ namespace PSXRacing
             cmd.ClearRenderTarget(true, true, sky ? Color.clear : CoreUtils.ConvertSRGBToActiveColorSpace(cam.backgroundColor));
             List(ctx, cmd, cam, cull, true);
             if (sky) cmd.DrawRendererList(ctx.CreateSkyboxRendererList(cam));
+            RimBlur.Draw(cmd, cam);
             List(ctx, cmd, cam, cull, false);
             ctx.ExecuteCommandBuffer(cmd);
             cmd.Clear();
