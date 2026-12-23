@@ -642,6 +642,56 @@ namespace PSXRacing.EditorTools
             return go;
         }
 
+        /// <summary>
+        /// A narrow piece of ground between two lines of points that run the
+        /// same way, at the points' own heights: drawn, solid, lit as the slope
+        /// <paramref name="heightAlongZ"/> it lies on, with world-anchored UVs
+        /// like GridSlab's.
+        /// </summary>
+        public static GameObject Between(Transform parent, string name, List<Vector3> inner, List<Vector3> outer,
+                                         System.Func<float, float> heightAlongZ, Material mat, float tile, int layer = 0)
+        {
+            var verts = new List<Vector3>(inner);
+            verts.AddRange(outer);
+            var tris = new List<int>();
+            int i = 0, o = 0;
+            while (i < inner.Count - 1 || o < outer.Count - 1)
+            {
+                // the shorter of the two next rungs
+                bool stepInner = o == outer.Count - 1 ||
+                                 (i < inner.Count - 1 && HorizontalDistance(inner[i + 1], outer[o]) < HorizontalDistance(inner[i], outer[o + 1]));
+                int a = i, b = inner.Count + o, c = stepInner ? i + 1 : inner.Count + o + 1;
+                if (stepInner) i++; else o++;
+                float up = Vector3.Cross(verts[b] - verts[a], verts[c] - verts[a]).y;
+                if (Mathf.Abs(up) < 1e-7f) continue;
+                tris.Add(a); tris.Add(up > 0f ? b : c); tris.Add(up > 0f ? c : b);
+            }
+            var uvs = verts.ConvertAll(v => new Vector2(v.x / tile, v.z / tile));
+            var normals = verts.ConvertAll(v => new Vector3(0f, 1f, heightAlongZ(v.z - 0.5f) - heightAlongZ(v.z + 0.5f)).normalized);
+            var at = outer[0];
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(verts.ConvertAll(v => v - at));
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(tris, 0);
+            mesh.SetNormals(normals);
+            mesh.RecalculateBounds();
+            AssertFacesUp(mesh, name);
+            SaveMesh(mesh, name);
+
+            var go = new GameObject(name);
+            go.transform.SetParent(parent, false);
+            go.transform.position = at;
+            go.isStatic = true;
+            go.layer = layer;
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            if (mat != null) mr.sharedMaterial = mat;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            go.AddComponent<MeshCollider>().sharedMesh = mesh;
+            return go;
+        }
+
         /// <summary>How many sectors <see cref="Disc"/> cuts a circle into when
         /// it is not told where its rim's vertices stand: a polygon, whose
         /// chords sag 5 cm inside the true circle at a 10 m radius and a 2 m
