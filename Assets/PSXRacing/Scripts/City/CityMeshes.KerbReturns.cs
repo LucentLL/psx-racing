@@ -23,7 +23,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool KerbReturnOn = System.Environment.GetEnvironmentVariable("PSX_CITY_KERBRETURN") == "1";
+        public static bool KerbReturnOn = System.Environment.GetEnvironmentVariable("PSX_CITY_KERBRETURN") != "0";
         public static int KrCorners, KrNarrowed, KrOpens;
         const float KrCutProbeM = 1.0f, KrStepM = 2.5f;
 

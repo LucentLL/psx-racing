@@ -39,7 +39,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool SurveyLotsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYLOTS") == "1";
+        public static bool SurveyLotsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYLOTS") != "0";
         public const string SurveyLotPlanFile = "charlotte_lotplan.bytes";
         /// <summary>How far a mouth reaches into its polygon past where the survey's polygon begins.</summary>
         const float SurveyMouthIntoM = 3.0f;
@@ -93,7 +93,7 @@ namespace PSXRacing.City
             string path = SurveyLotPlanPath();
             // a player never holds the plan (the county's outlines stay out of it): its tiles come from the bake with the
             // lots in them, and what it plants itself reads the paved mask (below). Said once in the log, not a warning
-            if (!Application.isEditor && !File.Exists(path))
+            if (CityPlayerView)
             {
                 SurveyLotStats.report = "in the baked tiles";
                 Debug.Log("[SurveyLots] surveyed driveways and lots are in the baked tiles; live trees read the paved mask");

@@ -305,7 +305,7 @@ namespace PSXRacing.City
         // ------------------------------------------------------------------
         //  LINEFIX-4 (12-21, fleet 5.6): PSX_CITY_LINEFIX4, with LINEFIX only.
         // ------------------------------------------------------------------
-        public static bool lineFix4Env = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX4") == "1";
+        public static bool lineFix4Env = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX4") != "0";
         public static bool LineFix4On => LineFixOn && lineFix4Env;
         /// <summary>9. THE SEAM ON A TILE BORDER. A tile is welded alone: where a road's painted strips end on the border and the
         /// next tile goes on with other strips (a dash that starts there, a taper, one plain quad), each tile's row had vertices

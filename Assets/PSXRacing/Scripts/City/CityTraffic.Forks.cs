@@ -668,6 +668,22 @@ namespace PSXRacing.City
             return WaysTouch(a.T, b.T, out atA);
         }
 
+        /// <summary>(tools, PC139) The traffic's tables without a player or a tile: its ways through every junction and its stop lines.</summary>
+        public static CityTraffic ForAudit(CityMap map, CityMeshes.Trims trims) { var t = new GameObject("~trafficAudit").AddComponent<CityTraffic>(); t.map = map; t.trims = trims; t.Prepare(); return t; }
+        /// <summary>(tools) Every way through node n as Extend lays it: from, dir, to, dir, lane in, lane out, the car's middle every metre.</summary>
+        public void WaysForAudit(int n, System.Action<int, int, int, int, int, int, List<Vector2>> way)
+        {
+            var list = new List<Move>(32); var pts = new List<Vector2>(64);
+            foreach (int ei in map.nodeEdges[n])
+            {
+                var e = map.edges[ei]; if (e.a == e.b || !routable[ei]) continue; int dir = e.b == n ? 1 : -1; if (dir < 0 && e.oneway) continue;
+                MovesOf(e, dir, list);
+                foreach (var m in list) { pts.Clear(); int k = Mathf.Clamp(Mathf.CeilToInt(m.T.len), 2, 80); for (int i = 0; i <= k; i++) pts.Add(Bez(m.T, (float)i / k, out _)); way(ei, dir, m.e2, m.dir2, m.req, m.outLane, pts); }
+            }
+        }
+        /// <summary>(tools) Where the traffic stops on every controlled approach.</summary>
+        public IEnumerable<string> StopsForAudit() { var c = System.Globalization.CultureInfo.InvariantCulture; foreach (var kv in new SortedDictionary<int, int>(approachOf)) { var a = apps[kv.Value]; yield return string.Format(c, "S {0} {1:0.000} {2} {3} {4}", kv.Key, a.sStop, a.signal ? 1 : 0, a.group, a.channel); } }
+
         static string MoveName(sbyte kind, bool exit, bool merge) =>
             merge ? "merge" : exit ? "exit" : kind == -1 ? "left" : kind == 1 ? "right" : kind == 2 ? "U" : "straight";
 

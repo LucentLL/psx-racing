@@ -271,7 +271,7 @@ namespace PSXRacing.City
         /// square metres came out as anything, nought too, and a piece of nought was thrown away: holes in the grass beside the road with the sky in them (University City
         /// Boulevard, today's city too; the same subtraction cuts the ground for the tracks). Summed from the piece's own first point it is right.
         /// PSX_CITY_CLIPAREA=1 (OFF: as before, vertex for vertex).</summary>
-        public static bool ClipAreaOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CLIPAREA") == "1";   // (not readonly: the census builds each tile both ways)
+        public static bool ClipAreaOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CLIPAREA") != "0";   // (not readonly: the census builds each tile both ways)
         /// <summary>Tools: pieces of 0.05 m2 and more the old sum throws away (on: kept); a trace hears of each with the switch on or off.</summary>
         public static int ClipAreaKept; public static float ClipAreaKeptM2; public static System.Action<Vector3, float> ClipAreaTrace;
         static float LcArea(List<Vector3> p)

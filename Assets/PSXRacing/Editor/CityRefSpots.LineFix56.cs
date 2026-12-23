@@ -305,7 +305,7 @@ namespace PSXRacing.EditorTools
                             }
             }
             catch (Exception ex) { log.AppendLine("LF4 FAILED " + ex); Debug.LogException(ex); }
-            finally { CityMeshes.ProvHook = null; fcRows = null; fcMapIds = null; CityAudit.LgOldJoin = false; bool f4 = Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX4") == "1"; Lf4State(on0 ? (f4 ? "NEW4" : "NEW") : "OLD"); }
+            finally { CityMeshes.ProvHook = null; fcRows = null; fcMapIds = null; CityAudit.LgOldJoin = false; bool f4 = Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX4") != "0"; Lf4State(on0 ? (f4 ? "NEW4" : "NEW") : "OLD"); }
             log.AppendLine($"done {sw.Elapsed.TotalSeconds:0} s"); File.WriteAllText(Path.Combine(dir, "lf4.txt"), log.ToString());
             if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(0);
         }

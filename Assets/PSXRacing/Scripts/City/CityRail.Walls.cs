@@ -17,7 +17,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityRail
     {
-        public static bool WallsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAILWALL") == "1";
+        public static bool WallsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAILWALL") != "0";
         const float WallFaceM = FormHalf, WallThickM = 0.3f, WallTopM = 0f, WallFootM = 0.6f, WallNeedM = 0.6f, WallLowM = 0.3f, WallSolidM = 0.04f, WallByRoadM = 3.2f;
         const int WallGrow = 2, WallClose = 5;
         /// <summary>Tools: metres of wall face laid since load.</summary>

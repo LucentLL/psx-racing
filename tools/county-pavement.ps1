@@ -89,9 +89,13 @@ if ($WalkPlan) {
     # -PatchPlan <file> stages another one (it must be written with the same lane plan staged: its rows stand on the ribbon's edges)
     $pp = if ($PatchPlan -ne "") { $PatchPlan } else { Join-Path $Baked "charlotte_patchplan.bytes" }
     if ((Test-Path $pp) -and -not $NoPatchPlan) {
-        Copy-Item $pp "$res\charlotte_patchplan.bytes" -Force
-        Write-Host ("staged: {0} ({1:N0} bytes) -> {2}" -f $pp, (Get-Item $pp).Length, "$res\charlotte_patchplan.bytes")
-    } elseif (Test-Path "$res\charlotte_patchplan.bytes") { Remove-Item "$res\charlotte_patchplan.bytes" -Force; Write-Host "removed from Resources: charlotte_patchplan.bytes (no plan staged: survey patches OFF)" }
+        # (PC139) bake only: it lies in CityPlan\ beside the lot plan, outside Assets, at the bake AND at the player build (the tile
+        # fingerprint covers the folder). A player reads Resources\charlotte_patchnodes.bytes instead (which junctions carry a patch).
+        New-Item -ItemType Directory -Force "$Dest\CityPlan" | Out-Null
+        Copy-Item $pp "$Dest\CityPlan\charlotte_patchplan.bytes" -Force
+        Write-Host ("staged: {0} ({1:N0} bytes) -> {2}" -f $pp, (Get-Item $pp).Length, "$Dest\CityPlan\charlotte_patchplan.bytes")
+    } elseif (Test-Path "$Dest\CityPlan\charlotte_patchplan.bytes") { Remove-Item "$Dest\CityPlan\charlotte_patchplan.bytes" -Force; Write-Host "removed from CityPlan: charlotte_patchplan.bytes (no plan staged: survey patches OFF)" }
+    if (Test-Path "$res\charlotte_patchplan.bytes") { Remove-Item "$res\charlotte_patchplan.bytes", "$res\charlotte_patchplan.bytes.meta" -Force -ErrorAction SilentlyContinue; Write-Host "removed from Resources: charlotte_patchplan.bytes (its place is CityPlan now)" }
     if (-not $County) {
         foreach ($f in "county_walks.bytes", "county_walks.bytes.meta", "county_pavement.bytes", "county_pavement.bytes.meta") {
             if (Test-Path "$res\$f") { Remove-Item "$res\$f" -Force; Write-Host "removed from Resources: $f" }

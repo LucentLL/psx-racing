@@ -27,7 +27,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool MedianSolidOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MEDIANSOLID") == "1";
+        public static bool MedianSolidOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MEDIANSOLID") != "0";
         /// <summary>The widest strip taken, the narrowest island, the shortest island, a gap in an island this short is closed.</summary>
         public const float MsMaxM = 24f, MsMinM = 1.2f, MsMinRunM = 5f, MsFillM = 3f;
         /// <summary>A step in the pavement's edge is rounded off at this slope; the sheet laps this far under the pavement, this far down.</summary>

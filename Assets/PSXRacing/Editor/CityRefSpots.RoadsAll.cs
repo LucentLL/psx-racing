@@ -55,6 +55,8 @@ namespace PSXRacing.EditorTools
                 int bi = 0; foreach (var b in (RaEnv("PSX_RA_LGBOXES", "")).Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries)) Gate("box" + bi++, b, null);
             });
             Phase("census", () => { Environment.SetEnvironmentVariable("PSX_FC_DIR", dir); code |= FcCensusOnce(tag); });
+            Phase("patchnodes", () => RaPatchNodes(dir, tag));
+            Phase("playerview", () => RaPlayerView(dir, tag));
             Phase("shots", () => RaShots(dir, tag));
             Debug.Log($"[ROADSALL] {tag}: done, code {code}, {clock.Elapsed.TotalSeconds:0} s");
             if (Application.isBatchMode) EditorApplication.Exit(code);

@@ -14,13 +14,13 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool CrossPlanOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CROSSPLAN") == "1";
+        public static bool CrossPlanOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CROSSPLAN") != "0";
         internal static float CpDistTo(CityMap.Edge H, Vector2 p) => DistTo(H, p);
         static HashSet<int> cpPatched; static object cpPatchedOf;
         /// <summary>Is this node's junction drawn as one surveyed patch? There the paint of an arm lies wherever its marks are, also nearer than its mouth.</summary>
         internal static bool CpPatched(CityMap map, int n)
         {
-            if (!SurveyPatchOn) return false; SpPlanEnsure(map); if (spPlan == null) return false;
+            if (!SurveyPatchOn) return false; SpPlanEnsure(map); if (spPlan == null) return SpNodeListed(map, n);
             if (cpPatched == null || cpPatchedOf != (object)spPlan) { cpPatchedOf = spPlan; cpPatched = new HashSet<int>(); foreach (var b in spPlan.Values) if (!SpPlanExclude.Contains(b.ownerNode)) foreach (int m in b.nodes) cpPatched.Add(m); }
             return cpPatched.Contains(n);
         }

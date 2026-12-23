@@ -7,21 +7,21 @@ namespace PSXRacing.City
     /// (ROADSALL, 12-23) THE MENDING PLAN: what the seat census (Editor/CityRefSpots.SeatCensus.cs) still finds open in the
     /// finished city is closed at the bake, piece by piece: a hole in the pavement gets a piece of the asphalt round it, a
     /// hand's breadth under its rim all round and 1 cm lower; a step standing free in the grass gets a slope of grass on its
-    /// low side. Resources/charlotte_mend.bytes ("MEND" v1), written by tools/city/mend_plan.py from the census's own finds; it holds
-    /// only what the generator itself drew, no county geometry. Off unless PSX_CITY_MEND=1; without the plan nothing happens.
+    /// low side. <project>/CityPlan/charlotte_mend.bytes ("MEND" v1, bake only), written by tools/city/mend_plan.py from the census's own finds; it holds
+    /// only what the generator itself drew, no county geometry. PSX_CITY_MEND=0: off; without the plan nothing happens.
     /// </summary>
     public static partial class CityMeshes
     {
-        public static readonly bool MendOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MEND") == "1";
+        public static readonly bool MendOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MEND") != "0";
         public static int MendPlugs, MendSlopes;
         sealed class MendItem { public byte kind, surf; public Vector3[] p; }
         static Dictionary<long, List<MendItem>> mendAt; static bool mendTried;
         static bool MendLoaded()
         {
             if (mendTried) return mendAt != null; mendTried = true; if (!MendOn) return false;
-            var ta = Resources.Load<TextAsset>("charlotte_mend"); if (ta == null) { Debug.LogWarning("[Mend] Resources/charlotte_mend.bytes missing: nothing mended"); return false; }
+            if (CityPlayerView) return false; var by = CityPlanBytes("charlotte_mend.bytes"); if (by == null) { Debug.LogWarning("[Mend] CityPlan/charlotte_mend.bytes missing: nothing mended"); return false; }
             var d = new Dictionary<long, List<MendItem>>(); int n = 0;
-            using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(ta.bytes)))
+            using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(by)))
             {
                 if (new string(r.ReadChars(4)) != "MEND" || r.ReadInt32() != 1) { Debug.LogWarning("[Mend] charlotte_mend.bytes is not MEND v1"); return false; }
                 n = r.ReadInt32();

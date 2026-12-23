@@ -22,7 +22,7 @@ namespace PSXRacing.City
     /// </summary>
     public static partial class CityRail
     {
-        public static bool GateClearOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RXRCLEAR") == "1";
+        public static bool GateClearOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RXRCLEAR") != "0";
         public const float GateKerbM = 1.25f, GateOpenM = 2.0f, GateMaxOutM = 7f, GateBackMaxM = 9f, GateTrackM = 2.7f;
 
         /// <summary>One approach's gate: where it stands, the way its driver looks, his right, the raised arm's length.</summary>

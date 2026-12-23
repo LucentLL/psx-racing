@@ -27,11 +27,12 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         /// <summary>(PATCH-2) THE SWITCH: PSX_CITY_SURVEYPATCH=1 on, =0 off; unset = AUTO: on exactly when the game's own
-        /// PATCH PLAN (Resources/charlotte_patchplan.bytes, "PPLN", written once at bake prep by Editor/CityPatchPlan.cs from
-        /// the county's survey; gitignored, staged like the walk plan, in the tile fingerprint) is present. A player never
-        /// sets the variable and never holds a county file: it reads the plan. Tools set the property (true / false).</summary>
+        /// PATCH PLAN (&lt;project&gt;/CityPlan/charlotte_patchplan.bytes, "PPLN", written once at bake prep from the county's
+        /// survey; gitignored, in the tile fingerprint) is present. (PC139) A player never holds it: the patches are in its baked
+        /// tiles, and Resources/charlotte_patchnodes.bytes tells it which junctions they are (the signals' stop lines and the
+        /// mouth plan leave those alone, exactly as the bake did). Tools set the property (true / false).</summary>
         static int spMode = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYPATCH") == "1" ? 1 : System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYPATCH") == "0" ? 0 : -1;
-        public static bool SurveyPatchOn { get => spMode == 1 || (spMode == -1 && SpPlanPresent()); set => spMode = value ? 1 : 0; }
+        public static bool SurveyPatchOn { get => spMode == 1 || (spMode == -1 && (SpPlanPresent() || SpNodesPresent())); set => spMode = value ? 1 : 0; }
         /// <summary>The plan writer's mode: solve from the county survey (PSX_CITY_TRUTH or Resources/county_pavement), never read the plan.</summary>
         public static bool SpSolveFromSurvey;
         /// <summary>(ROADSALL) PSX_CITY_SP_GEN8=0: a divided road's median inside a pair's rows counts as an unpaved wedge again (tools, at the solve).</summary>
@@ -1824,13 +1825,13 @@ namespace PSXRacing.City
         /// <summary>Is the plan staged (the file only: no parse, no map - safe while the map itself loads).</summary>
         static bool SpPlanPresent()
         {
-            if (!spBytesTried) { spBytesTried = true; var ta = Resources.Load<TextAsset>(SpPlanRes); spPlanBytes = ta != null ? ta.bytes : null; if (spPlanBytes == null) SpPlanNote = "no plan"; }
+            if (!spBytesTried) { spBytesTried = true; spPlanBytes = CityPlanBytes(SpPlanFile); if (spPlanBytes == null) SpPlanNote = "no plan"; }
             return spPlanBytes != null && (!spPlanTried || spPlan != null);
         }
         public static void SpPlanReset() { spPlanTried = false; spPlan = null; spBytesTried = false; spPlanBytes = null; }
-        /// <summary>(PATCH-7) Tools: this plan from memory instead of Resources' (null: Resources' again).</summary>
+        /// <summary>(PATCH-7) Tools: this plan from memory instead of the staged one (null: the staged one again).</summary>
         public static void SpPlanSet(byte[] plan) { SpPlanReset(); if (plan == null) return; spBytesTried = true; spPlanBytes = plan; SpPlanNote = "a tool's plan"; }
-        const string SpPlanRes = "charlotte_patchplan";
+        const string SpPlanFile = "charlotte_patchplan.bytes";
         static void SpPlanEnsure(CityMap map)
         {
             if (spPlanTried) return;
@@ -1841,7 +1842,7 @@ namespace PSXRacing.City
             try { spPlan = SpPlanRead(spPlanBytes, map); }
             catch (System.Exception ex) { spPlan = null; SpPlanNote = "unreadable: " + ex.Message; Debug.LogWarning("[SurveyPatch] charlotte_patchplan.bytes unreadable (" + ex.Message + "): no patches"); }
             SpPlanLoadMs = sw.Elapsed.TotalMilliseconds;
-            if (spPlan != null) { SpPlanCount = spPlan.Count; SpPlanNote = $"{spPlan.Count} patches"; Debug.Log($"[SurveyPatch] patch plan loaded: {spPlan.Count} patched junctions in {SpPlanLoadMs:0} ms (Resources/charlotte_patchplan.bytes)"); }
+            if (spPlan != null) { SpPlanCount = spPlan.Count; SpPlanNote = $"{spPlan.Count} patches"; Debug.Log($"[SurveyPatch] patch plan loaded: {spPlan.Count} patched junctions in {SpPlanLoadMs:0} ms (CityPlan/charlotte_patchplan.bytes)"); }
         }
         static JunctionSurfaces.Built SpFromPlan(CityMap map, int n)
         {

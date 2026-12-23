@@ -16,7 +16,7 @@ namespace PSXRacing.City
     // ======================================================================
     public static partial class CityMeshes
     {
-        public static bool MouthPlanOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHPLAN") == "1";
+        public static bool MouthPlanOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHPLAN") != "0";
         const float MpMinRUptown = 4.5f, MpMinR = 7.5f;
         struct MpArm { public float left, right; public byte src; }
         static Dictionary<int, MpArm> mpPlan; static bool mpMouthsTried;

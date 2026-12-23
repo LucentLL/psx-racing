@@ -500,6 +500,7 @@ namespace PSXRacing.City
         {
             if (!JOutlineOn && !SurveyPatchOn) return;
             var min = new Vector2(tx * TileSize, tz * TileSize) - Vector2.one * 20f; var max = min + Vector2.one * (TileSize + 40f);
+            SpNodesMark(o, min, max);   // (PC139) a player: the patches' paving, in cells
             foreach (var b in JunctionSurfaces.All)
             {
                 if (!b.rule || !b.Solved) continue;
