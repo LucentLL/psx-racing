@@ -149,10 +149,11 @@ namespace PSXRacing.EditorTools
             var go = new GameObject("~medians"); CityMeshes.ToolsGroundOnly = FcEnv("PSX_MC_LEAN") != "0";
             try
             {
-                var map = CityMap.Get(); var world = go.AddComponent<CityWorld>(); world.EnsureRing(new Vector3(0f, 0f, 0f), 0); world.DropAll(); var trims = world.NodeTrims; var noBld = new Dictionary<long, List<CityBuildings.B>>();  WalkProbe(map, trims, dir);
+                var map = CityMap.Get(); var world = go.AddComponent<CityWorld>(); world.EnsureRing(new Vector3(0f, 0f, 0f), 0); world.DropAll(); var trims = world.NodeTrims; var noBld = FcEnv("PSX_MC_BLD") == "1" ? world.Buildings : new Dictionary<long, List<CityBuildings.B>>();  WalkProbe(map, trims, dir);
                 float T = CityMeshes.TileSize; string part = FcEnv("PSX_MC_PART"); int pk = 0, pn = 1; if (part != null) { var q = part.Split('/'); pk = int.Parse(q[0]); pn = int.Parse(q[1]); }
                 Vector3 near = Vector3.zero; if (FcEnv("PSX_MC_NEAR") != null) { var q = FcEnv("PSX_MC_NEAR").Split(','); near = new Vector3(float.Parse(q[0], inv), float.Parse(q[1], inv), float.Parse(q[2], inv)); }
                 bool dump = FcEnv("PSX_MC_DUMP") == "1"; var dumpSb = new StringBuilder();
+                if (FcEnv("PSX_MC_SLIPS") == "1") { var sb = new StringBuilder("edge\tlen\tcls\tx\tz\tname\n"); foreach (var e in map.edges) if (e.link && CityMeshes.KrSlip(map, e, out _)) { var m = e.PointAt(e.length * 0.5f); sb.Append(string.Format(inv, "{0}\t{1:0.0}\t{2}\t{3:0.0}\t{4:0.0}\t{5}\n", e.index, e.length, e.cls, m.x, m.y, e.name)); } File.WriteAllText(Path.Combine(dir, "slips.tsv"), sb.ToString()); return; }
                 // the pairs' stations, sorted by tile
                 var st = new List<(int tz, int tx, int e, float s)>(); var scratch = new HashSet<int>(); float pairM = 0f;
                 foreach (var e in map.edges)

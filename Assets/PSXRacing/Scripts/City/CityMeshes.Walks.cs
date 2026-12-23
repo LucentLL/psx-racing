@@ -1119,7 +1119,7 @@ namespace PSXRacing.City
                         float u = (w.x * right.y - w.y * right.x) / den;   // along the chord
                         if (u < 0f || u > 1f) continue;
                         float lat = (w.x * ch.y - w.y * ch.x) / den;       // along the cross-line
-                        if (lat > -eMinus + WalkPadM && lat < ePlus - WalkPadM) return true;
+                        if (lat > -eMinus + WalkPadM && lat < ePlus - WalkPadM) { if (KrTrace != null) krLane = string.Format(System.Globalization.CultureInfo.InvariantCulture, "(e{0} {1:0.0} in from the node, {2:0.00} into it)", ai, d, lat < 0f ? lat + eMinus : ePlus - lat); return true; }
                     }
                 }
             }

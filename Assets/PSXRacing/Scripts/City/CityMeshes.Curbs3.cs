@@ -152,6 +152,7 @@ namespace PSXRacing.City
         static int Cs3ClassUncached(CityMap map, CityMap.Edge e, out bool sure)
         {
             sure = true;
+            if (KerbReturnOn && e.link && KrSlip(map, e, out sure)) return CurbRollOnly;   // (MEDIANS-1222) a turning lane round a junction's island
             if (e.link || e.cls > 3 || e.tunnel || e.bridge || e.a == e.b) return CurbNone;
             if (e.width < (e.oneway ? 4f : 6f)) return CurbNone;
             bool core = false, shop = false;

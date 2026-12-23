@@ -60,6 +60,7 @@ namespace PSXRacing.City
             for (int q = 0; q <= cnt; q++)
             {
                 var kq = ring[(g0 + q) % nR]; var o = GroupOut(ring, c2, (g0 + q) % nR); var p = new Vector2(kq.pos.x + origin.x, kq.pos.z + origin.z); float want = q == 0 ? want0 : q == cnt ? want1 : Mathf.Lerp(midA, midB, LineModel.Smooth(at[q] / at[cnt])); if (want <= 0f) continue;
+                if (MsStripAt(p + o * 0.35f, kq.pos.y)) { narrowed = true; if (dbg) krNote.Append($" {q}med"); continue; }   // (the median pass paves it or stands there)
                 if (OnPavement(map, trims, p + o * 0.3f, kq.pos.y, k0.edge, k1.edge, fans: false)) { narrowed = true; if (dbg) krNote.Append($" {q}pav"); continue; }
                 float cl = WalkClear(map, trims, p, o, kq.pos.y + CurbH, want); if (cl < want - 0.05f) narrowed = true; w[q] = cl >= CurbOnlyMinM ? cl : 0f; if (dbg) krNote.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, " {0}:{1:0.00}/{2:0.00}", q, cl, want);
             }
@@ -76,7 +77,7 @@ namespace PSXRacing.City
                 }
             }
             // no kerb stands in a lane the pavement was not carried under
-            for (int q = 0; q < cnt; q++) if ((w[q] > 0f || w[q + 1] > 0f) && !SpPatchNode(trims, node) && CurbInLanes(map, trims, node, ring, (g0 + q) % nR, (g0 + q + 1) % nR, origin)) { w[q] = w[q + 1] = 0f; narrowed = true; if (dbg) krNote.Append($" {q}lane"); }
+            for (int q = 0; q < cnt; q++) if ((w[q] > 0f || w[q + 1] > 0f) && !SpPatchNode(trims, node) && CurbInLanes(map, trims, node, ring, (g0 + q) % nR, (g0 + q + 1) % nR, origin)) { w[q] = w[q + 1] = 0f; narrowed = true; if (dbg) krNote.Append($" {q}lane{krLane}"); }
             // THE BACK OF THE STRIP NEVER TURNS ON ITSELF. The two arms' ends stay as wide as the arms' own walks (narrowed there they left a notch
             // in the walk at every row); between them a back point that would step back is carried on along the kerb, so a tight return's back
             // gathers into a point as a poured corner does
@@ -205,7 +206,29 @@ namespace PSXRacing.City
             float s = e.a == k.node ? trims.atA[e.index] : e.length - trims.atB[e.index]; float w = PlannedWalkW(map, e, k.side, Mathf.Clamp(s, 0f, e.length)); return w >= CurbOnlyMinM ? w : 0f;
         }
 
-        const float KrTakeMaxM = 4f; static readonly HashSet<long> krKerbed = new HashSet<long>();
+        const float KrSlipMaxM = 130f, KrSlipMinM = 8f;
+        /// <summary>
+        /// A TURNING LANE BETWEEN TWO KERBED STREETS HAS ITS KERBS TOO. The island it cuts off the corner (the pork chop) had a kerb on the
+        /// junction's side only and lay open to the lane. A link of the map, whole up to KrSlipMaxM, at ground level, from one kerbed street to
+        /// another: the kerb alone on both its sides. Ramps of a freeway keep their shoulders.
+        /// </summary>
+        public static bool KrSlip(CityMap map, CityMap.Edge e, out bool sure)
+        {
+            sure = CityHouses.BoundTo(map); float run = e.length; if (e.tunnel || e.bridge || e.a == e.b || run > KrSlipMaxM) return false; var seen = new HashSet<int> { e.index };
+            for (int end = 0; end < 2; end++)
+            {
+                int node = end == 0 ? e.a : e.b;
+                while (true)
+                {
+                    bool street = false; CityMap.Edge on = null; int links = 0;
+                    foreach (int ai in map.nodeEdges[node]) { var o = map.edges[ai]; if (seen.Contains(ai)) continue; if (o.link) { links++; on = o; continue; } if (o.cls > 3 || o.tunnel || o.bridge) return false; street |= CurbClassOf(map, o) != CurbNone; }
+                    if (street) break; if (map.nodeEdges[node].Count > 2 || links != 1 || on.bridge || on.tunnel) return false; run += on.length; if (run > KrSlipMaxM) return false; seen.Add(on.index); node = on.a == node ? on.b : on.a;
+                }
+            }
+            return run >= KrSlipMinM;
+        }
+
+        static string krLane; const float KrTakeMaxM = 4f; static readonly HashSet<long> krKerbed = new HashSet<long>();
         /// <summary>
         /// THE PAVEMENT REACHES ROUND ITS LANES. A junction's edge between two streets was one straight chord from corner to corner; where a street
         /// bends on its way to the node (West Sugar Creek Road at Graham, a 49 m side) the chord cut its outer lane: grass in the lane, and no kerb
@@ -220,8 +243,9 @@ namespace PSXRacing.City
             foreach (var A in arms)
             {
                 var e = map.edges[A.edge]; if (e.stY == null || e.stY.Length == 0 || A.trim < LaneStepM || trims.BranchAt(e, A.node) >= 0) continue; bool atA = e.a == A.node; if (e.ElevatedAt(atA ? A.trim : e.length - A.trim)) continue;
-                for (float d = A.trim - 1.5f; d > 0f; d -= 3f)
+                for (float d = A.trim - 0.5f; d > -1f; d -= 1f)
                 {
+                    if (d < 0f) d = 0f;
                     float s = Mathf.Clamp(atA ? d : e.length - d, 0f, e.length); var p = e.PointAt(s); var right = LineModel.SectionLeft(e, s); LineModel.Extents(e, s, out float eM, out float eP); float y = Mathf.Lerp(A.yArm, A.yNode, (A.trim - d) / A.trim);
                     KrTakeIn(map, ring, np, origin, p - right * eM, y, A.edge, -1, A.node); KrTakeIn(map, ring, np, origin, p + right * eP, y, A.edge, 1, A.node);
                 }
@@ -240,9 +264,10 @@ namespace PSXRacing.City
                 int drop = -1;
                 for (int i = 0; i < ring.Count && drop < 0 && ring.Count > 4; i++)
                 {
+                    if (Free(i) && Mathf.Abs(Turn(i)) > 0.7f && In(i) > 0.2f) { drop = i; break; }   // (one sharp dent)
                     float t0 = Turn(i), t1 = Turn(i + 1); if (Mathf.Abs(t0) < 0.6f || Mathf.Abs(t1) < 0.6f || t0 * t1 > 0f || (At(i + 1) - At(i)).sqrMagnitude > 16f) continue;
                     // which of the two lies in from the line past it
-                    float In(int j) { Vector2 a = At(j - 1), b = At(j + 1), ab = b - a; float s = Cross2(ab, At(j) - a); return s * Mathf.Sign(Cross2(ab, c - a)); }
+                    float In(int j) { Vector2 a = At(j - 1), b = At(j + 1), ab = b - a; float s = Cross2(ab, At(j) - a); return s * Mathf.Sign(Cross2(ab, c - a)) / Mathf.Max(0.05f, ab.magnitude); }
                     bool f0 = Free(i) && In(i) > 0f, f1 = Free(i + 1) && In(i + 1) > 0f; if (f0) drop = i; else if (f1) drop = (i + 1) % ring.Count;
                 }
                 if (drop < 0) return; ring.RemoveAt(drop);
