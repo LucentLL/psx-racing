@@ -85,6 +85,7 @@ namespace PSXRacing.City
         /// point: the edge right of its line), moved so it starts on arm i's ribbon corner <paramref name="A"/> and ends on arm
         /// j's <paramref name="B"/>. tI / tJ: the two arms' directions out of the junction at their rows. The moved points
         /// between the two corners go into <paramref name="into"/>. False: over 5 m between survey and ribbon.</summary>
+        static readonly bool SpEaseOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_EASE") != "0"; public static int SpEased;
         static bool SpShiftRun(List<Vector2> S, Vector2 A, Vector2 B, Vector2 tI, Vector2 tJ, List<Vector2> into)
         {
             int m = S.Count; if (m < 2) return true;
@@ -116,6 +117,15 @@ namespace PSXRacing.City
             {
                 var res = v - D; float rn = Mathf.Abs(al - Vector2.Dot(D, nn)), rt = Mathf.Abs(Vector2.Dot(res, new Vector2(-nn.y, nn.x)));
                 return rn > 0.1f ? 0.5f * L : Mathf.Min(0.45f * L, Mathf.Max(3f, 2f * rt));
+            }
+            // (ROADSALL) one side of a road that runs on (within 45 deg of straight): no sliding along the road (the displacement that suits both ribbons lay up
+            // to 6 m along it, and the kerb came in all at once, a square step at the row: n8656, n8802); in over the whole length instead
+            if (SpEaseOn && !nose && Vector2.Dot(nI, nJ) > 0.7f)
+            {
+                SpEased++; var last9 = A; int first9 = into.Count;
+                for (int k = 1; k + 1 < n; k++) { var p = P[k] + Vector2.Lerp(vi, vj, SpSm(arc[k] / L)); if (Vector2.Dot(p - last9, dir[k]) < 0.05f && Vector2.Dot(p - last9, dir[k - 1]) < 0.05f) continue; into.Add(p); last9 = p; }
+                while (into.Count > first9 && Vector2.Dot(B - into[into.Count - 1], dir[n - 1]) < 0.05f) into.RemoveAt(into.Count - 1);
+                SpShifted++; SpShiftMax = Mathf.Max(SpShiftMax, Mathf.Max(Mathf.Abs(ai), Mathf.Abs(aj))); return true;
             }
             float Li = nose ? 0.5f * L : Mathf.Max(0.5f, Ease(vi, nI, ai)), Lj = nose ? 0.5f * L : Mathf.Max(0.5f, Ease(vj, nJ, aj));
             var last = A; int first = into.Count;
@@ -237,6 +247,9 @@ namespace PSXRacing.City
         }
 
         // ------------------------------------------------------------------ 3. the kerb
+        /// <summary>A mitred node (trims.patch false: a divided road's end, a branch clipped to its host) with a survey patch counts as pavement for
+        /// everything that asks what is paved near it (GatherPavement): verges, kerbs, lots.</summary>
+        static readonly bool SpSplitPaveOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_SPLITPAVE") != "0";
         static bool SpPatchNode(Trims trims, int node) { if (trims == null || trims.control == null || !SurveyPatchOn || !SpKerb7On) return false; var b = JunctionSurfaces.AtNode(node); return b != null && b.survey; }
         /// <summary>RingStripFits; at a survey patch a strip that turns back on itself round a tight return is narrowed until it
         /// turns (down to the curb alone) - the walk goes on round the corner instead of ending at both rows (n17443).</summary>

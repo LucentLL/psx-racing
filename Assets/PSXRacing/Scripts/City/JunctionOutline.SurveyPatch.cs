@@ -1174,7 +1174,7 @@ namespace PSXRacing.City
                     for (int q = 0; q < at9.Count; q++)
                     {
                         float s = sRow + dirS * len * at9[q];
-                        var t = e.TangentAt(s); var lft = new Vector2(-t.y, t.x);
+                        var t = SpTanAt(e, s, len * at9[q]); var lft = new Vector2(-t.y, t.x);
                         // (ROADSALL) at the line's own place there (a taper, the lane plan's shift), not where it stood at the row; (PATCH-7)
                         // the through road's two edge lines eased to meet at the node (meet7 is read there)
                         float lat = la.lat; if (q > 0) { LineModel.LinesAt(e, s, raLines); foreach (var l2 in raLines) if (l2.k == la.k) { lat = l2.lat; break; } }
@@ -1198,6 +1198,7 @@ namespace PSXRacing.City
                             // (PATCH-7) the through road's edge line is broken over the mouth of the road that joins on that side
                             && !(host && !spl && !fork && edgeLn && SpInOtherArm(map, js, a.id, p, a.id == hostA ? hostB : hostA, SpAwayOn ? (la.lat > 0f ? 1 : -1) : 0))); }
                     }
+                    if (synth && SpStubOn) SpNoStub(st, host || nine);
                     SpThinStrip(st); throughStrips.Add(st); SpCarried++;
                 }
             }
