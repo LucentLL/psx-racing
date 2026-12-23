@@ -102,7 +102,7 @@ def main():
     if b[:4] != b"PLOT": raise SystemExit("not a lot plan: " + src)
     p = 12; gw, gh = struct.unpack_from("<ii", b, p + 12); p += 20 + (gw * gh + 7) // 8
     head = b[:p]
-    st = dict(polys=0, asphalt=0, m2_before=0.0, m2_asphalt=0.0, m2_walk=0.0, mouths=0, gone=0, onward=0, trims=0, rims=0, untrimmed=0, rim_m2=0.0)
+    st = dict(polys=0, asphalt=0, m2_before=0.0, m2_asphalt=0.0, m2_walk=0.0, mouths=0, gone=0, onward=0, trims=0, rims=0, untrimmed=0, kept_on=0, rim_m2=0.0)
     new, pieces = [], {}   # the new polygons (raw bytes); old index -> [(new index, kind, shape)] where it was split
     first = {}; had = False; shapes = []
     n, = take("i")
@@ -186,7 +186,14 @@ def main():
         if g.intersection(u.buffer(1.0, join_style="mitre")).area < 0.9 * g.area: continue
         # what the survey leaves out inside a lot (a planter, a building) is not the map lot's to pave either
         full = shapely.union_all([Polygon(q.exterior) for q in polys_of(u)])
-        h = g.difference(u.buffer(1.05, join_style="mitre").union(full).difference(u))
+        ring = u.buffer(1.05, join_style="mitre")
+        # the rim goes where land lies behind it; where the lot's paving runs on past it (out to the street, at an entrance)
+        # it stays, or a strip of concrete lay across the way in (n1547)
+        on = [q for q in polys_of(g.difference(ring.union(full))) if q.area >= 20.0 and not q.buffer(-0.6).is_empty]
+        h = g.intersection(u)
+        if on:
+            far = shapely.union_all(on); st["kept_on"] += 1
+            h = shapely.union_all([h.buffer(0.01), far.buffer(0.01), g.intersection(ring).difference(full.difference(u)).intersection(far.buffer(1.3)).buffer(0.01)]).intersection(g)
         qs = [q.simplify(0.05, preserve_topology=True) for q in polys_of(h) if q.area >= 20.0 and not q.buffer(-0.6).is_empty]
         if not qs or g.area - sum(q.area for q in qs) < 0.5: continue
         st["untrimmed"] += 1; st["rim_m2"] += g.area - sum(q.area for q in qs)
