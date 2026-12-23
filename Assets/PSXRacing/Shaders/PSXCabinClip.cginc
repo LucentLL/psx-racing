@@ -36,8 +36,8 @@ inline void PSXCabinClip(float3 wpos)
 }
 
 // THE SHELL'S OWN MIRROR GLASS, NOT DRAWN UNDER A LIVE PICTURE (12-22, DoorMirrorRig.OwnGlass). The picture stands 2 mm
-// off the shell's glass; ten kilometres from the map's middle a world position rounds to a millimetre and the two traded
-// places. Asked in the MESH's own frame, before dents (`op`: exact wherever the car is): inside the picture's outline, from
+// off the shell's glass; ten kilometres from the map's middle a world position rounds to a millimetre: a precaution (at
+// 12 km no glass was measured showing through, 12-23). Asked in the MESH's own frame, before dents (`op`: exact wherever the car is): inside the picture's outline, from
 // just under the picture to just under the glass, there is no skin. _PSXMirGlass: the outline of each mirror, its
 // picture's height off the frame in metres, -1 outside; _PSXMirA / U / N: a point to across, up (-1..1) and height;
 // _PSXMirBand: how many mirrors (0 = off), and the band's two heights under the table's triangles.

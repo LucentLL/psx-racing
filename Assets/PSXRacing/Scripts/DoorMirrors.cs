@@ -116,9 +116,11 @@ namespace PSXRacing
         /// (owner 12-22: "mirrors keep being placed outside of side mirror recesses") THE PICTURE LIES IN THE RECESS. The table's
         /// triangles stand 5 mm off the shell's own glass; most housings' lips stand only 2 to 4 mm proud of that glass, so on 32
         /// shells the live glass hung outside its housing. It is drawn this much nearer the shell's glass: 2 mm off it, at every
-        /// place on the map. The shell's own vertices round to 0.5 mm at 5 km from the map's middle and 1 mm at 12 km, where that
-        /// glass flashed through the picture: so the shell's glass is NOT DRAWN under a live picture (<see cref="HideOwnGlass"/>),
+        /// place on the map. The shell's own vertices round to 0.5 mm at 5 km from the map's middle and 1 mm at 12 km, which
+        /// leaves little of the 2 mm: so, to be safe, the shell's glass is NOT DRAWN under a live picture (<see cref="HideOwnGlass"/>),
         /// and the picture's edge is turned back to where that glass was (DoorMirrorRig.GlassMesh), so no slit opens beside it.
+        /// (Measured 12-23, DoorMirrorShots.FarGlass, five shells, twelve frames each, the car standing: at 12 km the glass did
+        /// not show through even when it was drawn; the picture's rim trembles there by up to 50 px either way.)
         /// tools/mirror-fit-check.py measures every shell before a build.
         /// </summary>
         public const float Inset = 0.003f;
@@ -278,7 +280,7 @@ namespace PSXRacing
 
         /// <summary>
         /// THE SHELL'S OWN GLASS, SO THAT IT CAN BE LEFT OUT (12-22). The two sat 2 mm apart, one drawn camera-relative, one
-        /// through world space: at the edge of the map the paint flashed through the picture. No shell here can be read or cut at
+        /// through world space, which rounds to 1 mm at the edge of the map: a precaution, no flicker was ever measured. No shell here can be read or cut at
         /// run time, so its glass is known by its place: each mirror's outline and height, painted once into a small picture
         /// (left half the first mirror, right half the second), asked by every pixel of the player's shell near a mirror.
         /// </summary>

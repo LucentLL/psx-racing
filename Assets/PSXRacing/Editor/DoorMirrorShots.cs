@@ -87,6 +87,7 @@ namespace PSXRacing.EditorTools
                           $"eye {eye.x:0.000},{eye.y:0.000},{eye.z:0.000}");
 
                 // The mirrors' own pictures (they render from outside, shell whole).
+                ci.PreviewMirror(cam);       // the inner mirror too: it stayed black on the first shell of a run
                 ci.PreviewDoorMirrors(cam);
                 if (doors != null)
                     for (int i = 0; i < doors.Count; i++)
