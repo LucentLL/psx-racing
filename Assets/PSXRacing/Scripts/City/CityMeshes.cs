@@ -12946,6 +12946,7 @@ namespace PSXRacing.City
                     else if (parapet > 0f && !sb3Far) EmitFacadeQuad(tm, wallSlot, c, a, top, top + parapet, -outward);
                 }
                 if (sb9Poly) Sb9PolyDoor(tm, y0, floorP, eaveY);
+                if (SmallBldg3Kinds && wallSlot == Slot.FacadeGlass && !retail && !floating && !lgOn && !lrShed) KdEntrance(tm, map, fi, fitPoly, floorP, eaveY);
                 houseFloorY = float.NaN; houseBrickLook = -1; houseBrickBase = false; houseStoreyM = HouseMinStoreyM; HouseBlockEnd();
                 // BUILDING PASS (CityMeshes.BuildingDetail.cs): a low or mid-rise's
                 // cornice, and its belt course over the ground floor (tiles only)

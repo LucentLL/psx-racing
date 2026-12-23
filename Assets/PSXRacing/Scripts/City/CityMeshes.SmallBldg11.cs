@@ -53,7 +53,7 @@ namespace PSXRacing.City
                 if (f.style != 4 || f.gable || f.flats != 0 || CityPoles.Uptown(map, f.centre)) { other++; continue; }
                 float area = LrArea(f.pts);
                 if (f.wasStyle == 255) f.wasStyle = f.style;   // (the streets' kerbs and walks stay; its yard is a home's: a lawn, not a shop's asphalt)
-                f.noSwap = true;
+                f.noSwap = true; f.feetUse = false;   // (with letter f on too its yard stayed a shop's)
                 lrOf[best] = new LrInfo { kind = LrHomes, flags = LrFHeight, h0 = f.h, area = area, cls = LcApart };
                 f.h = st <= 1 ? 4.4f : st * 3.1f + 1.1f;   // (to the ridge: two storeys 7.3 m, three 10.4, as the import's own flats)
                 f.style = 2;
