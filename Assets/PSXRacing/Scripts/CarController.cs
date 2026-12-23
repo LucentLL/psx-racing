@@ -1050,7 +1050,31 @@ namespace PSXRacing
         /// <summary>The weather's multiplier on the road under the grounded
         /// tyres (their mean): the arcade stabilizer's cap falls with it.</summary>
         float roadSurfaceGrip = 1f;
-        readonly float[] wheelRollAngle = new float[4];
+        /// <summary>
+        /// HOW FAST EACH DRAWN WHEEL TURNS (owner 12-22: "the wheels/tires don't
+        /// seem to rotate at the accurate speeds, matching their cars").
+        /// VISUAL ONLY - nothing here feeds a force. Each wheel rolls at the
+        /// speed of its own patch of road over its own radius; on top of that
+        /// what the tyre solver found for THIS wheel: a driven tyre asked for
+        /// more than its circle runs ahead by the same slide the marks and the
+        /// smoke use (a share of its own speed, never past what the gear and
+        /// the rev limiter allow), a locked one or a rear held by the lever
+        /// stands still. Before: 2 turns a second on both REAR wheels of every
+        /// car, front-drive ones too, and a locked wheel rolled on.
+        /// PSX_WHEELTURN136=1 = as it was, for a comparison.
+        /// </summary>
+        public static bool WheelTurn136 = System.Environment.GetEnvironmentVariable("PSX_WHEELTURN136") == "1";
+        const float WheelLockSeconds = 0.08f, WheelSlipSeconds = 0.08f, WheelCoastSeconds = 4f;
+        readonly double[] wheelRollAngle = new double[4];
+        /// <summary>This tick, per wheel: road speed under it along its own heading; what its slide adds; stands still.</summary>
+        readonly float[] wheelRoadMps = new float[4], wheelRunsAhead = new float[4];
+        readonly bool[] wheelStands = new bool[4];
+        /// <summary>The drawn state: slide eased in, share of the lock, and the tyre's surface speed.</summary>
+        readonly float[] drawnAhead = new float[4], drawnLock = new float[4], drawnMps = new float[4];
+        /// <summary>Degrees wheel i (FL, FR, RL, RR) has turned since the car was made, as drawn, forwards positive.</summary>
+        public double WheelTurnedDeg(int i) => wheelRollAngle[i];
+        /// <summary>The drawn tyre's surface speed, m/s (road speed when it neither slips nor stands).</summary>
+        public float WheelSurfaceMps(int i) => drawnMps[i];
         float steerAngleDeg;
         float shiftTimer;
         float gearJustChangedTimer;
@@ -4165,6 +4189,23 @@ namespace PSXRacing
                 wheelContacts[i].slide = Mathf.Sqrt(latSlide * latSlide + longSlide * longSlide);
                 wheelContacts[i].longSlide = longSlide;
                 wheelContacts[i].forward = wheelForward;
+                // What the drawn wheel does with it (WheelTurn136): read by UpdateWheelVisuals, by no force.
+                wheelRoadMps[i] = vLong;
+                wheelStands[i] = handLocked || parkHold || wheelLocked[i];
+                wheelRunsAhead[i] = 0f;
+                if (driveOver > 0f && !wheelStands[i])
+                {
+                    float ahead = driveOver * Mathf.Max(rollSpeed, SpinScrubSpeed);
+                    if (spinAgainst) ahead = Mathf.Max(ahead, rollSpeed);
+                    float way = Mathf.Sign(driveDemand);
+                    if (ratio != 0f && way == Mathf.Sign(ratio))
+                    {
+                        // Power: no faster than the engine can turn it in this gear.
+                        float limit = revLimitRPM / (Mathf.Abs(ratio) * finalDrive) * (2f * Mathf.PI / 60f) * WheelRadiusOf(i);
+                        wheelRunsAhead[i] = way * Mathf.Min(ahead, Mathf.Max(0f, limit - way * vLong));
+                    }
+                    else wheelRunsAhead[i] = -Mathf.Sign(vLong) * Mathf.Min(ahead, rollSpeed);   // engine braking past the grip drags it slower, never backwards
+                }
 
                 float fLat = TireCurve(slip, C);
                 float latCap = Mathf.Sqrt(Mathf.Max(circle * circle - fLong * fLong, 0f));
@@ -4510,6 +4551,7 @@ namespace PSXRacing
         {
             float rollPerR = forwardSpeed * Mathf.Rad2Deg * dt;
             float spinExtra = wheelSpin * 720f * dt;
+            float ease = 1f - Mathf.Exp(-dt / WheelSlipSeconds);
 
             for (int i = 0; i < 4; i++)
             {
@@ -4535,11 +4577,20 @@ namespace PSXRacing
                     ? Quaternion.Euler(0f, SteerDegFor(i), 0f)
                     : Quaternion.identity;
 
+                if (wheelGrounded[i])
+                {
+                    drawnAhead[i] += (wheelRunsAhead[i] - drawnAhead[i]) * ease;
+                    drawnLock[i] = Mathf.MoveTowards(drawnLock[i], wheelStands[i] ? 1f : 0f, dt / WheelLockSeconds);
+                    drawnMps[i] = (wheelRoadMps[i] + drawnAhead[i]) * (1f - drawnLock[i]);
+                }
+                else drawnMps[i] *= Mathf.Exp(-dt / WheelCoastSeconds);   // in the air it runs on
+
                 if (wheelMeshes[i] != null)
                 {
-                    wheelRollAngle[i] += rollPerR / WheelRadiusOf(i) + (front ? 0f : spinExtra);
+                    wheelRollAngle[i] += WheelTurn136 ? rollPerR / WheelRadiusOf(i) + (front ? 0f : spinExtra)
+                                                      : drawnMps[i] / WheelRadiusOf(i) * Mathf.Rad2Deg * dt;
                     float sign = (i % 2 == 0) ? -1f : 1f;
-                    wheelMeshes[i].localRotation = Quaternion.Euler(wheelRollAngle[i] * sign, 0f, 0f);
+                    wheelMeshes[i].localRotation = Quaternion.Euler((float)(wheelRollAngle[i] % 360.0) * sign, 0f, 0f);
                 }
             }
         }
@@ -4719,6 +4770,7 @@ namespace PSXRacing
             currentRPM = idleRPM;
             wheelSpin = 0f;
             wheelspinRatio = 0f;
+            System.Array.Clear(drawnAhead, 0, 4); System.Array.Clear(drawnLock, 0, 4); System.Array.Clear(drawnMps, 0, 4);
             EbrakeTimer = 0f;
             clutchKickTimer = 0f;
             ebrakePending = 0f;
