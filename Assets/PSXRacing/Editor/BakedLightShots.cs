@@ -29,7 +29,8 @@ namespace PSXRacing.EditorTools
     {
         internal static string outDir, prefix, name, spot, carId;
         internal static string[] views;
-        internal static bool pair;
+        internal static bool pair, land;       // land: OLD = the ground, the side roads and the rock without their baked sky (skybake-1223)
+        internal static string[] hours;        // PSX_BL_HOURS: every view at each of these, one after the other
         internal static readonly System.Text.StringBuilder log = new System.Text.StringBuilder();
         static string ProjectDir => Path.GetDirectoryName(Application.dataPath);
 
@@ -48,7 +49,9 @@ namespace PSXRacing.EditorTools
             name = Env("PSX_BL_NAME", venue);
             spot = Env("PSX_BL_SPOT", "0.3");
             views = Env("PSX_BL_VIEWS", "chase").Split(',');
-            pair = Env("PSX_BL_PAIR", "0") == "1";
+            land = Env("PSX_BL_PAIR", "0") == "land";
+            pair = Env("PSX_BL_PAIR", "0") == "1" || land;
+            hours = Env("PSX_BL_HOURS", "").Split(new[] { ',' }, System.StringSplitOptions.RemoveEmptyEntries);
             Directory.CreateDirectory(outDir);
             int trackIndex = -1;
             for (int i = 0; i < TrackCatalog.Count; i++) if (TrackCatalog.At(i).id == venue) trackIndex = i;
@@ -62,11 +65,11 @@ namespace PSXRacing.EditorTools
             RaceHandoff.FromLifeSim = true;
             RaceHandoff.TrackIndex = trackIndex;
             RaceHandoff.TimeOfDayIndex = hour;
-            RaceHandoff.WeatherOverride = (int)Weather.Clear;
+            RaceHandoff.WeatherOverride = (int)(System.Enum.TryParse(Env("PSX_BL_WEATHER", "Clear"), true, out Weather wx) ? wx : Weather.Clear);
             RaceHandoff.TrafficLevel = 0;
             int day = 1;
             while (day < 400 && Seasons.Of(day) != Season.Summer) day++;
-            RaceHandoff.CalendarDay = day + 20;
+            RaceHandoff.CalendarDay = int.TryParse(Env("PSX_BL_DAY", ""), out int calDay) ? calDay : day + 20;
             RaceHandoff.CarSpecId = carId;
             var cars = CarCatalog.All;
             int b = Mathf.Clamp(20, 0, cars.Count - 5);
@@ -150,6 +153,24 @@ namespace PSXRacing.EditorTools
                 i0 = Mathf.Clamp(Mathf.RoundToInt((best.x + best.y) * 0.5f / path.spacing), 1, path.Count - 2);
                 L.AppendLine($"  longest deck {best.x:0}-{best.y:0} m: wp {i0}");
             }
+            else if (spotId.StartsWith("rock"))
+            {
+                // rock1: the largest road cut's middle, rock2 the next ... (each at least 150 m from those before it)
+                var cuts = new List<(float a, int wp)>();
+                foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Exclude))
+                {
+                    var m = mf.sharedMesh;
+                    if (m == null || m.name.IndexOf("_StageBank", System.StringComparison.Ordinal) < 0 || m.name.Contains("Lip")) continue;
+                    cuts.Add((m.bounds.size.y * Mathf.Max(m.bounds.size.x, m.bounds.size.z), path.NearestIndex(mf.transform.TransformPoint(m.bounds.center))));
+                }
+                cuts.Sort((x, y) => y.a.CompareTo(x.a));
+                var far = new List<int>();
+                foreach (var c in cuts) if (!far.Exists(w => Mathf.Abs(w - c.wp) * path.spacing < 150f)) far.Add(c.wp);
+                int k = int.Parse(spotId.Substring(4)) - 1;
+                if (k >= far.Count) { L.AppendLine("  no " + spotId); continue; }
+                i0 = Mathf.Clamp(far[k] - Mathf.RoundToInt(14f / path.spacing), 1, path.Count - 2);
+                L.AppendLine($"  {spotId} = wp {i0} ({i0 * path.spacing:0} m)");
+            }
             else
             {
                 float f = float.Parse(spotId, System.Globalization.CultureInfo.InvariantCulture);
@@ -168,7 +189,9 @@ namespace PSXRacing.EditorTools
             {
                 string v = raw.Trim();
                 if (v.Length == 0) continue;
-                bool posed = v != "chase";
+                bool posed = v != "chase" && v != "seat";
+                var keepView = ChaseCamera.Current;
+                if (v == "seat") { ChaseCamera.SetView(ChaseCamera.View.Cockpit); yield return Wait(1.5f); }
                 if (posed)
                 {
                     float side = v.EndsWith("L") ? -1f : 1f;
@@ -189,14 +212,36 @@ namespace PSXRacing.EditorTools
                     cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(look - eye));
                     L.AppendLine($"  {v}: eye {eye.x:0.0},{eye.y:0.0},{eye.z:0.0} ({eye.y - at.y:0.0} m off the road), looking at {look.y - at.y:0.0} m");
                 }
-                if (BakedLightShots.pair)
+                var sunL = Object.FindAnyObjectByType<PSXGlobals>()?.sun;
+                foreach (var hr in BakedLightShots.hours.Length > 0 ? BakedLightShots.hours : new[] { "" })
                 {
-                    yield return Grab(cam, "after_" + stem + "_" + v);
+                string tail = "_" + v;
+                if (hr.Length > 0)
+                {
+                    int hi = System.Array.FindIndex(TimeOfDay.All, t0 => t0.name.Equals(hr.Trim(), System.StringComparison.OrdinalIgnoreCase));
+                    if (hi < 0 || sunL == null) { L.AppendLine("  no hour " + hr + (sunL == null ? " (no sun)" : "")); continue; }
+                    TimeOfDay.Apply(hi, sunL); tail += "_" + hr.Trim(); yield return Wait(1.5f);
+                }
+                if (BakedLightShots.land)
+                {
+                    bool was = GroundSky.On;
+                    GroundSky.On = true; yield return Grab(cam, "new_" + stem + tail);
+                    GroundSky.On = false;
+                    foreach (var m in keyed) if (m.name.Contains("_Bank")) m.DisableKeyword("PSX_SKYVIS");
+                    yield return Grab(cam, "old_" + stem + tail);
+                    foreach (var m in keyed) if (m.name.Contains("_Bank")) m.EnableKeyword("PSX_SKYVIS");
+                    GroundSky.On = was;
+                }
+                else if (BakedLightShots.pair)
+                {
+                    yield return Grab(cam, "after_" + stem + tail);
                     foreach (var m in keyed) m.DisableKeyword("PSX_SKYVIS");
-                    yield return Grab(cam, "before_" + stem + "_" + v);
+                    yield return Grab(cam, "before_" + stem + tail);
                     foreach (var m in keyed) m.EnableKeyword("PSX_SKYVIS");
                 }
-                else yield return Grab(cam, BakedLightShots.prefix + "_" + stem + "_" + v);
+                else yield return Grab(cam, BakedLightShots.prefix + "_" + stem + tail);
+                }
+                if (v == "seat") ChaseCamera.SetView(keepView);
                 if (posed && rig != null) rig.enabled = true;
             }
             }
