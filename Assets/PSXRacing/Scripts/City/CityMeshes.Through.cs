@@ -32,7 +32,7 @@ namespace PSXRacing.City
                 int n = forward ? nF : nB, osm = forward ? fwd : bwd;
                 if (n < 2) { ThruMarkSkipped++; continue; }
                 int nd = forward ? e.b : e.a;
-                if (map.nodeEdges[nd].Count < 3) { ThruMarkSkipped++; continue; }
+                if (map.nodeEdges[nd].Count < 3 || CitySignals.CpInside(e)) { ThruMarkSkipped++; continue; }
                 var lay = LineModel.LayoutOf(e);
                 float lo = float.MaxValue, hi = float.MinValue;
                 for (int k = 0; k < lay.m.Length; k++)
@@ -60,7 +60,7 @@ namespace PSXRacing.City
                     }
                 // the arrow and ONLY, behind a crosswalk's stop bar, else 3 m back (TurnMarks' place)
                 float cwBack = CitySignals.CrosswalkStopBack(map, t, e, nd);
-                float back = cwBack > 0f ? cwBack + 1.75f : 3.0f;
+                float back = cwBack > 0f ? cwBack + CitySignals.CpMarkBack : 3.0f;
                 float sRef = forward ? sEnd - back : sEnd + back;
                 var pr = RoadProfiles.All[e.profile];
                 for (int i = 0; i < n; i++)

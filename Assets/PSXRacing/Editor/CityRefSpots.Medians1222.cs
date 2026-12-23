@@ -174,6 +174,38 @@ namespace PSXRacing.EditorTools
             catch (Exception ex) { Debug.LogError("[arms] FAILED " + ex); code = 1; }
             UnityEngine.Object.DestroyImmediate(go); if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
         }
+        /// <summary>An arm's marks from the junction out: crosswalk, stop bar, then arrows and words. Every arrow or word that lies in front of its arm's
+        /// bar, or on a piece of road inside a signalised junction, and every signal arm's count of them: PSX_MC_DIR, PSX_MC_TAG -> order_TAG.tsv.</summary>
+        public static void RunMarkOrder()
+        {
+            var inv = CultureInfo.InvariantCulture; int code = 0; string dir = FcEnv("PSX_MC_DIR") ?? "Screenshots/City/medians", tag = FcEnv("PSX_MC_TAG") ?? "x"; Directory.CreateDirectory(dir); var go = new GameObject("~order");
+            try
+            {
+                var map = CityMap.Get(); var world = go.AddComponent<CityWorld>(); world.EnsureRing(new Vector3(0f, 0f, 0f), 0); world.DropAll(); var trims = world.NodeTrims; int bad = 0, inside = 0, glyphs = 0, near = 0; CityMeshes.EnsureMarks(map, trims);
+                var bar = new Dictionary<long, float>(); foreach (var c in CitySignals.Crosswalks(map, trims)) { var e = map.edges[c.edge]; bar[((long)c.edge << 1) | (e.b == c.node ? 1L : 0L)] = e.a == c.node ? c.sStop : e.length - c.sStop; }
+                using (var w = new StreamWriter(Path.Combine(dir, $"order_{tag}.tsv")))
+                {
+                    w.NewLine = "\n"; w.WriteLine("what\tnode\tedge\tname\tx\tz\tmark\tfrom\tto\tbar\tcrosswalk");
+                    foreach (var j in CitySignals.All(map, trims))
+                    {
+                        if (!j.signal) continue; var own = new HashSet<int>(j.nodes); var seen = new HashSet<int>(); if (j.approaches != null) foreach (var a in j.approaches) { long k = ((long)a.edge << 1) | (map.edges[a.edge].b == a.node ? 1L : 0L); if (!bar.ContainsKey(k)) bar[k] = map.edges[a.edge].a == a.node ? a.sStop : map.edges[a.edge].length - a.sStop; }
+                        foreach (int nd in j.nodes) foreach (int ei in map.nodeEdges[nd])
+                        {
+                            var e = map.edges[ei]; if (e.a == e.b || !seen.Add(ei)) continue; var ms = CityMeshes.MarksOf(ei); if (ms == null) continue; bool atA = e.a == nd, whole = own.Contains(atA ? e.b : e.a); float B = 0f; bar.TryGetValue(((long)ei << 1) | (atA ? 0L : 1L), out B); bool cw = CitySignals.CpFar(e, nd) > 0f;
+                            foreach (var m in ms)
+                            {
+                                if (m.style != CityMeshes.MkGlyph || m.what == "crosswalk" || m.what == null || m.what.StartsWith("yield")) continue; glyphs++; float d0 = atA ? m.s0 : e.length - m.s1, d1 = atA ? m.s1 : e.length - m.s0; string what = null;
+                                if (whole && e.length < 60f) { what = "inside"; inside++; } else if (B > 0f && d0 < B + 0.2f) { what = "before the bar"; bad++; } else if (B > 0f && d0 < B + 2.6f) near++;
+                                if (what == null) continue; var p = e.PointAt(0.5f * (m.s0 + m.s1)); w.WriteLine(string.Format(inv, "{0}\t{1}\t{2}\t{3}\t{4:0.0}\t{5:0.0}\t{6}\t{7:0.0}\t{8:0.0}\t{9:0.0}\t{10}", what, nd, ei, e.name, p.x, p.y, m.what, d0, d1, B, cw ? 1 : 0));
+                            }
+                        }
+                    }
+                }
+                Debug.Log($"[order] {glyphs} arrows and words on the arms of signals: {bad} in front of their stop bar, {inside} on a piece inside the junction, {near} nearer than 2.6 m behind the bar; groups laid in the city {CityMeshes.MarkStats.groups}, left out {CityMeshes.MarkStats.groupsSkipped}, lost behind a crosswalk {CityMeshes.DotArrowsLost}"); Debug.Log(CitySignals.CpReport());
+            }
+            catch (Exception ex) { Debug.LogError("[order] FAILED " + ex); code = 1; }
+            UnityEngine.Object.DestroyImmediate(go); if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+        }
         /// <summary>Every median pair's stations (each second metre) as text, for tools/city/median_plan.py: PSX_MC_DIR, PSX_MC_TAG -> pairs_TAG.tsv.</summary>
         public static void RunMedianPairs()
         {
