@@ -366,7 +366,7 @@ namespace PSXRacing.City
             if (!WalkEdge(map, e)) return false;
             if (!e.oneway || side < 0) return true;
             ref sbyte c = ref walkTwinCache[e.index];
-            if (c == 0) c = (sbyte)(HasTwin(map, e) ? 1 : -1);
+            if (c == 0) c = (sbyte)(HasTwin(map, e) || SpAnyTwin(map, e) ? 1 : -1);
             return c < 0;
         }
 
@@ -871,7 +871,7 @@ namespace PSXRacing.City
                 // a plain continuation (or a through road past a clipped
                 // branch, whose side there is a gap): walks on if every road
                 // here is a walk street
-                foreach (int ai in arms) if (!WalkEdge(map, map.edges[ai])) return false;
+                foreach (int ai in arms) if (!WalkEdge(map, map.edges[ai])) return SpWalkRunsOn(map, e, node, side);
                 return true;
             }
             return CornerKindAt(map, trims, node, e.index, side, edgePt) != 0;
@@ -1677,7 +1677,7 @@ namespace PSXRacing.City
                     // (Uptown inside the loop: granite curb straight off the asphalt, no concrete pan - S Tryon at road level)
                     // (and not in the last metres before a junction, where the arm's drawn edge runs on
                     //  past the corner's curb return into the mouth: Lexington Ave's crosswalk)
-                    if (!(StreetDressOn && Cs2GraniteDress(StreetDressOf(map, e))) && Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t0)) && Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t1)))
+                    if (!(StreetDressOn && Cs2GraniteDress(StreetDressOf(map, e))) && Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t0), side) && Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t1), side))
                     {
                         if (PanChainNow) { bool nearA = map.nodeEdges[e.a].Count >= 3, nearB = map.nodeEdges[e.b].Count >= 3; bool Mouth(float s) => (nearA && s - sections[0].s < PanJunctionClearM + 0.6f) || (nearB && sections[sections.Count - 1].s - s < PanJunctionClearM + 0.6f); panCa = j == 1 && (PanOn(e, i, true) || Mouth(sA)); panCb = j == cutT.Count - 1 && (PanOn(e, i, false) || Mouth(sB)); }
                         Cs2Gutter(i, pA, pB, oA, oB, Mathf.Lerp(sA, sB, t0) / 8f, Mathf.Lerp(sA, sB, t1) / 8f, rl0, rl1);

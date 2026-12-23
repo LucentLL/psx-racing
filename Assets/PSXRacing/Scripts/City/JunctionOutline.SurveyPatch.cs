@@ -136,6 +136,14 @@ namespace PSXRacing.City
         /// patched node that stands inside the patch is drawn again on the patch itself, at its own place and size
         /// (a.at, inL..inR across, BarM 0.45 m along, white), cut into the sheet; CitySignals is not edited.</summary>
         public static int SpBars; public static readonly bool SpWholeWalkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_WHOLEWALK") != "0";
+        /// <summary>Is this approach's bar painted into its patch (SpStopBars' own test)? PSX_CITY_SP_ONEBAR=0: both are drawn again.</summary>
+        internal static bool SpPaintsBar(CityMap map, int node, int edge, float sStop)
+        {
+            if (!SpOneBarOn || !SurveyPatchOn || map == null) return false; var js = JunctionSurfaces.AtNode(node);
+            if (js == null || !js.survey || !js.nodes.Contains(node)) return false; if (js.inside.Contains(edge)) return true;
+            if (!js.rowOf.TryGetValue(edge, out float row)) return false; var e = map.edges[edge]; return (e.a == node ? sStop : e.length - sStop) < row;
+        }
+        static readonly bool SpOneBarOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_ONEBAR") != "0";
         static void SpStopBars(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
         {
             var rule = trims.control ?? trims; spBarOf.Clear();
@@ -1071,6 +1079,7 @@ namespace PSXRacing.City
             SpCarryLinesCore(map, trims, js, origin); if (js.survey && spBendSide.Count > 0) SpForkDots(map, js, origin);
             if (!SpLaneOn) return;
             int host7a = -1, host7b = -1; if (SpOneLinesOn) SpHostPair(map, trims, js, out host7a, out host7b);
+            bool end9 = SpSplitEnd(map, js, out int e9t, out int e9a, out int e9b); bool Of9(int a) => a == e9t || a == e9a || a == e9b;   // (ROADSALL) a divided road's end: its three arms' lines meet, none ends the other
             // (PATCH-5) A CARRIED LINE ENDS WHERE IT MEETS ANOTHER ROAD'S LINE (from its row toward the node): two roads'
             // lines meet at a point, never cross (n850, n1718: a fork's lines; the through road's lines go on)
             for (int i = cc0; i < throughStrips.Count; i++)
@@ -1082,7 +1091,7 @@ namespace PSXRacing.City
                     for (int j = 0; j < throughStrips.Count && !hit; j++)
                     {
                         if (j == i) continue; var B = throughStrips[j];
-                        if (B.armA == A.armA || B.armB == A.armA || B.armA == -3) continue;
+                        if (B.armA == A.armA || B.armB == A.armA || B.armA == -3) continue; if (end9 && Of9(A.armA) && Of9(B.armA)) continue;
                         if (A.x1 < B.x0 || B.x1 < A.x0 || A.z1 < B.z0 || B.z1 < A.z0) continue;
                         for (int qb = 0; qb + 1 < B.c.Count && qb < B.paint.Count && !hit; qb++)
                             if (B.paint[qb] && SpSegX(A.c[qa], A.c[qa + 1], B.c[qb], B.c[qb + 1])) hit = true;
@@ -1096,10 +1105,10 @@ namespace PSXRacing.City
         static void SpCarryLinesCore(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
         {
             if (!ThroughPaintOn || trims.control == null) return;
-            int hostA = -1, hostB = -1; if (SpOneLinesOn) SpHostPair(map, trims, js, out hostA, out hostB); SpBendsFor(map, trims, js);
+            int hostA = -1, hostB = -1; if (SpOneLinesOn) SpHostPair(map, trims, js, out hostA, out hostB); SpBendsFor(map, trims, js); bool split9 = SpSplitEnd(map, js, out int sT, out int sH1, out int sH2);
             foreach (var a in js.res.arms)
             {
-                bool host = hostA >= 0 && (a.id == hostA || a.id == hostB);
+                bool host = hostA >= 0 && (a.id == hostA || a.id == hostB), spl = split9 && (a.id == sT || a.id == sH1 || a.id == sH2); host |= spl;
                 if (!SpThruOld && (a.id == spThruA || a.id == spThruB)) continue;
                 var e = map.edges[a.id]; int n = js.nodes.Contains(e.a) ? e.a : e.b; bool fromA = e.a == n;
                 float row = js.rowOf.TryGetValue(a.id, out float rw) ? rw : 0f, old = trims.control.TrimAt(e, n);
@@ -1143,7 +1152,7 @@ namespace PSXRacing.City
                         if (!(armLeft ? shL : shR) || !RaRibbonPaints(e, la.k)) continue;
                     }
                     bool nine = spHost9a >= 0 && (fork || a.id == spHost9a || a.id == spHost9b) && (fromA ? sOld : e.length - sOld) < 1f;   // (ROADSALL) the line's place on the one curve, met at the node
-                    float meet7 = !nine && SpOneLinesOn && host && edgeLn && oldEdge < 1f ? SpEdgeMeet(map, js, e, la, a.id == hostA ? hostB : hostA) : 0f;
+                    float meet7 = !nine && SpOneLinesOn && host && edgeLn && oldEdge < 1f ? SpEdgeMeet(map, js, e, la, spl ? SpSplitOther(map, js, a.id, la, sT, sH1, sH2) : a.id == hostA ? hostB : hostA) : 0f;
                     var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip(); st.armA = a.id; st.armB = nine ? SpPartner9(a.id, la.k) : -1;
                     float PH = lay.half; st.half = PH; st.slot = slot;
                     float srcM = lay.srcM[la.k]; st.uR = (srcM + PH) / lay.W; st.uL = (srcM - PH) / lay.W;
@@ -1159,6 +1168,7 @@ namespace PSXRacing.City
                         // the through road's two edge lines eased to meet at the node (meet7 is read there)
                         float lat = la.lat; if (q > 0) { LineModel.LinesAt(e, s, raLines); foreach (var l2 in raLines) if (l2.k == la.k) { lat = l2.lat; break; } }
                         var p = e.PointAt(s) + lft * (lat + (meet7 != 0f ? meet7 * SpSm(at9[q]) : 0f)); if (nine) SpLineAt9(map, js, e, s, lat, la.k, out p, out lft);
+                        if (spl && edgeLn && a.id != sT && !nine && SpSplitLine(map, js, e, la.k, sT, s, out var p10, out var l10)) { p = p10; lft = l10; }   // (ROADSALL) a half's yellow line swings into the centre line
                         // never into another arm's carriageway (a line runs on only over its own road)
                         if (q > 0 && !host && !fork && SpInOtherArm(map, js, a.id, p)) break;
                         // (PATCH-4) a shared pair's lines end where they meet the partner's ribbon (the V of a fork), never cross it (n10378)
@@ -1172,7 +1182,7 @@ namespace PSXRacing.City
                         st.x0 = Mathf.Min(st.x0, cq.x - PH); st.x1 = Mathf.Max(st.x1, cq.x + PH); st.z0 = Mathf.Min(st.z0, cq.y - PH); st.z1 = Mathf.Max(st.z1, cq.y + PH);
                         if (q > 0) { float smid = s - dirS * len * 0.5f * (at9[q] - at9[q - 1]); st.paint.Add((!synth || Mathf.Repeat(0.5f * (st.v[q] + st.v[q - 1]), 1f) < 0.25f) && !SpLineAway(e, la.k, smid)
                             // (PATCH-7) the through road's edge line is broken over the mouth of the road that joins on that side
-                            && !(host && !fork && edgeLn && SpInOtherArm(map, js, a.id, p, a.id == hostA ? hostB : hostA))); }
+                            && !(host && !spl && !fork && edgeLn && SpInOtherArm(map, js, a.id, p, a.id == hostA ? hostB : hostA))); }
                     }
                     SpThinStrip(st); throughStrips.Add(st); SpCarried++;
                 }
@@ -1294,7 +1304,7 @@ namespace PSXRacing.City
         /// keeps is a vertex the sheet is cut at; a 0.25 m sampled line made hundreds of tiny cuts (the census's seams).</summary>
         static void SpThinStrip(ThroughStrip st)
         {
-            int m = st.c.Count; if (m < 3) return;
+            int m = st.c.Count; SpNoJump(st); if (m < 3) return;
             var keep = new List<int> { 0 }; int i = 0;
             while (i < m - 1)
             {

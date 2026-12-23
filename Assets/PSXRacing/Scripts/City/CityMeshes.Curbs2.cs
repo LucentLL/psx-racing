@@ -423,11 +423,11 @@ namespace PSXRacing.City
         /// <summary>The pan stops this far before the ribbon's end at a junction.</summary>
         /// (round 2: 0.5 m - the pan runs on round the corner's return, Cs2CornerPan; round 1 / PSX_CITY_CORNERPAN=0: 4 m)
         static float PanJunctionClearM => CornerPanOn ? 0.5f : 4f;
-        static bool Cs2PanClearOfJunction(CityMap map, CityMap.Edge e, float s)
+        static bool Cs2PanClearOfJunction(CityMap map, CityMap.Edge e, float s, int side = 0)
         {
             if (sections.Count < 2) return true;
-            if (map.nodeEdges[e.a].Count >= 3 && s - sections[0].s < PanJunctionClearM && !(PanChainNow && PanPatchAt(e.a))) return false;
-            if (map.nodeEdges[e.b].Count >= 3 && sections[sections.Count - 1].s - s < PanJunctionClearM && !(PanChainNow && PanPatchAt(e.b))) return false;
+            if (map.nodeEdges[e.a].Count >= 3 && s - sections[0].s < PanJunctionClearM && !(PanChainNow && (PanPatchAt(e.a) || (side != 0 && SpWalkRunsOn(map, e, e.a, side))))) return false;   // (the walk runs on past the node: so does its pan)
+            if (map.nodeEdges[e.b].Count >= 3 && sections[sections.Count - 1].s - s < PanJunctionClearM && !(PanChainNow && (PanPatchAt(e.b) || (side != 0 && SpWalkRunsOn(map, e, e.b, side))))) return false;
             return true;
         }
         /// <summary>The 0.6 m concrete pan on the road's outer edge under a walk

@@ -640,6 +640,8 @@ namespace PSXRacing.City
                     float c = Vector2.Dot(dB, dM);
                     bool shallow = c >= cos35;
                     if (shallow && (!MouthDotsOn || c >= cos5)) continue;
+                    // (ROADSALL) one road comes in, the other leaves: the two halves of a divided road at its end (n2236), nobody merges there
+                    if (shallow && SpSplitOn && SurveyPatchOn && L.oneway && M.oneway && (L.a == node) != (M.a == node)) { SpSplitMouths++; continue; }
                     // round 4: dotted mouths are proven at Five Points' slip
                     // (n13203 / n13204) only; elsewhere a shallow join keeps the
                     // host's line as before (counted: PSX_CITY_R23_SCOPE=all
@@ -1623,9 +1625,12 @@ namespace PSXRacing.City
                 int je = LineOfKind(tex, LineModel.KEdgeP);
                 if (je >= 0) { yHi = (tex.x1[je] + 0.5f) / tw; yLo = (tex.x0[je] + 0.5f) / tw; }
             }
-            mcols.Clear();
-            void Add(float la0, float la1, float lb0, float lb1, byte kind, float uL, float uR, int k, bool extra) =>
+            mcols.Clear(); float sA9 = A.s, sB9 = B.s;
+            void Add(float la0, float la1, float lb0, float lb1, byte kind, float uL, float uR, int k, bool extra)
+            {
+                if (SpRibbonJump(sA9, sB9, 0.5f * (la0 + la1), 0.5f * (lb0 + lb1))) return;   // (ROADSALL) a line that changes its place at one station
                 mcols.Add(new MCol { loA = la0, hiA = la1, loB = lb0, hiB = lb1, kind = kind, uL = uL, uR = uR, k = k, extra = extra });
+            }
             foreach (var sl in spanLines)
             {
                 byte ov = SpanOverride(sl.k);

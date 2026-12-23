@@ -173,6 +173,7 @@ namespace PSXRacing.EditorTools
                     var q = ln.Split('\t'); if (q.Length < 5 || q[0] == "id") continue;
                     var p = new Vector2(float.Parse(q[2], inv), float.Parse(q[3], inv)); float r = float.Parse(q[4], inv);
                     float y = map.NearestRoadPoint(p, 80f, false, out int e0, out float s0, out _) ? map.edges[e0].YAt(s0) : 0f; var eyes = RaEyes(map, q, p, e0, s0, y);
+                    var hdLive = new StringBuilder();   // (materials the HD tier wears at each picture: 0 = the picture shows the PSX tier)
                     void Take(string name, Vector3 at, Quaternion rot, float fov, float nearM)
                     {
                         cam.transform.SetPositionAndRotation(at, rot); cam.fieldOfView = fov; cam.nearClipPlane = nearM;
@@ -180,11 +181,13 @@ namespace PSXRacing.EditorTools
                         if (first) { if (!PCLook.On(log)) log.AppendLine("  NOT THE PC PICTURE: read the line above"); PCLook.Trees(cam, world); first = false; }
                         world.EnsureRing(new Vector3(at.x, y, at.z), ring);
                         PCLook.Trees(cam, world, new Vector3(at.x, y, at.z), ring); var tex = PCLook.Shot(cam, 1916, 1027);
-                        File.WriteAllBytes(Path.Combine(dir, $"{q[0]}_{tag}_{name}.png"), tex.EncodeToPNG()); UnityEngine.Object.DestroyImmediate(tex);
+                        File.WriteAllBytes(Path.Combine(dir, $"{q[0]}_{tag}_{name}.png"), tex.EncodeToPNG()); UnityEngine.Object.DestroyImmediate(tex); hdLive.Append(' ').Append(name).Append(' ').Append(TextureHD.Applied);
                     }
                     foreach (var c in eyes) Take(c.name, c.eye, Quaternion.LookRotation(c.look - c.eye), 60f, near);
+                    // (an enlargement of what lies left of the lane: the island's nose)
+                    if (RaEnv("PSX_RA_ZOOM") == "1") foreach (var c in eyes) if (c.name.EndsWith("35")) Take(c.name + "z", c.eye, Quaternion.LookRotation(c.look - c.eye) * Quaternion.Euler(0f, -7f, 0f), 22f, near);
                     Take("top", new Vector3(p.x, y + r / Mathf.Tan(15f * Mathf.Deg2Rad), p.y), Quaternion.Euler(90f, 0f, 0f), 30f, 1f);
-                    log.AppendLine(string.Format(inv, "{0}\t{1:0.0}\t{2:0.0}\teyes {3}", q[0], p.x, p.y, eyes.Count)); File.WriteAllText(Path.Combine(dir, $"ra_look_{tag}.txt"), log.ToString());
+                    log.AppendLine(string.Format(inv, "{0}\t{1:0.0}\t{2:0.0}\teyes {3}\tHD materials live:{4}", q[0], p.x, p.y, eyes.Count, hdLive)); File.WriteAllText(Path.Combine(dir, $"ra_look_{tag}.txt"), log.ToString());
                 }
             }
             catch (Exception ex) { log.AppendLine("FAILED " + ex); code = 1; }

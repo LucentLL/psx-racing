@@ -78,6 +78,9 @@ namespace PSXRacing.City
                     bool c0 = loop || segs[i].ca || (segs[i].corner && End(pts[0])), c1 = loop || segs[last].cb || (segs[last].corner && End(pts[pts.Count - 1]));
                     PanLay(pts, c0, c1, loop, segs[i].corner && !segs[i].own && c0 && !loop, segs[last].corner && !segs[last].own && c1 && !loop);
                 }
+            // (tools) what a driver would see of a pan that is not whole: a chain that stops with another beginning within three metres ahead (Pc), a piece under three metres (Ps), a break in its seat (Pb)
+            if (PanFault != null) foreach (var (p, d, id) in panOpen) { bool cut = false; foreach (var (q, d2, id2) in panOpen) if (id2 != id && !cut) { var v = q - p; float m = v.magnitude; cut = m < 3f && Vector2.Dot(d, d2) < -0.5f && (m < 0.3f || Vector2.Dot(v / m, d) > 0.5f); } if (cut) PanFault("Pc", p + new Vector2(tileOrigin.x, tileOrigin.z), 1f); }
+            panOpen.Clear();
             // 4. the inlets' grates on the pan
             foreach (var (v0, v1, p) in panGrates)
                 foreach (var (a, ia, ib, b) in panQuads)
@@ -99,6 +102,7 @@ namespace PSXRacing.City
             var nm = new Vector2[m]; for (int i = 0; i < m; i++) { Vector2 u = i > 0 ? (F(K[i]) - F(K[i - 1])).normalized : loop ? (F(K[0]) - F(K[m - 2])).normalized : (F(K[1]) - F(K[0])).normalized, v = i + 1 < m ? (F(K[i + 1]) - F(K[i])).normalized : loop ? (F(K[1]) - F(K[0])).normalized : u; var a = new Vector2(-u.y, u.x); var b = new Vector2(-v.y, v.x); var w = a + b; float l = w.magnitude; w = l < 0.2f ? b : w / l; nm[i] = w / Mathf.Max(0.6f, Vector2.Dot(w, b)); }
             float Wide(float s) { float w = 1f; if (!c0) w = Mathf.Min(w, s / PanOutM); if (!c1) w = Mathf.Min(w, (len - s) / PanOutM); return CurbGutterM * Mathf.Clamp(w, 0.03f, 1f); }
             if (!c0) PanTapers++; if (!c1) PanTapers++;
+            if (PanFault != null) { panId++; if (!c0) panOpen.Add((F(K[0]), (F(K[0]) - F(K[1])).normalized, panId)); if (!c1) panOpen.Add((F(K[m - 1]), (F(K[m - 1]) - F(K[m - 2])).normalized, panId)); if (!c0 && !c1 && len < 3f) PanFault("Ps", F(K[0]) + new Vector2(tileOrigin.x, tileOrigin.z), len); }
             // the stations
             var st = new List<(float s, Vector3 p, Vector2 n, bool hard)>();
             for (int i = 0; i + 1 < m; i++) { float L = S[i + 1] - S[i]; int k = Mathf.Max(1, Mathf.CeilToInt(L / 0.8f)); for (int q = 0; q < k; q++) { float t = q / (float)k; st.Add((S[i] + L * t, Vector3.Lerp(K[i], K[i + 1], t), Vector2.Lerp(nm[i], nm[i + 1], t), q == 0)); } } st.Add((len, K[m - 1], nm[m - 1], true));
@@ -110,7 +114,7 @@ namespace PSXRacing.City
             var pb = PanBand; float um = CurbGutterM / pb.height; Vector3 I(int i) { var w = st[i].n * Wide(st[i].s); return new Vector3(st[i].p.x + w.x, yi[i], st[i].p.z + w.y); } Vector3 A(int i) => new Vector3(st[i].p.x, ya[i], st[i].p.z); bool own = rsOwn; rsOwn = true; PanChains++;
             for (int i = 0; i + 1 < n;)
             {
-                if (!ok2[i] || !ok2[i + 1]) { PanBreaks++; i++; continue; } int j = i + 1;
+                if (!ok2[i] || !ok2[i + 1]) { PanBreaks++; if (PanFault != null) PanFault("Pb", F(st[i].p) + new Vector2(tileOrigin.x, tileOrigin.z), st[i + 1].s - st[i].s); i++; continue; } int j = i + 1;
                 while (j + 1 < n && !st[j].hard && ok2[j + 1]) { bool flat = true; for (int q = i + 1; q <= j && flat; q++) { float t = (st[q].s - st[i].s) / (st[j + 1].s - st[i].s); flat = Mathf.Abs(Mathf.Lerp(ya[i], ya[j + 1], t) - ya[q]) < 0.0025f && Mathf.Abs(Mathf.Lerp(yi[i], yi[j + 1], t) - yi[q]) < 0.0025f && Mathf.Abs(Mathf.Lerp(Wide(st[i].s), Wide(st[j + 1].s), t) - Wide(st[q].s)) < 0.004f; } if (!flat) break; j++; }
                 float wi = pb.height * Wide(st[i].s) / CurbGutterM, wj = pb.height * Wide(st[j].s) / CurbGutterM, ui = st[i].s / um, uj = st[j].s / um; structBucket.Up(A(i), I(i), I(j), A(j), new Vector2(ui, pb.y), new Vector2(ui, pb.y + wi), new Vector2(uj, pb.y + wj), new Vector2(uj, pb.y)); panQuads.Add((A(i), I(i), I(j), A(j))); PanChainM += st[j].s - st[i].s; i = j;
             }
@@ -126,6 +130,6 @@ namespace PSXRacing.City
         }
         static readonly float[] PanT = { 0.02f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 0.98f }, panY = new float[11];
         /// <summary>(tools) where a plate is not laid, and why.</summary>
-        public static System.Action<string> PanTell;
+        public static System.Action<string> PanTell; public static System.Action<string, Vector2, float> PanFault; static readonly List<(Vector2 p, Vector2 d, int id)> panOpen = new List<(Vector2, Vector2, int)>(); static int panId;
     }
 }

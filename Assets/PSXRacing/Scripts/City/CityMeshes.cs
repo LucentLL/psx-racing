@@ -443,11 +443,15 @@ namespace PSXRacing.City
             /// the houses' close detail on Art/City/city_house_detail.png - lap siding at 320 texels a
             /// metre, trim boards, sashes and doors. After the seven-lane block, so no slot moves; empty
             /// (no submesh) with the switch off.</summary>
-            HouseDetail = RoadXFirst + (RoadProfiles.ProfileCount - RoadProfiles.BaseCount) * SurfaceCount,
+            HouseDetail = RoadXFirst + (RoadProfiles.SecondCount - RoadProfiles.BaseCount) * SurfaceCount,
             /// <summary>SMALL BUILDINGS 2: a house's three-tab asphalt shingles (Art/City/city_house_shingle.png,
             /// the roof UVs of RoofTiles, toned per house like them). Empty with the switch off.</summary>
             HouseShingle,
-            COUNT,
+            /// <summary>LANES-9 (2026-12-23): the driving surfaces of the profiles from RoadProfiles.SecondCount on (five lanes one
+            /// way), four surfaces each. Last, so no slot moves; empty with the lane plan off, and until the kit is rebuilt such a
+            /// road wears the four-lane material (CityWorld.MatFor).</summary>
+            RoadYFirst,
+            COUNT = RoadYFirst + (RoadProfiles.ProfileCount - RoadProfiles.SecondCount) * SurfaceCount,
         }
 
         /// <summary>A driving surface's slot. The first RoadProfiles.BaseCount profiles and the junction slab
@@ -456,6 +460,7 @@ namespace PSXRacing.City
         public static Slot SlotOf(int profile, Surface surf)
         {
             if (profile == JunctionProfile) return (Slot)((int)Slot.RoadFirst + RoadProfiles.BaseCount * SurfaceCount + (int)surf);
+            if (profile >= RoadProfiles.SecondCount) return (Slot)((int)Slot.RoadYFirst + (profile - RoadProfiles.SecondCount) * SurfaceCount + (int)surf);
             if (profile >= RoadProfiles.BaseCount) return (Slot)((int)Slot.RoadXFirst + (profile - RoadProfiles.BaseCount) * SurfaceCount + (int)surf);
             return (Slot)((int)Slot.RoadFirst + profile * SurfaceCount + (int)surf);
         }
@@ -475,6 +480,12 @@ namespace PSXRacing.City
             if (rx >= 0 && slot < (int)Slot.HouseDetail)
             {
                 profile = RoadProfiles.BaseCount + rx / SurfaceCount; surf = rx % SurfaceCount;
+                return true;
+            }
+            int ry = slot - (int)Slot.RoadYFirst;
+            if (ry >= 0 && slot < (int)Slot.COUNT)
+            {
+                profile = RoadProfiles.SecondCount + ry / SurfaceCount; surf = ry % SurfaceCount;
                 return true;
             }
             return false;
@@ -2543,6 +2554,7 @@ namespace PSXRacing.City
             SpClearPatches(map);   // (PATCH-7) nothing of the map stands or lies in a survey patch's pavement: one mask over all of it (JunctionOutline.SurveyPatch7.cs)
             if (MedianSolidOn) { MedianSolids(map, trims, buildings, tm, min, max); yield return 0; }   // (MEDIANS-1222) each median one closed solid, the asphalt round it whole (CityMeshes.MedianSolid.cs)
             if (CityRail.Round3) BuildRail(map, trims, buildings, tm, min, max);   // (RAIL-1215 round 3) the track LAST: it cuts the finished ground, kerbs, walks and islands to its formation and lays its earthwork into the ground, so every pass above has drawn what it draws
+            MendTile(tm, tx, tz);   // (ROADSALL, PSX_CITY_MEND) what the seat census still finds open is closed here (CityMeshes.Mend.cs)
             tm.ground = MeshFrom("ground", new[] { Slot.Ground, Slot.Pavement, Slot.Sidewalk, Slot.MedianBed, Slot.WalkPaver }, out var gSlots, false);
             tm.groundSlots = gSlots;
             yield return 0;

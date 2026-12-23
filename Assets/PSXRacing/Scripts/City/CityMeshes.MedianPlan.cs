@@ -57,7 +57,7 @@ namespace PSXRacing.City
             if (R.sub || !MedianPlanLoaded(map)) return; int n = R.n; R.pk = new byte[n]; R.pd = new byte[n]; R.pa = new float[n]; R.pb = new float[n];
             for (int i = 0; i < n; i++)
             {
-                if (R.st[i] != MsIsland || (R.track != null && R.track[i] != 0)) continue; byte kind = MedianPlanAt(R.e[i], R.s[i], out float a, out float b); byte dress = 0; if (kind == MpGrass || kind == MpBed) { dress = kind; kind = MpPlanted; } if (kind == MpLawn) { R.pd[i] = MpLawn; continue; } if (kind == MpPaint) { R.st[i] = MsOpen; continue; } if (kind == MpUnknown || (part && kind != MpConcrete)) continue;
+                if (R.st[i] != MsIsland || (R.track != null && R.track[i] != 0)) continue; byte kind = MedianPlanAt(R.e[i], R.s[i], out float a, out float b); byte dress = 0; if (kind == MpGrass || kind == MpBed) { dress = kind; kind = MpPlanted; } if (kind == MpLawn) { R.pd[i] = MpLawn; continue; } if (kind == MpPaint) { if (R.rb[i] - R.ra[i] < MsWideM) R.st[i] = MsOpen; continue; }   // (ROADSALL, 12-23: no painted median is eight metres wide; a green that wide stays land) if (kind == MpUnknown || (part && kind != MpConcrete)) continue;
                 float ra = R.ra[i], rb = R.rb[i];
                 if (kind == MpPlanted) { float w = Mathf.Min(b - a, rb - ra); if (w < MpMinM) continue; a = Mathf.Clamp(a, ra, rb - w); b = a + w; }   // (it keeps its width: where the lanes stand off their place it slides with the strip, it is not cut)
                 else if (kind == MpPaved) { a = ra; b = rb; }

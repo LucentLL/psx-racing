@@ -674,7 +674,7 @@ namespace PSXRacing.City
                 if (mergeDeckZoneNodes != null) return mergeDeckZoneNodes;
                 var set = new HashSet<int>();
                 string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_DECKZONES");
-                if (string.IsNullOrWhiteSpace(v)) { }
+                if (string.IsNullOrWhiteSpace(v)) { if (SurveyLanesOn) { set.Add(493); set.Add(677); } }   // (LANES, ROADSALL, 12-23: with any lane plan the I-277 pieces under these two ramps' noses fall into a deck union they are not in today, and the ramps lost their merge lane)
                 else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
                 return mergeDeckZoneNodes = set;
             }

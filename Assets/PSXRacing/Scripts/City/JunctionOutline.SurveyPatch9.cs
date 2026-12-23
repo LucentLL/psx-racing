@@ -80,7 +80,7 @@ namespace PSXRacing.City
         static void SpBendsFor(CityMap map, Trims trims, JunctionSurfaces.Built js)
         {
             if (ReferenceEquals(spBendJs, js) && ReferenceEquals(spBendTrims, trims)) return;
-            spBendJs = js; spBendTrims = trims; spBendHost = null; spBendSide.Clear(); spMeet9.Clear(); spHost9a = spHost9b = -1;
+            spBendJs = js; spBendTrims = trims; spBendHost = null; spBendSide.Clear(); spMeet9.Clear(); spSwing.Clear(); spHost9a = spHost9b = -1;
             if (!SpCurveOn || !SpOneLinesOn || trims.control == null || js.slip || !SpHostPair(map, trims, js, out int ha, out int hb)) return;
             var A = map.edges[ha]; var B = map.edges[hb]; int na = js.nodes.Contains(A.a) ? A.a : A.b, nb = js.nodes.Contains(B.a) ? B.a : B.b; if (na != nb) return;
             spHost9a = ha; spHost9b = hb;
@@ -156,9 +156,14 @@ namespace PSXRacing.City
             // both read left of the way out along e
             float Le(LineModel.LineAt l) => eA ? l.lat : -l.lat; float Lo(LineModel.LineAt l) => oA ? -l.lat : l.lat;
             float own = float.NaN; foreach (var l in sp9a) if (l.k == k) own = Le(l);
+            bool ye = SpSplitOn && fk == null && SpYellowEdge(e, k);
             if (!float.IsNaN(own) && k < kind.Length)
             {
-                if (Yel(kind[k]))
+                if (ye && !o.oneway)
+                {
+                    float near = 6f; foreach (var l in sp9b) if (Yel(ko[l.k]) && Mathf.Abs(Lo(l) - own) < near) { near = Mathf.Abs(Lo(l) - own); res = 2f * (Lo(l) - own); }   // (a divided road's end: the half's yellow line goes to the centre line, which stays)
+                }
+                else if (Yel(kind[k]))
                 {
                     float s0 = 0f, s1 = 0f; int n0 = 0, n1 = 0; foreach (var l in sp9a) if (Yel(kind[l.k])) { s0 += Le(l); n0++; } foreach (var l in sp9b) if (Yel(ko[l.k])) { s1 += Lo(l); n1++; }
                     if (n0 > 0 && n1 > 0) { float d = s1 / n1 - s0 / n0; if (Mathf.Abs(d) < 3f) res = d; }
@@ -168,7 +173,7 @@ namespace PSXRacing.City
                     bool edge = SpIsEdgeLine(e, k); float best = edge ? 6f : 1.2f; int want = fk != null ? (fk.a == e.index ? fk.edgeB : fk.edgeA) : -1;
                     foreach (var l in sp9b)
                     {
-                        if (want >= 0 ? l.k != want : SpIsEdgeLine(o, l.k) != edge || Yel(ko[l.k])) continue; float x = Lo(l); if (edge && want < 0 && x * own <= 0f) continue;
+                        if (want >= 0 ? l.k != want : SpIsEdgeLine(o, l.k) != edge || Yel(ko[l.k]) || (SpSplitOn && edge && SpYellowEdge(o, l.k) != ye)) continue; float x = Lo(l); if (edge && want < 0 && x * own <= 0f) continue;
                         if (Mathf.Abs(x - own) < best) { best = Mathf.Abs(x - own); res = x - own; }
                     }
                 }
@@ -211,6 +216,11 @@ namespace PSXRacing.City
             if (!SpCurveOn || !SpOneLinesOn || !MarksOn || trims == null || !SurveyPatchOn) return; EnsureMarks(map, trims); if (ReferenceEquals(spMouthsFor, MarkStats)) return; spMouthsFor = MarkStats;
             foreach (var js in JunctionSurfaces.All)
             {
+                if (js.survey && js.Solved && SpSplitEnd(map, js, out int t9, out int h91, out int h92)) foreach (int e9 in new[] { t9, h91, h92 })
+                {   // (a divided road's end on a patch: its lines meet, none is broken "over the mouth" of the other half: n2236)
+                    var m9 = MarksOf(e9); if (m9 == null) continue; var E9 = map.edges[e9]; bool a9 = js.nodes.Contains(E9.a);
+                    foreach (var mk in m9) if (mk.style == MkOff && mk.what != null && (mk.what == "mouth of e" + t9 || mk.what == "mouth of e" + h91 || mk.what == "mouth of e" + h92) && (a9 ? mk.s0 < 1f : mk.s1 > E9.length - 1f)) { mk.s0 = mk.s1 = a9 ? -9f : E9.length + 9f; SpSplitMouths++; }
+                }
                 if (!js.survey || !js.Solved || !SpHostPair(map, trims, js, out int ha, out int hb)) continue;
                 foreach (var a in js.res.arms)
                 {
@@ -276,6 +286,131 @@ namespace PSXRacing.City
                 }
             }
             spSteps.Sort(); return spSteps;
+        }
+
+        // ------------------------------------------------------------------ a line that changes its place at one station
+        /// <summary>A line whose lateral jumps at a station (a pocket or a lane of the plan begins there) ends on one side and goes on at the other: the way
+        /// across was painted too, a hair a lane long (n8106, n663) or, over half a metre, a slanting hook. PSX_CITY_SP_JUMP=0: as before.</summary>
+        public static readonly bool SpJumpOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_JUMP") != "0"; public static int SpJumps, SpRibbonJumps;
+        static void SpNoJump(ThroughStrip st)
+        {
+            if (!SpJumpOn) return;
+            for (int q = 0; q + 1 < st.c.Count && q < st.paint.Count; q++)
+            {
+                if (!st.paint[q]) continue; var d = st.c[q + 1] - st.c[q]; var n = st.n[q].normalized; float over = Mathf.Abs(Vector2.Dot(d, n)), on = Mathf.Abs(d.x * n.y - d.y * n.x);
+                if (over > 0.1f && over > 1.5f * on) { st.paint[q] = false; SpJumps++; }
+            }
+        }
+        static bool SpRibbonJump(float sA, float sB, float latA, float latB)
+        {
+            if (!SpJumpOn || !SurveyPatchOn) return false; float d = Mathf.Abs(latA - latB); if (d <= 0.1f || d <= 1.5f * Mathf.Abs(sA - sB)) return false; SpRibbonJumps++; return true;
+        }
+
+        /// <summary>PSX_CITY_SP_SPLIT=0: a divided road's end gets a dotted mouth between its two halves again (MouthMarks).</summary>
+        public static readonly bool SpSplitOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_SPLIT") != "0"; public static int SpSplitMouths;
+
+        static bool SpYellowEdge(CityMap.Edge e, int k) => e.oneway && LineModel.LayoutOf(e).kind[k] == LineModel.KEdgeP;
+        static float SpMeetCentre(CityMap.Edge o, bool oA, List<LineModel.LineAt> ol, float outE, bool eA)
+        {
+            var lay = LineModel.LayoutOf(o); float best = float.NaN;
+            foreach (var q in ol) { byte k = lay.kind[q.k]; if (k != LineModel.KYellow && k != LineModel.KYellowDash) continue; float oo = -(oA ? q.lat : -q.lat); if (float.IsNaN(best) || Mathf.Abs(oo - outE) < Mathf.Abs(best - outE)) best = oo; }
+            if (float.IsNaN(best) || Mathf.Abs(best - outE) < 0.03f || Mathf.Abs(best - outE) > 6f) return 0f; return eA ? best - outE : outE - best;
+        }
+        /// <summary>A DIVIDED ROAD'S END (n2236): one two-way arm t and the road's two one-way halves, in and out, on the same node. The lines of all three run to the
+        /// node: the halves' yellow ones to the two-way road's centre line, each white one to the white one on its side; nothing is broken over a "side road's
+        /// mouth" there. PSX_CITY_SP_SPLIT=0: a through road and a side road, as before.</summary>
+        static bool SpSplitEnd(CityMap map, JunctionSurfaces.Built js, out int t, out int h1, out int h2)
+        {
+            t = h1 = h2 = -1; if (!SpSplitOn || !SpOneLinesOn) return false; var arms = js.res.arms;
+            foreach (var a in arms)
+            {
+                var T = map.edges[a.id]; if (T.oneway || T.link || T.a == T.b || RoadKey(T.name).Length == 0) continue; int n = js.nodes.Contains(T.a) ? T.a : T.b; var dt = OutDir(T, n); int into = -1, away = -1;
+                foreach (var b in arms) { var H = map.edges[b.id]; if (!H.oneway || H.link || (H.a != n && H.b != n) || RoadKey(H.name) != RoadKey(T.name) || Vector2.Dot(OutDir(H, n), dt) > -0.5f) continue; if (H.b == n) into = into < 0 ? b.id : -2; else away = away < 0 ? b.id : -2; }
+                if (into < 0 || away < 0) continue; t = a.id; h1 = into; h2 = away; return true;
+            }
+            return false;
+        }
+        // THE SPLIT'S YELLOW LINES LEAVE THE CENTRE LINE ALONG IT (12-23; 205 of the 337 new corners the seat census counted). Each half's inner line ran to the centre
+        // line at the half's own angle, up to 35 degrees: a kink on either side of the nose. It now leaves the centre line in the centre line's direction and
+        // swings to its own place by the row (a cubic: place and direction right at both ends), as far as the pavement there allows. PSX_CITY_SP_SPLITCURVE=0: straight to the point.
+        public static readonly bool SpSplitCurveOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_SPLITCURVE") != "0"; public static int SpSplitCurves, SpSplitCurvesCut;
+        public static System.Text.StringBuilder SpSwingTrace;   // (tools)
+        sealed class SpSwing { public bool ok; public Vector2 V, W; public float row; }
+        static readonly Dictionary<long, SpSwing> spSwing = new Dictionary<long, SpSwing>(); static readonly List<LineModel.LineAt> sp9c = new List<LineModel.LineAt>(12);
+        static bool SpHalfAt(CityMap.Edge e, int k, bool eA, float d, out Vector2 p, out Vector2 o)
+        {
+            float s = eA ? d : e.length - d; var t = e.TangentAt(s); o = eA ? t : -t; p = default; LineModel.LinesAt(e, s, sp9c); foreach (var l in sp9c) if (l.k == k) { p = e.PointAt(s) + new Vector2(-t.y, t.x) * l.lat; return true; } return false;
+        }
+        static SpSwing SpSwingOf(CityMap map, JunctionSurfaces.Built js, CityMap.Edge e, int k, int two)
+        {
+            long key = ((long)e.index << 8) | (uint)k; if (spSwing.TryGetValue(key, out var w)) return w; w = new SpSwing(); spSwing[key] = w; bool eA = js.nodes.Contains(e.a); w.row = js.rowOf.TryGetValue(e.index, out float r) ? Mathf.Min(r, e.length) : 0f;
+            if (w.row < 3f || !SpHalfAt(e, k, eA, 0f, out var p0, out var o0)) return w;
+            // the centre line of the two-way road as it is drawn at the node, and its direction on into the halves
+            var T = map.edges[two]; bool tA = js.nodes.Contains(T.a); var kt = LineModel.LayoutOf(T).kind; float best = 6f; Vector2 M = default, c = default; var ls = new List<LineModel.LineAt>(12); SpRibbonLines(T, tA ? 0f : T.length, ls); float far = Mathf.Min(1f, T.length);
+            foreach (var l in ls)
+            {
+                if (l.k >= kt.Length || (kt[l.k] != LineModel.KYellow && kt[l.k] != LineModel.KYellowDash)) continue; Vector2 a, b; bool bent = spBendHost != null && (spBendHost.a == two || spBendHost.b == two);
+                float sa = tA ? 0f : T.length, sb = tA ? far : T.length - far; if (bent) { SpLineAt9(map, js, T, sa, l.lat, l.k, out a, out _); SpLineAt9(map, js, T, sb, l.lat, l.k, out b, out _); } else { var u = T.TangentAt(sa); a = T.PointAt(sa) + new Vector2(-u.y, u.x) * l.lat; u = T.TangentAt(sb); b = T.PointAt(sb) + new Vector2(-u.y, u.x) * l.lat; }
+                float m = (a - p0).magnitude; if (m < best && (a - b).sqrMagnitude > 1e-4f) { best = m; M = a; c = (a - b).normalized; }
+            }
+            if (SpSwingTrace != null) SpSwingTrace.AppendLine($"e{e.index} k{k} row {w.row:0.0} to the centre line {best:0.00} m, cos {Vector2.Dot(c, o0):0.00}"); if (best >= 6f || Vector2.Dot(c, o0) < 0.05f) return w; w.V = M - p0; var full = c - o0;   // (the gore lies left of the travel: left of the way out for the half that leaves, right of it for the other)
+            int most = -1; float take = 0f;
+            for (int z = 0; z < 4; z++)
+            {
+                w.W = full * (1f - z / 3f); int inside = 0; for (int q = 1; q <= 12; q++) { float d = w.row * q / 13f; if (!SpSwingAt(e, k, eA, w, d, out var p, out var dr)) continue; var g = p + new Vector2(-dr.y, dr.x) * (eA ? 0.2f : -0.2f) - js.origin; bool good = JunctionOutline.InPoly(js.res.ringOuter, g); foreach (var hole in js.res.ringHoles) good &= !JunctionOutline.InPoly(hole, g); if (good) inside++; }
+                if (inside > most) { most = inside; take = 1f - z / 3f; } if (inside == 12) break;
+            }
+            w.W = full * take; w.ok = true; SpSplitCurves++; if (take < 0.99f) SpSplitCurvesCut++; if (SpSwingTrace != null) SpSwingTrace.AppendLine($"   inside {most} of 12, turned by {take:0.00}"); return w;
+        }
+        static bool SpSwingAt(CityMap.Edge e, int k, bool eA, SpSwing w, float d, out Vector2 p, out Vector2 dir)
+        {
+            dir = default; if (!SpHalfAt(e, k, eA, d, out p, out var o)) return false; float u = Mathf.Clamp01(d / w.row), v = 1f - u; p += w.V * (v * v * (1f + 2f * u)) + w.W * (w.row * u * v * v); dir = o + w.V * (-6f * u * v / w.row) + w.W * (v * (1f - 3f * u)); dir = dir.sqrMagnitude > 1e-6f ? dir.normalized : o; return true;
+        }
+        /// <summary>The place of a half's yellow line in the patch of a divided road's end; false: not such a line.</summary>
+        static bool SpSplitLine(CityMap map, JunctionSurfaces.Built js, CityMap.Edge e, int k, int two, float s, out Vector2 p, out Vector2 lft)
+        {
+            p = lft = default; if (!SpSplitCurveOn || !SpYellowEdge(e, k)) return false; var w = SpSwingOf(map, js, e, k, two); if (!w.ok) return false; bool eA = js.nodes.Contains(e.a); float d = eA ? s : e.length - s; if (d > w.row + 0.01f || !SpSwingAt(e, k, eA, w, d, out p, out var dir)) return false;
+            if (!eA) dir = -dir; lft = new Vector2(-dir.y, dir.x); return true;
+        }
+
+        /// <summary>Which arm's line does line l of arm id meet at a divided road's end? -1: none.</summary>
+        static int SpSplitOther(CityMap map, JunctionSurfaces.Built js, int id, LineModel.LineAt l, int t, int h1, int h2)
+        {
+            if (id == h1 || id == h2) return t; if (id != t) return -1; var T = map.edges[t]; bool tA = js.nodes.Contains(T.a); int n = tA ? T.a : T.b;
+            // the white line on the side of the way into the node: looking at the node, the half that leaves is on the right
+            bool left = tA ? l.lat < 0f : l.lat > 0f; return left ? h1 : h2;
+        }
+
+        /// <summary>PSX_CITY_SP_WALKON=0: a sidewalk ends at every node a ramp or another street without one touches (Wendover at n3514: a pinch in the walk every
+        /// time). It runs on where its street goes straight on with a walk on the same side; the pavement of the joining road still stops it (WalkClear, WalkOnPavement).</summary>
+        public static readonly bool SpWalkOnOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_WALKON") != "0"; public static int SpWalksOn;
+        static bool SpWalkRunsOn(CityMap map, CityMap.Edge e, int node, int side)
+        {
+            if (!SpWalkOnOn || !SurveyPatchOn) return false; var d = OutDir(e, node); CityMap.Edge on = null; float best = -0.94f;
+            foreach (int ai in map.nodeEdges[node]) { var o = map.edges[ai]; if (o.index == e.index || o.a == o.b || o.link || o.oneway != e.oneway) continue; float c = Vector2.Dot(OutDir(o, node), d); if (c < best) { best = c; on = o; } }
+            if (on == null || !WalkSide(map, on, (e.b == node) == (on.a == node) ? side : -side)) return false; SpWalksOn++; return true;
+        }
+
+        // ------------------------------------------------------------------ no sidewalk in a median
+        /// <summary>HasTwin asks for the same NAME: where a divided road changes it (North Wendover to Eastway, West to East W.T. Harris) or carries none, its
+        /// two halves were strangers and got a sidewalk each on the median's side. A one-way street of like class the other way within 35 m on the left, on at
+        /// least two of three places along the piece, is the other half. PSX_CITY_SP_INNERWALK=0: by the name alone.</summary>
+        public static readonly bool SpInnerWalkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_INNERWALK") != "0"; public static int SpInnerWalks;
+        static bool SpAnyTwin(CityMap map, CityMap.Edge e)
+        {
+            if (!SpInnerWalkOn || !SurveyPatchOn || !e.oneway || e.link || e.length < 1f) return false; int got = 0;
+            for (int k = 0; k < 3; k++)
+            {
+                float s = e.length * (0.2f + 0.3f * k); var p = e.PointAt(s); var t = e.TangentAt(s); var left = new Vector2(-t.y, t.x); walkTwinSegs.Clear(); map.EdgeSegsInRect(p - Vector2.one * 35f, p + Vector2.one * 35f, walkTwinSegs); bool hit = false;
+                foreach (int packed in walkTwinSegs)
+                {
+                    var o = map.edges[packed >> 12]; if (o.index == e.index || !o.oneway || o.link || Mathf.Abs(o.cls - e.cls) > 1) continue; int seg = packed & 0xFFF; if (seg + 1 >= o.pts.Length) continue;
+                    Vector2 a = o.pts[seg], b = o.pts[seg + 1], ab = b - a; float l2 = ab.sqrMagnitude; if (l2 < 1e-4f) continue; float u = Mathf.Clamp01(Vector2.Dot(p - a, ab) / l2); var q = a + ab * u - p; float lat = Vector2.Dot(q, left);
+                    if (lat > 1f && lat < 35f && Mathf.Abs(Vector2.Dot(q, t)) < 6f && Vector2.Dot(ab / Mathf.Sqrt(l2), t) < -0.8f) { hit = true; break; }
+                }
+                if (hit) got++;
+            }
+            if (got >= 2) SpInnerWalks++; return got >= 2;
         }
 
         // ------------------------------------------------------------------ the driver's eyes (pictures only)
