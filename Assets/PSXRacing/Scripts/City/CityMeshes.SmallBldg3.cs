@@ -21,7 +21,7 @@ namespace PSXRacing.City
         /// stations' places (CityStations.CanopyOn), f the heights that are feet (CityMeshes.Feet.cs), a the missing flats and the flats and town
         /// houses the map took for shops (SmallBldg7, 11), l the long fronts in parts (SmallBldg9), k what the other "shops" are (SmallBldg13); "1" all, "0" or nothing none. Each may ship
         /// without the others.</summary>
-        const string Sb3Default = "hsgfalk";   // (12-23: every letter on for PC138's city bake; PSX_CITY_SMALLBLDG3=0 is PC137's city)
+        const string Sb3Default = "hsgfalk";   // (12-23: every letter on for the city bake of PC139; PSX_CITY_SMALLBLDG3=0 is PC138's city. A player with this line needs tiles baked with it)
         static bool Sb3Letter(char c)
         {
             string v = System.Environment.GetEnvironmentVariable("PSX_CITY_SMALLBLDG3");
