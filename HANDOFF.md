@@ -15,6 +15,15 @@
   - patch x median noses, islands, walks, kerbs: PATCH-7's one mask runs after every builder. Lots are cut along the patch's outline; a driveway mouth inside a patch's rows is not built (counted).
 - Tools: `CityRefSpots.RunRoadsLook` (driver's-seat pictures with the PC look at a list of places), `RunRoadsAll` (stats, identity, line gate), census columns isl_n, isl_m2, med_m2, walk_m2, arrows; PSX_FC_WHY=1 lists every refused arrow group and the test that refused it.
 
+### Who owns which class (agreed 12-23 00:22-00:36, the coordinator: "the split is good")
+- LANES: lanes per arm and direction, turn pockets, painted centre, stop lines, edge lines. On its list as the next road type: a one-way road of FIVE lanes (n5574 e4082 / e10166, n3410's east arm e3599: the photo shows it at two of sixteen places, the game has no such road).
+- MEDIANS: medians (one kind per road, the nose), corner islands on the old outline, which arms have a crosswalk, fork wedges (n1403).
+- ROADSALL: carriageway width of divided roads, slip roads, the junction's outline and corner radius, lots and ground beside the road, sidewalks and kerbs at a corner where the survey has a walk (n11619), and n2717's class (a junction with its slip roads) as a whole.
+
+### Why a junction keeps today's shape (12-23, 6,379 junctions on arterial / collector roads or larger)
+- 1,056 have no county pavement at all. NONE lies on a race route. 719 lie outside Mecklenburg (Cabarrus, Union, York, Gaston: a ring round the map); the other 337 are roads the county does not map: campus (Mary Alexander Road), cemetery, hospital and mall drives, a few new streets. Today's shape stays there. (SP\fleet56\roadsall\nopoly.py <solve dir>)
+- The rest ranked by race route and road class: SP\fleet56\roadsall\rank.py <solve dir>.
+
 # DRIVES-1221 round 4 12-21 (`drives-1221`): the mouth grade - PSX_CITY_SURVEYLOTS still default OFF, gates NOT met, do not bake
 - A driveway's or lot's mouth was five sheets from five passes over one another, an edge between any two (a wheel is one ray: 2.7 cm in one physics step = 0.4 g). `MouthGrade.cs` (pure geometry) + `CityMeshes.MouthGrade.cs` (tile side) replace the apron ramp: at the end of a tile's build every ground triangle in a mouth's rectangle is cut along the mouth's grid, only the top is kept with its own material, and every vertex moves onto one curve from the road's own drawn edge to the land; the ground's own triangles stay 4 cm behind it. Survey mouths, the game's own driveways, the map's lot entrances. PSX_CITY_MOUTHGRADE=0: without it (tools).
 - Surveyed commercial lots keep off a road by its walk + 1.2 m, 4.5 m near a junction (`SurveyRoadStrips`: signs and signals stand there). Written, not run.

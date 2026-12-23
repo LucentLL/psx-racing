@@ -53,13 +53,13 @@ namespace PSXRacing.City
             }
             ring = sub; nR = sub.Count; cnt = nR - 1; g0 = 0; g1 = cnt;
             var c2 = new CornerWalk { g0 = g0, g1 = g1, n0 = ArmOut(map, trims, k0, origin), n1 = ArmOut(map, trims, k1, origin) };
-            float midA = b0 ? want0 : CurbOnlyW, midB = b1 ? want1 : CurbOnlyW; var at = new float[cnt + 1];
+            float midA = b0 ? want0 : CurbOnlyW, midB = b1 ? want1 : CurbOnlyW; var slip8 = SpSlipAt(trims, node); var at = new float[cnt + 1];
             for (int q = 1; q <= cnt; q++) { var a = ring[(g0 + q - 1) % nR].pos; var b = ring[(g0 + q) % nR].pos; at[q] = at[q - 1] + new Vector2(b.x - a.x, b.z - a.z).magnitude; }
             if (at[cnt] < 0.5f) return kind;
             var w = new float[cnt + 1]; bool any = false, narrowed = false;
             for (int q = 0; q <= cnt; q++)
             {
-                var kq = ring[(g0 + q) % nR]; var o = GroupOut(ring, c2, (g0 + q) % nR); var p = new Vector2(kq.pos.x + origin.x, kq.pos.z + origin.z); float want = q == 0 ? want0 : q == cnt ? want1 : Mathf.Lerp(midA, midB, LineModel.Smooth(at[q] / at[cnt])); if (want <= 0f) continue;
+                var kq = ring[(g0 + q) % nR]; var o = GroupOut(ring, c2, (g0 + q) % nR); var p = new Vector2(kq.pos.x + origin.x, kq.pos.z + origin.z); float want = q == 0 ? want0 : q == cnt ? want1 : Mathf.Lerp(midA, midB, LineModel.Smooth(at[q] / at[cnt])); if (slip8 != null && q > 0 && q < cnt) want = SpInsideWalkW(map, slip8, p, want); if (want <= 0f) continue;
                 if (MsStripAt(p + o * 0.35f, kq.pos.y)) { narrowed = true; if (dbg) krNote.Append($" {q}med"); continue; }   // (the median pass paves it or stands there)
                 if (OnPavement(map, trims, p + o * 0.3f, kq.pos.y, k0.edge, k1.edge, fans: false)) { narrowed = true; if (dbg) krNote.Append($" {q}pav"); continue; }
                 float cl = WalkClear(map, trims, p, o, kq.pos.y + CurbH, want); if (cl < want - 0.05f) narrowed = true; w[q] = cl >= CurbOnlyMinM ? cl : 0f; if (dbg) krNote.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, " {0}:{1:0.00}/{2:0.00}", q, cl, want);

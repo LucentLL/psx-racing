@@ -195,6 +195,26 @@ namespace PSXRacing.City
             return l == 0 && r == 0;
         }
 
+        /// <summary>(ROADSALL) A STREET THE COUNTY MAPS A SIDEWALK ON HAS KERB, GUTTER AND THAT SIDEWALK, houses beside it or not (n11619: a park
+        /// on three corners, walks on all four). Round 4 left such a street its grass shoulder because the kerb takes the paved shoulder's
+        /// place and the pavement edge moved; the lane plan now draws the pavement to its real edge, so the shoulder beyond it was the
+        /// error. Class 1 to 3 (a class 0 street keeps its roll kerb). A stub between two such streets goes with them.
+        /// PSX_CITY_SURVEYKERB=0: off. Part of PSX_CITY_SURVEYLANES=1.</summary>
+        public static bool SurveyKerbOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYKERB") != "0";
+        public static bool SurveyWalkRun(CityMap map, CityMap.Edge e) => SurveyLoaded(map) && (swSide[e.index, 0] == 1 || swSide[e.index, 1] == 1);
+        static bool SurveyKerbWalked(CityMap map, CityMap.Edge e)
+        {
+            if (!SurveyKerbOn || !SurveyLanesOn || !SurveyWalksOn || e.cls < 1 || e.cls > 3 || !SurveyLoaded(map)) return false;
+            if (SurveyWalkRun(map, e)) return true; if (e.length > SurveyKeepReachM) return false; int got = 0;
+            for (int end = 0; end < 2; end++)
+            {
+                bool f = false; int node = end == 0 ? e.a : e.b;
+                foreach (int ei in map.nodeEdges[node]) { var o = map.edges[ei]; if (ei == e.index || o.link || o.cls < 1 || o.cls > 3 || o.tunnel || o.bridge || o.a == o.b) continue; f |= SurveyWalkRun(map, o); }
+                if (f) got++;
+            }
+            return got == 2;
+        }
+
         static bool SurveyWalkEnter() { bool was = swWalkView; if (SurveyWalksOn) swWalkView = true; return was; }
         static void SurveyWalkExit(bool was) { swWalkView = was; }
 

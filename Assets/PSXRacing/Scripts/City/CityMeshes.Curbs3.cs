@@ -171,7 +171,7 @@ namespace PSXRacing.City
             }
             if (!Curbs3On) return CurbNone;
             bool built = Cs3Built(map, e, out sure);
-            if (!built) return CurbNone;
+            if (!built) return SurveyKerbWalked(map, e) ? CurbVertical | CurbResidBit : (byte)CurbNone;   // (ROADSALL) CityMeshes.SurveyWalks.cs
             return e.cls == 0 ? CurbRollOnly | CurbResidBit : CurbVertical;
         }
 
