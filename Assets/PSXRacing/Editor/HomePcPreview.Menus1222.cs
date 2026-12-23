@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 using UnityEditor;
@@ -42,6 +43,7 @@ namespace PSXRacing.EditorTools
             try
             {
                 if (part.Contains("changed")) M1222Changed(Path.Combine(root, "Screenshots", "menus1222"));
+                if (part.Contains("shells")) M1222Shells(Path.Combine(root, "Screenshots", "menus1222"));
                 if (part.Contains("sweep")) M1222SweepAll("AFTER", M1222Sweep);
                 if (part.Contains("before")) { MenuKit.DesktopColumn = false; M1222SweepAll("OLD COLUMN", M1222His); }
             }
@@ -95,6 +97,43 @@ namespace PSXRacing.EditorTools
             finally { sweepSizes = null; sweepProbe = null; }
             M1222Log("==== SWEEP " + head + " ====   (pages, and how full the page in view is)");
             foreach (var kv in m1222Pages) M1222Log("  " + kv.Key.PadRight(44) + kv.Value);
+        }
+
+        /// <summary>MY CARS with a car on each of the evening's new shells, front and back, at 1080
+        /// (PSX_MENU_SHELLS = other shell keys): a sheet on the wrong shell shows here at once.</summary>
+        static void M1222Shells(string outDir)
+        {
+            Directory.CreateDirectory(outDir);
+            string list = System.Environment.GetEnvironmentVariable("PSX_MENU_SHELLS");
+            if (string.IsNullOrEmpty(list))
+                list = "gt_coupe_92,lux_coupe_97,gt_liftback_88,midship_coupe,flatsix_coupe,flatsix_coupe_87,rx7_fd_93,rx7_fd_99,rx7_fd_nowing,sedan_98";
+            bool menuWas = HomeMenu.On;
+            HomeMenu.On = true;
+            m1222Pages.Clear();
+            try
+            {
+                foreach (var key in list.Split(','))
+                {
+                    var spec = CarCatalog.All.FirstOrDefault(c => !c.IsRaceCar && !c.IsRallyCar && CarModelLibrary.KeyFor(c) == key)
+                            ?? CarCatalog.All.FirstOrDefault(c => CarModelLibrary.KeyFor(c) == key);
+                    if (spec == null) { M1222Log("  " + key.PadRight(20) + "no car of the catalog wears it"); continue; }
+                    var s = M1222Career(1);
+                    var car = CarMarket.MakeOwnedCar(s, spec, 90, 20000f, spec.price);
+                    if (!s.cars.Contains(car)) s.cars.Add(car);
+                    foreach (var back in new[] { "", "_rear" })
+                    {
+                        Duty.lastNotice = null; Places.lastHeard = null;
+                        try
+                        {
+                            LifeHomePreview.Shoot(outDir, "shell_" + key + back, "garage", sizes: new[] { ("1080", 1920, 1080) },
+                                                  fields: new (string, object)[] { ("garageShowId", car.id) }, probe: M1222Probe);
+                        }
+                        catch (System.Exception ex) { M1222Log("THREW shell_" + key + back + ": " + (ex.InnerException ?? ex)); }
+                    }
+                    M1222Log("  " + key.PadRight(20) + spec.id);
+                }
+            }
+            finally { HomeMenu.On = menuWas; }
         }
 
         static int M1222Day(int from, int col)
