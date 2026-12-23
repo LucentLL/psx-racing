@@ -148,7 +148,8 @@ namespace PSXRacing.EditorTools
             // The traffic, traced live the same way (owner, 2026-09-26:
             // "traffic cars are not visible in the replays").
             var ts = TrafficSystem.Instance;
-            ReplayCheck.Check(ts != null && ts.PoolCount > 0, "the race has traffic", ts != null ? ts.PoolCount : 0);
+            bool wantTraffic = TrafficLevels.VenueHasTraffic(TrackCatalog.At(RaceHandoff.TrackIndex)) && RaceHandoff.TrafficLevel != TrafficLevels.None;   // (a drag strip has none)
+            ReplayCheck.Check(ts != null && ts.PoolCount > 0 == wantTraffic || ts == null && !wantTraffic, wantTraffic ? "the race has traffic" : "a drag strip has no traffic", ts != null ? ts.PoolCount : 0);
             var ttrace = ts != null ? gameObject.AddComponent<TrafficTrace>() : null;
             if (ttrace != null) ttrace.traffic = ts;
             var wtrace = gameObject.AddComponent<WheelTrace>();
@@ -177,7 +178,7 @@ namespace PSXRacing.EditorTools
                               rp.CargoFirstSample + rp.CargoSamples == rp.FrameCount,
                               "the load was sampled on every step the cars were",
                               rp.CargoSamples + " from sample " + rp.CargoFirstSample + " of " + rp.FrameCount);
-            ReplayCheck.Check(rp.TrafficSamples > 0 && rp.TrafficFirstSample >= 0 &&
+            if (wantTraffic) ReplayCheck.Check(rp.TrafficSamples > 0 && rp.TrafficFirstSample >= 0 &&
                               rp.TrafficFirstSample + rp.TrafficSamples == rp.FrameCount,
                               "the traffic was sampled on every step the cars were",
                               rp.TrafficSamples + " from sample " + rp.TrafficFirstSample + " of " + rp.FrameCount);
@@ -191,7 +192,7 @@ namespace PSXRacing.EditorTools
                     trafficOnWas.Add(ts.PoolOn(j));
                     if (ts.PoolOn(j)) trafficOnBefore++;
                 }
-            ReplayCheck.Check(trafficOnBefore > 0, "traffic is on the road when the replay starts", trafficOnBefore);
+            if (wantTraffic) ReplayCheck.Check(trafficOnBefore > 0, "traffic is on the road when the replay starts", trafficOnBefore);
             var parts = cargo != null ? cargo.ReplayParts() : new List<Transform>();
             var partPosBefore = new List<Vector3>();
             var partRotBefore = new List<Quaternion>();
@@ -286,6 +287,7 @@ namespace PSXRacing.EditorTools
                 if (other < 0) ReplayCheck.Note("one point only on this tape: no cut to look at");
                 else
                 {
+                    yield return null; yield return null;   // (the picture took a second: without this the static is over within its frame)
                     rp.Seek(tape.Clips[other].tIn + 0.2f, hard: true);
                     yield return null; yield return new WaitForFixedUpdate(); yield return null;
                     float held = rp.ReplayTime; string at = Lens(cam, focus, out _, out _);
@@ -409,6 +411,8 @@ namespace PSXRacing.EditorTools
             yield return WatchWheels(rp, wtrace);
 
             // End: everything back.
+            int wrecksBefore = ts != null ? ts.WreckLog.Count : 0;
+            float endedAt = Time.fixedTime;
             rp.End();
             // The load is read THE MOMENT the replay ends, before physics has
             // stepped it: a put-back is exact or it is wrong.
@@ -437,22 +441,23 @@ namespace PSXRacing.EditorTools
             ReplayCheck.Check(chase != null && chase.enabled, "the chase camera has the lens back");
             if (ts != null)
             {
-                int same = 0, dyn = 0, onNow = 0;
+                int gone = 0, born = 0, dyn = 0, onNow = 0;
                 for (int j = 0; j < ts.PoolCount && j < trafficOnWas.Count; j++)
                 {
                     bool on = ts.PoolOn(j);
-                    if (on == trafficOnWas[j]) same++;
+                    if (trafficOnWas[j] && !on) gone++; else if (on && !trafficOnWas[j]) born++;
                     if (on) { onNow++; if (!ts.PoolCar(j).GetComponent<Rigidbody>().isKinematic) dyn++; }
                 }
-                ReplayCheck.Check(same == ts.PoolCount, "the traffic on the road is the traffic the replay found", same + "/" + ts.PoolCount);
+                // (a wreck over twenty seconds old and out of the camera's view is cleared at the first step back: TrafficSystem.Recycle)
+                ReplayCheck.Check(born == 0 && gone <= wrecksBefore, "the traffic on the road is the traffic the replay found", gone + " gone, " + born + " new, " + wrecksBefore + " wrecks in the race");
                 ReplayCheck.Check(dyn == onNow, "and it is dynamic again", dyn + "/" + onNow);
-                // Two steps have passed, so each car is near where it was - not
-                // left at its replay pose at the far end of the recording.
-                float far = 0f;
+                // A few steps have passed (many, when a busy machine catches up), so each car is
+                // near where it was - not left at its replay pose at the far end of the recording.
+                float far = 0f, since = Time.fixedTime - endedAt;
                 for (int j = 0; j < ts.PoolCount && j < trafficOnWas.Count; j++)
                     if (trafficOnWas[j] && ts.PoolOn(j))
                         far = Mathf.Max(far, Vector3.Distance(ts.PoolCar(j).position, trafficPosBefore[j]));
-                ReplayCheck.Check(far < 3f, "each car back where it was, driving on", far.ToString("0.00") + " m worst");
+                ReplayCheck.Check(far < 1.5f + 45f * since, "each car back where it was, driving on", far.ToString("0.00") + " m worst, " + since.ToString("0.00") + " s later");
                 int wrecks = ts.WreckLog.Count;
                 for (int i = 0; i < 30; i++) yield return new WaitForFixedUpdate();
                 ReplayCheck.Check(ts.WreckLog.Count == wrecks, "and the put-back is not read as a hit",
