@@ -173,6 +173,8 @@ namespace PSXRacing.EditorTools
                         CityMeshes.MsTrace = null;
                     }
                 }
+                // P7P_MSTRACE=<file>: every median station of the tiles drawn below, as the medians' builder reads it
+                string mt = Environment.GetEnvironmentVariable("P7P_MSTRACE"); if (!string.IsNullOrEmpty(mt)) { var mw = new StreamWriter(mt) { AutoFlush = true }; CityMeshes.MsTrace = q => { lock (mw) mw.WriteLine(q); }; }
                 foreach (var stS in (Environment.GetEnvironmentVariable("P7P_STATES") ?? "off,on").Split(','))
                 {
                     bool on = stS.Trim() == "on"; CityMeshes.SurveyPatchOn = on; CityMeshes.OnePaveReset(); var cache = new Dictionary<long, List<Tr>>();

@@ -34,6 +34,9 @@ namespace PSXRacing.City
         const float MsSlope = 0.35f, MsLapM = 0.08f, MsDropM = 0.012f;
         /// <summary>An island ends this far from a track's centre line; read this far past the tile; the largest nose radius.</summary>
         const float MsRailM = 3.0f, MsReadM = 80f, MsNoseM = 3f;
+        /// <summary>A median this wide keeps its island beside the crosswalk, up to where the crossing road's corner has come in this far.</summary>
+        internal const float MsWideM = 8f; const float MsCornerM = 0.4f;
+        static bool MsMeets(MsRun R, int j) => R.meet != null && j >= 0 && j < R.n && R.meet[j];
         const byte MsNone = 0, MsIsland = 1, MsOpen = 2, MsShut = 3;
 
         /// <summary>Tools: a median this wide between these two is a fast road's flat grass, with no kerb.</summary>
@@ -190,7 +193,8 @@ namespace PSXRacing.City
         sealed class MsRun
         {
             public List<Vector3[]> gores; public List<int> goreE;   // (the wedge in front of the node a divided street parts at: MsSplitGore)
-            public MsChain c; public int i0, n; public float[] S, s, D, yP, yQ, ra, rb, ya, yb, eA, eB, k, ts; public Vector2[] P, N; public int[] e, tw, fan; public byte[] st, top; public bool[] wide, keep; public bool sub; public int inner;   // (inner: which side is a track's bed, 1 = A, 2 = B)
+            public MsChain c; public int i0, n; public float[] S, s, D, yP, yQ, ra, rb, ya, yb, eA, eB, k, ts; public Vector2[] P, N; public int[] e, tw, fan, own; public byte[] st, top; public bool[] wide, keep, meet; public bool sub;   // (meet: here the junction's own corner builders lay the land: MsRead)
+             public int inner;   // (inner: which side is a track's bed, 1 = A, 2 = B)
             public byte[] pk, pd, track; public float[] pa, pb;   // (the median plan's word: CityMeshes.MedianPlan.cs)
             public float[] t0, t1, h0, h1; public bool[] bed; public List<MsCap> caps;   // a track's bed in it: from t0 to t1, the stone's top at either side
             public Vector2 A(int i) => P[i] + N[i] * eA[i]; public Vector2 B(int i) => P[i] + N[i] * eB[i];
@@ -349,10 +353,17 @@ namespace PSXRacing.City
             foreach (var r in l) if (s >= r.x - 1.01f && s <= r.y + 1.01f) return true; return false;
         }
 
+        /// <summary>Is the strip beside carriageway e at s a wide median this pass has read (a track along it, or the land at the junction's corner): no asphalt is laid in it for a stop bar or a crosswalk.</summary>
+        static bool MsLeaves(CityMap.Edge e, float s)
+        {
+            if (!MedianSolidOn || !msSolved || !msLeft.TryGetValue(e.index, out var l)) return false; foreach (var r in l) if (s >= r.x - 1.01f && s <= r.y + 1.01f) return true; return false;
+        }
+        static readonly Dictionary<int, List<Vector2>> msLeft = new Dictionary<int, List<Vector2>>();
+
         /// <summary>Reads every median strip of the tile (TileSteps, before the roads are laid).</summary>
         static void MsSolve(CityMap map, Trims trims, Vector2 min, Vector2 max)
         {
-            msRuns.Clear(); msMine.Clear(); msPieces.Clear(); foreach (var l in msGrid.Values) l.Clear(); msHaveE.Clear(); msHaveN.Clear(); msSolved = false; msStrips.Clear(); foreach (var l in msStripGrid.Values) l.Clear();
+            msRuns.Clear(); msMine.Clear(); msLeft.Clear(); msPieces.Clear(); foreach (var l in msGrid.Values) l.Clear(); msHaveE.Clear(); msHaveN.Clear(); msSolved = false; msStrips.Clear(); foreach (var l in msStripGrid.Values) l.Clear();
             ciNow.Clear(); if (!MedianSolidOn || !CurbMedianOn) return;
             var clock = System.Diagnostics.Stopwatch.StartNew(); MsChains(map); msSegs.Clear(); var pad = Vector2.one * 24f; map.EdgeSegsInRect(min - pad, max + pad, msSegs); var win = new Dictionary<int, List<Vector2>>();
             foreach (int pk in msSegs)
@@ -399,7 +410,7 @@ namespace PSXRacing.City
         {
             int i0 = Mathf.Max(0, Mathf.FloorToInt(lo)), i1 = Mathf.Min(Mathf.CeilToInt(c.len), Mathf.CeilToInt(hi)), n = i1 - i0 + 1; if (n < 3) return;
             var R = new MsRun { c = c, i0 = i0, n = n, S = new float[n], s = new float[n], D = new float[n], yP = new float[n], yQ = new float[n], ra = new float[n], rb = new float[n], ya = new float[n], yb = new float[n], eA = new float[n], eB = new float[n], k = new float[n], ts = new float[n],
-                P = new Vector2[n], N = new Vector2[n], e = new int[n], tw = new int[n], fan = new int[n], st = new byte[n], top = new byte[n], wide = new bool[n], keep = new bool[n] };
+                P = new Vector2[n], N = new Vector2[n], e = new int[n], tw = new int[n], fan = new int[n], own = new int[n], st = new byte[n], top = new byte[n], wide = new bool[n], keep = new bool[n] };
             byte[] r2 = null; List<Vector4>[] gp = null; float[] t0 = null, t1 = null; var own = MsOpens(map, trims, c); bool any = false; var why = MsTrace != null ? new string[n] : null;
             for (int i = 0; i < n; i++)
             {
@@ -416,7 +427,7 @@ namespace PSXRacing.City
                 int oa = 0, ob = 0; float ra = float.NaN, ya = 0f; foreach (var v in msIv) { if (float.IsNaN(ra)) { if (v.d0 <= cA + 0.3f && v.d1 >= cA - 0.3f) { ra = v.d1; ya = v.y1; oa = v.own; } } else if (v.d0 <= ra + 0.06f && v.d1 > ra) { ra = v.d1; ya = v.y1; oa = v.own; } }
                 if (!float.IsNaN(ra)) for (int again = 0; again < 3; again++) foreach (var v in msIv) if (v.d0 <= ra + 0.06f && v.d1 > ra) { ra = v.d1; ya = v.y1; oa = v.own; }
                 float rb = float.NaN, yb = 0f; for (int again = 0; again < 4; again++) for (int q = msIv.Count - 1; q >= 0; q--) { var v = msIv[q]; if (float.IsNaN(rb)) { if (v.d0 <= cB + 0.3f && v.d1 >= cB - 0.3f) { rb = v.d0; yb = v.y0; ob = v.own; } } else if (v.d1 >= rb - 0.06f && v.d0 < rb) { rb = v.d0; yb = v.y0; ob = v.own; } }
-                R.fan[i] = oa < 0 ? -1 - oa : ob < 0 ? -1 - ob : -1;   // (which junction's slab the strip borders on here: its asphalt's age)
+                R.own[i] = oa >= 0 ? oa : ob >= 0 ? ob : e.index; R.fan[i] = oa < 0 ? -1 - oa : ob < 0 ? -1 - ob : -1;   // (which junction's slab the strip borders on here: its asphalt's age)
                 if (float.IsNaN(ra) || float.IsNaN(rb)) { if (why != null) why[i] = "no pavement under a carriageway"; continue; }
                 any = true; float g = rb - ra;
                 if (g < 0.02f) { R.st[i] = MsShut; R.ra[i] = R.rb[i] = 0.5f * (ra + rb); R.ya[i] = R.yb[i] = 0.5f * (ya + yb); if (why != null) why[i] = "paved"; continue; }
@@ -424,16 +435,20 @@ namespace PSXRacing.City
                 if (g > MsMaxM) { R.wide[i] = true; if (why != null) why[i] = $"wide {g:0.0}"; continue; }
                 if (Mathf.Abs(ya - yb) > 0.3f + 0.25f * Mathf.Min(g, 14f)) { if (why != null) why[i] = $"step {yb - ya:0.00} over {g:0.0}"; continue; }
                 bool mid = false; foreach (var v in msIv) if (v.d0 > ra + 0.06f && v.d1 < rb - 0.06f && v.d1 - v.d0 > 0.15f) { mid = true; break; }
+                // (a wide median runs on past the crosswalk to the crossing road's own corners; round those lies the land and the kerb of the corner builders, and the island ends on it without a nose)
+                bool jn = MsInOpen(own, S) || MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw); if (jn && D - tp - ep >= MsWideM) { if (!mid && ra - ep < MsCornerM && D - tp - rb < MsCornerM) jn = false; else { (R.meet ??= new bool[n])[i] = true; if (why != null) why[i] = $"gap {g:0.00} the corner's own land"; continue; } }
                 Vector2 qa = R.P[i] + R.N[i] * ra, qb = R.P[i] + R.N[i] * rb; int rail = MsRail(qa, qb, T);
                 if (rail == 2)
                 {
                     if (why != null) why[i] = "a track along it"; MsTrackSpan(R.P[i], R.N[i], ra, rb, T, out float d0, out float d1); if (d0 > d1) continue;
-                    r2 ??= new byte[n]; t0 ??= new float[n]; t1 ??= new float[n]; t0[i] = d0 - MsRailM; t1[i] = d1 + MsRailM; r2[i] = mid || MsInOpen(own, S) || MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw) ? MsOpen : MsIsland; continue;
+                    r2 ??= new byte[n]; t0 ??= new float[n]; t1 ??= new float[n]; t0[i] = d0 - MsRailM; t1[i] = d1 + MsRailM; r2[i] = mid || jn ? MsOpen : MsIsland; continue;
                 }
-                bool open = mid || rail == 1 || MsInOpen(own, S) || MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw);
-                if (mid && rail == 0 && !MsInOpen(own, S) && !MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw) && MsLanesAlong(map, qa, qb, T, ra, ya, rb, yb, out var gaps)) { (gp ??= new List<Vector4>[n])[i] = gaps; open = false; }
+                bool open = mid || rail == 1 || jn;
+                if (mid && rail == 0 && !jn && MsLanesAlong(map, qa, qb, T, ra, ya, rb, yb, out var gaps)) { (gp ??= new List<Vector4>[n])[i] = gaps; open = false; }
                 R.st[i] = open ? MsOpen : MsIsland; if (why != null) why[i] = $"gap {g:0.00}{(mid ? (open ? " a road in it" : $" a lane along it, {gp[i].Count} gaps") : "")}{(rail == 1 ? " a track" : "")}{(MsInOpen(own, S) ? " own junction" : "")}{(MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw) ? " twin's junction" : "")}";
             }
+            // (such a stretch lies between the island and the crossing road; one with no island at either end is part of the crossing)
+            if (R.meet != null) for (int i = 0; i < n;) { if (!R.meet[i]) { i++; continue; } int a = i; while (i < n && R.meet[i]) i++; bool Isl(int j) => j < 0 || j >= n || R.st[j] == MsIsland || (r2 != null && r2[j] == MsIsland); if (Isl(a - 1) || Isl(i)) continue; for (int j = a; j < i; j++) { R.meet[j] = false; R.st[j] = MsOpen; } }
             if (!any && why == null) return; if (gp != null && r2 == null) { MsBeside(map, trims, R, gp); if (why != null) MsSay(R, why); return; }
             if (gp != null) for (int i = 0; i < n; i++) if (gp[i] != null) R.st[i] = MsOpen;
             R.track = r2; MsPlan(map, R, false); MsShape(map, R); MsRoundEnds(map, trims, R); MsSplitGore(map, R, 1); MsSplitGore(map, R, -1);
@@ -441,13 +456,14 @@ namespace PSXRacing.City
             {
                 if (R.st[i] == MsNone) continue; MsNote(R.e[i], R.s[i]); MsNote(R.tw[i], R.ts[i]);
             }
+            for (int i = 0; i < n; i++) if (MsMeets(R, i) || R.wide[i] || (r2 != null && r2[i] != 0)) { MsNoteIn(msLeft, R.e[i], R.s[i]); MsNoteIn(msLeft, R.tw[i], R.ts[i]); }
             R.t0 = t0; R.t1 = t1; if (r2 != null) { R.bed = new bool[n]; for (int i = 0; i < n; i++) R.bed[i] = r2[i] != 0; }
             msRuns.Add(R);
             // A MEDIAN WITH TRACK ALONG IT (the light rail in North Tryon Street and beside South Boulevard): an island on either side of the
             // track's bed, each closed like any other; between them the bed's trough (MsTroughs)
             for (int side = 0; side < 2 && r2 != null; side++)
             {
-                var Q = new MsRun { sub = true, inner = side == 0 ? 2 : 1, c = c, i0 = i0, n = n, S = R.S, s = R.s, D = R.D, yP = R.yP, yQ = R.yQ, P = R.P, N = R.N, e = R.e, tw = R.tw, fan = R.fan, ts = R.ts, ra = (float[])R.ra.Clone(), rb = (float[])R.rb.Clone(), ya = (float[])R.ya.Clone(), yb = (float[])R.yb.Clone(), eA = new float[n], eB = new float[n], k = new float[n], st = new byte[n], top = new byte[n], wide = new bool[n], keep = new bool[n] }; bool some = false;
+                var Q = new MsRun { sub = true, inner = side == 0 ? 2 : 1, c = c, i0 = i0, n = n, S = R.S, s = R.s, D = R.D, yP = R.yP, yQ = R.yQ, P = R.P, N = R.N, e = R.e, tw = R.tw, fan = R.fan, own = R.own, ts = R.ts, ra = (float[])R.ra.Clone(), rb = (float[])R.rb.Clone(), ya = (float[])R.ya.Clone(), yb = (float[])R.yb.Clone(), eA = new float[n], eB = new float[n], k = new float[n], st = new byte[n], top = new byte[n], wide = new bool[n], keep = new bool[n], meet = R.meet }; bool some = false;
                 for (int i = 0; i < n; i++)
                 {
                     if (r2[i] == 0) continue; float d = side == 0 ? t0[i] : t1[i], y = R.Y(i, d); if (side == 0) { Q.rb[i] = d; Q.yb[i] = y; } else { Q.ra[i] = d; Q.ya[i] = y; }
@@ -492,7 +508,7 @@ namespace PSXRacing.City
             }
             for (int id = 0; id < runs; id++)
             {
-                var Q = new MsRun { c = R.c, i0 = R.i0, n = n, S = R.S, s = R.s, D = R.D, yP = R.yP, yQ = R.yQ, P = R.P, N = R.N, e = R.e, tw = R.tw, fan = R.fan, ts = R.ts, ra = (float[])R.ra.Clone(), rb = (float[])R.rb.Clone(), ya = (float[])R.ya.Clone(), yb = (float[])R.yb.Clone(), eA = new float[n], eB = new float[n], k = new float[n], st = new byte[n], top = new byte[n], wide = R.wide, keep = new bool[n] };
+                var Q = new MsRun { c = R.c, i0 = R.i0, n = n, S = R.S, s = R.s, D = R.D, yP = R.yP, yQ = R.yQ, P = R.P, N = R.N, e = R.e, tw = R.tw, fan = R.fan, own = R.own, ts = R.ts, ra = (float[])R.ra.Clone(), rb = (float[])R.rb.Clone(), ya = (float[])R.ya.Clone(), yb = (float[])R.yb.Clone(), eA = new float[n], eB = new float[n], k = new float[n], st = new byte[n], top = new byte[n], wide = R.wide, keep = new bool[n] };
                 for (int i = 0; i < n; i++) { int q = run[i] == null ? -1 : run[i].IndexOf(id); if (q < 0) continue; var g = gp[i][q]; Q.st[i] = R.st[i]; Q.ra[i] = g.x; Q.rb[i] = g.y; Q.ya[i] = g.z; Q.yb[i] = g.w; }
                 // (where the lane's blunt end parts one strip in two, or two run together: the row before belongs to both, or a metre stays unlaid)
                 for (int i = 0; i < n; i++)
@@ -519,16 +535,17 @@ namespace PSXRacing.City
                 var c = msOf[id]; if (c == null || c.id != id || c.loop) continue;
                 for (float lo = 0f; lo < c.len; lo += Step)
                 {
-                    msRuns.Clear(); msMine.Clear(); msPieces.Clear(); foreach (var l in msGrid.Values) l.Clear(); msHaveE.Clear(); msHaveN.Clear(); float hi = Mathf.Min(c.len, lo + Step - 1f); var p = MsEdgeAt(map, c, 0.5f * (lo + hi), out float sm).PointAt(sm);
+                    msRuns.Clear(); msMine.Clear(); msLeft.Clear(); msPieces.Clear(); foreach (var l in msGrid.Values) l.Clear(); msHaveE.Clear(); msHaveN.Clear(); float hi = Mathf.Min(c.len, lo + Step - 1f); var p = MsEdgeAt(map, c, 0.5f * (lo + hi), out float sm).PointAt(sm);
                     CityRail.TracksNear(p - Vector2.one * 300f, p + Vector2.one * 300f, msTracks); MsRead(map, trims, c, lo, hi); if (msRuns.Count == 0) continue; var R = msRuns[0];
                     for (int i = 0; i < R.n; i++) if ((R.i0 + i) % every == 0 && R.tw[i] >= 0) row(id, R.S[i], R.e[i], R.s[i], R.tw[i], R.ts[i], R.P[i], R.N[i], R.D[i], R.ra[i], R.rb[i], R.wide[i] ? 4 : R.st[i]);
                 }
             }
-            msRuns.Clear(); msMine.Clear(); msPieces.Clear(); foreach (var l in msGrid.Values) l.Clear(); msHaveE.Clear(); msHaveN.Clear(); msTracks.Clear();
+            msRuns.Clear(); msMine.Clear(); msLeft.Clear(); msPieces.Clear(); foreach (var l in msGrid.Values) l.Clear(); msHaveE.Clear(); msHaveN.Clear(); msTracks.Clear();
         }
-        static void MsNote(int e, float s)
+        static void MsNote(int e, float s) => MsNoteIn(msMine, e, s);
+        static void MsNoteIn(Dictionary<int, List<Vector2>> d, int e, float s)
         {
-            if (!msMine.TryGetValue(e, out var l)) msMine[e] = l = new List<Vector2>();
+            if (!d.TryGetValue(e, out var l)) d[e] = l = new List<Vector2>();
             for (int i = 0; i < l.Count; i++) if (s >= l[i].x - 2.5f && s <= l[i].y + 2.5f) { l[i] = new Vector2(Mathf.Min(l[i].x, s), Mathf.Max(l[i].y, s)); return; }
             l.Add(new Vector2(s, s));
         }
@@ -604,7 +621,7 @@ namespace PSXRacing.City
             // the top: how far to the island's ends along the pair
             for (int i = 0; i < n;)
             {
-                if (st[i] != MsIsland) { i++; continue; } int a = i; while (i < n && st[i] == MsIsland) i++; int b = i - 1; float mw = 0f; for (int j = a; j <= b; j++) mw += (R.eB[j] - R.eA[j]) / (b - a + 1); bool openA = a > 0 && !R.wide[a - 1], openB = b < n - 1 && !R.wide[b + 1];
+                if (st[i] != MsIsland) { i++; continue; } int a = i; while (i < n && st[i] == MsIsland) i++; int b = i - 1; float mw = 0f; for (int j = a; j <= b; j++) mw += (R.eB[j] - R.eA[j]) / (b - a + 1); bool openA = a > 0 && !R.wide[a - 1] && !MsMeets(R, a - 1), openB = b < n - 1 && !R.wide[b + 1] && !MsMeets(R, b + 1);
                 for (int j = a; j <= b; j++)
                 {
                     var e = map.edges[R.e[j]]; var tw = map.edges[R.tw[j]]; float w = R.eB[j] - R.eA[j], da = openA ? R.S[j] - R.S[a] : 1000f, db = openB ? R.S[b] - R.S[j] : 1000f; bool conc = MedianConcreteWays.Contains(e.wayId) || MedianConcreteRoad(e), narrow = w < MsConcreteMaxM; byte t;
@@ -740,7 +757,7 @@ namespace PSXRacing.City
 
         /// <summary>Does the island end in a nose here? Not where it only goes on wider, and not where a grass median without a kerb runs up to a
         /// bridge: the ground goes on there.</summary>
-        static bool MsRounded(MsRun R, int i, int d) { int j = i + d; return j >= 0 && j < R.n && !R.wide[j] && !(R.st[j] == MsNone && R.k[i] <= 0f); }
+        static bool MsRounded(MsRun R, int i, int d) { int j = i + d; return j >= 0 && j < R.n && !R.wide[j] && !MsMeets(R, j) && !(R.st[j] == MsNone && R.k[i] <= 0f); }
 
         static void MsLay(CityMap map, Trims trims, TileMeshes tm, MsRun R, Vector2 min, Vector2 max)
         {
@@ -764,7 +781,7 @@ namespace PSXRacing.City
                 bool need = s0 != MsIsland || s1 != MsIsland || R.eA[i] - R.ra[i] > 0.02f || R.rb[i] - R.eB[i] > 0.02f || R.eA[i + 1] - R.ra[i + 1] > 0.02f || R.rb[i + 1] - R.eB[i + 1] > 0.02f || Mathf.Abs(R.ra[i] - R.ra[i + 1]) > 0.1f || Mathf.Abs(R.rb[i] - R.rb[i + 1]) > 0.1f;
                 if (!need) foreach (var (a, b, r0, r1) in from) if ((MsRounded(R, a, -1) && i >= a && R.S[i] < R.S[a] + MsNoseM + 0.5f) || (MsRounded(R, b, +1) && i <= b && R.S[i + 1] > R.S[b] - MsNoseM - 0.5f)) { need = true; break; }
                 if (!need) continue; MsOpenM += R.S[i + 1] - R.S[i];
-                int sf = R.fan[i] >= 0 ? -1 - R.fan[i] : R.fan[i + 1] >= 0 ? -1 - R.fan[i + 1] : R.e[i]; if (sheetFor != sf || sf >= 0) { sheetFor = sf; sheet = buckets[(int)SlotOf(JunctionProfile, sf < 0 ? FanSurface(map, trims, -1 - sf) : SpSurfaceAt(map, trims, map.edges[sf], R.e[i] == R.e[i + 1] ? 0.5f * (R.s[i] + R.s[i + 1]) : R.s[i]))]; }
+                int sf = R.fan[i] >= 0 ? -1 - R.fan[i] : R.fan[i + 1] >= 0 ? -1 - R.fan[i + 1] : R.st[i] == MsOpen ? R.own[i] : R.e[i]; if (sheetFor != sf || sf >= 0) { sheetFor = sf; sheet = buckets[(int)SlotOf(JunctionProfile, sf < 0 ? FanSurface(map, trims, -1 - sf) : (sf != R.e[i] ? SurfaceOf(map.edges[sf], false) : SpSurfaceAt(map, trims, map.edges[sf], R.e[i] == R.e[i + 1] ? 0.5f * (R.s[i] + R.s[i + 1]) : R.s[i])))]; }
                 float dA = Mathf.Min(R.ra[i], R.ra[i + 1]) - 0.3f, dB = Mathf.Max(R.rb[i], R.rb[i + 1]) + 0.3f; Vector3 v0 = R.V(i, R.inner == 1 ? R.ra[i] : dA, -MsDrop), v1 = R.V(i, R.inner == 2 ? R.rb[i] : dB, -MsDrop), v2 = R.V(i + 1, R.inner == 2 ? R.rb[i + 1] : dB, -MsDrop), v3 = R.V(i + 1, R.inner == 1 ? R.ra[i + 1] : dA, -MsDrop);
                 MsSheet(sheet, o, v0, v1, v2, R.S[i], R.S[i + 1]); MsSheet(sheet, o, v0, v2, v3, R.S[i], R.S[i + 1]);
             }
@@ -773,8 +790,8 @@ namespace PSXRacing.City
             {
                 bool drew = false;
                 for (int j = r0; j + 1 < r1; j++) { var p = msRow[j]; var q = msRow[j + 1]; if (!Mine(0.25f * (p.a0 + p.b0 + q.a0 + q.b0))) continue; drew = true; MsSpan(p, q, o, sheet); MsIslandM += Mathf.Abs(q.S - p.S); }
-                if (Mine(0.5f * (msRow[r0].a0 + msRow[r0].b0))) { MsIslands++; if (msRow[r0].nose) MsEnd(msRow[r0], msRow[r0 + 1], o); }
-                if (msRow[r1 - 1].nose && Mine(0.5f * (msRow[r1 - 1].a0 + msRow[r1 - 1].b0))) MsEnd(msRow[r1 - 1], msRow[r1 - 2], o);
+                if (Mine(0.5f * (msRow[r0].a0 + msRow[r0].b0))) { MsIslands++; if (msRow[r0].nose || MsMeets(R, a - 1)) MsEnd(msRow[r0], msRow[r0 + 1], o); }
+                if ((msRow[r1 - 1].nose || MsMeets(R, b + 1)) && Mine(0.5f * (msRow[r1 - 1].a0 + msRow[r1 - 1].b0))) MsEnd(msRow[r1 - 1], msRow[r1 - 2], o);
                 if (drew) MsPlants(map, R, a, b, min, max, o);
             }
             if (R.gores != null) for (int i = 0; i < R.gores.Count; i++)

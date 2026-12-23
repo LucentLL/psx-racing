@@ -684,6 +684,7 @@ namespace PSXRacing.City
                                                          sFar = mouth + dir * (CrossInsetM + cwWide), sStop = mouth + dir * cwBack });
                         }
                         float stopBack = cw ? cwBack : StopBackM;
+                        if (!cw && !warrant && CpPhotoBar(map, trims, e, n, out float photoBack) && MakeApproach(map, trims, e, n, out var apb, photoBack)) { j.approaches.Add(apb); cpBar[((long)ei << 1) | (e.b == n ? 1L : 0L)] = photoBack; continue; }   // (MEDIANS-1222)
                         if (round2 && !cw)
                         {
                             // round 2: the stop line where its own tag stands (a mapper puts a directed
@@ -1857,6 +1858,7 @@ namespace PSXRacing.City
                 for (int s = 0; s < 2; s++)
                 {
                     var q = new Vector3(p.x, y, p.y) + u3 * (c0 + (s == 0 ? -0.5f : 0.5f) * bw);
+                    if (CityMeshes.MouthPlanOn && CityMeshes.MpFanY(mapNow, trimsNow, a.node, new Vector2(q.x, q.z), out float fanY)) q.y = fanY + 0.03f;   // (a bar in front of the arm's mouth lies on the junction's paving)
                     vs.Add(q); ns.Add(Vector3.up); cols.Add(CellPaint); wire.Add(Vector2.zero);
                     uvs.Add(new Vector2(o, s * bw));
                 }
