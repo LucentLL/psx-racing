@@ -303,6 +303,8 @@ namespace PSXRacing.EditorTools
                     PSXScreenshotTool.HeightOverride = 1080;
                     bool was = GroundSky.On;
                     GroundSky.On = true; yield return Grab(cam, "new_" + stem + tail);
+                    // (a third picture where rock stands: LAB rockshade ON over the same baked sky)
+                    if (spotId.StartsWith("rock") || spotId.StartsWith("side")) { bool rs = RockShade.On; RockShade.On = true; yield return Grab(cam, "shade_" + stem + tail); RockShade.On = rs; }
                     GroundSky.On = false;
                     foreach (var m in keyed) if (m.name.Contains("_Bank")) m.DisableKeyword("PSX_SKYVIS");
                     yield return Grab(cam, "old_" + stem + tail);
