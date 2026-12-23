@@ -17,7 +17,8 @@ namespace PSXRacing.EditorTools
     /// longest deck, or a route fraction), PSX_BL_VIEWS (comma list:
     /// "chase"; "sideL"/"sideR" = standing on the land 18 m off that side of
     /// the deck, looking back at it; "highL"/"highR" = 12 m over the road,
-    /// looking down at the land 14 m off that side), PSX_BL_PAIR (1: each
+    /// looking down at the land 14 m off that side; "mouthL"/"mouthR" =
+    /// a driver stopped 15 m before it, looking into a side road), PSX_BL_PAIR (1: each
     /// view twice, the bake on (after_) and PSX_SKYVIS off on every material
     /// (before_) - the colour is read only under the keyword, so off is
     /// exactly the venue without the bake), PSX_BL_PREFIX (the file prefix
@@ -276,7 +277,12 @@ namespace PSXRacing.EditorTools
                 {
                     float side = v.EndsWith("L") ? -1f : 1f;
                     Vector3 eye, look;
-                    if (v.StartsWith("side"))
+                    if (v.StartsWith("mouth"))      // from the driver's eye, stopped before a side road and looking into it (m = its own metres)
+                    {
+                        eye = at - fwd * 15f + right * (path.roadWidth * (side > 0f ? -0.25f : 0.25f)) + Vector3.up * 1.25f;
+                        look = at + right * (side * 14f) + Vector3.up * 1.6f;
+                    }
+                    else if (v.StartsWith("side"))
                     {
                         Vector3 foot = at + right * (side * 18f) - fwd * 6f;
                         eye = new Vector3(foot.x, Ground(foot, at.y) + 3f, foot.z);
@@ -323,7 +329,7 @@ namespace PSXRacing.EditorTools
                     yield return Grab(cam, "before_" + stem + tail);
                     foreach (var m in keyed) m.EnableKeyword("PSX_SKYVIS");
                 }
-                else yield return Grab(cam, BakedLightShots.prefix + "_" + stem + tail);
+                else { PSXScreenshotTool.HeightOverride = 1080; yield return Grab(cam, BakedLightShots.prefix + "_" + stem + tail); PSXScreenshotTool.HeightOverride = 0; }
                 }
                 if (v == "seat") ChaseCamera.SetView(keepView);
                 if (posed && rig != null) rig.enabled = true;
