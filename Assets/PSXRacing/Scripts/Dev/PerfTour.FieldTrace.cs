@@ -562,6 +562,7 @@ namespace PSXRacing
                           ", " + (along ? s : e.length - s).ToString("0", FtCI) + " m past a junction, " + (along ? e.length - s : s).ToString("0", FtCI) + " m to the next");
             }
             Say(sb.ToString()); Post(id + "_start.txt", sb.ToString().Replace(" | ", "\n"));
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;   // -nographics: the numbers only
 
             var head = Flat(list[0].transform.forward); var mid = Vector3.zero;
             float lo = float.MaxValue, hi = float.MinValue;

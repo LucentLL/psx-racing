@@ -243,6 +243,8 @@ namespace PSXRacing
             if (!string.IsNullOrEmpty(stageArg))
             {
                 yield return StageTour(hour, weather);
+                // (STARTSIDE 12-22) stage=...&gridpic=only&spawnpic=1: the race grids, then free roam's start, on one load of the city
+                if (ShotLink.Query(Request() ?? "", "spawnpic") == "1") { ArcadeMode.Simulate(false); RaceHandoff.ClearAll(); Time.timeScale = 1f; goto freeRoam; }
                 Post("done.txt", "DONE " + tag);
                 Say("DONE " + tag);
                 yield return new WaitForSecondsRealtime(1f);
@@ -253,6 +255,7 @@ namespace PSXRacing
 #endif
                 yield break;
             }
+            freeRoam:
             LifeHomeScreen.PendingTab = "charlotte";
             LifeSimManager.Save();
             SceneManager.LoadScene(0);
