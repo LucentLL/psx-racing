@@ -108,6 +108,18 @@ namespace PSXRacing
         /// for its bigger texels, and the top foot of a tunnel's wall - that
         /// close under its own roof - came out lit, in stripes.</summary>
         public const float DepthBiasM = 0.06f, SkyDepthBiasM = 0.10f;
+        /// <summary>
+        /// A KERB IS NOT A ROOF (12-23). The sky's map is read once, in whole texels (35 cm), and a kerb stands 14 or 15 cm
+        /// over the asphalt - more than the bias above. A texel with the kerb in its middle reaches up to half its own width
+        /// onto the road, and the asphalt there lost its sky: dark wedges at the kerb's foot, a staircase along every curve
+        /// or slant (seen in front of the player's own door). Charlotte leaves its kerbs out of both maps
+        /// (<see cref="Exclude"/>); the kerbs of the built scenes (WorldKit.Kerb in the town, KerbL / KerbR on the
+        /// tracks) are left out of the sky's here, by their name. In the sun's map they stay: that shadow is real.
+        /// </summary>
+        static bool Kerbstone(Renderer r) =>
+            r.gameObject.layer == City.CityWorld.RoadLayer && r.name.IndexOf("Kerb", System.StringComparison.Ordinal) >= 0;
+        /// <summary>Tools only (KerbShadeCheck's "before"): kerbs are roofs again. Never set by the game.</summary>
+        public static bool KerbsAreRoofs;
         /// <summary>Nothing smaller than this casts, metres across: a bolt's
         /// shadow is under a pixel and is a draw call all the same. And
         /// nothing under <see cref="MinRoofM"/> across is a ROOF.</summary>
@@ -193,6 +205,8 @@ namespace PSXRacing
             public Material[] mats;
             public int solids;
             public bool moves;
+            /// <summary>Never a roof (see Kerbstone).</summary>
+            public bool kerb;
             public Vector3 centre;
             public float radius;
             /// <summary>Every solid submesh as one, positions only; null until
@@ -616,7 +630,7 @@ namespace PSXRacing
                 }
                 if (roofsOnly)
                 {
-                    if (c.moves || c.radius * 2f < MinRoofM) continue;
+                    if (c.moves || c.radius * 2f < MinRoofM || c.kerb && !KerbsAreRoofs) continue;
                 }
                 else if (InCarMap(c)) continue;
                 else if (c.moves) Measure(c);
@@ -769,14 +783,14 @@ namespace PSXRacing
             matBuf.Clear();
             if (mats == null) { notCasters.Add(r); return; }
 
-            var c = new Caster { r = r, mats = mats, solids = solids, moves = r.GetComponentInParent<Rigidbody>() != null };
+            var c = new Caster { r = r, mats = mats, solids = solids, moves = r.GetComponentInParent<Rigidbody>() != null, kerb = Kerbstone(r) };
             Measure(c);
             if (!c.moves && c.radius * 2f < MinCasterM) { notCasters.Add(r); return; }
             known[r] = c;
             casters.Add(c);
             if (c.moves) JoinGroup(c);
             // Something new that stands still may be a roof over the square.
-            if (!c.moves && c.radius * 2f >= MinRoofM) skyStale = true;
+            if (!c.moves && !c.kerb && c.radius * 2f >= MinRoofM) skyStale = true;
         }
 
         /// <summary>
