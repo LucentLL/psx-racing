@@ -38,7 +38,7 @@ namespace PSXRacing.EditorTools
             foreach (var kv in t3wThings) TownEmit(kv.Value, "StreetThings_" + kv.Key, parent);
             t3wThings.Clear();
         }
-        static void T3wReset() { t3wThings.Clear(); t3wSteps.Clear(); t3wFronts.Clear(); t3wSolid.Clear(); t3wPaved.Clear(); }
+        static void T3wReset() { t3lawnY.Clear(); t3wThings.Clear(); t3wSteps.Clear(); t3wFronts.Clear(); t3wSolid.Clear(); t3wPaved.Clear(); }
         static void T3wSolid(List<Vector3> ring) => t3wSolid.Add(ring.ToArray());
         /// <summary>A shop's street front: its wall from a to c, and how far its board walk or porch comes out of it.</summary>
         static void T3wFront(List<Vector3> ring, Vector3 a, Vector3 c, Vector3 outN, float deck, float st, int side, bool shop)
@@ -185,18 +185,21 @@ namespace PSXRacing.EditorTools
                         int np = Mathf.Max(1, Mathf.RoundToInt(len / 8.5f)); for (int k = 0; k < np; k++) { Vector3 m = p + dir * (len * (k + 0.5f) / np); any |= Slab2(m - dir * 1.1f, m + dir * 1.1f, dir, o); }
                         return any;
                     }
-                    return Slab2(p, q, dir, o);
+                    if (Slab2(p, q, dir, o)) return true; if (filler) return false;
+                    // one bad corner does not leave a whole row of doors in the leaves: the parts that can be paved are
+                    bool some = false; int parts = Mathf.Max(2, Mathf.RoundToInt(len / 2.4f)); for (int k = 0; k < parts; k++) some |= Slab2(p + dir * (len * k / parts), p + dir * (len * (k + 1) / parts), dir, o);
+                    return some;
 
                     bool Slab2(Vector3 s0, Vector3 s1, Vector3 dr, Vector3 od)
                     {
                         float L = Vector3.Distance(Flat(s0), Flat(s1)); int nc = Mathf.Max(1, Mathf.RoundToInt(L / Slab)), nr = Mathf.Max(1, Mathf.RoundToInt(deep / 1.6f)); var g = new Vector3[nc + 1, nr + 1];
                         for (int cc = 0; cc <= nc; cc++)
                         {
-                            Vector3 p0 = Vector3.Lerp(s0, s1, cc / (float)nc); float reach = Reach(p0); if (reach < 0f) return false;
+                            Vector3 p0 = Vector3.Lerp(s0, s1, cc / (float)nc); float reach = Reach(p0); if (reach < 0f) { t3wDebug.Append($" [court {p0.x:0},{p0.z:0}: no walk]"); return false; }
                             for (int rr = 0; rr <= nr; rr++)
                             {
-                                Vector3 x = p0 + od * (reach * rr / nr); if (OnWorldRoad(x.x, x.z, 0.2f) || (WorldKeepBits(x.x, x.z) & 1) != 0) return false;
-                                x.y = DrapeY(x.x, x.z) + 0.045f; g[cc, rr] = x; if (rr > 0 && Mathf.Abs(x.y - g[cc, rr - 1].y) > 0.5f * Mathf.Max(0.5f, reach / nr)) return false;
+                                Vector3 x = p0 + od * (reach * rr / nr); if (OnWorldRoad(x.x, x.z, 0.2f) || (WorldKeepBits(x.x, x.z) & 1) != 0) { t3wDebug.Append($" [court {x.x:0},{x.z:0}: road {OnWorldRoad(x.x, x.z, 0.2f)}]"); return false; }
+                                x.y = DrapeY(x.x, x.z) + 0.045f; g[cc, rr] = x; if (rr > 0 && Mathf.Abs(x.y - g[cc, rr - 1].y) > 0.5f * Mathf.Max(0.5f, reach / nr)) { t3wDebug.Append($" [court {x.x:0},{x.z:0}: step {x.y - g[cc, rr - 1].y:0.00} in {reach / nr:0.00}]"); return false; }
                             }
                         }
                         for (int cc = 0; cc < nc; cc++)
@@ -258,9 +261,41 @@ namespace PSXRacing.EditorTools
         {
             var y = new float[16]; float lo = float.MaxValue, hi = float.MinValue;
             for (int i = 0; i < 16; i++) { y[i] = DrapeY(x0 + i % 4 * WorldKeepCell / 3f, z0 + i / 4 * WorldKeepCell / 3f); lo = Mathf.Min(lo, y[i]); hi = Mathf.Max(hi, y[i]); }
-            if (hi - lo > 2.4f) return true;
+            if (hi - lo > 1.3f) return true;   // (12-22) steeper than one in three nobody mows it: the leaf ground stays (a flat green slab on the bank at 7235 m)
             for (int i = 0; i < 16; i++) if (i % 4 < 3 && Mathf.Abs(y[i + 1] - y[i]) > 0.95f || i < 12 && Mathf.Abs(y[i + 4] - y[i]) > 0.95f) return true;
             return false;
+        }
+
+        static readonly Dictionary<long, float> t3lawnY = new Dictionary<long, float>();
+        /// <summary>The ground's height at a half-step corner of the lawns' 1 m lattice.</summary>
+        static float T3LawnG(int hx, int hz)
+        {
+            long k = ((long)hx << 32) ^ (uint)hz; if (t3lawnY.TryGetValue(k, out float y)) return y;
+            return t3lawnY[k] = DrapeY(worldKeepX0 + hx * LawnStep * 0.5f, worldKeepZ0 + hz * LawnStep * 0.5f);
+        }
+        /// <summary>A lattice corner of the lawn: over the ground there and over every ridge half way to its neighbours.</summary>
+        static Vector3 T3LawnV(int gx, int gz, float lift)
+        {
+            int hx = gx * 2, hz = gz * 2; float y = T3LawnG(hx, hz), up = 0f;
+            for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if (dx != 0 || dz != 0) up = Mathf.Max(up, T3LawnG(hx + dx, hz + dz) - (y + T3LawnG(hx + 2 * dx, hz + 2 * dz)) * 0.5f);
+            return new Vector3(worldKeepX0 + gx * LawnStep, y + lift + Mathf.Min(up, 0.35f), worldKeepZ0 + gz * LawnStep);
+        }
+        /// <summary>One 3 m cell of a mown lawn in 1 m pieces; <paramref name="cut"/>: 0 whole, 1 to 4 the north-east, north-west, south-east, south-west corner cut off.</summary>
+        static void T3LawnCell(TownBuf buf, string key, int c, int r, int cut, float lift)
+        {
+            Vector2 U(Vector3 p) => new Vector2(p.x / 4f, p.z / 4f);
+            for (int j = 0; j < LawnSub; j++)
+                for (int i = 0; i < LawnSub; i++)
+                {
+                    int n = cut == 0 ? -1 : (cut == 1 || cut == 3 ? i : LawnSub - 1 - i) + (cut == 1 || cut == 2 ? j : LawnSub - 1 - j); if (n > LawnSub - 1) continue;
+                    int gx = c * LawnSub + i, gz = r * LawnSub + j;
+                    Vector3 sw = T3LawnV(gx, gz, lift), se = T3LawnV(gx + 1, gz, lift), ne = T3LawnV(gx + 1, gz + 1, lift), nw = T3LawnV(gx, gz + 1, lift);
+                    if (n < LawnSub - 1) buf.Quad(key, sw, se, ne, nw, U(sw), U(se), U(ne), U(nw));
+                    else if (cut == 1) buf.Tri(key, sw, se, nw, U(sw), U(se), U(nw));
+                    else if (cut == 2) buf.Tri(key, sw, se, ne, U(sw), U(se), U(ne));
+                    else if (cut == 3) buf.Tri(key, sw, ne, nw, U(sw), U(ne), U(nw));
+                    else buf.Tri(key, se, ne, nw, U(se), U(ne), U(nw));
+                }
         }
 
         static readonly Dictionary<string, string> t3SidePlain = new Dictionary<string, string>();

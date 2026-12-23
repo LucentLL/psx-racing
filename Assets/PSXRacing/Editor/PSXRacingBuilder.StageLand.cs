@@ -674,6 +674,11 @@ namespace PSXRacing.EditorTools
                         edges++;
                     }
                     bool diag = open == 2 && ((nN && nE) || (nN && nW) || (nS && nE) || (nS && nW));
+                    if (t3lawn && !isSand && LawnFine)
+                    {
+                        // (bldgmtn 12-22) TOWN 3: one connected sheet over the ground's own ridges (pieces lifted one by one let the soil through in streaks)
+                        T3LawnCell(buf, k, c, r, !diag ? 0 : nN && nE ? 1 : nN && nW ? 2 : nS && nE ? 3 : 4, lift); grass++; continue;
+                    }
                     if (LawnFine && !diag)
                     {
                         // (verge-1217 round 3) THE LAWN FOLLOWS ITS GROUND: a 3 m cell draped at its four corners cut through a
