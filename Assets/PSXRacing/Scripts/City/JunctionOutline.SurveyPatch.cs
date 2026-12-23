@@ -199,6 +199,8 @@ namespace PSXRacing.City
             {
                 b = SpSolve(map, t, n, tr, out why);
                 // (PATCH-4) no row clear inside the survey's disc: try again with the rows allowed beyond it (county_walks)
+                // (ROADSALL) again with a divided road's median side as its own edge
+                if (SpGen8On && b == null) { var b2 = SpSolve(map, t, n, tr, out _, false, null, true); if (b2 != null) { b = b2; SpOwnSide++; SpWhere.Remove(n); if (SpInfo.TryGetValue(n, out var i8)) SpInfo[n] = "[OWN MEDIAN SIDE] " + i8; } }
                 if (SpBeyondOn && b == null && why != null && why.StartsWith("no row clear")) { var b2 = SpSolve(map, t, n, tr, out string why2, true); if (b2 != null) { b = b2; SpBeyond++; if (SpInfo.TryGetValue(n, out var i0)) SpInfo[n] = "[BEYOND THE DISC] " + i0; } else why = why2 + " (rows beyond the disc tried)"; }
             }
             catch (System.Exception ex) { why = "exception " + ex.GetType().Name; if (SpLogOn) Debug.LogException(ex); }
@@ -240,7 +242,7 @@ namespace PSXRacing.City
         static float SpCross(Vector2 a, Vector2 b) => a.x * b.y - a.y * b.x;
         static float SpArea(List<Vector2> p) { float s = 0f; for (int i = 0; i < p.Count; i++) { var a = p[i]; var b = p[(i + 1) % p.Count]; s += a.x * b.y - b.x * a.y; } return 0.5f * s; }
 
-        static JunctionSurfaces.Built SpSolve(CityMap map, Trims t, int n, TruthRings tr, out string why, bool beyond = false, SpExt ext = null)
+        static JunctionSurfaces.Built SpSolve(CityMap map, Trims t, int n, TruthRings tr, out string why, bool beyond = false, SpExt ext = null, bool own8 = false)
         {
             why = null;
             if (tr == null) { why = "no survey record"; return null; }
@@ -302,6 +304,9 @@ namespace PSXRacing.City
             // per arm and station: the surveyed edges left and right of its line
             bool pcwk = beyond && SwdLoad(map);
             var hl = new SpHit[na][]; var hr = new SpHit[na][];
+            // (ROADSALL) THE MEDIAN SIDE OF A DIVIDED ROAD'S HALF IS ITS OWN EDGE (own8): the survey paves on across the opening to the far
+            // half's kerb, or draws no narrow median at all; what lies between the halves is the median builder's
+            var med8 = new int[na]; if (own8) for (int i = 0; i < na; i++) { var e8 = map.edges[arms[i].id]; if (e8.oneway && !e8.link && HasTwin(map, e8)) med8[i] = arms[i].fromA ? 1 : -1; }
             var nl = new Vector2[na][];
             for (int i = 0; i < na; i++)
             {
@@ -335,6 +340,7 @@ namespace PSXRacing.City
                     // the disc's arc is the data's cut, not a kerb: a ray ending there has found no edge
                     if (hl[i][k].ok && (hl[i][k].p - dc).magnitude > disc - 0.3f) hl[i][k].ok = false;
                     if (hr[i][k].ok && (hr[i][k].p - dc).magnitude > disc - 0.3f) hr[i][k].ok = false;
+                    if (med8[i] > 0) hl[i][k] = new SpHit { ok = true, ring = -2, d = (a.L[k] - c).magnitude, p = a.L[k] }; else if (med8[i] < 0) hr[i][k] = new SpHit { ok = true, ring = -2, d = (a.R[k] - c).magnitude, p = a.R[k] };
                 }
             }
             // no other arm across a row: its line, its ribbon's borders (every 1 m); 'skip' = a neighbour it shares its pavement with
@@ -417,6 +423,14 @@ namespace PSXRacing.City
                     if (!ec.oneway && Vector2.Dot(OutDir(ec, NodeOf(ec)), mid) < -0.7f) divided = false;
                 }
                 if (divided) dividedPair[i] = true;
+            }
+            // (ROADSALL) own8: two halves side by side: a pair, its median between; one half running through: its own edge from row to row
+            var pair8 = new bool[na]; var run8 = new bool[na];
+            for (int i = 0; i < na; i++)
+            {
+                int j = (i + 1) % na; if (med8[i] <= 0 || med8[j] >= 0) continue;
+                Vector2 di = (arms[i].C[arms[i].C.Count - 1] - arms[i].C[0]).normalized, dj = (arms[j].C[arms[j].C.Count - 1] - arms[j].C[0]).normalized; float cs = Vector2.Dot(di, dj);
+                if (cs > 0.5f) pair8[i] = shared[i] = dividedPair[i] = true; else if (cs < -0.3f && NodeOf(map.edges[arms[i].id]) == NodeOf(map.edges[arms[j].id])) run8[i] = true;
             }
             // (ROADSALL) in a slip junction a divided road's two halves start at different nodes: the station of the one opposite the other's
             int OppOf(int i, int j, int k)
@@ -539,7 +553,7 @@ namespace PSXRacing.City
             // a shared pair: both rows at the farther of the two, as far as both reach
             for (int i = 0; i < na; i++)
             {
-                if (!shared[i]) continue;
+                if (!shared[i] || pair8[i]) continue;
                 int j = (i + 1) % na;
                 if (ext != null && NodeOf(map.edges[arms[i].id]) != NodeOf(map.edges[arms[j].id]))
                 {
@@ -760,6 +774,7 @@ namespace PSXRacing.City
                     continue;
                 }
                 if (shared[i]) continue;   // straight across to the next arm's row: open pavement
+                if (run8[i]) { for (int k = k0 - 1; k >= 4; k--) ring.Add(a.L[k]); for (int k = 4; k < rowK[j]; k++) ring.Add(b.R[k]); continue; }
                 if (SpShiftOn)
                 {
                     // (PATCH-7) the surveyed edge from this row round to the next arm's, whole, then moved onto the two ribbons
@@ -832,17 +847,18 @@ namespace PSXRacing.City
                 if (usedRing.Contains(r)) continue;   // (PATCH-7) the median whose nose the outline goes round
                 int inside = 0; foreach (var p in rings[r]) if (JunctionOutline.InPoly(ring, p)) inside++;
                 if (inside == rings[r].Count) holes.Add(rings[r]);
+                else if (inside > 0 && own8) continue;   // (a median: its own builder's)
                 else if (inside > 0) { why = "a grass island crosses the patch's edge"; return null; }
             }
-            int own8 = holes.Count;
-            if (ext != null) { var arow = new float[na]; for (int i = 0; i < na; i++) arow[i] = rowK[i] * St; foreach (var isl in SpIslandsOf(map, t, cset, arms, arow, origin, ring, holes)) { holes.Add(isl); SpSlipIslands++; } }
+            int hole8 = holes.Count;
+            if (ext != null && ext.slips > 0) { var arow = new float[na]; for (int i = 0; i < na; i++) arow[i] = rowK[i] * St; foreach (var isl in SpIslandsOf(map, t, ext, cset, arms, arow, origin, ring, holes)) { holes.Add(isl); SpSlipIslands++; } }
             JunctionOutline.Lean = true; JunctionOutline.LeanFloorM = 2.5f;
             bool ok; var swf = System.Diagnostics.Stopwatch.StartNew();
             try { ok = JunctionOutline.Refill(res, ring, holes); } finally { JunctionOutline.Lean = false; JunctionOutline.LeanFloorM = 1f; SpFillMs += swf.Elapsed.TotalMilliseconds; }
-            if (!ok) { why = "the patch's outline crosses itself or does not fill"; return null; }
+            if (!ok) { why = "the patch's outline crosses itself or does not fill"; SpWhere[n] = $"slots {string.Join(",", System.Linq.Enumerable.Select(noseFollowed, q => q ? "y" : "n"))}, {holes.Count} holes, cross: {JunctionOutline.SelfCross(ring) ?? "none"}"; return null; }
             if (SpWeldOn && SpSlit(res.outline)) { why = "the patch's outline nearly touches itself (a slit of ground under 8 cm)"; return null; }   // (PATCH-7: n6380, n12525)
             if (res.holes.Count != holes.Count) { why = "a grass island the fill does not hold"; return null; }
-            for (int h = own8; h < res.holes.Count; h++) res.holeKind[h] = 1;   // raised concrete
+            for (int h = hole8; h < res.holes.Count; h++) res.holeKind[h] = 1;   // raised concrete
             // (PATCH-3) paved land (a lot, its entrance or apron) within 2.5 m outside a free edge: the old builder keeps it (the rule
             // junctions' test; n1268, n17635, n10426: gaps and laps between the patch and a lot's paving)
             // (ROADSALL-25) with the kerb returns on, the corner's own rule deals with a lot, its drive and Uptown's paved blocks at the
@@ -872,7 +888,7 @@ namespace PSXRacing.City
             var bt = new JunctionSurfaces.Built { name = "survey n" + n, rule = true, survey = true, surveyKind = tr.kind, ownerNode = n, origin = origin, res = res, mainNode = ext != null ? ext.main : n, slip = ext != null };
             foreach (int mm in cset) bt.nodes.Add(mm);
             foreach (int mm in cset) foreach (int ei in map.nodeEdges[mm]) { var e = map.edges[ei]; if (e.a != e.b && cset.Contains(e.a) && cset.Contains(e.b)) bt.inside.Add(ei); }
-            if (ext != null) info.Insert(0, $"[SLIP JUNCTION of n{ext.main}: {cset.Count} nodes, {ext.slips} slips, {res.holes.Count - own8} raised islands] ");
+            if (ext != null) info.Insert(0, ext.slips == 0 ? $"[DIVIDED CROSSING of n{ext.main}: {cset.Count} nodes] " : $"[SLIP JUNCTION of n{ext.main}: {cset.Count} nodes, {ext.slips} slips, {res.holes.Count - hole8} raised islands] ");
             else if (cset.Count > 1) { SpClusters++; info.Insert(0, $"[CLUSTER of {cset.Count}] "); }
             float widest = 0f;
             for (int i = 0; i < na; i++)
@@ -1115,7 +1131,7 @@ namespace PSXRacing.City
                         float v = (e.vOff + e.vDir * s) / RoadVTile;
                         st.c.Add(cq); st.n.Add(nl); st.v.Add(v);
                         st.x0 = Mathf.Min(st.x0, cq.x - PH); st.x1 = Mathf.Max(st.x1, cq.x + PH); st.z0 = Mathf.Min(st.z0, cq.y - PH); st.z1 = Mathf.Max(st.z1, cq.y + PH);
-                        if (q > 0) { float smid = s - dirS * len * 0.5f / steps; st.paint.Add((!synth || Mathf.Repeat(0.5f * (st.v[q] + st.v[q - 1]), 1f) < 0.25f) && !SpLineOff(e, la.k, smid)
+                        if (q > 0) { float smid = s - dirS * len * 0.5f / steps; st.paint.Add((!synth || Mathf.Repeat(0.5f * (st.v[q] + st.v[q - 1]), 1f) < 0.25f) && !SpLineAway(e, la.k, smid)
                             // (PATCH-7) the through road's edge line is broken over the mouth of the road that joins on that side
                             && !(host && edgeLn && SpInOtherArm(map, js, a.id, p, a.id == hostA ? hostB : hostA))); }
                     }
@@ -1178,6 +1194,7 @@ namespace PSXRacing.City
                     if (st.c.Count >= 2) { SpThinStrip(st); throughStrips.Add(st); SpMarkStrips++; } else { st.c.Clear(); st.n.Clear(); st.v.Clear(); st.paint.Clear(); throughPool.Push(st); }
                 }
             }
+            if (js.slip) SpSlipTidy(map, js, origin);
         }
         /// <summary>0 inside a survey patch's outline, else the distance to the nearest (looked for within reach; past it reach + 1).</summary>
         public static float SpPatchDistance(Vector2 q, float reach)
@@ -1447,7 +1464,7 @@ namespace PSXRacing.City
                         var tg = e.TangentAt(sRow); var lf = new Vector2(-tg.y, tg.x);
                         foreach (var l in la)
                         {
-                            if (SpLineOff(e, l.k, sRow + (atA ? 0.3f : -0.3f)) || (!SpOneLinesOn && !RaRibbonPaints(e, l.k))) continue;   // (ROADSALL) a line the ribbon does not paint does not end
+                            if (SpLineAway(e, l.k, sRow + (atA ? 0.3f : -0.3f)) || SpLineAway(e, l.k, sRow - (atA ? 0.3f : -0.3f)) && !SpLineOff(e, l.k, sRow - (atA ? 0.3f : -0.3f)) || (!SpOneLinesOn && !RaRibbonPaints(e, l.k))) continue;   // (ROADSALL) a line the ribbon does not paint does not end
                             // (PATCH-7) the old junction's ribbon ended there too (its trim, or a side road's stop bar)
                             if (SpOneLinesOn && (SpIsEdgeLine(e, l.k) ? old7 : Mathf.Max(old7, bar7)) >= kv.Value - 0.3f) continue;
                             var p = e.PointAt(sRow) + lf * l.lat; bool got = false;

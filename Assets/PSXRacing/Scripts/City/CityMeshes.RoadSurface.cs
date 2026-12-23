@@ -392,7 +392,7 @@ namespace PSXRacing.City
             // 3. THE ISLANDS: each a closed solid on its hole's own vertices (the kerb face up from the pavement, the top)
             for (int h = 0; h < r.ringHoles.Count; h++)
             {
-                var hr = r.ringHoles[h]; int m = hr.Count; if (m < 3) continue;
+                var hr = r.ringHoles[h]; int m = hr.Count; if (m < 3 || (js.survey && SpHoleTaken(r, hr, js.origin))) continue;
                 float kh = h < r.holeKerb.Count ? r.holeKerb[h] : RsKerbH; int kind = h < r.holeKind.Count ? r.holeKind[h] : -1;
                 float run = 0f;
                 for (int k = 0; k < m; k++)

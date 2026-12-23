@@ -18,7 +18,8 @@ namespace PSXRacing.City
         /// <summary>PSX_CITY_SP_SLIPS=0: the slips' ends are junctions of their own again (tools, at the solve).</summary>
         public static bool SpSlipsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_SLIPS") != "0";
         const float SpSlipLegM = 80f, SpSlipLenM = 120f, SpExtReachM = 78f, SpExtArmM = 45f;
-        sealed class SpExt { public int main, owner, slips; public HashSet<int> nodes = new HashSet<int>(); public bool tried; public List<HashSet<int>> each = new List<HashSet<int>>(); }
+        sealed class SpExt { public int main, owner, slips; public HashSet<int> core, nodes = new HashSet<int>(); public bool tried; public List<(HashSet<int> nodes, int main, HashSet<int> core)> each = new List<(HashSet<int>, int, HashSet<int>)>(); }
+        public static int SpOwnSide, SpCrossSets, SpCrossTaken; public static readonly SortedDictionary<string, int> SpCrossWhy = new SortedDictionary<string, int>(System.StringComparer.Ordinal);
         static readonly Dictionary<int, JunctionSurfaces.Built> spExtDone = new Dictionary<int, JunctionSurfaces.Built>();
         static Trims spExtFor; static Dictionary<int, SpExt> spExtOf;
         public static int SpSlipSets, SpSlipTaken, SpSlipIslands; public static readonly SortedDictionary<string, int> SpSlipWhy = new SortedDictionary<string, int>(System.StringComparer.Ordinal);
@@ -42,9 +43,29 @@ namespace PSXRacing.City
         static void SpExtEnsure(CityMap map, Trims t)
         {
             if (ReferenceEquals(spExtFor, t)) return;
-            spExtFor = t; spExtOf = new Dictionary<int, SpExt>(); spExtDone.Clear(); SpSlipSets = SpSlipTaken = SpSlipIslands = 0; SpSlipWhy.Clear();
+            spExtFor = t; spExtOf = new Dictionary<int, SpExt>(); spExtDone.Clear(); SpSlipSets = SpSlipTaken = SpSlipIslands = SpCrossSets = SpCrossTaken = SpOwnSide = 0; SpSlipWhy.Clear(); SpCrossWhy.Clear();
             if (!SpSlipsOn) return;
-            int KeyOf(int n) { var c = t.ClusterOfNode(n); if (c == null) return n; int k = n; foreach (int m in c.nodes) k = Mathf.Min(k, m); return k; }
+            // A STREET ACROSS A DIVIDED ROAD IS ONE JUNCTION: the map gives each half its own node 10 to 30 m apart (two divided roads: four)
+            var up = new Dictionary<int, int>(); int Root(int n) { while (up.TryGetValue(n, out int p)) n = p; return n; }
+            void Join(int a, int b) { a = Root(a); b = Root(b); if (a != b) up[Mathf.Max(a, b)] = Mathf.Min(a, b); }
+            bool Half(int n, CityMap.Edge c, Vector2 d, out Vector2 T, out string name)
+            {
+                T = default; name = null;
+                foreach (int gi in map.nodeEdges[n]) { var g = map.edges[gi]; if (gi == c.index || !g.oneway || g.link || g.roundabout || g.a == g.b || string.IsNullOrEmpty(g.name)) continue; var o = OutDir(g, n); if (g.b == n) o = -o; if (Mathf.Abs(Vector2.Dot(o, d)) > 0.65f) continue; T = o; name = g.name; return true; }
+                return false;
+            }
+            var core = new Dictionary<int, HashSet<int>>();
+            foreach (var c in map.edges)
+            {
+                if (c.a == c.b || c.link || c.roundabout || c.bridge || c.tunnel || c.length > 36f || map.nodeEdges[c.a].Count < 3 || map.nodeEdges[c.b].Count < 3) continue;
+                var d = (map.nodes[c.b] - map.nodes[c.a]).normalized; if (!Half(c.a, c, d, out var Ta, out var na) || !Half(c.b, c, d, out var Tb, out var nb) || na != nb || Vector2.Dot(Ta, Tb) > -0.7f || SpCross(Ta, d) < 0f) continue;
+                Join(c.a, c.b);
+            }
+            foreach (int n0 in new List<int>(up.Keys)) { var c = t.ClusterOfNode(n0); if (c != null) foreach (int m in c.nodes) Join(n0, m); var c1 = t.ClusterOfNode(Root(n0)); if (c1 != null) foreach (int m in c1.nodes) Join(n0, m); }
+            foreach (int n0 in new List<int>(up.Keys)) { int r = Root(n0); if (!core.TryGetValue(r, out var h)) core[r] = h = new HashSet<int> { r }; h.Add(n0); }
+            HashSet<int> Core(int n) { if (core.TryGetValue(Root(n), out var h)) return h; var s = new HashSet<int> { n }; var c = t.ClusterOfNode(n); if (c != null) foreach (int m in c.nodes) s.Add(m); return s; }
+            int KeyOf(int n) { int k = n; foreach (int m in Core(n)) k = Mathf.Min(k, m); return k; }
+            int MidOf(HashSet<int> h) { int q = -1; float bd = float.MaxValue; foreach (int a in h) { float r = 0f; foreach (int b in h) r = Mathf.Max(r, (map.nodes[a] - map.nodes[b]).magnitude); if (r < bd - 0.01f || (r < bd + 0.01f && a < q)) { bd = r; q = a; } } return q; }
             var cand = new List<(float legs, int key, int x, int y, List<int> via, int at)>();
             bool Slip(CityMap.Edge e) => e.oneway && e.link && !e.roundabout && !e.bridge && !e.tunnel;
             foreach (var e0 in map.edges)
@@ -53,7 +74,7 @@ namespace PSXRacing.City
                 int x = e0.a; var viaS = new List<int>();
                 if (!SpWalkTo(map, x, e0.index, SpSlipLenM, Slip, out int y, out _, viaS)) continue;
                 int lastS = viaS.Count == 0 ? e0.index : -1;
-                (float legs, int key, List<int> via, int at) best = (float.MaxValue, -1, null, -1);
+                (float legs, int key, List<int> via, int at) best = (float.MaxValue, -1, null, -1); bool two = false;
                 foreach (int e1 in map.nodeEdges[x])
                 {
                     if (e1 == e0.index) continue; var v1 = new List<int>();
@@ -63,10 +84,11 @@ namespace PSXRacing.City
                         if (e2 == e0.index || e2 == e1) continue; var v2 = new List<int>();
                         if (!SpWalkTo(map, y, e2, SpSlipLegM, null, out int n2, out float l2, v2) || n2 == x) continue;
                         if (viaS.Count > 0 && v2.Count > 0 && v2[0] == viaS[viaS.Count - 1]) continue;   // back along the slip itself
-                        if (KeyOf(n1) != KeyOf(n2) || l1 + l2 >= best.legs) continue;
+                        if (l1 + l2 >= best.legs) continue; if (KeyOf(n1) != KeyOf(n2)) { two = true; continue; }
                         var via = new List<int>(viaS); via.AddRange(v1); via.AddRange(v2); best = (l1 + l2, KeyOf(n1), via, n1);
                     }
                 }
+                if (best.key < 0) SpNot(two ? "(a slip not taken: its legs end at two junctions)" : "(a slip not taken: no two legs within 80 m)");
                 if (best.key >= 0) cand.Add((best.legs, best.key, x, y, best.via, best.at));
             }
             cand.Sort((p, q) => p.legs != q.legs ? p.legs.CompareTo(q.legs) : p.x.CompareTo(q.x));
@@ -74,16 +96,29 @@ namespace PSXRacing.City
             foreach (var c in cand)
             {
                 var add = new HashSet<int>(c.via);
-                foreach (int n in new[] { c.key, c.x, c.y }) { add.Add(n); var cl = t.ClusterOfNode(n); if (cl != null) foreach (int m in cl.nodes) add.Add(m); }
+                foreach (int n in new[] { c.key, c.x, c.y }) add.UnionWith(Core(n));
                 var home = map.nodes[c.at]; bool far = false; foreach (int m in add) far |= (map.nodes[m] - home).magnitude > SpExtReachM; if (far) { SpNot("(a slip not taken: an end over 78 m from the main junction)"); continue; }
                 mains.TryGetValue(c.key, out var s);
-                bool clash = false; foreach (int m in add) if (spExtOf.TryGetValue(m, out var o) && !ReferenceEquals(o, s)) clash = true;
-                if (clash) { SpNot("(a slip not taken: its nodes belong to another slip junction)"); continue; }
-                if (s == null) { s = new SpExt { main = c.at }; mains[c.key] = s; }
+                var with = new List<SpExt>(); foreach (int m in add) if (spExtOf.TryGetValue(m, out var o) && !ReferenceEquals(o, s) && !with.Contains(o)) with.Add(o);
+                if (with.Count > 0)
+                {
+                    // two slip junctions that share a node are one, where one survey disc holds them both
+                    var all = new HashSet<int>(add); if (s != null) with.Insert(0, s); foreach (var o in with) all.UnionWith(o.nodes); int mid = -1; float bd = SpExtReachM;
+                    var tryAt = new List<int> { c.at }; foreach (var o in with) tryAt.Add(o.main); foreach (int q in tryAt) { float r = 0f; foreach (int m in all) r = Mathf.Max(r, (map.nodes[m] - map.nodes[q]).magnitude); if (r < bd) { bd = r; mid = q; } }
+                    if (mid < 0) { SpNot("(a slip not taken: its nodes belong to another slip junction, too far for one)"); continue; }
+                    var u = new SpExt { main = mid, core = Core(mid) }; foreach (var o in with) { u.nodes.UnionWith(o.nodes); u.slips += o.slips; u.each.AddRange(o.each); foreach (var kv in new List<KeyValuePair<int, SpExt>>(mains)) if (ReferenceEquals(kv.Value, o)) mains[kv.Key] = u; }
+                    foreach (int m in u.nodes) spExtOf[m] = u; mains[c.key] = u; s = u;
+                }
+                if (s == null) { s = new SpExt { main = c.at, core = Core(c.at) }; mains[c.key] = s; }
                 foreach (int m in add) { s.nodes.Add(m); spExtOf[m] = s; }
-                s.slips++; s.each.Add(add);
+                s.slips++; s.each.Add((add, c.at, Core(c.at)));
             }
-            foreach (var s in mains.Values) { SpExtGrow(map, s); SpSlipSets++; }
+            foreach (var s in new HashSet<SpExt>(mains.Values)) { SpExtGrow(map, s); SpSlipSets++; }
+            foreach (var h in core.Values)
+            {
+                bool taken = false; foreach (int m in h) taken |= spExtOf.ContainsKey(m); if (taken) continue;
+                var s = new SpExt { main = MidOf(h), core = h }; s.nodes.UnionWith(h); foreach (int m in h) spExtOf[m] = s; SpExtGrow(map, s); SpCrossSets++;
+            }
         }
         static void SpNot(string w) { SpSlipWhy.TryGetValue(w, out int c); SpSlipWhy[w] = c + 1; }
         /// <summary>An arm that ends at a plain joint before its row can stand clear goes on past it; the owner = the lowest real junction.</summary>
@@ -112,20 +147,22 @@ namespace PSXRacing.City
             // the whole junction first; where it does not close, without one of its slips, then with one only (the others stay as today)
             var tries = new List<SpExt> { s };
             int ns = s.each.Count;
-            if (ns >= 3) for (int o = 0; o < ns; o++) { var x = new SpExt { main = s.main, slips = ns - 1 }; for (int q = 0; q < ns; q++) if (q != o) x.nodes.UnionWith(s.each[q]); tries.Add(x); }
-            if (ns >= 2) for (int o = 0; o < ns; o++) { var x = new SpExt { main = s.main, slips = 1 }; x.nodes.UnionWith(s.each[o]); tries.Add(x); }
+            if (ns >= 3) for (int o = 0; o < ns; o++) { var x = new SpExt { main = s.main, core = s.core, slips = ns - 1 }; for (int q = 0; q < ns; q++) if (q != o) x.nodes.UnionWith(s.each[q].nodes); tries.Add(x); }
+            if (ns >= 2) for (int o = 0; o < ns; o++) { var x = new SpExt { main = s.each[o].main, core = s.each[o].core, slips = 1 }; x.nodes.UnionWith(s.each[o].nodes); tries.Add(x); }
+            if (ns >= 1) { var seenC = new List<HashSet<int>>(); foreach (var q in s.each) { if (q.core.Count < 2 || seenC.Exists(z => z.SetEquals(q.core))) continue; seenC.Add(q.core); var x = new SpExt { main = q.main, core = q.core }; x.nodes.UnionWith(q.core); tries.Add(x); } }
             foreach (var x in tries)
             {
                 if (!ReferenceEquals(x, s)) SpExtGrowOne(map, x);
+                tr = JoTruthSource?.Invoke(x.main);
                 string why = null; JunctionSurfaces.Built b = null;
-                try { b = SpSolve(map, t, x.owner, tr, out why, false, x); }
+                try { b = SpSolve(map, t, x.owner, tr, out why, false, x, true); if (b == null) b = SpSolve(map, t, x.owner, tr, out _, false, x); }
                 catch (System.Exception ex) { why = "exception " + ex.GetType().Name; if (SpLogOn) Debug.LogException(ex); }
                 if (first == null && b == null) first = (why ?? "?") + (SpWhere.TryGetValue(x.owner, out var w) ? " | " + w : ""); SpWhere.Remove(x.owner);
                 if (b == null) continue;
-                SpSlipTaken++; if (x.slips < ns) { SpSlipPart++; SpSlipNote[s.main] = $"{x.slips} of {ns} slips; whole: {first}"; }
+                if (x.slips == 0) SpCrossTaken++; else SpSlipTaken++; if (x.slips < ns) { SpSlipPart++; SpSlipNote[s.main] = $"{x.slips} of {ns} slips; whole: {first}"; }
                 SpTaken[SpK(b.surveyKind)]++; spExtDone[x.owner] = b; return x.owner == n ? b : null;
             }
-            { string w0 = first ?? "?"; int bar = w0.IndexOf(" | "); SpNot(bar > 0 ? w0.Substring(0, bar) : w0); SpSlipNote[s.main] = w0; }
+            { string w0 = first ?? "?"; int bar = w0.IndexOf(" | "); string w1 = bar > 0 ? w0.Substring(0, bar) : w0; if (ns > 0) SpNot(w1); else { SpCrossWhy.TryGetValue(w1, out int cw); SpCrossWhy[w1] = cw + 1; w0 = "divided crossing: " + w0; } SpSlipNote[s.main] = w0; }
             return null;
         }
         public static int SpSlipPart;
@@ -156,7 +193,7 @@ namespace PSXRacing.City
         static bool SpMedianSlot(CityMap map, Trims t, SpExt ext, HashSet<int> cset, JunctionOutline.Arm a, int kA, JunctionOutline.Arm b, int kB, Vector2 origin, List<Vector2> ring)
         {
             var ctl = t.control ?? t; HashSet<int> main = cset;
-            if (ext != null) { main = new HashSet<int> { ext.main }; var cl = ctl.ClusterOfNode(ext.main); if (cl != null) foreach (int m in cl.nodes) main.Add(m); }
+            if (ext != null) main = ext.core;
             List<Vector2> Side(JunctionOutline.Arm z, int k0, bool left)
             {
                 var P = new List<Vector2>(); var e = map.edges[z.id]; int n = z.fromA ? e.a : e.b; float St = JunctionOutline.Step, stop = main.Contains(n) ? ctl.TrimAt(e, n) : 0f;
@@ -181,7 +218,7 @@ namespace PSXRacing.City
             {
                 int bv = v0; float bd = float.MaxValue; for (int v = v0; v < Mathf.Min(B.Count, v0 + 24); v++) { float d = (B[v] - A[u]).sqrMagnitude; if (d < bd) { bd = d; bv = v; } }
                 var o = u > 0 ? A[u - 1] - A[u] : A[u] - A[u + 1]; if (o.sqrMagnitude < 1e-8f) continue; o = o.normalized; var w = B[bv] - A[u];
-                if (Vector2.Dot(w, new Vector2(-o.y, o.x)) < 0.4f || Mathf.Abs(Vector2.Dot(w, o)) > 1.5f) { if (uE > 0) break; if (u > 8) return false; continue; }
+                if (Vector2.Dot(w, new Vector2(-o.y, o.x)) < 0.4f || Mathf.Abs(Vector2.Dot(w, o)) > 1.5f) { if (uE > 0) break; continue; }   // (one row may stand farther out than the other)
                 uE = u; vE = bv; v0 = bv;
             }
             if (uE < 4 || vE < 2) return false;
@@ -207,7 +244,7 @@ namespace PSXRacing.City
         /// <summary>The land between the roads inside an outline (all in the patch's frame): everything the ribbons and the
         /// member junctions' own mouths leave free, at least 0.9 m wide, that touches neither the outline nor a surveyed island.
         /// Clockwise rings.</summary>
-        static List<List<Vector2>> SpIslandsOf(CityMap map, Trims t, HashSet<int> nodes, List<JunctionOutline.Arm> arms, float[] row, Vector2 origin, List<Vector2> outline, List<List<Vector2>> holes)
+        static List<List<Vector2>> SpIslandsOf(CityMap map, Trims t, SpExt ext, HashSet<int> nodes, List<JunctionOutline.Arm> arms, float[] row, Vector2 origin, List<Vector2> outline, List<List<Vector2>> holes)
         {
             const float G = 0.2f, Inset = 0.15f, Open = 0.45f, MinArea = 6f, MaxArea = 450f;
             var res = new List<List<Vector2>>();
@@ -252,7 +289,7 @@ namespace PSXRacing.City
             foreach (int n in nodes)
             {
                 if (map.nodeEdges[n].Count < 3 || !seen.Add(n)) continue;
-                var P = new List<Vector2>(); var cl = t.ClusterOfNode(n); var mem = new List<int>(); if (cl != null) { foreach (int q in cl.nodes) { mem.Add(q); seen.Add(q); } } else mem.Add(n);
+                var P = new List<Vector2>(); var cl = t.ClusterOfNode(n); var mem = new List<int>(); if (ext.core.Contains(n)) { foreach (int q in ext.core) { mem.Add(q); seen.Add(q); } } else if (cl != null) { foreach (int q in cl.nodes) { mem.Add(q); seen.Add(q); } } else mem.Add(n);
                 foreach (int q in mem)
                     foreach (int ei in map.nodeEdges[q])
                     {
@@ -385,6 +422,20 @@ namespace PSXRacing.City
             return la + mk.side * (LineModel.AuxLineShift(e, s, mk.side) - LineModel.AuxFilletAt(e, s, mk.side) - mk.lanes * RoadProfiles.LaneM);
         }
 
+        /// <summary>The ribbon does not draw layout line k there: switched off, or a gore's wide white line in its place.</summary>
+        static bool SpLineAway(CityMap.Edge e, int k, float s)
+        {
+            if (SpLineOff(e, k, s)) return true; if (!SpGen8On) return false; var ms = MarksOf(e.index); if (ms == null) return false;
+            foreach (var mk in ms) if (mk.style == MkCH && mk.k == k && s >= Mathf.Min(mk.s0, mk.s1) && s <= Mathf.Max(mk.s0, mk.s1)) return true; return false;
+        }
+        /// <summary>Does the medians' pass lay the island in this hole (one owner: its solid)?</summary>
+        static bool SpHoleTaken(JunctionOutline.Result r, List<Vector2> h, Vector2 org)
+        {
+            if (!KerbReturnOn || !MedianSolidOn) return false; int hit = 0, all = 0;
+            for (int i = 0; i < h.Count; i++) { var a = h[i]; var d = h[(i + 1) % h.Count] - a; float L = d.magnitude; if (L < 0.4f) continue; d /= L; var m = a + d * (0.5f * L) + new Vector2(d.y, -d.x) * 0.5f; if (!JunctionOutline.InPoly(h, m)) continue; all++; if (MsStripAt(m + org, r.HeightAt(m))) hit++; }
+            return all > 0 && hit * 2 > all;
+        }
+
         /// <summary>WHERE A SLIP LEAVES ITS ROAD the two roads' edge lines meet at the nose and end there: no line of the slip on the
         /// road's lanes, no edge line of the road across the slip's lane (their ribbons lie over one another as far as the nose).</summary>
         static void SpSlipTidy(CityMap map, JunctionSurfaces.Built js, Vector3 origin)
@@ -392,11 +443,14 @@ namespace PSXRacing.City
             var o = new Vector2(origin.x, origin.z); var roads = new List<int>(js.inside); foreach (var a in js.res.arms) roads.Add(a.id);
             foreach (var st in throughStrips)
             {
-                if (st.armA < 0 || st.c.Count <= 2) continue;
+                if (st.armA < 0 || st.armB == -4 || st.c.Count < 2 || (st.c.Count == 2 && (st.c[1] - st.c[0]).sqrMagnitude < 9f)) continue;   // (glyphs, bars)
                 bool link = map.edges[st.armA].link || (st.armB >= 0 && map.edges[st.armB].link);
+                // (a straight line is one long piece: read every half metre)
+                { var c2 = new List<Vector2>(); var n2 = new List<Vector2>(); var v2 = new List<float>(); var p2 = new List<bool>(); for (int q = 0; q < st.c.Count; q++) { if (q > 0) { float L = (st.c[q] - st.c[q - 1]).magnitude; int m = Mathf.Max(1, Mathf.CeilToInt(L / 0.5f)); for (int z = 1; z < m; z++) { float f = z / (float)m; c2.Add(Vector2.Lerp(st.c[q - 1], st.c[q], f)); n2.Add(Vector2.Lerp(st.n[q - 1], st.n[q], f).normalized); v2.Add(Mathf.Lerp(st.v[q - 1], st.v[q], f)); p2.Add(st.paint[q - 1]); } p2.Add(st.paint[q - 1]); } c2.Add(st.c[q]); n2.Add(st.n[q]); v2.Add(st.v[q]); } st.c.Clear(); st.c.AddRange(c2); st.n.Clear(); st.n.AddRange(n2); st.v.Clear(); st.v.AddRange(v2); st.paint.Clear(); st.paint.AddRange(p2); }
+                var cutq = new bool[st.paint.Count]; bool anyCut = false;
                 for (int q = 0; q + 1 < st.c.Count && q < st.paint.Count; q++)
                 {
-                    if (!st.paint[q]) continue; var p = 0.5f * (st.c[q] + st.c[q + 1]) + o; int edgeLine = -1;
+                    var p = 0.5f * (st.c[q] + st.c[q + 1]) + o; int edgeLine = -1;
                     foreach (int fi in roads)
                     {
                         if (fi == st.armA || fi == st.armB) continue; var f = map.edges[fi]; if (f.link == link) continue;
@@ -414,9 +468,16 @@ namespace PSXRacing.City
                             }
                             if (edgeLine == 0) break;
                         }
-                        st.paint[q] = false; break;
+                        cutq[q] = anyCut = true; break;
                     }
                 }
+                if (anyCut)
+                {
+                    // a slip's line ends where it first meets the road: what comes out on the far side of the lane is no line
+                    int b0 = -1, bn = 0; for (int q = 0; q < cutq.Length; q++) { if (cutq[q]) continue; int e0 = q; while (e0 < cutq.Length && !cutq[e0]) e0++; if (e0 - q > bn) { bn = e0 - q; b0 = q; } q = e0; }
+                    for (int q = 0; q < cutq.Length; q++) if (cutq[q] || (link && (q < b0 || q >= b0 + bn))) st.paint[q] = false;
+                }
+                SpThinStrip(st);
             }
         }
 
@@ -463,7 +524,7 @@ namespace PSXRacing.City
                         var tg = e.TangentAt(s); var lf = new Vector2(-tg.y, tg.x); var p = e.PointAt(s) + lf * lat; var cq = new Vector2(p.x - origin.x, p.y - origin.z);
                         st.c.Add(cq); st.n.Add(lf); st.v.Add((e.vOff + e.vDir * s) / RoadVTile);
                         st.x0 = Mathf.Min(st.x0, cq.x - PH); st.x1 = Mathf.Max(st.x1, cq.x + PH); st.z0 = Mathf.Min(st.z0, cq.y - PH); st.z1 = Mathf.Max(st.z1, cq.y + PH);
-                        if (q > 0) { bool dash = !synth || Mathf.Repeat(0.5f * (st.v[q] + st.v[q - 1]), 1f) < 0.25f; st.paint.Add(dash && !gone && !SpLineOff(e, la.k, 0.5f * (s + prev))); }
+                        if (q > 0) { bool dash = !synth || Mathf.Repeat(0.5f * (st.v[q] + st.v[q - 1]), 1f) < 0.25f; st.paint.Add(dash && !gone && !SpLineAway(e, la.k, 0.5f * (s + prev))); }
                         prev = s;
                     }
                     SpThinStrip(st); throughStrips.Add(st);
