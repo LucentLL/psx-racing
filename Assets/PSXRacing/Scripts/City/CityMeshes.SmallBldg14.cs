@@ -61,7 +61,7 @@ namespace PSXRacing.City
                 for (int j = 1; j <= 2; j++)
                 {
                     Vector2 p = m + dir * (hw * i) + n * (out_ * 0.5f * j);
-                    if (Sb4OnStreet(hwMap, p, 0.35f) || OnDriveway(p, 0.3f) || RailOnLotSlab(hwMap, p)) return false;
+                    if (Sb4OnStreet(hwMap, p, 0.35f) || OnDriveway(p, 0.3f) || Sb4OnAsphalt(hwMap, p, 0.3f)) return false;
                 }
             return !walls || hwMap.FootprintClear(m + n * (out_ + 1.1f), 0.9f) && hwMap.FootprintClear(m + n * out_ + dir * hw, 0.6f) && hwMap.FootprintClear(m + n * out_ - dir * hw, 0.6f);
         }
@@ -81,13 +81,14 @@ namespace PSXRacing.City
                     Vector2 p = m + dir * (hw * 0.5f * i) + n * (PtSlabOut * 0.5f * j); float g = LatticeY(hwMap, p.x, p.y);
                     lo = Mathf.Min(lo, g); hi = Mathf.Max(hi, g); if (j == 2) front = Mathf.Min(front, g);
                 }
-            float top = F - 0.03f, posts = lo - 0.2f;
-            if (hi > top - 0.01f || top - lo > 1.5f) PtBuried++;
+            // (the lawn may climb a hand's breadth over the floor before the wall: the slab goes over it and the door stands on the slab, as long as it fits under the deck)
+            float foot = Mathf.Max(F, hi + 0.04f), top = foot - 0.03f, posts = lo - 0.2f;
+            if (foot > F + 0.45f || (st > 1 && foot + 2.17f > F + pitch - 0.25f) || top - lo > 1.5f) PtBuried++;
             else
             {
                 Bucket.Tint = new Color32(134, 131, 124, 0);
                 Sb2Board(tm, m - dir * hw, m + dir * hw, lo - 0.3f, top, n, PtSlabOut, true, false);
-                PtGlassDoor(tm, m, n, dir, F, dw);
+                PtGlassDoor(tm, m, n, dir, foot, dw);
                 posts = top; PtSlabs++;
                 float drop = top - front;
                 if (drop > 0.55f) PtGuard(tm, m, n, dir, hw, PtSlabOut, top, false);

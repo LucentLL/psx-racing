@@ -16,9 +16,10 @@ namespace PSXRacing.EditorTools
     {
         static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
 
+        static int overSub;
         static bool Over(Mesh m, Vector3 q)
         {
-            if (m == null) return false;
+            overSub = -1; if (m == null) return false;
             var v = m.vertices;
             for (int s = 0; s < m.subMeshCount; s++)
             {
@@ -28,10 +29,19 @@ namespace PSXRacing.EditorTools
                     Vector3 a = v[ix[i]], b = v[ix[i + 1]], c = v[ix[i + 2]];
                     if (Mathf.Min(a.x, Mathf.Min(b.x, c.x)) > q.x || Mathf.Max(a.x, Mathf.Max(b.x, c.x)) < q.x || Mathf.Min(a.z, Mathf.Min(b.z, c.z)) > q.z || Mathf.Max(a.z, Mathf.Max(b.z, c.z)) < q.z) continue;
                     float w0 = (b.x - a.x) * (q.z - a.z) - (b.z - a.z) * (q.x - a.x), w1 = (c.x - b.x) * (q.z - b.z) - (c.z - b.z) * (q.x - b.x), w2 = (a.x - c.x) * (q.z - c.z) - (a.z - c.z) * (q.x - c.x);
-                    if (Mathf.Abs(w0 + w1 + w2) > 1e-5f && ((w0 >= 0f && w1 >= 0f && w2 >= 0f) || (w0 <= 0f && w1 <= 0f && w2 <= 0f))) return true;
+                    if (Mathf.Abs(w0 + w1 + w2) > 1e-5f && ((w0 >= 0f && w1 >= 0f && w2 >= 0f) || (w0 <= 0f && w1 <= 0f && w2 <= 0f))) { overSub = s; return true; }
                 }
             }
             return false;
+        }
+
+        /// <summary>What the point stands on (the road mesh's material there) and how far it is from the edge of the nearest pavement.</summary>
+        static string What(CityMap map, CityMeshes.TileMeshes tm, bool road, float x, float z)
+        {
+            string s = road && tm.roadSlots != null && overSub >= 0 && overSub < tm.roadSlots.Length ? tm.roadSlots[overSub].ToString() : "-";
+            s += " paving " + CityMeshes.Sb4AsphaltAt(map, new Vector2(x, z));
+            if (!map.NearestRoadPoint(new Vector2(x, z), 40f, false, out int ei, out _, out float d)) return s + " no road";
+            var e = map.edges[ei]; return $"{s} {d - e.width * 0.5f:0.00} m from edge {ei} class {e.cls}{(e.link ? " link" : "")} width {e.width:0.0}";
         }
 
         public static void Run()
@@ -50,7 +60,7 @@ namespace PSXRacing.EditorTools
                     foreach (var c in CityMeshes.PtKeep)   // (a patio's outer corners; a street of the next tile is not asked)
                     {
                         var q = new Vector3(c.x - tm.origin.x, c.y, c.z - tm.origin.z); bool r = Over(tm.roads, q), k = !r && Over(tm.kerbs, q);
-                        if (r) ptRoad++; if (k) ptWalk++; if (r || k) w.WriteLine($"patio {(r ? "roads" : "kerbs")} {c.x:0.0},{c.z:0.0} tile {t.x},{t.z}");
+                        if (r) ptRoad++; if (k) ptWalk++; if (r || k) w.WriteLine($"patio {(r ? "roads" : "kerbs")} {c.x:0.0},{c.z:0.0} tile {t.x},{t.z} {(r ? What(map, tm, true, c.x, c.z) : "")}");
                         if (c.w > 0.5f) steep.Add(c);
                     }
                     foreach (var q in tm.props)
@@ -58,7 +68,7 @@ namespace PSXRacing.EditorTools
                         if (q.kind != CityPropKit.Mailbox) continue;
                         mail++; bool r = Over(tm.roads, q.pos), k = !r && Over(tm.kerbs, q.pos);
                         if (r) onRoad++; if (k) onWalk++;
-                        if (r || k) w.WriteLine($"mailbox {(r ? "roads" : "kerbs")} {q.pos.x + tm.origin.x:0.0},{q.pos.z + tm.origin.z:0.0} tile {t.x},{t.z}");
+                        if (r || k) w.WriteLine($"mailbox {(r ? "roads" : "kerbs")} {q.pos.x + tm.origin.x:0.0},{q.pos.z + tm.origin.z:0.0} tile {t.x},{t.z} {(r ? What(map, tm, true, q.pos.x + tm.origin.x, q.pos.z + tm.origin.z) : "")}");
                     }
                     foreach (var f in typeof(CityMeshes.TileMeshes).GetFields()) if (f.FieldType == typeof(Mesh) && f.GetValue(tm) is Mesh m && m != null) Object.DestroyImmediate(m);
                 }

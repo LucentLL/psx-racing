@@ -227,11 +227,21 @@ namespace PSXRacing.City
             {
                 var e = map.edges[packed >> 12]; int si = packed & 0xFFF; Vector2 a = e.pts[si], d = e.pts[si + 1] - a; float l2 = d.sqrMagnitude;
                 if (l2 < 1e-6f) continue;
-                Vector2 r = p - (a + d * Mathf.Clamp01(Vector2.Dot(p - a, d) / l2)); float half = e.width * 0.5f + gap, m = r.magnitude;
+                Vector2 r = p - (a + d * Mathf.Clamp01(Vector2.Dot(p - a, d) / l2)); float half = e.width * 0.5f + gap + (e.link || e.cls >= 4 ? 3f : 0f), m = r.magnitude;   // (a ramp's or a freeway's shoulder)
                 if (m < half || (m < half + 4f && m < half + WalkWidthForTools(map, e, d.x * r.y - d.y * r.x > 0f ? 1 : -1))) return true;
             }
             return false;
         }
+
+        /// <summary>What paving off the streets a plan point of the tile being built lies on: 1 a car park's slab, 2 a yard's asphalt, 3 the strip
+        /// between two lots, 4 a lot entrance's way, 5 its throat; 0 none (12-23: the count over the road mesh found 127 mailboxes on the lots' asphalt).</summary>
+        public static int Sb4AsphaltAt(CityMap map, Vector2 p) =>
+            RailOnLotSlab(map, p) ? 1 : G2ClassAt(p) == 2 ? 2 : LotGapPaveAt(map, p.x, p.y) ? 3 : LotEntWideAt(map, p.x, p.y) ? 4 : Sb4InThroat(map, p) ? 5 : 0;
+        static bool Sb4InThroat(CityMap map, Vector2 p) { Bucket none = null; return LotEntThroatBucket(map, new Vector3(p.x, 0f, p.y), ref none); }
+        /// <summary>The same for a thing <paramref name="r"/> m wide each way.</summary>
+        static bool Sb4OnAsphalt(CityMap map, Vector2 p, float r) =>
+            Sb4AsphaltAt(map, p) != 0 || Sb4AsphaltAt(map, p + new Vector2(r, 0f)) != 0 || Sb4AsphaltAt(map, p - new Vector2(r, 0f)) != 0
+            || Sb4AsphaltAt(map, p + new Vector2(0f, r)) != 0 || Sb4AsphaltAt(map, p - new Vector2(0f, r)) != 0;
 
         /// <summary>The mailboxes of a tile: one at the street end of a home's driveway, a step to the side of it, 0.5 m behind the
         /// edge, its door to the street (the old streets have theirs at the door: one in four there).</summary>
@@ -260,7 +270,7 @@ namespace PSXRacing.City
                 {
                     Vector2 p = d.foot + d.along.normalized * ((t == 0 ? s0 : -s0) * (CityHouses.DriveW * 0.5f + CityHouses.FlareM + 0.55f)) + nr * back;
                     if (OnDriveway(p, 0.3f)) continue;
-                    if (Sb4OnStreet(map, p, 0.3f)) continue;
+                    if (Sb4OnStreet(map, p, 0.3f) || Sb4OnAsphalt(map, p, 0.25f)) continue;
                     CityPropKit.Piece(tm.props, CityPropKit.Mailbox, L(p, PlinthGround(map, p) - 0.02f, tm), -nr, 0f, 0, true);
                     Sb4Mail++;
                     break;
