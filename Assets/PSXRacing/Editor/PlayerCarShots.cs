@@ -163,6 +163,24 @@ namespace PSXRacing.EditorTools
                         At(new Vector3(2.3f, 1.2f, 5.6f), new Vector3(0f, 0.6f, 0.6f), 40f);
                         Take($"{spec.id}_{tag}_nose");
                     }
+                    // PSX_PLAYER_TURNS=n: the noon chase picture from n headings, the car turned on the spot (a pane shows its facets
+                    // only where it mirrors something bright)
+                    if (int.TryParse(System.Environment.GetEnvironmentVariable("PSX_PLAYER_TURNS"), out int turns) && turns > 0)
+                    {
+                        TimeOfDay.Apply(TimeOfDay.Noon, sun);
+                        NightGlow.PreviewAll(false);
+                        lights.PreviewBuild(false, false);
+                        var stand = car.rotation;
+                        for (int k = 0; k < turns; k++)
+                        {
+                            car.rotation = Quaternion.AngleAxis(360f * k / turns, Vector3.up) * stand;
+                            Physics.SyncTransforms();
+                            At(new Vector3(0f, 2.3f, -5.6f), new Vector3(0f, 0.95f, -1.2f), 26f);
+                            Take($"{spec.id}_turn{360 * k / turns:000}");
+                        }
+                        car.rotation = stand;
+                        Physics.SyncTransforms();
+                    }
                     foreach (var mr in player.GetComponentsInChildren<MeshRenderer>(true))
                         if (mr.name == "PlateLamp" || mr.name == "PlateFace")
                             log.AppendLine($"  {spec.id}: {mr.name} at {car.InverseTransformPoint(mr.transform.position)} on {mr.enabled}");
