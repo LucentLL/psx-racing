@@ -159,8 +159,9 @@ namespace PSXRacing
                     // (night5, N4Tight) a car whose reaches are unknown or stale (another place, another
                     // moment) starts with NO reach and eases in from its first rays: it never lights, for the
                     // frames its rays are out, ground behind a barrier it has not looked at yet
-                    if (StreetLights.N4Tight && l.occCur != null && l.occFrame < Time.frameCount - 8) System.Array.Clear(l.occCur, 0, OccBins);
-                    if (StreetLights.N4Tight && l.occUp != null && l.occFrame < Time.frameCount - 8) System.Array.Clear(l.occUp, 0, OccBins);
+                    bool stale = OccHoldReach ? l.OccElsewhere(OccRowStaleM) : l.occFrame < Time.frameCount - 8;
+                    if (StreetLights.N4Tight && l.occCur != null && stale) System.Array.Clear(l.occCur, 0, OccBins);
+                    if (StreetLights.N4Tight && l.occUp != null && stale) System.Array.Clear(l.occUp, 0, OccBins);
                     OccWriteRow(l);
                     occTexDirty = true;
                 }
@@ -185,7 +186,10 @@ namespace PSXRacing
                     if (l.occRow < 0) continue;
                     float d2c = (l.transform.position - eye).sqrMagnitude;
                     int every = d2c < 80f * 80f ? 2 : d2c < 250f * 250f ? 4 : 8;
-                    bool due = ToolOccSnap || l.occCur == null || l.occFrame < Time.frameCount - 8 || ((l.occRow + Time.frameCount) % every) == 0;
+                    // (beamhold-1223) or its turn has passed: a batch that is out for two frames always comes back on the same
+                    // side of the count, and the cars of the other side never had a turn
+                    bool due = ToolOccSnap || l.occCur == null || l.occFrame < Time.frameCount - 8 || ((l.occRow + Time.frameCount) % every) == 0
+                               || (OccHoldReach && Time.frameCount - l.occFrame >= every);
                     if (due) occCastCars.Add(l);
                 }
                 int fans = Occ2 ? 2 : 1, perRay = Occ2 ? 1 : 2;   // (rays a bearing, hits a ray)
@@ -253,6 +257,22 @@ namespace PSXRacing
             for (int b = 0; b < OccBins; b++) { occData[o + b * 2] = Mathf.FloatToHalf(l.occCur[b]); occData[o + b * 2 + 1] = Mathf.FloatToHalf(hi[b]); }
         }
 
+        // ---- BEAMS KEEP THEIR REACH (beamhold-1223) ----
+        // The owner on PC137, 12-23: "All headlights for all cars flicker at the same time (mostly on Charlotte city races at
+        // night)", and in the pause too: his two pictures of one paused moment show every car in the same place and the road
+        // ahead lit in one, dark in the other. A reach older than 8 FRAMES counted as another place's and was cleared to
+        // nothing, to ease in again (night5). But all cars share one batch of rays, read when the job threads are done with
+        // it: in the city that takes two frames and more, a car waits its turn on top, and after any hitch every car on the
+        // grid was over 8 frames at once - every beam went out together. An old reach is still the right one while the car is
+        // where it was read; only a car that is somewhere else (a teleport, a row it had long ago) starts from nothing.
+        // PSX_BEAM_REACH_HOLD=0 (CarLights.OccHoldReach): the 8 frames, as it was.
+        public static bool OccHoldReach = System.Environment.GetEnvironmentVariable("PSX_BEAM_REACH_HOLD") != "0";
+        public const float OccStaleM = 40f, OccRowStaleM = 6f;
+        /// <summary>Since load (tests): reaches read over 8 frames after the one before, and reaches thrown away.</summary>
+        public static int OccLate, OccThrown;
+        [System.NonSerialized] Vector3 occPos, occDir;
+        bool OccElsewhere(float m) => occCur == null || (transform.position - occPos).sqrMagnitude > m * m || Vector3.Dot(transform.forward, occDir) < 0.8f;
+
         /// <summary>Read the rays that are back (all of them when <paramref name="wait"/>), ease each car's reaches.</summary>
         static void OccCollect(bool wait)
         {
@@ -266,7 +286,10 @@ namespace PSXRacing
                 var l = occCastCars[i];
                 if (l == null) continue;
                 var up = l.transform.up;
-                bool snap = l.occCur == null || l.occFrame < Time.frameCount - 8;
+                bool late = l.occCur != null && l.occFrame < Time.frameCount - 8;
+                bool snap = l.occCur == null || (OccHoldReach ? l.OccElsewhere(OccStaleM) : late);
+                if (late) OccLate++;
+                if (snap && l.occCur != null) OccThrown++;
                 if (l.occCur == null) l.occCur = new float[OccBins];
                 // (night5, N4Tight) no snap: from no reach (above) the first rays ease the light IN, never pop it
                 if (snap && StreetLights.N4Tight) { System.Array.Clear(l.occCur, 0, OccBins); if (l.occUp != null) System.Array.Clear(l.occUp, 0, OccBins); snap = false; l.occAt = now - 0.1f; }
@@ -274,7 +297,7 @@ namespace PSXRacing
                 float k = snap ? 1f : 1f - Mathf.Exp(-dtE / Mathf.Max(OccEaseS, 1e-3f));
                 float kIn = !StreetLights.N4Tight ? k : snap ? 1f : 1f - Mathf.Exp(-dtE / Mathf.Max(OccShrinkS, 1e-3f));
                 if (ToolOccSnap) { k = 1f; kIn = 1f; }
-                l.occFrame = Time.frameCount; l.occAt = now;
+                l.occFrame = Time.frameCount; l.occAt = now; l.occPos = l.transform.position; l.occDir = l.transform.forward;
                 if (occPendFans == 2)
                 {
                     if (l.occUp == null) l.occUp = new float[OccBins];
@@ -427,7 +450,7 @@ namespace PSXRacing
             if (occCur == null) occCur = new float[OccBins];
             for (int b = 0; b < OccBins; b++) occCur[b] = OccClear;
             if (occUp != null) for (int b = 0; b < OccBins; b++) occUp[b] = OccClear;
-            occFrame = Time.frameCount; occAt = Time.unscaledTime;
+            occFrame = Time.frameCount; occAt = Time.unscaledTime; occPos = transform.position; occDir = transform.forward;
             OccWriteRow(this); occTexDirty = true;
         }
 
