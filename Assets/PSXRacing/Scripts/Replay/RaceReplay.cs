@@ -456,8 +456,16 @@ namespace PSXRacing
                 f.steerDeg = Mathf.DeltaAngle(0f, c.wheelHubs[0].localEulerAngles.y);
             if (c.wheelMeshes != null && c.wheelMeshes.Length >= 4)
             {
-                f.roll0 = RollOf(c.wheelMeshes[0]); f.roll1 = RollOf(c.wheelMeshes[1]);
-                f.roll2 = RollOf(c.wheelMeshes[2]); f.roll3 = RollOf(c.wheelMeshes[3]);
+                if (CarController.WheelTurn136)
+                {
+                    f.roll0 = RollOf(c.wheelMeshes[0]); f.roll1 = RollOf(c.wheelMeshes[1]);
+                    f.roll2 = RollOf(c.wheelMeshes[2]); f.roll3 = RollOf(c.wheelMeshes[3]);
+                }
+                else   // the step's own angle: the mesh stands wherever the last picture drew it (CarController.Update)
+                {
+                    f.roll0 = c.WheelMeshDeg(0); f.roll1 = c.WheelMeshDeg(1);
+                    f.roll2 = c.WheelMeshDeg(2); f.roll3 = c.WheelMeshDeg(3);
+                }
             }
             float slideF = 0f, slideR = 0f; bool grounded = false, onRoad = false;
             if (c.wheelContacts != null)
@@ -507,12 +515,14 @@ namespace PSXRacing
         /// 1/30 s, and the shorter way is backwards. The whole turns come from
         /// the road speed; a standing wheel (locked) stays the nearer way.
         /// </summary>
-        static float RollBetween(float a, float b, float u, float mps, float seconds, bool left)
+        static float RollBetween(float a, float b, float u, float mps, float seconds, bool left) =>
+            a + RollStep(a, b, mps, seconds, left) * u;
+        static float RollStep(float a, float b, float mps, float seconds, bool left)
         {
             float d = Mathf.DeltaAngle(a, b);
             float road = mps * seconds / 0.32f * Mathf.Rad2Deg * (left ? -1f : 1f);
             if (Mathf.Abs(d) > 0.02f) d += 360f * Mathf.Round((road - d) / 360f);
-            return a + d * u;
+            return d;
         }
 
         // ------------------------------------------------------------------
@@ -843,6 +853,7 @@ namespace PSXRacing
             }
             int k0 = i - tt.first, k1 = i + 1 - tt.first;
             int last = tt.Samples - 1;
+            float gap = i + 1 < times.Count ? Mathf.Max(1e-3f, times[i + 1] - times[i]) : 1f / SampleHz;
             for (int j = 0; j < tt.n; j++)
             {
                 if (k0 < 0 && k1 < 0) { tt.traffic.ShowReplay(j, false, default, Quaternion.identity, 0f, true); continue; }
@@ -850,8 +861,12 @@ namespace PSXRacing
                 var b = tt.poses[Mathf.Clamp(k1, 0, last) * tt.n + j];
                 if (k0 < 0) a = b;
                 if (a.on && b.on && (a.pos - b.pos).sqrMagnitude < TrafficJumpM * TrafficJumpM)
+                {
+                    // (the whole turns off the road it covered: the shorter way round ran backwards from about 65 mph)
+                    float turn = RollStep(a.spin, b.spin, Vector3.Dot(b.pos - a.pos, a.rot * Vector3.forward) / gap, gap, false);
                     tt.traffic.ShowReplay(j, true, Vector3.Lerp(a.pos, b.pos, u), Quaternion.Slerp(a.rot, b.rot, u),
-                                          Mathf.LerpAngle(a.spin, b.spin, u), hard);
+                                          a.spin + turn * u, hard);
+                }
                 else
                 {
                     var near = u < 0.5f ? a : b;
