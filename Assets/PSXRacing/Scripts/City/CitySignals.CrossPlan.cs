@@ -70,6 +70,8 @@ namespace PSXRacing.City
         }
         static Vector2 CpAt(CpArm a, float d) => a.e.PointAt(Mathf.Clamp(a.atA ? d : a.e.length - d, 0f, a.e.length));
 
+        /// <summary>A street that leaves a signal and comes back to it a block later (a shopping centre's drive, Shopping Center Drive at University City Boulevard): both its ends are arms.</summary>
+        static bool CpLoop(CityMap.Edge e) => CityMeshes.CrossPlanOn && CityMeshes.MouthPlanOn && e.length >= 60f && e.oneway;
         /// <summary>One junction's crosswalks, arm by arm, a divided road's halves together (into cpOv; read by BuildCluster).</summary>
         static void CpDecide(CityMap map, CityMeshes.Trims trims, List<int> ns, int[] inCluster, int root, bool warrant, int tier, bool walks)
         {
@@ -77,7 +79,7 @@ namespace PSXRacing.City
             foreach (int n in ns)
                 foreach (int ei in map.nodeEdges[n])
                 {
-                    var e = map.edges[ei]; if (e.a == e.b) continue; bool atA = e.a == n; if (inCluster[atA ? e.b : e.a] == root) continue;
+                    var e = map.edges[ei]; if (e.a == e.b) continue; bool atA = e.a == n; if (inCluster[atA ? e.b : e.a] == root && !CpLoop(e)) continue;
                     float m = trims.TrimAt(e, n), m0 = atA ? m : e.length - m, dir = atA ? 1f : -1f, cwN = m0 + dir * CrossInsetM, cwF = m0 + dir * (CrossInsetM + CrossWideM);
                     bool armOk = DotArmWalks(map, e, n, cwN, cwF) || (!warrant && tier == CityTier.T1 && !DotArmLostWalk(map, e, cwN, cwF));
                     var a = new CpArm { e = e, node = n, atA = atA, arrives = !e.oneway || !atA, mouth = m, key = ((long)ei << 1) | (atA ? 0L : 1L) };
@@ -279,21 +281,21 @@ namespace PSXRacing.City
             if (!CityMeshes.CrossPlanOn || !CityMeshes.MouthPlanOn || crosswalks == null) return; const float bar = 0.6f, gap = 0.6f;
             foreach (var cw in crosswalks)
             {
-                if (cw.junction != j.id) continue; var e = map.edges[cw.edge]; bool innerE = trims.Internal(e.index); if (CityMeshes.CpPatched(map, cw.node) || (!innerE && !CityMeshes.MpArmMeet(e, cw.node, out _))) continue;
+                if (cw.junction != j.id) continue; var e = map.edges[cw.edge]; bool innerE = trims.Internal(e.index); if (CityMeshes.CpPatched(map, cw.node)) continue; bool planned = innerE || CityMeshes.MpArmMeet(e, cw.node, out _);   // (an arm the photo's mouth plan does not know: its slanted line reaches onto the junction's paving at one end)
                 var lay = LineModel.LayoutOf(e); var tex = lay != null ? (lay.tex ?? lay) : null; bool ribbon = lay != null && lay.m.Length > 0 && tex.m.Length > 0; bool atA = e.a == cw.node; float m = innerE ? e.length + 1f : trims.TrimAt(e, cw.node);
                 float sLo = Mathf.Min(cw.sNear, cw.sFar), sHi = Mathf.Max(cw.sNear, cw.sFar); LineModel.Extents(e, 0.5f * (sLo + sHi), out float eM, out float eP); float lo = -eM + 0.3f, hi = eP - 0.3f; int nB = Mathf.FloorToInt((hi - lo + gap) / (bar + gap)); if (nB < 2) continue;
                 float start = 0.5f * (lo + hi) - 0.5f * (nB * bar + (nB - 1) * gap);
                 bool P(float lat, float s, out Vector3 v)
                 {
-                    var c = e.PointAt(Mathf.Clamp(s, 0f, e.length)); var t = e.TangentAt(Mathf.Clamp(s, 0f, e.length)); var q = c + new Vector2(-t.y, t.x) * lat; bool on = CityMeshes.MpFanY(map, trims, cw.node, q, out float y); v = new Vector3(q.x, (on ? y : e.YAt(Mathf.Clamp(s, 0f, e.length))) + 0.03f, q.y); return on;
+                    var c = e.PointAt(Mathf.Clamp(s, 0f, e.length)); var t = e.TangentAt(Mathf.Clamp(s, 0f, e.length)); var q = c + new Vector2(-t.y, t.x) * lat; bool on = CityMeshes.MpFanY(map, trims, cw.node, q, out float y); if (!on && !ribbon) { y = CityMeshes.OutlineHeight(map, trims, e.index, q.x, q.y); on = !float.IsNaN(y); } v = new Vector3(q.x, (on ? y : e.YAt(Mathf.Clamp(s, 0f, e.length))) + 0.03f, q.y); return on;
                 }
                 bool Bar(float x0, bool must)
                 {
                     float a0 = sLo + cw.k * x0, a1 = sLo + cw.k * (x0 + bar), len = sHi - sLo; int pcs = 3; var q0 = new List<(Vector3 l, Vector3 r)>(4); bool ok = true;
                     float mS = atA ? m : e.length - m;     // the fan's part: nearer to the node than the mouth
-                    float A(float a, float f) { float s = a + len * f; return atA ? Mathf.Min(s, mS) : Mathf.Max(s, mS); }
+                    float A(float a, float f) { float s = a + len * f; if (!ribbon) return s; return atA ? Mathf.Min(s, mS) : Mathf.Max(s, mS); }
                     for (int i = 0; i <= pcs; i++) { float f = (float)i / pcs; ok &= P(x0, A(a0, f), out var l); ok &= P(x0 + bar, A(a1, f), out var r); q0.Add((l, r)); }
-                    if (must && !ok) return false;
+                    if ((must || !planned) && !ok) return false;
                     if (must) { var mp = 0.25f * (q0[0].l + q0[0].r + q0[pcs].l + q0[pcs].r); var mq = new Vector2(mp.x, mp.z); foreach (int jn in j.nodes) foreach (int oi in map.nodeEdges[jn]) { var o = map.edges[oi]; if (oi != e.index && o.a != o.b && !trims.Internal(oi) && CityMeshes.CpDistTo(o, mq) < o.HalfMax + 0.3f) return false; } }   // (another arm begins there)
                     Cp.fanBars++;
                     for (int i = 0; i < pcs; i++)
@@ -305,8 +307,8 @@ namespace PSXRacing.City
                     }
                     return true;
                 }
-                float nearOut = atA ? sLo : e.length - sHi; nearOut -= Mathf.Abs(cw.k) * Mathf.Max(eM, eP); if (nearOut > m - 0.05f) continue; Cp.fanWalks++;
-                if (ribbon) for (int i = 0; i < nB; i++) Bar(start + i * (bar + gap), false);
+                float nearOut = atA ? sLo : e.length - sHi; nearOut -= Mathf.Abs(cw.k) * Mathf.Max(eM, eP); if (ribbon && nearOut > m - 0.05f) continue; Cp.fanWalks++;
+                for (int i = 0; i < nB; i++) Bar(start + i * (bar + gap), false);   // (an unmarked street's ribbon has no paint of its own: whole bars, each corner on the drawn pavement)
                 // out to the kerb: a divided road's inner side is the gap's own paint
                 int inner = 0; if (cw.twin >= 0) { var f = map.edges[cw.twin >> 1]; var mid = f.PointAt((cw.twin & 1) == 0 ? Mathf.Min(8f, f.length) : Mathf.Max(0f, f.length - 8f)); var c = e.PointAt(sLo); var t = e.TangentAt(sLo); inner = Vector2.Dot(mid - c, new Vector2(-t.y, t.x)) > 0f ? 1 : -1; }
                 if (inner >= 0) for (int i = 1; i <= 6; i++) if (!Bar(start - i * (bar + gap), true)) break;

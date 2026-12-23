@@ -1369,6 +1369,8 @@ namespace PSXRacing.City
                 foreach (var a in j.approaches) { var e = map.edges[a.edge]; if (CitySignals.CpHasWalk(e, a.node)) continue; float back = CitySignals.CrosswalkStopBack(map, t, e, a.node); if (back <= 0f) continue; float m = t.TrimAt(e, a.node); Off(e, e.a == a.node ? m : e.length - m, a.sStop); }
             }
             foreach (var e in map.edges) if (CitySignals.CpStub(e.index)) Off(e, 0f, e.length);
+            // the road between a divided road's halves is the junction: no yellow line, no lane line across it (the photos show at most the dotted guide lines)
+            if (MouthPlanOn) foreach (var e in map.edges) if (SpInsideSignal(map, t, e)) Off(e, 0f, e.length);
         }
         /// <summary>Does the short piece behind this joint, inside the junction, carry the map's own lane arrows (they are then laid on this arm)?</summary>
         static bool CpStubArrows(CityMap map, CityMap.Edge e, int nd)

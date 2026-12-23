@@ -29,9 +29,10 @@ namespace PSXRacing.EditorTools
                 var js = CitySignals.All(map, trims).Where(j => j.signal && j.approaches.Count > 0 && (want.Count == 0 || j.nodes.Any(want.Contains))).ToList();
                 var tiles = js.Select(j => (tx: Mathf.FloorToInt(j.centre.x / T), tz: Mathf.FloorToInt(j.centre.y / T))).Distinct().OrderBy(q => q.tz).ThenBy(q => q.tx).Where((q, i) => i % pn == pk).ToList();
                 int nA = 0, n0 = 0, n1 = 0, nNear = 0, nFar = 0, nOff = 0, nP = 0, nRoad = 0; var sb = new StringBuilder("j\tnodes\tx\tz\tedge\tnode\tname\theads\tinview\tnearest\tbest\tlat_best\tlane_l\tlane_r\thow\tdist_list\n"); var pl = new StringBuilder();
+                CitySignals.DiagNoHead = Environment.GetEnvironmentVariable("PSX_SV_DIAG") == "1";
                 foreach (var (tx, tz) in tiles)
                 {
-                    var tm = CityMeshes.Build(map, trims, none, tx, tz); if (tm == null) continue; var st = CitySignals.Build(map, trims, none, tm, null, tx, tz); var o = tm.origin;
+                    var tm = CityMeshes.Build(map, trims, none, tx, tz); if (tm == null) continue; var st = CitySignals.Build(map, trims, none, tm, null, tx, tz); foreach (var l in st.diag) pl.AppendLine("WHY " + l); var o = tm.origin;
                     foreach (var j in js)
                     {
                         if (Mathf.FloorToInt(j.centre.x / T) != tx || Mathf.FloorToInt(j.centre.y / T) != tz) continue;

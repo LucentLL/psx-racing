@@ -358,6 +358,7 @@ namespace PSXRacing.City
                 var lay = LineModel.LayoutOf(e);
                 var tex = lay != null ? (lay.tex ?? lay) : null;
                 if (lay != null && lay.m.Length > 0 && tex.m.Length > 0) continue;     // the ribbon draws it
+                if (CityMeshes.CrossPlanOn && CityMeshes.MouthPlanOn && !CityMeshes.CpPatched(map, cw.node)) continue;   // (MEDIANS-1222) CpFanPaint lays these bars on the drawn pavement (flat ones went under it at one end)
                 float sLo = Mathf.Min(cw.sNear, cw.sFar), sHi = Mathf.Max(cw.sNear, cw.sFar), sm = 0.5f * (sLo + sHi);
                 float edgeR = e.PaveEdgeM(sm, 1), edgeL = e.PaveEdgeM(sm, -1);
                 float lo = -edgeL + 0.3f, hi = edgeR - 0.3f;
