@@ -169,14 +169,14 @@ namespace PSXRacing.LifeSim
             new System.Collections.Generic.HashSet<string>
             {
                 "charger_70", "civic_eg", "coupe_03", "crown_victoria", "fastback_96", "fixed_roof_99",
-                "flatsix_coupe", "flatsix_coupe_87", "fullsize_police", "fullsize_taxi", "fullsize_trooper", "gt_hardtop_73",
+                "fullsize_police", "fullsize_taxi", "fullsize_trooper", "gt_hardtop_73",
                 "gtr_89", "gtr_99", "hatch_76", "hatch_83_popup", "liftback_95",
                 "pony_fastback_69", "rally_coupe_98", "roadster_99", "roadster_na_popup",
                 "viper_gts",
                 // cars-1116: the owner's new shells (S13, F-body, FC painted)
                 "coupe_88", "pony_coupe_67", "rotary_coupe_87",
                 // cars2-1222: the new deliveries of the A70, Z30, NSX shape, sedan 98 and the three FDs have bare
-                // walls (rendered wheels off, all four sides), so they are off this list and get the drawn disc.
+                // walls, the two 911 shapes a dark hub (rendered wheels off, all four sides): off this list, they get the drawn disc.
                 // cars-1127: the owner's 1996 pony coupe (rotor + caliper modelled on the body)
                 "pony_coupe_96",
             };
