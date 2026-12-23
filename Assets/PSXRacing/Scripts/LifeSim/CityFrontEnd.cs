@@ -304,7 +304,7 @@ namespace PSXRacing.LifeSim
         {
             var b = Named(MenuKit.Button(body, "CONDITIONS:  " + conditions.Line("Charlotte", Hour), new Vector2(0.5f, 1f),
                 new Vector2(MenuKit.ColLeft(x, w), y), new Vector2(w, 48f), () => { condBack = page; Go("conditions"); }, 20), "weather");
-            MenuKit.FitOneLine(b.GetComponentInChildren<Text>(), w - 20f);
+            ConditionsPage.Door(b, w - 20f, conditions, "Charlotte", Hour);
             y -= 54f;
         }
 

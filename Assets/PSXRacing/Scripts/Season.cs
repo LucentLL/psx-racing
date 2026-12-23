@@ -599,6 +599,14 @@ namespace PSXRacing
         /// <summary>The AMBIENT layer in a word or two: "LIGHT RAIN"; "LIGHT SHOWERS" where it comes and goes.</summary>
         public static string AirWord(in WeatherNow w) => Showers.Word(w) ?? WeatherLayers.Word(WeatherPicks.Ambient, (int)WeatherLayers.AmbientOf(w));
 
+        /// <summary>The layers but the road's: "FALL  ·  PARTLY CLOUDY  ·  LIGHT RAIN  ·  GROUND WET".</summary>
+        public static string FourLine(in WeatherNow w, Season season)
+        {
+            var g = WeatherLayers.GroundOf(w);
+            return WeatherLayers.Word(WeatherPicks.Season, (int)season) + "  ·  " + SkyWord(w.sky) + (AirWord(w) == "CLEAR" ? "" : "  ·  " + AirWord(w)) +
+                   "  ·  " + (g == GroundCover.Snow ? "SNOW ON GROUND" : g == GroundCover.PatchySnow ? "PATCHY SNOW" : "GROUND " + WeatherLayers.Word(WeatherPicks.Ground, (int)g));
+        }
+
         /// <summary>(weatherlayers-1223) All five layers in one line, a word each: "FALL  ·  PARTLY CLOUDY  ·  LIGHT RAIN  ·
         /// ROAD DAMP  ·  GROUND WET". Clear air says nothing: the sky has said it.</summary>
         public static string FiveLine(in WeatherNow w, Season season)

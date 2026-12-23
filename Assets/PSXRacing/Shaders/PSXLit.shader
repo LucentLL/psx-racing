@@ -4103,7 +4103,8 @@ Shader "PSX/Lit"
                     #ifdef PSX_HD
                         hdRough *= 1.0 - 0.45 * gWet;
                     #endif
-                        gWet *= dot(gK, float3(0.45, 0.62, 0.62));
+                        // (the sheen sits on the lighter grains, the hollows stay dark: a flat veil made a wet ditch read as grey asphalt)
+                        gWet *= dot(gK, float3(0.45, 0.62, 0.62)) * (0.25 + 0.75 * smoothstep(0.02, 0.22, gL));
                     }
                 }
 
@@ -4522,7 +4523,7 @@ Shader "PSX/Lit"
 
                 float3 lit = tex.rgb * lerp(light, float3(1,1,1), _Emission);
                 // (weatherlayers-1223) wet ground, seen flat along it, shows some of the sky
-                if (gWet > 0.0) lit += _PSXSkyAmbient.rgb * (gWet * 0.34 * pow(1.0 - saturate(dot(N, V)), 5.0) * skyKeep * expo);
+                if (gWet > 0.0) lit += _PSXSkyAmbient.rgb * (gWet * 0.20 * pow(1.0 - saturate(dot(N, V)), 5.0) * skyKeep * expo);
                 // (retroreflect) the beam returned off the paint and the sheeting; water over a line drowns its beads
                 lit += retroC * (1.0 - RETRO_WET_LOSS * saturate(w));
             #ifdef PSX_HD

@@ -41,8 +41,8 @@ namespace PSXRacing.LifeSim
             var w = h.resolve(p);
             float headH = heads ? Head : 0f, footH = heads ? 30f : 0f;
             float row = Mathf.Clamp((room - headH - footH - Gap * 4f) / 5f, RowMin, Row);
-            float lw = Mathf.Clamp(width * 0.53f, Mathf.Min(480f, width * 0.55f), 620f);
-            float rx = left + lw + Gutter, rw = Mathf.Min(width - lw - Gutter, 560f);
+            float lw = Mathf.Clamp(width * 0.53f, Mathf.Min(470f, width * 0.55f), 620f);
+            float rx = left + lw + Gutter, rw = Mathf.Min(width - lw - Gutter, 640f);
             float top = y;
 
             // ---- the five rows ----
@@ -130,6 +130,17 @@ namespace PSXRacing.LifeSim
             for (int i = 0; i < WeatherLayers.Presets.Length; i++)
                 if (WeatherLayers.Presets[i].picks.Pack() == p.Pack()) return WeatherLayers.Presets[i].name;
             return Seasons.SkyLine(w);
+        }
+
+        /// <summary>The door's own words: the whole line where it fits, else what falls, else the sky.</summary>
+        public static void Door(Button b, float width, Kept k, string venueId, int hour)
+        {
+            var t = b.GetComponentInChildren<Text>();
+            t.text = "CONDITIONS:  " + k.Line(venueId, hour);
+            if (t.preferredWidth <= width) return;
+            var w = Seasons.AtPicks(venueId, hour, k.Picks, k.Day);
+            t.text = "CONDITIONS:  " + (w.precip != PrecipKind.None || w.showers != ShowerKind.None ? Seasons.AirWord(w) : Seasons.SkyWord(w.sky));
+            MenuKit.FitOneLine(t, width);
         }
 
         static readonly string[] Months = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC" };

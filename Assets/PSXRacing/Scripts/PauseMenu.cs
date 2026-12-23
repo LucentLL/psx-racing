@@ -375,14 +375,10 @@ namespace PSXRacing
         {
             if (weatherLabel == null) return;
             var w = ShowersDriver.Here(Seasons.Now);
-            weatherLabel.text = Seasons.FiveLine(w, Seasons.Current);
+            weatherLabel.text = Seasons.FourLine(w, Seasons.Current);   // (the road is on the line under it, with its temperature)
             LifeSim.MenuKit.FitOneLine(weatherLabel, weatherLabel.rectTransform.sizeDelta.x);
             if (tempLabel == null) return;
-            // the road's word is on the line above; the bridges' only where it is another
-            string bridge = Seasons.RoadWord(w.bridge, true);
-            tempLabel.text = !WeatherLayers.Separate ? Seasons.TempLine(w)
-                : "AIR " + Seasons.Temp(w.airC) + "  ·  ROAD " + Seasons.Temp(w.road.tempC) + "  ·  BRIDGES " + Seasons.Temp(w.bridge.tempC) +
-                  (bridge != Seasons.RoadWord(w.road) ? " " + bridge : "");
+            tempLabel.text = Seasons.TempLine(w);
         }
 
         FuelTank Tank => playerCar != null ? playerCar.GetComponent<FuelTank>() : null;

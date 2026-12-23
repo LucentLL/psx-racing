@@ -230,6 +230,7 @@ namespace PSXRacing
                         c.r = Lerp(a.rLo, a.rHi, Next(ref h));
                         c.peak = Lerp(a.peakLo, a.peakHi, Next(ref h));
                         c.at = q + a.v * c.t0;
+                        if (a.first && InTheWay(a, c)) continue;
                         if (c.t0 > to || c.t0 + c.life < from || !Passes(c, a.v, eye, reach + c.r, from, to)) continue;
                         if (n >= into.Length) return n;
                         into[n++] = c;
@@ -238,7 +239,18 @@ namespace PSXRacing
             return n;
         }
 
-        /// <summary>The first shower: born upwind, its edge over the start at the plan's second, and there for three to five
+        /// <summary>Would this one rain on the car round the first shower's time? It is left out: the first is "a single cloud", a
+        /// few minutes of rain with the sun before and after it, not the start of a wet half hour.</summary>
+        static bool InTheWay(in Plan a, in Cell c)
+        {
+            float tA = Math.Max(c.t0, a.firstT - 60f), tB = Math.Min(c.t0 + c.life, a.firstT + 330f);
+            if (tB <= tA) return false;
+            Vector2 p = c.at + a.v * (tA - c.t0) - a.firstAt - a.firstGo * (tA - a.firstT), d = (a.v - a.firstGo) * (tB - tA);
+            float L2 = d.sqrMagnitude, s = L2 > 1e-4f ? Clamp(-Vector2.Dot(p, d) / L2, 0f, 1f) : 0f;
+            return (p + d * s).sqrMagnitude <= c.r * c.r;
+        }
+
+        /// <summary>The first shower: born upwind, its edge over the start at the plan's second, and there for two or three
         /// minutes.</summary>
         static Cell First(in Plan a)
         {
@@ -249,7 +261,7 @@ namespace PSXRacing
             var c = new Cell { r = Lerp(0.5f * (a.rLo + a.rHi), a.rHi, Next(ref h)), peak = Lerp(0.5f * (a.peakLo + a.peakHi), a.peakHi, Next(ref h)) };
             float off = (Next(ref h) - 0.5f) * 0.5f * c.r, lead = (float)Math.Sqrt(c.r * c.r - off * off);
             c.t0 = a.firstT - 200f;
-            c.life = 200f + Clamp(2.1f * lead / speed, 240f, 480f) + RainEdgeS;
+            c.life = 200f + Clamp(2.1f * lead / speed, 110f, 190f) + RainEdgeS;
             c.at = a.firstAt + side * off - u * lead - a.v * 200f;
             return c;
         }

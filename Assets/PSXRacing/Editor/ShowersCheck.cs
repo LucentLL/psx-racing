@@ -106,7 +106,7 @@ namespace PSXRacing.EditorTools
                 var one = new Showers.Cell[1]; Showers.Gather(a, a.firstAt, 50f, 0f, 60f, one);
                 for (float t = 0f; t < 1500f; t += 1f) if (Showers.RainAt(a, one, 1, a.firstAt, t) > 0.05f) { if (from < 0f) from = t; to = t; }
                 if (from < 20f || from > 60f) { Fail("the first shower comes at " + from + " s, not at 25 (seed " + seed + ")"); break; }
-                if (to - from < 100f || to - from > 900f) { Fail("the first shower lasts " + (to - from) + " s (seed " + seed + ")"); break; }
+                if (to - from < 100f || to - from > 300f) { Fail("the first shower lasts " + (to - from) + " s (seed " + seed + ")"); break; }
                 // ...and laid across the way of a car that drives on at 65 mph: it is in it for a minute at the least
                 a.firstGo = new Vector2((float)Math.Cos(seed), (float)Math.Sin(seed)) * 29f; from = to = -1f; float wet = 0f;
                 Showers.Gather(a, a.firstAt, 50f, 0f, 60f, one);
@@ -116,6 +116,16 @@ namespace PSXRacing.EditorTools
                     if (Showers.RainAt(a, one, 1, car, t) > 0.05f) { if (from < 0f) from = t; to = t; wet++; }
                 }
                 if (from > 60f || wet < 45f || wet > 420f) { Fail("the first shower rains on a car that drives from " + from + " s for " + wet + " s (seed " + seed + ")"); break; }
+                // ...and nothing else rains on it for five minutes: out of the first shower it drives into the sun
+                {
+                    int n = Showers.Gather(a, a.firstAt, 14000f, 0f, 340f, cells); float other = 0f, sum = 0f;
+                    for (float t = 0f; t < 330f; t += 2f)
+                    {
+                        var car = a.firstAt + a.firstGo * (t - 25f); float r = Showers.RainAt(a, cells, n, car, t);
+                        sum += r; if (r > Showers.RainAt(a, one, 1, car, t) + 1e-3f) other += 2f;
+                    }
+                    if (sum <= 0f || other > 0f) { Fail("another shower rains on the car round the first one, for " + other + " s (seed " + seed + ")"); break; }
+                }
                 w.road.water = 0.45f;
                 var damp = Showers.PlanFor(w, new WeatherPicks(-1, 1, 2, (int)SurfaceKind.Damp, -1), new Vector2(5f, 3f), toSun, seed);
                 float top = 0.45f + 0.55f * damp.wetsRoad;

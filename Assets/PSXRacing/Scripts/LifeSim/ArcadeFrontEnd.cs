@@ -669,7 +669,7 @@ namespace PSXRacing.LifeSim
             // The weather's five layers have their own page (weatherlayers-1223).
             var cond = Named(MenuKit.Button(body, "CONDITIONS:  " + conditions.Line(ConditionsVenue, Hour), new Vector2(0.5f, 1f),
                 new Vector2(MenuKit.ColLeft(x, w), y), new Vector2(w, 48f), () => { focusAfter = null; Go("conditions"); }, 20), "opt_weather");
-            MenuKit.FitOneLine(cond.GetComponentInChildren<Text>(), w - 20f);
+            ConditionsPage.Door(cond, w - 20f, conditions, ConditionsVenue, Hour);
             y -= 54f;
             y -= 6f;
             Named(MenuKit.Button(body, kind == ArcadeMode.Kind.Cruise ? "START CRUISE  >>"

@@ -222,6 +222,7 @@ namespace PSXRacing.EditorTools
             if (!city)
             {
                 var path = RaceManager.Instance.path;
+                WetRoads(id);
                 foreach (var f in WeatherLayerShots.Env("PSX_WLSHOTS_AT", "0.5").Split(','))
                 {
                     int i = path.Wrap(Mathf.RoundToInt(float.Parse(f, I) * path.Count));
@@ -263,6 +264,23 @@ namespace PSXRacing.EditorTools
                 Say($"  {n}: {e.name}, ready after {Time.realtimeSinceStartup - t0:0} s");
                 yield return States("Charlotte_" + n);
             }
+        }
+
+        /// <summary>A sandbox may carry a stage's road materials as they lie in the repository, written before the builder gave
+        /// them their wet mask: a road that cannot be wet in any weather. They get the builder's (PSXRacingBuilder, WetAsphalt).</summary>
+        void WetRoads(string id)
+        {
+            var given = new SortedSet<string>();
+            foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include))
+                foreach (var m in r.sharedMaterials)
+                {
+                    if (m == null || !m.HasProperty("_Wet") || !m.name.StartsWith(id + "_")) continue;
+                    string n = m.name.Substring(id.Length + 1);
+                    if (n != "Road" && n != "RoadDeck" && n != "Deck" && n != "Joint" && n != "Kerb" && n != "SideAsphalt" && n != "SidePaint") continue;
+                    if (m.GetFloat("_Wet") <= 0f) { m.SetFloat("_Wet", n == "Kerb" ? 0.8f : 1f); given.Add(n); }
+                    r.renderingLayerMask |= WetReflections.WetRenderingLayer;
+                }
+            if (given.Count > 0) Say("  this sandbox's " + string.Join(", ", given) + " had no wet mask: given the builder's");
         }
 
         IEnumerator Stand(Vector3 p, Vector3 f, float lateral)
@@ -361,25 +379,55 @@ namespace PSXRacing.EditorTools
             Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", first0);
         }
 
-        /// <summary>Showers from a way off: from over the road, toward each of the nearest that does not reach here.</summary>
+        /// <summary>A shower from a way off: the look down the road in the sun, with one raining ahead at two to five kilometres (a
+        /// seed that has one there is looked for; the sky over a mountain road is the gap over it).</summary>
         IEnumerator Far(string place)
         {
             WeatherLayers.Separate = true;
-            string first0 = Environment.GetEnvironmentVariable("PSX_SHOWER_FIRST"); Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", "9000");
-            RaceHandoff.Picks = new WeatherPicks(2, 1, 3, -1, -1); RaceHandoff.ShowerSeed = 0;
-            RaceHandoffApplier.RefreshWorld();
-            for (int k = 0; k < 130; k++) yield return null;
-            Vector3 eye = car.transform.position + Vector3.up * float.Parse(WeatherLayerShots.Env("PSX_WLFAR_UP", "1.6"), I);
-            Say("  far:" + Shower());
-            for (int k = 0, shot = 0; k < ShowersDriver.DrawnCells && shot < 3; k++)
+            var path = RaceManager.Instance != null ? RaceManager.Instance.path : null;
+            if (path == null) { Say("  far: no path here"); yield break; }
+            string first0 = Environment.GetEnvironmentVariable("PSX_SHOWER_FIRST"), seed0 = Environment.GetEnvironmentVariable("PSX_SHOWER_SEED");
+            Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", "9000");
+            var cells = new Showers.Cell[256]; int shot = 0;
+            foreach (var raw in WeatherLayerShots.Env("PSX_WLFAR_AT", "0.5,0.2,0.8").Split(','))
             {
-                var s = ShowersDriver.Shaft(k); var to = new Vector3(s.x - eye.x, 0f, s.y - eye.z);
-                if (s.w < 0.15f || to.magnitude < s.z * 1.1f) continue;
-                Say($"  far {++shot}: {to.magnitude:0} m off, radius {s.z:0} m, strength {s.w:0.00}");
-                string n = place + "_far_" + shot;
-                yield return At(eye, Quaternion.LookRotation(to.normalized + Vector3.up * 0.16f), 62f, true, () => Shot(n), 40);
+                int at = path.Wrap(Mathf.RoundToInt(float.Parse(raw, I) * path.Count));
+                Environment.SetEnvironmentVariable("PSX_SHOWER_SEED", "1");
+                RaceHandoff.Picks = new WeatherPicks(2, 1, 3, -1, -1);
+                RaceHandoffApplier.RefreshWorld();
+                yield return Stand(path.GetPoint(at), path.GetTangent(at), path.roadWidth * 0.25f);
+                Vector3 eye = car.transform.position + Vector3.up * float.Parse(WeatherLayerShots.Env("PSX_WLFAR_UP", "1.6"), I), f = path.GetTangent(at); f.y = 0f; f.Normalize();
+                var p = ShowersDriver.Plan; p.first = false; var here = new Vector2(eye.x, eye.z); float t = ShowersDriver.T + 6f, best = 0f; uint seed = 0; string what = "";
+                for (uint s = 1; s < 6000; s++)
+                {
+                    p.seed = s; int n = Showers.Gather(p, here, 7000f, t - 120f, t + 120f, cells);
+                    if (Showers.RainAt(p, cells, n, here, t) > 0f) continue;
+                    float near = 1e9f, good = 0f; string w = "";
+                    for (int k = 0; k < n; k++)
+                    {
+                        var to = cells[k].at + p.v * (t - cells[k].t0) - here; float d = to.magnitude, on = Showers.CloudEnv(cells[k], t);
+                        if (on <= 0f) continue;
+                        near = Mathf.Min(near, d - Showers.CloudRadius(cells[k].r) * 1.4f);
+                        float along = Vector2.Dot(to / d, new Vector2(f.x, f.z)), rain = Showers.RainEnv(cells[k], t) * cells[k].peak;
+                        if (d > 2600f && d < 5200f && along > 0.985f && rain * along > good) { good = rain * along; w = $"{d:0} m off, radius {cells[k].r:0} m, strength {rain:0.00}"; }
+                    }
+                    if (near > 0f && good > best) { best = good; seed = s; what = w; }
+                }
+                if (seed == 0) { Say("  far: no shower down the road at " + raw); continue; }
+                Environment.SetEnvironmentVariable("PSX_SHOWER_SEED", seed.ToString());
+                RaceHandoffApplier.RefreshWorld();
+                for (int k = 0; k < 130; k++) yield return null;
+                Say($"  far {++shot} (at {raw}, seed {seed}): {what}" + Shower());
+                string name = place + "_far_" + shot;
+                yield return At(eye, Quaternion.LookRotation(f + Vector3.up * 0.10f), 62f, true, () =>
+                {
+                    var hidden = new List<Renderer>();
+                    foreach (var x in car.GetComponentsInChildren<Renderer>()) if (x.enabled) { x.enabled = false; hidden.Add(x); }
+                    Shot(name);
+                    foreach (var x in hidden) if (x != null) x.enabled = true;
+                }, 40);
             }
-            Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", first0);
+            Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", first0); Environment.SetEnvironmentVariable("PSX_SHOWER_SEED", seed0);
             rig.on = false;
         }
 

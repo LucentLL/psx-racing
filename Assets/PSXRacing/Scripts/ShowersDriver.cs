@@ -41,6 +41,10 @@ namespace PSXRacing
         /// <summary>The rain falling at the camera, 0..1 (precipRate), and the sun left there.</summary>
         public static float RainHere { get; private set; }
         public static float SunHere { get; private set; } = 1f;
+        /// <summary>The hour's ambient under a shower's cloud, plain and an upward face's (TimeOfDay.ShadeUnderCloud).</summary>
+        public static Color ShadeAmbient { get; private set; }
+        public static Color ShadeSky { get; private set; }
+        public static void SetShade(Color ambient, Color sky) { ShadeAmbient = ambient; ShadeSky = sky; }
         /// <summary>The most a shower has wetted any road of the map, eased: what tells the wet road's passes to run.</summary>
         public static float Wettest { get; private set; }
 
