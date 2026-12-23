@@ -245,7 +245,12 @@ async function bake(pre) {
       if (t && t.deep < laid.deep - 1) { console.log(`   ${pre} ${j0.s.toFixed(0)} m ${a.name || a.cls}: ${laid.deep.toFixed(1)} m of cut or fill on the map's line, ${t.deep.toFixed(1)} m on a line beside it`); line = l2; rd = rd2; laid = t; } }
     }
     const { y, raw, bare, spans, offG, c0 } = laid;
-    if (laid.deep > DEEP_M && !a.name && !a.ref && /^(service|track)$/.test(a.cls)) { console.log(`   ${pre} ${j0.s.toFixed(0)} m ${a.cls}: left out, ${laid.deep.toFixed(1)} m of cut or fill at 15 %`); dropFor('the hill allows no drivable grade there'); continue; }
+    // still over 6 m: an unnamed drive is not laid; a named road not either where the lidar shows no road under the map's line (the
+    // hillside itself climbs over 28 % for 20 m along it: a street that was drawn on a plan and never built, or a line laid wrong)
+    if (laid.deep > DEEP_M) {
+      let climb = 0; for (let i = 2; i + 5 < Math.min(M, MAX_M / SP); i++) if (!spans.some(v => i * SP + 20 > v[0] - 8 && i * SP < v[1] + 8)) climb = Math.max(climb, Math.abs(raw[i + 5] - raw[i]) / 20);
+      if (!a.name && !a.ref && /^(service|track)$/.test(a.cls) || climb > 0.28) { console.log(`   ${pre} ${j0.s.toFixed(0)} m ${a.name || a.cls}: left out, ${laid.deep.toFixed(1)} m of cut or fill at 15 %, the hillside climbs ${(climb * 100).toFixed(0)} % along the map's line`); dropFor('the hill allows no drivable grade there'); continue; }
+    }
     // where it ends
     let end = end2 ? 'comes back to the route' : 'its real end', cut = M;
     if (a.meet) { end = 'meets ' + (a.meet.name || a.meet.cls); const o = a.meet.rec, l = o.y.map((_, i) => ({ x: o.xz[2 * i], z: o.xz[2 * i + 1] }));
