@@ -20,12 +20,12 @@ namespace PSXRacing
     {
         public static bool On = Environment.GetEnvironmentVariable("PSX_WATER_SPLASH") != "0";
 
-        const int DropCap = 800, PuffCap = 150;
+        const int DropCap = 1200, PuffCap = 220;
         const float FromMps = 1.6f, FullMps = 20f;   // the speed through the water where it starts to throw, and where it throws all it can
         const float ReachM = 160f;                   // farther from the camera than this nobody sees it
-        const float WheelDrops = 150f, WheelPuffs = 9f, BowDrops = 420f, BowPuffs = 34f;   // a second, at full
-        static readonly Color DropColour = new Color(0.88f, 0.91f, 0.94f, 0.75f);
-        static readonly Color PuffColour = new Color(0.84f, 0.88f, 0.91f, 0.34f);
+        const float WheelDrops = 190f, WheelPuffs = 16f, BowDrops = 560f, BowPuffs = 60f;   // a second, at full
+        static readonly Color DropColour = new Color(0.92f, 0.95f, 0.97f, 0.95f);
+        static readonly Color PuffColour = new Color(0.88f, 0.92f, 0.95f, 0.60f);
 
         CarController car; Rigidbody body; BoxCollider box;
         ParticleSystem drops, puffs;
@@ -135,7 +135,7 @@ namespace PSXRacing
             Bursts++;
             float ahead = Reach(dir, true), wide = Reach(side, false);
             Vector3 c = new Vector3(car.transform.position.x, wy, car.transform.position.z);
-            int n = 50 + (int)(230f * hit);
+            int n = 90 + (int)(420f * hit);   // (the first picture, 60 km/h into Lake Lure: a few faint streaks where a wall of water belongs)
             for (int k = 0; k < n; k++)
             {
                 // two in three off the nose, the rest off the flanks
@@ -148,14 +148,14 @@ namespace PSXRacing
                 vel.y = Mathf.Max(vel.y, 1f);
                 Drop(at, vel, 1.35f);
             }
-            n = 10 + (int)(38f * hit);
+            n = 24 + (int)(90f * hit);
             for (int k = 0; k < n; k++)
             {
                 float x = UnityEngine.Random.Range(-1f, 1f);
                 bool nose = k % 3 != 0;
                 Vector3 at = nose ? c + dir * ahead + side * (x * wide) : c + side * (Mathf.Sign(x) * wide) + dir * (UnityEngine.Random.Range(-0.7f, 1f) * ahead);
                 Vector3 vel = v * 0.3f; vel.y = UnityEngine.Random.Range(0.8f, 1.6f + 3f * hit);
-                Puff(at + Vector3.up * 0.1f, vel + side * (x * 2.5f), 1.4f);
+                Puff(at + Vector3.up * 0.1f, vel + side * (x * (2.5f + 3f * hit)) + Vector3.up * (1.6f * hit), 1.7f);
             }
         }
 
@@ -165,7 +165,7 @@ namespace PSXRacing
             {
                 position = at, velocity = vel,
                 startLifetime = Mathf.Clamp(2f * Mathf.Max(0.5f, vel.y) / 9.81f * UnityEngine.Random.Range(0.8f, 1.05f), 0.15f, 1.5f),
-                startSize = UnityEngine.Random.Range(0.03f, 0.085f) * size,
+                startSize = UnityEngine.Random.Range(0.04f, 0.12f) * size,
                 startColor = DropColour,
             };
             drops.Emit(e, 1); Thrown++;
@@ -175,7 +175,7 @@ namespace PSXRacing
         {
             var e = new ParticleSystem.EmitParams
             {
-                position = at, velocity = vel, startLifetime = UnityEngine.Random.Range(0.45f, 0.85f),
+                position = at, velocity = vel, startLifetime = UnityEngine.Random.Range(0.55f, 1.05f),
                 startSize = UnityEngine.Random.Range(0.9f, 1.5f) * size, startColor = PuffColour, rotation = UnityEngine.Random.Range(0f, 360f),
             };
             puffs.Emit(e, 1);
