@@ -255,6 +255,16 @@ namespace PSXRacing.City
         static bool sb5GableDoor;
         public static int Sb5GableDoors, Sb5OutDoors, Sb5LowPorches;
 
+        /// <summary>Counted, with the first forty places in the log: a box the size of a house within 45 m of a street that got no front door.</summary>
+        static void Sb9DoorCheck(Vector2 c, float hu, float hv, float walls)
+        {
+            if (hwMap == null || float.IsNaN(walls) || houseUnitRow || walls < 2.35f || 4f * hu * hv < 40f || !HouseNearStreet(c)) return;
+            if (Sb9NoDoor++ < 40) sb9NoDoorAt.Append($" ({c.x:0},{c.y:0} {2f * hu:0.0}x{2f * hv:0.0} m, walls {walls:0.0})");
+        }
+        public static int Sb9NoDoor;
+        static readonly System.Text.StringBuilder sb9NoDoorAt = new System.Text.StringBuilder();
+        public static string Sb9NoDoorAt => sb9NoDoorAt.ToString();
+
         /// <summary>Round 9: how much higher a one-storey house's eave (and its roof) stands. The map's one-storey house (3.6 m, 5,819 of
         /// the city's 26,079) had its eave 2.45 m over the lawn, a garage's height: the windows touched the soffit and no porch roof fitted
         /// under it. A house stands on a crawl space or a slab: 2.9 m. Not the sheds (under 2.35 m or 40 m2). The far copy too.</summary>
