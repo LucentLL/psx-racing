@@ -29,14 +29,16 @@ namespace PSXRacing.EditorTools
             log = new StringBuilder();
             failures = 0;
             var editionWas = Edition.Simulated;
+            bool menuWas = HomeMenu.On;
             Edition.Simulate(EditionKind.All);
             try
             {
                 RunLeaksR0bTests();
+                HomeMenu.On = false;   // as RunAll has it for these two: they book from the house, the old path
                 Guard(nameof(TestEngineDeath), TestEngineDeath);
                 Guard(nameof(TestSaveVersionLadder), TestSaveVersionLadder);
             }
-            finally { Edition.Simulate(editionWas); }
+            finally { Edition.Simulate(editionWas); HomeMenu.On = menuWas; }
             Line(failures == 0 ? "LEAKS SELF-TEST OK" : "LEAKS SELF-TEST FAILED (" + failures + ")");
             Debug.Log(log.ToString());
             File.WriteAllText(Path.Combine(Application.dataPath, "../PSXRacing_selftest_leaks.txt"), log.ToString());

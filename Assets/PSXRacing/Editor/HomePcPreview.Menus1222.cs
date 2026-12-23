@@ -80,12 +80,12 @@ namespace PSXRacing.EditorTools
                         low = Mathf.Min(low, rt.anchoredPosition.y - rt.sizeDelta.y * rt.pivot.y);
             int cut = where.LastIndexOf('/');
             string page = where.Substring(0, cut), size = where.Substring(cut + 1);
+            FpsOverlay.PhoneForTools = size == "phone";
             string fps = FpsPlaceCheck.Touches();
             if (fps != null) m1222.AppendLine("  ! " + where + " stands where the FPS line does: " + fps);
-            fps = FpsPlaceCheck.TouchesUpright();
-            if (fps != null) m1222.AppendLine("    (" + where + ": upright at the top edge it would touch " + fps + ")");
             // PSX_MENU_FPS=1: the line itself in every picture, to judge how it reads
             if (System.Environment.GetEnvironmentVariable("PSX_MENU_FPS") == "1") FpsPlaceCheck.Stage(GameObject.Find("PreviewCam")?.GetComponent<Camera>());
+            FpsOverlay.PhoneForTools = null;
             m1222Pages.TryGetValue(page, out string was);
             m1222Pages[page] = (was == null ? "" : was + "  ") + size + " " + pages + "p " + Mathf.RoundToInt(-low / bodyH * 100f) + "%";
             // the car turned round, as a drag turns it: its plate

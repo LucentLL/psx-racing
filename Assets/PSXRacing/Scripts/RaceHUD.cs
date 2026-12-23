@@ -702,6 +702,49 @@ namespace PSXRacing
             centerText.fontSize = mid ? midFont : Mathf.Min(midFont, 16);
         }
 
+        /// <summary>
+        /// THE TOP LEFT CORNER IS THE MENU BUTTON'S ON A PC (owner, PC136 slide 19: "NODA" lay half under it). The
+        /// name of the road, the lap, the checkpoint or the drop stands beside the button, on the timer's line; with
+        /// the touch panel up MENU is at the wheel and the corner is the name's. The button is on the device's
+        /// canvas and this is on the frame's, so its edge is worked out in the frame's own units. In code rather
+        /// than the builder, so every scene already baked moves too.
+        /// </summary>
+        public static float NameLeft(bool touch, Vector2 frame)
+        {
+            if (touch) return NameTouchX;
+            float s = Mathf.Sqrt(frame.x / 1280f * (frame.y / 720f));   // (PauseMenu's CanvasScaler, match 0.5)
+            return PauseMenu.BesideButton * s;
+        }
+
+        /// <summary>The size a name is written in: the HUD's 12, less when it would reach the timer in the middle.</summary>
+        public static int NameFont(float left, float frameW, float wideAt12)
+        {
+            float room = frameW * 0.5f - TimerHalf - left;
+            return wideAt12 <= room ? NameSize : Mathf.Clamp(Mathf.FloorToInt(NameSize * room / wideAt12), 7, NameSize);
+        }
+
+        public const int NameSize = 12;
+        /// <summary>Half the timer's width with ten minutes on it, and the space before it.</summary>
+        public const float TimerHalf = 38f;
+        const float NameTouchX = 44f;
+
+        Vector2 nameFrame;
+        bool nameTouch;
+        string nameSaid;
+
+        void LateUpdate()
+        {
+            if (lapText == null) return;
+            var frame = ((RectTransform)transform).rect.size;
+            bool touch = TouchControls.Showing;
+            if (frame == nameFrame && touch == nameTouch && lapText.text == nameSaid) return;
+            nameFrame = frame; nameTouch = touch; nameSaid = lapText.text;
+            float left = NameLeft(touch, frame);
+            lapText.fontSize = NameSize;
+            lapText.fontSize = NameFont(left, frame.x, lapText.preferredWidth);
+            lapText.rectTransform.anchoredPosition = new Vector2(left, lapText.rectTransform.anchoredPosition.y);
+        }
+
         /// <summary>Whether the last frame was drawn for somebody on foot.
         /// Drives the one-shot blank/restore below.</summary>
         bool lastFoot;

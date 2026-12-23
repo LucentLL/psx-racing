@@ -181,16 +181,54 @@ namespace PSXRacing.EditorTools
     internal static class FpsPlaceCheck
     {
         /// <summary>null = free. Else the first few things in the way.</summary>
+        /// <remarks>The places at the edges are looked at on every device and page: on a phone a message may send the line
+        /// there at any time. The upright one counts while the line is in it.</remarks>
         internal static string Touches(bool drive = false) => Hits((w, h) =>
-            System.Enum.GetValues(typeof(FpsOverlay.Spot)).Cast<FpsOverlay.Spot>().Where(s => s != FpsOverlay.Spot.City || drive)
+            System.Enum.GetValues(typeof(FpsOverlay.Spot)).Cast<FpsOverlay.Spot>()
+                  .Where(s => s == FpsOverlay.Spot.City ? drive : s != FpsOverlay.Spot.Upright || FpsOverlay.SpotNow(w, h) == s)
                   .Select(s => (s.ToString(), FpsOverlay.PlaceOn(w, h, s))));
 
-        /// <summary>The other place looked at for the line: upright along the top edge, right of the middle.</summary>
-        internal static string TouchesUpright() => Hits((w, h) =>
+        /// <summary>
+        /// THE RACE HUD, THING AGAINST THING (12-23). The place name lay under the MENU button from PC133 on and no check
+        /// saw it: the menu tools look at menu pages, Touches at the FPS line's own places, and DriveHudPreview measures
+        /// stand-ins (map, MENU, wheel, dials) without the HUD's texts. The two are on different canvases - the name on the
+        /// frame's, MENU on the device's - so here every one is measured as a share of its own canvas. null = all clear.
+        /// </summary>
+        internal static string Pairs()
         {
-            float s = Mathf.Sqrt(w / 1280f * (h / 720f));
-            return new[] { ("upright", new Rect(w * 0.60f, h - 16f * s, 285f * s, 14f * s)) };
-        });
+            var hud = Object.FindFirstObjectByType<RaceHUD>();
+            if (hud == null) return "no race HUD";
+            var things = new System.Collections.Generic.List<(string name, Rect at)>();
+            void Add(string name, Graphic g)
+            {
+                if (g == null || !g.isActiveAndEnabled || g.canvas == null || !g.canvas.enabled || g is Text e && string.IsNullOrEmpty(e.text)) return;
+                things.Add((name, Share(g is Text t ? Written(t) : g.rectTransform.rect, g.rectTransform)));
+            }
+            Add("the name \"" + (hud.lapText != null ? hud.lapText.text : "") + "\"", hud.lapText);
+            Add("the timer", hud.timeText);
+            Add("the line under it", hud.lastLapText);
+            Add("the position", hud.posText);
+            foreach (var b in Object.FindObjectsByType<Button>()) if (b.name == "Btn_MENU") Add("MENU", b.targetGraphic);
+            var map = Object.FindFirstObjectByType<HudMinimap>();
+            if (map != null) Add("the map", map.GetComponentsInChildren<Graphic>().FirstOrDefault(x => x.name == "Fade"));
+            var foot = Object.FindFirstObjectByType<OnFoot.FootScreen>();
+            if (foot != null) Add("the walker's header", (Text)typeof(OnFoot.FootScreen).GetField("headerText", Any).GetValue(foot));
+            if (things.Count < (OnFoot.ForecourtMode.OnFoot ? 2 : 4)) return "only " + things.Count + " things on the HUD";
+            var hits = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < things.Count; i++)
+                for (int k = i + 1; k < things.Count; k++)
+                    if (things[i].at.Overlaps(things[k].at)) hits.Add(things[i].name + " and " + things[k].name);
+            return hits.Count == 0 ? null : string.Join(", ", hits);
+        }
+
+        /// <summary>A rectangle as a share of the canvas it is on: 0..1 across the screen on any of them.</summary>
+        static Rect Share(Rect r, RectTransform of)
+        {
+            var root = (RectTransform)of.GetComponentInParent<Canvas>().rootCanvas.transform;
+            var full = root.rect;
+            r = On(r, of, root);
+            return new Rect((r.x - full.x) / full.width, (r.y - full.y) / full.height, r.width / full.width, r.height / full.height);
+        }
 
         static string Hits(System.Func<float, float, System.Collections.Generic.IEnumerable<(string name, Rect at)>> places)
         {
@@ -235,12 +273,15 @@ namespace PSXRacing.EditorTools
             var line = (Text)typeof(FpsOverlay).GetField("text", Any).GetValue(o);
             line.text = "60 FPS  16.6 ms  worst 17 ms  60 CAP";
             line.color = new Color(0.55f, 1f, 0.55f);
+            line.name = "Line (picture)";
             var canvas = o.GetComponent<Canvas>();
             canvas.enabled = true;
             canvas.renderMode = RenderMode.ScreenSpaceCamera; canvas.worldCamera = cam; canvas.planeDistance = 9.5f;
             var scaler = o.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize;
             scaler.scaleFactor = Mathf.Sqrt(cam.targetTexture.width / 1280f * (cam.targetTexture.height / 720f));
+            Canvas.ForceUpdateCanvases();
+            typeof(FpsOverlay).GetMethod("Place", Any).Invoke(o, null);   // (the canvas has its shape only now)
             Canvas.ForceUpdateCanvases();
             MenuKit.Resharpen(canvas);
         }
@@ -399,11 +440,13 @@ namespace PSXRacing.EditorTools
                 picture.minAspect = picture.maxAspect = w / (float)h;
                 rebuild.Invoke(picture, null);
                 touch.SetVisible(thumbs);
+                FpsOverlay.PhoneForTools = thumbs;
                 MenuKit.ScreenSizeOverride = new Vector2(w, h);
                 using (var rig = new PictureRig(w, h))
                 {
                     yield return Frames(12);
                     MenuGoPlayCheck.Line("    " + rig.Take("race_" + on, true));
+                    yield return Names(rig, on);
                     FpsPlaceCheck.CitySample();
                     MenuGoPlayCheck.Line("    " + rig.Take("race_" + on + "_city", true));
                     open.Invoke(pause, new object[] { true });
@@ -418,10 +461,144 @@ namespace PSXRacing.EditorTools
                 }
             }
             MenuKit.ScreenSizeOverride = Vector2.zero;
+            FpsOverlay.PhoneForTools = null;
             touch.SetVisible(shown);
             picture.minAspect = min; picture.maxAspect = max;
             rebuild.Invoke(picture, null);
             yield return Frames();
+        }
+
+        /// <summary>The name beside MENU, in every camera view and with the longest things that are ever written there; the
+        /// longest two in pictures (race_*_long, race_*_street). Then the same sum for other screens.</summary>
+        IEnumerator Names(PictureRig rig, string on)
+        {
+            var hud = Object.FindFirstObjectByType<RaceHUD>();
+            string was = hud.lapText.text;
+            var view = ChaseCamera.Current;
+            foreach (ChaseCamera.View v in System.Enum.GetValues(typeof(ChaseCamera.View)))
+            {
+                if (v == ChaseCamera.View.TopDown) continue;   // (a drag strip's)
+                ChaseCamera.PreviewView(v);
+                yield return Frames(4);
+                Canvas.ForceUpdateCanvases();
+                string hit = FpsPlaceCheck.Pairs();
+                Check(hit == null, on + ", " + v + ": nothing on the race HUD lies on anything else", hit);
+            }
+            ChaseCamera.PreviewView(view);
+            var map = City.CityMap.Get();
+            string street = map == null ? "" : map.edges.Select(e => e.name ?? "").OrderByDescending(n => n.Length).First().ToUpperInvariant();
+            string run = TrackCatalog.All.Select(t => t.dragLabel ?? "").OrderByDescending(n => n.Length).First();
+            var wide = new System.Collections.Generic.List<(string said, float at12)>();
+            foreach (var (tag, said) in new[] { ("long", "LITTLE SWITZERLAND"), ("street", street), ("", run), ("", "LAP 3/3  CP 12/12"), ("", "CHECKPOINT 12/12"), ("", "DROP 12.5 mi") })
+            {
+                if (said == "") continue;
+                hud.lapText.text = said;
+                yield return Frames(3);
+                Canvas.ForceUpdateCanvases();
+                Check(hud.lapText.text == said, on + ": the name is the test's", hud.lapText.text);
+                string hit = FpsPlaceCheck.Pairs();
+                Check(hit == null, on + ": \"" + said + "\" is clear of MENU, the timer and the map, size " + hud.lapText.fontSize, hit);
+                wide.Add((said, hud.lapText.preferredWidth * RaceHUD.NameSize / hud.lapText.fontSize));
+                if (tag != "") MenuGoPlayCheck.Line("    " + rig.Take("race_" + on + "_" + tag, true));
+            }
+            hud.lapText.text = was;
+            // other windows, in the units of a frame of 480 lines and of the 240 of the old picture
+            string tight = null;
+            foreach (var (w, h) in new[] { (1280, 720), (3840, 2160), (2560, 1080), (3440, 1440), (1920, 1200), (1280, 960), (1024, 768), (2400, 1080) })
+                foreach (float lines in new[] { 480f, 240f })
+                {
+                    var frame = new Vector2(lines * w / h, lines);
+                    float left = RaceHUD.NameLeft(on == "phone", frame);
+                    foreach (var (said, at12) in wide)
+                    {
+                        int size = RaceHUD.NameFont(left, frame.x, at12);
+                        if (left + at12 * size / RaceHUD.NameSize > frame.x * 0.5f - 30f || size < 8)
+                            tight = (tight == null ? "" : tight + ", ") + w + "x" + h + " at " + lines + " lines \"" + said + "\" size " + size;
+                    }
+                }
+            Check(tight == null, on + ": on eight other window shapes too, at size 8 or more", tight);
+            yield return Frames(3);
+        }
+
+        /// <summary>
+        /// THE HOUSE ON A PHONE: the FPS line upright at the top edge; a message comes up and the line has stepped aside in
+        /// the same frame, and is back when it has gone; on the computer's pages, where the tabs are at the top, it is at the
+        /// left edge. (home_phone*.png, menu_ of the running game, not of the edit-mode tool)
+        /// </summary>
+        IEnumerator PhoneHouse()
+        {
+            bool model = PcModel.On;
+            PcModel.On = false;     // (a handheld's own default)
+            MenuKit.ScreenSizeOverride = new Vector2(2400, 1080);
+            FpsOverlay.PhoneForTools = true;
+            using (var rig = new PictureRig(2400, 1080))
+            {
+                yield return Home("main");
+                rig.Adopt();
+                Call("Rebuild");
+                Set("toastExpires", 0f);
+                yield return Frames(8);
+                Check(FpsOverlayPrefs.Enabled, "SHOW FPS is on");
+                Check(LineIs() == FpsOverlay.Spot.Upright, "a phone's page: the FPS line reads upright at the top edge", LineIs());
+                MenuGoPlayCheck.Line("    " + rig.Take("home_phone"));
+                Call("Toast", "THE CAB SETS YOU DOWN AT DELMAR AUTO - $18 THERE AND BACK");
+                yield return null;      // (here a frame's end cannot be waited for: this is the next one, before its LateUpdate)
+                Check(LineIs() == FpsOverlay.Spot.Fps, "a message comes up: the line has stepped aside in the same frame", LineIs());
+                MenuGoPlayCheck.Line("    " + rig.Take("home_phone_message"));
+                Set("toastExpires", 0f);
+                yield return Frames(3);
+                Check(LineIs() == FpsOverlay.Spot.Upright, "the message has gone: the line is back", LineIs());
+                Set("tab", "computer");
+                Call("Rebuild");
+                yield return Frames(3);
+                Check(LineIs() == FpsOverlay.Spot.Fps, "the computer, its tabs at the top edge: the line is at the left edge", LineIs());
+                MenuGoPlayCheck.Line("    " + rig.Take("home_phone_computer"));
+                Set("tab", "main");
+                Call("Rebuild");
+                yield return Frames(3);
+                Check(LineIs() == FpsOverlay.Spot.Upright, "and upright again on MAIN", LineIs());
+            }
+            FpsOverlay.PhoneForTools = null;
+            MenuKit.ScreenSizeOverride = Vector2.zero;
+            PcModel.On = model;
+            yield return Home("main");
+        }
+
+        /// <summary>YOUR OWN STREET, ON FOOT: the walker's header (place, money, day) lay under the same button, on a phone
+        /// too - the wheel is put away there and MENU goes to the corner. (hud_afoot_*.png)</summary>
+        IEnumerator HomeAfoot()
+        {
+            OnFoot.HomeWalk.Enter();
+            yield return WaitScene(PSXRacing.Town.TownLayout.HomeSceneIndex);
+            float t0 = Time.realtimeSinceStartup;
+            while (!OnFoot.ForecourtMode.OnFoot && Time.realtimeSinceStartup - t0 < 30f) yield return null;
+            Check(OnFoot.ForecourtMode.OnFoot, "on foot in your own street", SceneManager.GetActiveScene().name);
+            var panel = Object.FindFirstObjectByType<OnFoot.FootTouchPanel>();
+            foreach (var (on, w, h, thumbs) in new[] { ("pc", 1920, 1080, false), ("phone", 2400, 1080, true) })
+            {
+                MenuKit.ScreenSizeOverride = new Vector2(w, h);
+                FpsOverlay.PhoneForTools = thumbs;
+                if (panel != null) typeof(OnFoot.FootTouchPanel).GetMethod("SetVisible", Any).Invoke(panel, new object[] { thumbs });
+                yield return Frames(6);
+                using (var rig = new PictureRig(w, h))
+                {
+                    yield return Frames(12);
+                    Check(PauseMenu.InCorner, on + ", on foot: MENU is in the corner");
+                    MenuGoPlayCheck.Line("    " + rig.Take("hud_afoot_" + on));
+                }
+            }
+            FpsOverlay.PhoneForTools = null;
+            MenuKit.ScreenSizeOverride = Vector2.zero;
+            yield return Home("main");
+        }
+
+        /// <summary>Where the running game's own FPS line stands (its place on the canvas, not what the rule says).</summary>
+        static FpsOverlay.Spot LineIs()
+        {
+            var o = Object.FindFirstObjectByType<FpsOverlay>();
+            var line = (Text)typeof(FpsOverlay).GetField("text", Any).GetValue(o);
+            if (Mathf.Abs(line.rectTransform.localEulerAngles.z) < 1f) return FpsOverlay.Spot.Upright;
+            return line.rectTransform.anchorMax.y > 0.5f ? FpsOverlay.Spot.Fps : FpsOverlay.Spot.FpsUnderHole;
         }
 
         /// <summary>The overlay canvases on a camera of a given size, until it is disposed of.</summary>
@@ -467,7 +644,11 @@ namespace PSXRacing.EditorTools
                 Canvas.ForceUpdateCanvases();
                 string touch = FpsPlaceCheck.Touches(drive);
                 Check(touch == null, "nothing of " + name + " stands where the FPS line does", touch);
-                MenuGoPlayCheck.Line("    upright at the top edge it would touch: " + (FpsPlaceCheck.TouchesUpright() ?? "nothing"));
+                if (name.StartsWith("race_") || name.StartsWith("hud_"))
+                {
+                    string pairs = FpsPlaceCheck.Pairs();
+                    Check(pairs == null, "nothing on the race HUD of " + name + " lies on anything else", pairs);
+                }
                 var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
                 if (!UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, request)) return "the pipeline takes no request";
                 UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, request);
@@ -504,7 +685,7 @@ namespace PSXRacing.EditorTools
             yield return Frames(30);
             var rookie = Events.ById("rookie");
             // PSX_MENUGO_FROM=counter: only F on (the mechanic's counter, the toolbox, GET UNDER IT), no road is loaded;
-            // =race,counter: the first race's pictures before that
+            // =race,counter: the first race's pictures before that; =race: those only
             string from = System.Environment.GetEnvironmentVariable("PSX_MENUGO_FROM");
             if (from == "counter")
             {
@@ -532,7 +713,12 @@ namespace PSXRacing.EditorTools
                 yield return Home("main");
                 Check(Events.PlaceOf(Events.EntryFor(S, rookie, 0), 0) == 2, "the result is banked at the house: P2");
             }
+            MenuGoPlayCheck.Section("A2. the house on a phone, with SHOW FPS on");
+            yield return PhoneHouse();
+            MenuGoPlayCheck.Section("A3. on foot in your own street: the header beside MENU");
+            yield return HomeAfoot();
             if (from == "race,counter") goto Counter;
+            if (from == "race") goto Done;
 
             // the second race, from the calendar and from the list
             int day2 = Events.RaceDay(rookie, 0, 1), slot2 = Events.RaceSlot(rookie, 1);
@@ -814,6 +1000,7 @@ namespace PSXRacing.EditorTools
             yield return Frames();
             Check((string)Get("tab") == "club" && (string)Get("clubView") == "", "is the list of clubs", Get("tab") + "/" + Get("clubView"));
 
+            Done:
             MenuGoPlayCheck.Finish();
             LifeSimManager.UseCareerSave();
             // PSX_MENU_THEN=parts: the parts shop's own check in the same start (it ends the editor itself)

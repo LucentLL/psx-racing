@@ -41,6 +41,7 @@ namespace PSXRacing.OnFoot
         public FootTouchPanel panel;
 
         Text titleText, detailText, actionText, action2Text, headerText, hintText, toastText;
+        const float HeaderX = 28f, HeaderY = -26f;
         /// <summary>Where the toast hangs from: under the header's line.</summary>
         const float ToastTop = -62f;
         Image crosshair;
@@ -114,7 +115,7 @@ namespace PSXRacing.OnFoot
             chRT.sizeDelta = new Vector2(4f, 4f);
 
             headerText = Label(canvasGO.transform, font, 22, new Vector2(0f, 1f),
-                               new Vector2(28f, -26f), TextAnchor.UpperLeft, Accent, 760f, 60f);
+                               new Vector2(HeaderX, HeaderY), TextAnchor.UpperLeft, Accent, 760f, 60f);
 
             titleText = Label(canvasGO.transform, font, 30, new Vector2(0.5f, 0f),
                               new Vector2(0f, 196f), TextAnchor.LowerCenter, Color.white, 980f, 44f);
@@ -232,6 +233,9 @@ namespace PSXRacing.OnFoot
             // away with a bare toast: "The header already carries the date and
             // the band". This one did not, and a clock-advancing verb in a scene
             // with no clock is a button that appears to do nothing.
+            // beside the MENU button where a scene has one (your own street): it lay under it, name and money
+            float left = PauseMenu.InCorner ? PauseMenu.BesideButton : HeaderX;
+            if (headerText.rectTransform.anchoredPosition.x != left) headerText.rectTransform.anchoredPosition = new Vector2(left, HeaderY);
             if (!showWallet) Set(headerText, "");
             else if (S.money != lastMoney || S.day != lastDay || S.slotIndex != lastSlot)
             {

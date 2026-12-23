@@ -1201,6 +1201,7 @@ namespace PSXRacing.LifeSim
             var bar = MenuKit.Stretch(canvas.transform, "Tabs",
                 new Vector2(0f, 1f), new Vector2(1f, 1f), 0f, 0f,
                 -(HeaderH + TabH), -HeaderH, new Color(0.07f, 0.06f, 0.12f, 1f));
+            FpsOverlay.MayStandAtTop(bar);   // (a phone's computer pages have it there: ChromeFit)
             // FOUR tabs. It was eight, and the owner's 2026-09-17 brief folded
             // EAT, BILLS, JOBS and OPTIONS into MAIN ("Job, Bills, Eat and all
             // options can all be added to Main menu tab with Calendar, Free
@@ -8343,6 +8344,7 @@ namespace PSXRacing.LifeSim
                 new Vector2(0.5f, toastUp ? 1f : 0f), new Vector2(0.5f, toastUp ? 1f : 0f),
                 new Vector2(0f, toastUp ? -4f : 24f), new Vector2(780f, 52f), new Color(0f, 0f, 0f, toastUp ? 0.92f : 0.78f));
             box.GetComponent<Image>().raycastTarget = false;
+            FpsOverlay.MayStandAtTop(box);
             statusText = MenuKit.Label(box, msg, 18, new Vector2(0.5f, 0.5f),
                 Vector2.zero, TextAnchor.MiddleCenter, MenuKit.Accent, 760f, bold: true);
             statusText.rectTransform.pivot = new Vector2(0.5f, 0.5f);

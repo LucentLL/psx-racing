@@ -109,7 +109,7 @@ namespace PSXRacing
             {
                 if (g == null || !g.isActiveAndEnabled || g.color.a < 0.05f) continue;
                 var cv = g.canvas;
-                if (cv == null || !cv.enabled || cv == canvas) continue;
+                if (cv == null || !cv.enabled || cv == canvas || cv.TryGetComponent<FpsOverlay>(out _)) continue;   // (the FPS line steps aside for the card)
                 var root = cv.rootCanvas;
                 if (root.renderMode == RenderMode.WorldSpace) continue;
                 Rect r;
