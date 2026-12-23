@@ -194,6 +194,11 @@ namespace PSXRacing.City
             public BoxCollider box;
             public CarLights lights;
             public Transform[] wheels;
+            /// <summary>The drawn body and its rest pose: it leans out of a
+            /// turn (BodyRoll.TrafficLean); the box and the pose never do.</summary>
+            public Transform shell;
+            public Quaternion shellRest;
+            public BodyRoll.TrafficLean lean;
             public float wheelR, halfW, halfL;
             /// <summary>What it is (TrafficModels.Car .. Rig), and whether it is
             /// a long body (the box truck, the bus, the rig).</summary>
@@ -3026,13 +3031,27 @@ namespace PSXRacing.City
             if (teleport)
             {
                 Put(c, target, rot);
+                LeanBody(c, head, dt, true);
                 c.hasCommand = false;
                 return;
             }
+            LeanBody(c, head, dt, false);
             c.rb.linearVelocity = c.commanded = (target - c.rb.position) / Mathf.Max(1e-4f, dt);
             c.hasCommand = true;
             c.rb.MoveRotation(rot);
             SpinWheels(c, c.speed, dt);
+        }
+
+        /// <summary>The body's lean out of a turn or a lane change, by the
+        /// same rule as every other car (BodyRoll, 2026-12-22). The transform is
+        /// left alone while the lean stays under a thirtieth of a degree.</summary>
+        static void LeanBody(Car c, Vector2 head, float dt, bool jumped)
+        {
+            if (c.shell == null) return;
+            float was = c.lean.deg;
+            float deg = CarBodyLean.Weight ? c.lean.Step(c.speed, Mathf.Atan2(head.x, head.y) * Mathf.Rad2Deg, dt, jumped) : 0f;
+            if (Mathf.Abs(deg) < 0.03f && Mathf.Abs(was) < 0.03f && !jumped) return;
+            c.shell.localRotation = Quaternion.Euler(0f, 0f, deg) * c.shellRest;
         }
 
         static void Put(Car c, Vector3 pos, Quaternion rot)
@@ -3312,6 +3331,8 @@ namespace PSXRacing.City
             return new Car
             {
                 id = index, go = go, rb = rb, box = box, lights = lights, wheels = wheels.ToArray(),
+                shell = shell, shellRest = shell != null ? shell.localRotation : Quaternion.identity,
+                lean = new BodyRoll.TrafficLean { degPerG = BodyRoll.TrafficDegPerG(kind, boxW, top) },
                 kind = kind, heavy = TrafficModels.On && TrafficModels.Heavy(kind),
                 wheelR = Mathf.Max(0.2f, def.wheelRadius), halfW = boxW * 0.5f, halfL = def.colliderSize.z * 0.5f,
                 rideCenter = box.center, rideSize = box.size,

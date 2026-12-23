@@ -274,7 +274,7 @@ namespace PSXRacing.LifeSim
                 () => OpenEvent(captured), 20), "open_" + t.id);
             var caption = b.GetComponentInChildren<Text>();
             caption.text = "";
-            string km = (t.RaceMeters / 1000f).ToString("0.0") + " KM" +
+            string km = SpeedUnits.Distance(t.RaceMeters).ToUpperInvariant() +
                         (t.laps > 1 ? "  ·  " + t.laps + " LAPS" : "");
             var num = MenuKit.Label(b.transform, km, 20, new Vector2(1f, 0.5f), new Vector2(-12f, 0f),
                 TextAnchor.MiddleRight, MenuKit.Dim, 200f, height: 30f);
@@ -377,7 +377,7 @@ namespace PSXRacing.LifeSim
             MenuKit.FitOneLine(carBtn.GetComponentInChildren<Text>(), w - 20f);
             ry -= 58f;
             if (!string.IsNullOrEmpty(t.blurb))
-                MenuKit.Para(body, t.blurb, MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(rx, ry),
+                MenuKit.Para(body, SpeedUnits.Prose(t.blurb), MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(rx, ry),
                     out float bh, TextAnchor.UpperLeft, MenuKit.Dim, w);
         }
 
@@ -385,7 +385,7 @@ namespace PSXRacing.LifeSim
         /// or where it ends, and a deck's best.</summary>
         static string EventFacts(TrackCatalog.TrackDef t)
         {
-            string km = (t.RaceMeters / 1000f).ToString("0.0") + " KM";
+            string km = SpeedUnits.Distance(t.RaceMeters).ToUpperInvariant();
             if (t.IsDeckRun)
             {
                 float best = PSXRacing.City.DeckRun.Best(t.deckWay, t.deckLeg);
@@ -407,7 +407,7 @@ namespace PSXRacing.LifeSim
         }
 
         static string CarLine(CarSpec c) =>
-            CarSpec.ToHp(c.hp) + " HP  ·  " + c.kg.ToString("N0") + " KG  ·  " + c.drv +
+            CarSpec.ToHp(c.hp) + " HP  ·  " + Upgrades.WeightText(c.kg).ToUpperInvariant() + "  ·  " + c.drv +
             " · " + DriveSide.Label(c.id) +
             (c.modelYear > 0 ? "  ·  " + c.modelYear : "");
 
@@ -582,7 +582,7 @@ namespace PSXRacing.LifeSim
             {
                 resultHead = "FREE ROAM";
                 resultSub = "CHARLOTTE";
-                resultLines.Add((RaceHandoff.MetersDriven / 1000f).ToString("0.0") + " KM DRIVEN  ·  " +
+                resultLines.Add(SpeedUnits.Distance(RaceHandoff.MetersDriven).ToUpperInvariant() + " DRIVEN  ·  " +
                                 Clock(RaceHandoff.RaceTimeSeconds));
                 if (RaceHandoff.DriftSeconds > 0.5f)
                     resultLines.Add(RaceHandoff.DriftSeconds.ToString("0.0") + " S SIDEWAYS");

@@ -149,7 +149,7 @@ namespace PSXRacing
                 yield return Drive(car, "ford40", "PLAYER across the ford at 40 km/h, throttle down", ford.at, ford.dir, 40f / 3.6f, 1f, false, 7f, 0.05f, -1, true);
                 yield return Drive(car, "ford80", "PLAYER across the ford at 80 km/h, throttle down", ford.at, ford.dir, 80f / 3.6f, 1f, false, 5f, 0.05f, -1, false);
             }
-            if (current.ok) yield return Drive(car, "current", "PLAYER parked in the current, brake on", current.at, current.dir, 0f, 0f, true, 9f, 0.2f, -1, true);
+            if (current.ok) yield return Drive(car, "current", "PLAYER parked in the current, brake on, nobody puts it back (0.9 m is over the half metre a race takes back)", current.at, current.dir, 0f, 0f, true, 9f, 0.2f, -1, true, true);
             if (lake.ok && ais.Count > 0) yield return Rival(ais, lake, path);
             if (lake.ok && ts != null) yield return KnockedTraffic(ts, lake, path);
         }
@@ -322,7 +322,9 @@ namespace PSXRacing
             bool jump = (p - k.p1).magnitude > 8f;
             if (jump) k.jumps++;
             float g = (v - k.v0).magnitude / dt / 9.81f;
-            if (!jump && k.firstWet >= 0f) { k.peakWetG = Mathf.Max(k.peakWetG, g); k.peakYaw = Mathf.Max(k.peakYaw, Mathf.Abs(k.rb.angularVelocity.y) * Mathf.Rad2Deg); k.peakUp = Mathf.Max(k.peakUp, v.y); }
+            // (water3-1222) only until it is put back on the road: ford80 read 174 deg/s and 52.8 g from the wall the test's own
+            // full throttle found 4 s after the car had left the water
+            if (!jump && k.jumps == 0 && k.firstWet >= 0f) { k.peakWetG = Mathf.Max(k.peakWetG, g); k.peakYaw = Mathf.Max(k.peakYaw, Mathf.Abs(k.rb.angularVelocity.y) * Mathf.Rad2Deg); k.peakUp = Mathf.Max(k.peakUp, v.y); }
             if (k.jumps == 0) k.minUp = Mathf.Min(k.minUp, k.car.transform.up.y);
             if (k.firstWet >= 0f && k.jumps == 0 && WaterBodies.SurfaceAt(p, out float wy)) k.topOverWater = Mathf.Max(k.topOverWater, p.y - wy);
             if (float.IsNaN(p.x + p.y + p.z) || float.IsInfinity(p.x + p.y + p.z)) k.finite = false;
@@ -399,11 +401,15 @@ namespace PSXRacing
                 yield return null;
                 t += Time.deltaTime;
                 if (stuck != null && !string.IsNullOrEmpty(stuck.Prompt)) prompt = stuck.Prompt;
-                if (pictures && !shotWet && k.firstWet >= 0f) { shotWet = true; Png("play_" + id + "_1_in"); }
+                if (pictures && !shotWet && k.firstWet >= 0f && k.t - k.firstWet > 0.16f) { shotWet = true; Png("play_" + id + "_1_in"); }
                 if (pictures && !shotIn && k.firstWet >= 0f && k.t - k.firstWet > 0.7f && k.jumps == 0) { shotIn = true; Png("play_" + id + "_2_after"); }
                 if (k.jumps > 0 && respawnAt < 0) { respawnAt = Mathf.RoundToInt(t * 10f); if (t > 1f) break; }
             }
             rec = null;
+            // a car that was put back: the lens has a second to follow it there (the first run's picture was the lens on its way)
+            if (k.jumps > 0) for (float w = 0f; w < 1.2f; w += Time.deltaTime) { car.throttleInput = 0f; car.brakeInput = 1f; yield return null; }
+            var lens = Camera.main;
+            if (k.jumps > 0 && lens != null) Check(Vector3.Distance(lens.transform.position, car.Body.position) < 15f, id + $": the camera is with the car after it is put back ({Vector3.Distance(lens.transform.position, car.Body.position):0.0} m)");
             if (pictures) Png("play_" + id + "_3_end");
             var L = LedgerOf(car);
             int added = CountWater(L) - before;
@@ -420,10 +426,15 @@ namespace PSXRacing
             Check(k.topOverWater < 1.3f && k.peakUp < 5f, id + $": no launch (up {k.peakUp:0.0} m/s, {k.topOverWater:0.0} m over the water)");
             Check(k.peakYaw < 140f, id + $": no spin ({k.peakYaw:0} deg/s)");
             if (incidents >= 0 && L != null) Check(added == incidents, id + $": the engine floods {(incidents == 1 ? "once" : "no second time")} (+{added})");
+            var spl = car.GetComponent<WaterSplash>();
+            Note($"  {id}: water thrown so far: {(spl != null ? spl.Bursts + " bursts, " + spl.Thrown + " droplets" : "NONE")}");
             if (stays)
             {
                 bool still = Settled(k, out string how);
-                Check(still, id + ": it settles in the water (" + how + ")");
+                // (the current may carry it off: that is what running water does; it must not be tumbling)
+                if (id == "current") Check(car.transform.up.y > 0.5f, id + ": the river does not roll it over (" + how + $"; tilt {car.transform.up.y:0.00})");
+                else Check(still, id + ": it settles in the water (" + how + ")");
+                Check(car.transform.up.y > 0.5f || id == "current", id + $": it sinks on its wheels, not on its roof (tilt {car.transform.up.y:0.00})");
             }
             if (stuck != null) stuck.enabled = rescue;
             // the next drive starts with a running engine and the car on the road

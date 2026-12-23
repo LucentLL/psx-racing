@@ -82,6 +82,7 @@ namespace PSXRacing.EditorTools
                         else if (set == "w1221city") W1221City();
                         // water3-1221 (WaterShots.W3.cs)
                         else if (set == "w3beach") W3Beach();
+                        else if (set == "w3cut") W3Cut();
                         else if (set == "w3river") W3River();
                         else if (set == "w3city") W3City();
                     }

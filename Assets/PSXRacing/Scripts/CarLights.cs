@@ -746,7 +746,7 @@ namespace PSXRacing
             }
             windLastPos = pos;
             windHavePos = true;
-            if (WeatherFx.CarRain <= 0f && WeatherFx.CarSnow <= 0f) return;
+            if (WeatherFx.CarRain <= 0f && WeatherFx.CarSnow <= 0f && !CarSnow.Active) return;
             float speed = windVel.magnitude;
             float wind = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(WindNoneMps, WindFullMps, speed));
             Vector3 air = speed > 0.5f ? -windVel / speed : -transform.forward;
@@ -866,6 +866,8 @@ namespace PSXRacing
             else if (faceShown && (Time.frameCount & 31) == (plateId & 31)) ApplyPlate(false);   // the lamp, the player's new plate
             UpdateGloss();
             UpdateWind(Time.deltaTime);
+            CarSnow.Tick();
+            UpdateSnow(Time.deltaTime);   // (snowcar-1222) this car's own snow
 
             // Once per frame for the whole field, by whichever car runs first.
             if (pushedFrame != Time.frameCount)
@@ -878,7 +880,8 @@ namespace PSXRacing
                 Shader.SetGlobalVector(PaintGloss.CarDropsId, new Vector4(
                     // (rain-1214, RainRule) fewer beads on a car in light rain
                     WeatherFx.CarRain * (RainRule.On && Rain2.On ? RainRule.BodyBeads(RainRule.RateOf(Rain2.RainNow)) : 1f),
-                    WeatherFx.CarSnow, Rain2.On && Rain2.CarGlass ? 1f : 0f, 0f));
+                    // (snowcar-1222) the new snow has its own level per car (CarSnow): here only whether it snows
+                    CarSnow.On ? (WeatherFx.Snowing ? 1f : 0f) : WeatherFx.CarSnow, Rain2.On && Rain2.CarGlass ? 1f : 0f, 0f));
             }
         }
 

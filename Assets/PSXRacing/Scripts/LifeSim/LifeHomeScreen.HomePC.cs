@@ -265,6 +265,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildInventory()
         {
+            if (HomeMenu.On) { BuildInventoryCards(); return; }   // MENUS-1222: LifeHomeScreen.ShopCards.cs
             float y = -16f;
             PageHeader(ref y, "INVENTORY");
             MenuKit.Label(body, "Everything stored at the house: parts, wheels and tools.", MenuKit.Tiny,

@@ -15,12 +15,16 @@ namespace PSXRacing
     /// </summary>
     public static class SceneGate
     {
+        /// <summary>LOADING CHARLOTTE is up (the music reads it: MusicWhen).</summary>
+        public static bool Waiting { get; private set; }
+
         /// <summary>Load the scene at build index <paramref name="idx"/>,
         /// waiting for Charlotte's data first if it is a Charlotte scene.</summary>
         public static void Load(int idx)
         {
             if (!IsCity(idx) || CharlotteData.Ready || CharlotteData.Failed) { SceneManager.LoadScene(idx); return; }
             CharlotteData.Request();
+            Waiting = true;
             var go = new GameObject("CharlotteGate");
             Object.DontDestroyOnLoad(go);
             go.AddComponent<Waiter>().idx = idx;
@@ -49,6 +53,8 @@ namespace PSXRacing
                 SceneManager.LoadScene(idx);
                 Destroy(gameObject);
             }
+
+            void OnDestroy() { Waiting = false; }
 
             void OnGUI()
             {

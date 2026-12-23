@@ -210,7 +210,7 @@ namespace PSXRacing
         {
             R = CityRouter.For(map);
             // the suggested route's roads: a fresh locate or a first plan takes them where roads overlap
-            var route = map.RouteById(data.route);
+            var route = map.RouteById(chain.HasRoad ? data.route + CheckpointFile.RevSuffix : data.route) ?? map.RouteById(data.route);
             var set = new HashSet<int>();
             if (route != null && route.edges != null) foreach (int e in route.edges) set.Add(e);
             R.RouteSet = set.Count > 0 ? set : null;
@@ -1181,7 +1181,7 @@ namespace PSXRacing
                     float tt = t - back;
                     if (tt < 0f) break;
                     float sAt = R.SOn(st, tt);
-                    var lp = LineModel.LanePoint(ed, sAt);
+                    var lp = RoadSide.LanePoint(ed, sAt, dir > 0);
                     var tan = ed.TangentAt(sAt) * dir;
                     var at = new Vector3(lp.x, ed.YAt(sAt), lp.y);
                     var rot = Quaternion.LookRotation(new Vector3(tan.x, 0f, tan.y), Vector3.up);
@@ -1197,7 +1197,7 @@ namespace PSXRacing
                 var ed = map.edges[g.anchorSt >> 1];
                 float tt = Mathf.Min(g.anchorT + 10f, R.len[g.anchorSt]);
                 float sAt = R.SOn(g.anchorSt, tt);
-                var lp = LineModel.LanePoint(ed, sAt);
+                var lp = RoadSide.LanePoint(ed, sAt, (g.anchorSt & 1) == 0);
                 var tan = ed.TangentAt(sAt) * ((g.anchorSt & 1) == 0 ? 1f : -1f);
                 var at = new Vector3(lp.x, ed.YAt(sAt), lp.y);
                 var rot = Quaternion.LookRotation(new Vector3(tan.x, 0f, tan.y), Vector3.up);

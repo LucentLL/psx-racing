@@ -303,7 +303,7 @@ namespace PSXRacing.LifeSim
         }
 
         static string Km(TrackCatalog.TrackDef t) =>
-            (t.RaceMeters / 1000f).ToString("0.0") + " KM" + (t.loop && t.laps > 1 ? "  ·  " + t.laps + " LAPS" : "");
+            SpeedUnits.Distance(t.RaceMeters).ToUpperInvariant() + (t.loop && t.laps > 1 ? "  ·  " + t.laps + " LAPS" : "");
 
         // =================== CARD ===================
         /// <summary>The course the drive will be: the forward entry, or its
@@ -392,7 +392,7 @@ namespace PSXRacing.LifeSim
             ry -= 58f;
             if (!string.IsNullOrEmpty(t.blurb))
             {
-                MenuKit.Para(body, t.blurb, MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(rx, ry),
+                MenuKit.Para(body, SpeedUnits.Prose(t.blurb), MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(rx, ry),
                     out float bh, TextAnchor.UpperLeft, MenuKit.Dim, w);
                 ry -= bh + 8f;
             }
@@ -562,9 +562,9 @@ namespace PSXRacing.LifeSim
             Section(ref ry, rx, w, "THE CAR");
             Row(ref ry, rx, w, "YEAR", spec.modelYear > 0 ? spec.modelYear.ToString() : "-");
             Row(ref ry, rx, w, "POWER", CarSpec.ToHp(spec.hp) + " HP" + (spec.redline > 0 ? "  ·  " + spec.redline.ToString("N0") + " RPM" : ""));
-            Row(ref ry, rx, w, "WEIGHT", spec.kg.ToString("N0") + " KG");
+            Row(ref ry, rx, w, "WEIGHT", Upgrades.WeightText(spec.kg).ToUpperInvariant());
             Row(ref ry, rx, w, "DRIVE", spec.drv + "  ·  " + DriveSide.Label(spec.id) + (spec.gears > 0 ? "  ·  " + spec.gears + " SPEED" : ""));
-            if (spec.topSpeedMps > 1f) Row(ref ry, rx, w, "TOP SPEED", Mathf.RoundToInt(spec.topSpeedMps * 3.6f) + " KM/H");
+            if (spec.topSpeedMps > 1f) Row(ref ry, rx, w, "TOP SPEED", Mathf.RoundToInt(SpeedUnits.FromKmh(spec.topSpeedMps * 3.6f)) + " " + SpeedUnits.Label);
             ry -= 6f;
 
             int n = def != null ? def.SkinCount : 0;
@@ -701,7 +701,7 @@ namespace PSXRacing.LifeSim
             {
                 resultHead = "CRUISE";
                 resultSub = "CHARLOTTE";
-                resultLines.Add((RaceHandoff.MetersDriven / 1000f).ToString("0.0") + " KM DRIVEN  ·  " +
+                resultLines.Add(SpeedUnits.Distance(RaceHandoff.MetersDriven).ToUpperInvariant() + " DRIVEN  ·  " +
                                 ArcadeMode.Clock(RaceHandoff.RaceTimeSeconds));
                 if (RaceHandoff.DriftSeconds > 0.5f)
                     resultLines.Add(RaceHandoff.DriftSeconds.ToString("0.0") + " S SIDEWAYS");
@@ -915,7 +915,7 @@ namespace PSXRacing.LifeSim
         static void SetTraffic(int l) { PlayerPrefs.SetInt(PrefTraffic, l); PlayerPrefs.Save(); }
 
         static string CarLine(CarSpec c) =>
-            CarSpec.ToHp(c.hp) + " HP  ·  " + c.kg.ToString("N0") + " KG  ·  " + c.drv +
+            CarSpec.ToHp(c.hp) + " HP  ·  " + Upgrades.WeightText(c.kg).ToUpperInvariant() + "  ·  " + c.drv +
             (c.modelYear > 0 ? "  ·  " + c.modelYear : "");
 
         // =================== chrome bits ===================

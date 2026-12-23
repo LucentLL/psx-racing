@@ -176,8 +176,10 @@ namespace PSXRacing
         static float[] level;      // rows x 5, 0 dark .. 1 burning (-1: not lit yet)
         // a tungsten filament behind a tinted prismatic glass: the middle washed toward the filament's own colour, the rim the
         // glass's (CitySignals.LitColour's hues); dark glass by day is nearly black with its tint
-        static readonly Color[] Core = { new Color(1.00f, 0.47f, 0.26f), new Color(1.00f, 0.86f, 0.42f), new Color(0.72f, 1.00f, 0.84f), new Color(1.00f, 0.60f, 0.22f), new Color(1.00f, 0.97f, 0.88f) };
-        static readonly Color[] Rim = { new Color(0.78f, 0.13f, 0.06f), new Color(0.88f, 0.55f, 0.10f), new Color(0.22f, 0.72f, 0.48f), new Color(0.90f, 0.42f, 0.10f), new Color(0.86f, 0.83f, 0.76f) };
+        // (read bilinearly: a lens's coordinate runs from the middle of its first texel to the middle of its last, on the middle of
+        // its row, so nothing of a neighbour comes in and the glass goes from rim to middle without rings)
+        static readonly Color[] Core = { new Color(1.00f, 0.27f, 0.13f), new Color(1.00f, 0.86f, 0.42f), new Color(0.72f, 1.00f, 0.84f), new Color(1.00f, 0.60f, 0.22f), new Color(1.00f, 0.97f, 0.88f) };
+        static readonly Color[] Rim = { new Color(0.80f, 0.07f, 0.035f), new Color(0.88f, 0.55f, 0.10f), new Color(0.22f, 0.72f, 0.48f), new Color(0.90f, 0.42f, 0.10f), new Color(0.86f, 0.83f, 0.76f) };
         static readonly Color[] Dark = { new Color(0.17f, 0.035f, 0.030f), new Color(0.17f, 0.115f, 0.022f), new Color(0.022f, 0.130f, 0.090f), new Color(0.07f, 0.045f, 0.03f), new Color(0.06f, 0.06f, 0.06f) };
 
         static int RowOf(int channel, Tile t, bool ped)
@@ -206,7 +208,7 @@ namespace PSXRacing
             var src = CitySignals.LampMaterial();
             if (src == null) return null;
             lampTex = new Texture2D(ColsN, RowsN, TextureFormat.RGBA32, false)
-            { name = "SignalHeadLenses", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            { name = "SignalHeadLenses", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
             px = new Color32[ColsN * RowsN];
             level = new float[RowsN * KindsN];
             for (int i = 0; i < level.Length; i++) level[i] = -1f;

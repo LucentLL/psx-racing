@@ -250,6 +250,18 @@ namespace PSXRacing.EditorTools
         {
             fingerprint = Fingerprint();
             if (!force && IsFresh(dir, out _, out string why)) { report = "city tiles " + why; return true; }
+            // (MEDIANS-1222) PSX_TILECACHE_KEEP = the first 12 characters of the standing bake's fingerprint: the person who builds says
+            // that nothing changed since that bake shapes a tile (run-time code in Scripts/City only, proven by an identity run), so the
+            // player is stamped for that bake instead of making a new one. Any other value, or a bake that is not whole: baked as always.
+            string keep = Environment.GetEnvironmentVariable("PSX_TILECACHE_KEEP");
+            if (!force && !string.IsNullOrEmpty(keep) && keep.Length >= 12)
+            {
+                var km = CityTileCache.Manifest.Load(dir);
+                bool whole = km != null && km.format == CityTileCache.Format && km.fingerprint.StartsWith(keep, StringComparison.Ordinal) && (string.IsNullOrEmpty(km.cover) ? "all" : km.cover) == Cover();
+                if (whole) foreach (var t in km.tiles) if (!File.Exists(CityTileCache.PathOf(dir, t.tx, t.tz))) { whole = false; break; }
+                if (whole) { report = $"city tiles KEPT by PSX_TILECACHE_KEEP: {km.tiles.Count} tiles of {Short(km.fingerprint)}, sources + data now {Short(fingerprint)}"; fingerprint = km.fingerprint; return true; }
+                Debug.LogWarning($"[CityTileBake] PSX_TILECACHE_KEEP {keep}: the bake in {dir} is {(km == null ? "not there" : Short(km.fingerprint))} or not whole - baked as always");
+            }
             bool ok = Bake(dir, null, out report);
             CityTileCache.Reset();
             return ok;

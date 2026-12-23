@@ -79,7 +79,9 @@ namespace PSXRacing
         }
 
         /// <summary>A stand-in renderer says what its original says (a property block is copied beside this).</summary>
-        public static void Copy(Renderer from, Renderer to) => Store(to, uint.MaxValue, Get(from));
+        public static void Copy(Renderer from, Renderer to) => Copy(Get(from), to);
+        /// <summary>The same when the original is gone by then: <paramref name="all"/> is its <see cref="Get"/>.</summary>
+        public static void Copy(uint all, Renderer to) => Store(to, uint.MaxValue, all);
 
         /// <summary>The batcher was switched on or off: every standing renderer that says something changes over, blocks off
         /// or blocks back on. All of them, hidden and unsaved ones too (FindObjectsByType leaves those out).</summary>

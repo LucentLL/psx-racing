@@ -185,6 +185,10 @@ namespace PSXRacing.LifeSim
             return aspect >= 1.6f && width >= 720f && width >= room * 1.75f;
         }
 
+        /// <summary>What the last Build left free in the column beside the stage: x and y its top left (y down from the
+        /// page's top, below zero), width, height. Nothing free, or the band under the stage: width 0.</summary>
+        public static Rect SideFree { get; private set; }
+
         /// <summary>The column beside the stage: wide enough for the price, the
         /// figures and the buttons' words; the car keeps the rest.</summary>
         static float SideW(float width) => Mathf.Clamp(width * 0.24f, 270f, 300f);
@@ -206,6 +210,7 @@ namespace PSXRacing.LifeSim
                                   float top, float room, int index, int count, System.Action<int> browse)
         {
             if (count < 2) browse = null;
+            SideFree = default;
             int heroFirst = parent.childCount;
             bool acts = card.actions != null && card.actions.Count > 0;
             bool beside = BandBeside(width, room);
@@ -239,6 +244,7 @@ namespace PSXRacing.LifeSim
                 stageH = heroH - NameH;
                 bottom = top - heroH;
                 if (acts) Shift(parent, actFirst, bottom + stack);
+                SideFree = new Rect(bx, y, bandW, y - bottom - (acts ? stack + 10f : 0f));
             }
             else
             {
@@ -363,8 +369,12 @@ namespace PSXRacing.LifeSim
             }
             MenuKit.Label(stage, "DRAG TO TURN", 14, new Vector2(0f, 1f), new Vector2(16f, -6f), TextAnchor.MiddleLeft,
                 new Color(0.50f, 0.50f, 0.53f), width * 0.3f, height: 26f).raycastTarget = false;
+            // (a phone's low stage: the paint's name comes down under the arrow; with no room there, beside it)
+            float arrowFoot = stageH * 0.5f - Mathf.Min(104f, stageH * 0.42f) * 0.5f;
+            float nameY = browse != null ? Mathf.Min(36f, arrowFoot - 30f) : 36f;
+            bool beside = nameY < 4f;
             if (!string.IsNullOrEmpty(card.paint))
-                MenuKit.Label(stage, card.paint, 18, new Vector2(1f, 0f), new Vector2(-18f, 36f),
+                MenuKit.Label(stage, card.paint, 18, new Vector2(1f, 0f), new Vector2(beside ? -84f : -18f, beside ? 24f : nameY),
                     TextAnchor.MiddleRight, new Color(0.86f, 0.86f, 0.88f), width * 0.4f, height: 28f, bold: true)
                     .raycastTarget = false;
             if (browse != null)
@@ -417,7 +427,23 @@ namespace PSXRacing.LifeSim
         static void PriceBlock(RectTransform parent, Card card, float x, float w, ref float y)
         {
             var anchor = new Vector2(0.5f, 1f);
-            if (!string.IsNullOrEmpty(card.price))
+            // MENUS-1222: on a phone the word and the money share a line, and the column keeps its height for the car's bars
+            bool one = false;
+            if (!string.IsNullOrEmpty(card.price) && MenuKit.DesignHeight < 700f)
+            {
+                var word = MenuKit.Label(parent, card.priceLabel, 18, anchor, new Vector2(x, y), TextAnchor.MiddleLeft,
+                    MenuKit.Dim, w, height: 34f, bold: true);
+                var money = MenuKit.Label(parent, card.price, 26, anchor, new Vector2(x + word.preferredWidth + 14f, y), TextAnchor.MiddleLeft,
+                    card.priceColor, w - word.preferredWidth - 14f, height: 34f, bold: true);
+                one = money.preferredWidth <= w - word.preferredWidth - 14f;
+                if (one) y -= 38f;
+                else
+                {
+                    if (Application.isPlaying) { Object.Destroy(word.gameObject); Object.Destroy(money.gameObject); }
+                    else { Object.DestroyImmediate(word.gameObject); Object.DestroyImmediate(money.gameObject); }
+                }
+            }
+            if (!one && !string.IsNullOrEmpty(card.price))
             {
                 MenuKit.Label(parent, card.priceLabel, 16, anchor, new Vector2(x, y), TextAnchor.MiddleLeft,
                     MenuKit.Dim, w, height: 22f, bold: true);
@@ -459,7 +485,7 @@ namespace PSXRacing.LifeSim
             if (!string.IsNullOrEmpty(card.drv)) Line(card.drv + "  ·  " + DrvWords(card.drv, card.eng), true, card.drv);
             if (card.year > 0) Line(card.year.ToString(), false);
             if (card.hp > 0) Line(card.hp + " hp", false);
-            if (card.kg > 0) Line(card.kg.ToString("N0") + " kg", false);
+            if (card.kg > 0) Line(Upgrades.WeightText(Mathf.RoundToInt(card.kg)), false);
             y = Mathf.Min(drawn ? top - BoxH : top, ly) - 8f;
         }
 

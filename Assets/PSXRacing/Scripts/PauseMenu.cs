@@ -530,6 +530,7 @@ namespace PSXRacing
               .Append("  grip x").Append(car.faultGripMult.ToString("0.00"))
               .Append("  brake x").Append(car.faultBrakeMult.ToString("0.00"))
               .Append("  shift x").Append(car.faultShiftMult.ToString("0.0"))
+              .Append("  damping x").Append(car.faultDamperMult.ToString("0.00"))
               .Append("  pull ").Append(car.faultSteerPull.ToString("+0.00;-0.00;0")).Append('\n');
             // R0a: the alignment and a fresh crash pull in road-wheel degrees,
             // combined as the steering combines them - a car that is pulling

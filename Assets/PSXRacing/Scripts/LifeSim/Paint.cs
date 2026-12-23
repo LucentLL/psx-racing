@@ -96,6 +96,14 @@ namespace PSXRacing.LifeSim
                 skin < 0 || skin >= def.skinNames.Length) return "FACTORY";
             string raw = def.skinNames[skin];
             if (string.IsNullOrEmpty(raw)) return "FACTORY";
+            // MENUS-1222: "hatch_93_red_512x256" is RED, where no other finish of this car is the same word.
+            string word = Showroom.PaintName(def, skin);
+            if (word != null)
+            {
+                bool only = true;
+                for (int i = 0; i < def.skinNames.Length; i++) if (i != skin && Showroom.PaintName(def, i) == word) only = false;
+                if (only) return word;
+            }
             return raw.Replace('_', ' ').Replace('-', ' ').ToUpperInvariant();
         }
 
@@ -110,6 +118,24 @@ namespace PSXRacing.LifeSim
             var c = def.skinColors[skin];
             c.a = 1f;
             return c;
+        }
+
+        /// <summary>
+        /// MENUS-1222: the swatch a page shows. The sheet's mean is a car with its glass, tyres and seams in it, so a
+        /// bright red car had a brown-red patch beside it. The paint's own name settles the greys; a colour gets back
+        /// the light and strength the mean took from it.
+        /// </summary>
+        public static Color SwatchOf(CarModelDef def, int skin)
+        {
+            var mean = ColorOf(def, skin);
+            string word = Showroom.PaintName(def, skin) ?? "";
+            bool Has(string w) => word.IndexOf(w, System.StringComparison.Ordinal) >= 0;
+            if (Has("WHITE") || Has("PEARL") || Has("CREAM")) return new Color(0.90f, 0.90f, 0.87f);
+            if (Has("SILVER")) return new Color(0.70f, 0.72f, 0.75f);
+            if (Has("BLACK")) return new Color(0.10f, 0.10f, 0.115f);
+            Color.RGBToHSV(mean, out float hue, out float sat, out float val);
+            if (Has("GREY") || sat < 0.10f) return Color.HSVToRGB(hue, sat, Mathf.Clamp(val * 1.35f, 0.12f, 0.85f));
+            return Color.HSVToRGB(hue, Mathf.Clamp01(sat * 1.35f + 0.10f), Mathf.Clamp(val * 1.8f, Has("DARK") || Has("MIDNIGHT") || Has("NAVY") ? 0.30f : 0.50f, 0.88f));
         }
 
         /// <summary>What the body shop wants for it. The same

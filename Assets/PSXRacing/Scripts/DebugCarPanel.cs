@@ -1149,6 +1149,7 @@ namespace PSXRacing
             if (mode == null) { note = "no city drive to jump in"; Rebuild(); return; }
             if (mode.DebugTeleport(plan, out string where))
             {
+                if (mode.world != null) RoadSide.KeepRight(mode.world.Map, mode.player);
                 note = "on " + where + (label != null ? " (" + label + ")" : "") + " - RESUME to drive";
                 mapCursor = new Vector2(-1f, -1f);   // the next draw centres on the car again
             }

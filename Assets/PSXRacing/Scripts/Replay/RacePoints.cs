@@ -286,7 +286,7 @@ namespace PSXRacing
         {
             var def = RaceHUD.VenueDef();
             if (def == null || !def.IsCityRace || def.IsDeckRun) return null;
-            var text = Resources.Load<TextAsset>("CityCheckpoints/" + def.cityRoute);
+            var text = Resources.Load<TextAsset>("CityCheckpoints/" + CheckpointFile.FileId(def.cityRoute));
             if (text == null) return null;
             var gates = ParseFile(text.text, def.Reversed, out bool loop);
             if (gates == null || gates.Count == 0) return null;

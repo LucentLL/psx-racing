@@ -243,11 +243,14 @@ namespace PSXRacing.EditorTools
                 if (ha < 0.025f || hb < 0.015f) { log.Append($"   {(side < 0 ? "L" : "R")}: glass too small {ha * 200f:0.0}x{hb * 200f:0.0} cm\n"); continue; }
                 // The frame's centre on the rearmost point's plane; the
                 // picture maps across and up it, whatever the glass's depth.
-                Vector3 F = C + A * ((a0 + a1) * 0.5f) + B * ((b0 + b1) * 0.5f) + N * (n1 + Proud);
+                Vector3 mid = C + A * ((a0 + a1) * 0.5f) + B * ((b0 + b1) * 0.5f);
+                float proud = Proud + PaneBefore(near, face, P, tris, N, A, B, mid, ha, hb, n1);
+                if (proud > Proud) log.Append($"   {(side < 0 ? "L" : "R")}: a second pane {(proud - Proud) * 1000f:0.0} mm before the glass - the picture stands off that one\n");
+                Vector3 F = mid + N * (n1 + proud);
                 var glass = new Vector3[face.Count * 3];
                 for (int i = 0; i < face.Count; i++)
                     for (int k = 0; k < 3; k++)
-                        glass[i * 3 + k] = inv * (P[tris[face[i] + k]] + N * Proud - off);
+                        glass[i * 3 + k] = inv * (P[tris[face[i] + k]] + N * proud - off);
 
                 var f = new Found
                 {
@@ -289,6 +292,30 @@ namespace PSXRacing.EditorTools
                 else log.Append($"   the two glasses differ ({result[0].w * 100f:0.0} / {result[1].w * 100f:0.0} cm) and the bigger does not fit the other housing\n");
             }
             return result;
+        }
+
+        /// <summary>(cars2-1222) A SECOND PANE BEFORE THE GLASS, metres. The '97 lux coupe's mirrors carry two parallel
+        /// faces 5 mm apart: the picture, stood 5 mm off the inner one, lay in the outer one and was hidden by it (blank
+        /// grey glass from the seat). A pane counts when it is parallel to the glass, inside its oval, at most 2 cm
+        /// before it and covers at least half of it; else 0, so every other shell's row stays as it was.</summary>
+        static float PaneBefore(List<int> near, List<int> face, Vector3[] P, int[] tris, Vector3 N, Vector3 A, Vector3 B, Vector3 mid, float ha, float hb, float n1)
+        {
+            var own = new HashSet<int>(face);
+            float glass = 0f, pane = 0f, far = 0f;
+            foreach (int t in face) glass += Vector3.Cross(P[tris[t + 1]] - P[tris[t]], P[tris[t + 2]] - P[tris[t]]).magnitude * 0.5f;
+            foreach (int t in near)
+            {
+                if (own.Contains(t)) continue;
+                Vector3 p = P[tris[t]], x = Vector3.Cross(P[tris[t + 1]] - p, P[tris[t + 2]] - p);
+                if (Vector3.Dot(x.normalized, N) < 0.98f) continue;
+                Vector3 r = (p + P[tris[t + 1]] + P[tris[t + 2]]) / 3f - mid;
+                float ea = Vector3.Dot(r, A) / ha, eb = Vector3.Dot(r, B) / hb;
+                if (ea * ea + eb * eb > 0.95f) continue;   // the glass's oval: its box's corners hold the housing's lip
+                float before = Vector3.Dot(r, N) - n1;
+                if (before < 0.0005f || before > 0.02f) continue;
+                pane += x.magnitude * 0.5f; far = Mathf.Max(far, before);
+            }
+            return pane >= glass * 0.5f ? far : 0f;
         }
 
         /// <summary>The glass among the mirror's rearward faces: they join

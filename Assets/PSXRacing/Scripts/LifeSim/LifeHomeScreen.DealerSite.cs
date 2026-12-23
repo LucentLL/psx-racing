@@ -409,6 +409,7 @@ namespace PSXRacing.LifeSim
             {
                 Viewer.Show(spec);
                 Viewer.Dress(Viewings.Find(S, l)?.car);   // a car looked over: as the visit holds it
+                if (!lotIsPaper) Viewer.DealerPlate(CarWhere.DealerName);
                 def = Viewer.Shown;
                 if (def != null)
                 {
@@ -464,7 +465,7 @@ namespace PSXRacing.LifeSim
                 {
                     new[] { paintRow ? "DRIVE" : "DRIVETRAIN", spec.drv + "  " + DriveSide.Label(spec.id) },
                     new[] { "POWER", CarSpec.ToHp(spec.hp) + " hp" },
-                    new[] { "WEIGHT", spec.kg.ToString("N0") + " kg" },
+                    new[] { "WEIGHT", Upgrades.WeightText(Mathf.RoundToInt(spec.kg)) },
                     new[] { "PAINT", paint },
                 };
                 if (paintRow) cells.Insert(3, new[] { "YEAR", year > 0 ? year.ToString() : "-" });
@@ -481,7 +482,7 @@ namespace PSXRacing.LifeSim
                     if (cells[i][0] == "PAINT" && def != null)
                     {
                         // The factory colour: its swatch, then its name. The dealer sells the car in it (no colour is chosen here).
-                        var sw = PcRect(body, "LotSwatch", vx, cy - 4f, u - 10f, u - 10f, Paint.ColorOf(def, skin));
+                        var sw = PcRect(body, "LotSwatch", vx, cy - 4f, u - 10f, u - 10f, Paint.SwatchOf(def, skin));
                         PcBevel(sw, false, 1f);
                         vx += u - 4f; vw -= u - 4f;
                     }
@@ -495,7 +496,7 @@ namespace PSXRacing.LifeSim
                 LotBar("TOP SPEED", Mathf.RoundToInt(SpeedUnits.FromKmh(spec.topSpeedMps * 3.6f)) + SpeedUnits.Suffix,
                     LotBar01(spec.topSpeedMps > 1f ? spec.topSpeedMps : 0f, lotTopLo, lotTopHi), rx, ry, rw, u);
                 ry -= u;
-                LotBar("ACCELERATION", Mathf.RoundToInt(pwt) + " hp/tonne", LotBar01(pwt, lotPwLo, lotPwHi), rx, ry, rw, u);
+                LotBar("ACCELERATION", Upgrades.PowerToWeightIn(CarSpec.ToHp(spec.hp), Mathf.RoundToInt(spec.kg)) + (SpeedUnits.Mph ? " hp/ton" : " hp/tonne"), LotBar01(pwt, lotPwLo, lotPwHi), rx, ry, rw, u);
                 ry -= u;
                 LotBar("HANDLING", "grip " + grip.ToString("0.#"), LotBar01(grip, lotGripLo, lotGripHi), rx, ry, rw, u);
                 ry -= u + 4f;

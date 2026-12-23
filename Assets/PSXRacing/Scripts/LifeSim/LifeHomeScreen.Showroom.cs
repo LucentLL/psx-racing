@@ -73,7 +73,9 @@ namespace PSXRacing.LifeSim
         bool CarMenuHero(OwnedCar car, ref float y)
         {
             int ci = Mathf.Max(0, S.cars.IndexOf(car));
-            return OwnedHero(car, ref y, null, MenuKit.Accent, null, MenuKit.Dim, null, ci, S.cars.Count, d =>
+            Color tagInk = MenuKit.Accent;
+            string tag = CarMenuWide ? CarMenuTag(car, out tagInk) : null;   // MENUS-1222
+            return OwnedHero(car, ref y, tag, tagInk, null, MenuKit.Dim, null, ci, S.cars.Count, d =>
             {
                 var nx = S.cars[(ci + d + S.cars.Count) % S.cars.Count];
                 garageCarId = nx.id;
@@ -99,9 +101,9 @@ namespace PSXRacing.LifeSim
             Color tagColor = away || car.noWheels ? MenuKit.Bad : driving ? MenuKit.Good : PlaceColor(place);
             float worst = Mathf.Min(Mathf.Min(car.engine, car.tires), Mathf.Min(car.carHP, car.paint));
             int known = KnownFaults(car);
-            string note = car.odoMiles.ToString("N0") + " mi  ·  FUEL " + Mathf.RoundToInt(car.fuel) + "%  ·  " +
-                          (S.debugMode ? "CONDITION " + Mathf.RoundToInt(worst) + "%" : "CONDITION " + LifeRules.ConditionLabel(worst)) +
-                          "  ·  " + (known > 0 ? known + " known fault" + (known == 1 ? "" : "s") : "no known faults");
+            string note = car.odoMiles.ToString("N0") + " mi  ·  FUEL " + Mathf.RoundToInt(car.fuel) + "%\n" +
+                          (S.debugMode ? "CONDITION " + Mathf.RoundToInt(worst) + "%\n" : known > 0 ? "" : "CONDITION " + LifeRules.ConditionLabel(worst) + "\n") +
+                          (known > 0 ? known + " known fault" + (known == 1 ? "" : "s") : "no known faults");
             Color noteColor = known > 0 || worst <= 30f ? MenuKit.Bad : worst > 60f ? MenuKit.Good : MenuKit.Accent;
             var captured = car;
             var acts = new List<Showroom.Action>
@@ -166,6 +168,7 @@ namespace PSXRacing.LifeSim
             if (spec == null) return false;
             Viewer.Show(spec);
             Viewer.Dress(Viewings.Find(S, listing)?.car);   // a car looked over: as the visit holds it (DamageView)
+            Viewer.DealerPlate(CarWhere.DealerName);
             var def = Viewer.Shown;
             if (def == null) return false;
             var card = Showroom.From(spec, listing.displayName, def, Paint.FactorySkin(spec, def));
@@ -196,6 +199,9 @@ namespace PSXRacing.LifeSim
             return true;
         }
 
+        /// <summary>The car being looked over stands on the dealer's lot (it wears the dealer's insert, not a plate).</summary>
+        bool OnDealerLot() => tab == "viewing" && Viewings.ByKey(S, S.activeViewing)?.source == "lot";
+
         /// <summary>A car for sale on the stage (the viewing, the classifieds'
         /// BUY page): the picture and the figures; the page's own words follow.</summary>
         bool ViewHero(CarSpec spec, ref float y)
@@ -203,6 +209,7 @@ namespace PSXRacing.LifeSim
             if (spec == null) return false;
             Viewer.Show(spec);
             Viewer.Dress(VisitCar());   // the car being looked over, as the visit holds it (DamageView)
+            if (OnDealerLot()) Viewer.DealerPlate(CarWhere.DealerName);
             var def = Viewer.Shown;
             if (def == null) return false;
             var card = Showroom.From(spec, spec.name, def, Paint.FactorySkin(spec, def));
