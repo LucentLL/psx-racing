@@ -234,8 +234,10 @@ namespace PSXRacing
                 float lowest = float.MaxValue;
                 foreach (var w in rm.path.waypoints) if (w.y < lowest) lowest = w.y;
                 // a checkpoint race may leave the suggested route's valley: the city's lowest road is the floor
-                var cmap = CheckpointFile.RacesOn ? City.CityMap.Get() : null;
-                if (cmap != null && cmap.nodeY != null && TrackCatalog.At(RaceHandoff.TrackIndex).IsCityRace)
+                // (asked only in a city race: CityMap.Get() solves the whole city when it is not loaded yet, 37 s in the player,
+                // and the first mountain race of every session waited for it)
+                var cmap = CheckpointFile.RacesOn && TrackCatalog.At(RaceHandoff.TrackIndex).IsCityRace ? City.CityMap.Get() : null;
+                if (cmap != null && cmap.nodeY != null)
                     foreach (float y in cmap.nodeY) if (y < lowest) lowest = y;
                 // 60 m under the lowest point of the road. Deeper than any
                 // gorge floor, any seabed and any legitimate excursion, so
