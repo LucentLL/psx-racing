@@ -140,6 +140,14 @@ namespace PSXRacing.EditorTools
             P("stored_parts_none", "parts");
             P("options", "options");
             P("rivals", "rivals");
+            {
+                var was = s.blChallenge;
+                s.blChallenge = new RankChallenge();
+                Blacklist.ChallengeDown(s);
+                s.blChallenge.themLegs = 1;   // called out, and a race down
+                P("rivals_called_out", "rivals");
+                s.blChallenge = was;
+            }
             P("toolbox", "toolbox", ("garageCarId", car.id));
             P("specs", "specs", ("garageCarId", car.id));
             P("paint", "paint", ("garageCarId", car.id));
