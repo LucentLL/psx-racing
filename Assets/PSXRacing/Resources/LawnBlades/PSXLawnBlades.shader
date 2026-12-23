@@ -79,9 +79,8 @@ Shader "PSX/LawnBlades"
                 if (any(ft < 2.0) || any(ft > _LawnField.w - 2.0)) return o;
                 float2 fd = Field(ft);
                 if (fd.y < 0.66) return o;   // (2 cm inside the edge: never on the kerb)
-                // THE EDGE: within 10 cm of a kerb, a walk or a drive the blades lean out over it, as an edge does that nobody trims
+                // THE EDGE: in the last 6 to 12 cm before a kerb, a walk or a drive (out1 points over it)
                 float2 out1 = 0.0;
-                [branch] if (dist < 16.0)
                 {
                     int2 ep = int2(ft);
                     float2 g = float2(_LawnTex.Load(int3(ep - int2(1, 0), 0)).y - _LawnTex.Load(int3(ep + int2(1, 0), 0)).y,
@@ -105,6 +104,7 @@ Shader "PSX/LawnBlades"
                     {
                         float2 off = 0.0;
                         if (q > 0) { float an = (q - 1) * 2.0943951 + r1.y * 6.2831853; off = float2(cos(an), sin(an)) * (0.04 + 0.04 * q); }
+                        if (q > 0) off -= out1 * 0.13;   // (at an edge the lawn behind it is asked, not the concrete)
                         float2 qt = ft + off * _LawnField.z;
                         float2 g = _LawnTex.Load(int3(int2(qt), 0));
                         float3 qp = root + float3(off.x, g.y > 0.5 ? g.x - fd.x : 0.0, off.y);
@@ -130,10 +130,18 @@ Shader "PSX/LawnBlades"
                 float bend = lerp(0.20, 0.95, r3.x);
                 float gust = sin(_LawnWind.w * 2.1 + dot(org + local, _LawnWind.xy) * 0.9) + 0.5 * sin(_LawnWind.w * 5.3 + r3.y * 6.28);
                 float2 lean = way * bend + _LawnWind.xy * (_LawnWind.z * gust);
-                if (any(out1 != 0.0)) { lean = lean * 0.45 + out1 * lerp(0.45, 1.35, r1.y); H *= 1.0 + 0.30 * r1.x; bend = 0.95; }
                 float3 p = root;
                 p.xz += lean * (H * t * t);
                 p.y += H * t * (1.0 - 0.30 * bend * t);
+                // most blades of an edge nobody trims arch over it and lie on the kerb: seen from a car, one that only leans still
+                // stands behind the line, and the line stays a ruler's
+                [branch] if (any(out1 != 0.0) && r1.y > 0.30)
+                {
+                    float over = clamp(_LawnTex.Load(int3(int2(ft + out1 * 1.6), 0)).x - fd.x, -0.05, 0.05);   // the kerb's top against the lawn's
+                    float L = H * lerp(1.0, 1.5, r1.x);
+                    p.xz = root.xz + (out1 * lerp(0.75, 1.2, r3.x) + way * 0.35) * (L * t);
+                    p.y = root.y + (t > 0.99 ? over + 0.006 : t > 0.0 ? max(over, 0.0) * 0.6 + 0.40 * L : 0.0);
+                }
                 float2 eye = normalize(rel);
                 float2 face = float2(-eye.y, eye.x), flat2 = float2(-way.y, way.x);
                 float2 side = normalize(lerp(face, dot(flat2, face) < 0.0 ? -flat2 : flat2, 0.45));
