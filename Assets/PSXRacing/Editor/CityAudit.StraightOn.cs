@@ -145,12 +145,12 @@ namespace PSXRacing.EditorTools
                     if (!open || a.lanes.Count == b.lanes.Count && a.turn == 0 && a.all == b.all)
                     {
                         // (LANES-16) the surveyed kerb of a real road steps there too, a bicycle lane or a parking lane that ends at the lights: the plan
-                        // names those places (its trailer, kind 20). The same step within the limit is the road's own; it is counted, on a line of its own.
+                        // names those places (its trailer KSTP). A step the same way and no larger than the surveyed one (within the limit) is the road's own; it is counted, on a line of its own.
                         float Over(float pa, float pb, bool right)
                         {
                             float d = pa - pb; if (Mathf.Abs(d) <= StraightEdgeMax) return Mathf.Abs(d);
                             int ka = 4 * A.edge + 2 * (A.fwd ? 1 : 0) + (A.fwd == right ? 1 : 0), kb = 4 * B.edge + 2 * (B.fwd ? 0 : 1) + (B.fwd == right ? 1 : 0);
-                            if (CityMeshes.SurveyLanesOn && open && CityMeshes.SlKerbSteps.TryGetValue(ka, out float qa) && CityMeshes.SlKerbSteps.TryGetValue(kb, out float qb) && Mathf.Abs(qa - qb) > StraightEdgeMax && Mathf.Abs(d - (qa - qb)) <= StraightEdgeMax) return -Mathf.Abs(d);
+                            if (CityMeshes.SurveyLanesOn && open && CityMeshes.SlKerbSteps.TryGetValue(ka, out float qa) && CityMeshes.SlKerbSteps.TryGetValue(kb, out float qb) && Mathf.Abs(qa - qb) > StraightEdgeMax && d * (qa - qb) > 0f && Mathf.Abs(d) <= Mathf.Abs(qa - qb) + StraightEdgeMax) return -Mathf.Abs(d);
                             return Mathf.Abs(d);
                         }
                         float m1 = Over(-a.right, -b.right, true), m2 = ea.oneway && eb.oneway ? Over(a.left, b.left, false) : 0f, m = Mathf.Max(m1, m2);

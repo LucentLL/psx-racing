@@ -1178,7 +1178,7 @@ def main(today=frozenset(), sourced=None):
             if n in spltNodes: stats["straight on: halves that start aside at their split"] += 1
             if part[0] == "free":                                       # (an end that nothing held stands from now on where it stood, and as far aside as the list says)
                 PART[ci, end] = ("own",); stats["straight on: ends that nothing held, held now"] += 1
-            k_ = (ei, 0 if edges[ei]["a"] == n else 1); HELD[ci, end] = HELD.get((ci, end), 0.0) + v * into_sign(end); asked[ci, end] = v * into_sign(end); heldBy.setdefault((ci, end), {k_} if HOLD_RUNS and JOINS and k_ in js else set())
+            k_ = (ei, 0 if edges[ei]["a"] == n else 1); HELD[ci, end] = HELD.get((ci, end), 0.0) + v * into_sign(end); asked[ci, end] = v * into_sign(end); heldBy.setdefault((ci, end), {k_} if HOLD_RUNS and JOINS and k_ in js and n not in spltNodes else set())     # (at a split the game's own taper stays, this comes on top)
             stats["straight on: arms moved so that lane meets lane"] += 1
     PASSES = 40 if STRAIGHT else 12
     for pass_ in range(PASSES):
@@ -1599,8 +1599,25 @@ def main(today=frozenset(), sourced=None):
     # (LANES-15, 12-23) THE KERB GOES STRAIGHT ON ACROSS A JUNCTION where the survey's does. A strip outside the lanes is cut to 1.4 m on a block
     # without an edge line and to 3.6 m on one with it, so the two sides of a crossing could stand 2 m apart on one and the same pavement.
     # Where the plan's step is larger than the survey's own, both arms end where the survey has them (3.6 m outside the lanes at the most).
-    ownPin = set()
+    ownPin = set(); KERBSTEP = {}                                   # KERBSTEP: (edge, end, side of a -> b) -> the survey's own kerb there, metres outward, where it steps across the junction
     if EDGE_MEETS:
+        for (ci, end), part in sorted(PART.items()):
+            if part[0] != "pair" or ci not in Xs or part[1] not in Xs or (part[1], part[2]) < (ci, end): continue
+            got = []
+            for (c_, e_) in ((ci, end), (part[1], part[2])):
+                S = CH[c_][0]; x_ = 0.0 if e_ == 0 else Xs[c_][-1]
+                if not S: break
+                got.append([sorted((abs(d["x"] - x_), d["L" if k_ == 0 else "R"]) for d in S if d["L" if k_ == 0 else "R"] is not None and CORNER_M <= abs(d["x"] - x_) <= 60.0)[:3] for k_ in (0, 1)])
+            if len(got) != 2: continue
+            for k_ in (0, 1):
+                kj = k_ if part[2] != end else 1 - k_; qi, qj = got[0][k_], got[1][kj]
+                if not qi or not qj: continue
+                vi, vj = med([v for _, v in qi]), med([v for _, v in qj])
+                if abs(vi - vj) <= 0.5: continue
+                if HALVES_APART and any(edges[CH[c_][0][0 if e_ == 0 else -1]["ei"]]["oneway"] and v_ > half_edge(CH[c_][0][0 if e_ == 0 else -1]["ei"], CH[c_][0][0 if e_ == 0 else -1]["s"]) + 6.0 for c_, e_, v_ in ((ci, end, vi), (part[1], part[2], vj))): continue     # (a half's survey runs over the median to the far kerb)
+                for (c_, e_, kk_, v_) in ((ci, end, k_, vi), (part[1], part[2], kj, vj)):
+                    d = CH[c_][0][0 if e_ == 0 else -1]; KERBSTEP[d["ei"], 0 if edges[d["ei"]]["a"] == node_of(c_, e_) else 1, 0 if (kk_ == 0) == d["fwd"] else 1] = v_
+        stats["kerbs the survey itself steps across a junction"] = len(KERBSTEP) // 2
         def near_sv(ci, end, k_):
             S = CH[ci][0]; x_ = 0.0 if end == 0 else Xs[ci][-1]; side = "L" if k_ == 0 else "R"
             q_ = sorted((abs(d["x"] - x_), i) for i, d in enumerate(S) if d[side] is not None and CORNER_M <= abs(d["x"] - x_) <= 60.0)[:3]
@@ -1636,7 +1653,8 @@ def main(today=frozenset(), sourced=None):
             for sd_, k_ in (("r", end), ("l", 1 - end)):
                 v = KM.get((n, d["ei"], sd_))
                 if v is None: continue
-                if PAVE[ci][k_] is None or d["br"] or ((k_ == 0) == d["fwd"] and (ci, i) in TWIN): stats["kerb places asked for: not this one's to give"] += 1; continue
+                if PAVE[ci][k_] is None or d["br"]: stats["kerb places asked for: not this one's to give"] += 1; continue
+                if (k_ == 0) == d["fwd"] and (ci, i) in TWIN and v > PAVE[ci][k_][0][-1 if end == 1 else 0]: stats["kerb places asked for: a median is not cut back"] += 1; continue
                 sg = 1.0 if k_ == 0 else -1.0; ru = baseK[ci][i][k_] + sg * SHIFT[ci][i + 1]; sh_ = LC.PROFILES[newProf[d["ei"]]][3 if (k_ == 0) == d["fwd"] else 4]
                 edgePin[ci, end, k_] = min(max(v, ru - sh_ + min(sh_, 0.3)), ru - sh_ + 3.6); ownPin.add((ci, end, k_)); holdPin.add((ci, end, k_)); stats["kerb places asked for: set"] += 1
     kvar, kval, spans = {}, {}, []
@@ -1843,6 +1861,10 @@ def main(today=frozenset(), sourced=None):
             stats["two-way centre lanes that end in a pocket, as photographed"] = sum(1 for k in runs if k[3] == 4)
         buf += struct.pack("<4si", b"TRNS", len(runs))
         for (ei, dir_, side, kind), (s0, s1) in sorted(runs.items()): buf += struct.pack("<iBBBff", ei, dir_, side, kind, s0, s1)
+        # (LANES-16) after them "KSTP", their number, and for each int32 4 x edge + 2 x end + side of a -> b, float metres: across the junction at that end the
+        # surveyed kerb steps by itself, here it stands so far outward from the map line (for the line gate's STRAIGHT; an older reader stops before it)
+        ks_ = [(4 * ei + 2 * end + sd, v) for (ei, end, sd), v in sorted(KERBSTEP.items()) if plan[ei] is not None]; buf += struct.pack("<4si", b"KSTP", len(ks_))
+        for k, v in ks_: buf += struct.pack("<if", k, v)
         stats["road ends whose lanes open in the length photographed"] = sum(1 for k in runs if k[3] == 2)
         stats["turn lanes with their solid line as photographed"] = sum(1 for k in runs if k[3] == 0); stats["bays that end inside a piece of road, as photographed"] = sum(1 for k in runs if k[3] == 1)
     open(dst, "wb").write(buf)
