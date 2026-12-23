@@ -1071,7 +1071,7 @@ namespace PSXRacing.OnFoot
             }
             if (n == 0) return "Bare board.";
             int missing = Toolbox.Missing(S).Count;
-            if (missing > 0) sb.Append("   ·   ").Append(missing).Append(" still to buy");
+            if (missing > 0) sb.Append("   ·   ").Append(missing).Append(" more at the mechanic's");
             return sb.ToString();
         }
 

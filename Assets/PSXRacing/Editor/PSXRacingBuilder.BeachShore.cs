@@ -16,12 +16,13 @@ namespace PSXRacing.EditorTools
     ///    15 m there), each vertex carrying its distance from the waterline and the way out (TEXCOORD2), so PSXSurf.cginc
     ///    can stand real waves on it; the sea's own cells under it are left out;
     ///  - the beach's sand (PSX/Lit _Shore 2) is wet by the same waves on the same clock.
-    /// PSX_BEACH_SHORE=0: the bake's shore as before, no strip. A scene build; the LAB row "beachshore" says which.
+    /// Only a scene build with PSX_BEACH_SHORE=1 has it (OFF until its pictures are approved); without it the bake's shore
+    /// as before, no strip. The LAB row "beachshore" says which.
     /// </summary>
     public static partial class PSXRacingBuilder
     {
         internal const string SurfObjectName = "SeaSurf";
-        static bool BeachShoreWanted => System.Environment.GetEnvironmentVariable("PSX_BEACH_SHORE") != "0";
+        static bool BeachShoreWanted => System.Environment.GetEnvironmentVariable("PSX_BEACH_SHORE") == "1";
         static bool beachShoreOn;
         /// <summary>Per NEAR cell: metres inland of the ocean's still waterline (minus: out to sea), smoothed.</summary>
         static float[] beachShoreS;
@@ -177,7 +178,9 @@ namespace PSXRacing.EditorTools
             return false;
         }
 
-        /// <summary>True for a square of the sea's fine grid that lies wholly inside the strip.</summary>
+        /// <summary>True for a square of the sea's fine grid the strip draws instead. A square across the waterline belongs to the
+        /// strip whole, however far its landward corner reaches up the beach (15 m squares: 21 m at most): left to the sea it lay
+        /// under the strip, and the HD sea's own run-up lifted it out of the wet sand as a blue wedge.</summary>
         static bool BeachSurfOwns(float x, float z, float size)
         {
             if (!beachShoreOn || size > SeaFineCell + 0.1f) return false;
@@ -187,7 +190,7 @@ namespace PSXRacing.EditorTools
                 for (int i = 0; i < 2; i++)
                 {
                     float off = -BeachShoreAt(x + i * size, z + j * size);
-                    if (off < -14f || off > SurfOutM - 10f) return false;
+                    if (off < -45f || off > SurfOutM - 10f) return false;
                 }
             return true;
         }
@@ -226,6 +229,7 @@ namespace PSXRacing.EditorTools
                         float gx = BeachShoreAt(x + 9f, z) - BeachShoreAt(x - 9f, z), gz = BeachShoreAt(x, z + 9f) - BeachShoreAt(x, z - 9f);
                         var way = new Vector2(-gx, -gz);
                         way = way.sqrMagnitude > 1e-4f && way.sqrMagnitude < 1e8f ? way.normalized : new Vector2(0f, -1f);
+                        way.y = Mathf.Min(way.y, 0.99f);   // (1 there is what a mesh without this channel reads: PSXSurf.cginc, SurfStrip)
                         float d = off < ShoreDeepA ? -ShoreProfile(-off) : SeaDepthAt(x, z, y);
                         verts.Add(new Vector3(x, y, z));
                         cols.Add(new Color32((byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f + d / (2f * SeaDepthRangeM)) * 255f), 255, 0, 255));

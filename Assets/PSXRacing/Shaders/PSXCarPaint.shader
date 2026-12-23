@@ -339,6 +339,8 @@ Shader "PSX/CarPaint"
             #define HD_NORMAL_GAIN     1.0    // the normal map's tilt, as delivered (1 = the artist's bake)
             #define HD_COLOUR_LOD_BIAS -0.75  // the HD sheet read this many mips sharper (shut lines hold to the chase camera)
             #define HD_NORMAL_LOD_BIAS -0.5   // ...and the normal map (a groove's two walls average flat a mip early)
+            #define HD_PANE_TILT_LO    0.13   // on dark glass without a mask: a tilt under this (7 degrees) is the bake's, not a groove...
+            #define HD_PANE_TILT_HI    0.22   // ...and over this it is a groove and stays
             #define HD_AO_SKY          1.0    // the AO's share on the sky light (ambient)...
             #define HD_AO_REFLECT      0.8    // ...and on what the lacquer mirrors (a groove sees less world)
             #define HD_AO_SUN          0.35   // ...and a little on the sun (the AO bakes a crevice's own shadow)
@@ -520,6 +522,7 @@ Shader "PSX/CarPaint"
             #define PAINT_MAX          0.88
             // THE LAMPS (the NIGHT PASS in the header). Diffuse joins the
             // sun before the knee; the glints are sparks, never a sheen.
+            #define SNOW_LAMP_MORE     0.6    // (snowcar2-1222) the street lamps on the car's snow, this much more than on its paint
             #define LAMP_PAINT         1.0    // street/tail lamp diffuse on the paint, x the lamp table's light
             // THE LAMPS' MIRROR IMAGES (the night-paint pass, 2026-10-26: see the
             // header and PSXLampImage in PSXHeadlights.cginc). These replace the
@@ -635,6 +638,7 @@ Shader "PSX/CarPaint"
             float CSGlassTap(float2 uvq) { return GlsIsGlass(PSXTexDecode(tex2Dlod(_MainTex, float4(uvq, 0.0, 0.0)).rgb, _MainTexRaw) * _Color.rgb); }
             #endif
             #include "PSXCarSnow.cginc"
+            float _PSXNight;   // (PSXGlobals; snowcar2-1222: the lamps on the snow)
             // The sun's shadow map and the sun in the haze (the DAY PASS,
             // 2026-09-21: PSXSunShadow.cginc). A car under an avenue is
             // dappled with the road it is on, and one in a tunnel is lit by
@@ -663,7 +667,7 @@ Shader "PSX/CarPaint"
                 fixed fog : TEXCOORD1;
                 float3 wnrm : TEXCOORD2;
                 float3 wpos : TEXCOORD3;
-                float hgt : TEXCOORD4;      // metres above the model's ground (mesh y, scaled)
+                float4 hgt : TEXCOORD4;     // x: metres above the model's ground (mesh y, scaled); yzw: the mesh's own point, before dents (PSXMirrorGlassClip)
                 float3 bpos : TEXCOORD5;    // the body's frame, metres (PSXCarDrops)
                 float3 bnrm : TEXCOORD6;
             #ifdef PSX_CAR_HD
@@ -674,6 +678,7 @@ Shader "PSX/CarPaint"
             v2f vert (appdata v)
             {
                 v2f o;
+                o.hgt.yzw = v.vertex.xyz;
                 v.vertex.xyz = PSXArchFlare(v.vertex.xyz);   // borrowed shell, bigger tyre (ArchFlare.cs)
                 v.vertex.xyz = PSXCarDamageVert(v.vertex.xyz);   // R1a part 2a: a dent pushes the skin in
                 v.vertex.xyz = PSXWheelBend(v.vertex.xyz);       // DAMAGE-1219: a gouged wheel is bent
@@ -708,7 +713,7 @@ Shader "PSX/CarPaint"
                 float nl2 = dot(rawN, rawN);
                 o.wnrm = nl2 > 1e-8 ? rawN * rsqrt(nl2) : float3(0, 1, 0);
                 o.wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
-                o.hgt = v.vertex.y * length(float3(unity_ObjectToWorld._m01, unity_ObjectToWorld._m11, unity_ObjectToWorld._m21));
+                o.hgt.x = v.vertex.y * length(float3(unity_ObjectToWorld._m01, unity_ObjectToWorld._m11, unity_ObjectToWorld._m21));
                 float3 axisLen = float3(length(unity_ObjectToWorld._m00_m10_m20), length(unity_ObjectToWorld._m01_m11_m21),
                                         length(unity_ObjectToWorld._m02_m12_m22));
                 o.bpos = v.vertex.xyz * axisLen;
@@ -756,6 +761,7 @@ Shader "PSX/CarPaint"
             fixed4 frag (v2f i) : SV_Target
             {
                 PSXCabinClip(i.wpos);
+                PSXMirrorGlassClip(i.hgt.yzw);
                 if (_PSXInside > 0.5)
                 {
                     float3 cp = mul(_PSXCabinW2L, float4(i.wpos, 1.0)).xyz;
@@ -784,6 +790,19 @@ Shader "PSX/CarPaint"
                     float2 uvHD = i.uvw.xy / i.uvw.z;
                     float3 tn = UnpackNormal(tex2Dbias(_CarHDNormal, float4(uvHD, 0.0, HD_NORMAL_LOD_BIAS)));
                     tn.xy *= HD_NORMAL_GAIN;
+                    // A PANE IS SMOOTH (12-23): its bend is the mesh's own normal, never the map's. The map's gentle tilt has
+                    // steps of half a degree (8 bits a channel), the pane mirrors the world as sharp as it is drawn, and a
+                    // bright cloud in the S13's rear window broke into facets and stair steps along them. With no material
+                    // mask the sheet's dark texels are the glass, so there only a tilt too gentle for a groove goes.
+                    float pane = 0.0;
+                    if (_CarMatMaskOn > 0.5) pane = tex2D(_CarMatMask, uvHD).r;
+                    else
+                    {
+                        float pLum = dot(tex.rgb, float3(0.30, 0.59, 0.11)), pHi = max(tex.r, max(tex.g, tex.b)), pLo = min(tex.r, min(tex.g, tex.b));
+                        pane = saturate((GLASS_LUM - pLum) / GLASS_LUM * 4.0) * (1.0 - saturate((pHi - pLo) / max(pHi, GLASS_GREY_FLOOR) * 2.5 - 0.75))
+                             * (1.0 - smoothstep(HD_PANE_TILT_LO, HD_PANE_TILT_HI, length(tn.xy)));
+                    }
+                    tn.xy *= 1.0 - pane;
                     float tl = dot(i.wtan.xyz, i.wtan.xyz);
                     if (tl > 1e-8)
                     {
@@ -889,7 +908,7 @@ Shader "PSX/CarPaint"
                 // ...and low on the body the car itself hides the sky: the
                 // roof-to-sill gradient (not on a wheel, whose mesh is centred
                 // on its axle).
-                float occ = lerp(lerp(SILL_SKY, 1.0, smoothstep(SILL_LO, SILL_HI, i.hgt)), 1.0, dull);
+                float occ = lerp(lerp(SILL_SKY, 1.0, smoothstep(SILL_LO, SILL_HI, i.hgt.x)), 1.0, dull);
                 amb *= PAINT_AMBIENT * skyOpen * occ * lerp(1.0, hdAO, HD_AO_SKY);
                 // What the shadow map lets through: the sun's lambert, its
                 // glint and the flake's sheen all go with it - a shadowed
@@ -1191,7 +1210,7 @@ Shader "PSX/CarPaint"
                         float2 up2; float pxR;
                         float4 bl = CarBeadLens(i.bpos, normalize(i.bnrm), downB, saturate(_PSXCarWind.w), glass, up2, pxR);
                         float lens = bl.x * saturate(1.0 - dull * 3.0)    // (not on a wheel: its tyre would sparkle - nor on the
-                                   * lerp(1.0, smoothstep(0.55, 0.80, i.hgt), glass);   // dark rubber low on a body whose wheels are its own texels)
+                                   * lerp(1.0, smoothstep(0.55, 0.80, i.hgt.x), glass);   // dark rubber low on a body whose wheels are its own texels)
                         float resolved = saturate((pxR - 0.8) / 1.6);
                         float pt = 1.0 - smoothstep(0.0, 0.38, length(bl.yz - up2 * 0.45));
                         float ring = smoothstep(0.55, 0.95, length(bl.yz)) * step(0.001, lens);
@@ -1374,7 +1393,22 @@ Shader "PSX/CarPaint"
                     PSXCarSnowAt(i.bpos, normalize(i.bnrm), normalize(i.wnrm), dbx, dby, uvD, uvDx, uvDy, glass, hdAO, downS,
                                  _PSXCarWind, _PSXCarRun, L, sunVis * saturate(dot(_PSXLightColor.rgb, float3(0.5, 0.5, 0.5))), snowA, sAlb, sRel);
                     snowA *= 1.0 - glsCave;
-                    float3 sCol = light * sAlb * sRel;
+                    float3 sLight = light;
+                    [branch] if (_PSXCarSnow.x > 1.5 && _PSXNight > 0.01)
+                    {
+                        // (snowcar2-1222, "carsnowlamp") UNDER A STREET LAMP SNOW IS THE LAMP'S COLOUR. The paint's light at night is
+                        // one part the lamp's and one part a blue-grey sky's, and the snow's own white leans cool: it lay grey on
+                        // the car in an amber street. Snow scatters all that reaches it, the lamp's most; its white is neutral then.
+                        float nK = saturate(_PSXNight);
+                        float3 sRaw = rawLight + lampD * (SNOW_LAMP_MORE * nK * expo);
+                        sLight = SUN_KNEE * (1.0 - exp(-sRaw / SUN_KNEE));
+                        // (the shoulder above washes the hue out of a bright light: the lamp's share of it keeps the lamp's own)
+                        const float3 lw = float3(0.2126, 0.7152, 0.0722);
+                        float lampL = max(dot(lampD, lw), 1e-5), share = saturate(lampL * (1.0 + SNOW_LAMP_MORE) * expo / max(dot(sRaw, lw), 1e-4));
+                        sLight = lerp(sLight, dot(sLight, lw) * lampD / lampL, share * nK);
+                        sAlb = lerp(sAlb, dot(sAlb, float3(0.2126, 0.7152, 0.0722)), nK);
+                    }
+                    float3 sCol = sLight * sAlb * sRel;
                     float sTop = max(sCol.r, max(sCol.g, sCol.b));
                     if (sTop > PAINT_TOE)
                         sCol *= (PAINT_TOE + (PAINT_MAX - PAINT_TOE) * (1.0 - exp(-(sTop - PAINT_TOE) / (PAINT_MAX - PAINT_TOE)))) / sTop;
@@ -1497,11 +1531,12 @@ Shader "PSX/CarPaint"
             #define MARK_PULL_K 0.0005
 
             struct appdata { float4 vertex : POSITION; };
-            struct v2f { float4 pos : SV_POSITION; float3 wpos : TEXCOORD0; };
+            struct v2f { float4 pos : SV_POSITION; float3 wpos : TEXCOORD0; float3 mpos : TEXCOORD1; };
 
             v2f vert (appdata v)
             {
                 v2f o;
+                o.mpos = v.vertex.xyz;
                 v.vertex.xyz = PSXArchFlare(v.vertex.xyz);
                 v.vertex.xyz = PSXCarDamageVert(v.vertex.xyz);
                 v.vertex.xyz = PSXWheelBend(v.vertex.xyz);
@@ -1532,8 +1567,9 @@ Shader "PSX/CarPaint"
 
             fixed4 frag (v2f i) : SV_Target
             {
-                // the pass above's cuts (the player's shell from the cockpit, its dark inside)
+                // the pass above's cuts (the player's shell from the cockpit, its own mirror glass, its dark inside)
                 PSXCabinClip(i.wpos);
+                PSXMirrorGlassClip(i.mpos);
                 if (_PSXInside > 0.5)
                 {
                     float3 cp = mul(_PSXCabinW2L, float4(i.wpos, 1.0)).xyz;

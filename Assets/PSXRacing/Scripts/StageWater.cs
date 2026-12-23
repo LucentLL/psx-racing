@@ -83,7 +83,7 @@ namespace PSXRacing
         // ---- the foam map: white water only at the river's own boulders ----
         static readonly int FoamId = Shader.PropertyToID("_PSXRiverFoam"), FoamPId = Shader.PropertyToID("_PSXRiverFoamP");
         static Texture2D foam; static int foamScene = int.MinValue; static Vector4 foamP;
-        /// <summary>LAB "rapids": its foam map read, or not (then no white water anywhere on the river).</summary>
+        /// <summary>LAB "riverwhite": its foam map read, or not (then no white water anywhere on the river).</summary>
         public static void ShowFoam() => Shader.SetGlobalVector(FoamPId, WaterLook.Rapids ? foamP : Vector4.zero);
         /// <summary>The boulders the river breaks at, for tools: place at the surface, and how strongly (w).</summary>
         public static readonly System.Collections.Generic.List<Vector4> Breaks = new System.Collections.Generic.List<Vector4>();

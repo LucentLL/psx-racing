@@ -83,37 +83,99 @@ namespace PSXRacing.LifeSim
 
         // =================== the toolbox ===================
 
+        /// <summary>
+        /// THE TOOLBOX, at home: what is owned, and where the rest is sold. Nothing is bought here (the owner's rule: a
+        /// purchase is made in person): a missing tool names the mechanic, whose counter sells it (MechanicToolCards).
+        /// </summary>
         void BuildToolboxCards()
         {
-            const float G = 10f;
             StripName("TOOLBOX");
             float y = CdTop;
             CdName("TOOLS DECIDE WHAT AN INSPECTION CAN REACH", ColL, y, ColW);
             y -= 30f;
+            ToolGrid(y, 200f, false, out float w, out float h);
+            // The sixth place on the grid: the shop, and the two ways there.
+            if (Toolbox.Missing(S).Count == 0) return;
+            const float G = 10f;
+            float x = ColL + 2f * (w + G), ty = y - (h + G), pad = 14f;
+            CdFrame("ToolShop", x, ty, w, h, MenuKit.Accent, CdAmberBg);
+            EvLine(CarWhere.MechanicName, 24, x + pad, ty - 10f, w - 2f * pad, 30f, MenuKit.Accent);
+            bool here = Toolbox.CounterRefusal(S) == null;
+            float bh = Mathf.Min(62f, h - 82f), by = ty - h + pad + bh;
+            CdPara(null, here ? "You are at the counter." : "Sells tools over the counter. Paid there, in person.", x + pad, ty - 42f, w - 2f * pad, Color.white);
+            if (here)
+            {
+                CdAction("Btn_TOOLS_COUNTER", "TO THE COUNTER", null, x + pad, by, w - 2f * pad, bh, MenuKit.Accent, () => ToToolCounter(), null, 24);
+                return;
+            }
+            float bw = (w - 2f * pad - 8f) * 0.5f;
+            string noDrive = DriveThereRefusal(S.ActiveCar), noCab = Town.TownReturn.Pending || HomeCalls.ByTaxi(S) ? "you are out" : HomeCalls.TaxiRefusal(S);
+            CdAction("Btn_TOOLS_DRIVE", "DRIVE THERE", noDrive?.ToUpperInvariant(), x + pad, by, bw, bh, MenuKit.Accent, noDrive != null ? (UnityEngine.Events.UnityAction)null : () =>
+            {
+                Relations.DriveDest = "";
+                tab = "drive";
+                Rebuild();
+                Toast("DRIVE TO THE SHOPS AND WALK IN AT " + CarWhere.MechanicName);
+            }, null, 22);
+            CdAction("Btn_TOOLS_CAB", "TAKE A CAB", noCab != null ? noCab.ToUpperInvariant() : MenuKit.Money(HomeCalls.TaxiReturnFare) + ", BOTH WAYS", x + pad + bw + 8f, by, bw, bh,
+                new Color(0.20f, 0.36f, 0.55f, 1f), noCab != null ? (UnityEngine.Events.UnityAction)null : () =>
+            {
+                string err = HomeCalls.TaxiToPlace(S, Places.ById("mechanic"), "service");
+                LifeSimManager.Save();
+                if (err != null) { Toast(err.ToUpperInvariant()); return; }
+                ToToolCounter();
+                Toast("THE CAB SETS YOU DOWN AT " + CarWhere.MechanicName);
+            }, null, 22);
+        }
+
+        /// <summary>The mechanic's page, open at its tools.</summary>
+        void ToToolCounter()
+        {
+            garageCarId = S.activeCar;
+            serviceView = "tools";
+            tab = "service";
+            Rebuild();
+        }
+
+        /// <summary>The mechanic's counter, its tools: a press buys one. Drawn only while the player stands there.</summary>
+        void MechanicToolCards()
+        {
+            float y = CdTop;
+            var here = CarWhere.HerePlace(S);
+            EvLine("AT THE COUNTER  ·  " + (here != null ? here.name : CarWhere.MechanicName), 20, ColL, y, ColW * 0.5f, 24f, MenuKit.Good);
+            EvLine(Toolbox.Missing(S).Count == 0 ? "YOU OWN EVERY TOOL THERE IS" : "PAID HERE, YOURS AT ONCE  ·  YOU HAVE " + MenuKit.Money(S.money), 20,
+                ColL + ColW * 0.5f, y, ColW * 0.5f, 24f, EvSilver, TextAnchor.MiddleRight, false, null, 0.86f);
+            y -= 30f;
+            ToolGrid(y, 200f, true, out _, out _);
+        }
+
+        /// <summary>Every tool there is, three across. <paramref name="sold"/> = this is the counter: a missing one is a button that buys it;
+        /// else each is a card to read, with its price and who sells it.</summary>
+        void ToolGrid(float y, float maxH, bool sold, out float w, out float h)
+        {
+            const float G = 10f;
             int cols = 3, rows = Mathf.CeilToInt(Toolbox.All.Length / (float)cols);
-            float w = (ColW - (cols - 1) * G) / cols, h = Mathf.Min((y - CdFloor + G) / rows - G, 200f);
+            w = (ColW - (cols - 1) * G) / cols;
+            h = Mathf.Min((y - CdFloor + G) / rows - G, maxH);
             for (int i = 0; i < Toolbox.All.Length; i++)
             {
                 var t = Toolbox.All[i];
                 bool owned = Toolbox.Owned(S, t.id), afford = S.money >= t.price;
                 float x = ColL + (i % cols) * (w + G), ty = y - (i / cols) * (h + G), l = -w * 0.5f;
-                var b = CdButton("Btn_TOOL_" + t.id, x, ty, w, h, owned ? CdPanelBg : CdPressBg, () =>
+                bool buy = sold && !owned;
+                var b = CdButton((sold ? "Btn_BUY_TOOL_" : "Btn_TOOL_") + t.id, x, ty, w, h, buy ? CdPressBg : CdPanelBg, buy && afford ? () =>
                 {
-                    if (owned) { Toast("already in the box"); return; }
-                    if (S.money < t.price) { Toast("need " + MenuKit.Money(t.price)); return; }
-                    string err = Toolbox.Buy(S, t.id);
+                    string err = Toolbox.BuyAtCounter(S, t.id);
                     LifeSimManager.Save();
                     Rebuild();
                     Toast(err ?? ("bought " + t.name));
-                });
-                EvLine(t.name.ToUpperInvariant(), 24, l + 16f, -12f, w - 32f, 30f, owned || afford ? Color.white : EvSilver, TextAnchor.MiddleLeft, true, b.transform);
+                } : (UnityEngine.Events.UnityAction)null);
+                EvLine(t.name.ToUpperInvariant(), 24, l + 16f, -12f, w - 32f, 30f, owned || !sold || afford ? Color.white : EvSilver, TextAnchor.MiddleLeft, true, b.transform);
                 CdPara(b.transform, t.blurb, l + 16f, -46f, w - 32f, EvSilver);
-                if (owned) CdPill(b.transform, "OWNED", l + 16f + CdPillW("OWNED"), -h + 42f, StGoodBg);
-                else
-                {
-                    EvLine(MenuKit.Money(t.price), 28, l + 16f, -h + 44f, w * 0.4f, 34f, afford ? MenuKit.Accent : MenuKit.Bad, TextAnchor.MiddleLeft, true, b.transform, 0.9f);
-                    CdPill(b.transform, afford ? "PRESS TO BUY" : "NOT ENOUGH MONEY", l + w - 16f, -h + 42f, afford ? StWaitBg : StNoneBg);
-                }
+                if (owned) { CdPill(b.transform, "OWNED", l + 16f + CdPillW("OWNED"), -h + 42f, StGoodBg); continue; }
+                EvLine(MenuKit.Money(t.price), 28, l + 16f, -h + 44f, w * 0.3f, 34f, !sold ? Color.white : afford ? MenuKit.Accent : MenuKit.Bad, TextAnchor.MiddleLeft, true, b.transform, 0.9f);
+                if (sold) CdPill(b.transform, afford ? "PRESS TO BUY" : "NOT ENOUGH MONEY", l + w - 16f, -h + 42f, afford ? StWaitBg : StNoneBg, 28f, w * 0.62f);
+                else CdPill(b.transform, "AT " + CarWhere.MechanicName, l + w - 16f, -h + 42f, StNoneBg, 28f, w * 0.62f);
             }
         }
 

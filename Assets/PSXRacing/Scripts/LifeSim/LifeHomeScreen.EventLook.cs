@@ -492,6 +492,28 @@ namespace PSXRacing.LifeSim
             y -= half ? 28f : 24f + 12f;
         }
 
+        /// <summary>One race in 90 units: its day and how it stands for the player, the road with its mark, the hour, the field and the length.</summary>
+        void EvRaceShort(EventDef ev, int edition, EventEntry entry, int r, float px, float y, float w)
+        {
+            int venue = Events.VenueOf(ev, r);
+            var track = venue >= 0 ? TrackCatalog.At(venue) : null;
+            var field = Events.FieldFor(ev, edition, r);
+            EvChip(body, Events.WhenLine(ev, edition, r), px, y, MenuKit.Accent, EvInk);
+            var (word, ink) = RaceState(ev, edition, entry, r);
+            if (word.Length > 0) EvChip(body, word, px + w - EvChipW(word), y, new Color(0.13f, 0.13f, 0.14f, 1f), ink);
+            y -= 30f;
+            EvRound(body, "EvRoad_" + r, px, y, w, 36f, EvPill, 18f);
+            EvLine(track != null ? track.name : "TO BE ANNOUNCED", 26, px + 16f, y, w - 16f - 40f, 36f, Color.white);
+            EvMark(body, ev, r, px + w - 33f, y - 4f, 28f);
+            y -= 38f;
+            var road = track != null ? VenueNumbers(track).ToUpperInvariant().Split('·') : new string[0];
+            // (the road's nickname is on its page: here how long it is, and laps or point to point)
+            string facts = TimeOfDay.At(Events.HourFor(ev, edition, r)).clock + "  ·  " + (field.cars != null ? field.cars.Count + 1 : 0) + " CARS  ·  " +
+                           (field.roughHp > 0 ? "~" + field.roughHp + " HP" : "ANY POWER") +
+                           (road.Length > 0 ? "  ·  " + road[0].Trim() : "") + (road.Length > 1 ? "  ·  " + road[road.Length - 1].Trim() : "");
+            EvLine(facts, 20, px + 6f, y, w - 12f, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
+        }
+
         /// <summary>
         /// AN EVENT'S PAGE: the banner, one big round SIGN UP with the fee on it
         /// (a stamp once signed up, and WITHDRAW while the game allows it), the
@@ -611,6 +633,25 @@ namespace PSXRacing.LifeSim
             }
             y -= Mathf.Max(you.Count > 0 ? youRows * 30f + 8f : 0f, noW == null ? 46f : 0f) + (you.Count > 0 || noW == null ? 6f : 0f);
 
+            // MENUS-1222: too little height left for the races in full (a phone's computer, three races of one event):
+            // the prizes once for all of them, then each race short, side by side. The whole event stays on one screen.
+            int count = ev.races.Length;
+            float inFull = pw < 1000f ? 230f * count : 146f * ((count + 1) / 2);
+            if (room > 0f && inFull > y + room)
+            {
+                const float Gut = 18f;
+                int cols = Mathf.Clamp(Mathf.FloorToInt((pw + Gut) / (330f + Gut)), 1, count);
+                if (36f + 94f * Mathf.CeilToInt(count / (float)cols) <= y + room + 8f)
+                {
+                    float lab = Mathf.Min(190f, pw * 0.2f), rw = (pw - (cols - 1) * Gut) / cols;
+                    EvLine("EACH RACE PAYS", 20, px + 4f, y, lab, 30f, EvSilver, TextAnchor.MiddleLeft, true, null, 0.86f);
+                    EvPrizeRow(ev, px + lab, ref y, pw - lab);
+                    for (int r = 0; r < count; r++) EvRaceShort(ev, n, entry, r, px + (r % cols) * (rw + Gut), y - (r / cols) * 94f, rw);
+                    y -= 94f * Mathf.CeilToInt(count / (float)cols);
+                    return;
+                }
+            }
+
             // Two races stand side by side where the page is wide enough: the whole event on one screen.
             if (pw < 1000f)
             {
@@ -707,7 +748,7 @@ namespace PSXRacing.LifeSim
                 var outer = body;
                 inner = MenuKit.ScrollBody(view);
                 body = inner;
-                float iy = -10f;
+                float iy = pcCompact ? -7f : -10f;
                 EvEventPage(p.ev, px, ref iy, pw, viewH - 8f);
                 body = outer;
                 MenuKit.FitScrollContent(inner, viewH, 8f);

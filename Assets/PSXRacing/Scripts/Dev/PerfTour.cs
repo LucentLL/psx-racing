@@ -190,10 +190,14 @@ namespace PSXRacing
 
         /// <summary>The tours' own car (the one the seeded starter roll gave up to PC86).</summary>
         public const string TourCarId = "sileighty__98";
+        /// <summary>...on the body every tour since 12-05 measured. On 12-22 the row got its own body (fastback_96): the
+        /// tour's car keeps this one, so its frame times stay comparable with the builds before.</summary>
+        public const string TourCarBody = "rally_coupe_98";
 
         static void SeedCareer()
         {
             Random.InitState(1104);   // the same starter car (the coin flip in CarMarket.PickStarters) every run
+            CarModelLibrary.Pin(TourCarId, TourCarBody);
             if (!LifeSimManager.HasSave || string.IsNullOrEmpty(S.playerName))
                 LifeSimManager.StartNewGame("PERF TOUR", 30, LifeRules.DefaultJobIndex);
             if (S.cars.Count == 0)
@@ -272,6 +276,7 @@ namespace PSXRacing
                 if (cityDay > 0 && RaceHandoff.FreeRoam && CityMode.Instance == null) RaceHandoff.CalendarDay = cityDay;
                 if (weather >= 0 && RaceHandoff.FreeRoam) { RaceHandoff.WeatherOverride = weather; RaceHandoff.RainRateOverride = rainRate; }
                 mode = CityMode.Instance;
+                if (spawnFirst) SpawnWatch(mode);
                 if (mode != null && mode.player != null && mode.world != null && mode.world.Map != null && mode.Live) break;
                 yield return null;
             }

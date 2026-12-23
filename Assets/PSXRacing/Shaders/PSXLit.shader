@@ -198,6 +198,8 @@ Shader "PSX/Lit"
         // (tunnel2) 1: a THIRD projection on the ground plane for what faces up or down (a bore's crown, a
         // stone's top): the two side planes alone stretch the scan to streaks there. 0 (default): as before.
         [HideInInspector] _RockTop ("Rock top plane", Float) = 0
+        [HideInInspector] _RockTile ("Its texture is a tile (RockTile.cs)", Float) = 0
+        [HideInInspector] _RockShade ("The cuts' second light, vertex colour gba (RockShade.cs)", Float) = 0
         // (tunnel2b, PSX_ROADSIDEUV2) > 0: the main texture (and the second ground layer) sampled on the world plane
         // the surface faces, at this many repeats a metre; the top plane is exactly a stage ground mesh's own uv, so
         // flat ground is unchanged and a steep face is no longer the top plane's streak. 0 (default): the mesh uv.
@@ -221,6 +223,10 @@ Shader "PSX/Lit"
         // (fleet 5.6, SnowWindrow.cs) 1 on the ploughed bank alone: the snow on the mesh's own uv (metres over its surface
         // from the road side, metres along) and the grit and spray on its road side
         [HideInInspector] _SnowBank ("Ploughed bank", Float) = 0
+        // (snowcar2-1222, SnowHD) what shows through where a snowy face is too steep to hold snow: the stage's bare winter
+        // ground, and its repeats a metre (0: nothing shows through)
+        [HideInInspector] _SnowEarth ("Ground under the snow", 2D) = "black" {}
+        [HideInInspector] _SnowEarthS ("Its repeats a metre", Float) = 0
         _Emission ("Emission", Range(0,1)) = 0
         // 1 = full PS1 affine texture warping, 0 = perspective correct.
         //
@@ -661,6 +667,8 @@ Shader "PSX/Lit"
             sampler2D _RockNrm;
             float4 _RockParams;
             float _RockTop;
+            float _RockTile;    // (rocktile-1222, RockTile.cs) 1: _RockTex / _RockNrm are a seamless tile
+            float _RockShade;   // (rockshade-1223, RockShade.cs) 1: the light by the cut's smoothed normal and its own sky share (vertex colour gba)
             float _GroundTri;
             float _SnowWorld;
             // (grass 5.6) A LAWN SEEN ALONG ITS BLADES. Measured on the baked city (Lombardy Circle, the owner's "streaks on
@@ -705,6 +713,18 @@ Shader "PSX/Lit"
                 return tone * (1.0 + _LawnSheet.z * (min(blade, 3.0) - 1.0));
             }
             float _SnowBank;
+            // (snowcar2-1222, SnowHD.Steep, LAB "snowsteep") SNOW ON A STEEP FACE. The snow was laid on the ground from straight
+            // above, so on a cut bank or the lip of a rock wall its relief, its dark hollows and its patches ran down the face in
+            // grey streaks metres long. A global: 1 = on such a face every one of them is laid from the side it faces, and from
+            // about 45 degrees on the snow lies only on what catches it: the ground shows through.
+            float _PSXSnowSteep;
+            #define SNOW_HOLD_LO 0.24   // N.y (76 degrees) at which no snow lies...
+            #define SNOW_HOLD_HI 0.84   // ...and at which (33 degrees) nothing shows through (half and half near 57)
+            #if defined(PSX_HD) && defined(PSX_GROUNDBLEND) && !defined(PSX_ROCKFACE) && !defined(PSX_FACADE) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
+            #define PSX_SNOW_EARTH
+            Texture2D _SnowEarth;       // (read through the HD normal's sampler: the variant has none to spare)
+            float _SnowEarthS;
+            #endif
             float _PSXSnowNear;   // (fleet 5.6, SnowHD.PushGlobals, LAB "snownear") a global: 1 = the crust at the wheels and sparkle
             #define SNOW_NEAR_M  15.0
             #define SNOW_SPARKLE 1.2
@@ -727,22 +747,25 @@ Shader "PSX/Lit"
             // (12-22) AND WHAT A LAWN HAS ON IT (_LawnKind, a dress each: LawnBlades.KindOf): warm-season grass goes straw from the first
             // frosts, lot by lot, while the fescue beside it stays green; thin worn turf with the soil showing through; clover, darker
             // and bluer; fallen leaves, 5 to 8 cm, more of them in some places than in others. All from the same four noises.
+            #define LAWN_FINE 2.0
             float4 _LawnEven, _LawnKind, _LawnRim;
             static float psxLawnLeaves = 0.0;   // (leaves more than the lawn's own, set by its edge)
             float3 PSXLawnEven(float3 wpos, float2 uv, float2 gx, float2 gy)
             {
-                float tx = _LawnSheet.x * _LawnSheet.y;   // texels a metre
+                float gl = max(length(gx), length(gy)) / max(_LawnSheet.x, 1e-3);   // the pixel's long side on the ground, m
+                uv *= LAWN_FINE; gx *= LAWN_FINE; gy *= LAWN_FINE;   // (judged in the game: at the sheet's own size its strokes still read as blades a foot long)
+                float tx = _LawnSheet.x * _LawnSheet.y * LAWN_FINE;   // texels a metre
                 float pm = length(wpos - _WorldSpaceCameraPos) * 2.0 / max(abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y, 1.0);   // a pixel, m
                 float3 c = PSXTexDecode(tex2Dgrad(_MainTex, uv, gx, gy).rgb, _MainTexRaw);
                 float3 near = PSXLawnRead(uv, log2(max(_LawnEven.y, pm) * tx)), all = PSXLawnRead(uv, log2(_LawnSheet.y) - 1.0);
                 float3 q = min(c / max(near, 1e-3), 2.5);
-                q = lerp(1.0, q, (q < 1.0 ? _LawnEven.z : 1.0) * lerp(1.0, 0.25, smoothstep(0.004, 0.020, pm)));
+                q = lerp(1.0, q, (q < 1.0 ? _LawnEven.z : 1.0) * lerp(1.0, 0.25, smoothstep(0.003, 0.012, pm)));
                 float s0 = (PSXCheapNoise(wpos.xz / 0.41 + 3.7) - 0.5) * (1.0 - smoothstep(0.06, 0.25, pm)), s1 = PSXCheapNoise(wpos.xz / 1.4 + 11.3) - 0.5;
                 float s2 = PSXCheapNoise(wpos.xz / 5.0) - 0.5, s3 = PSXCheapNoise(wpos.xz / 19.0 + 5.3) - 0.5;
                 // tufts a hand wide, as far as the pixel's long side still shows them: past the blades the lawn is no felt
                 float brk = PSXCheapNoise(wpos.xz / 0.17 + 31.0) - 0.5;
-                float tuft = brk * (1.0 - smoothstep(0.05, 0.19, max(length(gx), length(gy)) / max(_LawnSheet.x, 1e-3)));
-                float3 tone = 1.0 + _LawnEven.w * ((s0 * 0.5 + s1 * 0.8 + tuft * 0.9) * float3(1.0, 1.0, 0.8) + s2 * float3(1.0, 0.8, 0.4) + s3 * float3(1.6, 0.9, 0.1));
+                float tuft = brk * (1.0 - smoothstep(0.05, 0.19, gl));
+                float3 tone = 1.0 + _LawnEven.w * ((s0 * 0.5 + s1 * 0.8 + tuft * 0.9) * float3(1.0, 1.0, 0.8) + s2 * float3(1.0, 0.8, 0.4) + s3 * float3(1.3, 0.9, 0.3));
                 float3 lawn = lerp(near, all, _LawnEven.x) * q * tone * _Color.rgb;
                 [branch] if (dot(_LawnKind, 1.0) > 0.0)
                 {
@@ -752,9 +775,9 @@ Shader "PSX/Lit"
                     brk *= 1.0 - smoothstep(0.03, 0.12, pm);   // breaks every border up into tufts
                     lawn = lerp(lawn, float3(0.222, 0.184, 0.114) * body, _LawnKind.x > 0.0 ? smoothstep(lot - 0.05, lot + 0.05, s3 + 0.14 * s1 + 0.10 * s0 + 0.16 * brk + 0.05 * grain) * 0.88 : 0.0);
                     float clo = lerp(0.62, 0.10, _LawnKind.w);
-                    lawn *= lerp(1.0, float3(0.60, 0.84, 0.86), _LawnKind.w > 0.0 ? smoothstep(clo, clo + 0.10, s1 - 0.55 * s3 + 0.35 * s0 + 0.18 * brk + 0.05 * grain) : 0.0);
+                    lawn *= lerp(1.0, float3(0.79, 0.90, 0.97), _LawnKind.w > 0.0 ? smoothstep(clo, clo + 0.10, s1 - 0.55 * s3 + 0.35 * s0 + 0.18 * brk + 0.05 * grain) : 0.0);
                     float wr = lerp(0.66, 0.12, _LawnKind.z);
-                    lawn = lerp(lawn, float3(0.140, 0.112, 0.062) * body, _LawnKind.z > 0.0 ? smoothstep(wr, wr + 0.20, s2 + 0.55 * s1 + 0.55 * s0 + 0.60 * brk - 0.12 * grain) * 0.55 : 0.0);
+                    lawn = lerp(lawn, float3(0.150, 0.133, 0.078) * body, _LawnKind.z > 0.0 ? smoothstep(wr, wr + 0.20, s2 + 0.55 * s1 + 0.55 * s0 + 0.60 * brk - 0.12 * grain) * 0.55 : 0.0);
                     if (_LawnKind.y > 0.0)
                     {
                         // one leaf a cell of 14 cm at the most; farther off than a leaf is two pixels wide, their mean
@@ -810,6 +833,42 @@ Shader "PSX/Lit"
                 float a = PSXRockHash(i0), b = PSXRockHash(i0 + float2(1, 0));
                 float c = PSXRockHash(i0 + float2(0, 1)), d = PSXRockHash(i0 + float2(1, 1));
                 return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+            }
+            // (rocktile-1222) the same noise in the solid, and the cuts' chooser: the old rock draws its patches in "along the face", which is
+            // the world place weighed by the normal, so a kilometre from the origin the least turn of a smooth normal moved it metres
+            // (the combed lines in the tunnel); the tile's are cut out of the solid, whatever way the face looks
+            float PSXRockHash3(float3 q) { q -= 512.0 * floor(q / 512.0); return frac(sin(dot(q, float3(127.1, 311.7, 74.7))) * 43758.5453); }
+            float PSXRockNoise3(float3 p)
+            {
+                float3 i0 = floor(p), f = frac(p);
+                f = f * f * (3.0 - 2.0 * f);
+                float4 lo = float4(PSXRockHash3(i0), PSXRockHash3(i0 + float3(1, 0, 0)), PSXRockHash3(i0 + float3(0, 1, 0)), PSXRockHash3(i0 + float3(1, 1, 0)));
+                float4 hi = float4(PSXRockHash3(i0 + float3(0, 0, 1)), PSXRockHash3(i0 + float3(1, 0, 1)), PSXRockHash3(i0 + float3(0, 1, 1)), PSXRockHash3(i0 + float3(1, 1, 1)));
+                float4 v = lerp(lo, hi, f.z);
+                // (blending eight corners flattens it by 0.86 against four: opened again, so the thresholds below mean the same)
+                return 0.5 + 1.16 * (lerp(lerp(v.x, v.y, f.x), lerp(v.z, v.w, f.x), f.y) - 0.5);
+            }
+            // ah: along the face and height; fr: waves a metre in each; off: the patch's own place
+            float PSXRockPatch(float3 wp, float2 ah, float2 fr, float2 off)
+            {
+                float n;
+                [branch] if (_RockTile > 0.5) n = PSXRockNoise3(wp * fr.xyx + off.xyx); else n = PSXRockNoise(ah * fr + off);
+                return n;
+            }
+            // (rocktile-1222) one laying of the rock tile on a plane: p the plane's metres, s repeats a metre, turn (cos, sin) the
+            // quarter it is turned by, so that its layers dip as asked. nW: its relief in the PLANE's own axes.
+            // The tile's layers run 37 degrees down to the right as drawn; turned back by 26 and by 11.
+            #define RKT_A      float2(0.8988, -0.4384)
+            #define RKT_B      float2(0.9816, -0.1908)
+            #define RKT_GAIN   0.86      // the scan's mean (0.1375 linear) over the tile's (0.1604): the cuts keep their light
+            #define RKT_RELIEF 1.0
+            float3 PSXRockTile(float2 p, float2 gx, float2 gy, float s, float2 turn, float off, out float2 nW)
+            {
+                float2x2 m = float2x2(turn.x, -turn.y, turn.y, turn.x);
+                float2 uv = mul(m, p) * s + float2(off, off * 1.7), dx = mul(m, gx) * s, dy = mul(m, gy) * s;
+                float3 t = UnpackNormal(tex2Dgrad(_RockNrm, uv, dx, dy));
+                nW = mul(t.xy, m);     // (the transpose: back out of the tile's turn)
+                return tex2Dgrad(_RockTex, uv, dx, dy).rgb;
             }
             float _Emission;
             float _Affine;
@@ -2029,7 +2088,6 @@ Shader "PSX/Lit"
             #define SWASH_SHEET        0.85   // how wet the sheet under the front is (mirror)
             #define SWASH_DAMP_W       0.45   // and the damp sand above it
             #define SWASH_DARKEN       0.42   // wet sand is darker: albedo x (1 - this)
-            #define SWASH_FOAM_H       0.035  // the bead's half-height, m
             #define SWASH_FOAM         float3(0.90, 0.92, 0.90)
 
             // (water3-1221) _Shore 2: the ocean beach at its real slope, wet by the surf strip's own waves
@@ -2037,17 +2095,20 @@ Shader "PSX/Lit"
             #define SURF_WET_DARK      0.56   // sand the sheet has just left: albedo x (1 - this)
             #define SURF_DAMP_DARK     0.42   // the tide's damp band above it
 
-            float SwashFront(float2 xz)
+            // peak: the height this wave reaches at its highest   n: which wave   tau: the share of its period gone
+            float SwashFront(float2 xz, out float peak, out float n, out float tau)
             {
                 // Neighbouring stretches of beach are a little out of step.
                 float phase = PSXLitNoise(xz * 0.02) * 0.35;
-                float tau = frac(_Time.y / SWASH_T + phase);
+                float q = _Time.y / SWASH_T + phase;
+                n = floor(q); tau = q - n;
                 float r = 0.0;
                 if (tau < 0.4) { float su = tau / 0.4; r = 1.0 - pow(1.0 - su, 1.5); }
                 else if (tau < 0.95) { float sb = (tau - 0.4) / 0.55; r = 1.0 - pow(sb, 1.6); }
-                float lobe = sin(xz.x * 0.61 + xz.y * 0.37 + tau * 2.3) * 0.5
-                           + sin(xz.x * 0.23 - xz.y * 0.51) * 0.5;
-                return SWASH_BASE + SWASH_RUN * r + SWASH_LOBE * lobe * r;
+                float lobe = sin(xz.x * 0.61 + xz.y * 0.37 + n * 2.3) * 0.5
+                           + sin(xz.x * 0.23 - xz.y * 0.51 + n * 1.1) * 0.5;
+                peak = SWASH_BASE + SWASH_RUN + SWASH_LOBE * lobe;
+                return SWASH_BASE + (peak - SWASH_BASE) * r;
             }
 
             struct appdata
@@ -2374,6 +2435,23 @@ Shader "PSX/Lit"
                 float3 rawN = UnityObjectToWorldNormal(v.normal);
                 float nl2 = dot(rawN, rawN);
                 float3 n = nl2 > 1e-8 ? rawN * rsqrt(nl2) : float3(0, 1, 0);
+                // (rockshade-1223, LAB "rockshade", RockShade.cs) THE ROCK CUTS' SECOND LIGHT. The relief's facets are lit one by one
+                // (every triangle its own normal, and a baked sky share that is the wrong way round on them): hard squares, some
+                // near black. The builder keeps a second light in the free bytes of the vertex colour: g the sky's share taken from
+                // the cut round the vertex, b and a the smoothed normal (octahedral, +y the middle).
+                // a at 1: never measured (an older bake, and the tunnels, whose vertex colour is a tint).
+                float rkShare = v.color.r;
+                float3 rkFacet = n;
+                float rkUnder = 0.0;
+                [branch] if (_RockShade > 0.5 && v.color.a < 0.994)
+                {
+                    float2 oc = v.color.ba * 2.0 - 1.0;
+                    float3 on = float3(oc.x, 1.0 - abs(oc.x) - abs(oc.y), oc.y);
+                    if (on.y < 0.0) on.xz = (1.0 - abs(on.zx)) * float2(on.x >= 0.0 ? 1.0 : -1.0, on.z >= 0.0 ? 1.0 : -1.0);
+                    n = normalize(UnityObjectToWorldNormal(on));
+                    rkShare = v.color.g;
+                    rkUnder = saturate(0.2 - n.y) / 1.2;
+                }
                 float3 wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 // A face drawn from both sides is lit from the side you SEE.
                 // The vertex normal points out of the front, so from behind
@@ -2401,6 +2479,10 @@ Shader "PSX/Lit"
                 // one thing that makes a roof under a blue sky read as being
                 // under a blue sky.
                 half3 amb = lerp(_PSXAmbient.rgb, _PSXSkyAmbient.rgb, saturate(n.y));
+                // (rockshade) what the lit road and verge throw back up at a cut's undersides: they never were black.
+                // A cut turned from the sun stands over a road in its own shadow: nothing to throw.
+                float3 rkL = normalize(_PSXLightDir.xyz);
+                amb += (half3)(_PSXLightColor.rgb * float3(0.30, 0.25, 0.19) * (rkUnder * saturate(rkL.y) * saturate(0.3 + 1.2 * dot(n.xz, rkL.xz))));
                 // FOLIAGE LIGHT (the mountain forest's leaves, _LeafVivid.z):
                 // a leaf is not a wall. Turned from the sun it still passes
                 // light (wrap), looked at against the sun it glows
@@ -2522,7 +2604,7 @@ Shader "PSX/Lit"
                 if (_PSXSunModel < 0.5) { amb = saturate(amb + sunL); sunL = half3(0, 0, 0); }
             #ifdef PSX_BAKEDSKY
                 // no hour applied, the sun is inside amb: leave it whole
-                o.amb = half4(amb, _PSXSunModel < 0.5 ? 1.0 : v.color.r);
+                o.amb = half4(amb, _PSXSunModel < 0.5 ? 1.0 : rkShare);
             #else
                 o.amb = amb;
             #endif
@@ -2578,9 +2660,12 @@ Shader "PSX/Lit"
                 {
                     float3 rc = floor(v.color.rgb * 255.0 + 0.5);
                     float rh = floor(rc.g / 16.0);
-                    o.road = float4((rc.r + (rc.g - rh * 16.0) * 256.0) * _RoadLane2.y, rc.b, rh, 0.0);
+                    o.road = float4((rc.r + (rc.g - rh * 16.0) * 256.0) * _RoadLane2.y, rc.b, rh, floor(v.color.a * 255.0 + 0.5) * 0.1);
                 }
+                // a stage's side road or lot (asphalt2-1222, PSXRacingBuilder.StageSideRoads.SideAge): the scene build's own numbers
+                if (_RoadLane.z < -0.5 && v.uv2.w > 255.5) o.road = float4(v.uv2.x * 4.0, v.uv2.z, v.uv2.w, v.uv2.y);
             #endif
+                if (_RockShade > 0.5) o.tileUV = rkFacet;   // (rockshade) the facet's own normal: no rock is a proxy, a sign or a far crown
                 if (_HorizonShell > 0.5) o.tileUV.x = v.color.a * FOL_SHELL_TOP;
                 if (_TileFade > 0.5)
                 {
@@ -2676,6 +2761,9 @@ Shader "PSX/Lit"
                 float2 winUV = uv;
                 float gtSide = 0.0;   // (tunnel2b) _GroundTri: the side planes' share, their weights
                 float3 gtW = 0.0;
+                float snSteep = 0.0;  // (snowcar2-1222) this is a snowy ground, and LAB "snowsteep" is on
+                float2 snQ = i.wpos.xz;
+                float snBare = 0.0;   // ...and how much of the ground shows through here
             #ifdef PSX_FACADE
                 float2 fdx = ddx(uv) * float2(1.0 / FACADE_COLS, 1.0);
                 float2 fdy = ddy(uv) * float2(1.0 / FACADE_COLS, 1.0);
@@ -2962,17 +3050,21 @@ Shader "PSX/Lit"
                 // (snow 12-21, round 2) SnowHD: broad drifts and wind-packed hollows, two octaves of world noise
                 // at 9 m and 31 m (+-SNOW_MACRO), so a field of snow is never one flat value nor a repeat at distance
                 if (_SnowWorld > 0.0)
-                    tex.rgb *= 1.0 + SNOW_MACRO * ((PSXBlendNoise(i.wpos.xz / 9.0) - 0.5) + 0.8 * (PSXBlendNoise(i.wpos.xz / 31.0 + 7.1) - 0.5));
+                {
+                    if (_SnowBank < 0.5) snSteep = _PSXSnowSteep;
+                    snQ += i.wpos.y * float2(0.8, 0.6) * snSteep;   // (the noise goes on down a face, instead of running down it)
+                    tex.rgb *= 1.0 + SNOW_MACRO * ((PSXBlendNoise(snQ / 9.0) - 0.5) + 0.8 * (PSXBlendNoise(snQ / 31.0 + 7.1) - 0.5));
+                }
                 // (tunnel2b) THE GROUND ON A STEEP FACE: the side planes where the surface faces sideways (weights
                 // |n|^8, so a facet under ~23 deg is the top plane alone - the uv it always had)
-                if (_GroundTri > 0.0)
+                if (_GroundTri > 0.0 || snSteep > 0.5)
                 {
                     float3 gtN = abs(normalize(i.wnrm));
                     gtW = pow(gtN + 1e-3, 8.0); gtW /= (gtW.x + gtW.y + gtW.z);
                     gtSide = 1.0 - gtW.y;
                     if (gtSide > 0.002)
                     {
-                        float s = _GroundTri;
+                        float s = snSteep > 0.5 ? _SnowWorld : _GroundTri;
                         float4 tX = tex2Dgrad(_MainTex, i.wpos.zy * s, dWx.zy * s, dWy.zy * s);
                         float4 tZ = tex2Dgrad(_MainTex, i.wpos.xy * s, dWx.xy * s, dWy.xy * s);
                         float4 tS = (tX * gtW.x + tZ * gtW.z) / max(gtW.x + gtW.z, 1e-4);
@@ -3107,7 +3199,7 @@ Shader "PSX/Lit"
                 // pack's own terrain blends several layers): two octaves of
                 // world-space noise, a soft edge, the layer at its own scale.
                 {
-                    float2 wq = i.wpos.xz / max(_BlendParams.y, 1.0);
+                    float2 wq = snQ / max(_BlendParams.y, 1.0);
                     float bn;
                     // FALL 2's verge (_BlendParams.w 1): one octave on a sine-free hash - the verge is a
                     // big share of a chase frame and two octaves of PSXBlendNoise cost ~0.5 ms there
@@ -3138,6 +3230,31 @@ Shader "PSX/Lit"
                         tex.rgb = lerp(tex.rgb, bt.rgb * _Color.rgb * _BlendTint.rgb, bm);
                     }
                 }
+                #ifdef PSX_SNOW_EARTH
+                // (snowcar2-1222) WHAT IS TOO STEEP TO HOLD SNOW: the bare winter ground, from the side it faces, the snow caught on
+                // it in ledges that run level across it, thinner the steeper it is
+                [branch] if (snSteep > 0.5 && _SnowEarthS > 0.0)
+                {
+                    float eY = normalize(i.wnrm).y;
+                    [branch] if (eY < SNOW_HOLD_HI + 0.12)
+                    {
+                        float2 eq = float2(dot(i.wpos.xz, float2(0.8, 0.6)) + dot(i.wpos.xz, float2(-0.6, 0.8)) * 0.35, i.wpos.y);
+                        float en = PSXCheapNoise(eq * float2(0.21, 0.55) + 5.3) * 0.34 + PSXCheapNoise(eq * float2(0.9, 2.3)) * 0.30 + PSXCheapNoise(eq * float2(2.6, 6.1) + 11.7) * 0.22 + PSXCheapNoise(eq * float2(8.3, 17.0) + 3.1) * 0.14;
+                        float hold = smoothstep(SNOW_HOLD_LO, SNOW_HOLD_HI, eY);
+                        snBare = 1.0 - smoothstep(-0.07, 0.07, hold * 1.10 - 0.05 - en);
+                        [branch] if (snBare > 0.003)
+                        {
+                            float es = _SnowEarthS;
+                            float3 eT = _SnowEarth.SampleGrad(sampler_HDNormal, i.wpos.xz * es, dWx.xz * es, dWy.xz * es).rgb * gtW.y
+                                      + _SnowEarth.SampleGrad(sampler_HDNormal, i.wpos.zy * es, dWx.zy * es, dWy.zy * es).rgb * gtW.x
+                                      + _SnowEarth.SampleGrad(sampler_HDNormal, i.wpos.xy * es, dWx.xy * es, dWy.xy * es).rgb * gtW.z;
+                            // (soaked by the snow above it: darker, and the leaves' autumn colour half gone)
+                            eT = lerp(eT, dot(eT, float3(0.2126, 0.7152, 0.0722)) * float3(1.12, 0.99, 0.84), 0.5);
+                            tex.rgb = lerp(tex.rgb, eT * 0.66, snBare);
+                        }
+                    }
+                }
+                #endif
                 // (fleet 5.6) THE PLOUGHED BANK'S GRIT (SnowWindrow.cs, _SnowBank; in the snow's own variant, so no other
                 // material carries it): what the blade scraped up and the wheels threw lies on the road side of the ridge, in
                 // streaks along it and specks, thinning to nothing at the crest; a few specks on its back. The mesh's own uv:
@@ -3669,6 +3786,7 @@ Shader "PSX/Lit"
                 }
               #endif
                 float3 hdNT = UnpackNormal(hdN4);
+                float3 snAdd = 0.0;
                 // (snow 12-21, SnowHD) THE SNOW'S RELIEF WITHOUT A GRID: the one normal map at its 2.3 m tile drew a
                 // lattice under a low sun at 8 x 8 (tile check); a second read of it, turned a quarter and at 0.43 of
                 // the scale (a non-integer ratio, so the two periods never meet), added in the tangent plane. Only
@@ -3692,7 +3810,22 @@ Shader "PSX/Lit"
                     // (snow 12-21, round 2) THE RELIEF IN FLAT LIGHT: under an overcast sky after a snowfall the sun
                     // term is weak and the first frames read as flat white paint; real snow shows its crust by the
                     // sky's light - the pits darker (cavity), the faces toward the brighter sky a little lighter
-                    tex.rgb *= saturate(1.0 - SNOW_CAVITY * (1.0 - hdNT.z) + SNOW_SKYTILT * dot(hdNT.xy, float2(0.55, 0.45)));
+                    float2 snTilt = hdNT.xy;
+                    [branch] if (snSteep > 0.5 && gtSide > 0.002)
+                    {
+                        // (snowcar2-1222) A STEEP FACE'S RELIEF from the side it faces (as the rock's, below): the read from above
+                        // is a streak there. hdNT keeps the share of the face that looks up; snAdd is the rest, in world axes.
+                        float s = _SnowWorld * 1.0;
+                        float3 nX = UnpackNormal(PSX_RB_GRAD(_HDNormal, i.wpos.zy * s, dWx.zy * s, dWy.zy * s));
+                        float3 nZ = UnpackNormal(PSX_RB_GRAD(_HDNormal, i.wpos.xy * s, dWx.xy * s, dWy.xy * s));
+                        float2 w2 = gtW.xz / max(gtW.x + gtW.z, 1e-4);
+                        float sideZ = nX.z * w2.x + nZ.z * w2.y;
+                        snAdd = (float3(0.0, nX.y, nX.x) * w2.x + float3(nZ.x, nZ.y, 0.0) * w2.y) * gtSide;
+                        snTilt = lerp(hdNT.xy, float2(0.0, nX.y * w2.x + nZ.y * w2.y), gtSide);
+                        hdNT = float3(hdNT.xy * (1.0 - gtSide), lerp(hdNT.z, sideZ, gtSide));
+                        hdAOs = lerp(hdAOs, 0.92, gtSide); hdRs = lerp(hdRs, 0.85, gtSide);
+                    }
+                    tex.rgb *= saturate(1.0 - SNOW_CAVITY * (1.0 - hdNT.z) * (1.0 - 0.6 * snBare) + SNOW_SKYTILT * dot(snTilt, float2(0.55, 0.45)));
                 #ifdef PSX_GROUNDBLEND
                     // SPARKLE: ice grains that catch the light for one view and not the next (the cell's hash keyed to the
                     // view direction, so they twinkle as the car moves); by day only, gone by ~9 m where a grain is under
@@ -3730,7 +3863,7 @@ Shader "PSX/Lit"
                     hdNT = lerp(hdNT, float3(gN.y * gSide, gN.x, gN.z), rbGutter);
                 }
                 hdNT = lerp(hdNT, float3(0.0, 0.0, 1.0), max(rbPaint * 0.7, hdOff));
-                N = normalize(hdNT.x * hdT + hdNT.y * hdB + hdNT.z * N);
+                N = normalize(hdNT.x * hdT + hdNT.y * hdB + hdNT.z * N + snAdd);
                 float hdAO = lerp(hdAOs, 1.0, max(rbPaint, max(hdOff, rbGutter)));
                 float hdRough = lerp(lerp(hdRs, 0.80, rbGutter), 0.55, rbPaint);
                 hdRough = lerp(hdRough, 1.0, hdOff);
@@ -3746,91 +3879,158 @@ Shader "PSX/Lit"
                 // a coarse scale on a turned frame - no tile reads twice - and
                 // its normal map lighting the sun per pixel below.
                 float3 rkN0 = N;
+                // (rockshade) which plane the stone is drawn on goes by the facet the player sees, not by the light's smoothed
+                // normal: a flat ledge drawn from the side is a comb of streaks. A share of the smoothed one keeps the change
+                // from facet to facet soft
+                float3 rkNw = N;
+                if (_RockShade > 0.5) rkNw = normalize(normalize(i.tileUV) + 0.7 * N);
                 float rkSun = 1.0, rkAO = 1.0;
                 {
-                    float3 an = abs(N);
-                    float2 wSide = pow(an.xz + 1e-3, 4.0); wSide /= (wSide.x + wSide.y);
+                    float3 an = abs(rkNw);
+                    // (rockshade) sharper on the second light: two unrelated planes half and half washed out every leaning face
+                    float rkPw = _RockShade > 0.5 ? 10.0 : 4.0;
+                    float2 wSide = pow(an.xz + 1e-3, rkPw); wSide /= (wSide.x + wSide.y);
                     float s1 = _RockParams.x, s2 = _RockParams.y;
                     // (tunnel2, _RockTop) the up / down plane's share
                     float wTop = 0.0;
-                    if (_RockTop > 0.5) { float3 p4 = pow(an + 1e-3, 4.0); wTop = p4.y / (p4.x + p4.y + p4.z); }
+                    if (_RockTop > 0.5) { float3 p4 = pow(an + 1e-3, rkPw); wTop = p4.y / (p4.x + p4.y + p4.z); }
                     wSide *= 1.0 - wTop;
-                    // fine: on each plane; coarse: the same planes turned 31 degrees
-                    const float2x2 rkRot = float2x2(0.857, -0.515, 0.515, 0.857);
                     float2 pX = i.wpos.zy, pZ = i.wpos.xy;
                     float2 gXx = dWx.zy, gXy = dWy.zy, gZx = dWx.xy, gZy = dWy.xy;
-                    float3 aX = tex2Dgrad(_RockTex, pX * s1, gXx * s1, gXy * s1).rgb;
-                    float3 aZ = tex2Dgrad(_RockTex, pZ * s1 + 0.37, gZx * s1, gZy * s1).rgb;
-                    float3 cX = tex2Dgrad(_RockTex, mul(rkRot, pX) * s2 + 0.11, mul(rkRot, gXx) * s2, mul(rkRot, gXy) * s2).rgb;
-                    float3 cZ = tex2Dgrad(_RockTex, mul(rkRot, pZ) * s2 + 0.71, mul(rkRot, gZx) * s2, mul(rkRot, gZy) * s2).rgb;
-                    float3 fine = aX * wSide.x + aZ * wSide.y;
-                    float3 coarse = cX * wSide.x + cZ * wSide.y;
                     float2 pY = i.wpos.xz, gYx = dWx.xz, gYy = dWy.xz;
-                    if (wTop > 0.001)
-                    {
-                        fine += tex2Dgrad(_RockTex, pY * s1 + 0.53, gYx * s1, gYy * s1).rgb * wTop;
-                        coarse += tex2Dgrad(_RockTex, mul(rkRot, pY) * s2 + 0.29, mul(rkRot, gYx) * s2, mul(rkRot, gYy) * s2).rgb * wTop;
-                    }
-                    // the fine's detail on the coarse's tone: the coarse sets the
-                    // light and dark masses, the fine the grain
-                    float lf = dot(fine, float3(0.2126, 0.7152, 0.0722));
-                    float lc = dot(coarse, float3(0.2126, 0.7152, 0.0722));
-                    float3 rock = fine * lerp(1.0, lc / max(lf, 0.03), 0.45);
-                    rkAO = saturate(0.55 + 0.9 * lc);
-                    // along the face (whichever plane it is drawn on), and height
+                    // along the face (whichever plane it is drawn on), and height: the stains, seeps, moss and snow below are drawn in them
                     float along = i.wpos.z * wSide.x + i.wpos.x * wSide.y;
                     float hY = i.wpos.y;
+                    float3 rock, rkD = 0.0;
+                    float lf, lc, rkFlat = 0.0;     // (rkFlat 1: a ledge seen from above, NEW alone)
+                    [branch] if (_RockTile > 0.5)
+                    {
+                        // (rocktile-1222, LAB "rocktile") A TILE, NOT A SCAN'S SHEET. The scan is an unwrapped one: the fans of colour
+                        // between its islands were laid on the cuts with the stone, every 7.5 m. This is the owner's Mountain pack's layered
+                        // gneiss, seamless both ways, twice - at two sizes, its layers dipping 11 and 26 degrees the same way all along the
+                        // road - and patches of the one lie in the other, so neither repeat can be counted.
+                        if (rkNw.y > 0.0) rkFlat = smoothstep(0.35, 0.65, wTop);
+                        float mk = PSXRockNoise3(i.wpos / 6.3 + 9.1) * 0.66 + PSXRockNoise3(i.wpos / 1.9 + 3.3) * 0.34;
+                        float rA = _RockParams.x * 1.10, rB = _RockParams.x * 0.71;
+                        float3 cA = 0.0, cB = 0.0, dA = 0.0, dB = 0.0;
+                        float2 n2;
+                        [branch] if (mk < 0.60)
+                        {
+                            [branch] if (wSide.x > 0.02) { cA += PSXRockTile(pX, gXx, gXy, rA, RKT_A, 0.13, n2) * wSide.x; dA += float3(0.0, n2.y, n2.x) * wSide.x; }
+                            [branch] if (wSide.y > 0.02) { cA += PSXRockTile(pZ, gZx, gZy, rA, RKT_A, 0.41, n2) * wSide.y; dA += float3(n2.x, n2.y, 0.0) * wSide.y; }
+                            [branch] if (wTop > 0.02)    { cA += PSXRockTile(pY, gYx, gYy, rA, RKT_A, 0.67, n2) * wTop;    dA += float3(n2.x, 0.0, n2.y) * wTop; }
+                            float kA = (wSide.x > 0.02 ? wSide.x : 0.0) + (wSide.y > 0.02 ? wSide.y : 0.0) + (wTop > 0.02 ? wTop : 0.0);
+                            cA /= kA;
+                        }
+                        [branch] if (mk > 0.40)
+                        {
+                            [branch] if (wSide.x > 0.02) { cB += PSXRockTile(pX, gXx, gXy, rB, RKT_B, 0.59, n2) * wSide.x; dB += float3(0.0, n2.y, n2.x) * wSide.x; }
+                            [branch] if (wSide.y > 0.02) { cB += PSXRockTile(pZ, gZx, gZy, rB, RKT_B, 0.23, n2) * wSide.y; dB += float3(n2.x, n2.y, 0.0) * wSide.y; }
+                            [branch] if (wTop > 0.02)    { cB += PSXRockTile(pY, gYx, gYy, rB, RKT_B, 0.83, n2) * wTop;    dB += float3(n2.x, 0.0, n2.y) * wTop; }
+                            float kB = (wSide.x > 0.02 ? wSide.x : 0.0) + (wSide.y > 0.02 ? wSide.y : 0.0) + (wTop > 0.02 ? wTop : 0.0);
+                            cB /= kB;
+                        }
+                        // the join runs along the stone's own cracks: whichever is the darker there gives way last
+                        float jn = dot(cA - cB, float3(0.2126, 0.7152, 0.0722));
+                        float mB = smoothstep(0.42, 0.58, mk + clamp(jn * 0.6, -0.05, 0.05) * saturate(1.0 - abs(mk - 0.5) * 10.0));
+                        rock = lerp(cA, cB, mB) * RKT_GAIN;
+                        rkD = lerp(dA, dB, mB);
+                        lf = dot(rock, float3(0.2126, 0.7152, 0.0722));
+                        // broad masses, a tenth lighter and darker, over 11 m (the tile is even, so it needs its own)
+                        rock *= 0.84 + 0.32 * PSXRockNoise3(i.wpos / 11.0 + 1.7);
+                        lc = lf;
+                        rkAO = saturate(0.55 + 0.9 * lc);
+                    }
+                    else
+                    {
+                        // fine: on each plane; coarse: the same planes turned 31 degrees
+                        const float2x2 rkRot = float2x2(0.857, -0.515, 0.515, 0.857);
+                        float3 aX = tex2Dgrad(_RockTex, pX * s1, gXx * s1, gXy * s1).rgb;
+                        float3 aZ = tex2Dgrad(_RockTex, pZ * s1 + 0.37, gZx * s1, gZy * s1).rgb;
+                        float3 cX = tex2Dgrad(_RockTex, mul(rkRot, pX) * s2 + 0.11, mul(rkRot, gXx) * s2, mul(rkRot, gXy) * s2).rgb;
+                        float3 cZ = tex2Dgrad(_RockTex, mul(rkRot, pZ) * s2 + 0.71, mul(rkRot, gZx) * s2, mul(rkRot, gZy) * s2).rgb;
+                        float3 fine = aX * wSide.x + aZ * wSide.y;
+                        float3 coarse = cX * wSide.x + cZ * wSide.y;
+                        if (wTop > 0.001)
+                        {
+                            fine += tex2Dgrad(_RockTex, pY * s1 + 0.53, gYx * s1, gYy * s1).rgb * wTop;
+                            coarse += tex2Dgrad(_RockTex, mul(rkRot, pY) * s2 + 0.29, mul(rkRot, gYx) * s2, mul(rkRot, gYy) * s2).rgb * wTop;
+                        }
+                        // the fine's detail on the coarse's tone: the coarse sets the
+                        // light and dark masses, the fine the grain
+                        lf = dot(fine, float3(0.2126, 0.7152, 0.0722));
+                        lc = dot(coarse, float3(0.2126, 0.7152, 0.0722));
+                        rock = fine * lerp(1.0, lc / max(lf, 0.03), 0.45);
+                        rkAO = saturate(0.55 + 0.9 * lc);
+                    }
                     // THE STAIN: grey gneiss and tan iron-stained rock in broad
                     // patches (12-30 m), a warmer weathered band here and there
-                    float stain = PSXRockNoise(float2(along, hY) / 13.0) * 0.6 + PSXRockNoise(float2(along, hY) / 31.0 + 5.3) * 0.4;
+                    float stain = PSXRockPatch(i.wpos, float2(along, hY), 1.0 / 13.0, 0.0) * 0.6 + PSXRockPatch(i.wpos, float2(along, hY), 1.0 / 31.0, 5.3) * 0.4;
                     float lum = dot(rock, float3(0.2126, 0.7152, 0.0722));
                     float3 rkGrey = float3(0.47, 0.465, 0.45), rkTan = float3(0.70, 0.58, 0.42);
                     float3 hue = lerp(rkGrey, rkTan, smoothstep(0.38, 0.72, stain));
                     rock = lerp(rock, lum * hue * 2.4, 0.62);
                     // SEEP STREAKS: narrow dark runs down the face (stretched
                     // noise, 0.6 m wide, 12 m long), wetter and darker low down
-                    float seep = PSXRockNoise(float2(along * 1.7, hY * 0.085 + 3.1)) * 0.7 + PSXRockNoise(float2(along * 4.3, hY * 0.2)) * 0.3;
-                    float seepM = smoothstep(0.6, 0.8, seep) * (0.55 + 0.45 * PSXRockNoise(float2(along / 9.0, 1.7)));
+                    float seep = PSXRockPatch(i.wpos, float2(along, hY), float2(1.7, 0.085), float2(0.0, 3.1)) * 0.7 + PSXRockPatch(i.wpos, float2(along, hY), float2(4.3, 0.2), 0.0) * 0.3;
+                    float seepM = (1.0 - rkFlat) * smoothstep(0.6, 0.8, seep) * (0.55 + 0.45 * PSXRockPatch(i.wpos, float2(along, hY), float2(1.0 / 9.0, 0.0), float2(0.0, 1.7)));
                     rock *= lerp(1.0, 0.42, seepM);
                     rock = lerp(rock, rock * float3(0.85, 0.95, 0.80), seepM * 0.5);
                     // MOSS where the rock faces up (the ledges, the block tops)
                     // and a mossy band in patches; LICHEN as pale flecks
                     float up = saturate((rkN0.y - 0.28) / 0.35);
-                    float mossN = PSXRockNoise(float2(along, hY) * 0.7) * 0.6 + PSXRockNoise(float2(along, hY) / 6.0 + 2.2) * 0.4;
+                    float mossN = PSXRockPatch(i.wpos, float2(along, hY), 0.7, 0.0) * 0.6 + PSXRockPatch(i.wpos, float2(along, hY), 1.0 / 6.0, 2.2) * 0.4;
                     // (in patches, never a whole ledge: a lit up-facing facet
                     // took the moss to a lime band the length of the cut)
                     float moss = saturate(up * smoothstep(0.45, 0.7, mossN) * 0.75 + smoothstep(0.78, 0.9, mossN) * 0.45) * _RockParams.w;
                     float3 mossC = float3(0.11, 0.135, 0.055) * (0.8 + 0.6 * lf);
+                    if (_RockTile > 0.5)
+                    {
+                        // (rocktile) moss roots in the cracks and dies back on the bare humps: broken by the stone under it, darker,
+                        // drier in hue, and never the flat lime sheet a whole lit facet wore
+                        float hump = lf / 0.138;
+                        moss *= 0.85 * saturate(1.75 - hump) * smoothstep(0.30, 0.62, PSXRockNoise3(i.wpos * 2.9 + 5.1) * 0.6 + PSXRockNoise3(i.wpos * 8.3) * 0.4);
+                        mossC = float3(0.092, 0.102, 0.046) * (0.35 + 0.65 * hump);
+                    }
                     rock = lerp(rock, mossC, moss);
-                    float lichen = smoothstep(0.83, 0.92, PSXRockNoise(float2(along, hY) * 5.0 + 7.7)) * (1.0 - moss);
+                    float lichen = smoothstep(0.83, 0.92, PSXRockPatch(i.wpos, float2(along, hY), 5.0, 7.7)) * (1.0 - moss);
                     rock = lerp(rock, float3(0.58, 0.59, 0.55), lichen * 0.25);
                     // (trees 12-01) SNOW ON THE LEDGES AND TOPS in the snow dress (_PSXSnowCover): what faces up
                     // carries it, broken in patches, never on a sheer face
                     if (_PSXSnowCover > 1.5)   // (2: PSX_SNOW_ALL=1, the next round)
                     {
                         float snUp = saturate((rkN0.y - 0.22) / 0.33);
-                        float snNz = PSXRockNoise(float2(along, hY) * 1.3 + 4.1) * 0.65 + PSXRockNoise(float2(along, hY) * 4.0 + 1.9) * 0.35;
+                        float snNz = PSXRockPatch(i.wpos, float2(along, hY), 1.3, 4.1) * 0.65 + PSXRockPatch(i.wpos, float2(along, hY), 4.0, 1.9) * 0.35;
+                        // (snowcar2-1222, "snowsteep") on what faces up the side planes' "along" flips from one axis to the other
+                        // with the least tilt, and drew a comb of stripes over every ledge: from above there
+                        [branch] if (_PSXSnowSteep > 0.5)
+                            snNz = lerp(snNz, PSXRockNoise(i.wpos.xz * 1.3 + 4.1) * 0.65 + PSXRockNoise(i.wpos.xz * 4.0 + 1.9) * 0.35, smoothstep(0.35, 0.70, abs(rkN0.y)));
                         float snR = saturate(snUp * 1.25 - smoothstep(0.55, 0.85, snNz) * 0.6) * smoothstep(0.02, 0.12, snUp);
                         rock = lerp(rock, LEAF_SNOW_TINT * 0.80 * (0.88 + 0.24 * lf), snR);
                         moss *= 1.0 - snR;
                     }
                     tex.rgb = rock * _Color.rgb;
 
-                    // THE NORMAL: the scan's own, on whichever plane carries it
-                    float3 nX = UnpackNormal(tex2Dgrad(_RockNrm, pX * s1, gXx * s1, gXy * s1));
-                    float3 nZ = UnpackNormal(tex2Dgrad(_RockNrm, pZ * s1 + 0.37, gZx * s1, gZy * s1));
-                    float sx = rkN0.x >= 0.0 ? 1.0 : -1.0, sz = rkN0.z >= 0.0 ? 1.0 : -1.0;
-                    // plane x: tangent along z (flipped with the face), up y
-                    float3 dX = float3(0.0, nX.y, nX.x * sx);
-                    float3 dZ = float3(nZ.x * -sz, nZ.y, 0.0);
                     float rkK = _RockParams.z * (1.0 - moss * 0.6);
-                    float3 dY = 0.0;
-                    if (wTop > 0.001)
+                    [branch] if (_RockTile > 0.5)
+                        N = normalize(N + rkD * (rkK * RKT_RELIEF));
+                    else
                     {
-                        float3 nY = UnpackNormal(tex2Dgrad(_RockNrm, pY * s1 + 0.53, gYx * s1, gYy * s1));
-                        dY = float3(nY.x, 0.0, nY.y) * wTop;
+                        // THE NORMAL: the scan's own, on whichever plane carries it
+                        float3 nX = UnpackNormal(tex2Dgrad(_RockNrm, pX * s1, gXx * s1, gXy * s1));
+                        float3 nZ = UnpackNormal(tex2Dgrad(_RockNrm, pZ * s1 + 0.37, gZx * s1, gZy * s1));
+                        float sx = rkNw.x >= 0.0 ? 1.0 : -1.0, sz = rkNw.z >= 0.0 ? 1.0 : -1.0;
+                        // plane x: tangent along z (flipped with the face), up y
+                        float3 dX = float3(0.0, nX.y, nX.x * sx);
+                        float3 dZ = float3(nZ.x * -sz, nZ.y, 0.0);
+                        float3 dY = 0.0;
+                        if (wTop > 0.001)
+                        {
+                            float3 nY = UnpackNormal(tex2Dgrad(_RockNrm, pY * s1 + 0.53, gYx * s1, gYy * s1));
+                            dY = float3(nY.x, 0.0, nY.y) * wTop;
+                        }
+                        N = normalize(N + (dX * wSide.x + dZ * wSide.y + dY) * rkK);
                     }
-                    N = normalize(N + (dX * wSide.x + dZ * wSide.y + dY) * rkK);
                     float3 Ld0 = normalize(_PSXLightDir.xyz);
                     rkSun = min(saturate(dot(N, Ld0)) / max(saturate(dot(rkN0, Ld0)), 0.08), 2.5);
                 }
@@ -3908,7 +4108,12 @@ Shader "PSX/Lit"
                 // A CAR's shadow takes some of the sky too, where the sun
                 // alone leaves it too faint to see (PSXCarAmbientKeep).
                 float carVis;
-                float sunVis = PSXSunShadowCar(i.wpos, N, eyeDist, leaf, carVis);
+                float3 shN = N;
+            #ifdef PSX_ROCKFACE
+                // (rockshade) the shadow map is asked a step off the ROCK, not off the stone's own grain: a frayed edge else
+                if (_RockShade > 0.5) shN = rkN0;
+            #endif
+                float sunVis = PSXSunShadowCar(i.wpos, shN, eyeDist, leaf, carVis);
                 float skyKeep = PSXSkyOpen(i.wpos, N, leaf);
                 // (bridgeshade) the same factors with no map in the way: the lit
                 // reference whose hue a shaded point keeps (PSXShadeKeepHue)
@@ -4165,6 +4370,20 @@ Shader "PSX/Lit"
                     lampGain *= n4CapA;
                     beamGain *= lerp(1.0, n4CapB, saturate(N.y * 3.0 - 1.5));
                 }
+                // (snowcar2-1222, "snowroad") WHAT LIES ON THE ROAD TAKES THE LAMPS AT ITS OWN ALBEDO. Both gains were worked out
+                // for the dark tarmac, to lift it to a real road's reflectance; the slush or snow painted over it below is 5 to
+                // 15 times paler and took the same gain: a slushy street at night as bright as by day.
+                #ifndef PSX_FACADE
+                #ifdef PSX_HD
+                PSXSnowTrack = PSXSnowTrackOf(_RoadLane, _RoadLane2, uv);
+                #endif
+                [branch] if (_PSXSnowRoad > 0.5 && _PSXNight > 0.01 && _Wet > 0.01 && _PSXRoadSnow + _PSXRoadSlush > 0.01)
+                {
+                    float cvS = PSXRoadSnowAt(_Wet, N, i.wpos), cvL = PSXRoadSlushAt(_Wet, N, i.wpos), cv = max(cvS, cvL);
+                    float cvG = min(1.0, COVER_NIGHT / lerp(0.17, 0.50, cvS / max(cvS + cvL, 1e-3)));
+                    beamGain = lerp(beamGain, cvG, cv); lampGain = lerp(lampGain, cvG, cv);
+                }
+                #endif
                 float3 light = (sunAmb + (headD * beamGain + lampD * lampGain) * roadN) * expo;
                 // (night-r1 12-07, retroreflect; PSXHeadlights.cginc PSXHeadRetro) the paint and the signs' sheeting
                 // send the own car's low beam back to the eye: the road base's paint mask (the HD road, PC), and a
@@ -4222,43 +4441,51 @@ Shader "PSX/Lit"
 
                 // THE SWASH (the SWASH_* #defines). A uniform branch: only a
                 // beach's sand ever takes it.
+                UNITY_BRANCH
                 if (_Shore > 1.5)
                 {
                     // THE SURF ON THE SAND (PSXSurf.cginc): each wave the strip brings in runs up as a thin sheet,
                     // drains, and leaves the sand a mirror that dulls in seconds; above it the band the tide left damp.
                     float upM = (i.wpos.y - _ShoreY) / SURF_SAND, al = i.wpos.x;
-                    float2 run = SurfSwash(max(upM, 0.0), al, _Time.y);
-                    float shown = upM > -0.6 ? 1.0 : 0.0;                    // (the bed under the sea is only sand)
-                    float over = step(upM, run.x);
+                    float reach, waveN, waveA;
+                    float2 run = SurfSwash(max(upM, 0.0), al, _Time.y, reach, waveN, waveA);
+                    // (the bed under the sea is only sand; the wet sand's mirror goes over into the water's own within the 3 m the
+                    // water takes to thicken - cut off at 0.6 m it drew a second, hard shoreline)
+                    float shown = upM > -0.6 ? 1.0 : 0.0, mirror = smoothstep(-3.4, -0.2, upM);
+                    float pxM = (abs(dWx.y) + abs(dWy.y)) / SURF_SAND;       // metres of sand a pixel covers, across the edge
+                    float over = saturate((run.x - upM) / max(pxM, 0.05) + 0.5);
                     float film = upM < 0.0 ? 1.0 : run.y;                    // (under the sea: always wet, never pulsing with the waves)
                     float tide = 17.0 + 3.0 * sin(al * 0.05) + 2.0 * PSXLitNoise(i.wpos.xz * 0.35);
                     float damp = 1.0 - smoothstep(tide - 5.0, tide + 1.0, upM);
+                    // (water5-1223) not one even grey: the sand lies in long shallow ripples along the beach, their hollows hold the water
+                    float hollow = SurfNoise(float2(al * 0.12, upM * 0.42)) * 0.6 + SurfNoise(float2(al * 0.47 + 7.0, upM * 1.6)) * 0.4;
+                    hollow = clamp((hollow - 0.5) * 3.0, -1.0, 1.0) * smoothstep(0.0, 1.5, upM);
+                    film *= 1.0 + 0.17 * min(hollow, 0.4) - 0.07 * smoothstep(0.0, 1.5, upM); damp *= 1.0 + 0.16 * hollow;
                     tex.rgb *= 1.0 - max(SURF_WET_DARK * film, SURF_DAMP_DARK * damp);
-                    // its foam: the scalloped edge, and the net it drags behind it
-                    float pxM = eyeDist * 0.0011 / max(V.y, 0.04);
-                    float behind = run.x - upM;
-                    float lace = SurfLace(float2(al * 0.85, (upM - run.x * 0.8) * 1.25));
-                    float bead = (1.0 - smoothstep(0.10, 0.26 + min(pxM, 1.5), abs(behind - 0.16 + (lace - 0.4) * 0.25))) * step(0.4, run.x);
-                    float net = saturate((lace + 0.95 * exp(-max(behind, 0.0) / 3.0) - 1.0) * 3.0) * over
-                              * (1.0 - smoothstep(3.0, 8.0, behind));        // (far behind the edge only crumbs of the net are left: torn paper, not foam)
-                    float swFoam = saturate(max(bead, net * 0.9)) * shown;
-                    tex.rgb = lerp(tex.rgb, SWASH_FOAM, swFoam);
-                    float sw = max(over * 0.95, film * 0.85 + damp * 0.12) * shown * saturate(N.y * 2.0) * (1.0 - 0.8 * swFoam);
+                    // its foam: the thread along the edge, what it leaves at the wave's reach, the torn net behind it
+                    float swFoam = SurfSandFoam(run.x - upM, reach - upM, float2(al, upM), waveN, waveA, 0.36, SURF_T, pxM) * shown;
+                    UNITY_BRANCH if (upM > 0.0 && upM < run.x - 0.6) swFoam = max(swFoam, SurfOldLines(upM, run.x, al, waveN, pxM));
+                    tex.rgb = lerp(tex.rgb, SWASH_FOAM * lerp(0.80, 1.0, swFoam), swFoam);
+                    float sw = max(over * 0.95, film * 0.85 + damp * 0.12) * mirror * saturate(N.y * 2.0) * (1.0 - 0.8 * swFoam) * (0.88 + 0.12 * hollow);
                     w = max(w, sw);
                 }
-                else if (_Shore > 0.5)
+                else UNITY_BRANCH if (_Shore > 0.5)
                 {
                     float h = i.wpos.y - _ShoreY;
-                    float front = SwashFront(i.wpos.xz);
-                    float sheet = step(h, front);
+                    float peak, waveN, waveA;
+                    float front = SwashFront(i.wpos.xz, peak, waveN, waveA);
+                    // (water4-1223) heights into metres along the sand, by the ground's own slope: a line as thin on the flat as on the steep
+                    float perM = 1.0 / max(length(N.xz) / max(N.y, 0.2), 0.02);
+                    float pxM = (abs(dWx.y) + abs(dWy.y)) * perM;
+                    float sheet = saturate((front - h) * perM / max(pxM, 0.05) + 0.5);
                     float damp = 1.0 - smoothstep(front, SWASH_BASE + SWASH_DAMP, h);
                     float sw = max(sheet * SWASH_SHEET, damp * SWASH_DAMP_W) * saturate(N.y * 2.0);
                     tex.rgb *= 1.0 - SWASH_DARKEN * max(sheet, damp);
                     w = max(w, sw);
-                    // The foam bead, dithered on world texels like the sea's.
-                    float bead = saturate(1.0 - abs(h - front) / SWASH_FOAM_H) * step(SWASH_BASE + 0.03, front);
-                    float grain = PSXLitHash(floor(i.wpos.xz * 6.0) + floor(_Time.y * 3.0));
-                    tex.rgb = lerp(tex.rgb, SWASH_FOAM, step(grain, bead * 1.2));
+                    // The foam: the same thread, reach and net as on the new shore (it was dithered on 17 cm squares: a crackled band)
+                    float swFoam = SurfSandFoam((front - h) * perM, (peak - h) * perM, i.wpos.xz, waveN, waveA, 0.4, SWASH_T, pxM) * step(SWASH_BASE + 0.03, front) * step(0.0, h);
+                    tex.rgb = lerp(tex.rgb, SWASH_FOAM * lerp(0.80, 1.0, swFoam), swFoam);
+                    w *= 1.0 - 0.8 * swFoam;
                 }
 
                 float3 lit = tex.rgb * lerp(light, float3(1,1,1), _Emission);

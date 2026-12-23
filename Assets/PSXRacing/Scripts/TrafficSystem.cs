@@ -2047,6 +2047,8 @@ namespace PSXRacing
         /// <summary>The pool is built up front and never grows, so pool index
         /// j is the same car for the whole race.</summary>
         public int PoolCount => pool.Count;
+        /// <summary>How far its wheels have turned, degrees 0..360 (for ReplayCheck).</summary>
+        public float PoolSpin(int j) => pool[j].spin;
         public Transform PoolCar(int j) => pool[j].go.transform;
         public bool PoolOn(int j) => pool[j].go.activeSelf;
 
