@@ -60,6 +60,7 @@ DENT_M, BULGE_CUT_M = 60.0, 250.0
 ONE_PLACE = os.environ.get('LP_ONEPLACE', '1') != '0'      # (LANES-6, 12-23) pieces of one lane count share one offset (0: as before)
 BULGE = os.environ.get('LP_BULGE', '1') != '0'             # (LANES-6) one side's bulge does not move the lanes (0: as before)
 BULGE_M = 100.0
+TAPER_KERB = os.environ.get('LP_TAPERKERB', '1') != '0'   # (LANES-8) the kerb beside a lane that opens or ends goes with the lane
 SPLITCOUNT = os.environ.get('LP_SPLITCOUNT', '1') != '0' # a photograph's count is taken at a carriageway split too (the game lays the split from the two roads' own widths)
 OPENINGS = os.environ.get('LP_OPENINGS', '1') != '0'    # a road that has its lanes sooner than the taper rule says (photographed) opens them there
 CENTRE = os.environ.get('LP_CENTRE', '1') != '0'          # (LANES-8) a two-way centre lane ends in a pocket where photographed
@@ -1283,6 +1284,9 @@ def main(today=frozenset(), sourced=None):
                     elif keep[d["ei"]]: lim_ = max(lim_, rule[i] - sh_ + 3.8)
                 elif DIVIDED and (k_ == 0) == d["fwd"] and (ci, i) in TWIN: lim_ = 1e8 if DIV_RATE > 0 else rule[i] - sh_ + 3.8
                 lim_ = min(lim_, max(twinCap.get((ci, i, k_), 1e9), rule[i] - sh_ + 0.15))
+                # (LANES-8, the line gate) beside a lane that is still opening or already ending the kerb goes with the lane, as today: the survey's
+                # full width there is a lane with no line (Eastway Drive e18900: 7 m from the last line to the kerb)
+                if TAPER_KERB and base[ci][i][k_] - B[i][k_] > 0.05 and not keep[d["ei"]]: lim_ = min(lim_, rule[i] - sh_ + max(sh_, 0.6)); stats["samples: the kerb goes with a lane's taper"] += 1
                 cap[i + 1] = lim_
                 if T[i + 1] > lim_ + 0.005 or Tc[i + 1] > lim_ + 0.005: Tc[i + 1] = min(Tc[i + 1], lim_); capped = True
             if capped:
