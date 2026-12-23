@@ -117,7 +117,17 @@ namespace PSXRacing.EditorTools
             Sky(TimeOfDay.Noon, Weather.Rain);
             PSXScreenshotTool.ShotAs(cam, Head + "rain_" + tag, At(1.2f, -7f, 1.62f), south * Quaternion.Euler(8f, 0f, 0f));
             if (car != null) Seat(cam, car, At(0f, 11.2f, 0f), south, tag, log, ("seatnoon_", TimeOfDay.Noon), ("seatnight_", TimeOfDay.Night));
-            // the two round corners where the street leaves the head: standing on the asphalt, and driving out between them
+            Corners(cam, car, tag, log);
+        }
+
+        /// <summary>The two round corners where the street leaves the head: standing on the asphalt, and driving out between them.</summary>
+        internal static void Corners(Camera cam, CarController car, string tag, StringBuilder log)
+        {
+            var head = GameObject.Find("NbBulb");
+            if (head == null) return;
+            Vector3 At(float x, float z, float h) => head.transform.TransformPoint(new Vector3(x, 0f, z)) + Vector3.up * h;
+            var south = head.transform.rotation * Quaternion.Euler(0f, 180f, 0f);
+            cam.fieldOfView = 65f;
             Sky(TimeOfDay.Noon, Weather.Clear);
             foreach (int side in new[] { -1, 1 })
             {
@@ -125,6 +135,13 @@ namespace PSXRacing.EditorTools
                 PSXScreenshotTool.ShotAs(cam, Head + (side < 0 ? "cornerwest_" : "cornereast_") + tag, from, Quaternion.LookRotation(to - from));
             }
             if (car != null) Seat(cam, car, At(0f, -1.5f, 0f), south, tag, log, ("seatout_", TimeOfDay.Noon));
+        }
+
+        /// <summary>The ground under a point, whatever part of the car hangs over it.</summary>
+        static float Ground(CarController car, Vector3 p)
+        {
+            var hits = Physics.RaycastAll(p + Vector3.up * 3f, Vector3.down, 10f, ~(1 << 2), QueryTriggerInteraction.Ignore).Where(h => !h.collider.transform.IsChildOf(car.transform)).ToArray();
+            return hits.Length > 0 ? hits.Max(h => h.point.y) : p.y;
         }
 
         /// <summary>From the driver's own seat (the cockpit camera's mount), the car standing at <paramref name="at"/>.</summary>
@@ -139,10 +156,10 @@ namespace PSXRacing.EditorTools
             CockpitInterior ci = null;
             try
             {
-                float stand = 0f;   // the car's origin over the ground it stands on
-                if (Physics.Raycast(keepPos + Vector3.up * 3f, Vector3.down, out var g0, 10f, ~(1 << car.gameObject.layer))) stand = keepPos.y - g0.point.y;
-                if (Physics.Raycast(at + Vector3.up * 3f, Vector3.down, out var g1, 10f, ~(1 << car.gameObject.layer))) at.y = g1.point.y;
+                float stand = keepPos.y - Ground(car, keepPos);   // the car's origin over the ground it stands on
+                at.y = Ground(car, at);
                 car.TeleportTo(at + Vector3.up * stand, facing);
+                log.AppendLine($"seat {tag}: the car's origin {stand:0.000} m over the ground, at {at}");
                 Physics.SyncTransforms();
                 PSXScreenshotTool.AspectOverride = 16f / 9f;
                 car.currentRPM = 1400f; car.speedKmh = 8f;

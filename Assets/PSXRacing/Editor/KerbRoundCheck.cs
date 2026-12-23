@@ -291,6 +291,9 @@ namespace PSXRacing.EditorTools
             Look("round", At(-3f, -2f, 1.62f), At(9f, 6f, 0f));
             Look("throat", At(0f, -5f, 1.62f), At(6f, -9f, 0f));
             Look("corner", At(2.6f, -8.2f, 1.62f), At(4.9f, -9.1f, 0f));
+            var says = new StringBuilder();
+            HomeAsphaltShots.Corners(cam, car != null ? car.GetComponent<CarController>() : null, tag, says);
+            Debug.Log("[KerbRound] " + says);
         }
     }
 }
