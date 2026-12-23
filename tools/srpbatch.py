@@ -346,10 +346,31 @@ def script_sets():
     return out
 
 
+SETGLOBAL = re.compile(r"\bSetGlobal(?:Float|Vector|Color|Int|Integer|Matrix)\(\s*(?:\"(_\w+)\"|([\w.]+))")
+
+
+def globals_set():
+    """The numbers some script sets for the whole world: named in Properties, the material's own would win over them."""
+    out = set(); ids = {}
+    top = os.path.dirname(SH) if os.path.isdir(os.path.join(os.path.dirname(SH), "Scripts")) else os.path.join(ROOT, "Assets", "PSXRacing")
+    texts = [blank(read(os.path.join(r, f))) for d in ("Scripts", "Editor") for r, _, fs in os.walk(os.path.join(top, d)) for f in fs if f.endswith(".cs")]
+    for t in texts:
+        for v, n in SETID.findall(t):
+            ids.setdefault(v, set()).add(n)
+    for t in texts:
+        mine = {}
+        for v, n in SETID.findall(t):
+            mine.setdefault(v, set()).add(n)
+        for m in SETGLOBAL.finditer(t):
+            v = (m.group(2) or "").split(".")[-1]
+            out |= {m.group(1)} if m.group(1) else mine.get(v) or ids.get(v) or set()
+    return out
+
+
 def check_rest(say):
     """The shaders with no block, and the scripts that set arrays."""
     bad = 0
-    sets = script_sets()
+    sets = script_sets(); world = globals_set()
     # (the shaders beside the folder too: Resources/LawnBlades, NightSplat, the home computer's)
     more = glob.glob(os.path.join(os.path.dirname(SH), "Resources", "**", "*.shader"), recursive=True)
     for p in sorted(glob.glob(os.path.join(SH, "*.shader"))) + sorted(more):
@@ -374,10 +395,11 @@ def check_rest(say):
         if fn in SCREEN:
             continue
         named = [n for n in props if props[n] not in TEX and re.search(r"\b" + n + r"\b", re.sub(r"\[\s*\w+\s*\]", " ", code))]
-        loose = sorted(n for n in read_here & set(sets) if n not in props)
+        own = set(n for m in DECL.finditer(b[end or 0:]) for n, _ in names(m.group(3)))      # (its own first, not an include's)
+        loose = sorted((n for n in read_here & set(sets) if n not in props and n not in world), key=lambda n: (n not in own, n))
         if not named and loose:
             f, l, _ = sets[loose[0]][0]
-            say("%-28s names NO number in Properties, but %s sets %s on its material (line %d): name one that it reads, e.g. %s" % (fn, f, ", ".join(loose), l, loose[0])); bad += 1
+            say("%-28s names NO number in Properties, but %s sets %s on its material (line %d): name one of them (never a number that is set for the whole world), e.g. %s" % (fn, f, ", ".join(loose), l, loose[0])); bad += 1
     return bad
 
 

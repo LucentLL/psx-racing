@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Experimental.Rendering;
 using UnityEngine.Rendering;
@@ -527,6 +528,8 @@ namespace PSXRacing
             }
 
             static readonly int MipsId = Shader.PropertyToID("_PSXSSRMips");
+            static readonly ShaderTagId[] nearTag = new ShaderTagId[1];
+            static readonly RenderStateBlock[] nearState = new RenderStateBlock[1];
 
             class MipData { public TextureHandle copy; }
 
@@ -595,7 +598,26 @@ namespace PSXRacing
                     var draw = RenderingUtils.CreateDrawingSettings(PassTag, renderingData, cameraData, lightData,
                                                                     SortingCriteria.CommonOpaque);
                     var filter = new FilteringSettings(RenderQueueRange.opaque, -1, WetReflections.WetRenderingLayer);
-                    data.wet = renderGraph.CreateRendererList(new RendererListParams(renderingData.cullResults, draw, filter));
+                    var list = new RendererListParams(renderingData.cullResults, draw, filter);
+                    if (WetReflections.NearestWins)
+                    {
+                        // (srpbatch) a depth buffer of the pass's own, empty at the start (WetReflections.NearestWins
+                        // says why; the camera's is being read as a texture here)
+                        var zd = renderGraph.GetTextureDesc(colour);
+                        zd.name = "_PSXSSROwnDepth";
+                        zd.format = GraphicsFormat.D32_SFloat;
+                        zd.clearBuffer = true;
+                        zd.filterMode = FilterMode.Point;
+                        zd.anisoLevel = 0;
+                        zd.useMipMap = zd.autoGenerateMips = zd.enableRandomWrite = false;
+                        builder.SetRenderAttachmentDepth(renderGraph.CreateTexture(zd), AccessFlags.Write);
+                        nearTag[0] = ShaderTagId.none;
+                        nearState[0] = new RenderStateBlock(RenderStateMask.Depth) { depthState = new DepthState(true, CompareFunction.LessEqual) };
+                        list.tagValues = new NativeArray<ShaderTagId>(nearTag, Allocator.Temp);
+                        list.stateBlocks = new NativeArray<RenderStateBlock>(nearState, Allocator.Temp);
+                        list.isPassTagName = false;
+                    }
+                    data.wet = renderGraph.CreateRendererList(list);
                     data.copy = copy;
                     data.depth = depth;
                     data.prms = new Vector4(WetReflections.Strength, 0f, 0f, 0f);
