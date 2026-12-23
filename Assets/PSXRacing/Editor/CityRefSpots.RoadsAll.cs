@@ -164,7 +164,7 @@ namespace PSXRacing.EditorTools
                 var def = TrackCatalog.At(TrackCatalog.IndexOf("Charlotte"));
                 if (def.id != "Charlotte" || !PSXScreenshotTool.Open(def, out var cam, out var player)) throw new Exception("Charlotte.unity did not open");
                 var world = UnityEngine.Object.FindAnyObjectByType<CityWorld>(); var map = CityMap.Get(); if (world == null || map == null) throw new Exception("no CityWorld / city data"); raTrims = world.NodeTrims ?? CityMeshes.NodeTrims(map);
-                TimeOfDay.Apply(TimeOfDay.Noon, NightLookShots.FindSun()); player.SetActive(false);
+                FiveLaneHook(); TimeOfDay.Apply(TimeOfDay.Noon, NightLookShots.FindSun()); player.SetActive(false);
                 foreach (var c in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)) if (c.renderMode != RenderMode.WorldSpace) c.enabled = false;
                 float near = Mathf.Min(cam.nearClipPlane, 0.2f); cam.nearClipPlane = near; bool first = true; if (!int.TryParse(RaEnv("PSX_RA_RING"), out int ring)) ring = 2;
                 log.AppendLine($"ROADS LOOK {tag}: SURVEYLANES {CityMeshes.SurveyLanesOn}, SURVEYLOTS {CityMeshes.SurveyLotsOn}, SURVEYPATCH {CityMeshes.SurveyPatchOn}, LINEFIX4 {CityMeshes.LineFix4On}");
