@@ -50,6 +50,29 @@ namespace PSXRacing
             return false;
         }
 
+        /// <summary>(snowcar2-1222) The shelters nearest <paramref name="p"/> within <paramref name="reach"/>, for
+        /// PSX/SnowFall: centres and half sizes into the caller's arrays, as many as fit. Returns how many.</summary>
+        public static int Near(Vector3 p, float reach, Vector4[] centres, Vector4[] halves)
+        {
+            int n = 0;
+            for (int i = 0; i < all.Count; i++)
+            {
+                var s = all[i];
+                if (s == null) continue;
+                Vector3 h = s.size * 0.5f, d = p - s.center;
+                d = new Vector3(Mathf.Max(0f, Mathf.Abs(d.x) - h.x), Mathf.Max(0f, Mathf.Abs(d.y) - h.y), Mathf.Max(0f, Mathf.Abs(d.z) - h.z));
+                float m = d.sqrMagnitude;
+                if (m > reach * reach) continue;
+                // kept in order, nearest first (w = how far, squared)
+                int k = Mathf.Min(n, centres.Length);
+                while (k > 0 && centres[k - 1].w > m) { if (k < centres.Length) { centres[k] = centres[k - 1]; halves[k] = halves[k - 1]; } k--; }
+                if (k >= centres.Length) continue;
+                centres[k] = new Vector4(s.center.x, s.center.y, s.center.z, m); halves[k] = h;
+                if (n < centres.Length) n++;
+            }
+            return n;
+        }
+
         /// <summary>Is <paramref name="p"/> inside any shelter, a building's
         /// or a tunnel bore's?</summary>
         public static bool Contains(Vector3 p) => Inside(p, 0);

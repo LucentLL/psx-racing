@@ -140,6 +140,8 @@ namespace PSXRacing
         ParticleSystem ps;
         Material mat;
         Texture2D tex;
+        /// <summary>(snowcar2-1222) the flakes at their real size (LAB "flakes"); null = rain, or a build without them.</summary>
+        SnowFall flakes;
 
         /// <summary>Rain's slab height above the lens (m) and the drops' fall
         /// speed (m/s). Named because the speed lead in LateUpdate is derived
@@ -176,6 +178,20 @@ namespace PSXRacing
             if (instance == this) instance = null;
             if (mat != null) Destroy(mat);
             if (tex != null) Destroy(tex);
+            if (flakes != null) Destroy(flakes.gameObject);
+        }
+
+        /// <summary>(snowcar2-1222, LAB "flakes") which snow falls: the new flakes or the old discs, whichever the row says; a
+        /// flip shows a sky already full of them, so the two can be compared at one moment.</summary>
+        void PickFlakes()
+        {
+            if (flakes == null) return;
+            bool want = SnowFall.On;
+            if (flakes.Shown == want) return;
+            flakes.Shown = want;
+            GetComponent<ParticleSystemRenderer>().enabled = !want;
+            if (want) ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            else { ps.Simulate(7f, true, true); ps.Play(); }
         }
 
         void LateUpdate()
@@ -207,7 +223,9 @@ namespace PSXRacing
             }
 
             if (ps != null && weather != Weather.Snow) ApplyRainLook();
+            PickFlakes();
             var cam = Camera.main;
+            if (flakes != null && flakes.Shown) flakes.Step(Time.deltaTime, cam != null ? cam.transform : null);
             if (cam == null) return;
             var t = cam.transform;
             transform.position = SlabOver(t) + RainLead(t.position);
@@ -238,7 +256,7 @@ namespace PSXRacing
             WeatherShelter.EnsureVenueBores();
             covered = WeatherShelter.Contains(eye);
             inRoom = covered && WeatherShelter.ContainsRoom(eye);
-            if (ps == null || !WeatherShelter.AnyNear(eye, ShelterReach)) return;
+            if (ps == null || flakes != null && flakes.Shown || !WeatherShelter.AnyNear(eye, ShelterReach)) return;   // (the new flakes read the shelters themselves)
             int max = ps.main.maxParticles;
             if (buf == null || buf.Length < max) buf = new ParticleSystem.Particle[max];
             int n = ps.GetParticles(buf);
@@ -308,6 +326,8 @@ namespace PSXRacing
             // The SAME drops and flakes every picture (the colour pass's A/B
             // pairs compare one run's particles with another's, pixel for
             // pixel): a fixed seed, which a stopped system takes.
+            instance.PickFlakes();
+            if (instance.flakes != null && instance.flakes.Shown) { instance.flakes.Still(cam != null ? cam.transform : null, Mathf.Max(0.1f, seconds), Vector3.zero); return; }
             instance.ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
             instance.ps.useAutoRandomSeed = false;
             instance.ps.randomSeed = 20260929u;
@@ -325,6 +345,7 @@ namespace PSXRacing
             bool playing = Application.isPlaying;
             if (fx.mat != null) { if (playing) Destroy(fx.mat); else DestroyImmediate(fx.mat); }
             if (fx.tex != null) { if (playing) Destroy(fx.tex); else DestroyImmediate(fx.tex); }
+            if (fx.flakes != null) { var fl = fx.flakes; fx.flakes = null; if (playing) Destroy(fl.gameObject); else { fl.Free(); DestroyImmediate(fl.gameObject); } }
             if (playing) Destroy(fx.gameObject); else DestroyImmediate(fx.gameObject);
         }
 
@@ -485,6 +506,12 @@ namespace PSXRacing
             if (!snow) ApplyRainLook();
 
             ps.Play();
+            // (snowcar2-1222) the flakes at their real size, in place of all of the above while the row says so
+            if (snow)
+            {
+                flakes = SnowFall.Make();
+                if (flakes != null) { flakes.gameObject.hideFlags = gameObject.hideFlags; flakes.Shown = !SnowFall.On; PickFlakes(); }
+            }
 
             // The rain has started: the lens begins to gather drops from now
             // (LensRain), and the first spray scan runs on the next frame.

@@ -447,6 +447,14 @@ namespace PSXRacing
                 env = new[] { "PSX_SNOWSUN" }, members = new[] { "TimeOfDay.SnowSunGrey" },
                 apply = () => TimeOfDay.Reapply(),
             });
+            // snowcar2-1222: the snow in the air (SnowFall.cs, PSX/SnowFall)
+            Register(new LabRow
+            {
+                id = "flakes", group = LabGroup.World, name = "FALLING SNOW: REAL SIZE", when = LabWhen.Now,
+                def = () => SnowFall.Default,
+                look = "In falling snow: many small irregular flakes, 4 to 14 mm, smaller with distance, lit by the sky, the street lamps and the headlights; at speed the near ones are short soft streaks. OLD: a few round discs 10 cm wide whose pixels show close up.",
+                env = new[] { "PSX_FLAKES" }, members = new[] { "SnowFall.On" },
+            });
             // moon-1221: the real moon for the game's date (MoonSky.cs, PSXMoon.cginc)
             Register(new LabRow
             {
