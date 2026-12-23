@@ -639,6 +639,21 @@ namespace PSXRacing
                 look = "On every mountain road, the rock beside it: light and shade run over the stone in one piece. OLD: hard squares and triangles on the face, some nearly black beside light ones. The shape of the rock is the same.",
                 env = new[] { "PSX_ROCKSHADE" }, members = new[] { "RockShade.On" }, builtValue = () => RockShade.Built,
             });
+            // (leafsize-1223) THE LEAVES ON THE MOUNTAIN ROADS' GROUND: one size on steep and flat; their true size
+            Register(new LabRow
+            {
+                id = "leafsteep", group = LabGroup.World, name = "LEAVES: SAME SIZE ON STEEP GROUND", when = LabWhen.Now, pcOnly = true,
+                def = () => LeafSize.SteepDefault,
+                look = "On every mountain road, the steep ground above the rock and beside the Little Switzerland tunnel: leaves as large as on the flat. OLD: three times as large there, half a metre long, in smears.",
+                env = new[] { "PSX_LEAFSTEEP" }, members = new[] { "LeafSize.Steep" },
+            });
+            Register(new LabRow
+            {
+                id = "leafsize", group = LabGroup.World, name = "LEAVES: TRUE SIZE", when = LabWhen.Now, pcOnly = true,
+                def = () => LeafSize.SmallDefault,
+                look = "On every mountain road, the leaves on the ground right beside the guard rail: an oak leaf 11 cm long. OLD: 20 cm. Slopes far off look plainer with it.",
+                env = new[] { "PSX_LEAFSIZE" }, members = new[] { "LeafSize.Small" },
+            });
             // (rocktile-1222) THE ROAD CUTS' ROCK: a real tile in place of a scan's unwrapped sheet
             Register(new LabRow
             {
