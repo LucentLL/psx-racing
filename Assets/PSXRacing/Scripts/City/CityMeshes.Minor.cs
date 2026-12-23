@@ -55,6 +55,7 @@ namespace PSXRacing.City
             public int slot;
             public float x0, z0, x1, z1;
             public int armA = -1, armB = -1;   // (PATCH-5) the edge(s) whose line this is (-3: a patch's outline edge line)
+            public string traced; public float tracedOn;   // (tools: SpMarkTrace)
         }
         static readonly List<ThroughStrip> throughStrips = new List<ThroughStrip>(8);
         static readonly Stack<ThroughStrip> throughPool = new Stack<ThroughStrip>();

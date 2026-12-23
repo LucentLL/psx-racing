@@ -564,6 +564,7 @@ namespace PSXRacing.City
                             fixT = owForward ? -1 : 1;
                         }
                         else if (TwoSided(W, n)) fixT = 0;   // Q4: each direction widens on its own outside
+                        else if (SurveyLaneSide(W, N, wForward, nForward, out int laneT)) { fixT = laneT; SurveyLaneSides++; }
                         // the road-lines round (PSX_CITY_ROADLINES): a CENTRE LANE opens - the wide arm carries the
                         // narrow arm's lanes each way and a two-way left-turn lane between them (six lanes into the
                         // seven-lane street): both directions move out half a lane, each on its own side
@@ -1909,7 +1910,9 @@ namespace PSXRacing.City
             // the road-lines round (PSX_CITY_ROADLINES): the centre lane changes hands. Against a two-way
             // left-turn lane no line moves; between two opposing bays only the double yellow crosses the
             // centre lane, over the bay taper (no through lane follows it)
-            bool handOver = RoadLinesOn && CentreHandOver(E, O, lE, oInE, same);
+            // (LANES-9) on a planned road always: Matthews-Mint Hill e19193's left-turn line swung a lane sideways to nothing
+            // where the two-way lane begins (the photograph: it runs straight on)
+            bool handOver = (RoadLinesOn || E.plan != null || O.plan != null) && CentreHandOver(E, O, lE, oInE, same);
             if (handOver && (E.lsCentre == 2 || O.lsCentre == 2)) { RelayHandOvers++; return; }
             var pE = RelayPairs(lE, oInE);                      // E line k -> O's m (E frame), or NaN
             var eInO = same ? lE : Flipped(lE);
@@ -2032,6 +2035,25 @@ namespace PSXRacing.City
         // the wrong side, and the opposing through lanes shifted half a lane (North Tryon Street at Dorton Street,
         // behind the owner's pose). outerT = the side (travel frame, +1 left) that eases.
         public static int OuterLaneEnds;
+        /// <summary>(LANES-9) A one-way carriageway of the lane plan gains or loses lanes: which side stands is told by what the lanes ARE.
+        /// A right-turn lane that goes (The Plaza e3210 -> e3211, left | through | right -> left | through) or opens (Monroe Road e8975 ->
+        /// e10805) is the right-hand one; by the smaller step, a tie on a centred road, it was always the left-hand one, and the left-turn
+        /// lane's place was taken by the through lane. heldT: the side that stands in the travel frame (+1 left).</summary>
+        public static int SurveyLaneSides;
+        static bool SurveyLaneSide(CityMap.Edge W, CityMap.Edge N, bool wForward, bool nForward, out int heldT)
+        {
+            heldT = 0;
+            if (W.plan == null && N.plan == null || !W.oneway || !N.oneway || wForward != nForward || !W.hasLset || !N.hasLset || (W.lsFlags & 1) == 0 || (N.lsFlags & 1) == 0) return false;
+            CityMeshes.TurnOnly(W, out int wb, out _, out int nW, out _, out _); CityMeshes.TurnOnly(N, out int nb, out _, out int nN, out _, out _);
+            if (nW <= nN || nN < 1 || (wb == 0 && nb == 0)) return false;
+            // 0 through, 1 left-turn only, 2 right-turn only (lane 0 is the left-hand one, seen in the direction of travel)
+            int Kind(int bits, int n, int i) { if ((bits >> i & 1) == 0) return 0; int l = 0; while (l < n && (bits >> l & 1) != 0) l++; return i < l && (l < n || i * 2 < n) ? 1 : 2; }
+            int left = 0, right = 0;
+            for (int i = 0; i < nN; i++) { int k = Kind(nb, nN, i); if (Kind(wb, nW, i) == k) left++; if (Kind(wb, nW, nW - nN + i) == k) right++; }
+            if (left == right) return false;
+            heldT = (left > right ? 1 : -1) * (wForward ? 1 : -1);
+            return true;
+        }
         /// <summary>The last load's BuildEases time (ms): the line model's cost, logged by CityMeshes.</summary>
         public static float BuildEasesMs;
         /// <summary>Its parts (ms): the joins (tapers, relays), the refuge pairs, the tight twins, the split nodes, the
@@ -2509,7 +2531,7 @@ namespace PSXRacing.City
             // four lanes 44 m past the joint, the rule opened two over the whole 170 m and drew no line between them); never steeper than a bay
             // at 30 mph (1:8) for it, and later than the rule only where the photograph itself shows it later
             if (CityMeshes.SurveyOpenM(w.index, w.a == node, out float seenM))
-                return seenM > rule ? seenM : Mathf.Min(rule, Mathf.Max(BayCrossMinM, Mathf.Max(8f * dw, seenM)));
+                return seenM > rule ? (CityMeshes.SurveyOpenAtMost(w.index, w.a == node) ? rule : seenM) : Mathf.Min(rule, Mathf.Max(BayCrossMinM, Mathf.Max(8f * dw, seenM)));
             if (CityMeshes.SurveyLanesOn && RightTurnLaneOpens(w, node, side, dw)) return Mathf.Min(rule, Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w))));
             return rule;
         }
@@ -2517,7 +2539,7 @@ namespace PSXRacing.City
         /// road goes on to there and the lane opens in a bay's taper, not in one slow widening over the whole block.</summary>
         static float OpeningHold(CityMap.Edge w, int node, float dw, float len)
         {
-            if (!CityMeshes.SurveyOpenM(w.index, w.a == node, out float seenM)) return 0f;
+            if (!CityMeshes.SurveyOpenM(w.index, w.a == node, out float seenM) || CityMeshes.SurveyOpenAtMost(w.index, w.a == node)) return 0f;
             float hold = Mathf.Min(seenM, len) - Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w)));
             return hold > 3f ? hold : 0f;
         }

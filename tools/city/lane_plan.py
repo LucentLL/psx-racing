@@ -54,12 +54,17 @@ CHAINS = os.environ.get('LP_CHAINS', '')                # write the list of road
 RELAYS = os.environ.get('LP_RELAYS', '')                # the game's list of relays (edge, end, length): the lanes stand still there
 KEEP_MEDIANS = os.environ.get('LP_MEDIANS', '0') != '0'  # (12-22, being measured: 1) a divided road keeps the median it has today (0: only 0.6 m between the carriageways)
 DIVIDED = os.environ.get('LP_DIVIDED', '0') != '0'       # (ROADSALL, 12-23) a divided road's inner edges at the real median (main: twin_of)
-DIV_NARROW_M, DIV_MAX_M, DIV_SHIFT_M, DIV_OUT_M, DIV_RATE = 1.8, 9.0, 3.0, 4.5, 4.0
+DIV_NARROW_M, DIV_MAX_M, DIV_SHIFT_M, DIV_OUT_M = 1.8, 9.0, 3.0, 4.5
+DIV_RATE = float(os.environ.get('LP_DIVRATE', '0'))        # (LANES-8, the line gate) 0: a median edge follows the survey beside its lanes, without the bulges and dents that carry no lane, as slowly as any kerb; 4: 1 in 4 along every bay (as h5)
+DENT_M, BULGE_CUT_M = 60.0, 250.0
 ONE_PLACE = os.environ.get('LP_ONEPLACE', '1') != '0'      # (LANES-6, 12-23) pieces of one lane count share one offset (0: as before)
 BULGE = os.environ.get('LP_BULGE', '1') != '0'             # (LANES-6) one side's bulge does not move the lanes (0: as before)
 BULGE_M = 100.0
+TAPER_KERB = os.environ.get('LP_TAPERKERB', '1') != '0'   # (LANES-8) the kerb beside a lane that opens or ends goes with the lane
 SPLITCOUNT = os.environ.get('LP_SPLITCOUNT', '1') != '0' # a photograph's count is taken at a carriageway split too (the game lays the split from the two roads' own widths)
 OPENINGS = os.environ.get('LP_OPENINGS', '1') != '0'    # a road that has its lanes sooner than the taper rule says (photographed) opens them there
+CENTRE = os.environ.get('LP_CENTRE', '1') != '0'          # (LANES-8) a two-way centre lane ends in a pocket where photographed
+BAYS = os.environ.get('LP_BAYS', '')                    # the game's list of merge zones (PSX_FC_WHY: <arrows>.zones.tsv): the mapped bays it lays
 POCKETS = os.environ.get('LP_POCKETS', '')              # PHOTOLANES' table of turn pockets (photolanes_pockets.tsv)
 JOINS = os.environ.get('LP_JOINS', '')                  # the game's list of shifts at joints (edge, end, metres): the plan carries the lanes there
 HOLD_RUNS = os.environ.get('LP_HOLDRUNS', '1') != '0'      # (LANES-6) the plan carries the lanes where a run is re-anchored at a junction (0: as before)
@@ -164,6 +169,43 @@ def lipschitz2(xs, vs, up, dn, pin=None, low=False):
         if b is not None: d = xs[b] - xs[i]; lo_ = max(lo_, pin[b] - up * d); hi_ = min(hi_, pin[b] + dn * d)
         v[i] = min(max(v[i], lo_), hi_)
     return v
+
+
+def bay_hosts(path, edges):
+    """(LANES-8) {edge: [(left side?, s0, s1)]} where the game lays a mapped turn bay (a link beside the road) as the road's own extra lane: the game's
+    list of merge zones (<arrows>.zones.tsv: node, branch, host, state) walked along the host for the bay's length. There the bay brings its own
+    pavement: the plan's kerb keeps to the lanes, or the bay lies in pavement twice and loses its line, its arrows and its stop bar."""
+    out = defaultdict(list)
+    if not path or not os.path.exists(path): return out
+    at = defaultdict(list)
+    for i, e in enumerate(edges): at[e['a']].append(i); at[e['b']].append(i)
+    def pts(i, frm): p = edges[i]['pts']; return p if edges[i]['a'] == frm else p[::-1]
+    for l in open(path, encoding='utf-8-sig'):
+        q = l.rstrip('\n').split('\t')
+        if len(q) < 4 or not q[3].startswith('bay'): continue
+        n, b, h = int(q[0]), int(q[1]), int(q[2]); line = []; ln = 0.0; cur, nd = b, n; seen_ = set()
+        while cur is not None and cur not in seen_ and ln < 300.0:       # the bay's own way
+            seen_.add(cur); line += pts(cur, nd); ln += edges[cur]['length']; nd = edges[cur]['b'] if edges[cur]['a'] == nd else edges[cur]['a']
+            cur = next((o for o in at[nd] if edges[o]['way'] == edges[b]['way'] and o not in seen_), None)
+        hp = pts(h, n); dx, dz = hp[-1][0] - hp[0][0], hp[-1][1] - hp[0][1]; m = line[len(line) // 2] if len(line) > 2 else line[-1]
+        left = dx * (m[1] - hp[0][1]) - dz * (m[0] - hp[0][0]) > 0.0; run, cur, nd, name = 0.0, h, n, edges[h]['name']; seen_ = set()
+        while cur is not None and cur not in seen_ and run < ln:
+            seen_.add(cur); e = edges[cur]; fw = e['a'] == nd; k = min(e['length'], ln - run)
+            out[cur].append((left == fw, 0.0 if fw else e['length'] - k, k if fw else e['length'])); run += e['length']
+            nd2 = e['b'] if fw else e['a']; p = pts(cur, nd); u = (p[-1][0] - p[-2][0], p[-1][1] - p[-2][1]); best = (0.7, None)
+            for o in at[nd2]:
+                if o == cur or edges[o]['name'] != name or edges[o]['link'] or edges[o]['oneway'] and (edges[o]['a'] == nd2) != fw: continue
+                w = pts(o, nd2); v = (w[1][0] - w[0][0], w[1][1] - w[0][1]); c = (u[0] * v[0] + u[1] * v[1]) / max(1e-6, math.hypot(*u) * math.hypot(*v))
+                if c > best[0]: best = (c, o)
+            cur, nd = best[1], nd2
+    return out
+
+
+def no_bulge(xs, vs, dent, bulge):
+    """vs without inward dents shorter than `dent` metres and without outward bulges shorter than `bulge` metres (closing, then opening)."""
+    def run(v, w, pick): return [pick(v[j] for j in range(len(v)) if abs(xs[j] - x) <= 0.5 * w + 0.01) for x in xs]
+    v = run(run(vs, dent, max), dent, min)
+    return run(run(v, bulge, min), bulge, max)
 
 
 def kerb_run(mph, rate):
@@ -606,11 +648,11 @@ def main(today=frozenset(), sourced=None):
         ins, outs = [w for s, w in q if a <= s <= b], [w for s, w in q if not a <= s <= b]
         if not ins or len(outs) < 0.5 * (len(smp) - len(ins)): return False
         m = med(ins); return sum(abs(w - m) <= 1.0 for w in outs) >= 0.8 * len(outs)
-    lset = turn_bays.read_lset(city)
-    def today(i): p = LC.PROFILES[edges[i]["prof"]]; f, b_ = turn_bays.split_of(edges[i]["prof"], LC.PROFILES)[:2] if lset is None or p[1] else lset[i][:2]; return f, b_, p[2]
+    lset = turn_bays.read_lset(city); BAYHOST = bay_hosts(BAYS, edges)
+    def count_now(i): p = LC.PROFILES[edges[i]["prof"]]; f, b_ = turn_bays.split_of(edges[i]["prof"], LC.PROFILES)[:2] if lset is None or p[1] else lset[i][:2]; return f, b_, p[2]
     def widths(i): s0, st, smp = W[i]; return [(s0 + k * st, c[1] + c[2]) for k, c in enumerate(smp) if c[0] and c[1] is not None and c[2] is not None]
     parts = os.environ.get("LP_PARTS", "1") == "1"
-    photo = lane_photos.sections(edges, stats, same_width=same_width, today=today if parts else None, widths=widths); split, src, stay = {}, {}, set(); ext_m = 0.0
+    photo = lane_photos.sections(edges, stats, same_width=same_width, today=count_now if parts else None, widths=widths); split, src, stay = {}, {}, set(); ext_m = 0.0
     def width_at(ci, ei):
         w_ = [d["L"] + d["R"] for d in CH[ci][0] if d["ei"] == ei and d["L"] is not None and d["R"] is not None]
         return med(w_) or 0.0
@@ -899,10 +941,20 @@ def main(today=frozenset(), sourced=None):
             # (ROADSALL, 12-23) a carriageway of a divided road between its real edges: a pavement a lane wider than its lanes has that lane on the
             # median side (a left turn's, painted when a photograph has told its count), so the through lanes stand by the outer kerb; else the middle
             e_ = edges[d["ei"]]; lw = LC.PROFILES[newProf[d["ei"]]][2] * LC.LANE; inn, out_ = (d["L"], d["R"]) if d["fwd"] else (d["R"], d["L"])
-            if inn + out_ - lw < 3.3: v = (inn - out_) * 0.5 - (B[i][0] - B[i][1]) * 0.5 * (1.0 if d["fwd"] else -1.0)
+            if DIV_RATE <= 0:
+                # (LANES-8, the line gate) the outer kerb without its short bulges (a right turn's bay does not move the lanes: West W T Harris Boulevard
+                # e6392 swung 2 m), and no jump between "in the middle" and "by the outer kerb" where the pavement passes a lane's width more
+                if outK[i] is not None: out_ = min(out_, outK[i])
+                slack = inn + out_ - lw
+                if slack > 2.2: v = -(out_ - max(0.6, 1.1 - 0.5 * (slack - 2.2) / 1.1) - 0.5 * lw) - offN[d["ei"]]; divd["lanes by the outer kerb"] += 1
+                else: v = (inn - out_) * 0.5 - (B[i][0] - B[i][1]) * 0.5 * (1.0 if d["fwd"] else -1.0)
+            elif inn + out_ - lw < 3.3: v = (inn - out_) * 0.5 - (B[i][0] - B[i][1]) * 0.5 * (1.0 if d["fwd"] else -1.0)
             else: v = -(out_ - 0.6 - 0.5 * lw) - offN[d["ei"]]; divd["lanes by the outer kerb"] += 1
             return (v if d["fwd"] else -v) if abs(v) <= DIV_SHIFT_M else None
         if DIVIDED and not short and edges[ch[0][0]]["oneway"] and edges[ch[0][0]]["name"]:
+            iK = [i for i, d in enumerate(S) if d["L"] is not None and d["R"] is not None and not d["jz"]]; outK = [None] * len(S)
+            if iK:
+                for i, v_ in zip(iK, no_bulge([xs[i] for i in iK], [S[i]["R" if S[i]["fwd"] else "L"] for i in iK], DENT_M, BULGE_CUT_M)): outK[i] = v_
             raw = [div_shift(i, d) if d["L"] is not None and d["R"] is not None and not d["jz"] else None for i, d in enumerate(S)]
         else: raw = [None if short else ((LR[i][0] - LR[i][1]) * 0.5 - (B[i][0] - B[i][1]) * 0.5) if (LR[i] is not None and not d["jz"] and abs(LR[i][0] - LR[i][1]) * 0.5 <= MAX_SHIFT) else None for i, d in enumerate(S)]
         sh = [None] * len(S)
@@ -1165,6 +1217,17 @@ def main(today=frozenset(), sourced=None):
             for i in range(len(S)):
                 f = fillv(sm, xs, i, 50.0); known.append(f is not None); tv.append(f if f is not None else rule[i])
             if not any(known): out.append(None); continue
+            twin_ = DIVIDED and edges[ch[0][0]]["oneway"] and (k_ == 0) == ch[0][1] and any((ci, i) in TWIN for i in range(len(S)))
+            if twin_ and DIV_RATE <= 0:
+                # (LANES-8) a bay in the median that no lane of the plan uses is not opened: bare asphalt swinging out and back beside the lanes;
+                # where a lane does open there, the lane's own taper carries the edge out (rule) and the strip beside it keeps its width
+                rs_ = no_bulge(xs, [a_ - b_ for a_, b_ in zip(tv, rule)], DENT_M, BULGE_CUT_M); tv = [b_ + r_ for b_, r_ in zip(rule, rs_)]; stats["median edges without the bays no lane uses"] += 1
+            if BAYHOST:
+                # (LANES-8) beside a mapped bay the kerb keeps to the lanes (bay_hosts), and comes in to them no faster than a kerb does
+                q_ = [i for i, d in enumerate(S) if any(((k_ == 0) == d["fwd"]) == lf_ and a_ - 5.0 <= d["s"] <= b_ + 5.0 for lf_, a_, b_ in BAYHOST.get(d["ei"], ()))]
+                if q_:
+                    stats["kerb sides that leave a mapped bay to the game"] += 1; kB_ = 1.0 / kerb_run(mph, rate)
+                    for i in range(len(S)): tv[i] = min(tv[i], rule[i] + kB_ * min(abs(xs[i] - xs[j]) for j in q_)); known[i] = known[i] or i in q_
             eA, eB, pn = tv[0], tv[-1], {}; own = set()               # own: knots where the game's own edge stands (its tapers in it)
             for i, d in enumerate(S):
                 if d["br"]: pn[i + 1] = B[i][k_]; own.add(i + 1)       # a bridge keeps the rule's section
@@ -1188,7 +1251,7 @@ def main(today=frozenset(), sourced=None):
             ow_ = edges[ch[0][0]]["oneway"]; with_ = ch[0][1] if ow_ else k_ == 1; kE = 1.0 / kerb_run(mph, rate)
             kO = 1.0 / max(10.0, KERB_OPEN * bay_rate(mph)) if KERB_OPEN > 0 else kE; kC = 1.0 / (KERB_CLOSE * max(15.0, rate)) if KERB_CLOSE > 0 else kE
             up_, dn_ = (kO, kC) if with_ else (kC, kO)
-            if DIVIDED and ow_ and (k_ == 0) == ch[0][1] and any((ci, i) in TWIN for i in range(len(S))): up_ = dn_ = 1.0 / DIV_RATE      # a turn bay in the median opens and closes in 15 m or so
+            if twin_ and DIV_RATE > 0: up_ = dn_ = 1.0 / DIV_RATE      # a turn bay in the median opens and closes in 15 m or so
             T0 = lipschitz2(X, [eA] + tv + [eB], up_, dn_, pin=pn or None)
             T = straight(X, T0, KERB_TOL, pin=pn or None)
             # a parking or bike lane (a metre and more past the rule's own shoulder over most of the road between two junctions)
@@ -1215,9 +1278,15 @@ def main(today=frozenset(), sourced=None):
                 sh_ = LC.PROFILES[newProf[d["ei"]]][3 if (k_ == 0) == d["fwd"] else 4]
                 lim_ = rule[i] - sh_ + max(3.6 if keep[d["ei"]] else 1.4, sh_)   # (a parking lane outside an edge line: 3.6 m at most)
                 if DIVIDED and edges[d["ei"]]["oneway"] and edges[d["ei"]]["name"] and raw[i] is not None:
-                    lim_ = 1e8 if (k_ == 0) == d["fwd"] and (ci, i) in TWIN else max(lim_, rule[i] - sh_ + DIV_OUT_M)
-                elif DIVIDED and (k_ == 0) == d["fwd"] and (ci, i) in TWIN: lim_ = 1e8
+                    if DIV_RATE > 0: lim_ = 1e8 if (k_ == 0) == d["fwd"] and (ci, i) in TWIN else max(lim_, rule[i] - sh_ + DIV_OUT_M)
+                    # (LANES-8, the line gate) a strip outside the lanes is a shoulder, 4 m at the most, and it has its edge line; without one 1.4 m
+                    elif (k_ == 0) == d["fwd"] and (ci, i) in TWIN: lim_ = rule[i] - sh_ + 3.8
+                    elif keep[d["ei"]]: lim_ = max(lim_, rule[i] - sh_ + 3.8)
+                elif DIVIDED and (k_ == 0) == d["fwd"] and (ci, i) in TWIN: lim_ = 1e8 if DIV_RATE > 0 else rule[i] - sh_ + 3.8
                 lim_ = min(lim_, max(twinCap.get((ci, i, k_), 1e9), rule[i] - sh_ + 0.15))
+                # (LANES-8, the line gate) beside a lane that is still opening or already ending the kerb goes with the lane, as today: the survey's
+                # full width there is a lane with no line (Eastway Drive e18900: 7 m from the last line to the kerb)
+                if TAPER_KERB and base[ci][i][k_] - B[i][k_] > 0.05 and not keep[d["ei"]]: lim_ = min(lim_, rule[i] - sh_ + max(sh_, 0.6)); stats["samples: the kerb goes with a lane's taper"] += 1
                 cap[i + 1] = lim_
                 if T[i + 1] > lim_ + 0.005 or Tc[i + 1] > lim_ + 0.005: Tc[i + 1] = min(Tc[i + 1], lim_); capped = True
             if capped:
@@ -1386,11 +1455,13 @@ def main(today=frozenset(), sourced=None):
     #   kind 0: a lane that turns at that traffic's own junction, solid for s1 metres back from its stop line (it may run back over further edges);
     #   kind 1: a bay that ends inside the piece of road (a drive the map has not got), solid and with its arrows from s0 to s1 metres from node a
     #   kind 2: (traffic = the end, 0 a / 1 b) the road has all its lanes s1 metres from that end: the lanes that open there open in that length
+    #           (s0 = 1: s1 is an upper bound, the photograph begins there)
+    #   kind 4: (traffic = the end) over the last s1 metres before that end the two-way centre lane is the arriving traffic's own turn lane
     if POCKETS:
         runs = {}
         if OPENINGS:
             for (ei, end), m_ in lane_photos.openings(os.environ.get('LP_STRIPS', ''), edges, split).items():
-                if plan[ei] is not None: runs[ei, end, 2, 2] = (0.0, m_)
+                if plan[ei] is not None: runs[ei, end, 2, 2] = (1.0 if m_ < 0 else 0.0, abs(m_))
         for ln_ in open(POCKETS, encoding="utf-8"):
             q = ln_.rstrip("\n").split("\t")
             if len(q) < 13 or not q[0].isdigit() or q[4] != "1" or q[7] not in ("seen", "part") or q[2] not in "FB" or q[3] not in "LR": continue
@@ -1408,6 +1479,14 @@ def main(today=frozenset(), sourced=None):
                     if n_ >= 2 and bits & (1 << (n_ - 1) if side else 1): runs[ei, dir_, side, 0] = (0.0, max((60.0, 48.0)[side], edges[ei]["length"] - s0 if dir_ == 0 else s1))
                     continue                                                # (else: how it ends is not known)
                 runs[k] = (s0, s1)
+        if CENTRE:
+            set3 = turn_bays.read_lset(sys.argv[1], '<BBB')
+            def set_now(i):
+                if i in split: return split[i]["nF"], split[i]["nB"], split[i]["centre"]
+                if set3 is None: p_ = LC.PROFILES[edges[i]["prof"]]; return turn_bays.split_of(edges[i]["prof"], LC.PROFILES) + ((0 if p_[1] else 2 if p_[2] % 2 else 1),)
+                return set3[i]
+            for (ei, end), m_ in lane_photos.centre_pockets(os.environ.get('LP_STRIPS', ''), edges, set_now).items(): runs[ei, end, 0, 4] = (0.0, m_)
+            stats["two-way centre lanes that end in a pocket, as photographed"] = sum(1 for k in runs if k[3] == 4)
         buf += struct.pack("<4si", b"TRNS", len(runs))
         for (ei, dir_, side, kind), (s0, s1) in sorted(runs.items()): buf += struct.pack("<iBBBff", ei, dir_, side, kind, s0, s1)
         stats["road ends whose lanes open in the length photographed"] = sum(1 for k in runs if k[3] == 2)
