@@ -1708,7 +1708,7 @@ namespace PSXRacing.City
         // ---- THE PASS'S RESULT, KEPT ------------------------------------------
         /// <summary>(city faults 12-07) the LOT FIX's result is kept apart (charlotte_lotent3.bytes, v3), so
         /// PSX_CITY_LOTFIX=0 still reads the old one and nothing is worked out at load either way.</summary>
-        public static string LotEntResName => LotFixOn ? "charlotte_lotent3" : "charlotte_lotent";
+        public static string LotEntResName => (LotFixOn ? "charlotte_lotent3" : "charlotte_lotent") + (CityStations.CanopyOn ? "g" : "");   // (g: SMALL BUILDINGS 10, the stations stand elsewhere, so their lots do)
         const uint LotEntMagic = 0x544E454Cu;   // "LENT"
         /// <summary>Bump when the rule changes: a kept result of another version is not read.
         /// (city faults 12-07) 3 with the LOT FIX on: the eased frontage's lots, and the lots left with none, kept too.</summary>
