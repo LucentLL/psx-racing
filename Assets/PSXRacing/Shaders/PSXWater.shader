@@ -388,7 +388,7 @@ Shader "PSX/Water"
                 float grain = WaterHash(floor(i.wpos.xz * 6.0) + floor(t * 3.0));
                 float foamOn = strip || grain >= foam * foam * 1.3 ? 0.0 : 1.0;   // (not step(): the hash is exactly 0 in one square of 2,000, and those stayed white on open water)
                 col = lerp(col, FOAM_COLOR * (light + lampD), foamOn);
-                col = lerp(col, FOAM_COLOR * (light + lampD + headD), surfFoam.x);
+                if (surfFoam.x > 0.004) col = lerp(col, FOAM_COLOR * (light + lampD + headD) * SurfFoamLit(i.surf.x, i.surf.y, i.wpos.xz, t, surfPx), SurfBubbles(surfFoam.x, i.wpos.xz, surfPx));
                 // WHITECAPS: the swell breaking white along its crests, dithered.
                 float cap = saturate((i.swell.y - WHITECAP) / (1.0 - WHITECAP));
                 float capGrain = WaterHash(floor(i.wpos.xz * 3.0) + floor(t * 2.0) * 7.0);

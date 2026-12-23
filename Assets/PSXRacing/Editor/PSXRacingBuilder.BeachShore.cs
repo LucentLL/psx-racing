@@ -178,7 +178,9 @@ namespace PSXRacing.EditorTools
             return false;
         }
 
-        /// <summary>True for a square of the sea's fine grid that lies wholly inside the strip.</summary>
+        /// <summary>True for a square of the sea's fine grid the strip draws instead. A square across the waterline belongs to the
+        /// strip whole, however far its landward corner reaches up the beach (15 m squares: 21 m at most): left to the sea it lay
+        /// under the strip, and the HD sea's own run-up lifted it out of the wet sand as a blue wedge.</summary>
         static bool BeachSurfOwns(float x, float z, float size)
         {
             if (!beachShoreOn || size > SeaFineCell + 0.1f) return false;
@@ -188,7 +190,7 @@ namespace PSXRacing.EditorTools
                 for (int i = 0; i < 2; i++)
                 {
                     float off = -BeachShoreAt(x + i * size, z + j * size);
-                    if (off < -14f || off > SurfOutM - 10f) return false;
+                    if (off < -45f || off > SurfOutM - 10f) return false;
                 }
             return true;
         }

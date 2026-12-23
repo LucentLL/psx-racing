@@ -833,6 +833,8 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     float foamNear = saturate((laceMix + foamWant - 1.0) * 2.4 + foamWant * 0.35);
     float foam = lerp(foamNear, foamWant * 0.85, saturate((eyeDist - 15.0) / 45.0));
     foam *= saturate(1.0 - eyeDist / 600.0);
+    float foamLit = 1.0;
+    if (strip) { surfFoam.x = SurfBubbles(surfFoam.x, i.wpos.xz, surfPx); if (surfFoam.x > 0.004) foamLit = SurfFoamLit(i.surf.x, i.surf.y, i.wpos.xz, t, surfPx); }
     foam = max(foam, surfFoam.x);
     foam = max(foam, rapidWhite);
 
@@ -850,7 +852,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
         float3 lin = own + sunGlint + lampGlint;
         float3 w = PSXTone(lin) + reflToned * fres;
         float3 tau = T * (1.0 - fres);
-        w = lerp(w, HD_FOAM_COLOR * lightAll, foam);
+        w = lerp(w, HD_FOAM_COLOR * lightAll * foamLit, foam);
         tau *= 1.0 - foam;
         float3 bed = tex2Dlod(_CameraOpaqueTexture, float4(ruv, 0.0, 0.0)).rgb;
         col = w * (1.0 - fog) + fogCol * fog * (1.0 - tau) + bed * tau;
@@ -863,7 +865,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     else
     {
         float3 lin = bodyCheap * (1.0 - fres) + sunGlint + lampGlint;
-        lin = lerp(lin, HD_FOAM_COLOR * lightAll, foam);
+        lin = lerp(lin, HD_FOAM_COLOR * lightAll * foamLit, foam);
         col = PSXTone(lin) + reflToned * fres * (1.0 - foam);
         col = lerp(col, fogCol, fog);
         emit = PSXEmitShare(sunGlint + lampS * (LAMP_GAIN * (0.3 + fres)), lin);

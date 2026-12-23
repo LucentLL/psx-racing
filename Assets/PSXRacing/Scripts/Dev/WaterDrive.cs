@@ -289,6 +289,14 @@ namespace PSXRacing
                     if (wy - gy > 0.10f) { at = new Vector3(q.x, gy, q.z); wash = wy - gy; found = true; }
                 }
                 if (found) yield return Drive(car, "wash", $"PLAYER along the wash at 70 km/h ({wash:0.00} m of water under it)", at - along * 30f, along, 70f / 3.6f, 1f, false, 5f, 0.02f, -1, true);
+                Rec with = found ? lastRec : null;
+                if (found) yield return Drive(car, "washoff", "THE SAME WASH WITH THE WATER'S FORCE OFF: same line, same speed", at - along * 30f, along, 70f / 3.6f, 1f, false, 5f, 0f, -1, false, false, true);
+                if (found)
+                {
+                    var off = lastRec;
+                    Note($"  slope or water? with the water's force: {with.peakWetG:0.0} g, up {with.peakUp:0.0} m/s, {with.flewOverWater:0.00} m of air over water, {with.climbed:0.0} m up the sand | force off: {off.peakWetG:0.0} g, up {off.peakUp:0.0} m/s, {off.flewOverWater:0.00} m of air over water, {off.climbed:0.0} m up the sand");
+                    Check(with.flewOverWater <= off.flewOverWater + 0.25f && with.peakUp <= off.peakUp + 1.5f, $"wash: the water throws the car no higher than the ground alone does ({with.flewOverWater:0.00} m against {off.flewOverWater:0.00} m of air, up {with.peakUp:0.0} against {off.peakUp:0.0} m/s)");
+                }
                 else Check(false, "a hand's depth of water along the beach: NONE FOUND");
             }
         }
@@ -301,8 +309,20 @@ namespace PSXRacing
             public bool finite = true; public int jumps; public float next;
             public Vector3 v0, p0, p1; public bool started;
             public readonly StringBuilder lines = new StringBuilder();
+            // (water4-1223) the hardest moment and what touched then; the height reached over water with every wheel off the bed,
+            // apart from the height the car reached by driving up the beach (the wash drive's "1.4 m over the water")
+            public string hard = "none"; public float flewOverWater, climbed; public bool twin;
         }
-        Rec rec;
+
+        /// <summary>What the shell touched last, for the hardest moment's line.</summary>
+        sealed class Touch : MonoBehaviour
+        {
+            public string what = ""; public float at = -9f, into;
+            void OnCollisionEnter(Collision c) => Take(c);
+            void OnCollisionStay(Collision c) { if (Time.fixedTime - at > 0.1f) Take(c); }
+            void Take(Collision c) { what = c.collider != null ? c.collider.name : "?"; at = Time.fixedTime; into = c.contactCount > 0 ? Mathf.Abs(Vector3.Dot(c.relativeVelocity, c.GetContact(0).normal)) : 0f; }
+        }
+        Rec rec, lastRec;
 
         void FixedUpdate()
         {
@@ -312,8 +332,17 @@ namespace PSXRacing
             Vector3 v = k.rb.linearVelocity, p = k.rb.position;
             if (!k.started) { k.started = true; k.v0 = v; k.p1 = p; return; }
             k.t += dt;
-            var r = WaterBodies.LastFor(k.car);
+            var r = k.twin ? default : WaterBodies.LastFor(k.car);   // (with the force off its last reading is an old one)
             bool wet = Mathf.Max(r.wheelDepth, r.bodyDepth) > 0.02f;
+            float lowest = float.PositiveInfinity; int down = 0;
+            for (int i = 0; i < 4; i++)
+            {
+                var hub = k.car.wheelHubs != null && i < k.car.wheelHubs.Length ? k.car.wheelHubs[i] : null;
+                if (hub != null) lowest = Mathf.Min(lowest, hub.position.y - k.car.WheelRadiusOf(i));
+                if (k.car.wheelContacts[i].grounded) down++;
+            }
+            bool overSea = WaterBodies.SurfaceAt(p, out float sea), bedUnder = Ground(p.x, p.y + 1.5f, p.z, 30f, out float bed) && overSea && bed < sea - 0.02f;
+            if (k.twin) wet = overSea && sea - lowest > 0.02f;   // (the water's force is off: by where the wheels are, not by what the water did)
             if (wet && k.firstWet < 0f) k.firstWet = k.t;
             if (wet) k.wetFor += dt;
             k.maxWheel = Mathf.Max(k.maxWheel, r.wheelDepth); k.maxBody = Mathf.Max(k.maxBody, r.bodyDepth);
@@ -324,9 +353,21 @@ namespace PSXRacing
             float g = (v - k.v0).magnitude / dt / 9.81f;
             // (water3-1222) only until it is put back on the road: ford80 read 174 deg/s and 52.8 g from the wall the test's own
             // full throttle found 4 s after the car had left the water
-            if (!jump && k.jumps == 0 && k.firstWet >= 0f) { k.peakWetG = Mathf.Max(k.peakWetG, g); k.peakYaw = Mathf.Max(k.peakYaw, Mathf.Abs(k.rb.angularVelocity.y) * Mathf.Rad2Deg); k.peakUp = Mathf.Max(k.peakUp, v.y); }
+            if (!jump && k.jumps == 0 && k.firstWet >= 0f) {
+                if (g > k.peakWetG)
+                {
+                    var touch = k.car.GetComponent<Touch>(); bool hull = touch != null && Time.fixedTime - touch.at < 0.05f;
+                    k.hard = $"{g:0.0} g at {k.t:0.00} s: vertical speed {k.v0.y:+0.0;-0.0} to {v.y:+0.0;-0.0} m/s, forward {new Vector2(k.v0.x, k.v0.z).magnitude * 3.6f:0} to {new Vector2(v.x, v.z).magnitude * 3.6f:0} km/h, {down} wheels on the ground, " +
+                             (hull ? $"the shell on '{touch.what}' at {touch.into:0.0} m/s" : "the shell on nothing") + $", the ground there {(overSea ? (bed - sea).ToString("+0.00;-0.00") + " m against the water" : "without water")}, the water's own force {wg:0.00} g";
+                }
+                k.peakWetG = Mathf.Max(k.peakWetG, g); k.peakYaw = Mathf.Max(k.peakYaw, Mathf.Abs(k.rb.angularVelocity.y) * Mathf.Rad2Deg); k.peakUp = Mathf.Max(k.peakUp, v.y); }
             if (k.jumps == 0) k.minUp = Mathf.Min(k.minUp, k.car.transform.up.y);
-            if (k.firstWet >= 0f && k.jumps == 0 && WaterBodies.SurfaceAt(p, out float wy)) k.topOverWater = Mathf.Max(k.topOverWater, p.y - wy);
+            if (k.firstWet >= 0f && k.jumps == 0 && overSea)
+            {
+                k.topOverWater = Mathf.Max(k.topOverWater, p.y - sea);
+                if (bedUnder && down == 0) k.flewOverWater = Mathf.Max(k.flewOverWater, lowest - sea);
+                else if (!bedUnder && down > 0) k.climbed = Mathf.Max(k.climbed, p.y - sea);
+            }
             if (float.IsNaN(p.x + p.y + p.z) || float.IsInfinity(p.x + p.y + p.z)) k.finite = false;
             if (k.jumps == 0 && k.firstWet >= 0f) k.lowestV = Mathf.Min(k.lowestV, v.magnitude);
             if (k.t >= k.next)
@@ -368,8 +409,11 @@ namespace PSXRacing
         }
 
         /// <summary><paramref name="incidents"/>: water incidents this drive must add (-1: at most one, it depends how deep).</summary>
-        IEnumerator Drive(CarController car, string id, string what, Vector3 at, Vector3 dir, float v, float throttle, bool brake, float seconds, float needDepth, int incidents, bool pictures, bool stays = false)
+        IEnumerator Drive(CarController car, string id, string what, Vector3 at, Vector3 dir, float v, float throttle, bool brake, float seconds, float needDepth, int incidents, bool pictures, bool stays = false, bool twin = false)
         {
+            // twin: the same line and speed with the water's force off (WaterBodies.PhysicsOn, a field: no saved row is touched)
+            bool forceWas = WaterBodies.PhysicsOn; if (twin) WaterBodies.PhysicsOn = false;
+            if (!car.TryGetComponent<Touch>(out _)) car.gameObject.AddComponent<Touch>();
             var input = car.GetComponent<PlayerCarInput>();
             var stuck = car.GetComponent<StuckRecovery>();
             if (input != null) input.enabled = false;    // no hands on the pad: the pedals below
@@ -391,8 +435,8 @@ namespace PSXRacing
             car.TeleportTo(car.Body.position, rot);
             car.Body.linearVelocity = (rot * Vector3.forward) * v; car.Body.angularVelocity = Vector3.zero;
             Vector3 from = car.Body.position;
-            var k = new Rec { car = car, rb = car.Body, mass = car.Body.mass };
-            rec = k;
+            var k = new Rec { car = car, rb = car.Body, mass = car.Body.mass, twin = twin };
+            rec = k; lastRec = k;
             string prompt = null; bool shotWet = false, shotIn = false;
             float t = 0f; int respawnAt = -1;
             while (t < seconds)
@@ -416,14 +460,26 @@ namespace PSXRacing
             Vector3 end = car.Body.position;
             Note($"{what}");
             Log.Append(k.lines);
+            Note($"  the hardest moment: {k.hard}");
+            Note($"  height: {k.flewOverWater:0.00} m of air under the wheels over water at most; on the sand it drove up to {k.climbed:0.0} m over the water");
             Note($"  = in the water {k.wetFor:0.0} s (first at {k.firstWet:0.0} s), wheels {k.maxWheel:0.00} m, body {k.maxBody:0.00} m under; water's own force at most {k.peakWaterG:0.00} g, " +
                                 $"everything together {k.peakWetG:0.0} g; turned at most {k.peakYaw:0} deg/s; rose at most {k.peakUp:0.0} m/s, never more than {k.topOverWater:0.0} m over the water; tilt {k.minUp:0.00}; " +
                                 $"moved {Vector3.Distance(new Vector3(end.x, 0, end.z), new Vector3(from.x, 0, from.z)):0} m; put back on the road {k.jumps}; prompt '{prompt?.Replace('\n', ' ')}'; " +
                                 $"water incidents +{added}{(L != null ? "" : " (no ledger)")}; engine {(temp != null && temp.Seized ? "SEIZED" : "runs")}");
+            if (twin)
+            {
+                WaterBodies.PhysicsOn = forceWas;
+                Check(k.finite, id + ": every position finite");
+                if (stuck != null) stuck.enabled = rescue;
+                if (temp != null && temp.Seized) temp.StartCold(20f);
+                if (input != null) input.enabled = true;
+                yield break;
+            }
             Check(Mathf.Max(k.maxWheel, k.maxBody) >= needDepth, id + $": the car really was in the water (needs {needDepth:0.00} m, had {Mathf.Max(k.maxWheel, k.maxBody):0.00})");
             Check(k.finite, id + ": every position finite");
             Check(k.peakWaterG <= 3.0f, id + $": under 3 g from the water alone ({k.peakWaterG:0.00})");
-            Check(k.topOverWater < 1.3f && k.peakUp < 5f, id + $": no launch (up {k.peakUp:0.0} m/s, {k.topOverWater:0.0} m over the water)");
+            // (water4-1223) a launch is air under every wheel over water; the height it stands at after driving up the beach is not
+            Check(k.flewOverWater < 0.6f && k.peakUp < 5f, id + $": no launch (up {k.peakUp:0.0} m/s, {k.flewOverWater:0.00} m of air under the wheels over water)");
             Check(k.peakYaw < 140f, id + $": no spin ({k.peakYaw:0} deg/s)");
             if (incidents >= 0 && L != null) Check(added == incidents, id + $": the engine floods {(incidents == 1 ? "once" : "no second time")} (+{added})");
             var spl = car.GetComponent<WaterSplash>();
@@ -541,6 +597,36 @@ namespace PSXRacing
                 }
             }
             return false;
+        }
+
+        /// <summary>The beach's picture, judged on the picture (ShoreCheck): white on dry sand, the white line's longest straight
+        /// piece, the waterline's sharpest corner. The picture is the game's own camera's, as it stands now.</summary>
+        public static string ShoreLook(byte[] png, CarController car)
+        {
+            var cam = Camera.main; var sea = GameObject.Find("Sea")?.GetComponent<Renderer>();
+            if (cam == null || sea == null || png == null) return "FAIL shore: no camera, no sea or no picture";
+            float shore = 0f;
+            foreach (var r in FindObjectsByType<MeshRenderer>()) { var m = r.sharedMaterial; if (m != null && m.HasProperty("_Shore")) shore = Mathf.Max(shore, m.GetFloat("_Shore")); }
+            var tex = new Texture2D(2, 2, TextureFormat.RGB24, false); tex.LoadImage(png);
+            int w = tex.width, h = tex.height; var px = tex.GetPixels32(); Destroy(tex);
+            Matrix4x4 vp = cam.projectionMatrix * cam.worldToCameraMatrix;
+            // the car stands in the picture: its box, and its shadow beside it
+            float x0 = 2f, x1 = -1f, y0 = 2f, y1 = -1f;
+            foreach (var r in car.GetComponentsInChildren<Renderer>())
+            {
+                if (!r.enabled || r is ParticleSystemRenderer || r is TrailRenderer) continue;
+                Bounds b = r.bounds; if (b.size.magnitude > 9f) continue;
+                for (int i = 0; i < 8; i++)
+                {
+                    Vector3 q = b.center + Vector3.Scale(b.extents, new Vector3((i & 1) * 2 - 1, (i & 2) - 1, ((i & 4) >> 1) - 1));
+                    Vector3 v = cam.WorldToViewportPoint(q); if (v.z < 0.1f) continue;
+                    x0 = Mathf.Min(x0, v.x); x1 = Mathf.Max(x1, v.x); y0 = Mathf.Min(y0, v.y); y1 = Mathf.Max(y1, v.y);
+                }
+            }
+            float seaY = sea.bounds.center.y;
+            var s = ShoreCheck.Look(px, w, h, vp, cam.transform.position, seaY, shore > 1.5f, Shader.GetGlobalVector("_Time").y,
+                (x, z) => Ground(x, seaY + 12f, z, 24f, out float y) ? y : float.NaN, v => v.x > x0 - 0.02f && v.x < x1 + 0.02f && v.y > y0 - 0.02f && v.y < y1 + 0.02f);
+            return $"shore {shore:0}: {(s.DryOk ? "ok   " : "FAIL ")}{s.Dry()} | {(s.LineOk ? "ok   " : "FAIL ")}{s.Line()} | {(s.CornerOk ? "ok   " : "FAIL ")}{s.Corner()}";
         }
 
         /// <summary>(PerfTour's &amp;spot=creek in the city) Stand the car on the bank of the nearest creek within 260 m, looking

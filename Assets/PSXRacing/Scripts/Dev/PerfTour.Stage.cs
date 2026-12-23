@@ -494,6 +494,13 @@ namespace PSXRacing
                 {
                     Say("SPOT " + spotArg + ": " + (WaterDrive.StandOnBeach(spotArg, car, path, out string spotWhere) ? spotWhere : "FAIL, no such place here"));
                     for (float w0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - w0 < 3f;) { car.brakeInput = 1f; car.throttleInput = 0f; yield return null; }
+                    // (water4-1223) three pictures inside one wave, each judged on the picture itself (ShoreCheck)
+                    if (off != null) for (int k = 0; k < 3; k++)
+                    {
+                        byte[] shot = off.Snap(); string shoreSays = WaterDrive.ShoreLook(shot, car);
+                        PSXPerfTour_Post(tag + "_" + id + "_shore" + k + ".png", shot, shot.Length); Say("SPOT picture " + k + ": " + shoreSays);
+                        for (float w0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - w0 < 2.8f;) { car.brakeInput = 1f; car.throttleInput = 0f; yield return null; }
+                    }
                 }
                 if (LabRequested)
                 {
