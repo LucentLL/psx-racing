@@ -1299,6 +1299,9 @@ namespace PSXRacing
 
         /// <summary>Watch this car (a tape opens on the player's own).</summary>
         public void Watch(int i) => SetFocus(i);
+        /// <summary>The measuring run (PerfTour.Still.cs): its keys.</summary>
+        public void ToolPause(bool v) => paused = v;
+        public void ToolLens(CamMode m) => SetMode(m, flash: false);
 
         /// <summary>Feed synthetic frames straight in. Test only.</summary>
         public void InjectForTest(CarController car, List<float> t, List<Frame> frames)
