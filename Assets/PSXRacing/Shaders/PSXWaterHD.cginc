@@ -64,7 +64,7 @@ float4 _WaterLook;           // x ripple tile m, y ripple strength, z foam gain,
 float4 _PSXWaterTier;        // x frame + depth copies, y screen-space mirror, z third octave (WaterLook.cs)
 float4 _PSXWaterWind;        // xy wind toward (world xz, unit), z speed m/s at the surface, w the sky's clear share 0..1
 float _PSXWaterRain;         // 0..1 how hard rain is falling on it
-float _PSXWaterRiver2;       // (water-1221) 1 = a river's white water in streaks behind the rocks (LAB "river2")
+float _PSXWaterRiver2;       // (water-1221) 2 = the running river: white only from its foam map (LAB "rapids"); 0 = the mesh's sheet (tools)
 float _PSXWaterDebug;        // tools: 1 = r copies on, g mirror hit, b depth/10 m
 float4 _PSXDistHaze;         // PSX/Lit's distant haze (the lit city at dusk and night): x amount, y start m, z 1/scale m
 sampler2D_float _PSXWaterDepth;        // the depth attachment after the sky (SpeedBlurFeature.WaterDepthPass; no water in it)
@@ -92,12 +92,6 @@ sampler2D _CameraOpaqueTexture;        // URP's copy of the frame after the sky 
 // surface of a boulder-bed mountain river runs faster than its mean, and the
 // Rocky Broad's gorge (2-4 % grade) runs 1.5-2.7 m/s by Manning's: this gain.
 #define HD_RIVER_FLOW      1.5
-// River 2 (water-1221): the white-water streaks' size (x long, y across; z, w a finer second reading), m, the
-// share of the field's range a full rapid whitens, and that field's low and high (two readings mixed)
-#define HD_R2_STREAK_M     float4(30.0, 3.0, 12.0, 1.4)
-#define HD_R2_LACE_M       float2(5.0, 0.45)   // the foam lines inside a patch: m down the flow, across
-#define HD_R2_COVER        0.55
-#define HD_R2_N            float2(0.35, 0.95)   // (the two readings' mix: 25 % under 0.35, 1 % over 0.91)
 #define HD_REFRACT_M       0.35     // how far the ripples bend the bed (screen share x metres)
 #define HD_SHORE_SOFT_M    0.06     // the waterline melts into the ground over this depth
 #define HD_FOAM_M          0.55     // shore foam reaches this deep
@@ -192,7 +186,7 @@ v2f_hd vertHD(appdata_hd v)
     // 0.3 m outside the water (depth <= 0). It used to read as a grey veil
     // over half the Rocky Broad with a white ribbon down both banks.
     float white = has * smoothstep(0.35, 0.9, v.color.b) * saturate(depthM / 0.6);
-    // (river 2: the whole white-water share; the fragment breaks it into streaks)
+    // (the running river: the whole share, to the fragment as how steep it runs)
     if (_PSXWaterRiver2 > 0.5) white = has * saturate(v.color.b * 1.15) * saturate(depthM / 0.5);
     float2 flow = has > 0.5 ? v.flow : float2(0.0, 0.0);
 
@@ -507,11 +501,10 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     float rainK = saturate(_PSXWaterRain);
     float clearSky = saturate(_PSXWaterWind.w);
 
-    // RIVER 2 (water-1221; the owner: the new water "not the river next to the road in Bat Cave/Chimney Rock"):
-    // a mountain river's white water is streaks and patches behind its rocks and riffles, carried down the flow,
-    // with clear running water between them - not one sheet across the rapids' width. The vertex passes the mesh's
-    // whole white-water share (not only the rapids'); here it becomes the cover of a streak field read in the
-    // flow's own frame (long down it, narrow across), moving at the surface speed.
+    // THE RUNNING RIVER (water-1221, water3-1221; the owner on 12-22: "the white rapids didn't make much sense on a flat
+    // water surface without rocks"): smooth moving water with small standing ripples where it runs steep; white only
+    // where the foam map has it, at the stones that stand in it and on the lip of a drop. The mesh's own white-water
+    // share says how steep it runs, and is never drawn white itself.
     float2 rapidSlope = 0.0;
     float rapidWhite = -1.0;                        // (>= 0: rapids drew it, and the lace below leaves it alone)
     float2 rq = i.uv.yx * _Absorb.w, rqx = ddx(rq), rqy = ddy(rq);
@@ -522,22 +515,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
         rapidSlope = fd * (rp.y - saturate(i.data.w - 1.0)) + float2(-fd.y, fd.x) * rp.z;
         white = rp.x; rapidWhite = rp.x;
     }
-    else if (_PSXWaterRiver2 > 0.5 && moving > 0.01 && white > 0.001)
-    {
-        float2 fd = flowSpd > 1e-3 ? flowMs / flowSpd : float2(1.0, 0.0);
-        float2 fq = float2(dot(i.wpos.xz, fd), dot(i.wpos.xz, float2(-fd.y, fd.x)));
-        float n1 = tex2D(_RippleTex, float2((fq.x - t * flowSpd) / HD_R2_STREAK_M.x, fq.y / HD_R2_STREAK_M.y)).a;
-        float n2 = tex2D(_RippleTex, float2((fq.x - t * flowSpd * 0.8) / HD_R2_STREAK_M.z, fq.y / HD_R2_STREAK_M.w + 0.37)).a;
-        float n = n1 * 0.6 + n2 * 0.4;
-        float thr = lerp(HD_R2_N.y, HD_R2_N.x, white * HD_R2_COVER);   // none whiter than the field's top at no white water
-        // the patch's edge as soft as the field changes across a pixel (no hard-edged blocks at chase distance)
-        float aa = max(0.05, fwidth(n) * 1.5);
-        float m = smoothstep(thr - aa, thr + aa, n);
-        // inside a patch, foam LINES: the lace read fine across the flow and long down it, carried with it
-        float lace = tex2D(_RippleTex, float2((fq.x - t * flowSpd * 1.1) / HD_R2_LACE_M.x, fq.y / HD_R2_LACE_M.y + 0.13)).b;
-        m *= lerp(smoothstep(0.35, 0.75, lace), 0.6, saturate((length(_WorldSpaceCameraPos - i.wpos) - 25.0) / 60.0));
-        white = saturate(m * (0.5 + 0.5 * white));
-    }
+    else if (_PSXWaterRiver2 > 0.5 && moving > 0.01) { white = 0.0; rapidWhite = 0.0; }   // (running water that carries no river's metres: smooth)
 
     // THE SURF STRIP (PSXSurf.cginc): how white it is here, and the lit face of a wave about to break
     bool strip = i.surf.x > -1000.0;
