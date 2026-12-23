@@ -71,12 +71,14 @@ for key,a in rows.items():
         rr=h[ring&near]; rim=(np.percentile(rr,75)-gz)*1000 if ring.any() and len(rr)>30 else float('nan')
         ow=np.full(shape,-9.); raster(pl(H[own]),dz(H[own]),org,shape,px,ow); lost=(gm&~dil(ow>-8,2)).sum()/max(1,gm.sum())   # a row that no longer lies on the shell's own glass
         al=np.full(shape,-9.); raster(pl(H[~own]),dz(H[~own]),org,shape,px,al); poke=(gm&~filled(dil(al>-8,2))).sum()*px*px*1e4 if (al>-8).sum()>gm.sum()*.8 else 0.   # glass past the housing's outer edge
-        out.append((key,'L' if s==0 else 'R',seed.sum()*px*px*1e4,rim,rim+5,gm.sum()*px*px*1e4,lost,poke))
+        over=(gm&~dil(~gm,4)&(h>gz-INSET/1000+.0005)).sum()*px*px*1e4   # cm2 of the picture, 4 mm inside its edge (a lip over the edge is right), with an arm or the housing before it
+        out.append((key,'L' if s==0 else 'R',seed.sum()*px*px*1e4,rim,rim+5,gm.sum()*px*px*1e4,lost,poke,over))
 # known and open on 12-22: gap (cm2) or glass (mm over the lip) of today; a car may get better, not worse. Take a row out when its mesh is repaired.
 KNOWN={"landrover":(11,1),"mustang_67":(1.8,1),"mb_pagoda":(1.5,1),"charger_69":(1.4,1),"daytona_69":(1.4,1),"classic_roadster":(.6,7.5)}
+OVER={"ford_transit":2.0}   # its mount block covers the lower corner of the glass
 bad=0
-for key,side,gap,rim,_,area,lost,poke in sorted([o for o in out if o[1]],key=lambda r:-r[2]):
-    proud=0 if rim!=rim else max(0,-(rim+INSET)); g,p=KNOWN.get(key,(.6,1.0)); fail=gap>g or proud>p or (lost>.1 and key not in KNOWN) or (poke>1.5 and key not in KNOWN); bad+=fail
-    if fail or key in KNOWN: print('%s %-18s %s  open gap beside the glass %.1f cm2, glass outside the lip %.1f mm, past the housing %.1f cm2, row off the shell %.0f%%'%("FAIL " if fail else "known",key,side,gap,proud,poke,lost*100))
+for key,side,gap,rim,_,area,lost,poke,over in sorted([o for o in out if o[1]],key=lambda r:-r[2]):
+    proud=0 if rim!=rim else max(0,-(rim+INSET)); g,p=KNOWN.get(key,(.6,1.0)); fail=gap>g or proud>p or (lost>.1 and key not in KNOWN) or (poke>1.5 and key not in KNOWN) or (over>OVER.get(key,.6)); bad+=fail
+    if fail or key in KNOWN: print('%s %-18s %s  open gap beside the glass %.1f cm2, glass outside the lip %.1f mm, past the housing %.1f cm2, covered by an arm %.1f cm2, row off the shell %.0f%%'%("FAIL " if fail else "known",key,side,gap,proud,poke,over,lost*100))
 miss=[o[0] for o in out if o[1] is None]
 print("MIRROR FIT %s: %d mirrors measured, %d fail; no mesh of that name: %s"%("FAILED" if bad else "OK",len([o for o in out if o[1]]),bad,miss)); sys.exit(1 if bad else 0)

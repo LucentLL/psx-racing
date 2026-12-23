@@ -174,4 +174,4 @@ def main():
     open(path, 'w', newline='').write('\n'.join(lines).replace('\n', nl)); print('written', path)
 
 
-main()
+if __name__ == '__main__': main()
