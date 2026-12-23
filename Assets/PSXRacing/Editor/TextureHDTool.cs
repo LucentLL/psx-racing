@@ -349,6 +349,30 @@ namespace PSXRacing.EditorTools
             return roads;
         }
 
+        /// <summary>(LANES-16) The rows of road types the painter has learned since the map was written (LANES-9: ow5, xw5), added to a
+        /// project whose HD sets are in already: their paint masks and their rows, nothing else touched. How many were added.</summary>
+        internal static int AddMissingRoads(System.Text.StringBuilder log)
+        {
+            var map = AssetDatabase.LoadAssetAtPath<TextureHDMap>(MapAsset); if (map == null || map.roads == null) { log.AppendLine("no " + MapAsset); return 0; }
+            var have = new HashSet<Texture2D>(); var bases = new HashSet<string>();
+            foreach (var r in map.roads) { if (r.original != null) have.Add(r.original); if (!string.IsNullOrEmpty(r.baseKey)) bases.Add(r.baseKey); }
+            var roads = new List<TextureHDMap.Road>(map.roads); int n = 0;
+            foreach (var png in Directory.GetFiles(RoadArtDir, "city_road_*.png"))
+            {
+                string name = Path.GetFileNameWithoutExtension(png);
+                if (!PSXRacingBuilder.RoadTexOf(name, out int profile, out var surf, out bool junction) || junction) continue;
+                var original = AssetDatabase.LoadAssetAtPath<Texture2D>(RoadArtDir + "/" + name + ".png"); string baseKey = RoadBasePrefix + PSXRacingBuilder.RoadSurfaceKey(surf);
+                if (original == null || have.Contains(original) || !bases.Contains(baseKey)) continue;
+                var mask = PSXRacingBuilder.RoadPaintMask(png, surf, out int unk, out int painted); string key = name + TextureHD.PaintSuffix, dst = TextureHD.EditorSrcRoot + key + ".png";
+                File.WriteAllBytes(dst, mask.EncodeToPNG()); Object.DestroyImmediate(mask); AssetDatabase.ImportAsset(dst, ImportAssetOptions.ForceSynchronousImport); MaskImport(dst);
+                float w = PSXRacingBuilder.RoadProfileWidth(profile);
+                roads.Add(new TextureHDMap.Road { original = original, paint = key, baseKey = baseKey, repeat = new Vector2(w, City.CityMeshes.RoadVTile) / TextureHDMap.TileM, widthM = w, gutter = PSXRacingBuilder.RoadProfileCurbed(profile) });
+                log.AppendLine($"  {name}: added, {painted} painted texels, {unk} unknown"); n++;
+            }
+            if (n > 0) { map.roads = roads.ToArray(); EditorUtility.SetDirty(map); AssetDatabase.SaveAssets(); }
+            return n;
+        }
+
         static bool SameBytes(byte[] a, byte[] b)
         {
             if (a.Length != b.Length) return false;
