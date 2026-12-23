@@ -852,6 +852,14 @@ namespace PSXRacing.LifeSim
         public static string TorqueUnit => SpeedUnits.Mph ? "lb-ft" : "Nm";
         public static string TorqueText(int nm) => TorqueIn(nm) + " " + TorqueUnit;
 
+        /// <summary>A weight in the player's units: pounds beside MPH and lb-ft, kilograms beside km/h and Nm.</summary>
+        public static int WeightIn(int kg) => SpeedUnits.Mph ? Mathf.RoundToInt(kg * 2.20462f) : kg;
+        public static string WeightUnit => SpeedUnits.Mph ? "lb" : "kg";
+        public static string WeightText(int kg) => WeightIn(kg).ToString("N0") + " " + WeightUnit;
+        /// <summary>Horsepower per ton of 2,000 lb beside pounds, per tonne beside kilograms.</summary>
+        public static int PowerToWeightIn(int hp, int kg) => kg > 0 ? Mathf.RoundToInt(hp * 1000f / kg * (SpeedUnits.Mph ? 0.907185f : 1f)) : 0;
+        public static string PowerToWeightUnit => SpeedUnits.Mph ? "hp / ton" : "hp / tonne";
+
         /// <summary>Peak torque as built, Nm.</summary>
         public static int EffectiveTorqueNm(OwnedCar car, CarSpec spec) =>
             spec == null ? 0

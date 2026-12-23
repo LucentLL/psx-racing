@@ -219,8 +219,8 @@ namespace PSXRacing.LifeSim
                     r.Add(N("POWER", a + "", b + " HP", Signed(b - a)));
                     int ta = Upgrades.TorqueIn(p.fromTqNm), tb = Upgrades.TorqueIn(p.toTqNm);
                     r.Add(N("TORQUE", ta + "", tb + " " + Upgrades.TorqueUnit.ToUpperInvariant(), Signed(tb - ta)));
-                    int pa = PerTonne(a, kg), pb = PerTonne(b, kg);
-                    r.Add(N("POWER TO WEIGHT", pa + "", pb + " HP/T", Signed(pb - pa)));
+                    int pa = Upgrades.PowerToWeightIn(a, kg), pb = Upgrades.PowerToWeightIn(b, kg);
+                    r.Add(N("POWER TO WEIGHT", pa + "", pb + " " + Upgrades.PowerToWeightUnit.ToUpperInvariant(), Signed(pb - pa)));
                     bool blown = car.supercharged && !l.kit;
                     int va = Speed(spec.BuildTopSpeedMps(from, blown, l.kit)), vb = Speed(spec.BuildTopSpeedMps(stage, blown, l.kit));
                     r.Add(N("TOP SPEED", va + "", vb + " " + SpeedUnit, Signed(vb - va)));
@@ -228,10 +228,11 @@ namespace PSXRacing.LifeSim
                 }
                 case Upgrades.Kind.Weight:
                 {
-                    r.Add(N("WEIGHT", p.fromVal + "", p.toVal + " KG", "-" + (p.fromVal - p.toVal)));
+                    int wa = Upgrades.WeightIn(p.fromVal), wb = Upgrades.WeightIn(p.toVal);
+                    r.Add(N("WEIGHT", wa.ToString("N0"), wb.ToString("N0") + " " + Upgrades.WeightUnit.ToUpperInvariant(), Signed(wb - wa)));
                     int hp = CarSpec.ToHp(Upgrades.EffectiveHp(car, spec));
-                    int pa = PerTonne(hp, p.fromVal), pb = PerTonne(hp, p.toVal);
-                    r.Add(N("POWER TO WEIGHT", pa + "", pb + " HP/T", Signed(pb - pa)));
+                    int pa = Upgrades.PowerToWeightIn(hp, p.fromVal), pb = Upgrades.PowerToWeightIn(hp, p.toVal);
+                    r.Add(N("POWER TO WEIGHT", pa + "", pb + " " + Upgrades.PowerToWeightUnit.ToUpperInvariant(), Signed(pb - pa)));
                     break;
                 }
                 case Upgrades.Kind.Brakes:
@@ -295,7 +296,6 @@ namespace PSXRacing.LifeSim
             }
         }
 
-        static int PerTonne(int hp, int kg) => kg > 0 ? Mathf.RoundToInt(hp / (float)kg * 1000f) : 0;
         static string G(float g) => g.ToString("0.00");
         static string GainG(float a, float b) => (b - a >= 0.005f ? "+" : "") + (b - a).ToString("0.00");
         static string Drop(int mm) => mm == 0 ? "STOCK" : "-" + mm;

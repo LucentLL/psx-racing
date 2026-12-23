@@ -247,13 +247,13 @@ namespace PSXRacing.LifeSim
             int hp = CarSpec.ToHp(Upgrades.EffectiveHp(car, spec)), hp0 = CarSpec.ToHp(spec.hp);
             int tq = Upgrades.TorqueIn(Upgrades.EffectiveTorqueNm(car, spec)), tq0 = Upgrades.TorqueIn(spec.peakTorqueNm);
             int kg = Upgrades.EffectiveKg(car, spec), kg0 = spec.kg;
-            int pt = kg > 0 ? Mathf.RoundToInt(hp / (float)kg * 1000f) : 0, pt0 = kg0 > 0 ? Mathf.RoundToInt(hp0 / (float)kg0 * 1000f) : 0;
+            int pt = Upgrades.PowerToWeightIn(hp, kg), pt0 = Upgrades.PowerToWeightIn(hp0, kg0);
             int vm = Mathf.RoundToInt(SpeedUnits.FromKmh(Upgrades.EffectiveTopSpeedMps(car, spec) * 3.6f));
             int vm0 = Mathf.RoundToInt(SpeedUnits.FromKmh(spec.topSpeedMps * 3.6f));
             var cells = new (string label, int now, int was, bool lessIsGood)[]
             {
-                ("HP", hp, hp0, false), (Upgrades.TorqueUnit.ToUpperInvariant(), tq, tq0, false), ("KG", kg, kg0, true),
-                ("HP / TONNE", pt, pt0, false), ("TOP " + PartShop.SpeedUnit, vm, vm0, false),
+                ("HP", hp, hp0, false), (Upgrades.TorqueUnit.ToUpperInvariant(), tq, tq0, false), (Upgrades.WeightUnit.ToUpperInvariant(), Upgrades.WeightIn(kg), Upgrades.WeightIn(kg0), true),
+                (Upgrades.PowerToWeightUnit.ToUpperInvariant(), pt, pt0, false), ("TOP " + PartShop.SpeedUnit, vm, vm0, false),
             };
             float cw = Mathf.Clamp(ColW * 0.125f, 112f, 156f);
             float nameW = ColW - cells.Length * cw - 24f;
@@ -266,7 +266,7 @@ namespace PSXRacing.LifeSim
             foreach (var c in cells)
             {
                 int d = c.now - c.was;
-                PsCell(body, x, y, cw, c.now.ToString(), d == 0 ? "" : (d > 0 ? "+" : "") + d, c.label,
+                PsCell(body, x, y, cw, c.now.ToString("N0"), d == 0 ? "" : (d > 0 ? "+" : "") + d, c.label,
                     d == 0 ? Color.white : (d > 0) != c.lessIsGood ? MenuKit.Good : MenuKit.Bad);
                 x += cw;
             }
