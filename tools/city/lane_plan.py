@@ -1640,23 +1640,6 @@ def main(today=frozenset(), sourced=None):
                 if abs(ti - tj) <= 0.6: ti = tj = 0.5 * (ti + tj)
                 else: ownPin.update(((ci, end, k_), (cj, ej, kj)))
                 edgePin[ci, end, k_] = ti; edgePin[cj, ej, kj] = tj; stats["kerbs that stepped across a junction: set to the survey"] += 1
-    # (LANES-15) LP_KERBMEET: what the straight-on check still finds, put right place by place (node, edge, r or l travelling into the node, metres from
-    # the map line to the kerb): both kerbs on the survey's line where it has one, else the two on one line, never inside the lanes
-    if os.environ.get('LP_KERBMEET'):
-        KM = {}
-        for ln_ in open(os.environ['LP_KERBMEET'], encoding='utf-8'):
-            q = ln_.split('\t')
-            if q[0].isdigit(): KM[int(q[0]), int(q[1]), q[2]] = float(q[3])
-        for (ci, end), part in sorted(PART.items()):
-            if ci not in PAVE: continue
-            S = CH[ci][0]; i = 0 if end == 0 else len(S) - 1; d = S[i]; n = node_of(ci, end)
-            for sd_, k_ in (("r", end), ("l", 1 - end)):
-                v = KM.get((n, d["ei"], sd_))
-                if v is None: continue
-                if PAVE[ci][k_] is None or d["br"]: stats["kerb places asked for: not this one's to give"] += 1; continue
-                if (k_ == 0) == d["fwd"] and (ci, i) in TWIN and v > PAVE[ci][k_][0][-1 if end == 1 else 0]: stats["kerb places asked for: a median is not cut back"] += 1; continue
-                sg = 1.0 if k_ == 0 else -1.0; ru = baseK[ci][i][k_] + sg * SHIFT[ci][i + 1]; sh_ = LC.PROFILES[newProf[d["ei"]]][3 if (k_ == 0) == d["fwd"] else 4]
-                edgePin[ci, end, k_] = min(max(v, ru - sh_ + min(sh_, 0.3)), ru - sh_ + 3.6); ownPin.add((ci, end, k_)); holdPin.add((ci, end, k_)); stats["kerb places asked for: set"] += 1
     kvar, kval, spans = {}, {}, []
     for (ci, end, k_), v in edgePin.items():
         if PART[ci, end][0] != "pair": kvar[ci, end, k_] = (ci, end, k_); kval[ci, end, k_] = v; continue
@@ -1733,6 +1716,46 @@ def main(today=frozenset(), sourced=None):
             out.append(([ev[0] + (ev[1] - ev[0]) * (x / x0 if x0 > 0 else 0.0) for x in X], {ei: kp for ei, _ in chains[ci]}, set()))
         PAVE[ci] = out
 
+    realE = {CH[ci][0][i]["ei"] for ci, i in TWIN}                     # (ROADSALL, flags & 16) one-way roads whose real edges the plan holds
+    # (LANES-15, -20) LP_KERBMEET: what the straight-on check still finds, put right place by place (node, edge, r or l travelling into the node, metres
+    # from the map line to the kerb): both kerbs on the survey's line where it has one, else the two on one line, never inside the lanes. Last of all, so
+    # that no cap and no other pin moves it again: full as far as the junction's own pavement reaches, then back to the kerb's own line at a kerb's rate
+    if os.environ.get('LP_KERBMEET'):
+        KM = {}; want_ = defaultdict(dict)
+        for ln_ in open(os.environ['LP_KERBMEET'], encoding='utf-8'):
+            q = ln_.split('\t')
+            if q[0].isdigit(): KM[int(q[0]), int(q[1]), q[2]] = float(q[3])
+        for (ci, end), part in sorted(PART.items()):
+            if ci not in PAVE or not CH[ci][0]: continue
+            S = CH[ci][0]; i = 0 if end == 0 else len(S) - 1; d = S[i]; n = node_of(ci, end)
+            for sd_, k_ in (("r", end), ("l", 1 - end)):
+                v = KM.get((n, d["ei"], sd_))
+                if v is None: continue
+                if d["br"] or n in spltNodes or any(v_ is not None and a_ <= d["x"] <= b_ for a_, b_, v_ in HOLDZ.get(ci, [])): stats["kerb places asked for: not this one's to give"] += 1; continue
+                want_[ci, k_][end] = v
+        for (ci, k_), ask in want_.items():
+            S = CH[ci][0]; X = Xs[ci]; x0 = X[-1]; sg = 1.0 if k_ == 0 else -1.0; B = baseK[ci]; V = SHIFT[ci]; sh_ = []; lane_ = []
+            for q_ in range(len(X)):
+                i = min(max(q_ - 1, 0), len(S) - 1); d = S[i]; sh_.append(LC.PROFILES[newProf[d["ei"]]][3 if (k_ == 0) == d["fwd"] else 4]); lane_.append(B[i][k_] + sg * V[q_] - sh_[-1])
+            had = PAVE[ci][k_]
+            if had is None: T, keep, own = [a_ + b_ for a_, b_ in zip(lane_, sh_)], {ei: False for ei, _ in chains[ci]}, set(range(len(X)))
+            else: T, keep, own = list(had[0]), had[1], set(had[2])
+            mph = max(chain_mph(edges[ei]) for ei, _ in chains[ci]); run_ = kerb_run(mph, max(20.0, mph * mph / 60.0 if mph <= 40 else mph)); H = min(NODE_HOLD_M - 2.0, 0.45 * x0); wt = []
+            for end, v in sorted(ask.items()):
+                ix = 0 if end == 0 else len(X) - 1; d = S[0 if end == 0 else -1]; me = (ci, 0 if end == 0 else len(S) - 1)
+                median_ = (k_ == 0) == d["fwd"] and me in TWIN; out_ = 3.6 if keep.get(d["ei"]) or d["ei"] in realE else max(1.4, sh_[ix])
+                v = min(max(v, lane_[ix] + min(sh_[ix], 0.3)), lane_[ix] + out_)
+                if median_ and v > T[ix]: stats["kerb places asked for: a median is not cut back"] += 1; continue
+                if abs(v - T[ix]) < 0.02: continue
+                r_ = max(4.0, min(run_ * abs(v - T[ix]), x0 - H - (H if len(ask) == 2 else 0.0))); wt.append((v - T[ix], [min(1.0, max(0.0, 1.0 - (abs(x - X[ix]) - H) / r_)) for x in X])); stats["kerb places asked for: set"] += 1
+            if not wt: continue
+            new_ = []
+            for q_ in range(len(X)):
+                w_ = [w[1][q_] for w in wt]; su = max(1.0, sum(w_)); dl_ = sum(w[0] * a_ / su for w, a_ in zip(wt, w_))
+                new_.append(max(T[q_] + dl_, min(T[q_], lane_[q_] + min(sh_[q_], 0.3))))
+                if abs(dl_) > 0.01: own.discard(q_)
+            PAVE[ci][k_] = (new_, keep, own)
+
     if os.environ.get('LP_DBGAPART') and HALVES_APART:
         with open(os.environ['LP_DBGAPART'], 'w', encoding='utf-8') as f_:
             f_.write('edge\ts\tother\tso\tdl\thalf\thalf_o\tshift\tshift_o\tlanes_ex\tkerb\tkerb_o\tkerb_ex\tsplit\tfix\tdivided_o\tends\n')
@@ -1745,7 +1768,6 @@ def main(today=frozenset(), sourced=None):
                                              int(near_split(d['ei'], d['s'])) + 2 * int(near_split(oi, so)), int(ci in fix and i + 1 in fix[ci]), int(w_ is not None and w_[0] in inn), PART[ci, 0][0] + '/' + PART[ci, 1][0]))) + '\n')
 
     # ---- back to the edges' own frames and grids
-    realE = {CH[ci][0][i]["ei"] for ci, i in TWIN}                     # (ROADSALL, flags & 16) one-way roads whose real edges the plan holds
     for ci, ch in enumerate(chains):
         if ci not in PAVE: continue
         X = Xs[ci]; shFull = SHA[ci]; out = PAVE[ci]; S, ends, x0 = CH[ci]
