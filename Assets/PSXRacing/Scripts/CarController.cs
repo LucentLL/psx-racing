@@ -3250,8 +3250,15 @@ namespace PSXRacing
         /// <summary>The front-mu cut a wheel at this point takes from
         /// standing water right now: 0 off the rain, below AquaFromKph, or
         /// between puddles.</summary>
-        float AquaCut(Vector3 at, float water)
+        float AquaCut(Vector3 at, Vector3 n, float water)
         {
+            // (weatherlayers-1223) the pools that are drawn, not a noise of the tyres' own
+            if (WeatherLayers.Separate && Rain2.On && Rain2.Pools)
+            {
+                float v = Mathf.Abs(forwardSpeed) * 3.6f, deep = Mathf.Clamp01((Rain2.PoolLevel - 0.35f) / 0.35f);
+                if (v <= AquaFromKph || deep <= 0f) return 0f;
+                return AquaFrontCut * Mathf.Clamp01((v - AquaFromKph) / (AquaFullKph - AquaFromKph)) * deep * Rain2.PoolAt(at, n);
+            }
             // Standing water: only where this spot is soaked (weather layers,
             // RoadSurface) - not a drying road, not under a clear sky's damp.
             float soak = Mathf.Clamp01((water - 0.8f) / 0.2f);
@@ -3363,10 +3370,10 @@ namespace PSXRacing
                     }
                     else wheelOnBridge[i] = false;
                     var surf = isRoad
-                        ? RoadSurface.OfDeck(onBridge ? wn.bridge : wn.road, RoadSurface.Patch(hit.point.x, hit.point.z))
-                        : RoadSurface.OffRoad(wn);
+                        ? RoadSurface.DeckAt(onBridge ? wn.bridge : wn.road, hit.point, hit.normal)
+                        : RoadSurface.OffRoadAt(wn, hit.point);
                     wheelGrip[i] = (isRoad ? roadGrip : offroadGrip) * surf.grip;
-                    if (front && isRoad && surf.water > 0f) wheelGrip[i] *= 1f - AquaCut(hit.point, surf.water);
+                    if (front && isRoad && surf.water > 0f) wheelGrip[i] *= 1f - AquaCut(hit.point, hit.normal, surf.water);
                     wheelContacts[i].wetT = surf.wetT;
                     wheelContacts[i].surface = surf.kind;
                     wheelContacts[i].bridge = onBridge;
@@ -3395,7 +3402,7 @@ namespace PSXRacing
             // The road a second ahead, for the AI's plan.
             Vector3 ahead = transform.position + Body.linearVelocity;
             SurfaceGripAhead = Mathf.Min(worstRoad,
-                RoadSurface.OfDeck(wn.road, RoadSurface.Patch(ahead.x, ahead.z)).grip);
+                RoadSurface.DeckAt(wn.road, ahead, Vector3.up).grip);
 
             for (int axle = 0; axle < 2; axle++)
             {

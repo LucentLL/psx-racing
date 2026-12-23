@@ -414,7 +414,10 @@ namespace PSXRacing
             var weather = Seasons.CurrentWeather;
             float urban = UrbanGlow();
             var p = Lit(index, weather, urban, out var anchor, out float fill);
-            bool lights = p.lightsOn || Seasons.LightsOn(weather);
+            // (weatherlayers-1223) rain or snow from a broken sky falls in its sunlight and takes a part of it
+            float through = WeatherLayers.SunThrough(Seasons.Now);
+            p.sunIntensity *= through;
+            bool lights = p.lightsOn || Seasons.LampsForWeather;
             // THE DARK NIGHT'S CITY FLOOR (NightDark): a whole city lights its
             // own haze, so every road in it keeps the lit night; anywhere else
             // the lamps round the eye decide.
@@ -485,7 +488,14 @@ namespace PSXRacing
                     // brightness by day and a third at night ("at night you would
                     // expect things to get darker, not whiter"). Rain keeps the
                     // pale wash ("That effect would look good during fog or rain").
+                    // (weatherlayers-1223: the RAIN's own, the AMBIENT layer. A dry grey sky has none of it, nor has a light
+                    // rain from a broken one)
                     bool rain = weather == Weather.Rain;
+                    if (WeatherLayers.Separate)
+                    {
+                        var air = Seasons.Now;
+                        rain = air.precip == PrecipKind.Rain && (air.sky >= SkyKind.Overcast || air.precipRate >= RainRule.LightTop);
+                    }
                     float dark = rain ? 1f : Mathf.Lerp(0.68f, 0.32f, NightFor(index));
                     var hz = p.skyHorizon;
                     globals.fogColor = new Color(hz.r * dark, hz.g * dark, hz.b * dark, hz.a);
@@ -565,7 +575,7 @@ namespace PSXRacing
                 // per-pixel, shouldered light; how hard its shadows are; how
                 // much brighter the haze is toward it.
                 globals.sunModel = 1f;
-                globals.sunShadow = ShadowFor(index, weather);
+                globals.sunShadow = ShadowFor(index, weather) * (through < 1f ? Mathf.Lerp(0.35f, 1f, through * 2f - 1f) : 1f);
                 globals.skyShade = SkyShadeFor(index);
                 globals.fogSun = FogSunFor(index, weather);
                 // And what the PAINT reflects below the sky (2026-10-01, "when
@@ -573,7 +583,7 @@ namespace PSXRacing
                 // white"): a sunlit hour's world, not its pale haze colour; the
                 // ground white only under the snow dress.
                 globals.paintDay = IsSunUp(index) || IsLowSun(index) ? 1f : 0f;
-                globals.paintSnow = Seasons.Now.scenery == SceneryKind.Snow ? 1f : 0f;
+                globals.paintSnow = Seasons.GroundPatchy ? 0.4f : Seasons.Now.scenery == SceneryKind.Snow ? 1f : 0f;
                 // And the COLOUR PASS (Shaders/PSXTone.cginc): one exposure
                 // for the hour as the weather left it, the one tone curve, and
                 // the halation keyed on light sources. The adaptation (C10) is

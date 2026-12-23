@@ -415,7 +415,7 @@ namespace PSXRacing
                 VolumetricClouds.CloudsFor(w, out _, out _, out Vector2 deck);
                 memoWind = deck * SurfaceWindShare;
                 memoRain = w.precip == PrecipKind.Rain ? Mathf.Clamp01(Mathf.Max(w.precipRate, 0.25f)) : 0f;
-                memoClear = ClearBySky[Mathf.Clamp((int)w.sky, 0, ClearBySky.Length - 1)] * (memoRain > 0f ? 0f : 1f);
+                memoClear = ClearBySky[Mathf.Clamp((int)w.sky, 0, ClearBySky.Length - 1)] * (WeatherLayers.Separate ? 1f - memoRain : memoRain > 0f ? 0f : 1f);
             }
             wind = ForceWind ?? memoWind;
             rain = ForceRain >= 0f ? Mathf.Clamp01(ForceRain) : memoRain;

@@ -3203,7 +3203,9 @@ Shader "PSX/Lit"
                     float bn;
                     // FALL 2's verge (_BlendParams.w 1): one octave on a sine-free hash - the verge is a
                     // big share of a chase frame and two octaves of PSXBlendNoise cost ~0.5 ms there
-                    if (_BlendParams.w > 0.5)
+                    [branch] if (_BlendParams.w > 1.5)   // (weatherlayers-1223) PatchySnow.cs: the noise the tyres can read too (RoadSurface.Noise)
+                        bn = PSXLitNoise(wq) * 0.65 + PSXLitNoise(wq * 2.7 + 17.3) * 0.35;
+                    else if (_BlendParams.w > 0.5)
                     {
                         float2 i0 = floor(wq), f = frac(wq);
                         f = f * f * (3.0 - 2.0 * f);

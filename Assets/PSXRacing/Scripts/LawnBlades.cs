@@ -214,12 +214,12 @@ namespace PSXRacing
         const float ShoulderM = 0.9f;
         static readonly List<MeshRenderer> shoulders = new List<MeshRenderer>();
         static readonly int IdFringe = Shader.PropertyToID("_LawnFringe");
-        static bool Creeps => SeasonDress.AppliedDress != (int)Season.Winter && SeasonDress.AppliedDress != Seasons.DressSnow;
+        static bool Creeps => SeasonDress.AppliedGround != (int)Season.Winter && SeasonDress.AppliedGround != Seasons.DressSnow;
         static bool Shoulder(MeshRenderer r) => (r.name == "KerbL" || r.name == "KerbR") && r.sharedMaterial != null && r.sharedMaterial.name.EndsWith("_Kerb", System.StringComparison.Ordinal);
         static void PushFringe()
         {
             // (the mean of the verge's photograph; fall's verge is half straw)
-            var green = SeasonDress.AppliedDress == (int)Season.Fall ? new Vector4(0.118f, 0.104f, 0.046f, ShoulderM) : new Vector4(0.085f, 0.108f, 0.036f, ShoulderM);
+            var green = SeasonDress.AppliedGround == (int)Season.Fall ? new Vector4(0.118f, 0.104f, 0.046f, ShoulderM) : new Vector4(0.085f, 0.108f, 0.036f, ShoulderM);
             foreach (var r in shoulders) if (r != null && r.sharedMaterial != null) r.sharedMaterial.SetVector(IdFringe, on && Creeps ? green : Vector4.zero);
         }
         static bool GroundName(string n) => n == "Ground" || n == "Road" || n == "RoadEdge" || n == "SideRoads";

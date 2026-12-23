@@ -205,10 +205,19 @@ namespace PSXRacing.EditorTools
                         precipHours++;
                         if (w.sky < SkyKind.Overcast) precipOpen++;
                     }
-            var forced = Seasons.Forced;
+            // (weatherlayers-1223) the climate's own hours, not a sky chosen by hand: those stay as chosen, and only PC138's
+            // side of the LAB row closes a forced one
+            var forced = Seasons.Forced; bool layers = WeatherLayers.Separate;
+            WeatherLayers.Separate = false;
             Seasons.Forced = new WeatherNow { day = dA, sky = SkyKind.Clear, precip = PrecipKind.Snow, precipRate = 1f };
             bool forcedClosed = Seasons.Now.sky >= SkyKind.Overcast;
+            WeatherLayers.Separate = true;
+            bool chosenStays = Seasons.Now.sky == SkyKind.Clear;
+            WeatherLayers.Separate = layers;
             Seasons.Forced = forced;
+            Check(chosenStays, "with the layers on, a sky chosen by hand stays as chosen over falling snow");
+            Check(WeatherLayersCheck.Run(out string five), "every choice of the five layers comes back as chosen", five);
+            Line("     " + five.Replace("\n", "\n     "));
             Check(precipHours > 0 && precipOpen == 0 && forcedClosed,
                   "rain and snow only ever fall from an OVERCAST or STORM sky (the date line, both sky modes)",
                   precipOpen + " open of " + precipHours + " falling race hours, forced clear+snow closed " + forcedClosed);
@@ -231,6 +240,8 @@ namespace PSXRacing.EditorTools
                  ", snow " + snowy.grip.ToString("0.00") + ", frost " + frost.grip.ToString("0.00") + ", ice " + ice.grip.ToString("0.00"));
             // A drying road is PATCHY: half its water leaves some of a 400 m
             // square wet and some of it dry, and the same spot answers the same.
+            // (weatherlayers-1223: with the layers on the tyres read the damp road that is DRAWN, evenly damp since 12-17)
+            WeatherLayers.Separate = false;
             var half = new DeckState { water = 0.5f };
             int wetSpots = 0, drySpots = 0;
             for (int x = 0; x < 20; x++)
@@ -239,7 +250,8 @@ namespace PSXRacing.EditorTools
                     var sp = RoadSurface.OfDeck(half, RoadSurface.Patch(x * 20f, z * 20f));
                     if (sp.grip < 0.8f) wetSpots++; else if (sp.grip >= 0.999f) drySpots++;
                 }
-            Check(wetSpots > 40 && drySpots > 40, "a drying road has wet stretches and dry ones", wetSpots + " wet / " + drySpots + " dry of 400");
+            WeatherLayers.Separate = layers;
+            Check(wetSpots > 40 && drySpots > 40, "a drying road has wet stretches and dry ones (LAB weatherlayers off)", wetSpots + " wet / " + drySpots + " dry of 400");
             Check(RoadSurface.Patch(123.4f, -567.8f) == RoadSurface.Patch(123.4f, -567.8f), "and the patches are fixed in the world");
 
             // The bench's forced skies keep their old grips.

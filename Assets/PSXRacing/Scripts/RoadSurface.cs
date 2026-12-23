@@ -74,13 +74,42 @@ namespace PSXRacing
         public static float LocalShare(float amount, float patch) =>
             Mathf.Clamp01((amount - PatchSpan * (1f - patch)) / PatchEdge);
 
+        /// <summary>(weatherlayers-1223) THE TYRES ON THE WATER THAT IS DRAWN. Since 12-17 a damp road is drawn evenly damp
+        /// (LAB "dampeven": PSXWet.cginc's PSXDampShare) while the tyres still had the old 38 m patches, wet or bone dry.
+        /// With the layers on they read the same share. Snow and slush are drawn in the patches still, and gripped so.</summary>
+        static bool Even => WeatherLayers.Separate && WetLook.DampEven;
+
+        /// <summary>PSXDampShare's field at a point, 0..1 with its middle at 0.5: which spots stay damp longest.</summary>
+        public static float Field(float x, float z)
+        {
+            if (!Even) return 0.5f;
+            float qx = x * 0.8f - z * 0.6f, qz = x * 0.6f + z * 0.8f;
+            return Noise(x * 0.055f + 31.7f, z * 0.055f + 31.7f) * 0.45f + Noise(qx * 0.17f + 7.3f, qz * 0.17f + 7.3f) * 0.35f +
+                   Noise(x * 0.53f + 91.1f, z * 0.53f + 91.1f) * 0.20f;
+        }
+
+        /// <summary>PSXDampShare: how much of the road's film a deck's water makes where the field is
+        /// <paramref name="field"/>, on a face as steep as <paramref name="slope"/>.</summary>
+        public static float DampShare(float water, float field, float slope)
+        {
+            float b = Mathf.Sqrt(Mathf.Clamp01(water)), room = b * (1f - b) * 2f;
+            return Mathf.Clamp01(b + (field - 0.5f) * 0.70f * room - 0.30f * room * SmoothStep01(0.012f, 0.06f, slope));
+        }
+
         // ---- grip ----------------------------------------------------------
 
-        /// <summary>A deck's state read at one patch value.</summary>
-        public static Sample OfDeck(in DeckState d, float patch)
+        /// <summary>A deck's state read at one patch value (0.5 a typical spot, 1 the worst).</summary>
+        public static Sample OfDeck(in DeckState d, float patch) => OfDeck(d, patch, patch, 0f);
+
+        /// <summary>A deck at a place: the one reading for every tyre, the player's, the AI's and the traffic's.</summary>
+        public static Sample DeckAt(in DeckState d, Vector3 p, Vector3 n) =>
+            OfDeck(d, Patch(p.x, p.z), Field(p.x, p.z), Even ? Mathf.Sqrt(n.x * n.x + n.z * n.z) / Mathf.Max(n.y, 0.2f) : 0f);
+
+        /// <summary>...with the two fields of that place known (<see cref="Patch"/>, <see cref="Field"/>).</summary>
+        public static Sample OfDeck(in DeckState d, float patch, float field, float slope)
         {
             var s = new Sample { grip = 1f, kind = SurfaceKind.Dry };
-            float lw = LocalShare(d.water, patch);
+            float lw = Even ? DampShare(d.water, field, slope) : LocalShare(d.water, patch);
             float lsl = LocalShare(d.slush, patch);
             float ls = LocalShare(d.snow, patch);
             s.water = lw;
@@ -109,13 +138,18 @@ namespace PSXRacing
         public static Sample At(Vector3 p, bool road, bool bridge)
         {
             var w = Seasons.Now;
-            if (!road) return OffRoad(w);
-            return OfDeck(bridge ? w.bridge : w.road, Patch(p.x, p.z));
+            if (!road) return OffRoadAt(w, p);
+            return DeckAt(bridge ? w.bridge : w.road, p, Vector3.up);
         }
+
+        /// <summary>The ground off the road at a point: in patchy snow, on a patch or between them.</summary>
+        public static Sample OffRoadAt(in WeatherNow w, Vector3 p) =>
+            WeatherLayers.Separate && WeatherLayers.GroundOf(w) == GroundCover.PatchySnow ? Patchy(w, PatchySnow.Cover(p.x, p.z)) : OffRoad(w);
 
         /// <summary>The ground off the road: snow lying, or wet.</summary>
         public static Sample OffRoad(in WeatherNow w)
         {
+            if (WeatherLayers.Separate && WeatherLayers.GroundOf(w) == GroundCover.PatchySnow) return Patchy(w, PatchySnow.Share);
             var s = new Sample();
             if (w.scenery == SceneryKind.Snow) { s.grip = Climate.SnowOffroadGrip; s.kind = SurfaceKind.Snow; }
             else
@@ -124,6 +158,16 @@ namespace PSXRacing
                 s.kind = w.groundWet > 0.5f ? SurfaceKind.Wet : w.groundWet > 0.05f ? SurfaceKind.Damp : SurfaceKind.Dry;
                 s.water = w.groundWet;
             }
+            s.wetT = Mathf.Clamp01((1f - s.grip) / (1f - Climate.WetGrip));
+            return s;
+        }
+
+        /// <summary>(weatherlayers-1223) PATCHY SNOW: the patches drawn (PatchySnow.Cover), between wet ground and snow.</summary>
+        static Sample Patchy(in WeatherNow w, float cover)
+        {
+            float wet = Mathf.Lerp(1f, Climate.WetOffroadGrip, w.groundWet);
+            var s = new Sample { grip = Mathf.Lerp(wet, Climate.SnowOffroadGrip, cover), water = w.groundWet * (1f - cover) };
+            s.kind = cover > 0.5f ? SurfaceKind.Snow : w.groundWet > 0.5f ? SurfaceKind.Wet : w.groundWet > 0.05f ? SurfaceKind.Damp : SurfaceKind.Dry;
             s.wetT = Mathf.Clamp01((1f - s.grip) / (1f - Climate.WetGrip));
             return s;
         }

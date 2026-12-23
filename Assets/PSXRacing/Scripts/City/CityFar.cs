@@ -335,7 +335,7 @@ namespace PSXRacing.City
             bool on = cam != null && weather != Weather.Fog;
             if (globals == null) globals = Object.FindFirstObjectByType<PSXGlobals>();
             PushEdge(cam, on);
-            PushGlow(on, weather);
+            PushGlow(on, WeatherLayers.Separate ? Seasons.CurrentPrecipWeather : weather);   // (weatherlayers-1223: wet AIR scatters it, not a grey sky)
             Shader.SetGlobalFloat(FarWorldId, on ? 1f : 0f);
             if (!on) { ShowLand(false); ShowTrees(false); ShowFill(false); if (lightR != null) lightR.enabled = false; return; }
 

@@ -16,10 +16,10 @@ namespace PSXRacing
         /// <summary>Far small metal and smooth surfaces keep their near brightness (no sky-coloured glow).</summary>
         public static bool FarKeep = Env("PSX_FARKEEP", true);
 
-        static readonly int Id = Shader.PropertyToID("_PSXWetLook");
+        static int id;   // (found on the first push: the tyres read DampEven, and a check does outside Unity)
 
         public static void Push() =>
-            Shader.SetGlobalVector(Id, new Vector4(DampEven ? 1f : 0f, PaintAlways ? 1f : 0f, FarKeep ? 1f : 0f, 0f));
+            Shader.SetGlobalVector(id != 0 ? id : id = Shader.PropertyToID("_PSXWetLook"), new Vector4(DampEven ? 1f : 0f, PaintAlways ? 1f : 0f, FarKeep ? 1f : 0f, 0f));
 
         static bool Env(string name, bool def)
         {

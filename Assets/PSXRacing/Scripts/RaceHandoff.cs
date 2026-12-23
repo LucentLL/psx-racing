@@ -90,6 +90,15 @@
         /// bridge decks alike, or -1 for what the weather left there.</summary>
         public static int RoadOverride = -1;
         /// <summary>
+        /// (weatherlayers-1223) THE FIVE LAYERS AS CHOSEN, each on its own or on AUTO (<see cref="WeatherPicks"/>): what the
+        /// CONDITIONS page writes. The one-word weather and its rows above stay for tools and old tapes; a choice here goes
+        /// over them. Rides with the request as <see cref="WeatherOverride"/> does.
+        /// </summary>
+        public static WeatherPicks Picks;
+        /// <summary>The day whose climate the AUTO layers read where the calendar has none (<see cref="CalendarDay"/> 0:
+        /// Arcade and the city's own races), or 0 for the fixed mild afternoon every scene was baked as.</summary>
+        public static int ClimateDay;
+        /// <summary>
         /// How much traffic this race has, as a <see cref="TrafficLevels"/>
         /// level (NONE .. RUSH HOUR), or -1 for the level the HOUR puts on the
         /// road (<see cref="TrafficLevels.ForHour"/>) - what a delivery, a
@@ -549,6 +558,7 @@
             // roam since the fictional circuits went (v22).
             TimeOfDayIndex = TimeOfDay.Sunset; TrackIndex = TrackCatalog.FirstOffered(); IsPractice = false;
             WeatherOverride = -1; SkyOverride = -1; RoadOverride = -1; RainRateOverride = -1f;
+            Picks = default; ClimateDay = 0;
             TrafficLevel = -1;
             FreeRoam = false; FreeRoamPlace = null;
             FirstDrive = false;

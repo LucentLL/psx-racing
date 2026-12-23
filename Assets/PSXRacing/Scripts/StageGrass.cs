@@ -108,7 +108,7 @@ namespace PSXRacing
             if (m == null || verge.ContainsKey(m)) return;
             bool bank = m.name.EndsWith("_BankGrass", System.StringComparison.Ordinal);
             if (!bank && !m.name.EndsWith("_TownGrass", System.StringComparison.Ordinal)) return;
-            int d = SeasonDress.AppliedDress;
+            int d = SeasonDress.AppliedGround;
             if (d < 0 || d == (int)Season.Winter || d == Seasons.DressSnow || !m.HasProperty("_BlendTex") || !m.HasProperty("_LawnEven")) return;
             Texture sheet = null;
             foreach (var kv in verge) if (kv.Key != null && kv.Value.town == null) { sheet = kv.Key.mainTexture; break; }

@@ -89,7 +89,8 @@ namespace PSXRacing
             var dressNow = Object.FindFirstObjectByType<SeasonDress>();
             if (dressNow != null)
             {
-                if (SeasonDress.AppliedDress != Seasons.CurrentDress) dressNow.Apply(Seasons.CurrentDress);
+                if (SeasonDress.AppliedDress != Seasons.CurrentDress || SeasonDress.AppliedGround != Seasons.GroundDress ||
+                    SeasonDress.AppliedPatchy != Seasons.GroundPatchy) dressNow.ApplyNow();
                 if (dressNow.weatherFx) WeatherFx.Set(Seasons.CurrentPrecipWeather);
             }
 
@@ -449,7 +450,7 @@ namespace PSXRacing
             var dress = Object.FindFirstObjectByType<SeasonDress>();
             if (dress != null)
             {
-                dress.Apply(Seasons.CurrentDress);
+                dress.ApplyNow();
                 // Only where the scene draws weather at all — an interior
                 // opts out, and the bench must not rain in one.
                 if (dress.weatherFx) WeatherFx.Set(Seasons.CurrentPrecipWeather);
@@ -457,6 +458,20 @@ namespace PSXRacing
 
             var temp = playerCar != null ? playerCar.GetComponent<EngineTemp>() : null;
             if (temp != null) temp.ambientC = CoolingModel.CurrentAmbientC;
+        }
+
+        /// <summary>(weatherlayers-1223) The running scene in the weather as it is now chosen (the LAB rows of WeatherLayers).</summary>
+        public static void RefreshWorld()
+        {
+            if (!Application.isPlaying) return;
+            var a = Object.FindFirstObjectByType<RaceHandoffApplier>();
+            if (a != null) { a.ReapplyWorld(); return; }
+            Seasons.Invalidate();
+            TimeOfDay.Reapply();
+            var dress = Object.FindFirstObjectByType<SeasonDress>();
+            if (dress == null) return;
+            dress.ApplyNow();
+            if (dress.weatherFx) WeatherFx.Set(Seasons.CurrentPrecipWeather);
         }
 
         /// <summary>The built-in grid's catalog ids (RacerPool.BuiltInField) around the handoff's car, seeded
