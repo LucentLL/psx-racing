@@ -8342,7 +8342,7 @@ namespace PSXRacing.LifeSim
             bool toastUp = HomeMenu.On && tab != "inspect";
             var box = MenuKit.Rect(canvas.transform, "Toast",
                 new Vector2(0.5f, toastUp ? 1f : 0f), new Vector2(0.5f, toastUp ? 1f : 0f),
-                new Vector2(0f, toastUp ? -4f : 24f), new Vector2(780f, 52f), new Color(0f, 0f, 0f, toastUp ? 0.92f : 0.78f));
+                new Vector2(0f, toastUp ? -3f : 24f), new Vector2(780f, toastUp ? 45f : 52f), new Color(0f, 0f, 0f, toastUp ? 0.92f : 0.78f));   // (45: the header's second line stays whole under it)
             box.GetComponent<Image>().raycastTarget = false;
             FpsOverlay.MayStandAtTop(box);
             statusText = MenuKit.Label(box, msg, 18, new Vector2(0.5f, 0.5f),

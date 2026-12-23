@@ -718,7 +718,8 @@ namespace PSXRacing
 
         /// <summary>
         /// How a name is written between the button and the timer: as it is, in the HUD's 12, wherever it fits. Else the
-        /// first of a road's two names; then Boulevard as a street sign has it, Blvd; and only then in smaller letters.
+        /// first of a road's two names; then Boulevard as a street sign has it, Blvd; then in smaller letters; and at the
+        /// smallest (a 4:3 window in the 240-line picture) without its last words.
         /// </summary>
         public static string NameFit(string said, float left, float frameW, System.Func<string, float> wideAt12, out int size)
         {
@@ -735,7 +736,13 @@ namespace PSXRacing
                 wide = wideAt12(said);
                 if (wide <= room) return said;
             }
-            size = Mathf.Clamp(Mathf.FloorToInt(NameSize * room / wide), NameLeast, NameSize);
+            size = Mathf.FloorToInt(NameSize * room / wide);
+            for (int cut; size < NameLeast && (cut = said.LastIndexOf(' ')) > 0;)
+            {
+                said = said.Substring(0, cut);
+                size = Mathf.FloorToInt(NameSize * room / wideAt12(said));
+            }
+            size = Mathf.Clamp(size, NameLeast, NameSize);
             return said;
         }
 

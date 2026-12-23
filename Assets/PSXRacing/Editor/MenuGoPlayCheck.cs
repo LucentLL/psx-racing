@@ -489,7 +489,7 @@ namespace PSXRacing.EditorTools
             var map = City.CityMap.Get();
             string street = map == null ? "" : map.edges.Select(e => e.name ?? "").OrderByDescending(n => n.Length).First();
             string run = TrackCatalog.All.Select(t => t.dragLabel ?? "").OrderByDescending(n => n.Length).First();
-            var names = new[] { ("long", "LITTLE SWITZERLAND"), ("street", street), ("", run), ("", "LAP 3/3  CP 12/12"), ("", "CHECKPOINT 12/12"), ("", "DROP 12.5 mi"), ("", "INDEPENDENCE BOULEVARD SOUTH") }.Where(n => n.Item2 != "").ToArray();
+            var names = new[] { ("long", "LITTLE SWITZERLAND"), ("street", street), ("", run), ("", "LAP 3/3  CP 12/12"), ("", "CHECKPOINT 12/12"), ("", "DROP 12.5 mi") }.Where(n => n.Item2 != "").ToArray();
             foreach (var (tag, said) in names)
             {
                 say.Invoke(hud, new object[] { said });
@@ -502,23 +502,29 @@ namespace PSXRacing.EditorTools
             }
             say.Invoke(hud, new[] { wasSaid });
             // other windows, in the units of a frame of 480 lines and of the 240 of the old picture
-            string tight = null;
+            // - and there every name the city has
+            var every = names.Select(n => n.Item2).Concat(map == null ? new string[0] : map.edges.Select(e => e.name ?? "")).Concat(TrackCatalog.All.Select(t => t.dragLabel ?? ""))
+                             .Where(n => n != "").Distinct().ToArray();
+            int smaller = 0, cutShort = 0;
+            string tight = null, least = "";
             foreach (var (w, h) in new[] { (1280, 720), (3840, 2160), (2560, 1080), (3440, 1440), (1920, 1200), (1280, 960), (1024, 768), (2400, 1080) })
                 foreach (float lines in new[] { 480f, 240f })
                 {
                     var frame = new Vector2(lines * w / h, lines);
                     float left = RaceHUD.NameLeft(on == "phone", frame);
-                    foreach (var (_, said) in names)
+                    foreach (string said in every)
                     {
                         string shown = RaceHUD.NameFit(said, left, frame.x, s => RaceHUD.NameWide(hud.lapText, s), out int size);
                         float end = left + RaceHUD.NameWide(hud.lapText, shown) * size / RaceHUD.NameSize;
                         // (30: half of the timer with ten minutes on it; a letter of the 240-line picture is twice as large on the screen)
                         if (end > frame.x * 0.5f - 30f || size < (lines > 240f ? 9 : 7))
                             tight = (tight == null ? "" : tight + ", ") + w + "x" + h + " at " + lines + " lines \"" + shown + "\" size " + size + " to " + end.ToString("0") + " of " + (frame.x * 0.5f).ToString("0");
-                        else if (size < RaceHUD.NameSize) MenuGoPlayCheck.Line("    " + w + "x" + h + " at " + lines + " lines: \"" + shown + "\" in " + size);
+                        if (size < RaceHUD.NameSize) smaller++;
+                        if (size == RaceHUD.NameLeast && !said.StartsWith(shown)) { cutShort++; if (cutShort <= 4) least += (least == "" ? "" : ", ") + "\"" + said + "\" as \"" + shown + "\" at " + w + "x" + h + "/" + lines; }
                     }
                 }
-            Check(tight == null, on + ": clear of the timer on eight other window shapes too", tight);
+            Check(tight == null, on + ": all " + every.Length + " names are clear of the timer on eight other window shapes, 480 and 240 lines", tight);
+            MenuGoPlayCheck.Line("    in smaller letters " + smaller + " of " + every.Length * 16 + "; at the smallest and shortened " + cutShort + ": " + least);
             yield return Frames(3);
         }
 
@@ -576,8 +582,12 @@ namespace PSXRacing.EditorTools
             while (!OnFoot.ForecourtMode.OnFoot && Time.realtimeSinceStartup - t0 < 30f) yield return null;
             Check(OnFoot.ForecourtMode.OnFoot, "on foot in your own street", SceneManager.GetActiveScene().name);
             var panel = Object.FindFirstObjectByType<OnFoot.FootTouchPanel>();
+            var picture = Object.FindFirstObjectByType<PSXCameraOutput>();
+            var rebuild = typeof(PSXCameraOutput).GetMethod("Rebuild", Any);
             foreach (var (on, w, h, thumbs) in new[] { ("pc", 1920, 1080, false), ("phone", 2400, 1080, true) })
             {
+                picture.minAspect = picture.maxAspect = w / (float)h;
+                rebuild.Invoke(picture, null);
                 MenuKit.ScreenSizeOverride = new Vector2(w, h);
                 FpsOverlay.PhoneForTools = thumbs;
                 if (panel != null) typeof(OnFoot.FootTouchPanel).GetMethod("SetVisible", Any).Invoke(panel, new object[] { thumbs });
