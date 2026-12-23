@@ -10,6 +10,10 @@
 #     the sedan v11: about 6 px, then black). The game samples these sheets with mipmaps, so from the fourth-size mip on
 #     the background bleeds in along every panel edge (blue lines on a yellow car). The islands' edge colours are grown
 #     outward over texels NO face uses; no texel a face samples is touched. Colour only.
+#   SHADE: a shadow baked into the paint that the model no longer has (rearglass-1223; the full-size sedan family v11: a
+#     rectangle of paint x 0.69 round the number plate's recess, whose housing is a trapezoid now, so its corners stood
+#     on the boot lid as a flat darker rectangle). The paint in the box is divided by the factor; `keep` = the bright
+#     bar's own colour, which was never in the shadow.
 import os
 import numpy as np
 from PIL import Image, ImageDraw
@@ -20,6 +24,9 @@ SWATCH = {
 GLOSS = {
     'sedan_98': 'Accord_Sedan_Traffic_v11/Maps/Accord_matmask_hd.png',
 }
+
+_CV = dict(x0=1421, x1=1567, y0=291, y1=350, k=0.69, keep=(170, 180, 187))
+SHADE = {'crown_victoria': _CV, 'fullsize_taxi': _CV, 'fullsize_police': _CV, 'fullsize_trooper': _CV}
 
 PAD = {
     'flatsix_coupe_87': ('flatsix_coupe_87_v08/flatsix_coupe_87_v08.obj', 32),
@@ -49,6 +56,15 @@ def pad(key, rgba):
     out[..., 3] = np.where(out[..., 3] >= 192, 255, 128) if set(np.unique(rgba[..., 3])) <= {128, 255} else out[..., 3]
     return out
 
+def shade(key, rgba):
+    s = SHADE.get(key)
+    if s is None: return rgba
+    out = rgba.copy(); b = out[s['y0']:s['y1'], s['x0']:s['x1'], :3]; c = b.astype(np.float32)
+    lit = np.clip(np.round(c / s['k']), 0, 255)
+    bar = np.abs(c - np.array(s['keep'], np.float32)).max(-1) <= 6
+    b[:] = np.where(bar[..., None], c, lit).astype(np.uint8)
+    return out
+
 def _block(key, a, value):
     s = SWATCH.get(key)
     if s is None: return a
@@ -61,10 +77,10 @@ def colour(key, rgba, cars):
         m = np.asarray(Image.open(os.path.join(cars, GLOSS[key])).convert('RGBA'))
         gloss = (rgba[..., 3] >= 128) | (m[..., 0] >= 128) | (m[..., 1] >= 128) | (m[..., 3] >= 128)
         rgba = rgba.copy(); rgba[..., 3] = np.where(gloss, 255, 128)
-    rgba = pad(key, rgba)
+    rgba = shade(key, pad(key, rgba))
     return _block(key, rgba, SWATCH[key]['rgb'] + (255,)) if key in SWATCH else rgba
 
 def normal(key, rgb): return _block(key, rgb, (128, 128, 255) + (255,) * (rgb.shape[-1] - 3))
 def orm(key, rgba): return _block(key, rgba, SWATCH[key]['orm']) if key in SWATCH else rgba
 def matmask(key, rgba): return _block(key, rgba, (255, 0, 0, 0))
-def touched(key): return key in SWATCH or key in GLOSS or key in PAD
+def touched(key): return key in SWATCH or key in GLOSS or key in PAD or key in SHADE
