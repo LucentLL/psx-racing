@@ -4100,11 +4100,11 @@ namespace PSXRacing.LifeSim
                                               : Upgrades.TorqueIn(spec.peakTorqueNm) + " → " +
                                                 Upgrades.TorqueText(effTqNm), ref y,
                     effTqNm != spec.peakTorqueNm);
-            SpecRow("MASS", effKg == spec.kg ? spec.kg + " kg"
-                                             : spec.kg + " → " + effKg + " kg", ref y,
+            SpecRow("MASS", effKg == spec.kg ? Upgrades.WeightText(spec.kg)
+                                             : Upgrades.WeightIn(spec.kg).ToString("N0") + " → " + Upgrades.WeightText(effKg), ref y,
                     effKg != spec.kg);
             SpecRow("POWER TO WEIGHT", effKg > 0
-                    ? (CarSpec.ToHp(effHp) / (float)effKg * 1000f).ToString("0") + " hp/tonne" : "—", ref y);
+                    ? Upgrades.PowerToWeightIn(CarSpec.ToHp(effHp), effKg) + " " + Upgrades.PowerToWeightUnit : "—", ref y);
 
             y -= 12f;
             MenuKit.Label(body, "DETAILS", 15, new Vector2(0.5f, 1f), new Vector2(ColL, y),

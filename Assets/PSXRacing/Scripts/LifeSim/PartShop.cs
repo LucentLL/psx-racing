@@ -181,7 +181,11 @@ namespace PSXRacing.LifeSim
         }
 
         static Num N(string label, string from, string to, string gain, bool good = true) =>
-            new Num { label = label, from = from, to = to, gain = gain, good = good, same = from == to };
+            new Num { label = label, from = from, to = to, gain = gain, good = good, same = Same(from, to) };
+
+        /// <summary>"1.05" and "1.05 G" are the same number; "15" and "150 MPH" are not.</summary>
+        static bool Same(string from, string to) =>
+            from != "" && to.StartsWith(from) && (to.Length == from.Length || !char.IsDigit(to[from.Length]) && to[from.Length] != '.');
 
         static string Signed(int d) => (d > 0 ? "+" : "") + d;
 
@@ -215,8 +219,8 @@ namespace PSXRacing.LifeSim
                     r.Add(N("POWER", a + "", b + " HP", Signed(b - a)));
                     int ta = Upgrades.TorqueIn(p.fromTqNm), tb = Upgrades.TorqueIn(p.toTqNm);
                     r.Add(N("TORQUE", ta + "", tb + " " + Upgrades.TorqueUnit.ToUpperInvariant(), Signed(tb - ta)));
-                    int pa = PerTonne(a, kg), pb = PerTonne(b, kg);
-                    r.Add(N("POWER TO WEIGHT", pa + "", pb + " HP/T", Signed(pb - pa)));
+                    int pa = Upgrades.PowerToWeightIn(a, kg), pb = Upgrades.PowerToWeightIn(b, kg);
+                    r.Add(N("POWER TO WEIGHT", pa + "", pb + " " + Upgrades.PowerToWeightUnit.ToUpperInvariant(), Signed(pb - pa)));
                     bool blown = car.supercharged && !l.kit;
                     int va = Speed(spec.BuildTopSpeedMps(from, blown, l.kit)), vb = Speed(spec.BuildTopSpeedMps(stage, blown, l.kit));
                     r.Add(N("TOP SPEED", va + "", vb + " " + SpeedUnit, Signed(vb - va)));
@@ -224,10 +228,11 @@ namespace PSXRacing.LifeSim
                 }
                 case Upgrades.Kind.Weight:
                 {
-                    r.Add(N("WEIGHT", p.fromVal + "", p.toVal + " KG", "-" + (p.fromVal - p.toVal)));
+                    int wa = Upgrades.WeightIn(p.fromVal), wb = Upgrades.WeightIn(p.toVal);
+                    r.Add(N("WEIGHT", wa.ToString("N0"), wb.ToString("N0") + " " + Upgrades.WeightUnit.ToUpperInvariant(), Signed(wb - wa)));
                     int hp = CarSpec.ToHp(Upgrades.EffectiveHp(car, spec));
-                    int pa = PerTonne(hp, p.fromVal), pb = PerTonne(hp, p.toVal);
-                    r.Add(N("POWER TO WEIGHT", pa + "", pb + " HP/T", Signed(pb - pa)));
+                    int pa = Upgrades.PowerToWeightIn(hp, p.fromVal), pb = Upgrades.PowerToWeightIn(hp, p.toVal);
+                    r.Add(N("POWER TO WEIGHT", pa + "", pb + " " + Upgrades.PowerToWeightUnit.ToUpperInvariant(), Signed(pb - pa)));
                     break;
                 }
                 case Upgrades.Kind.Brakes:
@@ -268,7 +273,6 @@ namespace PSXRacing.LifeSim
 
         static void ModChanges(OwnedCar car, CarSpec spec, Line l, List<Num> r)
         {
-            bool own = Upgrades.Bought(car, l.mod.Value);
             switch (l.mod.Value)
             {
                 case Upgrades.Mod.Supercharger:
@@ -288,18 +292,10 @@ namespace PSXRacing.LifeSim
                     r.Add(N("DIFF LOCK, POWER OFF", fd + "", "100%", Signed(100 - fd), good: false));
                     break;
                 }
-                default:
-                {
-                    // An adjustable part changes nothing until it is set: say how much it opens.
-                    int n = 0;
-                    foreach (var _ in CarSetupGate.OpenedBy(car, spec, l.mod.Value)) n++;
-                    r.Add(new Num { label = own ? "SETTINGS OPEN" : "SETTINGS IT OPENS", from = "", to = n.ToString(), gain = "", good = true });
-                    break;
-                }
+                // An adjustable part changes no number until it is set: the page says what it opens instead.
             }
         }
 
-        static int PerTonne(int hp, int kg) => kg > 0 ? Mathf.RoundToInt(hp / (float)kg * 1000f) : 0;
         static string G(float g) => g.ToString("0.00");
         static string GainG(float a, float b) => (b - a >= 0.005f ? "+" : "") + (b - a).ToString("0.00");
         static string Drop(int mm) => mm == 0 ? "STOCK" : "-" + mm;

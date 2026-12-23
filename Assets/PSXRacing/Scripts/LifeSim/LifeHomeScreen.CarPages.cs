@@ -33,8 +33,8 @@ namespace PSXRacing.LifeSim
             Tile(0, "TOP SPEED", topBuilt + " " + SpeedUnits.Label, topBuilt != topStock ? topStock.ToString() : null);
             Tile(1, "POWER", CarSpec.ToHp(effHp) + " HP", effHp != spec.hp ? CarSpec.ToHp(spec.hp).ToString() : null);
             Tile(2, "TORQUE", Upgrades.TorqueText(effNm).ToUpperInvariant(), effNm != spec.peakTorqueNm ? Upgrades.TorqueIn(spec.peakTorqueNm).ToString() : null);
-            Tile(3, "WEIGHT", effKg + " KG", effKg != spec.kg ? spec.kg.ToString() : null);
-            Tile(4, "POWER TO WEIGHT", effKg > 0 ? (CarSpec.ToHp(effHp) / (float)effKg * 1000f).ToString("0") + " HP A TONNE" : "-", null);
+            Tile(3, "WEIGHT", Upgrades.WeightText(effKg).ToUpperInvariant(), effKg != spec.kg ? Upgrades.WeightIn(spec.kg).ToString("N0") : null);
+            Tile(4, "POWER TO WEIGHT", effKg > 0 ? Upgrades.PowerToWeightIn(CarSpec.ToHp(effHp), effKg) + " " + Upgrades.PowerToWeightUnit.ToUpperInvariant() : "-", null);
             Tile(5, "YEAR", spec.modelYear.ToString(), null);
             y -= 2f * (th + G);
 

@@ -129,7 +129,7 @@ namespace PSXRacing.LifeSim
             tuneCells.Clear();
             tuneFacts = tuneHelp = null;
             var pageRows = CarSetupTable.Page(setupPage);
-            if (pageRows.Length > 0 && System.Array.IndexOf(pageRows, setupSel) < 0) setupSel = pageRows[0];
+            if (pageRows.Length > 0 && System.Array.IndexOf(pageRows, setupSel) < 0) setupSel = TuneFirst(setupPage);
 
             float y = TuneTabs(car, spec, -4f);
             const float FootH = 70f;
@@ -144,6 +144,9 @@ namespace PSXRacing.LifeSim
             TuneFactTiles(car, spec, setup, basis, footTop + 8f + factsH, factsH);
             TuneFoot(car, spec, setup, basis, footTop, FootH);
         }
+
+        /// <summary>The setting in the page's first row.</summary>
+        static SetupParam TuneFirst(SetupPage page) => TuneRows[(int)page] != null ? TuneRows[(int)page][0].a : CarSetupTable.Page(page)[0];
 
         // ---------------- the systems ----------------
 
@@ -161,7 +164,7 @@ namespace PSXRacing.LifeSim
                     // Leaving a page is a commit point: what was set is on disk before the page is torn down.
                     FlushSetup();
                     setupPage = (SetupPage)cap;
-                    setupSel = CarSetupTable.Page(setupPage)[0];
+                    setupSel = TuneFirst(setupPage);
                     Rebuild();
                 });
                 Transform p = b.transform;
@@ -192,10 +195,10 @@ namespace PSXRacing.LifeSim
             }
             y -= 26f;
 
-            float step = Mathf.Min((y - bottom + 4f) / rows.Length, 72f), h = step - 4f;
+            float step = Mathf.Min((y - bottom + 4f) / rows.Length, 86f), h = step - 4f;
             foreach (var r in rows)
             {
-                EvRound(body, "TuneRow", ColL, y, ColW, h, new Color(0.10f, 0.10f, 0.105f, 1f), 9f);
+                EvRound(body, "TuneRow", ColL, y, ColW, h, new Color(0.15f, 0.15f, 0.155f, 1f), 9f);
                 var name = EvLine(r.name, 22, ColL + 12f, y, labelW - 20f, h, Color.white, TextAnchor.MiddleLeft, true, null, PsSq);
                 var row = r;
                 tuneCells.Add(() => name.color = setupSel == row.a || row.b.HasValue && setupSel == row.b.Value ? MenuKit.Accent : Color.white);
@@ -221,25 +224,29 @@ namespace PSXRacing.LifeSim
             float in0 = 3f, bh = h - 6f;
             float vx = x + Aw + 6f, vw = w - 2f * (Aw + 6f), cy = y - in0;
             EvRound(body, "TuneValue", vx, cy, vw, bh, PsDeep, 7f);
-            float block = 45f, t = cy - (bh - block) * 0.5f;
+            // Five rows on a phone: too low for two lines, so the ends stand beside the value and the bar right under it.
+            bool low = bh < 46f;
+            float block = low ? 34f : 45f, t = cy - (bh - block) * 0.5f;
             float tagW = tag == "" ? 0f : 44f;
             if (tag != "") EvLine(tag, 20, vx + 8f, t, tagW, 25f, MenuKit.Dim, TextAnchor.MiddleLeft, true, null, PsSq);
             var value = EvLine("8", 24, vx + 6f + tagW, t, vw - 12f - 2f * tagW, 25f, Color.white, TextAnchor.MiddleCenter, true, null, PsSq);
 
             // The bar: lowest and highest at its ends, a notch at the factory setting, filled from there to here.
-            string lo = TuneShort(range, -1f), hi = TuneShort(range, 1f);
+            string lo = TuneShort(p, range, -1f), hi = TuneShort(p, range, 1f);
             float ew = tag != "" ? 0f : Mathf.Max(EvTextW(lo, 20, false), EvTextW(hi, 20, false)) * 0.8f + 4f;
-            float bx = vx + 10f + (ew > 0f ? ew + 6f : 0f), bw = vw - 2f * (bx - vx), by = t - 32f;
+            float bx = vx + 10f + (ew > 0f && !low ? ew + 6f : 0f), bw = vw - 2f * (bx - vx), by = t - (low ? 26f : 32f);
             if (ew > 0f)
             {
-                EvLine(lo, 20, vx + 10f, t - 24f, ew, 21f, PsGrey, TextAnchor.MiddleLeft, false, null, 0.8f);
-                EvLine(hi, 20, vx + vw - 10f - ew, t - 24f, ew, 21f, PsGrey, TextAnchor.MiddleRight, false, null, 0.8f);
+                float ey = low ? t - 1f : t - 24f;
+                EvLine(lo, 20, vx + 10f, ey, ew, 21f, PsGrey, TextAnchor.MiddleLeft, false, null, 0.8f);
+                EvLine(hi, 20, vx + vw - 10f - ew, ey, ew, 21f, PsGrey, TextAnchor.MiddleRight, false, null, 0.8f);
             }
+            float kh = low ? 12f : 16f;
             PcRect(body, "TuneTrack", bx, by, bw, 6f, PsSlot);
             var fill = PcRect(body, "TuneFill", bx, by, 2f, 6f, MenuKit.Accent);
             float def01 = range.Fill01(0f);
-            PcRect(body, "TuneNotch", bx + bw * def01 - 1f, by + 4f, 2f, 14f, new Color(1f, 1f, 1f, 0.6f));
-            var knob = PcRect(body, "TuneKnob", bx, by + 5f, 6f, 16f, Color.white);
+            PcRect(body, "TuneNotch", bx + bw * def01 - 1f, by + (kh - 8f) * 0.5f, 2f, kh - 2f, new Color(1f, 1f, 1f, 0.6f));
+            var knob = PcRect(body, "TuneKnob", bx, by + (kh - 6f) * 0.5f, 6f, kh, Color.white);
 
             int gear = CarSetupTable.GearIndex(p);
             void Draw()
@@ -249,12 +256,12 @@ namespace PSXRacing.LifeSim
                 var built = gear >= 0 ? TunedRatios(setup, basis) : null;
                 value.text = built != null && gear < built.Length
                     ? (built[gear] * range.display).ToString("F" + range.decimals) + (string.IsNullOrEmpty(range.unit) ? "" : " " + range.unit)
-                    : range.Text(v);
+                    : TuneText(p, range, v);
                 value.color = Mathf.Abs(v) > 1e-4f ? MenuKit.Accent : Color.white;
                 float at = range.Fill01(v), a = Mathf.Min(at, def01) * bw, b = Mathf.Max(at, def01) * bw;
                 fill.anchoredPosition = new Vector2(bx + a, by);
                 fill.sizeDelta = new Vector2(Mathf.Max(0f, b - a), 6f);
-                knob.anchoredPosition = new Vector2(bx + at * bw - 3f, by + 5f);
+                knob.anchoredPosition = new Vector2(bx + at * bw - 3f, by + (kh - 6f) * 0.5f);
             }
             Draw();
             tuneCells.Add(Draw);
@@ -280,7 +287,19 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>A range's end without its unit (the value has it).</summary>
-        static string TuneShort(CarSetupRange r, float t) => (r.Value(t) * r.display).ToString("F" + Mathf.Min(r.decimals, 1));
+        static string TuneShort(SetupParam p, CarSetupRange r, float t) => p == SetupParam.RideHeight ? TuneSigned(TuneDrop(r, t)) : (r.Value(t) * r.display).ToString("F" + Mathf.Min(r.decimals, 1));
+
+        /// <summary>A value as the page prints it. The ride height is told against the factory's: the length of
+        /// the spring at rest ("300 mm") says nothing to a driver.</summary>
+        static string TuneText(SetupParam p, CarSetupRange r, float t)
+        {
+            if (p != SetupParam.RideHeight) return r.Text(t);
+            int mm = TuneDrop(r, t);
+            return mm == 0 ? "0 mm (stock)" : TuneSigned(mm) + " mm";
+        }
+
+        static int TuneDrop(CarSetupRange r, float t) => Mathf.RoundToInt((r.Value(t) - CarController.DefaultRestLength) * 1000f);
+        static string TuneSigned(int mm) => (mm > 0 ? "+" : "") + mm;
 
         void TuneSelect(SetupParam p)
         {
@@ -307,11 +326,26 @@ namespace PSXRacing.LifeSim
             string at = range.absent ? "NONE"
                 : built != null && g < built.Length ? (built[g] * range.display).ToString("F" + range.decimals)
                 // A part on the way out (a weld over a set diff) leaves its old value unused: the car runs the factory one.
-                : range.Text(0f);
+                : TuneText(p, range, 0f);
             float arrow = can ? 26f : 0f;
-            EvLine((tag == "" ? "" : tag + "   ") + at, 22, X(44f), top, w - 54f - arrow, 24f, PsGrey, TextAnchor.MiddleLeft, true, t, PsSq);
-            EvLine(no, 20, X(44f), top - 23f, w - 54f - arrow, 22f, can ? MenuKit.Accent : PsGrey, TextAnchor.MiddleLeft, false, t, PsSq);
-            if (can) PsIcon(t, "more", X(w - 30f), -(bh - 18f) * 0.5f, 18f, MenuKit.Accent);
+            // The part by its name in the shop, not "SUSPENSION STAGE 3".
+            if (can && line.IsLadder) no = "NEEDS " + PartShop.StageName(spec, line, stage) + ", STAGE " + stage;
+            string val = (tag == "" ? "" : tag + "   ") + at;
+            // The setting and its value read first; what is missing is the quiet line, and the arrow the way to it.
+            Color valInk = new Color(0.84f, 0.84f, 0.86f, 1f);
+            float room = w - 54f - arrow;
+            if (bh < 46f)
+            {
+                float vw = Mathf.Min(room * 0.4f, EvTextW(val, 22, true) * PsSq + 6f);
+                EvLine(val, 22, X(44f), 0f, vw, bh, valInk, TextAnchor.MiddleLeft, true, t, PsSq);
+                EvLine(no, 20, X(44f + vw + 12f), 0f, room - vw - 12f, bh, PsGrey, TextAnchor.MiddleLeft, false, t, PsSq);
+            }
+            else
+            {
+                EvLine(val, 22, X(44f), top, room, 24f, valInk, TextAnchor.MiddleLeft, true, t, PsSq);
+                EvLine(no, 20, X(44f), top - 23f, room, 22f, PsGrey, TextAnchor.MiddleLeft, false, t, PsSq);
+            }
+            if (can) PsIcon(t, "arrow", X(w - 34f), -(bh - 22f) * 0.5f, 22f, MenuKit.Accent);
         }
 
         /// <summary>The part in the shop that opens a setting on this car, and the stage of it; null when none can.</summary>
@@ -337,7 +371,7 @@ namespace PSXRacing.LifeSim
             const float Gap = 8f;
             float lw = Mathf.Floor(ColW * 0.58f), half = (lw - Gap) * 0.5f;
             int gears = Mathf.Min(basis.GearCount, CarSetup.MaxGears), rows = 1 + (gears + 1) / 2;
-            float step = Mathf.Min((y - bottom + 4f) / rows, 72f), h = step - 4f;
+            float step = Mathf.Min((y - bottom + 4f) / rows, 86f), h = step - 4f;
             float top = y;
             TuneCell(car, spec, setup, basis, SetupParam.FinalDrive, ColL, y, lw, h, "FINAL");
             y -= step;
@@ -480,7 +514,7 @@ namespace PSXRacing.LifeSim
                 default:
                 {
                     float frac = V(SetupParam.AeroLevel);
-                    F("AT " + Kmh(b.topSpeedMps * 3.6f), Mathf.RoundToInt(frac * mass) + " KG OF DOWNFORCE");
+                    F("AT " + Kmh(b.topSpeedMps * 3.6f), Upgrades.WeightText(Mathf.RoundToInt(frac * mass)).ToUpperInvariant() + " OF DOWNFORCE");
                     F("OF THE CAR'S WEIGHT", Mathf.RoundToInt(frac * 100f) + " %");
                     F("ON THE FRONT", Mathf.RoundToInt(V(SetupParam.AeroBalance) * 100f) + " %");
                     break;
@@ -497,7 +531,7 @@ namespace PSXRacing.LifeSim
             float bw = Mathf.Clamp(ColW * 0.125f, 118f, 150f);
             const float Gap = 8f;
             float hw = ColW - 3f * (bw + Gap) - 4f;
-            EvRound(body, "TuneHelp", ColL, top, hw, h, PsBox, 10f);
+            EvRound(body, "TuneHelp", ColL, top, hw, h, EvCardBg, 10f);
             var head = EvLine("8", 20, ColL + 14f, top - 3f, hw - 28f, 22f, MenuKit.Accent, TextAnchor.MiddleLeft, true, null, PsSq);
             var text = MenuKit.Para(body, "8", 20, new Vector2(0.5f, 1f), new Vector2(ColL + 14f, top - 24f), out _, TextAnchor.UpperLeft, Color.white, hw - 28f);
             text.rectTransform.sizeDelta = new Vector2(hw - 28f, h - 24f);
