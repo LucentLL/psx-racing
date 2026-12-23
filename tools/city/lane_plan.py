@@ -1022,6 +1022,7 @@ def main(today=frozenset(), sourced=None):
     # narrower one (then that, but never under MED_MIN_M: a kerbed median the game has today is not paved over). Where the county
     # drew both carriageways as one pavement the inner edges are not known, and the lanes keep off a narrow median altogether.
     TWIN_GAP_M, MED_MIN_M = 0.6, 1.2
+    HALVES_APART = os.environ.get('LP_APART', '1') == '1'; HALVES_GAP_M, HALVES_PUSH_M = 0.1, 2.5
     def inner_survey(oi, so):
         w_ = whereE.get(oi)
         if w_ is None: return None
@@ -1030,6 +1031,10 @@ def main(today=frozenset(), sourced=None):
     def inner_room(d, dl, oi, so):
         # how much the two inner edges (lanes + shoulder) may reach towards each other in all
         base_ = left_lanes(d['ei']) + left_lanes(oi); today = dl - edges[d['ei']]['plus'] - edges[oi]['plus']
+        if HALVES_APART and dl - base_ <= TWIN_GAP_M:
+            # (LANES-11, 12-23) two halves whose lanes do not fit between the map's two lines (South Boulevard: 7 m apart, two lanes each) no
+            # longer lie over each other: their inner shoulders shrink to a line's own width and what is still missing the lanes go outwards
+            return dl - HALVES_GAP_M + sum(max(0.0, LC.PROFILES[newProf[q_]][3] - 0.15) for q_ in (d['ei'], oi))
         if today <= TWIN_GAP_M or not KEEP_MEDIANS: return max(dl - TWIN_GAP_M, min(base_, dl + 50.0))
         a_, b_ = d['L' if d['fwd'] else 'R'], inner_survey(oi, so)
         if a_ is None or b_ is None: return dl - min(today, max(today - 1.0, 3.0))          # (a wide median may lose a metre)
@@ -1041,8 +1046,11 @@ def main(today=frozenset(), sourced=None):
         r_ = sampled(raw_shift, oi, so, lambda t, f: t[0]); ot = 0.0 if r_ is None else (r_[0] if r_[1] else -r_[0])
         room = ROOM[ci, i] - (left_lanes(d["ei"]) + left_lanes(oi))
         ex = me + ot - room
-        if ex <= 0.01 or me <= 0.0: continue
-        cap_ = me - ex * me / (me + max(0.0, ot)); newV.setdefault(ci, []).append((i + 1, cap_ if d["fwd"] else -cap_, d["fwd"])); cut_sh += 1
+        if ex <= 0.01: continue
+        in_ = max(0.0, me) + max(0.0, ot); out_ = min(HALVES_PUSH_M, 0.5 * (ex - in_)) if HALVES_APART and ex > in_ else 0.0
+        if me <= 0.0 and out_ <= 0.01: continue
+        if out_ > 0.0: stats["samples: lanes pushed outwards off the other carriageway"] += 1
+        cap_ = min(me, 0.0) - out_ if out_ > 0.0 else me - ex * me / in_; newV.setdefault(ci, []).append((i + 1, cap_ if d["fwd"] else -cap_, d["fwd"])); cut_sh += 1
     for ci, lst in newV.items():
         V, known, short = raw_shift[ci]; V = list(V); X = Xs[ci]
         mph = max(chain_mph(edges[ei]) for ei, _ in chains[ci]); rate = max(20.0, mph * mph / 60.0 if mph <= 40 else mph); k_ = 1.0 / (LANE_EASE * rate)
