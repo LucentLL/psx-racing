@@ -940,10 +940,20 @@ def main(today=frozenset(), sourced=None):
             # (ROADSALL, 12-23) a carriageway of a divided road between its real edges: a pavement a lane wider than its lanes has that lane on the
             # median side (a left turn's, painted when a photograph has told its count), so the through lanes stand by the outer kerb; else the middle
             e_ = edges[d["ei"]]; lw = LC.PROFILES[newProf[d["ei"]]][2] * LC.LANE; inn, out_ = (d["L"], d["R"]) if d["fwd"] else (d["R"], d["L"])
-            if inn + out_ - lw < 3.3: v = (inn - out_) * 0.5 - (B[i][0] - B[i][1]) * 0.5 * (1.0 if d["fwd"] else -1.0)
+            if DIV_RATE <= 0:
+                # (LANES-8, the line gate) the outer kerb without its short bulges (a right turn's bay does not move the lanes: West W T Harris Boulevard
+                # e6392 swung 2 m), and no jump between "in the middle" and "by the outer kerb" where the pavement passes a lane's width more
+                if outK[i] is not None: out_ = min(out_, outK[i])
+                slack = inn + out_ - lw
+                if slack > 2.2: v = -(out_ - max(0.6, 1.1 - 0.5 * (slack - 2.2) / 1.1) - 0.5 * lw) - offN[d["ei"]]; divd["lanes by the outer kerb"] += 1
+                else: v = (inn - out_) * 0.5 - (B[i][0] - B[i][1]) * 0.5 * (1.0 if d["fwd"] else -1.0)
+            elif inn + out_ - lw < 3.3: v = (inn - out_) * 0.5 - (B[i][0] - B[i][1]) * 0.5 * (1.0 if d["fwd"] else -1.0)
             else: v = -(out_ - 0.6 - 0.5 * lw) - offN[d["ei"]]; divd["lanes by the outer kerb"] += 1
             return (v if d["fwd"] else -v) if abs(v) <= DIV_SHIFT_M else None
         if DIVIDED and not short and edges[ch[0][0]]["oneway"] and edges[ch[0][0]]["name"]:
+            iK = [i for i, d in enumerate(S) if d["L"] is not None and d["R"] is not None and not d["jz"]]; outK = [None] * len(S)
+            if iK:
+                for i, v_ in zip(iK, no_bulge([xs[i] for i in iK], [S[i]["R" if S[i]["fwd"] else "L"] for i in iK], DENT_M, BULGE_CUT_M)): outK[i] = v_
             raw = [div_shift(i, d) if d["L"] is not None and d["R"] is not None and not d["jz"] else None for i, d in enumerate(S)]
         else: raw = [None if short else ((LR[i][0] - LR[i][1]) * 0.5 - (B[i][0] - B[i][1]) * 0.5) if (LR[i] is not None and not d["jz"] and abs(LR[i][0] - LR[i][1]) * 0.5 <= MAX_SHIFT) else None for i, d in enumerate(S)]
         sh = [None] * len(S)
@@ -1267,8 +1277,11 @@ def main(today=frozenset(), sourced=None):
                 sh_ = LC.PROFILES[newProf[d["ei"]]][3 if (k_ == 0) == d["fwd"] else 4]
                 lim_ = rule[i] - sh_ + max(3.6 if keep[d["ei"]] else 1.4, sh_)   # (a parking lane outside an edge line: 3.6 m at most)
                 if DIVIDED and edges[d["ei"]]["oneway"] and edges[d["ei"]]["name"] and raw[i] is not None:
-                    lim_ = 1e8 if (k_ == 0) == d["fwd"] and (ci, i) in TWIN else max(lim_, rule[i] - sh_ + DIV_OUT_M)
-                elif DIVIDED and (k_ == 0) == d["fwd"] and (ci, i) in TWIN: lim_ = 1e8
+                    if DIV_RATE > 0: lim_ = 1e8 if (k_ == 0) == d["fwd"] and (ci, i) in TWIN else max(lim_, rule[i] - sh_ + DIV_OUT_M)
+                    # (LANES-8, the line gate) a strip outside the lanes is a shoulder, 4 m at the most, and it has its edge line; without one 1.4 m
+                    elif (k_ == 0) == d["fwd"] and (ci, i) in TWIN: lim_ = rule[i] - sh_ + 3.8
+                    elif keep[d["ei"]]: lim_ = max(lim_, rule[i] - sh_ + 3.8)
+                elif DIVIDED and (k_ == 0) == d["fwd"] and (ci, i) in TWIN: lim_ = 1e8 if DIV_RATE > 0 else rule[i] - sh_ + 3.8
                 lim_ = min(lim_, max(twinCap.get((ci, i, k_), 1e9), rule[i] - sh_ + 0.15))
                 cap[i + 1] = lim_
                 if T[i + 1] > lim_ + 0.005 or Tc[i + 1] > lim_ + 0.005: Tc[i + 1] = min(Tc[i + 1], lim_); capped = True
