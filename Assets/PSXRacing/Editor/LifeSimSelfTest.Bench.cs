@@ -46,8 +46,10 @@ namespace PSXRacing.EditorTools
             try
             {
                 // The result so far after each part: a run cut short still tells what it found.
+                string only = System.Environment.GetEnvironmentVariable("PSX_BENCH_ONLY");   // a re-check of some of them
                 foreach (var t in new System.Action[] { TestBenchLooks, TestBenchRepairs, TestBenchTwoRows, TestBenchMishaps, TestHiddenRules, TestBenchBelief })
                 {
+                    if (!string.IsNullOrEmpty(only) && System.Array.IndexOf(only.Split(','), t.Method.Name) < 0) continue;
                     float t0 = Time.realtimeSinceStartup;
                     Guard(t.Method.Name, t);
                     Line("    (" + t.Method.Name + ": " + (Time.realtimeSinceStartup - t0).ToString("0") + " s, " + failures + " failed so far)");
@@ -169,7 +171,10 @@ namespace PSXRacing.EditorTools
         static void BenchDump(Transform t, int depth, StringBuilder sb)
         {
             sb.Append(depth).Append(' ').Append(t.name).Append(t.gameObject.activeSelf ? "" : " (off)");
-            if (t is RectTransform rt) sb.Append(' ').Append(rt.anchoredPosition).Append(rt.sizeDelta);
+            // (not the root canvas's own place and size: the engine sets those from the window whenever it next updates its
+            // canvases, during the build of one page and after that of the next. No page writes them.)
+            var cv = t.GetComponent<Canvas>();
+            if (t is RectTransform rt && (cv == null || !cv.isRootCanvas)) sb.Append(' ').Append(rt.anchoredPosition).Append(rt.sizeDelta);
             var tx = t.GetComponent<Text>();
             if (tx != null) sb.Append(" \"").Append(tx.text).Append("\" ").Append(tx.color).Append(' ').Append(tx.fontSize).Append(tx.fontStyle);
             else { var g = t.GetComponent<Graphic>(); if (g != null) sb.Append(' ').Append(g.color); }
