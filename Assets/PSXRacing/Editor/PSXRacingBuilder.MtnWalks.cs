@@ -27,7 +27,18 @@ namespace PSXRacing.EditorTools
         static readonly List<Vector3[]> t3wPaved = new List<Vector3[]>();
 
         static readonly System.Text.StringBuilder t3wDebug = new System.Text.StringBuilder();
-        static void T3wReset() { t3wFronts.Clear(); t3wSolid.Clear(); t3wPaved.Clear(); }
+        /// <summary>Where cast steps come down: nothing stands before them.</summary>
+        static readonly List<Vector3> t3wSteps = new List<Vector3>();
+        /// <summary>The benches, boards and bins, a mesh each 300 m or so, in the blocks' own materials.</summary>
+        static readonly Dictionary<int, TownBuf> t3wThings = new Dictionary<int, TownBuf>();
+        static void T3wEmitThings(Transform parent)
+        {
+            if (t3wThings.Count == 0) return;
+            if (mkModels != null && mkModels.Count > 0) MkMerge(t3wThings, new Dictionary<int, TownBuf>());
+            foreach (var kv in t3wThings) TownEmit(kv.Value, "StreetThings_" + kv.Key, parent);
+            t3wThings.Clear();
+        }
+        static void T3wReset() { t3wThings.Clear(); t3wSteps.Clear(); t3wFronts.Clear(); t3wSolid.Clear(); t3wPaved.Clear(); }
         static void T3wSolid(List<Vector3> ring) => t3wSolid.Add(ring.ToArray());
         /// <summary>A shop's street front: its wall from a to c, and how far its board walk or porch comes out of it.</summary>
         static void T3wFront(List<Vector3> ring, Vector3 a, Vector3 c, Vector3 outN, float deck, float st, int side, bool shop)
@@ -42,7 +53,7 @@ namespace PSXRacing.EditorTools
         {
             float halfW = RoadWidth * 0.5f, e0 = halfW + 0.95f, e1 = halfW + 2.75f;
             const float Lift = 0.05f, Slab = 1.9f; const int Sub = 2;
-            int runs = 0, panels = 0, dropped = 0, courts = 0; float metres = 0f;
+            int runs = 0, panels = 0, dropped = 0, courts = 0, things = 0; float metres = 0f;
             foreach (float side in new[] { -1f, 1f })
             {
                 int n = pts.Count; var walkOut = new float[n];
@@ -158,7 +169,7 @@ namespace PSXRacing.EditorTools
                 row.Sort((x, y) => x.st.CompareTo(y.st));
                 for (int k = 0; k < row.Count; k++)
                 {
-                    if (Court(row[k].p, row[k].q, row[k].o, false)) courts++;
+                    if (Court(row[k].p, row[k].q, row[k].o, false)) { courts++; things += T3StreetThings(t3wThings, row[k].p, row[k].q, row[k].o); }
                     if (k + 1 < row.Count) { float gap = Vector3.Distance(Flat(row[k].q), Flat(row[k + 1].p)); if (gap > 0.15f && gap < 6.5f) Court(row[k].q, row[k + 1].p, (row[k].o + row[k + 1].o).normalized, true); }
                 }
                 Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);
@@ -201,7 +212,7 @@ namespace PSXRacing.EditorTools
                 }
             }
             if (Environment.GetEnvironmentVariable("T3W_DEBUG") == "1") Log(t3wDebug.ToString());
-            return $"{panels} sidewalk panels, {metres:0} m in {runs} stretches from door to door ({dropped} stretches without two shop fronts not laid), {courts} forecourts before {t3wFronts.Count} shop fronts";
+            return $"{panels} sidewalk panels, {metres:0} m in {runs} stretches from door to door ({dropped} stretches without two shop fronts not laid), {courts} forecourts before {t3wFronts.Count} shop fronts, {things} benches, boards and bins on them";
         }
 
         // ------------------------------------------------------------ lawns
@@ -357,6 +368,49 @@ namespace PSXRacing.EditorTools
                 MkQuad(surf, "sidepaint", On(stop, l0), On(stop, l1), On(i1, l1), On(i1, l0), new Vector2(sideWhiteU - 0.002f, k * 0.1f), new Vector2(sideWhiteU + 0.002f, k * 0.1f), new Vector2(sideWhiteU + 0.002f, k * 0.1f + 0.04f), new Vector2(sideWhiteU - 0.002f, k * 0.1f + 0.04f), Vector3.up);
             }
             return true;
+        }
+        /// <summary>What stands before a mountain town's shops: a slatted bench under the window, a board out by the walk, a bin. On the forecourt only, clear of
+        /// every step.</summary>
+        static int T3StreetThings(Dictionary<int, TownBuf> bufs, Vector3 p, Vector3 q, Vector3 o)
+        {
+            int ck = (StageCorridor(p.x, p.z, 60f, out RoadFoot pf) ? pf.s0 : 0) / 75; if (!bufs.TryGetValue(ck, out var buf)) bufs[ck] = buf = new TownBuf();
+            bool kit = mkModels != null && mkModels.Count > 0; string wood = kit ? "mkm:Wood" : "darkwood", iron = kit ? "mkm:Charcoal" : "black"; int n = 0, h = Hash(p.x * 1.7f + q.z, p.z - q.x);
+            Vector3 d = q - p; d.y = 0f; float L = d.magnitude; if (L < 4.5f) return 0; d /= L; o.y = 0f; o.Normalize(); Vector3 up = Vector3.up;
+            Vector3 On(float s, float a) { Vector3 x = Flat3(p) + d * s + o * a; x.y = DrapeY(x.x, x.z) + 0.045f; return x; }
+            bool Free(Vector3 x, float r) { foreach (var s in t3wSteps) { Vector3 e = s - x; e.y = 0f; if (e.sqrMagnitude < (r + 1.15f) * (r + 1.15f)) return false; } return WorldKeepBits(x.x, x.z) >= 0 && !OnWorldRoad(x.x, x.z, 1f); }
+            float Deep(float s) { for (float a = 0.4f; a < 5f; a += 0.2f) { Vector3 x = Flat3(p) + d * s + o * a; bool on = false; foreach (var r in t3wPaved) if (MsInRing(r, x.x, x.z)) { on = true; break; } if (!on) return a; } return 5f; }
+            float sb = h % 2 == 0 ? L * 0.24f : L * 0.76f, sc = L - sb;
+            if (h % 4 != 0 && Deep(sb) > 1.1f && Free(On(sb, 0.4f), 0.8f))
+            {
+                Vector3 c = On(sb, 0.36f); void B(string k, float u, float y, float a, float hx, float hy, float hz) => buf.Box(k, c + d * u + up * y + o * a, d, up, o, hx, hy, hz);
+                foreach (float a in new[] { -0.13f, 0.0f, 0.13f }) B(wood, 0f, 0.44f, a, 0.76f, 0.018f, 0.055f);
+                foreach (float y in new[] { 0.62f, 0.76f }) B(wood, 0f, y, -0.21f, 0.76f, 0.05f, 0.016f);
+                foreach (float u in new[] { -0.62f, 0.62f }) { B(iron, u, 0.21f, -0.17f, 0.022f, 0.21f, 0.022f); B(iron, u, 0.21f, 0.16f, 0.022f, 0.21f, 0.022f); B(iron, u, 0.62f, -0.235f, 0.022f, 0.21f, 0.014f); B(iron, u, 0.415f, 0f, 0.022f, 0.015f, 0.19f); B(iron, u, 0.62f, 0f, 0.022f, 0.015f, 0.2f); B(iron, u, 0.52f, 0.17f, 0.015f, 0.1f, 0.015f); }
+                n++;
+            }
+            float deep = Deep(sc);
+            if (h % 3 == 1 && deep > 1.7f && signUv.Count > 0 && Free(On(sc, deep - 0.55f), 0.35f))
+            {
+                // the board stands across the walk's flow: it is read by who comes along it
+                Vector3 c = On(sc, deep - 0.55f); buf.Box(wood, c + up * 0.5f, o, up, d, 0.33f, 0.46f, 0.03f); foreach (float u in new[] { -0.3f, 0.3f }) buf.Box(wood, c + o * u + up * 0.05f, o, up, d, 0.03f, 0.05f, 0.16f);
+                string[] w = { "GIFTS", "COFFEE", "ICE CREAM", "FUDGE", "BAKERY" }; int i = signShops != null ? Array.IndexOf(signShops, w[(h / 7) % w.Length]) : -1;
+                if (i >= 0) foreach (float s in new[] { -1f, 1f }) SignFace(buf, "shop" + i.ToString("00"), c + up * 0.62f + d * (s * 0.032f), d * s, 0.6f, 0.2f, back: false);
+                n++;
+            }
+            if (h % 5 == 2 && Deep(L * 0.5f + 1.7f) > 1f && L > 6f)
+            {
+                Vector3 c = On(L * 0.5f + (h % 2 == 0 ? 1.9f : -1.9f), 0.34f); if (Free(c, 0.1f))
+                {
+                    const int N = 10; Vector3 R(int k, float r, float y) { float a = k * Mathf.PI * 2f / N; return c + new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r); }
+                    for (int k = 0; k < N; k++)
+                    {
+                        Vector3 mid = (R(k, 1f, 0f) + R(k + 1, 1f, 0f)) * 0.5f - c; mid.y = 0f; Vector2 a0 = new Vector2(k * 0.16f, 0f), a1 = new Vector2(k * 0.16f + 0.16f, 0f), b0 = a0 + Vector2.up * 0.8f, b1 = a1 + Vector2.up * 0.8f;
+                        MkQuad(buf, iron, R(k, 0.21f, 0f), R(k, 0.25f, 0.8f), R(k + 1, 0.25f, 0.8f), R(k + 1, 0.21f, 0f), a0, b0, b1, a1, mid); MkQuad(buf, iron, R(k, 0.27f, 0.78f), R(k, 0.17f, 0.88f), R(k + 1, 0.17f, 0.88f), R(k + 1, 0.27f, 0.78f), a0, b0, b1, a1, mid + up);
+                    }
+                    n++;
+                }
+            }
+            return n;
         }
         static Vector3 Flat3(Vector3 v) => new Vector3(v.x, 0f, v.z);
 

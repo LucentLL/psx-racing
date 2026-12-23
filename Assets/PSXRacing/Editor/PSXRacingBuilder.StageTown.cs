@@ -1224,7 +1224,7 @@ namespace PSXRacing.EditorTools
             // sidewalks on the village's and downtown's street fronts: concrete, flush on the shoulder, a pale
             // curb line at the verge strip's edge (flush: the stage keeps no step beside its tarmac)
             // (bldgmtn) TOWN 3: from door to door, or not there
-            string t3w = Town3On ? Town3Walks(pts, buf, new[] { (5100f, 6000f), (6950f, 8000f) }) : null;
+            string t3w = Town3On ? Town3Walks(pts, buf, new[] { (5100f, 6000f), (6950f, 8000f) }) : null; if (t3w != null) T3wEmitThings(parent);
             if (t3w == null)
             foreach (var (from, to) in new[] { (5100f, 6000f), (6950f, 8000f) })
                 foreach (float side in new[] { -1f, 1f })

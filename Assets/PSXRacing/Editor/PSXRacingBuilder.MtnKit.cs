@@ -531,6 +531,7 @@ namespace PSXRacing.EditorTools
 
         static void MkCount(string k) => mkUse[k] = (mkUse.TryGetValue(k, out int n) ? n : 0) + 1;
 
+        static string mkLastWord;
         /// <summary>Which word a front carries: its display's own trade.</summary>
         static string MkWord(MkSlot s, int shift, out bool own)
         {
@@ -543,9 +544,9 @@ namespace PSXRacing.EditorTools
             for (int k = 0; k < 4; k++) if (qx[k] == nx && qy[k] == ny) now = k;
             if (shift == 0) { string tag = "own" + trade; if (!mkUse.ContainsKey(tag)) { mkUse[tag] = 1; own = true; return null; } }
             // the town's generic boards that such a window can carry
-            string[][] words = { new[] { "CAFE", "COFFEE", "GIFTS", "GENERAL STORE" }, new[] { "CRAFTS", "GALLERY", "GIFTS", "GEMS" },
+            string[][] words = { new[] { "ANTIQUES", "COFFEE", "GIFTS", "GENERAL STORE" }, new[] { "CRAFTS", "GALLERY", "GIFTS", "GEMS" },
                                  new[] { "OUTFITTERS", "GENERAL STORE", "TUBING", "BOAT RENTALS", "LODGE" }, new[] { "ANTIQUES", "GALLERY", "GIFTS", "GEMS" } };
-            var w = words[now]; string word = w[(s.h / 61) % w.Length];
+            var w = words[now]; int wi = (s.h / 61) % w.Length; if (w[wi] == mkLastWord) wi = (wi + 1) % w.Length; string word = mkLastWord = w[wi];   // (never two of one name side by side)
             int i = signShops != null ? Array.IndexOf(signShops, word) : -1;
             return i >= 0 ? "shop" + i.ToString("00") : null;
         }
@@ -636,7 +637,7 @@ namespace PSXRacing.EditorTools
         /// </summary>
         static bool MkStoneSteps(TownBuf buf, List<Vector3> cv, List<int> ct, Vector3 mid, Vector3 dir, Vector3 outN, float floorY, float width, float halfW)
         {
-            const float run = 0.3f; int n = 0; float g = 0f; Vector3 far = mid;
+            t3wSteps.Add(mid); const float run = 0.3f; int n = 0; float g = 0f; Vector3 far = mid;
             for (int it = 0; it < 3; it++)
             {
                 far = mid + outN * (run * Mathf.Max(1, n)); g = DrapeY(far.x, far.z) + 0.05f;
