@@ -39,10 +39,11 @@ namespace PSXRacing
         /// the car's panel of the shop pages reaches that far.</summary>
         public enum Spot { Fps, FpsUnderHole, City }
 
-        /// <summary>How far down the screen a line begins, and its length: the FPS line under a phone's race map (35 %)
+        /// <summary>How far down the screen a line begins, and its length: the FPS line under a phone's race map
         /// and above a computer page's taskbar (93.5 %); the city's under a page's header and tab strip (21.9 %).</summary>
         static (float top, float len) At(Spot spot) =>
-            spot == Spot.City ? (0.225f, 490f) : spot == Spot.Fps ? (0.36f, 285f) : (0.555f, 215f);
+            spot == Spot.City ? (0.225f, 490f)
+            : spot == Spot.Fps ? (RaceHUD.TouchMapTopFrac + RaceHUD.TouchMapFrac + 0.005f, 285f) : (0.555f, 215f);
 
         bool underHole;
 
