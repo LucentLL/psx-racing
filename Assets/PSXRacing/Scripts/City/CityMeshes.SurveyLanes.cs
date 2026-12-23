@@ -51,6 +51,9 @@ namespace PSXRacing.City
         /// (LANES-4) decided per road between junctions in the plan, so a line never starts or stops at a plain joint.</summary>
         public static int SurveyKeepEdge(CityMap.Edge e) => SurveyLanesOn && slKeep != null && e.index < slKeep.Length ? slKeep[e.index] : 0;
 
+        static byte[] slHold;
+        /// <summary>(LANES-6) The plan itself holds the lanes where a run is re-anchored at this end (0 a, 1 b): no second shift.</summary>
+        public static bool SurveyHoldsRun(CityMap.Edge e, int end) => SurveyLanesOn && slHold != null && e.plan != null && e.index < slHold.Length && (slHold[e.index] & (end == 0 ? 1 : 2)) != 0;
         static byte[] slReal; static float[] slOffs;   // (LANES-6) slOffs: the place of a run's lanes off the map line (NaN: the rule's)
         /// <summary>(ROADSALL) the plan holds this one-way road's REAL edges (LP_DIVIDED): the kerb is not cut to "the lane and 1.4 m".</summary>
         static bool SurveyRealEdges(CityMap.Edge e) => slReal != null && e.index < slReal.Length && slReal[e.index] != 0;
@@ -69,12 +72,12 @@ namespace PSXRacing.City
                     if (new string(r.ReadChars(4)) != "PLNP") throw new System.Exception("not PLNP");
                     int ver = r.ReadInt32(); if (ver != 2 && ver != 3) throw new System.Exception("not PLNP v2 / v3");
                     int ne = r.ReadInt32(); slSet = new byte[5 * ne]; slHasSet = new bool[ne];
-                    slFrom = new byte[ne]; slTo = new byte[ne]; slKeep = new byte[ne]; slReal = new byte[ne]; slOffs = new float[ne]; slS0 = new float[ne]; slN = new int[ne]; slOff = new int[ne];
+                    slFrom = new byte[ne]; slTo = new byte[ne]; slKeep = new byte[ne]; slReal = new byte[ne]; slHold = new byte[ne]; slOffs = new float[ne]; slS0 = new float[ne]; slN = new int[ne]; slOff = new int[ne];
                     var L = new List<short>(1 << 18); var R = new List<short>(1 << 18); var S = new List<short>(1 << 18);
                     for (int e = 0; e < ne; e++)
                     {
                         slFrom[e] = r.ReadByte(); slTo[e] = r.ReadByte(); byte fl = r.ReadByte();
-                        slN[e] = -1; slOff[e] = L.Count; slKeep[e] = (byte)((fl >> 1) & 3); slReal[e] = (byte)(fl & 16);
+                        slN[e] = -1; slOff[e] = L.Count; slKeep[e] = (byte)((fl >> 1) & 3); slReal[e] = (byte)(fl & 16); slHold[e] = (byte)(fl >> 6);
                         if (ver >= 3 && (fl & 8) != 0) { slHasSet[e] = true; for (int k = 0; k < 5; k++) slSet[5 * e + k] = r.ReadByte(); }
                         slOffs[e] = (fl & 32) != 0 ? r.ReadInt16() * 0.01f : float.NaN;
                         if ((fl & 1) == 0) continue;

@@ -58,8 +58,8 @@ def section(r, e, stats):
     if c == 3 and w_ and float(w_) < 2.2: c = 0                        # a painted median narrower than that is no lane's width: the double yellow
     if kind in ('kerb', 'grass', 'wall'): stats['photo rows with a kerbed median on a road the map does not split'] += 1; return None
     if c == 0 and left['F'] + left['B'] >= FULL * ln:                 # the centre lane is left-turn lanes
-        if min(left['F'], left['B']) > 0.25 * ln: c = 2                # one after the other, both ways: the lane that serves both
-        elif left['F'] >= left['B']: F += 1
+        # (never a two-way centre lane out of pockets, not even of one for each direction one after the other: the coordinator, 12-23)
+        if left['F'] >= left['B']: F += 1
         else: B += 1
     if c and F != B and F + B + 1 not in TW: F, B = f, b                # (unequal sides beside a centre lane: LinesFor lays any split; only the width must exist)
     n = F + B + (1 if c else 0)
@@ -104,13 +104,6 @@ def strip_sections(path, edges, stats, same_width=None):
                 stats['strip edges seen on less than half their length, the rest wider or narrower (not used)'] += 1; continue
             stats['strip edges seen on less than half their length, the rest the same pavement'] += 1
         n = max(tot, key=lambda k: tot[k])
-        lf, lb = (sum(g[0] for g in got if (g[7].get(k_) or '').split('|')[0] == 'l' and g[5] == 1) for k_ in ('turnF', 'turnB'))
-        if not e['oneway'] and min(lf, lb) >= 8.0 and n + 1 in tot and tot[n + 1] >= 0.35 * sum(tot.values()):
-            # left-turn pockets of both directions one after the other in the middle (Ashley Road): the lane that serves both
-            q = [(g[3] - 1, g[4]) if (g[7].get('turnF') or '').split('|')[0] == 'l' else (g[3], g[4] - 1) for g in got if g[3] + g[4] + g[6] == n + 1 and g[5] == 1]
-            if q and all(x == q[0] for x in q) and sum(q[0]) == n:
-                out[i] = dict(prof=TW[n + 1], nF=q[0][0], nB=q[0][1], centre=2, tF=0, tB=0); out[i]['block'] = out[i]; stats['strip edges used'] += 1
-                stats['strip edges with pockets of both directions in the middle: a two-way turn lane'] += 1; continue
         if tot[n] < 0.5 * sum(tot.values()): stats['strip edges with no lane count on half of them (not used)'] += 1; continue
         same = [g for g in got if g[3] + g[4] + g[6] == n]
         if e['oneway']:
@@ -125,18 +118,22 @@ def strip_sections(path, edges, stats, same_width=None):
         kind = defaultdict(float)
         for g in same: kind[(g[3], g[4], g[5] if g[6] else 1)] += g[0]
         (F, B, c), m = max(kind.items(), key=lambda q: q[1])
-        if c == 1 and n % 2 == 1 and m < 0.75 * tot[n]:                  # an odd count whose middle lane changes hands: the lane that serves both
-            F = B = (n - 1) // 2; c = 2
         if n not in TW or F < 1 or B < 1: stats['strip edges no profile fits'] += 1; continue
         tF = tB = 0
         if c in (1, 3):
-            # a turn lane counts where nothing seen after it, on the way to the junction, has other lanes
-            for g in sorted(same, key=lambda g: g[1]):
-                q = (g[7].get('turnF') or '').split('|')
-                if g[3] == F and g[4] == B and len(q) == F >= 2 and not any(h[1] >= g[2] and h[3] != F for h in got): tF = sum(1 << k for k, x in enumerate(q) if x in ('l', 'r', 'lr'))
-            for g in sorted(same, key=lambda g: -g[1]):
-                w = (g[7].get('turnB') or '').split('|')
-                if g[3] == F and g[4] == B and len(w) == B >= 2 and not any(h[2] <= g[1] and h[4] != B for h in got): tB = sum(1 << k for k, x in enumerate(w) if x in ('l', 'r', 'lr'))
+            # a turn lane counts where the last thing seen on the way to the junction still has it (a pocket more may open beside it)
+            def bits(n_, col, cnt, rows):
+                last = rows[-1]; lq = (last[7].get(col) or '').split('|'); out_ = 0
+                for g in rows:
+                    q = (g[7].get(col) or '').split('|')
+                    if (g[3], g[4], g[5] if g[6] else 1) != (F, B, c) or len(q) != n_ or n_ < 2: continue
+                    out_ = 0; l_ = r_ = 0
+                    while l_ < n_ and q[l_] == 'l': l_ += 1
+                    while r_ < n_ and q[n_ - 1 - r_] == 'r': r_ += 1
+                    if l_ and lq[0] == 'l': out_ |= (1 << l_) - 1
+                    if r_ and lq[-1] == 'r': out_ |= sum(1 << (n_ - 1 - k) for k in range(r_))
+                return out_
+            tF = bits(F, 'turnF', 3, sorted(got, key=lambda g: g[1])); tB = bits(B, 'turnB', 4, sorted(got, key=lambda g: -g[1]))
             if tF == (1 << F) - 1: tF = 0
             if tB == (1 << B) - 1: tB = 0
         s = dict(prof=TW[n], nF=F, nB=B, centre=c, tF=tF, tB=tB); s['block'] = s if c in (2, 3) or not (tF or tB) else None

@@ -23,6 +23,8 @@
 #   per edge: uint8 fromProfile, toProfile (255 = keep the lanes); uint8 flags (1 = knots follow; 2 / 4 = a parking or
 #             bike lane on the left / right: that side keeps its edge line; 8 = the line set follows)
 #     flags & 16 (LP_DIVIDED=1): a divided road's carriageway with its real edges, the game does not cut its kerb to the lane and 1.4 m
+#     flags & 32: int16 the rule's place of its lanes off the map line in cm, + left (after the line set): one place for a run
+#     flags & 64 / 128: at the a / b end the plan holds the shift of a run re-anchored at the junction: the game leaves its own out
 #     flags & 8: uint8 lanes a->b, lanes b->a, centre (0 none, 1 double yellow, 2 two-way left-turn lane, 3 painted median),
 #                turn-only bits a->b, b->a (bit 0 the leftmost lane): the lanes as photographed (lane_photos.tsv)
 #     flags & 1: uint16 n; float32 s0 (arc of sample 0; samples every 10 m); then n + 2 knots - the A end (s = 0),
@@ -56,6 +58,7 @@ DIV_NARROW_M, DIV_MAX_M, DIV_SHIFT_M, DIV_OUT_M = 1.8, 9.0, 3.0, 4.5
 ONE_PLACE = os.environ.get('LP_ONEPLACE', '1') != '0'      # (LANES-6, 12-23) pieces of one lane count share one offset (0: as before)
 BULGE = os.environ.get('LP_BULGE', '1') != '0'             # (LANES-6) one side's bulge does not move the lanes (0: as before)
 BULGE_M = 100.0
+HOLD_RUNS = os.environ.get('LP_HOLDRUNS', '1') != '0'      # (LANES-6) the plan carries the lanes where a run is re-anchored at a junction (0: as before)
 GAIN_RUN_M = 150.0
 FOUR_M = float(os.environ.get('LP_FOUR', '13.6'))
 MIXED_TO_ONE = True
@@ -82,6 +85,7 @@ def lanes_of(p):
     return LC.PROFILES[p][2]
 
 
+SHIFT_REC = {}       # (edge, end) -> metres (+ left of a->b): a run re-anchored at a junction (TAPR flag 16)
 TAPR_REC = []        # (edge, end, side, width, length): every lane taper the export planned
 
 
@@ -103,7 +107,7 @@ def read_splt(path):
         p = tab["TAPR"][0]; n, = struct.unpack_from("<i", b, p); p += 4
         for k in range(n):
             ei, end, side, src, fl, dw, ln, room, off = struct.unpack_from("<iBBBBffff", b, p + 24 * k)
-            tapr.append((ei, end, (fl & 16) == 0, max(30.5, ln))); TAPR_REC.append((ei, end, side, dw, ln))
+            tapr.append((ei, end, (fl & 16) == 0, max(30.5, ln))); TAPR_REC.append((ei, end, side, dw, ln)); (SHIFT_REC.__setitem__((ei, end), off) if fl & 16 else None)
     return nodes, edges, reach, tapr
 
 
@@ -809,6 +813,7 @@ def main(today=frozenset(), sourced=None):
         fwd = (e["b"] == n) if into else (e["a"] == n)
         return (plus, minus) if fwd else (minus, plus)
 
+    HELD = {}                       # (ci, end) -> the re-anchored run's own shift there, in the chain's frame (+ left along it): in the plan, not the game's
     PART = {}                       # (ci, end) -> ("free",) | ("rule",) | ("pair", cj, endj)
     NEXT = {}                       # (ci, end) -> the straight-on edge the end meets section to section (mitred), or None
     for ci, ch in enumerate(chains):
@@ -829,6 +834,22 @@ def main(today=frozenset(), sourced=None):
             if cj is None or cj not in base or edges[o]["oneway"] != edges[ei]["oneway"]:
                 PART[ci, end] = ("free",) if edges[o]["link"] else ("rule",); continue
             PART[ci, end] = ("pair", cj, 0 if chains[cj][0][0] == o and node_of(cj, 0) == n else 1)
+
+    # (LANES-6, 12-23) A RE-ANCHORED RUN. Where the map's offset changes at a junction the game starts the run where the lanes were and
+    # eases it back onto its line (TAPR flag 16: half a lane to a lane and a half over 80 to 175 m). Beside a surveyed road that is a
+    # second answer to the same question: the plan faded out wherever that shift was over 10 cm (Rocky River Road's lanes swung 2.4 m in
+    # 8 m), and the two arms' places were compared as if their lines agreed. Now the pair is matched through the record's own offset and
+    # the plan carries the lanes there alone (flags 64 / 128: the a / b end; the game leaves its own shift out).
+    if HOLD_RUNS:
+        for (ei, end_), off_ in SHIFT_REC.items():
+            ci = chainOf.get(ei)
+            if ci is None or ci not in base or edges[ei]["bridge"] or abs(off_) < 0.01 or newProf[ei] != edges[ei]["prof"] or ei in offSet: continue
+            for end in (0, 1):
+                e_i, e_f = chains[ci][0] if end == 0 else chains[ci][-1]
+                if e_i != ei or node_of(ci, end) != edges[ei]["b" if end_ else "a"]: continue
+                if PART[ci, end][0] == "free" and deg[node_of(ci, end)] < 3 or node_of(ci, end) in spltNodes or (ci, end) in NEXT: continue
+                HELD[ci, end] = off_ if e_f else -off_
+        stats["re-anchored runs held by the plan"] = len(HELD)
 
     SHORT_M, NODE_HOLD_M = 30.0, 26.0        # (the hold: past the longest junction trim, so the lanes stand straight in the mouth)
     raw_shift, Xs = {}, {}
@@ -942,16 +963,17 @@ def main(today=frozenset(), sourced=None):
     for (ci, end), part in PART.items():
         if ci not in raw_shift: continue
         V, known, short = raw_shift[ci]; vi = V[-1] if end == 1 else V[0]
-        if part[0] == "rule": pins[ci][end] = 0.0; continue
+        o_ = HELD.get((ci, end), 0.0)
+        if part[0] == "rule": pins[ci][end] = o_; continue
         if part[0] == "free": continue
         cj, ej = part[1], part[2]
         Vj, knj, shj = raw_shift[cj]; vj = Vj[-1] if ej == 1 else Vj[0]
-        a_ = vi * into_sign(end); b_ = -vj * into_sign(ej)         # both in the frame of travel into the node along ci
+        a_ = (vi - o_) * into_sign(end); b_ = -(vj - HELD.get((cj, ej), 0.0)) * into_sign(ej)         # both in the frame of travel into the node along ci
         if known and knj: m_ = 0.5 * (a_ + b_)
         elif known: m_ = a_
         elif knj: m_ = b_
         else: m_ = 0.0
-        pins[ci][end] = m_ * into_sign(end)
+        pins[ci][end] = m_ * into_sign(end) + o_
 
     # where the line model moves the lanes itself - a lane opens or ends, a run is re-anchored past a junction, a carriageway leaves
     # its undivided road - the plan's lanes stand still, so a driver meets one taper at a time and each keeps its own length
@@ -963,7 +985,9 @@ def main(today=frozenset(), sourced=None):
         if ei not in where: return
         ci, xa, xb = where[ei]; x_ = xa if endA else xb; d = 1.0 if (xb > xa) == endA else -1.0
         a_, b_ = sorted((x_ - 8.0 * d, x_ + L * d)); HOLDZ[ci].append((a_, b_, v))
+    heldRec = {(chains[ci][0][0] if end == 0 else chains[ci][-1][0], 0 if node_of(ci, end) == edges[chains[ci][0][0] if end == 0 else chains[ci][-1][0]]["a"] else 1) for ci, end in HELD}
     for ei, end, taper, ln in taprRec:
+        if not taper and (ei, end) in heldRec: continue
         if 0 <= ei < ne and newProf[ei] == edges[ei]["prof"]: zone(ei, end == 0, ln + 6.0)
     for n, L in spltReach.items():
         for ei in nodeE[n]: zone(ei, edges[ei]["a"] == n, L, 0.0)
@@ -984,17 +1008,17 @@ def main(today=frozenset(), sourced=None):
     # two fixed places closer together than the taper needs (a bridge and a junction, two junctions): the junctions' shared places give
     # way, both sides of each alike, until every piece has room for its taper
     def relax(get, put, spans, rounds=80):
-        # spans: (var a or None, value a, var b or None, value b, limit); vars hold ONE value (sign s: chain value = s * var)
+        # spans: (var a or None, sign, value a, var b or None, sign, value b, limit); vars hold ONE value (chain value = sign * var + value)
         for r_ in range(rounds):
             worst = 0.0
             for va, sa, fa, vb, sb, fb, lim_ in spans:
-                a_ = sa * get(va) if va is not None else fa; b_ = sb * get(vb) if vb is not None else fb
+                a_ = sa * get(va) + fa if va is not None else fa; b_ = sb * get(vb) + fb if vb is not None else fb
                 ex = abs(a_ - b_) - lim_
                 if ex <= 0.005: continue
                 worst = max(worst, ex); g_ = ex if a_ > b_ else -ex
-                if va is not None and vb is not None: put(va, sa * (a_ - 0.5 * g_)); put(vb, sb * (b_ + 0.5 * g_))
-                elif va is not None: put(va, sa * (a_ - g_))
-                elif vb is not None: put(vb, sb * (b_ + g_))
+                if va is not None and vb is not None: put(va, sa * (a_ - 0.5 * g_ - fa)); put(vb, sb * (b_ + 0.5 * g_ - fb))
+                elif va is not None: put(va, sa * (a_ - g_ - fa))
+                elif vb is not None: put(vb, sb * (b_ + g_ - fb))
             if worst < 0.01: break
         return worst
     def merged(ci):
@@ -1016,7 +1040,7 @@ def main(today=frozenset(), sourced=None):
     for (ci, end), part in PART.items():
         if part[0] != "pair" or ci not in pins or end not in pins[ci]: continue
         me = (ci, end); ot = (part[1], part[2]); key = min(me, ot)
-        if key not in sval: sval[key] = pins[key[0]][key[1]] * into_sign(key[1]) if key[1] in pins[key[0]] else pins[ci][end] * into_sign(end) * (1.0 if key == me else -1.0)
+        if key not in sval: sval[key] = (pins[key[0]][key[1]] - HELD.get(key, 0.0)) * into_sign(key[1]) if key[1] in pins[key[0]] else (pins[ci][end] - HELD.get(me, 0.0)) * into_sign(end) * (1.0 if key == me else -1.0)
         svar[me] = (key, into_sign(end) * (1.0 if key == me else -1.0))
     spans = []
     for ci in raw_shift:
@@ -1029,12 +1053,12 @@ def main(today=frozenset(), sourced=None):
             if a_ <= h_ + 5.0: ha = max(ha, b_)
             if b_ >= x0 - h_ - 5.0: hb = max(hb, x0 - a_)
         if (e0 or r0) and (e1 or r1) and (e0 or e1):
-            spans.append((e0[0] if e0 else None, e0[1] if e0 else 0, 0.0, e1[0] if e1 else None, e1[1] if e1 else 0, 0.0, k_ * max(0.0, x0 - ha - hb)))
+            spans.append((e0[0] if e0 else None, e0[1] if e0 else 0, HELD.get((ci, 0), 0.0), e1[0] if e1 else None, e1[1] if e1 else 0, HELD.get((ci, 1), 0.0), k_ * max(0.0, x0 - ha - hb)))
         for a_, b_ in z_:
-            if e0: spans.append((e0[0], e0[1], 0.0, None, 0, 0.0, k_ * max(0.0, a_ - ha)))
-            if e1: spans.append((None, 0, 0.0, e1[0], e1[1], 0.0, k_ * max(0.0, x0 - hb - b_)))
+            if e0: spans.append((e0[0], e0[1], HELD.get((ci, 0), 0.0), None, 0, 0.0, k_ * max(0.0, a_ - ha)))
+            if e1: spans.append((None, 0, 0.0, e1[0], e1[1], HELD.get((ci, 1), 0.0), k_ * max(0.0, x0 - hb - b_)))
     stats["lanes' places at junctions still too close (m)"] = relax(sval.get, sval.__setitem__, spans)
-    for me, (key, sg_) in svar.items(): pins[me[0]][me[1]] = sg_ * sval[key]
+    for me, (key, sg_) in svar.items(): pins[me[0]][me[1]] = sg_ * sval[key] + HELD.get(me, 0.0)
 
     SHIFT = {}
     for ci, ch in enumerate(chains):
@@ -1294,7 +1318,7 @@ def main(today=frozenset(), sourced=None):
                 if not keep[k] and (ei, k) in edgeOn: keep[k] = True; stats["edge lines the photograph shows"] += 1
                 if keep[k] and (ei, k) in edgeNone: keep[k] = False; stats["edge lines left out (none in the photograph)"] += 1
             frm, to = e["prof"], newProf[ei]
-            plan[ei] = (frm, to if to != frm else 255, s0 + k0 * st, len(ks), None if e["bridge"] else knots, (2 if keep[0] else 0) | (4 if keep[1] else 0) | (16 if DIVIDED and ei in realE else 0))
+            plan[ei] = (frm, to if to != frm else 255, s0 + k0 * st, len(ks), None if e["bridge"] else knots, (2 if keep[0] else 0) | (4 if keep[1] else 0) | (16 if DIVIDED and ei in realE else 0) | (64 if (ei, 0) in heldRec else 0) | (128 if (ei, 1) in heldRec else 0))
             stats["edges planned"] += 1; stats["km planned"] += ln / 1000.0
             if to != frm: stats["edges with their lane count changed"] += 1
     stats["chain ends: met section to section (mitred)"] = len(NEXT)

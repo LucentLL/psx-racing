@@ -753,6 +753,7 @@ namespace PSXRacing.City
                     // at a MITRED node the join's own eases already draw the
                     // step smoothly (held / crossed above): no second shift
                     if (partner(e, t.end == 0 ? e.a : e.b) >= 0) continue;
+                    if (CityMeshes.SurveyHoldsRun(e, t.end)) { ReShiftsPlanned++; continue; }   // (LANES-6) the surveyed plan carries the lanes there
                     // J1b: the record was written at L/2 in places: at least the floored length
                     float shL = TaperFloorOn ? Mathf.Max(t.len, FlooredLength(e, Mathf.Abs(t.off))) : t.len;
                     if (TaperFloorOn && shL > t.len + 0.05f) TaperFloorRaised++;
@@ -768,7 +769,7 @@ namespace PSXRacing.City
             if (JunctionFix.ThruOn) BuildThroughShifts(map, partner);
             else { ThruPairs = ThruAligned = 0; ThruLog.Clear(); ThruTurnAdd.Clear(); }
         }
-        public static int SplitTapers, HeldJoins, CrossedJoins;
+        public static int SplitTapers, HeldJoins, CrossedJoins, ReShiftsPlanned;
 
         // ================================================================
         //  Refuge islands (the medians pass, 2026-11-02)

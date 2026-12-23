@@ -31,7 +31,7 @@ edge	a	b	s0	s1	nF	nB	centre	pockets	bike	side	cross	stop	med	photo	note
 8659	10246	10247			1	1	hatch		F					aerial e8659	Mallard Creek Road: painted median with small refuge islands
 17535	10247	5791			1	1	yellow	F:L1:*	F					aerial e8659	Mallard Creek Road: the painted median closes into the left-turn lane at Nevin Road
 17536	5791	2471			1	1	yellow	F:L1:*	F					aerial e8659	Mallard Creek Road: left-turn lane at Nevin Road
-4742	6318	6319			1	1	hatch	F:L1@110-175 B:R1@180-240						aerial e4742	Steele Creek Road: turn lanes into the shop, white chevrons
+4742	6318	6319			1	1	hatch	F:L1@247-278 B:R1@285-332						aerial e4742	Steele Creek Road: turn lanes into the shop, white chevrons
 6702	8327	8328			2	1	yellow	B:R1:* B:L1:85 F:L1@125-177						aerial e6702	Ashley Road: southbound right lane ONLY, the centre lane turns left southbound, then northbound
 8985	10457	9318			2	2	yellow							aerial e8985	Sardis Road
 3781	5227	5228			1	1	yellow	B:L1:50~		F:edge:2.5 B:edge:3				aerial e3781	Ridge Road: double yellow, wide shoulders; a left-turn pocket opens southbound behind a dotted line (read as a painted median at first: wrong)
