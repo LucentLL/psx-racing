@@ -194,6 +194,13 @@ namespace PSXRacing
                 look = "The world in the paint and the windows must look the same; the game spends less time drawing it (most at CAR REFLECT 60 FPS and FULL).",
                 env = new[] { "PSX_REFLDIRECT" }, members = new[] { "CarReflections.Direct" }, def = () => false,
             });
+            // rearglass-1223 (owner 12-23: "Reflections on rear windshield only seem to show on the center")
+            Register(new LabRow
+            {
+                id = "facepose", group = LabGroup.Cars, name = "REFLECTIONS: WHOLE WINDOWS", when = LabWhen.Now,
+                look = "With REFLECTIONS: FAST FACES on, from behind the car: the rear window mirrors the sky and the city from edge to edge. OLD: the road in the middle of the glass, black beside it.",
+                env = new[] { "PSX_FACEPOSE" }, members = new[] { "FaceDrawer.OwnPose" },
+            });
             Register(new LabRow
             {
                 id = "mirrordirect", group = LabGroup.Cars, name = "MIRRORS: FAST", when = LabWhen.Now,

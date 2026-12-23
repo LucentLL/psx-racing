@@ -528,6 +528,13 @@ namespace PSXRacing
                     yield return Probe(id);
                     continue;
                 }
+                if (probeArg == "glass")
+                {
+                    // (every shell's windows, standing here: PerfTour.Glass.cs)
+                    for (float w0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - w0 < 4f;) { car.brakeInput = 1f; car.throttleInput = 0f; yield return null; }
+                    yield return GlassSheet(id);
+                    continue;
+                }
                 car.allowReverse = false;
                 var old = car.GetComponent<AIDriver>();
                 if (old != null) Destroy(old);
