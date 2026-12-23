@@ -514,17 +514,18 @@ namespace PSXRacing.EditorTools
                     float left = RaceHUD.NameLeft(on == "phone", frame);
                     foreach (string said in every)
                     {
-                        string shown = RaceHUD.NameFit(said, left, frame.x, s => RaceHUD.NameWide(hud.lapText, s), out int size);
+                        string shown = RaceHUD.NameFit(said, left, frame, s => RaceHUD.NameWide(hud.lapText, s), out int size);
                         float end = left + RaceHUD.NameWide(hud.lapText, shown) * size / RaceHUD.NameSize;
-                        // (30: half of the timer with ten minutes on it; a letter of the 240-line picture is twice as large on the screen)
-                        if (end > frame.x * 0.5f - 30f || size < (lines > 240f ? 9 : 7))
+                        // (30: half of the timer with ten minutes on it)
+                        if (end > frame.x * 0.5f - 30f || size < RaceHUD.NameLeast(lines) || shown.Length < Mathf.Min(4, said.Length))
                             tight = (tight == null ? "" : tight + ", ") + w + "x" + h + " at " + lines + " lines \"" + shown + "\" size " + size + " to " + end.ToString("0") + " of " + (frame.x * 0.5f).ToString("0");
                         if (size < RaceHUD.NameSize) smaller++;
-                        if (size == RaceHUD.NameLeast && !said.StartsWith(shown)) { cutShort++; if (cutShort <= 4) least += (least == "" ? "" : ", ") + "\"" + said + "\" as \"" + shown + "\" at " + w + "x" + h + "/" + lines; }
+                        // (more than Boulevard as Blvd: a word is gone)
+                        if (shown.Split(' ').Length < said.Split(new[] { " / " }, System.StringSplitOptions.None)[0].Split(' ').Length) { cutShort++; if (cutShort <= 6) least += (least == "" ? "" : ", ") + "\"" + said + "\" as \"" + shown + "\" at " + w + "x" + h + "/" + lines; }
                     }
                 }
             Check(tight == null, on + ": all " + every.Length + " names are clear of the timer on eight other window shapes, 480 and 240 lines", tight);
-            MenuGoPlayCheck.Line("    in smaller letters " + smaller + " of " + every.Length * 16 + "; at the smallest and shortened " + cutShort + ": " + least);
+            MenuGoPlayCheck.Line("    in smaller letters " + smaller + " of " + every.Length * 16 + "; without their last words " + cutShort + ": " + least);
             yield return Frames(3);
         }
 

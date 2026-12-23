@@ -718,12 +718,13 @@ namespace PSXRacing
 
         /// <summary>
         /// How a name is written between the button and the timer: as it is, in the HUD's 12, wherever it fits. Else the
-        /// first of a road's two names; then Boulevard as a street sign has it, Blvd; then in smaller letters; and at the
-        /// smallest (a 4:3 window in the 240-line picture) without its last words.
+        /// first of a road's two names; then Boulevard as a street sign has it, Blvd; then in smaller letters; and where
+        /// they would be too small to read, without its last words (a letter of the 240-line picture is twice the size).
         /// </summary>
-        public static string NameFit(string said, float left, float frameW, System.Func<string, float> wideAt12, out int size)
+        public static string NameFit(string said, float left, Vector2 frame, System.Func<string, float> wideAt12, out int size)
         {
-            float room = frameW * 0.5f - TimerHalf - left, wide = wideAt12(said);
+            float room = frame.x * 0.5f - TimerHalf - left, wide = wideAt12(said);
+            int least = NameLeast(frame.y);
             size = NameSize;
             if (wide <= room) return said;
             int two = said.IndexOf(" / ", System.StringComparison.Ordinal);
@@ -737,12 +738,12 @@ namespace PSXRacing
                 if (wide <= room) return said;
             }
             size = Mathf.FloorToInt(NameSize * room / wide);
-            for (int cut; size < NameLeast && (cut = said.LastIndexOf(' ')) > 0;)
+            for (int cut; size < least && (cut = said.LastIndexOf(' ')) > 0;)
             {
                 said = said.Substring(0, cut);
                 size = Mathf.FloorToInt(NameSize * room / wideAt12(said));
             }
-            size = Mathf.Clamp(size, NameLeast, NameSize);
+            size = Mathf.Clamp(size, least, NameSize);
             return said;
         }
 
@@ -762,8 +763,8 @@ namespace PSXRacing
             return t.cachedTextGeneratorForLayout.GetPreferredWidth(s, g) / t.pixelsPerUnit;
         }
 
-        /// <summary>(7 is met only on a 4:3 screen in the 240-line picture, where a letter is twice the size)</summary>
-        public const int NameSize = 12, NameLeast = 7;
+        public const int NameSize = 12;
+        public static int NameLeast(float lines) => lines > 240f ? 9 : 7;
         /// <summary>Half the timer's width with ten minutes on it, and the space before it.</summary>
         public const float TimerHalf = 38f;
         const float NameTouchX = 44f;
@@ -789,7 +790,7 @@ namespace PSXRacing
             if (nameShown != null && frame == nameFrame && touch == nameTouch) return;
             nameFrame = frame; nameTouch = touch;
             float left = NameLeft(touch, frame);
-            nameShown = NameFit(Glyphs.Safe(nameSaid), left, frame.x, s => NameWide(lapText, s), out int size);
+            nameShown = NameFit(Glyphs.Safe(nameSaid), left, frame, s => NameWide(lapText, s), out int size);
             lapText.fontSize = size;
             lapText.rectTransform.anchoredPosition = new Vector2(left, lapText.rectTransform.anchoredPosition.y);
             lapText.text = nameShown;
