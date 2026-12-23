@@ -179,6 +179,11 @@ namespace PSXRacing
             // the owner's 1996 pony coupe (SN95_AtlanticBlue_HD_v10) on its own NEW catalog
             // row, Pony Coupe GT `96 (a neutral name: no real brand where a player sees it).
             new Model { key = "pony_coupe_96",    name = "Pony Coupe 96 (SN95)", region = Region.America, year = 1996, body = Body.Muscle, kg = 1488, handOnly = true, widthMm = 1824 },
+            // 2026-12-22 (cars2-1222): the owner's 1992 twin-turbo AWD coupe with pop-ups (GTO_HD_v11) on the
+            // catalog's eight 3000GT rows (`95 to `98), which wore the GT Liftback 97 (his playtest slide 8: his own
+            // 3000GT was a Supra in every menu). The real `95-on car has fixed lamps: this is its shell until he
+            // makes the facelift version.
+            new Model { key = "gt_coupe_92",      name = "GT Coupe 92 (Z16A)",   region = Region.Japan,   year = 1992, body = Body.GT,     kg = 1700, handOnly = true, widthMm = 1840 },
         };
 
         static Dictionary<string, Model> byKey;
@@ -230,7 +235,12 @@ namespace PSXRacing
         /// can continue using the 240ZG. I will update it soon, but it is fine to use for now."
         /// When his updated model lands, move the key to RacerKeys.
         /// </summary>
-        public static readonly HashSet<string> KeptKeys = new HashSet<string>();   // cars-1213: longnose_71's update landed (RacerKeys)
+        public static readonly HashSet<string> KeptKeys = new HashSet<string>   // cars-1213: longnose_71's update landed (RacerKeys)
+        {
+            // cars2-1222: gt_coupe_92 is a CURRENT model (18,638 tris, HD set), here for the other half of the rule:
+            // its own rows only. In RacerKeys the scorer would hand it to other cars and change their bodies.
+            "gt_coupe_92",
+        };
 
         /// <summary>A shell a catalog car may wear: one of the owner's current models, or a first build he
         /// keeps for now.</summary>
@@ -647,6 +657,9 @@ namespace PSXRacing
             (@"^Lexus\ SC300\ `97$",                                    "lux_coupe_97"),
             (@"^Toyota\ SUPRA\ (3\.0GT\ Turbo\ A\ `88|2\.5GT\ Twin\ Turbo\ R\ `90)$", "gt_liftback_88"),
             (@"^Chevrolet\ Camaro\ SS\ 350\ `67$",                      "pony_coupe_67"),
+            // cars2-1222 (2026-12-22): the owner's GT Coupe 92 on the eight 3000GT rows (they fell to the
+            // "3000GT" of the Supra rule below).
+            (@"^Mitsubishi\ 3000GT\ ",                                  "gt_coupe_92"),
             // cars-1127 (2026-11-27): the owner's 1996 pony coupe on its own new row.
             (@"^Pony\ Coupe\ GT\ `96$",                                "pony_coupe_96"),
             // 2026-10-06, the owner's Car Models Tracker remap (approved "all look good"):
@@ -1022,6 +1035,9 @@ namespace PSXRacing
             {
                 if (IsPlaced(c)) { todo.Add(c); continue; }
                 string k = Own(c, OldKeyFor(c));
+                // cars2-1222: the 3000GT rows still count against the GT Liftback 97 they left: that shell is over
+                // the cap with them and under it without, so their move would have re-bodied other cars.
+                if (k == "gt_coupe_92") k = "gt_liftback_97";
                 load[k] = (load.TryGetValue(k, out int n) ? n : 0) + 1;
             }
             var ranked = new Dictionary<string, List<string>>();
@@ -1099,6 +1115,7 @@ namespace PSXRacing
                 case "rotary_coupe_87": return Default;
                 case "lux_coupe_97": case "gt_liftback_88": return "supra_a80";
                 case "pony_coupe_67": return "gto_66";
+                case "gt_coupe_92": return "supra_a80";
                 default: return key;
             }
         }
