@@ -513,7 +513,7 @@ namespace PSXRacing.EditorTools
             sideFloor = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + MeshPrefix + "Ground.mat"); if (sideFloor == null) sideFloor = edge;
             sideRock = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + MeshPrefix + "Bank.mat"); if (sideRock == null) sideRock = edge;
             sideConcrete = MakeMat("StageSideConcrete", Root + "/Art/Buildings/Textures/ConcreteBare.png", affine: 0f, tint: new Color(0.80f, 0.79f, 0.76f));
-            sideRockM = 0f; sideBridges = 0; sideFeather = 0;
+            sideRockM = 0f; sideBridges = 0; sideFeather = 0; sideAges.Clear();
             GroundUvOrigin(pts, out float uox, out float uoz);
             float tile = Mathf.Max(theme.groundTile, 0.01f);
             TrackLaneLadder(RoadWidth, false, out _, out float shoulderM, out _);
@@ -540,6 +540,8 @@ namespace PSXRacing.EditorTools
             Log($"Stage side roads built: {sideRoads.Count} roads, {tris} triangles, {bars} stop lines, {signs} signs" +
                 (deepest > 0.05f ? $"; the highest side slope stands {deepest:0.0} m ({deepAt})" : "") +
                 $"; {sideFeather} edge points feathered onto the race road's roadside, {sideRockM:0} m of slope too steep for soil as rock, {sideBridges} bridges.");
+            // (asphalt2-1222) station, then L = resurfaced with the race road, or the metres along it to the joint(s) its corners end at
+            Log($"Side road ages: {sideAges.Count} paved, {sideAges.FindAll(a => a.EndsWith("L")).Count} with the race road's own pavement: {string.Join(", ", sideAges)}.");
         }
 
         /// <summary>
@@ -609,7 +611,7 @@ namespace PSXRacing.EditorTools
         }
 
         static Material sideFloor, sideRock, sideConcrete;
-        static float sideRockM; static int sideBridges, sideFeather;
+        static float sideRockM; static int sideBridges, sideFeather; static readonly List<string> sideAges = new List<string>();
 
         /// <summary>The side of a side road at one point of its pavement's edge: (metres out, height) from the edge to where
         /// it meets what is there, then tucked under it.</summary>
@@ -928,6 +930,8 @@ namespace PSXRacing.EditorTools
                 var say = new List<Vector4>(top.v.Count);
                 foreach (float s in rowS) for (int k = 0; k <= across; k++) say.Add(SideAge(sr, r, s, joint0, sr.joined ? joint1 : -1f));
                 top.say = say;
+                Vector4 a0 = say[0], a1 = say[say.Count - 1];
+                sideAges.Add($"{R.st:0} " + (a0.w < 511.5f ? "L" : $"{a0.y:0.0}" + (a1.y < 0f ? $"/{-a1.y:0.0}" : "") + $" of {sr.len:0}"));
             }
 
             // SHOULDER AND SLOPE, square off each edge of the pavement as it runs (round a corner its edge runs along the
