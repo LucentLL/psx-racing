@@ -5,7 +5,7 @@ from collections import defaultdict
 
 FULL = 0.6          # a turn lane that runs along this much of a piece is a lane of the whole piece; a shorter one is the junction's own pocket
 TW = {2: 0, 3: 1, 4: 2, 5: 3, 6: 4, 7: 20}          # lanes -> two-way profile
-OW = {1: 5, 2: 6, 3: 7, 4: 8}
+OW = {1: 5, 2: 6, 3: 7, 4: 8, 5: 21}                 # lanes -> one-way profile (LANES-9: five lanes, ow5)
 COLS = ['edge', 'a', 'b', 's0', 's1', 'nF', 'nB', 'centre', 'pockets', 'bike', 'side', 'cross', 'stop', 'med', 'photo', 'note']
 
 
@@ -48,7 +48,7 @@ def section(r, e, stats):
     F, B = f + full['F'], b + full['B']; tF = tB = 0
     if e['oneway']:
         nl_ = sum(n for d, side, n, run, jn in pockets(r['pockets'], ln) if d == 'F' and side == 'L' and run >= FULL * ln); F += nl_
-        if F > 4 and nl_ > 1: nl_ -= F - 4; F = 4; stats['photo rows: five lanes one way, four drawn (no profile for five)'] += 1
+        if F > 5 and nl_ > 1: nl_ -= F - 5; F = 5; stats['photo rows: six lanes one way, five drawn (no profile for six)'] += 1
         if F not in OW: stats['photo rows no profile fits'] += 1; return None
         tF = (1 << nl_) - 1 if F > nl_ and ('F', 'L') in mouth else 0
         if F > nl_ + full['F'] and ('F', 'R') in mouth: tF |= sum(1 << (F - 1 - k) for k in range(full['F']))
@@ -175,10 +175,10 @@ def strip_sections(path, edges, stats, same_width=None, today=None, widths=None)
                 continue
             try: nF, nB, c = int(r['nF']), int(r['nB']), int(r['centre'])
             except ValueError: continue
-            if e['oneway'] and nF == 5:                                   # no road type has five: the second left-turn lane goes, else one through lane
+            if e['oneway'] and nF == 6:                                   # no road type has six: the second left-turn lane goes, else one through lane
                 q = r['turnF'].split('|')
-                if len(q) == 5: q.pop(1 if q[1] == 'l' or q[1] == 't' else 2); r = dict(r, turnF='|'.join(q))
-                nF = 4; stats['strip rows: five lanes one way, four drawn (no profile for five)'] += 1
+                if len(q) == 6: q.pop(1 if q[1] == 'l' or q[1] == 't' else 2); r = dict(r, turnF='|'.join(q))
+                nF = 5; stats['strip rows: six lanes one way, five drawn (no profile for six)'] += 1
             a, b = max(0.0, float(r['s0'])), min(ln, float(r['s1']))
             if b <= a: continue
             if c == 3 and 0.0 < float(r.get('centre_m') or 0) < 2.0: c = 1     # a painted median narrower than that is no lane's width: the double yellow
