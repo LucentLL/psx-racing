@@ -240,9 +240,12 @@ namespace PSXRacing
             catch (System.Exception e) { Say("FAIL the career would not seed: " + e.Message); }
             int hour = HourIndex();
             int weather = System.Enum.TryParse(weatherArg, true, out Weather w) ? (int)w : -1;
-            if (!string.IsNullOrEmpty(stageArg))
+            bool spawnFirst = ShotLink.Query(Request() ?? "", "spawnpic") == "first";   // free roam's start, then the stages
+            if (!string.IsNullOrEmpty(stageArg) && !spawnFirst)
             {
                 yield return StageTour(hour, weather);
+                // (STARTSIDE 12-22) stage=...&gridpic=only&spawnpic=1: the race grids, then free roam's start, on one load of the city
+                if (ShotLink.Query(Request() ?? "", "spawnpic") == "1") { ArcadeMode.Simulate(false); RaceHandoff.ClearAll(); Time.timeScale = 1f; goto freeRoam; }
                 Post("done.txt", "DONE " + tag);
                 Say("DONE " + tag);
                 yield return new WaitForSecondsRealtime(1f);
@@ -253,14 +256,20 @@ namespace PSXRacing
 #endif
                 yield break;
             }
+            freeRoam:
             LifeHomeScreen.PendingTab = "charlotte";
             LifeSimManager.Save();
+            // (grass 12-22) day= for the city too: the drive is dressed for that calendar day (without it the city is the fall it was baked as)
+            int.TryParse(dayArg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int cityDay);
             SceneManager.LoadScene(0);
             float t0 = Time.realtimeSinceStartup;
             CityMode mode = null;
-            while (Time.realtimeSinceStartup - t0 < 180f)
+            float roamWait = float.TryParse(ShotLink.Query(Request() ?? "", "loadwait") ?? "", NumberStyles.Float, CultureInfo.InvariantCulture, out float rw) && rw > 0f ? rw : 180f;   // a busy machine
+            // (seconds of the game's own frames, one frame a second at the most: the editor compiles the ground shader in ONE frame of minutes)
+            for (float waited = 0f; waited < roamWait; waited += Mathf.Min(Time.unscaledDeltaTime, 1f))
             {
                 if (hour >= 0 && RaceHandoff.FreeRoam) RaceHandoff.TimeOfDayIndex = hour;
+                if (cityDay > 0 && RaceHandoff.FreeRoam && CityMode.Instance == null) RaceHandoff.CalendarDay = cityDay;
                 if (weather >= 0 && RaceHandoff.FreeRoam) { RaceHandoff.WeatherOverride = weather; RaceHandoff.RainRateOverride = rainRate; }
                 mode = CityMode.Instance;
                 if (mode != null && mode.player != null && mode.world != null && mode.world.Map != null && mode.Live) break;
@@ -298,6 +307,9 @@ namespace PSXRacing
             env.AppendLine("save " + saveCost);
             Post("env.txt", env.ToString());
             Say("free roam up: " + env.ToString().Replace("\n", " | "));
+            // (STARTSIDE 12-22) &spawnpic=1: where free roam puts the player, untouched, once the city round it is up
+            if (spawnFirst || ShotLink.Query(Request() ?? "", "spawnpic") == "1") { yield return SpawnPicture(mode); routesArg = ""; }
+            if (spawnFirst && !string.IsNullOrEmpty(stageArg)) yield return StageTour(hour, weather);
             // (traffic faults 11-30) &hits=1: every hit the player's responder counts in free roam, from the moment it is up
             bool freeHits = ShotLink.Query(Request() ?? "", "hits") == "1";
             if (freeHits)
@@ -315,8 +327,11 @@ namespace PSXRacing
             if (!string.IsNullOrEmpty(leakQ)) yield return LeakProbe(mode, leakQ);   // (NIGHT 4: PerfTour.Night4.cs)
             if (!string.IsNullOrEmpty(skyQ)) yield return SkyPano(mode, skyQ);
             if (!string.IsNullOrEmpty(leakQ) || !string.IsNullOrEmpty(skyQ)) { }
-            else if (!string.IsNullOrEmpty(clipArg)) yield return Clip(mode, clipArg);
-            else if (!string.IsNullOrEmpty(nshots)) yield return NightShots(mode, nshots);
+            else if (!string.IsNullOrEmpty(clipArg) || !string.IsNullOrEmpty(nshots))
+            {
+                if (!string.IsNullOrEmpty(nshots)) yield return NightShots(mode, nshots);
+                if (!string.IsNullOrEmpty(clipArg)) yield return Clip(mode, clipArg);
+            }
             else if (!string.IsNullOrEmpty(approachArg)) yield return Approach(mode);
             else if (!string.IsNullOrEmpty(shotsArg)) yield return Shots(mode);
             else
@@ -619,6 +634,9 @@ namespace PSXRacing
                 while (world.CourseLoading) yield return null;
                 Say($"COURSE {id}: {world.CourseProgress * 100f:0}% in {Time.realtimeSinceStartup - c0:0.0} s");
             }
+            // (12-22) as the stage tour since PC130: a parked car's held brake selected reverse, and every city probe=park
+            // rolled backwards flat out until the clock stopped - onto a pavement, on its side, into a car park
+            car.allowReverse = false;
             car.ResetTo(pos, rot, seated: true);
             float settle0 = Time.realtimeSinceStartup;
             while (Time.realtimeSinceStartup - settle0 < 60f)

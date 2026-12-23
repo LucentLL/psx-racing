@@ -641,6 +641,14 @@ Shader "PSX/CarPaint"
             #define PSX_CAR_TAP(uvq, dx, dy) (PSXTexDecode(tex2Dgrad(_MainTex, uvq, dx, dy).rgb, _MainTexRaw) * _Color.rgb)
             #endif
             #include "PSXCarGlass.cginc"
+            // THE SNOW at its real size (snowcar-1222): flakes, the settled film, drifts, powder in the wind. A shell with no
+            // material mask finds its glass by the sheet, as the glass above does.
+            #ifdef PSX_CAR_HD
+            float CSGlassTap(float2 uvq) { return GlsIsGlass(tex2Dlod(_MainTex, float4(uvq, 0.0, 3.0)).rgb * _Color.rgb); }
+            #else
+            float CSGlassTap(float2 uvq) { return GlsIsGlass(PSXTexDecode(tex2Dlod(_MainTex, float4(uvq, 0.0, 0.0)).rgb, _MainTexRaw) * _Color.rgb); }
+            #endif
+            #include "PSXCarSnow.cginc"
             // The sun's shadow map and the sun in the haze (the DAY PASS,
             // 2026-09-21: PSXSunShadow.cginc). A car under an avenue is
             // dappled with the road it is on, and one in a tunnel is lit by
@@ -1243,7 +1251,10 @@ Shader "PSX/CarPaint"
                 float3 cbSpark = float3(0.0, 0.0, 0.0);
                 float3 cbDbg = float3(0.0, 0.0, 0.0);
                 float cbRim = 0.0;   // (carbeads) the beads' rims on light paint: laid on the picture after the shoulder
-                if (_PSXCarDrops.x + _PSXCarDrops.y + cbAmt > 0.002)
+                // (snowcar-1222) the new snow is laid on the picture, after the shoulder; the old block then draws no snow
+                float snowNew = step(0.5, _PSXCarSnow.x) * step(0.002, _PSXCarDrops.y);
+                float snowOld = _PSXCarDrops.y * (1.0 - snowNew);
+                if (_PSXCarDrops.x + snowOld + cbAmt > 0.002)
                 {
                     float3 colIn = col;
                     float3 axisL = float3(length(unity_ObjectToWorld._m00_m10_m20), length(unity_ObjectToWorld._m01_m11_m21),
@@ -1438,7 +1449,7 @@ Shader "PSX/CarPaint"
                 // (paintrefl) the shoulder keeps the hue by scaling all three channels by the brightest one's
                 // roll-off, so a reflection that lifts one channel would pull the others under the bare paint:
                 // a dry clean coat stays at or over the bare paint through the shoulder too (rain keeps its beads)
-                if (pr * mPaint * (1.0 - glass) > 0.001 && _PSXCarDrops.x + _PSXCarDrops.y <= 0.002)
+                if (pr * mPaint * (1.0 - glass) > 0.001 && _PSXCarDrops.x + snowOld <= 0.002)
                 {
                     float tl = max(lit.r, max(lit.g, lit.b));
                     float3 ls = lit;
@@ -1450,6 +1461,24 @@ Shader "PSX/CarPaint"
                 }
                 // (carbeads) THE RIMS of the beads on light paint, on the picture (see THE RIM in the drop block)
                 col *= 1.0 - cbRim;
+                // THE SNOW ON THE CAR (snowcar-1222, PSXCarSnow.cginc): white in the light this panel gets, through the paint's
+                // own shoulder, over everything the lacquer shows; not on a wheel (its mesh turns).
+                float snowA = 0.0;
+                if (snowNew > 0.5 && dull < 0.5)
+                {
+                    float3 downS = mul((float3x3)unity_WorldToObject, float3(0, -1, 0));
+                    downS *= rsqrt(max(dot(downS, downS), 1e-8));
+                    float3 sAlb; float sRel;
+                    PSXCarSnowAt(i.bpos, normalize(i.bnrm), normalize(i.wnrm), dbx, dby, uvD, uvDx, uvDy, glass, hdAO, downS,
+                                 _PSXCarWind, _PSXCarRun, L, sunVis * saturate(dot(_PSXLightColor.rgb, float3(0.5, 0.5, 0.5))), snowA, sAlb, sRel);
+                    snowA *= 1.0 - glsCave;
+                    float3 sCol = light * sAlb * sRel;
+                    float sTop = max(sCol.r, max(sCol.g, sCol.b));
+                    if (sTop > PAINT_TOE)
+                        sCol *= (PAINT_TOE + (PAINT_MAX - PAINT_TOE) * (1.0 - exp(-(sTop - PAINT_TOE) / (PAINT_MAX - PAINT_TOE)))) / sTop;
+                    col = lerp(col, sCol, snowA);
+                    emit *= 1.0 - snowA;
+                }
 
                 // THE LAMP CONTROL MAP (the LAMP_* block above). Skipped by one
                 // uniform branch unless CarLights has lit something on THIS
@@ -1467,6 +1496,7 @@ Shader "PSX/CarPaint"
                         lampE += PSXLampCore(lampM.b, _HeadLights)
                                + PSXLampScatter(lampM.a, tex.rgb, _HeadLights) * (1.0 - LENS_HEAD_SHARE * layer);
                     lampE *= PSXAdaptGain() * dmgAlive;   // a broken lamp: no glow
+                    lampE *= 1.0 - 0.6 * snowA;           // (snowcar-1222) seen through the snow on it
                     col += lampE;
                     // A lit lens is a light source: the halation catches it.
                     emit = max(emit, PSXEmitShare(lampE, col));

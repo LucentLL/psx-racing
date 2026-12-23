@@ -178,7 +178,7 @@ namespace PSXRacing
                 Say("APPROACH " + tg.name + " done");
             }
             if (chase != null) chase.enabled = true;
-            rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
+            if (cam != null) cam.targetTexture = null; rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
         }
 
         /// <summary>&amp;nshots=name~lat~lon~towardLat~towardLon~RoadNameHas~view;... : the player's car on
@@ -205,6 +205,9 @@ namespace PSXRacing
             var rt = new RenderTexture(W, H, 32, RenderTextureFormat.Default) { antiAliasing = 1 };
             var screen = new RenderTexture(W, H, 0, RenderTextureFormat.Default) { antiAliasing = 1 };
             rt.Create(); screen.Create(); apCam = cam; apRT = rt;
+            // (grass 12-22) the view is drawn at the END of the frame's LateUpdates: drawn from this coroutine it came before
+            // MeshForest had queued its plants, and every place picture stood without trees and plants (only their shadows)
+            late = gameObject.AddComponent<LateView>(); late.tour = this;
             var outp = cam.GetComponent<PSXCameraOutput>();
             Material blit = outp != null && outp.display != null && outp.display.material != null ? new Material(outp.display.material) : null;
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
@@ -241,18 +244,57 @@ namespace PSXRacing
                 {
                     foreach (var op in pv.ops) op.on();
                     for (int i = 0; i < 30; i++) { car.ResetTo(pos, rot, seated: true); { Pump(); yield return null; } }
-                    Capture(cam, rt, screen, blit, tex, W, H);
+                    late.then = () => Capture(cam, rt, screen, blit, tex, W, H, 1);
+                    while (late.then != null) yield return null;
                     var jpg = tex.EncodeToJPG(92);
                     PSXPerfTour_Post(tag + "_ns_" + f[0] + "_" + pv.name + ".jpg", jpg, jpg.Length);
                     for (int i = pv.ops.Count - 1; i >= 0; i--) pv.ops[i].off();
                 }
                 Say("NSHOT " + f[0] + " at " + V(pos));
+                if (int.TryParse(ShotLink.Query(url, "pairs") ?? "", NumberStyles.Integer, ci, out int pairs) && pairs > 0)
+                    yield return Pairs(f[0], pairs, ShotLink.Query(url, "pairop") ?? "set:LawnBlades.On:1", pos, rot, cam, rt);
             }
-            rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
+            Destroy(late); late = null;
+            if (cam != null) cam.targetTexture = null; rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
         }
 
-        /// <summary>&amp;clip=SPEC (an approach SPEC)[&amp;clipsecs=30]: the camera flown down the road at the
-        /// target from 1 km at a steady speed, game time stepped at 30 fps (Time.captureFramerate), every
+        /// <summary>&amp;pairs=N[&amp;pairop=OP]: what one switch costs on a machine that is busy with other things: the view drawn off, off,
+        /// on, on, off, off ... N times over in the same place; the second frame of each two counts, the off frames' two halves say
+        /// how good the measure is. Load only ever adds time, so the tenth percentile is the one to read.</summary>
+        IEnumerator Pairs(string name, int count, string spec, Vector3 pos, Quaternion rot, Camera cam, RenderTexture rt)
+        {
+            var op = MakeOp(spec, null, null); if (op == null) yield break;
+            var off = new List<float>(); var off2 = new List<float>(); var on = new List<float>(); var cpuOff = new List<float>(); var cpuOn = new List<float>(); var diff = new List<float>();
+            for (int k = 0; k < count; k++)
+            {
+                float last = 0f;
+                for (int h = 0; h < 4; h++)
+                {
+                    if (h == 2) op.on();
+                    car.ResetTo(pos, rot, seated: true);
+                    float call = 0f, all = 0f;
+                    late.then = () =>
+                    {
+                        if (cam.targetTexture != rt) cam.targetTexture = rt;
+                        long t0 = PerfClock.Now(); cam.Render(); call = (PerfClock.Now() - t0) / 10000f;
+                        UnityEngine.Rendering.AsyncGPUReadback.Request(rt, 0, 0, 1, 0, 1, 0, 1, TextureFormat.RGBA32, null).WaitForCompletion();
+                        all = (PerfClock.Now() - t0) / 10000f;
+                    };
+                    while (late.then != null) yield return null;
+                    if (h == 1) { (k % 2 == 0 ? off : off2).Add(all); cpuOff.Add(call); last = all; }
+                    if (h == 3) { on.Add(all); cpuOn.Add(call); diff.Add(all - last); }
+                }
+                op.off();
+            }
+            float P(List<float> v, float q) { v.Sort(); return v.Count > 0 ? v[Mathf.Clamp((int)(v.Count * q), 0, v.Count - 1)] : 0f; }
+            var both = new List<float>(off); both.AddRange(off2);
+            Say($"PAIRS {name} {spec} x{count} at {rt.width}x{rt.height}: off p10 {P(both, 0.1f):0.00} median {P(both, 0.5f):0.00}; on p10 {P(on, 0.1f):0.00} median {P(on, 0.5f):0.00}; " +
+                $"on - off: p10 {P(on, 0.1f) - P(both, 0.1f):+0.00;-0.00}, p25 {P(on, 0.25f) - P(both, 0.25f):+0.00;-0.00}, median of the pairs {P(diff, 0.5f):+0.00;-0.00} ms; " +
+                $"off against off: p10 {P(off2, 0.1f) - P(off, 0.1f):+0.00;-0.00}, median {P(off2, 0.5f) - P(off, 0.5f):+0.00;-0.00}; of it cpu {P(cpuOn, 0.1f) - P(cpuOff, 0.1f):+0.00;-0.00}");
+        }
+
+        /// <summary>&amp;clip=SPEC (an approach SPEC)[&amp;clipsecs=30][&amp;clipfrom=1000]: the camera flown down the road at the
+        /// target from clipfrom m at a steady speed, game time stepped at 30 fps (Time.captureFramerate), every
         /// frame written (1920 wide), once per variant: the before | after clips.</summary>
         IEnumerator Clip(CityMode mode, string spec)
         {
@@ -263,6 +305,7 @@ namespace PSXRacing
             var chase = cam.GetComponent<ChaseCamera>() ?? Object.FindAnyObjectByType<ChaseCamera>();
             string url = Request() ?? "";
             float secs = 30f; float.TryParse(ShotLink.Query(url, "clipsecs") ?? "30", NumberStyles.Float, CultureInfo.InvariantCulture, out secs);
+            float.TryParse(ShotLink.Query(url, "clipfrom") ?? "1000", NumberStyles.Float, CultureInfo.InvariantCulture, out float far);
             var vars = new List<ProbeVariant>();
             foreach (var raw in (ShotLink.Query(url, "apv") ?? "").Split(';'))
             {
@@ -284,8 +327,9 @@ namespace PSXRacing
             if (tg == null) { Say("CLIP: no target"); yield break; }
             if (tg.carGo != null) tg.carGo.SetActive(true);
             float fov = cam.fieldOfView;
-            float start = Mathf.Min(1000f, tg.path.Count - 2), speed = (start - 25f) / secs;
+            float start = Mathf.Clamp(far, 40f, Mathf.Min(1000f, tg.path.Count - 2)), speed = (start - 25f) / secs;
             if (chase != null) chase.enabled = false;
+            late = gameObject.AddComponent<LateView>(); late.tour = this;   // (as in NightShots)
             foreach (var pv in vars)
             {
                 foreach (var op in pv.ops) op.on();
@@ -304,9 +348,8 @@ namespace PSXRacing
                 {
                     float d = start - speed * (k / 30f);
                     Place(tg, d, cam, fov);
-                    { Pump(); yield return null; }
-                    Place(tg, d, cam, fov);
-                    Capture(cam, rt, screen, blit, tex, W, H);
+                    late.then = () => Capture(cam, rt, screen, blit, tex, W, H, 1);
+                    while (late.then != null) yield return null;
                     var jpg = tex.EncodeToJPG(85);
                     PSXPerfTour_Post(tag + "_clip_" + pv.name + "_" + k.ToString("0000") + ".jpg", jpg, jpg.Length);
                 }
@@ -315,19 +358,30 @@ namespace PSXRacing
                 Say("CLIP " + tg.name + " " + pv.name + " " + frames + " frames");
             }
             if (chase != null) chase.enabled = true;
+            Destroy(late); late = null;
             if (tg.carGo != null) Destroy(tg.carGo);
-            rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
+            if (cam != null) cam.targetTexture = null; rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
         }
 
         // A batch-mode player draws nothing by itself: the game's view is rendered here every frame
         // (as PerfTour.Probe's view does), so every per-frame system that runs at render time - the lamp
         // tables, the fields, the dark-night measure, the clouds' history - runs as it does in play.
         Camera apCam; RenderTexture apRT;
-        void Pump()
+        void Pump() { if (late == null) PumpNow(); }
+        LateView late;
+        [DefaultExecutionOrder(20000)]
+        sealed class LateView : MonoBehaviour
+        {
+            public PerfTour tour; public System.Action then;
+            void LateUpdate() { if (then != null) { var t = then; then = null; t(); } else if (tour != null) tour.PumpNow(); }
+        }
+        void PumpNow()
         {
             if (apCam == null || apRT == null) return;
-            var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = apRT };
-            if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(apCam, request)) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(apCam, request);
+            // (grass 12-22) Camera.Render, not SubmitRenderRequest: a render request draws nothing that was queued for the frame
+            // (MeshForest's trees and plants, LawnBlades), so every place picture and clip stood without them
+            if (apCam.targetTexture != apRT) apCam.targetTexture = apRT;
+            apCam.Render();
         }
 
         static string V(Vector3 v) => v.x.ToString("0") + "/" + v.y.ToString("0.0") + "/" + v.z.ToString("0");
@@ -486,15 +540,12 @@ namespace PSXRacing
             catch (System.Exception e) { Debug.Log("[PerfTour] oncoming car failed: " + e.Message); return null; }
         }
 
-        static void Capture(Camera cam, RenderTexture rt, RenderTexture screen, Material blit, Texture2D tex, int W, int H)
+        static void Capture(Camera cam, RenderTexture rt, RenderTexture screen, Material blit, Texture2D tex, int W, int H, int passes = 2)
         {
-            var was = cam.targetTexture;
-            for (int pass = 0; pass < 2; pass++)   // a warm-up render first (the speed blur's and the clouds' history)
-            {
-                var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
-                if (UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, request)) UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, request);
-                else { cam.targetTexture = rt; cam.Render(); cam.targetTexture = was; }
-            }
+            if (cam.targetTexture != rt) cam.targetTexture = rt;
+            // a warm-up render first (the speed blur's and the clouds' history); from LateView one only: the frames before were the warm-up,
+            // and a second render in one frame finds the plants queued for it gone
+            for (int pass = 0; pass < passes; pass++) cam.Render();
             RenderTexture glow = null;
             if (blit != null && Halation.Wanted(blit)) glow = Halation.BuildNow(rt);
             if (blit != null) { Halation.Apply(blit, glow); Graphics.Blit(rt, screen, blit); }

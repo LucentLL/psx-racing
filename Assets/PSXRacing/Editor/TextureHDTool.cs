@@ -299,16 +299,22 @@ namespace PSXRacing.EditorTools
                 string name = Path.GetFileNameWithoutExtension(png);
                 // (eyes 12-21, TextureHD.TrackRoads) the roads outside the city: the same base, a mask of their own paint
                 bool lureTown = name == LureTownAsphalt;
-                if (lureTown || PSXRacingBuilder.TrackTexOf(name, out _, out _, out _))
+                // (asphalt-1221) and the side roads that meet them: the same surface without its paint. They kept the painter's texture, so a
+                // mouth stood blue-grey and smooth against the road it opens on
+                const string TrackHead = "city_road_track_", SideHead = TrackHead + AsphaltLook.SideKey;
+                bool side = name.StartsWith(SideHead);
+                string trackName = side ? TrackHead + name.Substring(SideHead.Length) : name;
+                if (lureTown || PSXRacingBuilder.TrackTexOf(trackName, out _, out _, out _))
                 {
                     float tw = 0f; var ts = City.CityMeshes.Surface.AsphaltOld; bool pale = lureTown;
-                    if (!lureTown) PSXRacingBuilder.TrackTexOf(name, out tw, out ts, out pale);
+                    if (!lureTown) PSXRacingBuilder.TrackTexOf(trackName, out tw, out ts, out pale);
                     string tb = RoadBasePrefix + PSXRacingBuilder.RoadSurfaceKey(ts);
                     var to = AssetDatabase.LoadAssetAtPath<Texture2D>(RoadArtDir + "/" + name + ".png");
                     if (!bases.Contains(tb) || to == null) continue;
                     var row = new TextureHDMap.Road { original = to, baseKey = tb, track = true, tint = pale ? LurePaleTint : Vector3.zero };
                     // (the town streets that meet the pale road: no paint, their UV is world XZ / 6 m)
                     if (lureTown) row.repeat = new Vector2(6f, 6f) / TextureHDMap.TileM;
+                    else if (side) row.repeat = new Vector2(AsphaltLook.SideWidthM, PSXRacingBuilder.TrackRoadVTile) / TextureHDMap.TileM;
                     else
                     {
                         row.paint = MaskAsset(name, PSXRacingBuilder.TrackPaintMask(png, out _));

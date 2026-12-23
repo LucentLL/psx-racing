@@ -1095,7 +1095,7 @@ namespace PSXRacing.LifeSim
             var view = MenuKit.Rect(root, "View", new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(30f, -86f), new Vector2(ViewW, ViewH), new Color(0f, 0f, 0f, 0.55f));
             Viewer.Show(spec);
-            Viewer.AttachTo(view);
+            if (Showroom.On) Viewer.AttachStudio(view); else Viewer.AttachTo(view);
             MenuKit.Label(root, "drag to turn it", 13, new Vector2(0f, 1f),
                 new Vector2(30f, -86f - ViewH - 4f), TextAnchor.MiddleLeft, MenuKit.Dim, ViewW, height: 20f)
                 .raycastTarget = false;
@@ -1260,6 +1260,7 @@ namespace PSXRacing.LifeSim
             tabBack = MenuKit.Button(bar, "<  BACK", new Vector2(0f, 0.5f), new Vector2(32f, 0f),
                 new Vector2(180f, TabH - 14f), GoBack, MenuKit.MinLabelSize);
             MenuNav.Row(new System.Collections.Generic.List<Selectable> { tabBack });
+            StripBuild(bar);   // MENUS-1222
         }
 
         /// <summary>
@@ -1329,7 +1330,8 @@ namespace PSXRacing.LifeSim
         /// in the middle of the screen and not two columns hugging one edge.
         /// </summary>
         const float MainGutter = 22f;
-        static float MainColW => Mathf.Min(470f, (ColW - MainGutter) * 0.5f);
+        // MENUS-1222: the house menu's hub is the full width of the page (OPTIONS touched its tile's edges, RECENTLY lost its last word)
+        static float MainColW => Mathf.Min(HomeMenu.On ? 640f : 470f, (ColW - MainGutter) * 0.5f);
         static float MainLeftX => -(MainColW * 2f + MainGutter) * 0.5f;
         static float MainRightX => MainLeftX + MainColW + MainGutter;
 
@@ -1473,6 +1475,7 @@ namespace PSXRacing.LifeSim
             if (tab != "wheels") wheelsFromInspect = false;
 
             PagerReset();   // round MENUS-1214: the page about to be built says what its frame and its pager are
+            CardViewsForget();   // MENUS-1222
             DealerPicsStop();   // (part B) pictures a page was still waiting for stop with it
             switch (tab)
             {
@@ -1496,6 +1499,9 @@ namespace PSXRacing.LifeSim
                 case "paint": BuildPaint(); break;
                 case "tune": BuildTune(); break;
                 case "setup": BuildSetup(); break;
+                case "partgroup": BuildPartGroup(); break;   // the parts shop's deeper pages
+                case "partline": BuildPartLine(); break;
+                case "repairs": BuildRepairs(); break;
                 case "market": BuildMarket(); break;
                 case "dealer": BuildDealer(); break;
                 case "viewing": BuildViewing(); break;
@@ -1561,6 +1567,7 @@ namespace PSXRacing.LifeSim
                 MenuKit.MarkTab(tabButtons[i], tabIds[i] == root);
             }
             if (tabBack != null) tabBack.gameObject.SetActive(deep);
+            StripMark(deep);   // MENUS-1222
         }
 
         /// <summary>
@@ -1587,6 +1594,7 @@ namespace PSXRacing.LifeSim
             // like any row: it is the only control on BILLS and THE JOB.
             var tabSel = idx >= 0 ? tabButtons.ConvertAll(b => (Selectable)b)
                                   : new System.Collections.Generic.List<Selectable> { tabBack };
+            if (idx < 0 && tabOut != null && tabOut.gameObject.activeSelf) { tabSel.Add(tabOut); MenuNav.Row(tabSel); }   // MENUS-1222
             // Detail pages ("buy", "service", "tune") are reached FROM a tab and
             // are not tabs themselves, so fall back to the tab that owns them.
             Selectable active = idx >= 0 && idx < tabSel.Count ? tabSel[idx] : tabBack;
@@ -1602,6 +1610,7 @@ namespace PSXRacing.LifeSim
             MenuNav.Defer(watch, tabSel, rows, active);
             // A showroom's arrows: DOWN to its band's buttons (beside the stage too).
             Showroom.AfterGrid(watch, body);
+            if (tab == "plate") { LinkPlateKeys(); if (watch != null) watch.applied += LinkPlateKeys; }   // MENUS-1222
         }
 
         // ---------------- cursor continuity across a rebuild ----------------
@@ -1695,6 +1704,8 @@ namespace PSXRacing.LifeSim
             // the reported "back sends me to my home menu and I lose the car".
             if (tab == "inspect" && InspectingAVisit) return "viewing";
             if (tab == "wheels" && wheelsFromInspect) return "inspectfocus";
+            string partsParent = PartsParentOf(tab);   // the parts shop: level by level, and back to the counter it was opened at
+            if (partsParent != null) return partsParent;
             // The house menu: a page the phone or the inventory opened backs
             // out to it, and the paper's pages to the phone (no NEWS tab).
             string homeParent = HomeParentOf(tab);
@@ -1742,6 +1753,9 @@ namespace PSXRacing.LifeSim
                 // out of the setup screen lands where the fix for a padlocked
                 // row is — the two screens are one errand.
                 case "setup": return "tune";
+                case "partgroup":
+                case "partline":
+                case "repairs": return "tune";   // (PartsParentOf knows the step between)
                 // Everything you can do to ONE car backs out to that car's page,
                 // not to the list: the player picked a car and then picked an
                 // action, so BACK should undo one of those, not both.
@@ -1794,6 +1808,7 @@ namespace PSXRacing.LifeSim
             if (settings != null && (settings.IsOpen || settings.ClosedFrame == Time.frameCount)) return;
             // The house menu: the LAB flip, the dial-up, the phone's number keys.
             if (TickHomePC()) return;
+            if (TickPlate()) return;   // MENUS-1222: CHANGE PLATE types from the keyboard
 
             var pad = UnityEngine.InputSystem.Gamepad.current;
             var kb = UnityEngine.InputSystem.Keyboard.current;
@@ -1866,6 +1881,7 @@ namespace PSXRacing.LifeSim
         void GoBack()
         {
             if (EventsBack()) return;   // v29: one event's page backs out to the lists
+            if (CardViewsBack()) return;   // MENUS-1222: a card of BILLS or THE JOB backs out to its page
             if (HomePcBack()) return;   // a web page backs out to the map, a call to the list
             FlushSetup();
             bool toCar = (tab == "service" || tab == "paint") &&
@@ -2100,16 +2116,14 @@ namespace PSXRacing.LifeSim
         /// </summary>
         static string VenueNumbers(TrackCatalog.TrackDef t) =>
             t.IsDragEvent
-                ? (t.RaceMeters < 1000f
-                       ? Mathf.RoundToInt(t.RaceMeters) + " m"
-                       : (t.RaceMeters / 1000f).ToString("0.00") + " km")
+                ? SpeedUnits.Distance(t.RaceMeters, "0.00")
                   + "  ·  " + t.dragLabel
             : (t.stage || t.IsCityRace)
-                ? (t.RaceMeters / 1000f).ToString("0.0") + " km  ·  " + t.dragLabel +
+                ? SpeedUnits.Distance(t.RaceMeters) + "  ·  " + t.dragLabel +
                   // A loop stage (the 277 belt) is a lap, not a run with ends.
                   (t.loop ? "  ·  " + t.laps + (t.laps == 1 ? " lap" : " laps")
                           : "  ·  point to point")
-                : Mathf.RoundToInt(t.LengthM) + " m  ·  " + t.laps + " laps";
+                : SpeedUnits.Distance(t.LengthM) + "  ·  " + t.laps + " laps";
 
         /// <summary>Step the save's default venue — the one an UNBOOKED race
         /// opens on — skipping the open city, which is not a race venue, and
@@ -2729,10 +2743,7 @@ namespace PSXRacing.LifeSim
                 y -= LogHead;
                 for (int i = S.calendarLog.Count - take; i < S.calendarLog.Count; i++)
                 {
-                    var logLine = MenuKit.Label(body, Clip(S.calendarLog[i], 44), MenuKit.Tiny,
-                        new Vector2(0.5f, 1f), new Vector2(x, y), TextAnchor.MiddleLeft,
-                        Color.white, w, height: LogRow);
-                    MenuKit.FitOneLine(logLine, w);
+                    EvLine(S.calendarLog[i], 20, x, y, w, LogRow, Color.white, TextAnchor.MiddleLeft, false, null, 0.90f);   // whole, never cut
                     y -= LogRow;
                 }
             }
@@ -2764,6 +2775,8 @@ namespace PSXRacing.LifeSim
             MenuKit.Rect(body, "Rule", new Vector2(0.5f, 1f), new Vector2(0f, 1f),
                 new Vector2(x, y), new Vector2(w, 2f), MenuKit.Line);
             y -= 10f;
+
+            if (PlannerEvent(day, slot, when == BlockWhen.Past, ref y, x, w)) return;   // MENUS-1222: LifeHomeScreen.GoNow.cs
 
             // What is on the block. A local copy of y, because a local function
             // cannot capture a ref parameter.
@@ -3253,10 +3266,11 @@ namespace PSXRacing.LifeSim
                 // same reason the bars carry words: see DrawBar.
                 float worst = Mathf.Min(Mathf.Min(owned.engine, owned.tires),
                                         Mathf.Min(owned.carHP, owned.paint));
+                bool hurt = KnownFaults(owned) > 0;   // (a car with a known fault is never MINT)
                 MenuKit.Label(rt, S.debugMode ? Mathf.RoundToInt(worst) + "%"
-                                              : LifeRules.ConditionLabel(worst),
+                                              : hurt ? "FAULT" : LifeRules.ConditionLabel(worst),
                     16, new Vector2(1f, 0.5f), new Vector2(-edge, 10f), TextAnchor.MiddleRight,
-                    worst > 60f ? MenuKit.Good : worst > 30f ? MenuKit.Accent : MenuKit.Bad,
+                    hurt ? MenuKit.Bad : worst > 60f ? MenuKit.Good : worst > 30f ? MenuKit.Accent : MenuKit.Bad,
                     condW, height: 22f);
 
                 int known = KnownFaults(owned);
@@ -3313,11 +3327,17 @@ namespace PSXRacing.LifeSim
         /// would look to check the work.</param>
         static Color PaintOf(CarSpec spec, OwnedCar owned = null)
         {
+            // MENUS-1222: an owned car's swatch is the livery it stands there in (a red car's was the catalog's blue)
+            if (owned != null && spec != null)
+            {
+                var worn = Paint.DefFor(spec);
+                if (worn != null && worn.SkinCount > 0) return Paint.SwatchOf(worn, Paint.SkinFor(owned, spec, worn));
+            }
             if (owned != null && !string.IsNullOrEmpty(owned.paintSkin))
             {
                 var def = Paint.DefFor(spec);
                 int skin = Paint.IndexOf(def, owned.paintSkin);
-                if (skin >= 0) return Paint.ColorOf(def, skin);
+                if (skin >= 0) return Paint.SwatchOf(def, skin);
             }
             if (spec != null && !string.IsNullOrEmpty(spec.color) &&
                 ColorUtility.TryParseHtmlString(spec.color, out var c))
@@ -3331,7 +3351,7 @@ namespace PSXRacing.LifeSim
             {
                 var def = Paint.DefFor(null);
                 if (def != null && def.SkinCount > 0)
-                    return Paint.ColorOf(def, Paint.SkinFor(owned, null, def));
+                    return Paint.SwatchOf(def, Paint.SkinFor(owned, null, def));
             }
             return new Color(0.45f, 0.45f, 0.5f, 1f);
         }
@@ -3386,11 +3406,10 @@ namespace PSXRacing.LifeSim
 
         /// <summary>The pages about one owned car. The car stays on screen on
         /// all of them, in a panel the page scrolls beside (owner, 2026-11-06).</summary>
-        /// The tuning pages' rows need the full width, so on a 4:3 window they
-        /// go without it: a value hidden under the panel can't be adjusted.
+        /// The parts shop and the tuning page have the full width: their own
+        /// pictures and tables need it.
         static bool CarSidePage(string t) =>
-            t == "specs" || t == "service" || t == "paint" ||
-            ((t == "tune" || t == "setup") && MenuKit.HalfWidth >= 600f);
+            t == "specs" || t == "service" || t == "paint";
 
         void BuildCarSide()
         {
@@ -3431,11 +3450,13 @@ namespace PSXRacing.LifeSim
             {
                 Row("DRIVETRAIN", DrvSide(spec, car));
                 Row("POWER", CarSpec.ToHp(Upgrades.EffectiveHp(car, spec)) + " hp");
-                Row("WEIGHT", Upgrades.EffectiveKg(car, spec) + " kg");
+                Row("WEIGHT", Upgrades.WeightText(Mathf.RoundToInt(Upgrades.EffectiveKg(car, spec))));
             }
             Row("ODOMETER", car.odoMiles.ToString("N0") + " mi");
-            Row("ENGINE", car.engineBlown ? "DESTROYED" : Mathf.RoundToInt(car.engine) + "%");
-            Row("BODY", Mathf.RoundToInt(car.carHP) + "%");
+            // a word, not the save's figure, as every bar (DrawBar); the figure in DEBUG
+            string Cond(float v) => S.debugMode ? Mathf.RoundToInt(v) + "%" : LifeRules.ConditionLabel(v).ToUpperInvariant();
+            Row("ENGINE", car.engineBlown ? "DESTROYED" : CarBars.Fault(car, CarBars.Part.Engine) ? "FAULT" : Cond(car.engine));
+            Row("BODY", CarBars.Fault(car, CarBars.Part.Body) ? "FAULT" : Cond(car.carHP));
         }
 
         /// <summary>
@@ -3476,7 +3497,8 @@ namespace PSXRacing.LifeSim
             var panel = MenuKit.Rect(viewParent != null ? viewParent : body, "CarViewPanel",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(centreX, y), new Vector2(w, height), new Color(0f, 0f, 0f, 0.6f));
-            Viewer.AttachTo(panel);
+            // (MENUS-1222: the studio's sharp picture; the 320 x 200 one showed its pixels beside sharp letters)
+            if (Showroom.On) Viewer.AttachStudio(panel); else Viewer.AttachTo(panel);
             // A gold hairline round the viewport. Without it a dark panel on a
             // dark page reads as blank space, which is how a player scrolls
             // straight past their own car and reports that the garage does not
@@ -3702,7 +3724,7 @@ namespace PSXRacing.LifeSim
             int known = KnownFaults(car);
             MenuKit.Label(body,
                 (S.debugMode ? "CONDITION " + Mathf.RoundToInt(worst) + "%"
-                             : "CONDITION " + LifeRules.ConditionLabel(worst)) + "  ·  " +
+                             : "CONDITION " + (known > 0 ? "FAULT" : LifeRules.ConditionLabel(worst))) + "  ·  " +
                 (known > 0 ? known + " known fault" + (known == 1 ? "" : "s") : "no known faults"),
                 MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(tx, ty), TextAnchor.MiddleLeft,
                 known > 0 || worst <= 30f ? MenuKit.Bad : worst > 60f ? MenuKit.Good : MenuKit.Accent,
@@ -3763,9 +3785,10 @@ namespace PSXRacing.LifeSim
             var spec0 = CarCatalog.Get(car.specId);
             // THE SHOWROOM (owner, 2026-11-15): the car big and turning at the
             // top, LEFT / RIGHT through the garage, the page under it.
-            if (HomeMenu.On) heroReserve = PagerFoot + 100f;   // the two rows of actions stay on the first screen, under the stage
+            if (HomeMenu.On) heroReserve = CarMenuReserve(car);   // the two rows of actions stay on the first screen, under the stage
             bool hero = Showroom.On && CarMenuHero(car, ref y);
             heroReserve = -1f;
+            bool side = hero && CarMenuSide(car);   // MENUS-1222: LifeHomeScreen.CarMenuPage.cs
             float viewW = Mathf.Min(300f, ColW * 0.42f), viewH = viewW / 1.6f;
             var view = hero ? null : CarViewPanel(spec0, MenuKit.ColLeft(ColL, viewW), y, viewW, viewH,
                                     CarModelLibrary.Default, car);
@@ -3812,13 +3835,13 @@ namespace PSXRacing.LifeSim
                     TextAnchor.MiddleLeft, MenuKit.Bad, 200f, height: 20f, bold: true);
                 ty -= 20f;
             }
-            else CompactBar("ENGINE", car.engine, tx, tw, ref ty);
-            CompactBar("COOLING", CoolingModel.Health(car), tx, tw, ref ty);
-            CompactBar("TIRES", car.tires, tx, tw, ref ty);
-            CompactBar("BODY", car.carHP, tx, tw, ref ty);
-            CompactBar("PAINT", car.paint, tx, tw, ref ty);
+            else CompactBar("ENGINE", car.engine, tx, tw, ref ty, fault: CarBars.Fault(car, CarBars.Part.Engine));
+            CompactBar("COOLING", CarBars.Cooling(car), tx, tw, ref ty, fault: CarBars.Fault(car, CarBars.Part.Cooling));
+            CompactBar("TIRES", car.tires, tx, tw, ref ty, fault: CarBars.Fault(car, CarBars.Part.Tires));
+            CompactBar("BODY", car.carHP, tx, tw, ref ty, fault: CarBars.Fault(car, CarBars.Part.Body));
+            CompactBar("PAINT", car.paint, tx, tw, ref ty, fault: CarBars.Fault(car, CarBars.Part.Paint));
             // R0b: a word, not a percentage - no cooling figure outside inspection.
-            CompactBar("COOLANT", car.coolant, tx, tw, ref ty);
+            CompactBar("COOLANT", car.coolant, tx, tw, ref ty, word: CarBars.LevelWord(car.coolant));
             CompactBar("FUEL", car.fuel, tx, tw, ref ty, exact: true);
             y = (hero ? ty : Mathf.Min(ty, y - viewH - 22f)) - 8f;
             }
@@ -3853,7 +3876,7 @@ namespace PSXRacing.LifeSim
                 () => { tab = "specs"; Rebuild(); }, 16);
             MenuKit.Button(body, "PARTS + TUNING", new Vector2(0.5f, 1f),
                 new Vector2(MenuKit.ColLeft(gRight, gBtnW), y), new Vector2(gBtnW, 44f),
-                () => { tab = "tune"; Rebuild(); }, 16);
+                () => OpenParts(car, "carmenu"), 16);
             y -= 52f;
             bool openToday = Inspection.OpenToday(S, car);
             MenuKit.Button(body,
@@ -3897,13 +3920,14 @@ namespace PSXRacing.LifeSim
             if (S.cars.Count > 1)
                 MenuKit.Button(body, "SELL / LIST AD", new Vector2(0.5f, 1f),
                     new Vector2(MenuKit.ColLeft(gRight, gBtnW), y), new Vector2(gBtnW, 44f),
-                    () => { tab = "market"; Rebuild(); }, 16);
+                    () => { marketFrom = "carmenu"; tab = "market"; Rebuild(); }, 16);
             PlateDoor(car, gRight + gBtnW + 10f, plateRowY, ref y);
             y -= 56f;
             }
             // THE HOUSE MENU (round COMPUTER 3): what you can DO with the car is on the first screen, under
             // the stage; how it IS (the bars, the notes) follows on the next. LAB OFF: the old order.
-            if (HomeMenu.On && hero) { ActionRows(); StatusBlock(); } else { StatusBlock(); ActionRows(); }
+            if (HomeMenu.On && hero) { ActionRows(); if (!side) StatusBlock(); } else { StatusBlock(); ActionRows(); }
+            if (side && CarMenuLine(car, ref y, away)) return;
 
             // The notes, under the buttons, where a long list may scroll. What to
             // do about a dead engine comes before how it died.
@@ -3931,8 +3955,8 @@ namespace PSXRacing.LifeSim
             MenuKit.Label(body,
                 fuel.tankGal.ToString("0.0") + " gal   ·   " + Mathf.RoundToInt(fuel.mpg) +
                 " mpg   ·   about " +
-                Mathf.RoundToInt(fuel.RangeKm(FuelModel.RacePaceLoad) * car.fuel / 100f) +
-                " km left, driven hard",
+                SpeedUnits.Distance(fuel.RangeKm(FuelModel.RacePaceLoad) * car.fuel * 10f, "0") +
+                " left, driven hard",
                 14, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 MenuKit.Dim, ColW);
             y -= 30f;
@@ -3992,16 +4016,17 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>A condition bar small enough to sit beside the car.</summary>
-        void CompactBar(string label, float value, float x, float w, ref float y, bool exact = false)
+        void CompactBar(string label, float value, float x, float w, ref float y, bool exact = false, bool fault = false, string word = null)
         {
-            const float NameW = 98f, ReadW = 86f;
+            if (fault) { value = 20f; word = "FAULT"; }   // MENUS-1222 (CarBars): a part with a known fault, one red segment
+            const float NameW = 108f, ReadW = 86f;
             float trackW = Mathf.Min(300f, w - NameW - ReadW - 8f);
             MenuKit.Label(body, label, 14, new Vector2(0.5f, 1f), new Vector2(x, y),
                 TextAnchor.MiddleLeft, MenuKit.Dim, NameW, height: 20f);
             var track = MenuKit.Rect(body, "bar", new Vector2(0.5f, 1f), new Vector2(0f, 1f),
                 new Vector2(x + NameW, y - 4f), new Vector2(trackW, 12f), new Color(0f, 0f, 0f, 0.5f));
             Color c = value > 60f ? MenuKit.Good : value > 30f ? MenuKit.Accent : MenuKit.Bad;
-            bool figures = exact || S.debugMode;
+            bool figures = (exact || S.debugMode) && !fault;
             if (figures)
                 MenuKit.Rect(track, "fill", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
                     new Vector2(1f, 0f), new Vector2((trackW - 2f) * Mathf.Clamp01(value / 100f), 10f), c);
@@ -4015,7 +4040,7 @@ namespace PSXRacing.LifeSim
                     MenuKit.Rect(track, "seg", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
                         new Vector2(1f + i * (seg + Gap), 0f), new Vector2(seg, 10f), c);
             }
-            MenuKit.Label(body, figures ? Mathf.RoundToInt(value) + "%" : LifeRules.ConditionLabel(value), 14,
+            MenuKit.Label(body, figures ? Mathf.RoundToInt(value) + "%" : word ?? LifeRules.ConditionLabel(value), 14,
                 new Vector2(0.5f, 1f), new Vector2(x + NameW + trackW + 8f, y), TextAnchor.MiddleLeft, c, ReadW, height: 20f);
             y -= 20f;
         }
@@ -4036,6 +4061,7 @@ namespace PSXRacing.LifeSim
             var car = GarageCar;
             if (car == null) { tab = "garage"; Rebuild(); return; }
             var spec = CarCatalog.Get(car.specId);
+            if (HomeMenu.On && spec != null) { BuildSpecsCards(car, spec); return; }   // MENUS-1222: LifeHomeScreen.CarPages.cs
 
             float y = -20f;
             MenuKit.Label(body, "SPECS — " + Clip(car.displayName, 34), 22,
@@ -4077,11 +4103,11 @@ namespace PSXRacing.LifeSim
                                               : Upgrades.TorqueIn(spec.peakTorqueNm) + " → " +
                                                 Upgrades.TorqueText(effTqNm), ref y,
                     effTqNm != spec.peakTorqueNm);
-            SpecRow("MASS", effKg == spec.kg ? spec.kg + " kg"
-                                             : spec.kg + " → " + effKg + " kg", ref y,
+            SpecRow("MASS", effKg == spec.kg ? Upgrades.WeightText(spec.kg)
+                                             : Upgrades.WeightIn(spec.kg).ToString("N0") + " → " + Upgrades.WeightText(effKg), ref y,
                     effKg != spec.kg);
             SpecRow("POWER TO WEIGHT", effKg > 0
-                    ? (CarSpec.ToHp(effHp) / (float)effKg * 1000f).ToString("0") + " hp/tonne" : "—", ref y);
+                    ? Upgrades.PowerToWeightIn(CarSpec.ToHp(effHp), effKg) + " " + Upgrades.PowerToWeightUnit : "—", ref y);
 
             y -= 12f;
             MenuKit.Label(body, "DETAILS", 15, new Vector2(0.5f, 1f), new Vector2(ColL, y),
@@ -4540,6 +4566,13 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildStoredWheels()
         {
+            if (HomeMenu.On && S.cars.Count > 0)   // MENUS-1222: LifeHomeScreen.CarPages.cs
+            {
+                var on = S.FindCar(wheelTargetId) ?? S.ActiveCar ?? S.cars[0];
+                wheelTargetId = on.id;
+                BuildStoredWheelsCards(on, CarCatalog.Get(on.specId));
+                return;
+            }
             float y = -14f;
             // Came from an inspection: back to that car, not to MAIN.
             if (wheelsFromInspect)
@@ -4740,6 +4773,7 @@ namespace PSXRacing.LifeSim
         // =================== toolbox ===================
         void BuildToolbox()
         {
+            if (HomeMenu.On) { BuildToolboxCards(); return; }   // MENUS-1222: LifeHomeScreen.CarPages.cs
             float y = -16f;
             MenuKit.Label(body, "TOOLBOX", 22, new Vector2(0.5f, 1f), new Vector2(ColL, y),
                 TextAnchor.MiddleLeft, MenuKit.Accent, ColW, height: 28f, bold: true);
@@ -4943,138 +4977,16 @@ namespace PSXRacing.LifeSim
             Toast("added " + spec.name);
         }
 
-        /// <summary>
-        /// The parts shop: five categories, four stages each, per car.
-        ///
-        /// Two prices per row rather than one, because the choice between them
-        /// IS the mechanic skill progression — DIY is the parts alone and needs
-        /// the skill; the shop is 1.6x and needs nothing. A row you cannot DIY
-        /// shows the gate rather than hiding the button, so the ladder is
-        /// visible from the first cheap car.
-        /// </summary>
-        void BuildTune()
-        {
-            // The car the garage list opened, not whichever one has the keys:
-            // every one of these pages is reached from that car's own menu.
-            var car = GarageCar;
-            if (car == null) { tab = "garage"; Rebuild(); return; }
-            var spec = CarCatalog.Get(car.specId);
-
-            float y = -20f;
-            MenuKit.Label(body, "PARTS + TUNING — " + car.displayName, 20, new Vector2(0.5f, 1f),
-                new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Accent, 820f, bold: true);
-            y -= 34f;
-
-            if (spec == null)
-            {
-                MenuKit.Label(body, "This car has no catalog entry, so it cannot be tuned.", 16,
-                    new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                    MenuKit.Dim, 820f);
-                y -= 40f;
-                ExitRow(ref y, "BACK TO THE CAR", () => { tab = "carmenu"; Rebuild(); });
-                return;
-            }
-
-            // The built figures, next to the factory ones. This line is the whole
-            // reason to buy anything, so it goes above the shop rather than
-            // inside it.
-            int effHp = Upgrades.EffectiveHp(car, spec);
-            int effKg = Upgrades.EffectiveKg(car, spec);
-            int effTq = Upgrades.EffectiveTorqueNm(car, spec);
-            string power = effHp == spec.hp
-                ? CarSpec.ToHp(spec.hp) + " hp / " + Upgrades.TorqueText(spec.peakTorqueNm)
-                : CarSpec.ToHp(spec.hp) + " -> " + CarSpec.ToHp(effHp) + " hp  ·  " + Upgrades.TorqueIn(spec.peakTorqueNm) + " -> " +
-                  Upgrades.TorqueText(effTq);
-            string weight = effKg == spec.kg ? spec.kg + " kg" : spec.kg + " -> " + effKg + " kg";
-            MenuKit.Label(body, power + "   ·   " + weight + "   ·   " +
-                (effKg > 0 ? (CarSpec.ToHp(effHp) / (float)effKg * 1000f).ToString("0") + " hp/tonne" : ""),
-                16, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                Upgrades.IsStock(car) ? MenuKit.Dim : MenuKit.Good, 820f);
-            y -= 26f;
-            // THE TOP SPEED, stock and as built: the stock figure is GT4's,
-            // and the build adds a percentage of it — the rule the physics is
-            // solved to, so this line and a stopwatch cannot disagree.
-            int stockTop = Mathf.RoundToInt(SpeedUnits.FromKmh(spec.topSpeedMps * 3.6f));
-            int builtTop = Mathf.RoundToInt(SpeedUnits.FromKmh(
-                Upgrades.EffectiveTopSpeedMps(car, spec) * 3.6f));
-            int topPct = Upgrades.EffectiveTopSpeedPct(car, spec);
-            MenuKit.Label(body, "Top speed " + (builtTop == stockTop
-                    ? stockTop + SpeedUnits.Suffix
-                    : stockTop + " -> " + builtTop + SpeedUnits.Suffix + " (+" + topPct + "%)") +
-                (spec.IsBuiltToTune ? "   ·   " + Upgrades.AlreadyBuilt(spec).ToLowerInvariant()
-                                : "   ·   engine ceiling " + CarSpec.ToHp(spec.CeilingHp(car.turbo)) + " hp at stage 4" +
-                                  (spec.OnTurboPath(car.turbo) ? " (turbo)" : spec.CanFitTurboKit ? " (NA)" : "")) +
-                "   ·   mech skill " + Mathf.RoundToInt(S.mechSkill), 14,
-                new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                MenuKit.Dim, 820f);
-            y -= 36f;
-
-            if (spec.IsBuiltToTune)
-            {
-                // A BUILT car (race, rally, touring - CarSpec.IsBuiltToTune)
-                // takes no parts and drives on its spec sheet. Say so, instead
-                // of five ladders and eight parts refusing to be sold; the seat
-                // is the one thing left, because it is the pizza's, not the car's.
-                MenuKit.Label(body, Upgrades.AlreadyBuilt(spec), 17, new Vector2(0.5f, 1f),
-                    new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Good, 820f, bold: true);
-                y -= 28f;
-                MenuKit.Para(body, "It runs the hardware on its spec sheet, and every tuning row " +
-                    "is open. There is nothing to buy for it but a seat.", 14,
-                    new Vector2(0.5f, 1f), new Vector2(ColL, y - 8f), out float rcH, TextAnchor.UpperLeft,
-                    MenuKit.Dim, ColW);
-                y -= rcH + 16f;
-                DrawUpgradeRow(car, spec, Upgrades.Kind.Seat, ref y);
-            }
-            else
-            {
-                // To LastKind, not to a kind by name: the loop used to end at
-                // Tires, and a sixth category added to the ladder simply did not
-                // appear here.
-                for (int i = 0; i <= (int)Upgrades.LastKind; i++)
-                    DrawUpgradeRow(car, spec, (Upgrades.Kind)i, ref y);
-
-                y -= 6f;
-                MenuKit.Label(body, "MODS", 15, new Vector2(0.5f, 1f), new Vector2(ColL, y),
-                    TextAnchor.MiddleLeft, MenuKit.Accent, 300f, bold: true);
-                y -= 28f;
-                foreach (var mod in Upgrades.AllMods) DrawModRow(car, spec, mod, ref y);
-            }
-
-            // How much of the setup screen this car has actually earned. It is
-            // the reason every one of those parts is worth buying, so it goes
-            // right underneath them.
-            y -= 6f;
-            int open = CarSetupGate.UnlockedCount(car, spec);
-            int all = CarSetupGate.AdjustableCount(car, spec);
-            MenuKit.Label(body, "TUNING UNLOCKED: " + open + " of " + all + " adjustments", 15,
-                new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                open > 0 ? MenuKit.Good : MenuKit.Dim, 560f);
-            y -= 34f;
-
-            // Always enabled, even on a bone-stock car: a dead primary action
-            // reads as broken, and the screen behind it — thirty padlocked rows,
-            // each naming the part that opens it — explains the situation far
-            // better than a greyed-out button ever could. It is also the best
-            // advertisement the parts list above has.
-            float bw = Mathf.Min(280f, (ColW - 12f) / 2f);
-            MenuKit.Button(body, "ADVANCED TUNING", new Vector2(0.5f, 1f),
-                new Vector2(MenuKit.ColLeft(ColL, bw), y), new Vector2(bw, 44f),
-                () => { tab = "setup"; Rebuild(); }, 16);
-            MenuKit.Button(body, "BACK TO THE CAR", new Vector2(0.5f, 1f),
-                new Vector2(MenuKit.ColLeft(ColL + bw + 12f, bw), y), new Vector2(bw, 44f),
-                () => { tab = "carmenu"; Rebuild(); }, 16);
-        }
+        // (the parts shop: LifeHomeScreen.Parts.cs, PartPage.cs)
 
         // =================== advanced tuning ===================
 
-        /// <summary>Which of the six sub-pages the setup screen is showing.
+        /// <summary>Which of the six systems the tuning page is showing.
         /// Sticky across a rebuild, so nudging a value does not throw the
         /// player back to the tyres page.</summary>
         SetupPage setupPage;
-        /// <summary>The row the help line is describing. Moves when a value is
-        /// nudged rather than on focus, because the pad graph gives no focus
-        /// callback and the row you just changed is the one you want explained.
-        /// </summary>
+        /// <summary>The setting the help line is describing: the one under the
+        /// cursor or the pointer (PartFocus).</summary>
         SetupParam setupSel;
         /// <summary>Set when a value changes; flushed to disk by Update after a
         /// short quiet period and unconditionally on the way out. A save per
@@ -5099,532 +5011,7 @@ namespace PSXRacing.LifeSim
             LifeSimManager.Save();
         }
 
-        void BuildSetup()
-        {
-            var car = GarageCar;
-            if (car == null) { tab = "garage"; Rebuild(); return; }
-            var spec = CarCatalog.Get(car.specId);
-
-            float y = -16f;
-            MenuKit.Label(body, "ADVANCED TUNING — " + car.displayName, 20,
-                new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                MenuKit.Accent, 820f, bold: true);
-            y -= 30f;
-
-            // The same fallback the parts page uses. It is not a corner case:
-            // the preview tool's seeded car has no catalog entry, and so does a
-            // pre-v3 save, and every per-vehicle range starts from the spec.
-            if (spec == null)
-            {
-                MenuKit.Label(body, "This car has no catalog entry, so it cannot be tuned.", 16,
-                    new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                    MenuKit.Dim, 820f);
-                y -= 40f;
-                MenuKit.Button(body, "BACK TO PARTS", new Vector2(0.5f, 1f),
-                    new Vector2(MenuKit.ColLeft(ColL, 280f), y), new Vector2(280f, 44f),
-                    () => { tab = "tune"; Rebuild(); }, 16);
-                return;
-            }
-
-            var setup = CarSetupGate.SetupOf(car);
-            var basis = CarSetupGate.BasisFor(car, spec);
-            setup.EnsureGears(basis.GearCount);
-
-            int open = CarSetupGate.UnlockedCount(car, spec);
-            MenuKit.Label(body, spec.name + "   ·   " + CarSpec.ToHp(Upgrades.EffectiveHp(car, spec)) + " hp   ·   " +
-                Upgrades.EffectiveKg(car, spec) + " kg   ·   " + open + " adjustments unlocked",
-                MenuKit.Small, new Vector2(0.5f, 1f), new Vector2(ColL, y),
-                TextAnchor.MiddleLeft, MenuKit.Dim, 820f);
-            y -= 34f;
-
-            DrawSetupStrip(ref y);
-            y -= 8f;
-
-            // Keep the help line talking about a row that is actually on this
-            // page. The strip's own handler moves the selection, but the page
-            // can also be entered with it already set — a resumed save, or the
-            // preview tool setting it directly — and a gearing page explaining
-            // tyre pressure is worse than no help at all.
-            var pageRows = CarSetupTable.Page(setupPage);
-            if (pageRows.Length > 0 &&
-                System.Array.IndexOf(pageRows, setupSel) < 0) setupSel = pageRows[0];
-
-            MenuKit.Label(body, SetupReadout(car, spec, setup, basis), MenuKit.Small,
-                new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                MenuKit.Good, 900f);
-            y -= 28f;
-            MenuKit.Label(body, CarSetupTable.Help(setupSel), MenuKit.Small,
-                new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                MenuKit.Dim, 900f);
-            y -= 30f;
-
-            // The gearbox as it will actually be built. A gear row must show the
-            // ratio the car ends up with, not the one the slider asked for: the
-            // descending-order clamp bites on the top pair of every gear shape,
-            // so the most obvious edit on the page is also the one that would
-            // silently disagree with the car.
-            var built = setupPage == SetupPage.Gearing ? TunedRatios(setup, basis) : null;
-
-            foreach (var p in pageRows)
-            {
-                // A gear this car does not have is not drawn at all — see
-                // CarSetupGate.Absent. Row order is unaffected: the missing
-                // gears are always the LAST rows on the page.
-                if (CarSetupGate.Absent(car, spec, p)) continue;
-                string blocked = CarSetupGate.BlockedReason(car, spec, p);
-                if (!string.IsNullOrEmpty(blocked))
-                {
-                    // A locked row still says what the car is AT. The parts you
-                    // have already bought moved several of these — a suspension
-                    // stage lowers the car, a weight stage rewrites every spring
-                    // rate — and a screen that shows only a padlock reads as the
-                    // parts having done nothing.
-                    var lr = CarSetupRanges.Of(basis, p);
-                    SetupRow.DrawLocked(body, ColL, y, p, blocked,
-                                        lr.absent ? null : lr.Text(0f));
-                    y -= SetupRow.RowH + 8f;
-                    continue;
-                }
-                var range = CarSetupRanges.Of(basis, p);
-                var captured = p;
-                int gi = CarSetupTable.GearIndex(p);
-                float? shown = built != null && gi >= 0 && gi < built.Length
-                    ? built[gi] : (float?)null;
-                SetupRow.Draw(body, ColL, y, p, range, setup.Get(p), p == setupSel,
-                    t =>
-                    {
-                        setup.Set(captured, t);
-                        setupSel = captured;
-                        SetupTouched();
-                    }, shown);
-                y -= SetupRow.RowStep;
-            }
-
-            if (setupPage == SetupPage.Gearing)
-            {
-                y -= 4f;
-                float gw = Mathf.Min(ColW, 820f);
-                SetupGraph.Draw(body, ColL, y, gw, 190f, basis,
-                                TunedRatios(setup, basis), basis.finalDrive);
-                y -= 200f;
-            }
-
-            y -= 8f;
-            float bw = Mathf.Min(280f, (ColW - 12f) / 2f);
-            MenuKit.Button(body, "RESET THIS PAGE", new Vector2(0.5f, 1f),
-                new Vector2(MenuKit.ColLeft(ColL, bw), y), new Vector2(bw, 44f),
-                () =>
-                {
-                    foreach (var p in CarSetupTable.Page(setupPage)) setup.Set(p, 0f);
-                    SetupTouched();
-                    Rebuild();
-                    Toast("back to factory");
-                }, 16);
-            MenuKit.Button(body, "BACK TO PARTS", new Vector2(0.5f, 1f),
-                new Vector2(MenuKit.ColLeft(ColL + bw + 12f, bw), y), new Vector2(bw, 44f),
-                () => { FlushSetup(); tab = "tune"; Rebuild(); }, 16);
-        }
-
-        /// <summary>The six-cell page selector. One press per screen, rather
-        /// than a &lt; / &gt; pager that costs up to three — and it fits, because
-        /// the captions are four to seven characters.</summary>
-        void DrawSetupStrip(ref float y)
-        {
-            int n = CarSetupTable.PageNames.Length;
-            float gap = 6f;
-            float cw = (ColW - gap * (n - 1)) / n;
-            for (int i = 0; i < n; i++)
-            {
-                bool on = (int)setupPage == i;
-                int captured = i;
-                var b = MenuKit.Button(body, CarSetupTable.PageNames[i], new Vector2(0.5f, 1f),
-                    new Vector2(MenuKit.ColLeft(ColL + (cw + gap) * i, cw), y - 19f),
-                    new Vector2(cw, 38f),
-                    () =>
-                    {
-                        // Leaving a page is a commit point: the value the player
-                        // just set must be on disk before the page it lives on
-                        // is torn down.
-                        FlushSetup();
-                        setupPage = (SetupPage)captured;
-                        var rows = CarSetupTable.Page(setupPage);
-                        if (rows.Length > 0) setupSel = rows[0];
-                        Rebuild();
-                    },
-                    MenuKit.Body);
-                b.gameObject.name = "Btn_setuppage" + i;
-                MenuKit.MarkTab(b, on);
-            }
-            y -= 46f;
-        }
-
-        /// <summary>The gearbox as tuned, for the plot, the readout and the row
-        /// values. Straight through to the physics' own function rather than a
-        /// second copy of it: this has to agree with what the car will actually
-        /// be built with, down to the descending-order clamp, or the screen is
-        /// quoting a gearbox nobody drives.</summary>
-        static float[] TunedRatios(CarSetup s, in CarSetupBasis basis) =>
-            CarController.TunedRatios(basis, s);
-
-        /// <summary>
-        /// The derived numbers for the current page — what the settings above
-        /// actually add up to. This is the line that turns a screen of sliders
-        /// into a screen you can reason about: "22 deg of lock at 108 km/h, and
-        /// the front tyres saturate at 6.6" is the difference between guessing
-        /// and tuning.
-        /// </summary>
-        // Taken BY VALUE, not `in`: the local function below closes over it, and
-        // C# forbids capturing a by-reference parameter. CarSetupBasis is a
-        // handful of floats, so the copy is free.
-        string SetupReadout(OwnedCar car, CarSpec spec, CarSetup s, CarSetupBasis basis)
-        {
-            var b = basis;
-            float V(SetupParam p) => CarSetupRanges.Of(basis, p).Value(s.Get(p));
-            float load = Mathf.Max(1f, b.staticWheelLoad);
-            float mass = Mathf.Max(1f, b.massKg);
-
-            switch (setupPage)
-            {
-                case SetupPage.TiresBrakes:
-                {
-                    // The pressure penalty, exactly as ApplySetup computes it.
-                    float nF = (V(SetupParam.TyrePressureFront) -
-                                CarSetupRanges.Of(basis, SetupParam.TyrePressureFront).def)
-                               / CarSetupRanges.PressureDownPsi;
-                    float nR = (V(SetupParam.TyrePressureRear) -
-                                CarSetupRanges.Of(basis, SetupParam.TyrePressureRear).def)
-                               / CarSetupRanges.PressureDownPsi;
-                    float muF = b.tireMuFront * (1f - 0.08f * nF * nF);
-                    float muR = b.tireMuRear * (1f - 0.08f * nR * nR);
-                    float stop = b.brakeDemandG * V(SetupParam.BrakePressure);
-                    return "grip " + (muF * 1.25f).ToString("0.00") + " g front · " +
-                           (muR * 1.25f).ToString("0.00") + " g rear   ·   stops at " +
-                           stop.ToString("0.00") + " g   ·   " +
-                           Mathf.RoundToInt(V(SetupParam.BrakeBalance) * 100f) + "% front brake";
-                }
-                case SetupPage.Alignment:
-                {
-                    // How much of the lock the tyres can actually use. This is
-                    // the single most useful number on the whole screen: past
-                    // the saturation angle the front axle makes no more grip, so
-                    // everything beyond it is dead travel.
-                    float lock0 = V(SetupParam.SteerLock);
-                    float lockHi = Mathf.Lerp(lock0, b.maxSteerHighSpeedDeg,
-                                              Mathf.Clamp01(30f / 55f));
-                    float circle = 1.25f * b.tireMuFront * load;
-                    float satDeg = circle / Mathf.Max(1f, b.corneringStiffness * load) *
-                                   Mathf.Rad2Deg;
-                    return "lock " + lock0.ToString("0") + " deg at rest, " +
-                           lockHi.ToString("0") + " at 108 km/h   ·   front saturates at " +
-                           satDeg.ToString("0.0") + " deg   ·   " +
-                           (lock0 / Mathf.Max(0.1f, V(SetupParam.SteerRate))).ToString("0.00") +
-                           " s lock to lock";
-                }
-                case SetupPage.Springs:
-                {
-                    // Ride frequency and damping ratio, which is how anybody who
-                    // tunes suspension for real actually reads a spring change —
-                    // and it is what shows the player that stiffening springs
-                    // without touching dampers drops the ratio.
-                    float kF = V(SetupParam.SpringFront), kR = V(SetupParam.SpringRear);
-                    float cF = V(SetupParam.DamperFront), cR = V(SetupParam.DamperRear);
-                    float mCorner = mass * 0.25f;
-                    float hzF = Mathf.Sqrt(kF / mCorner) / (2f * Mathf.PI);
-                    float hzR = Mathf.Sqrt(kR / mCorner) / (2f * Mathf.PI);
-                    float zF = cF / (2f * Mathf.Sqrt(Mathf.Max(1f, kF * mCorner)));
-                    float zR = cR / (2f * Mathf.Sqrt(Mathf.Max(1f, kR * mCorner)));
-                    // Ride height, ABSOLUTE, with the change measured against
-                    // the FACTORY figure rather than against this build's own
-                    // baseline. A stage-3 car whose slider is centred is 50 mm
-                    // lower than it left the showroom, and quoting that as
-                    // "+0 mm" was the screen hiding the part the player bought.
-                    float rideM = V(SetupParam.RideHeight);
-                    float fromStock = (rideM - CarController.DefaultRestLength) * 1000f;
-                    return hzF.ToString("0.00") + " Hz  d " + zF.ToString("0.00") + " front   ·   " +
-                           hzR.ToString("0.00") + " Hz  d " + zR.ToString("0.00") + " rear   ·   ride " +
-                           (rideM * 1000f).ToString("0") + " mm (" +
-                           (fromStock >= 0f ? "+" : "") + fromStock.ToString("0") +
-                           " from stock)";
-                }
-                case SetupPage.Differential:
-                {
-                    string drv = spec != null && !string.IsNullOrEmpty(spec.drv) ? spec.drv : "FR";
-                    if (car != null && car.welded) return "diff is welded — fully locked, both ways   ·   " + drv;
-                    float pre = V(SetupParam.DiffPreload);
-                    return "accel " + Mathf.RoundToInt(V(SetupParam.DiffAccel) * 100f) +
-                           "% · decel " + Mathf.RoundToInt(V(SetupParam.DiffDecel) * 100f) +
-                           "% locked   ·   preload " + pre.ToString("0") + " N of " +
-                           Mathf.RoundToInt(b.firstGearForceN) + " N in first   ·   " + drv;
-                }
-                case SetupPage.Gearing:
-                {
-                    var r = TunedRatios(s, basis);
-                    if (r == null || r.Length == 0) return "no gearbox data for this car";
-                    float circ = 2f * Mathf.PI * b.wheelRadius;
-                    float Kmh(int g) => b.redlineRPM / Mathf.Max(1e-3f, r[g] * b.finalDrive)
-                                        * circ / 60f * 3.6f;
-                    var rFd = CarSetupRanges.Of(basis, SetupParam.FinalDrive);
-                    return "1st runs to " + Kmh(0).ToString("0") + " km/h   ·   top gear " +
-                           Kmh(r.Length - 1).ToString("0") + " km/h at redline   ·   final drive " +
-                           rFd.Value(s.finalDriveScale).ToString("0.00");
-                }
-                default:
-                {
-                    // Downforce as a real force at this car's own top speed, and
-                    // as a fraction of its weight, because 4400 N means nothing
-                    // on its own.
-                    float frac = V(SetupParam.AeroLevel);
-                    float n = frac * mass * 9.81f;
-                    return "at " + (b.topSpeedMps * 3.6f).ToString("0") + " km/h: " +
-                           n.ToString("0") + " N, " + Mathf.RoundToInt(frac * 100f) +
-                           "% of the car's weight   ·   " +
-                           Mathf.RoundToInt(V(SetupParam.AeroBalance) * 100f) + "% front";
-                }
-            }
-        }
-
-        /// <summary>A one-off bolt-on: fitted, buyable, or refused with the
-        /// reason showing (a turbo car cannot take a blower, and saying so is
-        /// more use than hiding the row).</summary>
-        void DrawModRow(OwnedCar car, CarSpec spec, Upgrades.Mod mod, ref float y)
-        {
-            var o = Upgrades.OfferFor(S, car, spec, mod);
-            MenuKit.Label(body, (o.owned ? "# " : "- ") + o.name + "   " + o.effect, 15,
-                new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                o.owned ? MenuKit.Good : MenuKit.Dim, 560f);
-
-            if (!o.available)
-            {
-                MenuKit.Label(body, o.blockedReason, 15, new Vector2(0.5f, 1f),
-                    new Vector2(ColR, y), TextAnchor.MiddleRight,
-                    o.owned ? MenuKit.Good : MenuKit.Dim, 300f);
-                y -= 30f;
-                return;
-            }
-
-            float btnW = Mathf.Min(280f, ColW * 0.42f);
-            bool afford = S.money >= o.price;
-            bool usable = afford && o.canDiy;
-            var capturedMod = mod;
-            MenuKit.Button(body,
-                o.canDiy ? "FIT — " + MenuKit.Money(o.price) : "needs skill " + o.skillReq,
-                new Vector2(0.5f, 1f), new Vector2(MenuKit.ColRight(ColR, btnW), y),
-                new Vector2(btnW, 38f),
-                usable ? (UnityEngine.Events.UnityAction)(() =>
-                {
-                    string err = Upgrades.OrderMod(S, car, spec, capturedMod);
-                    LifeSimManager.Save();
-                    Rebuild();
-                    Toast(err ?? "fitted");
-                }) : null, 14, usable ? (Color?)null : MenuKit.BtnBgDisabled);
-            y -= 46f;
-        }
-
-        void DrawUpgradeRow(OwnedCar car, CarSpec spec, Upgrades.Kind kind, ref float y)
-        {
-            int stage = Upgrades.GetStage(car, kind);
-            var pending = Upgrades.PendingFor(S, car, kind);
-            var plan = Upgrades.NextStagePlan(S, car, spec, kind);
-
-            // Stage pips read faster than "STAGE 2 OF 4" at a glance, and the
-            // whole screen is five of these stacked.
-            string pips = "";
-            for (int i = 1; i <= Upgrades.MaxStage; i++) pips += i <= stage ? "#" : "-";
-
-            string rowName = Upgrades.KindLabels[(int)kind];
-            if (kind == Upgrades.Kind.Power && !spec.IsBuiltToTune)
-                rowName += spec.OnTurboPath(car.turbo) ? " · TURBO" : spec.CanFitTurboKit ? " · NA" : "";
-            MenuKit.Label(body, rowName + "  [" + pips + "]  " +
-                Upgrades.StageName(car, spec, kind, stage), 17, new Vector2(0.5f, 1f),
-                new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                stage > 0 ? MenuKit.Good : Color.white, 500f, bold: true);
-            // The other path sits right under the POWER row it competes with.
-            if (kind == Upgrades.Kind.Power && spec.CanFitTurboKit)
-            {
-                DrawUpgradeRowBody(car, spec, kind, stage, pending, plan, ref y);
-                DrawTurboPathRow(car, spec, ref y);
-                return;
-            }
-            DrawUpgradeRowBody(car, spec, kind, stage, pending, plan, ref y);
-        }
-
-        void DrawUpgradeRowBody(OwnedCar car, CarSpec spec, Upgrades.Kind kind, int stage,
-                              PendingPart pending, Upgrades.Plan plan, ref float y)
-        {
-
-            if (pending != null)
-            {
-                // Whose ramp it is on, and the block it is promised for — the
-                // same words the car's own page and the calendar use.
-                MenuKit.Label(body, (pending.venue > CarWhere.VenueDiy
-                        ? "AT " + CarWhere.ShopNameOf(pending.venue) : "FITTING") + " — ready " +
-                    CarWhere.WhenLabel(S, pending.readyDay, pending.readySlot).ToLowerInvariant(),
-                    15, new Vector2(0.5f, 1f),
-                    new Vector2(ColR, y), TextAnchor.MiddleRight, MenuKit.Accent, 420f);
-                y -= 44f;
-                return;
-            }
-            if (!plan.valid)
-            {
-                MenuKit.Label(body, "FULLY BUILT", 15, new Vector2(0.5f, 1f),
-                    new Vector2(ColR, y), TextAnchor.MiddleRight, MenuKit.Good, 380f);
-                y -= 44f;
-                return;
-            }
-
-            y -= 24f;
-            string gain, span;
-            if (plan.unit == "cg")
-            {
-                // The seat quotes the g a box takes sideways before it moves,
-                // in hundredths. "+12 cg (70 -> 82 cg)" is a unit nobody has
-                // heard of; "holds 0.82 g" is the thing being bought.
-                gain = "holds " + (plan.toVal / 100f).ToString("0.00") + " g";
-                span = (plan.fromVal / 100f).ToString("0.00") + " -> " +
-                       (plan.toVal / 100f).ToString("0.00") + " g sideways";
-            }
-            else
-            {
-                // A power plan's numbers are PS (CarSpec.hp); shown as hp.
-                gain = plan.unit == "kg" ? "-" + plan.delta + " kg"
-                     : plan.unit == "hp" ? "+" + (CarSpec.ToHp(plan.toVal) - CarSpec.ToHp(plan.fromVal)) + " hp"
-                                         : "+" + plan.delta + " " + plan.unit;
-                span = plan.unit == "hp"
-                    ? CarSpec.ToHp(plan.fromVal) + " -> " + CarSpec.ToHp(plan.toVal) + " hp"
-                    : plan.fromVal + " -> " + plan.toVal + " " + plan.unit;
-                if (plan.unit == "hp" && plan.toTqNm > 0)
-                {
-                    // Torque beside the horsepower (owner, 2026-09-26).
-                    gain += " / +" + (Upgrades.TorqueIn(plan.toTqNm) - Upgrades.TorqueIn(plan.fromTqNm)) +
-                            " " + Upgrades.TorqueUnit;
-                    span += ", " + Upgrades.TorqueIn(plan.fromTqNm) + " -> " + Upgrades.TorqueText(plan.toTqNm);
-                }
-            }
-            // The days are said once and mean two different things: done at
-            // home the car stays on the drive, done at the shop it is THEIRS
-            // for that long — which on a one-car career is the whole cost of
-            // choosing the shop, so it is said before the button is pressed.
-            // Wrapped to the column: with the torque beside the horsepower
-            // (2026-09-26) this line outgrew a 4:3 tablet's column.
-            MenuKit.Para(body, "  next: " + plan.stageName + "   " + gain +
-                "   (" + span + ")   " + plan.days + "d — the shop keeps the car",
-                14, new Vector2(0.5f, 1f),
-                new Vector2(ColL, y - 8f), out float nextH, TextAnchor.UpperLeft, MenuKit.Dim, ColW);
-            y -= nextH + 2f;
-            if (!string.IsNullOrEmpty(plan.sideEffect))
-            {
-                MenuKit.Para(body, "  " + plan.sideEffect, 14, new Vector2(0.5f, 1f),
-                    new Vector2(ColL, y - 8f), out float sideH, TextAnchor.UpperLeft, MenuKit.Dim, ColW);
-                // Clear of the two buttons below it (the seat's bolster line
-                // and the power row's top-speed line both sat under them once).
-                y -= sideH + 8f;
-            }
-
-            float btnW = Mathf.Min(280f, (ColW - 12f) / 2f);
-            float x = MenuKit.ColLeft(ColL, btnW);
-            for (int venue = 0; venue < 2; venue++)
-            {
-                bool shop = venue == 1;
-                int price = shop ? plan.shopPrice : plan.diyPrice;
-                bool afford = S.money >= price;
-                // DIY shows the skill it wants rather than a bare dead button —
-                // seeing "DIY needs 45" is what tells the player mechanical skill
-                // is worth raising.
-                bool usable = afford && (shop || plan.canDiy);
-                string label = shop
-                    ? "SHOP " + MenuKit.Money(price)
-                    : (plan.canDiy ? "DIY " + MenuKit.Money(price)
-                                   : "DIY needs skill " + plan.skillReq);
-                if (usable && CarWhere.RefuseWork(S, car,
-                        shop ? CarWhere.VenueMechanic : CarWhere.VenueDiy, counter: false) != null) usable = false;
-
-                var capturedKind = kind;
-                bool capturedShop = shop;
-                MenuKit.Button(body, label, new Vector2(0.5f, 1f),
-                    new Vector2(x, y), new Vector2(btnW, 40f),
-                    usable ? (UnityEngine.Events.UnityAction)(() =>
-                    {
-                        string err = Upgrades.Order(S, car, spec, capturedKind, capturedShop);
-                        Booked(err, Upgrades.KindLabels[(int)capturedKind] + " ordered");
-                    }) : null, 14,
-                    usable ? (Color?)null : MenuKit.BtnBgDisabled);
-                x += btnW + 12f;
-            }
-            y -= 52f;
-            // The next stage is on the shelf already (v24).
-            SpareForUpgradeRow(car, kind, ref y);
-        }
-
-        /// <summary>
-        /// The other POWER PATH, under the POWER row of an NA road car
-        /// (CarTune, "two ladders"). Until a path is chosen it sells the first
-        /// turbo stage beside the NA ladder's; after, it says which path the
-        /// engine is on and how to change it - put the engine back to stock,
-        /// parts sold for half.
-        /// </summary>
-        void DrawTurboPathRow(OwnedCar car, CarSpec spec, ref float y)
-        {
-            var kit = Upgrades.TurboKitPlan(S, car, spec);
-            if (kit.valid)
-            {
-                MenuKit.Label(body, "OR TURBO  [----]  " + kit.stageName + " — the other path", 17,
-                    new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                    MenuKit.Accent, 600f, bold: true);
-                y -= 24f;
-                MenuKit.Para(body, "  +" + (CarSpec.ToHp(kit.toVal) - CarSpec.ToHp(kit.fromVal)) + " hp / +" +
-                    (Upgrades.TorqueIn(kit.toTqNm) - Upgrades.TorqueIn(kit.fromTqNm)) + " " + Upgrades.TorqueUnit +
-                    " (" + CarSpec.ToHp(kit.fromVal) + " -> " + CarSpec.ToHp(kit.toVal) + " hp, " + Upgrades.TorqueIn(kit.fromTqNm) + " -> " +
-                    Upgrades.TorqueText(kit.toTqNm) + ")   " +
-                    kit.days + "d   ·   builds to " + CarSpec.ToHp(spec.CeilingHp(true)) + " hp, against " +
-                    CarSpec.ToHp(spec.CeilingHp(false)) + " hp naturally aspirated", 14, new Vector2(0.5f, 1f),
-                    new Vector2(ColL, y - 8f), out float kitH, TextAnchor.UpperLeft, MenuKit.Dim, ColW);
-                y -= kitH + 2f;
-                MenuKit.Para(body, "  The boost comes in with the revs, with lag that grows with each stage. " +
-                    "Commits the engine to the turbo path.", 14, new Vector2(0.5f, 1f),
-                    new Vector2(ColL, y - 8f), out float lagH, TextAnchor.UpperLeft, MenuKit.Dim, ColW);
-                y -= lagH + 8f;
-
-                float btnW = Mathf.Min(280f, (ColW - 12f) / 2f);
-                float x = MenuKit.ColLeft(ColL, btnW);
-                for (int venue = 0; venue < 2; venue++)
-                {
-                    bool shop = venue == 1;
-                    int price = shop ? kit.shopPrice : kit.diyPrice;
-                    bool usable = S.money >= price && (shop || kit.canDiy);
-                    string label = shop ? "SHOP " + MenuKit.Money(price)
-                        : (kit.canDiy ? "DIY " + MenuKit.Money(price) : "DIY needs skill " + kit.skillReq);
-                    if (usable && CarWhere.RefuseWork(S, car,
-                            shop ? CarWhere.VenueMechanic : CarWhere.VenueDiy, counter: false) != null) usable = false;
-                    bool capturedShop = shop;
-                    MenuKit.Button(body, label, new Vector2(0.5f, 1f), new Vector2(x, y), new Vector2(btnW, 40f),
-                        usable ? (UnityEngine.Events.UnityAction)(() =>
-                        {
-                            string err = Upgrades.Order(S, car, spec, Upgrades.Kind.Power, capturedShop, turboKit: true);
-                            Booked(err, "TURBO KIT ordered");
-                        }) : null, 14, usable ? (Color?)null : MenuKit.BtnBgDisabled);
-                    x += btnW + 12f;
-                }
-                y -= 52f;
-                return;
-            }
-
-            if (Upgrades.RevertRefuses(S, car, spec) != null) return;
-            int refund = Upgrades.RevertRefund(S, car, spec);
-            string other = spec.OnTurboPath(car.turbo) ? "naturally aspirated" : "turbo";
-            MenuKit.Para(body, "  To build it " + other + " instead, put the engine back to stock first " +
-                "(the parts sell for half).", 14, new Vector2(0.5f, 1f), new Vector2(ColL, y - 8f),
-                out float revH, TextAnchor.UpperLeft, MenuKit.Dim, ColW);
-            y -= revH + 6f;
-            float w = Mathf.Min(360f, ColW);
-            MenuKit.Button(body, "REVERT ENGINE TO STOCK  +" + MenuKit.Money(refund), new Vector2(0.5f, 1f),
-                new Vector2(MenuKit.ColLeft(ColL, w), y), new Vector2(w, 40f),
-                () =>
-                {
-                    string err = Upgrades.RevertEngine(S, car, spec, out int back);
-                    Booked(err, "ENGINE BACK TO STOCK (+" + MenuKit.Money(back) + ")");
-                }, 14);
-            y -= 52f;
-        }
+        // (the page itself: LifeHomeScreen.Tuning.cs)
 
         /// <summary>One fault: what it is, what it does on track, and the three
         /// venue quotes side by side. DIY is skill-gated and shows the gate when
@@ -5634,14 +5021,22 @@ namespace PSXRacing.LifeSim
         {
             // R0b: no effect numbers on a player's screen - a debug career keeps them.
             string fx = S.debugMode ? FaultCatalog.EffectSummary(f.id) : "";
-            MenuKit.Label(body, "> " + f.label + (fx.Length > 0 ? "   (" + fx + ")" : ""), 16,
-                new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                f.severity >= 2f ? MenuKit.Bad : MenuKit.Accent, 820f, height: 24f);
-            y -= 26f;
+            // MENUS-1222: one line a fault where the page is wide, its name and the three ways to repair it
+            bool row = CarMenuWide;
+            float nameW = row ? ColW * 0.36f : 0f;
+            if (row)
+                EvLine(f.label + (fx.Length > 0 ? "   (" + fx + ")" : ""), 22, ColL + 2f, y, nameW - 14f, 40f, f.severity >= 2f ? MenuKit.Bad : MenuKit.Accent);
+            else
+            {
+                MenuKit.Label(body, "> " + f.label + (fx.Length > 0 ? "   (" + fx + ")" : ""), 16,
+                    new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
+                    f.severity >= 2f ? MenuKit.Bad : MenuKit.Accent, 820f, height: 24f);
+                y -= 26f;
+            }
 
-            float btnW = Mathf.Min(258f, (ColW - 16f) / 3f);
+            float btnW = Mathf.Min(258f, (ColW - nameW - 16f) / 3f);
             float btnStep = btnW + 8f;
-            float x = MenuKit.ColLeft(ColL, btnW);
+            float x = MenuKit.ColLeft(row ? ColR - 3f * btnW - 16f : ColL, btnW);
             foreach (FaultCatalog.Venue v in new[] { FaultCatalog.Venue.Diy,
                                                      FaultCatalog.Venue.Mechanic,
                                                      FaultCatalog.Venue.Dealer })
@@ -5683,7 +5078,7 @@ namespace PSXRacing.LifeSim
                     usable ? (Color?)null : MenuKit.BtnBgDisabled);
                 x += btnStep;
             }
-            y -= 50f;
+            y -= row ? 46f : 50f;
             // A spare on the shelf that replaces this (v24).
             SpareForFaultRow(car, f, ref y);
         }
@@ -6139,14 +5534,12 @@ namespace PSXRacing.LifeSim
         /// screen does.</summary>
         public static string VenueSummary(TrackCatalog.TrackDef t) =>
             t.IsDragEvent
-                ? (t.RaceMeters < 1000f
-                      ? Mathf.RoundToInt(t.RaceMeters) + " m"
-                      : (t.RaceMeters / 1000f).ToString("0.00") + " km")
+                ? SpeedUnits.Distance(t.RaceMeters, "0.00")
                   + "  ·  " + t.dragLabel
             : (t.stage || t.IsCityRace)
-                ? (t.RaceMeters / 1000f).ToString("0.0") + " km  ·  " +
+                ? SpeedUnits.Distance(t.RaceMeters) + "  ·  " +
                   (t.loop ? t.laps + (t.laps == 1 ? " lap" : " laps") : "point to point")
-                : Mathf.RoundToInt(t.LengthM) + " m  ·  " + t.laps + " laps";
+                : SpeedUnits.Distance(t.LengthM) + "  ·  " + t.laps + " laps";
 
         /// <summary>Step the diary's venue, skipping the open city. Charlotte
 
@@ -6303,6 +5696,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildJunkyard()
         {
+            if (HomeMenu.On) { BuildYardCards(); return; }   // MENUS-1222: LifeHomeScreen.CarPages.cs
             float y = -16f;
             var car = S.ActiveCar;
             var spec = car != null ? CarCatalog.Get(car.specId) : null;
@@ -6500,6 +5894,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildOptions()
         {
+            if (HomeMenu.On && !S.debugMode && !confirmNewGame) { BuildOptionsCards(); return; }   // MENUS-1222: LifeHomeScreen.SmallPages.cs
             float y = -14f;
             PageHeader(ref y, "OPTIONS");
 
@@ -6524,6 +5919,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildMarket()
         {
+            if (HomeMenu.On) { BuildMarketCards(); return; }   // MENUS-1222: LifeHomeScreen.ShopCards.cs
             float y = -16f;
             MenuKit.Label(body, "CLASSIFIEDS — " + LifeRules.DateLabel(S.day), 20,
                 new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
@@ -6681,7 +6077,7 @@ namespace PSXRacing.LifeSim
             DrawCarView(spec, ref y, 160f);
             if (spec != null)
             {
-                MenuKit.Label(body, CarSpec.ToHp(spec.hp) + " hp  ·  " + spec.kg + " kg  ·  " + spec.drv +
+                MenuKit.Label(body, CarSpec.ToHp(spec.hp) + " hp  ·  " + Upgrades.WeightText(spec.kg) + "  ·  " + spec.drv +
                         " · " + DriveSide.Label(spec.id) +
                         "  ·  " + spec.gears + "-speed  ·  " + spec.modelYear +
                         "  ·  " + Mathf.RoundToInt(SpeedUnits.FromKmh(spec.topSpeedMps * 3.6f)) +
@@ -6856,6 +6252,7 @@ namespace PSXRacing.LifeSim
             var listing = Viewings.ListingFor(S, v);
             var spec = CarCatalog.Get(v.car.specId);
             bool lot = v.source == "lot";
+            if (HomeMenu.On && listing != null) { BuildViewingCards(v, listing, spec, lot); return; }   // MENUS-1222: LifeHomeScreen.ViewingPage.cs
 
             float y = -16f;
             MenuKit.Label(body, (lot ? "ON THE LOT — " : "PRIVATE SELLER — ") +
@@ -6956,15 +6353,16 @@ namespace PSXRacing.LifeSim
             y -= 50f;
 
             // ---- the walk-round ----
-            MenuKit.Button(body, v.lookedOver ? "YOU HAVE LOOKED IT OVER" : "LOOK IT OVER",
+            bool lookedToday = Viewings.LookedOverToday(S, v);   // HIDDEN-1222: another day, another look
+            MenuKit.Button(body, lookedToday ? "YOU HAVE LOOKED IT OVER" : v.lookedOver ? "LOOK IT OVER AGAIN" : "LOOK IT OVER",
                 new Vector2(0.5f, 1f), new Vector2(bx, y), new Vector2(bw, 44f),
-                v.lookedOver ? null : (UnityEngine.Events.UnityAction)(() =>
+                lookedToday ? null : (UnityEngine.Events.UnityAction)(() =>
                 {
                     int n = Viewings.LookOver(S, v);
                     LifeSimManager.Save(); Rebuild();
                     Toast(n == 0 ? "looks clean from the outside"
                                  : n + (n == 1 ? " problem found" : " problems found"));
-                }), 16, v.lookedOver ? MenuKit.BtnBgDisabled : (Color?)null);
+                }), 16, lookedToday ? MenuKit.BtnBgDisabled : (Color?)null);
             y -= 50f;
 
             // ---- under it properly ----
@@ -7158,7 +6556,8 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildDealer()
         {
-            float y = -16f;
+            float y = HomeMenu.On ? -6f : -16f;
+            if (!StripName("CRESTLINE MOTORS"))
             MenuKit.Label(body, "CRESTLINE MOTORS — NEW & USED", 20,
                 new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 MenuKit.Accent, 600f, bold: true);
@@ -7167,22 +6566,24 @@ namespace PSXRacing.LifeSim
                     S.cars.Count + "/" + Room.GarageSlots(S),
                 15, new Vector2(0.5f, 1f), new Vector2(ColR, y), TextAnchor.MiddleRight,
                 MenuKit.Dim, ColW * 0.55f);
-            y -= 34f;
+            if (!stripNamed) y -= 34f;   // MENUS-1222: the shop's name is in the strip, its two lines are one
 
-            MenuKit.Label(body,
+            MenuKit.Label(body, stripNamed ? "TEST DRIVES WITH THE SALESMAN  ·  BRING QUESTIONS" :
                 "Test drives with the salesman riding along. Nothing disclosed — bring questions.",
                 15, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 MenuKit.Dim, 820f);
-            y -= 30f;
+            y -= stripNamed ? 38f : 30f;   // (clear of the PRICE of the column beside the stage)
             RelationsDealLine("dealer", ref y);   // the salesman's price follows the standing (round RELATIONS)
 
             // THE SHOWROOM: the lot one car at a time first, the trade-in under it
             // (LifeHomeScreen.Showroom.cs).
             if (Showroom.On && S.dealerLot.Count == 0) CarMarket.RefreshLot(S);
+            if (HomeMenu.On) heroReserve = TradeInReserve();   // MENUS-1222: the whole shop is one screen (LifeHomeScreen.CarMenuPage.cs)
             bool lotHero = Showroom.On && DealerHero(ref y);
+            heroReserve = -1f;
 
             // R0c: the appraisal and trade-in of the car the player came in.
-            TradeInBlock(ref y);
+            if (!lotHero || !TradeInCard(ref y)) TradeInBlock(ref y);
 
             if (S.dealerLot.Count == 0) CarMarket.RefreshLot(S);
 
@@ -7263,6 +6664,7 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void ExitRow(ref float y, string stayLabel, UnityEngine.Events.UnityAction stay)
         {
+            if (StripExit()) return;   // MENUS-1222: the strip over the page has them
             if (Town.TownReturn.Pending)
             {
                 MenuKit.Button(body,
@@ -7285,6 +6687,7 @@ namespace PSXRacing.LifeSim
         {
             var car = GarageCar;
             if (car == null) return;
+            if (HomeMenu.On && !deviceLayout) { BuildServiceCards(car); return; }   // MENUS-1222: LifeHomeScreen.ShopCards.cs
             float y = -20f;
             // Two lines rather than past the column on a narrow screen.
             var headT = MenuKit.Para(body, "MECHANIC — " + car.displayName, 20, new Vector2(0.5f, 1f),
@@ -7320,6 +6723,13 @@ namespace PSXRacing.LifeSim
                     TextAnchor.MiddleLeft, MenuKit.Good, ColW, height: 24f), ColW);
                 y -= 30f;
             }
+
+            // Parts and tuning from the counter too: the same shop, and BACK comes back here.
+            var partsDoor = MenuKit.Button(body, "PARTS + TUNING FOR THIS CAR", new Vector2(0.5f, 1f),
+                new Vector2(MenuKit.ColLeft(ColL, Mathf.Min(560f, ColW)), y), new Vector2(Mathf.Min(560f, ColW), 44f),
+                () => OpenParts(car, "service"), 16, new Color(0.42f, 0.34f, 0.10f, 1f));
+            partsDoor.gameObject.name = "Btn_parts_door";
+            y -= 52f;
 
             for (int i = 0; i < LifeRules.MechanicServices.Length; i++)
             {
@@ -7463,6 +6873,7 @@ namespace PSXRacing.LifeSim
             int show = paintPick >= 0 && def != null && paintPick < def.SkinCount ? paintPick : worn;
 
             float y = -20f;
+            if (!HomeMenu.On || !CarSidePage(tab) || def == null || def.SkinCount == 0)
             MenuKit.Label(body, "COLOURWORKS — " + Clip(car.displayName, 30), 20,
                 new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 MenuKit.Accent, 800f, bold: true);
@@ -7480,6 +6891,7 @@ namespace PSXRacing.LifeSim
 
             DrawCarView(spec, ref y, 210f, fallbackKey: CarModelLibrary.Default,
                         owned: car, skinOverride: show);
+            if (HomeMenu.On && CarSidePage(tab)) { BuildPaintCards(car, def, worn, show); return; }   // MENUS-1222: LifeHomeScreen.SmallPages.cs
 
             MenuKit.Label(body,
                 "ON THE CAR: " + Paint.LabelOf(def, worn) +
@@ -7505,7 +6917,7 @@ namespace PSXRacing.LifeSim
                     picked ? new Color(0.42f, 0.34f, 0.10f, 1f) : (Color?)null);
                 var rt = (RectTransform)chip.transform;
                 var sw = MenuKit.Rect(rt, "Chip", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                    new Vector2(26f, 0f), new Vector2(40f, 24f), Paint.ColorOf(def, idx));
+                    new Vector2(26f, 0f), new Vector2(40f, 24f), Paint.SwatchOf(def, idx));
                 sw.GetComponent<Image>().raycastTarget = false;
                 // Clear of the swatch, which runs 26..66. The first cut put the
                 // caption at 56 and the chip sat on top of its first letter.
@@ -7624,8 +7036,8 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void CoolingLine(OwnedCar car, ref float y)
         {
-            float health = CoolingModel.Health(car);
-            bool low = car.coolant < CoolingModel.CoolantLowPct;
+            float health = CarBars.Cooling(car);
+            bool low = car.coolant < CoolingModel.CoolantLowPct, broken = CarBars.Fault(car, CarBars.Part.Cooling);
             // One claim per line. MenuKit text overflows rather than clipping,
             // so two sentences on one row is two sentences running off the
             // right-hand edge of the page on a phone.
@@ -7634,7 +7046,8 @@ namespace PSXRacing.LifeSim
             // nobody having looked (CoolingModel.PreRaceWarning, same rule).
             // R0b: no cooling part named and no figure outside inspection,
             // whatever PSX_FAULT_CRASH says, and no line saying what it means.
-            MenuKit.Label(body, health > 70f
+            MenuKit.Label(body, broken ? "The cooling system has a known fault."
+                    : health > 70f
                     ? "The cooling looks serviceable."
                     : "Cooling system tired — the mechanic replaces cooling parts.",
                 14, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
@@ -7729,52 +7142,6 @@ namespace PSXRacing.LifeSim
             y -= 10f;
         }
 
-        void BuildEat()
-        {
-            float y = -14f;
-            PageHeader(ref y, "EAT");
-            MenuKit.Label(body, "FOOD STOCK: " + S.foodStock + " meals" +
-                (S.ateToday ? "   ·   eaten today: yes" : "   ·   NOT EATEN TODAY"),
-                18, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                S.ateToday ? MenuKit.Good : MenuKit.Bad, 620f);
-            y -= 52f;
-
-            bool canEat = S.foodStock > 0 && !S.ateToday;
-            MenuKit.Button(body, S.ateToday ? "ALREADY ATE TODAY" : "EAT A MEAL",
-                new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(420f, 56f),
-                canEat ? (UnityEngine.Events.UnityAction)(() =>
-                {
-                    Toast(LifeRules.EatMeal(S, S.lastMealTier == "" ? "regular" : S.lastMealTier));
-                    LifeSimManager.Save(); Rebuild();
-                }) : null, 18, canEat ? (Color?)null : MenuKit.BtnBgDisabled);
-            y -= 84f;
-
-            MenuKit.Label(body, "BUY GROCERIES", 15, new Vector2(0.5f, 1f),
-                new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Dim, 400f);
-            y -= 30f;
-            MenuKit.Para(body, "Also sold out in the world: the " + PSXRacing.OnFoot.StationBrand.Name + " at the pumps, " +
-                "STACK BURGER drive-thrus and SLICE HOUSE pizzerias around Charlotte " +
-                "and Emerald Isle.", MenuKit.Tiny, new Vector2(0.5f, 1f),
-                new Vector2(ColL, y), out float soldH, TextAnchor.UpperLeft, MenuKit.Dim, ColW);
-            y -= soldH + 8f;
-            foreach (var g in LifeRules.Groceries)
-            {
-                var captured = g;
-                bool afford = S.money >= g.cost;
-                MenuKit.Button(body,
-                    g.tier.ToUpper() + "  $" + g.cost + " → " + g.meals + " meals",
-                    new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(420f, 50f),
-                    afford ? (UnityEngine.Events.UnityAction)(() =>
-                    {
-                        S.money -= captured.cost;
-                        S.foodStock += captured.meals;
-                        S.lastMealTier = captured.tier;
-                        LifeSimManager.Save(); Rebuild();
-                    }) : null, 17, afford ? (Color?)null : MenuKit.BtnBgDisabled);
-                y -= 62f;
-            }
-        }
-
         // =================== the ladder (L4) ===================
         /// <summary>Cached so the taunt does not reroll on every Rebuild — a
         /// rival whose line changes each time you glance at the board reads as
@@ -7853,7 +7220,7 @@ namespace PSXRacing.LifeSim
                 string kind = def.drag || def.dragEvent ? "DRAG"
                             : def.loop ? def.laps + (def.laps == 1 ? " LAP" : " LAPS") : "SPRINT";
                 float m = def.RaceMeters;
-                string len = m >= 1000f ? (m / 1000f).ToString("0.0") + " KM" : Mathf.RoundToInt(m) + " M";
+                string len = SpeedUnits.Distance(m).ToUpperInvariant();
                 MenuKit.Label(rt, kind + "  ·  " + len + (def.Reversed ? "  ·  REVERSE" : ""),
                     MenuKit.Tiny, new Vector2(0f, 0.5f), new Vector2(16f, -13f),
                     TextAnchor.MiddleLeft, MenuKit.Dim, span * 0.7f, height: 22f);
@@ -7863,6 +7230,7 @@ namespace PSXRacing.LifeSim
 
         void BuildRivals()
         {
+            if (HomeMenu.On) { BuildRivalCards(); return; }   // MENUS-1222: LifeHomeScreen.BoardCards.cs
             float y = -14f;
             var ch = S.blChallenge;
             bool live = ch != null && ch.Live;
@@ -7973,9 +7341,7 @@ namespace PSXRacing.LifeSim
                 string carName = isYou
                     ? (car != null ? car.displayName : "no car")
                     : Blacklist.CarName(rival);
-                MenuKit.Label(body, Clip(carName, RivalCarChars), MenuKit.Tiny,
-                    new Vector2(0.5f, 1f), new Vector2(colCar, y), TextAnchor.MiddleLeft,
-                    isYou ? MenuKit.Accent : rank < myRank ? Color.white : MenuKit.Dim, carW);
+                EvLine(carName, 20, colCar, y - 6f, carW, 28f, isYou ? MenuKit.Accent : rank < myRank ? Color.white : MenuKit.Dim, TextAnchor.MiddleLeft, false, null, 0.90f);
 
                 // The record is what makes the churn legible: a name three rungs
                 // up this month has the results to show for it.
@@ -8154,34 +7520,6 @@ namespace PSXRacing.LifeSim
             return parts.Length <= 2 ? car.displayName : parts[0] + " " + parts[1];
         }
 
-        void BuildBills()
-        {
-            float y = -14f;
-            PageHeader(ref y, "BILLS");
-            int housing = LifeRules.MonthlyHousing(S);
-            int insurance = LifeRules.MonthlyInsurance(S);
-            int loans = LifeRules.MonthlyLoanPayments(S);
-            int due = housing + insurance + loans;
-            int daysLeft = LifeRules.DaysInMonth(S.day) - LifeRules.DayOfMonth(S.day) + 1;
-
-            Row(LifeRules.HousingLabel(S.housingType), MenuKit.Money(housing), ref y);
-            // R1c-B: one policy a car, each with its own cover (Insurance).
-            if (Insurance.On) InsuranceBills(ref y);
-            else Row("INSURANCE", MenuKit.Money(insurance), ref y);
-            if (loans > 0) Row("LOAN PAYMENTS", MenuKit.Money(loans), ref y);
-            y -= 12f;
-            Row("DUE ON THE 1st (" + daysLeft + " days)", MenuKit.Money(due), ref y, MenuKit.Accent);
-            y -= 24f;
-            Row("CREDIT SCORE", S.creditScore.ToString(), ref y,
-                S.creditScore >= 660 ? MenuKit.Good : S.creditScore >= 550 ? MenuKit.Accent : MenuKit.Bad);
-            if (S.missedPayments > 0)
-                Row("MISSED PAYMENTS", S.missedPayments.ToString(), ref y, MenuKit.Bad);
-            if (S.pendingSalary > 0)
-                Row("PAY PENDING (Friday)", MenuKit.Money(S.pendingSalary), ref y, MenuKit.Good);
-            if (Insurance.On) InsuranceRecordRows(ref y);   // R1c-B
-            MoveHouseBlock(ref y);   // R0c
-        }
-
         void Row(string label, string value, ref float y, Color? valueColor = null)
         {
             MenuKit.Label(body, label, 17, new Vector2(0.5f, 1f),
@@ -8218,10 +7556,12 @@ namespace PSXRacing.LifeSim
             // Saves never point races at the open city, nor at a venue this
             // edition does not carry.
             if (!TrackCatalog.Offered(venue)) { venue = TrackCatalog.FirstOffered(); S.trackIndex = venue; }
+            // MENUS-1222: at home the page ends in GO TO THE RACE / DRIVE THERE (LifeHomeScreen.RacePage.cs)
+            if (!raceFromLine) { BuildHouseRace(venue, bookedNow); return; }
             var t = TrackCatalog.At(venue);
 
             float y = -14f;
-            PageHeader(ref y, booked ? "RACE DAY" : raceFromLine ? "GO RACING" : "BOOK A RACE");
+            PageHeader(ref y, booked ? "RACE DAY" : "GO RACING");
 
             // ---- the venue, from above ----
             // THE VIEW FROM ABOVE (owner, 2026-10-19: "When selecting races, I
@@ -8328,43 +7668,11 @@ namespace PSXRacing.LifeSim
             // to the single row naming it, and it is not tappable: a list that
             // could swap the car under the driver, from a menu opened at the
             // kerb, would be offering something the world cannot do.
-            if (raceFromLine)
-            {
-                MenuKit.Label(body, "THE CAR YOU DROVE OUT", MenuKit.Tiny,
-                    new Vector2(0.5f, 1f), new Vector2(vx, y), TextAnchor.MiddleLeft,
-                    MenuKit.Dim, vw, height: 22f);
-                y -= 24f;
-                if (car != null) CarPickRow(ref y, vx, vw, car, true, "THIS ONE", null);
-            }
-            else
-            {
-                int here = 0;
-                foreach (var c in S.cars) if (CarWhere.Available(S, c)) here++;
-                MenuKit.Label(body, "PICK A CAR  ·  " + here + " OF " + S.cars.Count + " AT HOME",
-                    MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(vx, y), TextAnchor.MiddleLeft,
-                    MenuKit.Dim, vw, height: 22f);
-                y -= 24f;
-                foreach (var owned in S.cars)
-                {
-                    var captured = owned;
-                    bool driving = owned.id == S.activeCar;
-                    CarPickRow(ref y, vx, vw, owned, driving,
-                        driving ? "THIS ONE" : "tap to take it",
-                        CarWhere.Away(S, owned) ? null : (UnityEngine.Events.UnityAction)(() =>
-                        {
-                            S.activeCar = captured.id;
-                            LifeSimManager.Save();
-                            Rebuild();
-                        }));
-                }
-            }
-            if (S.cars.Count == 0)
-            {
-                MenuKit.Label(body, "No cars. The classifieds are in the paper.", MenuKit.Tiny,
-                    new Vector2(0.5f, 1f), new Vector2(vx, y), TextAnchor.MiddleLeft, MenuKit.Dim, vw,
-                    height: 24f);
-                y -= 28f;
-            }
+            MenuKit.Label(body, "THE CAR YOU DROVE OUT", MenuKit.Tiny,
+                new Vector2(0.5f, 1f), new Vector2(vx, y), TextAnchor.MiddleLeft,
+                MenuKit.Dim, vw, height: 22f);
+            y -= 24f;
+            if (car != null) CarPickRow(ref y, vx, vw, car, true, "THIS ONE", null);
             y -= 6f;
 
             // Told BEFORE the race rather than discovered halfway round it.
@@ -8431,22 +7739,7 @@ namespace PSXRacing.LifeSim
             }
             y -= 4f;
 
-            // ---- the door ----
-            //
-            // TWO DOORS, and which one is drawn depends on where the player is
-            // standing. This page is reached from the house, where it is the
-            // planner for the block the clock is in — set the venue, write it
-            // into the diary, come back to it when you drive out — and from the
-            // ZONE LINE at the end of your own street, where the player is in
-            // the car with the engine running and the only thing left to do is
-            // go. START is the line's button and only the line's; a house that
-            // could start a race would be the teleport the drive out replaced.
-            if (!raceFromLine)
-            {
-                BuildRacePlanDoor(ref y, vx, vw, venue, booked, bookedNow, raceHour,
-                                  TrafficLevels.VenueHasTraffic(t) ? raceTraffic : -1);
-                return;
-            }
+            // ---- the door ---- (this page is the ZONE LINE's: the player is in the car, and what is left is to go)
 
             // The car the keys are on is at a shop, and nothing else was
             // picked. It is the first refusal because it is the only one the
@@ -8480,64 +7773,6 @@ namespace PSXRacing.LifeSim
                     StartRace(false, null, capturedHour, capturedTraffic);
                 }) : null, 21, canRace ? RaceBg : MenuKit.BtnBgDisabled);
             y -= 70f;
-        }
-
-        /// <summary>
-        /// The pre-race page's door WHEN IT IS OPENED FROM THE HOUSE: write the
-        /// race into this block, or strike it out again. No START — the house
-        /// cannot start a race any more, and saying so plainly beats a greyed
-        /// button that looks like a bug.
-        /// </summary>
-        void BuildRacePlanDoor(ref float y, float vx, float vw, int venue, bool booked,
-                               RaceBooking bookedNow, int raceHour, int raceTraffic)
-        {
-            float bw = Mathf.Min(vw, 560f);
-            if (booked)
-            {
-                MenuKit.Button(body, "CANCEL THIS RACE", new Vector2(0.5f, 1f), new Vector2(0f, y),
-                    new Vector2(bw, 56f), () =>
-                    {
-                        LifeRules.Unbook(S, S.day);
-                        LifeSimManager.Save(); Rebuild();
-                        Toast("struck out of the diary");
-                    }, 19);
-                y -= 62f;
-                // Centred on the column's CENTRE: vx is its left edge, and a
-                // centred label placed there hung half off the page.
-                MenuKit.Para(body,
-                    "Booked for " + LifeRules.SlotNames[bookedNow.slot].ToLowerInvariant() +
-                    ". DRIVE out and the line at the end of the street starts it.",
-                    MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(vx + vw * 0.5f, y - 2f), out float hintH,
-                    TextAnchor.UpperCenter, MenuKit.Accent, vw);
-                y -= hintH + 6f;
-                return;
-            }
-
-            // RacedToday is the one refusal worth spelling out here rather than
-            // at the line: it is a fact about the DAY, and the day is what this
-            // page is for. The rest — fuel, a car on a ramp — are conditions of
-            // setting off and belong to the screen you set off from.
-            bool racedToday = LifeRules.RacedToday(S);
-            bool canBook = !racedToday && LifeRules.CanBookAt(S, S.day, S.slotIndex);
-            int capturedVenue = venue;
-            MenuKit.Button(body,
-                racedToday ? "RACED TODAY — BACK TOMORROW"
-                           : canBook ? "WRITE IT IN" : "NOT THIS BLOCK",
-                new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(bw, 56f),
-                canBook ? (UnityEngine.Events.UnityAction)(() =>
-                {
-                    S.trackIndex = capturedVenue;
-                    LifeRules.Book(S, S.day, S.slotIndex, capturedVenue, false, raceHour, raceTraffic);
-                    LifeSimManager.Save(); Rebuild();
-                    Toast("in the diary — drive out when you are ready");
-                }) : null, 19, canBook ? RaceBg : MenuKit.BtnBgDisabled);
-            y -= 62f;
-            MenuKit.Para(body,
-                racedToday ? "One purse a day. The diary is open from tomorrow."
-                           : "Sets the venue and the money. DRIVE out to start it.",
-                MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(vx + vw * 0.5f, y - 2f), out float bookH,
-                TextAnchor.UpperCenter, MenuKit.Dim, vw);
-            y -= bookH + 6f;
         }
 
         /// <summary>
@@ -8589,12 +7824,12 @@ namespace PSXRacing.LifeSim
                 gone ? MenuKit.Bad : MenuKit.Dim, vw * 0.62f, height: 20f);
             float worst = Mathf.Min(Mathf.Min(owned.engine, owned.tires),
                                     Mathf.Min(owned.carHP, owned.paint));
-            MenuKit.Label(rt, S.debugMode ? Mathf.RoundToInt(worst) + "%"
-                                          : LifeRules.ConditionLabel(worst),
-                16, new Vector2(1f, 0.5f), new Vector2(-24f, 9f), TextAnchor.MiddleRight,
-                worst > 60f ? MenuKit.Good : worst > 30f ? MenuKit.Accent : MenuKit.Bad,
-                140f, height: 22f);
             int known = KnownFaults(owned);
+            MenuKit.Label(rt, S.debugMode ? Mathf.RoundToInt(worst) + "%"
+                                          : known > 0 ? "FAULT" : LifeRules.ConditionLabel(worst),
+                16, new Vector2(1f, 0.5f), new Vector2(-24f, 9f), TextAnchor.MiddleRight,
+                known > 0 ? MenuKit.Bad : worst > 60f ? MenuKit.Good : worst > 30f ? MenuKit.Accent : MenuKit.Bad,
+                140f, height: 22f);
             MenuKit.Label(rt, gone ? CarWhere.ReadyLabel(S, owned)
                     : known > 0 ? known + " known fault" + (known == 1 ? "" : "s")
                     : hint,
@@ -8602,80 +7837,6 @@ namespace PSXRacing.LifeSim
                 gone ? MenuKit.Accent : known > 0 ? MenuKit.Bad : MenuKit.Dim,
                 gone ? 320f : 220f, height: 20f);
             y -= rowH + 6f;
-        }
-
-        /// <summary>
-        /// WHICH CAR — the only question the house asks about a drive.
-        ///
-        /// Everything that used to be declared here (clocking on, heading for
-        /// the meet, picking Charlotte over the town) is asked at the zone line
-        /// instead, where the player is in the car and can see the road. What
-        /// is left is the one thing the line genuinely cannot ask, because by
-        /// then it has already been answered by whatever is parked under them.
-        ///
-        /// The page draws every owned car, not just the drivable ones: "your
-        /// other car is at the paint shop until Thursday" is the answer to
-        /// "where is my car", and a list that silently omitted it would not be.
-        /// </summary>
-        void BuildDrive()
-        {
-            float y = -14f;
-            PageHeader(ref y, "DRIVE");
-            float vw = Mathf.Min(ColW, 760f);
-            float vx = -vw * 0.5f;
-
-            MenuKit.FitOneLine(MenuKit.Label(body, DriveLine(), 16, new Vector2(0.5f, 1f), new Vector2(vx, y),
-                TextAnchor.MiddleLeft, DriveLineInk(), vw, height: 24f, bold: true), vw);
-            y -= 26f;
-            MenuKit.Label(body,
-                "Take one down to the end of the street. The line there asks where you are going.",
-                MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(vx, y), TextAnchor.MiddleLeft,
-                MenuKit.Dim, vw, height: 22f);
-            y -= 28f;
-
-            MenuKit.Rect(body, "Rule", new Vector2(0.5f, 1f), new Vector2(0f, 1f),
-                new Vector2(vx, y), new Vector2(vw, 2f), MenuKit.Line);
-            y -= 8f;
-
-            int here = 0;
-            foreach (var c in S.cars) if (CarWhere.Available(S, c)) here++;
-            MenuKit.Label(body, "PICK A CAR  ·  " + here + " OF " + S.cars.Count + " AT HOME",
-                MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(vx, y), TextAnchor.MiddleLeft,
-                MenuKit.Dim, vw, height: 22f);
-            y -= 24f;
-
-            foreach (var owned in S.cars)
-            {
-                var captured = owned;
-                bool driving = owned.id == S.activeCar;
-                // DRY IS A REFUSAL HERE, not at the line. The line's own rows
-                // all want fuel too, so a car let out on fumes would drive
-                // ninety seconds to a screen with every door shut on it and no
-                // way back but the pause menu.
-                bool dry = owned.fuel <= DriveFuelPct;
-                // A blown engine is a refusal at the same door and for the same
-                // reason the dry tank is one: the line at the end of the street
-                // has no answer for a car that cannot get there.
-                bool blown = owned.engineBlown;
-                bool can = CarWhere.Available(S, owned) && !dry && !blown && !owned.noWheels;
-                CarPickRow(ref y, vx, vw, owned, driving,
-                    blown ? "ENGINE IS GONE" : owned.noWheels ? "NO WHEELS ON IT"
-                    : dry ? "TANK IS DRY" : driving ? "drive it" : "take it and go",
-                    can ? (UnityEngine.Events.UnityAction)(() =>
-                    {
-                        S.activeCar = captured.id;
-                        LifeSimManager.Save();
-                        StartTown();
-                    }) : null);
-            }
-
-            if (S.cars.Count == 0)
-            {
-                MenuKit.Label(body, "No cars. The classifieds are in the paper.", MenuKit.Tiny,
-                    new Vector2(0.5f, 1f), new Vector2(vx, y), TextAnchor.MiddleLeft, MenuKit.Dim,
-                    vw, height: 24f);
-                y -= 28f;
-            }
         }
 
         /// <summary>Title on the left, BACK on the right, for the pages that
@@ -9169,7 +8330,8 @@ namespace PSXRacing.LifeSim
             // THE HOUSE MENU's phone keeps HANG UP and BACK TO THE WEB PAGE at the
             // page's foot (round COMPUTER 2): the toast stands in the header there,
             // clear of every control. And a toast never takes a click, on any page.
-            bool toastUp = HomeMenu.On && tab == "phone";
+            // MENUS-1222: every page of the house fills its height now, so it stands there on all of them (INSPECT keeps its own).
+            bool toastUp = HomeMenu.On && tab != "inspect";
             var box = MenuKit.Rect(canvas.transform, "Toast",
                 new Vector2(0.5f, toastUp ? 1f : 0f), new Vector2(0.5f, toastUp ? 1f : 0f),
                 new Vector2(0f, toastUp ? -4f : 24f), new Vector2(780f, 52f), new Color(0f, 0f, 0f, toastUp ? 0.92f : 0.78f));

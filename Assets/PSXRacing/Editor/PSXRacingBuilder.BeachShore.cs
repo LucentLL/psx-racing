@@ -112,6 +112,27 @@ namespace PSXRacing.EditorTools
             return a;
         }
 
+        /// <summary>The near ground's chunks laid in this scene (their numbers), and how many far squares the beach left out.</summary>
+        static readonly HashSet<(int, int)> beachNearLaid = new HashSet<(int, int)>();
+        static int beachFarCut;
+
+        /// <summary>
+        /// Is the far ground's 60 m square with this middle one the ocean beach must not have? The two grounds overlap by a
+        /// ring from 280 m off the road, which hides the seam on a hillside; the ocean beach lies 240 to 280 m off it, and
+        /// there a square runs straight from the 8 m dune to the sea's bed and hangs over the hollow beach between them: brown
+        /// slabs over the sand, and with the new shore a black band across it, their shadow (pictures of 12-21 21:18). A near
+        /// chunk is 4 x 4 far squares on the same lines, so a square under one is simply left out and its neighbour closes.
+        /// </summary>
+        static bool BeachFarOverNear(float x, float z)
+        {
+            if (!beachShoreOn) return false;
+            float s = BeachShoreAt(x, z);
+            if (s > 160f || s < -400f) return false;   // (the land behind the dune and the open sea keep their overlap)
+            if (!beachNearLaid.Contains((Mathf.FloorToInt(x / NearChunk), Mathf.FloorToInt(z / NearChunk)))) return false;
+            beachFarCut++;
+            return true;
+        }
+
         /// <summary>The mark the LAB row reads (Resources/beachshore.txt, not in git): this project's Emerald Isle has the surf.</summary>
         static void BeachShoreMark(bool has)
         {

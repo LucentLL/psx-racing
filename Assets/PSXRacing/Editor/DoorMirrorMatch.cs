@@ -154,6 +154,9 @@ namespace PSXRacing.EditorTools
                         float dh = Mathf.Abs(g.up.magnitude - f.up.magnitude) * 2f;
                         float db = Mathf.Max((g.min - f.min).magnitude, (g.max - f.max).magnitude);
                         if (dc > Tol) why.Add($"{s} glass centre off {dc * 100f:0.0} cm");
+                        // (cars2-1222) in depth 2 mm, not 1 cm: a picture 5 mm too deep lies inside a second pane and is not seen
+                        float dd = Vector3.Dot(g.centre - f.centre, f.normal.normalized);
+                        if (Mathf.Abs(dd) > 0.002f) why.Add($"{s} picture stands {dd * 1000f:0.0} mm off its place in depth");
                         if (dw > Tol || dh > Tol) why.Add($"{s} glass {g.across.magnitude * 200f:0.0}x{g.up.magnitude * 200f:0.0} cm, mesh {f.across.magnitude * 200f:0.0}x{f.up.magnitude * 200f:0.0}");
                         if (g.tris.Length / 3 != f.tris.Length / 3) why.Add($"{s} glass {g.tris.Length / 3} tris, mesh {f.tris.Length / 3}");
                         if (db > Tol) why.Add($"{s} housing box off {db * 100f:0.0} cm");

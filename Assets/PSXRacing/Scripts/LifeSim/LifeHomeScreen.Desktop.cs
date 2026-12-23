@@ -666,6 +666,7 @@ namespace PSXRacing.LifeSim
         {
             var listing = buyTarget;
             var spec = CarCatalog.Get(listing.specId);
+            if (Showroom.On) { BuildAdvertCards(listing, spec); return; }   // MENUS-1222: LifeHomeScreen.SmallPages.cs
             float budget = BodyH - MenuKit.ScrollPad - 2f;
             float lw = Mathf.Floor(ColW * 0.56f), gap = 22f;
             float rx = ColL + lw + gap, rw = ColW - lw - gap;
@@ -698,7 +699,7 @@ namespace PSXRacing.LifeSim
             else Line("FOR SALE IN THE HERALD", MenuKit.Accent, true);
             if (spec != null)
             {
-                Line(CarSpec.ToHp(spec.hp) + " hp  ·  " + spec.kg + " kg  ·  " + spec.drv + " · " + DriveSide.Label(spec.id) +
+                Line(CarSpec.ToHp(spec.hp) + " hp  ·  " + Upgrades.WeightText(spec.kg) + "  ·  " + spec.drv + " · " + DriveSide.Label(spec.id) +
                      "  ·  " + spec.gears + "-speed  ·  " + spec.modelYear + "  ·  " +
                      Mathf.RoundToInt(SpeedUnits.FromKmh(spec.topSpeedMps * 3.6f)) + SpeedUnits.Suffix, Color.white);
                 string boost = spec.IsTurbo ? "turbo" : spec.IsSupercharged ? "supercharged" : "naturally aspirated";

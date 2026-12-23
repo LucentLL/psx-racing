@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace PSXRacing.LifeSim
 {
@@ -8,7 +9,11 @@ namespace PSXRacing.LifeSim
     /// INSPECT-1220 (owner, 2026-12-20, slides 7-10): ONE inspection screen. The car
     /// stays on it from start to finish, the eight systems stand beside it (four a
     /// side), picking one lights it on the car and puts its parts under it, picking a
-    /// part shows the odds before anything is spent, and the roll is shown as a roll.
+    /// part shows the odds before anything is spent.
+    /// HIDDEN-1222 (owner, 2026-12-22, slides 3-5): what comes back from a look or a
+    /// session is how long it took, what he makes of it, and the choice to go on or to
+    /// stop - never whether a check passed (the rule is in Workbench's own summary). A
+    /// part looked at is MARKED, in a colour that promises nothing (it was green).
     /// FINISH and the stands are always on the screen; nothing scrolls, nothing pages.
     /// The rules are <see cref="Workbench"/>'s. LAB row "inspectbench" OFF: the old
     /// two pages (BuildInspect / BuildInspectFocus).
@@ -25,6 +30,10 @@ namespace PSXRacing.LifeSim
         string benchFloor;
         float benchRowH = 23f;
         string benchCarId;
+
+        /// <summary>Looked at / how much of it: the slate blue of a pencil mark.</summary>
+        static readonly Color BenchSeen = new Color(0.15f, 0.19f, 0.27f, 1f), BenchMark = new Color(0.60f, 0.70f, 0.86f, 1f);
+        static readonly Color BenchGo = new Color(0.16f, 0.30f, 0.34f, 1f), BenchOff = new Color(0.30f, 0.30f, 0.30f, 1f);
 
         static readonly Dictionary<string, string> BenchShort = new Dictionary<string, string>
         {
@@ -45,7 +54,7 @@ namespace PSXRacing.LifeSim
             }
             // A job whose fault a shop has since fixed is not a job.
             if (car.benchJobs != null)
-                car.benchJobs.RemoveAll(j => j == null || !car.faults.Exists(x => x != null && x.id == j.faultId));
+                car.benchJobs.RemoveAll(j => j == null || Workbench.KnownRow(car, j.faultId) == null);
             if (string.IsNullOrEmpty(benchFloor) && car.floorCheckedDay != S.day)
                 benchFloor = Inspection.FloorCheck(S, car);
 
@@ -86,13 +95,13 @@ namespace PSXRacing.LifeSim
                 float cy = y - (i % 4) * (sysH + gap);
                 bool picked = c == inspectComp;
                 bool known = HasKnownIn(car, c);
-                bool done = Inspection.ComponentDone(S, car, c);
+                int seen = BenchLooked(car, c, out int of);
                 Color bg = picked ? MenuKit.TabOnBg
                          : known ? new Color(0.34f, 0.13f, 0.12f, 1f)
-                         : done ? new Color(0.14f, 0.24f, 0.16f, 1f) : MenuKit.BtnBg;
-                string cap = (known ? "! " : done ? "* " : "") + Inspection.Name(c);
+                         : seen >= of ? BenchSeen : MenuKit.BtnBg;
+                string cap = (known ? "! " : "") + Inspection.Name(c);
                 var cc = c;
-                MenuKit.Button(body, cap, new Vector2(0.5f, 1f), new Vector2(cx, cy), new Vector2(sysW, sysH),
+                var sysBtn = MenuKit.Button(body, cap, new Vector2(0.5f, 1f), new Vector2(cx, cy), new Vector2(sysW, sysH),
                     () =>
                     {
                         inspectComp = cc;
@@ -100,6 +109,7 @@ namespace PSXRacing.LifeSim
                         focusAfterRebuild = cap;
                         Rebuild();
                     }, 15, bg);
+                BenchMarks(sysBtn.transform, new Vector2(8f, 4f), sysW - 16f, 3f, seen > 0 ? of : 0, seen);
             }
             y -= carBandH + 10f;
 
@@ -115,29 +125,32 @@ namespace PSXRacing.LifeSim
             {
                 var sub = subs[i];
                 bool reach = Inspection.Reachable(sub, acc);
-                bool checkedToday = Inspection.AlreadyChecked(car, inspectComp, sub);
+                int looks = Workbench.Looks(S, car, inspectComp, sub);
                 bool known = Workbench.KnownUnder(car, sub).Count > 0;
                 bool picked = sub.key == benchSubKey;
                 string lab = BenchShort.TryGetValue(sub.label, out var sh) ? sh : sub.label;
-                string cap = (known ? "! " : checkedToday ? "* " : "") + lab;
+                string cap = (known ? "! " : "") + lab;
                 Color bg = picked ? MenuKit.TabOnBg
                          : known ? new Color(0.34f, 0.13f, 0.12f, 1f)
-                         : checkedToday ? new Color(0.14f, 0.24f, 0.16f, 1f)
+                         : looks > 0 ? BenchSeen
                          : !reach ? MenuKit.BtnBgDisabled : MenuKit.BtnBg;
                 float x = ColL + (i % 2) * (subW + 8f);
                 float sy = bandTop - (i / 2) * pitch;
                 var cs = sub;
-                MenuKit.Button(body, cap, new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(x, subW), sy),
+                var partBtn = MenuKit.Button(body, cap, new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(x, subW), sy),
                     new Vector2(subW, subH),
                     () =>
                     {
                         benchSubKey = cs.key;
                         var kn = Workbench.KnownUnder(car, cs);
-                        benchFaultId = owned && kn.Count > 0 && Inspection.AlreadyChecked(car, inspectComp, cs) ? kn[0].id : "";
+                        benchFaultId = owned && kn.Count > 0 && (Workbench.Looks(S, car, inspectComp, cs) > 0 || Workbench.JobFor(car, kn[0].id) != null) ? kn[0].id : "";
                         benchRoll = null;
                         focusAfterRebuild = BenchGoCaption(car, cs);
                         Rebuild();
                     }, 14, bg);
+                // A mark for each look today (four at most).
+                int marks = Mathf.Min(4, looks);
+                BenchMarks(partBtn.transform, new Vector2(8f, 4f), marks * 18f, 4f, marks, marks);
             }
 
             BenchDetail(car, owned, acc, detX, detW, bandTop, bandH);
@@ -164,7 +177,7 @@ namespace PSXRacing.LifeSim
                     inspectCarId = car.id; benchCarId = car.id; InspectReturnScene = -1;
                     inspectComp = comp; benchSubKey = sub.key; benchFaultId = f.id; benchRoll = null;
                     tab = "inspect";
-                    focusAfterRebuild = job != null ? "CONTINUE REPAIR" : "START REPAIR";
+                    focusAfterRebuild = job != null ? "KEEP WORKING" : "START REPAIR";
                     Rebuild();
                 }) : null, 14, usable ? (Color?)null : MenuKit.BtnBgDisabled);
             return true;
@@ -187,9 +200,37 @@ namespace PSXRacing.LifeSim
         string BenchGoCaption(OwnedCar car, Inspection.Sub sub)
         {
             var kn = Workbench.KnownUnder(car, sub);
-            if (!InspectingAVisit && kn.Count > 0 && Inspection.AlreadyChecked(car, inspectComp, sub))
-                return Workbench.JobFor(car, kn[0].id) != null ? "CONTINUE REPAIR" : "START REPAIR";
-            return "INSPECT";
+            bool job = kn.Count > 0 && Workbench.JobFor(car, kn[0].id) != null;
+            if (!InspectingAVisit && kn.Count > 0 && (job || Workbench.Looks(S, car, inspectComp, sub) > 0))
+                return job ? "KEEP WORKING" : "START REPAIR";
+            return BenchLookCaption(car, sub);
+        }
+
+        string BenchLookCaption(OwnedCar car, Inspection.Sub sub) =>
+            Workbench.Looks(S, car, inspectComp, sub) > 0 ? "LOOK AGAIN" : "INSPECT";
+
+        /// <summary>How many of a system's parts were looked at today.</summary>
+        int BenchLooked(OwnedCar car, Inspection.Comp c, out int of)
+        {
+            int n = 0; of = 0;
+            foreach (var s in Inspection.SubsOf(c)) { of++; if (Workbench.Looks(S, car, c, s) > 0) n++; }
+            return n;
+        }
+
+        /// <summary>A row of marks, <paramref name="lit"/> of <paramref name="n"/> lit: the
+        /// looks at a part, the parts of a system, the steps of a job, how sure he is.</summary>
+        static void BenchMarks(Transform on, Vector2 at, float w, float h, int n, int lit, Color? col = null, Vector2? anchor = null)
+        {
+            if (n <= 0) return;
+            const float gap = 4f;
+            float each = (w - (n - 1) * gap) / n;
+            var a = anchor ?? Vector2.zero;
+            for (int i = 0; i < n; i++)
+            {
+                var m = MenuKit.Rect(on, "Mark", a, new Vector2(0f, a.y), at + new Vector2(i * (each + gap), 0f),
+                                     new Vector2(each, h), i < lit ? col ?? BenchMark : BenchOff);
+                m.GetComponent<Image>().raycastTarget = false;
+            }
         }
 
         /// <summary>One line of the right-hand panel.</summary>
@@ -213,65 +254,16 @@ namespace PSXRacing.LifeSim
             float btnH = 36f, btnY = bottom + btnH;   // the action row sits on the band's floor
             float bw = (w - 10f) * 0.5f;
 
-            // ---------------- a roll just made ----------------
-            if (benchRoll != null)
-            {
-                var r = benchRoll;
-                bool good = r.outcome == Workbench.Outcome.Found || r.outcome == Workbench.Outcome.Clean ||
-                            r.outcome == Workbench.Outcome.Done || r.outcome == Workbench.Outcome.Progress;
-                string what = r.est.repair ? "FIX: " + r.est.fault.label : (r.est.sub != null ? r.est.sub.label : "");
-                BLine(Fit(what), x, w, ref y, MenuKit.Accent, true);
-                if (r.outcome != Workbench.Outcome.Stalled)
-                    BLine("NEEDED " + r.est.need + " OR LESS  -  ROLLED " + r.rolled, x, w, ref y, Color.white, true, 26f);
-                BLine(Workbench.OutcomeWord(r) + (r.tookLonger ? " - TOOK LONGER" : ""), x, w, ref y,
-                      good ? MenuKit.Good : MenuKit.Bad, true, 26f);
-                MenuKit.Para(body, r.line, MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(x, y), out float ph,
-                    TextAnchor.UpperLeft, Color.white, w);
-                y -= Mathf.Min(ph, 48f) + 2f;
-                if (r.outcome != Workbench.Outcome.Stalled)
-                {
-                    BLine(Fit("Took " + Workbench.Minutes(r.minutes) + " (est. " + Workbench.Range(r.est) + ")"
-                          + (r.blocksSpent > 0 ? ", " + r.blocksSpent + " block" + (r.blocksSpent > 1 ? "s" : "") : "")),
-                          x, w, ref y, MenuKit.Dim);
-                    BLine(Fit(Inspection.Name(r.est.comp) + " skill " + r.skillBefore.ToString("0.0") + " > " + r.skillAfter.ToString("0.0")),
-                          x, w, ref y, MenuKit.Dim);
-                }
-                var job = r.est.repair ? Workbench.JobFor(car, r.est.fault.id) : null;
-                if (job != null)
-                {
-                    // The next step's odds first: nothing is spent from here.
-                    BenchButton("NEXT STEP >", x, btnY, bw, btnH, () =>
-                    { benchRoll = null; benchFaultId = job.faultId; focusAfterRebuild = "CONTINUE REPAIR"; Rebuild(); },
-                        new Color(0.16f, 0.30f, 0.34f, 1f));
-                    BenchButton("STOP HERE", x + bw + 10f, btnY, bw, btnH, () =>
-                    {
-                        benchRoll = null; benchFaultId = job.faultId;
-                        Toast("stopped - " + job.done + " of " + job.steps + " steps kept");
-                        focusAfterRebuild = "CONTINUE REPAIR";
-                        Rebuild();
-                    });
-                }
-                else
-                {
-                    var kn = sub != null ? Workbench.KnownUnder(car, sub) : new List<CarFault>();
-                    if (owned && r.outcome == Workbench.Outcome.Found && kn.Count > 0)
-                        BenchButton("SEE THE REPAIR", x, btnY, bw, btnH, () =>
-                        { benchRoll = null; benchFaultId = kn[0].id; focusAfterRebuild = "START REPAIR"; Rebuild(); },
-                            new Color(0.16f, 0.30f, 0.34f, 1f));
-                    BenchButton("OK", owned && r.outcome == Workbench.Outcome.Found && kn.Count > 0 ? x + bw + 10f : x, btnY, bw, btnH, () =>
-                    { benchRoll = null; focusAfterRebuild = BenchSubCaption(car, sub); Rebuild(); });
-                }
-                return;
-            }
+            // ---------------- a look or a session just made: how long, what he makes of it, the choice ----------------
+            if (benchRoll != null) { BenchResult(car, owned, sub, x, w, y, btnY, btnH); return; }
 
             // ---------------- nothing picked: the system ----------------
             if (sub == null)
             {
                 BLine(Fit(Inspection.Name(inspectComp)), x, w, ref y, MenuKit.Accent, true);
                 BLine(Fit("Your skill: " + Mathf.FloorToInt(k) + " - " + Workbench.SkillWord(k)), x, w, ref y);
-                int n = 0, all = 0;
-                foreach (var s in Inspection.SubsOf(inspectComp)) { all++; if (Inspection.AlreadyChecked(car, inspectComp, s)) n++; }
-                BLine("Checked today: " + n + " of " + all, x, w, ref y, MenuKit.Dim);
+                int n = BenchLooked(car, inspectComp, out int all);
+                BLine("Looked at today: " + n + " of " + all, x, w, ref y, MenuKit.Dim);
                 if (!string.IsNullOrEmpty(benchFloor))
                 {
                     MenuKit.Para(body, benchFloor, MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(x, y), out float fh,
@@ -297,7 +289,9 @@ namespace PSXRacing.LifeSim
             }
 
             // ---------------- a part picked: LOOK or FIX, priced before anything is spent ----------------
-            var knownHere = owned ? Workbench.KnownUnder(car, sub) : new List<CarFault>();
+            // One of each id: a lamp out on each side is one job (the repair clears both).
+            var knownHere = new List<CarFault>();
+            if (owned) foreach (var f in Workbench.KnownUnder(car, sub)) if (!knownHere.Exists(q => q.id == f.id)) knownHere.Add(f);
             CarFault fix = null;
             foreach (var f in knownHere) if (f.id == benchFaultId) fix = f;
             float tabW = 72f;
@@ -334,19 +328,12 @@ namespace PSXRacing.LifeSim
                 BLine("CHANCE TO FIND: " + e.need + "%", x, w, ref y, MenuKit.Accent, true, 26f);
                 BLine(Fit("(" + Workbench.FactorLine(e) + ")"), x, w, ref y, MenuKit.Dim);
                 BLine(Fit("Time " + Workbench.Range(e) + ", " + e.longPct + "% runs long"), x, w, ref y);
-                BLine(Fit(e.fumble > 0 ? "Mishap " + e.fumble + "% (" + (101 - e.fumble) + "+): " + e.mishapWhat
+                BLine(Fit(e.fumble > 0 ? "Mishap " + e.fumble + "%: " + e.mishapWhat
                                        : "Only looking: nothing here can break."), x, w, ref y,
                       e.fumble > 0 ? MenuKit.Bad : MenuKit.Dim);
                 bool can = e.stall == null;
-                BenchButton("INSPECT", x, btnY, bw, btnH, can ? (System.Action)(() =>
-                    {
-                        var r = Workbench.DoCheck(S, car, inspectComp, sub);
-                        foreach (var f in r.revealed) if (!inspectFound.Contains(f)) inspectFound.Add(f);
-                        benchRoll = r;
-                        LifeSimManager.Save();
-                        focusAfterRebuild = r.outcome == Workbench.Outcome.Found && owned ? "SEE THE REPAIR" : "OK";
-                        Rebuild();
-                    }) : () => Toast(e.stall), can ? new Color(0.16f, 0.30f, 0.34f, 1f) : MenuKit.BtnBgDisabled);
+                BenchButton(BenchLookCaption(car, sub), x, btnY, bw, btnH, can ? (System.Action)(() => BenchLook(car, owned, sub))
+                    : () => Toast(e.stall), can ? BenchGo : MenuKit.BtnBgDisabled);
                 BenchButton("BACK", x + bw + 10f, btnY, bw, btnH, () =>
                 { benchSubKey = ""; benchRoll = null; focusAfterRebuild = BenchSystemCaption(car); Rebuild(); });
                 return;
@@ -355,6 +342,16 @@ namespace PSXRacing.LifeSim
             // A repair: the next step's odds.
             var est = Workbench.ForRepair(S, car, fix);
             var j = est.job;
+            // All back together, neither gone over nor called done: what he thinks of it.
+            if (j != null && j.Assembled)
+            {
+                BLine(Workbench.BeliefWord(j), x, w, ref y, Color.white, true, 26f);
+                BLine(Fit(Workbench.BeliefLine(j)), x, w, ref y);
+                BenchSteps(j, x, w, ref y);
+                if (j.minutes > 0) BLine("Time in it so far: " + Workbench.Minutes(j.minutes), x, w, ref y, MenuKit.Dim);
+                BenchJobChoice(car, fix, x, w, y, btnY, btnH);
+                return;
+            }
             BLine(Fit(Inspection.Name(inspectComp) + " " + Mathf.FloorToInt(k) + " " + Workbench.SkillWord(k) + ", step " + est.stepNo + "/" + est.steps + " needs " + est.stepNeed), x, w, ref y);
             bool inHand = j != null && j.partInHand;
             BLine(Fit("Part " + MenuKit.Money(est.partCost) + (inHand ? ": on the bench" : ": bought at the start") +
@@ -372,17 +369,10 @@ namespace PSXRacing.LifeSim
                 BLine(Fit("Mishap " + est.fumble + "%: " + est.mishapWhat), x, w, ref y, MenuKit.Bad);
             }
             bool go = est.stall == null;
-            string goCap = j != null ? "CONTINUE REPAIR" : "START REPAIR";
+            string goCap = j != null ? "KEEP WORKING" : "START REPAIR";
             BenchButton(goCap, x, btnY, bw, btnH, go ? (System.Action)(() => BenchRepair(car))
-                                                    : () => Toast(est.stall), go ? new Color(0.16f, 0.30f, 0.34f, 1f) : MenuKit.BtnBgDisabled);
-            if (j != null)
-                BenchButton("DROP THE JOB", x + bw + 10f, btnY, bw, btnH, () =>
-                {
-                    Workbench.Abandon(car, fix.id);
-                    LifeSimManager.Save();
-                    Toast("dropped - put back together as it was");
-                    Rebuild();
-                });
+                                                    : () => Toast(est.stall), go ? BenchGo : MenuKit.BtnBgDisabled);
+            if (j != null) BenchDrop(car, fix.id, x + bw + 10f, btnY, bw, btnH);
             else
                 BenchButton("BACK", x + bw + 10f, btnY, bw, btnH, () =>
                 { benchFaultId = ""; benchRoll = null; focusAfterRebuild = "LOOK"; Rebuild(); });
@@ -390,31 +380,175 @@ namespace PSXRacing.LifeSim
 
         void BenchRepair(OwnedCar car)
         {
-            CarFault f = car.faults.Find(x => x != null && x.id == benchFaultId);
-            if (f == null && benchRoll != null && benchRoll.est.fault != null)
-                f = car.faults.Find(x => x != null && x.id == benchRoll.est.fault.id);
+            CarFault f = Workbench.KnownRow(car, benchFaultId);
+            if (f == null && benchRoll != null && benchRoll.est.fault != null) f = Workbench.KnownRow(car, benchRoll.est.fault.id);
             if (f == null) { benchRoll = null; Rebuild(); return; }
             benchFaultId = f.id;
             var r = Workbench.DoRepairStep(S, car, f);
             benchRoll = r;
             LifeSimManager.Save();
-            focusAfterRebuild = Workbench.JobFor(car, f.id) != null ? "NEXT STEP >" : "OK";
+            focusAfterRebuild = Workbench.CanCallDone(r.est.job, f) && r.est.job.belief == 1 ? "CALL IT DONE" : "KEEP WORKING";
             Rebuild();
         }
+
+        void BenchLook(OwnedCar car, bool owned, Inspection.Sub sub)
+        {
+            var r = Workbench.DoCheck(S, car, inspectComp, sub);
+            foreach (var f in r.revealed) if (!inspectFound.Contains(f)) inspectFound.Add(f);
+            benchRoll = r;
+            LifeSimManager.Save();
+            focusAfterRebuild = r.revealed.Count > 0 && owned ? "SEE THE REPAIR" : "DONE HERE";
+            Rebuild();
+        }
+
+        /// <summary>
+        /// HIDDEN-1222: what a look or a session came to. The time it took, what he makes of
+        /// it, and the choice. Everything here comes from what was FOUND, the belief, the
+        /// odds and the clock; Roll.passed and BenchJob.flaws are not read.
+        /// </summary>
+        void BenchResult(OwnedCar car, bool owned, Inspection.Sub sub, float x, float w, float y, float btnY, float btnH)
+        {
+            var r = benchRoll;
+            int maxChars = Mathf.FloorToInt(w / 12.2f);
+            string Fit(string s) => Clip(s, maxChars);
+            bool repair = r.est.repair, stalled = r.outcome == Workbench.Outcome.Stalled;
+            bool bad = stalled || r.outcome == Workbench.Outcome.Found || r.outcome == Workbench.Outcome.Mishap;
+            BLine(Fit(repair ? "FIX: " + r.est.fault.label : r.est.sub != null ? r.est.sub.label : ""), x, w, ref y, MenuKit.Accent, true);
+            BLine(Fit(Workbench.OutcomeWord(r)), x, w, ref y, bad ? MenuKit.Bad : Color.white, true, 26f);
+            MenuKit.Para(body, r.line, MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(x, y), out float ph,
+                TextAnchor.UpperLeft, Color.white, w);
+            y -= Mathf.Min(ph, 48f) + 2f;
+
+            if (repair)
+            {
+                if (r.est.job != null) BenchSteps(r.est.job, x, w, ref y);
+                if (!stalled) BenchTook(r, r.est.job != null ? r.est.job.minutes : 0, x, w, ref y);
+                var f = Workbench.KnownRow(car, r.est.fault.id);
+                if (f != null && Workbench.JobFor(car, f.id) != null) { BenchJobChoice(car, f, x, w, y, btnY, btnH); return; }
+                BenchButton("DONE HERE", x, btnY, (w - 10f) * 0.5f, btnH, () => BenchLeave(car, sub));
+                return;
+            }
+            if (sub == null) { BenchButton("DONE HERE", x, btnY, (w - 10f) * 0.5f, btnH, () => BenchLeave(car, sub)); return; }
+
+            // How often he looked, and how sure that leaves him: from the odds alone.
+            if (r.outcome != Workbench.Outcome.Found && !stalled)
+            {
+                int n = Mathf.Max(1, Workbench.Looks(S, car, inspectComp, sub));
+                float seen = Workbench.SeenChance(S, car, inspectComp, sub);
+                string sure = "Looked " + (n == 1 ? "once" : n == 2 ? "twice" : n + " times") + ": " + Workbench.SureWord(seen).ToLowerInvariant();
+                int lit = seen < 0.50f ? 1 : seen < 0.75f ? 2 : seen < 0.90f ? 3 : 4;
+                float mw = 96f;
+                BenchMarks(body, new Vector2(x + w - mw, y - benchRowH * 0.5f + 5f), mw, 10f, 4, lit, null, new Vector2(0.5f, 1f));
+                BLine(Clip(sure, Mathf.FloorToInt((w - mw - 10f) / 12.2f)), x, w - mw - 10f, ref y);
+            }
+            if (!stalled) BenchTook(r, 0, x, w, ref y);
+            var again = Workbench.ForCheck(S, car, inspectComp, sub);
+            BLine(Fit(again.stall ?? "Another look: " + again.need + "%, " + Workbench.Range(again)), x, w, ref y, MenuKit.Dim);
+
+            var kn = owned ? Workbench.KnownUnder(car, sub) : new List<CarFault>();
+            float bx = x;
+            // Three choices on a part with a known fault: their widths follow their words.
+            float unit = (w - (kn.Count > 0 ? 20f : 10f)) / (kn.Count > 0 ? 34f : 20f);
+            if (kn.Count > 0)
+            {
+                BenchButton("SEE THE REPAIR", bx, btnY, unit * 14f, btnH, () =>
+                {
+                    benchRoll = null; benchFaultId = kn[0].id;
+                    focusAfterRebuild = Workbench.JobFor(car, kn[0].id) != null ? "KEEP WORKING" : "START REPAIR";
+                    Rebuild();
+                }, BenchGo);
+                bx += unit * 14f + 10f;
+            }
+            bool can = again.stall == null;
+            BenchButton("LOOK AGAIN", bx, btnY, unit * 10.5f, btnH, can ? (System.Action)(() => BenchLook(car, owned, sub))
+                : () => Toast(again.stall), can ? kn.Count > 0 ? (Color?)null : BenchGo : MenuKit.BtnBgDisabled);
+            bx += unit * 10.5f + 10f;
+            BenchButton("DONE HERE", bx, btnY, unit * 9.5f, btnH, () => BenchLeave(car, sub));
+        }
+
+        /// <summary>Back to the system, the cursor on the part he was at.</summary>
+        void BenchLeave(OwnedCar car, Inspection.Sub sub)
+        {
+            benchRoll = null; benchFaultId = "";
+            focusAfterRebuild = BenchSubCaption(car, sub);
+            benchSubKey = "";
+            Rebuild();
+        }
+
+        /// <summary>How long it took on the left, what it taught on the right.</summary>
+        void BenchTook(Workbench.Roll r, int soFar, float x, float w, ref float y)
+        {
+            string took = "IT TOOK " + Workbench.Minutes(r.minutes);
+            string learnt = "SKILL " + r.skillBefore.ToString("0.0") + " > " + r.skillAfter.ToString("0.0");
+            string all = took + ", " + Workbench.Minutes(soFar) + " IN ALL";
+            if (soFar > r.minutes && all.Length + learnt.Length + 2 <= Mathf.FloorToInt(w / 12.2f)) took = all;
+            MenuKit.Label(body, learnt, MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(x + w, y), TextAnchor.MiddleRight,
+                MenuKit.Dim, w * 0.42f, height: benchRowH);
+            BLine(took, x, w * 0.56f, ref y);
+        }
+
+        /// <summary>The job's steps as a row of blocks, the done ones lit.</summary>
+        void BenchSteps(BenchJob j, float x, float w, ref float y)
+        {
+            BenchMarks(body, new Vector2(x, y - 2f), w, 10f, Mathf.Max(1, j.steps), Mathf.Min(j.done, j.steps), MenuKit.Accent, new Vector2(0.5f, 1f));
+            y -= 16f;
+        }
+
+        /// <summary>A job under way: what going on would cost and be worth, then KEEP
+        /// WORKING, or - with every step done - CALL IT DONE, or stop for now.</summary>
+        void BenchJobChoice(OwnedCar car, CarFault f, float x, float w, float y, float btnY, float btnH)
+        {
+            int maxChars = Mathf.FloorToInt(w / 12.2f);
+            var e = Workbench.ForRepair(S, car, f);
+            var j = e.job;
+            float bw = (w - 10f) * 0.5f;
+            if (e.stall != null)
+            {
+                // Said once: a session that could not start has it as its line already.
+                if (benchRoll == null || benchRoll.line != e.stall) BLine(Clip(e.stall, maxChars), x, w, ref y, MenuKit.Bad);
+            }
+            else BLine(Clip((e.goOver ? "Going over it: " : "Next step: ") + e.need + "%, " + Workbench.Range(e)
+                     + (j.partInHand ? "" : ", part " + MenuKit.Money(e.partCost)), maxChars), x, w, ref y, MenuKit.Dim);
+            BenchButton("KEEP WORKING", x, btnY, bw, btnH, e.stall == null
+                ? (System.Action)(() => { benchFaultId = f.id; BenchRepair(car); }) : () => Toast(e.stall),
+                e.stall == null ? BenchGo : MenuKit.BtnBgDisabled);
+            if (Workbench.CanCallDone(j, f))
+                BenchButton("CALL IT DONE", x + bw + 10f, btnY, bw, btnH, () =>
+                {
+                    string label = f.label;
+                    Workbench.CallDone(S, car, f);
+                    LifeSimManager.Save();
+                    Toast(label + ": you call it done");
+                    BenchLeave(car, BenchSub());
+                });
+            else if (benchRoll != null)
+                BenchButton("STOP FOR NOW", x + bw + 10f, btnY, bw, btnH, () =>
+                {
+                    benchRoll = null; benchFaultId = f.id;
+                    Toast("stopped - " + j.done + " of " + j.steps + " steps kept");
+                    focusAfterRebuild = "KEEP WORKING";
+                    Rebuild();
+                });
+            else BenchDrop(car, f.id, x + bw + 10f, btnY, bw, btnH);
+        }
+
+        void BenchDrop(OwnedCar car, string faultId, float x, float y, float w, float h) =>
+            BenchButton("DROP THE JOB", x, y, w, h, () =>
+            {
+                Workbench.Abandon(car, faultId);
+                LifeSimManager.Save();
+                Toast("dropped - put back together as it was");
+                Rebuild();
+            });
 
         string BenchSubCaption(OwnedCar car, Inspection.Sub sub)
         {
             if (sub == null) return null;
-            bool known = Workbench.KnownUnder(car, sub).Count > 0;
             string lab = BenchShort.TryGetValue(sub.label, out var sh) ? sh : sub.label;
-            return (known ? "! " : Inspection.AlreadyChecked(car, inspectComp, sub) ? "* " : "") + lab;
+            return (Workbench.KnownUnder(car, sub).Count > 0 ? "! " : "") + lab;
         }
 
-        string BenchSystemCaption(OwnedCar car)
-        {
-            bool known = HasKnownIn(car, inspectComp);
-            return (known ? "! " : Inspection.ComponentDone(S, car, inspectComp) ? "* " : "") + Inspection.Name(inspectComp);
-        }
+        string BenchSystemCaption(OwnedCar car) => (HasKnownIn(car, inspectComp) ? "! " : "") + Inspection.Name(inspectComp);
 
         static string NeedsLine(Inspection.Sub sub, Toolbox.Access acc)
         {
@@ -467,14 +601,17 @@ namespace PSXRacing.LifeSim
                     Rebuild();
                 }, up ? (Color?)null : new Color(0.16f, 0.30f, 0.34f, 1f));
             }
-            MenuKit.Label(body, state, MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(0f, y), TextAnchor.MiddleCenter,
-                up ? MenuKit.Good : MenuKit.Dim, ColW - 2f * bw - 30f, height: h, bold: true);
+            // Your own car: the parts shop is a door from the bench too, and BACK comes back to it.
+            float pw = visit == null && S.FindCar(car.id) != null ? Mathf.Min(200f, ColW * 0.2f) : 0f;
+            if (pw > 0f) BenchButton("PARTS + TUNING", ColR - bw - 10f - pw, y, pw, h, () => OpenParts(car, "inspect"), new Color(0.42f, 0.34f, 0.10f, 1f));
+            EvLine(state, 20, ColL + bw + 12f, y, ColW - 2f * bw - 24f - (pw > 0f ? pw + 10f : 0f), h, up ? MenuKit.Good : MenuKit.Dim,
+                TextAnchor.MiddleCenter, true, null, 1f);
             BenchButton("FINISH INSPECTION", ColR - bw, y, bw, h, () => BenchFinish(), new Color(0.16f, 0.30f, 0.34f, 1f));
         }
 
         void BenchFinish()
         {
-            string msg = inspectFound.Count == 0 ? "inspection done - nothing new found"
+            string msg = inspectFound.Count == 0 ? "inspection done - nothing turned up"
                                                  : "INSPECTION: " + string.Join(", ", inspectFound.ToArray());
             inspectFound.Clear();
             inspectLine = null;

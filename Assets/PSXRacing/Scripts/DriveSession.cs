@@ -58,7 +58,7 @@ namespace PSXRacing
         {
             if (car == null) return;
             var city = City.CityMode.Instance;
-            if (city != null) { city.Respawn(car); return; }
+            if (city != null) { city.Respawn(car); if (city.world != null) RoadSide.KeepRight(city.world.Map, car); return; }
             RaceManager.Instance?.RespawnCar(car);
         }
 

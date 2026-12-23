@@ -201,7 +201,7 @@ namespace PSXRacing.LifeSim
 
             var idle = new Color(0.44f, 0.46f, 0.55f, 1f);
             var lit = new Color(1f, 0.80f, 0.25f, 1f);
-            var done = new Color(0.38f, 0.72f, 0.45f, 1f);
+            var done = new Color(0.60f, 0.70f, 0.86f, 1f);   // HIDDEN-1222: looked at, not "all right" (it was green)
             Color Col(Inspection.Comp c) =>
                 highlight.HasValue && highlight.Value == c ? lit
                 : (isDone != null && isDone(c)) ? done : idle;

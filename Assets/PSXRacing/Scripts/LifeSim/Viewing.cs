@@ -50,6 +50,10 @@ namespace PSXRacing.LifeSim
         public int offerPrice;
         public bool haggled;
         public bool lookedOver;
+        /// <summary>Day of the last walk-round (HIDDEN-1222; 0 = never, or an old save):
+        /// one a day, and a new day may look again - nothing it says tells whether the
+        /// last one missed something.</summary>
+        public int lookDay;
         public bool testDrove;
         /// <summary>The seller has been ASKED for stands / for the keys, and
         /// what they said. Asked once per visit: a seller who said no does not
@@ -246,12 +250,13 @@ namespace PSXRacing.LifeSim
         /// Rolls every hidden fault that is NOT test-drive-only. Skill helps a
         /// little, the same 0.003 per point the garage inspection uses, so the
         /// two ways of looking at a car agree about what being good at this is
-        /// worth. Once per visit — a second look is a second day.
+        /// worth. Once a day — a second look is a second day.
         /// </summary>
         public static int LookOver(LifeState s, Viewing v)
         {
-            if (v == null || v.car == null || v.lookedOver) return 0;
+            if (v == null || v.car == null || LookedOverToday(s, v)) return 0;
             v.lookedOver = true;
+            v.lookDay = s != null ? s.day : 0;
             int found = 0;
             foreach (var f in v.car.faults)
             {
@@ -266,6 +271,10 @@ namespace PSXRacing.LifeSim
             if (found > 0) v.offerPrice = Reprice(v);
             return found;
         }
+
+        /// <summary>Has the walk-round been done today?</summary>
+        public static bool LookedOverToday(LifeState s, Viewing v) =>
+            v != null && v.lookedOver && (s == null || v.lookDay == s.day);
 
         /// <summary>
         /// What the drive told you. Every hidden TEST-DRIVE-ONLY fault gets its

@@ -216,7 +216,7 @@ namespace PSXRacing
             if (s.calendarLog.Count > 0)
                 s.calendarLog[s.calendarLog.Count - 1] = LifeSim.LifeRules.LogDate(s.day) + (dnf ? ": out of " : ": quit ") +
                     (string.IsNullOrEmpty(venue) ? "the race" : venue) + " after " +
-                    (meters / 1000f).ToString("0.0") + (dnf ? " km (DNF) — the car could not go on" : " km — the car keeps what happened");
+                    SpeedUnits.Distance(meters) + (dnf ? " (DNF) — the car could not go on" : " — the car keeps what happened");
             RaceHandoff.CommuteLeg = false;
             // Owner 2026-11-12: a quit still uses the time and the day's race (no
             // purse, no rep). The day is stamped first: the block may roll it over.

@@ -48,9 +48,11 @@ namespace PSXRacing
             int c = Mathf.FloorToInt((x - ox) / cell), r = Mathf.FloorToInt((z - oz) / cell);
             if (c < 0 || r < 0 || c >= cols || r >= rows) return false;
             int i = r * cols + c;
-            if (mask != null && (mask[i >> 3] & (1 << (i & 7))) == 0) return false;
-            if (dyCm != null) y = baseY + dyCm[i] * 0.01f;
-            if (flow != null) f = new Vector2((flow[2 * i] - 128) * 0.05f, (flow[2 * i + 1] - 128) * 0.05f);
+            // (water3) none of the three = null when made at runtime, but an EMPTY array once it has been saved with a scene: Unity
+            // writes no null arrays. The saved sea threw here at the first look, every step (Emerald Isle, 12-21 21:20).
+            if (mask != null && mask.Length > 0 && (mask[i >> 3] & (1 << (i & 7))) == 0) return false;
+            if (dyCm != null && dyCm.Length > 0) y = baseY + dyCm[i] * 0.01f;
+            if (flow != null && flow.Length > 0) f = new Vector2((flow[2 * i] - 128) * 0.05f, (flow[2 * i + 1] - 128) * 0.05f);
             return true;
         }
 

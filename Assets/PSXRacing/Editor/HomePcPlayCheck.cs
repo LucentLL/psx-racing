@@ -874,14 +874,8 @@ namespace PSXRacing.EditorTools
             SetTab("tune");
             yield return Frames(5);
             bool tuneOnScreen = AllControlsOnScreen(out string offTune);
-            Check(Find("Btn_pager_next") != null && tuneOnScreen,
-                  "PARTS + TUNING is cut into screens: PREVIOUS / NEXT at its foot, every control on screen", offTune);
-            n = -2;
-            yield return PadTo("Btn_pager_next", v => n = v);
-            yield return Press(GamepadButton.South);
-            yield return Frames(5);
-            Check(n >= 0 && TextOnScreen(t => t.StartsWith("PAGE 2 /")) && AllControlsOnScreen(out string offTune2),
-                  "the pad reaches NEXT, and A turns to PAGE 2: all of it on screen", n + " presses, on " + Sel());
+            Check(Find("Btn_pager_next") == null && Find("Btn_BRAKES") != null && tuneOnScreen,
+                  "PARTS + TUNING is one screen of tiles, no pages to turn (PartsShopPlayCheck plays it)", offTune);
             SetTab("main");
             yield return Frames(5);
 
@@ -1141,7 +1135,7 @@ namespace PSXRacing.EditorTools
                 fault.hidden = false;
                 fault.diagnosed = true;
                 car.faults.Add(fault);
-                SetTab("carmenu");
+                SetTab("repairs");   // MENUS-1222: the known faults with their prices are the REPAIRS page
                 yield return Frames(5);
                 cash = S.money;
                 var fq = FaultCatalog.GetQuote(S, car, fault, FaultCatalog.Venue.Mechanic);
@@ -1297,7 +1291,7 @@ namespace PSXRacing.EditorTools
                 fault.hidden = false;
                 fault.diagnosed = true;
                 car.faults.Add(fault);
-                SetTab("carmenu");
+                SetTab("repairs");   // MENUS-1222: the known faults with their prices are the REPAIRS page
                 yield return Frames(5);
                 cash = S.money;
                 yield return ClickText("MECH ", v => ok = v);

@@ -211,7 +211,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "waterphys", group = LabGroup.World, name = "WATER: ONE PHYSICS", when = LabWhen.Now,
-                look = "Drive into Lake Lure, the Rocky Broad, a Charlotte creek or pond, or the Bogue sea: the tyres wade and drag, deep water lifts and slows the car, running water pushes it downstream; IN THE WATER everywhere. OLD: only the coast's sea counted.",
+                look = "Drive into Lake Lure, the Rocky Broad, a Charlotte creek or pond, or the Bogue sea: the tyres wade and drag, deep water lifts and slows the car and throws spray, running water pushes it downstream; a race puts you back a second after you go under; IN THE WATER everywhere. OLD: only the coast's sea counted.",
                 env = new[] { "PSX_WATERPHYS" }, members = new[] { "WaterBodies.PhysicsOn" }, def = () => false,
             });
             Register(new LabRow
@@ -223,12 +223,6 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "river2", group = LabGroup.World, name = "RIVER: WHITE WATER AT THE ROCKS", when = LabWhen.Now, pcOnly = true,
-                look = "The Rocky Broad beside US 64/74A (Chimney Rock to Bat Cave): clear running water with white water in streaks behind the rocks and riffles. OLD: a white sheet over the rapids' whole width.",
-                env = new[] { "PSX_WATER_RIVER2" }, members = new[] { "WaterLook.River2" }, def = () => WaterLook.River2Default,
-            });
-            Register(new LabRow
-            {
                 id = "cityflow", group = LabGroup.World, name = "CHARLOTTE: RUNNING WATER", when = LabWhen.NextLoad,
                 look = "Charlotte's creeks and rivers (Sugar Creek, the Catawba from the Wilkinson Blvd bridge): the water runs downstream, deeper mid-channel, and carries a car. OLD: still, like a pond.",
                 env = new[] { "PSX_WATER_CITYFLOW" }, members = new[] { "WaterBodies.CityFlow" }, def = () => false,
@@ -236,9 +230,15 @@ namespace PSXRacing
             // water3-1221
             Register(new LabRow
             {
-                id = "rapids", group = LabGroup.World, name = "RIVER: RAPIDS YOU CAN SEE", when = LabWhen.Now, pcOnly = true,
-                look = "Chimney Rock to Bat Cave beside US 64/74A: the Rocky Broad breaks white over rock bars across its bed, foam pulled into lines between them. With RUNNING WATER on, Charlotte's creeks too (next load). OLD: faint lines on a flat sheet.",
+                id = "rapids", group = LabGroup.World, name = "RIVER: WHITE WATER AT ITS ROCKS", when = LabWhen.Now, pcOnly = true, option = true,
+                look = "Chimney Rock to Bat Cave beside US 64/74A: a little white water against the upstream side of the boulders that stand in the Rocky Broad, where it falls, and a short tail behind them. Everywhere else smooth running water. OFF: no white water at all.",
                 env = new[] { "PSX_WATER_RAPIDS" }, members = new[] { "WaterLook.Rapids" }, def = () => WaterLook.RapidsDefault,
+            });
+            Register(new LabRow
+            {
+                id = "farcut", group = LabGroup.World, name = "BEACH: NO GROUND OVER THE SAND", when = LabWhen.Now, pcOnly = true, option = true,
+                look = "The ocean beach at Emerald Isle, and the shores at the coast bridges: no brown slabs of far ground hanging over the sand and the water's edge. OFF: the slabs are back. If you see a hole in the ground at a shore, switch this OFF and look again.",
+                env = new[] { "PSX_FARCUT" }, members = new[] { "FarGroundCut.On" },
             });
             if (Resources.Load<TextAsset>("beachshore") != null) Register(new LabRow   // (only in a build whose scene has it: the stage builder leaves the mark)
             {
@@ -445,14 +445,20 @@ namespace PSXRacing
                 env = new[] { "PSX_FARHAZE2" }, members = new[] { "TimeOfDay.FarHaze2" },
                 apply = () => TimeOfDay.RefreshSky(),
             });
+            // snowcar-1222 (the owner 12-22, slide 2: the snow bank reads cream)
+            Register(new LabRow
+            {
+                id = "snowsun", group = LabGroup.World, name = "SNOWFALL: GREY LIGHT", when = LabWhen.Now,
+                look = "While snow falls by day the light is the cloud's: snow, road lines and pale cars white to cool grey, no cream or orange cast. OLD: the hour's amber sun through the snow cloud. Nothing changes in clear weather.",
+                env = new[] { "PSX_SNOWSUN" }, members = new[] { "TimeOfDay.SnowSunGrey" },
+                apply = () => TimeOfDay.Reapply(),
+            });
             // moon-1221: the real moon for the game's date (MoonSky.cs, PSXMoon.cginc)
             Register(new LabRow
             {
                 id = "moon2", group = LabGroup.World, name = "MOON: REAL PHASES", when = LabWhen.Now,
-                look = "Night sky: the moon's real face and phase for the date, big and amber when low, white when high. OLD: the same white disc every night.",
+                look = "Night sky: the moon's real face and phase for the date, amber when low, white when high, never larger than 1.8 degrees across. OLD: the same blank white disc every night.",
                 env = new[] { "PSX_MOON2" }, members = new[] { "MoonSky.On" },
-                // OLD until in-game OLD | NEW frames have been looked at (no sandbox for them in moon-1221)
-                def = () => false,
                 apply = () => TimeOfDay.Reapply(),
             });
             Register(new LabRow
@@ -661,6 +667,20 @@ namespace PSXRacing
                 def = () => AsphaltLook.Default,
                 look = "Every asphalt road and lot by day: grey as real worn asphalt, with stones of a real size, paler wheel paths, a darker oil line in the lanes, tar-sealed cracks, utility cuts and a tone per paving job. OLD: one flat, nearly black sheet.",
                 env = new[] { AsphaltLook.EnvName }, members = new[] { "AsphaltLook.On" },
+            });
+            Register(new LabRow
+            {
+                id = "asphalt_ages", group = LabGroup.World, name = "ROAD AGES: NEW, MIDDLE, OLD", when = LabWhen.Now, pcOnly = true,
+                def = () => true,
+                look = "With ROAD SURFACE on. New roads are dark, even and whole; old ones pale, with cracks, tar seals and patches; most lie in between. An age starts and ends at a straight joint or a junction. OLD: nearly every road as pale and cracked as the next.",
+                env = new[] { AsphaltLook.AgesEnv }, members = new[] { "AsphaltLook.Ages" },
+            });
+            Register(new LabRow
+            {
+                id = "asphalt_vary", group = LabGroup.World, name = "ROAD SURFACE: NO REPEATS", when = LabWhen.Now, pcOnly = true,
+                def = () => true,
+                look = "With ROAD SURFACE on, in the city. Cracks, patches and stains run on along a whole street. OLD: every block starts with the same ones.",
+                env = new[] { AsphaltLook.VaryEnv }, members = new[] { "AsphaltLook.Vary" },
             });
             Register(new LabRow
             {
@@ -936,6 +956,14 @@ namespace PSXRacing
                 env = new[] { "PSX_LAWN_LOW" }, members = new[] { "CityLawnSet.Low" },
                 builtValue = () => CityLawnSet.Built,
             });
+            // grass 12-22: real blades on the mown lawn near the car (LawnBlades.cs)
+            Register(new LabRow
+            {
+                id = "lawnblades", group = LabGroup.World, name = "REAL GRASS BLADES", when = LabWhen.Now, pcOnly = true,
+                def = () => LawnBlades.Default,
+                look = "Any lawn beside the road in Charlotte, and the mown strip of a mountain stage in spring and summer, up to 25 m away. NEW: real blades stand on it, 4 to 8 cm tall and 4 mm wide, the lawn ends ragged at the kerb, and its picture has lost the long dark strokes at every distance. LAWN SEEN FROM LOW DOWN does nothing while this is on. OLD: a flat picture of grass.",
+                env = new[] { "PSX_LAWN_BLADES" }, members = new[] { "LawnBlades.On" },
+            });
             // city rail (12-04): the mapped railroad track (CityRail.cs)
             Register(new LabRow
             {
@@ -1112,6 +1140,14 @@ namespace PSXRacing
                 def = () => CarBeads.Default,
                 look = "In rain and for a while after, beads on the bonnet, roof and boot lid: sparks of the street lamps and the sky on dark paint, dark rims on white, silver and yellow, steady as the car moves; on the road and in the car viewer; none on a dry car.",
                 env = new[] { "PSX_CARBEADS" }, members = new[] { "CarBeads.On" },
+            });
+            // snowcar-1222 (the owner 12-22, slide 2: "Snow on car and snow sliding over car both look very bad")
+            Register(new LabRow
+            {
+                id = "carsnow", group = LabGroup.Cars, name = "SNOW ON CARS: REAL SIZE", when = LabWhen.Now,
+                def = () => CarSnow.Default,
+                look = "In snow: single flakes that land and melt, a thin broken film on roof, bonnet and boot that builds while you stand and blows off as you drive, drifts at the foot of the glass, a warm bonnet clearing, the wipers' arcs clear - from outside and from the seat. OLD: white discs and long white lines.",
+                env = new[] { "PSX_CARSNOW" }, members = new[] { "CarSnow.On" },
             });
             // stage round 3 (merged 11-25): the lamp switch is read every frame, so live
             Register(new LabRow
@@ -1384,11 +1420,18 @@ namespace PSXRacing
                 look = "At home: MY CARS, INVENTORY, COMPUTER (city map, web pages) and PHONE. OLD: STORED WHEELS and NEWS tabs.",
                 env = new[] { "PSX_HOMEMENU" }, members = new[] { "LifeSim.HomeMenu.On" },
             });
+            // MENUS-1222: his window (3840 x 2054) was laid out as a phone; read whenever a page is built, so live
+            Register(new LabRow
+            {
+                id = "deskmenus", group = LabGroup.Tapes, name = "MENUS: PC SIZE IN A WINDOW", when = LabWhen.Now,
+                look = "On a PC every menu uses the PC layout, also in a window a little wider than 16:9: more on a page, fewer pages. OLD: such a window got the phone's big type.",
+                env = new[] { "PSX_DESKMENUS" }, members = new[] { "LifeSim.MenuKit.DesktopColumn" },
+            });
             // INSPECT-1220 (owner 12-20, slides 7-10): one inspection screen, skill rolls shown openly; live (read at every page build)
             Register(new LabRow
             {
                 id = "inspectbench", group = LabGroup.Tapes, name = "INSPECT: ONE SCREEN + ODDS", when = LabWhen.Now,
-                look = "INSPECT a car: the car stays on screen with the 8 systems beside it; a part shows skill, chance, time and risk, then the roll. OLD: two pages and a pager.",
+                look = "INSPECT a car: the car stays on screen with the 8 systems beside it; a part shows skill, chance, time and risk; after a look: the time it took and what you make of it. OLD: two pages and a pager.",
                 env = new[] { "PSX_INSPECT_BENCH" }, members = new[] { "LifeSim.Workbench.On" },
             });
             // THE DEALER'S SITE WITH PICTURES (owner, 2026-12-14; round MENUS-1214 part B).

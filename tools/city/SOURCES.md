@@ -60,6 +60,7 @@ these lines.
 | ncdot | Billboard density: NCDOT GIS Unit (statistics only) | Billboard density: NCDOT GIS | public record, no licence stated | https://connect.ncdot.gov/resources/gis/pages/gis-data-layers.aspx | CITY: charlotte_signs.bytes |
 | terrain | Mountain stage terrain: AWS Terrain Tiles (Mapzen/Tilezen); 3DEP and SRTM data courtesy of the U.S. Geological Survey | Stage terrain: AWS Terrain Tiles, USGS | public domain; attribution requested | https://github.com/tilezen/joerd/blob/master/docs/attribution.md | MAIN: the stages' ground, mountain roads and Bogue Banks (tools/roads, tools/brp, tools/bogue) |
 | integra | Liftback 95 car model (the Integra Type R DC2s): adapted from "1995 Honda Integra Type R" by OUTPISTON (https://sketchfab.com/outpiston), CC BY-NC-SA 4.0; reduced, debadged and given an underbody for this game | - | CC BY-NC-SA 4.0 | https://creativecommons.org/licenses/by-nc-sa/4.0/ | MAIN: Art/Car/Models/liftback_95; CITY: Art/Car/Models/liftback_95 |
+| v8icon | Engine icon in the parts shop: drawn from "Disassembled V8 Engine Block" by Tomaso (https://sketchfab.com/Tomasoo), CC BY 4.0; parts moved and simplified into a one-colour drawing for this game | - | CC BY 4.0 | https://creativecommons.org/licenses/by/4.0/ | MAIN: Resources/PartIcons/tile_engine.png; CITY: Resources/PartIcons/tile_engine.png |
 
 ## Registry
 

@@ -48,6 +48,42 @@ def read(path, name):
     return out
 
 
+def insides(verts, idx):
+    """THE VISORS' INSIDES. A visor is delivered as its outer skin alone: from the front or the far side one saw through it to
+    a wire loop, its rim. Every open part that stands out over 5 cm (the visors; the lens bezels are 2 cm) gets the same faces
+    turned round."""
+    weld = {}; w = [weld.setdefault(tuple(int(round(c * 2000)) for c in q[:3]), len(weld)) for q in verts]
+    tris = [idx[i:i + 3] for i in range(0, len(idx), 3)]
+    edges = {}
+    for k, t in enumerate(tris):
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            edges.setdefault(tuple(sorted((w[t[a]], w[t[b]]))), []).append(k)
+    par = list(range(len(tris)))
+    def find(x):
+        while par[x] != x:
+            par[x] = par[par[x]]; x = par[x]
+        return x
+    for ks in edges.values():
+        for k in ks[1:]: par[find(k)] = find(ks[0])
+    is_open = {find(ks[0]) for ks in edges.values() if len(ks) == 1}
+    parts = {}
+    for k in range(len(tris)): parts.setdefault(find(k), []).append(k)
+    verts, idx, n = list(verts), list(idx), 0
+    for r, ks in parts.items():
+        z = [verts[i][2] for k in ks for i in tris[k]]
+        if r not in is_open or max(z) - min(z) < 0.05: continue
+        n += 1; back = {}
+        for k in ks:
+            t = []
+            for i in tris[k]:
+                if i not in back:
+                    q = verts[i]; back[i] = len(verts)
+                    verts.append((q[0], q[1], q[2], -q[3], -q[4], -q[5], q[6], q[7]))
+                t.append(back[i])
+            idx += [t[0], t[2], t[1]]
+    return verts, idx, n
+
+
 def main():
     stage, project = sys.argv[1], sys.argv[2]
     dst = os.path.join(project, "Assets", "PSXRacing", "Resources", "CityProps")
@@ -58,6 +94,9 @@ def main():
         lods = read(os.path.join(stage, name + ".obj"), name)
         if len(lods) != 3:
             print("FAILED %s: %d levels" % (name, len(lods))); return 1
+        lods = [insides(v, i) for v, i in lods]
+        visors = [n for _, _, n in lods]; lods = [(v, i) for v, i, _ in lods]
+        assert all(len(v) < 65536 for v, _ in lods)
         b = bytearray(b"SGH1" + struct.pack("<i", len(lods)))
         for verts, idx in lods:
             b += struct.pack("<ii", len(verts), len(idx))
@@ -67,7 +106,7 @@ def main():
         tex = os.path.join(stage, "Textures", name + "_overhaul1_hd")
         col = Image.open(tex + ".png").convert("RGB"); ao = Image.open(tex + "_ao.png").convert("L").resize(col.size)
         ImageChops.multiply(col, Image.merge("RGB", (ao, ao, ao))).save(os.path.join(dst, key + "_col.png"), optimize=True)
-        print("OK %s: triangles %s, colour %dx%d, %d KB" % (key, " / ".join(str(len(i) // 3) for _, i in lods), col.size[0], col.size[1], len(b) // 1024))
+        print("OK %s: triangles %s, visors given an inside %s, colour %dx%d, %d KB" % (key, " / ".join(str(len(i) // 3) for _, i in lods), visors, col.size[0], col.size[1], len(b) // 1024))
     return 0
 
 
