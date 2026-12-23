@@ -37,6 +37,9 @@ namespace PSXRacing
         static readonly int BoxId = Shader.PropertyToID("_PSXCabinBox");
         static readonly int[] KeepMinId = { Shader.PropertyToID("_PSXCabinKeepMin0"), Shader.PropertyToID("_PSXCabinKeepMin1") };
         static readonly int[] KeepMaxId = { Shader.PropertyToID("_PSXCabinKeepMax0"), Shader.PropertyToID("_PSXCabinKeepMax1") };
+        static readonly int MirBandId = Shader.PropertyToID("_PSXMirBand"), MirAId = Shader.PropertyToID("_PSXMirA"),
+                            MirUId = Shader.PropertyToID("_PSXMirU"), MirNId = Shader.PropertyToID("_PSXMirN"),
+                            MirGlassId = Shader.PropertyToID("_PSXMirGlass");
         static MaterialPropertyBlock block;
 
         /// <summary>The gate is open (some camera is drawing from inside).</summary>
@@ -93,6 +96,7 @@ namespace PSXRacing
             Shader.SetGlobalFloat(OnId, 1f);
             Keep(0, default, false);
             Keep(1, default, false);
+            Shader.SetGlobalVector(MirBandId, Vector4.zero);
             IsOpen = true;
         }
 
@@ -104,6 +108,18 @@ namespace PSXRacing
             if (i < 0 || i > 1) return;
             Shader.SetGlobalVector(KeepMinId[i], on ? (Vector4)b.min : new Vector4(1e4f, 1e4f, 1e4f, 0f));
             Shader.SetGlobalVector(KeepMaxId[i], on ? (Vector4)b.max : new Vector4(-1e4f, -1e4f, -1e4f, 0f));
+        }
+
+        /// <summary>The marked shell's own mirror glass is not drawn while the gate is open: a live picture lies on it
+        /// (DoorMirrorRig.Keep; PSXMirrorGlassClip). Set AFTER <see cref="Open"/>, which turns it off. `band`: 1, and the two
+        /// heights under the picture's outline between which the shell has no skin.</summary>
+        public static void OwnGlass(Texture outlines, Vector4[] across, Vector4[] up, Vector4[] normal, Vector4 band)
+        {
+            Shader.SetGlobalTexture(MirGlassId, outlines);
+            Shader.SetGlobalVectorArray(MirAId, across);
+            Shader.SetGlobalVectorArray(MirUId, up);
+            Shader.SetGlobalVectorArray(MirNId, normal);
+            Shader.SetGlobalVector(MirBandId, band);
         }
 
         /// <summary>The cut for a body box (centre and size in the car's

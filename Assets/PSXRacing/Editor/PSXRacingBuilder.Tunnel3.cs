@@ -785,69 +785,9 @@ namespace PSXRacing.EditorTools
             go.isStatic = true;
             t2Tris += (gT.Count + rT.Count) / 3; t3HillTris += gT.Count / 3; t3RockTris += rT.Count / 3;
 
-            // ---- handed to the planting: the hill as a fill, the stone and the ledges kept clear ----
-            var bmin = new Vector2(float.MaxValue, float.MaxValue); var bmax = new Vector2(float.MinValue, float.MinValue);
-            foreach (var t in visTris)
-                foreach (var p in new[] { t.a, t.b, t.c }) { bmin = Vector2.Min(bmin, new Vector2(p.x, p.z)); bmax = Vector2.Max(bmax, new Vector2(p.x, p.z)); }
-            if (visTris.Count == 0) return;
-            const float Cell = 1f;
-            float ox = Mathf.Floor(bmin.x) - 1f, oz = Mathf.Floor(bmin.y) - 1f;
-            int cols = Mathf.CeilToInt((bmax.x - ox) / Cell) + 2, rows = Mathf.CeilToInt((bmax.y - oz) / Cell) + 2;
-            var fy = new float[(cols + 1) * (rows + 1)];
-            var has = new bool[fy.Length];
-            var rockAt = new bool[fy.Length];
-            for (int k = 0; k < fy.Length; k++) fy[k] = float.NegativeInfinity;
-            foreach (var t in visTris)
-            {
-                float x0 = Mathf.Min(t.a.x, Mathf.Min(t.b.x, t.c.x)), x1 = Mathf.Max(t.a.x, Mathf.Max(t.b.x, t.c.x));
-                float z0 = Mathf.Min(t.a.z, Mathf.Min(t.b.z, t.c.z)), z1 = Mathf.Max(t.a.z, Mathf.Max(t.b.z, t.c.z));
-                int c0 = Mathf.Max(0, Mathf.CeilToInt((x0 - ox) / Cell)), c1 = Mathf.Min(cols, Mathf.FloorToInt((x1 - ox) / Cell));
-                int r0 = Mathf.Max(0, Mathf.CeilToInt((z0 - oz) / Cell)), r1 = Mathf.Min(rows, Mathf.FloorToInt((z1 - oz) / Cell));
-                Vector2 A = new Vector2(t.a.x, t.a.z), B = new Vector2(t.b.x, t.b.z), Cc = new Vector2(t.c.x, t.c.z);
-                float den = (B.y - Cc.y) * (A.x - Cc.x) + (Cc.x - B.x) * (A.y - Cc.y);
-                if (Mathf.Abs(den) < 1e-6f) continue;
-                for (int rr = r0; rr <= r1; rr++)
-                    for (int cc = c0; cc <= c1; cc++)
-                    {
-                        Vector2 q = new Vector2(ox + cc * Cell, oz + rr * Cell);
-                        float l1 = ((B.y - Cc.y) * (q.x - Cc.x) + (Cc.x - B.x) * (q.y - Cc.y)) / den;
-                        float l2 = ((Cc.y - A.y) * (q.x - Cc.x) + (A.x - Cc.x) * (q.y - Cc.y)) / den;
-                        float l3 = 1f - l1 - l2;
-                        if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
-                        int k = rr * (cols + 1) + cc;
-                        float y = l1 * t.a.y + l2 * t.b.y + l3 * t.c.y;
-                        if (y > fy[k]) { fy[k] = y; has[k] = true; }
-                        if (t.rock && (y > -1e5f)) rockAt[k] |= keepTris.Count > 0 && t.rock;
-                    }
-            }
-            var fill = new FillGrid { ox = ox, oz = oz, cell = Cell, cols = cols, rows = rows, y = fy, drawn = new bool[cols * rows] };
-            var keep = new T3Keep { ox = ox, oz = oz, cell = Cell, cols = cols, rows = rows, no = new bool[cols * rows] };
-            for (int rr = 0; rr < rows; rr++)
-                for (int cc = 0; cc < cols; cc++)
-                {
-                    int k = rr * (cols + 1) + cc;
-                    bool all4 = has[k] && has[k + 1] && has[k + cols + 1] && has[k + cols + 2];
-                    fill.drawn[rr * cols + cc] = all4;
-                    if (!all4) { for (int m = 0; m < fy.Length && false; m++) { } }
-                    bool rk = rockAt[k] || rockAt[k + 1] || rockAt[k + cols + 1] || rockAt[k + cols + 2];
-                    keep.no[rr * cols + cc] = rk;
-                }
-            for (int k = 0; k < fy.Length; k++) if (!has[k]) fy[k] = -1e6f;
-            // the stone itself and a strip in front of the wall's face, at each mouth
-            foreach (var (pc, atA) in new[] { (cA, true), (cB, false) })
-            {
-                Vector3 c = Frame(atA ? 0f : total, out Vector3 r, out Vector3 fw);
-                Vector3 outward = atA ? -fw : fw;
-                for (int rr = 0; rr < rows; rr++)
-                    for (int cc = 0; cc < cols; cc++)
-                    {
-                        Vector3 q = new Vector3(ox + (cc + 0.5f) * Cell, c.y, oz + (rr + 0.5f) * Cell) - c;
-                        float x = Mathf.Abs(Vector3.Dot(q, r)), uu = Vector3.Dot(q, outward);
-                        if (x <= wallX + 0.8f && uu > -1.3f && uu < 1.6f) keep.no[rr * cols + cc] = true;
-                    }
-            }
-            t3Grounds.Add(fill);
-            t3Keeps.Add(keep);
+            var fill = T3HandOver(visTris, keepTris.Count > 0, new[] { FrameOf(true), FrameOf(false) }, wallX);
+            (Vector3 c, Vector3 r, Vector3 outward) FrameOf(bool atA) { Vector3 c = Frame(atA ? 0f : total, out Vector3 r, out Vector3 fw); return (c, r, atA ? -fw : fw); }
+            if (fill == null) return;
 
             // ---- mossy boulders and ledges on the hill round each mouth ----
             var rnd = new System.Random(733 + no * 17);
@@ -877,6 +817,74 @@ namespace PSXRacing.EditorTools
                 }
             }
             T2Mesh("TunnelBoulders" + no, bv, buv, bc, bt, boulderMat, parent, null);
+        }
+
+        /// <summary>The hill as it is seen, given to everything planted after it: its heights (a fill of 1 m cells), its rock, the
+        /// portal's stone and a strip before the wall kept clear.</summary>
+        static FillGrid T3HandOver(List<(Vector3 a, Vector3 b, Vector3 c, bool rock)> visTris, bool rocks, (Vector3 c, Vector3 r, Vector3 outward)[] mouths, float wallX)
+        {
+            // ---- handed to the planting: the hill as a fill, the stone and the ledges kept clear ----
+            var bmin = new Vector2(float.MaxValue, float.MaxValue); var bmax = new Vector2(float.MinValue, float.MinValue);
+            foreach (var t in visTris)
+                foreach (var p in new[] { t.a, t.b, t.c }) { bmin = Vector2.Min(bmin, new Vector2(p.x, p.z)); bmax = Vector2.Max(bmax, new Vector2(p.x, p.z)); }
+            if (visTris.Count == 0) return null;
+            const float Cell = 1f;
+            float ox = Mathf.Floor(bmin.x) - 1f, oz = Mathf.Floor(bmin.y) - 1f;
+            int cols = Mathf.CeilToInt((bmax.x - ox) / Cell) + 2, rows = Mathf.CeilToInt((bmax.y - oz) / Cell) + 2;
+            var fy = new float[(cols + 1) * (rows + 1)];
+            var has = new bool[fy.Length];
+            var rockAt = new bool[fy.Length];
+            for (int k = 0; k < fy.Length; k++) fy[k] = float.NegativeInfinity;
+            foreach (var t in visTris)
+            {
+                float x0 = Mathf.Min(t.a.x, Mathf.Min(t.b.x, t.c.x)), x1 = Mathf.Max(t.a.x, Mathf.Max(t.b.x, t.c.x));
+                float z0 = Mathf.Min(t.a.z, Mathf.Min(t.b.z, t.c.z)), z1 = Mathf.Max(t.a.z, Mathf.Max(t.b.z, t.c.z));
+                int c0 = Mathf.Max(0, Mathf.CeilToInt((x0 - ox) / Cell)), c1 = Mathf.Min(cols, Mathf.FloorToInt((x1 - ox) / Cell));
+                int r0 = Mathf.Max(0, Mathf.CeilToInt((z0 - oz) / Cell)), r1 = Mathf.Min(rows, Mathf.FloorToInt((z1 - oz) / Cell));
+                Vector2 A = new Vector2(t.a.x, t.a.z), B = new Vector2(t.b.x, t.b.z), Cc = new Vector2(t.c.x, t.c.z);
+                float den = (B.y - Cc.y) * (A.x - Cc.x) + (Cc.x - B.x) * (A.y - Cc.y);
+                if (Mathf.Abs(den) < 1e-6f) continue;
+                for (int rr = r0; rr <= r1; rr++)
+                    for (int cc = c0; cc <= c1; cc++)
+                    {
+                        Vector2 q = new Vector2(ox + cc * Cell, oz + rr * Cell);
+                        float l1 = ((B.y - Cc.y) * (q.x - Cc.x) + (Cc.x - B.x) * (q.y - Cc.y)) / den;
+                        float l2 = ((Cc.y - A.y) * (q.x - Cc.x) + (A.x - Cc.x) * (q.y - Cc.y)) / den;
+                        float l3 = 1f - l1 - l2;
+                        if (l1 < -1e-4f || l2 < -1e-4f || l3 < -1e-4f) continue;
+                        int k = rr * (cols + 1) + cc;
+                        float y = l1 * t.a.y + l2 * t.b.y + l3 * t.c.y;
+                        if (y > fy[k]) { fy[k] = y; has[k] = true; }
+                        if (t.rock && (y > -1e5f)) rockAt[k] |= rocks && t.rock;
+                    }
+            }
+            var fill = new FillGrid { ox = ox, oz = oz, cell = Cell, cols = cols, rows = rows, y = fy, drawn = new bool[cols * rows] };
+            var keep = new T3Keep { ox = ox, oz = oz, cell = Cell, cols = cols, rows = rows, no = new bool[cols * rows] };
+            for (int rr = 0; rr < rows; rr++)
+                for (int cc = 0; cc < cols; cc++)
+                {
+                    int k = rr * (cols + 1) + cc;
+                    bool all4 = has[k] && has[k + 1] && has[k + cols + 1] && has[k + cols + 2];
+                    fill.drawn[rr * cols + cc] = all4;
+                    if (!all4) { for (int m = 0; m < fy.Length && false; m++) { } }
+                    bool rk = rockAt[k] || rockAt[k + 1] || rockAt[k + cols + 1] || rockAt[k + cols + 2];
+                    keep.no[rr * cols + cc] = rk;
+                }
+            for (int k = 0; k < fy.Length; k++) if (!has[k]) fy[k] = -1e6f;
+            // the stone itself and a strip in front of the wall's face, at each mouth
+            foreach (var (c, r, outward) in mouths)
+            {
+                for (int rr = 0; rr < rows; rr++)
+                    for (int cc = 0; cc < cols; cc++)
+                    {
+                        Vector3 q = new Vector3(ox + (cc + 0.5f) * Cell, c.y, oz + (rr + 0.5f) * Cell) - c;
+                        float x = Mathf.Abs(Vector3.Dot(q, r)), uu = Vector3.Dot(q, outward);
+                        if (x <= wallX + 0.8f && uu > -1.3f && uu < 1.6f) keep.no[rr * cols + cc] = true;
+                    }
+            }
+            t3Grounds.Add(fill);
+            t3Keeps.Add(keep);
+            return fill;
         }
 
         static void TrimSolidsAtMouth(List<Vector3> pts, int i, float dir, float halfW, Transform parent)
@@ -1081,7 +1089,8 @@ namespace PSXRacing.EditorTools
                 EditorUtility.SetDirty(hillRock);
                 boulderRock = hillRock;
             }
-            if (ground != null) BuildHill3(pts, from, stations, parent, no, halfW, ground, hillRock, boulderRock);
+            if (ground != null && Tunnel4) BuildHill4(pts, from, stations, parent, no, halfW, ground, hillRock, boulderRock);
+            else if (ground != null) BuildHill3(pts, from, stations, parent, no, halfW, ground, hillRock, boulderRock);
             else Log("Tunnel hill: no ground material " + MeshPrefix + "Ground");
             string sign = T3SignTexPath(track.id);
             BuildTunnelSign3(pts, iA, -1, parent, no * 2, sign, phys);

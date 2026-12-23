@@ -210,7 +210,7 @@ namespace PSXRacing
         /// 314-494 triangles on 128 x 128; the PS1 rips 196-2954 on 512 x 512; the owner's FIRST builds
         /// (classic_roadster 2,242 tris, coupe_99 2,528, nissan_180sx 3,229, and by the same measure
         /// flatsix_turbo_96 2,426 and longnose_71 3,220) are under 4,000 triangles on 256 x 256 or 512 x 256;
-        /// his traffic-only shells (sedan_98, the full-size taxi / police / trooper) have no catalog rows.
+        /// his traffic-only shells (the full-size taxi / police / trooper) have no catalog rows, and sedan_98 only those of <see cref="OwnFit"/>.
         /// What is left - his CURRENT models, 6,312-9,499 triangles (midship_coupe 76,024), 512 x 256, most
         /// with an HD set - is this list. A new car batch joins by adding its key here; nothing is decided by
         /// triangle count at run time.
@@ -240,6 +240,9 @@ namespace PSXRacing
             // cars2-1222: gt_coupe_92 is a CURRENT model (18,638 tris, HD set), here for the other half of the rule:
             // its own rows only. In RacerKeys the scorer would hand it to other cars and change their bodies.
             "gt_coupe_92",
+            // cars3-1222: the traffic saloon, for the four-door rows of OwnFit (the owner, 12-22 23:16: "Yes, give better
+            // matching bodies"). It goes on driving in traffic too.
+            "sedan_98",
         };
 
         /// <summary>A shell a catalog car may wear: one of the owner's current models, or a first build he
@@ -928,9 +931,23 @@ namespace PSXRacing
         /// <summary>The shell with the owner's-models mapping on or off (the reports compare both).</summary>
         public static string KeyFor(CarSpec car, bool own)
         {
+            if (own && pins != null && car != null && car.id != null && pins.TryGetValue(car.id, out var pin)) return pin;
             string k = OldKeyFor(car);
             return own ? Own(car, k) : k;
         }
+
+        /// <summary>The shell this row wore before <see cref="OwnFit"/> gave it a better one. For what must not move with a
+        /// body: the starter roll of a seeded career (CarMarket.StarterPool) and the placement of the other rows.</summary>
+        public static string KeyBeforeFit(CarSpec car)
+        {
+            string k = OldKeyFor(car);
+            return CarsOwnOn ? OwnUnfitted(car, k) : k;
+        }
+
+        /// <summary>One row on a fixed shell for this run, whatever the mapping says: the frame-rate tour's car, so that its
+        /// numbers stay comparable from build to build (PerfTour.SeedCareer). Nothing in the game calls it.</summary>
+        public static void Pin(string id, string key) { if (pins == null) pins = new Dictionary<string, string>(); pins[id] = key; }
+        static Dictionary<string, string> pins;
 
         // ------------------------------------------------------------------
         //  Every catalog car on one of the owner's CURRENT models (12-05)
@@ -956,13 +973,73 @@ namespace PSXRacing
             { "flatsix_turbo_96", "flatsix_coupe_87" },    // the 993 first build -> his whale tail
         };
 
+        /// <summary>
+        /// Rows whose stand-in by score was another kind of car (12-22: the `88 Accord coupe drove in the 22B's
+        /// arches and big wing), on a better fitting shell among the same current models. The first three were rows
+        /// that rule 3 had placed ("chosen randomly and replaced"); the other 35 are the owner's own yes to the table of
+        /// 12-22 ("Yes, give better matching bodies"), so they come before his twin and hand rules too. Every one was
+        /// measured first: the shell stretched under 8 % in length to the row's real wheelbase, no tyre touching
+        /// its arch. Two of the table did not pass and wait: the Corvette C1 `54 (roadster_na_popup, +14.5 %, tyres
+        /// into the arches) and the Lancer EX 1800GSR `83 (sedan_98, -8.9 %). Everything less clear is a table for the
+        /// owner, not a line here.
+        /// </summary>
+        public static readonly Dictionary<string, string> OwnFit = new Dictionary<string, string>
+        {
+            { "honda_accord_coupe__88", "coupe_88" },              // a 1988 two-door notchback; was the 22B
+            { "ac_cars_427_s_c__66", "roadster_na_popup" },        // an open car, as the Shelby Cobra 427 `67; was the 911
+            { "lotus_elise_sport_190__98", "roadster_99" },        // an open car, as the Motor Sport Elise `99; was the whale tail
+            { "mitsubishi_lancer_evolution_gsr__92", "rally_sedan_99" },   // the Evo before the Evo VI shell; Evo I to V wore the R32
+            { "mitsubishi_lancer_evolution_ii_gsr__94", "rally_sedan_99" },
+            { "mitsubishi_lancer_evolution_iii_gsr__95", "rally_sedan_99" },
+            { "mitsubishi_lancer_evolution_iv_gsr__96", "rally_sedan_99" },
+            { "mitsubishi_lancer_evolution_iv_rally_car__97", "rally_sedan_99" },
+            { "mitsubishi_lancer_evolution_v_gsr__98", "rally_sedan_99" },
+            { "mercedes_benz_190_e_2_5___16_evolution_ii__91", "rally_sedan_99" },   // four doors and a wing; were a 911
+            { "amg_mercedes_190_e_2_5___16_evolution_ii_touring_car__92", "rally_sedan_99" },
+            { "nissan_fairlady_z_280z_l_2seater__s130___78", "longnose_71" },   // the next Z after his own; was the '69 fastback
+            { "nissan_skyline_hard_top_2000gt_r__kpgc10___70", "gt_hardtop_73" },   // one generation before his '73; was the R32
+            { "lotus_elan_s1__62", "roadster_na_popup" },   // open cars; were a 911 or a closed coupe
+            { "alfa_romeo_spider_1600_duetto__66", "roadster_na_popup" },
+            { "tvr_v8s__91", "roadster_na_popup" },
+            { "tvr_griffith_500__94", "roadster_99" },   // open cars of the nineties; were the whale tail
+            { "mgf__97", "roadster_99" },
+            { "mercedes_benz_sl_500__r129___98", "roadster_99" },
+            { "mercedes_benz_sl_600__r129___98", "roadster_99" },
+            { "mercedes_benz_slk_230_kompressor__98", "roadster_99" },
+            { "peugeot_406_3_0_v6_coupe__98", "coupe_03" },   // two doors, no wing; was a saloon with one
+            { "mercury_cougar_xr_7__67", "pony_coupe_67" },   // a hardtop without a wing; its own hand rule says the '69 fastback
+            { "toyota_corolla_levin_bz_r__98", "coupe_99" },   // two-door coupes; were the hatchback
+            { "toyota_sprinter_trueno_bz_r__98", "coupe_99" },
+            { "sileighty__98", "fastback_96" },   // its own body; was the 22B. The starter roll and the frame-rate tour go on as before it (KeyBeforeFit, Pin)
+            { "lexus_is200__j___98", "sedan_98" },   // four-door saloons on the owner's saloon (KeptKeys); were coupes with wings, the Evo, a 911
+            { "lexus_is200__98", "sedan_98" },
+            { "lexus_gs300__91", "sedan_98" },
+            { "mitsubishi_galant_2_0_dohc_turbo_vr_4__89", "sedan_98" },
+            { "subaru_legacy_b4_rsk__98", "sedan_98" },
+            { "toyota_carina_ed_2_0_x_4ws__89", "sedan_98" },
+            { "infiniti_g20__90", "sedan_98" },
+            { "alfa_romeo_156_2_5_v6_24v__98", "sedan_98" },
+            { "alfa_romeo_166_2_5_v6_24v_sportronic__98", "sedan_98" },
+            { "ford_taurus_sho__98", "sedan_98" },
+            { "audi_s4__98", "sedan_98" },
+            { "lotus_carlton__90", "sedan_98" },
+        };
+
+        static bool Fitted(CarSpec car, out string shell)
+        {
+            shell = null;
+            return car != null && car.id != null && OwnFit.TryGetValue(car.id, out shell) && !IsWithdrawn(shell);
+        }
+
         /// <summary>No row placed by score takes a shell past this many rows while a runner-up has room, so
         /// the dealer is not forty of one car.</summary>
         public const int PlacedCap = 25;
 
-        /// <summary>The owner's current model for a row whose old-way key is <paramref name="key"/>: kept when
-        /// it is already one; else its direct twin; else placed by score (<see cref="Placed"/>).</summary>
-        public static string Own(CarSpec car, string key)
+        /// <summary>The owner's current model for a row whose old-way key is <paramref name="key"/>: the better
+        /// one of <see cref="OwnFit"/>; else kept when it is already one; else its direct twin; else placed by score (<see cref="Placed"/>).</summary>
+        public static string Own(CarSpec car, string key) => Fitted(car, out var fit) ? fit : OwnUnfitted(car, key);
+
+        static string OwnUnfitted(CarSpec car, string key)
         {
             if (OwnerShell(key)) return key;
             int year = car != null ? car.modelYear : 0;
@@ -975,6 +1052,14 @@ namespace PSXRacing
         /// <summary>True when this row's shell was placed by score (rule 3: no twin), i.e. a placeholder until
         /// its own model exists.</summary>
         public static bool IsPlaced(CarSpec car)
+        {
+            return NoTwin(car) && !Fitted(car, out _);
+        }
+
+        /// <summary>Rule 3 applies: neither his own shell nor the direct twin of one. Asked without a look at
+        /// <see cref="OwnFit"/>: <see cref="BuildPlacement"/> goes on counting every row where it stood before it got a
+        /// better shell, so giving one can never re-body another car.</summary>
+        static bool NoTwin(CarSpec car)
         {
             string k = OldKeyFor(car);
             return !OwnerShell(k) && k != Default && k != "supra_a80"
@@ -1033,8 +1118,8 @@ namespace PSXRacing
             var todo = new List<CarSpec>();
             foreach (var c in CarCatalog.All)
             {
-                if (IsPlaced(c)) { todo.Add(c); continue; }
-                string k = Own(c, OldKeyFor(c));
+                if (NoTwin(c)) { todo.Add(c); continue; }
+                string k = OwnUnfitted(c, OldKeyFor(c));
                 // cars2-1222: the 3000GT rows still count against the GT Liftback 97 they left: that shell is over
                 // the cap with them and under it without, so their move would have re-bodied other cars.
                 if (k == "gt_coupe_92") k = "gt_liftback_97";

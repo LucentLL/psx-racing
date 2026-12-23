@@ -12,7 +12,7 @@ namespace PSXRacing.LifeSim
     {
         // =================== the mechanic ===================
 
-        /// <summary>What the MECHANIC page shows: "" the jobs, "spares" the player's own parts, fitted for labour.</summary>
+        /// <summary>What the MECHANIC page shows: "" the jobs, "spares" the player's own parts, fitted for labour, "tools" what the counter sells.</summary>
         string serviceView = "";
 
         /// <summary>A job on a card: its name, what it does, its price. Grey when it cannot be bought now.</summary>
@@ -71,6 +71,9 @@ namespace PSXRacing.LifeSim
         {
             StripName("MECHANIC");
             StripExit();
+            bool atCounter = HomeMenu.On && Toolbox.CounterRefusal(S) == null;
+            if (serviceView == "tools" && !atCounter) serviceView = "";
+            if (serviceView == "tools") { MechanicToolCards(); return; }   // LifeHomeScreen.CarPages.cs
             float y = CdTop;
             string elsewhere = CarWhere.RefuseWork(S, car, CarWhere.VenueMechanic);
             // where the work is paid for, and the ways there (LifeHomeScreen.Shops.cs)
@@ -81,19 +84,23 @@ namespace PSXRacing.LifeSim
                 y -= 28f;
             }
             if (serviceView == "spares") { MechanicSpareCards(car, elsewhere, y); return; }
+
             // THE CLUB MECHANIC (Clubs.Perks): a club perk on a car that club takes.
             float clubOff = Clubs.BestPerk(S, car, Clubs.PerkMechanic, out ClubDef mechClub);
             string deal = clubOff > 0f ? "THE " + mechClub.shortName + " CLUB'S MECHANIC: " + Mathf.RoundToInt(clubOff * 100f) + "% OFF, +" +
                                          Mathf.RoundToInt(Clubs.MechanicSkillBonus * 100f) + "% WORK" : null;
 
             const float G = 8f, Head = 26f;
-            // The two that open a page, always there to press: the known faults with this counter's price for each, and the
-            // shop-fitted parts. From a forecourt in town the strip's BACK is the way out to the car, so these are the only doors.
-            int known = KnownFaults(car);
-            float dh = Mathf.Clamp((y - CdFloor) * 0.14f, 54f, 68f), dw = (ColW - G) * 0.5f;
+            // The ones that open a page, always there to press: the known faults with this counter's price for each, the
+            // shop-fitted parts and, at the counter itself, the tools it sells. From a forecourt in town the strip's BACK is
+            // the way out to the car, so these are the only doors.
+            int known = KnownFaults(car), toBuy = Toolbox.Missing(S).Count, doors = atCounter ? 3 : 2;
+            float dh = Mathf.Clamp((y - CdFloor) * 0.14f, 54f, 68f), dw = (ColW - (doors - 1) * G) / doors;
             CdAction("Btn_REPAIRS", "REPAIR WHAT IS WRONG", known > 0 ? known + (known == 1 ? " KNOWN FAULT" : " KNOWN FAULTS") + ", WITH THE PRICES" : "NOTHING KNOWN YET", ColL, y, dw, dh,
                 known > 0 ? MenuKit.Accent : CdPressBg, () => OpenRepairs(car, "service"), "wrench", 24);
             CdAction("Btn_parts_door", "PARTS + TUNING", "FITTED HERE, FOR THIS CAR", ColL + dw + G, y, dw, dh, CdAmberBg, () => OpenParts(car, "service"), "rules", 24);
+            if (atCounter) CdAction("Btn_tools_door", "TOOLS FOR SALE", toBuy == 0 ? "YOU OWN THEM ALL" : toBuy + " YOU DO NOT HAVE", ColL + 2f * (dw + G), y, dw, dh, CdPressBg,
+                () => { serviceView = "tools"; Rebuild(); }, "cash", 24);
             y -= dh + G;
 
             int cols = ColW < 700f ? 3 : 4;

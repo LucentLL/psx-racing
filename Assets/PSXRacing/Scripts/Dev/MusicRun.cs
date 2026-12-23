@@ -19,6 +19,8 @@ namespace PSXRacing
     /// tools/music/read_capture.py makes the WAV, the picture and the numbers of it.
     ///
     /// In the built game: PSXRacing.exe -batchmode -psx-music-check OUTFOLDER [-psx-music-venues A;B] [-psx-music-folder TRACKS].
+    /// With -psx-music-clock nothing is recorded: the recorder is a C# filter and would cause the holes it is to find
+    /// (AudioToneChain). How long the sound stood still is measured then (SoundClock).
     /// In the editor: Editor/MusicPlayCheck.cs. INERT without the argument, and in any run that is not muted (MasterOut).
     /// </summary>
     public sealed partial class MusicRun : MonoBehaviour
@@ -69,8 +71,10 @@ namespace PSXRacing
             return true;
         }
 
+        /// <summary>A new game for the check, always under its own save key: the player's career is never read or written.</summary>
         public static void Career()
         {
+            LifeSimManager.UseScratchSave("musiccheck");
             LifeSimManager.StartNewGame("MUSIC", 25, LifeRules.DefaultJobIndex);
             LifeRules.SeedFallbackCar(LifeSimManager.State);
             LifeSimManager.Save();
@@ -82,8 +86,9 @@ namespace PSXRacing
         public static void Begin(bool newCareer)
         {
             fresh = newCareer;
-            MusicTap.Seconds = 900;
-            MusicTap.Begin();
+            clockOnly = Array.IndexOf(System.Environment.GetCommandLineArgs(), "-psx-music-clock") >= 0;
+            if (clockOnly) { TracksDir = null; SoundClock.Begin(Out + "/clock.txt"); }
+            else { MusicTap.Seconds = 900; MusicTap.Begin(); }
             var go = new GameObject("MusicCheckRunner");
             DontDestroyOnLoad(go);
             go.AddComponent<MusicRun>();
@@ -117,7 +122,8 @@ namespace PSXRacing
         MusicMoment was = (MusicMoment)(-1);
         readonly List<string> order = new List<string>();
 
-        static double T => MusicTap.Now;
+        static bool clockOnly;
+        static double T => clockOnly ? Time.realtimeSinceStartupAsDouble : MusicTap.Now;
 
         // somebody listens in every frame, and only one (counted, not heard: nothing goes to a speaker for it)
         int deaf, two, frames, spareFrames;
@@ -185,6 +191,7 @@ namespace PSXRacing
             Say("moments in order: " + string.Join(" > ", order));
             Check(MusicPlayer.LockChecks > 20 && MusicPlayer.WorstDrift == 0 && MusicPlayer.Relocks == 0,
                 $"the layers were together at every look ({MusicPlayer.LockChecks} looks, worst {MusicPlayer.WorstDrift} samples, put together again {MusicPlayer.Relocks} times)");
+            if (clockOnly && SoundClock.Instance != null) Say(SoundClock.Instance.Table());
             Save("");
             if (!string.IsNullOrEmpty(TracksDir)) yield return Folder(TracksDir);
             Check(deaf == 0 && two == 0, $"exactly one listener in every frame ({frames} frames, {deaf} with none, {two} with two; the spare one stood in for {spareFrames})");
@@ -297,7 +304,8 @@ namespace PSXRacing
                 Level("pause", 0f);
                 foreach (var z in new[] { new Vector2Int(3840, 2160), new Vector2Int(1920, 1080), new Vector2Int(2400, 1080) })
                 {
-                    MenuKit.ScreenSizeOverride = z;
+                    foreach (var sp in FindObjectsByType<SettingsPanel>(FindObjectsInactive.Exclude)) if (sp.IsOpen) sp.Close();
+                    MenuKit.ScreenSizeOverride = z;     // (a page is laid out for the size it opens at)
                     pm.OpenSettings(SettingsTab.Audio);
                     yield return null; yield return null;
                     Shot("audio_" + z.x + "x" + z.y, z.x, z.y);

@@ -466,9 +466,12 @@ namespace PSXRacing.City
             var wt = matFor != null ? matFor(CityMeshes.Slot.Water) : null;
             if (g == null || t == null || g.mainTexture == null || t.mainTexture == null) return false;
             if (rd == null || rd.mainTexture == null) rd = g;
-            if (g == srcGround && t == srcTrees && rd == srcRoad && rt == srcRoofT && rf == srcRoofF && wt == srcWater && landMats != null) return true;
-            srcGround = g; srcTrees = t; srcRoad = rd; srcRoofT = rt; srcRoofF = rf; srcWater = wt;
-            Color grass = MeanColour(g.mainTexture, 1, 0, 0);
+            Color gc = g.HasProperty("_Color") ? g.color : Color.white; Texture gt = g.mainTexture;   // (REVIEW136 12-21: the lawn set swaps both on ONE material)
+            if (g == srcGround && gt == srcGroundTex && gc == srcGroundCol && t == srcTrees && rd == srcRoad && rt == srcRoofT && rf == srcRoofF && wt == srcWater && landMats != null) return true;
+            srcGround = g; srcGroundTex = gt; srcGroundCol = gc; srcTrees = t; srcRoad = rd; srcRoofT = rt; srcRoofF = rf; srcWater = wt;
+            // (REVIEW136 12-21) with the material's own colour, as the road, the roofs and the water have it: the HD lawn's sheet is 23-31 % darker
+            // than the old one and its colour makes up for it, so without the factor the far fields stood that much darker than the near lawn
+            Color grass = Tinted(MeanColour(gt, 1, 0, 0), gc);
             Color broad = MeanColour(t.mainTexture, 4, 0, 11) * CanopyShade;
             Color pine = MeanColour(t.mainTexture, 4, 12, 14) * CanopyShade;
             Color asphalt = MeanColour(rd.mainTexture, 1, 0, 0) * (rd.HasProperty("_Color") ? rd.color : Color.white);
@@ -491,6 +494,9 @@ namespace PSXRacing.City
             return true;
         }
         Material srcRoofT, srcRoofF, srcWater;
+        Texture srcGroundTex; Color srcGroundCol;
+        /// <summary>A measured colour times a material's, in linear light, as the shader multiplies them.</summary>
+        static Color Tinted(Color mean, Color by) => (mean.linear * by.linear).gamma;
 
         static string Hex(Color c) => "#" + ColorUtility.ToHtmlStringRGB(c);
 
@@ -519,6 +525,7 @@ namespace PSXRacing.City
             m.SetFloat("_Emission", 0f);
             m.SetFloat("_Shore", 0f);
             m.SetFloat("_MainTexRaw", 0f);
+            if (m.HasProperty("_SnowWorld")) m.SetFloat("_SnowWorld", 0f);   // (REVIEW136 12-21) the HD snow ground's drift noise: this copy is roads, woods and water too
             CitySkyline.SetDraw(m, draw);
             // 2: the land (its tint and its woods' crowns); 1 is a far tree card
             m.SetFloat("_SkyFarLand", 2f);

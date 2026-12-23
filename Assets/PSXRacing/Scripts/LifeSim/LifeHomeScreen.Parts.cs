@@ -529,7 +529,8 @@ namespace PSXRacing.LifeSim
             }
             const float Bh = 64f;
             float ph = Mathf.Min(y - PsFloor - Bh - 14f, 200f);
-            PsPanel(ColL, y, ColW, ph, "check", MenuKit.Good, "NOTHING FOUND", "That is not the same as nothing wrong: only an inspection says more.");
+            // (the page's own wrench in silver: a green tick here read as a pass, also after CALL IT DONE)
+            PsPanel(ColL, y, ColW, ph, "repairs", EvSilver, "NOTHING FOUND", "That is not the same as nothing wrong: only an inspection says more.");
             bool openToday = Inspection.OpenToday(S, car);
             PsBig(away ? "THE CAR IS NOT HERE" : openToday ? "CONTINUE THE INSPECTION" : "INSPECT THE CAR", away || openToday ? "" : "It takes one block of the day",
                 ColL, y - ph - 14f, ColW, Bh, away ? (UnityEngine.Events.UnityAction)null : () =>

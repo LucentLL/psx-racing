@@ -44,7 +44,7 @@ namespace PSXRacing
         /// <summary>The ground's half: PSX/Lit _LawnEven (the share of the photograph's patches taken out, the size over which it is evened in m,
         /// how dark a gap between two blades may stay, the soft change of tone over the field).</summary>
         public static readonly int IdEven = Shader.PropertyToID("_LawnEven");
-        static Vector4 even = new Vector4(0.88f, 0.02f, 0.65f, 0.28f);
+        static Vector4 even = new Vector4(0.88f, 0.01f, 0.65f, 0.28f);
         public static Vector4 Even { get => even; set { even = value; PushGround(); } }
         public static float EvenShare { get => even.x; set { even.x = value; PushGround(); } }
         public static float EvenTone { get => even.w; set { even.w = value; PushGround(); } }

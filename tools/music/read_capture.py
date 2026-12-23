@@ -80,12 +80,25 @@ def main():
     for i in range(first + 4800, n - w, SR // 10):
         for k in range(2):
             seg = x[k][i:i + w].mean(1)
-            if (seg ** 2).mean() < 1e-16:
+            # (drums under -50 dB: too little is left of them to say where they are)
+            if (seg ** 2).mean() < (1e-5 if k else 1e-16):
                 offs[k].append((i, None, 0))
                 continue
             o, m = place(seg, ref[k], (guess + i) % N, 2400)
             offs[k].append((i, o, m))
     good = [[(i, o, m) for i, o, m in q if o is not None and m > 0.8] for q in offs]
+    # one look that says something else than the looks before and after it, which overlap it: a drum hit taken for
+    # another one, not a layer that jumped and came back within a tenth of a second (said, not hidden)
+    for k in range(2):
+        g, keep = good[k], []
+        for j, (i, o, m) in enumerate(g):
+            near = [g[q][1] for q in (j - 1, j + 1) if 0 <= q < len(g) and abs(g[q][0] - i) <= SR // 5]
+            if len(near) == 2 and min(abs(o - q) for q in near) > 200:
+                out('%s: one look at %.2f s says %d samples, the looks before and after it %d and %d: not counted' % (names[k], i / SR, o, near[0], near[1]))
+                offs[k] = [(a, b, c if a != i else 0) for a, b, c in offs[k]]
+            else:
+                keep.append((i, o, m))
+        good[k] = keep
     for k in range(2):
         v = np.array([o for _, o, _ in good[k]])
         out('%s against its master file: %d places looked at, %d sure (median match %.3f); off by %d to %d samples' % (

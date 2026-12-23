@@ -490,7 +490,8 @@ namespace PSXRacing.LifeSim
             float full = MenuKit.HalfWidth * 2f, trayW = 190f;
             // Round PCMODEL-1215: on the modelled PC the house's header is not on the CRT, so the tray
             // carries the one figure of it a page can need (an event's entry is paid on line): the money.
-            if (deviceLayout) { tray = MenuKit.Money(S.money) + "   " + tray; trayW = 360f; }
+            // (the same on a phone, where the computer has the header's room: ChromeFit)
+            if (deviceLayout || pcCompact) { tray = MenuKit.Money(S.money) + "   " + tray; trayW = 360f; }
             float taskW = Mathf.Min(360f, full - 122f - trayW - 24f);
             if (!string.IsNullOrEmpty(task))
             {

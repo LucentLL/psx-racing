@@ -173,6 +173,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestLaneLadder), TestLaneLadder);
             Guard(nameof(TestParkwayLoops), TestParkwayLoops);
             Guard(nameof(TestReplay), TestReplay);
+            Guard(nameof(TestSoundMix), TestSoundMix);   // the mixer: LifeSimSelfTest.Sound.cs
             Guard(nameof(TestWaterB), TestWaterB);   // water part B: LifeSimSelfTest.WaterB.cs
             Guard(nameof(TestTapes), TestTapes);   // camcorder tapes: LifeSimSelfTest.Tapes.cs
             Guard(nameof(TestPlaces), () => { HomeMenu.On = true; try { TestPlaces(); } finally { HomeMenu.On = false; } });   // the house menu's known places: LifeSimSelfTest.Places.cs
@@ -243,6 +244,7 @@ namespace PSXRacing.EditorTools
         /// rather than into the loss of the entire run.</summary>
         static void Guard(string name, System.Action test)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             try { test(); }
             catch (System.Exception e)
             {
@@ -251,6 +253,13 @@ namespace PSXRacing.EditorTools
                 foreach (var l in (e.StackTrace ?? "").Split('\n'))
                     if (l.Contains("LifeSimSelfTest")) Line("         " + l.Trim());
             }
+            // A run that is cut off (the machine is wanted) keeps what it had.
+            try
+            {
+                System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_sofar.txt"),
+                    log + "  (so far: " + failures + " failures; the last part was " + name + ", " + clock.Elapsed.TotalSeconds.ToString("0") + " s)\n");
+            }
+            catch (System.IO.IOException) { }
         }
 
         static void Line(string s) { log.AppendLine(s); }
@@ -4190,12 +4199,13 @@ namespace PSXRacing.EditorTools
         /// <summary>
         /// THE TURNING HEAD MEETS THE STREET WITH NO HOLE. The street ends at
         /// the throat, where the TRUE circle is exactly the carriageway wide;
-        /// the head is a 31-gon whose chord there sags inside that circle, so
+        /// the head was a 31-gon whose chord there sagged inside that circle, so
         /// between the street's end row, the chord and the kerb's foot a
         /// triangle of neither surface was left — 11 cm by 5.6 cm on the east
         /// side, with the lawn 8.8 cm down (measured off the built meshes), and
         /// nothing asked because every check here is about an edge, not about
-        /// the tarmac inside one. PSXRacingBuilder.NbThroatPlate fills it.
+        /// the tarmac inside one. The head's rim has a point at each throat now
+        /// (PSXRacingBuilder.NbHeadPsis).
         ///
         /// Asked of the colliders, not of the builder's arithmetic: every 5 mm
         /// over the quarter-metre inside each carriageway line, from 10 cm
@@ -5967,7 +5977,7 @@ namespace PSXRacing.EditorTools
                   TimeOfDay.WetnessFor(TimeOfDay.Noon, Weather.Snow) + " / " + TimeOfDay.WetnessFor(TimeOfDay.Night, Weather.Snow));
             // Every shader that ends in the curve has it, and compiles.
             foreach (var sh in new[] { "PSX/Lit", "PSX/LitTransparent", "PSX/CarPaint", "PSX/Water", "PSX/Sky", "PSX/Decal",
-                                       "PSX/Glow", "PSX/Halo", "PSX/Beam", "PSX/Rain", "PSX/Blit", "PSX/Lens", "PSX/Shadow", "PSX/ZoneLine" })
+                                       "PSX/Glow", "PSX/Halo", "PSX/Beam", "PSX/Rain", "PSX/Splash", "PSX/Blit", "PSX/Lens", "PSX/Shadow", "PSX/ZoneLine" })
             {
                 var s = Shader.Find(sh);
                 Check(s != null && !ShaderUtil.ShaderHasError(s), sh + " compiles with the colour pass");
@@ -14404,7 +14414,7 @@ namespace PSXRacing.EditorTools
             };
             string shadowed = "";
             foreach (var name in new[] { "PSX/Lit", "PSX/LitTransparent", "PSX/CarPaint", "PSX/Blit",
-                                         "PSX/Halo", "PSX/Rain", "PSX/Lens", "PSX/Sky", "PSX/LampCone" })
+                                         "PSX/Halo", "PSX/Rain", "PSX/Splash", "PSX/Lens", "PSX/Sky", "PSX/LampCone" })
             {
                 var sh = Shader.Find(name);
                 if (sh == null) continue;

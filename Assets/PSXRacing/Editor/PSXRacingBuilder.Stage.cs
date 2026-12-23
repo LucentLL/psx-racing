@@ -8646,7 +8646,7 @@ namespace PSXRacing.EditorTools
                 if (kit != null) AddDebris(kit, ox, oz, NearChunk, mfInst, mfScaleVar, mfTilt, ref debrisN, ref ySum);
                 if (kit != null) AddBankPlants(kit, ox, oz, NearChunk, mfInst, mfScaleVar, mfTilt, ref bankPlantN, ref ySum);
                 if (kit != null) AddLedgePlants(kit, ox, oz, NearChunk, mfInst, mfScaleVar, ref ledgeN, ref ySum);
-                if (kit != null) AddCliffs(ox, oz, NearChunk, mfInst, mfScaleVar, ref cliffN, ref ySum);
+                if (kit != null) AddCliffs(ox, oz, NearChunk, mfInst, mfScaleVar, mfTilt, ref cliffN, ref ySum);
                 if (kit != null) AddFences(ox, oz, NearChunk, mfInst, mfScaleVar, ref fenceN, ref ySum);
                 if (mfInst.Count > mfStart)
                 {

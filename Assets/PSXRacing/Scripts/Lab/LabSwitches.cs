@@ -244,9 +244,16 @@ namespace PSXRacing
             // water3-1221
             Register(new LabRow
             {
-                id = "rapids", group = LabGroup.World, name = "RIVER: WHITE WATER AT ITS ROCKS", when = LabWhen.Now, pcOnly = true, option = true,
+                // (its key was "rapids" up to PC137; a new one, so that a choice saved for the old foam is not taken for this)
+                id = "riverwhite", group = LabGroup.World, name = "RIVER: WHITE WATER AT ITS ROCKS", when = LabWhen.Now, pcOnly = true, option = true,
                 look = "Chimney Rock to Bat Cave beside US 64/74A: a little white water against the upstream side of the boulders that stand in the Rocky Broad, where it falls, and a short tail behind them. Everywhere else smooth running water. OFF: no white water at all.",
                 env = new[] { "PSX_WATER_RAPIDS" }, members = new[] { "WaterLook.Rapids" }, def = () => WaterLook.RapidsDefault,
+            });
+            Register(new LabRow   // water4-1222
+            {
+                id = "watermirror", group = LabGroup.World, name = "WATER: NO SKY DOTS IN THE TREES", when = LabWhen.Now, pcOnly = true, option = true,
+                look = "Any calm water with trees behind it (Lake Lure, the Rocky Broad, a Charlotte pond), with REFLECTIONS on: the mirrored trees are whole. OFF: they are full of small blue dots of sky.",
+                env = new[] { "PSX_WATER_MIRRORPAST" }, members = new[] { "WaterLook.MirrorPast" }, def = () => WaterLook.MirrorPastDefault,
             });
             Register(new LabRow
             {
@@ -461,6 +468,14 @@ namespace PSXRacing
                 env = new[] { "PSX_SNOWSUN" }, members = new[] { "TimeOfDay.SnowSunGrey" },
                 apply = () => TimeOfDay.Reapply(),
             });
+            // snowcar2-1222: the snow in the air (SnowFall.cs, PSX/SnowFall)
+            Register(new LabRow
+            {
+                id = "flakes", group = LabGroup.World, name = "FALLING SNOW: REAL SIZE", when = LabWhen.Now,
+                def = () => SnowFall.Default,
+                look = "In falling snow: many small irregular flakes, 4 to 14 mm, smaller with distance, lit by the sky, the street lamps and the headlights; at speed the near ones are short soft streaks. OLD: a few round discs 10 cm wide whose pixels show close up.",
+                env = new[] { "PSX_FLAKES" }, members = new[] { "SnowFall.On" },
+            });
             // moon-1221: the real moon for the game's date (MoonSky.cs, PSXMoon.cginc)
             Register(new LabRow
             {
@@ -630,6 +645,37 @@ namespace PSXRacing
                 look = "In snow: the beeches' limbs and held leaves, the barks, logs, stumps, stones, rails and the road cuts' ledges white on what faces the sky, as the conifers. OLD: the conifers only.",
                 env = new[] { "PSX_SNOW_ALL" }, members = new[] { "SeasonDress.SnowAll" },
             });
+            // (rockshade-1223) THE ROAD CUTS' LIGHT: smoothed over the relief, the sky's share the right way round
+            Register(new LabRow
+            {
+                id = "rockshade", group = LabGroup.World, name = "ROCK CUTS: LIGHT WITHOUT SQUARES", when = LabWhen.Now, pcOnly = true,
+                def = () => RockShade.Default,
+                look = "On every mountain road, the rock beside it: light and shade run over the stone in one piece. OLD: hard squares and triangles on the face, some nearly black beside light ones. The shape of the rock is the same.",
+                env = new[] { "PSX_ROCKSHADE" }, members = new[] { "RockShade.On" }, builtValue = () => RockShade.Built,
+            });
+            // (leafsize-1223) THE LEAVES ON THE MOUNTAIN ROADS' GROUND: one size on steep and flat; their true size
+            Register(new LabRow
+            {
+                id = "leafsteep", group = LabGroup.World, name = "LEAVES: SAME SIZE ON STEEP GROUND", when = LabWhen.Now, pcOnly = true,
+                def = () => LeafSize.SteepDefault,
+                look = "On every mountain road, the steep ground above the rock and beside the Little Switzerland tunnel: leaves as large as on the flat. OLD: three times as large there, half a metre long, in smears.",
+                env = new[] { "PSX_LEAFSTEEP" }, members = new[] { "LeafSize.Steep" },
+            });
+            Register(new LabRow
+            {
+                id = "leafsize", group = LabGroup.World, name = "LEAVES: TRUE SIZE", when = LabWhen.Now, pcOnly = true,
+                def = () => LeafSize.SmallDefault,
+                look = "On every mountain road, the leaves on the ground right beside the guard rail: an oak leaf 11 cm long. OLD: 20 cm. Slopes far off look plainer with it.",
+                env = new[] { "PSX_LEAFSIZE" }, members = new[] { "LeafSize.Small" },
+            });
+            // (rocktile-1222) THE ROAD CUTS' ROCK: a real tile in place of a scan's unwrapped sheet
+            Register(new LabRow
+            {
+                id = "rocktile", group = LabGroup.World, name = "ROCK CUTS: REAL ROCK TILE", when = LabWhen.Now, pcOnly = true,
+                def = () => RockTile.Default,
+                look = "On every mountain road, the rock beside it and the Little Switzerland tunnel (bore, portal, boulders): layered grey-brown stone whose layers dip one way, no repeat to be seen. OLD: hatched fans of green, white and grey, stretched colour from the edges of a scan, come round every 7.5 m.",
+                env = new[] { "PSX_ROCKTILE" }, members = new[] { "RockTile.On" }, builtValue = () => RockTile.Built,
+            });
             Register(new LabRow
             {
                 // (snow 12-21) the owner: "Snow still looks extremely low res, like PSX, even though I bought the high res snowy terrain assets"
@@ -646,6 +692,20 @@ namespace PSXRacing
                 def = () => SnowHD.NearDefault,
                 look = "In snow, within 15 m: the snow's crust and wind ripples at real size, a few ice grains glinting in the sun, the snow and slush on a road sharper. Needs SNOW GROUND: PACK HD.",
                 env = new[] { "PSX_SNOW_NEAR" }, members = new[] { "SnowHD.Near" }, builtValue = () => SnowHD.Built,
+            });
+            Register(new LabRow
+            {
+                id = "snowroad", group = LabGroup.World, name = "ROAD IN SNOWFALL: WET, NOT STONE", when = LabWhen.Now,
+                def = () => Seasons.SnowRoadDefault,
+                look = "While it snows (the debug page's SNOW too): the tarmac clear, dark and wet, with a little slush along the edges, the lane lines and between the wheel tracks. At night slush or snow on a road is no brighter than the road's own light. OLD: the whole road under grey lumps like stone, as bright by night as by day. The tyres have a wet road's grip on it, not slush's.",
+                env = new[] { "PSX_SNOWROAD" }, members = new[] { "Seasons.SnowRoad" },
+            });
+            Register(new LabRow
+            {
+                id = "snowsteep", group = LabGroup.World, name = "SNOW ON STEEP BANKS", when = LabWhen.Now,
+                def = () => SnowHD.SteepDefault,
+                look = "In snow: cut banks and the lip above a rock wall wear snow of the same grain as the flat ground, and where they are too steep to hold it the bare winter ground shows through between level ledges of snow. OLD: grey faces with dark streaks drawn down them, striped rock ledges.",
+                env = new[] { "PSX_SNOW_STEEP" }, members = new[] { "SnowHD.Steep" }, builtValue = () => SnowHD.Built,
             });
             Register(new LabRow
             {
@@ -1169,6 +1229,13 @@ namespace PSXRacing
                 look = "In snow: single flakes that land and melt, a thin broken film on roof, bonnet and boot that builds while you stand and blows off as you drive, drifts at the foot of the glass, a warm bonnet clearing, the wipers' arcs clear - from outside and from the seat. OLD: white discs and long white lines.",
                 env = new[] { "PSX_CARSNOW" }, members = new[] { "CarSnow.On" },
             });
+            Register(new LabRow
+            {
+                id = "carsnowlamp", group = LabGroup.Cars, name = "SNOW ON CARS: LAMP COLOUR", when = LabWhen.Now,
+                def = () => CarSnow.LampTintDefault,
+                look = "At night under street lamps the snow on a car is the lamps' amber, as the snow beside the road is. OLD: grey. Needs SNOW ON CARS: REAL SIZE.",
+                env = new[] { "PSX_CARSNOW_LAMP" }, members = new[] { "CarSnow.LampTint" },
+            });
             // stage round 3 (merged 11-25): the lamp switch is read every frame, so live
             Register(new LabRow
             {
@@ -1240,6 +1307,14 @@ namespace PSXRacing
                 id = "carsown", group = LabGroup.Cars, name = "EVERY CAR ON YOUR MODELS", when = LabWhen.NextLoad,
                 look = "Dealer, garage and every race: no pack or first-build bodies, only your current car models.",
                 env = new[] { "PSX_CARS_OWN" }, members = new[] { "CarModelLibrary.CarsOwnOn" },
+            });
+            Register(new LabRow
+            {
+                // (music 12-22) every sound stood still in a city's load and in long frames of a drive: AudioToneChain's note
+                id = "soundnative", group = LabGroup.Cars, name = "SOUND: NO DROPOUTS", when = LabWhen.Now,
+                def = () => AudioToneChain.NativeDefault,
+                look = "The engines must sound the same with both. NEW, once the game was started with it: music and engines no longer drop out in a load or a long frame. A full grid with music no longer crackles. The camcorder records in stereo.",
+                env = new[] { "PSX_SOUND_NATIVE" }, members = new[] { "AudioToneChain.Native" },
             });
             // ---- TRAFFIC --------------------------------------------------------
             Register(new LabRow
