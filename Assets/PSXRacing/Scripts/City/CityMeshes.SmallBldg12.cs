@@ -85,10 +85,16 @@ namespace PSXRacing.City
             Sb15Rows(map, tm);
             foreach (var v in sb15Vans) if (Sb10ParkOn) Sb15Van(map, tm, v);
             sb15Vans.Clear();
+            sb15AlongAt.Clear();
             foreach (var v in sb15Along) if (Sb10ParkOn) Sb15Along(map, tm, v);
             sb15Along.Clear();
+            Sb19Shallow(map, tm);
             Sb18LotLamps(map, tm);
+            if (Sb18Map != null)
+                for (int i = 0; i < Sb18Map.Length; i++) Sb18Map[i] = Sb18Ground(map, fdMin + new Vector2((i % 128) * 2f + 1f, (i / 128) * 2f + 1f));
         }
+        /// <summary>(a tool's map) 128 x 128 letters of the tile being built, two metres each; null: not wanted.</summary>
+        public static char[] Sb18Map;
 
         // =====================================================================
         //  (round 18, letter s) A LOT'S OWN LAMPS: 400 W sodium at 8.5 m on every lot of more than 40 stalls, about 30 m apart, where the noses
@@ -133,6 +139,14 @@ namespace PSXRacing.City
                 if (sum < 41) continue;
                 if (!map.FootprintClear(p, 7f) || CityStations.Near(map, p, 6f) || Sb15Taken(p, -0.25f)) continue;
                 if (map.NearestRoadPoint(p, 40f, false, out int ei, out _, out float rd) && rd < map.edges[ei].width * 0.5f + 3.2f) continue;
+                // never in a stall, nor on the aisle any stall (painted by us or mapped) is entered from
+                bool inWay = false;
+                foreach (var w in sb18At)
+                {
+                    float wx = p.x - w.x, wz = p.y - w.y, a = wx * w.z + wz * w.w, b = Mathf.Abs(wz * w.z - wx * w.w);
+                    if (b < StallW * 0.5f - 0.15f && a < StallD * 0.5f - 0.15f && a > -StallD * 0.5f - 6.5f) { inWay = true; break; }
+                }
+                if (inWay) continue;
                 float y = Sb12D(map, p, out bool drawn); if (!drawn) continue;
                 // both ways where a second row stands nose to nose with this one, else over its own row only
                 bool two = false; Vector2 other = p + n * (StallD * 0.5f);
@@ -147,6 +161,8 @@ namespace PSXRacing.City
                 Sb18Lamps++;
             }
         }
+        /// <summary>(a tool's plan) Every stall the tile last built has, mapped ones too: its middle, its nose's way.</summary>
+        public static IEnumerable<Vector4> Sb18StallsNow() => sb18At;
         /// <summary>(a tool's map) What the ground of the tile last built is at p, one letter: why a yard has no stalls.</summary>
         public static char Sb18Ground(CityMap map, Vector2 p)
         {
@@ -158,7 +174,14 @@ namespace PSXRacing.City
             if (!map.FootprintClear(p, 1f)) return 'f';
             if (OnDriveway(p, 0.8f)) return 'd';
             if (LotEntOnWay(map, p, 0.6f)) return 'e';
-            if (!Sb10Asphalt(map, p, false, out _)) return li >= 0 ? 'l' : 'x';
+            if (!Sb10Asphalt(map, p, false, out _))
+            {
+                float y = Sb12D(map, p, out bool drawn);
+                if (!drawn) return 'n';                                       // (nothing of this tile's drawn there)
+                if (y > LatticeY(map, p.x, p.y) + 0.06f) return 'h';          // (it lies higher than the ground: a walk, an island)
+                if (li >= 0 && map.lots[li].runFoot != null && InStallBand(map.lots[li], p)) return 'b';
+                return li >= 0 ? 'l' : 'x';
+            }
             return li >= 0 ? 'L' : 'A';
         }
         /// <summary>A lamp of a parking lot: a street's davit in every way but where it stands.</summary>
@@ -265,6 +288,65 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>(round 19) A mapped yard too shallow for a row of stalls and its aisle (slide 21: 5 to 12 m between a plant and its street):
+        /// the staff's cars stand along its edge by the building, one behind the other, a box truck among them, with a way past. From the lot's
+        /// own ring, so the tiles that share it agree (the building often stands in the next one).</summary>
+        static void Sb19Shallow(CityMap map, TileMeshes tm)
+        {
+            if (!SmallBldg3StripOn || !SmallBldg2On || !Sb10ParkOn || map.lots == null || !LotsOn) return;
+            var ll = LotsInTile(map, Mathf.FloorToInt((fdMin.x + 1f) / TileSize), Mathf.FloorToInt((fdMin.y + 1f) / TileSize)); if (ll == null) return;
+            foreach (int li in ll)
+            {
+                var lot = map.lots[li]; if (lot.aisleOnly || (lot.runFoot != null && lot.runFoot.Length > 0) || lot.ring == null) continue;
+                int here = 0;
+                for (int e = 0; e < lot.ring.Length && here < 12; e++)
+                {
+                    Vector2 a = lot.ring[e], c = lot.ring[(e + 1) % lot.ring.Length]; float len = Vector2.Distance(a, c); if (len < 11f) continue;
+                    Vector2 t = (c - a) / len, n = new Vector2(-t.y, t.x), mid = (a + c) * 0.5f;
+                    if (LotPavementAt(map, mid + n * 1.2f) != li) n = -n;   // (into the lot)
+                    // where nine metres and more lie before it: noses to the building, a narrow way behind them (no lines: a works yard)
+                    int S = Mathf.Min(24, Mathf.FloorToInt((len - 1f) / 2.75f)), can = 0; float y0 = 0.5f * (len - S * 2.75f) + 1.375f; int fits = 0;
+                    for (int i = 0; i < S; i++)
+                    {
+                        Vector2 p = a + t * (y0 + i * 2.75f), m = p + n * 3.1f; bool ok = map.AnyFootprintNear(p - n * 2f, 5f, nonHouseOnly: true) && !Sb15Taken(m, 0.8f) && !CityStations.Near(map, m, 3f);
+                        for (int k = 0; k < 6 && ok; k++) ok = Sb10Asphalt(map, m + t * ((k & 1) == 0 ? -1.1f : 1.1f) + n * ((k >> 1) == 0 ? -2.1f : (k >> 1) == 1 ? 2.3f : 5.4f), false, out _);
+                        if (ok) { can++; fits |= 1 << i; }
+                    }
+                    if (can >= 3)
+                    {
+                        int trucks = 0;
+                        for (int i = 0; i < S && here < 12; i++)
+                        {
+                            Vector2 p = a + t * (y0 + i * 2.75f); uint h = Sb4Hash(p, 1543u);
+                            if ((fits & 1 << i) == 0 || (h & 15u) >= 10u) continue;
+                            bool truck = trucks < 2 && (h >> 5) % 5u == 0u; Vector2 m = p + n * (truck ? 3.9f : 3.1f);
+                            if (truck && !Sb10Asphalt(map, m + n * 6f, false, out _)) truck = false;
+                            if (!Sb10Park(map, tm, m, truck ? n : -n, truck ? 10 : -1)) continue;
+                            sb15AlongAt.Add(new Vector3(m.x, m.y, 2.6f)); here++; Sb15ByWall++; Sb10YardCars++; if (truck) { trucks++; Sb15Vans++; }
+                        }
+                    }
+                    int N = Mathf.FloorToInt((len - 1f) / 6.4f); float x0 = 0.5f * (len - N * 6.4f) + 3.2f;
+                    for (int i = 0; i < N && here < 12; i++)
+                    {
+                        Vector2 p = a + t * (x0 + i * 6.4f); uint h = Sb4Hash(p, 1541u);
+                        if ((h & 15u) >= 12u || !map.AnyFootprintNear(p - n * 2f, 5f, nonHouseOnly: true)) continue;
+                        bool truck = i > 0 && i < N - 1 && (h >> 5) % 6u == 0u; float half = truck ? 3.2f : 2.3f;
+                        for (int k0 = 0; k0 < 5; k0++)
+                        {
+                            Vector2 m = p + n * (1.25f + 0.5f * k0); bool ok = true;
+                            for (int k = 0; k < 6 && ok; k++) ok = Sb10Asphalt(map, m + t * ((k % 3 - 1) * half) + n * (k < 3 ? -0.9f : 1.0f), false, out _);
+                            if (!ok || !Sb10Asphalt(map, m + n * 3.2f, false, out _)) continue;
+                            if (Sb15Taken(m, 1.2f) || Sb15Taken(m + t * half, 0.6f) || Sb15Taken(m - t * half, 0.6f) || CityStations.Near(map, m, 3f)) break;
+                            bool hit = false; foreach (var o in sb15AlongAt) if ((new Vector2(o.x, o.y) - m).magnitude < half + o.z + 0.6f) hit = true;
+                            if (hit) break;
+                            if (Sb10Park(map, tm, m, (h & 16u) == 0u ? t : -t, truck ? 10 : -1)) { sb15AlongAt.Add(new Vector3(m.x, m.y, half)); here++; Sb15ByWall++; Sb10YardCars++; if (truck) Sb15Vans++; }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
         static bool Sb15BareAt(CityMap map, Vector2 p)
         {
             int x = Mathf.FloorToInt((p.x - fdMin.x) / 1f), z = Mathf.FloorToInt((p.y - fdMin.y) / 1f);
@@ -294,8 +376,15 @@ namespace PSXRacing.City
         {
             Vector2 n = new Vector2(v.z, v.w), m = new Vector2(v.x, v.y) + n * 3.6f;
             if ((Sb4Hash(m, 1521u) & 3u) == 0u) return;   // (one door in four stands free)
-            for (int k = 0; k < 4; k++) if (!Sb10Asphalt(map, m + n * (k * 1.8f - 2.4f), false, out _)) return;
-            if (Sb15Taken(m, 1f)) return;
+            // (round 19) the yard's asphalt does not reach the wall everywhere (a strip of ground lies along it): the truck stands as near as it can
+            bool room = false;
+            for (int t = 0; t < 8 && !room; t++, m += room ? Vector2.zero : n * 0.7f)
+            {
+                room = true;
+                for (int k = 0; k < 4 && room; k++) room = Sb10Asphalt(map, m + n * (k * 1.8f - 2.4f), false, out _);
+                if (room) break;
+            }
+            if (!room || Sb15Taken(m, 1f)) return;
             if (Sb10Park(map, tm, m, n, 10)) { Sb15Vans++; Sb10YardCars++; }
         }
 
@@ -305,11 +394,21 @@ namespace PSXRacing.City
         static void Sb15Along(CityMap map, TileMeshes tm, Vector4 v)
         {
             Vector2 n = new Vector2(v.z, v.w), t = new Vector2(-n.y, n.x), m = new Vector2(v.x, v.y) + n * 2.05f; uint h = Sb4Hash(m, 1531u);
-            if ((h & 15u) >= 7u || Sb15Taken(m, 1.2f) || Sb15Taken(m + t * 2f, 0.6f) || Sb15Taken(m - t * 2f, 0.6f)) return;
-            for (int k = 0; k < 4; k++) if (!Sb10Asphalt(map, m + t * ((k & 1) == 0 ? -2.3f : 2.3f) + n * (k < 2 ? -0.7f : 0.9f), false, out _)) return;
-            if (!Sb10Asphalt(map, m + n * 4.2f, false, out _)) return;   // (and a way past it)
-            if (Sb10Park(map, tm, m, (h & 16u) == 0u ? t : -t)) { Sb15ByWall++; Sb10YardCars++; }
+            if ((h & 15u) >= 11u) return;
+            // (round 19) one in six a box truck; and out from the wall to where the yard's asphalt starts (slide 21: a strip of ground lies between)
+            bool truck = (h >> 5) % 6u == 0u; float half = truck ? 3.4f : 2.3f;
+            for (int d = 0; d < 15; d++, m += n * 0.5f)
+            {
+                bool ok = true;
+                for (int k = 0; k < 6 && ok; k++) ok = Sb10Asphalt(map, m + t * ((k % 3 - 1) * half) + n * (k < 3 ? -0.8f : 1.0f), false, out _);
+                if (!ok || !Sb10Asphalt(map, m + n * 3.6f, false, out _)) continue;   // (and a way past it)
+                if (Sb15Taken(m, 1.2f) || Sb15Taken(m + t * half, 0.6f) || Sb15Taken(m - t * half, 0.6f)) return;
+                foreach (var o in sb15AlongAt) if ((new Vector2(o.x, o.y) - m).magnitude < half + o.z + 0.8f) return;
+                if (Sb10Park(map, tm, m, (h & 16u) == 0u ? t : -t, truck ? 10 : -1)) { sb15AlongAt.Add(new Vector3(m.x, m.y, half)); Sb15ByWall++; Sb10YardCars++; if (truck) Sb15Vans++; }
+                return;
+            }
         }
+        static readonly List<Vector3> sb15AlongAt = new List<Vector3>();
         public static int Sb15ByWall;
 
         // =====================================================================

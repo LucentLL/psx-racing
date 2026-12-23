@@ -1518,6 +1518,19 @@ namespace PSXRacing.City
             return what;
         }
 
+        /// <summary>How far a post stands from the nearest building's wall (its box; 99 with none near).</summary>
+        static float WallGap(Vector2 P)
+        {
+            float best = 99f;
+            foreach (var (c, _, u, hu, hv) in near)
+            {
+                var d = P - c; if (d.sqrMagnitude > 160f * 160f) continue;
+                float a = Mathf.Max(0f, Mathf.Abs(Vector2.Dot(d, u)) - hu), b = Mathf.Max(0f, Mathf.Abs(Vector2.Dot(d, new Vector2(-u.y, u.x))) - hv);
+                best = Mathf.Min(best, Mathf.Sqrt(a * a + b * b));
+            }
+            return best;
+        }
+
         /// <summary>Stand one cabinet: 0, or why not (1 no drivers to turn
         /// to, 2 no free ground, 3 a bend too sharp).</summary>
         static int PoleSign(CityMap map, RoadsideOccupancy occ, SignTile st, PoleCand c, Vector2 min, Vector2 max)
@@ -1538,6 +1551,9 @@ namespace PSXRacing.City
                 // wholly inside its own tile: its ground, and the trees it keeps off, are the tile's
                 if (!Inset(P, min, max, PoleInsetM)) { groundWhy += "e"; continue; }
                 if (occ.At(P) != 0) { groundWhy += occ.At(P).ToString() + ","; continue; }
+                // (SMALL BUILDINGS 19: a tall sign has air between it and its shop - its half width, the covered walk and a step; without that the
+                // shop's own fascia is its sign, as at any store by the sidewalk)
+                if (LotSigns && WallGap(P) < W * 0.5f + 4f) { groundWhy += "s,"; continue; }
                 // square to the road on a straight: turned so the front looks
                 // at one driver and the back at the other (on a bend, halfway)
                 var n = Flat(V3(P, 0f), viewA);

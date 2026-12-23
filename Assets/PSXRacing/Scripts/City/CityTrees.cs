@@ -1293,6 +1293,7 @@ namespace PSXRacing.City
                           float canopy, float distUp, float road, int edge, Vector2 roadDir, out Vector2 push)
         {
             push = Vector2.zero;
+            if (CityStations.CanopyOn && !lotNow && CityStations.Near(map, p, 3f)) return false;   // (SMALL BUILDINGS 19: a bare trunk stood in front of a station's price sign)
             var sp = SpeciesAt(map, occ, p, road, edge, distUp, Hash01(gx, gz, 100 + k), wallNow);
             var cells = Cells[(int)sp];
             byte cell = cells[Mathf.Min(cells.Length - 1, (int)(Hash01(gx, gz, 200 + k) * cells.Length))];

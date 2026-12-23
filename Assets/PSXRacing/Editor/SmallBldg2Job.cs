@@ -84,10 +84,10 @@ namespace PSXRacing.EditorTools
                 var w = step.Split('~'); if (w.Length < 3) continue;
                 bool L(char c) => w[1].IndexOf(c) >= 0;
                 CityMeshes.SmallBldg3On = L('h'); CityMeshes.SmallBldg3StripOn = L('s'); CityMeshes.SmallBldg3Long = L('l'); CityMeshes.Sb12Reset(); CityPropKit.ParkedPeak = ""; CityPropKit.ParkedPeakTris = 0;
-                string data = (L('l') ? "l" : "") + (L('g') ? "g" : "") + (L('f') ? "f" : "") + (L('a') ? "a" : "") + (L('s') ? "s" : "");   // (what the map's stations, footprints and heights hang on)
+                string data = (L('l') ? "l" : "") + (L('g') ? "g" : "") + (L('f') ? "f" : "") + (L('a') ? "a" : "") + (L('s') ? "s" : "") + (L('k') ? "k" : "");   // (what the map's stations, footprints and heights hang on)
                 if (data != last)
                 {
-                    CityStations.CanopyOn = L('g'); CityMeshes.SmallBldg3Feet = L('f'); CityMeshes.SmallBldg3Flats = L('a');
+                    CityStations.CanopyOn = L('g'); CityMeshes.SmallBldg3Feet = L('f'); CityMeshes.SmallBldg3Flats = L('a'); CityMeshes.SmallBldg3Kinds = L('k');
                     typeof(CityMap).GetField("loaded", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, null);
                     last = data;
                 }
