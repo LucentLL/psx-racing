@@ -329,22 +329,45 @@ namespace PSXRacing.EditorTools
             float yB = Mathf.Max(floorY - 2.75f, foot + 0.2f), V0 = (yB - st.v0) / 4f, V1 = (floorY - st.v0) / 4f;
             buf.Quad(st.wall, P(0f, yB, 0f), P(0f, floorY, 0f), P(len, floorY, 0f), P(len, yB, 0f), new Vector2(0, V0), new Vector2(0, V1), new Vector2(len / 4f, V1), new Vector2(len / 4f, V0));
             const float o = 0.06f;
-            buf.Quad("stone", P(-o, foot, o), P(-o, yB, o), P(len + o, yB, o), P(len + o, foot, o), Vector2.zero, new Vector2(0, (yB - foot) / 2f), new Vector2(len / 2f, (yB - foot) / 2f), new Vector2(len / 2f, 0));
-            buf.Quad("stone", P(0f, yB, 0f), P(len, yB, 0f), P(len, yB, o), P(0f, yB, o), Vector2.zero, new Vector2(len / 2f, 0), new Vector2(len / 2f, 0.03f), new Vector2(0, 0.03f));
+            // the stone climbs in steps with the ground: boards never go down into the grass on the slope's upper part
+            float G(float s) => Mathf.Max(WorldGroundY(P(s, 0f, 0.15f).x, P(s, 0f, 0.15f).z), WorldGroundY(P(s, 0f, 0.8f).x, P(s, 0f, 0.8f).z));
+            float Top(float s0, float s1) { float t = Mathf.Max(G(s0), Mathf.Max(G((s0 + s1) * 0.5f), G(s1))) + 0.25f; return t <= yB ? yB : Mathf.Min(floorY - 0.42f, yB + Mathf.Ceil((t - yB) / 0.3f) * 0.3f); }
+            float dA = -1f, dB = -1f;   // the door's opening in it
+            void Stones()
+            {
+                var cut = new List<float> { 0f, len }; int ns = Mathf.Max(1, Mathf.RoundToInt(len / 1.5f)); for (int k = 1; k < ns; k++) cut.Add(len * k / ns);
+                if (dA > 0f) { cut.RemoveAll(x => x > dA && x < dB); cut.Add(dA); cut.Add(dB); }
+                cut.Sort(); float last = -1f;
+                for (int k = 0; k + 1 < cut.Count; k++)
+                {
+                    float s0 = cut[k], s1 = cut[k + 1]; if (s1 - s0 < 0.02f) continue; bool dr = dA > 0f && s0 > dA - 0.01f && s1 < dB + 0.01f; float t = dr ? yB : Mathf.Max(yB, Top(s0, s1));
+                    float e0 = k == 0 ? -o : s0, e1 = k + 2 == cut.Count ? len + o : s1;
+                    buf.Quad("stone", P(e0, foot, o), P(e0, t, o), P(e1, t, o), P(e1, foot, o), new Vector2(e0 / 2f, foot / 2f), new Vector2(e0 / 2f, t / 2f), new Vector2(e1 / 2f, t / 2f), new Vector2(e1 / 2f, foot / 2f));
+                    buf.Quad("stone", P(e0, t, 0f), P(e1, t, 0f), P(e1, t, o), P(e0, t, o), new Vector2(e0 / 2f, 0), new Vector2(e1 / 2f, 0), new Vector2(e1 / 2f, 0.03f), new Vector2(e0 / 2f, 0.03f));
+                    if (last >= 0f && Mathf.Abs(last - t) > 0.01f)
+                    {
+                        float lo = Mathf.Min(last, t), hi = Mathf.Max(last, t); Vector2 u0 = new Vector2(0f, lo / 2f), u1 = new Vector2(0f, hi / 2f), u2 = new Vector2(0.03f, hi / 2f), u3 = new Vector2(0.03f, lo / 2f);
+                        if (t > last) buf.Quad("stone", P(s0, lo, 0f), P(s0, hi, 0f), P(s0, hi, o), P(s0, lo, o), u0, u1, u2, u3); else buf.Quad("stone", P(s0, lo, o), P(s0, hi, o), P(s0, hi, 0f), P(s0, lo, 0f), u3, u2, u1, u0);
+                    }
+                    last = t;
+                }
+            }
             TrimBox(buf, st.trim, P(0f, floorY - 0.2f, 0f), P(len, floorY - 0.2f, 0f), outN, 0.2f, 0.035f);
-            int nb = Mathf.FloorToInt((len - 0.6f) / 2.9f); if (nb < 1) return; float step = (len - 0.6f) / nb; bool door = false;
+            int nb = Mathf.FloorToInt((len - 0.6f) / 2.9f); if (nb < 1) { Stones(); return; } float step = (len - 0.6f) / nb; bool door = false;
             for (int k = 0; k < nb; k++)
             {
                 float cx = 0.3f + step * (k + 0.5f), g = Mathf.Max(WorldGroundY(P(cx, 0f, 0.4f).x, P(cx, 0f, 0.4f).z), WorldGroundY(P(cx, 0f, 1.2f).x, P(cx, 0f, 1.2f).z)); int r = Hash(k * 2.3f + 1.1f, st.seed % 7919 + a.x);
-                if (!door && Mathf.Abs(g - yB) < 0.45f && (r / 7) % 2 == 0)
+                if (!door && g - yB < 0.12f && g - yB > -0.45f && (r / 7) % 2 == 0)
                 {
                     Vector3 p0 = P(cx - 0.47f, yB + 0.02f, 0.02f), p1 = P(cx + 0.47f, yB + 0.02f, 0.02f), up = Vector3.up * 2.05f;
                     MsDoor(buf, p0, p0 + up, p1 + up, p1, 0.94f, 2.05f, 2); CasingBoard(buf, st.trim, P(cx - 0.56f, yB, 0f), P(cx - 0.47f, yB, 0f), 2.1f, outN, 0.03f); CasingBoard(buf, st.trim, P(cx + 0.47f, yB, 0f), P(cx + 0.56f, yB, 0f), 2.1f, outN, 0.03f);
-                    TrimBox(buf, st.trim, P(cx - 0.6f, yB + 2.08f, 0f), P(cx + 0.6f, yB + 2.08f, 0f), outN, 0.12f, 0.045f); door = true; continue;
+                    TrimBox(buf, st.trim, P(cx - 0.6f, yB + 2.08f, 0f), P(cx + 0.6f, yB + 2.08f, 0f), outN, 0.12f, 0.045f); door = true; dA = cx - 0.56f; dB = cx + 0.56f; continue;
                 }
-                if (g > yB + 0.7f || (r / 11) % 5 == 0) continue;
-                Town3FlushWindow(buf, P(cx, yB + 0.95f, 0f), outN, (r / 13) % 3 == 0 ? 1.7f : 0.9f, 1.25f, st.trim, st.win);
+                float ww = (r / 13) % 3 == 0 ? 1.7f : 0.9f, sill = Mathf.Max(yB + 0.95f, Mathf.Max(Top(cx - ww * 0.5f - 0.8f, cx), Top(cx, cx + ww * 0.5f + 0.8f)) + 0.14f), wh = Mathf.Min(1.25f, floorY - 0.5f - sill);
+                if (wh < 0.6f || (r / 11) % 5 == 0) continue;   // (a low sash over high stone is what a cellar has)
+                Town3FlushWindow(buf, P(cx, sill, 0f), outN, ww, wh, st.trim, st.win);
             }
+            Stones();
             msBasement++;
         }
     }
