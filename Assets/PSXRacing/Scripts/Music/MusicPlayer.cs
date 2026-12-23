@@ -619,9 +619,6 @@ namespace PSXRacing
                    (m.old != null ? ", old " + m.old.track.id + " " + m.old.gain.ToString("0.00") : "");
         }
 
-        /// <summary>The ambient file that plays (for the check).</summary>
-        public static AudioClip Clip => Instance != null && Instance.now != null ? Instance.now.cur.amb.clip : null;
-
         /// <summary>The volumes and places of the deck that plays, for the recording.</summary>
         public static bool Read(out float amb, out float top, out int ambAt, out int topAt)
         {
