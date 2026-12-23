@@ -94,6 +94,28 @@ namespace PSXRacing.EditorTools
                 }
         }
 
+        /// <summary>The bake's gate (CityHouses.KeepCheck): the right file passes; none, a cut one, a wider street and a higher street do not.</summary>
+        public static void Gate()
+        {
+            const System.Reflection.BindingFlags BF = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static; var file = File.ReadAllBytes(Env("PSX_SIM_KEEP", ""));
+            typeof(CityPropKit).GetField("BldgAssume")?.SetValue(null, true);
+            var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
+            void Say(string what, bool want, byte[] b, System.Action change = null, System.Action back = null)
+            {
+                CityHouses.KeepBytes = b; typeof(CityHouses).GetField("keepRead", BF).SetValue(null, false); change?.Invoke();
+                var sw = System.Diagnostics.Stopwatch.StartNew(); bool ok; string why; try { ok = CityHouses.KeepCheck(map, trims, proc, out why); } catch (System.Exception ex) { ok = false; why = "threw " + ex.Message; }
+                System.Console.WriteLine($"[Gate] {(ok == want ? "as it must" : "WRONG")}: {what}: {(ok ? "passes" : "stops")} ({sw.ElapsedMilliseconds} ms) {why}"); back?.Invoke();
+            }
+            var e = map.edges[1234]; float w0 = e.width; var y0 = e.stY == null ? null : (float[])e.stY.Clone();
+            Say("the file", true, file);
+            Say("no file", false, new byte[0]);
+            Say("a file cut short", false, file.Take(file.Length / 2).ToArray());
+            var other = (byte[])file.Clone(); other[5] ^= 1; Say("another graph", false, other);
+            Say("one street 0.5 m wider", false, file, () => e.width = w0 + 0.5f, () => e.width = w0);
+            Say("one street 0.1 m higher", false, file, () => { for (int i = 0; i < e.stY.Length; i++) e.stY[i] += 0.1f; }, () => e.stY = y0);
+            Say("the file again", true, file);
+        }
+
         public static void Tops()
         {
             string dir = Env("PSX_SIM_OUT", "simdump"), tag = Env("PSX_SIM_TAG", "x"); var part = Env("PSX_SIM_PART", "0/1").Split('/'); int pk = int.Parse(part[0]), pn = int.Parse(part[1]);

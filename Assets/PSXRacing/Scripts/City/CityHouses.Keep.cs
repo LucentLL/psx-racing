@@ -16,11 +16,11 @@ namespace PSXRacing.City
     public static partial class CityHouses
     {
         public const string KeepResName = "charlotte_keepground";
-        const uint KeepMagic = 0x3450454Bu;   // "KEP4"
+        const uint KeepMagic = 0x3550454Bu;   // "KEP5"
         /// <summary>How far from a line's middle, a wall or a deck's edge a corner is kept (the bed's and the feet's widest reach, and a cell's diagonal).</summary>
         public const float KeepReachM = 26f;
         static bool KeepWanted => CityMeshes.SmallBldg3On || CityMeshes.SmallBldg3StripOn || CityMeshes.SmallBldg3Kinds || CityMeshes.SmallBldg3Flats || CityStations.CanopyOn;
-        static CityMap keepFor; static bool keepRead; static long[] keepK; static float[] keepY, keepN; static HashSet<long> keepSlab; static byte[] keepCls;
+        static CityMap keepFor; static bool keepRead; static long[] keepK; static float[] keepY, keepN; static HashSet<long> keepSlab; static byte[] keepCls; static float[] keepSum; const int KeepGroups = 512;
         public static string KeepReport = "";
         /// <summary>Tools: the file's bytes from elsewhere (CITYSIM), or an empty array for "as if there were none".</summary>
         public static byte[] KeepBytes;
@@ -32,7 +32,7 @@ namespace PSXRacing.City
         static void KeepLoad(CityMap map)
         {
             if (keepRead && keepFor == map) return;
-            keepRead = true; keepFor = map; keepK = null; keepY = null; keepN = null; keepSlab = null; keepCls = null; KeepReport = "off";
+            keepRead = true; keepFor = map; keepK = null; keepY = null; keepN = null; keepSlab = null; keepCls = null; keepSum = null; KeepReport = "off";
             if (!KeepWanted || map == null) return;
             var ta = KeepBytes == null ? Resources.Load<TextAsset>(KeepResName) : null;
             byte[] b = KeepBytes ?? (ta != null ? ta.bytes : null); if (ta != null) Resources.UnloadAsset(ta);
@@ -50,6 +50,7 @@ namespace PSXRacing.City
                 int pads = r.ReadInt32(); for (int k = 0; k < pads; k++) { int i = r.ReadInt32(); keepY[i] = r.ReadSingle(); keepN[i] = r.ReadSingle(); }
                 for (int k = 0; k < s; k++) keepSlab.Add(r.ReadInt64());
                 keepCls = r.ReadBytes(map.edges.Length); if (keepCls.Length != map.edges.Length) keepCls = null;
+                keepSum = new float[2 * KeepGroups]; for (int k = 0; k < keepSum.Length; k++) keepSum[k] = r.ReadSingle();
                 KeepReport = $"{n} corners ({pads} by a building), {s} rail stations on a car park, {(keepCls == null ? 0 : keepCls.Length)} streets' kerbs";
             }
             Debug.Log("[City] SMALL BUILDINGS: the ground by rail, noise walls and bridges as it was: " + KeepReport);
@@ -94,6 +95,35 @@ namespace PSXRacing.City
             return on;
         }
 
+        /// <summary>The streets' widths and heights in <see cref="KeepGroups"/> groups: what the file was made with.</summary>
+        static double[] KeepSums(CityMap map)
+        {
+            var q = new double[2 * KeepGroups];
+            foreach (var e in map.edges)
+            {
+                int g = 2 * (e.index % KeepGroups); q[g] += e.width + 0.37 * e.shl + 0.73 * e.shr;
+                if (e.stY != null) { double y = 0.0; foreach (float v in e.stY) y += v; q[g + 1] += y / Mathf.Max(1, e.stY.Length); }
+            }
+            return q;
+        }
+
+        /// <summary>THE BAKE'S GATE (Editor/CityTileBake, CityAudit.LotEntranceBake): with a building letter on, is the kept ground there and was it made
+        /// with these roads? The file, the graph, every street's width and height, and (trims given) the land under the corners a building had graded.
+        /// False stops the bake: nothing falls back in silence.</summary>
+        public static bool KeepCheck(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> buildings, out string why)
+        {
+            why = "letters off: not needed"; if (!KeepWanted) return true;
+            if (trims != null) Bind(map, trims, buildings); if (keepFor != map || !keepRead) KeepLoad(map);
+            const string again = ": run BldgKeepGround.Bake (PSX_CITY_SMALLBLDG3=0) with today's roads";
+            if (keepK == null || keepCls == null || keepSum == null) { why = KeepResName + ".bytes: " + KeepReport + again; return false; }
+            var now = KeepSums(map); int bad = 0; double most = 0.0;
+            for (int k = 0; k < now.Length; k++) { double d = System.Math.Abs(now[k] - keepSum[k]); most = System.Math.Max(most, d); if (d > 0.02) bad++; }
+            if (bad > 0) { why = $"{KeepResName}.bytes was made with other streets ({bad} of {now.Length} sums of widths and heights differ, by up to {most:0.00} m){again}"; return false; }
+            int n = 0, off = 0; if (trims != null) for (int i = 0; i < keepK.Length; i++) if (!float.IsNaN(keepY[i]) && i % 8 == 0) { n++; if (Mathf.Abs(Rec(map, (int)(keepK[i] >> 32), (int)(uint)keepK[i]).nat - keepN[i]) > 0.02f) off++; }
+            if (off > 0) { why = $"{KeepResName}.bytes was made with other land ({off} of {n} corners looked at stand more than 20 mm elsewhere){again}"; return false; }
+            why = $"kept ground OK: {KeepReport}, {n} corners compared"; return true;
+        }
+
         /// <summary>The file (tools, letters off, after the rail's solve ran with <see cref="KeepSlabLog"/>): all corners within reach of what must not move.</summary>
         public static byte[] KeepMake(CityMap map, out string report)
         {
@@ -125,8 +155,9 @@ namespace PSXRacing.City
                 w.Write(padI.Count); for (int k = 0; k < padI.Count; k++) { w.Write(padI[k]); w.Write(padY[k]); w.Write(padN[k]); }
                 var sl = new List<long>(slab); sl.Sort(); foreach (long k in sl) w.Write(k);
                 foreach (var e in map.edges) w.Write(CityMeshes.StreetClassBits(map, e));
+                foreach (double v in KeepSums(map)) w.Write((float)v);
             }
-            report = $"{l2.Count} corners, {padI.Count} of them by a building (rail {by[0]}, noise walls {by[1]}, bridges {by[2]}) in {runs} runs, {slab.Count} rail stations on a car park, graph {map.graphHash:x8}";
+            report = $"{l2.Count} corners, {padI.Count} of them by a building (rail {by[0]}, noise walls {by[1]}, bridges {by[2]}) in {runs} runs, {slab.Count} rail stations on a car park, {map.edges.Length} streets' kerbs, graph {map.graphHash:x8}";
             return ms.ToArray();
         }
     }

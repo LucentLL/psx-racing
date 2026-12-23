@@ -343,6 +343,8 @@ namespace PSXRacing.EditorTools
                 var world = MakeWorld(out go);
                 var trims = CityWorld.SharedTrims;
                 var blds = CityWorld.SharedBuildings;
+                if (!CityHouses.KeepCheck(map, trims, blds, out string keptWhy)) { report = keptWhy + " - refusing to bake"; Debug.LogError("[CityTileBake] " + report); return false; }
+                Debug.Log("[CityTileBake] " + keptWhy);
                 var tiles = only != null ? new List<Vector2Int>(only) : AllTiles(map);
                 string fp = Fingerprint(out string code, out string data);
                 Directory.CreateDirectory(dir);
