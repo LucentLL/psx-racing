@@ -102,9 +102,11 @@ namespace PSXRacing.City
             Face(0f, len, y0, foot);
             if (kdMat != 0)
             {
+                gfGrain = 2f;
                 GfStone(body); GfFront(0f, len, 0f, foot, coping - 1.05f);
                 GfStone(kdMat == 2 ? new Vector3(0.62f, 0.44f, 0.34f) : lrTrimK * 1.25f); GfFront(0f, len, 0f, coping - 1.05f, coping - 0.55f);
                 GfStone(body); GfFront(0f, len, 0f, coping - 0.55f, coping);
+                gfGrain = 1f;
             }
             kdBays = 0;
             if (proxyBuild || len <= 20f || wi == lrDock || !LgOnStreet(map, a, c, n)) return;
@@ -121,7 +123,7 @@ namespace PSXRacing.City
                     Vector2 p0 = GW(s0, 0f), p1 = GW(s0 + 0.56f, 0f), q0 = GW(s0, 0.20f), q1 = GW(s0 + 0.56f, 0.20f);
                     Brick(q0, q1, y0, pt, n, s0); Brick(p0, q0, y0, pt, -gfD, 0f); Brick(q1, p1, y0, pt, gfD, 0f);
                 }
-                else { GfStone(body * 0.90f); GfBox(s0, s0 + 0.56f, 0f, 0.20f, y0, pt, 1 | 4 | 8); }
+                else { gfGrain = 2f; GfStone(body * 0.90f); GfBox(s0, s0 + 0.56f, 0f, 0.20f, y0, pt, 1 | 4 | 8); gfGrain = 1f; }
                 GfStone(new Vector3(0.94f, 0.91f, 0.86f)); GfBox(s0 - 0.03f, s0 + 0.59f, 0f, 0.24f, pt, pt + 0.12f, 1 | 4 | 8 | 16 | 32);
             }
             Bucket.NoCollide = nc;

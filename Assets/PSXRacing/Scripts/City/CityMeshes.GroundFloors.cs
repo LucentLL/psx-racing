@@ -396,11 +396,13 @@ namespace PSXRacing.City
             if (up) GfBk.Up(a, b, c, d, new Vector2(u0, v0), new Vector2(u1, v0), new Vector2(u1, v1), new Vector2(u0, v1));
             else GfBk.Down(a, b, c, d, new Vector2(u0, v0), new Vector2(u1, v0), new Vector2(u1, v1), new Vector2(u0, v1));
         }
+        /// <summary>How often the surface repeats against its own size (1); a works' block walls 2: its grain read as popcorn from the road.</summary>
+        static float gfGrain = 1f;
         static void GfUv(float a0, float a1, float b0, float b1, out float u0, out float u1, out float v0, out float v1)
         {
             // (a few texels inside one brick of the strip: a flat dark colour, no courses showing on a bollard)
             if (gfDarkUv) { u0 = GfDarkU0; u1 = GfDarkU1; v0 = GfDarkV0; v1 = GfDarkV1; return; }
-            u0 = a0 * 0.5f; u1 = a1 * 0.5f; v0 = (b0 - gfV0) / 8f; v1 = (b1 - gfV0) / 8f;
+            u0 = a0 * 0.5f * gfGrain; u1 = a1 * 0.5f * gfGrain; v0 = (b0 - gfV0) / 8f * gfGrain; v1 = (b1 - gfV0) / 8f * gfGrain;
         }
         /// <summary>A box in the wall's frame: faces 1 front, 2 back, 4 start side, 8 end side, 16 top, 32 underside.</summary>
         static void GfBox(float s0, float s1, float o0, float o1, float y0, float y1, int faces)
