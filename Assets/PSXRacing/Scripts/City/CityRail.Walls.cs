@@ -18,7 +18,7 @@ namespace PSXRacing.City
     public static partial class CityRail
     {
         public static bool WallsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAILWALL") == "1";
-        const float WallFaceM = FormHalf, WallThickM = 0.3f, WallTopM = 0f, WallFootM = 0.6f, WallNeedM = 0.6f, WallLowM = 0.3f, WallSolidM = 0.04f, WallByRoadM = 2.5f;
+        const float WallFaceM = FormHalf, WallThickM = 0.3f, WallTopM = 0f, WallFootM = 0.6f, WallNeedM = 0.6f, WallLowM = 0.3f, WallSolidM = 0.04f, WallByRoadM = 3.2f;
         const int WallGrow = 2, WallClose = 5;
         /// <summary>Tools: metres of wall face laid since load.</summary>
         public static float StatWallM;
@@ -40,19 +40,24 @@ namespace PSXRacing.City
             return w.tor[i] - TorOverBed - BedRise - g;
         }
 
-        /// <summary>Would the slope of a fill at station i, on this side, still stand over a road's edge where it reaches one? (EarthOnRoad's metre: nearer
-        /// than that a slope was halved again and again until it stood upright, or thrown away.)</summary>
+        /// <summary>Would the slope of a fill at station i, on this side, come down on a road or its sidewalk, or within a metre of the pavement? (There the
+        /// slope was thrown away, or halved again and again until an upright face of earth was left, or it buried the walk.)</summary>
         static bool NoRoom(Way w, int i, float sg)
         {
-            if (rMap == null || WallH(w, i, sg) < WallNeedM) return false;
-            float F = w.tor[i] - TorOverBed - BedRise, g = sg > 0f ? w.gl[i] : w.gr[i];
-            for (float o = 0.1f; o <= ShoulderMaxM * EarthRun; o += 0.5f)
+            float h; if (rMap == null || (h = WallH(w, i, sg)) < WallNeedM) return false;
+            float far = Mathf.Min(h, ShoulderMaxM) * EarthRun + 0.3f, F = w.tor[i] - TorOverBed - BedRise, g = sg > 0f ? w.gl[i] : w.gr[i];
+            for (float o = 0.1f; ; o = Mathf.Min(o + 0.5f, far))
             {
-                float y = F - o / EarthRun; Roads(rMap, w.p[i] + w.nrm[i] * (sg * (FormHalf + o)), out _, out float past, out float ry, out float deck, out _);
-                if (past < 1f && float.IsNaN(deck)) return y > ry + WallLowM;
-                if (past > WallByRoadM && y <= g) return false;   // down on the ground, clear of any road
+                var q = w.p[i] + w.nrm[i] * (sg * (FormHalf + o)); Roads(rMap, q, out int ei, out float past, out _, out float deck, out _, out float s);
+                if (past < WallByRoadM && float.IsNaN(deck) && past < WallKeep(q, ei, s)) return true;
+                if (o >= far || (past > WallByRoadM && F - o / EarthRun <= g)) return false;
             }
-            return false;
+        }
+        /// <summary>How near a bank's foot may come to this road's pavement here: a metre, or the walk's width and its kerb.</summary>
+        static float WallKeep(Vector2 q, int ei, float s)
+        {
+            if (ei < 0) return 0f; var e = rMap.edges[ei]; Vector2 t = e.TangentAt(s), d = q - e.PointAt(s);
+            float wk = CityMeshes.PlannedWalkW(rMap, e, t.x * d.y - t.y * d.x > 0f ? 1 : -1, s); return Mathf.Max(1f, wk > 0f ? wk + 0.4f : 0f);
         }
         static bool WallFill(Way w, int i) => i >= 0 && i < w.n && w.st[i] == StDress && w.st[i + 1] == StDress && !DeckPiece(w, i);
 
@@ -68,6 +73,8 @@ namespace PSXRacing.City
                 for (int k = 0; k < w.n; k++) if (raw[k]) for (int q = Mathf.Max(0, k - WallGrow); q <= Mathf.Min(w.n - 1, k + WallGrow); q++) a[q] = true;
                 for (int k = 0, last = -1; k < w.n; k++) if (a[k]) { if (last >= 0 && k - last > 1 && k - last - 1 <= WallClose) for (int q = last + 1; q < k; q++) a[q] = true; last = k; }
                 for (int k = 0; k < w.n; k++) a[k] &= WallFill(w, k) && Mathf.Max(WallH(w, k, sg), WallH(w, k + 1, sg)) > WallLowM;
+                if (EarthWatch.z > 0f) for (int k = 0; k < w.n; k++) if (EarthWatched(new Vector3(w.p[k].x, 0f, w.p[k].y)))
+                { Roads(rMap, w.p[k] + w.nrm[k] * (sg * (FormHalf + 0.1f)), out int we, out float wp, out float wy, out float wd, out _); Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture, "[wall] way {0} st {1} side {2} ({3:0.0}, {4:0.0}) state {5} F {6:0.00} ground {7:0.00} height {8:0.00} road e{9} past {10:0.00} y {11:0.00} deck {12:0.00} no room {13} deck piece {14} wall {15}", w.id, k, sg > 0f ? "L" : "R", w.p[k].x, w.p[k].y, w.st[k], w.tor[k] - TorOverBed - BedRise, sg > 0f ? w.gl[k] : w.gr[k], WallH(w, k, sg), we, wp, wy, wd, NoRoom(w, k, sg), DeckPiece(w, k), a[k])); }
                 if (sg > 0f) w.wallL = a; else w.wallR = a;
             }
             return a[i];
