@@ -58,6 +58,7 @@ namespace PSXRacing.EditorTools
             Clubs.Invite(S, jp, "check");
             Clubs.Join(S, jp);
             Check(Events.SignUp(S, Events.ById("rookie"), out string la), "signed up for the ROOKIE CUP", la);
+            BarsTellOnlyWhatIsKnown();
             S.jobFrom = Duty.Ord(400, 0);
             S.day = 2; S.slotIndex = LifeRules.MorningSlot;
             Duty.lastNotice = null;
@@ -111,6 +112,30 @@ namespace PSXRacing.EditorTools
             if (s != PlayModeStateChange.EnteredPlayMode) return;
             EditorApplication.playModeStateChanged -= OnState;
             new GameObject("MenuGoRunner").AddComponent<MenuGoRunner>();
+        }
+
+        /// <summary>A known fault reads FAULT; one nobody has found leaves every bar as on the same car without it.</summary>
+        static void BarsTellOnlyWhatIsKnown()
+        {
+            foreach (var id in new[] { "cooling_fail", "radiator_leak", "valve_cover_gasket", "alternator", "tire_wear", "panel_rust", "paint_fade" })
+            {
+                OwnedCar Car(bool ill)
+                {
+                    var c = new OwnedCar { id = "bars", displayName = "Bars" };
+                    if (ill) c.faults.Add(new CarFault { id = id, label = id, hidden = true });
+                    CoolingModel.Seed(c, 70f);
+                    return c;
+                }
+                var well = Car(false);
+                var sick = Car(true);
+                bool any = false;
+                foreach (CarBars.Part p in System.Enum.GetValues(typeof(CarBars.Part))) any |= CarBars.Fault(sick, p);
+                Check(!any && Mathf.Abs(CarBars.Cooling(sick) - CarBars.Cooling(well)) < 0.5f, id + ", not found: the bars say nothing", CarBars.Cooling(sick) + " / " + CarBars.Cooling(well));
+                sick.faults[0].hidden = false;
+                int bars = 0;
+                foreach (CarBars.Part p in System.Enum.GetValues(typeof(CarBars.Part))) if (CarBars.Fault(sick, p)) bars++;
+                Check(bars == 1, id + ", found: one bar reads FAULT", bars);
+            }
         }
 
         internal static void Check(bool ok, string what, object got = null)

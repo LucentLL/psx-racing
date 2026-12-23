@@ -186,6 +186,13 @@ namespace PSXRacing.EditorTools
             Check(on, "a click on " + name, on ? null : hit);
         }
 
+        /// <summary>The name of the button on screen whose text contains this, or null.</summary>
+        static string Named(string part)
+        {
+            var b = FindObjectsByType<Button>().FirstOrDefault(x => x.isActiveAndEnabled && x.GetComponentsInChildren<Text>().Any(t => t.text != null && t.text.Contains(part)));
+            return b != null ? b.name : null;
+        }
+
         void Page(string what)
         {
             Canvas.ForceUpdateCanvases();
@@ -266,11 +273,30 @@ namespace PSXRacing.EditorTools
             typeof(LifeRules).GetMethod("TickPendingParts", Any).Invoke(null, new object[] { S });
             LifeSimManager.Save();
             Check(Upgrades.GetStage(Car, Upgrades.Kind.Brakes) == 1 && Upgrades.GetStage(Car, Upgrades.Kind.Tires) == 1 && CarWhere.WaitingAt(S, Car), "both are on the car, and it waits at the shop");
-            Car.standAt = "";   // picked up (the counter's own button: HomePcPlayCheck)
-            S.activeCar = Car.id;
-            LifeSimManager.Save();
             SetTab("tune");
             yield return Frames(5);
+            Check(Has("READY TO COLLECT"), "the shop page says where the car is and that it is ready");
+            // The way back, as the player does it: the PC, the phone book, the cab, the counter, DRIVE IT HOME.
+            SetTab("computer");
+            yield return Frames(5);
+            yield return Click("Btn_icon_phonebook");
+            Check(Tab == "phone", "the phone book on the PC opens the phone", Tab);
+            yield return Click("Btn_phone_taxi");
+            string ride = Named("TO " + CarWhere.MechanicName);
+            Check(ride != null, "the cab company drives to the shop that has the car", CarWhere.MechanicName);
+            money = S.money;
+            yield return Click(ride);
+            Check(Tab == "service" && Get<string>("garageCarId") == Car.id && S.money == money - HomeCalls.TaxiReturnFare, "the cab: at the counter, the fare paid", Tab + ", " + (money - S.money) + " paid");
+            Page("the counter");
+            Check(Has("DRIVE IT HOME") && Live("Btn_counter_collect"), "the counter: READY TO COLLECT - DRIVE IT HOME");
+            yield return Click("Btn_counter_collect");
+            Check(!CarWhere.Away(S, Car) && S.activeCar == Car.id && Tab == "garage", "a press on it: the car is home and is the one he drives", Tab + ", " + CarWhere.PlaceOf(S, Car));
+            var home = LifeSimManager.Reload().FindCar(Car.id);
+            Check(home != null && !CarWhere.Away(S, home) && S.activeCar == home.id, "and it is home in the saved game");
+            Set("garageCarId", Car.id);
+            SetTab("carmenu");
+            yield return Frames(5);
+            yield return Click("Btn_PARTS + TUNING");
             Check(Has("PADS + FLUID") && Has("SPORT TIRES"), "the tiles name what is fitted");
 
             // ================= D. one-off parts, refusals, revert =================

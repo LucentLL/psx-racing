@@ -41,7 +41,8 @@ namespace PSXRacing.LifeSim
 
             // the paint on the car now
             CdName("ON THE CAR: " + Paint.LabelOf(def, worn), ColL, y, ColW * 0.55f);
-            EvLine("PAINT: " + (S.debugMode ? Mathf.RoundToInt(car.paint) + "%" : LifeRules.ConditionLabel(car.paint).ToUpperInvariant()), 20, ColL + ColW * 0.55f, y, ColW * 0.45f, 24f, car.paint > 60f ? MenuKit.Good : car.paint > 30f ? MenuKit.Accent : MenuKit.Bad,
+            bool blistered = CarBars.Fault(car, CarBars.Part.Paint);
+            EvLine("PAINT: " + (S.debugMode ? Mathf.RoundToInt(car.paint) + "%" : CarBars.Word(car, CarBars.Part.Paint, car.paint)), 20, ColL + ColW * 0.55f, y, ColW * 0.45f, 24f, blistered ? MenuKit.Bad : car.paint > 60f ? MenuKit.Good : car.paint > 30f ? MenuKit.Accent : MenuKit.Bad,
                 TextAnchor.MiddleRight, true, null, 0.9f);
             y -= 32f;
 

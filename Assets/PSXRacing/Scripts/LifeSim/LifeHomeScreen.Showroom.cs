@@ -102,8 +102,8 @@ namespace PSXRacing.LifeSim
             float worst = Mathf.Min(Mathf.Min(car.engine, car.tires), Mathf.Min(car.carHP, car.paint));
             int known = KnownFaults(car);
             string note = car.odoMiles.ToString("N0") + " mi  ·  FUEL " + Mathf.RoundToInt(car.fuel) + "%  ·  " +
-                          (S.debugMode ? "CONDITION " + Mathf.RoundToInt(worst) + "%" : "CONDITION " + LifeRules.ConditionLabel(worst)) +
-                          "  ·  " + (known > 0 ? known + " known fault" + (known == 1 ? "" : "s") : "no known faults");
+                          (S.debugMode ? "CONDITION " + Mathf.RoundToInt(worst) + "%  ·  " : known > 0 ? "" : "CONDITION " + LifeRules.ConditionLabel(worst) + "  ·  ") +
+                          (known > 0 ? known + " known fault" + (known == 1 ? "" : "s") : "no known faults");
             Color noteColor = known > 0 || worst <= 30f ? MenuKit.Bad : worst > 60f ? MenuKit.Good : MenuKit.Accent;
             var captured = car;
             var acts = new List<Showroom.Action>
