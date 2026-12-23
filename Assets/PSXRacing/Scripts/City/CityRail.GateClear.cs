@@ -243,6 +243,26 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>The drawn tracks' heights, solved before the medians beside them are read.</summary>
+        public static void NetReady(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld) { if (!On || !Round3 || map == null) return; Load(); if (ways.Length > 0 && !netSolved) NetSolve(map, trims, bld); }
+        /// <summary>The top of the stone of the track nearest to p on the ground (NaN: none within reach, or not solved yet).</summary>
+        public static float StoneNear(Vector2 p, float reach)
+        {
+            if (!On || !Round3 || !netSolved) return float.NaN; float best = reach * reach, top = float.NaN;
+            foreach (var w in ways)
+            {
+                if (!w.Drawn || w.st == null || w.tor == null || p.x < w.min.x - reach || p.y < w.min.y - reach || p.x > w.max.x + reach || p.y > w.max.y + reach) continue;
+                for (int i = 0; i < w.n; i++) { if (w.st[i] == StNone || w.st[i + 1] == StNone) continue; Vector2 a = w.p[i], ab = w.p[i + 1] - a; float l2 = ab.sqrMagnitude; if (l2 < 1e-6f) continue; float u = Mathf.Clamp01(Vector2.Dot(p - a, ab) / l2), d2 = (a + ab * u - p).sqrMagnitude; if (d2 < best) { best = d2; top = Mathf.Lerp(w.tor[i], w.tor[i + 1], u) - TorOverBed; } }
+            }
+            return top;
+        }
+        static readonly List<(Vector2 a, Vector2 b)> nearSegs = new List<(Vector2 a, Vector2 b)>();
+        /// <summary>Does a track's line (not a streetcar's) run within r of p? The mapped line: no solve needed.</summary>
+        public static bool TrackWithin(Vector2 p, float r)
+        {
+            TracksNear(p - Vector2.one * r, p + Vector2.one * r, nearSegs); foreach (var (a, b) in nearSegs) { var ab = b - a; float l2 = ab.sqrMagnitude, u = l2 < 1e-6f ? 0f : Mathf.Clamp01(Vector2.Dot(p - a, ab) / l2); if ((a + ab * u - p).sqrMagnitude < r * r) return true; } return false;
+        }
+
         /// <summary>Where the road's lane and centre lines stand off for the level crossings (a dash ran through the stop line in a small T,
         /// NoDa 12-23): from each stop line to a little past the track. cut(edge, s0, s1, dir): dir +1/-1 the traffic's way along the edge that
         /// stops there; the stop line stands at s0 (dir +1) or s1 (-1) when bar is true.</summary>

@@ -226,7 +226,7 @@ namespace PSXRacing.City
                 if (!ok) continue; cap.mid = mid; (R.caps ??= new List<MsCap>()).Add(cap);
             }
         }
-        const float MsGoreM = 16f;
+        const float MsGoreM = 16f, MsBankM = 0.8f;
         /// <summary>
         /// THE WEDGE BEFORE THE FORK IS PAVEMENT. Where a street parts into its two carriageways at a wide angle the island ends short of the node
         /// (its opening), and the last metres have no twin across: a triangle of grass was left between the island's nose and the junction. It is
@@ -435,7 +435,12 @@ namespace PSXRacing.City
                 if (!float.IsNaN(ra)) for (int again = 0; again < 3; again++) foreach (var v in msIv) if (v.d0 <= ra + 0.06f && v.d1 > ra) { ra = v.d1; ya = v.y1; oa = v.own; }
                 float rb = float.NaN, yb = 0f; for (int again = 0; again < 4; again++) for (int q = msIv.Count - 1; q >= 0; q--) { var v = msIv[q]; if (float.IsNaN(rb)) { if (v.d0 <= cB + 0.3f && v.d1 >= cB - 0.3f) { rb = v.d0; yb = v.y0; ob = v.own; } } else if (v.d1 >= rb - 0.06f && v.d0 < rb) { rb = v.d0; yb = v.y0; ob = v.own; } }
                 R.own[i] = oa >= 0 ? oa : ob >= 0 ? ob : e.index; R.fan[i] = oa < 0 ? -1 - oa : ob < 0 ? -1 - ob : -1;   // (which junction's slab the strip borders on here: its asphalt's age)
-                if (float.IsNaN(ra) || float.IsNaN(rb)) { if (why != null) why[i] = "no pavement under a carriageway"; if (MouthPlanOn && D - tp - ep > 4f) R.wide[i] = true; continue; }   // (a bridge's approach: land lies between the halves, the island before it goes over into it without a nose)
+                // (MEDIANS-1222) pavement that is drawn but not known here (a slab cut to its neighbours, East 10th Street at McDowell): the carriageway's own edge stands for it, or the narrow strip stays bare ground without a kerb
+                if (MouthPlanOn && float.IsNaN(ra) != float.IsNaN(rb) && D - tp - ep <= 4f && D - tp - ep > 0.3f)
+                {
+                    if (float.IsNaN(ra) && rb > ep + 0.3f) { ra = ep; ya = R.yP[i] + 0.08f; oa = e.index; } else if (float.IsNaN(rb) && ra < D - tp - 0.3f) { rb = D - tp; yb = R.yQ[i] + 0.08f; ob = tw.index; }
+                }
+                if (float.IsNaN(ra) || float.IsNaN(rb)) { if (why != null) { why[i] = $"no pavement under a carriageway: A {cA:0.0} {ra:0.0} B {cB:0.0} {rb:0.0}, y {R.yP[i]:0.0} {R.yQ[i]:0.0};"; foreach (var v in msIv) why[i] += $" {v.d0:0.0}..{v.d1:0.0}({v.own})"; } if (MouthPlanOn && D - tp - ep > 4f) R.wide[i] = true; continue; }   // (a bridge's approach: land lies between the halves, the island before it goes over into it without a nose)
                 any = true; float g = rb - ra;
                 if (g < 0.02f) { R.st[i] = MsShut; R.ra[i] = R.rb[i] = 0.5f * (ra + rb); R.ya[i] = R.yb[i] = 0.5f * (ya + yb); if (why != null) why[i] = "paved"; continue; }
                 R.ra[i] = ra; R.rb[i] = rb; R.ya[i] = ya; R.yb[i] = yb;
@@ -447,7 +452,9 @@ namespace PSXRacing.City
                 Vector2 qa = R.P[i] + R.N[i] * ra, qb = R.P[i] + R.N[i] * rb; int rail = MsRail(qa, qb, T);
                 if (rail == 2)
                 {
-                    if (why != null) why[i] = "a track along it"; MsTrackSpan(R.P[i], R.N[i], ra, rb, T, out float d0, out float d1); if (d0 > d1) continue;
+                    if (why != null) why[i] = "a track along it"; MsTrackSpan(R.P[i], R.N[i], ra, rb, T, out float d0, out float d1); if (d0 > d1) { if (MouthPlanOn) R.wide[i] = true; continue; }   // (the track only comes in here: land, and the island beside it runs into it without a nose)
+                    // (a track on its bank or in a cut, before and behind a viaduct: the slopes lie in the median, no trough and no paved strip fits beside them. It is land, with the street's own kerb: PrepareWalks)
+                    if (MouthPlanOn) { float top = CityRail.StoneNear(R.P[i] + R.N[i] * (0.5f * (d0 + d1)), 8f); if (!float.IsNaN(top) && Mathf.Abs(top - 0.5f * (ya + yb)) > MsBankM) { R.wide[i] = true; if (why != null) why[i] = $"a track {top - 0.5f * (ya + yb):0.0} over the road"; continue; } }
                     r2 ??= new byte[n]; t0 ??= new float[n]; t1 ??= new float[n]; t0[i] = d0 - MsRailM; t1[i] = d1 + MsRailM; r2[i] = mid || jn ? MsOpen : MsIsland; continue;
                 }
                 bool open = mid || rail == 1 || jn || (MouthPlanOn && (SpInsideSignal(map, trims, e) || SpInsideSignal(map, trims, tw)));   // (no island in the middle of a junction: half a metre of one stood in n3471)
