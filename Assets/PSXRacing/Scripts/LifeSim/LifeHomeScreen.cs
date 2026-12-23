@@ -2116,16 +2116,14 @@ namespace PSXRacing.LifeSim
         /// </summary>
         static string VenueNumbers(TrackCatalog.TrackDef t) =>
             t.IsDragEvent
-                ? (t.RaceMeters < 1000f
-                       ? Mathf.RoundToInt(t.RaceMeters) + " m"
-                       : (t.RaceMeters / 1000f).ToString("0.00") + " km")
+                ? SpeedUnits.Distance(t.RaceMeters, "0.00")
                   + "  ·  " + t.dragLabel
             : (t.stage || t.IsCityRace)
-                ? (t.RaceMeters / 1000f).ToString("0.0") + " km  ·  " + t.dragLabel +
+                ? SpeedUnits.Distance(t.RaceMeters) + "  ·  " + t.dragLabel +
                   // A loop stage (the 277 belt) is a lap, not a run with ends.
                   (t.loop ? "  ·  " + t.laps + (t.laps == 1 ? " lap" : " laps")
                           : "  ·  point to point")
-                : Mathf.RoundToInt(t.LengthM) + " m  ·  " + t.laps + " laps";
+                : SpeedUnits.Distance(t.LengthM) + "  ·  " + t.laps + " laps";
 
         /// <summary>Step the save's default venue — the one an UNBOOKED race
         /// opens on — skipping the open city, which is not a race venue, and
@@ -3955,8 +3953,8 @@ namespace PSXRacing.LifeSim
             MenuKit.Label(body,
                 fuel.tankGal.ToString("0.0") + " gal   ·   " + Mathf.RoundToInt(fuel.mpg) +
                 " mpg   ·   about " +
-                Mathf.RoundToInt(fuel.RangeKm(FuelModel.RacePaceLoad) * car.fuel / 100f) +
-                " km left, driven hard",
+                SpeedUnits.Distance(fuel.RangeKm(FuelModel.RacePaceLoad) * car.fuel * 10f, "0") +
+                " left, driven hard",
                 14, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 MenuKit.Dim, ColW);
             y -= 30f;
@@ -5533,14 +5531,12 @@ namespace PSXRacing.LifeSim
         /// screen does.</summary>
         public static string VenueSummary(TrackCatalog.TrackDef t) =>
             t.IsDragEvent
-                ? (t.RaceMeters < 1000f
-                      ? Mathf.RoundToInt(t.RaceMeters) + " m"
-                      : (t.RaceMeters / 1000f).ToString("0.00") + " km")
+                ? SpeedUnits.Distance(t.RaceMeters, "0.00")
                   + "  ·  " + t.dragLabel
             : (t.stage || t.IsCityRace)
-                ? (t.RaceMeters / 1000f).ToString("0.0") + " km  ·  " +
+                ? SpeedUnits.Distance(t.RaceMeters) + "  ·  " +
                   (t.loop ? t.laps + (t.laps == 1 ? " lap" : " laps") : "point to point")
-                : Mathf.RoundToInt(t.LengthM) + " m  ·  " + t.laps + " laps";
+                : SpeedUnits.Distance(t.LengthM) + "  ·  " + t.laps + " laps";
 
         /// <summary>Step the diary's venue, skipping the open city. Charlotte
 
@@ -7220,7 +7216,7 @@ namespace PSXRacing.LifeSim
                 string kind = def.drag || def.dragEvent ? "DRAG"
                             : def.loop ? def.laps + (def.laps == 1 ? " LAP" : " LAPS") : "SPRINT";
                 float m = def.RaceMeters;
-                string len = m >= 1000f ? (m / 1000f).ToString("0.0") + " KM" : Mathf.RoundToInt(m) + " M";
+                string len = SpeedUnits.Distance(m).ToUpperInvariant();
                 MenuKit.Label(rt, kind + "  ·  " + len + (def.Reversed ? "  ·  REVERSE" : ""),
                     MenuKit.Tiny, new Vector2(0f, 0.5f), new Vector2(16f, -13f),
                     TextAnchor.MiddleLeft, MenuKit.Dim, span * 0.7f, height: 22f);

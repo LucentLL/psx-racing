@@ -80,6 +80,10 @@ namespace PSXRacing.EditorTools
             string page = where.Substring(0, cut), size = where.Substring(cut + 1);
             m1222Pages.TryGetValue(page, out string was);
             m1222Pages[page] = (was == null ? "" : was + "  ") + size + " " + pages + "p " + Mathf.RoundToInt(-low / bodyH * 100f) + "%";
+            // the car turned round, as a drag turns it: its plate
+            if (page.EndsWith("_rear"))
+                foreach (var v in Object.FindObjectsByType<CarViewer>())
+                    typeof(CarViewer).GetField("yaw", Any).SetValue(v, 25f);
         }
 
         static void M1222SweepAll(string head, (string name, int w, int h)[] sizes)
@@ -139,6 +143,7 @@ namespace PSXRacing.EditorTools
             P("inventory", "inventory");
             P("stored_parts_none", "parts");
             P("options", "options");
+            if (s.newspaper.Count > 0) P("advert", "buy", ("buyTarget", s.newspaper[0]));
             P("rivals", "rivals");
             {
                 var was = s.blChallenge;
@@ -306,6 +311,7 @@ namespace PSXRacing.EditorTools
                 a.plate = "PSX RACE";
                 P("plate", "plate", ("garageCarId", a.id));
                 P("carmenu", "carmenu", ("garageCarId", a.id));
+                P("carmenu_rear", "carmenu", ("garageCarId", a.id));
                 var sick = s.cars[s.cars.Count - 1];
                 foreach (var k in new[] { "valve_cover_gasket", "oil_leak", "timing_belt", "alignment", "cooling_fail" })
                 {
