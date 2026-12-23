@@ -335,6 +335,8 @@ namespace PSXRacing
             Release();
         }
 
+        static double lastScene; static bool haveScene;
+
         static Vector3 EyeNow()
         {
             var cam = Camera.main;
@@ -349,7 +351,12 @@ namespace PSXRacing
             if (PictureClock.Standing && PictureClock.HoldClouds && !reset && sinceReset >= 32) return;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             if (!Ensure()) { Off(); return; }
-            Step(EyeNow(), Time.deltaTime, true);
+            // the wind by the race's clock: a replay goes back to the sky the moment had (a jump marches it afresh)
+            double scene = RaceReplay.SceneTime;
+            float dt = haveScene && PictureClock.On ? (float)(scene - lastScene) : Time.deltaTime;
+            lastScene = scene; haveScene = true;
+            if (Mathf.Abs(dt) > 1f) reset = true;
+            Step(EyeNow(), dt, true);
             TickMsTotal += (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
             TickCount++;
         }

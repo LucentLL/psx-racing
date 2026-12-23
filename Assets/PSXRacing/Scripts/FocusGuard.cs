@@ -144,12 +144,12 @@ namespace PSXRacing
         {
             if (!Frozen) return;
             Frozen = false;
-            AudioListener.pause = false;
+            AudioListener.pause = RaceReplay.HoldsClock;
             // NOT while the pause menu has it. Coming back with Escape opens
             // the menu and thaws in the same frame, and if the menu wins the
             // race, restoring the clock here would un-pause a game the player
             // has just paused. PauseMenu puts it back itself on close.
-            if (!PauseMenu.IsOpen) Time.timeScale = savedScale;
+            if (!PauseMenu.IsOpen && !RaceReplay.HoldsClock) Time.timeScale = savedScale;   // (nor a paused replay's)
             if (panel != null) panel.SetActive(false);
         }
 

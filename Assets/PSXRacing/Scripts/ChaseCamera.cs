@@ -2373,7 +2373,7 @@ namespace PSXRacing
             if (impact)
             {
                 float s = trauma * trauma;
-                float t = Time.time * shakeFrequency + shakeSeed;
+                float t = (float)RaceReplay.SceneTime * shakeFrequency + shakeSeed;   // (a replay shakes as the drive did)
                 nx += (Mathf.PerlinNoise(t, 0f) * 2f - 1f) * shakeAngleDeg * s;
                 ny += (Mathf.PerlinNoise(0f, t) * 2f - 1f) * shakeAngleDeg * s;
                 nz += (Mathf.PerlinNoise(t, t) * 2f - 1f) * shakeAngleDeg * s * 1.6f;
@@ -2384,7 +2384,7 @@ namespace PSXRacing
             {
                 // A different noise lane (offset seed) at the road-noise
                 // frequency, so the two shakes do not phase-lock.
-                float t = Time.time * speedShakeHz + shakeSeed + 37f;
+                float t = (float)RaceReplay.SceneTime * speedShakeHz + shakeSeed + 37f;
                 nx += (Mathf.PerlinNoise(t, 0f) * 2f - 1f) * speedAng;
                 ny += (Mathf.PerlinNoise(0f, t) * 2f - 1f) * speedAng;
                 nz += (Mathf.PerlinNoise(t, t) * 2f - 1f) * speedAng * 0.6f;

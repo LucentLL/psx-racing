@@ -139,7 +139,7 @@ namespace PSXRacing
             // the beam faces the camera about Y, and sweeps slowly about the axis it faces along
             Vector3 to = cam.transform.position - basePos; to.y = 0f;
             if (to.sqrMagnitude < 1e-4f) to = Vector3.forward;
-            float sweep = 6f * Mathf.Sin(Time.time * 2f * Mathf.PI * 0.12f + l.gate * 1.7f);
+            float sweep = 6f * Mathf.Sin((float)RaceReplay.SceneTime * 2f * Mathf.PI * 0.12f + l.gate * 1.7f);
             var face = Quaternion.LookRotation(-to.normalized, Vector3.up);
             var rot = face * Quaternion.AngleAxis(sweep, Vector3.forward);
             // INSIDE THE FAR PLANE: the city camera's far clip (the tile ring, about 500 m on PC) cut the beam off
@@ -161,7 +161,7 @@ namespace PSXRacing
             float near = Mathf.InverseLerp(15f, 60f, dist), far = 1f - Mathf.InverseLerp(2500f, 3000f, dist);
             l.beamMat.SetFloat("_Strength", 0.7f * a * near * far);
             l.coreMat.SetFloat("_Strength", 0.9f * a * near * far);
-            float breathe = 0.8f + 0.2f * Mathf.Sin(Time.time * 2f * Mathf.PI);
+            float breathe = 0.8f + 0.2f * Mathf.Sin((float)RaceReplay.SceneTime * 2f * Mathf.PI);
             l.bandMat.SetFloat("_Strength", Mathf.Lerp(0.55f, 1.1f, night) * level * breathe);
             l.postMat.SetFloat("_Strength", Mathf.Lerp(0.8f, 1.4f, night) * level);
             l.beamMat.SetColor("_Color", col); l.coreMat.SetColor("_Color", Color.Lerp(col, Color.white, 0.35f));
