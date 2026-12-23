@@ -1140,18 +1140,19 @@ namespace PSXRacing.City
                     var eb = map.edges[b2.id]; int nb2 = js.nodes.Contains(eb.a) ? eb.a : eb.b;
                     if (Vector2.Dot(OutDir(e, n), OutDir(eb, nb2)) > 0.5f) partners.Add(b2.id);
                 }
+                float cut9 = 0f;
                 foreach (var la in spCarry)
                 {
                     byte kd = lay.kind[la.k];
                     bool edgeLn = kd == LineModel.KEdgeP || kd == LineModel.KEdgeM;
                     bool fork = fork9 == la.k; if (edgeLn && !fork && (inner9 == la.k || inner9 == -2)) continue;
-                    if (SpOneLinesOn) { float to = fork ? 0f : edgeLn ? oldEdge : old; if (to >= row - gap7) continue; sOld = fromA ? to : e.length - to; }
+                    if (SpOneLinesOn) { float to = fork ? 0f : edgeLn ? oldEdge : old; cut9 = 0f; if (split9 && a.id == sT && to < 0.5f) to = Mathf.Max(to, cut9 = SpSwingCut(map, js, sT, la.k, sH1, sH2)); if (to >= row - gap7) continue; sOld = fromA ? to : e.length - to; }
                     else if (edgeLn)
                     {
                         bool armLeft = fromA ? la.lat > 0f : la.lat < 0f;
                         if (!(armLeft ? shL : shR) || !RaRibbonPaints(e, la.k)) continue;
                     }
-                    bool nine = spHost9a >= 0 && (fork || a.id == spHost9a || a.id == spHost9b) && (fromA ? sOld : e.length - sOld) < 1f;   // (ROADSALL) the line's place on the one curve, met at the node
+                    bool nine = spHost9a >= 0 && (fork || a.id == spHost9a || a.id == spHost9b) && (cut9 > 0f || (fromA ? sOld : e.length - sOld) < 1f);   // (ROADSALL) the line's place on the one curve, met at the node
                     float meet7 = !nine && SpOneLinesOn && host && edgeLn && oldEdge < 1f ? SpEdgeMeet(map, js, e, la, spl ? SpSplitOther(map, js, a.id, la, sT, sH1, sH2) : a.id == hostA ? hostB : hostA) : 0f;
                     var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip(); st.armA = a.id; st.armB = nine ? SpPartner9(a.id, la.k) : -1;
                     float PH = lay.half; st.half = PH; st.slot = slot;
