@@ -956,6 +956,28 @@ namespace PSXRacing
             { "flatsix_turbo_96", "flatsix_coupe_87" },    // the 993 first build -> his whale tail
         };
 
+        /// <summary>
+        /// Rows whose stand-in by score was another kind of car (12-22: the `88 Accord coupe drove in the 22B's
+        /// arches and big wing), on a better fitting shell among the same current models. The rule of 12-05 stands:
+        /// only rows that rule 3 placed ("chosen randomly and replaced"), never one that follows his own words
+        /// (<see cref="OwnTwin"/>). Only clear cases: the same body type and years, or a sister row of the same car
+        /// already wears the shell. Everything less clear is a table for the owner, not a line here. Not the
+        /// SILEIGHTY (fastback_96 is its body): on that shell it would be a starter car again
+        /// (CarMarket.PickStarters asks for both keys) and PerfTour's fixed car would weigh something else.
+        /// </summary>
+        public static readonly Dictionary<string, string> OwnFit = new Dictionary<string, string>
+        {
+            { "honda_accord_coupe__88", "coupe_88" },              // a 1988 two-door notchback; was the 22B
+            { "ac_cars_427_s_c__66", "roadster_na_popup" },        // an open car, as the Shelby Cobra 427 `67; was the 911
+            { "lotus_elise_sport_190__98", "roadster_99" },        // an open car, as the Motor Sport Elise `99; was the whale tail
+        };
+
+        static bool Fitted(CarSpec car, out string shell)
+        {
+            shell = null;
+            return car != null && car.id != null && OwnFit.TryGetValue(car.id, out shell) && !IsWithdrawn(shell);
+        }
+
         /// <summary>No row placed by score takes a shell past this many rows while a runner-up has room, so
         /// the dealer is not forty of one car.</summary>
         public const int PlacedCap = 25;
@@ -965,6 +987,7 @@ namespace PSXRacing
         public static string Own(CarSpec car, string key)
         {
             if (OwnerShell(key)) return key;
+            if (Fitted(car, out var fit)) return fit;
             int year = car != null ? car.modelYear : 0;
             if (key == Default) return year >= 1999 ? "rx7_fd_99" : "rx7_fd_93";
             if (key == "supra_a80") return year > 0 && year < 1993 ? "gt_liftback_88" : "gt_liftback_97";
@@ -975,6 +998,14 @@ namespace PSXRacing
         /// <summary>True when this row's shell was placed by score (rule 3: no twin), i.e. a placeholder until
         /// its own model exists.</summary>
         public static bool IsPlaced(CarSpec car)
+        {
+            return NoTwin(car) && !Fitted(car, out _);
+        }
+
+        /// <summary>Rule 3 applies: neither his own shell nor the direct twin of one. The rows of
+        /// <see cref="OwnFit"/> are in here too: <see cref="BuildPlacement"/> goes on counting them where the score
+        /// put them, so giving one a better shell can never re-body another car.</summary>
+        static bool NoTwin(CarSpec car)
         {
             string k = OldKeyFor(car);
             return !OwnerShell(k) && k != Default && k != "supra_a80"
@@ -1033,7 +1064,7 @@ namespace PSXRacing
             var todo = new List<CarSpec>();
             foreach (var c in CarCatalog.All)
             {
-                if (IsPlaced(c)) { todo.Add(c); continue; }
+                if (NoTwin(c)) { todo.Add(c); continue; }
                 string k = Own(c, OldKeyFor(c));
                 // cars2-1222: the 3000GT rows still count against the GT Liftback 97 they left: that shell is over
                 // the cap with them and under it without, so their move would have re-bodied other cars.

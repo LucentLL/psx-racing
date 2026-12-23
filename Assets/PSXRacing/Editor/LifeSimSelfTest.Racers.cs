@@ -20,6 +20,14 @@ namespace PSXRacing.EditorTools
                   notLegal + " of " + seen);
             var spec = CarCatalog.All.Count > 0 ? CarCatalog.All[0] : null;
             Check(spec != null && CarModelLibrary.KeyFor(spec) == CarModelLibrary.KeyFor(spec), "a row's shell is deterministic");
+            // cars3-1222: the few placed rows on a better fitting shell. A mistyped id would do nothing, silently.
+            int fitOk = 0;
+            foreach (var kv in CarModelLibrary.OwnFit)
+            {
+                var c = CarCatalog.Get(kv.Key);
+                if (c != null && CarModelLibrary.OwnerShell(kv.Value) && CarModelLibrary.KeyFor(c) == kv.Value) fitOk++;
+            }
+            Check(fitOk == CarModelLibrary.OwnFit.Count, "the rows of OwnFit wear the shells it names", fitOk + " of " + CarModelLibrary.OwnFit.Count);
             RaceHandoff.ClearAll();
         }
     }
