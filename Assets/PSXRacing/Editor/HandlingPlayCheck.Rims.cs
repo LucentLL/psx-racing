@@ -385,6 +385,7 @@ namespace PSXRacing.EditorTools
                                     Md(dCpu[2]).ToString("0.000") + " and " + (Md(dBoth[2]) - Md(dCpu[2])).ToString("0.000"));
             foreach (var d in disc) if (d != null) d.forceRenderingOff = false;
             Object.Destroy(pane); Object.Destroy(paneMat);
+            if (!string.IsNullOrEmpty(dir)) { Directory.CreateDirectory(dir); File.WriteAllText(Path.Combine(dir, "cost.txt"), HandlingPlayCheck.log.ToString()); }
             if (!string.IsNullOrEmpty(dir))
                 foreach (bool on in new[] { false, true })
                 {
