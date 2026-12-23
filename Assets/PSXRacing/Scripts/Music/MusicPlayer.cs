@@ -159,7 +159,6 @@ namespace PSXRacing
             MusicEar.Watch();
             var was = moment;
             moment = MusicWhen.Now();
-            MusicEar.Covered(moment == MusicMoment.Loading);
             var row = MusicWhen.Of(moment);
             Keys();
             StepTracks();

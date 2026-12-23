@@ -19,8 +19,12 @@ namespace PSXRacing
     /// tools/music/read_capture.py makes the WAV, the picture and the numbers of it.
     ///
     /// In the built game: PSXRacing.exe -batchmode -psx-music-check OUTFOLDER [-psx-music-venues A;B] [-psx-music-folder TRACKS].
-    /// With -psx-music-clock nothing is recorded: the recorder is a C# filter itself, and a clean-up of the game's
-    /// memory holds the mixer up through it. Only how long the music stood still is measured then, as in the game.
+    /// With -psx-music-clock nothing is recorded, only how long the music stood still is measured. The recorder is a
+    /// filter written in C# (OnAudioFilterRead), and from the first call of one such filter on, a clean-up of the
+    /// game's memory (GC) stops the sound card's mixer thread for as long as it takes - also when the filter is
+    /// switched off or gone again. Measured apart on 12-22: 0.42 to 0.54 s clean-ups, the mixer went on through all
+    /// of them before the first C# filter and through none after it. AudioToneChain on the scene's listener is one:
+    /// that is the hole of 1.0 s in PC137's Uptown load. Without any C# filter the music would play on.
     /// In the editor: Editor/MusicPlayCheck.cs. INERT without the argument, and in any run that is not muted (MasterOut).
     /// </summary>
     public sealed partial class MusicRun : MonoBehaviour
