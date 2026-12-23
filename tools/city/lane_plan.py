@@ -49,7 +49,9 @@ CHAINS = os.environ.get('LP_CHAINS', '')                # write the list of road
 RELAYS = os.environ.get('LP_RELAYS', '')                # the game's list of relays (edge, end, length): the lanes stand still there
 KEEP_MEDIANS = os.environ.get('LP_MEDIANS', '0') != '0'  # (12-22, being measured: 1) a divided road keeps the median it has today (0: only 0.6 m between the carriageways)
 GAIN_RUN_M = 150.0
+FOUR_M = float(os.environ.get('LP_FOUR', '13.6'))
 MIXED_TO_ONE = True
+GAIN_ALL = os.environ.get('LP_GAINALL', '1') == '1'; GAIN_LOG = os.environ.get('LP_GAINLOG', '')
 DEBUG_EDGES = set(int(x) for x in os.environ.get('LP_DEBUG', '').split(',') if x)
 MAX_SHIFT = 2.0          # a centre further than this off the map line: the survey side is something else (unknown)
 UNK = -32768
@@ -310,7 +312,25 @@ def main():
     CH = [chain_samples(ch) for ch in chains]
     newProf = {}
     for e in edges: newProf[e["i"]] = e["prof"]
-    bays_gone = kept_end = 0; ownFit = {}
+    def four_beside(cis):
+        # the same road carries four lanes or more where these chains end (a carriageway of two and more counts as half of them)
+        own = {ei for ci in cis for ei, _ in chains[ci]}; nm = edges[chains[cis[0]][0][0]]["name"]
+        if not nm: return False
+        for ci in cis:
+            for ei, _ in (chains[ci][0], chains[ci][-1]):
+                for n in (edges[ei]["a"], edges[ei]["b"]):
+                    for o in nodeE[n]:
+                        if o not in own and edges[o]["name"] == nm and lanes_of(edges[o]["prof"]) >= (2 if edges[o]["oneway"] else 4): return True
+        return False
+    def road_m(cis): return sum(edges[ei]["length"] for ci in cis if ci in ownW for ei, _ in chains[ci])      # the surveyed blocks of one road
+    def gain_of(Wm, cis):
+        # (12-22, checked on the State's aerials) the lanes a surveyed width gives a two-way road the map gives fewer: 16.5 m four and
+        # a centre turn lane; 13.6 m four (four lanes of 3.05 m and two gutters are 13.1 m); 12.8 - 13.6 m four only beside a piece
+        # of the same road that has them. Atando Avenue: 12.9 and 13.4 m, two lanes in the photograph; Monroe Road: 14.1 m, four
+        if all(edges[ei]["cls"] == 0 for ci in cis for ei, _ in chains[ci]): return None      # a residential street that wide has parked cars
+        if Wm >= 16.5: return 3
+        return 2 if Wm >= FOUR_M or Wm >= 12.8 and four_beside(cis) else None
+    bays_gone = kept_end = 0; ownFit, ownW = {}, {}
     for ci, ch in enumerate(chains):
         eis = [ei for ei, _ in ch]
         # (LANES-3) a split edge (an undivided road opening into carriageways) keeps its count: the chain changes only if it already has the new one
@@ -322,17 +342,17 @@ def main():
         wv = [d["L"] + d["R"] for d in steady if d["L"] is not None and d["R"] is not None]
         if len(wv) < 1 or len(wv) * 2 < len(steady): continue
         Wm = med(wv)
-        fit = int((Wm + LANE_TOL) / REAL_LANE); ownFit[ci] = fit
+        fit = int((Wm + LANE_TOL) / REAL_LANE); ownFit[ci] = fit; ownW[ci] = Wm
         q = p
         if edges[eis[0]]["oneway"]:
             while lanes_of(q) > max(1, fit) and q in OW and OW[q] > 1: q -= 1
         else:
             while lanes_of(q) > max(2, fit) and q in TW_DOWN: q = TW_DOWN[q]
         # STANDARD CROSS-SECTIONS (LANES-2, the coordinator's rule): a two-way street surveyed on both sides over a steady
-        # 150 m or more: 12.8 m paved = four lanes, 16.5 m = four lanes and a centre turn lane; 9.5 - 12.8 m stays two
+        # 150 m or more: 13.6 m paved = four lanes, 16.5 m = four lanes and a centre turn lane (gain_of); 9.5 - 13.6 m stays two
         # lanes (a tagged centre turn lane stays) and the extra is parking / bike lane outside the edge line
         if not edges[eis[0]]["oneway"] and len(wv) * STEP >= GAIN_RUN_M:
-            want = 3 if Wm >= 16.5 else 2 if Wm >= 12.8 else None
+            want = gain_of(Wm, [ci])
             if want is not None and lanes_of(want) > lanes_of(q) and not (q == 1 and want == 2):
                 q = want
         if DEBUG_EDGES & set(eis): print("DEBUG chain", eis[:6], "p", LC.PROFILES[p][0], "mixed", mixed, "Wm %.2f" % Wm, "wv", len(wv), "steady", len(steady), "q", LC.PROFILES[q][0])
@@ -354,7 +374,7 @@ def main():
                 if not w_: continue
                 wm_ = med(w_); f_ = int((wm_ + LANE_TOL) / REAL_LANE)
                 if lanes_of(pr) > max(2 if not edges[eis[0]]["oneway"] else 1, f_): wrong = True
-                if not edges[eis[0]]["oneway"] and len(w_) * STEP >= 50.0 and (wm_ >= 16.5 and lanes_of(pr) < 5 or wm_ >= 12.8 and lanes_of(pr) < 4): wrong = True
+                if not edges[eis[0]]["oneway"] and len(w_) * STEP >= 50.0 and lanes_of(pr) < (lambda g_: 0 if g_ is None else lanes_of(g_))(gain_of(wm_, [ci])): wrong = True
             if not wrong: continue
         if any(ei in spltEdges and edges[ei]["prof"] != q for ei in eis): continue
         ok = True
@@ -431,6 +451,12 @@ def main():
     for g, cis in grp.items():
         counts = {lanes_of(newProf[chains[ci][0][0]]) for ci in cis}
         changed = any(newProf[ei] != edges[ei]["prof"] for ci in cis for ei, _ in chains[ci])
+        if not changed and len(cis) > 1 and GAIN_ALL and not edges[chains[cis[0]][0][0]]["oneway"]:
+            # (12-22) a road of short blocks: its 150 m are measured over the whole of it (Monroe Road's blocks at Buford Avenue)
+            wv = [d["L"] + d["R"] for ci in cis for d in CH[ci][0] if not d["jz"] and d["L"] is not None and d["R"] is not None]
+            if road_m(cis) >= GAIN_RUN_M and len(wv) >= 4:
+                g_ = gain_of(med(wv), cis); changed = g_ is not None and lanes_of(g_) > max(counts)
+                if changed: stats["roads of short blocks looked at for more lanes"] += 1
         if not changed: continue
         if len(cis) > 1:
             # the road's ONE count, from all its chains' steady survey (the same rule as a chain's)
@@ -445,9 +471,19 @@ def main():
                     while lanes_of(qg) > max(1, fit) and qg in OW and OW[qg] > 1: qg -= 1
                 else:
                     while lanes_of(qg) > max(2, fit) and qg in TW_DOWN: qg = TW_DOWN[qg]
-                    if len(wv) * STEP >= GAIN_RUN_M:
-                        want = 3 if Wm >= 16.5 else 2 if Wm >= 12.8 else None
-                        if want is not None and lanes_of(want) > lanes_of(qg) and not (qg == 1 and want == 2): qg = want
+                    if road_m(cis) >= GAIN_RUN_M and len(wv) >= 4:
+                        want = gain_of(Wm, cis)
+                        if want is not None and lanes_of(want) > lanes_of(qg) and not (qg == 1 and want == 2):
+                            # (12-22) lanes the map does not know are a guess from the width: they stand only where EVERY surveyed piece
+                            # of the road is that wide (Atando Avenue: 13.2 m by a wide shoulder, 11.1 m past Leota Drive; the State
+                            # aerial shows two lanes on both)
+                            def thin_(w): return [ci for ci in cis if ci in ownW and ownW[ci] < (16.0 if w == 3 else 12.3) and sum(edges[ei]["length"] for ei, _ in chains[ci]) >= 60.0]
+                            thin = thin_(want)
+                            if thin and want == 3 and lanes_of(qg) < 4 and not thin_(2): want, thin = 2, []      # four fit all along it
+                            if thin and GAIN_ALL: stats["roads not given more lanes (a piece of them is too narrow)"] += 1
+                            else: qg = want
+                            if GAIN_LOG: open(GAIN_LOG, 'a', encoding='utf-8').write('%s\t%s\t%d -> %d\t%.2f\t%s\t%s\n' % ('no' if thin else 'yes', edges[chains[cis[0]][0][0]]["name"], lanes_of(pg), lanes_of(want), Wm,
+                                ' '.join('%.1f/%.0fm' % (ownW.get(ci, 0), sum(edges[ei]["length"] for ei, _ in chains[ci])) for ci in cis), ' '.join(str(chains[ci][0][0]) for ci in cis)))
                 # (LANES-4) a piece whose own surveyed width carries the lanes it has never loses them to the rest of the road:
                 # then the whole road keeps its tagged counts
                 robbed = any(lanes_of(qg) < lanes_of(edges[ei]["prof"]) <= ownFit.get(ci, 0) for ci in cis for ei, _ in chains[ci])
@@ -987,6 +1023,20 @@ def main():
         ex = me + ot - ROOM[ci, i]
         if ex > 0.01: twinCap[ci, i, k_] = me - (0.5 if r_ is not None else 1.0) * ex; cutk += 1
     stats["samples: inner kerbs kept off the other carriageway"] = cutk
+    # (12-22) ... and where a kerb has one place for the two pieces that meet at a junction, that place too: a median's nose was
+    # lost there, the kerb standing 0.2 m too far in over the last 30 m (N Sharon Amity at Shamrock)
+    if KEEP_MEDIANS:
+        low_ = {}
+        for (ci, end, k_), key in kvar.items():
+            if ci not in PAVE or PAVE[ci][k_] is None: continue
+            i = 0 if end == 0 else len(CH[ci][0]) - 1; d = CH[ci][0][i]; c_ = twinCap.get((ci, i, k_))
+            if c_ is None: continue
+            sh_ = LC.PROFILES[newProf[d["ei"]]][3 if (k_ == 0) == d["fwd"] else 4]
+            c_ = max(c_, baseK[ci][i][k_] + (1.0 if k_ == 0 else -1.0) * SHIFT[ci][i + 1] - sh_ + 0.15)
+            if c_ < kval[key] - 0.01: low_[key] = min(low_.get(key, 1e9), c_)
+        for key, c_ in low_.items(): kval[key] = c_
+        for me, key in kvar.items(): edgePin[me] = kval[key]
+        stats["kerb places at junctions held off a median"] = len(low_)
     for ci in {k[0] for k in edgePin} | {k[0] for k in twinCap}: PAVE[ci] = pave_long(ci)
     for ci in raw_shift:
         if ci in PAVE: continue
