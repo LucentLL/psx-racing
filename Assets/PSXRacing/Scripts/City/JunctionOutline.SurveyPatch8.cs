@@ -789,8 +789,15 @@ namespace PSXRacing.City
                 foreach (var cw in CitySignals.Crosswalks(map, t))
                 {
                     var ce = map.edges[cw.edge]; bool atA = ce.a == cw.node; float d = atA ? Mathf.Max(cw.sNear, cw.sFar) : ce.length - Mathf.Min(cw.sNear, cw.sFar);
-                    long key = ((long)cw.edge << 1) | (atA ? 0L : 1L); d += CitySignals.CpLeanOf(map, cw) + SpSeamBackM; if (MouthPlanOn) d = Mathf.Max(d, atA ? cw.sStop : ce.length - cw.sStop);   // (MEDIANS-1222) the stop bar hides the seam
+                    long key = ((long)cw.edge << 1) | (atA ? 0L : 1L); d += CitySignals.CpLeanOf(map, cw) + SpSeamBackM; if (MouthPlanOn) { float bar = atA ? cw.sStop : ce.length - cw.sStop; d = ce.oneway && !atA ? bar : Mathf.Max(d, bar); }   // (MEDIANS-1222) the stop bar hides the seam
                     if (!spSeamFar.TryGetValue(key, out float o) || d > o) spSeamFar[key] = d;
+                }
+                // (MEDIANS-1222) a divided road's halves change their asphalt on ONE line, the stop bar's, carried across to the half that leaves the junction
+                if (MouthPlanOn) foreach (var cw in CitySignals.Crosswalks(map, t))
+                {
+                    if (cw.twin < 0) continue; var ce = map.edges[cw.edge]; var te = map.edges[cw.twin >> 1]; bool atA = ce.a == cw.node, tA = (cw.twin & 1) == 0; if (!ce.oneway || !te.oneway || atA || !tA) continue;   // (ce arrives, te leaves)
+                    CityElevation.ProjectOn(te, ce.PointAt(cw.sStop), out float sT); if (!spSeamFar.TryGetValue(cw.twin, out float dT)) continue; if (sT < dT - 2f || sT > dT + 8f) continue;   // (a slanted crosswalk's outermost corner may stand a step past the line)
+                    spSeamFar[cw.twin] = sT;
                 }
                 // (MEDIANS-1222) a road between two nodes of one signal is the junction's own pavement: the crossing between a divided road's halves
                 if (MouthPlanOn) foreach (var j in CitySignals.All(map, t)) if (j.signal && j.nodes != null && j.nodes.Length > 1) foreach (int jn in j.nodes) foreach (int ei in map.nodeEdges[jn]) SpInside(map, j.nodes, jn, ei);

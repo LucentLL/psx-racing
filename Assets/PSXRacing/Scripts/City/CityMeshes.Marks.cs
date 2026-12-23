@@ -1325,8 +1325,9 @@ namespace PSXRacing.City
                 int nB = Mathf.FloorToInt((hi - lo + gap) / (bar + gap));
                 if (nB < 2) { MarkStats.crosswalksSkipped++; continue; }
                 float start = 0.5f * (lo + hi) - 0.5f * (nB * bar + (nB - 1) * gap);
-                var pieces = new List<Vector2[]>(nB);
-                if (DotTwoLines(e))
+                var pieces = new List<Vector2[]>(nB); bool onTop = CitySignals.CpOnFan(map, t, cw);
+                if (onTop) { }   // (MEDIANS-1222) CitySignals.CpFanPaint lays the whole of it
+                else if (DotTwoLines(e))
                 {
                     // DOT-1: below class 2, two transverse lines (0.3 m) at the crosswalk's edges (MUTCD 3B.18)
                     const float tl = 0.3f;
@@ -1337,14 +1338,14 @@ namespace PSXRacing.City
                 else
                 for (int i = 0; i < nB; i++)
                 {
-                    float x0 = start + i * (bar + gap);
+                    float x0 = start + i * (bar + gap); if (CitySignals.CpTwins(map, cw, x0 + 0.5f * bar)) continue;
                     if (cw.k != 0f) { float k0 = cw.k * x0, k1 = cw.k * (x0 + bar); pieces.Add(new[] { new Vector2(x0, sLo + k0), new Vector2(x0 + bar, sLo + k1), new Vector2(x0 + bar, sHi + k1), new Vector2(x0, sHi + k0) }); continue; }
                     pieces.Add(new[] { new Vector2(x0, sLo), new Vector2(x0 + bar, sLo), new Vector2(x0 + bar, sHi), new Vector2(x0, sHi) });
                 }
                 // (MEDIANS-1222) a slanted crosswalk: its rows break at every bar's corners, its stretch reaches from the first to the last
-                float[] kb = null; if (cw.k != 0f && !DotTwoLines(e)) { var q = new List<float>(); foreach (var pc in pieces) foreach (var v in pc) q.Add(v.y); q.Sort(); sLo = q[0]; sHi = q[q.Count - 1]; var o = new List<float>(); foreach (float v in q) if (o.Count == 0 || v - o[o.Count - 1] > 0.02f) o.Add(v); if (sHi - o[o.Count - 1] > 1e-4f) o.Add(sHi); kb = o.ToArray(); }
+                float[] kb = null; if (cw.k != 0f && !onTop && !DotTwoLines(e)) { var q = new List<float>(); foreach (var pc in pieces) foreach (var v in pc) q.Add(v.y); q.Sort(); sLo = q[0]; sHi = q[q.Count - 1]; var o = new List<float>(); foreach (float v in q) if (o.Count == 0 || v - o[o.Count - 1] > 0.02f) o.Add(v); if (sHi - o[o.Count - 1] > 1e-4f) o.Add(sHi); kb = o.ToArray(); }
                 var tg = e.TangentAt(0.5f * (sLo + sHi));
-                AddMark(new PaintMark { style = MkGlyph, edge = e.index, s0 = sLo, s1 = sHi, pieces = pieces, bps = kb ?? (DotTwoLines(e) ? new[] { sLo, sLo + 0.3f, sHi - 0.3f, sHi } : new[] { sLo, sHi }), what = "crosswalk",
+                if (!onTop) AddMark(new PaintMark { style = MkGlyph, edge = e.index, s0 = sLo, s1 = sHi, pieces = pieces, bps = kb ?? (DotTwoLines(e) ? new[] { sLo, sLo + 0.3f, sHi - 0.3f, sHi } : new[] { sLo, sHi }), what = "crosswalk",
                                         hdg = Mathf.Repeat(Mathf.Atan2(tg.x, tg.y) * Mathf.Rad2Deg, 360f) });
                 // every line stops at the stop bar (the patch side of it is the crosswalk's)
                 bool atA = e.a == cw.node;

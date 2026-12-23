@@ -83,7 +83,7 @@ namespace PSXRacing.City
                     float m = trims.TrimAt(e, n), m0 = atA ? m : e.length - m, dir = atA ? 1f : -1f, cwN = m0 + dir * CrossInsetM, cwF = m0 + dir * (CrossInsetM + CrossWideM);
                     bool armOk = DotArmWalks(map, e, n, cwN, cwF) || (!warrant && tier == CityTier.T1 && !DotArmLostWalk(map, e, cwN, cwF));
                     var a = new CpArm { e = e, node = n, atA = atA, arrives = !e.oneway || !atA, mouth = m, key = ((long)ei << 1) | (atA ? 0L : 1L) };
-                    a.today = walks && armOk && CrosswalkFits(map, trims, e, n); a.narrow = walks && armOk && !a.today && DotNarrowFits(map, trims, e, n);
+                    a.today = walks && armOk && !CpLoop(e) && CrosswalkFits(map, trims, e, n); a.narrow = walks && armOk && !a.today && !CpLoop(e) && DotNarrowFits(map, trims, e, n);
                     if (e.tunnel || e.link || e.cls >= 5 || e.length < 6f || trims.Internal(ei)) continue;                    // (a ramp, a freeway: the rule's answer stands, none)
                     // where the arm has no mouth of its own (clipped onto a host, or its half ends on the crossing road): the first place clear of every other road here
                     if (trims.BranchAt(e, n) >= 0 || !trims.patch[n] || m < 0.5f) a.mouth = m = CpClear(map, ns, a, m);
@@ -252,6 +252,13 @@ namespace PSXRacing.City
         }
 
         /// <summary>The bars over the gap between a divided road's halves, in line with theirs (none where a track runs in the gap: its crossing is the rail's).</summary>
+        /// <summary>A divided road's halves that lie over each other at the mouth: a bar of the shared part belongs to the half it lies deeper in, and the other half leaves it out (lat: left of a->b).</summary>
+        public static bool CpTwins(CityMap map, Crosswalk cw, float lat)
+        {
+            if (!CityMeshes.CrossPlanOn || !CityMeshes.MouthPlanOn || cw.twin < 0) return false; var e = map.edges[cw.edge]; var f = map.edges[cw.twin >> 1]; float s = 0.5f * (cw.sNear + cw.sFar); var p = e.PointAt(s); var t = e.TangentAt(s); var q = p + new Vector2(-t.y, t.x) * lat + t * (cw.k * lat);
+            float best = float.MaxValue, at = 0f, side = 0f; for (int i = 0; i + 1 < f.pts.Length; i++) { Vector2 a = f.pts[i], ab = f.pts[i + 1] - a; float l2 = ab.sqrMagnitude; if (l2 < 1e-6f) continue; float u = Mathf.Clamp01(Vector2.Dot(q - a, ab) / l2); var d = q - (a + ab * u); if (d.sqrMagnitude < best) { best = d.sqrMagnitude; at = f.s[i] + u * Mathf.Sqrt(l2); side = ab.x * d.y - ab.y * d.x; } }
+            LineModel.Extents(e, s, out float em, out float ep); LineModel.Extents(f, at, out float fm, out float fp); float pO = lat > 0f ? ep - lat : em + lat, pT = (side > 0f ? fp : fm) - Mathf.Sqrt(best); if (pT < 0.1f) return false; return e.index < f.index ? pT > pO : pT > pO - 0.9f;
+        }
         static void CpGapPaint(CityMap map, Junction j)
         {
             if (!CityMeshes.CrossPlanOn || crosswalks == null) return; const float bar = 0.6f, gap = 0.6f;
@@ -295,7 +302,7 @@ namespace PSXRacing.City
                     float mS = atA ? m : e.length - m;     // the fan's part: nearer to the node than the mouth
                     float A(float a, float f) { float s = a + len * f; if (!ribbon) return s; return atA ? Mathf.Min(s, mS) : Mathf.Max(s, mS); }
                     for (int i = 0; i <= pcs; i++) { float f = (float)i / pcs; ok &= P(x0, A(a0, f), out var l); ok &= P(x0 + bar, A(a1, f), out var r); q0.Add((l, r)); }
-                    if ((must || !planned) && !ok) return false;
+                    if ((must || !planned) && !ok) return false; if (!must && CpTwins(map, cw, x0 + 0.5f * bar)) return true;
                     if (must) { var mp = 0.25f * (q0[0].l + q0[0].r + q0[pcs].l + q0[pcs].r); var mq = new Vector2(mp.x, mp.z); foreach (int jn in j.nodes) foreach (int oi in map.nodeEdges[jn]) { var o = map.edges[oi]; if (oi != e.index && o.a != o.b && !trims.Internal(oi) && CityMeshes.CpDistTo(o, mq) < o.HalfMax + 0.3f) return false; } }   // (another arm begins there)
                     Cp.fanBars++;
                     for (int i = 0; i < pcs; i++)
@@ -307,13 +314,19 @@ namespace PSXRacing.City
                     }
                     return true;
                 }
-                float nearOut = atA ? sLo : e.length - sHi; nearOut -= Mathf.Abs(cw.k) * Mathf.Max(eM, eP); if (ribbon && nearOut > m - 0.05f) continue; Cp.fanWalks++;
+                if (ribbon && !CpOnFan(map, trims, cw)) continue; ribbon = false; Cp.fanWalks++;   // (one white for the whole crosswalk: the ribbon's own paint, a shade greyer, stands down: CityMeshes.CrosswalkMarks)
                 for (int i = 0; i < nB; i++) Bar(start + i * (bar + gap), false);   // (an unmarked street's ribbon has no paint of its own: whole bars, each corner on the drawn pavement)
                 // out to the kerb: a divided road's inner side is the gap's own paint
                 int inner = 0; if (cw.twin >= 0) { var f = map.edges[cw.twin >> 1]; var mid = f.PointAt((cw.twin & 1) == 0 ? Mathf.Min(8f, f.length) : Mathf.Max(0f, f.length - 8f)); var c = e.PointAt(sLo); var t = e.TangentAt(sLo); inner = Vector2.Dot(mid - c, new Vector2(-t.y, t.x)) > 0f ? 1 : -1; }
                 if (inner >= 0) for (int i = 1; i <= 6; i++) if (!Bar(start - i * (bar + gap), true)) break;
                 if (inner <= 0) for (int i = 0; i < 6; i++) if (!Bar(start + (nB + i) * (bar + gap), true)) break;
             }
+        }
+        /// <summary>Does this crosswalk reach onto the junction's own slab (which has no marking of its own)? Then all of it is laid on the drawn surface: CpFanPaint.</summary>
+        public static bool CpOnFan(CityMap map, CityMeshes.Trims trims, Crosswalk cw)
+        {
+            if (!CityMeshes.CrossPlanOn || !CityMeshes.MouthPlanOn || CityMeshes.CpPatched(map, cw.node)) return false; var e = map.edges[cw.edge]; bool atA = e.a == cw.node; float m = trims.Internal(e.index) ? e.length + 1f : trims.TrimAt(e, cw.node);
+            float sLo = Mathf.Min(cw.sNear, cw.sFar), sHi = Mathf.Max(cw.sNear, cw.sFar); LineModel.Extents(e, 0.5f * (sLo + sHi), out float eM, out float eP); return (atA ? sLo : e.length - sHi) - Mathf.Abs(cw.k) * Mathf.Max(eM, eP) <= m - 0.05f;
         }
         static readonly List<(Vector2 a, Vector2 b)> cpTracks = new List<(Vector2 a, Vector2 b)>();
         /// <summary>How far to either side of the arm's line a slanted crosswalk's far edge reaches out beyond its middle.</summary>

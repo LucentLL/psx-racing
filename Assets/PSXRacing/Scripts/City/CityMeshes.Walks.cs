@@ -690,7 +690,7 @@ namespace PSXRacing.City
             const float near = 30f;
             for (int side = -1; side <= 1; side += 2)
             {
-                if (!WalkSide(map, e, side)) continue;
+                bool inner = false; if (!WalkSide(map, e, side)) { inner = MouthPlanOn && MedianSolidOn && side > 0 && e.oneway && WalkSide(map, e, -1); if (!inner) continue; }   // (MEDIANS-1222) a kerbed street's wide median has its kerb too (MsLeaves: grass or a light rail between the halves)
                 var arr = WalkArr(side);
                 // pass 1: which sections could take a walk (1), and which of
                 // those stand in a divided road's median gap at its nose (2)
@@ -709,8 +709,8 @@ namespace PSXRacing.City
                     if (ApronWidenAt(e, S.s, side) > ApronWalkM) continue;
                     // Five Points round 3: none past where a branch leaves this side
                     if (S.s > walkStopHi[side < 0 ? 0 : 1] + 0.01f || S.s < walkStopLo[side < 0 ? 0 : 1] - 0.01f) continue;
-                    if (MedianSolidOn && MsStripAt(new Vector2(wx, wz) + S.Out(side) * 0.35f, ed.y)) continue;   // (MEDIANS-1222) the median pass lays the land there: a street that turns back beside itself kept its own kerb along the island's pavement
-                    walkMed[k] = 1;
+                    if (MedianSolidOn && (MsStripAt(new Vector2(wx, wz) + S.Out(side) * 0.35f, ed.y) || (MouthPlanOn && side > 0 && e.oneway && MsOwns(e, S.s)))) continue;   // (MEDIANS-1222) the median pass lays the land there: a street that turns back beside itself kept its own kerb along the island's pavement
+                    walkMed[k] = 1; if (inner) { if (!MsLeaves(e, S.s) || SurveyWalkW(map, e, -1, S.s, Cs3WalkW(map, e)) < CurbOnlyMinM) walkMed[k] = 0; continue; }
                     // Five Points: a median keeps its verge, a cross street's side in the gap too
                     if (MedianNoWalkOn && MedianAt(map, trims, new Vector2(wx, wz) + S.Out(side) * MedianProbeOutM, ed.y, out float dTip, out string mName, out _)
                         && dTip <= MedianNoseM)
@@ -721,7 +721,7 @@ namespace PSXRacing.City
 #endif
                     }
                 }
-                if (MedianNoWalkOn) MedianSkipRuns(n);
+                if (MedianNoWalkOn && !inner) MedianSkipRuns(n);
                 // pass 2: the walk at each kept section
                 for (int k = 0; k < n; k++)
                 {
@@ -741,6 +741,7 @@ namespace PSXRacing.City
 #endif
                         continue;
                     }
+                    if (inner) { float wk = WalkClear(map, trims, pw, outw, ed.y + CurbH, CurbOnlyW); if (wk >= CurbOnlyMinM && !WalkOnPavement(map, trims, pw, outw, wk, ed.y, e.index)) arr[k] = wk; continue; }
                     if (k == 0 || k == n - 1)
                     {
                         int node = k == 0 ? e.a : e.b;

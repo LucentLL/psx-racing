@@ -346,6 +346,13 @@ namespace PSXRacing.City
             float u = (b.x - a.x) * (p.y - a.z) - (b.z - a.z) * (p.x - a.x), v = (c.x - b.x) * (p.y - b.z) - (c.z - b.z) * (p.x - b.x), w = (a.x - c.x) * (p.y - c.z) - (a.z - c.z) * (p.x - c.x); return (u >= 0f && v >= 0f && w >= 0f) || (u <= 0f && v <= 0f && w <= 0f);
         }
 
+        /// <summary>The asphalt of a strip in front of a junction: the junction's as far as either half beside it still wears it, then the road's own.</summary>
+        static Surface MsSeamSurf(CityMap map, Trims trims, MsRun R, int i, Surface fan)
+        {
+            var a = SpSurfaceAt(map, trims, map.edges[R.e[i]], R.e[i] == R.e[i + 1] ? 0.5f * (R.s[i] + R.s[i + 1]) : R.s[i]); if (a == fan || R.tw[i] < 0) return a;
+            return SpSurfaceAt(map, trims, map.edges[R.tw[i]], R.tw[i] == R.tw[i + 1] ? 0.5f * (R.ts[i] + R.ts[i + 1]) : R.ts[i]) == fan ? fan : a;
+        }
+
         /// <summary>Does this pass own the strip beside carriageway e at s (the older builders lay nothing in it)?</summary>
         static bool MsOwns(CityMap.Edge e, float s)
         {
@@ -443,7 +450,7 @@ namespace PSXRacing.City
                     if (why != null) why[i] = "a track along it"; MsTrackSpan(R.P[i], R.N[i], ra, rb, T, out float d0, out float d1); if (d0 > d1) continue;
                     r2 ??= new byte[n]; t0 ??= new float[n]; t1 ??= new float[n]; t0[i] = d0 - MsRailM; t1[i] = d1 + MsRailM; r2[i] = mid || jn ? MsOpen : MsIsland; continue;
                 }
-                bool open = mid || rail == 1 || jn;
+                bool open = mid || rail == 1 || jn || (MouthPlanOn && (SpInsideSignal(map, trims, e) || SpInsideSignal(map, trims, tw)));   // (no island in the middle of a junction: half a metre of one stood in n3471)
                 if (mid && rail == 0 && !jn && MsLanesAlong(map, qa, qb, T, ra, ya, rb, yb, out var gaps)) { (gp ??= new List<Vector4>[n])[i] = gaps; open = false; }
                 R.st[i] = open ? MsOpen : MsIsland; if (why != null) why[i] = $"gap {g:0.00}{(mid ? (open ? " a road in it" : $" a lane along it, {gp[i].Count} gaps") : "")}{(rail == 1 ? " a track" : "")}{(MsInOpen(own, S) ? " own junction" : "")}{(MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw) ? " twin's junction" : "")}";
             }
@@ -786,7 +793,8 @@ namespace PSXRacing.City
                 bool need = s0 != MsIsland || s1 != MsIsland || R.eA[i] - R.ra[i] > 0.02f || R.rb[i] - R.eB[i] > 0.02f || R.eA[i + 1] - R.ra[i + 1] > 0.02f || R.rb[i + 1] - R.eB[i + 1] > 0.02f || Mathf.Abs(R.ra[i] - R.ra[i + 1]) > 0.1f || Mathf.Abs(R.rb[i] - R.rb[i + 1]) > 0.1f;
                 if (!need) foreach (var (a, b, r0, r1) in from) if ((MsRounded(R, a, -1) && i >= a && R.S[i] < R.S[a] + MsNoseM + 0.5f) || (MsRounded(R, b, +1) && i <= b && R.S[i + 1] > R.S[b] - MsNoseM - 0.5f)) { need = true; break; }
                 if (!need) continue; MsOpenM += R.S[i + 1] - R.S[i];
-                int sf = R.fan[i] >= 0 ? -1 - R.fan[i] : R.fan[i + 1] >= 0 ? -1 - R.fan[i + 1] : R.st[i] == MsOpen ? R.own[i] : R.e[i]; if (sheetFor != sf || sf >= 0) { sheetFor = sf; sheet = buckets[(int)SlotOf(JunctionProfile, sf < 0 ? FanSurface(map, trims, -1 - sf) : (sf != R.e[i] ? SurfaceOf(map.edges[sf], false) : SpSurfaceAt(map, trims, map.edges[sf], R.e[i] == R.e[i + 1] ? 0.5f * (R.s[i] + R.s[i + 1]) : R.s[i])))]; }
+                int sf = R.fan[i] >= 0 ? -1 - R.fan[i] : R.fan[i + 1] >= 0 ? -1 - R.fan[i + 1] : R.st[i] == MsOpen ? R.own[i] : R.e[i]; if (sheetFor != sf || sf >= 0 || MouthPlanOn) { sheetFor = sf; var ow = map.edges[R.e[i]]; bool seam = sf < 0 && MouthPlanOn && SpSeamAt(map, trims, ow, out _);   // (the strip changes its asphalt where the road beside it does: under the stop bar)
+                    sheet = buckets[(int)SlotOf(JunctionProfile, seam ? MsSeamSurf(map, trims, R, i, FanSurface(map, trims, -1 - sf)) : sf < 0 ? FanSurface(map, trims, -1 - sf) : (sf != R.e[i] ? SurfaceOf(map.edges[sf], false) : SpSurfaceAt(map, trims, map.edges[sf], R.e[i] == R.e[i + 1] ? 0.5f * (R.s[i] + R.s[i + 1]) : R.s[i])))]; }
                 float dA = Mathf.Min(R.ra[i], R.ra[i + 1]) - 0.3f, dB = Mathf.Max(R.rb[i], R.rb[i + 1]) + 0.3f; Vector3 v0 = R.V(i, R.inner == 1 ? R.ra[i] : dA, -MsDrop), v1 = R.V(i, R.inner == 2 ? R.rb[i] : dB, -MsDrop), v2 = R.V(i + 1, R.inner == 2 ? R.rb[i + 1] : dB, -MsDrop), v3 = R.V(i + 1, R.inner == 1 ? R.ra[i + 1] : dA, -MsDrop);
                 MsSheet(sheet, o, v0, v1, v2, R.S[i], R.S[i + 1]); MsSheet(sheet, o, v0, v2, v3, R.S[i], R.S[i + 1]);
             }
