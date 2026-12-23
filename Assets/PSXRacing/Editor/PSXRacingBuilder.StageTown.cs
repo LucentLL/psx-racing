@@ -77,7 +77,8 @@ namespace PSXRacing.EditorTools
                 case "black": return MakeMat(MeshPrefix + "TownBlack", LureTex + "metal_roof.png", tint: new Color(0.10f, 0.10f, 0.11f));
                 case "galv": return MakeMat(MeshPrefix + "TownGalv", LureTex + "metal_roof.png", tint: new Color(0.62f, 0.64f, 0.66f));
                 case "lantern": return MakeMat(MeshPrefix + "TownLantern", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(1.25f, 1.08f, 0.70f));
-                case "grass": return MakeMat(MeshPrefix + "TownGrass", Root + "/Art/City/Pack/grass_7_city.png");
+                case "lawn": return LwGrass("TownLawn", LwRepeat, true);   // (bldgmtn 12-23, MtnLawns.cs)
+                case "grass": return LwOn ? LwGrass("TownTurf", 4f, false) : MakeMat(MeshPrefix + "TownGrass", Root + "/Art/City/Pack/grass_7_city.png");
                 case "sand": return MakeMat(MeshPrefix + "TownSand", Root + "/Art/Beach/sand_texture_21.png");
                 case "yellow": return MakeMat(MeshPrefix + "TownYellow", Root + "/Art/Buildings/Textures/ConcreteBare.png", tint: new Color(1.25f, 0.92f, 0.22f));
                 case "mulch": return MakeMat(MeshPrefix + "TownMulch", Root + "/Art/City/Pack/mulch_dirt_6_city.png");
@@ -94,6 +95,8 @@ namespace PSXRacing.EditorTools
             public readonly Dictionary<string, List<int>> sub = new Dictionary<string, List<int>>();
             /// <summary>(bldgmtn, the kit) one normal a vertex where a buffer holds modelled pieces (else the mesh computes its own).</summary>
             public List<Vector3> n;
+            /// <summary>(bldgmtn, the lawns) UV2: y how far out of the lawn a corner stands. Null: none written.</summary>
+            public List<Vector2> cov;
             public List<int> Sub(string k) => T(k);
             /// <summary>(lure-town) put before every key: "b2:" gives a NEW building its own materials.</summary>
             public string keyPrefix = "";
@@ -133,6 +136,7 @@ namespace PSXRacing.EditorTools
             var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
             mesh.SetVertices(b.v); mesh.SetUVs(0, b.uv);
             if (b.n != null && b.n.Count == b.v.Count) mesh.SetNormals(b.n);
+            if (b.cov != null) { while (b.cov.Count < b.v.Count) b.cov.Add(Vector2.zero); mesh.SetUVs(2, b.cov); }
             var keys = new List<string>(b.sub.Keys);
             mesh.subMeshCount = keys.Count;
             for (int k = 0; k < keys.Count; k++) mesh.SetTriangles(b.sub[keys[k]], k, false);
@@ -144,7 +148,8 @@ namespace PSXRacing.EditorTools
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mats = new Material[keys.Count];
             for (int k = 0; k < keys.Count; k++) mats[k] = TownMat(keys[k]);
-            if (TnOn && TnLitMesh("Lure" + name)) foreach (var tm in mats) TnMat(tm, true);
+            // (12-23) and taken off again when the older town is built after this one: it shares these materials, and a mesh without UV2 is lit by its UVs
+            if (!TnOn || TnLitMesh("Lure" + name)) foreach (var tm in mats) TnMat(tm, TnOn);
             go.AddComponent<MeshRenderer>().sharedMaterials = mats;
             go.isStatic = true;
             // (black-1220, the owner's black sheets over Lake Lure, 12-19 and 12-20) NEVER STATIC-BATCHED. A town mesh is

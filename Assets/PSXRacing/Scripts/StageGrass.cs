@@ -70,6 +70,13 @@ namespace PSXRacing
             foreach (var e in entries)
             {
                 if (e == null) continue;
+                // (bldgmtn 12-23) a mountain town's lawns come dressed from the scene (evened, at their real size, a colour and leaves a season): nothing of
+                // theirs is written here; the real blades stand on them in the dresses that show grass
+                if (e.role == "townlawn")
+                {
+                    if (e.variants != null) for (int d = 0; d < e.variants.Length; d++) if (e.variants[d] != null && d != (int)Season.Winter && d != Seasons.DressSnow) BladeSet.Add(e.variants[d]);
+                    continue;
+                }
                 Add(e.baseMat);
                 if (e.variants != null) foreach (var m in e.variants) Add(m);
                 AddBlades(e);

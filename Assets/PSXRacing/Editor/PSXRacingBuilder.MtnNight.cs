@@ -21,7 +21,7 @@ namespace PSXRacing.EditorTools
         static int tnCut, tnShop, tnLamps; internal static Dictionary<string, int> tnBy;
         const float TnReach = 9f, TnCell = 9f, TnLampGain = 0.32f, TnShopGain = 2.6f;
         static bool TnOn => Town3On && Environment.GetEnvironmentVariable("PSX_TOWNNIGHT") != "0";
-        static bool TnLitMesh(string n) => (n.Contains("LureTown2B") || n.Contains("LureStreetThings") || n.EndsWith("LureWalks")) && !n.EndsWith("_O3");
+        static bool TnLitMesh(string n) => (n.Contains("LureTown2B") || n.Contains("LureStreetThings") || n.EndsWith("LureWalks") || LwOn && n.Contains("LureLawn_")) && !n.EndsWith("_O3");
 
         static void TnReset() { tnSrc.Clear(); tnCells.Clear(); tnCut = tnShop = tnLamps = tnPorch = 0; }
 

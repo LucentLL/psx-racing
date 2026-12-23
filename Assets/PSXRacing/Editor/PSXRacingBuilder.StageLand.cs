@@ -633,17 +633,20 @@ namespace PSXRacing.EditorTools
                     if (hi - lo > 2.2f) { steep++; continue; }   // a lawn on a 36-degree bank is not a lawn
                     // (bldgmtn) TOWN 3: nor one whose middle climbs a cut bank its four corners miss (green cones against the bank)
                     if (Town3On && T3LawnSteep(worldKeepX0 + c * WorldKeepCell, worldKeepZ0 + r * WorldKeepCell)) { steep++; continue; }
+                    if (LwOn && own && beach[idx] == 0 && LwBank(worldKeepX0 + c * WorldKeepCell, worldKeepZ0 + r * WorldKeepCell, halfW)) { steep++; continue; }
                     lawn[idx] = (byte)(beach[idx] != 0 ? 2 : 1);
                 }
             // (bldgmtn) TOWN 3: no scraps of lawn (the yards' rings left 3 to 20 cells of flat green in the leaves), none over a forecourt
-            bool t3lawn = Town3On; int scraps = t3lawn ? T3LawnPatches(lawn, 56) : 0, edges = 0;
+            bool t3lawn = Town3On; int scraps = t3lawn ? T3LawnPatches(lawn, 56) : 0, edges = 0; bool lw = LwOn; int grown = lw ? LwBegin(lawn, beach, halfW, own) : 0;
             // the cells, the staircase's outer corners cut on the diagonal (a lawn's edge is not a 3 m staircase)
             bool Lawn(int c2, int r2) => c2 >= 0 && r2 >= 0 && c2 < worldKeepCols && r2 < worldKeepRows && lawn[r2 * worldKeepCols + c2] != 0;
             for (int r = 0; r < worldKeepRows; r++)
                 for (int c = 0; c < worldKeepCols; c++)
                 {
                     int idx = r * worldKeepCols + c;
-                    if (lawn[idx] == 0) continue;
+                    // (12-23) TOWN 3: the lawn as one sheet that thins to nothing past its cells
+                    bool sheet = false; if (lw) for (int dr = -1; dr <= 1 && !sheet; dr++) for (int dc = -1; dc <= 1 && !sheet; dc++) sheet = c + dc >= 0 && r + dr >= 0 && c + dc < worldKeepCols && r + dr < worldKeepRows && lawn[(r + dr) * worldKeepCols + c + dc] == 1;
+                    if (lawn[idx] == 0 && !sheet) continue;
                     float x = worldKeepX0 + (c + 0.5f) * WorldKeepCell, z = worldKeepZ0 + (r + 0.5f) * WorldKeepCell;
                     float y00 = CornerY(c, r), y10 = CornerY(c + 1, r), y11 = CornerY(c + 1, r + 1), y01 = CornerY(c, r + 1);
                     long tk = ((long)Mathf.FloorToInt(x / Tile) << 32) ^ (uint)Mathf.FloorToInt(z / Tile);
@@ -653,6 +656,8 @@ namespace PSXRacing.EditorTools
                     var a = new Vector3(x0, y00 + lift, z0); var b2 = new Vector3(x0, y01 + lift, z1);
                     var cc = new Vector3(x1, y11 + lift, z1); var d = new Vector3(x1, y10 + lift, z0);
                     bool isSand = lawn[idx] == 2;
+                    if (sheet) { LwCell(buf, c, r, halfW, own); if (lawn[idx] == 1) grass++; }
+                    if (lw && !isSand) continue;
                     string k = isSand ? "sand" : "grass";
                     Vector2 ua = new Vector2(x0 / 4f, z0 / 4f), ub = new Vector2(x0 / 4f, z1 / 4f), uc = new Vector2(x1 / 4f, z1 / 4f), ud = new Vector2(x1 / 4f, z0 / 4f);
                     bool nN = !Lawn(c, r + 1), nS = !Lawn(c, r - 1), nE = !Lawn(c + 1, r), nW = !Lawn(c - 1, r);
@@ -716,7 +721,7 @@ namespace PSXRacing.EditorTools
             int n = 0;
             foreach (var kv in bufs) { TownEmit(kv.Value, "Lawn_" + n, parent); n++; }
             Log($"Stage world lawns: {grass * WorldKeepCell * WorldKeepCell / 1e4f:0.00} ha of mown grass and {sand * WorldKeepCell * WorldKeepCell / 1e4f:0.00} ha of beach sand " +
-                $"on the open ground ({n} tiles); {steep} cells too steep for a lawn left to the ground" + (t3lawn ? $"; TOWN 3: {scraps} cells of scraps left out, {edges} uneven edges." : "."));
+                $"on the open ground ({n} tiles); {steep} cells too steep for a lawn left to the ground" + (t3lawn ? $"; TOWN 3: {scraps} cells of scraps left out, {edges} uneven edges, {grown} cells grown up to walls and walks." : "."));
         }
 
         /// <summary>Within the given margin of a world street's edge (another stage's frame: Main Street).</summary>
@@ -1289,6 +1294,7 @@ namespace PSXRacing.EditorTools
         static Material lureGrassBankMat;
         internal static Material LureGrassBankMat()
         {
+            if (LwOn) return LwGrass("BankLawn", 4.5f, false);
             if (lureGrassBankMat == null)
                 lureGrassBankMat = MakeMat(MeshPrefix + "BankGrass", Root + "/Art/City/Pack/grass_7_city.png", affine: 0f, tint: new Color(0.92f, 0.95f, 0.88f));
             return lureGrassBankMat;

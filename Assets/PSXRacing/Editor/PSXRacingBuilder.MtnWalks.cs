@@ -56,7 +56,7 @@ namespace PSXRacing.EditorTools
                     {
                         Vector3 m = p0 + a * ((c - 1) * hw) + o * t; if (!StageCorridor(m.x, m.z, halfW + 24f, out RoadFoot f)) break;
                         if (T3wIn(near, m.x, m.z)) { ok = walk[c] = true; end[c] = t; nw++; tw += t; break; }
-                        if (f.d < halfW + 1.0f) { ok = true; end[c] = t; break; }
+                        if (f.d < halfW + 1.8f) { ok = true; end[c] = t; break; }   // (the edge of the gravel shoulder)
                         if (OnWorldRoad(m.x, m.z, 0.06f, true)) { ok = true; end[c] = t; break; }   // (a side road or a lot is a way out too)
                         if ((WorldKeepBits(m.x, m.z) & 1) != 0) { stop = $"water {t:0.0} m out"; break; }
                     }
@@ -64,13 +64,14 @@ namespace PSXRacing.EditorTools
                 if (!ok) { lost++; t3wDebug.Append($"\n[path {f0.station * Spacing:0} {(f0.side < 0 ? "L" : "R")}: no way out, {stop}]"); continue; }
                 if (nw > 0) for (int c = 0; c < 3; c++) if (!walk[c]) end[c] = tw / nw;   // (beside the walk's own end: straight across)
                 float far = Mathf.Max(end[0], Mathf.Max(end[1], end[2])); if (Mathf.Min(end[0], Mathf.Min(end[1], end[2])) < 0.5f) continue;   // (the steps stand on pavement)
-                int N = Mathf.Max(2, Mathf.CeilToInt(far / 0.6f)); var g = new Vector3[N + 1, 3]; var u = new float[N + 1, 3]; var soil = new float[N + 1, 3];
+                float mn = Mathf.Min(end[0], Mathf.Min(end[1], end[2])); bool skew = far - mn > 0.2f;   // (its rows are square to it; only the last one follows the street's edge)
+                int N = Mathf.Max(2, Mathf.CeilToInt((skew ? mn : far) / 0.6f)) + (skew ? 1 : 0); var g = new Vector3[N + 1, 3]; var u = new float[N + 1, 3]; var soil = new float[N + 1, 3];
                 for (int k = 0; k <= N; k++)
                 {
                     bool last = k == N; float s = k / (float)N; var h = new float[3];
                     for (int c = 0; c < 3; c++)
                     {
-                        float t = Mathf.Lerp(0.05f, end[c] + (last && nw > 0 ? 0.05f : 0f), s); Vector3 v = p0 + a * ((c - 1) * hw) + o * t; h[c] = v.y = DrapeY(v.x, v.z); g[k, c] = v; u[k, c] = t / Slab; soil[k, c] = v.y;
+                        float t = !skew ? Mathf.Lerp(0.05f, end[c] + (last && nw > 0 ? 0.05f : 0f), s) : last ? end[c] + (nw > 0 ? 0.05f : 0f) : Mathf.Lerp(0.05f, mn, k / (float)(N - 1)); Vector3 v = p0 + a * ((c - 1) * hw) + o * t; h[c] = v.y = DrapeY(v.x, v.z); g[k, c] = v; u[k, c] = t / Slab; soil[k, c] = v.y;
                         // (over what stands between two rows)
                         if (!last) { Vector3 b = v + o * 0.3f; h[c] = Mathf.Max(h[c], (h[c] + DrapeY(b.x, b.z)) * 0.5f); }
                     }
@@ -86,7 +87,9 @@ namespace PSXRacing.EditorTools
                 // on its way down to the road it never climbs again: level to the crest of the bank, and then down
                 for (int c = 0; c < 3; c++) if (g[0, c].y > g[N, c].y) for (int k = N - 1; k > 0; k--) if (g[k + 1, c].y <= g[0, c].y + 0.03f) g[k, c].y = Mathf.Max(g[k, c].y, g[k + 1, c].y);
                 // no steeper than a flight of steps (0.62): where the ground falls faster the flight stands over it
-                float dt = Mathf.Max(0.05f, end[1] / N); for (int c = 0; c < 3 && ok; c++)
+                float dt = Mathf.Max(0.05f, skew ? mn / (N - 1) : end[1] / N); bool stairs = false; for (int k = 1; k <= N; k++) stairs |= Mathf.Abs(g[k, 1].y - g[k - 1, 1].y) > 0.24f * dt;
+                if (stairs) for (int k = 0; k < N; k++) { float y = Mathf.Max(g[k, 0].y, Mathf.Max(g[k, 1].y, g[k, 2].y)); g[k, 0].y = g[k, 1].y = g[k, 2].y = y; }
+                for (int c = 0; c < 3 && ok; c++)
                 {
                     float y0 = g[0, c].y, yN = g[N, c].y; for (int k = 1; k <= N; k++) g[k, c].y = Mathf.Max(g[k, c].y, g[k - 1, c].y - 0.62f * dt); for (int k = N - 1; k >= 0; k--) g[k, c].y = Mathf.Max(g[k, c].y, g[k + 1, c].y - 0.62f * dt);
                     if (g[N, c].y > yN + 0.03f || g[0, c].y > y0 + 0.12f) ok = false; for (int k = 0; k <= N; k++) if (g[k, c].y - soil[k, c] > 1.1f) ok = false;
@@ -103,7 +106,7 @@ namespace PSXRacing.EditorTools
                         for (int q = 0; q < nr; q++)
                         {
                             float s0 = q / (float)nr, s1 = (q + 1) / (float)nr; Vector3 P(int c, float x, float at) { Vector3 v = Vector3.Lerp(g[k, c], g[k + 1, c], x); v.y = Mathf.Lerp(g[k, c].y, g[k + 1, c].y, at); return v; }
-                            float hi = fall > 0f ? s0 : s1, lo = fall > 0f ? s1 : s0, edge = fall > 0f ? s1 : s0; Vector3 a0 = P(0, s0, hi), a1 = P(2, s0, hi), b0 = P(0, s1, hi), b1 = P(2, s1, hi), e0 = P(0, edge, hi), e1 = P(2, edge, hi), f0a = P(0, edge, lo), f1a = P(2, edge, lo); float run = dt / nr;
+                            float hi = fall > 0f ? s0 : s1, lo = fall > 0f ? s1 : s0, edge = fall > 0f ? s1 : s0; Vector3 a0 = P(0, s0, hi), a1 = P(2, s0, hi), b0 = P(0, s1, hi), b1 = P(2, s1, hi), e0 = P(0, edge, hi), e1 = P(2, edge, hi), f0a = P(0, edge, lo), f1a = P(2, edge, lo); float run = Vector3.Distance(Flat3(g[k, 1]), Flat3(g[k + 1, 1])) / nr;
                             MkQuad(buf, "concrete", a0, a1, b1, b0, U0(0, 0), U0(0, 2f * hw), U0(run, 2f * hw), U0(run, 0), Vector3.up);
                             MkQuad(buf, "concrete", f0a, e0, e1, f1a, U0(0, 0), U0(0.17f, 0), U0(0.17f, 2f * hw), U0(0, 2f * hw), fall > 0f ? o : -o);
                             foreach (int c in new[] { 0, 2 })
@@ -335,7 +338,7 @@ namespace PSXRacing.EditorTools
         static int T3LawnPatches(byte[] lawn, int minCells)
         {
             int gone = 0, cols = worldKeepCols, rows = worldKeepRows;
-            foreach (var p in t3wPaved)
+            if (!LwOn) foreach (var p in t3wPaved)   // (12-23: the lawn's own 1 m corners know the paths now)
             {
                 float x0 = float.MaxValue, x1 = float.MinValue, z0 = float.MaxValue, z1 = float.MinValue; foreach (var q in p) { x0 = Mathf.Min(x0, q.x); x1 = Mathf.Max(x1, q.x); z0 = Mathf.Min(z0, q.z); z1 = Mathf.Max(z1, q.z); }
                 for (int r = Mathf.Max(0, (int)((z0 - worldKeepZ0) / WorldKeepCell) - 1); r <= Mathf.Min(rows - 1, (int)((z1 - worldKeepZ0) / WorldKeepCell) + 1); r++)
@@ -418,7 +421,7 @@ namespace PSXRacing.EditorTools
             float x0 = worldKeepX0 + c * WorldKeepCell, z0 = worldKeepZ0 + r * WorldKeepCell, x1 = x0 + WorldKeepCell, z1 = z0 + WorldKeepCell; const float d7 = 0.70711f, up = 0.03f;
             Vector3 sw = new Vector3(x0, 0, z0), se = new Vector3(x1, 0, z0), ne = new Vector3(x1, 0, z1), nw = new Vector3(x0, 0, z1);
             T3LawnCell(buf, "sand", c, r, !dg ? 0 : n && e ? 1 : n && w ? 2 : s && e ? 3 : 4, lift + up); if (open == 0) return;
-            if (dg && (at(c, r + 1) == 1 || at(c, r - 1) == 1 || at(c + 1, r) == 1 || at(c - 1, r) == 1)) T3LawnCell(buf, "grass", c, r, 0, lift);
+            if (!LwOn && dg && (at(c, r + 1) == 1 || at(c, r - 1) == 1 || at(c + 1, r) == 1 || at(c - 1, r) == 1)) T3LawnCell(buf, "grass", c, r, 0, lift);
             if (dg) { bool ne1 = n == e; T3LawnEdge(buf, "sand", ne1 ? se : sw, ne1 ? nw : ne, new Vector3(e ? d7 : -d7, 0, n ? d7 : -d7), false, false, up); return; }
             bool Go(int a, int b, int oa, int ob) => S(a, b) && !S(a + oa, b + ob);
             if (n) T3LawnEdge(buf, "sand", nw, ne, Vector3.forward, !Go(c - 1, r, 0, 1), !Go(c + 1, r, 0, 1), up); if (s) T3LawnEdge(buf, "sand", sw, se, Vector3.back, !Go(c - 1, r, 0, -1), !Go(c + 1, r, 0, -1), up);

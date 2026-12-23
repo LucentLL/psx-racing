@@ -216,6 +216,8 @@ Shader "PSX/Lit"
         // rgb the verge grass's colour, w the strip's width (m; 0 = not a shoulder): the grass that creeps in over a mountain road's shoulder
         [HideInInspector] _LawnFringe ("Grass on the shoulder", Vector) = (0,0,0,0)
         [HideInInspector] _LawnKind ("Lawn: dormant, leaves, worn, clover", Vector) = (0,0,0,0)
+        // (bldgmtn 12-23) a mountain town's lawn carries its own edge in UV2.y (0 inside, 0.5 the edge, 1 outside): x on, y the metres from 0 to 1, z the fallen leaves that gather along the edge
+        [HideInInspector] _LawnRim ("Town lawn's edge", Vector) = (0,0,0,0)
         // (fleet 5.6, SnowWindrow.cs) 1 on the ploughed bank alone: the snow on the mesh's own uv (metres over its surface
         // from the road side, metres along) and the grit and spray on its road side
         [HideInInspector] _SnowBank ("Ploughed bank", Float) = 0
@@ -725,7 +727,8 @@ Shader "PSX/Lit"
             // (12-22) AND WHAT A LAWN HAS ON IT (_LawnKind, a dress each: LawnBlades.KindOf): warm-season grass goes straw from the first
             // frosts, lot by lot, while the fescue beside it stays green; thin worn turf with the soil showing through; clover, darker
             // and bluer; fallen leaves, 5 to 8 cm, more of them in some places than in others. All from the same four noises.
-            float4 _LawnEven, _LawnKind;
+            float4 _LawnEven, _LawnKind, _LawnRim;
+            static float psxLawnLeaves = 0.0;   // (leaves more than the lawn's own, set by its edge)
             float3 PSXLawnEven(float3 wpos, float2 uv, float2 gx, float2 gy)
             {
                 float tx = _LawnSheet.x * _LawnSheet.y;   // texels a metre
@@ -755,7 +758,7 @@ Shader "PSX/Lit"
                     if (_LawnKind.y > 0.0)
                     {
                         // one leaf a cell of 14 cm at the most; farther off than a leaf is two pixels wide, their mean
-                        float some = _LawnKind.y * saturate(1.0 + 2.6 * (s2 - 0.4 * s1));
+                        float some = min(_LawnKind.y * saturate(1.0 + 2.6 * (s2 - 0.4 * s1)) + psxLawnLeaves, 0.62);
                         float2 lp = wpos.xz / 0.14, lc = floor(lp), lf = lp - lc - 0.5;
                         float4 lh = frac(frac(lc.x * float4(0.1031, 0.1307, 0.0973, 0.1523) + lc.y * float4(0.11369, 0.0891, 0.1471, 0.1033)) * (lc.x * 0.13787 + lc.y * 0.09113 + 33.33) * 19.19);
                         lf -= (lh.xy - 0.5) * 0.42;
@@ -768,6 +771,19 @@ Shader "PSX/Lit"
                     }
                 }
                 return lawn;
+            }
+            // (bldgmtn 12-23) A TOWN LAWN'S EDGE: no line. The edge itself wanders by half a metre and more, and over the last metre the turf goes
+            // over into the leaves in tufts: a share of it stands, less and less. Returns the turf's share here, 0 to 1 (under 0: nothing drawn).
+            float PSXLawnRim(float2 p, float far0, float pm)
+            {
+                float d = (0.5 - far0) * _LawnRim.y + (PSXCheapNoise(p / 2.7 + 41.0) - 0.5) * 1.3 + (PSXCheapNoise(p / 0.62 + 7.0) - 0.5) * 0.6;   // m inside
+                float share = smoothstep(-0.50, 0.45, d);
+                float tuft = PSXCheapNoise(p / 0.13 + 3.0) * 0.62 + PSXCheapNoise(p / 0.045 + 19.0) * 0.38;
+                // (where a tuft is under two pixels: its mean, a cut at half the share)
+                tuft = lerp(saturate((tuft - 0.5) * 1.5 + 0.5), 0.5, smoothstep(0.03, 0.11, pm));
+                clip(share - tuft * 0.96 - 0.02);
+                psxLawnLeaves = _LawnRim.z * (1.0 - smoothstep(-0.2, 1.7, d));
+                return share;
             }
             // (grass 12-22) THE GRASS THAT CREEPS IN OVER THE SHOULDER: a mountain road's gravel strip ends in a ruler line against the mown
             // verge; here the verge comes in over it by 5 to 60 cm, in tufts. d = m from the strip's outer edge. PSX/LawnField has the same
@@ -2581,6 +2597,7 @@ Shader "PSX/Lit"
                 // luminaires' light rides in tileUV.z (a guide draw is never a
                 // proxy, the only reader of z): no new interpolator
                 if (_NightVtx > 0.5) o.tileUV.z = v.uv2.x;
+                if (_LawnRim.x > 0.5) o.tileUV.x = v.uv2.y;   // (a town's lawn: how far out of it)
                 // THE GUIDE LEGENDS LEAD (signs round 2, the glyph fix): a legend
                 // mosaic's vertex (UV2.y 1) is pulled GUIDE_LEAD_STEPS steps of a
                 // 24-bit depth buffer toward the eye along its own ray - the same
@@ -3133,8 +3150,12 @@ Shader "PSX/Lit"
                 // (grass 12-22) the lawn's picture without its dark patches (it needs no second layer: with them goes the repeat)
                 [branch] if (_LawnEven.x > 0.0)
                 {
-                    float2 lawnUV = i.uvw.xy / i.uvw.z;
-                    tex.rgb = PSXLawnEven(i.wpos, lawnUV, ddx(lawnUV), ddy(lawnUV));
+                    float2 lawnUV = i.uvw.xy / i.uvw.z, lgx = ddx(lawnUV), lgy = ddy(lawnUV);
+                    float turf = 1.0;
+                    [branch] if (_LawnRim.x > 0.5) turf = PSXLawnRim(i.wpos.xz, i.tileUV.x, length(i.wpos - _WorldSpaceCameraPos) * 2.0 / max(abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y, 1.0));
+                    tex.rgb = PSXLawnEven(i.wpos, lawnUV, lgx, lgy);
+                    // (thin turf at its edge: drier, the soil in it)
+                    tex.rgb = lerp(tex.rgb, tex.rgb * float3(1.02, 0.86, 0.80), (1.0 - turf) * 0.8);
                 }
                 [branch] if (_LawnFringe.w > 0.0)
                 {

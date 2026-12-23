@@ -732,7 +732,8 @@ namespace PSXRacing.EditorTools
                 foreach (var mf in list)
                 {
                     var m = mf.sharedMesh; var v = m.vertices; var n = m.normals; if (n == null || n.Length != v.Length) continue; var M = mf.transform.localToWorldMatrix;
-                    var uv = new List<Vector2>(v.Length); for (int i = 0; i < v.Length; i++) uv.Add(Vector2.zero);
+                    var uv = new List<Vector2>(v.Length); var had = new List<Vector2>(); m.GetUVs(2, had);
+                    for (int i = 0; i < v.Length; i++) uv.Add(had.Count == v.Length ? new Vector2(0f, had[i].y) : Vector2.zero);   // (y: a lawn's edge)
                     var from = new List<Vector3>(); var to = new List<Vector3>(); var e = new List<float>(); var of = new List<int>(); var cut = new List<float>();
                     for (int i = 0; i < v.Length; i++)
                     {
@@ -746,7 +747,7 @@ namespace PSXRacing.EditorTools
                         RaycastCommand.ScheduleBatch(cmd, hit, 256, 1).Complete();
                         for (int k = 0; k < e.Count; k++) { var u = uv[of[k]]; u.x += hit[k].normal.sqrMagnitude > 0.25f ? e[k] * 0.12f : e[k]; uv[of[k]] = u; }
                         rays += e.Count; cmd.Dispose(); hit.Dispose();
-                        for (int i = 0; i < uv.Count; i++) { float x = Mathf.Min(uv[i].x, 1.5f); uv[i] = new Vector2(x, 0f); if (x > 0.02f) lit++; if (x > top) top = x; }
+                        for (int i = 0; i < uv.Count; i++) { float x = Mathf.Min(uv[i].x, 1.5f); uv[i] = new Vector2(x, uv[i].y); if (x > 0.02f) lit++; if (x > top) top = x; }
                     }
                     corners += v.Length; m.SetUVs(2, uv); EditorUtility.SetDirty(m); meshes++;
                 }
