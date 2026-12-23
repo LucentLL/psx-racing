@@ -240,6 +240,12 @@ namespace PSXRacing
                 look = "Chimney Rock to Bat Cave beside US 64/74A: white water only at the boulders that stand in the Rocky Broad, where it falls: piled on their upstream side, trailing behind them. Everywhere else smooth running water. OLD: faint lines on a flat sheet.",
                 env = new[] { "PSX_WATER_RAPIDS" }, members = new[] { "WaterLook.Rapids" }, def = () => WaterLook.RapidsDefault,
             });
+            Register(new LabRow
+            {
+                id = "farcut", group = LabGroup.World, name = "BEACH: NO GROUND OVER THE SAND", when = LabWhen.Now, pcOnly = true, option = true,
+                look = "The ocean beach at Emerald Isle, and the shores at the coast bridges: no brown slabs of far ground hanging over the sand and the water's edge. OFF: the slabs are back. If you see a hole in the ground at a shore, switch this OFF and look again.",
+                env = new[] { "PSX_FARCUT" }, members = new[] { "FarGroundCut.On" },
+            });
             if (Resources.Load<TextAsset>("beachshore") != null) Register(new LabRow   // (only in a build whose scene has it: the stage builder leaves the mark)
             {
                 id = "beachshore", group = LabGroup.World, name = "EMERALD ISLE: SURF + WET SAND", when = LabWhen.BuiltIn,
