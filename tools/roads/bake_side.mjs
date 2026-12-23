@@ -175,9 +175,10 @@ async function bake(pre) {
   let miss = 0; const ok = [];
   for (const p of pts) { try { await lidar.prepare([p]); ok.push(p); } catch { miss++; } }
   const sampleXZ = (x, z) => { const ll = proj.toLL(x, z); try { const h = lidar.sample(ll.lat, ll.lon); if (Number.isFinite(h)) return h; } catch { } return ground(x, z) + json.baseM; };
+  const gone = [];                                          // the mouths of the streets that are not there (x, z): the village's own short mouths leave them out too
   for (const f of PHOTO[pre] || []) {
     const at = a => nearest(wp, loop, a.q.x, a.q.z).s, a = kept.filter(a => !a.cont && Math.abs(at(a) - f.st) < 6)[0]; if (!a) throw new Error(`${pre}: no side road at ${f.st} m for the photo's word on it`);
-    if (f.none) { console.log(`   ${pre} ${f.st} m ${a.name || a.cls}: not laid, no street there in the overhead photo`); kept.splice(kept.indexOf(a), 1); dropFor('no street there in the overhead photo'); continue; }
+    if (f.none) { console.log(`   ${pre} ${f.st} m ${a.name || a.cls}: not laid, no street there in the overhead photo`); kept.splice(kept.indexOf(a), 1); gone.push(+a.q.x.toFixed(1), +a.q.z.toFixed(1)); dropFor('no street there in the overhead photo'); continue; }
     a.path = []; for (let k = 0; k + 1 < f.xz.length; k += 2) a.path.push({ x: f.xz[k], z: f.xz[k + 1], k: `photo ${f.st} ${k}` });
     a.q = { ...a.q, x: f.xz[0], z: f.xz[1] }; a.ways = [a.wayRef]; a.joins = null; a.photo = f; if (f.gravel) { a.gravel = 1; a.centre = 0; }
   }
@@ -411,7 +412,7 @@ async function bake(pre) {
   function dirCos(line, t, q) { const i = Math.min(line.length - 2, Math.floor(t / SP)), dx = line[i + 1].x - line[i].x, dz = line[i + 1].z - line[i].z; return (dx * q.tx + dz * q.tz) / (Math.hypot(dx, dz) || 1); }
   function wayLeaves(a) { const g = a.wayRef.geometry, i0 = g.findIndex(p => p.lat.toFixed(7) + ',' + p.lon.toFixed(7) === a.N.k), k1 = a.path[1].k, i1 = g.findIndex(p => p.lat.toFixed(7) + ',' + p.lon.toFixed(7) === k1); return i1 > i0; }
   roads.sort((p, q) => p.st - q.st);
-  const out = { version: 1, stage: pre, source: 'OpenStreetMap contributors (ODbL), the stage\'s own map file; heights U.S. Geological Survey 3DEP', baseM: json.baseM, roads };
+  const out = { version: 1, stage: pre, source: 'OpenStreetMap contributors (ODbL), the stage\'s own map file; heights U.S. Geological Survey 3DEP', baseM: json.baseM, ...(gone.length ? { gone } : {}), roads };
   const path = join(ROOT, 'Assets', 'PSXRacing', 'Art', st.art, pre + '_side.json'); writeFileSync(process.env.PSX_SIDE_OUT ? join(process.env.PSX_SIDE_OUT, pre + '_side.json') : path, JSON.stringify(out, (k, v) => k === 'probe' ? undefined : v));
   const pub = roads.filter(r => r.name || r.ref).length, km = roads.reduce((s, r) => s + r.lenM, 0) / 1000;
   console.log(`${pre}: ${arms.length} arms at the route in the map, ${roads.length} roads laid (${pub} with a name, ${roads.filter(r => r.st2 >= 0).length} come back to the route, ${roads.filter(r => r.gravel).length} gravel), ${km.toFixed(1)} km; left out ${JSON.stringify(drop)}; ${miss} probe points outside the lidar cache`);
