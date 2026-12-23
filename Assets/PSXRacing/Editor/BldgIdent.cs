@@ -76,7 +76,7 @@ namespace PSXRacing.EditorTools
         /// <summary>THE STREET'S SURFACE as heights: on a 2 m grid, every upward face of the roads, the ground's paved submeshes (walks, median beds,
         /// pavers) and the kerbs within 3.5 m of a pavement's edge -> tops_tag_part.bin, a record a hit: tile x, z; grid x, z; the material (200 kerbs,
         /// 201 any other ground); the distance from the pavement's edge in decimetres; the height in mm. And everything of the rail, the noise walls, the
-        /// barriers and the bridges' structure as corners (mesh 210 to 213) in solid_tag_part.bin. Two states are compared by tops.py.</summary>
+        /// barriers, the bridges' structure, the kerbs (upright faces: no ray from above meets them), guard rails and banks as corners (mesh 210 to 216) in solid_tag_part.bin. Two states are compared by tops.py.</summary>
         /// <summary>The rail's solve: every station's ground, bounds and height (rail_TAG.txt).</summary>
         public static void RailY()
         {
@@ -162,7 +162,7 @@ namespace PSXRacing.EditorTools
                     Raster(tm.roads, s => (int)tm.roadSlots[s]); Raster(tm.kerbs, s => 200);
                     Raster(tm.ground, s => tm.groundSlots[s] == CityMeshes.Slot.Sidewalk || tm.groundSlots[s] == CityMeshes.Slot.MedianBed || tm.groundSlots[s] == CityMeshes.Slot.WalkPaver ? (int)tm.groundSlots[s] : 201);
                     void Solid(Mesh m, byte id) { if (m == null) return; var v = m.vertices; for (int s = 0; s < m.subMeshCount; s++) foreach (int k in m.GetTriangles(s)) { u.Write((short)tiles[i].x); u.Write((short)tiles[i].z); u.Write(id); u.Write((byte)s); u.Write((short)0); u.Write(v[k].x + tm.origin.x); u.Write(v[k].y + tm.origin.y); u.Write(v[k].z + tm.origin.z); } }
-                    Solid(tm.rail, 210); Solid(tm.noiseWalls, 211); Solid(tm.barriers, 212); Solid(tm.structure, 213);
+                    Solid(tm.rail, 210); Solid(tm.noiseWalls, 211); Solid(tm.barriers, 212); Solid(tm.structure, 213); Solid(tm.kerbs, 214); Solid(tm.guardrails, 215); Solid(tm.banks, 216);
                     foreach (var f in typeof(CityMeshes.TileMeshes).GetFields()) if (f.FieldType == typeof(Mesh) && f.GetValue(tm) is Mesh m && m != null) Object.DestroyImmediate(m);
                 }
                 if (pk == 0)
