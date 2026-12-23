@@ -14,7 +14,8 @@ namespace PSXRacing.EditorTools
     /// off, the left door and the tail crumpled) and a venue at noon and at night: the chase camera, the brake lamps, the nose
     /// with its headlamps lit. The cockpit and its door mirrors are <see cref="DoorMirrorShots"/>'s. No career is opened and
     /// no save is written: the owned car lives in a state of its own that is thrown away.
-    /// PSX_PLAYER_ROWS = catalog ids (default: four of the saloon's twelve rows). Writes Screenshots/playercar/&lt;id&gt;_*.png
+    /// PSX_PLAYER_ROWS = catalog ids (default: four of the saloon's twelve rows; "masks" among them = one row for every body
+    /// with a material mask); PSX_SHOT_VENUE=none = the turntable alone. Writes Screenshots/playercar/&lt;id&gt;_*.png
     /// and playercar.txt.
     /// </summary>
     public static class PlayerCarShots
@@ -31,6 +32,11 @@ namespace PSXRacing.EditorTools
             log = new StringBuilder();
             string e = System.Environment.GetEnvironmentVariable("PSX_PLAYER_ROWS");
             var rows = new List<CarSpec>();
+            // "masks": the first catalog row of every body that carries a material mask (its broken glass goes by the mask)
+            if (e != null && e.Contains("masks"))
+                e = e.Replace("masks", string.Join(",", Resources.LoadAll<Texture2D>(CarMatMask.ResourceDir.TrimEnd('/'))
+                    .Select(t => t.name.Replace(CarMatMask.Suffix, "")).OrderBy(k => k, System.StringComparer.Ordinal)
+                    .Select(k => CarCatalog.All.FirstOrDefault(c => CarModelLibrary.KeyFor(c) == k)).Where(c => c != null).Select(c => c.id)));
             foreach (var id in (string.IsNullOrEmpty(e) ? DefaultRows : e).Split(','))
             {
                 var s = CarCatalog.Get(id.Trim());
@@ -103,6 +109,7 @@ namespace PSXRacing.EditorTools
         static void Venue(List<CarSpec> rows)
         {
             string v = System.Environment.GetEnvironmentVariable("PSX_SHOT_VENUE"); if (string.IsNullOrEmpty(v)) v = "LakeLure";
+            if (v == "none") return;                       // the turntable alone
             var track = System.Array.Find(TrackCatalog.All, d => d.id == v);
             if (track == null || !PSXScreenshotTool.Open(track, out var cam, out var player)) { log.AppendLine("FAIL " + v + " did not open"); return; }
             foreach (var cv in Object.FindObjectsByType<CockpitView>(FindObjectsSortMode.None)) cv.PreviewShow(false);
