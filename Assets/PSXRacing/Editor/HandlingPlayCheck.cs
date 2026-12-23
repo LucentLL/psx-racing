@@ -70,7 +70,9 @@ namespace PSXRacing.EditorTools
             failures = 0;
             var scenes = EditorBuildSettings.scenes;
             int s = TrackCatalog.SceneIndex(TrackCatalog.CheckVenue);
-            if (s < 0 || s >= scenes.Length || !File.Exists(scenes[s].path))
+            // (a sandbox made for another job has the scene, but not in its build list)
+            string venue = s >= 0 && s < scenes.Length ? scenes[s].path : "Assets/PSXRacing/Scenes/" + TrackCatalog.At(TrackCatalog.CheckVenue).id + ".unity";
+            if (!File.Exists(venue))
             {
                 Check(false, "the venue " + TrackCatalog.At(TrackCatalog.CheckVenue).id + " is built");
                 Finish();
@@ -79,7 +81,7 @@ namespace PSXRacing.EditorTools
             }
             // R's own pins of the self-test, in the same editor launch.
             if (System.Environment.GetEnvironmentVariable("PSX_R_SELFTEST") == "1") LifeSimSelfTest.RunRoll();
-            EditorSceneManager.OpenScene(scenes[s].path);
+            EditorSceneManager.OpenScene(venue);
             RaceHandoff.ClearAll();
             RaceHandoff.FromLifeSim = true;
             RaceHandoff.TrackIndex = TrackCatalog.CheckVenue;

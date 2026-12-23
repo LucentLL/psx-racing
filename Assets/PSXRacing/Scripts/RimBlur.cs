@@ -19,7 +19,8 @@ namespace PSXRacing
     /// all of it before half way, where the eye starts to see it run backwards.
     /// A closed, painted face takes the picture in its own draw. An open rim's
     /// spokes give way to a disc in front of them, see-through where the gaps
-    /// are, so the brake and the arch stay visible behind.
+    /// are, so the brake and the arch stay visible behind. Every disc of every
+    /// car is ONE instanced draw (12-23: a draw each was 0.6 ms for seven cars).
     /// Player, rivals, traffic and replay hand in each wheel's turning speed
     /// (<see cref="Rate"/>); a parked, slow or locked wheel stays sharp.
     /// </summary>
@@ -57,7 +58,9 @@ namespace PSXRacing
             public float radius;         // mesh units, the drawn part
             public float opening;        // where the gaps end, share of radius
             public int spokes;
-            public Mesh disc, face;      // the disc in front; the outer face, for the picture
+            public Mesh face;            // the outer face, for the picture
+            public Vector4 h0, h1, h2, h3;   // how far out the disc stands, ring by ring (14 / 15 the barrel band's ends)
+            public float barrel;         // the barrel's radius behind the spokes, mesh units; 0 none found
             public float xLo, xHi;
         }
         struct Key : System.IEquatable<Key>
@@ -77,7 +80,9 @@ namespace PSXRacing
                             OrmId = Shader.PropertyToID("_CarHDORM"), MaskId = Shader.PropertyToID("_CarMatMask"),
                             MaskOnId = Shader.PropertyToID("_CarMatMaskOn"), RawId = Shader.PropertyToID("_MainTexRaw"),
                             BoxId = Shader.PropertyToID("_RimBox"), HdId = Shader.PropertyToID("_RimHD"),
-                            SharpId = Shader.PropertyToID("_RimSharp");
+                            SharpId = Shader.PropertyToID("_RimSharp"),
+                            H0Id = Shader.PropertyToID("_PSXRimH0"), H1Id = Shader.PropertyToID("_PSXRimH1"),
+                            H2Id = Shader.PropertyToID("_PSXRimH2"), H3Id = Shader.PropertyToID("_PSXRimH3");
         /// <summary>For the checks: rims baked, discs drawn this session.</summary>
         public static int Baked => lines.Count;
 
@@ -85,7 +90,7 @@ namespace PSXRacing
         static void Fresh()
         {
             shapes.Clear(); lines.Clear();
-            atlas = null; bakeMat = null; discMat = null; failed = false; dtShown = EyeSeconds; dtFrame = -1;
+            atlas = null; bakeMat = null; discMat = null; discMesh = null; failed = false; dtShown = EyeSeconds; dtFrame = -1;
             On = Default;
         }
 
@@ -95,9 +100,9 @@ namespace PSXRacing
             if (atlas != null && bakeMat != null && discMat != null) return true;
             var bake = Shader.Find("Hidden/PSX/RimBake");
             if (bake == null) bake = Resources.Load<Shader>("RimBlur/PSXRimBake");
-            var paint = Shader.Find("PSX/CarPaint");
+            var disc = Resources.Load<Material>("RimBlur/RollingRim");   // (PSX/CarPaint, instanced: a material of the build, or its variant is stripped)
             const CopyTextureSupport need = CopyTextureSupport.RTToTexture;
-            if (bake == null || !bake.isSupported || paint == null || SystemInfo.supportedRenderTargetCount < 3 ||
+            if (bake == null || !bake.isSupported || disc == null || !SystemInfo.supportsInstancing || SystemInfo.supportedRenderTargetCount < 3 ||
                 (SystemInfo.copyTextureSupport & need) == 0 || !SystemInfo.SupportsRenderTextureFormat(RenderTextureFormat.ARGBHalf))
             {
                 failed = true;
@@ -109,8 +114,10 @@ namespace PSXRacing
             { name = "RimPictures", hideFlags = HideFlags.HideAndDontSave, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
             atlas.Apply(false, true);
             lines.Clear();
-            // ONE material for every disc of every car: which rim, and how far, is each renderer's own block
-            discMat = new Material(paint) { name = "RimDisc", hideFlags = HideFlags.HideAndDontSave, renderQueue = (int)RenderQueue.Transparent - 60 };
+            // ONE material and one mesh for every disc of every car, so that they go in one draw: which rim, how far and
+            // what shape is each renderer's own block, and nothing but instanced values stands in it
+            discMat = new Material(disc) { name = "RimDisc", hideFlags = HideFlags.HideAndDontSave, renderQueue = (int)RenderQueue.Transparent - 60, enableInstancing = true };
+            discMat.SetShaderPassEnabled("PSXCarSeen", false);
             discMat.SetFloat("_PSXBlS", (float)BlendMode.SrcAlpha); discMat.SetFloat("_PSXBlD", (float)BlendMode.OneMinusSrcAlpha);
             discMat.SetFloat("_PSXBlSA", (float)BlendMode.Zero); discMat.SetFloat("_PSXBlDA", (float)BlendMode.One);
             discMat.SetFloat("_PSXZWrite", 0f);
@@ -127,7 +134,7 @@ namespace PSXRacing
         static Shape ShapeOf(Mesh m)
         {
             var id = m.GetEntityId();
-            if (shapes.TryGetValue(id, out var s) && (!s.ok || (s.disc != null && s.face != null))) return s;
+            if (shapes.TryGetValue(id, out var s) && (!s.ok || s.face != null)) return s;
             s = new Shape();
             shapes[id] = s;
             if (!m.isReadable || m.vertexCount == 0) { Debug.Log("[RimBlur] " + m.name + " cannot be read: its rim stays sharp"); return s; }
@@ -186,7 +193,7 @@ namespace PSXRacing
             }
             s.spokes = ring >= 0 ? CountSpokes(z, ring) : PaintedSpokes;
 
-            // the disc: a lathe over the outermost points, 48 round
+            // the disc: a lathe over the outermost points
             for (int r = 0; r < Bins; r++)
                 if (float.IsNegativeInfinity(top[r]))
                 {
@@ -198,45 +205,81 @@ namespace PSXRacing
             s.face.UploadMeshData(true);
             if (s.open)
             {
-                const int Round = 48, Rings = 14;
-                var dv = new Vector3[Rings * Round + 1]; var dn = new Vector3[dv.Length]; var di = new List<int>(Rings * Round * 6);
-                dv[0] = new Vector3(top[0], 0f, 0f);
-                for (int g = 0; g < Rings; g++)
+                var h = new float[16];
+                h[0] = top[0];
+                for (int g = 1; g <= DiscRings; g++)
                 {
-                    float ru = (g + 1f) / Rings;
-                    int at = Mathf.Clamp(Mathf.RoundToInt(ru * Bins - 0.5f), 0, Bins - 1);
-                    float h = Mathf.Max(top[at], Mathf.Max(top[Mathf.Max(0, at - 1)], top[Mathf.Min(Bins - 1, at + 1)]));
-                    float rr = ru * R / Mathf.Cos(Mathf.PI / Round);   // (the flats, not the corners, reach the radius)
-                    for (int q = 0; q < Round; q++)
-                    {
-                        float an = q * Mathf.PI * 2f / Round;
-                        dv[1 + g * Round + q] = new Vector3(h, Mathf.Sin(an) * rr, Mathf.Cos(an) * rr);
-                    }
+                    int at = Mathf.Clamp(Mathf.RoundToInt(g / (float)DiscRings * Bins - 0.5f), 0, Bins - 1);
+                    h[g] = Mathf.Max(top[at], Mathf.Max(top[Mathf.Max(0, at - 1)], top[Mathf.Min(Bins - 1, at + 1)]));
                 }
-                for (int i = 0; i < dn.Length; i++) dn[i] = Vector3.right;
-                void Tri(int a, int c, int d)
+                // the barrel: what faces the axle behind the spokes. Its feet leave holes in it when they go; a round
+                // band just behind it closes them.
+                float area = 0f, sum = 0f, back = float.PositiveInfinity, front = float.NegativeInfinity;
+                for (int t = 0; t < tri.Length; t += 3)
                 {
-                    if (Vector3.Cross(dv[c] - dv[a], dv[d] - dv[a]).x > 0f) { di.Add(a); di.Add(c); di.Add(d); }
-                    else { di.Add(a); di.Add(d); di.Add(c); }
+                    Vector3 a = v[tri[t]], c = v[tri[t + 1]], d = v[tri[t + 2]], nn = Vector3.Cross(c - a, d - a), mid = (a + c + d) / 3f;
+                    float w = nn.magnitude, rm = Mathf.Sqrt(mid.y * mid.y + mid.z * mid.z);
+                    if (w < 1e-9f || rm < 0.5f * R || rm > R || (nn.y * mid.y + nn.z * mid.z) > -0.7f * w * rm) continue;
+                    float far = 0f;
+                    foreach (var p in new[] { a, c, d }) { far = Mathf.Max(far, Mathf.Sqrt(p.y * p.y + p.z * p.z)); back = Mathf.Min(back, p.x); front = Mathf.Max(front, p.x); }
+                    area += w; sum += w * far;
                 }
-                for (int q = 0; q < Round; q++)
-                {
-                    int q1 = (q + 1) % Round;
-                    Tri(0, 1 + q, 1 + q1);
-                    for (int g = 0; g + 1 < Rings; g++)
-                    {
-                        int i0 = 1 + g * Round, i1 = i0 + Round;
-                        Tri(i0 + q, i1 + q, i1 + q1); Tri(i0 + q, i1 + q1, i0 + q1);
-                    }
-                }
-                s.disc = new Mesh { name = m.name + " rolling disc", hideFlags = HideFlags.HideAndDontSave };
-                s.disc.vertices = dv; s.disc.normals = dn; s.disc.uv = new Vector2[dv.Length]; s.disc.triangles = di.ToArray();
-                s.disc.RecalculateBounds();
-                s.disc.UploadMeshData(true);
+                if (area > 0.02f * R * R && front - back > 0.02f * R) { s.barrel = sum / area * 1.004f; h[14] = Mathf.Min(front, h[DiscRings]); h[15] = back; }
+                s.h0 = new Vector4(h[0], h[1], h[2], h[3]); s.h1 = new Vector4(h[4], h[5], h[6], h[7]);
+                s.h2 = new Vector4(h[8], h[9], h[10], h[11]); s.h3 = new Vector4(h[12], h[13], h[14], h[15]);
             }
-            else s.disc = s.face;   // (nothing to draw in front; kept non-null for the cache's own test)
             s.ok = true;
             return s;
+        }
+
+        const int DiscRings = 13, DiscRound = 48;
+        static Mesh discMesh;
+        /// <summary>The one disc mesh: unit rings and the barrel's band, their depth (uv.x) and radius each wheel's own
+        /// (PSXRimDiscVert).</summary>
+        static Mesh DiscMesh()
+        {
+            if (discMesh != null) return discMesh;
+            var v = new List<Vector3> { Vector3.zero }; var n = new List<Vector3> { Vector3.right }; var uv = new List<Vector2> { Vector2.zero };
+            var tri = new List<int>();
+            float flat = 1f / Mathf.Cos(Mathf.PI / DiscRound);   // (the flats, not the corners, reach the radius)
+            void Ring(float r, float x, bool band, int k)
+            {
+                for (int q = 0; q < DiscRound; q++)
+                {
+                    float an = q * Mathf.PI * 2f / DiscRound; var o = new Vector3(0f, Mathf.Sin(an), Mathf.Cos(an));
+                    v.Add(new Vector3(x, o.y * r * flat, o.z * r * flat)); n.Add(band ? -o : Vector3.right); uv.Add(new Vector2(k, band ? 1f : 0f));
+                }
+            }
+            for (int g = 1; g <= DiscRings; g++) Ring(g / (float)DiscRings, 0f, false, g);
+            int b0 = v.Count; Ring(1f, 0f, true, 14);
+            int b1 = v.Count; Ring(1f, -1f, true, 15);
+            void Tri(int a, int c, int d)
+            {
+                // (the side its normal is on is the side that is drawn)
+                if (Vector3.Dot(Vector3.Cross(v[c] - v[a], v[d] - v[a]), n[a]) > 0f) { tri.Add(a); tri.Add(c); tri.Add(d); }
+                else { tri.Add(a); tri.Add(d); tri.Add(c); }
+            }
+            for (int q = 0; q < DiscRound; q++)   // the band first: the disc lies over it
+            {
+                int q1 = (q + 1) % DiscRound;
+                Tri(b0 + q, b1 + q, b1 + q1); Tri(b0 + q, b1 + q1, b0 + q1);
+            }
+            for (int q = 0; q < DiscRound; q++)
+            {
+                int q1 = (q + 1) % DiscRound;
+                Tri(0, 1 + q, 1 + q1);
+                for (int g = 0; g + 1 < DiscRings; g++)
+                {
+                    int i0 = 1 + g * DiscRound, i1 = i0 + DiscRound;
+                    Tri(i0 + q, i1 + q, i1 + q1); Tri(i0 + q, i1 + q1, i0 + q1);
+                }
+            }
+            for (int i = 0; i < v.Count; i++) v[i] = new Vector3(0f, v[i].y, v[i].z);
+            discMesh = new Mesh { name = "Rolling rims", hideFlags = HideFlags.HideAndDontSave };
+            discMesh.SetVertices(v); discMesh.SetNormals(n); discMesh.SetUVs(0, uv); discMesh.SetTriangles(tri, 0);
+            discMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 2f);
+            discMesh.UploadMeshData(true);
+            return discMesh;
         }
 
         /// <summary>For the checks: what this rim is taken for.</summary>
@@ -349,7 +392,7 @@ namespace PSXRacing
             public MeshRenderer disc;
         }
         Wheel[] wheels = System.Array.Empty<Wheel>();
-        static MaterialPropertyBlock block;
+        static MaterialPropertyBlock block, discBlock;
 
         /// <summary>The car's wheels (their turning transforms). Safe to call
         /// again after a re-dress; nulls are skipped.</summary>
@@ -463,8 +506,9 @@ namespace PSXRacing
             {
                 var go = new GameObject("RollingRim") { layer = w.t.gameObject.layer };
                 go.transform.SetParent(w.t, false);
-                go.AddComponent<MeshFilter>().sharedMesh = w.shape.disc;
+                go.AddComponent<MeshFilter>().sharedMesh = DiscMesh();
                 w.disc = go.AddComponent<MeshRenderer>();
+                w.disc.localBounds = mesh.bounds;
                 w.disc.sharedMaterial = discMat;
                 w.disc.shadowCastingMode = ShadowCastingMode.Off;
                 w.disc.receiveShadows = false;
@@ -495,17 +539,20 @@ namespace PSXRacing
             bool open = w.shape != null && w.shape.open;
             var rim = step <= 0 || w.shape == null ? Vector4.zero
                     : new Vector4(w.line, t, 1f / Mathf.Max(0.01f, w.shape.radius * w.toMetres), open ? 2f : 1f);
-            var edge = new Vector4(w.shape != null ? w.shape.opening : 0f, 0f, 0f, 0f);
+            var edge = new Vector4(w.shape != null ? w.shape.opening : 0f, open ? 0.95f * w.shape.barrel / w.shape.radius : 0f, 0f, 0f);
             w.r.GetPropertyBlock(block);
             block.SetVector(RimId, rim); block.SetVector(RimOId, edge);
             w.r.SetPropertyBlock(block);
             if (w.disc == null) return;
             w.disc.enabled = step > 0;
             if (step <= 0) return;
-            // (everything else the wheel carries - its dull sheen, the paint's state - is the disc's too)
-            rim.w = 3f;
-            block.SetVector(RimId, rim); block.SetFloat(DullId, 1f);
-            w.disc.SetPropertyBlock(block);
+            // (of what else the wheel carries only the paint's gloss shows on a dull rim)
+            rim.w = 3f + (block.HasFloat(PaintGloss.GlossId) ? Mathf.Clamp01(block.GetFloat(PaintGloss.GlossId)) : 1f);
+            if (discBlock == null) discBlock = new MaterialPropertyBlock();
+            discBlock.SetVector(RimId, rim); discBlock.SetVector(RimOId, new Vector4(edge.x, w.shape.radius, w.shape.barrel, 0f));
+            discBlock.SetVector(H0Id, w.shape.h0); discBlock.SetVector(H1Id, w.shape.h1);
+            discBlock.SetVector(H2Id, w.shape.h2); discBlock.SetVector(H3Id, w.shape.h3);
+            w.disc.SetPropertyBlock(discBlock);
         }
 
         /// <summary>The wheels were dressed again (their property blocks are

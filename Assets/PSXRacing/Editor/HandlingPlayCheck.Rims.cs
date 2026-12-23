@@ -71,6 +71,7 @@ namespace PSXRacing.EditorTools
         IEnumerator TestQ(System.Func<string, CarSpec> pick, RaceHandoffApplier applier)
         {
             float capWas = Time.captureDeltaTime; bool onWas = RimBlur.On;
+            UnityEditor.ShaderUtil.allowAsyncCompilation = false;   // no stand-in shader in a picture
             Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0;
             Time.captureDeltaTime = 1f / 60f;
             HandlingPlayCheck.Check(RimBlur.FadeAt(0f, 5, 1f / 60f) == 0f, "Q: a parked wheel is sharp");
@@ -305,7 +306,7 @@ namespace PSXRacing.EditorTools
             root.transform.position = new Vector3(car.transform.position.x + 120f, surfaceY, car.transform.position.z);
             if (qRoad != null) qRoad.transform.position = new Vector3(root.transform.position.x, surfaceY + 0.005f, root.transform.position.z);
             var rims = new List<RimBlur>(); int at = 0, discs = 0;
-            foreach (var name in new[] { "SKYLINE GT-R (R34)", "SUPRA 3.0GT Turbo A", "CHARGER 440", "MX-5 Miata (NA)", "ACCORD Coupe", "CIVIC SiR-II (EG)", "RX-7 Type RS", "VIPER GTS" })
+            foreach (var name in new[] { "SKYLINE GT-R (R34)", "SUPRA 3.0GT Turbo A", "Honda NSX", "MX-5 Miata (NA)", "Evolution VI GSR", "CIVIC SiR-II (EG)", "RX-7 Type RS", "VIPER GTS" })
             {
                 var spec = pick(name);
                 var def = spec != null ? CarModelLibrary.LoadFor(spec) : null;
@@ -324,29 +325,58 @@ namespace PSXRacing.EditorTools
             c.enabled = false; c.fieldOfView = 46f; c.farClipPlane = 3000f; c.nearClipPlane = 0.1f;
             c.transform.position = root.transform.position + new Vector3(-15f, 2.2f, 0f);
             c.transform.LookAt(root.transform.position + new Vector3(0f, 0.5f, 0f), Vector3.up);
-            var ms = new[] { new List<double>(), new List<double>() };
+            // The limit (12-23): 0.15 ms for eight cars at 3840 x 2054, the processor and the graphics card each by itself.
+            // By turns, off and on, each round against its neighbour: a busy machine drifts, the difference does not.
+            var sub = new[] { new List<double>(), new List<double>() }; var all = new[] { new List<double>(), new List<double>() };
+            var gpu = new[] { new List<double>(), new List<double>() };
+            var dSub = new List<double>(); var dAll = new List<double>(); var dGpu = new List<double>();
             var px = new Texture2D(1, 1, TextureFormat.RGBA32, false);
-            var rt = new RenderTexture(1916, 1027, 32); rt.Create();
+            var rt = new RenderTexture(3840, 2054, 32); rt.Create();
             var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
-            for (int round = 0; round < 24; round++)
+            var card = UnityEngine.Profiling.Recorder.Get("UniversalRenderPipeline.RenderSingleCameraInternal: " + c.name);
+            card.enabled = true;
+            var calls = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Draw Calls Count");
+            var setp = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "SetPass Calls Count");
+            var nCall = new long[2]; var nSet = new long[2];
+            double Md(List<double> l) { if (l.Count == 0) return -1; var s = new List<double>(l); s.Sort(); return s[s.Count / 2]; }
+            double pS = 0, pA = 0, pG = 0;
+            for (int round = 0; round < 80; round++)
             {
-                RimBlur.On = round % 2 == 1;
+                int on = round % 2;
+                RimBlur.On = on == 1;
                 yield return null; yield return null; yield return null;
-                for (int k = 0; k < 12; k++)
+                var rS = new List<double>(); var rA = new List<double>(); var rG = new List<double>();
+                for (int f = 0; f < 3; f++)
                 {
-                    var w = System.Diagnostics.Stopwatch.StartNew();
-                    UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(c, req);
-                    var was = RenderTexture.active; RenderTexture.active = rt;
-                    px.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); RenderTexture.active = was;   // (waits for the card)
-                    if (k > 1) ms[round % 2].Add(w.Elapsed.TotalMilliseconds);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        var w = System.Diagnostics.Stopwatch.StartNew();
+                        UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(c, req);
+                        double t = w.Elapsed.TotalMilliseconds;
+                        var was = RenderTexture.active; RenderTexture.active = rt;
+                        px.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); RenderTexture.active = was;   // (waits for the card)
+                        if (f + k > 0) { rS.Add(t); rA.Add(w.Elapsed.TotalMilliseconds); }
+                    }
+                    yield return null;
+                    if (card.gpuSampleBlockCount > 0) rG.Add(card.gpuElapsedNanoseconds * 1e-6 / card.gpuSampleBlockCount);
+                    if (calls.Valid) { nCall[on] = calls.LastValue; nSet[on] = setp.LastValue; }
                 }
+                double mS = Md(rS), mA = Md(rA), mG = Md(rG);
+                sub[on].Add(mS); all[on].Add(mA); if (mG > 0) gpu[on].Add(mG);
+                if (on == 1) { dSub.Add(mS - pS); dAll.Add(mA - pA); if (mG > 0 && pG > 0) dGpu.Add(mG - pG); }
+                pS = mS; pA = mA; pG = mG;
             }
-            ms[0].Sort(); ms[1].Sort();
+            calls.Dispose(); setp.Dispose();
             foreach (var rb in rims) for (int i = 0; i < 4; i++) if (rb.OpenRim(i)) discs++;
-            double Q1(List<double> l) => l[l.Count / 4];
-            double Md(List<double> l) => l[l.Count / 2];
-            HandlingPlayCheck.Note("Q: eight cars at 40 mph in one picture, drawn and waited for, 120 pictures each way by turns: off " + Md(ms[0]).ToString("0.00") + " ms (best quarter " + Q1(ms[0]).ToString("0.00") +
-                                   "), on " + Md(ms[1]).ToString("0.00") + " ms (" + Q1(ms[1]).ToString("0.00") + "); " + discs + " discs in " + rims.Count + " cars");
+            // the script itself: one step of all of them
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            for (int k = 0; k < 500; k++) foreach (var rb in rims) rb.SendMessage("LateUpdate");
+            double script = sw.Elapsed.TotalMilliseconds / 500;
+            HandlingPlayCheck.Note("Q: " + rims.Count + " cars at 40 mph, " + discs + " discs, 3840 x 2054, 40 rounds each way by turns. Processor (main thread, one picture): off " + Md(sub[0]).ToString("0.000") + " ms, on " + Md(sub[1]).ToString("0.000") +
+                                   ", difference round by round " + Md(dSub).ToString("+0.000;-0.000") + ". Graphics card by its own clock: off " + Md(gpu[0]).ToString("0.000") + ", on " + Md(gpu[1]).ToString("0.000") + ", difference " + Md(dGpu).ToString("+0.000;-0.000") + " (" + dGpu.Count + " pairs)." +
+                                   " Drawn and waited for: off " + Md(all[0]).ToString("0.000") + ", on " + Md(all[1]).ToString("0.000") + ", difference " + Md(dAll).ToString("+0.000;-0.000") + ".");
+            HandlingPlayCheck.Note("Q: draw calls a frame (4 pictures and the frame's own) off " + nCall[0] + ", on " + nCall[1] + "; material changes off " + nSet[0] + ", on " + nSet[1] + "; the script, all cars, one frame: " + script.ToString("0.0000") + " ms");
+            HandlingPlayCheck.Check(Md(dSub) <= 0.15 && Md(dGpu) <= 0.15, "Q: eight cars' rims cost no more than 0.15 ms, processor and card each");
             if (!string.IsNullOrEmpty(dir))
                 foreach (bool on in new[] { false, true })
                 {

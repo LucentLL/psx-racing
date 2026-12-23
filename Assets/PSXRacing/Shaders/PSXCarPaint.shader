@@ -280,6 +280,12 @@ Shader "PSX/CarPaint"
             // its normal map and its AO/roughness on the PC profile. Stripped
             // from every non-Windows build (Editor/CarHDTool.cs).
             #pragma multi_compile_local __ PSX_CAR_HD
+            // THE ROLLING RIMS' DISCS, all of them in one draw (PSXRimBlur.cginc). Only their own material asks for
+            // instancing (Resources/RimBlur/RollingRim.mat), so INSTANCING_ON is a disc and nothing else.
+            #pragma multi_compile_instancing
+            #ifdef INSTANCING_ON
+            #undef PSX_CAR_HD
+            #endif
             #include "UnityCG.cginc"
             // Colour texels of the 16-bit set arrive undecoded: PSXMainTex decodes them.
             #include "PSXTexDecode.cginc"
@@ -646,6 +652,24 @@ Shader "PSX/CarPaint"
             #include "PSXFarHaze.cginc"   // no fog brighter than the sky behind it
             #include "PSXArchFlare.cginc"
             #include "PSXRimBlur.cginc"
+            #ifdef INSTANCING_ON
+            // a disc is a wheel's picture: no lamps, no damage, no beads, no mask, no cabin (compiled out, not branched)
+            #define _Dull 1.0
+            #define _Emission 0.0
+            #define _RunningLights 0.0
+            #define _Brake 0.0
+            #define _CarMatMaskOn 0.0
+            #define _PSXPaintDebug 0.0
+            #define _PSXDmgOn 0.0
+            #define _PSXGlsOn 0.0
+            #define _PSXHoleMode 0.0
+            #define _PSXInside 0.0
+            #define _PSXWheelRash float4(0.0, 0.0, 0.0, 0.0)
+            #define _PSXOwnLampCol float4(0.0, 0.0, 0.0, 0.0)
+            #define _PSXCarDrops float4(0.0, 0.0, 0.0, 0.0)
+            #define _PSXCarBeads float4(0.0, 0.0, 0.0, 0.0)
+            #define _PSXGloss (rimP.w - 3.0)
+            #endif
 
             struct appdata
             {
@@ -655,6 +679,7 @@ Shader "PSX/CarPaint"
             #ifdef PSX_CAR_HD
                 float4 tangent : TANGENT;   // the OBJ importer's MikkTSpace (tangentImportMode 3), as Blender bakes
             #endif
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             struct v2f
@@ -670,14 +695,22 @@ Shader "PSX/CarPaint"
             #ifdef PSX_CAR_HD
                 float4 wtan : TEXCOORD7;    // world tangent, w = the bitangent's sign (mirror and scale folded in)
             #endif
+                UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
             v2f vert (appdata v)
             {
                 v2f o;
+            #ifdef INSTANCING_ON
+                UNITY_SETUP_INSTANCE_ID(v);
+                UNITY_TRANSFER_INSTANCE_ID(v, o);
+                PSXRIM_SETUP
+                PSXRimDiscVert(v.vertex, v.uv);
+            #else
                 v.vertex.xyz = PSXArchFlare(v.vertex.xyz);   // borrowed shell, bigger tyre (ArchFlare.cs)
                 v.vertex.xyz = PSXCarDamageVert(v.vertex.xyz);   // R1a part 2a: a dent pushes the skin in
                 v.vertex.xyz = PSXWheelBend(v.vertex.xyz);       // DAMAGE-1219: a gouged wheel is bent
+            #endif
                 float4 clipPos = UnityObjectToClipPos(v.vertex);
                 // round 3, the hole's depth pass: the same pixel, further along its sightline
                 if (_PSXHoleMode > 1.5)
@@ -686,8 +719,9 @@ Shader "PSX/CarPaint"
                     vp *= 1.0 + HOLE_DEPTH_M / max(length(vp), 1e-3);
                     clipPos = mul(UNITY_MATRIX_P, float4(vp, 1.0));
                 }
-                // the rolling rim's disc: the same pixels, a hair nearer the lens
-                if (_PSXRim.w > 2.5)
+            #ifdef INSTANCING_ON
+                // the rolling rim's disc: the same pixels, a hair nearer the lens (its band stays where it is)
+                if (v.uv.y < 0.5)
                 {
                     float3 vp = UnityObjectToViewPos(v.vertex.xyz);
                     float d = max(length(vp), 1e-4);
@@ -695,6 +729,7 @@ Shader "PSX/CarPaint"
                     float4 pulled = mul(UNITY_MATRIX_P, float4(vp, 1.0));
                     if (pulled.w > 1e-6) clipPos.z = pulled.z / pulled.w * clipPos.w;
                 }
+            #endif
 
             #ifndef PSX_CAR_HD
                 // (the HD tier never snaps or warps: a PS3-PS4 car is still)
@@ -723,6 +758,9 @@ Shader "PSX/CarPaint"
                                         length(unity_ObjectToWorld._m02_m12_m22));
                 o.bpos = v.vertex.xyz * axisLen;
                 o.bnrm = v.normal;
+            #ifdef INSTANCING_ON
+                o.hgt = v.uv.y;             // (a wheel has no height of its own: 1 on the band)
+            #endif
 
                 float dist = length(mul(UNITY_MATRIX_MV, v.vertex).xyz);
                 float fogT = saturate((dist - _PSXFogNear) / max(_PSXFogFar - _PSXFogNear, 1.0));
@@ -765,6 +803,20 @@ Shader "PSX/CarPaint"
 
             fixed4 frag (v2f i) : SV_Target
             {
+            #ifdef INSTANCING_ON
+                UNITY_SETUP_INSTANCE_ID(i);
+                PSXRIM_SETUP
+                PSXRimPix rim;
+                bool band = i.hgt > 0.5;
+                float3 rimAt = i.bpos;
+                if (band) rimAt.yz *= RIM_BAND_AT / max(length(i.bpos.yz) * rimP.z, 1e-3);
+                bool rimOn = PSXRimAt(rimAt, i.bnrm, rim);
+                if (!rimOn) discard;
+                if (band) { rim.cover = 1.0; rim.nrm = i.bnrm; rim.srf.x *= RIM_BAND_AO; }
+                rim.cover *= rim.t;          // the disc's own alpha
+                rim.t = 1.0;                 // and everything it shows is the picture
+                fixed4 tex = fixed4(rim.col, 1.0);
+            #else
                 PSXCabinClip(i.wpos);
                 if (_PSXInside > 0.5)
                 {
@@ -785,14 +837,7 @@ Shader "PSX/CarPaint"
                 // THE ROLLING RIM (PSXRimBlur.cginc): the face averaged over the turn, by the radius
                 PSXRimPix rim;
                 bool rimOn = PSXRimAt(i.bpos, i.bnrm, rim);
-                if (_PSXRim.w > 2.5)
-                {
-                    if (!rimOn) discard;
-                    rim.cover *= rim.t;          // the disc's own alpha
-                    rim.t = 1.0;                 // and everything it shows is the picture
-                    tex = fixed4(rim.col, 1.0);
-                }
-                else if (rimOn && _PSXRim.w > 1.5)
+                if (rimOn && _PSXRim.w > 1.5)
                 {
                     // the sharp spokes under the disc: gone once it has taken over, on the way there dimmed so that
                     // spoke and gap come out alike under it
@@ -803,6 +848,7 @@ Shader "PSX/CarPaint"
                 }
                 else if (rimOn) tex.rgb = lerp(tex.rgb, rim.col, rim.t);
                 clip(tex.a - _Cutoff);
+            #endif
 
                 float3 N = normalize(i.wnrm);
                 // THE HD CAR TIER: the groove's shape, off the artist's normal map
@@ -1460,7 +1506,9 @@ Shader "PSX/CarPaint"
                 col *= rim.shade;   // (1 but for spokes on their way out under a rolling rim's disc)
                 col = lerp(col, PSXFogTone(PSXFogTowardSun(_PSXFogColor.rgb * PSXFarHazeRing(PSXFogRing(-V, _PSXSkyRotation), -V, i.fog, 0), V)), i.fog);
                 // the disc: its cover is its alpha, the frame's own alpha is kept (Blend ..., Zero One)
-                if (_PSXRim.w > 2.5) return fixed4(col, rim.cover);
+            #ifdef INSTANCING_ON
+                return fixed4(col, rim.cover);
+            #endif
                 // The alpha: the emitter mask on the PSX camera's own frame
                 // (PSXTone.cginc); the old coverage on any other camera's
                 // render texture (the mirror, the car viewer), which a
