@@ -127,6 +127,8 @@ namespace PSXRacing.City
         static readonly int BldgEmitId = Shader.PropertyToID("_EmissionColor");
         /// <summary>The last frame's draws, instances and triangles (the frame-cost probe).</summary>
         public static int BldgDraws, BldgInstances, BldgTris;
+        /// <summary>The draws' box round the eye (a timing tool makes it small, so that what it queued at one place is not drawn at the next).</summary>
+        public static float BldgBoundsM = 9000f;
 
         /// <summary>Draw every live tile's building pieces for this frame (edit mode runs no LateUpdate: a picture tool calls it
         /// before each render).</summary>
@@ -160,7 +162,7 @@ namespace PSXRacing.City
             bldgGlow ??= new MaterialPropertyBlock();
             float glow = Glow;
             BldgDraws = 0; BldgTris = 0;
-            var all = new Bounds(eye, Vector3.one * 9000f);
+            var all = new Bounds(eye, Vector3.one * BldgBoundsM);
             for (int b = 0; b < bldgBatch.Length; b++)
             {
                 var list = bldgBatch[b];
