@@ -1,0 +1,95 @@
+"""CALM PAINT (12-23). Where the corner normals of a panel swing to and fro from one long thin face to the next, the light in the
+paint gets a scalloped or toothed edge. For the shells in CALM this turns the paint's corner normals to the field that bends
+least across the mesh's own edges (creases let go, a corner that wants to turn further than the limit is shape and keeps its
+normal) and writes tools/carmodels/calm.json: place, old normal, new normal. export_models.mjs (calmPaint) puts them in; no
+corner moves.
+
+  py -I tools/carmodels/calm.py [shell ...]     on an export WITHOUT the cure: take the shell out of calm.json and export it first
+
+CHOSEN BY PICTURE, not by the number: tried on 33 player bodies (12-23), it cleared the 22B's boot lid and the shoulders of the
+98 sedan, changed nothing one could see on most and made the light's edge MORE pointed on sedan_98's boot lid, coupe_99,
+civic_eg and rally_sedan_99. A coarse mesh needs more corners, not other normals. (The big teeth across the bumpers were the
+car's own shadow: PSXCarPaint.shader, PSXCarOwnReach.)
+"""
+import sys, os, json, base64
+import numpy as np
+from PIL import Image
+from scipy.sparse import csr_matrix, diags
+from scipy.sparse.linalg import spsolve
+HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(HERE)); OUT = os.path.join(HERE, 'calm.json')
+MODELS = os.path.join(ROOT, 'Assets/PSXRacing/Art/Car/Models'); MASKS = os.path.join(ROOT, 'Assets/PSXRacing/Resources/CarMatMask')
+# shell -> wave length scale (m), crease (deg per edge), most a corner may turn (deg), and where: None = all paint, or |x|, y, z ranges
+CALM = {'rally_coupe_98': (.065, 3., 6., None),
+        'sedan_98': (.09, 8., 14., ((.62, .95), (.84, 1.09), (1.35, 2.35)))}
+SAMPLES = np.array([(1/3, 1/3, 1/3), (.6, .2, .2), (.2, .6, .2), (.2, .2, .6), (.45, .45, .1), (.1, .45, .45), (.45, .1, .45)])
+unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-12)
+
+def load(key):
+    v, t, n, F = [], [], [], []
+    for l in open(os.path.join(MODELS, key, key + '.obj'), encoding='utf-8-sig'):
+        if l.startswith('v '): v.append([float(x) for x in l.split()[1:4]])
+        elif l.startswith('vt '): t.append([float(x) for x in l.split()[1:3]])
+        elif l.startswith('vn '): n.append([float(x) for x in l.split()[1:4]])
+        elif l.startswith('f '):
+            q = [[int(x or 0) - 1 for x in c.split('/')] for c in l.split()[1:]]; F += [(q[0], q[i], q[i + 1]) for i in range(1, len(q) - 1)]
+    F = np.array(F); v, t, n = map(np.array, (v, t, n)); return v[F[..., 0]], t[F[..., 1]], unit(n[F[..., 2]])
+
+def tap(im, uv):
+    """the sheet as the game reads it, blended between texels"""
+    h, w = im.shape[:2]; x = np.clip(uv[..., 0] % 1 * w - .5, 0, w - 1.001); y = np.clip((1 - uv[..., 1] % 1) * h - .5, 0, h - 1.001); i, j = x.astype(int), y.astype(int); p, q = (x - i)[..., None], (y - j)[..., None]
+    k, l = np.minimum(i + 1, w - 1), np.minimum(j + 1, h - 1); return (im[j, i] * (1 - p) + im[j, k] * p) * (1 - q) + (im[l, i] * (1 - p) + im[l, k] * p) * q
+
+def paint(key, U):
+    """the faces that show body paint: the material mask, or without one what is not dark on the sheet"""
+    uv = np.einsum('sc,fck->fsk', SAMPLES, U); f = os.path.join(MASKS, key + '_matmask.png')
+    # (the 22B was judged with the sheet rule, before it had a mask)
+    if key != 'rally_coupe_98' and os.path.exists(f): return ((tap(np.asarray(Image.open(f).convert('RGBA')), uv)[..., 3] > 127.5).sum(1)) >= 4
+    d = os.path.join(MODELS, key, 'textures'); s = sorted(x for x in os.listdir(d) if x.endswith('.png') and not x.startswith('wheel'))[0]
+    c = tap(np.asarray(Image.open(os.path.join(d, s)).convert('RGB')) / 255., uv); lin = np.where(c < .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
+    lum = lin @ [.2126, .7152, .0722]; hi, lo = lin.max(-1), lin.min(-1); return ((lum > .035) | ((hi - lo) / np.maximum(hi, .02) > .55) & (hi > .03)).sum(1) >= 4
+
+def nodes(P, N, A, weld=np.cos(np.radians(4))):
+    """one node for one place and one direction (within 4 degrees), whatever the texture seams do"""
+    p, n = P.reshape(-1, 3), N.reshape(-1, 3); _, at = np.unique(np.round(p, 4), axis=0, return_inverse=True); o = np.argsort(at.ravel(), kind='stable')
+    node = np.full(len(p), -1); reps = []; here = []; was = -1
+    for c in o:
+        if at.ravel()[c] != was: here, was = [], at.ravel()[c]
+        k = next((r for r, q in here if q @ n[c] > weld), -1)
+        if k < 0: k = len(reps); reps.append(c); here.append((k, n[c]))
+        node[c] = k
+    S = np.zeros((len(reps), 3)); np.add.at(S, node, n * np.repeat(np.maximum(A, 1e-12), 3)[:, None]); return node.reshape(-1, 3), p[reps], unit(S), np.bincount(node, np.repeat(A / 3, 3), len(reps))
+
+def calm(key, P, U, N, LEN, crease, limit, box):
+    g = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); A = np.linalg.norm(g, axis=1) / 2; F, X, S, a = nodes(P, N, A); ok = paint(key, U); E = {}; rows = []
+    for i in np.nonzero(A >= 1e-9)[0]:
+        for x, y, z in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+            k = (min(F[i, x], F[i, y]), max(F[i, x], F[i, y])); q = E.get(k)
+            if q is None: E[k] = (i, F[i, z])
+            elif q[1] != F[i, z]: rows.append((*k, q[1], F[i, z], q[0], i))
+    p, q, c, d, f1, f2 = np.array(rows).T; L = X[q] - X[p]; l = np.linalg.norm(L, axis=1); s = l > 1e-5; p, q, c, d, f1, f2, L, l = [w[s] for w in (p, q, c, d, f1, f2, L, l)]
+    def leg(o): t = ((X[o] - X[p]) * L).sum(1) / l ** 2; return t, np.maximum(np.linalg.norm(X[o] - X[p] - t[:, None] * L, axis=1), 1e-4)
+    (t1, h1), (t2, h2) = leg(c), leg(d); r = np.arange(len(p)); hold = np.maximum(a, 1e-10) / LEN ** 4
+    J = csr_matrix((np.concatenate([1 / h1, 1 / h2, -(1 - t1) / h1 - (1 - t2) / h2, -t1 / h1 - t2 / h2]), (np.concatenate([r] * 4), np.concatenate([c, d, p, q]))), (len(p), len(X)))
+    free = np.zeros(len(X), bool); free[F[ok].ravel()] = True; pin = ~free; T = S.copy()
+    for _ in range(4):
+        D = np.where(pin, 1e4, 1.) * hold
+        for _ in range(3):
+            turn = np.degrees(np.linalg.norm(J @ T, axis=1) * np.minimum(np.minimum(h1, h2), .05)); w = l / ((h1 + h2) / 2) * (ok[f1] & ok[f2]) / (1 + (turn / crease) ** 2) ** 2
+            K = (J.T @ diags(w) @ J + diags(D)).tocsc(); T = unit(np.stack([spsolve(K, D * S[:, k]) for k in range(3)], 1))
+        new = (np.degrees(np.arccos(np.clip((S * T).sum(1), -1, 1))) > limit) & ~pin
+        if not new.any(): break
+        pin |= new; T[pin] = S[pin]
+    if box:
+        w = np.ones(len(X))
+        for v, (lo, hi), fade in zip((np.abs(X[:, 0]), X[:, 1], X[:, 2]), box, (.06, .04, .10)): w *= np.clip((v - lo) / fade, 0, 1) * np.clip((hi - v) / fade, 0, 1)
+        w = (w * w * (3 - 2 * w))[:, None]; T = unit(S * (1 - w) + T * w)
+    return X, S, T, a
+
+if __name__ == '__main__':
+    J = json.load(open(OUT)) if os.path.exists(OUT) else {}
+    for key in sys.argv[1:] or CALM:
+        if key in J: sys.exit(f'{key} is in calm.json: take it out and export it first, or the cure would be laid on the cure')
+        P, U, N = load(key); X, S, T, a = calm(key, P, U, N, *CALM[key]); d = np.degrees(np.arccos(np.clip((S * T).sum(1), -1, 1))); m = d > .2
+        J[key] = base64.b64encode(np.concatenate([np.round(X[m] * 1e4), np.round(S[m] * 32767), np.round(T[m] * 32767)], 1).astype('<i2').tobytes()).decode()
+        print(f'{key}: {m.sum()} of {len(X)} corners turned, {100 * a[d > 1].sum() / a.sum():.0f} % of the surface by more than 1 degree, most {d.max():.1f}')
+    open(OUT, 'w', newline='\n').write('{\n' + ',\n'.join(f'{json.dumps(k)}: {json.dumps(v)}' for k, v in J.items()) + '\n}\n')
