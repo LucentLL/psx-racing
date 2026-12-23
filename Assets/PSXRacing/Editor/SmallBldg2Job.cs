@@ -31,15 +31,18 @@ namespace PSXRacing.EditorTools
             // the owner's building pieces (tools/bldg-kit.ps1) before anything stands a tile
             Debug.Log("[SmallBldg2] building pieces: " + (BldgKitImport.Ensure(out string kitRep) ? "in" : "NOT IN") + "\n" + kitRep);
             CityMeshes.SmallBldg2On = false; CityMeshes.SmallBldg3On = false; CityMeshes.SmallBldg3StripOn = false; CityMeshes.SmallBldg2BrickOn = false;
-            System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "off"); System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", "1"); Run();
+            // (PSX_SB2_SKIPOLD=1: the OLD frames of an earlier run at the same places are used again; OLD's tile hashes only)
+            bool skipOld = System.Environment.GetEnvironmentVariable("PSX_SB2_SKIPOLD") == "1";
+            System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", "1");
+            if (!skipOld) { System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "off"); Run(); System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", null); }
+            CityMeshes.SmallBldg2On = true;
+            System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "before"); Run();
             System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", null);
-            CityMeshes.SmallBldg2On = true; ByLetter();
-            // (PSX_SB2_SKIPOLD=1: the OLD frames of an earlier run at the same places are used again)
-            if (System.Environment.GetEnvironmentVariable("PSX_SB2_SKIPOLD") != "1") { System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "before"); Run(); }
             CityMeshes.Sb2Windows = CityMeshes.Sb2Doors = CityMeshes.Sb2Gutters = CityMeshes.Sb2CornerCount = 0;
             CityMeshes.SmallBldg3On = true; CityMeshes.SmallBldg3StripOn = System.Environment.GetEnvironmentVariable("PSX_SB3_JOB_STRIPS") != "0"; CityMeshes.SmallBldg2BrickOn = System.Environment.GetEnvironmentVariable("PSX_SB2_JOB_BRICK") != "0";
             System.Environment.SetEnvironmentVariable("PSX_HM_FLICK", "1");
             System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "after"); Run();
+            ByLetter();   // (last: the pictures first)
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
