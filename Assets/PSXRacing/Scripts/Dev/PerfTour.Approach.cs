@@ -244,7 +244,7 @@ namespace PSXRacing
                 {
                     foreach (var op in pv.ops) op.on();
                     for (int i = 0; i < 30; i++) { car.ResetTo(pos, rot, seated: true); { Pump(); yield return null; } }
-                    late.then = () => Capture(cam, rt, screen, blit, tex, W, H);
+                    late.then = () => Capture(cam, rt, screen, blit, tex, W, H, 1);
                     while (late.then != null) yield return null;
                     var jpg = tex.EncodeToJPG(92);
                     PSXPerfTour_Post(tag + "_ns_" + f[0] + "_" + pv.name + ".jpg", jpg, jpg.Length);
@@ -311,7 +311,7 @@ namespace PSXRacing
                 {
                     float d = start - speed * (k / 30f);
                     Place(tg, d, cam, fov);
-                    late.then = () => Capture(cam, rt, screen, blit, tex, W, H);
+                    late.then = () => Capture(cam, rt, screen, blit, tex, W, H, 1);
                     while (late.then != null) yield return null;
                     var jpg = tex.EncodeToJPG(85);
                     PSXPerfTour_Post(tag + "_clip_" + pv.name + "_" + k.ToString("0000") + ".jpg", jpg, jpg.Length);
@@ -503,10 +503,12 @@ namespace PSXRacing
             catch (System.Exception e) { Debug.Log("[PerfTour] oncoming car failed: " + e.Message); return null; }
         }
 
-        static void Capture(Camera cam, RenderTexture rt, RenderTexture screen, Material blit, Texture2D tex, int W, int H)
+        static void Capture(Camera cam, RenderTexture rt, RenderTexture screen, Material blit, Texture2D tex, int W, int H, int passes = 2)
         {
             if (cam.targetTexture != rt) cam.targetTexture = rt;
-            for (int pass = 0; pass < 2; pass++) cam.Render();   // a warm-up render first (the speed blur's and the clouds' history)
+            // a warm-up render first (the speed blur's and the clouds' history); from LateView one only: the frames before were the warm-up,
+            // and a second render in one frame finds the plants queued for it gone
+            for (int pass = 0; pass < passes; pass++) cam.Render();
             RenderTexture glow = null;
             if (blit != null && Halation.Wanted(blit)) glow = Halation.BuildNow(rt);
             if (blit != null) { Halation.Apply(blit, glow); Graphics.Blit(rt, screen, blit); }
