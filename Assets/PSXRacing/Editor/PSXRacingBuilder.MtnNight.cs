@@ -137,15 +137,15 @@ namespace PSXRacing.EditorTools
         /// <summary>The lamp beside a kit house's front door: a small lantern on its wall, its glass lit (a source as a shop's).</summary>
         static void TnPorchLamp(TownBuf buf, MkModel m, Matrix4x4 M)
         {
-            var l = m.S("LOD0"); if (l == null) return; Vector3 lo = Vector3.one * 1e9f, hi = -lo; bool any = false;
+            var l = m.S("LOD0"); if (l == null) return; Vector3 lo = Vector3.one * 1e9f, hi = -lo; bool any = false; float below = m.name == MkFarm ? 2.95f : 2.6f;   // (the farmhouse's floor is 0.68 m up)
             foreach (var pr in l)
             {
                 if (!pr.mat.StartsWith("Entry") && !pr.mat.StartsWith("Door")) continue;
-                for (int i = 0; i < pr.p.Length; i++) if (pr.n[i].z > 0.7f && pr.p[i].y < 2.6f) { if (!any || pr.p[i].z > hi.z + 0.6f) { lo = hi = pr.p[i]; any = true; } else if (pr.p[i].z > hi.z - 0.6f) { lo = Vector3.Min(lo, pr.p[i]); hi = Vector3.Max(hi, pr.p[i]); } }
+                for (int i = 0; i < pr.p.Length; i++) if (pr.n[i].z > 0.7f && pr.p[i].y < below) { if (!any || pr.p[i].z > hi.z + 0.6f) { lo = hi = pr.p[i]; any = true; } else if (pr.p[i].z > hi.z - 0.6f) { lo = Vector3.Min(lo, pr.p[i]); hi = Vector3.Max(hi, pr.p[i]); } }
             }
             if (!any || hi.x - lo.x > 2.4f || hi.y - lo.y < 1.2f) return;
             // the latch side of the door is the lamp's: the side with more wall before the model's own edge
-            float s = m.b.max.x - hi.x >= lo.x - m.b.min.x ? 1f : -1f; Vector3 at = new Vector3(s > 0f ? hi.x + 0.32f : lo.x - 0.32f, Mathf.Min(hi.y - 0.22f, 1.95f), hi.z + 0.13f);
+            float s = m.b.max.x - hi.x >= lo.x - m.b.min.x ? 1f : -1f; Vector3 at = new Vector3(s > 0f ? hi.x + 0.32f : lo.x - 0.32f, Mathf.Min(hi.y - 0.22f, Mathf.Max(0f, lo.y) + 1.95f), hi.z + 0.13f);
             Vector3 r = M.MultiplyVector(Vector3.right).normalized, f = M.MultiplyVector(Vector3.forward).normalized, u = Vector3.up, c = M.MultiplyPoint3x4(at);
             const string K = "mkm:Charcoal", G = "mkm:EMIT_soffit";
             buf.Box(K, c - f * 0.12f, r, u, f, 0.05f, 0.11f, 0.03f); buf.Box(K, c - f * 0.06f + u * 0.12f, r, u, f, 0.015f, 0.015f, 0.07f); buf.Box(K, c + u * 0.105f, r, u, f, 0.075f, 0.014f, 0.075f); buf.Box(K, c - u * 0.098f, r, u, f, 0.055f, 0.012f, 0.055f);

@@ -755,7 +755,7 @@ namespace PSXRacing.EditorTools
             }
             MkAdd(kb, m.S("LOD" + MkLod(b.dist)), M, Mat);
             MkCollide(cv, ct, m, M);
-            if (TnOn && (h / 37) % 10 < 7) TnPorchLamp(buf, m, M);   // (12-22) somebody is home: the lamp at the front door
+            if (TnOn && (farm || (h / 37) % 10 < 7)) TnPorchLamp(buf, m, M);   // (12-22) somebody is home: the lamp at the front door
             // stone down to the ground on the low sides, all round
             Vector3 c0 = mid - rt * hx + fwd * hz, c1 = mid + rt * hx + fwd * hz;
             if (lo < floorY - 0.76f)
