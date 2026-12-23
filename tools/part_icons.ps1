@@ -4,11 +4,50 @@
 # every one is lines and circles in the units below (0..100 across, y down).
 #
 #   powershell -ExecutionPolicy Bypass -File tools\part_icons.ps1 [-Only brakes] [-Sheet out.png]
-param([string]$Only = "", [string]$Out = "", [string]$Sheet = "")
+#
+# The big pictures on the group tiles (tile_*.png, 512 x 512) are not drawn here: they are the owner's icon
+# set, UI_Parts/release/icons in his art folder, copied as they are. The seat is his "others" drawing without
+# its wrench. The engine is drawn from a CC BY 4.0 model: its credit is a row of tools/city/SOURCES.md.
+#
+#   powershell -ExecutionPolicy Bypass -File tools\part_icons.ps1 -Art <...\UI_Parts\release\icons>
+param([string]$Only = "", [string]$Out = "", [string]$Sheet = "", [string]$Art = "")
 $ErrorActionPreference = "Stop"
 if (-not $Out) { $Out = Join-Path (Split-Path -Parent $PSScriptRoot) "Assets\PSXRacing\Resources\PartIcons" }
 Add-Type -AssemblyName System.Drawing
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
+
+if ($Art) {
+    foreach ($k in "engine", "turbo", "drivetrain", "suspension", "brakes", "tires", "weight") {
+        Copy-Item (Join-Path $Art "icon_$k.png") (Join-Path $Out "tile_$k.png") -Force
+    }
+    # The seat stands right of a slanted gap, the wrench left of it; then the seat goes to the middle.
+    $src = New-Object System.Drawing.Bitmap((Join-Path $Art "icon_others.png"))
+    $n = $src.Width; $rect = New-Object System.Drawing.Rectangle(0, 0, $n, $n)
+    $fmt = [System.Drawing.Imaging.PixelFormat]::Format32bppArgb
+    $d = $src.LockBits($rect, [System.Drawing.Imaging.ImageLockMode]::ReadOnly, $fmt)
+    $a = New-Object byte[] ($d.Stride * $n); [System.Runtime.InteropServices.Marshal]::Copy($d.Scan0, $a, 0, $a.Length); $src.UnlockBits($d); $src.Dispose()
+    $x0 = $n; $x1 = 0; $y0 = $n; $y1 = 0; $cut = 0
+    for ($y = 0; $y -lt $n; $y++) {
+        $edge = [int](285 - ($y - 60) * 0.32)
+        if ($a[($y * $n + $edge) * 4 + 3] -gt 0) { $cut++ }
+        for ($x = $edge; $x -lt $n; $x++) { if ($a[($y * $n + $x) * 4 + 3] -gt 8) {
+            if ($x -lt $x0) { $x0 = $x }; if ($x -gt $x1) { $x1 = $x }; if ($y -lt $y0) { $y0 = $y }; if ($y -gt $y1) { $y1 = $y } } }
+    }
+    if ($cut -gt 0) { throw "the gap between wrench and seat has moved: $cut rows of the cut are not clear" }
+    $dx = [int](($n - ($x0 + $x1 + 1)) / 2); $dy = [int](($n - ($y0 + $y1 + 1)) / 2)
+    $o = New-Object byte[] $a.Length
+    for ($i = 0; $i -lt $o.Length; $i += 4) { $o[$i] = 255; $o[$i + 1] = 255; $o[$i + 2] = 255 }
+    for ($y = $y0; $y -le $y1; $y++) {
+        $edge = [int](285 - ($y - 60) * 0.32)
+        for ($x = [Math]::Max($edge, $x0); $x -le $x1; $x++) { $o[(($y + $dy) * $n + $x + $dx) * 4 + 3] = $a[($y * $n + $x) * 4 + 3] }
+    }
+    $bmp = New-Object System.Drawing.Bitmap($n, $n, $fmt)
+    $d = $bmp.LockBits($rect, [System.Drawing.Imaging.ImageLockMode]::WriteOnly, $fmt)
+    [System.Runtime.InteropServices.Marshal]::Copy($o, 0, $d.Scan0, $o.Length); $bmp.UnlockBits($d)
+    $bmp.Save((Join-Path $Out "tile_seat.png"), [System.Drawing.Imaging.ImageFormat]::Png); $bmp.Dispose()
+    "tiles: 8, seat $x0..$x1 x $y0..$y1"
+    return
+}
 
 $N = 256; $SS = 4; $U = $N * $SS / 100.0
 $script:g = $null

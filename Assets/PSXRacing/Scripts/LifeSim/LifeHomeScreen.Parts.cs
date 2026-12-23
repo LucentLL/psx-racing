@@ -307,7 +307,14 @@ namespace PSXRacing.LifeSim
             Transform p = b.transform;
             float X(float fromLeft) => fromLeft - w * 0.5f;
             float size = Mathf.Min(h - 90f, w * 0.62f);
-            PsIcon(p, PartShop.GroupIcon(g), X((w - size) * 0.5f), -8f, size, PsInk);
+            // The drawings have a margin of a tenth all round: grown by that much, they fill the room the tile gives.
+            var big = PartShop.TileIcon(PartShop.GroupIcon(g));
+            if (big != null)
+            {
+                float full = size * 1.22f;
+                PsPicture(p, "PartTile_" + PartShop.GroupIcon(g), big, X((w - full) * 0.5f), -8f + (full - size) * 0.5f, full, full, PsInk, false);
+            }
+            else PsIcon(p, PartShop.GroupIcon(g), X((w - size) * 0.5f), -8f, size, PsInk);
             EvLine(name, 24, X(8f), -(h - 80f), w - 16f, 28f, PsInk, TextAnchor.MiddleCenter, true, p, PsSq);
 
             // The dark foot: the words, then the bar.
@@ -439,7 +446,7 @@ namespace PSXRacing.LifeSim
             foreach (var l in lines)
             {
                 var line = l;
-                var b = PsButton("part_" + l.key, x, ly, w, h, 12f, EvCardBg, () => OpenPartLine(line), () => Show(line));
+                var b = PsButton("part_" + l.key, x, ly, w, h, 12f, PsCard, () => OpenPartLine(line), () => Show(line));
                 Transform p = b.transform;
                 float X(float fromLeft) => fromLeft - w * 0.5f;
                 PsLineState(car, spec, l, out string state, out Color ink, out string chip, out Color chipBg);
@@ -466,7 +473,8 @@ namespace PSXRacing.LifeSim
                 chip = "STAGE " + st + " / " + Upgrades.MaxStage;
                 if (st > 0) chipBg = MenuKit.Accent;
                 if (st >= Upgrades.MaxStage) { state = "FULLY BUILT  ·  " + PartShop.StageName(spec, l, st); ink = MenuKit.Good; return; }
-                state = (st > 0 ? "NEXT: " : "FIRST: ") + PartShop.StageName(spec, l, st + 1) + "  ·  FROM " +
+                string next = PartShop.StageName(spec, l, st + 1);
+                state = (next == l.name ? "" : (st > 0 ? "NEXT: " : "FIRST: ") + next + "  ·  ") + "FROM " +
                         MenuKit.Money(PartShop.PlanTo(S, car, spec, l, st + 1).diyPrice);
                 return;
             }
