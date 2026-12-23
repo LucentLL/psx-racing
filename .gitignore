@@ -133,3 +133,7 @@ Assets/PSXRacing/Resources/beachshore.txt.meta
 # The stages' cured beeches (PSXRacingBuilder.EnsureStageBeechLimbs): cut from a store pack, made by the PC content pass
 /Assets/PSXRacing/Resources/StageBeechLimbs.asset
 /Assets/PSXRacing/Resources/StageBeechLimbs.asset.meta
+# ... and the meshes cut from the pack's trees for it and for the city's kit, with that kit's asset
+/Assets/PSXRacing/Generated/CTB_*
+/Assets/PSXRacing/Resources/CityTreeKit.asset
+/Assets/PSXRacing/Resources/CityTreeKit.asset.meta

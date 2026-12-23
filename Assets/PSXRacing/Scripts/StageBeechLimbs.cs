@@ -40,7 +40,14 @@ namespace PSXRacing
         {
             if (!On || from == null) return from;
             var all = Resources.Load<StageBeechLimbs>(ResourcePath);
-            if (all == null || all.trees == null || all.trees.Length == 0) return from;
+            if (all == null || all.trees == null || all.trees.Length == 0)
+            {
+                // (the asset is made by an editor step, not kept in the repo: a build without it says so and keeps the pack's trunks)
+                foreach (var vr in from)
+                    if (vr != null && vr.lods != null && vr.lods.Length > 0 && vr.lods[0] != null && vr.lods[0].name.StartsWith("beech_tree_0") && vr.height > 8f)
+                    { Debug.LogWarning("[MeshForest] StageBeechLimbs is not in this build: the scanned beeches are plain grey above the scan (PSXRacingBuilder.BuildStageBeechLimbs, PSX_PC_CONTENT=1)"); break; }
+                return from;
+            }
             var by = new Dictionary<string, Tree>();
             foreach (var t in all.trees) if (t != null && !string.IsNullOrEmpty(t.pack) && t.limb != null && t.lods != null && t.lods.Length == 3 && t.lods[0] != null) by[t.pack] = t;
             MeshForest.Variant[] mine = null; int n = 0;
