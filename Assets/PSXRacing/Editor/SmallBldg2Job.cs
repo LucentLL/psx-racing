@@ -69,6 +69,52 @@ namespace PSXRacing.EditorTools
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
 
+        /// <summary>SEVERAL STATES, ONE EDITOR (the start alone takes half an hour on a loaded machine): PSX_SB3_PLAN = steps split by '/',
+        /// each "tag~letters~places": the letters of PSX_CITY_SMALLBLDG3 that are on ("-" none), the places as PSX_HM_SPOT's rows split by ',' (a fourth part: this step's hours, "noon+night").
+        /// A step reads the map again when a letter that changes it does. Places "cost" = triangles, build time and tile hashes instead of
+        /// frames, "feet" = FeetCheck, "flats" = FlatsCheck against the last map read without letter a.</summary>
+        public static void RunPlan()
+        {
+            System.Environment.SetEnvironmentVariable("PSX_HM_NOEXIT", "1");
+            Debug.Log("[SmallBldg2] building pieces: " + (BldgKitImport.Ensure(out string kitRep) ? "in" : "NOT IN") + "\n" + kitRep);
+            CityMeshes.SmallBldg2On = true; CityMeshes.SmallBldg2BrickOn = false;
+            CityMap noFlats = null; string last = null, hours = System.Environment.GetEnvironmentVariable("PSX_HM_HOURS"); bool kit = false;
+            foreach (string step in (System.Environment.GetEnvironmentVariable("PSX_SB3_PLAN") ?? "").Split('/'))
+            {
+                var w = step.Split('~'); if (w.Length < 3) continue;
+                bool L(char c) => w[1].IndexOf(c) >= 0;
+                CityMeshes.SmallBldg3On = L('h'); CityMeshes.SmallBldg3StripOn = L('s');
+                string data = (L('g') ? "g" : "") + (L('f') ? "f" : "") + (L('a') ? "a" : "") + (L('s') ? "s" : "");   // (what the map's stations, footprints and heights hang on)
+                if (data != last)
+                {
+                    CityStations.CanopyOn = L('g'); CityMeshes.SmallBldg3Feet = L('f'); CityMeshes.SmallBldg3Flats = L('a');
+                    typeof(CityMap).GetField("loaded", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, null);
+                    last = data;
+                }
+                var map = CityMap.Get(); if (!L('a')) noFlats = map;
+                Debug.Log($"[SmallBldg2] PLAN step {w[0]}: letters {w[1]}, {map.stations.Length} stations, {map.footprints.Length} footprints, {System.DateTime.Now:HH:mm:ss}");
+                System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", w[0]);
+                try
+                {
+                    if (w[2] == "feet") { CityBuildings.Precompute(map); File.WriteAllText("Screenshots/bldg/feet_over15m.txt", CityMeshes.FeetReportText + "\nlowered\twas\tis\tm2\tkind\tlat\tlon\n" + string.Join("\n", CityMeshes.FeetBigDrops)); File.WriteAllText("Screenshots/bldg/feet_check.txt", FeetCheck.Run(map)); }
+                    else if (w[2] == "flats") File.WriteAllText("Screenshots/bldg/flats_check.txt", FlatsCheck.Run(noFlats, map));
+                    else if (w[2] == "cost") { System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", "1"); Run(); System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", null); }
+                    else
+                    {
+                        System.Environment.SetEnvironmentVariable("PSX_HM_SPOT", w[2].Replace(',', ';'));
+                        System.Environment.SetEnvironmentVariable("PSX_HM_HOURS", w.Length > 3 ? w[3].Replace('+', ',') : hours);
+                        if (!kit && !PSXRacingBuilder.HouseMixKitBuild()) Debug.LogError("[SmallBldg2] the city kit did not build");
+                        kit = true;
+                        System.Environment.SetEnvironmentVariable("PSX_HM_KIT", "0");
+                        CityMeshes.HouseMixPrime(map); CityRefSpots.RunHouseMix();
+                    }
+                }
+                catch (System.Exception ex) { Debug.LogError($"[SmallBldg2] PLAN step {w[0]} FAILED " + ex); }
+                File.AppendAllText("Screenshots/bldg/plan_log.txt", $"{System.DateTime.Now:HH:mm:ss} {w[0]} {w[1]} {(w[2].Length > 60 ? w[2].Substring(0, 60) : w[2])}\n");
+            }
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern System.IntPtr GetCurrentThread();
         [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool GetThreadTimes(System.IntPtr t, out long made, out long gone, out long kernel, out long user);
         static double ThreadMs() { GetThreadTimes(GetCurrentThread(), out _, out _, out long k, out long u); return (k + u) / 10000.0; }
