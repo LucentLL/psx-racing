@@ -21,7 +21,7 @@ namespace PSXRacing.EditorTools
     ///   no traffic car born within 30 m of it.
     /// Then DRIVE TO THE START, the debug map's jump and R reset, the same questions. The scene's own start also stands
     /// 20 s with nobody at the wheel.
-    ///   -executeMethod PSXRacing.EditorTools.RoamStartCheck.Run   (-nographics will do) [PSX_ROAM_SHOTS=folder: two pictures of the start]
+    ///   -executeMethod PSXRacing.EditorTools.RoamStartCheck.Run   (-nographics will do) [PSX_ROAM_SHOTS=folder: two pictures of the start; PSX_ROAM_ONLY=part of a case's name]
     /// Report: PSXRacing_roam_start.txt at the project root, last line ALL PASS or n FAIL(s).
     /// </summary>
     public static class RoamStartCheck
@@ -84,10 +84,14 @@ namespace PSXRacing.EditorTools
             CarController.Teleported += (c, a, b) => { if (player != null && c == player) placed.Add((a, b)); };
             SceneManager.sceneLoaded += Loaded;
             var cases = Cases(map);
+            string only = System.Environment.GetEnvironmentVariable("PSX_ROAM_ONLY");   // part of a case's name: that one alone
+            if (!string.IsNullOrEmpty(only)) cases.RemoveAll(c => c.what.IndexOf(only, System.StringComparison.OrdinalIgnoreCase) < 0);
             foreach (var c in cases)
             {
                 now = c; player = null; placed.Clear(); traffic.Clear(); bornNear = float.MaxValue;
                 RaceGridShots.Prime(RoamStartCheck.venue);
+                // the gates and DRIVE TO THE START are the CITY edition's; in the full game the start is the usual one
+                Edition.Simulate(c.race >= 0 ? EditionKind.City : (EditionKind?)null);
                 if (c.race >= 0) RaceHandoff.RoamAtVenue = c.race;
                 SceneManager.LoadScene(TrackCatalog.SceneIndex(RoamStartCheck.venue));
                 yield return null;
@@ -97,7 +101,7 @@ namespace PSXRacing.EditorTools
                 float until = Time.time + 2f;
                 while (Time.time < until) { Births(); yield return null; }
                 Judge(c.what, map, true);
-                if (c == cases[0])
+                if (c == cases[0] && c.edge < 0 && c.race < 0)
                 {
                     string dir = System.Environment.GetEnvironmentVariable("PSX_ROAM_SHOTS");
                     if (!string.IsNullOrEmpty(dir) && SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null)
@@ -117,6 +121,7 @@ namespace PSXRacing.EditorTools
                     Say(far < 0.5f && placed.Count > 0, "stands still for 20 s with nobody at the wheel: moved " + far.ToString("0.00") + " m");
                 }
             }
+            Edition.Simulate(null);
             // the map's jump and R reset, in the drive that is up
             var mode = CityMode.Instance;
             for (int k = 1; k < cases.Count && k <= 9; k += 2)
@@ -272,6 +277,12 @@ namespace PSXRacing.EditorTools
             float moved = Flat(player.transform.position - last).magnitude;
             if (moved > 0.6f) bad += " MOVED " + moved.ToString("0.0") + " m SINCE";
             if (start && bornNear < 30f) bad += " TRAFFIC BORN " + bornNear.ToString("0") + " m AWAY";
+            if (start && now.race >= 0 && RouteGeo.StartPose(TrackCatalog.At(now.race), out var line, out var way))
+            {
+                var f = Flat(player.transform.forward).normalized; float ahead = Vector2.Dot(line - Flat(player.transform.position), f);
+                at += ", its race's line " + ahead.ToString("0") + " m ahead";
+                if (ahead < 30f || ahead > 120f || Vector2.Dot(f, way) < 0.7f) bad += " NOT SHORT OF ITS RACE'S LINE";
+            }
             Say(bad == "", what + ": " + at + (start && bornNear < 1e6f ? ", nearest traffic born " + bornNear.ToString("0") + " m away" : "") + (bad == "" ? "" : " ->" + bad));
         }
     }
