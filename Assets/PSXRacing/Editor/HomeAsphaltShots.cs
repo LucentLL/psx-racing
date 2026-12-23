@@ -105,7 +105,7 @@ namespace PSXRacing.EditorTools
             var south = head.transform.rotation * Quaternion.Euler(0f, 180f, 0f);
             Sky(TimeOfDay.Noon, Weather.Clear);
             PSXScreenshotTool.ShotAs(cam, Head + "street_" + tag, At(1.2f, -7f, 1.62f), south * Quaternion.Euler(8f, 0f, 0f));
-            var main = GameObject.Find("TownRoad");
+            var main = GameObject.Find("TownMain");
             if (main != null)
             {
                 var b = main.GetComponent<Renderer>().bounds;
