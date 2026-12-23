@@ -77,6 +77,8 @@ namespace PSXRacing.EditorTools
                         var p = map.nodes[b.ownerNode]; nl.Append(string.Format(inv, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4}{5}\n", b.ownerNode, kd, p.x, p.y, ok ? "" : "[LEFT OUT] ", CityMeshes.SpInfo.TryGetValue(b.ownerNode, out var inf) ? inf : ""));
                     }
                     File.WriteAllText(Path.Combine(dir, "p7_nodes.tsv"), nl.ToString()); Save();
+                    // every junction left on the old builder, with its reason (LANES: which repaired junctions another lane plan loses, and why)
+                    File.WriteAllText(Path.Combine(dir, "p7_left.tsv"), "node\twhy\n" + string.Join("\n", CityMeshes.SpWhy.OrderBy(k => k.Key).Select(k => k.Key + "\t" + k.Value)) + "\n");
                 }
                 finally { CityMeshes.SpSolveFromSurvey = false; UnityEngine.Object.DestroyImmediate(go); }
                 CityMeshes.SpPlanSet(plan);   // from here on: the plan as a bake or a player reads it
