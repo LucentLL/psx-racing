@@ -589,8 +589,8 @@ namespace PSXRacing
             {
                 id = "MtMitchell",
                 name = "MOUNT MITCHELL — NC 128",
-                blurb = "Off the Parkway at Ridge Junction and 432 m up in seven and a half " +
-                        "kilometres, finishing at 2,003 m — the highest road in the eastern " +
+                blurb = "Off the Parkway at Ridge Junction and 432 m up in 7.5 km, " +
+                        "finishing at 2,003 m — the highest road in the eastern " +
                         "United States. Map (c) OpenStreetMap contributors.",
                 // Nine metres, not the 7.5 the first cut guessed. NC 128 is a
                 // two-lane park road — two 3.5 m lanes and a shoulder is about
@@ -619,7 +619,7 @@ namespace PSXRacing
                 id = "BeechGap",
                 name = "BEECH GAP — NC 215",
                 blurb = "From under the Parkway bridge at 1,623 m down to Balsam Grove: " +
-                        "736 m of descent in eleven kilometres, and no straight long " +
+                        "736 m of descent in 11 km, and no straight long " +
                         "enough to rest on. Map (c) OpenStreetMap contributors.",
                 roadWidth = 6.1f,   // NC 215: two 10 ft lanes (was 8.5 m)
                 laps = 1,

@@ -372,6 +372,35 @@ namespace PSXRacing
         static string PhotoPath(string key) =>
             Application.streamingAssetsPath + "/" + PhotoFolder + "/" + key + ".jpg";
 
+        /// <summary>
+        /// The mountains' pictures were taken in the fall: orange ground with a dot of noise in every pixel, and the
+        /// amber line of the road drowned in it. Half the size (each pixel the mean of four), under half the colour,
+        /// darker, and with mips, so the line, the start and the finish are what the eye finds first.
+        /// </summary>
+        static Texture2D Calm(Texture2D t)
+        {
+            const float sat = 0.45f, dark = 0.80f;
+            int w = t.width / 2, h = t.height / 2;
+            if (w < 64 || h < 64) return t;
+            var a = t.GetPixels32();
+            var b = new Color32[w * h];
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int i = y * 2 * t.width + x * 2;
+                    Color32 p = a[i], q = a[i + 1], r = a[i + t.width], s = a[i + t.width + 1];
+                    float cr = (p.r + q.r + r.r + s.r) * 0.25f, cg = (p.g + q.g + r.g + s.g) * 0.25f, cb = (p.b + q.b + r.b + s.b) * 0.25f;
+                    float l = 0.30f * cr + 0.59f * cg + 0.11f * cb;
+                    b[y * w + x] = new Color32((byte)((l + (cr - l) * sat) * dark), (byte)((l + (cg - l) * sat) * dark),
+                                               (byte)((l + (cb - l) * sat) * dark), 255);
+                }
+            var c = new Texture2D(w, h, TextureFormat.RGB24, true) { name = t.name, wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear };
+            c.SetPixels32(b);
+            c.Apply(true, true);
+            if (Application.isPlaying) Object.Destroy(t); else Object.DestroyImmediate(t);
+            return c;
+        }
+
         /// <summary>The picture, or null while a browser fetches it (the
         /// image is filled in when it lands, if its card is still up).</summary>
         static Texture2D PhotoTexture(string key, RawImage img)
@@ -388,6 +417,7 @@ namespace PSXRacing
                     if (Application.isPlaying) Object.Destroy(t); else Object.DestroyImmediate(t);
                     return null;
                 }
+                t = Calm(t);
                 photos[key] = t;
                 return t;
             }

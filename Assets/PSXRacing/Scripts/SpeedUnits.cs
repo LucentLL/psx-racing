@@ -94,10 +94,16 @@ namespace PSXRacing
 
         public static string Range(float metres) => RangeText(RangeKey(metres));
 
-        /// <summary>"6.3 km" inside a sentence of the catalog, in the player's unit.</summary>
-        public static string Prose(string s) =>
-            !Mph || string.IsNullOrEmpty(s) ? s : System.Text.RegularExpressions.Regex.Replace(s, @"(\d+(?:\.\d+)?) km\b",
-                m => (float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) * MphPerKmh).ToString("0.0") + " miles");
+        /// <summary>"6.3 km" and "1,040 m" inside a sentence of the catalog, in the player's unit (feet to the nearest ten).</summary>
+        public static string Prose(string s)
+        {
+            if (!Mph || string.IsNullOrEmpty(s)) return s;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"(\d+(?:\.\d+)?) km\b",
+                m => (float.Parse(m.Groups[1].Value, inv) * MphPerKmh).ToString("0.0", inv) + " miles");
+            return System.Text.RegularExpressions.Regex.Replace(s, @"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+) m\b",
+                m => (Mathf.RoundToInt(float.Parse(m.Groups[1].Value.Replace(",", ""), inv) / 3.048f) * 10).ToString("N0", inv) + " ft");
+        }
 
         public static void Toggle() => Mph = !Mph;
     }
