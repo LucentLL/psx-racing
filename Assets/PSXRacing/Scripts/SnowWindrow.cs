@@ -50,21 +50,67 @@ namespace PSXRacing
             Drop();   // (another stage's, if any)
             if (path == null || path.Count < 20 || Object.FindFirstObjectByType<City.CityWorld>() != null) return;
             // NOT NOW: at a stage's load this runs in SeasonDress.Awake, and the ridge is seated by rays on the stage's
-            // colliders. Built before the first camera draws (BeforeCamera), when all of the stage stands.
+            // colliders. Built in the frame's LateUpdate (Pump), when all of the stage stands and before anything is drawn.
             waiting = path; waitingSnow = snow;
+            if (Application.isPlaying) Pump.Ensure();
             if (!hooked) { UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += BeforeCamera; hooked = true; }
         }
         static TrackPath waiting; static Material waitingSnow;
 
         public static void Drop()
         {
-            Kill(root); root = null; builtFor = null; waiting = null; waitingSnow = null;
-            foreach (var m in meshes) Kill(m);   // (the stage may have been unloaded with its bank: the meshes are ours all the same)
-            Kill(mat); mat = null;
+            if (root != null) root.SetActive(false);   // (nothing of it is drawn from here on)
+            Retire(root); root = null; builtFor = null; waiting = null; waitingSnow = null;
+            foreach (var m in meshes) Retire(m);   // (the stage may have been unloaded with its bank: the meshes are ours all the same)
+            Retire(mat); mat = null;
             meshes.Clear(); rend.Clear(); centre.Clear(); radius.Clear(); on.Clear(); coarse.Clear();
         }
         static void Kill(Object o) { if (o == null) return; if (Application.isPlaying) Object.Destroy(o); else Object.DestroyImmediate(o); }
         static TrackPath builtFor;
+
+        /// <summary>
+        /// (gpucrash-1223) MADE AND LET GO OUTSIDE THE DRAWING. The ridge (228 meshes on Blue Ridge) was made inside a
+        /// camera's begin-rendering hook, and the old one's meshes went in the frame that had just stopped drawing them.
+        /// The owner's PC136 stopped with a device error on 12-22 right after such a build. That it was the cause is NOT
+        /// proven; this is the order the work should have either way: built in LateUpdate, an old ridge hidden at once and
+        /// destroyed <see cref="KeepFrames"/> frames later, when no frame the card may still be working on uses it.
+        /// </summary>
+        const int KeepFrames = 4;
+        static readonly List<(Object o, int at)> leaving = new List<(Object, int)>();
+        static void Retire(Object o)
+        {
+            if (o == null) return;
+            if (!Application.isPlaying) { Object.DestroyImmediate(o); return; }
+            leaving.Add((o, Time.frameCount));
+            Pump.Ensure();
+        }
+        sealed class Pump : MonoBehaviour
+        {
+            static Pump inst;
+            public static void Ensure()
+            {
+                if (inst != null) return;
+                var go = new GameObject("~SnowWindrowPump") { hideFlags = HideFlags.HideAndDontSave };
+                Object.DontDestroyOnLoad(go);
+                inst = go.AddComponent<Pump>();
+            }
+            void LateUpdate()
+            {
+                BuildWaiting();
+                for (int i = leaving.Count - 1; i >= 0; i--)
+                {
+                    if (Time.frameCount - leaving[i].at < KeepFrames) continue;
+                    Kill(leaving[i].o);
+                    leaving.RemoveAt(i);
+                }
+            }
+        }
+        static void BuildWaiting()
+        {
+            if (waiting == null || waitingSnow == null) return;
+            var p = waiting; var sn = waitingSnow; waiting = null; waitingSnow = null;
+            Build(p, sn);
+        }
 
         /// <summary>One waypoint's seat on one side: the asphalt's edge, the way out, the ground 0.1 / 0.8 / 1.7 m out,
         /// and how much of the ridge stands here (0 none; tapered at the ends of a stretch).</summary>
@@ -272,7 +318,7 @@ namespace PSXRacing
         static void BeforeCamera(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera cam)
         {
             if (cam == null || cam.cameraType == CameraType.Preview) return;
-            if (waiting != null && waitingSnow != null) { var p = waiting; var sn = waitingSnow; waiting = null; waitingSnow = null; Build(p, sn); }
+            if (!Application.isPlaying) BuildWaiting();   // (an edit-mode tool has no LateUpdate)
             if (root == null) return;
             if (SpeedBlur.DrawsHudOnly(cam)) return;   // (the HUD's camera stands at the origin)
             CullFor(cam.transform.position);
