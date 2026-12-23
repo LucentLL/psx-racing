@@ -87,6 +87,7 @@ namespace PSXRacing.EditorTools
             keys.Add("gt_coupe_92");
             // cars3-1222: the 180SX has no HD set and no clear covers; its repaired body (wheel wells, mirrors) needs the bake too
             keys.Add("nissan_180sx");
+            keys.Add("bmw_e30");   // cars3-1222: its tread no longer samples the body paint (wheels only)
             foreach (var m in CarModelLibrary.Models)
                 if (File.Exists("Assets/PSXRacing/Art/Car/Models/" + m.key + "/" + m.key + "_covers.obj")) keys.Add(m.key);
             sb.AppendLine("baking: " + string.Join(" ", keys));

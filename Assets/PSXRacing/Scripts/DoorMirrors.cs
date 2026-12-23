@@ -337,8 +337,9 @@ namespace PSXRacing
             bool shown = outlines != null && DoorMirrors.HideOwnGlass;
             foreach (var s in sides) shown &= s.rend != null && s.rend.enabled;
             if (shown)
+                // down to 10.5 mm: six deliveries carry a second pane 2 to 5 mm behind the glass (Codex review, 12-23)
                 CabinClip.OwnGlass(outlines, rowA, rowU, rowN,
-                    new Vector4(1f, -(DoorMirrors.TableStand + 0.0015f), -(DoorMirrors.Inset + 0.0002f), 0f));
+                    new Vector4(1f, -(DoorMirrors.TableStand + 0.0055f), -(DoorMirrors.Inset + 0.0002f), 0f));
             for (int i = 0; i < 2; i++)
             {
                 if (i >= sides.Length || body == null || car == null) { CabinClip.Keep(i, default, false); continue; }

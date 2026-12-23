@@ -261,7 +261,8 @@ const MODELS = [
 // converted/midship_coupe_v31, the 2048 sheet box-filtered to 512x256.
   // 2026-12-21 evening (cars2-1221): NSX_Yellow_HD_v41 down / up (14,998 body tris with mirrors, pods and wipers,
   // was 75,716; no clear cover); rims + tyres -> wheelsheet.py, textures/wheel.png. converted/midship_coupe_v41.
-  { key: 'midship_coupe', obj: `${here}/converted/midship_coupe_v41/midship_coupe_v41.obj`,
+  { key: 'midship_coupe', plateSeat: { x: [0.2, 0.224], z: 2.1, y: [[0.3, 0.3], [0.351, 0.334], [0.477, 0.492], [0.502, 0.514], [0.56, 0.56]] },
+    obj: `${here}/converted/midship_coupe_v41/midship_coupe_v41.obj`,
     lampsUp: `${here}/converted/midship_coupe_v41/midship_coupe_v41_up.obj`,
     tex: `${here}/converted/midship_coupe_v41`, skins: /^midship_coupe_yellow_512x256$/,
     // his pipes end 18 mm before the bumper line; on both reference NSXs it is 85 to 125 mm, at the same height
@@ -409,7 +410,8 @@ const MODELS = [
 // panel paths, soft recesses at the bumper steps and lamp joins; 2048 HD
 // PBR), converted/fastback_96_v13; the sealed-beam Lens_L/R are covers.
   // exhaust: ended 8 mm before the bumper line and hung 18 mm lower than on the reference Type X (81 mm, 0.228 up)
-  { key: 'fastback_96', exhaust: { box: { x: [0.36, 0.67], y: [0.12, 0.26], z: [1.45, 2.31] }, inside: 0.081, y: 0.227 },
+  { key: 'fastback_96', plateSeat: { x: [0.17, 0.198], z: 2.15, y: [[0.235, 0.235], [0.314, 0.294], [0.322, 0.302], [0.438, 0.46], [0.451, 0.473], [0.53, 0.53]] },
+    exhaust: { box: { x: [0.36, 0.67], y: [0.12, 0.26], z: [1.45, 2.31] }, inside: 0.081, y: 0.227 },
     obj: `${here}/converted/fastback_96_v13/fastback_96_v13.obj`,
     lampsUp: `${here}/converted/fastback_96_v13/fastback_96_v13_up.obj`,
     tex: `${here}/converted/fastback_96_v13`, skins: /^fastback_96_white_512x256$/,
@@ -459,7 +461,8 @@ const MODELS = [
   // stop, mirrors and parked wipers; the four headlamp covers go to the covers; no cabin any more). The windows wear an
   // untextured tint: stage_carhd_fix.py paints it once into an unused block of the sheet and `uvPin.at` puts every
   // window corner on it. Rims + tyres -> wheelsheet.py, textures/wheel.png. converted/lux_coupe_97_v13.
-  { key: 'lux_coupe_97', obj: `${here}/converted/lux_coupe_97_v13/lux_coupe_97_v13.obj`,
+  { key: 'lux_coupe_97', plateSeat: { x: [0.198, 0.23], z: 2.4, y: [[0.288, 0.288], [0.394, 0.379], [0.517, 0.537], [0.602, 0.602]] },
+    obj: `${here}/converted/lux_coupe_97_v13/lux_coupe_97_v13.obj`,
     tex: `${here}/converted/lux_coupe_97_v13`, skins: /^lux_coupe_97_garnet_512x256$/,
     gt4LengthM: 4.900, dropMtl: /optical_outer_glass/,
     uvPin: { objects: ['Window_Backlight', 'Window_Door_L', 'Window_Door_R', 'Window_Quarter_L', 'Window_Quarter_R',
@@ -473,7 +476,8 @@ const MODELS = [
   // is ours: v06 with each lamp pod folded about its rear edge until its lid lies in the bonnet. Replace it when a lamps-down body comes.
   // exhaust (tools/exhaust-check.py, 12-23): seen in PC137 from the chase camera, both tips hung 65 mm free under the bumper with
   // road round them, the silencer with them; up until the mouths meet the edge
-  { key: 'gt_liftback_88', exhaust: { box: { x: [0.3, 0.53], y: [0.2, 0.33], z: [1.76, 2.23] }, inside: 0, y: 0.305 }, obj: `${here}/converted/gt_liftback_88_v06/gt_liftback_88_v06.obj`,
+  { key: 'gt_liftback_88', plateSeat: { x: [0.155, 0.2], z: 2.1, y: [[0.567, 0.567], [0.657, 0.648], [0.8, 0.807], [0.884, 0.884]] },
+    exhaust: { box: { x: [0.3, 0.53], y: [0.2, 0.33], z: [1.76, 2.23] }, inside: 0, y: 0.305 }, obj: `${here}/converted/gt_liftback_88_v06/gt_liftback_88_v06.obj`,
     lampsUp: `${here}/converted/gt_liftback_88_v06/gt_liftback_88_v06_up.obj`,
     tex: `${here}/converted/gt_liftback_88_v06`, skins: /^gt_liftback_88_black_512x256$/,
     gt4LengthM: 4.620, dropMtl: /sealed-beam_outer_glass/ },
@@ -523,7 +527,8 @@ const MODELS = [
   // rims and tyres on a dedicated textures/wheel.png (wheelsheet.py). converted/liftback_95_v20.
   // 2026-12-17 (cars-props-1217 round 2): the owner's newest finished delivery (glb2obj -> wheelsheet -> hd2sheet; see HANDOFF).
   // exhaust (tools/exhaust-check.py, 12-23): 4 mm up, as far as the bumper's lip lets it; the box ends under that lip
-  { key: 'liftback_95', exhaust: { box: { x: [0.26, 0.51], y: [0.17, 0.3185], z: [1.6, 2.13] }, inside: 0, y: 0.2805, hold: 1.66, welded: 1 }, obj: `${here}/converted/liftback_95_v23/liftback_95_v23.obj`,
+  { key: 'liftback_95', plateSeat: { x: [0.19, 0.248], z: 2.0, y: [[0.329, 0.329], [0.368, 0.356], [0.5, 0.514], [0.568, 0.568]] },
+    exhaust: { box: { x: [0.26, 0.51], y: [0.17, 0.3185], z: [1.6, 2.13] }, inside: 0, y: 0.2805, hold: 1.66, welded: 1 }, obj: `${here}/converted/liftback_95_v23/liftback_95_v23.obj`,
     tex: `${here}/converted/liftback_95_v23`, skins: /^liftback_95_512x256$/,
     gt4LengthM: 4.380, dropMtl: /^Clear_lens$/ },
   // 2026-10-10: roadster_99 v07 (3,636 tris), converted/roadster_99_v07, its
@@ -587,7 +592,8 @@ const MODELS = [
   // are carried over onto the v17 mounts (2-3 mm apart, same 0.316 m radius) on textures/wheel.png = the v09 atlas
   // (carry_wheels.py). converted/gtr_89_v17.
   // exhaust: ended 17 mm before the bumper line, on the reference R32 33; the height is right
-  { key: 'gtr_89', exhaust: { box: { x: [0.37, 0.63], y: [0.19, 0.37], z: [1.69, 2.28] }, inside: 0.033 },
+  { key: 'gtr_89', plateSeat: { x: [0.26, 0.3], z: 2.1, y: [[0.367, 0.367], [0.402, 0.398], [0.437, 0.42], [0.536, 0.572], [0.58, 0.604], [0.65, 0.65]] },
+    exhaust: { box: { x: [0.37, 0.63], y: [0.19, 0.37], z: [1.69, 2.28] }, inside: 0.033 },
     obj: `${here}/converted/gtr_89_v17/gtr_89_v17.obj`,
     tex: `${here}/converted/gtr_89_v17`, skins: /^gtr_89_512x256$/, gt4LengthM: 4.545,
     parts: ['Body', 'Spoiler', 'Mirror_L', 'Mirror_R', 'MirrorGlass_L', 'MirrorGlass_R', 'ColoredLamp_Lenses'] },
@@ -693,7 +699,8 @@ const MODELS = [
   // exhaust: the tip stood 14 cm past the bumper's lower edge and the silencer hung 137 mm under it; on the reference Accord
   // sedan tip and edge end together, 0.248 up, silencer 0.25. This bumper's edge is 0.248 up at z 2.16, the floor 0.22: tip
   // right under the edge and 5 cm past it, silencer into the floor
-  { key: 'sedan_98', exhaust: { box: { x: [0.42, 0.63], y: [0.1, 0.22], z: [1.88, 2.3] }, inside: 0.148, y: 0.210, hold: 2.155, silencer: { to: 2.16, y: 0.225 } },
+  { key: 'sedan_98', plateSeat: { x: [0.2, 0.212], z: 2.1, y: [[0.579, 0.579], [0.672, 0.656], [0.8, 0.816], [0.9, 0.9]] },
+    exhaust: { box: { x: [0.42, 0.63], y: [0.1, 0.22], z: [1.88, 2.3] }, inside: 0.148, y: 0.210, hold: 2.155, silencer: { to: 2.16, y: 0.225 } },
     obj: `${here}/converted/sedan_98_v11/sedan_98_v11.obj`,
     tex: `${here}/converted/sedan_98_v11`, skins: /^sedan_98(_(white|silver|blue|dark_red|green))?_512x256$/, gt4LengthM: 4.680,
     dropMtl: /^Accord_Clear_Cover$/,
@@ -851,6 +858,23 @@ function seatExhaust(m, src, what) {
     for (const p of S) p[1] += up;
   }
   report.push(`${m.key.padEnd(14)} exhaust (${what}): ${own.size} vertices; tip ended ${mm(end - rear)} mm behind the bodywork, now ${mm(end + dz - rear)}; ${R.hold === undefined ? 'moved' : 'shortened'} ${mm(-dz)} mm, raised ${mm(dy)}, sideways ${mm(dx)}`);
+}
+
+/// THE NUMBER PLATE'S SEAT (`plateSeat`, 12-23: recesses cut for a smaller plate than the 305 x 152 mm of a US car, tools/plate-check.py).
+/// Heights at the tail are mapped through `y` [[as delivered, as wanted], ...], straight between the pairs, nothing outside them;
+/// in full where |x| <= x[0], not at all past x[1], only behind z. Everything there moves together, so walls, rims and trim stay
+/// closed. Game metres, before the car is lowered on its smaller tyres. A seat with no corner in it is an error.
+function openPlateSeat(m, src, what) {
+  if (!m.plateSeat) return;
+  const { x: X, y: Y, z } = m.plateSeat; let n = 0, most = 0;
+  const to = y => { for (let i = 1; i < Y.length; i++) if (y >= Y[i - 1][0] && y <= Y[i][0]) return Y[i - 1][1] + (y - Y[i - 1][0]) / (Y[i][0] - Y[i - 1][0]) * (Y[i][1] - Y[i - 1][1]); return y; };
+  for (const p of src.v) {
+    if (p[2] < z || Math.abs(p[0]) >= X[1]) continue;
+    const w = Math.min(1, (X[1] - Math.abs(p[0])) / (X[1] - X[0])), d = (to(p[1]) - p[1]) * w;
+    if (Math.abs(d) > 1e-6) { p[1] += d; n++; most = Math.max(most, Math.abs(d)); }
+  }
+  if (!n) throw new Error(`${m.key}: plateSeat finds no corner (${what}): measure this delivery, tools/plate-check.py`);
+  report.push(`${m.key.padEnd(14)} plate seat (${what}): ${n} corners, at most ${(most * 1000).toFixed(0)} mm`);
 }
 
 /// A REPAIR OF SINGLE CORNERS that must outlive the next export (12-22: the 22B's mirror glass, set into its housing in
@@ -1074,6 +1098,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
   moveCorners(m, src, 'body');
   turnMirrors(m, src, 'body');
   seatExhaust(m, src, 'body');
+  openPlateSeat(m, src, 'body');
   closeRims(m, src);
   moveTread(m, src);
   const texDir = m.tex || path.join(path.dirname(m.obj), 'textures');
@@ -1307,6 +1332,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     moveCorners(m, up, 'lamps up');
     turnMirrors(m, up, 'lamps up');
     seatExhaust(m, up, 'lamps up');
+    openPlateSeat(m, up, 'lamps up');
     const upFaces = [];
     for (const o of up.objects)
       if (!wheelSlot(o.name) && (!m.parts || m.parts.includes(o.name))) upFaces.push(...o.faces.filter(f => keepFace(m, f)));
