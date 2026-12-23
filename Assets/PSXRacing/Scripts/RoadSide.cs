@@ -71,7 +71,8 @@ namespace PSXRacing
             if (!On || map == null || car == null) return false;
             var p = car.transform.position;
             var plan = new Vector2(p.x, p.z);
-            if (!map.NearestRoadPoint(plan, 12f, false, out int ei, out float s, out _)) return false;
+            if (!map.NearestRoadPoint(plan, 12f, true, out int ei, out float s, out _) &&
+                !map.NearestRoadPoint(plan, 12f, false, out ei, out s, out _)) return false;
             var e = map.edges[ei];
             if (e.oneway || Mathf.Abs(e.YAt(s) - p.y) > 3f) return false;
             if (Vector2.Distance(plan, LineModel.LanePoint(e, s)) > 0.75f) return false;   // not on the middle: placed on purpose
@@ -81,6 +82,53 @@ namespace PSXRacing
             var q = LanePoint(e, s, along);
             return DriveSession.TryPlace(car, new Vector3(q.x, e.YAt(s), q.y), car.transform.rotation);
         }
+
+        /// <summary>Centre of the car behind the end of the road's own pavement (the junction's patch): crosswalk, stop
+        /// line and a car's length. And ahead of the junction it has just left.</summary>
+        const float BehindPatchM = 12f, PastPatchM = 8f;
+
+        /// <summary>FREE ROAM: CityMode seats the player on the MIDDLE of the nearest street, wherever that is: uptown it
+        /// was the middle of the Trade and Tryon junction, ten metres past its crosswalk. Into the right-hand lane of the
+        /// way it faces, and out of a junction: behind the stop line of the one ahead, or clear of the one behind.
+        /// Returns what was done, for the log; the car is left alone where it does not stand on a street's middle.</summary>
+        public static string SeatSpawn(CityWorld world, CarController car)
+        {
+            if (!On || world == null || world.Map == null || car == null) return "off, or no city";
+            var map = world.Map;
+            var p = car.transform.position;
+            var plan = new Vector2(p.x, p.z);
+            // the street CityMode seated it on: the same two questions, in its order
+            if (!map.NearestRoadPoint(plan, 120f, true, out int ei, out float s, out _) &&
+                !map.NearestRoadPoint(plan, 600f, false, out ei, out s, out _)) return "no street near";
+            var e = map.edges[ei];
+            float off = Vector2.Distance(plan, LineModel.LanePoint(e, s));
+            if (off > 0.75f || Mathf.Abs(e.YAt(s) - p.y) > 3f) return "left where it is (" + off.ToString("0.0") + " m off the middle of " + e.name + ")";
+            var tan = e.TangentAt(s);
+            var f = car.transform.forward;
+            bool along = e.oneway || f.x * tan.x + f.z * tan.y >= 0f;
+            // the ribbon's ends: the junctions' patches (the CONTROL trims: what the stop lines are laid on)
+            var tr = world.NodeTrims; if (tr != null && tr.control != null) tr = tr.control;
+            float a = tr != null && ei < tr.atA.Length ? tr.atA[ei] : 0f, b = tr != null && ei < tr.atB.Length ? tr.atB[ei] : 0f;
+            float gone = along ? s : e.length - s;
+            float from = (along ? a : b) + (Junction(map, along ? e.a : e.b) ? PastPatchM : 0f);
+            float to = e.length - (along ? b : a) - (Junction(map, along ? e.b : e.a) ? BehindPatchM : 0f);
+            float at = from <= to ? Mathf.Clamp(gone, from, to) : Mathf.Clamp((from + to) * 0.5f, 0f, e.length);
+            s = along ? at : e.length - at;
+            var q = LanePoint(e, s, along);
+            if (e.oneway && e.lanes >= 2 && e.lanes % 2 == 0)
+            {
+                // the lanes' middle of an even number is a lane line
+                var t1 = e.TangentAt(s); q += new Vector2(t1.y, -t1.x) * (0.5f * RoadProfiles.LaneM);
+            }
+            var t2 = e.TangentAt(s); if (!along) t2 = -t2;
+            var pos = new Vector3(q.x, e.YAt(s) + GridLiftM, q.y);
+            world.EnsureRing(pos, 1);
+            car.TeleportTo(pos, Quaternion.LookRotation(new Vector3(t2.x, 0f, t2.y), Vector3.up));
+            return "the player starts in the right-hand lane of " + e.name + ", moved " + Vector2.Distance(plan, q).ToString("0.0") + " m";
+        }
+
+        static bool Junction(CityMap map, int node) =>
+            node >= 0 && node < map.nodeEdges.Length && map.nodeEdges[node] != null && map.nodeEdges[node].Count >= 3;
 
         // ------------------------------------------------------------------ the race grid
         /// <summary>The road under metre <paramref name="m"/> of a route: its edge, the arc on it and whether the route
@@ -192,16 +240,15 @@ namespace PSXRacing
     }
 
     /// <summary>Free roam: the player's spawn (CityMode.Start seats it on the middle of the street) into its right-hand
-    /// lane, once, after every other Start. Added by CityTracksRegistrar.</summary>
+    /// lane and out of the junction, once, after every other Start. Added by CityTracksRegistrar.</summary>
     [DefaultExecutionOrder(9000)]
     public class RoadSideSpawn : MonoBehaviour
     {
         void Start()
         {
             var mode = CityMode.Instance;
-            if (mode != null && mode.player != null && mode.world != null && mode.world.Map != null &&
-                RoadSide.KeepRight(mode.world.Map, mode.player))
-                Debug.Log("[RoadSide] free roam: the player starts in the right-hand lane");
+            if (mode == null) mode = Object.FindAnyObjectByType<CityMode>();
+            Debug.Log("[RoadSide] free roam: " + (mode != null ? RoadSide.SeatSpawn(mode.world, mode.player) : "no city mode"));
         }
     }
 }

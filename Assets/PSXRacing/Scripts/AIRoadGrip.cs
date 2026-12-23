@@ -11,11 +11,19 @@ namespace PSXRacing
     /// (CarController.SurfaceGripAhead). On a dry patch it planned the bend 200 m on for a dry road and braked for it on
     /// dry-road brakes, and found the snow there. Every waypoint now has the road's own patch (the slipperiest across
     /// the lanes), read once per path, so a bend is planned on the grip it has and a dry one is not slowed for.
-    /// PSX_AI_PATCHGRIP=0: the one grip, as before.
+    /// PSX_AI_PATCHGRIP: 1 = this, 0 = the one grip, as before; not set = Default.
     /// </summary>
     public static class AIRoadGrip
     {
-        public static bool On = System.Environment.GetEnvironmentVariable("PSX_AI_PATCHGRIP") != "0";
+        /// <summary>The three rival rules of STARTSIDE (PSX_AI_PATCHGRIP here; PSX_AI_SIDE and PSX_AI_TRACTION in AIDriver)
+        /// where nothing is set: OFF until the race table says otherwise, rule by rule (coordinator, 12-22).</summary>
+        public const bool DefaultPatchGrip = false, DefaultSideBySide = false, DefaultTraction = false;
+        internal static bool Switch(string name, bool dflt)
+        {
+            string s = System.Environment.GetEnvironmentVariable(name);
+            return s == "1" || (s != "0" && dflt);
+        }
+        public static bool On = Switch("PSX_AI_PATCHGRIP", DefaultPatchGrip);
 
         /// <summary>Metres either side of the path the patch is read at as well.</summary>
         const float AcrossM = 3f;
