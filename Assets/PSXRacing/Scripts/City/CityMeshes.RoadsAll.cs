@@ -18,6 +18,7 @@ namespace PSXRacing.City
     /// 2. ONE ANSWER TO "DOES THIS ROAD PAINT ITS EDGE LINE HERE" (RaRibbonPaints): the ribbon drops a curbed side's edge line
     ///    (CurbNoEdgeLines: the curb rule, LINEFIX's country sections, the plan's parking lanes); the patch and its audit asked only
     ///    the line model, so a patch drew an edge line its road does not have and the audit failed patches for lines nobody paints.
+    /// 3. A PATCH'S ROW ON A TILE BORDER IS CLOSED (RaStitchRows): each tile closes its own side on the points both tiles know.
     /// </summary>
     public static partial class CityMeshes
     {
@@ -96,6 +97,98 @@ namespace PSXRacing.City
             var lay = LineModel.LayoutOf(e); if (lay == null || lay.kind == null || k < 0 || k >= lay.kind.Length) return true;
             byte kd = lay.kind[k]; if (kd != LineModel.KEdgeP && kd != LineModel.KEdgeM) return true;
             return (CurbNoEdgeLines(e) & (kd == LineModel.KEdgeP ? 1 : 2)) == 0;
+        }
+
+        // ---- 3. a patch's row where the road beyond it is the next tile's
+        /// <summary>PSX_CITY_RA_STITCH=0: the rows as the weld left them (a comparison). Nothing runs without LINEFIX4 and a survey patch.</summary>
+        static readonly bool RaStitchOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RA_STITCH") != "0";
+        /// <summary>Since the editor started: rows' stretches closed, triangles laid for it, stretches left open (a rim point missing) (tools).</summary>
+        public static int RaStitched, RaStitchTris, RaStitchShort;
+        public static string RaStitchReport() => $"[RoadsAll] patch rows on tile borders: {RaStitched} stretches closed with {RaStitchTris} triangles, {RaStitchShort} left (a rim point missing); unseen triangles met by the weld {RaNeedles}";
+        struct RaPiece { public float t0, t1; public int id0, id1, bi, v0, v1; }
+        static readonly Dictionary<long, List<RaPiece>> raRows = new Dictionary<long, List<RaPiece>>();
+        static readonly Dictionary<int, Vector3> raMove = new Dictionary<int, Vector3>();
+        /// <summary>The patch lies in its node's tile, the road that ends on it in the tile of its last span, and the weld sees one tile. SpRim
+        /// gives both the same points of the row; but the patch's own cuts and LINEFIX-4's guesses at the next tile leave more points between
+        /// them, in one tile only: a T-vertex, an open hairline. Here each tile closes its own side on the rim's points: those stand exactly on
+        /// the rim, a point between two of them steps 1 mm in from the row, and a needle (rim point, the points between, rim point) fills
+        /// that millimetre. Its long side is the edge the other tile has. A row whose two sides are this tile's is closed already (no open edge).
+        /// Last of all, after both welds.</summary>
+        static void RaStitchRows()
+        {
+            if (!RaStitchOn || !LineFix4On || OnePaveOn || !LineFixWeldOn || !SpWeldOn || rsHere.Count == 0 || spRims.Count == 0 || opSheets.Count == 0) return;
+            OnePaveWeldPass(false, true);
+            foreach (var l in raRows.Values) l.Clear(); raMove.Clear();
+            foreach (var kv in opEdge)
+            {
+                if (kv.Value < 0) continue;
+                int bi = (int)(kv.Value >> 40), ti = (int)((kv.Value >> 2) & 0x3fffffffffL), e = (int)(kv.Value & 3); var bk = opSheets[bi];
+                int v0 = bk.t[ti + e], v1 = bk.t[ti + (e + 1) % 3]; Vector3 A = bk.v[v0], B = bk.v[v1], C = bk.v[bk.t[ti + (e + 2) % 3]];
+                if (!spRimGrid.TryGetValue(SwKey(Mathf.FloorToInt(A.x), Mathf.FloorToInt(A.z)), out var near)) continue;
+                foreach (int ri in near)
+                {
+                    var rc = spRims[ri]; if (!RaOnRow(rc, A, out float tA) || !RaOnRow(rc, B, out float tB)) continue;
+                    float side = (C.x - rc.a.x) * rc.d.y - (C.z - rc.a.y) * rc.d.x; if (Mathf.Abs(side) <= rc.m + OpOnEdgeM) continue;
+                    int idA = opId[RaOff(bi) + v0], idB = opId[RaOff(bi) + v1]; long key = ri * 2L + (side > 0f ? 1 : 0);
+                    if (!raRows.TryGetValue(key, out var ps)) raRows[key] = ps = new List<RaPiece>(16);
+                    ps.Add(tA <= tB ? new RaPiece { t0 = tA, t1 = tB, id0 = idA, id1 = idB, bi = bi, v0 = v0, v1 = v1 } : new RaPiece { t0 = tB, t1 = tA, id0 = idB, id1 = idA, bi = bi, v0 = v1, v1 = v0 });
+                    break;
+                }
+            }
+            var chains = new List<(int row, int r0, int r1, int from, int to, List<RaPiece> ps)>();
+            foreach (var kv in raRows)
+            {
+                var ps = kv.Value; if (ps.Count == 0) continue; int ri = (int)(kv.Key >> 1); var rc = spRims[ri]; bool pos = (kv.Key & 1) != 0;
+                ps.Sort((p, q) => p.t0 != q.t0 ? p.t0.CompareTo(q.t0) : p.t1.CompareTo(q.t1));
+                var inward = (pos ? 1f : -1f) * new Vector2(rc.d.y, -rc.d.x);
+                for (int i = 0; i < ps.Count;)
+                {
+                    int r0 = RaRimAt(rc, ps[i].t0); int j = i; if (r0 < 0) { i++; continue; }
+                    while (RaRimAt(rc, ps[j].t1) < 0 && j + 1 < ps.Count && ps[j + 1].id0 == ps[j].id1) j++;
+                    int r1 = RaRimAt(rc, ps[j].t1);
+                    if (r1 > r0)
+                    {
+                        raMove[ps[i].id0] = rc.p[r0]; raMove[ps[j].id1] = rc.p[r1];
+                        if (r1 > r0 + 1) RaStitchShort++;
+                        else if (j > i)
+                        {
+                            for (int k = i; k < j; k++) { var w = rc.a + rc.d * ps[k].t1 + inward * 0.001f; raMove[ps[k].id1] = new Vector3(w.x, rc.y, w.y); }
+                            chains.Add((ri, r0, r1, i, j, ps));
+                        }
+                    }
+                    i = j + 1;
+                }
+            }
+            if (raMove.Count == 0) return;
+            for (int bi = 0, off = 0; bi < opSheets.Count; bi++)
+            {
+                var bk = opSheets[bi]; int nv = bk.v.Count;
+                for (int vi = 0; vi < nv; vi++) if (opId[off + vi] >= 0 && raMove.TryGetValue(opId[off + vi], out var to)) bk.v[vi] = to;
+                off += nv;
+            }
+            foreach (var c in chains)
+            {
+                var rc = spRims[c.row]; RaStitched++;
+                for (int k = c.from; k <= c.to; k++)
+                {
+                    // the first rim point with each stretch between two points beyond it; the first stretch starts at that rim point itself
+                    if (k == c.from) continue;
+                    var p = c.ps[k]; var bk = opSheets[p.bi]; int a = RaCopy(bk, p.v0, rc.p[c.r0]), x = RaCopy(bk, p.v0, bk.v[p.v0]), y = RaCopy(bk, p.v1, bk.v[p.v1]);
+                    Vector3 P = bk.v[a], X = bk.v[x], Y = bk.v[y]; bool up = (X.z - P.z) * (Y.x - P.x) - (X.x - P.x) * (Y.z - P.z) > 0f;
+                    bk.t.Add(a); bk.t.Add(up ? x : y); bk.t.Add(up ? y : x); RaStitchTris++;
+                }
+            }
+        }
+        static int RaOff(int bi) { int o = 0; for (int k = 0; k < bi; k++) o += opSheets[k].v.Count; return o; }
+        static bool RaOnRow(SpRimRec rc, Vector3 p, out float t)
+        {
+            var q = new Vector2(p.x, p.z) - rc.a; t = Vector2.Dot(q, rc.d); float off = Mathf.Abs(q.x * rc.d.y - q.y * rc.d.x), m = rc.m + OpOnEdgeM;
+            return off <= m && t > -m && t < rc.len + m && Mathf.Abs(p.y - rc.y) <= 0.012f;
+        }
+        static int RaRimAt(SpRimRec rc, float t) { int best = -1; float bd = rc.m + Lf4SameM; for (int k = 0; k < rc.t.Length; k++) { float d = Mathf.Abs(rc.t[k] - t); if (d <= bd) { bd = d; best = k; } } return best; }
+        static int RaCopy(Bucket bk, int v, Vector3 at)
+        {
+            int ni = bk.v.Count; bk.v.Add(at); bk.uv.Add(bk.uv[v]); if (bk.col != null) bk.col.Add(bk.col[v]); if (bk.fac != null) bk.fac.Add(bk.fac[v]); return ni;
         }
     }
 }

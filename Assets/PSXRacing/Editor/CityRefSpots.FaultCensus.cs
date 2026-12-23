@@ -74,7 +74,7 @@ namespace PSXRacing.EditorTools
             public Vector3[] rv; public Vector2[] ruv; public int[] rt; public ushort[] rslot;   // lying pavement triangles
             public Vector3[] gv; public int[] gt;                                              // lying raised triangles
         }
-        struct FcTri { public Vector3 a, b, c; public Vector2 ua, ub, uc; public int slot; public byte surf; public float ang, scl; public bool frame, narrow; public FcTex tex; }
+        struct FcTri { public Vector3 a, b, c; public Vector2 ua, ub, uc; public int slot; public byte surf; public float ang, scl; public bool frame, narrow; public FcTex tex; public int tile; }
         sealed class FcTex { public int w = 1, h = 1; public byte[] cls = new byte[1]; public int white, yellow; }
         public sealed class FcRes
         {
@@ -95,6 +95,12 @@ namespace PSXRacing.EditorTools
         static readonly Dictionary<int, FcTex> fcTex = new Dictionary<int, FcTex>();
         static readonly Dictionary<long, int> fcVid = new Dictionary<long, int>(16384), fcEdge = new Dictionary<long, int>(32768);
         static readonly List<Vector3> fcVpos = new List<Vector3>(16384); static readonly List<int> fcVnext = new List<int>(16384);
+        /// <summary>(ROADSALL-14) A dump also lists the road triangles the census leaves out (face down, or steep), as "OUT" rows.</summary>
+        static void FcDumpLeftOut(FcTile t, Vector3 a, Vector3 b, Vector3 c, int slot)
+        {
+            float x = t.origin.x, z = t.origin.z; var m = new Vector2((a.x + b.x + c.x) / 3f + x, (a.z + b.z + c.z) / 3f + z); if ((m - fcDumpAt).magnitude > fcDumpR) return;
+            fcDump.Append(string.Format(CultureInfo.InvariantCulture, "OUT\tslot {0}\tny {1:0.00000}\t({2:0.000},{3:0.000},{4:0.000})\t({5:0.000},{6:0.000},{7:0.000})\t({8:0.000},{9:0.000},{10:0.000})\n", slot, Vector3.Cross(b - a, c - a).y, a.x + x, a.y, a.z + z, b.x + x, b.y, b.z + z, c.x + x, c.y, c.z + z));
+        }
         static StringBuilder fcDump, fcOpen; static Vector2 fcDumpAt; static float fcDumpR; static CityMeshes.Trims fcTrims;
         static string FcEnv(string k) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrWhiteSpace(v) ? null : v; }
 
@@ -223,6 +229,7 @@ namespace PSXRacing.EditorTools
                     for (int i = 0; i + 2 < tr.Length; i += 3)
                     {
                         var a = t.rv[tr[i]]; var n = Vector3.Cross(t.rv[tr[i + 1]] - a, t.rv[tr[i + 2]] - a);
+                        if (fcDump != null && n.sqrMagnitude > 0f && (n.y <= 0f || n.y * n.y < 0.25f * n.sqrMagnitude)) FcDumpLeftOut(t, a, t.rv[tr[i + 1]], t.rv[tr[i + 2]], slot);
                         if (n.y <= 0f || n.y * n.y < 0.25f * n.sqrMagnitude) continue;   // lying, face up
                         rtl.Add(tr[i]); rtl.Add(tr[i + 1]); rtl.Add(tr[i + 2]); rsl.Add((ushort)slot);
                     }
@@ -337,7 +344,7 @@ namespace PSXRacing.EditorTools
                     if ((A.x < -half && B.x < -half && C.x < -half) || (A.x > half && B.x > half && C.x > half) || (A.z < -half && B.z < -half && C.z < -half) || (A.z > half && B.z > half && C.z > half)) continue;
                     if (Mathf.Abs(A.y - pl.y) > 4f) continue;
                     int slot = tl.rslot[q]; CityMeshes.RoadSlot(slot, out _, out int surf);
-                    var ft = new FcTri { a = A, b = B, c = C, ua = tl.ruv[tl.rt[t]], ub = tl.ruv[tl.rt[t + 1]], uc = tl.ruv[tl.rt[t + 2]], slot = slot, surf = (byte)surf, tex = FcTexOf(slot) };
+                    var ft = new FcTri { a = A, b = B, c = C, ua = tl.ruv[tl.rt[t]], ub = tl.ruv[tl.rt[t + 1]], uc = tl.ruv[tl.rt[t + 2]], slot = slot, surf = (byte)surf, tex = FcTexOf(slot), tile = tx * 4096 + tz };
                     {
                         // a strip under 25 cm wide (a painted line's own column) is not judged for grain
                         float e0 = (new Vector2(B.x - A.x, B.z - A.z)).magnitude, e1 = (new Vector2(C.x - B.x, C.z - B.z)).magnitude, e2 = (new Vector2(A.x - C.x, A.z - C.z)).magnitude;
@@ -665,7 +672,7 @@ namespace PSXRacing.EditorTools
             {
                 if (fcOpen == null) return;
                 float slope = 0f; { var nn = Vector3.Cross(tin.b - tin.a, tin.c - tin.a); if (Mathf.Abs(nn.y) > 1e-9f) slope = new Vector2(nn.x, nn.z).magnitude / Mathf.Abs(nn.y); }
-                fcOpen.Append(string.Format(CultureInfo.InvariantCulture, "{0}\t{1}\t{2:0.000}\t{3:0.000}\t{4:0.000}\t{5:0.000}\t{6:0.0000}\t{7}\t{8}\t{9}\t{10}\t{11:0.000}\t{12:0.000}\n", kind, pc.id, ox + pc.p.x, oy, oz + pc.p.y, ow, ody, tin.slot, tin.surf, tout.slot, tout.surf, olen, slope));
+                fcOpen.Append(string.Format(CultureInfo.InvariantCulture, "{0}\t{1}\t{2:0.000}\t{3:0.000}\t{4:0.000}\t{5:0.000}\t{6:0.0000}\t{7}\t{8}\t{9}\t{10}\t{11:0.000}\t{12:0.000}\t{13}\n", kind, pc.id, ox + pc.p.x, oy, oz + pc.p.y, ow, ody, tin.slot, tin.surf, tout.slot, tout.surf, olen, slope, tin.tile == tout.tile ? 0 : 1));
             }
             int Vid(Vector3 p)
             {
@@ -962,6 +969,7 @@ namespace PSXRacing.EditorTools
                 log.AppendLine(string.Format(inv, "  cost: {1} tiles built: roads mesh (render + collider) {0} triangles, tile-cache records {2:0.0} MB ({3} not encoded)", fcTriSum, built, fcCacheBytes / 1048576.0, fcCacheFail));
                 log.AppendLine("  rail yards met (x z kept-triangles): " + string.Join(" | ", CityMeshes.OpYardSpots.Select(v => string.Format(inv, "{0:0} {1:0} {2:0}", v.x, v.y, v.z))));
                 log.AppendLine("  level crossings met (x z): " + string.Join(" | ", CityMeshes.OpCrossSpots.Select(v => string.Format(inv, "{0:0} {1:0}", v.x, v.y))));
+                log.AppendLine("  " + CityMeshes.RaStitchReport());
                 log.AppendLine(FcArrowsOfCity(map, Path.Combine(dir, "fc_arrows_" + tag + sfx + ".tsv")));
                 log.AppendLine("FC OK");
             }
