@@ -552,7 +552,7 @@ namespace PSXRacing.City
             int kind = ((lgH >> 7) & 3u) == 0u ? HmNew : HmOld;
             var pal = kind == HmOld ? HmOldTints : HmNewTints; Vector3 bk = pal[(int)((lgH >> 9) % (uint)pal.Length)] * 1.25f;
             if (e.role != 0 && (e.part & 1) == 1) bk *= 0.86f;   // the parts: two shades of one brick
-            void Brick() { Bucket.FacOn = false; if (brick) Bucket.Tint = HmTint(bk); else GfStone(new Vector3(bk.x * 0.78f, bk.y * 0.40f, bk.z * 0.32f)); }
+            void Brick() { Bucket.FacOn = false; if (brick) Bucket.Tint = HmTint(bk); else GfStone(KdFarBrick(kind, bk)); }
             LgFrame(tm, map, a, c, n);
             float T = top + (e.role == 1 ? e.up : 0.35f);
             Brick();

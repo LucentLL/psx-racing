@@ -88,6 +88,8 @@ namespace PSXRacing.City
                 kdWall[fi] = (byte)m;
             }
         }
+        /// <summary>A brick wall's mean colour on its copy for far away (farBrick in HouseWalls.cs): the old brick is browner than the new.</summary>
+        static Vector3 KdFarBrick(int kind, Vector3 bk) => Vector3.Scale(bk, kind == HmOld ? new Vector3(0.72f, 0.56f, 0.53f) : new Vector3(0.78f, 0.40f, 0.32f));
         static void KdWorksBody(TileMeshes tm, CityMap map, Vector2 a, Vector2 c, Vector2 n, float len, float y0, float F, float coping, int wi)
         {
             bool real = !proxyBuild && HmReady(); const int kind = HmOld;   // (the new red brick shone orange under its own wall lamp)
@@ -97,7 +99,7 @@ namespace PSXRacing.City
             {
                 Bucket.FacOn = false; Bucket.Tint = HmTint(bk); HmPlain(tm, kind, p, q, ya, yb, o, F, u);
             }
-            void Face(float s0, float s1, float ya, float yb) { if (real) Brick(GW(s0, 0f), GW(s1, 0f), ya, yb, n, s0); else { GfStone(new Vector3(bk.x * 0.78f, bk.y * 0.40f, bk.z * 0.32f)); GfFront(s0, s1, 0f, ya, yb); } }
+            void Face(float s0, float s1, float ya, float yb) { if (real) Brick(GW(s0, 0f), GW(s1, 0f), ya, yb, n, s0); else { GfStone(KdFarBrick(kind, bk)); GfFront(s0, s1, 0f, ya, yb); } }
             float foot = kdMat == 0 ? coping : Mathf.Min(F + 1.05f, coping - 1.5f);
             Face(0f, len, y0, foot);
             if (kdMat != 0)
