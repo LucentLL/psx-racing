@@ -211,6 +211,11 @@ namespace PSXRacing.EditorTools
                             float ll = Mathf.Max((mb - ma).magnitude, Mathf.Max((mc - mb).magnitude, (ma - mc).magnitude)), cr = (mb.x - ma.x) * (mc.y - ma.y) - (mc.x - ma.x) * (mb.y - ma.y); if (ll < 0.5f || Mathf.Abs(cr) / ll > 0.045f || Mathf.Abs(cr) / ll < 0.001f) continue;
                             log.AppendLine(string.Format(inv, "  sliver {0} {1:0.000} m wide [({2:0.000},{3:0.000}) ({4:0.000},{5:0.000}) ({6:0.000},{7:0.000})] uv ({8:0.0000},{9:0.000}) ({10:0.0000},{11:0.000}) ({12:0.0000},{13:0.000})", t.nm, cr / ll, ma.x, ma.y, mb.x, mb.y, mc.x, mc.y, t.ua.x, t.ua.y, t.ub.x, t.ub.y, t.uc.x, t.uc.y));
                         }
+                        if (float.TryParse(Environment.GetEnvironmentVariable("P7P_NEAR"), NumberStyles.Float, inv, out float near)) foreach (var t in L)   // (tools) every road triangle within P7P_NEAR metres
+                        {
+                            if (!t.nm.StartsWith("road")) continue; var ma = new Vector2(t.a.x, t.a.z) - p; var mb = new Vector2(t.b.x, t.b.z) - p; var mc = new Vector2(t.c.x, t.c.z) - p; if (((ma + mb + mc) / 3f).magnitude > near) continue;
+                            log.AppendLine(string.Format(inv, "  near {0} [({1:0.00},{2:0.00}) ({3:0.00},{4:0.00}) ({5:0.00},{6:0.00})] uv ({7:0.0000},{8:0.000}) ({9:0.0000},{10:0.000}) ({11:0.0000},{12:0.000}) y {13:0.000}", t.nm, ma.x, ma.y, mb.x, mb.y, mc.x, mc.y, t.ua.x, t.ua.y, t.ub.x, t.ub.y, t.uc.x, t.uc.y, t.a.y));
+                        }
                          foreach (var h in hit) log.AppendLine("  " + h.s); foreach (var w in atWho) log.AppendLine(string.Format(inv, "  laid y {0:0.000} by {1}", w.y, w.who)); atPts.Clear();
                     }
                     foreach (var ns in (Environment.GetEnvironmentVariable("P7P_NODES") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))

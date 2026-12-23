@@ -330,6 +330,28 @@ namespace PSXRacing.City
             }
             return false;
         }
+        // AN EDGE LINE STAYS ON THE PAVEMENT (12-23): where the surveyed edge comes in across the road's own edge line the line was cut along that edge, a tail
+        // thinning out over 1 to 4 m (15 of the 34 places with thin lines). It moves in with the edge, up to 1.2 m, and is not painted where that is not enough.
+        // Not beside the rows and the open chord of a shared pair: the pavement goes on there. PSX_CITY_SP_KEEPIN=0: cut as before.
+        static readonly bool SpKeepInOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_KEEPIN") != "0"; public static int SpKeptIn, SpKeptOff;
+        static bool SpKeepIn(JunctionSurfaces.Built js, ref Vector2 p, float half)
+        {
+            if (!SpKeepInOn || js.res.ringOuter == null) return true; var rr = js.res; var q = p - js.origin; float best = float.MaxValue; Vector2 at = default; bool inOuter = JunctionOutline.InPoly(rr.ringOuter, q), good = inOuter;
+            bool End(Vector2 a, Vector2[] l) { foreach (var x in l) if ((x - a).sqrMagnitude < 1e-6f) return true; return false; }
+            for (int z = -1; z < rr.ringHoles.Count; z++)
+            {
+                var g = z < 0 ? rr.ringOuter : rr.ringHoles[z]; if (z >= 0 && JunctionOutline.InPoly(g, q)) good = false;
+                for (int i = 0, j = g.Count - 1; i < g.Count; j = i++)
+                {
+                    var a = g[j]; var ab = g[i] - a; float l2 = ab.sqrMagnitude; if (l2 < 1e-8f) continue; float t = Mathf.Clamp01(Vector2.Dot(q - a, ab) / l2); var n = a + ab * t; float d = (n - q).sqrMagnitude; if (d >= best) continue;
+                    if (z < 0 && ((End(a, rr.rowR) && End(g[i], rr.rowL)) || (End(a, rr.rowL) && End(g[i], rr.rowR)))) continue;   // a row, the chord of a shared pair
+                    best = d; at = n;
+                }
+            }
+            if (best > 9f) return true; best = Mathf.Sqrt(best); float need = half + 0.08f - (good ? best : -best); if (need <= 0f) return true; if (need > 1.2f || best < 1e-4f) { SpKeptOff++; return need <= 1.2f; }
+            p += (good ? q - at : at - q) / best * need; SpKeptIn++; return true;
+        }
+
         // THE SPLIT'S YELLOW LINES LEAVE THE CENTRE LINE ALONG IT (12-23; 205 of the 337 new corners the seat census counted). Each half's inner line ran to the centre
         // line at the half's own angle, up to 35 degrees: a kink on either side of the nose. It now leaves the centre line in the centre line's direction and
         // swings to its own place by the row (a cubic: place and direction right at both ends), as far as the pavement there allows. PSX_CITY_SP_SPLITCURVE=0: straight to the point.

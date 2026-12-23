@@ -83,7 +83,7 @@ namespace PSXRacing.City
         /// almost none). Default off: the rows go where the survey is steady and the glyph marks inside (crosswalk bars,
         /// arrows, yield lines) are drawn on the patch itself (SpGlyphs); lane-use lines and the CitySignals stop bars are not.</summary>
         public static bool SpHoldPaint = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYPATCH_HOLDPAINT") == "1";
-        public static int SpGlyphPieces, SpGlyphSkipped;
+        public static int SpGlyphPieces, SpGlyphSkipped, SpRowsOut; static readonly bool SpRowOutOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_ROWOUT") != "0";
         /// <summary>(PATCH-4) a convex polygon in (lat, s) clipped to s >= cut (keepAbove) or s <= cut.</summary>
         static List<Vector2> SpClipS(List<Vector2> p, float cut, bool keepAbove)
         {
@@ -568,6 +568,13 @@ namespace PSXRacing.City
                         int k2 = -1; for (int k = kT; k <= maxOk[i] && k2 < 0; k++) if (hl[i][k].ok && hr[i][k].ok && Cl(k)) k2 = k;
                         if (k2 >= 0) { found = k2; SpRowToTrim++; }
                     }
+                }
+                // (ROADSALL, 12-23) a row in the flare of a corner, where the survey lies over 5 m off the ribbon, cost the whole junction its patch (52 of the 85 that fell out on
+                // the photographs' lane plan): the row goes out to the first clear station where the two agree. PSX_CITY_SP_ROWOUT=0: refused as before
+                if (SpRowOutOn && SpShiftOn && found >= 0)
+                {
+                    float Off9(int k) => Mathf.Max(useL ? Mathf.Abs(hl[ii][k].d - (a.L[k] - a.C[k]).magnitude) : 0f, useR ? Mathf.Abs(hr[ii][k].d - (a.R[k] - a.C[k]).magnitude) : 0f);
+                    if (Off9(found) > 4.95f) for (int k = found + 1; k <= maxOk[i]; k++) if (hl[i][k].ok && hr[i][k].ok && Cl(k) && Off9(k) < 4.5f) { found = k; edgeRow[i] = true; SpRowsOut++; break; }
                 }
                 // (PATCH-7) never across a painted glyph (a crosswalk's bars, an arrow, ONLY - n1238's crosswalk came out in halves): out past it
                 if (SpShiftOn && found >= 0)
@@ -1170,6 +1177,7 @@ namespace PSXRacing.City
                         float lat = la.lat; if (q > 0) { LineModel.LinesAt(e, s, raLines); foreach (var l2 in raLines) if (l2.k == la.k) { lat = l2.lat; break; } }
                         var p = e.PointAt(s) + lft * (lat + (meet7 != 0f ? meet7 * SpSm(at9[q]) : 0f)); if (nine) SpLineAt9(map, js, e, s, lat, la.k, out p, out lft);
                         if (spl && edgeLn && a.id != sT && !nine && SpSplitLine(map, js, e, la.k, sT, s, out var p10, out var l10)) { p = p10; lft = l10; }   // (ROADSALL) a half's yellow line swings into the centre line
+                        bool off10 = edgeLn && q > 0 && !SpKeepIn(js, ref p, PH);   // (ROADSALL) an edge line stays on the pavement
                         // never into another arm's carriageway (a line runs on only over its own road)
                         if (q > 0 && !host && !fork && SpInOtherArm(map, js, a.id, p)) break;
                         // (PATCH-4) a shared pair's lines end where they meet the partner's ribbon (the V of a fork), never cross it (n10378)
@@ -1181,7 +1189,7 @@ namespace PSXRacing.City
                         float v = (e.vOff + e.vDir * s) / RoadVTile;
                         st.c.Add(cq); st.n.Add(nl); st.v.Add(v);
                         st.x0 = Mathf.Min(st.x0, cq.x - PH); st.x1 = Mathf.Max(st.x1, cq.x + PH); st.z0 = Mathf.Min(st.z0, cq.y - PH); st.z1 = Mathf.Max(st.z1, cq.y + PH);
-                        if (q > 0) { float smid = s - dirS * len * 0.5f * (at9[q] - at9[q - 1]); st.paint.Add((!synth || Mathf.Repeat(0.5f * (st.v[q] + st.v[q - 1]), 1f) < 0.25f) && !SpLineAway(e, la.k, smid)
+                        if (q > 0) { float smid = s - dirS * len * 0.5f * (at9[q] - at9[q - 1]); st.paint.Add((!synth || Mathf.Repeat(0.5f * (st.v[q] + st.v[q - 1]), 1f) < 0.25f) && !SpLineAway(e, la.k, smid) && !off10
                             // (PATCH-7) the through road's edge line is broken over the mouth of the road that joins on that side
                             && !(host && !spl && !fork && edgeLn && SpInOtherArm(map, js, a.id, p, a.id == hostA ? hostB : hostA))); }
                     }
