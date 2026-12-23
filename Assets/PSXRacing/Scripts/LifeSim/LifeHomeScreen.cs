@@ -7229,6 +7229,7 @@ namespace PSXRacing.LifeSim
 
         void BuildRivals()
         {
+            if (HomeMenu.On) { BuildRivalCards(); return; }   // MENUS-1222: LifeHomeScreen.BoardCards.cs
             float y = -14f;
             var ch = S.blChallenge;
             bool live = ch != null && ch.Live;
