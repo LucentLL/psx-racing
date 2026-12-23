@@ -674,12 +674,14 @@ namespace PSXRacing.City
                 if (mergeDeckZoneNodes != null) return mergeDeckZoneNodes;
                 var set = new HashSet<int>();
                 string v = System.Environment.GetEnvironmentVariable("PSX_CITY_MERGEFIX_DECKZONES");
-                if (string.IsNullOrWhiteSpace(v)) { if (SurveyLanesOn) { set.Add(493); set.Add(677); } }   // (LANES, ROADSALL, 12-23: with any lane plan the I-277 pieces under these two ramps' noses fall into a deck union they are not in today, and the ramps lost their merge lane)
-                else foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
+                if (!string.IsNullOrWhiteSpace(v)) foreach (var q in v.Split(',', ' ', ';', '+')) if (int.TryParse(q.Trim(), out int n)) set.Add(n);
                 return mergeDeckZoneNodes = set;
             }
         }
-        static bool MergeDeckZoneAt(CityMap map, int n) => MergeFix.On && map.graphHash == MergeHeldGraph && MergeDeckZoneNodes.Contains(n);
+        // (LANES-12, 12-23) with a lane plan on, the elevation solve puts two I-277 pieces beside these noses (e2325, e2155) on a twin deck they are
+        // not on without one, though no road there is planned, and the ramps e273 and e372 lost their merge lanes. They keep them by name.
+        static readonly int[] PlanDeckZoneNodes = { 493, 677 };
+        static bool MergeDeckZoneAt(CityMap map, int n) => map.graphHash == MergeHeldGraph && (MergeFix.On && MergeDeckZoneNodes.Contains(n) || SurveyLanesOn && System.Array.IndexOf(PlanDeckZoneNodes, n) >= 0);
 
         // THE SECOND LANE OPENS ON A TAPER (12-13/14): a split whose ramp brings more lanes than OSM drops at the node (n2861:
         // one lane dropped, a two-lane ramp). The pavement already widens to the ramp's width between the node and the nose;

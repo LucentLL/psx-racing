@@ -204,7 +204,8 @@ namespace PSXRacing.EditorTools
             {
                 if (scMark[s0] != 1 || !In(s0 % N, s0 / N)) continue; comp.Clear(); comp.Add(s0); scMark[s0] = 2;
                 for (int h = 0; h < comp.Count; h++) { int k = comp[h], x = k % N, z = k / N; for (int d = 0; d < 4; d++) { int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), nz = z + (d == 2 ? 1 : d == 3 ? -1 : 0); if (nx < 0 || nz < 0 || nx >= N || nz >= N) continue; int q = nz * N + nx; if (scMark[q] == 1) { scMark[q] = 2; comp.Add(q); } } }
-                float area = comp.Count * c * c; if (area < 0.25f) continue; float mx = 0f, mz = 0f; foreach (int k in comp) { mx += Cx(k % N); mz += Cz(k / N); } grown++; At("W", mx / comp.Count, mz / comp.Count, area);
+                float area = comp.Count * c * c; if (area < 0.25f) continue; bool broad = false; foreach (int k in comp) { int x = k % N, z = k / N; if (x < 4 || z < 4 || x >= N - 4 || z >= N - 4) continue; bool all = true; for (int dz = -4; dz <= 4 && all; dz += 2) for (int dx = -4; dx <= 4 && all; dx += 2) all = scMark[k + dz * N + dx] == 2; if (all) { broad = true; break; } } if (!broad) continue;   // (0.45 m each way: grass over the back of a lot's 0.3 m kerb is no fault)
+                float mx = 0f, mz = 0f; foreach (int k in comp) { mx += Cx(k % N); mz += Cz(k / N); } grown++; At("W", mx / comp.Count, mz / comp.Count, area);
             }
 
             // ---- E: a steep face with grass on both sides ----

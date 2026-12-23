@@ -1962,7 +1962,10 @@ namespace PSXRacing.City
                         float y0 = float.MaxValue, y1 = float.MinValue;
                         foreach (var v in pc) { y0 = Mathf.Min(y0, v.y); y1 = Mathf.Max(y1, v.y); }
                         if (sm < y0 || sm > y1) continue;
-                        if (!Cross(pc, sa, out float a0, out float a1) || !Cross(pc, sb, out float b0, out float b1)) continue;
+                        // (ROADSALL, 12-23) a slanted crosswalk's rows break once for corners within 2 cm of each other (CrosswalkMarks' kb): a bar beginning a centimetre past the
+                        // break was not there for the whole row, and only 5 cm of it at the far end (n14295: half a crosswalk gone, a row of hairs left)
+                        float ra9 = sa, rb9 = sb; if (CrossPlanOn) { if (ra9 < y0 && y0 - ra9 < 0.025f) ra9 = y0; if (rb9 > y1 && rb9 - y1 < 0.025f) rb9 = y1; }
+                        if (!Cross(pc, ra9, out float a0, out float a1) || !Cross(pc, rb9, out float b0, out float b1)) continue;
                         a0 = Mathf.Max(a0, loA); a1 = Mathf.Min(a1, hiA); b0 = Mathf.Max(b0, loB); b1 = Mathf.Min(b1, hiB);
                         if (a1 - a0 < 1e-3f && b1 - b0 < 1e-3f) continue;
                         if (a1 < a0) a1 = a0;
