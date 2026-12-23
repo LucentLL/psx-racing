@@ -18,12 +18,12 @@ Shader "PSX/LawnBlades"
             #pragma fragment frag
             #include "UnityCG.cginc"
 
-            StructuredBuffer<int2> _LawnCells;   // the cells drawn this frame (their number along x and z)
+            StructuredBuffer<int2> _LawnCells;   // an instance is 128 blades of a cell: x its number along x + 65536, from bit 20 on which 128; y along z
             Texture2D<float2> _LawnTex;          // the field: height, lawn
             sampler2D _CameraOpaqueTexture;      // the frame so far
             sampler2D_float _PSXWaterDepth;      // and its depth (SpeedBlurFeature.WaterDepthPass)
             float4 _LawnField;   // xy the field's low corner, z texels a metre, w texels a side
-            float4 _LawnBase;    // y the height it counts from, w the first cell of this draw in _LawnCells
+            float4 _LawnBase;    // y the height it counts from
             float4 _LawnGrid;    // x a cell's side (m), y blades a cell, z full density to here (m), w no blade past here (m)
             float4 _LawnSize;    // x shortest, y tallest (m), z width (m), w the least width on the screen (pixels)
             float4 _LawnTone;    // x root, y tip (times the ground's colour), z how much of both is left on a blade far thinner than a pixel, w blade to blade
@@ -57,8 +57,9 @@ Shader "PSX/LawnBlades"
             v2f vert(uint vid : SV_VertexID, uint iid : SV_InstanceID)
             {
                 v2f o; o.pos = float4(-3.0, -3.0, -3.0, 1.0); o.col = 0.0;
-                uint blade = vid / 5u, k = vid % 5u;
-                int2 cell = _LawnCells[(uint)(_LawnBase.w + 0.5) + iid];
+                int2 cell = _LawnCells[iid];
+                uint blade = vid / 5u + ((uint)cell.x >> 20u) * 128u, k = vid % 5u;
+                cell.x = (cell.x & 0xfffff) - 65536;
                 uint h = Pcg(blade + Pcg((uint)(cell.x + 40000) + Pcg((uint)(cell.y + 40000))));
                 float2 r0 = R2(h); h = Pcg(h);
                 float2 r1 = R2(h); h = Pcg(h);
