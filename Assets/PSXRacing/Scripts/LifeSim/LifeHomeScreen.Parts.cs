@@ -37,6 +37,8 @@ namespace PSXRacing.LifeSim
         static readonly Color PsTile = MenuKit.Accent;
         static readonly Color PsInk = new Color(0.07f, 0.06f, 0.05f, 1f);
         static readonly Color PsBox = new Color(0.115f, 0.115f, 0.12f, 1f);
+        /// <summary>A card that can be pressed but is not the chosen one: well above the page's own black.</summary>
+        static readonly Color PsCard = new Color(0.18f, 0.18f, 0.185f, 1f);
         static readonly Color PsBoxLit = new Color(0.27f, 0.20f, 0.07f, 1f);
         static readonly Color PsSlot = new Color(0.30f, 0.30f, 0.32f, 1f);
         static readonly Color PsGrey = new Color(0.56f, 0.56f, 0.59f, 1f);
@@ -46,7 +48,7 @@ namespace PSXRacing.LifeSim
         const float PsSq = 0.86f;
 
         /// <summary>The lowest a page's own content may reach.</summary>
-        static float PsFloor => -(BodyH - 4f);
+        static float PsFloor => -(BodyH - (BodyH > 500f ? 14f : 5f));
 
         /// <summary>BACK from the shop's pages: one step at a time.</summary>
         string PartsParentOf(string t)
@@ -130,22 +132,20 @@ namespace PSXRacing.LifeSim
             return b;
         }
 
-        /// <summary>The page's title: an icon and a name on an amber pill, the way down to here, the car at the right. Returns the y under it.</summary>
+        /// <summary>The page's title: the way down to here, then this page's name on an amber pill; the car at the right. Returns the y under it.</summary>
         float PsTitle(string icon, string title, string trail, OwnedCar car)
         {
             const float H = 40f;
             float y = -4f;
-            float tw = Mathf.Min(ColW * 0.55f, Mathf.Ceil(EvTextW(title, 26, true) * PsSq) + 78f);
-            EvRound(body, "PartTitle", ColL, y, tw, H, MenuKit.Active, H * 0.5f);
-            PsIcon(body, icon, ColL + 16f, y - 5f, 30f, PsInk);
-            EvLine(title, 26, ColL + 54f, y, tw - 70f, H, PsInk, TextAnchor.MiddleLeft, true, null, PsSq);
-            float right = ColW - tw - 14f;
-            if (right > 160f)
-            {
-                float half = string.IsNullOrEmpty(trail) ? 0f : Mathf.Min(right * 0.5f, EvTextW(trail, 20, false) * PsSq + 8f);
-                if (half > 0f) EvLine(trail, 20, ColL + tw + 14f, y, half, H, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, PsSq);
-                EvLine(car.displayName, 22, ColL + tw + 14f + half, y, right - half, H, Color.white, TextAnchor.MiddleRight, true, null, PsSq);
-            }
+            float tw = Mathf.Min(ColW * 0.5f, Mathf.Ceil(EvTextW(title, 26, true) * PsSq) + 78f);
+            float way = string.IsNullOrEmpty(trail) ? 0f : Mathf.Min(ColW * 0.25f, EvTextW(trail, 20, false) * PsSq + 8f);
+            float x = ColL + way + (way > 0f ? 10f : 0f);
+            if (way > 0f) EvLine(trail, 20, ColL + 2f, y, way, H, MenuKit.Dim, TextAnchor.MiddleLeft, false, null, PsSq);
+            EvRound(body, "PartTitle", x, y, tw, H, MenuKit.Active, H * 0.5f);
+            PsIcon(body, icon, x + 16f, y - 5f, 30f, PsInk);
+            EvLine(title, 26, x + 54f, y, tw - 70f, H, PsInk, TextAnchor.MiddleLeft, true, null, PsSq);
+            float right = ColR - x - tw - 14f;
+            if (right > 90f) EvLine(car.displayName, 22, x + tw + 14f, y, right, H, Color.white, TextAnchor.MiddleRight, true, null, PsSq);
             return y - H - 6f;
         }
 
@@ -165,6 +165,8 @@ namespace PSXRacing.LifeSim
         Button PsBig(string title, string under, float x, float top, float w, float h, UnityEngine.Events.UnityAction act, bool buy, string name = null)
         {
             bool on = act != null;
+            // Dead: still a button, with an edge, so that it is seen what is missing.
+            if (!on) EvRound(body, "DeadEdge", x - 2f, top + 2f, w + 4f, h + 4f, PsSlot, h * 0.5f + 2f);
             var b = PsButton(name ?? (buy ? "BUY" : title), x, top, w, h, h * 0.5f, !on ? MenuKit.BtnBgDisabled : buy ? MenuKit.Accent : EvPill, act);
             Transform p = b.transform;
             Color ink = !on ? PsGrey : buy ? PsInk : Color.white;

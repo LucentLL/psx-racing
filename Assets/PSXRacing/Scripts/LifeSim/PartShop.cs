@@ -181,7 +181,11 @@ namespace PSXRacing.LifeSim
         }
 
         static Num N(string label, string from, string to, string gain, bool good = true) =>
-            new Num { label = label, from = from, to = to, gain = gain, good = good, same = from == to };
+            new Num { label = label, from = from, to = to, gain = gain, good = good, same = Same(from, to) };
+
+        /// <summary>"1.05" and "1.05 G" are the same number; "15" and "150 MPH" are not.</summary>
+        static bool Same(string from, string to) =>
+            from != "" && to.StartsWith(from) && (to.Length == from.Length || !char.IsDigit(to[from.Length]) && to[from.Length] != '.');
 
         static string Signed(int d) => (d > 0 ? "+" : "") + d;
 
@@ -268,7 +272,6 @@ namespace PSXRacing.LifeSim
 
         static void ModChanges(OwnedCar car, CarSpec spec, Line l, List<Num> r)
         {
-            bool own = Upgrades.Bought(car, l.mod.Value);
             switch (l.mod.Value)
             {
                 case Upgrades.Mod.Supercharger:
@@ -288,14 +291,7 @@ namespace PSXRacing.LifeSim
                     r.Add(N("DIFF LOCK, POWER OFF", fd + "", "100%", Signed(100 - fd), good: false));
                     break;
                 }
-                default:
-                {
-                    // An adjustable part changes nothing until it is set: say how much it opens.
-                    int n = 0;
-                    foreach (var _ in CarSetupGate.OpenedBy(car, spec, l.mod.Value)) n++;
-                    r.Add(new Num { label = own ? "SETTINGS OPEN" : "SETTINGS IT OPENS", from = "", to = n.ToString(), gain = "", good = true });
-                    break;
-                }
+                // An adjustable part changes no number until it is set: the page says what it opens instead.
             }
         }
 
