@@ -257,7 +257,7 @@ namespace PSXRacing.EditorTools
             Check(job != null && job.venue == CarWhere.VenueMechanic && CarWhere.Away(S, Car), "the shop has the car", CarWhere.WhereName(S, Car));
             yield return Press(GamepadButton.East);
             yield return Click("Btn_WEIGHT");
-            Check(!Live("Btn_BUY") && Find("Btn_BUY") != null, "a car that is away: nothing else can be ordered for it, and the page says why");
+            Check(Has("CAR IS AT") && Live("Btn_BUY") && Has("BOOK THE SHOP"), "a car that is away: more work only where it stands, and the page says where");
             yield return Press(GamepadButton.East);
 
             // ================= C. the jobs end =================
@@ -265,7 +265,10 @@ namespace PSXRacing.EditorTools
             S.day = S.pendingParts.Max(p => p.readyDay) + 1;
             typeof(LifeRules).GetMethod("TickPendingParts", Any).Invoke(null, new object[] { S });
             LifeSimManager.Save();
-            Check(Upgrades.GetStage(Car, Upgrades.Kind.Brakes) == 1 && Upgrades.GetStage(Car, Upgrades.Kind.Tires) == 1 && !CarWhere.Away(S, Car), "both are on the car, and it is home");
+            Check(Upgrades.GetStage(Car, Upgrades.Kind.Brakes) == 1 && Upgrades.GetStage(Car, Upgrades.Kind.Tires) == 1 && CarWhere.WaitingAt(S, Car), "both are on the car, and it waits at the shop");
+            Car.standAt = "";   // picked up (the counter's own button: HomePcPlayCheck)
+            S.activeCar = Car.id;
+            LifeSimManager.Save();
             SetTab("tune");
             yield return Frames(5);
             Check(Has("PADS + FLUID") && Has("SPORT TIRES"), "the tiles name what is fitted");
@@ -319,34 +322,36 @@ namespace PSXRacing.EditorTools
             yield return Click("Btn_setuppage0");
             Page("the tuning page");
             var facts = FindObjectsByType<Text>().Where(t => t.isActiveAndEnabled).ToDictionary(t => t.GetEntityId(), t => t.text);
-            yield return PadTo("Btn_tune_BrakePressure_inc", v => n = v);
-            Check(n >= 0, "the pad reaches BRAKE PRESSURE, more", n + " presses, on " + Sel());
+            yield return PadTo("Btn_tune_BrakePressure_dec", v => n = v);
+            Check(n >= 0, "the pad reaches BRAKE PRESSURE, less", n + " presses, on " + Sel());
             Check(Has("BRAKE PRESSURE    -"), "the foot explains the setting under the cursor");
             yield return Press(GamepadButton.South);
             yield return Press(GamepadButton.South);
             float v0 = CarSetupGate.SetupOf(Car).brakePressure;
-            Check(Mathf.Abs(v0 - 0.2f) < 1e-3f && Sel() == "Btn_tune_BrakePressure_inc", "two presses: two steps, and the cursor stays", v0);
+            Check(Mathf.Abs(v0 + 0.2f) < 1e-3f && Sel() == "Btn_tune_BrakePressure_dec", "two presses: two steps, and the cursor stays", v0);
             int moved = FindObjectsByType<Text>().Count(t => t.isActiveAndEnabled && facts.TryGetValue(t.GetEntityId(), out var was) && was != t.text);
             Check(moved >= 2 && Has("was "), "the value and the car's number (STOPS AT, with what it was) changed at once", moved + " texts");
             yield return PadTo("Btn_tune_CANCEL", v => n = v);
             yield return Press(GamepadButton.South);
             Check(n >= 0 && Tab == "tune" && CarSetupGate.SetupOf(Car).brakePressure == 0f, "CANCEL: as it was, and out", CarSetupGate.SetupOf(Car).brakePressure);
             yield return Click("Btn_ADVANCED TUNING");
-            for (int i = 0; i < 3; i++) yield return Click("Btn_tune_BrakePressure_inc");
+            yield return Click("Btn_tune_BrakePressure_inc");
+            Check(CarSetupGate.SetupOf(Car).brakePressure == 0f, "full pressure is the factory's: more does nothing and stores nothing", CarSetupGate.SetupOf(Car).brakePressure);
+            for (int i = 0; i < 3; i++) yield return Click("Btn_tune_BrakePressure_dec");
             yield return Click("Btn_setuppage2");
             for (int i = 0; i < 2; i++) yield return Click("Btn_tune_ArbFront_inc");
             yield return Click("Btn_tune_OK");
             string id = Car.id;
             var back = LifeSimManager.Reload().FindCar(id);
-            Check(Tab == "tune" && back != null && Mathf.Abs(back.setup.brakePressure - 0.3f) < 1e-3f && Mathf.Abs(back.setup.arbFront - 0.2f) < 1e-3f,
+            Check(Tab == "tune" && back != null && Mathf.Abs(back.setup.brakePressure + 0.3f) < 1e-3f && Mathf.Abs(back.setup.arbFront - 0.2f) < 1e-3f,
                   "OK: kept, over two pages, and in the save", back != null ? back.setup.brakePressure + " / " + back.setup.arbFront : "no car");
 
             // ... and on the car that races
             LifeHomeScreen.FillCarRequestFor(S, Car);
-            Check(RaceHandoff.Setup != null && Mathf.Abs(RaceHandoff.Setup.brakePressure - 0.3f) < 1e-3f, "the race's request carries it");
+            Check(RaceHandoff.Setup != null && Mathf.Abs(RaceHandoff.Setup.brakePressure + 0.3f) < 1e-3f, "the race's request carries it");
             var stock = Bench(spec, null); var tuned = Bench(spec, RaceHandoff.Setup);
-            Check(tuned.brakeDemandG > stock.brakeDemandG * 1.01f && tuned.antiRollFront > stock.antiRollFront * 1.01f && tuned.antiRollRear == stock.antiRollRear,
-                  "the car in the race brakes harder and is stiffer in front",
+            Check(tuned.brakeDemandG < stock.brakeDemandG * 0.99f && tuned.antiRollFront > stock.antiRollFront * 1.01f && tuned.antiRollRear == stock.antiRollRear,
+                  "the car in the race brakes softer and is stiffer in front",
                   stock.brakeDemandG.ToString("0.000") + " > " + tuned.brakeDemandG.ToString("0.000") + " g, " + stock.antiRollFront.ToString("0") + " > " + tuned.antiRollFront.ToString("0") + " N/m");
             Destroy(stock.gameObject); Destroy(tuned.gameObject);
 
