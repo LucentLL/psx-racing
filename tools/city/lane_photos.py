@@ -166,6 +166,7 @@ def strip_sections(path, edges, stats, same_width=None, today=None, widths=None)
     out = {}
     for i, rows in by.items():
         if i >= len(edges): stats['strip rows refused (another map)'] += 1; continue
+        if edges[i]['pname'][:2] not in ('tw', 'ow'): stats['strip rows on freeways, expressways and ramps (their lanes are the merge zones; not used)'] += 1; continue
         e = edges[i]; ln = e['length']; tot = defaultdict(float); got = []
         for r in rows:
             c_ = (r.get('conf') or '').replace(',', ' ').replace('|', ' ').split()
@@ -192,7 +193,23 @@ def strip_sections(path, edges, stats, same_width=None, today=None, widths=None)
                 stats['strip edges seen on less than half their length, the rest wider or narrower (not used)'] += 1; continue
             stats['strip edges seen on less than half their length, the rest the same pavement'] += 1
         n = max(tot, key=lambda k: tot[k])
-        if tot[n] < 0.5 * sum(tot.values()): stats['strip edges with no lane count on half of them (not used)'] += 1; continue
+        if tot[n] < 0.5 * sum(tot.values()):
+            # (LANES-9) a one-way road that gains one turn lane and then a second (University City Boulevard e13975: 2, 3 for 70 m, 4 at the
+            # lights): of the counts above today's the one that is there longest, the further lane counts as not drawn
+            p = None
+            if today and e['oneway']:
+                over = {k: v for k, v in tot.items() if k > today(i)[0] and k in OW}
+                if over:
+                    m_ = max(over, key=lambda k: over[k]); cut = []
+                    for g in got:
+                        q = (g[7].get('turnF') or '').split('|')
+                        if g[3] > m_:
+                            while len(q) > m_: q.pop(0 if q[0] == 'l' and q[1] == 'l' else len(q) - 1 if q[-1] == 'r' and q[-2] == 'r' else q.index('t') if 't' in q else 0)
+                            g = g[:3] + (m_,) + g[4:7] + (dict(g[7], turnF='|'.join(q)),)
+                        cut.append(g)
+                    p = part_section(i, e, cut, today, widths, stats)
+            if p: out[i] = p; continue
+            stats['strip edges with no lane count on half of them (not used)'] += 1; continue
         same = [g for g in got if g[3] + g[4] + g[6] == n]
         if today and any(g[3] + g[4] + g[6] > n and g[0] >= 10.0 for g in got):
             # (LANES-8) more lanes at one end than on most of the edge: a pocket, the piece takes its count and opens there
