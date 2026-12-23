@@ -736,15 +736,17 @@ Shader "PSX/Lit"
                 q = lerp(1.0, q, (q < 1.0 ? _LawnEven.z : 1.0) * lerp(1.0, 0.25, smoothstep(0.004, 0.020, pm)));
                 float s0 = (PSXCheapNoise(wpos.xz / 0.41 + 3.7) - 0.5) * (1.0 - smoothstep(0.06, 0.25, pm)), s1 = PSXCheapNoise(wpos.xz / 1.4 + 11.3) - 0.5;
                 float s2 = PSXCheapNoise(wpos.xz / 5.0) - 0.5, s3 = PSXCheapNoise(wpos.xz / 19.0 + 5.3) - 0.5;
-                float3 tone = 1.0 + _LawnEven.w * ((s0 * 0.5 + s1 * 0.8) * float3(1.0, 1.0, 0.8) + s2 * float3(1.0, 0.8, 0.4) + s3 * float3(1.6, 0.9, 0.1));
+                // tufts a hand wide, as far as the pixel's long side still shows them: past the blades the lawn is no felt
+                float brk = PSXCheapNoise(wpos.xz / 0.17 + 31.0) - 0.5;
+                float tuft = brk * (1.0 - smoothstep(0.05, 0.19, max(length(gx), length(gy)) / max(_LawnSheet.x, 1e-3)));
+                float3 tone = 1.0 + _LawnEven.w * ((s0 * 0.5 + s1 * 0.8 + tuft * 0.9) * float3(1.0, 1.0, 0.8) + s2 * float3(1.0, 0.8, 0.4) + s3 * float3(1.6, 0.9, 0.1));
                 float3 lawn = lerp(near, all, _LawnEven.x) * q * tone * _Color.rgb;
                 [branch] if (dot(_LawnKind, 1.0) > 0.0)
                 {
                     float3 body = q * tone;
                     float grain = dot(q, 0.3333) - 1.0;   // (a border follows the blades, it is no airbrushed line)
                     float lot = lerp(0.42, -0.42, _LawnKind.x);
-                    float brk = PSXCheapNoise(wpos.xz / 0.17 + 31.0) - 0.5;   // breaks every border up into tufts
-                    brk *= 1.0 - smoothstep(0.03, 0.12, pm);
+                    brk *= 1.0 - smoothstep(0.03, 0.12, pm);   // breaks every border up into tufts
                     lawn = lerp(lawn, float3(0.222, 0.184, 0.114) * body, _LawnKind.x > 0.0 ? smoothstep(lot - 0.05, lot + 0.05, s3 + 0.14 * s1 + 0.10 * s0 + 0.16 * brk + 0.05 * grain) * 0.88 : 0.0);
                     float clo = lerp(0.62, 0.10, _LawnKind.w);
                     lawn *= lerp(1.0, float3(0.60, 0.84, 0.86), _LawnKind.w > 0.0 ? smoothstep(clo, clo + 0.10, s1 - 0.55 * s3 + 0.35 * s0 + 0.18 * brk + 0.05 * grain) : 0.0);
