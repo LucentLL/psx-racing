@@ -789,7 +789,7 @@ namespace PSXRacing.City
                 foreach (var cw in CitySignals.Crosswalks(map, t))
                 {
                     var ce = map.edges[cw.edge]; bool atA = ce.a == cw.node; float d = atA ? Mathf.Max(cw.sNear, cw.sFar) : ce.length - Mathf.Min(cw.sNear, cw.sFar);
-                    long key = ((long)cw.edge << 1) | (atA ? 0L : 1L); d += CitySignals.CpLeanOf(map, cw) + SpSeamBackM; if (MouthPlanOn) d = Mathf.Max(d, atA ? cw.sStop : ce.length - cw.sStop);   // (MEDIANS-1222) the stop bar hides the seam
+                    long key = ((long)cw.edge << 1) | (atA ? 0L : 1L); d += CitySignals.CpLeanOf(map, cw) + SpSeamBackM; if (MouthPlanOn) { float bar = atA ? cw.sStop : ce.length - cw.sStop; d = ce.oneway && !atA ? bar : Mathf.Max(d, bar); }   // (MEDIANS-1222) the stop bar hides the seam
                     if (!spSeamFar.TryGetValue(key, out float o) || d > o) spSeamFar[key] = d;
                 }
                 // (MEDIANS-1222) a divided road's halves change their asphalt on ONE line, the stop bar's, carried across to the half that leaves the junction

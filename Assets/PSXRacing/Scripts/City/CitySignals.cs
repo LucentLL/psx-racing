@@ -1354,7 +1354,7 @@ namespace PSXRacing.City
         // (MEDIANS-1222, with the planned mouths) MUTCD 4D: a signal face stands 40 to 180 ft past the stop bar. With the bars and corners at the photo's
         // places a foot "just past the node" is 6 to 10 m from the bar on a small junction: the corners are looked for from 40 ft on first
         static bool PrimaryOn => CityMeshes.MouthPlanOn;
-        const float PrimaryM = 12.5f, RunOffLessM = 5.5f;
+        const float PrimaryM = 12.5f, RunOffLessM = 5.5f, SigTrackM = 2.4f;
         static bool cornerInRunOff;
         static bool PrimaryFirst(float t0) => PrimaryOn && t0 < PrimaryM;
         static float AlongOf(Approach a, Vector2 p) => Vector2.Dot(p - a.at, a.u);
@@ -1743,6 +1743,7 @@ namespace PSXRacing.City
             if ((sm.At(f) & Hard) != 0) return false;
             if (occNow != null && InTile(f) && (occNow.At(f) & Hard) != 0) return false;
             if (cornerInRunOff ? RaceRunOff.Inside(map, trimsNow, f, RunOffLessM) : RaceRunOff.Inside(map, trimsNow, f)) return false;
+            if (PrimaryOn && CityRail.TrackGap(f) < SigTrackM + r) return false;   // (MEDIANS-1222) no signal stands on a track (N Tryon at Orr: between the rails)
             float d = sm.RoadEdgeDistance(f, offM + r + 2f, out _, out _, out _);
             if (d < offM + r) return false;
             // ... and past the junction's own pavement: the fan, its curb

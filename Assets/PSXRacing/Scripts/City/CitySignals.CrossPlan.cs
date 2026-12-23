@@ -314,13 +314,19 @@ namespace PSXRacing.City
                     }
                     return true;
                 }
-                float nearOut = atA ? sLo : e.length - sHi; nearOut -= Mathf.Abs(cw.k) * Mathf.Max(eM, eP); if (ribbon && nearOut > m - 0.05f) continue; Cp.fanWalks++;
+                if (ribbon && !CpOnFan(map, trims, cw)) continue; ribbon = false; Cp.fanWalks++;   // (one white for the whole crosswalk: the ribbon's own paint, a shade greyer, stands down: CityMeshes.CrosswalkMarks)
                 for (int i = 0; i < nB; i++) Bar(start + i * (bar + gap), false);   // (an unmarked street's ribbon has no paint of its own: whole bars, each corner on the drawn pavement)
                 // out to the kerb: a divided road's inner side is the gap's own paint
                 int inner = 0; if (cw.twin >= 0) { var f = map.edges[cw.twin >> 1]; var mid = f.PointAt((cw.twin & 1) == 0 ? Mathf.Min(8f, f.length) : Mathf.Max(0f, f.length - 8f)); var c = e.PointAt(sLo); var t = e.TangentAt(sLo); inner = Vector2.Dot(mid - c, new Vector2(-t.y, t.x)) > 0f ? 1 : -1; }
                 if (inner >= 0) for (int i = 1; i <= 6; i++) if (!Bar(start - i * (bar + gap), true)) break;
                 if (inner <= 0) for (int i = 0; i < 6; i++) if (!Bar(start + (nB + i) * (bar + gap), true)) break;
             }
+        }
+        /// <summary>Does this crosswalk reach onto the junction's own slab (which has no marking of its own)? Then all of it is laid on the drawn surface: CpFanPaint.</summary>
+        public static bool CpOnFan(CityMap map, CityMeshes.Trims trims, Crosswalk cw)
+        {
+            if (!CityMeshes.CrossPlanOn || !CityMeshes.MouthPlanOn || CityMeshes.CpPatched(map, cw.node)) return false; var e = map.edges[cw.edge]; bool atA = e.a == cw.node; float m = trims.Internal(e.index) ? e.length + 1f : trims.TrimAt(e, cw.node);
+            float sLo = Mathf.Min(cw.sNear, cw.sFar), sHi = Mathf.Max(cw.sNear, cw.sFar); LineModel.Extents(e, 0.5f * (sLo + sHi), out float eM, out float eP); return (atA ? sLo : e.length - sHi) - Mathf.Abs(cw.k) * Mathf.Max(eM, eP) <= m - 0.05f;
         }
         static readonly List<(Vector2 a, Vector2 b)> cpTracks = new List<(Vector2 a, Vector2 b)>();
         /// <summary>How far to either side of the arm's line a slanted crosswalk's far edge reaches out beyond its middle.</summary>
