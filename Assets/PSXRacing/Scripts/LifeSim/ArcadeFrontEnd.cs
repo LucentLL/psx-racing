@@ -562,7 +562,7 @@ namespace PSXRacing.LifeSim
             Section(ref ry, rx, w, "THE CAR");
             Row(ref ry, rx, w, "YEAR", spec.modelYear > 0 ? spec.modelYear.ToString() : "-");
             Row(ref ry, rx, w, "POWER", CarSpec.ToHp(spec.hp) + " HP" + (spec.redline > 0 ? "  ·  " + spec.redline.ToString("N0") + " RPM" : ""));
-            Row(ref ry, rx, w, "WEIGHT", spec.kg.ToString("N0") + " KG");
+            Row(ref ry, rx, w, "WEIGHT", Upgrades.WeightText(spec.kg).ToUpperInvariant());
             Row(ref ry, rx, w, "DRIVE", spec.drv + "  ·  " + DriveSide.Label(spec.id) + (spec.gears > 0 ? "  ·  " + spec.gears + " SPEED" : ""));
             if (spec.topSpeedMps > 1f) Row(ref ry, rx, w, "TOP SPEED", Mathf.RoundToInt(spec.topSpeedMps * 3.6f) + " KM/H");
             ry -= 6f;
@@ -915,7 +915,7 @@ namespace PSXRacing.LifeSim
         static void SetTraffic(int l) { PlayerPrefs.SetInt(PrefTraffic, l); PlayerPrefs.Save(); }
 
         static string CarLine(CarSpec c) =>
-            CarSpec.ToHp(c.hp) + " HP  ·  " + c.kg.ToString("N0") + " KG  ·  " + c.drv +
+            CarSpec.ToHp(c.hp) + " HP  ·  " + Upgrades.WeightText(c.kg).ToUpperInvariant() + "  ·  " + c.drv +
             (c.modelYear > 0 ? "  ·  " + c.modelYear : "");
 
         // =================== chrome bits ===================

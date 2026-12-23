@@ -253,11 +253,25 @@ namespace PSXRacing.LifeSim
         sealed class DesignHeightKeeper : MonoBehaviour
         {
             Canvas c;
+            float drawnAt;
             void LateUpdate()
             {
                 if (c == null) c = GetComponent<Canvas>();
                 Rescale(c);
+                // Letters are cut for the scale they are first drawn at; a window made bigger only stretches them. Cut again.
+                if (c != null && !Mathf.Approximately(drawnAt, c.scaleFactor))
+                {
+                    if (drawnAt > 0f) Resharpen(c);
+                    drawnAt = c.scaleFactor;
+                }
             }
+        }
+
+        /// <summary>Every text of this canvas drawn afresh, at the scale the canvas has now.</summary>
+        public static void Resharpen(Canvas canvas)
+        {
+            if (canvas == null) return;
+            foreach (var t in canvas.GetComponentsInChildren<Text>()) t.SetVerticesDirty();
         }
 
         /// <summary>
