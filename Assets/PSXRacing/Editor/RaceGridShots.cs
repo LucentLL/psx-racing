@@ -36,7 +36,7 @@ namespace PSXRacing.EditorTools
                 var t = TrackCatalog.At(i);
                 bool listed = false;
                 if (!string.IsNullOrEmpty(want)) foreach (var p in want.Split(',')) if (p.Trim() == t.id) listed = true;
-                if (string.IsNullOrEmpty(want) ? t.IsCityRace && !t.IsDeckRun || t.IsRoam && TrackCatalog.Offered(i) : listed) queue.Add(i);
+                if (string.IsNullOrEmpty(want) ? t.IsCityRace && !t.IsDeckRun || t.IsRoam : listed) queue.Add(i);
             }
             if (queue.Count == 0) { File.WriteAllText(ReportPath, "FAIL no such venue: " + want); EditorApplication.Exit(1); return; }
             EditorSceneManager.OpenScene(EditorBuildSettings.scenes[TrackCatalog.SceneIndex(queue[0])].path);

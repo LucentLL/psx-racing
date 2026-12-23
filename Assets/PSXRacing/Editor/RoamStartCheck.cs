@@ -32,7 +32,7 @@ namespace PSXRacing.EditorTools
         public static void Run()
         {
             File.Delete(ReportPath);
-            for (int i = 0; i < TrackCatalog.Count && venue < 0; i++) if (TrackCatalog.At(i).IsRoam && TrackCatalog.Offered(i)) venue = i;
+            for (int i = 0; i < TrackCatalog.Count && venue < 0; i++) if (TrackCatalog.At(i).IsRoam) venue = i;   // Offered() never lists free roam
             if (venue < 0) { File.WriteAllText(ReportPath, "FAIL no free roam in this build"); EditorApplication.Exit(1); return; }
             EditorSceneManager.OpenScene(EditorBuildSettings.scenes[TrackCatalog.SceneIndex(venue)].path);
             RaceGridShots.Prime(venue);
