@@ -503,6 +503,7 @@ namespace PSXRacing.EditorTools
             if (fcRows != null) FcRowOverlaps(map, pl, N, half, c, jx, jz, In);   // (LINEFIX-4) a row a patch of doubled pavement
 
             FcKeep(map, pl, N, half, c, jx, jz, res);   // (ROADSALL) islands, medians, kerbs and arrows still there
+            FcPlanPicture(pl, N, half, c);   // (LANES) PSX_FC_PLAN: the raster itself, for sheets old against new
 
             // ---- paint pieces ----
             var cN = new List<int>(); var cCol = new List<byte>(); var cStart = new List<int>(); var cells = new List<int>();

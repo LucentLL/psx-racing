@@ -38,12 +38,15 @@ WIDTH_SLOPE, SHIFT_SLOPE = 1.0 / 15.0, 1.0 / 20.0
 JZ = 30.0
 BRIDGE_HOLD_M = 16.0
 KERB_EASE = float(os.environ.get('LP_KERB', '1.8'))      # a kerb moves no faster than 1 in (this x the MUTCD rate)
+KERB_OPEN = float(os.environ.get('LP_KOPEN', '0'))       # (12-22, being measured: 1.3) opening in the direction of travel (a turn lane's bay): 1 in (this x the bay rate); 0: KERB_EASE
+KERB_CLOSE = float(os.environ.get('LP_KCLOSE', '0'))     # (12-22, being measured: 1.3) closing (a lane's end): 1 in (this x the MUTCD rate); 0: KERB_EASE
 LANE_EASE = float(os.environ.get('LP_LANE', '2.0'))      # the lanes move sideways no faster than 1 in (this x the MUTCD rate)
 KERB_TOL = float(os.environ.get('LP_KTOL', '0.25'))      # a kerb runs straight as long as it stays this near the survey (m): no weaving along its small bumps
 LANE_TOL_M = float(os.environ.get('LP_LTOL', '0.30'))    # the lanes' place, the same
 SKIP = os.environ.get('LP_SKIP', '')                    # edge numbers whose roads stay as they are
 CHAINS = os.environ.get('LP_CHAINS', '')                # write the list of roads (chains) to this file
 RELAYS = os.environ.get('LP_RELAYS', '')                # the game's list of relays (edge, end, length): the lanes stand still there
+KEEP_MEDIANS = os.environ.get('LP_MEDIANS', '0') != '0'  # (12-22, being measured: 1) a divided road keeps the median it has today (0: only 0.6 m between the carriageways)
 GAIN_RUN_M = 150.0
 MIXED_TO_ONE = True
 DEBUG_EDGES = set(int(x) for x in os.environ.get('LP_DEBUG', '').split(',') if x)
@@ -105,6 +108,35 @@ def lipschitz(xs, vs, k, pin=None, low=False):
             if q is None: continue
             d = k * abs(xs[i] - xs[q]); v[i] = min(max(v[i], pin[q] - d), pin[q] + d)
     return v
+
+
+def lipschitz2(xs, vs, up, dn, pin=None, low=False):
+    """lipschitz with one limit for a rise along xs and another for a fall: a kerb opens for a turn lane in the length a bay opens in
+    (AASHTO 8:1 to 15:1) and closes over a lane's end in the MUTCD length, and which is which is the travel direction's to say."""
+    if up == dn: return lipschitz(xs, vs, up, pin, low)
+    n = len(vs); v = list(vs)
+    for i in range(1, n):
+        d = xs[i] - xs[i - 1]; v[i] = min(v[i], v[i - 1] + up * d)
+        if not low: v[i] = max(v[i], v[i - 1] - dn * d)
+    for i in range(n - 2, -1, -1):
+        d = xs[i + 1] - xs[i]; v[i] = min(v[i], v[i + 1] + dn * d)
+        if not low: v[i] = max(v[i], v[i + 1] - up * d)
+    if not pin: return v
+    ps = sorted(pin)
+    for i in range(n):
+        if i in pin: v[i] = pin[i]; continue
+        a = max((q for q in ps if q < i), default=None); b = min((q for q in ps if q > i), default=None)
+        if a is not None and b is not None:
+            rise = pin[b] - pin[a]; L_ = xs[b] - xs[a]
+            if rise > up * L_ or -rise > dn * L_: v[i] = pin[a] + rise * (xs[i] - xs[a]) / L_; continue
+        lo_, hi_ = -1e9, 1e9
+        if a is not None: d = xs[i] - xs[a]; lo_ = pin[a] - dn * d; hi_ = pin[a] + up * d
+        if b is not None: d = xs[b] - xs[i]; lo_ = max(lo_, pin[b] - up * d); hi_ = min(hi_, pin[b] + dn * d)
+        v[i] = min(max(v[i], lo_), hi_)
+    return v
+
+
+def bay_rate(mph): return 8.0 + 7.0 * max(0.0, min(1.0, (mph - 30.0) / 20.0))      # AASHTO Green Book 9.7.2.3, the gate's own
 
 
 def taut(xs, lo, hi, v0=None, v1=None):
@@ -645,11 +677,28 @@ def main():
         return arr[lo] + (arr[hi] - arr[lo]) * max(0.0, min(1.0, t_)), fwd
     def left_lanes(oi):                                             # the lanes' left (inner) edge + shoulder off the map line, one-way, unshifted
         nm, ow, ln_, shl, shr = LC.PROFILES[newProf[oi]]; return ln_ * LC.LANE * 0.5 + shl + (0.0 if newProf[oi] != edges[oi]["prof"] else edges[oi]["off"])
-    TWIN_GAP_M = 0.6; cut_sh = 0; newV = {}
+    # (LANES-4, 12-22) what of the median must stay between the two: today's gap, unless the survey has BOTH inner edges and a
+    # narrower one (then that, but never under MED_MIN_M: a kerbed median the game has today is not paved over). Where the county
+    # drew both carriageways as one pavement the inner edges are not known, and the lanes keep off a narrow median altogether.
+    TWIN_GAP_M, MED_MIN_M = 0.6, 1.2
+    def inner_survey(oi, so):
+        w_ = whereE.get(oi)
+        if w_ is None: return None
+        c_, f_, xa = w_; x_ = xa + so if f_ else xa - so; b_ = min(CH[c_][0], key=lambda d: abs(d['x'] - x_) + (0.0 if d['ei'] == oi else 1e6), default=None)
+        return None if b_ is None or b_['ei'] != oi or abs(b_['x'] - x_) > 8.0 else b_['L' if f_ else 'R']
+    def inner_room(d, dl, oi, so):
+        # how much the two inner edges (lanes + shoulder) may reach towards each other in all
+        base_ = left_lanes(d['ei']) + left_lanes(oi); today = dl - edges[d['ei']]['plus'] - edges[oi]['plus']
+        if today <= TWIN_GAP_M or not KEEP_MEDIANS: return max(dl - TWIN_GAP_M, min(base_, dl + 50.0))
+        a_, b_ = d['L' if d['fwd'] else 'R'], inner_survey(oi, so)
+        if a_ is None or b_ is None: return dl - min(today, max(today - 1.0, 3.0))          # (a wide median may lose a metre)
+        return dl - min(today, max(dl - a_ - b_ - 0.3, MED_MIN_M))
+    ROOM = {k_: inner_room(CH[k_[0]][0][k_[1]], *v_) for k_, v_ in TWIN.items()}
+    cut_sh = 0; newV = {}
     for (ci, i), (dl, oi, so) in TWIN.items():
         d = CH[ci][0][i]; V = raw_shift[ci][0]; me = V[i + 1] if d["fwd"] else -V[i + 1]
         r_ = sampled(raw_shift, oi, so, lambda t, f: t[0]); ot = 0.0 if r_ is None else (r_[0] if r_[1] else -r_[0])
-        base_ = left_lanes(d["ei"]) + left_lanes(oi); room = max(dl - TWIN_GAP_M, min(base_, dl + 50.0)) - base_
+        room = ROOM[ci, i] - (left_lanes(d["ei"]) + left_lanes(oi))
         ex = me + ot - room
         if ex <= 0.01 or me <= 0.0: continue
         cap_ = me - ex * me / (me + max(0.0, ot)); newV.setdefault(ci, []).append((i + 1, cap_ if d["fwd"] else -cap_, d["fwd"])); cut_sh += 1
@@ -844,7 +893,11 @@ def main():
                 if end == 0: eA = v
                 else: eB = v
                 pn[ix] = v
-            T0 = lipschitz(X, [eA] + tv + [eB], 1.0 / (KERB_EASE * max(15.0, rate)), pin=pn or None)
+            # which way the traffic beside this kerb runs: the chain's own way on its right side and on both sides of a one-way road
+            ow_ = edges[ch[0][0]]["oneway"]; with_ = ch[0][1] if ow_ else k_ == 1; kE = 1.0 / (KERB_EASE * max(15.0, rate))
+            kO = 1.0 / max(10.0, KERB_OPEN * bay_rate(mph)) if KERB_OPEN > 0 else kE; kC = 1.0 / (KERB_CLOSE * max(15.0, rate)) if KERB_CLOSE > 0 else kE
+            up_, dn_ = (kO, kC) if with_ else (kC, kO)
+            T0 = lipschitz2(X, [eA] + tv + [eB], up_, dn_, pin=pn or None)
             T = straight(X, T0, KERB_TOL, pin=pn or None)
             # a parking or bike lane (a metre and more past the rule's own shoulder over most of the road between two junctions)
             # keeps its edge line: decided once for the whole of it
@@ -874,7 +927,7 @@ def main():
                 if T[i + 1] > lim_ + 0.005 or Tc[i + 1] > lim_ + 0.005: Tc[i + 1] = min(Tc[i + 1], lim_); capped = True
             if capped:
                 stats["kerb sides with a local bulge cut"] += 1
-                T0 = lipschitz(X, Tc, 1.0 / (KERB_EASE * max(15.0, rate)), pin=pn or None, low=True)
+                T0 = lipschitz2(X, Tc, up_, dn_, pin=pn or None, low=True)
                 T = straight(X, T0, KERB_TOL, pin=pn or None, cap=cap)
             # where a lane opens the kerb opens with it (at the lane's own rate), as far as the survey has the pavement for it
             need = [min(tv[i], rule[i]) if known[i] else T[i + 1] for i in range(len(S))]
@@ -924,7 +977,7 @@ def main():
         if PAVE[ci][k_] is None: continue
         me = PAVE[ci][k_][0][i + 1]; r_ = sampled(PAVE, oi, so, lambda t, f: t[0 if f else 1][0] if t[0 if f else 1] is not None else None)
         ot = left_lanes(oi) if r_ is None else r_[0]
-        base_ = left_lanes(d["ei"]) + left_lanes(oi); ex = me + ot - max(dl - TWIN_GAP_M, min(base_, dl + 50.0))
+        ex = me + ot - ROOM[ci, i]
         if ex > 0.01: twinCap[ci, i, k_] = me - (0.5 if r_ is not None else 1.0) * ex; cutk += 1
     stats["samples: inner kerbs kept off the other carriageway"] = cutk
     for ci in {k[0] for k in edgePin} | {k[0] for k in twinCap}: PAVE[ci] = pave_long(ci)
