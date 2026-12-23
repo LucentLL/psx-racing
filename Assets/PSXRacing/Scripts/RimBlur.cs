@@ -239,6 +239,16 @@ namespace PSXRacing
             return s;
         }
 
+        /// <summary>For the checks: what this rim is taken for.</summary>
+        public static bool Look(Mesh wheel, out bool open, out int spokes, out float opening)
+        {
+            open = false; spokes = 0; opening = 0f;
+            if (wheel == null) return false;
+            var s = ShapeOf(wheel);
+            open = s.open; spokes = s.spokes; opening = s.opening;
+            return s.ok;
+        }
+
         static float At(float[] z, float ru, int turn)
         {
             float an = turn * Mathf.PI * 2f / Turns, r = ru * Px * 0.5f;
@@ -442,7 +452,7 @@ namespace PSXRacing
             if (!Ready()) return false;
             w.mesh = mesh; w.tex = tex; w.version = version;
             w.shape = ShapeOf(mesh);
-            if (!w.shape.ok) { w.shape = null; w.line = -2; return false; }   // (-2: looked at, stays sharp)
+            if (!w.shape.ok || !mat.HasProperty(RimId)) { w.shape = null; w.line = -2; return false; }   // (-2: looked at, stays sharp)
             w.line = LineOf(w.shape, mesh, mat);
             w.version = version;
             var up = w.t.TransformVector(Vector3.up);
@@ -492,9 +502,9 @@ namespace PSXRacing
             if (w.disc == null) return;
             w.disc.enabled = step > 0;
             if (step <= 0) return;
-            w.disc.GetPropertyBlock(block);
+            // (everything else the wheel carries - its dull sheen, the paint's state - is the disc's too)
             rim.w = 3f;
-            block.SetVector(RimId, rim); block.SetVector(RimOId, edge); block.SetFloat(DullId, 1f);
+            block.SetVector(RimId, rim); block.SetFloat(DullId, 1f);
             w.disc.SetPropertyBlock(block);
         }
 

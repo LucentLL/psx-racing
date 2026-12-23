@@ -106,6 +106,15 @@ namespace PSXRacing.EditorTools
                             }
                             Object.Destroy(tex);
                         }
+                        if (cam != null)
+                        {
+                            // the player's own view, the frame after
+                            throttle = HoldThrottle(v);
+                            yield return null; yield return null;
+                            var tex = CarDotsShots.Render(cam.GetComponent<Camera>(), Object.FindFirstObjectByType<PSXCameraOutput>(), true);
+                            File.WriteAllBytes(Path.Combine(dir, file + "_" + mph + (on ? "_NEW" : "_OLD") + "_chase.png"), tex.EncodeToPNG());
+                            Object.Destroy(tex);
+                        }
                         var s = new Texture2D(QCrop * QFrames, QCrop, TextureFormat.RGB24, false);
                         s.SetPixels32(strip); s.Apply();
                         File.WriteAllBytes(Path.Combine(dir, file + "_" + mph + (on ? "_NEW" : "_OLD") + "_wheel.png"), s.EncodeToPNG());
@@ -130,11 +139,134 @@ namespace PSXRacing.EditorTools
                 HandlingPlayCheck.Check(rims.Shown(1) <= 0f, "Q: " + spec.name + ": the row off mid-drive, sharp at once");
                 drive = false;
             }
+            QModels(dir);
+            yield return QSky(dir, pick);
+            yield return QCost(dir, pick);
             HandlingPlayCheck.Note("Q: " + RimBlur.Baked + " rim pictures made");
             RimBlur.On = onWas;
             if (qCam != null) Object.Destroy(qCam.gameObject);
             RSet(false, true); RDraw(true);
             Time.captureDeltaTime = capWas;
+        }
+
+        /// <summary>Every model's rim: what it is taken for and what looking at it takes, once.</summary>
+        static void QModels(string dir)
+        {
+            var keys = new List<string>();
+            foreach (var g in Resources.LoadAll<GameObject>("CarModels")) { var d = g.GetComponent<CarModelDef>(); if (d != null) keys.Add(d.key); }
+            for (int i = 0; i < TrafficModels.CityMixLength; i++) { string k = TrafficModels.CityKey(i); if (!keys.Contains(k)) keys.Add(k); }
+            int open = 0, shut = 0; float most = 0f, all = 0f; string bad = "";
+            var o = new System.Text.StringBuilder("model\topen\tspokes\topenings end\ttriangles\tms\n");
+            foreach (var k in keys)
+            {
+                var d = TrafficModels.IsKitKey(k) ? TrafficModels.Load(k) : CarModelLibrary.Load(k);
+                if (d == null || d.wheelMesh == null) continue;
+                var w = System.Diagnostics.Stopwatch.StartNew();
+                bool ok = RimBlur.Look(d.wheelMesh, out bool op, out int n, out float end);
+                float ms = (float)w.Elapsed.TotalMilliseconds;
+                if (!ok) bad += " " + k; else if (op) open++; else shut++;
+                most = Mathf.Max(most, ms); all += ms;
+                o.Append(k).Append('\t').Append(ok ? op ? "open" : "closed" : "NOT READ").Append('\t').Append(n).Append('\t').Append(end.ToString("0.00")).Append('\t')
+                 .Append(d.wheelMesh.GetIndexCount(0) / 3).Append('\t').Append(ms.ToString("0.00")).Append('\n');
+            }
+            if (!string.IsNullOrEmpty(dir)) File.WriteAllText(Path.Combine(dir, "rims.tsv"), o.ToString());
+            HandlingPlayCheck.Note("Q: " + (open + shut) + " rims looked at: " + shut + " closed faces (no extra draw), " + open + " open (one disc each); " +
+                                   (all / Mathf.Max(1, open + shut)).ToString("0.0") + " ms each, once, most " + most.ToString("0.0"));
+            HandlingPlayCheck.Check(bad == "", "Q: every model's rim can be read", bad);
+        }
+
+        /// <summary>A wheel with real gaps on its own against the sky: what is behind must show between the spokes.</summary>
+        IEnumerator QSky(string dir, System.Func<string, CarSpec> pick)
+        {
+            if (string.IsNullOrEmpty(dir)) yield break;
+            var spec = pick("SKYLINE GT-R (R34)");
+            var def = spec != null ? CarModelLibrary.LoadFor(spec) : null;
+            if (def == null) yield break;
+            var root = new GameObject("Q sky wheel");
+            var w = new GameObject("Wheel1"); w.transform.SetParent(root.transform, false);
+            root.transform.position = car.transform.position + new Vector3(0f, 30f, 0f);
+            w.AddComponent<MeshFilter>().sharedMesh = def.wheelMesh;
+            var r = w.AddComponent<MeshRenderer>(); r.sharedMaterial = CarModelLibrary.WheelMaterial(def);
+            CarPaint.DullWheels(r);
+            var rims = RimBlur.Attach(root, new[] { w.transform });
+            var c = new GameObject("Q sky cam").AddComponent<Camera>();
+            c.enabled = false; c.fieldOfView = 24f; c.nearClipPlane = 0.05f; c.farClipPlane = 3000f;
+            c.transform.position = root.transform.position + new Vector3(1.9f, -0.75f, 0.35f);
+            c.transform.LookAt(root.transform.position, Vector3.up);
+            float rate = 40f * 0.44704f / 0.327f * Mathf.Rad2Deg;
+            foreach (bool on in new[] { false, true })
+            {
+                RimBlur.On = on;
+                for (int f = 0; f < 12; f++)
+                {
+                    rims.Rate(rate); w.transform.localRotation = Quaternion.Euler(f * rate / 60f, 0f, 0f);
+                    yield return null;
+                }
+                var tex = CarDotsShots.Render(c, Object.FindFirstObjectByType<PSXCameraOutput>(), true);
+                File.WriteAllBytes(Path.Combine(dir, "sky_wheel_40" + (on ? "_NEW" : "_OLD") + ".png"), tex.EncodeToPNG());
+                Object.Destroy(tex);
+            }
+            Object.Destroy(root); Object.Destroy(c.gameObject);
+        }
+
+        /// <summary>Eight cars side on, all wheels turning at 40 mph: the row off and on by turns, what one picture costs.</summary>
+        IEnumerator QCost(string dir, System.Func<string, CarSpec> pick)
+        {
+            var root = new GameObject("Q eight cars");
+            root.transform.position = new Vector3(car.transform.position.x + 120f, surfaceY, car.transform.position.z);
+            var rims = new List<RimBlur>(); int at = 0, discs = 0;
+            foreach (var name in new[] { "SKYLINE GT-R (R34)", "SUPRA 3.0GT Turbo A", "CHARGER 440", "MX-5 Miata (NA)", "ACCORD Coupe", "CIVIC SiR-II (EG)", "RX-7 Type RS", "VIPER GTS" })
+            {
+                var spec = pick(name);
+                var def = spec != null ? CarModelLibrary.LoadFor(spec) : null;
+                if (def == null) continue;
+                var go = new GameObject("Q " + name);
+                go.transform.SetParent(root.transform, false);
+                go.transform.localPosition = new Vector3((at / 4) * 3.4f, 0f, (at % 4 - 1.5f) * 5.2f); at++;
+                var shell = OnFoot.CarShell.Spawn(go.transform, def, 0, out _, solid: false, spec: spec);
+                var ws = new List<Transform>();
+                for (int i = 0; i < 4; i++) { var t = shell.Find("Wheel" + i); if (t != null) { ws.Add(t); CarPaint.DullWheels(t.GetComponent<Renderer>()); } }
+                var rb = RimBlur.Attach(go, ws);
+                rb.Rate(40f * 0.44704f / 0.31f * Mathf.Rad2Deg);
+                rims.Add(rb);
+            }
+            var c = new GameObject("Q eight cam").AddComponent<Camera>();
+            c.enabled = false; c.fieldOfView = 46f; c.farClipPlane = 3000f; c.nearClipPlane = 0.1f;
+            c.transform.position = root.transform.position + new Vector3(-15f, 2.2f, 0f);
+            c.transform.LookAt(root.transform.position + new Vector3(0f, 0.5f, 0f), Vector3.up);
+            var ms = new[] { new List<double>(), new List<double>() };
+            var px = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            var rt = new RenderTexture(1916, 1027, 32); rt.Create();
+            var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
+            for (int round = 0; round < 24; round++)
+            {
+                RimBlur.On = round % 2 == 1;
+                yield return null; yield return null; yield return null;
+                for (int k = 0; k < 12; k++)
+                {
+                    var w = System.Diagnostics.Stopwatch.StartNew();
+                    UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(c, req);
+                    var was = RenderTexture.active; RenderTexture.active = rt;
+                    px.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); RenderTexture.active = was;   // (waits for the card)
+                    if (k > 1) ms[round % 2].Add(w.Elapsed.TotalMilliseconds);
+                }
+            }
+            ms[0].Sort(); ms[1].Sort();
+            foreach (var rb in rims) for (int i = 0; i < 4; i++) if (rb.OpenRim(i)) discs++;
+            double Q1(List<double> l) => l[l.Count / 4];
+            double Md(List<double> l) => l[l.Count / 2];
+            HandlingPlayCheck.Note("Q: eight cars at 40 mph in one picture, drawn and waited for, 120 pictures each way by turns: off " + Md(ms[0]).ToString("0.00") + " ms (best quarter " + Q1(ms[0]).ToString("0.00") +
+                                   "), on " + Md(ms[1]).ToString("0.00") + " ms (" + Q1(ms[1]).ToString("0.00") + "); " + discs + " discs in " + rims.Count + " cars");
+            if (!string.IsNullOrEmpty(dir))
+                foreach (bool on in new[] { false, true })
+                {
+                    RimBlur.On = on;
+                    yield return null; yield return null; yield return null;
+                    var tex = CarDotsShots.Render(c, Object.FindFirstObjectByType<PSXCameraOutput>(), true);
+                    File.WriteAllBytes(Path.Combine(dir, "eight_cars_40" + (on ? "_NEW" : "_OLD") + ".png"), tex.EncodeToPNG());
+                    Object.Destroy(tex);
+                }
+            Object.Destroy(px); rt.Release(); Object.Destroy(rt); Object.Destroy(root); Object.Destroy(c.gameObject);
         }
 
         static string RSlugQ(string id)
