@@ -449,6 +449,8 @@ namespace PSXRacing.City
             }
             // (such a stretch lies between the island and the crossing road; one with no island at either end is part of the crossing)
             if (R.meet != null) for (int i = 0; i < n;) { if (!R.meet[i]) { i++; continue; } int a = i; while (i < n && R.meet[i]) i++; bool Isl(int j) => j < 0 || j >= n || R.st[j] == MsIsland || (r2 != null && r2[j] == MsIsland); if (Isl(a - 1) || Isl(i)) continue; for (int j = a; j < i; j++) { R.meet[j] = false; R.st[j] = MsOpen; } }
+            // (a metre or two of a junction's row between two stretches of wide land is land as well: a paved strip lay across the grass there)
+            for (int i = 0; i < n;) { if (R.st[i] != MsOpen) { i++; continue; } int a = i; while (i < n && R.st[i] == MsOpen) i++; bool Land(int j) => j >= 0 && j < n && R.st[j] == MsNone && (R.wide[j] || MsMeets(R, j) || (r2 != null && r2[j] != 0)); if (i - a <= 4 && Land(a - 1) && Land(i)) for (int j = a; j < i; j++) { R.st[j] = MsNone; R.wide[j] = true; } }
             if (!any && why == null) return; if (gp != null && r2 == null) { MsBeside(map, trims, R, gp); if (why != null) MsSay(R, why); return; }
             if (gp != null) for (int i = 0; i < n; i++) if (gp[i] != null) R.st[i] = MsOpen;
             R.track = r2; MsPlan(map, R, false); MsShape(map, R); MsRoundEnds(map, trims, R); MsSplitGore(map, R, 1); MsSplitGore(map, R, -1);

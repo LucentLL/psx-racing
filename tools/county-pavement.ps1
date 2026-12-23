@@ -11,6 +11,10 @@
 #   -LotPlan  (DRIVES-1221, PSX_CITY_SURVEYLOTS bake): writes <Baked>\charlotte_lotplan.bytes with tools\city\survey_lots.py
 #             from the county's Single Family / Commercial impervious GeoPackages (if missing or -Force) and copies it to
 #             <Dest>\CityPlan\ - OUTSIDE Assets: it holds outlines, so it is read at the bake only and never enters a player.
+#   -PhotoPlans (MEDIANS-1222, the bake AND the player: trims, stop bars and signals are worked out in both): copies the three
+#             plans read off the public overhead photos (decisions only, no picture and no outline) from <Baked>\ into Resources:
+#             charlotte_medianplan.bytes (PSX_CITY_MEDIANSOLID), charlotte_crosswalks.bytes (PSX_CITY_CROSSPLAN) and
+#             charlotte_mouths.bytes (PSX_CITY_MOUTHPLAN).
 #   -County   (editor tools only: JOUTLINE / SURVEYWIDTH experiments): also copies the county's own two files. Never for
 #             a bake or a player build.
 # Credit: Mecklenburg County GIS. Never query the county's live map services.
@@ -21,12 +25,22 @@ param(
     [string]$Baked = "C:\Users\mcgee\PSXWork\county_pavement_2026-11-27\baked",
     [string]$Places = "",
     [string]$PatchPlan = "",
-    [switch]$WalkPlan, [switch]$LanePlan, [switch]$LotPlan, [switch]$County, [switch]$Force, [switch]$NoPatchPlan
+    [switch]$WalkPlan, [switch]$LanePlan, [switch]$LotPlan, [switch]$County, [switch]$Force, [switch]$NoPatchPlan, [switch]$PhotoPlans
 )
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
 if (-not (Test-Path "$Dest\Assets\PSXRacing")) { Write-Host "FAILED no Unity project at $Dest"; exit 1 }
-if (-not $WalkPlan -and -not $LanePlan -and -not $LotPlan -and -not $County) { Write-Host "FAILED say -WalkPlan / -LanePlan / -LotPlan (the bake) or -County (editor tools)"; exit 1 }
+if (-not $WalkPlan -and -not $LanePlan -and -not $LotPlan -and -not $County -and -not $PhotoPlans) { Write-Host "FAILED say -WalkPlan / -LanePlan / -LotPlan / -PhotoPlans (the bake) or -County (editor tools)"; exit 1 }
+if ($PhotoPlans) {
+    $rs = "$Dest\Assets\PSXRacing\Resources"
+    foreach ($f in "charlotte_medianplan.bytes", "charlotte_crosswalks.bytes", "charlotte_mouths.bytes") {
+        $src = Join-Path $Baked $f
+        if (-not (Test-Path $src)) { Write-Host "FAILED no $src"; exit 1 }
+        Copy-Item $src "$rs\$f" -Force
+        Write-Host ("staged: {0} ({1:N0} bytes) -> {2}" -f $src, (Get-Item $src).Length, "$rs\$f")
+    }
+    if (-not $WalkPlan -and -not $LanePlan -and -not $LotPlan -and -not $County) { exit 0 }
+}
 if ($LotPlan) {
     $lp = Join-Path $Baked "charlotte_lotplan.bytes"
     if ($Force -or -not (Test-Path $lp)) {
