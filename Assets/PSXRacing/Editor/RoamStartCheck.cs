@@ -48,6 +48,9 @@ namespace PSXRacing.EditorTools
         {
             if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null) return;
             foreach (var c in Object.FindObjectsByType<Camera>(FindObjectsInactive.Include, FindObjectsSortMode.None)) c.enabled = false;
+            // no chase camera, no reflections: the paint's render six views of their own in the first LateUpdate, camera or
+            // not, and every shader is compiled first, minutes each on a full machine
+            foreach (var c in Object.FindObjectsByType<ChaseCamera>(FindObjectsInactive.Include, FindObjectsSortMode.None)) c.enabled = false;
         }
 
         static void OnState(PlayModeStateChange st)
