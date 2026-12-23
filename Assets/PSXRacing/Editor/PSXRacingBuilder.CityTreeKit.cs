@@ -341,8 +341,61 @@ namespace PSXRacing.EditorTools
 
         static bool cityTreeKitDone;
 
+        const string StageLimbsPath = Root + "/Resources/" + StageBeechLimbs.ResourcePath + ".asset";
+
+        /// <summary>Batch entry: the stages' cured beeches now (PSX_PC_CONTENT=1), exit 0 when written. About a minute; no
+        /// scene is opened or built.</summary>
+        public static void BuildStageBeechLimbs()
+        {
+            int code = 1;
+            try { var a = EnsureStageBeechLimbs(true); if (a != null && a.trees.Length == CTBeechLimbTint.Count) code = 0; else Debug.LogError("[StageBeechLimbs] not written (PSX_PC_CONTENT=1? store files?)"); }
+            catch (System.Exception e) { Debug.LogException(e); }
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        /// <summary>(12-23) The four scanned canopy beeches cut like the city's (CTSplitFolded) for the stages' forests, which
+        /// swap them in when they start (<see cref="StageBeechLimbs"/>): the stage scenes keep the pack's meshes.</summary>
+        internal static StageBeechLimbs EnsureStageBeechLimbs(bool force = false)
+        {
+            var have = AssetDatabase.LoadAssetAtPath<StageBeechLimbs>(StageLimbsPath);
+            if (!PCContent || AssetDatabase.LoadAssetAtPath<GameObject>(NMTreeDir + "/" + NMTrees[0].tree + ".FBX") == null)
+            {
+                if (have != null) { AssetDatabase.DeleteAsset(StageLimbsPath); Log("Stage beech limbs: removed (not a PC content pass, or no store files)"); }
+                return null;
+            }
+            if (!force && have != null && have.trees.Length == CTBeechLimbTint.Count && System.Array.TrueForAll(have.trees, t => t.limb != null && t.lods[0] != null && t.lods[1] != null && t.lods[2] != null)) return have;
+            if (psxLit == null) psxLit = Shader.Find("PSX/Lit");
+            EnsureFolders();
+            if (!AssetDatabase.IsValidFolder(Root + "/Resources")) AssetDatabase.CreateFolder(Root, "Resources");
+            string prefix = WorldKit.MeshPrefix; WorldKit.MeshPrefix = "";
+            var list = new List<StageBeechLimbs.Tree>();
+            try
+            {
+                foreach (var (tree, bark) in NMTrees)
+                {
+                    if (!CTBeechLimbTint.TryGetValue(bark, out var tint)) continue;
+                    var trunk = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/NM_" + bark + ".mat");      // (not made again: the stage's own snow load is on it)
+                    var v = LoadVariant(NMTreeDir, tree, trunk);
+                    if (v == null) continue;
+                    var t = new StageBeechLimbs.Tree { pack = v.lods[0].name, slots = v.lods[0].subMeshCount };
+                    var limb = NMLitMat("NM_T_beech_bark_01_limbs_" + bark.Replace("T_beech_trunk_", "") + "_stage", NMTreeDir, "T_beech_bark_01_BC", "T_beech_bark_01_N", "T_beech_bark_01_MaskMap", false, tint);
+                    KitSnow(new[] { new MeshForest.Variant { mats = new[] { limb }, leafSub = new[] { false } } }, null);     // snow on what faces the sky, like the trunk's
+                    if (!CTSplitFolded(v, limb, "ST_" + tree)) { Log("WARN: stage beech limbs: " + tree + " has no folded bark"); continue; }
+                    t.lods = new[] { v.lods[0], v.lods[1], v.lods[2] }; t.limb = limb; list.Add(t);
+                }
+            }
+            finally { WorldKit.MeshPrefix = prefix; }
+            var a = have != null ? have : ScriptableObject.CreateInstance<StageBeechLimbs>();
+            a.trees = list.ToArray();
+            if (have == null) AssetDatabase.CreateAsset(a, StageLimbsPath);
+            EditorUtility.SetDirty(a); AssetDatabase.SaveAssets();
+            Log($"Stage beech limbs: {list.Count} scanned beeches with bark above the scan ({string.Join(", ", list.ConvertAll(x => x.pack))})");
+            return a;
+        }
+
         internal static CityTreeKit EnsureCityTreeKit(bool force = false)
         {
+            EnsureStageBeechLimbs(force);
             if (!PCContent || AssetDatabase.LoadAssetAtPath<GameObject>(NMTreeDir + "/" + NMTrees[0].tree + ".FBX") == null)
             {
                 if (AssetDatabase.LoadAssetAtPath<CityTreeKit>(CityTreeKitPath) != null)
