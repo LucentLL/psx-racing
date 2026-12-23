@@ -32,7 +32,7 @@ namespace PSXRacing.City
             railTileMin = min;
             CityRail.RoadSurfaceY = RailRoadSurfaceY;
             CityRail.DrawnSurfaceY = RailDrawnSurfaceY; CityRail.DrawnTopY = RailDrawnTopY; CityRail.GroundTopY = RailGroundTopY; CityRail.DeckFloor = RailDeckFloor;
-            CityRail.CutGround = RailCutGround; CityRail.CutThrough = RailCutThrough; CityRail.EarthQuad = RailEarthQuad; railMap = map;
+            CityRail.CutGround = RailCutGround; CityRail.CutThrough = RailCutThrough; CityRail.EarthQuad = RailEarthQuad; railMap = map; CityRail.WallSolid = RailWallSolid;
             CityRail.InRoadK = null; CityRail.OutOfRoad = null;
             if (CityRail.Round3) { RailBuildK(map, trims, min, max); CityRail.InRoadK = RailInK; CityRail.OutOfRoad = RailOutOfK; }
             railEarth[0].v.Clear(); railEarth[0].uv.Clear(); railEarth[0].t.Clear(); railEarth[1].v.Clear(); railEarth[1].uv.Clear(); railEarth[1].t.Clear();
@@ -40,7 +40,7 @@ namespace PSXRacing.City
             try { tm.rail = CityRail.BuildTile(map, trims, buildings, tm, min, max); RailEarthIn(map, trims, min, max); RailDebugDump("AFTER THE TRACK"); }
             finally
             {
-                CityRail.RoadSurfaceY = null; CityRail.DrawnSurfaceY = null; CityRail.DrawnTopY = null; CityRail.GroundTopY = null; CityRail.DeckFloor = null; CityRail.CutGround = null; CityRail.CutThrough = null; CityRail.EarthQuad = null; CityRail.InRoadK = null; CityRail.OutOfRoad = null;
+                CityRail.RoadSurfaceY = null; CityRail.DrawnSurfaceY = null; CityRail.DrawnTopY = null; CityRail.GroundTopY = null; CityRail.DeckFloor = null; CityRail.CutGround = null; CityRail.CutThrough = null; CityRail.EarthQuad = null; CityRail.WallSolid = null; CityRail.InRoadK = null; CityRail.OutOfRoad = null;
                 railRoadTris.Clear(); foreach (var l in railRoadGrid) l.Clear();
                 railGroundTris.Clear(); railGroundPaved.Clear(); foreach (var l in railGroundGrid) l.Clear();
             }
@@ -468,6 +468,12 @@ namespace PSXRacing.City
         const float RailPavedBankM = 1.2f;
         static void RailEarthQuad(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
         {
+            if (!CityRail.EarthWatched((a + b + c + d) * 0.25f)) { RailEarthQuadIn(a, b, c, d); return; }
+            int t0 = railEarth[0].t.Count + railEarth[1].t.Count; RailEarthQuadIn(a, b, c, d); var m = (a + b + c + d) * 0.25f; int masked = RsMaskOn && RsMasked(m - tileOrigin) ? 1 : 0;
+            Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture, "[earthquad] tile {0:0},{1:0} mid ({2:0.0}, {3:0.0}) y {4:0.00}/{5:0.00}/{6:0.00}/{7:0.00} a ({8:0.0}, {9:0.0}) d ({10:0.0}, {11:0.0}) tris {12} roads near {13} mask on {14} masked {15}", railTileMin.x, railTileMin.y, m.x, m.z, a.y, b.y, c.y, d.y, a.x, a.z, d.x, d.z, (railEarth[0].t.Count + railEarth[1].t.Count - t0) / 3, railKCand.Count, RsMaskOn, masked));
+        }
+        static void RailEarthQuadIn(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
             RailEarthQuads++;
             var min = railTileMin; var max = min + new Vector2(TileSize, TileSize);
             float x0 = Mathf.Min(Mathf.Min(a.x, b.x), Mathf.Min(c.x, d.x)), x1 = Mathf.Max(Mathf.Max(a.x, b.x), Mathf.Max(c.x, d.x));
@@ -552,6 +558,11 @@ namespace PSXRacing.City
                     RailRoadFaces++;
                 }
             }
+        }
+        /// <summary>(MEDIANS-1222) What a car meets at a track's retaining wall (CityRail.Walls.cs): in the barriers' mesh, behind the drawn face.</summary>
+        static void RailWallSolid(Vector2 a, Vector2 b, float a0, float a1, float b0, float b1, Vector2 outw)
+        {
+            var o = tileOrigin; barrierBucket.WallSloped(new Vector3(a.x - o.x, 0f, a.y - o.z), new Vector3(b.x - o.x, 0f, b.y - o.z), a0 - o.y, a1 - o.y, b0 - o.y, b1 - o.y, outw, 0f, Vector2.Distance(a, b) / 5.33f, 0f, Mathf.Max(0.05f, a1 - a0) / 5.33f);
         }
         static void RailDeckFloor(Vector3 a, Vector3 b, Vector3 c, Vector3 d)
         {

@@ -166,6 +166,7 @@ namespace PSXRacing.City
             public bool mapTunnel, extra;   // extra: a removed way or a closed gap that links drawn track
             public int[] laneE; public float[] laneS;   // a streetcar: the road its lane belongs to, every 2 m or so
             public bool[] thru;         // a narrow island inside a crossing: the crossing's panels run on through it
+            public bool[] wallL, wallR; // (MEDIANS-1222, CityRail.Walls.cs) per piece: a retaining wall on that side; null: not asked yet
             public int nb;              // its first station's number in the network's solve
             public bool Drawn => kind == KRail || ((kind == KLight || kind == KTram) && LightOn) || extra;
         }
@@ -1979,7 +1980,7 @@ namespace PSXRacing.City
         // foot of the ballast; where the drawn ground stands over the formation the tile's ground, walks, medians, kerbs and banks
         // are cut out of the formation's corridor and an earth slope runs back up to the ground (a CUT); where it lies below, earth
         // runs down to it (a FILL). The earth is the tile's own ground (its grass or paving), with its collider.
-        struct Plan { public Way w; public Stn A, B; public bool flush, panels, capA, capB, wallA, wallB, earthOnly; public Vector2 dir; public int ext; }
+        struct Plan { public Way w; public Stn A, B; public bool flush, panels, capA, capB, wallA, wallB, earthOnly; public Vector2 dir; public int ext, pc; }
         struct Ext { public float rL, yL, rR, yR, fL, fR, lvL, lvR; public bool hardL, hardR, nbL, nbR; public byte kL, kR; }   // lv: the floor's level; k: 0 the ground is left alone, 1 a fill, 2 a cut to the stone's top;   // f: how far out the formation's floor runs on that side
         static readonly List<Plan> plans = new List<Plan>(512);
         static readonly List<Ext> exts = new List<Ext>(1024);
@@ -2195,8 +2196,16 @@ namespace PSXRacing.City
             Ext e;
             EarthSide(planWay, S.p, S.n, F, out e.rL, out e.yL, out e.hardL, out e.fL, out e.lvL, out e.kL); e.nbL = sideMet;
             EarthSide(planWay, S.p, -S.n, F, out e.rR, out e.yR, out e.hardR, out e.fR, out e.lvR, out e.kR); e.nbR = sideMet;
+            if (EarthWatch.z > 0f && (S.p - new Vector2(EarthWatch.x, EarthWatch.y)).sqrMagnitude < EarthWatch.z * EarthWatch.z) { float g0 = DrawnTopY(S.p + S.n * (BedHalf + ShoulderRun + 0.15f), F + BedRise + 1.2f, out float v0), g1 = DrawnTopY(S.p - S.n * (BedHalf + ShoulderRun + 0.15f), F + BedRise + 1.2f, out float v1); Debug.Log(string.Format(CultureInfo.InvariantCulture, "[earth] way {0} st {1} ({2:0.0}, {3:0.0}) n ({4:0.00}, {5:0.00}) F {6:0.00} | L kind {7} ground {8:0.00} paved {9:0.00} f {10:0.0} r {11:0.0} y {12:0.00}{13}{14} | R kind {15} ground {16:0.00} paved {17:0.00} f {18:0.0} r {19:0.0} y {20:0.00}{21}{22}", planWay != null ? planWay.kind : 0, S.i, S.p.x, S.p.y, S.n.x, S.n.y, F, e.kL, g0, v0, e.fL, e.rL, e.yL, e.hardL ? " hard" : "", e.nbL ? " met" : "", e.kR, g1, v1, e.fR, e.rR, e.yR, e.hardR ? " hard" : "", e.nbR ? " met" : "")); }
             exts.Add(e);
             return exts.Count - 1;
+        }
+        /// <summary>Tools: PSX_RAIL_EARTHWATCH=x,z,r prints what each station within r metres reads beside the track.</summary>
+        static readonly Vector3 EarthWatch = ReadWatch();
+        public static bool EarthWatched(Vector3 p) => EarthWatch.z > 0f && (new Vector2(p.x, p.z) - new Vector2(EarthWatch.x, EarthWatch.y)).sqrMagnitude < EarthWatch.z * EarthWatch.z;
+        static Vector3 ReadWatch()
+        {
+            var v = (System.Environment.GetEnvironmentVariable("PSX_RAIL_EARTHWATCH") ?? "").Split(','); if (v.Length != 3) return Vector3.zero; var c = CultureInfo.InvariantCulture; return float.TryParse(v[0], NumberStyles.Float, c, out float x) && float.TryParse(v[1], NumberStyles.Float, c, out float z) && float.TryParse(v[2], NumberStyles.Float, c, out float r) ? new Vector3(x, z, r) : Vector3.zero;
         }
 
         static bool InQuad(Vector2 p, Vector2 a, Vector2 b, Vector2 c, Vector2 d)
@@ -2227,7 +2236,7 @@ namespace PSXRacing.City
             }
         }
 
-        static Way planWay;
+        static Way planWay; static int planPc;
         static void PlanDress(Way w, Stn A, Stn B, Vector2 dir, bool capA, bool capB)
         {
             planWay = w;
@@ -2235,7 +2244,7 @@ namespace PSXRacing.City
             // (round 4) a piece the next tile lays, reaching into this one: its ground is cut here and its EARTH is laid here too (each tile
             // lays the earth of its own square); its ballast, ties and rails are the next tile's
             bool wallA = !A.pav && (w.st[A.i] == StBridge || (A.i == 0 && BridgeRunsOn(w, 0))), wallB = !B.pav && (w.st[B.i] == StBridge || (B.i == w.n && BridgeRunsOn(w, 1)));
-            plans.Add(new Plan { w = w, A = A, B = B, flush = false, capA = capA && !wallA, capB = capB && !wallB, wallA = wallA, wallB = wallB, dir = dir, ext = ia, earthOnly = planBandOnly });
+            plans.Add(new Plan { w = w, A = A, B = B, flush = false, capA = capA && !wallA, capB = capB && !wallB, wallA = wallA, wallB = wallB, dir = dir, ext = ia, earthOnly = planBandOnly, pc = planPc });
             var ea = exts[ia]; var eb = exts[ia + 1];
             float FA = A.tor - TorOverBed - BedRise, FB = B.tor - TorOverBed - BedRise;
             // the corridor the ground is cut out of: toe to toe (0.1 m inside, so the ground left standing overlaps the slope's end)
@@ -2261,7 +2270,7 @@ namespace PSXRacing.City
         /// panels' corner runs on over it at the road's height (as a real crossing's panels run past the pavement's edge).</summary>
         static void PlanPiece(Way w, int i)
         {
-            int j = i + 1;
+            int j = i + 1; planPc = i;
             flushLie = w.kind == KTram;
             var fa = FxAt(w, i); var fb = FxAt(w, j);
             var A = StnAt(w, i, fa, 0f); var B = StnAt(w, j, fb, 0f);
@@ -2397,6 +2406,7 @@ namespace PSXRacing.City
             float sh = BedHalf + ShoulderRun;
             // (round 4) near the roads' plan the ballast is laid only outside it, and no tie
             bool nearRoad = A.pav || B.pav || InK(A.p) || InK(B.p) || InK(A.p + A.n * FormHalf) || InK(A.p - A.n * FormHalf) || InK(B.p + B.n * FormHalf) || InK(B.p - B.n * FormHalf);
+            bool wallL = WallPiece(w, pl.pc, 1f) && !(ea.nbL && eb.nbL), wallR = WallPiece(w, pl.pc, -1f) && !(ea.nbR && eb.nbR); if (wallL || wallR) nearRoad = false;   // (MEDIANS-1222) on a wall the bed stands over whatever road lies in its plan
             if (!pl.earthOnly)
             {
                 // the ballast: the bed's top and its two short shoulders down to the formation
@@ -2417,6 +2427,11 @@ namespace PSXRacing.City
                 {
                     float sg = side == 0 ? 1f : -1f;
                     byte kA = side == 0 ? ea.kL : ea.kR, kB = side == 0 ? eb.kL : eb.kR;
+                    if (side == 0 ? wallL : wallR)
+                    {
+                        float fw = WallFaceM - 0.05f; EarthQuad(W3(A.p, FA), W3(B.p, FB), W3(B.p + B.n * (sg * fw), FB), W3(A.p + A.n * (sg * fw), FA));
+                        if (!pl.earthOnly) LayWall(w, A, B, pl.pc, sg, ea, eb); continue;
+                    }
                     if (kA == 0 && kB == 0) continue;
                     bool hA = side == 0 ? ea.hardL : ea.hardR, hB = side == 0 ? eb.hardL : eb.hardR;
                     float rA = side == 0 ? ea.rL : ea.rR, yA = side == 0 ? ea.yL : ea.yR, rB = side == 0 ? eb.rL : eb.rR, yB = side == 0 ? eb.yL : eb.yR;
@@ -2457,6 +2472,7 @@ namespace PSXRacing.City
                 }
             }
             if (pl.earthOnly) return 0;
+            if (wallL || wallR) { ea = WallExt(ea, wallL, wallR); eb = WallExt(eb, wallL, wallR); }
             if (TramProbe && w.kind == KTram) TramBedM += Vector2.Distance(A.p, B.p);
             FootAdd(A.p, B.p, A.p + A.n * ea.rL, B.p + B.n * eb.rL, A.p - A.n * ea.rR, B.p - B.n * eb.rR);
             if (AirProbe != null)
