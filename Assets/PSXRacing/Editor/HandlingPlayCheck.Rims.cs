@@ -151,6 +151,10 @@ namespace PSXRacing.EditorTools
                         Object.Destroy(s);
                     }
                 }
+                if (lane < -1000f) yield return QRamp(dir, file, rims);   // (the first car only)
+                yield return Place(-14000f, 0f, 70f * 0.44704f);
+                drive = true;
+                for (float t = 0f; t < 0.5f; t += step) { throttle = HoldThrottle(70f * 0.44704f); yield return new WaitForFixedUpdate(); }
                 // locked at 70 mph: sharp again, at once
                 throttle = 0f; brake = 1f;
                 float locked = 0f, left = 1f;
@@ -178,6 +182,58 @@ namespace PSXRacing.EditorTools
             if (qRoad != null) Object.Destroy(qRoad);
             RSet(false, true); RDraw(true);
             Time.captureDeltaTime = capWas;
+        }
+
+        /// <summary>
+        /// FROM SHARP TO BLURRED AND BACK, moving: full throttle from standing to 40 mph and braking down again. How
+        /// blurred the front wheel is, picture by picture (no jump, never back and forth), twelve pictures in a row in
+        /// the middle of the change each way, and twelve spread over all of it.
+        /// </summary>
+        IEnumerator QRamp(string dir, string file, RimBlur rims)
+        {
+            RimBlur.On = true;
+            const int N = 12;
+            var log = new System.Text.StringBuilder("way\tmph\tblur\n");
+            foreach (bool up in new[] { true, false })
+                foreach (bool row in new[] { true, false })
+                {
+                    yield return Place(-14000f, 0f, up ? 0f : 19f);
+                    drive = true; steer = 0f; throttle = up ? 1f : 0f;
+                    var strip = new Color32[QCrop * N * QCrop];
+                    int got = 0; float was = up ? 0f : 1f, jump = 0f, wrong = 0f, next = up ? 9f : 27f;
+                    bool begun = up;
+                    for (int f = 0; f < 900 && got < N + 1; f++)
+                    {
+                        if (!up) brake = 0.3f;
+                        yield return null;
+                        float mph = VFwd() * 2.237f, b = rims.Shown(1);
+                        if (!begun) { was = b; begun = true; }
+                        jump = Mathf.Max(jump, Mathf.Abs(b - was)); wrong = Mathf.Max(wrong, up ? was - b : b - was);
+                        if (row) log.Append(up ? "up" : "down").Append('\t').Append(mph.ToString("0.0")).Append('\t').Append(b.ToString("0.000")).Append('\n');
+                        was = b;
+                        bool take = got < N && (row ? got > 0 || (up ? b >= 0.4f : b <= 0.6f) : up ? mph >= next : mph <= next);
+                        if (take && !string.IsNullOrEmpty(dir))
+                        {
+                            QAim(5f, 0.9f, 0.3f, 34f);
+                            var tex = CarDotsShots.Render(qCam, Object.FindFirstObjectByType<PSXCameraOutput>(), true);
+                            var cut = QCut(tex, qCam, car.wheelHubs[1].position, out int w);
+                            for (int r = 0; r < w; r++) System.Array.Copy(cut, r * w, strip, r * w * N + got * w, w);
+                            Object.Destroy(tex);
+                        }
+                        if (take) { got++; next += up ? 1.6f : -1.6f; }
+                        if (up ? mph > 40f : mph < 3f) break;
+                    }
+                    brake = 0f; throttle = 0f;
+                    HandlingPlayCheck.Note("Q: " + file + (up ? ", 0 to 40 mph" : ", braking from 40 mph") + (row ? ", twelve in a row" : ", twelve spread") + ": most change of the blur from one picture to the next " + (jump * 100f).ToString("0.0") + " %, against the way " + (wrong * 100f).ToString("0.0") + " %, " + got + " pictures");
+                    HandlingPlayCheck.Check(jump < 0.15f, "Q: the blur " + (up ? "comes" : "goes") + " without a jump", (jump * 100f).ToString("0.0") + " % in one picture");
+                    if (string.IsNullOrEmpty(dir) || got == 0) continue;
+                    var s = new Texture2D(QCrop * N, QCrop, TextureFormat.RGB24, false);
+                    s.SetPixels32(strip); s.Apply();
+                    File.WriteAllBytes(Path.Combine(dir, file + "_ramp_" + (up ? "up" : "down") + (row ? "_row" : "_spread") + ".png"), s.EncodeToPNG());
+                    Object.Destroy(s);
+                    File.WriteAllText(Path.Combine(dir, file + "_ramp.tsv"), log.ToString());
+                }
+            drive = false;
         }
 
         /// <summary>Every model's rim: what it is taken for and what looking at it takes, once.</summary>
