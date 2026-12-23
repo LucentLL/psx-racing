@@ -191,6 +191,8 @@ namespace PSXRacing.EditorTools
                         }
                         cache[key] = l; return l;
                     }
+                    // P7P_THRU=n,n : why the old builder carries a road's lines past a node, or does not
+                    foreach (var tn in (Environment.GetEnvironmentVariable("P7P_THRU") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)) { var pn = map.nodes[int.Parse(tn)]; Tile(Mathf.FloorToInt(pn.x / CityMeshes.TileSize), Mathf.FloorToInt(pn.y / CityMeshes.TileSize)); log.AppendLine("THRU n" + tn + " " + CityMeshes.ThroughWhy(map, trims, int.Parse(tn))); }
                     CityMeshes.PanTell = Environment.GetEnvironmentVariable("P7P_PAN") == "1" ? s => log.AppendLine(s) : (Action<string>)null;   // P7P_PAN=1: where the gutter pan is not laid
                     // P7P_AT=x,z;x,z : what lies there, from the top down (surface, height, the triangle's corners from the point), and a close picture
                     foreach (var at in (Environment.GetEnvironmentVariable("P7P_AT") ?? "").Split(new[] { ';', '|' }, StringSplitOptions.RemoveEmptyEntries))

@@ -275,7 +275,7 @@ namespace PSXRacing.City
                 int nB = Mathf.Max(1, Mathf.FloorToInt((G - 0.3f) / (bar + gap))); float start = 0.5f * (G - (nB * bar + (nB - 1) * gap)), depth = (new Vector2(a1.x - a0.x, a1.z - a0.z)).magnitude; Cp.gaps++;
                 for (int i = 0; i < nB; i++)
                 {
-                    float x0 = (start + i * (bar + gap)) / G, x1 = (start + i * (bar + gap) + bar) / G; int i0 = vs.Count; vs.Add(Vector3.Lerp(a0, b0, x0)); vs.Add(Vector3.Lerp(a0, b0, x1)); vs.Add(Vector3.Lerp(a1, b1, x1)); vs.Add(Vector3.Lerp(a1, b1, x0));
+                    float x0 = (start + i * (bar + gap)) / G, x1 = (start + i * (bar + gap) + bar) / G; if (!CityMeshes.SpPavedAt(map, cw.node, cw.edge, tw.edge, Vector3.Lerp(Vector3.Lerp(a0, b0, x0), Vector3.Lerp(a1, b1, x1), 0.5f))) continue; int i0 = vs.Count; vs.Add(Vector3.Lerp(a0, b0, x0)); vs.Add(Vector3.Lerp(a0, b0, x1)); vs.Add(Vector3.Lerp(a1, b1, x1)); vs.Add(Vector3.Lerp(a1, b1, x0));
                     for (int k = 0; k < 4; k++) { ns.Add(Vector3.up); cols.Add(CellPaint); wire.Add(Vector2.zero); } uvs.Add(new Vector2(0f, 0f)); uvs.Add(new Vector2(bar, 0f)); uvs.Add(new Vector2(bar, depth)); uvs.Add(new Vector2(0f, depth));
                     if (Vector3.Dot(Vector3.Cross(vs[i0 + 1] - vs[i0], vs[i0 + 2] - vs[i0]), Vector3.up) > 0f) { tris.Add(i0); tris.Add(i0 + 1); tris.Add(i0 + 2); tris.Add(i0); tris.Add(i0 + 2); tris.Add(i0 + 3); }
                     else { tris.Add(i0); tris.Add(i0 + 2); tris.Add(i0 + 1); tris.Add(i0); tris.Add(i0 + 3); tris.Add(i0 + 2); }

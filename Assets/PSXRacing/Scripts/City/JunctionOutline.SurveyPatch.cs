@@ -1161,6 +1161,7 @@ namespace PSXRacing.City
                     }
                     bool nine = spHost9a >= 0 && (fork || a.id == spHost9a || a.id == spHost9b) && (cut9 > 0f || (fromA ? sOld : e.length - sOld) < 1f);   // (ROADSALL) the line's place on the one curve, met at the node
                     float meet7 = !nine && SpOneLinesOn && host && edgeLn && oldEdge < 1f ? SpEdgeMeet(map, js, e, la, spl ? SpSplitOther(map, js, a.id, la, sT, sH1, sH2) : a.id == hostA ? hostB : hostA) : 0f;
+                    bool far9 = edgeLn && !host && !fork && SpFarLine(map, e, n, la.lat); if (far9) SpAwayThrough++;   // (ROADSALL) the slip's ribbon lies across the whole road at the node: the edge line on the other side runs on
                     var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip(); st.armA = a.id; st.armB = nine ? SpPartner9(a.id, la.k) : -1;
                     float PH = lay.half; st.half = PH; st.slot = slot;
                     float srcM = lay.srcM[la.k]; st.uR = (srcM + PH) / lay.W; st.uL = (srcM - PH) / lay.W;
@@ -1180,11 +1181,11 @@ namespace PSXRacing.City
                         bool off10 = edgeLn && q > 0 && !SpKeepIn(js, ref p, PH);   // (ROADSALL) an edge line stays on the pavement
                         if (spl && !edgeLn && a.id != sT && q > 0 && e.oneway) off10 = SpPinch(map, js, e, sT, s, p, lft, nine);   // (ROADSALL)
                         // never into another arm's carriageway (a line runs on only over its own road)
-                        if (q > 0 && !host && !fork && SpInOtherArm(map, js, a.id, p)) break;
+                        if (q > 0 && !host && !fork && !far9 && SpInOtherArm(map, js, a.id, p)) break;
                         // (PATCH-4) a shared pair's lines end where they meet the partner's ribbon (the V of a fork), never cross it (n10378)
-                        if (q > 0 && !host && !fork && partners.Count > 0 && SpInRibbon(map, partners, p)) break;
+                        if (q > 0 && !host && !fork && !far9 && partners.Count > 0 && SpInRibbon(map, partners, p)) break;
                         // (PATCH-5) never into another road's lane where that road is drawn (past its own trim): n2365
-                        if (q > 0 && !host && !fork && SpLaneOn && SpInLane(map, trims, js, a.id, -1, p)) break;
+                        if (q > 0 && !host && !fork && !far9 && SpLaneOn && SpInLane(map, trims, js, a.id, -1, p)) break;
                         var cq = new Vector2(p.x - origin.x, p.y - origin.z);
                         var nl = dirS > 0f ? lft : -lft;
                         float v = (e.vOff + e.vDir * s) / RoadVTile;

@@ -627,6 +627,8 @@ namespace PSXRacing.City
                                 edgeLine = 0; var e = map.edges[st.armA]; CityElevation.ProjectOn(e, p, out float se);
                                 if ((se < 0.05f || se > e.length - 0.05f) && st.armB >= 0) { e = map.edges[st.armB]; CityElevation.ProjectOn(e, p, out se); }
                                 var te = e.TangentAt(se); var de = p - e.PointAt(se); float le = de.x * -te.y + de.y * te.x; LineModel.LinesAt(e, se, spOwn); foreach (var l in spOwn) if (Mathf.Abs(l.lat - le) < 0.3f && SpIsEdgeLine(e, l.k)) edgeLine = 1;
+                                // (the edge line on the side away from the slip runs on: at its end the slip's ribbon lies across the whole road)
+                                if (edgeLine == 1 && SpAwayOn) { float far = 0f; foreach (float ds in new[] { -12f, 12f }) { var q9 = f.PointAt(Mathf.Clamp(s + ds, 0f, f.length)); CityElevation.ProjectOn(e, q9, out float s9); var t9 = e.TangentAt(s9); var d9 = q9 - e.PointAt(s9); float l9 = d9.x * -t9.y + d9.y * t9.x; if (Mathf.Abs(l9) > Mathf.Abs(far)) far = l9; } if (Mathf.Abs(far) > 1f && far * le < 0f) { SpAwayThrough++; edgeLine = -1; continue; } }
                             }
                             if (edgeLine == 0) break;
                         }

@@ -310,6 +310,15 @@ namespace PSXRacing.City
             }
             return drawn;
         }
+        /// <summary>(tools) Which rule kept the through lines of a node back.</summary>
+        public static string ThroughWhy(CityMap map, Trims trims, int n)
+        {
+            trims = SurfaceTrims(map, trims); trims = trims.control ?? trims; var fs = typeof(ThroughStats).GetFields(); var was = new object[fs.Length]; for (int i = 0; i < fs.Length; i++) was[i] = fs[i].GetValue(null);
+            bool any = ThroughLines(map, trims, n, Vector3.zero, true); var sb = new System.Text.StringBuilder($"patch {trims.patch[n]} cluster {trims.ClusterOfNode(n) != null} drawn {any} strips {throughStrips.Count}:");
+            for (int i = 0; i < fs.Length; i++) { var v = fs[i].GetValue(null); if (!v.Equals(was[i])) sb.Append($" {fs[i].Name} {was[i]}->{v}"); }
+            foreach (int ei in map.nodeEdges[n]) { var e = map.edges[ei]; sb.Append($"; e{ei} trim {trims.TrimAt(e, n):0.0} ctl {CitySignals.ControlAt(map, trims, n, ei, ei, out bool st)}{(st ? " stop" : "")}"); }
+            ReleaseStrips(); return sb.ToString();
+        }
         static readonly List<float> tpU = new List<float>(48), tpArc = new List<float>(48);
 
         /// <summary>Diagnostics (CityJunctionProbe): the through lines a fan

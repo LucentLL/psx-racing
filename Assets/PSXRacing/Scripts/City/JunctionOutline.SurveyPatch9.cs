@@ -161,7 +161,9 @@ namespace PSXRacing.City
             {
                 if (ye && !o.oneway)
                 {
-                    float near = 6f; foreach (var l in sp9b) if (Yel(ko[l.k]) && Mathf.Abs(Lo(l) - own) < near) { near = Mathf.Abs(Lo(l) - own); res = 2f * (Lo(l) - own); }   // (a divided road's end: the half's yellow line goes to the centre line, which stays)
+                    // (its own line of the pair: looking out of the two-way road the half that leaves is on the right)
+                    if (SpOwnSideOn) { float most = float.NaN; foreach (var l in sp9b) if (Yel(ko[l.k]) && Mathf.Abs(Lo(l) - own) < 6f && (float.IsNaN(most) || (eA ? Lo(l) < most : Lo(l) > most))) { most = Lo(l); res = 2f * (most - own); } }
+                    else { float near = 6f; foreach (var l in sp9b) if (Yel(ko[l.k]) && Mathf.Abs(Lo(l) - own) < near) { near = Mathf.Abs(Lo(l) - own); res = 2f * (Lo(l) - own); } }   // (a divided road's end: the half's yellow line goes to the centre line, which stays)
                 }
                 else if (Yel(kind[k]))
                 {
@@ -387,6 +389,30 @@ namespace PSXRacing.City
         static int SpJoinSide(CityMap map, JunctionSurfaces.Built js, int self, int other)
         {
             var e = map.edges[self]; var o = map.edges[other]; bool oA = js.nodes.Contains(o.a); var q = o.PointAt(oA ? Mathf.Min(15f, o.length) : Mathf.Max(0f, o.length - 15f)); bool eA = js.nodes.Contains(e.a); float s = eA ? 0f : e.length; var t = e.TangentAt(s); float lat = Vector2.Dot(q - e.PointAt(s), new Vector2(-t.y, t.x)); return lat > 1f ? 1 : lat < -1f ? -1 : 0;
+        }
+
+        /// <summary>Is a line on this side of one-way road e (lateral lat) the far line where a slip leaves or joins it at node n: the road runs straight on into another and every other road there is on the other side?</summary>
+        static bool SpFarLine(CityMap map, CityMap.Edge e, int n, float lat)
+        {
+            if (!SpAwayOn || !e.oneway || e.a == e.b) return false; CityMap.Edge on = null; float best = -0.8f; var de = OutDir(e, n);
+            foreach (int fi in map.nodeEdges[n]) { var f = map.edges[fi]; if (f.index == e.index || !f.oneway || f.a == f.b || (f.a == n) == (e.a == n)) continue; float d = Vector2.Dot(OutDir(f, n), de) - (RoadKey(f.name).Length > 0 && RoadKey(f.name) == RoadKey(e.name) ? 0.2f : 0f); if (d < best) { best = d; on = f; } }
+            if (on == null) return false; bool eA = e.a == n; var t = e.TangentAt(eA ? 0f : e.length); var lf = new Vector2(-t.y, t.x); var p0 = map.nodes[n]; int others = 0;
+            float L(CityMap.Edge f) => Vector2.Dot(f.PointAt(f.a == n ? Mathf.Min(15f, f.length) : Mathf.Max(0f, f.length - 15f)) - p0, lf);
+            foreach (int fi in map.nodeEdges[n])
+            {
+                var f = map.edges[fi]; if (f.index == e.index || f.index == on.index) continue; if (!f.link || f.a == f.b) return false; others++;
+                var rf = Vector2.Dot(OutDir(f, n), OutDir(on, n)) > 0f ? on : e; float d = L(f) - L(rf); if (Mathf.Abs(d) < 0.8f || d * lat > 0f) return false;
+            }
+            return others > 0;
+        }
+
+        /// <summary>Is there pavement of the node's patch at a place (a node without a patch: always true)? A crosswalk's bar is no bar on a median's grass (n7762).</summary>
+        internal static bool SpPavedAt(CityMap map, int node, int half, int twin, Vector3 w)
+        {
+            if (!SpAwayOn || !SurveyPatchOn) return true; var b = JunctionSurfaces.AtNode(node); if (b == null || !b.survey || !b.Solved || b.res == null || b.res.ringOuter == null) return true;
+            var p = new Vector2(w.x, w.z) - b.origin; if (JunctionOutline.InPoly(b.res.ringOuter, p)) { foreach (var h in b.res.ringHoles) if (JunctionOutline.InPoly(h, p)) return false; return true; }
+            // outside it, before the rows of the two halves: the open wedge to the median's nose
+            foreach (int ei in new[] { half, twin }) { var e = map.edges[ei]; if (!b.rowOf.TryGetValue(ei, out float row)) return true; CityElevation.ProjectOn(e, new Vector2(w.x, w.z), out float s); if ((b.nodes.Contains(e.a) ? s : e.length - s) > row + 0.5f) return true; } return false;
         }
 
         // THE SPLIT'S YELLOW LINES LEAVE THE CENTRE LINE ALONG IT (12-23; 205 of the 337 new corners the seat census counted). Each half's inner line ran to the centre
