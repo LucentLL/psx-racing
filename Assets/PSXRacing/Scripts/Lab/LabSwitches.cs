@@ -223,12 +223,6 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "river2", group = LabGroup.World, name = "RIVER: WHITE WATER AT THE ROCKS", when = LabWhen.Now, pcOnly = true,
-                look = "The Rocky Broad beside US 64/74A (Chimney Rock to Bat Cave): clear running water with white water in streaks behind the rocks and riffles. OLD: a white sheet over the rapids' whole width.",
-                env = new[] { "PSX_WATER_RIVER2" }, members = new[] { "WaterLook.River2" }, def = () => WaterLook.River2Default,
-            });
-            Register(new LabRow
-            {
                 id = "cityflow", group = LabGroup.World, name = "CHARLOTTE: RUNNING WATER", when = LabWhen.NextLoad,
                 look = "Charlotte's creeks and rivers (Sugar Creek, the Catawba from the Wilkinson Blvd bridge): the water runs downstream, deeper mid-channel, and carries a car. OLD: still, like a pond.",
                 env = new[] { "PSX_WATER_CITYFLOW" }, members = new[] { "WaterBodies.CityFlow" }, def = () => false,
@@ -236,9 +230,15 @@ namespace PSXRacing
             // water3-1221
             Register(new LabRow
             {
-                id = "rapids", group = LabGroup.World, name = "RIVER: WHITE WATER AT ITS ROCKS", when = LabWhen.Now, pcOnly = true,
-                look = "Chimney Rock to Bat Cave beside US 64/74A: white water only at the boulders that stand in the Rocky Broad, where it falls: piled on their upstream side, trailing behind them. Everywhere else smooth running water. OLD: faint lines on a flat sheet.",
+                id = "rapids", group = LabGroup.World, name = "RIVER: WHITE WATER AT ITS ROCKS", when = LabWhen.Now, pcOnly = true, option = true,
+                look = "Chimney Rock to Bat Cave beside US 64/74A: a little white water against the upstream side of the boulders that stand in the Rocky Broad, where it falls, and a short tail behind them. Everywhere else smooth running water. OFF: no white water at all.",
                 env = new[] { "PSX_WATER_RAPIDS" }, members = new[] { "WaterLook.Rapids" }, def = () => WaterLook.RapidsDefault,
+            });
+            Register(new LabRow
+            {
+                id = "farcut", group = LabGroup.World, name = "BEACH: NO GROUND OVER THE SAND", when = LabWhen.Now, pcOnly = true, option = true,
+                look = "The ocean beach at Emerald Isle, and the shores at the coast bridges: no brown slabs of far ground hanging over the sand and the water's edge. OFF: the slabs are back. If you see a hole in the ground at a shore, switch this OFF and look again.",
+                env = new[] { "PSX_FARCUT" }, members = new[] { "FarGroundCut.On" },
             });
             if (Resources.Load<TextAsset>("beachshore") != null) Register(new LabRow   // (only in a build whose scene has it: the stage builder leaves the mark)
             {

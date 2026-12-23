@@ -62,8 +62,11 @@ namespace PSXRacing
             return new Vector3(q.x, Mathf.Lerp(r.y[k - 1], r.y[k], u), q.y);
         }
 
-        /// <summary>A lip is no ruler's edge: how far down the river it lies, c metres left of the middle (within 0.8 m).</summary>
-        public static float LipRag(float number, float c) => number == 0f ? 0f : 0.45f * Mathf.Sin(c * 0.83f + number) + 0.25f * Mathf.Sin(c * 1.9f + number * 1.7f) + 0.1f * Mathf.Sin(c * 4.3f + number * 2.3f);
+        /// <summary>A lip crosses the river at a slant (up to 1 in 5), not square like a weir.</summary>
+        static float LipSlant(float number, float c) => 0.2f * Mathf.Sin(number * 7.3f) * Mathf.Clamp(c, -11f, 11f);
+        /// <summary>And it is no ruler's edge: how far down the river it lies, c metres left of the middle.</summary>
+        public static float LipRag(float number, float c) => number == 0f ? 0f : LipSlant(number, c) + LipTeeth(number, c);
+        static float LipTeeth(float number, float c) => 0.45f * Mathf.Sin(c * 0.83f + number) + 0.25f * Mathf.Sin(c * 1.9f + number * 1.7f) + 0.1f * Mathf.Sin(c * 4.3f + number * 2.3f);
 
         /// <summary>The line with its falls in lips: pools that run at under 0.8 in 100, and between them drops of 0.2 to 0.9 m
         /// over a metre or two, every 10 to 30 m, closer the steeper it is. Its height never leaves the old one's by more than
@@ -102,7 +105,7 @@ namespace PSXRacing
                 if (s < seg.Count && a >= seg[s].a0)
                 {
                     var g = seg[s];
-                    if (a > g.s0 - 2.4f && a < g.s1 + 2.4f) continue;
+                    if (a > g.s0 - 4.4f && a < g.s1 + 4.4f) continue;   // (a slanted lip's rows reach 2.2 m up and down the river at its ends)
                     float pool = ((g.y0 - g.y1) - g.drop) / Mathf.Max(0.1f, (g.s0 - g.a0) + (g.a1 - g.s1));
                     st.Add((a, a < g.s0 ? g.y0 - pool * (a - g.a0) : g.y1 + pool * (g.a1 - a), 0f, 0.8f));
                 }
@@ -133,7 +136,7 @@ namespace PSXRacing
         }
 
         /// <summary>The offset down the river of a station's corner (its lip's rag; the rows before and after go half as far).</summary>
-        public static float Rag(RiverLine r, int i, float c) => r.rag == null || r.rag.Length == 0 || r.rag[i] == 0f ? 0f : r.rag[i] > 0f ? LipRag(r.rag[i], c) : 0.5f * LipRag(-r.rag[i], c);
+        public static float Rag(RiverLine r, int i, float c) => r.rag == null || r.rag.Length == 0 || r.rag[i] == 0f ? 0f : r.rag[i] > 0f ? LipRag(r.rag[i], c) : LipSlant(-r.rag[i], c) + 0.5f * LipTeeth(-r.rag[i], c);
 
         /// <summary>Which way station i runs, and its two edges (metres left and right of the middle, both positive).</summary>
         public static Vector2 Way(RiverLine r, int i, out float left, out float right)
@@ -180,15 +183,17 @@ namespace PSXRacing
         // ---- the foam map ----
         static void Put(byte[] px, int q, float f) { if (f > 0f) px[q] = (byte)Mathf.RoundToInt(255f * (1f - (1f - px[q] / 255f) * (1f - Mathf.Clamp01(f)))); }
 
-        /// <summary>One boulder's white water: the pillow on its upstream face, the two seams off its shoulders, the broken
-        /// water behind. half = its half width where the water meets it. A stone the river covers draws nothing: white water
-        /// without a rock to see is what the owner sent back. fall = Fall() there: 0 draws nothing.</summary>
+        /// <summary>One boulder's white water: piled on its upstream face, thinning to nothing before the stone's widest part,
+        /// and a short broken tail that starts at its back. The flanks stay open and every edge is torn: the first one ran round
+        /// the stone and read as a painted loop. half = its half width where the water meets it. A stone the river covers draws
+        /// nothing: white water without a rock to see is what the owner sent back. fall = Fall() there: 0 draws nothing.</summary>
         public static bool PaintRock(byte[] px, int strips, float strip, float a, float c, float half, float top, float fall)
         {
             float e = fall, show = Step(0.02f, 0.16f, top);
             if (e * show < 0.03f) return false;
-            float R = Mathf.Max(half, 0.2f), tail = R * (2.4f + 5f * e) + 0.8f * e, th = 0.09f + 0.17f * R;
-            float from = a - R * 2.2f, to = a + tail + R;
+            float R = Mathf.Max(half, 0.2f), tail = R * (1f + 2.2f * e) + 0.5f * e, th = 0.10f + 0.22f * R;
+            float seed = Mathf.Repeat(a * 0.731f + c * 1.37f, 97f) + 40f;   // (Perlin noise repeats itself mirrored below 0)
+            float from = a - R * 2.2f, to = a + R + tail * 2.2f;
             for (int s = Mathf.Max(0, Mathf.FloorToInt((from - FoamPad * FoamTexelM) / strip)); s < strips && s * strip - FoamPad * FoamTexelM < to; s++)
             {
                 float o = s * strip - FoamPad * FoamTexelM;
@@ -197,12 +202,19 @@ namespace PSXRacing
                 for (int j = j0; j <= j1; j++)
                     for (int i = i0; i <= i1; i++)
                     {
-                        float A = o + (i + 0.5f) * FoamTexelM - a, C = (j + 0.5f) * FoamTexelM - FoamHalfM - c, d = Mathf.Max(1e-3f, Mathf.Sqrt(A * A + C * C));
-                        float pillow = Bell((d - R - th * 0.35f) / th) * Step(0.35f, -0.75f, A / d);
-                        float x = Mathf.Max(A - R * 0.25f, 0f), wide = R * (0.98f - 0.62f * Mathf.Clamp01(x / tail));
-                        float seam = A > R * 0.1f ? Bell((Mathf.Abs(C) - wide) / (0.13f + 0.10f * R + 0.03f * x)) * Mathf.Exp(-x / (tail * 0.42f)) : 0f;
-                        float boil = Bell(C / (wide * 0.9f + 0.1f)) * Step(R * 0.9f, R * 2f, A) * Mathf.Exp(-Mathf.Max(A - R * 2f, 0f) / (tail * 0.35f)) * 0.75f;
-                        Put(px, (s * FoamH + j) * FoamW + i, e * show * Mathf.Max(pillow * 0.9f, seam * 0.8f, boil * (0.35f + 0.65f * e)));
+                        float A = o + (i + 0.5f) * FoamTexelM - a, C = (j + 0.5f) * FoamTexelM - FoamHalfM - c, d = Mathf.Max(1e-3f, Mathf.Sqrt(A * A + C * C)), f = 0f;
+                        if (A < 0f && d > R * 0.55f)
+                        {
+                            float torn = Mathf.Clamp(0.45f + 1.1f * Mathf.PerlinNoise(C * 1.9f + seed, A * 1.9f + seed * 0.7f), 0.3f, 1.4f);
+                            f = 0.95f * Bell(Mathf.Max(d - R, 0f) / (th * torn)) * Step(0.30f, 0.80f, -A / d);
+                        }
+                        else if (A > R * 0.55f)
+                        {
+                            float x = Mathf.Max(A - R * 0.8f, 0f), wide = R * (0.62f - 0.30f * Mathf.Clamp01(x / (tail * 1.6f))) + 0.05f;
+                            float streak = Step(0.30f, 0.68f, Mathf.PerlinNoise(C * 2.6f / Mathf.Max(R, 0.35f) + seed * 1.3f, A * 0.9f + seed));
+                            f = Bell(C / wide) * Mathf.Exp(-Mathf.Pow(x / tail, 1.5f)) * (0.25f + 0.75f * streak) * (0.45f + 0.45f * e);
+                        }
+                        Put(px, (s * FoamH + j) * FoamW + i, e * show * f);
                     }
             }
             return true;
@@ -212,7 +224,7 @@ namespace PSXRacing
         /// pool below, sooner the lower the drop.</summary>
         public static void PaintLip(byte[] px, int strips, float strip, float a, float drop, float len, float number, float left, float right)
         {
-            float big = Step(0.10f, 0.42f, drop), fade = 0.9f + 4.2f * drop, from = a - 1.2f, to = a + len + 3.2f * fade + 1f;
+            float big = Step(0.10f, 0.42f, drop), fade = 0.9f + 4.2f * drop, from = a - 3.4f, to = a + len + 3.2f * fade + 3.4f;
             for (int s = Mathf.Max(0, Mathf.FloorToInt((from - FoamPad * FoamTexelM) / strip)); s < strips && s * strip - FoamPad * FoamTexelM < to; s++)
             {
                 float o = s * strip - FoamPad * FoamTexelM;

@@ -15,7 +15,8 @@ namespace PSXRacing
     /// The scenes are built and cannot be changed in a player build without their own rebuild, so this looks once, when a coast
     /// stage has loaded: every far triangle lying over a near chunk (its collider knows the near ground's height) and standing
     /// above it anywhere is left out, and the far ground is drawn from a copy without them. The near chunk covers all of that
-    /// ground by itself, so nothing opens. Only stages with a sea; never in the city. PSX_FARCUT=0: as built.
+    /// ground by itself, so nothing opens. Only stages with a sea; never in the city. LAB "farcut" (default ON,
+    /// live); PSX_FARCUT=0 holds it off: as built.
     /// </summary>
     public static class FarGroundCut
     {
@@ -23,7 +24,6 @@ namespace PSXRacing
         const float OverM = 0.03f;      // (the far ground is sunk 0.4 m where the two agree)
         const string RootName = "FarGroundCut";
 
-        public static bool Wanted = Environment.GetEnvironmentVariable("PSX_FARCUT") != "0";
         /// <summary>Tests: read the mesh back from the graphics card even where the processor still has it (a player's case).</summary>
         public static bool ForceGpu = Environment.GetEnvironmentVariable("PSX_FARCUT_GPU") == "1";
         /// <summary>The last run in one line (tests, the log).</summary>
@@ -35,7 +35,9 @@ namespace PSXRacing
         public static float WorstM; public static Vector3 WorstAt;
 
         static readonly List<(MeshRenderer was, GameObject now)> swaps = new List<(MeshRenderer, GameObject)>();
-        /// <summary>The cut shown, or the scene as it was built (an A/B in one run; both are at hand, nothing is read again).</summary>
+        /// <summary>LAB "farcut": the cut shown, or the scene as it was built, at once (both are at hand, nothing is read
+        /// again). Off when the stage loads: nothing is read at all; the first ON makes the cut then.</summary>
+        [UnityEngine.Scripting.Preserve]
         public static bool On
         {
             get => on;
@@ -43,9 +45,10 @@ namespace PSXRacing
             {
                 on = value;
                 foreach (var (was, now) in swaps) { if (was != null) was.enabled = !on; if (now != null) now.SetActive(on); }
+                if (on && Application.isPlaying) Safe();   // (this stage loaded with it off; a stage already cut is left alone)
             }
         }
-        static bool on = true;
+        static bool on = Environment.GetEnvironmentVariable("PSX_FARCUT") != "0";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Hook()
@@ -56,6 +59,7 @@ namespace PSXRacing
 
         static void Safe()
         {
+            if (!on) return;   // (the owner's choice stands over every load)
             try { Run(); }
             catch (Exception e) { Debug.LogWarning("[FarGroundCut] left as built: " + e.GetType().Name + " " + e.Message); }
         }
@@ -63,7 +67,7 @@ namespace PSXRacing
         /// <summary>Once per scene; true when something was cut. (The editor's picture tools call it on the open scene.)</summary>
         public static bool Run()
         {
-            if (!Wanted || GameObject.Find("Sea") == null || GameObject.Find(RootName) != null) return false;
+            if (GameObject.Find("Sea") == null || GameObject.Find(RootName) != null) return false;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var near = new Dictionary<(int, int), Collider>();
             var far = new List<MeshRenderer>();
