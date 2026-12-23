@@ -25,8 +25,13 @@ namespace PSXRacing.EditorTools
             failures = 0;
             var editionWas = Edition.Simulated;
             Edition.Simulate(EditionKind.All);
-            try { RunBenchTests(); Guard(nameof(TestInspection), TestInspection); }
-            finally { Edition.Simulate(editionWas); }
+            try
+            {
+                RunBenchTests();
+                LifeSimManager.UseScratchSave("selftest.inspection");   // never on the player's own key
+                Guard(nameof(TestInspection), TestInspection);
+            }
+            finally { LifeSimManager.UseCareerSave(); Edition.Simulate(editionWas); }
             Line(failures == 0 ? "BENCH SELF-TEST OK" : "BENCH SELF-TEST FAILED (" + failures + ")");
             Debug.Log(log.ToString());
             File.WriteAllText(Path.Combine(Application.dataPath, "../PSXRacing_selftest_bench.txt"), log.ToString());
