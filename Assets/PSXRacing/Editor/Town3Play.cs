@@ -103,6 +103,7 @@ namespace PSXRacing.EditorTools
             var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             var sw = new System.Diagnostics.Stopwatch();
             var rescan = typeof(SunShadows).GetField("scanned", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var drawnAt = typeof(SunShadows).GetField("renderedFrame", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
             var whole = new Dictionary<MeshRenderer, Mesh>(); var cut = new Dictionary<MeshRenderer, Mesh>(); foreach (var q in tNew.GetComponentsInChildren<MeshRenderer>(true)) whole[q] = q.GetComponent<MeshFilter>()?.sharedMesh;
             Mesh Without(MeshRenderer q, Material[] mats)
             {
@@ -115,8 +116,14 @@ namespace PSXRacing.EditorTools
             var lawns = new List<MeshRenderer>(); foreach (var q in rs["new"]) if (q.name.StartsWith("Lawn_")) lawns.Add(q);
             var trims = new List<(MeshRenderer r, Material[] with)>();
             foreach (var q in rs["new"]) { var a = q.sharedMaterials; int k = Array.FindIndex(a, m => m != null && m.name.Contains("Town3K_all_mk_trim")); if (k >= 0) trims.Add((q, a)); }
+            var hdOf = new List<Material>(); foreach (var q in rs["new"]) foreach (var m in q.sharedMaterials) if (m != null && m.IsKeywordEnabled("PSX_HD") && !hdOf.Contains(m)) hdOf.Add(m);
+            var wear = new Dictionary<MeshRenderer, Material[]>(); foreach (var q in rs["new"]) wear[q] = q.sharedMaterials;
+            Material plain = null; foreach (var m in hdOf) if (plain == null && m.name.Contains("mk_stucco")) { plain = new Material(m); plain.DisableKeyword("PSX_HD"); }
             string last = ""; void Show(string t)
             {
+                if ((t == "new-hd") != (last == "new-hd")) foreach (var m in hdOf) if (t == "new-hd") m.DisableKeyword("PSX_HD"); else m.EnableKeyword("PSX_HD");
+                if (plain != null && (t == "new-plain") != (last == "new-plain")) foreach (var kv in wear) { if (t != "new-plain") { kv.Key.sharedMaterials = kv.Value; continue; } var a = new Material[kv.Value.Length]; for (int k = 0; k < a.Length; k++) a[k] = plain; kv.Key.sharedMaterials = a; }
+                foreach (var q in rs["new"]) if (q.name.StartsWith("Walks") || q.name.StartsWith("Mouths") || q.name.StartsWith("Furniture") || q.name.StartsWith("Town2Wires")) q.enabled = t != "new-street";
                 tOld.SetActive(t == "old"); tNew.SetActive(t != "old"); foreach (var q in lawns) q.enabled = t != "new-lawn";
                 foreach (var q in trims) q.r.GetComponent<MeshFilter>().sharedMesh = t == "new-trim" ? Without(q.r, q.with) : whole[q.r];
                 rescan?.SetValue(null, false); bool swap = t == "new-shade" || last == "new-shade"; last = t; if (!swap) return;
@@ -136,6 +143,7 @@ namespace PSXRacing.EditorTools
                 var best = new double[5]; var cpu = new double[5];
                 for (int k = 0; k < best.Length; k++)
                 {
+                    drawnAt?.SetValue(null, -1);   // (12-23: a frame of the game draws the sun's map once; several pictures in one editor tick drew it only for the first)
                     sw.Restart();
                     RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt }); cpu[k] = sw.Elapsed.TotalMilliseconds;
                     var prev = RenderTexture.active; RenderTexture.active = rt; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); one.Apply(); RenderTexture.active = prev;
@@ -163,39 +171,59 @@ namespace PSXRacing.EditorTools
             {
                 // PAIRS (12-23): whole turns drifted by 5 ms on a busy machine, ten times what is asked for. At every pose the two are timed one straight
                 // after the other, the order changing from pose to pose and pass to pass: two unseen pictures, then the middle one and the quickest of seven
+                // (the submit time is the processor's own; what is left of the whole is waiting for the graphics card. And the same at a quarter of the width and
+                // height: a difference that goes away there is pixels, one that stays is the processor or the corners of the meshes)
+                double sub2 = 0; var small = new RenderTexture(W / 4, H / 4, 32, RenderTextureFormat.ARGB32); small.Create(); var full = rt;
                 (double mid, double low) One(string t, (int, Vector3, Quaternion, float) p)
                 {
+                    var cp = new List<double>();
                     Show(t); cam.transform.SetPositionAndRotation(p.Item2, p.Item3); cam.fieldOfView = p.Item4; StreetLights.Push(p.Item2, p.Item3 * Vector3.forward); var ms = new List<double>();
                     for (int k = 0; k < 9; k++)
                     {
-                        sw.Restart(); RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt });
-                        var prev = RenderTexture.active; RenderTexture.active = rt; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); one.Apply(); RenderTexture.active = prev; if (k > 1) ms.Add(sw.Elapsed.TotalMilliseconds);
+                        drawnAt?.SetValue(null, -1); sw.Restart(); RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt }); double c = sw.Elapsed.TotalMilliseconds;
+                        var prev = RenderTexture.active; RenderTexture.active = rt; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); one.Apply(); RenderTexture.active = prev; if (k > 1) { ms.Add(sw.Elapsed.TotalMilliseconds); cp.Add(c); }
                     }
-                    ms.Sort(); return (ms[3], ms[0]);
+                    ms.Sort(); cp.Sort(); sub2 = cp[3]; return (ms[3], ms[0]);
                 }
+                var names = new[] { "Draw Calls Count", "Batches Count", "SetPass Calls Count", "Triangles Count", "Shadow Casters Count" }; var rec = new List<Unity.Profiling.ProfilerRecorder>();
+                foreach (var n in names) rec.Add(Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, n));
                 foreach (var hour in new[] { "noon", "night" })
                 {
                     if (s.globals != null && s.sun != null) FarForestShots.Condition(s, "fall", hour, e0); PSXScreenshotTool.SetNightGlow(hour == "night");
                     foreach (var t in new[] { "old", "new" }) { Show(t); foreach (var p in poses) { Time1(p.Item2, p.Item3, p.Item4); yield return 0; } }
-                    var jobs = new List<(string a, string b, int place, int passes)> { ("old", "new", 2, hour == "noon" ? 8 : 6), ("old", "new", 3, 2), ("old", "new", 0, 1), ("old", "new", 1, 2) };
-                    if (hour == "noon") foreach (var v in new[] { "new-lawn", "new-trim", "new-shade" }) jobs.Add((v, "new", 2, 3));
+                    // what one picture asks for, whole scene: Unity's own counters of the last tick (one picture in it, and one empty tick taken off), and the sun's map
+                    foreach (var t in new[] { "old", "new" })
+                    {
+                        Show(t); var sum = new double[names.Length + 2]; int cnt = 0; var idle = new double[names.Length]; yield return 0; yield return 0; for (int k = 0; k < names.Length; k++) idle[k] = rec[k].LastValue;
+                        foreach (var p in street)
+                        {
+                            cam.transform.SetPositionAndRotation(p.Item2, p.Item3); cam.fieldOfView = p.Item4; StreetLights.Push(p.Item2, p.Item3 * Vector3.forward); drawnAt?.SetValue(null, -1);
+                            RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt }); sum[names.Length] += SunShadows.DrawnLast; sum[names.Length + 1] += SunShadows.DrawCallsLast; yield return 0;
+                            for (int k = 0; k < names.Length; k++) sum[k] += rec[k].LastValue - idle[k]; cnt++;
+                        }
+                        var o = new StringBuilder(); for (int k = 0; k < names.Length; k++) o.Append($"{names[k]} {sum[k] / cnt:0} (idle {idle[k]:0}), "); Say($"  COUNTS {hour.ToUpper()} VILLAGE STREET {t.ToUpper()}, a picture: {o}the sun's map: {sum[names.Length] / cnt:0} renderers in {sum[names.Length + 1] / cnt:0} calls");
+                    }
+                    var jobs = new List<(string a, string b, int place, int passes)> { ("old", "new", 2, 6) };
+                    if (Environment.GetEnvironmentVariable("T3P_PARTS") is string pa) { if (hour == "noon") foreach (var v in pa.Split(',')) jobs.Add((v, "new", 2, 3)); jobs.Add(("old", "new", -2, 3)); }
+                    else { jobs.Add(("old", "new", 3, 2)); jobs.Add(("old", "new", 0, 1)); jobs.Add(("old", "new", 1, 2)); }
                     foreach (var j in jobs)
                     {
-                        var dm = new List<double>(); var dl = new List<double>(); double am = 0, bm = 0; int flip = 0;
+                        var dm = new List<double>(); var dl = new List<double>(); var dc = new List<double>(); double am = 0, bm = 0, ac = 0, bc = 0; int flip = 0, place = Math.Abs(j.place); rt = j.place < 0 ? small : full;
                         for (int n = 0; n < j.passes; n++)
                         {
                             flip = n; foreach (var p in poses)
                             {
-                                if (p.Item1 != j.place) continue; (double mid, double low) a, b; if ((flip++ & 1) == 0) { a = One(j.a, p); b = One(j.b, p); } else { b = One(j.b, p); a = One(j.a, p); }
+                                if (p.Item1 != place) continue; (double mid, double low) a, b; double ca, cb; if ((flip++ & 1) == 0) { a = One(j.a, p); ca = sub2; b = One(j.b, p); cb = sub2; } else { b = One(j.b, p); cb = sub2; a = One(j.a, p); ca = sub2; }
+                                dc.Add(cb - ca); ac += ca; bc += cb;
                                 dm.Add(b.mid - a.mid); dl.Add(b.low - a.low); am += a.mid; bm += b.mid; yield return 0;
                             }
                         }
                         // (the middle half of the differences: another program's burst in one of a pair is not the town's)
                         string M(List<double> l) { l.Sort(); int q = l.Count / 4; double m = 0, v = 0; for (int k = q; k < l.Count - q; k++) m += l[k]; m /= l.Count - 2 * q; double w = 0; foreach (var x in l) { double y = Math.Max(l[q], Math.Min(l[l.Count - 1 - q], x)); w += y; v += y * y; } w /= l.Count; v = v / l.Count - w * w; return $"{m:+0.00;-0.00} ms (+/- {2 * Math.Sqrt(Math.Max(0, v)) / (0.5 * Math.Sqrt(l.Count)):0.00})"; }
-                        Say($"  PAIRS {hour.ToUpper()} {places[j.place].Item1}: {j.b} - {j.a} = {M(dm)}, by the quickest pictures {M(dl)}; {dm.Count} pairs; {j.a} {am / dm.Count:0.00} ms, {j.b} {bm / dm.Count:0.00} ms on the busy machine");
+                        Say($"  PAIRS {hour.ToUpper()} {places[place].Item1} at {rt.width} x {rt.height}: {j.b} - {j.a} = {M(dm)}, by the quickest pictures {M(dl)}, of it submitting {M(dc)}; submitting takes {ac / dc.Count:0.00} and {bc / dc.Count:0.00} ms of the whole; {dm.Count} pairs; {j.a} {am / dm.Count:0.00} ms, {j.b} {bm / dm.Count:0.00} ms on the busy machine");
                     }
                 }
-                UnityEngine.Object.Destroy(rt); yield break;
+                rt = full; UnityEngine.Object.Destroy(rt); yield break;
             }
             foreach (var hour in new[] { "noon", "night" })
             {
