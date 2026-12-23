@@ -75,7 +75,9 @@ namespace PSXRacing.EditorTools
                 w.WriteLine($"TOTAL tiles {tiles.Count} mailboxes {mail} over the roads' mesh {onRoad} over the kerbs' and walks' {onWalk} houses without a front door {CityMeshes.Sb9NoDoor}:{CityMeshes.Sb9NoDoorAt}");
                 w.WriteLine("TOTAL " + CityMeshes.Sb4Counts);
                 w.WriteLine($"TOTAL {CityMeshes.PtCounts}; corners over the roads' mesh {ptRoad}, over the kerbs' and walks' {ptWalk}, over 0.5 m high {steep.Count}");
-                foreach (var c in steep.OrderByDescending(c => c.w).Take(12)) w.WriteLine($"high {c.w:0.00} m {c.x:0},{c.z:0}");
+                // (the highest slabs one can see from a car: within 25 m of a street's edge)
+                float Far(Vector4 c) => map.NearestRoadPoint(new Vector2(c.x, c.z), 60f, true, out int ei, out _, out float d) ? d - map.edges[ei].width * 0.5f : 99f;
+                foreach (var c in steep.Where(c => Far(c) < 25f).OrderByDescending(c => c.w).Take(12)) w.WriteLine($"high {c.w:0.00} m x:{c.x:0}|z:{c.z:0} {Far(c):0} m from the street");
             }
             System.Console.WriteLine($"{pk}: {tiles.Count} tiles, mailboxes {mail}, on the road {onRoad}, on a walk {onWalk}, no front door {CityMeshes.Sb9NoDoor}");
         }
