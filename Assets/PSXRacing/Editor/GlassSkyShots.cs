@@ -15,7 +15,7 @@ namespace PSXRacing.EditorTools
     /// column a curve: OLD, then GS_CURVES. Beside it what a plain mirror would see: the car's own panorama.
     /// Then the PAINT the same way (LAB row "paintedge"): OLD, brightest channel of the lit paint, of the paint's colour.
     /// Env: GS_JOBS (glass,paint); per job, here for the glass (GP_ for the paint): GS_SCENES (a scene; scene@woods = the
-    /// place on its road with crowns over about half the sky), GS_SKIES hour:sky[:day], GS_CARS key[:skin], GS_VIEWS
+    /// place on its road with crowns over about half the sky; scene@half = where trees shade about half of the paint), GS_SKIES hour:sky[:day], GS_CARS key[:skin], GS_VIEWS
     /// (chase,turn,front,side), GS_COLS curve/rise or lit or sheet. Writes Screenshots/glasssky/*.png and the dots on the
     /// paint (CarDotsShots.Contrast) per column.
     /// Run with PSX_PROFILE=PC PSX_HD=1 PSX_CAR_HD=1.
@@ -46,14 +46,14 @@ namespace PSXRacing.EditorTools
                     string[] cols = Env(k + "COLS", paint ? "lit,sheet" : "0.6/0.25,0.35/0.15,0.85/0.35").Split(',');
                     string[] skies = Env(k + "SKIES", paint ? "NOON:clear,NOON:partly" : "NOON:clear,NOON:partly,SUNSET:partly,NOON:overcast,NIGHT:clear").Split(',');
                     log.AppendLine(job + ": cars " + string.Join(",", cars) + " | views " + string.Join(",", views) + " | columns OLD," + string.Join(",", cols));
-                    foreach (var scene in Env(k + "SCENES", paint ? "BlueRidge,BlueRidge@woods" : "BlueRidge,LangstonBridge").Split(','))
+                    foreach (var scene in Env(k + "SCENES", paint ? "BlueRidge,BlueRidge@woods,BlueRidge@half" : "BlueRidge,LangstonBridge").Split(','))
                         try { Place(job, scene, dir, cars, views, cols, skies, log); }
                         catch (System.Exception e) { log.AppendLine("FAIL " + scene + ": " + e); Debug.LogException(e); }
                 }
             }
             finally
             {
-                GlassSky.On = false; PaintEdge.On = false; CarReflections.Off(); Seasons.Forced = null; Seasons.Invalidate(); SkyModePrefs.Dynamic = false; VolumetricClouds.Override = null;
+                GlassSky.On = false; PaintEdge.On = false; CarReflections.Off(); Seasons.Forced = null; Seasons.Invalidate(); SkyModePrefs.Dynamic = false; VolumetricClouds.Override = null; SunShadows.ForceOff = false;
                 File.WriteAllText(Path.Combine(dir, "glasssky.txt"), log.ToString());
                 Debug.Log("[GlassSky]\n" + log);
             }
@@ -62,7 +62,8 @@ namespace PSXRacing.EditorTools
         static void Place(string job, string place, string dir, string[] cars, string[] views, string[] curves, string[] skies, StringBuilder log)
         {
             string scene = place.Split('@')[0];
-            bool woods = place.EndsWith("@woods"), paint = job == "paint";
+            string seek = place.Contains("@") ? place.Split('@')[1] : "";
+            bool shade = seek != "", paint = job == "paint";
             string path = "Assets/PSXRacing/Scenes/" + scene + ".unity";
             if (!File.Exists(path)) { log.AppendLine("no scene " + path); return; }
             EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
@@ -97,11 +98,11 @@ namespace PSXRacing.EditorTools
                 if (sun != null) { TimeOfDay.Apply(h, sun); Seasons.Invalidate(); Seasons.Forced = w; TimeOfDay.Apply(h, sun); }
                 if (g != null) g.Apply();
                 DynamicSky.PrimeClouds(sp.position + Vector3.up * 3f);
-                if (woods) { woods = false; Woods(sp, cam, log); DynamicSky.PrimeClouds(sp.position + Vector3.up * 3f); }
+                if (seek != "") { Seek(seek, sp, cam, output, log); seek = ""; DynamicSky.PrimeClouds(sp.position + Vector3.up * 3f); }
 
                 int TW = paint ? 640 : 480, TH = paint ? 360 : 270;
-                int cols = 1 + curves.Length, rows = cars.Length * views.Length, row = 0;
-                var sheet = new Texture2D(TW * cols, TH * rows, TextureFormat.RGB24, false);
+                int cols = 1 + curves.Length, wide = cols + (shade ? 1 : 0), rows = cars.Length * views.Length, row = 0;
+                var sheet = new Texture2D(TW * wide, TH * rows, TextureFormat.RGB24, false);
                 bool pano = false;
                 foreach (var key in cars)
                 {
@@ -121,6 +122,12 @@ namespace PSXRacing.EditorTools
                         cam.fieldOfView = 34f;
                         cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(c + Vector3.up * 0.85f - eye));
                         StreetLights.Push(eye, cam.transform.forward);
+                        if (g != null)
+                        {
+                            g.adapt = ExposureAdapt.SteadyFor(eye, shell, sun != null ? -sun.transform.forward : Vector3.up, g.night, null, System.Array.Find(TrackCatalog.All, d => d.id == scene), g.dayFill);
+                            g.Apply();
+                        }
+                        SunShadows.RenderFor(cam);
                         CarReflections.CaptureNow(shell, cam);
                         if (!pano) { pano = true; Panorama(Path.Combine(dir, job + "_" + place.Replace('@', '_') + "_" + p[0] + "_" + p[1] + "_mirrorworld.png")); }
                         Color32[] mask = null;
@@ -146,6 +153,13 @@ namespace PSXRacing.EditorTools
                             }
                             Tile(shot, sheet, k * TW, (rows - 1 - row) * TH, TW, TH);
                         }
+                        if (shade)
+                        {
+                            Shader.SetGlobalFloat("_PSXPaintDebug", 1f);   // the last column: where the sun lies on the paint
+                            Tile(CarDotsShots.Render(cam, output, false), sheet, cols * TW, (rows - 1 - row) * TH, TW, TH);
+                            Shader.SetGlobalFloat("_PSXPaintDebug", 0f);
+                            dots += $"  shaded {Shaded(cam, output):0.00}";
+                        }
                         if (mask != null) log.AppendLine($"  {place} {set} {key} {v}:{dots}");
                         GlassSky.On = false; PaintEdge.On = false;
                         row++;
@@ -160,38 +174,79 @@ namespace PSXRacing.EditorTools
             Object.DestroyImmediate(sp.gameObject);
         }
 
-        /// <summary>To the place on the stage's road where the car's own mirror shows crowns over about half of the sky:
-        /// 24 places along it, the share of the panorama's upper part that is darker than half its bright end.</summary>
-        static void Woods(Transform sp, Camera cam, StringBuilder log)
+        /// <summary>To a place on the stage's road, both lanes tried at 24 points: "woods" = where the car's own mirror shows
+        /// crowns over about half of the sky (the share of the panorama's upper part darker than half its bright end),
+        /// "half" = where the trees' shadow covers about half of the sunlit paint (<see cref="Shaded"/>).</summary>
+        static void Seek(string what, Transform sp, Camera cam, PSXCameraOutput output, StringBuilder log)
         {
             var road = Object.FindFirstObjectByType<TrackPath>();
-            if (road == null || road.Count < 50) { log.AppendLine("no road to look for woods"); return; }
+            if (road == null || road.Count < 50) { log.AppendLine("no road to look along"); return; }
+            var def = CarModelLibrary.Load("fastback_96");
+            var car = what == "half" && def != null ? CarShell.Spawn(sp, def, 0, out _, solid: false) : null;
+            if (car != null) { PSXTexDecode.StampTree(car.gameObject); CarMatMask.Apply(def); }
             float best = 9f, share = 0f; Vector3 bp = sp.position; Quaternion br = sp.rotation; int bi = -1;
-            for (int n = 0; n < 24; n++)
+            var all = new StringBuilder();
+            for (int n = 0; n < 48; n++)
             {
-                int i = 4 + n * (road.Count - 12) / 24;
+                int i = 4 + (n / 2) * (road.Count - 12) / 24;
                 Vector3 a = road.GetPoint(i), f = road.GetPoint(i + 3) - a; f.y = 0f;
                 if (f.sqrMagnitude < 1e-4f) continue;
-                var at = a + Vector3.Cross(Vector3.up, f.normalized) * 1.8f;
+                f.Normalize();
+                var at = a + Vector3.Cross(Vector3.up, f) * (n % 2 == 0 ? 1.8f : -1.8f);
                 if (Physics.Raycast(at + Vector3.up * 3f, Vector3.down, out var hit, 12f)) at = hit.point;
                 sp.SetPositionAndRotation(at, Quaternion.LookRotation(f));
-                cam.transform.SetPositionAndRotation(at - f.normalized * 5.4f + Vector3.up * 2.15f, Quaternion.LookRotation(f));
-                CarReflections.CaptureNow(sp, cam);
-                var src = CarReflections.Panorama;
-                if (src == null) return;
-                var rt = RenderTexture.GetTemporary(256, 128, 0, RenderTextureFormat.ARGB32);
-                Graphics.Blit(src, rt);
-                var t = CarDotsShots.Read(rt);
-                RenderTexture.ReleaseTemporary(rt);
-                var px = t.GetPixels(0, 80, 256, 36);   // 22 to 73 degrees up
-                Object.DestroyImmediate(t);
-                var l = px.Select(q => q.grayscale).OrderBy(q => q).ToArray();
-                float top = l[(int)(l.Length * 0.97f)], s = l.Count(q => q < top * 0.5f) / (float)l.Length;
-                log.AppendLine($"  woods? place {n} (point {i}): bright end {top:0.00}, crowns {s:0.00}");
-                if (top > 0.35f && Mathf.Abs(s - 0.5f) < best) { best = Mathf.Abs(s - 0.5f); share = s; bp = at; br = sp.rotation; bi = i; }
+                var eye = at - f * 5.4f + Vector3.up * 2.15f;
+                cam.fieldOfView = 34f;
+                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(at + Vector3.up * 0.85f - eye));
+                float v, off;
+                if (car != null)
+                {
+                    v = Shaded(cam, output);
+                    off = Mathf.Abs(v - 0.5f);
+                }
+                else
+                {
+                    CarReflections.CaptureNow(sp, cam);
+                    var src = CarReflections.Panorama;
+                    if (src == null) return;
+                    var rt = RenderTexture.GetTemporary(256, 128, 0, RenderTextureFormat.ARGB32);
+                    Graphics.Blit(src, rt);
+                    var t = CarDotsShots.Read(rt);
+                    RenderTexture.ReleaseTemporary(rt);
+                    var l = t.GetPixels(0, 80, 256, 36).Select(q => q.grayscale).OrderBy(q => q).ToArray();   // 22 to 73 degrees up
+                    Object.DestroyImmediate(t);
+                    float top = l[(int)(l.Length * 0.97f)];
+                    v = l.Count(q => q < top * 0.5f) / (float)l.Length;
+                    off = top > 0.35f ? Mathf.Abs(v - 0.5f) : 9f;   // (a tunnel, a cut: no bright end)
+                }
+                all.Append($" {i}{(n % 2 == 0 ? "R" : "L")}:{v:0.00}");
+                if (off < best) { best = off; share = v; bp = at; br = sp.rotation; bi = i; }
             }
+            if (car != null) Object.DestroyImmediate(car.gameObject);
             sp.SetPositionAndRotation(bp, br);
-            log.AppendLine($"  woods: point {bi}, crowns over {share:0.00} of the sky band, at {bp}");
+            log.AppendLine($"  {what}: point {bi}, {share:0.00}, at {bp}; looked at{all}");
+        }
+
+        /// <summary>The share of the sunlit paint this view shows that something shades: the sun on the paint
+        /// (_PSXPaintDebug 1) with the shadow maps against without.</summary>
+        static float Shaded(Camera cam, PSXCameraOutput output)
+        {
+            Color32[] Shot(float debug)
+            {
+                Shader.SetGlobalFloat("_PSXPaintDebug", debug);
+                var t = CarDotsShots.Render(cam, output, false);
+                Shader.SetGlobalFloat("_PSXPaintDebug", 0f);
+                var px = t.GetPixels32();
+                Object.DestroyImmediate(t);
+                return px;
+            }
+            var m = Shot(12f);
+            SunShadows.RenderFor(cam); var with = Shot(1f);
+            SunShadows.ForceOff = true; SunShadows.RenderFor(cam); var free = Shot(1f);
+            SunShadows.ForceOff = false; SunShadows.RenderFor(cam);
+            double a = 0, b = 0;
+            for (int i = 0; i < m.Length; i++) if (m[i].r > 200 && m[i].g > 200 && m[i].b > 200) { a += with[i].g; b += free[i].g; }
+            return b > 0 ? 1f - (float)(a / b) : 0f;
         }
 
         /// <summary>The picture's middle two thirds, small, into the sheet.</summary>
