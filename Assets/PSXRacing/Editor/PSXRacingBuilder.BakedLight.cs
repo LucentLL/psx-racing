@@ -152,7 +152,8 @@ namespace PSXRacing.EditorTools
         static bool SkyIsGround(string meshName)
         {
             string n = meshName.StartsWith(MeshPrefix) ? meshName.Substring(MeshPrefix.Length) : meshName;
-            return n.StartsWith("StageGroundN") || n.StartsWith("FillTail") || n.StartsWith("GroundMesh") || n.StartsWith("ApronMesh");
+            return n.StartsWith("StageGroundN") || n.StartsWith("FillTail") || n.StartsWith("GroundMesh") || n.StartsWith("ApronMesh")
+                || n.StartsWith("SideRoad_");   // (skybake-1223) a side road's slopes
         }
 
         static bool SkyIsDeck(string meshName)
