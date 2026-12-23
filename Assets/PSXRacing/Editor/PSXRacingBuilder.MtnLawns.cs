@@ -80,7 +80,7 @@ namespace PSXRacing.EditorTools
                 }
             f = sum / (4f * h * h);
             // it has thinned out where the gravel shoulder begins
-            if (f > 0f && own && StageCorridor(worldKeepX0 + gx * LawnStep, worldKeepZ0 + gz * LawnStep, halfW + 3.5f, out RoadFoot rf)) f = Mathf.Min(f, Mathf.Clamp01((rf.d - halfW - 1.9f) / 1.6f));
+            if (f > 0f && own && StageCorridor(worldKeepX0 + gx * LawnStep, worldKeepZ0 + gz * LawnStep, halfW + 3.5f, out RoadFoot rf)) f = Mathf.Min(f, Mathf.Clamp01((rf.d - halfW - 1.9f) / 0.9f));
             else if (f > 0f && !own && NearStreet(worldKeepX0 + gx * LawnStep, worldKeepZ0 + gz * LawnStep, 1.7f)) f = 0f;
             return lwF[k] = f;
         }
