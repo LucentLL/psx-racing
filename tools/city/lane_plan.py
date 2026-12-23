@@ -22,6 +22,7 @@
 #   char[4] "PLNP"; int32 3; int32 nEdges (= the map's edges, in order)
 #   per edge: uint8 fromProfile, toProfile (255 = keep the lanes); uint8 flags (1 = knots follow; 2 / 4 = a parking or
 #             bike lane on the left / right: that side keeps its edge line; 8 = the line set follows)
+#     flags & 16 (LP_DIVIDED=1): a divided road's carriageway with its real edges, the game does not cut its kerb to the lane and 1.4 m
 #     flags & 8: uint8 lanes a->b, lanes b->a, centre (0 none, 1 double yellow, 2 two-way left-turn lane, 3 painted median),
 #                turn-only bits a->b, b->a (bit 0 the leftmost lane): the lanes as photographed (lane_photos.tsv)
 #     flags & 1: uint16 n; float32 s0 (arc of sample 0; samples every 10 m); then n + 2 knots - the A end (s = 0),
@@ -51,7 +52,7 @@ CHAINS = os.environ.get('LP_CHAINS', '')                # write the list of road
 RELAYS = os.environ.get('LP_RELAYS', '')                # the game's list of relays (edge, end, length): the lanes stand still there
 KEEP_MEDIANS = os.environ.get('LP_MEDIANS', '0') != '0'  # (12-22, being measured: 1) a divided road keeps the median it has today (0: only 0.6 m between the carriageways)
 DIVIDED = os.environ.get('LP_DIVIDED', '0') != '0'       # (ROADSALL, 12-23) a divided road's inner edges at the real median (main: twin_of)
-DIV_NARROW_M, DIV_MAX_M = 1.8, 9.0
+DIV_NARROW_M, DIV_MAX_M, DIV_SHIFT_M, DIV_OUT_M = 1.8, 9.0, 3.0, 4.5
 GAIN_RUN_M = 150.0
 FOUR_M = float(os.environ.get('LP_FOUR', '13.6'))
 MIXED_TO_ONE = True
@@ -378,7 +379,6 @@ def main(today=frozenset(), sourced=None):
     # that neighbour already has the new count. A chain that already mixes counts (a tagged bay) changes only if its main
     # profile does, and then as one (the bays go: counted).
     CH = [chain_samples(ch) for ch in chains]
-    if DIVIDED: print('divided roads, samples (10 m): ' + '; '.join('%s %d' % q for q in sorted(divd.items())))
     newProf = {}
     for e in edges: newProf[e["i"]] = e["prof"]
     def four_beside(cis):
@@ -782,7 +782,16 @@ def main(today=frozenset(), sourced=None):
         if ci not in base: continue
         S, ends, x0 = CH[ci]; B = base[ci]; xs = [d["x"] for d in S]
         short = x0 < SHORT_M and deg[node_of(ci, 0)] >= 3 and deg[node_of(ci, 1)] >= 3
-        raw = [None if short else ((d["L"] - d["R"]) * 0.5 - (B[i][0] - B[i][1]) * 0.5) if (d["L"] is not None and d["R"] is not None and not d["jz"] and abs(d["L"] - d["R"]) * 0.5 <= MAX_SHIFT) else None for i, d in enumerate(S)]
+        def div_shift(i, d):
+            # (ROADSALL, 12-23) a carriageway of a divided road between its real edges: a pavement a lane wider than its lanes has that lane on the
+            # median side (a left turn's, painted when a photograph has told its count), so the through lanes stand by the outer kerb; else the middle
+            e_ = edges[d["ei"]]; lw = LC.PROFILES[newProf[d["ei"]]][2] * LC.LANE; inn, out_ = (d["L"], d["R"]) if d["fwd"] else (d["R"], d["L"])
+            if inn + out_ - lw < 3.3: v = (inn - out_) * 0.5 - (B[i][0] - B[i][1]) * 0.5 * (1.0 if d["fwd"] else -1.0)
+            else: v = -(out_ - 0.6 - 0.5 * lw) - (0.0 if newProf[d["ei"]] != e_["prof"] else e_["off"]); divd["lanes by the outer kerb"] += 1
+            return (v if d["fwd"] else -v) if abs(v) <= DIV_SHIFT_M else None
+        if DIVIDED and not short and edges[ch[0][0]]["oneway"] and edges[ch[0][0]]["name"]:
+            raw = [div_shift(i, d) if d["L"] is not None and d["R"] is not None and not d["jz"] else None for i, d in enumerate(S)]
+        else: raw = [None if short else ((d["L"] - d["R"]) * 0.5 - (B[i][0] - B[i][1]) * 0.5) if (d["L"] is not None and d["R"] is not None and not d["jz"] and abs(d["L"] - d["R"]) * 0.5 <= MAX_SHIFT) else None for i, d in enumerate(S)]
         sh = [None] * len(S)
         for i in range(len(S)):
             if raw[i] is None: continue
@@ -1030,6 +1039,8 @@ def main(today=frozenset(), sourced=None):
                     if a_ <= d["x"] <= b_: pn[i + 1] = B[i][k_]; own.add(i + 1)
             for end in (0, 1):
                 v = edgePin.get((ci, end, k_)); ix = 0 if end == 0 else len(X) - 1
+                if DIVIDED and v is None and PART[ci, end][0] == "rule" and deg[node_of(ci, end)] >= 3 and node_of(ci, end) not in spltNodes and S and k_ == (0 if S[0 if end == 0 else -1]["fwd"] else 1) and (ci, 0 if end == 0 else len(S) - 1) in TWIN:
+                    continue                                           # the median side at a crossing with an undivided road: the survey's place, not the rule's
                 if v is None and PART[ci, end][0] == "rule":
                     v = B[0 if end == 0 else -1][k_]; own.add(ix)
                     if (ci, end) in NEXT:                              # never wider than the piece it meets there
@@ -1067,6 +1078,9 @@ def main(today=frozenset(), sourced=None):
                 if i + 1 in pn: continue
                 sh_ = LC.PROFILES[newProf[d["ei"]]][3 if (k_ == 0) == d["fwd"] else 4]
                 lim_ = rule[i] - sh_ + max(3.6 if keep[d["ei"]] else 1.4, sh_)   # (a parking lane outside an edge line: 3.6 m at most)
+                if DIVIDED and edges[d["ei"]]["oneway"] and edges[d["ei"]]["name"] and raw[i] is not None:
+                    lim_ = 1e8 if (k_ == 0) == d["fwd"] and (ci, i) in TWIN else max(lim_, rule[i] - sh_ + DIV_OUT_M)
+                elif DIVIDED and (k_ == 0) == d["fwd"] and (ci, i) in TWIN: lim_ = 1e8
                 lim_ = min(lim_, max(twinCap.get((ci, i, k_), 1e9), rule[i] - sh_ + 0.15))
                 cap[i + 1] = lim_
                 if T[i + 1] > lim_ + 0.005 or Tc[i + 1] > lim_ + 0.005: Tc[i + 1] = min(Tc[i + 1], lim_); capped = True
@@ -1161,6 +1175,7 @@ def main(today=frozenset(), sourced=None):
         PAVE[ci] = out
 
     # ---- back to the edges' own frames and grids
+    realE = {CH[ci][0][i]["ei"] for ci, i in TWIN}                     # (ROADSALL, flags & 16) one-way roads whose real edges the plan holds
     for ci, ch in enumerate(chains):
         if ci not in PAVE: continue
         X = Xs[ci]; shFull = SHIFT[ci]; out = PAVE[ci]; S, ends, x0 = CH[ci]
@@ -1201,7 +1216,7 @@ def main(today=frozenset(), sourced=None):
             keep = [bool(out[0] and out[0][1].get(ei)), bool(out[1] and out[1][1].get(ei))]
             if not fwd: keep.reverse()
             frm, to = e["prof"], newProf[ei]
-            plan[ei] = (frm, to if to != frm else 255, s0 + k0 * st, len(ks), None if e["bridge"] else knots, (2 if keep[0] else 0) | (4 if keep[1] else 0))
+            plan[ei] = (frm, to if to != frm else 255, s0 + k0 * st, len(ks), None if e["bridge"] else knots, (2 if keep[0] else 0) | (4 if keep[1] else 0) | (16 if DIVIDED and ei in realE else 0))
             stats["edges planned"] += 1; stats["km planned"] += ln / 1000.0
             if to != frm: stats["edges with their lane count changed"] += 1
     stats["chain ends: met section to section (mitred)"] = len(NEXT)
@@ -1224,6 +1239,7 @@ def main(today=frozenset(), sourced=None):
         for kn in knots: buf += struct.pack("<hhh", *kn)
     open(dst, "wb").write(buf)
     print(f"lane plan: {ne} edges, {len(buf)} bytes -> {dst}")
+    if DIVIDED: print('  divided roads, samples (10 m): ' + '; '.join('%s %d' % q for q in sorted(divd.items())))
     for k in sorted(stats): print(f"  {k}: {stats[k]:.1f}")
     if rep:
         os.makedirs(rep, exist_ok=True)
