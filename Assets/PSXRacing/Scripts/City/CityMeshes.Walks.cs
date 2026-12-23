@@ -1264,6 +1264,11 @@ namespace PSXRacing.City
         public static bool CurbWingsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CURBWINGS") != "0";
         /// <summary>A cut's wing: lip to full curb along the walk, outside the apron.</summary>
         const float CurbCutWingM = 5.0f;
+        /// <summary>(ROADSALL-63) With the surveyed drives (one every 8 m on a street of small lots) a 5 m wing leaves no kerb between two of
+        /// them. On the small streets a dropped kerb then comes back up over this much on each side. The big streets (class 2 and up: where a car
+        /// rides up on the walk at speed: all of launch spots 7) keep the 5 m, and so does a walk's ramp end.</summary>
+        const float SurveyCutWingM = 2.5f; static float cutWingNow = CurbCutWingM;
+        static float CutWingOf(CityMap map, int edge) => map.surveyLotsFrom >= 0 && edge >= 0 && edge < map.edges.Length && map.edges[edge].cls <= 1 ? SurveyCutWingM : CurbCutWingM;
         /// <summary>The walk's ROLLED curb along a street (not at a corner): the 11 cm
         /// face over 22 cm, the nose at 15 cm 40 cm out (the steep one: 10 and 25 cm).</summary>
         const float WalkRollFaceOut = 0.22f, WalkRollNoseOut = 0.40f;
@@ -1318,7 +1323,7 @@ namespace PSXRacing.City
             bool any = false;
             for (int j = 0; j <= steps; j++)
             {
-                float t = (float)j / steps, u = t * len, d = float.MaxValue, dA = float.MaxValue;
+                float t = (float)j / steps, u = t * len, d = float.MaxValue, dA = float.MaxValue, dR = float.MaxValue;
                 for (int q = 0; q + 1 < wingCutU.Count; q += 2)
                 {
                     float u0 = wingCutU[q], u1 = wingCutU[q + 1];
@@ -1327,8 +1332,10 @@ namespace PSXRacing.City
                     if (cs3NoCutNow) dA = Mathf.Min(dA, dd); else d = Mathf.Min(d, dd);
                 }
                 // a walk's ramp end (its width to 0, at a junction mouth) eases in the same way
-                foreach (float ru in wingRampU) d = Mathf.Min(d, Mathf.Abs(ru - u));
-                float c = d == float.MaxValue ? 1f : Mathf.Lerp(CurbCutShare, 1f, LineModel.Smooth(d / CurbCutWingM));
+                foreach (float ru in wingRampU) dR = Mathf.Min(dR, Mathf.Abs(ru - u));
+                if (map.surveyLotsFrom < 0) { d = Mathf.Min(d, dR); dR = float.MaxValue; }
+                float c = d == float.MaxValue ? 1f : Mathf.Lerp(CurbCutShare, 1f, LineModel.Smooth(d / cutWingNow));
+                if (dR != float.MaxValue) c = Mathf.Min(c, Mathf.Lerp(CurbCutShare, 1f, LineModel.Smooth(dR / CurbCutWingM)));
                 // a ramp end's zero width keeps the full share (it is collapsed onto the foot)
                 if (Mathf.Lerp(wA, wB, t) <= 0f) c = 1f;
                 float ak = dA == float.MaxValue ? 1f : LineModel.Smooth(dA / Cs3ApronEaseM);
@@ -1624,6 +1631,7 @@ namespace PSXRacing.City
                         float ru = (sections[k].s - sA) / sSpan * len;
                         if (ru > -CurbCutWingM && ru < len + CurbCutWingM) wingRampU.Add(ru);
                     }
+                cutWingNow = CutWingOf(map, e.index);
                 anyCut = CurbCutWings(map, o, eA, eB, outA, outB, wA, wB, len, steps);
             }
             else

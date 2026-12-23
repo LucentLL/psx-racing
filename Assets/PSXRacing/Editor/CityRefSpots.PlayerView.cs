@@ -33,7 +33,11 @@ namespace PSXRacing.EditorTools
             string Pts(IEnumerable<Vector2> q) { var b = new System.Text.StringBuilder(); foreach (var v in q) b.Append(' ').Append(v.x.ToString("0.00", c)).Append(',').Append(v.y.ToString("0.00", c)); return b.ToString(); }
             for (int i = 0; i < CityMeshes.SurveyMouthCount; i++) { var m = CityMeshes.SurveyMouthForTools(i); var d = CityMeshes.SurveyDriveForTools(map, trims, i); var e = map.edges[m.edge]; var P = e.PointAt(Mathf.Clamp(m.s, 0f, e.length)); L.Add($"M {i} {m.poly - map.surveyLotsFrom} {(d != null ? 1 : 0)}" + Pts(d != null ? d.quad : new[] { P })); }
             for (int i = 0; i < map.lots.Length; i++) if (map.lots[i].survey == 0) L.Add($"L {i} {(map.lots[i].aisleOnly ? 1 : 0)}" + Pts(map.lots[i].ring));
-            for (int i = 0; map.footprints != null && i < map.footprints.Length; i++) { var f = map.footprints[i]; if (f != null && !f.replaced && f.pts != null && f.pts.Length >= 3) L.Add($"F {i} 0" + Pts(f.pts)); }
+            for (int i = 0; map.footprints != null && i < map.footprints.Length; i++) { var f = map.footprints[i]; if (f != null && !f.replaced && f.pts != null && f.pts.Length >= 3) L.Add($"F {i} {(f.style == 3 || f.gable ? 1 : f.style == 4 ? 2 : 0)}" + Pts(f.pts)); }
+            // the houses that are no footprint of the map (frontage gables, fill houses, prefabs, trailers), a box each; what has a shop front is F ... 2
+            var bl = CityBuildings.Precompute(map); int t0 = int.MaxValue, t1 = int.MinValue, u0 = int.MaxValue, u1 = int.MinValue;
+            foreach (var e in map.edges) { var q = e.PointAt(e.length * 0.5f); int tx = Mathf.FloorToInt(q.x / 256f), tz = Mathf.FloorToInt(q.y / 256f); t0 = Mathf.Min(t0, tx); t1 = Mathf.Max(t1, tx); u0 = Mathf.Min(u0, tz); u1 = Mathf.Max(u1, tz); }
+            for (int tx = t0; tx <= t1; tx++) for (int tz = u0; tz <= u1; tz++) foreach (var h in CityHouses.HousesOf(map, trims, bl, tx, tz)) if (h.IsHome && h.kind >= 3) { var a = h.u * h.hu; var b = h.V * h.hv; L.Add($"H {h.kind} 1" + Pts(new[] { h.c - a - b, h.c + a - b, h.c + a + b, h.c - a + b })); }
             foreach (var e in map.edges)
             {
                 if (e.a == e.b || e.tunnel || e.length < 0.5f) continue; int n = Mathf.Max(1, Mathf.CeilToInt(e.length / 6f)); var A = new List<Vector2>(); var B = new List<Vector2>();

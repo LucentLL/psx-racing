@@ -318,6 +318,9 @@ namespace PSXRacing.City
                 if (OverPropLot(map.lots[i])) { continue; }
                 tileLots.Add(i);
             }
+            // (ROADSALL-63) a lot of the map that the survey cut into pieces: every piece after the first stands behind the surveyed lots in the list,
+            // so those were laid first and its stall rows were lost (South Boulevard's big car park). The map's own lots go first.
+            if (map.surveyLotsFrom >= 0) { int at = 0; for (int k = 0; k < tileLots.Count; k++) { int li = tileLots[k]; if (map.lots[li].survey != 0) continue; if (k > at) { tileLots.RemoveAt(k); tileLots.Insert(at, li); } at++; } }
             if (tileLots.Count > 0 && LotRoadCutOn && fanFloorTrims != null)
             {
                 long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
