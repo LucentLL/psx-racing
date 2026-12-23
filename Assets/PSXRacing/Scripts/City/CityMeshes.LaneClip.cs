@@ -271,19 +271,17 @@ namespace PSXRacing.City
         /// square metres came out as anything, nought too, and a piece of nought was thrown away: holes in the grass beside the road with the sky in them (University City
         /// Boulevard, today's city too; the same subtraction cuts the ground for the tracks). Summed from the piece's own first point it is right.
         /// PSX_CITY_CLIPAREA=1 (OFF: as before, vertex for vertex).</summary>
-        public static readonly bool ClipAreaOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CLIPAREA") == "1";
-        /// <summary>Tools: pieces of 0.05 m2 and more the old sum would have thrown away, with the switch on.</summary>
+        public static bool ClipAreaOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CLIPAREA") == "1";   // (not readonly: the census builds each tile both ways)
+        /// <summary>Tools: pieces of 0.05 m2 and more the old sum throws away (on: kept); a trace hears of each with the switch on or off.</summary>
         public static int ClipAreaKept; public static float ClipAreaKeptM2; public static System.Action<Vector3, float> ClipAreaTrace;
         static float LcArea(List<Vector3> p)
         {
-            float s = 0f;
-            if (ClipAreaOn)
-            {
-                var f = p[0]; float r = 0f, old = 0f; for (int i = 0; i < p.Count; i++) { var u = p[i]; var w = p[(i + 1) % p.Count]; r += (u.x - f.x) * (w.z - f.z) - (w.x - f.x) * (u.z - f.z); old += u.x * w.z - w.x * u.z; }
-                r = Mathf.Abs(0.5f * r); if (r >= 0.05f && Mathf.Abs(0.5f * old) <= 1e-4f) { ClipAreaKept++; ClipAreaKeptM2 += r; ClipAreaTrace?.Invoke(f, r); } return r;
-            }
-            for (int i = 0; i < p.Count; i++) { var u = p[i]; var w = p[(i + 1) % p.Count]; s += u.x * w.z - w.x * u.z; }
-            return Mathf.Abs(0.5f * s);
+            float old = 0f;
+            for (int i = 0; i < p.Count; i++) { var u = p[i]; var w = p[(i + 1) % p.Count]; old += u.x * w.z - w.x * u.z; }
+            old = Mathf.Abs(0.5f * old); if (!ClipAreaOn && ClipAreaTrace == null) return old;
+            var f = p[0]; float r = 0f; for (int i = 1; i + 1 < p.Count; i++) { var u = p[i]; var w = p[i + 1]; r += (u.x - f.x) * (w.z - f.z) - (w.x - f.x) * (u.z - f.z); }
+            r = Mathf.Abs(0.5f * r); if (old <= 1e-4f && r > 1e-4f) { if (r >= 0.05f) { ClipAreaKept++; ClipAreaKeptM2 += r; } ClipAreaTrace?.Invoke(f, r); }
+            return ClipAreaOn ? r : old;
         }
 
         /// <summary>The part of a planar polygon on the inside (left, the band being anticlockwise) or the outside of
