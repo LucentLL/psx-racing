@@ -223,7 +223,7 @@ namespace PSXRacing.EditorTools
                     if (Vector3.Dot(n, N) >= cone) near.Add(t);
                 }
                 var face = GlassPatches(near, weld, P, tris, N);
-                if (GlassPartRule) face = GlassPart(face, P, tris, log, side);
+                if (GlassPartRule) face = FlatPiece(GlassPart(face, P, tris, log, side), weld, P, tris, log, side);
                 N = Normal(face, P, tris, out Vector3 C);
                 Vector3 A = Vector3.Cross(Vector3.up, N);
                 if (A.sqrMagnitude < 1e-6f) { log.Append($"   {(side < 0 ? "L" : "R")}: glass faces up/down\n"); continue; }
@@ -516,6 +516,55 @@ namespace PSXRacing.EditorTools
             }
             log.Append($"   {(side < 0 ? "L" : "R")}: glass part {best.Count} of {face.Count} tris, {w * 100f:0.0}x{h * 100f:0.0} cm in the patch {wAll * 100f:0.0}x{hAll * 100f:0.0}\n");
             return best;
+        }
+
+        /// <summary>
+        /// (cars3-1222) THE GLASS IS ONE FLAT PIECE. On the Viper GTS the patch is the glass, the housing's rear rim and the face of the
+        /// stalk; the stalk makes the patch so tall that the glass part looked "too small in it", the whole patch was kept and the live
+        /// picture was painted on rim and stalk. So: pieces joined by welded corners with less than 8 degrees between their faces; when the
+        /// patch leaves the plane of its biggest piece (by 6 mm or 20 degrees) and that piece holds half of the area or more, it is the
+        /// glass. Tested on every row of the table: only the Viper's changes.
+        /// </summary>
+        static List<int> FlatPiece(List<int> face, int[] weld, Vector3[] P, int[] tris, StringBuilder log, float side)
+        {
+            int n = face.Count;
+            if (n < 2) return face;
+            var nn = new Vector3[n]; var ar = new float[n]; var comp = new int[n]; float all = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                int t = face[i];
+                var x = Vector3.Cross(P[tris[t + 1]] - P[tris[t]], P[tris[t + 2]] - P[tris[t]]);
+                ar[i] = x.magnitude * 0.5f; nn[i] = x.normalized; all += ar[i]; comp[i] = i;
+            }
+            int Find(int a) { while (comp[a] != a) a = comp[a]; return a; }
+            float cos8 = Mathf.Cos(8f * Mathf.Deg2Rad);
+            for (int i = 0; i < n; i++)
+                for (int j = i + 1; j < n; j++)
+                {
+                    if (Vector3.Dot(nn[i], nn[j]) <= cos8) continue;
+                    bool shares = false;
+                    for (int a = 0; a < 3 && !shares; a++)
+                        for (int b = 0; b < 3; b++)
+                            if (weld[tris[face[i] + a]] == weld[tris[face[j] + b]]) { shares = true; break; }
+                    if (shares) comp[Find(i)] = Find(j);
+                }
+            var area = new Dictionary<int, float>();
+            int big = Find(0);
+            for (int i = 0; i < n; i++) { int r = Find(i); area.TryGetValue(r, out float v); area[r] = v + ar[i]; }
+            foreach (var kv in area) if (kv.Value > area[big]) big = kv.Key;
+            if (area[big] < 0.5f * all) return face;
+            var piece = new List<int>();
+            for (int i = 0; i < n; i++) if (Find(i) == big) piece.Add(face[i]);
+            Vector3 N = Normal(piece, P, tris, out Vector3 C);
+            bool leaves = false;
+            for (int i = 0; i < n && !leaves; i++)
+            {
+                if (Vector3.Dot(nn[i], N) < 0.94f) leaves = true;
+                for (int k = 0; k < 3; k++) if (Mathf.Abs(Vector3.Dot(P[tris[face[i] + k]] - C, N)) > 0.006f) leaves = true;
+            }
+            if (!leaves) return face;
+            log.Append($"   {(side < 0 ? "L" : "R")}: the glass is the flat piece of {area[big] * 1e4f:0} cm2; {(all - area[big]) * 1e4f:0} cm2 of rim or stalk left out\n");
+            return piece;
         }
 
         static void Extents(List<int> sel, Vector3[] P, int[] tris, Vector3 N, out float w, out float h)

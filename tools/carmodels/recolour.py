@@ -3,7 +3,9 @@
 # (panel lines, wheel arch falloff) times the new colour. Lamps, trim, glass and the alpha class stay as delivered.
 # LIVERIES is read by stage_carhd.py (the HD sets) and by the conversion that makes the 512 sheets, so the tiers agree.
 # Usage: py -I recolour.py <colour_hd.png> <matmask_hd.png> <out.png> <r,g,b sRGB>
-import sys
+#        py -I recolour.py --shell <key> <HD stage folder> <out folder for the new HD sets> <converted folder>
+#          (a shell of OWN: colour + normal + ORM per colour at HD, and the 512 sheet beside the delivered one)
+import os, shutil, sys
 import numpy as np
 from PIL import Image
 
@@ -16,6 +18,20 @@ LIVERIES = {
         'gt_coupe_92_white_512x256': (226, 227, 223),
     }),
 }
+
+# (12-23) the owner's saloon is the body of twelve catalog cars, all of them cream: the colours those cars have in the catalog.
+# {shell: (delivered sheet, {game sheet: sRGB paint})}. Its mask stops at the panels; the sheet's padding round them is the
+# paint too (mips read it), so the paint spreads from the mask over texels of its own hue, SPREAD px at most.
+OWN = {
+    'sedan_98': ('sedan_98_512x256', {
+        'sedan_98_white_512x256': (222, 223, 219),
+        'sedan_98_silver_512x256': (158, 161, 166),
+        'sedan_98_blue_512x256': (24, 44, 104),
+        'sedan_98_dark_red_512x256': (104, 14, 26),
+        'sedan_98_green_512x256': (20, 58, 40),
+    }),
+}
+SPREAD, HUE = 52, .06
 
 def _lin(v):
     v = np.asarray(v, np.float64) / 255
@@ -34,7 +50,27 @@ def paint(rgba, mask, rgb):
     out[..., :3] = np.where(m[..., None] > 0, _srgb(mix), rgba[..., :3]).astype(np.uint8)
     return out
 
-if __name__ == '__main__':
+def spread(rgba, mask):
+    '''the mask with its paint grown over the padding of the same hue'''
+    l = _lin(rgba[..., :3]); on = mask[..., 3] > 127; n = l / np.maximum(l.sum(-1, keepdims=True), 1e-6); hue = np.median(n[on], 0)
+    ok = (np.abs(n - hue).max(-1) < HUE / 2) & (l.max(-1) > .03); a = on.copy()
+    for _ in range(SPREAD):
+        b = (a | np.roll(a, 1, 0) | np.roll(a, -1, 0) | np.roll(a, 1, 1) | np.roll(a, -1, 1)) & (ok | on)   # (the sheet wraps)
+        if (b == a).all(): break
+        a = b
+    out = mask.copy(); out[..., 3] = np.where(a & ~on, 255, mask[..., 3]); return out
+
+def shell(key, stage, out, conv):
+    name, colours = OWN[key]; hd = f'{stage}/{key}__{name}_hd'; os.makedirs(out, exist_ok=True)
+    c = np.asarray(Image.open(hd + '.png').convert('RGBA')); m = spread(c, np.asarray(Image.open(f'{stage}/{key}_matmask_hd.png').convert('RGBA')))
+    low = np.asarray(Image.open(f'{conv}/{name}.png').convert('RGBA')); ml = np.zeros(low.shape, np.uint8); ml[..., 3] = np.asarray(Image.fromarray(m[..., 3]).resize(low.shape[1::-1], Image.BOX))
+    for n, rgb in colours.items():
+        Image.fromarray(paint(c, m, rgb), 'RGBA').save(f'{out}/{key}__{n}_hd.png', compress_level=6)
+        for t in ('_normal', '_orm'): shutil.copyfile(f'{hd}{t}.png', f'{out}/{key}__{n}_hd{t}.png')
+        Image.fromarray(paint(low, ml, rgb), 'RGBA').save(f'{conv}/{n}.png', compress_level=6); print('livery', n)
+
+if __name__ == '__main__' and sys.argv[1] == '--shell': shell(*sys.argv[2:6])
+elif __name__ == '__main__':
     src, mask, dst, rgb = sys.argv[1:5]
     c = np.asarray(Image.open(src).convert('RGBA')); m = np.asarray(Image.open(mask).convert('RGBA'))
     Image.fromarray(paint(c, m, [int(x) for x in rgb.split(',')]), 'RGBA').save(dst, compress_level=6)

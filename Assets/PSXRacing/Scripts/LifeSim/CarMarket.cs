@@ -678,6 +678,21 @@ namespace PSXRacing.LifeSim
             return -1;
         }
 
+        /// <summary>The rows the starter lanes draw one of this family from. A starter is a car that IS this body, by its
+        /// hand rule (KeyFor(c, false)) AND as 12-05 drew it (KeyBeforeFit). The first keeps out the rows 12-05's mapping only
+        /// PLACED on these bodies (a supermini wearing the Civic as a placeholder is not an EG Civic); the second keeps out a
+        /// row whose own shell was a first build and wore another body. That is the SILEIGHTY: on 12-22 it got its own body
+        /// back, but in this list it would move the draw of every seeded career, so better bodies
+        /// (CarModelLibrary.OwnFit) do not count here. With PSX_CARS_OWN=0 the two keys are one.</summary>
+        public static List<CarSpec> StarterPool(int body)
+        {
+            var pool = new List<CarSpec>();
+            foreach (var c in CarCatalog.All)
+                if (!c.IsRaceCar && StarterBodyOf(CarModelLibrary.KeyFor(c, false)) == body
+                                 && StarterBodyOf(CarModelLibrary.KeyBeforeFit(c)) == body) pool.Add(c);
+            return pool;
+        }
+
         /// <summary>One car off each starter body, in a random order: the
         /// first for the BEATER lane, the second for USED. Nulls when the
         /// catalog has neither, so the price-band picks take over.</summary>
@@ -687,16 +702,7 @@ namespace PSXRacing.LifeSim
             var picks = new List<CarSpec>();
             for (int b = 0; b < StarterBodies.Length; b++)
             {
-                var pool = new List<CarSpec>();
-                foreach (var c in CarCatalog.All)
-                    // A starter is a car that IS this body, by its hand rule (KeyFor(c, false)) AND as it is
-                    // drawn (KeyFor(c)). The first keeps out the rows 12-05's mapping only PLACED on these
-                    // bodies (a supermini wearing the Civic as a placeholder is not an EG Civic); the second
-                    // keeps out a row whose own shell was a first build and now wears another body (the
-                    // SILEIGHTY was a 180SX starter and is drawn as a placeholder coupe). With
-                    // PSX_CARS_OWN=0 the two keys are one and the pool is what it was.
-                    if (!c.IsRaceCar && StarterBodyOf(CarModelLibrary.KeyFor(c, false)) == b
-                                     && StarterBodyOf(CarModelLibrary.KeyFor(c)) == b) pool.Add(c);
+                var pool = StarterPool(b);
                 if (pool.Count > 0) picks.Add(pool[Random.Range(0, pool.Count)]);
             }
             if (picks.Count == 0) return;

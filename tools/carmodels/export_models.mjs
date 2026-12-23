@@ -48,7 +48,9 @@ const MODELS = [
   { key: 'daytona_69',   obj: `${pack}/American/muscle/muscle.obj`,
     skins: /^(?!.*_(black|white|no)_stripe$)/ },
 
-  { key: 'bmw_e30',      obj: `${pack}/European/2door_saloon/2door_saloon.obj` },
+  // (12-23, wheel-paint-check.py: a twentieth of its tread lay on the paint beside the tyre's picture, a texel too far out)
+  { key: 'bmw_e30',      obj: `${pack}/European/2door_saloon/2door_saloon.obj`,
+    treadUv: { size: 128, move: [{ from: [89.7, 23.7, 92.3, 26.6], by: [-1, 0] }, { from: [93.4, 20.1, 96.1, 23.0], by: [-2, 0] }] } },
   { key: 'audi_saloon',  obj: `${pack}/European/4_door_saloon/4_door_saloon.obj` },
   { key: 'euro_hatch',   obj: `${pack}/European/compact_hatchback/compact_hatchback.obj` },
   { key: 'volvo_estate', obj: `${pack}/European/estate/estate.obj` },
@@ -259,9 +261,12 @@ const MODELS = [
 // converted/midship_coupe_v31, the 2048 sheet box-filtered to 512x256.
   // 2026-12-21 evening (cars2-1221): NSX_Yellow_HD_v41 down / up (14,998 body tris with mirrors, pods and wipers,
   // was 75,716; no clear cover); rims + tyres -> wheelsheet.py, textures/wheel.png. converted/midship_coupe_v41.
-  { key: 'midship_coupe', obj: `${here}/converted/midship_coupe_v41/midship_coupe_v41.obj`,
+  { key: 'midship_coupe', plateSeat: { x: [0.2, 0.224], z: 2.1, y: [[0.3, 0.3], [0.351, 0.334], [0.477, 0.492], [0.502, 0.514], [0.56, 0.56]] },
+    obj: `${here}/converted/midship_coupe_v41/midship_coupe_v41.obj`,
     lampsUp: `${here}/converted/midship_coupe_v41/midship_coupe_v41_up.obj`,
     tex: `${here}/converted/midship_coupe_v41`, skins: /^midship_coupe_yellow_512x256$/,
+    // his pipes end 18 mm before the bumper line; on both reference NSXs it is 85 to 125 mm, at the same height
+    exhaust: { box: { x: [0, 0.66], y: [0.15, 0.33], z: [1.8, 2.26] }, inside: 0.095, y: 0.267, hold: 1.99 },
     gt4LengthM: 4.430 },
   { key: 'classic_roadster', obj: `${ownerCars}/Classic_Roadster_PSX/classic_roadster.obj`,
     tex: `${ownerCars}/Classic_Roadster_PSX`, skins: /^roadster_atlas_256$/,
@@ -281,7 +286,8 @@ const MODELS = [
   // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Miata_NA_HD_v15 closed / raised (body 14,287 / 15,115 tris with
   // the detachable mirrors; 2048x1024 HD set box-filtered to the 512 sheet; opaque lamp optics, no clear cover; daisy
   // rims + 185 tyres are separate modules -> wheelsheet.py, textures/wheel.png), converted/roadster_na_popup_v15.
-  { key: 'roadster_na_popup', obj: `${here}/converted/roadster_na_popup_v15/roadster_na_popup_v15.obj`,
+  // exhaust (tools/exhaust-check.py, 12-23): 15 mm up in its cut-out
+  { key: 'roadster_na_popup', exhaust: { box: { x: [0.33, 0.58], y: [0.24, 0.39], z: [1.69, 1.95] }, inside: 0, y: 0.309 }, obj: `${here}/converted/roadster_na_popup_v15/roadster_na_popup_v15.obj`,
     lampsUp: `${here}/converted/roadster_na_popup_v15/roadster_na_popup_v15_up.obj`,
     tex: `${here}/converted/roadster_na_popup_v15`, skins: /^roadster_na_red_512x256$/,
     gt4LengthM: 3.955 },
@@ -308,7 +314,10 @@ const MODELS = [
   // hd2sheet.py), converted/hatch_83_popup_v20. Its stock wheels are separate
   // rim + tyre modules with their own textures: wheelsheet.py merges each corner
   // into Wheel_XX on a dedicated textures/wheel.png (the baker's "wheel" sheet).
-  { key: 'hatch_83_popup', obj: `${here}/converted/hatch_83_popup_v20/hatch_83_popup_v20.obj`,
+  // exhaust: the pipe ended 7 mm BEHIND the bumper line; on both reference AE86s 64 and 69 mm before it, 0.275 up. The
+  // silencer sits where theirs does: it stays, the pipe is shortened
+  { key: 'hatch_83_popup', exhaust: { box: { x: [0.37, 0.57], y: [0.22, 0.36], z: [1.57, 2.2] }, inside: 0.066, y: 0.315, hold: 1.944, silencer: { to: 1.944, y: 0.323 } },
+    obj: `${here}/converted/hatch_83_popup_v20/hatch_83_popup_v20.obj`,
     lampsUp: `${here}/converted/hatch_83_popup_v20/hatch_83_popup_v20_up.obj`,
     tex: `${here}/converted/hatch_83_popup_v20`, skins: /^hatch_83_white_black_512x256$/,
     gt4LengthM: 4.205, parts: ['Body', 'MirrorAssembly_L', 'MirrorAssembly_R', 'MirrorGlass_L', 'MirrorGlass_R', 'Taillight_Lenses'] },
@@ -350,6 +359,19 @@ const MODELS = [
   // clear "headlight overcover" goes to the covers by the material rule.
   { key: 'rally_coupe_98', obj: `${here}/converted/rally_coupe_98_v12/rally_coupe_98_v12.obj`,
     tex: `${here}/converted/rally_coupe_98_v12`, skins: /^rally_coupe_98_blue_512x256$/,
+    // delivered 28 mm BEHIND the bumper line, 0.20 m up, 0.56 m off the middle, the silencer in full view; the reference
+    // 22B: 46 mm inside, 0.287 up in a cut-out of the bumper, 0.352 off the middle, no silencer to be seen. This bumper
+    // has no cut-out: the tip sits right under its edge (0.240), the silencer goes up behind it
+    exhaust: { box: { x: [0.4, 0.7], y: [0.1, 0.3], z: [1.8, 2.25] }, inside: 0.046, y: 0.240, x: 0.352, silencer: { to: 2.075, y: 0.300 } },
+    corners: [{ why: 'mirror glass into its housing', objects: /^MirrorGlass_[LR]$/, list: [
+      [[0.789126, 0.898209, -0.457286], [0.775200, 0.898200, -0.457300]], [[0.789126, 0.974485, -0.457286], [0.767500, 0.974500, -0.457000]],
+      [[0.765073, 0.936347, -0.457286], [0.743300, 0.936300, -0.457300]], [[0.897356, 0.910921, -0.457286], [0.878900, 0.910900, -0.457300]],
+      [[0.899764, 0.936347, -0.457286], [0.878000, 0.936300, -0.457300]], [[0.875711, 0.898209, -0.457286], [0.861800, 0.898200, -0.457300]],
+      [[0.897356, 0.961773, -0.457286], [0.875600, 0.961800, -0.457300]], [[0.875711, 0.974485, -0.457286], [0.853900, 0.974500, -0.457300]],
+      [[0.889839, 0.970070, -0.457286], [0.868100, 0.970100, -0.457300]], [[0.832418, 0.975899, -0.457286], [0.810600, 0.975900, -0.457300]],
+      [[0.832418, 0.896795, -0.457286], [0.819100, 0.896800, -0.457300]], [[0.774997, 0.970070, -0.457286], [0.753700, 0.970100, -0.456600]],
+      [[0.767481, 0.961773, -0.457286], [0.746100, 0.961800, -0.456700]], [[0.767481, 0.910921, -0.457286], [0.749000, 0.910900, -0.457300]],
+      [[0.774997, 0.902624, -0.457286], [0.759400, 0.902600, -0.457300]], [[0.889839, 0.902624, -0.457286], [0.874200, 0.902600, -0.457300]]] }],
     gt4LengthM: 4.365,
     parts: ['Body', 'MirrorFoot_L', 'MirrorFoot_R', 'MirrorHousing_L', 'MirrorHousing_R', 'MirrorGlass_L', 'MirrorGlass_R'] },
 
@@ -366,7 +388,8 @@ const MODELS = [
   // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Fairlady_280Z_HD_v06 (301 light brown metallic; body + mirrors
   // 11,212 tris, its first HD set; stock rim + tyre modules -> wheelsheet.py, textures/wheel.png) replaces the
   // 10-10 first build on the same row, scaled as v01 was to the row's 4.305 m. converted/longnose_71_v06.
-  { key: 'longnose_71', obj: `${here}/converted/longnose_71_v06/longnose_71_v06.obj`,
+  // exhaust (tools/exhaust-check.py, 12-23): the pipe hung 20 mm free under the valance
+  { key: 'longnose_71', exhaust: { box: { x: [0.44, 0.53], y: [0.24, 0.34], z: [1.55, 2.08] }, inside: 0, y: 0.286 }, obj: `${here}/converted/longnose_71_v06/longnose_71_v06.obj`,
     tex: `${here}/converted/longnose_71_v06`, skins: /^longnose_71_brown_512x256$/,
     gt4LengthM: 4.305 },
   // 2026-11-11: EvoVI_HD_Textured_v17 (GSR, reference blue; 10,000 tris; HD
@@ -375,7 +398,10 @@ const MODELS = [
   // are left off; the mirror inserts stay.
   // 2026-12-17 (cars-props-1217 round 2): the owner's newest finished delivery (glb2obj -> wheelsheet -> hd2sheet; see HANDOFF).
   // EvoVI_HD_Textured_v21: its two clear headlamp covers go to the covers; GSR rims + tyres on textures/wheel.png.
-  { key: 'rally_sedan_99', obj: `${here}/converted/rally_sedan_99_v21/rally_sedan_99_v21.obj`,
+  // exhaust: stood 4 cm past the bumper's lower edge and half inside it; on the reference Evo VI it ends with the edge, whole
+  // in sight in a notch. This bumper has no notch: the pipe goes right under the edge and 1 cm past it
+  { key: 'rally_sedan_99', exhaust: { box: { x: [0.34, 0.57], y: [0.19, 0.43], z: [1.32, 2.2] }, inside: 0.047, y: 0.316 },
+    obj: `${here}/converted/rally_sedan_99_v21/rally_sedan_99_v21.obj`,
     tex: `${here}/converted/rally_sedan_99_v21`, skins: /^rally_sedan_99_blue_512x256$/,
     gt4LengthM: 4.350, dropMtl: /fitted_clear_optical_covers/ },
   // 2026-11-01: TypeX_Refined_v08_White headlights down/up, converted/fastback_96_v08;
@@ -383,7 +409,10 @@ const MODELS = [
 // 2026-11-16: TypeX_White_HD_v13 (11-15: both 10,000-tri poses on the v12
 // panel paths, soft recesses at the bumper steps and lamp joins; 2048 HD
 // PBR), converted/fastback_96_v13; the sealed-beam Lens_L/R are covers.
-  { key: 'fastback_96', obj: `${here}/converted/fastback_96_v13/fastback_96_v13.obj`,
+  // exhaust: ended 8 mm before the bumper line and hung 18 mm lower than on the reference Type X (81 mm, 0.228 up)
+  { key: 'fastback_96', plateSeat: { x: [0.17, 0.198], z: 2.15, y: [[0.235, 0.235], [0.314, 0.294], [0.322, 0.302], [0.438, 0.46], [0.451, 0.473], [0.53, 0.53]] },
+    exhaust: { box: { x: [0.36, 0.67], y: [0.12, 0.26], z: [1.45, 2.31] }, inside: 0.081, y: 0.227 },
+    obj: `${here}/converted/fastback_96_v13/fastback_96_v13.obj`,
     lampsUp: `${here}/converted/fastback_96_v13/fastback_96_v13_up.obj`,
     tex: `${here}/converted/fastback_96_v13`, skins: /^fastback_96_white_512x256$/,
     gt4LengthM: 4.520, parts: ['Body', 'MirrorGlass_L', 'MirrorGlass_R'] },
@@ -418,7 +447,10 @@ const MODELS = [
   // 2026-11-27 (cars-1127): Silvia_S13_HD_v07 (9,992 tris: front bumper and
   // sills re-sectioned, twin tips; README + Validation.json), converted/coupe_88_v07.
   // (Silvia_S13_HD_v13 was tried in cars2-1221 and left out: its door and glass normals ripple in the reflections.)
-  { key: 'coupe_88', obj: `${here}/converted/coupe_88_v07/coupe_88_v07.obj`,
+  // the plate's cut-out is 34 mm too low for a US plate: from the chase camera it hung 20 mm under the bumper, its holder 44.
+  { key: 'coupe_88', plateSeat: { x: [0.2145, 0.3], z: 2.1, y: [[0.422, 0.422], [0.46, 0.494], [0.4725, 0.5065], [0.487, 0.514], [0.531, 0.531]], drawn: true,
+      blank: { x: [0, 0.16], y: [0.27, 0.475], z: [2.203, 2.216] } },
+    obj: `${here}/converted/coupe_88_v07/coupe_88_v07.obj`,
     tex: `${here}/converted/coupe_88_v07`, skins: /^coupe_88_green_512x256$/,
     gt4LengthM: 4.470, dropMtl: /^Fluted_front_glazing$/, cover: /glazing/i },
   // 2026-12-21 (cars-1221): FC_1987_Bronze_HD_v06 closed / raised (body 11,036 / 11,616 with mirrors, wipers, rear
@@ -432,7 +464,8 @@ const MODELS = [
   // stop, mirrors and parked wipers; the four headlamp covers go to the covers; no cabin any more). The windows wear an
   // untextured tint: stage_carhd_fix.py paints it once into an unused block of the sheet and `uvPin.at` puts every
   // window corner on it. Rims + tyres -> wheelsheet.py, textures/wheel.png. converted/lux_coupe_97_v13.
-  { key: 'lux_coupe_97', obj: `${here}/converted/lux_coupe_97_v13/lux_coupe_97_v13.obj`,
+  { key: 'lux_coupe_97', plateSeat: { x: [0.198, 0.23], z: 2.4, y: [[0.288, 0.288], [0.394, 0.379], [0.517, 0.537], [0.602, 0.602]] },
+    obj: `${here}/converted/lux_coupe_97_v13/lux_coupe_97_v13.obj`,
     tex: `${here}/converted/lux_coupe_97_v13`, skins: /^lux_coupe_97_garnet_512x256$/,
     gt4LengthM: 4.900, dropMtl: /optical_outer_glass/,
     uvPin: { objects: ['Window_Backlight', 'Window_Door_L', 'Window_Door_R', 'Window_Quarter_L', 'Window_Quarter_R',
@@ -442,12 +475,22 @@ const MODELS = [
   // converted/gt_liftback_88_v05.
   // 2026-12-21 evening (cars2-1221): MA70_TurboA_HD_v06, v05 with re-seated parked wipers (152 tris each; every map
   // byte-identical to v05's). converted/gt_liftback_88_v06.
-  { key: 'gt_liftback_88', obj: `${here}/converted/gt_liftback_88_v06/gt_liftback_88_v06_up.obj`,
+  // cars3-1222: lamps DOWN in daylight like every other pop-up. The delivery has only the raised pose, so gt_liftback_88_v06.obj
+  // is ours: v06 with each lamp pod folded about its rear edge until its lid lies in the bonnet. Replace it when a lamps-down body comes.
+  // exhaust (tools/exhaust-check.py, 12-23): seen in PC137 from the chase camera, both tips hung 65 mm free under the bumper with
+  // road round them, the silencer with them; up until the mouths meet the edge
+  { key: 'gt_liftback_88', plateSeat: { x: [0.155, 0.2], z: 2.1, y: [[0.567, 0.567], [0.657, 0.648], [0.8, 0.807], [0.884, 0.884]] },
+    exhaust: { box: { x: [0.3, 0.53], y: [0.2, 0.33], z: [1.76, 2.23] }, inside: 0, y: 0.305 }, obj: `${here}/converted/gt_liftback_88_v06/gt_liftback_88_v06.obj`,
+    lampsUp: `${here}/converted/gt_liftback_88_v06/gt_liftback_88_v06_up.obj`,
     tex: `${here}/converted/gt_liftback_88_v06`, skins: /^gt_liftback_88_black_512x256$/,
     gt4LengthM: 4.620, dropMtl: /sealed-beam_outer_glass/ },
   // 2026-12-17 (cars-props-1217 r2): Camaro67_SS350_HD_v04 (14,930 body + steel rims / tyres on textures/wheel.png); the
   // 512 sheet's alpha (the material class) comes from its matmask: the delivered colour alpha is surface data.
   { key: 'pony_coupe_67', obj: `${here}/converted/pony_coupe_67_v04/pony_coupe_67_v04.obj`,
+    // delivered with both mirror heads looking 20 degrees OUTWARD: the far one showed the driver its back. 40 back in, as
+    // the other shells' mirrors stand (12-22)
+    turn: { why: 'mirror heads turned to the driver', objects: /^Mirror(Housing|Glass)_[LR]$/, box: { x: [0.80, 0.95], y: [0.86, 0.97], z: [-0.24, -0.11] },
+            pivot: [0.8700, -0.1750], deg: 40 },
     tex: `${here}/converted/pony_coupe_67_v04`, skins: /^pony_coupe_67_blue_512x256$/ },
   // THE OWNER'S 2026-11-26/27 SN95 (cars-1127, "You can add/update the models
   // 11/26 and 11/27"): SN95_AtlanticBlue_HD_v10, an unbadged 1996 pony coupe
@@ -486,7 +529,9 @@ const MODELS = [
   // cover) is gone: no shell carries one any more. 2048x1024 HD set box-filtered to the 512 sheet (hd2sheet.py);
   // rims and tyres on a dedicated textures/wheel.png (wheelsheet.py). converted/liftback_95_v20.
   // 2026-12-17 (cars-props-1217 round 2): the owner's newest finished delivery (glb2obj -> wheelsheet -> hd2sheet; see HANDOFF).
-  { key: 'liftback_95', obj: `${here}/converted/liftback_95_v23/liftback_95_v23.obj`,
+  // exhaust (tools/exhaust-check.py, 12-23): 4 mm up, as far as the bumper's lip lets it; the box ends under that lip
+  { key: 'liftback_95', plateSeat: { x: [0.19, 0.248], z: 2.0, y: [[0.329, 0.329], [0.368, 0.356], [0.5, 0.514], [0.568, 0.568]] },
+    exhaust: { box: { x: [0.26, 0.51], y: [0.17, 0.3185], z: [1.6, 2.13] }, inside: 0, y: 0.2805, hold: 1.66, welded: 1 }, obj: `${here}/converted/liftback_95_v23/liftback_95_v23.obj`,
     tex: `${here}/converted/liftback_95_v23`, skins: /^liftback_95_512x256$/,
     gt4LengthM: 4.380, dropMtl: /^Clear_lens$/ },
   // 2026-10-10: roadster_99 v07 (3,636 tris), converted/roadster_99_v07, its
@@ -549,7 +594,10 @@ const MODELS = [
   // set). The delivery has NO wheels ("production wheel library IDs are pending"): the game's own v09 R32 wheels
   // are carried over onto the v17 mounts (2-3 mm apart, same 0.316 m radius) on textures/wheel.png = the v09 atlas
   // (carry_wheels.py). converted/gtr_89_v17.
-  { key: 'gtr_89', obj: `${here}/converted/gtr_89_v17/gtr_89_v17.obj`,
+  // exhaust: ended 17 mm before the bumper line, on the reference R32 33; the height is right
+  { key: 'gtr_89', plateSeat: { x: [0.26, 0.3], z: 2.1, y: [[0.367, 0.367], [0.402, 0.398], [0.437, 0.42], [0.536, 0.572], [0.58, 0.604], [0.65, 0.65]] },
+    exhaust: { box: { x: [0.37, 0.63], y: [0.19, 0.37], z: [1.69, 2.28] }, inside: 0.033 },
+    obj: `${here}/converted/gtr_89_v17/gtr_89_v17.obj`,
     tex: `${here}/converted/gtr_89_v17`, skins: /^gtr_89_512x256$/, gt4LengthM: 4.545,
     parts: ['Body', 'Spoiler', 'Mirror_L', 'Mirror_R', 'MirrorGlass_L', 'MirrorGlass_R', 'ColoredLamp_Lenses'] },
   // 2026-11-01: Accord_Coupe_Independent_v09 (Nighthawk black), converted/coupe_03_v09;
@@ -564,7 +612,12 @@ const MODELS = [
   // flap and parked wipers now kept too; the two Accord_Clear_Cover headlamp covers go to the covers by dropMtl).
   // Its 680 rim + 320 tyre per corner are painted off the BODY atlas, so conv2 merged Rim_XX + Tire_XX into
   // Wheel_XX (UVs untouched, no wheel sheet), as v18's wheels were. converted/coupe_03_v23 (v18 folder kept).
-  { key: 'coupe_03', obj: `${here}/converted/coupe_03_v23/coupe_03_v23.obj`,
+  // exhaust: the tips stood 11 cm past the bumper's lower edge like two rods and everything hung under it (silencers 98 mm).
+  // On the reference Accord coupe tip and edge end together, 0.268 up. This bumper tucks further under, its edge is 0.245 up
+  // at z 2.13: tips right under it and 4 cm past, silencers behind it, 44 mm nearer the middle (reference 0.515) or their
+  // outer corners come through the bumper
+  { key: 'coupe_03', exhaust: { box: { x: [0.5, 0.73], y: [0.13, 0.26], z: [1.7, 2.26] }, inside: 0.231, y: 0.216, x: 0.575, hold: 2.063, silencer: { to: 2.07, y: 0.265 } },
+    obj: `${here}/converted/coupe_03_v23/coupe_03_v23.obj`,
     tex: `${here}/converted/coupe_03_v23`, skins: /^coupe_03_512x256$/, gt4LengthM: 4.680,
     dropMtl: /^Accord_Clear_Cover$/ },
   // 2026-11-01, three new hand-only shells:
@@ -579,7 +632,8 @@ const MODELS = [
   // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): C5_DarkBowlingGreen_HD_v07 closed / raised (non-wheel 16,658
   // tris; the two clear Lens_L/R covers go to the covers / covers_up; five-spoke 17 / 18 in rims + tyres are
   // separate modules -> wheelsheet.py, textures/wheel.png; its first HD set), converted/fixed_roof_99_v07.
-  { key: 'fixed_roof_99', obj: `${here}/converted/fixed_roof_99_v07/fixed_roof_99_v07.obj`,
+  // exhaust (tools/exhaust-check.py, 12-23): 12 mm up, the four mouths under the arch of the bumper instead of below it
+  { key: 'fixed_roof_99', exhaust: { box: { x: [0.06, 0.65], y: [0.22, 0.35], z: [1.73, 2.15] }, inside: 0, y: 0.286 }, obj: `${here}/converted/fixed_roof_99_v07/fixed_roof_99_v07.obj`,
     lampsUp: `${here}/converted/fixed_roof_99_v07/fixed_roof_99_v07_up.obj`,
     tex: `${here}/converted/fixed_roof_99_v07`, skins: /^fixed_roof_99_green_512x256$/,
     gt4LengthM: 4.566, parts: ['Body', 'HeadlightCarrier_L', 'HeadlightCarrier_R', 'MirrorGlass_L', 'MirrorGlass_R',
@@ -593,16 +647,20 @@ const MODELS = [
     tex: `${here}/converted/gt_coupe_92_v11`, skins: /^gt_coupe_92_(red|black|blue|silver|white)_512x256$/ },
   // 2026-12-17 (cars-props-1217 round 2): the owner's newest finished delivery (glb2obj -> wheelsheet -> hd2sheet; see HANDOFF).
   // Mustang_HD_v09: steel rims + tyres on textures/wheel.png; its first HD set.
-  { key: 'pony_fastback_69', obj: `${here}/converted/pony_fastback_69_v09/pony_fastback_69_v09.obj`,
-    tex: `${here}/converted/pony_fastback_69_v09`, skins: /^pony_fastback_69_blue_512x256$/ },
+  // exhaust (tools/exhaust-check.py, 12-23): the tips hung 47 mm free under the valance
+  { key: 'pony_fastback_69', exhaust: { box: { x: [0.43, 0.51], y: [0.18, 0.3], z: [2.02, 2.27] }, inside: 0, y: 0.271 }, obj: `${here}/converted/pony_fastback_69_v09/pony_fastback_69_v09.obj`,
+    tex: `${here}/converted/pony_fastback_69_v09`, skins: /^pony_fastback_69_blue_512x256$/, closeRims: true },
   // 2026-12-13 (cars-1213): Kenmeri_Silver_HD_v04 (landed 18:28 that day, complete: README, hashes, ZIP; non-wheel
   // 15,596 tris; the clear Headlight_Lenses go to the covers; steel rims + tyres are separate modules ->
   // wheelsheet.py, textures/wheel.png; its first HD set), kept at its delivered size as v03 was (wb 2.610).
   // converted/gt_hardtop_73_v04.
   // 2026-12-14 (cars-1214): Kenmeri_Silver_HD_v07 (the rear body repair: bumper corners, lamp seats, the crease
   // under the rear glass; non-wheel 14,902 tris), converted/gt_hardtop_73_v07.
-  { key: 'gt_hardtop_73', obj: `${here}/converted/gt_hardtop_73_v07/gt_hardtop_73_v07.obj`,
-    tex: `${here}/converted/gt_hardtop_73_v07`, skins: /^gt_hardtop_73_silver_512x256$/,
+  // exhaust: the two big pipes are the car's and stay in sight, but they ended 32 mm BEHIND the chrome bumper and the
+  // silencer hung 133 mm under the valance. No reference model of this car: pipes just before the bumper, right under the edge
+  { key: 'gt_hardtop_73', exhaust: { box: { x: [0.44, 0.69], y: [0.15, 0.3], z: [1.95, 2.41] }, inside: 0.030, y: 0.264 },
+    obj: `${here}/converted/gt_hardtop_73_v07/gt_hardtop_73_v07.obj`,
+    tex: `${here}/converted/gt_hardtop_73_v07`, skins: /^gt_hardtop_73_silver_512x256$/, closeRims: true,
     dropMtl: /^Headlight_clear/ },
   // 2026-10-18: R34_Bayside_Blue v05 (every R34 GT-R) and Charger_Independent
   // v01 (the Charger 440 R/T `70), via glb2obj.py. The R34's two clear covers
@@ -621,7 +679,8 @@ const MODELS = [
   // 10,268 + the one door mirror 340 tris, no clear cover; pressed five-slot road wheels + redline tyres are
   // separate modules -> wheelsheet.py, textures/wheel.png; its first HD set) replaces Charger_Independent_v01 under
   // the same key (the catalog's one Charger row of the owner's, the 440 R/T `70). converted/charger_70_v06.
-  { key: 'charger_70', obj: `${here}/converted/charger_70_v06/charger_70_v06.obj`,
+  // exhaust (tools/exhaust-check.py, 12-23): the mouths hung 21 mm free under the edge
+  { key: 'charger_70', exhaust: { box: { x: [0.33, 0.45], y: [0.31, 0.39], z: [2.5, 2.67] }, inside: 0, y: 0.365 }, obj: `${here}/converted/charger_70_v06/charger_70_v06.obj`,
     tex: `${here}/converted/charger_70_v06`, skins: /^charger_70_512x256$/, gt4LengthM: 5.283 },
   // 2026-10-26: the owner's fourth-generation turbo liftback
   // (Supra_MKIV_GlossBlack_v37: unbadged, gloss black, 10,000 tris; mirrors in
@@ -640,9 +699,20 @@ const MODELS = [
   // wheels ON the body atlas, two clear headlamp covers -> the covers; its first HD set and mask). The sheet's alpha
   // is a finish weight in this delivery: stage_carhd_fix.py turns it into the game's 128 / 255 class. The far mesh
   // is NOT taken (the far level is wired for the pack's kit only). converted/sedan_98_v11.
-  { key: 'sedan_98', obj: `${here}/converted/sedan_98_v11/sedan_98_v11.obj`,
-    tex: `${here}/converted/sedan_98_v11`, skins: /^sedan_98_512x256$/, gt4LengthM: 4.680,
-    dropMtl: /^Accord_Clear_Cover$/ },
+  // exhaust: the tip stood 14 cm past the bumper's lower edge and the silencer hung 137 mm under it; on the reference Accord
+  // sedan tip and edge end together, 0.248 up, silencer 0.25. This bumper's edge is 0.248 up at z 2.16, the floor 0.22: tip
+  // right under the edge and 5 cm past it, silencer into the floor
+  { key: 'sedan_98', plateSeat: { x: [0.2, 0.212], z: 2.1, y: [[0.579, 0.579], [0.672, 0.656], [0.8, 0.816], [0.9, 0.9]] },
+    exhaust: { box: { x: [0.42, 0.63], y: [0.1, 0.22], z: [1.88, 2.3] }, inside: 0.148, y: 0.210, hold: 2.155, silencer: { to: 2.16, y: 0.225 } },
+    obj: `${here}/converted/sedan_98_v11/sedan_98_v11.obj`,
+    tex: `${here}/converted/sedan_98_v11`, skins: /^sedan_98(_(white|silver|blue|dark_red|green))?_512x256$/, gt4LengthM: 4.680,
+    dropMtl: /^Accord_Clear_Cover$/,
+    // the mirrors' feet stood 60 mm further back than the arm needs, before the glass's lower inner corner as the driver
+    // sees it: 9 % of the far picture (12-22)
+    corners: [{ why: 'mirror feet clear of the glass', objects: /^MirrorFoot_[LR]$/, list: [
+      [[0.7571, 0.9885, -0.6284], [0.7571, 0.9885, -0.6700]], [[0.7597, 0.9905, -0.5880], [0.7597, 0.9905, -0.6480]],
+      [[0.7817, 0.9885, -0.6284], [0.7817, 0.9885, -0.6700]], [[0.7843, 0.9905, -0.5880], [0.7843, 0.9905, -0.6480]],
+      [[0.7884, 0.9244, -0.5870], [0.7884, 0.9244, -0.6380]], [[0.8131, 0.9244, -0.5870], [0.8131, 0.9244, -0.6380]]] }] },
   // 2026-12-14 (cars-1214): the three service liveries of Crown_Victoria_Traffic_v11 (see crown_victoria).
   { key: 'fullsize_taxi', obj: `${here}/converted/fullsize_taxi_v11/fullsize_taxi_v11.obj`,
     tex: `${here}/converted/fullsize_taxi_v11`, skins: /^fullsize_taxi_512x256$/, gt4LengthM: 5.385 },
@@ -747,6 +817,243 @@ function wheelSlot(name) {
   return m ? `wheel_${m[1].toUpperCase()}` : null;
 }
 
+/// THE EXHAUST RULE (12-22, the NSX v41 and the 22B v12: pipes that stand out behind the bumper and hang under it, in
+/// the delivered files). A step of the export, not an edit of the converted mesh, so that the next delivery goes
+/// through it too. In game metres, nose at -Z, after the car has its scale (the 22B's pipe was its rearmost point: the
+/// scale is taken from the file as delivered and nothing but the exhaust moves).
+///   box    |x|, y and z limits; every connected part that lies wholly inside one is the exhaust
+///   inside how far the tip must end before the rearmost point of the bodywork (under 0.6 m)
+///   y, x   height and |x| of the tip's middle (left out = as delivered); sideways the whole exhaust goes, hold or not
+///   hold   parts up to this z stay, the pipe behind it is shortened; left out = the whole exhaust moves as one piece
+///   welded 1 or -1: a pipe that is one mesh with the floor, on that side; needs `hold` past its foremost ring; keep the box clear of the bumper's lip
+///   silencer { to, y }: what lies up to this z (as delivered) gets its middle at this height instead of the tip's
+/// The numbers come from the detailed reference models of the real cars (Cars/References); of the '73 there is none. A tip that already ends far
+/// enough inside is not pulled out. No part in the box = an error: measure the new delivery, do not drop the rule.
+function seatExhaust(m, src, what) {
+  if (!m.exhaust) return;
+  const R = m.exhaust, id = new Map(), par = [];
+  const key = i => { const k = src.v[i - 1].map(n => n.toFixed(4)).join(' '); if (!id.has(k)) { id.set(k, par.length); par.push(par.length); } return id.get(k); };
+  const root = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
+  const faces = src.objects.filter(o => !wheelSlot(o.name) && (!m.parts || m.parts.includes(o.name))).flatMap(o => o.faces);
+  for (const f of faces) for (const c of f) par[root(key(c.v))] = root(key(f[0].v));
+  const parts = new Map();
+  for (const f of faces) for (const c of f) { const r = root(key(c.v)); if (!parts.has(r)) parts.set(r, new Set()); parts.get(r).add(c.v); }
+  const inBox = p => Math.abs(p[0]) >= R.box.x[0] && Math.abs(p[0]) <= R.box.x[1] && p[1] >= R.box.y[0] && p[1] <= R.box.y[1] && p[2] >= R.box.z[0] && p[2] <= R.box.z[1];
+  const own = new Set(); let rear = -Infinity;
+  for (const s of parts.values()) if ([...s].every(i => inBox(src.v[i - 1]))) for (const i of s) own.add(i);
+  // `welded`: the pipe is one mesh with the floor, so it is the faces that lie wholly in the box; its foremost ring holds on (`hold`)
+  if (R.welded) for (const f of faces) if (f.every(c => inBox(src.v[c.v - 1]) && src.v[c.v - 1][0] * R.welded > 0)) for (const c of f) own.add(c.v);
+  if (!own.size) throw new Error(`${m.key}: exhaust rule finds no part in its box (${what}): measure this delivery and set the box`);
+  for (const s of parts.values()) for (const i of s) { const p = src.v[i - 1]; if (!own.has(i) && p[1] < 0.6) rear = Math.max(rear, p[2]); }
+  const P = [...own].map(i => src.v[i - 1]), z0 = P.map(p => p[2]), end = Math.max(...P.map(p => p[2])), tip = P.filter(p => p[2] > end - 0.012);
+  const mid = k => { const a = tip.map(p => k ? p[1] : Math.abs(p[0])); return (Math.min(...a) + Math.max(...a)) / 2; };
+  const dz = Math.min(0, rear - R.inside - end), dy = R.y === undefined ? 0 : R.y - mid(1), dx = R.x === undefined ? 0 : R.x - mid(0);
+  for (const p of P) {
+    let w = 1, z = p[2] + dz;
+    if (R.hold !== undefined) { const t = Math.max(0, (p[2] - R.hold) / (end - R.hold)); z = p[2] + dz * t; w = Math.min(1, t / 0.3); }
+    p[0] += Math.sign(p[0]) * dx; p[1] += dy * w; p[2] = z;
+  }
+  const mm = n => (n * 1000).toFixed(0);
+  if (R.silencer) {
+    const S = P.filter((p, i) => z0[i] <= R.silencer.to), ys = S.map(p => p[1]);
+    if (!S.length) throw new Error(`${m.key}: exhaust rule finds no silencer up to z ${R.silencer.to} (${what})`);
+    const up = R.silencer.y - (Math.min(...ys) + Math.max(...ys)) / 2;
+    for (const p of S) p[1] += up;
+  }
+  report.push(`${m.key.padEnd(14)} exhaust (${what}): ${own.size} vertices; tip ended ${mm(end - rear)} mm behind the bodywork, now ${mm(end + dz - rear)}; ${R.hold === undefined ? 'moved' : 'shortened'} ${mm(-dz)} mm, raised ${mm(dy)}, sideways ${mm(dx)}`);
+}
+
+/// THE NUMBER PLATE'S SEAT (`plateSeat`, 12-23: recesses cut for a smaller plate than the 305 x 152 mm of a US car, tools/plate-check.py).
+/// Heights at the tail are mapped through `y` [[as delivered, as wanted], ...], straight between the pairs, nothing outside them;
+/// in full where |x| <= x[0], not at all past x[1], only behind z. Everything there moves together, so walls, rims and trim stay
+/// closed. Game metres, before the car is lowered on its smaller tyres. A seat with no corner in it is an error.
+///   drawn  true = the drawing stays where it is on the car while the corners move over it (a two-tone line would bend with them)
+///   blank  { x, y, z }: the delivery's own plate (every connected part wholly in the box, |x|) is taken out; the game mounts its own
+function openPlateSeat(m, src, what) {
+  if (!m.plateSeat) return;
+  const { x: X, y: Y, z } = m.plateSeat; let n = 0, most = 0;
+  if (m.plateSeat.blank) takePart(m, src, m.plateSeat.blank, `plate of the delivery (${what})`);
+  const to = y => { for (let i = 1; i < Y.length; i++) if (y >= Y[i - 1][0] && y <= Y[i][0]) return Y[i - 1][1] + (y - Y[i - 1][0]) / (Y[i][0] - Y[i - 1][0]) * (Y[i][1] - Y[i - 1][1]); return y; };
+  const by = src.v.map(p => p[2] < z || Math.abs(p[0]) >= X[1] ? 0 : (to(p[1]) - p[1]) * Math.min(1, (X[1] - Math.abs(p[0])) / (X[1] - X[0])));
+  if (m.plateSeat.drawn) for (const o of src.objects) if (!wheelSlot(o.name)) for (const f of o.faces) {
+    if (!f.every(c => c.vt) || !f.some(c => Math.abs(by[c.v - 1]) > 1e-6)) continue;
+    // the face's own drawing continued in its plane to where each corner goes: d = a * e1 + b * e2 (least squares, d straight up)
+    const P = f.map(c => src.v[c.v - 1]), T = f.map(c => src.vt[c.vt - 1]), sub = (a, b) => a.map((q, i) => q - b[i]), dot = (a, b) => a.reduce((t, q, i) => t + q * b[i], 0);
+    let e1, e2, t1, t2, D = 0;
+    for (let i = 1; i < f.length - 1; i++) { const a = sub(P[i], P[0]), b = sub(P[i + 1], P[0]), k = dot(a, a) * dot(b, b) - dot(a, b) ** 2; if (k > D) [e1, e2, t1, t2, D] = [a, b, sub(T[i], T[0]), sub(T[i + 1], T[0]), k]; }
+    if (D < 1e-14) continue;
+    f.forEach((c, i) => {
+      const d = by[c.v - 1]; if (Math.abs(d) < 1e-6) return;
+      const p = e1[1] * d, q = e2[1] * d, a = (p * dot(e2, e2) - q * dot(e1, e2)) / D, b = (q * dot(e1, e1) - p * dot(e1, e2)) / D;
+      src.vt.push([T[i][0] + a * t1[0] + b * t2[0], T[i][1] + a * t1[1] + b * t2[1]]); c.vt = src.vt.length;
+    });
+  }
+  src.v.forEach((p, i) => { const d = by[i]; if (Math.abs(d) > 1e-6) { p[1] += d; n++; most = Math.max(most, Math.abs(d)); } });
+  if (!n) throw new Error(`${m.key}: plateSeat finds no corner (${what}): measure this delivery, tools/plate-check.py`);
+  report.push(`${m.key.padEnd(14)} plate seat (${what}): ${n} corners, at most ${(most * 1000).toFixed(0)} mm`);
+}
+
+/// Every connected part of the bodywork that lies wholly in the box (|x|, y, z, game metres) is left out. None = an error.
+function takePart(m, src, box, why) {
+  const id = new Map(), par = [], key = i => { const k = src.v[i - 1].map(n => n.toFixed(4)).join(' '); if (!id.has(k)) { id.set(k, par.length); par.push(par.length); } return id.get(k); };
+  const root = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; }, objs = src.objects.filter(o => !wheelSlot(o.name));
+  for (const o of objs) for (const f of o.faces) for (const c of f) par[root(key(c.v))] = root(key(f[0].v));
+  const out = new Set(), inside = p => ['x', 'y', 'z'].every((a, k) => { const q = k ? p[k] : Math.abs(p[0]); return q >= box[a][0] && q <= box[a][1]; });
+  for (const o of objs) for (const f of o.faces) for (const c of f) if (!inside(src.v[c.v - 1])) out.add(root(key(c.v)));
+  let n = 0; for (const o of objs) o.faces = o.faces.filter(f => out.has(root(key(f[0].v))) || (n++, false));
+  if (!n) throw new Error(`${m.key}: ${why}: no part in the box: measure this delivery`);
+  report.push(`${m.key.padEnd(14)} ${why}: ${n} faces left out`);
+}
+
+/// A REPAIR OF SINGLE CORNERS that must outlive the next export (12-22: the 22B's mirror glass, set into its housing in
+/// the game's OBJ by 3a7ac70f, would have been lost with the first re-export). `corners`: [as delivered, as repaired]
+/// for the +x side, in game metres; the -x side is its mirror image. A corner that is not there is an error.
+function moveCorners(m, src, what) {
+  for (const R of m.corners || []) {
+    const ids = new Set(src.objects.filter(o => R.objects.test(o.name)).flatMap(o => o.faces.flat().map(c => c.v)));
+    let n = 0; const jobs = [];
+    for (const [a, b] of R.list) for (const side of [1, -1]) {
+      const hit = [...ids].filter(i => { const p = src.v[i - 1]; return Math.hypot(p[0] - side * a[0], p[1] - a[1], p[2] - a[2]) < 2e-4; });
+      if (!hit.length) throw new Error(`${m.key}: ${R.why} (${what}): no corner at ${side * a[0]} ${a[1]} ${a[2]}: measure this delivery, tools/mirror-fit-check.py`);
+      for (const i of hit) jobs.push([i, [side * b[0], b[1], b[2]]]);
+    }
+    for (const [i, p] of jobs) { src.v[i - 1] = p; n++; }
+    report.push(`${m.key.padEnd(14)} ${R.why} (${what}): ${n} corners`);
+  }
+}
+
+/// A MIRROR HEAD TURNED TO THE DRIVER (`turn`, 12-22: both heads of the '67 looked 20 degrees OUTWARD, the far one's glass
+/// away from the driver). Every connected part of the named objects that lies wholly in the box (|x|, y, z, game metres)
+/// turns by `deg` about the vertical through `pivot` [x, z], places and normals; the -x side is the mirror image. Positive
+/// = the glass (it faces +Z) toward the car's middle. No part in the box is an error. DoorMirrors.Table.cs carries the
+/// same turn.
+function turnMirrors(m, src, what) {
+  if (!m.turn) return;
+  const R = m.turn, id = new Map(), par = [];
+  const key = i => { const k = src.v[i - 1].map(n => n.toFixed(4)).join(' '); if (!id.has(k)) { id.set(k, par.length); par.push(par.length); } return id.get(k); };
+  const root = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
+  const faces = src.objects.filter(o => R.objects.test(o.name)).flatMap(o => o.faces);
+  for (const f of faces) for (const c of f) par[root(key(c.v))] = root(key(f[0].v));
+  const parts = new Map();
+  for (const f of faces) { const r = root(key(f[0].v)); if (!parts.has(r)) parts.set(r, []); parts.get(r).push(f); }
+  const inBox = p => ['x', 'y', 'z'].every((a, k) => { const q = k ? p[k] : Math.abs(p[0]); return q >= R.box[a][0] && q <= R.box[a][1]; });
+  const vs = new Map(), ns = new Map(); let heads = 0;
+  for (const fs of parts.values()) {
+    if (!fs.every(f => f.every(c => inBox(src.v[c.v - 1])))) continue;
+    heads++;
+    for (const f of fs) for (const c of f) { const side = Math.sign(src.v[c.v - 1][0]); vs.set(c.v, side); if (c.vn) ns.set(`${c.vn} ${side}`, 0); }
+  }
+  if (!heads) throw new Error(`${m.key}: ${R.why} (${what}): no part in the box: measure this delivery, tools/mirror-fit-check.py`);
+  const spin = (x, z, side) => { const a = -side * R.deg * Math.PI / 180, c = Math.cos(a), n = Math.sin(a); return [x * c + z * n, z * c - x * n]; };
+  // (a normal may be shared with the other side or with a part that stays: every turned one is a new one)
+  for (const k of ns.keys()) { const [i, side] = k.split(' ').map(Number), q = src.vn[i - 1], [x, z] = spin(q[0], q[2], side); src.vn.push([x, q[1], z]); ns.set(k, src.vn.length); }
+  for (const fs of parts.values()) for (const f of fs) for (const c of f) if (vs.has(c.v) && c.vn) c.vn = ns.get(`${c.vn} ${vs.get(c.v)}`) || c.vn;
+  for (const [i, side] of vs) { const p = src.v[i - 1], px = side * R.pivot[0], [x, z] = spin(p[0] - px, p[2] - R.pivot[1], side); src.v[i - 1] = [px + x, p[1], R.pivot[1] + z]; }
+  report.push(`${m.key.padEnd(14)} ${R.why} (${what}): ${heads} parts, ${vs.size} vertices turned ${R.deg} degrees`);
+}
+
+/// THE TREAD'S PLACE ON THE SHEET MOVED ONTO RUBBER (`treadUv`): the wheel faces whose corners all lie in `from` (texels, V
+/// up) move `by` texels. No face there is an error.
+function moveTread(m, src) {
+  if (!m.treadUv) return;
+  for (const { from: [a, b, c, d], by } of m.treadUv.move) {
+    const in_ = i => { const [x, y] = src.vt[i - 1].map(t => t * m.treadUv.size); return x >= a && x <= c && y >= b && y <= d; }; let n = 0;
+    for (const o of src.objects) if (wheelSlot(o.name)) for (const f of o.faces) if (f.every(k => k.vt && in_(k.vt))) { n++; for (const k of f) { const t = src.vt[k.vt - 1]; src.vt.push([t[0] + by[0] / m.treadUv.size, t[1] + by[1] / m.treadUv.size]); k.vt = src.vt.length; } }
+    if (!n) throw new Error(`${m.key}: treadUv finds no wheel face at ${a} ${b}: look at tools/wheel-paint-check.py`);
+    report.push(`${m.key.padEnd(14)} tread moved on the sheet by ${by} texels: ${n} faces`);
+  }
+}
+
+/// THE RIMS CLOSED ON THE INSIDE (`closeRims`, 12-22: the '69 and the '73, whose barrel has one side only: from low down
+/// one looked through the far wheel, and from beside it between the spokes through the whole car). A dark disc on the
+/// tyre's own open ring, both sides, two triangles an edge; its texel is the mean of the ring's (rubber). Nothing moves,
+/// no extent changes. A tyre without exactly one such ring is an error: the delivery has changed, look whether it still
+/// needs the disc.
+function closeRims(m, src) {
+  if (!m.closeRims) return;
+  const said = [];
+  for (const o of src.objects) {
+    if (!wheelSlot(o.name)) continue;
+    const id = new Map(), par = [];
+    const key = i => { const k = src.v[i - 1].map(n => n.toFixed(4)).join(' '); if (!id.has(k)) { id.set(k, par.length); par.push(par.length); } return id.get(k); };
+    const root = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
+    for (const f of o.faces) for (const c of f) par[root(key(c.v))] = root(key(f[0].v));
+    const P = [...new Set(o.faces.flat().map(c => c.v))].map(i => src.v[i - 1]);
+    const mid = [0, 1, 2].map(k => (Math.min(...P.map(p => p[k])) + Math.max(...P.map(p => p[k]))) / 2);
+    const rad = i => { const p = src.v[i - 1]; return Math.hypot(p[1] - mid[1], p[2] - mid[2]); };
+    let far = 0, tyre = -1;
+    for (const f of o.faces) for (const c of f) if (rad(c.v) > far) { far = rad(c.v); tyre = root(key(c.v)); }
+    const edges = new Map();
+    for (const f of o.faces) if (root(key(f[0].v)) === tyre)
+      for (let i = 0; i < f.length; i++) {
+        const a = f[i], b = f[(i + 1) % f.length], ka = key(a.v), kb = key(b.v), k = ka < kb ? `${ka} ${kb}` : `${kb} ${ka}`;
+        if (!edges.has(k)) edges.set(k, []); edges.get(k).push([a, b]);
+      }
+    const ring = [...edges.values()].filter(e => e.length === 1).map(e => e[0]).filter(e => e.every(c => Math.abs(src.v[c.v - 1][0]) < Math.abs(mid[0])));
+    const ends = new Map(); for (const e of ring) for (const c of e) ends.set(key(c.v), (ends.get(key(c.v)) || 0) + 1);
+    if (ring.length < 8 || ends.size !== ring.length || [...ends.values()].some(n => n !== 2))
+      throw new Error(`${m.key}: closeRims finds no single open ring on the inside of ${o.name}'s tyre (${ring.length} edges, ${ends.size} corners)`);
+    const mean = (pool, pick) => { const L = ring.map(e => pool[pick(e[0]) - 1]); return L[0].map((_, k) => L.reduce((a, p) => a + p[k], 0) / L.length); };
+    src.v.push(mean(src.v, c => c.v)); src.vt.push(mean(src.vt, c => c.vt)); src.vn.push([-Math.sign(mid[0]), 0, 0], [Math.sign(mid[0]), 0, 0]);
+    const at = (v, out) => ({ v, vt: src.vt.length, vn: src.vn.length - (out ? 0 : 1) }), hub = src.v.length;
+    for (const [a, b] of ring) for (const out of [false, true]) {
+      const f = out ? [at(a.v, out), at(b.v, out), at(hub, out)] : [at(b.v, out), at(a.v, out), at(hub, out)];
+      f.mtl = o.faces[0].mtl; o.faces.push(f);
+    }
+    said.push(`${o.name} ${2 * ring.length}`);
+  }
+  report.push(`${m.key.padEnd(14)} rims closed on the inside, triangles: ${said.join(', ')}`);
+}
+
+/// SMOOTH PANES (12-23: the coordinator saw the S13's rear window mirror a cloud in facets; ten more shells break one because
+/// the normals of their glass bend from triangle to triangle). panes.json (panes.py) names the glass faces by their centres
+/// and gives one smooth surface for each window; here those faces take its normals, in the body and its lamps-up twin. No
+/// corner moves; the neighbours keep their own normals. A pane that is not all there is an error: a new delivery, run panes.py.
+const PANES = fs.existsSync(`${here}/panes.json`) ? JSON.parse(fs.readFileSync(`${here}/panes.json`, 'utf8')) : {};
+function smoothPanes(m, dir) {
+  if (!PANES[m.key]) return;
+  const down = new Map();   // window -> the corners and the area it has on the body
+  for (const file of [m.key + '.obj', m.key + '_lampsup.obj'].map(f => path.join(dir, f)).filter(f => fs.existsSync(f))) {
+    const lines = fs.readFileSync(file, 'utf8').split(/\r?\n/), v = [], vn = []; let last = 0;
+    lines.forEach((l, i) => { if (l.startsWith('v ')) v.push(l.split(/\s+/).slice(1, 4).map(Number)); else if (l.startsWith('vn ')) { vn.push(l); last = i; } });
+    const faces = lines.map((l, i) => l.startsWith('f ') ? [i, l.trim().split(/\s+/).slice(1).map(c => c.split('/'))] : null).filter(Boolean);
+    const mid = faces.map(([, f]) => [0, 1, 2].map(k => 1000 * f.reduce((a, c) => a + v[c[0] - 1][k], 0) / f.length));
+    const cell = p => p.map(x => Math.floor(x / 4)).join(' '), grid = new Map();
+    mid.forEach((p, i) => { const k = cell(p); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(i); });
+    const fresh = [], id = new Map(), said = [];
+    const at = c => v[c[0] - 1].map(x => x.toFixed(4)).join(' ');
+    const cross = f => { const [a, b, c] = f.map(q => v[q[0] - 1]), e = b.map((x, k) => x - a[k]), g = c.map((x, k) => x - a[k]); return [e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]]; };
+    const area = set => [...set].reduce((a, i) => a + Math.hypot(...cross(faces[i][1])) / 2, 0);
+    for (const S of PANES[m.key]) {
+      let lost = 0; const hit = new Set(), was = down.get(S.pane);
+      // (the lamps-up body may cut the same window into other triangles: there it is every face between the body's corners)
+      if (was) faces.forEach(([, f], i) => { if (f.every(c => was.on.has(at(c)))) { const g = cross(f), n = Math.hypot(...g); if (n > 0 && (g[0] * S.n[0] + g[1] * S.n[1] + g[2] * S.n[2]) / n > 0.5) hit.add(i); } });
+      else for (let q = 0; q < S.faces.length; q += 3) {
+        const p = S.faces.slice(q, q + 3); let best = -1, far = 1.2;
+        for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++)
+          for (const i of grid.get(cell([p[0] + 4 * a, p[1] + 4 * b, p[2] + 4 * c])) || []) { const d = Math.hypot(...mid[i].map((x, k) => x - p[k])); if (d < far && !hit.has(i)) { far = d; best = i; } }
+        if (best < 0) lost++; else hit.add(best);
+      }
+      if (was && Math.abs(area(hit) / was.area - 1) > 0.01) lost = Math.round(1000 * Math.abs(area(hit) / was.area - 1));
+      if (!was) down.set(S.pane, { on: new Set([...hit].flatMap(i => faces[i][1].map(at))), area: area(hit) });
+      if (lost) throw new Error(`${m.key}: the ${S.pane} pane is not all in ${path.basename(file)} (${lost} ${was ? 'thousandths of its area' : `of ${S.faces.length / 3} faces`}): run tools/carmodels/panes.py on this delivery`);
+      const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], K = S.k;
+      for (const i of hit) for (const c of faces[i][1]) {
+        const p = v[c[0] - 1], x = p[0], u = dot(p.map((w, k) => w - S.c[k]), S.e);
+        const hx = 2 * K[4] * x + 4 * K[5] * x ** 3 + 2 * K[6] * x * u + 2 * K[7] * x * u * u, hu = K[1] + 2 * K[2] * u + 3 * K[3] * u * u + K[6] * x * x + 2 * K[7] * x * x * u;
+        const n = [0, 1, 2].map(k => S.n[k] - S.e[k] * hu - (k ? 0 : hx)), len = Math.hypot(...n), t = 'vn ' + n.map(w => (w / len).toFixed(6)).join(' ');
+        if (!id.has(t)) { fresh.push(t); id.set(t, vn.length + fresh.length); }
+        c[2] = String(id.get(t));
+      }
+      for (const i of hit) lines[faces[i][0]] = 'f ' + faces[i][1].map(c => c.join('/')).join(' ');
+      said.push(`${S.pane} ${hit.size} faces`);
+    }
+    lines.splice(last + 1, 0, ...fresh);
+    fs.writeFileSync(file, lines.join('\n'));
+    report.push(`${m.key.padEnd(14)} smooth panes (${path.basename(file)}): ${said.join(', ')}; ${fresh.length} new normals`);
+  }
+}
+
 /// Emit one OBJ. `groups` is [{name, faces}] over the shared vertex pools,
 /// re-indexed so the file stands alone.
 function writeObj(file, src, groups, mtlName) {
@@ -798,7 +1105,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     }
     report.push(`${m.key.padEnd(14)} game files copied verbatim from ${path.relative(here, m.game)}: ${got.join(', ')}`);
   };
-  if (m.game && !m.obj) { copyGame(); continue; }
+  if (m.game && !m.obj) { copyGame(); smoothPanes(m, path.join(outRoot, m.key)); continue; }
   const src = parseObj(m.obj);
   // THE ONE EXCEPTION to "nothing here moves geometry": a model that comes
   // with a GT4 length is scaled, uniformly, to it. A car's length is its
@@ -816,6 +1123,12 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     for (const p of src.v) { p[0] *= s; p[1] *= s; p[2] *= s; }
     report.push(`${m.key.padEnd(14)} scaled x${s.toFixed(4)}: ${len.toFixed(3)} m -> GT4 ${m.gt4LengthM.toFixed(3)} m long`);
   }
+  moveCorners(m, src, 'body');
+  turnMirrors(m, src, 'body');
+  seatExhaust(m, src, 'body');
+  openPlateSeat(m, src, 'body');
+  closeRims(m, src);
+  moveTread(m, src);
   const texDir = m.tex || path.join(path.dirname(m.obj), 'textures');
   const dir = path.join(outRoot, m.key);
   fs.mkdirSync(path.join(dir, 'textures'), { recursive: true });
@@ -1044,6 +1357,10 @@ for (const m of MODELS.concat(TEST_MODELS)) {
   if (m.lampsUp) {
     const up = parseObj(m.lampsUp);
     for (const p of up.v) { p[0] *= s; p[1] *= s; p[2] *= s; }
+    moveCorners(m, up, 'lamps up');
+    turnMirrors(m, up, 'lamps up');
+    seatExhaust(m, up, 'lamps up');
+    openPlateSeat(m, up, 'lamps up');
     const upFaces = [];
     for (const o of up.objects)
       if (!wheelSlot(o.name) && (!m.parts || m.parts.includes(o.name))) upFaces.push(...o.faces.filter(f => keepFace(m, f)));
@@ -1103,6 +1420,7 @@ map_Kd textures/${first}.png
     fs.copyFileSync(path.join(texDir, 'wheel.png'), path.join(dir, 'textures', 'wheel.png'));
 
   if (m.game) copyGame();
+  smoothPanes(m, dir);
   report.push(`${m.key.padEnd(14)} body=${String(stats[m.key].faces).padStart(4)}f ` +
               `wheels=${stats[m.key + '_wheels_f'].faces}+${stats[m.key + '_wheels_r'].faces}f ` +
               `skins=${String(skins.length).padStart(2)}  ${m.parts ? 'parts=' + m.parts.join('+') : ''}`);

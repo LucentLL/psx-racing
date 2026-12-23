@@ -13,9 +13,9 @@
 //     strike); then shattered (a hole: jagged crazed remnants hang in the frame, the cabin shows
 //     through - seat backs, head restraints, the far side's glass - with the parallax of a real one).
 //   A BROKEN LAMP: its lens in shards, some of them gone.
-// The panes are found as the paint finds its glass (the sheet's dark colourless texels: there is no
-// glass submesh), told apart by the way they face, and kept off the seals by sampling the sheet round
-// the pixel (how far the paint is). No per-car art.
+// The panes are found as the paint finds its glass (the shell's material mask, R; on a shell without one the
+// sheet's dark colourless texels: there is no glass submesh), told apart by the way they face, and kept off the
+// seals by sampling round the pixel (how far the paint is). No per-car art.
 //   _PSXGlsOn   1 = this path (PSX_DMG_GLASS2); 0 = the first cut's web
 //   _PSXGlsS    pane states: x windscreen (1/3 chip, 2/3 crack, 1 web), y rear, z left, w right
 //               (tempered: 0.5 crazed, 1 shattered)
@@ -61,6 +61,16 @@ float GlsIsGlass(float3 c)
 }
 
 
+
+// WHAT A PANE IS (12-23: door pillars, black trim and dark paint broke with their window, half of a light tinted pane did not):
+// the shell's material mask where it has one (CarMatMask.cs), the colour rule where it has none. Read for a broken pane
+// only (PSXCarGlass2 is past its "nothing is broken" return); the ring round the pixel costs what it did.
+float GlsPane(float2 uv, float2 dx, float2 dy)
+{
+    UNITY_BRANCH
+    if (_CarMatMaskOn > 0.5) return tex2Dgrad(_CarMatMask, uv, dx, dy).r;
+    return GlsIsGlass(PSX_CAR_TAP(uv, dx, dy));
+}
 
 // A STONE CHIP: the pit, a broken cone ring, five short legs (6 cm across).
 float GlsChip(float2 q, float seed, float px)
@@ -207,7 +217,11 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
         }
     }
     if (dot(_PSXGlsS, float4(1, 1, 1, 1)) < 0.01) return;
-    if (GlsIsGlass(albedo) < 0.25) return;
+    float pane;
+    UNITY_BRANCH
+    if (_CarMatMaskOn > 0.5) pane = tex2Dgrad(_CarMatMask, uv, uvx, uvy).r;
+    else pane = GlsIsGlass(albedo);
+    if (pane < 0.25) return;
     if (m.y < _PSXGlsF.x - 0.03) return;                    // grilles, vents, shut lines and trim under the belt: no pane
     if (abs(m.x) > _PSXGlsF.w * 0.99) return;               // a door mirror's housing
     float3 nB = normalize(bnrm);
@@ -254,9 +268,9 @@ void PSXCarGlass2(inout float3 albedo, inout float3 N, out float flat, out float
             float a = k * 1.0471976 + imp.z * 3.0;
             float2 e = float2(cos(a), sin(a));
             float2 d1 = e * 0.035, d2 = float2(e.x * 0.866 - e.y * 0.5, e.x * 0.5 + e.y * 0.866) * 0.09;
-            near[k] = 1.0 - step(0.25, GlsIsGlass(PSX_CAR_TAP(uv + uvx * dot(ix, d1) + uvy * dot(iy, d1), uvx, uvy)));
+            near[k] = 1.0 - step(0.25, GlsPane(uv + uvx * dot(ix, d1) + uvy * dot(iy, d1), uvx, uvy));
             out1 += near[k];
-            out2 += 1.0 - step(0.25, GlsIsGlass(PSX_CAR_TAP(uv + uvx * dot(ix, d2) + uvy * dot(iy, d2), uvx, uvy)));
+            out2 += 1.0 - step(0.25, GlsPane(uv + uvx * dot(ix, d2) + uvy * dot(iy, d2), uvx, uvy));
         }
         // round 3: paint 3.5 cm away on two OPPOSITE sides - a thin dark strip (a mirror sail's outline, a trim
         // line), not a pane (a pane's edge has paint on one side only)

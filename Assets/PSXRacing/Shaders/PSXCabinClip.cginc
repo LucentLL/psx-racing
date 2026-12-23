@@ -35,4 +35,31 @@ inline void PSXCabinClip(float3 wpos)
     }
 }
 
+// THE SHELL'S OWN MIRROR GLASS, NOT DRAWN UNDER A LIVE PICTURE (12-22, DoorMirrorRig.OwnGlass). The picture stands 2 mm
+// off the shell's glass; ten kilometres from the map's middle a world position rounds to a millimetre: a precaution (at
+// 12 km no glass was measured showing through, 12-23). Asked in the MESH's own frame, before dents (`op`: exact wherever the car is): inside the picture's outline, from
+// just under the picture to just under the glass, there is no skin. _PSXMirGlass: the outline of each mirror, its
+// picture's height off the frame in metres, -1 outside; _PSXMirA / U / N: a point to across, up (-1..1) and height;
+// _PSXMirBand: how many mirrors (0 = off), and the band's two heights under the table's triangles.
+float4 _PSXMirBand;
+float4 _PSXMirA[2], _PSXMirU[2], _PSXMirN[2];
+sampler2D_float _PSXMirGlass;
+
+inline void PSXMirrorGlassClip(float3 op)
+{
+    if (_PSXCabinOn * _PSXCabinOwn * _PSXMirBand.x > 0.5)
+    {
+        float4 p = float4(op, 1.0);
+        [unroll] for (int k = 0; k < 2; k++)
+        {
+            float3 q = float3(dot(p, _PSXMirA[k]), dot(p, _PSXMirU[k]), dot(p, _PSXMirN[k]));
+            if (abs(q.x) < 1.0 && abs(q.y) < 1.0 && abs(q.z) < 0.05)
+            {
+                float h = tex2Dlod(_PSXMirGlass, float4((q.x * 0.5 + 0.5 + k) * 0.5, q.y * 0.5 + 0.5, 0.0, 0.0)).r;
+                if (q.z > h + _PSXMirBand.y && q.z < h + _PSXMirBand.z) discard;
+            }
+        }
+    }
+}
+
 #endif

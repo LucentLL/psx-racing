@@ -66,6 +66,17 @@ namespace PSXRacing.EditorTools
             { "coupe_88", "dark lower two-tone paint drawn trim" },
             { "gt_liftback_88", "dark car: side windows drawn paint" },
         };
+        /// <summary>
+        /// GLASS CARRIED ON PAST THE CAR'S CENTRE LINE (12-23). A rear window drawn as one mirrored half ends in the sheet at
+        /// the centre line; the delivered mask stops a texel or two past it. A broken pane feels for its frame 9 cm round every
+        /// pixel (PSXCarGlass.cginc), took that end for a frame and left a row of shards down the middle of the window.
+        /// Columns from-to, rows from-to (counted from the sheet's top, 512x256), the row they are copied from; no face lies there.
+        /// </summary>
+        static readonly Dictionary<string, int[]> Carry = new Dictionary<string, int[]>
+        {
+            { "sedan_98", new[] { 184, 224, 73, 78, 80 } },
+            { "gt_coupe_92", new[] { 0, 104, 167, 168, 169 } },
+        };
         const string ModelsDir = "Assets/PSXRacing/Resources/CarModels/";
         const string LampDir = "Assets/PSXRacing/Resources/CarLights/";
         const string DefaultStage = @"C:\Users\mcgee\PSXHDStage\carhd";
@@ -181,6 +192,9 @@ namespace PSXRacing.EditorTools
                 if (dm != null) Debug.LogWarning($"[CarMatMask] {delivered}: {dm.width}x{dm.height} is not the sheet {W}x{H} at a whole multiple - fallback used");
                 source = Fallback(def, sheets, W, H, px);
             }
+            if (Carry.TryGetValue(key, out var cr) && W == 512 && H == 256)
+                for (int row = cr[2]; row <= cr[3]; row++)
+                    System.Array.Copy(px, (H - 1 - cr[4]) * W + cr[0], px, (H - 1 - row) * W + cr[0], cr[1] - cr[0] + 1);
             if (dm != null) Object.DestroyImmediate(dm);
             foreach (var s in sheets) Object.DestroyImmediate(s);
 

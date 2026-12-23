@@ -87,6 +87,7 @@ namespace PSXRacing.EditorTools
                           $"eye {eye.x:0.000},{eye.y:0.000},{eye.z:0.000}");
 
                 // The mirrors' own pictures (they render from outside, shell whole).
+                ci.PreviewMirror(cam);       // the inner mirror too: it stayed black on the first shell of a run
                 ci.PreviewDoorMirrors(cam);
                 if (doors != null)
                     for (int i = 0; i < doors.Count; i++)
@@ -218,6 +219,110 @@ namespace PSXRacing.EditorTools
                        $"{(inRect > 0 ? 100f * changed / inRect : 0f):0.00}% of {inRect / (Steps - 1)} glass pixels change over {Steps} steps of 0.16 mm " +
                        $"(rect {r.xMin:0},{r.yMin:0} {r.width:0}x{r.height:0})\n");
             DriveSide.Override = null;
+        }
+
+        /// <summary>
+        /// (12-22) THE SHELL'S OWN GLASS UNDER THE LIVE PICTURE, FAR OUT. The car stood at the map's middle and 12 km east of it
+        /// (a world position rounds to 1 mm there), its own glass drawn and left out (<see cref="DoorMirrors.HideOwnGlass"/>).
+        /// The pictures are painted plain green, so every other pixel inside their outline is the car showing through; twelve
+        /// frames, the car a thousandth of a degree further round in each. PSX_MIRROR_SHELLS picks the shells. Writes
+        /// Screenshots/DoorMirrors/far_&lt;shell&gt;_&lt;place&gt;_&lt;own|out&gt;.png (the worst frame, the near mirror) and far.txt.
+        /// </summary>
+        [MenuItem("PSX Racing/Door Mirror Glass, 12 km out")]
+        public static void FarGlass()
+        {
+            var def = TrackCatalog.At(TrackCatalog.CheckVenue);
+            string only = System.Environment.GetEnvironmentVariable("PSX_SHOT_VENUE");
+            foreach (var d in TrackCatalog.All) if (d.id == (string.IsNullOrEmpty(only) ? "BeechGap" : only)) { def = d; break; }
+            if (!PSXScreenshotTool.Open(def, out var cam, out var player)) { Debug.LogError("[DoorMirror] FAR GLASS NOT RUN: no scene " + def.id); if (Application.isBatchMode) EditorApplication.Exit(1); return; }
+            string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "DoorMirrors");
+            Directory.CreateDirectory(dir);
+            var log = new System.Text.StringBuilder();
+            var globals = Object.FindFirstObjectByType<PSXGlobals>();
+            if (globals != null && globals.sun != null) { TimeOfDay.Apply(TimeOfDay.Noon, globals.sun); globals.Apply(); }
+            var t = player.transform;
+            var box = player.GetComponent<BoxCollider>();
+            var body = player.GetComponent<CarBody>();
+            var cv = Object.FindFirstObjectByType<CockpitView>();
+            DriveSide.Override = false;
+            ChaseCamera.PreviewView(ChaseCamera.View.Cockpit);
+            string shells = System.Environment.GetEnvironmentVariable("PSX_MIRROR_SHELLS");
+            if (string.IsNullOrEmpty(shells)) shells = "rx7_fd_93,sedan_98,rally_sedan_99,pony_coupe_67";
+            var green = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+            var g16 = new Color32[16]; for (int i = 0; i < 16; i++) g16[i] = new Color32(0, 255, 0, 255);
+            green.SetPixels32(g16); green.Apply(false);
+            const int W = 1280, H = 720, Frames = 12;
+            var rt = new RenderTexture(W, H, 24, RenderTextureFormat.ARGB32); rt.Create();
+            var tex = new Texture2D(W, H, TextureFormat.RGBA32, false);
+            Vector3 start = t.position; Quaternion turn = t.rotation;
+            float keepNear = cam.nearClipPlane, keepFov = cam.fieldOfView;
+            foreach (var key0 in shells.Split(','))
+            {
+                string key = key0.Trim();
+                var shell = CarModelLibrary.Load(key);
+                if (shell == null || shell.key != key || body == null || box == null) { Debug.LogError("[DoorMirror] no shell " + key); continue; }
+                t.SetPositionAndRotation(start, turn);
+                body.Apply(shell, 0);
+                Physics.SyncTransforms();
+                if (cv != null) cv.PreviewShow(true);
+                var ci = player.GetComponentInChildren<CockpitInterior>(true);
+                if (ci == null) { Debug.LogError("[DoorMirror] no CockpitInterior"); break; }
+                ci.Refit(); ci.Show(true, true); ci.Tick(0f, null);
+                var doors = ci.Doors;
+                if (doors == null) { log.Append($"{key}: no live mirrors\n"); continue; }
+                ci.PreviewDoorMirrors(cam);
+                foreach (var mr in ci.GetComponentsInChildren<MeshRenderer>(true))
+                    if (mr.name == "Glass_L" || mr.name == "Glass_R") mr.sharedMaterial.SetTexture("_FaceTex", green);
+                Vector3 eye = ChaseCamera.MountOffset(ChaseCamera.View.Cockpit, box.center, box.size, shell, body.LengthScale, body.BodyLift, false);
+                foreach (float yaw0 in new[] { -38f, 40f })
+                {
+                    float yaw = yaw0 * CockpitLook.PassengerSign;
+                    string side = yaw0 < 0f ? "driver" : "passenger";
+                    cam.fieldOfView = ChaseCamera.FOVFor(ChaseCamera.View.Cockpit, 58f, 0f, 1f, 16f / 9f);
+                    cam.nearClipPlane = CockpitInterior.NearClipFor(ci.Current.scale, yaw0 / CockpitLook.MaxYaw);
+                    foreach (bool far in new[] { false, true })
+                        foreach (bool own in new[] { true, false })
+                        {
+                            DoorMirrors.HideOwnGlass = !own;
+                            var at = far ? new Vector3(12000f + start.x % 1f, start.y, start.z % 1f) : new Vector3(start.x % 1f, start.y, start.z % 1f);
+                            int min = int.MaxValue, max = 0, moved = 0; Color32[] last = null, worst = null; long sum = 0;
+                            for (int k = 0; k < Frames; k++)
+                            {
+                                t.SetPositionAndRotation(at, Quaternion.Euler(0f, turn.eulerAngles.y + 0.001f * k, 0f));
+                                Physics.SyncTransforms();
+                                ci.HideShell(true);
+                                doors.Pose();
+                                cam.transform.SetPositionAndRotation(t.TransformPoint(eye), t.rotation * Quaternion.Euler(ChaseCamera.MountPitch(ChaseCamera.View.Cockpit) + CockpitLook.DownFor(yaw), yaw, 0f));
+                                RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt });
+                                ci.HideShell(false);
+                                var keep = RenderTexture.active; RenderTexture.active = rt;
+                                tex.ReadPixels(new Rect(0, 0, W, H), 0, 0, false); tex.Apply(false);
+                                RenderTexture.active = keep;
+                                var px = tex.GetPixels32(); int n = 0;
+                                for (int i = 0; i < px.Length; i++)
+                                {
+                                    bool gr = px[i].g > px[i].r + 50 && px[i].g > px[i].b + 50;
+                                    if (gr) n++;
+                                    if (last != null && gr != (last[i].g > last[i].r + 50 && last[i].g > last[i].b + 50)) moved++;
+                                }
+                                if (n < min) { min = n; worst = px; }
+                                max = Mathf.Max(max, n); sum += n; last = px;
+                            }
+                            log.Append($"{key,-18} {side,-9} {(far ? "12 km out" : "the middle")}, own glass {(own ? "drawn   " : "left out")}: the picture covers {min}..{max} px (mean {sum / (float)Frames:0}), {moved / (float)(Frames - 1):0.0} px change a frame\n");
+                            tex.SetPixels32(worst); tex.Apply(false);
+                            File.WriteAllBytes(Path.Combine(dir, $"far_{key}_{side}_{(far ? "12km" : "0km")}_{(own ? "own" : "out")}.png"), tex.EncodeToPNG());
+                        }
+                }
+                ci.Show(false, false);
+                if (cv != null) cv.PreviewShow(false);
+            }
+            DoorMirrors.HideOwnGlass = true;
+            t.SetPositionAndRotation(start, turn);
+            cam.nearClipPlane = keepNear; cam.fieldOfView = keepFov;
+            DriveSide.Override = null;
+            rt.Release(); Object.DestroyImmediate(rt); Object.DestroyImmediate(tex); Object.DestroyImmediate(green);
+            File.WriteAllText(Path.Combine(dir, "far.txt"), log.ToString());
+            Debug.Log("[DoorMirror] FAR GLASS\n" + log);
         }
 
         /// <summary>The left glass's box on the frame, inset two pixels.</summary>
