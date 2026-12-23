@@ -4096,11 +4096,16 @@ Shader "PSX/Lit"
                     float film = upM < 0.0 ? 1.0 : run.y;                    // (under the sea: always wet, never pulsing with the waves)
                     float tide = 17.0 + 3.0 * sin(al * 0.05) + 2.0 * PSXLitNoise(i.wpos.xz * 0.35);
                     float damp = 1.0 - smoothstep(tide - 5.0, tide + 1.0, upM);
+                    // (water5-1223) not one even grey: the sand lies in long shallow ripples along the beach, their hollows hold the water
+                    float hollow = SurfNoise(float2(al * 0.12, upM * 0.42)) * 0.6 + SurfNoise(float2(al * 0.47 + 7.0, upM * 1.6)) * 0.4;
+                    hollow = clamp((hollow - 0.5) * 3.0, -1.0, 1.0) * smoothstep(0.0, 1.5, upM);
+                    film *= 1.0 + 0.17 * min(hollow, 0.4) - 0.07 * smoothstep(0.0, 1.5, upM); damp *= 1.0 + 0.16 * hollow;
                     tex.rgb *= 1.0 - max(SURF_WET_DARK * film, SURF_DAMP_DARK * damp);
                     // its foam: the thread along the edge, what it leaves at the wave's reach, the torn net behind it
                     float swFoam = SurfSandFoam(run.x - upM, reach - upM, float2(al, upM), waveN, waveA, 0.36, SURF_T, pxM) * shown;
+                    UNITY_BRANCH if (upM > 0.0 && upM < run.x - 0.6) swFoam = max(swFoam, SurfOldLines(upM, run.x, al, waveN, pxM));
                     tex.rgb = lerp(tex.rgb, SWASH_FOAM * lerp(0.80, 1.0, swFoam), swFoam);
-                    float sw = max(over * 0.95, film * 0.85 + damp * 0.12) * mirror * saturate(N.y * 2.0) * (1.0 - 0.8 * swFoam);
+                    float sw = max(over * 0.95, film * 0.85 + damp * 0.12) * mirror * saturate(N.y * 2.0) * (1.0 - 0.8 * swFoam) * (0.88 + 0.12 * hollow);
                     w = max(w, sw);
                 }
                 else UNITY_BRANCH if (_Shore > 0.5)

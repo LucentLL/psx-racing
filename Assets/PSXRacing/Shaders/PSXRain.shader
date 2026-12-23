@@ -69,9 +69,7 @@ Shader "PSX/Rain"
         // The defaults are the falling rain's and a99a8ef1's spray: One One, _Over 0.
         [HideInInspector] _SrcBlend ("Src blend", Float) = 1
         [HideInInspector] _DstBlend ("Dst blend", Float) = 1
-        [HideInInspector] _Over ("Spray over the scene (1), white water (2)", Float) = 0
-        // (white water) x: the water's height, y: metres over it the cards fade in, z: 1 = on (WaterSplash)
-        [HideInInspector] _SplashY ("White water: surface, soft m, on", Vector) = (0,0,0,0)
+        [HideInInspector] _Over ("Spray over the scene", Float) = 0
     }
     SubShader
     {
@@ -160,18 +158,8 @@ Shader "PSX/Rain"
             #define SPRAY_LAMP      0.75
             #define SPRAY_LAMP_CAP  0.22
 
-            // WHITE WATER (water4-1223, _Over 2: WaterSplash). What a car throws out of a lake or the sea is not the tyres'
-            // grey mist: thick water full of air, white, with a lit side and a shaded one like a cloud. (As mist, 0.45 of the
-            // light through a 16-texel square, the owner's picture had grey squares in the air, cut off dead straight where
-            // the cards met the water.) The picture's red and green are the clump's own shape, blue its thickness, alpha its
-            // cover; the sun is taken off that shape per pixel. The cards fade out over the last _SplashY.y metres above the
-            // water and round the body of the car that throws them, so no card shows where it is cut.
-            #define SPLASH_WHITE    float3(0.93, 0.95, 0.96)
-            #define SPLASH_CAR_M    0.24
-
             sampler2D _MainTex;
             float4 _MainTex_ST;
-            float4 _SplashY, _PSXLightDir;
             float4 _Tint;
             float _NearM, _NearRamp, _Over;
 
@@ -260,7 +248,6 @@ Shader "PSX/Rain"
                     float3 sprayLight = (scene * SPRAY_BASE + lamps) * PSXExposureGain();
                     o.col = sprayLight * v.color.rgb * _Tint.rgb;
                     o.op = saturate(v.color.a * _Tint.a * fade);
-                    if (_Over > 1.5) o.col = lamps * v.color.rgb * _Tint.rgb;   // (the sky and the sun: per pixel, below)
                 }
                 return o;
             }
@@ -270,30 +257,6 @@ Shader "PSX/Rain"
                 // Premultiplied: the texture's alpha is the streak's shape and
                 // is applied here, once. Alpha out is zero (see the header).
                 PSXOwnCarClip(i.wpos);
-                UNITY_BRANCH
-                if (_Over > 1.5)
-                {
-                    float3 px = ddx(i.wpos), py = ddy(i.wpos); float2 ux = ddx(i.uv), uy = ddy(i.uv);
-                    float4 t = tex2D(_MainTex, i.uv);
-                    // the last of it comes apart instead of fading as a whole
-                    float cover = saturate((t.a + i.op - 1.0) * 1.35) * saturate(i.op * 1.6);
-                    if (_SplashY.z > 0.5) cover *= smoothstep(0.0, max(_SplashY.y, 0.01), i.wpos.y - _SplashY.x);
-                    if (_PSXOwnBoxC.w > 0.5)
-                    {
-                        float3 off = max(abs(mul(_PSXOwnW2L, float4(i.wpos, 1.0)).xyz - _PSXOwnBoxC.xyz) - _PSXOwnBoxH.xyz, 0.0);
-                        cover *= smoothstep(0.0, SPLASH_CAR_M, length(off));
-                    }
-                    float turned = ux.x * uy.y - uy.x * ux.y < 0.0 ? -1.0 : 1.0;
-                    float3 T = normalize((px * uy.y - py * ux.y) * turned + 1e-7), B = normalize((py * ux.x - px * uy.x) * turned + 1e-7);
-                    float3 V = normalize(_WorldSpaceCameraPos - i.wpos);
-                    float2 s = t.rg * 2.0 - 1.0;
-                    float3 n = normalize(T * s.x + B * s.y + V * sqrt(saturate(1.0 - dot(s, s))));
-                    float3 L = _PSXLightDir.xyz;
-                    float sun = saturate(dot(n, L) * 0.55 + 0.45) + 0.55 * pow(saturate(-dot(V, L)), 8.0) * (1.0 - t.b);   // (thin water against the sun glows)
-                    float3 sky = lerp(_PSXAmbient.rgb * 0.75, _PSXSkyAmbient.rgb, n.y * 0.5 + 0.5);
-                    float3 lit = (_PSXLightColor.rgb * sun * 0.85 + sky) * lerp(1.0, 0.82, t.b) * PSXExposureGain() + i.col;
-                    return float4(PSXTone(SPLASH_WHITE * lit) * cover, cover);
-                }
                 float a = tex2D(_MainTex, i.uv).a * i.op;
                 // (premultiplied: the added rain ignores the alpha; the spray over the scene uses it)
                 return float4(i.col * a, a);

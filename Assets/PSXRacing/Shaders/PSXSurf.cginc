@@ -210,6 +210,18 @@ float2 SurfSwash(float up, float along, float t, out float reach, out float n, o
     return float2(edge, wet);
 }
 
+// THE FAINT LINES BEHIND THE EDGE (water5-1223): what is left of the foam of earlier waves, drawn out along the beach by the
+// sheet that carries it. Three or four between the water and the edge, broken, slanting into each other, a quarter as white as the
+// edge; they ride with the sheet (spaced by its reach now) and never come within 60 cm of its edge, let alone past it.
+float SurfOldLines(float up, float edge, float along, float n, float px)
+{
+    float cell = max(edge, 2.0) / 3.4, x = up / cell + 1.3 * SurfNoise(float2(along * 0.11, n * 2.7)), k = floor(x);
+    float line1 = SurfThread((0.5 - (x - k)) * cell, along, n * 1.7 + k * 4.3, 0.57, px) * smoothstep(0.6, 1.4, edge - up) * step(0.0, up);
+    // (bubbles that have half gone, not a painted ribbon)
+    float worn = saturate(SurfNoise(float2(along * 1.9 + k * 3.0, up * 4.1)) * 0.62 + SurfNoise(SurfTurn(float2(along, up)) * 11.0) * 0.38 - 0.22) * 1.7;
+    return SurfBubbles(line1 * saturate(worn), float2(along, up + k), px) * 0.36;
+}
+
 // The white on the sand, the sheet's edge "behind" metres further up (minus: dry): the thread it carries while it runs up, what
 // it lets lie at the wave's reach as it drains (gone in three seconds), and the torn net on the sheet's last metres.
 // a0: the share of the period the run up takes.

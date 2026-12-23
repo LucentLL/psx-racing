@@ -1,19 +1,24 @@
 using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace PSXRacing
 {
     /// <summary>
-    /// THE WATER A CAR THROWS (water3-1222). WaterBodies gave every lake, river, creek and sea its drag and its lift; what a
-    /// driver saw was a car that stopped without a drop in the air. Now, while a car is in water:
-    ///   * each wheel in it throws a sheet to both sides, by its speed through the water and how deep it stands;
-    ///   * once the water is over the sills the nose pushes a bow wave;
-    ///   * the moment the body goes in, a burst along the nose and both flanks, by the speed it hits with.
-    /// WHITE WATER (water4-1223): thick water full of air, lit by the sun and the sky like a cloud (PSX/Rain, _Over 2), made
-    /// of clumps of droplets, dense at the wheels, thrown OUTWARD and falling back within half a second. It was the tyre
-    /// mist's material (0.45 of the light: grey) on a 16-texel square (visible squares) in puffs up to 2.5 m that climbed
-    /// over the roof as fog, each cut off dead straight where its card met the water.
-    /// Every droplet and every clump lives until it would fall back on the surface.
+    /// THE WATER A CAR THROWS. WaterBodies gave every lake, river, creek and sea its drag and its lift; this is what a driver
+    /// sees of it (water5-1223, the third look; the first was grey squares over the roof, the second "cotton balls").
+    ///   * TYRES: a low fan that hangs together from the tread to its torn outer edge: two or three skins of water a wheel, one
+    ///     over the other, flat and far to steep and near. Each is a row of thin sheets that share their edges, one every
+    ///     <see cref="SkinStepM"/> of travel (by distance, not by time); the newest edge is always AT the tyre. Streaked along
+    ///     the flight, densest at the tread, torn into drops outside, back on the water within about half a second. The rear
+    ///     tyres run in stirred water: weaker, and a short tail straight behind the tread.
+    ///   * NOSE: once the water is over the hubs, a flat roll of white ahead of it and a wing off each front corner (skins again).
+    ///   * BEHIND: foam lying ON the water, where the car went and where the fan came down.
+    ///   * GOING IN: a burst of the same sheets off the nose and the flanks, by the speed it hits with.
+    /// Speed and depth set how far and how high. One mesh and one draw call a car; the
+    /// flight is the vertex shader's (PSX/Splash), a patch is written once.
     ///
     /// Put on a car by <see cref="WaterBodies.Apply"/> the first time it is wet, so a dry race has none of it. Part of LAB
     /// "waterphys"; PSX_WATER_SPLASH=0 leaves the forces without the water in the air.
@@ -23,19 +28,18 @@ namespace PSXRacing
     {
         public static bool On = Environment.GetEnvironmentVariable("PSX_WATER_SPLASH") != "0";
 
-        const int DropCap = 700, PuffCap = 560;
-        const float FromMps = 1.6f, FullMps = 20f;   // the speed through the water where it starts to throw, and where it throws all it can
-        const float ReachM = 160f;                   // farther from the camera than this nobody sees it
-        const float WheelDrops = 95f, WheelPuffs = 185f, BowDrops = 220f, BowPuffs = 290f;   // cards a second, at full (a card of drops holds sixty)
-        const float SoftM = 0.24f;                   // the cards fade in over this height above the water
-        static readonly Color DropColour = new Color(1f, 1f, 1f, 0.80f);
-        static readonly Color PuffColour = new Color(1f, 1f, 1f, 1f);
+        const float FromMps = 1.2f;       // the speed through the water where a tyre starts to throw
+        const float ReachM = 160f;        // farther from the camera than this nobody sees it
+        const float SkinStepM = 0.36f, DropStepM = 0.30f, TailStepM = 0.30f, BowStepM = 0.16f, FoamStepM = 0.42f;
+        const float ThinFromMps = 22f;    // faster than this the steps grow with the speed: never more patches than this a second
+        const int FoamCap = 200, SheetCap = 1000, Cap = FoamCap + SheetCap, Rows = 6, Verts = Rows * 2;
 
         CarController car; Rigidbody body; BoxCollider box;
-        ParticleSystem drops, puffs;
-        ParticleSystemRenderer dropR, puffR;
-        float owedD, owedP, driven; bool wasIn, ready, failed;
-        /// <summary>For the checks: bursts thrown, droplets thrown.</summary>
+        readonly float[] owedDrop = new float[4], owedTail = new float[4];
+        float owedBow, owedFoam, driven, now, quietAt, since; bool wasIn, failed;
+        readonly Skin[] skins = new Skin[16];   // three a wheel, two a front corner
+        GameObject go; Mesh mesh; MeshRenderer view; Vector3 origin; int nextFoam, nextSheet;
+        /// <summary>For the checks: bursts, and patches of water thrown.</summary>
         public int Bursts { get; private set; }
         public int Thrown { get; private set; }
 
@@ -50,8 +54,8 @@ namespace PSXRacing
 
         void OnDestroy()
         {
-            if (drops != null) Destroy(drops.gameObject);
-            if (puffs != null) Destroy(puffs.gameObject);
+            if (go != null) Destroy(go);
+            if (mesh != null) Destroy(mesh);
         }
 
         void LateUpdate() => Step(Time.deltaTime);
@@ -59,32 +63,42 @@ namespace PSXRacing
         /// <summary>One frame of it. (Apart from Unity's own call, so the art bench can step it without a race.)</summary>
         internal void Step(float dt)
         {
-            if (car == null || !On || !WaterBodies.PhysicsOn) return;
+            if (car == null || dt <= 0f) return;
+            now += dt;
+            Throw(dt);
+            if (go == null) return;
+            bool any = now < quietAt;
+            if (view.enabled != any) view.enabled = any;
+            if (!any) return;
+            OwnCarClip.Write(view, car.transform, box);
+            if (block == null) block = new MaterialPropertyBlock();
+            view.GetPropertyBlock(block); block.SetFloat(NowId, now); view.SetPropertyBlock(block);
+            mesh.bounds = new Bounds(car.transform.position - origin, new Vector3(90f, 12f, 90f));
+        }
+
+        void Throw(float dt)
+        {
+            if (!On || !WaterBodies.PhysicsOn) return;
             if (body == null) { body = car.Body; box = car.GetComponent<BoxCollider>(); if (body == null) return; }
             var r = WaterBodies.LastFor(car);
             // (a replay or a parked game leaves the last reading standing: only a fresh one counts)
             bool wet = r.wheelDepth > 0.02f && Time.fixedTime - r.at < 0.12f;
-            if (!wet || dt <= 0f) { if (!wet) wasIn = false; return; }
+            if (!wet) { wasIn = false; return; }
             var cam = Camera.main;
             if (cam != null && (cam.transform.position - car.transform.position).sqrMagnitude > ReachM * ReachM) return;
-            Vector3 v = body.linearVelocity, rel = v - new Vector3(r.flow.x, 0f, r.flow.y);
+            Vector3 flow = new Vector3(r.flow.x, 0f, r.flow.y), rel = body.linearVelocity - flow;
             float vy = rel.y; rel.y = 0f;
             float sp = rel.magnitude;
-            Vector3 dir = sp > 0.3f ? rel / sp : car.transform.forward;
-            Vector3 side = Vector3.Cross(Vector3.up, dir);
-            float hard = Mathf.InverseLerp(FromMps, FullMps, sp);
-            bool roofOut = r.bodyDepth < 1.45f;
-            bool isIn = r.bodyDepth > 0.10f;
+            Vector3 dir = sp > 0.3f ? rel / sp : car.transform.forward, side = Vector3.Cross(Vector3.up, dir), c = car.transform.position;
+            bool roofOut = r.bodyDepth < 1.45f, isIn = r.bodyDepth > 0.10f;
             if (isIn && !wasIn && roofOut)
             {
                 float hit = Mathf.Clamp01((sp + 1.5f * Mathf.Max(0f, -vy) - 3f) / 22f);
-                if (hit > 0f) Burst(dir, side, r, v, hit);
+                if (hit > 0f) Burst(c, dir, side, flow, sp, hit);
             }
             wasIn = isIn;
-            if (hard <= 0f || !roofOut || !Build()) return;
-            driven += sp * dt;
-            Clip(WaterBodies.SurfaceAt(car.transform.position, out float at0) ? at0 : car.transform.position.y);
-            // the tyres: a sheet to the outside of each, low and flat, a little of it to the inside
+            if (sp <= FromMps || !roofOut || !Build()) return;
+            since = dt; float went = Mathf.Min(sp * dt, 4f), thin = Mathf.Max(1f, sp / ThinFromMps); driven += went;
             for (int i = 0; i < 4; i++)
             {
                 var hub = car.wheelHubs != null && i < car.wheelHubs.Length ? car.wheelHubs[i] : null;
@@ -92,48 +106,119 @@ namespace PSXRacing
                 Vector3 at = hub.position;
                 if (!WaterBodies.SurfaceAt(at, out float wy)) continue;
                 float rad = car.WheelRadiusOf(i), wetM = wy - (at.y - rad);
-                if (wetM < 0.02f || wetM > 3f * rad) continue;
-                float amount = hard * Mathf.Clamp01(wetM / 0.22f) * (i < 2 ? 1f : 0.55f);
-                float n = WheelDrops * amount * dt + owedD; int k = (int)n; owedD = n - k;
-                float outward = Vector3.Dot(at - car.transform.position, side) < 0f ? -1f : 1f;
-                Vector3 foot = new Vector3(at.x, wy, at.z);
-                // the sheet comes in gusts a metre or two long, not as an even fan of single puffs
-                float gust = 0.55f + 0.6f * Mathf.PerlinNoise(driven * 0.8f, i * 7.3f + 0.4f);
-                for (; k > 0; k--)
-                {
-                    float s = UnityEngine.Random.value < 0.18f ? -outward : outward, throwT = UnityEngine.Random.value;
-                    Drop(foot + Trail(v, dt) + dir * UnityEngine.Random.Range(-0.05f, 0.3f) + side * (s * UnityEngine.Random.Range(0.10f, 0.22f)),
-                         v * UnityEngine.Random.Range(0.2f, 0.4f) + side * (s * gust * Mathf.Lerp(1.4f, 2.6f + 4.6f * hard, throwT)) + Vector3.up * (gust * Mathf.Lerp(1f, 1.8f + 3.0f * hard, UnityEngine.Random.value)), 1f);
-                }
-                n = WheelPuffs * amount * dt + owedP; k = (int)n; owedP = n - k;
-                for (; k > 0; k--)
-                {
-                    float s = UnityEngine.Random.value < 0.10f ? -outward : outward, throwT = UnityEngine.Random.value;
-                    // (from just outside the tyre: started under the arch it was hidden until the car had gone by)
-                    Puff(foot + Trail(v, dt) + side * (s * UnityEngine.Random.Range(0.24f, 0.38f)) + dir * UnityEngine.Random.Range(-0.15f, 0.25f),
-                         v * UnityEngine.Random.Range(0.25f, 0.6f) + side * (s * gust * Mathf.Lerp(0.6f, 2.0f + 3.6f * hard, throwT)) + Vector3.up * (gust * Mathf.Lerp(0.6f, 1.4f + 2.3f * hard, UnityEngine.Random.value * (0.45f + 0.55f * throwT))), 0.75f + 0.35f * hard);
+                if (wetM < 0.015f || wetM > 3f * rad) continue;
+                bool front = i < 2;
+                float outward = Vector3.Dot(at - c, side) < 0f ? -1f : 1f;
+                float much = Mathf.InverseLerp(FromMps, 6f, sp) * Mathf.Clamp01(0.25f + wetM / 0.10f) * (front ? 1f : 0.72f);
+                float deep = Mathf.Lerp(0.45f, 1f, wetM / 0.16f), nip = Mathf.Sqrt(Mathf.Max(0f, wetM * (2f * rad - wetM)));   // (nip: how far ahead of the hub the tyre meets the water)
+                Vector3 foot = new Vector3(at.x, wy, at.z) + side * (outward * 0.10f) + dir * (0.35f * nip), away = side * outward;
+                float far = (2.6f * Mathf.Min(1f, sp / 7f) + 0.36f * sp) * deep * (front ? 1f : 0.82f);   // m/s at the outer edge of the flattest
+                Grow(i * 3, foot, dir, away, flow, sp, 15f, far, 0.32f, 0.66f * much, thin);
+                Grow(i * 3 + 1, foot, dir, away, flow, sp, front ? 35f : 42f, far * 0.90f, 0.42f, 0.60f * much, thin);
+                if (front) Grow(i * 3 + 2, foot, dir, away, flow, sp, 58f, far * 0.74f, 0.50f, 0.52f * much, thin);
+                float step = DropStepM * thin;
+                for (int n = Due(ref owedDrop[i], went, step); n > 0; n--)
+                    Drops(foot, dir, away, flow, sp, owedDrop[i] + (n - 1) * step, far, 0.8f * much);
+                if (front) continue;
+                step = TailStepM * thin;
+                for (int n = Due(ref owedTail[i], went, step); n > 0; n--)
+                {   // straight behind the tread: what the tyre carries round and lets go
+                    float back = owedTail[i] + (n - 1) * step, up = R(0.55f, 1f) * (0.5f + 0.085f * sp);
+                    Vector3 p = new Vector3(at.x, wy, at.z) - dir * (back + 0.1f), v0 = flow + dir * (0.10f * sp) + Vector3.up * 0.3f, v1 = dir * (R(0.15f, 0.32f) * sp) + Vector3.up * up;
+                    Patch(p - side * 0.15f, back / sp, v0, v1 - side * R(0.1f, 0.5f), p + side * 0.15f, back / sp, v0, v1 + side * R(0.1f, 0.5f), 1, Flight(up), 0.55f * much, 1.2f);
                 }
             }
-            // the bow wave
-            if (r.bodyDepth > 0.08f && WaterBodies.SurfaceAt(car.transform.position, out float wb))
+            float ahead = Reach(dir, true), wide = Reach(side, false);
+            if (!WaterBodies.SurfaceAt(c, out float wb)) return;
+            Vector3 mid = new Vector3(c.x, wb, c.z);
+            float bow = Mathf.InverseLerp(0.12f, 0.34f, r.bodyDepth) * Mathf.InverseLerp(FromMps, 6f, sp);   // (the sills are 16 cm up: from the hubs on)
+            if (bow > 0f)
             {
-                float amount = hard * Mathf.Clamp01(r.bodyDepth / 0.35f);
-                float ahead = Reach(dir, true), wide = Reach(side, false);
-                float n = BowDrops * amount * dt + owedD; int k = (int)n; owedD = n - k;
-                for (; k > 0; k--)
-                {
-                    float x = UnityEngine.Random.Range(-1f, 1f);
-                    x = Mathf.Sign(x) * Mathf.Sqrt(Mathf.Abs(x));   // (most of it off the corners)
-                    Drop(new Vector3(car.transform.position.x, wb, car.transform.position.z) + dir * (ahead + UnityEngine.Random.Range(0f, 0.2f)) + side * (x * wide),
-                         v * UnityEngine.Random.Range(0.7f, 1f) + dir * UnityEngine.Random.Range(0f, 1.5f) + side * (x * UnityEngine.Random.Range(1.2f, 5f)) + Vector3.up * UnityEngine.Random.Range(0.8f, 1.5f + 2.6f * hard), 1.15f);
+                for (int k = 0; k < 2; k++)
+                {   // the wing off each front corner
+                    Vector3 corner = mid + dir * (ahead - 0.25f) + side * ((k * 2 - 1) * wide * 0.96f), away = side * (k * 2 - 1);
+                    float far = 0.6f + 0.42f * sp;
+                    Grow(12 + k * 2, corner, dir, away, flow, sp, 15f, far, 0.42f, 0.70f * bow, thin);
+                    Grow(13 + k * 2, corner, dir, away, flow, sp, 40f, far * 0.72f, 0.55f, 0.60f * bow, thin);
                 }
-                n = BowPuffs * amount * dt + owedP; k = (int)n; owedP = n - k;
-                for (; k > 0; k--)
+                for (int n = Due(ref owedBow, went, BowStepM * thin); n > 0; n--)
+                {   // the roll the nose pushes along: it goes with the car, spreads to both sides and is run over
+                    float back = owedBow + (n - 1) * BowStepM * thin, x = R(-0.8f, 0.8f), half = R(0.35f, 0.60f), up = R(0.45f, 1f) * (1.3f + 0.12f * sp) * (0.5f + 0.5f * bow);
+                    Vector3 p = mid + dir * (ahead + 0.02f - back), v0 = flow + dir * (1.02f * sp) + Vector3.up * 0.3f, v1 = dir * R(0.8f, 1.6f + 0.16f * sp) + Vector3.up * up;
+                    Patch(p + side * ((x - half) * wide), back / sp, v0, v1 + side * ((x - half) * R(1.2f, 2.6f)), p + side * ((x + half) * wide), back / sp, v0, v1 + side * ((x + half) * R(1.2f, 2.6f)), 1, Flight(up), 0.75f * bow, 1.3f);
+                }
+            }
+            // foam on the water: where the car went, and a little later where the fan comes down
+            float white = Mathf.InverseLerp(FromMps, 9f, sp) * Mathf.Clamp01(r.wheelDepth / 0.12f);
+            for (int n = Due(ref owedFoam, went, FoamStepM * thin); n > 0; n--)
+            {
+                float back = owedFoam + (n - 1) * FoamStepM * thin;
+                Vector3 p = mid - dir * (back + ahead + 0.7f);   // (never under the bumper)
+                Lie(p + side * (R(-0.9f, 0.9f) * wide), flow, R(1.2f, 2.2f), 0f, R(1.6f, 3.0f), 0.75f * white);
+                float s = R(0f, 1f) < 0.5f ? -1f : 1f;
+                Lie(p + dir * R(0f, 1.2f) + side * (s * (wide + R(0.3f, 0.9f) * 0.17f * sp)), flow, R(0.9f, 1.7f), R(0.25f, 0.45f), R(1.0f, 2.0f), 0.55f * white);
+            }
+        }
+
+        /// <summary>How many steps of a length the way since the last frame holds. What is left over is owed.</summary>
+        static int Due(ref float owed, float went, float step)
+        {
+            owed += went; int n = (int)(owed / step); owed -= n * step;
+            return Mathf.Min(n, 24);
+        }
+
+        /// <summary>Where, when and how fast water left a tyre. A skin is a row of these; what lies between two is a sheet.</summary>
+        struct Edge { public Vector3 p, v0, v1; public float t, life, much; }
+        struct Skin { public Edge last; public float seen; public int quarter, slot; public bool on; }
+
+        /// <summary>One skin of the fan grows by this frame's travel. The sheet between its last edge and the tyre is written anew
+        /// until it is a step long, so there is never a gap at the tyre; then the next one begins where it ends.</summary>
+        void Grow(int k, Vector3 foot, Vector3 dir, Vector3 away, Vector3 flow, float sp, float steep, float far, float along, float much, float thin)
+        {
+            ref var s = ref skins[k];
+            // (gusts a metre or two long, the same for neighbours: the rim comes and goes, the skin stays whole)
+            float g = Mathf.PerlinNoise(driven * 0.85f + k * 17.3f, k * 3.7f), q = Mathf.PerlinNoise(driven * 2.3f + 40f, k * 5.1f + 9f);
+            float el = (steep + 16f * (q - 0.5f)) * Mathf.Deg2Rad, u = far * (0.62f + 0.72f * g), up = Mathf.Min(u * Mathf.Sin(el), (2.3f * Mathf.Min(1f, sp / 7f) + 0.11f * sp) * (0.75f + 0.5f * g));
+            var e = new Edge { p = foot, t = now, v0 = flow + dir * (0.12f * sp) + Vector3.up * 0.2f, v1 = dir * (sp * along * (0.75f + 0.5f * q) - 0.12f * sp) + away * (u * Mathf.Cos(el)) + Vector3.up * up, life = Flight(up), much = Mathf.Min(much * (0.70f + 0.6f * q), 0.85f) };
+            if (!s.on || now - s.seen > since * 1.5f + 0.02f) { s.on = true; s.quarter = UnityEngine.Random.Range(0, 4); s.last = e; s.last.much = 0f; s.slot = Next(); s.seen = now; return; }
+            s.seen = now;
+            float len = (e.p - s.last.p).magnitude, whole = Mathf.Min(1f, len / (SkinStepM * thin));
+            Quad(s.slot, s.last, e, s.quarter * 0.25f, (s.quarter + whole) * 0.25f, 0, 0.9f);
+            if (whole >= 1f) { s.last = e; s.quarter = (s.quarter + 1) % 4; s.slot = Next(); }
+        }
+
+        /// <summary>A handful of drops ahead of the skins' rim, "back" metres behind the tread's place now.</summary>
+        void Drops(Vector3 foot, Vector3 dir, Vector3 away, Vector3 flow, float sp, float back, float far, float much)
+        {
+            float steep = R(0f, 1f), el = Mathf.Lerp(14f, 62f, steep) * Mathf.Deg2Rad, u = far * (1f - 0.42f * steep) * R(0.8f, 1.15f);
+            float up = Mathf.Min(u * Mathf.Sin(el), 2.3f * Mathf.Min(1f, sp / 7f) + 0.11f * sp), w = R(0.40f, 0.80f) * Mathf.Lerp(0.55f, 1f, sp / 18f);
+            Vector3 v1 = dir * (sp * R(0.12f, 0.36f)) + away * (u * Mathf.Cos(el)) + Vector3.up * up, v0 = flow + dir * (0.12f * sp) + Vector3.up * 0.2f + v1 * 0.40f; v1 *= 0.85f;
+            Vector3 p = foot - dir * back;
+            Patch(p - dir * w, (back + w) / sp, v0, v1 * R(0.92f, 1.05f), p, back / sp, v0, v1, 2, Flight(up * 1.25f), much, 0.9f);
+        }
+
+        void Burst(Vector3 c, Vector3 dir, Vector3 side, Vector3 flow, float sp, float hit)
+        {
+            if (!Build() || !WaterBodies.SurfaceAt(c, out float wy)) return;
+            Bursts++;
+            float ahead = Reach(dir, true), wide = Reach(side, false);
+            c.y = wy;
+            int n = 26 + (int)(64f * hit);
+            for (int k = 0; k < n; k++)
+            {
+                bool nose = k % 3 != 0; float up = R(0.45f, 1f) * (1.4f + 3.4f * hit), late = R(0f, 0.10f);
+                int tile = k % 5 == 0 ? 2 : 1;
+                if (nose)
                 {
-                    float x = UnityEngine.Random.Range(-1f, 1f);
-                    x = Mathf.Sign(x) * Mathf.Sqrt(Mathf.Abs(x));
-                    Puff(new Vector3(car.transform.position.x, wb, car.transform.position.z) + dir * (ahead + 0.12f) + side * (x * wide),
-                         v * UnityEngine.Random.Range(0.75f, 1f) + side * (x * UnityEngine.Random.Range(1.2f, 3.6f)) + Vector3.up * UnityEngine.Random.Range(0.3f, 0.9f + 1.1f * hard), 1.05f);
+                    float x = R(-1f, 1f), half = R(0.2f, 0.45f);
+                    Vector3 p = c + dir * (ahead + 0.05f), v0 = flow + dir * (0.65f * sp) + Vector3.up * 0.4f, v1 = dir * (R(0.05f, 0.30f) * sp) + Vector3.up * up;
+                    Patch(p + side * ((x - half) * wide), -late, v0, v1 + side * ((x - half) * (1.5f + 3f * hit)), p + side * ((x + half) * wide), -late, v0, v1 + side * ((x + half) * (1.5f + 3f * hit)), tile, Flight(up), 0.85f, 1f);
+                }
+                else
+                {
+                    float s = R(0f, 1f) < 0.5f ? -1f : 1f, z = R(-0.6f, 0.95f) * ahead, w = R(0.4f, 0.9f);
+                    Vector3 p = c + side * (s * wide) + dir * z, v0 = flow + dir * (0.15f * sp) + Vector3.up * 0.3f, v1 = dir * (R(0.05f, 0.25f) * sp) + side * (s * R(1.2f, 2.4f + 3.6f * hit)) + Vector3.up * (up * 0.8f);
+                    Patch(p - dir * w, -late, v0, v1 * R(0.85f, 1.1f), p, -late, v0, v1, tile, Flight(up * 0.8f), 0.8f, 1f);
                 }
             }
         }
@@ -147,138 +232,141 @@ namespace PSXRacing
             return Mathf.Max(x, z) * (nose ? 0.98f : 1f);
         }
 
-        void Burst(Vector3 dir, Vector3 side, WaterBodies.Reading r, Vector3 v, float hit)
+        static float R(float a, float b) => UnityEngine.Random.Range(a, b);
+        /// <summary>Until the fastest of it is back on the water (s).</summary>
+        static float Flight(float up) => Mathf.Clamp(2f * (up + 0.2f) / 9.81f + 0.05f, 0.16f, 1.2f);
+
+        // ---------------------------------------------------------------- the mesh: a ring of patches, foam first (it lies under the rest)
+        [StructLayout(LayoutKind.Sequential)]
+        struct Half4 { public ushort x, y, z, w; public Half4(float a, float b, float c, float d) { x = Mathf.FloatToHalf(a); y = Mathf.FloatToHalf(b); z = Mathf.FloatToHalf(c); w = Mathf.FloatToHalf(d); } }
+        [StructLayout(LayoutKind.Sequential)]
+        struct Vert { public Vector3 p; public float t; public Half4 v0, v1, m; }
+        static readonly VertexAttributeDescriptor[] layout =
         {
-            if (!Build() || !WaterBodies.SurfaceAt(car.transform.position, out float wy)) return;
-            Clip(wy);
-            Bursts++;
-            float ahead = Reach(dir, true), wide = Reach(side, false);
-            Vector3 c = new Vector3(car.transform.position.x, wy, car.transform.position.z);
-            int n = 40 + (int)(170f * hit);   // (the first picture, 60 km/h into Lake Lure: a few faint streaks where a wall of water belongs)
-            for (int k = 0; k < n; k++)
+            new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3), new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 1),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord1, VertexAttributeFormat.Float16, 4), new VertexAttributeDescriptor(VertexAttribute.TexCoord2, VertexAttributeFormat.Float16, 4),
+            new VertexAttributeDescriptor(VertexAttribute.TexCoord3, VertexAttributeFormat.Float16, 4),
+        };
+        static readonly Vert[] one = new Vert[Verts];
+        const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
+
+        /// <summary>A sheet of its own between two edges, each with its place, how long ago it left (s; under 0: it will), and its speeds.</summary>
+        void Patch(Vector3 pa, float agoA, Vector3 v0a, Vector3 v1a, Vector3 pb, float agoB, Vector3 v0b, Vector3 v1b, int tile, float life, float opacity, float drag)
+        {
+            if (opacity <= 0.01f) return;
+            var a = new Edge { p = pa, t = now - agoA, v0 = v0a, v1 = v1a, life = life, much = opacity }; var b = new Edge { p = pb, t = now - agoB, v0 = v0b, v1 = v1b, life = life, much = opacity };
+            bool turned = UnityEngine.Random.value < 0.5f;   // (the picture turned round)
+            Quad(Next(), a, b, turned ? 1f : 0f, turned ? 0f : 1f, tile, drag);
+        }
+
+        int Next() { int s = FoamCap + nextSheet; nextSheet = (nextSheet + 1) % SheetCap; return s; }
+
+        void Quad(int slot, in Edge a, in Edge b, float ua, float ub, int tile, float drag)
+        {
+            float dies = Mathf.Max(a.t + a.life, b.t + b.life);
+            Vector3 pa = a.p - origin, pb = b.p - origin;
+            Half4 a0 = new Half4(a.v0.x, a.v0.y, a.v0.z, 0f), a1 = new Half4(a.v1.x, a.v1.y, a.v1.z, ua), am = new Half4(tile, dies - a.t, a.much, drag);
+            Half4 b0 = new Half4(b.v0.x, b.v0.y, b.v0.z, 0f), b1 = new Half4(b.v1.x, b.v1.y, b.v1.z, ub), bm = new Half4(tile, dies - b.t, b.much, drag);
+            for (int k = 0; k < Rows; k++)
             {
-                // two in three off the nose, the rest off the flanks
-                bool nose = k % 3 != 0;
-                float s = UnityEngine.Random.value < 0.5f ? -1f : 1f, x = UnityEngine.Random.Range(-1f, 1f);
-                Vector3 at = nose ? c + dir * (ahead + 0.1f) + side * (x * wide) : c + side * (s * (wide + 0.05f)) + dir * (UnityEngine.Random.Range(-0.7f, 1f) * ahead);
-                Vector3 vel = v * (nose ? UnityEngine.Random.Range(0.6f, 1f) : UnityEngine.Random.Range(0.25f, 0.6f))
-                              + (nose ? dir * UnityEngine.Random.Range(0f, 3f) + side * (x * 4f) : side * (s * UnityEngine.Random.Range(1.5f, 3f + 4f * hit)))
-                              + Vector3.up * UnityEngine.Random.Range(1.2f, 2.6f + 5.2f * hit);
-                vel.y = Mathf.Max(vel.y, 1f);
-                Drop(at, vel, 1.35f);
+                a0.w = b0.w = Mathf.FloatToHalf(k / (float)(Rows - 1));
+                one[k * 2] = new Vert { p = pa, t = a.t, v0 = a0, v1 = a1, m = am };
+                one[k * 2 + 1] = new Vert { p = pb, t = b.t, v0 = b0, v1 = b1, m = bm };
             }
-            n = 70 + (int)(260f * hit);
-            for (int k = 0; k < n; k++)
+            Write(slot, dies);
+        }
+
+        /// <summary>A piece of foam on the water, "size" metres across, that drifts with it.</summary>
+        void Lie(Vector3 p, Vector3 flow, float size, float later, float life, float opacity)
+        {
+            if (opacity <= 0.01f) return;
+            float turn = R(0f, 6.283f), t = now + later;
+            Vector3 x = new Vector3(Mathf.Cos(turn), 0f, Mathf.Sin(turn)) * (size * 0.5f), z = new Vector3(-x.z, 0f, x.x);
+            p -= origin;
+            var m = new Half4(3f, life, opacity, -1f);
+            for (int k = 0; k < Rows; k++)
             {
-                float x = UnityEngine.Random.Range(-1f, 1f);
-                bool nose = k % 3 != 0;
-                Vector3 at = nose ? c + dir * ahead + side * (x * wide) : c + side * (Mathf.Sign(x) * wide) + dir * (UnityEngine.Random.Range(-0.7f, 1f) * ahead);
-                // off the nose it goes ahead of the car and to its sides, never back over the bonnet; off the flanks, outward
-                Vector3 vel = v * (nose ? UnityEngine.Random.Range(0.8f, 1.05f) : 0.35f); vel.y = UnityEngine.Random.Range(0.6f, 1.5f + 3.4f * hit);
-                Puff(at + side * (nose ? 0f : Mathf.Sign(x) * 0.15f), vel + side * ((nose ? x : Mathf.Sign(x) * UnityEngine.Random.Range(0.5f, 1f)) * (2.5f + 3.5f * hit)), 1.1f + 0.4f * hit);
+                float f = k / (float)(Rows - 1); Vector3 a = z * (2f * f - 1f);
+                one[k * 2] = new Vert { p = p, t = t, v0 = new Half4(flow.x, 0f, flow.z, f), v1 = new Half4(a.x - x.x, 0f, a.z - x.z, 0f), m = m };
+                one[k * 2 + 1] = new Vert { p = p, t = t, v0 = new Half4(flow.x, 0f, flow.z, f), v1 = new Half4(a.x + x.x, 0f, a.z + x.z, 1f), m = m };
             }
+            Write(nextFoam, t + life); nextFoam = (nextFoam + 1) % FoamCap;
         }
 
-        /// <summary>Somewhere along what the car drove since the last frame, so a slow frame leaves no gaps.</summary>
-        static Vector3 Trail(Vector3 v, float dt) => new Vector3(v.x, 0f, v.z) * (-Mathf.Min(dt, 0.05f) * UnityEngine.Random.value);
-
-        void Drop(Vector3 at, Vector3 vel, float size)
+        void Write(int slot, float dies)
         {
-            var e = new ParticleSystem.EmitParams
-            {
-                position = at, velocity = vel,
-                startLifetime = Mathf.Clamp(2f * Mathf.Max(0.5f, vel.y) / 9.81f * UnityEngine.Random.Range(0.8f, 1.05f), 0.15f, 1.5f),
-                startSize = UnityEngine.Random.Range(0.35f, 0.75f) * size, rotation = UnityEngine.Random.Range(0f, 360f),
-                startColor = DropColour,
-            };
-            drops.Emit(e, 1); Thrown++;
+            mesh.SetVertexBufferData(one, 0, slot * Verts, Verts, 0, Quiet);
+            if (dies > quietAt) quietAt = dies;
+            Thrown++;
         }
-
-        void Puff(Vector3 at, Vector3 vel, float size)
-        {
-            var e = new ParticleSystem.EmitParams
-            {
-                position = at, velocity = vel,
-                startLifetime = Mathf.Clamp(2f * Mathf.Max(0.4f, vel.y) / (9.81f * PuffGravity) * UnityEngine.Random.Range(1.05f, 1.45f), 0.28f, 1.1f),
-                startSize = UnityEngine.Random.Range(0.60f, 1.15f) * size, startColor = PuffColour, rotation = UnityEngine.Random.Range(0f, 360f),
-            };
-            puffs.Emit(e, 1);
-        }
-
-        /// <summary>None of it is drawn inside the car that throws it, and all of it melts into the water it came from.</summary>
-        void Clip(float surface)
-        {
-            OwnCarClip.Write(dropR, car.transform, box);
-            OwnCarClip.Write(puffR, car.transform, box);
-            if (block == null) block = new MaterialPropertyBlock();
-            dropR.GetPropertyBlock(block); block.SetVector(SplashYId, new Vector4(surface, 0.05f, 1f, 0f)); dropR.SetPropertyBlock(block);
-            puffR.GetPropertyBlock(block); block.SetVector(SplashYId, new Vector4(surface, SoftM, 1f, 0f)); puffR.SetPropertyBlock(block);
-        }
-        static MaterialPropertyBlock block;
-        static readonly int SplashYId = Shader.PropertyToID("_SplashY");
 
         bool Build()
         {
-            if (ready) return drops != null && puffs != null;
-            if (failed) return false;
-            if (!Materials()) { failed = true; return false; }
-            drops = Make("Water drops", DropCap, 1f, dropMat, out dropR);
-            puffs = Make("Water spray", PuffCap, PuffGravity, clumpMat, out puffR);
-            Sheet4(drops);
-            var size = puffs.sizeOverLifetime; size.enabled = true;
-            size.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.55f, 1.5f, 1.5f), new Keyframe(1f, 1f, 0.2f, 0.2f)));
-            // four different clumps on the one picture, each puff its own, turning a little as it flies
-            Sheet4(puffs);
-            var spin = puffs.rotationOverLifetime; spin.enabled = true; spin.z = new ParticleSystem.MinMaxCurve(-1.1f, 1.1f);
-            var slow = puffs.limitVelocityOverLifetime; slow.enabled = true; slow.limit = 200f; slow.drag = 0.9f; slow.multiplyDragByParticleSize = false; slow.multiplyDragByParticleVelocity = false;
-            var g = new Gradient();
-            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
-                      new[] { new GradientAlphaKey(0.55f, 0f), new GradientAlphaKey(1f, 0.08f), new GradientAlphaKey(0.84f, 0.5f), new GradientAlphaKey(0f, 1f) });
-            var col = puffs.colorOverLifetime; col.enabled = true; col.color = new ParticleSystem.MinMaxGradient(g);
-            drops.Play(); puffs.Play();
-            return ready = true;
+            if (go != null)
+            {   // all of it gone: start the clock and the place afresh (an hour of driving must not cost them their precision)
+                if (now >= quietAt && ((car.transform.position - origin).sqrMagnitude > 200f * 200f || now > 600f)) { Empty(); Place(); for (int k = 0; k < skins.Length; k++) skins[k].on = false; }
+                return true;
+            }
+            if (failed || !Look()) { failed = true; return false; }
+            go = new GameObject(car.name + " water") { layer = CarReflections.NoReflectLayer };
+            mesh = new Mesh { name = "Water thrown (runtime)", hideFlags = HideFlags.HideAndDontSave }; mesh.MarkDynamic();
+            mesh.SetVertexBufferParams(Cap * Verts, layout);
+            var idx = new ushort[Cap * (Rows - 1) * 6]; int q = 0;
+            for (int s = 0; s < Cap; s++) for (int k = 0; k < Rows - 1; k++)
+            {
+                int a = s * Verts + k * 2;
+                idx[q++] = (ushort)a; idx[q++] = (ushort)(a + 1); idx[q++] = (ushort)(a + 2); idx[q++] = (ushort)(a + 2); idx[q++] = (ushort)(a + 1); idx[q++] = (ushort)(a + 3);
+            }
+            mesh.SetIndexBufferParams(idx.Length, IndexFormat.UInt16); mesh.SetIndexBufferData(idx, 0, 0, idx.Length, Quiet);
+            mesh.subMeshCount = 1; mesh.SetSubMesh(0, new SubMeshDescriptor(0, idx.Length), Quiet);
+            Empty(); Place();
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            view = go.AddComponent<MeshRenderer>(); view.sharedMaterial = mat; view.enabled = false;
+            view.shadowCastingMode = ShadowCastingMode.Off; view.receiveShadows = false; view.lightProbeUsage = LightProbeUsage.Off; view.reflectionProbeUsage = ReflectionProbeUsage.Off;
+            view.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion; view.allowOcclusionWhenDynamic = false;
+            return true;
         }
 
-        // ---- the pictures: made, not loaded (their making starts on a worker thread when the first water is there)
-        const float PuffGravity = 1.05f;
-        const int Tile = 256, Sheet = Tile * 2, DropTile = 128;
+        void Empty() { mesh.SetVertexBufferData(new Vert[Cap * Verts], 0, 0, Cap * Verts, 0, Quiet); now = 1f; quietAt = 0f; }
+        void Place() { var p = car.transform.position; origin = new Vector3(Mathf.Round(p.x), Mathf.Round(p.y), Mathf.Round(p.z)); go.transform.position = origin; }
 
-        /// <summary>Four pictures on one: each particle takes one of them and keeps it.</summary>
-        static void Sheet4(ParticleSystem p)
-        {
-            var sheet = p.textureSheetAnimation; sheet.enabled = true; sheet.numTilesX = 2; sheet.numTilesY = 2;
-            sheet.frameOverTime = new ParticleSystem.MinMaxCurve(0f); sheet.startFrame = new ParticleSystem.MinMaxCurve(0f, 0.999f);
-        }
-        static Material clumpMat, dropMat;
-        static System.Threading.Tasks.Task<Color32[][][]> making;
+        static MaterialPropertyBlock block;
+        static readonly int NowId = Shader.PropertyToID("_SplashNow");
+
+        // ---------------------------------------------------------------- the picture: made, not loaded (on a worker thread when the first water is there)
+        const int Tile = 256, Sheet = Tile * 2;
+        static Material mat;
+        static System.Threading.Tasks.Task<Color32[][]> making;
 
         /// <summary>Water is near: have the picture ready before the first wheel is in it.</summary>
         public static void Prepare()
         {
-            if (!On || making != null || clumpMat != null) return;
+            if (!On || making != null || mat != null) return;
 #if UNITY_WEBGL && !UNITY_EDITOR
-            making = System.Threading.Tasks.Task.FromResult(new[] { Mips(Clumps(), Sheet), Mips(Droplets(), DropTile * 2) });
+            making = System.Threading.Tasks.Task.FromResult(Mips(Picture(), Sheet));
 #else
-            making = System.Threading.Tasks.Task.Run(() => new[] { Mips(Clumps(), Sheet), Mips(Droplets(), DropTile * 2) });
+            making = System.Threading.Tasks.Task.Run(() => Mips(Picture(), Sheet));
 #endif
         }
 
-        static bool Materials()
+        static bool Look()
         {
-            if (clumpMat != null && dropMat != null) return true;
-            var shader = Shader.Find("PSX/Rain"); if (shader == null) return false;
+            if (mat != null) return true;
+            var from = Resources.Load<Material>("Water/WaterSplash"); if (from == null || from.shader == null) return false;
             Prepare();
-            var made = making.Result; making = null;
-            clumpMat = White(shader, made[0], Sheet, "Water clumps"); dropMat = White(shader, made[1], DropTile * 2, "Water drops");
-            dropMat.SetFloat("_NearM", 1.6f); dropMat.SetFloat("_NearRamp", 3f);   // (a droplet close to the lens is a blur, not a pearl)
+            if (making == null) return false;
+            var mips = making.Result; making = null;
+            var t = new Texture2D(Sheet, Sheet, TextureFormat.RGBA32, mips.Length, true) { name = "Water streaks (runtime)", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, anisoLevel = 4, hideFlags = HideFlags.HideAndDontSave };
+            for (int k = 0; k < mips.Length; k++) t.SetPixels32(mips[k], k);
+            t.Apply(false, true);
+            mat = new Material(from) { name = "Water thrown (runtime)", hideFlags = HideFlags.HideAndDontSave, mainTexture = t };
             return true;
         }
 
-        /// <summary>The smaller copies too, off the main thread: the first splash then only hands them to the card. Weighed by
-        /// cover, so a droplet keeps its light as it shrinks.</summary>
+        /// <summary>The smaller copies too, off the main thread. Weighed by cover, so a drop keeps its light as it shrinks.</summary>
         static Color32[][] Mips(Color32[] top, int size)
         {
-            var all = new System.Collections.Generic.List<Color32[]> { top };
+            var all = new List<Color32[]> { top };
             for (int n = size / 2; n >= 1; n /= 2)
             {
                 var big = all[all.Count - 1]; var o = new Color32[n * n];
@@ -293,100 +381,82 @@ namespace PSXRacing
             return all.ToArray();
         }
 
-        static Material White(Shader shader, Color32[][] mips, int size, string what)
-        {
-            var t = new Texture2D(size, size, TextureFormat.RGBA32, mips.Length, true) { name = what + " (runtime)", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Trilinear, hideFlags = HideFlags.HideAndDontSave };
-            for (int k = 0; k < mips.Length; k++) t.SetPixels32(mips[k], k);
-            t.Apply(false, true);
-            var m = new Material(shader) { name = what + " (runtime)", hideFlags = HideFlags.HideAndDontSave, mainTexture = t };
-            m.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.One); m.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha); m.SetFloat("_Over", 2f);
-            return m;
-        }
-
         static float Hash(int x, int y) { unchecked { uint h = (uint)(x * 374761393 + y * 668265263); h = (h ^ (h >> 13)) * 1274126177u; return ((h ^ (h >> 16)) & 0xFFFFFF) / 16777215f; } }
-        static float Value(float x, float y)
+        static float Val(float x, float y)
         {
             int i = (int)Math.Floor(x), j = (int)Math.Floor(y); float f = x - i, g = y - j; f = f * f * (3f - 2f * f); g = g * g * (3f - 2f * g);
             float a = Hash(i, j), b = Hash(i + 1, j), c = Hash(i, j + 1), d = Hash(i + 1, j + 1);
             return a + (b - a) * f + (c - a) * g + (a - b - c + d) * f * g;
         }
-        static float Fbm(float x, float y) => Value(x, y) * 0.5f + Value(x * 2.1f + 5.2f, y * 2.1f + 1.3f) * 0.27f + Value(x * 4.3f + 9.1f, y * 4.3f + 7.7f) * 0.15f + Value(x * 8.9f + 2.4f, y * 8.9f + 3.8f) * 0.08f + (Value(x * 18f + 6.6f, y * 18f + 1.9f) - 0.5f) * 0.05f;
-
-        /// <summary>Four handfuls of single droplets, 128 texels each: many small, a few larger, each lit as a ball.</summary>
-        static Color32[] Droplets()
+        static float ValP(float x, float y, int round)   // the same, going round after "round" cells of x
         {
-            const int N = DropTile * 2; var o = new Color32[N * N]; for (int k = 0; k < o.Length; k++) o[k] = new Color32(127, 127, 40, 0);
-            var rnd = new System.Random(77);
-            for (int t = 0; t < 4; t++) for (int k = 0; k < 64; k++)
+            int i = (int)Math.Floor(x), j = (int)Math.Floor(y); float f = x - i, g = y - j; f = f * f * (3f - 2f * f); g = g * g * (3f - 2f * g);
+            int k = ((i + 1) % round + round) % round; i = (i % round + round) % round;
+            float a = Hash(i, j), b = Hash(k, j), c = Hash(i, j + 1), d = Hash(k, j + 1);
+            return a + (b - a) * f + (c - a) * g + (a - b - c + d) * f * g;
+        }
+        static float Clamp01(float x) => x < 0f ? 0f : x > 1f ? 1f : x;
+        static float Smooth(float a, float b, float x) { float t = Clamp01((x - a) / (b - a)); return t * t * (3f - 2f * t); }
+
+        /// <summary>Four pictures of 256 texels: a torn skin streaked along its flight (up) that goes round from side to side, a
+        /// sheet with soft sides, a handful of drops in flight, and foam lying on water.</summary>
+        static Color32[] Picture()
+        {
+            var o = new Color32[Sheet * Sheet]; var a = new float[Tile * Tile]; var h = new float[Tile * Tile]; var rnd = new System.Random(1223);
+            for (int t = 0; t < 4; t++)
             {
-                double turn = rnd.NextDouble() * Math.PI * 2.0; float r = 0.92f * (float)Math.Pow(rnd.NextDouble(), 0.8), size = 0.6f + 1.2f * (float)Math.Pow(rnd.NextDouble(), 4.0);   // texels
-                float cx = ((float)Math.Cos(turn) * r + 1f) * 0.5f * DropTile, cy = ((float)Math.Sin(turn) * r + 1f) * 0.5f * DropTile;
-                for (int y = Math.Max(1, (int)(cy - size - 1f)); y <= Math.Min(DropTile - 2, (int)(cy + size + 1f)); y++) for (int x = Math.Max(1, (int)(cx - size - 1f)); x <= Math.Min(DropTile - 2, (int)(cx + size + 1f)); x++)
+                float s = t * 19f + 3f;
+                for (int y = 0; y < Tile; y++) for (int x = 0; x < Tile; x++)
                 {
-                    float u = (x + 0.5f - cx) / size, w = (y + 0.5f - cy) / size, a = Clamp01((1f - (float)Math.Sqrt(u * u + w * w)) * size + 0.5f);
-                    int at = (t / 2 * DropTile + y) * N + t % 2 * DropTile + x; if ((byte)(255f * a) <= o[at].a) continue;
-                    o[at] = new Color32((byte)(127.5f + 100f * Math.Max(-1f, Math.Min(1f, u))), (byte)(127.5f + 100f * Math.Max(-1f, Math.Min(1f, w))), 40, (byte)(255f * a));
+                    float u = (x + 0.5f) / Tile, v = (y + 0.5f) / Tile, A = 0f, H = 0f;
+                    if (t < 2)
+                    {
+                        float w = u + 0.06f * (ValP(u * 2f, v * 1.7f + s, 2) - 0.5f) * v, z = s * 3f;
+                        float n = 0.27f * ValP(w * 7f, v * 1.3f + s, 7) + 0.24f * ValP(w * 19f, v * 3f + z, 19) + 0.23f * ValP(w * 44f, v * 9f + s, 44) + 0.26f * ValP(w * 92f, v * 40f + z, 92);
+                        float ends = 0.58f + 0.46f * (0.5f * ValP(u * 6f, s, 6) + 0.5f * ValP(u * 25f, z, 25));   // every strand its own length
+                        float rag = 0.10f * (Val(v * 6f + s, u * 3f + s) - 0.5f), rag2 = 0.10f * (Val(v * 6f + s + 9f, u * 3f + s) - 0.5f);
+                        float rim = t == 0 ? 1f : Smooth(0f, 0.30f, u + rag) * Smooth(0f, 0.30f, 1f - u + rag2);
+                        // whole at the tread, strands farther out, open between them near the end
+                        H = Clamp01((n - 0.16f - 0.22f * v) / 0.42f); A = H * rim * (0.35f + 0.65f * rim) * (1f - Smooth(-0.34f, 0f, v - ends)); H *= rim;
+                    }
+                    else if (t == 3)
+                    {
+                        float bx = Val(u * 3f + s, v * 3f + s) - 0.5f, by = Val(u * 3f + s + 31f, v * 3f + s) - 0.5f, px = u + 0.16f * bx, py = v + 0.16f * by, r = (float)Math.Sqrt((u - 0.5f) * (u - 0.5f) + (v - 0.5f) * (v - 0.5f)) * 2f;
+                        float r1 = 1f - Math.Abs(Val((px * 0.82f - py * 0.57f) * 9f + s, (px * 0.57f + py * 0.82f) * 9f + s) * 2f - 1f), r2 = 1f - Math.Abs(Val((px * 0.31f + py * 0.95f) * 21f + s, (px * 0.95f - py * 0.31f) * 21f + s) * 2f - 1f);
+                        float n = 0.42f * r1 + 0.33f * r2 + 0.25f * Val(u * 75f + s, v * 75f);
+                        A = Clamp01((n - 0.37f - 0.42f * Smooth(0.15f, 1f, r * (0.75f + 0.55f * Val(u * 5f + s, v * 5f + s)))) / 0.26f) * (1f - Smooth(0.72f, 0.98f, r)); H = 0.5f * A;
+                    }
+                    a[y * Tile + x] = A; h[y * Tile + x] = H;
+                }
+                if (t < 3) Spatter(a, h, rnd, t < 2 ? 700 : 560, t == 2);
+                for (int y = 0; y < Tile; y++) for (int x = 0; x < Tile; x++)
+                {
+                    float At(int i, int j) => h[Math.Min(Tile - 1, Math.Max(0, j)) * Tile + Math.Min(Tile - 1, Math.Max(0, i))];
+                    float u = (x + 0.5f) / Tile, v = (y + 0.5f) / Tile, nx = (At(x - 2, y) - At(x + 2, y)) * 1.6f, ny = (At(x, y - 2) - At(x, y + 2)) * 1.6f, l = (float)Math.Sqrt(nx * nx + ny * ny + 1f);
+                    float edge = (t == 0 ? 1f : Smooth(0f, 0.05f, u) * Smooth(0f, 0.05f, 1f - u)) * Smooth(0f, 0.04f, 1f - v) * (t == 0 ? 1f : t == 1 ? Smooth(0.06f, 0.46f, v + 0.34f * (Val(u * 9f + s, v * 3f) - 0.5f)) : Smooth(0f, 0.05f, v));
+                    o[(t / 2 * Tile + y) * Sheet + t % 2 * Tile + x] = new Color32((byte)(127.5f + 127f * nx / l), (byte)(127.5f + 127f * ny / l), (byte)(255f * Clamp01(h[y * Tile + x])), (byte)(255f * Clamp01(a[y * Tile + x] * edge)));
                 }
             }
             return o;
         }
 
-        /// <summary>Four clumps of white water, 256 texels each: a torn heap in the middle, single droplets round it. Red, green:
-        /// which way its surface leans; blue: how thick; alpha: cover.</summary>
-        static Color32[] Clumps()
+        /// <summary>Drops in flight: a texel wide, a few long, thickest where the sheet has just torn.</summary>
+        static void Spatter(float[] a, float[] h, System.Random rnd, int n, bool alone)
         {
-            var outp = new Color32[Sheet * Sheet]; var h = new float[Tile * Tile]; var a = new float[Tile * Tile];
-            var rnd = new System.Random(1223);
-            for (int t = 0; t < 4; t++)
+            float N01() => (float)rnd.NextDouble();
+            for (int k = 0; k < n; k++)
             {
-                float ox = 17f * t + 3f, oy = 41f * t + 8f;
-                for (int y = 0; y < Tile; y++) for (int x = 0; x < Tile; x++)
+                float cx, cy;
+                if (alone) { cx = 0.5f + 0.29f * (N01() + N01() + N01() - 1.5f); cy = 0.05f + 0.9f * N01(); if (Val(cx * 5f + 3f, cy * 4f + 8f) < 0.38f) continue; }
+                else { cx = 0.04f + 0.92f * N01(); cy = 0.28f + 0.70f * (float)Math.Pow(N01(), 0.9); if (N01() > 0.25f + 1.1f * Val(cx * 7f + 3f, 5f)) continue; }
+                float w = 0.62f * (0.6f + 0.9f * (float)Math.Pow(N01(), 3.0)), l = w * (1.3f + 4.2f * N01()), lean = 0.24f * (N01() - 0.5f), dark = 0.85f * (0.45f + 0.55f * N01());
+                cx *= Tile; cy *= Tile;
+                for (int y = Math.Max(1, (int)(cy - l - 2f)); y <= Math.Min(Tile - 2, (int)(cy + l + 2f)); y++) for (int x = Math.Max(1, (int)(cx - w - 3f)); x <= Math.Min(Tile - 2, (int)(cx + w + 3f)); x++)
                 {
-                    float u = (x + 0.5f) / Tile * 2f - 1f, w = (y + 0.5f) / Tile * 2f - 1f, r = (float)Math.Sqrt(u * u + w * w);
-                    r *= 0.74f + 0.62f * Value(u * 2.3f + ox + 9f, w * 2.3f + oy + 3f);   // (torn before it reaches the card's own circle)
-                    float bend = Value(u * 1.7f + ox, w * 1.7f + oy) - 0.5f, n = Fbm(u * 2.6f + ox + bend, w * 2.6f + oy - bend);
-                    float thick = Clamp01((1f - r * r * 1.55f) * 0.72f + (n - 0.5f) * 2.1f), rim = 1f - Clamp01(((float)Math.Sqrt(u * u + w * w) - 0.70f) / 0.26f);
-                    h[y * Tile + x] = thick * rim; a[y * Tile + x] = Clamp01((thick - 0.08f) / 0.52f) * rim * rim * (3f - 2f * rim);
-                }
-                for (int k = 0; k < 260; k++)
-                {   // droplets that have left the heap
-                    double turn = rnd.NextDouble() * Math.PI * 2.0; float r = 0.35f + 0.55f * (float)Math.Sqrt(rnd.NextDouble()), size = 0.006f + 0.020f * (float)Math.Pow(rnd.NextDouble(), 3.0);
-                    float cx = (float)Math.Cos(turn) * r, cy = (float)Math.Sin(turn) * r; int R = (int)Math.Ceiling(size * Tile * 0.5f) + 1, px = (int)((cx + 1f) * 0.5f * Tile), py = (int)((cy + 1f) * 0.5f * Tile);
-                    for (int y = Math.Max(1, py - R); y <= Math.Min(Tile - 2, py + R); y++) for (int x = Math.Max(1, px - R); x <= Math.Min(Tile - 2, px + R); x++)
-                    {
-                        float u = (x + 0.5f) / Tile * 2f - 1f - cx, w = (y + 0.5f) / Tile * 2f - 1f - cy, d = Clamp01((size - (float)Math.Sqrt(u * u + w * w)) * Tile * 0.5f + 0.5f);
-                        a[y * Tile + x] = Math.Max(a[y * Tile + x], d * 0.9f); h[y * Tile + x] = Math.Max(h[y * Tile + x], d * 0.35f);
-                    }
-                }
-                int bx = t % 2 * Tile, by = t / 2 * Tile;
-                for (int y = 0; y < Tile; y++) for (int x = 0; x < Tile; x++)
-                {
-                    float H(int i, int j) => h[Math.Min(Tile - 1, Math.Max(0, j)) * Tile + Math.Min(Tile - 1, Math.Max(0, i))];
-                    float u = (x + 0.5f) / Tile * 2f - 1f, w = (y + 0.5f) / Tile * 2f - 1f;
-                    float nx = -(H(x + 2, y) - H(x - 2, y)) * 4f + u * 0.75f, ny = -(H(x, y + 2) - H(x, y - 2)) * 4f + w * 0.75f, len = (float)Math.Sqrt(nx * nx + ny * ny + 0.55f);
-                    outp[(by + y) * Sheet + bx + x] = new Color32((byte)(127.5f + 127f * nx / len), (byte)(127.5f + 127f * ny / len), (byte)(255f * h[y * Tile + x]), (byte)(255f * a[y * Tile + x]));
+                    float dy = y + 0.5f - cy, dx = (x + 0.5f - cx - dy * lean) / w, d = Clamp01((1f - (float)Math.Sqrt(dx * dx + dy * dy / (l * l))) * w + 0.35f) * dark; int at = y * Tile + x;
+                    if (d > a[at]) a[at] = d; if (d * 0.5f > h[at]) h[at] = d * 0.5f;
                 }
             }
-            return outp;
-        }
-        static float Clamp01(float x) => x < 0f ? 0f : x > 1f ? 1f : x;
-
-        ParticleSystem Make(string what, int cap, float gravity, Material mat, out ParticleSystemRenderer r)
-        {
-            var go = new GameObject(car.name + " " + what) { layer = CarReflections.NoReflectLayer };
-            var p = go.AddComponent<ParticleSystem>();
-            p.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
-            var main = p.main;
-            main.simulationSpace = ParticleSystemSimulationSpace.World; main.scalingMode = ParticleSystemScalingMode.Local;
-            main.loop = true; main.playOnAwake = false; main.maxParticles = cap; main.startSpeed = 0f; main.gravityModifier = gravity;
-            var em = p.emission; em.enabled = false;
-            var sh = p.shape; sh.enabled = false;
-            r = go.GetComponent<ParticleSystemRenderer>();
-            r.renderMode = ParticleSystemRenderMode.Billboard; r.sharedMaterial = mat;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false;
-            r.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off; r.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
-            r.sortMode = ParticleSystemSortMode.Distance;
-            return p;
         }
     }
 }

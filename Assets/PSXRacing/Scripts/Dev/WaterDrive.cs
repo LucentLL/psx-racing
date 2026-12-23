@@ -483,7 +483,7 @@ namespace PSXRacing
             Check(k.peakYaw < 140f, id + $": no spin ({k.peakYaw:0} deg/s)");
             if (incidents >= 0 && L != null) Check(added == incidents, id + $": the engine floods {(incidents == 1 ? "once" : "no second time")} (+{added})");
             var spl = car.GetComponent<WaterSplash>();
-            Note($"  {id}: water thrown so far: {(spl != null ? spl.Bursts + " bursts, " + spl.Thrown + " droplets" : "NONE")}");
+            Note($"  {id}: water thrown so far: {(spl != null ? spl.Bursts + " bursts, " + spl.Thrown + " sheets and patches of foam" : "NONE")}");
             if (stays)
             {
                 bool still = Settled(k, out string how);
