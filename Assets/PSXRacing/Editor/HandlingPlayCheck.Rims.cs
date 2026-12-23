@@ -114,6 +114,14 @@ namespace PSXRacing.EditorTools
                             var tex = CarDotsShots.Render(cam.GetComponent<Camera>(), Object.FindFirstObjectByType<PSXCameraOutput>(), true);
                             File.WriteAllBytes(Path.Combine(dir, file + "_" + mph + (on ? "_NEW" : "_OLD") + "_chase.png"), tex.EncodeToPNG());
                             Object.Destroy(tex);
+                            // the same lens, height and distance, swung round to the car's side
+                            QAim(1f, 0f, 0f, cam.GetComponent<Camera>().fieldOfView);
+                            Vector3 off = cam.transform.position - car.transform.position;
+                            qCam.transform.position = car.transform.position + Quaternion.AngleAxis(-48f, Vector3.up) * off;
+                            qCam.transform.LookAt(car.transform.position + Vector3.up * 0.45f, Vector3.up);
+                            tex = CarDotsShots.Render(qCam, Object.FindFirstObjectByType<PSXCameraOutput>(), true);
+                            File.WriteAllBytes(Path.Combine(dir, file + "_" + mph + (on ? "_NEW" : "_OLD") + "_three.png"), tex.EncodeToPNG());
+                            Object.Destroy(tex);
                         }
                         var s = new Texture2D(QCrop * QFrames, QCrop, TextureFormat.RGB24, false);
                         s.SetPixels32(strip); s.Apply();
