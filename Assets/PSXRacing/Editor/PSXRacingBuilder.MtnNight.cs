@@ -151,6 +151,15 @@ namespace PSXRacing.EditorTools
             buf.Box(K, c - f * 0.12f, r, u, f, 0.05f, 0.11f, 0.03f); buf.Box(K, c - f * 0.06f + u * 0.12f, r, u, f, 0.015f, 0.015f, 0.07f); buf.Box(K, c + u * 0.105f, r, u, f, 0.075f, 0.014f, 0.075f); buf.Box(K, c - u * 0.098f, r, u, f, 0.055f, 0.012f, 0.055f);
             buf.Box(G, c, r, u, f, 0.05f, 0.088f, 0.05f); tnPorch++;
         }
+        /// <summary>A lantern hung from a ceiling (<paramref name="top"/>, the model's own metres).</summary>
+        static void TnHung(TownBuf buf, Matrix4x4 M, Vector3 top)
+        {
+            Vector3 r = M.MultiplyVector(Vector3.right).normalized, f = M.MultiplyVector(Vector3.forward).normalized, u = Vector3.up, t = M.MultiplyPoint3x4(top), c = t - u * 0.62f;
+            const string K = "mkm:Charcoal", G = "mkm:EMIT_soffit";
+            buf.Box(K, t - u * 0.2f, r, u, f, 0.012f, 0.2f, 0.012f); buf.Box(K, c + u * 0.17f, r, u, f, 0.13f, 0.02f, 0.13f); buf.Box(K, c - u * 0.16f, r, u, f, 0.1f, 0.015f, 0.1f);
+            foreach (float a in new[] { -0.1f, 0.1f }) foreach (float b in new[] { -0.1f, 0.1f }) buf.Box(K, c + r * a + f * b, r, u, f, 0.012f, 0.15f, 0.012f);
+            buf.Box(G, c, r, u, f, 0.09f, 0.145f, 0.09f); tnPorch++;
+        }
         static int tnPorch;
 
         // ---------------------------------------------------------------- where the street's own lamps stand

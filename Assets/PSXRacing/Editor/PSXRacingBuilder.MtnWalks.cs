@@ -335,6 +335,21 @@ namespace PSXRacing.EditorTools
                 }
         }
 
+        /// <summary>A cell of the beach: the sand lies over the lawn beside it with an uneven edge, its corners cut on the diagonal (it was a 3 m staircase
+        /// of white against the green). <paramref name="at"/>: 0 nothing, 1 lawn, 2 sand.</summary>
+        static void T3BeachCell(TownBuf buf, int c, int r, float lift, Func<int, int, int> at)
+        {
+            bool S(int a, int b) => at(a, b) == 2; bool n = !S(c, r + 1), s = !S(c, r - 1), e = !S(c + 1, r), w = !S(c - 1, r); int open = (n ? 1 : 0) + (s ? 1 : 0) + (e ? 1 : 0) + (w ? 1 : 0); bool dg = open == 2 && n != s && e != w;
+            float x0 = worldKeepX0 + c * WorldKeepCell, z0 = worldKeepZ0 + r * WorldKeepCell, x1 = x0 + WorldKeepCell, z1 = z0 + WorldKeepCell; const float d7 = 0.70711f, up = 0.03f;
+            Vector3 sw = new Vector3(x0, 0, z0), se = new Vector3(x1, 0, z0), ne = new Vector3(x1, 0, z1), nw = new Vector3(x0, 0, z1);
+            T3LawnCell(buf, "sand", c, r, !dg ? 0 : n && e ? 1 : n && w ? 2 : s && e ? 3 : 4, lift + up); if (open == 0) return;
+            if (dg && (at(c, r + 1) == 1 || at(c, r - 1) == 1 || at(c + 1, r) == 1 || at(c - 1, r) == 1)) T3LawnCell(buf, "grass", c, r, 0, lift);
+            if (dg) { bool ne1 = n == e; T3LawnEdge(buf, "sand", ne1 ? se : sw, ne1 ? nw : ne, new Vector3(e ? d7 : -d7, 0, n ? d7 : -d7), false, false, up); return; }
+            bool Go(int a, int b, int oa, int ob) => S(a, b) && !S(a + oa, b + ob);
+            if (n) T3LawnEdge(buf, "sand", nw, ne, Vector3.forward, !Go(c - 1, r, 0, 1), !Go(c + 1, r, 0, 1), up); if (s) T3LawnEdge(buf, "sand", sw, se, Vector3.back, !Go(c - 1, r, 0, -1), !Go(c + 1, r, 0, -1), up);
+            if (e) T3LawnEdge(buf, "sand", se, ne, Vector3.right, !Go(c, r - 1, 1, 0), !Go(c, r + 1, 1, 0), up); if (w) T3LawnEdge(buf, "sand", sw, nw, Vector3.left, !Go(c, r - 1, -1, 0), !Go(c, r + 1, -1, 0), up);
+        }
+
         static readonly Dictionary<string, string> t3SidePlain = new Dictionary<string, string>();
         /// <summary>The side roads' blacktop (the race road's grain without its lines), or their paint: the same two materials BuildStageSideRoads makes.</summary>
         static Material T3SideMat(bool paint)
@@ -497,7 +512,7 @@ namespace PSXRacing.EditorTools
             return false;
         }
 
-        static void T3LawnEdge(TownBuf buf, string key, Vector3 p, Vector3 q, Vector3 o, bool endP, bool endQ)
+        static void T3LawnEdge(TownBuf buf, string key, Vector3 p, Vector3 q, Vector3 o, bool endP, bool endQ, float over = 0f)
         {
             const int N = 7; Vector3 pi = Vector3.zero, po = Vector3.zero;
             for (int k = 0; k <= N; k++)
@@ -505,7 +520,7 @@ namespace PSXRacing.EditorTools
                 float t = k / (float)N; Vector3 b = Vector3.Lerp(p, q, t);
                 float nz = Mathf.PerlinNoise(b.x * 0.55f + 137.3f, b.z * 0.55f + 41.7f) * 0.65f + Mathf.PerlinNoise(b.x * 2.1f + 11.9f, b.z * 2.1f + 73.1f) * 0.45f;
                 float w = Mathf.Lerp(0.08f, 1.0f, Mathf.Clamp01(nz)); if (endP) w *= Mathf.Clamp01(t * 2.4f); if (endQ) w *= Mathf.Clamp01((1f - t) * 2.4f);
-                Vector3 i1 = b - o * 0.12f, o1 = b + o * Mathf.Max(0.01f, w); i1.y = DrapeY(i1.x, i1.z) + 0.05f; o1.y = DrapeY(o1.x, o1.z) + 0.025f;
+                Vector3 i1 = b - o * 0.12f, o1 = b + o * Mathf.Max(0.01f, w); i1.y = DrapeY(i1.x, i1.z) + 0.05f + over; o1.y = DrapeY(o1.x, o1.z) + 0.025f + over * 1.8f;
                 // up or down a bank it does not go: the edge ends at the cell there
                 if (Mathf.Abs(o1.y - i1.y) > 0.6f * (w + 0.12f) + 0.08f) { o1 = b + o * 0.01f; o1.y = i1.y - 0.025f; }
                 if (k > 0 && Mathf.Abs(o1.y - po.y) < 0.5f && Mathf.Abs(i1.y - pi.y) < 0.5f) MkQuad(buf, key, pi, po, o1, i1, new Vector2(pi.x / 4f, pi.z / 4f), new Vector2(po.x / 4f, po.z / 4f), new Vector2(o1.x / 4f, o1.z / 4f), new Vector2(i1.x / 4f, i1.z / 4f), Vector3.up);

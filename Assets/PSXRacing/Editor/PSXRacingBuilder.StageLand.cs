@@ -613,7 +613,7 @@ namespace PSXRacing.EditorTools
                             int r2 = r + dr, c2 = c + dc;
                             if (r2 < 0 || c2 < 0 || r2 >= worldKeepRows || c2 >= worldKeepCols) continue;
                             byte nv = worldKeep[r2 * worldKeepCols + c2];
-                            if ((nv & 1) != 0) edge = true;
+                            if ((nv & 1) != 0) { if (!Town3On || beach[idx] == 0) edge = true; }   // (bldgmtn: a beach goes down to its water)
                             else if ((nv & 4) != 0 && (own || !NearStreet(worldKeepX0 + (c2 + 0.5f) * WorldKeepCell, worldKeepZ0 + (r2 + 0.5f) * WorldKeepCell, 1.6f))) edge = true;
                         }
                     if (edge) continue;
@@ -657,6 +657,7 @@ namespace PSXRacing.EditorTools
                     Vector2 ua = new Vector2(x0 / 4f, z0 / 4f), ub = new Vector2(x0 / 4f, z1 / 4f), uc = new Vector2(x1 / 4f, z1 / 4f), ud = new Vector2(x1 / 4f, z0 / 4f);
                     bool nN = !Lawn(c, r + 1), nS = !Lawn(c, r - 1), nE = !Lawn(c + 1, r), nW = !Lawn(c - 1, r);
                     int open = (nN ? 1 : 0) + (nS ? 1 : 0) + (nE ? 1 : 0) + (nW ? 1 : 0);
+                    if (t3lawn && isSand && LawnFine) { T3BeachCell(buf, c, r, lift, (ca, ra) => ca >= 0 && ra >= 0 && ca < worldKeepCols && ra < worldKeepRows ? lawn[ra * worldKeepCols + ca] : 0); sand++; continue; }
                     if (t3lawn && !isSand && open > 0 && open < 4)
                     {
                         // an uneven edge past the straight cut of every open side (a diagonal corner has one, along its cut)

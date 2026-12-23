@@ -845,6 +845,9 @@ namespace PSXRacing.EditorTools
             string Mat(string k) => k == "COLLISION" || k == "GlassCover" ? null : k == "GreySeal" || k == "Charcoal" ? "mk:Charcoal" : k == "Stone" ? "stone" : "mk:" + k;
             MkAdd(kb, m.S("LOD" + MkLod(b.dist, true)), M, Mat);
             MkCollide(cv, ct, m, M);
+            if (TnOn && !inn) TnPorchLamp(buf, m, M);
+            // (12-22) the inn's arcade and its balcony have a lamp in every other bay (its ceilings are at 3.70 and 7.01 m)
+            if (TnOn && inn) { for (int k = 0; k < 10; k++) TnHung(buf, M, new Vector3(-19.8f + 4.4f * k, 3.70f, 11.6f)); for (int k = 0; k < 4; k++) TnHung(buf, M, new Vector3(-9.6f + 6.4f * k, 7.01f, 11.6f)); }
             if (lo < floorY - 0.72f)
             {
                 // the plan the stone stands on: the church is a box, the inn a front range with two wings behind it
