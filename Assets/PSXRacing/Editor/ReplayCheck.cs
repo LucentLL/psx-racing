@@ -39,13 +39,16 @@ namespace PSXRacing.EditorTools
             log = new StringBuilder();
             failures = 0;
             venue = 0;   // the city circuit: short, four cars, no handoff surprises
+            if (TrackCatalog.TryIndexOf(System.Environment.GetEnvironmentVariable("PSX_REPLAY_VENUE") ?? "", out int at)) venue = at;   // (another stage, by its id)
 
             var scenes = EditorBuildSettings.scenes;
             int s = TrackCatalog.SceneIndex(venue);
-            if (s >= scenes.Length || !System.IO.File.Exists(scenes[s].path))
+            // (a sandbox made for another job has the scene, but not in its build list)
+            string path = s >= 0 && s < scenes.Length ? scenes[s].path : "Assets/PSXRacing/Scenes/" + TrackCatalog.SceneIdOf(venue) + ".unity";
+            if (!System.IO.File.Exists(path))
             { failures++; log.AppendLine("  FAIL scene not built"); Finish(); return; }
 
-            EditorSceneManager.OpenScene(scenes[s].path);
+            EditorSceneManager.OpenScene(path);
             Prime();
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
@@ -64,6 +67,10 @@ namespace PSXRacing.EditorTools
             // own when unset.
             if (int.TryParse(System.Environment.GetEnvironmentVariable("PSX_REPLAY_TRAFFIC") ?? "", out int lvl))
                 RaceHandoff.TrafficLevel = lvl;
+            // PSX_REPLAY_LIMIT_KMH: another speed limit for this run (in memory only), so that traffic passes the 65 mph at
+            // which a wheel read the short way round used to run backwards.
+            if (float.TryParse(System.Environment.GetEnvironmentVariable("PSX_REPLAY_LIMIT_KMH") ?? "", out float lim) && lim > 0f)
+                TrackCatalog.At(venue).speedLimitKmh = lim;
             var cars = CarCatalog.All;
             if (cars.Count > 4)
             {
@@ -83,7 +90,14 @@ namespace PSXRacing.EditorTools
         internal static void Check(bool ok, string what, object got = null)
         {
             if (!ok) failures++;
-            log.AppendLine("  " + (ok ? "ok   " : "FAIL ") + what + (got != null ? "  [" + got + "]" : ""));
+            Line("  " + (ok ? "ok   " : "FAIL ") + what + (got != null ? "  [" + got + "]" : ""));
+        }
+        internal static void Note(string what) => Line("  note " + what);
+        /// <summary>Each line goes to the file at once: a run that is ended early keeps what it found.</summary>
+        static void Line(string l)
+        {
+            log.AppendLine(l);
+            try { System.IO.File.WriteAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "PSXRacing_replay_check.txt"), log.ToString()); } catch (System.IO.IOException) { }
         }
 
         internal static void Finish()
@@ -97,11 +111,11 @@ namespace PSXRacing.EditorTools
         }
     }
 
-    public class ReplayCheckRunner : MonoBehaviour
+    public partial class ReplayCheckRunner : MonoBehaviour
     {
         /// <summary>Seconds of race recorded before the replay starts. The
         /// countdown is four of them, so the field is moving for the rest.</summary>
-        const float RecordSeconds = 12f;
+        static readonly float RecordSeconds = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_REPLAY_SECONDS") ?? "", out float rs) ? rs : 12f;   // (more = up to speed: the wheels)
         /// <summary>How far a replayed car may sit from its recorded pose. The
         /// sample is interpolated between 30 Hz frames; a car at 30 m/s moves
         /// a metre between them, and the physics-step lag is one more.</summary>
@@ -135,6 +149,8 @@ namespace PSXRacing.EditorTools
             ReplayCheck.Check(ts != null && ts.PoolCount > 0, "the race has traffic", ts != null ? ts.PoolCount : 0);
             var ttrace = ts != null ? gameObject.AddComponent<TrafficTrace>() : null;
             if (ttrace != null) ttrace.traffic = ts;
+            var wtrace = gameObject.AddComponent<WheelTrace>();
+            wtrace.rm = rm; wtrace.traffic = ts;
 
             // The player never touches a key; the AI race on. Twelve seconds
             // is a grid, a countdown and eight seconds of driving — and at
@@ -238,29 +254,49 @@ namespace PSXRacing.EditorTools
                 ReplayCheck.Check(err < PoseToleranceM, "the focus car sits on its recorded pose",
                                   err.ToString("0.00") + " m off");
             }
-            // The camera is the director's, and it is not in the car.
+            // THE LENS. Since 2026-11-16 (bb89777f) a replay opens on the TAPES: a bystander's camcorder at the race's points,
+            // the trackside director one press of the camera control further on. A cut to another point is 0.28 s of static in
+            // which the clock stands and the lens is still where it was, so neither is judged before the static is over. (Until
+            // 12-23 this check, written 09-11, wanted the director from the first frame: four lines failed over nothing.)
             var cam = Camera.main;
             var director = cam != null ? cam.GetComponent<ReplayCamera>() : null;
-            ReplayCheck.Check(director != null && director.enabled, "the director has the camera");
+            var tape = cam != null ? cam.GetComponent<CamcorderCam>() : null;
+            bool tapes = Camcorder.Enabled && tape != null && tape.Usable;
+            ReplayCheck.Check(rp.Mode == (tapes ? RaceReplay.CamMode.Camcorder : RaceReplay.CamMode.Trackside), "the replay opens on its own camera", rp.Mode);
+            ReplayCheck.Note("the frame after a jump: static " + (rp.Hold ? "on, clock held" : "off") + "; " + Lens(cam, focus, out _, out _));
+            Shot(cam, "1_frame_after_a_jump");
+            if (tapes)
+            {
+                ReplayCheck.Check(tape.enabled && director != null && !director.enabled, "the camcorder has the camera, the director stands down");
+                float w0 = Time.realtimeSinceStartup;
+                while (rp.Hold && Time.realtimeSinceStartup - w0 < 8f) yield return null;
+                float waited = Time.realtimeSinceStartup - w0;
+                ReplayCheck.Check(!rp.Hold && waited < CamcorderCam.CutWaitS + 1f, "the static ends and the tape goes on", waited.ToString("0.00") + " s");
+                float c0 = rp.ReplayTime, g0 = Time.time; int clip = tape.CurrentClip;
+                while (Time.time - g0 < 1f) yield return null;
+                string l = Lens(cam, focus, out float awayT, out float dotT);
+                ReplayCheck.Check(awayT > 1.5f && awayT < 400f && dotT > 0.95f, "the camcorder stands off the car and is pointed at it", l);
+                ReplayCheck.Note("one second of tape: the clock went on by " + (rp.ReplayTime - c0).ToString("0.00") + " s" + (tape.CurrentClip != clip ? " (a cut in between)" : ""));
+                Shot(cam, "2_camcorder");
+            }
+            typeof(RaceReplay).GetMethod("SetMode", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                              .Invoke(rp, new object[] { RaceReplay.CamMode.Trackside, false });
+            rp.Seek(wanted, hard: true);
+            yield return null; yield return new WaitForFixedUpdate(); yield return null;
+            ReplayCheck.Check(director != null && director.enabled && (tape == null || !tape.enabled) && !rp.Hold, "TRACKSIDE: the director has the camera and the clock is free");
             if (director != null)
             {
-                ReplayCheck.Check(director.Stations.Count >= 4, "lenses were planted along the road",
-                                  director.Stations.Count);
-                if (focus != null)
-                {
-                    float away = Vector3.Distance(cam.transform.position, focus.transform.position);
-                    ReplayCheck.Check(away > 4f && away < 400f, "the lens stands off the car", away.ToString("0") + " m");
-                    // A tripod pans: the car is in front of the lens.
-                    float dot = Vector3.Dot(cam.transform.forward,
-                        (focus.transform.position + Vector3.up * 0.7f - cam.transform.position).normalized);
-                    ReplayCheck.Check(dot > 0.95f, "and is pointed at it", dot.ToString("0.00"));
-                }
+                ReplayCheck.Check(director.Stations.Count >= 4, "lenses were planted along the road", director.Stations.Count);
+                string l = Lens(cam, focus, out float away, out float dot);
+                ReplayCheck.Check(away > 4f && away < 400f && dot > 0.95f, "the lens stands off the car and is pointed at it", l);
+                Shot(cam, "3_trackside");
             }
-            // Let it play a second: the clock moves and the car moves with it.
-            float tA = rp.ReplayTime;
+            // Let it play a second OF THE GAME (it was sixty pictures: a third of a second in batch): the clock and the car move with it.
+            float tA = rp.ReplayTime, gA = Time.time;
             Vector3 pA = focus != null ? focus.transform.position : Vector3.zero;
-            for (int i = 0; i < 60; i++) yield return null;
-            ReplayCheck.Check(rp.ReplayTime > tA + 0.5f, "the replay clock runs", (rp.ReplayTime - tA).ToString("0.00") + " s");
+            while (Time.time - gA < 1f) yield return null;
+            float ran = rp.ReplayTime - tA, asked = Time.time - gA;
+            ReplayCheck.Check(Mathf.Abs(ran - asked) < 0.1f, "the replay clock runs with the game's", ran.ToString("0.00") + " s in " + asked.ToString("0.00"));
             if (focus != null)
                 ReplayCheck.Check(Vector3.Distance(pA, focus.transform.position) > 0.5f,
                                   "the focus car moves through the replay",
@@ -348,6 +384,7 @@ namespace PSXRacing.EditorTools
                 }
             }
             pauseField.SetValue(rp, false);
+            yield return WatchWheels(rp, wtrace);
 
             // End: everything back.
             rp.End();
@@ -517,5 +554,95 @@ namespace PSXRacing.EditorTools
             pose = poses[best];
             return true;
         }
+    }
+
+    // (stands here, not in ReplayCheck.Wheels.cs: Unity adds no script whose file in Editor bears no class of its name)
+    /// <summary>
+    /// THE WHEELS OF A WHOLE REPLAY (12-23). Every racer's four wheels and every
+    /// traffic car's, traced on each physics step of the live race; then the
+    /// replay runs from the grid to its last sample at its own speed and the
+    /// drawn angle is laid against the live one on the same step. The two halves
+    /// of the owner's complaint of 12-22 are both in it: a wheel that turns at
+    /// another speed than its car's, and one that runs backwards at 65 mph.
+    /// </summary>
+    [DefaultExecutionOrder(5000)]
+    public class WheelTrace : MonoBehaviour
+    {
+        public RaceManager rm; public TrafficSystem traffic;
+        /// <summary>Above this a wheel turns more than half way round between two samples: the short way is the wrong way.</summary>
+        public const float QuickMps = 31f;
+        readonly List<float> clock = new List<float>();
+        readonly List<float[]> deg = new List<float[]>();   // racers x 4, then the traffic; NaN = not there
+        readonly List<float[]> mps = new List<float[]>();
+        int Cars => rm.allCars.Count;
+
+        public sealed class Tally { public string name; public List<float> off = new List<float>(); public int against, steps; public float fastest, worst, worstAt, worstMps; public int quick, quickAgainst; }
+        public readonly List<Tally> Racers = new List<Tally>();
+        public readonly Tally Traffic = new Tally { name = "traffic" };
+        float[] last; int lastAt = -1;
+
+        void FixedUpdate()
+        {
+            if (rm == null) return;
+            if (!RaceReplay.Playing) { Live(); return; }
+            var rp = RaceReplay.Instance;
+            int k = At(rp.RecordStartFixedTime + rp.ReplayTime);
+            if (k < 0) { last = null; return; }
+            var now = Shown();
+            for (int i = 0; i < now.Length && i < deg[k].Length; i++)
+            {
+                if (float.IsNaN(now[i]) || float.IsNaN(deg[k][i])) continue;
+                bool racer = i < Cars * 4;
+                var t = Traffic;
+                if (racer) { while (Racers.Count <= i / 4) Racers.Add(new Tally { name = rm.allCars[Racers.Count] != null ? rm.allCars[Racers.Count].name : "?" }); t = Racers[i / 4]; }
+                float v = mps[k][racer ? i / 4 : Cars + i - Cars * 4], off = Mathf.Abs(Mathf.DeltaAngle(deg[k][i], now[i]));
+                t.off.Add(off); t.fastest = Mathf.Max(t.fastest, v);
+                if (off > t.worst) { t.worst = off; t.worstAt = rp.ReplayTime; t.worstMps = v; }
+                if (last == null || lastAt < 0 || k <= lastAt || k - lastAt > 2 || float.IsNaN(last[i]) || float.IsNaN(deg[lastAt][i])) continue;
+                float live = Mathf.DeltaAngle(deg[lastAt][i], deg[k][i]), shown = Mathf.DeltaAngle(last[i], now[i]);
+                bool wrong = Mathf.Abs(live) > 8f && Mathf.Abs(live) < 170f && live * shown < 0f && Mathf.Abs(shown) > 4f;
+                t.steps++; if (wrong) t.against++;
+                if (v > QuickMps) { t.quick++; if (wrong) t.quickAgainst++; }
+            }
+            last = now; lastAt = k;
+        }
+
+        void Live()
+        {
+            int nT = traffic != null ? traffic.PoolCount : 0;
+            var d = new float[Cars * 4 + nT]; var v = new float[Cars + nT];
+            for (int c = 0; c < Cars; c++)
+            {
+                var car = rm.allCars[c];
+                v[c] = car != null ? Mathf.Abs(car.forwardSpeed) : 0f;
+                for (int w = 0; w < 4; w++) d[c * 4 + w] = car != null ? car.WheelMeshDeg(w) : float.NaN;
+            }
+            for (int j = 0; j < nT; j++)
+            {
+                d[Cars * 4 + j] = traffic.PoolOn(j) ? traffic.PoolSpin(j) : float.NaN;
+                v[Cars + j] = traffic.PoolOn(j) ? traffic.PoolCar(j).GetComponent<Rigidbody>().linearVelocity.magnitude : 0f;
+            }
+            clock.Add(Time.fixedTime); deg.Add(d); mps.Add(v);
+        }
+
+        float[] Shown()
+        {
+            int nT = traffic != null ? traffic.PoolCount : 0;
+            var d = new float[Cars * 4 + nT];
+            for (int c = 0; c < Cars; c++)
+                for (int w = 0; w < 4; w++) { var car = rm.allCars[c]; d[c * 4 + w] = car != null && car.wheelMeshes != null && car.wheelMeshes[w] != null ? RaceReplay.RollOf(car.wheelMeshes[w]) : float.NaN; }
+            for (int j = 0; j < nT; j++) d[Cars * 4 + j] = traffic.PoolOn(j) ? traffic.PoolSpin(j) : float.NaN;
+            return d;
+        }
+
+        int At(float fixedTime)
+        {
+            int lo = 0, hi = clock.Count - 1;
+            if (hi < 0) return -1;
+            while (lo < hi) { int m = (lo + hi) / 2; if (clock[m] < fixedTime - Time.fixedDeltaTime * 0.5f) lo = m + 1; else hi = m; }
+            return Mathf.Abs(clock[lo] - fixedTime) <= Time.fixedDeltaTime * 0.5f ? lo : -1;
+        }
+
+        public void Clear() { Racers.Clear(); Traffic.off.Clear(); Traffic.against = Traffic.steps = Traffic.quick = Traffic.quickAgainst = 0; Traffic.worst = Traffic.fastest = 0f; last = null; lastAt = -1; }
     }
 }
