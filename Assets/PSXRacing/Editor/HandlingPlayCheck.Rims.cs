@@ -198,7 +198,9 @@ namespace PSXRacing.EditorTools
                 foreach (bool row in new[] { true, false })
                 {
                     yield return Place(-14000f, 0f, up ? 0f : 19f);
-                    drive = true; steer = 0f; throttle = up ? 1f : 0f;
+                    drive = true; steer = 0f;
+                    for (float t = 0f; t < 0.5f; t += step) { throttle = up ? 0f : HoldThrottle(19f); yield return new WaitForFixedUpdate(); }
+                    throttle = up ? 1f : 0f;
                     var strip = new Color32[QCrop * N * QCrop];
                     int got = 0; float was = up ? 0f : 1f, jump = 0f, wrong = 0f, next = up ? 9f : 27f;
                     bool begun = up;
@@ -301,6 +303,7 @@ namespace PSXRacing.EditorTools
         {
             var root = new GameObject("Q eight cars");
             root.transform.position = new Vector3(car.transform.position.x + 120f, surfaceY, car.transform.position.z);
+            if (qRoad != null) qRoad.transform.position = new Vector3(root.transform.position.x, surfaceY + 0.005f, root.transform.position.z);
             var rims = new List<RimBlur>(); int at = 0, discs = 0;
             foreach (var name in new[] { "SKYLINE GT-R (R34)", "SUPRA 3.0GT Turbo A", "CHARGER 440", "MX-5 Miata (NA)", "ACCORD Coupe", "CIVIC SiR-II (EG)", "RX-7 Type RS", "VIPER GTS" })
             {
