@@ -12,7 +12,7 @@ namespace PSXRacing
     /// </summary>
     public static class RockShade
     {
-        public const bool Default = false;   // (ON once the game's own pictures of a PC138 candidate show it)
+        public const bool Default = true;    // (12-23: NC 226A, noon and dusk, same moment: the black squares fade, the ledges stay light)
         const string Env = "PSX_ROCKSHADE";
         static bool on = Read();
         static bool Read() { var v = System.Environment.GetEnvironmentVariable(Env); return string.IsNullOrEmpty(v) ? Default : v != "0"; }

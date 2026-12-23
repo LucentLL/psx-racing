@@ -200,6 +200,7 @@ Shader "PSX/Lit"
         [HideInInspector] _RockTop ("Rock top plane", Float) = 0
         [HideInInspector] _RockTile ("Its texture is a tile (RockTile.cs)", Float) = 0
         [HideInInspector] _RockShade ("The cuts' second light, vertex colour gba (RockShade.cs)", Float) = 0
+        [HideInInspector] _SkyShareOff ("Its baked share of the sky is not used (GroundSky.cs)", Float) = 0
         // (tunnel2b, PSX_ROADSIDEUV2) > 0: the main texture (and the second ground layer) sampled on the world plane
         // the surface faces, at this many repeats a metre; the top plane is exactly a stage ground mesh's own uv, so
         // flat ground is unchanged and a steep face is no longer the top plane's streak. 0 (default): the mesh uv.
@@ -669,6 +670,7 @@ Shader "PSX/Lit"
             float _RockTop;
             float _RockTile;    // (rocktile-1222, RockTile.cs) 1: _RockTex / _RockNrm are a seamless tile
             float _RockShade;   // (rockshade-1223, RockShade.cs) 1: the light by the cut's smoothed normal and its own sky share (vertex colour gba)
+            float _SkyShareOff; // (skybake-1223, GroundSky.cs, LAB "groundsky") 1: this material as if its meshes had no baked sky
             float _GroundTri;
             float _SnowWorld;
             // (grass 5.6) A LAWN SEEN ALONG ITS BLADES. Measured on the baked city (Lombardy Circle, the owner's "streaks on
@@ -2613,7 +2615,7 @@ Shader "PSX/Lit"
                 if (_PSXSunModel < 0.5) { amb = saturate(amb + sunL); sunL = half3(0, 0, 0); }
             #ifdef PSX_BAKEDSKY
                 // no hour applied, the sun is inside amb: leave it whole
-                o.amb = half4(amb, _PSXSunModel < 0.5 ? 1.0 : rkShare);
+                o.amb = half4(amb, _PSXSunModel < 0.5 || _SkyShareOff > 0.5 ? 1.0 : rkShare);
             #else
                 o.amb = amb;
             #endif
