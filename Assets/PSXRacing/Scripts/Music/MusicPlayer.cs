@@ -353,7 +353,7 @@ namespace PSXRacing
             now = p;
             startAt = RT + (at - AudioSettings.dspTime);
             coming = null; comingForSkip = false; resume = null; skipAsked = false;
-            PlayerPrefs.SetString(LastKey, t.id);
+            if (!MasterOut.Muted) PlayerPrefs.SetString(LastKey, t.id);
             Debug.Log($"[Music] plays: {t.ShownTitle} ({(pair.stem ? "ambient + dnb" : "ambient + full")}, {p.rate} Hz, {len} samples, " +
                       $"{(p.native ? "the whole file repeats" : $"repeats {p.loopFrom}..{p.loopTo}")}, loaded in {pair.seconds:0.00} s)");
             Changed?.Invoke(t);
