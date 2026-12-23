@@ -161,6 +161,8 @@ float SurfFoamLit(float off, float along, float2 p, float t, float px)
     float q = SurfPhase(off, along, t), a = q - floor(q);
     float heap = SurfNoise(p * float2(0.75, 1.5) - float2(0.0, t * 2.0)) * 0.45 + SurfNoise(SurfTurn(p) * 2.9 - float2(-t * 1.5, t * 3.4)) * 0.33 + SurfNoise(SurfTurn(p) * 9.0 - float2(0.0, t * 5.0)) * 0.22;
     heap = lerp(smoothstep(0.28, 0.70, heap), 0.62, saturate(px * 0.7));
+    float close = saturate(1.6 - px * 26.0);                                 // (a metre from the lens the heaps are froth)
+    if (close > 0.0) heap = saturate(heap + (SurfNoise(SurfTurn(p) * 31.0) * 0.6 + SurfNoise(p.yx * 67.0) * 0.4 - 0.5) * 0.7 * close);
     float under = smoothstep(1.0 - SurfFront(off) * 1.15, 1.0, a) * saturate(SurfTall(off) * 2.0);
     return lerp(0.50, 0.98, heap) * (1.0 - 0.28 * under);
 }

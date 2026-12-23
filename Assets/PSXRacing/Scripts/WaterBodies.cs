@@ -64,6 +64,7 @@ namespace PSXRacing
                 if (all[i] == null) Drop(i);   // destroyed without its OnDisable (edit mode)
             }
             all.Add(s);
+            if (physicsOn && Application.isPlaying) WaterSplash.Prepare();   // (its picture, on a worker thread, while the stage loads)
             s.hashed.Clear();
             int x0 = Mathf.FloorToInt(s.ox / HashCell), x1 = Mathf.FloorToInt((s.ox + s.cols * s.cell) / HashCell);
             int z0 = Mathf.FloorToInt(s.oz / HashCell), z1 = Mathf.FloorToInt((s.oz + s.rows * s.cell) / HashCell);
