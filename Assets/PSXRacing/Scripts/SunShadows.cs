@@ -115,9 +115,12 @@ namespace PSXRacing
         /// or slant (seen in front of the player's own door). Charlotte leaves its kerbs out of both maps
         /// (<see cref="Exclude"/>); the kerbs of the built scenes (WorldKit.Kerb in the town, KerbL / KerbR on the
         /// tracks) are left out of the sky's here, by their name. In the sun's map they stay: that shadow is real.
+        /// (The town's drawn stone is on layer 0, only its ramp collider is on the road's. A mountain stage's KerbL / KerbR
+        /// is a flush gravel shoulder, off the road layer: it shades nothing beside it and stays a deck's edge.)
         /// </summary>
-        static bool Kerbstone(Renderer r) =>
-            r.gameObject.layer == City.CityWorld.RoadLayer && r.name.IndexOf("Kerb", System.StringComparison.Ordinal) >= 0;
+        public static bool Kerbstone(Renderer r) =>
+            r.name.IndexOf("Kerb", System.StringComparison.Ordinal) >= 0 &&
+            (r.gameObject.layer == City.CityWorld.RoadLayer || r.name != "KerbL" && r.name != "KerbR");
         /// <summary>Tools only (KerbShadeCheck's "before"): kerbs are roofs again. Never set by the game.</summary>
         public static bool KerbsAreRoofs;
         /// <summary>Nothing smaller than this casts, metres across: a bolt's

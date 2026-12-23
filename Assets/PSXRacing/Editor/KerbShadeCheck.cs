@@ -58,7 +58,7 @@ namespace PSXRacing.EditorTools
 
             // where to stand: at the kerbs - the middle of each, once a map's width
             var stands = new List<Vector3>();
-            foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Where(IsKerb).OrderBy(r => r.bounds.center.x))
+            foreach (var r in Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Where(SunShadows.Kerbstone).OrderBy(r => r.bounds.center.x))
             {
                 var at = r.bounds.center;
                 if (id != "Town") { var path = Object.FindFirstObjectByType<TrackPath>(); if (path != null && path.Count > 40) at = path.waypoints[path.Count / 3]; }
@@ -92,6 +92,7 @@ namespace PSXRacing.EditorTools
                 Object.DestroyImmediate(was);
                 Object.DestroyImmediate(now);
             }
+            if (stands.Count == 0) { log.AppendLine(id + ": no kerb here"); return 0; }
             string Said(Dictionary<string, int> d) => d.Count == 0 ? "-" : string.Join(", ", d.OrderByDescending(k => k.Value).Take(8).Select(k => k.Key + " " + k.Value));
             log.AppendLine($"{id}: {stands.Count} stand(s), sky map {SunShadows.SkyMap.width} over {SunShadows.HalfExtent * 2f:0} m = {SunShadows.HalfExtent * 200f / SunShadows.SkyMap.width:0.0} cm a texel, strength {SunShadows.SkyStrength:0.00}, {road} points of road");
             log.AppendLine($"  dark under something lower than a metre: before {before}, after {after}   (each {StepM * StepM * 1e4f:0} cm2)");
@@ -99,7 +100,6 @@ namespace PSXRacing.EditorTools
             log.AppendLine("    after:  " + Said(left));
             log.AppendLine($"  under a real roof (a metre up and more): before {roofsBefore}, after {roofsAfter}");
             int bad = 0;
-            if (stands.Count == 0) { log.AppendLine("  no kerb here"); return 0; }
             if (left.Keys.Any(k => k.Contains("Kerb"))) { log.AppendLine("  FAIL a kerb still shades the road"); bad++; }
             if (roofsBefore != roofsAfter) { log.AppendLine("  FAIL a real roof went with it"); bad++; }
 
@@ -122,7 +122,6 @@ namespace PSXRacing.EditorTools
             return bad;
         }
 
-        static bool IsKerb(Renderer r) => r.gameObject.layer == City.CityWorld.RoadLayer && r.name.Contains("Kerb");
 
         /// <summary>How far the first solid thing in the point's texel stands over it, metres (PSXSkyOpen's own reading).</summary>
         static float Over(Texture2D map, Matrix4x4 m, Vector3 p)
