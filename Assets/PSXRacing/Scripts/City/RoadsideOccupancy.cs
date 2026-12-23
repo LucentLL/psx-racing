@@ -56,6 +56,8 @@ namespace PSXRacing.City
         public const float WaterMarginM = 1.0f;
         /// <summary>Buildings plus this all round.</summary>
         public const float BuildingMarginM = 0.6f;
+        /// <summary>A block of flats with patios (letter p of PSX_CITY_SMALLBLDG3): no trunk in one.</summary>
+        public const float FlatsMarginM = 2.6f;
         /// <summary>How far round the tile roads are gathered: past the widest
         /// half width plus the widest clear zone plus <see cref="NearReachM"/>.</summary>
         public const float NearReachM = 25f;
@@ -554,8 +556,9 @@ namespace PSXRacing.City
                         foreach (int fi in list)
                         {
                             var f = map.footprints[fi];
-                            if (f.gable) o.MarkBox(f.centre, f.u, f.hu, f.hv, BuildingMarginM + CellPadM, Building);
-                            else o.MarkPolygon(f.pts, BuildingMarginM + CellPadM, Building);
+                            float bm = (f.flats != 0 && CityMeshes.SmallBldg3Patio ? FlatsMarginM : BuildingMarginM) + CellPadM;
+                            if (f.gable) o.MarkBox(f.centre, f.u, f.hu, f.hv, bm, Building);
+                            else o.MarkPolygon(f.pts, bm, Building);
                         }
                     if (buildings != null && buildings.TryGetValue(((long)bx << 24) ^ (bz & 0xFFFFFF), out var lots))
                         foreach (var b in lots)

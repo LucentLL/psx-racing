@@ -16,7 +16,7 @@ namespace PSXRacing.City
         public static string PtCounts => $"patios {PtSlabs} balconies {PtDecks} glass doors {PtDoors} stair doors in a recess {PtEntrances}; left out: {PtNoRoom} for room, {PtBuried} for the slope";
         /// <summary>For the tools: when set, every patio's outer corners (world, the slab's top) and in w how far the slab stands over the ground.</summary>
         public static List<Vector4> PtKeep;
-        const float PtSlabOut = 1.9f, PtDeckOut = 1.5f, PtUnitMin = 6f;
+        const float PtSlabOut = 1.9f, PtDeckOut = 1.5f;
         static bool ptIn;
 
         /// <summary>The wall itself, then what hangs on it. False: not a flats' wall toward a street (HouseWall goes on).</summary>
@@ -69,8 +69,8 @@ namespace PSXRacing.City
         static void PtStack(TileMeshes tm, Vector2 m, Vector2 n, Vector2 dir, float F, float pitch, int st, float wu)
         {
             // the door fits between the unit's two windows (each three eighths of its bay wide)
-            float dw = Mathf.Min(1.83f, 0.3125f * wu - 0.30f), hw = Mathf.Min(1.5f, wu * 0.5f - 0.3f);
-            if (wu < PtUnitMin || dw < 1.25f) return;
+            float dw = Mathf.Min(1.83f, 0.3125f * wu - 0.40f), hw = Mathf.Min(1.5f, wu * 0.5f - 0.3f);
+            if (dw < 1.15f) return;
             if (!PtClear(m, n, dir, PtSlabOut, hw, true)) { PtNoRoom++; return; }
             var keep = Bucket.Tint; var white = Sb2White;
             bool solid = (LrHash(flatNow.flatsAt, 61) & 1u) == 0u;   // (one complex: boarded guards, the next: rails)
