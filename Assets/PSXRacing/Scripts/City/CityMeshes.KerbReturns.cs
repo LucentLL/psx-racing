@@ -216,7 +216,7 @@ namespace PSXRacing.City
             if (map.nodeY == null || ring.Count < 3) return;
             // (kerbed streets only: a country road's and a ramp's merge keeps its edge as it is)
             krKerbed.Clear(); foreach (var k in ring) if (!k.arc && !k.extra && k.edge >= 0) { var e = map.edges[k.edge]; if (e.cls >= 5 || e.stY == null || e.stY.Length == 0) continue; if (KrArmW(map, trims, e, k) > 0f) krKerbed.Add(((long)k.edge << 2) | (uint)(k.side + 1)); }
-            if (krKerbed.Count == 0) return;
+            if (krKerbed.Count == 0) return; int before = ring.Count;
             foreach (var A in arms)
             {
                 var e = map.edges[A.edge]; if (e.stY == null || e.stY.Length == 0 || A.trim < LaneStepM || trims.BranchAt(e, A.node) >= 0) continue; bool atA = e.a == A.node; if (e.ElevatedAt(atA ? A.trim : e.length - A.trim)) continue;
@@ -225,6 +225,27 @@ namespace PSXRacing.City
                     float s = Mathf.Clamp(atA ? d : e.length - d, 0f, e.length); var p = e.PointAt(s); var right = LineModel.SectionLeft(e, s); LineModel.Extents(e, s, out float eM, out float eP); float y = Mathf.Lerp(A.yArm, A.yNode, (A.trim - d) / A.trim);
                     KrTakeIn(map, ring, np, origin, p - right * eM, y, A.edge, -1, A.node); KrTakeIn(map, ring, np, origin, p + right * eP, y, A.edge, 1, A.node);
                 }
+            }
+            if (ring.Count > before) KrUnzig(ring, np, origin);
+        }
+        /// <summary>Two arms' lanes taken in at one corner stand in turn round the node, the one's edge out and the other's in: the outline zigzags.
+        /// Of two neighbours that turn sharply one way and back again the inner one goes.</summary>
+        static void KrUnzig(List<FanCorner> ring, Vector2 c, Vector3 origin)
+        {
+            Vector2 At(int i) { var k = ring[((i % ring.Count) + ring.Count) % ring.Count]; return new Vector2(k.pos.x + origin.x, k.pos.z + origin.z); }
+            float Turn(int i) { Vector2 a = At(i) - At(i - 1), b = At(i + 1) - At(i); return a.sqrMagnitude < 1e-6f || b.sqrMagnitude < 1e-6f ? 0f : Mathf.Atan2(Cross2(a, b), Vector2.Dot(a, b)); }
+            bool Free(int i) { var k = ring[((i % ring.Count) + ring.Count) % ring.Count]; return k.extra && k.arc && !k.mouthNext; }
+            for (int guard = 0; guard < 60; guard++)
+            {
+                int drop = -1;
+                for (int i = 0; i < ring.Count && drop < 0 && ring.Count > 4; i++)
+                {
+                    float t0 = Turn(i), t1 = Turn(i + 1); if (Mathf.Abs(t0) < 0.6f || Mathf.Abs(t1) < 0.6f || t0 * t1 > 0f || (At(i + 1) - At(i)).sqrMagnitude > 16f) continue;
+                    // which of the two lies in from the line past it
+                    float In(int j) { Vector2 a = At(j - 1), b = At(j + 1), ab = b - a; float s = Cross2(ab, At(j) - a); return s * Mathf.Sign(Cross2(ab, c - a)); }
+                    bool f0 = Free(i) && In(i) > 0f, f1 = Free(i + 1) && In(i + 1) > 0f; if (f0) drop = i; else if (f1) drop = (i + 1) % ring.Count;
+                }
+                if (drop < 0) return; ring.RemoveAt(drop);
             }
         }
         static float KrOutDot(CityMap map, in FanCorner a, in FanCorner b)

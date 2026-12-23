@@ -188,13 +188,14 @@ namespace PSXRacing.EditorTools
                     float hole = 0f, flush = 0f, lane = 0f, paint = 0f; int open = 0; string why = ""; int n = Mathf.Min(399, Mathf.FloorToInt(D / 0.25f)); short last = 0; float lastX = 0f, lastZ = 0f; int runRaised = 0; var letters = dump ? new StringBuilder() : null; bool wallA = false, wallB = false;
                     // the land is judged against the pavement on both sides of it, as drawn (a carriageway may lean)
                     float yA = yP, yB = yQ; { var pa = P + dir2 * (eP - 0.5f); var ta = At(pa.x, pa.y); if (ta != null && McTopAll(At, pa.x, pa.y, yP - 0.6f, yP + 0.6f, out float ya0, out var t0, out _) && t0.cls == McAsphalt) yA = ya0; pa = P + dir2 * (D - tP + 0.5f); ta = At(pa.x, pa.y); if (ta != null && McTopAll(At, pa.x, pa.y, yQ - 0.6f, yQ + 0.6f, out ya0, out t0, out _) && t0.cls == McAsphalt) yB = ya0; }
+                    bool track = CityMeshes.MedianTrackBand(P, dir2, eP, D - tP, out float tr0, out float tr1);   // (the bed of a track along the median is the railway's: no island there)
                     for (int i = 0; i <= n; i++)
                     {
                         float d = i * 0.25f; var p = P + dir2 * d; float plane = Mathf.Lerp(yA, yB, Mathf.Clamp01((d - eP) / gap)); var t = At(p.x, p.y); if (t == null) continue; bool inGap = d > eP + 0.05f && d < D - tP - 0.05f, inLane = d < eP - 0.6f || d > D - tP + 0.6f;
                         bool has = McTopAll(At, p.x, p.y, plane - 2.5f, plane + 1.3f, out float y, out var tri, out var tFrom); float h = y - plane; short kind;   // 1 asphalt, 2 hole, 3 flush land, 4 raised
-                        if (!has || h < -0.18f) kind = 2; else if (tri.cls == McAsphalt) kind = 1; else if (h < 0.075f) kind = 3; else kind = 4;
+                        if (has && tri.cls == McAsphalt && h > -1.5f && h < 0.075f) kind = 1; else if (!has || h < -0.18f) kind = 2; else if (tri.cls == McAsphalt) kind = 1; else if (h < 0.075f) kind = 3; else kind = 4;
                         if (letters != null) letters.Append(!has ? '!' : kind == 2 ? (tri.cls == McGrass ? 'v' : 'u') : kind == 1 ? (inGap ? '-' : '.') : kind == 3 ? (tri.cls == McGrass ? 'g' : tri.cls == McBed ? 'b' : tri.cls == McPaved ? 'p' : 'w') : tri.cls == McGrass ? 'G' : tri.cls == McBed ? 'B' : tri.cls == McPaved ? 'P' : tri.cls == McWalk ? 'W' : 'C');
-                        if (inGap) { if (kind == 2) hole += 0.25f; if (kind == 3) flush += 0.25f; }
+                        bool onBed = track && d > tr0 - 0.3f && d < tr1 + 0.3f; if (inGap && !onBed) { if (kind == 2) hole += 0.25f; if (kind == 3) flush += 0.25f; }
                         if (inLane && kind != 1) lane += 0.25f;
                         if (kind == 4 && tri.cls == McConc) { wallA |= Mathf.Abs(d - eP) < 0.8f; wallB |= Mathf.Abs(d - (D - tP)) < 0.8f; }
                         if (inGap && kind == 1 && has)
@@ -206,7 +207,7 @@ namespace PSXRacing.EditorTools
                                 if (tex.cls[Mathf.Clamp(pz, 0, tex.h - 1) * tex.w + Mathf.Clamp(px, 0, tex.w - 1)] != 0) { paint += 0.25f; if (letters != null) letters[letters.Length - 1] = '='; }
                             }
                         }
-                        if (i > 0 && inGap && (kind == 4) != (last == 4) && !McFace(t, 0.5f * (p.x + lastX), 0.5f * (p.y + lastZ), 0.4f)) open++;
+                        if (i > 0 && inGap && !onBed && (kind == 4) != (last == 4) && !McFace(t, 0.5f * (p.x + lastX), 0.5f * (p.y + lastZ), 0.4f)) open++;
                         last = kind; lastX = p.x; lastZ = p.y; if (kind == 4 && inGap) runRaised++;
                     }
                     if (letters != null) dumpSb.Append(string.Format(inv, "e{0}\t{1:0}\te{2}\t{3:0.0}\t{4:0.0}\tgap {5:0.0}\t{6}\n", ei, s, tw.index, 0.5f * (P.x + Q.x), 0.5f * (P.y + Q.y), gap, letters));

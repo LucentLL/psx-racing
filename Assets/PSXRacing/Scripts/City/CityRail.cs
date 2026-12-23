@@ -2112,6 +2112,11 @@ namespace PSXRacing.City
             return best;
         }
 
+        /// <summary>(MEDIANS-1222) The track beds near a tile, for a median laid round them before the track itself: gather them, then ask what the
+        /// first bed across a line is (p along the unit vector d): its distance and its stone's top.</summary>
+        public static bool BedsGather(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Vector2 min, Vector2 max) { if (!On || !Round3 || map == null) return false; Load(); if (ways.Length == 0) return false; BuildTrackGrid(map, trims, bld, min, max); return true; }
+        public static bool BedAcross(Vector2 p, Vector2 d, float reach, out float at, out float top) { at = NeighbourTrack(null, p, d, reach, out float tor); top = tor - TorOverBed; return at <= reach; }
+
         /// <summary>(RAIL-1215 round 5, the owner's photos of real crossings) THE EARTHWORK AIMS AT THE STONE'S TOP (rail top - 0.20), not at
         /// the formation's floor (rail top - 0.55): nobody digs a trench beside a track. One side of one station:
         /// kind 2, the ground stands over the stone's top: it is lowered to the stone's top over the bed and its shoulders (the floor,
