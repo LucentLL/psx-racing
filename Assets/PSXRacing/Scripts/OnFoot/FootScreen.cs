@@ -179,6 +179,7 @@ namespace PSXRacing.OnFoot
         FootTarget lastIt;
         string lastCtrl, lastHint;
         int lastMoney = int.MinValue, lastDay = int.MinValue, lastSlot = int.MinValue;
+        string lastPlace;
         bool lastCaptured, lastPad, lastInvert;
 
         /// <summary>Force the prompt to be re-read. The world edits an
@@ -237,8 +238,9 @@ namespace PSXRacing.OnFoot
             float left = PauseMenu.InCorner ? PauseMenu.BesideButton : HeaderX;
             if (headerText.rectTransform.anchoredPosition.x != left) headerText.rectTransform.anchoredPosition = new Vector2(left, HeaderY);
             if (!showWallet) Set(headerText, "");
-            else if (S.money != lastMoney || S.day != lastDay || S.slotIndex != lastSlot)
+            else if (S.money != lastMoney || S.day != lastDay || S.slotIndex != lastSlot || place != lastPlace)
             {
+                lastPlace = place;
                 lastMoney = S.money;
                 lastDay = S.day;
                 lastSlot = S.slotIndex;

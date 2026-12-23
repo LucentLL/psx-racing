@@ -53,12 +53,34 @@ namespace PSXRacing.OnFoot
         /// </summary>
         public bool anywhereInTown;
 
-        /// <summary>What the on-foot header calls this place, and whether it
-        /// quotes the wallet and the date. The forecourt's race HUD already
-        /// prints the fuel and the lap; on your own street (HOME) there is no
-        /// race and the header is the walk-in garage's.</summary>
+        /// <summary>What the on-foot header calls a filling station, and
+        /// whether there is a header, with the wallet and the date. The
+        /// forecourt's race HUD already prints the fuel and the lap; on your
+        /// own street there is no race and the header is the walk-in garage's.
+        /// That map has many places on it: NamePlace.</summary>
         public string footPlace = "FORECOURT";
         public bool footWallet;
+
+        /// <summary>The names on this map; made when the player first stands on it.</summary>
+        Town.TownPlaces places;
+        Vector3 namedAt;
+        /// <summary>A step or two: nearer than this the place is still the same.</summary>
+        const float NameAgainM = 1.5f;
+
+        /// <summary>The header says where he stands, looked up again only when he has moved on.</summary>
+        void NamePlace()
+        {
+            if (!footWallet || walker == null || screen == null) return;
+            Vector3 at = walker.transform.position;
+            if (places != null && (at - namedAt).sqrMagnitude < NameAgainM * NameAgainM) return;
+            if (places == null)
+            {
+                var city = City.CityMode.Instance;
+                places = new Town.TownPlaces(FindAnyObjectByType<Town.TownWorld>(), city != null ? city.VenueName : footPlace, footPlace);
+            }
+            namedAt = at;
+            screen.place = places.At(at);
+        }
 
         public static ForecourtMode Instance { get; private set; }
         /// <summary>The on-foot header, once the rig exists - for GarageWorld's
@@ -276,6 +298,7 @@ namespace PSXRacing.OnFoot
         // ------------------------------------------------------------------
         void TickAfoot()
         {
+            NamePlace();
             if ((store != null && store.IsOpen) ||
                 (counterStore != null && counterStore.IsOpen))
             { GasPump.WalkerAtNozzle = false; return; }
@@ -413,6 +436,7 @@ namespace PSXRacing.OnFoot
             TakeCamera();
             SetDrivingPanel(false);
             walker.SetActive(true);
+            NamePlace();
             if (screen != null) screen.show = true;
             OnFoot = true;
             phase = Phase.Afoot;
@@ -443,6 +467,7 @@ namespace PSXRacing.OnFoot
             TakeCamera();
             SetDrivingPanel(false);
             walker.SetActive(true);
+            NamePlace();
             if (screen != null) screen.show = true;
             OnFoot = true;
             Prompt = null;

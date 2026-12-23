@@ -222,7 +222,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>A rectangle as a share of the canvas it is on: 0..1 across the screen on any of them.</summary>
-        static Rect Share(Rect r, RectTransform of)
+        internal static Rect Share(Rect r, RectTransform of)
         {
             var root = (RectTransform)of.GetComponentInParent<Canvas>().rootCanvas.transform;
             var full = root.rect;
@@ -287,7 +287,7 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>What is written, not the box it is written in.</summary>
-        static Rect Written(Text t)
+        internal static Rect Written(Text t)
         {
             var b = t.rectTransform.rect;
             float w = t.horizontalOverflow == HorizontalWrapMode.Overflow ? t.preferredWidth : Mathf.Min(b.width, t.preferredWidth);
@@ -585,7 +585,8 @@ namespace PSXRacing.EditorTools
             var panel = Object.FindFirstObjectByType<OnFoot.FootTouchPanel>();
             var picture = Object.FindFirstObjectByType<PSXCameraOutput>();
             var rebuild = typeof(PSXCameraOutput).GetMethod("Rebuild", Any);
-            foreach (var (on, w, h, thumbs) in new[] { ("pc", 1920, 1080, false), ("phone", 2400, 1080, true) })
+            yield return PlaceNames();
+            foreach (var (on, w, h, thumbs) in new[] { ("pc", 1920, 1080, false), ("phone", 2400, 1080, true), ("4to3", 1024, 768, false) })
             {
                 picture.minAspect = picture.maxAspect = w / (float)h;
                 rebuild.Invoke(picture, null);
@@ -598,11 +599,105 @@ namespace PSXRacing.EditorTools
                     yield return Frames(12);
                     Check(PauseMenu.InCorner, on + ", on foot: MENU is in the corner");
                     MenuGoPlayCheck.Line("    " + rig.Take("hud_afoot_" + on));
+                    yield return LongestHeader(on, rig);
                 }
             }
             FpsOverlay.PhoneForTools = null;
             MenuKit.ScreenSizeOverride = Vector2.zero;
             yield return Home("main");
+        }
+
+        static Text Header(OnFoot.FootScreen foot) => (Text)typeof(OnFoot.FootScreen).GetField("headerText", Any).GetValue(foot);
+
+        /// <summary>
+        /// THE HEADER SAYS WHERE HE STANDS (it said FORECOURT in his own street): the walker is put down at every place the
+        /// scene knows and the header is read there; then the main street, and home again. (hud_afoot_pump.png)
+        /// </summary>
+        IEnumerator PlaceNames()
+        {
+            var world = Object.FindFirstObjectByType<PSXRacing.Town.TownWorld>();
+            var foot = Object.FindFirstObjectByType<OnFoot.FootScreen>();
+            var mode = Object.FindFirstObjectByType<OnFoot.ForecourtMode>();
+            var walker = ((GameObject)typeof(OnFoot.ForecourtMode).GetField("walker", Any).GetValue(mode)).transform;
+            string street = PSXRacing.Town.TownLayout.StreetName, town = City.CityMode.Instance.VenueName;
+            string Shop(PSXRacing.Town.TownVenue.Kind k) => PSXRacing.Town.TownVenue.TitleOf(k);
+            Check(Header(foot).text.StartsWith(street + " "), "at your own door the header says the street", Header(foot).text);
+            var stands = new System.Collections.Generic.List<(string name, string at, Vector3 p)>();
+            void Add(string name, string at, params Transform[] ts) { foreach (var t in ts) if (t != null) stands.Add((name, at, t.position)); }
+            Add("FORECOURT", "a pump", GasPump.All.Select(p => p.transform).ToArray());
+            Add("FORECOURT", "the store's door", OnFoot.StoreDoor.All.Select(d => d.transform).ToArray());
+            Add(Shop(PSXRacing.Town.TownVenue.Kind.Dealer), "a car of the dealer's", world.dealerSpots);
+            Add(Shop(PSXRacing.Town.TownVenue.Kind.Dealer), "the dealer's door", world.dealerDoor);
+            Add(Shop(PSXRacing.Town.TownVenue.Kind.Junkyard), "a wreck", world.yardSpots);
+            Add(Shop(PSXRacing.Town.TownVenue.Kind.Junkyard), "the yard's gate", world.yardGate);
+            Add(Shop(PSXRacing.Town.TownVenue.Kind.Pizzeria), "the pizzeria", world.pizzaHooks);
+            Add(Shop(PSXRacing.Town.TownVenue.Kind.Mechanic), "the mechanic's door", world.mechanicDoor);
+            Add(Shop(PSXRacing.Town.TownVenue.Kind.PaintShop), "the paint shop's door", world.paintDoor);
+            Add(CarMeets.PlaceName, "a stall of the meet", world.meetSpots);
+            Add(street, "a neighbour's door", world.dropDoors);
+            Vector2 a = world.roadPoints[0], b = world.roadPoints[1];
+            for (int i = 1; i < 12; i++) { var m = Vector2.Lerp(a, b, i / 12f); if (Mathf.Abs(m.x) < 140f) stands.Add((town, "the main street at " + m.x.ToString("0"), new Vector3(m.x, 1f, m.y))); }
+            Vector3 home = walker.position;
+            string wrong = null;
+            var body = walker.GetComponent<CharacterController>();
+            foreach (var (name, at, p) in stands)
+            {
+                body.enabled = false;
+                walker.position = p + Vector3.up * 0.3f;
+                body.enabled = true;
+                yield return Frames(3);
+                string said = Header(foot).text;
+                if (!said.StartsWith(Glyphs.Safe(name) + " ")) wrong = (wrong == null ? "" : wrong + ", ") + at + ": \"" + said + "\", not " + name;
+            }
+            Check(wrong == null, "the header names the place at all " + stands.Count + " stands: " + string.Join(", ", stands.GroupBy(s => s.name).Select(g => g.Key + " " + g.Count())), wrong);
+            // on past the end of the main street, the road in, and up your street: one name after the other, no third one between
+            string order = "";
+            Vector2 end = world.roadPoints[world.roadRuns[0] + world.roadRuns[1] - 1];
+            for (int i = 0; i <= 60; i++)
+            {
+                var m = Vector2.Lerp(Vector2.zero, end, i / 60f);
+                string n = new PSXRacing.Town.TownPlaces(world, town, "FORECOURT").At(new Vector3(m.x, 0f, m.y));
+                if (!order.EndsWith(n)) order += (order == "" ? "" : " > ") + n;
+            }
+            Check(order == town + " > " + street, "walking home along the road", order);
+
+            var pump = GasPump.All.FirstOrDefault(p => p != null);
+            if (pump != null)
+            {
+                body.enabled = false;
+                walker.position = pump.transform.position + new Vector3(4f, 0f, -4f);
+                walker.rotation = Quaternion.LookRotation(new Vector3(-1f, 0f, 1f));
+                body.enabled = true;
+                MenuKit.ScreenSizeOverride = new Vector2(1920, 1080);
+                using (var rig = new PictureRig(1920, 1080))
+                {
+                    yield return Frames(20);
+                    MenuGoPlayCheck.Line("    " + rig.Take("hud_afoot_pump") + ": " + Header(foot).text);
+                }
+            }
+            body.enabled = false;
+            walker.position = home;
+            body.enabled = true;
+            yield return Frames(3);
+            Check(Header(foot).text.StartsWith(street + " "), "home again: the street", Header(foot).text);
+        }
+
+        /// <summary>The widest line the header can hold on this screen: the longest name, a million and more, the widest day.
+        /// It ends on the screen and lies on nothing. (hud_afoot_*_long.png)</summary>
+        IEnumerator LongestHeader(string on, PictureRig rig)
+        {
+            var foot = Object.FindFirstObjectByType<OnFoot.FootScreen>();
+            var text = Header(foot);
+            string was = text.text;
+            string Widest(System.Collections.Generic.IEnumerable<string> of) => of.OrderByDescending(s => RaceHUD.NameWide(text, Glyphs.Safe(s))).First();
+            var names = new PSXRacing.Town.TownPlaces(Object.FindFirstObjectByType<PSXRacing.Town.TownWorld>(), City.CityMode.Instance.VenueName, "FORECOURT").Names();
+            text.text = Widest(names) + "   ·   " + MenuKit.Money(1888888) + "   ·   " + Widest(Enumerable.Range(0, 366).Select(d => LifeRules.DateLabel(d).ToUpperInvariant())) + "   ·   " + Widest(LifeRules.SlotNames);
+            yield return Frames(3);
+            Canvas.ForceUpdateCanvases();
+            var at = FpsPlaceCheck.Share(FpsPlaceCheck.Written(text), text.rectTransform);
+            Check(at.xMin >= 0f && at.xMax <= 0.98f, on + ": the widest of " + names.Count + " names, sum and day stays on the screen: \"" + text.text + "\"", "to " + (at.xMax * 100f).ToString("0") + " % of the width");
+            MenuGoPlayCheck.Line("    " + rig.Take("hud_afoot_" + on + "_long"));
+            text.text = was;
         }
 
         /// <summary>Where the running game's own FPS line stands (its place on the canvas, not what the rule says).</summary>
@@ -698,12 +793,17 @@ namespace PSXRacing.EditorTools
             yield return Frames(30);
             var rookie = Events.ById("rookie");
             // PSX_MENUGO_FROM=counter: only F on (the mechanic's counter, the toolbox, GET UNDER IT), no road is loaded;
-            // =race,counter: the first race's pictures before that; =race: those only
+            // =race,counter: the first race's pictures before that; =race: those only; =afoot: only the walk in the town
             string from = System.Environment.GetEnvironmentVariable("PSX_MENUGO_FROM");
             if (from == "counter")
             {
                 yield return Home("main");
                 goto Counter;
+            }
+            if (from == "afoot")
+            {
+                yield return Home("main");
+                goto Afoot;
             }
 
             MenuGoPlayCheck.Section("A. SAT 2 MORNING: the ROOKIE CUP is on");
@@ -728,8 +828,10 @@ namespace PSXRacing.EditorTools
             }
             MenuGoPlayCheck.Section("A2. the house on a phone, with SHOW FPS on");
             yield return PhoneHouse();
-            MenuGoPlayCheck.Section("A3. on foot in your own street: the header beside MENU");
+            Afoot:
+            MenuGoPlayCheck.Section("A3. on foot in your own street: the header beside MENU, and the name of the place");
             yield return HomeAfoot();
+            if (from == "afoot") goto Done;
             if (from == "race,counter") goto Counter;
             if (from == "race") goto Done;
 
