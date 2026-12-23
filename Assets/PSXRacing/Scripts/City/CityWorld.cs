@@ -2367,6 +2367,9 @@ namespace PSXRacing.City
             // ...and one built before the seven-lane street: it wears the six-lane street's surface
             if (i >= (int)CityMeshes.Slot.RoadXFirst && CityMeshes.RoadSlot(i, out int xp, out int xs) && xp == RoadProfiles.Tw7)
                 return MatFor(CityMeshes.SlotOf(4, (CityMeshes.Surface)xs));
+            // ...and one built before the five-lane carriageways: they wear the four-lane ones' surface (ow4, xw4)
+            if (i >= (int)CityMeshes.Slot.RoadYFirst && CityMeshes.RoadSlot(i, out int yp, out int ys))
+                return MatFor(CityMeshes.SlotOf(yp == RoadProfiles.Ow5 ? 8 : 14, (CityMeshes.Surface)ys));
             return null;
         }
 
