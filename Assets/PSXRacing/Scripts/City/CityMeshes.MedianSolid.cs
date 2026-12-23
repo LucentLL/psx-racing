@@ -103,8 +103,8 @@ namespace PSXRacing.City
                     continue;
                 }
                 float b = 0f, a = 0f;
-                if (before != null) b = SpMedianEnd(map, trims, before, false, MsNoseBack(map, trims, before, node));
-                if (after != null) a = SpMedianEnd(map, trims, after, true, MsNoseBack(map, trims, after, node));
+                if (before != null) b = NoseOnSlab(map, trims, before, node, out float nb) ? nb : SpMedianEnd(map, trims, before, false, MsNoseBack(map, trims, before, node));
+                if (after != null) a = NoseOnSlab(map, trims, after, node, out float na) ? na : SpMedianEnd(map, trims, after, true, MsNoseBack(map, trims, after, node));
                 l.Add(new Vector2(S - b, S + a));
             }
             c.open = l; c.openFor = trims; return l;
@@ -455,6 +455,8 @@ namespace PSXRacing.City
                 }
                 if (float.IsNaN(ra) || float.IsNaN(rb)) { if (why != null) { why[i] = $"no pavement under a carriageway: A {cA:0.0} {ra:0.0} B {cB:0.0} {rb:0.0}, y {R.yP[i]:0.0} {R.yQ[i]:0.0};"; foreach (var v in msIv) why[i] += $" {v.d0:0.0}..{v.d1:0.0}({v.own})"; } if (MouthPlanOn && D - tp - ep > 4f) R.wide[i] = true; continue; }   // (a bridge's approach: land lies between the halves, the island before it goes over into it without a nose)
                 any = true; float g = rb - ra;
+                if (g < 0.02f && MouthPlanOn && !MsInOpen(own, S) && !MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw) && MsOnSlab(map, trims, e, s, D, tp, ep, R.yP[i], R.yQ[i], out float ka, out float kb, out float kya, out float kyb))
+                { R.st[i] = MsIsland; R.ra[i] = ka; R.rb[i] = kb; R.ya[i] = kya; R.yb[i] = kyb; MlNoseM += 1f; if (why != null) why[i] = $"on the slab {kb - ka:0.0}"; continue; }
                 if (g < 0.02f) { R.st[i] = MsShut; R.ra[i] = R.rb[i] = 0.5f * (ra + rb); R.ya[i] = R.yb[i] = 0.5f * (ya + yb); if (why != null) why[i] = "paved"; continue; }
                 R.ra[i] = ra; R.rb[i] = rb; R.ya[i] = ya; R.yb[i] = yb;
                 if (g > MsMaxM) { R.wide[i] = true; if (why != null) why[i] = $"wide {g:0.0}"; continue; }

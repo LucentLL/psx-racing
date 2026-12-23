@@ -59,6 +59,11 @@ namespace PSXRacing.City
             if (ei < 0) return 0f; var e = rMap.edges[ei]; Vector2 t = e.TangentAt(s), d = q - e.PointAt(s);
             float wk = CityMeshes.PlannedWalkW(rMap, e, t.x * d.y - t.y * d.x > 0f ? 1 : -1, s); return Mathf.Max(1f, wk > 0f ? wk + 0.4f : 0f);
         }
+        /// <summary>Places kept as they were for PC139 (the coordinator, 12-23): West Charlotte Avenue, whose road is drawn a lane too wide (LANES cures it, then the
+        /// slope has its room), and East Charlotte Avenue until somebody has looked at its wall from the driver's seat. PSX_CITY_RAILWALL_ALL=1: with their walls.</summary>
+        static readonly (Vector2 at, float r, string road)[] wallSkip = System.Environment.GetEnvironmentVariable("PSX_CITY_RAILWALL_ALL") == "1" ? new (Vector2, float, string)[0]
+            : new[] { (new Vector2(-18211f, 12625f), 170f, "West Charlotte Avenue"), (new Vector2(-17909f, 12528f), 45f, "East Charlotte Avenue") };
+        static bool WallSkipped(Vector2 p) { foreach (var k in wallSkip) if ((p - k.at).sqrMagnitude < k.r * k.r) return true; return false; }
         static bool WallFill(Way w, int i) => i >= 0 && i < w.n && w.st[i] == StDress && w.st[i + 1] == StDress && !DeckPiece(w, i);
 
         /// <summary>Does the piece from station i to i + 1 stand on a wall on this side (sg +1: along its normal)?</summary>
@@ -72,7 +77,7 @@ namespace PSXRacing.City
                 for (int k = 0; k < w.n; k++) raw[k] = WallFill(w, k) && (NoRoom(w, k, sg) || NoRoom(w, k + 1, sg));
                 for (int k = 0; k < w.n; k++) if (raw[k]) for (int q = Mathf.Max(0, k - WallGrow); q <= Mathf.Min(w.n - 1, k + WallGrow); q++) a[q] = true;
                 for (int k = 0, last = -1; k < w.n; k++) if (a[k]) { if (last >= 0 && k - last > 1 && k - last - 1 <= WallClose) for (int q = last + 1; q < k; q++) a[q] = true; last = k; }
-                for (int k = 0; k < w.n; k++) a[k] &= WallFill(w, k) && Mathf.Max(WallH(w, k, sg), WallH(w, k + 1, sg)) > WallLowM;
+                for (int k = 0; k < w.n; k++) a[k] &= !WallSkipped(w.p[k]) && WallFill(w, k) && Mathf.Max(WallH(w, k, sg), WallH(w, k + 1, sg)) > WallLowM;
                 if (EarthWatch.z > 0f) for (int k = 0; k < w.n; k++) if (EarthWatched(new Vector3(w.p[k].x, 0f, w.p[k].y)))
                 { Roads(rMap, w.p[k] + w.nrm[k] * (sg * (FormHalf + 0.1f)), out int we, out float wp, out float wy, out float wd, out _); Debug.Log(string.Format(System.Globalization.CultureInfo.InvariantCulture, "[wall] way {0} st {1} side {2} ({3:0.0}, {4:0.0}) state {5} F {6:0.00} ground {7:0.00} height {8:0.00} road e{9} past {10:0.00} y {11:0.00} deck {12:0.00} no room {13} deck piece {14} wall {15}", w.id, k, sg > 0f ? "L" : "R", w.p[k].x, w.p[k].y, w.st[k], w.tor[k] - TorOverBed - BedRise, sg > 0f ? w.gl[k] : w.gr[k], WallH(w, k, sg), we, wp, wy, wd, NoRoom(w, k, sg), DeckPiece(w, k), a[k])); }
                 if (sg > 0f) w.wallL = a; else w.wallR = a;

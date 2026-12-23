@@ -97,6 +97,7 @@ namespace PSXRacing.City
             // leftover item 3: a junction where a road crosses another at a skew
             // carries its main road's lines across (CrossingLines)
             if (!count && CrossingsOn && CrossingFan(trims, n)) return CrossingLines(map, trims, n, origin);
+            if (!count && BarLines(map, trims, n, origin)) return true;   // (MEDIANS-1222) a signal's: its arms' own lines, on to their stop bars
             if (trims.ClusterOfNode(n) != null) { if (count) ThroughStats.skipCluster++; return false; }
             var list = map.nodeEdges[n];
             if (list.Count < 3 || list.Count > 4) return false;
