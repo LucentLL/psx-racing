@@ -151,7 +151,7 @@ namespace PSXRacing.EditorTools
         /// <summary>
         /// THE PLACES AS THE PC PLAYER SEES THEM (PCLook: HD tier, mesh trees, occlusion, film grade), Charlotte.unity open, noon, no car, no HUD.
         /// One switch state a run, the same eyes in every state. -executeMethod PSXRacing.EditorTools.CityRefSpots.RunRoadsLook
-        ///   PSX_PROFILE=PC PSX_HD=1 PSX_CAR_HD=1 PSX_TEX=enhanced; PSX_RA_DIR, PSX_RA_TAG, PSX_RA_PLACES (as the shots phase)
+        ///   PSX_PROFILE=PC PSX_HD=1 PSX_CAR_HD=1 PSX_TEX=enhanced; PSX_RA_DIR, PSX_RA_TAG, PSX_RA_PLACES (as the shots phase); PSX_RA_RING tiles round the eye (2)
         /// </summary>
         public static void RunRoadsLook()
         {
@@ -163,7 +163,7 @@ namespace PSXRacing.EditorTools
                 var world = UnityEngine.Object.FindAnyObjectByType<CityWorld>(); var map = CityMap.Get(); if (world == null || map == null) throw new Exception("no CityWorld / city data");
                 TimeOfDay.Apply(TimeOfDay.Noon, NightLookShots.FindSun()); player.SetActive(false);
                 foreach (var c in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)) if (c.renderMode != RenderMode.WorldSpace) c.enabled = false;
-                float near = Mathf.Min(cam.nearClipPlane, 0.2f); cam.nearClipPlane = near; bool first = true;
+                float near = Mathf.Min(cam.nearClipPlane, 0.2f); cam.nearClipPlane = near; bool first = true; if (!int.TryParse(RaEnv("PSX_RA_RING"), out int ring)) ring = 2;
                 log.AppendLine($"ROADS LOOK {tag}: SURVEYLANES {CityMeshes.SurveyLanesOn}, SURVEYLOTS {CityMeshes.SurveyLotsOn}, SURVEYPATCH {CityMeshes.SurveyPatchOn}, LINEFIX4 {CityMeshes.LineFix4On}");
                 foreach (var ln in File.ReadAllLines(RaEnv("PSX_RA_PLACES")))
                 {
@@ -172,9 +172,11 @@ namespace PSXRacing.EditorTools
                     float y = map.NearestRoadPoint(p, 80f, false, out int e0, out float s0, out _) ? map.edges[e0].YAt(s0) : 0f; var eyes = RaEyes(map, q, p, e0, s0, y);
                     void Take(string name, Vector3 at, Quaternion rot, float fov, float nearM)
                     {
-                        cam.transform.SetPositionAndRotation(at, rot); cam.fieldOfView = fov; cam.nearClipPlane = nearM; world.EnsureRing(new Vector3(at.x, y, at.z), 2);
-                        if (first) { if (!PCLook.On(log)) log.AppendLine("  NOT THE PC PICTURE: read the line above"); first = false; }
-                        PCLook.Trees(cam, world, new Vector3(at.x, y, at.z), 2); var tex = PCLook.Shot(cam, 1916, 1027);
+                        cam.transform.SetPositionAndRotation(at, rot); cam.fieldOfView = fov; cam.nearClipPlane = nearM;
+                        // (the tree host before the first tile: tiles built before it keep their crossed cards, n1403 on 12-23)
+                        if (first) { if (!PCLook.On(log)) log.AppendLine("  NOT THE PC PICTURE: read the line above"); PCLook.Trees(cam, world); first = false; }
+                        world.EnsureRing(new Vector3(at.x, y, at.z), ring);
+                        PCLook.Trees(cam, world, new Vector3(at.x, y, at.z), ring); var tex = PCLook.Shot(cam, 1916, 1027);
                         File.WriteAllBytes(Path.Combine(dir, $"{q[0]}_{tag}_{name}.png"), tex.EncodeToPNG()); UnityEngine.Object.DestroyImmediate(tex);
                     }
                     foreach (var c in eyes) Take(c.name, c.eye, Quaternion.LookRotation(c.look - c.eye), 60f, near);
