@@ -752,6 +752,8 @@ Shader "PSX/CarPaint"
             /// exactly as the world's own PSXExposureGain() is
             /// _PSXExposure x _PSXAdapt. At 0 this is the old lookup bit for bit.
             float4 _PSXPaintWorld;
+            float4 _PSXGlassSky;   // GlassSky.cs: x on, y the curve, z the share of the white's lift
+
             float3 SkyIn(float3 R, float lod)
             {
                 float3 col = PSXSkyIn(R, lod);
@@ -1099,6 +1101,11 @@ Shader "PSX/CarPaint"
                     // (on the luminance, so a blue sky goes dark navy and a
                     // cloud or a gap in the canopy stays a bright streak)
                     float3 envGlass = env * (pow(saturate(lumE), GLASS_CONTRAST - 1.0) * GLASS_GAIN * hdr);
+                    // (rearglass-1223, LAB row "glasssky") by day a small cloud was a white cut-out in a black pane: the sky
+                    // above the horizon under a curve near its own (GlassSky.cs)
+                    if (_PSXGlassSky.x > 0.5)
+                        envGlass = lerp(envGlass, env * (pow(max(lumE, 1e-4), _PSXGlassSky.y) * GLASS_GAIN * (1.0 + hdrRise * _PSXGlassSky.z)),
+                                        saturate(_PSXPaintWorld.x) * upW);
                     // (paintrefl) bright metal mirrors the whole world, its own darks and brights as they are
                     envPaint = lerp(envPaint, env * hdr, mMetal);
                     sky = lerp(sky, lerp(envPaint, envGlass, glass), ENV_MIX);

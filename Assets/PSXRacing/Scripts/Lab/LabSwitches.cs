@@ -208,6 +208,12 @@ namespace PSXRacing
                 look = "Night in the city, from behind the car: each street lamp you pass runs along the rear window as a soft streak in the lamp's own colour; rivals and traffic too, never on the paint. OLD: dry glass shows no lamp.",
                 env = new[] { "PSX_LAMPSTREAK" }, members = new[] { "LampStreak.On" }, def = () => false,
             });
+            Register(new LabRow
+            {
+                id = "glasssky", group = LabGroup.Cars, name = "CAR GLASS: DAY SKY EDGE TO EDGE", when = LabWhen.Now,
+                look = "By day, from behind the car: the blue sky stands in the whole rear window and a cloud is a pale shape in it. OLD: a dark pane with a small cloud cut out white in the middle. Night is the same in both.",
+                env = new[] { "PSX_GLASSSKY" }, members = new[] { "GlassSky.On" }, def = () => false,
+            });
             // (12-23, owner: "hud jiggles" in a pause)
             Register(new LabRow
             {
