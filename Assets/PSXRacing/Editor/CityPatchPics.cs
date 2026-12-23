@@ -151,6 +151,18 @@ namespace PSXRacing.EditorTools
                 float back = float.TryParse(Environment.GetEnvironmentVariable("P7P_EYE"), NumberStyles.Float, inv, out float bk) ? bk : 22f;
                 var map = CityMap.Get(); var go = new GameObject("~p7p"); var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll(); var trims = world.NodeTrims; var kit = CityKit.Get(); var none = new Dictionary<long, List<CityBuildings.B>>();
                 Material Mat(int slot) => kit != null && kit.slots != null && slot >= 0 && slot < kit.slots.Length ? kit.slots[slot] : null;
+                // P7P_NOSES=<file>: every median row at the patched junctions, as the medians' builder reads it (P7P_PART=k/n: a share of the tiles)
+                string nf = Environment.GetEnvironmentVariable("P7P_NOSES");
+                if (!string.IsNullOrEmpty(nf))
+                {
+                    CityMeshes.SurveyPatchOn = true; CityMeshes.OnePaveReset(); var kn = (Environment.GetEnvironmentVariable("P7P_PART") ?? "0/1").Split('/'); int pk = int.Parse(kn[0], inv), pn = int.Parse(kn[1], inv); float T = CityMeshes.TileSize;
+                    using (var w = new StreamWriter(nf))
+                    {
+                        CityMeshes.MsTrace = s => w.WriteLine(s); var tiles = CityMeshes.SpNoseTiles(map); Debug.Log($"[P7P] {tiles.Count} tiles with medians at patched junctions");
+                        for (int i = tiles.Count * pk / pn; i < tiles.Count * (pk + 1) / pn; i++) { var lo = new Vector2(tiles[i].x * T, tiles[i].y * T); w.WriteLine(string.Format(inv, "TILE {0} {1}", tiles[i].x, tiles[i].y)); CityMeshes.MsSolveForTools(map, trims, lo, lo + Vector2.one * T); }
+                        CityMeshes.MsTrace = null;
+                    }
+                }
                 foreach (var stS in (Environment.GetEnvironmentVariable("P7P_STATES") ?? "off,on").Split(','))
                 {
                     bool on = stS.Trim() == "on"; CityMeshes.SurveyPatchOn = on; CityMeshes.OnePaveReset(); var cache = new Dictionary<long, List<Tr>>();
