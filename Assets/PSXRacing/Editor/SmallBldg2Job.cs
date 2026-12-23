@@ -44,15 +44,15 @@ namespace PSXRacing.EditorTools
             if (System.Environment.GetEnvironmentVariable("PSX_SB3_JOB_GAS") != "0")
             {
                 // (letter g) the stations are read with the map: NEW reads it again
-                CityStations.CanopyOn = true;
+                CityStations.CanopyOn = System.Environment.GetEnvironmentVariable("PSX_SB3_JOB_GAS") != "1f";
                 CityMeshes.SmallBldg3Feet = System.Environment.GetEnvironmentVariable("PSX_SB3_JOB_FEET") != "0";   // (letter f: heights that are feet)
                 typeof(CityMap).GetField("loaded", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, null);
                 Debug.Log($"[SmallBldg2] NEW's map read again with the stations of letter g: {CityMap.Get().stations.Length}; {CityMap.Get().lots.Length} lots");
             }
-            CityMeshes.SmallBldg3On = true; CityMeshes.SmallBldg3StripOn = System.Environment.GetEnvironmentVariable("PSX_SB3_JOB_STRIPS") != "0"; CityMeshes.SmallBldg2BrickOn = System.Environment.GetEnvironmentVariable("PSX_SB2_JOB_BRICK") != "0";
+            CityMeshes.SmallBldg3On = System.Environment.GetEnvironmentVariable("PSX_SB3_JOB_HOUSES") != "0"; CityMeshes.SmallBldg3StripOn = System.Environment.GetEnvironmentVariable("PSX_SB3_JOB_STRIPS") != "0"; CityMeshes.SmallBldg2BrickOn = System.Environment.GetEnvironmentVariable("PSX_SB2_JOB_BRICK") != "0";
             System.Environment.SetEnvironmentVariable("PSX_HM_FLICK", "1");
             System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "after"); Run();
-            if (CityMeshes.SmallBldg3Feet) { System.IO.File.WriteAllText("Screenshots/bldg/feet_over15m.txt", CityMeshes.FeetReportText + "\nlowered\twas\tis\tm2\tkind\tlat\tlon\n" + string.Join("\n", CityMeshes.FeetBigDrops)); }
+            if (CityMeshes.SmallBldg3Feet) { System.IO.File.WriteAllText("Screenshots/bldg/feet_over15m.txt", CityMeshes.FeetReportText + "\nlowered\twas\tis\tm2\tkind\tlat\tlon\n" + string.Join("\n", CityMeshes.FeetBigDrops)); try { System.IO.File.WriteAllText("Screenshots/bldg/feet_check.txt", FeetCheck.Run(CityMap.Get())); } catch (System.Exception ex) { Debug.Log("[SmallBldg2] FEET CHECK FAILED " + ex); } }
             if (System.Environment.GetEnvironmentVariable("PSX_SB2_NOLETTERS") != "1") ByLetter();   // (last: the pictures first)
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }

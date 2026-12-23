@@ -23,12 +23,14 @@ namespace PSXRacing.City
         public static string FeetReportText = "";
         /// <summary>The buildings the last FeetApply lowered by more than 15 m: metres lowered, was, is, plan m2, kind, lat, lon.</summary>
         public static readonly List<string> FeetBigDrops = new List<string>();
+        /// <summary>The footprints the last FeetApply changed (Editor/FeetCheck.cs measures some of them as built).</summary>
+        public static readonly List<int> FeetSet = new List<int>();
 
         /// <summary>Once a map, after LowRiseApply and before anything else reads a height (CityBuildings.Precompute).</summary>
         public static void FeetApply(CityMap map)
         {
             if (!SmallBldg3Feet || feetMap == map) return;
-            feetMap = map; FeetBigDrops.Clear();
+            feetMap = map; FeetBigDrops.Clear(); FeetSet.Clear();
             var blob = System.Convert.FromBase64String(string.Concat(FeetRows));
             var fs = map.footprints;
             int rows = blob.Length / 10, done = 0, already = 0, uptown = 0, none = 0, shops = 0, flats = 0, plain = 0, houses = 0, towers = 0, walkups = 0;
@@ -62,7 +64,7 @@ namespace PSXRacing.City
                 if (Mathf.Abs(f.h - num) > 0.06f) { already++; continue; }   // (LowRiseApply has set it, or another building's number)
                 if (CityPoles.Uptown(map, f.centre)) { uptown++; continue; }
                 float area = LrArea(f.pts), h1 = Mathf.Max(3.2f, num * 0.3048f);
-                sum0 += f.h; sum1 += h1; done++;
+                sum0 += f.h; sum1 += h1; done++; FeetSet.Add(best);
                 if (f.h >= 20f) towers++;
                 if (f.h - h1 > 15f) FeetBigDrops.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.0}\t{1:0}\t{2:0.0}\t{3:0}\t{4}\t{5:0.000000}\t{6:0.000000}",
                     f.h - h1, f.h, h1, area, kind == FeetHomes ? "flats" : kind == FeetHouse ? "house" : kind == FeetBig ? "big" : kind == FeetShop ? "shop" : "plain",
