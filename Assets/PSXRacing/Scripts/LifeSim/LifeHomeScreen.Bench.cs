@@ -502,7 +502,11 @@ namespace PSXRacing.LifeSim
             var e = Workbench.ForRepair(S, car, f);
             var j = e.job;
             float bw = (w - 10f) * 0.5f;
-            if (e.stall != null) BLine(Clip(e.stall, maxChars), x, w, ref y, MenuKit.Bad);
+            if (e.stall != null)
+            {
+                // Said once: a session that could not start has it as its line already.
+                if (benchRoll == null || benchRoll.line != e.stall) BLine(Clip(e.stall, maxChars), x, w, ref y, MenuKit.Bad);
+            }
             else BLine(Clip((e.goOver ? "Going over it: " : "Next step: ") + e.need + "%, " + Workbench.Range(e)
                      + (j.partInHand ? "" : ", part " + MenuKit.Money(e.partCost)), maxChars), x, w, ref y, MenuKit.Dim);
             BenchButton("KEEP WORKING", x, btnY, bw, btnH, e.stall == null

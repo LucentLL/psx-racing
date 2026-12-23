@@ -28,14 +28,16 @@ namespace PSXRacing
         static MaterialPropertyBlock block;
 
         /// <summary>An owned car's shine: its paint (dead below 25, full from
-        /// 90), each paint fault on it, and the road dirt since its last wash.</summary>
+        /// 90), each paint fault somebody has FOUND on it, and the road dirt since its last
+        /// wash. HIDDEN-1222: one that a look missed must not show in the car's picture
+        /// beside "LOOKS FINE TO YOU".</summary>
         public static float Of(OwnedCar car)
         {
             if (car == null) return 1f;
             float g = Mathf.InverseLerp(25f, 90f, car.paint);
             if (car.faults != null)
                 foreach (var f in car.faults)
-                    if (f != null && !(f.botched && f.hidden) && System.Array.IndexOf(PaintFaults, f.id) >= 0) g *= 0.6f;   // HIDDEN-1222: his own repair that did not hold does not show in the paint
+                    if (FaultView.Known(f) && System.Array.IndexOf(PaintFaults, f.id) >= 0) g *= 0.6f;
             g *= 1f - 0.85f * Mathf.Clamp01(car.dirt);
             return Mathf.Clamp01(g);
         }

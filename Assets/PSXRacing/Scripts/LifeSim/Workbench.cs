@@ -597,7 +597,7 @@ namespace PSXRacing.LifeSim
             f.diagnosed = true;
             FaultCause.Stamp(f, FaultCause.Workmanship, s.day, car.odoMiles, "your own work: " + what);
             s.calendarLog.Add(LifeRules.LogDate(s.day) + ": " + car.displayName + " - " + what + " (" + f.label + ")");
-            return "Now it needs " + f.label + ".";
+            return "New on the list: " + f.label + ".";
         }
 
         /// <summary>What a step teaches, as a share of the job's own gain: the same however

@@ -45,15 +45,18 @@ namespace PSXRacing.EditorTools
             LifeSimManager.UseScratchSave("selftest.bench");
             try
             {
-                Guard(nameof(TestBenchLooks), TestBenchLooks);
-                Guard(nameof(TestBenchRepairs), TestBenchRepairs);
-                Guard(nameof(TestBenchTwoRows), TestBenchTwoRows);
-                Guard(nameof(TestBenchMishaps), TestBenchMishaps);
-                Guard(nameof(TestHiddenRules), TestHiddenRules);
-                Guard(nameof(TestBenchBelief), TestBenchBelief);
+                // The result so far after each part: a run cut short still tells what it found.
+                foreach (var t in new System.Action[] { TestBenchLooks, TestBenchRepairs, TestBenchTwoRows, TestBenchMishaps, TestHiddenRules, TestBenchBelief })
+                {
+                    float t0 = Time.realtimeSinceStartup;
+                    Guard(t.Method.Name, t);
+                    Line("    (" + t.Method.Name + ": " + (Time.realtimeSinceStartup - t0).ToString("0") + " s, " + failures + " failed so far)");
+                    File.WriteAllText(Path.Combine(Application.dataPath, "../PSXRacing_selftest_bench_sofar.txt"), log.ToString());
+                }
             }
             finally
             {
+                BenchHoldSaves(false);
                 Workbench.On = onWas;
                 Workbench.D100 = d; Workbench.U01 = u; Workbench.Slip = sl; Workbench.Hunch = hu;
                 LifeSimManager.DeleteSave();   // the scratch one
@@ -84,6 +87,12 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < s.sysSkill.Count; i++) s.sysSkill[i] = skill;
             return JsonUtility.ToJson(s);
         }
+
+        /// <summary>Every page saves the career as it opens, and each save forces the whole
+        /// settings store to disk: a minute's test became ten on a busy machine. The scratch
+        /// career is held instead (the save guard's own switch), for the pages only.</summary>
+        static void BenchHoldSaves(bool on) =>
+            typeof(LifeSimManager).GetField("holdWrites", BindingFlags.NonPublic | BindingFlags.Static).SetValue(null, on);
 
         static LifeState BenchLoad(string json, out OwnedCar car)
         {
@@ -143,12 +152,14 @@ namespace PSXRacing.EditorTools
                 };
                 set("tab", tab); set("garageCarId", car.id); set("inspectCarId", car.id); set("benchCarId", car.id);
                 set("inspectComp", comp); set("benchSubKey", sub ?? ""); set("benchFaultId", fault ?? ""); set("benchRoll", roll);
+                BenchHoldSaves(true);
                 typeof(LifeHomeScreen).GetMethod("Start", any | BindingFlags.Public).Invoke(screen, null);
                 foreach (var go in scene.GetRootGameObjects())
                     if (!before.Contains(go)) BenchDump(go.transform, 0, sb);
             }
             finally
             {
+                BenchHoldSaves(false);
                 MenuKit.ScreenSizeOverride = Vector2.zero;
                 foreach (var go in scene.GetRootGameObjects()) if (!before.Contains(go)) Object.DestroyImmediate(go);
             }
@@ -271,6 +282,7 @@ namespace PSXRacing.EditorTools
                         var f = BenchPlant(car, id, false);
                         if (f == null) { ok = false; break; }
                         if (id == "panel_damage" || id == "lamp_out") { f.zone1 = 1; f.mag = 0.05f; }
+                        if (id == "radiator_leak") { car.radiator = 50f; car.hoses = 50f; car.fan = 95f; }   // worn, with a newer fan: the COOLING bar must not tell
                         FaultCause.Stamp(f, FaultCause.Impact, s.day, car.odoMiles, "a wall");
                         string subKey = Workbench.SubOf(id, out comp).key;
                         var sb = new StringBuilder();

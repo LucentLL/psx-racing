@@ -27,11 +27,12 @@ namespace PSXRacing.EditorTools
         static string outDir, world;
         static readonly List<string> report = new List<string>();
 
-        /// <summary>The bench's own test and the pictures in one start of the editor.</summary>
+        /// <summary>The pictures and the bench's own test in one start of the editor (the
+        /// pictures first: a run cut short on a loaded machine still leaves them).</summary>
         public static void CaptureAndTest()
         {
-            LifeSimSelfTest.RunBench();
-            Capture();
+            try { Capture(); }
+            finally { LifeSimSelfTest.RunBench(); }
         }
 
         public static void Capture()
@@ -114,6 +115,8 @@ namespace PSXRacing.EditorTools
             foreach (var end in new[] { ("09a_think_got_it_fixed", 1, 0f), ("09b_think_got_it_not_fixed", 100, 0f), ("10a_not_sure_fixed", 1, 0.999f), ("10b_not_sure_not_fixed", 100, 0.999f) })
             {
                 Load(out car); f = Plant(car, "valve_cover_gasket", false);
+                Workbench.Skill(LifeSimManager.State, vc);              // fills the list
+                LifeSimManager.State.sysSkill[(int)vc] = 50f;           // a job he can finish
                 Workbench.Roll r = null;
                 for (int i = 0; i < 8; i++)
                 {
@@ -122,6 +125,11 @@ namespace PSXRacing.EditorTools
                     Dice(e.stepNo == e.steps ? end.Item2 : 1, 0.99f, end.Item3);
                     r = Workbench.DoRepairStep(LifeSimManager.State, car, f);
                 }
+                // The picture is worth nothing unless the job really ended the way its name says.
+                var done = Workbench.JobFor(car, f.id);
+                bool as_named = done != null && done.Assembled && done.belief == (end.Item3 < 0.5f ? 1 : 2) && (done.flaws > 0) == (end.Item2 == 100);
+                report.Add((as_named ? "STATE OK   " : "STATE WRONG ") + end.Item1 + ": " + (done == null ? "no job" :
+                    "steps " + done.done + "/" + done.steps + ", belief " + done.belief + ", hidden flaws " + done.flaws));
                 Shot(end.Item1, car, vc, vs.key, f.id, r);
                 if (end.Item1 == "10b_not_sure_not_fixed") Shot("11_come_back_to_it", car, vc, vs.key, f.id);
                 if (end.Item1.StartsWith("09"))
@@ -207,6 +215,7 @@ namespace PSXRacing.EditorTools
                 int diff = ca.Length == cb.Length ? 0 : -1;
                 if (diff == 0) for (int i = 0; i < ca.Length; i++) if (ca[i].r != cb[i].r || ca[i].g != cb[i].g || ca[i].b != cb[i].b) diff++;
                 report.Add((diff == 0 ? "SAME      " : "DIFFERENT ") + a + " / " + b + " " + z.name + ": " + diff + " of " + ca.Length + " pixels differ");
+                File.WriteAllLines(Path.Combine(outDir, "report.txt"), report.ToArray());
                 Object.DestroyImmediate(ta); Object.DestroyImmediate(tb);
             }
         }
