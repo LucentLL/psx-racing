@@ -165,6 +165,33 @@ namespace PSXRacing.EditorTools
                 i0 = Mathf.Clamp(Mathf.RoundToInt((best.x + best.y) * 0.5f / path.spacing), 1, path.Count - 2);
                 L.AppendLine($"  longest deck {best.x:0}-{best.y:0} m: wp {i0}");
             }
+            else if (spotId.StartsWith("side"))
+            {
+                // side1: before the mouth of a side road whose slope is rock, near the race road, the largest first; side2 the next ...
+                var near = new List<(int tri, int wp, string who)>();
+                foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Exclude))
+                {
+                    var m = mf.sharedMesh; var mr = mf.GetComponent<MeshRenderer>();
+                    if (m == null || mr == null || !mf.name.StartsWith("SideRoad_") || !mf.name.EndsWith("_Edge")) continue;
+                    var v = m.vertices; var ms = mr.sharedMaterials;
+                    for (int k = 0; k < m.subMeshCount && k < ms.Length; k++)
+                    {
+                        if (ms[k] == null || !ms[k].name.Contains("_Bank")) continue;
+                        var ix = m.GetTriangles(k); float best = 25f; int at0 = -1;
+                        for (int q = 0; q < ix.Length; q += 9)
+                        {
+                            Vector3 p = mf.transform.TransformPoint(v[ix[q]]); int w = path.NearestIndex(p); Vector3 d = p - path.GetPoint(w); d.y = 0f;
+                            if (d.magnitude < best) { best = d.magnitude; at0 = w; }
+                        }
+                        if (at0 >= 0) near.Add((ix.Length / 3, at0, $"{mf.name}, rock {best:0} m from the road's middle"));
+                    }
+                }
+                near.Sort((x, y) => y.tri.CompareTo(x.tri));
+                int ks = int.Parse(spotId.Substring(4)) - 1;
+                if (ks >= near.Count) { L.AppendLine("  no " + spotId); continue; }
+                i0 = Mathf.Clamp(near[ks].wp - Mathf.RoundToInt(16f / path.spacing), 1, path.Count - 2);
+                L.AppendLine($"  {spotId} = wp {i0} ({i0 * path.spacing:0} m), {near[ks].who}");
+            }
             else if (spotId.StartsWith("open") || spotId.StartsWith("wood"))
             {
                 // open1 / wood1: where the baked ground beside the road (4 to 14 m off its middle) sees the most / the least sky,
@@ -272,13 +299,15 @@ namespace PSXRacing.EditorTools
                 }
                 if (BakedLightShots.land)
                 {
+                    Time.timeScale = 0f;      // (one moment for both: the wind moves every leaf between two frames)
+                    PSXScreenshotTool.HeightOverride = 1080;
                     bool was = GroundSky.On;
                     GroundSky.On = true; yield return Grab(cam, "new_" + stem + tail);
                     GroundSky.On = false;
                     foreach (var m in keyed) if (m.name.Contains("_Bank")) m.DisableKeyword("PSX_SKYVIS");
                     yield return Grab(cam, "old_" + stem + tail);
                     foreach (var m in keyed) if (m.name.Contains("_Bank")) m.EnableKeyword("PSX_SKYVIS");
-                    GroundSky.On = was;
+                    GroundSky.On = was; Time.timeScale = 1f; PSXScreenshotTool.HeightOverride = 0;
                 }
                 else if (BakedLightShots.pair)
                 {
