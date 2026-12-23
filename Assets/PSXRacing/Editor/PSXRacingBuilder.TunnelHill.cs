@@ -160,13 +160,13 @@ namespace PSXRacing.EditorTools
                 return shapes[v] = q;
             }
             Vector3[] Stands(CliffPlace c) { var q = (Vector3[])Shape(c.v).Clone(); var rot = Quaternion.Euler(0f, c.yaw, 0f); for (int i = 0; i < q.Length; i++) q[i] = rot * (q[i] * c.scale); return q; }
-            void Count(out int hang, out int loose, out float worst)
+            void Count(out int hang, out int loose, out int none, out float worst)
             {
-                hang = loose = 0; worst = 0f;
-                foreach (int i in list) { var c = cliffPlaces[i]; if (c.r <= 0f) continue; BoulderSeat.Measure(Stands(c), c.pos, Top, out float air, out float sunk); worst = Mathf.Max(worst, air); if (air > BoulderSeat.Air) hang++; if (sunk < 0.24f) loose++; }
+                hang = loose = none = 0; worst = 0f;
+                foreach (int i in list) { var c = cliffPlaces[i]; if (c.r <= 0f) continue; BoulderSeat.Measure(Stands(c), c.pos, Top, out float air, out float sunk); if (air >= BoulderSeat.NoGround) none++; else { worst = Mathf.Max(worst, air); if (air > BoulderSeat.Air) hang++; } if (sunk < BoulderSeat.Least) loose++; }
             }
-            Count(out int hang0, out int loose0, out float worst0);
-            Physics.SyncTransforms(); var how = new int[4]; int left = 0; float half = RoadWidth * 0.5f;
+            Count(out int hang0, out int loose0, out int none0, out float worst0);
+            Physics.SyncTransforms(); var how = new int[4]; int left = 0, let = 0; float half = RoadWidth * 0.5f;
             foreach (int i in list)
             {
                 var c = cliffPlaces[i]; float was = StageCorridor(c.pos.x, c.pos.z, half + 40f, out RoadFoot f0) ? f0.d : float.MaxValue; float r0 = c.r, s0 = c.scale;
@@ -178,18 +178,20 @@ namespace PSXRacing.EditorTools
                     foreach (int j in list) if (j != i && cliffPlaces[j].r > 0f) { var o = cliffPlaces[j]; float dx = o.pos.x - x, dz = o.pos.z - z; if (dx * dx + dz * dz < (o.r + r) * (o.r + r) * 0.6f) return false; }
                     return true;
                 }
-                int k = BoulderSeat.Seat(Shape(c.v), ref c.pos, ref c.yaw, ref c.scale, Top, Free);
+                float y0 = c.pos.y; int k = BoulderSeat.Seat(Shape(c.v), ref c.pos, ref c.yaw, ref c.scale, Top, Free);
                 if (k < 0) { if (c.solid != null) Object.DestroyImmediate(c.solid); c.solid = null; c.r = -1f; cliffPlaces[i] = c; left++; continue; }
-                how[k]++; c.r = r0 * c.scale / s0; c.lift *= c.scale / s0;
+                if (k == 0 && c.pos.y == y0) { how[0]++; continue; }      // as it was
+                if (k == 0) let++; else how[k]++; c.r = r0 * c.scale / s0; c.lift *= c.scale / s0;
                 if (c.solid != null) { var t = c.solid.transform; t.localPosition = c.pos; t.localRotation = Quaternion.Euler(0f, c.yaw, 0f); t.localScale = Vector3.one * c.scale; }
                 cliffPlaces[i] = c;
             }
-            Count(out int hang1, out int loose1, out float worst1);
+            Count(out int hang1, out int loose1, out int none1, out float worst1);
             cliffPlaces.RemoveAll(c => c.r < 0f);
             Physics.SyncTransforms(); rockSynced = false;
-            string line = $"BOULDER CHECK {track.id}: {(hang1 == 0 ? "OK" : "FAILED")} - {list.Count - left} stones, with more than 5 cm of air {hang1} (before {hang0}, widest {worst0:F2} m, now {worst1:F2} m), less than a quarter sunk {loose1} (before {loose0}); " +
-                          $"kept {how[0]}, turned {how[1]}, smaller {how[2]}, moved {how[3]}, left out {left}.";
-            Log(line); if (hang1 > 0) Debug.LogError(line);
+            bool ok = hang1 == 0 && none1 == 0;
+            string line = $"BOULDER CHECK {track.id}: {(ok ? "OK" : "FAILED")} - {list.Count - left} stones, with more than 5 cm of air {hang1} (before {hang0}, widest {worst0:F2} m, now {worst1:F2} m), over the edge of the drawn ground {none1} (before {none0}), " +
+                          $"less than a quarter sunk {loose1} (before {loose0}); as they were {how[0]}, let down {let}, turned {how[1]}, smaller {how[2]}, moved {how[3]}, left out {left}.";
+            Log(line); if (!ok) Debug.LogError(line);
         }
     }
 }

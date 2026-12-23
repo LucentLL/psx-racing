@@ -53,7 +53,7 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static class BoulderSeat
     {
-        public const float Sunk = 0.25f, Air = 0.05f;
+        public const float Sunk = 0.25f, Least = 0.24f, Air = 0.05f, NoGround = 9f;
         const int Sides = 16;
 
         /// <summary>The rim of a stone: for 16 directions how far it reaches, how low it is there and how high.</summary>
@@ -106,12 +106,16 @@ namespace PSXRacing.EditorTools
         static readonly float[] Q = { 0.8f, 0.9f, 1f };
 
         /// <summary>Turned, a little smaller, or a step to the side or down: the first place where the stone sits and shows. 0 = as
-        /// it was planned, 1 turned, 2 smaller, 3 moved; -1 = nowhere (leave it out). <paramref name="unit"/> = the stone at scale 1,
+        /// it was planned (or only let down), 1 turned, 2 smaller, 3 moved; -1 = nowhere (leave it out). <paramref name="unit"/> = the stone at scale 1,
         /// not turned. <paramref name="free"/> says whether a stone of a radius may stand at (x, z).</summary>
         public static int Seat(IList<Vector3> unit, ref Vector3 pos, ref float yaw, ref float scale, Func<float, float, float> ground, Func<float, float, float, bool> free)
         {
             float r0 = 0f; foreach (var p in unit) r0 = Mathf.Max(r0, p.x * p.x + p.z * p.z);
             r0 = Mathf.Sqrt(r0); var s = new Vector3[unit.Count];
+            void Stand(float w, float m) { float c = Mathf.Cos(w * Mathf.Deg2Rad), n = Mathf.Sin(w * Mathf.Deg2Rad); for (int i = 0; i < s.Length; i++) { var p = unit[i]; s[i] = new Vector3((p.x * c + p.z * n) * m, p.y * m, (-p.x * n + p.z * c) * m); } }
+            // a stone that already sits in the ground is not touched: the talus is set INTO the rock face on purpose
+            Stand(yaw, scale); Measure(s, pos, ground, out float air0, out float sunk0);
+            if (air0 <= Air && sunk0 >= Least) return 0;
             // downhill first
             float gx = ground(pos.x + 0.7f, pos.z) - ground(pos.x - 0.7f, pos.z), gz = ground(pos.x, pos.z + 0.7f) - ground(pos.x, pos.z - 0.7f);
             float down = float.IsNaN(gx) || float.IsNaN(gz) ? 0f : Mathf.Atan2(-gz, -gx);
@@ -124,8 +128,7 @@ namespace PSXRacing.EditorTools
                         if (step > 0 && !free(x, z, r0 * scale * k)) continue;
                         for (int turn = 0; turn < 6; turn++)
                         {
-                            float w = yaw + turn * 60f, c = Mathf.Cos(w * Mathf.Deg2Rad), n = Mathf.Sin(w * Mathf.Deg2Rad), m = scale * k;
-                            for (int i = 0; i < s.Length; i++) { var p = unit[i]; s[i] = new Vector3((p.x * c + p.z * n) * m, p.y * m, (-p.x * n + p.z * c) * m); }
+                            float w = yaw + turn * 60f, m = scale * k; Stand(w, m);
                             if (!Fit(s, x, z, ground, out float y)) continue;
                             pos = new Vector3(x, y, z); yaw = w; scale = m;
                             return step > 0 ? 3 : k < 1f ? 2 : turn > 0 ? 1 : 0;
@@ -137,19 +140,20 @@ namespace PSXRacing.EditorTools
         static readonly float[] Sizes = { 1f, 0.85f, 0.7f };
 
         /// <summary>The check, on the stone as it stands: the widest air under a side (m) and the share of its height its lowest side is
-        /// in the ground.</summary>
+        /// in the ground. <see cref="NoGround"/> = one side has no drawn ground under it at all.</summary>
         public static void Measure(IList<Vector3> s, Vector3 at, Func<float, float, float> ground, out float air, out float sunk)
         {
             var reach = new float[Sides]; var foot = new float[Sides]; var head = new float[Sides];
             Rim(s, reach, foot, head, out float lo, out float hi);
-            air = -9f; float g0 = float.MaxValue;
+            air = -NoGround; float g0 = float.MaxValue; bool none = false;
             for (int i = 0; i < Sides; i++)
             {
                 if (reach[i] <= 0f) continue;
                 float a = i * 2f * Mathf.PI / Sides, g = ground(at.x + Mathf.Cos(a) * reach[i] * 0.9f, at.z + Mathf.Sin(a) * reach[i] * 0.9f);
-                if (float.IsNaN(g)) { air = 9f; continue; }
+                if (float.IsNaN(g)) { none = true; continue; }
                 air = Mathf.Max(air, at.y + foot[i] - g); g0 = Mathf.Min(g0, g);
             }
+            if (none) air = NoGround;
             sunk = (g0 - (at.y + lo)) / Mathf.Max(hi - lo, 1e-3f);
         }
     }
