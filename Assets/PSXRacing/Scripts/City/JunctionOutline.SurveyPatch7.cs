@@ -225,7 +225,7 @@ namespace PSXRacing.City
             }
             try
             {
-                SpThroughLines(map, trims, js, Vector3.zero); int a = throughStrips.Count; SpCarryLines(map, trims, js, Vector3.zero); int b = throughStrips.Count; SpMarkLines(map, trims, js, Vector3.zero);
+                SpThroughLines(map, trims, js, Vector3.zero); int a = throughStrips.Count; SpCarryTell = new System.Text.StringBuilder(); SpCarryLines(map, trims, js, Vector3.zero); s.Append(SpCarryTell); SpCarryTell = null; int b = throughStrips.Count; SpMarkLines(map, trims, js, Vector3.zero);
                 for (int i = 0; i < throughStrips.Count; i++)
                 {
                     var st = throughStrips[i]; int on = 0; foreach (bool p in st.paint) if (p) on++; var c0 = st.c[0] - js.origin; var c1 = st.c[st.c.Count - 1] - js.origin;

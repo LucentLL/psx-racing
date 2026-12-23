@@ -415,6 +415,73 @@ namespace PSXRacing.City
             foreach (int ei in new[] { half, twin }) { var e = map.edges[ei]; if (!b.rowOf.TryGetValue(ei, out float row)) return true; CityElevation.ProjectOn(e, new Vector2(w.x, w.z), out float s); if ((b.nodes.Contains(e.a) ? s : e.length - s) > row + 0.5f) return true; } return false;
         }
 
+        /// <summary>Does strip B take up where strip A ends (within 0.4 m, in its direction)? One line in two strips: a hand's overlap at the joint is no crossing (n8986, n10448: 2 to 5 m of the yellow line missing).</summary>
+        static bool SpRunsOn(ThroughStrip A, ThroughStrip B)
+        {
+            if (!SpAwayOn || A.c.Count < 2 || B.c.Count < 2) return false; int a = A.c.Count - 1, b = B.c.Count - 1; var p = A.c[a]; var da = (p - A.c[a - 1]).normalized;
+            if ((B.c[0] - p).sqrMagnitude < 0.16f && Vector2.Dot((B.c[1] - B.c[0]).normalized, da) > 0.94f) return true; return (B.c[b] - p).sqrMagnitude < 0.16f && Vector2.Dot((B.c[b - 1] - B.c[b]).normalized, da) > 0.94f;
+        }
+
+        // A DIVIDED ROAD'S END WITHOUT A PATCH (12-23; 33 places): one half runs on from the two-way road, the other is a branch clipped onto it, and its yellow line began
+        // where the branch comes out, 1.5 to 4 m off the end of the pair. A curve from the pair's line on its side to there, painted on the ribbons it crosses. PSX_CITY_SP_SPLITMARK=0: none.
+        static readonly bool SpSplitMarkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_SPLITMARK") != "0"; public static int SpSplitMarks;
+        static void SplitLineMarks(CityMap map, Trims t)
+        {
+            SpSplitMarks = 0; if (!SurveyPatchOn || !SpOwnSideOn || !SpSplitMarkOn || t.mitre == null) return; var ls = new List<LineModel.LineAt>(12);
+            for (int n = 0; n < map.nodes.Length; n++)
+            {
+                var at = map.nodeEdges[n]; if (at == null || at.Count != 3 || !t.mitre[n] || CpPatched(map, n)) continue; CityMap.Edge T = null, O = null, I = null;
+                foreach (int ei in at) { var x = map.edges[ei]; if (x.a == x.b || x.link || x.roundabout) break; if (!x.oneway) T = x; else if (x.a == n) O = x; else I = x; }
+                if (T == null || O == null || I == null) continue; var L = t.BranchAt(O, n) >= 0 ? O : t.BranchAt(I, n) >= 0 ? I : null; if (L == null) continue; var H = L == O ? I : O; bool eA = L == O, tA = T.a == n;
+                int k = LineOfKind(LineModel.LayoutOf(L), LineModel.KEdgeP); if (k < 0 || !SpYellowEdge(L, k)) continue;
+                bool In(CityMap.Edge x, Vector2 q, out float s, out float lat) { CityElevation.ProjectOn(x, q, out s); var u = x.TangentAt(s); var d = q - x.PointAt(s); lat = d.x * -u.y + d.y * u.x; if (s < 0.02f || s > x.length - 0.02f) return false; LineModel.Extents(x, s, out float eM, out float eP); return lat < eP + 0.02f && lat > -eM - 0.02f; }
+                // where the branch's own line comes out from under the through road
+                float dV = -1f; Vector2 P1 = default, D1 = default; for (float d = 0.25f; d < Mathf.Min(25f, L.length - 1f); d += 0.25f) { if (!SpHalfAt(L, k, eA, d, out P1, out D1)) break; if (!In(H, P1, out _, out _) && !In(T, P1, out _, out _)) { dV = d; break; } }
+                if (dV < 0.5f) continue;
+                // the pair's line on its side
+                var c = -OutDir(T, n); var side = eA ? new Vector2(c.y, -c.x) : new Vector2(-c.y, c.x); float sT = tA ? 0f : T.length, most = float.MinValue; var uT = T.TangentAt(sT); var lT = new Vector2(-uT.y, uT.x); var kt = LineModel.LayoutOf(T).kind; Vector2 M = default;
+                LineModel.LinesAt(T, sT, ls); foreach (var l in ls) { if (l.k >= kt.Length || (kt[l.k] != LineModel.KYellow && kt[l.k] != LineModel.KYellowDash)) continue; var q = T.PointAt(sT) + lT * l.lat; float v = Vector2.Dot(q, side); if (v > most) { most = v; M = q; } }
+                var w = P1 - M; float Lc = w.magnitude; if (most == float.MinValue || Lc < 0.3f || Lc > 30f || Vector2.Dot(w, c) < 0.3f || Vector2.Dot(D1, c) < 0.5f) continue;
+                float half = LineModel.LayoutOf(L).half; int seg = Mathf.Max(2, Mathf.CeilToInt(Lc / 0.4f)); var byE = new Dictionary<CityMap.Edge, List<Vector2[]>>();
+                void At(float x, out Vector2 p, out Vector2 nl) { float x2 = x * x, x3 = x2 * x; p = (2f * x3 - 3f * x2 + 1f) * M + (x3 - 2f * x2 + x) * Lc * c + (3f * x2 - 2f * x3) * P1 + (x3 - x2) * Lc * D1; var g = ((6f * x2 - 6f * x) * M + (3f * x2 - 4f * x + 1f) * Lc * c + (6f * x - 6f * x2) * P1 + (3f * x2 - 2f * x) * Lc * D1).normalized; nl = new Vector2(-g.y, g.x) * half; }
+                for (int i = 0; i < seg; i++)
+                {
+                    At(i / (float)seg, out var a, out var na); At((i + 1) / (float)seg, out var b, out var nb); var mid = 0.5f * (a + b);
+                    foreach (var x in new[] { H, T })
+                    {
+                        CityElevation.ProjectOn(x, mid, out float s); var u = x.TangentAt(s); var lf = new Vector2(-u.y, u.x); var o = x.PointAt(s); Vector2 F(Vector2 q) => new Vector2(Vector2.Dot(q - o, lf), s + Vector2.Dot(q - o, u));
+                        var pc = new[] { F(a - na), F(a + na), F(b + nb), F(b - nb) }; float lo = Mathf.Min(Mathf.Min(pc[0].y, pc[1].y), Mathf.Min(pc[2].y, pc[3].y)), hi = Mathf.Max(Mathf.Max(pc[0].y, pc[1].y), Mathf.Max(pc[2].y, pc[3].y)); if (hi < 0.01f || lo > x.length - 0.01f) continue;
+                        LineModel.Extents(x, s, out float eM, out float eP); if (0.5f * (pc[0].x + pc[2].x) > eP + 0.2f || 0.5f * (pc[0].x + pc[2].x) < -eM - 0.2f) continue;
+                        if (!byE.TryGetValue(x, out var pl)) byE[x] = pl = new List<Vector2[]>(); pl.Add(pc);
+                    }
+                }
+                foreach (var kv in byE)
+                {
+                    var bp = new List<float>(); foreach (var pc in kv.Value) foreach (var v in pc) bp.Add(Mathf.Clamp(v.y, 0f, kv.Key.length)); bp.Sort(); var uq = new List<float>(bp.Count); foreach (float v in bp) if (uq.Count == 0 || v - uq[uq.Count - 1] > 0.02f) uq.Add(v); if (uq.Count < 2) continue;
+                    AddMark(new PaintMark { style = MkGlyph, edge = kv.Key.index, s0 = uq[0], s1 = uq[uq.Count - 1], pieces = kv.Value, bps = uq.ToArray(), side = 0, zone = -1, what = "split: the half's yellow line", yellow = true });
+                }
+                SpSplitMarks++;
+            }
+        }
+
+        // AN OUTLINE THAT CROSSES ITSELF IN A SMALL LOOP (20 junctions kept the old builder for it, n8106's loop is 9 cm wide): the loop goes, the point where it crosses stays.
+        // PSX_CITY_SP_UNLOOP=0: such a junction keeps the old builder.
+        static readonly bool SpUnloopOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_UNLOOP") != "0"; public static int SpLoops;
+        static void SpUnloop(List<Vector2> o, JunctionOutline.Result res)
+        {
+            if (!SpUnloopOn) return; bool Row(Vector2 p) { for (int i = 0; i < res.rowR.Length; i++) if ((res.rowR[i] - p).sqrMagnitude < 1e-6f || (res.rowL[i] - p).sqrMagnitude < 1e-6f) return true; return false; }
+            for (int turn = 0; turn < 12; turn++)
+            {
+                int n = o.Count; if (n < 8) return; int ci = -1, cj = -1; Vector2 X = default;
+                for (int i = 0; i < n && ci < 0; i++) for (int j = i + 2; j < n; j++) { if (i == 0 && j == n - 1) continue; if (!JunctionOutline.SegXStrict(o[i], o[i + 1], o[j], o[(j + 1) % n])) continue; var u = o[i + 1] - o[i]; var v = o[(j + 1) % n] - o[j]; float den = SpCross(u, v); if (Mathf.Abs(den) < 1e-9f) continue; X = o[i] + u * (SpCross(o[j] - o[i], v) / den); ci = i; cj = j; break; }
+                if (ci < 0) return;
+                // the loop i+1 .. j, or the way round the other side: the smaller one, without a row in it
+                bool Small(int from, int cnt) { if (cnt < 1 || cnt > n - 4) return false; float per = 0f, area = 0f; var prev = X; for (int q = 0; q < cnt; q++) { var p = o[(from + q) % n]; if (Row(p)) return false; per += (p - prev).magnitude; area += SpCross(prev - X, p - X); prev = p; } per += (X - prev).magnitude; return per < 14f && Mathf.Abs(area) * 0.5f < 2.5f; }
+                int c1 = cj - ci, c2 = n - c1; int from9, cnt9; if (Small(ci + 1, c1)) { from9 = ci + 1; cnt9 = c1; } else if (Small((cj + 1) % n, c2)) { from9 = (cj + 1) % n; cnt9 = c2; } else return;
+                var r = new List<Vector2>(n); for (int q = cnt9; q < n; q++) r.Add(o[(from9 + q) % n]); r.Add(X); o.Clear(); o.AddRange(r); SpLoops++;
+            }
+        }
+
         // THE SPLIT'S YELLOW LINES LEAVE THE CENTRE LINE ALONG IT (12-23; 205 of the 337 new corners the seat census counted). Each half's inner line ran to the centre
         // line at the half's own angle, up to 35 degrees: a kink on either side of the nose. It now leaves the centre line in the centre line's direction and
         // swings to its own place by the row (a cubic: place and direction right at both ends), as far as the pavement there allows. PSX_CITY_SP_SPLITCURVE=0: straight to the point.

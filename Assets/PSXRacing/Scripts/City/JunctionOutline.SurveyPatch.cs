@@ -885,6 +885,7 @@ namespace PSXRacing.City
             }
             string fit = JunctionOutline.FitRows(res);
             if (fit != null) { why = fit; return null; }
+            SpUnloop(ring, res);
             // holes: a grass island wholly inside the patch stays (an island crossing its edge: fallback)
             var holes = new List<List<Vector2>>();
             for (int r = 1; r < rings.Count; r++)
@@ -1098,7 +1099,7 @@ namespace PSXRacing.City
                     for (int j = 0; j < throughStrips.Count && !hit; j++)
                     {
                         if (j == i) continue; var B = throughStrips[j];
-                        if (B.armA == A.armA || B.armB == A.armA || B.armA == -3) continue; if (end9 && Of9(A.armA) && Of9(B.armA)) continue;
+                        if (B.armA == A.armA || B.armB == A.armA || B.armA == -3) continue; if (end9 && Of9(A.armA) && Of9(B.armA)) continue; if (SpRunsOn(A, B)) continue;
                         if (A.x1 < B.x0 || B.x1 < A.x0 || A.z1 < B.z0 || B.z1 < A.z0) continue;
                         for (int qb = 0; qb + 1 < B.c.Count && qb < B.paint.Count && !hit; qb++)
                             if (B.paint[qb] && SpSegX(A.c[qa], A.c[qa + 1], B.c[qb], B.c[qb + 1])) hit = true;
@@ -1109,6 +1110,7 @@ namespace PSXRacing.City
         }
         public static int SpCarryCut, SpMarkLaneCut;
         static bool SpMarkLaneHit(bool hit) { if (hit) SpMarkLaneCut++; return hit; }
+        public static System.Text.StringBuilder SpCarryTell;   // (tools)
         static void SpCarryLinesCore(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
         {
             if (!ThroughPaintOn || trims.control == null) return;
@@ -1186,6 +1188,7 @@ namespace PSXRacing.City
                         if (q > 0 && !host && !fork && !far9 && partners.Count > 0 && SpInRibbon(map, partners, p)) break;
                         // (PATCH-5) never into another road's lane where that road is drawn (past its own trim): n2365
                         if (q > 0 && !host && !fork && !far9 && SpLaneOn && SpInLane(map, trims, js, a.id, -1, p)) break;
+                        if (SpCarryTell != null && edgeLn && q > 0) SpCarryTell.Append($"    e{a.id} k{la.k} q{q} s {s:0.0} p {p.x - js.origin.x:0.0},{p.y - js.origin.y:0.0} away {SpLineAway(e, la.k, s - dirS * len * 0.5f * (at9[q] - at9[q - 1]))} off {off10} far {far9} host {host} in {SpInOtherArm(map, js, a.id, p, a.id == hostA ? hostB : hostA, SpAwayOn ? (la.lat > 0f ? 1 : -1) : 0)}\n");
                         var cq = new Vector2(p.x - origin.x, p.y - origin.z);
                         var nl = dirS > 0f ? lft : -lft;
                         float v = (e.vOff + e.vDir * s) / RoadVTile;

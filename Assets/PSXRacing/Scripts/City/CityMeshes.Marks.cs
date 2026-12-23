@@ -125,6 +125,7 @@ namespace PSXRacing.City
             float t0 = (float)sw.Elapsed.TotalMilliseconds;
             MouthMarks(map, t);
             CrosswalkMarks(map, t);
+            SplitLineMarks(map, t);   // (ROADSALL) a divided road's end without a patch: the second yellow line runs on into its half
             BarLineEnds(map, t);   // (MEDIANS-1222) with the crosswalk plan on
             DotLanesToBar(map, t);   // DOT-1: every approach's lane lines solid into its bar
             LanePhaseLeads(map, t);   // (LANES-13) and the departing lanes' first dash at the crosswalk

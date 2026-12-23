@@ -456,7 +456,7 @@ namespace PSXRacing.City
             string a = src[i], b = src[(i + 1) % src.Count];
             return a == b ? a : a + " -> " + b;
         }
-        static bool SegXStrict(Vector2 a, Vector2 b, Vector2 c, Vector2 d)
+        internal static bool SegXStrict(Vector2 a, Vector2 b, Vector2 c, Vector2 d)
         {
             var r = b - a; var s = d - c;
             float den = r.x * s.y - r.y * s.x;

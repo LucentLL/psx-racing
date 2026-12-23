@@ -594,7 +594,8 @@ namespace PSXRacing.City
         static bool SpGivesTo(CityMap map, int e, int f)
         {
             var E = map.edges[e]; var F = map.edges[f]; int n = E.a == F.a || E.a == F.b ? E.a : E.b == F.a || E.b == F.b ? E.b : -1; if (n < 0) return false; bool on = false;
-            foreach (int gi in map.nodeEdges[n]) { if (gi == f) continue; var g = map.edges[gi]; float d = Vector2.Dot(OutDir(g, n), OutDir(F, n)); if (d >= -0.9f) continue; if (gi == e) return false; on |= !g.link || F.link; }
+            foreach (int gi in map.nodeEdges[n]) { if (gi == f) continue; var g = map.edges[gi]; float d = Vector2.Dot(OutDir(g, n), OutDir(F, n)); if (d >= -0.9f) continue; if (gi == e) return false; if (SpAwayOn && ((F.link && !E.link) || (F.link == E.link && Vector2.Dot(OutDir(g, n), OutDir(E, n)) < d))) return false;   // (that road runs on into e, straighter than into f: the slip gives way, not the road)
+                on |= !g.link || F.link; }
             return on;
         }
         /// <summary>WHERE A SLIP LEAVES ITS ROAD the two roads' edge lines meet at the nose and end there: no line of the slip on the
