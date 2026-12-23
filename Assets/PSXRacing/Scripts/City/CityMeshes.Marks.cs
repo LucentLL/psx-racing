@@ -1969,6 +1969,7 @@ namespace PSXRacing.City
                 int jy = LineOfKind(tex, LineModel.KYellow);
                 // (road-surface round 2) a fitted one-way's yellow glyph: its texture's yellow left edge line
                 if (jy < 0 && !tex.twoWay && RoadSurfaceOn && JunctionMeasures.FitOf(e.index) != null) jy = LineOfKind(tex, LineModel.KEdgeP);
+                if (jy < 0 && !tex.twoWay) foreach (var m9 in spanMarks) if (m9.zone == SpSplitZone) { jy = LineOfKind(tex, LineModel.KEdgeP); break; }   // (ROADSALL) SplitLineMarks
                 if (jy >= 0) yU = (tex.x0[jy] + tex.x1[jy] + 1f) * 0.5f / tw;
             }
             for (int i = 0; i + 1 < subT.Count; i++)

@@ -124,9 +124,10 @@ namespace PSXRacing.EditorTools
         {
             var px = new Color32[W * H]; var z = new float[W * H]; for (int i = 0; i < z.Length; i++) { z[i] = 0f; px[i] = new Color32(184, 199, 219, 255); }
             var fw = (look - eye).normalized; var rt = Vector3.Cross(Vector3.up, fw).normalized; var up = Vector3.Cross(fw, rt); float foc = H * 0.5f / Mathf.Tan(fov * 0.5f * Mathf.Deg2Rad);
-            var poly = new List<CV>(4); var tmp = new List<CV>(5);
+            var poly = new List<CV>(4); var tmp = new List<CV>(5); bool hair = Environment.GetEnvironmentVariable("P7P_HAIR") != "0"; var own = hair ? new int[W * H] : null; int ti = -1;
             foreach (var t in T)
             {
+                ti++;
                 var n = Vector3.Cross(t.b - t.a, t.c - t.a); if (Vector3.Dot(n, eye - t.a) <= 0f) continue; float k = 0.66f + 0.34f * Mathf.Abs(n.normalized.y);
                 Vector3 V(Vector3 p) { var d = p - eye; return new Vector3(Vector3.Dot(d, rt), Vector3.Dot(d, up), Vector3.Dot(d, fw)); }
                 poly.Clear(); poly.Add(new CV { p = V(t.a), uv = t.ua }); poly.Add(new CV { p = V(t.b), uv = t.ub }); poly.Add(new CV { p = V(t.c), uv = t.uc });
@@ -142,15 +143,29 @@ namespace PSXRacing.EditorTools
                     for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++)
                         {
                             float pxx = x + 0.5f, pyy = y + 0.5f; float wb = ((pxx - ax) * (cy - ay) - (cx - ax) * (pyy - ay)) / den, wc = ((bx - ax) * (pyy - ay) - (pxx - ax) * (by - ay)) / den, wa = 1f - wb - wc;
-                            if (wa < 0f || wb < 0f || wc < 0f) continue; float iz = wa * ia + wb * ib + wc * ic; int i = y * W + x; if (iz <= z[i]) continue; z[i] = iz;
+                            if (wa < 0f || wb < 0f || wc < 0f) continue; float iz = wa * ia + wb * ib + wc * ic; int i = y * W + x; if (iz <= z[i]) continue; z[i] = iz; if (hair) own[i] = ti;
                             Color32 col = t.flat;
                             if (t.tex != null) { float uu = (wa * ia * A.uv.x + wb * ib * B.uv.x + wc * ic * C.uv.x) / iz, vv = (wa * ia * A.uv.y + wb * ib * B.uv.y + wc * ic * C.uv.y) / iz; col = Sample(t.tex, uu, vv, t.tpm / (iz * foc) * 1.6f); }
                             px[i] = Lit(col, k);
                         }
                 }
             }
+            if (hair)
+            {
+                // A HAIR: sky seen through a crack, up to three pixels high, between two surfaces within 60 m (n1403's line in the grass, 12-23). One line per run of such pixels.
+                Vector3 At(int x, int y) { float d = 1f / z[y * W + x]; return eye + fw * d + rt * ((x + 0.5f - W * 0.5f) * d / foc) + up * ((y + 0.5f - H * 0.5f) * d / foc); }
+                var runs = new Dictionary<(int, int), (int n, Vector3 p, string who, int x, int y)>();
+                for (int x = 0; x < W; x++) for (int y = 1; y + 1 < H; y++)
+                    {
+                        if (z[y * W + x] > 0f || z[(y - 1) * W + x] <= 0f) continue; int y1 = y; while (y1 < H && z[y1 * W + x] <= 0f) y1++; if (y1 >= H || y1 - y > 3) { y = y1; continue; }
+                        var a = At(x, y - 1); var b = At(x, y1); if ((a - eye).magnitude > 60f || (b - eye).magnitude > 60f) { y = y1; continue; }
+                        var key = (Mathf.FloorToInt(a.x / 4f), Mathf.FloorToInt(a.z / 4f)); runs.TryGetValue(key, out var r); if (r.n == 0) r = (0, a, T[own[(y - 1) * W + x]].nm + " | " + T[own[y1 * W + x]].nm + string.Format(CultureInfo.InvariantCulture, " far y {0:0.000} ({1:0.0},{2:0.0})", b.y, b.x, b.z), x, H - 1 - y); r.n++; runs[key] = r; y = y1;
+                    }
+                foreach (var r in runs.Values) HairLog.AppendLine(string.Format(CultureInfo.InvariantCulture, "HAIR {0} {1} px at {2},{3}: {4:0.00},{5:0.00} y {6:0.000} {7}", Path.GetFileNameWithoutExtension(f), r.n, r.x, r.y, r.p.x, r.p.z, r.p.y, r.who));
+            }
             Save(f, px, W, H);
         }
+        static readonly StringBuilder HairLog = new StringBuilder();
 
         public static void Run()
         {
@@ -242,7 +257,7 @@ namespace PSXRacing.EditorTools
                         if (on) { var b = JunctionSurfaces.AtNode(n); if (CityMeshes.SpSwingTrace != null) { log.Append(CityMeshes.SpSwingTrace); CityMeshes.SpSwingTrace.Clear(); } log.AppendLine($"n{n}: {(b != null && b.survey ? "patched " + CityMeshes.SpKindOf(b.surveyKind) + " " + (CityMeshes.SpInfo.TryGetValue(n, out var inf) ? inf : "") : "old builder")}"); }
                     }
                 }
-                UnityEngine.Object.DestroyImmediate(go); log.AppendLine("P7P OK");
+                UnityEngine.Object.DestroyImmediate(go); log.Append(HairLog); HairLog.Clear(); log.AppendLine("P7P OK");
             }
             catch (Exception ex) { log.AppendLine("P7P FAILED " + ex); code = 1; }
             File.WriteAllText(Path.Combine(dir, "p7p.txt"), log.ToString()); Debug.Log("[P7P]\n" + log);

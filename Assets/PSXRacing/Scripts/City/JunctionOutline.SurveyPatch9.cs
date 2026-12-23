@@ -110,7 +110,7 @@ namespace PSXRacing.City
                     float to = Vector2.SignedAngle(trv, OutDir(eo, no)); if (leftOut ? to > turnC : to < turnC) free = false;
                 }
                 if (!free) continue;
-                int kx = SpEdgeK(X, na, !leftOut), kc = SpEdgeK(C, nc, leftOut); if (kx < 0 || kc < 0) continue;
+                int kx = SpEdgeK(X, na, !leftOut), kc = SpEdgeK(C, nc, leftOut); if (kx < 0 || kc < 0) continue; if (SpOwnSideOn && SpYellowEdge(X, kx) != SpYellowEdge(C, kc)) continue;   // (a curbed half without a white edge line: its yellow one was taken for it, white ran into yellow, n10638)
                 List<Vector2> One(SpBend bd)
                 {
                     SpRibbonLines(X, At(X, bd.aA, bd.h), sp9a); SpRibbonLines(C, At(C, bd.bA, bd.h), sp9b); float u = float.NaN, v = float.NaN;
@@ -424,7 +424,7 @@ namespace PSXRacing.City
 
         // A DIVIDED ROAD'S END WITHOUT A PATCH (12-23; 33 places): one half runs on from the two-way road, the other is a branch clipped onto it, and its yellow line began
         // where the branch comes out, 1.5 to 4 m off the end of the pair. A curve from the pair's line on its side to there, painted on the ribbons it crosses. PSX_CITY_SP_SPLITMARK=0: none.
-        static readonly bool SpSplitMarkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_SPLITMARK") != "0"; public static int SpSplitMarks;
+        static readonly bool SpSplitMarkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_SPLITMARK") != "0"; public static int SpSplitMarks; const int SpSplitZone = -9;
         static void SplitLineMarks(CityMap map, Trims t)
         {
             SpSplitMarks = 0; if (!SurveyPatchOn || !SpOwnSideOn || !SpSplitMarkOn || t.mitre == null) return; var ls = new List<LineModel.LineAt>(12);
@@ -442,12 +442,16 @@ namespace PSXRacing.City
                 var c = -OutDir(T, n); var side = eA ? new Vector2(c.y, -c.x) : new Vector2(-c.y, c.x); float sT = tA ? 0f : T.length, most = float.MinValue; var uT = T.TangentAt(sT); var lT = new Vector2(-uT.y, uT.x); var kt = LineModel.LayoutOf(T).kind; Vector2 M = default;
                 LineModel.LinesAt(T, sT, ls); foreach (var l in ls) { if (l.k >= kt.Length || (kt[l.k] != LineModel.KYellow && kt[l.k] != LineModel.KYellowDash)) continue; var q = T.PointAt(sT) + lT * l.lat; float v = Vector2.Dot(q, side); if (v > most) { most = v; M = q; } }
                 var w = P1 - M; float Lc = w.magnitude; if (most == float.MinValue || Lc < 0.3f || Lc > 30f || Vector2.Dot(w, c) < 0.3f || Vector2.Dot(D1, c) < 0.5f) continue;
-                float half = LineModel.LayoutOf(L).half; int seg = Mathf.Max(2, Mathf.CeilToInt(Lc / 0.4f)); var byE = new Dictionary<CityMap.Edge, List<Vector2[]>>();
-                void At(float x, out Vector2 p, out Vector2 nl) { float x2 = x * x, x3 = x2 * x; p = (2f * x3 - 3f * x2 + 1f) * M + (x3 - 2f * x2 + x) * Lc * c + (3f * x2 - 2f * x3) * P1 + (x3 - x2) * Lc * D1; var g = ((6f * x2 - 6f * x) * M + (3f * x2 - 4f * x + 1f) * Lc * c + (6f * x - 6f * x2) * P1 + (3f * x2 - 2f * x) * Lc * D1).normalized; nl = new Vector2(-g.y, g.x) * half; }
-                for (int i = 0; i < seg; i++)
+                float half = LineModel.LayoutOf(L).half; int seg = Mathf.Max(2, Mathf.CeilToInt(Lc / 0.4f)); var byE = new Dictionary<CityMap.Edge, List<Vector2[]>>(); var way = new List<Vector2>(seg + 24);
+                for (int i = 0; i <= seg; i++) { float x = i / (float)seg, x2 = x * x, x3 = x2 * x; way.Add((2f * x3 - 3f * x2 + 1f) * M + (x3 - 2f * x2 + x) * Lc * c + (3f * x2 - 2f * x3) * P1 + (x3 - x2) * Lc * D1); }
+                // ...and on along the branch's own line as far as its ribbon draws it: from the first section whose whole edge is clear of the through road (sections stand up to 4 m apart)
+                float dC = dV; for (float d = dV; d < Mathf.Min(dV + 14f, L.length - 1f); d += 0.25f) { dC = d; float s = eA ? d : L.length - d; LineModel.Extents(L, s, out _, out float eP); var u = L.TangentAt(s); var q = L.PointAt(s) + new Vector2(-u.y, u.x) * eP; if (!In(H, q, out _, out _) && !In(T, q, out _, out _)) break; }
+                for (float d = dV + 0.5f; d < Mathf.Min(dC + 4.25f, L.length - 1f); d += 0.5f) if (SpHalfAt(L, k, eA, d, out var q, out _)) way.Add(q);
+                Vector2 Nl(int i) { var g = (way[Mathf.Min(i + 1, way.Count - 1)] - way[Mathf.Max(i - 1, 0)]).normalized; return new Vector2(-g.y, g.x) * half; }
+                for (int i = 0; i + 1 < way.Count; i++)
                 {
-                    At(i / (float)seg, out var a, out var na); At((i + 1) / (float)seg, out var b, out var nb); var mid = 0.5f * (a + b);
-                    foreach (var x in new[] { H, T })
+                    var a = way[i]; var b = way[i + 1]; var na = Nl(i); var nb = Nl(i + 1); var mid = 0.5f * (a + b);
+                    foreach (var x in new[] { L, H, T })
                     {
                         CityElevation.ProjectOn(x, mid, out float s); var u = x.TangentAt(s); var lf = new Vector2(-u.y, u.x); var o = x.PointAt(s); Vector2 F(Vector2 q) => new Vector2(Vector2.Dot(q - o, lf), s + Vector2.Dot(q - o, u));
                         var pc = new[] { F(a - na), F(a + na), F(b + nb), F(b - nb) }; float lo = Mathf.Min(Mathf.Min(pc[0].y, pc[1].y), Mathf.Min(pc[2].y, pc[3].y)), hi = Mathf.Max(Mathf.Max(pc[0].y, pc[1].y), Mathf.Max(pc[2].y, pc[3].y)); if (hi < 0.01f || lo > x.length - 0.01f) continue;
@@ -458,7 +462,8 @@ namespace PSXRacing.City
                 foreach (var kv in byE)
                 {
                     var bp = new List<float>(); foreach (var pc in kv.Value) foreach (var v in pc) bp.Add(Mathf.Clamp(v.y, 0f, kv.Key.length)); bp.Sort(); var uq = new List<float>(bp.Count); foreach (float v in bp) if (uq.Count == 0 || v - uq[uq.Count - 1] > 0.02f) uq.Add(v); if (uq.Count < 2) continue;
-                    AddMark(new PaintMark { style = MkGlyph, edge = kv.Key.index, s0 = uq[0], s1 = uq[uq.Count - 1], pieces = kv.Value, bps = uq.ToArray(), side = 0, zone = -1, what = "split: the half's yellow line", yellow = true });
+                    if (kv.Key == L) { float dE = Mathf.Min(dC + 4.25f, L.length - 1f); AddMark(new PaintMark { style = MkOff, edge = L.index, s0 = eA ? 0f : L.length - dE, s1 = eA ? dE : L.length, k = k, what = "split: drawn by the curve" }); }
+                    AddMark(new PaintMark { style = MkGlyph, edge = kv.Key.index, s0 = uq[0], s1 = uq[uq.Count - 1], pieces = kv.Value, bps = uq.ToArray(), side = 0, zone = SpSplitZone, what = "split: the half's yellow line", yellow = true });
                 }
                 SpSplitMarks++;
             }
