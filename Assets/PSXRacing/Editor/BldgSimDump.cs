@@ -101,6 +101,7 @@ namespace PSXRacing.EditorTools
         {
             string dir = Env("PSX_SIM_OUT", "simdump"), tag = Env("PSX_SIM_TAG", "x"), tf = Path.Combine(dir, "tiles.txt"); Directory.CreateDirectory(dir);
             var part = Env("PSX_SIM_PART", "0/1").Split('/'); int pk = int.Parse(part[0]), pn = int.Parse(part[1]);
+            CityPropKit.BldgAssume = true;   // (the walks' slabs and stalls hang on the canopy's model)
             var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
             float T = CityMeshes.TileSize;
             if (!File.Exists(tf))
@@ -139,6 +140,34 @@ namespace PSXRacing.EditorTools
             System.Console.WriteLine($"{pk}: {done} tiles in {sw.Elapsed.TotalSeconds:0} s");
         }
 
+        /// <summary>Every triangle of the ground's meshes of PSX_SIM_TILES ("x,z;x,z"), a line each: what a proof's differing tile differs in.</summary>
+        public static void GroundTris()
+        {
+            var I = CultureInfo.InvariantCulture; string dir = Env("PSX_SIM_OUT", "simdump"), tag = Env("PSX_SIM_TAG", "x"); Directory.CreateDirectory(dir); CityPropKit.BldgAssume = true;
+            var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
+            foreach (var t in Env("PSX_SIM_TILES", "1,14").Split(';'))
+            {
+                var c = t.Split(','); var tm = CityMeshes.Build(map, trims, proc, int.Parse(c[0]), int.Parse(c[1])); var sb = new StringBuilder();
+                foreach (var name in Env("PSX_SIM_MESHES", "ground,roads,kerbs").Split(','))
+                {
+                    var m = typeof(CityMeshes.TileMeshes).GetField(name).GetValue(tm) as Mesh; if (m == null) continue;
+                    var v = m.vertices; var col = m.colors32;
+                    for (int s = 0; s < m.subMeshCount; s++)
+                    {
+                        var q = m.GetTriangles(s);
+                        for (int i = 0; i + 2 < q.Length; i += 3)
+                        {
+                            sb.Append(name).Append(' ').Append(s);
+                            for (int k = 0; k < 3; k++) { var w = v[q[i + k]]; sb.Append(string.Format(I, " {0:0.000} {1:0.000} {2:0.000}", w.x + tm.origin.x, w.y + tm.origin.y, w.z + tm.origin.z)); }
+                            if (col.Length > 0) { var w = col[q[i]]; sb.Append($" {w.r} {w.g} {w.b} {w.a}"); }
+                            sb.Append('\n');
+                        }
+                    }
+                }
+                File.WriteAllText(Path.Combine(dir, $"tris_{t}_{tag}.txt"), sb.ToString());
+            }
+        }
+
         /// <summary>SMALL BUILDINGS 12: every generated shop and office box of the frontage loop (PSX_SIM_OUT/boxes.txt: x z width depth yaw height
         /// style street), for the offline check against the county's commercial survey (tools/city/box_survey.py).</summary>
         public static void Boxes()
@@ -167,6 +196,7 @@ namespace PSXRacing.EditorTools
         /// <summary>SMALL BUILDINGS 12: what letter s lays on the tiles round PSX_SIM_SPOTS (slabs, stalls, cars, mill houses) and what a tile costs.</summary>
         public static void Lots()
         {
+            CityPropKit.BldgAssume = true;
             var I = CultureInfo.InvariantCulture; var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
             foreach (var item in Env("PSX_SIM_SPOTS", "southblvd|35.173172|-80.875983").Split(';'))
             {
@@ -178,7 +208,7 @@ namespace PSXRacing.EditorTools
                     foreach (var f in typeof(CityMeshes.TileMeshes).GetFields()) if (f.FieldType == typeof(Mesh) && f.GetValue(tm) is Mesh m && m != null) { for (int s = 0; s < m.subMeshCount; s++) tris += m.GetTriangles(s).Length / 3; Object.DestroyImmediate(m); }
                 }
                 CityMeshes.Sb12BakeCheck(9, out string line);
-                System.Console.WriteLine($"{p[0]}: tile {cx},{cz}; {sw.Elapsed.TotalMilliseconds / 9:0} ms a tile (max {worst:0}), {tris / 9} triangles a tile; {line}");
+                System.Console.WriteLine($"{p[0]}: tile {cx},{cz}; {sw.Elapsed.TotalMilliseconds / 9:0} ms a tile (max {worst:0}), {tris / 9} triangles a tile; {line}; {CityMeshes.LgCounts}");
             }
         }
 

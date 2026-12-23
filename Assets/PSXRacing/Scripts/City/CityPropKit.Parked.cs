@@ -81,6 +81,9 @@ namespace PSXRacing.City
 
         /// <summary>The last frame's parked cars: drawn, and their draws and triangles (the frame-cost probe).</summary>
         public static int ParkedCars, ParkedDraws, ParkedTris;
+        /// <summary>The fullest frame so far (the picture jobs' log).</summary>
+        public static int ParkedPeakTris;
+        public static string ParkedPeak = "";
 
         // ---- the instanced ones --------------------------------------------
         sealed class ParkedBatch { public Mesh mesh; public int sub; public Material mat; public readonly List<Matrix4x4> near = new List<Matrix4x4>(32), far = new List<Matrix4x4>(64); }
@@ -178,6 +181,7 @@ namespace PSXRacing.City
                         ParkedDraws++; ParkedTris += (int)(b.mesh.GetIndexCount(b.sub) / 3) * n;
                     }
                 }
+            if (ParkedTris > ParkedPeakTris) { ParkedPeakTris = ParkedTris; ParkedPeak = $"{ParkedCars} cars ({parkedClose.Count} in full paint) in {ParkedDraws} draws, {ParkedTris} triangles"; }
         }
     }
 }

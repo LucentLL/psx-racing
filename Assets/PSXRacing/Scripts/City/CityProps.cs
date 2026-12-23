@@ -208,7 +208,7 @@ namespace PSXRacing.City
             var kinds = new HashSet<byte>();
             foreach (var kv in buildings)
                 foreach (var b in kv.Value)
-                    if (b.kind != 0) kinds.Add(b.kind);
+                    if (b.kind != 0 && !b.gone) kinds.Add(b.kind);
             int n = 0;
             foreach (var k in kinds) if (CityPrefab(k) != null) n++;
             return n;

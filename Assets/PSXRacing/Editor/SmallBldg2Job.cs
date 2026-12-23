@@ -83,8 +83,8 @@ namespace PSXRacing.EditorTools
             {
                 var w = step.Split('~'); if (w.Length < 3) continue;
                 bool L(char c) => w[1].IndexOf(c) >= 0;
-                CityMeshes.SmallBldg3On = L('h'); CityMeshes.SmallBldg3StripOn = L('s');
-                string data = (L('g') ? "g" : "") + (L('f') ? "f" : "") + (L('a') ? "a" : "") + (L('s') ? "s" : "");   // (what the map's stations, footprints and heights hang on)
+                CityMeshes.SmallBldg3On = L('h'); CityMeshes.SmallBldg3StripOn = L('s'); CityMeshes.SmallBldg3Long = L('l'); CityMeshes.Sb12Reset(); CityPropKit.ParkedPeak = ""; CityPropKit.ParkedPeakTris = 0;
+                string data = (L('l') ? "l" : "") + (L('g') ? "g" : "") + (L('f') ? "f" : "") + (L('a') ? "a" : "") + (L('s') ? "s" : "");   // (what the map's stations, footprints and heights hang on)
                 if (data != last)
                 {
                     CityStations.CanopyOn = L('g'); CityMeshes.SmallBldg3Feet = L('f'); CityMeshes.SmallBldg3Flats = L('a');
@@ -110,7 +110,8 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 catch (System.Exception ex) { Debug.LogError($"[SmallBldg2] PLAN step {w[0]} FAILED " + ex); }
-                File.AppendAllText("Screenshots/bldg/plan_log.txt", $"{System.DateTime.Now:HH:mm:ss} {w[0]} {w[1]} {(w[2].Length > 60 ? w[2].Substring(0, 60) : w[2])}\n");
+                CityMeshes.Sb12BakeCheck(0, out string lots12);
+                File.AppendAllText("Screenshots/bldg/plan_log.txt", $"{System.DateTime.Now:HH:mm:ss} {w[0]} {w[1]} {(w[2].Length > 60 ? w[2].Substring(0, 60) : w[2])}\n    {lots12}\n    {CityMeshes.LgCounts}\n    {CityBuildings.FrontageReport}\n    parked, the fullest picture: {CityPropKit.ParkedPeak}\n");
             }
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }

@@ -35,6 +35,9 @@ namespace PSXRacing.City
             /// <summary>Non-unit for a prefab fitted onto a real footprint —
             /// a pack tower stretched to the lot it stands on. Zero means one.</summary>
             public Vector3 scale;
+            /// <summary>SMALL BUILDINGS 12: a pack tower its corrected height took away (CityMeshes.Feet.cs): no model stands here, but the lots,
+            /// yards, lamps and signs keep reading its place, so the ground is the same with the correction and without.</summary>
+            public bool gone;
         }
 
         public const float TileSize = 256f;
@@ -269,19 +272,19 @@ namespace PSXRacing.City
                     if (err < bestErr) { bestErr = err; best = (byte)(CityProps.Tower0 + k); bestScale = new Vector3(sx, sy, sz); }
                 }
                 if (best == 0) continue;
-                if (f.feetH0 > 0f) { f.propGround = best; continue; }
-                f.propKind = best;
+                bool gone = f.feetH0 > 0f;
+                if (gone) f.propGround = best; else f.propKind = best;
                 var b = new B
                 {
                     pos = f.centre,
                     yaw = Mathf.Atan2(f.u.x, f.u.y),
-                    w = wide, d = deep, h = f.h, style = 0, kind = best, scale = bestScale,
+                    w = wide, d = deep, h = f.h, style = 0, kind = best, scale = bestScale, gone = gone,
                 };
                 int tx = Mathf.FloorToInt(f.centre.x / TileSize), tz = Mathf.FloorToInt(f.centre.y / TileSize);
                 long key = TileKey(tx, tz);
                 if (!byTile.TryGetValue(key, out var list)) byTile[key] = list = new List<B>(24);
                 list.Add(b);
-                n++;
+                if (!gone) n++;
             }
             return n;
         }

@@ -201,14 +201,7 @@ namespace PSXRacing.City
                     byte kind = f.GroundProp ? (byte)0 : f.gable ? (byte)1 : f.GroundHouse ? (byte)2 : (byte)0;
                     Add(t, new House { kind = kind, c = f.centre, u = f.u, hu = f.hu, hv = f.hv }, ref idx);
                 }
-            // (what a corrected height or the lots' rule took off its lot goes on keeping the yards' houses away)
-            if (fl != null)
-                foreach (int fi in fl)
-                {
-                    var f = map.footprints[fi];
-                    if (f.propGround != 0 && Mathf.FloorToInt(f.centre.x / TileM) == tx && Mathf.FloorToInt(f.centre.y / TileM) == tz)
-                        Add(t, new House { kind = 0, c = f.centre, u = f.u, hu = f.hu, hv = f.hv }, ref idx);
-                }
+            // (a made-up shop the lots' rule took away goes on keeping the yards' houses off its place)
             if (CityBuildings.LeftOut.TryGetValue(TKey(tx, tz), out var gone))
                 foreach (var b in gone) Add(t, new House { kind = 0, c = b.pos, u = new Vector2(Mathf.Cos(b.yaw), -Mathf.Sin(b.yaw)), hu = b.w * 0.5f, hv = b.d * 0.5f }, ref idx);
             if (bldB != null && bldB.TryGetValue(TKey(tx, tz), out var lots))
