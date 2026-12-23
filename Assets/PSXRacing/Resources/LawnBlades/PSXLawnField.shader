@@ -4,6 +4,9 @@
 // Loaded from Resources (never stripped); the Windows player draws it, no other platform does.
 Shader "Hidden/PSX/LawnField"
 {
+    // (srpbatch 12-23) One number named here and read outside any material block: without one Unity takes the shader for
+    // batcher-compatible, and what the script sets on the material may never arrive (measured: 3 of 4 materials wrong).
+    Properties { [HideInInspector] _LawnField ("Window (LawnBlades.Draw.cs)", Vector) = (0,0,0,0) }
     SubShader
     {
         CGINCLUDE

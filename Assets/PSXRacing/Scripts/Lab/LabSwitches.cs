@@ -213,6 +213,13 @@ namespace PSXRacing
                 look = "Charlotte's trees must look the same; the game no longer asks for tree lists that hold no tree.",
                 env = new[] { "PSX_FOREST_FINEREACH" }, members = new[] { "MeshForest.FineReach" }, def = () => false,
             });
+            // srpbatch-1221: where a tree list begins stands in its draw command, no property block a draw (MeshForest.BaseFromArgs)
+            Register(new LabRow
+            {
+                id = "foreststart", group = LabGroup.World, name = "TREES: LIGHTER DRAWS", when = LabWhen.Now, pcOnly = true,
+                look = "Every tree and plant must look the same, in Charlotte and on the stages; each of their draws asks less of the processor.",
+                env = new[] { "PSX_FOREST_ARGSBASE" }, members = new[] { "MeshForest.BaseFromArgs" }, def = () => false,
+            });
             // water-1221 (owner 12-21: "the new water assets are only used on Lake Lure ... New water assets/physics not
             // used in Charlotte or beach maps")
             Register(new LabRow

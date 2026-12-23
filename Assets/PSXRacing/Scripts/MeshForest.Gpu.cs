@@ -68,8 +68,8 @@ namespace PSXRacing
         /// list through its draw command's startInstance instead of a number in a
         /// MaterialPropertyBlock. Without the block, draws that share a material
         /// need no state change between them (measured 2026-11-10: one set-pass
-        /// call a draw with it). Off until it has been seen on screen.</summary>
-        public static bool BaseFromArgs;
+        /// call a draw with it). LAB row "foreststart" (PSX_FOREST_ARGSBASE), live.</summary>
+        public static bool BaseFromArgs = System.Environment.GetEnvironmentVariable("PSX_FOREST_ARGSBASE") == "1";
 
         /// <summary>
         /// THE FOREST'S DEPTH PRE-PASS (perf round, 2026-11-16; owner: "we need

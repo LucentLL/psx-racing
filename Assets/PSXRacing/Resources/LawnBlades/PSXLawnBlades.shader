@@ -5,6 +5,9 @@
 // at dusk or at night. Toward the end of the range a blade shrinks into the ground, each at its own distance.
 Shader "PSX/LawnBlades"
 {
+    // (srpbatch 12-23) One number named here and read outside any material block: without one Unity takes the shader for
+    // batcher-compatible, and what the script sets on the material may never arrive (measured: 3 of 4 materials wrong).
+    Properties { [HideInInspector] _LawnTone ("Tone (LawnBlades.Draw.cs)", Vector) = (0,0,0,0) }
     SubShader
     {
         Tags { "RenderType"="Opaque" "Queue"="Transparent-490" }

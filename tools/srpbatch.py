@@ -350,7 +350,9 @@ def check_rest(say):
     """The shaders with no block, and the scripts that set arrays."""
     bad = 0
     sets = script_sets()
-    for p in sorted(glob.glob(os.path.join(SH, "*.shader"))):
+    # (the shaders beside the folder too: Resources/LawnBlades, NightSplat, the home computer's)
+    more = glob.glob(os.path.join(os.path.dirname(SH), "Resources", "**", "*.shader"), recursive=True)
+    for p in sorted(glob.glob(os.path.join(SH, "*.shader"))) + sorted(more):
         fn = os.path.basename(p)
         s = read(p); b = blank(s)
         props, end = properties(b)
@@ -364,7 +366,9 @@ def check_rest(say):
                 for f, l, arr in sets[n]:
                     if arr:
                         say("%-28s %s is set as an ARRAY on a material (%s:%d): it does not arrive with the batcher on" % (fn, n, f, l)); bad += 1
-            if fn not in WORLD:
+            if os.path.dirname(p) != SH:
+                say("%-28s has a material block and lies outside the Shaders folder: this tool does not check it" % fn); bad += 1
+            elif fn not in WORLD:
                 bad += check(fn, say)
             continue
         if fn in SCREEN:
