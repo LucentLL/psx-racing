@@ -796,7 +796,7 @@ namespace PSXRacing.City
                 if (MouthPlanOn) foreach (var cw in CitySignals.Crosswalks(map, t))
                 {
                     if (cw.twin < 0) continue; var ce = map.edges[cw.edge]; var te = map.edges[cw.twin >> 1]; bool atA = ce.a == cw.node, tA = (cw.twin & 1) == 0; if (!ce.oneway || !te.oneway || atA || !tA) continue;   // (ce arrives, te leaves)
-                    CityElevation.ProjectOn(te, ce.PointAt(cw.sStop), out float sT); if (!spSeamFar.TryGetValue(cw.twin, out float dT)) continue; float lo = dT - SpSeamBackM + 0.1f; if (sT < lo - 3f || sT > dT + 8f) continue; if (sT < lo) sT = lo;
+                    CityElevation.ProjectOn(te, ce.PointAt(cw.sStop), out float sT); if (!spSeamFar.TryGetValue(cw.twin, out float dT)) continue; if (sT < dT - 2f || sT > dT + 8f) continue;   // (a slanted crosswalk's outermost corner may stand a step past the line)
                     spSeamFar[cw.twin] = sT;
                 }
                 // (MEDIANS-1222) a road between two nodes of one signal is the junction's own pavement: the crossing between a divided road's halves
