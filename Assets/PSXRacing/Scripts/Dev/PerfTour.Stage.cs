@@ -264,8 +264,17 @@ namespace PSXRacing
             /// it worked with probe= only, so a drive's snaps kept black mirrors; the drive's timings then hold their cost).</summary>
             public bool mirrors;
             RenderTexture was;
-            void OnEnable() { if (cam != null) { was = cam.targetTexture; cam.targetTexture = rt; } }
-            void OnDisable() { if (cam != null) cam.targetTexture = was; }
+            /// <summary>Wait for the graphics card after every frame (false: the frames run as they come, for what only shows then).</summary>
+            public static bool Wait = true;
+            void OnEnable() { if (cam != null) { was = cam.targetTexture; cam.targetTexture = rt; } UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += Hud; }
+            void OnDisable() { if (cam != null) cam.targetTexture = was; UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= Hud; }
+            /// <summary>(pause-1223) A canvas on the view's own overlay camera (SpeedBlur's HUD split) is handed to the pipeline by
+            /// the player's loop, which draws nothing in a run with no window: such pictures had no HUD.</summary>
+            void Hud(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera c)
+            {
+                if (Application.isBatchMode && cam != null && c != cam && c.transform.parent == cam.transform && c.targetTexture == rt)
+                    UnityEngine.Rendering.ScriptableRenderContext.EmitGeometryForCamera(c);
+            }
             void LateUpdate()
             {
                 if (cam == null || rt == null) return;
@@ -277,6 +286,7 @@ namespace PSXRacing
                 cam.Render();
                 PerfClock.Add(PerfClock.Slot.OffscreenCpu, t0);
                 t0 = PerfClock.Now();
+                if (!Wait) return;
                 var req = UnityEngine.Rendering.AsyncGPUReadback.Request(rt, 0, 0, 1, 0, 1, 0, 1, TextureFormat.RGBA32, null);
                 req.WaitForCompletion();
                 PerfClock.Add(PerfClock.Slot.OffscreenGpu, t0);
