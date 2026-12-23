@@ -139,6 +139,7 @@ namespace PSXRacing.EditorTools
             P("inventory", "inventory");
             P("stored_parts_none", "parts");
             P("options", "options");
+            if (s.newspaper.Count > 0) P("advert", "buy", ("buyTarget", s.newspaper[0]));
             P("rivals", "rivals");
             {
                 var was = s.blChallenge;

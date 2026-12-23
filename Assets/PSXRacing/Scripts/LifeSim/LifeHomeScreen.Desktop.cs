@@ -666,6 +666,7 @@ namespace PSXRacing.LifeSim
         {
             var listing = buyTarget;
             var spec = CarCatalog.Get(listing.specId);
+            if (Showroom.On) { BuildAdvertCards(listing, spec); return; }   // MENUS-1222: LifeHomeScreen.SmallPages.cs
             float budget = BodyH - MenuKit.ScrollPad - 2f;
             float lw = Mathf.Floor(ColW * 0.56f), gap = 22f;
             float rx = ColL + lw + gap, rw = ColW - lw - gap;
