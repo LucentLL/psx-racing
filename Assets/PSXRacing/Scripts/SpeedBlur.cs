@@ -963,7 +963,7 @@ namespace PSXRacing
             bool safe = hudCanvas == null || split;
             float target = Allowed && safe && !suspended ? v : 0f;
             // Unscaled: the option is toggled from a menu that stops time.
-            float dt = Time.unscaledDeltaTime;
+            float dt = PictureClock.delta;
             shownMps = Mathf.Lerp(shownMps, target, 1f - Mathf.Exp(-FadeRate * dt));
             if (target <= 0f && shownMps < 0.5f) shownMps = 0f;
             focus = Vector2.Lerp(focus, Heading(), 1f - Mathf.Exp(-FocusRate * dt));
@@ -1203,10 +1203,12 @@ namespace PSXRacing
                 worldDrewHudLayer = (cam.cullingMask & (1 << HudLayer)) != 0;
                 cam.cullingMask &= ~(1 << HudLayer);
                 hudCanvas.worldCamera = hudCam;
+                hudCanvas.planeDistance = HudPlaneM;
             }
             else
             {
                 hudCanvas.worldCamera = cam;
+                hudCanvas.planeDistance = 1f;
                 SetLayer(hudCanvas.transform, canvasLayer);
                 // One bit back, not a saved mask: anything else that changed
                 // this camera's layers in between keeps its change.
@@ -1223,6 +1225,13 @@ namespace PSXRacing
             return true;
         }
 
+        /// <summary>How far in front of its camera the HUD hangs while it has one of its own. It was a metre: a pixel of
+        /// the 2054 lines is 0.6 mm there, and five kilometres out (Charlotte) a float steps by 0.5 mm, so every
+        /// frame the lens moved the whole HUD was rounded up to a pixel this way or that ("hud jiggles", owner
+        /// 2026-12-23). At fifty metres the same step is a sixtieth of a pixel; the size on the screen is the same,
+        /// and nothing can stand in front of it (this camera draws the HUD alone).</summary>
+        static readonly float HudPlaneM = System.Environment.GetEnvironmentVariable("PSX_HUDPLANE") == "0" ? 1f : 50f;
+
         Camera MakeHudCamera()
         {
             var go = new GameObject("HUDCamera");
@@ -1234,8 +1243,7 @@ namespace PSXRacing
             c.clearFlags = CameraClearFlags.Depth;
             c.cullingMask = 1 << HudLayer;
             c.nearClipPlane = 0.1f;
-            // The canvas plane is a metre out.
-            c.farClipPlane = 10f;
+            c.farClipPlane = HudPlaneM * 2f;
             c.depth = cam.depth + 1f;
             c.allowHDR = cam.allowHDR;
             c.allowMSAA = false;

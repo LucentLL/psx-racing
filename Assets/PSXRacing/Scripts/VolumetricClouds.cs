@@ -345,6 +345,8 @@ namespace PSXRacing
         public static void Tick()
         {
             if (!Active || Paused) return;
+            // a pause: the wind stands, and marching on would only turn the jitter over (its grain crawled)
+            if (PictureClock.Standing && PictureClock.HoldClouds && !reset && sinceReset >= 32) return;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             if (!Ensure()) { Off(); return; }
             Step(EyeNow(), Time.deltaTime, true);

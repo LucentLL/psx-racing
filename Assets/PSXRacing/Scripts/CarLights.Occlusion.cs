@@ -280,7 +280,7 @@ namespace PSXRacing
             if (!wait && !occJob.IsCompleted) return;
             occJob.Complete();
             occPending = false;
-            float now = Time.unscaledTime;
+            float now = PictureClock.time;
             for (int i = 0; i < occCastCars.Count; i++)
             {
                 var l = occCastCars[i];
@@ -450,7 +450,7 @@ namespace PSXRacing
             if (occCur == null) occCur = new float[OccBins];
             for (int b = 0; b < OccBins; b++) occCur[b] = OccClear;
             if (occUp != null) for (int b = 0; b < OccBins; b++) occUp[b] = OccClear;
-            occFrame = Time.frameCount; occAt = Time.unscaledTime; occPos = transform.position; occDir = transform.forward;
+            occFrame = Time.frameCount; occAt = PictureClock.time; occPos = transform.position; occDir = transform.forward;
             OccWriteRow(this); occTexDirty = true;
         }
 

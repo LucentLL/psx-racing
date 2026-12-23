@@ -332,7 +332,7 @@ namespace PSXRacing
             KeepLayer();
             if (!Application.isPlaying || car == null) return;
             long pc = PerfClock.On ? PerfClock.Now() : 0;   // city perf round 1: on the perf clock
-            Tick(Time.unscaledDeltaTime);
+            Tick(Mathf.Max(PictureClock.delta, 1e-9f));   // (a pause: the zoom stands; a step of 0 is the tools', it jumps)
             if (PerfClock.On) PerfClock.Add(PerfClock.Slot.Minimap, pc);
         }
 

@@ -155,7 +155,7 @@ namespace PSXRacing.City
             int i = Index(tx, tz);
             Cancel(i, ch);
             Put(i, ch, 0);
-            ramps.Add(new Ramp { i = i, ch = ch, t0 = Time.unscaledTime });
+            ramps.Add(new Ramp { i = i, ch = ch, t0 = PictureClock.BornNow("a city tile") });
         }
 
         public static float Get(int tx, int tz, int ch)
@@ -217,7 +217,7 @@ namespace PSXRacing.City
             if (px == null) return;
             if (ramps.Count > 0)
             {
-                float now = Time.unscaledTime;
+                float now = PictureClock.time;
                 for (int k = ramps.Count - 1; k >= 0; k--)
                 {
                     var rp = ramps[k];

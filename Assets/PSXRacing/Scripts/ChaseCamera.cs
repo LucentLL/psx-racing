@@ -753,9 +753,99 @@ namespace PSXRacing
             if (WaterBodies.SurfaceAt(p, out float wy) && p.y < wy + OverWaterM) transform.position = smoothPos = new Vector3(p.x, wy + OverWaterM, p.z);   // (the follow state too: the lens is aimed from it)
         }
 
+        // ------------------------------------------------------------------
+        //  A PAUSE STANDS STILL (2026-12-23, PictureClock). With a step of zero seconds the rig below is meant to
+        //  give back the pose it had, and did, to the last bits of its floats: the follow rotation is turned onto the
+        //  look line and off it again (HoldCentre) and stored, the lag clamp moves the seat by what one rounding left,
+        //  sixty times a second. In Charlotte, five kilometres from the origin, one such bit moves everything drawn by
+        //  up to half a millimetre: a pixel of the HUD (it hangs a metre from the lens), a slide of the cars' shadow
+        //  map's texels. So a paused frame is worked out from the SAME state every time, and where the result is the
+        //  last driven frame's lens to a hair it IS that lens, bit for bit (MOTION's held smear asks for exactly
+        //  that). A view, a setting or a row changed in the pause still shows: the work is done every frame.
+        // ------------------------------------------------------------------
+        struct Rig
+        {
+            public Vector3 smoothPos, gradePrevPos, aimFwd;
+            public Quaternion followRot;
+            public Transform gradePrevTarget;
+            public float roll, trauma, accel, prevForward, grade, bumper, velYaw, rigYaw, rigDelta;
+            public bool haveForward, haveGrade, haveVelYaw, haveRigYaw;
+
+            public bool Same(in Rig b) =>
+                smoothPos.x == b.smoothPos.x && smoothPos.y == b.smoothPos.y && smoothPos.z == b.smoothPos.z &&
+                followRot.x == b.followRot.x && followRot.y == b.followRot.y && followRot.z == b.followRot.z && followRot.w == b.followRot.w &&
+                aimFwd.x == b.aimFwd.x && aimFwd.y == b.aimFwd.y && aimFwd.z == b.aimFwd.z &&
+                gradePrevPos.x == b.gradePrevPos.x && gradePrevPos.y == b.gradePrevPos.y && gradePrevPos.z == b.gradePrevPos.z &&
+                gradePrevTarget == b.gradePrevTarget && roll == b.roll && trauma == b.trauma && accel == b.accel && prevForward == b.prevForward &&
+                grade == b.grade && bumper == b.bumper && velYaw == b.velYaw && rigYaw == b.rigYaw && rigDelta == b.rigDelta &&
+                haveForward == b.haveForward && haveGrade == b.haveGrade && haveVelYaw == b.haveVelYaw && haveRigYaw == b.haveRigYaw;
+        }
+
+        Rig Keep() => new Rig
+        {
+            smoothPos = smoothPos, gradePrevPos = gradePrevPos, aimFwd = aimFwd, followRot = followRot, gradePrevTarget = gradePrevTarget,
+            roll = roll, trauma = trauma, accel = accelSmoothed, prevForward = prevForward, grade = gradeDeg, bumper = bumperPull,
+            velYaw = velYawDeg, rigYaw = rigYawSm, rigDelta = rigDeltaPrev,
+            haveForward = haveForward, haveGrade = haveGradePrev, haveVelYaw = haveVelYaw, haveRigYaw = haveRigYaw,
+        };
+
+        void PutBack(in Rig r)
+        {
+            smoothPos = r.smoothPos; gradePrevPos = r.gradePrevPos; aimFwd = r.aimFwd; followRot = r.followRot; gradePrevTarget = r.gradePrevTarget;
+            roll = r.roll; trauma = r.trauma; accelSmoothed = r.accel; prevForward = r.prevForward; gradeDeg = r.grade; bumperPull = r.bumper;
+            velYawDeg = r.velYaw; rigYawSm = r.rigYaw; rigDeltaPrev = r.rigDelta;
+            haveForward = r.haveForward; haveGradePrev = r.haveGrade; haveVelYaw = r.haveVelYaw; haveRigYaw = r.haveRigYaw;
+        }
+
+        Rig stillFrom, stillAfter;
+        bool stillHave, lensHave, snapNow;
+        Vector3 lensPos; Quaternion lensRot; float lensFov;
+        /// <summary>As near as this to the last driven frame's lens, a paused frame's IS it.</summary>
+        const float LensSameM = 0.005f;
+
+        /// <summary>The lens straight onto its place behind the car, no ease (a replay's seek: the car is somewhere
+        /// else, and with the clock stopped nothing would ever bring the lens after it).</summary>
+        /// <param name="grade">The road's grade there, degrees; NaN keeps the rig's own.</param>
+        public void SnapRig(float grade = float.NaN)
+        {
+            snapNow = true;
+            if (!float.IsNaN(grade)) { gradeDeg = Mathf.Clamp(grade, -GradeMaxDeg, GradeMaxDeg); haveGradePrev = false; }
+        }
+
         void LateUpdate()
         {
             if (target == null) return;
+            bool still = PictureClock.Stopped && PictureClock.HoldCamera;
+            if (still)
+            {
+                var now = Keep();
+                // the first paused frame, or something else moved the rig since (a snap, a view's reset): work from that
+                if (!stillHave || snapNow || !now.Same(stillAfter)) stillFrom = now;
+                else PutBack(stillFrom);
+                stillHave = true;
+            }
+            else stillHave = false;
+            bool snapped = snapNow;
+
+            Frame();
+
+            if (snapped) { snapNow = false; stillFrom = Keep(); lensHave = false; }
+            if (still)
+            {
+                stillAfter = Keep();
+                if (lensHave && cam != null && (transform.position - lensPos).sqrMagnitude < LensSameM * LensSameM &&
+                    Quaternion.Angle(transform.rotation, lensRot) < 0.05f && Mathf.Abs(cam.fieldOfView - lensFov) < 0.01f)
+                    transform.SetPositionAndRotation(lensPos, lensRot);
+            }
+            else
+            {
+                lensPos = transform.position; lensRot = transform.rotation; lensFov = cam != null ? cam.fieldOfView : 0f;
+                lensHave = true;
+            }
+        }
+
+        void Frame()
+        {
             float speed = targetCar != null ? Mathf.Abs(targetCar.forwardSpeed) : 0f;
             float fit = LengthFit();
             float aspect = cam != null && cam.aspect > 0.1f ? cam.aspect : RefAspect;
@@ -984,7 +1074,7 @@ namespace PSXRacing
             // it and the lens looks down that line.
             float yawRate = Mathf.Lerp(Mathf.Lerp(RigYawRateSlow, RigYawRateFast, SpeedT(speed, speedFullMps)),
                                        RigYawRateSlide, aimSlipT);
-            if (!haveRigYaw) { rigYawSm = rigYaw; haveRigYaw = true; }
+            if (!haveRigYaw || snapNow) { rigYawSm = rigYaw; haveRigYaw = true; }
             else rigYawSm += Mathf.DeltaAngle(rigYawSm, rigYaw) * (1f - Mathf.Exp(-yawRate * dt));
             Vector3 rigFwd = Quaternion.Euler(0f, rigYawSm, 0f) * Vector3.forward;
             GradeFrame(rigFwd, gradeDeg, out fwdG, out upG);
@@ -1027,6 +1117,7 @@ namespace PSXRacing
             // ---- the lag clamp: a launch never leaves the car behind the lens
             // (nor a braking stop in front of it). Only the part along the
             // road is bounded; sideways and across the road stay soft.
+            if (snapNow) smoothPos = wanted;   // (the steady state of all of the above)
             float along = Vector3.Dot(smoothPos - chased, fwdG);
             float bounded = Mathf.Clamp(along, -lagClampM, lagClampM);
             if (bounded != along) smoothPos += fwdG * (bounded - along);
@@ -1055,7 +1146,7 @@ namespace PSXRacing
             Quaternion wantedRot = Quaternion.LookRotation(lookAt - smoothPos, Vector3.up);
             // The PITCH keeps its follow (a bump, a crest); the YAW is the
             // look line's own - the rig's filter above is its only lag.
-            followRot = Quaternion.Slerp(followRot, wantedRot, 1f - Mathf.Exp(-rotRate * dt));
+            followRot = snapNow ? wantedRot : Quaternion.Slerp(followRot, wantedRot, 1f - Mathf.Exp(-rotRate * dt));
             followRot = Quaternion.AngleAxis(Mathf.DeltaAngle(followRot.eulerAngles.y, wantedRot.eulerAngles.y), Vector3.up) * followRot;
             // ...and whatever the follow's lag left, the car is never more
             // than CarCentreHoldDeg off the middle (see TravelFromMps). Kept
@@ -2235,13 +2326,13 @@ namespace PSXRacing
 
             float h = (14f + Mathf.Clamp01(speed / 60f) * 10f) * fit;
             Vector3 wanted = target.position + Vector3.up * h + fwd * (h * 0.16f);
-            smoothPos = Vector3.Lerp(smoothPos, wanted, 1f - Mathf.Exp(-9f * Time.deltaTime));
+            smoothPos = snapNow ? wanted : Vector3.Lerp(smoothPos, wanted, 1f - Mathf.Exp(-9f * Time.deltaTime));
             transform.position = smoothPos;
             CoverClamp();
             WaterClamp();
 
             Quaternion wantedRot = Quaternion.LookRotation(Vector3.down, fwd);
-            followRot = Quaternion.Slerp(followRot, wantedRot, 1f - Mathf.Exp(-8f * Time.deltaTime));
+            followRot = snapNow ? wantedRot : Quaternion.Slerp(followRot, wantedRot, 1f - Mathf.Exp(-8f * Time.deltaTime));
             transform.rotation = followRot;
         }
 
