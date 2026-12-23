@@ -243,6 +243,7 @@ namespace PSXRacing.EditorTools
         /// rather than into the loss of the entire run.</summary>
         static void Guard(string name, System.Action test)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             try { test(); }
             catch (System.Exception e)
             {
@@ -251,6 +252,13 @@ namespace PSXRacing.EditorTools
                 foreach (var l in (e.StackTrace ?? "").Split('\n'))
                     if (l.Contains("LifeSimSelfTest")) Line("         " + l.Trim());
             }
+            // A run that is cut off (the machine is wanted) keeps what it had.
+            try
+            {
+                System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_sofar.txt"),
+                    log + "  (so far: " + failures + " failures; the last part was " + name + ", " + clock.Elapsed.TotalSeconds.ToString("0") + " s)\n");
+            }
+            catch (System.IO.IOException) { }
         }
 
         static void Line(string s) { log.AppendLine(s); }
