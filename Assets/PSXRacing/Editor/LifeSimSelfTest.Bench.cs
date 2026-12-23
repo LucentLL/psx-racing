@@ -282,6 +282,7 @@ namespace PSXRacing.EditorTools
                         var f = BenchPlant(car, id, false);
                         if (f == null) { ok = false; break; }
                         if (id == "panel_damage" || id == "lamp_out") { f.zone1 = 1; f.mag = 0.05f; }
+                        if (id == "radiator_leak") { car.radiator = 50f; car.hoses = 50f; car.fan = 95f; }   // worn, with a newer fan: the COOLING bar must not tell
                         FaultCause.Stamp(f, FaultCause.Impact, s.day, car.odoMiles, "a wall");
                         string subKey = Workbench.SubOf(id, out comp).key;
                         var sb = new StringBuilder();

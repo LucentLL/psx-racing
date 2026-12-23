@@ -37,13 +37,14 @@ namespace PSXRacing.LifeSim
         /// <summary>
         /// The cooling as the player can know it. A cooling fault takes the radiator and the hoses down the moment it is
         /// there (<see cref="CoolingModel.Seed"/>), found or not, so while it is not found the bar goes by the fan, which
-        /// the fault leaves alone and which starts ten points over the other two.
+        /// the fault leaves alone and which starts ten points over the other two. Not for his own repair that did not
+        /// hold: that one had its condition put right when he called it done, and reads as one that held.
         /// </summary>
         public static float Cooling(OwnedCar car)
         {
             float real = CoolingModel.Health(car);
             bool unfound = car != null && car.faults != null &&
-                           car.faults.Exists(f => f != null && !FaultView.Known(f) && FaultClass.Of(f.id) == FaultClassKind.Cooling);
+                           car.faults.Exists(f => f != null && !FaultView.Known(f) && !f.botched && FaultClass.Of(f.id) == FaultClassKind.Cooling);
             return unfound ? Mathf.Max(real, car.fan - 10f) : real;
         }
 
