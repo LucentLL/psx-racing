@@ -805,7 +805,7 @@ namespace PSXRacing.EditorTools
             // (lure-town) a material that reads the vertex colour as DATA (an atlas cell, a house tint) must never get one
             bool ReadsColour(Material mat) => mat != null && (mat.IsKeywordEnabled("PSX_ATLAS_RECT") || mat.IsKeywordEnabled("PSX_FURNITURE")
                                                              || mat.IsKeywordEnabled("PSX_FACADE") || (mat.HasProperty("_HouseTint") && mat.GetFloat("_HouseTint") > 0.5f));
-            int mixedColoured = 0;
+            int mixedColoured = 0, rockCuts = 0;
             foreach (var j in jobs)
             {
                 var r = j.mf.GetComponent<Renderer>();
@@ -824,6 +824,8 @@ namespace PSXRacing.EditorTools
                 var cols = new Color32[j.vis.Length];
                 for (int i = 0; i < cols.Length; i++)
                     cols[i] = new Color32((byte)Mathf.RoundToInt(Mathf.Clamp01(j.vis[i]) * 255f), 255, 255, 255);
+                // (rockshade-1223) a road cut's rock keeps a second light in the three free bytes (PSXRacingBuilder.RockShade)
+                if (RockShadeBake && IsRockCutMesh(j.mesh.name) && RockSecondLight(j.mesh.vertices, j.mesh.triangles, cols)) rockCuts++;
                 j.mesh.colors32 = cols;
                 foreach (var c in cols) { dump.WriteByte(c.r); dump.WriteByte(c.g); dump.WriteByte(c.b); dump.WriteByte(c.a); }
                 EditorUtility.SetDirty(j.mesh);
@@ -840,6 +842,7 @@ namespace PSXRacing.EditorTools
             skyReport.AppendLine($"  two-level field: {deckCells} deck cells (slab {(skyHasSlabs ? "yes" : "none")}); {occluders} building meshes as occluders");
             skyReport.AppendLine($"  keyed {keyed.Count} materials (+{variantsKeyed} season dresses); coloured {meshesColoured} meshes, {meshesSkipped} left plain; +{bytes / 1024} KB of vertex colour (4 B a vertex, before compression)");
             foreach (var mat in keyed) skyReport.AppendLine("    " + mat.name);
+            skyReport.AppendLine($"  second light on {rockCuts} rock cut meshes (LAB rockshade)");
             SkyStats(jobs);
             // every renderer wearing a keyed material carries a colour a vertex
             int bad = 0, wearing = 0, opened = 0;
