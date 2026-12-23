@@ -83,6 +83,9 @@ namespace PSXRacing
         /// </summary>
         public static bool Cabin { get => cabin; set { if (cabin == value) return; cabin = value; foreach (var m in Resources.FindObjectsOfTypeAll<Material>()) CabinMark(m); PlateLamps.Requeue(); } }
         static bool cabin = System.Environment.GetEnvironmentVariable("PSX_CABINDOTS") != "0";
+        /// <summary>The arms' own calm shade toward the lap, in place of the occlusion's grain (PSX/Cabin _CabDeep).</summary>
+        public const float ArmShade = 0.5f;
+        static readonly int DeepId = Shader.PropertyToID("_CabDeep");
         /// <summary>One cabin material's marking pass, on or off as the row stands (asked by whoever makes one: CockpitModel,
         /// CockpitGauges, CockpitInterior's rear-view, DoorMirrors; and all of them again on a flip).</summary>
         public static void CabinMark(Material m)
@@ -90,6 +93,7 @@ namespace PSXRacing
             if (m == null || m.shader == null) return;
             string n = m.shader.name;
             if (n == "PSX/Cabin" || n == "PSX/CabinGauge") m.SetShaderPassEnabled("PSXCarSeen", cabin);
+            if (m.name.StartsWith("Cockpit_skin") && m.HasProperty(DeepId)) m.SetFloat(DeepId, cabin && On && PlatformProfile.PCAO ? ArmShade : 0f);
         }
 
         /// <summary>

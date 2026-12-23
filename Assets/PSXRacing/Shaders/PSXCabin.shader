@@ -33,6 +33,11 @@ Shader "PSX/Cabin"
         _Mode ("Mode", Float) = 0
         _Rough ("Roughness (atlas)", Range(0, 1)) = 0.8
         _Bump ("Normal strength", Range(0, 2)) = 1
+        // (asphalt2-1222) the driver's arms run down from the wheel into the cabin's own dark. The screen's occlusion said so, in
+        // black dots; with the cabin kept out of it (CarDots.Cabin) the forearm was as light at the lap as at the wrist, the palest
+        // thing in the car at dusk. This says it calmly: the ambient falls by this share from the wheel's height on down, by the
+        // angle below the eye, which stands still in the cabin. Set on the skin alone (CarDots.CabinMark); 0 = none.
+        [HideInInspector] _CabDeep ("Shade toward the lap", Range(0, 1)) = 0
         // DAMAGE ROUND 3 (DamageCabin.cs): the same cabin seen from OUTSIDE,
         // through a broken pane. Copies of the materials test the stencil the
         // holed body marked (PSX/CarPaint _PSXHoleMode), so the cabin is drawn
@@ -76,6 +81,7 @@ Shader "PSX/Cabin"
             float _Mode;
             float _Rough;
             float _Bump;
+            float _CabDeep;
 
             float4 _PSXLightDir;
             fixed4 _PSXLightColor;
@@ -207,6 +213,7 @@ Shader "PSX/Cabin"
                 float ndl = saturate(dot(N, L));
                 float3 amb = lerp(_PSXAmbient.rgb, _PSXSkyAmbient.rgb, saturate(N.y));
                 float3 sunL = _PSXLightColor.rgb * ndl;
+                if (_PSXCabOut < 0.5) amb *= 1.0 - _CabDeep * smoothstep(0.28, 0.52, V.y);
                 if (_PSXSunModel < 0.5) { amb = saturate(amb + sunL); sunL = 0; }
                 float carVis;
                 float sunVis = PSXSunShadowCar(i.wpos, Ng, eyeDist, 0.0, carVis);
