@@ -75,7 +75,7 @@ namespace PSXRacing
             float baseY = Mathf.Round(eye.y / 16f) * 16f;
             pV.Clear(); pU0.Clear(); pU1.Clear(); pU2.Clear(); pU3.Clear(); pI.Clear();
             float tanO = Mathf.Tan(BeamOuterDeg * Mathf.Deg2Rad);
-            float now = Time.unscaledTime;
+            float now = PictureClock.time;   // (a pause: no step of the ground's height every 0.3 s)
             float far2 = (span * 0.5f) * (span * 0.5f);
             int lamps = 0;
             for (int c = 0; c < sorted.Count; c++)

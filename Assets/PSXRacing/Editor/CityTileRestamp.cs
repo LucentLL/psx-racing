@@ -170,6 +170,8 @@ namespace PSXRacing.EditorTools
             var bad = new List<string>();
             var swap = new List<(Vector2Int t, string kind)>();
             bool latticeOk = Environment.GetEnvironmentVariable("PSX_RESTAMP_LATTICE_OK") == "1" || Array.IndexOf(Environment.GetCommandLineArgs(), "-psxLatticeOk") >= 0;
+            bool signalsOk = Array.IndexOf(Environment.GetCommandLineArgs(), "-psxSignalNumbersOk") >= 0;
+            var signalTiles = new List<string>();
             int raw = 0;
             foreach (var (t, kind) in tiles)
             {
@@ -181,9 +183,18 @@ namespace PSXRacing.EditorTools
                 // other lacks (every shared height equal): the lattice's coverage depends on what the bake read before it
                 string lat = LatticeOnly(ba, bb, t.x, t.y);
                 if (lat != null && latticeOk) { swap.Add((t, kind)); continue; }
+                // (PC138, 12-23) only the numbers its traffic lights carry: the game writes its own over them as the tile stands
+                // up (SignalNumbers), so the finished file stays
+                string num = signalsOk && PSXRacing.SignalNumbers.On ? SignalNumbersOnly(ba, bb) : null;
+                if (num != null) { signalTiles.Add($"  {t.x},{t.y} ({kind}): {num}"); continue; }
                 bad.Add($"{t.x},{t.y} ({kind}): {ba.Length} vs {bb.Length} bytes, first difference at byte {FirstDiff(ba, bb)}; {lat ?? WhatDiffers(ba, bb)}");
             }
             sb.AppendLine($"COMPARE: {raw} of {tiles.Count} tiles identical byte for byte" + (swap.Count > 0 ? $", {swap.Count} differ only in the lattice's coverage (-psxLatticeOk: the side bake's file replaces the finished one)" : ""));
+            if (signalTiles.Count > 0)
+            {
+                sb.AppendLine($"  {signalTiles.Count} differ only in the numbers of their traffic lights (-psxSignalNumbersOk: rewritten by SignalNumbers when a tile stands up; the finished files stay)");
+                foreach (var l in signalTiles) sb.AppendLine(l);
+            }
             if (bad.Count > 0)
             {
                 sb.AppendLine($"REFUSED: {bad.Count} tile(s) differ; the finished manifest is untouched (fingerprint {Short(mf.fingerprint)}):");
@@ -242,6 +253,64 @@ namespace PSXRacing.EditorTools
                 foreach (var kv in da) { if (!db.TryGetValue(kv.Key, out float v)) onlyA++; else if (v != kv.Value) return null; }
                 foreach (var k in db.Keys) if (!da.ContainsKey(k)) onlyB++;
                 return $"the lattice's coverage only (mesh body and tree frame identical, {da.Count} / {db.Count} corners, {onlyA} only in the finished, {onlyB} only in the new, every shared height equal)";
+            }
+            catch { return null; }
+        }
+
+        /// <summary>Null unless EVERY byte the two tiles differ in belongs to a traffic light's number: the V of a lens corner
+        /// (its U one of the three lens columns, the same in both; V the middle of a row) or a halo's code (the colour in
+        /// its two low bits the same), the same old number always becomes the same new one, in the lenses and in the halos alike,
+        /// and there are twelve corners and three codes to a head. Then a line saying so.</summary>
+        static string SignalNumbersOnly(byte[] fa, byte[] fb)
+        {
+            try
+            {
+                var a = Inflate(fa); var b = Inflate(fb);
+                if (a.Length != b.Length) return null;
+                const int Rows = 1024;   // (LampRows: 904 and 913 channels both make 1,024)
+                var map = new Dictionary<int, int>(); int corners = 0;
+                var rest = new List<int>();
+                for (int i = 0; i < a.Length; i++)
+                {
+                    if (a[i] == b[i]) continue;
+                    int hit = -1, ra = 0, rb = 0;
+                    for (int o = i - 3; o <= i && hit < 0; o++)
+                    {
+                        if (o < 4 || o + 4 > a.Length) continue;
+                        float ua = BitConverter.ToSingle(a, o - 4), ub = BitConverter.ToSingle(b, o - 4);
+                        if (ua != ub || (ua != 0.125f && ua != 0.375f && ua != 0.625f)) continue;
+                        float va = BitConverter.ToSingle(a, o) * Rows - 0.5f, vb = BitConverter.ToSingle(b, o) * Rows - 0.5f;
+                        if (!(va >= 0f && va < Rows && vb >= 0f && vb < Rows)) continue;
+                        ra = Mathf.RoundToInt(va); rb = Mathf.RoundToInt(vb);
+                        if (Mathf.Abs(va - ra) > 0.001f || Mathf.Abs(vb - rb) > 0.001f || ra == rb) continue;
+                        hit = o;
+                    }
+                    if (hit < 0) { rest.Add(i); continue; }
+                    if (map.TryGetValue(ra, out int was) && was != rb) return null;
+                    map[ra] = rb; corners++;
+                    i = hit + 3;
+                }
+                if (corners == 0 || corners % 12 != 0) return null;
+                // what is left: the halos' codes (number << 2 | colour), three a head
+                int codes = 0;
+                for (int k = 0; k < rest.Count; k++)
+                {
+                    int i = rest[k]; bool ok = false;
+                    for (int o = i - 1; o <= i && !ok; o++)
+                    {
+                        if (o < 0 || o + 2 > a.Length) continue;
+                        int ca = BitConverter.ToUInt16(a, o), cb = BitConverter.ToUInt16(b, o);
+                        if ((ca & 3) == 3 || (ca & 3) != (cb & 3) || !map.TryGetValue(ca >> 2, out int to) || to != cb >> 2) continue;
+                        ok = true;
+                        while (k + 1 < rest.Count && rest[k + 1] <= o + 1) k++;
+                    }
+                    if (!ok) return null;
+                    codes++;
+                }
+                if (codes != 0 && codes != corners / 4) return null;
+                var sb = new StringBuilder();
+                foreach (var kv in map) sb.Append(sb.Length > 0 ? ", " : "").Append(kv.Key).Append(" -> ").Append(kv.Value);
+                return $"the numbers of {corners / 12} signal heads only ({corners} lens corners, {codes} halo codes; {sb})";
             }
             catch { return null; }
         }

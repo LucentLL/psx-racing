@@ -528,6 +528,13 @@ namespace PSXRacing
                     yield return Probe(id);
                     continue;
                 }
+                if (probeArg == "glass")
+                {
+                    // (every shell's windows, standing here: PerfTour.Glass.cs)
+                    for (float w0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - w0 < 4f;) { car.brakeInput = 1f; car.throttleInput = 0f; yield return null; }
+                    yield return GlassSheet(id);
+                    continue;
+                }
                 car.allowReverse = false;
                 var old = car.GetComponent<AIDriver>();
                 if (old != null) Destroy(old);
@@ -555,6 +562,15 @@ namespace PSXRacing
                     MeshForest.StatsOn = false;
                     yield return Probe(id);
                     Destroy(ai);
+                    continue;
+                }
+                // &still=...: does a pause stand still, does a replay repeat itself (PerfTour.Still.cs)
+                if (off != null && !string.IsNullOrEmpty(ShotLink.Query(Request() ?? "", "still")))
+                {
+                    batches.Dispose(); setPass.Dispose(); tris.Dispose();
+                    MeshForest.StatsOn = false;
+                    yield return StillCheck(id, off);
+                    Destroy(ai); Destroy(off.gameObject);
                     continue;
                 }
                 PerfClock.CamReset();

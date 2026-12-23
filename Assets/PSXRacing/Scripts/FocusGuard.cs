@@ -123,6 +123,9 @@ namespace PSXRacing
             if (focused != 0) Thaw(); else Freeze();
         }
 
+        /// <summary>The measuring run (PerfTour.Still.cs): the window left and come back to (a tour stands the guard aside).</summary>
+        public void ToolFocus(bool has) { if (has) { Thaw(); armed = false; } else { armed = true; Freeze(); } }
+
         void Freeze()
         {
             // Nothing to hold in a menu, and nothing to hold on top of a pause
@@ -144,12 +147,12 @@ namespace PSXRacing
         {
             if (!Frozen) return;
             Frozen = false;
-            AudioListener.pause = false;
+            AudioListener.pause = RaceReplay.HoldsClock;
             // NOT while the pause menu has it. Coming back with Escape opens
             // the menu and thaws in the same frame, and if the menu wins the
             // race, restoring the clock here would un-pause a game the player
             // has just paused. PauseMenu puts it back itself on close.
-            if (!PauseMenu.IsOpen) Time.timeScale = savedScale;
+            if (!PauseMenu.IsOpen && !RaceReplay.HoldsClock) Time.timeScale = savedScale;   // (nor a paused replay's)
             if (panel != null) panel.SetActive(false);
         }
 

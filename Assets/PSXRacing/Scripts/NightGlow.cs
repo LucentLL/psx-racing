@@ -348,7 +348,7 @@ namespace PSXRacing
             birthBlock.Clear();
             birthBlock.SetFloat(StrengthId, 0f);
             mr.SetPropertyBlock(birthBlock);
-            births.Add((mr, Time.unscaledTime));
+            births.Add((mr, PictureClock.BornNow("a halo")));
             BirthsFaded++;
         }
 
@@ -356,7 +356,7 @@ namespace PSXRacing
         internal static void TickBirths()
         {
             if (births.Count == 0) return;
-            float now = Time.unscaledTime;
+            float now = PictureClock.time;
             for (int i = births.Count - 1; i >= 0; i--)
             {
                 var (r, t0) = births[i];
