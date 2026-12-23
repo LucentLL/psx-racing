@@ -811,6 +811,7 @@ namespace PSXRacing.EditorTools
 
         public static void RunFaultCensus()
         {
+            if (FcEnv("PSX_FC_CURBS") == "1") CityMeshes.lotCurbLog = new List<(int lot, int piece, Vector2 at, float len, int why)>();
             if (FcEnv("PSX_FC_WHY") == "1") CityMeshes.groupWhy = new List<(int edge, bool fwd, float s, string why, float a, float b)>();
             // (ROADS-1B) PSX_FC_AB=1: OLD (PSX_CITY_ONEPAVE off) then NEW (on) in one editor, the same tool and places
             int code;
@@ -973,6 +974,7 @@ namespace PSXRacing.EditorTools
                 log.AppendLine("  level crossings met (x z): " + string.Join(" | ", CityMeshes.OpCrossSpots.Select(v => string.Format(inv, "{0:0} {1:0}", v.x, v.y))));
                 log.AppendLine("  " + CityMeshes.RaStitchReport());
                 log.AppendLine(FcArrowsOfCity(map, Path.Combine(dir, "fc_arrows_" + tag + sfx + ".tsv")));
+                if (CityMeshes.lotCurbLog != null) FcLotCurbs(Path.Combine(dir, "fc_lotcurbs_" + tag + sfx + ".tsv"));
                 log.AppendLine("FC OK");
             }
             catch (Exception ex) { log.AppendLine("FC FAILED " + ex); Debug.LogException(ex); code = 1; }

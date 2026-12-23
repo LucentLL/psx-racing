@@ -96,6 +96,15 @@ namespace PSXRacing.EditorTools
             return false;
         }
 
+        /// <summary>PSX_FC_CURBS=1: every kerb piece of the surveyed lots in the tiles built, laid (0) or left out and by which
+        /// test (CityMeshes.lotCurbWhy).</summary>
+        static void FcLotCurbs(string file)
+        {
+            var inv = CultureInfo.InvariantCulture; var seen = new HashSet<(int, int)>(); var sb = new StringBuilder("lot\tpiece\tx\tz\tlen\twhy\n");
+            foreach (var q in CityMeshes.lotCurbLog) if (seen.Add((q.lot, q.piece))) sb.Append(string.Format(inv, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4:0.00}\t{5}\n", q.lot, q.piece, q.at.x, q.at.y, q.len, q.why));
+            File.WriteAllText(file, sb.ToString());
+        }
+
         /// <summary>Every approach's arrow groups in the whole city (fc_arrows_TAG.tsv) and their sum.</summary>
         static string FcArrowsOfCity(CityMap map, string file)
         {
