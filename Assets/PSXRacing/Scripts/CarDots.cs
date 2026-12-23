@@ -81,7 +81,7 @@ namespace PSXRacing
         /// it they are gone. It was more than grain: the occlusion laid the door's shape on the mirror's glass as a dark wedge and
         /// blacked out the dashboard's vents and dials.
         /// </summary>
-        public static bool Cabin { get => cabin; set { if (cabin == value) return; cabin = value; foreach (var m in Resources.FindObjectsOfTypeAll<Material>()) CabinMark(m); PlateLamps.Requeue(); } }
+        public static bool Cabin { get => cabin; set { if (cabin == value) return; cabin = value; foreach (var m in Resources.FindObjectsOfTypeAll<Material>()) CabinMark(m); } }
         static bool cabin = System.Environment.GetEnvironmentVariable("PSX_CABINDOTS") != "0";
         /// <summary>The arms' own calm shade toward the lap, in place of the occlusion's grain (PSX/Cabin _CabDeep).</summary>
         public const float ArmShade = 0.5f;
@@ -97,12 +97,17 @@ namespace PSXRacing
         }
 
         /// <summary>
-        /// (12-22, coordinator 23:30) THE NUMBER PLATE TOO: a white sheet in a recess, the most speckled surface of a car seen from
-        /// behind. It is PSX/Lit, which has no marking pass; it is drawn at this queue instead - first of the transparents, so just
-        /// AFTER the occlusion was laid over the frame. Same pixels, same depth test and write, no pass and no draw more. -1 = the
-        /// shader's own queue (row OLD, or no occlusion on this machine).
+        /// (12-23, LAB "platedots") THE NUMBER PLATE, the last speckled surface of a car seen from outside. Measured in the PC137 exe,
+        /// chase camera, 3840 x 2054, a white and a red car, noon and dusk: paint, glass, lamps, bumper and tyres are to the pixel as
+        /// they are without the occlusion; 21 to 23 of 100 pixels of the plate are black dots, and the whole plate is less than half
+        /// as light as it should be (64 against 155). PSX/Lit has no marking pass, so the plate is drawn at this queue instead - first
+        /// of the transparents, just AFTER the occlusion was laid over the frame. Same pixels, same depth test and write, no pass and
+        /// no draw more. -1 = the shader's own queue (row OLD, or no occlusion on this machine).
         /// </summary>
-        public static int PlateQueue => cabin && On && PlatformProfile.PCAO ? 2510 : -1;
+        public static int PlateQueue => plate && On && PlatformProfile.PCAO ? 2510 : -1;
+        /// <summary>The row's switch. PSX_PLATEDOTS=0 = OLD.</summary>
+        public static bool Plate { get => plate; set { if (plate == value) return; plate = value; PlateLamps.Requeue(); } }
+        static bool plate = System.Environment.GetEnvironmentVariable("PSX_PLATEDOTS") != "0";
 
         static readonly int RefId = Shader.PropertyToID("_PSXStRef");
         static readonly int WriteId = Shader.PropertyToID("_PSXStWrite");

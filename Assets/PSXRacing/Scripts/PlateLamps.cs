@@ -528,7 +528,7 @@ namespace PSXRacing
             }
         }
 
-        /// <summary>Both plate materials at the queue the row asks for (CarDots.PlateQueue; LAB "cabindots").</summary>
+        /// <summary>Both plate materials at the queue the row asks for (CarDots.PlateQueue; LAB "platedots").</summary>
         public static void Requeue()
         {
             if (faceMat != null) faceMat.renderQueue = CarDots.PlateQueue;
