@@ -55,6 +55,9 @@ namespace PSXRacing.City
         static readonly Dictionary<int, float> slOpenM = new Dictionary<int, float>(256);
         /// <summary>(LANES-11, 12-23) A road that starts at a junction with fewer lanes than it has further on, as photographed: at that end so many
         /// lanes of a side (0 left, 1 right of a -> b, 2 the centre lane) are not there yet, all are m metres from it. LineModel.NarrowStarts.</summary>
+        /// <summary>(LANES-16) where the surveyed kerb itself steps across a junction: 4 x edge + 2 x end (0 a, 1 b) + side of a -> b (0 left, 1 right)
+        /// -> the survey's kerb there, metres outward from the map line. Read by the line gate only (CityAudit.StraightOn).</summary>
+        public static readonly Dictionary<int, float> SlKerbSteps = new Dictionary<int, float>(4096);
         public static readonly List<(int edge, bool atA, int side, int lanes, float m)> SlNarrow = new List<(int, bool, int, int, float)>(256);
         /// <summary>(LANES-6) Metres from this end of the road where a photograph shows all the lanes the plan gives it (kind 2 of the plan's trailer).</summary>
         public static bool SurveyOpenM(int edge, bool atA, out float m) { m = 0f; if (!SurveyLanesOn || !slOpenM.TryGetValue(edge * 2 + (atA ? 0 : 1), out m)) return false; m = Mathf.Abs(m); return true; }
@@ -150,7 +153,7 @@ namespace PSXRacing.City
                         for (int k = 0; k < slN[e] + 2; k++) { L.Add(r.ReadInt16()); R.Add(r.ReadInt16()); S.Add(r.ReadInt16()); }
                     }
                     // (LANES-6) after the edges: how far a turn lane's line runs solid, and bays that end inside a piece of road, both as photographed
-                    slTurnM.Clear(); slBays.Clear(); slOpenM.Clear(); slCentre.Clear(); SlNarrow.Clear();
+                    slTurnM.Clear(); slBays.Clear(); slOpenM.Clear(); slCentre.Clear(); SlNarrow.Clear(); SlKerbSteps.Clear();
                     if (r.BaseStream.Position + 8 <= r.BaseStream.Length && new string(r.ReadChars(4)) == "TRNS")
                         for (int k = r.ReadInt32(); k > 0; k--)
                         {
@@ -161,6 +164,8 @@ namespace PSXRacing.City
                             else if (kind > 10 && kind < 16) SlNarrow.Add((e, traffic == 0, side, kind - 10, a1));
                             else { if (!slBays.TryGetValue(e, out var bl)) slBays[e] = bl = new List<(bool, bool, float, float)>(2); bl.Add((traffic == 0, side == 0, a0, a1)); }
                         }
+                    if (r.BaseStream.Position + 8 <= r.BaseStream.Length && new string(r.ReadChars(4)) == "KSTP")
+                        for (int k = r.ReadInt32(); k > 0; k--) { int key = r.ReadInt32(); SlKerbSteps[key] = r.ReadSingle(); }
                     slL = L.ToArray(); slR = R.ToArray(); slSh = S.ToArray();
                     slEdges = ne;
                 }

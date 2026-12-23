@@ -89,7 +89,7 @@ namespace PSXRacing.EditorTools
         static void LgStraightOn(CityMap map, CityMeshes.Trims t, string root)
         {
             var race = RouteEdges(map); var rows = new StringBuilder("node\tx\tz\tarrives\tleaves\troad\tclass\tplace\twhat\tmeasure\tlimit\tlanes_in\tlanes_out\tturn\trace\tfail\tshift\tsection_in\tsection_out\n"); var every = Environment.GetEnvironmentVariable("PSX_LG_STRAIGHT_ALL") == "1" ? new StringBuilder("node\tarrives\tleaves\tplace\tshift\tlanes_in\tlanes_out\n") : null;
-            var count = new SortedDictionary<string, (int all, int race)>(); int pairs = 0, atRace = 0, nodes = 0, bay = 0, bayRace = 0; var failNodes = new HashSet<int>(); var failRace = new HashSet<int>();
+            var count = new SortedDictionary<string, (int all, int race)>(); int pairs = 0, atRace = 0, nodes = 0, bay = 0, bayRace = 0, own = 0, ownRace = 0; var failNodes = new HashSet<int>(); var failRace = new HashSet<int>();
             bool Run(CityMap.Edge e) => e.a != e.b && !e.roundabout && e.length > 0.8f;
             for (int n = 0; n < map.nodes.Length; n++)
             {
@@ -144,14 +144,24 @@ namespace PSXRacing.EditorTools
                     // ---- the pavement's edges
                     if (!open || a.lanes.Count == b.lanes.Count && a.turn == 0 && a.all == b.all)
                     {
-                        float m = Mathf.Abs(a.right - b.right); if (ea.oneway && eb.oneway) m = Mathf.Max(m, Mathf.Abs(a.left - b.left));
+                        // (LANES-16) the surveyed kerb of a real road steps there too, a bicycle lane or a parking lane that ends at the lights: the plan
+                        // names those places (its trailer KSTP). A step the same way and no larger than the surveyed one (within the limit) is the road's own; it is counted, on a line of its own.
+                        float Over(float pa, float pb, bool right)
+                        {
+                            float d = pa - pb; if (Mathf.Abs(d) <= StraightEdgeMax) return Mathf.Abs(d);
+                            int ka = 4 * A.edge + 2 * (A.fwd ? 1 : 0) + (A.fwd == right ? 1 : 0), kb = 4 * B.edge + 2 * (B.fwd ? 0 : 1) + (B.fwd == right ? 1 : 0);
+                            if (CityMeshes.SurveyLanesOn && open && CityMeshes.SlKerbSteps.TryGetValue(ka, out float qa) && CityMeshes.SlKerbSteps.TryGetValue(kb, out float qb) && Mathf.Abs(qa - qb) > StraightEdgeMax && d * (qa - qb) > 0f && Mathf.Abs(d) <= Mathf.Abs(qa - qb) + StraightEdgeMax) return -Mathf.Abs(d);
+                            return Mathf.Abs(d);
+                        }
+                        float m1 = Over(-a.right, -b.right, true), m2 = ea.oneway && eb.oneway ? Over(a.left, b.left, false) : 0f, m = Mathf.Max(m1, m2);
                         if (m > StraightEdgeMax) Row("pavement edge", m, StraightEdgeMax, true);
+                        else if (Mathf.Min(m1, m2) < 0f) { Row("pavement edge, the surveyed kerb's own step", -Mathf.Min(m1, m2), StraightEdgeMax, false); own++; if (onRace) ownRace++; }
                     }
                 }
                 if (any) nodes++;
             }
             File.WriteAllText(Path.Combine(root, "city_straight.tsv"), rows.ToString()); if (every != null) File.WriteAllText(Path.Combine(root, "city_straight_all.tsv"), every.ToString());
-            Line($"STRAIGHT ON (the whole city, whatever the run's scope): {nodes} places where a road goes straight on, {pairs} streams ({atRace} on race routes); lanes more than {StraightLaneMax:0.0} m or pavement edge more than {StraightEdgeMax:0.0} m aside: {failNodes.Count} places, race routes {failRace.Count}; beside a turn lane on one side of the junction only (not failed): {bay} streams, race routes {bayRace}");
+            Line($"STRAIGHT ON (the whole city, whatever the run's scope): {nodes} places where a road goes straight on, {pairs} streams ({atRace} on race routes); lanes more than {StraightLaneMax:0.0} m or pavement edge more than {StraightEdgeMax:0.0} m aside: {failNodes.Count} places, race routes {failRace.Count}; beside a turn lane on one side of the junction only (not failed): {bay} streams, race routes {bayRace}; a step the surveyed kerb has itself (not failed): {own} streams, race routes {ownRace}");
             foreach (var kv in count) Line($"  STRAIGHT {kv.Key}: {kv.Value.all} streams, race routes {kv.Value.race}");
         }
     }
