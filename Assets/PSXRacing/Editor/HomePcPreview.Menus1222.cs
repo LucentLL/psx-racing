@@ -322,7 +322,12 @@ namespace PSXRacing.EditorTools
                 }
                 P("carmenu_faults", "carmenu", ("garageCarId", sick.id));
                 P("repairs_home", "repairs", ("garageCarId", sick.id));
+                // the same faults with nobody having looked: the page must read as if there were none
+                foreach (var f in sick.faults) f.hidden = true;
+                CoolingModel.Seed(sick, 80f);
+                P("carmenu_unfound", "carmenu", ("garageCarId", sick.id));
                 sick.faults.Clear();
+                CoolingModel.Seed(sick, 80f);
 
                 // ---- the race pages ----
                 s.slotIndex = LifeRules.MorningSlot;

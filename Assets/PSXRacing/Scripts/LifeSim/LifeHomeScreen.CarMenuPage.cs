@@ -40,10 +40,10 @@ namespace PSXRacing.LifeSim
             int known = KnownFaults(car);
             bool bench = S.debugMode && !shortOne;
             float bars = room - (shortOne ? 0f : PillH + 6f) - (bench ? 32f : 0f), pitch = Mathf.Clamp(bars / (shortOne ? 6f : 7f), shortOne ? 16f : 17f, 25f);
-            void Bar(string label, float value, bool exact = false)
+            void Bar(string label, float value, bool exact = false, CarBars.Part? part = null, string word = null)
             {
                 float at = y;
-                CompactBar(label, value, x, w, ref at, exact);
+                CompactBar(label, value, x, w, ref at, exact, part != null && CarBars.Fault(car, part.Value), word);
                 y -= pitch;
             }
             if (car.engineBlown)
@@ -52,12 +52,12 @@ namespace PSXRacing.LifeSim
                 EvLine("DESTROYED", 18, x + 98f, y, w - 98f, 20f, MenuKit.Bad);
                 y -= pitch;
             }
-            else Bar("ENGINE", car.engine);
-            Bar("COOLING", CoolingModel.Health(car));
-            Bar("TIRES", car.tires);
-            Bar("BODY", car.carHP);
-            Bar("PAINT", car.paint);
-            if (!shortOne) Bar("COOLANT", car.coolant);
+            else Bar("ENGINE", car.engine, false, CarBars.Part.Engine);
+            Bar("COOLING", CarBars.Cooling(car), false, CarBars.Part.Cooling);
+            Bar("TIRES", car.tires, false, CarBars.Part.Tires);
+            Bar("BODY", car.carHP, false, CarBars.Part.Body);
+            Bar("PAINT", car.paint, false, CarBars.Part.Paint);
+            if (!shortOne) Bar("COOLANT", car.coolant, false, null, CarBars.LevelWord(car.coolant));
             Bar("FUEL", car.fuel, true);
             if (shortOne) return true;
             y -= 4f;
@@ -110,7 +110,7 @@ namespace PSXRacing.LifeSim
             if (jobs > 1) bits.Add("+ " + (jobs - 1) + " MORE");
             if (jobs == 0 && known == 0) bits.Add("ONLY AN INSPECTION FINDS FAULTS");
             if (car.coolant < CoolingModel.CoolantLowPct) { bits.Add("THE OVERFLOW TANK READS LOW"); ink = MenuKit.Accent; }
-            else if (CoolingModel.Health(car) <= 70f) bits.Add("THE COOLING IS TIRED");
+            else if (!CarBars.Fault(car, CarBars.Part.Cooling) && CarBars.Cooling(car) <= 70f) bits.Add("THE COOLING IS TIRED");
             var fuel = FuelProfile.For(car);
             bits.Add("FUEL FOR ABOUT " + SpeedUnits.Distance(fuel.RangeKm(FuelModel.RacePaceLoad) * car.fuel * 10f, "0").ToUpperInvariant() + ", DRIVEN HARD");
             int spares = SparesThatFit(car);
