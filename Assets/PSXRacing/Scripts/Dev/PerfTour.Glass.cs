@@ -124,12 +124,12 @@ namespace PSXRacing
                     {
                         CarReflections.Direct = w == 1 || w == 2;
                         FaceDrawer.OwnPose = w != 1;
-                        PictureClock.Settle(1f, "the glass sheet");   // (a stopped clock keeps the paint's panorama: made anew at each flip)
+                        PictureClock.Settle(60f, "the glass sheet");   // (a stopped clock keeps the paint's panorama: made anew at each flip. One second was too short on a loaded machine: noon 12-23 showed old panoramas)
                         for (int i = 0; i < 16; i++) yield return null;
                         shot[w] = GlassCrop(view.blitMat != null ? screen : full, cam, car.transform.position + Vector3.up * 0.7f, cw, ch, out rw, out rh);
                     }
                     var own = GlassPair.Of(shot[2], shot[0]); var sh = GlassPair.Of(shot[1], shot[0]); var no = GlassPair.Of(shot[3], shot[0]);
-                    table.AppendLine($"{key,-20} {views[v],-6} {own.Text,-23} {sh.Text,-23} {no.Text}");
+                    table.AppendLine($"{key,-20} {views[v],-6} {own.Text,-23} {sh.Text,-23} {no.Text}{(Same(shot[1], shot[2]) ? "   STALE: own is the very picture of shared, not drawn anew" : "")}");
                     for (int w = 0; w < 3; w++) page.Add(GlassHalf(shot[w], rw, rh));
                     own.cam = shot[0]; own.shared = shot[1]; own.own = shot[2]; own.name = key + " " + views[v];
                     worst.Add(own);
@@ -154,6 +154,12 @@ namespace PSXRacing
             yield return null;
             full.Release(); screen.Release(); Destroy(full); Destroy(screen);
             FrameRatePrefs.Apply();
+        }
+
+        static bool Same(Color32[] a, Color32[] b)
+        {
+            for (int i = 0; i < a.Length; i++) if (a[i].r != b[i].r || a[i].g != b[i].g || a[i].b != b[i].b) return false;
+            return true;
         }
 
         static Color32[] GlassCrop(RenderTexture from, Camera cam, Vector3 at, int w, int h, out int rw, out int rh)
