@@ -1208,6 +1208,11 @@ namespace PSXRacing.EditorTools
         // ================================================================
         struct LgR { public double x, z; public float lat, s; public int e; }
 
+        /// <summary>(LANES-4, 12-22) PSX_LG_JOINTBLEND=1: across a junction the line is not drawn, and the resampler set its whole
+        /// sideways move over those 10-20 m into ONE metre: 0.10 m over a junction read as a slope of 1 in 10. With it on, two ends
+        /// in one frame (within the 0.2 m the SHIFT reading itself takes for one frame) are joined by a straight line. Default off:
+        /// the reading as it was. It holds for every city alike.</summary>
+        static readonly bool LgJointBlendOn = Environment.GetEnvironmentVariable("PSX_LG_JOINTBLEND") == "1";
         static void LgResample(List<LgP> pts, List<LgR> into)
         {
             into.Clear();
@@ -1225,7 +1230,7 @@ namespace PSXRacing.EditorTools
                 while (acc + d >= next)
                 {
                     double f = (next - acc) / d;
-                    into.Add(new LgR { x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f, lat = same ? (float)(a.lat + (b.lat - a.lat) * f) : (f < 0.5 ? a.lat : b.lat), s = same ? (float)(a.s + (b.s - a.s) * f) : (f < 0.5 ? a.s : b.s), e = f < 0.5 ? a.e : b.e });
+                    into.Add(new LgR { x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f, lat = same || LgJointBlendOn && Math.Abs(a.lat - b.lat) <= 0.2f ? (float)(a.lat + (b.lat - a.lat) * f) : (f < 0.5 ? a.lat : b.lat), s = same ? (float)(a.s + (b.s - a.s) * f) : (f < 0.5 ? a.s : b.s), e = f < 0.5 ? a.e : b.e });
                     next += 1;
                 }
                 acc += d;

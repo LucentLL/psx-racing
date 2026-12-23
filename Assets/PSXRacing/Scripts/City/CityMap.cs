@@ -198,6 +198,11 @@ namespace PSXRacing.City
             /// <summary>The ribbon's half width as a clearance: the plan's furthest edge on a planned edge, else half the
             /// rule's width (exactly the value its readers had).</summary>
             public float PaveHalf => plan != null ? plan.max : width * 0.5f;
+            /// <summary>(LANES-4, 12-22) the same at one place: the plan's edge AT arc s, or where the road meets a node. A width read
+            /// for one crossing or one junction must be the width there, not the widest the road is anywhere along itself: a side street
+            /// was held level across a major road's widest place and had to make its whole curve in what was left.</summary>
+            public float PaveHalfAt(float s) => plan != null ? Mathf.Max(plan.P(s), plan.M(s)) : width * 0.5f;
+            public float HalfAtNode(int node) => plan != null ? Mathf.Max(plan.AtEnd(a == node, true), plan.AtEnd(a == node, false)) : HalfMax;
 
             /// <summary>Which side of segment <paramref name="seg"/> a plan
             /// point is on: +1 right of the points' direction, -1 left.</summary>

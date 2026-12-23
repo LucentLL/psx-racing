@@ -325,9 +325,15 @@ namespace PSXRacing.City
                 if (ez[i].side > 0) { if (r > rp) rp = r; } else if (r > rm) rm = r;
             }
             ePlus -= rp - sh; eMinus -= rm + sh;
-            if (planned) { ePlus += Mathf.Max(ap + np + mp, xp); eMinus += Mathf.Max(am + nm + mm, xm); return; }
+            if (planned) { ePlus += PlanOut(ap + np + mp, xp); eMinus += PlanOut(am + nm + mm, xm); return; }
             ePlus += ap + np + mp; eMinus += am + nm + mm;
         }
+
+        /// <summary>(LANES-4, 12-22, with ROADSALL) A planned side's edge past the rule's: the survey's widening w, or the exit / turn
+        /// lane where that reaches further. Where the survey stands INSIDE the rule's edge (w under 0) and no such lane runs, w itself:
+        /// Max(w, 0) left the ribbon at the rule's width while corners, trims and kerbs stood on the plan. An opening lane takes the
+        /// edge over within its first metre of width, no step.</summary>
+        static float PlanOut(float w, float aux) => w >= aux ? w : w >= 0f ? aux : aux <= 0f ? w : Mathf.Lerp(w, aux, aux);
 
         /// <summary>The pavement's extents with no aux lane (roads pass L5):
         /// the host's own edge, where a merge zone's lane is added.</summary>
@@ -1881,6 +1887,10 @@ namespace PSXRacing.City
             return false;
         }
 
+        /// <summary>(LANES-4) The relays laid, for the lane plan's builder (edge, at its A end) -> length; null unless asked for
+        /// (CityMeshes.SurveyLanesFeed, PSX_SL_RELAYS).</summary>
+        internal static Dictionary<(int e, bool atA), float> RelayList;
+
         /// <summary>The relay at one join: each arm's lines ease to the middle
         /// of the two layouts (weighted by the two shares) over its share of
         /// the MUTCD length - the merging taper where a lane line ends (a
@@ -1946,6 +1956,7 @@ namespace PSXRacing.City
             RelayJoins++;
             if (handOver) RelayBayCross++;
             float fE = lenE + lenO > 1e-3f ? lenE / (lenE + lenO) : 0.5f;
+            if (RelayList != null) { RelayList[(E.index, E.a == n)] = lenE; RelayList[(O.index, O.a == n)] = lenO; }
             AddRelay(add, E, n, lE, pE, fE, lenE);
             AddRelay(add, O, n, lO, pO, 1f - fE, lenO);
         }
