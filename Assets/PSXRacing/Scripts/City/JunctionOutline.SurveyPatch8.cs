@@ -238,7 +238,7 @@ namespace PSXRacing.City
                     for (int u = uS + 1; u < A.Count; u++)
                     {
                         vv = Near(u, vv); if (vv >= B.Count - 1) break; var o = Out(u); var nr = new Vector2(-o.y, o.x); float gap = Vector2.Dot(LB[vv] - LA[u], nr); if (gap < 1.3f + 0.5f) break;
-                        float w = Mathf.Min(W, gap - 0.5f); float ease = Mathf.Clamp01(1f - (u - uS) / 12f), off = Mathf.Clamp(off0 * ease, -0.5f * (gap - w) + 0.2f, 0.5f * (gap - w) - 0.2f); var m = 0.5f * (LA[u] + LB[vv]) + nr * off; XA.Add(m - nr * (0.5f * w)); XB.Add(m + nr * (0.5f * w)); W = w;
+                        float w = Mathf.Min(W, gap - 0.5f); float off = Mathf.Clamp(Mathf.MoveTowards(off0, 0f, (u - uS) * JunctionOutline.Step / 8f), -0.5f * (gap - w) + 0.2f, 0.5f * (gap - w) - 0.2f); var m = 0.5f * (LA[u] + LB[vv]) + nr * off; XA.Add(m - nr * (0.5f * w)); XB.Add(m + nr * (0.5f * w)); W = w;
                     }
                     if (XA.Count >= 4) { uE = uS; vE = vS; SpSlotsOn++; } else { XA.Clear(); XB.Clear(); }
                 }
@@ -458,15 +458,42 @@ namespace PSXRacing.City
             return all > 0 && hit * 2 > all;
         }
 
+        /// <summary>The slips among the roads inside: a link that leaves a road at an acute angle at both its ends, neither end on the main junction
+        /// (a ramp that runs through the patch to the main junction is a leg, not a slip).</summary>
+        static HashSet<int> SpSlipEdges(CityMap map, JunctionSurfaces.Built js)
+        {
+            if (js.slipEdges != null) return js.slipEdges; var got = new HashSet<int>();
+            if (js.slip)
+                foreach (int e0 in js.inside)
+                {
+                    if (!map.edges[e0].link || got.Contains(e0)) continue; var chain = new List<int> { e0 }; bool ok = true;
+                    for (int end = 0; end < 2 && ok; end++)
+                    {
+                        int cur = e0, n = end == 0 ? map.edges[e0].a : map.edges[e0].b;
+                        for (int g = 0; g < 8 && map.nodeEdges[n].Count == 2; g++) { int o = map.nodeEdges[n][0] == cur ? map.nodeEdges[n][1] : map.nodeEdges[n][0]; if (!map.edges[o].link || !js.inside.Contains(o)) break; chain.Add(o); cur = o; n = map.edges[o].a == n ? map.edges[o].b : map.edges[o].a; }
+                        if (n == js.mainNode) { ok = false; break; } var d = OutDir(map.edges[cur], n); float best = -1f; foreach (int fi in map.nodeEdges[n]) if (fi != cur) best = Mathf.Max(best, Vector2.Dot(d, OutDir(map.edges[fi], n))); ok = best > 0.6f;
+                    }
+                    if (ok) foreach (int c in chain) got.Add(c);
+                }
+            return js.slipEdges = got;
+        }
+        /// <summary>Where a slip leaves a road the road itself goes straight on: its lines run to the node, not to the old junction's mouth.</summary>
+        static bool SpSlipJoint(CityMap map, JunctionSurfaces.Built js, int e, int n)
+        {
+            if (!js.slip) return false; var S = SpSlipEdges(map, js); if (S.Contains(e)) return false; bool slip = false; int on = -1, more = 0; foreach (int fi in map.nodeEdges[n]) { if (fi == e) continue; if (S.Contains(fi)) slip = true; else { on = fi; more++; } }
+            return slip && more == 1 && Vector2.Dot(OutDir(map.edges[e], n), OutDir(map.edges[on], n)) < -0.8f;
+        }
+
         /// <summary>WHERE A SLIP LEAVES ITS ROAD the two roads' edge lines meet at the nose and end there: no line of the slip on the
         /// road's lanes, no edge line of the road across the slip's lane (their ribbons lie over one another as far as the nose).</summary>
         static void SpSlipTidy(CityMap map, JunctionSurfaces.Built js, Vector3 origin)
         {
             var o = new Vector2(origin.x, origin.z); var roads = new List<int>(js.inside); foreach (var a in js.res.arms) roads.Add(a.id);
+            var slips = SpSlipEdges(map, js);
             foreach (var st in throughStrips)
             {
                 if (st.armA < 0 || st.armB == -4 || st.c.Count < 2 || (st.c.Count == 2 && (st.c[1] - st.c[0]).sqrMagnitude < 9f)) continue;   // (glyphs, bars)
-                bool link = map.edges[st.armA].link || (st.armB >= 0 && map.edges[st.armB].link);
+                bool link = slips.Contains(st.armA) || (st.armB >= 0 && slips.Contains(st.armB));
                 // (a straight line is one long piece: read every half metre)
                 { var c2 = new List<Vector2>(); var n2 = new List<Vector2>(); var v2 = new List<float>(); var p2 = new List<bool>(); for (int q = 0; q < st.c.Count; q++) { if (q > 0) { float L = (st.c[q] - st.c[q - 1]).magnitude; int m = Mathf.Max(1, Mathf.CeilToInt(L / 0.5f)); for (int z = 1; z < m; z++) { float f = z / (float)m; c2.Add(Vector2.Lerp(st.c[q - 1], st.c[q], f)); n2.Add(Vector2.Lerp(st.n[q - 1], st.n[q], f).normalized); v2.Add(Mathf.Lerp(st.v[q - 1], st.v[q], f)); p2.Add(st.paint[q - 1]); } p2.Add(st.paint[q - 1]); } c2.Add(st.c[q]); n2.Add(st.n[q]); v2.Add(st.v[q]); } st.c.Clear(); st.c.AddRange(c2); st.n.Clear(); st.n.AddRange(n2); st.v.Clear(); st.v.AddRange(v2); st.paint.Clear(); st.paint.AddRange(p2); }
                 var cutq = new bool[st.paint.Count]; bool anyCut = false;
@@ -475,7 +502,7 @@ namespace PSXRacing.City
                     var p = 0.5f * (st.c[q] + st.c[q + 1]) + o; int edgeLine = -1;
                     foreach (int fi in roads)
                     {
-                        if (fi == st.armA || fi == st.armB) continue; var f = map.edges[fi]; if (f.link == link) continue;
+                        if (fi == st.armA || fi == st.armB) continue; var f = map.edges[fi]; if (slips.Contains(fi) == link) continue;
                         CityElevation.ProjectOn(f, p, out float s); if (s < 0.05f || s > f.length - 0.05f) continue;
                         var t = f.TangentAt(s); var d = p - f.PointAt(s); float lat = d.x * -t.y + d.y * t.x; LineModel.Extents(f, s, out float eM, out float eP);
                         if (lat > eP - 0.25f || lat < -eM + 0.25f) continue;
@@ -508,10 +535,10 @@ namespace PSXRacing.City
         /// from its row ends there (two such lines: both, the point of a gore); of two that run through, the slip's, then the lesser road's.</summary>
         static void SpCrossTidy(CityMap map, JunctionSurfaces.Built js, Vector3 origin)
         {
-            var o = new Vector2(origin.x, origin.z); var S = throughStrips; int n = S.Count;
+            var o = new Vector2(origin.x, origin.z); var S = throughStrips; int n = S.Count; var slipE = SpSlipEdges(map, js);
             // 1 / 2: the strip starts / ends on its arm's row
             int At(ThroughStrip s, Vector2 p) { if (!js.rowOf.TryGetValue(s.armA, out float r) && !(s.armB >= 0 && js.rowOf.TryGetValue(s.armB, out r))) return 0; foreach (int ei in new[] { s.armA, s.armB }) if (ei >= 0 && js.rowOf.TryGetValue(ei, out float row)) { CityElevation.ProjectOn(map.edges[ei], p + o, out float sp); if (Mathf.Abs(sp - row) < 0.8f) return 1; } return 0; }
-            int Rank(int e) => e < 0 ? 0 : map.edges[e].link ? (js.slip && js.inside.Contains(e) ? 0 : 1) : 10 + map.edges[e].cls;   // (a slip gives way to the ramp it leaves)
+            int Rank(int e) => e < 0 ? 0 : map.edges[e].link ? 1 : 10 + map.edges[e].cls;   // (a slip gives way to the ramp it leaves)
             for (int i = 0; i < n; i++)
             {
                 var A = S[i]; if (A.armA < 0 || A.armB == -4 || A.c.Count < 2) continue;
@@ -526,7 +553,7 @@ namespace PSXRacing.City
                             // a piece of line is cut at the crossing, not dropped whole
                             var da = A.c[qa + 1] - A.c[qa]; var db = B.c[qb + 1] - B.c[qb]; float den = SpCross(da, db); if (Mathf.Abs(den) < 1e-9f) continue; float f = SpCross(B.c[qb] - A.c[qa], db) / den, g = SpCross(B.c[qb] - A.c[qa], da) / den;
                             int a0 = At(A, A.c[0]), a1 = At(A, A.c[A.c.Count - 1]), b0 = At(B, B.c[0]), b1 = At(B, B.c[B.c.Count - 1]); bool ca = a0 + a1 == 1, cb = b0 + b1 == 1; bool cutA, cutB;
-                            if (ca && cb) cutA = cutB = true; else if (ca != cb) { cutA = ca; cutB = cb; } else { int ra = Mathf.Max(Rank(A.armA), Rank(A.armB)), rb = Mathf.Max(Rank(B.armA), Rank(B.armB)); cutA = ra != rb ? ra < rb : A.c.Count < B.c.Count; cutB = !cutA; }
+                            bool sa = slipE.Contains(A.armA), sb = slipE.Contains(B.armA); if (sa != sb) { cutA = sa; cutB = sb; } else if (ca && cb) cutA = cutB = true; else if (ca != cb) { cutA = ca; cutB = cb; } else { int ra = Mathf.Max(Rank(A.armA), Rank(A.armB)), rb = Mathf.Max(Rank(B.armA), Rank(B.armB)); cutA = ra != rb ? ra < rb : A.c.Count < B.c.Count; cutB = !cutA; }
                             if (cutA) { SpCutAt(A, qa, f, a0 != a1 ? a0 == 1 : 2 * qa >= A.c.Count); SpCrossCut++; }
                             if (cutB) { SpCutAt(B, qb, g, b0 != b1 ? b0 == 1 : 2 * qb >= B.c.Count); SpCrossCut++; }
                         }
@@ -564,10 +591,10 @@ namespace PSXRacing.City
         static void SpInsidePaint(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
         {
             if (!js.slip || !ThroughPaintOn || trims.control == null) return;
-            var c0 = trims.control; if (MarksOn) EnsureMarks(map, trims);
+            var c0 = trims.control; if (MarksOn) EnsureMarks(map, trims); var slipE = SpSlipEdges(map, js);
             foreach (int ei in js.inside)
             {
-                var e = map.edges[ei]; float lo = map.nodeEdges[e.a].Count >= 3 ? c0.TrimAt(e, e.a) : 0f, hi = e.length - (map.nodeEdges[e.b].Count >= 3 ? c0.TrimAt(e, e.b) : 0f);
+                var e = map.edges[ei]; float lo = map.nodeEdges[e.a].Count >= 3 && !SpSlipJoint(map, js, ei, e.a) ? c0.TrimAt(e, e.a) : 0f, hi = e.length - (map.nodeEdges[e.b].Count >= 3 && !SpSlipJoint(map, js, ei, e.b) ? c0.TrimAt(e, e.b) : 0f);
                 if (hi - lo < 0.5f) continue;
                 var lay = LineModel.LayoutOf(e); int slot = (int)SlotOf(e.profile, SurfaceOf(e, false));
                 SpRibbonLines(e, 0.5f * (lo + hi), spCarry); var ks = new List<LineModel.LineAt>(spCarry);
@@ -576,7 +603,7 @@ namespace PSXRacing.City
                     var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip(); st.armA = e.index; st.armB = -1;
                     float PH = lay.half, srcM = lay.srcM[la.k];
                     // (a turning lane round an island has white lines on both sides, not a ramp's yellow on its left)
-                    if (e.link && lay.kind[la.k] == LineModel.KYellow) for (int k2 = 0; k2 < lay.kind.Length; k2++) if ((lay.kind[k2] == LineModel.KEdgeP || lay.kind[k2] == LineModel.KEdgeM) && !lay.synth[k2]) { srcM = lay.srcM[k2]; break; }
+                    if (slipE.Contains(e.index) && (lay.kind[la.k] == LineModel.KEdgeP || lay.kind[la.k] == LineModel.KYellow)) for (int k2 = 0; k2 < lay.kind.Length; k2++) if (lay.kind[k2] == LineModel.KEdgeM && !lay.synth[k2]) { srcM = lay.srcM[k2]; break; }
                     st.half = PH; st.slot = slot; st.uR = (srcM + PH) / lay.W; st.uL = (srcM - PH) / lay.W;
                     st.x0 = st.z0 = float.MaxValue; st.x1 = st.z1 = float.MinValue; bool synth = lay.synth[la.k];
                     int steps = Mathf.Max(1, Mathf.CeilToInt((hi - lo) / 0.5f)); float prev = lo;

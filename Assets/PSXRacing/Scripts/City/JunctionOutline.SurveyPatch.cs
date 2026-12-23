@@ -1071,8 +1071,9 @@ namespace PSXRacing.City
                 var e = map.edges[a.id]; int n = js.nodes.Contains(e.a) ? e.a : e.b; bool fromA = e.a == n;
                 float row = js.rowOf.TryGetValue(a.id, out float rw) ? rw : 0f, old = trims.control.TrimAt(e, n);
                 // a side road's lines end at its stop bar (MUTCD 3B.16), not at the fork
+                bool on8 = SpGen8On && SpSlipJoint(map, js, a.id, n); if (on8) old = 0f;   // (ROADSALL) a road runs straight on where a slip leaves it
                 float bar = SpStopBarAt(map, trims, e, n); if (bar > old) old = bar;
-                float oldEdge = SpOneLinesOn ? trims.control.TrimAt(e, n) : old;   // (PATCH-7) an edge line runs on past the bar, as on the ribbon
+                float oldEdge = on8 ? 0f : SpOneLinesOn ? trims.control.TrimAt(e, n) : old;   // (PATCH-7) an edge line runs on past the bar, as on the ribbon
                 float gap7 = SpOneLinesOn ? 0.02f : 0.3f;   // (PATCH-7: 0.3 m left out was a 0.29 m hole in every line at the row, n7226)
                 if (Mathf.Min(old, oldEdge) >= row - gap7) continue;   // its ribbon reaches as far as it did
                 float sRow = fromA ? row : e.length - row, sOld = fromA ? old : e.length - old;
@@ -1671,6 +1672,9 @@ namespace PSXRacing.City
             if (SpOpenPairs.Contains(((long)A.id << 32) | (uint)B.id)) { skip = true; return false; }   // a shared pair: open pavement
             if (walked.Contains(((long)A.id << 32) | (uint)B.id) || walked.Contains(((long)B.id << 32) | (uint)A.id)) { skip = true; return false; }
             var ea = map.edges[A.id]; var eb = map.edges[B.id];
+            // (ROADSALL) between a divided road's two halves the ground is the medians' pass's (its island, its pavement before the nose): a verge laid here
+            // stood through that pavement as a blade of grass (n4013, n962)
+            if (SpGen8On && MedianSolidOn && ea.oneway && eb.oneway && !ea.link && !eb.link && A.fromA != B.fromA && (r.rowL[ia] - r.rowR[ib]).magnitude < MsMaxM && Vector2.Dot((A.C[A.C.Count - 1] - A.C[0]).normalized, (B.C[B.C.Count - 1] - B.C[0]).normalized) > 0.5f && HasTwin(map, A.fromA ? ea : eb, A.fromA ? Mathf.Clamp01(js.rowOf.TryGetValue(A.id, out float t1) ? (t1 + 3f) / ea.length : 0.5f) : Mathf.Clamp01(js.rowOf.TryGetValue(B.id, out float t2) ? (t2 + 3f) / eb.length : 0.5f))) { skip = true; return false; }
             // an arm's left (leaving the node) is its edge's left (+1) when it leaves the edge's a end
             float ra = js.rowOf.TryGetValue(A.id, out float x1) ? x1 : 0f, rb = js.rowOf.TryGetValue(B.id, out float x2) ? x2 : 0f;
             // (PATCH-6) the plan's walk at the row or up to 9 m out from it (a walk that stops short of the corner still has its
