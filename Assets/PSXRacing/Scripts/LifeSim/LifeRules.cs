@@ -1533,8 +1533,8 @@ namespace PSXRacing.LifeSim
                 // a shop, across the line between your street and the town —
                 // so it is "on the road", not a drive that has ended.
                 summary = (RaceHandoff.CommuteLeg ? "on the road — " : "free roam — ") +
-                          (RaceHandoff.MetersDriven / 1000f).ToString("0.0") +
-                          " km in " + (string.IsNullOrEmpty(RaceHandoff.FreeRoamPlace)
+                          SpeedUnits.Distance(RaceHandoff.MetersDriven) +
+                          " in " + (string.IsNullOrEmpty(RaceHandoff.FreeRoamPlace)
                               ? "Charlotte" : RaceHandoff.FreeRoamPlace.ToLowerInvariant());
             }
             else if (RaceHandoff.Delivery)

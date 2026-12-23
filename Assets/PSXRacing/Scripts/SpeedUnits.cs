@@ -67,6 +67,16 @@ namespace PSXRacing
         /// instrument.</summary>
         public static string Suffix => Mph ? " mph" : " km/h";
 
+        /// <summary>A distance on a page, in the unit that goes with the speed: "4.3 mi" or "6.9 km"; short ones in feet or metres.</summary>
+        public static string Distance(float metres, string format = "0.0") =>
+            metres < 1000f ? (Mph ? Mathf.RoundToInt(metres / 0.3048f).ToString("N0") + " ft" : Mathf.RoundToInt(metres) + " m")
+                           : (Mph ? metres / 1609.344f : metres / 1000f).ToString(format) + (Mph ? " mi" : " km");
+
+        /// <summary>"6.3 km" inside a sentence of the catalog, in the player's unit.</summary>
+        public static string Prose(string s) =>
+            !Mph || string.IsNullOrEmpty(s) ? s : System.Text.RegularExpressions.Regex.Replace(s, @"(\d+(?:\.\d+)?) km\b",
+                m => (float.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) * MphPerKmh).ToString("0.0") + " miles");
+
         public static void Toggle() => Mph = !Mph;
     }
 }
