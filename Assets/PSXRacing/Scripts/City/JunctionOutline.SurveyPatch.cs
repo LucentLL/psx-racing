@@ -1178,6 +1178,7 @@ namespace PSXRacing.City
                         var p = e.PointAt(s) + lft * (lat + (meet7 != 0f ? meet7 * SpSm(at9[q]) : 0f)); if (nine) SpLineAt9(map, js, e, s, lat, la.k, out p, out lft);
                         if (spl && edgeLn && a.id != sT && !nine && SpSplitLine(map, js, e, la.k, sT, s, out var p10, out var l10)) { p = p10; lft = l10; }   // (ROADSALL) a half's yellow line swings into the centre line
                         bool off10 = edgeLn && q > 0 && !SpKeepIn(js, ref p, PH);   // (ROADSALL) an edge line stays on the pavement
+                        if (spl && !edgeLn && a.id != sT && q > 0 && e.oneway) off10 = SpPinch(map, js, e, sT, s, p, lft, nine);   // (ROADSALL)
                         // never into another arm's carriageway (a line runs on only over its own road)
                         if (q > 0 && !host && !fork && SpInOtherArm(map, js, a.id, p)) break;
                         // (PATCH-4) a shared pair's lines end where they meet the partner's ribbon (the V of a fork), never cross it (n10378)
@@ -1191,7 +1192,7 @@ namespace PSXRacing.City
                         st.x0 = Mathf.Min(st.x0, cq.x - PH); st.x1 = Mathf.Max(st.x1, cq.x + PH); st.z0 = Mathf.Min(st.z0, cq.y - PH); st.z1 = Mathf.Max(st.z1, cq.y + PH);
                         if (q > 0) { float smid = s - dirS * len * 0.5f * (at9[q] - at9[q - 1]); st.paint.Add((!synth || Mathf.Repeat(0.5f * (st.v[q] + st.v[q - 1]), 1f) < 0.25f) && !SpLineAway(e, la.k, smid) && !off10
                             // (PATCH-7) the through road's edge line is broken over the mouth of the road that joins on that side
-                            && !(host && !spl && !fork && edgeLn && SpInOtherArm(map, js, a.id, p, a.id == hostA ? hostB : hostA))); }
+                            && !(host && !spl && !fork && edgeLn && SpInOtherArm(map, js, a.id, p, a.id == hostA ? hostB : hostA, SpAwayOn ? (la.lat > 0f ? 1 : -1) : 0))); }
                     }
                     SpThinStrip(st); throughStrips.Add(st); SpCarried++;
                 }
@@ -1633,12 +1634,12 @@ namespace PSXRacing.City
                 if (Mathf.Abs(Vector2.Dot(p - q, t)) < 2f && lat < eP - 0.05f && lat > -eM + 0.05f) return true;
             }
             return false;
-        }        static bool SpInOtherArm(CityMap map, JunctionSurfaces.Built js, int self, Vector2 p, int also = -1)
+        }        static bool SpInOtherArm(CityMap map, JunctionSurfaces.Built js, int self, Vector2 p, int also = -1, int onSide = 0)
         {
             foreach (var a in js.res.arms)
             {
                 if (a.id == self || a.id == also) continue;
-                var e = map.edges[a.id];
+                var e = map.edges[a.id]; if (onSide != 0 && SpJoinSide(map, js, self, a.id) == -onSide) continue;
                 CityElevation.ProjectOn(e, p, out float s);
                 var q = e.PointAt(s); var t = e.TangentAt(s); var lft = new Vector2(-t.y, t.x);
                 float lat = Vector2.Dot(p - q, lft); LineModel.Extents(e, s, out float eM, out float eP);

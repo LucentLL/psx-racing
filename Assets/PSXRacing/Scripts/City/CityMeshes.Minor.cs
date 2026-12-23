@@ -124,6 +124,8 @@ namespace PSXRacing.City
                 if (s.a == s.b) continue;
                 if (s.roundabout) { if (count) ThroughStats.skipRoundabout++; return false; }
                 var ds = OutDir(s, n);
+                // (ROADSALL, 12-23) a slip road at a slant on one side of a one-way road: the road's own lines run on past it, all but the edge line on that side
+                if (SpAwayOn && SurveyPatchOn && s.link && A.oneway && B.oneway && list.Count == 3) { var q9 = s.PointAt(s.a == n ? Mathf.Min(15f, s.length) : Mathf.Max(0f, s.length - 15f)) - map.nodes[n]; float x9 = travel.x * q9.y - travel.y * q9.x; if (Mathf.Abs(x9) > 1f) { if (x9 > 0f) sideLeft = true; else sideRight = true; SpAwayThrough++; continue; } }
                 if (Mathf.Abs(Vector2.Dot(ds, dA)) > 0.5f || Mathf.Abs(Vector2.Dot(ds, OutDir(B, n))) > 0.5f) { if (count) ThroughStats.skipAngle++; return false; }
                 if (s.cls > thrCls) { if (count) ThroughStats.skipRank++; return false; }
                 if (travel.x * ds.y - travel.y * ds.x > 0f) sideLeft = true; else sideRight = true;
@@ -200,6 +202,7 @@ namespace PSXRacing.City
                     if (edgeA != edgeB || (!edgeA && ka != kb)) continue;
                     float leftB = sgnB > 0f ? lb.lat : -lb.lat;
                     float d = float.IsNaN(expB) ? Mathf.Abs(leftA - leftB - slSwing) : Mathf.Abs(expB - lb.lat);
+                    if (edgeA && SpAwayOn && SurveyPatchOn && A.oneway && B.oneway && (A.plan != null || B.plan != null)) d *= 0.4f;   // (ROADSALL) a planned road's edge line may stand up to 0.75 m over past the joint: one line, eased
                     if (d < bestD) { bestD = d; match = j; }
                 }
                 if (match < 0) continue;
@@ -219,6 +222,7 @@ namespace PSXRacing.City
                 // ends as a synth line is (the texture's dash is the first quarter of each repeat, as a synth line's)
                 bool dashCut = synth || (JOutlineOn && (ka == LineModel.KWhiteDash || ka == LineModel.KYellowDash));
                 bool bend = Vector2.Dot(tA.normalized, tB.normalized) < Mathf.Cos(5f * Mathf.Deg2Rad);
+                if (!bend && SpAwayOn && SurveyPatchOn && (A.plan != null || B.plan != null)) bend = Vector2.Dot((P1 - P0) / chord, tA.normalized) < Mathf.Cos(2f * Mathf.Deg2Rad);   // (ROADSALL) moving over: eased, no kink at either end
                 // the samples, plus a synth line's dash ends
                 // a straight line is one quad (cut into the fan once); a bend every 2 m
                 int segs = gaps != null ? Mathf.Max(2, Mathf.CeilToInt(chord / 1.5f)) : bend ? Mathf.Max(2, Mathf.CeilToInt(chord / 2f)) : 1;

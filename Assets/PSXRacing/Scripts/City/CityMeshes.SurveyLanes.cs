@@ -456,6 +456,8 @@ namespace PSXRacing.City
         /// <summary>The pavement outside an edge line on a planned road, from (cA, cB) to (nA, nB) across: the texture's widest
         /// paint-free band at its own scale, laid there and back (mirrored) as often as the width needs. The rule's shoulder is
         /// 0.3 m of texels: drawn over a 3 m parking lane they were streaks along the road.</summary>
+        static readonly bool SlTrueOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SL_TRUE") != "0";   // (ROADSALL, 12-23) plain pavement far wider than its band of texels, tiled (n7842: smeared across the lanes)
+        static float SlBandM(LineModel.Layout tex) { float hi = (tex.bandHi + 0.75f) / tex.texW, lo = (tex.bandLo + 0.25f) / tex.texW; LfBand(tex.bandLo, tex.bandHi, tex.texW, ref hi, ref lo); return (hi - lo) * tex.W; }
         static int SlShoulder(Bucket bk, LineModel.Layout tex, in Section A, in Section B, float lLA, float lRA, float lLB, float lRB,
                               float cA, float cB, float nA, float nB, float v0, float v1)
         {

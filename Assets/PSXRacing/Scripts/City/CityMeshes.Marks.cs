@@ -1902,6 +1902,17 @@ namespace PSXRacing.City
                 return Vector3.Lerp(Vector3.Lerp(qAL, qBL, t), Vector3.Lerp(qAR, qBR, t), f);
             }
             int quads = 0;
+            // (ROADSALL, 12-23) a planned road's column far wider than the band of texels (two lanes with a pocket's mark in the span): the band there and back at its own scale, as often as it needs
+            bool wideCol = !ident && opPlain == null && e.plan != null && SlTrueOn && Mathf.Max(nA - cA, nB - cB) > 1.25f * (bL - bR) * W;
+            void Tiled(float ta, float tb, float la, float lb, float ra, float rb, float va, float vb)
+            {
+                float band = (bL - bR) * W; int n = Mathf.Max(1, Mathf.CeilToInt(Mathf.Max(ra - la, rb - lb) / Mathf.Max(0.3f, band) - 1e-3f)); float dA = (ra - la) / n, dB = (rb - lb) / n;
+                for (int i = 0; i < n; i++)
+                {
+                    float uA = Mathf.Max(bR, bL - dA / W), uB = Mathf.Max(bR, bL - dB / W); bool back = (i & 1) == 1; Vector3 a = P(ta, la + dA * i, out _), b = P(tb, lb + dB * i, out _), c = P(tb, lb + dB * (i + 1), out _), d = P(ta, la + dA * (i + 1), out _);
+                    bk.Quad(a, b, c, d, new Vector2(back ? uA : bL, va), new Vector2(back ? uB : bL, vb), new Vector2(back ? bL : uB, vb), new Vector2(back ? bL : uA, va)); quads++;
+                }
+            }
             // the glyph pieces in this column
             subT.Clear();
             bool hit = false;
@@ -1927,6 +1938,7 @@ namespace PSXRacing.City
             }
             if (!hit)
             {
+                if (wideCol) { Tiled(0f, 1f, cA, cB, nA, nB, v0, v1); return quads; }
                 Vector3 a = P(0f, cA, out float ua), b = P(1f, cB, out float ub), c = P(1f, nB, out float uc), d = P(0f, nA, out float ud);
                 if (opPlain != null) { OpPlainQuad(a, b, c, d); return 1; }   // (ROADS-1220) plain pavement: the one surface
                 bk.Quad(a, b, c, d, new Vector2(ua, v0), new Vector2(ub, v1), new Vector2(uc, v1), new Vector2(ud, v0));
@@ -1995,7 +2007,8 @@ namespace PSXRacing.City
                 {
                     bool end = j == ivs.Count;
                     float na = end ? hiA : ivs[j].la0, nb = end ? hiB : ivs[j].lb0;
-                    if (na - ca > 1e-3f || nb - cb > 1e-3f)
+                    if (wideCol && (na - ca > 1e-3f || nb - cb > 1e-3f)) Tiled(ta, tb, ca, cb, na, nb, va, vb);
+                    else if (na - ca > 1e-3f || nb - cb > 1e-3f)
                     {
                         Vector3 a = P(ta, ca, out float ua), b = P(tb, cb, out float ub), c = P(tb, nb, out float uc), d = P(ta, na, out float ud);
                         if (opPlain != null) OpPlainQuad(a, b, c, d); else   // (ROADS-1220) the one surface

@@ -4538,6 +4538,8 @@ namespace PSXRacing.City
                         if (op && !(opRumbleNow && (prevK < 0 || edge))) { opStripPlain = true; Strip(bk, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, 0f, 0f, v0, v1); opStripPlain = false; strips++; }   // (ROADS-1C: a freeway shoulder keeps its texture: the rumble strip)
                         else if (e.plan != null && (prevK < 0 || edge) && Mathf.Max(nA - cA, nB - cB) > 0.5f)
                             strips += SlShoulder(bk, tex, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, v0, v1);   // (LANES-4) a parking or bike lane's width outside the edge line: asphalt at its own scale
+                        else if (e.plan != null && SlTrueOn && prevK >= 0 && !edge && Mathf.Max(nA - cA, nB - cB) > 1.25f * SlBandM(tex))
+                            strips += SlShoulder(bk, tex, A, B, latLA, latRA, latLB, latRB, cA, cB, nA, nB, v0, v1);   // (ROADSALL) two lanes' width with no line between them: the same
                         else
                         {
                         float uL, uR;

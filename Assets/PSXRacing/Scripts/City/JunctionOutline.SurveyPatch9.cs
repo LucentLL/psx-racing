@@ -380,11 +380,33 @@ namespace PSXRacing.City
             p += (good ? q - at : at - q) / best * need; SpKeptIn++; return true;
         }
 
+        // A slip road leaves or joins at 10 to 25 degrees: at the node its ribbon lies across the whole of the road it joins, and the far edge line was broken there too, for 2 to 5 m
+        // (30 of the new gaps in the yellow lines). It is broken on the side the slip is on. PSX_CITY_SP_AWAY=0: on both.
+        internal static readonly bool SpAwayOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_AWAY") != "0"; public static int SpAwayThrough;
+        /// <summary>On which side of road 'self' (a to b: +1 left, -1 right) does arm 'other' leave the junction? 0: on neither.</summary>
+        static int SpJoinSide(CityMap map, JunctionSurfaces.Built js, int self, int other)
+        {
+            var e = map.edges[self]; var o = map.edges[other]; bool oA = js.nodes.Contains(o.a); var q = o.PointAt(oA ? Mathf.Min(15f, o.length) : Mathf.Max(0f, o.length - 15f)); bool eA = js.nodes.Contains(e.a); float s = eA ? 0f : e.length; var t = e.TangentAt(s); float lat = Vector2.Dot(q - e.PointAt(s), new Vector2(-t.y, t.x)); return lat > 1f ? 1 : lat < -1f ? -1 : 0;
+        }
+
         // THE SPLIT'S YELLOW LINES LEAVE THE CENTRE LINE ALONG IT (12-23; 205 of the 337 new corners the seat census counted). Each half's inner line ran to the centre
         // line at the half's own angle, up to 35 degrees: a kink on either side of the nose. It now leaves the centre line in the centre line's direction and
         // swings to its own place by the row (a cubic: place and direction right at both ends), as far as the pavement there allows. PSX_CITY_SP_SPLITCURVE=0: straight to the point.
         public static readonly bool SpSplitCurveOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_SPLITCURVE") != "0"; public static int SpSplitCurves, SpSplitCurvesCut;
         public static System.Text.StringBuilder SpSwingTrace;   // (tools)
+        static readonly bool SpOwnSideOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_OWNSIDE") != "0"; public static int SpPinched;
+        /// <summary>A half's white lane line nearer than 1.5 m to its own yellow one, where the two halves still run together: no lane there, no line.</summary>
+        static bool SpPinch(CityMap map, JunctionSurfaces.Built js, CityMap.Edge e, int two, float s, Vector2 p, Vector2 lft, bool nine)
+        {
+            if (!SpOwnSideOn) return false; var kind = LineModel.LayoutOf(e).kind;
+            for (int k = 0; k < kind.Length; k++)
+            {
+                if (!SpYellowEdge(e, k)) continue; Vector2 py; if (nine) { float lat = float.NaN; LineModel.LinesAt(e, s, sp9c); foreach (var l in sp9c) if (l.k == k) lat = l.lat; if (float.IsNaN(lat)) continue; SpLineAt9(map, js, e, s, lat, k, out py, out _); }
+                else if (!SpSplitLine(map, js, e, k, two, s, out py, out _)) continue;
+                if (Vector2.Dot(py - p, lft) < 1.5f) { SpPinched++; return true; }
+            }
+            return false;
+        }
         sealed class SpSwing { public bool ok, back, only; public Vector2 V, W, P0, D0, P1, D1; public float row, cut; public int kT = -1; }
         static readonly Dictionary<long, SpSwing> spSwing = new Dictionary<long, SpSwing>(); static readonly List<LineModel.LineAt> sp9c = new List<LineModel.LineAt>(12);
         static bool SpHalfAt(CityMap.Edge e, int k, bool eA, float d, out Vector2 p, out Vector2 o)
@@ -396,12 +418,15 @@ namespace PSXRacing.City
             long key = ((long)e.index << 8) | (uint)k; if (spSwing.TryGetValue(key, out var w)) return w; w = new SpSwing(); spSwing[key] = w; bool eA = js.nodes.Contains(e.a); w.row = js.rowOf.TryGetValue(e.index, out float r) ? Mathf.Min(r, e.length) : 0f;
             if (w.row < 3f || !SpHalfAt(e, k, eA, 0f, out var p0, out var o0)) return w;
             // the centre line of the two-way road as it is drawn at the node, and its direction on into the halves
-            var T = map.edges[two]; bool tA = js.nodes.Contains(T.a); var kt = LineModel.LayoutOf(T).kind; float best = 6f; Vector2 M = default, c = default; var ls = new List<LineModel.LineAt>(12); SpRibbonLines(T, tA ? 0f : T.length, ls); float far = Mathf.Min(1f, T.length);
+            var T = map.edges[two]; bool tA = js.nodes.Contains(T.a); var kt = LineModel.LayoutOf(T).kind; float best = 6f, most9 = float.MinValue; Vector2 M = default, c = default; var ls = new List<LineModel.LineAt>(12); SpRibbonLines(T, tA ? 0f : T.length, ls); float far = Mathf.Min(1f, T.length);
             foreach (var l in ls)
             {
                 if (l.k >= kt.Length || (kt[l.k] != LineModel.KYellow && kt[l.k] != LineModel.KYellowDash)) continue; Vector2 a, b; bool bent = spBendHost != null && (spBendHost.a == two || spBendHost.b == two);
                 float sa = tA ? 0f : T.length, sb = tA ? far : T.length - far; if (bent) { SpLineAt9(map, js, T, sa, l.lat, l.k, out a, out _); SpLineAt9(map, js, T, sb, l.lat, l.k, out b, out _); } else { var u = T.TangentAt(sa); a = T.PointAt(sa) + new Vector2(-u.y, u.x) * l.lat; u = T.TangentAt(sb); b = T.PointAt(sb) + new Vector2(-u.y, u.x) * l.lat; }
-                float m = (a - p0).magnitude; if (m < best && (a - b).sqrMagnitude > 1e-4f) { best = m; M = a; c = (a - b).normalized; }
+                float m = (a - p0).magnitude; if ((a - b).sqrMagnitude <= 1e-4f) continue;
+                // the pair's line on its own side: looking out of the two-way road the half that leaves is on the right (both took the nearer one: the other ended in the road, and the one they shared kinked)
+                if (SpOwnSideOn) { if (m >= 6f) continue; var cc = (a - b).normalized; float v9 = Vector2.Dot(a - p0, eA ? new Vector2(cc.y, -cc.x) : new Vector2(-cc.y, cc.x)); if (v9 > most9) { most9 = v9; best = m; M = a; c = cc; } } else
+                if (m < best) { best = m; M = a; c = (a - b).normalized; }
             }
             if (SpSwingTrace != null) SpSwingTrace.AppendLine($"e{e.index} k{k} row {w.row:0.0} to the centre line {best:0.00} m, cos {Vector2.Dot(c, o0):0.00}"); if (best >= 6f || Vector2.Dot(c, o0) < 0.05f) return w; w.V = M - p0; var full = c - o0;   // (the gore lies left of the travel: left of the way out for the half that leaves, right of it for the other)
             int most = -1; float take = 0f;
@@ -421,7 +446,7 @@ namespace PSXRacing.City
             float rowT = js.rowOf.TryGetValue(T.index, out float rt) ? Mathf.Min(rt, T.length) : 0f; if (rowT < 2f || !SpHalfAt(e, k, eA, w.row, out var p1, out var d1)) return; bool bent = spBendHost != null && (spBendHost.a == T.index || spBendHost.b == T.index);
             Vector2 On(int kk, float lat0, float d) { float s = tA ? d : T.length - d, lat = lat0; LineModel.LinesAt(T, s, sp9c); foreach (var l in sp9c) if (l.k == kk) lat = l.lat; if (bent) { SpLineAt9(map, js, T, s, lat, kk, out var a, out _); return a; } var u = T.TangentAt(s); return T.PointAt(s) + new Vector2(-u.y, u.x) * lat; }
             // its own line of the pair: the one on the side the half turns off to
-            float turn = c.x * o0.y - c.y * o0.x; var nrm = new Vector2(-c.y, c.x) * Mathf.Sign(turn); int kk0 = -1, yellows = 0; float lt0 = 0f, side = float.MinValue; var at = new List<(int k, float lat, Vector2 p)>(4);
+            float turn = c.x * o0.y - c.y * o0.x; var nrm = SpOwnSideOn ? (eA ? new Vector2(c.y, -c.x) : new Vector2(-c.y, c.x)) : new Vector2(-c.y, c.x) * Mathf.Sign(turn); int kk0 = -1, yellows = 0; float lt0 = 0f, side = float.MinValue; var at = new List<(int k, float lat, Vector2 p)>(4);
             foreach (var l in ls) if (l.k < kt.Length && (kt[l.k] == LineModel.KYellow || kt[l.k] == LineModel.KYellowDash)) { yellows++; at.Add((l.k, l.lat, On(l.k, l.lat, 0f))); }
             foreach (var q in at) if ((q.p - M).magnitude < 0.5f && Vector2.Dot(q.p, nrm) > side) { side = Vector2.Dot(q.p, nrm); kk0 = q.k; lt0 = q.lat; }
             if (kk0 < 0) return; float full = Mathf.Min(rowT - 0.3f, w.row), best = -1f; int top = -1; Vector2 bP = default, bD = default;
