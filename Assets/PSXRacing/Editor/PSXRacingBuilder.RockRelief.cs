@@ -233,9 +233,10 @@ namespace PSXRacing.EditorTools
         /// Drawn rock, band solid and lip: a stage bake, no live row.</summary>
         internal static readonly bool RockCrestOn = System.Environment.GetEnvironmentVariable("PSX_ROCKCREST") != "0";
 
-        /// <summary>How far behind the crest's line the rock may stand, <paramref name="under"/> metres below the crest: nothing at the
-        /// top, a hollow only where the face has the height for one.</summary>
-        static float CrestRoom(float under) => 0.02f + 0.45f * Mathf.Max(0f, under - 0.9f);
+        /// <summary>How far behind the crest's line the rock may stand, <paramref name="under"/> metres below the crest: a shallow hollow
+        /// under the soil here and there (<paramref name="hollow"/> 0..1 along the cut; none anywhere read as a wall cut with a knife),
+        /// a deep one only where the face has the height for it.</summary>
+        static float CrestRoom(float under, float hollow) => 0.02f + 0.17f * hollow * Mathf.Clamp01(under / 0.45f) + 0.45f * Mathf.Max(0f, under - 0.9f);
 
         /// <summary>The zip between two neighbouring columns, drawn face and band solid alike: true = the left one steps.</summary>
         static bool ReliefStepLeft(ReliefCol L, ReliefCol R, int i, int j)
@@ -333,9 +334,11 @@ namespace PSXRacing.EditorTools
                 if (RockCrestOn)
                 {
                     float xc = Vector3.Dot(csm[nu] - csm[0], inward);
+                    float hollow = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.42f, 0.72f, RNoise(a / 3.7f, 0.29f, seed + 93) * 0.7f + RNoise(a / 1.3f, 0.61f, seed + 97) * 0.3f));
+                    hollow *= endW * Mathf.InverseLerp(1.6f, 2.8f, csm[nu].y - (toeY + 0.5f));   // (none where the cut runs out: a dark tip)
                     for (int iu = 1; iu < nu; iu++)
                     {
-                        float more = Vector3.Dot(col[iu] - csm[0], inward) - xc - CrestRoom(csm[nu].y - col[iu].y);
+                        float more = Vector3.Dot(col[iu] - csm[0], inward) - xc - CrestRoom(csm[nu].y - col[iu].y, hollow);
                         if (more <= 0f) continue;
                         cdp[iu] -= more; col[iu] -= inward * more;
                     }
