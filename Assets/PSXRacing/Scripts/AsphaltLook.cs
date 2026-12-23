@@ -180,7 +180,7 @@ namespace PSXRacing
                 if (p.key == key)
                 {
                     lane = new Vector4(p.shl, City.RoadProfiles.LaneM, p.lanes, kind);
-                    lane2 = new Vector4(p.Width, City.CityMeshes.RoadVTile, p.turnLane ? (p.lanes - 1) / 2 : -1f, seed);
+                    lane2 = new Vector4(p.Width, City.CityMeshes.RoadVTile, p.turnLane ? (p.lanes - 1) / 2 : -1f, CitySeed);
                     return true;
                 }
             return false;
@@ -194,6 +194,9 @@ namespace PSXRacing
         /// <summary>A stage's or a circuit's seeds are past the city's (0..60): its road's vertices carry no number (AsphaltRoads.cs),
         /// and PSX/Lit reads none from them, whatever their colour holds.</summary>
         const float StageSeed = 100f;
+        /// <summary>One seed for every road of the city, whatever its lanes: a street that widens for a turn lane is still the same
+        /// paving (a seed per profile began a new age and new cracks at 2,089 such places). Which road it is, its number says.</summary>
+        const float CitySeed = 23f;
 
         /// <summary>The track painter's lane ladder (PSXRacingBuilder.TrackLaneLadder, an editor file): as many 12 ft lanes
         /// as leave 0.4 m of shoulder or more; a road too narrow for them has none and its lanes fitted.</summary>

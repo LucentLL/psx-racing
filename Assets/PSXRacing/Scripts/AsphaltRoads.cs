@@ -145,6 +145,7 @@ namespace PSXRacing
             var r = new Roads { map = map, at0 = new double[ne], id = new byte[ne], cls = new byte[ne] };
             var seen = new bool[ne];
             var chain = new List<int>(64); var fwds = new List<bool>(64);
+            var ramps = new List<int[]>();   // the ramps of each chain, in its order
             int Partner(City.CityMap.Edge e, int node)
             {
                 if (t.mitre == null || !t.mitre[node]) return -1;
@@ -208,19 +209,25 @@ namespace PSXRacing
                     r.at0[chain[k]] = fwds[k] ? acc : acc + e.length;
                     acc += e.length;
                 }
+                var links = chain.FindAll(c => map.edges[c].link);
+                if (links.Count > 0) ramps.Add(links.ToArray());
             }
-            for (int i = 0; i < ne; i++)
-            {
-                var e = map.edges[i];
-                if (!e.link || t.branchA == null) continue;
-                int ha = t.branchA[i], hb = t.branchB[i], h = ha >= 0 && !map.edges[ha].link ? ha : hb >= 0 && !map.edges[hb].link ? hb : -1;
-                if (h < 0) continue;
-                int node = h == ha ? e.a : e.b;
-                var H = map.edges[h];
-                double want = r.at0[h] + H.vDir * (H.a == node ? 0f : H.length), have = r.at0[i] + e.vDir * (e.a == node ? 0f : e.length);
-                r.at0[i] += System.Math.Round((want - have) / T) * T;
-                r.id[i] = r.id[h]; r.cls[i] = r.cls[h];
-            }
+            // the first of a ramp's pieces that leaves or joins a road says for all of them (a piece of its own number would
+            // begin a new paving in the middle of the ramp)
+            if (t.branchA != null)
+                foreach (var ramp in ramps)
+                    foreach (int i in ramp)
+                    {
+                        var e = map.edges[i];
+                        int ha = t.branchA[i], hb = t.branchB[i], h = ha >= 0 && !map.edges[ha].link ? ha : hb >= 0 && !map.edges[hb].link ? hb : -1;
+                        if (h < 0) continue;
+                        int node = h == ha ? e.a : e.b;
+                        var H = map.edges[h];
+                        double want = r.at0[h] + H.vDir * (H.a == node ? 0f : H.length), have = r.at0[i] + e.vDir * (e.a == node ? 0f : e.length);
+                        double by = System.Math.Round((want - have) / T) * T;
+                        foreach (int k in ramp) { r.at0[k] += by; r.id[k] = r.id[h]; r.cls[k] = r.cls[h]; }
+                        break;
+                    }
             return r;
         }
 
