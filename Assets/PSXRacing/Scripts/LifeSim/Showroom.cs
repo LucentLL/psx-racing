@@ -122,6 +122,7 @@ namespace PSXRacing.LifeSim
             if (def == null || def.skinNames == null || skin < 0 || skin >= def.skinNames.Length) return null;
             string raw = def.skinNames[skin];
             if (string.IsNullOrEmpty(raw)) return null;
+            if (raw == "sedan_98_512x256") return "CREAM";   // the owner's sheet as delivered; its five other colours carry theirs in the name
             var words = new List<string>();
             foreach (var w in raw.ToLowerInvariant().Split('_', '-', ' ', '.'))
                 if (System.Array.IndexOf(ColourWords, w) >= 0) words.Add(w == "gray" ? "grey" : w);

@@ -687,7 +687,7 @@ const MODELS = [
   // right under the edge and 5 cm past it, silencer into the floor
   { key: 'sedan_98', exhaust: { box: { x: [0.42, 0.63], y: [0.1, 0.22], z: [1.88, 2.3] }, inside: 0.148, y: 0.210, hold: 2.155, silencer: { to: 2.16, y: 0.225 } },
     obj: `${here}/converted/sedan_98_v11/sedan_98_v11.obj`,
-    tex: `${here}/converted/sedan_98_v11`, skins: /^sedan_98_512x256$/, gt4LengthM: 4.680,
+    tex: `${here}/converted/sedan_98_v11`, skins: /^sedan_98(_(white|silver|blue|dark_red|green))?_512x256$/, gt4LengthM: 4.680,
     dropMtl: /^Accord_Clear_Cover$/,
     // the mirrors' feet stood 60 mm further back than the arm needs, before the glass's lower inner corner as the driver
     // sees it: 9 % of the far picture (12-22)
