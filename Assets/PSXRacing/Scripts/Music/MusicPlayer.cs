@@ -225,10 +225,9 @@ namespace PSXRacing
             if (d == null) return;
             d.amb.volume = Mathf.Max(Floor, stem ? k : k * (1f - w)) * TestScale;
             d.top.volume = Mathf.Max(Floor, k * w) * TestScale;
-            bool on = muffle > 0.001f;
-            // log sweep, 22 kHz (nothing is taken away) down to 900 Hz
-            if (on) d.ambLow.cutoffFrequency = d.topLow.cutoffFrequency = 22000f * Mathf.Pow(900f / 22000f, muffle);
-            if (d.ambLow.enabled != on) d.ambLow.enabled = d.topLow.enabled = on;
+            // log sweep, 22 kHz (nothing is taken away) down to 900 Hz. The filters are never switched on or off:
+            // one that is switched on starts from nothing, and that is a click (seen in the recording of 12-22).
+            d.ambLow.cutoffFrequency = d.topLow.cutoffFrequency = 22000f * Mathf.Pow(900f / 22000f, muffle);
         }
 
         /// <summary>The music steps back for a moment: a crash, a voice. Decibels down (6 = half), seconds held.</summary>
@@ -421,7 +420,7 @@ namespace PSXRacing
             s.bypassListenerEffects = true;
             s.bypassReverbZones = true;
             low = go.AddComponent<AudioLowPassFilter>();        // (a filter needs the source on its object first)
-            low.enabled = false;
+            low.cutoffFrequency = 22000f;
             Made?.Invoke(s);
             return s;
         }
