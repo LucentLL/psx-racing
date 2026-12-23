@@ -525,6 +525,7 @@ namespace PSXRacing.City
         // Derived once per process, like the map itself: leaving for the menu
         // and driving back out should not re-place 40,000 buildings.
         static CityMap cachedFor;
+        static bool cachedHouses;
         static Dictionary<long, List<CityBuildings.B>> cachedBuildings;
         static CityMeshes.Trims cachedTrims;
         /// <summary>The trims and building table every tile build reads (set
@@ -609,9 +610,9 @@ namespace PSXRacing.City
             CityPropKit.Prime();   // cars-props-1217: the street-prop kit, before any tile is built
             Map = CityMap.Get();
             if (Map == null) { enabled = false; return; }
-            if (cachedFor != Map)
+            if (cachedFor != Map || cachedHouses != CityMeshes.SmallBldg3On)   // (SMALL BUILDINGS 10: the frontage differs by the houses' letter)
             {
-                cachedFor = Map;
+                cachedFor = Map; cachedHouses = CityMeshes.SmallBldg3On;
                 cachedTrims = TrimsFor(Map);
                 cachedBuildings = CityBuildings.Precompute(Map);
             }

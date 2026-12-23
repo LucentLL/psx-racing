@@ -174,7 +174,7 @@ namespace PSXRacing.City
                         }
                     }
                 }
-                float fTop = floor + 0.2f, tTop = floor + sill;
+                float fTop = floor + Sb10BandUp, tTop = floor + sill;
                 if (hm.stoneTable && front && storeys > 0 && tTop > y0 + 0.3f && tTop < y1 - 1.5f && tTop > groundHi + 0.15f)
                 {
                     // the stone water table: stone from the ground to the ground storey's sills, a ledge on it
@@ -216,10 +216,10 @@ namespace PSXRacing.City
                 if (!houseBrickBase) { if (y1 > y + 0.01f) HousePlain(tm, a, c, y, y1, outward, uPlain, true); return; }   // the frieze over the brick: siding
             }
             // ROUND 2 (PSX_CITY_HOUSEPARTS): a siding house's foundation, concrete to 0.2 m over its floor
-            if (HousePartsOn && s0 == 0 && !foundDone && floor + 0.2f > y0 + 0.05f && floor + 0.2f < y1 - 1.5f)
+            if (HousePartsOn && s0 == 0 && !foundDone && floor + Sb10BandUp > y0 + 0.05f && floor + Sb10BandUp < y1 - 1.5f)
             {
-                HouseFoundation(tm, a, c, y0, floor + 0.2f, outward);
-                y = floor + 0.2f;
+                HouseFoundation(tm, a, c, y0, floor + Sb10BandUp, outward);
+                y = floor + Sb10BandUp;
             }
             // SMALL BUILDINGS 2: corner boards on a siding wall (not a block's inner unit walls)
             if (Sb2Here && !houseUnitInner && HouseNearStreet(houseBrickAt)) Sb2Corners(tm, a, c, y, y1, outward);
@@ -460,7 +460,7 @@ namespace PSXRacing.City
             if (!HouseStepOffRoad(mid, n, u, 1.0f, 0.75f)) return;
             float top = floor - 0.02f;
             if (top <= y0 + 0.05f) return;
-            if (Sb4Flight(tm, centre + u * along + n * hv, n, u, top)) { sb4DoorSteps = tm.props.Count - 1; return; }   // SMALL BUILDINGS 4: a flight of steps
+            if (Sb4Flight(tm, centre + u * along + n * hv, n, u, top)) { sb4DoorSteps = tm.props.Count - 1; sb4DoorPieces = sb4FlightPieces; return; }   // SMALL BUILDINGS 4: a flight of steps
             var st = buckets[(int)Slot.RoofFlat];
             Vector2 s0 = centre + u * (along - 0.75f) + n * hv, s1 = centre + u * (along + 0.75f) + n * hv;
             Vector2 o0 = s0 + n * 1.0f, o1 = s1 + n * 1.0f;

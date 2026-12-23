@@ -502,7 +502,9 @@ namespace PSXRacing.City
             float storey = ((h & 3u) == 0u) ? 4.6f : 2.9f;                        // one in four a storey and a half
             float eave = floor + storey, ridge = eave + hv * (storey > 4f ? 0.75f : 0.55f);
             // the long side to the street: u along the street, v (its normal) toward it
+            sb10Later = true;
             EmitGableHouse(tm, c, rgt, hu, hv, y0, eave, ridge, Slot.FacadeHouse, floor);
+            sb10Later = false;
             if (Sb2Here && hwMap != null)
             {
                 var keep = Bucket.Tint; Bucket.Tint = HouseTintOf(c);
@@ -516,6 +518,7 @@ namespace PSXRacing.City
                     pW = Mathf.Max(left, right);
                 }
                 HousePorch(tm, pm, fwd, rgt, pW, eave, floor, true);
+                sb5Gar = sb5LastGar; if (Sb3Here) Sb10BoxShrubs(tm, c, rgt, new Vector2(-rgt.y, rgt.x), hu, hv); sb5Gar = false;   // SMALL BUILDINGS 10
                 Bucket.Tint = keep;
             }
             tm.houseSeats.Add(new HouseSeat { kind = 3, c = c, u = rgt, hu = hu, hv = hv, y0 = y0, floor = floor });

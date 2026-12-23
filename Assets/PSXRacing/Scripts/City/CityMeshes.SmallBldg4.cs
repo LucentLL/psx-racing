@@ -33,6 +33,8 @@ namespace PSXRacing.City
         // =====================================================================
         /// <summary>The placement of the front door's own steps (HouseDoor): a porch over that door takes them away.</summary>
         static int sb4DoorSteps = -1;
+        /// <summary>How many pieces that flight is, and the last flight drawn.</summary>
+        static int sb4DoorPieces = 1, sb4FlightPieces = 1;
 
         /// <summary>A flight of steps from <paramref name="top"/> down to the drawn ground, its back on the wall (or the deck's
         /// edge) at <paramref name="mid"/>, facing <paramref name="n"/>. False: too low for a flight, or no model (the caller
@@ -43,7 +45,15 @@ namespace PSXRacing.City
             Vector2 q = mid + n * 1.2f, q2 = mid + n * 0.6f;
             float g = Mathf.Min(LatticeY(hwMap, q.x, q.y), LatticeY(hwMap, q2.x, q2.y));
             float rise = top - g;
+            sb4FlightPieces = 1;
+            if (rise > 0.95f && Sb10TwoFlights(tm, mid, n, along, top)) return true;   // SMALL BUILDINGS 10: up to 1.95 m, with a landing
             if (rise < 0.24f || rise > 1.45f || !HouseStepOffRoad(mid, n, along, 1.25f, 0.8f)) return false;
+            return Sb4FlightPiece(tm, mid, n, top, rise, false);
+        }
+
+        /// <summary>One piece of steps, its back at <paramref name="mid"/>, from <paramref name="top"/> down by <paramref name="rise"/>.</summary>
+        static bool Sb4FlightPiece(TileMeshes tm, Vector2 mid, Vector2 n, float top, float rise, bool needRail)
+        {
             uint h = Sb4Hash(houseBrickAt, 313u);
             bool brick = false;
             if (HmReady())
@@ -51,7 +61,7 @@ namespace PSXRacing.City
                 var m = HouseMixOf(houseBrickAt);
                 brick = m.cls == HmBrick || m.cls == HmBrickFront || ((m.found == HmNew || m.found == HmOld) && (h & 1u) == 0u);
             }
-            bool five = rise > 0.78f, rail = rise > 0.62f || ((h >> 2) & 3u) == 0u;
+            bool five = rise > 0.78f, rail = needRail || rise > 0.62f || ((h >> 2) & 3u) == 0u;
             byte kind = (byte)((brick ? CityPropKit.StepsBrick : CityPropKit.StepsConcrete) + (five ? 2 : 0) + (rail ? 1 : 0));
             if (!Sb4Has(kind)) return false;
             float nominal = five ? 0.9f : 0.6f;
@@ -117,7 +127,7 @@ namespace PSXRacing.City
         /// <summary>A porch takes the front door's steps (they would stand inside its deck).</summary>
         static void Sb4PorchTakesDoor(TileMeshes tm)
         {
-            if (sb4DoorSteps >= 0 && sb4DoorSteps < tm.props.Count) tm.props.RemoveAt(sb4DoorSteps);
+            if (sb4DoorSteps >= 0 && sb4DoorSteps < tm.props.Count) { int k = Mathf.Clamp(sb4DoorPieces, 1, sb4DoorSteps + 1); tm.props.RemoveRange(sb4DoorSteps - k + 1, k); }
             sb4DoorSteps = -1;
         }
 

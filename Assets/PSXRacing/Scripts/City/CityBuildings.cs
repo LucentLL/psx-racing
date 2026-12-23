@@ -50,7 +50,7 @@ namespace PSXRacing.City
             // LOW-RISE CLASSES (CityMeshes.LowRise.cs): the real buildings' classes and heights, before anything reads them
             CityMeshes.LowRiseApply(map);
             CityMeshes.Sb3StripHeights(map);   // SMALL BUILDINGS 3 (PSX_CITY_SMALLBLDG3=s): a strip centre is one storey
-            int frontRemoved = 0, frontLowered = 0;
+            int frontRemoved = 0, frontLowered = 0, frontHomes = 0;
 
             // city fuel r1: the filling stations' lots claim their cells
             // before anything else stands (a restaurant, a store, a house)
@@ -88,6 +88,16 @@ namespace PSXRacing.City
                         byte kind = PickProp(e, distUp, e.index,
                             slot * 2 + (side + 1) / 2, ref bw, ref bd, ref bh);
 
+                        // SMALL BUILDINGS 10 (PSX_CITY_SMALLBLDG3=h): a wide road is not a shopping street by its lanes. Of the
+                        // suburbs' 200 km of four lanes and more 76 in 100 metres run past no commercial, retail or industrial land
+                        // (E Woodlawn, Sharon, Sardis, Park Road): brick ranches stand there, well back, not shop boxes.
+                        bool sb10Ranch = CityMeshes.SmallBldg3On && !gable && distUp >= 2600f && e.cls <= 3 && !CityProps.IsHome(kind) && Sb10Homes(map, e, at, side);
+                        if (sb10Ranch)
+                        {
+                            float q1 = Hash01(e.index, slot * 2 + (side + 1) / 2, 21), q2 = Hash01(e.index, slot * 2 + (side + 1) / 2, 22), q3 = Hash01(e.index, slot * 2 + (side + 1) / 2, 23);
+                            kind = 0; gable = true; bh = 4.3f + q3 * 1.0f; bw = 11.5f + q1 * 5.5f; bd = 7.8f + q2 * 2.4f; frontHomes++;
+                        }
+
                         float step = bw + 6f + Hash01(e.index, slot, 3) * 10f;
 
                         if (Hash01(e.index, slot, 4) > keepP) { at += step; continue; }
@@ -97,6 +107,9 @@ namespace PSXRacing.City
                         var nrm = new Vector2(-tan.y, tan.x) * side;
                         float setback = e.HalfMax + 4f + bd * 0.5f
                                       + Hash01(e.index, slot, 5) * 5f;
+                        // (SMALL BUILDINGS 10: a front yard: 13 to 18 m on the wide roads, 7 to 10.5 m on a house street, as measured from the air)
+                        if (CityMeshes.SmallBldg3On && gable && kind == 0)
+                            setback = e.HalfMax + bd * 0.5f + (sb10Ranch ? 13f + Hash01(e.index, slot, 5) * 5f : 7f + Hash01(e.index, slot, 5) * 3.5f);
                         var c = p + nrm * setback;
 
                         // The real buildings own the core.
@@ -164,6 +177,13 @@ namespace PSXRacing.City
             FrontageReport = $"frontage boxes: {placed} placed; low-rise rule (PSX_CITY_LRFRONTAGE {(FrontageRuleOn ? "on" : "off")}): {frontRemoved} removed within {HouseClearM:0} m of a mapped house, {frontLowered} lowered to two storeys";
             Debug.Log($"[City] buildings placed: {placed} (+{landmarks} restaurants, {towers} pack towers on real lots, {map.footprints.Length} footprints; {map.stations.Length} filling stations claimed {stationCells} cells); {FrontageReport}");
             return byTile;
+        }
+
+        /// <summary>SMALL BUILDINGS 10: is this side of the road homes' land? No commercial, retail or industrial parcel 12 or 30 m behind the pavement.</summary>
+        static bool Sb10Homes(CityMap map, CityMap.Edge e, float at, int side)
+        {
+            var t = e.TangentAt(at); var n = new Vector2(-t.y, t.x) * side; var p = e.PointAt(at);
+            return CityMeshes.ParcelKindForTools(map, p + n * (e.HalfMax + 12f), out _) == 0 && CityMeshes.ParcelKindForTools(map, p + n * (e.HalfMax + 30f), out _) == 0;
         }
 
         /// <summary>PSX_CITY_LRFRONTAGE=0: the frontage boxes as they were (a 3-storey block among ranches).</summary>

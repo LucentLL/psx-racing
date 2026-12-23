@@ -42,7 +42,7 @@ namespace PSXRacing.City
             float lim = hu - 0.6f - sb5GarW * 0.5f, dT = Vector2.Dot(sb9Target - centre, u);
             float mid = Mathf.Abs(dT) > lim - 1.2f ? lim * Mathf.Sign(dT) : dT;
             sb5GarA = mid - sb5GarW * 0.5f - 0.16f; sb5GarB = mid + sb5GarW * 0.5f + 0.16f;
-            sb5GarN = v * Mathf.Sign(dV); sb5GarU = u; sb5GarC = centre; sb5GarTop = floor + 2.45f;
+            sb5GarN = v * Mathf.Sign(dV); sb5GarU = u; sb5GarC = centre; sb5GarTop = floor - sb10Rise + 2.45f;
             sb5Gar = true;
         }
 
@@ -193,7 +193,7 @@ namespace PSXRacing.City
             }
             if (at < 0) { Sb9PolyNone++; return false; }
             Vector2 a1 = poly[at], d1 = poly[(at + 1) % poly.Count] - a1; float W1 = d1.magnitude;
-            sb9PolyN = new Vector2(d1.y, -d1.x) / W1; sb9PolyAl = d1 / W1;
+            sb9PolyN = new Vector2(d1.y, -d1.x) / W1; sb9PolyAl = d1 / W1; sb9PolyM = a1 + d1 * 0.5f; sb9PolyW = W1;
             int b1 = Mathf.Max(1, Mathf.RoundToInt(W1 / HouseBayM));
             if (b1 >= 2) sb9DoorAt = a1 + sb9PolyAl * ((b1 / 2) * (W1 / b1));
             else { Sb9Lay(a1 + d1 * 0.5f, sb9PolyAl, sb9PolyN, W1, floor, eave); if (!sb9End) { Sb9PolyNone++; return false; } }
@@ -201,12 +201,17 @@ namespace PSXRacing.City
             return true;
         }
         static bool sb9Poly;
-        static Vector2 sb9PolyN, sb9PolyAl;
+        static Vector2 sb9PolyN, sb9PolyAl, sb9PolyM;
+        static float sb9PolyW;
 
         /// <summary>That door, once the walls stand.</summary>
         static void Sb9PolyDoor(TileMeshes tm, float y0, float floor, float eave)
         {
-            if (sb9Poly) { HouseDoorAt(tm, sb9DoorAt, sb9PolyN, sb9PolyAl, y0, floor, eave); sb5DoorAt = sb9DoorAt; Sb9PolyDoors++; }
+            if (sb9Poly)
+            {
+                HouseDoorAt(tm, sb9DoorAt, sb9PolyN, sb9PolyAl, y0, floor, eave); sb5DoorAt = sb9DoorAt; Sb9PolyDoors++;
+                sb10Porch = false; Sb10Shrubs(tm, sb9PolyM, sb9PolyN, sb9PolyAl, sb9PolyW, false);   // SMALL BUILDINGS 10
+            }
             sb9Poly = false; sb9End = false;
         }
 
@@ -289,7 +294,7 @@ namespace PSXRacing.City
             if (!Sb9Foot(mid, v, floor, eave)) return false;
             int before = tm.props.Count;
             HouseDoorAt(tm, mid, n, v, y0, floor, eave);
-            if (tm.props.Count > before) sb4DoorSteps = tm.props.Count - 1;   // (a porch over it takes them away)
+            if (tm.props.Count > before) { sb4DoorSteps = tm.props.Count - 1; sb4DoorPieces = sb4FlightPieces; }   // (a porch over it takes them away)
             sb5DoorAt = mid; sb5GableDoor = true;
             Sb5GableDoors++;
             return true;

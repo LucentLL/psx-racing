@@ -305,7 +305,7 @@ namespace PSXRacing.City
                     HouseDormer(tm, centre, u, v, sd, nd == 1 ? 0f : (k == 0 ? -0.4f : 0.4f) * hu, hv, eave, slope);
             }
             // ---- the garage door: ranches (one car) and the new houses (two), at one end of the street wall ----
-            if (Sb3Here) { if (sb5Gar) HouseGarageDoor(tm, centre + sb5GarN * hv, sb5GarN, u, hu, floor, sb5GarW, 1f, (sb5GarA + sb5GarB) * 0.5f); }   // SMALL BUILDINGS 3, round 9: where Sb5GarageBegin put it
+            if (Sb3Here) { if (sb5Gar) HouseGarageDoor(tm, centre + sb5GarN * hv, sb5GarN, u, hu, floor - sb10Rise, sb5GarW, 1f, (sb5GarA + sb5GarB) * 0.5f); }   // SMALL BUILDINGS 3, round 9: where Sb5GarageBegin put it
             else if (houseEra != EraPrewar && longFront && 2f * hu >= 10f && ((h >> 16) & 3u) != 0u)
                 HouseGarageDoor(tm, centre + v * (Mathf.Sign(dV) * hv), v * Mathf.Sign(dV), u, hu, floor,
                                 sb5Gar ? sb5GarW : houseEra == EraModern ? 4.9f : 2.7f, ((h >> 18) & 1u) == 0u ? 1f : -1f);
@@ -517,7 +517,7 @@ namespace PSXRacing.City
                     var p = m + along * (pw * (i * 0.5f - 0.5f)) + n * (depth * j + 0.1f);
                     gLo = Mathf.Min(gLo, LatticeY(hwMap, p.x, p.y));
                 }
-            if (floor - gLo > 1.4f || floor < gLo - 0.3f) return;
+            if (floor - gLo > (Sb3Here ? 1.9f : 1.4f) || floor < gLo - 0.3f) return;   // (SMALL BUILDINGS 10: over a crawl space on a sloped lawn)
             // the band its roof meets the wall in (HouseWall's storeys, as laid)
             float avail = eave - floor;
             int storeys = Mathf.Max(1, Mathf.FloorToInt(avail / houseStoreyM + 0.0001f));
@@ -530,6 +530,7 @@ namespace PSXRacing.City
             if (Sb3Here && hF < floor + 2.25f) { pSlope = 0.13f; hF = hW - pSlope * (depth + 0.25f); if (hW >= bandLo && hF >= floor + 2.2f) Sb5LowPorches++; }   // SMALL BUILDINGS 5: a one-storey house's porch, its roof flatter
             if (hW < bandLo || hF < floor + (Sb3Here ? 2.2f : 2.25f)) return;
             if (hasDoor) Sb4PorchTakesDoor(tm);   // SMALL BUILDINGS 4: the door's own steps would stand inside the deck
+            sb10Porch = true; sb10PorchM = m; sb10PorchN = n; sb10PorchW = pw; sb10PorchD = depth;   // SMALL BUILDINGS 10: the shrubs stand before it
             var st = buckets[(int)Slot.RoofFlat];
             Vector2 a0 = m - along * (pw * 0.5f), a1 = m + along * (pw * 0.5f);
             Vector2 f0 = a0 + n * depth, f1 = a1 + n * depth;

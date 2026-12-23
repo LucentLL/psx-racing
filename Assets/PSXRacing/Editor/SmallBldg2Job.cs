@@ -59,9 +59,11 @@ namespace PSXRacing.EditorTools
             try
             {
                 var map = CityMap.Get(); CityMeshes.HouseMixPrime(map);
-                var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
+                var trims = CityMeshes.NodeTrims(map);
+                CityMeshes.SmallBldg3On = false; var procOld = CityBuildings.Precompute(map);
+                CityMeshes.SmallBldg3On = true; var procNew = CityBuildings.Precompute(map);   // (round 10: the frontage differs)
                 var fields = typeof(CityMeshes.TileMeshes).GetFields().Where(f => f.FieldType == typeof(Mesh)).ToArray();
-                var states = new (string, bool, bool)[] { ("old", false, false), ("h", true, false), ("s", false, true), ("hs", true, true) };
+                var states = new (string, bool, bool)[] { ("old", false, false), ("s", false, true), ("h", true, false), ("hs", true, true) };
                 foreach (var (name, c) in new (string, Vector2)[] { ("dilworth", LL(35.2050, -80.8530)), ("millvillage", LL(35.2470, -80.8010)), ("ranch", LL(35.2300, -80.7850)), ("strip", LL(35.1737, -80.8487)), ("tryon start", LL(35.251798, -80.810356)) })
                 {
                     int cx = Mathf.FloorToInt(c.x / CityMeshes.TileSize), cz = Mathf.FloorToInt(c.y / CityMeshes.TileSize);
@@ -70,6 +72,8 @@ namespace PSXRacing.EditorTools
                         for (int s = 0; s < states.Length; s++)
                         {
                             CityMeshes.SmallBldg3On = states[s].Item2; CityMeshes.SmallBldg3StripOn = states[s].Item3; CityMeshes.Sb3StripHeights(map);
+                            var proc = states[s].Item2 ? procNew : procOld;
+                            { var w0 = CityMeshes.Build(map, trims, proc, cx + 40, cz); Kill(w0, fields); }   // (the tables of this state, outside the clock)
                             double t0 = ThreadMs(), kill = 0; long all = 0, top = 0;
                             for (int dz = -1; dz <= 1; dz++)
                                 for (int dx = -1; dx <= 1; dx++)
@@ -164,7 +168,7 @@ namespace PSXRacing.EditorTools
                 }
                 sb.Append("TILE HASHES (every mesh of the tile: positions, UVs, colours, each submesh's triangles)\n").Append(hashes);
                 sb.AppendLine($"SB3 {CityMeshes.SmallBldg3On}: pack-house lots drawn {CityMeshes.Sb3PropHouses}, wings {CityMeshes.Sb3Wings}, storefronts {CityMeshes.Sb3Storefronts}; brick {CityMeshes.SmallBldg2BrickOn}");
-                sb.AppendLine($"SB4 models {CityPropKit.BldgLoaded} of {CityPropKit.BldgKinds}: {CityMeshes.Sb4Counts} (all builds of this process)");
+                sb.AppendLine("SB10 " + CityMeshes.Sb10Counts); sb.AppendLine($"SB4 models {CityPropKit.BldgLoaded} of {CityPropKit.BldgKinds}: {CityMeshes.Sb4Counts} (all builds of this process)");
             sb.AppendLine($"windows {CityMeshes.Sb2Windows} doors {CityMeshes.Sb2Doors} gutters {CityMeshes.Sb2Gutters} corner walls {CityMeshes.Sb2CornerCount} (all builds of this process)");
             }
             catch (System.Exception ex) { sb.AppendLine("COST FAILED " + ex); }
