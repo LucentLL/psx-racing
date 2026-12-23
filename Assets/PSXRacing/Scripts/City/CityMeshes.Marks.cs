@@ -735,7 +735,7 @@ namespace PSXRacing.City
             {
                 if (e.a == e.b || !e.hasLset || (e.lsFlags & 1) == 0) continue;
                 TurnBits(e, out int fwd, out int bwd, out int nF, out int nB);
-                if (fwd == 0 && bwd == 0 && !(TurnLanesOn && TurnLanesAny(e))) continue;   // DOT-3: a shared lane alone is tagged too
+                if (fwd == 0 && bwd == 0 && !(TurnLanesOn && TurnLanesAny(e)) && SurveyBays(e) == null) continue;   // DOT-3: a shared lane alone is tagged too
                 var lay = LineModel.LayoutOf(e);
                 var pr = RoadProfiles.All[e.profile];
                 // the white lane lines of each direction, from its leftmost lane out
@@ -798,7 +798,10 @@ namespace PSXRacing.City
                     foreach (var by in bays)
                     {
                         var ws = by.forward ? wf : wb; int n = by.forward ? nF : nB, ln = by.left ? 0 : n - 1, bits = by.forward ? fwd : bwd;
-                        if (n < 2 || ws.Count != n - 1 || ((bits >> ln) & 1) != 0 || by.s1 - by.s0 < 9f) continue;   // (the lane turns at the junction: marked above)
+                        if (n < 2 || ws.Count != n - 1 || by.s1 - by.s0 < 9f) continue;
+                        // where the same lane also turns at the junction ahead (Quail Hollow Road e410: a bay for the school's drive, then the junction's
+                        // own): only a bay that ends before that lane's own solid line starts
+                        if (((bits >> ln) & 1) != 0 && TurnSolidRun(map, t, e, by.forward, ln, n, 0f, out float j0, out float j1) && (by.forward ? by.s1 > j0 - 6f : by.s0 < j1 + 6f)) continue;
                         AddMark(new PaintMark { style = MkLS, edge = e.index, s0 = Mathf.Max(0f, by.s0), s1 = Mathf.Min(e.length, by.s1), k = ws[by.left ? 0 : n - 2], what = "bay" });
                         MarkStats.lsLines++; MarkStats.lsM += by.s1 - by.s0; lsAny = true;
                         float bm = e.oneway ? pr.shl + (ln + 0.5f) * RoadProfiles.LaneM
