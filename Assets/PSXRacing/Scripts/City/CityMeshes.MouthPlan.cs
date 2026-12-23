@@ -20,12 +20,13 @@ namespace PSXRacing.City
         const float MpMinRUptown = 4.5f, MpMinR = 7.5f;
         struct MpArm { public float left, right; public byte src; }
         static Dictionary<int, MpArm> mpPlan; static bool mpMouthsTried;
-        /// <summary>The corners' planned radii: (node, lower edge, higher edge); and per arm the smallest of its corners (a cluster's corner between arms of two nodes).</summary>
-        static readonly Dictionary<(int, int, int), float> mpR = new Dictionary<(int, int, int), float>();
-        static readonly Dictionary<long, float> mpArmR = new Dictionary<long, float>();
+        /// <summary>The corners' planned radii, by the two arms' ends (MpKey, the lower first).</summary>
+        static readonly Dictionary<(long, long), float> mpR = new Dictionary<(long, long), float>();
         /// <summary>Where the two edge lines of a planned arm's corners meet, metres out from the node: left and right of the way out (the crossing road's own edge).</summary>
         static readonly Dictionary<long, Vector2> mpMeet = new Dictionary<long, Vector2>();
-        public struct MpTally { public int planArms, arms, moved, corners, atMin, patched, nodes; public double metres; }
+        /// <summary>Tools: the nodes whose arms are listed in the log (PSX_CITY_MOUTHWATCH=1220,5011).</summary>
+        static readonly string MpWatch = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHWATCH");
+        public struct MpTally { public int planArms, arms, moved, corners, atMin, forLanes, patched, nodes; public double metres; }
         public static MpTally Mp; public static readonly List<string> MpLog = new List<string>();
         static long MpKey(int edge, bool atB) => ((long)edge << 1) | (atB ? 1L : 0L);
         /// <summary>The middle of town: I-277 and the piece of I-77 that closes the ring, on their inner side.</summary>
@@ -50,57 +51,96 @@ namespace PSXRacing.City
             }
             catch (System.Exception ex) { Debug.LogWarning("[Mouths] charlotte_mouths.bytes not used: " + ex.Message); mpPlan = null; }
         }
-        static bool MpRadius(int edgeA, int na, int edgeB, int nb, out float R)
-        {
-            R = 0f; if (mpArmR.Count == 0) return false; if (na == nb && mpR.TryGetValue((na, Mathf.Min(edgeA, edgeB), Mathf.Max(edgeA, edgeB)), out R)) return true;
-            return false;
-        }
-        /// <summary>A cluster's corner between arms of two of its nodes: no wider than the planned corners of either.</summary>
-        static float MpCapR(CityMap.Edge a, int na, CityMap.Edge b, int nb, float R)
-        {
-            if (na == nb || R <= MedianNoseR + 0.01f) return R; if (mpArmR.TryGetValue(MpKey(a.index, a.b == na), out float ra)) R = Mathf.Min(R, ra); if (mpArmR.TryGetValue(MpKey(b.index, b.b == nb), out float rb)) R = Mathf.Min(R, rb); return R;
-        }
+        static (long, long) MpPair(long a, long b) => a < b ? (a, b) : (b, a);
+        static bool MpRadius(int edgeA, bool atBA, int edgeB, bool atBB, out float R) { R = 0f; return mpR.Count > 0 && mpR.TryGetValue(MpPair(MpKey(edgeA, atBA), MpKey(edgeB, atBB)), out R); }
         /// <summary>Does a planned arm end here, and where do its corners' edge lines meet (left, right of the way out)?</summary>
         internal static bool MpArmMeet(CityMap.Edge e, int node, out Vector2 meet) => mpMeet.TryGetValue(MpKey(e.index, e.b == node), out meet);
 
         /// <summary>The fan's surface under a point (the junction this node draws into); false outside it.</summary>
         internal static bool MpFanY(CityMap map, Trims trims, int node, Vector2 q, out float y) { if (!InsideFanY(map, trims, FanKey(trims, node), q, out y)) return false; y += FanProudM; return true; }
 
-        /// <summary>After the curb returns' trims (JunctionTrims), before the short-edge rescale and the clusters: the planned arms' mouths come in. Edges inside a junction have no plan row, so no cluster changes.</summary>
+        /// <summary>The curb returns' trims by the rule's own radii (none of an earlier pass), then the planned mouths.</summary>
+        static bool[] MpTrims(CityMap map, Trims t) { mpR.Clear(); mpMeet.Clear(); var medianX = JunctionTrims(map, t); MpPull(map, t, medianX); return medianX; }
+        struct MpEnd { public CityMap.Edge e; public int node; public bool row; public MpArm m; public float old, s, need, meetL, meetR; public Vector2 p, u, l, r; public float ang; }
+        /// <summary>After the curb returns' trims (JunctionTrims), before the short-edge rescale and the clusters: the planned arms' mouths come in. A junction's nodes are taken together (the
+        /// same joins BuildJunctionClusters makes); each corner is where two neighbouring arms' edge lines meet, as FanCorners will draw it.</summary>
         static void MpPull(CityMap map, Trims t, bool[] medianX)
         {
-            mpR.Clear(); mpArmR.Clear(); mpMeet.Clear(); Mp = default; MpLog.Clear(); MpLoad(map); if (mpPlan == null) return; Mp.planArms = mpPlan.Count;
-            float minPhi = CurbMinPhiDeg * Mathf.Deg2Rad, maxPhi = CurbMaxPhiDeg * Mathf.Deg2Rad; var arms = new List<(CityMap.Edge e, float ang)>(8);
+            Mp = default; MpLog.Clear(); MpLoad(map); if (mpPlan == null) return; Mp.planArms = mpPlan.Count; int nn = map.nodes.Length;
             bool Row(CityMap.Edge e, int n, out MpArm m) { m = default; return !e.link && t.BranchAt(e, n) < 0 && mpPlan.TryGetValue(e.index << 1 | (e.b == n ? 1 : 0), out m); }
-            for (int n = 0; n < map.nodes.Length; n++)
+            bool Inner(CityMap.Edge e) => e.a != e.b && t.patch[e.a] && t.patch[e.b] && (e.length - t.atA[e.index] - t.atB[e.index] < 0.6f || medianX[e.index] || (mitreFanEdge != null && mitreFanEdge[e.index]));
+            var parent = new int[nn]; for (int i = 0; i < nn; i++) parent[i] = i; int Find(int x) { while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; }
+            if (ClustersOn) foreach (var e in map.edges) if (Inner(e)) { int ra = Find(e.a), rb = Find(e.b); if (ra != rb) parent[Mathf.Max(ra, rb)] = Mathf.Min(ra, rb); }
+            var groups = new SortedDictionary<int, List<int>>();
+            for (int n = 0; n < nn; n++)
             {
-                if (!t.patch[n] || (CrossingNodeFlags != null && CrossingNodeFlags[n])) continue; bool any = false; foreach (int ei in map.nodeEdges[n]) any |= map.edges[ei].a != map.edges[ei].b && Row(map.edges[ei], n, out _); if (!any) continue;
-                if (CpPatched(map, n)) { Mp.patched++; continue; }   // (a surveyed patch has its own corners)
-                arms.Clear(); foreach (int ei in map.nodeEdges[n]) { var e = map.edges[ei]; if (e.a == e.b || medianX[ei]) continue; var d = ArmChordDir(map, e, n); arms.Add((e, Mathf.Atan2(d.y, d.x))); }
-                if (arms.Count < 2) continue; Mp.nodes++;
-                arms.Sort((x, y) => x.ang != y.ang ? x.ang.CompareTo(y.ang) : x.e.index.CompareTo(y.e.index)); float rMin = InsideI277(map.nodes[n]) ? MpMinRUptown : MpMinR; int k = arms.Count;
-                var need = new float[k]; var meet = new Vector2[k]; bool[] free = new bool[k];
-                for (int i = 0; i < k; i++) need[i] = MpClear(map, t, arms[i].e, n, medianX);
-                for (int i = 0; i < k; i++)
+                if (!t.patch[n]) continue; int r = Find(n); if (!groups.TryGetValue(r, out var g)) groups[r] = g = new List<int>(2); g.Add(n);
+            }
+            foreach (var g in groups.Values)
+            {
+                bool any = false, patched = false; foreach (int n in g) { patched |= CpPatched(map, n); foreach (int ei in map.nodeEdges[n]) any |= map.edges[ei].a != map.edges[ei].b && Row(map.edges[ei], n, out _); }
+                if (!any) continue; if (patched) { Mp.patched++; continue; }   // (a surveyed patch has its own corners)
+                float ext = 0f; foreach (int a in g) foreach (int b in g) ext = Mathf.Max(ext, Vector2.Distance(map.nodes[a], map.nodes[b]));
+                if (g.Count > ClusterMaxNodes || ext > ClusterMaxExtentM) foreach (int n in g) MpGroup(map, t, medianX, new List<int> { n }, false, Row, Inner); else MpGroup(map, t, medianX, g, g.Count > 1, Row, Inner);
+            }
+            if (MpWatch != null) foreach (var l in MpLog) foreach (var w in MpWatch.Split(',')) if (l.StartsWith("n" + w + " ")) Debug.Log("[Mouths] " + l);
+            Debug.Log($"[Mouths] {Mp.nodes} junctions without a surveyed patch: {Mp.moved} of {Mp.arms} planned arms moved in, {(Mp.moved > 0 ? Mp.metres / Mp.moved : 0):0.0} m on average; {Mp.corners} corners, {Mp.atMin} at the smallest radius, {Mp.forLanes} wider for the lanes that turn through; {Mp.patched} left to their patch");
+        }
+        /// <summary>Does the corner's arc (radius R, tangent to the two edge lines that meet at X) cut into a road that runs on inside the junction?</summary>
+        static bool MpInLanes(CityMap map, List<CityMap.Edge> ins, Vector2 X, Vector2 uA, Vector2 uB, float phi, float R)
+        {
+            var C = X + (uA + uB).normalized * (R / Mathf.Sin(phi * 0.5f)); float T = R / Mathf.Tan(phi * 0.5f); Vector2 a = X + uA * T - C, b = X + uB * T - C;
+            for (int i = 0; i <= 8; i++)
+            {
+                var d = Vector2.Lerp(a, b, i / 8f); if (d.sqrMagnitude < 1e-6f) continue; var q = C + d.normalized * R;
+                foreach (var e in ins)
                 {
-                    int j = (i + 1) % k; var A = arms[i]; var B = arms[j]; if (A.e == B.e) continue; float phi = Mathf.Repeat(B.ang - A.ang, 2f * Mathf.PI);
-                    if (t.BranchAt(A.e, n) >= 0 || t.BranchAt(B.e, n) >= 0 || phi < minPhi || phi > maxPhi) continue;
-                    float eA = ArmExt(A.e, n, true), eB = ArmExt(B.e, n, false), sin = Mathf.Sin(phi), cos = Mathf.Cos(phi), sA = (eB + eA * cos) / sin, sB = (eA + eB * cos) / sin, tanH = Mathf.Tan(phi * 0.5f);
-                    meet[i].x = sA; meet[j].y = sB; float R0 = CurbRadiusAt(A.e, n, B.e, n, phi); if (R0 <= 0f) continue; float R = R0;
-                    if (R0 > MedianNoseR + 0.01f)
-                    {
-                        bool ka = Row(A.e, n, out var ma), kb = Row(B.e, n, out var mb); if (ka) R = Mathf.Min(R, (ma.left - 0.15f - sA) * tanH); if (kb) R = Mathf.Min(R, (mb.right - 0.15f - sB) * tanH);
-                        if (ka || kb) { float lo = Mathf.Min(rMin, R0); if (R < lo) { R = lo; Mp.atMin++; } Mp.corners++; mpR[(n, Mathf.Min(A.e.index, B.e.index), Mathf.Max(A.e.index, B.e.index))] = R; foreach (var q in new[] { A.e, B.e }) { long key = MpKey(q.index, q.b == n); mpArmR[key] = mpArmR.TryGetValue(key, out float o) ? Mathf.Min(o, R) : R; } }
-                    }
-                    float L = Mathf.Min(R / tanH, CurbMaxTangentM); need[i] = Mathf.Max(need[i], sA + L + 0.15f); need[j] = Mathf.Max(need[j], sB + L + 0.15f);
-                }
-                for (int i = 0; i < k; i++)
-                {
-                    var e = arms[i].e; if (!Row(e, n, out var m)) continue; Mp.arms++; mpMeet[MpKey(e.index, e.b == n)] = meet[i]; ref float at = ref (e.a == n ? t.atA : t.atB)[e.index]; if (need[i] >= at - 0.05f) continue;
-                    if (MpLog.Count < 4000) MpLog.Add($"n{n} e{e.index} '{e.name}' {at:0.0} -> {need[i]:0.0} (plan {m.left:0.0} | {m.right:0.0}, edge lines meet at {meet[i].x:0.0} | {meet[i].y:0.0})"); Mp.moved++; Mp.metres += at - need[i]; at = need[i];
+                    CityElevation.ProjectOn(e, q, out float s); if (s < 0.3f || s > e.length - 0.3f) continue; var t = e.TangentAt(s); float lat = Vector2.Dot(q - e.PointAt(s), new Vector2(-t.y, t.x)); LineModel.Extents(e, s, out float em, out float ep);
+                    if (lat < ep - 0.05f && lat > -em + 0.05f) return true;
                 }
             }
-            Debug.Log($"[Mouths] {Mp.nodes} junction nodes without a surveyed patch: {Mp.moved} of {Mp.arms} planned arms moved in, {(Mp.moved > 0 ? Mp.metres / Mp.moved : 0):0.0} m on average; {Mp.corners} corners, {Mp.atMin} at the smallest radius; {Mp.patched} nodes left to their patch");
+            return false;
+        }
+        delegate bool MpRowOf(CityMap.Edge e, int n, out MpArm m);
+        static void MpGroup(CityMap map, Trims t, bool[] medianX, List<int> g, bool joined, MpRowOf row, System.Func<CityMap.Edge, bool> inner)
+        {
+            var L = new List<MpEnd>(8); var c = Vector2.zero; foreach (int n in g) { c += map.nodes[n] / g.Count; if (CrossingNodeFlags != null && CrossingNodeFlags[n]) return; }
+            foreach (int n in g)
+                foreach (int ei in map.nodeEdges[n])
+                {
+                    var e = map.edges[ei]; if (e.a == e.b || (joined ? inner(e) : medianX[ei]) || t.BranchAt(e, n) >= 0) continue; var x = new MpEnd { e = e, node = n, old = t.TrimAt(e, n) }; x.row = row(e, n, out x.m);
+                    // (the arm where its mouth is about to be: its direction and its edges there)
+                    x.s = x.row ? Mathf.Clamp(Mathf.Max(x.m.left, x.m.right), Mathf.Min(2f, x.old), x.old) : x.old; float s = Mathf.Clamp(e.a == n ? x.s : e.length - x.s, 0f, e.length); x.p = e.PointAt(s); x.u = e.a == n ? e.TangentAt(s) : -e.TangentAt(s); var left = new Vector2(-x.u.y, x.u.x);
+                    LineModel.Extents(e, s, out float em, out float ep); float eL = e.a == n ? ep : em, eR = e.a == n ? em : ep; x.l = x.p + left * eL; x.r = x.p - left * eR; x.need = MpClear(map, t, e, n, medianX); var d = x.p - c; x.ang = d.sqrMagnitude > 0.25f ? Mathf.Atan2(d.y, d.x) : Mathf.Atan2(x.u.y, x.u.x); L.Add(x);
+                }
+            var ins = new List<CityMap.Edge>(4); if (joined) foreach (int n in g) foreach (int ei in map.nodeEdges[n]) { var e = map.edges[ei]; if (e.a == n && e.a != e.b && inner(e)) ins.Add(e); }
+            if (L.Count < 2) return; Mp.nodes++; L.Sort((x, y) => x.ang != y.ang ? x.ang.CompareTo(y.ang) : x.e.index.CompareTo(y.e.index)); float rMin = InsideI277(c) ? MpMinRUptown : MpMinR, minPhi = CurbMinPhiDeg * Mathf.Deg2Rad, maxPhi = CurbMaxPhiDeg * Mathf.Deg2Rad;
+            for (int i = 0; i < L.Count; i++)
+            {
+                int j = (i + 1) % L.Count; var A = L[i]; var B = L[j]; if (!A.row && !B.row) continue; float den = A.u.x * B.u.y - A.u.y * B.u.x; if (Mathf.Abs(den) < 0.05f) continue;
+                // A's left edge line and B's right one: how far back from either mouth they meet
+                var ab = B.r - A.l; float dA = -(ab.x * B.u.y - ab.y * B.u.x) / den, dB = -(ab.x * A.u.y - ab.y * A.u.x) / den, sA = A.s - dA, sB = B.s - dB; if (Mathf.Abs(dA) > 60f || Mathf.Abs(dB) > 60f) continue;
+                float turn = Mathf.Repeat(Mathf.Atan2(B.u.y, B.u.x) - Mathf.Atan2(A.u.y, A.u.x), 2f * Mathf.PI); if (turn < minPhi || turn > maxPhi) continue;   // (the outside of a bend or a road going on: no corner)
+                A.meetL = sA; B.meetR = sB; float R0 = CurbRadiusAt(A.e, A.node, B.e, B.node, turn), tanH = Mathf.Tan(turn * 0.5f), R = R0;
+                if (R0 > 0f)
+                {
+                    if (R0 > MedianNoseR + 0.01f)
+                    {
+                        if (A.row) R = Mathf.Min(R, (A.m.left - 0.15f - sA) * tanH); if (B.row) R = Mathf.Min(R, (B.m.right - 0.15f - sB) * tanH); float lo = Mathf.Min(rMin, R0); if (R < lo) { R = lo; Mp.atMin++; }
+                        // (a road that turns through the junction keeps its lanes: the corner's arc stays outside them)
+                        if (joined) { var X = A.l - A.u * dA; float r = R; while (r < R0 && MpInLanes(map, ins, X, A.u, B.u, turn, r)) r += 0.5f; if (r > R) { R = Mathf.Min(r, R0); Mp.forLanes++; } }
+                        Mp.corners++; mpR[MpPair(MpKey(A.e.index, A.e.b == A.node), MpKey(B.e.index, B.e.b == B.node))] = R;
+                    }
+                    float T = Mathf.Min(R / tanH, CurbMaxTangentM); A.need = Mathf.Max(A.need, sA + T + 0.15f); B.need = Mathf.Max(B.need, sB + T + 0.15f);
+                }
+                L[i] = A; L[j] = B;
+            }
+            foreach (var z in L)
+            {
+                var x = z; if (!x.row) continue; x.need = Mathf.Max(x.need, Mathf.Min(x.s, x.old)); Mp.arms++; mpMeet[MpKey(x.e.index, x.e.b == x.node)] = new Vector2(x.meetL, x.meetR); if (x.need >= x.old - 0.05f) { if (MpWatch != null) MpLog.Add($"n{x.node} e{x.e.index} '{x.e.name}' {x.old:0.0} stays, needs {x.need:0.0} (plan {x.m.left:0.0} | {x.m.right:0.0} src {x.m.src}, edge lines meet at {x.meetL:0.0} | {x.meetR:0.0})"); continue; }
+                if (MpLog.Count < 4000) MpLog.Add($"n{x.node} e{x.e.index} '{x.e.name}' {x.old:0.0} -> {x.need:0.0} (plan {x.m.left:0.0} | {x.m.right:0.0} src {x.m.src}, edge lines meet at {x.meetL:0.0} | {x.meetR:0.0})");
+                Mp.moved++; Mp.metres += x.old - x.need; if (x.e.a == x.node) t.atA[x.e.index] = x.need; else t.atB[x.e.index] = x.need;
+            }
         }
         /// <summary>How far out an arm's own ribbon is clear of every other arm's (the fan's own rule, this arm and the sides that face each other).</summary>
         static float MpClear(CityMap map, Trims t, CityMap.Edge e, int n, bool[] medianX)

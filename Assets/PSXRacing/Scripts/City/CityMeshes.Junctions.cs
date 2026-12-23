@@ -138,7 +138,7 @@ namespace PSXRacing.City
         /// a split or a widening (over 120 deg), or two ramps.</summary>
         public static float CurbRadiusAt(CityMap.Edge a, int na, CityMap.Edge b, int nb, float phi)
         {
-            if (MouthPlanOn && MpRadius(a.index, na, b.index, nb, out float rPlan)) return rPlan;   // MEDIANS-1222: the photo's own corner
+            if (MouthPlanOn && MpRadius(a.index, a.b == na, b.index, b.b == nb, out float rPlan)) return rPlan;   // MEDIANS-1222: the photo's own corner
             // Five Points round 6: a slip lane's island nose (see IslandNoseR)
             if (islandNoseKeys.Count > 0 && islandNoseKeys.Contains(NosePairKey(a.index, b.index))) return IslandNoseR;
             // two ramps meeting (a fork or a merge of links): the corner is a
@@ -169,7 +169,7 @@ namespace PSXRacing.City
                 if (a.oneway && b.oneway && ((a.b == na) != (b.b == nb))) return MedianNoseR;
                 if (through) return 0f;
             }
-            return MouthPlanOn ? MpCapR(a, na, b, nb, CurbRadius(a, b)) : CurbRadius(a, b);
+            return CurbRadius(a, b);
         }
 
         /// <summary>Whether the old rule took this corner for a median's nose

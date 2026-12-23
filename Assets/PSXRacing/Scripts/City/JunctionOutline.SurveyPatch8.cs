@@ -773,8 +773,10 @@ namespace PSXRacing.City
                 foreach (var cw in CitySignals.Crosswalks(map, t))
                 {
                     var ce = map.edges[cw.edge]; bool atA = ce.a == cw.node; float d = atA ? Mathf.Max(cw.sNear, cw.sFar) : ce.length - Mathf.Min(cw.sNear, cw.sFar);
-                    long key = ((long)cw.edge << 1) | (atA ? 0L : 1L); d += CitySignals.CpLeanOf(map, cw) + SpSeamBackM; if (!spSeamFar.TryGetValue(key, out float o) || d > o) spSeamFar[key] = d;
+                    long key = ((long)cw.edge << 1) | (atA ? 0L : 1L); d += CitySignals.CpLeanOf(map, cw) + SpSeamBackM; if (MouthPlanOn) d = Mathf.Max(d, atA ? cw.sStop : ce.length - cw.sStop);   // (MEDIANS-1222) the stop bar hides the seam
+                    if (!spSeamFar.TryGetValue(key, out float o) || d > o) spSeamFar[key] = d;
                 }
+                if (MouthPlanOn) foreach (var j in CitySignals.All(map, t)) if (j.signal && j.approaches != null) foreach (var ap in j.approaches) { long key = ((long)ap.edge << 1) | (map.edges[ap.edge].b == ap.node ? 1L : 0L); if (!spSeamFar.ContainsKey(key)) spSeamFar[key] = map.edges[ap.edge].a == ap.node ? ap.sStop : map.edges[ap.edge].length - ap.sStop; }
             }
             if (!spSeamOf.TryGetValue(e.index, out q))
             {
@@ -782,7 +784,7 @@ namespace PSXRacing.City
                 for (int end = 0; end < 2; end++)
                 {
                     int n = end == 0 ? e.a : e.b; float trim = end == 0 ? t.atA[e.index] : t.atB[e.index];
-                    if (!spSeamFar.TryGetValue(((long)e.index << 1) | (end == 0 ? 0L : 1L), out float d) || d < trim + 0.8f || d > SpSeamMaxM) continue;
+                    if (!spSeamFar.TryGetValue(((long)e.index << 1) | (end == 0 ? 0L : 1L), out float d) || d < trim + (MouthPlanOn ? 0.3f : 0.8f) || d > SpSeamMaxM) continue;
                     // (a short piece: the crosswalk may lie at its far end or on the next one's line - then all of it goes with the junction)
                     float far = e.length - (end == 0 ? t.atB[e.index] : t.atA[e.index]); int o = end == 0 ? e.b : e.a; if (map.nodeEdges[o].Count >= 3 ? d > e.length * 0.6f : d > far + 6f) continue;
                     if (d > far - 1f) d = e.length + 1f;

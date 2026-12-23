@@ -2022,8 +2022,7 @@ namespace PSXRacing.City
             // Five Points round 6: a slip lane's island takes a nose (CurbRadiusAt)
             FindIslandNoses(map, t);
             // roads pass L7 (plan A10): the curb returns' trims
-            var medianX = JunctionTrims(map, t);
-            if (MouthPlanOn) MpPull(map, t, medianX);   // MEDIANS-1222: the mouths where the photographs have them
+            var medianX = MouthPlanOn ? MpTrims(map, t) : JunctionTrims(map, t);   // MEDIANS-1222: the mouths where the photographs have them
             // roads pass L8 (plan A17): the cul-de-sac bulbs
             BulbTrims(map, t);
 
