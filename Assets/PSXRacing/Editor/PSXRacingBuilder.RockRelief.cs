@@ -227,6 +227,15 @@ namespace PSXRacing.EditorTools
         /// a deep one only where the face has the height for it.</summary>
         static float CrestRoom(float under, float hollow) => 0.02f + 0.17f * hollow * Mathf.Clamp01(under / 0.45f) + 0.45f * Mathf.Max(0f, under - 0.9f);
 
+        /// <summary>(rockunder-1223) PSX_ROCKUNDER=0: the blocks' undersides as they were. A block of the relief ended inside one row (0.5 m),
+        /// up to a metre in front of the rock under it: a tenth of all rock faced down, 30 degrees and more, and each such facet stood as a
+        /// hard black square in the face. Now a row stands behind the row over it by a few centimetres at most: half the way the rock under
+        /// a block comes out, half the way the block goes back, by turns along the cut. Steps and ledges stay, nothing hangs.
+        /// Drawn rock and band solid alike: a stage bake, no live row.</summary>
+        internal static readonly bool RockUnderOn = System.Environment.GetEnvironmentVariable("PSX_ROCKUNDER") != "0";
+        /// <summary>How far a row may stand behind the one over it, per metre of height between them.</summary>
+        const float RockUnderSlope = 0.16f;
+
         /// <summary>The relief's columns over the faced chord ending at station <paramref name="k"/>, exactly as
         /// ReliefFace draws them (it draws these): shared by the drawn face and the cut's band solid (PSX_BANKSOLID),
         /// so the solid is built from the very vertices the player sees.</summary>
@@ -309,6 +318,20 @@ namespace PSXRacing.EditorTools
                         if (more <= 0f) continue;
                         cdp[iu] -= more; col[iu] -= inward * more;
                     }
+                }
+                if (RockUnderOn)
+                {
+                    var x = new float[nu + 1]; var back = new float[nu + 1];
+                    for (int iu = 0; iu <= nu; iu++) x[iu] = back[iu] = Vector3.Dot(col[iu] - csm[0], inward);
+                    float Slack(int iu) => RockUnderSlope * Mathf.Max(0f, col[iu + 1].y - col[iu].y);
+                    // the block goes back over the rock under it (over a car's height only; never behind the crest) ...
+                    for (int iu = 1; iu < nu; iu++)
+                        if (col[iu].y - (toeY + 0.5f) > 1.2f) back[iu] = Mathf.Min(Mathf.Max(x[iu], back[iu - 1] - Slack(iu - 1)), Mathf.Max(x[iu], x[nu]));
+                    // ... or the rock under it comes out
+                    float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 0.7f, RNoise(a / 2.9f, 0.47f, seed + 101)));
+                    for (int iu = 1; iu < nu; iu++) back[iu] = Mathf.Lerp(x[iu], back[iu], w);
+                    for (int iu = nu - 1; iu >= 1; iu--) back[iu] = Mathf.Min(back[iu], back[iu + 1] + Slack(iu));
+                    for (int iu = 1; iu < nu; iu++) { cdp[iu] += back[iu] - x[iu]; col[iu] += inward * (back[iu] - x[iu]); }
                 }
                 outCols.Add(new ReliefCol { p = col, uv = cuv, d = cdp, smooth = csm, inward = inward, a = a, toeY = toeY });
             }
