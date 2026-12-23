@@ -973,7 +973,7 @@ namespace PSXRacing.EditorTools
                     }
                     FcRes r;
                     try { sw.Restart(); r = FcAnalyze(map, pl, TileAt); }
-                    catch (Exception ex) { log.AppendLine($"  {pl.id}: FAILED {ex.GetType().Name} {ex.Message}"); r = new FcRes(); }
+                    catch (Exception ex) { log.AppendLine($"  {pl.id}: FAILED {ex.GetType().Name} {ex.Message}" + string.Join(" |", (ex.StackTrace ?? "").Split('\n').Take(6))); r = new FcRes(); }
                     judgeMs += sw.Elapsed.TotalMilliseconds;
                     tsv.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5:0.0}\t{6:0.00}\t{7:0.00}\t{8:0.000}\t{9:0.00}\t{10:0.00}\t{11}\t{12}\t{13}\t{14}\t{15}\t{16}\t{17:0.00}\t{18:0.00}\t{19:0.000}\t{20:0.00}\t{24:0.00}\t{21}\t{22}\t{23}\t{25}\t{26:0.0}\t{27:0.0}\t{28:0.0}\t{29}\t{30}\n",
                         pl.id, pl.kind, pl.node, pl.p.x, pl.p.y, pl.r, r.Score, r.gapM, r.overM2, r.stepM, r.c1M, r.c2, r.c3, r.d, r.e1, r.e2, r.e3, r.f1M, r.f2M, r.raisedM2, r.seamM, r.tris, r.comps, r.at.ToString().Trim(), r.bleedM, r.islN, r.islM2, r.medM2, r.walkM2, r.arrows, r.islAt.ToString().Trim()));

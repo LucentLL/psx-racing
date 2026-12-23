@@ -518,7 +518,7 @@ namespace PSXRacing.City
             }
             if (fade != null) System.IO.File.WriteAllText(fadeTo, fade.ToString());
             SlMs = clock.Elapsed.TotalMilliseconds;
-            Debug.Log($"[SurveyLanes] PSX_CITY_SURVEYLANES: {SlDropped} edges with their lane count changed, {SlShifted} edges' lanes centred on the survey, {SlSides} sides' kerb line to the survey ({SlFloored * SlDs:0} metres held at the lane band) in {SlMs:0} ms");
+            Debug.Log($"[SurveyLanes] PSX_CITY_SURVEYLANES: {SlDropped} edges with their lane count changed, {SlShifted} edges' lanes centred on the survey, {SlSides} sides' kerb line to the survey ({SlFloored * SlDs:0} metres held at the lane band), {LineModel.PocketsHeld} turn lanes kept full to their junction, in {SlMs:0} ms");
         }
 
         /// <summary>How much more than "the lane and 1.4 m" the kerb may have at s because the plan has more at the road's end: what

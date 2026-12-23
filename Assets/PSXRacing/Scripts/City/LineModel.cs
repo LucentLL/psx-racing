@@ -499,7 +499,7 @@ namespace PSXRacing.City
             taggedEdges = new Dictionary<long, List<int>>();
             EasedJoins = 0; EasedDefault = 0; EaseSteps = 0; SplitTapers = 0; HeldJoins = 0; CrossedJoins = 0; JointTapersRaised = JointTapersShort = JointTapersBay = 0; JointTapersAddedM = 0f; JointTaperEdgeSet.Clear(); JointSplitHolds = 0; JointSplitHoldLog.Clear();
             BranchDropHeld = 0; BranchDropFound = 0; BranchDropLog.Clear(); BranchDropHeldAt.Clear();
-            TwoSidedJoins = 0; OuterLaneEnds = 0; RelayJoins = 0; RelayShort = 0; ReShifts = 0; RelayNoseLive = 0; TaperFloorRaised = 0; TaperFloorShort = 0; TaperFloorShortLog.Clear(); RelayHandOvers = 0; RelayBayCross = 0;
+            TwoSidedJoins = 0; PocketsHeld = 0; OuterLaneEnds = 0; RelayJoins = 0; RelayShort = 0; ReShifts = 0; RelayNoseLive = 0; TaperFloorRaised = 0; TaperFloorShort = 0; TaperFloorShortLog.Clear(); RelayHandOvers = 0; RelayBayCross = 0;
             var splitAt = new Dictionary<int, Split>();
             if (map.splt != null) foreach (var sp in map.splt) splitAt[sp.node] = sp;
             // the joins whose two arms agree in width but not in their lines
@@ -615,7 +615,7 @@ namespace PSXRacing.City
                         PropagateShift(map, add, partner, N, n, shiftN, shLen, 0f, 0);
                         int wSide = -fixT * (wForward ? 1 : -1);
                         // (wedlane 11-06) the lane leaves on the branch: W holds its width to the node
-                        if (JointSplitHold(map, add, partner, W, N, n, wSide) || BranchDropAt(map, add, partner, W, N, n, wSide, shiftN)) { HeldJoins++; continue; }   // (round D: LineModel.Joints.cs)
+                        if (JointSplitHold(map, add, partner, W, N, n, wSide) || BranchDropAt(map, add, partner, W, N, n, wSide, shiftN) || PocketHolds(map, W, n, wSide, dMove)) { HeldJoins++; continue; }   // (round D: LineModel.Joints.cs)
                         float len = LengthFor(W, n, wSide, dMove, out bool fromTapr);
                         // an outer TURN lane that ends: its traffic turns off, nobody merges - the bay's taper (8:1 to
                         // 15:1, AASHTO's deceleration-lane taper) at the node, not the merging taper W S that ran it out
@@ -649,6 +649,7 @@ namespace PSXRacing.City
                         if (rest > 0.005f)
                         {
                             int wSide = openT * (wForward ? 1 : -1);
+                            if (PocketHolds(map, W, n, wSide, rest)) continue;
                             float len = LengthFor(W, n, wSide, rest, out bool fromTapr);
                             EasedJoins++; if (!fromTapr) EasedDefault++;
                             Propagate(map, add, partner, W, n, wSide, rest, len, 0f, N, (W.a == n) == (N.a == n), 0);
@@ -665,7 +666,7 @@ namespace PSXRacing.City
                     if (Mathf.Abs(d) <= 0.005f) continue;
                     var W = d > 0f ? E : O; var N = d > 0f ? O : E;
                     int wSide = d > 0f ? eSide : oSide;
-                    if (JointSplitHold(map, add, partner, W, N, n, wSide) || BranchDropAt(map, add, partner, W, N, n, wSide)) continue;   // (wedlane 11-06; round D: LineModel.Joints.cs)
+                    if (JointSplitHold(map, add, partner, W, N, n, wSide) || BranchDropAt(map, add, partner, W, N, n, wSide) || PocketHolds(map, W, n, wSide, Mathf.Abs(d))) continue;   // (wedlane 11-06; round D: LineModel.Joints.cs)
                     float len = LengthFor(W, n, wSide, Mathf.Abs(d), out bool fromTapr);
                     if (len < 0.5f) { EaseSteps++; continue; }
                     EasedJoins++; if (!fromTapr) EasedDefault++;
@@ -1951,6 +1952,21 @@ namespace PSXRacing.City
                 float a = (lenE < 0.5f ? 0f : lenE) + (lenO < 0.5f ? 0f : lenO);
                 if (a < lenE0 + lenO0 - 0.01f) { lenE = lenE0; lenO = lenO0; RelayNoseLive++; }
             }
+            // (LANES-7) where a photograph shows how soon a road has its lanes, the relay is no longer than that on it (Steele Creek e7651: full
+            // 12 m past the joint, drawn over 62 m of its 69); never steeper than 1 in 8 in all, the rest on the other arm
+            {
+                bool kE = CityMeshes.SurveyOpenM(E.index, E.a == n, out float mE), kO = CityMeshes.SurveyOpenM(O.index, O.a == n, out float mO);
+                if (kE || kO)
+                {
+                    float least = Mathf.Max(BayCrossMinM, 8f * move);
+                    if (kE) lenE = Mathf.Min(lenE, Mathf.Max(6f, mE));
+                    if (kO) lenO = Mathf.Min(lenO, Mathf.Max(6f, mO));
+                    if (!kE) lenE = Mathf.Max(lenE, Mathf.Min(rE, least - lenO));
+                    if (!kO) lenO = Mathf.Max(lenO, Mathf.Min(rO, least - lenE));
+                    if (lenE + lenO < least) lenE = Mathf.Min(rE, least - lenO);
+                    if (lenE + lenO < least) lenO = Mathf.Min(rO, least - lenE);
+                }
+            }
             // a share under half a metre is no taper: the other arm takes it all
             if (lenE < 0.5f) lenE = 0f;
             if (lenO < 0.5f) lenO = 0f;
@@ -2468,6 +2484,24 @@ namespace PSXRacing.City
             int bits = forward ? wf : wb, n = forward ? nF : nB;
             return n >= 2 && (bits & (1 << (n - 1))) != 0;
         }
+
+        /// <summary>(LANES-7, 12-23) A TURN LANE STANDS FULL AT ITS OWN STOP LINE. The road across the junction has not got the lane, so the join
+        /// eased it away towards the very junction it turns at (Sardis Road e20190: three lanes back at the pocket's start, none left at the
+        /// bar). On a planned road the lanes whose traffic turns at this node keep their width to it; the road across begins with its own.</summary>
+        static bool PocketHolds(CityMap map, CityMap.Edge W, int n, int wSide, float d)
+        {
+            if (!CityMeshes.SurveyLanesOn || W.plan == null || !W.hasLset || (W.lsFlags & 1) == 0 || W.a == W.b) return false;
+            var arms = map.nodeEdges[n]; if (arms == null || arms.Count < 3) return false;
+            bool forward = W.b == n; if (!forward && W.oneway) return false;        // the traffic that arrives
+            CityMeshes.TurnOnly(W, out int wf, out int wb, out int nF, out int nB, out _);
+            int bits = forward ? wf : wb, cnt = forward ? nF : nB; if (cnt < 2 || bits == 0) return false;
+            bool left = wSide == (forward ? 1 : -1); int k = 0;                       // (+ is left of a->b)
+            while (k < cnt - 1 && (bits & (1 << (left ? k : cnt - 1 - k))) != 0) k++;
+            if (k == 0 || d > k * RoadProfiles.LaneM + 0.35f) return false;
+            PocketsHeld++;
+            return true;
+        }
+        public static int PocketsHeld;
 
         static float LengthFor(CityMap.Edge w, int node, int side, float dw, out bool fromTapr)
         {

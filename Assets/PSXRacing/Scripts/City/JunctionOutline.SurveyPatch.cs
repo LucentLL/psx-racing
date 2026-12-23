@@ -1656,6 +1656,11 @@ namespace PSXRacing.City
             float s = js.nodes.Contains(e.a) ? Mathf.Min(row, e.length) : Mathf.Max(0f, e.length - row);
             return PlannedWalkW(map, e, side, s) >= 1f;
         }
+        /// <summary>(LANES-7) An arm's way out of its junction, off its road: a patch read from the plan file carries no centre line of its arms.</summary>
+        static Vector2 SpArmDir(CityMap.Edge e, bool fromA)
+        {
+            float L = Mathf.Min(20f, e.length); return (fromA ? e.PointAt(L) - e.PointAt(0f) : e.PointAt(e.length - L) - e.PointAt(e.length)).normalized;
+        }
         /// <summary>(PATCH-1) A free run of a survey patch (from arm a's left row end to arm b's right row end): true when it
         /// is laid flush (no kerb: grass to the pavement's edge) - neither arm has a kerb or walk on that side.</summary>
         static bool SpFlushRun(CityMap map, JunctionSurfaces.Built js, List<Vector2> cp, HashSet<long> walked, out bool skip)
@@ -1674,7 +1679,7 @@ namespace PSXRacing.City
             var ea = map.edges[A.id]; var eb = map.edges[B.id];
             // (ROADSALL) between a divided road's two halves the ground is the medians' pass's (its island, its pavement before the nose): a verge laid here
             // stood through that pavement as a blade of grass (n4013, n962)
-            if (SpGen8On && MedianSolidOn && ea.oneway && eb.oneway && !ea.link && !eb.link && A.fromA != B.fromA && (r.rowL[ia] - r.rowR[ib]).magnitude < MsMaxM && Vector2.Dot((A.C[A.C.Count - 1] - A.C[0]).normalized, (B.C[B.C.Count - 1] - B.C[0]).normalized) > 0.5f && HasTwin(map, A.fromA ? ea : eb, A.fromA ? Mathf.Clamp01(js.rowOf.TryGetValue(A.id, out float t1) ? (t1 + 3f) / ea.length : 0.5f) : Mathf.Clamp01(js.rowOf.TryGetValue(B.id, out float t2) ? (t2 + 3f) / eb.length : 0.5f))) { skip = true; return false; }
+            if (SpGen8On && MedianSolidOn && ea.oneway && eb.oneway && !ea.link && !eb.link && A.fromA != B.fromA && (r.rowL[ia] - r.rowR[ib]).magnitude < MsMaxM && Vector2.Dot(SpArmDir(ea, A.fromA), SpArmDir(eb, B.fromA)) > 0.5f && HasTwin(map, A.fromA ? ea : eb, A.fromA ? Mathf.Clamp01(js.rowOf.TryGetValue(A.id, out float t1) ? (t1 + 3f) / ea.length : 0.5f) : Mathf.Clamp01(js.rowOf.TryGetValue(B.id, out float t2) ? (t2 + 3f) / eb.length : 0.5f))) { skip = true; return false; }
             // an arm's left (leaving the node) is its edge's left (+1) when it leaves the edge's a end
             float ra = js.rowOf.TryGetValue(A.id, out float x1) ? x1 : 0f, rb = js.rowOf.TryGetValue(B.id, out float x2) ? x2 : 0f;
             // (PATCH-6) the plan's walk at the row or up to 9 m out from it (a walk that stops short of the corner still has its
