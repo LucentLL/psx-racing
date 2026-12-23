@@ -151,7 +151,8 @@ namespace PSXRacing.EditorTools
         }
 
         static Button Find(string name) =>
-            Object.FindObjectsByType<Button>().FirstOrDefault(b => b != null && b.isActiveAndEnabled && b.gameObject.name.StartsWith(name));
+            // (the whole name first: "Key_D" is also how "Key_DASH" begins)
+            Object.FindObjectsByType<Button>().Where(b => b != null && b.isActiveAndEnabled && b.gameObject.name.StartsWith(name)).OrderBy(b => b.gameObject.name == name ? 0 : 1).FirstOrDefault();
 
         /// <summary>Press the button of this name, as the player would; false = it is not there or it is dead.</summary>
         bool Press(string name, string what)

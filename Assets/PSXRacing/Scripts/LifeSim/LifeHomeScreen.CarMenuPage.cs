@@ -9,11 +9,11 @@ namespace PSXRacing.LifeSim
     /// </summary>
     public partial class LifeHomeScreen
     {
-        /// <summary>Something on this car asks for a decision (a fault to repair, an engine to replace).</summary>
-        static bool CarHasWork(OwnedCar car) => KnownFaults(car) > 0 || car.engineBlown || LifeRules.EngineJobOffered(car);
+        /// <summary>An engine to replace: the one thing that still needs a second screen (its jobs, and how it died). Known faults are a door to REPAIRS.</summary>
+        static bool CarHasWork(OwnedCar car) => car.engineBlown || LifeRules.EngineJobOffered(car);
 
         /// <summary>What the stage leaves under itself: the two rows of buttons, and the line or the pager.</summary>
-        static float CarMenuReserve(OwnedCar car) => 104f + (CarHasWork(car) || !CarMenuWide ? PagerFoot - 4f : 32f);
+        static float CarMenuReserve(OwnedCar car) => 104f + (CarHasWork(car) || !CarMenuWide ? PagerFoot - 4f : KnownFaults(car) > 0 ? 46f : 34f);
 
         static bool CarMenuWide => HomeMenu.On && Showroom.On && Showroom.BandBeside(ColW, BodyH);
 
@@ -31,12 +31,15 @@ namespace PSXRacing.LifeSim
         bool CarMenuSide(OwnedCar car)
         {
             var free = Showroom.SideFree;   // x, top, width, height
-            if (!CarMenuWide || free.width < 200f || free.height < 130f) return false;
-            float x = free.x, w = free.width, y = free.y - 4f, room = free.height - 4f;
+            if (!CarMenuWide || free.width < 200f || free.height < 96f) return false;
+            // A phone's short column: six bars and nothing else. The faults are on the button under the stage, a low
+            // coolant tank in the line there, and a debug career's bench beside them.
+            bool shortOne = free.height < 154f;
+            float x = free.x, w = free.width, y = free.y - (shortOne ? 0f : 4f), room = free.height - (shortOne ? 0f : 4f);
             const float PillH = 26f;
             int known = KnownFaults(car);
-            bool bench = S.debugMode;
-            float bars = room - PillH - 6f - (bench ? 32f : 0f), pitch = Mathf.Clamp(bars / 7f, 17f, 25f);
+            bool bench = S.debugMode && !shortOne;
+            float bars = room - (shortOne ? 0f : PillH + 6f) - (bench ? 32f : 0f), pitch = Mathf.Clamp(bars / (shortOne ? 6f : 7f), shortOne ? 16f : 17f, 25f);
             void Bar(string label, float value, bool exact = false)
             {
                 float at = y;
@@ -54,8 +57,9 @@ namespace PSXRacing.LifeSim
             Bar("TIRES", car.tires);
             Bar("BODY", car.carHP);
             Bar("PAINT", car.paint);
-            Bar("COOLANT", car.coolant);
+            if (!shortOne) Bar("COOLANT", car.coolant);
             Bar("FUEL", car.fuel, true);
+            if (shortOne) return true;
             y -= 4f;
             string says = known > 0 ? known + (known == 1 ? " KNOWN FAULT" : " KNOWN FAULTS") : "NO KNOWN FAULTS";
             CdPill(null, says, x + CdPillW(says), y, known > 0 ? StBadBg : StNoneBg, PillH);
@@ -72,11 +76,27 @@ namespace PSXRacing.LifeSim
             return true;
         }
 
-        /// <summary>A car with nothing to decide: one line under its buttons, and the page is done.</summary>
+        /// <summary>One line under the buttons, and the page is done: the known faults as the door to REPAIRS, what is under way, the fuel.</summary>
         bool CarMenuLine(OwnedCar car, ref float y, bool away)
         {
             if (CarHasWork(car)) return false;
             var bits = new System.Collections.Generic.List<string>();
+            int known = KnownFaults(car);
+            float left = 0f, lineH = known > 0 ? 40f : 28f;
+            if (known > 0)
+            {
+                left = Mathf.Min(560f, ColW * 0.45f);
+                CdAction("Btn_REPAIRS", "REPAIR WHAT IS WRONG  ·  " + known + (known == 1 ? " KNOWN FAULT" : " KNOWN FAULTS"), null, ColL, y + 4f, left, 40f, StBadBg,
+                    () => OpenRepairs(car, "carmenu"), null, 22);
+                left += 14f;
+            }
+            if (S.debugMode && Showroom.SideFree.height < 154f)   // (the bench, where the column beside the stage is too short for it)
+            {
+                var captured = car;
+                MenuKit.Button(body, BenchCaption, new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL + left, 170f), y + 4f), new Vector2(170f, lineH), () => OpenBench(captured), 14,
+                    new Color(0.26f, 0.14f, 0.34f, 1f));
+                left += 184f;
+            }
             Color ink = EvSilver;
             int jobs = 0;
             foreach (var p in S.pendingParts)
@@ -88,7 +108,7 @@ namespace PSXRacing.LifeSim
                 ink = MenuKit.Accent;
             }
             if (jobs > 1) bits.Add("+ " + (jobs - 1) + " MORE");
-            if (jobs == 0) bits.Add("ONLY AN INSPECTION FINDS FAULTS");
+            if (jobs == 0 && known == 0) bits.Add("ONLY AN INSPECTION FINDS FAULTS");
             if (car.coolant < CoolingModel.CoolantLowPct) { bits.Add("THE OVERFLOW TANK READS LOW"); ink = MenuKit.Accent; }
             else if (CoolingModel.Health(car) <= 70f) bits.Add("THE COOLING IS TIRED");
             var fuel = FuelProfile.For(car);
@@ -101,7 +121,7 @@ namespace PSXRacing.LifeSim
                 bw = Mathf.Min(300f, ColW * 0.3f);
                 bool can = S.money >= CoolingModel.CoolantTopUpCost;
                 var b = MenuKit.Button(body, "TOP UP COOLANT  " + MenuKit.Money(CoolingModel.CoolantTopUpCost), new Vector2(0.5f, 1f),
-                    new Vector2(MenuKit.ColLeft(ColR - bw, bw), y + 6f), new Vector2(bw, 32f), can ? (UnityEngine.Events.UnityAction)(() =>
+                    new Vector2(MenuKit.ColLeft(ColR - bw, bw), y + 4f), new Vector2(bw, Mathf.Max(32f, lineH)), can ? (UnityEngine.Events.UnityAction)(() =>
                     {
                         string err = LifeRules.TopUpCoolant(S, car);
                         LifeSimManager.Save(); Rebuild();
@@ -110,8 +130,11 @@ namespace PSXRacing.LifeSim
                 b.gameObject.name = "Btn_TOP_UP_COOLANT";
                 bw += 14f;
             }
-            EvLine(string.Join("  ·  ", bits.ToArray()), 20, ColL + 2f, y + 4f, ColW - bw - 4f, 28f, ink, TextAnchor.MiddleLeft, false);
-            y -= 30f;
+            // (what does not fit beside the buttons is left out from the end, never squeezed to nothing)
+            float tw = ColW - bw - left - 4f;
+            while (bits.Count > 1 && EvTextW(string.Join("  ·  ", bits.ToArray()), 20, false) * 0.7f > tw) bits.RemoveAt(bits.Count - 1);
+            if (tw > 120f && bits.Count > 0) EvLine(string.Join("  ·  ", bits.ToArray()), 20, ColL + left + 2f, y + 4f, tw, lineH, ink, TextAnchor.MiddleLeft, false);
+            y -= lineH + 2f;
             return true;
         }
 

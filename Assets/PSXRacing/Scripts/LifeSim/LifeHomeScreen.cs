@@ -3451,7 +3451,7 @@ namespace PSXRacing.LifeSim
             {
                 Row("DRIVETRAIN", DrvSide(spec, car));
                 Row("POWER", CarSpec.ToHp(Upgrades.EffectiveHp(car, spec)) + " hp");
-                Row("WEIGHT", Upgrades.EffectiveKg(car, spec) + " kg");
+                Row("WEIGHT", Upgrades.WeightText(Mathf.RoundToInt(Upgrades.EffectiveKg(car, spec))));
             }
             Row("ODOMETER", car.odoMiles.ToString("N0") + " mi");
             Row("ENGINE", car.engineBlown ? "DESTROYED" : Mathf.RoundToInt(car.engine) + "%");
@@ -6570,7 +6570,7 @@ namespace PSXRacing.LifeSim
                 "Test drives with the salesman riding along. Nothing disclosed — bring questions.",
                 15, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 MenuKit.Dim, 820f);
-            y -= 30f;
+            y -= stripNamed ? 38f : 30f;   // (clear of the PRICE of the column beside the stage)
             RelationsDealLine("dealer", ref y);   // the salesman's price follows the standing (round RELATIONS)
 
             // THE SHOWROOM: the lot one car at a time first, the trade-in under it

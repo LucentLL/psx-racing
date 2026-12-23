@@ -1135,7 +1135,7 @@ namespace PSXRacing.EditorTools
                 fault.hidden = false;
                 fault.diagnosed = true;
                 car.faults.Add(fault);
-                SetTab("carmenu");
+                SetTab("repairs");   // MENUS-1222: the known faults with their prices are the REPAIRS page
                 yield return Frames(5);
                 cash = S.money;
                 var fq = FaultCatalog.GetQuote(S, car, fault, FaultCatalog.Venue.Mechanic);
@@ -1291,7 +1291,7 @@ namespace PSXRacing.EditorTools
                 fault.hidden = false;
                 fault.diagnosed = true;
                 car.faults.Add(fault);
-                SetTab("carmenu");
+                SetTab("repairs");   // MENUS-1222: the known faults with their prices are the REPAIRS page
                 yield return Frames(5);
                 cash = S.money;
                 yield return ClickText("MECH ", v => ok = v);
