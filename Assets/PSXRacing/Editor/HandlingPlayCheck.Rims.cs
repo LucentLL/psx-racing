@@ -17,7 +17,7 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public partial class HandlingPlayCheckRunner
     {
-        const int QCrop = 340, QFrames = 8;
+        const int QCrop = 420, QFrames = 8;
 
         Camera qCam;
         /// <summary>A camera beside the car, following it: both wheels of one side, the front one crossing the middle.</summary>
