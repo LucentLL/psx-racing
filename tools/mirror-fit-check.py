@@ -67,7 +67,7 @@ for key,a in rows.items():
         al=np.full(shape,-9.); raster(pl(H[~own]),dz(H[~own]),org,shape,px,al); poke=(gm&~dil(al>-8,2)).sum()*px*px*1e4 if (al>-8).sum()>gm.sum()*.8 else 0.   # glass past the housing's outer edge
         out.append((key,'L' if s==0 else 'R',seed.sum()*px*px*1e4,rim,rim+5,gm.sum()*px*px*1e4,lost,poke))
 # known and open on 12-22: gap (cm2) or glass (mm over the lip) of today; a car may get better, not worse. Take a row out when its mesh is repaired.
-KNOWN={"pony_coupe_96":(12.5,1),"landrover":(11,1),"viper_gts":(5.6,1),"mustang_67":(1.8,1),"mb_pagoda":(1.5,1),"charger_69":(1.4,1),"daytona_69":(1.4,1),"nissan_180sx":(1.3,1),"fastback_96":(.6,1.0),"gt_liftback_88":(.6,1.0),"classic_roadster":(.6,7.5),"charger_70":(.6,2.5)}
+KNOWN={"landrover":(11,1),"mustang_67":(1.8,1),"mb_pagoda":(1.5,1),"charger_69":(1.4,1),"daytona_69":(1.4,1),"nissan_180sx":(1.3,1),"fastback_96":(.6,1.0),"gt_liftback_88":(.6,1.0),"classic_roadster":(.6,7.5),"charger_70":(.6,2.5)}
 bad=0
 for key,side,gap,rim,_,area,lost,poke in sorted([o for o in out if o[1]],key=lambda r:-r[2]):
     proud=0 if rim!=rim else max(0,-(rim+INSET)); g,p=KNOWN.get(key,(.6,1.0)); fail=gap>g or proud>p or (lost>.1 and key not in KNOWN) or (poke>1.5 and key not in KNOWN); bad+=fail
