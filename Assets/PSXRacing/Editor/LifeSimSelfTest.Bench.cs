@@ -230,7 +230,7 @@ namespace PSXRacing.EditorTools
 
             // The computer's pages and the car's own after the missed look.
             leaks = 0;
-            foreach (var tab in new[] { "carmenu", "service", "garage", "main", "specs" })
+            foreach (var tab in new[] { "carmenu", "repairs", "service", "garage", "main", "specs" })
             {
                 var a = new string[2];
                 for (int k = 0; k < 2; k++)
@@ -287,7 +287,7 @@ namespace PSXRacing.EditorTools
                         Check(flaws == k, id + (k == 0 ? " right" : " wrong") + ": flaws kept", flaws);
                         ok = Workbench.CallDone(s, car, f);
                         sb.Append("called done\n").Append(BenchVisible(s, car, null));
-                        foreach (var tab in new[] { "inspect", "carmenu", "service", "garage", "main" })
+                        foreach (var tab in new[] { "inspect", "carmenu", "repairs", "service", "garage", "main" })
                             sb.Append(tab).Append('\n').Append(BenchPage(tab, car, comp, tab == "inspect" ? subKey : "", "", null));
                         var left = car.faults.FindAll(x => x.id == id);
                         bool truth = k == 0 ? left.Count == 0
@@ -331,7 +331,7 @@ namespace PSXRacing.EditorTools
                     sb.Append(BenchPage("inspect", car, comp, subKey, id, null));
                     Check(Workbench.CallDone(s, car, f), id + (k == 0 ? " right" : " wrong") + " is called done");
                     sb.Append(BenchVisible(s, car, null)).Append("value ").Append(CarMarket.CarValue(car));
-                    foreach (var tab in new[] { "inspect", "carmenu", "service", "garage" }) sb.Append(tab).Append('\n').Append(BenchPage(tab, car, comp, "", "", null));
+                    foreach (var tab in new[] { "inspect", "carmenu", "repairs", "service", "garage" }) sb.Append(tab).Append('\n').Append(BenchPage(tab, car, comp, "", "", null));
                     seen[k] = sb.ToString();
                     Check(Workbench.KnownRow(car, id) == null, id + (k == 0 ? " right" : " wrong") + ": neither row is left on the list");
                     Check(car.faults.FindAll(x => x.id == id).Count == k, id + (k == 0 ? " right: none left" : " wrong: one left, hidden"), car.faults.FindAll(x => x.id == id).Count);
