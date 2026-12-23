@@ -125,7 +125,7 @@ namespace PSXRacing
         static void Put(Material m, Was w, bool now)
         {
             w.now = now;
-            if (w.town != null) { m.mainTexture = now ? townSheet : w.town; m.color = now ? Color.white : w.tint; }
+            if (w.town != null) { m.mainTexture = now ? townSheet : w.town; m.color = now ? Color.white : w.tint; PSXTexDecode.Stamp(m); }   // the two sheets are stored differently (raw / sRGB): the decode flag goes with the picture
             m.mainTextureScale = now ? Vector2.one * (w.town != null ? w.rep : VergeNew) : w.scale;
             if (m.HasProperty("_BlendTex")) m.SetTexture("_BlendTex", now ? m.mainTexture : w.blendTex);
             if (m.HasProperty("_BlendParams")) m.SetVector("_BlendParams", now ? new Vector4(1f / 6.7f, 9f, 0.45f, 1f) : w.blend);
