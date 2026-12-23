@@ -143,6 +143,18 @@ namespace PSXRacing.EditorTools
 
         sealed class McPlace { public int e; public float s0, s1; public Vector2 at; public float hole, flush, lane, paint; public int open, bits, n; public string why = ""; public float gap; public float Score => hole * 2f + flush * 1f + lane * 4f + open * 0.5f + bits * 2f + paint * 2f; }
 
+        /// <summary>Every run of retaining wall beside a track in the city (CityRail.WallRuns) -> PSX_MC_DIR/railwalls.tsv.</summary>
+        public static void RunRailWalls()
+        {
+            int code = 0; string dir = FcEnv("PSX_MC_DIR") ?? "Screenshots/City/medians"; Directory.CreateDirectory(dir); var go = new GameObject("~railwalls");
+            try
+            {
+                var map = CityMap.Get(); var world = go.AddComponent<CityWorld>(); world.EnsureRing(new Vector3(0f, 0f, 0f), 0); world.DropAll(); var l = CityRail.WallRuns(map, world.NodeTrims, new Dictionary<long, List<CityBuildings.B>>());
+                l.Insert(0, "way\tkind\tside\tx\tz\tlen\th\ttorn\tbridge\tedge\tpast\troad"); File.WriteAllText(Path.Combine(dir, "railwalls.tsv"), string.Join("\n", l.ToArray()) + "\n"); Debug.Log("[railwalls] " + (l.Count - 1) + " runs");
+            }
+            catch (System.Exception ex) { Debug.LogException(ex); code = 1; }
+            UnityEngine.Object.DestroyImmediate(go); if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+        }
         /// <summary>Every arm of every signalised junction as text, for tools/city/walk_arms.py: PSX_MC_DIR, PSX_MC_TAG -> arms_TAG.tsv. mouth: the arm's arc
         /// position where the junction's slab ends, from its node; ux, uz: out of the junction; el, er: the pavement left and right of the map line, looking
         /// out; cw: a crosswalk stands there now, from near to far (metres from the node), why: why not.</summary>
