@@ -169,7 +169,7 @@ namespace PSXRacing.EditorTools
                 st.Sort((a, b) => a.tz != b.tz ? a.tz.CompareTo(b.tz) : a.tx != b.tx ? a.tx.CompareTo(b.tx) : a.e != b.e ? a.e.CompareTo(b.e) : a.s.CompareTo(b.s));
                 KcAcc kc = null; HashSet<(int tz, int tx)> kcTiles = null; if (FcEnv("PSX_MC_CORNERS") != "0") { kc = new KcAcc { map = map, near = near }; kcTiles = KcTiles(map, near, pk, pn); CityMeshes.KrTrace = r => kc.recs.Add(r); }   // the kerb returns on the same tiles
                 Console.WriteLine($"[MC] {st.Select(q => (q.tz, q.tx)).Distinct().Count()} tiles with pairs, {(kcTiles != null ? kcTiles.Count : 0)} with junctions, {(kcTiles != null ? st.Select(q => (q.tz, q.tx)).Concat(kcTiles).Distinct().Count() : 0)} in all");
-                var swept = new StringBuilder("slot\tx\tz\tm2\n"); CityMeshes.CiSweepTrace = (n, p, a) => { if (a > 0.02f) swept.Append(string.Format(inv, "{0}\t{1:0.0}\t{2:0.0}\t{3:0.00}\n", n, p.x, p.z, a)); };
+                var swept = new StringBuilder("slot\tx\tz\tm2\n"); CityMeshes.MsBesideAt = new List<(int, int, Vector2)>(); CityMeshes.CiSweepTrace = (n, p, a) => { if (a > 0.02f) swept.Append(string.Format(inv, "{0}\t{1:0.0}\t{2:0.0}\t{3:0.00}\n", n, p.x, p.z, a)); };
                 var trace = new StringBuilder(); if (dump) CityMeshes.MsTrace = x => trace.Append(x).Append('\n');
                 var cache = new Dictionary<long, McTile>(); int row = int.MinValue, built = 0; var clock = System.Diagnostics.Stopwatch.StartNew();
                 McTile At(float x, float z)
@@ -250,7 +250,7 @@ namespace PSXRacing.EditorTools
                     rows.Sum(r => r.hole), rows.Sum(r => r.flush), rows.Sum(r => r.lane), rows.Sum(r => r.open), rows.Sum(r => r.paint), rows.Count(r => r.Score >= 5f), rows.Count(r => r.Score >= 20f), built, clock.Elapsed.TotalSeconds);
                 if (CityMeshes.KerbReturnOn) sum += string.Format(inv, "corner islands {0} ({1:0} m2), blades of land paved {2}, {3} triangles, {4:0.0} s\n", CityMeshes.CiCount, CityMeshes.CiAreaM2, CityMeshes.CiPaved, CityMeshes.CiTris, CityMeshes.CiMs / 1000.0) + string.Format(inv, "swept off the asphalt {0} ({1:0} m2): {2}\n", CityMeshes.CiSwept, CityMeshes.CiSweptM2, string.Join(", ", CityMeshes.CiSweptBy.Select(q => string.Format(inv, "{0} {1} ({2:0.0} m2)", q.Key, q.Value.n, q.Value.m2))));
                 if (CityMeshes.MedianSolidOn) sum += string.Format(inv, "solid: islands {0}, their length {1:0} m, asphalt laid over {2:0} m, triangles {3} + {4}, {5:0} ms in all\n", CityMeshes.MsIslands, CityMeshes.MsIslandM, CityMeshes.MsOpenM, CityMeshes.MsSolidTris, CityMeshes.MsSheetTris, CityMeshes.MsMs);
-                if (CityMeshes.KerbReturnOn) File.WriteAllText(Path.Combine(dir, $"sw_{tag}{sfx}.tsv"), swept.ToString());
+                if (CityMeshes.KerbReturnOn) { File.WriteAllText(Path.Combine(dir, $"sw_{tag}{sfx}.tsv"), swept.ToString()); File.WriteAllLines(Path.Combine(dir, $"la_{tag}{sfx}.tsv"), CityMeshes.MsBesideAt.Select(q => string.Format(inv, "{0}\t{1}\t{2:0.0}\t{3:0.0}", q.e, q.m, q.at.x, q.at.y)).Distinct()); }
                 File.WriteAllText(Path.Combine(dir, $"mc_{tag}{sfx}.txt"), sum); Debug.Log(sum); Console.WriteLine(sum);
             }
             catch (Exception e) { Debug.LogError(e.ToString()); Console.WriteLine(e.ToString()); code = 1; }
