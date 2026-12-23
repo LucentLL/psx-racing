@@ -260,6 +260,17 @@ namespace PSXRacing.City
             if (ia >= 0)
             {
                 var A = map.edges[arms[ia].id]; var B = map.edges[arms[ib].id];
+                // (ROADSALL-16) a survey patch where the through road itself changes its asphalt here: what most of the pavement
+                // round the junction wears (by width), so one arm meets a seam and not three. The two arms of one road have one
+                // rank, and the choice fell to the order of the patch's own arm list (n18441: new asphalt laid between three old
+                // arms, where the fan had matched them). An even split: the higher rank, then the map's first, as the fan has it
+                if (b.survey && SurfaceOf(A, false) != SurfaceOf(B, false))
+                {
+                    float wNew = 0f, wOld = 0f;
+                    foreach (var a in arms) { var e = map.edges[a.id]; if (SurfaceOf(e, false) == Surface.AsphaltNew) wNew += e.width; else wOld += e.width; }
+                    if (Mathf.Abs(wNew - wOld) > 1f) return wNew > wOld ? Surface.AsphaltNew : Surface.AsphaltOld;
+                    if (ArmRank(A) == ArmRank(B)) return SurfaceOf(A.index < B.index ? A : B, false);
+                }
                 return SurfaceOf(ArmRank(B) > ArmRank(A) ? B : A, false);
             }
             int fresh = 0; float wide = -1f; Surface ws = Surface.AsphaltOld;
