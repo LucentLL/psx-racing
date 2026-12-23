@@ -372,6 +372,8 @@ namespace PSXRacing.LifeSim
                 return r;
             }
             car.inspectedSubs.Add(LatchKey(c, sub));
+            var visit = Viewings.VisitOf(s, car);   // a car for sale: the seller comes down for what is found
+            int asked = visit != null ? Viewings.Reprice(visit) : 0;
 
             float p = FindChance(s, sub, acc);
             foreach (var f in car.faults)
@@ -386,6 +388,7 @@ namespace PSXRacing.LifeSim
                 // side effect of playing rather than a grind target.
                 s.mechSkill = Mathf.Min(100f, s.mechSkill + 0.6f);
             }
+            if (visit != null && r.revealed.Count > 0) Viewings.ComeDown(visit, asked);
 
             r.line = r.revealed.Count > 0
                 ? (string.IsNullOrEmpty(sub.found) ? "Found a problem." : sub.found)
@@ -484,8 +487,11 @@ namespace PSXRacing.LifeSim
                 if (!puddle && !f.hidden) continue;
                 if (Random.value > 0.25f) continue;
                 if (puddle) return FaultSymptoms.Puddle(f) ?? "There is a fresh puddle under the car.";
+                var visit = Viewings.VisitOf(s, car);
+                int asked = visit != null ? Viewings.Reprice(visit) : 0;
                 f.hidden = false;
                 f.diagnosed = true;
+                if (visit != null) Viewings.ComeDown(visit, asked);
                 return "There is a fresh puddle under the car. " + f.label + ".";
             }
             return "No leaks are seen on the garage floor.";

@@ -13,7 +13,8 @@ namespace PSXRacing.LifeSim
     /// HIDDEN-1222 (owner, 2026-12-22, slides 3-5): what comes back from a look or a
     /// session is how long it took, what he makes of it, and the choice to go on or to
     /// stop - never whether a check passed (the rule is in Workbench's own summary). A
-    /// part looked at is MARKED, in a colour that promises nothing (it was green).
+    /// part looked at is MARKED, in a colour that promises nothing (it was green): an eye,
+    /// and how many times, at the right of its name; a system says how many of its parts.
     /// FINISH and the stands are always on the screen; nothing scrolls, nothing pages.
     /// The rules are <see cref="Workbench"/>'s. LAB row "inspectbench" OFF: the old
     /// two pages (BuildInspect / BuildInspectFocus).
@@ -73,11 +74,12 @@ namespace PSXRacing.LifeSim
                                (acc.scope ? ", SCOPE" : "") + (acc.lamp ? ", LAMP" : "");
             string left = Inspection.OpenToday(S, car) ? Workbench.Minutes(Mathf.Max(0, car.benchLeft)) + " LEFT IN THIS BLOCK"
                                                       : "STARTING COSTS A BLOCK (4 H)";
-            float halfW = W * 0.5f;
-            MenuKit.Label(body, "INSPECT - " + Clip(car.displayName, small ? 26 : 30) + "  " + layout, 20,
-                new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Accent, halfW, height: titleH, bold: true);
-            MenuKit.Label(body, "TOOLS: " + toolsLine + "   " + left, MenuKit.Tiny,
-                new Vector2(0.5f, 1f), new Vector2(ColR, y), TextAnchor.MiddleRight, MenuKit.Dim, halfW - 10f, height: titleH);
+            // The page's name goes on the strip, so the car's name has the line: whole, in as large a letter as it takes.
+            bool named = StripName("INSPECT");
+            string right = "TOOLS: " + toolsLine + "   " + left;
+            float rightW = Mathf.Min(W * 0.62f, Mathf.Ceil(EvTextW(right, 20, false)) + 6f);
+            EvLine(right, 20, ColR - rightW, y, rightW, titleH, EvSilver, TextAnchor.MiddleRight, false, null, 1f);
+            EvLine((named ? "" : "INSPECT - ") + car.displayName + "  ·  " + layout, 24, ColL, y, W - rightW - 20f, titleH, MenuKit.Accent, TextAnchor.MiddleLeft, true, null, 1f);
             y -= titleH + 4f;
 
             // ---- the car, with the eight systems beside it ----
@@ -109,7 +111,7 @@ namespace PSXRacing.LifeSim
                         focusAfterRebuild = cap;
                         Rebuild();
                     }, 15, bg);
-                BenchMarks(sysBtn.transform, new Vector2(8f, 4f), sysW - 16f, 3f, seen > 0 ? of : 0, seen);
+                BenchName(sysBtn, cap, sysW, sysH, seen > 0 ? seen + "/" + of : null);
             }
             y -= carBandH + 10f;
 
@@ -148,9 +150,7 @@ namespace PSXRacing.LifeSim
                         focusAfterRebuild = BenchGoCaption(car, cs);
                         Rebuild();
                     }, 14, bg);
-                // A mark for each look today (four at most).
-                int marks = Mathf.Min(4, looks);
-                BenchMarks(partBtn.transform, new Vector2(8f, 4f), marks * 18f, 4f, marks, marks);
+                BenchName(partBtn, cap, subW, subH, looks > 0 ? (looks > 1 ? "x" + looks : "") : null, reach || looks > 0 || known || picked);
             }
 
             BenchDetail(car, owned, acc, detX, detW, bandTop, bandH);
@@ -217,8 +217,28 @@ namespace PSXRacing.LifeSim
             return n;
         }
 
+        /// <summary>A system's or a part's name at the left of its button, and at the right the mark of
+        /// having been looked at (an eye and <paramref name="seen"/>; null = not looked at). One
+        /// column of names and one of marks, so what is left to look at is seen at a glance.</summary>
+        void BenchName(Button b, string cap, float w, float h, string seen, bool reach = true)
+        {
+            var own = b.GetComponentInChildren<Text>();
+            if (own != null) own.gameObject.SetActive(false);
+            const float Pad = 12f, Eye = 26f;
+            float l = -w * 0.5f, room = w - 2f * Pad;
+            if (seen != null)
+            {
+                float tw = seen.Length > 0 ? Mathf.Ceil(EvTextW(seen, 20, true)) + 6f : 0f;
+                float x = l + w - Pad - tw - Eye;
+                CdGlyph(b.transform, "eye", x, -(h - Eye) * 0.5f, Eye, BenchMark);
+                if (tw > 0f) EvLine(seen, 20, x + Eye, 0f, tw, h, BenchMark, TextAnchor.MiddleRight, true, b.transform, 1f);
+                room -= tw + Eye + 6f;
+            }
+            EvLine(cap, 20, l + Pad, 0f, room, h, reach ? Color.white : EvSilver, TextAnchor.MiddleLeft, true, b.transform, 1f);
+        }
+
         /// <summary>A row of marks, <paramref name="lit"/> of <paramref name="n"/> lit: the
-        /// looks at a part, the parts of a system, the steps of a job, how sure he is.</summary>
+        /// steps of a job, how sure he is.</summary>
         static void BenchMarks(Transform on, Vector2 at, float w, float h, int n, int lit, Color? col = null, Vector2? anchor = null)
         {
             if (n <= 0) return;
@@ -442,6 +462,9 @@ namespace PSXRacing.LifeSim
                 BLine(Clip(sure, Mathf.FloorToInt((w - mw - 10f) / 12.2f)), x, w - mw - 10f, ref y);
             }
             if (!stalled) BenchTook(r, 0, x, w, ref y);
+            // A car for sale: what the find is worth, said where it was made.
+            var sale = r.priceOff > 0 ? Viewings.VisitOf(S, car) : null;
+            if (sale != null) BLine(Fit("The seller comes down " + MenuKit.Money(r.priceOff) + ", to " + MenuKit.Money(sale.offerPrice)), x, w, ref y, MenuKit.Good, true);
             var again = Workbench.ForCheck(S, car, inspectComp, sub);
             BLine(Fit(again.stall ?? "Another look: " + again.need + "%, " + Workbench.Range(again)), x, w, ref y, MenuKit.Dim);
 

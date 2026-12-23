@@ -257,7 +257,7 @@ namespace PSXRacing.LifeSim
             if (v == null || v.car == null || LookedOverToday(s, v)) return 0;
             v.lookedOver = true;
             v.lookDay = s != null ? s.day : 0;
-            int found = 0;
+            int found = 0, was = Reprice(v);
             foreach (var f in v.car.faults)
             {
                 if (!f.hidden) continue;
@@ -268,8 +268,31 @@ namespace PSXRacing.LifeSim
                 f.hidden = false; f.diagnosed = true;
                 found++;
             }
-            if (found > 0) v.offerPrice = Reprice(v);
+            if (found > 0) ComeDown(v, was);
             return found;
+        }
+
+        /// <summary>The visit this car belongs to (a car for sale, being looked at), or null.</summary>
+        public static Viewing VisitOf(LifeState s, OwnedCar car)
+        {
+            if (s == null || car == null || s.viewings == null) return null;
+            foreach (var v in s.viewings) if (v != null && v.car != null && v.car.id == car.id) return v;
+            return null;
+        }
+
+        /// <summary>
+        /// Something new is out in the open: the seller comes down for it, from where the
+        /// conversation stands (a haggle already won is not given back). One rule for the
+        /// walk-round and for what turns up under the car (GET UNDER IT). <paramref name="was"/> is
+        /// Reprice before the look. Returns how much came off.
+        /// </summary>
+        public static int ComeDown(Viewing v, int was)
+        {
+            if (v == null || was <= 0) return 0;
+            int now = Reprice(v), offer = v.offerPrice;
+            if (now >= was) return 0;
+            v.offerPrice = Mathf.Max(200, Mathf.Min(now, Mathf.RoundToInt(offer * (now / (float)was))));
+            return Mathf.Max(0, offer - v.offerPrice);
         }
 
         /// <summary>Has the walk-round been done today?</summary>
@@ -498,6 +521,8 @@ namespace PSXRacing.LifeSim
                     // the gearbox row and not a random one, counting it again
                     // would halve the offer.
                     if (f == null || (FaultLeaks.UsedIdsOn && f.cause == FaultCause.Seller)) continue;
+                    // What the player broke himself under it is no reason for the seller to come down.
+                    if (f.cause == FaultCause.Workmanship) continue;
                     // R0b: a fault the seller owned up to after NAME WHAT YOU
                     // FELT prices like a find, unnamed.
                     if (FaultView.Known(f) || (v.felt != null && v.felt.Contains(f.id)))

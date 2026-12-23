@@ -49,8 +49,10 @@ namespace PSXRacing.EditorTools
             try
             {
                 // The result so far after each part: a run cut short still tells what it found.
+                string only = System.Environment.GetEnvironmentVariable("PSX_BENCH_ONLY");   // a re-check of some of them
                 foreach (var t in new System.Action[] { TestBenchLooks, TestBenchPlainView, TestBenchRepairs, TestBenchTwoRows, TestBenchMishaps, TestHiddenRules, TestBenchBelief })
                 {
+                    if (!string.IsNullOrEmpty(only) && System.Array.IndexOf(only.Split(','), t.Method.Name) < 0) continue;
                     float t0 = Time.realtimeSinceStartup;
                     Guard(t.Method.Name, t);
                     Line("    (" + t.Method.Name + ": " + (Time.realtimeSinceStartup - t0).ToString("0") + " s, " + failures + " failed so far)");
@@ -172,7 +174,10 @@ namespace PSXRacing.EditorTools
         static void BenchDump(Transform t, int depth, StringBuilder sb)
         {
             sb.Append(depth).Append(' ').Append(t.name).Append(t.gameObject.activeSelf ? "" : " (off)");
-            if (t is RectTransform rt) sb.Append(' ').Append(rt.anchoredPosition).Append(rt.sizeDelta);
+            // (not the root canvas's own place and size: the engine sets those from the window whenever it next updates its
+            // canvases, during the build of one page and after that of the next. No page writes them.)
+            var cv = t.GetComponent<Canvas>();
+            if (t is RectTransform rt && (cv == null || !cv.isRootCanvas)) sb.Append(' ').Append(rt.anchoredPosition).Append(rt.sizeDelta);
             var tx = t.GetComponent<Text>();
             if (tx != null) sb.Append(" \"").Append(tx.text).Append("\" ").Append(tx.color).Append(' ').Append(tx.fontSize).Append(tx.fontStyle);
             else { var g = t.GetComponent<Graphic>(); if (g != null) sb.Append(' ').Append(g.color); }
@@ -567,6 +572,52 @@ namespace PSXRacing.EditorTools
             Check(Viewings.LookedOverToday(s, v), "walked round today");
             s.day = 13;
             Check(!Viewings.LookedOverToday(s, v), "tomorrow he may again");
+
+            // ---- GET UNDER IT on a car for sale: the seller comes down for what is found, and for nothing else.
+            var oilSub = Workbench.SubOf("oil_leak", out var oilComp);
+            Viewing ForSale()
+            {
+                s = BenchLoad(world, out car);
+                BenchPlant(car, "oil_leak", true);
+                var sale = new Viewing { key = "bench-sale", source = "paper", car = car, askPrice = 4000, offerPrice = 4000 };
+                s.viewings.Add(sale);
+                return sale;
+            }
+            var sold = ForSale();
+            BenchDice(100);
+            var look = Workbench.DoCheck(s, car, oilComp, oilSub);
+            Check(look.outcome == Workbench.Outcome.LooksFine && look.priceOff == 0 && sold.offerPrice == 4000, "a look that misses it leaves the price alone", sold.offerPrice);
+            BenchDice(1);
+            look = Workbench.DoCheck(s, car, oilComp, oilSub);
+            Check(look.outcome == Workbench.Outcome.Found && sold.offerPrice == Viewings.Reprice(sold) && look.priceOff == 4000 - sold.offerPrice && look.priceOff > 0,
+                  "a find under the car takes off what the walk-round would", look.priceOff + " off, to " + sold.offerPrice);
+            int after = sold.offerPrice;
+            look = Workbench.DoCheck(s, car, oilComp, oilSub);
+            Check(look.priceOff == 0 && sold.offerPrice == after, "and only once", sold.offerPrice);
+            sold = ForSale();
+            sold.offerPrice = 3600;   // talked down 10 % before he got under it
+            BenchDice(1);
+            Workbench.DoCheck(s, car, oilComp, oilSub);
+            Check(sold.offerPrice < 3600 && sold.offerPrice < Viewings.Reprice(sold), "a haggle already won is kept", sold.offerPrice + " / " + Viewings.Reprice(sold));
+            sold = ForSale();
+            car.faults[0].cause = FaultCause.Workmanship; car.faults[0].hidden = false; car.faults[0].diagnosed = true;
+            Check(Viewings.Reprice(sold) == 4000, "what he broke himself is no reason to come down", Viewings.Reprice(sold));
+
+            // ---- tools: over a mechanic's counter, never at home.
+            bool menuWas = HomeMenu.On;
+            int visitWas = HomeCalls.TaxiVisitOrd; string placeWas = HomeCalls.TaxiPlaceId;
+            try
+            {
+                HomeMenu.On = true;
+                HomeCalls.TaxiVisitOrd = -1;
+                s = BenchLoad(world, out car);
+                s.tools.Remove(Toolbox.Lamp);
+                int had = s.money;
+                Check(Toolbox.BuyAtCounter(s, Toolbox.Lamp) != null && !Toolbox.Owned(s, Toolbox.Lamp) && s.money == had, "no tool is bought at home", Toolbox.CounterRefusal(s));
+                HomeCalls.TaxiVisitOrd = Duty.NowOrd(s); HomeCalls.TaxiPlaceId = "mechanic";
+                Check(Toolbox.BuyAtCounter(s, Toolbox.Lamp) == null && Toolbox.Owned(s, Toolbox.Lamp) && s.money < had, "at the mechanic's counter it is", (had - s.money) + " $");
+            }
+            finally { HomeMenu.On = menuWas; HomeCalls.TaxiVisitOrd = visitWas; HomeCalls.TaxiPlaceId = placeWas; }
         }
 
         /// <summary>How far the belief can be trusted, by rolling whole jobs. Printed for the
