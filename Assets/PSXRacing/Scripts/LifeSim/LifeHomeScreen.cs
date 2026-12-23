@@ -1201,6 +1201,7 @@ namespace PSXRacing.LifeSim
             var bar = MenuKit.Stretch(canvas.transform, "Tabs",
                 new Vector2(0f, 1f), new Vector2(1f, 1f), 0f, 0f,
                 -(HeaderH + TabH), -HeaderH, new Color(0.07f, 0.06f, 0.12f, 1f));
+            FpsOverlay.MayStandAtTop(bar);   // (a phone's computer pages have it there: ChromeFit)
             // FOUR tabs. It was eight, and the owner's 2026-09-17 brief folded
             // EAT, BILLS, JOBS and OPTIONS into MAIN ("Job, Bills, Eat and all
             // options can all be added to Main menu tab with Calendar, Free
@@ -1290,7 +1291,8 @@ namespace PSXRacing.LifeSim
         /// devices where that matters.
         /// </summary>
         // (round PCMODEL-1215: a page laid out for a device's screen has neither - LifeHomeScreen.Device.cs)
-        static float HeaderH => deviceLayout ? 0f : MenuKit.DesignHeight * 0.133f;   // 96 at 720
+        static float HeaderH => deviceLayout || pcCompact ? 0f : FullHeaderH;
+        static float FullHeaderH => MenuKit.DesignHeight * 0.133f;                   // 96 at 720
         static float TabH => deviceLayout ? 0f : MenuKit.DesignHeight * 0.086f;      // 62 at 720
         /// <summary>Height of the scrolling viewport, computed rather than
         /// measured — reading the rect of a panel created this frame is the
@@ -1432,6 +1434,7 @@ namespace PSXRacing.LifeSim
             // presses down again.
             CaptureNavCursor();
             HomePcReset();   // the computer's taskbar and its share of the body (LifeHomeScreen.HomePC.cs)
+            ChromeFit();     // MENUS-1222: on a phone the computer has the header's height too (LifeHomeScreen.Desktop.cs)
             if (bodyViewport != null) KillBody(bodyViewport.gameObject);
             // Fill everything below the tab bar. The old fixed 560-tall panel
             // anchored to the bottom overlapped the tabs on any canvas shorter
@@ -4260,7 +4263,7 @@ namespace PSXRacing.LifeSim
                 {
                     var raw = Viewer.AttachTo(panel);
                     if (side) { Viewer.SetWheelsOff(inspectWheelsOff || car.noWheels); return; }
-                    raw.color = new Color(1f, 1f, 1f, 0.55f);
+                    raw.color = new Color(0.40f, 0.41f, 0.45f, 1f);   // dimmed, not see-through: the parts in it are the picture
                     overCar = true;
                 }
             }
@@ -4528,7 +4531,7 @@ namespace PSXRacing.LifeSim
                     new Vector2(0.5f, 1f), new Vector2(0f, y), new Vector2(w, 42f),
                     () => Toast(atShop ? CarWhere.BlockedReason(S, car)
                               : car.noWheels ? "put it back up first, the button is just below"
-                                             : "buy the wrench in the toolbox, then put it on stands"), 15, MenuKit.BtnBgDisabled);
+                                             : "an impact wrench does it (the mechanic sells one), with the car on stands"), 15, MenuKit.BtnBgDisabled);
                 y -= 50f;
                 return;
             }
@@ -6686,7 +6689,12 @@ namespace PSXRacing.LifeSim
         void BuildService()
         {
             var car = GarageCar;
-            if (car == null) return;
+            if (car == null)
+            {
+                // Nobody's car, but the counter still sells its tools.
+                if (HomeMenu.On && Toolbox.CounterRefusal(S) == null) { StripName("MECHANIC"); StripExit(); MechanicToolCards(); }
+                return;
+            }
             if (HomeMenu.On && !deviceLayout) { BuildServiceCards(car); return; }   // MENUS-1222: LifeHomeScreen.ShopCards.cs
             float y = -20f;
             // Two lines rather than past the column on a narrow screen.
@@ -8334,8 +8342,9 @@ namespace PSXRacing.LifeSim
             bool toastUp = HomeMenu.On && tab != "inspect";
             var box = MenuKit.Rect(canvas.transform, "Toast",
                 new Vector2(0.5f, toastUp ? 1f : 0f), new Vector2(0.5f, toastUp ? 1f : 0f),
-                new Vector2(0f, toastUp ? -4f : 24f), new Vector2(780f, 52f), new Color(0f, 0f, 0f, toastUp ? 0.92f : 0.78f));
+                new Vector2(0f, toastUp ? -3f : 24f), new Vector2(780f, toastUp ? 45f : 52f), new Color(0f, 0f, 0f, toastUp ? 0.92f : 0.78f));   // (45: the header's second line stays whole under it)
             box.GetComponent<Image>().raycastTarget = false;
+            FpsOverlay.MayStandAtTop(box);
             statusText = MenuKit.Label(box, msg, 18, new Vector2(0.5f, 0.5f),
                 Vector2.zero, TextAnchor.MiddleCenter, MenuKit.Accent, 760f, bold: true);
             statusText.rectTransform.pivot = new Vector2(0.5f, 0.5f);

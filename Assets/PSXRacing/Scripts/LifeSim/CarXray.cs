@@ -91,8 +91,18 @@ namespace PSXRacing.LifeSim
         {
             public RectTransform panel;
             public float scale;
+            /// <summary>Over the car's own picture: a dark edge round every part (panel units), so a part
+            /// reads on any paint. 0 = none (the drawing on its plain ground).</summary>
+            public float edge;
 
             RectTransform Make(string name, Vector2 centre, Vector2 size, float angleDeg, Color c)
+            {
+                if (edge > 0f && c != Bore)
+                    Put("edge", centre, size * scale + new Vector2(edge * 2f, edge * 2f), angleDeg, Ink);
+                return Put(name, centre, size * scale, angleDeg, c);
+            }
+
+            RectTransform Put(string name, Vector2 centre, Vector2 units, float angleDeg, Color c)
             {
                 var go = new GameObject(name);
                 go.transform.SetParent(panel, false);
@@ -102,7 +112,7 @@ namespace PSXRacing.LifeSim
                 var rt = img.rectTransform;
                 rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
                 rt.anchoredPosition = centre * scale;
-                rt.sizeDelta = size * scale;
+                rt.sizeDelta = units;
                 if (Mathf.Abs(angleDeg) > 0.01f) rt.localRotation = Quaternion.Euler(0f, 0f, angleDeg);
                 return rt;
             }
@@ -197,11 +207,14 @@ namespace PSXRacing.LifeSim
                 // 0.94 leaves a hair of margin so the body outline is not
                 // clipped by the panel edge.
                 scale = Mathf.Min(panelW * 0.94f / L, panelH * 0.94f / W),
+                edge = overCar ? 1.5f : 0f,
             };
 
-            var idle = new Color(0.44f, 0.46f, 0.55f, 1f);
-            var lit = new Color(1f, 0.80f, 0.25f, 1f);
-            var done = new Color(0.60f, 0.70f, 0.86f, 1f);   // HIDDEN-1222: looked at, not "all right" (it was green)
+            // Over the car (which is dimmed for it, LifeHomeScreen.DrawChassis): bare metal, light, with the dark edge;
+            // the system in hand amber; one that has been gone through blue, as its marks are.
+            var idle = overCar ? new Color(0.80f, 0.81f, 0.83f, 1f) : new Color(0.44f, 0.46f, 0.55f, 1f);
+            var lit = overCar ? new Color(1f, 0.70f, 0.10f, 1f) : new Color(1f, 0.80f, 0.25f, 1f);
+            var done = overCar ? new Color(0.45f, 0.64f, 1f, 1f) : new Color(0.60f, 0.70f, 0.86f, 1f);   // HIDDEN-1222: looked at, not "all right" (it was green)
             Color Col(Inspection.Comp c) =>
                 highlight.HasValue && highlight.Value == c ? lit
                 : (isDone != null && isDone(c)) ? done : idle;
@@ -340,6 +353,7 @@ namespace PSXRacing.LifeSim
         /// Punching them out in the panel's own ground is the equivalent that
         /// works with flat-filled UI images.</summary>
         static readonly Color Bore = new Color(0.05f, 0.05f, 0.09f, 1f);
+        static readonly Color Ink = new Color(0.02f, 0.02f, 0.03f, 1f);
 
         static void DrawEngine(Pen pen, float cx, float cy, EngineShape shape,
                                Vector2 dims, Color c, bool transverse)

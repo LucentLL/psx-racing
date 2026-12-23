@@ -69,7 +69,7 @@ namespace PSXRacing.EditorTools
                     if (Env("PSX_ALIGN_AUDIT") == "0") continue;
                     Say(LifeSimSelfTest.LabRoadside(def, path));
                     Say(TrackObstacleAudit.AuditForLab(def, path));
-                    var t = new StringBuilder(); TerrainAudit.AuditOne(def, t); Say(t.ToString());
+                    var t = new StringBuilder(); TerrainAudit.AuditOne(def, t, path); Say(t.ToString());
                     Say(LaneAudit.AuditForLab(def, path));
                     Say(PlantSolidAudit.AuditForLab(def, path));
                     Say($"audited {DateTime.Now:HH:mm:ss}");

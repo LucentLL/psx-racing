@@ -90,20 +90,20 @@ namespace PSXRacing.Town
             AtVenue = false;
         }
 
-        public string Title
+        public string Title => TitleOf(kind);
+
+        /// <summary>The name over each of the town's doors.</summary>
+        public static string TitleOf(Kind kind)
         {
-            get
+            switch (kind)
             {
-                switch (kind)
-                {
-                    case Kind.Depart: return "THE JUNCTION";
-                    case Kind.Home: return "HOME";
-                    case Kind.Pizzeria: return "TONY'S — SLICE HOUSE";
-                    case Kind.Dealer: return "CRESTLINE MOTORS";
-                    case Kind.Mechanic: return "DELMAR AUTO";
-                    case Kind.PaintShop: return "COLOURWORKS";
-                    default: return "THE SALVAGE YARD";
-                }
+                case Kind.Depart: return "THE JUNCTION";
+                case Kind.Home: return "HOME";
+                case Kind.Pizzeria: return "TONY'S — SLICE HOUSE";
+                case Kind.Dealer: return "CRESTLINE MOTORS";
+                case Kind.Mechanic: return "DELMAR AUTO";
+                case Kind.PaintShop: return "COLOURWORKS";
+                default: return "THE SALVAGE YARD";
             }
         }
 

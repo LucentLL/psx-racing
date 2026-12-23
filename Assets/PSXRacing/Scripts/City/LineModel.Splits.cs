@@ -119,14 +119,16 @@ namespace PSXRacing.City
         public static bool SplitsOn => SplitAxis != "0";
 
         // ================================================================
-        //  THE ROAD-LINES ROUND (splits2, 2026-11-16 night; PSX_CITY_LINEFIX)
+        //  THE ROAD-LINES ROUND (splits2, 2026-11-16 night; PSX_CITY_ROADLINES)
         // ================================================================
         // The owner on PC48, North Tryon Street: the double yellow S-jogs mid-road, a solid white line
         // leaves a lane about 8 m wide, dark stripes run diagonally across the lanes. The classes behind
-        // each are fixed in the line model behind this one switch (PSX_CITY_LINEFIX=0: PC48's drawing).
-        static readonly string lineFixEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_LINEFIX");
-        /// <summary>PSX_CITY_LINEFIX=1 on, =0 off (unset: off until each class is proven).</summary>
-        public static bool LineFixOn = lineFixEnv == "1";
+        // each are fixed in the line model behind this one switch (PSX_CITY_ROADLINES=0: PC48's drawing).
+        // (REVIEW136 12-21: it was LineFixOn / PSX_CITY_LINEFIX, the very names of the December round, CityMeshes.LineFix.cs, which is ON unless
+        // the variable is 0: =1 for that one would have switched this one on as well, and the build log printed this one's state for it.)
+        static readonly string roadLinesEnv = System.Environment.GetEnvironmentVariable("PSX_CITY_ROADLINES");
+        /// <summary>PSX_CITY_ROADLINES=1 on, =0 off (unset: off until each class is proven).</summary>
+        public static bool RoadLinesOn = roadLinesEnv == "1";
 
         // (Faults 1 + 2 - the centre line relayed a lane sideways, a lane 8 m wide - are the LANE FIT:
         // LineModel.LaneFit.cs. A first rule that inferred "borrowed bays" from the neighbours' splits at run

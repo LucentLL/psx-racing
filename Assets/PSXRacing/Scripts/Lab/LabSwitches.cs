@@ -230,9 +230,16 @@ namespace PSXRacing
             // water3-1221
             Register(new LabRow
             {
-                id = "rapids", group = LabGroup.World, name = "RIVER: WHITE WATER AT ITS ROCKS", when = LabWhen.Now, pcOnly = true, option = true,
+                // (its key was "rapids" up to PC137; a new one, so that a choice saved for the old foam is not taken for this)
+                id = "riverwhite", group = LabGroup.World, name = "RIVER: WHITE WATER AT ITS ROCKS", when = LabWhen.Now, pcOnly = true, option = true,
                 look = "Chimney Rock to Bat Cave beside US 64/74A: a little white water against the upstream side of the boulders that stand in the Rocky Broad, where it falls, and a short tail behind them. Everywhere else smooth running water. OFF: no white water at all.",
                 env = new[] { "PSX_WATER_RAPIDS" }, members = new[] { "WaterLook.Rapids" }, def = () => WaterLook.RapidsDefault,
+            });
+            Register(new LabRow   // water4-1222
+            {
+                id = "watermirror", group = LabGroup.World, name = "WATER: NO SKY DOTS IN THE TREES", when = LabWhen.Now, pcOnly = true, option = true,
+                look = "Any calm water with trees behind it (Lake Lure, the Rocky Broad, a Charlotte pond), with REFLECTIONS on: the mirrored trees are whole. OFF: they are full of small blue dots of sky.",
+                env = new[] { "PSX_WATER_MIRRORPAST" }, members = new[] { "WaterLook.MirrorPast" }, def = () => WaterLook.MirrorPastDefault,
             });
             Register(new LabRow
             {
@@ -631,6 +638,21 @@ namespace PSXRacing
                 def = () => RockShade.Default,
                 look = "On every mountain road, the rock beside it: light and shade run over the stone in one piece. OLD: hard squares and triangles on the face, some nearly black beside light ones. The shape of the rock is the same.",
                 env = new[] { "PSX_ROCKSHADE" }, members = new[] { "RockShade.On" }, builtValue = () => RockShade.Built,
+            });
+            // (leafsize-1223) THE LEAVES ON THE MOUNTAIN ROADS' GROUND: one size on steep and flat; their true size
+            Register(new LabRow
+            {
+                id = "leafsteep", group = LabGroup.World, name = "LEAVES: SAME SIZE ON STEEP GROUND", when = LabWhen.Now, pcOnly = true,
+                def = () => LeafSize.SteepDefault,
+                look = "On every mountain road, the steep ground above the rock and beside the Little Switzerland tunnel: leaves as large as on the flat. OLD: three times as large there, half a metre long, in smears.",
+                env = new[] { "PSX_LEAFSTEEP" }, members = new[] { "LeafSize.Steep" },
+            });
+            Register(new LabRow
+            {
+                id = "leafsize", group = LabGroup.World, name = "LEAVES: TRUE SIZE", when = LabWhen.Now, pcOnly = true,
+                def = () => LeafSize.SmallDefault,
+                look = "On every mountain road, the leaves on the ground right beside the guard rail: an oak leaf 11 cm long. OLD: 20 cm. Slopes far off look plainer with it.",
+                env = new[] { "PSX_LEAFSIZE" }, members = new[] { "LeafSize.Small" },
             });
             // (rocktile-1222) THE ROAD CUTS' ROCK: a real tile in place of a scan's unwrapped sheet
             Register(new LabRow
@@ -1117,9 +1139,21 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "cabindots", group = LabGroup.Cars, name = "COCKPIT: NO STATIC", when = LabWhen.Now, pcOnly = true,
-                def = () => false,
-                look = "Cockpit view by day: the mirrors' glass, the sun visor, the arms and the doors are clean. OLD: black and grey dots boil on them.",
+                look = "Cockpit view: mirror glass, sun visor, arms, doors and dials are clean. OLD: black and grey dots on them, a dark wedge in the door mirror.",
                 env = new[] { "PSX_CABINDOTS" }, members = new[] { "CarDots.Cabin" },
+            });
+            Register(new LabRow
+            {
+                id = "platedots", group = LabGroup.Cars, name = "NUMBER PLATE: NO STATIC", when = LabWhen.Now, pcOnly = true,
+                look = "Any car from behind: the plate is white and clean. OLD: black dots on it, and less than half as light.",
+                env = new[] { "PSX_PLATEDOTS" }, members = new[] { "CarDots.Plate" },
+            });
+            Register(new LabRow
+            {
+                id = "aosmooth", group = LabGroup.World, name = "AMBIENT SHADE: NO GRAIN", when = LabWhen.Now, pcOnly = true,
+                def = () => false,
+                look = "The road and the kerb close to the car: smooth shade. OLD: fine black dots in it, plainest at dusk and on crosswalk paint.",
+                env = new[] { "PSX_AOSMOOTH" }, members = new[] { "PerfSwitches.AOSmooth" },
             });
             Register(new LabRow
             {
@@ -1259,6 +1293,14 @@ namespace PSXRacing
                 id = "carsown", group = LabGroup.Cars, name = "EVERY CAR ON YOUR MODELS", when = LabWhen.NextLoad,
                 look = "Dealer, garage and every race: no pack or first-build bodies, only your current car models.",
                 env = new[] { "PSX_CARS_OWN" }, members = new[] { "CarModelLibrary.CarsOwnOn" },
+            });
+            Register(new LabRow
+            {
+                // (music 12-22) every sound stood still in a city's load and in long frames of a drive: AudioToneChain's note
+                id = "soundnative", group = LabGroup.Cars, name = "SOUND: NO DROPOUTS", when = LabWhen.Now,
+                def = () => AudioToneChain.NativeDefault,
+                look = "The engines must sound the same with both. NEW, once the game was started with it: music and engines no longer drop out in a load or a long frame. A full grid with music no longer crackles. The camcorder records in stereo.",
+                env = new[] { "PSX_SOUND_NATIVE" }, members = new[] { "AudioToneChain.Native" },
             });
             // ---- TRAFFIC --------------------------------------------------------
             Register(new LabRow

@@ -745,21 +745,24 @@ Shader "PSX/Lit"
             // (12-22) AND WHAT A LAWN HAS ON IT (_LawnKind, a dress each: LawnBlades.KindOf): warm-season grass goes straw from the first
             // frosts, lot by lot, while the fescue beside it stays green; thin worn turf with the soil showing through; clover, darker
             // and bluer; fallen leaves, 5 to 8 cm, more of them in some places than in others. All from the same four noises.
+            #define LAWN_FINE 2.0
             float4 _LawnEven, _LawnKind;
             float3 PSXLawnEven(float3 wpos, float2 uv, float2 gx, float2 gy)
             {
-                float tx = _LawnSheet.x * _LawnSheet.y;   // texels a metre
+                float gl = max(length(gx), length(gy)) / max(_LawnSheet.x, 1e-3);   // the pixel's long side on the ground, m
+                uv *= LAWN_FINE; gx *= LAWN_FINE; gy *= LAWN_FINE;   // (judged in the game: at the sheet's own size its strokes still read as blades a foot long)
+                float tx = _LawnSheet.x * _LawnSheet.y * LAWN_FINE;   // texels a metre
                 float pm = length(wpos - _WorldSpaceCameraPos) * 2.0 / max(abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y, 1.0);   // a pixel, m
                 float3 c = PSXTexDecode(tex2Dgrad(_MainTex, uv, gx, gy).rgb, _MainTexRaw);
                 float3 near = PSXLawnRead(uv, log2(max(_LawnEven.y, pm) * tx)), all = PSXLawnRead(uv, log2(_LawnSheet.y) - 1.0);
                 float3 q = min(c / max(near, 1e-3), 2.5);
-                q = lerp(1.0, q, (q < 1.0 ? _LawnEven.z : 1.0) * lerp(1.0, 0.25, smoothstep(0.004, 0.020, pm)));
+                q = lerp(1.0, q, (q < 1.0 ? _LawnEven.z : 1.0) * lerp(1.0, 0.25, smoothstep(0.003, 0.012, pm)));
                 float s0 = (PSXCheapNoise(wpos.xz / 0.41 + 3.7) - 0.5) * (1.0 - smoothstep(0.06, 0.25, pm)), s1 = PSXCheapNoise(wpos.xz / 1.4 + 11.3) - 0.5;
                 float s2 = PSXCheapNoise(wpos.xz / 5.0) - 0.5, s3 = PSXCheapNoise(wpos.xz / 19.0 + 5.3) - 0.5;
                 // tufts a hand wide, as far as the pixel's long side still shows them: past the blades the lawn is no felt
                 float brk = PSXCheapNoise(wpos.xz / 0.17 + 31.0) - 0.5;
-                float tuft = brk * (1.0 - smoothstep(0.05, 0.19, max(length(gx), length(gy)) / max(_LawnSheet.x, 1e-3)));
-                float3 tone = 1.0 + _LawnEven.w * ((s0 * 0.5 + s1 * 0.8 + tuft * 0.9) * float3(1.0, 1.0, 0.8) + s2 * float3(1.0, 0.8, 0.4) + s3 * float3(1.6, 0.9, 0.1));
+                float tuft = brk * (1.0 - smoothstep(0.05, 0.19, gl));
+                float3 tone = 1.0 + _LawnEven.w * ((s0 * 0.5 + s1 * 0.8 + tuft * 0.9) * float3(1.0, 1.0, 0.8) + s2 * float3(1.0, 0.8, 0.4) + s3 * float3(1.3, 0.9, 0.3));
                 float3 lawn = lerp(near, all, _LawnEven.x) * q * tone * _Color.rgb;
                 [branch] if (dot(_LawnKind, 1.0) > 0.0)
                 {
@@ -769,9 +772,9 @@ Shader "PSX/Lit"
                     brk *= 1.0 - smoothstep(0.03, 0.12, pm);   // breaks every border up into tufts
                     lawn = lerp(lawn, float3(0.222, 0.184, 0.114) * body, _LawnKind.x > 0.0 ? smoothstep(lot - 0.05, lot + 0.05, s3 + 0.14 * s1 + 0.10 * s0 + 0.16 * brk + 0.05 * grain) * 0.88 : 0.0);
                     float clo = lerp(0.62, 0.10, _LawnKind.w);
-                    lawn *= lerp(1.0, float3(0.60, 0.84, 0.86), _LawnKind.w > 0.0 ? smoothstep(clo, clo + 0.10, s1 - 0.55 * s3 + 0.35 * s0 + 0.18 * brk + 0.05 * grain) : 0.0);
+                    lawn *= lerp(1.0, float3(0.79, 0.90, 0.97), _LawnKind.w > 0.0 ? smoothstep(clo, clo + 0.10, s1 - 0.55 * s3 + 0.35 * s0 + 0.18 * brk + 0.05 * grain) : 0.0);
                     float wr = lerp(0.66, 0.12, _LawnKind.z);
-                    lawn = lerp(lawn, float3(0.140, 0.112, 0.062) * body, _LawnKind.z > 0.0 ? smoothstep(wr, wr + 0.20, s2 + 0.55 * s1 + 0.55 * s0 + 0.60 * brk - 0.12 * grain) * 0.55 : 0.0);
+                    lawn = lerp(lawn, float3(0.150, 0.133, 0.078) * body, _LawnKind.z > 0.0 ? smoothstep(wr, wr + 0.20, s2 + 0.55 * s1 + 0.55 * s0 + 0.60 * brk - 0.12 * grain) * 0.55 : 0.0);
                     if (_LawnKind.y > 0.0)
                     {
                         // one leaf a cell of 14 cm at the most; farther off than a leaf is two pixels wide, their mean
@@ -2069,7 +2072,6 @@ Shader "PSX/Lit"
             #define SWASH_SHEET        0.85   // how wet the sheet under the front is (mirror)
             #define SWASH_DAMP_W       0.45   // and the damp sand above it
             #define SWASH_DARKEN       0.42   // wet sand is darker: albedo x (1 - this)
-            #define SWASH_FOAM_H       0.035  // the bead's half-height, m
             #define SWASH_FOAM         float3(0.90, 0.92, 0.90)
 
             // (water3-1221) _Shore 2: the ocean beach at its real slope, wet by the surf strip's own waves
@@ -2077,17 +2079,20 @@ Shader "PSX/Lit"
             #define SURF_WET_DARK      0.56   // sand the sheet has just left: albedo x (1 - this)
             #define SURF_DAMP_DARK     0.42   // the tide's damp band above it
 
-            float SwashFront(float2 xz)
+            // peak: the height this wave reaches at its highest   n: which wave   tau: the share of its period gone
+            float SwashFront(float2 xz, out float peak, out float n, out float tau)
             {
                 // Neighbouring stretches of beach are a little out of step.
                 float phase = PSXLitNoise(xz * 0.02) * 0.35;
-                float tau = frac(_Time.y / SWASH_T + phase);
+                float q = _Time.y / SWASH_T + phase;
+                n = floor(q); tau = q - n;
                 float r = 0.0;
                 if (tau < 0.4) { float su = tau / 0.4; r = 1.0 - pow(1.0 - su, 1.5); }
                 else if (tau < 0.95) { float sb = (tau - 0.4) / 0.55; r = 1.0 - pow(sb, 1.6); }
-                float lobe = sin(xz.x * 0.61 + xz.y * 0.37 + tau * 2.3) * 0.5
-                           + sin(xz.x * 0.23 - xz.y * 0.51) * 0.5;
-                return SWASH_BASE + SWASH_RUN * r + SWASH_LOBE * lobe * r;
+                float lobe = sin(xz.x * 0.61 + xz.y * 0.37 + n * 2.3) * 0.5
+                           + sin(xz.x * 0.23 - xz.y * 0.51 + n * 1.1) * 0.5;
+                peak = SWASH_BASE + SWASH_RUN + SWASH_LOBE * lobe;
+                return SWASH_BASE + (peak - SWASH_BASE) * r;
             }
 
             struct appdata
@@ -2639,8 +2644,10 @@ Shader "PSX/Lit"
                 {
                     float3 rc = floor(v.color.rgb * 255.0 + 0.5);
                     float rh = floor(rc.g / 16.0);
-                    o.road = float4((rc.r + (rc.g - rh * 16.0) * 256.0) * _RoadLane2.y, rc.b, rh, 0.0);
+                    o.road = float4((rc.r + (rc.g - rh * 16.0) * 256.0) * _RoadLane2.y, rc.b, rh, floor(v.color.a * 255.0 + 0.5) * 0.1);
                 }
+                // a stage's side road or lot (asphalt2-1222, PSXRacingBuilder.StageSideRoads.SideAge): the scene build's own numbers
+                if (_RoadLane.z < -0.5 && v.uv2.w > 255.5) o.road = float4(v.uv2.x * 4.0, v.uv2.z, v.uv2.w, v.uv2.y);
             #endif
                 if (_RockShade > 0.5) o.tileUV = rkFacet;   // (rockshade) the facet's own normal: no rock is a proxy, a sign or a far crown
                 if (_HorizonShell > 0.5) o.tileUV.x = v.color.a * FOL_SHELL_TOP;
@@ -4394,43 +4401,51 @@ Shader "PSX/Lit"
 
                 // THE SWASH (the SWASH_* #defines). A uniform branch: only a
                 // beach's sand ever takes it.
+                UNITY_BRANCH
                 if (_Shore > 1.5)
                 {
                     // THE SURF ON THE SAND (PSXSurf.cginc): each wave the strip brings in runs up as a thin sheet,
                     // drains, and leaves the sand a mirror that dulls in seconds; above it the band the tide left damp.
                     float upM = (i.wpos.y - _ShoreY) / SURF_SAND, al = i.wpos.x;
-                    float2 run = SurfSwash(max(upM, 0.0), al, _Time.y);
-                    float shown = upM > -0.6 ? 1.0 : 0.0;                    // (the bed under the sea is only sand)
-                    float over = step(upM, run.x);
+                    float reach, waveN, waveA;
+                    float2 run = SurfSwash(max(upM, 0.0), al, _Time.y, reach, waveN, waveA);
+                    // (the bed under the sea is only sand; the wet sand's mirror goes over into the water's own within the 3 m the
+                    // water takes to thicken - cut off at 0.6 m it drew a second, hard shoreline)
+                    float shown = upM > -0.6 ? 1.0 : 0.0, mirror = smoothstep(-3.4, -0.2, upM);
+                    float pxM = (abs(dWx.y) + abs(dWy.y)) / SURF_SAND;       // metres of sand a pixel covers, across the edge
+                    float over = saturate((run.x - upM) / max(pxM, 0.05) + 0.5);
                     float film = upM < 0.0 ? 1.0 : run.y;                    // (under the sea: always wet, never pulsing with the waves)
                     float tide = 17.0 + 3.0 * sin(al * 0.05) + 2.0 * PSXLitNoise(i.wpos.xz * 0.35);
                     float damp = 1.0 - smoothstep(tide - 5.0, tide + 1.0, upM);
+                    // (water5-1223) not one even grey: the sand lies in long shallow ripples along the beach, their hollows hold the water
+                    float hollow = SurfNoise(float2(al * 0.12, upM * 0.42)) * 0.6 + SurfNoise(float2(al * 0.47 + 7.0, upM * 1.6)) * 0.4;
+                    hollow = clamp((hollow - 0.5) * 3.0, -1.0, 1.0) * smoothstep(0.0, 1.5, upM);
+                    film *= 1.0 + 0.17 * min(hollow, 0.4) - 0.07 * smoothstep(0.0, 1.5, upM); damp *= 1.0 + 0.16 * hollow;
                     tex.rgb *= 1.0 - max(SURF_WET_DARK * film, SURF_DAMP_DARK * damp);
-                    // its foam: the scalloped edge, and the net it drags behind it
-                    float pxM = eyeDist * 0.0011 / max(V.y, 0.04);
-                    float behind = run.x - upM;
-                    float lace = SurfLace(float2(al * 0.85, (upM - run.x * 0.8) * 1.25));
-                    float bead = (1.0 - smoothstep(0.10, 0.26 + min(pxM, 1.5), abs(behind - 0.16 + (lace - 0.4) * 0.25))) * step(0.4, run.x);
-                    float net = saturate((lace + 0.95 * exp(-max(behind, 0.0) / 3.0) - 1.0) * 3.0) * over
-                              * (1.0 - smoothstep(3.0, 8.0, behind));        // (far behind the edge only crumbs of the net are left: torn paper, not foam)
-                    float swFoam = saturate(max(bead, net * 0.9)) * shown;
-                    tex.rgb = lerp(tex.rgb, SWASH_FOAM, swFoam);
-                    float sw = max(over * 0.95, film * 0.85 + damp * 0.12) * shown * saturate(N.y * 2.0) * (1.0 - 0.8 * swFoam);
+                    // its foam: the thread along the edge, what it leaves at the wave's reach, the torn net behind it
+                    float swFoam = SurfSandFoam(run.x - upM, reach - upM, float2(al, upM), waveN, waveA, 0.36, SURF_T, pxM) * shown;
+                    UNITY_BRANCH if (upM > 0.0 && upM < run.x - 0.6) swFoam = max(swFoam, SurfOldLines(upM, run.x, al, waveN, pxM));
+                    tex.rgb = lerp(tex.rgb, SWASH_FOAM * lerp(0.80, 1.0, swFoam), swFoam);
+                    float sw = max(over * 0.95, film * 0.85 + damp * 0.12) * mirror * saturate(N.y * 2.0) * (1.0 - 0.8 * swFoam) * (0.88 + 0.12 * hollow);
                     w = max(w, sw);
                 }
-                else if (_Shore > 0.5)
+                else UNITY_BRANCH if (_Shore > 0.5)
                 {
                     float h = i.wpos.y - _ShoreY;
-                    float front = SwashFront(i.wpos.xz);
-                    float sheet = step(h, front);
+                    float peak, waveN, waveA;
+                    float front = SwashFront(i.wpos.xz, peak, waveN, waveA);
+                    // (water4-1223) heights into metres along the sand, by the ground's own slope: a line as thin on the flat as on the steep
+                    float perM = 1.0 / max(length(N.xz) / max(N.y, 0.2), 0.02);
+                    float pxM = (abs(dWx.y) + abs(dWy.y)) * perM;
+                    float sheet = saturate((front - h) * perM / max(pxM, 0.05) + 0.5);
                     float damp = 1.0 - smoothstep(front, SWASH_BASE + SWASH_DAMP, h);
                     float sw = max(sheet * SWASH_SHEET, damp * SWASH_DAMP_W) * saturate(N.y * 2.0);
                     tex.rgb *= 1.0 - SWASH_DARKEN * max(sheet, damp);
                     w = max(w, sw);
-                    // The foam bead, dithered on world texels like the sea's.
-                    float bead = saturate(1.0 - abs(h - front) / SWASH_FOAM_H) * step(SWASH_BASE + 0.03, front);
-                    float grain = PSXLitHash(floor(i.wpos.xz * 6.0) + floor(_Time.y * 3.0));
-                    tex.rgb = lerp(tex.rgb, SWASH_FOAM, step(grain, bead * 1.2));
+                    // The foam: the same thread, reach and net as on the new shore (it was dithered on 17 cm squares: a crackled band)
+                    float swFoam = SurfSandFoam((front - h) * perM, (peak - h) * perM, i.wpos.xz, waveN, waveA, 0.4, SWASH_T, pxM) * step(SWASH_BASE + 0.03, front) * step(0.0, h);
+                    tex.rgb = lerp(tex.rgb, SWASH_FOAM * lerp(0.80, 1.0, swFoam), swFoam);
+                    w *= 1.0 - 0.8 * swFoam;
                 }
 
                 float3 lit = tex.rgb * lerp(light, float3(1,1,1), _Emission);

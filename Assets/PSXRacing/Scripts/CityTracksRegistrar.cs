@@ -24,7 +24,6 @@ namespace PSXRacing
 
             var mode = GetComponent<CityMode>();
             if (mode == null) mode = Object.FindAnyObjectByType<CityMode>(FindObjectsInactive.Include);
-            if (mode != null && string.IsNullOrEmpty(mode.routeId)) gameObject.AddComponent<RoadSideSpawn>();
             if (mode == null || string.IsNullOrEmpty(mode.routeId)) return;   // free roam: the routes only
             var venue = TrackCatalog.At(RaceHandoff.TrackIndex);
             if (venue == null || !venue.IsCityRace || venue.IsDeckRun) return;  // a deck run builds its own lap

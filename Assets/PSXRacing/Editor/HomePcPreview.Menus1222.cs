@@ -80,6 +80,12 @@ namespace PSXRacing.EditorTools
                         low = Mathf.Min(low, rt.anchoredPosition.y - rt.sizeDelta.y * rt.pivot.y);
             int cut = where.LastIndexOf('/');
             string page = where.Substring(0, cut), size = where.Substring(cut + 1);
+            FpsOverlay.PhoneForTools = size == "phone";
+            string fps = FpsPlaceCheck.Touches();
+            if (fps != null) m1222.AppendLine("  ! " + where + " stands where the FPS line does: " + fps);
+            // PSX_MENU_FPS=1: the line itself in every picture, to judge how it reads
+            if (System.Environment.GetEnvironmentVariable("PSX_MENU_FPS") == "1") FpsPlaceCheck.Stage(GameObject.Find("PreviewCam")?.GetComponent<Camera>());
+            FpsOverlay.PhoneForTools = null;
             m1222Pages.TryGetValue(page, out string was);
             m1222Pages[page] = (was == null ? "" : was + "  ") + size + " " + pages + "p " + Mathf.RoundToInt(-low / bodyH * 100f) + "%";
             // the car turned round, as a drag turns it: its plate
@@ -220,6 +226,7 @@ namespace PSXRacing.EditorTools
                 P("service_from_home", "service", ("garageCarId", second.id));
                 HomeCalls.TaxiToPlace(s, Places.ById("mechanic"), "service");
                 P("service_counter", "service", ("garageCarId", second.id));
+                P("service_tools", "service", ("garageCarId", second.id), ("serviceView", "tools"));
                 // a crash on the mechanic's bill: the claim's two ways
                 var crash = new CarFault
                 {
@@ -259,6 +266,25 @@ namespace PSXRacing.EditorTools
                 P("viewing_felt", "viewing", ("viewFelt", v.key));
                 P("viewing_leave", "viewing", ("walkAwayArmed", v.key));
                 P("classifieds_open", "market", ("phoneDoor", "market"));
+                // GET UNDER IT: a find there, and what the seller takes off for it
+                var sub = Workbench.SubOf("ball_joint", out var comp);
+                var bad = FaultCatalog.MakeById("ball_joint", "jpn");
+                bad.hidden = true;
+                v.car.faults.RemoveAll(f => f.hidden);   // (the picture's own find only)
+                v.car.faults.Add(bad);
+                v.offerPrice = Viewings.Reprice(v);
+                Toolbox.SetRaise(s, v.car, Toolbox.Raise.Stands);
+                Inspection.Enter(s, v.car);
+                var dice = Workbench.D100; var slip = Workbench.Slip;
+                Workbench.D100 = () => 1; Workbench.Slip = () => 0.99f;
+                try
+                {
+                    var roll = Workbench.DoCheck(s, v.car, comp, sub);
+                    M1222Log("  viewing_under: " + roll.outcome + ", " + roll.priceOff + " off, to " + v.offerPrice);
+                    P("viewing_under", "inspect", ("inspectCarId", v.car.id), ("benchCarId", v.car.id), ("inspectComp", comp), ("benchSubKey", sub.key), ("benchRoll", roll));
+                }
+                finally { Workbench.D100 = dice; Workbench.Slip = slip; }
+                P("viewing_after_under", "viewing");
                 s.activeViewing = "";
             }
             // the same on the dealer's lot, with the player's car appraised for part exchange
@@ -393,8 +419,26 @@ namespace PSXRacing.EditorTools
                 s = Computer2Career(true);
                 var ev = Events.ById("rookie");
                 P("event_open", "events", ("evView", "rookie"));
+                // the same on the computer: this window, a phone, and the modelled PC's own screen
+                void Site(string label, string id)
+                {
+                    var f = new (string, object)[] { ("pcView", "site"), ("pcPlace", id), ("pcFromBoard", true) };
+                    P(label, "computer", f);
+                    bool modelWas = PcModel.On, layoutWas = PcModel.LayoutOnly;
+                    PcModel.On = true; PcModel.LayoutOnly = true;
+                    try { sizes = CrtSizes; P(label + "_crt", "computer", f); }
+                    finally { PcModel.On = modelWas; PcModel.LayoutOnly = layoutWas; sizes = System.Environment.GetEnvironmentVariable("PSX_MENU_SMALL") == "1" ? M1222Sweep : M1222Sizes; }
+                }
+                Site("event_site_open", "event:rookie");
+                Site("event_site_three", "event:frcup");
                 Events.SignUp(s, ev, out _);
                 P("event_signed", "events", ("evView", "rookie"));
+                Site("event_site_signed", "event:rookie");
+                Site("event_site_board", Places.BoardId);
+                P("pc_desktop", "computer", ("pcView", "desktop"));
+                P("pc_map", "computer", ("pcView", "map"));
+                P("pc_ranks", "computer", ("pcView", "ranks"));
+                P("pc_site", "computer", ("pcView", "site"), ("pcPlace", "mechanic"));
                 var due = Events.ActiveEntry(s, ev);
                 if (due != null)
                 {

@@ -173,6 +173,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestLaneLadder), TestLaneLadder);
             Guard(nameof(TestParkwayLoops), TestParkwayLoops);
             Guard(nameof(TestReplay), TestReplay);
+            Guard(nameof(TestSoundMix), TestSoundMix);   // the mixer: LifeSimSelfTest.Sound.cs
             Guard(nameof(TestWaterB), TestWaterB);   // water part B: LifeSimSelfTest.WaterB.cs
             Guard(nameof(TestTapes), TestTapes);   // camcorder tapes: LifeSimSelfTest.Tapes.cs
             Guard(nameof(TestPlaces), () => { HomeMenu.On = true; try { TestPlaces(); } finally { HomeMenu.On = false; } });   // the house menu's known places: LifeSimSelfTest.Places.cs
@@ -243,6 +244,7 @@ namespace PSXRacing.EditorTools
         /// rather than into the loss of the entire run.</summary>
         static void Guard(string name, System.Action test)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             try { test(); }
             catch (System.Exception e)
             {
@@ -251,6 +253,13 @@ namespace PSXRacing.EditorTools
                 foreach (var l in (e.StackTrace ?? "").Split('\n'))
                     if (l.Contains("LifeSimSelfTest")) Line("         " + l.Trim());
             }
+            // A run that is cut off (the machine is wanted) keeps what it had.
+            try
+            {
+                System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_sofar.txt"),
+                    log + "  (so far: " + failures + " failures; the last part was " + name + ", " + clock.Elapsed.TotalSeconds.ToString("0") + " s)\n");
+            }
+            catch (System.IO.IOException) { }
         }
 
         static void Line(string s) { log.AppendLine(s); }
@@ -5967,7 +5976,7 @@ namespace PSXRacing.EditorTools
                   TimeOfDay.WetnessFor(TimeOfDay.Noon, Weather.Snow) + " / " + TimeOfDay.WetnessFor(TimeOfDay.Night, Weather.Snow));
             // Every shader that ends in the curve has it, and compiles.
             foreach (var sh in new[] { "PSX/Lit", "PSX/LitTransparent", "PSX/CarPaint", "PSX/Water", "PSX/Sky", "PSX/Decal",
-                                       "PSX/Glow", "PSX/Halo", "PSX/Beam", "PSX/Rain", "PSX/Blit", "PSX/Lens", "PSX/Shadow", "PSX/ZoneLine" })
+                                       "PSX/Glow", "PSX/Halo", "PSX/Beam", "PSX/Rain", "PSX/Splash", "PSX/Blit", "PSX/Lens", "PSX/Shadow", "PSX/ZoneLine" })
             {
                 var s = Shader.Find(sh);
                 Check(s != null && !ShaderUtil.ShaderHasError(s), sh + " compiles with the colour pass");
@@ -14404,7 +14413,7 @@ namespace PSXRacing.EditorTools
             };
             string shadowed = "";
             foreach (var name in new[] { "PSX/Lit", "PSX/LitTransparent", "PSX/CarPaint", "PSX/Blit",
-                                         "PSX/Halo", "PSX/Rain", "PSX/Lens", "PSX/Sky", "PSX/LampCone" })
+                                         "PSX/Halo", "PSX/Rain", "PSX/Splash", "PSX/Lens", "PSX/Sky", "PSX/LampCone" })
             {
                 var sh = Shader.Find(name);
                 if (sh == null) continue;

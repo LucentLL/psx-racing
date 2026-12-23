@@ -120,6 +120,7 @@ namespace PSXRacing
                 shotSrc.playOnAwake = false;
                 shotSrc.loop = false;
                 Configure(shotSrc);
+                SoundMix.Route(shotSrc);
             }
         }
 
@@ -145,6 +146,7 @@ namespace PSXRacing
             src.volume = 0f;
             src.playOnAwake = false;
             Configure(src);
+            SoundMix.Route(src);
             AudioLoopStarter.PlayLoop(src);
             return src;
         }

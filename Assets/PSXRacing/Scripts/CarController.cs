@@ -2417,6 +2417,30 @@ namespace PSXRacing
             return 1.0f - 0.7f * t;
         }
 
+        float wheelsDrawnAt = -1f;
+        /// <summary>Wheel i's turn as the replay keeps it: its own mesh's angle, -180..180 (the left ones run backwards).</summary>
+        public float WheelMeshDeg(int i) => (float)System.Math.IEEERemainder(wheelRollAngle[i] * (i % 2 == 0 ? -1 : 1), 360.0);
+
+        /// <summary>
+        /// The wheels between two physics steps. The body is interpolated from
+        /// picture to picture and the wheels were not: at 45 or 144 pictures a
+        /// second they stood for one and jumped for the next. Drawn only; the
+        /// angle itself is the step's (UpdateWheelVisuals).
+        /// </summary>
+        void Update()
+        {
+            if (WheelTurn136) return;
+            float step = Time.fixedDeltaTime;
+            if (Time.fixedTime - wheelsDrawnAt > step * 1.5f) return;   // (a car held still is not stepped)
+            float since = Mathf.Clamp(Time.time - Time.fixedTime, 0f, step);
+            for (int i = 0; i < 4 && i < wheelMeshes.Length; i++)
+            {
+                if (wheelMeshes[i] == null) continue;
+                float rate = drawnMps[i] / WheelRadiusOf(i) * Mathf.Rad2Deg;
+                wheelMeshes[i].localRotation = Quaternion.Euler((float)((wheelRollAngle[i] + rate * since) % 360.0) * (i % 2 == 0 ? -1f : 1f), 0f, 0f);
+            }
+        }
+
         void FixedUpdate()
         {
             // First thing in the step: the ghost filter judges this step's
@@ -4551,6 +4575,7 @@ namespace PSXRacing
         {
             float rollPerR = forwardSpeed * Mathf.Rad2Deg * dt;
             float spinExtra = wheelSpin * 720f * dt;
+            wheelsDrawnAt = Time.fixedTime;
             float ease = 1f - Mathf.Exp(-dt / WheelSlipSeconds);
 
             for (int i = 0; i < 4; i++)
@@ -4685,6 +4710,10 @@ namespace PSXRacing
         /// Awake — the city grid teleports before it.
         /// </summary>
         public int TeleportCount { get; private set; }
+#if UNITY_EDITOR
+        /// <summary>For the checks (Editor/RoamStartCheck): every placement of any car, from where to where.</summary>
+        public static System.Action<CarController, Vector3, Vector3> Teleported;
+#endif
 
         /// <summary>
         /// Put the car EXACTLY here, standing still — no ground probe, no ride-
@@ -4716,6 +4745,9 @@ namespace PSXRacing
         public void TeleportTo(Vector3 position, Quaternion rotation)
         {
             TeleportCount++;
+#if UNITY_EDITOR
+            Teleported?.Invoke(this, transform.position, position);
+#endif
             // A tyre put down somewhere new has nothing stuck to that road yet.
             System.Array.Clear(patchLat, 0, 4);
             System.Array.Clear(patchLong, 0, 4);

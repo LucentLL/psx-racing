@@ -81,7 +81,7 @@ namespace PSXRacing
         public float drive = 1.30f;
         [Range(0f, 1f)] public float outputTrim = 0.90f;
 
-        struct Biquad
+        internal struct Biquad
         {
             public float b0, b1, b2, a1, a2;
             public float x1, x2, y1, y2;
@@ -98,8 +98,8 @@ namespace PSXRacing
         // Seven stages per channel, in signal order: highpass -> low shelf ->
         // body peak -> voice shelf -> whine cut -> high shelf -> lowpass, then
         // tanh. One array so the editor loop and the Web plugin cannot drift.
-        Biquad[] chainL, chainR;
-        bool ready;
+        internal Biquad[] chainL, chainR;
+        internal bool ready;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
         [DllImport("__Internal")] static extern int PSXToneChainInstall(string json);
@@ -112,10 +112,81 @@ namespace PSXRacing
         void OnEnable()
         {
             Build();
+#if !UNITY_WEBGL || UNITY_EDITOR
+            Fit();
+#endif
+            if (standing++ == 0 && Native) SoundMix.RouteAll();     // what was made before this listener
             // the space the car is in (AcousticSpace): its filters come after this
             // chain on the listener, so they act on the shaped mix
             if (AcousticSpace.Enabled && GetComponent<AcousticSpace>() == null) gameObject.AddComponent<AcousticSpace>();
         }
+
+        // =================================================================
+        //  THE SAME CHAIN WITHOUT C# (2026-12-22, in the mixer since 12-23)
+        //
+        //  A memory clean-up of the game (GC) stops every thread that has ever run C#, and with the first
+        //  OnAudioFilterRead the sound card's mixer thread is one of them - for the rest of the session, also when
+        //  the filter is switched off or destroyed. Then everything the game plays stands still for as long as the
+        //  clean-up takes; past the card's reserve (85 ms) that is a hole. Before the first C# filter the mixer
+        //  plays on through it (measured: 0.4 to 20 s clean-ups).
+        //
+        //  So under NEW the listener has no filter at all and the sound goes through SoundMix, whose effects are the
+        //  engine's own. What those do was measured, and the row fitted to OLD on 45 recordings of five engines, of
+        //  a start with eight cars and of eight cars flat out, at three volumes:
+        //    band     a resonant high pass (Q 1) and a plain one at the same 40 Hz are one without a bump; the low
+        //             pass at 11.5 kHz comes nearest to OLD's 11, which is less steep.
+        //    drive    y = 1.2 x / (1 + 0.426 |x|), and flat from 0.9 on. That is tanh to a few tenths of a decibel at
+        //             every level, so nothing has to follow the loudness. The flat ceiling is the engine's
+        //             "Normalize" with no gain and no memory.
+        //    last     over all sounds together one limiter: 0.9 at most, whatever the music and a tunnel add.
+        // =================================================================
+
+        /// <summary>NEW since PC138 on Windows (the coordinator, 12-23). Android keeps OLD until somebody has heard NEW there.</summary>
+#if UNITY_ANDROID && !UNITY_EDITOR
+        public const bool NativeDefault = false;
+#else
+        public const bool NativeDefault = true;
+#endif
+        static bool native = System.Environment.GetEnvironmentVariable("PSX_SOUND_NATIVE") is string e && e.Length > 0 ? e != "0" : NativeDefault;
+        /// <summary>LAB "soundnative": the sound's way through the engine's own effects (SoundMix). Heard at once; the
+        /// holes only stay away in a game that was started with it (see above).</summary>
+        public static bool Native
+        {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            get => false;
+#else
+            get => native;
+#endif
+            set
+            {
+                if (native == value) return;
+                native = value;
+                if (!Application.isPlaying) return;
+                foreach (var c in FindObjectsByType<AudioToneChain>(FindObjectsInactive.Exclude)) if (c.coded != null) c.coded.enabled = !native;
+                // the fader stands somewhere else now: the listener has it before the sounds leave the mixer
+                if (!native) MasterOut.Level = MasterOut.Level;
+                SoundMix.RouteAll();
+                if (native) MasterOut.Level = MasterOut.Level;
+                CamcorderMic.Refit();
+            }
+        }
+
+        static int standing;
+        /// <summary>A listener with this chain is there: driving, a race, the title. On foot and at home none is.</summary>
+        public static bool Present => standing > 0;
+
+        AudioToneFilter coded;
+
+        /// <summary>OLD's filter. It is made here, before AcousticSpace adds its reverb: a listener's filters act in
+        /// the order of its components.</summary>
+        void Fit()
+        {
+            if (coded == null) coded = gameObject.AddComponent<AudioToneFilter>();
+            coded.chain = this;
+            coded.enabled = !native;
+        }
+
+        void OnDisable() { standing--; }
 
         void Build() => Build(AudioSettings.outputSampleRate);
 
@@ -264,35 +335,6 @@ namespace PSXRacing
             return Normalize(
                 1f + alpha * A, -2f * cos, 1f - alpha * A,
                 1f + alpha / A, -2f * cos, 1f - alpha / A);
-        }
-
-        // Never called on Web — see the class note. The plugin carries the same
-        // coefficients there.
-        void OnAudioFilterRead(float[] data, int channels)
-        {
-            if (!ready) return;
-            var L = chainL; var R = chainR;
-            int stages = L.Length;
-
-            for (int n = 0; n < data.Length; n += channels)
-            {
-                float l = data[n];
-                for (int s = 0; s < stages; s++) l = L[s].Process(l);
-                l = (float)System.Math.Tanh(l * drive) * outputTrim;
-                data[n] = l;
-
-                if (channels > 1)
-                {
-                    float r = data[n + 1];
-                    for (int s = 0; s < stages; s++) r = R[s].Process(r);
-                    r = (float)System.Math.Tanh(r * drive) * outputTrim;
-                    data[n + 1] = r;
-
-                    // Any further channels just mirror the right, rather than
-                    // being left unprocessed and sounding detached.
-                    for (int c = 2; c < channels; c++) data[n + c] = r;
-                }
-            }
         }
     }
 }
