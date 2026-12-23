@@ -76,7 +76,7 @@ namespace PSXRacing
         /// that pass is switched per material (<see cref="CabinMark"/>), so with the row OLD it is not even drawn. Works with
         /// <see cref="Seen"/> (the marking by what is on screen), which ships. PSX_CABINDOTS=1 / 0; OLD until seen in the game.
         /// </summary>
-        public static bool Cabin { get => cabin; set { if (cabin == value) return; cabin = value; foreach (var m in Resources.FindObjectsOfTypeAll<Material>()) CabinMark(m); } }
+        public static bool Cabin { get => cabin; set { if (cabin == value) return; cabin = value; foreach (var m in Resources.FindObjectsOfTypeAll<Material>()) CabinMark(m); PlateLamps.Requeue(); } }
         static bool cabin = System.Environment.GetEnvironmentVariable("PSX_CABINDOTS") == "1";
         /// <summary>One cabin material's marking pass, on or off as the row stands (asked by whoever makes one: CockpitModel,
         /// CockpitGauges, CockpitInterior's rear-view, DoorMirrors; and all of them again on a flip).</summary>
@@ -86,6 +86,14 @@ namespace PSXRacing
             string n = m.shader.name;
             if (n == "PSX/Cabin" || n == "PSX/CabinGauge") m.SetShaderPassEnabled("PSXCarSeen", cabin);
         }
+
+        /// <summary>
+        /// (12-22, coordinator 23:30) THE NUMBER PLATE TOO: a white sheet in a recess, the most speckled surface of a car seen from
+        /// behind. It is PSX/Lit, which has no marking pass; it is drawn at this queue instead - first of the transparents, so just
+        /// AFTER the occlusion was laid over the frame. Same pixels, same depth test and write, no pass and no draw more. -1 = the
+        /// shader's own queue (row OLD, or no occlusion on this machine).
+        /// </summary>
+        public static int PlateQueue => cabin && On && PlatformProfile.PCAO ? 2510 : -1;
 
         static readonly int RefId = Shader.PropertyToID("_PSXStRef");
         static readonly int WriteId = Shader.PropertyToID("_PSXStWrite");
