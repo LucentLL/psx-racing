@@ -355,12 +355,27 @@ namespace PSXRacing.City
                 }
                 return false;
             }
+            // (ROADSALL) nor a road that lies wholly inside a slip junction (its legs, the slip): a row's edge behind the start of a road is not clear of it
+            var in8 = new List<(Vector2 a, Vector2 b)>();
+            if (ext != null)
+                foreach (int mm in cset) foreach (int ei in map.nodeEdges[mm])
+                {
+                    var e = map.edges[ei]; if (e.a != mm || e.a == e.b || !cset.Contains(e.b)) continue;
+                    int q8 = Mathf.Max(1, Mathf.CeilToInt(e.length / 2f)); var p8 = e.PointAt(0f) - origin; for (int q = 1; q <= q8; q++) { var c8 = e.PointAt(e.length * q / q8) - origin; in8.Add((p8, c8)); p8 = c8; }
+                }
+            bool CrossesInside(Vector2 s0, Vector2 s1)
+            {
+                float x0 = Mathf.Min(s0.x, s1.x), x1 = Mathf.Max(s0.x, s1.x), y0 = Mathf.Min(s0.y, s1.y), y1 = Mathf.Max(s0.y, s1.y);
+                foreach (var (p, q) in in8) if (Mathf.Max(p.x, q.x) >= x0 && Mathf.Min(p.x, q.x) <= x1 && Mathf.Max(p.y, q.y) >= y0 && Mathf.Min(p.y, q.y) <= y1 && SpSegX(s0, s1, p, q)) return true;
+                return false;
+            }
             var shared = new bool[na];   // the corner between arm i and arm i+1 is one shared pavement inside the disc
             var clr = new sbyte[na][]; for (int i = 0; i < na; i++) clr[i] = new sbyte[arms[i].C.Count];
             bool Clear(int i, int k) { if (clr[i][k] == 0) clr[i][k] = (sbyte)(ClearRaw(i, k) ? 1 : -1); return clr[i][k] > 0; }
             bool ClearRaw(int i, int k)
             {
                 var a = arms[i];
+                if (in8.Count > 0 && CrossesInside(hr[i][k].p, hl[i][k].p)) return false;
                 for (int j = 0; j < na; j++)
                 {
                     if (j == i) continue;
@@ -377,9 +392,9 @@ namespace PSXRacing.City
                 {
                     int j = (i + 1) % na; int valid = 0, parted = 0;
                     var a = arms[i];
-                    for (int k = 4; k < a.C.Count; k += 2) { if (!hl[i][k].ok || !hr[i][k].ok) continue; valid++; if (!CrossesArm(hr[i][k].p, hl[i][k].p, j)) parted++; }
+                    for (int k = 4; k < a.C.Count; k += 2) { if (!hl[i][k].ok || !hr[i][k].ok || (in8.Count > 0 && CrossesInside(hr[i][k].p, hl[i][k].p))) continue; valid++; if (!CrossesArm(hr[i][k].p, hl[i][k].p, j)) parted++; }
                     var b = arms[j]; int valid2 = 0, parted2 = 0;
-                    for (int k = 4; k < b.C.Count; k += 2) { if (!hl[j][k].ok || !hr[j][k].ok) continue; valid2++; if (!CrossesArm(hr[j][k].p, hl[j][k].p, i)) parted2++; }
+                    for (int k = 4; k < b.C.Count; k += 2) { if (!hl[j][k].ok || !hr[j][k].ok || (in8.Count > 0 && CrossesInside(hr[j][k].p, hl[j][k].p))) continue; valid2++; if (!CrossesArm(hr[j][k].p, hl[j][k].p, i)) parted2++; }
                     shared[i] = valid >= 4 && valid2 >= 4 && (parted == 0 || parted2 == 0);
                 }
             for (int i = 0; i < na; i++) if (shared[i] && shared[(i + 1) % na]) { why = "three arms share one pavement inside the disc"; return null; }
@@ -588,7 +603,7 @@ namespace PSXRacing.City
                 if (dividedPair[i])
                 {
                     int j = (i + 1) % na, k = rowK[i];
-                    if (!SpChordPaved(outer, rings, arms[i].L[k], arms[j].R[rowK[j]])) { why = "a divided road's median reaches inside the rows"; return null; }
+                    if (!SpGen8On && !SpChordPaved(outer, rings, arms[i].L[k], arms[j].R[rowK[j]])) { why = "a divided road's median reaches inside the rows"; return null; }
                     SpDividedOk++; info.Append("[DIVIDED PAIR] ");
                 }
             bool clearMemoOk(int i, int k) => hl[i][k].ok && hr[i][k].ok && Clear(i, k);
@@ -660,6 +675,7 @@ namespace PSXRacing.City
                     float d0 = atA ? Mathf.Min(mk.s0, mk.s1) : e.length - Mathf.Max(mk.s0, mk.s1);
                     if (d0 >= row - 0.05f) continue;
                     if (mk.style == MkOff || mk.style == MkLS || mk.style == MkDW || mk.style == MkYS) continue;   // drawn on the patch (SpMarkLines)
+                    if (SpOwnLat(mk)) continue;   // (ROADSALL) a gore's or an aux lane's line: carried too
                     if (mk.style == MkGlyph)
                     {
                         bool okG = mk.pieces != null; if (okG) foreach (var pc in mk.pieces) okG &= pc != null && (pc.Length == 3 || pc.Length == 4);
@@ -730,6 +746,8 @@ namespace PSXRacing.City
                 var a = arms[i]; int j = (i + 1) % na; var b = arms[j];
                 int k0 = rowK[i], nb = nbL[i];
                 ring.Add(a.R[k0]); ring.Add(a.L[k0]);
+                // (ROADSALL) a divided road's median runs in between its two halves as far as the junction: the outline follows both inner edges
+                if (dividedPair[i] && SpGen8On && SpMedianSlot(map, t, ext, cset, a, k0, b, rowK[j], origin, ring)) { noseFollowed[i] = true; SpSlots++; continue; }
                 if (shared[i] && SpNoseOn && !SpChordPaved(outer, rings, a.L[k0], b.R[rowK[j]]))
                 {
                     // (PATCH-5) THE NOSE INSIDE THE ROWS: the chord between a shared pair's rows would pave the survey's grass
@@ -899,7 +917,7 @@ namespace PSXRacing.City
                 var hold = new List<ThroughStrip>(); bool ne8 = tpNoEdges; tpNoEdges = false;
                 try { foreach (int m8 in js.nodes) { var c8 = trims.ClusterOfNode(m8); if (map.nodeEdges[m8].Count < 3) continue; if (c8 != null) { int k8 = m8; foreach (int q8 in c8.nodes) k8 = Mathf.Min(k8, q8); if (k8 != m8) continue; } ThroughLines(map, trims.control, m8, origin, false); hold.AddRange(throughStrips); throughStrips.Clear(); } }
                 finally { tpNoEdges = ne8; }
-                throughStrips.AddRange(hold); RsThroughLines += hold.Count; SpInsidePaint(map, trims, js, origin); return;
+                throughStrips.AddRange(hold); RsThroughLines += hold.Count; SpInsidePaint(map, trims, js, origin); SpSlipTidy(map, js, origin); return;
             }
             if (SpOneLinesOn && trims.control != null)
             {
@@ -1115,26 +1133,29 @@ namespace PSXRacing.City
         {
             if (!MarksOn) return;
             int hostM = -1, hostN = -1; if (SpOneLinesOn) SpHostPair(map, trims, js, out hostM, out hostN);
-            foreach (var kv in js.rowOf)
+            var all8 = new List<(int e, float row)>(); foreach (var kv in js.rowOf) all8.Add((kv.Key, kv.Value)); if (js.slip) foreach (int ei in js.inside) all8.Add((ei, -1f));   // (ROADSALL) a slip junction's inside roads too
+            foreach (var kv in all8)
             {
-                var e = map.edges[kv.Key]; bool atA = js.nodes.Contains(e.a);
-                float lo = atA ? 0f : e.length - kv.Value, hi = atA ? kv.Value : e.length;
+                var e = map.edges[kv.e]; bool in8 = kv.row < 0f, atA = js.nodes.Contains(e.a);
+                float lo = in8 || atA ? 0f : e.length - kv.row, hi = in8 ? e.length : atA ? kv.row : e.length;
                 var ms = MarksOf(e.index); if (ms == null) continue;
                 var lay = LineModel.LayoutOf(e);
                 foreach (var mk in ms)
                 {
-                    if (mk.style != MkLS && mk.style != MkDW && mk.style != MkYS) continue;
+                    bool own8 = SpOwnLat(mk);
+                    if (mk.style != MkLS && mk.style != MkDW && mk.style != MkYS && !own8) continue;
                     // (PATCH-7) the dotted line over "the mouth of" a road that is in truth the one that runs through (the other one stops)
                     if (mk.style == MkDW && hostM >= 0 && e.index != hostM && e.index != hostN && mk.what != null && (mk.what.EndsWith("mouth of e" + hostM) || mk.what.EndsWith("mouth of e" + hostN))) continue;
                     // (PATCH-7) a mark's span often runs to the node; the old ribbon showed it only to its own trim (n1238, n774: lane
                     // lines drawn on through the crosswalk into the middle of the junction)
                     float old7 = SpOneLinesOn && trims.control != null ? trims.control.TrimAt(e, atA ? e.a : e.b) : 0f; float lo7 = atA ? Mathf.Max(lo, old7) : lo, hi7 = atA ? hi : Mathf.Min(hi, e.length - old7);
+                    if (in8 && trims.control != null) { lo7 = map.nodeEdges[e.a].Count >= 3 ? trims.control.TrimAt(e, e.a) : 0f; hi7 = e.length - (map.nodeEdges[e.b].Count >= 3 ? trims.control.TrimAt(e, e.b) : 0f); }
                     float s0 = Mathf.Max(lo7, Mathf.Min(mk.s0, mk.s1)), s1 = Mathf.Min(hi7, Mathf.Max(mk.s0, mk.s1));
-                    if (s1 - s0 < 0.2f || mk.k < 0 || mk.k >= lay.kind.Length) continue;
-                    byte lk = lay.kind[mk.k];
+                    if (s1 - s0 < 0.2f || (!own8 && (mk.k < 0 || mk.k >= lay.kind.Length))) continue;
+                    byte lk = mk.k >= 0 && mk.k < lay.kind.Length ? lay.kind[mk.k] : LineModel.KEdgeM; bool dot8 = mk.style == MkDW || mk.style == MkAuxDW;
                     bool yellow = mk.style == MkYS || ((lk == LineModel.KYellow || lk == LineModel.KYellowDash) && mk.style == MkDW) || (mk.style == MkLS && (lk == LineModel.KYellow || lk == LineModel.KYellowDash));
                     RsPaintU(e, yellow, out int slot, out float uR, out float uL);
-                    float half = mk.style == MkDW ? 0.10f : lay.half;
+                    float half = mk.style == MkCH || mk.style == MkGoreCH ? CHHalf : dot8 ? 0.10f : lay.half;
                     var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip(); st.armA = e.index; st.armB = mk.style == MkDW ? -4 : -1;
                     st.half = half; st.slot = slot; st.uR = uR; st.uL = uL;
                     st.x0 = st.z0 = float.MaxValue; st.x1 = st.z1 = float.MinValue;
@@ -1142,14 +1163,14 @@ namespace PSXRacing.City
                     for (int q = 0; q <= steps; q++)
                     {
                         float s = Mathf.Lerp(s0, s1, (float)q / steps);
-                        LineModel.LinesAt(e, s, spMk); float lat = float.NaN; foreach (var l in spMk) if (l.k == mk.k) lat = l.lat;
+                        float lat = float.NaN; if (own8) lat = SpMarkLat(mk, e, s, ms); else { LineModel.LinesAt(e, s, spMk); foreach (var l in spMk) if (l.k == mk.k) lat = l.lat; }
                         if (float.IsNaN(lat)) { if (st.c.Count >= 2) break; st.c.Clear(); st.n.Clear(); st.v.Clear(); st.paint.Clear(); continue; }
                         var t = e.TangentAt(s); var lft = new Vector2(-t.y, t.x);
                         var p = e.PointAt(s) + lft * lat; var cq = new Vector2(p.x - origin.x, p.y - origin.z);
                         // (PATCH-5) never painted in another road's lane past its trim (n2365, n386: a lane-use line carried on its
                         // own lateral across the ramp's lane in the shared pavement)
                         // (PATCH-7) a crosswalk's gap in the line (MkOff) holds for a lane-use line too (n1238, n774: a line through the bars)
-                        if (st.c.Count > 0) st.paint.Add(!(SpOneLinesOn && mk.style != MkDW && SpLineOff(e, mk.k, Mathf.Lerp(s0, s1, (q - 0.5f) / steps))) && (mk.style != MkDW || Mathf.Repeat(s - 0.125f - mk.s0, 3.6576f) < 0.9144f) && !(SpLaneOn && mk.style != MkDW && SpMarkLaneHit(SpInLane(map, trims, js, e.index, -1, e.PointAt(Mathf.Lerp(s0, s1, (q - 0.5f) / steps)) + lft * lat))));
+                        if (st.c.Count > 0) st.paint.Add(!(SpOneLinesOn && mk.style != MkDW && SpLineOff(e, mk.k, Mathf.Lerp(s0, s1, (q - 0.5f) / steps))) && (!dot8 || Mathf.Repeat(s - 0.125f - mk.s0, 3.6576f) < 0.9144f) && !(SpLaneOn && mk.style != MkDW && SpMarkLaneHit(SpInLane(map, trims, js, e.index, -1, e.PointAt(Mathf.Lerp(s0, s1, (q - 0.5f) / steps)) + lft * lat))));
                         // (a dotted extension, MUTCD 3B.08, guides a turn ACROSS the other lanes: it keeps its dots - cut, its cycle broke: the census's e1 / e2)
                         st.c.Add(cq); st.n.Add(lft); st.v.Add(0f);
                         st.x0 = Mathf.Min(st.x0, cq.x - half); st.x1 = Mathf.Max(st.x1, cq.x + half); st.z0 = Mathf.Min(st.z0, cq.y - half); st.z1 = Mathf.Max(st.z1, cq.y + half);
@@ -1228,10 +1249,11 @@ namespace PSXRacing.City
             }
             return false;
         }
+        public static string SpAuditText = "";
         public static string SpCleanTest(CityMap map, Trims world)
         {
             SpPlanExclude.Clear();
-            string audit = SpPaintAudit(map, world);
+            string audit = SpPaintAudit(map, world); SpAuditText = audit;
             var sb = new System.Text.StringBuilder();
             var kinds = new SortedDictionary<string, int[]>();   // kind: total, kept, ground, join, cover, paint
             foreach (var js in JunctionSurfaces.All)

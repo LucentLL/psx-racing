@@ -132,9 +132,11 @@ namespace PSXRacing.City
                 if (rule.branchA != null) t.branchA = (int[])rule.branchA.Clone();
                 if (rule.branchB != null) t.branchB = (int[])rule.branchB.Clone();
             }
+            spSlotEdges.Clear();
             foreach (var b in built)
             {
                 if (!b.Solved) continue;
+                SpSlotNote(map, b);
                 // (round 2) AN ARM'S RIBBON ENDS SQUARE AT ITS ROW: no mitre onto a through partner and no clip against a
                 // host at a node the junction owns (the rule cut a branch's end along its host: a wedge of the junction's
                 // row stayed unpaved). A merged bay keeps its clip: it is its host's lane.
