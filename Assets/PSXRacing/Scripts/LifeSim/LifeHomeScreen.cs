@@ -6078,7 +6078,7 @@ namespace PSXRacing.LifeSim
             DrawCarView(spec, ref y, 160f);
             if (spec != null)
             {
-                MenuKit.Label(body, CarSpec.ToHp(spec.hp) + " hp  ·  " + spec.kg + " kg  ·  " + spec.drv +
+                MenuKit.Label(body, CarSpec.ToHp(spec.hp) + " hp  ·  " + Upgrades.WeightText(spec.kg) + "  ·  " + spec.drv +
                         " · " + DriveSide.Label(spec.id) +
                         "  ·  " + spec.gears + "-speed  ·  " + spec.modelYear +
                         "  ·  " + Mathf.RoundToInt(SpeedUnits.FromKmh(spec.topSpeedMps * 3.6f)) +
@@ -7230,6 +7230,7 @@ namespace PSXRacing.LifeSim
 
         void BuildRivals()
         {
+            if (HomeMenu.On) { BuildRivalCards(); return; }   // MENUS-1222: LifeHomeScreen.BoardCards.cs
             float y = -14f;
             var ch = S.blChallenge;
             bool live = ch != null && ch.Live;
