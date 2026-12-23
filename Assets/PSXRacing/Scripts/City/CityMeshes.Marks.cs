@@ -127,6 +127,7 @@ namespace PSXRacing.City
             CrosswalkMarks(map, t);
             BarLineEnds(map, t);   // (MEDIANS-1222) with the crosswalk plan on
             DotLanesToBar(map, t);   // DOT-1: every approach's lane lines solid into its bar
+            LanePhaseLeads(map, t);   // (LANES-13) and the departing lanes' first dash at the crosswalk
             float t1 = (float)sw.Elapsed.TotalMilliseconds;
             TurnMarks(map, t);
             if (JunctionFix.ThruOn) ThroughTurnMarks(map, t);   // round J2 fix: LEFT / RIGHT ONLY where a lane does not run on (CityMeshes.Through.cs)
@@ -1352,8 +1353,20 @@ namespace PSXRacing.City
                 float mouth = atA ? t.atA[e.index] : e.length - t.atB[e.index];
                 float oLo = Mathf.Min(mouth, cw.sStop), oHi = Mathf.Max(mouth, cw.sStop);
                 var lay = LineModel.LayoutOf(e);
+                // (LANES-13) with a lane plan on the lines of the lanes that leave come up to the crosswalk itself: they have no stop bar
+                float dLo = oLo, dHi = oHi, midL = float.NaN;
+                if (LanePhaseOn && lay != null)
+                {
+                    if (atA) dHi = Mathf.Min(oHi, sHi + 0.25f); else dLo = Mathf.Max(oLo, sLo - 0.25f);
+                    float yLo = float.MaxValue, yHi = float.MinValue;
+                    for (int k = 0; k < lay.kind.Length; k++) if (lay.kind[k] == LineModel.KYellow || lay.kind[k] == LineModel.KYellowDash) { yLo = Mathf.Min(yLo, lay.m[k]); yHi = Mathf.Max(yHi, lay.m[k]); }
+                    if (yLo <= yHi) midL = 0.5f * (yLo + yHi);
+                }
                 for (int k = 0; lay != null && k < lay.kind.Length; k++)
-                    AddMark(new PaintMark { style = MkOff, edge = e.index, s0 = oLo, s1 = oHi, k = k, what = "crosswalk" });
+                {
+                    bool leaves = LanePhaseOn && (e.oneway ? atA : !float.IsNaN(midL) && lay.kind[k] != LineModel.KYellow && lay.kind[k] != LineModel.KYellowDash && (lay.m[k] > midL) == atA);
+                    AddMark(new PaintMark { style = MkOff, edge = e.index, s0 = leaves ? dLo : oLo, s1 = leaves ? dHi : oHi, k = k, what = "crosswalk" });
+                }
                 MarkStats.crosswalks++; MarkStats.crosswalkBars += nB;
             }
         }

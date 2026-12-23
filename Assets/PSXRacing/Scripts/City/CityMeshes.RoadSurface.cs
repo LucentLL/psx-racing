@@ -171,6 +171,7 @@ namespace PSXRacing.City
             }
             rsFresh = fr;
             surfFrom = rule; surfTrims = t;
+            LanePhaseEnsure(map, rule);   // (LANES-13) the broken lines' rhythm, before the first tile is laid
             return t;
         }
 

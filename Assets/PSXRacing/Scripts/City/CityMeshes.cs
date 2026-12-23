@@ -2176,6 +2176,7 @@ namespace PSXRacing.City
                 }
             }
             ShareSurfaceAges(map, t);
+            LanePhaseReapply(map);   // (LANES-13)
         }
 
         /// <summary>

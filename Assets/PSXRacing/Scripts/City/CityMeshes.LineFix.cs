@@ -197,6 +197,9 @@ namespace PSXRacing.City
                 bool keep;
                 if (first < 0) keep = LfLineComes(map, e, e.a, side) || LfLineComes(map, e, e.b, side);
                 else keep = (lfSpan <= first && LfLineComes(map, e, e.a, side)) || (lfSpan - 1 >= last && LfLineComes(map, e, e.b, side));
+                // (LANES-13) a street that is a country road on this stretch and has a kerb farther on (the stretch rule, SurveyRuralAt):
+                // no kerb stands here, so its edge line is painted here
+                if (!keep && SurveyLanesOn && arr[lfSpan] <= 0f && arr[lfSpan - 1] <= 0f && SurveyRuralAt(map, e, 0.5f * (sections[lfSpan].s + sections[lfSpan - 1].s))) keep = true;
                 if (keep) { noEdge &= ~bit; LineFixCurbStart++; }
             }
             return noEdge;

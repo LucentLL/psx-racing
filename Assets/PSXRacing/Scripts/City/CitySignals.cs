@@ -1039,6 +1039,16 @@ namespace PSXRacing.City
                 if (CityMeshes.CentrePocketM(e, !atB) > Mathf.Abs(sStop - (atB ? e.length : 0f))) { inL -= RoadProfiles.LaneM - 0.4f; inLNom -= RoadProfiles.LaneM - 0.4f; lanesIn++; }
             }
             if (inR - inL < 2.4f) inL = inR - 2.4f;
+            // (LANES-13) with a lane plan on the bar ends 15 cm short of the yellow line it comes to, it does not run onto it
+            if (CityMeshes.SurveyLanesOn && !(CityMeshes.CentrePocketM(e, !atB) > Mathf.Abs(sStop - (atB ? e.length : 0f))))
+            {
+                LineModel.LinesAt(e, sStop, stopLines); var lyB = LineModel.LayoutOf(e); float at0 = inL;
+                foreach (var l in stopLines)
+                {
+                    byte kd = lyB.kind[l.k]; float x = atB ? -l.lat : l.lat;
+                    if ((kd == LineModel.KYellow || kd == LineModel.KYellowDash || (e.oneway && (kd == LineModel.KEdgeP || kd == LineModel.KEdgeM))) && Mathf.Abs(x - at0) < 0.6f) inL = Mathf.Max(inL, x + 0.25f);
+                }
+            }
             if (float.IsNaN(inLNom)) inLNom = inL;
             if (inR - inLNom < 2.4f) inLNom = inR - 2.4f;
             a = new Approach
