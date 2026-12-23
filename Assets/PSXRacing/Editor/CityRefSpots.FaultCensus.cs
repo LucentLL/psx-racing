@@ -810,6 +810,7 @@ namespace PSXRacing.EditorTools
 
         public static void RunFaultCensus()
         {
+            if (FcEnv("PSX_FC_WHY") == "1") CityMeshes.groupWhy = new List<(int edge, bool fwd, float s, string why, float a, float b)>();
             // (ROADS-1B) PSX_FC_AB=1: OLD (PSX_CITY_ONEPAVE off) then NEW (on) in one editor, the same tool and places
             int code;
             if (FcEnv("PSX_FC_AB") == "1")
