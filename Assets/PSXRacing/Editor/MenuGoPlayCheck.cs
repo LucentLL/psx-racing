@@ -147,7 +147,7 @@ namespace PSXRacing.EditorTools
         internal static void Section(string s) => Line("--- " + s);
 
         /// <summary>Every line goes to the file at once: a run that is cut off still shows how far it came.</summary>
-        static void Line(string s)
+        internal static void Line(string s)
         {
             log.AppendLine(s);
             Save(log + "(NOT FINISHED)\n");
@@ -197,6 +197,13 @@ namespace PSXRacing.EditorTools
             if (b == null || !b.interactable) return false;
             b.onClick.Invoke();
             return true;
+        }
+
+        /// <summary>This text is on the screen, whole.</summary>
+        static void Shown(string text, string what)
+        {
+            var t = Object.FindObjectsByType<Text>().FirstOrDefault(x => x.isActiveAndEnabled && x.text.Contains(text));
+            Check(t != null, what, t != null ? "\"" + t.text + "\"" : "no \"" + text + "\"");
         }
 
         IEnumerator Frames(int n = 4) { for (int i = 0; i < n; i++) yield return null; }
@@ -565,6 +572,10 @@ namespace PSXRacing.EditorTools
             MenuGoPlayCheck.Section("H. GET UNDER IT on a car for sale: a find lowers the price");
             if (S.newspaper.Count > 0)
             {
+                // Every step is its button, at 1920x1080, with a picture of each page. Given: the car's one hidden fault, a
+                // seller who allows the stands, and a look that finds it (three dice).
+                MenuKit.ScreenSizeOverride = new Vector2(1920, 1080);
+                yield return Home("main");
                 var listing = S.newspaper[0];
                 var v = Viewings.Open(S, listing, "paper");
                 v.car.faults.Clear();
@@ -578,24 +589,40 @@ namespace PSXRacing.EditorTools
                 Call("Rebuild");
                 yield return Frames();
                 int asked = v.offerPrice;
+                Check(asked >= 500 && asked == v.askPrice, "the seller asks the advert's price: nobody has found anything yet", MenuKit.Money(asked) + " for the " + v.car.displayName);
+                Shown(MenuKit.Money(asked), "and the page shows it");
+                MenuGoPlayCheck.Line("    " + HudPicture("under_1_seller"));
                 if (Press("Btn_VIEW_UNDER", "GET UNDER IT")) yield return Frames();
-                v.standsAsked = true; v.standsRefused = false;   // (this seller lets it off its wheels)
-                Call("Rebuild");
-                yield return Frames();
-                if (Press("Btn_PUT IT ON", "and up on stands")) yield return Frames();
-                var sub = Workbench.SubOf("oil_leak", out var comp);
+                Check((string)Get("tab") == "inspect", "is the inspection of his car", Get("tab"));
+                if (Press("Btn_ENGINE", "ENGINE")) yield return Frames();
+                if (Press("Btn_OIL PAN", "OIL PAN, with the car on its wheels")) yield return Frames();
+                Check(oil.hidden && v.offerPrice == asked, "opening it told nothing and cost him nothing", v.offerPrice);
+                if (Press("Btn_ASK FOR STANDS", "ASK FOR STANDS")) yield return Frames();
+                if (v.standsRefused)
+                {
+                    v.standsRefused = false; v.leverage = Mathf.Max(0, v.leverage - 1);   // (the dice said no: this seller allows it)
+                    Call("Rebuild");
+                    yield return Frames();
+                    if (Press("Btn_PUT IT ON", "PUT IT ON STANDS")) yield return Frames();
+                }
+                Check(Toolbox.RaiseOf(S, v.car) != Toolbox.Raise.Ground, "the car is up", Toolbox.RaiseOf(S, v.car));
                 var dice = Workbench.D100;
                 Workbench.D100 = () => 1;
-                Set("inspectComp", comp);
-                Set("benchSubKey", sub.key);
-                Call("Rebuild");
-                yield return Frames();
-                if (!Inspection.Reachable(sub, Toolbox.AccessFor(S, v.car))) Check(false, "the part can be reached", Inspection.RefusalFor(sub, Toolbox.AccessFor(S, v.car)));
-                if (Press("Btn_INSPECT", "the look itself")) yield return Frames();
+                if (Press("Btn_INSPECT", "INSPECT")) yield return Frames();
                 Workbench.D100 = dice;
-                Check(!oil.hidden && v.offerPrice < asked, "found, and the seller has come down", asked + " > " + v.offerPrice);
-                Check(FindObjectsByType<Text>().Any(t => t.isActiveAndEnabled && t.text.StartsWith("The seller comes down")), "the page says so");
+                int now = v.offerPrice;
+                Check(!oil.hidden && now < asked && now > 0, "the leak is found and the seller has come down", MenuKit.Money(asked) + " > " + MenuKit.Money(now));
+                Shown("The seller comes down " + MenuKit.Money(asked - now) + ", to " + MenuKit.Money(now), "the page says by how much, and to what");
+                MenuGoPlayCheck.Line("    " + HudPicture("under_2_find"));
+                if (Press("Btn_DONE HERE", "DONE HERE")) yield return Frames();
+                if (Press("Btn_FINISH INSPECTION", "FINISH INSPECTION")) yield return Frames();
+                Check((string)Get("tab") == "viewing", "is the seller's page again", Get("tab"));
+                Shown(MenuKit.Money(now), "with the lower price");
+                Shown("BUY IT  " + MenuKit.Money(now), "and that is what the car now costs");
+                MenuGoPlayCheck.Line("    " + HudPicture("under_3_seller_after"));
                 S.activeViewing = "";
+                MenuKit.ScreenSizeOverride = Vector2.zero;
+                yield return Home("main");
             }
 
 
