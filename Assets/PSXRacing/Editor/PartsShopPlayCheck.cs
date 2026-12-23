@@ -276,11 +276,12 @@ namespace PSXRacing.EditorTools
             SetTab("tune");
             yield return Frames(5);
             Check(Has("READY TO COLLECT"), "the shop page says where the car is and that it is ready");
-            // The way back, as the player does it: the PC, the phone book, the cab, the counter, DRIVE IT HOME.
-            SetTab("computer");
+            // The way back, as the player does it: the PHONE tab at home, the cab, the counter, DRIVE IT HOME.
+            SetTab("main");
             yield return Frames(5);
-            yield return Click("Btn_icon_phonebook");
-            Check(Tab == "phone", "the phone book on the PC opens the phone", Tab);
+            yield return Click(Named("PHONE"));
+            Check(Tab == "phone", "the PHONE tab opens the phone", Tab);
+            for (int i = 0; i < 3 && Find("Btn_phone_taxi") == null && Find("Btn_phone_more") != null; i++) yield return Click("Btn_phone_more");
             yield return Click("Btn_phone_taxi");
             string ride = Named("TO " + CarWhere.MechanicName);
             Check(ride != null, "the cab company drives to the shop that has the car", CarWhere.MechanicName);
