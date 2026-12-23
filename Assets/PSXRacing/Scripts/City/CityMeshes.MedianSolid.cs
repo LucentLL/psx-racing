@@ -331,6 +331,11 @@ namespace PSXRacing.City
             }
             return false;
         }
+        /// <summary>(tile coordinates) Does the median or island pass lay the land behind this stretch of kerb? Then its kerb goes and so does its pan.</summary>
+        static bool MsKerbless(Vector3 a, Vector3 b, Vector2 oa, Vector2 ob)
+        {
+            if (!MedianSolidOn || !msSolved) return false; var o = (oa + ob).normalized * 0.35f; return MsStripAt(new Vector2(0.5f * (a.x + b.x) + tileOrigin.x + o.x, 0.5f * (a.z + b.z) + tileOrigin.z + o.y), 0.5f * (a.y + b.y));
+        }
         static bool InTri2(Vector2 p, Vector3 a, Vector3 b, Vector3 c)
         {
             float u = (b.x - a.x) * (p.y - a.z) - (b.z - a.z) * (p.x - a.x), v = (c.x - b.x) * (p.y - b.z) - (c.z - b.z) * (p.x - b.x), w = (a.x - c.x) * (p.y - c.z) - (a.z - c.z) * (p.x - c.x); return (u >= 0f && v >= 0f && w >= 0f) || (u <= 0f && v <= 0f && w <= 0f);
@@ -609,7 +614,7 @@ namespace PSXRacing.City
 
         static void MedianSolids(CityMap map, Trims trims, Dictionary<long, List<CityBuildings.B>> bld, TileMeshes tm, Vector2 min, Vector2 max)
         {
-            if (!MedianSolidOn || !msSolved || (msRuns.Count == 0 && ciNow.Count == 0)) return;
+            if (!MedianSolidOn || !msSolved) return; if (msRuns.Count == 0 && ciNow.Count == 0) { if (KerbReturnOn) CiSweep(map, trims, tm.origin, min, max); return; }
             var clock = System.Diagnostics.Stopwatch.StartNew(); var o = tm.origin;
             // 1. everything the other builders laid in the strips goes
             spTris.Clear(); foreach (var l in spGrid.Values) l.Clear(); MsBeds(map, trims, bld, min, max);
@@ -631,7 +636,7 @@ namespace PSXRacing.City
             }
             // 2. the islands, and the asphalt round them
             foreach (var R in msRuns) { MsLay(map, trims, tm, R, min, max); MsTroughs(R, o, min, max); }
-            CiLay(map, o, min, max); MsTrees(tm, o);
+            if (KerbReturnOn) CiSweep(map, trims, o, min, max); CiLay(map, o, min, max); MsTrees(tm, o);
             MsMs += clock.Elapsed.TotalMilliseconds;
         }
 
