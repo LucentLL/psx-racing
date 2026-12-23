@@ -114,8 +114,8 @@ namespace PSXRacing.EditorTools
                 {
                     SunShadows.KerbsAreRoofs = roofs;
                     string tag = roofs ? "before" : "after";
-                    PSXScreenshotTool.ShotAs(cam, "kerbshade_" + tag, eye, look);
-                    PSXScreenshotTool.ShotAs(cam, "kerbshade_right_" + tag, eye, look * Quaternion.Euler(18f, 40f, 0f));
+                    PSXScreenshotTool.ShotAs(cam, "kerbshade_door_" + tag, eye, look * Quaternion.Euler(18f, 40f, 0f));
+                    PSXScreenshotTool.ShotAs(cam, "kerbshade_curve_" + tag, eye, look * Quaternion.Euler(0f, 90f, 0f) * Quaternion.Euler(12f, 0f, 0f));
                 }
                 cam.fieldOfView = fov;
             }
@@ -133,13 +133,25 @@ namespace PSXRacing.EditorTools
             return (s.z - top) * (SunShadows.SkyAboveM + SunShadows.SkyBelowM);
         }
 
-        /// <summary>What stands in the middle of that texel (its collider; a thing without one is "?").</summary>
+        static MeshRenderer[] things;
+
+        /// <summary>What stands in the middle of that texel, by its collider; for a thing without one (a parked car, a plant)
+        /// the smallest drawn thing whose box holds the place and reaches over the road there.</summary>
         static void Name(Dictionary<string, int> into, Vector3 p, Texture2D map, Matrix4x4 m)
         {
             Vector3 s = m.MultiplyPoint3x4(p);
             float texel = SunShadows.HalfExtent * 2f / map.width;
-            var mid = new Vector3((Mathf.Floor(s.x * map.width) + 0.5f) / map.width - s.x, (Mathf.Floor(s.y * map.height) + 0.5f) / map.height - s.y) * (texel * map.width);
-            string n = Physics.Raycast(p + new Vector3(mid.x, 1f, mid.y), Vector3.down, out var hit, 1.5f, ~0, QueryTriggerInteraction.Ignore) ? hit.collider.name : "?";
+            var mid = p + new Vector3((Mathf.Floor(s.x * map.width) + 0.5f) / map.width - s.x, 0f, (Mathf.Floor(s.y * map.height) + 0.5f) / map.height - s.y) * (texel * map.width);
+            float top = p.y + Over(map, m, p);
+            string n = "?";
+            if (Physics.Raycast(mid + Vector3.up, Vector3.down, out var hit, 1.5f, ~0, QueryTriggerInteraction.Ignore) && Mathf.Abs(hit.point.y - top) < 0.05f) n = hit.collider.name;
+            else
+            {
+                if (things == null || things.Length == 0 || things[0] == null) things = Object.FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+                var over = things.Where(r => r.bounds.min.x <= mid.x && r.bounds.max.x >= mid.x && r.bounds.min.z <= mid.z && r.bounds.max.z >= mid.z && r.bounds.max.y >= top - 0.05f && r.bounds.min.y <= top + 0.05f)
+                                 .OrderBy(r => r.bounds.size.x * r.bounds.size.z).FirstOrDefault();
+                if (over != null) n = (over.transform.parent != null ? over.transform.parent.name + "/" : "") + over.name;
+            }
             n = System.Text.RegularExpressions.Regex.Replace(n, "[0-9]+", "#");
             into[n] = into.TryGetValue(n, out int k) ? k + 1 : 1;
         }
