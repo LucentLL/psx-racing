@@ -106,8 +106,19 @@ namespace PSXRacing.EditorTools
         }
     }
 
+    // (after every camera script of the frame, and after the forests queued their draws)
+    [DefaultExecutionOrder(20000)]
     public class BakedLightShotsRunner : MonoBehaviour
     {
+        // a hidden run (-batchmode, with a graphics card) draws no frames: the camera is rendered on request, as FallShots does
+        string want; Camera wantCam;
+        void LateUpdate()
+        {
+            if (want == null) return;
+            PSXScreenshotTool.ShotAs(wantCam, "bakedlight/" + want, wantCam.transform.position, wantCam.transform.rotation);
+            want = null;
+        }
+
         IEnumerator Start()
         {
             var L = BakedLightShots.log;
@@ -118,6 +129,7 @@ namespace PSXRacing.EditorTools
                 if (go != null) cam = go.GetComponent<Camera>();
                 yield return null;
             }
+            if (Application.isBatchMode) { QualitySettings.vSyncCount = 0; Time.captureFramerate = 30; }
             var rm = Object.FindAnyObjectByType<RaceManager>();
             var player = rm != null ? rm.playerCar : null;
             if (cam == null || player == null || rm.path == null || rm.path.Count < 8) { BakedLightShots.Done("no camera, player or path"); yield break; }
@@ -275,6 +287,13 @@ namespace PSXRacing.EditorTools
             yield return null;
             yield return null;
             yield return null;
+            if (Application.isBatchMode)
+            {
+                want = file; wantCam = cam;
+                while (want != null) yield return null;
+                BakedLightShots.log.AppendLine("  shot Screenshots/bakedlight/" + file + ".png");
+                yield break;
+            }
             var rt = cam.targetTexture;
             if (rt == null) { BakedLightShots.log.AppendLine("  " + file + ": camera has no target"); yield break; }
             var prev = RenderTexture.active;
