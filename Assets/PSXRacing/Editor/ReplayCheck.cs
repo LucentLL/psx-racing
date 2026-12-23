@@ -59,6 +59,8 @@ namespace PSXRacing.EditorTools
         internal static void Prime()
         {
             RaceHandoff.ClearAll();
+            // a test run is silent: the tape's wind and hiss are made behind the listener's volume (found 12-23, 08382fce)
+            if (Application.isBatchMode) Camcorder.MicOn = false;
             RaceHandoff.FromLifeSim = true;
             RaceHandoff.TrackIndex = venue;
             // PSX_REPLAY_TRAFFIC=0..4 (NONE .. RUSH HOUR): the race's traffic
