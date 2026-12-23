@@ -165,6 +165,42 @@ namespace PSXRacing.EditorTools
                 i0 = Mathf.Clamp(Mathf.RoundToInt((best.x + best.y) * 0.5f / path.spacing), 1, path.Count - 2);
                 L.AppendLine($"  longest deck {best.x:0}-{best.y:0} m: wp {i0}");
             }
+            else if (spotId.StartsWith("open") || spotId.StartsWith("wood"))
+            {
+                // open1 / wood1: where the baked ground beside the road (4 to 14 m off its middle) sees the most / the least sky,
+                // over 25 m of road; open2, wood2 the next ... (150 m apart)
+                bool wood = spotId.StartsWith("wood");
+                var sum = new float[path.Count]; var num = new int[path.Count];
+                foreach (var mf in Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Exclude))
+                {
+                    var m = mf.sharedMesh; var mr = mf.GetComponent<MeshRenderer>();
+                    if (m == null || mr == null || mr.sharedMaterial == null || !(mr.sharedMaterial.name.EndsWith("_Ground") || mr.sharedMaterial.name.Contains("_Ground_") || mr.sharedMaterial.name.Contains("_RoadEdge"))) continue;
+                    if (m.name.Contains("BankTop") || m.name.Contains("BankLip")) continue;
+                    var c = m.colors32; var v = m.vertices; if (c == null || c.Length != v.Length) continue;
+                    for (int k = 0; k < v.Length; k += 5)
+                    {
+                        Vector3 p = mf.transform.TransformPoint(v[k]); int w = path.NearestIndex(p);
+                        Vector3 d = p - path.GetPoint(w); d.y = 0f;
+                        if (d.magnitude < 4f || d.magnitude > 14f) continue;
+                        sum[w] += c[k].r / 255f; num[w]++;
+                    }
+                }
+                int half = Mathf.Max(1, Mathf.RoundToInt(12f / path.spacing));
+                var list = new List<(float a, int wp)>();
+                for (int w = half; w < path.Count - half - 1; w++)
+                {
+                    float ss = 0f; int nn = 0;
+                    for (int q = w - half; q <= w + half; q++) { ss += sum[q]; nn += num[q]; }
+                    if (nn >= 12) list.Add((wood ? ss / nn : -ss / nn, w));
+                }
+                list.Sort((x, y) => x.a.CompareTo(y.a));
+                var got = new List<(float a, int wp)>();
+                foreach (var c in list) if (!got.Exists(g => Mathf.Abs(g.wp - c.wp) * path.spacing < 150f)) got.Add(c);
+                int k0 = int.Parse(spotId.Substring(4)) - 1;
+                if (k0 >= got.Count) { L.AppendLine("  no " + spotId); continue; }
+                i0 = Mathf.Clamp(got[k0].wp - Mathf.RoundToInt(10f / path.spacing), 1, path.Count - 2);
+                L.AppendLine($"  {spotId} = wp {i0} ({i0 * path.spacing:0} m), the ground beside it sees {Mathf.Abs(got[k0].a):0.00} of the sky");
+            }
             else if (spotId.StartsWith("rock"))
             {
                 // rock1: the largest road cut's middle, rock2 the next ... (each at least 150 m from those before it)
