@@ -535,11 +535,13 @@ namespace PSXRacing.City
             return la + mk.side * (LineModel.AuxLineShift(e, s, mk.side) - LineModel.AuxFilletAt(e, s, mk.side) - mk.lanes * RoadProfiles.LaneM);
         }
 
-        /// <summary>The ribbon does not draw layout line k there: switched off, or a gore's wide white line in its place.</summary>
+        /// <summary>The ribbon does not draw layout line k there: switched off, or a mark in its place: a gore's wide white line, (LANES-9) a turn
+        /// lane's solid line, its dots. A carried line is one strip with its gaps in the texture: it took the whole place, and the solid line of the
+        /// mark was never seen inside a patch (The Plaza e3210: dashes between the turn lanes for 35 m).</summary>
         static bool SpLineAway(CityMap.Edge e, int k, float s)
         {
             if (SpLineOff(e, k, s)) return true; if (!SpGen8On) return false; var ms = MarksOf(e.index); if (ms == null) return false;
-            foreach (var mk in ms) if ((mk.style == MkCH || mk.style == MkLS && mk.what == "centre pocket") && mk.k == k && s >= Mathf.Min(mk.s0, mk.s1) && s <= Mathf.Max(mk.s0, mk.s1)) return true; return false;
+            foreach (var mk in ms) if ((mk.style == MkCH || mk.style == MkLS || mk.style == MkYS || mk.style == MkDW) && mk.k == k && k >= 0 && s >= Mathf.Min(mk.s0, mk.s1) && s <= Mathf.Max(mk.s0, mk.s1)) return true; return false;
         }
         /// <summary>Does the medians' pass lay the island in this hole (one owner: its solid)?</summary>
         static bool SpHoleTaken(JunctionOutline.Result r, List<Vector2> h, Vector2 org)

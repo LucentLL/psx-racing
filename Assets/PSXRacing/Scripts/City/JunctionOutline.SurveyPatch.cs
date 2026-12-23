@@ -1161,6 +1161,7 @@ namespace PSXRacing.City
         public static int SpMarkStrips;
         /// <summary>(LANES-8, tools) every mark laid inside a patch and what cut it; null = not kept.</summary>
         public static System.Text.StringBuilder SpMarkTrace;
+        static float PaintedM(ThroughStrip st) { float m = 0f; for (int q = 0; q + 1 < st.c.Count && q < st.paint.Count; q++) if (st.paint[q]) m += (st.c[q + 1] - st.c[q]).magnitude; return m; }
         static void SpMarkLines(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
         {
             if (!MarksOn) return;
@@ -1213,12 +1214,23 @@ namespace PSXRacing.City
                         int on = 0, off = 0, lane = 0; foreach (bool b in st.paint) if (b) on++;
                         for (int q = 0; q < steps; q++) { float sq = Mathf.Lerp(s0, s1, (q + 0.5f) / steps); if (SpLineOff(e, mk.k, sq)) off++; if (st.c.Count > 0 && SpInLane(map, trims, js, e.index, -1, new Vector2(st.c[Mathf.Min(q, st.c.Count - 1)].x + origin.x, st.c[Mathf.Min(q, st.c.Count - 1)].y + origin.z))) lane++; }
                         SpMarkTrace.Append($"    patch n{js.ownerNode} e{e.index} '{mk.what}' style {mk.style} k {mk.k} {s0:0.0}-{s1:0.0} row {kv.row:0.0} mouth {old7:0.0}: {on} of {steps} pieces painted, {off} in a gap, {lane} in another road's lane\n");
+                        st.traced = $"e{e.index} '{mk.what}' k {mk.k}"; st.tracedOn = PaintedM(st);
                     }
                     if (st.c.Count >= 2) { SpThinStrip(st); throughStrips.Add(st); SpMarkStrips++; } else { st.c.Clear(); st.n.Clear(); st.v.Clear(); st.paint.Clear(); throughPool.Push(st); }
                 }
             }
-            if (js.slip) SpSlipTidy(map, js, origin);
-            if (SpGen8On) SpCrossTidy(map, js, origin);
+            void Left(string at)
+            {
+                if (SpMarkTrace == null) return;
+                foreach (var st in throughStrips)
+                {
+                    if (st.traced == null) continue; float on = PaintedM(st);
+                    if (Mathf.Abs(on - st.tracedOn) > 0.3f) SpMarkTrace.Append($"    patch n{js.ownerNode} {st.traced} {at}: {st.tracedOn:0.0} -> {on:0.0} m painted\n"); st.tracedOn = on;
+                }
+            }
+            if (js.slip) { SpSlipTidy(map, js, origin); Left("where a slip road leaves"); }
+            if (SpGen8On) { SpCrossTidy(map, js, origin); Left("where lines cross"); }
+            if (SpMarkTrace != null) foreach (var st in throughStrips) st.traced = null;
         }
         /// <summary>0 inside a survey patch's outline, else the distance to the nearest (looked for within reach; past it reach + 1).</summary>
         public static float SpPatchDistance(Vector2 q, float reach)

@@ -345,7 +345,16 @@ namespace PSXRacing.EditorTools
             fcTris.Clear(); fcMapMarks.Clear();
             float T = CityMeshes.TileSize;
             int tx0 = Mathf.FloorToInt((pl.p.x - R) / T), tx1 = Mathf.FloorToInt((pl.p.x + R) / T), tz0 = Mathf.FloorToInt((pl.p.y - R) / T), tz1 = Mathf.FloorToInt((pl.p.y + R) / T);
-            for (int tz = tz0; tz <= tz1; tz++) for (int tx = tx0; tx <= tx1; tx++)
+            // (LANES-9) a junction's sheet lies in the tile of its node, whole: one that reaches into the circle from a tile outside it
+            // is read too (Beatties Ford Road at e726: 34 m of road read as missing that were there, 16 m of "gap")
+            var tset = new List<(int x, int z)>(); for (int tz = tz0; tz <= tz1; tz++) for (int tx = tx0; tx <= tx1; tx++) tset.Add((tx, tz));
+            foreach (var jb in JunctionSurfaces.All)
+            {
+                if (!jb.Solved || jb.res == null || jb.res.outline == null || jb.ownerNode < 0 || jb.ownerNode >= map.nodes.Length) continue;
+                if (jb.origin.x + jb.max.x < pl.p.x - R || jb.origin.x + jb.min.x > pl.p.x + R || jb.origin.y + jb.max.y < pl.p.y - R || jb.origin.y + jb.min.y > pl.p.y + R) continue;
+                var on = map.nodes[jb.ownerNode]; var ot = (Mathf.FloorToInt(on.x / T), Mathf.FloorToInt(on.y / T)); if (!tset.Contains(ot)) tset.Add(ot);
+            }
+            foreach (var (tx, tz) in tset)
             {
                 var tl = tileAt(tx, tz); if (tl == null) continue;
                 float ox = (float)((double)tl.origin.x - pl.p.x), oz = (float)((double)tl.origin.z - pl.p.y);
