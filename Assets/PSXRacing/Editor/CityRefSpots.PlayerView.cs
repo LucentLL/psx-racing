@@ -53,6 +53,21 @@ namespace PSXRacing.EditorTools
                     if (worst > 0.15f) ways.Add(string.Format(c, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4}\t{5}\t{6}\t{7}\t{8:0.00}\t{9:0}\t{10:0.0}\t{11:0.0}", n, pat ? 1 : 0, map.nodes[n].x, map.nodes[n].y, e1, e2, l1, l2, worst, m, at.x, at.y));
                 });
             }
+            // the racers' corners (Checkpoints/RacingTurns): an arc may come to 1.15 m of the rule's fan kerbs. Where the drawn pavement ends before that: m2 a racer may plan over
+            var fans = new List<string> { "node\tpatched\tx\tz\tarea\tdeepest\tatx\tatz" }; var ringSegs = new List<Vector2>();
+            for (int n = 0; n < map.nodes.Length; n++)
+            {
+                if (!rule.patch[n]) continue; var ring = CityMeshes.FanRingOf(map, rule, n); if (ring == null) continue; CityMeshes.FanKerbs(map, rule, n, ringSegs); if (ringSegs.Count < 2) continue;
+                Vector2 lo = ring[0], hi = ring[0]; foreach (var p in ring) { lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p); } float area = 0f, deep = 0f; var at = Vector2.zero; const float G = 0.5f;
+                for (float z = lo.y; z <= hi.y; z += G) for (float x = lo.x; x <= hi.x; x += G)
+                    {
+                        var q = new Vector2(x, z); if (!CityMeshes.PvInRing(ring, q)) continue; float kd = 99f; for (int i = 0; i + 1 < ringSegs.Count; i += 2) kd = Mathf.Min(kd, CityMeshes.PvSeg(q, ringSegs[i], ringSegs[i + 1])); if (kd < 1.15f) continue;
+                        // the car's own half width past its line
+                        float o = CityMeshes.PvOff(map, rule, n, q); if (o <= 0f) continue; area += G * G; if (o > deep) { deep = o; at = q; }
+                    }
+                if (area > 0f) fans.Add(string.Format(c, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4:0.0}\t{5:0.00}\t{6:0.0}\t{7:0.0}", n, CityMeshes.PvPatched(n) ? 1 : 0, map.nodes[n].x, map.nodes[n].y, area, deep, at.x, at.y));
+            }
+            File.WriteAllLines(Path.Combine(dir, $"pv_fans_{tag}.tsv"), fans);
             File.WriteAllLines(Path.Combine(dir, $"pv_{tag}.txt"), L); File.WriteAllLines(Path.Combine(dir, $"pv_ways_{tag}.tsv"), ways);
             Debug.Log($"[PLAYERVIEW] {tag}: {L.Count} lines; {nWays} ways, {ways.Count - 1} with a side more than 0.15 m off the pavement");
         }

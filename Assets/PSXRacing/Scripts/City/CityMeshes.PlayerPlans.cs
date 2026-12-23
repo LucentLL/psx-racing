@@ -10,8 +10,9 @@ namespace PSXRacing.City
     //  Bake only, in <project>/CityPlan/ (outside Assets, so no player packs them; the tile fingerprint covers the folder, so they
     //  lie there at the bake AND at the player build): charlotte_patchplan, charlotte_lotplan, charlotte_mend.
     //  Bake and player, in Resources/: lane plan, walk plan, median plan, crosswalks, mouths, lot mask - and
-    //  charlotte_patchnodes.bytes ("PNOD" v1), made from the patch plan: the node numbers that carry a surveyed patch, and which 4 m
-    //  cells its paving covers (cells, no outline). A player works out signals, stop lines, traffic and race lines from the road
+    //  charlotte_patchnodes.bytes ("PNOD" v2), made from the patch plan: the node numbers that carry a surveyed patch, which 4 m
+    //  cells its paving covers (cells, no outline), and how far from the node each arm's mouth lies there (9,442 of them stand 8 m
+    //  nearer than the rule puts them: the stop lines and the traffic's stop places stand by them). A player works out signals, stop lines, traffic and race lines from the road
     //  graph while it runs. The mouth plan and the crosswalk plan leave a patched junction alone; a player that did not know which
     //  junctions those are would stop its traffic metres from the painted line.
     // ----------------------------------------------------------------------
@@ -30,6 +31,7 @@ namespace PSXRacing.City
 
         const string SpNodesRes = "charlotte_patchnodes";
         static bool spNodesTried; static HashSet<int> spNodes; static int spNodesEdges, spNodesNodes; static float spCell = 4f; static int spBC = 16; static Dictionary<long, byte[]> spCells;
+        static List<(int e, bool atA, float m)> spMouths;
         static bool SpNodesPresent()
         {
             if (spNodesTried) return spNodes != null; spNodesTried = true;
@@ -38,11 +40,12 @@ namespace PSXRacing.City
             {
                 using (var r = new BinaryReader(new MemoryStream(ta.bytes)))
                 {
-                    if (new string(r.ReadChars(4)) != "PNOD" || r.ReadInt32() != 1) throw new InvalidDataException("not PNOD v1");
+                    if (new string(r.ReadChars(4)) != "PNOD" || r.ReadInt32() != 2) throw new InvalidDataException("not PNOD v2");
                     spNodesEdges = r.ReadInt32(); spNodesNodes = r.ReadInt32(); int n = r.ReadInt32(); var s = new HashSet<int>(); for (int i = 0; i < n; i++) s.Add(r.ReadInt32());
                     spCell = r.ReadSingle(); spBC = r.ReadInt32(); int m = r.ReadInt32(), nb = (spBC * spBC + 7) / 8; var c = new Dictionary<long, byte[]>(m);
                     for (int i = 0; i < m; i++) { int bx = r.ReadInt32(), bz = r.ReadInt32(); c[((long)bx << 32) ^ (uint)bz] = r.ReadBytes(nb); }
-                    spNodes = s; spCells = c; Debug.Log($"[SurveyPatch] {n} nodes of patched junctions, their paving in {m} blocks (Resources/charlotte_patchnodes.bytes)");
+                    int k = r.ReadInt32(); var mo = new List<(int e, bool atA, float m)>(k); for (int i = 0; i < k; i++) { int key = r.ReadInt32(); mo.Add((key >> 1, (key & 1) == 0, r.ReadSingle())); }
+                    spNodes = s; spCells = c; spMouths = mo; Debug.Log($"[SurveyPatch] {n} nodes of patched junctions, {k} mouths, their paving in {m} blocks (Resources/charlotte_patchnodes.bytes)");
                 }
             }
             catch (System.Exception ex) { Debug.LogWarning("[SurveyPatch] charlotte_patchnodes.bytes not used: " + ex.Message); spNodes = null; }
@@ -53,7 +56,7 @@ namespace PSXRacing.City
         {
             if (SpSolveFromSurvey || !SpNodesPresent()) return false;
             if (spNodesEdges != map.edges.Length || spNodesNodes != map.nodes.Length) return false;   // another map's
-            return spNodes.Contains(n);
+            return n < 0 || spNodes.Contains(n);   // (-1: is the list there and this map's?)
         }
         static void SpNodesMark(RoadsideOccupancy o, Vector2 min, Vector2 max)
         {
@@ -87,12 +90,13 @@ namespace PSXRacing.City
             return best;
         }
         static readonly HashSet<int> pvSeen = new HashSet<int>();
-        static float PvSeg(Vector2 q, Vector2 a, Vector2 b) { var d = b - a; float l = d.sqrMagnitude, t = l > 1e-8f ? Mathf.Clamp01(Vector2.Dot(q - a, d) / l) : 0f; return (q - (a + d * t)).magnitude; }
+        public static bool PvInRing(Vector2[] ring, Vector2 q) => RingDistance(ring, q) <= 0f;
+        public static float PvSeg(Vector2 q, Vector2 a, Vector2 b) { var d = b - a; float l = d.sqrMagnitude, t = l > 1e-8f ? Mathf.Clamp01(Vector2.Dot(q - a, d) / l) : 0f; return (q - (a + d * t)).magnitude; }
 
         /// <summary>(tools) charlotte_patchnodes.bytes of the patch plan that is loaded (null: none).</summary>
         public static byte[] SpNodesWrite(CityMap map)
         {
-            SpPlanEnsure(map); if (spPlan == null) return null; const float cell = 4f; const int bc = 16;
+            SpPlanEnsure(map); if (spPlan == null) return null; const float cell = 4f; const int bc = 16; NodeTrims(map);   // (spMouths: the mouths it moved)
             var ids = new SortedSet<int>(); var cells = new SortedDictionary<(int, int), byte[]>();
             foreach (var b in spPlan.Values)
             {
@@ -107,8 +111,9 @@ namespace PSXRacing.City
             }
             using (var ms = new MemoryStream()) using (var w = new BinaryWriter(ms))
             {
-                w.Write("PNOD".ToCharArray()); w.Write(1); w.Write(map.edges.Length); w.Write(map.nodes.Length); w.Write(ids.Count); foreach (int n in ids) w.Write(n);
+                w.Write("PNOD".ToCharArray()); w.Write(2); w.Write(map.edges.Length); w.Write(map.nodes.Length); w.Write(ids.Count); foreach (int n in ids) w.Write(n);
                 w.Write(cell); w.Write(bc); w.Write(cells.Count); foreach (var kv in cells) { w.Write(kv.Key.Item1); w.Write(kv.Key.Item2); w.Write(kv.Value); }
+                w.Write(spMouths.Count); foreach (var x in spMouths) { w.Write((x.e << 1) | (x.atA ? 0 : 1)); w.Write(x.m); }
                 w.Flush(); return ms.ToArray();
             }
         }

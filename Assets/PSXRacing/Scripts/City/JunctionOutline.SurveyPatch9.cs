@@ -591,23 +591,27 @@ namespace PSXRacing.City
         }
         /// <summary>How far aside a half's yellow line may lie from the centre line at the node and still swing over to it: 6 m, more where the row
         /// leaves the length for it (three lanes on a half, n14183: 6.1 m, the line stood in the road beside the pair and stopped).</summary>
+        static readonly bool SpFarSwingOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_FARSWING") != "0"; public static int SpFarSwings;
         static float SpSwingLim(float row) => Mathf.Clamp(0.45f * row, 6f, 10f);
         static SpSwing SpSwingOf(CityMap map, JunctionSurfaces.Built js, CityMap.Edge e, int k, int two)
         {
             long key = ((long)e.index << 8) | (uint)k; if (spSwing.TryGetValue(key, out var w)) return w; w = new SpSwing(); spSwing[key] = w; bool eA = js.nodes.Contains(e.a); w.row = js.rowOf.TryGetValue(e.index, out float r) ? Mathf.Min(r, e.length) : 0f;
             if (w.row < 3f || !SpHalfAt(e, k, eA, 0f, out var p0, out var o0)) return w;
             // the centre line of the two-way road as it is drawn at the node, and its direction on into the halves
-            var T = map.edges[two]; bool tA = js.nodes.Contains(T.a); var kt = LineModel.LayoutOf(T).kind; float lim6 = SpSwingLim(w.row), best = lim6, most9 = float.MinValue; Vector2 M = default, c = default; var ls = new List<LineModel.LineAt>(12); SpRibbonLines(T, tA ? 0f : T.length, ls); float far = Mathf.Min(1f, T.length);
+            var T = map.edges[two]; bool tA = js.nodes.Contains(T.a); var kt = LineModel.LayoutOf(T).kind; float lim6 = SpSwingLim(w.row), lim9 = SpFarSwingOn && SpOwnSideOn ? 13f : lim6, best = lim9, most9 = float.MinValue; Vector2 M = default, c = default; var ls = new List<LineModel.LineAt>(12); SpRibbonLines(T, tA ? 0f : T.length, ls); float far = Mathf.Min(1f, T.length);
             foreach (var l in ls)
             {
                 if (l.k >= kt.Length || (kt[l.k] != LineModel.KYellow && kt[l.k] != LineModel.KYellowDash)) continue; Vector2 a, b; bool bent = spBendHost != null && (spBendHost.a == two || spBendHost.b == two);
                 float sa = tA ? 0f : T.length, sb = tA ? far : T.length - far; if (bent) { SpLineAt9(map, js, T, sa, l.lat, l.k, out a, out _); SpLineAt9(map, js, T, sb, l.lat, l.k, out b, out _); } else { var u = T.TangentAt(sa); a = T.PointAt(sa) + new Vector2(-u.y, u.x) * l.lat; u = T.TangentAt(sb); b = T.PointAt(sb) + new Vector2(-u.y, u.x) * l.lat; }
                 float m = (a - p0).magnitude; if ((a - b).sqrMagnitude <= 1e-4f) continue;
                 // the pair's line on its own side: looking out of the two-way road the half that leaves is on the right (both took the nearer one: the other ended in the road, and the one they shared kinked)
-                if (SpOwnSideOn) { if (m >= lim6) continue; var cc = (a - b).normalized; float v9 = Vector2.Dot(a - p0, eA ? new Vector2(cc.y, -cc.x) : new Vector2(-cc.y, cc.x)); if (v9 > most9) { most9 = v9; best = m; M = a; c = cc; } } else
+                if (SpOwnSideOn) { if (m >= lim9) continue; var cc = (a - b).normalized; float v9 = Vector2.Dot(a - p0, eA ? new Vector2(cc.y, -cc.x) : new Vector2(-cc.y, cc.x)); if (v9 > most9) { most9 = v9; best = m; M = a; c = cc; } } else
                 if (m < best) { best = m; M = a; c = (a - b).normalized; }
             }
-            if (SpSwingTrace != null) SpSwingTrace.AppendLine($"e{e.index} k{k} row {w.row:0.0} to the centre line {best:0.00} m, cos {Vector2.Dot(c, o0):0.00}"); if (best >= lim6 || Vector2.Dot(c, o0) < 0.05f) return w; w.V = M - p0; var full = c - o0;   // (the gore lies left of the travel: left of the way out for the half that leaves, right of it for the other)
+            if (SpSwingTrace != null) SpSwingTrace.AppendLine($"e{e.index} k{k} row {w.row:0.0} to the centre line {best:0.00} m, cos {Vector2.Dot(c, o0):0.00}"); if (best >= lim9 || Vector2.Dot(c, o0) < 0.05f) return w;
+            // (12-23) further over than the half's own row can take (n17237: 8 m aside, 13.5 m of row; the line ended in a hook with 6 m of nothing before the half's own): one arc from further back on the two-way road, or none
+            if (best >= lim6) { SpSwingBack(map, js, e, k, eA, T, tA, kt, ls, M, c, o0, w); w.ok = w.back; if (w.ok) { SpSplitCurves++; SpFarSwings++; } return w; }
+            w.V = M - p0; var full = c - o0;   // (the gore lies left of the travel: left of the way out for the half that leaves, right of it for the other)
             int most = -1; float take = 0f;
             for (int z = 0; z < 4; z++)
             {

@@ -331,9 +331,10 @@ namespace PSXRacing.City
         /// <summary>The control trims of the junctions with a survey patch: those halves' mouths moved in.</summary>
         static void SpTwinMouths(CityMap map, Trims t)
         {
-            SpTwinMouthCount = 0; SpTwinMouthM = 0f; if (!SpGen8On || !SurveyPatchOn || !SurveyLanesOn) return; SpPlanEnsure(map); if (spPlan == null) return; var to = new List<(int e, bool atA, float m)>();
-            foreach (var b in spPlan.Values) { if (SpPlanExclude.Contains(b.ownerNode) || SpKindOf(b.surveyKind) == "ramp nose") continue; foreach (int n in b.nodes) foreach (int ei in map.nodeEdges[n]) { var e = map.edges[ei]; float m = SpTwinMouth(map, t, e, n); if (m >= 0f) to.Add((ei, e.a == n, m)); } }
-            foreach (var x in to) { ref float at = ref (x.atA ? t.atA : t.atB)[x.e]; if (x.m >= at) continue; SpTwinMouthCount++; SpTwinMouthM += at - x.m; at = x.m; }
+            SpTwinMouthCount = 0; SpTwinMouthM = 0f; if (!SpGen8On || !SurveyPatchOn || !SurveyLanesOn) return; SpPlanEnsure(map); var to = new List<(int e, bool atA, float m)>();
+            if (spPlan == null) { if (SpNodeListed(map, -1)) to = spMouths; }   // (PC139) a player: the mouths as the bake found them
+            else foreach (var b in spPlan.Values) { if (SpPlanExclude.Contains(b.ownerNode) || SpKindOf(b.surveyKind) == "ramp nose") continue; foreach (int n in b.nodes) foreach (int ei in map.nodeEdges[n]) { var e = map.edges[ei]; float m = SpTwinMouth(map, t, e, n); if (m >= 0f) to.Add((ei, e.a == n, m)); } }
+            spMouths = to; foreach (var x in to) { ref float at = ref (x.atA ? t.atA : t.atB)[x.e]; if (x.m >= at) continue; SpTwinMouthCount++; SpTwinMouthM += at - x.m; at = x.m; }
             if (SpTwinMouthCount > 0) Debug.Log($"[SurveyPatch] {SpTwinMouthCount} mouths at patched junctions moved in to the crossing road, {SpTwinMouthM / SpTwinMouthCount:0.0} m on average");
         }
 
