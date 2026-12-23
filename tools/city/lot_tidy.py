@@ -21,7 +21,7 @@ import shapely
 from shapely.geometry import Polygon, Point, LineString
 from shapely.geometry.polygon import orient
 
-SHORT, CORNER, CHANGES, SHARE, TOL = 6.5, 45.0, 5, 0.7, 2.5
+SHORT, CORNER, CHANGES, SHARE, TOL = 6.5, 45.0, 5, 0.62, 2.5
 ARM_W, ARM_L, REACH, ROAD = 9.0, 9.0, 2.0, 14.0
 
 
@@ -118,11 +118,11 @@ def sharp(C):
 
 
 def straighten(C, hold):
-    """The ring with its step runs drawn straight; vertices in `hold` (a prepared shape round the mouths) stay."""
+    """The ring with its step runs drawn straight, and where; vertices in `hold` (a shape round the mouths) stay."""
     runs = step_runs(C)
     if not runs:
-        return C, 0, 0.0
-    n = len(C); keep = np.ones(n, bool); moved = 0.0; done = 0
+        return C, [], 0.0
+    n = len(C); keep = np.ones(n, bool); at = []
     for a, m in runs:
         idx = [(a + k) % n for k in range(min(m, n - 1) + 1)]; cut = [0] + [k for k in range(1, len(idx) - 1) if hold is not None and hold.contains(Point(C[idx[k]]))] + [len(idx) - 1]; any_ = False
         for p, q in zip(cut, cut[1:]):
@@ -132,11 +132,12 @@ def straighten(C, hold):
             for k in range(p + 1, q):
                 if tuple(C[idx[k]]) not in s:
                     keep[idx[k]] = False; any_ = True
-        done += any_
+        if any_:
+            at.append(C[idx])
     N = C[keep]
-    if len(N) < 3 or not Polygon(N).is_valid or sharp(N) > sharp(C) or shapely.hausdorff_distance(shapely.LinearRing(N), shapely.LinearRing(C)) < 0.8:
-        return C, 0, 0.0
-    return N, done, abs(Polygon(N).area - Polygon(C).area)
+    if len(N) < 3 or not Polygon(N).is_valid or sharp(N) > sharp(C) or shapely.hausdorff_distance(shapely.LinearRing(N), shapely.LinearRing(C)) < 1.2:
+        return C, [], 0.0
+    return N, at, abs(Polygon(N).area - Polygon(C).area)
 
 
 def flat(g):
@@ -165,26 +166,39 @@ def main():
             (lots if w[0] == "L" else roads if w[0] == "R" else houses).append(g)
     allm = [q for v in quads.values() for q in v]
     # ---- 1. steps
-    n1 = n2 = 0; moved = 0.0
+    n1 = n2 = 0; moved = 0.0; zones = []
     for i, (k, R, runs) in enumerate(polys):
         if k != 1:
             continue
         hold = shapely.union_all([q.buffer(3.0) for q in quads[i]]) if quads.get(i) else None
         for j in range(len(R)):
-            N, d, a = straighten(R[j], hold)
-            if d:
-                if j == 0:
-                    try:
-                        if not Polygon(N, [r for r in R[1:] if len(r) >= 3]).is_valid and Polygon(R[0], [r for r in R[1:] if len(r) >= 3]).is_valid:
-                            continue
-                    except ValueError:
-                        continue
-                c = R[j].mean(0); log.append(("steps", i, c[0], c[1], len(R[j]) - len(N), a)); R[j] = N; n1 += 1; moved += a
+            N, at, a = straighten(R[j], hold)
+            if not at:
+                continue
+            Q = [N if q == j else R[q] for q in range(len(R))]
+            if Polygon(R[0], [r for r in R[1:] if len(r) >= 3]).is_valid and not Polygon(Q[0], [r for r in Q[1:] if len(r) >= 3]).is_valid:
+                continue
+            R[j] = N; n1 += 1; moved += a; zones += [(i, shapely.MultiPoint(q).convex_hull.buffer(3.0)) for q in at]; c = at[0].mean(0); log.append(("steps", i, c[0], c[1], len(at), a))
+    # the map's own lots end 1 m outside the survey: along a run drawn straight they end 1 m outside the straight line
+    zt = shapely.STRtree([z for _, z in zones])
     for t in trims:
+        P = []
         for R in t[1]:
-            N, d, a = straighten(R[0], None)
-            if d:
-                c = R[0].mean(0); log.append(("steps-maplot", t[0], c[0], c[1], len(R[0]) - len(N), a)); R[0] = N; n2 += 1; moved += a
+            g = flat(Polygon(R[0], [r for r in R[1:] if len(r) >= 3])); hit = [int(q) for q in zt.query(g, predicate="intersects")]
+            for q in hit:
+                i, z = zones[q]; g = flat(shapely.union(flat(shapely.difference(g, z, grid_size=0.001)), flat(shapely.intersection(flat(shapely.intersection(g, z, grid_size=0.001)), shape(polys[i][1]).buffer(1.0, join_style="mitre"), grid_size=0.001)), grid_size=0.001))
+            if hit:
+                n2 += 1
+                for h in (g.geoms if hasattr(g, "geoms") else [g]):
+                    if h.area >= 20.0:
+                        h = orient(h.simplify(0.15, preserve_topology=True), 1.0); P.append([np.array(h.exterior.coords)[:-1]] + [np.array(q.coords)[:-1] for q in h.interiors])
+                continue
+            N, at, a = straighten(R[0], None)
+            if at:
+                R[0] = N; n2 += 1; moved += a; c = at[0].mean(0); log.append(("steps-maplot", t[0], c[0], c[1], len(at), a))
+            P.append(R)
+        if P:
+            t[1] = P
     # ---- 2. blind arms
     G = [shape(R) if k == 1 else None for k, R, _ in polys]
     others = [g for g in G if g is not None]; own = [i for i, g in enumerate(G) if g is not None]
