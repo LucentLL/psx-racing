@@ -25,6 +25,9 @@ THE RULES it checks, for each shader with a block:
     Charlotte changed to a glass look), and new Material(source) loses arrays, batcher or not. Write name0, name1 ... as
     vectors instead;
   * the block sits in a CGINCLUDE right after Properties, so every pass has the same one by construction.
+  * a shader with NO block must name at least one number that it reads, if a script sets numbers on its material: with
+    none named Unity may take it for compatible, and then what the script set never arrives (measured 12-23, PSX/LampCone's case);
+  * no script calls Set...Array on a material for a number that a shader with a block reads.
 
 A property that only sets render state (_Cull in "Cull [_Cull]") needs no declaration at all.
 """
@@ -43,6 +46,10 @@ WORLD = ["PSXLit.shader", "PSXLitTransparent.shader", "PSXWater.shader", "PSXCar
          "PSXPropEmit.shader", "PSXBeam.shader"]
 # left on the old path on purpose: PSX/Cabin (the player's own cockpit, a dozen draws; its trim takes arrays from a
 # script), PSX/Rain (one draw), the full-screen and sky shaders (one draw each)
+
+# drawn over the whole screen by a blit, never by a renderer: the batcher has no part in them
+SCREEN = {"PSXBlit.shader", "PSXCamcorder.shader", "PSXEnvPano.shader", "PSXHalation.shader", "PSXLens.shader",
+          "PSXSkyEquirect.shader", "PSXSpeedBlur.shader", "PSXSunGlare.shader", "PSXVolClouds.shader", "PSXWaterDepthCopy.shader"}
 
 # numbers scripts set on a MATERIAL that the shader does not name as a property: none is allowed any more (THE RULES)
 EXTRA = {}
@@ -310,6 +317,66 @@ def fix(fn, say):
     say("%s: %d lines moved into the block" % (fn, len(moved)))
 
 
+SETID = re.compile(r"(\w+)\s*=\s*Shader\.PropertyToID\(\s*\"(_\w+)\"\s*\)")
+SETCALL = re.compile(r"([\w.\[\]]+)\s*\.\s*Set(Float|Vector|Color|Int|Integer|Matrix|FloatArray|VectorArray|ColorArray|MatrixArray)\(\s*(?:\"(_\w+)\"|([\w.]+))")
+
+
+def script_sets():
+    """name -> [(file, line, is it an array)] of every number a script sets on a material (or a property block)."""
+    out = {}
+    top = os.path.dirname(SH) if os.path.isdir(os.path.join(os.path.dirname(SH), "Scripts")) else os.path.join(ROOT, "Assets", "PSXRacing")
+    texts = {}
+    for d in ("Scripts", "Editor"):
+        for r, _, fs in os.walk(os.path.join(top, d)):
+            for f in fs:
+                if f.endswith(".cs"):
+                    texts[os.path.join(r, f)] = blank(read(os.path.join(r, f)))
+    everywhere = {}
+    for t in texts.values():
+        for v, n in SETID.findall(t):
+            everywhere.setdefault(v, set()).add(n)
+    for p, t in texts.items():
+        mine = {}
+        for v, n in SETID.findall(t):
+            mine.setdefault(v, set()).add(n)
+        for m in SETCALL.finditer(t):
+            v = (m.group(4) or "").split(".")[-1]
+            for n in ([m.group(3)] if m.group(3) else mine.get(v) or everywhere.get(v) or []):
+                out.setdefault(n, []).append((os.path.basename(p), t[:m.start()].count("\n") + 1, m.group(2).endswith("Array")))
+    return out
+
+
+def check_rest(say):
+    """The shaders with no block, and the scripts that set arrays."""
+    bad = 0
+    sets = script_sets()
+    for p in sorted(glob.glob(os.path.join(SH, "*.shader"))):
+        fn = os.path.basename(p)
+        s = read(p); b = blank(s)
+        props, end = properties(b)
+        seen = {}
+        for m in re.finditer(r"#include\s+\"(PSX\w+\.cginc)\"", b):
+            includes(m.group(1), seen)
+        code = b[end or 0:] + " ".join(seen.values())
+        read_here = set(n for t in [b[end or 0:]] + list(seen.values()) for m in DECL.finditer(t) for n, _ in names(m.group(3)))
+        if block_span(s):
+            for n in sorted(read_here & set(sets)):
+                for f, l, arr in sets[n]:
+                    if arr:
+                        say("%-28s %s is set as an ARRAY on a material (%s:%d): it does not arrive with the batcher on" % (fn, n, f, l)); bad += 1
+            if fn not in WORLD:
+                bad += check(fn, say)
+            continue
+        if fn in SCREEN:
+            continue
+        named = [n for n in props if props[n] not in TEX and re.search(r"\b" + n + r"\b", re.sub(r"\[\s*\w+\s*\]", " ", code))]
+        loose = sorted(n for n in read_here & set(sets) if n not in props)
+        if not named and loose:
+            f, l, _ = sets[loose[0]][0]
+            say("%-28s names NO number in Properties, but %s sets %s on its material (line %d): name one that it reads, e.g. %s" % (fn, f, ", ".join(loose), l, loose[0])); bad += 1
+    return bad
+
+
 def main():
     global SH
     a = sys.argv[1:]
@@ -322,7 +389,9 @@ def main():
     bad = 0
     for fn in (a or WORLD):
         bad += check(fn, print)
-    print("srpbatch: " + ("every world shader is compatible" if bad == 0 else "%d thing(s) keep a shader off the fast path" % bad))
+    if not a:
+        bad += check_rest(print)
+    print("srpbatch: " + ("every world shader is compatible" if bad == 0 else "%d thing(s) to put right" % bad))
     return 1 if bad else 0
 
 

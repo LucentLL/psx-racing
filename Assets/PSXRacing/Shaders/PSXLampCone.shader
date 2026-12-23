@@ -33,6 +33,9 @@
 // not a source - the halation and the sun glare must not bloom it.
 Shader "PSX/LampCone"
 {
+    // (srpbatch 12-23) One number named here and read outside any material block keeps this shader off the SRP batcher:
+    // its two arrays come from a script, and with the batcher on a material's array never reaches the shader.
+    Properties { [HideInInspector] _PSXConeK ("Cone slope (LampCones.cs)", Float) = 0.78 }
     SubShader
     {
         Tags { "Queue"="Transparent" "RenderType"="Transparent" "IgnoreProjector"="True" "PreviewType"="Plane" }
