@@ -2471,6 +2471,7 @@ namespace PSXRacing.City
             LfLotMark();   // (LINEFIX-4) what lies in the road slots so far is parking lots and drives, not road
             clipPairs.Clear(); goreEdges.Clear();
             RsMaskOn = rsHere.Count > 0;   // (road-surface stage 1) from here to the junctions' end: the roads' own emitters
+            PanTile(min, max);   // (ROADSALL) CityMeshes.PanChain.cs
             RsPaintMaskOn = true;
             foreach (var _ in BuildGores(map, trims, tm, min, max)) yield return 0;
             Phase(1);

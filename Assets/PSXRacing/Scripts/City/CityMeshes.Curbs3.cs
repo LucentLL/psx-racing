@@ -600,6 +600,7 @@ namespace PSXRacing.City
                 p.y = lat <= 0f ? RoadYIn(A, B, p) + lift : ea.y + Mathf.Lerp(0f, -0.006f, lat / Mathf.Max(F, 1e-3f)) + lift;
                 return p;
             }
+            int panV0 = structBucket.v.Count;
             SQuad(P(-gl - 0.04f, g0 + 0.008f, GrateLiftM2), P(-gl - 0.04f, g1 - 0.04f, GrateLiftM2), P(gl + 0.04f, g1 - 0.04f, GrateLiftM2), P(gl + 0.04f, g0 + 0.008f, GrateLiftM2), UvIron);
             SQuadUv(P(-gl, g0, GrateLiftM2 + 0.002f), P(-gl, g1, GrateLiftM2 + 0.002f), P(gl, g1, GrateLiftM2 + 0.002f), P(gl, g0, GrateLiftM2 + 0.002f), UvSlot);
             const int bars = 11;   // (type E: straight bars across the flow, a spine along)
@@ -610,6 +611,7 @@ namespace PSXRacing.City
             }
             float mid = 0.5f * (g0 + g1);
             SQuad(P(-gl, mid - 0.02f, GrateBarLiftM + 0.001f), P(-gl, mid + 0.02f, GrateBarLiftM + 0.001f), P(gl, mid + 0.02f, GrateBarLiftM + 0.001f), P(gl, mid - 0.02f, GrateBarLiftM + 0.001f), UvIronLid);
+            if (PanChainNow && !rolled) panGrates.Add((panV0, structBucket.v.Count, P(0f, 0.5f * (g0 + g1), GrateLiftM2)));
             if (rolled)
             {
                 // the frame's ends down to the pan (the pan's lip lies an inch under the road's edge)

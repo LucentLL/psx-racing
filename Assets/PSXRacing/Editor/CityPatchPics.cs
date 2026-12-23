@@ -207,13 +207,20 @@ namespace PSXRacing.EditorTools
                         var xz = ns.Trim().Split(':'); int n = xz.Length > 1 ? -1 : int.Parse(xz[0].TrimStart('n'), inv); var np = n < 0 ? new Vector2(float.Parse(xz[0], inv), float.Parse(xz[1], inv)) : map.nodes[n]; /* (a place: x:z) */ float T = CityMeshes.TileSize; var L = new List<Tr>();
                         for (int tz = Mathf.FloorToInt((np.y - 75f) / T); tz <= Mathf.FloorToInt((np.y + 75f) / T); tz++) for (int tx = Mathf.FloorToInt((np.x - 75f) / T); tx <= Mathf.FloorToInt((np.x + 75f) / T); tx++) L.AddRange(Tile(tx, tz));
                         string stem = Path.Combine(dir, (n < 0 ? "p" + xz[0] + "_" + xz[1] : "n" + n) + (on ? "_on" : "_off")); float topM = float.TryParse(Environment.GetEnvironmentVariable("P7P_TOPM"), System.Globalization.NumberStyles.Float, inv, out var tw) ? tw : 96f; Top(L, np, topM / 1600f, 1600, 900, stem + "_top.ppm"); int k = 0; if (n < 0 || Environment.GetEnvironmentVariable("P7P_EYES") == "0") continue;
-                        foreach (int ei in map.nodeEdges[n])
+                        // P7P_EYES=driver: from the driver's seat, 35 m and 12 m before the line (as the picture job in Unity)
+                        if (Environment.GetEnvironmentVariable("P7P_EYES") == "driver") { foreach (var dv in CityMeshes.SpDriverEyes(map, trims, n, new[] { 35f, 12f }, 4)) Eye(L, dv.eye, dv.look, 58f, 1600, 860, stem + "_" + dv.name + ".ppm"); }
+                        else foreach (int ei in map.nodeEdges[n])
                         {
                             var e = map.edges[ei]; if (e.a == e.b || e.length < 8f) continue; bool atA = e.a == n; float d = Mathf.Min(back, e.length - 1f), s = atA ? d : e.length - d; var tIn = atA ? -e.TangentAt(s) : e.TangentAt(s); var right = new Vector2(tIn.y, -tIn.x);
                             var p = e.PointAt(s) + right * (e.oneway ? 0f : Mathf.Min(1.8f, e.HalfMax * 0.5f)); float ny = map.nodeY != null ? map.nodeY[n] : e.YAt(atA ? 0f : e.length);
                             Eye(L, new Vector3(p.x, e.YAt(s) + 1.15f, p.y), new Vector3(np.x, ny + 0.2f, np.y), 58f, 1280, 720, stem + "_eye" + k + ".ppm"); k++;
                         }
                         if (on) log.AppendLine(CityMeshes.SpDescribePaint(map, trims, n));
+                        foreach (var sj in CitySignals.All(map, trims.control ?? trims))   // the control the furniture and the bars stand by
+                        {
+                            if (System.Array.IndexOf(sj.nodes, n) < 0) continue; log.AppendLine(string.Format(inv, "  control ({0}): signal {1} all-way {2} warrant {3} nodes {4}", on ? "on" : "off", sj.signal, sj.allWay, sj.warrant, string.Join(" ", sj.nodes)));
+                            foreach (var sa in sj.approaches) { var se = map.edges[sa.edge]; log.AppendLine(string.Format(inv, "    approach e{0} '{1}' at n{2}: bar {3:0.0} m from the node, trim {4:0.0}, ctl {5}, lanes in {6}, bar {7:0.0}..{8:0.0}", sa.edge, se.name, sa.node, se.a == sa.node ? sa.sStop : se.length - sa.sStop, trims.TrimAt(se, sa.node), sa.ctl, sa.lanesIn, sa.inL, sa.inR)); }
+                        }
                         if (on) { var b = JunctionSurfaces.AtNode(n); log.AppendLine($"n{n}: {(b != null && b.survey ? "patched " + CityMeshes.SpKindOf(b.surveyKind) + " " + (CityMeshes.SpInfo.TryGetValue(n, out var inf) ? inf : "") : "old builder")}"); }
                     }
                 }
