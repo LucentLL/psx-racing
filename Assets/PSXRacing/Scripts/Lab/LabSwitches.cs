@@ -1090,6 +1090,13 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "aosmooth", group = LabGroup.World, name = "AMBIENT SHADE: NO GRAIN", when = LabWhen.Now, pcOnly = true,
+                def = () => false,
+                look = "The road and the kerb close to the car: smooth shade. OLD: fine black dots in it, plainest at dusk and on crosswalk paint.",
+                env = new[] { "PSX_AOSMOOTH" }, members = new[] { "PerfSwitches.AOSmooth" },
+            });
+            Register(new LabRow
+            {
                 id = "mirrorsharp", group = LabGroup.Cars, name = "MIRRORS: SHARP", when = LabWhen.Now, pcOnly = true,
                 def = () => false,
                 look = "Cockpit view: the rear-view and door mirrors show the road behind in full detail. OLD: a third of the pixels, leaves as square blocks.",
