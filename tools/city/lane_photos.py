@@ -127,6 +127,23 @@ def strip_sections(path, edges, stats):
     return out
 
 
+def edge_lines(edges, path=None):
+    """What the photographs say of the white line beside the kerb: {edges with one}, {(edge, 0 left / 1 right of a -> b) without}.
+    A bike lane has a line. A row for a part of an edge speaks for the whole: a street's kerb side is painted one way."""
+    yes, no = set(), set()
+    for r in read_rows(path or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lane_photos.tsv')):
+        i = int(r['edge'].lstrip('e'))
+        if i >= len(edges) or r['a'] and int(r['a']) != edges[i]['a']: continue
+        if seen(r['bike']) not in ('', 'none'): yes.add(i)
+        for t in r['side'].split():
+            d, _, w = t.partition(':')
+            if not seen(w): continue
+            for d_ in d:
+                if w == 'none': no.add((i, 1 if d_ == 'F' else 0))
+                elif w.partition(':')[0] in ('edge', 'hatch', 'park'): yes.add(i)
+    return yes, no
+
+
 def sections(edges, stats, path=None):
     """edge -> section, for every row whose nodes are the map's"""
     out = {}

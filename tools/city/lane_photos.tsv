@@ -29,18 +29,18 @@ edge	a	b	s0	s1	nF	nB	centre	pockets	bike	side	cross	stop	med	photo	note
 9490	10843	10844			2	2	yellow							aerial e9489	Park Road
 6753	8370	8371			1	1	yellow							aerial e6753	Hambright Road
 8659	10246	10247			1	1	hatch		F					aerial e8659	Mallard Creek Road: painted median with small refuge islands
-17535	10247	5791			1	1	hatch		F					aerial e8659	Mallard Creek Road
-17536	5791	2471			1	1	hatch		F					aerial e8659	Mallard Creek Road
+17535	10247	5791			1	1	yellow	F:L1:*	F					aerial e8659	Mallard Creek Road: the painted median closes into the left-turn lane at Nevin Road
+17536	5791	2471			1	1	yellow	F:L1:*	F					aerial e8659	Mallard Creek Road: left-turn lane at Nevin Road
 4742	6318	6319			1	1	hatch	F:L1@110-175 B:R1@180-240						aerial e4742	Steele Creek Road: turn lanes into the shop, white chevrons
 6702	8327	8328			2	1	yellow	B:R1:* B:L1:85 F:L1@125-177						aerial e6702	Ashley Road: southbound right lane ONLY, the centre lane turns left southbound, then northbound
 8985	10457	9318			2	2	yellow							aerial e8985	Sardis Road
-3781	5227	5228			1	1	hatch		F					aerial e3781	Ridge Road
+3781	5227	5228			1	1	yellow	B:L1:50~		F:edge:2.5 B:edge:3				aerial e3781	Ridge Road: double yellow, wide shoulders; a left-turn pocket opens southbound behind a dotted line (read as a painted median at first: wrong)
 3782	5229	5230			1	1	hatch			F:edge B:edge				aerial e3782	Amanda Ellen Road
 410	745	746			2	2	yellow	B:L1@85-190 F:L1:120						aerial e410	Quail Hollow Road: the centre lane turns left northbound, then southbound
 19965	17097	16367			1	1	hatch			F:hatch:3.5				aerial e19965	Rocky River Road
 18854	16367	16368			1	1	yellow	F:L1:* F:R1:*						aerial e19965	Rocky River Road
 7651	9283	9284			1	1	yellow	B:L1:*		F:hatch:3.0 B:hatch:3.5				aerial e7651	Steele Creek Road
-15836	9284	14583			1	1	hatch	B:L1:15		F:hatch:3.0 B:hatch:3.5				aerial e7651	Steele Creek Road
+15836	9284	14583			1	1	hatch	B:L1:15 F:R1:*		F:hatch:3.0 B:hatch:3.5				aerial e7651	Steele Creek Road: a right-turn lane opens southbound
 15731	9488	14509			1	1	hatch:1.2							aerial e15731	Steele Creek Road: a narrow painted median
 19193	16599	8448			2	2	twltl							aerial e19193	Matthews-Mint Hill Road
 8675	10260	10258			1	1	yellow	B:R1:60						aerial e8675	Hambright Road
@@ -48,7 +48,7 @@ edge	a	b	s0	s1	nF	nB	centre	pockets	bike	side	cross	stop	med	photo	note
 17137	15338	15162			1	1	hatch	F:R1:*						aerial e17137	Ridge Road
 549	975	976			2	2	yellow		FB					aerial e549	Briar Creek Road, the bridge
 18853	16366	8012			2	1	yellow							aerial e18853	Rocky River Road: the second lane becomes the right-turn lane at Grier Road
-19631	16912	10825			1	2	hatch	F:L1:70 F:R1:30						aerial e19631	Ardrey Kell Road
+19631	16912	10825			1	2	hatch	F:L1:70 F:R1:50						aerial e19631	Ardrey Kell Road
 15751	14511	14525			1	1	hatch			F:hatch:3.0				aerial e15751	Steele Creek Road
 15797	14521	14558			1	1	hatch			F:hatch:3.0				aerial e15797	Steele Creek Road
 16649	15034	15050			1	1	yellow							aerial e16649	Remount Road at the light rail
@@ -73,7 +73,15 @@ edge	a	b	s0	s1	nF	nB	centre	pockets	bike	side	cross	stop	med	photo	note
 10800	11618	11619			1	0	none	F:L1:* F:R1:*			B	B		aerial n7361	Shamrock Drive eastbound
 3999	5506	5507			2	2	yellow							aerial n5507	North Graham Street at West 7th Street
 4000	5507	5508			2	2	yellow							aerial n5507	North Graham Street at West 7th Street
-4692	6248	6249	222	275	1	1	yellow							aerial n6249	Atando Avenue: two wide lanes, no lane line
-4693	6249	6250	0	55	1	1	yellow							aerial n6249	Atando Avenue: two wide lanes, no lane line
-906	1547	1548	0	44	1	1	yellow							aerial n1547	West Craighead Road
-905	1546	1547	91	132	1	1	hatch							aerial n1547	West Craighead Road: the painted median closes to the double yellow 15 m before the junction
+4692	6248	6249	222	275	1	1	yellow			F:none B:none				aerial n6249	Atando Avenue: two wide lanes, no lane line
+4693	6249	6250	0	55	1	1	yellow			F:none B:none				aerial n6249	Atando Avenue: two wide lanes, no lane line
+906	1547	1548	0	44	1	1	yellow			F:none B:none				aerial n1547	West Craighead Road
+905	1546	1547	91	132	1	1	hatch			F:none B:none				aerial n1547	West Craighead Road: the painted median closes to the double yellow 15 m before the junction
+11715	10923	9094			2	0	none	F:L1:*			B	B		aerial nodastart	North Tryon Street northbound at Atando Avenue
+9591	6252	10922			2	0	none							aerial nodastart	North Tryon Street southbound, railway crossing
+19195	1140	16600			2	2	yellow	B:L1:*			A	A		aerial e19193	Matthews-Mint Hill Road at Moore Road
+19196	16600	16599			2	2	yellow	B:L1:*						aerial e19193	Matthews-Mint Hill Road at Moore Road
+15482	9062	14364			2	2	yellow	B:L1:*						aerial noda120	North Tryon Street
+15483	14364	14365			2	2	yellow	B:L1:*						aerial noda120	North Tryon Street
+15484	14365	14363			2	2	twltl							aerial noda120	North Tryon Street
+15481	14363	10922			2	2	twltl							aerial noda120	North Tryon Street

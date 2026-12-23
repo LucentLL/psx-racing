@@ -60,6 +60,7 @@ MIXED_TO_ONE = True
 #   width   the surveyed width alone. It is NO evidence: of the 31 roads read on 12-22 it had the lane count right on 5. Bike lanes,
 #           painted medians, bays, shoulders, parking lanes and bus stops are paved as wide as lanes
 # (the map's own tags are no change: the count stays). A road with a change on any other source stays as it is today, whole.
+LOCAL_EDGE = int(os.environ.get('LP_LOCAL_EDGE', '0'))     # 1: an edge line on a local street as well, where its pavement is a metre wider than the lanes
 SOURCES_OK = set(os.environ.get('LP_SOURCES', 'photo,between').split(','))
 SOURCE_LIST = os.environ.get('LP_SOURCELIST', '')       # write every changed piece with its source to this file
 FIT_MIN_M = 2.6
@@ -533,6 +534,7 @@ def main(today=frozenset(), sourced=None):
     stats["mapped turn bays given up (the survey is too narrow)"] = bays_narrow; stats["mapped turn bays kept km"] = sum(edges[i]["length"] for i in bays) / 1000.0
     # ---- THE LANES SEEN IN A PHOTOGRAPH go before everything else, piece by piece. A photograph speaks for the piece it shows and for
     # the pieces of the same block (no junction between them) that carry the same tags on the same width
+    edgeSeen, edgeNone = lane_photos.edge_lines(edges)
     photo = lane_photos.sections(edges, stats); lset = turn_bays.read_lset(city); split, src, stay = {}, {}, set(); ext_m = 0.0
     def width_at(ci, ei):
         w_ = [d["L"] + d["R"] for d in CH[ci][0] if d["ei"] == ei and d["L"] is not None and d["R"] is not None]
@@ -1192,6 +1194,12 @@ def main(today=frozenset(), sourced=None):
                 knots.append((q(vL), q(vR), int(round((off + vS) * 100.0))))   # (v2) the lanes' centre off the map line
             keep = [bool(out[0] and out[0][1].get(ei)), bool(out[1] and out[1][1].get(ei))]
             if not fwd: keep.reverse()
+            # (LANES-5) no edge line on a local street: the photographs show none on one of the seven seen (Ideal Way, Sarah Marks,
+            # State, Ruby, Ambassador ...); its pavement stays as wide as surveyed. Where a photograph shows a kerbed street with
+            # no edge line (side none), the same (West Craighead Road, Atando Avenue)
+            if LOCAL_EDGE == 0 and e["cls"] == 0 and any(keep) and ei not in edgeSeen: keep = [False, False]; stats["local streets: edge line left out, km"] += ln / 1000.0
+            for k in (0, 1):
+                if keep[k] and (ei, k) in edgeNone: keep[k] = False; stats["edge lines left out (none in the photograph)"] += 1
             frm, to = e["prof"], newProf[ei]
             plan[ei] = (frm, to if to != frm else 255, s0 + k0 * st, len(ks), None if e["bridge"] else knots, (2 if keep[0] else 0) | (4 if keep[1] else 0))
             stats["edges planned"] += 1; stats["km planned"] += ln / 1000.0
