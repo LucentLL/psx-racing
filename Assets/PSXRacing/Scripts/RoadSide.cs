@@ -75,9 +75,11 @@ namespace PSXRacing
                 !map.NearestRoadPoint(plan, 12f, false, out ei, out s, out _)) return false;
             var e = map.edges[ei];
             if (e.oneway || Mathf.Abs(e.YAt(s) - p.y) > 3f) return false;
-            if (Vector2.Distance(plan, LineModel.LanePoint(e, s)) > 0.75f) return false;   // not on the middle: placed on purpose
+            // just put on a street's middle; beside a junction the nearest street can be the next one, its middle 1.8 m to the side
+            if (Vector2.Distance(plan, LineModel.LanePoint(e, s)) > 2.5f) return false;
             var tan = e.TangentAt(s);
             var f = car.transform.forward;
+            if (Mathf.Abs(f.x * tan.x + f.z * tan.y) < 0.7f) return false;   // the street that crosses its own
             bool along = f.x * tan.x + f.z * tan.y >= 0f;
             var q = LanePoint(e, s, along);
             return DriveSession.TryPlace(car, new Vector3(q.x, e.YAt(s), q.y), car.transform.rotation);

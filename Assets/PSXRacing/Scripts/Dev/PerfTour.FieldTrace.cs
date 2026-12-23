@@ -525,13 +525,12 @@ namespace PSXRacing
         System.Collections.IEnumerator SpawnPicture(City.CityMode mode)
         {
             var pc = mode.player;
-            var input = pc.GetComponent<PlayerCarInput>();
-            if (input != null) { input.inputEnabled = false; input.enabled = false; }
+            // its input stays on, with nobody at it, as in play: with it off and the brake held the car took reverse against
+            // the lever, and StuckRecovery put it back on the middle of the street
             var cam = Camera.main; var warm = new RenderTexture(640, 344, 32); warm.Create(); apCam = cam; apRT = warm;
             float t0 = Time.realtimeSinceStartup;
             while (Time.realtimeSinceStartup - t0 < 90f)
             {
-                pc.throttleInput = 0f; pc.brakeInput = 1f;
                 if (mode.world.LiveTiles >= 25 && mode.world.TreesPending == 0 && !mode.world.TreeJobOpen && Time.realtimeSinceStartup - t0 > 20f) break;
                 Pump(); yield return null;
             }
