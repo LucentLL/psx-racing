@@ -174,7 +174,9 @@ namespace PSXRacing.City
                     if (Marks.TryGetValue(Hp.index, out var hm))
                         hm.RemoveAll(m => m.k == kH && m.style <= MkDW && m.s0 < L(sP) && m.s1 > 0f);
                     // node to T: lanes on both sides of it, the lanes of two roads - the wide dotted line of a route split (MUTCD 3B.04)
-                    if (sT > 3f && x0 < sT) AddMark(new PaintMark { style = MkDW, edge = Hp.index, s0 = 0f, s1 = L(sT), k = kH, zone = -1, what = "fork gore: dotted to where the lanes part" });
+                    float clear = LanePhaseOn && sT > 3f && x0 < 0.01f ? 0.5f : 0f;   // (LANES-13) clear of the yellow line it comes out of
+                    if (clear > 0f) AddMark(new PaintMark { style = MkOff, edge = Hp.index, s0 = 0f, s1 = clear, k = kH, zone = -1, what = "fork gore: dotted to where the lanes part" });
+                    if (sT > 3f && x0 < sT) AddMark(new PaintMark { style = MkDW, edge = Hp.index, s0 = clear, s1 = L(sT), k = kH, zone = -1, what = "fork gore: dotted to where the lanes part" });
                     if (x1 > sT) AddMark(new PaintMark { style = MkCH, edge = Hp.index, s0 = L(sT), s1 = L(sP), k = kH, zone = -1, what = "fork gore: host edge" });
                     float a0 = Mathf.Max(sT, x0), a1 = Mathf.Min(sE, x1);
                     if (a1 - a0 > 0.3f)

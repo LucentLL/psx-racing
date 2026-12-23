@@ -51,10 +51,26 @@ namespace PSXRacing.City
             if (ctl == 4 || ctl == 3 || ts) { stops = true; return -1; }
             // a road with broken lines that goes on in one with none (n921: four lanes out of two): they begin here
             if (LpBroken(e) != LpBroken(map.edges[p])) { stops = true; return -1; }
+            // where the junction does not carry the lines across, they end on both sides of it (n1292, n5507)
+            if (!LpCarried(map, t, e, map.edges[p], node)) { stops = true; return -1; }
             return p;
         }
 
         static bool LpBroken(CityMap.Edge e) { var lay = LineModel.LayoutOf(e); if (lay != null) foreach (byte kd in lay.kind) if (kd == LineModel.KWhiteDash) return true; return false; }
+
+        /// <summary>Are the lines of this pair of arms drawn across the junction? (ThroughLines' own conditions)</summary>
+        static bool LpCarried(CityMap map, Trims t, CityMap.Edge e, CityMap.Edge p, int node)
+        {
+            if (!t.patch[node] || t.ClusterOfNode(node) != null || CrossingsOn && CrossingFan(t, node)) return true;
+            var list = map.nodeEdges[node]; if (list.Count < 3 || list.Count > 4) return false;
+            var dA = OutDir(e, node); var dB = OutDir(p, node); int cls = Mathf.Min(e.cls, p.cls);
+            foreach (int oi in list)
+            {
+                var o = map.edges[oi]; if (oi == e.index || oi == p.index || o.a == o.b) continue;
+                var ds = OutDir(o, node); if (o.roundabout || o.cls > cls || Mathf.Abs(Vector2.Dot(ds, dA)) > 0.5f || Mathf.Abs(Vector2.Dot(ds, dB)) > 0.5f) return false;
+            }
+            return !FanOnStructure(map, t, node);
+        }
 
         /// <summary>How far from the node the road's broken lines may begin (past the crosswalk where there is one), or -1 where nothing ends them.</summary>
         static float LpEndAt(CityMap map, Trims t, CityMap.Edge e, int node)
@@ -132,8 +148,9 @@ namespace PSXRacing.City
                 }
                 // from the end into the road: metres to where the first whole dash is over
                 float s0 = atA ? from : e.length - from, v = (e.vOff + e.vDir * s0) / RoadVTile, up = (atA ? 1f : -1f) * e.vDir, f = Mathf.Repeat(up > 0f ? v : 0.25f - v, 1f);
-                float gap = f < 0.2f || f > 0.985f ? 0f : (1f - f) * RoadVTile / Mathf.Abs(e.vDir); if (gap < 0.45f) continue;
-                float reach = Mathf.Min(gap + 0.25f * RoadVTile, e.length - from - 1f); if (reach < 1f) continue;
+                if (f < 0.04f || f > 0.96f) continue;   // (it begins with a dash)
+                float reach = f < 0.25f ? 0.25f * RoadVTile : (1.25f - f) * RoadVTile / Mathf.Abs(e.vDir);   // what is left of a dash: a whole one
+                reach = Mathf.Min(reach, e.length - from - 1f); if (reach < 1f) continue;
                 for (int k = 0; k < lay.m.Length; k++)
                 {
                     if (lay.kind[k] != LineModel.KWhiteDash || !e.oneway && (lay.m[k] > mid) != atA) continue;
