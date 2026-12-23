@@ -99,13 +99,14 @@ namespace PSXRacing.EditorTools
             var edges = new List<(Vector3 a, Vector3 b)>();
             for (int i = 0; i < rim.Count; i++) edges.Add((rim[i], rim[(i + 1) % rim.Count]));
             var corners = new List<List<Vector3>>();
-            foreach (int side in new[] { -1, 1 })
-                if (all.Any(t => t.name == "NbReturn" + (side < 0 ? "W" : "E")))
-                {
-                    var arc = PSXRacingBuilder.NbReturnEdge(side).ConvertAll(q => head.InverseTransformPoint(q.at));
-                    corners.Add(arc);
-                    for (int i = 1; i < arc.Count; i++) edges.Add((arc[i - 1], arc[i]));
-                }
+            foreach (var t in all.Where(t => t.name == "NbReturnW" || t.name == "NbReturnE"))
+            {
+                // read off the built mesh (WorldKit.Between): its inner line, then its outer one, which begins at its own zero
+                var pv = t.GetComponent<MeshFilter>().sharedMesh.vertices.ToList();
+                var arc = pv.Skip(pv.FindIndex(v => v.sqrMagnitude < 1e-8f)).Select(v => In(t, v)).ToList();
+                corners.Add(arc);
+                for (int i = 1; i < arc.Count; i++) edges.Add((arc[i - 1], arc[i]));
+            }
             // the nearest point of it: how far in plan, and how much higher
             void ToRim(Vector3 p, out float away, out float up)
             {
@@ -271,6 +272,7 @@ namespace PSXRacing.EditorTools
             var car = Object.FindObjectsByType<CarController>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).Select(c => c.GetComponent<CarBody>()).FirstOrDefault(b => b != null);
             var shell = CarModelLibrary.Load("rx7_fd_99");
             if (car != null && shell != null) car.Apply(shell, 0);
+            AsphaltLook.Push();   // (a player does it as it starts)
             TextureTier.ApplyAll();
             Physics.SyncTransforms();
             var home = Object.FindFirstObjectByType<OnFoot.HomeArrival>();

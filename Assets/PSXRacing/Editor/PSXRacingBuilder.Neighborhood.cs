@@ -1166,7 +1166,7 @@ namespace PSXRacing.EditorTools
         /// the two edges it joins, at the heights those are drawn at there (the
         /// street's is a straight line between two rows 2 m apart).
         /// </summary>
-        internal static List<(Vector3 at, Vector3 outward)> NbReturnEdge(int side)
+        static List<(Vector3 at, Vector3 outward)> NbReturnEdge(int side)
         {
             var street = NbStreetGrid;
             float row = (NbReturnZ - street.WorldZ(0)) / (street.WorldZ(1) - street.WorldZ(0));
