@@ -29,7 +29,12 @@ namespace PSXRacing.EditorTools
         const string ReportFile = "Screenshots/music_check.txt";
 
         public int callbackOrder => 0;
-        public void OnPreprocessBuild(BuildReport report) { if (Directory.Exists(Root)) Check(); }
+        public void OnPreprocessBuild(BuildReport report)
+        {
+            // a track that cannot be read must not cost a build
+            try { if (Directory.Exists(Root)) Check(); }
+            catch (Exception e) { Debug.LogError("[Music] the check before the build stopped: " + e); }
+        }
 
         static bool busy;
 
