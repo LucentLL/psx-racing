@@ -45,6 +45,9 @@ inline void PSXCabinClip(float3 wpos)
 // _PSXMirBand: how many mirrors (0 = off), and the band's two heights under the table's triangles.
 float4 _PSXMirBand;
 float4 _PSXMirA[2], _PSXMirU[2], _PSXMirN[2];
+#if !defined(HLSL_SUPPORT_INCLUDED) && !defined(sampler2D_float)
+#define sampler2D_float sampler2D   // (PSX/SpeedBlur's car mask is a URP pass and does not know the word: it did not compile, 12-23)
+#endif
 sampler2D_float _PSXMirGlass;
 
 inline void PSXMirrorGlassClip(float3 op)
