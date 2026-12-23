@@ -56,7 +56,7 @@ namespace PSXRacing.LifeSim
                 bool picked = i == show;
                 var b = CdButton("Btn_COLOUR_" + i, ColL + (i % cols) * (w + G), y - (i / cols) * (h + G), w, h, picked ? CdAmberBg : CdPressBg, () => { paintPick = idx; Rebuild(); });
                 float l = -w * 0.5f, sh = Mathf.Min(h - 14f, 40f);
-                EvRound(b.transform, "Swatch", l + 10f, -(h - sh) * 0.5f, sh * 1.4f, sh, Paint.ColorOf(def, i), 6f);
+                EvRound(b.transform, "Swatch", l + 10f, -(h - sh) * 0.5f, sh * 1.4f, sh, Paint.SwatchOf(def, i), 6f);
                 float tx = l + 20f + sh * 1.4f, tw = w - 30f - sh * 1.4f;
                 if (i == worn)
                 {

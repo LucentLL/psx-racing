@@ -72,6 +72,28 @@ namespace PSXRacing
             metres < 1000f ? (Mph ? Mathf.RoundToInt(metres / 0.3048f).ToString("N0") + " ft" : Mathf.RoundToInt(metres) + " m")
                            : (Mph ? metres / 1609.344f : metres / 1000f).ToString(format) + (Mph ? " mi" : " km");
 
+        /// <summary>
+        /// How far it still is, for a glance while driving: "450 ft" in fifties, then "0.2 mi"; or "640 m" in tens, then
+        /// "1.2 km". The key changes only when the words do, so a HUD can compare an int and leave its text alone.
+        /// </summary>
+        public static int RangeKey(float metres)
+        {
+            metres = Mathf.Max(0f, metres);
+            if (!Mph)
+            {
+                int tens = Mathf.RoundToInt(metres / 10f) * 10;
+                return tens >= 1000 ? 200000 + Mathf.RoundToInt(metres / 100f) : 100000 + tens;
+            }
+            int feet = Mathf.RoundToInt(metres / 0.3048f / 50f) * 50;
+            return feet >= 1000 ? 300000 + Mathf.RoundToInt(metres / 160.9344f) : feet;
+        }
+
+        public static string RangeText(int key) =>
+            key < 100000 ? key + " ft" : key < 200000 ? (key - 100000) + " m"
+            : ((key % 100000) / 10f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + (key < 300000 ? " km" : " mi");
+
+        public static string Range(float metres) => RangeText(RangeKey(metres));
+
         /// <summary>"6.3 km" inside a sentence of the catalog, in the player's unit.</summary>
         public static string Prose(string s) =>
             !Mph || string.IsNullOrEmpty(s) ? s : System.Text.RegularExpressions.Regex.Replace(s, @"(\d+(?:\.\d+)?) km\b",

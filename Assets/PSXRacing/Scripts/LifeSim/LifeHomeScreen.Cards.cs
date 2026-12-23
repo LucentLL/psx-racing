@@ -143,6 +143,14 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
+        /// <summary>A car's name for a narrow line: without its maker where the whole of it would be squeezed.</summary>
+        static string CarNameFor(string name, int size, float w)
+        {
+            if (string.IsNullOrEmpty(name) || EvTextW(name, size, true) * 0.82f <= w) return name;
+            int cut = name.IndexOf(' ');
+            return cut > 0 && cut < name.Length - 4 ? name.Substring(cut + 1) : name;
+        }
+
         /// <summary>
         /// The car to take: its paint, name, fuel and whether it will do, with &lt; and &gt; through the cars at home.
         /// Stepping takes that car (it becomes the one the player drives), as a press on a car's row always did.

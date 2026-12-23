@@ -482,7 +482,7 @@ namespace PSXRacing.LifeSim
                     if (cells[i][0] == "PAINT" && def != null)
                     {
                         // The factory colour: its swatch, then its name. The dealer sells the car in it (no colour is chosen here).
-                        var sw = PcRect(body, "LotSwatch", vx, cy - 4f, u - 10f, u - 10f, Paint.ColorOf(def, skin));
+                        var sw = PcRect(body, "LotSwatch", vx, cy - 4f, u - 10f, u - 10f, Paint.SwatchOf(def, skin));
                         PcBevel(sw, false, 1f);
                         vx += u - 4f; vw -= u - 4f;
                     }
