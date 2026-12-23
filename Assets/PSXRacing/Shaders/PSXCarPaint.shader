@@ -752,6 +752,7 @@ Shader "PSX/CarPaint"
             /// exactly as the world's own PSXExposureGain() is
             /// _PSXExposure x _PSXAdapt. At 0 this is the old lookup bit for bit.
             float4 _PSXPaintWorld;
+            float4 _PSXPaintEdge;  // PaintEdge.cs: x on, y 0 the lit paint, 1 its own colour
             float4 _PSXGlassSky;   // GlassSky.cs: x on, y the curve, z the share of the white's lift
 
             float3 SkyIn(float3 R, float lod)
@@ -1016,8 +1017,16 @@ Shader "PSX/CarPaint"
                 // islands at the tree outlines - stains. They fade out by how bright the BARE paint is (lightW: 0 on
                 // black and dark paint, which keep exactly their look; 1 from a mid paint up), and light paint reads
                 // the panorama a little softer (PR_LIGHT_LOD) so the trees stay one soft shape.
+                // (rearglass-1223, LAB row "paintedge") by day measured on the brightest channel: a strong red, orange or
+                // blue is light paint to the eye and dark by luminance (PaintEdge.cs)
+                float paintL = dot(lit, float3(0.2126, 0.7152, 0.0722));
+                if (_PSXPaintEdge.x > 0.5)
+                {
+                    float3 bare = lerp(lit, tex.rgb, _PSXPaintEdge.y);
+                    paintL = lerp(paintL, max(bare.r, max(bare.g, bare.b)), saturate(_PSXPaintWorld.x));
+                }
                 float lightW = coatAll * mPaint * (1.0 - glass) * (1.0 - step(0.5, _PSXCoatR1))
-                             * smoothstep(PR_LIGHT_LO, PR_LIGHT_HI, dot(lit, float3(0.2126, 0.7152, 0.0722)));
+                             * smoothstep(PR_LIGHT_LO, PR_LIGHT_HI, paintL);
                 paintLod += PR_LIGHT_LOD * lightW;
                 paintLod = lerp(paintLod, PR_METAL_LOD, mMetal);
                 paintLod += PR_TRIM_LOD * mTrim;
