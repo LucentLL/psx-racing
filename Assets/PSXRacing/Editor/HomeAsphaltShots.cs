@@ -116,11 +116,19 @@ namespace PSXRacing.EditorTools
             }
             Sky(TimeOfDay.Noon, Weather.Rain);
             PSXScreenshotTool.ShotAs(cam, Head + "rain_" + tag, At(1.2f, -7f, 1.62f), south * Quaternion.Euler(8f, 0f, 0f));
-            if (car != null) Seat(cam, car, At(0f, 11.2f, 0f), south, tag, log);
+            if (car != null) Seat(cam, car, At(0f, 11.2f, 0f), south, tag, log, ("seatnoon_", TimeOfDay.Noon), ("seatnight_", TimeOfDay.Night));
+            // the two round corners where the street leaves the head: standing on the asphalt, and driving out between them
+            Sky(TimeOfDay.Noon, Weather.Clear);
+            foreach (int side in new[] { -1, 1 })
+            {
+                Vector3 from = At(side * 1.6f, -6.6f, 1.62f), to = At(side * 4.9f, -9.2f, 0.1f);
+                PSXScreenshotTool.ShotAs(cam, Head + (side < 0 ? "cornerwest_" : "cornereast_") + tag, from, Quaternion.LookRotation(to - from));
+            }
+            if (car != null) Seat(cam, car, At(0f, -1.5f, 0f), south, tag, log, ("seatout_", TimeOfDay.Noon));
         }
 
-        /// <summary>From the driver's own seat (the cockpit camera's mount), the car's nose at the end of the drive.</summary>
-        static void Seat(Camera cam, CarController car, Vector3 at, Quaternion facing, string tag, StringBuilder log)
+        /// <summary>From the driver's own seat (the cockpit camera's mount), the car standing at <paramref name="at"/>.</summary>
+        static void Seat(Camera cam, CarController car, Vector3 at, Quaternion facing, string tag, StringBuilder log, params (string name, int hour)[] shots)
         {
             var t = car.transform;
             Vector3 keepPos = t.position; Quaternion keepRot = t.rotation;
@@ -157,7 +165,7 @@ namespace PSXRacing.EditorTools
                 var rot = t.rotation * Quaternion.Euler(ChaseCamera.MountPitch(ChaseCamera.View.Cockpit), 0f, 0f);
                 cam.fieldOfView = ChaseCamera.FOVFor(ChaseCamera.View.Cockpit, 58f, 0f, 1f, 16f / 9f);
                 if (ci != null) cam.nearClipPlane = CockpitInterior.NearClipFor(ci.Current.scale, 0f);
-                foreach (var (name, hour) in new[] { ("seatnoon_", TimeOfDay.Noon), ("seatnight_", TimeOfDay.Night) })
+                foreach (var (name, hour) in shots)
                 {
                     Sky(hour, Weather.Clear);
                     PSXScreenshotTool.ShotAs(cam, Head + name + tag, t.TransformPoint(eye), rot);
