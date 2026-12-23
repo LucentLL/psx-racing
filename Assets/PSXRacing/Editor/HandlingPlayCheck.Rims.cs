@@ -36,7 +36,8 @@ namespace PSXRacing.EditorTools
                     for (int x = 0; x < nx; x++) { int a = z * (nx + 1) + x, b = a + nx + 1; tri.AddRange(new[] { a, b, a + 1, a + 1, b, b + 1 }); }
                 m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetColors(c); m.SetTriangles(tri, 0); m.RecalculateTangents();
                 qRoad.AddComponent<MeshFilter>().sharedMesh = m;
-                qRoad.AddComponent<MeshRenderer>().sharedMaterial = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/PSXRacing/Materials/BeechGap_RoadPlain.mat");
+                qRoad.AddComponent<MeshRenderer>().sharedMaterial = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/PSXRacing/Materials/BeechGap_RoadPlain.mat") ??
+                                                                    UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/PSXRacing/Materials/BlowingRock_RoadPlain.mat");
             }
             qRoad.transform.position = new Vector3(xLane, surfaceY + 0.005f, Mathf.Round(car.transform.position.z / tile) * tile);
         }
