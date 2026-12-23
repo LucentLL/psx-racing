@@ -9,6 +9,65 @@ namespace PSXRacing.LifeSim
     /// </summary>
     public partial class LifeHomeScreen
     {
+        /// <summary>
+        /// COLOURWORKS on one screen: where it is paid, every colour as a tile (the picked one is on the car beside the page),
+        /// and one button with the price. The SPRAY button used to be on a second page on a phone.
+        /// </summary>
+        void BuildPaintCards(OwnedCar car, CarModelDef def, int worn, int show)
+        {
+            const float G = 8f;
+            StripName(CarWhere.PaintName.ToUpperInvariant());
+            StripExit();
+            var booth = Paint.InBooth(S, car);
+            string elsewhere = CarWhere.RefuseWork(S, car, CarWhere.VenuePaint);
+            int price = Clubs.PaintPrice(S, car, Paint.Cost(car));
+            float y = CdTop, bh = CdTight ? 62f : 72f;
+            CounterPanel(ref y, car, CarWhere.VenuePaint);
+
+            // the one button, at the foot
+            bool can = S.money >= price && booth == null && elsewhere == null;
+            string label = booth != null ? "IN THE BOOTH  ·  " + CarWhere.ReadyLabel(S, car).ToUpperInvariant()
+                : (show == worn ? "REFINISH IT IN " : "SPRAY IT ") + Paint.LabelOf(def, show) + "  ·  " + MenuKit.Money(price);
+            string under = booth != null ? "IT COMES BACK " + Paint.LabelOf(def, Paint.IndexOf(def, booth.paintSkin) >= 0 ? Paint.IndexOf(def, booth.paintSkin) : worn) + ", PANELS LIKE NEW"
+                : elsewhere != null ? (elsewhere.StartsWith("car is") ? "THE " : "") + elsewhere.ToUpperInvariant()
+                : S.money < price ? "YOU HAVE " + MenuKit.Money(S.money)
+                : "THEY KEEP THE CAR OVERNIGHT  ·  PANELS LIKE NEW";
+            CdAction("Btn_SPRAY", label, under, ColL, CdFloor + bh, ColW, bh, MenuKit.Accent, can ? () =>
+            {
+                string err = Paint.Respray(S, car, show);
+                if (err == null) paintPick = -1;
+                Booked(err, "BOOKED IN — " + Paint.LabelOf(def, show));
+            } : (UnityEngine.Events.UnityAction)null, null, 26);
+
+            // the paint on the car now
+            CdName("ON THE CAR: " + Paint.LabelOf(def, worn), ColL, y, ColW * 0.55f);
+            EvLine("PAINT: " + (S.debugMode ? Mathf.RoundToInt(car.paint) + "%" : LifeRules.ConditionLabel(car.paint).ToUpperInvariant()), 20, ColL + ColW * 0.55f, y, ColW * 0.45f, 24f, car.paint > 60f ? MenuKit.Good : car.paint > 30f ? MenuKit.Accent : MenuKit.Bad,
+                TextAnchor.MiddleRight, true, null, 0.9f);
+            y -= 32f;
+
+            // every colour
+            float room = y - (CdFloor + bh + 10f);
+            int n = def.SkinCount, cols = 2;
+            while (cols < 6 && (room + G) / Mathf.CeilToInt(n / (float)cols) - G < 44f) cols++;
+            float w = Mathf.Min((ColW - (cols - 1) * G) / cols, 420f), h = Mathf.Clamp((room + G) / Mathf.CeilToInt(n / (float)cols) - G, 38f, 76f);
+            for (int i = 0; i < n; i++)
+            {
+                int idx = i;
+                bool picked = i == show;
+                var b = CdButton("Btn_COLOUR_" + i, ColL + (i % cols) * (w + G), y - (i / cols) * (h + G), w, h, picked ? CdAmberBg : CdPressBg, () => { paintPick = idx; Rebuild(); });
+                float l = -w * 0.5f, sh = Mathf.Min(h - 14f, 40f);
+                EvRound(b.transform, "Swatch", l + 10f, -(h - sh) * 0.5f, sh * 1.4f, sh, Paint.ColorOf(def, i), 6f);
+                float tx = l + 20f + sh * 1.4f, tw = w - 30f - sh * 1.4f;
+                if (i == worn)
+                {
+                    float pw = CdPillW("ON IT");
+                    CdPill(b.transform, "ON IT", l + w - 10f, -(h - 24f) * 0.5f, StGoodBg, 24f);
+                    tw -= pw + 6f;
+                }
+                EvLine(Paint.LabelOf(def, i), 22, tx, 0f, tw, h, picked ? MenuKit.Accent : Color.white, TextAnchor.MiddleLeft, true, b.transform);
+            }
+        }
+
         void BuildClaimCards(OwnedCar car, CarFault f, FaultCatalog.Venue v)
         {
             const float G = 12f;

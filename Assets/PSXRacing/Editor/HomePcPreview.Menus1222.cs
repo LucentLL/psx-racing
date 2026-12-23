@@ -307,7 +307,7 @@ namespace PSXRacing.EditorTools
                     sick.faults.Add(f);
                 }
                 P("carmenu_faults", "carmenu", ("garageCarId", sick.id));
-                P("carmenu_faults2", "carmenu", ("garageCarId", sick.id), ("pagerKey", "carmenu|||" + sick.id + "||Day"), ("pagerPage", 1));
+                P("repairs_home", "repairs", ("garageCarId", sick.id));
                 sick.faults.Clear();
 
                 // ---- the race pages ----
