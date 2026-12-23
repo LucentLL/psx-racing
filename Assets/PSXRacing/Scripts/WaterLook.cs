@@ -64,8 +64,8 @@ namespace PSXRacing
             set { if (seaOn == value) return; seaOn = value; Refresh(false); }   // (water3: the sea's materials change their queue with it, whoever sets it)
         }
         static bool seaOn = EnvBool("PSX_WATER_HD_SEA", SeaDefault);
-        /// <summary>The "seahd" row's default (water-1221).</summary>
-        public const bool SeaDefault = false;
+        /// <summary>The "seahd" row's default (water-1221). ON since PC138 (12-23): Emerald Isle is baked with the sloping shore, whose surf only the HD sea draws.</summary>
+        public const bool SeaDefault = true;
 
         /// <summary>The running river (water-1221; the owner: "the new water assets are only used on Lake Lure, but not the
         /// river next to the road in Bat Cave/Chimney Rock"): smooth moving water with small ripples, white only as
