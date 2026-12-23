@@ -61,7 +61,12 @@ namespace PSXRacing.EditorTools
         {
             var log = new StringBuilder();
             // The targeted edition's venues (EditionTarget; ALL by default).
-            foreach (var def in TrackCatalog.ScenedFor(EditionTarget.Current)) AuditOne(def, log);
+            foreach (var def in TrackCatalog.ScenedFor(EditionTarget.Current))
+            {
+                string scene = "Assets/PSXRacing/Scenes/" + def.id + ".unity";
+                if (!System.IO.File.Exists(scene)) { log.AppendLine("MISSING SCENE " + scene); continue; }
+                AuditOne(def, scene, log);
+            }
 
             Debug.Log(log.ToString());
             System.IO.File.WriteAllText(
@@ -69,23 +74,18 @@ namespace PSXRacing.EditorTools
                 log.ToString());
         }
 
-        /// <summary>StageLab: this audit on one scene, returned as text.</summary>
+        /// <summary>StageLab: this audit on the one scene file it is given, returned as text. Throws when that file is not there
+        /// (AuditScene).</summary>
         public static string AuditForLab(TrackCatalog.TrackDef def, string scenePath)
         {
             var sb = new StringBuilder();
-            AuditOne(def, sb);
+            AuditOne(def, scenePath, sb);
             return sb.ToString();
         }
 
-        static void AuditOne(TrackCatalog.TrackDef def, StringBuilder log)
+        static void AuditOne(TrackCatalog.TrackDef def, string scenePath, StringBuilder log)
         {
-            string scenePath = "Assets/PSXRacing/Scenes/" + def.id + ".unity";
-            if (!System.IO.File.Exists(scenePath))
-            {
-                log.AppendLine("MISSING SCENE " + scenePath);
-                return;
-            }
-            var scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+            var scene = AuditScene.Open(def.id, scenePath);
             // The edge pass asks the physics scene, and an edit-mode physics
             // scene only knows where a freshly loaded collider is once it has
             // been told.
@@ -114,7 +114,8 @@ namespace PSXRacing.EditorTools
             float reachHalf = Mathf.Max(PSXRacingBuilder.WallOffsetFor(def) - 0.4f, trackHalf);
 
             log.AppendLine("");
-            log.AppendLine("track obstacle audit — " + scene.name);
+            log.AppendLine("track obstacle audit — " + def.id);   // (the venue is the line's last word: tools\\obstacle-audit.ps1, verify.ps1)
+            log.AppendLine(AuditScene.Line(scenePath));
             log.AppendLine("  on track: +/-" + trackHalf.ToString("0.0") +
                            " m (tarmac + kerb)   run-off: out to +/-" +
                            reachHalf.ToString("0.0") + " m (the barrier line)");

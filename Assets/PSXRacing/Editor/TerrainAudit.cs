@@ -125,7 +125,8 @@ namespace PSXRacing.EditorTools
                 log.ToString());
         }
 
-        internal static int AuditOne(TrackCatalog.TrackDef def, StringBuilder log)
+        /// <summary>scenePath: the scene file to measure (it throws when that is not there, AuditScene); null = the venue's own.</summary>
+        internal static int AuditOne(TrackCatalog.TrackDef def, StringBuilder log, string scenePath = null)
         {
             // The city has no baked ground to ray — its terrain is generated
             // per tile at runtime and audited by CityAudit. Counting its
@@ -133,13 +134,13 @@ namespace PSXRacing.EditorTools
             // under a permanent "1 PROBLEM(S)".
             if (def.city) return 0;
 
-            string scenePath = "Assets/PSXRacing/Scenes/" + def.id + ".unity";
-            if (!System.IO.File.Exists(scenePath))
+            if (scenePath == null)
             {
-                log.AppendLine("MISSING SCENE " + scenePath);
-                return 1;
+                scenePath = "Assets/PSXRacing/Scenes/" + def.id + ".unity";
+                if (!System.IO.File.Exists(scenePath)) { log.AppendLine("MISSING SCENE " + scenePath); return 1; }
             }
-            EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+            AuditScene.Open(def.id, scenePath);
+            log.AppendLine(AuditScene.Line(scenePath));
             var path = Object.FindFirstObjectByType<TrackPath>();
             var ground = GameObject.Find("Track/Ground");
             var road = GameObject.Find("Track/Road");
