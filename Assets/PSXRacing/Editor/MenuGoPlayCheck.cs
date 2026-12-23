@@ -229,6 +229,78 @@ namespace PSXRacing.EditorTools
             return soft.Count == 0 ? null : soft.Count + " of " + all + ": " + string.Join(", ", soft.Take(4));
         }
 
+        /// <summary>The distance on the race HUD in both units, and a picture of the HUD alone for each (Screenshots\menus1222\hud_*.png).</summary>
+        IEnumerator HudDistances()
+        {
+            bool was = SpeedUnits.Mph;
+            var map = Object.FindFirstObjectByType<HudMinimap>();
+            var field = typeof(HudMinimap).GetField("distText", BindingFlags.Instance | BindingFlags.NonPublic);
+            foreach (bool mph in new[] { true, false })
+            {
+                SpeedUnits.Mph = mph;
+                float t = Time.realtimeSinceStartup;
+                while (Time.realtimeSinceStartup - t < 0.8f) yield return null;
+                var text = map != null ? field.GetValue(map) as Text : null;
+                string says = text != null ? text.text : "no minimap";
+                Check(mph ? says.EndsWith(" mi") || says.EndsWith(" ft") : says.EndsWith(" km") || says.EndsWith(" m"),
+                      "the distance under the race map with " + SpeedUnits.Label, says);
+                string shot = null;
+                try { shot = HudPicture(mph ? "hud_mph" : "hud_kmh"); }
+                catch (System.Exception ex) { shot = "no picture: " + ex.Message; }
+                MenuGoPlayCheck.Section("  " + shot);
+                yield return null;
+            }
+            SpeedUnits.Mph = was;
+        }
+
+        static string HudPicture(string name)
+        {
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return "no graphics device";
+            string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "menus1222");
+            Directory.CreateDirectory(dir);
+            string path = Path.Combine(dir, name + ".png");
+            var go = new GameObject("HudPictureCamera");
+            var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32);
+            var changed = new System.Collections.Generic.List<Canvas>();
+            try
+            {
+                go.transform.position = new Vector3(0f, -9000f, 0f);
+                var cam = go.AddComponent<Camera>();
+                cam.clearFlags = CameraClearFlags.SolidColor;
+                cam.backgroundColor = new Color(0.25f, 0.27f, 0.30f, 1f);
+                cam.nearClipPlane = 0.1f; cam.farClipPlane = 10f;
+                cam.targetTexture = rt;
+                foreach (var c in Object.FindObjectsByType<Canvas>())
+                {
+                    if (!c.isRootCanvas || !c.isActiveAndEnabled || c.renderMode != RenderMode.ScreenSpaceOverlay) continue;
+                    c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = 1f;
+                    changed.Add(c);
+                }
+                Canvas.ForceUpdateCanvases();
+                foreach (var c in changed) MenuKit.Resharpen(c);
+                Canvas.ForceUpdateCanvases();
+                var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
+                if (!UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, request)) return "the pipeline takes no request";
+                UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, request);
+                var prev = RenderTexture.active;
+                RenderTexture.active = rt;
+                var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+                tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+                tex.Apply();
+                RenderTexture.active = prev;
+                File.WriteAllBytes(path, tex.EncodeToPNG());
+                Object.Destroy(tex);
+                return path + " (" + changed.Count + " canvases)";
+            }
+            finally
+            {
+                foreach (var c in changed) if (c != null) { c.renderMode = RenderMode.ScreenSpaceOverlay; c.worldCamera = null; }
+                Object.Destroy(go);
+                rt.Release();
+                Object.Destroy(rt);
+            }
+        }
+
         IEnumerator IsStreet(string what)
         {
             int town = PSXRacing.Town.TownLayout.HomeSceneIndex;
@@ -255,6 +327,7 @@ namespace PSXRacing.EditorTools
                       TimeOfDay.InSlot(RaceHandoff.TimeOfDayIndex, LifeRules.MorningSlot), "with the event's key, hour and closed roads", RaceHandoff.EventKey);
                 float t1 = Time.realtimeSinceStartup;
                 while (Time.realtimeSinceStartup - t1 < 2f) yield return null;
+                yield return HudDistances();
                 RaceHandoff.FinishPos = 2; RaceHandoff.FieldSize = 8; RaceHandoff.MetersDriven = 3000f; RaceHandoff.RaceTimeSeconds = 240f;
                 RaceHandoff.ResultReady = true;
                 yield return Home("main");
