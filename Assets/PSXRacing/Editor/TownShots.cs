@@ -64,6 +64,7 @@ namespace PSXRacing.EditorTools
                             Environment.SetEnvironmentVariable(kv.Substring(0, eq).Trim(), v.Length == 0 ? null : v);
                         }
                     string dir = Path.Combine(outDir, name); Directory.CreateDirectory(dir);
+                    string over = Path.Combine(dir, "pass_done.txt"); if (Env("T2_KEY") != null && File.Exists(over) && File.ReadAllText(over) == Env("T2_KEY")) { Say($"pass {name}: done before"); continue; }
                     SkipHd(Env("TS_SKIP"));
                     // (a run that was ended goes on where it was: T2_KEY = the commit. A stage scene built whole from it with the same
                     // switches is not built again, a picture that is there is not taken again)
@@ -92,8 +93,9 @@ namespace PSXRacing.EditorTools
                             if (Env("T2_HDIMPORT") == "2") Import();
                             Shoot(def, name, dir);
                         }
-                        catch (Exception e) { Say($"pass {name} {def.id} THREW {e}"); }
+                        catch (Exception e) { Say($"pass {name} {def.id} THREW {e}"); over = null; }
                     }
+                    if (over != null && Env("T2_KEY") != null) File.WriteAllText(over, Env("T2_KEY"));
                 }
             }
             catch (Exception e) { Say("THREW " + e); }
@@ -119,7 +121,7 @@ namespace PSXRacing.EditorTools
             try
             {
                 var def = Def("LakeLure"); var t0 = DateTime.Now;
-                SkipHd("-");
+                SkipHd("-"); string mark = Path.Combine(Path.GetDirectoryName(Application.dataPath), "TOWNSHOTS_BUILT_" + def.id + ".txt"); if (File.Exists(mark)) File.Delete(mark);
                 Environment.SetEnvironmentVariable("PSX_STAGETOWN3", "both"); Environment.SetEnvironmentVariable("PSX_TOWNKIT", null);
                 PSXRacingBuilder.LabBundleReset(); PSXRacingBuilder.BuildOneForLab(def);
                 Say($"both towns in one scene built in {(DateTime.Now - t0).TotalMinutes:0.0} min; play mode next");

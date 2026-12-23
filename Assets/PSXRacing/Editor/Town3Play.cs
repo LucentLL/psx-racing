@@ -90,7 +90,7 @@ namespace PSXRacing.EditorTools
             foreach (var cm in cam.GetComponents<MonoBehaviour>()) if (cm is ChaseCamera) cm.enabled = false;
             FarForestShots.Pose(s, 5000f, out var e0, out _, out _, out _);
             if (s.sc != null) s.sc.Configure(cam);
-            int W = int.Parse(Environment.GetEnvironmentVariable("T2_W") ?? "3832"), H = int.Parse(Environment.GetEnvironmentVariable("T2_H") ?? "2054");
+            int W = int.Parse(Environment.GetEnvironmentVariable("T3P_W") ?? Environment.GetEnvironmentVariable("T2_W") ?? "3840"), H = int.Parse(Environment.GetEnvironmentVariable("T2_H") ?? "2054");
             float step = float.Parse(Environment.GetEnvironmentVariable("T3P_STEP") ?? "25", System.Globalization.CultureInfo.InvariantCulture);
             // the places by name: the village street is the one that decides
             var places = new[] { ("downtown + lake", 4900f, 6400f), ("inlet + lodge", 6400f, 6880f), ("VILLAGE STREET", 6880f, 7950f), ("Bat Cave", 10900f, 11900f) };
