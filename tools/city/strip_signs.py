@@ -156,7 +156,7 @@ def picture(i, word, font, style, ink, ground):
     # the lamp bar over it, and its light falling down the face
     a = np.asarray(im).astype(np.float64); yy = np.clip((np.arange(CH) - top) / (CH - top), 0, 1)[:, None]
     fall = 1.10 - 0.20 * yy; a *= fall[..., None]; a[:top - 2] = (58, 58, 60); a[top - 2:top + 1] = (30, 30, 32); a[2:4] = (120, 120, 122)
-    m = np.where(np.arange(CH)[:, None] >= top + 1, 235 - 120 * yy, 0) * np.ones((1, CW)); m[:, :4] = 0; m[:, -4:] = 0; m[-4:] = 0; a[:, :4] = (74, 74, 76); a[:, -4:] = (74, 74, 76); a[-4:] = (74, 74, 76)
+    m = np.where(np.arange(CH)[:, None] >= top + 1, 150 - 70 * yy, 0) * np.ones((1, CW)); m[:, :4] = 0; m[:, -4:] = 0; m[-4:] = 0; a[:, :4] = (74, 74, 76); a[:, -4:] = (74, 74, 76); a[-4:] = (74, 74, 76)
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)), m
 
 

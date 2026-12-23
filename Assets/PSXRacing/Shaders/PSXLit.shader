@@ -4583,7 +4583,9 @@ Shader "PSX/Lit"
                     // (heights from the facade's own storeys)
                     float hs = facYF * WIN_STOREY_M;
                     float side = 1.0 - saturate(abs(N.y));
-                    float upl = step(frac(ch * 7.7), UPL_SHARE) * exp2(-max(hs, 0.0) / UPL_FALL_M) * side;
+                    // (BLDGCLT 12-23) a block of flats: always some, the lamps at its doors and walks, whatever its brick's hash says
+                    float uplOn = (facHome > 0.5 && _PSXPaintLamp > 0.5) ? 0.5 : step(frac(ch * 7.7), UPL_SHARE);
+                    float upl = uplOn * exp2(-max(hs, 0.0) / UPL_FALL_M) * side;
                     float3 low = saturate(tex.rgb) * UPL_COL * (upl * UPL_GAIN);
                     low *= (1.0 - WIN_FOG_CUT * i.fog) * adapt * _PSXNight;
                     col += low;

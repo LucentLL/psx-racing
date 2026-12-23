@@ -273,6 +273,13 @@ namespace PSXRacing.EditorTools
             File.WriteAllText(Path.Combine(dir, "long.txt"), sb.ToString()); System.Console.WriteLine("long list written");
         }
 
+        /// <summary>The walls of the buildings PSX_SIM_IDS (a,b,...) as letter l reads them.</summary>
+        public static void LongWalls()
+        {
+            var map = CityMap.Get(); CityBuildings.Precompute(map);
+            foreach (var id in Env("PSX_SIM_IDS", "31688").Split(',')) System.Console.WriteLine(CityMeshes.LongWalls(map, int.Parse(id)));
+        }
+
         /// <summary>SMALL BUILDINGS 12: what letter s lays on the tiles round PSX_SIM_SPOTS (slabs, stalls, cars, mill houses) and what a tile costs.</summary>
         public static void Lots()
         {

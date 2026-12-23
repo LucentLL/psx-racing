@@ -373,7 +373,7 @@ def compose():
             md.line((x, y + k, x + w - 1, y + k), fill=(v, 0, 255, v))
     for box in POLE:                  # lit from inside
         x, y, w, h = [v // 4 for v in box]
-        md.rectangle((x, y, x + w - 1, y + h - 1), fill=(235, 0, 255, 235))
+        md.rectangle((x, y, x + w - 1, y + h - 1), fill=(140, 0, 255, 140))   # (140 of 255: at 235 a dark green board was lime at night)
     x, y, w, h = [v // 4 for v in LENS]
     md.rectangle((x, y, x + w - 1, y + h - 1), fill=(255, 0, 255, 255))
     return atlas, mask

@@ -21,8 +21,9 @@ namespace PSXRacing.City
         public static bool SmallBldg3Long = Sb3Letter('l');
         const float LgMinM = 45f, LgPartM = 24f;
         const byte LgNone = 0, LgApart = 1, LgPlant = 2, LgPlain = 3;
-        /// <summary>A wall of the plan being drawn: 0 as it was, 1 a part's front, 2 the return between two parts.</summary>
-        struct LgEdge { public byte role; public sbyte part; public float off, up; public bool down; }
+        /// <summary>A wall of the plan being drawn: 0 as it was, 1 a part's front, 2 the return between two parts, 3 (flats) a street wall of the
+        /// plan too short to break. <c>door</c>: an entrance stands in it.</summary>
+        struct LgEdge { public byte role; public sbyte part; public float off, up; public bool down, door; }
         static readonly List<LgEdge> lgE = new List<LgEdge>(128);
         static readonly List<Vector2> lgSrc = new List<Vector2>(48);
         static byte lgKind;
@@ -37,6 +38,20 @@ namespace PSXRacing.City
         {
             var f = map.footprints[fi]; LrInfo i = default; bool has = lrOf != null && lrOf.TryGetValue(fi, out i);
             return $"style {f.style} use {f.use} mat {f.mat} roof {f.roof} h {f.h:0.0} was {f.wasStyle} flats {f.flats} gable {(f.gable ? 1 : 0)} block {(HouseBlock(f) ? 1 : 0)} lr {(has ? $"kind {i.kind} cls {LcNames[i.cls]} flags {i.flags} lev {i.levels} h0 {i.h0:0.0}" : "-")} parcel {ParcelKindForTools(map, f.centre, out _)} m2 {LrArea(f.pts):0} long {LgKindOf(map, fi, f)}";
+        }
+
+        /// <summary>Each wall of a building as letter l reads it: its length, its front's, does it see a street, is the plan deep behind it.</summary>
+        public static string LongWalls(CityMap map, int fi)
+        {
+            var p = map.footprints[fi].pts; lgSrc.Clear(); lgSrc.AddRange(p); LgRuns(p.Length); var sb = new System.Text.StringBuilder($"{fi} kind {LgKindOf(map, fi, map.footprints[fi])}\n");
+            for (int i = 0; i < p.Length; i++)
+            {
+                Vector2 a = p[i], c = p[(i + 1) % p.Length], d = c - a; float L = d.magnitude; if (L < 0.05f) continue;
+                Vector2 u = d / L, n = new Vector2(u.y, -u.x); string deep = "";
+                for (int k = 1; k <= 5; k++) deep += PolyContains(lgSrc, a + u * (L * k / 6f) - n * (L < 30f ? 4f : 6.5f)) ? "1" : "0";
+                sb.Append($"{i}: L {L:0.0} run {lgRun[i]:0} street {LgOnStreet(map, a, c, n)} deep {deep} mid {(a.x + c.x) * 0.5f:0},{(a.y + c.y) * 0.5f:0}\n");
+            }
+            return sb.ToString();
         }
 
         /// <summary>A long low building of the old mill districts (NoDa, Belmont, Optimist Park, Hoskins): a brick factory whatever the map calls it,
@@ -112,15 +127,27 @@ namespace PSXRacing.City
             any = kind == LgPlant && LgMill(f);
             int part0 = 0;   // the parts are counted round the building: the colours go on from one wall of a front to the next
             lgH = LrHash(f.centre, 53);
+            // (round 17, the owner's slide 19: its near half is ten walls of 2 to 13 m, none of them a front of its own - one brick, no door, no
+            // balcony) flats: EVERY wall belongs to a part. A part ends at an inner corner once it is 14 m long, so a colour runs round the outer
+            // corners; every street wall has balconies on a bay in three, and there is a door each 30 to 40 m of street
+            bool ring = kind == LgApart; float acc = 0f, since = 1e6f; lgBayRun = (int)(lgH >> 26 & 3u);
+            float Up(int part) { int pat = (part + (int)(lgH >> 5 & 7u)) % (kind == LgPlant ? 2 : 3); return kind == LgPlant ? (pat == 0 ? 0.35f : 1.0f) : pat == 0 ? 0.35f : pat == 1 ? 1.15f : 0.75f; }
+            bool Door(float l, bool street) { bool dr = street && l >= 4.4f && since + l * 0.5f >= 30f; since = dr ? l * 0.5f : since + l; return dr; }
             poly.Clear();
             for (int i = 0; i < n0; i++)
             {
                 Vector2 a = lgSrc[i], c = lgSrc[(i + 1) % n0], d = c - a; float L = d.magnitude;
                 Vector2 u = L > 0.01f ? d / L : Vector2.right, n = new Vector2(u.y, -u.x);
-                bool brk = lgRun[i] >= LgMinM && LgOnStreet(map, a, c, n);
+                bool street = (lgRun[i] >= LgMinM || (ring && L >= 3.2f)) && LgOnStreet(map, a, c, n), brk = lgRun[i] >= LgMinM && street;
+                if (ring && acc >= 14f) { var pd = a - lgSrc[(i + n0 - 1) % n0]; if (pd.x * d.y - pd.y * d.x < 0f) { part0++; acc = 0f; } }
                 // the plan is deep enough behind it for a part to step back
                 for (int k = 1; k <= 5 && brk; k++) brk = PolyContains(lgSrc, a + u * (L * k / 6f) - n * (L < 30f ? 4f : 6.5f));
-                if (!brk) { poly.Add(a); lgE.Add(new LgEdge { role = 0, part = -1 }); continue; }
+                if (!brk)
+                {
+                    poly.Add(a); acc += L;
+                    lgE.Add(ring ? new LgEdge { role = (byte)(street ? 3 : 0), part = (sbyte)(part0 & 63), up = Up(part0), door = Door(L, street) } : new LgEdge { role = 0, part = -1 });
+                    continue;
+                }
                 any = true; LgFronts++;
                 uint h = Sb4Hash((a + c) * 0.5f, 1301u);
                 // (round 15) a wall of a front that jogs already is one part, or two of one plane; a straight one three and more
@@ -135,26 +162,26 @@ namespace PSXRacing.City
                     if (k > 0 && Mathf.Abs(o - off) > 0.02f)
                     {
                         poly.Add(a + u * s0 + n * off);
-                        lgE.Add(new LgEdge { role = 2, part = (sbyte)((part0 + (o > off ? k : k - 1)) & 63) });
+                        int pr = part0 + (o > off ? k : k - 1);
+                        lgE.Add(new LgEdge { role = 2, part = (sbyte)(pr & 63), up = ring ? Up(pr) : 0f });
                     }
                     poly.Add(a + u * s0 + n * o);
                     // the parapets: never two alike side by side
-                    int pat = (part0 + k + (int)(lgH >> 5 & 7u)) % (kind == LgPlant ? 2 : 3);
-                    float up = kind == LgPlant ? (pat == 0 ? 0.35f : 1.0f) : pat == 0 ? 0.35f : pat == 1 ? 1.15f : 0.75f;
-                    lgE.Add(new LgEdge { role = 1, part = (sbyte)((part0 + k) & 63), off = o, up = up, down = k > 0 });
-                    LgPartsN++; s0 = s1; off = o;
+                    lgE.Add(new LgEdge { role = 1, part = (sbyte)((part0 + k) & 63), off = o, up = Up(part0 + k), down = k > 0, door = !ring || Door(s1 - s0, true) });
+                    LgPartsN++; acc = k == 0 ? acc + s1 - s0 : s1 - s0; s0 = s1; off = o;
                 }
-                part0 += np;
+                part0 += ring ? np - 1 : np;
             }
             if (!any) { poly.Clear(); poly.AddRange(lgSrc); return false; }
             lgKind = kind; LgBuildings++;
             lgBaseLook = facLook; lgBaseTint = Bucket.Tint;
             // flats: brick below, never glass from the ground up, nor (round 15) the old tenement and shingle of a northern street: Charlotte's
-            // blocks of flats are red and tan brick with render over it
-            if (kind == LgApart && (facLook <= LookTeal || facLook == LookTenement || facLook == LookMottled || facLook == LookStone || facLook == LookDecoBrick))
+            // blocks of flats are red and tan brick with render over it. (round 17: the two walls with curtains in their windows; the pack's dark red
+            // brick is an office, its ceiling lights on by day, and at night it swallowed the street lamps)
+            if (kind == LgApart)
             {
-                int bl = ((lgH >> 21) & 3u) < 2u ? LookBrick : ((lgH >> 21) & 3u) == 2u ? LookTanBrick : LookRedSash;
-                lgBaseLook = bl; lgBaseTint = LgTint(bl, LookPalette[bl][(int)((lgH >> 4) % (uint)LookPalette[bl].Length)], true);
+                int bl = ((lgH >> 21) & 3u) < 3u ? LookRedSash : LookTanBrick;
+                lgBaseLook = bl; lgBaseTint = LgTint(bl, LookPalette[bl][(int)((lgH >> 4) & 1u)] * 1.06f, true);
             }
             if (kind == LgApart) lgBaseTint.a |= FacadeHomeBit;   // (lit as homes, not as an office floor)
             return true;
@@ -197,9 +224,55 @@ namespace PSXRacing.City
         /// whole BAYS: each window its own width, within a fifth or so.</summary>
         static float FacadeReps(float wallM, int look)
         {
+            if (lgReps > 0f) return lgReps;
             float uM = FacadeLooks[look].uM; int b = LookBaysOf[look & 15];
             if (!SmallBldg3Long || !SmallBldg2On || b < 2 || wallM > uM * 2.5f) return Mathf.Max(1f, Mathf.Round(wallM / uM));
             return Mathf.Max(1f, Mathf.Round(wallM * b / uM)) / b;
+        }
+
+        // (round 17) A WALL IN ITS OWN WINDOWS: as many whole bays as it holds, each at its own width, and plain brick of the same picture left over at
+        // the two ends; a wall with no room for a window is plain brick all over, so a corner's brick runs round it.
+        static float lgReps, lgU0, lgM, lgBw;
+        static int lgN, lgBayRun;
+        /// <summary>A strip of each look with nothing in it but wall, over the full height (U0, U1 of a repeat; read off the atlas's night mask).</summary>
+        static readonly Vector2[] LookPier =
+        {
+            new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0.632f, 0.688f), new Vector2(0.290f, 0.390f), new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+            new Vector2(0.268f, 0.412f), new Vector2(0.258f, 0.398f), new Vector2(0.190f, 0.272f), new Vector2(0.142f, 0.218f), new Vector2(0.182f, 0.326f), new Vector2(0.945f, 1.055f), new Vector2(0.713f, 0.795f), new Vector2(0.220f, 0.288f),
+        };
+        static void LgWall(TileMeshes tm, Vector2 a, Vector2 c, float y0, float y1, Vector2 n)
+        {
+            float L = Vector2.Distance(a, c); var lk = FacadeLooks[facLook]; int b = LookBaysOf[facLook & 15];
+            if (y1 - y0 < 0.02f) return;
+            if (facLook <= LookTeal || b < 2) { EmitFacadeQuad(tm, Slot.FacadeGlass, a, c, y0, y1, n); lgM = 0f; lgN = Mathf.Max(1, Mathf.RoundToInt(L / 3f)); lgBw = L / lgN; return; }
+            float bay = lk.uM / b; int N = Mathf.FloorToInt(L / bay + 0.18f);
+            float w = Mathf.Min(N * bay, L), m = (L - w) * 0.5f; if (m < 0.06f || (proxyBuild && N > 0)) { m = 0f; w = L; }
+            lgM = m; lgN = N; lgBw = N > 0 ? w / N : 0f;
+            if (N > 0)
+            {
+                Vector2 u = (c - a) / L;
+                // (its place in the row of repeats is the wall's own: every short wall of a front had the same windows lit)
+                lgReps = N / (float)b; lgU0 = (Sb4Hash((a + c) * 0.5f, 1307u) >> 5) & 31u;
+                try { EmitFacadeQuad(tm, Slot.FacadeGlass, a + u * m, c - u * m, y0, y1, n); } finally { lgReps = 0f; lgU0 = 0f; }
+                if (m > 0f) { LgStrip(0f, m, y0, y1); LgStrip(L - m, L, y0, y1); }
+            }
+            else LgStrip(0f, L, y0, y1);
+        }
+        /// <summary>Plain wall of the look being drawn, in the frame of <see cref="LgFrame"/>.</summary>
+        static void LgStrip(float s0, float s1, float y0, float y1)
+        {
+            var lk = FacadeLooks[facLook]; var p = LookPier[facLook & 15]; float rep = facFloorH * lk.floors, pw = (p.y - p.x) * lk.uM;
+            int k = Mathf.Max(1, Mathf.CeilToInt((s1 - s0) / pw - 0.03f)), ny = PanelCount(y1 - y0); float st = (s1 - s0) / k; bool on = Bucket.FacOn; Bucket.FacOn = false;
+            for (int i = 0; i < k; i++)
+            {
+                float ua = p.x, ub = Mathf.Min(p.y, p.x + st / lk.uM); if ((i & 1) == 1) { float t = ua; ua = ub; ub = t; }
+                for (int j = 0; j < ny; j++)
+                {
+                    float ya = Mathf.Lerp(y0, y1, (float)j / ny), yb = Mathf.Lerp(y0, y1, (float)(j + 1) / ny);
+                    GfBk.Wall(GP(s0 + i * st, 0f, 0f), GP(s0 + (i + 1) * st, 0f, 0f), ya, yb, gfN, ua, ub, (ya - facBase) / rep, (yb - facBase) / rep);
+                }
+            }
+            Bucket.FacOn = on;
         }
 
         static Color32 LgTint(int look, Vector3 k, bool home) => new Color32(TintR(k.x, look), TintByte(k.y), TintByte(k.z), (byte)((look & 7) * 32 + (home ? FacadeHomeBit : 0)));
@@ -246,29 +319,33 @@ namespace PSXRacing.City
             try
             {
                 if (lgKind == LgPlant) { LgPlantWall(tm, map, e, a, c, y0, top, n, floor); return; }
+                bool flats = lgKind == LgApart, street = e.role == 1 || e.role == 3;
                 if (FloorFixOn) { LgLook(-1); y0 = PlinthBelowFloor(map, tm, a, c, n, y0, floor); }
                 // the ground storey of a flats' rendered part in the building's own brick
                 float y = y0, g1 = floor + facFloorH;
-                bool own = lgKind == LgApart && e.role != 0 && top > g1 + 2f && lgBaseLook != LookApartment;
-                if (own) { LgLook(-1); if (g1 > y + 0.05f) { if (e.role == 2) { var kt = Bucket.Tint; LgFrame(tm, map, a, c, n); GfStone(LgStoneOfWall()); GfFront(0f, L, 0f, y, g1); Bucket.Tint = kt; } else EmitFacadeQuad(tm, Slot.FacadeGlass, a, c, y, g1, n); y = g1; } }
-                LgLook(e.role == 0 ? -1 : e.part);
                 LgFrame(tm, map, a, c, n);
-                if (e.role == 2 || (LookBaysOf[facLook & 15] > 1 && facLook > LookTeal && L < 0.7f * FacadeLooks[facLook].uM / LookBaysOf[facLook & 15])) { var kt = Bucket.Tint; GfStone(LgStoneOfWall()); GfFront(0f, L, 0f, y, top); Bucket.Tint = kt; }   // (a metre of return: no window squeezed into it)
-                else EmitFacadeQuad(tm, Slot.FacadeGlass, a, c, y, top, n);
-                bool course = own && facLook != lgBaseLook;
-                LgParapet(e, L, top, lgKind == LgApart, far);
+                LgLook(flats || e.role != 0 ? e.part : -1);
+                bool own = flats && facLook != lgBaseLook && top > g1 + 2f; float s = float.NaN;
+                if (own) { LgLook(-1); if (g1 > y + 0.05f) { LgWall(tm, a, c, y, g1, n); if (lgN > 0) s = lgM + (lgN / 2 + 0.5f) * lgBw; y = g1; } LgLook(e.part); }
+                LgWall(tm, a, c, y, top, n);
+                int nb = lgN; float bm = lgM, bw = lgBw;
+                if (float.IsNaN(s)) s = nb > 0 ? bm + (nb / 2 + 0.5f) * bw : L * 0.5f;
+                LgParapet(e, L, top, flats, far);
                 if (far) return;
                 Bucket.NoCollide = true;
-                if (course) { GfStone(LgStoneK); GfBox(0f, L, 0f, 0.07f, g1 - 0.12f, g1 + 0.12f, 1 | 16 | 32); }
-                if (e.role != 1) return;
-                LgFoot(map, L, e.off);
-                if (e.down) LgSpout(0.10f, floor, top);
-                float s = L * 0.5f;
-                bool tower = lgKind == LgApart && ((e.part + (int)((lgH >> 6) & 1u)) & 1) == 0 && L > 15f;
+                if (own) { GfStone(LgStoneK); GfBox(0f, L, 0f, 0.07f, g1 - 0.12f, g1 + 0.12f, 1 | 16 | 32); }
+                if (flats) LgBase(map, L, floor);
+                if (!street) return;
+                if (e.role == 1) { LgFoot(map, L, e.off); if (e.down) LgSpout(0.10f, floor, top); }
+                bool tower = flats && e.door && e.role == 1 && ((e.part + (int)((lgH >> 6) & 1u)) & 1) == 0 && L > 15f;
                 if (tower) { LgTower(s, floor, top, e.up); LgTowers++; }
-                LgEntrance(map, s, floor, tower ? LgTowerOut : 0f);
+                if (e.door)
+                {
+                    if (flats && !tower) LgPortal(map, s, floor);
+                    LgEntrance(map, s, floor, tower ? LgTowerOut : 0f);
+                }
                 LgLook(e.part);
-                if (lgKind == LgApart) LgBalconyStacks(L, s, floor, top, tower);
+                if (flats) { LgBalconyStacks(L, nb, bm, bw, e.door ? s : float.NaN, floor, top, tower); lgBayRun += nb; }
             }
             finally { Bucket.Tint = keep; Bucket.FacOn = keepOn; Bucket.NoCollide = keepNc; facLook = keepLook; facScheme = keepScheme; gfDarkUv = false; }
         }
@@ -283,18 +360,42 @@ namespace PSXRacing.City
         /// <summary>A part's own parapet over the roof (its face, its ends and back) and the coping along it.</summary>
         static void LgParapet(LgEdge e, float L, float top, bool metal, bool far)
         {
-            float T = top + (e.role == 1 ? e.up : 0f);
-            if (e.role == 1 && e.up > 0.05f)
+            float T = top + e.up; bool own = e.up > 0.05f;
+            if (own)
             {
+                if (facLook > LookTeal && LookBaysOf[facLook & 15] > 1) LgStrip(0f, L, top, T); else { GfStone(LgStoneOfWall()); GfFront(0f, L, 0f, top, T); }
                 GfStone(LgStoneOfWall());
-                GfFront(0f, L, 0f, top, T);
                 GfBox(0f, L, -0.32f, 0f, top - 0.02f, T, far ? 2 : 2 | 4 | 8);
             }
             bool nc = Bucket.NoCollide; Bucket.NoCollide = true;
             if (metal) GfMetal(new Vector3(0.50f, 0.52f, 0.55f)); else GfStone(LgStoneK);
             float tall = metal ? 0.22f : 0.38f, deep = metal ? 0.07f : 0.13f;
-            GfBox(e.role == 2 ? 0f : -deep, e.role == 2 ? L : L + deep, e.role == 1 ? -0.32f : -0.05f, deep, T - tall, T + 0.05f, e.role == 1 && !far ? 1 | 2 | 4 | 8 | 16 | 32 : 1 | 16);
+            GfBox(e.role == 2 ? 0f : -deep, e.role == 2 ? L : L + deep, own ? -0.32f : -0.05f, deep, T - tall, T + 0.05f, own && !far ? 1 | 2 | 4 | 8 | 16 | 32 : 1 | 16);
             Bucket.NoCollide = nc;
+        }
+
+        /// <summary>(round 17) The flats' base course: stone or dark brick from the ground to the sill of the lowest windows, 6 cm out.</summary>
+        static Vector3 LgBaseK => ((lgH >> 19) & 1u) == 0u ? new Vector3(0.80f, 0.77f, 0.70f) : new Vector3(0.46f, 0.40f, 0.37f);
+        static void LgBase(CityMap map, float L, float floor)
+        {
+            if (L < 0.3f) return;
+            float lo = float.PositiveInfinity, hi = float.NegativeInfinity; int k = Mathf.Max(2, Mathf.CeilToInt(L / 3f));
+            for (int j = 0; j <= k; j++) { var p = GW(L * j / k, 0.4f); float g = LatticeY(map, p.x, p.y); lo = Mathf.Min(lo, g); hi = Mathf.Max(hi, g); }
+            float fh = Mathf.Max(facFloorH, 2.6f), T = floor + Mathf.Floor((hi + 0.35f - floor) / fh) * fh + 0.145f * fh;
+            if (T < lo + 0.15f) return;   // (the ground stands over the sills all along)
+            GfStone(LgBaseK);
+            GfBox(-0.06f, L + 0.06f, 0f, 0.06f, lo - 0.35f, T, 1 | 4 | 8 | 16);
+        }
+
+        /// <summary>(round 17) The stone frame round a flats' entrance: it covers the window bay the doors take.</summary>
+        static void LgPortal(CityMap map, float s, float floor)
+        {
+            var p = GW(s, 0.8f); float g = LatticeY(map, p.x, p.y), F = Mathf.Max(floor, g + 0.03f); if (F - g > 1.25f) F = g + 0.03f;
+            float fh = Mathf.Max(facFloorH, 2.6f), T = F + 3.35f, w0 = floor + Mathf.Floor((T - floor) / fh) * fh;
+            if (T > w0 + 0.12f * fh && T < w0 + 0.86f * fh) T = w0 + 0.86f * fh;   // (never through the middle of a window)
+            if (T > lgTopNow - 0.3f) return;
+            GfStone(LgBaseK);
+            GfBox(s - 1.62f, s + 1.62f, 0f, 0.085f, g - 0.35f, T, 1 | 4 | 8 | 16);
         }
 
         /// <summary>The ground a part that steps back leaves before it: a strip of paving on the drawn ground, to the line the others stand on.</summary>
@@ -391,20 +492,18 @@ namespace PSXRacing.City
             GfGlass(s - 1.22f, s + 1.22f, D + 0.085f, g0, g1, LookSilver, new Vector3(0.80f, 0.86f, 0.92f), Mathf.Max(1f, Mathf.Round((g1 - g0) / 1.6f)), 1.2f);
         }
 
-        /// <summary>Two stacks of balconies either side of the part's middle, each on a window bay of its wall.</summary>
-        static void LgBalconyStacks(float L, float mid, float floor, float top, bool tower)
+        /// <summary>A stack of balconies on every third window bay of the front (counted on from wall to wall), clear of its door.</summary>
+        static void LgBalconyStacks(float L, int bays, float bm, float bw, float mid, float floor, float top, bool tower)
         {
             float fh = facFloorH; int n = Mathf.RoundToInt((top - floor) / Mathf.Max(fh, 2.6f));
-            if (n < 2) return;
-            var lk = FacadeLooks[facLook];
-            int bays = Mathf.Max(1, Mathf.RoundToInt(FacadeReps(L, facLook) * (facLook == LookLoft ? 4 : LookBaysOf[facLook & 15])));
-            float bw = L / bays, W = Mathf.Clamp(bw * (bw < 2.4f ? 2f : 1f) - 0.2f, 2.4f, 3.8f), clear = tower ? 2.9f : 2.3f;
+            if (n < 2 || bays < 1) return;
+            float W = Mathf.Clamp(bw - 0.2f, 2.2f, 3.4f), clear = tower ? 2.9f : 1.5f;
             bool solid = ((lgH >> 23) & 1u) == 0u;
-            for (int side = -1; side <= 1; side += 2)
+            for (int b = 0; b < bays; b++)
             {
-                int b = Mathf.Clamp(Mathf.FloorToInt((mid + side * (mid + clear) * 0.5f) / bw), 0, bays - 1);
-                float s = (b + 0.5f) * bw;
-                if (Mathf.Abs(s - mid) < clear + W * 0.5f || s - W * 0.5f < 0.4f || s + W * 0.5f > L - 0.4f) continue;
+                if ((lgBayRun + b) % 3 != 1) continue;
+                float s = bm + (b + 0.5f) * bw;
+                if (Mathf.Abs(s - mid) < clear + W * 0.5f || s - W * 0.5f < 0.12f || s + W * 0.5f > L - 0.12f) continue;
                 for (int j = 1; j < n; j++)
                 {
                     float y = floor + j * fh;

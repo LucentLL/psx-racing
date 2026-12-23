@@ -12636,7 +12636,7 @@ namespace PSXRacing.City
                     float s0 = (float)i / nx, s1 = (float)(i + 1) / nx;
                     Vector2 pa = Vector2.Lerp(a, c, s0), pc = Vector2.Lerp(a, c, s1);
                     bk.Wall(L(pa, 0f, tm), L(pc, 0f, tm), ya, yb, outward,
-                            uReps * s0, uReps * s1, vOff + vReps * t0, vOff + vReps * t1);
+                            lgU0 + uReps * s0, lgU0 + uReps * s1, vOff + vReps * t0, vOff + vReps * t1);
                     if (i == 0 && j == 0)
                     {
                         var n = bk.LastNormal();
