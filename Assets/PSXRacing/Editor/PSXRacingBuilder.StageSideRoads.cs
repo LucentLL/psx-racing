@@ -479,6 +479,8 @@ namespace PSXRacing.EditorTools
             public readonly List<Vector3> v = new List<Vector3>();
             public readonly List<Vector2> uv = new List<Vector2>();
             public readonly List<int> t = new List<int>();
+            /// <summary>What each vertex says of its road (PSX/Lit's uv2: SideAge), where the road has something to say.</summary>
+            public List<Vector4> say;
             public int Add(Vector3 p, float u, float w) { v.Add(p); uv.Add(new Vector2(u, w)); return v.Count - 1; }
             Dictionary<Vector3, int> at;
             /// <summary>The vertex at this point, shared (a slope's light runs on over its quads).</summary>
@@ -511,7 +513,7 @@ namespace PSXRacing.EditorTools
             sideFloor = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + MeshPrefix + "Ground.mat"); if (sideFloor == null) sideFloor = edge;
             sideRock = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + MeshPrefix + "Bank.mat"); if (sideRock == null) sideRock = edge;
             sideConcrete = MakeMat("StageSideConcrete", Root + "/Art/Buildings/Textures/ConcreteBare.png", affine: 0f, tint: new Color(0.80f, 0.79f, 0.76f));
-            sideRockM = 0f; sideBridges = 0; sideFeather = 0;
+            sideRockM = 0f; sideBridges = 0; sideFeather = 0; sideAges.Clear();
             GroundUvOrigin(pts, out float uox, out float uoz);
             float tile = Mathf.Max(theme.groundTile, 0.01f);
             TrackLaneLadder(RoadWidth, false, out _, out float shoulderM, out _);
@@ -538,6 +540,8 @@ namespace PSXRacing.EditorTools
             Log($"Stage side roads built: {sideRoads.Count} roads, {tris} triangles, {bars} stop lines, {signs} signs" +
                 (deepest > 0.05f ? $"; the highest side slope stands {deepest:0.0} m ({deepAt})" : "") +
                 $"; {sideFeather} edge points feathered onto the race road's roadside, {sideRockM:0} m of slope too steep for soil as rock, {sideBridges} bridges.");
+            // (asphalt2-1222) station, then L = resurfaced with the race road, or the metres along it to the joint(s) its corners end at
+            Log($"Side road ages: {sideAges.Count} paved, {sideAges.FindAll(a => a.EndsWith("L")).Count} with the race road's own pavement: {string.Join(", ", sideAges)}.");
         }
 
         /// <summary>
@@ -607,7 +611,7 @@ namespace PSXRacing.EditorTools
         }
 
         static Material sideFloor, sideRock, sideConcrete;
-        static float sideRockM; static int sideBridges, sideFeather;
+        static float sideRockM; static int sideBridges, sideFeather; static readonly List<string> sideAges = new List<string>();
 
         /// <summary>The side of a side road at one point of its pavement's edge: (metres out, height) from the edge to where
         /// it meets what is there, then tucked under it.</summary>
@@ -765,6 +769,27 @@ namespace PSXRacing.EditorTools
             go.isStatic = true; sideBridges++;
         }
 
+        /// <summary>
+        /// (asphalt2-1222; the coordinator on the final PC137, Blue Ridge at 1,276 m: "the overlook's lot is flat light grey
+        /// without any texture beside the dark new asphalt, with a hard edge between them") HOW OLD A SIDE ROAD IS, for
+        /// PSX/Lit's road surface (PSXAsphalt.cginc reads it as its uv2; a gravel road says nothing). x: where on the race road
+        /// its nearer mouth is, in 4 m; y: how far along it the race road's own pavement ends (below 0: measured the same way,
+        /// but the race road's lies PAST it, at a far mouth); z: its number; w: 256 = a lot (the race road's pavement all
+        /// through: an overlook is resurfaced with its Parkway, and the race road's own run-on past its ends), 512 = a road;
+        /// plus its width in decimetres. All of them survive a half float (the player's vertex compression).
+        /// The joint falls where a crew stops: straight across, at the first row past the corners (<paramref name="s0"/> at its
+        /// start, <paramref name="s1"/> at a far mouth; below 0: none found).
+        /// </summary>
+        static Vector4 SideAge(SideRoad sr, int r, float s, float s0, float s1)
+        {
+            var R = sr.r;
+            bool lot = R.cont != 0 || s0 < 0f || sr.joined && (R.cls == "service" && Mathf.Abs(R.st2 - R.st) < 250f || s1 <= s0 + 6f);
+            bool far = sr.joined && !lot && s > sr.len * 0.5f;
+            float mouth = lot && sr.joined ? (R.st + R.st2) * 0.5f : far ? R.st2 : R.st;
+            float w = Mathf.Clamp(Mathf.Round(R.w * 10f), 20f, 255f);
+            return new Vector4(Mathf.Round(Mathf.Max(0f, mouth) / 4f), lot ? 0f : far ? -s1 : s0, r % 250 + 1, (lot ? 256f : 512f) + w);
+        }
+
         static void SideRoadBuild(int r, Transform root, float shoulderM, Material asphalt, Material gravel, Material edge, Material paint,
                                   float uox, float uoz, float tile, ref int tris, ref int bars, ref float deepest, ref string deepAt)
         {
@@ -793,6 +818,7 @@ namespace PSXRacing.EditorTools
             ats.Add(lastAt);
             for (float b1 = 0.5f; b1 < SideBack(sr, 1) + 0.5f; b1 += 0.5f) ats.Add(lastAt + b1 / SideStepM);
             int prev = -1, firstRow = -1, lastRow = -1;
+            var rowS = new List<float>(); float joint0 = -1f, joint1 = -1f;      // (SideAge) each row of the pavement: how far along; and where its corners have closed at either mouth
             var rowDm = new float[ats.Count];
             var P = new Vector3[across + 1]; var onRow = new bool[across + 1]; Vector3[] endP = null; bool[] endOn = null;
             var rim = new[] { new List<(Vector3 p, bool on)>(), new List<(Vector3 p, bool on)>() };   // the pavement's two edges, and whether each point still lies on the race road
@@ -876,6 +902,9 @@ namespace PSXRacing.EditorTools
                 }
                 if (prev >= 0) for (int k = 0; k < across; k++) top.Quad(prev + k, prev + k + 1, a0 + k, a0 + k + 1);
                 prev = a0;
+                rowS.Add(s);
+                bool closed = s > 0f && !System.Array.Exists(onRow, b => b) && hwL + hwR < R.w + 0.1f && rowDm[q] > 0.5f;
+                if (closed) { if (joint0 < 0f) joint0 = s + 0.5f; joint1 = s - 0.5f; }
                 bool off = fade >= 0.99f || SideOnBridge(sr, s) > 0.2f;       // no slope beside its hidden end, nor on its bridge
                 // the first row (and a joined road's last) is an edge of the pavement too, from where it leaves the race road
                 // out to its end: a skewed mouth's sharp corner
@@ -894,6 +923,15 @@ namespace PSXRacing.EditorTools
                 int l = System.Array.IndexOf(endOn, true), h = System.Array.LastIndexOf(endOn, true);
                 for (int k = 1; k <= l; k++) rim[0].Add((endP[k], endOn[k]));
                 if (h >= 0) for (int k = across - 1; k >= h; k--) rim[1].Add((endP[k], endOn[k]));
+            }
+
+            if (R.gravel == 0)
+            {
+                var say = new List<Vector4>(top.v.Count);
+                foreach (float s in rowS) for (int k = 0; k <= across; k++) say.Add(SideAge(sr, r, s, joint0, sr.joined ? joint1 : -1f));
+                top.say = say;
+                Vector4 a0 = say[0], a1 = say[say.Count - 1];
+                sideAges.Add($"{R.st:0} " + (a0.w < 511.5f ? "L" : $"{a0.y:0.0}" + (a1.y < 0f ? $"/{-a1.y:0.0}" : "") + $" of {sr.len:0}"));
             }
 
             // SHOULDER AND SLOPE, square off each edge of the pavement as it runs (round a corner its edge runs along the
@@ -1132,17 +1170,20 @@ namespace PSXRacing.EditorTools
         static GameObject SideGO(Transform parent, string name, int layer, params (SideBuf b, Material m)[] parts)
         {
             var v = new List<Vector3>(); var uv = new List<Vector2>(); var subs = new List<List<int>>(); var mats = new List<Material>();
+            List<Vector4> say = null;
             foreach (var (b, m) in parts)
             {
                 if (b.t.Count == 0) continue;
                 int o = v.Count;
                 v.AddRange(b.v); uv.AddRange(b.uv);
+                if (b.say != null) { say = say ?? new List<Vector4>(); while (say.Count < o) say.Add(Vector4.zero); say.AddRange(b.say); }
                 var t = new List<int>(b.t.Count);
                 foreach (int i in b.t) t.Add(i + o);
                 subs.Add(t); mats.Add(m);
             }
             var mesh = new Mesh { indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
-            mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.subMeshCount = subs.Count;
+            if (say != null) while (say.Count < v.Count) say.Add(Vector4.zero);
+            mesh.SetVertices(v); mesh.SetUVs(0, uv); if (say != null) mesh.SetUVs(2, say); mesh.subMeshCount = subs.Count;
             for (int k = 0; k < subs.Count; k++) mesh.SetTriangles(subs[k], k);
             mesh.RecalculateNormals(); mesh.RecalculateBounds();
             SaveMesh(mesh, name);

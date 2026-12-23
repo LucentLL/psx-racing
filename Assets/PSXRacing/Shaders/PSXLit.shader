@@ -2642,8 +2642,10 @@ Shader "PSX/Lit"
                 {
                     float3 rc = floor(v.color.rgb * 255.0 + 0.5);
                     float rh = floor(rc.g / 16.0);
-                    o.road = float4((rc.r + (rc.g - rh * 16.0) * 256.0) * _RoadLane2.y, rc.b, rh, 0.0);
+                    o.road = float4((rc.r + (rc.g - rh * 16.0) * 256.0) * _RoadLane2.y, rc.b, rh, floor(v.color.a * 255.0 + 0.5) * 0.1);
                 }
+                // a stage's side road or lot (asphalt2-1222, PSXRacingBuilder.StageSideRoads.SideAge): the scene build's own numbers
+                if (_RoadLane.z < -0.5 && v.uv2.w > 255.5) o.road = float4(v.uv2.x * 4.0, v.uv2.z, v.uv2.w, v.uv2.y);
             #endif
                 if (_HorizonShell > 0.5) o.tileUV.x = v.color.a * FOL_SHELL_TOP;
                 float tileFade = PSXTileFadeMode();

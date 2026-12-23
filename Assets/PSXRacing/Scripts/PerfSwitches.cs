@@ -143,6 +143,17 @@ namespace PSXRacing
         /// <summary>Measuring only (the perf tour's probe): no ambient occlusion at all.</summary>
         public static bool AOOff;
 
+        /// <summary>
+        /// (12-23, LAB "aosmooth") THE OCCLUSION'S GRAIN ON THE WORLD. Its blur asks at every pixel whether the neighbour faces the
+        /// same way, by a normal rebuilt from depth; close to the lens that answer is noise, the neighbour is refused, and the sample
+        /// noise stays as black dots: on the pavement beside the car, on a crosswalk, on a kerb. ON: URP's plain blur (Gaussian, two
+        /// passes in place of three). OLD, the default, until it is judged in the game. PSX_AOSMOOTH=1.
+        /// </summary>
+        public static bool AOSmooth = Env("PSX_AOSMOOTH", false);
+        static System.Reflection.FieldInfo aoBlur;
+        static int aoBlurWas = -1;
+        static bool aoSmoothSet;
+
         static bool hooked;
         static List<ScriptableRendererFeature> ao;
         static readonly List<object> aoSettings = new List<object>();
@@ -204,6 +215,7 @@ namespace PSXRacing
                                 if (st != null)
                                 {
                                     aoSettings.Add(st);
+                                    if (aoBlur == null) aoBlur = st.GetType().GetField("BlurQuality", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
                                     if (aoDownsample == null) aoDownsample = st.GetType().GetField("Downsample", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
                                 }
                             }
@@ -253,6 +265,12 @@ namespace PSXRacing
                 {
                     foreach (var st in aoSettings) aoDownsample.SetValue(st, half == 1);
                     aoHalfSet = half;
+                }
+                if (AOSmooth != aoSmoothSet && aoBlur != null && aoSettings.Count > 0)
+                {
+                    if (aoBlurWas < 0) aoBlurWas = System.Convert.ToInt32(aoBlur.GetValue(aoSettings[0]));   // (the asset's own: 0 High, 1 Medium, 2 Low)
+                    foreach (var st in aoSettings) aoBlur.SetValue(st, System.Enum.ToObject(aoBlur.FieldType, AOSmooth ? 1 : aoBlurWas));
+                    aoSmoothSet = AOSmooth;
                 }
                 bool off = AOOff || level == 2;
                 bool rule = AODriverOnly || off || (LeanOutput && empty);

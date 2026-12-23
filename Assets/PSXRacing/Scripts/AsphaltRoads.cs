@@ -56,7 +56,10 @@ namespace PSXRacing
         }
 
         /// <summary>One submesh of asphalt with lanes, and its half width.</summary>
-        struct Sub { public int index; public float halfW; }
+        struct Sub { public int index; public float halfW; public bool two; }
+        /// <summary>An unmarked street is the two-lane texture's paint-free band (columns 15.5 to 120.5 of 256, CityMeshes.LfBand)
+        /// laid across the whole road: PSXAsphalt.cginc's ASPH_BAND0 / 1.</summary>
+        const float Band0 = 15.5f / 256f, Band1 = 120.5f / 256f;
 
         /// <summary>The roads of one standing tile (any root CityWorld.Attach stood its meshes under).</summary>
         public static void Tile(City.CityWorld w, Transform tile)
@@ -73,8 +76,12 @@ namespace PSXRacing
             {
                 var tex = mats[i] != null && mats[i].HasProperty("_MainTex") ? mats[i].mainTexture : null;
                 if (tex == null) continue;
-                AsphaltLook.VectorsFor(tex.name, out var lane, out var lane2);
-                if (lane.w > 0.5f && lane.z > 0.5f) subs.Add(new Sub { index = i, halfW = lane2.x * 0.5f });
+                // (12-23: by the ORIGINAL's name, as TextureHD reads it. The two-lane street is the one road texture with an Enhanced
+                //  twin, and the twin's own name says nothing here: every two-lane street of PC137 went without its number, so every
+                //  block of it began with the same cuts)
+                var orig = TextureTier.OriginalOf(tex);
+                AsphaltLook.VectorsFor((orig != null ? orig : tex).name, out var lane, out var lane2);
+                if (lane.w > 0.5f && lane.z > 0.5f) subs.Add(new Sub { index = i, halfW = lane2.x * 0.5f, two = lane.z > 1.5f && lane.z < 2.5f && lane.x < 0.5f });
             }
             var stream = roads.gameObject.AddComponent<AsphaltRoadStream>();   // (the mark that it is done, or on its way)
             if (subs.Count == 0) return;
@@ -146,6 +153,7 @@ namespace PSXRacing
             var seen = new bool[ne];
             var chain = new List<int>(64); var fwds = new List<bool>(64);
             var ramps = new List<int[]>();   // the ramps of each chain, in its order
+            var runs = new List<Run>();
             int Partner(City.CityMap.Edge e, int node)
             {
                 if (t.mitre == null || !t.mitre[node]) return -1;
@@ -209,9 +217,14 @@ namespace PSXRacing
                     r.at0[chain[k]] = fwds[k] ? acc : acc + e.length;
                     acc += e.length;
                 }
+                {
+                    var h = map.edges[chain[0]]; var q = map.edges[chain[n - 1]];
+                    runs.Add(new Run { edges = chain.ToArray(), len = acc, head = fwds[0] ? h.a : h.b, tail = fwds[n - 1] ? q.b : q.a });
+                }
                 var links = chain.FindAll(c => map.edges[c].link);
                 if (links.Count > 0) ramps.Add(links.ToArray());
             }
+            Lay(r, runs);
             // the first of a ramp's pieces that leaves or joins a road says for all of them (a piece of its own number would
             // begin a new paving in the middle of the ramp)
             if (t.branchA != null)
@@ -229,6 +242,53 @@ namespace PSXRacing
                         break;
                     }
             return r;
+        }
+
+        sealed class Run { public int[] edges; public double len, at; public int head, tail; public bool laid; }
+
+        /// <summary>One road's chains laid end to end (12-23). A chain ends at every junction that is no plain way through, and
+        /// each began to count at nought: the blocks of one street, which have one number, had the same cracks at the same
+        /// metres. Now a chain counts on from the one it meets (its V moved by whole repeats, so nothing shifts on the road:
+        /// the metres jump by up to half a repeat inside the junction), or, where two meet head to head, from past the road's
+        /// end so far. So the road keeps its age through the junction too, and no two blocks of it are alike.</summary>
+        static void Lay(Roads r, List<Run> runs)
+        {
+            var at = new Dictionary<int, List<int>>();
+            void Put(int node, int k) { if (!at.TryGetValue(node, out var l)) at[node] = l = new List<int>(4); if (!l.Contains(k)) l.Add(k); }
+            for (int k = 0; k < runs.Count; k++) { Put(runs[k].head, k); Put(runs[k].tail, k); }
+            byte Id(Run u, bool head) => r.id[head ? u.edges[0] : u.edges[u.edges.Length - 1]];
+            var group = new List<Run>(); var todo = new Queue<Run>();
+            foreach (var first in runs)
+            {
+                if (first.laid) continue;
+                group.Clear(); group.Add(first); first.laid = true; todo.Enqueue(first);
+                double lo = 0, hi = first.len;
+                bool Free(double a, double b) { foreach (var g in group) if (a < g.at + g.len - 1.0 && b > g.at + 1.0) return false; return true; }
+                while (todo.Count > 0)
+                {
+                    var u = todo.Dequeue();
+                    for (int end = 0; end < 2; end++)
+                    {
+                        bool uh = end == 0;
+                        foreach (int k in at[uh ? u.head : u.tail])
+                        {
+                            var o = runs[k];
+                            if (o.laid) continue;
+                            bool oh = o.head == (uh ? u.head : u.tail);
+                            if (Id(o, oh) != Id(u, uh)) continue;
+                            double a = uh ? u.at - o.len : u.at + u.len;
+                            if (oh == uh || !Free(a, a + o.len)) a = hi;
+                            o.at = a; o.laid = true; lo = System.Math.Min(lo, a); hi = System.Math.Max(hi, a + o.len);
+                            group.Add(o); todo.Enqueue(o);
+                        }
+                    }
+                }
+                foreach (var g in group)
+                {
+                    double by = System.Math.Round((g.at - lo) / T) * T;
+                    if (by != 0) foreach (int e in g.edges) r.at0[e] += by;
+                }
+            }
         }
 
         static byte IdOf(Vector2 seed)
@@ -265,8 +325,8 @@ namespace PSXRacing
                 {
                     int a = ix[k], b = ix[k + 1], c = ix[k + 2];
                     // the second triangle of a quad is its first's
-                    var had = col[a].a == 0 ? col[a] : col[b].a == 0 ? col[b] : col[c].a == 0 ? col[c] : white;
-                    if (had.a == 0) { col[a] = col[b] = col[c] = had; hit++; continue; }
+                    var had = col[a].a < 128 ? col[a] : col[b].a < 128 ? col[b] : col[c].a < 128 ? col[c] : white;
+                    if (had.a < 128) { col[a] = col[b] = col[c] = had; hit++; continue; }
                     Vector3 pa = pos[a], pb = pos[b], pc = pos[c];
                     var m = new Vector2((pa.x + pb.x + pc.x) / 3f + org.x, (pa.z + pb.z + pc.z) / 3f + org.y);
                     float v = (uv[a].y + uv[b].y + uv[c].y) / 3f;
@@ -294,11 +354,42 @@ namespace PSXRacing
                     if (be < 0) { miss++; continue; }
                     last = be;
                     int rep = (int)System.Math.Round(bt / T - v) % Wrap; if (rep < 0) rep += Wrap;
-                    col[a] = col[b] = col[c] = new Color32((byte)(rep & 255), (byte)((rep >> 8) | (road.cls[be] << 4)), road.id[be], 0);
+                    col[a] = col[b] = col[c] = new Color32((byte)(rep & 255), (byte)((rep >> 8) | (road.cls[be] << 4)), road.id[be], sb.two ? Wide(map, be, pos, uv, a, b, c, org) : (byte)0);
                     hit++;
                 }
             }
             return col;
+        }
+
+        /// <summary>The width of an unmarked street's road in tenths of a metre, 0 for a triangle that is not that band across the
+        /// whole road (12-23: half of the two-lane pavement. Its lane's width of texels lay across 8 to 12 m, so a cut 2 m wide
+        /// was drawn 5 m wide and the two lanes had one pair of wheel paths between them).</summary>
+        static byte Wide(City.CityMap map, int ei, NativeArray<Vector3> pos, NativeArray<Vector2> uv, int a, int b, int c, Vector2 org)
+        {
+            int lo = uv[b].x < uv[a].x ? b : a, hi = uv[b].x > uv[a].x ? b : a;
+            if (uv[c].x < uv[lo].x) lo = c;
+            if (uv[c].x > uv[hi].x) hi = c;
+            if (Mathf.Abs(uv[lo].x - Band0) > 0.002f || Mathf.Abs(uv[hi].x - Band1) > 0.002f) return 0;
+            float l = Side(map, ei, new Vector2(pos[lo].x, pos[lo].z) + org), h = Side(map, ei, new Vector2(pos[hi].x, pos[hi].z) + org), w = Mathf.Abs(h - l);
+            // (a strip of a marked road wears the same band: it is narrow, or lies to one side)
+            if (w < 4.2f || w > 12.7f || Mathf.Abs(h + l) * 0.5f > 0.15f * w + 0.3f) return 0;
+            return (byte)Mathf.RoundToInt(w * 10f);
+        }
+
+        /// <summary>Metres to the left (-) or right (+) of an edge's line.</summary>
+        static float Side(City.CityMap map, int ei, Vector2 p)
+        {
+            var P = map.edges[ei].pts;
+            float d2 = float.MaxValue, side = 0f;
+            for (int i = 0; i + 1 < P.Length; i++)
+            {
+                Vector2 a = P[i], ab = P[i + 1] - a, ap = p - a;
+                float L2 = ab.sqrMagnitude;
+                if (L2 < 1e-8f) continue;
+                float q = (ab * Mathf.Clamp01(Vector2.Dot(ap, ab) / L2) - ap).sqrMagnitude;
+                if (q < d2) { d2 = q; side = (ab.y * ap.x - ab.x * ap.y) / Mathf.Sqrt(L2); }
+            }
+            return side;
         }
 
         /// <summary>How well a piece of road at <paramref name="m"/> with texture V <paramref name="v"/>, V growing along

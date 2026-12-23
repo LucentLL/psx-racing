@@ -1086,9 +1086,21 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "cabindots", group = LabGroup.Cars, name = "COCKPIT: NO STATIC", when = LabWhen.Now, pcOnly = true,
-                def = () => false,
-                look = "Cockpit view by day: the mirrors' glass, the sun visor, the arms and the doors are clean. OLD: black and grey dots boil on them.",
+                look = "Cockpit view: mirror glass, sun visor, arms, doors and dials are clean. OLD: black and grey dots on them, a dark wedge in the door mirror.",
                 env = new[] { "PSX_CABINDOTS" }, members = new[] { "CarDots.Cabin" },
+            });
+            Register(new LabRow
+            {
+                id = "platedots", group = LabGroup.Cars, name = "NUMBER PLATE: NO STATIC", when = LabWhen.Now, pcOnly = true,
+                look = "Any car from behind: the plate is white and clean. OLD: black dots on it, and less than half as light.",
+                env = new[] { "PSX_PLATEDOTS" }, members = new[] { "CarDots.Plate" },
+            });
+            Register(new LabRow
+            {
+                id = "aosmooth", group = LabGroup.World, name = "AMBIENT SHADE: NO GRAIN", when = LabWhen.Now, pcOnly = true,
+                def = () => false,
+                look = "The road and the kerb close to the car: smooth shade. OLD: fine black dots in it, plainest at dusk and on crosswalk paint.",
+                env = new[] { "PSX_AOSMOOTH" }, members = new[] { "PerfSwitches.AOSmooth" },
             });
             Register(new LabRow
             {
