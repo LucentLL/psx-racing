@@ -1023,6 +1023,8 @@ namespace PSXRacing.City
                 inLNom = inL;
                 if (JunctionFix.BarsOn && DrawnCentre(e, sStop, atB, out float yIn)) inL = yIn + 0.15f;
                 lanesIn = e.hasLset ? (atB ? e.lsNF : e.lsNB) : Mathf.Max(1, (e.lanes - (e.turnLane ? 1 : 0)) / 2);
+                // (LANES-8) the centre lane is this traffic's own turn lane here: the bar runs across it as well (0 with the plan off)
+                if (CityMeshes.CentrePocketM(e, !atB) > Mathf.Abs(sStop - (atB ? e.length : 0f))) { inL -= RoadProfiles.LaneM - 0.4f; inLNom -= RoadProfiles.LaneM - 0.4f; lanesIn++; }
             }
             if (inR - inL < 2.4f) inL = inR - 2.4f;
             if (float.IsNaN(inLNom)) inLNom = inL;

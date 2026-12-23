@@ -62,6 +62,7 @@ BULGE = os.environ.get('LP_BULGE', '1') != '0'             # (LANES-6) one side'
 BULGE_M = 100.0
 SPLITCOUNT = os.environ.get('LP_SPLITCOUNT', '1') != '0' # a photograph's count is taken at a carriageway split too (the game lays the split from the two roads' own widths)
 OPENINGS = os.environ.get('LP_OPENINGS', '1') != '0'    # a road that has its lanes sooner than the taper rule says (photographed) opens them there
+CENTRE = os.environ.get('LP_CENTRE', '1') != '0'          # (LANES-8) a two-way centre lane ends in a pocket where photographed
 POCKETS = os.environ.get('LP_POCKETS', '')              # PHOTOLANES' table of turn pockets (photolanes_pockets.tsv)
 JOINS = os.environ.get('LP_JOINS', '')                  # the game's list of shifts at joints (edge, end, metres): the plan carries the lanes there
 HOLD_RUNS = os.environ.get('LP_HOLDRUNS', '1') != '0'      # (LANES-6) the plan carries the lanes where a run is re-anchored at a junction (0: as before)
@@ -1400,6 +1401,7 @@ def main(today=frozenset(), sourced=None):
     #   kind 0: a lane that turns at that traffic's own junction, solid for s1 metres back from its stop line (it may run back over further edges);
     #   kind 1: a bay that ends inside the piece of road (a drive the map has not got), solid and with its arrows from s0 to s1 metres from node a
     #   kind 2: (traffic = the end, 0 a / 1 b) the road has all its lanes s1 metres from that end: the lanes that open there open in that length
+    #   kind 4: (traffic = the end) over the last s1 metres before that end the two-way centre lane is the arriving traffic's own turn lane
     if POCKETS:
         runs = {}
         if OPENINGS:
@@ -1422,6 +1424,14 @@ def main(today=frozenset(), sourced=None):
                     if n_ >= 2 and bits & (1 << (n_ - 1) if side else 1): runs[ei, dir_, side, 0] = (0.0, max((60.0, 48.0)[side], edges[ei]["length"] - s0 if dir_ == 0 else s1))
                     continue                                                # (else: how it ends is not known)
                 runs[k] = (s0, s1)
+        if CENTRE:
+            set3 = turn_bays.read_lset(sys.argv[1], '<BBB')
+            def set_now(i):
+                if i in split: return split[i]["nF"], split[i]["nB"], split[i]["centre"]
+                if set3 is None: p_ = LC.PROFILES[edges[i]["prof"]]; return turn_bays.split_of(edges[i]["prof"], LC.PROFILES) + ((0 if p_[1] else 2 if p_[2] % 2 else 1),)
+                return set3[i]
+            for (ei, end), m_ in lane_photos.centre_pockets(os.environ.get('LP_STRIPS', ''), edges, set_now).items(): runs[ei, end, 0, 4] = (0.0, m_)
+            stats["two-way centre lanes that end in a pocket, as photographed"] = sum(1 for k in runs if k[3] == 4)
         buf += struct.pack("<4si", b"TRNS", len(runs))
         for (ei, dir_, side, kind), (s0, s1) in sorted(runs.items()): buf += struct.pack("<iBBBff", ei, dir_, side, kind, s0, s1)
         stats["road ends whose lanes open in the length photographed"] = sum(1 for k in runs if k[3] == 2)

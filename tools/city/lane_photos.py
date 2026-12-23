@@ -227,6 +227,34 @@ def openings(path, edges, sect):
     return out
 
 
+def centre_pockets(path, edges, now):
+    """(LANES-8) {(edge, end 0 a / 1 b): metres before that end where a two-way centre lane is the arriving traffic's own turn lane}, as
+    photographed: a row at the end with the road's own lanes and one more, on the arriving side, in the centre lane's place.
+    now(i) -> (nF, nB, centre) of the road as the plan leaves it."""
+    if not path or not os.path.exists(path): return {}
+    by = defaultdict(list); L = [l.rstrip('\r\n') for l in open(path, encoding='utf-8') if l.strip() and l[0] != '#']; head = L[0].split('\t'); out = {}
+    for l in L[1:]:
+        r = dict(zip(head, l.split('\t'))); i = int(r['edge'].lstrip('e')); c = (r.get('conf') or '').split(',')
+        if i < len(edges) and c[0] == 'seen' and r['nF'].isdigit() and r['nB'].isdigit(): by[i].append((float(r['s0']), float(r['s1']), int(r['nF']), int(r['nB']), int(r['centre'])))
+    for i, rows in by.items():
+        F, B, c = now(i); ln = edges[i]['length']
+        if edges[i]['oneway'] or c not in (2, 3): continue             # (3: a painted median, whose last stretch is a pocket)
+        for end in (0, 1):
+            q = sorted((a if end == 0 else ln - b, b if end == 0 else ln - a, f == F + (end == 1) and k == B + (end == 0) and m not in (2, 3)) for a, b, f, k, m in rows)
+            if not q or q[0][0] > 20.0: continue
+            k = 0
+            while k + 1 < len(q) and not q[k][2] and q[k][1] < 15.0: k += 1       # (the first metres are often the junction's own)
+            if not q[k][2]: continue
+            reach, over = q[k][1], False
+            for x in q[k + 1:]:
+                if x[0] > reach + 2.0: break
+                if x[2]: reach = x[1]
+                else: over = True; break
+            if not over: reach = max(reach, 45.0)                      # (it runs out of the photograph: at least the common length)
+            out[i, end] = ln if ln - reach < 12.0 else reach
+    return out
+
+
 def edge_lines(edges, path=None):
     """What the photographs say of the white line beside the kerb: {edges with one}, {(edge, 0 left / 1 right of a -> b) without},
     {(edge, side) with}, and the width beside the lanes where it was measured (a hatched shoulder): {(edge, side): metres}.

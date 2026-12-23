@@ -129,6 +129,7 @@ namespace PSXRacing.City
             float t1 = (float)sw.Elapsed.TotalMilliseconds;
             TurnMarks(map, t);
             if (JunctionFix.ThruOn) ThroughTurnMarks(map, t);   // round J2 fix: LEFT / RIGHT ONLY where a lane does not run on (CityMeshes.Through.cs)
+            CentrePocketMarks(map, t);   // (LANES-8) CityMeshes.SurveyLanes.cs
             TwltlArrows(map, t);
             PaintedMedians(map, t);   // (LANES-5) CityMeshes.SurveyLanes.cs
             PocketMarks(map, t);
@@ -1261,6 +1262,8 @@ namespace PSXRacing.City
                 if (e.a == e.b || e.oneway || e.link || !e.hasLset || (e.lsFlags & 1) == 0 || e.lsCentre != 2 || e.lsHatch || CityTier.Of(e) > 2) continue;
                 var pr = RoadProfiles.All[e.profile];
                 float d0 = t.TrimAt(e, e.a) + 1f, d1 = e.length - t.TrimAt(e, e.b) - 1f;
+                float pkA = CentrePocketM(e, true), pkB = CentrePocketM(e, false);   // (LANES-8) none where the lane is one direction's own
+                if (pkA > 0f) d0 = Mathf.Max(d0, pkA + 6f); if (pkB > 0f) d1 = Mathf.Min(d1, e.length - pkB - 6f);
                 float drawn = d1 - d0;
                 if (drawn < TwltlArrowMinM) continue;
                 // the centre lane's centre, m from the plus edge (RoadProfiles.LinesFor)

@@ -539,7 +539,7 @@ namespace PSXRacing.City
         static bool SpLineAway(CityMap.Edge e, int k, float s)
         {
             if (SpLineOff(e, k, s)) return true; if (!SpGen8On) return false; var ms = MarksOf(e.index); if (ms == null) return false;
-            foreach (var mk in ms) if (mk.style == MkCH && mk.k == k && s >= Mathf.Min(mk.s0, mk.s1) && s <= Mathf.Max(mk.s0, mk.s1)) return true; return false;
+            foreach (var mk in ms) if ((mk.style == MkCH || mk.style == MkLS && mk.what == "centre pocket") && mk.k == k && s >= Mathf.Min(mk.s0, mk.s1) && s <= Mathf.Max(mk.s0, mk.s1)) return true; return false;
         }
         /// <summary>Does the medians' pass lay the island in this hole (one owner: its solid)?</summary>
         static bool SpHoleTaken(JunctionOutline.Result r, List<Vector2> h, Vector2 org)

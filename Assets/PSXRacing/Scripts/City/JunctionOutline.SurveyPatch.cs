@@ -1171,7 +1171,8 @@ namespace PSXRacing.City
                     float s0 = Mathf.Max(lo7, Mathf.Min(mk.s0, mk.s1)), s1 = Mathf.Min(hi7, Mathf.Max(mk.s0, mk.s1));
                     if (s1 - s0 < 0.2f || (!own8 && (mk.k < 0 || mk.k >= lay.kind.Length))) continue;
                     byte lk = mk.k >= 0 && mk.k < lay.kind.Length ? lay.kind[mk.k] : LineModel.KEdgeM; bool dot8 = mk.style == MkDW || mk.style == MkAuxDW;
-                    bool yellow = mk.style == MkYS || ((lk == LineModel.KYellow || lk == LineModel.KYellowDash) && mk.style == MkDW) || (mk.style == MkLS && (lk == LineModel.KYellow || lk == LineModel.KYellowDash));
+                    bool yellow = mk.style == MkYS || ((lk == LineModel.KYellow || lk == LineModel.KYellowDash) && mk.style == MkDW) || (mk.style == MkLS && (lk == LineModel.KYellow || lk == LineModel.KYellowDash) && mk.what != "centre pocket");   // (LANES-8) a centre lane's pocket: white where the yellow pair was
+                   
                     RsPaintU(e, yellow, out int slot, out float uR, out float uL);
                     float half = mk.style == MkCH || mk.style == MkGoreCH ? CHHalf : dot8 ? 0.10f : lay.half;
                     var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip(); st.armA = e.index; st.armB = mk.style == MkDW ? -4 : -1;

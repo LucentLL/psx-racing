@@ -55,6 +55,45 @@ namespace PSXRacing.City
         static readonly Dictionary<int, float> slOpenM = new Dictionary<int, float>(256);
         /// <summary>(LANES-6) Metres from this end of the road where a photograph shows all the lanes the plan gives it (kind 2 of the plan's trailer).</summary>
         public static bool SurveyOpenM(int edge, bool atA, out float m) { m = 0f; return SurveyLanesOn && slOpenM.TryGetValue(edge * 2 + (atA ? 0 : 1), out m); }
+        // ---- (LANES-8, 12-23) A TWO-WAY CENTRE LANE ENDS IN A POCKET ----
+        // At the lights the two-way left-turn lane is one direction's own turn lane (East Morehead Street, Matthews-Mint Hill Road: two yellow
+        // lines beside the oncoming traffic, a white one beside the through lanes, left arrows; MUTCD 3B.03). The game ran the two-way lane and its
+        // opposing arrows up to the crosswalk. Kind 4 of the plan's trailer: the last s1 metres before that end (traffic field: 0 a, 1 b).
+        static readonly Dictionary<int, float> slCentre = new Dictionary<int, float>(64);
+        /// <summary>Metres before this end of e over which its two-way centre lane is the arriving traffic's own turn lane (0: none).</summary>
+        public static float CentrePocketM(CityMap.Edge e, bool atA)
+        {
+            if (!SurveyLanesOn || slCentre.Count == 0 || e.oneway || !e.hasLset || e.lsCentre != 2 || !slCentre.TryGetValue(e.index * 2 + (atA ? 0 : 1), out float m)) return 0f;
+            return Mathf.Min(m, slCentre.ContainsKey(e.index * 2 + (atA ? 1 : 0)) ? 0.5f * e.length : e.length);
+        }
+        public static int CentrePocketsDrawn;
+        /// <summary>Its paint: the oncoming side's broken yellow solid, on the through lanes' side one solid white line in the pair's place, a left
+        /// arrow at the bar and one where the pocket begins.</summary>
+        static void CentrePocketMarks(CityMap map, Trims t)
+        {
+            CentrePocketsDrawn = 0; if (!SurveyLanesOn) return;
+            foreach (var kv in slCentre)
+            {
+                var e = map.edges[kv.Key >> 1]; bool atA = (kv.Key & 1) == 0; float len = CentrePocketM(e, atA); if (len < 3f || (e.lsFlags & 1) == 0) continue;
+                var lay = LineModel.LayoutOf(e); var ys = new List<int>(4);
+                for (int k = 0; k < lay.m.Length; k++) if (lay.kind[k] == LineModel.KYellow || lay.kind[k] == LineModel.KYellowDash) ys.Add(k);
+                if (ys.Count != 4 && ys.Count != 2) continue;
+                ys.Sort((p, q) => lay.m[p].CompareTo(lay.m[q]));   // from the plus edge: solid, broken, the centre lane, broken, solid; a painted median: solid, solid
+                bool two = ys.Count == 4;
+                float s0 = atA ? 0f : e.length - len, s1 = atA ? len : e.length;
+                AddMark(new PaintMark { style = MkLS, edge = e.index, s0 = s0, s1 = s1, k = atA ? ys[0] : ys[ys.Count - 1], what = "centre pocket" });
+                if (two) AddMark(new PaintMark { style = MkOff, edge = e.index, s0 = s0, s1 = s1, k = atA ? ys[1] : ys[2], what = "centre pocket" });
+                if (two) AddMark(new PaintMark { style = MkYS, edge = e.index, s0 = s0, s1 = s1, k = atA ? ys[2] : ys[1], what = "centre pocket" });
+                CentrePocketsDrawn++;
+                int nd = atA ? e.a : e.b; bool turnsHere = false;     // (the pocket runs on over a plain joint: its arrow is at the junction)
+                if (map.nodeEdges[nd].Count >= 3) foreach (int oi in map.nodeEdges[nd]) if (map.edges[oi].name != e.name) turnsHere = true;
+                float lat = PlusOf(e) - (RoadProfiles.All[e.profile].shl + (e.lsNB + 0.5f) * RoadProfiles.LaneM), dirS = atA ? 1f : -1f;
+                float cwBack = CitySignals.CrosswalkStopBack(map, t, e, nd), sEnd = atA ? t.TrimAt(e, e.a) : e.length - t.TrimAt(e, e.b), head = sEnd + dirS * (cwBack > 0f ? cwBack + 1.75f : 3f);
+                float room = len - Mathf.Abs(head - (atA ? 0f : e.length));
+                if (turnsHere && room > ArrowH) Group(map, t, e, head, !atA, lat, -1, 1f, "centre pocket", false);
+                if (room >= 24f) Group(map, t, e, head + dirS * (room - ArrowH - 3f), !atA, lat, -1, 1f, "centre pocket", false);
+            }
+        }
         static readonly Dictionary<int, List<(bool forward, bool left, float s0, float s1)>> slBays = new Dictionary<int, List<(bool, bool, float, float)>>(16);
         static int TurnKey(int e, bool forward, bool left) => (e << 2) | (forward ? 1 : 0) | (left ? 2 : 0);
         /// <summary>(LANES-6) How far back from its stop line the turn lane that ends at this end of e runs solid in the photograph (0: not known).</summary>
@@ -104,13 +143,14 @@ namespace PSXRacing.City
                         for (int k = 0; k < slN[e] + 2; k++) { L.Add(r.ReadInt16()); R.Add(r.ReadInt16()); S.Add(r.ReadInt16()); }
                     }
                     // (LANES-6) after the edges: how far a turn lane's line runs solid, and bays that end inside a piece of road, both as photographed
-                    slTurnM.Clear(); slBays.Clear(); slOpenM.Clear();
+                    slTurnM.Clear(); slBays.Clear(); slOpenM.Clear(); slCentre.Clear();
                     if (r.BaseStream.Position + 8 <= r.BaseStream.Length && new string(r.ReadChars(4)) == "TRNS")
                         for (int k = r.ReadInt32(); k > 0; k--)
                         {
                             int e = r.ReadInt32(); byte traffic = r.ReadByte(), side = r.ReadByte(), kind = r.ReadByte(); float a0 = r.ReadSingle(), a1 = r.ReadSingle();
                             if (kind == 0) slTurnM[TurnKey(e, traffic == 0, side == 0)] = a1;
                             else if (kind == 2) slOpenM[e * 2 + traffic] = a1;
+                            else if (kind == 4) slCentre[e * 2 + traffic] = a1;
                             else { if (!slBays.TryGetValue(e, out var bl)) slBays[e] = bl = new List<(bool, bool, float, float)>(2); bl.Add((traffic == 0, side == 0, a0, a1)); }
                         }
                     slL = L.ToArray(); slR = R.ToArray(); slSh = S.ToArray();
@@ -224,6 +264,8 @@ namespace PSXRacing.City
                 if (!e.lsHatch || e.a == e.b || e.oneway || e.link || (e.lsFlags & 1) == 0 || CityTier.Of(e) > 2) continue;
                 float Open(int n) => n < map.nodeEdges.Length && map.nodeEdges[n].Count > 2 ? MedianBarOpenM : 0f;
                 float s0 = t.TrimAt(e, e.a) + Open(e.a), s1 = e.length - t.TrimAt(e, e.b) - Open(e.b);
+                float pkA = CentrePocketM(e, true), pkB = CentrePocketM(e, false);   // (LANES-8) no hatching where it is a turn lane
+                if (pkA > 0f) s0 = Mathf.Max(s0, pkA + 2f); if (pkB > 0f) s1 = Mathf.Min(s1, e.length - pkB - 2f);
                 if (s1 - s0 < 8f) continue;
                 // the two lines of the median, where they are drawn at s (NaN: the median is not there yet)
                 bool At(float s, out float lo, out float hi)
