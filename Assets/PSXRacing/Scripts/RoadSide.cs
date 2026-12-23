@@ -86,6 +86,8 @@ namespace PSXRacing
         /// <summary>Centre of the car behind the end of the road's own pavement (the junction's patch): crosswalk, stop
         /// line and a car's length. And ahead of the junction it has just left.</summary>
         const float BehindPatchM = 12f, PastPatchM = 8f;
+        /// <summary>How far off the lanes' middle a car just seated on a street may be found.</summary>
+        const float SeatedWithinM = 6f;
 
         /// <summary>FREE ROAM: CityMode seats the player on the MIDDLE of the nearest street, wherever that is: uptown it
         /// was the middle of the Trade and Tryon junction, ten metres past its crosswalk. Into the right-hand lane of the
@@ -102,7 +104,9 @@ namespace PSXRacing
                 !map.NearestRoadPoint(plan, 600f, false, out ei, out s, out _)) return "no street near";
             var e = map.edges[ei];
             float off = Vector2.Distance(plan, LineModel.LanePoint(e, s));
-            if (off > 0.75f || Mathf.Abs(e.YAt(s) - p.y) > 3f) return "left where it is (" + off.ToString("0.0") + " m off the middle of " + e.name + ")";
+            // Free roam always seats it on a street's middle, so near enough is that street: at Trade and Tryon it was seated on one
+            // edge and the nearest was the next one, whose middle lies 1.8 m to the side ("left where it is", seen in the exe)
+            if (off > SeatedWithinM || Mathf.Abs(e.YAt(s) - p.y) > 3f) return "left where it is (" + off.ToString("0.0") + " m off the middle of " + e.name + ", " + (p.y - e.YAt(s)).ToString("0.0") + " m above it)";
             var tan = e.TangentAt(s);
             var f = car.transform.forward;
             bool along = e.oneway || f.x * tan.x + f.z * tan.y >= 0f;
@@ -124,7 +128,8 @@ namespace PSXRacing
             var pos = new Vector3(q.x, e.YAt(s) + GridLiftM, q.y);
             world.EnsureRing(pos, 1);
             car.TeleportTo(pos, Quaternion.LookRotation(new Vector3(t2.x, 0f, t2.y), Vector3.up));
-            return "the player starts in the right-hand lane of " + e.name + ", moved " + Vector2.Distance(plan, q).ToString("0.0") + " m";
+            return "the player starts in the right-hand lane of " + e.name + ", moved " + Vector2.Distance(plan, q).ToString("0.0") + " m; it stood " + gone.ToString("0.0") + " m on from the junction behind, now " +
+                   at.ToString("0.0") + " of " + e.length.ToString("0.0") + " m (plain road " + from.ToString("0.0") + " to " + to.ToString("0.0") + ")";
         }
 
         static bool Junction(CityMap map, int node) =>
