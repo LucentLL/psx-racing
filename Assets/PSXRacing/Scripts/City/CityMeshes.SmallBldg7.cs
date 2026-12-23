@@ -29,6 +29,7 @@ namespace PSXRacing.City
             if (li < 0) { if (G2ClassAt(p) != 2) return false; }
             else if (!ownStalls && map.lots[li].runFoot != null && InStallBand(map.lots[li], p)) return false;
             if (!map.FootprintClear(p, 0.9f) || LotEntOnWay(map, p, 0.6f) || OnDriveway(p, 0.8f)) return false;
+            if (CityRail.NearLine(p, 4.5f)) return false;   // no stall and no car on a siding (the rails lie on the pavement drawn there: the paint lifted them 10 to 45 mm)
             return !(map.NearestRoadPoint(p, 40f, false, out int ei, out _, out float rd) && rd < map.edges[ei].width * 0.5f + 3.0f);
         }
 
