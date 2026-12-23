@@ -155,6 +155,19 @@ namespace PSXRacing.EditorTools
             catch (System.Exception ex) { Debug.LogException(ex); code = 1; }
             UnityEngine.Object.DestroyImmediate(go); if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
         }
+        /// <summary>Tools: a road's two extents from its map line every two metres, and the lane bands (LaneClip) over a point: PSX_MC_EDGE=edge, PSX_MC_AT=x,z.</summary>
+        public static void RunExtents()
+        {
+            int code = 0; var go = new GameObject("~extents"); var inv = CultureInfo.InvariantCulture;
+            try
+            {
+                var map = CityMap.Get(); var world = go.AddComponent<CityWorld>(); world.EnsureRing(new Vector3(0f, 0f, 0f), 0); world.DropAll();
+                foreach (var tok in (FcEnv("PSX_MC_EDGE") ?? "").Split(',')) if (int.TryParse(tok, out int ei)) { var e = map.edges[ei]; for (float s = 0f; s <= e.length; s += 2f) { LineModel.Extents(e, s, out float m, out float q); var c = e.PointAt(s); Debug.Log(string.Format(inv, "[ext] e{0} s {1:0} at ({2:0.0}, {3:0.0}) right {4:0.00} left {5:0.00} shoulders r {6:0.00} l {7:0.00} trims {8:0.0} {9:0.0}", ei, s, c.x, c.y, m, q, e.shr, e.shl, world.NodeTrims.atA[ei], world.NodeTrims.atB[ei])); } }
+                var at = (FcEnv("PSX_MC_AT") ?? "").Split(','); if (at.Length == 2) foreach (var l in CityMeshes.LaneBandsAt(map, world.NodeTrims, new Vector2(float.Parse(at[0], inv), float.Parse(at[1], inv)))) Debug.Log("[ext] " + l);
+            }
+            catch (System.Exception ex) { Debug.LogException(ex); code = 1; }
+            UnityEngine.Object.DestroyImmediate(go); if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+        }
         /// <summary>Every arm of every signalised junction as text, for tools/city/walk_arms.py: PSX_MC_DIR, PSX_MC_TAG -> arms_TAG.tsv. mouth: the arm's arc
         /// position where the junction's slab ends, from its node; ux, uz: out of the junction; el, er: the pavement left and right of the map line, looking
         /// out; cw: a crosswalk stands there now, from near to far (metres from the node), why: why not.</summary>
@@ -342,6 +355,7 @@ namespace PSXRacing.EditorTools
                 var sum = string.Format(inv, "MEDIAN CENSUS {0} {1}\npairs read\t{2:0} m\nplaces\t{3}\nholes m2\t{4:0}\nflush land m2\t{5:0}\nland on lanes m2\t{6:0}\nopen sides\t{7}\npaint in the gap m2\t{8:0}\nplaces of score 5 and more\t{9}\nplaces of score 20 and more\t{10}\ntiles {11}, {12:0} s\n", tag, DateTime.Now.ToString("yyyy-MM-dd HH:mm"), pairM, rows.Count,
                     rows.Sum(r => r.hole), rows.Sum(r => r.flush), rows.Sum(r => r.lane), rows.Sum(r => r.open), rows.Sum(r => r.paint), rows.Count(r => r.Score >= 5f), rows.Count(r => r.Score >= 20f), built, clock.Elapsed.TotalSeconds);
                 if (CityMeshes.KerbReturnOn) sum += string.Format(inv, "corner islands {0} ({1:0} m2), blades of land paved {2}, {3} triangles, {4:0.0} s\n", CityMeshes.CiCount, CityMeshes.CiAreaM2, CityMeshes.CiPaved, CityMeshes.CiTris, CityMeshes.CiMs / 1000.0) + string.Format(inv, "swept off the asphalt {0} ({1:0} m2): {2}\n", CityMeshes.CiSwept, CityMeshes.CiSweptM2, string.Join(", ", CityMeshes.CiSweptBy.Select(q => string.Format(inv, "{0} {1} ({2:0.0} m2)", q.Key, q.Value.n, q.Value.m2))));
+                if (CityMeshes.ClipAreaOn) sum += string.Format(inv, "ground pieces of 0.05 m2 and more the old area sum lost (holes): {0}, {1:0} m2\n", CityMeshes.ClipAreaKept, CityMeshes.ClipAreaKeptM2);
                 if (CityMeshes.MedianSolidOn) sum += string.Format(inv, "solid: islands {0}, their length {1:0} m, asphalt laid over {2:0} m, triangles {3} + {4}, {5:0} ms in all\n", CityMeshes.MsIslands, CityMeshes.MsIslandM, CityMeshes.MsOpenM, CityMeshes.MsSolidTris, CityMeshes.MsSheetTris, CityMeshes.MsMs);
                 if (CityMeshes.KerbReturnOn) { File.WriteAllText(Path.Combine(dir, $"sw_{tag}{sfx}.tsv"), swept.ToString()); File.WriteAllLines(Path.Combine(dir, $"la_{tag}{sfx}.tsv"), CityMeshes.MsBesideAt.Select(q => string.Format(inv, "{0}\t{1}\t{2:0.0}\t{3:0.0}", q.e, q.m, q.at.x, q.at.y)).Distinct()); }
                 File.WriteAllText(Path.Combine(dir, $"mc_{tag}{sfx}.txt"), sum); Debug.Log(sum); Console.WriteLine(sum);

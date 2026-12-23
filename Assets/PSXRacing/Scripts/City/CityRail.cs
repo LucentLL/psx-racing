@@ -2106,7 +2106,8 @@ namespace PSXRacing.City
                     if (Mathf.Abs(den) < 1e-6f) continue;
                     Vector2 ap = a - p;
                     float tt = (ap.x * e.y - ap.y * e.x) / den, u = (ap.x * d.y - ap.y * d.x) / den;
-                    if (u < -0.02f || u > 1.02f || tt < 0.3f || tt > reach) continue;
+                    float past = WallsOn ? Mathf.Max(0.02f, 0.6f / Mathf.Max(0.1f, e.magnitude)) : 0.02f;   // (MEDIANS-1222) at a bridge the bed beside this one ends a hand's breadth earlier: without a little reach past its end this side was laid as a bank through it (N Tryon, 4918, 11055)
+                    if (u < -past || u > 1f + past || tt < 0.3f || tt > reach) continue;
                     if (tt < best) { best = tt; tor = Mathf.Lerp(w.tor[i], w.tor[i + 1], Mathf.Clamp01(u)); }
                 }
             }
@@ -2584,6 +2585,20 @@ namespace PSXRacing.City
             float yl = DrawnSurfaceY(l, F + 0.3f), yr = DrawnSurfaceY(r, F + 0.3f);
             yl = (float.IsNaN(yl) ? g0 : Mathf.Min(yl, F)) - 0.15f; yr = (float.IsNaN(yr) ? g0 : Mathf.Min(yr, F)) - 0.15f;
             EarthQuad(W3(q0 + S.n * fl, F), W3(q0 - S.n * fr, F), W3(r, yr), W3(l, yl));
+            // (MEDIANS-1222) the two corners of a bank's end were open (E 36th Street: one looked through under the buffer stop): beside open ground the
+            // corner closes from the end's toe round to the side's toe; beside another track the end runs on under that track's bed
+            if (WallsOn) for (int side = 0; side < 2; side++)
+                {
+                    float sg = side == 0 ? 1f : -1f, fs = side == 0 ? fl : fr, rs = side == 0 ? e.rL : e.rR, ys = side == 0 ? e.yL : e.yR; var toe = side == 0 ? l : r; float yToe = side == 0 ? yl : yr;
+                    if (side == 0 ? e.nbL : e.nbR)
+                    {
+                        Vector2 dn = S.n * (sg * rs);
+                        EarthQuad(W3(S.p + S.n * (sg * fs), F), W3(S.p + S.n * (sg * fs) + dn, F), W3(q0 + S.n * (sg * fs) + dn, F), W3(q0 + S.n * (sg * fs), F));
+                        EarthQuad(W3(q0 + S.n * (sg * fs), F), W3(q0 + S.n * (sg * fs) + dn, F), W3(toe + dn, yToe), W3(toe, yToe));
+                    }
+                    else if (!(side == 0 ? e.hardL : e.hardR) && (side == 0 ? e.kL : e.kR) == 1 && ys < F - 0.05f)
+                        EarthQuad(W3(S.p + S.n * (sg * fs), F), W3(q0 + S.n * (sg * fs), F), W3(toe, yToe), W3(S.p + S.n * (sg * (rs + 0.3f)), ys - 0.3f / EarthRun));
+                }
         }
 
         /// <summary>The ties and the two rails of a dressed piece (as FxDressed lays them).</summary>
