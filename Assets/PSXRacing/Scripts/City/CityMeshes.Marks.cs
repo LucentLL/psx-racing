@@ -735,7 +735,7 @@ namespace PSXRacing.City
             {
                 if (e.a == e.b || !e.hasLset || (e.lsFlags & 1) == 0) continue;
                 TurnBits(e, out int fwd, out int bwd, out int nF, out int nB);
-                if (fwd == 0 && bwd == 0 && !(TurnLanesOn && TurnLanesAny(e))) continue;   // DOT-3: a shared lane alone is tagged too
+                if (fwd == 0 && bwd == 0 && !(TurnLanesOn && TurnLanesAny(e)) && SurveyBays(e) == null) continue;   // DOT-3: a shared lane alone is tagged too
                 var lay = LineModel.LayoutOf(e);
                 var pr = RoadProfiles.All[e.profile];
                 // the white lane lines of each direction, from its leftmost lane out
@@ -764,12 +764,52 @@ namespace PSXRacing.City
                     {
                         bool a = ((bits >> i) & 1) != 0, b = ((bits >> (i + 1)) & 1) != 0;
                         if (a == b) continue;
-                        AddMark(new PaintMark { style = MkLS, edge = e.index, s0 = 0f, s1 = e.length, k = ws[i], what = "turn-only" });
-                        MarkStats.lsLines++; MarkStats.lsM += e.length; lsAny = true;
+                        float s0 = 0f, s1 = e.length;
+                        if (SurveyLanesOn)
+                        {
+                            // (LANES-6) dotted where the lane opens or closes, solid over the last stretch before its turn
+                            bool fw = ReferenceEquals(ws, wf); float from = -1f, lo = 0f, hi = e.length;
+                            if (e.lmEase != null)
+                                for (float s = 0.5f; ; s += 1f)
+                                {
+                                    bool end = s >= e.length, op = !end && LineModel.TurnLineOpening(e, s, ws[i]);
+                                    if (op && from < 0f) from = s - 0.5f;
+                                    if (!op && from >= 0f)
+                                    {
+                                        float to = end ? e.length : s - 0.5f;
+                                        AddMark(new PaintMark { style = MkDW, edge = e.index, s0 = from, s1 = to, k = ws[i], what = "turn lane opens" });
+                                        if (from + to < e.length) lo = Mathf.Max(lo, to); else hi = Mathf.Min(hi, from);
+                                        from = -1f;
+                                    }
+                                    if (end) break;
+                                }
+                            if (!TurnSolidRun(map, t, e, fw, a ? i : i + 1, n, fw ? e.length - hi : lo, out s0, out s1)) continue;
+                            s0 = Mathf.Max(s0, lo); s1 = Mathf.Min(s1, hi); if (s1 - s0 < 3f) continue;
+                        }
+                        AddMark(new PaintMark { style = MkLS, edge = e.index, s0 = s0, s1 = s1, k = ws[i], what = "turn-only" });
+                        MarkStats.lsLines++; MarkStats.lsM += s1 - s0; lsAny = true;
                     }
                 }
                 Solid(wf, fwd, nF);
                 Solid(wb, bwd, nB);
+                // (LANES-6) a bay for a drive the map has not got: its line solid and its arrows where the photograph has them
+                var bays = SurveyBays(e);
+                if (bays != null)
+                    foreach (var by in bays)
+                    {
+                        var ws = by.forward ? wf : wb; int n = by.forward ? nF : nB, ln = by.left ? 0 : n - 1, bits = by.forward ? fwd : bwd;
+                        if (n < 2 || ws.Count != n - 1 || by.s1 - by.s0 < 9f) continue;
+                        // where the same lane also turns at the junction ahead (Quail Hollow Road e410: a bay for the school's drive, then the junction's
+                        // own): only a bay that ends before that lane's own solid line starts
+                        if (((bits >> ln) & 1) != 0 && TurnSolidRun(map, t, e, by.forward, ln, n, 0f, out float j0, out float j1) && (by.forward ? by.s1 > j0 - 6f : by.s0 < j1 + 6f)) continue;
+                        AddMark(new PaintMark { style = MkLS, edge = e.index, s0 = Mathf.Max(0f, by.s0), s1 = Mathf.Min(e.length, by.s1), k = ws[by.left ? 0 : n - 2], what = "bay" });
+                        MarkStats.lsLines++; MarkStats.lsM += by.s1 - by.s0; lsAny = true;
+                        float bm = e.oneway ? pr.shl + (ln + 0.5f) * RoadProfiles.LaneM
+                            : by.forward ? pr.shl + (e.lsNB + (e.lsCentre == 2 ? 1 : 0) + ln + 0.5f) * RoadProfiles.LaneM : pr.shl + (e.lsNB - ln - 0.5f) * RoadProfiles.LaneM;
+                        float dirS = by.forward ? -1f : 1f, head = by.forward ? by.s1 - 3f : by.s0 + 3f, room = by.s1 - by.s0;
+                        Group(map, t, e, head, by.forward, PlusOf(e) - bm, by.left ? -1 : 1, 1f, "bay", false);
+                        if (room >= 24f) Group(map, t, e, head + dirS * (room - 9f), by.forward, PlusOf(e) - bm, by.left ? -1 : 1, 1f, "bay", false);
+                    }
                 if (lsAny) MarkStats.lsEdges++;
                 // tiers 1 and 2 (Q5 b; tier 2 from roads pass L8, plan A13): an arrow and ONLY in each turn-only lane before its
                 // junction (a freeway's exit-only lane has the zone's elongated group)
@@ -836,6 +876,46 @@ namespace PSXRacing.City
                     }
                 }
             }
+        }
+
+        // ---- (LANES-6, 12-23) A TURN LANE'S LINE IS SOLID WHERE THE TURN IS ----
+        // The photographs of n8754 Monroe Road: a turn lane that runs along for two hundred metres has dashes beside it, and a solid
+        // line only over its last stretch before the junction it turns at (PHOTOLANES measured 52 left-turn and 17 right-turn lanes that
+        // lie whole in a photograph: half of the left ones are solid for 45 to 78 m, median 63; the right ones 34 to 72, median 48). The rule above painted it solid over the whole piece of
+        // road, and over every piece the lane passes on its way there. With the surveyed lanes on (PSX_CITY_SURVEYLANES=1; off:
+        // as before): solid over the last 60 m (right turns 48 m), measured back along the road from the junction where the lane ends.
+        const float TurnSolidLeftM = 60f, TurnSolidRightM = 48f, TurnSolidRestM = 9f;
+        static bool TurnSolidRun(CityMap map, Trims t, CityMap.Edge e, bool forward, int lane, int n, float closing, out float s0, out float s1)
+        {
+            s0 = 0f; s1 = e.length;
+            bool left = lane < n - 1 - lane || lane == 0; float TurnSolidM = left ? TurnSolidLeftM : TurnSolidRightM;
+            float on = 0f; var cur = e; bool fw = forward; int nd = fw ? e.b : e.a;
+            for (int guard = 0; guard < 12 && on < 250f; guard++)
+            {
+                // the same road straight on, with a turn lane on the same side of it: the lane goes on, the turn comes later
+                CityMap.Edge next = null; bool nf = false; float best = 0.7f;
+                var d = fw ? cur.TangentAt(cur.length) : -cur.TangentAt(0f);
+                foreach (int oi in map.nodeEdges[nd])
+                {
+                    var o = map.edges[oi];
+                    if (oi == cur.index || o.a == o.b || !o.hasLset || o.link != cur.link || o.name != cur.name) continue;
+                    bool of = o.a == nd; if (!of && o.oneway) continue;
+                    float c = Vector2.Dot(d, of ? o.TangentAt(0f) : -o.TangentAt(o.length));
+                    if (c > best) { best = c; next = o; nf = of; }
+                }
+                if (next == null) break;
+                TurnOnly(next, out int fwd, out int bwd, out int nF, out int nB, out _);
+                int bits = nf ? fwd : bwd, m = nf ? nF : nB;
+                if (m < 2 || (bits & (left ? 1 : 1 << (m - 1))) == 0) break;
+                on += next.length; cur = next; fw = nf; nd = nf ? next.b : next.a;
+            }
+            float seenM = SurveyTurnSolid(cur, fw, left); if (seenM > 0f) TurnSolidM = seenM;   // (this very lane's, off a photograph)
+            float solid = TurnSolidM - on;
+            if (solid < TurnSolidRestM) return false;                  // the turn is further on: dashes, as between any two lanes
+            float trim = on > 0f ? 0f : Mathf.Max(closing, forward ? t.TrimAt(e, e.b) : t.TrimAt(e, e.a));   // (closing: a lane that ends at a plain joint, its last metres dotted)
+            if (e.length - trim - solid < TurnSolidRestM) return true;  // no short piece of dashes left over
+            if (forward) s0 = e.length - trim - solid; else s1 = trim + solid;
+            return true;
         }
 
         /// <summary>Phase C: every arm of node nd carries e's name (a plain same-name meeting).</summary>
@@ -1118,7 +1198,7 @@ namespace PSXRacing.City
                 // Read as today's roads are (the pavement's tapers without the survey's part), not in the traffic's frame, where a
                 // centre-only ease counts as a narrowing: 47 planned roads lost arrows that way
                 if (e.plan != null) { LineModel.ExtentsNoAux(e, sc, out eM, out eP); float shs = LineModel.ShiftAt(e, sc); eM += shs; eP += pkW - shs; }
-                if ((e.lmPlus != 0f || e.lmMinus != 0f) && (Mathf.Abs(eM - e.lmMinus) > 1e-3f || Mathf.Abs(eP - pkW - e.lmPlus) > 1e-3f))
+                if ((e.lmPlus != 0f || e.lmMinus != 0f) && (Mathf.Abs(eM - e.lmMinus) > (e.plan != null ? 0.12f : 1e-3f) || Mathf.Abs(eP - pkW - e.lmPlus) > (e.plan != null ? 0.12f : 1e-3f)))   // (LANES-7) a planned lane 12 cm short of full is full: the last metre of an opening cost its arrows
                 { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, "width", eM - e.lmMinus, eP - pkW - e.lmPlus); return false; }
                 if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f || (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, LineModel.Relayed(e, sc) ? "relayed" : Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f ? "shift" : "aux lane", LineModel.ShiftAt(e, sc) - shMid, plSh - plMid); return false; }
             }
