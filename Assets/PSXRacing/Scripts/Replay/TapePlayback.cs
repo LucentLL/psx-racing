@@ -87,7 +87,9 @@ namespace PSXRacing
             if (opp.Count == 0) RaceHandoff.Solo = true;
             else RaceHandoff.OpponentSpecIds = string.Join(";", opp);
             RaceHandoff.TimeOfDayIndex = Mathf.Clamp(h.hour, 0, TimeOfDay.Night);
-            RaceHandoff.WeatherOverride = h.weather;
+            // the weather that was driven: its five layers, or (a tape from before them) its one word
+            if (h.layers > 0) RaceHandoff.Picks = WeatherPicks.Unpack(h.layers);
+            else RaceHandoff.WeatherOverride = h.weather;
             if (h.day > 0) RaceHandoff.CalendarDay = h.day;
             RaceHandoff.TrafficLevel = 0;
             PendingPath = h.path;

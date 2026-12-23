@@ -130,6 +130,36 @@ namespace PSXRacing.EditorTools
             float d0 = RoadSurface.DampShare(0.45f, 0.5f, 0f);
             if (System.Math.Abs(d0 - 0.6708f) > 1e-3f || RoadSurface.DampShare(1f, 0f, 1f) != 1f || RoadSurface.DampShare(0f, 1f, 0f) != 0f) Fail("the damp share", d0.ToString());
 
+            // 9. the CONDITIONS page: every row steps through all its choices, there and back, and leaves the other four alone;
+            // a front end's own day walks the year round; the season chosen is the season of the day AUTO reads
+            for (int axis = 0; axis < WeatherPicks.Axes; axis++)
+                foreach (int by in new[] { 1, -1 })
+                {
+                    var start = new WeatherPicks(1, 2, 3, 1, 2); var q = start; var seen = new HashSet<int>();
+                    for (int i = 0; i <= WeatherPicks.Count[axis]; i++)
+                    {
+                        q = PSXRacing.LifeSim.ConditionsPage.Stepped(q, axis, by); seen.Add(q[axis]);
+                        for (int o = 0; o < WeatherPicks.Axes; o++) if (o != axis && q[o] != start[o]) Fail("a row steps alone", axis + " moved " + o);
+                    }
+                    if (q.Pack() != start.Pack() || seen.Count != WeatherPicks.Count[axis] + 1 || !seen.Contains(-1)) Fail("a row steps through all and AUTO", "axis " + axis + " by " + by);
+                }
+            int day0 = WeatherLayers.DayIn(Season.Fall), day = day0;
+            for (int i = 0; i < 365; i++)
+            {
+                for (int s = 0; s < 4; s++)
+                    if (WeatherLayers.SeasonOfDay(WeatherLayers.ClimateDay(0, day, s)) != (Season)s) Fail("AUTO reads a day of the chosen season", "day " + day + " season " + s);
+                day = WeatherLayers.StepDay(day, 1);
+            }
+            if (day != day0 || WeatherLayers.StepDay(WeatherLayers.StepDay(day0, -1), 1) != day0) Fail("the own day goes round the year", day + " not " + day0);
+            // 10. the first start after the update: a saved CLEAR is clear, dry and fall in every climate, whatever day AUTO reads
+            foreach (var (r, e) in new[] { (ClimateRegion.Piedmont, 222f), (ClimateRegion.Mountains, 1016f), (ClimateRegion.Coast, 5f) })
+                foreach (float hour in new[] { 5.7f, 12.5f, 23.25f })
+                {
+                    var w = WeatherLayers.Apply(Climate.At(r, e, WeatherLayers.ClimateDay(0, day0, -1), hour), WeatherLayers.FromWord((int)Weather.Clear), Season.Fall, true);
+                    if (w.sky != SkyKind.Clear || WeatherLayers.AmbientOf(w) != AmbientKind.Clear || WeatherLayers.RoadOf(w.road) != SurfaceKind.Dry ||
+                        WeatherLayers.GroundOf(w) != GroundCover.Dry || WeatherLayers.SeasonOfDay(day0) != Season.Fall) Fail("a saved CLEAR stays as he left it", r + " " + hour);
+                }
+
             WeatherLayers.Separate = keepSep; WetLook.DampEven = keepEven;
             L.Insert(0, "WEATHER LAYERS: " + combos + " states (" + hours.Count + " hours x 8000 choices), " + (bad == 0 ? "ALL OK" : bad + " FAILED") + "\n");
             L.AppendLine("  road grip " + string.Join(" ", System.Array.ConvertAll(gripOfRoad, x => x.ToString("0.00"))) + " (dry damp wet slush snow frost ice), " +

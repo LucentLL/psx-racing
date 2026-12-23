@@ -619,8 +619,16 @@ namespace PSXRacing.City
         {
             string spec = !string.IsNullOrEmpty(RaceHandoff.CarSpecId) ? RaceHandoff.CarSpecId : CityFrontEnd.CarId();
             int hour = TimeOfDay.Current;
-            int weather = (int)Seasons.CurrentWeather;   // the bench's sky, else the pick
-            if (!CityFrontEnd.FillRace(venue, spec, hour, weather, out int scene))
+            // the weather it is now, layer by layer: the choices, a tool's word over them, and the day AUTO reads
+            var picks = RaceHandoff.Picks; int day = RaceHandoff.CalendarDay, climate = RaceHandoff.ClimateDay;
+            int word = RaceHandoff.WeatherOverride, sky = RaceHandoff.SkyOverride, road = RaceHandoff.RoadOverride; float rate = RaceHandoff.RainRateOverride;
+            bool ok = CityFrontEnd.FillRace(venue, spec, hour, picks, climate, out int scene);
+            if (ok)
+            {
+                RaceHandoff.CalendarDay = day; RaceHandoff.WeatherOverride = word;
+                RaceHandoff.SkyOverride = sky; RaceHandoff.RoadOverride = road; RaceHandoff.RainRateOverride = rate;
+            }
+            if (!ok)
             {
                 Debug.LogWarning("[RaceStarts] race " + venue + " is not in this build");
                 return;

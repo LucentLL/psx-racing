@@ -42,7 +42,6 @@ namespace PSXRacing.LifeSim
         // own IndexedDB (see tools\build-and-publish.ps1 -PagesDir).
         const string PrefCar = "psx.city.car";
         const string PrefHour = "psx.city.hour";
-        const string PrefWeather = "psx.city.weather";
 
         /// <summary>What the data on this page is, and whose. ODbL requires the
         /// OpenStreetMap line wherever the map is shown; the race HUD carries
@@ -153,6 +152,7 @@ namespace PSXRacing.LifeSim
                 case "car": BuildCarPage(); break;
                 case "carmake": BuildMakePage(); break;
                 case "options": BuildOptions(); break;
+                case "conditions": BuildConditions(); break;
                 case "result": BuildResult(); break;
                 case "event": BuildEvent(); break;
                 default: page = "drive"; BuildDrive(); break;
@@ -249,10 +249,7 @@ namespace PSXRacing.LifeSim
                 new Vector2(MenuKit.ColLeft(rx, w), ry), new Vector2(w, 48f),
                 () => { SetHour((Hour + 1) % TimeOfDay.Count); Rebuild(); }, 20), "hour");
             ry -= 54f;
-            Named(MenuKit.Button(body, "WEATHER:  " + WeatherName(WeatherPick), new Vector2(0.5f, 1f),
-                new Vector2(MenuKit.ColLeft(rx, w), ry), new Vector2(w, 48f),
-                () => { SetWeather((WeatherPick + 1) % 4); Rebuild(); }, 20), "weather");
-            ry -= 54f;
+            ConditionsDoor(ref ry, rx, w);
             Named(MenuKit.Button(body, "OPTIONS", new Vector2(0.5f, 1f),
                 new Vector2(MenuKit.ColLeft(rx, w), ry), new Vector2(w, 48f),
                 () => Go("options"), 20), "options");
@@ -295,6 +292,29 @@ namespace PSXRacing.LifeSim
         {
             eventVenue = venue;
             Go("event");
+        }
+
+        // =================== the conditions ===================
+        /// <summary>The five layers of the weather, as this front end remembers them.</summary>
+        static readonly ConditionsPage.Kept conditions = new ConditionsPage.Kept("psx.city");
+        /// <summary>The page the conditions were opened from.</summary>
+        string condBack = "drive";
+
+        void ConditionsDoor(ref float y, float x, float w)
+        {
+            var b = Named(MenuKit.Button(body, "CONDITIONS:  " + conditions.Line("Charlotte", Hour), new Vector2(0.5f, 1f),
+                new Vector2(MenuKit.ColLeft(x, w), y), new Vector2(w, 48f), () => { condBack = page; Go("conditions"); }, 20), "weather");
+            MenuKit.FitOneLine(b.GetComponentInChildren<Text>(), w - 20f);
+            y -= 54f;
+        }
+
+        void BuildConditions()
+        {
+            float y = -14f;
+            PageHeader(ref y, "CONDITIONS", () => { focusAfter = "Btn_weather"; Go(condBack); });
+            if (string.IsNullOrEmpty(focusAfter)) focusAfter = "Btn_cond_season";
+            ConditionsPage.Build(body, ColL, ColW, y, BodyH + y - MenuKit.ScrollPad,
+                conditions.HostFor("Charlotte", Hour, () => { focusAfter = MenuNav.Selected(body)?.name; Rebuild(); }));
         }
 
         // =================== the race card ===================
@@ -366,10 +386,7 @@ namespace PSXRacing.LifeSim
                 new Vector2(MenuKit.ColLeft(rx, w), ry), new Vector2(w, 48f),
                 () => { SetHour((Hour + 1) % TimeOfDay.Count); Rebuild(); }, 20), "hour");
             ry -= 54f;
-            Named(MenuKit.Button(body, "WEATHER:  " + WeatherName(WeatherPick), new Vector2(0.5f, 1f),
-                new Vector2(MenuKit.ColLeft(rx, w), ry), new Vector2(w, 48f),
-                () => { SetWeather((WeatherPick + 1) % 4); Rebuild(); }, 20), "weather");
-            ry -= 54f;
+            ConditionsDoor(ref ry, rx, w);
             var spec = Car();
             var carBtn = Named(MenuKit.Button(body, "CAR:  " + (spec != null ? spec.name.ToUpperInvariant() : "PICK A CAR"),
                 new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(rx, w), ry), new Vector2(w, 48f),
@@ -650,7 +667,7 @@ namespace PSXRacing.LifeSim
         /// just short of (DRIVE TO THE START), or -1 for the usual spawn.</param>
         void StartFreeRoam(int atVenue = -1)
         {
-            if (!FillFreeRoam(CarId(), Hour, WeatherPick, out int scene))
+            if (!FillFreeRoam(CarId(), Hour, conditions.Picks, conditions.Day, out int scene))
             {
                 Toast("CHARLOTTE IS NOT IN THIS BUILD");
                 return;
@@ -661,7 +678,7 @@ namespace PSXRacing.LifeSim
 
         void StartRace(int venue, bool trial = false)
         {
-            if (!FillRace(venue, CarId(), Hour, WeatherPick, out int scene))
+            if (!FillRace(venue, CarId(), Hour, conditions.Picks, conditions.Day, out int scene))
             {
                 Toast("THAT RACE IS NOT IN THIS BUILD");
                 return;
@@ -678,13 +695,19 @@ namespace PSXRacing.LifeSim
         /// through it under the CITY edition, so the test drives the front
         /// end's own request rather than a copy of it.
         /// </summary>
-        public static bool FillFreeRoam(string specId, int hour, int weather, out int scene)
+        public static bool FillFreeRoam(string specId, int hour, int weather, out int scene) =>
+            FillFreeRoam(specId, hour, WordOf(weather), 0, out scene);
+
+        /// <summary>The choices a one-word weather means (a tool's request); -1 = all on AUTO.</summary>
+        static WeatherPicks WordOf(int weather) => weather < 0 ? default : WeatherLayers.FromWord(Mathf.Clamp(weather, 0, 3));
+
+        public static bool FillFreeRoam(string specId, int hour, in WeatherPicks picks, int climateDay, out int scene)
         {
             scene = -1;
             if (!TrackCatalog.TryIndexOfShipped("Charlotte", out int roam)) return false;
             scene = TrackCatalog.SceneIndex(roam);
             if (!TrackCatalog.SceneShipped(scene)) return false;
-            FillCar(specId, hour, weather);
+            FillCar(specId, hour, picks, climateDay);
             RaceHandoff.FreeRoam = true;
             RaceHandoff.TrackIndex = roam;
             return true;
@@ -693,13 +716,16 @@ namespace PSXRacing.LifeSim
         /// <summary>The request for one of the city races, with a field
         /// drawn around the picked car. Nothing loaded; see
         /// <see cref="FillFreeRoam"/>.</summary>
-        public static bool FillRace(int venue, string specId, int hour, int weather, out int scene)
+        public static bool FillRace(int venue, string specId, int hour, int weather, out int scene) =>
+            FillRace(venue, specId, hour, WordOf(weather), 0, out scene);
+
+        public static bool FillRace(int venue, string specId, int hour, in WeatherPicks picks, int climateDay, out int scene)
         {
             scene = -1;
             if (!TrackCatalog.Offered(venue)) return false;
             scene = TrackCatalog.SceneIndex(venue);
             if (!TrackCatalog.SceneShipped(scene)) return false;
-            FillCar(specId, hour, weather);
+            FillCar(specId, hour, picks, climateDay);
             RaceHandoff.TrackIndex = venue;
             var spec = CarCatalog.Get(specId);
             // The career's draw, around this car at its sticker price and a
@@ -714,7 +740,7 @@ namespace PSXRacing.LifeSim
         /// car field at. FromLifeSim so the scene applies the car and a finish
         /// comes back to this scene; nothing on the far side asks for a career
         /// (Edition.HasCareer guards the fuel truck, the bench and the engine).</summary>
-        static void FillCar(string specId, int hour, int weather)
+        static void FillCar(string specId, int hour, in WeatherPicks picks, int climateDay)
         {
             RaceHandoff.ClearAll();
             RaceHandoff.FromLifeSim = true;
@@ -722,7 +748,7 @@ namespace PSXRacing.LifeSim
             RaceHandoff.CarSpecId = specId ?? "";
             RaceHandoff.StartFuelPct = 100f;
             RaceHandoff.TimeOfDayIndex = Mathf.Clamp(hour, 0, TimeOfDay.Count - 1);
-            RaceHandoff.WeatherOverride = Mathf.Clamp(weather, 0, 3);
+            RaceHandoff.Picks = picks; RaceHandoff.ClimateDay = climateDay;
             RaceHandoff.CalendarDay = 0;
         }
 
@@ -756,11 +782,6 @@ namespace PSXRacing.LifeSim
 
         static int Hour => Mathf.Clamp(PlayerPrefs.GetInt(PrefHour, TimeOfDay.Sunset), 0, TimeOfDay.Count - 1);
         static void SetHour(int h) { PlayerPrefs.SetInt(PrefHour, h); PlayerPrefs.Save(); }
-
-        static int WeatherPick => Mathf.Clamp(PlayerPrefs.GetInt(PrefWeather, (int)Weather.Clear), 0, 3);
-        static void SetWeather(int w) { PlayerPrefs.SetInt(PrefWeather, w); PlayerPrefs.Save(); }
-
-        static string WeatherName(int w) => ((Weather)Mathf.Clamp(w, 0, 3)).ToString().ToUpperInvariant();
 
         // =================== chrome bits ===================
         void PageHeader(ref float y, string title, UnityEngine.Events.UnityAction back)
@@ -865,6 +886,7 @@ namespace PSXRacing.LifeSim
             // B / Escape walks back towards the door, as MAIN's does.
             if (page == "carmake") Go("car");
             else if (page == "car") Go(carBack);
+            else if (page == "conditions") { focusAfter = "Btn_weather"; Go(condBack); }
             else if (page != "drive") Go("drive");
         }
     }

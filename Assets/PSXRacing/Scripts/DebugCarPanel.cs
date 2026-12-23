@@ -352,7 +352,7 @@ namespace PSXRacing
             // ---- footer: what the car is driving under, right now --------
             var agg = car != null ? DebugCarOps.HandicapLine(car)
                 : S == null ? TimeOfDay.Label(DebugWorldOps.Hour) + "  ·  " +
-                              DebugWorldOps.WeatherNames[(int)Seasons.CurrentWeather] + "  ·  " + DebugWorldOps.DateLine()
+                              Seasons.SkyLine(Seasons.Now) + "  ·  " + DebugWorldOps.DateLine()
                 : "";
             bool clean = car == null || car.faults.Count == 0 || agg == DebugCarOps.NoHandicap;
             var foot = MenuKit.Stretch(root, "Foot", new Vector2(0f, 0f), new Vector2(1f, 0f),
@@ -859,8 +859,9 @@ namespace PSXRacing
         /// The hour and the weather, as two rows of switches.
         ///
         /// The owner, 2026-09-21: "options in Debug mode to change time of
-        /// day, weather, and car mid-race." Every one of the seven hours and
-        /// every one of the four skies, whatever block the calendar is in —
+        /// day, weather, and car mid-race." Every one of the seven hours, the
+        /// weather's five layers each on its own (the CONDITIONS page, 2026-12-23)
+        /// and the date, whatever block the calendar is in —
         /// a BOOKED race keeps to its block's hours, a debug page does not.
         /// Nothing here is the save's: see <see cref="DebugWorldOps"/>.
         /// </summary>
@@ -868,7 +869,7 @@ namespace PSXRacing
         {
             float y = -8f;
             MenuKit.Label(content,
-                Clip(note ?? ("Changes land at once. RESTART RACE keeps them; the " +
+                Clip(note ?? (worldSub == 1 ? DebugWorldOps.LayersLine() : "Changes land at once. RESTART RACE keeps them; the " +
                               (Edition.HasCareer ? "house" : "menu") + " takes them back."),
                      LowerFit(ColW)),
                 MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
@@ -879,11 +880,12 @@ namespace PSXRacing
             float cellW = (ColW - Gap * (cols - 1)) / cols;
             const float CellH = 50f;
 
-            // (wet-look-1217) THE PAGE NEVER SCROLLS (the owner's rule, 12-13 / 12-14): the world's four rows
-            // are four screens, chosen on this strip; each screen fits the view whole at every shape.
-            string[] subNames = { "TIME OF DAY", "WEATHER", "ROAD", "DATE" };
-            float subW = (ColW - Gap * 3f) / 4f;
-            for (int i = 0; i < 4; i++)
+            // (wet-look-1217) THE PAGE NEVER SCROLLS (the owner's rule, 12-13 / 12-14): the world's rows
+            // are screens of their own, chosen on this strip; each screen fits the view whole at every shape.
+            string[] subNames = { "TIME OF DAY", "CONDITIONS", "DATE" };
+            if (worldSub >= subNames.Length) worldSub = 0;
+            float subW = (ColW - Gap * (subNames.Length - 1)) / subNames.Length;
+            for (int i = 0; i < subNames.Length; i++)
             {
                 int sIdx = i;
                 var sb = Named(MenuKit.Button(content, subNames[i], new Vector2(0.5f, 1f),
@@ -921,89 +923,28 @@ namespace PSXRacing
             }
             if (worldSub == 1)
             {
-            // ---- the weathers, and the calendar's own ---------------------
-            // The sky and what falls from it, as the climate's layers have
-            // them (2026-11-04: PARTLY CLOUDY, OVERCAST and STORM joined the
-            // old four). The road under them is the next row's.
-            int forced = DebugWorldOps.ForcedWeatherIndex;
-            bool calendar = DebugWorldOps.ForcedWeather < 0;
-            var rolled = Seasons.WeatherFor(Seasons.CurrentDay);
-            MenuKit.Label(content,
-                Clip("WEATHER   ·   " + Seasons.SkyLine(Seasons.Now) +
-                     (calendar ? "  (the calendar's own)" : "  (forced)"), CapsFit(ColW)), MenuKit.Tiny,
-                new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                MenuKit.Accent, ColW, height: 26f, bold: true);
-            y -= 32f;
-            // -1 first: the way back to what the day actually rolled.
-            // (wet-look-1217) every rain strength its own button, the chosen one lit; ten cells, so the row
-            // takes a fifth column where the page is wide enough for "PARTLY CLOUDY" uncut (two rows at
-            // 2000 px as before), else the page's own columns.
-            int wCols = cols;   // four across: every caption whole (five cut PARTLY CLOUDY at 2000 px)
-            float wCellW = (ColW - Gap * (wCols - 1)) / wCols;
-            for (int i = 0; i <= DebugWorldOps.Weathers.Length; i++)
+            // ---- the five layers, each on its own (weatherlayers-1223) ----
+            // The owner, 2026-11-04: "Road Conditions should be individually
+            // selectable in Debug now that they are decoupled from weather",
+            // and 2026-12-23: season, sky, ambient, road and ground, each its own.
+            var now = Seasons.Now;
+            int cal = DebugWorldOps.AutoDay;
+            float room = MenuKit.DesignHeight - 28f - HeaderH - FooterH - 2f + y - 6f;
+            y = ConditionsPage.Build(content, ColL, ColW, y, room, new ConditionsPage.Host
             {
-                int k = i - 1;
-                int col = i % wCols;
-                if (i > 0 && col == 0) y -= CellH + Gap;
-                string caption = k < 0
-                    ? "CALENDAR"   // what it rolled is on the line above
-                    : DebugWorldOps.Weathers[k].name;
-                var b = Named(MenuKit.Button(content, caption,
-                    new Vector2(0.5f, 1f),
-                    new Vector2(MenuKit.ColLeft(ColL + col * (wCellW + Gap), wCellW), y),
-                    new Vector2(wCellW, CellH), () =>
-                    {
-                        if (k < 0) DebugWorldOps.SetWeather(-1, -1, -1f);
-                        else DebugWorldOps.SetWeather(DebugWorldOps.Weathers[k].weather, DebugWorldOps.Weathers[k].sky, DebugWorldOps.Weathers[k].rate);
-                        note = k < 0 ? "the sky is the calendar's again"
-                                     : DebugWorldOps.Weathers[k].name + " — " + DebugWorldOps.LayersLine();
-                        Rebuild();
-                    }, 20), "weather_" + i);
-                if (k < 0 ? calendar : k == forced) MenuKit.MarkTab(b, true);
-            }
-            y -= CellH + 20f;
-
+                picks = DebugWorldOps.Picks, hour = DebugWorldOps.Hour,
+                set = p =>
+                {
+                    DebugWorldOps.SetPicks(p);
+                    note = null;
+                    Rebuild();
+                },
+                resolve = _ => now,   // the drive under the page already runs on them
+                autoDay = cal, autoSeason = WeatherLayers.SeasonOfDay(DebugWorldOps.Day > 0 ? DebugWorldOps.Day : RaceHandoff.ClimateDay),
+                stepDay = by => { DebugWorldOps.StepAutoDay(by); note = null; Rebuild(); },
+            }, heads: false);
             }
             if (worldSub == 2)
-            {
-            // ---- the road conditions, decoupled from the weather ---------
-            // The owner, 2026-11-04: "Road Conditions should be individually
-            // selectable in Debug now that they are decoupled from weather.
-            // I.e.: Season: Spring, Weather: Partly Cloudy, Road Conditions:
-            // Wet (from a recent rain)". The open road and the bridges alike.
-            int road = DebugWorldOps.ForcedRoad;
-            MenuKit.Label(content,
-                Clip("ROAD CONDITIONS   ·   " + Seasons.RoadWord(Seasons.Now.road) +
-                     (road < 0 ? "  (as the weather left it)" : "  (forced)"), CapsFit(ColW)), MenuKit.Tiny,
-                new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                MenuKit.Accent, ColW, height: 26f, bold: true);
-            y -= 32f;
-            for (int i = 0; i <= DebugWorldOps.RoadNames.Length; i++)
-            {
-                int r = i - 1;
-                int col = i % cols;
-                if (i > 0 && col == 0) y -= CellH + Gap;
-                string caption = r < 0 ? "AS THE WEATHER" : DebugWorldOps.RoadNames[r];
-                var b = Named(MenuKit.Button(content, Clip(caption, CapsFit(cellW - 16f)),
-                    new Vector2(0.5f, 1f),
-                    new Vector2(MenuKit.ColLeft(ColL + col * (cellW + Gap), cellW), y),
-                    new Vector2(cellW, CellH), () =>
-                    {
-                        DebugWorldOps.SetRoad(r);
-                        note = (r < 0 ? "the road is the weather's again" : "road " + DebugWorldOps.RoadNames[r]) +
-                               " — " + DebugWorldOps.LayersLine();
-                        Rebuild();
-                    }, 20), "road_" + i);
-                if (r == road) MenuKit.MarkTab(b, true);
-            }
-            y -= CellH + 12f;
-            MenuKit.Label(content, Clip(DebugWorldOps.LayersLine(), LowerFit(ColW)), MenuKit.Tiny,
-                new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
-                MenuKit.Dim, ColW, height: 26f);
-            y -= 38f;
-
-            }
-            if (worldSub == 3)
             {
             // ---- the date: the season's dress and the day's own weather ----
             // The owner, 2026-10-02: "the option to change Season/Date in Debug
@@ -1052,7 +993,7 @@ namespace PSXRacing
                 if (baked && day <= 0) MenuKit.MarkTab(b, true);
             }
             y -= CellH + 12f;
-            MenuKit.Label(content, Clip("The date picks the season's dress, and the day's weather when the sky is the calendar's.",
+            MenuKit.Label(content, Clip("The date picks the season's dress, and the weather of every layer that stands on AUTO.",
                                         LowerFit(ColW)), MenuKit.Tiny,
                 new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 MenuKit.Dim, ColW, height: 26f);

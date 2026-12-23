@@ -129,7 +129,7 @@ namespace PSXRacing
         {
             ("ALL ON AUTO", default),
             ("FALL SHOWER", new WeatherPicks((int)PSXRacing.Season.Fall, (int)SkyKind.PartlyCloudy, (int)AmbientKind.LightRain, (int)SurfaceKind.Damp, (int)GroundCover.Wet)),
-            ("SNOW, CLEAR ROAD", new WeatherPicks((int)PSXRacing.Season.Winter, (int)SkyKind.Clear, (int)AmbientKind.Clear, (int)SurfaceKind.Dry, (int)GroundCover.Snow)),
+            ("SNOW, DRY ROAD", new WeatherPicks((int)PSXRacing.Season.Winter, (int)SkyKind.Clear, (int)AmbientKind.Clear, (int)SurfaceKind.Dry, (int)GroundCover.Snow)),
             ("CLEAR AND DRY", new WeatherPicks(-1, (int)SkyKind.Clear, (int)AmbientKind.Clear, (int)SurfaceKind.Dry, (int)GroundCover.Dry)),
             ("AFTER THE RAIN", new WeatherPicks(-1, (int)SkyKind.PartlyCloudy, (int)AmbientKind.Clear, (int)SurfaceKind.Wet, (int)GroundCover.Wet)),
             ("SUMMER STORM", new WeatherPicks((int)PSXRacing.Season.Summer, (int)SkyKind.Storm, (int)AmbientKind.HeavyRain, (int)SurfaceKind.Wet, (int)GroundCover.Wet)),
@@ -148,6 +148,13 @@ namespace PSXRacing
             if (day <= 0) return PSXRacing.Season.Fall;
             int m = Climate.DateOf(day).Month;
             return m == 12 || m <= 2 ? PSXRacing.Season.Winter : m <= 5 ? PSXRacing.Season.Spring : m <= 8 ? PSXRacing.Season.Summer : PSXRacing.Season.Fall;
+        }
+
+        /// <summary>A front end's own day a step on, round and round the year.</summary>
+        public static int StepDay(int day, int by)
+        {
+            int first = Climate.DayNumber(new DateTime(1999, 1, 1));
+            return first + ((day - first + by) % 365 + 365) % 365;
         }
 
         /// <summary>

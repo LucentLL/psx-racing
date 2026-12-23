@@ -117,6 +117,9 @@ namespace PSXRacing
             public float clock;
             public int hour;
             public int weather;
+            /// <summary>The weather that was driven, a choice for each of its five layers (weatherlayers-1223), 0 on a tape
+            /// from before: then <see cref="weather"/> alone. Its own block after the samples, which older builds pass over.</summary>
+            public int layers;
             public string result = "";
             public int finishPos, fieldSize;
             /// <summary>Seconds to the next car at the line (the closest of the
@@ -367,6 +370,7 @@ namespace PSXRacing
             h.hour = TimeOfDay.Current;
             h.clock = TimeOfDay.ClockHours(TimeOfDay.Current);
             h.weather = (int)Seasons.CurrentWeather;
+            h.layers = WeatherLayers.Separate ? WeatherLayers.PicksOf(Seasons.Now, Seasons.Current).Pack() : 0;
 
             // The field: which recorded car is the player's, and what each is.
             h.playerIndex = 0;
@@ -653,6 +657,12 @@ namespace PSXRacing
                 w.Write(System.Text.Encoding.ASCII.GetBytes(Ext2Magic));
                 WriteCourse(w, h);
             }
+            // The weather's five layers: last, so a build that does not know the block has read the rest.
+            if (h.layers > 0)
+            {
+                w.Write(System.Text.Encoding.ASCII.GetBytes(Ext3Magic));
+                w.Write(h.layers);
+            }
             w.Flush();
         }
 
@@ -676,7 +686,7 @@ namespace PSXRacing
             catch (System.Exception e) { why = "UNREADABLE (" + e.GetType().Name + ")"; return null; }
         }
 
-        const string ExtMagic = "EXT1", Ext2Magic = "EXT2";
+        const string ExtMagic = "EXT1", Ext2Magic = "EXT2", Ext3Magic = "EXT3";
 
         static void WriteCourse(BinaryWriter w, Header h)
         {
@@ -778,6 +788,7 @@ namespace PSXRacing
                         for (int i = 0; i < nc; i++) h.cuts.Add(r.ReadSingle());
                     }
                     else if (m == Ext2Magic) ReadCourse(r, h);
+                    else if (m == Ext3Magic) h.layers = r.ReadInt32();
                     else break;
                 }
             }
@@ -869,7 +880,7 @@ namespace PSXRacing
             var h = new Header
             {
                 venueId = first.venueId, venueName = first.venueName,
-                day = first.day, clock = first.clock, hour = first.hour, weather = first.weather,
+                day = first.day, clock = first.clock, hour = first.hour, weather = first.weather, layers = first.layers,
                 finishPos = first.finishPos, fieldSize = first.fieldSize,
                 playerIndex = first.playerIndex,
                 montage = true, cuts = cuts,

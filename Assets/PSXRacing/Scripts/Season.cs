@@ -189,6 +189,14 @@ namespace PSXRacing
             return Resolve(day, hour, r, elev, RaceHandoff.WeatherOverride);
         }
 
+        /// <summary>The weather at a venue and hour with these choices and an AUTO day of the front end's own: what its page
+        /// shows before the drive. No calendar, no one-word weather.</summary>
+        public static WeatherNow AtPicks(string venueId, int hour, in WeatherPicks picks, int ownDay)
+        {
+            Climate.VenueOf(venueId, out var r, out float elev);
+            return Resolve(0, hour, r, elev, -1, picks, ownDay);
+        }
+
         static WeatherNow Resolve(int day, int hour, ClimateRegion r, float elev, int overrideW) =>
             Resolve(day, hour, r, elev, overrideW, RaceHandoff.Picks, RaceHandoff.ClimateDay);
 
@@ -571,7 +579,7 @@ namespace PSXRacing
             {
                 var a = WeatherLayers.AmbientOf(w); var g = WeatherLayers.GroundOf(w);
                 if (w.precip != PrecipKind.None) return s + ", " + WeatherLayers.Word(WeatherPicks.Ambient, (int)a);
-                return g == GroundCover.Snow ? s + ", SNOW ON GROUND" : g == GroundCover.PatchySnow ? s + ", PATCHY SNOW" : s;
+                return g == GroundCover.Snow ? s + ", SNOW ON GROUND" : g == GroundCover.PatchySnow ? s + ", PATCHY SNOW" : g == GroundCover.Wet ? s + ", WET GROUND" : s;
             }
             if (w.precip == PrecipKind.Rain) return s + (w.sky == SkyKind.Storm ? ", T-STORMS" : ", RAIN");
             if (w.precip == PrecipKind.Snow) return s + ", SNOW";

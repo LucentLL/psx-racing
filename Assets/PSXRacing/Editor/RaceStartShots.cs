@@ -155,9 +155,9 @@ namespace PSXRacing.EditorTools
             RaceStartShots.Check(rm != null && SceneManager.GetActiveScene().buildIndex == raceScene,
                 "START at the gate loads the 277 race", SceneManager.GetActiveScene().name);
             RaceStartShots.Check(RaceHandoff.CarSpecId == spec && RaceHandoff.TimeOfDayIndex == TimeOfDay.Night &&
-                                 RaceHandoff.WeatherOverride == (int)Weather.Rain && RaceHandoff.TrackIndex == uptown,
+                                 RaceHandoff.Picks.ambient == (int)AmbientKind.HeavyRain && RaceHandoff.TrackIndex == uptown,
                 "with the free-roam car, the hour and the weather",
-                RaceHandoff.CarSpecId + ", hour " + RaceHandoff.TimeOfDayIndex + ", weather " + RaceHandoff.WeatherOverride);
+                RaceHandoff.CarSpecId + ", hour " + RaceHandoff.TimeOfDayIndex + ", ambient " + RaceHandoff.Picks.ambient);
             RaceStartShots.Check(CityRaceStarts.Gates.Count == 0, "no gates in the race scene", CityRaceStarts.Gates.Count + "");
             yield return Settle(2f);
             yield return Shot("race_grid");
