@@ -28,6 +28,9 @@ VIEWS = [(0, .28, 5, .45), (0, .75, 5, .5), (0, 1.6, 5.5, .5), (0, 2.6, 5, .5), 
          (-60, 1.5, 5.2, .5), (60, 1.5, 5.2, .5), (-90, .7, 5.5, .55), (90, .7, 5.5, .55), (-120, 1.5, 5.2, .5), (120, 1.5, 5.2, .5),
          (-125, .3, 5, .45), (125, .3, 5, .45), (-150, .3, 5, .45), (150, .3, 5, .45), (-150, 1.2, 5.3, .55), (150, 1.2, 5.3, .55),
          (180, .12, 4.5, .4), (180, .28, 5, .45), (180, .8, 5, .55), (180, 2.0, 6.2, .6), (180, 2.8, 5, .6), (-168, .9, 5, .5), (168, .9, 5, .5)]
+# from underneath: only fronts count here (an outward floor is met by its front from below; it must never be turned because an open
+# wheel arch lets one look down onto its back), and nothing seen by its back from below is a fault
+BELOW = [(0, -2.2, 3.5, .3), (180, -2.2, 3.5, .3), (90, -2.2, 2.5, .3), (-90, -2.2, 2.5, .3), (20, -1, 4.5, .4), (-160, -1, 4.5, .4)]
 
 
 def read(path):
@@ -52,7 +55,7 @@ def seen(T, W=1300, H=780):
     """pixels in which each face is the nearest one, by its front and by its back"""
     n = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); N = len(T); fs = np.zeros(N, int); bs = np.zeros(N, int)
     S = W * 1.02
-    for yaw, h, dist, th in VIEWS:
+    for at, (yaw, h, dist, th) in enumerate(VIEWS + BELOW):
         a = math.radians(yaw); f = np.array([math.sin(a), 0, -math.cos(a)]); eye = f * dist + [0, h, 0]
         w = np.array([0, th, 0]) - eye; w /= np.linalg.norm(w); r = np.cross(w, [0, 1, 0]); r /= np.linalg.norm(r); u = np.cross(r, w)
         q = T - eye; z = np.maximum(q @ w, .05); X = W / 2 + S * (q @ r) / z; Y = H / 2 - S * (q @ u) / z; iz = 1 / z
@@ -68,7 +71,7 @@ def seen(T, W=1300, H=780):
             C = 1 - A - B; Q = np.where((A >= 0) & (B >= 0) & (C >= 0), A * iz[i, 0] + B * iz[i, 1] + C * iz[i, 2], 0)
             s = zb[y0[i]:y1[i] + 1, x0[i]:x1[i] + 1]; k = Q > s + 1e-7
             if k.any(): s[k] = Q[k]; ib[y0[i]:y1[i] + 1, x0[i]:x1[i] + 1][k] = i
-        c = np.bincount(ib[ib >= 0], minlength=N); fs += np.where(front, c, 0); bs += np.where(front, 0, c)
+        c = np.bincount(ib[ib >= 0], minlength=N); fs += np.where(front, c, 0); bs += np.where(front, 0, c) * (at < len(VIEWS))
     return fs, bs
 
 
