@@ -37,6 +37,12 @@ namespace PSXRacing.City
             var ta = KeepBytes == null ? Resources.Load<TextAsset>(KeepResName) : null;
             byte[] b = KeepBytes ?? (ta != null ? ta.bytes : null); if (ta != null) Resources.UnloadAsset(ta);
             if (b == null || b.Length < 16) { KeepReport = "no file"; if (KeepBytes == null) Debug.LogError("[City] " + KeepResName + ".bytes is not in Resources: rail, noise walls and bridges follow the moved lawns (BldgKeepGround.Bake)"); return; }
+            try { KeepRead(map, b); } catch (System.Exception ex) { keepK = null; keepCls = null; keepSlab = null; keepSum = null; KeepReport = "damaged: " + ex.Message; Debug.LogError("[City] " + KeepResName + ".bytes: " + KeepReport); return; }
+            if (keepK != null) Debug.Log("[City] SMALL BUILDINGS: the ground by rail, noise walls and bridges as it was: " + KeepReport);
+        }
+
+        static void KeepRead(CityMap map, byte[] b)
+        {
             using (var r = new BinaryReader(new MemoryStream(b)))
             {
                 uint m = r.ReadUInt32(), gh = r.ReadUInt32(); int n = r.ReadInt32(), s = r.ReadInt32();
@@ -53,7 +59,6 @@ namespace PSXRacing.City
                 keepSum = new float[2 * KeepGroups]; for (int k = 0; k < keepSum.Length; k++) keepSum[k] = r.ReadSingle();
                 KeepReport = $"{n} corners ({pads} by a building), {s} rail stations on a car park, {(keepCls == null ? 0 : keepCls.Length)} streets' kerbs";
             }
-            Debug.Log("[City] SMALL BUILDINGS: the ground by rail, noise walls and bridges as it was: " + KeepReport);
         }
 
         /// <summary>Is this corner's height kept, and what is it? <paramref name="nat"/>: the land there with today's roads: the file holds what the
