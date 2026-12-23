@@ -4147,7 +4147,7 @@ Shader "PSX/Lit"
                 float w = PSXWetAmount(wetMat, N, i.wpos, eyeDist);
                 if (w > 0.0) tex.rgb *= 1.0 - WET_DARKEN * w;
             #ifdef PSX_HD
-                if (asphOn > 0.5) tex.rgb *= 1.0 - ASPH_WET * saturate(w) * (1.0 - rbPaint) * (1.0 - _PSXNight);   // (asphalt-1221) a paler road is not a paler wet road
+                if (asphOn > 0.5) tex.rgb *= lerp(PSXAsphWet(w), 1.0, rbPaint);   // (asphalt-1221) a paler road is not a paler wet road
             #endif
                 w *= PSXWetGloss(i.wpos);
                 // SNOW AND SLUSH ON THE ROAD (weather layers): an untreated
