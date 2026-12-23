@@ -55,16 +55,15 @@ namespace PSXRacing.LifeSim
             if (tex != null) PsPicture(body, "PartPic", tex, ColL + 5f, y - 5f, lw - 10f, ph - 10f, Color.white, true);
             else PsIcon(body, PartShop.GroupIcon(line.group), ColL + (lw - ph * 0.6f) * 0.5f, y - ph * 0.2f, ph * 0.6f, PsSlot);
             float ly = y - ph - 10f;
-            MenuKit.Para(body, PartShop.About(spec, line, stage), slack > 80f ? 22 : 20, new Vector2(0.5f, 1f), new Vector2(ColL + 4f, ly), out float aboutH,
-                TextAnchor.UpperLeft, Color.white, lw - 8f).gameObject.name = "PartAbout";
-            ly -= aboutH + 6f;
-            string aside = PsAside(car, spec, line, stage);
-            if (aside != "")
-            {
-                var t = MenuKit.Para(body, aside, 20, new Vector2(0.5f, 1f), new Vector2(ColL + 4f, ly), out float ah, TextAnchor.UpperLeft, MenuKit.Accent, lw - 8f);
-                t.gameObject.name = "PartAside";
-                if (ly - ah < PsFloor - 1f) t.gameObject.SetActive(false);   // no room for it under a long text: it is a hint, not a rule
-            }
+            // One block of text, the hint in it as the last line: where a word wraps depends on the screen, and two
+            // blocks placed by a measured height lay over each other at 3840 x 2160 (seen 12-22).
+            string about = PartShop.About(spec, line, stage), aside = PsAside(car, spec, line, stage);
+            string all = aside == "" ? about : about + "\n<color=#" + ColorUtility.ToHtmlStringRGB(MenuKit.Accent) + ">" + aside + "</color>";
+            var told = MenuKit.Para(body, all, slack > 80f ? 22 : 20, new Vector2(0.5f, 1f), new Vector2(ColL + 4f, ly), out float toldH,
+                TextAnchor.UpperLeft, Color.white, lw - 8f);
+            told.supportRichText = true;
+            if (aside != "" && ly - toldH - 24f < PsFloor) told.text = about;   // no room (one line to spare): it is a hint, not a rule
+            told.gameObject.name = "PartAbout";
 
             // ---- the right: the chain, the numbers, the ways, the button ----
             float x = ColL + lw + 18f, w = ColR - x;
