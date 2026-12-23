@@ -97,7 +97,7 @@ namespace PSXRacing.EditorTools
                             var tex = CarDotsShots.Render(qCam, Object.FindFirstObjectByType<PSXCameraOutput>(), true);
                             var cut = QCut(tex, qCam, car.wheelHubs[1].position, out int w);
                             for (int r = 0; r < w; r++) System.Array.Copy(cut, r * w, strip, r * w * QFrames + f * w, w);
-                            if (f == 0 && mph != 20)
+                            if (f == 0)
                             {
                                 QAim(5.4f, 2.6f, 0.75f, 40f);
                                 Object.Destroy(tex);
