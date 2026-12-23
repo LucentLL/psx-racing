@@ -176,10 +176,14 @@ namespace PSXRacing.EditorTools
             Log($"BAKED LIGHT  the town's night flag: {(TnOn ? $"on; {zero} meshes that share its materials dark" : $"off; taken from {off} materials")}");
         }
 
+        /// <summary>(12-23) A shop's own lamps on its goods by day, as a share of what they give after dark; and the night's own light on the town's
+        /// walls (PSX/Lit reads it from the tint's alpha: this for a dark wall, a third of the gain for a white one).</summary>
+        internal const float TnDayShare = 0.30f, TnWallLift = 3.0f;
+
         /// <summary>A material of the town takes its vertices' night light (or, for the older towns, takes none).</summary>
         static void TnMat(Material m, bool lit)
         {
-            if (m == null || !m.HasProperty("_NightVtx")) return; float v = m.GetFloat("_NightVtx"), w = lit ? 2f : v > 1.5f ? 0f : v; if (lit) m.SetColor("_NightTint", new Color(1f, 0.84f, 0.60f)); if (v == w) return;
+            if (m == null || !m.HasProperty("_NightVtx")) return; float v = m.GetFloat("_NightVtx"), w = lit ? 2f : v > 1.5f ? 0f : v; if (lit) m.SetColor("_NightTint", new Color(1f, 0.84f, 0.60f, TnWallLift)); if (v == w) return;
             m.SetFloat("_NightVtx", w); EditorUtility.SetDirty(m);
         }
 

@@ -272,7 +272,7 @@ namespace PSXRacing.EditorTools
         static int Town2Wall(TownBuf buf, Vector3 a, Vector3 c, Vector3 dir, Vector3 outN, float len, float floorY, float top,
                              int floors, float storey, Town2Style st, bool street, bool porchFront, bool faceRoad)
         {
-            int openings = 0;
+            int openings = 0; mkOnPorch = porchFront;
             string W = st.wall, T = st.trim;
             const float tile = 4f;
             Vector3 P(float s, float y, float o = 0f) => new Vector3(a.x + dir.x * s + outN.x * o, y, a.z + dir.z * s + outN.z * o);
@@ -314,6 +314,12 @@ namespace PSXRacing.EditorTools
                     int nb = Mathf.FloorToInt((len - 0.7f) / st.bay);
                     float start = (len - nb * st.bay) * 0.5f;
                     int doorBay = (f == 0 && porchFront && st.type == 0 && nb >= 1) ? nb / 2 : -1;
+                    // (12-23, TOWN 3) no room before it for a porch (the road): a door there only with steps of its own, else a window
+                    if (mkWalls && doorBay >= 0)
+                    {
+                        Vector3 dq = P(start + st.bay * (doorBay + 0.5f), y0), dw = dq + outN * 2.3f;
+                        if (StageCorridor(dw.x, dw.z, RoadWidth * 0.5f + 1.6f, out _)) { int room = MkDoorRoom(dq, outN, y0); if (room < 0) { doorBay = -1; mkNoDoor++; } else if (room > 0) mkGenDoors.Add((dq, dir, outN)); }
+                    }
                     for (int k = 0; k < nb; k++)
                     {
                         float cx = start + st.bay * (k + 0.5f);
@@ -321,7 +327,14 @@ namespace PSXRacing.EditorTools
                         {
                             // a motel room: its door, then its window
                             float dx = cx - 0.75f, wx = cx + 0.7f;
-                            holes.Add(new Town2Hole { s0 = dx - 0.46f, s1 = dx + 0.46f, y0 = y0 + 0.02f, y1 = y0 + 2.1f, depth = 0.10f, kind = 'd', cell = st.door, casing = true });
+                            // (12-23, TOWN 3) a room's door only where one can leave by it: the lodge's lake side had a row of them 2.7 m up
+                            int room = mkWalls && !porchFront ? MkDoorRoom(P(dx, y0), outN, y0) : 0;
+                            if (room < 0) mkNoDoor++;
+                            else
+                            {
+                                holes.Add(new Town2Hole { s0 = dx - 0.46f, s1 = dx + 0.46f, y0 = y0 + 0.02f, y1 = y0 + 2.1f, depth = 0.10f, kind = 'd', cell = st.door, casing = true });
+                                if (room > 0) mkGenDoors.Add((P(dx, y0), dir, outN));
+                            }
                             holes.Add(new Town2Hole { s0 = wx - ww * 0.5f, s1 = wx + ww * 0.5f, y0 = y0 + sill, y1 = y0 + sill + wh, depth = 0.12f, kind = 'w', cell = st.win, casing = true, sill = true });
                         }
                         else if (k == doorBay)

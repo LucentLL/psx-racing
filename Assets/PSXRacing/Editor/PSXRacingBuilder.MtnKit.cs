@@ -83,6 +83,42 @@ namespace PSXRacing.EditorTools
             return true;
         }
 
+        /// <summary>
+        /// (12-23) THE KIT'S COLLIDER BOXES ARE ITS WALLS: a car drove through the board walk before a shop, its bays, the porch posts and the
+        /// rails up to the wall. Those pieces of the model get boxes of their own, found by their shape.
+        /// </summary>
+        static void MkMoreSolids(MkModel m)
+        {
+            if (!m.sec.TryGetValue("LOD0", out var L) || m.boxes.Count == 0) return;
+            var piece = new List<(string mat, Bounds b)>();
+            foreach (var pr in L)
+            {
+                if (pr.mat == "COLLISION" || pr.mat == "GlassCover" || pr.mat == "Tin" || pr.mat.StartsWith("EMIT")) continue;
+                var par = new int[pr.p.Length]; for (int i = 0; i < par.Length; i++) par[i] = i; int Fd(int i) { while (par[i] != i) i = par[i] = par[par[i]]; return i; }
+                var by = new Dictionary<(int, int, int), int>();
+                for (int i = 0; i < pr.p.Length; i++) { var k = (Mathf.RoundToInt(pr.p[i].x * 200f), Mathf.RoundToInt(pr.p[i].y * 200f), Mathf.RoundToInt(pr.p[i].z * 200f)); if (by.TryGetValue(k, out int o)) par[Fd(i)] = Fd(o); else by[k] = i; }
+                for (int i = 0; i + 2 < pr.idx.Length; i += 3) { par[Fd(pr.idx[i])] = Fd(pr.idx[i + 1]); par[Fd(pr.idx[i + 1])] = Fd(pr.idx[i + 2]); }
+                var box = new Dictionary<int, Bounds>(); for (int i = 0; i < pr.p.Length; i++) { int r = Fd(i); if (box.TryGetValue(r, out var b)) { b.Encapsulate(pr.p[i]); box[r] = b; } else box[r] = new Bounds(pr.p[i], Vector3.zero); }
+                foreach (var b in box.Values) piece.Add((pr.mat, b));
+            }
+            void Add(Vector3 lo, Vector3 hi)
+            {
+                foreach (var b in m.boxes) if (lo.x > b.min.x - 0.07f && hi.x < b.max.x + 0.07f && lo.z > b.min.z - 0.07f && hi.z < b.max.z + 0.07f && hi.y < b.max.y + 0.07f) return;
+                m.boxes.Add(new Bounds((lo + hi) * 0.5f, hi - lo));
+            }
+            // the floor a porch or a board walk stands on
+            float F = 0f;
+            foreach (var (mat, b) in piece)
+                if ((mat == "Deck" || mat == "Stone" || mat == "Cast") && b.size.x > 1.2f && b.size.z > 1.2f && b.max.y < 0.75f && b.max.y > -0.15f) { F = Mathf.Max(F, b.max.y); Add(new Vector3(b.min.x, -0.8f, b.min.z), b.max); }
+            foreach (var (mat, b) in piece)
+            {
+                Vector3 s = b.size; bool foot = b.min.y < F + 0.15f && b.max.y > F + 0.4f;
+                if (foot && s.x < 0.55f && s.z < 0.55f && s.x > 0.07f && s.z > 0.07f && s.y > 0.6f) Add(new Vector3(b.min.x, F, b.min.z), new Vector3(b.max.x, F + 2f, b.max.z));                                   // a post
+                else if (foot && s.x > 1f && s.z < 0.2f && s.y < 1.1f && b.min.z > 0f) Add(new Vector3(b.min.x, F, b.min.z - 0.3f), new Vector3(b.max.x, F + 2.4f, b.max.z));                                  // a shop's bay
+                else if (s.y < 0.16f && b.min.y > F + 0.7f && b.min.y < F + 1.15f && (s.x > 0.5f && s.z < 0.2f || s.z > 0.5f && s.x < 0.2f)) Add(new Vector3(b.min.x, F, b.min.z), b.max);                       // a hand rail
+            }
+        }
+
         static MkModel MkRead(string file, string name)
         {
             var m = new MkModel { name = name };
@@ -112,6 +148,7 @@ namespace PSXRacing.EditorTools
                 }
                 m.sec[sec] = l;
             }
+            MkMoreSolids(m);
             if (name.StartsWith("mtn_shopfront")) MkSplitFront(m);
             // (the farmhouse's own four steps end 0.7 m under its porch: on a slope they hung in the air - the builder's own go down to the ground)
             if (name == MkFarm)
@@ -214,7 +251,7 @@ namespace PSXRacing.EditorTools
                 var mask = win ? AssetDatabase.LoadAssetAtPath<Texture2D>(MkGen + "mk_sash_night.png") : face ? AssetDatabase.LoadAssetAtPath<Texture2D>(MkGen + "mk_face_night.png") : null;
                 m.SetTexture("_NightMask", mask); m.SetFloat("_NightWin", mask != null ? 1f : 0f);
                 // (2: its own colours and nothing over them - PSX/Lit)
-                if (m.HasProperty("_NightFace")) m.SetFloat("_NightFace", face && mask != null ? 2f : 0f);
+                if (m.HasProperty("_NightFace")) m.SetFloat("_NightFace", face && mask != null ? r.tex.StartsWith("mk_stock") || r.tex == "mk_display" ? 2f + TnDayShare : 2f : 0f);
                 // a shop's own lights by day: its display stood in the recess's shade alone, near black at noon
                 if (m.HasProperty("_Emission")) m.SetFloat("_Emission", r.tex.StartsWith("mk_stock") || r.tex == "mk_display" ? 0.22f : 0f);
             }
@@ -500,9 +537,16 @@ namespace PSXRacing.EditorTools
         /// (0.55 m at most from the building's own floor).</summary>
         static void MkFloors(List<MkSlot> slots, Vector3 a, Vector3 dir, float floorY0, float dist, float st)
         {
+            Vector3 outN = new Vector3(-dir.z, 0f, dir.x);
             foreach (var s in slots)
+            {
                 s.floorY = slots.Count > 1 && world.stage == StagePrefix && WorldOnStreet(st) && dist < 32f
                          ? Mathf.Clamp(stageWp[Town3StationNear(a + dir * (s.s0 + s.w * 0.5f), st)].y + 0.15f, floorY0 - 0.55f, floorY0 + 0.55f) : floorY0;
+                // (12-23) never lower than the ground before it, a metre at most: four shops in Bat Cave stood with their doors half in the bank, the
+                // steps from the street climbing over their sills
+                float gF = float.MinValue; foreach (float u in new[] { 0.2f, 0.5f, 0.8f }) foreach (float o in new[] { 1.5f, 2.2f }) { Vector3 q = a + dir * (s.s0 + s.w * u) + outN * o; gF = Mathf.Max(gF, DrapeY(q.x, q.z)); }
+                if (gF + 0.08f > s.floorY + 0.05f) { s.floorY = Mathf.Min(gF + 0.08f, Mathf.Max(s.floorY, floorY0 + 1.1f)); mkRaised++; }
+            }
         }
 
         /// <summary>How far behind the street wall's line a front's own walls end, and its roof (the building's go on from there).</summary>
@@ -609,6 +653,7 @@ namespace PSXRacing.EditorTools
                          new Vector2(0, foot * 0.5f), new Vector2(0, top * 0.5f), new Vector2(L * 0.5f, top * 0.5f), new Vector2(L * 0.5f, foot * 0.5f));
             }
             Side(f0, f1); Side(b0, f0); Side(f1, b1);
+            if (stepCv != null) { Vector3 c = (f0 + f1 + b0 + b1) * 0.25f; c.y = (foot + top) * 0.5f; MsBoxCollide(stepCv, stepCt, c, dir, outN, Vector3.Distance(Flat3(f0), Flat3(f1)) * 0.5f, (top - foot) * 0.5f, back * 0.5f); }
             mkSkirts++;
         }
 
@@ -652,6 +697,8 @@ namespace PSXRacing.EditorTools
                 }
             }
             t3wDoors.Add((At(tr[tr.Count - 1], 0f), dir, outN, width));
+            if (stepCv != null) MkWedge(stepCv, stepCt, mid, dir, outN, width * 0.5f, floorY - 0.02f, y, tr[tr.Count - 1].x + 0.15f, Gs(s0) - 0.3f);
+            if (stepCv != null && tr.Count >= 4) foreach (float sd in new[] { -1f, 1f }) MkWedge(stepCv, stepCt, mid + dir * (sd * width * 0.5f), dir, outN, 0.05f, floorY + 0.9f, y + 0.9f, tr[tr.Count - 1].x, Gs(s0) - 0.3f);   // (its hand rails)
             mkStepRuns++;
             return true;
         }
@@ -671,7 +718,49 @@ namespace PSXRacing.EditorTools
             return mkDoorU[m.name] = l;
         }
 
-        static int mkNoSteps;
+        /// <summary>A sloping solid for a flight of steps: from <paramref name="y0"/> at the wall to <paramref name="y1"/> at <paramref name="run"/> m out.</summary>
+        static void MkWedge(List<Vector3> cv, List<int> ct, Vector3 mid, Vector3 dir, Vector3 outN, float hw, float y0, float y1, float run, float foot)
+        {
+            if (Vector3.Dot(Vector3.Cross(dir, Vector3.up), outN) < 0f) dir = -dir;   // (its faces look out whichever way round the axes are)
+            int i0 = cv.Count;
+            for (int k = 0; k < 8; k++) { Vector3 p = mid + dir * ((k & 1) != 0 ? hw : -hw) + outN * ((k & 4) != 0 ? run : 0f); cv.Add(new Vector3(p.x, (k & 2) == 0 ? foot : (k & 4) != 0 ? y1 : y0, p.z)); }
+            foreach (int k in new[] { 0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5, 2, 6, 7, 2, 7, 3 }) ct.Add(i0 + k);
+        }
+
+        /// <summary>Whether one can leave a door whose sill stands at (mid, floorY): 0 = a step at most, 1 = with steps that have room, -1 = not (the
+        /// ground stands before it, lies too deep under it, or the steps would stand in a road): such a door is not made (12-23).</summary>
+        static int MkDoorRoom(Vector3 mid, Vector3 outN, float floorY)
+        {
+            Vector3 q = mid + outN * 0.7f; if (DrapeY(q.x, q.z) > floorY + 0.12f) return -1;
+            return !MkFlight(mid, outN, floorY, out int n, out float g, out Vector3 far) ? floorY - g > 1.9f ? -1 : 0 : MkFlightClear(far, RoadWidth * 0.5f) ? 1 : -1;
+        }
+        static bool MkFlight(Vector3 mid, Vector3 outN, float floorY, out int n, out float g, out Vector3 far)
+        {
+            n = 0; g = 0f; far = mid;
+            for (int it = 0; it < 3; it++)
+            {
+                far = mid + outN * (0.3f * Mathf.Max(1, n)); g = DrapeY(far.x, far.z) + 0.05f;
+                int k = Mathf.CeilToInt((floorY - g) / 0.18f) - 1; if (k == n) break; n = Mathf.Clamp(k, 0, 9);
+            }
+            return !(n < 1 || floorY - g < 0.24f || floorY - g > 1.9f);
+        }
+        // (12-23: a private drive or lot along the wall is what these doors open on: steps may stand on its edge where 2.8 m of it stay free)
+        static bool MkFlightClear(Vector3 far, float halfW) => !(StageCorridor(far.x, far.z, halfW + 1.2f, out _) || OnWorldRoad(far.x, far.z, 0.7f, true) && !WorldDriveEdge(far.x, far.z, 2.8f));
+
+        static int mkNoSteps, mkRaised, mkNoDoor;
+        /// <summary>The ground a house's street side stands in: the highest along it, at its wall and a porch's depth before it.</summary>
+        static float MkFrontGround(List<Vector3> ring, Vector3 toRoad)
+        {
+            float g = float.MinValue;
+            for (int i = 0; i < ring.Count; i++)
+            {
+                Vector3 a = ring[i], e = Flat3(ring[(i + 1) % ring.Count] - a); float L = e.magnitude; if (L < 2.4f) continue; Vector3 o = new Vector3(-e.z, 0f, e.x) / L; if (Vector3.Dot(o, toRoad) < 0.5f) continue;
+                for (float s = 0.6f; s < L; s += 1.5f) foreach (float d in new[] { 0.2f, 1.8f }) { Vector3 q = a + e * (s / L) + o * d; g = Mathf.Max(g, DrapeY(q.x, q.z)); }
+            }
+            return g;
+        }
+        /// <summary>The wall at hand has the porch: its doors open on it.</summary>
+        static bool mkOnPorch;
         static List<Vector3> stepCv; static List<int> stepCt;   // the collision mesh of the block at hand
         /// <summary>The doors of the shopfronts the generator made in the building at hand (their sills), for <see cref="MkGenSteps"/>.</summary>
         static readonly List<(Vector3 p, Vector3 dir, Vector3 outN)> mkGenDoors = new List<(Vector3, Vector3, Vector3)>();
@@ -688,15 +777,9 @@ namespace PSXRacing.EditorTools
         /// </summary>
         static bool MkStoneSteps(TownBuf buf, List<Vector3> cv, List<int> ct, Vector3 mid, Vector3 dir, Vector3 outN, float floorY, float width, float halfW)
         {
-            t3wSteps.Add(mid); t3wDoors.Add((mid, dir, outN, Mathf.Min(width, 1.8f))); const float run = 0.3f; int n = 0; float g = 0f; Vector3 far = mid;
-            for (int it = 0; it < 3; it++)
-            {
-                far = mid + outN * (run * Mathf.Max(1, n)); g = DrapeY(far.x, far.z) + 0.05f;
-                int k = Mathf.CeilToInt((floorY - g) / 0.18f) - 1; if (k == n) break; n = Mathf.Clamp(k, 0, 9);
-            }
-            if (n < 1 || floorY - g < 0.24f || floorY - g > 1.9f) return false;
-            // (12-23: a private drive or lot along the wall is what these doors open on: steps may stand on its edge where 2.8 m of it stay free)
-            if (StageCorridor(far.x, far.z, halfW + 1.2f, out _) || OnWorldRoad(far.x, far.z, 0.7f, true) && !WorldDriveEdge(far.x, far.z, 2.8f)) { mkNoSteps++; return false; }
+            t3wSteps.Add(mid); t3wDoors.Add((mid, dir, outN, Mathf.Min(width, 1.8f))); const float run = 0.3f;
+            if (!MkFlight(mid, outN, floorY, out int n, out float g, out Vector3 far)) return false;
+            if (!MkFlightClear(far, halfW)) { mkNoSteps++; return false; }
             float rise = (floorY - g) / (n + 1), hw = width * 0.5f;
             for (int k = 0; k < n; k++)
             {
@@ -709,6 +792,7 @@ namespace PSXRacing.EditorTools
                     Vector3 s0 = mid + dir * (sd * (hw - 0.06f)) + outN * 0.06f, s1 = s0 + outN * (run * n - 0.16f); s0.y = floorY; s1.y = g + rise;
                     Vector3 up = Vector3.up * 0.88f; MkBeam(buf, "mkm:Charcoal", s0 + up, s1 + up, 0.022f, 0.022f);
                     foreach (var q in new[] { s0, s1 }) buf.Box("mkm:Charcoal", q + up * 0.5f - Vector3.up * 0.04f, dir, Vector3.up, outN, 0.018f, 0.47f, 0.018f);
+                    MkWedge(cv, ct, mid + dir * (sd * (hw - 0.06f)), dir, outN, 0.04f, floorY + 0.86f, g + rise + 0.86f, run * n - 0.08f, g - 0.3f);
                 }
             // a ramp for the car's tyres and the player's feet
             var M = Matrix4x4.TRS(new Vector3(mid.x, floorY, mid.z), Quaternion.LookRotation(outN, Vector3.up), Vector3.one); int i0 = cv.Count;
@@ -943,8 +1027,8 @@ namespace PSXRacing.EditorTools
             int doors = W >= 3.4f ? Mathf.Max(1, Mathf.RoundToInt(W / 7.5f)) : 0; const float dw = 1.0f;
             var cuts = new List<Vector2>();   // the display runs between the doors
             float prev = s0; var doorAt = new List<float>();
-            for (int k = 0; k < doors; k++) { float c = s0 + W * (k + 0.5f) / doors; doorAt.Add(c); cuts.Add(new Vector2(prev, c - dw * 0.5f - 0.06f)); prev = c + dw * 0.5f + 0.06f; }
-            cuts.Add(new Vector2(prev, s1));
+            for (int k = 0; k < doors; k++) { float c = s0 + W * (k + 0.5f) / doors; if (!mkOnPorch && MkDoorRoom(P(c, y0, 0f), outN, y0) < 0) { mkNoDoor++; continue; } doorAt.Add(c); cuts.Add(new Vector2(prev, c - dw * 0.5f - 0.06f)); prev = c + dw * 0.5f + 0.06f; }
+            cuts.Add(new Vector2(prev, s1)); doors = doorAt.Count;
             // (12-23) one trade a shop: a door with the windows on both its sides; the next door another one. A building's side window shows what its front sells
             var trades = new int[Mathf.Max(1, doors)];
             for (int k = 0; k < trades.Length; k++)
@@ -990,11 +1074,11 @@ namespace PSXRacing.EditorTools
             mkGenFronts++;
         }
 
-        static void MkCounters() { mkFronts = mkBays = mkCabins = mkInns = mkChurches = mkSkirts = mkStepRuns = mkSashes = mkGenFronts = mkCut = mkNoSteps = 0; mkTris = 0; mkUse.Clear(); mkShops.Clear(); mkBoardAt.Clear(); mkGenTrade = -1; }
+        static void MkCounters() { mkFronts = mkBays = mkCabins = mkInns = mkChurches = mkSkirts = mkStepRuns = mkSashes = mkGenFronts = mkCut = mkNoSteps = mkRaised = mkNoDoor = 0; mkTris = 0; mkUse.Clear(); mkShops.Clear(); mkBoardAt.Clear(); mkGenTrade = -1; }
         static string MkSummary()
         {
             var l = new List<string>(); foreach (var kv in mkUse) if (!kv.Key.StartsWith("own")) l.Add(kv.Key.Replace("mtn_", "").Replace("_kit", "") + " " + kv.Value);
-            return $"THE KIT: {mkFronts} street fronts of {mkBays} shops, {mkCabins} cabins, {mkInns} inn, {mkChurches} churches ({string.Join(", ", l)}); {mkTris} kit triangles, {mkNoSteps} doors with no room for steps; " +
+            return $"THE KIT: {mkFronts} street fronts of {mkBays} shops, {mkCabins} cabins, {mkInns} inn, {mkChurches} churches ({string.Join(", ", l)}); {mkTris} kit triangles, {mkNoSteps} doors with no room for steps, {mkNoDoor} left out for that, {mkRaised} floors raised to the ground before them; " +
                    $"{mkSkirts} stone foundations, {mkStepRuns} runs of steps, {mkSashes} sashes and {mkGenFronts} built shopfronts in generated walls, {mkCut} shops cut into the hill behind them.";
         }
     }

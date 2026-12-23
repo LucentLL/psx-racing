@@ -104,6 +104,8 @@ namespace PSXRacing.EditorTools
                     float fall = g[k, 1].y - g[k + 1, 1].y; if (Mathf.Abs(fall) > 0.24f * dt)
                     {
                         // steps: level treads, their risers, their two sides
+                        // (12-23: solid, a slope for the wheels)
+                        { Vector3 m0 = g[k, 1], d3 = Flat3(g[k + 1, 1] - g[k, 1]); float r3 = d3.magnitude; if (r3 > 0.05f) MkWedge(t3wHitV, t3wHitT, m0, Vector3.Cross(Vector3.up, d3 / r3), d3 / r3, hw, g[k, 1].y - 0.02f, g[k + 1, 1].y - 0.02f, r3, Mathf.Min(soil[k, 1], soil[k + 1, 1]) - 0.4f); }
                         int nr = Mathf.Max(1, Mathf.CeilToInt(Mathf.Abs(fall) / 0.175f)); flights++; Vector2 U0(float x, float y) => new Vector2(0.05f + x / Slab, 0.05f + y / Slab);
                         for (int q = 0; q < nr; q++)
                         {
@@ -134,12 +136,15 @@ namespace PSXRacing.EditorTools
         static string t3wPathNote = "";
         /// <summary>The benches, boards and bins, a mesh each 300 m or so, in the blocks' own materials.</summary>
         static readonly Dictionary<int, TownBuf> t3wThings = new Dictionary<int, TownBuf>();
+        static readonly List<Vector3> t3wHitV = new List<Vector3>(); static readonly List<int> t3wHitT = new List<int>();
         static void T3wEmitThings(Transform parent)
         {
             if (t3wThings.Count == 0) return;
             if (mkModels != null && mkModels.Count > 0) MkMerge(t3wThings, new Dictionary<int, TownBuf>());
             foreach (var kv in t3wThings) { if (TnOn) TnSplit(kv.Value); TownEmit(kv.Value, "StreetThings_" + kv.Key, parent); }
             t3wThings.Clear();
+            // (12-23) and what a car meets of them (it drove through a bench)
+            TownCollider(t3wHitV, t3wHitT, "StreetThings", parent, SolidLayer); t3wHitV.Clear(); t3wHitT.Clear();
         }
         static void T3wReset() { TnReset(); t3wThingAt.Clear(); t3wDoors.Clear(); t3lawnY.Clear(); t3wThings.Clear(); t3wSteps.Clear(); t3wFronts.Clear(); t3wSolid.Clear(); t3wPaved.Clear(); t3wWalk.Clear(); }
         static void T3wSolid(List<Vector3> ring) => t3wSolid.Add(ring.ToArray());
@@ -549,7 +554,7 @@ namespace PSXRacing.EditorTools
             float sb = h % 2 == 0 ? L * 0.24f : L * 0.76f, sc = L - sb;
             if (h % 4 != 0 && Deep(sb) > 1.1f && Free(On(sb, 0.4f), 0.8f))
             {
-                Vector3 c = On(sb, 0.36f); t3wThingAt.Add(c); void B(string k, float u, float y, float a, float hx, float hy, float hz) => buf.Box(k, c + d * u + up * y + o * a, d, up, o, hx, hy, hz);
+                Vector3 c = On(sb, 0.36f); t3wThingAt.Add(c); MsBoxCollide(t3wHitV, t3wHitT, c + up * 0.38f, d, o, 0.76f, 0.44f, 0.22f); void B(string k, float u, float y, float a, float hx, float hy, float hz) => buf.Box(k, c + d * u + up * y + o * a, d, up, o, hx, hy, hz);
                 foreach (float a in new[] { -0.13f, 0.0f, 0.13f }) B(wood, 0f, 0.44f, a, 0.76f, 0.018f, 0.055f);
                 foreach (float y in new[] { 0.62f, 0.76f }) B(wood, 0f, y, -0.21f, 0.76f, 0.05f, 0.016f);
                 foreach (float u in new[] { -0.62f, 0.62f }) { B(iron, u, 0.21f, -0.17f, 0.022f, 0.21f, 0.022f); B(iron, u, 0.21f, 0.16f, 0.022f, 0.21f, 0.022f); B(iron, u, 0.62f, -0.235f, 0.022f, 0.21f, 0.014f); B(iron, u, 0.415f, 0f, 0.022f, 0.015f, 0.19f); B(iron, u, 0.62f, 0f, 0.022f, 0.015f, 0.2f); B(iron, u, 0.52f, 0.17f, 0.015f, 0.1f, 0.015f); }
@@ -559,7 +564,7 @@ namespace PSXRacing.EditorTools
             if (h % 3 == 1 && deep > 1.7f && signUv.Count > 0 && Free(On(sc, deep - 0.55f), 0.35f))
             {
                 // the board stands across the walk's flow: it is read by who comes along it
-                Vector3 c = On(sc, deep - 0.55f); t3wThingAt.Add(c); buf.Box(wood, c + up * 0.5f, o, up, d, 0.33f, 0.46f, 0.03f); foreach (float u in new[] { -0.3f, 0.3f }) buf.Box(wood, c + o * u + up * 0.05f, o, up, d, 0.03f, 0.05f, 0.16f);
+                Vector3 c = On(sc, deep - 0.55f); t3wThingAt.Add(c); MsBoxCollide(t3wHitV, t3wHitT, c + up * 0.45f, d, o, 0.1f, 0.5f, 0.33f); buf.Box(wood, c + up * 0.5f, o, up, d, 0.33f, 0.46f, 0.03f); foreach (float u in new[] { -0.3f, 0.3f }) buf.Box(wood, c + o * u + up * 0.05f, o, up, d, 0.03f, 0.05f, 0.16f);
                 // (it says what the shop behind it says)
                 string w = MkWordNear(c, 14f), face = w != null ? MkFace(w) : null;
                 if (face != null) foreach (float s in new[] { -1f, 1f }) SignFace(buf, face, c + up * 0.62f + d * (s * 0.032f), d * s, 0.6f, 0.2f, back: false);
@@ -569,7 +574,7 @@ namespace PSXRacing.EditorTools
             {
                 Vector3 c = On(L * 0.5f + (h % 2 == 0 ? 1.9f : -1.9f), 0.34f); if (Free(c, 0.1f))
                 {
-                    t3wThingAt.Add(c);
+                    t3wThingAt.Add(c); MsBoxCollide(t3wHitV, t3wHitT, c + up * 0.4f, d, o, 0.22f, 0.46f, 0.22f);
                     const int N = 10; Vector3 R(int k, float r, float y) { float a = k * Mathf.PI * 2f / N; return c + new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r); }
                     for (int k = 0; k < N; k++)
                     {

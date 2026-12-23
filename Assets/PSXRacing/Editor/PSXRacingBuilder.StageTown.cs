@@ -335,6 +335,13 @@ namespace PSXRacing.EditorTools
                 // over the bank on posts): the floor at the high side, posts and a beam below
                 bool stilts = (gMax - gMin) > 1.8f && zone != "lake" && zone != "downtown";
                 float floorY = stilts ? gMax + 0.2f : gMin + 0.25f + Mathf.Min(1.2f, (gMax - gMin) * 0.35f);
+                // (12-23, TOWN 3) a house on a slope has its floor at the uphill ground, on stone where the ground falls away: with the floor a third
+                // of the way up its uphill wall stood in the bank to the window sills
+                if (kitOn && !shop && kind != "shed" && kind != "garage")
+                {
+                    float gU = MkFrontGround(ring, (b.fx * b.fx + b.fz * b.fz) > 0.25f ? new Vector3(b.fx, 0, b.fz).normalized : Flat3(stageWp[StationAt(b.st)] - ring[0]).normalized);
+                    floorY = Mathf.Max(floorY, Mathf.Min((stilts ? gU : Mathf.Max(gMax, gU)) + 0.08f, floorY + 1.2f));
+                }
                 // a street front stands at the street's level (the bench lowered the land before it)
                 float streetY = stageWp[StationAt(b.st)].y;
                 if (world.stage == StagePrefix && WorldOnStreet(b.st) && b.dist < 32f && Mathf.Abs(b.g0 - streetY) < 3.5f)
@@ -771,6 +778,7 @@ namespace PSXRacing.EditorTools
                         {
                             Vector3 p = Vector3.Lerp(fa, fc, k / (float)(np - 1)) - outN * 0.15f;
                             float g = WorldGroundY(p.x, p.z);
+                            if (kitOn) MsBoxCollide(cv, ct, new Vector3(p.x, Mathf.Max(g, floorY) + 0.9f, p.z), dir, outN, stonePiers ? 0.22f : 0.1f, 1.2f, stonePiers ? 0.22f : 0.1f);
                             if (stonePiers) buf.Box("stone", new Vector3(p.x, (g - 0.3f + floorY + 0.9f) * 0.5f, p.z), dir, Vector3.up, outN, 0.22f, (floorY + 0.9f - g + 0.3f) * 0.5f, 0.22f, 0.5f);
                             // (bldgmtn) TOWN 3: the posts wear the porch's own trim (they were white beside green or brown rails)
                             buf.Box(stonePiers ? "darkwood" : t3 && t2 != null ? t2.trim : "trim", new Vector3(p.x, (Mathf.Min(g, floorY) - 0.2f + py) * 0.5f, p.z), dir, Vector3.up, outN, 0.08f, (py - Mathf.Min(g, floorY) + 0.2f) * 0.5f, 0.08f);
@@ -1235,7 +1243,7 @@ namespace PSXRacing.EditorTools
         // ------------------------------------- walks, boardwalk, the Flowering Bridge
         static void BuildWorldWalksAndBridges(List<Vector3> pts, Transform parent)
         {
-            var buf = new TownBuf();
+            var buf = new TownBuf(); var railV = new List<Vector3>(); var railT = new List<int>();
             int walks = 0, decks = 0;
             float halfW = RoadWidth * 0.5f;
             // sidewalks on the village's and downtown's street fronts: concrete, flush on the shoulder, a pale
@@ -1306,6 +1314,7 @@ namespace PSXRacing.EditorTools
                         {
                             Vector3 m = (a + b) * 0.5f + n * sg * (w * 0.5f - 0.1f); m.y = (y0 + y1) * 0.5f;
                             buf.Box(flowering ? "trim" : "darkwood", m + Vector3.up * (flowering ? 0.45f : 0.95f), t, Vector3.up, n, L * 0.5f, flowering ? 0.45f : 0.05f, flowering ? 0.18f : 0.04f, 0.5f);
+                            if (t3w != null) MsBoxCollide(railV, railT, m + Vector3.up * 0.45f, t, n, L * 0.5f, 0.55f, flowering ? 0.18f : 0.06f);   // (12-23: one drove through them)
                         }
                         if (flowering)
                         {
@@ -1375,6 +1384,7 @@ namespace PSXRacing.EditorTools
                 }
             if (t3w != null && TnOn) TnSplit(buf);
             TownEmit(buf, "Walks", parent);
+            if (railV.Count > 0) TownCollider(railV, railT, "DeckRails", parent, SolidLayer);
             Log(t3w != null ? $"Stage world walks (TOWN 3): {t3w}; {(world.crossings?.Length ?? 0)} crosswalks, {decks} footways on decks (the lakeside boardwalk, the Flowering Bridge)."
                 : $"Stage world walks: {walks} sidewalk panels (flush, on the shoulder), {(world.crossings?.Length ?? 0)} crosswalks, {decks} footways on decks (the lakeside boardwalk, the Flowering Bridge).");
         }
@@ -1485,7 +1495,7 @@ namespace PSXRacing.EditorTools
                                 if (StageCorridor(p.x, p.z, halfW + 1.4f, out _) || Mathf.Abs(p.y - pts[i].y) > 1.5f || WalledNear(i, side, 1) || (WorldKeepBits(p.x, p.z) & 1) != 0 || OnWorldRoad(p.x, p.z, 0.8f) || !T3LampClear(p)) continue;
                                 ok = true; break;
                             }
-                            if (ok) { lampHeads.Add(Town2Lantern(buf, p, -RightAt(pts, i) * side)); lamps++; }
+                            if (ok) { lampHeads.Add(Town2Lantern(buf, p, -RightAt(pts, i) * side)); Solid("Lamp_" + lamps, p - Vector3.up * 0.2f, 0.09f, 4.2f); lamps++; }
                             continue;
                         }
                         if (StageCorridor(p.x, p.z, halfW + 1.4f, out _) || Mathf.Abs(p.y - pts[i].y) > 1.5f || WalledNear(i, side, 1)) continue;

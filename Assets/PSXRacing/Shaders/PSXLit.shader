@@ -267,7 +267,7 @@ Shader "PSX/Lit"
         // _NightWin on, the mask's cover makes the texel glow in ITS OWN
         // colours after dark (a floodlit or lit-from-inside face), not in a
         // window's flat warm or cool. 0 everywhere else: a facade is unchanged.
-        _NightFace ("Night: lit sign faces", Float) = 0
+        _NightFace ("Night: lit sign faces (fraction: the share by day)", Float) = 0
         // LIT GUIDE SIGNS (signs round 2): the freeway guide signs' overhead
         // panels, lit from below by the 1990s mercury-vapour luminaires on
         // their catwalks. Each vertex carries its share of the light in UV2.x
@@ -4003,6 +4003,15 @@ Shader "PSX/Lit"
                     sunIn = lerp(sunIn, folSun, fkD);
                     ambIn = lerp(ambIn, folAmb, fkD);
                 }
+                // (bldgmtn 12-23) A MOUNTAIN TOWN'S WALL AFTER DARK: beside grass in a lamp's light the walls the lamps do not reach stood black. No
+                // lamp more: the night's own light on them, stronger, the dark walls (brick, logs) more than the pale ones, and the baked shade of
+                // eaves and trees half as deep. _NightTint.a = how much (1 = as it was)
+                if (_NightVtx > 1.5 && _PSXNight > 0.01 && _NightTint.a > 1.0 && abs(Ngeo.y) < 0.35)
+                {
+                    float pale = saturate(dot(tex.rgb, float3(0.2126, 0.7152, 0.0722)) * 2.5);
+                    ambIn *= lerp(1.0, lerp(_NightTint.a, 1.0 + (_NightTint.a - 1.0) * 0.3, pale), _PSXNight);
+                    skyKeep = lerp(skyKeep, sqrt(saturate(skyKeep)), _PSXNight);
+                }
                 float3 sunAmb = ambIn * (skyKeep * PSXCarAmbientKeep(carVis, ambIn, sunIn, N)) + sunIn * sunVis;
                 // (bridgeshade) shade keeps the lit surface's hue: scaled, not re-coloured
                 sunAmb = PSXShadeKeepHue(sunAmb, ambIn * skyOwn + sunIn * sunOwn);
@@ -4460,13 +4469,16 @@ Shader "PSX/Lit"
                 // read only by a facade material, only at night; tex2Dlod
                 // because the mask has no mips (LOD 0 is what tex2D would
                 // pick) and needs no derivative inside this branch.
-                if (_NightWin > 0.5 && _PSXNight > 0.01 && _NightFace > 0.5)
+                // (bldgmtn 12-23) _NightFace's fraction = the share of it by day: a shop's own warm lamps on its goods, so that they can be read from
+                // the road under an awning; no light source (no bloom), gone in the night's own share
+                if (_NightWin > 0.5 && _NightFace > 0.5 && (_PSXNight > 0.01 || frac(_NightFace) > 0.01))
                 {
                     // A lit sign: the face in its own colours, as bright as
                     // the mask says (brightest at a billboard's foot, where
                     // its floodlights are), fogged like a window.
                     float4 m = PSX_NIGHT_MASK(uv);
                     float3 glow = tex.rgb * (m.r * m.a * SIGN_GAIN * _PSXNight);
+                    glow += tex.rgb * float3(1.0, 0.92, 0.80) * (m.r * m.a * SIGN_GAIN * frac(_NightFace) * (1.0 - _PSXNight));
                     col += glow * (1.0 - WIN_FOG_CUT * i.fog);
                 }
                 // LIT GUIDE SIGNS (signs round 2): the face in its own colours

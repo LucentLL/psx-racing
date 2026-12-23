@@ -576,6 +576,12 @@ namespace PSXRacing.EditorTools
                 }
             }
             Vector3 mid = Vector3.Lerp(fa, fc, 0.5f);
+            // (12-23) the porch's floor is solid: a car drove through it to the wall
+            if (mkWalls && stepCv != null)
+            {
+                float gLo = float.MaxValue; foreach (var q in new[] { pa, pc, fa, fc }) gLo = Mathf.Min(gLo, WorldGroundY(q.x, q.z)); Vector3 cc = (pa + pc + fa + fc) * 0.25f; float dp = Vector3.Dot(Flat3(fa - pa), outN);
+                if (floorY - gLo > 0.12f && dp > 0.3f) { cc.y = (floorY + gLo - 0.3f) * 0.5f; MsBoxCollide(stepCv, stepCt, cc, dir, outN, len * 0.5f, (floorY - gLo + 0.3f) * 0.5f, dp * 0.5f); }
+            }
             float gMid = WorldGroundY(mid.x + outN.x * 0.6f, mid.z + outN.z * 0.6f);
             float lift = floorY - gMid;
             const float gap = 1.3f;

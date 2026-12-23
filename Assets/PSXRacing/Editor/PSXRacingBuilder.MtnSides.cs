@@ -254,6 +254,7 @@ namespace PSXRacing.EditorTools
                     buf.Box(wood, P(S(tL - run * (k - 0.5f)), (o0 + o1) * 0.5f, yL - st1 * k - 0.02f), dir, Vector3.up, outN, 0.15f, 0.02f, (o1 - o0) * 0.5f);
                 float sT = S(tL), sB = S(tL - flight - 0.1f);
                 foreach (float o in new[] { o0, o1 }) MkBeam(buf, wood, P(sT, o, yL - 0.16f), P(sB, o, g0 + 0.02f), 0.028f, 0.13f);
+                { Vector3 along = sB > sT ? dir : -dir; MkWedge(cv, ct, P(sT, (o0 + o1) * 0.5f, 0f), outN, along, (o1 - o0) * 0.5f, yL - 0.1f, g0 + 0.05f, Mathf.Abs(sB - sT), g0 - 0.3f); }
                 // the landing: its boards, a beam under them, two posts to the ground, the rails
                 float sE = S(L - 0.4f), sm = (sT + sE) * 0.5f, hl = Mathf.Abs(sE - sT) * 0.5f;
                 buf.Box(wood, P(sm, 0.6f, yL - 0.03f), dir, Vector3.up, outN, hl, 0.03f, 0.6f, 1f);
@@ -261,6 +262,7 @@ namespace PSXRacing.EditorTools
                 foreach (float s in new[] { sT, sE })
                 {
                     float g = G(s, 1.12f) - 0.3f; buf.Box(post, P(s, 1.12f, (g + yL + 0.95f) * 0.5f), dir, Vector3.up, outN, 0.05f, (yL + 0.95f - g) * 0.5f, 0.05f);
+                    MsBoxCollide(cv, ct, P(s, 1.12f, g + 1.2f), dir, outN, 0.08f, 1.2f, 0.08f);
                 }
                 buf.Box(post, P(sE, 0.6f, yL + 0.92f), dir, Vector3.up, outN, 0.03f, 0.035f, 0.55f); buf.Box(post, P(sm, 1.12f, yL + 0.92f), dir, Vector3.up, outN, hl, 0.035f, 0.03f);
                 for (int k = 1; k < 6; k++) buf.Box(post, P(Mathf.Lerp(sT, sE, k / 6f), 1.12f, yL + 0.46f), dir, Vector3.up, outN, 0.018f, 0.44f, 0.018f);
@@ -311,6 +313,7 @@ namespace PSXRacing.EditorTools
 
         static void MsBoxCollide(List<Vector3> cv, List<int> ct, Vector3 c, Vector3 dir, Vector3 outN, float hx, float hy, float hz)
         {
+            if (Vector3.Dot(Vector3.Cross(dir, Vector3.up), outN) < 0f) dir = -dir;   // (a collider has one side: its faces look out whichever way round the caller's axes are)
             int i = cv.Count;
             for (int k = 0; k < 8; k++) cv.Add(c + dir * ((k & 1) != 0 ? hx : -hx) + Vector3.up * ((k & 2) != 0 ? hy : -hy) + outN * ((k & 4) != 0 ? hz : -hz));
             foreach (int k in new[] { 0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5, 2, 6, 7, 2, 7, 3 }) ct.Add(i + k);
