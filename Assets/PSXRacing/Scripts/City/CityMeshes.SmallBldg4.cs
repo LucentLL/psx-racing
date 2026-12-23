@@ -217,6 +217,22 @@ namespace PSXRacing.City
         }
         static Vector2 sb4WinAt = new Vector2(float.NaN, 0f);
 
+        static readonly HashSet<int> sb4Segs = new HashSet<int>();
+        /// <summary>Is this point on the pavement or the sidewalk of ANY street, or within <paramref name="gap"/> m behind it? (Until 12-23 only the
+        /// driveway's own street was asked for its walk: at a corner a box could stand on the side street's.)</summary>
+        static bool Sb4OnStreet(CityMap map, Vector2 p, float gap)
+        {
+            sb4Segs.Clear(); map.EdgeSegsInRect(p - Vector2.one * 24f, p + Vector2.one * 24f, sb4Segs);
+            foreach (int packed in sb4Segs)
+            {
+                var e = map.edges[packed >> 12]; int si = packed & 0xFFF; Vector2 a = e.pts[si], d = e.pts[si + 1] - a; float l2 = d.sqrMagnitude;
+                if (l2 < 1e-6f) continue;
+                Vector2 r = p - (a + d * Mathf.Clamp01(Vector2.Dot(p - a, d) / l2)); float half = e.width * 0.5f + gap, m = r.magnitude;
+                if (m < half || (m < half + 4f && m < half + WalkWidthForTools(map, e, d.x * r.y - d.y * r.x > 0f ? 1 : -1))) return true;
+            }
+            return false;
+        }
+
         /// <summary>The mailboxes of a tile: one at the street end of a home's driveway, a step to the side of it, 0.5 m behind the
         /// edge, its door to the street (the old streets have theirs at the door: one in four there).</summary>
         static void Sb4Mailboxes(CityMap map, TileMeshes tm, Vector2 min, Vector2 max)
@@ -244,7 +260,7 @@ namespace PSXRacing.City
                 {
                     Vector2 p = d.foot + d.along.normalized * ((t == 0 ? s0 : -s0) * (CityHouses.DriveW * 0.5f + CityHouses.FlareM + 0.55f)) + nr * back;
                     if (OnDriveway(p, 0.3f)) continue;
-                    if (map.NearestRoadPoint(p, 30f, false, out int e2, out _, out float d2) && d2 < map.edges[e2].width * 0.5f + 0.3f) continue;
+                    if (Sb4OnStreet(map, p, 0.3f)) continue;
                     CityPropKit.Piece(tm.props, CityPropKit.Mailbox, L(p, PlinthGround(map, p) - 0.02f, tm), -nr, 0f, 0, true);
                     Sb4Mail++;
                     break;

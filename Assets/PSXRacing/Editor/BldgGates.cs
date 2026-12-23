@@ -1,0 +1,62 @@
+using System.IO;
+using System.Linq;
+using UnityEngine;
+using PSXRacing.City;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// Two rules of the small buildings, counted over the whole city (BLDGCLT, 2026-12-23), in CITYSIM: no mailbox on a sidewalk or on the pavement
+    /// (asked of the MESH: is there a triangle of the roads or the kerbs over or under its foot?), and every house by a street has its front door.
+    ///   BldgGates.Run, with BldgIdent's PSX_SIM_TILES_FILE, PSX_SIM_PART, PSX_SIM_OUT, PSX_SIM_TAG. Writes gates_tag_part.txt.
+    /// </summary>
+    public static class BldgGates
+    {
+        static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
+
+        static bool Over(Mesh m, Vector3 q)
+        {
+            if (m == null) return false;
+            var v = m.vertices;
+            for (int s = 0; s < m.subMeshCount; s++)
+            {
+                var ix = m.GetTriangles(s);
+                for (int i = 0; i + 2 < ix.Length; i += 3)
+                {
+                    Vector3 a = v[ix[i]], b = v[ix[i + 1]], c = v[ix[i + 2]];
+                    if (Mathf.Min(a.x, Mathf.Min(b.x, c.x)) > q.x || Mathf.Max(a.x, Mathf.Max(b.x, c.x)) < q.x || Mathf.Min(a.z, Mathf.Min(b.z, c.z)) > q.z || Mathf.Max(a.z, Mathf.Max(b.z, c.z)) < q.z) continue;
+                    float w0 = (b.x - a.x) * (q.z - a.z) - (b.z - a.z) * (q.x - a.x), w1 = (c.x - b.x) * (q.z - b.z) - (c.z - b.z) * (q.x - b.x), w2 = (a.x - c.x) * (q.z - c.z) - (a.z - c.z) * (q.x - c.x);
+                    if (Mathf.Abs(w0 + w1 + w2) > 1e-5f && ((w0 >= 0f && w1 >= 0f && w2 >= 0f) || (w0 <= 0f && w1 <= 0f && w2 <= 0f))) return true;
+                }
+            }
+            return false;
+        }
+
+        public static void Run()
+        {
+            string dir = Env("PSX_SIM_OUT", "simdump"), tag = Env("PSX_SIM_TAG", "x"); var part = Env("PSX_SIM_PART", "0/1").Split('/'); int pk = int.Parse(part[0]), pn = int.Parse(part[1]);
+            CityPropKit.BldgAssume = true;
+            var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
+            var tiles = File.ReadAllLines(Env("PSX_SIM_TILES_FILE", "")).Where((s, i) => i % pn == pk && s.Length > 2).Select(s => s.Split(' ')).Select(s => (x: int.Parse(s[0]), z: int.Parse(s[1]))).ToList();
+            int mail = 0, onRoad = 0, onWalk = 0;
+            using (var w = new StreamWriter(Path.Combine(dir, $"gates_{tag}_{pk}.txt")))
+            {
+                foreach (var t in tiles)
+                {
+                    var tm = CityMeshes.Build(map, trims, proc, t.x, t.z);
+                    foreach (var q in tm.props)
+                    {
+                        if (q.kind != CityPropKit.Mailbox) continue;
+                        mail++; bool r = Over(tm.roads, q.pos), k = !r && Over(tm.kerbs, q.pos);
+                        if (r) onRoad++; if (k) onWalk++;
+                        if (r || k) w.WriteLine($"mailbox {(r ? "roads" : "kerbs")} {q.pos.x + tm.origin.x:0.0},{q.pos.z + tm.origin.z:0.0} tile {t.x},{t.z}");
+                    }
+                    foreach (var f in typeof(CityMeshes.TileMeshes).GetFields()) if (f.FieldType == typeof(Mesh) && f.GetValue(tm) is Mesh m && m != null) Object.DestroyImmediate(m);
+                }
+                w.WriteLine($"TOTAL tiles {tiles.Count} mailboxes {mail} over the roads' mesh {onRoad} over the kerbs' and walks' {onWalk} houses without a front door {CityMeshes.Sb9NoDoor}:{CityMeshes.Sb9NoDoorAt}");
+                w.WriteLine("TOTAL " + CityMeshes.Sb4Counts);
+            }
+            System.Console.WriteLine($"{pk}: {tiles.Count} tiles, mailboxes {mail}, on the road {onRoad}, on a walk {onWalk}, no front door {CityMeshes.Sb9NoDoor}");
+        }
+    }
+}
