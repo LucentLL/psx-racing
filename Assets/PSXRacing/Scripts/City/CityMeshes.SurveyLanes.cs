@@ -51,7 +51,7 @@ namespace PSXRacing.City
         /// (LANES-4) decided per road between junctions in the plan, so a line never starts or stops at a plain joint.</summary>
         public static int SurveyKeepEdge(CityMap.Edge e) => SurveyLanesOn && slKeep != null && e.index < slKeep.Length ? slKeep[e.index] : 0;
 
-        static byte[] slReal;
+        static byte[] slReal; static float[] slOffs;   // (LANES-6) slOffs: the place of a run's lanes off the map line (NaN: the rule's)
         /// <summary>(ROADSALL) the plan holds this one-way road's REAL edges (LP_DIVIDED): the kerb is not cut to "the lane and 1.4 m".</summary>
         static bool SurveyRealEdges(CityMap.Edge e) => slReal != null && e.index < slReal.Length && slReal[e.index] != 0;
 
@@ -69,13 +69,14 @@ namespace PSXRacing.City
                     if (new string(r.ReadChars(4)) != "PLNP") throw new System.Exception("not PLNP");
                     int ver = r.ReadInt32(); if (ver != 2 && ver != 3) throw new System.Exception("not PLNP v2 / v3");
                     int ne = r.ReadInt32(); slSet = new byte[5 * ne]; slHasSet = new bool[ne];
-                    slFrom = new byte[ne]; slTo = new byte[ne]; slKeep = new byte[ne]; slReal = new byte[ne]; slS0 = new float[ne]; slN = new int[ne]; slOff = new int[ne];
+                    slFrom = new byte[ne]; slTo = new byte[ne]; slKeep = new byte[ne]; slReal = new byte[ne]; slOffs = new float[ne]; slS0 = new float[ne]; slN = new int[ne]; slOff = new int[ne];
                     var L = new List<short>(1 << 18); var R = new List<short>(1 << 18); var S = new List<short>(1 << 18);
                     for (int e = 0; e < ne; e++)
                     {
                         slFrom[e] = r.ReadByte(); slTo[e] = r.ReadByte(); byte fl = r.ReadByte();
                         slN[e] = -1; slOff[e] = L.Count; slKeep[e] = (byte)((fl >> 1) & 3); slReal[e] = (byte)(fl & 16);
                         if (ver >= 3 && (fl & 8) != 0) { slHasSet[e] = true; for (int k = 0; k < 5; k++) slSet[5 * e + k] = r.ReadByte(); }
+                        slOffs[e] = (fl & 32) != 0 ? r.ReadInt16() * 0.01f : float.NaN;
                         if ((fl & 1) == 0) continue;
                         slN[e] = r.ReadUInt16(); slS0[e] = r.ReadSingle();
                         for (int k = 0; k < slN[e] + 2; k++) { L.Add(r.ReadInt16()); R.Add(r.ReadInt16()); S.Add(r.ReadInt16()); }
@@ -129,6 +130,11 @@ namespace PSXRacing.City
                 (changed ??= new HashSet<int>()).Add(e.index);
                 SlDropped++;
             }
+            // (LANES-6) pieces of one lane count that meet at plain joints share one offset: no line jumps half a lane there
+            if (taprOff != null)
+                foreach (var e in map.edges)
+                    if (e.index < taprOff.Length && !float.IsNaN(slOffs[e.index]) && (slTo[e.index] == 255 ? e.profile == slFrom[e.index] : e.profile == slTo[e.index]) && Mathf.Abs(taprOff[e.index] - slOffs[e.index]) > 0.01f)
+                    { taprOff[e.index] = slOffs[e.index]; (changed ??= new HashSet<int>()).Add(e.index); }
             if (changed != null && map.tapr != null)
             {
                 var keep = new List<LineModel.Tapr>(map.tapr.Length);
@@ -401,6 +407,7 @@ namespace PSXRacing.City
                 System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("PSX_SL_RELAYS"), sb.ToString());
             }
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            string fadeTo = System.Environment.GetEnvironmentVariable("PSX_SL_FADE"); var fade = string.IsNullOrEmpty(fadeTo) ? null : new System.Text.StringBuilder("edge\tlen\ts0\ts1\town\tplan\tlost\ttag\tname\n");
             foreach (var e in map.edges)
             {
                 var pl = e.plan; if (pl == null) continue;
@@ -416,6 +423,19 @@ namespace PSXRacing.City
                         if (w == null) { w = new float[n]; for (int k = 0; k < n; k++) w[k] = 1f; }
                         w[i] = Mathf.Clamp01(1f - (rs - 0.1f) / 0.4f);
                     }
+                if (fade != null && w != null)
+                {
+                    // where the line model's own shift takes the plan's place: how much of the plan is lost, and to which rule
+                    float own = 0f, plan = 0f, lost = 0f, s0 = -1f, s1 = 0f; long tg = 0; float bigT = 0f;
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (w[i] >= 0.999f) continue;
+                        float s = Mathf.Min(i * SlDs, e.length); if (s0 < 0f) s0 = s; s1 = s;
+                        own = Mathf.Max(own, Mathf.Abs(LineModel.ShiftAt(e, s))); plan = Mathf.Max(plan, Mathf.Abs(pl.sh[i])); lost = Mathf.Max(lost, Mathf.Abs(pl.sh[i]) * (1f - w[i]));
+                        foreach (var z in e.lmEase) if (z.shift) { float r = Mathf.Abs(LineModel.EaseAt(e, z, s)); if (r > bigT) { bigT = r; tg = z.tag; } }
+                    }
+                    if (s0 >= 0f) fade.Append(System.FormattableString.Invariant($"{e.index}\t{e.length:0}\t{s0:0}\t{s1:0}\t{own:0.00}\t{plan:0.00}\t{lost:0.00}\t{tg}\t{e.name}\n"));
+                }
                 var sh = pl.sh; bool anySh = false;
                 if (w != null) { sh = new float[n]; for (int i = 0; i < n; i++) sh[i] = pl.sh[i] * w[i]; }
                 for (int i = 0; i < n && !anySh; i++) anySh = Mathf.Abs(sh[i]) > 0.005f;
@@ -456,6 +476,7 @@ namespace PSXRacing.City
                 if (anyP) { SlEnd(wp, e.length); SlAdd(e, new LineModel.Ease { widen = true, measure = true, side = 1, fromA = true, dw = 1f, len = e.length + 1f, d0 = 0f, prof = wp, profD0 = 0f, profDs = SlDs, tag = tag }); SlSides++; }
                 if (anyM) { SlEnd(wm, e.length); SlAdd(e, new LineModel.Ease { widen = true, measure = true, side = -1, fromA = true, dw = 1f, len = e.length + 1f, d0 = 0f, prof = wm, profD0 = 0f, profDs = SlDs, tag = tag }); SlSides++; }
             }
+            if (fade != null) System.IO.File.WriteAllText(fadeTo, fade.ToString());
             SlMs = clock.Elapsed.TotalMilliseconds;
             Debug.Log($"[SurveyLanes] PSX_CITY_SURVEYLANES: {SlDropped} edges with their lane count changed, {SlShifted} edges' lanes centred on the survey, {SlSides} sides' kerb line to the survey ({SlFloored * SlDs:0} metres held at the lane band) in {SlMs:0} ms");
         }

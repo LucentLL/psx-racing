@@ -53,6 +53,9 @@ RELAYS = os.environ.get('LP_RELAYS', '')                # the game's list of rel
 KEEP_MEDIANS = os.environ.get('LP_MEDIANS', '0') != '0'  # (12-22, being measured: 1) a divided road keeps the median it has today (0: only 0.6 m between the carriageways)
 DIVIDED = os.environ.get('LP_DIVIDED', '0') != '0'       # (ROADSALL, 12-23) a divided road's inner edges at the real median (main: twin_of)
 DIV_NARROW_M, DIV_MAX_M, DIV_SHIFT_M, DIV_OUT_M = 1.8, 9.0, 3.0, 4.5
+ONE_PLACE = os.environ.get('LP_ONEPLACE', '1') != '0'      # (LANES-6, 12-23) pieces of one lane count share one offset (0: as before)
+BULGE = os.environ.get('LP_BULGE', '1') != '0'             # (LANES-6) one side's bulge does not move the lanes (0: as before)
+BULGE_M = 100.0
 GAIN_RUN_M = 150.0
 FOUR_M = float(os.environ.get('LP_FOUR', '13.6'))
 MIXED_TO_ONE = True
@@ -587,8 +590,15 @@ def main(today=frozenset(), sourced=None):
     stats["mapped turn bays given up (the survey is too narrow)"] = bays_narrow; stats["mapped turn bays kept km"] = sum(edges[i]["length"] for i in bays) / 1000.0
     # ---- THE LANES SEEN IN A PHOTOGRAPH go before everything else, piece by piece. A photograph speaks for the piece it shows and for
     # the pieces of the same block (no junction between them) that carry the same tags on the same width
-    edgeSeen, edgeNone = lane_photos.edge_lines(edges)
-    photo = lane_photos.sections(edges, stats); lset = turn_bays.read_lset(city); split, src, stay = {}, {}, set(); ext_m = 0.0
+    edgeSeen, edgeNone, edgeOn, besideM = lane_photos.edge_lines(edges)
+
+    def same_width(i, a, b):
+        # the pavement of edge i outside a .. b (seen in a photograph) is as wide as inside, to a metre, on four samples of five
+        s0, st, smp = W[i]; q = [(s0 + k * st, c[1] + c[2]) for k, c in enumerate(smp) if c[0] and c[1] is not None and c[2] is not None]
+        ins, outs = [w for s, w in q if a <= s <= b], [w for s, w in q if not a <= s <= b]
+        if not ins or len(outs) < 0.5 * (len(smp) - len(ins)): return False
+        m = med(ins); return sum(abs(w - m) <= 1.0 for w in outs) >= 0.8 * len(outs)
+    photo = lane_photos.sections(edges, stats, same_width=same_width); lset = turn_bays.read_lset(city); split, src, stay = {}, {}, set(); ext_m = 0.0
     def width_at(ci, ei):
         w_ = [d["L"] + d["R"] for d in CH[ci][0] if d["ei"] == ei and d["L"] is not None and d["R"] is not None]
         return med(w_) or 0.0
@@ -690,6 +700,29 @@ def main(today=frozenset(), sourced=None):
             if any(a_ <= d["x"] <= b_ for a_, b_ in brx): d["br"] = True
         if extra: S.extend(extra); S.sort(key=lambda d: d["x"])
 
+    # (LANES-6, 12-23) ONE PLACE FOR THE LANES OF A RUN. The map gives a road that opens a lane on one side an offset of half a lane
+    # (its OSM line stays on the through lanes); a road whose count changes here lost it, and its neighbour with the same lanes kept
+    # it, so every line jumped half a lane at their joint (18 joints, all beside photographed pieces: Steele Creek Road, Sardis Road,
+    # Matthews-Mint Hill Road, Ashley Road, Nations Ford Road ...). Pieces of one count that meet at plain joints share one offset
+    # now, the one most of their length has.
+    offN = {ei: (0.0 if newProf[ei] != edges[ei]["prof"] else edges[ei]["off"]) for ei in range(ne)}; offSet = set()
+    if ONE_PLACE:
+        for ch in chains:
+            runs_ = []
+            for ei, fwd in ch:
+                if runs_ and newProf[runs_[-1][-1][0]] == newProf[ei]: runs_[-1].append((ei, fwd))
+                else: runs_.append([(ei, fwd)])
+            for r_ in runs_:
+                if not any(newProf[ei] != edges[ei]["prof"] for ei, _ in r_): continue
+                votes = defaultdict(float)
+                for ei, fwd in r_: votes[round(offN[ei] * (1 if fwd else -1), 2)] += edges[ei]["length"]
+                if len(votes) < 2: continue
+                w_ = max(votes, key=votes.get); w_ = next(offN[ei] * (1 if fwd else -1) for ei, fwd in r_ if abs(offN[ei] * (1 if fwd else -1) - w_) < 0.02)
+                for ei, fwd in r_:
+                    v_ = w_ * (1 if fwd else -1)
+                    if abs(v_ - offN[ei]) > 0.02: offN[ei] = v_; offSet.add(ei)
+        stats["pieces whose lanes keep the place of the pieces beside them"] = len(offSet)
+
     base = {}
     for ci, ch in enumerate(chains):
         S, ends, x0 = CH[ci]
@@ -698,7 +731,7 @@ def main(today=frozenset(), sourced=None):
             e = edges[ei]; p_ = newProf[ei]
             nm, ow, ln_, shl, shr = LC.PROFILES[p_]
             lh = ln_ * LC.LANE * 0.5
-            off = 0.0 if p_ != e["prof"] else e["off"]
+            off = offN[ei]
             plus, minus = lh + shl + off, lh + shr - off
             return (plus, minus) if fwd else (minus, plus)
         base[ci] = [ext(d["ei"], d["fwd"]) for d in S]
@@ -724,7 +757,7 @@ def main(today=frozenset(), sourced=None):
         w_, n_ = (a_, b_) if la > lb else (b_, a_)
         if w_ not in whereB: continue
         def sides(ei, into):
-            e = edges[ei]; p_ = newProf[ei]; nm, ow, ln_, shl, shr = LC.PROFILES[p_]; lh = ln_ * LC.LANE * 0.5; off = 0.0 if p_ != e["prof"] else e["off"]
+            e = edges[ei]; p_ = newProf[ei]; nm, ow, ln_, shl, shr = LC.PROFILES[p_]; lh = ln_ * LC.LANE * 0.5; off = offN[ei]
             pl_, mi_ = lh + shl + off, lh + shr - off
             return (pl_, mi_) if ((e["b"] == n) if into else (e["a"] == n)) else (mi_, pl_)
         W2, N2 = sides(w_, False), sides(n_, True); mph = chain_mph(edges[w_]); r_ = mph * mph / 60.0 if mph <= 40 else mph; out_ = edges[w_]["a"] == n
@@ -772,7 +805,7 @@ def main(today=frozenset(), sourced=None):
     def rule_edges(oi, n, into):
         # (left, right) of edge oi's rule section, travelling into n (into) or out of it
         e = edges[oi]; p_ = newProf[oi]; nm, ow, ln_, shl, shr = LC.PROFILES[p_]; lh = ln_ * LC.LANE * 0.5
-        off = 0.0 if p_ != e["prof"] else e["off"]; plus, minus = lh + shl + off, lh + shr - off
+        off = offN[oi]; plus, minus = lh + shl + off, lh + shr - off
         fwd = (e["b"] == n) if into else (e["a"] == n)
         return (plus, minus) if fwd else (minus, plus)
 
@@ -803,16 +836,33 @@ def main(today=frozenset(), sourced=None):
         if ci not in base: continue
         S, ends, x0 = CH[ci]; B = base[ci]; xs = [d["x"] for d in S]
         short = x0 < SHORT_M and deg[node_of(ci, 0)] >= 3 and deg[node_of(ci, 1)] >= 3
+        # (LANES-6, 12-23) WHAT LIES BESIDE THE LANES IS NOT THE LANES' MIDDLE. A hatched shoulder whose width the photograph gives (Rocky
+        # River Road: 3.5 m of white hatching on one side only) is taken off that side; and where the pavement bulges for a stretch (a side
+        # road's mouth, a bay, a turning place) while the lanes stay as many, the side that did not move holds them: Steele Creek Road e15731
+        # swung 1.2 m in 16 m toward a driveway.
+        LR = [None if d["L"] is None or d["R"] is None else (d["L"] - besideM.get((d["ei"], 0 if d["fwd"] else 1), 0.0), d["R"] - besideM.get((d["ei"], 1 if d["fwd"] else 0), 0.0)) for d in S]
+        if BULGE and not short:
+            wd = [None if q is None or S[i]["jz"] else q[0] + q[1] for i, q in enumerate(LR)]; out_LR = list(LR)
+            for i in range(len(S)):
+                if wd[i] is None: continue
+                nb = [j for j in range(len(S)) if wd[j] is not None and abs(xs[j] - xs[i]) <= BULGE_M and newProf[S[j]["ei"]] == newProf[S[i]["ei"]]]
+                typ = med([wd[j] for j in nb])
+                if wd[i] <= typ + 1.2: continue
+                ok = [j for j in nb if abs(wd[j] - typ) <= 0.8]
+                if not ok: continue
+                j = min(ok, key=lambda q: abs(xs[q] - xs[i])); a_, b_ = LR[i]
+                out_LR[i] = (min(a_, LR[j][0]) if a_ > LR[j][0] + 0.8 else a_, min(b_, LR[j][1]) if b_ > LR[j][1] + 0.8 else b_); stats["samples where one side bulges (the other holds the lanes)"] += 1
+            LR = out_LR
         def div_shift(i, d):
             # (ROADSALL, 12-23) a carriageway of a divided road between its real edges: a pavement a lane wider than its lanes has that lane on the
             # median side (a left turn's, painted when a photograph has told its count), so the through lanes stand by the outer kerb; else the middle
             e_ = edges[d["ei"]]; lw = LC.PROFILES[newProf[d["ei"]]][2] * LC.LANE; inn, out_ = (d["L"], d["R"]) if d["fwd"] else (d["R"], d["L"])
             if inn + out_ - lw < 3.3: v = (inn - out_) * 0.5 - (B[i][0] - B[i][1]) * 0.5 * (1.0 if d["fwd"] else -1.0)
-            else: v = -(out_ - 0.6 - 0.5 * lw) - (0.0 if newProf[d["ei"]] != e_["prof"] else e_["off"]); divd["lanes by the outer kerb"] += 1
+            else: v = -(out_ - 0.6 - 0.5 * lw) - offN[d["ei"]]; divd["lanes by the outer kerb"] += 1
             return (v if d["fwd"] else -v) if abs(v) <= DIV_SHIFT_M else None
         if DIVIDED and not short and edges[ch[0][0]]["oneway"] and edges[ch[0][0]]["name"]:
             raw = [div_shift(i, d) if d["L"] is not None and d["R"] is not None and not d["jz"] else None for i, d in enumerate(S)]
-        else: raw = [None if short else ((d["L"] - d["R"]) * 0.5 - (B[i][0] - B[i][1]) * 0.5) if (d["L"] is not None and d["R"] is not None and not d["jz"] and abs(d["L"] - d["R"]) * 0.5 <= MAX_SHIFT) else None for i, d in enumerate(S)]
+        else: raw = [None if short else ((LR[i][0] - LR[i][1]) * 0.5 - (B[i][0] - B[i][1]) * 0.5) if (LR[i] is not None and not d["jz"] and abs(LR[i][0] - LR[i][1]) * 0.5 <= MAX_SHIFT) else None for i, d in enumerate(S)]
         sh = [None] * len(S)
         for i in range(len(S)):
             if raw[i] is None: continue
@@ -851,7 +901,7 @@ def main(today=frozenset(), sourced=None):
         t_ = (x_ - X[lo]) / (X[hi] - X[lo]) if X[hi] - X[lo] > 1e-6 else 0.0
         return arr[lo] + (arr[hi] - arr[lo]) * max(0.0, min(1.0, t_)), fwd
     def left_lanes(oi):                                             # the lanes' left (inner) edge + shoulder off the map line, one-way, unshifted
-        nm, ow, ln_, shl, shr = LC.PROFILES[newProf[oi]]; return ln_ * LC.LANE * 0.5 + shl + (0.0 if newProf[oi] != edges[oi]["prof"] else edges[oi]["off"])
+        nm, ow, ln_, shl, shr = LC.PROFILES[newProf[oi]]; return ln_ * LC.LANE * 0.5 + shl + offN[oi]
     # (LANES-4, 12-22) what of the median must stay between the two: today's gap, unless the survey has BOTH inner edges and a
     # narrower one (then that, but never under MED_MIN_M: a kerbed median the game has today is not paved over). Where the county
     # drew both carriageways as one pavement the inner edges are not known, and the lanes keep off a narrow median altogether.
@@ -1224,7 +1274,7 @@ def main(today=frozenset(), sourced=None):
             ks = [k for k in range(len(smp)) if 0 <= s0 + k * st <= ln]
             k0 = ks[0] if ks else 0
             pts = [0.0] + [s0 + k * st for k in ks] + [ln]
-            off = 0.0 if newProf[ei] != e["prof"] else e["off"]
+            off = offN[ei]
             knots = []
             for s in pts:
                 x = (xa + s) if fwd else (xa - s)
@@ -1241,6 +1291,7 @@ def main(today=frozenset(), sourced=None):
             # no edge line (side none), the same (West Craighead Road, Atando Avenue)
             if LOCAL_EDGE == 0 and e["cls"] == 0 and any(keep) and ei not in edgeSeen: keep = [False, False]; stats["local streets: edge line left out, km"] += ln / 1000.0
             for k in (0, 1):
+                if not keep[k] and (ei, k) in edgeOn: keep[k] = True; stats["edge lines the photograph shows"] += 1
                 if keep[k] and (ei, k) in edgeNone: keep[k] = False; stats["edge lines left out (none in the photograph)"] += 1
             frm, to = e["prof"], newProf[ei]
             plan[ei] = (frm, to if to != frm else 255, s0 + k0 * st, len(ks), None if e["bridge"] else knots, (2 if keep[0] else 0) | (4 if keep[1] else 0) | (16 if DIVIDED and ei in realE else 0))
@@ -1260,8 +1311,9 @@ def main(today=frozenset(), sourced=None):
         frm, to, s0, n, knots, kfl = p
         q_ = split.get(ei); set_ = b"" if q_ is None else struct.pack("<BBBBB", q_["nF"], q_["nB"], q_["centre"], q_["tF"], q_["tB"])
         if q_ is not None: kfl |= 8
+        if ei in offSet: kfl |= 32; set_ += struct.pack("<h", int(round(offN[ei] * 100.0)))      # (LANES-6) the rule's place of its lanes, cm (+ left)
         if knots is None:
-            buf += struct.pack("<BBB", frm, to, kfl & 8) + set_; continue
+            buf += struct.pack("<BBB", frm, to, kfl & 40) + set_; continue
         buf += struct.pack("<BBB", frm, to, 1 | kfl) + set_ + struct.pack("<Hf", n, s0)
         for kn in knots: buf += struct.pack("<hhh", *kn)
     open(dst, "wb").write(buf)

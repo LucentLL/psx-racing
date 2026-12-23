@@ -945,6 +945,23 @@ namespace PSXRacing.EditorTools
                     return t;
                 }
                 var tsv = new StringBuilder(FcHeader); int done = 0, rowNow = int.MinValue;
+                if (FcEnv("PSX_FC_AT") != null && FcEnv("PSX_FC_LINES") != null)
+                {
+                    // (LANES-6) the line model of a road read out every 5 m: the lines' places, the shift, the pavement's edges
+                    var at = new List<LineModel.LineAt>(16);
+                    foreach (var pl in places)
+                    {
+                        if (pl.kind != "tile border" || pl.edge < 0) continue; var e = map.edges[pl.edge]; var lay = LineModel.LayoutOf(e);
+                        log.AppendLine($"LINES {pl.id} e{e.index} '{e.name}' profile {e.profile} off {e.lmOff:0.00} set {e.lsNF}|{e.lsNB} centre {e.lsCentre} turn {e.lsTurnOnly:x} flags {e.lsFlags}");
+                        if (e.lmEase != null) foreach (var z in e.lmEase) log.AppendLine($"    ease side {z.side} fromA {z.fromA} shift {z.shift} relay {z.relay} aux {z.aux} widen {z.widen} centreOnly {z.centreOnly} dw {z.dw:0.00} len {z.len:0.0} d0 {z.d0:0.0} two {z.twoRole} tag {z.tag}");
+                        for (float s = Mathf.Max(0f, pl.s - pl.r); s <= Mathf.Min(e.length, pl.s + pl.r); s += 5f)
+                        {
+                            LineModel.LinesAt(e, s, at); LineModel.Extents(e, s, out float mM, out float mP);
+                            log.AppendLine($"    s {s:0} edges {-mM:0.00} {mP:0.00} shift {LineModel.ShiftAt(e, s):0.00} plan {LineModel.PlanShift(e, s):0.00} | " + string.Join(" ", at.Select(q => $"{q.lat:0.00}:{lay.kind[q.k]}")));
+                        }
+                        var mk = CityMeshes.MarksOf(e.index); if (mk != null) foreach (var m in mk) log.AppendLine($"    mark {m.style} k {m.k} {m.s0:0.0}-{m.s1:0.0} {m.what}");
+                    }
+                }
                 foreach (var pl in places)
                 {
                     int tz = Mathf.FloorToInt(pl.p.y / T);

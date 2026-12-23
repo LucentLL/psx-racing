@@ -415,6 +415,8 @@ namespace PSXRacing.City
             return sh;
         }
 
+        /// <summary>One ease's own value at s (for reports).</summary>
+        public static float EaseAt(CityMap.Edge e, in Ease z, float s) => Reduction(e, z, s);
         static float Reduction(CityMap.Edge e, in Ease z, float s)
         {
             float d = z.d0 + (z.fromA ? s : e.length - s);
@@ -2844,6 +2846,7 @@ namespace PSXRacing.City
                 if (auxM > 0f && lay.kind[k] == KEdgeM) lat -= auxM;
                 if (ok) into.Add(new LineAt { k = k, lat = lat + sh });   // the whole layout rides the median taper's shift
             }
+            if (CityMeshes.SurveyLanesOn && into.Count < n) TurnLineIn(e, lay, into);   // (LANES-6) the line of a turn lane that opens here
             // (road-surface round 2) a measured edge's lanes are FITTED into its clear pavement
             if (JunctionMeasures.Fits.Count > 0) JunctionMeasures.FitLines(e, s, lay, into);
         }
