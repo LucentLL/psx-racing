@@ -199,7 +199,8 @@ namespace PSXRacing
                     if (!r.enabled || r.shadowCastingMode == ShadowCastingMode.ShadowsOnly) continue;
                     if (lawn.Count > 0 && Shoulder(r)) { shoulders.Add(r); continue; }
                     bool ground = r.gameObject.layer == CityWorld.RoadLayer || GroundName(r.name) || (r.transform.parent != null && GroundName(r.transform.parent.name));
-                    if (!ground) { r.GetSharedMaterials(mats); foreach (var m in mats) if (m != null && lawn.Contains(m)) { ground = true; break; } }
+                    r.GetSharedMaterials(mats);
+                    foreach (var m in mats) { StageGrass.Lawn(m); if (m != null && lawn.Contains(m)) ground = true; }
                     if (ground && r.GetComponentInParent<Rigidbody>() == null) stage.Add((r, r.bounds));
                 }
                 PushFringe();
