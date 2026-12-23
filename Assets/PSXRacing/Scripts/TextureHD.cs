@@ -222,7 +222,8 @@ namespace PSXRacing
             if (orig != null && roadByOriginal.TryGetValue(orig, out int ri) && (map.roads[ri].paint != null || JunctionOnBase)
                 && (!map.roads[ri].track || TracksOnBase) && ApplyRoad(m, ri))
                 return true;
-            if (orig == null || !byOriginal.TryGetValue(orig, out int i) || !Get(i, out var s)) return false;
+            if (orig == null || !byOriginal.TryGetValue(orig, out int i) || !Get(i, out var s))
+                return AsphaltLook.On && HomeStreet(m) && OldSlab(out int slab) && ApplyRoad(m, slab);
             Set(m, MainTexId, s.col);
             if (s.nrm != null) Set(m, NormalId, s.nrm);
             if (s.rough != null) Set(m, RoughId, s.rough);
@@ -312,14 +313,36 @@ namespace PSXRacing
         internal static void RefreshTracks()
         {
             if (map == null || map.roads == null) return;   // (nothing stamped yet: the next Stamp reads the switch)
-            bool want = TracksOnBase;
             foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
             {
                 if (m == null || !m.HasProperty(RoadOnId)) continue;
-                var orig = TextureTier.OriginalOf(m.GetTexture(MainTexId));
-                if (orig == null || !roadByOriginal.TryGetValue(orig, out int ri) || !map.roads[ri].track) continue;
-                if (want) Apply(m); else if (m.IsKeywordEnabled(Keyword)) Off(m);
+                bool home = HomeStreet(m);
+                if (!home)
+                {
+                    var orig = TextureTier.OriginalOf(m.GetTexture(MainTexId));
+                    if (orig == null || !roadByOriginal.TryGetValue(orig, out int ri) || !map.roads[ri].track) continue;
+                }
+                if (home ? AsphaltLook.On : TracksOnBase) Apply(m); else if (m.IsKeywordEnabled(Keyword)) Off(m);
             }
+        }
+
+        // ---- THE STREETS OF THE HOME TOWN (homeasphalt 12-23) ----
+        /// <summary>
+        /// The road material of the life sim's town (PSXRacingBuilder.TownMaterials): the player's own street and its turning head,
+        /// the main street, the road in, the meet lot. It wears a photograph of 256 pixels over 12 m, 4.7 cm a pixel, which stood in
+        /// plain blocks beside the HD car and the grass at the front door. It has no city_road_* texture of its own, so it is known
+        /// by its name; its UV is world XZ / 12 m, a junction slab's, and it is drawn as one of the city's OLD ones: the paler,
+        /// blotched age, which a side street mostly is (AsphaltLook), the grain in world metres. While the LAB row "asphalt" is off,
+        /// and on a phone, it keeps the photograph.
+        /// </summary>
+        public const string HomeStreetMaterial = "TownRoad";
+        const string OldSlabTexture = "city_road_junction_asphalt_old";
+        static bool HomeStreet(Material m) => m.name.StartsWith(HomeStreetMaterial, System.StringComparison.Ordinal);   // (or "... (Instance)")
+        static bool OldSlab(out int i)
+        {
+            for (i = 0; i < map.roads.Length; i++)
+                if (map.roads[i].original != null && map.roads[i].original.name == OldSlabTexture) return true;
+            return false;
         }
         static bool trackRoads = System.Environment.GetEnvironmentVariable("PSX_TRACKROADHD") == "1";
         /// <summary>The colour a tinted road's material had (Lake Lure's pale road): given back by <see cref="Off"/>.</summary>

@@ -660,6 +660,18 @@ Shader "PSX/CarPaint"
             // the sky it cannot see no more than the walls are. Off (exactly
             // 1) at night, at dusk and in every scene that set no hour.
             #include "PSXSunShadow.cginc"
+            // (cars4 12-23) how far up the sun's ray the car's own body reaches from here (metres): nothing nearer shades it
+            #define PSX_OWN_BOX_C float3(0.0, 0.95, 0.0)   // a body's box in its own frame (m, mesh origin on the ground):
+            #define PSX_OWN_BOX_H float3(1.05, 1.25, 2.75) //   wider than any shell, nothing else stands inside it
+            float PSXCarOwnReach(float3 bpos, float3 L)
+            {
+                float3 axisLen = float3(length(unity_ObjectToWorld._m00_m10_m20), length(unity_ObjectToWorld._m01_m11_m21),
+                                        length(unity_ObjectToWorld._m02_m12_m22));
+                float3 d = mul(L, (float3x3)unity_ObjectToWorld) / max(axisLen, 1e-5);
+                float3 s = float3(d.x < 0.0 ? -1.0 : 1.0, d.y < 0.0 ? -1.0 : 1.0, d.z < 0.0 ? -1.0 : 1.0);
+                float3 t = (PSX_OWN_BOX_H - s * (bpos - PSX_OWN_BOX_C)) / max(abs(d), 1e-4);
+                return max(min(t.x, min(t.y, t.z)), 0.0);
+            }
             #include "PSXFogRing.cginc"
             #define PSX_FARHAZE_FOG
             #include "PSXFarHaze.cginc"   // no fog brighter than the sky behind it
@@ -928,6 +940,8 @@ Shader "PSX/CarPaint"
                 // What the shadow map lets through: the sun's lambert, its
                 // glint and the flake's sheen all go with it - a shadowed
                 // bonnet has no sun in the lacquer either.
+                // (cars4 12-23) not its own body's shade: PSXCarOwnReach (a wheel stands in the arch's, as before)
+                if (_PSXShadowParams.x > 0.001 && dull < 0.5) psxCarOwnReach = PSXCarOwnReach(i.bpos, L);
                 float sunVis = PSXSunShadow(i.wpos, N, length(_WorldSpaceCameraPos - i.wpos), 0.0);
                 float ndl = saturate(dot(N, L)) * sunVis * lerp(1.0, hdAO, HD_AO_SUN);
                 // Each lamp table walked ONCE for both what it lights and
