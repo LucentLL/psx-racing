@@ -57,7 +57,7 @@ namespace PSXRacing.EditorTools
             string flatSpots = System.Environment.GetEnvironmentVariable("PSX_SB3_JOB_FLATSPOTS");
             if (!string.IsNullOrEmpty(flatSpots))
             {
-                System.Environment.SetEnvironmentVariable("PSX_HM_SPOT", flatSpots);
+                System.Environment.SetEnvironmentVariable("PSX_HM_SPOT", flatSpots.Replace(',', ';'));
                 System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "aoff"); Run();
                 CityMeshes.SmallBldg3Flats = true;
                 var was = CityMap.Get();
