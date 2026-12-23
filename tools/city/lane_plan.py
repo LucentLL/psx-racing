@@ -50,6 +50,8 @@ SKIP = os.environ.get('LP_SKIP', '')                    # edge numbers whose roa
 CHAINS = os.environ.get('LP_CHAINS', '')                # write the list of roads (chains) to this file
 RELAYS = os.environ.get('LP_RELAYS', '')                # the game's list of relays (edge, end, length): the lanes stand still there
 KEEP_MEDIANS = os.environ.get('LP_MEDIANS', '0') != '0'  # (12-22, being measured: 1) a divided road keeps the median it has today (0: only 0.6 m between the carriageways)
+DIVIDED = os.environ.get('LP_DIVIDED', '0') != '0'       # (ROADSALL, 12-23) a divided road's inner edges at the real median (main: twin_of)
+DIV_NARROW_M, DIV_MAX_M = 1.8, 9.0
 GAIN_RUN_M = 150.0
 FOUR_M = float(os.environ.get('LP_FOUR', '13.6'))
 MIXED_TO_ONE = True
@@ -237,6 +239,37 @@ def main(today=frozenset(), sourced=None):
     for e in edges:
         if e["a"] != e["b"]: nodeE[e["a"]].append(e["i"]); nodeE[e["b"]].append(e["i"])
 
+    tgrid = defaultdict(list)
+    for e in edges:
+        if not e["oneway"] or e["link"] or e["a"] == e["b"] or not e["name"]: continue
+        s_ = 0.0
+        for (ax, az), (bx, bz) in zip(e["pts"], e["pts"][1:]):
+            L_ = math.hypot(bx - ax, bz - az)
+            if L_ > 1e-6:
+                for cx in range(int(min(ax, bx) // 40), int(max(ax, bx) // 40) + 1):
+                    for cz in range(int(min(az, bz) // 40), int(max(az, bz) // 40) + 1): tgrid[cx, cz].append((e["i"], ax, az, (bx - ax) / L_, (bz - az) / L_, L_, s_))
+            s_ += L_
+    def pt_at(e, s_):
+        pts = e["pts"]
+        for (ax, az), (bx, bz) in zip(pts, pts[1:]):
+            L_ = math.hypot(bx - ax, bz - az)
+            if L_ > 1e-6 and s_ <= L_: return ax + (bx - ax) * s_ / L_, az + (bz - az) * s_ / L_, (bx - ax) / L_, (bz - az) / L_
+            s_ -= L_
+        (ax, az), (bx, bz) = pts[-2], pts[-1]; L_ = math.hypot(bx - ax, bz - az) or 1.0
+        return bx, bz, (bx - ax) / L_, (bz - az) / L_
+    def twin_of(e, s_):
+        # the other carriageway of a divided road beside place s_ of a one-way edge: (distance between the map lines, its edge, place there)
+        x_, z_, tx, tz = pt_at(e, s_); best = None
+        for cx in range(int(x_ // 40) - 1, int(x_ // 40) + 2):
+            for cz in range(int(z_ // 40) - 1, int(z_ // 40) + 2):
+                for oi, ax, az, ux, uz, L_, so in tgrid.get((cx, cz), ()):
+                    if oi == e["i"] or edges[oi]["name"] != e["name"] or tx * ux + tz * uz > -0.8: continue
+                    t_ = (x_ - ax) * ux + (z_ - az) * uz
+                    if t_ < -0.5 or t_ > L_ + 0.5: continue
+                    dl = (ax + ux * t_ - x_) * -tz + (az + uz * t_ - z_) * tx
+                    if 0.0 < dl < 30.0 and (best is None or dl < best[0]): best = (dl, oi, so + max(0.0, min(L_, t_)))
+        return best
+
     # ---- chains through 2-arm nodes (both arms eligible)
     seen = [False] * ne
     chains = []
@@ -289,6 +322,7 @@ def main(today=frozenset(), sourced=None):
     stats = defaultdict(float)
     dropLog = []
 
+    divd = defaultdict(int)
     def chain_samples(ch):
         # ---- samples in the chain frame
         x0 = 0.0
@@ -298,6 +332,7 @@ def main(today=frozenset(), sourced=None):
             e = edges[ei]; ln = e["length"]
             s0, st, smp = W[ei]
             Ls = [x[1] if x[0] else None for x in smp]; Rs = [x[2] if x[0] else None for x in smp]
+            spikeL = {k for k in range(len(Ls)) if Ls[k] is not None and LC.spike(Ls, k)} if DIVIDED else ()
             jA, jB = deg[e["a"]] >= 3, deg[e["b"]] >= 3
             cut = JZ if ln >= 90 else ln / 3.0
             for k in range(len(smp)):
@@ -310,8 +345,25 @@ def main(today=frozenset(), sourced=None):
                 bP, bM = e["plus"], e["minus"]
                 lim = 3.0 if e["oneway"] else 7.0
                 hw = 0.5 * (bP + bM)          # (LANES-2) against the half width: a TAPR offset is not the survey's concern
+                rawL, rawR = L, R
                 if L is not None and L > hw + lim: L = None
                 if R is not None and R > hw + lim: R = None
+                if DIVIDED and e["oneway"] and e["name"] and k not in spikeL:
+                    # (ROADSALL, 12-23: the photograph of Fairview at Park South, 2 to 3 m of median, ours 10 m) the median side of a
+                    # divided road: the survey's own median where it drew one; where it drew both carriageways as one pavement the real
+                    # median is a narrow concrete one, and stands where the game's stands
+                    tw_ = twin_of(e, s)
+                    if tw_:
+                        dl, oi, so = tw_; s1_, st1_, smp1_ = W[oi]; k1_ = int(round((so - s1_) / st1_)) if len(smp1_) else -1
+                        Lo, Ro = smp1_[k1_][1:3] if 0 <= k1_ < len(smp1_) and smp1_[k1_][0] else (None, None)
+                        gap_ = dl - e["plus"] - edges[oi]["plus"]
+                        if rawL is not None and Lo is not None and rawL + Lo <= dl - 0.8 and rawL <= hw + DIV_MAX_M: L = rawL; divd["a median the survey drew"] += 1
+                        elif (rawL is None or rawL >= dl - 1.0) and gap_ > DIV_NARROW_M + 0.4:
+                            # one pavement right across: the ray from this side ends beyond the other carriageway
+                            if rawL is not None and Ro is not None and abs(rawL - (dl + Ro)) < 3.0 and 0.5 * (gap_ - DIV_NARROW_M) <= DIV_MAX_M:
+                                L = e["plus"] + 0.5 * (gap_ - DIV_NARROW_M); divd["one pavement: a narrow median where the game's is"] += 1
+                            else: divd["not known"] += 1
+                    if R is None and rawR is not None and rawR <= hw + 7.0: R = rawR; divd["an outer edge 3 to 7 m out (a turn lane)"] += 1
                 jz = (jA and s < cut) or (jB and s > ln - cut)
                 x = x0 + (s if fwd else ln - s)
                 cl, cr = (L, R) if fwd else (R, L)
@@ -328,6 +380,7 @@ def main(today=frozenset(), sourced=None):
     # that neighbour already has the new count. A chain that already mixes counts (a tagged bay) changes only if its main
     # profile does, and then as one (the bays go: counted).
     CH = [chain_samples(ch) for ch in chains]
+    if DIVIDED: print('divided roads, samples (10 m): ' + '; '.join('%s %d' % q for q in sorted(divd.items())))
     newProf = {}
     for e in edges: newProf[e["i"]] = e["prof"]
     def four_beside(cis):
@@ -769,38 +822,12 @@ def main(today=frozenset(), sourced=None):
 
     # ---- a divided road's two carriageways: each one-way sample's distance to the other one's map line on its left, so that the
     # plan never lays their inner edges over each other (TWIN_GAP_M between them, or what the rule has where that is less)
-    tgrid = defaultdict(list)
-    for e in edges:
-        if not e["oneway"] or e["link"] or e["a"] == e["b"] or not e["name"]: continue
-        s_ = 0.0
-        for (ax, az), (bx, bz) in zip(e["pts"], e["pts"][1:]):
-            L_ = math.hypot(bx - ax, bz - az)
-            if L_ > 1e-6:
-                for cx in range(int(min(ax, bx) // 40), int(max(ax, bx) // 40) + 1):
-                    for cz in range(int(min(az, bz) // 40), int(max(az, bz) // 40) + 1): tgrid[cx, cz].append((e["i"], ax, az, (bx - ax) / L_, (bz - az) / L_, L_, s_))
-            s_ += L_
-    def pt_at(e, s_):
-        pts = e["pts"]
-        for (ax, az), (bx, bz) in zip(pts, pts[1:]):
-            L_ = math.hypot(bx - ax, bz - az)
-            if L_ > 1e-6 and s_ <= L_: return ax + (bx - ax) * s_ / L_, az + (bz - az) * s_ / L_, (bx - ax) / L_, (bz - az) / L_
-            s_ -= L_
-        (ax, az), (bx, bz) = pts[-2], pts[-1]; L_ = math.hypot(bx - ax, bz - az) or 1.0
-        return bx, bz, (bx - ax) / L_, (bz - az) / L_
     TWIN = {}                                                       # (ci, sample) -> (distance, other edge, its s)
     for ci in raw_shift:
         for i, d in enumerate(CH[ci][0]):
             e = edges[d["ei"]]
             if not e["oneway"] or d["k"] is None or not e["name"]: continue
-            x_, z_, tx, tz = pt_at(e, d["s"]); best = None
-            for cx in range(int(x_ // 40) - 1, int(x_ // 40) + 2):
-                for cz in range(int(z_ // 40) - 1, int(z_ // 40) + 2):
-                    for oi, ax, az, ux, uz, L_, so in tgrid.get((cx, cz), ()):
-                        if oi == e["i"] or edges[oi]["name"] != e["name"] or tx * ux + tz * uz > -0.8: continue
-                        t_ = (x_ - ax) * ux + (z_ - az) * uz
-                        if t_ < -0.5 or t_ > L_ + 0.5: continue
-                        dl = (ax + ux * t_ - x_) * -tz + (az + uz * t_ - z_) * tx
-                        if 0.0 < dl < 30.0 and (best is None or dl < best[0]): best = (dl, oi, so + max(0.0, min(L_, t_)))
+            best = twin_of(e, d["s"])
             if best: TWIN[ci, i] = best
     whereE = {}
     for ci, ch in enumerate(chains):

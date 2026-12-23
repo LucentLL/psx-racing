@@ -1438,6 +1438,7 @@ namespace PSXRacing.City
             // A arrives (s falls toward n), B leaves (s grows from n); both median sides are +1 (the left)
             float SA(float d) => Mathf.Max(0f, A.length - tA - d);
             float SB(float d) => Mathf.Min(B.length, tB + d);
+            if (MsOwns(A, SA(1f)) && MsOwns(B, SB(1f))) return;   // (MEDIANS-1222) CityMeshes.MedianSolid.cs lays the whole strip
             Vector2 EdgeP(CityMap.Edge e, float s, float under)
             {
                 LineModel.Extents(e, s, out _, out float eP);

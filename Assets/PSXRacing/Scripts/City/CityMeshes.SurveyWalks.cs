@@ -187,7 +187,8 @@ namespace PSXRacing.City
 
         /// <summary>(round 4) A collector or bigger (class 1+) with no surveyed walk run on either known side: its walks and
         /// curbs go (the rural section, n1403); read straight from the data (not through the walk view).</summary>
-        static bool SurveyRural(CityMap map, CityMap.Edge e)
+        static bool SurveyRural(CityMap map, CityMap.Edge e) => SurveyRuralPiece(map, e) && (!KerbReturnOn || KrRuralLong(map, e));   // (MEDIANS-1222) CityMeshes.KerbReturns.cs
+        static bool SurveyRuralPiece(CityMap map, CityMap.Edge e)
         {
             if (!SurveyWalksOn || !SurveyLoaded(map) || e.cls < 1 || SurveyUptown(map, e)) return false;
             int l = swSide[e.index, 0], r = swSide[e.index, 1];

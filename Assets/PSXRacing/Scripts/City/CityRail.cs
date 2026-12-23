@@ -347,8 +347,15 @@ namespace PSXRacing.City
                 Vector2 a = e.pts[si], d = e.pts[si + 1] - a;
                 float L2 = d.sqrMagnitude;
                 float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
-                float ps = Vector2.Distance(p, a + d * t) - e.PaveHalf;
                 float s = e.s[si] + (e.s[si + 1] - e.s[si]) * t;
+                float half = e.PaveHalf;
+                if (GateClearOn)
+                {
+                    // (MEDIANS-1222) the pavement as it is drawn: the line model lays lanes to one side of the mapped line, and a crossing's
+                    // panels lay beside the road by that much (North Tryon Street, the owner's slide 21)
+                    LineModel.Extents(e, s, out float xM, out float xP); var q = p - (a + d * t); half = d.x * q.y - d.y * q.x >= 0f ? xP : xM;
+                }
+                float ps = Vector2.Distance(p, a + d * t) - half;
                 bool deck = e.bridge || e.ElevatedAt(s);
                 if (deck)
                 {
@@ -381,8 +388,12 @@ namespace PSXRacing.City
         }
 
         // ---- the solve (the map and the shared ground only: the same in every tile) ---------------------
+        static CityMap gcMap;
+        /// <summary>(MEDIANS-1222) How far past the nearest grounded road's drawn pavement a point stands (inside: under 0).</summary>
+        static float DrawnPast(Vector2 q) { Roads(gcMap, q, out _, out float past, out _, out _, out _); return past; }
         public static void Solve(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Way w)
         {
+            gcMap = map;
             if (Round3) { NetSolve(map, trims, bld); return; }   // (RAIL-1217) every way at once
             if (w.solved) { if (map != null) { rMap = map; rTrims = trims; rBld = bld; } return; }
             SolveCore(map, trims, bld, w);
@@ -1540,7 +1551,7 @@ namespace PSXRacing.City
                 // tile's edge by the map, the same in both tiles
                 f.lift = 0f;
                 // (round 4) IN THE ROADS' PLAN (the map's: the same in every tile) the track is rails alone, flush; outside it, the bed
-                f.pav = f.pavC = st == StEmbed || (st != StBridge && (InK(p) || (st == StCross && w.thru != null && w.thru[i])));
+                f.pav = f.pavC = st == StEmbed || (st != StBridge && (InK(p) || (st == StCross && w.thru != null && w.thru[i]) || (GateClearOn && st == StCross && w.past != null && w.past[i] < 0f)));   // (MEDIANS-1222) ... and where the crossing's road is DRAWN (its lanes laid to one side of the mapped line)
                 if (st != StBridge && !NearTileLine(p, out _, out _) && InTileP(p))
                 {
                     // IN PAVEMENT OUTSIDE A CROSSING (a light rail in a paved median, a spur across a paved apron): pavement drawn over the
@@ -2101,6 +2112,11 @@ namespace PSXRacing.City
             return best;
         }
 
+        /// <summary>(MEDIANS-1222) The track beds near a tile, for a median laid round them before the track itself: gather them, then ask what the
+        /// first bed across a line is (p along the unit vector d): its distance and its stone's top.</summary>
+        public static bool BedsGather(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Vector2 min, Vector2 max) { if (!On || !Round3 || map == null) return false; Load(); if (ways.Length == 0) return false; BuildTrackGrid(map, trims, bld, min, max); return true; }
+        public static bool BedAcross(Vector2 p, Vector2 d, float reach, out float at, out float top) { at = NeighbourTrack(null, p, d, reach, out float tor); top = tor - TorOverBed; return at <= reach; }
+
         /// <summary>(RAIL-1215 round 5, the owner's photos of real crossings) THE EARTHWORK AIMS AT THE STONE'S TOP (rail top - 0.20), not at
         /// the formation's floor (rail top - 0.55): nobody digs a trench beside a track. One side of one station:
         /// kind 2, the ground stands over the stone's top: it is lowered to the stone's top over the bed and its shoulders (the floor,
@@ -2250,6 +2266,7 @@ namespace PSXRacing.City
             var fa = FxAt(w, i); var fb = FxAt(w, j);
             var A = StnAt(w, i, fa, 0f); var B = StnAt(w, j, fb, 0f);
             bool panels = w.kind != KTram && w.st[i] == StCross && w.st[j] == StCross && ((w.thru[i] && w.thru[j]) || (!w.mouth[i] && !w.mouth[j]));
+            if (GateClearOn && w.kind != KTram && (fa.pav || fb.pav) && w.st[i] != StNone && w.st[j] != StNone && (w.st[i] == StCross && (w.thru[i] || !w.mouth[i]) || w.st[j] == StCross && (w.thru[j] || !w.mouth[j]))) panels = true;   // (MEDIANS-1222) the panels run out to the pavement's own edge, not to the last 3 m station on it
             var dir = (B.p - A.p).normalized;
             bool capA = !fa.pavC && (i == 0 ? OpenEnd(w, 0) : w.st[i - 1] == StNone), capB = !fb.pavC && (j == w.n ? OpenEnd(w, 1) : w.st[j + 1] == StNone);
             Stn Cut(float t)
@@ -2268,7 +2285,7 @@ namespace PSXRacing.City
                     float t = (lo + hi) * 0.5f;
                     var q = Vector2.Lerp(A.p, B.p, t);
                     float near = Mathf.Lerp(w.tor[i], w.tor[j], t) - FlushM;
-                    bool on = InK(q);
+                    bool on = InK(q) || (GateClearOn && (w.st[i] == StCross || w.st[j] == StCross) && gcMap != null && DrawnPast(q) < 0f);
                     if (on == atA) lo = t; else hi = t;
                 }
                 return atA ? lo : hi;
@@ -2624,6 +2641,7 @@ namespace PSXRacing.City
 
         static void EmitFurniture(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Way w, Crossing c, Vector2 min, Vector2 max)
         {
+            if (GateClearOn && Fix19) { EmitFurnitureClear(map, trims, bld, w, c, min, max); return; }   // (MEDIANS-1222) CityRail.GateClear.cs
             var e = map.edges[c.edge];
             // where the line crosses the road's centre line, and the angle
             float best = float.MaxValue, sX = 0f;
@@ -2870,10 +2888,10 @@ namespace PSXRacing.City
         /// galvanized mast on its base, the crossbuck at 13 ft READ UPRIGHT FROM BOTH SIDES (PC132 laid each board's legend with its top
         /// toward the ground, so the words stood mirrored), two pairs of 12 in flashers on round backgrounds back to back at 8 ft, the
         /// bell on top, the gate mechanism at 4 ft on the road side and its arm raised.</summary>
-        static void Mast19(Vector2 foot, float y0, Vector2 fwd2, Vector2 right2, float armL)
+        static void Mast19(Vector2 foot, float y0, Vector2 fwd2, Vector2 right2, float armL, float roadside = 1f)
         {
             var b = P(foot, y0);
-            if (tileTm != null && CityPropKit.Socket(tileTm.props, CityPropKit.RxrGate, b, -fwd2, 0f, White, false)) return;
+            if (roadside > 0f && tileTm != null && CityPropKit.Socket(tileTm.props, CityPropKit.RxrGate, b, -fwd2, 0f, White, false)) return;
             var fwd = new Vector3(fwd2.x, 0f, fwd2.y); var right = new Vector3(right2.x, 0f, right2.y);
             var face = -fwd;   // toward the driver
             // the base and the mast
@@ -2899,6 +2917,7 @@ namespace PSXRacing.City
                 Disc(lc - face * 0.12f, -face, -right, 0.305f);
             }
             // the gate mechanism on the road side, its counterweights behind, and the arm raised (5 degrees off upright, over the road)
+            right *= roadside;   // (MEDIANS-1222) -1: the mast stands in the median, the road on the driver's right of it
             var mech = b + Vector3.up * 1.2f - right * 0.3f;
             Box3(mech, right * 0.2f, Vector3.up * 0.3f, fwd * 0.2f, UvGalv);
             Box3(mech + right * 0.75f + Vector3.up * 0.02f, right * 0.42f, Vector3.up * 0.11f, fwd * 0.26f, UvBlack);

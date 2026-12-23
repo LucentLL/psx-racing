@@ -34,6 +34,7 @@ namespace PSXRacing.City
         public static bool SurveyPatchOn { get => spMode == 1 || (spMode == -1 && SpPlanPresent()); set => spMode = value ? 1 : 0; }
         /// <summary>The plan writer's mode: solve from the county survey (PSX_CITY_TRUTH or Resources/county_pavement), never read the plan.</summary>
         public static bool SpSolveFromSurvey;
+        public static bool SpNearLotsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_NEARLOTS") != "0";
         const float SpSteadyM = 10f, SpSteadyTol = 0.3f, SpCapM = 80f, SpBlendM = 12f, SpMinRowM = 2f, SpRayM = 30f;
         static readonly string[] SpKindName = { "T", "branch", "crossing", "merge", "split", "ramp nose", "other" };
         public static readonly SortedDictionary<string, int> SpFallback = new SortedDictionary<string, int>(System.StringComparer.Ordinal);
@@ -783,7 +784,9 @@ namespace PSXRacing.City
             if (res.holes.Count != holes.Count) { why = "a grass island the fill does not hold"; return null; }
             // (PATCH-3) paved land (a lot, its entrance or apron) within 2.5 m outside a free edge: the old builder keeps it (the rule
             // junctions' test; n1268, n17635, n10426: gaps and laps between the patch and a lot's paving)
-            if (JoPavedBeside(map, res, origin, true)) { why = "paved land (a lot, its entrance) against the patch's edge"; return null; }
+            // (ROADSALL-25) with the kerb returns on, the corner's own rule deals with a lot, its drive and Uptown's paved blocks at the
+            // edge (the kerb drops at a drive, the walk narrows at a lot): 752 junctions were left on the old outline for this alone
+            if (!(KerbReturnOn && SpNearLotsOn) && JoPavedBeside(map, res, origin, true)) { why = "paved land (a lot, its entrance) against the patch's edge"; return null; }
             // (PATCH-3) another road's ribbon (not an arm of this node) crossing the patch: its quads are masked by their centres and
             // leave grass triangles at the patch's edge (n5267)
             {

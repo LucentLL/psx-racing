@@ -90,6 +90,7 @@ namespace PSXRacing.City
             float du = Vector2.Distance(f.centre, map.uptown);
             if (du < G2UptownCoreM) return G2ApronUptownCore;
             if (du < G2UptownM) return G2ApronUptown;
+            if (SurveyGroundAt(map, f.centre)) return SurveyApronM;
             byte kind = 0;
             if (lrOf != null && lrOf.TryGetValue(fi, out var info)) kind = info.kind;
             switch (kind)
@@ -223,7 +224,7 @@ namespace PSXRacing.City
                     int seg = packed & 0xFFF;
                     if (seg + 1 >= e.pts.Length) continue;
                     bool up = Vector2.Distance(0.5f * (e.pts[seg] + e.pts[seg + 1]), map.uptown) < G2UptownM;
-                    float w = e.width * 0.5f + WalkW + (up ? G2FrontageUptownM : G2FrontageM);
+                    float w = e.width * 0.5f + (KerbReturnOn && !up ? -0.3f : WalkW) + (up ? G2FrontageUptownM : G2FrontageM);   // (MEDIANS-1222) the walk is its own solid, round the corners too: the band under it stood out past every kerb return as a pale slab
                     if (e.plan != null)
                     {
                         // (LANES-4) the band lies about the PLANNED pavement: about the map's line at the rule's width it stopped
@@ -231,7 +232,7 @@ namespace PSXRacing.City
                         var ab = e.pts[seg + 1] - e.pts[seg]; float lab = ab.magnitude; if (lab < 1e-3f) continue;
                         var lf = new Vector2(-ab.y, ab.x) / lab;
                         float p0 = e.plan.P(e.s[seg]), m0 = e.plan.M(e.s[seg]), p1 = e.plan.P(e.s[seg + 1]), m1 = e.plan.M(e.s[seg + 1]);
-                        w = 0.5f * Mathf.Max(p0 + m0, p1 + m1) + WalkW + (up ? G2FrontageUptownM : G2FrontageM);
+                        w = 0.5f * Mathf.Max(p0 + m0, p1 + m1) + (KerbReturnOn && !up ? -0.3f : WalkW) + (up ? G2FrontageUptownM : G2FrontageM);
                         G2Add(e.pts[seg] + lf * (0.5f * (p0 - m0)), e.pts[seg + 1] + lf * (0.5f * (p1 - m1)), w, G2Mitre(e, seg, w), G2Mitre(e, seg + 1, w), 2);
                         continue;
                     }
@@ -594,7 +595,7 @@ namespace PSXRacing.City
                 var m = Vector3.zero; foreach (var q in piece) m += q; m /= piece.Count;
                 int cls = G2ClassAt(new Vector2(m.x + o.x, m.z + o.z));
                 if (cls == 0 && GroundGapFixOn && LotEntWideAt(lotEntMapFor, m.x + o.x, m.z + o.z)) cls = 1;   // (round L2) the way's apron, not grass
-                if (cls != 2 && GroundLotGapsOn && lotMapFor != null && LotGapPaveAt(lotMapFor, m.x + o.x, m.z + o.z)) cls = 2;   // (round L2) a strip between lots: their asphalt
+                if (cls != 2 && GroundLotGapsOn && lotMapFor != null && !SurveyGroundAt(lotMapFor, new Vector2(m.x + o.x, m.z + o.z)) && LotGapPaveAt(lotMapFor, m.x + o.x, m.z + o.z)) cls = 2;   // (round L2) a strip between lots: their asphalt
                 (cls == 1 ? g2Paved : cls == 2 ? g2Yard : g2Grass).Add(piece);
             }
             pieces.Clear();

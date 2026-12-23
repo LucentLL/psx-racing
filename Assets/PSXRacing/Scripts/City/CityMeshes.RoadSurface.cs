@@ -313,7 +313,7 @@ namespace PSXRacing.City
             // kerb, walk, ramps and verge) on the outline's own ring - the arms' walks ask the same ring (CornerKindAt ->
             // FanCorners -> JoRing), so both agree. A corner with a walk takes no second kerb below.
             var walked = new HashSet<long>();
-            if (js.rule && WalksOn && !(trims.bulb != null && trims.bulb[js.ownerNode]) && trims.ClusterOfNode(js.ownerNode) == null)
+            if (js.rule && WalksOn && !(trims.bulb != null && trims.bulb[js.ownerNode]) && (KerbReturnOn || trims.ClusterOfNode(js.ownerNode) == null))
             {
                 var jr = new List<FanCorner>(24);
                 if (JoRing(map, trims, js.ownerNode, tm.origin, jr))
@@ -322,6 +322,7 @@ namespace PSXRacing.City
                         var kg = jr[i];
                         if (kg.arc || kg.mouthNext) continue;
                         int kind = CornerWalkOf(map, trims, js.ownerNode, jr, i, tm.origin, out var cwk);
+                        KrNote(map, js.ownerNode, jr, i, tm.origin, kind, noneWhyNow);
                         if (JoLogOn) Debug.Log($"[JOutline] n{js.ownerNode} corner at e{kg.edge} side {kg.side}: walk kind {kind}{(kind == 0 ? " (none: why " + noneWhyNow + ")" : "")}; ring {jr.Count} corners");
                         if (kind == 0) { WalkStats.cornersNone++; WalkStats.noneWhy[noneWhyNow]++; JoCornerNone[Mathf.Clamp(noneWhyNow, 0, 15)]++; continue; }
                         // (PATCH-3) a survey patch takes walk / no walk from the walk plan, never from the old corner rule

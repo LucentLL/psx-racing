@@ -360,6 +360,16 @@ namespace PSXRacing.City
                 }
         }
 
+        /// <summary>(ROADSALL-25) THE GROUND BETWEEN THE SURVEYED LOTS IS OPEN GROUND. The game's guesses - an asphalt yard in every
+        /// commercial parcel, a 3 to 6 m concrete apron round every shop, a strip between two lots paved over - were made while nobody
+        /// knew which ground is paved. Where the county surveyed it, what it did not draw is grass (Atando Avenue n6249: verge and
+        /// yard are grass on the photograph, ours was asphalt from the walk to the walls). Uptown inside <see cref="G2UptownM"/> keeps its paved
+        /// blocks. Part of PSX_CITY_SURVEYLOTS; PSX_CITY_SURVEYGROUND=0 takes this part out again.</summary>
+        public static bool SurveyGroundOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYGROUND") != "0";
+        const float SurveyApronM = 0.4f;   // (round a building: the foot of its wall)
+        static bool SurveyGroundAt(CityMap map, Vector2 p) =>
+            SurveyGroundOn && SurveyLotsOn && map != null && (p - map.uptown).sqrMagnitude > G2UptownM * G2UptownM && SurveyCoveredAt(map, p);
+
         /// <summary>Did the county survey this point's 64 m cell (so the game invents no driveway there)?</summary>
         public static bool SurveyCoveredAt(CityMap map, Vector2 p)
         {
