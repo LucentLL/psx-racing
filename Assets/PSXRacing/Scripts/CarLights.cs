@@ -640,7 +640,7 @@ namespace PSXRacing
         void OnEnable()
         {
             if (!all.Contains(this)) all.Add(this);
-            bornAt = Time.unscaledTime;
+            bornAt = PictureClock.BornNow("a car's lamps");
             Refresh();
             UpdateLensBirth();
         }
@@ -654,7 +654,7 @@ namespace PSXRacing
         void UpdateLensBirth()
         {
             if (!Application.isPlaying || !LightLook.CarPointsAtStart) return;
-            float k = Mathf.Clamp01((Time.unscaledTime - bornAt) / HeadBirthS);
+            float k = Mathf.Clamp01((PictureClock.time - bornAt) / HeadBirthS);
             if (k >= 1f && lensBirthDone) return;
             if (lensBlock == null) lensBlock = new MaterialPropertyBlock();
             float v = k * k * (3f - 2f * k);
@@ -1259,7 +1259,7 @@ namespace PSXRacing
             scoredCount = 0;
             int carsMax = CarsMax;
             int cap = carsMax + 1;
-            float now = Time.unscaledTime;
+            float now = PictureClock.time;
             for (int i = 0; i < sorted.Count; i++)
             {
                 var tr = sorted[i].transform;
@@ -1351,7 +1351,7 @@ namespace PSXRacing
                 if (dist >= HeadEndNow) continue;
                 float vf = StreetLights.ViewFactor(d, dist, HeadAimRadiusM, fwd);
                 float s = dist * (1f + (vf - 1f) * HeadViewPenalty / StreetLights.ViewPenalty);
-                s += HeadBirthM * (1f - Mathf.Clamp01((Time.unscaledTime - l.bornAt) / HeadBirthS));   // (bornAt is on the real clock, as ScoreCars reads it)
+                s += HeadBirthM * (1f - Mathf.Clamp01((PictureClock.time - l.bornAt) / HeadBirthS));   // (bornAt is on the real clock, as ScoreCars reads it)
                 if (s >= HeadCapNow) continue;
                 int hk = HeldIndex(l);
                 if (l == own && (tr.position - eye).sqrMagnitude < HoldOwnNearM * HoldOwnNearM) s = -1e6f;

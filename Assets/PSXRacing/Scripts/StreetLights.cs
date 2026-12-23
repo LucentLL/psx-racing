@@ -478,11 +478,11 @@ namespace PSXRacing
                 {
                     GeometryUtility.CalculateFrustumPlanes(cam, planes);
                     Rank(t.position, t.forward, false, true);
-                    Advance(t.position, t.forward, Time.unscaledDeltaTime);
+                    Advance(t.position, t.forward, PictureClock.delta);
                 }
                 // The dark-night measure and the lamp cones, chosen by the
                 // same eye once a frame (StreetLights.Cones.cs).
-                NightFrame(t.position, Time.unscaledDeltaTime, false, t.forward);
+                NightFrame(t.position, PictureClock.delta, false, t.forward);
             }
             meterDriverEmit = driver;
             if (NoPop) EmitScored(t.position); else EmitHeld(t.position);

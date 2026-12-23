@@ -239,7 +239,7 @@ namespace PSXRacing
             if (replay == null) replay = RaceReplay.Instance;
             var car = replay != null ? replay.Focus : null;
             if (car == null || cam == null || !Usable) return;
-            if (seed == 0f) seed = Random.Range(1f, 100f);
+            if (seed == 0f) seed = Rnd(0, 1f, 100f);
             Camcorder.Camera = cam;
             EnsureClips();
 
@@ -330,7 +330,8 @@ namespace PSXRacing
             // still, a scanned one runs the hand as fast as the cars.
             float dt = Mathf.Min(Time.unscaledDeltaTime * Mathf.Abs(replay.Rate), 0.1f);
             if (replay.Paused) dt = 0f;
-            handClock += dt;
+            // (the tape's own moment, not how long it has been watched: the same second has the same hand every time)
+            if (PictureClock.On) handClock = replay.DrawnTime; else handClock += dt;
 
             Vector3 target = car.transform.position + Vector3.up * 0.7f;
             // THIS bystander's hands (fixed for them, the same on every play of the tape)
@@ -352,8 +353,8 @@ namespace PSXRacing
             if (!seeded)
             {
                 yaw = wantYaw; pitch = wantPitch; yawVel = pitchVel = 0f;
-                fov = wantFov * Random.Range(0.9f, 1.3f);
-                focusDist = to3.magnitude * Random.Range(0.6f, 1.6f);
+                fov = wantFov * Rnd(1, 0.9f, 1.3f);
+                focusDist = to3.magnitude * Rnd(2, 0.6f, 1.6f);
                 focusVel = 0f;
                 seeded = true;
             }
@@ -401,14 +402,27 @@ namespace PSXRacing
             Camcorder.Tracking = glitch;
         }
 
+        /// <summary>A draw of the operator's (how far off the zoom starts, the focus, the exposure): by the clip, the
+        /// lens and which draw it is, so a recording played twice is filmed the same twice.</summary>
+        float Rnd(int which, float a, float b)
+        {
+            if (!PictureClock.On) return Random.Range(a, b);
+            unchecked
+            {
+                uint x = (uint)(curClip + 2) * 2654435761u ^ (uint)(curLens + 2) * 40503u ^ (uint)(which + 1) * 3266489917u;
+                x ^= x >> 15; x *= 2246822519u; x ^= x >> 13; x *= 3266489917u; x ^= x >> 16;
+                return Mathf.Lerp(a, b, (x & 0xFFFFFF) / (float)0xFFFFFF);
+            }
+        }
+
         /// <summary>A new recording starts: the hand, the zoom and the focus
         /// pick up where a person would, the exposure a little off.</summary>
         void Cut()
         {
             seeded = false;
             Camcorder.EyeReset = true;
-            Camcorder.EyeKick = Random.Range(0.6f, 1.6f);
-            glitch = Random.value < 0.6f ? Random.Range(0.25f, 0.6f) : 0f;
+            Camcorder.EyeKick = Rnd(3, 0.6f, 1.6f);
+            glitch = Rnd(4, 0f, 1f) < 0.6f ? Rnd(5, 0.25f, 0.6f) : 0f;
         }
     }
 }
