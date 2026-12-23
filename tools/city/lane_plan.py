@@ -52,7 +52,7 @@ CHAINS = os.environ.get('LP_CHAINS', '')                # write the list of road
 RELAYS = os.environ.get('LP_RELAYS', '')                # the game's list of relays (edge, end, length): the lanes stand still there
 KEEP_MEDIANS = os.environ.get('LP_MEDIANS', '0') != '0'  # (12-22, being measured: 1) a divided road keeps the median it has today (0: only 0.6 m between the carriageways)
 DIVIDED = os.environ.get('LP_DIVIDED', '0') != '0'       # (ROADSALL, 12-23) a divided road's inner edges at the real median (main: twin_of)
-DIV_NARROW_M, DIV_MAX_M, DIV_SHIFT_M, DIV_OUT_M = 1.8, 9.0, 3.0, 4.5
+DIV_NARROW_M, DIV_MAX_M, DIV_SHIFT_M, DIV_OUT_M, DIV_RATE = 1.8, 9.0, 3.0, 4.5, 4.0
 GAIN_RUN_M = 150.0
 FOUR_M = float(os.environ.get('LP_FOUR', '13.6'))
 MIXED_TO_ONE = True
@@ -358,8 +358,8 @@ def main(today=frozenset(), sourced=None):
                         gap_ = dl - e["plus"] - edges[oi]["plus"]
                         if rawL is not None and Lo is not None and rawL + Lo <= dl - 0.8 and rawL <= hw + DIV_MAX_M: L = rawL; divd["a median the survey drew"] += 1
                         elif (rawL is None or rawL >= dl - 1.0) and gap_ > DIV_NARROW_M + 0.4:
-                            # one pavement right across: the ray from this side ends beyond the other carriageway
-                            if rawL is not None and Ro is not None and abs(rawL - (dl + Ro)) < 3.0 and 0.5 * (gap_ - DIV_NARROW_M) <= DIV_MAX_M:
+                            # one pavement right across: the ray from this side runs on past the other carriageway's line
+                            if rawL is not None and rawL >= dl + 1.0 and 0.5 * (gap_ - DIV_NARROW_M) <= DIV_MAX_M:
                                 L = e["plus"] + 0.5 * (gap_ - DIV_NARROW_M); divd["one pavement: a narrow median where the game's is"] += 1
                             else: divd["not known"] += 1
                     if R is None and rawR is not None and rawR <= hw + 7.0: R = rawR; divd["an outer edge 3 to 7 m out (a turn lane)"] += 1
@@ -1053,6 +1053,7 @@ def main(today=frozenset(), sourced=None):
             ow_ = edges[ch[0][0]]["oneway"]; with_ = ch[0][1] if ow_ else k_ == 1; kE = 1.0 / kerb_run(mph, rate)
             kO = 1.0 / max(10.0, KERB_OPEN * bay_rate(mph)) if KERB_OPEN > 0 else kE; kC = 1.0 / (KERB_CLOSE * max(15.0, rate)) if KERB_CLOSE > 0 else kE
             up_, dn_ = (kO, kC) if with_ else (kC, kO)
+            if DIVIDED and ow_ and (k_ == 0) == ch[0][1] and any((ci, i) in TWIN for i in range(len(S))): up_ = dn_ = 1.0 / DIV_RATE      # a turn bay in the median opens and closes in 15 m or so
             T0 = lipschitz2(X, [eA] + tv + [eB], up_, dn_, pin=pn or None)
             T = straight(X, T0, KERB_TOL, pin=pn or None)
             # a parking or bike lane (a metre and more past the rule's own shoulder over most of the road between two junctions)

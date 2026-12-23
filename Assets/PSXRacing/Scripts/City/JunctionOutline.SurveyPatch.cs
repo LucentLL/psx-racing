@@ -34,6 +34,8 @@ namespace PSXRacing.City
         public static bool SurveyPatchOn { get => spMode == 1 || (spMode == -1 && SpPlanPresent()); set => spMode = value ? 1 : 0; }
         /// <summary>The plan writer's mode: solve from the county survey (PSX_CITY_TRUTH or Resources/county_pavement), never read the plan.</summary>
         public static bool SpSolveFromSurvey;
+        /// <summary>(ROADSALL) PSX_CITY_SP_GEN8=0: a divided road's median inside a pair's rows counts as an unpaved wedge again (tools, at the solve).</summary>
+        public static bool SpGen8On = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_GEN8") != "0";
         public static bool SpNearLotsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_NEARLOTS") != "0";
         const float SpSteadyM = 10f, SpSteadyTol = 0.3f, SpCapM = 80f, SpBlendM = 12f, SpMinRowM = 2f, SpRayM = 30f;
         static readonly string[] SpKindName = { "T", "branch", "crossing", "merge", "split", "ramp nose", "other" };
@@ -50,6 +52,8 @@ namespace PSXRacing.City
         public static readonly HashSet<long> SpOpenPairs = new HashSet<long>();
         public static readonly Dictionary<string, string> SpExample = new Dictionary<string, string>();
         public static readonly Dictionary<int, string> SpWhy = new Dictionary<int, string>();
+        /// <summary>(ROADSALL) at which arm and side a node failed, and by how much (p7_left.tsv).</summary>
+        public static readonly Dictionary<int, string> SpWhere = new Dictionary<int, string>();
         public static readonly SortedDictionary<string, int> SpClusterWhy = new SortedDictionary<string, int>(System.StringComparer.Ordinal);
         static HashSet<int> SpParseNodes(string s)
         {
@@ -60,7 +64,7 @@ namespace PSXRacing.City
 
         static int SpK(int kind) => kind >= 0 && kind <= 5 ? kind : 6;
         public static string SpKindOf(int kind) => SpKindName[SpK(kind)];
-        static void SpBegin() { SpPlanOff = 0; SpFallback.Clear(); System.Array.Clear(SpTaken, 0, SpTaken.Length); SpMs = 0; SpFillMs = 0; SpAtEdge = 0; SpCapped = 0; SpCapRelaxed = 0; SpJogs = 0; SpOrderFixed = 0; SpClusters = 0; SpBeyond = 0; SpWedgeOut = 0; SpDividedOk = 0; SpRoomOut = 0; SpRowToTrim = 0; SpNoses = 0; SpShifted = 0; SpMouthsClosed = 0; SpShiftMax = 0f; SpJogMax = 0f; spCapFor = null; SpDiag.Clear(); SpOpenPairs.Clear(); SpExample.Clear(); SpWhy.Clear(); SpClusterWhy.Clear(); SpInfo.Clear(); }
+        static void SpBegin() { SpPlanOff = 0; SpFallback.Clear(); SpWhere.Clear(); System.Array.Clear(SpTaken, 0, SpTaken.Length); SpMs = 0; SpFillMs = 0; SpAtEdge = 0; SpCapped = 0; SpCapRelaxed = 0; SpJogs = 0; SpOrderFixed = 0; SpClusters = 0; SpBeyond = 0; SpWedgeOut = 0; SpDividedOk = 0; SpRoomOut = 0; SpRowToTrim = 0; SpNoses = 0; SpShifted = 0; SpMouthsClosed = 0; SpShiftMax = 0f; SpJogMax = 0f; spCapFor = null; SpDiag.Clear(); SpOpenPairs.Clear(); SpExample.Clear(); SpWhy.Clear(); SpClusterWhy.Clear(); SpInfo.Clear(); }
         static void SpFall(int kind, string why) { string k = SpKindName[SpK(kind)] + ": " + why; SpFallback.TryGetValue(k, out int c); SpFallback[k] = c + 1; }
         static void SpDropped(JunctionSurfaces.Built b, string why) { SpWhy[b.ownerNode] = why; SpTaken[SpK(b.surveyKind)]--; SpFall(b.surveyKind, why); SpInfo.Remove(b.ownerNode); if (SpDiagNodes.Contains(b.ownerNode)) SpDiag[b.ownerNode] = (SpDiag.TryGetValue(b.ownerNode, out var d0) ? d0 : "") + "  DROPPED: " + why + "\n"; string ek = SpKindOf(b.surveyKind) + ": " + why; SpExample.TryGetValue(ek, out var ex0); if (ex0 == null || ex0.Length < 40) SpExample[ek] = (ex0 == null ? "" : ex0 + " ") + "n" + b.ownerNode; }
         static void SpReport(System.Text.StringBuilder s)
@@ -190,6 +194,7 @@ namespace PSXRacing.City
             var tr = JoTruthSource?.Invoke(n);
             int kind = tr != null ? tr.kind : -1;
             JunctionSurfaces.Built b = null; string why;
+            { var b8 = SpTrySlip(map, t, n); if (b8 != null) { SpMs += sw.Elapsed.TotalMilliseconds; if (SpLogOn) Debug.Log($"[SurveyPatch] n{n} slip junction patched: {SpInfo[n]}"); return b8; } }
             try
             {
                 b = SpSolve(map, t, n, tr, out why);
@@ -235,7 +240,7 @@ namespace PSXRacing.City
         static float SpCross(Vector2 a, Vector2 b) => a.x * b.y - a.y * b.x;
         static float SpArea(List<Vector2> p) { float s = 0f; for (int i = 0; i < p.Count; i++) { var a = p[i]; var b = p[(i + 1) % p.Count]; s += a.x * b.y - b.x * a.y; } return 0.5f * s; }
 
-        static JunctionSurfaces.Built SpSolve(CityMap map, Trims t, int n, TruthRings tr, out string why, bool beyond = false)
+        static JunctionSurfaces.Built SpSolve(CityMap map, Trims t, int n, TruthRings tr, out string why, bool beyond = false, SpExt ext = null)
         {
             why = null;
             if (tr == null) { why = "no survey record"; return null; }
@@ -247,7 +252,7 @@ namespace PSXRacing.City
             }
             // (PATCH-4) A CLUSTER of map nodes is ONE patch, solved at its lowest node on that node's survey (every member inside it)
             var cl = t.ClusterOfNode(n);
-            var cset = new HashSet<int>(); if (cl != null) foreach (int m in cl.nodes) cset.Add(m); else cset.Add(n);
+            var cset = new HashSet<int>(); if (ext != null) foreach (int m in ext.nodes) cset.Add(m); else if (cl != null) foreach (int m in cl.nodes) cset.Add(m); else cset.Add(n);
             int real = 0;
             foreach (int mm in cset)
             foreach (int ei in map.nodeEdges[mm])
@@ -265,6 +270,7 @@ namespace PSXRacing.City
                 if (LineModel.IsRefugeNode(mm)) { why = "a refuge island"; return null; }
                 if (FanOnStructure(map, t, mm)) { why = "on a structure"; return null; }
                 if (RailNear(map.nodes[mm], JoRailM)) { why = "a railway within 30 m"; return null; }
+                if (ext != null) { if (!JunctionOutline.InPoly(tr.pave, map.nodes[mm]) || (map.nodes[mm] - tr.at).magnitude > tr.discR - 8f) { why = "a slip road's end off the survey"; return null; } continue; }
                 if (mm != n && (!JunctionOutline.InPoly(tr.pave, map.nodes[mm]) || (map.nodes[mm] - map.nodes[n]).magnitude > (tr.discR > 5f ? tr.discR : 30f) - 8f)) { why = "a cluster wider than its survey"; return null; }
             }
             int NodeOf(CityMap.Edge e) => cset.Contains(e.a) ? e.a : e.b;
@@ -275,6 +281,14 @@ namespace PSXRacing.City
             // anticlockwise by heading (12 m out), as JunctionOutline.Solve sorts arms that start together
             var ang = new Dictionary<JunctionOutline.Arm, float>();
             foreach (var a in arms) { var h = a.C[Mathf.Min(a.C.Count - 1, 24)] - a.C[0]; ang[a] = Mathf.Atan2(h.y, h.x); }
+            // (ROADSALL) the survey's disc stands on the main junction of a slip junction, not on its lowest node
+            var dc = ext != null ? tr.at - origin : Vector2.zero;
+            if (ext != null)
+            {
+                // the arms start far apart: in the order they cross one circle round them all
+                var cen = Vector2.zero; foreach (int mm in cset) cen += map.nodes[mm] - origin; cen /= cset.Count; float R0 = 0f; foreach (int mm in cset) R0 = Mathf.Max(R0, (map.nodes[mm] - origin - cen).magnitude); R0 += 12f;
+                foreach (var a in arms) { var h = a.C[a.C.Count - 1] - cen; foreach (var p in a.C) if ((p - cen).magnitude >= R0) { h = p - cen; break; } ang[a] = Mathf.Atan2(h.y, h.x); }
+            }
             arms.Sort((p, q) => ang[p].CompareTo(ang[q]));
             // the survey about the node: ring 0 the edge of pavement (anticlockwise), then its holes
             var rings = new List<List<Vector2>>();
@@ -298,7 +312,7 @@ namespace PSXRacing.City
                     var tg = (a.C[Mathf.Min(k + 1, m - 1)] - a.C[Mathf.Max(k - 1, 0)]).normalized;
                     var left = new Vector2(-tg.y, tg.x); nl[i][k] = left;
                     var c = a.C[k];
-                    if (c.magnitude > disc - 0.5f)
+                    if ((c - dc).magnitude > disc - 0.5f)
                     {
                         // (PATCH-4) BEYOND THE DISC: the surveyed edge from county_walks (per edge side every 10 m), so a row can
                         // stand where the arms have parted even when that is outside the survey's disc
@@ -319,15 +333,15 @@ namespace PSXRacing.City
                     if (!inside) continue;
                     hl[i][k] = SpRay(rings, c, left); hr[i][k] = SpRay(rings, c, -left);
                     // the disc's arc is the data's cut, not a kerb: a ray ending there has found no edge
-                    if (hl[i][k].ok && hl[i][k].p.magnitude > disc - 0.3f) hl[i][k].ok = false;
-                    if (hr[i][k].ok && hr[i][k].p.magnitude > disc - 0.3f) hr[i][k].ok = false;
+                    if (hl[i][k].ok && (hl[i][k].p - dc).magnitude > disc - 0.3f) hl[i][k].ok = false;
+                    if (hr[i][k].ok && (hr[i][k].p - dc).magnitude > disc - 0.3f) hr[i][k].ok = false;
                 }
             }
             // no other arm across a row: its line, its ribbon's borders (every 1 m); 'skip' = a neighbour it shares its pavement with
             var armHalf = new float[na];
             for (int i = 0; i < na; i++) { float h = 0f; var a = arms[i]; for (int k = 0; k < a.C.Count; k += 4) h = Mathf.Max(h, Mathf.Max((a.L[k] - a.C[k]).magnitude, (a.R[k] - a.C[k]).magnitude)); armHalf[i] = h; }
             var qMax = new int[na];
-            for (int i = 0; i < na; i++) { int q = 0; while (q + 1 < arms[i].C.Count && arms[i].C[q].magnitude < disc + 8f) q++; qMax[i] = q; }
+            for (int i = 0; i < na; i++) { int q = 0; while (q + 1 < arms[i].C.Count && (arms[i].C[q] - dc).magnitude < disc + 8f) q++; qMax[i] = q; }
             bool CrossesArm(Vector2 s0, Vector2 s1, int j)
             {
                 var b = arms[j];
@@ -388,6 +402,13 @@ namespace PSXRacing.City
                     if (!ec.oneway && Vector2.Dot(OutDir(ec, NodeOf(ec)), mid) < -0.7f) divided = false;
                 }
                 if (divided) dividedPair[i] = true;
+            }
+            // (ROADSALL) in a slip junction a divided road's two halves start at different nodes: the station of the one opposite the other's
+            int OppOf(int i, int j, int k)
+            {
+                if (arms[i].C.Count == 0) return k;
+                if (NodeOf(map.edges[arms[i].id]) == NodeOf(map.edges[arms[j].id]) || ext == null) return k;
+                var c = arms[i].C[k]; int bk = 0; float bd = float.MaxValue; for (int q = 0; q < arms[j].C.Count; q++) { float d = (arms[j].C[q] - c).sqrMagnitude; if (d < bd) { bd = d; bk = q; } } return bk;
             }
             for (int i = 0; i < na; i++) System.Array.Clear(clr[i], 0, clr[i].Length);
             var rowK = new int[na]; var nbL = new int[na]; var nbR = new int[na];
@@ -460,6 +481,13 @@ namespace PSXRacing.City
                     // clear station the survey reaches (inside its disc) and the mismatch there is blended, never refused
                     found = maxOk[i]; edgeRow[i] = found >= 0;
                 }
+                if (found < 0)
+                {
+                    // which arms bar the stations the survey reaches
+                    int kf = -1; for (int k = 0; k < m; k++) if (hl[i][k].ok && hr[i][k].ok) kf = k;
+                    string by = ""; if (kf >= 0) for (int j = 0; j < na; j++) if (j != i && (CrossesArm(a.R[kf], a.L[kf], j) || CrossesArm(hr[i][kf].p, hl[i][kf].p, j))) by += " e" + arms[j].id;
+                    SpWhere[n] = $"e{a.id} last station {kf * St:0.0} m{(kf >= 0 ? $" survey L {hl[i][kf].d:0.0} R {hr[i][kf].d:0.0}" : "")} ribbon L {(a.L[0] - a.C[0]).magnitude:0.0} R {(a.R[0] - a.C[0]).magnitude:0.0} barred by{by}";
+                }
                 if (found < 0) { why = capK[i] < a.C.Count - 3 ? "no row clear of the other arms before the arm's stop line or paint" : "no row clear of the other arms inside the survey's disc"; return null; }
                 if (capK[i] < a.C.Count - 3 && found >= capK[i] - 1) SpCapped++;
                 // (PATCH-5) never inside the rule's own trim: a row nearer the node than the old junction's mouth shows ribbon
@@ -498,13 +526,24 @@ namespace PSXRacing.City
             {
                 if (!shared[i]) continue;
                 int j = (i + 1) % na;
+                if (ext != null && NodeOf(map.edges[arms[i].id]) != NodeOf(map.edges[arms[j].id]))
+                {
+                    int ki = rowK[i], kj = OppOf(i, j, ki); if (kj < rowK[j]) { kj = rowK[j]; ki = OppOf(j, i, kj); }
+                    int guard = 0; while (guard++ < 160 && ki <= maxOk[i] && kj <= maxOk[j] && !(ki >= 4 && kj >= 4 && clearMemoOk(i, ki) && clearMemoOk(j, kj))) { ki++; kj = Mathf.Max(kj, OppOf(i, j, ki)); }
+                    if (ki < 4 || kj < 4 || ki > maxOk[i] || kj > maxOk[j] || !clearMemoOk(i, ki) || !clearMemoOk(j, kj)) { SpWhere[n] = $"e{arms[i].id} {ki * St:0.0} of {maxOk[i] * St:0.0} m, e{arms[j].id} {kj * St:0.0} of {maxOk[j] * St:0.0} m"; why = "a shared pair's rows do not fit side by side"; return null; }
+                    rowK[i] = ki; rowK[j] = kj;
+                    if (SpSegX(arms[i].R[ki], arms[i].L[ki], arms[j].R[kj], arms[j].L[kj])) { why = "a shared pair's ribbons overlap at their rows"; return null; }
+                    if (!dividedPair[i] && (arms[i].L[ki] - arms[j].R[kj]).magnitude > 0.5f) { why = "a shared pair's ribbons part at their rows over surveyed pavement (an unpaved wedge beyond)"; return null; }
+                    continue;
+                }
                 int k = Mathf.Min(Mathf.Max(rowK[i], rowK[j]), Mathf.Min(maxOk[i], maxOk[j]));
                 if (k < 4 || !clearMemoOk(i, k) || !clearMemoOk(j, k)) { why = "a shared pair's rows do not fit side by side"; return null; }
                 rowK[i] = rowK[j] = k;
                 if (SpSegX(arms[i].R[k], arms[i].L[k], arms[j].R[k], arms[j].L[k])) { why = "a shared pair's ribbons overlap at their rows"; return null; }
                 // (PATCH-3) their ribbons must meet at the rows: a gap between them leaves an unpaved wedge beyond the rows where
                 // the survey has pavement (n13927, n13012: the census's gaps)
-                if ((arms[i].L[k] - arms[j].R[k]).magnitude > 0.5f)
+                // (ROADSALL) a divided road's two halves keep the map's median between them beyond the rows: no wedge
+                if ((arms[i].L[k] - arms[j].R[k]).magnitude > 0.5f && !(SpGen8On && dividedPair[i]))
                 {
                     // ...where the survey paves the wedge (a gore paved to its nose; a divided road's grass median is not a gap)
                     var mid = 0.5f * (arms[i].L[k] + arms[j].R[k]);
@@ -549,7 +588,7 @@ namespace PSXRacing.City
                 if (dividedPair[i])
                 {
                     int j = (i + 1) % na, k = rowK[i];
-                    if (!SpChordPaved(outer, rings, arms[i].L[k], arms[j].R[k])) { why = "a divided road's median reaches inside the rows"; return null; }
+                    if (!SpChordPaved(outer, rings, arms[i].L[k], arms[j].R[rowK[j]])) { why = "a divided road's median reaches inside the rows"; return null; }
                     SpDividedOk++; info.Append("[DIVIDED PAIR] ");
                 }
             bool clearMemoOk(int i, int k) => hl[i][k].ok && hr[i][k].ok && Clear(i, k);
@@ -682,6 +721,7 @@ namespace PSXRacing.City
             if (seq.Count < 2 || Mathf.Abs(loop - M) > 0.01f)
             {
                 if (SpDiagNodes.Contains(n)) { var dg = new System.Text.StringBuilder($"[SurveyPatch] DIAG n{n} order: ring {M}, loop {loop:0.00}; hits"); foreach (var q in seq) dg.Append($" {q:0.00}"); Debug.Log(dg.ToString()); SpDiag[n] = (SpDiag.TryGetValue(n, out var d0) ? d0 : "") + dg + "\n"; }
+                { var w8 = new System.Text.StringBuilder(); for (int i = 0; i < na; i++) w8.Append($"e{arms[i].id} row {rowK[i] * St:0.0} R {hr[i][rowK[i]].d:0.0}/{(arms[i].R[rowK[i]] - arms[i].C[rowK[i]]).magnitude:0.0} r{hr[i][rowK[i]].ring} L {hl[i][rowK[i]].d:0.0}/{(arms[i].L[rowK[i]] - arms[i].C[rowK[i]]).magnitude:0.0} r{hl[i][rowK[i]].ring}{(shared[i] ? " shared" : "")}; "); SpWhere[n] = w8.ToString(); }
                 why = "the surveyed edges round the arms are out of order"; return null;
             }
             var ring = new List<Vector2>(256); var noseFollowed = new bool[na];
@@ -716,10 +756,10 @@ namespace PSXRacing.City
                     for (int k = eR[j]; k <= rowK[j]; k++) if (hr[j][k].ok) S7.Add(hr[j][k].p);
                     for (int q = S7.Count - 1; q > 0; q--) if ((S7[q] - S7[q - 1]).sqrMagnitude < 1e-4f) S7.RemoveAt(q);
                     SpCloseMouths(S7);
-                    float reach7 = Mathf.Max(a.C[k0].magnitude, b.C[rowK[j]].magnitude) + 10f;
-                    foreach (var p in S7) if (p.magnitude > reach7 || p.magnitude > disc - 0.75f) { why = "a paved opening the map lacks (a drive, a lot) between two arms"; return null; }
+                    float reach7 = Mathf.Max((a.C[k0] - dc).magnitude, (b.C[rowK[j]] - dc).magnitude) + 10f;
+                    foreach (var p in S7) if ((p - dc).magnitude > reach7 || (p - dc).magnitude > disc - 0.75f) { why = "a paved opening the map lacks (a drive, a lot) between two arms"; return null; }
                     Vector2 Tan7(JunctionOutline.Arm z, int k) => (z.C[Mathf.Min(k + 2, z.C.Count - 1)] - z.C[Mathf.Max(k - 2, 0)]).normalized;
-                    if (!SpShiftRun(S7, a.L[k0], b.R[rowK[j]], Tan7(a, k0), Tan7(b, rowK[j]), ring)) { why = "the survey lies over 5 m off a ribbon at its row"; return null; }
+                    if (!SpShiftRun(S7, a.L[k0], b.R[rowK[j]], Tan7(a, k0), Tan7(b, rowK[j]), ring)) { SpWhere[n] = $"e{a.id} L {hl[i][k0].d - (a.L[k0] - a.C[k0]).magnitude:+0.0;-0.0} at {k0 * St:0.0} m, e{b.id} R {hr[j][rowK[j]].d - (b.R[rowK[j]] - b.C[rowK[j]]).magnitude:+0.0;-0.0} at {rowK[j] * St:0.0} m"; why = "the survey lies over 5 m off a ribbon at its row"; return null; }
                     continue;
                 }
                 // in along arm i's left: the surveyed edge moved onto the ribbon's border, wholly at the row, not at all nb back
@@ -776,12 +816,15 @@ namespace PSXRacing.City
                 if (inside == rings[r].Count) holes.Add(rings[r]);
                 else if (inside > 0) { why = "a grass island crosses the patch's edge"; return null; }
             }
+            int own8 = holes.Count;
+            if (ext != null) { var arow = new float[na]; for (int i = 0; i < na; i++) arow[i] = rowK[i] * St; foreach (var isl in SpIslandsOf(map, t, cset, arms, arow, origin, ring, holes)) { holes.Add(isl); SpSlipIslands++; } }
             JunctionOutline.Lean = true; JunctionOutline.LeanFloorM = 2.5f;
             bool ok; var swf = System.Diagnostics.Stopwatch.StartNew();
             try { ok = JunctionOutline.Refill(res, ring, holes); } finally { JunctionOutline.Lean = false; JunctionOutline.LeanFloorM = 1f; SpFillMs += swf.Elapsed.TotalMilliseconds; }
             if (!ok) { why = "the patch's outline crosses itself or does not fill"; return null; }
             if (SpWeldOn && SpSlit(res.outline)) { why = "the patch's outline nearly touches itself (a slit of ground under 8 cm)"; return null; }   // (PATCH-7: n6380, n12525)
             if (res.holes.Count != holes.Count) { why = "a grass island the fill does not hold"; return null; }
+            for (int h = own8; h < res.holes.Count; h++) res.holeKind[h] = 1;   // raised concrete
             // (PATCH-3) paved land (a lot, its entrance or apron) within 2.5 m outside a free edge: the old builder keeps it (the rule
             // junctions' test; n1268, n17635, n10426: gaps and laps between the patch and a lot's paving)
             // (ROADSALL-25) with the kerb returns on, the corner's own rule deals with a lot, its drive and Uptown's paved blocks at the
@@ -808,10 +851,11 @@ namespace PSXRacing.City
                     if (hit) { why = "another road's ribbon crosses the patch"; return null; }
                 }
             }
-            var bt = new JunctionSurfaces.Built { name = "survey n" + n, rule = true, survey = true, surveyKind = tr.kind, ownerNode = n, origin = origin, res = res, mainNode = n };
+            var bt = new JunctionSurfaces.Built { name = "survey n" + n, rule = true, survey = true, surveyKind = tr.kind, ownerNode = n, origin = origin, res = res, mainNode = ext != null ? ext.main : n, slip = ext != null };
             foreach (int mm in cset) bt.nodes.Add(mm);
             foreach (int mm in cset) foreach (int ei in map.nodeEdges[mm]) { var e = map.edges[ei]; if (e.a != e.b && cset.Contains(e.a) && cset.Contains(e.b)) bt.inside.Add(ei); }
-            if (cset.Count > 1) { SpClusters++; info.Insert(0, $"[CLUSTER of {cset.Count}] "); }
+            if (ext != null) info.Insert(0, $"[SLIP JUNCTION of n{ext.main}: {cset.Count} nodes, {ext.slips} slips, {res.holes.Count - own8} raised islands] ");
+            else if (cset.Count > 1) { SpClusters++; info.Insert(0, $"[CLUSTER of {cset.Count}] "); }
             float widest = 0f;
             for (int i = 0; i < na; i++)
             {
@@ -849,6 +893,14 @@ namespace PSXRacing.City
                     float sc = d - (same ? 0.3f : 0f);
                     if (sc < best) { best = sc; iA = i; iB = j; }
                 }
+            if (js.slip && SpOneLinesOn && trims.control != null)
+            {
+                // (ROADSALL) what every junction of it painted between its own trims
+                var hold = new List<ThroughStrip>(); bool ne8 = tpNoEdges; tpNoEdges = false;
+                try { foreach (int m8 in js.nodes) { var c8 = trims.ClusterOfNode(m8); if (map.nodeEdges[m8].Count < 3) continue; if (c8 != null) { int k8 = m8; foreach (int q8 in c8.nodes) k8 = Mathf.Min(k8, q8); if (k8 != m8) continue; } ThroughLines(map, trims.control, m8, origin, false); hold.AddRange(throughStrips); throughStrips.Clear(); } }
+                finally { tpNoEdges = ne8; }
+                throughStrips.AddRange(hold); RsThroughLines += hold.Count; SpInsidePaint(map, trims, js, origin); return;
+            }
             if (SpOneLinesOn && trims.control != null)
             {
                 // (PATCH-7) exactly what the old junction paints between its own trims (ThroughLines / CrossingLines decide), less
@@ -1666,12 +1718,14 @@ namespace PSXRacing.City
         {
             var ms = new System.IO.MemoryStream(); var w = new System.IO.BinaryWriter(ms);
             var list = new List<JunctionSurfaces.Built>(); foreach (var b in JunctionSurfaces.All) if (b.survey && b.Solved && !SpPlanExclude.Contains(b.ownerNode)) list.Add(b);
-            w.Write(new[] { 'P', 'P', 'L', 'N' }); w.Write(2); w.Write(map.edges.Length); w.Write(map.nodes.Length); w.Write(list.Count);
+            int pv = 2; foreach (var b in list) if (b.slip || b.res.holeKind.Contains(1)) pv = 3;   // (ROADSALL) v3: slip junctions and raised islands
+            w.Write(new[] { 'P', 'P', 'L', 'N' }); w.Write(pv); w.Write(map.edges.Length); w.Write(map.nodes.Length); w.Write(list.Count);
             foreach (var b in list)
             {
                 var r = b.res; int na = r.arms.Count;
                 w.Write(b.ownerNode); w.Write(b.surveyKind); W2(w, b.origin); w.Write(b.mainEdge); w.Write(na);
                 w.Write(b.nodes.Count); foreach (int m in b.nodes) w.Write(m); w.Write(b.inside.Count); foreach (int m in b.inside) w.Write(m);
+                if (pv >= 3) { w.Write(b.mainNode); w.Write(b.slip); }
                 for (int i = 0; i < na; i++)
                 {
                     var a = r.arms[i]; w.Write(a.id); w.Write(a.fromA); w.Write(b.rowOf.TryGetValue(a.id, out float rw) ? rw : 0f);
@@ -1681,7 +1735,7 @@ namespace PSXRacing.City
                 for (int q = 0; q < 6; q++) w.Write(r.quad != null ? r.quad[q] : 0.0);
                 W2(w, r.qc); w.Write(r.warp);
                 WL(w, r.outline); WL(w, r.ringOuter);
-                w.Write(r.holes.Count); for (int h = 0; h < r.holes.Count; h++) { WL(w, r.holes[h]); WL(w, h < r.ringHoles.Count ? r.ringHoles[h] : r.holes[h]); }
+                w.Write(r.holes.Count); for (int h = 0; h < r.holes.Count; h++) { WL(w, r.holes[h]); WL(w, h < r.ringHoles.Count ? r.ringHoles[h] : r.holes[h]); if (pv >= 3) w.Write((byte)Mathf.Max(0, h < r.holeKind.Count ? r.holeKind[h] : 0)); }
                 WL(w, r.fillVerts); w.Write(r.fillY.Count); foreach (float y in r.fillY) w.Write(y);
                 w.Write(r.tris.Count); foreach (int t in r.tris) w.Write(t); w.Write(r.ringCount);
                 w.Write(SpInfo.TryGetValue(b.ownerNode, out var inf) ? inf : "");
@@ -1693,7 +1747,7 @@ namespace PSXRacing.City
             var d = new Dictionary<int, JunctionSurfaces.Built>();
             using (var r = new System.IO.BinaryReader(new System.IO.MemoryStream(data)))
             {
-                if (new string(r.ReadChars(4)) != "PPLN" || r.ReadInt32() != 2) throw new System.Exception("not PPLN v2 (write the plan again)");
+                int pv = new string(r.ReadChars(4)) == "PPLN" ? r.ReadInt32() : -1; if (pv != 2 && pv != 3) throw new System.Exception("not PPLN v2 (write the plan again)");
                 int ne = r.ReadInt32(), nn = r.ReadInt32(), count = r.ReadInt32();
                 if (ne != map.edges.Length || nn != map.nodes.Length) throw new System.Exception($"made for another map ({ne} edges, {nn} nodes; the map {map.edges.Length}, {map.nodes.Length})");
                 for (int j = 0; j < count; j++)
@@ -1701,9 +1755,10 @@ namespace PSXRacing.City
                     int node = r.ReadInt32(), kind = r.ReadInt32(); var origin = R2(r); int mainEdge = r.ReadInt32(), na = r.ReadInt32();
                     var mem = new List<int>(); int nm = r.ReadInt32(); for (int q = 0; q < nm; q++) mem.Add(r.ReadInt32());
                     var ins = new List<int>(); int ni = r.ReadInt32(); for (int q = 0; q < ni; q++) ins.Add(r.ReadInt32());
+                    int main8 = node; bool slip8 = false; if (pv >= 3) { main8 = r.ReadInt32(); slip8 = r.ReadBoolean(); }
                     var res = new JunctionOutline.Result { arms = new List<JunctionOutline.Arm>(na), provider = "survey plan" };
                     res.rowR = new Vector2[na]; res.rowL = new Vector2[na]; res.sR = new float[na]; res.sL = new float[na]; res.yR = new float[na]; res.yL = new float[na]; res.grade = new float[na]; res.cut = new float[na];
-                    var b = new JunctionSurfaces.Built { name = "survey n" + node, rule = true, survey = true, surveyKind = kind, ownerNode = node, origin = origin, res = res, mainNode = node, mainEdge = mainEdge };
+                    var b = new JunctionSurfaces.Built { name = "survey n" + node, rule = true, survey = true, surveyKind = kind, ownerNode = node, origin = origin, res = res, mainNode = main8, slip = slip8, mainEdge = mainEdge };
                     b.nodes.Add(node); foreach (int m in mem) b.nodes.Add(m); foreach (int m in ins) b.inside.Add(m);
                     var ids = new int[na]; var open = new bool[na];
                     for (int i = 0; i < na; i++)
@@ -1719,7 +1774,7 @@ namespace PSXRacing.City
                     res.qc = R2(r); res.warp = r.ReadSingle();
                     res.outline = RL(r); res.ringOuter = RL(r);
                     int nh = r.ReadInt32();
-                    for (int h = 0; h < nh; h++) { res.holes.Add(RL(r)); res.holeKind.Add(0); res.holeKerb.Add(0.15f); res.ringHoles.Add(RL(r)); }
+                    for (int h = 0; h < nh; h++) { res.holes.Add(RL(r)); res.holeKerb.Add(0.15f); res.ringHoles.Add(RL(r)); res.holeKind.Add(pv >= 3 ? r.ReadByte() : 0); }
                     res.fillVerts = RL(r); int ny = r.ReadInt32(); res.fillY = new List<float>(ny); for (int q = 0; q < ny; q++) res.fillY.Add(r.ReadSingle());
                     int nt = r.ReadInt32(); res.tris = new List<int>(nt); for (int q = 0; q < nt; q++) res.tris.Add(r.ReadInt32()); res.ringCount = r.ReadInt32();
                     spPlanInfo[node] = r.ReadString();

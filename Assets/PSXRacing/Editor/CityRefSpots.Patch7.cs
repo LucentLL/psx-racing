@@ -65,6 +65,8 @@ namespace PSXRacing.EditorTools
                     if (CityMeshes.SpPlanOff > 0) log.AppendLine($"  WARNING: {CityMeshes.SpPlanOff} junctions of the plan do not lie on today's ribbons (another road-width switch than the plan was solved with): they keep the old builder; solve the plan again");
                     log.AppendLine($"  the weld (PSX_CITY_SP_WELD {(CityMeshes.SpWeldOn ? "on" : "OFF")}), since the editor started: {CityMeshes.SpWeldSheets} sheets, {CityMeshes.SpWeldInserted} points put on an edge, {CityMeshes.SpWeldRepaired} repaired; {CityMeshes.SpRimRows} rows met, {CityMeshes.SpRimMoved} points moved, {CityMeshes.SpRimSplit} triangles cut there, {CityMeshes.SpRimHigh} points over 12 mm off the row's height");
                     log.AppendLine($"  edges moved onto their ribbons {CityMeshes.SpShifted} (most {CityMeshes.SpShiftMax:0.0} m), drive mouths closed {CityMeshes.SpMouthsClosed}, clusters {CityMeshes.SpClusters}, wedges to the nose {CityMeshes.SpWedgeOut}, divided pairs {CityMeshes.SpDividedOk}, noses followed {CityMeshes.SpNoses}, out-of-order fixed {CityMeshes.SpOrderFixed}, rows moved to the old trim {CityMeshes.SpRowToTrim}");
+                    log.AppendLine($"slip junctions: {CityMeshes.SpSlipSets} found, {CityMeshes.SpSlipTaken} solved as one pavement with {CityMeshes.SpSlipIslands} raised islands; not: " + string.Join("; ", CityMeshes.SpSlipWhy.OrderByDescending(k => k.Value).Select(k => k.Value + " " + k.Key)));
+                    File.WriteAllText(Path.Combine(dir, "p7_slips.tsv"), string.Join("\n", CityMeshes.SpSlipNote.OrderBy(k => k.Key).Select(k => k.Key + "\t" + k.Value)) + "\n");
                     foreach (var kv in CityMeshes.SpFallback.OrderByDescending(k => k.Value)) log.AppendLine($"  left on the old builder [{kv.Key}] {kv.Value}   e.g. {(CityMeshes.SpExample.TryGetValue(kv.Key, out var ex) ? ex : "")}");
                     Save();
                     string cr = CityMeshes.SpCleanTest(map, rule); File.WriteAllText(Path.Combine(dir, "clean.txt"), cr);
@@ -78,7 +80,7 @@ namespace PSXRacing.EditorTools
                     }
                     File.WriteAllText(Path.Combine(dir, "p7_nodes.tsv"), nl.ToString()); Save();
                     // every junction left on the old builder, with its reason (LANES: which repaired junctions another lane plan loses, and why)
-                    File.WriteAllText(Path.Combine(dir, "p7_left.tsv"), "node\twhy\n" + string.Join("\n", CityMeshes.SpWhy.OrderBy(k => k.Key).Select(k => k.Key + "\t" + k.Value)) + "\n");
+                    File.WriteAllText(Path.Combine(dir, "p7_left.tsv"), "node\twhy\n" + string.Join("\n", CityMeshes.SpWhy.OrderBy(k => k.Key).Select(k => k.Key + "\t" + k.Value + (CityMeshes.SpWhere.TryGetValue(k.Key, out var at7) ? "\t" + at7 : ""))) + "\n");
                 }
                 finally { CityMeshes.SpSolveFromSurvey = false; UnityEngine.Object.DestroyImmediate(go); }
                 CityMeshes.SpPlanSet(plan);   // from here on: the plan as a bake or a player reads it

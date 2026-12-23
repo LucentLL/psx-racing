@@ -74,6 +74,7 @@ namespace PSXRacing.City
                 if (SurveyPatchOn && JunctionSurfaces.AtNode(n) == null && map.nodeEdges[n] != null && map.nodeEdges[n].Count >= 3)
                 {
                     // (PATCH-4) a cluster is solved once, at its lowest node (its members are in that patch)
+                    if (at.TryGetValue(n, out var ab8) && ab8.survey) continue;   // (ROADSALL) a node of a slip junction solved already
                     var spCl = t.ClusterOfNode(n); bool spOwner = true; if (spCl != null) foreach (int m in spCl.nodes) if (m < n) spOwner = false;
                     if (!spOwner) { if (at.ContainsKey(n)) continue; goto spDone; }
                     var sp = !SpSolveFromSurvey && SpPlanPresent() ? SpFromPlan(map, n) : SpTry(map, t, n);

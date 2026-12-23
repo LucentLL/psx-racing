@@ -24,6 +24,8 @@ namespace PSXRacing.City
             public HashSet<int> inside = new HashSet<int>();
             public List<string> log = new List<string>();
             public int mainEdge = -1, mainNode = -1;
+            /// <summary>(ROADSALL) a junction together with its slip roads (JunctionOutline.SurveyPatch8.cs).</summary>
+            public bool slip;
             /// <summary>THE LANE CHECK (JunctionOutline.LaneCheck): the rule's ribbons (lanes, paint, traffic) that stand
             /// off the measured pavement inside the junction - the measure moved the kerb, not the lanes (one line an edge).</summary>
             public List<string> laneConflicts = new List<string>();

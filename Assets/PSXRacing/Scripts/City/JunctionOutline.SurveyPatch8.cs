@@ -1,0 +1,337 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    /// <summary>
+    /// ROADSALL (12-23): A JUNCTION WITH ITS SLIP ROADS IS ONE PAVEMENT (the owner's Rocky River Road, n2717). The map draws a
+    /// right-turn slip road as a line of its own, 30 to 80 m long, whose two ends are junctions of their own on two arms of the
+    /// main one. Solved one by one none of the three has a row clear of the others, so all three stayed on the old builder:
+    /// strips with a wedge of grass between them, where the county has one closed pavement and the photograph a raised corner
+    /// island. Here the main junction, the slips' ends and the plain joints between them are ONE patch (416 slips at 382
+    /// junctions). The land left between its roads that touches no outer edge is a RAISED CONCRETE ISLAND: the corner triangle,
+    /// and the divided road's median as far as it lies inside.
+    /// Solve time only (the patch plan carries the result, "PPLN" v3): with no plan staged nothing here runs.
+    /// </summary>
+    public static partial class CityMeshes
+    {
+        /// <summary>PSX_CITY_SP_SLIPS=0: the slips' ends are junctions of their own again (tools, at the solve).</summary>
+        public static bool SpSlipsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_SLIPS") != "0";
+        const float SpSlipLegM = 80f, SpSlipLenM = 120f, SpExtReachM = 78f, SpExtArmM = 45f;
+        sealed class SpExt { public int main, owner, slips; public HashSet<int> nodes = new HashSet<int>(); public bool failed; }
+        static Trims spExtFor; static Dictionary<int, SpExt> spExtOf;
+        public static int SpSlipSets, SpSlipTaken, SpSlipIslands; public static readonly SortedDictionary<string, int> SpSlipWhy = new SortedDictionary<string, int>(System.StringComparer.Ordinal);
+
+        /// <summary>From node p along edge ei through plain joints to the first real junction: its node and the way there.</summary>
+        static bool SpWalkTo(CityMap map, int p, int ei, float lim, System.Predicate<CityMap.Edge> ok, out int end, out float len, List<int> via)
+        {
+            end = -1; len = 0f; int cur = ei, at = p;
+            for (int guard = 0; guard < 12; guard++)
+            {
+                var e = map.edges[cur]; if (e.a == e.b || (ok != null && !ok(e))) return false;
+                len += e.length; if (len > lim) return false;
+                at = e.a == at ? e.b : e.a; var es = map.nodeEdges[at];
+                if (es.Count >= 3) { end = at; return at != p; }
+                if (es.Count < 2) return false;
+                via.Add(at); cur = es[0] == cur ? es[1] : es[0];
+            }
+            return false;
+        }
+
+        static void SpExtEnsure(CityMap map, Trims t)
+        {
+            if (ReferenceEquals(spExtFor, t)) return;
+            spExtFor = t; spExtOf = new Dictionary<int, SpExt>(); SpSlipSets = SpSlipTaken = SpSlipIslands = 0; SpSlipWhy.Clear();
+            if (!SpSlipsOn) return;
+            int KeyOf(int n) { var c = t.ClusterOfNode(n); if (c == null) return n; int k = n; foreach (int m in c.nodes) k = Mathf.Min(k, m); return k; }
+            var cand = new List<(float legs, int key, int x, int y, List<int> via, int at)>();
+            bool Slip(CityMap.Edge e) => e.oneway && e.link && !e.roundabout && !e.bridge && !e.tunnel;
+            foreach (var e0 in map.edges)
+            {
+                if (!Slip(e0) || map.nodeEdges[e0.a].Count < 3) continue;
+                int x = e0.a; var viaS = new List<int>();
+                if (!SpWalkTo(map, x, e0.index, SpSlipLenM, Slip, out int y, out _, viaS)) continue;
+                int lastS = viaS.Count == 0 ? e0.index : -1;
+                (float legs, int key, List<int> via, int at) best = (float.MaxValue, -1, null, -1);
+                foreach (int e1 in map.nodeEdges[x])
+                {
+                    if (e1 == e0.index) continue; var v1 = new List<int>();
+                    if (!SpWalkTo(map, x, e1, SpSlipLegM, null, out int n1, out float l1, v1) || n1 == y) continue;
+                    foreach (int e2 in map.nodeEdges[y])
+                    {
+                        if (e2 == e0.index || e2 == e1) continue; var v2 = new List<int>();
+                        if (!SpWalkTo(map, y, e2, SpSlipLegM, null, out int n2, out float l2, v2) || n2 == x) continue;
+                        if (viaS.Count > 0 && v2.Count > 0 && v2[0] == viaS[viaS.Count - 1]) continue;   // back along the slip itself
+                        if (KeyOf(n1) != KeyOf(n2) || l1 + l2 >= best.legs) continue;
+                        var via = new List<int>(viaS); via.AddRange(v1); via.AddRange(v2); best = (l1 + l2, KeyOf(n1), via, n1);
+                    }
+                }
+                if (best.key >= 0) cand.Add((best.legs, best.key, x, y, best.via, best.at));
+            }
+            cand.Sort((p, q) => p.legs != q.legs ? p.legs.CompareTo(q.legs) : p.x.CompareTo(q.x));
+            var mains = new Dictionary<int, SpExt>();
+            foreach (var c in cand)
+            {
+                var add = new HashSet<int>(c.via);
+                foreach (int n in new[] { c.key, c.x, c.y }) { add.Add(n); var cl = t.ClusterOfNode(n); if (cl != null) foreach (int m in cl.nodes) add.Add(m); }
+                var home = map.nodes[c.at]; bool far = false; foreach (int m in add) far |= (map.nodes[m] - home).magnitude > SpExtReachM; if (far) continue;
+                mains.TryGetValue(c.key, out var s);
+                bool clash = false; foreach (int m in add) if (spExtOf.TryGetValue(m, out var o) && !ReferenceEquals(o, s)) clash = true;
+                if (clash) continue;
+                if (s == null) { s = new SpExt { main = c.at }; mains[c.key] = s; }
+                foreach (int m in add) { s.nodes.Add(m); spExtOf[m] = s; }
+                s.slips++;
+            }
+            foreach (var s in mains.Values)
+            {
+                // an arm that ends at a plain joint before its row can stand clear goes on past it
+                for (int round = 0; round < 3; round++)
+                    foreach (int m in new List<int>(s.nodes))
+                        foreach (int ei in map.nodeEdges[m])
+                        {
+                            var e = map.edges[ei]; int f = e.a == m ? e.b : e.a;
+                            if (e.a == e.b || e.length >= SpExtArmM || s.nodes.Contains(f) || spExtOf.ContainsKey(f) || map.nodeEdges[f].Count != 2 || e.bridge || e.tunnel) continue;
+                            if ((map.nodes[f] - map.nodes[s.main]).magnitude > SpExtReachM - 12f) continue;
+                            s.nodes.Add(f); spExtOf[f] = s;
+                        }
+                s.owner = int.MaxValue; foreach (int m in s.nodes) if (map.nodeEdges[m].Count >= 3) s.owner = Mathf.Min(s.owner, m);
+                SpSlipSets++;
+            }
+        }
+
+        /// <summary>The slip junction whose lowest real node this is, solved on the main junction's survey; null: none, or it does not close.</summary>
+        static JunctionSurfaces.Built SpTrySlip(CityMap map, Trims t, int n)
+        {
+            if (!SpSlipsOn) return null;
+            SpExtEnsure(map, t);
+            if (!spExtOf.TryGetValue(n, out var s) || s.owner != n || s.failed) return null;
+            var tr = JoTruthSource?.Invoke(s.main); string why; JunctionSurfaces.Built b = null;
+            try { b = SpSolve(map, t, n, tr, out why, false, s); }
+            catch (System.Exception ex) { why = "exception " + ex.GetType().Name; if (SpLogOn) Debug.LogException(ex); }
+            if (b == null) { s.failed = true; SpSlipWhy.TryGetValue(why ?? "?", out int c); SpSlipWhy[why ?? "?"] = c + 1; SpSlipNote[s.main] = why + (SpWhere.TryGetValue(n, out var w) ? " | " + w : ""); SpWhere.Remove(n); return null; }
+            SpSlipTaken++; SpTaken[SpK(b.surveyKind)]++; return b;
+        }
+        public static readonly Dictionary<int, string> SpSlipNote = new Dictionary<int, string>();
+
+        // ------------------------------------------------------------------ the raised islands inside a slip junction
+        /// <summary>The land between the roads inside an outline (all in the patch's frame): everything the ribbons and the
+        /// member junctions' own mouths leave free, at least 0.9 m wide, that touches neither the outline nor a surveyed island.
+        /// Clockwise rings.</summary>
+        static List<List<Vector2>> SpIslandsOf(CityMap map, Trims t, HashSet<int> nodes, List<JunctionOutline.Arm> arms, float[] row, Vector2 origin, List<Vector2> outline, List<List<Vector2>> holes)
+        {
+            const float G = 0.2f, Inset = 0.15f, Open = 0.45f, MinArea = 6f, MaxArea = 450f;
+            var res = new List<List<Vector2>>();
+            Vector2 lo = outline[0], hi = outline[0]; foreach (var p in outline) { lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p); }
+            lo -= Vector2.one; hi += Vector2.one;
+            int w = Mathf.CeilToInt((hi.x - lo.x) / G) + 1, h = Mathf.CeilToInt((hi.y - lo.y) / G) + 1; if ((long)w * h > 2500000L) return res;
+            var m = new byte[w * h];   // 0 outside, 1 free, 2 a road, 3 a surveyed island
+            void Fill(List<Vector2> poly, byte v, byte only)
+            {
+                var xs = new List<float>(8);
+                for (int j = 0; j < h; j++)
+                {
+                    float y = lo.y + j * G; xs.Clear();
+                    for (int i = 0, k = poly.Count - 1; i < poly.Count; k = i++) { var a = poly[i]; var b = poly[k]; if ((a.y > y) != (b.y > y)) xs.Add(a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x)); }
+                    xs.Sort();
+                    for (int q = 0; q + 1 < xs.Count; q += 2)
+                    {
+                        int i0 = Mathf.Max(0, Mathf.CeilToInt((xs[q] - lo.x) / G)), i1 = Mathf.Min(w - 1, Mathf.FloorToInt((xs[q + 1] - lo.x) / G));
+                        for (int i = i0; i <= i1; i++) if (only == 255 || m[j * w + i] == only) m[j * w + i] = v;
+                    }
+                }
+            }
+            Fill(outline, 1, 255); foreach (var hh in holes) Fill(hh, 3, 1);
+            void Ribbon(CityMap.Edge e, float s0, float s1)
+            {
+                // piece by piece (a curved road's whole border can cross itself)
+                float ps = s0; Vector2 pl = default, pr = default; bool first = true;
+                for (float s = s0; ; s += 1f)
+                {
+                    float q = Mathf.Min(s, s1); var tg = e.TangentAt(q); var lf = new Vector2(-tg.y, tg.x); LineModel.Extents(e, q, out float eM, out float eP);
+                    var c = e.PointAt(q) - origin; var l = c + lf * eP; var r = c - lf * eM;
+                    if (!first) Fill(new List<Vector2> { pl, l, r, pr }, 2, 1);
+                    first = false; pl = l; pr = r; ps = q; if (q >= s1 - 1e-4f) break;
+                }
+            }
+            var done = new HashSet<int>();
+            foreach (int n in nodes)
+                foreach (int ei in map.nodeEdges[n]) { var e = map.edges[ei]; if (e.a == e.b || !nodes.Contains(e.a) || !nodes.Contains(e.b) || !done.Add(ei)) continue; Ribbon(e, 0f, e.length); }
+            for (int i = 0; i < arms.Count; i++) { var e = map.edges[arms[i].id]; float r = Mathf.Min(row[i] + 1f, e.length); if (arms[i].fromA) Ribbon(e, 0f, r); else Ribbon(e, e.length - r, e.length); }
+            // the member junctions' own mouths: the hull of the arms' corners at the rule's trims
+            var seen = new HashSet<int>();
+            foreach (int n in nodes)
+            {
+                if (map.nodeEdges[n].Count < 3 || !seen.Add(n)) continue;
+                var P = new List<Vector2>(); var cl = t.ClusterOfNode(n); var mem = new List<int>(); if (cl != null) { foreach (int q in cl.nodes) { mem.Add(q); seen.Add(q); } } else mem.Add(n);
+                foreach (int q in mem)
+                    foreach (int ei in map.nodeEdges[q])
+                    {
+                        var e = map.edges[ei]; if (e.a == e.b || (mem.Contains(e.a) && mem.Contains(e.b))) continue; bool fa = e.a == q; float tm = Mathf.Min((t.control ?? t).TrimAt(e, q), e.length * 0.5f);
+                        if (!e.link) tm = Mathf.Max(tm, Mathf.Min(SpCapOf(e, q) < 25f ? SpCapOf(e, q) + 3.6f : 0f, e.length * 0.5f));   // as far as its crosswalk
+                        float s = fa ? tm : e.length - tm; var tg = e.TangentAt(s); var lf = new Vector2(-tg.y, tg.x); LineModel.Extents(e, s, out float eM, out float eP); var c = e.PointAt(s) - origin;
+                        P.Add(c + lf * eP); P.Add(c - lf * eM);
+                    }
+                if (P.Count >= 3) Fill(SpHull(P), 2, 1);
+            }
+            // the distance of every free place to the nearest road (chamfer 5-7-11, metres)
+            var d = new float[w * h]; const float A = 1f, B = 1.4142f, C = 2.2361f;
+            for (int i = 0; i < d.Length; i++) d[i] = m[i] == 1 ? 1e6f : 0f;
+            for (int j = 0; j < h; j++) for (int i = 0; i < w; i++)
+                { int k = j * w + i; if (d[k] == 0f) continue; float v = d[k];
+                  void T(int di, int dj, float c) { int x = i + di, y = j + dj; if (x < 0 || y < 0 || x >= w || y >= h) { v = Mathf.Min(v, c); return; } v = Mathf.Min(v, d[y * w + x] + c); }
+                  T(-1, 0, A); T(0, -1, A); T(-1, -1, B); T(1, -1, B); T(-2, -1, C); T(2, -1, C); T(-1, -2, C); T(1, -2, C); d[k] = v; }
+            for (int j = h - 1; j >= 0; j--) for (int i = w - 1; i >= 0; i--)
+                { int k = j * w + i; if (d[k] == 0f) continue; float v = d[k];
+                  void T(int di, int dj, float c) { int x = i + di, y = j + dj; if (x < 0 || y < 0 || x >= w || y >= h) { v = Mathf.Min(v, c); return; } v = Mathf.Min(v, d[y * w + x] + c); }
+                  T(1, 0, A); T(0, 1, A); T(1, 1, B); T(-1, 1, B); T(2, 1, C); T(-2, 1, C); T(1, 2, C); T(-1, 2, C); d[k] = v; }
+            for (int i = 0; i < d.Length; i++) d[i] = Mathf.Max(0f, d[i] - 0.5f) * G;
+            // each piece of the land: it touches the outline or a surveyed island (open ground, a shoulder: not ours) or it is an island
+            var lab = new int[w * h]; int nl = 0; var st = new Stack<int>();
+            for (int k0 = 0; k0 < d.Length; k0++)
+            {
+                if (lab[k0] != 0 || d[k0] < Inset + Open) continue;
+                nl++; lab[k0] = nl; st.Push(k0); var cells = new List<int>(); bool open = false; float fat = 0f;
+                while (st.Count > 0)
+                {
+                    int k = st.Pop(); cells.Add(k); fat = Mathf.Max(fat, d[k]); int i = k % w, j = k / w;
+                    int rr = Mathf.CeilToInt((Inset + Open) / G) + 3;
+                    if (cells.Count % 3 == 0) for (int dj = -rr; dj <= rr && !open; dj += rr) for (int di = -rr; di <= rr; di += rr) { int x = i + di, y = j + dj; if (x < 0 || y < 0 || x >= w || y >= h || m[y * w + x] == 0 || m[y * w + x] == 3) { open = true; break; } }
+                    for (int q = 0; q < 4; q++) { int x = i + (q == 0 ? 1 : q == 1 ? -1 : 0), y = j + (q == 2 ? 1 : q == 3 ? -1 : 0); if (x < 0 || y < 0 || x >= w || y >= h) continue; int kk = y * w + x; if (lab[kk] == 0 && d[kk] >= Inset + Open) { lab[kk] = nl; st.Push(kk); } }
+                }
+                if (open) continue;
+                // a fat piece (a corner triangle) keeps 0.45 m off the roads, a narrow one (a median) 0.15 m
+                float inset = fat > 1.6f ? Inset + 0.3f : Inset, lev = inset + Open;
+                var ringI = SpContour(d, lab, nl, w, h, lev, lo, G); if (ringI == null || ringI.Count < 4) continue;
+                ringI = SpSimplify(ringI, 0.1f); if (ringI.Count < 3) continue;
+                var grown = SpGrow(ringI, Open); if (grown == null) continue;
+                float ar = Mathf.Abs(SpArea(grown)); if (ar < MinArea || ar > MaxArea) continue;
+                bool ok = true; foreach (var p in grown) if (!JunctionOutline.InPoly(outline, p)) { ok = false; break; }
+                if (!ok) continue;
+                if (SpArea(grown) > 0f) grown.Reverse();
+                res.Add(grown);
+            }
+            return res;
+        }
+        static List<Vector2> SpHull(List<Vector2> P)
+        {
+            P.Sort((a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.y.CompareTo(b.y)); var H = new List<Vector2>();
+            for (int pass = 0; pass < 2; pass++)
+            {
+                int start = H.Count;
+                foreach (var p in P) { while (H.Count >= start + 2 && SpCross(H[H.Count - 1] - H[H.Count - 2], p - H[H.Count - 2]) <= 0f) H.RemoveAt(H.Count - 1); H.Add(p); }
+                H.RemoveAt(H.Count - 1); P.Reverse();
+            }
+            return H;
+        }
+        /// <summary>The outer line of one labelled piece at the level (marching squares, linear), anticlockwise or clockwise as found.</summary>
+        static List<Vector2> SpContour(float[] d, int[] lab, int id, int w, int h, float lev, Vector2 lo, float G)
+        {
+            float V(int i, int j) => i < 0 || j < 0 || i >= w || j >= h ? 0f : d[j * w + i];
+            bool Mine(int i, int j) { for (int dj = 0; dj <= 1; dj++) for (int di = 0; di <= 1; di++) { int x = i + di, y = j + dj; if (x >= 0 && y >= 0 && x < w && y < h && lab[y * w + x] == id) return true; } return false; }
+            var next = new Dictionary<long, (long to, Vector2 at)>();
+            long HKey(int i, int j) => ((long)j * (w + 2) + i) * 2L;          // the crossing on the edge (i,j)-(i+1,j)
+            long VKey(int i, int j) => ((long)j * (w + 2) + i) * 2L + 1L;     // on (i,j)-(i,j+1)
+            Vector2 HP(int i, int j) { float a = V(i, j), b = V(i + 1, j); return lo + new Vector2((i + Mathf.Clamp01((lev - a) / (b - a))) * G, j * G); }
+            Vector2 VP(int i, int j) { float a = V(i, j), b = V(i, j + 1); return lo + new Vector2(i * G, (j + Mathf.Clamp01((lev - a) / (b - a))) * G); }
+            for (int j = 0; j + 1 < h; j++) for (int i = 0; i + 1 < w; i++)
+            {
+                if (!Mine(i, j)) continue;
+                int c = (V(i, j) >= lev ? 1 : 0) | (V(i + 1, j) >= lev ? 2 : 0) | (V(i + 1, j + 1) >= lev ? 4 : 0) | (V(i, j + 1) >= lev ? 8 : 0); if (c == 0 || c == 15) continue;
+                void Seg(int a, int b) { long K(int s) => s == 0 ? HKey(i, j) : s == 1 ? VKey(i + 1, j) : s == 2 ? HKey(i, j + 1) : VKey(i, j); Vector2 Q(int s) => s == 0 ? HP(i, j) : s == 1 ? VP(i + 1, j) : s == 2 ? HP(i, j + 1) : VP(i, j); next[K(a)] = (K(b), Q(a)); }
+                // the piece on the left of every step (anticlockwise)
+                switch (c) { case 1: Seg(0, 3); break; case 2: Seg(1, 0); break; case 3: Seg(1, 3); break; case 4: Seg(2, 1); break; case 5: Seg(0, 3); Seg(2, 1); break; case 6: Seg(2, 0); break; case 7: Seg(2, 3); break;
+                    case 8: Seg(3, 2); break; case 9: Seg(0, 2); break; case 10: Seg(1, 0); Seg(3, 2); break; case 11: Seg(1, 2); break; case 12: Seg(3, 1); break; case 13: Seg(0, 1); break; case 14: Seg(3, 0); break; }
+            }
+            List<Vector2> best = null; float ba = 0f; var used = new HashSet<long>();
+            foreach (var k0 in new List<long>(next.Keys))
+            {
+                if (used.Contains(k0)) continue; var l = new List<Vector2>(); long k = k0; bool closed = false;
+                while (next.TryGetValue(k, out var nx)) { if (!used.Add(k)) break; l.Add(nx.at); k = nx.to; if (k == k0) { closed = true; break; } }
+                if (!closed || l.Count < 4) continue; float a = Mathf.Abs(SpArea(l)); if (a > ba) { ba = a; best = l; }
+            }
+            return best;
+        }
+        /// <summary>A closed ring with the points a chord of tol keeps (Douglas-Peucker from its two farthest points).</summary>
+        static List<Vector2> SpSimplify(List<Vector2> r, float tol)
+        {
+            int n = r.Count, ia = 0, ib = 0; float bd = -1f; for (int i = 0; i < n; i++) { float d = (r[i] - r[0]).sqrMagnitude; if (d > bd) { bd = d; ib = i; } }
+            bd = -1f; for (int i = 0; i < n; i++) { float d = (r[i] - r[ib]).sqrMagnitude; if (d > bd) { bd = d; ia = i; } }
+            var keep = new bool[n]; keep[ia] = keep[ib] = true; var st = new Stack<(int, int)>(); st.Push((ia, ib)); st.Push((ib, ia));
+            while (st.Count > 0)
+            {
+                var (a, b) = st.Pop(); int cnt = (b - a + n) % n; if (cnt < 2) continue; var A = r[a]; var D = r[b] - A; float L = D.magnitude; float worst = tol; int wi = -1;
+                for (int q = 1; q < cnt; q++) { int k = (a + q) % n; float d = L > 1e-5f ? Mathf.Abs(SpCross(D, r[k] - A)) / L : (r[k] - A).magnitude; if (d > worst) { worst = d; wi = k; } }
+                if (wi >= 0) { keep[wi] = true; st.Push((a, wi)); st.Push((wi, b)); }
+            }
+            var o = new List<Vector2>(); for (int i = 0; i < n; i++) if (keep[i]) o.Add(r[i]); return o;
+        }
+        /// <summary>An anticlockwise ring grown by g with round corners.</summary>
+        static List<Vector2> SpGrow(List<Vector2> r, float g)
+        {
+            if (SpArea(r) < 0f) r.Reverse(); int n = r.Count; var o = new List<Vector2>(n * 3);
+            for (int i = 0; i < n; i++)
+            {
+                var a = r[(i + n - 1) % n]; var b = r[i]; var c = r[(i + 1) % n]; var d0 = (b - a).normalized; var d1 = (c - b).normalized; if (d0.sqrMagnitude < 0.5f || d1.sqrMagnitude < 0.5f) continue;
+                var n0 = new Vector2(d0.y, -d0.x); var n1 = new Vector2(d1.y, -d1.x); float turn = Mathf.Atan2(SpCross(d0, d1), Vector2.Dot(d0, d1));
+                if (turn <= 0.05f) { var s = (n0 + n1).normalized; o.Add(b + s * (g / Mathf.Max(0.5f, Vector2.Dot(s, n0)))); continue; }
+                int q = Mathf.Max(1, Mathf.CeilToInt(turn / 0.4f)); for (int z = 0; z <= q; z++) { float an = turn * z / q, cs = Mathf.Cos(an), sn = Mathf.Sin(an); o.Add(b + new Vector2(n0.x * cs - n0.y * sn, n0.x * sn + n0.y * cs) * g); }
+            }
+            for (int i = o.Count - 1; i > 0; i--) if ((o[i] - o[i - 1]).sqrMagnitude < 0.0025f) o.RemoveAt(i);
+            return o.Count >= 3 ? o : null;
+        }
+
+        // ------------------------------------------------------------------ the paint of the roads inside
+        /// <summary>The roads that lie wholly inside a slip junction (its legs, the slip) keep the lines, marks and bars their
+        /// ribbons had between the old junctions' mouths, drawn on the patch.</summary>
+        static void SpInsidePaint(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
+        {
+            if (!js.slip || !ThroughPaintOn || trims.control == null) return;
+            var c0 = trims.control; if (MarksOn) EnsureMarks(map, trims);
+            foreach (int ei in js.inside)
+            {
+                var e = map.edges[ei]; float lo = map.nodeEdges[e.a].Count >= 3 ? c0.TrimAt(e, e.a) : 0f, hi = e.length - (map.nodeEdges[e.b].Count >= 3 ? c0.TrimAt(e, e.b) : 0f);
+                if (hi - lo < 0.5f) continue;
+                var lay = LineModel.LayoutOf(e); int slot = (int)SlotOf(e.profile, SurfaceOf(e, false));
+                SpRibbonLines(e, 0.5f * (lo + hi), spCarry); var ks = new List<LineModel.LineAt>(spCarry);
+                foreach (var la in ks)
+                {
+                    var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip(); st.armA = e.index; st.armB = -1;
+                    float PH = lay.half, srcM = lay.srcM[la.k]; st.half = PH; st.slot = slot; st.uR = (srcM + PH) / lay.W; st.uL = (srcM - PH) / lay.W;
+                    st.x0 = st.z0 = float.MaxValue; st.x1 = st.z1 = float.MinValue; bool synth = lay.synth[la.k];
+                    int steps = Mathf.Max(1, Mathf.CeilToInt((hi - lo) / 0.5f)); float prev = lo;
+                    for (int q = 0; q <= steps; q++)
+                    {
+                        float s = Mathf.Lerp(lo, hi, q / (float)steps); SpRibbonLines(e, s, raLines); float lat = float.NaN; foreach (var l2 in raLines) if (l2.k == la.k) { lat = l2.lat; break; }
+                        bool gone = float.IsNaN(lat); if (gone) lat = la.lat;
+                        var tg = e.TangentAt(s); var lf = new Vector2(-tg.y, tg.x); var p = e.PointAt(s) + lf * lat; var cq = new Vector2(p.x - origin.x, p.y - origin.z);
+                        st.c.Add(cq); st.n.Add(lf); st.v.Add((e.vOff + e.vDir * s) / RoadVTile);
+                        st.x0 = Mathf.Min(st.x0, cq.x - PH); st.x1 = Mathf.Max(st.x1, cq.x + PH); st.z0 = Mathf.Min(st.z0, cq.y - PH); st.z1 = Mathf.Max(st.z1, cq.y + PH);
+                        if (q > 0) { bool dash = !synth || Mathf.Repeat(0.5f * (st.v[q] + st.v[q - 1]), 1f) < 0.25f; st.paint.Add(dash && !gone && !SpLineOff(e, la.k, 0.5f * (s + prev))); }
+                        prev = s;
+                    }
+                    SpThinStrip(st); throughStrips.Add(st);
+                }
+                var ms = MarksOn ? MarksOf(e.index) : null; if (ms == null) continue;
+                foreach (var mk in ms)
+                {
+                    if (mk.style != MkGlyph || mk.pieces == null || Mathf.Max(mk.s0, mk.s1) <= lo + 0.01f || Mathf.Min(mk.s0, mk.s1) >= hi - 0.01f) continue;
+                    foreach (var pc in mk.pieces) if (pc != null && (pc.Length == 3 || pc.Length == 4)) { int g0 = throughStrips.Count; RsPoly(origin, e, pc, mk.yellow); for (int g = g0; g < throughStrips.Count; g++) throughStrips[g].armA = e.index; }
+                }
+            }
+            foreach (var j in CitySignals.All(map, c0))
+            {
+                if (j.approaches == null) continue;
+                foreach (var a in j.approaches)
+                {
+                    if (!js.nodes.Contains(a.node) || (!j.signal && a.ctl != 2) || !js.inside.Contains(a.edge)) continue;
+                    var e = map.edges[a.edge]; RsPaintU(e, false, out int slot, out float uR, out float uL); var r = a.Right; var nl = new Vector2(-r.y, r.x).normalized;
+                    var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip(); st.armA = a.edge; st.armB = -1; st.half = 0.225f; st.slot = slot; st.uR = uR; st.uL = uL;
+                    var p0 = a.at + r * a.inL; var p1 = a.at + r * a.inR; var q0 = new Vector2(p0.x - origin.x, p0.y - origin.z); var q1 = new Vector2(p1.x - origin.x, p1.y - origin.z);
+                    st.c.Add(q0); st.c.Add(q1); st.n.Add(nl); st.n.Add(nl); st.v.Add(0f); st.v.Add(0f); st.paint.Add(true);
+                    st.x0 = Mathf.Min(q0.x, q1.x) - 0.5f; st.x1 = Mathf.Max(q0.x, q1.x) + 0.5f; st.z0 = Mathf.Min(q0.y, q1.y) - 0.5f; st.z1 = Mathf.Max(q0.y, q1.y) + 0.5f;
+                    throughStrips.Add(st); SpBars++;
+                }
+            }
+        }
+    }
+}
