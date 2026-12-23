@@ -300,7 +300,7 @@ namespace PSXRacing.City
                     foreach (var (e, atA) in way)
                     {
                         if (d > e.length) { d -= e.length; continue; } float s = atA ? d : e.length - d; LineModel.Extents(e, s, out float eM, out float eP); LineModel.LinesAt(e, s, sp9a); var rs = new List<float>(); foreach (var l in sp9a) rs.Add(atA ? l.lat : -l.lat);
-                        rs.Sort(); float edge = (atA ? eM : eP) - 0.3f; if (rs.Count > 0 && rs[rs.Count - 1] > edge - 1.6f) { edge = rs[rs.Count - 1]; rs.RemoveAt(rs.Count - 1); } float inner = rs.Count > 0 ? rs[rs.Count - 1] : -(atA ? eP : eM); return edge - inner > 4.4f ? edge - 1.8f : 0.5f * (edge + inner);
+                        rs.Sort(); float edge = (atA ? eP : eM) - 0.3f; if (rs.Count > 0 && rs[rs.Count - 1] > edge - 1.6f) { edge = rs[rs.Count - 1]; rs.RemoveAt(rs.Count - 1); } float inner = rs.Count > 0 ? rs[rs.Count - 1] : -(atA ? eM : eP); return edge - inner > 4.4f ? edge - 1.8f : 0.5f * (edge + inner);
                     }
                     return 1.8f;
                 }

@@ -112,17 +112,19 @@ namespace PSXRacing.City
                 foreach (var mk in ms)
                 {
                     if (mk.style != MkGlyph || mk.pieces == null) continue;
-                    if (Mathf.Max(mk.s0, mk.s1) <= lo + 0.01f || Mathf.Min(mk.s0, mk.s1) >= hi - 0.01f) continue;
+                    // (ROADSALL, 12-23) a crosswalk lies where the photograph has it, also within the old mouth: it was cut off along the old mouth's line, its bars shorter and shorter towards one kerb (n914)
+                    float lo0 = lo, hi0 = hi; if (SpWholeWalkOn && mk.what == "crosswalk") { if (atA) lo0 = 0f; else hi0 = e.length; }
+                    if (Mathf.Max(mk.s0, mk.s1) <= lo0 + 0.01f || Mathf.Min(mk.s0, mk.s1) >= hi0 - 0.01f) continue;
                     foreach (var pc in mk.pieces)
                     {
                         if (pc == null || (pc.Length != 3 && pc.Length != 4)) { SpGlyphSkipped++; continue; }
                         float y0 = float.MaxValue, y1 = float.MinValue; foreach (var q in pc) { y0 = Mathf.Min(y0, q.y); y1 = Mathf.Max(y1, q.y); }
-                        if (y1 <= lo || y0 >= hi) continue;   // that piece lies on the ribbon: drawn there
+                        if (y1 <= lo0 || y0 >= hi0) continue;   // that piece lies on the ribbon: drawn there
                         int gk0 = throughStrips.Count;
-                        if (y0 >= lo && y1 <= hi) { RsPoly(origin, e, pc, mk.yellow); SpGlyphPieces++; for (int g2 = gk0; g2 < throughStrips.Count; g2++) throughStrips[g2].armA = e.index; if (spBendHost != null) SpBendGlyphs(map, js, e, origin, gk0); continue; }
+                        if (y0 >= lo0 && y1 <= hi0) { RsPoly(origin, e, pc, mk.yellow); SpGlyphPieces++; for (int g2 = gk0; g2 < throughStrips.Count; g2++) throughStrips[g2].armA = e.index; if (spBendHost != null) SpBendGlyphs(map, js, e, origin, gk0); continue; }
                         // (PATCH-4) a piece across the row: the ribbon draws its part beyond the row (its columns), the patch the
                         // part inside - clipped at the row, never both (n2198's doubled ONLY: the census's c3 / e3)
-                        var cp = SpClipS(SpClipS(new List<Vector2>(pc), lo, true), hi, false);
+                        var cp = SpClipS(SpClipS(new List<Vector2>(pc), lo0, true), hi0, false);
                         for (int q = 1; q + 1 < cp.Count; q++) { RsPoly(origin, e, new[] { cp[0], cp[q], cp[q + 1] }, mk.yellow); SpGlyphPieces++; }
                         for (int g2 = gk0; g2 < throughStrips.Count; g2++) throughStrips[g2].armA = e.index; if (spBendHost != null) SpBendGlyphs(map, js, e, origin, gk0);
                     }
@@ -133,7 +135,7 @@ namespace PSXRacing.City
         /// up; on the patch (whose height is the junction's own surface) a bar can lie under the pavement. Each bar of a
         /// patched node that stands inside the patch is drawn again on the patch itself, at its own place and size
         /// (a.at, inL..inR across, BarM 0.45 m along, white), cut into the sheet; CitySignals is not edited.</summary>
-        public static int SpBars;
+        public static int SpBars; public static readonly bool SpWholeWalkOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_WHOLEWALK") != "0";
         static void SpStopBars(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
         {
             var rule = trims.control ?? trims; spBarOf.Clear();
@@ -242,7 +244,35 @@ namespace PSXRacing.City
         static float SpCross(Vector2 a, Vector2 b) => a.x * b.y - a.y * b.x;
         static float SpArea(List<Vector2> p) { float s = 0f; for (int i = 0; i < p.Count; i++) { var a = p[i]; var b = p[(i + 1) % p.Count]; s += a.x * b.y - b.x * a.y; } return 0.5f * s; }
 
+        /// <summary>(ROADSALL, 12-23) A RAILWAY BESIDE THE JUNCTION IS NO REASON TO GO WITHOUT A PATCH. Streetcar rails lie in the street, flush on whatever pavement
+        /// the tile draws; a real railway within 30 m that does not touch the patch is out of its way. Only where a real railway crosses the patch, or passes within
+        /// 2.5 m of it, the junction keeps the old builder (the track keeps its grade, the pavement comes to it). Solver only; PSX_CITY_SP_RAIL=0: the old 30 m.</summary>
+        public static readonly bool SpRailOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_RAIL") != "0";
+        public static int SpRailBeside, SpRailIn;
+        static bool SpRailAcross(JunctionSurfaces.Built b)
+        {
+            var ways = CityRail.Ways; var o = b.res.outline; if (ways == null || o.Count < 3) return false; var lo = o[0]; var hi = o[0]; foreach (var p in o) { lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p); } lo += b.origin; hi += b.origin; const float R = 2.5f; bool near = false;
+            foreach (var w in ways)
+            {
+                if (w == null || w.pts == null || w.kind == CityRail.KTram || w.bridge || w.tunnel || !w.Drawn || w.max.x < lo.x - 30f || w.min.x > hi.x + 30f || w.max.y < lo.y - 30f || w.min.y > hi.y + 30f) continue;
+                for (int k = 0; k + 1 < w.pts.Length; k++)
+                {
+                    var a = w.pts[k]; var c = w.pts[k + 1]; float len = (c - a).magnitude; int m = Mathf.Max(1, Mathf.CeilToInt(len));
+                    for (int q = 0; q <= m; q++)
+                    {
+                        var p = Vector2.Lerp(a, c, q / (float)m); if (p.x < lo.x - 30f || p.x > hi.x + 30f || p.y < lo.y - 30f || p.y > hi.y + 30f) continue; near = true;
+                        if (p.x < lo.x - R || p.x > hi.x + R || p.y < lo.y - R || p.y > hi.y + R) continue; p -= b.origin; if (JunctionOutline.InPoly(o, p)) return true;
+                        for (int i = 0; i < o.Count; i++) { var u = o[i]; var uv = o[(i + 1) % o.Count] - u; float l2 = uv.sqrMagnitude, t = l2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - u, uv) / l2) : 0f; if ((u + uv * t - p).sqrMagnitude < R * R) return true; }
+                    }
+                }
+            }
+            if (near) SpRailBeside++; return false;
+        }
         static JunctionSurfaces.Built SpSolve(CityMap map, Trims t, int n, TruthRings tr, out string why, bool beyond = false, SpExt ext = null, bool own8 = false)
+        {
+            var b = SpSolve0(map, t, n, tr, out why, beyond, ext, own8); if (b != null && SpRailOn && SpRailAcross(b)) { SpRailIn++; why = "a railway across the junction"; return null; } return b;
+        }
+        static JunctionSurfaces.Built SpSolve0(CityMap map, Trims t, int n, TruthRings tr, out string why, bool beyond, SpExt ext, bool own8)
         {
             why = null;
             if (tr == null) { why = "no survey record"; return null; }
@@ -271,7 +301,7 @@ namespace PSXRacing.City
                 if (t.bulb != null && t.bulb[mm]) { why = "a dead-end bulb"; return null; }
                 if (LineModel.IsRefugeNode(mm)) { why = "a refuge island"; return null; }
                 if (FanOnStructure(map, t, mm)) { why = "on a structure"; return null; }
-                if (RailNear(map.nodes[mm], JoRailM)) { why = "a railway within 30 m"; return null; }
+                if (!SpRailOn && RailNear(map.nodes[mm], JoRailM)) { why = "a railway within 30 m"; return null; }
                 if (ext != null) { if (!JunctionOutline.InPoly(tr.pave, map.nodes[mm]) || (map.nodes[mm] - tr.at).magnitude > tr.discR - 8f) { why = "a slip road's end off the survey"; return null; } continue; }
                 if (mm != n && (!JunctionOutline.InPoly(tr.pave, map.nodes[mm]) || (map.nodes[mm] - map.nodes[n]).magnitude > (tr.discR > 5f ? tr.discR : 30f) - 8f)) { why = "a cluster wider than its survey"; return null; }
             }

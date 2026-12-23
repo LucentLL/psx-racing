@@ -14,9 +14,23 @@ namespace PSXRacing.City
         public static int SpBarSeams;
         static readonly Dictionary<int, (Vector2 a, Vector2 b)> spBarOf = new Dictionary<int, (Vector2, Vector2)>();
 
+        /// <summary>An arm with a crosswalk and no bar (a one-way road going out): the seam lies just beyond the crosswalk.</summary>
+        static void SpWalkSeams(CityMap map, JunctionSurfaces.Built js)
+        {
+            foreach (var kv in js.rowOf)
+            {
+                if (spBarOf.ContainsKey(kv.Key)) continue; var e = map.edges[kv.Key]; var ms = MarksOf(e.index); if (ms == null) continue; bool atA = js.nodes.Contains(e.a);
+                float l0 = float.MaxValue, l1 = float.MinValue, d0 = 0f, d1 = 0f;
+                foreach (var mk in ms) if (mk.style == MkGlyph && mk.pieces != null && mk.what == "crosswalk") foreach (var pc in mk.pieces) if (pc != null) foreach (var q in pc)
+                { float d = atA ? q.y : e.length - q.y; if (d > kv.Value) continue; if (q.x < l0 - 0.3f || (q.x < l0 + 0.3f && d > d0)) { l0 = Mathf.Min(l0, q.x); d0 = d; } if (q.x > l1 + 0.3f || (q.x > l1 - 0.3f && d > d1)) { l1 = Mathf.Max(l1, q.x); d1 = d; } }
+                if (l1 - l0 < 2f) continue;
+                Vector2 At(float lat, float d) { float s = Mathf.Clamp(atA ? d : e.length - d, 0f, e.length); var t = e.TangentAt(s); var p = e.PointAt(s) + new Vector2(-t.y, t.x) * lat; return new Vector2(p.x - tileOrigin.x, p.y - tileOrigin.z); }
+                spBarOf[e.index] = (At(l0, d0 + 0.08f), At(l1, d1 + 0.08f));
+            }
+        }
         static void SpAgeSplit(CityMap map, JunctionSurfaces.Built js)
         {
-            if (!SpBarSeamOn || js == null || !js.survey || spBarOf.Count == 0) return; var fs = JoFillSurface(map, js); var arms = js.res.arms; int na = arms.Count; if (na < 2) return;
+            if (!SpBarSeamOn || js == null || !js.survey) return; SpWalkSeams(map, js); if (spBarOf.Count == 0) return; var fs = JoFillSurface(map, js); var arms = js.res.arms; int na = arms.Count; if (na < 2) return;
             Vector2 Out(int i) { var e = map.edges[arms[i].id]; return OutDir(e, js.nodes.Contains(e.a) ? e.a : e.b).normalized; }
             for (int i = 0; i < na; i++)
             {

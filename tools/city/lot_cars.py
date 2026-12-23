@@ -21,6 +21,7 @@ from shapely.geometry import LineString, Point, Polygon
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 OSM_PART, OSM_M2, LARGE_M2, THROAT_M = 0.2, 150.0, 700.0, 16.0
+SLIT_M = 1.5   # inside the loop: ground between light paving narrower than this is paved too (no slivers and spikes of grass on a plaza)
 SQUARE = (-2310.0, 4739.0)
 RING = ("I-277", "I-77", "John Belk Freeway", "Brookshire Freeway")
 
@@ -72,11 +73,12 @@ def main():
     cars = [Point(float(q.split("\t")[0]), float(q.split("\t")[1])) for q in open(os.path.join(HERE, "lots_photo_cars.tsv"), encoding="utf-8") if q.strip() and q[0] != "#"]
     b = bytearray(open(src, "rb").read()); p = 0
     if b[:4] != b"PLOT": raise SystemExit("not a lot plan: " + src)
-    gw, gh = struct.unpack_from("<ii", b, 24); p = 32 + (gw * gh + 7) // 8; n, = struct.unpack_from("<i", b, p); p += 4; G = {}; at = {}
+    gw, gh = struct.unpack_from("<ii", b, 24); p = 32 + (gw * gh + 7) // 8; n, = struct.unpack_from("<i", b, p); p += 4; G = {}; at = {}; W3 = {}
     for i in range(n):
         q0 = p; k = b[p]; nr, = struct.unpack_from("<H", b, p + 1); p += 3; rs = []
         for _ in range(nr): m, = struct.unpack_from("<H", b, p); rs.append(np.frombuffer(bytes(b[p + 2:p + 2 + 8 * m]), "<f4").reshape(-1, 2)); p += 2 + 8 * m
         r0 = p; p += 1 + 17 * b[p]
+        if k == 3 and rs and len(rs[0]) > 2: W3[i] = valid(Polygon(rs[0], [r for r in rs[1:] if len(r) > 2]))
         if k == 1 and rs and len(rs[0]) > 2: G[i] = valid(Polygon(rs[0], [r for r in rs[1:] if len(r) > 2])); at[i] = (q0, r0, p)
     pm = p; nm, = struct.unpack_from("<i", b, p); p += 4; M = [struct.unpack_from("<iifbffffB", b, p + 30 * i) for i in range(nm)]; p += 30 * nm
     way = set(m[0] for m in M if m[0] in G and throat(edges[m[1]], m, G[m[0]]))
@@ -99,12 +101,30 @@ def main():
         front = nx
     for i in ix:
         if why[i] == "light" and not inn[i] and G[i].area >= LARGE_M2: why[i] = "large"
+    # one plaza, not its survey's pieces: the slits and spikes between and in the light pieces inside the loop go to the piece they touch most
+    lit = {i: G[i] for i in ix if why[i] == "light" and inn[i]}; lit.update({i: g for i, g in W3.items() if loop.contains(g.representative_point())}); new = {}
+    if lit:
+        li = list(lit); u = shapely.union_all([lit[i] for i in li]); r = 0.5 * SLIT_M; hard = shapely.union_all([G[i] for i in ix if i not in lit and inn[i]]).buffer(0.05)
+        gap = u.buffer(r).buffer(-r - 0.01).difference(u).difference(hard); lt = shapely.STRtree([lit[i] for i in li]); add = {}
+        for q in getattr(gap, "geoms", [gap]):
+            if q.geom_type != "Polygon" or q.area < 0.05: continue
+            z = q.buffer(0.03); best = max(((lit[li[j]].intersection(z).area, li[j]) for j in lt.query(z, predicate="intersects")), default=None)
+            if best: add.setdefault(best[1], []).append(z)
+        for i, zs in add.items():
+            g = shapely.union_all([lit[i]] + zs).difference(hard).simplify(0.05); g = max(getattr(g, "geoms", [g]), key=lambda q: q.area)
+            if g.geom_type == "Polygon" and g.is_valid and g.area >= lit[i].area - 0.5: new[i] = g
+        print("inside the loop: %.0f m2 of slits and spikes between light paving closed, %d pieces" % (sum(new[i].area - lit[i].area for i in new), len(new)))
+    def rings(g):
+        rs = [g.exterior] + [h for h in g.interiors if Polygon(h).area >= 1.0]; o = struct.pack("<H", len(rs))
+        for r in rs: c = np.asarray(r.coords, "<f4")[:-1]; o += struct.pack("<H", len(c)) + c.tobytes()
+        return o
     out = bytearray(b[:struct.calcsize("<4siifiiii") + (gw * gh + 7) // 8]); out += struct.pack("<i", n); p = len(out)
     # the polygons as they are; a light one gets kind 3 and loses its stalls
     for i in range(n):
         q0 = p; nr, = struct.unpack_from("<H", b, p + 1); p += 3
         for _ in range(nr): p += 2 + 8 * struct.unpack_from("<H", b, p)[0]
         r0 = p; p += 1 + 17 * b[p]
+        if i in new: out += b"\3" + rings(new[i]) + b"\0"; continue
         out += b"\3" + b[q0 + 1:r0] + b"\0" if why.get(i) == "light" else b[q0:p]
     keep = [m for m in M if not (why.get(m[0]) == "light" and inn[m[0]])]
     out += struct.pack("<i", len(keep)) + b"".join(struct.pack("<iifbffffB", *m) for m in keep) + b[pm + 4 + 30 * nm:]
