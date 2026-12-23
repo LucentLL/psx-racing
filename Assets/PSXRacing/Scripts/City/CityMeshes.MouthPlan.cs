@@ -66,7 +66,7 @@ namespace PSXRacing.City
             return o.oneway && !o.link && o.name == e.name && !string.IsNullOrEmpty(e.name) && (o.a == n || o.b == n) && (o.a == n) != (e.a == n) && t.BranchAt(o, n) < 0 && Vector2.Dot(ArmChordDir(map, e, n), ArmChordDir(map, o, n)) > 0.85f;
         }
         /// <summary>The same, where the photo's mouth plan has moved it.</summary>
-        internal static bool MpHalfArm(CityMap map, Trims t, CityMap.Edge e, int n) => MouthPlanOn && mpMeet.ContainsKey(MpKey(e.index, e.b == n)) && MpHalf(map, t, e, n);
+        public static bool MpHalfArm(CityMap map, Trims t, CityMap.Edge e, int n) => MouthPlanOn && mpMeet.ContainsKey(MpKey(e.index, e.b == n)) && MpHalf(map, t, e, n);
 
         /// <summary>The fan's surface under a point (the junction this node draws into); false outside it.</summary>
         internal static bool MpFanY(CityMap map, Trims trims, int node, Vector2 q, out float y) { if (!InsideFanY(map, trims, FanKey(trims, node), q, out y)) return false; y += FanProudM; return true; }

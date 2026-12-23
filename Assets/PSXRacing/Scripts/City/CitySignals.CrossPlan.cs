@@ -118,13 +118,13 @@ namespace PSXRacing.City
         static readonly bool CpBetweenOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CWBETWEEN") == "1";   // (OFF until looked at from the seat)
         static void CpBetween(CityMap map, CityMeshes.Trims trims, List<int> ns, int[] inCluster, int root, CpArm a, CpArm b)
         {
-            if (!cpOv.TryGetValue(a.key, out var wa) || !cpOv.TryGetValue(b.key, out var wb) || !wa.has || !wb.has) return; Vector2 A = CpAt(a, wa.d0), B = CpAt(b, wb.d0), w = B - A; float W = w.magnitude; if (W < 4f) return; w /= W;
+            bool say = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHWATCH") != null; if (say) Debug.Log($"[Between] n{root} e{a.e.index} e{b.e.index} {a.e.name}: {(cpOv.TryGetValue(a.key, out var w1) ? w1.has + " " + w1.d0 : "-")} {(cpOv.TryGetValue(b.key, out var w2) ? w2.has + " " + w2.d0 : "-")}"); if (!cpOv.TryGetValue(a.key, out var wa) || !cpOv.TryGetValue(b.key, out var wb) || !wa.has || !wb.has) return; Vector2 A = CpAt(a, wa.d0), B = CpAt(b, wb.d0), w = B - A; float W = w.magnitude; if (W < 4f) return; w /= W;
             foreach (int n in ns)
                 foreach (int ei in map.nodeEdges[n])
                 {
                     var e = map.edges[ei]; if (!e.link || !e.oneway || e.a == e.b || e.tunnel || e.cls >= 5 || e.length < 12f || trims.Internal(ei) || inCluster[e.a == n ? e.b : e.a] == root || CpMerges(map, e, n)) continue; bool atA = e.a == n; float d0 = -1f, last = 0f; Vector2 at = default;
                     for (float d = 0f; d <= 40f && d < e.length - 6f; d += 0.25f) { var p = e.PointAt(atA ? d : e.length - d); float off = w.x * (p.y - A.y) - w.y * (p.x - A.x); if (d > 0f && off * last <= 0f && off != last) { d0 = d - 0.25f * Mathf.Abs(off) / Mathf.Max(1e-4f, Mathf.Abs(off - last)); at = p; break; } last = off; }
-                    if (d0 < 0.3f) continue; float t = Vector2.Dot(at - A, w); if (t < 1f || t > W - 1f) continue; float s = atA ? d0 : e.length - d0; var u = e.TangentAt(s) * (atA ? 1f : -1f); if (Vector2.Dot(u, a.u) < 0.85f) continue; var r = new Vector2(u.y, -u.x); var wr = Vector2.Dot(w, r) < 0f ? -w : w;
+                    if (say) Debug.Log($"[Between]   link e{ei} at n{n}: {d0:0.0} out, {Vector2.Dot(at - A, w):0.0} of {W:0.0}"); if (d0 < 0.3f) continue; float t = Vector2.Dot(at - A, w); if (t < 1f || t > W - 1f) continue; float s = atA ? d0 : e.length - d0; var u = e.TangentAt(s) * (atA ? 1f : -1f); if (Vector2.Dot(u, a.u) < 0.85f) continue; var r = new Vector2(u.y, -u.x); var wr = Vector2.Dot(w, r) < 0f ? -w : w;
                     float depth = 0.5f * (wa.depth + wb.depth), k = Vector2.Dot(wr, u) / Mathf.Max(0.3f, Vector2.Dot(wr, r)); if (d0 + depth + StopBackM + BarM + 3f > e.length) continue; cpOv[((long)ei << 1) | (atA ? 0L : 1L)] = new CpWalk { has = true, d0 = d0, depth = depth, k = k, twin = -2 }; Cp.between++;
                 }
         }
@@ -281,6 +281,7 @@ namespace PSXRacing.City
             float best = float.MaxValue, at = 0f, side = 0f; for (int i = 0; i + 1 < f.pts.Length; i++) { Vector2 a = f.pts[i], ab = f.pts[i + 1] - a; float l2 = ab.sqrMagnitude; if (l2 < 1e-6f) continue; float u = Mathf.Clamp01(Vector2.Dot(q - a, ab) / l2); var d = q - (a + ab * u); if (d.sqrMagnitude < best) { best = d.sqrMagnitude; at = f.s[i] + u * Mathf.Sqrt(l2); side = ab.x * d.y - ab.y * d.x; } }
             LineModel.Extents(e, s, out float em, out float ep); LineModel.Extents(f, at, out float fm, out float fp); float pO = lat > 0f ? ep - lat : em + lat, pT = (side > 0f ? fp : fm) - Mathf.Sqrt(best); if (pT < 0.1f) return false; return e.index < f.index ? pT > pO : pT > pO - 0.9f;
         }
+        static readonly bool gapSay = System.Environment.GetEnvironmentVariable("PSX_CITY_MOUTHWATCH") != null;
         static void CpGapPaint(CityMap map, Junction j)
         {
             if (!CityMeshes.CrossPlanOn || crosswalks == null) return; const float bar = 0.6f, gap = 0.6f;
@@ -299,7 +300,7 @@ namespace PSXRacing.City
                 {
                     float x0 = (start + i * (bar + gap)) / G, x1 = (start + i * (bar + gap) + bar) / G; int i0 = vs.Count; Vector3 g0 = Vector3.Lerp(a0, b0, x0), g1 = Vector3.Lerp(a0, b0, x1), g2 = Vector3.Lerp(a1, b1, x1), g3 = Vector3.Lerp(a1, b1, x0);
                     if (!CityMeshes.SpPavedAt(map, cw.node, cw.edge, tw.edge, Vector3.Lerp(Vector3.Lerp(a0, b0, x0), Vector3.Lerp(a1, b1, x1), 0.5f))) continue;
-                    if (wideGap) { bool On(ref Vector3 v) { var q = new Vector2(v.x, v.z); if (!CityMeshes.MpFanY(map, trimsNow, cw.node, q, out float y) && !CityMeshes.MpFanY(map, trimsNow, tw.node, q, out y) && !CpOnBetween(map, j, q, out y)) return false; v.y = y + 0.03f; return true; } if (!On(ref g0) || !On(ref g1) || !On(ref g2) || !On(ref g3)) continue; }
+                    if (wideGap) { bool On(ref Vector3 v) { var q = new Vector2(v.x, v.z); if (!CityMeshes.MpFanY(map, trimsNow, cw.node, q, out float y) && !CityMeshes.MpFanY(map, trimsNow, tw.node, q, out y) && !CpOnBetween(map, j, q, out y)) { if (gapSay) { float o1 = CityMeshes.OutlineHeight(map, trimsNow, cw.edge, q.x, q.y), o2 = CityMeshes.OutlineHeight(map, trimsNow, tw.edge, q.x, q.y); string bt = ""; foreach (var c in crosswalks) if (c.junction == j.id && c.twin == -2) { CityElevation.ProjectOn(map.edges[c.edge], q, out float bs); bt += $" e{c.edge} s {bs:0.0}/{map.edges[c.edge].length:0.0} off {CityMeshes.CpDistTo(map.edges[c.edge], q):0.0} half {map.edges[c.edge].HalfMax:0.0}"; } Debug.Log($"[Gap] n{cw.node} e{cw.edge}/e{tw.edge} bar {i} of {nB}: {q.x:0.0}:{q.y:0.0} off; outline {o1:0.00} {o2:0.00}{bt}"); } return false; } v.y = y + 0.03f; return true; } if (!On(ref g0) || !On(ref g1) || !On(ref g2) || !On(ref g3)) continue; }
                     vs.Add(g0); vs.Add(g1); vs.Add(g2); vs.Add(g3);
                     for (int k = 0; k < 4; k++) { ns.Add(Vector3.up); cols.Add(CellPaint); wire.Add(Vector2.zero); } uvs.Add(new Vector2(0f, 0f)); uvs.Add(new Vector2(bar, 0f)); uvs.Add(new Vector2(bar, depth)); uvs.Add(new Vector2(0f, depth));
                     if (Vector3.Dot(Vector3.Cross(vs[i0 + 1] - vs[i0], vs[i0 + 2] - vs[i0]), Vector3.up) > 0f) { tris.Add(i0); tris.Add(i0 + 1); tris.Add(i0 + 2); tris.Add(i0); tris.Add(i0 + 2); tris.Add(i0 + 3); }

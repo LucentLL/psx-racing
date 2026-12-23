@@ -60,9 +60,9 @@ namespace PSXRacing.City
             float wk = CityMeshes.PlannedWalkW(rMap, e, t.x * d.y - t.y * d.x > 0f ? 1 : -1, s); return Mathf.Max(1f, wk > 0f ? wk + 0.4f : 0f);
         }
         /// <summary>Places kept as they were for PC139 (the coordinator, 12-23): West Charlotte Avenue, whose road is drawn a lane too wide (LANES cures it, then the
-        /// slope has its room), and East Charlotte Avenue until somebody has looked at its wall from the driver's seat. PSX_CITY_RAILWALL_ALL=1: with their walls.</summary>
+        /// slope has its room). East Charlotte Avenue was seen from the seat with the neighbour tiles and is in. PSX_CITY_RAILWALL_ALL=1: with every wall.</summary>
         static readonly (Vector2 at, float r, string road)[] wallSkip = System.Environment.GetEnvironmentVariable("PSX_CITY_RAILWALL_ALL") == "1" ? new (Vector2, float, string)[0]
-            : new[] { (new Vector2(-18211f, 12625f), 170f, "West Charlotte Avenue"), (new Vector2(-17909f, 12528f), 45f, "East Charlotte Avenue") };
+            : new[] { (new Vector2(-18211f, 12625f), 170f, "West Charlotte Avenue") };
         static bool WallSkipped(Vector2 p) { foreach (var k in wallSkip) if ((p - k.at).sqrMagnitude < k.r * k.r) return true; return false; }
         static bool WallFill(Way w, int i) => i >= 0 && i < w.n && w.st[i] == StDress && w.st[i + 1] == StDress && !DeckPiece(w, i);
 
