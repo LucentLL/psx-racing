@@ -619,6 +619,9 @@ namespace PSXRacing
                 while (world.CourseLoading) yield return null;
                 Say($"COURSE {id}: {world.CourseProgress * 100f:0}% in {Time.realtimeSinceStartup - c0:0.0} s");
             }
+            // (12-22) as the stage tour since PC130: a parked car's held brake selected reverse, and every city probe=park
+            // rolled backwards flat out until the clock stopped - onto a pavement, on its side, into a car park
+            car.allowReverse = false;
             car.ResetTo(pos, rot, seated: true);
             float settle0 = Time.realtimeSinceStartup;
             while (Time.realtimeSinceStartup - settle0 < 60f)
