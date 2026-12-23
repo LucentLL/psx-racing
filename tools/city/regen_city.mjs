@@ -44,9 +44,11 @@ const tool = f => join(HERE, f);
 const steps = [];
 if (!noExport) steps.push(['export', [tool('export_osm.mjs'), '--out', RES, '--fingerprint', join(HERE, 'fingerprint.json'), ...exportExtra]]);
 steps.push(['stations', [tool('stations.mjs'), '--out', RES]]);
+steps.push(['stations (letter g)', [tool('stations.mjs'), '--canopy', '--out', RES]]);
 steps.push(['signs', [tool('signs.mjs'), '--out', RES]]);
 steps.push(['export --check', [tool('export_osm.mjs'), '--check', ...exportExtra]]);
 steps.push(['stations --check', [tool('stations.mjs'), '--check']]);
+steps.push(['stations (letter g) --check', [tool('stations.mjs'), '--canopy', '--check']]);
 steps.push(['signs --check', [tool('signs.mjs'), '--check']]);
 
 const show = a => a.map(x => (x.startsWith(REPO) ? relative(REPO, x) : x)).map(x => (/\s/.test(x) ? '"' + x + '"' : x)).join(' ');

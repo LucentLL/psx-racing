@@ -17,7 +17,8 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         /// <summary>PSX_CITY_SMALLBLDG3, by letter: h the houses and churches, s the strip centres (fronts, walls, canopies, signs,
-        /// restaurants); "1" both, "0" or nothing none. Each may ship without the other.</summary>
+        /// restaurants), g the filling stations' places (CityStations.CanopyOn); "1" all, "0" or nothing none. Each may ship without
+        /// the others.</summary>
         const string Sb3Default = "0";
         static bool Sb3Letter(char c)
         {
@@ -27,6 +28,7 @@ namespace PSXRacing.City
         }
         public static bool SmallBldg3On = Sb3Letter('h');
         public static bool SmallBldg3StripOn = Sb3Letter('s');
+        public static bool SmallBldg3Gas => Sb3Letter('g');
         /// <summary>The strip centres' half of the switch, in a tile build.</summary>
         static bool Sb3Strips => SmallBldg3StripOn && Sb2Here;
         static bool Sb4HasStrip(byte kind) => Sb3Strips && CityPropKit.Has(kind);

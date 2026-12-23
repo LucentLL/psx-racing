@@ -39,6 +39,13 @@ namespace PSXRacing.EditorTools
             System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "before"); Run();
             System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", null);
             CityMeshes.Sb2Windows = CityMeshes.Sb2Doors = CityMeshes.Sb2Gutters = CityMeshes.Sb2CornerCount = 0;
+            if (System.Environment.GetEnvironmentVariable("PSX_SB3_JOB_GAS") != "0")
+            {
+                // (letter g) the stations are read with the map: NEW reads it again
+                CityStations.CanopyOn = true;
+                typeof(CityMap).GetField("loaded", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, null);
+                Debug.Log($"[SmallBldg2] NEW's map read again with the stations of letter g: {CityMap.Get().stations.Length}; {CityMap.Get().lots.Length} lots");
+            }
             CityMeshes.SmallBldg3On = true; CityMeshes.SmallBldg3StripOn = System.Environment.GetEnvironmentVariable("PSX_SB3_JOB_STRIPS") != "0"; CityMeshes.SmallBldg2BrickOn = System.Environment.GetEnvironmentVariable("PSX_SB2_JOB_BRICK") != "0";
             System.Environment.SetEnvironmentVariable("PSX_HM_FLICK", "1");
             System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "after"); Run();
