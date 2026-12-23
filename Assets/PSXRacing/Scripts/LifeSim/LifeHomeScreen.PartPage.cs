@@ -102,7 +102,7 @@ namespace PSXRacing.LifeSim
             float btnTop = PsFloor + Bh;
             if (coming)
                 PsPanel(x, ry, w, Mathf.Min(150f, ry - PsFloor), "clock", MenuKit.Good, PsJobLine(pend), pend.venue > CarWhere.VenueDiy
-                    ? "They keep the car until then." : "The car stays on your drive until it is ready.");
+                    ? HomeMenu.On ? "They keep the car until then; you pick it up there." : "They keep the car until then." : "The car stays on your drive until it is ready.");
             else if (stage <= fitted) PsFittedPanel(car, spec, line, x, ry, w);
             else if (shut != null) PsShutPanel(car, spec, shut, x, ry, w);
             else if (pend != null || stage > fitted + 1)
