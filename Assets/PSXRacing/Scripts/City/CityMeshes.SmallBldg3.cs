@@ -427,6 +427,7 @@ namespace PSXRacing.City
                 Bucket.Tint = accent;
             }
             Sb2Board(tm, a - dir * 0.05f, c + dir * 0.05f, y1 - 0.20f, y1 + 0.03f, n, 0.08f, true, true);
+            Sb10Parapets(tm, a, dir, W, y1, n, seed, floor, panel, accent, brickT, brick);
             Bucket.Tint = keep;
             Sb3Fascias++;
         }

@@ -165,6 +165,43 @@ namespace PSXRacing.City
             return true;
         }
 
-        public static string Sb10LotCounts => $"strip fronts {Sb10Fronts}, stalls painted {Sb10StallCount}, cars in them {Sb10YardCars}, in mapped stalls {Sb10LotCars}";
+        /// <summary>The parapet steps up over some of the shops (the street photos: one in four or so, a bay or two wide, nearly always one
+        /// near an end): the wall's own masonry or paint, 12 cm proud, with a coping. A strip under three shops keeps its straight top.</summary>
+        static void Sb10Parapets(TileMeshes tm, Vector2 a, Vector2 dir, float W, float y1, Vector2 n, int seed, float floor, Color32 panel, Color32 accent, Color32 brickT, bool brick)
+        {
+            int shops = Mathf.RoundToInt(W / CovBayM);
+            if (shops < 3) return;
+            float bw = W / shops; uint h = HouseHash(seed, shops, 1031u); int step = 4 + (int)(h % 3u);
+            Color32 back = new Color32((byte)(panel.r * 0.8f), (byte)(panel.g * 0.8f), (byte)(panel.b * 0.8f), 0);
+            for (int i = (int)((h >> 4) % 2u), k = 0; i < shops; i += step, k++)
+            {
+                int wide = shops > 6 && ((h >> (8 + k % 12)) & 1u) != 0u && i + 2 <= shops ? 2 : 1;
+                float x0 = i * bw + 0.15f, x1 = (i + wide) * bw - 0.15f, up = y1 + 0.80f + 0.15f * ((h >> (20 + k % 8)) & 3u);
+                Vector2 p = a + dir * x0, q = a + dir * x1, f = n * 0.12f, b = n * -0.40f; Vector3 N = new Vector3(n.x, 0f, n.y), D = new Vector3(dir.x, 0f, dir.y);
+                float lo = y1 - 0.24f;
+                if (brick)
+                {
+                    Bucket.Tint = brickT; bool nc = Bucket.NoCollide; Bucket.NoCollide = true;
+                    HmPlain(tm, HmNew, p + f, q + f, lo, up, n, floor, x0); HmPlain(tm, HmNew, p + b, p + f, lo, up, -dir, floor, 0f); HmPlain(tm, HmNew, q + f, q + b, lo, up, dir, floor, 0f);
+                    Bucket.NoCollide = nc;
+                }
+                else
+                {
+                    Bucket.Tint = panel;
+                    Sb2Trim(tm, L(p + f, lo, tm), L(q + f, lo, tm), L(q + f, up, tm), L(p + f, up, tm), N);
+                    Sb2Trim(tm, L(p + b, lo, tm), L(p + f, lo, tm), L(p + f, up, tm), L(p + b, up, tm), -D);
+                    Sb2Trim(tm, L(q + f, lo, tm), L(q + b, lo, tm), L(q + b, up, tm), L(q + f, up, tm), D);
+                }
+                Bucket.Tint = back;
+                Sb2Trim(tm, L(q + b, lo, tm), L(p + b, lo, tm), L(p + b, up, tm), L(q + b, up, tm), -N);
+                Bucket.Tint = accent; Vector2 e = dir * 0.05f;
+                Sb2Board(tm, p + f - e, q + f + e, up - 0.18f, up + 0.03f, n, 0.07f, true, true);
+                Sb2Trim(tm, L(p + b - e, up + 0.03f, tm), L(p + f - e, up + 0.03f, tm), L(q + f + e, up + 0.03f, tm), L(q + b + e, up + 0.03f, tm), Vector3.up);
+                Sb10Steps++;
+            }
+        }
+        public static int Sb10Steps;
+
+        public static string Sb10LotCounts => $"strip fronts {Sb10Fronts}, stalls painted {Sb10StallCount}, cars in them {Sb10YardCars}, in mapped stalls {Sb10LotCars}, raised parapets {Sb10Steps}";
     }
 }
