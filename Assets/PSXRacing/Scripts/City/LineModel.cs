@@ -2544,7 +2544,7 @@ namespace PSXRacing.City
             // at 30 mph (1:8) for it, and later than the rule only where the photograph itself shows it later
             if (CityMeshes.SurveyOpenM(w.index, w.a == node, out float seenM))
                 return seenM > rule ? (CityMeshes.SurveyOpenAtMost(w.index, w.a == node) ? rule : seenM) : Mathf.Min(rule, Mathf.Max(BayCrossMinM, Mathf.Max(8f * dw, seenM)));
-            if (CityMeshes.SurveyLanesOn && RightTurnLaneOpens(w, node, side, dw)) return Mathf.Min(rule, Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w))));
+            if (CityMeshes.SurveyLanesOn && w.plan != null && RightTurnLaneOpens(w, node, side, dw)) return Mathf.Min(rule, Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w))));
             return rule;
         }
         /// <summary>(LANES-8) Where a photograph has the lanes complete only far down the road (a pocket at the other end of a long block), the narrow
@@ -2999,7 +2999,7 @@ namespace PSXRacing.City
                 if (auxM > 0f && lay.kind[k] == KEdgeM) lat -= auxM;
                 if (ok) into.Add(new LineAt { k = k, lat = lat + sh });   // the whole layout rides the median taper's shift
             }
-            if (CityMeshes.SurveyLanesOn && into.Count < n) TurnLineIn(e, lay, into);   // (LANES-6) the line of a turn lane that opens here
+            if (CityMeshes.SurveyLanesOn && e.plan != null && into.Count < n) TurnLineIn(e, lay, into);   // (LANES-6) the line of a turn lane that opens here
             // (road-surface round 2) a measured edge's lanes are FITTED into its clear pavement
             if (JunctionMeasures.Fits.Count > 0) JunctionMeasures.FitLines(e, s, lay, into);
         }

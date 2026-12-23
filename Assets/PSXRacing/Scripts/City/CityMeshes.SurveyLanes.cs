@@ -33,7 +33,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool SurveyLanesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYLANES") == "1";
-        public static int SlTwoSided, SlDropped, SlGained, SlSkipped, SlShifted, SlSides, SlFloored, SlPlanned, SlSeen, SlHatched; public static double SlMs;
+        public static int SlTwoSided, SlDropped, SlGained, SlSkipped, SlShifted, SlSides, SlFloored, SlPlanned, SlSeen, SlHatched, SlPainted; public static double SlMs;
 
         static byte[] slFrom, slTo, slSet; static bool[] slHasSet; static float[] slS0; static int[] slN, slOff;
         static short[] slL, slR, slSh;
@@ -172,7 +172,7 @@ namespace PSXRacing.City
         /// <summary>(1) CityMap's loader calls this after the lane fits and before LineModel.Init: the plan's lane drops.</summary>
         public static void SurveyLanesParse(CityMap map, float[] taprOff)
         {
-            SlDropped = SlGained = SlSkipped = SlTwoSided = SlSeen = SlHatched = 0;
+            SlDropped = SlGained = SlSkipped = SlTwoSided = SlSeen = SlHatched = SlPainted = 0;
             if (!SurveyLanesOn || map == null || map.edges == null || !LanePlanLoaded(map)) return;
             HashSet<int> changed = null;
             foreach (var e in map.edges)
@@ -187,10 +187,11 @@ namespace PSXRacing.City
                 if (seen)
                 {
                     // (LANES-5) the lanes as photographed: the plan's own line set
-                    int q = 5 * e.index, cen = slSet[q + 2], tF = slSet[q + 3], tB = slSet[q + 4]; bool hatch = cen == 3;
+                    int q = 5 * e.index, cen = slSet[q + 2] & 15, tF = slSet[q + 3], tB = slSet[q + 4]; bool hatch = cen == 3, painted = (slSet[q + 2] & 16) != 0;   // (LANES-12) 16: the photograph shows the yellow lines
                     if (slSet[q] + slSet[q + 1] + (cen >= 2 ? 1 : 0) != pr.lanes) { SlSkipped++; continue; }
                     SlSeen++; if (hatch) SlHatched++;
-                    if (to == e.profile && e.hasLset && e.lsNF == slSet[q] && e.lsNB == slSet[q + 1] && e.lsCentre == (hatch ? 2 : cen) && !hatch) continue;
+                    if (to == e.profile && e.hasLset && e.lsNF == slSet[q] && e.lsNB == slSet[q + 1] && e.lsCentre == (hatch ? 2 : cen) && !hatch)
+                    { if (painted && (e.lsFlags & 1) == 0) { e.lsFlags |= 1; SlPainted++; } continue; }
                     e.hasLset = true; e.lsNF = slSet[q]; e.lsNB = slSet[q + 1]; e.lsCentre = (byte)(hatch ? 2 : cen); e.lsHatch = hatch;
                     e.lsTurnOnly = (ushort)(tF | (tB << 8));
                     e.lsFlags = (byte)((e.lsFlags & ~(2 | 4)) | 1 | ((tF & 1) != 0 ? 2 : 0) | ((tB & 1) != 0 ? 4 : 0));
@@ -250,7 +251,7 @@ namespace PSXRacing.City
                     SlTwoSided = extra.Count / 2;
                 }
             }
-            Debug.Log($"[SurveyLanes] lanes: {SlDropped} edges take the plan's lane count ({SlGained} of them gain lanes the survey holds, the rest drop lanes it does not; {SlSkipped} left: their profile moved since the plan; {SlTwoSided} joints open or end a lane on each side); {SlSeen} edges carry the lanes of a photograph, {SlHatched} of them a painted median");
+            Debug.Log($"[SurveyLanes] lanes: {SlDropped} edges take the plan's lane count ({SlGained} of them gain lanes the survey holds, the rest drop lanes it does not; {SlSkipped} left: their profile moved since the plan; {SlTwoSided} joints open or end a lane on each side); {SlSeen} edges carry the lanes of a photograph, {SlHatched} of them a painted median, {SlPainted} get the yellow line it shows");
         }
 
         // ================================================================

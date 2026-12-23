@@ -1261,7 +1261,15 @@ def main(today=frozenset(), sourced=None):
     # junctions, never faster than lanes ease; a split's own taper, a bridge and the end at a road outside the plan stay where they are.
     if HALVES_APART:
         inn = {ci: (1.0 if ch[0][1] else -1.0) for ci, ch in enumerate(chains) if ci in SHA and edges[ch[0][0]]["oneway"]}
-        def half_edge(ei, s): return left_lanes(ei) - max(0.0, LC.PROFILES[newProf[ei]][3] - 0.15) - (missing(ei, s)[0] if NARROW else 0.0)
+        def lanes_in(ei, s): return left_lanes(ei) - max(0.0, LC.PROFILES[newProf[ei]][3] - 0.15) - (missing(ei, s)[0] if NARROW else 0.0)
+        # (LANES-12) and the left-turn bay the game itself lays beside them there (PSX_LR_BAYIN: edge, s, metres), which the plan does not draw
+        BAYIN = defaultdict(list)
+        if os.environ.get('LP_BAYIN'):
+            for l_ in open(os.environ['LP_BAYIN'], encoding='utf-8'):
+                q = l_.split('\t')
+                if q[0].isdigit(): BAYIN[int(q[0])].append((float(q[1]), float(q[2])))
+        def bay_in(ei, s): return max((w for x, w in BAYIN.get(ei, ()) if abs(x - s) <= 7.0), default=0.0)
+        def half_edge(ei, s): return lanes_in(ei, s) + bay_in(ei, s)
         def near_split(ei, s): return any(n_ in spltNodes and (s if edges[ei]["a"] == n_ else edges[ei]["length"] - s) < max(25.0, spltReach.get(n_, 0.0)) for n_ in (edges[ei]["a"], edges[ei]["b"]))
         fix = {}; rateOf = {}
         for ci in inn:
@@ -1468,6 +1476,19 @@ def main(today=frozenset(), sourced=None):
         ot = left_lanes(oi) if r_ is None else r_[0]
         ex = me + ot - ROOM[ci, i]
         if ex > 0.01: twinCap[ci, i, k_] = me - (0.5 if r_ is not None else 1.0) * ex; cutk += 1
+    if HALVES_APART:
+        # (LANES-12) the ribbon ends where the lanes and their bay do when the survey's kerb is nearer: each half as it is drawn, and what
+        # lies over the other goes off the strip outside the lanes, in proportion to it
+        more = 0
+        for (ci, i), (dl, oi, so) in TWIN.items():
+            if ci not in PAVE or ci not in inn: continue
+            d = CH[ci][0][i]; k_ = 0 if d["fwd"] else 1
+            if PAVE[ci][k_] is None: continue
+            f0 = half_edge(d["ei"], d["s"]) + inn[ci] * SHA[ci][i + 1]; r_ = sampled(SHA, oi, so, lambda t, f: t); f1 = half_edge(oi, so) + (0.0 if r_ is None else r_[0] if r_[1] else -r_[0])
+            q_ = sampled(PAVE, oi, so, lambda t, f: t[0 if f else 1][0] if t[0 if f else 1] is not None else None)
+            k0 = max(f0, min(PAVE[ci][k_][0][i + 1], twinCap.get((ci, i, k_), 1e9))); k1 = max(f1, q_[0] if q_ is not None else left_lanes(oi)); ex = k0 + k1 - (dl - HALVES_GAP_M)
+            if ex > 0.01 and k0 - f0 > 0.01: twinCap[ci, i, k_] = min(twinCap.get((ci, i, k_), 1e9), max(f0, k0 - ex * ((k0 - f0) / (k0 - f0 + k1 - f1) if q_ is not None else 1.0))); more += 1
+        stats["samples: inner kerbs kept off the other half's lanes or its bay"] = more
     stats["samples: inner kerbs kept off the other carriageway"] = cutk
     # (12-22) ... and where a kerb has one place for the two pieces that meet at a junction, that place too: a median's nose was
     # lost there, the kerb standing 0.2 m too far in over the last 30 m (N Sharon Amity at Shamrock)
@@ -1503,6 +1524,17 @@ def main(today=frozenset(), sourced=None):
             if ev[1] is None: ev[1] = ev[0]
             out.append(([ev[0] + (ev[1] - ev[0]) * (x / x0 if x0 > 0 else 0.0) for x in X], {ei: kp for ei, _ in chains[ci]}, set()))
         PAVE[ci] = out
+
+    if os.environ.get('LP_DBGAPART') and HALVES_APART:
+        with open(os.environ['LP_DBGAPART'], 'w', encoding='utf-8') as f_:
+            f_.write('edge\ts\tother\tso\tdl\thalf\thalf_o\tshift\tshift_o\tlanes_ex\tkerb\tkerb_o\tkerb_ex\tsplit\tfix\tdivided_o\tends\n')
+            for (ci, i), (dl, oi, so) in sorted(TWIN.items()):
+                d = CH[ci][0][i]; w_ = whereE.get(oi); r_ = sampled(SHA, oi, so, lambda t, f: t); ot = 0.0 if r_ is None else (r_[0] if r_[1] else -r_[0]); me = (1.0 if d['fwd'] else -1.0) * SHA[ci][i + 1]
+                k_ = 0 if d['fwd'] else 1; ka = PAVE[ci][k_][0][i + 1] if ci in PAVE and PAVE[ci][k_] is not None else None
+                q_ = sampled(PAVE, oi, so, lambda t, f: t[0 if f else 1][0] if t[0 if f else 1] is not None else None); kb = None if q_ is None else q_[0]
+                ha, hb = half_edge(d['ei'], d['s']), half_edge(oi, so); na = lambda v: '-' if v is None else '%.2f' % v
+                f_.write('\t'.join(map(str, (d['ei'], '%.0f' % d['s'], oi, '%.0f' % so, '%.2f' % dl, '%.2f' % ha, '%.2f' % hb, '%.2f' % me, '%.2f' % ot, '%.2f' % (ha + hb + me + ot - dl), na(ka), na(kb), na(None if ka is None else ka + (kb if kb is not None else left_lanes(oi) + ot) - dl),
+                                             int(near_split(d['ei'], d['s'])) + 2 * int(near_split(oi, so)), int(ci in fix and i + 1 in fix[ci]), int(w_ is not None and w_[0] in inn), PART[ci, 0][0] + '/' + PART[ci, 1][0]))) + '\n')
 
     # ---- back to the edges' own frames and grids
     realE = {CH[ci][0][i]["ei"] for ci, i in TWIN}                     # (ROADSALL, flags & 16) one-way roads whose real edges the plan holds
@@ -1568,7 +1600,7 @@ def main(today=frozenset(), sourced=None):
         if p is None:
             buf += struct.pack("<BBB", edges[ei]["prof"], 255, 0); continue
         frm, to, s0, n, knots, kfl = p
-        q_ = split.get(ei); set_ = b"" if q_ is None else struct.pack("<BBBBB", q_["nF"], q_["nB"], q_["centre"], q_["tF"], q_["tB"])
+        q_ = split.get(ei); set_ = b"" if q_ is None else struct.pack("<BBBBB", q_["nF"], q_["nB"], q_["centre"] | (16 if q_.get("painted") else 0), q_["tF"], q_["tB"])   # (LANES-12: 16 = its yellow lines are in the photograph)
         if q_ is not None: kfl |= 8
         if ei in offSet: kfl |= 32; set_ += struct.pack("<h", int(round(offN[ei] * 100.0)))      # (LANES-6) the rule's place of its lanes, cm (+ left)
         if knots is None:

@@ -214,7 +214,7 @@ def narrow_starts(path, edges, sect, sides=None):
                 # the place up to which the road is that narrow: the best balance of metres that say so against metres that do not
                 best, at, bal, far = 7.9, None, 0.0, 0.0
                 for a, b_, g in q:
-                    if a > far + 60.0 and at is None: break                # nothing seen from this end on
+                    if a > far + 60.0 and at is None and not (far == 0.0 and gap_ok): break                # nothing seen from this end on
                     bal += (b_ - a) * (1.0 if short(g) else -1.0); far = b_
                     if short(g) and bal > best: best, at = bal, b_
                 if at is None: return None
@@ -222,6 +222,7 @@ def narrow_starts(path, edges, sect, sides=None):
                 return max(at, min(nx)) if nx and min(nx) - at <= 40.0 else at if nx else None
             prev = None
             for n in range(1, P):
+                gap_ok = bool(TODAY and TODAY[0]) and TODAY[0](i)[0 if end == 0 else 1] <= P - n      # (LANES-12) not seen there, but the road is that narrow today: a pocket further on does not begin before the photograph
                 m = reach(lambda g: g[col] <= P - n)
                 if m is None: break
                 if prev is not None: m = min(m, prev)
@@ -241,7 +242,7 @@ def narrow_starts(path, edges, sect, sides=None):
             fin = []; cnt = {0: 0, 1: 0}
             for sd, n, m in rec: cnt[sd] += 1; fin.append((sd, cnt[sd], m))
             if s['centre'] in (2, 3) and not one:
-                m = reach(lambda g: g[4] not in (2, 3) and g[2] <= s['nF'] and g[3] <= s['nB'])
+                gap_ok = False; m = reach(lambda g: g[4] not in (2, 3) and g[2] <= s['nF'] and g[3] <= s['nB'])
                 if m is not None and 15.0 <= m <= ln - 8.0: fin.append((2, 1, m))
             if fin: out[i, end] = fin
     return out
@@ -339,7 +340,7 @@ def strip_sections(path, edges, stats, same_width=None, today=None, widths=None)
             tF = bits(F, 'turnF', 3, sorted(got, key=lambda g: g[1])); tB = bits(B, 'turnB', 4, sorted(got, key=lambda g: -g[1]))
             if tF == (1 << F) - 1: tF = 0
             if tB == (1 << B) - 1: tB = 0
-        s = dict(prof=TW[n], nF=F, nB=B, centre=c, tF=tF, tB=tB); s['block'] = s if c in (2, 3) or not (tF or tB) else None
+        s = dict(prof=TW[n], nF=F, nB=B, centre=c, tF=tF, tB=tB, painted=sum(g[0] for g in got if g[7]['centre'] != '0') > 0.5 * sum(g[0] for g in got)); s['block'] = s if c in (2, 3) or not (tF or tB) else None
         out[i] = s; stats['strip edges used'] += 1
     return out
 
