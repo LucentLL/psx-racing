@@ -481,6 +481,44 @@ namespace PSXRacing.City
             }
         }
 
+        public static int SpCrossCut;
+        /// <summary>TWO ROADS' LINES NEVER CROSS IN A PATCH: where the line of one comes over the line of another, the one that is only carried in
+        /// from its row ends there (two such lines: both, the point of a gore); of two that run through, the slip's, then the lesser road's.</summary>
+        static void SpCrossTidy(CityMap map, JunctionSurfaces.Built js, Vector3 origin)
+        {
+            var o = new Vector2(origin.x, origin.z); var S = throughStrips; int n = S.Count;
+            // 1 / 2: the strip starts / ends on its arm's row
+            int At(ThroughStrip s, Vector2 p) { if (!js.rowOf.TryGetValue(s.armA, out float r) && !(s.armB >= 0 && js.rowOf.TryGetValue(s.armB, out r))) return 0; foreach (int ei in new[] { s.armA, s.armB }) if (ei >= 0 && js.rowOf.TryGetValue(ei, out float row)) { CityElevation.ProjectOn(map.edges[ei], p + o, out float sp); if (Mathf.Abs(sp - row) < 0.8f) return 1; } return 0; }
+            int Rank(int e) => e < 0 ? 0 : map.edges[e].link ? 0 : 10 + map.edges[e].cls;
+            for (int i = 0; i < n; i++)
+            {
+                var A = S[i]; if (A.armA < 0 || A.armB == -4 || A.c.Count < 2) continue;
+                for (int j = i + 1; j < n; j++)
+                {
+                    var B = S[j]; if (B.armA < 0 || B.armB == -4 || B.c.Count < 2) continue; if (A.armA == B.armA || (A.armB >= 0 && (A.armB == B.armA || A.armB == B.armB)) || (B.armB >= 0 && B.armB == A.armA)) continue;
+                    if (A.c.Count <= 2 && B.c.Count <= 2 && ((A.c[1] - A.c[0]).sqrMagnitude < 9f || (B.c[1] - B.c[0]).sqrMagnitude < 9f)) continue; if (A.x1 < B.x0 || B.x1 < A.x0 || A.z1 < B.z0 || B.z1 < A.z0) continue;
+                    for (int qa = 0; qa + 1 < A.c.Count && qa < A.paint.Count; qa++)
+                        for (int qb = 0; qb + 1 < B.c.Count && qb < B.paint.Count; qb++)
+                        {
+                            if (!A.paint[qa] || !B.paint[qb] || !SpSegX(A.c[qa], A.c[qa + 1], B.c[qb], B.c[qb + 1])) continue;
+                            // a piece of line is cut at the crossing, not dropped whole
+                            var da = A.c[qa + 1] - A.c[qa]; var db = B.c[qb + 1] - B.c[qb]; float den = SpCross(da, db); if (Mathf.Abs(den) < 1e-9f) continue; float f = SpCross(B.c[qb] - A.c[qa], db) / den, g = SpCross(B.c[qb] - A.c[qa], da) / den;
+                            int a0 = At(A, A.c[0]), a1 = At(A, A.c[A.c.Count - 1]), b0 = At(B, B.c[0]), b1 = At(B, B.c[B.c.Count - 1]); bool ca = a0 + a1 == 1, cb = b0 + b1 == 1; bool cutA, cutB;
+                            if (ca && cb) cutA = cutB = true; else if (ca != cb) { cutA = ca; cutB = cb; } else { int ra = Mathf.Max(Rank(A.armA), Rank(A.armB)), rb = Mathf.Max(Rank(B.armA), Rank(B.armB)); cutA = ra != rb ? ra < rb : A.c.Count < B.c.Count; cutB = !cutA; }
+                            if (cutA) { SpCutAt(A, qa, f, a0 != a1 ? a0 == 1 : 2 * qa >= A.c.Count); SpCrossCut++; }
+                            if (cutB) { SpCutAt(B, qb, g, b0 != b1 ? b0 == 1 : 2 * qb >= B.c.Count); SpCrossCut++; }
+                        }
+                }
+            }
+        }
+        /// <summary>Ends a strip at the share f of its piece q: everything after it (keepStart) or before it is not painted.</summary>
+        static void SpCutAt(ThroughStrip st, int q, float f, bool keepStart)
+        {
+            { float back = 0.08f / Mathf.Max(0.01f, (st.c[q + 1] - st.c[q]).magnitude); f = keepStart ? Mathf.Max(f - back, 0.5f * f) : Mathf.Min(f + back, 0.5f * (1f + f)); }   // (a hand short of the other line)
+            st.c.Insert(q + 1, Vector2.Lerp(st.c[q], st.c[q + 1], f)); st.n.Insert(q + 1, Vector2.Lerp(st.n[q], st.n[q + 1], f).normalized); st.v.Insert(q + 1, Mathf.Lerp(st.v[q], st.v[q + 1], f)); st.paint.Insert(q + 1, st.paint[q]);
+            if (keepStart) for (int k = q + 1; k < st.paint.Count; k++) st.paint[k] = false; else for (int k = 0; k <= q; k++) st.paint[k] = false;
+        }
+
         /// <summary>The slip junction solved at this node (null: none).</summary>
         static JunctionSurfaces.Built SpSlipAt(Trims trims, int node) { if (trims == null || trims.control == null || !SurveyPatchOn) return null; var b = JunctionSurfaces.AtNode(node); return b != null && b.survey && b.slip && b.Solved ? b : null; }
         /// <summary>Along a slip junction's long side the kerb and walk are those of the road it runs beside (its surveyed walk there: a walk,

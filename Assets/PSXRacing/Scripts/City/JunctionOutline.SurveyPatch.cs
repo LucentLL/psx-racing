@@ -1195,6 +1195,7 @@ namespace PSXRacing.City
                 }
             }
             if (js.slip) SpSlipTidy(map, js, origin);
+            if (SpGen8On) SpCrossTidy(map, js, origin);
         }
         /// <summary>0 inside a survey patch's outline, else the distance to the nearest (looked for within reach; past it reach + 1).</summary>
         public static float SpPatchDistance(Vector2 q, float reach)
