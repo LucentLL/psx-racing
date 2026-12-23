@@ -31,6 +31,8 @@ namespace PSXRacing.EditorTools
             string boot = EditorBuildSettings.scenes.Length > 0 ? EditorBuildSettings.scenes[0].path : LifeHomeSceneBuilder.ScenePath;
             if (!File.Exists(boot)) { Debug.LogError("[PerfTourEditor] no boot scene " + boot); EditorApplication.Exit(1); return; }
             EditorSceneManager.OpenScene(boot);
+            // PSX_TOUR_AO=1: the PC game's ambient occlusion, which PlatformProfile sets in the player only (in memory; never saved)
+            if (System.Environment.GetEnvironmentVariable("PSX_TOUR_AO") == "1") Debug.Log("[PerfTourEditor] occlusion as the player has it: " + CarDotsShots.PlayerAO.Set(true));
             EditorSettings.enterPlayModeOptionsEnabled = true;
             EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
             Debug.Log("[PerfTourEditor] entering play mode on " + boot + " with " + System.Environment.GetEnvironmentVariable("PSX_PERFTOUR"));

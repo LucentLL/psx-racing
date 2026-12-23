@@ -23,7 +23,7 @@ namespace PSXRacing.EditorTools
         internal static int failures;
 
         /// <summary>One race of a run: where, at what traffic, which seed.</summary>
-        internal struct Job { public string venue; public string traffic; public int seed; public bool trees, signs, poles; }
+        internal struct Job { public string venue; public string traffic; public int seed; public bool trees, signs, poles; public string sky, arm; }
         internal static int SeedNow => current.seed;
         internal static string VenueNow => current.venue;
         static readonly Queue<Job> queue = new Queue<Job>();
@@ -50,6 +50,9 @@ namespace PSXRacing.EditorTools
                 ? -1 : System.Array.IndexOf(SpeedBlurPrefs.Names, blurMode.Trim().ToUpperInvariant());
             SpeedBlurPrefs.Forced = blurIndex >= 0 ? (SpeedBlurMode?)blurIndex : null;
             if (blurIndex >= 0) Debug.Log("[RacePlay] SPEED BLUR forced to " + SpeedBlurPrefs.Label);
+            // (STARTSIDE 12-22) two more fields, per race: the sky (snow = a day in January; rain, fog, - = the day's own) and
+            // the arm (old = the rivals of PC136; new = every STARTSIDE rule; else letters: P patch grip, S side by side,
+            // T traction): "BlueRidge:NONE:0:snow:old".
             // PSX_RACE_MATRIX = "Venue:TRAFFIC:seed;Venue:TRAFFIC:seed;..." -
             // every race in ONE editor session (a Unity start per race was
             // most of the time a sweep took). Otherwise the one race the
@@ -63,7 +66,8 @@ namespace PSXRacing.EditorTools
                     if (f.Length == 0 || f[0].Length == 0) continue;
                     int sd = 0;
                     if (f.Length > 2) int.TryParse(f[2], out sd);
-                    queue.Enqueue(new Job { venue = f[0], traffic = f.Length > 1 ? f[1] : "", seed = sd, trees = true, signs = true, poles = true });
+                    queue.Enqueue(new Job { venue = f[0], traffic = f.Length > 1 ? f[1] : "", seed = sd, trees = true, signs = true, poles = true,
+                                            sky = f.Length > 3 ? f[3] : null, arm = f.Length > 4 ? f[4] : null });
                 }
                 matrix = true;
                 File.WriteAllText(Path.Combine(ProjectDir, "PSXRacing_race_play_check.txt"), "");
@@ -148,6 +152,15 @@ namespace PSXRacing.EditorTools
             Check(Edition.Ships(TrackCatalog.At(index)), id + " is a venue this edition ships");
             EditorSceneManager.OpenScene(scenes[s].path);
             RaceHandoff.ClearAll();
+            if (current.sky != null) System.Environment.SetEnvironmentVariable("PSX_WEATHER", current.sky == "-" ? "" : current.sky);
+            if (current.arm != null)
+            {
+                bool all = current.arm == "new", none = current.arm == "old";
+                AIRoadGrip.On = all || (!none && current.arm.Contains("P")); AIDriver.SideBySideOn = all || (!none && current.arm.Contains("S"));
+                AIDriver.TractionOn = all || (!none && current.arm.Contains("T"));
+                log.AppendLine($"  rivals: patch grip {AIRoadGrip.On}, side by side {AIDriver.SideBySideOn}, traction {AIDriver.TractionOn}");
+            }
+            Seasons.Invalidate();
             string sky = HandlingPlayCheck.ApplyEnvWeather();
             if (sky != null) Note(sky);
             RaceHandoff.FromLifeSim = true;
@@ -159,6 +172,7 @@ namespace PSXRacing.EditorTools
                 if (!string.IsNullOrEmpty(hour) && string.Equals(TimeOfDay.All[h].name, hour, System.StringComparison.OrdinalIgnoreCase))
                     hourIdx = h;
             RaceHandoff.TimeOfDayIndex = hourIdx;
+            if (current.sky == "snow") RaceHandoff.CalendarDay = 15;
             // PSX_RACE_DAY=20: the calendar day (a winter date: the season's dress)
             if (int.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_DAY") ?? "", out int raceDay) && raceDay > 0) { RaceHandoff.CalendarDay = raceDay; log.AppendLine("  day " + raceDay); }
             log.AppendLine("  hour " + TimeOfDay.All[hourIdx].name);
@@ -278,6 +292,7 @@ namespace PSXRacing.EditorTools
             Finish();
             if (!matrix || queue.Count == 0)
             {
+                if (System.Environment.GetEnvironmentVariable("PSX_RACE_SELFTEST") == "1") totalFailures += CheckpointSelfTest.RunAll();
                 EditorApplication.Exit(totalFailures == 0 ? 0 : 1);
                 return;
             }
@@ -314,9 +329,23 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>...and with no device no camera may draw ONE frame: the first frames of the load drew before the race
+        /// told the runner to switch them off, and in a snow scene the draw took the editor down (STARTSIDE 12-22: an
+        /// access violation in RenderOffscreenCameras, 20 minutes into a session). After every LateUpdate, before the draw.</summary>
+        [DefaultExecutionOrder(32000)]
+        class NoDraw : MonoBehaviour
+        {
+            void LateUpdate()
+            {
+                foreach (var c in Camera.allCameras) if (c != null) c.enabled = false;
+                foreach (var cr in Object.FindObjectsByType<CarReflections>()) if (cr != null) cr.enabled = false;
+            }
+        }
+
         IEnumerator Start()
         {
             DontDestroyOnLoad(gameObject);
+            if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) gameObject.AddComponent<NoDraw>();
             yield return null;
             yield return new WaitForFixedUpdate();
             rm = RaceManager.Instance;
@@ -443,7 +472,15 @@ namespace PSXRacing.EditorTools
                     var ai = c != null && c != car ? c.GetComponent<AIDriver>() : null;
                     if (ai != null) ai.PlanMistake(mf);
                 }
+            // PSX_RACE_NOPLAN=1 (STARTSIDE 12-22): the race's own planned driver error off, so every retirement counted here
+            // is a car that left the road or met another on its own.
+            if (System.Environment.GetEnvironmentVariable("PSX_RACE_NOPLAN") == "1")
+            {
+                foreach (var c in rm.allCars) { var ai = c != null ? c.GetComponent<AIDriver>() : null; if (ai != null) ai.PlanMistake(-1f); }
+                RacePlayCheck.Note("  no planned driver error in this run");
+            }
             var wasMaking = new Dictionary<AIDriver, bool>();
+            int unplanned = 0;
 
             float seconds = 150f;
             float.TryParse(System.Environment.GetEnvironmentVariable("PSX_RACE_SECONDS") ?? "150", out seconds);
@@ -533,7 +570,10 @@ namespace PSXRacing.EditorTools
                     if (p == null || !p.retired || retiredAt.ContainsKey(c)) continue;
                     retiredAt[c] = Time.time - t0;
                     var r = c.GetComponent<CollisionResponder>();
-                    RacePlayCheck.Note($"RETIRED {c.name} at {Time.time - t0:0}s, wp {rm.path.NearestIndex(c.transform.position)} " +
+                    var who = c.GetComponent<AIDriver>();
+                    bool planned = who != null && who.MistakeRecent;
+                    if (!planned) unplanned++;
+                    RacePlayCheck.Note($"RETIRED {(planned ? "(planned) " : "")}{c.name} at {Time.time - t0:0}s, wp {rm.path.NearestIndex(c.transform.position)} " +
                                        $"({rm.path.NearestIndex(c.transform.position) * rm.path.spacing:0} m): worst hit " +
                                        $"{(r != null ? r.WorstHit.ToString("0.0") : "?")} m/s into {(r != null ? r.WorstHitWhat : "?")}, " +
                                        $"damage {(r != null ? r.DamageScore.ToString("0") : "?")}");
@@ -621,7 +661,8 @@ namespace PSXRacing.EditorTools
                 }
             }
             RacePlayCheck.Note($"hits by kind: {string.Join(", ", kinds)}");
-            RacePlayCheck.Note($"raced {raced:0} s; {retiredAt.Count} of {rivals} rivals retired");
+            RacePlayCheck.Note($"raced {raced:0} s; {retiredAt.Count} of {rivals} rivals retired, {unplanned} unplanned");
+            RacePlayCheck.Note(StartsideLine(raced, rivals, retiredAt.Count, unplanned));
             RacePlayCheck.Note($"city tree trunks hit: {trunkHits} (hard {trunkHard}); posts hit (billboards, gantries, utility poles: CityPost): {postHits} (hard {postHard})");
             RacePlayCheck.Check(retiredAt.Count <= 1, "at most one rival retires in the run", retiredAt.Count);
             if (toFinish)
@@ -675,6 +716,30 @@ namespace PSXRacing.EditorTools
             }
             Done();
         }
+
+        /// <summary>One line a race for a table (STARTSIDE 12-22): how far the field got, what it hit, how often it was put
+        /// back - so "nobody wrecked" cannot be bought by driving slowly without showing here.</summary>
+        string StartsideLine(float raced, int rivals, int retired, int unplanned)
+        {
+            float sum = 0f, lead = 0f, dmg = 0f; int n = 0, hard = 0;
+            foreach (var c in rm.allCars)
+            {
+                if (c == null || c == rm.playerCar) continue;
+                var p = rm.GetProgress(c); var r = c.GetComponent<CollisionResponder>();
+                if (p == null) continue;
+                sum += p.progress; lead = Mathf.Max(lead, p.progress); n++;
+                if (r != null) { dmg += r.DamageScore; hard += r.HardHits; }
+            }
+            return $"TABLE {TrackCatalog.At(RaceHandoff.TrackIndex).id} seed {RacePlayCheck.SeedNow} {RacePlayCheck.current.sky ?? ""} {RacePlayCheck.current.arm ?? ""} raced {raced:0} s: retired {retired}/{rivals}, unplanned {unplanned}, " +
+                   $"field mean {(n > 0 ? sum / n : 0f):0} m, leader {lead:0} m, hard hits {hard}, damage {dmg:0}, put back {respawnsN}, beside held {SideSum(0):0} s gave {SideSum(1):0} s, throttle held {SideSum(2):0} s";
+        }
+        float SideSum(int what)
+        {
+            float s = 0f;
+            foreach (var c in rm.allCars) { var ai = c != null ? c.GetComponent<AIDriver>() : null; if (ai != null) s += what == 0 ? ai.SideHeldS : what == 1 ? ai.SideGaveS : ai.TractionHeldS; }
+            return s;
+        }
+        int respawnsN;
 
         // ---- DECK RUNS (parking decks part 2) -------------------------------
         int deckFalls, deckLine;
@@ -1168,6 +1233,7 @@ namespace PSXRacing.EditorTools
         void OnRespawn(CarController c, int step, float lat)
         {
             if (rm == null || c == null) return;
+            if (c != rm.playerCar) respawnsN++;
             var ai = c.GetComponent<AIDriver>();
             RacePlayCheck.Note($"  recover {c.name} at {Time.time - t0:0}s ({(ai != null ? ai.LastRecoveryWhy : "?")}), " +
                                $"wp {rm.path.NearestIndex(c.transform.position)}: " +

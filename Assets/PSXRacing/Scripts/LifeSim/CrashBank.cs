@@ -71,6 +71,7 @@ namespace PSXRacing.LifeSim
                 var old = car.faults.Find(f => f != null && f.id == FaultCatalog.AlignmentId);
                 if (old != null && CrashStopGap.NewAlignWins(CrashStopGap.Band(old.severity), o.alignSeverity))
                 {
+                    Workbench.Renew(old, FaultCatalog.FamilyOf(car));   // HIDDEN-1222: the hit's now, not his own work's
                     old.severity = o.alignSeverity;
                     old.pullDir = o.alignSide < 0 ? -1 : 1;
                     // R0b: the newer, worse hit is now the reason it pulls.

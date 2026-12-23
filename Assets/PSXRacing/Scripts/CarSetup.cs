@@ -385,7 +385,7 @@ namespace PSXRacing
                 case SetupParam.AeroLevel: low = "Slippery"; high = "Planted"; break;
                 case SetupParam.TyrePressureFront:
                 case SetupParam.TyrePressureRear: low = "Soft"; high = "Hard"; break;
-                case SetupParam.SteerLock:
+                case SetupParam.SteerLock: low = "Less"; high = "More"; break;
                 case SetupParam.SteerRate: low = "Slower"; high = "Faster"; break;
                 case SetupParam.RideHeight: low = "Low"; high = "High"; break;
                 case SetupParam.DiffAccel:

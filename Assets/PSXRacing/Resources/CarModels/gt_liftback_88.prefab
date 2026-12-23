@@ -66,8 +66,8 @@ MonoBehaviour:
   tyreRadiusRear: 0.32681
   tyreWidthRear: 0.21185803
   lowerBodyWidth: 1.748222
-  cowlZ: 0.57445306
-  cowlY: 0.95965075
+  cowlZ: 0.689953
+  cowlY: 0.8955287
   noseZ: 2.2636404
   roofY: 1.2618872
   headLamp: {x: 0.5489374, y: 0.70223963, z: 2.0055428}

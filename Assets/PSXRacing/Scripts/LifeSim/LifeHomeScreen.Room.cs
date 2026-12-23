@@ -150,30 +150,5 @@ namespace PSXRacing.LifeSim
         }
 
         // ---- the bills: move house ----
-        void MoveHouseBlock(ref float y)
-        {
-            if (!Room.MoveOn) return;
-            y -= 24f;
-            RoomHeading("MOVE HOUSE", ref y);
-            RoomLine("Room for " + Room.GarageSlots(S) + " cars here: " + Room.RungSlots(S.housingType) +
-                     " in the garage, " + Room.YardSpots + " in the yard.", MenuKit.Dim, ref y);
-            float w = Mathf.Min(900f, ColW);
-            foreach (var h in LifeRules.Housing)
-            {
-                if (h.key == S.housingType) continue;
-                string key = h.key;
-                string why = Room.MoveRefusal(S, key);
-                // Short enough for a 4:3 screen with the refusal on the end
-                // (the refusal names the money when that is the reason).
-                ArmedButton("move:" + key, h.label + "  ·  " + MenuKit.Money(h.rent) + "/MO  ·  ROOM FOR " +
-                            Room.SlotsAt(S, key) + (why == null ? "  ·  MOVING " + MenuKit.Money(Room.MoveCost(key)) : ""),
-                    why, () =>
-                    {
-                        string err = Room.MoveHouse(S, key);
-                        LifeSimManager.Save(); Rebuild();
-                        Toast(err ?? "moved — the rent is " + MenuKit.Money(Room.RentOf(key)) + " from the 1st");
-                    }, w, ref y);
-            }
-        }
     }
 }

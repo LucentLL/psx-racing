@@ -64,7 +64,7 @@ namespace PSXRacing.EditorTools
         /// file of this stage (if it has one) and its carve.</summary>
         static void StageWorldLoad()
         {
-            world = null; worldKeep = null; worldPath = null; worldCliffKeep = null;
+            world = null; worldKeep = null; worldPath = null; worldCliffKeep = null; t3wGrid = null;
             if (!WorldSwitch("PSX_LURE_WORLD")) return;
             // the Park Road stage shows the same village, river and bridge at its start (PSX_LURE_CHIMNEY=0: as it was)
             if (StagePrefix == "chimney" && !WorldSwitch("PSX_LURE_CHIMNEY")) return;
@@ -226,6 +226,7 @@ namespace PSXRacing.EditorTools
             if (LandmarkKeepOut(x, z)) return true;   // a Linn Cove block (PSXRacingBuilder.LandmarkRocks)
             if (T3KeepOut(x, z)) return true;         // (tunnel2) a portal's stone, its hill's rock ledges and boulders
             if (worldKeep == null) return false;
+            if (T3wOnWalk(x, z, 0.35f)) return true;  // (bldgmtn) the town's walks, forecourts and steps to its doors
             if (worldCliffKeep != null && CliffKeepAt(x, z)) return true;
             int c = (int)((x - worldKeepX0) / WorldKeepCell), r = (int)((z - worldKeepZ0) / WorldKeepCell);
             if (c < 0 || r < 0 || c >= worldKeepCols || r >= worldKeepRows)
@@ -576,6 +577,7 @@ namespace PSXRacing.EditorTools
             int last = n - 1;
             for (int i = 0; i < n; i++) if (InLake(line[i])) { last = i; break; }
             var mat = WorldWaterMat("RiverWater");
+            if (Environment.GetEnvironmentVariable("PSX_RIVER_STEPS") == "1") { BuildSteppedRiver(parent, R, last, mat); return; }
             const int across = 6;
             const float chunkM = 300f;
             int built = 0, rocks = 0; float along = 0f;

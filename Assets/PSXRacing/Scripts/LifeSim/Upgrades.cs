@@ -326,6 +326,18 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
+        /// <summary>The quote for the step up from <paramref name="from"/> on a ladder, for the
+        /// parts shop's look at ANY stage (a later one, one already fitted): price, days, skill
+        /// and numbers. It says nothing about whether the car may have it now - that is
+        /// <see cref="NextStagePlan"/> and <see cref="TurboKitPlan"/>, which <see cref="Order"/>
+        /// asks. Invalid on a car this ladder is not for.</summary>
+        public static Plan PlanFrom(LifeState s, OwnedCar car, CarSpec spec, Kind kind, int from, bool turboKit)
+        {
+            if (s == null || car == null || spec == null || from < 0 || RaceCarRefuses(spec, kind) != null)
+                return new Plan { kind = kind, valid = false };
+            return PlanStep(s, car, spec, kind, from, turboKit);
+        }
+
         /// <summary>The quote for one step up a ladder from
         /// <paramref name="from"/>, with no question asked about whether the
         /// car may have it. <see cref="NextStagePlan"/> asks; the v16
@@ -839,6 +851,14 @@ namespace PSXRacing.LifeSim
         public static int TorqueIn(int nm) => SpeedUnits.Mph ? Mathf.RoundToInt(nm * 0.73756f) : nm;
         public static string TorqueUnit => SpeedUnits.Mph ? "lb-ft" : "Nm";
         public static string TorqueText(int nm) => TorqueIn(nm) + " " + TorqueUnit;
+
+        /// <summary>A weight in the player's units: pounds beside MPH and lb-ft, kilograms beside km/h and Nm.</summary>
+        public static int WeightIn(int kg) => SpeedUnits.Mph ? Mathf.RoundToInt(kg * 2.20462f) : kg;
+        public static string WeightUnit => SpeedUnits.Mph ? "lb" : "kg";
+        public static string WeightText(int kg) => WeightIn(kg).ToString("N0") + " " + WeightUnit;
+        /// <summary>Horsepower per ton of 2,000 lb beside pounds, per tonne beside kilograms.</summary>
+        public static int PowerToWeightIn(int hp, int kg) => kg > 0 ? Mathf.RoundToInt(hp * 1000f / kg * (SpeedUnits.Mph ? 0.907185f : 1f)) : 0;
+        public static string PowerToWeightUnit => SpeedUnits.Mph ? "hp / ton" : "hp / tonne";
 
         /// <summary>Peak torque as built, Nm.</summary>
         public static int EffectiveTorqueNm(OwnedCar car, CarSpec spec) =>

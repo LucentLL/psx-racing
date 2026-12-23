@@ -141,3 +141,9 @@ Assets/PSXRacing/Resources/beachshore.txt.meta
 
 /Assets/PSXRacing/Resources/charlotte_patchnodes.bytes
 /Assets/PSXRacing/Resources/charlotte_patchnodes.bytes.meta
+# music-1222: the soundtrack. The musician's tracks are bought work and never go into the public repo: their masters live in the
+# owner's folder ART\Music and tools/music-in.ps1 stages them. Only the game's own stand-in is committed.
+/Assets/PSXRacing/Resources/Music/*
+!/Assets/PSXRacing/Resources/Music/PLACEHOLDER*
+!/Assets/PSXRacing/Resources/Music/_measured.txt
+!/Assets/PSXRacing/Resources/Music/_measured.txt.meta

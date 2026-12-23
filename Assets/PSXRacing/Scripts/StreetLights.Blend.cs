@@ -35,7 +35,7 @@ namespace PSXRacing
         static float PrevWeight(Texture2D prev, float t0)
         {
             if (prev == null || !FieldBlendWanted) return 0f;
-            float k = (Time.unscaledTime - t0) / FieldBlendS;
+            float k = (PictureClock.Arrivals - t0) / FieldBlendS;
             if (k >= 1f) return 0f;
             k = Mathf.Clamp01(k);
             return 1f - k * k * (3f - 2f * k);
@@ -61,14 +61,14 @@ namespace PSXRacing
         static void BeginFieldBlend(Texture2D old, Vector2 o, float y)
         {
             if (old == null) return;
-            fieldPrev = old; fieldPrevO = o; fieldPrevY = y; fieldBlendT0 = Time.unscaledTime;
+            fieldPrev = old; fieldPrevO = o; fieldPrevY = y; fieldBlendT0 = PictureClock.Arrivals;
             FieldBlends++;
         }
 
         static void BeginFarBlend(Texture2D old, Vector2 o, float y)
         {
             if (old == null) return;
-            farPrev = old; farPrevO = o; farPrevY = y; farBlendT0 = Time.unscaledTime;
+            farPrev = old; farPrevO = o; farPrevY = y; farBlendT0 = PictureClock.Arrivals;
             FieldBlends++;
         }
 

@@ -21,21 +21,23 @@ namespace PSXRacing
         public static readonly int CarDropsId = Shader.PropertyToID("_PSXCarDrops");
         public static readonly int CarWindId = Shader.PropertyToID("_PSXCarWind");
         /// <summary>Per renderer, the streaks' clock: x its value at
-        /// _Time.y = y (Time.timeSinceLevelLoad), rising z a second.</summary>
+        /// _Time.y = y (PictureClock.ShaderTime), rising z a second.</summary>
         public static readonly int CarRunId = Shader.PropertyToID("_PSXCarRun");
         const string PaintShader = "PSX/CarPaint";
         static readonly string[] PaintFaults = { "paint_fade", "paint_bubble", "minor_rust", "panel_rust" };
         static MaterialPropertyBlock block;
 
         /// <summary>An owned car's shine: its paint (dead below 25, full from
-        /// 90), each paint fault on it, and the road dirt since its last wash.</summary>
+        /// 90), each paint fault somebody has FOUND on it, and the road dirt since its last
+        /// wash. HIDDEN-1222: one that a look missed must not show in the car's picture
+        /// beside "LOOKS FINE TO YOU".</summary>
         public static float Of(OwnedCar car)
         {
             if (car == null) return 1f;
             float g = Mathf.InverseLerp(25f, 90f, car.paint);
             if (car.faults != null)
                 foreach (var f in car.faults)
-                    if (f != null && System.Array.IndexOf(PaintFaults, f.id) >= 0) g *= 0.6f;
+                    if (FaultView.Known(f) && System.Array.IndexOf(PaintFaults, f.id) >= 0) g *= 0.6f;
             g *= 1f - 0.85f * Mathf.Clamp01(car.dirt);
             return Mathf.Clamp01(g);
         }

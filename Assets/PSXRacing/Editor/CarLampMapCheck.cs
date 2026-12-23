@@ -315,7 +315,11 @@ namespace PSXRacing.EditorTools
                         e++;
                     }
                     int n = e - s + 1;
-                    if (n >= 3)
+                    // (cars2-1222, the 92 GT coupe v11) ONE STOP LAMP DRAWN AS TWO MIRRORED HALVES: two clusters of one row
+                    // with BOTH centres within 5 cm of the axis - each of them already "the centre lamp" by the rule below -
+                    // are its left and right half (its wing's lamp: faces centred 4 cm either side), not two lamps.
+                    bool halves = n == 2 && Mathf.Abs(means[order[s]].x) < 0.05f && Mathf.Abs(means[order[e]].x) < 0.05f;
+                    if (n >= 3 || halves)
                     {
                         float mx = 0f;
                         for (int k = s; k <= e; k++) mx += means[order[k]].x;

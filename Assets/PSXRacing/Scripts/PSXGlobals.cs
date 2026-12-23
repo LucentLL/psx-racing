@@ -398,6 +398,7 @@ namespace PSXRacing
             WetLook.Push();   // (wet-look-1217) the damp road, the paint's coat, the far metal
             Shader.SetGlobalFloat("_PSXRoadSnow", Mathf.Clamp01(roadSnow));
             Shader.SetGlobalFloat("_PSXRoadSlush", Mathf.Clamp01(roadSlush));
+            Shader.SetGlobalFloat("_PSXSnowRoad", Seasons.SnowRoad ? 1f : 0f);   // (snowcar2-1222, LAB "snowroad")
             Shader.SetGlobalFloat("_PSXRoadSnowFresh", Mathf.Clamp01(roadSnowFresh));
             BindRoadCover();
             // NIGHT-LOOK PASS 5: the rooms, the distant haze

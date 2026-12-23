@@ -507,7 +507,7 @@ namespace PSXRacing
                 if (faceMat != null) return faceMat;
                 var sh = Shader.Find("PSX/Lit");
                 if (sh == null) return null;
-                faceMat = new Material(sh) { name = "Plate" };
+                faceMat = new Material(sh) { name = "Plate", renderQueue = CarDots.PlateQueue };
                 if (faceMat.HasProperty("_Color")) faceMat.SetColor("_Color", Color.white);
                 faceMat.SetFloat("_NightVtx", 1f);
                 faceMat.SetColor("_NightTint", Warm);
@@ -522,10 +522,17 @@ namespace PSXRacing
                 if (holderMat != null) return holderMat;
                 var sh = Shader.Find("PSX/Lit");
                 if (sh == null) return null;
-                holderMat = new Material(sh) { name = "PlateHolder" };
+                holderMat = new Material(sh) { name = "PlateHolder", renderQueue = CarDots.PlateQueue };
                 if (holderMat.HasProperty("_Color")) holderMat.SetColor("_Color", new Color(0.055f, 0.055f, 0.06f));
                 return holderMat;
             }
+        }
+
+        /// <summary>Both plate materials at the queue the row asks for (CarDots.PlateQueue; LAB "platedots").</summary>
+        public static void Requeue()
+        {
+            if (faceMat != null) faceMat.renderQueue = CarDots.PlateQueue;
+            if (holderMat != null) holderMat.renderQueue = CarDots.PlateQueue;
         }
 
         static MaterialPropertyBlock mpb;

@@ -74,10 +74,18 @@ namespace PSXRacing
         /// mirrors' glass, the sun visor, the arms and the door: the same occlusion grain, on surfaces nearer the lens than the
         /// occlusion's own radius. PSX/Cabin and PSX/CabinGauge (the mirrors, the dials) carry a "PSXCarSeen" pass of their own;
         /// that pass is switched per material (<see cref="CabinMark"/>), so with the row OLD it is not even drawn. Works with
-        /// <see cref="Seen"/> (the marking by what is on screen), which ships. PSX_CABINDOTS=1 / 0; OLD until seen in the game.
+        /// <see cref="Seen"/> (the marking by what is on screen), which ships. PSX_CABINDOTS=0 = OLD.
+        ///
+        /// ON since PC138: proved in the PC137 exe on 12-23 (one frozen frame at 3840 x 2054, one switch at a time). With the sun's
+        /// shadows off the specks stay; with another radius or blur of the occlusion they change; with these surfaces kept out of
+        /// it they are gone. It was more than grain: the occlusion laid the door's shape on the mirror's glass as a dark wedge and
+        /// blacked out the dashboard's vents and dials.
         /// </summary>
         public static bool Cabin { get => cabin; set { if (cabin == value) return; cabin = value; foreach (var m in Resources.FindObjectsOfTypeAll<Material>()) CabinMark(m); } }
-        static bool cabin = System.Environment.GetEnvironmentVariable("PSX_CABINDOTS") == "1";
+        static bool cabin = System.Environment.GetEnvironmentVariable("PSX_CABINDOTS") != "0";
+        /// <summary>The arms' own calm shade toward the lap, in place of the occlusion's grain (PSX/Cabin _CabDeep).</summary>
+        public const float ArmShade = 0.5f;
+        static readonly int DeepId = Shader.PropertyToID("_CabDeep");
         /// <summary>One cabin material's marking pass, on or off as the row stands (asked by whoever makes one: CockpitModel,
         /// CockpitGauges, CockpitInterior's rear-view, DoorMirrors; and all of them again on a flip).</summary>
         public static void CabinMark(Material m)
@@ -85,7 +93,21 @@ namespace PSXRacing
             if (m == null || m.shader == null) return;
             string n = m.shader.name;
             if (n == "PSX/Cabin" || n == "PSX/CabinGauge") m.SetShaderPassEnabled("PSXCarSeen", cabin);
+            if (m.name.StartsWith("Cockpit_skin") && m.HasProperty(DeepId)) m.SetFloat(DeepId, cabin && On && PlatformProfile.PCAO ? ArmShade : 0f);
         }
+
+        /// <summary>
+        /// (12-23, LAB "platedots") THE NUMBER PLATE, the last speckled surface of a car seen from outside. Measured in the PC137 exe,
+        /// chase camera, 3840 x 2054, a white and a red car, noon and dusk: paint, glass, lamps, bumper and tyres are to the pixel as
+        /// they are without the occlusion; 21 to 23 of 100 pixels of the plate are black dots, and the whole plate is less than half
+        /// as light as it should be (64 against 155). PSX/Lit has no marking pass, so the plate is drawn at this queue instead - first
+        /// of the transparents, just AFTER the occlusion was laid over the frame. Same pixels, same depth test and write, no pass and
+        /// no draw more. -1 = the shader's own queue (row OLD, or no occlusion on this machine).
+        /// </summary>
+        public static int PlateQueue => plate && On && PlatformProfile.PCAO ? 2510 : -1;
+        /// <summary>The row's switch. PSX_PLATEDOTS=0 = OLD.</summary>
+        public static bool Plate { get => plate; set { if (plate == value) return; plate = value; PlateLamps.Requeue(); } }
+        static bool plate = System.Environment.GetEnvironmentVariable("PSX_PLATEDOTS") != "0";
 
         static readonly int RefId = Shader.PropertyToID("_PSXStRef");
         static readonly int WriteId = Shader.PropertyToID("_PSXStWrite");

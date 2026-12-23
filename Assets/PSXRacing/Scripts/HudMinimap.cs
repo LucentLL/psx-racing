@@ -332,7 +332,7 @@ namespace PSXRacing
             KeepLayer();
             if (!Application.isPlaying || car == null) return;
             long pc = PerfClock.On ? PerfClock.Now() : 0;   // city perf round 1: on the perf clock
-            Tick(Time.unscaledDeltaTime);
+            Tick(Mathf.Max(PictureClock.raceDelta, 1e-9f));   // (a pause: the zoom stands; a step of 0 is the tools', it jumps)
             if (PerfClock.On) PerfClock.Add(PerfClock.Slot.Minimap, pc);
         }
 
@@ -457,10 +457,13 @@ namespace PSXRacing
             if (Application.isPlaying && Time.unscaledTime < nextDist) return;
             nextDist = Time.unscaledTime + 0.25f;
             float m = RemainingM();
-            int key = m < 0f ? -1 : Mathf.RoundToInt(m / 10f);
+            // miles with one decimal and feet; kilometres keep their two decimals here
+            bool miles = SpeedUnits.Mph;
+            int key = m < 0f ? -1 : miles ? 1000000 + SpeedUnits.RangeKey(m) : Mathf.RoundToInt(m / 10f);
             if (key == lastDistKey) return;
             lastDistKey = key;
             if (key < 0) { distText.text = ""; return; }
+            if (miles) { distText.text = SpeedUnits.RangeText(key - 1000000); return; }
             float mm = key * 10f;
             distText.text = mm >= 1000f
                 ? (mm / 1000f).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " km"

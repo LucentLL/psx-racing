@@ -982,6 +982,9 @@ namespace PSXRacing.EditorTools
                         cs.scaleFactor = size.h / MenuKit.DesignHeight;
                     }
                 }
+                // (a page with a car on it was drawn once already, at the editor window's scale: its letters are cut again)
+                Canvas.ForceUpdateCanvases();
+                foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)) MenuKit.Resharpen(c);
                 Canvas.ForceUpdateCanvases();
                 ReportClippedText(cam, label + "/" + size.name, size.w, size.h);
 
@@ -1431,6 +1434,9 @@ namespace PSXRacing.EditorTools
                         cs.scaleFactor = size.h / MenuKit.DesignHeight;
                     }
                 }
+                // (a page with a car on it was drawn once already, at the editor window's scale: its letters are cut again)
+                Canvas.ForceUpdateCanvases();
+                foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)) MenuKit.Resharpen(c);
                 Canvas.ForceUpdateCanvases();
 
                 ReportClippedText(cam, label + "/" + size.name, size.w, size.h);

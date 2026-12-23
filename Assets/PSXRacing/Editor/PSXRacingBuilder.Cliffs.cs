@@ -37,7 +37,7 @@ namespace PSXRacing.EditorTools
         struct CliffInfo { public int v; public float frontAngle, front, length; }
         /// <summary>r &gt; 0: re-tested at the forest pass against walls and
         /// portals (a sphere of r, lift over pos); solid: its collider object.</summary>
-        struct CliffPlace { public Vector3 pos; public float yaw, scale, r, lift; public int v; public GameObject solid; }
+        struct CliffPlace { public Vector3 pos; public float yaw, scale, r, lift; public int v; public GameObject solid; public Vector2 lean; }   // lean: SeatBoulders, as MeshForest.instTilt
         static int rockDropped;
         /// <summary>Reset by BuildStageBanks' boulder pass (PlaceBoulders).</summary>
         static bool rockSynced;
@@ -273,7 +273,7 @@ namespace PSXRacing.EditorTools
 
         /// <summary>The cliffs standing in one near chunk, into MeshForest's table.</summary>
         static void AddCliffs(float ox, float oz, float size, List<Vector4> inst, List<Vector2> scaleVar,
-                              ref int added, ref float ySum)
+                              Dictionary<int, Vector2> tilts, ref int added, ref float ySum)
         {
             foreach (var c in cliffPlaces)
             {
@@ -294,6 +294,7 @@ namespace PSXRacing.EditorTools
                         continue;
                     }
                 }
+                if (c.lean != Vector2.zero) tilts[inst.Count] = c.lean;
                 inst.Add(new Vector4(c.pos.x, c.pos.y, c.pos.z, c.yaw));
                 scaleVar.Add(new Vector2(c.scale, c.v));
                 ySum += c.pos.y;

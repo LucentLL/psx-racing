@@ -51,7 +51,7 @@ namespace PSXRacing.EditorTools
                         // under the shoulder, props showing daylight - the verify's
                         // third stage, in minutes.
                         var terrain = new StringBuilder();
-                        TerrainAudit.AuditOne(def, terrain);
+                        TerrainAudit.AuditOne(def, terrain, path);
                         sb.AppendLine(terrain.ToString());
                         sb.AppendLine(DownFaces(path));
                         // And the paint on the tarmac: lanes even either side

@@ -13,7 +13,8 @@ namespace PSXRacing
     ///
     /// What this class does: says which lanes a road texture was painted with (<see cref="LaneOf"/>: the city's profile
     /// table, a track's ladder), hands it to the material when TextureHD puts the road base on it (<see cref="Dress"/>),
-    /// binds the two data sheets and pushes the one global (<see cref="Push"/>). Off, _PSXAsph.x is 0 and PSX/Lit takes
+    /// binds the two data sheets and pushes the one global (<see cref="Push"/>); which road a piece of the city's asphalt
+    /// belongs to, and so its age, is <see cref="AsphaltRoads"/>'s. Off, _PSXAsph.x is 0 and PSX/Lit takes
     /// the path it always took; nothing runs per frame either way.
     ///
     /// THE MOUNTAIN STAGES AND THE CIRCUITS have no HD road of their own (256 texels across, 2.5 to 4 cm each, point
@@ -24,8 +25,8 @@ namespace PSXRacing
     public static class AsphaltLook
     {
         public const string EnvName = "PSX_ASPHALT";
-        /// <summary>OFF until it has been judged in the real game (LIVE136).</summary>
-        public static bool Default => false;
+        /// <summary>ON since PC137: the owner on it, 12-22: "New HD asphalt looks great, but a little repetitive".</summary>
+        public static bool Default => true;
 
         static bool on = Start();
         static bool Start()
@@ -42,8 +43,32 @@ namespace PSXRacing
             set { if (on == value) return; on = value; Apply(); }
         }
 
-        /// <summary>Tools: the tone and the grain's contrast against the shader's own numbers.</summary>
-        public static float ToneGain = 1f, GrainGain = 1f;
+        /// <summary>THE AGES (12-22, his words: "New asphalt would be darker with fewer damages"): new, middle and old roads.
+        /// Off: every road as its texture was laid (two tones). Live: the LAB row "asphalt_ages".</summary>
+        public const string AgesEnv = "PSX_ASPHALT_AGES";
+        static bool ages = Flag(AgesEnv);
+        public static bool Ages
+        {
+            get => ages;
+            [UnityEngine.Scripting.Preserve]
+            set { if (ages == value) return; ages = value; Push(); }
+        }
+
+        /// <summary>NO BLOCK LIKE THE LAST (12-22: "a little repetitive"): cracks, cuts and stains count along the whole road.
+        /// Off: every block counts from its own start, and so begins with the same ones. Live: the LAB row "asphalt_vary".</summary>
+        public const string VaryEnv = "PSX_ASPHALT_VARY";
+        static bool vary = Flag(VaryEnv);
+        public static bool Vary
+        {
+            get => vary;
+            [UnityEngine.Scripting.Preserve]
+            set { if (vary == value) return; vary = value; Push(); }
+        }
+
+        static bool Flag(string env) => System.Environment.GetEnvironmentVariable(env) != "0";
+
+        /// <summary>Tools: the tone and the grain's contrast against the shader's own numbers; 1 = the ages in flat colours.</summary>
+        public static float ToneGain = 1f, GrainGain = 1f, AgeView = 0f;
 
         const string CracksRes = "AsphaltCracks", NoiseRes = "AsphaltNoise";
         static Texture2D cracks, noise;
@@ -68,7 +93,8 @@ namespace PSXRacing
                 Shader.SetGlobalTexture(CracksId, cracks);
                 Shader.SetGlobalTexture(NoiseId, noise);
             }
-            Shader.SetGlobalVector(AsphId, new Vector4(want ? 1f : 0f, ToneGain, GrainGain, 0f));
+            AsphaltRoads.Want(want && (ages || vary));
+            Shader.SetGlobalVector(AsphId, new Vector4(want ? 1f : 0f, ToneGain, GrainGain, (AgeView > 0.5f ? 1f : 0f) + (ages ? 0f : 2f) + (vary ? 0f : 4f)));
         }
 
         static bool Sheets()
@@ -109,7 +135,9 @@ namespace PSXRacing
         /// <summary>
         /// The lanes a road texture is painted with. lane = (left shoulder m, a lane's width m, lanes, kind: 1 new
         /// asphalt, 2 old, 3 sun-bleached); lane2 = (the road's width m, metres a v unit, the centre turn lane's number
-        /// or -1, a seed). The city's from RoadProfiles - every lane of a profile, the centre turn lane included, lies
+        /// or -1, a seed); lanes 0 = a plain slab, -1 = a stage's side road or lot, whose mesh says how wide it is, where its
+        /// mouth is on the race road and where its own pavement begins (PSXRacingBuilder.StageSideRoads.SideAge; a scene
+        /// built before 12-23 says nothing: a slab). The city's from RoadProfiles - every lane of a profile, the centre turn lane included, lies
         /// one LaneM after the next from the left shoulder - and a track's from the painter's own ladder.
         /// </summary>
         public static bool LaneOf(string tex, out Vector4 lane, out Vector4 lane2)
@@ -123,12 +151,21 @@ namespace PSXRacing
             float kind = isNew ? 1f : 2f;
             if (key.StartsWith(Pale)) { key = key.Substring(Pale.Length); kind = 3f; }
             else if (key.StartsWith("track_" + Pale)) { key = "track_" + key.Substring(6 + Pale.Length); kind = 3f; }
-            float seed = 0f;
-            foreach (char ch in key) seed = Mathf.Repeat(seed * 7f + ch, 61f);
+            float seed = SeedOf(key);
             if (key == "junction")
             {
-                // a plain slab: world metres / 12 both ways, no lanes
-                lane = new Vector4(0f, 1f, 0f, kind); lane2 = new Vector4(12f, 12f, -1f, seed);
+                // a plain slab: world metres / 12 both ways (Lake Lure's town streets / 6), no lanes
+                float m = kind > 2.5f ? 6f : 12f;
+                lane = new Vector4(0f, 1f, 0f, kind); lane2 = new Vector4(m, m, -1f, seed);
+                return true;
+            }
+            if (key.StartsWith("track_" + SideKey))
+            {
+                // a side road's blacktop: the race road's surface without its paint, laid along it; and that road's seed, so
+                // its mouth and a lot can ask how old the race road is beside them
+                string of = key.Substring(6 + SideKey.Length);
+                if (of.StartsWith(Pale)) { of = of.Substring(Pale.Length); kind = 3f; }
+                lane = new Vector4(0f, 1f, -1f, kind); lane2 = new Vector4(SideWidthM, City.CityMeshes.RoadVTile, -1f, SeedOf("track_" + of) + StageSeed);
                 return true;
             }
             if (key.StartsWith("track_"))
@@ -139,18 +176,40 @@ namespace PSXRacing
                 float total = w10 * 0.1f;
                 Ladder(total, ow, out int per, out float sh, out float lm);
                 lane = new Vector4(sh, lm, ow ? per : per * 2, kind);
-                lane2 = new Vector4(total, City.CityMeshes.RoadVTile, -1f, seed);
+                lane2 = new Vector4(total, City.CityMeshes.RoadVTile, -1f, seed + StageSeed);
                 return true;
             }
             foreach (var p in City.RoadProfiles.All)
                 if (p.key == key)
                 {
                     lane = new Vector4(p.shl, City.RoadProfiles.LaneM, p.lanes, kind);
-                    lane2 = new Vector4(p.Width, City.CityMeshes.RoadVTile, p.turnLane ? (p.lanes - 1) / 2 : -1f, seed);
+                    lane2 = new Vector4(p.Width, City.CityMeshes.RoadVTile, p.turnLane ? (p.lanes - 1) / 2 : -1f, CitySeed);
                     return true;
                 }
             return false;
         }
+
+        /// <summary>A road's own seed, 0..60. A track's texture without edge lines is the same road's as the one with them (12-22: the
+        /// two had a seed each, so a stage's age and cracks began anew wherever its edge lines stop).</summary>
+        static float SeedOf(string key)
+        {
+            const string NoEdge = "_noedge";
+            float seed = 0f;
+            foreach (char ch in key.EndsWith(NoEdge) ? key.Substring(0, key.Length - NoEdge.Length) : key) seed = Mathf.Repeat(seed * 7f + ch, 61f);
+            return seed;
+        }
+
+        /// <summary>A stage's side roads (PSXRacingBuilder.SidePlainTex, city_road_track_side_*): the texture's name after "track_", and the
+        /// metres one repeat of it is laid across (its V is the race road's).</summary>
+        public const string SideKey = "side_";
+        public const float SideWidthM = 3.2f;
+
+        /// <summary>A stage's or a circuit's seeds are past the city's (0..60): its road's vertices carry no number (AsphaltRoads.cs),
+        /// and PSX/Lit reads none from them, whatever their colour holds.</summary>
+        const float StageSeed = 100f;
+        /// <summary>One seed for every road of the city, whatever its lanes: a street that widens for a turn lane is still the same
+        /// paving (a seed per profile began a new age and new cracks at 2,089 such places). Which road it is, its number says.</summary>
+        const float CitySeed = 23f;
 
         /// <summary>The track painter's lane ladder (PSXRacingBuilder.TrackLaneLadder, an editor file): as many 12 ft lanes
         /// as leave 0.4 m of shoulder or more; a road too narrow for them has none and its lanes fitted.</summary>

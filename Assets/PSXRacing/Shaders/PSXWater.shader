@@ -206,7 +206,7 @@ Shader "PSX/Water"
             }
 
             // THE SURF (water3-1221): the ocean beach's last 120 m, a fine strip whose vertices say how far off the
-            // waterline they are (TEXCOORD2; every other mesh reads 0 there and nothing below touches it).
+            // waterline they are (TEXCOORD2; SurfStrip tells them from every other mesh, and nothing below touches those).
             #include "PSXSurf.cginc"
             #if defined(PSX_WATER_HD)
             #include "PSXWaterHD.cginc"
@@ -260,7 +260,7 @@ Shader "PSX/Water"
                 float crest = ocean > 0.001 ? saturate(disp.y / max(dot(SWELL_A, float3(1, 1, 1)) * ocean, 1e-3)) : 0.0;
                 o.swell = float3(ocean, crest, saturate(depthM));
                 o.surf = SurfVertex(v.surf, wpos.x);
-                if (v.surf.y > 0.5) disp.y += SurfHeight(o.surf.x, o.surf.y, t);
+                if (SurfStrip(v.surf)) disp.y += SurfHeight(o.surf.x, o.surf.y, t);
                 wpos += disp;
                 float4 clipPos = mul(UNITY_MATRIX_VP, float4(wpos, 1.0));
                 if (_PSXSnap > 0.5 && clipPos.w > 0.0)
@@ -370,7 +370,7 @@ Shader "PSX/Water"
                 float g = pow(saturate(dot(N, H)), GLINT_POW) * saturate(L.y * 4.0);
                 float2 cell = floor(i.wpos.xz * GLINT_CELL);
                 float roll = WaterHash(cell + floor(t * GLINT_RATE) * float2(17.0, 31.0));
-                float sparkle = step(roll, g * 6.0);
+                float sparkle = roll < g * 6.0 ? 1.0 : 0.0;
                 float glintGain = GLINT_GAIN * lerp(1.0, GLINT_NIGHT, _PSXNight);
                 float3 sunGlint = _PSXLightColor.rgb * sparkle * glintGain * PSXSunShadow(i.wpos, float3(0, 1, 0), eyeDist, 0.0) * expo;
                 float3 lampGlint = (lampS + headS) * LAMP_GAIN * (0.3 + fres);
@@ -386,13 +386,13 @@ Shader "PSX/Water"
                 float swash = sin(t * (6.2831853 / FOAM_SWASH_S) + i.wpos.x * 0.05 + i.wpos.z * 0.03) * FOAM_RUN_M;
                 float foam = saturate(1.0 - abs(i.depth - swash) / FOAM_M);
                 float grain = WaterHash(floor(i.wpos.xz * 6.0) + floor(t * 3.0));
-                float foamOn = strip ? 0.0 : step(grain, foam * foam * 1.3);
+                float foamOn = strip || grain >= foam * foam * 1.3 ? 0.0 : 1.0;   // (not step(): the hash is exactly 0 in one square of 2,000, and those stayed white on open water)
                 col = lerp(col, FOAM_COLOR * (light + lampD), foamOn);
-                col = lerp(col, FOAM_COLOR * (light + lampD + headD), surfFoam.x);
+                if (surfFoam.x > 0.004) col = lerp(col, FOAM_COLOR * (light + lampD + headD) * SurfFoamLit(i.surf.x, i.surf.y, i.wpos.xz, t, surfPx), SurfBubbles(surfFoam.x, i.wpos.xz, surfPx));
                 // WHITECAPS: the swell breaking white along its crests, dithered.
                 float cap = saturate((i.swell.y - WHITECAP) / (1.0 - WHITECAP));
                 float capGrain = WaterHash(floor(i.wpos.xz * 3.0) + floor(t * 2.0) * 7.0);
-                col = lerp(col, FOAM_COLOR * light, step(capGrain, cap * cap * 0.9));
+                col = lerp(col, FOAM_COLOR * light, capGrain < cap * cap * 0.9 ? 1.0 : 0.0);
 
                 // THE ONE CURVE on the water's radiance, as on every lit
                 // surface (a no-op with the tone off), then the haze - the

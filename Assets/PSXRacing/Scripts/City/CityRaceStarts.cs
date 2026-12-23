@@ -670,13 +670,12 @@ namespace PSXRacing.City
                 if (!map.NearestRoadPoint(back, 60f, true, out bestE, out bestS, out _)) return false;
             }
             var edge = map.edges[bestE];
-            var q = LineModel.LanePoint(edge, bestS);
-            var tan = edge.TangentAt(bestS);
-            var fwd = new Vector3(tan.x, 0f, tan.y);
-            if (Vector2.Dot(tan, h) < 0f) fwd = -fwd;
+            bool along = Vector2.Dot(edge.TangentAt(bestS), h) >= 0f;
+            bestS = RoadSide.ClearOfJunctions(world, edge, bestS, along);
+            var q = RoadSide.LanePoint(edge, bestS, along);
             var pos = new Vector3(q.x, edge.YAt(bestS), q.y);
             world.EnsureRing(pos, 1);
-            car.ResetTo(pos, Quaternion.LookRotation(fwd, Vector3.up), seated: true);
+            car.ResetTo(pos, RoadSide.Heading(edge, bestS, along), seated: true);
             return true;
         }
 

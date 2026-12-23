@@ -53,6 +53,8 @@ namespace PSXRacing.EditorTools
             foreach (var d in SrcDir.Split(';', '|')) if (!string.IsNullOrWhiteSpace(d) && Directory.Exists(d.Trim())) dirs.Add(d.Trim());
             // HOUSE MIX (2026-11-15): the house brick's HD sets, made from the owner's PBR Bricks pack at kit-build time
             if (Directory.Exists(PSXRacingBuilder.HouseMixHdStage)) dirs.Add(PSXRacingBuilder.HouseMixHdStage);
+            // THE MOUNTAIN TOWNS (2026-12-21): the owner's building kit and the towns' own t2_* sets, staged by tools/mtn-kit.ps1
+            if (Directory.Exists(PSXRacingBuilder.MtnKitHdStage)) dirs.Add(PSXRacingBuilder.MtnKitHdStage);
             if (dirs.Count == 0)
             {
                 WriteMap(pairs);
@@ -299,16 +301,22 @@ namespace PSXRacing.EditorTools
                 string name = Path.GetFileNameWithoutExtension(png);
                 // (eyes 12-21, TextureHD.TrackRoads) the roads outside the city: the same base, a mask of their own paint
                 bool lureTown = name == LureTownAsphalt;
-                if (lureTown || PSXRacingBuilder.TrackTexOf(name, out _, out _, out _))
+                // (asphalt-1221) and the side roads that meet them: the same surface without its paint. They kept the painter's texture, so a
+                // mouth stood blue-grey and smooth against the road it opens on
+                const string TrackHead = "city_road_track_", SideHead = TrackHead + AsphaltLook.SideKey;
+                bool side = name.StartsWith(SideHead);
+                string trackName = side ? TrackHead + name.Substring(SideHead.Length) : name;
+                if (lureTown || PSXRacingBuilder.TrackTexOf(trackName, out _, out _, out _))
                 {
                     float tw = 0f; var ts = City.CityMeshes.Surface.AsphaltOld; bool pale = lureTown;
-                    if (!lureTown) PSXRacingBuilder.TrackTexOf(name, out tw, out ts, out pale);
+                    if (!lureTown) PSXRacingBuilder.TrackTexOf(trackName, out tw, out ts, out pale);
                     string tb = RoadBasePrefix + PSXRacingBuilder.RoadSurfaceKey(ts);
                     var to = AssetDatabase.LoadAssetAtPath<Texture2D>(RoadArtDir + "/" + name + ".png");
                     if (!bases.Contains(tb) || to == null) continue;
                     var row = new TextureHDMap.Road { original = to, baseKey = tb, track = true, tint = pale ? LurePaleTint : Vector3.zero };
                     // (the town streets that meet the pale road: no paint, their UV is world XZ / 6 m)
                     if (lureTown) row.repeat = new Vector2(6f, 6f) / TextureHDMap.TileM;
+                    else if (side) row.repeat = new Vector2(AsphaltLook.SideWidthM, PSXRacingBuilder.TrackRoadVTile) / TextureHDMap.TileM;
                     else
                     {
                         row.paint = MaskAsset(name, PSXRacingBuilder.TrackPaintMask(png, out _));

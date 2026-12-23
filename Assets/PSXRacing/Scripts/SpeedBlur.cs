@@ -648,6 +648,25 @@ namespace PSXRacing
         /// framebuffer — a phone rotated mid-replay rebuilds it.</summary>
         [System.NonSerialized] public bool suspended;
 
+        /// <summary>A REPLAY'S LENS THAT RIDES ON A CAR BLURS AS THE RACE DID (owner 12-23: "I feel like replays are the
+        /// same way, rather than being recordings"). The switch above stood for the whole replay, whichever lens looked:
+        /// right for the lens beside the road and the camcorder, but CHASE, HOOD, BUMPER and COCKPIT ride at the car's
+        /// speed as they did in the race, and the same moment was streaming past in the race and sharp in the replay.
+        /// <paramref name="rider"/>: the watched car, or null where the lens stands. A cut: nothing eases in.</summary>
+        public void ReplayLens(CarController rider)
+        {
+            suspended = rider == null;
+            if (rider != rides) { Unmark(Rider); rides = rider; MarkCar(); }
+            cutUntil = Time.frameCount + 2;   // (the car's speed for the new moment may be written after this Update)
+        }
+        /// <summary>The replay is over: the lens is the player's again.</summary>
+        public void ReplayLeft() { ReplayLens(null); suspended = false; }
+        CarController rides;
+        /// <summary>The car the lens rides on: the player's, in a replay the watched one.</summary>
+        CarController Rider => rides != null ? rides : car;
+        int cutUntil = -1;
+        float follow, gate;   // (the speed as the blur follows it; whether there is one, 0..1)
+
         /// <summary>One row of the tuning table: at this road speed, how long
         /// the smear is at the frame corner (a fraction of the distance from
         /// the focus), and the clear tunnel — nothing smears inside
@@ -938,7 +957,7 @@ namespace PSXRacing
         {
             // The HUD stays where it is (the split is harmless with no blur);
             // the pass stops.
-            shownMps = 0f;
+            shownMps = follow = gate = 0f;
             if (ActiveCamera == cam) Publish(null, LookFor(0f), FrameCentre);
             // The lens too: a static naming a camera this component no longer
             // drives would keep drops published for it after the scene moved on.
@@ -957,16 +976,21 @@ namespace PSXRacing
             bool want = SpeedBlurPrefs.Enabled || LensFxPrefs.Enabled || (Camcorder.Camera != null && Camcorder.Camera == cam);
             if (want != split && !(want && splitRefused)) SetSplit(want);
 
-            float v = car != null ? Mathf.Abs(car.forwardSpeed) : 0f;
+            var ridden = Rider;
+            float v = ridden != null ? Mathf.Abs(ridden.forwardSpeed) : 0f;
             // With a HUD that could not be moved out of the way there is no
             // blur at all: smeared lap counters are worse than no effect.
             bool safe = hudCanvas == null || split;
-            float target = Allowed && safe && !suspended ? v : 0f;
-            // Unscaled: the option is toggled from a menu that stops time.
-            float dt = Time.unscaledDeltaTime;
-            shownMps = Mathf.Lerp(shownMps, target, 1f - Mathf.Exp(-FadeRate * dt));
-            if (target <= 0f && shownMps < 0.5f) shownMps = 0f;
-            focus = Vector2.Lerp(focus, Heading(), 1f - Mathf.Exp(-FocusRate * dt));
+            float gateTo = Allowed && safe && !suspended ? 1f : 0f;
+            // Unscaled: the option is toggled from a menu that stops time. The speed itself stands in a pause.
+            float dt = PictureClock.raceDelta;
+            bool cut = Time.frameCount <= cutUntil;
+            follow = cut ? v : Mathf.Lerp(follow, v, 1f - Mathf.Exp(-FadeRate * dt));
+            if (v <= 0f && follow < 0.5f) follow = 0f;
+            gate = cut ? gateTo : Mathf.Lerp(gate, gateTo, 1f - Mathf.Exp(-FadeRate * PictureClock.delta));
+            if (gateTo <= 0f && gate * follow < 0.5f) gate = 0f; else if (gateTo > 0f && gate > 0.999f) gate = 1f;
+            shownMps = follow * gate;
+            focus = cut ? Heading() : Vector2.Lerp(focus, Heading(), 1f - Mathf.Exp(-FocusRate * dt));
 
             if (Time.unscaledTime >= nextCarMark)
             {
@@ -990,7 +1014,7 @@ namespace PSXRacing
         /// </summary>
         void WatchCuts()
         {
-            int teleports = car != null ? car.TeleportCount : 0;
+            int teleports = Rider != null ? Rider.TeleportCount : 0;
             var view = ChaseCamera.Current;
             if (teleports != seenTeleports || view != seenView || suspended != seenSuspended)
                 MotionBlurFx.Cut(cam);
@@ -1027,10 +1051,10 @@ namespace PSXRacing
             bool glass = CockpitInterior.GlassShowing && ChaseCamera.Current == ChaseCamera.View.Cockpit;
             float rain = on && !glass ? Mathf.Clamp01(WeatherFx.LensRain) : 0f;
             float night = on && sceneGlobals != null ? Mathf.Clamp01(sceneGlobals.night) : 0f;
-            float flowTarget = on && !suspended && car != null
-                ? Mathf.Clamp01(Mathf.Abs(car.forwardSpeed) * 3.6f / LensFx.FlowKmh)
+            float flowTarget = on && !suspended && Rider != null
+                ? Mathf.Clamp01(Mathf.Abs(Rider.forwardSpeed) * 3.6f / LensFx.FlowKmh)
                 : 0f;
-            lensFlow = Mathf.Lerp(lensFlow, flowTarget, 1f - Mathf.Exp(-LensFlowRate * dt));
+            lensFlow = Time.frameCount <= cutUntil ? flowTarget : Mathf.Lerp(lensFlow, flowTarget, 1f - Mathf.Exp(-LensFlowRate * dt));
             if (flowTarget <= 0f && lensFlow < 0.002f) lensFlow = 0f;
             lensClock += Time.deltaTime * (1.0 + LensFx.FlowLife * lensFlow);
             LensFx.Publish(on ? cam : null, rain, on ? LensFx.DirtFor(night, rain) : 0f,
@@ -1053,9 +1077,12 @@ namespace PSXRacing
         public Vector2 Heading()
         {
             if (cam == null) cam = GetComponent<Camera>();
-            if (car == null || cam == null) return FrameCentre;
-            Vector3 vel = car.Body != null ? car.Body.linearVelocity : Vector3.zero;
-            Vector3 dir = vel.sqrMagnitude > 36f ? vel.normalized : car.transform.forward;
+            var on = Rider;
+            if (on == null || cam == null) return FrameCentre;
+            // (a replayed car is carried, not driven: where it was going is in the recording)
+            Vector3 vel = rides != null && RaceReplay.Playing ? RaceReplay.Instance.FocusVelocity()
+                        : on.Body != null ? on.Body.linearVelocity : Vector3.zero;
+            Vector3 dir = vel.sqrMagnitude > 36f ? vel.normalized : on.transform.forward;
             Vector3 p = cam.WorldToViewportPoint(cam.transform.position + dir * 300f);
             if (p.z <= 0f) return FrameCentre;
             return new Vector2(Mathf.Clamp(p.x, FocusMinX, FocusMaxX), Mathf.Clamp(p.y, FocusMinY, FocusMaxY));
@@ -1070,15 +1097,26 @@ namespace PSXRacing
         /// </summary>
         public void MarkCar()
         {
-            if (car == null) return;
-            car.GetComponentsInChildren(true, carRenderers);
+            var mine = Rider;
+            if (mine == null) return;
+            mine.GetComponentsInChildren(true, carRenderers);
             foreach (var r in carRenderers)
                 if (r != null && (r.renderingLayerMask & CarRenderingLayer) == 0)
                     r.renderingLayerMask |= CarRenderingLayer;
             // And every other driven car (the rivals; a body the handoff or
             // a respray swaps in later is found on the next pass).
             foreach (var other in FindObjectsByType<CarController>(FindObjectsInactive.Exclude))
-                if (other != null && other != car) MarkOtherCar(other.transform);
+                if (other != null && other != mine) MarkOtherCar(other.transform);
+        }
+
+        /// <summary>The lens rides on another car now: this one is of the world, and smears with it.</summary>
+        void Unmark(CarController was)
+        {
+            if (was == null) return;
+            was.GetComponentsInChildren(true, carRenderers);
+            foreach (var r in carRenderers)
+                if (r != null && (r.renderingLayerMask & CarRenderingLayer) != 0)
+                    r.renderingLayerMask &= ~CarRenderingLayer;
         }
 
         static readonly System.Collections.Generic.List<Renderer> otherRenderers =
@@ -1124,6 +1162,7 @@ namespace PSXRacing
             // resize, rotation and PICTURE change. URP itself ignores an
             // overlay camera's target; this is for the canvas.
             if (!split || hudCam == null) return;
+            SeatHudCamera(hudCam);
             if (hudCam.targetTexture != cam.targetTexture)
                 hudCam.targetTexture = cam.targetTexture;
             // The HUD grows at runtime — the track map, a rival's dot, the
@@ -1203,10 +1242,12 @@ namespace PSXRacing
                 worldDrewHudLayer = (cam.cullingMask & (1 << HudLayer)) != 0;
                 cam.cullingMask &= ~(1 << HudLayer);
                 hudCanvas.worldCamera = hudCam;
+                hudCanvas.planeDistance = HudPlaneM;
             }
             else
             {
                 hudCanvas.worldCamera = cam;
+                hudCanvas.planeDistance = 1f;
                 SetLayer(hudCanvas.transform, canvasLayer);
                 // One bit back, not a saved mask: anything else that changed
                 // this camera's layers in between keeps its change.
@@ -1223,6 +1264,13 @@ namespace PSXRacing
             return true;
         }
 
+        /// <summary>How far in front of its camera the HUD hangs while it has one of its own: a metre. A pixel of the
+        /// 2054 lines is 0.6 mm there, and five kilometres out (Charlotte) a float steps by 0.5 mm, so a lens that moves
+        /// CAN round the whole HUD up to a pixel this way or that ("hud jiggles", owner 2026-12-23). PSX_HUDPLANE=50
+        /// hangs it at fifty metres (a sixtieth of a pixel). Off: in the pause that was measured the lens stood without
+        /// it, and no picture has shown the HUD at fifty metres yet.</summary>
+        static readonly float HudPlaneM = System.Environment.GetEnvironmentVariable("PSX_HUDPLANE") == "50" ? 50f : 1f;
+
         Camera MakeHudCamera()
         {
             var go = new GameObject("HUDCamera");
@@ -1234,8 +1282,7 @@ namespace PSXRacing
             c.clearFlags = CameraClearFlags.Depth;
             c.cullingMask = 1 << HudLayer;
             c.nearClipPlane = 0.1f;
-            // The canvas plane is a metre out.
-            c.farClipPlane = 10f;
+            c.farClipPlane = HudPlaneM * 2f;
             c.depth = cam.depth + 1f;
             c.allowHDR = cam.allowHDR;
             c.allowMSAA = false;
@@ -1245,7 +1292,30 @@ namespace PSXRacing
             data.renderShadows = false;
             data.requiresColorOption = CameraOverrideOption.Off;
             data.requiresDepthOption = CameraOverrideOption.Off;
+            SeatHudCamera(c);
             return c;
+        }
+
+        /// <summary>THE HUD STANDS ON ITS OWN CAMERA (owner 12-23: "hud jiggles"). The canvas hangs a metre before the HUD
+        /// camera, and that camera was a child of the lens: five kilometres from the origin (Charlotte) a float steps by
+        /// 0.5 mm, a pixel of the 2054 lines is 0.6 mm at a metre, so each time the lens moved, by however little, the whole
+        /// HUD was rounded up to a pixel this way or that. The HUD has no business in the world: its camera stands at the
+        /// origin and never moves, and nothing the lens does can reach it. It draws its own layer alone, two metres deep.
+        /// LAB row "hudsteady"; PSX_HUDSTEADY=0: a child of the lens, as PC137.</summary>
+        public static bool HudSteady = System.Environment.GetEnvironmentVariable("PSX_HUDSTEADY") != "0";
+
+        /// <summary>A camera that draws the HUD's layer and nothing of the world. What is chosen by its distance from the
+        /// camera (snow windrows, a broken car's cabin) passes it by: at the origin it is far from everything, and it
+        /// switched all of that off and the view on again every frame.</summary>
+        public static bool DrawsHudOnly(Camera c) => c != null && (c.cullingMask & ~(1 << HudLayer)) == 0;
+
+        void SeatHudCamera(Camera c)
+        {
+            var t = c.transform;
+            var want = HudSteady && Application.isPlaying ? null : cam.transform;
+            if (t.parent == want) return;
+            t.SetParent(want, false);
+            t.localPosition = Vector3.zero; t.localRotation = Quaternion.identity; t.localScale = Vector3.one;
         }
 
         static void SetLayer(Transform root, int layer)

@@ -161,9 +161,9 @@ namespace PSXRacing
             if (map == null || map.edges == null) return 0;
             if (ReferenceEquals(map, registeredMap)) return 0;
             registeredMap = map;
-            if (!Enabled || Files.Count == 0) return 0;
             var list = new List<CityMap.Route>(map.routes ?? new CityMap.Route[0]);
-            int added = 0;
+            int added = AddRevRoads(map, list);
+            if (!Enabled || Files.Count == 0) { if (added > 0) map.routes = list.ToArray(); return added; }
             foreach (var t in Files)
             {
                 var r = t.route;
@@ -190,21 +190,49 @@ namespace PSXRacing
             return added;
         }
 
-        static string Check(CityMap map, RouteData r)
+        /// <summary>THE REVERSE TWINS ON THEIR OWN ROAD (TrackDef.ownRoad: the other carriageway of a divided road) as
+        /// routes of the map, so the race, the start gates and the traffic lay them like any forward route.</summary>
+        static int AddRevRoads(CityMap map, List<CityMap.Route> list)
+        {
+            int added = 0;
+            foreach (var t in TrackCatalog.All)
+            {
+                if (!t.ownRoad || map.RouteById(t.cityRoute) != null) continue;
+                var c = CheckpointFile.RevRoad(t.cityRoute);
+                if (c == null || !CheckpointFile.Matches(CheckpointFile.Load(t.cityRoute), map, out string why))
+                { Debug.LogError("[CityTracks] " + t.id + "'s own road is not on this city's graph (tools/city/tracks/checkpoints.mjs --rev --write)"); continue; }
+                why = Check(map, c.edges, c.dirs, c.loop);
+                for (int i = 0; why == null && i < c.edges.Length; i++)
+                    if (c.dirs[i] < 0 && map.edges[c.edges[i]].oneway) why = "edge " + c.edges[i] + " is driven against its one-way";
+                if (why != null) { Debug.LogError("[CityTracks] route " + t.cityRoute + " left out: " + why); continue; }
+                list.Add(new CityMap.Route
+                {
+                    id = t.cityRoute, name = t.name, loop = c.loop != 0, oneway = false, roadWidth = t.roadWidth,
+                    speedKmh = Mathf.RoundToInt(t.speedLimitKmh), lengthM = c.lengthM, startM = c.startM, finishM = c.finishM,
+                    edges = (int[])c.edges.Clone(), dirs = System.Array.ConvertAll(c.dirs, d => (sbyte)(d < 0 ? -1 : 1)),
+                });
+                added++;
+            }
+            return added;
+        }
+
+        static string Check(CityMap map, RouteData r) => Check(map, r.edges, r.dirs, r.loop);
+
+        static string Check(CityMap map, int[] edges, int[] dirs, int loop)
         {
             int n = map.edges.Length;
             int prevEnd = -1, firstStart = -1;
-            for (int i = 0; i < r.edges.Length; i++)
+            for (int i = 0; i < edges.Length; i++)
             {
-                int ei = r.edges[i];
+                int ei = edges[i];
                 if (ei < 0 || ei >= n) return "edge " + ei + " is not in this city";
                 var e = map.edges[ei];
-                int a = r.dirs[i] < 0 ? e.b : e.a, b = r.dirs[i] < 0 ? e.a : e.b;
+                int a = dirs[i] < 0 ? e.b : e.a, b = dirs[i] < 0 ? e.a : e.b;
                 if (i == 0) firstStart = a;
                 else if (a != prevEnd) return "the chain breaks at " + i + " (edge " + ei + ")";
                 prevEnd = b;
             }
-            if (r.loop != 0 && prevEnd != firstStart) return "the loop does not close";
+            if (loop != 0 && prevEnd != firstStart) return "the loop does not close";
             return null;
         }
     }

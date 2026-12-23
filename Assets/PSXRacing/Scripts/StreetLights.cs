@@ -478,11 +478,11 @@ namespace PSXRacing
                 {
                     GeometryUtility.CalculateFrustumPlanes(cam, planes);
                     Rank(t.position, t.forward, false, true);
-                    Advance(t.position, t.forward, Time.unscaledDeltaTime);
+                    Advance(t.position, t.forward, PictureClock.delta);
                 }
                 // The dark-night measure and the lamp cones, chosen by the
                 // same eye once a frame (StreetLights.Cones.cs).
-                NightFrame(t.position, Time.unscaledDeltaTime, false, t.forward);
+                NightFrame(t.position, PictureClock.delta, false, t.forward);
             }
             meterDriverEmit = driver;
             if (NoPop) EmitScored(t.position); else EmitHeld(t.position);
@@ -821,7 +821,7 @@ namespace PSXRacing
             // 290 m and 180 m). His clear-night frames are dry: no table glint for them unless it rains.
             // (night-r1, lampglints) every street lamp the table chose, wet night or dry, also into the facades' own
             // glint table, read by PSX/Lit's facade variant alone (the road, the cars and the rain never see it)
-            if (e.kind == Kind.Street && NightR1.LampGlints && glintN < GlintMax)
+            if (e.kind == Kind.Street && (NightR1.LampGlints || LampStreak.On) && glintN < GlintMax)   // (lampstreak: the cars' glass reads it too)
             {
                 gGlintPos[glintN] = new Vector4(e.pos.x, e.pos.y, e.pos.z, e.radius);
                 gGlintColor[glintN] = new Vector4(e.linear.x * k, e.linear.y * k, e.linear.z * k, (float)e.kind);

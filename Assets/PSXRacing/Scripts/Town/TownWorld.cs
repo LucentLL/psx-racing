@@ -483,15 +483,12 @@ namespace PSXRacing.Town
             // because the venue only claims a car that is stopped INSIDE it.
             if (Vector3.Dot(to.normalized, player.transform.forward) < -0.4f &&
                 to.magnitude < 90f)
-                return "BEHIND YOU  " + label + "  " +
-                       Mathf.RoundToInt(to.magnitude / 10f) * 10 + " m";
+                return "BEHIND YOU  " + label + "  " + SpeedUnits.Range(to.magnitude);
             float rel = Vector3.SignedAngle(
                 new Vector3(player.transform.forward.x, 0f, player.transform.forward.z),
                 to, Vector3.up);
             int oct = Mathf.RoundToInt(Mathf.Repeat(rel, 360f) / 45f) % 8;
-            string range = to.magnitude >= 1000f
-                ? (to.magnitude / 1000f).ToString("0.0") + " km"
-                : Mathf.RoundToInt(to.magnitude / 10f) * 10 + " m";
+            string range = SpeedUnits.Range(to.magnitude);
             return CueArrows[oct] + "  " + label + "  " + range;
         }
 

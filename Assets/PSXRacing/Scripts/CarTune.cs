@@ -254,6 +254,44 @@ namespace PSXRacing
         /// </summary>
         static readonly float[] RideDropM = { 0f, 0.030f, 0.038f, 0.050f, 0.062f };
 
+        // ---- what a suspension stage does to the SPRINGS (2026-12-22) -------
+        //
+        // The owner, slide 1 of 12-22: body lean "should be based on stock
+        // suspension ratings, and suspension upgrades". The stock ratings were
+        // already the sheet's; the upgrades changed no spring at all - LOWERING
+        // SPRINGS and RACE COILOVERS drove (and leaned) on the factory rates and
+        // only sat lower. His own sheet (GT4 Specs, Suspension tab) says what
+        // the parts are, as rates over the car's stock ones:
+        //   Sports Springs            1.50 x (1,096 axles, p10-p90 1.50-1.52)
+        //   Semi-Racing Springs, max  1.80 x (1,136 axles, 1.79-1.81)
+        //   Custom Springs            1.00 x up to 5.4 x (p10-p90 2.8-8.2)
+        // so stage 1 is the sports spring, stage 2 keeps it and brings the
+        // dampers, stage 3 is the semi-racing end, and stage 4 is a race
+        // coilover well inside the custom range (an RX-7 on 11.5 / 8.6 kgf/mm).
+        static readonly float[] SpringMult = { 1f, 1.50f, 1.50f, 1.80f, 2.40f };
+        /// <summary>The stage's damping RATIO over stock. The rate rises with
+        /// the root of the spring as well (StockChassisOf); this is the firmer
+        /// valving on top: stage 2 is SPORT DAMPERS.</summary>
+        static readonly float[] DamperMult = { 1f, 1.05f, 1.25f, 1.25f, 1.30f };
+        /// <summary>No road spring is taken past the rate a race car of the
+        /// same corner weight runs (the catalogue's stiffest sit at 3.2 Hz).
+        /// Only cars that leave the factory very stiff reach it.</summary>
+        public const float SpringHzCap = 3.2f;
+        /// <summary>PSX_SUSPRATES=0: the stages without their springs, as up to
+        /// PC136 (the A/B of HandlingPlayCheck R).</summary>
+        public static bool SuspStageRates = System.Environment.GetEnvironmentVariable("PSX_SUSPRATES") != "0";
+
+        /// <summary>One wheel's spring at a stage, N/m, off its stock rate and
+        /// the mass that corner carries.</summary>
+        public static float SpringAtStage(float stockRate, float cornerKg, int stage)
+        {
+            float k = stockRate * (SuspStageRates ? SpringMult[Clamp(stage)] : 1f);
+            float w = 2f * Mathf.PI * SpringHzCap;
+            return Mathf.Min(k, Mathf.Max(stockRate, w * w * cornerKg));
+        }
+        public static float SpringStageMult(int stage) => SuspStageRates ? SpringMult[Clamp(stage)] : 1f;
+        public static float DamperStageMult(int stage) => SuspStageRates ? DamperMult[Clamp(stage)] : 1f;
+
         /// <summary>Nothing goes below this however the stages stack. Well
         /// clear of the 0.20 m floor CarSetupRanges puts on the slider, so the
         /// clamp is a backstop rather than something the ladder rides into.

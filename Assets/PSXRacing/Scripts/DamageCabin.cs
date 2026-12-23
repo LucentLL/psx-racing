@@ -293,7 +293,7 @@ namespace PSXRacing
         /// picture tools, whose edit-mode renders also come through here).</summary>
         public static void ForCamera(Camera cam)
         {
-            if (all.Count == 0 || cam == null) return;
+            if (all.Count == 0 || cam == null || SpeedBlur.DrawsHudOnly(cam)) return;   // (the HUD's camera stands at the origin)
             using (CamMarker.Auto())
             {
                 bool game = cam.cameraType == CameraType.Game || cam.cameraType == CameraType.SceneView;

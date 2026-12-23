@@ -491,7 +491,7 @@ namespace PSXRacing.LifeSim
                                            (0.30f + 0.30f * Mathf.Clamp01(part.grade / 100f))));   // the yard's price to this player (round RELATIONS)
                 q.effect = plan.stageName +
                            "  ·  stage " + plan.toStage +
-                           (plan.unit == "kg" ? "  ·  -" + plan.delta + " kg"
+                           (plan.unit == "kg" ? "  ·  -" + Upgrades.WeightText(Mathf.RoundToInt(plan.delta))
                             : plan.unit == "hp" ? "  ·  +" + (CarSpec.ToHp(plan.toVal) - CarSpec.ToHp(plan.fromVal)) + " hp"
                                               : "  ·  +" + plan.delta + " " + plan.unit);
                 if (s.mechSkill < plan.skillReq)

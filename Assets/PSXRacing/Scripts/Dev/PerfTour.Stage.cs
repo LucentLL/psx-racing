@@ -260,26 +260,42 @@ namespace PSXRacing
         {
             public Camera cam;
             public RenderTexture rt;
+            /// <summary>&amp;mirrors=1 in a run with no window: the cockpit's mirrors drawn too, one view more each (asphalt2-1222:
+            /// it worked with probe= only, so a drive's snaps kept black mirrors; the drive's timings then hold their cost).</summary>
+            public bool mirrors;
             RenderTexture was;
-            void OnEnable() { if (cam != null) { was = cam.targetTexture; cam.targetTexture = rt; } }
-            void OnDisable() { if (cam != null) cam.targetTexture = was; }
+            /// <summary>Wait for the graphics card after every frame (false: the frames run as they come, for what only shows then).</summary>
+            public static bool Wait = true;
+            void OnEnable() { if (cam != null) { was = cam.targetTexture; cam.targetTexture = rt; } UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering += Hud; }
+            void OnDisable() { if (cam != null) cam.targetTexture = was; UnityEngine.Rendering.RenderPipelineManager.beginCameraRendering -= Hud; }
+            /// <summary>(pause-1223) A canvas on the view's own overlay camera (SpeedBlur's HUD split) is handed to the pipeline by
+            /// the player's loop, which draws nothing in a run with no window: such pictures had no HUD.</summary>
+            void Hud(UnityEngine.Rendering.ScriptableRenderContext ctx, Camera c)
+            {
+                if (Application.isBatchMode && cam != null && c != cam && c.targetTexture == rt && SpeedBlur.DrawsHudOnly(c))
+                    UnityEngine.Rendering.ScriptableRenderContext.EmitGeometryForCamera(c);
+            }
             void LateUpdate()
             {
                 if (cam == null || rt == null) return;
                 if (cam.targetTexture != rt) cam.targetTexture = rt;
+                if (mirrors && Application.isBatchMode)
+                    foreach (var c in Camera.allCameras)
+                        if (c != cam && c.targetTexture != null && c.name.Contains("Mirror")) c.Render();
                 long t0 = PerfClock.Now();
                 cam.Render();
                 PerfClock.Add(PerfClock.Slot.OffscreenCpu, t0);
                 t0 = PerfClock.Now();
+                if (!Wait) return;
                 var req = UnityEngine.Rendering.AsyncGPUReadback.Request(rt, 0, 0, 1, 0, 1, 0, 1, TextureFormat.RGBA32, null);
                 req.WaitForCompletion();
                 PerfClock.Add(PerfClock.Slot.OffscreenGpu, t0);
             }
 
             /// <summary>The texture as last drawn, at half size, as a PNG (snap=N in a run with no window).</summary>
-            public byte[] Snap()
+            public byte[] Snap(bool whole = false)   // (snowcar-1222) whole: every pixel as drawn; half size averages blinking away
             {
-                int w = Mathf.Max(16, rt.width / 2), h = Mathf.Max(16, rt.height / 2);
+                int w = Mathf.Max(16, whole ? rt.width : rt.width / 2), h = Mathf.Max(16, whole ? rt.height : rt.height / 2);
                 var small = RenderTexture.GetTemporary(w, h, 0, rt.format);
                 Graphics.Blit(rt, small);
                 var prev = RenderTexture.active;
@@ -360,9 +376,11 @@ namespace PSXRacing
             {
                 string id = raw.Trim();
                 if (id.Length == 0) continue;
+                id = RivalArm(id, out string outId);   // (STARTSIDE 12-22) "BlueRidge@PST:2": this race's rival rules and seed
                 if (!TrackCatalog.TryIndexOfShipped(id, out int venue)) { Say("SKIP " + id + ": no such course in this build"); Post(id + "_summary.txt", "SKIP no such course"); continue; }
+                id = outId;
                 int scene = TrackCatalog.SceneIndex(venue);
-                var spec = CarCatalog.Get(CityFrontEnd.DefaultCarId());
+                var spec = CarCatalog.Get(System.Environment.GetEnvironmentVariable("PSX_TOUR_CAR")) ?? CarCatalog.Get(CityFrontEnd.DefaultCarId());   // (snowcar-1222) PSX_TOUR_CAR here too
                 if (spec == null || !TrackCatalog.SceneShipped(scene)) { Say("SKIP " + id + ": scene or car missing"); continue; }
 
                 // ARCADE's time trial, as its front end fills it (ArcadeFrontEnd.Launch)
@@ -417,6 +435,10 @@ namespace PSXRacing
                 }
                 if (car == null || path == null) { Say("FAIL " + id + ": the stage never came up"); Post(id + "_summary.txt", "FAIL the stage never came up"); continue; }
                 float loadS = Time.realtimeSinceStartup - l0;
+                // (STARTSIDE 12-22) &gridpic=1: the grid as it stands at the green, before a car has moved; &gridpic=only: and no drive
+                string gridPic = ShotLink.Query(Request() ?? "", "gridpic") ?? "";
+                if (gridPic.Length > 0) StartPictures(id, RaceManager.Instance.allCars);
+                if (gridPic == "only") continue;
                 if (!string.IsNullOrEmpty(viewArg) && System.Enum.TryParse(viewArg, true, out ChaseCamera.View v)) ChaseCamera.PreviewView(v);
                 // (P0) every car of the grid on its road 10 s after the green: <id>_onroad.txt
                 StartCoroutine(OnRoadAfter(id, RaceManager.Instance, path, 10f));
@@ -468,7 +490,7 @@ namespace PSXRacing
                         var holder = new GameObject("PerfTourOffscreen");
                         holder.SetActive(false);
                         off = holder.AddComponent<OffscreenView>();
-                        off.cam = Camera.main; off.rt = ort;
+                        off.cam = Camera.main; off.rt = ort; off.mirrors = (Request() ?? "").Contains("mirrors=1");
                         holder.SetActive(true);
                         Say("offscreen view " + ow + "x" + oh + " (depth " + ort.depthStencilFormat + "), drawn and waited for every frame");
                     }
@@ -494,6 +516,13 @@ namespace PSXRacing
                 {
                     Say("SPOT " + spotArg + ": " + (WaterDrive.StandOnBeach(spotArg, car, path, out string spotWhere) ? spotWhere : "FAIL, no such place here"));
                     for (float w0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - w0 < 3f;) { car.brakeInput = 1f; car.throttleInput = 0f; yield return null; }
+                    // (water4-1223) three pictures inside one wave, each judged on the picture itself (ShoreCheck)
+                    if (off != null) for (int k = 0; k < 3; k++)
+                    {
+                        byte[] shot = off.Snap(); string shoreSays = WaterDrive.ShoreLook(shot, car);
+                        PSXPerfTour_Post(tag + "_" + id + "_shore" + k + ".png", shot, shot.Length); Say("SPOT picture " + k + ": " + shoreSays);
+                        for (float w0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - w0 < 2.8f;) { car.brakeInput = 1f; car.throttleInput = 0f; yield return null; }
+                    }
                 }
                 if (LabRequested)
                 {
@@ -507,6 +536,13 @@ namespace PSXRacing
                     // (the probe, standing here: PerfTour.Probe.cs)
                     for (float w0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - w0 < 4f;) { car.brakeInput = 1f; car.throttleInput = 0f; yield return null; }
                     yield return Probe(id);
+                    continue;
+                }
+                if (probeArg == "glass")
+                {
+                    // (every shell's windows, standing here: PerfTour.Glass.cs)
+                    for (float w0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - w0 < 4f;) { car.brakeInput = 1f; car.throttleInput = 0f; yield return null; }
+                    yield return GlassSheet(id);
                     continue;
                 }
                 car.allowReverse = false;
@@ -538,6 +574,15 @@ namespace PSXRacing
                     Destroy(ai);
                     continue;
                 }
+                // &still=...: does a pause stand still, does a replay repeat itself (PerfTour.Still.cs)
+                if (off != null && !string.IsNullOrEmpty(ShotLink.Query(Request() ?? "", "still")))
+                {
+                    batches.Dispose(); setPass.Dispose(); tris.Dispose();
+                    MeshForest.StatsOn = false;
+                    yield return StillCheck(id, off);
+                    Destroy(ai); Destroy(off.gameObject);
+                    continue;
+                }
                 PerfClock.CamReset();
                 recT0 = Time.realtimeSinceStartup;
                 PerfClock.FrameDone = OnFrame;
@@ -552,16 +597,20 @@ namespace PSXRacing
                 float slowFor = 0f; int nudges = 0; string end = "time";
                 bool noStuck = ShotLink.Query(Request() ?? "", "nostuck") == "1";
                 float nextSnap = snapEvery > 0f ? 2f : float.MaxValue; int snapN = 0;
+                // (snowcar-1222) &burst=N: N frames one after another at each &snap, 1/60 s of the game apart (does fine detail blink?)
+                int.TryParse(ShotLink.Query(Request() ?? "", "burst") ?? "", out int burst); int burstLeft = 0;
                 double bSum = 0, sSum = 0, tSum = 0; long bMax = 0, tMax = 0; int rn = 0;
                 while (Time.realtimeSinceStartup - recT0 < maxSecs)
                 {
+                    if (raceScale > 1f && Time.timeScale == 1f) { Time.timeScale = raceScale; Time.maximumDeltaTime = 0.1f * raceScale; }
                     QualitySettings.vSyncCount = 0;
                     Application.targetFrameRate = cap <= 0 ? -1 : cap;
-                    if (Time.realtimeSinceStartup - recT0 >= nextSnap)
+                    if (burstLeft > 0 || Time.realtimeSinceStartup - recT0 >= nextSnap)
                     {
-                        nextSnap += snapEvery;
+                        if (burstLeft == 0) { nextSnap += snapEvery; burstLeft = Mathf.Max(1, burst); if (burst > 1) Time.captureFramerate = 60; }
+                        if (--burstLeft == 0 && burst > 1) Time.captureFramerate = 0;
                         byte[] png;
-                        if (off != null) png = off.Snap();
+                        if (off != null) png = off.Snap(burst > 1);
                         else
                         {
                             yield return new WaitForEndOfFrame();

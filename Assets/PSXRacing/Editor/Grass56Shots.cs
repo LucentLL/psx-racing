@@ -245,9 +245,12 @@ namespace PSXRacing.EditorTools
             cam.transform.SetPositionAndRotation(eye, rot);
             SunShadows.RenderFor(cam);
             plants?.Invoke(cam);
-            PSXScreenshotTool.HeightOverride = 1080;
-            PSXScreenshotTool.ShotAs(cam, "grass56/" + name, eye, rot);
-            ToJpg(Path.Combine(Grass56.Root, "Screenshots", "grass56", name + ".png"));
+            // (the player's picture, not the screenshot tool's: 8 bits, FXAA, grade, his occlusion; 1916 x 1027)
+            int w0 = CarDotsShots.W, h0 = CarDotsShots.H; CarDotsShots.W = 1916; CarDotsShots.H = 1027; CarDotsShots.PlayerAO.Set(true);
+            var ta = cam.targetTexture; string file = Path.Combine(Grass56.Root, "Screenshots", "grass56", name + ".png");
+            try { var t = CarDotsShots.Render(cam, Object.FindAnyObjectByType<PSXCameraOutput>(FindObjectsInactive.Include), true); File.WriteAllBytes(file, t.EncodeToPNG()); Object.DestroyImmediate(t); }
+            finally { CarDotsShots.PlayerAO.Restore(); CarDotsShots.W = w0; CarDotsShots.H = h0; cam.targetTexture = ta; }
+            ToJpg(file);
             cam.fieldOfView = f0;
         }
 

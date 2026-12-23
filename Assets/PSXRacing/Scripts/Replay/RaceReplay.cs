@@ -256,6 +256,7 @@ namespace PSXRacing
         void Awake() => Instance = this;
         void OnDestroy()
         {
+            HoldClock(false);   // (never leave the next scene a stopped clock)
             if (Instance == this) Instance = null;
             if (playing) End();
         }
@@ -456,8 +457,16 @@ namespace PSXRacing
                 f.steerDeg = Mathf.DeltaAngle(0f, c.wheelHubs[0].localEulerAngles.y);
             if (c.wheelMeshes != null && c.wheelMeshes.Length >= 4)
             {
-                f.roll0 = RollOf(c.wheelMeshes[0]); f.roll1 = RollOf(c.wheelMeshes[1]);
-                f.roll2 = RollOf(c.wheelMeshes[2]); f.roll3 = RollOf(c.wheelMeshes[3]);
+                if (CarController.WheelTurn136)
+                {
+                    f.roll0 = RollOf(c.wheelMeshes[0]); f.roll1 = RollOf(c.wheelMeshes[1]);
+                    f.roll2 = RollOf(c.wheelMeshes[2]); f.roll3 = RollOf(c.wheelMeshes[3]);
+                }
+                else   // the step's own angle: the mesh stands wherever the last picture drew it (CarController.Update)
+                {
+                    f.roll0 = c.WheelMeshDeg(0); f.roll1 = c.WheelMeshDeg(1);
+                    f.roll2 = c.WheelMeshDeg(2); f.roll3 = c.WheelMeshDeg(3);
+                }
             }
             float slideF = 0f, slideR = 0f; bool grounded = false, onRoad = false;
             if (c.wheelContacts != null)
@@ -490,8 +499,32 @@ namespace PSXRacing
             return f;
         }
 
-        static float RollOf(Transform mesh) =>
-            mesh != null ? Mathf.DeltaAngle(0f, mesh.localEulerAngles.x) : 0f;
+        /// <summary>The wheel's turn, -180..180. Read off the quaternion: the
+        /// euler x folds at 90 degrees (Euler(120, 0, 0) reads back as 60 with
+        /// the other two at 180), so every replay's wheels rocked to and fro
+        /// instead of turning (12-22).</summary>
+        public static float RollOf(Transform mesh)
+        {
+            if (mesh == null) return 0f;
+            var q = mesh.localRotation;
+            return Mathf.DeltaAngle(0f, 2f * Mathf.Atan2(q.x, q.w) * Mathf.Rad2Deg);
+        }
+
+        /// <summary>
+        /// Between two samples a wheel has turned the way the CAR went, not the
+        /// shorter way round: from about 65 mph it does more than half a turn in
+        /// 1/30 s, and the shorter way is backwards. The whole turns come from
+        /// the road speed; a standing wheel (locked) stays the nearer way.
+        /// </summary>
+        static float RollBetween(float a, float b, float u, float mps, float seconds, bool left) =>
+            a + RollStep(a, b, mps, seconds, left) * u;
+        static float RollStep(float a, float b, float mps, float seconds, bool left)
+        {
+            float d = Mathf.DeltaAngle(a, b);
+            float road = mps * seconds / 0.32f * Mathf.Rad2Deg * (left ? -1f : 1f);
+            if (Mathf.Abs(d) > 0.02f) d += 360f * Mathf.Round((road - d) / 360f);
+            return d;
+        }
 
         // ------------------------------------------------------------------
         //  Playback
@@ -577,9 +610,9 @@ namespace PSXRacing
                 clusterWasActive = cluster.activeSelf;
                 cluster.SetActive(false);
             }
-            // The blur is the DRIVER's speed; a trackside lens is standing still.
+            // The blur is the speed of the lens: none beside the road, the car's where the lens rides on it.
             speedBlur = Object.FindFirstObjectByType<SpeedBlur>();
-            if (speedBlur != null) speedBlur.suspended = true;
+            BlurOfLens();
             TouchControls.Instance?.SetReplayMode(true);
 
             Seek(0f, hard: true);
@@ -603,6 +636,7 @@ namespace PSXRacing
         {
             if (!playing) return;
             playing = false;
+            HoldClock(false);
             EndedFrame = Time.frameCount;
             foreach (var tr in tracks)
             {
@@ -634,7 +668,8 @@ namespace PSXRacing
                 ChaseCamera.PreviewView(savedView);
             }
             if (cluster != null) cluster.SetActive(clusterWasActive);
-            if (speedBlur != null) speedBlur.suspended = false;
+            if (speedBlur != null) speedBlur.ReplayLeft();
+            speedBlur = null;
             TouchControls.Instance?.SetReplayMode(false);
         }
 
@@ -663,6 +698,7 @@ namespace PSXRacing
                         (touch != null && touch.ContinuePressed);
             if (exit)
             {
+                paused = false; HoldClock(false);
                 if (ExitHook != null && ExitHook()) return;
                 End(); return;
             }
@@ -716,7 +752,90 @@ namespace PSXRacing
 
             // The readers run in Update too, in no defined order against this
             // one, so the fields are written here as well as on the step.
-            ApplyVisuals();
+            HoldClock(paused && PictureClock.On);
+            ApplyVisuals(PictureClock.On ? DrawnReplayTime() : replayTime);
+        }
+
+        // ------------------------------------------------------------------
+        //  A PAUSED REPLAY IS A PAUSE (2026-12-23; owner, PC137: "I feel like replays are the same way, rather than
+        //  being recordings."). Pausing one stopped the tape and nothing else: the game's clock ran on under it, so
+        //  the rain fell, the water and the clouds went by, the signals changed, the held slide kept smoking and the
+        //  lens shook at the speed the car was held at. The pause takes the game's clock with it now, as the pause
+        //  menu does; what is still drawn is PictureClock's business.
+        // ------------------------------------------------------------------
+        bool clockHeld;
+        /// <summary>A paused replay has the game's clock stopped (FocusGuard: do not start it again).</summary>
+        public static bool HoldsClock => Instance != null && Instance.clockHeld;
+
+        void HoldClock(bool want)
+        {
+            if (want)
+            {
+                clockHeld = true;
+                if (Time.timeScale != 0f) Time.timeScale = 0f;
+                if (!AudioListener.pause) AudioListener.pause = true;
+            }
+            else if (clockHeld)
+            {
+                clockHeld = false;
+                if (FocusGuard.Frozen) return;   // (its thaw starts both)
+                Time.timeScale = 1f;
+                AudioListener.pause = false;
+            }
+        }
+
+        /// <summary>THE RACE'S CLOCK for what the world does by itself (the signals, the gates' beacons, the wind that
+        /// carries the clouds, the road under the lens): the game's own time, and while a replay plays the time it was
+        /// when the moment on the screen was driven. A signal that was red when the car went by is red in the replay,
+        /// and is red there every time it is played. A tape at home counts from its first frame.</summary>
+        public static double SceneTime
+        {
+            get
+            {
+                var r = Instance;
+                if (!PictureClock.On || r == null || !r.playing) return Time.timeAsDouble;
+                return (TapePlayback.Active || r.recordT0 < 0f ? 0.0 : r.recordT0) + r.DrawnReplayTime();
+            }
+        }
+        /// <summary>The replay time the picture shows (between the physics steps).</summary>
+        public float DrawnTime => DrawnReplayTime();
+
+        /// <summary>The road's grade where car <paramref name="i"/> is at replay time t, off its own recorded track,
+        /// degrees; 0 where it hardly moves. The chase rig's, after a seek.</summary>
+        float GradeAt(int i, float t)
+        {
+            if (i < 0 || i >= tracks.Count || tracks[i].frames.Count == 0) return 0f;
+            Vector3 a = Sample(tracks[i], Mathf.Max(0f, t - 0.25f)).pos, b = Sample(tracks[i], Mathf.Min(Duration, t + 0.25f)).pos;
+            float h = new Vector2(b.x - a.x, b.z - a.z).magnitude;
+            return h < 1f ? 0f : Mathf.Atan2(b.y - a.y, h) * Mathf.Rad2Deg;
+        }
+
+        /// <summary>The picture was put somewhere else (a seek, another car, another lens): the chase rig goes straight
+        /// there, and in a pause the eases get a moment to arrive.</summary>
+        void Placed()
+        {
+            if (!PictureClock.On) return;
+            if (chase != null && chase.enabled) chase.SnapRig(GradeAt(focus, replayTime));
+            if (paused) PictureClock.Settle(1.5f, "the replay");
+        }
+
+        /// <summary>PSX_REPLAYBLUR=0: no blur in a replay at all, as PC138.</summary>
+        public static bool BlurInReplay = System.Environment.GetEnvironmentVariable("PSX_REPLAYBLUR") != "0";
+
+        /// <summary>The lens is another one now, or on another car, or at another moment (SpeedBlur.ReplayLens).</summary>
+        void BlurOfLens()
+        {
+            if (speedBlur == null || !playing) return;
+            bool stands = Mode == CamMode.Trackside || Mode == CamMode.Camcorder;
+            speedBlur.ReplayLens(BlurInReplay && !stands ? Focus : null);
+        }
+
+        /// <summary>Where the watched car was going and how fast, m/s, off its own recording.</summary>
+        public Vector3 FocusVelocity()
+        {
+            if (focus >= tracks.Count || tracks[focus].frames.Count < 2) return Vector3.zero;
+            float t = DrawnReplayTime(), a = Mathf.Max(0f, t - 0.05f), b = Mathf.Min(Duration, t + 0.05f);
+            return b - a < 0.01f ? Vector3.zero : (Sample(tracks[focus], b).pos - Sample(tracks[focus], a).pos) / (b - a);
         }
 
         void SetFocus(int i)
@@ -729,6 +848,8 @@ namespace PSXRacing
             {
                 chase.target = Focus.transform; chase.targetCar = Focus;
             }
+            BlurOfLens();
+            if (paused) Placed();
         }
 
         void SetMode(CamMode m, bool flash)
@@ -756,6 +877,8 @@ namespace PSXRacing
                 }
                 else if (trackside) ChaseCamera.PreviewView(ChaseCamera.View.Chase);
             }
+            BlurOfLens();
+            if (paused) Placed();
         }
 
         /// <summary>Jump the clock. A hard seek drops the interpolation
@@ -772,7 +895,8 @@ namespace PSXRacing
             }
             if (replayCam != null) replayCam.Retarget();
             if (camcorderCam != null && hard) camcorderCam.Retarget();
-            ApplyVisuals();
+            if (hard) { seated = true; Placed(); BlurOfLens(); }
+            ApplyVisuals(replayTime);
             ApplyCargo(replayTime);
             ApplyTraffic(replayTime, hard);
         }
@@ -798,8 +922,9 @@ namespace PSXRacing
                 tr.car.Body.MovePosition(f.pos);
                 tr.car.Body.MoveRotation(f.rot);
             }
+            seated = false;
             ApplyTraffic(replayTime, hard: false);
-            ApplyVisuals();
+            ApplyVisuals(replayTime);
         }
 
         /// <summary>Pose the traffic pool at replay time t: moved on the step
@@ -821,6 +946,7 @@ namespace PSXRacing
             }
             int k0 = i - tt.first, k1 = i + 1 - tt.first;
             int last = tt.Samples - 1;
+            float gap = i + 1 < times.Count ? Mathf.Max(1e-3f, times[i + 1] - times[i]) : 1f / SampleHz;
             for (int j = 0; j < tt.n; j++)
             {
                 if (k0 < 0 && k1 < 0) { tt.traffic.ShowReplay(j, false, default, Quaternion.identity, 0f, true); continue; }
@@ -828,8 +954,12 @@ namespace PSXRacing
                 var b = tt.poses[Mathf.Clamp(k1, 0, last) * tt.n + j];
                 if (k0 < 0) a = b;
                 if (a.on && b.on && (a.pos - b.pos).sqrMagnitude < TrafficJumpM * TrafficJumpM)
+                {
+                    // (the whole turns off the road it covered: the shorter way round ran backwards from about 65 mph)
+                    float turn = RollStep(a.spin, b.spin, Vector3.Dot(b.pos - a.pos, a.rot * Vector3.forward) / gap, gap, false);
                     tt.traffic.ShowReplay(j, true, Vector3.Lerp(a.pos, b.pos, u), Quaternion.Slerp(a.rot, b.rot, u),
-                                          Mathf.LerpAngle(a.spin, b.spin, u), hard);
+                                          a.spin + turn * u, hard);
+                }
                 else
                 {
                     var near = u < 0.5f ? a : b;
@@ -841,13 +971,16 @@ namespace PSXRacing
         /// <summary>Write the recorded state into the things that read the
         /// car: hubs, wheel meshes, body lean, and the controller fields the
         /// audio, lights and smoke look at.</summary>
-        void ApplyVisuals()
+        /// <param name="t">The replay time the picture shows: on the step the step's own, between two steps
+        /// <see cref="DrawnReplayTime"/> (the bodies are drawn a step behind; the gauges, the brake lamps, the wheels
+        /// and the body's lean led them by one).</param>
+        void ApplyVisuals(float t)
         {
             foreach (var tr in tracks)
             {
                 var c = tr.car;
                 if (c == null || tr.frames.Count == 0) continue;
-                var f = Sample(tr, replayTime);
+                var f = Sample(tr, t);
                 c.currentRPM = f.rpm;
                 c.currentGear = f.gear;
                 c.speedKmh = f.speedKmh;
@@ -998,12 +1131,16 @@ namespace PSXRacing
         /// the step's own and slides toward it over the frames between — so
         /// the load, which is written directly, samples the same moment or it
         /// leads the car by a step.</summary>
+        bool seated;
         float DrawnReplayTime()
         {
-            if (paused) return replayTime;
+            if (!PictureClock.On && paused) return replayTime;
+            // placed outright (a seek) and not stepped since: no interpolation, the pose is this moment's
+            if (PictureClock.On && seated) return replayTime;
             float dt = Time.fixedDeltaTime;
             float into = Mathf.Clamp(Time.time - Time.fixedTime, 0f, dt);
-            return Mathf.Clamp(replayTime - dt + into, 0f, Mathf.Max(0f, Duration));
+            float rate = PictureClock.On ? (Hold ? 0f : Rate) : 1f;   // (a deck scanning steps by its rate)
+            return Mathf.Clamp(replayTime + (into - dt) * rate, 0f, Mathf.Max(0f, Duration));
         }
 
         void LateUpdate()
@@ -1075,7 +1212,7 @@ namespace PSXRacing
             int i = IndexAt(t);
             float t0 = times[i], t1 = times[i + 1];
             float u = t1 > t0 ? Mathf.Clamp01((t - t0) / (t1 - t0)) : 0f;
-            return Lerp(tr.frames[i], tr.frames[i + 1], u);
+            return Lerp(tr.frames[i], tr.frames[i + 1], u, t1 - t0);
         }
 
         /// <summary>Largest sample index whose time is not past t. Evenly
@@ -1090,8 +1227,9 @@ namespace PSXRacing
             return i;
         }
 
-        public static Frame Lerp(Frame a, Frame b, float u)
+        public static Frame Lerp(Frame a, Frame b, float u, float gap = 1f / SampleHz)
         {
+            float mps = (a.forwardSpeed + b.forwardSpeed) * 0.5f;
             return new Frame
             {
                 pos = Vector3.Lerp(a.pos, b.pos, u),
@@ -1106,8 +1244,8 @@ namespace PSXRacing
                 forwardSpeed = Mathf.Lerp(a.forwardSpeed, b.forwardSpeed, u),
                 throttle = Mathf.Lerp(a.throttle, b.throttle, u),
                 brake = Mathf.Lerp(a.brake, b.brake, u),
-                roll0 = Mathf.LerpAngle(a.roll0, b.roll0, u), roll1 = Mathf.LerpAngle(a.roll1, b.roll1, u),
-                roll2 = Mathf.LerpAngle(a.roll2, b.roll2, u), roll3 = Mathf.LerpAngle(a.roll3, b.roll3, u),
+                roll0 = RollBetween(a.roll0, b.roll0, u, mps, gap, true), roll1 = RollBetween(a.roll1, b.roll1, u, mps, gap, false),
+                roll2 = RollBetween(a.roll2, b.roll2, u, mps, gap, true), roll3 = RollBetween(a.roll3, b.roll3, u, mps, gap, false),
                 slipF = Mathf.Lerp(a.slipF, b.slipF, u), slipR = Mathf.Lerp(a.slipR, b.slipR, u),
                 slideF = Mathf.Lerp(a.slideF, b.slideF, u), slideR = Mathf.Lerp(a.slideR, b.slideR, u),
                 gear = u < 0.5f ? a.gear : b.gear,
@@ -1183,6 +1321,9 @@ namespace PSXRacing
 
         /// <summary>Watch this car (a tape opens on the player's own).</summary>
         public void Watch(int i) => SetFocus(i);
+        /// <summary>The measuring run (PerfTour.Still.cs): its keys.</summary>
+        public void ToolPause(bool v) => paused = v;
+        public void ToolLens(CamMode m) => SetMode(m, flash: false);
 
         /// <summary>Feed synthetic frames straight in. Test only.</summary>
         public void InjectForTest(CarController car, List<float> t, List<Frame> frames)

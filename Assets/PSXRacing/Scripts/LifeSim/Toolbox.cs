@@ -81,6 +81,21 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>
+        /// THE COUNTER (the owner's rule, 2026-12-13: what is bought is bought in person, on site): tools are sold over a
+        /// mechanic's counter. Why one cannot be bought where the player stands now, or null. House menu off: null.
+        /// </summary>
+        public static string CounterRefusal(LifeState s)
+        {
+            if (!HomeMenu.On) return null;
+            var here = CarWhere.HerePlace(s);
+            return here != null && here.kind == PlaceKind.Mechanic ? null
+                 : "sold at " + CarWhere.MechanicName.ToLowerInvariant() + ", over the counter";
+        }
+
+        /// <summary>What the pages call: <see cref="Buy"/>, at the counter only.</summary>
+        public static string BuyAtCounter(LifeState s, string id) => CounterRefusal(s) ?? Buy(s, id);
+
+        /// <summary>
         /// How the car is standing. Owning a jack is not the same as being
         /// under the car: the tools say what the player COULD do, this says
         /// what they have actually done, and every underside check reads this

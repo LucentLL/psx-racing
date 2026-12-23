@@ -82,12 +82,128 @@ namespace PSXRacing.EditorTools
             finally
             {
                 SetDate(null);
-                MoonSky.On = System.Environment.GetEnvironmentVariable("PSX_MOON2") == "1";
+                MoonSky.On = System.Environment.GetEnvironmentVariable("PSX_MOON2") != "0";
                 Seasons.Forced = null; Seasons.Invalidate();
                 RaceHandoff.WeatherOverride = oldWeather;
                 SkyModePrefs.ToolSky = -1;
             }
             Debug.Log("[Moon] Screenshots written to Screenshots\\moon_*");
+        }
+
+        /// <summary>THE SHORT ONE (moon-1222): Lake Lure's road at the metres and nights the shipped exe was photographed at
+        /// (MOON2_SPOTS, metres), as the owner plays it - the computed sky, the PC tier, the display's own picture (PCLook) -
+        /// so a change to the disc is judged against PC136's frames from the same eye. A sky of clouds behind it on request
+        /// (MOON2_SKY=partly). MOON2_OUT = where the PNGs go.</summary>
+        public static void Look2()
+        {
+            string dir = Env("MOON2_OUT", System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "Screenshots"));
+            System.IO.Directory.CreateDirectory(dir);
+            int oldWeather = RaceHandoff.WeatherOverride;
+            CompileCheck();
+            try
+            {
+                stage = FarForestShots.Open("LakeLure");
+                if (stage == null) { Debug.LogError("[Moon] Lake Lure did not open"); return; }
+                cam = stage.cam; car = stage.player; dress = ""; sun = stage.sun;
+                SkyModePrefs.ToolSky = 1; MoonSky.On = true;
+                Dress("fall");
+                PCLook.On();
+                if (Env("MOON2_SKY", "clear") == "partly") { var wx = Seasons.Now; wx.sky = SkyKind.PartlyCloudy; Seasons.Forced = wx; }
+                int night = TimeOfDay.Night;
+                // name, hour, date (with a T: that minute), degrees across (0 = the game's rule)
+                var cases = new List<(string tag, int hour, string date, float across)>
+                {
+                    ("old", night, null, 0f),
+                    // one moon at one place, five sizes: 23 November, 98 %, 51 degrees up
+                    ("size088", night, "1999-11-23", 0.88f), ("size150", night, "1999-11-23", 1.5f), ("size180", night, "1999-11-23", 1.8f), ("size420", night, "1999-11-23", 4.2f),
+                    // the year's extremes on this road, by the rule and at PC136's size
+                    ("high_big_new", night, "1999-11-23", 0f), ("high_big_136", night, "1999-11-23", 3.31f), ("high_small_new", night, "1999-04-01", 0f), ("high_small_136", night, "1999-04-01", 2.59f),
+                    ("low_big_new", night, "1999-10-23T05:15", 0f), ("low_big_136", night, "1999-10-23T05:15", 3.81f), ("low_small_new", night, "1999-05-29T05:15", 0f), ("low_small_136", night, "1999-05-29T05:15", 3.15f),
+                    // the phases, the photograph's sky, and by day
+                    ("d1119_87", night, "1999-11-19", 0f), ("d1115_half", night, "1999-11-15", 0f), ("d1107_none", night, "1999-11-07", 0f), ("photo_d1023", night, "1999-10-23", 0f),
+                    ("dusk_d1212", TimeOfDay.Dusk, "1999-12-12", 0f), ("morning_d0801", TimeOfDay.Morning, "1999-08-01", 0f), ("noon_d1201", TimeOfDay.Noon, "1999-12-01", 0f),
+                };
+                string only = Env("MOON2_CASES", "");
+                float rule = MoonSky.BaseRadiusDeg;
+                int w = 3832, h = 2054;   // his window
+                foreach (string at in Env("MOON2_SPOTS", "1576").Split(','))
+                {
+                    int i = Mathf.Clamp(Mathf.RoundToInt(float.Parse(at, System.Globalization.CultureInfo.InvariantCulture) / Mathf.Max(0.5f, stage.path.spacing)), 2, stage.path.Count - 40);
+                    Vector3 t = stage.path.GetTangent(i), fwd = new Vector3(t.x, 0f, t.z).normalized;
+                    Place(stage.path.GetPoint(i), fwd);
+                    foreach (var c in cases)
+                    {
+                        if (only.Length > 0 && !("," + only + ",").Contains("," + c.tag + ",")) continue;
+                        SkyModePrefs.ToolSky = c.tag.StartsWith("photo") ? 0 : 1;
+                        MoonSky.On = c.tag != "old"; MoonSky.BaseRadiusDeg = rule; SetDate(c.date); Apply(c.hour);
+                        if (c.across > 0f)
+                        {
+                            MoonSky.BaseRadiusDeg = rule * c.across / (2f * MoonSky.ShownRadiusDeg(MoonSky.Last));
+                            Apply(c.hour);
+                        }
+                        float across = 2f * MoonSky.ShownRadiusDeg(MoonSky.Last);
+                        bool lit = TimeOfDay.At(c.hour).lightsOn;
+                        foreach (var l in car.GetComponentsInChildren<CarLights>(true)) l.PreviewBuild(lit, false);
+                        Chase(out Vector3 eye, out Quaternion look, out float fov);
+                        cam.transform.SetPositionAndRotation(eye, look); cam.fieldOfView = fov; cam.aspect = w / (float)h; cam.ResetProjectionMatrix();
+                        DynamicSky.PrimeClouds(eye);
+                        if (stage.sc != null) stage.sc.Configure(cam);
+                        CarLights.PushGlobals(); StreetLights.Push(eye, look * Vector3.forward);
+                        WetReflections.PreviewSet(cam, 1); SunShadows.RenderFor(cam);
+                        PCLook.Trees(cam);
+                        // where it stands in the picture, so that the crops are cut from numbers and not by eye
+                        Vector3 v = cam.WorldToViewportPoint(eye + MoonSky.Last.shownDir * 1000f);
+                        var pic = Shown(w, h);
+                        string file = System.IO.Path.Combine(dir, $"moon2_{at}_{c.tag}.png");
+                        System.IO.File.WriteAllBytes(file, pic.EncodeToPNG());
+                        Object.DestroyImmediate(pic);
+                        Debug.Log($"[Moon] LOOK2 {file}: {(c.tag == "old" ? "the old disc" : $"{across:0.00} deg across at pixel {v.x * w:0},{(1f - v.y) * h:0} (ahead {v.z > 0f}); " + MoonSky.Describe(MoonSky.Last))}, fov {fov:0.0}, clouds {Seasons.Now.sky}");
+                    }
+                    MoonSky.BaseRadiusDeg = rule;
+                }
+            }
+            catch (System.Exception e) { Debug.LogError("[Moon] LOOK2 threw " + e); }
+            finally
+            {
+                SetDate(null); Seasons.Forced = null; Seasons.Invalidate(); RaceHandoff.WeatherOverride = oldWeather; SkyModePrefs.ToolSky = -1;
+            }
+            Debug.Log("[Moon] LOOK2 DONE");
+        }
+
+        /// <summary>The display's own picture as <see cref="PCLook.Shot"/> makes it, but with the film grade OFF: the owner
+        /// plays with it off, and the shipped exe's frames these are laid beside were taken so.</summary>
+        static Texture2D Shown(int w, int h)
+        {
+            var output = Object.FindFirstObjectByType<PSXCameraOutput>();
+            var rt = new RenderTexture(w, h, 32, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Bilinear }; rt.Create();
+            var dst = new RenderTexture(w, h, 0, RenderTextureFormat.ARGB32); dst.Create();
+            CarDotsShots.PlayerAO.Set(true);
+            try
+            {
+                var req = new RenderPipeline.StandardRequest { destination = rt };
+                for (int k = 0; k < 2; k++) RenderPipeline.SubmitRenderRequest(cam, req);
+                var mat = output != null && output.display != null ? new Material(output.display.material) { hideFlags = HideFlags.HideAndDontSave } : null;
+                if (mat == null) Debug.LogWarning("[Moon] no display material: the bare render");
+                else
+                {
+                    mat.SetFloat("_ColorDepth", 8f); mat.SetFloat("_DitherStrength", 1f); mat.SetFloat("_Fxaa", 1f); mat.SetFloat("_Grade", 0f);
+                    var glow = Halation.Wanted(mat) ? Halation.BuildNow(rt) : null;
+                    Halation.Apply(mat, glow);
+                    Graphics.Blit(rt, dst, mat);
+                    Halation.Release(ref glow);
+                    Object.DestroyImmediate(mat);
+                }
+                RenderTexture.active = output != null && output.display != null ? dst : rt;
+                var t = new Texture2D(w, h, TextureFormat.RGB24, false);
+                t.ReadPixels(new Rect(0, 0, w, h), 0, 0); t.Apply();
+                return t;
+            }
+            finally
+            {
+                CarDotsShots.PlayerAO.Restore();
+                RenderTexture.active = null;
+                rt.Release(); dst.Release(); Object.DestroyImmediate(rt); Object.DestroyImmediate(dst);
+            }
         }
 
         static void Venue(string venue, bool quick)
@@ -144,7 +260,7 @@ namespace PSXRacing.EditorTools
                 {
                     // the disc at three sizes, from the same eye
                     float keep = MoonSky.BaseRadiusDeg;
-                    foreach (float r in new[] { 0.95f, 1.9f })
+                    foreach (float r in new[] { 0.26f, 0.60f })
                     {
                         MoonSky.BaseRadiusDeg = r; Apply(c.hour);
                         Pair($"moon_{venue}_{c.tag}_r{Mathf.RoundToInt(r * 100f)}", "new", road, fwd, c.hour, 1080, false, s.shownDir);

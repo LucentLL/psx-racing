@@ -19,8 +19,9 @@ namespace PSXRacing.LifeSim
         string evView = "";
         bool evConfirmWithdraw;
         /// <summary>The block (Duty.Ord) in which the player chose the event
-        /// race over a club race due at the same time; -1 = none.</summary>
-        int evOverClubOrd = -1;
+        /// race over a club race due at the same time; -1 = none.
+        /// (Static: DRIVE THERE carries the choice down the street to the line's own page.)</summary>
+        static int evOverClubOrd = -1;
 
         bool EventOverClub => evOverClubOrd == Duty.NowOrd(S);
 
@@ -71,6 +72,7 @@ namespace PSXRacing.LifeSim
         {
             if (tab != "events" || string.IsNullOrEmpty(evView)) return false;
             evView = "";
+            if (evFromCalendar) { evFromCalendar = false; tab = "main"; }   // MENUS-1222
             evConfirmWithdraw = false;
             Rebuild();
             return true;
@@ -128,45 +130,6 @@ namespace PSXRacing.LifeSim
             return null;
         }
 
-        /// <summary>The club list's EVENT STANDINGS: every club by event points.</summary>
-        void ClubStandingsBlock(ref float y)
-        {
-            if (!Events.On) return;
-            MenuKit.Label(body, "EVENT STANDINGS  ·  CLUB POINTS", MenuKit.Tiny, new Vector2(0.5f, 1f),
-                new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Accent, ColW, height: 26f, bold: true);
-            y -= 28f;
-            var st = Events.Standings(S);
-            float colW = (ColW - 20f) * 0.5f;
-            int rows = (st.Count + 1) / 2;
-            for (int i = 0; i < st.Count; i++)
-            {
-                var c = st[i].Key;
-                bool member = Clubs.IsMember(S, c);
-                string text = "#" + (i + 1) + "  " + c.name + "  " + st[i].Value + " PTS" +
-                              (member ? "  ·  YOURS " + Events.MyPointsOf(S, c.id) : "");
-                float x = ColL + (i % 2) * (colW + 20f);
-                MenuKit.FitOneLine(MenuKit.Label(body, text, MenuKit.Tiny, new Vector2(0.5f, 1f),
-                    new Vector2(x, y - (i / 2) * 26f), TextAnchor.MiddleLeft, member ? MenuKit.Good : Color.white,
-                    colW, height: 24f), colW);
-            }
-            y -= rows * 26f + 8f;
-        }
-
-        /// <summary>One club's event line for its page, or null when events are off.</summary>
-        string ClubEventLine(ClubDef c)
-        {
-            if (!Events.On || c == null) return null;
-            int rank = Events.StandingRank(S, c);
-            string line = "EVENT POINTS " + Events.PointsOf(S, c.id) + " (#" + rank + " OF " + Clubs.All.Length + ")";
-            if (Clubs.IsMember(S, c))
-            {
-                int mine = Events.MyPointsOf(S, c.id);
-                int next = (mine / Events.PointsPerPlace + 1) * Events.PointsPerPlace;
-                line += "  ·  YOURS " + mine + "  ·  NEXT PLACE UP AT " + next;
-            }
-            return line;
-        }
-
         /// <summary>The club race's page, when an event race is due in the same
         /// block: run the event instead (the club race is then a miss).</summary>
         void EventInsteadButton(ref float y, float vw)
@@ -196,6 +159,7 @@ namespace PSXRacing.LifeSim
 
         void BuildEventList()
         {
+            if (HomeMenu.On) { BuildEventListCards(); return; }   // MENUS-1222: LifeHomeScreen.EventCards.cs
             evConfirmWithdraw = false;
             float y = -14f;
             PageHeader(ref y, "EVENTS");
@@ -233,7 +197,7 @@ namespace PSXRacing.LifeSim
                 cards.Add(ev);
                 shown++;
             }
-            EvCardGrid(cards, x0, ref y, span, "Btn_EVENT_", id => { evView = id; evConfirmWithdraw = false; Rebuild(); });
+            EvCardGrid(cards, x0, ref y, span, "Btn_EVENT_", id => { evView = id; evFromCalendar = false; evConfirmWithdraw = false; Rebuild(); });
             if (street && hidden > 0)
                 Paragraph(shown == 0
                     ? "Nobody has told you where they run yet. Street rep " + Events.StreetListRep +
@@ -263,11 +227,9 @@ namespace PSXRacing.LifeSim
         /// and race blocks as its page on the computer (EvEventPage).</summary>
         void BuildEventPage(EventDef ev)
         {
-            float y = -14f;
-            MenuKit.Button(body, "<  ALL EVENTS", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, 220f), y),
-                new Vector2(220f, 40f), () => { evView = ""; evConfirmWithdraw = false; Rebuild(); }, 17);
-            y -= 50f;
-            EvEventPage(ev, ColL, ref y, ColW);
+            // (the strip's BACK, B and Escape go to the lists: EventsBack; the room is the race's)
+            float y = CdTight ? -8f : -12f;
+            EvEventPage(ev, ColL, ref y, ColW, BodyH - 8f);
         }
 
         /// <summary>Where one race of a running stands, in a word and a colour.</summary>
@@ -286,7 +248,7 @@ namespace PSXRacing.LifeSim
             if (p == Events.Dnf) return ("DID NOT FINISH", MenuKit.Bad);
             if (p == Events.Withdrawn) return ("WITHDRAWN", MenuKit.Dim);
             int day = Events.RaceDay(ev, n, r), slot = Events.RaceSlot(ev, r);
-            if (day == S.day && slot == S.slotIndex) return ("NOW - DRIVE OUT", MenuKit.Accent);
+            if (day == S.day && slot == S.slotIndex) return ("NOW", MenuKit.Accent);
             if (Duty.Ord(day, slot) < Duty.NowOrd(S)) return ("NO-SHOW", MenuKit.Bad);
             if (day == S.day) return ("TODAY", MenuKit.Accent);
             return ("SIGNED UP", MenuKit.Good);
@@ -310,6 +272,8 @@ namespace PSXRacing.LifeSim
             int hour = Events.HourFor(ev, d.entry.edition, d.race);
             int traffic = Events.TrafficFor(ev, t);
             var field = Events.FieldFor(ev, d.entry.edition, d.race);
+
+            if (!raceFromLine) { BuildHouseEventRace(d); return; }   // MENUS-1222: at home this is the event's own page (LifeHomeScreen.RacePage.cs)
 
             float y = -14f;
             PageHeader(ref y, ev.shortName + " · RACE " + (d.race + 1) + " OF " + ev.races.Length);
@@ -339,11 +303,11 @@ namespace PSXRacing.LifeSim
             for (int i = 0; i < d.race; i++) if (Events.PlaceOf(d.entry, i) != 1) bonusLive = false;
             Line(bonusLive ? "WIN EVERY RACE: BONUS " + MenuKit.Money(ev.bonus) : "NO BONUS THIS TIME - A RACE GOT AWAY",
                  bonusLive ? MenuKit.Accent : MenuKit.Dim);
+            // A CLUB RACE DUE AT ONCE: run one, and the other is a miss.
+            var club = Clubs.RaceDueNow(S);
             y = ly - 8f;
             y = Mathf.Min(y, top - mapSize - 10f);
 
-            // A CLUB RACE DUE AT ONCE: run one, and the other is a miss.
-            var club = Clubs.RaceDueNow(S);
             if (club != null)
             {
                 MenuKit.Button(body, "RUN THE " + club.shortName + " CLUB RACE INSTEAD", new Vector2(0.5f, 1f),
@@ -362,52 +326,20 @@ namespace PSXRacing.LifeSim
 
             var car = S.ActiveCar;
             string wrong = Events.CarRefusal(ev, car);
-            if (raceFromLine)
+            MenuKit.Label(body, "THE CAR YOU DROVE OUT  ·  " + Events.RuleWords(ev), MenuKit.Tiny, new Vector2(0.5f, 1f),
+                new Vector2(vx, y), TextAnchor.MiddleLeft, MenuKit.Dim, vw, height: 22f);
+            y -= 24f;
+            if (car != null) CarPickRow(ref y, vx, vw, car, true, wrong == null ? "QUALIFIES" : "WRONG CAR", null);
+            // AT THE LINE IN A CAR THE RULE TURNS AWAY: it cannot start,
+            // and it counts as a no-show (the clubs' rule for the wrong car).
+            if (wrong != null)
             {
-                MenuKit.Label(body, "THE CAR YOU DROVE OUT  ·  " + Events.RuleWords(ev), MenuKit.Tiny, new Vector2(0.5f, 1f),
-                    new Vector2(vx, y), TextAnchor.MiddleLeft, MenuKit.Dim, vw, height: 22f);
-                y -= 24f;
-                if (car != null) CarPickRow(ref y, vx, vw, car, true, wrong == null ? "QUALIFIES" : "WRONG CAR", null);
-                // AT THE LINE IN A CAR THE RULE TURNS AWAY: it cannot start,
-                // and it counts as a no-show (the clubs' rule for the wrong car).
-                if (wrong != null)
-                {
-                    string line = Events.MarkWrongCar(S, d, wrong);
-                    if (line != null) { LifeSimManager.Save(); Toast(line); }
-                }
-            }
-            else
-            {
-                MenuKit.Label(body, "PICK A CAR  ·  " + Events.RuleWords(ev), MenuKit.Tiny, new Vector2(0.5f, 1f),
-                    new Vector2(vx, y), TextAnchor.MiddleLeft, MenuKit.Dim, vw, height: 22f);
-                y -= 24f;
-                foreach (var owned in S.cars)
-                {
-                    var captured = owned;
-                    bool fits = Events.CarRefusal(ev, owned) == null;
-                    CarPickRow(ref y, vx, vw, owned, owned.id == S.activeCar, fits ? "QUALIFIES" : "WRONG CAR",
-                        CarWhere.Away(S, owned) ? null : (UnityEngine.Events.UnityAction)(() =>
-                        {
-                            S.activeCar = captured.id;
-                            LifeSimManager.Save();
-                            Rebuild();
-                        }));
-                }
+                string line = Events.MarkWrongCar(S, d, wrong);
+                if (line != null) { LifeSimManager.Save(); Toast(line); }
             }
             y -= 6f;
 
             float bw = Mathf.Min(vw, 560f);
-            if (!raceFromLine)
-            {
-                MenuKit.Para(body,
-                    "SIGNED UP. DRIVE out in a car it takes before the " + LifeRules.SlotNames[S.slotIndex] +
-                    " block ends - the line at the end of the street starts it. Miss it, or turn up in the wrong car, " +
-                    "and it is a no-show: no prize, the entry kept, rep lost.",
-                    MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(vx + vw * 0.5f, y - 2f), out float h,
-                    TextAnchor.UpperCenter, wrong == null ? MenuKit.Accent : MenuKit.Bad, vw);
-                y -= h + 6f;
-                return;
-            }
 
             bool carGone = CarWhere.Away(S, car);
             bool lowFuel = car != null && car.fuel <= LifeRules.RequiredFuelPct(t, car);

@@ -50,6 +50,9 @@ namespace PSXRacing
         SettingsPages P => pages ?? SettingsPages.Main;
 
         public bool IsOpen { get; private set; }
+        static int openPages;
+        /// <summary>A settings page is up somewhere (PictureClock: what is changed on it settles behind it).</summary>
+        public static bool AnyOpen => openPages > 0;
         /// <summary>The frame this page closed on: B / Escape on that frame was
         /// the press that closed it, and must not also back the host out.</summary>
         public int ClosedFrame { get; private set; } = -1;
@@ -100,7 +103,7 @@ namespace PSXRacing
         public void OpenPage(int at)
         {
             if (IsOpen) { ShowPage(at, false); return; }
-            IsOpen = true;
+            IsOpen = true; openPages++;
             Cursor.lockState = CursorLockMode.None;
             Cursor.visible = true;
             MenuKit.EnsureEventSystem();
@@ -120,7 +123,7 @@ namespace PSXRacing
         public void Close()
         {
             if (!IsOpen) return;
-            IsOpen = false;
+            IsOpen = false; openPages = Mathf.Max(0, openPages - 1);
             ClosedFrame = Time.frameCount;
             if (credits != null && credits.IsOpen) credits.Close();
             if (sub != null && sub.IsOpen) sub.Close();

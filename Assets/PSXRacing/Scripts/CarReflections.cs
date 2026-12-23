@@ -344,6 +344,9 @@ namespace PSXRacing
                 return;
             }
             if (!Ensure()) return;
+            // A paused picture keeps the paint it was paused with: the sets went on being drawn, the first from where the
+            // car had stopped, and the paint changed under the eye. (A LAB row, a seek: they are drawn again for a moment.)
+            if (drawn >= 6 && PictureClock.Standing) { pausedSet = false; PushEye(ch.targetCar.transform); return; }
             var view = ch.GetComponent<Camera>();
             if (view == null) view = Camera.main;
             // A cold start fills every face before the paint sees any of it.
@@ -354,11 +357,18 @@ namespace PSXRacing
             int n = drawn < 6 ? 6
                   : ViewRatePrefs.Auto(ViewRatePrefs.View.CarReflections) ? ExtraViews.ProbeFaces(Time.frameCount)
                   : ViewRatePrefs.ProbeFaces();
+            // Something was changed in a pause: one whole set at once, from where the car stands, then as ever. The set begun
+            // on the road was finished first, a face a frame, and the paint changed twice.
+            if (!PictureClock.Stopped) pausedSet = false;
+            else if (!pausedSet && drawn >= 6) { pausedSet = true; next = 0; n = 6; }
             if (n <= 0) return;
             // (perf-1221, LAB "refldirect") drawn in the view's own render instead: CarReflections.Direct.cs
             if (DirectOk && view != null) { QueueDirect(ch.targetCar.transform, view, n); return; }
             RenderAround(ch.targetCar.transform, view, n);
         }
+
+        /// <summary>The whole set of this pause's change is drawn (<see cref="PictureClock.Settle"/>).</summary>
+        bool pausedSet;
 
         /// <summary>Draw <paramref name="n"/> of the six views round
         /// <paramref name="car"/> (the car hidden); when they complete a set,

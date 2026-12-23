@@ -640,7 +640,7 @@ namespace PSXRacing
         void OnEnable()
         {
             if (!all.Contains(this)) all.Add(this);
-            bornAt = Time.unscaledTime;
+            bornAt = PictureClock.Arrivals;
             Refresh();
             UpdateLensBirth();
         }
@@ -654,7 +654,7 @@ namespace PSXRacing
         void UpdateLensBirth()
         {
             if (!Application.isPlaying || !LightLook.CarPointsAtStart) return;
-            float k = Mathf.Clamp01((Time.unscaledTime - bornAt) / HeadBirthS);
+            float k = Mathf.Clamp01((PictureClock.Arrivals - bornAt) / HeadBirthS);
             if (k >= 1f && lensBirthDone) return;
             if (lensBlock == null) lensBlock = new MaterialPropertyBlock();
             float v = k * k * (3f - 2f * k);
@@ -746,7 +746,7 @@ namespace PSXRacing
             }
             windLastPos = pos;
             windHavePos = true;
-            if (WeatherFx.CarRain <= 0f && WeatherFx.CarSnow <= 0f) return;
+            if (WeatherFx.CarRain <= 0f && WeatherFx.CarSnow <= 0f && !CarSnow.Active) return;
             float speed = windVel.magnitude;
             float wind = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(WindNoneMps, WindFullMps, speed));
             Vector3 air = speed > 0.5f ? -windVel / speed : -transform.forward;
@@ -756,7 +756,9 @@ namespace PSXRacing
             windAirSet = airCar;
             // re-base the streaks' clock where it is now, then run it at this
             // speed's rate: continuous, so the pattern never jumps
-            float now = Time.timeSinceLevelLoad;
+            // (the clock the shader counts by: URP's _Time is the time since the START, not since the level was loaded -
+            // with the level's, the pattern jumped at every change of speed by all the time spent before this race)
+            float now = PictureClock.On ? PictureClock.ShaderTime : Time.timeSinceLevelLoad;
             blowClk += blowRate * (now - blowT0);
             blowT0 = now;
             blowRate = Mathf.Lerp(BlowRateLo, BlowRateHi, wind);
@@ -866,6 +868,8 @@ namespace PSXRacing
             else if (faceShown && (Time.frameCount & 31) == (plateId & 31)) ApplyPlate(false);   // the lamp, the player's new plate
             UpdateGloss();
             UpdateWind(Time.deltaTime);
+            CarSnow.Tick();
+            UpdateSnow(Time.deltaTime);   // (snowcar-1222) this car's own snow
 
             // Once per frame for the whole field, by whichever car runs first.
             if (pushedFrame != Time.frameCount)
@@ -878,7 +882,8 @@ namespace PSXRacing
                 Shader.SetGlobalVector(PaintGloss.CarDropsId, new Vector4(
                     // (rain-1214, RainRule) fewer beads on a car in light rain
                     WeatherFx.CarRain * (RainRule.On && Rain2.On ? RainRule.BodyBeads(RainRule.RateOf(Rain2.RainNow)) : 1f),
-                    WeatherFx.CarSnow, Rain2.On && Rain2.CarGlass ? 1f : 0f, 0f));
+                    // (snowcar-1222) the new snow has its own level per car (CarSnow): here only whether it snows
+                    CarSnow.On ? (WeatherFx.Snowing ? 1f : 0f) : WeatherFx.CarSnow, Rain2.On && Rain2.CarGlass ? 1f : 0f, 0f));
             }
         }
 
@@ -1256,7 +1261,7 @@ namespace PSXRacing
             scoredCount = 0;
             int carsMax = CarsMax;
             int cap = carsMax + 1;
-            float now = Time.unscaledTime;
+            float now = PictureClock.Arrivals;
             for (int i = 0; i < sorted.Count; i++)
             {
                 var tr = sorted[i].transform;
@@ -1348,7 +1353,7 @@ namespace PSXRacing
                 if (dist >= HeadEndNow) continue;
                 float vf = StreetLights.ViewFactor(d, dist, HeadAimRadiusM, fwd);
                 float s = dist * (1f + (vf - 1f) * HeadViewPenalty / StreetLights.ViewPenalty);
-                s += HeadBirthM * (1f - Mathf.Clamp01((Time.unscaledTime - l.bornAt) / HeadBirthS));   // (bornAt is on the real clock, as ScoreCars reads it)
+                s += HeadBirthM * (1f - Mathf.Clamp01((PictureClock.Arrivals - l.bornAt) / HeadBirthS));   // (bornAt is on the real clock, as ScoreCars reads it)
                 if (s >= HeadCapNow) continue;
                 int hk = HeldIndex(l);
                 if (l == own && (tr.position - eye).sqrMagnitude < HoldOwnNearM * HoldOwnNearM) s = -1e6f;

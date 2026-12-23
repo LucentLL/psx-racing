@@ -67,6 +67,44 @@ namespace PSXRacing
         /// instrument.</summary>
         public static string Suffix => Mph ? " mph" : " km/h";
 
+        /// <summary>A distance on a page, in the unit that goes with the speed: "4.3 mi" or "6.9 km"; short ones in feet or metres.</summary>
+        public static string Distance(float metres, string format = "0.0") =>
+            metres < 1000f ? (Mph ? Mathf.RoundToInt(metres / 0.3048f).ToString("N0") + " ft" : Mathf.RoundToInt(metres) + " m")
+                           : (Mph ? metres / 1609.344f : metres / 1000f).ToString(format) + (Mph ? " mi" : " km");
+
+        /// <summary>
+        /// How far it still is, for a glance while driving: "450 ft" in fifties, then "0.2 mi"; or "640 m" in tens, then
+        /// "1.2 km". The key changes only when the words do, so a HUD can compare an int and leave its text alone.
+        /// </summary>
+        public static int RangeKey(float metres)
+        {
+            metres = Mathf.Max(0f, metres);
+            if (!Mph)
+            {
+                int tens = Mathf.RoundToInt(metres / 10f) * 10;
+                return tens >= 1000 ? 200000 + Mathf.RoundToInt(metres / 100f) : 100000 + tens;
+            }
+            int feet = Mathf.RoundToInt(metres / 0.3048f / 50f) * 50;
+            return feet >= 1000 ? 300000 + Mathf.RoundToInt(metres / 160.9344f) : feet;
+        }
+
+        public static string RangeText(int key) =>
+            key < 100000 ? key + " ft" : key < 200000 ? (key - 100000) + " m"
+            : ((key % 100000) / 10f).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + (key < 300000 ? " km" : " mi");
+
+        public static string Range(float metres) => RangeText(RangeKey(metres));
+
+        /// <summary>"6.3 km" and "1,040 m" inside a sentence of the catalog, in the player's unit (feet to the nearest ten).</summary>
+        public static string Prose(string s)
+        {
+            if (!Mph || string.IsNullOrEmpty(s)) return s;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            s = System.Text.RegularExpressions.Regex.Replace(s, @"(\d+(?:\.\d+)?) km\b",
+                m => (float.Parse(m.Groups[1].Value, inv) * MphPerKmh).ToString("0.0", inv) + " miles");
+            return System.Text.RegularExpressions.Regex.Replace(s, @"(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+) m\b",
+                m => (Mathf.RoundToInt(float.Parse(m.Groups[1].Value.Replace(",", ""), inv) / 3.048f) * 10).ToString("N0", inv) + " ft");
+        }
+
         public static void Toggle() => Mph = !Mph;
     }
 }

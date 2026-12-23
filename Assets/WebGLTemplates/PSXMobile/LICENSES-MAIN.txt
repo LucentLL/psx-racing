@@ -19,6 +19,11 @@ Liftback 95 car model (the Integra Type R DC2s): adapted from "1995 Honda Integr
   https://creativecommons.org/licenses/by-nc-sa/4.0/
   In: Art/Car/Models/liftback_95
 
+Engine icon in the parts shop: drawn from "Disassembled V8 Engine Block" by Tomaso (https://sketchfab.com/Tomasoo), CC BY 4.0; parts moved and simplified into a one-colour drawing for this game
+  Licence: CC BY 4.0
+  https://creativecommons.org/licenses/by/4.0/
+  In: Resources/PartIcons/tile_engine.png
+
 Contains information from OpenStreetMap, which is made available here
 under the Open Database License (ODbL): https://www.openstreetmap.org/copyright
 

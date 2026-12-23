@@ -223,7 +223,7 @@ namespace PSXRacing.EditorTools
                     if (Vector3.Dot(n, N) >= cone) near.Add(t);
                 }
                 var face = GlassPatches(near, weld, P, tris, N);
-                if (GlassPartRule) face = GlassPart(face, P, tris, log, side);
+                if (GlassPartRule) face = FlatPiece(GlassPart(face, P, tris, log, side), weld, P, tris, log, side);
                 N = Normal(face, P, tris, out Vector3 C);
                 Vector3 A = Vector3.Cross(Vector3.up, N);
                 if (A.sqrMagnitude < 1e-6f) { log.Append($"   {(side < 0 ? "L" : "R")}: glass faces up/down\n"); continue; }
@@ -243,11 +243,14 @@ namespace PSXRacing.EditorTools
                 if (ha < 0.025f || hb < 0.015f) { log.Append($"   {(side < 0 ? "L" : "R")}: glass too small {ha * 200f:0.0}x{hb * 200f:0.0} cm\n"); continue; }
                 // The frame's centre on the rearmost point's plane; the
                 // picture maps across and up it, whatever the glass's depth.
-                Vector3 F = C + A * ((a0 + a1) * 0.5f) + B * ((b0 + b1) * 0.5f) + N * (n1 + Proud);
+                Vector3 mid = C + A * ((a0 + a1) * 0.5f) + B * ((b0 + b1) * 0.5f);
+                float proud = Proud + PaneBefore(near, face, P, tris, N, A, B, mid, ha, hb, n1);
+                if (proud > Proud) log.Append($"   {(side < 0 ? "L" : "R")}: a second pane {(proud - Proud) * 1000f:0.0} mm before the glass - the picture stands off that one\n");
+                Vector3 F = mid + N * (n1 + proud);
                 var glass = new Vector3[face.Count * 3];
                 for (int i = 0; i < face.Count; i++)
                     for (int k = 0; k < 3; k++)
-                        glass[i * 3 + k] = inv * (P[tris[face[i] + k]] + N * Proud - off);
+                        glass[i * 3 + k] = inv * (P[tris[face[i] + k]] + N * proud - off);
 
                 var f = new Found
                 {
@@ -289,6 +292,30 @@ namespace PSXRacing.EditorTools
                 else log.Append($"   the two glasses differ ({result[0].w * 100f:0.0} / {result[1].w * 100f:0.0} cm) and the bigger does not fit the other housing\n");
             }
             return result;
+        }
+
+        /// <summary>(cars2-1222) A SECOND PANE BEFORE THE GLASS, metres. The '97 lux coupe's mirrors carry two parallel
+        /// faces 5 mm apart: the picture, stood 5 mm off the inner one, lay in the outer one and was hidden by it (blank
+        /// grey glass from the seat). A pane counts when it is parallel to the glass, inside its oval, at most 2 cm
+        /// before it and covers at least half of it; else 0, so every other shell's row stays as it was.</summary>
+        static float PaneBefore(List<int> near, List<int> face, Vector3[] P, int[] tris, Vector3 N, Vector3 A, Vector3 B, Vector3 mid, float ha, float hb, float n1)
+        {
+            var own = new HashSet<int>(face);
+            float glass = 0f, pane = 0f, far = 0f;
+            foreach (int t in face) glass += Vector3.Cross(P[tris[t + 1]] - P[tris[t]], P[tris[t + 2]] - P[tris[t]]).magnitude * 0.5f;
+            foreach (int t in near)
+            {
+                if (own.Contains(t)) continue;
+                Vector3 p = P[tris[t]], x = Vector3.Cross(P[tris[t + 1]] - p, P[tris[t + 2]] - p);
+                if (Vector3.Dot(x.normalized, N) < 0.98f) continue;
+                Vector3 r = (p + P[tris[t + 1]] + P[tris[t + 2]]) / 3f - mid;
+                float ea = Vector3.Dot(r, A) / ha, eb = Vector3.Dot(r, B) / hb;
+                if (ea * ea + eb * eb > 0.95f) continue;   // the glass's oval: its box's corners hold the housing's lip
+                float before = Vector3.Dot(r, N) - n1;
+                if (before < 0.0005f || before > 0.02f) continue;
+                pane += x.magnitude * 0.5f; far = Mathf.Max(far, before);
+            }
+            return pane >= glass * 0.5f ? far : 0f;
         }
 
         /// <summary>The glass among the mirror's rearward faces: they join
@@ -489,6 +516,55 @@ namespace PSXRacing.EditorTools
             }
             log.Append($"   {(side < 0 ? "L" : "R")}: glass part {best.Count} of {face.Count} tris, {w * 100f:0.0}x{h * 100f:0.0} cm in the patch {wAll * 100f:0.0}x{hAll * 100f:0.0}\n");
             return best;
+        }
+
+        /// <summary>
+        /// (cars3-1222) THE GLASS IS ONE FLAT PIECE. On the Viper GTS the patch is the glass, the housing's rear rim and the face of the
+        /// stalk; the stalk makes the patch so tall that the glass part looked "too small in it", the whole patch was kept and the live
+        /// picture was painted on rim and stalk. So: pieces joined by welded corners with less than 8 degrees between their faces; when the
+        /// patch leaves the plane of its biggest piece (by 6 mm or 20 degrees) and that piece holds half of the area or more, it is the
+        /// glass. Tested on every row of the table: only the Viper's changes.
+        /// </summary>
+        static List<int> FlatPiece(List<int> face, int[] weld, Vector3[] P, int[] tris, StringBuilder log, float side)
+        {
+            int n = face.Count;
+            if (n < 2) return face;
+            var nn = new Vector3[n]; var ar = new float[n]; var comp = new int[n]; float all = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                int t = face[i];
+                var x = Vector3.Cross(P[tris[t + 1]] - P[tris[t]], P[tris[t + 2]] - P[tris[t]]);
+                ar[i] = x.magnitude * 0.5f; nn[i] = x.normalized; all += ar[i]; comp[i] = i;
+            }
+            int Find(int a) { while (comp[a] != a) a = comp[a]; return a; }
+            float cos8 = Mathf.Cos(8f * Mathf.Deg2Rad);
+            for (int i = 0; i < n; i++)
+                for (int j = i + 1; j < n; j++)
+                {
+                    if (Vector3.Dot(nn[i], nn[j]) <= cos8) continue;
+                    bool shares = false;
+                    for (int a = 0; a < 3 && !shares; a++)
+                        for (int b = 0; b < 3; b++)
+                            if (weld[tris[face[i] + a]] == weld[tris[face[j] + b]]) { shares = true; break; }
+                    if (shares) comp[Find(i)] = Find(j);
+                }
+            var area = new Dictionary<int, float>();
+            int big = Find(0);
+            for (int i = 0; i < n; i++) { int r = Find(i); area.TryGetValue(r, out float v); area[r] = v + ar[i]; }
+            foreach (var kv in area) if (kv.Value > area[big]) big = kv.Key;
+            if (area[big] < 0.5f * all) return face;
+            var piece = new List<int>();
+            for (int i = 0; i < n; i++) if (Find(i) == big) piece.Add(face[i]);
+            Vector3 N = Normal(piece, P, tris, out Vector3 C);
+            bool leaves = false;
+            for (int i = 0; i < n && !leaves; i++)
+            {
+                if (Vector3.Dot(nn[i], N) < 0.94f) leaves = true;
+                for (int k = 0; k < 3; k++) if (Mathf.Abs(Vector3.Dot(P[tris[face[i] + k]] - C, N)) > 0.006f) leaves = true;
+            }
+            if (!leaves) return face;
+            log.Append($"   {(side < 0 ? "L" : "R")}: the glass is the flat piece of {area[big] * 1e4f:0} cm2; {(all - area[big]) * 1e4f:0} cm2 of rim or stalk left out\n");
+            return piece;
         }
 
         static void Extents(List<int> sel, Vector3[] P, int[] tris, Vector3 N, out float w, out float h)

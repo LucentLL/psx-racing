@@ -215,6 +215,27 @@ namespace PSXRacing.EditorTools
             public Vector3 inward; public float a, toeY;
         }
 
+        /// <summary>(rockcrest-1223) PSX_ROCKCREST=0: the cut's top edge as it was. The relief's taper brought the rock back to the
+        /// crest over its last 0.7 m from up to 1.2 m further in, and the soil's lip hung half a metre in front of that: a roof along
+        /// the top of every cut, black under it from noon to evening, ending in a sharp dark tip where a cut runs out. Now the rock
+        /// near the top stands no further in than the crest over it, and the lip lies on it, widest at its foot.
+        /// Drawn rock, band solid and lip: a stage bake, no live row.</summary>
+        internal static readonly bool RockCrestOn = System.Environment.GetEnvironmentVariable("PSX_ROCKCREST") != "0";
+
+        /// <summary>How far behind the crest's line the rock may stand, <paramref name="under"/> metres below the crest: a shallow hollow
+        /// under the soil here and there (<paramref name="hollow"/> 0..1 along the cut; none anywhere read as a wall cut with a knife),
+        /// a deep one only where the face has the height for it.</summary>
+        static float CrestRoom(float under, float hollow) => 0.02f + 0.17f * hollow * Mathf.Clamp01(under / 0.45f) + 0.45f * Mathf.Max(0f, under - 0.9f);
+
+        /// <summary>(rockunder-1223) PSX_ROCKUNDER=0: the blocks' undersides as they were. A block of the relief ended inside one row (0.5 m),
+        /// up to a metre in front of the rock under it: a tenth of all rock faced down, 30 degrees and more, and each such facet stood as a
+        /// hard black square in the face. Now a row stands behind the row over it by a few centimetres at most: half the way the rock under
+        /// a block comes out, half the way the block goes back, by turns along the cut. Steps and ledges stay, nothing hangs.
+        /// Drawn rock and band solid alike: a stage bake, no live row.</summary>
+        internal static readonly bool RockUnderOn = System.Environment.GetEnvironmentVariable("PSX_ROCKUNDER") != "0";
+        /// <summary>How far a row may stand behind the one over it, per metre of height between them.</summary>
+        const float RockUnderSlope = 0.16f;
+
         /// <summary>The relief's columns over the faced chord ending at station <paramref name="k"/>, exactly as
         /// ReliefFace draws them (it draws these): shared by the drawn face and the cut's band solid (PSX_BANKSOLID),
         /// so the solid is built from the very vertices the player sees.</summary>
@@ -286,6 +307,32 @@ namespace PSXRacing.EditorTools
                     cdp[iu] = dpt;
                     cuv[iu] = new Vector2(a / 4.5f, (p.y - toeY) / 4.5f);
                 }
+                if (RockCrestOn)
+                {
+                    float xc = Vector3.Dot(csm[nu] - csm[0], inward);
+                    float hollow = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.42f, 0.72f, RNoise(a / 3.7f, 0.29f, seed + 93) * 0.7f + RNoise(a / 1.3f, 0.61f, seed + 97) * 0.3f));
+                    hollow *= endW * Mathf.InverseLerp(1.6f, 2.8f, csm[nu].y - (toeY + 0.5f));   // (none where the cut runs out: a dark tip)
+                    for (int iu = 1; iu < nu; iu++)
+                    {
+                        float more = Vector3.Dot(col[iu] - csm[0], inward) - xc - CrestRoom(csm[nu].y - col[iu].y, hollow);
+                        if (more <= 0f) continue;
+                        cdp[iu] -= more; col[iu] -= inward * more;
+                    }
+                }
+                if (RockUnderOn)
+                {
+                    var x = new float[nu + 1]; var back = new float[nu + 1];
+                    for (int iu = 0; iu <= nu; iu++) x[iu] = back[iu] = Vector3.Dot(col[iu] - csm[0], inward);
+                    float Slack(int iu) => RockUnderSlope * Mathf.Max(0f, col[iu + 1].y - col[iu].y);
+                    // the block goes back over the rock under it (over a car's height only; never behind the crest) ...
+                    for (int iu = 1; iu < nu; iu++)
+                        if (col[iu].y - (toeY + 0.5f) > 1.2f) back[iu] = Mathf.Min(Mathf.Max(x[iu], back[iu - 1] - Slack(iu - 1)), Mathf.Max(x[iu], x[nu]));
+                    // ... or the rock under it comes out
+                    float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.3f, 0.7f, RNoise(a / 2.9f, 0.47f, seed + 101)));
+                    for (int iu = 1; iu < nu; iu++) back[iu] = Mathf.Lerp(x[iu], back[iu], w);
+                    for (int iu = nu - 1; iu >= 1; iu--) back[iu] = Mathf.Min(back[iu], back[iu + 1] + Slack(iu));
+                    for (int iu = 1; iu < nu; iu++) { cdp[iu] += back[iu] - x[iu]; col[iu] += inward * (back[iu] - x[iu]); }
+                }
                 outCols.Add(new ReliefCol { p = col, uv = cuv, d = cdp, smooth = csm, inward = inward, a = a, toeY = toeY });
             }
             facing.Normalize();
@@ -307,6 +354,40 @@ namespace PSXRacing.EditorTools
             // (stage4, PSX_BANKSOLID: edgeAt = each station's tarmac edge height) the lip's quads within LipReachH
             // of the edge, as its collider
             var ctr = edgeAt != null ? new List<int>() : null;
+            CrestLipLists(v, uv, tr, ctr, crest, outw, faced, distAt, R, seed, edgeAt);
+            if (tr.Count == 0) return;
+            var mesh = new Mesh
+            {
+                indexFormat = UnityEngine.Rendering.IndexFormat.UInt32,
+                vertices = v.ToArray(), uv = uv.ToArray(), triangles = tr.ToArray(),
+            };
+            SaveMesh(mesh, "StageBankLip" + no);
+            var go = new GameObject("BankLip" + no);
+            go.transform.SetParent(parent, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = topMat;
+            go.isStatic = true;
+            if (ctr != null && ctr.Count > 0)
+            {
+                // the soil a car can reach, solid: its own triangles (uncompressed, so exactly where they are drawn
+                // to 16-bit precision), off the Solid layer - a mound the wheels ride onto
+                var cm = new Mesh
+                {
+                    indexFormat = UnityEngine.Rendering.IndexFormat.UInt32,
+                    vertices = v.ToArray(), triangles = ctr.ToArray(),
+                };
+                SaveMesh(cm, "BankLipColl" + no);
+                var lc = go.AddComponent<MeshCollider>();
+                lc.sharedMesh = cm;
+                lc.sharedMaterial = SlidePhys();
+                lipCollTris += ctr.Count / 3;
+            }
+        }
+
+        /// <summary>The lip's vertices and triangles (no scene: tools run it without the editor).</summary>
+        static void CrestLipLists(List<Vector3> v, List<Vector2> uv, List<int> tr, List<int> ctr, Vector3[] crest, Vector3[] outw,
+                                  bool[] faced, float[] distAt, int R, int seed, float[] edgeAt)
+        {
             float g = Mathf.Max(theme.groundTile, 0.01f);
             const int P = 5;
             for (int k = 1; k < R; k++)
@@ -333,7 +414,16 @@ namespace PSXRacing.EditorTools
                     w *= gate;
                     float rise = (0.15f + n1 * 0.95f) * w;
                     float over = (0.1f + n2 * 0.4f) * w;
-                    var col = new[]
+                    // (rockcrest) laid on the edge: its foot the farthest out, no underside for the road to see
+                    if (RockCrestOn) over = (0.10f + n2 * 0.16f) * w;
+                    var col = RockCrestOn ? new[]
+                    {
+                        C - I * (over + 0.03f) - Vector3.up * (0.06f + (0.14f + 0.42f * n2) * w),        // its foot, on the rock's face
+                        C - I * (over * 0.55f + 0.02f) + Vector3.up * (rise * 0.35f + 0.03f),            // the round of the edge; over a gap a hand's breadth of leaves on the seam
+                        C + I * (0.25f + 0.2f * n1) + Vector3.up * (rise - 0.15f * (1f - w)),            // the top
+                        C + I * 0.8f + Vector3.up * (rise * 0.6f - 0.1f - 0.15f * (1f - w)),
+                        C + I * 1.3f - Vector3.up * 0.45f,                                               // tucked into the rock top
+                    } : new[]
                     {
                         C - I * (over * 0.5f) - Vector3.up * (0.02f + (0.2f + 0.35f * n2) * w) + I * 0.05f,   // hanging down the face
                         C - I * over + Vector3.up * (rise * 0.55f),                                    // the nose
@@ -368,33 +458,6 @@ namespace PSXRacing.EditorTools
                             if (lo < edge + LipReachH) for (int q2 = t0; q2 < tr.Count; q2++) ctr.Add(tr[q2]);
                         }
                     }
-            }
-            if (tr.Count == 0) return;
-            var mesh = new Mesh
-            {
-                indexFormat = UnityEngine.Rendering.IndexFormat.UInt32,
-                vertices = v.ToArray(), uv = uv.ToArray(), triangles = tr.ToArray(),
-            };
-            SaveMesh(mesh, "StageBankLip" + no);
-            var go = new GameObject("BankLip" + no);
-            go.transform.SetParent(parent, false);
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            go.AddComponent<MeshRenderer>().sharedMaterial = topMat;
-            go.isStatic = true;
-            if (ctr != null && ctr.Count > 0)
-            {
-                // the soil a car can reach, solid: its own triangles (uncompressed, so exactly where they are drawn
-                // to 16-bit precision), off the Solid layer - a mound the wheels ride onto
-                var cm = new Mesh
-                {
-                    indexFormat = UnityEngine.Rendering.IndexFormat.UInt32,
-                    vertices = v.ToArray(), triangles = ctr.ToArray(),
-                };
-                SaveMesh(cm, "BankLipColl" + no);
-                var lc = go.AddComponent<MeshCollider>();
-                lc.sharedMesh = cm;
-                lc.sharedMaterial = SlidePhys();
-                lipCollTris += ctr.Count / 3;
             }
         }
 
