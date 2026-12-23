@@ -833,7 +833,7 @@ namespace PSXRacing.City
                     if (run7 > 1e-4f) for (int q = (h0.seg + 1) % M7, st7 = 0; st7 <= M7; q = (q + 1) % M7, st7++) { if (Fw7(Pos(h0), q) >= run7) break; S7.Add(rg7[q]); }
                     for (int k = eR[j]; k <= rowK[j]; k++) if (hr[j][k].ok) S7.Add(hr[j][k].p);
                     for (int q = S7.Count - 1; q > 0; q--) if ((S7[q] - S7[q - 1]).sqrMagnitude < 1e-4f) S7.RemoveAt(q);
-                    SpCloseMouths(S7);
+                    SpCloseMouths(S7); S7 = SpRound(S7, false);   // (ROADSALL) a corner is a curve, not three chords
                     float reach7 = Mathf.Max((a.C[k0] - dc).magnitude, (b.C[rowK[j]] - dc).magnitude) + 10f;
                     foreach (var p in S7) if ((p - dc).magnitude > reach7 || (p - dc).magnitude > disc - 0.75f) { why = "a paved opening the map lacks (a drive, a lot) between two arms"; return null; }
                     Vector2 Tan7(JunctionOutline.Arm z, int k) => (z.C[Mathf.Min(k + 2, z.C.Count - 1)] - z.C[Mathf.Max(k - 2, 0)]).normalized;
@@ -885,6 +885,7 @@ namespace PSXRacing.City
             }
             string fit = JunctionOutline.FitRows(res);
             if (fit != null) { why = fit; return null; }
+            SpUnloop(ring, res);
             // holes: a grass island wholly inside the patch stays (an island crossing its edge: fallback)
             var holes = new List<List<Vector2>>();
             for (int r = 1; r < rings.Count; r++)
@@ -1098,7 +1099,7 @@ namespace PSXRacing.City
                     for (int j = 0; j < throughStrips.Count && !hit; j++)
                     {
                         if (j == i) continue; var B = throughStrips[j];
-                        if (B.armA == A.armA || B.armB == A.armA || B.armA == -3) continue; if (end9 && Of9(A.armA) && Of9(B.armA)) continue;
+                        if (B.armA == A.armA || B.armB == A.armA || B.armA == -3) continue; if (end9 && Of9(A.armA) && Of9(B.armA)) continue; if (SpRunsOn(A, B)) continue;
                         if (A.x1 < B.x0 || B.x1 < A.x0 || A.z1 < B.z0 || B.z1 < A.z0) continue;
                         for (int qb = 0; qb + 1 < B.c.Count && qb < B.paint.Count && !hit; qb++)
                             if (B.paint[qb] && SpSegX(A.c[qa], A.c[qa + 1], B.c[qb], B.c[qb + 1])) hit = true;
@@ -1109,6 +1110,7 @@ namespace PSXRacing.City
         }
         public static int SpCarryCut, SpMarkLaneCut;
         static bool SpMarkLaneHit(bool hit) { if (hit) SpMarkLaneCut++; return hit; }
+        public static System.Text.StringBuilder SpCarryTell;   // (tools)
         static void SpCarryLinesCore(CityMap map, Trims trims, JunctionSurfaces.Built js, Vector3 origin)
         {
             if (!ThroughPaintOn || trims.control == null) return;
@@ -1161,6 +1163,7 @@ namespace PSXRacing.City
                     }
                     bool nine = spHost9a >= 0 && (fork || a.id == spHost9a || a.id == spHost9b) && (cut9 > 0f || (fromA ? sOld : e.length - sOld) < 1f);   // (ROADSALL) the line's place on the one curve, met at the node
                     float meet7 = !nine && SpOneLinesOn && host && edgeLn && oldEdge < 1f ? SpEdgeMeet(map, js, e, la, spl ? SpSplitOther(map, js, a.id, la, sT, sH1, sH2) : a.id == hostA ? hostB : hostA) : 0f;
+                    bool far9 = edgeLn && !host && !fork && SpFarLine(map, e, n, la.lat); if (far9) SpAwayThrough++;   // (ROADSALL) the slip's ribbon lies across the whole road at the node: the edge line on the other side runs on
                     var st = throughPool.Count > 0 ? throughPool.Pop() : new ThroughStrip(); st.armA = a.id; st.armB = nine ? SpPartner9(a.id, la.k) : -1;
                     float PH = lay.half; st.half = PH; st.slot = slot;
                     float srcM = lay.srcM[la.k]; st.uR = (srcM + PH) / lay.W; st.uL = (srcM - PH) / lay.W;
@@ -1178,12 +1181,14 @@ namespace PSXRacing.City
                         var p = e.PointAt(s) + lft * (lat + (meet7 != 0f ? meet7 * SpSm(at9[q]) : 0f)); if (nine) SpLineAt9(map, js, e, s, lat, la.k, out p, out lft);
                         if (spl && edgeLn && a.id != sT && !nine && SpSplitLine(map, js, e, la.k, sT, s, out var p10, out var l10)) { p = p10; lft = l10; }   // (ROADSALL) a half's yellow line swings into the centre line
                         bool off10 = edgeLn && q > 0 && !SpKeepIn(js, ref p, PH);   // (ROADSALL) an edge line stays on the pavement
+                        if (spl && !edgeLn && a.id != sT && q > 0 && e.oneway) off10 = SpPinch(map, js, e, sT, s, p, lft, nine);   // (ROADSALL)
                         // never into another arm's carriageway (a line runs on only over its own road)
-                        if (q > 0 && !host && !fork && SpInOtherArm(map, js, a.id, p)) break;
+                        if (q > 0 && !host && !fork && !far9 && SpInOtherArm(map, js, a.id, p)) break;
                         // (PATCH-4) a shared pair's lines end where they meet the partner's ribbon (the V of a fork), never cross it (n10378)
-                        if (q > 0 && !host && !fork && partners.Count > 0 && SpInRibbon(map, partners, p)) break;
+                        if (q > 0 && !host && !fork && !far9 && partners.Count > 0 && SpInRibbon(map, partners, p)) break;
                         // (PATCH-5) never into another road's lane where that road is drawn (past its own trim): n2365
-                        if (q > 0 && !host && !fork && SpLaneOn && SpInLane(map, trims, js, a.id, -1, p)) break;
+                        if (q > 0 && !host && !fork && !far9 && SpLaneOn && SpInLane(map, trims, js, a.id, -1, p)) break;
+                        if (SpCarryTell != null && edgeLn && q > 0) SpCarryTell.Append($"    e{a.id} k{la.k} q{q} s {s:0.0} p {p.x - js.origin.x:0.0},{p.y - js.origin.y:0.0} away {SpLineAway(e, la.k, s - dirS * len * 0.5f * (at9[q] - at9[q - 1]))} off {off10} far {far9} host {host} in {SpInOtherArm(map, js, a.id, p, a.id == hostA ? hostB : hostA, SpAwayOn ? (la.lat > 0f ? 1 : -1) : 0)}\n");
                         var cq = new Vector2(p.x - origin.x, p.y - origin.z);
                         var nl = dirS > 0f ? lft : -lft;
                         float v = (e.vOff + e.vDir * s) / RoadVTile;
@@ -1191,7 +1196,7 @@ namespace PSXRacing.City
                         st.x0 = Mathf.Min(st.x0, cq.x - PH); st.x1 = Mathf.Max(st.x1, cq.x + PH); st.z0 = Mathf.Min(st.z0, cq.y - PH); st.z1 = Mathf.Max(st.z1, cq.y + PH);
                         if (q > 0) { float smid = s - dirS * len * 0.5f * (at9[q] - at9[q - 1]); st.paint.Add((!synth || Mathf.Repeat(0.5f * (st.v[q] + st.v[q - 1]), 1f) < 0.25f) && !SpLineAway(e, la.k, smid) && !off10
                             // (PATCH-7) the through road's edge line is broken over the mouth of the road that joins on that side
-                            && !(host && !spl && !fork && edgeLn && SpInOtherArm(map, js, a.id, p, a.id == hostA ? hostB : hostA))); }
+                            && !(host && !spl && !fork && edgeLn && SpInOtherArm(map, js, a.id, p, a.id == hostA ? hostB : hostA, SpAwayOn ? (la.lat > 0f ? 1 : -1) : 0))); }
                     }
                     SpThinStrip(st); throughStrips.Add(st); SpCarried++;
                 }
@@ -1633,12 +1638,12 @@ namespace PSXRacing.City
                 if (Mathf.Abs(Vector2.Dot(p - q, t)) < 2f && lat < eP - 0.05f && lat > -eM + 0.05f) return true;
             }
             return false;
-        }        static bool SpInOtherArm(CityMap map, JunctionSurfaces.Built js, int self, Vector2 p, int also = -1)
+        }        static bool SpInOtherArm(CityMap map, JunctionSurfaces.Built js, int self, Vector2 p, int also = -1, int onSide = 0)
         {
             foreach (var a in js.res.arms)
             {
                 if (a.id == self || a.id == also) continue;
-                var e = map.edges[a.id];
+                var e = map.edges[a.id]; if (onSide != 0 && SpJoinSide(map, js, self, a.id) == -onSide) continue;
                 CityElevation.ProjectOn(e, p, out float s);
                 var q = e.PointAt(s); var t = e.TangentAt(s); var lft = new Vector2(-t.y, t.x);
                 float lat = Vector2.Dot(p - q, lft); LineModel.Extents(e, s, out float eM, out float eP);

@@ -18,7 +18,7 @@ namespace PSXRacing.City
     public static partial class CityRail
     {
         public static bool WallsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RAILWALL") == "1";
-        const float WallFaceM = FormHalf, WallThickM = 0.3f, WallTopM = 0f, WallFootM = 0.6f, WallNeedM = 0.6f, WallLowM = 0.3f, WallSolidM = 0.04f;
+        const float WallFaceM = FormHalf, WallThickM = 0.3f, WallTopM = 0f, WallFootM = 0.6f, WallNeedM = 0.6f, WallLowM = 0.3f, WallSolidM = 0.04f, WallByRoadM = 2.5f;
         const int WallGrow = 2, WallClose = 5;
         /// <summary>Tools: metres of wall face laid since load.</summary>
         public static float StatWallM;
@@ -31,20 +31,28 @@ namespace PSXRacing.City
             Quad(P(a, a1), P(b, b1), P(b, b0), P(a, a0), new Vector3(outw.x, 0f, outw.y), new Vector2(u0, V(a1, a0)), new Vector2(u1, V(b1, b0)), new Vector2(u1, BandWall.x), new Vector2(u0, BandWall.x));
         }
 
-        /// <summary>How high the formation stands over the ground beside it at a station (the map's heights).</summary>
-        static float WallH(Way w, int i, float sg) => w.tor[i] - TorOverBed - BedRise - (sg > 0f ? w.gl[i] : w.gr[i]);
+        /// <summary>How high the formation stands over the ground beside it at a station: the map's height, or the road's where one lies close by (the
+        /// ground there is laid to the road).</summary>
+        static float WallH(Way w, int i, float sg)
+        {
+            float g = sg > 0f ? w.gl[i] : w.gr[i];
+            if (rMap != null) { Roads(rMap, w.p[i] + w.nrm[i] * (sg * (FormHalf + 0.1f)), out _, out float past, out float ry, out float deck, out _); if (past < WallByRoadM && float.IsNaN(deck)) g = Mathf.Min(g, ry); }
+            return w.tor[i] - TorOverBed - BedRise - g;
+        }
 
-        /// <summary>Does the slope of a fill at station i, on this side, reach a road's pavement?</summary>
+        /// <summary>Would the slope of a fill at station i, on this side, still stand over a road's edge where it reaches one? (EarthOnRoad's metre: nearer
+        /// than that a slope was halved again and again until it stood upright, or thrown away.)</summary>
         static bool NoRoom(Way w, int i, float sg)
         {
-            float h = WallH(w, i, sg); if (h < WallNeedM || rMap == null) return false;
-            float far = FormHalf + Mathf.Min(h, ShoulderMaxM) * EarthRun + 0.3f;
-            for (float o = FormHalf + 0.1f; ; o = Mathf.Min(o + 1f, far))
+            if (rMap == null || WallH(w, i, sg) < WallNeedM) return false;
+            float F = w.tor[i] - TorOverBed - BedRise, g = sg > 0f ? w.gl[i] : w.gr[i];
+            for (float o = 0.1f; o <= ShoulderMaxM * EarthRun; o += 0.5f)
             {
-                Roads(rMap, w.p[i] + w.nrm[i] * (sg * o), out _, out float past, out _, out float deck, out _);
-                if (past < CityMeshes.RailRoadKeepM && float.IsNaN(deck)) return true;
-                if (o >= far) return false;
+                float y = F - o / EarthRun; Roads(rMap, w.p[i] + w.nrm[i] * (sg * (FormHalf + o)), out _, out float past, out float ry, out float deck, out _);
+                if (past < 1f && float.IsNaN(deck)) return y > ry + WallLowM;
+                if (past > WallByRoadM && y <= g) return false;   // down on the ground, clear of any road
             }
+            return false;
         }
         static bool WallFill(Way w, int i) => i >= 0 && i < w.n && w.st[i] == StDress && w.st[i + 1] == StDress && !DeckPiece(w, i);
 

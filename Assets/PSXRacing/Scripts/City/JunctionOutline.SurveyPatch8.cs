@@ -445,7 +445,7 @@ namespace PSXRacing.City
                 // a fat piece (a corner triangle) keeps 0.45 m off the roads, a narrow one (a median) 0.15 m
                 float inset = fat > 1.6f ? Inset + 0.3f : Inset, lev = inset + Open;
                 var ringI = SpContour(d, lab, nl, w, h, lev, lo, G); if (ringI == null || ringI.Count < 4) continue;
-                ringI = SpSimplify(ringI, 0.1f); if (ringI.Count < 3) continue;
+                ringI = SpSimplify(ringI, 0.1f); if (ringI.Count < 3) continue; ringI = SpRound(ringI, true);
                 var grown = SpGrow(ringI, Open); if (grown == null) continue;
                 float ar = Mathf.Abs(SpArea(grown)); if (ar < MinArea || ar > MaxArea) continue;
                 bool ok = true; foreach (var p in grown) if (!JunctionOutline.InPoly(outline, p)) { ok = false; break; }
@@ -594,7 +594,8 @@ namespace PSXRacing.City
         static bool SpGivesTo(CityMap map, int e, int f)
         {
             var E = map.edges[e]; var F = map.edges[f]; int n = E.a == F.a || E.a == F.b ? E.a : E.b == F.a || E.b == F.b ? E.b : -1; if (n < 0) return false; bool on = false;
-            foreach (int gi in map.nodeEdges[n]) { if (gi == f) continue; var g = map.edges[gi]; float d = Vector2.Dot(OutDir(g, n), OutDir(F, n)); if (d >= -0.9f) continue; if (gi == e) return false; on |= !g.link || F.link; }
+            foreach (int gi in map.nodeEdges[n]) { if (gi == f) continue; var g = map.edges[gi]; float d = Vector2.Dot(OutDir(g, n), OutDir(F, n)); if (d >= -0.9f) continue; if (gi == e) return false; if (SpAwayOn && ((F.link && !E.link) || (F.link == E.link && Vector2.Dot(OutDir(g, n), OutDir(E, n)) < d))) return false;   // (that road runs on into e, straighter than into f: the slip gives way, not the road)
+                on |= !g.link || F.link; }
             return on;
         }
         /// <summary>WHERE A SLIP LEAVES ITS ROAD the two roads' edge lines meet at the nose and end there: no line of the slip on the
@@ -627,6 +628,8 @@ namespace PSXRacing.City
                                 edgeLine = 0; var e = map.edges[st.armA]; CityElevation.ProjectOn(e, p, out float se);
                                 if ((se < 0.05f || se > e.length - 0.05f) && st.armB >= 0) { e = map.edges[st.armB]; CityElevation.ProjectOn(e, p, out se); }
                                 var te = e.TangentAt(se); var de = p - e.PointAt(se); float le = de.x * -te.y + de.y * te.x; LineModel.LinesAt(e, se, spOwn); foreach (var l in spOwn) if (Mathf.Abs(l.lat - le) < 0.3f && SpIsEdgeLine(e, l.k)) edgeLine = 1;
+                                // (the edge line on the side away from the slip runs on: at its end the slip's ribbon lies across the whole road)
+                                if (edgeLine == 1 && SpAwayOn) { float far = 0f; foreach (float ds in new[] { -12f, 12f }) { var q9 = f.PointAt(Mathf.Clamp(s + ds, 0f, f.length)); CityElevation.ProjectOn(e, q9, out float s9); var t9 = e.TangentAt(s9); var d9 = q9 - e.PointAt(s9); float l9 = d9.x * -t9.y + d9.y * t9.x; if (Mathf.Abs(l9) > Mathf.Abs(far)) far = l9; } if (Mathf.Abs(far) > 1f && far * le < 0f) { SpAwayThrough++; edgeLine = -1; continue; } }
                             }
                             if (edgeLine == 0) break;
                         }

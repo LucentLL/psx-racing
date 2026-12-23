@@ -125,8 +125,10 @@ namespace PSXRacing.City
             float t0 = (float)sw.Elapsed.TotalMilliseconds;
             MouthMarks(map, t);
             CrosswalkMarks(map, t);
+            SplitLineMarks(map, t);   // (ROADSALL) a divided road's end without a patch: the second yellow line runs on into its half
             BarLineEnds(map, t);   // (MEDIANS-1222) with the crosswalk plan on
             DotLanesToBar(map, t);   // DOT-1: every approach's lane lines solid into its bar
+            LanePhaseLeads(map, t);   // (LANES-13) and the departing lanes' first dash at the crosswalk
             float t1 = (float)sw.Elapsed.TotalMilliseconds;
             TurnMarks(map, t);
             if (JunctionFix.ThruOn) ThroughTurnMarks(map, t);   // round J2 fix: LEFT / RIGHT ONLY where a lane does not run on (CityMeshes.Through.cs)
@@ -1352,8 +1354,20 @@ namespace PSXRacing.City
                 float mouth = atA ? t.atA[e.index] : e.length - t.atB[e.index];
                 float oLo = Mathf.Min(mouth, cw.sStop), oHi = Mathf.Max(mouth, cw.sStop);
                 var lay = LineModel.LayoutOf(e);
+                // (LANES-13) with a lane plan on the lines of the lanes that leave come up to the crosswalk itself: they have no stop bar
+                float dLo = oLo, dHi = oHi, midL = float.NaN;
+                if (LanePhaseOn && lay != null)
+                {
+                    if (atA) dHi = Mathf.Min(oHi, sHi + 0.25f); else dLo = Mathf.Max(oLo, sLo - 0.25f);
+                    float yLo = float.MaxValue, yHi = float.MinValue;
+                    for (int k = 0; k < lay.kind.Length; k++) if (lay.kind[k] == LineModel.KYellow || lay.kind[k] == LineModel.KYellowDash) { yLo = Mathf.Min(yLo, lay.m[k]); yHi = Mathf.Max(yHi, lay.m[k]); }
+                    if (yLo <= yHi) midL = 0.5f * (yLo + yHi);
+                }
                 for (int k = 0; lay != null && k < lay.kind.Length; k++)
-                    AddMark(new PaintMark { style = MkOff, edge = e.index, s0 = oLo, s1 = oHi, k = k, what = "crosswalk" });
+                {
+                    bool leaves = LanePhaseOn && (e.oneway ? atA : !float.IsNaN(midL) && lay.kind[k] != LineModel.KYellow && lay.kind[k] != LineModel.KYellowDash && (lay.m[k] > midL) == atA);
+                    AddMark(new PaintMark { style = MkOff, edge = e.index, s0 = leaves ? dLo : oLo, s1 = leaves ? dHi : oHi, k = k, what = "crosswalk" });
+                }
                 MarkStats.crosswalks++; MarkStats.crosswalkBars += nB;
             }
         }
@@ -1902,6 +1916,17 @@ namespace PSXRacing.City
                 return Vector3.Lerp(Vector3.Lerp(qAL, qBL, t), Vector3.Lerp(qAR, qBR, t), f);
             }
             int quads = 0;
+            // (ROADSALL, 12-23) a planned road's column far wider than the band of texels (two lanes with a pocket's mark in the span): the band there and back at its own scale, as often as it needs
+            bool wideCol = !ident && opPlain == null && e.plan != null && SlTrueOn && Mathf.Max(nA - cA, nB - cB) > 1.25f * (bL - bR) * W;
+            void Tiled(float ta, float tb, float la, float lb, float ra, float rb, float va, float vb)
+            {
+                float band = (bL - bR) * W; int n = Mathf.Max(1, Mathf.CeilToInt(Mathf.Max(ra - la, rb - lb) / Mathf.Max(0.3f, band) - 1e-3f)); float dA = (ra - la) / n, dB = (rb - lb) / n;
+                for (int i = 0; i < n; i++)
+                {
+                    float uA = Mathf.Max(bR, bL - dA / W), uB = Mathf.Max(bR, bL - dB / W); bool back = (i & 1) == 1; Vector3 a = P(ta, la + dA * i, out _), b = P(tb, lb + dB * i, out _), c = P(tb, lb + dB * (i + 1), out _), d = P(ta, la + dA * (i + 1), out _);
+                    bk.Quad(a, b, c, d, new Vector2(back ? uA : bL, va), new Vector2(back ? uB : bL, vb), new Vector2(back ? bL : uB, vb), new Vector2(back ? bL : uA, va)); quads++;
+                }
+            }
             // the glyph pieces in this column
             subT.Clear();
             bool hit = false;
@@ -1927,6 +1952,7 @@ namespace PSXRacing.City
             }
             if (!hit)
             {
+                if (wideCol) { Tiled(0f, 1f, cA, cB, nA, nB, v0, v1); return quads; }
                 Vector3 a = P(0f, cA, out float ua), b = P(1f, cB, out float ub), c = P(1f, nB, out float uc), d = P(0f, nA, out float ud);
                 if (opPlain != null) { OpPlainQuad(a, b, c, d); return 1; }   // (ROADS-1220) plain pavement: the one surface
                 bk.Quad(a, b, c, d, new Vector2(ua, v0), new Vector2(ub, v1), new Vector2(uc, v1), new Vector2(ud, v0));
@@ -1943,6 +1969,7 @@ namespace PSXRacing.City
                 int jy = LineOfKind(tex, LineModel.KYellow);
                 // (road-surface round 2) a fitted one-way's yellow glyph: its texture's yellow left edge line
                 if (jy < 0 && !tex.twoWay && RoadSurfaceOn && JunctionMeasures.FitOf(e.index) != null) jy = LineOfKind(tex, LineModel.KEdgeP);
+                if (jy < 0 && !tex.twoWay) foreach (var m9 in spanMarks) if (m9.zone == SpSplitZone) { jy = LineOfKind(tex, LineModel.KEdgeP); break; }   // (ROADSALL) SplitLineMarks
                 if (jy >= 0) yU = (tex.x0[jy] + tex.x1[jy] + 1f) * 0.5f / tw;
             }
             for (int i = 0; i + 1 < subT.Count; i++)
@@ -1964,7 +1991,8 @@ namespace PSXRacing.City
                         if (sm < y0 || sm > y1) continue;
                         // (ROADSALL, 12-23) a slanted crosswalk's rows break once for corners within 2 cm of each other (CrosswalkMarks' kb): a bar beginning a centimetre past the
                         // break was not there for the whole row, and only 5 cm of it at the far end (n14295: half a crosswalk gone, a row of hairs left)
-                        float ra9 = sa, rb9 = sb; if (CrossPlanOn) { if (ra9 < y0 && y0 - ra9 < 0.025f) ra9 = y0; if (rb9 > y1 && rb9 - y1 < 0.025f) rb9 = y1; }
+                        // (and its slanted end is a point at its first corner: the bar is as wide as its second one, or it was a wedge over the whole row)
+                        float ra9 = sa, rb9 = sb; if (CrossPlanOn) { float e0 = y0, e1 = y1; if (pc.Length == 4) { float s0 = float.MaxValue, s1 = float.MinValue; int lo9 = 0, hi9 = 0; for (int q = 1; q < 4; q++) { if (pc[q].y < pc[lo9].y) lo9 = q; if (pc[q].y > pc[hi9].y) hi9 = q; } for (int q = 0; q < 4; q++) { if (q != lo9) s0 = Mathf.Min(s0, pc[q].y); if (q != hi9) s1 = Mathf.Max(s1, pc[q].y); } if (s0 - y0 < 0.04f && s1 - s0 > 0.3f) e0 = s0; if (y1 - s1 < 0.04f && s1 - s0 > 0.3f) e1 = s1; } if (ra9 < e0 && e0 - ra9 < 0.065f) ra9 = e0; if (rb9 > e1 && rb9 - e1 < 0.065f) rb9 = e1; if (rb9 - ra9 < 1e-3f) { ra9 = sa; rb9 = sb; } }
                         if (!Cross(pc, ra9, out float a0, out float a1) || !Cross(pc, rb9, out float b0, out float b1)) continue;
                         a0 = Mathf.Max(a0, loA); a1 = Mathf.Min(a1, hiA); b0 = Mathf.Max(b0, loB); b1 = Mathf.Min(b1, hiB);
                         if (a1 - a0 < 1e-3f && b1 - b0 < 1e-3f) continue;
@@ -1994,7 +2022,8 @@ namespace PSXRacing.City
                 {
                     bool end = j == ivs.Count;
                     float na = end ? hiA : ivs[j].la0, nb = end ? hiB : ivs[j].lb0;
-                    if (na - ca > 1e-3f || nb - cb > 1e-3f)
+                    if (wideCol && (na - ca > 1e-3f || nb - cb > 1e-3f)) Tiled(ta, tb, ca, cb, na, nb, va, vb);
+                    else if (na - ca > 1e-3f || nb - cb > 1e-3f)
                     {
                         Vector3 a = P(ta, ca, out float ua), b = P(tb, cb, out float ub), c = P(tb, nb, out float uc), d = P(ta, na, out float ud);
                         if (opPlain != null) OpPlainQuad(a, b, c, d); else   // (ROADS-1220) the one surface

@@ -278,6 +278,7 @@ namespace PSXRacing.City
                 for (int i = 0; i < nB; i++)
                 {
                     float x0 = (start + i * (bar + gap)) / G, x1 = (start + i * (bar + gap) + bar) / G; int i0 = vs.Count; Vector3 g0 = Vector3.Lerp(a0, b0, x0), g1 = Vector3.Lerp(a0, b0, x1), g2 = Vector3.Lerp(a1, b1, x1), g3 = Vector3.Lerp(a1, b1, x0);
+                    if (!CityMeshes.SpPavedAt(map, cw.node, cw.edge, tw.edge, Vector3.Lerp(Vector3.Lerp(a0, b0, x0), Vector3.Lerp(a1, b1, x1), 0.5f))) continue;
                     if (wideGap) { bool On(ref Vector3 v) { var q = new Vector2(v.x, v.z); if (!CityMeshes.MpFanY(map, trimsNow, cw.node, q, out float y) && !CityMeshes.MpFanY(map, trimsNow, tw.node, q, out y)) return false; v.y = y + 0.03f; return true; } if (!On(ref g0) || !On(ref g1) || !On(ref g2) || !On(ref g3)) continue; }
                     vs.Add(g0); vs.Add(g1); vs.Add(g2); vs.Add(g3);
                     for (int k = 0; k < 4; k++) { ns.Add(Vector3.up); cols.Add(CellPaint); wire.Add(Vector2.zero); } uvs.Add(new Vector2(0f, 0f)); uvs.Add(new Vector2(bar, 0f)); uvs.Add(new Vector2(bar, depth)); uvs.Add(new Vector2(0f, depth));

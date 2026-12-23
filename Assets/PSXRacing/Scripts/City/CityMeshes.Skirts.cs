@@ -756,6 +756,7 @@ namespace PSXRacing.City
         /// down to the lattice tucked RoadsideRules.ToeTuckM under it, in
         /// <paramref name="bk"/>, turned to <paramref name="nrm"/>; in 2 m
         /// pieces, each only where an end stands SkirtMinM over the lattice.</summary>
+        static readonly bool SpEarthOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_EARTH") != "0";   // 0: concrete, as today
         static void SkirtDown(CityMap map, Vector3 o, Bucket bk, bool paved, Vector3 A, Vector3 B, Vector2 nrm)
         {
             float len = Vector2.Distance(new Vector2(A.x, A.z), new Vector2(B.x, B.z));
@@ -855,10 +856,10 @@ namespace PSXRacing.City
                     if (rolls || Mathf.Max(hP, hQ) > RetainFaceM)
                     {
                         // a retaining face: concrete, like the walls and fascias round it
-                        var con = rolls ? kerbBucket : buckets[(int)Slot.Concrete];
+                        var con = rolls ? kerbBucket : buckets[(int)Slot.Concrete]; bool earth = rolls && !paved && SpEarthOn && SurveyPatchOn && ReferenceEquals(bk, buckets[(int)Slot.Ground]); if (earth) con = bankBucket;   // (ROADSALL, 12-23) a verge's own step in the grass showed as a pale hair (n1403): earth, drawn only, like the kerbs' faces
                         float u0 = (P.x + P.z) * 0.5f, u1 = u0 + Vector2.Distance(new Vector2(P.x, P.z), new Vector2(Q.x, Q.z));
                         con.Face(new Vector3(P.x, yP, P.z), P, Q, new Vector3(Q.x, yQ, Q.z), facing,
-                                 new Vector2(u0, 0f), new Vector2(u0, hP), new Vector2(u1, hQ), new Vector2(u1, 0f));
+                                 new Vector2(u0, 0f) * (earth ? 1f / BankTexM : 1f), new Vector2(u0, hP) * (earth ? 1f / BankTexM : 1f), new Vector2(u1, hQ) * (earth ? 1f / BankTexM : 1f), new Vector2(u1, 0f) * (earth ? 1f / BankTexM : 1f));
                         if (rolls) { skirtSoftCount++; skirtSoftMetres += Vector2.Distance(new Vector2(P.x, P.z), new Vector2(Q.x, Q.z)); }
                     }
                     else
