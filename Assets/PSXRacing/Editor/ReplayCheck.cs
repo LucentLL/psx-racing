@@ -280,6 +280,26 @@ namespace PSXRacing.EditorTools
                 ReplayCheck.Check(awayT > 1.5f && awayT < 400f && dotT > 0.95f, "the camcorder stands off the car and is pointed at it", l);
                 ReplayCheck.Note("one second of tape: the clock went on by " + (rp.ReplayTime - c0).ToString("0.00") + " s" + (tape.CurrentClip != clip ? " (a cut in between)" : ""));
                 Shot(cam, "2_camcorder");
+                // A jump to ANOTHER point: the moment the old check judged.
+                int other = -1;
+                for (int i = 0; i < tape.Clips.Count; i++) if (i != tape.CurrentClip) { other = i; break; }
+                if (other < 0) ReplayCheck.Note("one point only on this tape: no cut to look at");
+                else
+                {
+                    rp.Seek(tape.Clips[other].tIn + 0.2f, hard: true);
+                    yield return null; yield return new WaitForFixedUpdate(); yield return null;
+                    float held = rp.ReplayTime; string at = Lens(cam, focus, out _, out _);
+                    ReplayCheck.Check(rp.Hold, "a jump to another point is static", at);
+                    Shot(cam, "2b_in_the_static");
+                    w0 = Time.realtimeSinceStartup;
+                    while (rp.Hold && Time.realtimeSinceStartup - w0 < 8f) yield return null;
+                    waited = Time.realtimeSinceStartup - w0;
+                    ReplayCheck.Check(!rp.Hold && waited < CamcorderCam.CutWaitS + 1f && rp.ReplayTime - held < 0.1f, "the clock stood while it lasted, and it ends", (rp.ReplayTime - held).ToString("0.00") + " s of tape");
+                    for (int i = 0; i < 20; i++) yield return null;
+                    l = Lens(cam, focus, out awayT, out dotT);
+                    ReplayCheck.Check(awayT > 1.5f && awayT < 400f && dotT > 0.95f, "then that point's camcorder has the car", l);
+                    Shot(cam, "2c_after_the_static");
+                }
             }
             typeof(RaceReplay).GetMethod("SetMode", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
                               .Invoke(rp, new object[] { RaceReplay.CamMode.Trackside, false });
@@ -578,7 +598,7 @@ namespace PSXRacing.EditorTools
         readonly List<float[]> mps = new List<float[]>();
         int Cars => rm.allCars.Count;
 
-        public sealed class Tally { public string name; public List<float> off = new List<float>(); public int against, steps; public float fastest, worst, worstAt, worstMps; public int quick, quickAgainst; }
+        public sealed class Tally { public string name; public List<float> off = new List<float>(), offBefore = new List<float>(); public int against, steps; public float fastest, worst, worstAt, worstMps; public int quick, quickAgainst; }
         public readonly List<Tally> Racers = new List<Tally>();
         public readonly Tally Traffic = new Tally { name = "traffic" };
         float[] last; int lastAt = -1;
@@ -599,6 +619,7 @@ namespace PSXRacing.EditorTools
                 if (racer) { while (Racers.Count <= i / 4) Racers.Add(new Tally { name = rm.allCars[Racers.Count] != null ? rm.allCars[Racers.Count].name : "?" }); t = Racers[i / 4]; }
                 float v = mps[k][racer ? i / 4 : Cars + i - Cars * 4], off = Mathf.Abs(Mathf.DeltaAngle(deg[k][i], now[i]));
                 t.off.Add(off); t.fastest = Mathf.Max(t.fastest, v);
+                if (k > 0 && i < deg[k - 1].Length && !float.IsNaN(deg[k - 1][i])) t.offBefore.Add(Mathf.Abs(Mathf.DeltaAngle(deg[k - 1][i], now[i])));
                 if (off > t.worst) { t.worst = off; t.worstAt = rp.ReplayTime; t.worstMps = v; }
                 if (last == null || lastAt < 0 || k <= lastAt || k - lastAt > 2 || float.IsNaN(last[i]) || float.IsNaN(deg[lastAt][i])) continue;
                 float live = Mathf.DeltaAngle(deg[lastAt][i], deg[k][i]), shown = Mathf.DeltaAngle(last[i], now[i]);
@@ -645,6 +666,6 @@ namespace PSXRacing.EditorTools
             return Mathf.Abs(clock[lo] - fixedTime) <= Time.fixedDeltaTime * 0.5f ? lo : -1;
         }
 
-        public void Clear() { Racers.Clear(); Traffic.off.Clear(); Traffic.against = Traffic.steps = Traffic.quick = Traffic.quickAgainst = 0; Traffic.worst = Traffic.fastest = 0f; last = null; lastAt = -1; }
+        public void Clear() { Racers.Clear(); Traffic.off.Clear(); Traffic.offBefore.Clear(); Traffic.against = Traffic.steps = Traffic.quick = Traffic.quickAgainst = 0; Traffic.worst = Traffic.fastest = 0f; last = null; lastAt = -1; }
     }
 }

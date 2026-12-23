@@ -40,11 +40,15 @@ namespace PSXRacing.EditorTools
             foreach (var t in all)
             {
                 if (t.off.Count == 0) { ReplayCheck.Note("wheels, " + t.name + ": nothing seen"); continue; }
-                t.off.Sort();
-                float p95 = t.off[(int)(0.95f * (t.off.Count - 1))], mid = t.off[t.off.Count / 2];
+                // The recorder reads a traffic wheel BEFORE this step's turn is added (its place on the road, too, is the one
+                // before this step's move), the trace reads it after: laid against the step before, they are the same angle.
+                bool before = t == w.Traffic && t.offBefore.Count > 0;
+                var d = before ? t.offBefore : t.off;
+                t.off.Sort(); if (before) { ReplayCheck.Note("wheels, traffic: against the same step off by " + t.off[t.off.Count / 2].ToString("0.0") + " deg half of the time, against the step before as below"); d.Sort(); }
+                float p95 = d[(int)(0.95f * (d.Count - 1))], mid = d[d.Count / 2], worst = d[d.Count - 1];
                 ReplayCheck.Check(p95 < 20f && t.against <= t.steps / 200,
                                   "wheels, " + t.name + ": the replay turns them as the race did (up to " + (t.fastest * 2.237f).ToString("0") + " mph)",
-                                  "off by " + mid.ToString("0.0") + " deg half of the time, under " + p95.ToString("0.0") + " deg 95 % of it, worst " + t.worst.ToString("0") + " deg at " + t.worstAt.ToString("0.0") + " s, " + (t.worstMps * 2.237f).ToString("0") + " mph; " +
+                                  "off by " + mid.ToString("0.0") + " deg half of the time, under " + p95.ToString("0.0") + " deg 95 % of it, worst " + worst.ToString("0") + " deg" + (before ? "" : " at " + t.worstAt.ToString("0.0") + " s, " + (t.worstMps * 2.237f).ToString("0") + " mph") + "; " +
                                   t.against + " of " + t.steps + " steps against the way; above " + (WheelTrace.QuickMps * 2.237f).ToString("0") + " mph " + t.quickAgainst + " of " + t.quick);
             }
         }
