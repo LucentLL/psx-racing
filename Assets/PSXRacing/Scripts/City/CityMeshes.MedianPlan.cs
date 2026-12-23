@@ -77,6 +77,16 @@ namespace PSXRacing.City
                 byte pk = R.pk[i]; if (pk != MpConcrete && pk != MpPlanted) continue; int r = 0; while (r < 4 && i - r - 1 >= 0 && i + r + 1 < n && R.pk[i - r - 1] == pk && R.pk[i + r + 1] == pk) r++;
                 float sa = 0f, sb = 0f; for (int j = i - r; j <= i + r; j++) { sa += ua[j]; sb += ub[j]; } R.pa[i] = Mathf.Max(R.ra[i], sa / (2 * r + 1)); R.pb[i] = Mathf.Min(R.rb[i], sb / (2 * r + 1));
             }
+            // (where the halves part and the strip goes on as wide land, the island opens out to it: a 2 m island stood in front of a 14 m block of grass with a square end)
+            if (MouthPlanOn) for (int i = 0; i < n; i++)
+            {
+                if (R.st[i] != MsNone || R.tw[i] < 0) continue;
+                for (int dir = -1; dir <= 1; dir += 2)
+                {
+                    int f = i + dir; if (f < 0 || f >= n || R.st[f] != MsIsland || (R.pk[f] != MpConcrete && R.pk[f] != MpPlanted)) continue; float slope = Mathf.Max(0.2f, Mathf.Max(R.pa[f] - R.ra[f], R.rb[f] - R.pb[f]) / 20f);
+                    for (int j = f; j >= 0 && j < n && R.st[j] == MsIsland && (R.pk[j] == MpConcrete || R.pk[j] == MpPlanted); j += dir) { float d = Mathf.Abs(R.S[j] - R.S[f]), a = Mathf.Min(R.pa[j], R.ra[j] + slope * d), b = Mathf.Max(R.pb[j], R.rb[j] - slope * d); if (a >= R.pa[j] - 1e-3f && b <= R.pb[j] + 1e-3f) break; if (b - a > R.pb[j] - R.pa[j] + 0.6f) { R.pk[j] = MpPlanted; R.pd[j] = MpGrass; } R.pa[j] = a; R.pb[j] = b; }
+                }
+            }
         }
         /// <summary>The island's top where the plan knows it: concrete, or one planting from end to end of each planted stretch (bark mulch when it is
         /// narrow and the road is no trunk, mown grass otherwise), and a concrete nose where a planted island ends at an opening.</summary>

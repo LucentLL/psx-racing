@@ -769,11 +769,11 @@ namespace PSXRacing.City
         /// <summary>From one node of a signal along a road, over the joints where only its name or its tags change (a track's crossing in the median), to the next node of the same signal within 60 m.</summary>
         static void SpInside(CityMap map, int[] ns, int jn, int first)
         {
-            spWay.Clear(); int n = jn, ei = first; float len = 0f;
+            if (map.nodeEdges[jn].Count < 3) return; spWay.Clear(); int n = jn, ei = first; float len = 0f;
             for (int hop = 0; hop < 6; hop++)
             {
                 var e = map.edges[ei]; if (e.a == e.b || e.link || e.tunnel || (len += e.length) > 60f) return; spWay.Add(ei); n = e.a == n ? e.b : e.a; if (n == jn) return;
-                if (System.Array.IndexOf(ns, n) >= 0) { foreach (int w in spWay) spSeamIn[w] = new Vector2Int(jn, n); return; }
+                if (map.nodeEdges[n].Count >= 3 && System.Array.IndexOf(ns, n) >= 0) { foreach (int w in spWay) spSeamIn[w] = new Vector2Int(jn, n); return; }
                 var ne = map.nodeEdges[n]; if (ne.Count != 2) return; ei = ne[0] == ei ? ne[1] : ne[0];
             }
         }
@@ -792,6 +792,7 @@ namespace PSXRacing.City
                 }
                 // (MEDIANS-1222) a road between two nodes of one signal is the junction's own pavement: the crossing between a divided road's halves
                 if (MouthPlanOn) foreach (var j in CitySignals.All(map, t)) if (j.signal && j.nodes != null && j.nodes.Length > 1) foreach (int jn in j.nodes) foreach (int ei in map.nodeEdges[jn]) SpInside(map, j.nodes, jn, ei);
+                if (MouthPlanOn && MpWatch != null) foreach (var j in CitySignals.All(map, t)) foreach (var w in MpWatch.Split(',')) if (j.nodes != null && int.TryParse(w, out int wn) && System.Array.IndexOf(j.nodes, wn) >= 0) { var sb = new System.Text.StringBuilder(); foreach (var kv in spSeamIn) if (System.Array.IndexOf(j.nodes, kv.Value.x) >= 0) sb.Append($" e{kv.Key} {map.edges[kv.Key].length:0} m {FanSurface(map, t, kv.Value.x)}/{FanSurface(map, t, kv.Value.y)} own {SurfaceOf(map.edges[kv.Key], false)} up {map.edges[kv.Key].ElevatedAt(map.edges[kv.Key].length * 0.5f)}"); Debug.Log($"[Mouths] signal {j.id} nodes {string.Join(",", j.nodes)} inside:{sb}"); }
                 if (MouthPlanOn) foreach (var j in CitySignals.All(map, t)) if (j.signal && j.approaches != null) foreach (var ap in j.approaches) { long key = ((long)ap.edge << 1) | (map.edges[ap.edge].b == ap.node ? 1L : 0L); if (!spSeamFar.ContainsKey(key)) spSeamFar[key] = map.edges[ap.edge].a == ap.node ? ap.sStop : map.edges[ap.edge].length - ap.sStop; }
             }
             if (!spSeamOf.TryGetValue(e.index, out q))

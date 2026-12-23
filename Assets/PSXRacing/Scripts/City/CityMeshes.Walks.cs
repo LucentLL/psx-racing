@@ -709,6 +709,7 @@ namespace PSXRacing.City
                     if (ApronWidenAt(e, S.s, side) > ApronWalkM) continue;
                     // Five Points round 3: none past where a branch leaves this side
                     if (S.s > walkStopHi[side < 0 ? 0 : 1] + 0.01f || S.s < walkStopLo[side < 0 ? 0 : 1] - 0.01f) continue;
+                    if (MedianSolidOn && MsStripAt(new Vector2(wx, wz) + S.Out(side) * 0.35f, ed.y)) continue;   // (MEDIANS-1222) the median pass lays the land there: a street that turns back beside itself kept its own kerb along the island's pavement
                     walkMed[k] = 1;
                     // Five Points: a median keeps its verge, a cross street's side in the gap too
                     if (MedianNoWalkOn && MedianAt(map, trims, new Vector2(wx, wz) + S.Out(side) * MedianProbeOutM, ed.y, out float dTip, out string mName, out _)
