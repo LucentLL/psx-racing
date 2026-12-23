@@ -231,6 +231,7 @@ namespace PSXRacing
                     audioSrc.spatialBlend = 0.85f;
                     audioSrc.minDistance = 2f;
                     audioSrc.maxDistance = 30f;
+                    SoundMix.Route(audioSrc);
                 }
             }
             float vol = AudioPrefs.Effects;

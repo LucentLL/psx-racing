@@ -115,13 +115,14 @@ namespace PSXRacing
 #if !UNITY_WEBGL || UNITY_EDITOR
             Fit();
 #endif
+            if (standing++ == 0 && Native) SoundMix.RouteAll();     // what was made before this listener
             // the space the car is in (AcousticSpace): its filters come after this
             // chain on the listener, so they act on the shaped mix
             if (AcousticSpace.Enabled && GetComponent<AcousticSpace>() == null) gameObject.AddComponent<AcousticSpace>();
         }
 
         // =================================================================
-        //  THE SAME CHAIN WITHOUT C# (2026-12-22)
+        //  THE SAME CHAIN WITHOUT C# (2026-12-22, in the mixer since 12-23)
         //
         //  A memory clean-up of the game (GC) stops every thread that has ever run C#, and with the first
         //  OnAudioFilterRead the sound card's mixer thread is one of them - for the rest of the session, also when
@@ -129,89 +130,57 @@ namespace PSXRacing
         //  clean-up takes; past the card's reserve (85 ms) that is a hole. Before the first C# filter the mixer
         //  plays on through it (measured: 0.4 to 20 s clean-ups).
         //
-        //  So NEW runs the chain on the engine's own filters. What those can and cannot do was measured:
-        //    low pass   steeper than OLD's (24 dB an octave, Q not below 1): 11.5 kHz comes nearest to OLD's 11.
-        //    high pass  none. The engine's own will not go below Q 1 and lifts 45..100 Hz by 1 to 2 dB, which every
-        //               idle has; without one only what lies under 50 Hz is stronger than in OLD.
-        //    drive      the distortion filter: y = (1 + k) x / (1 + k |x|), k = 2 level / (1 - level). It bends
-        //               earlier than tanh, so its gain follows the loudness (Follow): at every level the sum is as
-        //               loud as OLD would make it. It moves by about 1.5 dB between an idle and the grid. k = 1.2 is a middle:
-        //               less lets more of the grid's peaks past full level (tanh stops at 0.9), more dulls the harmonics.
-        //    gain       a chorus filter without its chorus: nothing else on a listener is a plain gain.
+        //  So under NEW the listener has no filter at all and the sound goes through SoundMix, whose effects are the
+        //  engine's own. What those do was measured, and the row fitted to OLD on 45 recordings of five engines, of
+        //  a start with eight cars and of eight cars flat out, at three volumes:
+        //    band     a resonant high pass (Q 1) and a plain one at the same 40 Hz are one without a bump; the low
+        //             pass at 11.5 kHz comes nearest to OLD's 11, which is less steep.
+        //    drive    y = 1.2 x / (1 + 0.426 |x|), and flat from 0.9 on. That is tanh to a few tenths of a decibel at
+        //             every level, so nothing has to follow the loudness. The flat ceiling is the engine's
+        //             "Normalize" with no gain and no memory.
+        //    last     over all sounds together one limiter: 0.9 at most, whatever the music and a tunnel add.
         // =================================================================
 
         /// <summary>The state until the owner has heard both: OLD, the C# filter.</summary>
         public const bool NativeDefault = false;
         static bool native = System.Environment.GetEnvironmentVariable("PSX_SOUND_NATIVE") is string e && e.Length > 0 ? e != "0" : NativeDefault;
-        /// <summary>LAB "soundnative": the chain on the engine's own filters. Heard at once; the holes only stay away
-        /// in a game that was started with it (see above).</summary>
+        /// <summary>LAB "soundnative": the sound's way through the engine's own effects (SoundMix). Heard at once; the
+        /// holes only stay away in a game that was started with it (see above).</summary>
         public static bool Native
         {
+#if UNITY_WEBGL && !UNITY_EDITOR
+            get => false;
+#else
             get => native;
+#endif
             set
             {
                 if (native == value) return;
                 native = value;
                 if (!Application.isPlaying) return;
-                foreach (var c in FindObjectsByType<AudioToneChain>(FindObjectsInactive.Exclude)) if (c.isActiveAndEnabled) c.Fit();
+                foreach (var c in FindObjectsByType<AudioToneChain>(FindObjectsInactive.Exclude)) if (c.coded != null) c.coded.enabled = !native;
+                SoundMix.RouteAll();
+                MasterOut.Level = MasterOut.Level;      // the fader stands somewhere else now
+                CamcorderMic.Refit();
             }
         }
 
-        const float Knee = 1.2f, NativeLowPass = 11500f / 11000f, FollowTau = 0.3f;
+        static int standing;
+        /// <summary>A listener with this chain is there: driving, a race, the title. On foot and at home none is.</summary>
+        public static bool Present => standing > 0;
 
         AudioToneFilter coded;
-        AudioLowPassFilter low;
-        AudioChorusFilter level;
-        AudioDistortionFilter round;
-        readonly float[] heard = new float[512];
-        float gain;
 
-        /// <summary>The gain before the drive under NEW (for the checks).</summary>
-        public float Gain => gain;
-
-        /// <summary>Both chains on the listener, one of them running. They are made here, before AcousticSpace adds
-        /// its reverb: a listener's filters act in the order of its components.</summary>
+        /// <summary>OLD's filter. It is made here, before AcousticSpace adds its reverb: a listener's filters act in
+        /// the order of its components.</summary>
         void Fit()
         {
-            if (coded == null)
-            {
-                coded = gameObject.AddComponent<AudioToneFilter>();
-                low = gameObject.AddComponent<AudioLowPassFilter>();
-                level = gameObject.AddComponent<AudioChorusFilter>();
-                round = gameObject.AddComponent<AudioDistortionFilter>();
-                low.cutoffFrequency = lowPassHz * NativeLowPass;
-                low.lowpassResonanceQ = 1f;
-                level.wetMix1 = level.wetMix2 = level.wetMix3 = level.depth = 0f;
-                level.dryMix = gain = drive * outputTrim / (1f + Knee);
-                round.distortionLevel = Knee / (2f + Knee);
-            }
-            low.enabled = level.enabled = round.enabled = native;
+            if (coded == null) coded = gameObject.AddComponent<AudioToneFilter>();
             coded.chain = this;
             coded.enabled = !native;
         }
 
-#if !UNITY_WEBGL || UNITY_EDITOR
-        void Update() { if (native && level != null) Follow(Time.unscaledDeltaTime); }
-
-        /// <summary>From the last buffer: what went in (the drive's curve backwards), how loud OLD would have made it,
-        /// and the gain a little that way.</summary>
-        void Follow(float dt)
-        {
-            AudioListener.GetOutputData(heard, 0);
-            float a = (1f + Knee) * gain, b = Knee * gain;
-            double now = 0.0, want = 0.0;
-            for (int i = 0; i < heard.Length; i++)
-            {
-                float y = heard[i], x = y / Mathf.Max(a - b * Mathf.Abs(y), 0.1f);
-                double w = System.Math.Tanh(x * drive) * outputTrim;
-                now += (double)y * y; want += w * w;
-            }
-            if (now < 1e-6 * heard.Length) return;      // (silence: nothing to go by)
-            float step = 1f - Mathf.Exp(-Mathf.Min(dt, 0.1f) / FollowTau), quiet = drive * outputTrim / (1f + Knee);
-            gain = Mathf.Clamp(gain * Mathf.Lerp(1f, (float)System.Math.Sqrt(want / now), step), quiet * 0.9f, quiet * 1.5f);
-            level.dryMix = gain;
-        }
-#endif
+        void OnDisable() { standing--; }
 
         void Build() => Build(AudioSettings.outputSampleRate);
 

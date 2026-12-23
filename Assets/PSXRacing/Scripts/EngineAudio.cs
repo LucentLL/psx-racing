@@ -185,6 +185,7 @@ namespace PSXRacing
             oneShotSrc.playOnAwake = false;
             oneShotSrc.loop = false;
             ConfigureSpatial(oneShotSrc);
+            SoundMix.Route(oneShotSrc);
 
             // The voice is NOT built here: RaceHandoffApplier learns which car
             // this is during Start, and building the default family now would
@@ -392,6 +393,7 @@ namespace PSXRacing
                 src.dopplerLevel = 0f;
             }
             else ConfigureSpatial(src);
+            SoundMix.Route(src);
             s.all.Add(src);
             // Deferred rather than a straight Play(): on WebGL the browser has
             // not decoded this clip yet, and a source started against an
@@ -798,6 +800,7 @@ namespace PSXRacing
                 crackleSrc.playOnAwake = false;
                 crackleSrc.loop = false;
                 ConfigureSpatial(crackleSrc);
+                SoundMix.Route(crackleSrc);
             }
             var pool = EngineVoiceLibrary.Crackles(insideMix >= 0.5f);
             if (pool.Length == 0) return;

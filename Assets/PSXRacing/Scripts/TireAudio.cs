@@ -109,6 +109,7 @@ namespace PSXRacing
                     blendNow = EngineAudio.ChaseBlend;
                     EngineAudio.ApplyPlayerSpatial(src, blendNow, ear, MinDistance, MaxDistance, 1f);
                 }
+                SoundMix.Route(src);
                 AudioLoopStarter.PlayLoop(src);
             }
         }

@@ -113,6 +113,9 @@ namespace PSXRacing
 #endif
         }
 
+        /// <summary>In the mixer the space stays when the listener goes: it is emptied.</summary>
+        void OnDisable() { if (SoundMix.On) { SoundMix.Set("Rev.Room", -10000f); SoundMix.Set("Echo.Wet", 0f); } }
+
         void Update()
         {
             if (Time.unscaledTime >= probeAt) { probeAt = Time.unscaledTime + ProbeEvery; ProbeNear(); }
@@ -250,6 +253,10 @@ namespace PSXRacing
         void Apply()
         {
             if (reverb == null) return;
+            // under NEW the same two effects stand in the mixer, behind the cars (SoundMix), and these two are off
+            bool mix = SoundMix.On;
+            if (reverb.enabled == mix) reverb.enabled = echo.enabled = !mix;
+            if (mix) { ApplyMix(); return; }
             reverb.room = heard.room;
             reverb.roomHF = heard.roomHF;
             reverb.decayTime = Mathf.Max(0.1f, heard.decay);
@@ -269,5 +276,24 @@ namespace PSXRacing
                 echo.decayRatio = Weights[4] > Weights[2] ? 0.15f : 0.3f;
             }
         }
+
+        void ApplyMix()
+        {
+            SoundMix.Set("Rev.Room", heard.room);
+            SoundMix.Set("Rev.RoomHF", heard.roomHF);
+            SoundMix.Set("Rev.Decay", Mathf.Max(0.1f, heard.decay));
+            SoundMix.Set("Rev.DecayHF", Mathf.Clamp(heard.decayHF, 0.1f, 2f));
+            SoundMix.Set("Rev.Refl", heard.refl);
+            SoundMix.Set("Rev.ReflDelay", Mathf.Clamp(heard.reflDelay, 0f, 0.3f));
+            SoundMix.Set("Rev.Level", heard.rev);
+            SoundMix.Set("Rev.Delay", Mathf.Clamp(heard.revDelay, 0f, 0.1f));
+            SoundMix.Set("Rev.Diffusion", heard.diffusion);
+            SoundMix.Set("Rev.Density", heard.density);
+            if (echoWet < 0.03f || Mathf.Abs(mixDelay - echoDelay) > 400f) SoundMix.Set("Echo.Delay", mixDelay = Mathf.Clamp(echoDelay, 10f, 5000f));
+            SoundMix.Set("Echo.Wet", Mathf.Clamp01(echoWet));
+            SoundMix.Set("Echo.Decay", Weights[4] > Weights[2] ? 0.15f : 0.3f);
+        }
+
+        float mixDelay = 120f;
     }
 }

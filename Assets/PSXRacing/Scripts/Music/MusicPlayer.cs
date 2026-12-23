@@ -429,6 +429,7 @@ namespace PSXRacing
             // not through the listener's filters: no tunnel echo, no tape, no engine tone shaping on the music
             s.bypassListenerEffects = true;
             s.bypassReverbZones = true;
+            SoundMix.RouteStraight(s);
             low = go.AddComponent<AudioLowPassFilter>();        // (a filter needs the source on its object first)
             low.cutoffFrequency = 22000f;
             Made?.Invoke(s);
@@ -447,6 +448,9 @@ namespace PSXRacing
             d.amb.PlayScheduled(at); d.top.PlayScheduled(at);
             return d;
         }
+
+        /// <summary>One of the music's own sources (SoundMix keeps them apart).</summary>
+        internal static bool Owns(AudioSource s) => Instance != null && s.transform.parent == Instance.transform;
 
         static void Free(Deck d)
         {

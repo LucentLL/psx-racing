@@ -1235,6 +1235,7 @@ namespace PSXRacing
         {
             src = gameObject.AddComponent<AudioSource>();
             src.playOnAwake = false; src.spatialBlend = 0f; src.loop = false;
+            SoundMix.Route(src);
             const int rate = 22050;
             // a gate: a short two-tone chime, pager-like (1999 arcade)
             int n = (int)(rate * 0.34f);

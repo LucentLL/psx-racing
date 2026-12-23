@@ -373,6 +373,7 @@ namespace PSXRacing
                 var src = listenerHost.AddComponent<AudioSource>();
                 src.clip = wind; src.loop = true; src.spatialBlend = 0f;
                 src.bypassListenerEffects = true;   // the air at the listener, not a sound in the space
+                SoundMix.Route(src);
                 src.volume = 0.22f * AudioPrefs.Effects;
                 src.Play();
             }
@@ -412,6 +413,7 @@ namespace PSXRacing
                 src.spatialBlend = 1f; src.dopplerLevel = 1.2f;
                 src.rolloffMode = AudioRolloffMode.Logarithmic;
                 src.minDistance = 8f; src.maxDistance = 400f;
+                SoundMix.Route(src);
                 src.pitch = Random.Range(0.55f, 0.75f);
                 src.volume = 0.5f * AudioPrefs.Engine;
                 src.timeSamples = Random.Range(0, Mathf.Max(1, trafficClip.samples - 1));

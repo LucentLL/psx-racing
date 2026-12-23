@@ -145,6 +145,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestLaneLadder), TestLaneLadder);
             Guard(nameof(TestParkwayLoops), TestParkwayLoops);
             Guard(nameof(TestReplay), TestReplay);
+            Guard(nameof(TestSoundMix), TestSoundMix);   // the mixer: LifeSimSelfTest.Sound.cs
             Guard(nameof(TestWaterB), TestWaterB);   // water part B: LifeSimSelfTest.WaterB.cs
             Guard(nameof(TestTapes), TestTapes);   // camcorder tapes: LifeSimSelfTest.Tapes.cs
             Guard(nameof(TestPlaces), () => { HomeMenu.On = true; try { TestPlaces(); } finally { HomeMenu.On = false; } });   // the house menu's known places: LifeSimSelfTest.Places.cs

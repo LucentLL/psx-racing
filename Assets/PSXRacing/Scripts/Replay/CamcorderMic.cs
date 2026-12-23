@@ -20,6 +20,7 @@ namespace PSXRacing
     /// The listener already sits where the operator stands (it rides the
     /// camera), so the cars come up and fall away with the distance.
     /// PSX_CAM_MIC=0 leaves the game's own sound.
+    /// Under NEW (AudioToneChain.Native) none of this runs: <see cref="CamcorderTape"/>.
     /// </summary>
     [RequireComponent(typeof(AudioListener))]
     public class CamcorderMic : MonoBehaviour
@@ -48,6 +49,7 @@ namespace PSXRacing
             AudioListener listener = cam != null ? cam.GetComponent<AudioListener>() : null;
             if (listener == null) listener = Object.FindFirstObjectByType<AudioListener>();
             if (listener == null) return;
+            if (SoundMix.On) { CamcorderTape.Run(listener.gameObject); return; }
             var mic = listener.GetComponent<CamcorderMic>();
             if (mic == null) mic = listener.gameObject.AddComponent<CamcorderMic>();
             mic.enabled = true;
@@ -57,10 +59,20 @@ namespace PSXRacing
         public static void Detach()
         {
             if (instance != null) instance.enabled = false;
+            CamcorderTape.Stop();
+        }
+
+        /// <summary>The LAB's sound row was switched: a running tape goes on the other way.</summary>
+        public static void Refit()
+        {
+            if (!Active) return;
+            Camera cam = Camcorder.Camera;
+            Detach();
+            Attach(cam);
         }
 
         /// <summary>For the tools: whether the filter is running.</summary>
-        public static bool Active => instance != null && instance.isActiveAndEnabled;
+        public static bool Active => instance != null && instance.isActiveAndEnabled || CamcorderTape.Running;
 
         void OnEnable()
         {

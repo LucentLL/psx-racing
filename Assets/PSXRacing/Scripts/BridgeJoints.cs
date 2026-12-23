@@ -157,6 +157,7 @@ namespace PSXRacing
             src.playOnAwake = false;
             src.spatialBlend = 0f;       // the player's own car; the AI's joints
                                          // are not audible from inside a cabin
+            SoundMix.Route(src);
             src.clip = null;
         }
 

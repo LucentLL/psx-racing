@@ -65,6 +65,7 @@ namespace PSXRacing
                 src.minDistance = 5f;
                 src.maxDistance = 70f;
             }
+            SoundMix.Route(src);
             return src;
         }
 

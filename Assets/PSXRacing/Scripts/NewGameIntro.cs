@@ -889,6 +889,7 @@ namespace PSXRacing
                     draught.clip = wind; draught.loop = true; draught.spatialBlend = 0f;
                     draught.pitch = 0.62f;
                     draught.bypassListenerEffects = true;
+                    SoundMix.Route(draught);
                     draught.volume = 0.30f * fx;
                     var lp = go.AddComponent<AudioLowPassFilter>();
                     lp.cutoffFrequency = 420f;
@@ -901,6 +902,7 @@ namespace PSXRacing
                 drips = dg.AddComponent<AudioSource>();
                 drips.spatialBlend = 0f;
                 drips.bypassListenerEffects = true;
+                SoundMix.Route(drips);
                 drips.playOnAwake = false;
                 var echo = dg.AddComponent<AudioEchoFilter>();
                 echo.delay = 240f; echo.decayRatio = 0.38f; echo.wetMix = 0.55f; echo.dryMix = 1f;

@@ -160,6 +160,7 @@ namespace PSXRacing
             hit.playOnAwake = false;
             hit.spatialBlend = 0f;
             hit.bypassListenerEffects = true;
+            SoundMix.Route(hit);
             hit.dopplerLevel = 0f;
         }
 
@@ -174,6 +175,7 @@ namespace PSXRacing
             src.playOnAwake = false;
             src.spatialBlend = 0f;
             src.bypassListenerEffects = true;
+            SoundMix.Route(src);
             src.dopplerLevel = 0f;
             AudioLoopStarter.PlayLoop(src);
             return src;

@@ -131,6 +131,9 @@ namespace PSXRacing
     /// A test run is batch mode (every hidden tour, LAB check and editor play check) or -psx-mute on a
     /// visible one. -psx-sound puts the sound back for a run that is meant to be heard.
     ///
+    /// With the sound in the mixer (SoundMix) the level is the mixer's own fader and the listener stays open: there
+    /// it would stand behind the limiter, and over the music. A test run's zero is the listener's in both.
+    ///
     /// Nothing else may write AudioListener.volume: in a test run a direct write is pulled back to zero in
     /// AudioFader.LateUpdate (a frame late: it can be heard), and in the game the next fade overwrites it.
     /// </summary>
@@ -144,7 +147,7 @@ namespace PSXRacing
         public static float Level
         {
             get => level;
-            set { level = value; AudioListener.volume = Muted ? 0f : value; }
+            set { level = value; AudioListener.volume = Muted ? 0f : SoundMix.On ? 1f : value; SoundMix.Fader(value); }
         }
 
         /// <summary>The backstop for a writer that went round <see cref="Level"/>.</summary>

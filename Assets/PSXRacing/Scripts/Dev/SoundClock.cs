@@ -136,6 +136,7 @@ namespace PSXRacing
         {
             var b = new StringBuilder();
             b.AppendLine($"tone chain {(AudioToneChain.Native ? "NEW, no C# filter" : "OLD, C# filter")}; buffer {Buffers()}; {at():0.0} s watched; {Holes} holes, {N(Lost)} ms in all, the longest {N(Longest)} ms; memory clean-ups {GC.CollectionCount(0)}");
+            if (SoundMix.On) { var lost = SoundMix.Lost(); b.AppendLine(lost.Length == 0 ? "every source is in the mixer" : "PAST THE MIXER: " + lost); }
             b.AppendLine("moment, scene | seconds | frames | longest frame ms | memory clean-ups | longest wait of the mixer ms | holes | their sum ms | the longest ms");
             foreach (var k in tallies)
                 b.AppendLine($"{k.Key} | {k.Value.time:0.0} | {k.Value.frames} | {N(k.Value.frame)} | {k.Value.cleanups} | {N(k.Value.held)} | {k.Value.holes} | {N(k.Value.lost)} | {N(k.Value.longest)}");
