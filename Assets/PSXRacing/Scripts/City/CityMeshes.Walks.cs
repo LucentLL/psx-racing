@@ -1988,7 +1988,9 @@ namespace PSXRacing.City
                         var m = 0.5f * (pa + pb);
                         float uA = uAcc + len * j / k, uB = uAcc + len * (j + 1) / k;
                         if (m.x < min.x || m.x >= min.x + TileSize || m.y < min.y || m.y >= min.y + TileSize) continue;
-                        if (!LotCurbLaid(map, li, r, sgn, i, j, m, outw)) continue;
+                        bool laid = LotCurbLaid(map, li, r, sgn, i, j, m, outw);
+                        if (lotCurbLog != null && lot.survey == 1) lotCurbLog.Add((li, i * 1000 + j, m, len / k, laid || LotCurbHere(map, li, m, outw) ? 0 : lotCurbWhy));
+                        if (!laid) continue;
                         // (DRIVES-1221) a surveyed lot's 4 m kerb piece stops short of a mouth at either end too (judged by its
                         // middle alone, a piece beside a mouth ran on across it: a kerb in the way in)
                         if (lot.survey != 0)
@@ -2071,11 +2073,14 @@ namespace PSXRacing.City
         static bool LotCurbHere(CityMap map, int li, Vector2 m, Vector2 outw)
         {
             var land = m + outw * 0.8f;
-            lotCurbSoft = false; bool sv = map.lots[li].survey == 1, soft = false;
-            if (ApronAt(map, land.x, land.y) || map.AnyFootprintNear(m, 1.5f)) return false;
+            lotCurbSoft = false; bool sv = map.lots[li].survey == 1, soft = false; lotCurbWhy = 1;
+            if (ApronAt(map, land.x, land.y)) return false;
+            lotCurbWhy = 2;
+            if (map.AnyFootprintNear(m, 1.5f)) return false;
+            lotCurbWhy = 3;
             // (DRIVES-1221) a surveyed lot's edge against the ground's own paving (a yard the land use paves) is a seam, not a kerb
             if (map.lots[li].survey != 0 && PavedAt(map, land.x, land.y)) return false;
-            lotCurbSegs.Clear();
+            lotCurbSegs.Clear(); lotCurbWhy = 4;
             const float reach = 30f;
             map.EdgeSegsInRect(m - Vector2.one * reach, m + Vector2.one * reach, lotCurbSegs);
             // (city faults 12-07, the LOT FIX, CityMeshes.LotEntrances.cs) the street judged from its DRAWN edge and
@@ -2107,6 +2112,7 @@ namespace PSXRacing.City
                     if (dist < (side > 0 ? ePlus : eMinus) + walk + beyond) { if (!sv || dist < (side > 0 ? ePlus : eMinus) + walk + 1f) return false; soft = true; }
                 }
             }
+            lotCurbWhy = 5;
             foreach (int lj in tileLots)
             {
                 if (lj == li) continue;
@@ -2120,7 +2126,9 @@ namespace PSXRacing.City
             // ground under 2 m (two lots the map drew a hand apart, a lot's own narrow inlet): the strip is paved instead
             // (LotGapPaveAt) - the kerbs that faced each other there shut one lot off from the next (the owner's shot 2)
             // (not while the lot entrance pass works: its kept result, charlotte_lotent*.bytes, is the same either way)
+            lotCurbWhy = 6;
             if (GroundLotGapsOn && !lotEntPassRunning && LotAcrossNarrowGap(map, m, outw)) return false;
+            lotCurbWhy = 7;
             if (soft) { lotCurbSoft = true; return false; }
             return true;
         }
@@ -2128,6 +2136,11 @@ namespace PSXRacing.City
         /// <summary>(ROADSALL-18) the last refusal of a surveyed lot's kerb was the street's nearness alone, 1 to 3 m past its
         /// walk: nothing stands or passes there.</summary>
         static bool lotCurbSoft;
+        /// <summary>(tools) which test refused last: 1 a mouth's apron, 2 a building, 3 the ground's own paving, 4 the street,
+        /// 5 another lot, 6 a narrow strip to another lot's asphalt, 7 the street's nearness alone; and every surveyed lot's pieces
+        /// of the tiles built while the log is not null (lot, edge * 1000 + piece, middle, length, 0 laid or why not).</summary>
+        static int lotCurbWhy;
+        public static List<(int lot, int piece, Vector2 at, float len, int why)> lotCurbLog;
         const float LotCurbBridgeM = 16f;
 
         /// <summary>(ROADSALL-18) Is the kerb laid on piece <paramref name="j"/> of the ring's edge <paramref name="i"/>? As

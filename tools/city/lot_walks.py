@@ -14,7 +14,7 @@
 #   * a piece of the map's own lots that was trimmed to the survey loses its strips the same way (the block's paving
 #     stays there), unless nothing of the lot would be left.
 # In the whole city: such a trimmed piece was cut to the survey GROWN 1 m, and that metre lay as a strip of asphalt outside
-# the surveyed lot's own kerb: the metre round every laid polygon is taken out of it. A map lot the survey covers to 90 %
+# the surveyed lot's own kerb: the metre round every laid polygon is taken out of it. A map lot the survey (grown 1 m) covers to 90 %
 # or more was never trimmed at all and stuck out the same way (n1547: the surveyed lot's kerb broke off wherever the map's
 # lot lay behind it, "against another lot"): it is trimmed here.
 # Same file format as survey_lots.py's ("PLOT" v1). A plan that already holds kind 3 is copied as it is. Offline.
@@ -182,7 +182,8 @@ def main():
         near = [shapes[k] for k in laid.query(g, predicate="dwithin", distance=1.2)]
         if not near: continue
         u = shapely.union_all(near)
-        if g.intersection(u).area < 0.9 * g.area: continue
+        # (survey_lots.py's own measure, the survey grown 1 m: what it left alone as covered is what is trimmed here)
+        if g.intersection(u.buffer(1.0, join_style="mitre")).area < 0.9 * g.area: continue
         # what the survey leaves out inside a lot (a planter, a building) is not the map lot's to pave either
         full = shapely.union_all([Polygon(q.exterior) for q in polys_of(u)])
         h = g.difference(u.buffer(1.05, join_style="mitre").union(full).difference(u))
