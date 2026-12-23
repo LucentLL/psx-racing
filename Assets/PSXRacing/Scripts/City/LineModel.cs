@@ -2455,9 +2455,26 @@ namespace PSXRacing.City
             return true;
         }
 
+        /// <summary>(LANES-6, 12-23) The lane that opens at this node on this side of w is its right-turn lane: nobody has to move over, only
+        /// the edge line goes out, so it opens on a bay's taper (the photographs: 15 to 35 m) and not on the merging one (Ridge Road e17137:
+        /// 97 m of dots, where the lane is solid with its arrows).</summary>
+        static bool RightTurnLaneOpens(CityMap.Edge w, int node, int side, float dw)
+        {
+            if (!w.hasLset || (w.lsFlags & 1) == 0 || Mathf.Abs(dw - RoadProfiles.LaneM) > 0.35f) return false;
+            bool forward = w.a == node; if (!forward && w.oneway) return false;   // the traffic that leaves the node
+            if (side != (forward ? -1 : 1)) return false;                         // its right (+ is left of a->b)
+            CityMeshes.TurnOnly(w, out int wf, out int wb, out int nF, out int nB, out _);
+            int bits = forward ? wf : wb, n = forward ? nF : nB;
+            return n >= 2 && (bits & (1 << (n - 1))) != 0;
+        }
+
         static float LengthFor(CityMap.Edge w, int node, int side, float dw, out bool fromTapr)
         {
             fromTapr = false;
+            // (LANES-6) where a photograph shows the road's lanes complete sooner than the rule would have them: there (Harris Boulevard e6356:
+            // four lanes 44 m past the joint, the rule opened two over the whole 170 m and drew no line between them)
+            if (CityMeshes.SurveyOpenM(w.index, w.a == node, out float seenM)) return Mathf.Max(BayCrossMinM, Mathf.Max(4f * dw, seenM));
+            if (CityMeshes.SurveyLanesOn && RightTurnLaneOpens(w, node, side, dw)) return Mathf.Max(BayCrossMinM, dw * BayTaperRate(SpeedMph(w)));
             if (taprAt != null && taprAt.TryGetValue(TaprKey(w.index, w.a == node ? 0 : 1, side > 0 ? 0 : 1), out int ti))
             {
                 var t = taprMap.tapr[ti];

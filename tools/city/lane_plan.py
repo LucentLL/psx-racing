@@ -58,6 +58,8 @@ DIV_NARROW_M, DIV_MAX_M, DIV_SHIFT_M, DIV_OUT_M, DIV_RATE = 1.8, 9.0, 3.0, 4.5, 
 ONE_PLACE = os.environ.get('LP_ONEPLACE', '1') != '0'      # (LANES-6, 12-23) pieces of one lane count share one offset (0: as before)
 BULGE = os.environ.get('LP_BULGE', '1') != '0'             # (LANES-6) one side's bulge does not move the lanes (0: as before)
 BULGE_M = 100.0
+SPLITCOUNT = os.environ.get('LP_SPLITCOUNT', '1') != '0' # a photograph's count is taken at a carriageway split too (the game lays the split from the two roads' own widths)
+OPENINGS = os.environ.get('LP_OPENINGS', '1') != '0'    # a road that has its lanes sooner than the taper rule says (photographed) opens them there
 POCKETS = os.environ.get('LP_POCKETS', '')              # PHOTOLANES' table of turn pockets (photolanes_pockets.tsv)
 JOINS = os.environ.get('LP_JOINS', '')                  # the game's list of shifts at joints (edge, end, metres): the plan carries the lanes there
 HOLD_RUNS = os.environ.get('LP_HOLDRUNS', '1') != '0'      # (LANES-6) the plan carries the lanes where a run is re-anchored at a junction (0: as before)
@@ -628,7 +630,7 @@ def main(today=frozenset(), sourced=None):
                 if f_ != fwd: p_["nF"], p_["nB"], p_["tF"], p_["tB"] = p_["nB"], p_["nF"], p_["tB"], p_["tF"]
                 p_["tF"] = p_["tB"] = 0; ext_m += edges[ei]["length"]
             was = (edges[ei]["prof"],) + turn_bays.split_of(edges[ei]["prof"], LC.PROFILES) if lset is None else (edges[ei]["prof"],) + tuple(lset[ei])
-            if ei in spltEdges and lanes_of(p_["prof"]) != lanes_of(edges[ei]["prof"]): stats["photo rows not used (the road splits there)"] += 1; continue
+            if not SPLITCOUNT and ei in spltEdges and lanes_of(p_["prof"]) != lanes_of(edges[ei]["prof"]): stats["photo rows not used (the road splits there)"] += 1; continue
             if p_["prof"] == edges[ei]["prof"] and (p_["nF"], p_["nB"]) == was[1:] and p_["centre"] < 3 and ei not in photo: continue
             newProf[ei] = p_["prof"]; split[ei] = p_
             src[ei] = ("photo", lanes_of(edges[ei]["prof"]), lanes_of(p_["prof"]), width_at(ci, ei))
@@ -1379,8 +1381,12 @@ def main(today=frozenset(), sourced=None):
     # int32 edge, uint8 traffic (0 a->b, 1 b->a), uint8 side (0 left, 1 right), uint8 kind, float s0, float s1:
     #   kind 0: a lane that turns at that traffic's own junction, solid for s1 metres back from its stop line (it may run back over further edges);
     #   kind 1: a bay that ends inside the piece of road (a drive the map has not got), solid and with its arrows from s0 to s1 metres from node a
+    #   kind 2: (traffic = the end, 0 a / 1 b) the road has all its lanes s1 metres from that end: the lanes that open there open in that length
     if POCKETS:
         runs = {}
+        if OPENINGS:
+            for (ei, end), m_ in lane_photos.openings(os.environ.get('LP_STRIPS', ''), edges, split).items():
+                if plan[ei] is not None: runs[ei, end, 2, 2] = (0.0, m_)
         for ln_ in open(POCKETS, encoding="utf-8"):
             q = ln_.rstrip("\n").split("\t")
             if len(q) < 13 or not q[0].isdigit() or q[4] != "1" or q[7] not in ("seen", "part") or q[2] not in "FB" or q[3] not in "LR": continue
@@ -1400,6 +1406,7 @@ def main(today=frozenset(), sourced=None):
                 runs[k] = (s0, s1)
         buf += struct.pack("<4si", b"TRNS", len(runs))
         for (ei, dir_, side, kind), (s0, s1) in sorted(runs.items()): buf += struct.pack("<iBBBff", ei, dir_, side, kind, s0, s1)
+        stats["road ends whose lanes open in the length photographed"] = sum(1 for k in runs if k[3] == 2)
         stats["turn lanes with their solid line as photographed"] = sum(1 for k in runs if k[3] == 0); stats["bays that end inside a piece of road, as photographed"] = sum(1 for k in runs if k[3] == 1)
     open(dst, "wb").write(buf)
     print(f"lane plan: {ne} edges, {len(buf)} bytes -> {dst}")

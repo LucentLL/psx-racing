@@ -52,6 +52,9 @@ namespace PSXRacing.City
         public static int SurveyKeepEdge(CityMap.Edge e) => SurveyLanesOn && slKeep != null && e.index < slKeep.Length ? slKeep[e.index] : 0;
 
         static readonly Dictionary<int, float> slTurnM = new Dictionary<int, float>(256);
+        static readonly Dictionary<int, float> slOpenM = new Dictionary<int, float>(256);
+        /// <summary>(LANES-6) Metres from this end of the road where a photograph shows all the lanes the plan gives it (kind 2 of the plan's trailer).</summary>
+        public static bool SurveyOpenM(int edge, bool atA, out float m) { m = 0f; return SurveyLanesOn && slOpenM.TryGetValue(edge * 2 + (atA ? 0 : 1), out m); }
         static readonly Dictionary<int, List<(bool forward, bool left, float s0, float s1)>> slBays = new Dictionary<int, List<(bool, bool, float, float)>>(16);
         static int TurnKey(int e, bool forward, bool left) => (e << 2) | (forward ? 1 : 0) | (left ? 2 : 0);
         /// <summary>(LANES-6) How far back from its stop line the turn lane that ends at this end of e runs solid in the photograph (0: not known).</summary>
@@ -101,12 +104,13 @@ namespace PSXRacing.City
                         for (int k = 0; k < slN[e] + 2; k++) { L.Add(r.ReadInt16()); R.Add(r.ReadInt16()); S.Add(r.ReadInt16()); }
                     }
                     // (LANES-6) after the edges: how far a turn lane's line runs solid, and bays that end inside a piece of road, both as photographed
-                    slTurnM.Clear(); slBays.Clear();
+                    slTurnM.Clear(); slBays.Clear(); slOpenM.Clear();
                     if (r.BaseStream.Position + 8 <= r.BaseStream.Length && new string(r.ReadChars(4)) == "TRNS")
                         for (int k = r.ReadInt32(); k > 0; k--)
                         {
                             int e = r.ReadInt32(); byte traffic = r.ReadByte(), side = r.ReadByte(), kind = r.ReadByte(); float a0 = r.ReadSingle(), a1 = r.ReadSingle();
                             if (kind == 0) slTurnM[TurnKey(e, traffic == 0, side == 0)] = a1;
+                            else if (kind == 2) slOpenM[e * 2 + traffic] = a1;
                             else { if (!slBays.TryGetValue(e, out var bl)) slBays[e] = bl = new List<(bool, bool, float, float)>(2); bl.Add((traffic == 0, side == 0, a0, a1)); }
                         }
                     slL = L.ToArray(); slR = R.ToArray(); slSh = S.ToArray();

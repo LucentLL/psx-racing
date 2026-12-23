@@ -141,6 +141,25 @@ def strip_sections(path, edges, stats, same_width=None):
     return out
 
 
+def openings(path, edges, sect):
+    """{(edge, end 0 a / 1 b): metres from that end where the road first has all the lanes the plan gives it}, where the photographs show
+    the road from near its end on (the first 20 m are often the junction's own)."""
+    if not path or not os.path.exists(path): return {}
+    by = defaultdict(list); L = [l.rstrip('\r\n') for l in open(path, encoding='utf-8') if l.strip() and l[0] != '#']; head = L[0].split('\t')
+    for l in L[1:]:
+        r = dict(zip(head, l.split('\t'))); i = int(r['edge'].lstrip('e')); c = (r.get('conf') or '').split(',')
+        if i in sect and c[0] == 'seen' and r['nF'].isdigit() and r['nB'].isdigit(): by[i].append((float(r['s0']), float(r['s1']), int(r['nF']), int(r['nB']), int(r['centre']) in (2, 3)))
+    out = {}
+    for i, rows in by.items():
+        s, ln = sect[i], edges[i]['length']; need = s['nF'] + s['nB'] + (1 if s['centre'] in (2, 3) else 0)
+        for end in (0, 1):
+            q = sorted((a if end == 0 else ln - b, b if end == 0 else ln - a, f + k + (1 if c else 0)) for a, b, f, k, c in rows)
+            full = next((x for x in q if x[2] >= need), None)
+            if full is None or q[0][0] > 20.0 and full is q[0]: continue
+            if max(full[0], 0.0) < 0.75 * ln: out[i, end] = max(full[0], 0.0)
+    return out
+
+
 def edge_lines(edges, path=None):
     """What the photographs say of the white line beside the kerb: {edges with one}, {(edge, 0 left / 1 right of a -> b) without},
     {(edge, side) with}, and the width beside the lanes where it was measured (a hatched shoulder): {(edge, side): metres}.
