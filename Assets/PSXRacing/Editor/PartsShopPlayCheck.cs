@@ -290,10 +290,15 @@ namespace PSXRacing.EditorTools
             Check(Tab == "service" && Get<string>("garageCarId") == Car.id && S.money == money - HomeCalls.TaxiReturnFare, "the cab: at the counter, the fare paid", Tab + ", " + (money - S.money) + " paid");
             Page("the counter");
             Check(Has("DRIVE IT HOME") && Live("Btn_counter_collect"), "the counter: READY TO COLLECT - DRIVE IT HOME");
+            money = S.money;
             yield return Click("Btn_counter_collect");
             Check(!CarWhere.Away(S, Car) && S.activeCar == Car.id && Tab == "garage", "a press on it: the car is home and is the one he drives", Tab + ", " + CarWhere.PlaceOf(S, Car));
+            string cannot = LifeRules.DriveRefusal(S, Car);
+            Check(cannot == null && CarWhere.Available(S, Car), "it can be driven", cannot);
+            Check(S.money == money, "nothing more to pay at the pick-up: the part was paid once, when it was ordered", money + " > " + S.money);
             var home = LifeSimManager.Reload().FindCar(Car.id);
-            Check(home != null && !CarWhere.Away(S, home) && S.activeCar == home.id, "and it is home in the saved game");
+            Check(home != null && !CarWhere.Away(S, home) && S.activeCar == home.id && Upgrades.GetStage(home, Upgrades.Kind.Tires) == 1 && Upgrades.GetStage(home, Upgrades.Kind.Brakes) == 1 && S.money == money,
+                  "the saved game: home, the tires and the brakes on it, the same money", home != null ? "tires " + Upgrades.GetStage(home, Upgrades.Kind.Tires) + ", brakes " + Upgrades.GetStage(home, Upgrades.Kind.Brakes) + ", " + S.money : "no car");
             Set("garageCarId", Car.id);
             SetTab("carmenu");
             yield return Frames(5);
