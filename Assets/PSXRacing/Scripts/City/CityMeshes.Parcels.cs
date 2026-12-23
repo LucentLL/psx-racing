@@ -95,7 +95,7 @@ namespace PSXRacing.City
         static int ParcelYardKindAt(CityMap map, Vector2 p)
         {
             EnsureParcels();
-            if (parcels == null || parcels.Length == 0) return 0;
+            if (parcels == null || parcels.Length == 0 || SurveyGroundAt(map, p)) return 0;
             long key = ((long)Mathf.FloorToInt(p.x / TileSize) << 32) ^ (uint)Mathf.FloorToInt(p.y / TileSize);
             if (!parcelTiles.TryGetValue(key, out var l)) return 0;
             int kind = 0;
@@ -231,7 +231,7 @@ namespace PSXRacing.City
                 if (pc.hole) return false;
                 if (pc.yard) kind = pc.kind;
             }
-            if (kind == 0) return false;
+            if (kind == 0 || SurveyGroundAt(surveyMapFor, p)) return false;
             return G2YardRule[kind] == 1 || CityCanopy.Fraction(p.x, p.y) < G2CanopyThr;
         }
 
