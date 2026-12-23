@@ -552,14 +552,17 @@ namespace PSXRacing
                 float slowFor = 0f; int nudges = 0; string end = "time";
                 bool noStuck = ShotLink.Query(Request() ?? "", "nostuck") == "1";
                 float nextSnap = snapEvery > 0f ? 2f : float.MaxValue; int snapN = 0;
+                // (snowcar-1222) &burst=N: N frames one after another at each &snap, 1/60 s of the game apart (does fine detail blink?)
+                int.TryParse(ShotLink.Query(Request() ?? "", "burst") ?? "", out int burst); int burstLeft = 0;
                 double bSum = 0, sSum = 0, tSum = 0; long bMax = 0, tMax = 0; int rn = 0;
                 while (Time.realtimeSinceStartup - recT0 < maxSecs)
                 {
                     QualitySettings.vSyncCount = 0;
                     Application.targetFrameRate = cap <= 0 ? -1 : cap;
-                    if (Time.realtimeSinceStartup - recT0 >= nextSnap)
+                    if (burstLeft > 0 || Time.realtimeSinceStartup - recT0 >= nextSnap)
                     {
-                        nextSnap += snapEvery;
+                        if (burstLeft == 0) { nextSnap += snapEvery; burstLeft = Mathf.Max(1, burst); if (burst > 1) Time.captureFramerate = 60; }
+                        if (--burstLeft == 0 && burst > 1) Time.captureFramerate = 0;
                         byte[] png;
                         if (off != null) png = off.Snap();
                         else
