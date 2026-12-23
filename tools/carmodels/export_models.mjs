@@ -262,6 +262,8 @@ const MODELS = [
   { key: 'midship_coupe', obj: `${here}/converted/midship_coupe_v41/midship_coupe_v41.obj`,
     lampsUp: `${here}/converted/midship_coupe_v41/midship_coupe_v41_up.obj`,
     tex: `${here}/converted/midship_coupe_v41`, skins: /^midship_coupe_yellow_512x256$/,
+    // his pipes end 18 mm before the bumper line; on both reference NSXs it is 85 to 125 mm, at the same height
+    exhaust: { box: { x: [0, 0.66], y: [0.15, 0.33], z: [1.8, 2.26] }, inside: 0.095, y: 0.255, hold: 1.99 },
     gt4LengthM: 4.430 },
   { key: 'classic_roadster', obj: `${ownerCars}/Classic_Roadster_PSX/classic_roadster.obj`,
     tex: `${ownerCars}/Classic_Roadster_PSX`, skins: /^roadster_atlas_256$/,
@@ -350,6 +352,19 @@ const MODELS = [
   // clear "headlight overcover" goes to the covers by the material rule.
   { key: 'rally_coupe_98', obj: `${here}/converted/rally_coupe_98_v12/rally_coupe_98_v12.obj`,
     tex: `${here}/converted/rally_coupe_98_v12`, skins: /^rally_coupe_98_blue_512x256$/,
+    // delivered 28 mm BEHIND the bumper line, 0.20 m up, 0.56 m off the middle, the silencer in full view; the reference
+    // 22B: 46 mm inside, 0.287 up in a cut-out of the bumper, 0.352 off the middle, no silencer to be seen. This bumper
+    // has no cut-out: the tip sits right under its edge (0.240), the silencer goes up behind it
+    exhaust: { box: { x: [0.4, 0.7], y: [0.1, 0.3], z: [1.8, 2.25] }, inside: 0.046, y: 0.240, x: 0.352, silencer: { to: 2.075, y: 0.300 } },
+    corners: [{ why: 'mirror glass into its housing', objects: /^MirrorGlass_[LR]$/, list: [
+      [[0.789126, 0.898209, -0.457286], [0.775200, 0.898200, -0.457300]], [[0.789126, 0.974485, -0.457286], [0.767500, 0.974500, -0.457000]],
+      [[0.765073, 0.936347, -0.457286], [0.743300, 0.936300, -0.457300]], [[0.897356, 0.910921, -0.457286], [0.878900, 0.910900, -0.457300]],
+      [[0.899764, 0.936347, -0.457286], [0.878000, 0.936300, -0.457300]], [[0.875711, 0.898209, -0.457286], [0.861800, 0.898200, -0.457300]],
+      [[0.897356, 0.961773, -0.457286], [0.875600, 0.961800, -0.457300]], [[0.875711, 0.974485, -0.457286], [0.853900, 0.974500, -0.457300]],
+      [[0.889839, 0.970070, -0.457286], [0.868100, 0.970100, -0.457300]], [[0.832418, 0.975899, -0.457286], [0.810600, 0.975900, -0.457300]],
+      [[0.832418, 0.896795, -0.457286], [0.819100, 0.896800, -0.457300]], [[0.774997, 0.970070, -0.457286], [0.753700, 0.970100, -0.456600]],
+      [[0.767481, 0.961773, -0.457286], [0.746100, 0.961800, -0.456700]], [[0.767481, 0.910921, -0.457286], [0.749000, 0.910900, -0.457300]],
+      [[0.774997, 0.902624, -0.457286], [0.759400, 0.902600, -0.457300]], [[0.889839, 0.902624, -0.457286], [0.874200, 0.902600, -0.457300]]] }],
     gt4LengthM: 4.365,
     parts: ['Body', 'MirrorFoot_L', 'MirrorFoot_R', 'MirrorHousing_L', 'MirrorHousing_R', 'MirrorGlass_L', 'MirrorGlass_R'] },
 
@@ -750,6 +765,66 @@ function wheelSlot(name) {
   return m ? `wheel_${m[1].toUpperCase()}` : null;
 }
 
+/// THE EXHAUST RULE (12-22, the NSX v41 and the 22B v12: pipes that stand out behind the bumper and hang under it, in
+/// the delivered files). A step of the export, not an edit of the converted mesh, so that the next delivery goes
+/// through it too. In game metres, nose at -Z, after the car has its scale (the 22B's pipe was its rearmost point: the
+/// scale is taken from the file as delivered and nothing but the exhaust moves).
+///   box    |x|, y and z limits; every connected part that lies wholly inside one is the exhaust
+///   inside how far the tip must end before the rearmost point of the bodywork (under 0.6 m)
+///   y, x   height and |x| of the tip's middle (left out = as delivered)
+///   hold   parts up to this z stay, the pipe behind it is shortened; left out = the whole exhaust moves as one piece
+///   silencer { to, y }: what lies up to this z (as delivered) gets its middle at this height instead of the tip's
+/// The numbers come from the detailed reference models of the real cars (Cars/References). A tip that already ends far
+/// enough inside is not pulled out. No part in the box = an error: measure the new delivery, do not drop the rule.
+function seatExhaust(m, src, what) {
+  if (!m.exhaust) return;
+  const R = m.exhaust, id = new Map(), par = [];
+  const key = i => { const k = src.v[i - 1].map(n => n.toFixed(4)).join(' '); if (!id.has(k)) { id.set(k, par.length); par.push(par.length); } return id.get(k); };
+  const root = a => { while (par[a] !== a) a = par[a] = par[par[a]]; return a; };
+  const faces = src.objects.filter(o => !wheelSlot(o.name) && (!m.parts || m.parts.includes(o.name))).flatMap(o => o.faces);
+  for (const f of faces) for (const c of f) par[root(key(c.v))] = root(key(f[0].v));
+  const parts = new Map();
+  for (const f of faces) for (const c of f) { const r = root(key(c.v)); if (!parts.has(r)) parts.set(r, new Set()); parts.get(r).add(c.v); }
+  const inBox = p => Math.abs(p[0]) >= R.box.x[0] && Math.abs(p[0]) <= R.box.x[1] && p[1] >= R.box.y[0] && p[1] <= R.box.y[1] && p[2] >= R.box.z[0] && p[2] <= R.box.z[1];
+  const own = new Set(); let rear = -Infinity;
+  for (const s of parts.values()) if ([...s].every(i => inBox(src.v[i - 1]))) for (const i of s) own.add(i);
+  if (!own.size) throw new Error(`${m.key}: exhaust rule finds no part in its box (${what}): measure this delivery and set the box`);
+  for (const s of parts.values()) for (const i of s) { const p = src.v[i - 1]; if (!own.has(i) && p[1] < 0.6) rear = Math.max(rear, p[2]); }
+  const P = [...own].map(i => src.v[i - 1]), end = Math.max(...P.map(p => p[2])), tip = P.filter(p => p[2] > end - 0.012);
+  const mid = k => { const a = tip.map(p => k ? p[1] : Math.abs(p[0])); return (Math.min(...a) + Math.max(...a)) / 2; };
+  const dz = Math.min(0, rear - R.inside - end), dy = R.y === undefined ? 0 : R.y - mid(1), dx = R.x === undefined ? 0 : R.x - mid(0);
+  for (const p of P) {
+    let w = 1, z = p[2] + dz;
+    if (R.hold !== undefined) { const t = Math.max(0, (p[2] - R.hold) / (end - R.hold)); z = p[2] + dz * t; w = Math.min(1, t / 0.3); }
+    p[0] += Math.sign(p[0]) * dx * w; p[1] += dy * w; p[2] = z;
+  }
+  const mm = n => (n * 1000).toFixed(0);
+  if (R.silencer) {
+    const S = P.filter(p => p[2] - dz <= R.silencer.to), ys = S.map(p => p[1]);
+    if (!S.length) throw new Error(`${m.key}: exhaust rule finds no silencer up to z ${R.silencer.to} (${what})`);
+    const up = R.silencer.y - (Math.min(...ys) + Math.max(...ys)) / 2;
+    for (const p of S) p[1] += up;
+  }
+  report.push(`${m.key.padEnd(14)} exhaust (${what}): ${own.size} vertices; tip ended ${mm(end - rear)} mm behind the bodywork, now ${mm(end + dz - rear)}; ${R.hold === undefined ? 'moved' : 'shortened'} ${mm(-dz)} mm, raised ${mm(dy)}, sideways ${mm(dx)}`);
+}
+
+/// A REPAIR OF SINGLE CORNERS that must outlive the next export (12-22: the 22B's mirror glass, set into its housing in
+/// the game's OBJ by 3a7ac70f, would have been lost with the first re-export). `corners`: [as delivered, as repaired]
+/// for the +x side, in game metres; the -x side is its mirror image. A corner that is not there is an error.
+function moveCorners(m, src, what) {
+  for (const R of m.corners || []) {
+    const ids = new Set(src.objects.filter(o => R.objects.test(o.name)).flatMap(o => o.faces.flat().map(c => c.v)));
+    let n = 0; const jobs = [];
+    for (const [a, b] of R.list) for (const side of [1, -1]) {
+      const hit = [...ids].filter(i => { const p = src.v[i - 1]; return Math.hypot(p[0] - side * a[0], p[1] - a[1], p[2] - a[2]) < 2e-4; });
+      if (!hit.length) throw new Error(`${m.key}: ${R.why} (${what}): no corner at ${side * a[0]} ${a[1]} ${a[2]}: measure this delivery, tools/mirror-fit-check.py`);
+      for (const i of hit) jobs.push([i, [side * b[0], b[1], b[2]]]);
+    }
+    for (const [i, p] of jobs) { src.v[i - 1] = p; n++; }
+    report.push(`${m.key.padEnd(14)} ${R.why} (${what}): ${n} corners`);
+  }
+}
+
 /// Emit one OBJ. `groups` is [{name, faces}] over the shared vertex pools,
 /// re-indexed so the file stands alone.
 function writeObj(file, src, groups, mtlName) {
@@ -819,6 +894,8 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     for (const p of src.v) { p[0] *= s; p[1] *= s; p[2] *= s; }
     report.push(`${m.key.padEnd(14)} scaled x${s.toFixed(4)}: ${len.toFixed(3)} m -> GT4 ${m.gt4LengthM.toFixed(3)} m long`);
   }
+  moveCorners(m, src, 'body');
+  seatExhaust(m, src, 'body');
   const texDir = m.tex || path.join(path.dirname(m.obj), 'textures');
   const dir = path.join(outRoot, m.key);
   fs.mkdirSync(path.join(dir, 'textures'), { recursive: true });
@@ -1047,6 +1124,8 @@ for (const m of MODELS.concat(TEST_MODELS)) {
   if (m.lampsUp) {
     const up = parseObj(m.lampsUp);
     for (const p of up.v) { p[0] *= s; p[1] *= s; p[2] *= s; }
+    moveCorners(m, up, 'lamps up');
+    seatExhaust(m, up, 'lamps up');
     const upFaces = [];
     for (const o of up.objects)
       if (!wheelSlot(o.name) && (!m.parts || m.parts.includes(o.name))) upFaces.push(...o.faces.filter(f => keepFace(m, f)));
