@@ -104,6 +104,7 @@ namespace PSXRacing
                 do
                 {
                     yield return null;
+                    if (frames == 0) { p0 = cam.transform.position; q0 = cam.transform.rotation; }
                     frames++; poses.Add((cam.transform.position, cam.transform.rotation));
                     far = Mathf.Max(far, (cam.transform.position - p0).magnitude); turn = Mathf.Max(turn, Quaternion.Angle(cam.transform.rotation, q0));
                 }

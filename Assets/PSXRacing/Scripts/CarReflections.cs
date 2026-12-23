@@ -344,6 +344,9 @@ namespace PSXRacing
                 return;
             }
             if (!Ensure()) return;
+            // A paused picture keeps the paint it was paused with: the sets went on being drawn, the first from where the
+            // car had stopped, and the paint changed under the eye. (A LAB row, a seek: they are drawn again for a moment.)
+            if (drawn >= 6 && PictureClock.Standing) { PushEye(ch.targetCar.transform); return; }
             var view = ch.GetComponent<Camera>();
             if (view == null) view = Camera.main;
             // A cold start fills every face before the paint sees any of it.
