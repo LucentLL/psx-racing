@@ -691,7 +691,7 @@ namespace PSXRacing.EditorTools
             PlateLamps.On = true;
             var log = new StringBuilder("[CARS1219] plate sheet\n");
             string tourKey = null;
-            try { var ts = CarCatalog.Get(PerfTour.TourCarId); tourKey = ts != null ? CarModelLibrary.KeyFor(ts) : null; } catch { }
+            try { var ts = CarCatalog.Get(PerfTour.TourCarId); tourKey = ts != null ? PerfTour.TourCarBody : null; } catch { }
             log.AppendLine("  perf tour car " + PerfTour.TourCarId + " -> shell " + (tourKey ?? "?"));
             int idx = 0;
             // PLATES-1220: the face artwork itself, and a few cars from a chase camera at 6 and 10 m by night
