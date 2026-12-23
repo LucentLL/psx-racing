@@ -17,9 +17,29 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public partial class HandlingPlayCheckRunner
     {
-        const int QCrop = 420, QFrames = 8;
+        const int QCrop = 480, QFrames = 8;
 
         Camera qCam;
+        GameObject qRoad;
+        /// <summary>The test road is a bare collider: asphalt to look at under the car, moved along in whole tiles.</summary>
+        void QRoad()
+        {
+            const float tile = 7f; const int nx = 12, nz = 60;
+            if (qRoad == null)
+            {
+                qRoad = new GameObject("Q road");
+                var m = new Mesh { name = "Q road" };
+                var v = new List<Vector3>(); var n = new List<Vector3>(); var uv = new List<Vector2>(); var c = new List<Color>(); var tri = new List<int>();
+                for (int z = 0; z <= nz; z++)
+                    for (int x = 0; x <= nx; x++) { v.Add(new Vector3((x - nx / 2) * tile, 0f, (z - nz / 2) * tile)); n.Add(Vector3.up); uv.Add(new Vector2(x, z)); c.Add(Color.white); }
+                for (int z = 0; z < nz; z++)
+                    for (int x = 0; x < nx; x++) { int a = z * (nx + 1) + x, b = a + nx + 1; tri.AddRange(new[] { a, b, a + 1, a + 1, b, b + 1 }); }
+                m.SetVertices(v); m.SetNormals(n); m.SetUVs(0, uv); m.SetColors(c); m.SetTriangles(tri, 0); m.RecalculateTangents();
+                qRoad.AddComponent<MeshFilter>().sharedMesh = m;
+                qRoad.AddComponent<MeshRenderer>().sharedMaterial = UnityEditor.AssetDatabase.LoadAssetAtPath<Material>("Assets/PSXRacing/Materials/BeechGap_RoadPlain.mat");
+            }
+            qRoad.transform.position = new Vector3(xLane, surfaceY + 0.005f, Mathf.Round(car.transform.position.z / tile) * tile);
+        }
         /// <summary>A camera beside the car, following it: both wheels of one side, the front one crossing the middle.</summary>
         void QAim(float side, float ahead, float up, float fov)
         {
@@ -29,6 +49,7 @@ namespace PSXRacing.EditorTools
                 qCam.nearClipPlane = 0.1f; qCam.farClipPlane = 3000f; qCam.enabled = false;
             }
             qCam.fieldOfView = fov;
+            QRoad();
             var t = car.transform;
             Vector3 hub = car.wheelHubs[side < 0f ? 0 : 1].position;
             qCam.transform.position = hub + t.right * side + t.forward * ahead + Vector3.up * up;
@@ -61,13 +82,13 @@ namespace PSXRacing.EditorTools
             string dir = System.Environment.GetEnvironmentVariable("PSX_Q_SNAP");
             string env = System.Environment.GetEnvironmentVariable("PSX_Q_CARS");
             RDraw(false);
-            float lane = 4200f;
+            float lane = -1300f;   // (the test road reaches 1500 m to either side)
             foreach (var name in !string.IsNullOrEmpty(env) ? env.Split('|') : new[] { "ACCORD Coupe", "SKYLINE GT-R (R34)", "SUPRA 3.0GT Turbo A", "CHARGER 440", "MX-5 Miata (NA)" })
             {
                 var spec = pick(name);
                 HandlingPlayCheck.Check(spec != null, "Q: " + name + " is in the catalog with a model");
                 if (spec == null) continue;
-                lane += 60f; xLane = lane;
+                lane += 200f; xLane = lane;
                 yield return RSwap(spec, new RollRun { tag = "Q", rates = true, damper = 1f }, applier);
                 string file = RSlugQ(spec.id);
                 RimBlur rims = null;
@@ -81,6 +102,7 @@ namespace PSXRacing.EditorTools
                         drive = true; steer = 0f;
                         for (float t = 0f; t < 1.4f; t += step) { throttle = HoldThrottle(v); yield return new WaitForFixedUpdate(); }
                         rims = car.GetComponent<RimBlur>();
+                        HandlingPlayCheck.Check(Mathf.Abs(car.transform.position.y - surfaceY) < 2f && Mathf.Abs(VFwd() - v) < 2.5f, "Q: on the road at " + mph + " mph", (VFwd() * 2.237f).ToString("0.0"));
                         float shown = rims != null ? rims.Shown(1) : -1f;
                         HandlingPlayCheck.Note("Q: " + spec.name + " at " + mph + " mph, blur " + (on ? "ON" : "off") + ": " + (shown * 100f).ToString("0") + " % (" +
                                                (rims != null && rims.SpokesOf(1) > 0 ? rims.SpokesOf(1) + " spokes, " + (rims.OpenRim(1) ? "open rim" : "closed face") : "rim not looked at") + ")");
@@ -93,7 +115,7 @@ namespace PSXRacing.EditorTools
                         {
                             throttle = HoldThrottle(v);
                             yield return null;
-                            QAim(2.6f, 0.7f, 0.25f, 34f);
+                            QAim(5f, 0.9f, 0.3f, 34f);
                             var tex = CarDotsShots.Render(qCam, Object.FindFirstObjectByType<PSXCameraOutput>(), true);
                             var cut = QCut(tex, qCam, car.wheelHubs[1].position, out int w);
                             for (int r = 0; r < w; r++) System.Array.Copy(cut, r * w, strip, r * w * QFrames + f * w, w);
@@ -153,6 +175,7 @@ namespace PSXRacing.EditorTools
             HandlingPlayCheck.Note("Q: " + RimBlur.Baked + " rim pictures made");
             RimBlur.On = onWas;
             if (qCam != null) Object.Destroy(qCam.gameObject);
+            if (qRoad != null) Object.Destroy(qRoad);
             RSet(false, true); RDraw(true);
             Time.captureDeltaTime = capWas;
         }
