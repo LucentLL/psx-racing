@@ -530,6 +530,7 @@ namespace PSXRacing.City
             var o = tileOrigin;
             foreach (var pc in pieces)
             {
+                if (ClipAreaOn && nearRoad && RailInRoad(pc)) continue;
                 var cen = Vector3.zero; foreach (var v in pc) cen += v; cen /= pc.Count;
                 bool paved = railEarthPaved >= 0 ? railEarthPaved == 1 : railMap != null && PavedAt(railMap, cen.x, cen.z);
                 var bk = railEarth[paved ? 1 : 0];
@@ -558,6 +559,18 @@ namespace PSXRacing.City
                     RailRoadFaces++;
                 }
             }
+        }
+        /// <summary>(MEDIANS-1222) A small piece of earth with the roads' plan on every side: a chink between two of the plan's bands, under the asphalt. The old sum of a piece's
+        /// area lost these with the good ones; its faces up to the road's edge would stand as a small grey triangle on the lane (Killian Farm Road).</summary>
+        static bool RailInRoad(List<Vector3> pc)
+        {
+            if (LcArea(pc) > 0.5f) return false;
+            for (int i = 0; i < pc.Count; i++)
+            {
+                Vector3 P = pc[i], Q = pc[(i + 1) % pc.Count]; var d = new Vector2(Q.x - P.x, Q.z - P.z); float len = d.magnitude; if (len < 0.02f) continue;
+                if (RailKAt(new Vector2(0.5f * (P.x + Q.x), 0.5f * (P.z + Q.z)) + new Vector2(d.y, -d.x) / len * 0.05f) < 0) return false;
+            }
+            return true;
         }
         /// <summary>(MEDIANS-1222) What a car meets at a track's retaining wall (CityRail.Walls.cs): in the barriers' mesh, behind the drawn face.</summary>
         static void RailWallSolid(Vector2 a, Vector2 b, float a0, float a1, float b0, float b1, Vector2 outw)

@@ -18,6 +18,7 @@ namespace PSXRacing.EditorTools
     ///   NEWHOLE a face of today's with nothing in its place: must be none
     ///   NEWUNDER the same under a bank or a deck: ground that the bank has replaced
     ///   DOUBLE  two faces within 3 cm of each other that were not there before: must be none
+    ///   ONROAD  a new face of something else over a lane that was free: must be none
     ///   SAME    the same surface, cut into other triangles.
     /// Out: clip_TAG[_pK].tsv, a row a place (cells within 1 m). PSX_MC_DIR, PSX_MC_TAG, PSX_MC_PART=k/n, PSX_MC_NEAR=x,z,r.
     /// </summary>
@@ -91,7 +92,7 @@ namespace PSXRacing.EditorTools
                                     {
                                         bool two = McTopAll(AtB, X, Z, y + 0.0015f, y + 0.03f, out _, out _, out _) || McTopAll(AtB, X, Z, y - 0.03f, y - 0.0015f, out _, out _, out _);
                                         if (two) two = !(McTopAll(At, X, Z, y + 0.0015f, y + 0.03f, out _, out _, out _) || McTopAll(At, X, Z, y - 0.03f, y - 0.0015f, out _, out _, out _));
-                                        kind = two ? "DOUBLE" : "SAME";
+                                        kind = two ? "DOUBLE" : "SAME"; if (q.cls != McAsphalt && McTopAll(At, X, Z, y - 0.25f, y + 1f, out float yr, out var tr, out _) && tr.cls == McAsphalt && y > yr + 0.001f) kind = "ONROAD";
                                     }
                                 }
                                 else if (!McTopAll(AtB, X, Z, y - 0.25f, y + 1f, out float yb, out var tb, out _)) { Look(AtB, X, Z, y, out below, out sb, out above, out sa); kind = above < 99f ? "NEWUNDER" : "NEWHOLE"; }
