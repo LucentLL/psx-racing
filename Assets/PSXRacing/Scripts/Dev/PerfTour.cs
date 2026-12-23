@@ -240,7 +240,8 @@ namespace PSXRacing
             catch (System.Exception e) { Say("FAIL the career would not seed: " + e.Message); }
             int hour = HourIndex();
             int weather = System.Enum.TryParse(weatherArg, true, out Weather w) ? (int)w : -1;
-            if (!string.IsNullOrEmpty(stageArg))
+            bool spawnFirst = ShotLink.Query(Request() ?? "", "spawnpic") == "first";   // free roam's start, then the stages
+            if (!string.IsNullOrEmpty(stageArg) && !spawnFirst)
             {
                 yield return StageTour(hour, weather);
                 // (STARTSIDE 12-22) stage=...&gridpic=only&spawnpic=1: the race grids, then free roam's start, on one load of the city
@@ -261,7 +262,8 @@ namespace PSXRacing
             SceneManager.LoadScene(0);
             float t0 = Time.realtimeSinceStartup;
             CityMode mode = null;
-            while (Time.realtimeSinceStartup - t0 < 180f)
+            float roamWait = float.TryParse(ShotLink.Query(Request() ?? "", "loadwait") ?? "", NumberStyles.Float, CultureInfo.InvariantCulture, out float rw) && rw > 0f ? rw : 180f;   // a busy machine
+            while (Time.realtimeSinceStartup - t0 < roamWait)
             {
                 if (hour >= 0 && RaceHandoff.FreeRoam) RaceHandoff.TimeOfDayIndex = hour;
                 if (weather >= 0 && RaceHandoff.FreeRoam) { RaceHandoff.WeatherOverride = weather; RaceHandoff.RainRateOverride = rainRate; }
@@ -302,7 +304,8 @@ namespace PSXRacing
             Post("env.txt", env.ToString());
             Say("free roam up: " + env.ToString().Replace("\n", " | "));
             // (STARTSIDE 12-22) &spawnpic=1: where free roam puts the player, untouched, once the city round it is up
-            if (ShotLink.Query(Request() ?? "", "spawnpic") == "1") { yield return SpawnPicture(mode); routesArg = ""; }
+            if (spawnFirst || ShotLink.Query(Request() ?? "", "spawnpic") == "1") { yield return SpawnPicture(mode); routesArg = ""; }
+            if (spawnFirst && !string.IsNullOrEmpty(stageArg)) yield return StageTour(hour, weather);
             // (traffic faults 11-30) &hits=1: every hit the player's responder counts in free roam, from the moment it is up
             bool freeHits = ShotLink.Query(Request() ?? "", "hits") == "1";
             if (freeHits)

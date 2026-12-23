@@ -210,6 +210,15 @@ namespace PSXRacing
             return best;
         }
 
+        /// <summary>For the harness: is a car centred at <paramref name="s"/> on a junction or a crosswalk, and the plain road
+        /// from its ends to the nearest patch behind and ahead (along the edge, a to b).</summary>
+        public static bool OnJunction(CityMap map, CityMap.Edge e, float s, out float toA, out float toB)
+        {
+            var tr = CityWorld.TrimsFor(map); if (tr != null && tr.control != null) tr = tr.control;
+            toA = s - CarHalfLenM - (tr != null ? tr.atA[e.index] : 0f); toB = e.length - s - CarHalfLenM - (tr != null ? tr.atB[e.index] : 0f);
+            return InJunction(map, tr, e, s);
+        }
+
         /// <summary>Does a car centred at <paramref name="s"/> reach onto a junction's patch or the crosswalk beside it?</summary>
         static bool InJunction(CityMap map, CityMeshes.Trims tr, CityMap.Edge e, float s)
         {

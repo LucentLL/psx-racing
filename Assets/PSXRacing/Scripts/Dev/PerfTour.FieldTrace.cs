@@ -559,7 +559,8 @@ namespace PSXRacing
                 float off = Vector3.Dot(p - new Vector3(q.x, p.y, q.y), right);
                 bool along = f.x * t2.x + f.z * t2.y > 0f;
                 sb.Append(" | " + c.name + ": " + off.ToString("+0.0;-0.0", FtCI) + " m on " + e.name + (e.oneway ? along ? " (one-way, with it)" : " (ONE-WAY, AGAINST IT)" : off > 0f ? " (two-way, right half)" : " (two-way, ONCOMING HALF)") +
-                          ", " + (along ? s : e.length - s).ToString("0", FtCI) + " m past a junction, " + (along ? e.length - s : s).ToString("0", FtCI) + " m to the next");
+                          ", " + (RoadSide.OnJunction(map, e, s, out float toA, out float toB) ? "ON A JUNCTION OR CROSSWALK" : "clear of both") +
+                          ", tail " + (along ? toA : toB).ToString("0.0", FtCI) + " m from the junction behind, nose " + (along ? toB : toA).ToString("0.0", FtCI) + " m from the one ahead");
             }
             Say(sb.ToString()); Post(id + "_start.txt", sb.ToString().Replace(" | ", "\n"));
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) return;   // -nographics: the numbers only
