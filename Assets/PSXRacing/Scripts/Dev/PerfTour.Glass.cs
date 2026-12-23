@@ -13,10 +13,11 @@ namespace PSXRacing
     ///   -perftour "stage=UptownLoop&amp;from=3060&amp;hour=Night&amp;probe=glass&amp;offscreen=1916x1027&amp;view=chase
     ///              [&amp;cars=gt_liftback_88,gt_coupe_92][&amp;faces=2][&amp;crop=820x560]"
     ///
-    /// Pictures: &lt;tag&gt;_&lt;id&gt;_glass_&lt;shell&gt;_&lt;chase|turn&gt;_&lt;cam|shared|own&gt;.png
+    /// Pictures: &lt;tag&gt;_&lt;id&gt;_glass_&lt;shell&gt;_&lt;chase|turn&gt;_&lt;cam|shared|own|cam2&gt;.png
     ///   cam     a camera request a face (REFLECTIONS: FAST FACES off)
     ///   shared  the fast faces, the pose read from the shared camera at the submit (as PC137)
     ///   own     the fast faces, each with its own pose (FaceDrawer.OwnPose)
+    ///   cam2    as cam, drawn again last: what two draws of one thing differ by
     /// "cam" and "own" must be the same picture. The clock stands while a shell is drawn.
     /// </summary>
     public partial class PerfTour
@@ -105,12 +106,13 @@ namespace PSXRacing
                 for (int v = 0; v < 2; v++)
                 {
                     swing.yaw = v == 0 ? 0f : 38f;
-                    for (int w = 0; w < 3; w++)
+                    for (int w = 0; w < 4; w++)
                     {
-                        CarReflections.Direct = w > 0;
-                        FaceDrawer.OwnPose = w == 2;
+                        CarReflections.Direct = w == 1 || w == 2;
+                        FaceDrawer.OwnPose = w != 1;
+                        PictureClock.Settle(1f, "the glass sheet");   // (a stopped clock keeps the paint's panorama: made anew at each flip)
                         for (int i = 0; i < 16; i++) yield return null;
-                        string name = tag + "_" + id + "_glass_" + key + "_" + (v == 0 ? "chase" : "turn") + "_" + (w == 0 ? "cam" : w == 1 ? "shared" : "own") + ".png";
+                        string name = tag + "_" + id + "_glass_" + key + "_" + (v == 0 ? "chase" : "turn") + "_" + (w == 0 ? "cam" : w == 1 ? "shared" : w == 2 ? "own" : "cam2") + ".png";
                         var png = GlassCrop(view.blitMat != null ? screen : full, cam, car.transform.position + Vector3.up * 0.7f, cw, ch);
                         PSXPerfTour_Post(name, png, png.Length);
                     }

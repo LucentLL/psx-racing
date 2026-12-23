@@ -779,6 +779,7 @@ namespace PSXRacing
                 {
                     // variant applied
                     foreach (var op in pv.ops) { try { op.on(); } catch (System.Exception e) { Say("probe: " + pv.name + " on: " + e.Message); } }
+                    if (freeze) PictureClock.Settle(1f, "the probe");   // (a stopped clock keeps the paint's panorama: made anew at each flip)
                     var onB = NewBlock();
                     probeInto = null;
                     for (int i = 0; i < settle; i++) yield return null;
@@ -789,6 +790,7 @@ namespace PSXRacing
                     if (pv.snap && r == 0 && onscreen) yield return ScreenSnap(tag + "_" + id + "_probe_" + pv.name + ".png");
                     // back to the baseline
                     for (int k = pv.ops.Count - 1; k >= 0; k--) { try { pv.ops[k].off(); } catch (System.Exception e) { Say("probe: " + pv.name + " off: " + e.Message); } }
+                    if (freeze) PictureClock.Settle(1f, "the probe");
                     var offB = NewBlock();
                     for (int i = 0; i < settle; i++) yield return null;
                     probeInto = offB;
