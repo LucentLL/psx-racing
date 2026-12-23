@@ -359,6 +359,14 @@ namespace PSXRacing
                 def = () => SignalHeads.Default,
                 apply = () => SignalHeads.Apply(),
             });
+            // pause-1223: concrete decks and asphalt under the city night's unlit light (NightDark.RoadEven, PSX/Lit ROAD_EVEN_*)
+            Register(new LabRow
+            {
+                id = "roadeven", group = LabGroup.Lights, name = "NIGHT ROADS: NO BLACK HOLES", when = LabWhen.Now,
+                look = "Charlotte at night, at the end of a bridge, between the street lamps: the asphalt after the concrete stays a road you can see. The Uptown Loop's start shows it. OLD: it turns black at a straight edge.",
+                env = new[] { NightDark.RoadEvenEnv }, members = new[] { "NightDark.RoadEven" },
+                def = () => NightDark.RoadEvenDefault,
+            });
             // night-r1 (12-07, the Afterdark lessons; NightR1.cs): three live shader rows
             Register(new LabRow
             {
