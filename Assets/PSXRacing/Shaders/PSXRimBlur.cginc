@@ -37,6 +37,9 @@ bool PSXRimAt(float3 bpos, float3 bnrm, out PSXRimPix p)
     if (_PSXRim.w < 0.5) return false;
     p.ru = length(bpos.yz) * _PSXRim.z;
     if (p.ru >= 1.0 || bnrm.x < -0.3) return false;
+    // the barrel behind an open rim's spokes (it faces the axle) is round already: it stays as it is. Cut by the radius
+    // its flats went and its corners stayed: a ragged line behind the disc (seen on the first pictures).
+    if (_PSXRim.w > 1.5 && _PSXRim.w < 2.5 && dot(bnrm.yz, bpos.yz) < -0.5 * length(bpos.yz)) return false;
     p.t = _PSXRim.y * (1.0 - smoothstep(RIM_EDGE, 1.0, p.ru));
     float4 a = PSXRimLine(p.ru, 0.0);
     float k = 1.0 / max(a.a, 0.004);
