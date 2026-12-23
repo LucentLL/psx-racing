@@ -624,6 +624,14 @@ namespace PSXRacing
                 look = "In snow: the beeches' limbs and held leaves, the barks, logs, stumps, stones, rails and the road cuts' ledges white on what faces the sky, as the conifers. OLD: the conifers only.",
                 env = new[] { "PSX_SNOW_ALL" }, members = new[] { "SeasonDress.SnowAll" },
             });
+            // (rocktile-1222) THE ROAD CUTS' ROCK: a real tile in place of a scan's unwrapped sheet
+            Register(new LabRow
+            {
+                id = "rocktile", group = LabGroup.World, name = "ROCK CUTS: REAL ROCK TILE", when = LabWhen.Now, pcOnly = true,
+                def = () => RockTile.Default,
+                look = "On every mountain road, the rock beside it and the Little Switzerland tunnel (bore, portal, boulders): layered grey-brown stone whose layers dip one way, no repeat to be seen. OLD: hatched fans of green, white and grey, stretched colour from the edges of a scan, come round every 7.5 m.",
+                env = new[] { "PSX_ROCKTILE" }, members = new[] { "RockTile.On" }, builtValue = () => RockTile.Built,
+            });
             Register(new LabRow
             {
                 // (snow 12-21) the owner: "Snow still looks extremely low res, like PSX, even though I bought the high res snowy terrain assets"

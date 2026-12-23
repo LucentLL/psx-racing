@@ -389,7 +389,7 @@ fixed4 fragSSR(v2f_ssr i) : SV_Target
     float3 toEye = _WorldSpaceCameraPos - i.wpos;
     float eyeDist = length(toEye);
     float3 V = toEye / max(eyeDist, 1e-4);
-    PSXSnowTrack = PSXSnowTrackOf(_RoadLane, _RoadLane2, i.uv.x);   // (snowcar2: slush where the first pass lays it)
+    PSXSnowTrack = PSXSnowTrackOf(_RoadLane, _RoadLane2, i.uv.xy);   // (snowcar2: slush where the first pass lays it)
     // (RAIN 2: the first pass's pools and rings, found the same way)
     if (_PSXRain2.x > 0.5) PSXRain2At(_Wet * _PSXWetness, i.wpos, N, eyeDist, i.uv);
     float w = PSXWetAmount(_Wet * _PSXWetness, N, i.wpos, eyeDist) * PSXWetGloss(i.wpos);

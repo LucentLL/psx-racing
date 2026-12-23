@@ -342,6 +342,10 @@ $wanted = @(
     # -Only "Mountain Environment" stages just these.
     @{ Pkg = "NatureManufacture\3D ModelsVegetation\Mountain Environment - Dynamic Nature.unitypackage"
        Files = @(
+         # (rocktile-1222, agent "snowcar") the road cuts' rock as a real tile (Scripts/RockTile.cs, LAB "rocktile"), loaded
+         # through Resources: layered stone, 4096, seamless both ways, colour and normal
+         @("24401c9e0694af34db3ce8eb5798fbfc", "RockTile/Resources/RockTile/T_Flat_rock_01_tiled_BC.tga"),
+         @("346e2cc6567437946b16e81fa3e1d1b5", "RockTile/Resources/RockTile/T_Flat_rock_01_tiled_N.tga"),
          @("450ab38d2252c0e429a7c9f3d030acec", "NMMountainEnv/Pines/Forest_pine_tree_00_B.FBX"),
          @("3f1a6b61afc79724aa40e24b77dbba68", "NMMountainEnv/Pines/Forest_pine_tree_00_C.FBX"),
          @("756601d4df4a85d41a84f73ec97b4c0b", "NMMountainEnv/Pines/Forest_pine_07.FBX"),

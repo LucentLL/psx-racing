@@ -168,11 +168,14 @@ float _PSXSnowRoad;
 #define COVER_NIGHT      0.15    // the most a covered road's mean reads under a lamp or a beam (NIGHT 4's cap is 0.12)
 // where slush gathers across the road, 0 in a wheel track to 1 at an edge or a lane line; -1: this surface has no lanes.
 // Set by the pass before anything here asks (both passes, from the road's own u)
-static float PSXSnowTrack = -1.0;
-float PSXSnowTrackOf(float4 lane, float4 lane2, float u)
+static float PSXSnowTrack = -1.0, PSXSnowStreak = 0.0;   // (the second: -0.5..0.5, what breaks it up, drawn out along the road)
+float PSXSnowTrackOf(float4 lane, float4 lane2, float2 uv)
 {
-    if (_PSXSnowRoad < 0.5 || lane.z < 0.5 || lane2.x < 2.0) return -1.0;
-    float lw = max(lane.y, 1.0), lc = (saturate(u) * lane2.x - lane.x) / lw, x = abs(frac(lc) - 0.5) * lw;
+    if (_PSXSnowRoad < 0.5 || _PSXRoadSlush <= 0.004 || lane.z < 0.5 || lane2.x < 2.0) return -1.0;
+    float u = saturate(uv.x);
+    float2 m = float2(u * lane2.x, uv.y * lane2.y);
+    PSXSnowStreak = PSXLitNoise(m * float2(3.1, 0.23) + 7.3) * 0.55 + PSXLitNoise(m * float2(8.7, 0.94) + 2.9) * 0.30 + PSXLitNoise(m * float2(21.0, 5.3)) * 0.15 - 0.5;
+    float lw = max(lane.y, 1.0), lc = (u * lane2.x - lane.x) / lw, x = abs(frac(lc) - 0.5) * lw;
     float in_ = step(0.0, lc) * step(lc, lane.z), ax = x - 0.80;
     float g = (1.0 - exp(-ax * ax * 9.0)) * lerp(0.70, 1.0, saturate((x - 0.8) * 1.6));
     return lerp(1.0, g, in_);
@@ -243,8 +246,8 @@ float PSXRoadSlushAt(float wetMask, float3 N, float3 wpos)
     float up = saturate(N.y * WET_UP_GAIN - WET_UP_BIAS);
     if (PSXSnowTrack >= 0.0)
     {
-        float need = 0.98 - 0.80 * PSXSnowTrack - 0.55 * (PSXCoverField(wpos.xz + 211.0) - 0.5);
-        return wetMask * up * smoothstep(need - 0.14, need + 0.14, _PSXRoadSlush);
+        float need = 0.98 - 0.80 * PSXSnowTrack - 0.25 * (PSXCoverField(wpos.xz + 211.0) - 0.5) - 0.75 * PSXSnowStreak;
+        return wetMask * up * smoothstep(need - 0.16, need + 0.16, _PSXRoadSlush);
     }
     float s = PSXLocalShare(_PSXRoadSlush, PSXWetPatch(wpos.xz));
     return wetMask * up * PSXCoverOf(s, PSXCoverField(wpos.xz + 211.0));
