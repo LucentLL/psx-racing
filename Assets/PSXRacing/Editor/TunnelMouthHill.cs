@@ -81,6 +81,20 @@ namespace PSXRacing.EditorTools
         {
             var reach = new float[Sides]; var foot = new float[Sides]; var head = new float[Sides];
             Rim(s, reach, foot, head, out float lo, out float hi);
+            if (!Sits(reach, foot, lo, hi, x, z, ground, out y)) return false;
+            float h = hi - lo, shows = 0f;
+            for (int i = 0; i < Sides; i++)
+            {
+                if (reach[i] <= 0f) continue;
+                float a = i * 2f * Mathf.PI / Sides;
+                shows = Mathf.Max(shows, y + head[i] - ground(x + Mathf.Cos(a) * reach[i] * 0.6f, z + Mathf.Sin(a) * reach[i] * 0.6f));
+            }
+            return shows >= 0.35f * h;
+        }
+
+        /// <summary>The height at which every side is in the ground and the lowest a quarter of the stone's height. False: a side has no ground.</summary>
+        static bool Sits(float[] reach, float[] foot, float lo, float hi, float x, float z, Func<float, float, float> ground, out float y)
+        {
             float h = hi - lo; y = float.MaxValue;
             for (int i = 0; i < Sides; i++)
             {
@@ -93,51 +107,115 @@ namespace PSXRacing.EditorTools
                     y = Mathf.Min(y, Mathf.Min(g - Sunk * h - lo, g - 0.02f - foot[i]));
                 }
             }
-            if (y > 1e8f) return false;
-            float shows = 0f;
-            for (int i = 0; i < Sides; i++)
-            {
-                if (reach[i] <= 0f) continue;
-                float a = i * 2f * Mathf.PI / Sides;
-                shows = Mathf.Max(shows, y + head[i] - ground(x + Mathf.Cos(a) * reach[i] * 0.6f, z + Mathf.Sin(a) * reach[i] * 0.6f));
-            }
-            return shows >= 0.35f * h;
+            return y < 1e8f;
         }
         static readonly float[] Q = { 0.8f, 0.9f, 1f };
 
-        /// <summary>Turned, a little smaller, or a step to the side or down: the first place where the stone sits and shows. 0 = as
-        /// it was planned (or only let down), 1 turned, 2 smaller, 3 moved; -1 = nowhere (leave it out). <paramref name="unit"/> = the stone at scale 1,
-        /// not turned. <paramref name="free"/> says whether a stone of a radius may stand at (x, z).</summary>
-        public static int Seat(IList<Vector3> unit, ref Vector3 pos, ref float yaw, ref float scale, Func<float, float, float> ground, Func<float, float, float, bool> free)
+        /// <summary>How a stone stands. <c>lean</c> as MeshForest's instTilt: degrees about x and z, after the turn.</summary>
+        public struct Stand { public Vector3 pos; public float yaw, scale; public Vector2 lean; }
+
+        /// <summary>What the driver sees of a stone, level and from its low side: the height that stands out of the ground, and the
+        /// square root of the outline's area.</summary>
+        public struct Look { public float high, size; }
+
+        /// <summary>The stone's points as it stands, about its own origin: R(lean.x about x) R(lean.y about z) R(yaw), as Quaternion.Euler
+        /// (written out, so that the check outside the editor runs the same code).</summary>
+        public static Vector3[] Points(IList<Vector3> unit, in Stand st, Vector3[] o = null)
+        {
+            float a = st.lean.x * Mathf.Deg2Rad, b = st.lean.y * Mathf.Deg2Rad, c = st.yaw * Mathf.Deg2Rad;
+            float ca = Mathf.Cos(a), sa = Mathf.Sin(a), cb = Mathf.Cos(b), sb = Mathf.Sin(b), cc = Mathf.Cos(c), sc = Mathf.Sin(c);
+            o ??= new Vector3[unit.Count];
+            for (int i = 0; i < o.Length; i++)
+            {
+                var p = unit[i] * st.scale; float x = p.x * cc + p.z * sc, z = -p.x * sc + p.z * cc;
+                float x1 = x * cb - p.y * sb, y1 = x * sb + p.y * cb;
+                o[i] = new Vector3(x1, y1 * ca - z * sa, y1 * sa + z * ca);
+            }
+            return o;
+        }
+
+        const int Across = 24;
+        /// <summary>(dx, dz) = down the slope, a unit vector.</summary>
+        public static Look See(IList<Vector3> s, Vector3 at, float dx, float dz, Func<float, float, float> ground)
+        {
+            float from = float.MaxValue, to = float.MinValue, low = float.MaxValue, top = float.MinValue;
+            foreach (var p in s) { float t = p.z * dx - p.x * dz; from = Mathf.Min(from, t); to = Mathf.Max(to, t); }
+            var lo = new float[Across]; var up = new float[Across]; for (int i = 0; i < Across; i++) { lo[i] = float.MaxValue; up[i] = float.MinValue; }
+            foreach (var p in s)
+            {
+                float y = at.y + p.y; if (!(y > ground(at.x + p.x, at.z + p.z))) continue;
+                int i = Mathf.Clamp((int)((p.z * dx - p.x * dz - from) / (to - from + 1e-5f) * Across), 0, Across - 1);
+                lo[i] = Mathf.Min(lo[i], y); up[i] = Mathf.Max(up[i], y); low = Mathf.Min(low, y); top = Mathf.Max(top, y);
+            }
+            float area = 0f; for (int i = 0; i < Across; i++) if (up[i] > lo[i]) area += (up[i] - lo[i]) * (to - from) / Across;
+            return new Look { high = Mathf.Max(0f, top - low), size = Mathf.Sqrt(area) };
+        }
+
+        /// <summary>A stone that sits in the ground is not touched. One that does not is let down, and has to show what it showed: turned;
+        /// if that is not enough leaned with the slope (a rock on a bank lies along it; at its own size it then shows as much as before);
+        /// if that is not enough up to half as big again, the same on all axes; last a step to the side, at most 2.8 m. Never nearer the
+        /// road than it stood. 0 = as it was or only let down, 1 turned or leaned, 2 bigger, 3 moved; -1 = no ground anywhere (leave it
+        /// out). <paramref name="unit"/> = the stone at scale 1, not turned. <paramref name="free"/>: may a stone of this radius stand at
+        /// (x, z); <paramref name="road"/>: how far (x, z) is from the road; <paramref name="coarsest"/>: no stone grows past this scale
+        /// (the largest one already there: its texture's grain is then never coarser than a neighbour's).</summary>
+        public static int Seat(IList<Vector3> unit, ref Stand st, Func<float, float, float> ground, Func<float, float, float, bool> free,
+                               Func<float, float, float> road, float coarsest, out Look was, out Look now)
         {
             float r0 = 0f; foreach (var p in unit) r0 = Mathf.Max(r0, p.x * p.x + p.z * p.z);
-            r0 = Mathf.Sqrt(r0); var s = new Vector3[unit.Count];
-            void Stand(float w, float m) { float c = Mathf.Cos(w * Mathf.Deg2Rad), n = Mathf.Sin(w * Mathf.Deg2Rad); for (int i = 0; i < s.Length; i++) { var p = unit[i]; s[i] = new Vector3((p.x * c + p.z * n) * m, p.y * m, (-p.x * n + p.z * c) * m); } }
-            // a stone that already sits in the ground is not touched: the talus is set INTO the rock face on purpose
-            Stand(yaw, scale); Measure(s, pos, ground, out float air0, out float sunk0);
+            r0 = Mathf.Sqrt(r0) * st.scale; var pos = st.pos;
+            float gx = (ground(pos.x + 0.7f, pos.z) - ground(pos.x - 0.7f, pos.z)) / 1.4f, gz = (ground(pos.x, pos.z + 0.7f) - ground(pos.x, pos.z - 0.7f)) / 1.4f, m = Mathf.Sqrt(gx * gx + gz * gz);
+            if (float.IsNaN(m) || m < 1e-3f) { gx = m = 1e-3f; gz = 0f; }
+            float dx = -gx / m, dz = -gz / m, down = Mathf.Atan2(dz, dx);
+            var s = Points(unit, st); was = now = See(s, pos, dx, dz, ground);
+            // the talus is set INTO the rock face on purpose: what sits stays
+            Measure(s, pos, ground, out float air0, out float sunk0);
             if (air0 <= Air && sunk0 >= Least) return 0;
-            // downhill first
-            float gx = ground(pos.x + 0.7f, pos.z) - ground(pos.x - 0.7f, pos.z), gz = ground(pos.x, pos.z + 0.7f) - ground(pos.x, pos.z - 0.7f);
-            float down = float.IsNaN(gx) || float.IsNaN(gz) ? 0f : Mathf.Atan2(-gz, -gx);
-            for (int step = 0; step < 6; step++)
+
+            // away from the road, and how far the stone kept from it
+            float d0 = road(pos.x, pos.z), ox = 0f, oz = 0f; bool by = d0 < 1e6f;
+            if (by) { ox = road(pos.x + 0.5f, pos.z) - road(pos.x - 0.5f, pos.z); oz = road(pos.x, pos.z + 0.5f) - road(pos.x, pos.z - 0.5f); float l = Mathf.Sqrt(ox * ox + oz * oz); if (l > 0.1f && l < 1e3f) { ox /= l; oz /= l; } else by = false; }
+            float Toward(Vector3[] q) { float t = float.MinValue; foreach (var p in q) t = Mathf.Max(t, -p.x * ox - p.z * oz); return t; }
+            float kept = by ? d0 - Toward(s) : 0f, wasHigh = Mathf.Max(was.high, 0.05f), wasSize = Mathf.Max(was.size, 0.05f);
+
+            var reach = new float[Sides]; var foot = new float[Sides]; var head = new float[Sides]; var first = st; var best = st; float score = -1f; int how = -1;
+            for (int step = 0; step < 5; step++)
+            {
                 for (int way = 0; way < (step == 0 ? 1 : 8); way++)
                 {
-                    float a = down + ((way + 1) / 2) * ((way & 1) == 0 ? 1f : -1f) * Mathf.PI / 4f, d = 0.7f * step, x = pos.x + Mathf.Cos(a) * d, z = pos.z + Mathf.Sin(a) * d;
-                    foreach (float k in Sizes)
+                    float a = down + ((way + 1) / 2) * ((way & 1) == 0 ? 1f : -1f) * Mathf.PI / 4f, x = pos.x + Mathf.Cos(a) * 0.7f * step, z = pos.z + Mathf.Sin(a) * 0.7f * step, d = by ? road(x, z) : 0f;
+                    foreach (var (lean, size) in Ways)
                     {
-                        if (step > 0 && !free(x, z, r0 * scale * k)) continue;
-                        for (int turn = 0; turn < 6; turn++)
+                        if (size > 1f && first.scale * size > coarsest + 1e-3f) break;
+                        if ((step > 0 || size > 1f) && !free(x, z, r0 * size)) break;
+                        float tan = Mathf.Tan(Mathf.Atan(Mathf.Min(m, 1.2f)) * lean);
+                        var t = new Stand { scale = first.scale * size, lean = lean > 0f ? new Vector2(Mathf.Atan(dz * tan) * Mathf.Rad2Deg, -Mathf.Atan(dx * tan) * Mathf.Rad2Deg) : first.lean };
+                        for (int turn = 0; turn < 12; turn++)
                         {
-                            float w = yaw + turn * 60f, m = scale * k; Stand(w, m);
-                            if (!Fit(s, x, z, ground, out float y)) continue;
-                            pos = new Vector3(x, y, z); yaw = w; scale = m;
-                            return step > 0 ? 3 : k < 1f ? 2 : turn > 0 ? 1 : 0;
+                            t.yaw = first.yaw + ((turn + 1) / 2) * ((turn & 1) == 0 ? 30f : -30f); Points(unit, t, s); float px = x, pz = z;
+                            if (by)
+                            {
+                                float lack = kept - (d - Toward(s));
+                                if (lack > 0.6f) continue;
+                                if (lack > 0f) { px += ox * lack; pz += oz * lack; if (kept - (road(px, pz) - Toward(s)) > 0.02f) continue; }
+                            }
+                            Rim(s, reach, foot, head, out float lo, out float hi);
+                            if (!Sits(reach, foot, lo, hi, px, pz, ground, out float y)) continue;
+                            t.pos = new Vector3(px, y, pz); var look = See(s, t.pos, dx, dz, ground); float w = Mathf.Min(look.high / wasHigh, look.size / wasSize);
+                            if (w <= score) continue;
+                            score = w; best = t; now = look; how = step > 0 ? 3 : size > 1f ? 2 : turn > 0 || lean > 0f ? 1 : 0;
+                            if (w >= Enough) { st = best; return how; }
                         }
                     }
                 }
-            return -1;
+                if (score >= Least70) break;
+            }
+            if (how < 0) return -1;
+            st = best; return how;
         }
-        static readonly float[] Sizes = { 1f, 0.85f, 0.7f };
+        /// <summary>A stone shows enough at 0.9 of what it showed; a step to the side is only tried under 0.7.</summary>
+        const float Enough = 0.9f, Least70 = 0.7f;
+        /// <summary>Lean (part of the slope's angle) and size, in the order they are tried.</summary>
+        static readonly (float lean, float size)[] Ways = { (0f, 1f), (0.5f, 1f), (0.8f, 1f), (0.8f, 1.1f), (0.8f, 1.2f), (0.8f, 1.35f), (0.8f, 1.5f) };
 
         /// <summary>The check, on the stone as it stands: the widest air under a side (m) and the share of its height its lowest side is
         /// in the ground. <see cref="NoGround"/> = one side has no drawn ground under it at all.</summary>

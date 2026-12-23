@@ -130,8 +130,9 @@ namespace PSXRacing.EditorTools
         /// <summary>
         /// (mouths-1223, owner: boulders hanging in the air) EVERY STONE beside the road let down on the ground that is DRAWN (the
         /// placing asks the height field, which a cut, a lip or a fill can lie under): its lowest side a quarter of its height in the
-        /// ground, no side with air under it. Where it does not sit it is turned, made smaller or moved a step (down the bank first),
-        /// else left out. Then counted again on its own; the build log's line is
+        /// ground, no side with air under it. What sits already is not touched. What does not has to show about what it showed before (the
+        /// owner: fix the fault, never remove objects): turned, leaned with the slope, bigger, or a step to the side (BoulderSeat.Seat).
+        /// Then counted again on its own; the build log's line is
         /// BOULDER CHECK (stage): OK | FAILED.
         /// </summary>
         static void SeatBoulders(Transform root)
@@ -159,38 +160,51 @@ namespace PSXRacing.EditorTools
                 for (int i = 0; i < q.Length; i++) q[i] = vr.pre.MultiplyPoint3x4(q[i]);
                 return shapes[v] = q;
             }
-            Vector3[] Stands(CliffPlace c) { var q = (Vector3[])Shape(c.v).Clone(); var rot = Quaternion.Euler(0f, c.yaw, 0f); for (int i = 0; i < q.Length; i++) q[i] = rot * (q[i] * c.scale); return q; }
+            BoulderSeat.Stand Of(CliffPlace c) => new BoulderSeat.Stand { pos = c.pos, yaw = c.yaw, scale = c.scale, lean = c.lean };
+            Vector3[] Stands(CliffPlace c) => BoulderSeat.Points(Shape(c.v), Of(c));
             void Count(out int hang, out int loose, out int none, out float worst)
             {
                 hang = loose = none = 0; worst = 0f;
                 foreach (int i in list) { var c = cliffPlaces[i]; if (c.r <= 0f) continue; BoulderSeat.Measure(Stands(c), c.pos, Top, out float air, out float sunk); if (air >= BoulderSeat.NoGround) none++; else { worst = Mathf.Max(worst, air); if (air > BoulderSeat.Air) hang++; } if (sunk < BoulderSeat.Least) loose++; }
             }
             Count(out int hang0, out int loose0, out int none0, out float worst0);
-            Physics.SyncTransforms(); var how = new int[4]; int left = 0, let = 0; float half = RoadWidth * 0.5f;
+            Physics.SyncTransforms(); var how = new int[4]; int left = 0, let = 0, leaned = 0, less = 0, nearer = 0, seen0 = 0, seen1 = 0; const float Seen = 0.1f; float biggest = 1f, nearest = 0f; var high0 = new List<float>(); var high1 = new List<float>(); float half = RoadWidth * 0.5f;
+            float coarsest = 0f; foreach (int i in list) coarsest = Mathf.Max(coarsest, cliffPlaces[i].scale);
+            // how near a stone comes to the road, by all of its points
+            float Edge(Vector3[] q, Vector3 at) { float e = 1e6f; foreach (var o in q) if (StageCorridor(at.x + o.x, at.z + o.z, half + 40f, out RoadFoot f)) e = Mathf.Min(e, f.d); return e; }
             foreach (int i in list)
             {
-                var c = cliffPlaces[i]; float was = StageCorridor(c.pos.x, c.pos.z, half + 40f, out RoadFoot f0) ? f0.d : float.MaxValue; float r0 = c.r, s0 = c.scale;
+                var c = cliffPlaces[i]; float r0 = c.r, s0 = c.scale;
                 bool Free(float x, float z, float r)
                 {
-                    // never nearer the road than it stood, never into a wall, a rail or another stone
-                    if (StageCorridor(x, z, half + 40f, out RoadFoot f) && f.d - r < Mathf.Min(was - r0, half + BoulderNearE) - 0.02f) return false;
+                    // never into a wall, a rail or another stone (how near the road: BoulderSeat, by the stone's own outline)
                     if (StageKeepOut(x, z) || !RockClearOfSolids(new Vector3(x, c.pos.y + c.lift, z), r, rockOk: true)) return false;
                     foreach (int j in list) if (j != i && cliffPlaces[j].r > 0f) { var o = cliffPlaces[j]; float dx = o.pos.x - x, dz = o.pos.z - z; if (dx * dx + dz * dz < (o.r + r) * (o.r + r) * 0.6f) return false; }
                     return true;
                 }
-                float y0 = c.pos.y; int k = BoulderSeat.Seat(Shape(c.v), ref c.pos, ref c.yaw, ref c.scale, Top, Free);
+                var st = Of(c); int k = BoulderSeat.Seat(Shape(c.v), ref st, Top, Free, (x, z) => StageCorridor(x, z, half + 40f, out RoadFoot f) ? f.d : float.MaxValue, coarsest, out var was, out var now);
+                if (was.high >= Seen) seen0++;
+                high0.Add(was.high);
                 if (k < 0) { if (c.solid != null) Object.DestroyImmediate(c.solid); c.solid = null; c.r = -1f; cliffPlaces[i] = c; left++; continue; }
-                if (k == 0 && c.pos.y == y0) { how[0]++; continue; }      // as it was
-                if (k == 0) let++; else how[k]++; c.r = r0 * c.scale / s0; c.lift *= c.scale / s0;
-                if (c.solid != null) { var t = c.solid.transform; t.localPosition = c.pos; t.localRotation = Quaternion.Euler(0f, c.yaw, 0f); t.localScale = Vector3.one * c.scale; }
+                if (now.high >= Seen) seen1++;
+                high1.Add(now.high);
+                if (k == 0 && st.pos == c.pos) { how[0]++; continue; }      // as it was
+                if (k == 0) let++; else how[k]++;
+                if (st.lean != c.lean) leaned++;
+                float gone = Edge(Stands(c), c.pos) - Edge(BoulderSeat.Points(Shape(c.v), st), st.pos); if (gone > 0.05f) { nearer++; nearest = Mathf.Max(nearest, gone); }
+                float big = st.scale / s0; biggest = Mathf.Max(biggest, big); if (now.high < 0.7f * was.high) less++;
+                c.pos = st.pos; c.yaw = st.yaw; c.scale = st.scale; c.lean = st.lean; c.r = r0 * big; c.lift *= big;
+                if (c.solid != null) { var t = c.solid.transform; t.localPosition = c.pos; t.localRotation = Quaternion.Euler(c.lean.x, 0f, c.lean.y) * Quaternion.Euler(0f, c.yaw, 0f); t.localScale = Vector3.one * c.scale; }
                 cliffPlaces[i] = c;
             }
             Count(out int hang1, out int loose1, out int none1, out float worst1);
             cliffPlaces.RemoveAll(c => c.r < 0f);
             Physics.SyncTransforms(); rockSynced = false;
+            float Sum(List<float> l) { float q = 0f; foreach (float v in l) q += v; return q; }
             bool ok = hang1 == 0 && none1 == 0;
             string line = $"BOULDER CHECK {track.id}: {(ok ? "OK" : "FAILED")} - {list.Count - left} stones, with more than 5 cm of air {hang1} (before {hang0}, widest {worst0:F2} m, now {worst1:F2} m), over the edge of the drawn ground {none1} (before {none0}), " +
-                          $"less than a quarter sunk {loose1} (before {loose0}); as they were {how[0]}, let down {let}, turned {how[1]}, smaller {how[2]}, moved {how[3]}, left out {left}.";
+                          $"less than a quarter sunk {loose1} (before {loose0}); as they were {how[0]}, let down {let}, turned or leaned {how[1]}, bigger {how[2]} (at most x{biggest:F2}), moved {how[3]}, left out {left}; {leaned} lie with the slope. " +
+                          $"In sight (0.1 m or more out of the ground): {seen0} before, {seen1} now; height out of the ground, sum {Sum(high0):F0} m before, {Sum(high1):F0} m now; {less} show less than 70 % of what they did; {nearer} came more than 5 cm nearer the road (most {nearest:F2} m).";
             Log(line); if (!ok) Debug.LogError(line);
         }
     }
