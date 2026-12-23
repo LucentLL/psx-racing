@@ -136,6 +136,15 @@ namespace PSXRacing.EditorTools
             Say($"HD sets imported ({Env("PSX_HD_SRC", "the default release folder")}): {n} {err} in {(DateTime.Now - t0).TotalMinutes:0.0} min");
         }
 
+        /// <summary>No car stands in the frame, nor anything a car makes later: the player's number plate comes on with its lamps, after the
+        /// cars were hidden, and hung in the air in every picture of 12-22.</summary>
+        static void HideCars()
+        {
+            if (Env("TS_CARS") == "1") return;
+            foreach (var car in Object.FindObjectsByType<CarController>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                foreach (var r in car.GetComponentsInChildren<Renderer>(true)) if (r.enabled) r.enabled = false;
+        }
+
         /// <summary>One frame as the PC shows it.</summary>
         static Texture2D Render(FarForestShots.Scene s, PSXCameraOutput output, MeshForest[] forests, Vector3 eye, Quaternion rot, float vfov, int W, int H)
         {
@@ -149,7 +158,7 @@ namespace PSXRacing.EditorTools
             StreetLights.Push(eye, rot * Vector3.forward); CarLights.PushGlobals();
             var rt = new RenderTexture(W, H, 32, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Bilinear }; rt.Create();
             var req = new RenderPipeline.StandardRequest { destination = rt };
-            for (int k = 0; k < 2; k++) { foreach (var f in forests) if (f != null) f.DrawNow(cam); RenderPipeline.SubmitRenderRequest(cam, req); }
+            for (int k = 0; k < 2; k++) { foreach (var f in forests) if (f != null) f.DrawNow(cam); HideCars(); RenderPipeline.SubmitRenderRequest(cam, req); }
             RenderTexture src = rt, dst = null;
             var mat = output != null && output.display != null ? output.display.material : null;
             if (mat != null)
@@ -197,7 +206,7 @@ namespace PSXRacing.EditorTools
                     cl.PreviewBuild(on); if (Env("TS_CARS") != "1") foreach (var r in s.player.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
                 }
             }
-            string ao = CarDotsShots.PlayerAO.Set(true);
+            string ao = CarDotsShots.PlayerAO.Set(true); if (Env("TS_CARS") != "1") PlateLamps.On = false;
             int W = int.Parse(Env("T2_W", "3832")), H = int.Parse(Env("T2_H", "2054"));
             Say($"TIER ({pass}, {def.id}): PC profile {PlatformProfile.PC}, HD {TextureHD.Want} with {TextureHD.SetCount} sets + {TextureHD.RoadCount} road textures, on {TextureHD.Applied} materials now; " +
                 $"ENHANCED {TextureTier.WantEnhanced}; mesh forests {forests.Length}; display pass {(output != null && output.display != null)}; occlusion {ao}; {W}x{H}");

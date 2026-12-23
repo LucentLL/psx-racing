@@ -560,8 +560,9 @@ namespace PSXRacing.EditorTools
             {
                 // the board stands across the walk's flow: it is read by who comes along it
                 Vector3 c = On(sc, deep - 0.55f); t3wThingAt.Add(c); buf.Box(wood, c + up * 0.5f, o, up, d, 0.33f, 0.46f, 0.03f); foreach (float u in new[] { -0.3f, 0.3f }) buf.Box(wood, c + o * u + up * 0.05f, o, up, d, 0.03f, 0.05f, 0.16f);
-                string[] w = { "GIFTS", "COFFEE", "ICE CREAM", "FUDGE", "BAKERY" }; int i = signShops != null ? Array.IndexOf(signShops, w[(h / 7) % w.Length]) : -1;
-                if (i >= 0) foreach (float s in new[] { -1f, 1f }) SignFace(buf, "shop" + i.ToString("00"), c + up * 0.62f + d * (s * 0.032f), d * s, 0.6f, 0.2f, back: false);
+                // (it says what the shop behind it says)
+                string w = MkWordNear(c, 14f), face = w != null ? MkFace(w) : null;
+                if (face != null) foreach (float s in new[] { -1f, 1f }) SignFace(buf, face, c + up * 0.62f + d * (s * 0.032f), d * s, 0.6f, 0.2f, back: false);
                 n++;
             }
             if (h % 5 == 2 && Deep(L * 0.5f + 1.7f) > 1f && L > 6f)

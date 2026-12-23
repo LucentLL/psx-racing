@@ -12,8 +12,8 @@ namespace PSXRacing.EditorTools
     /// BLDGMTN round 2 (12-21): ONE Unity run for the mountain towns' proof. First LakeLureTown2Proof.Run (the both-towns
     /// build, frames, counts, the edit tour, the culling drive), then the same scene in PLAY MODE (static batching as the
     /// player does it) and the town's frame cost there: the chase view every T3P_STEP metres through Lake Lure's town and
-    /// village (4,900-8,100 m) and Bat Cave (10,700-11,900 m), each pose rendered at the owner's size and timed (submit +
-    /// a one-pixel read back, the median of three), OLD then NEW then OLD then NEW over the same poses (TownOLD / TownNEW
+    /// village (4,900-7,950 m) and Bat Cave (10,900-11,900 m), each pose rendered at the owner's size and timed (submit +
+    /// a one-pixel read back, the median of five), OLD and NEW by turns over the same poses, by day and by night, place by place (TownOLD / TownNEW
     /// shown one at a time). Silent (-psx-mute); run WITHOUT -quit (it exits itself).
     ///   -executeMethod PSXRacing.EditorTools.Town3Play.RunAll
     /// Report: T2_OUT/play_cost.txt.
@@ -89,48 +89,67 @@ namespace PSXRacing.EditorTools
             if (cam == null || s.path == null || s.player == null) { Say($"parts missing cam {cam != null} path {s.path != null} car {s.player != null}"); return; }
             foreach (var cm in cam.GetComponents<MonoBehaviour>()) if (cm is ChaseCamera) cm.enabled = false;
             FarForestShots.Pose(s, 5000f, out var e0, out _, out _, out _);
-            if (s.globals != null && s.sun != null) FarForestShots.Condition(s, "fall", "noon", e0);
             if (s.sc != null) s.sc.Configure(cam);
             int W = int.Parse(Environment.GetEnvironmentVariable("T2_W") ?? "3832"), H = int.Parse(Environment.GetEnvironmentVariable("T2_H") ?? "2054");
             float step = float.Parse(Environment.GetEnvironmentVariable("T3P_STEP") ?? "25", System.Globalization.CultureInfo.InvariantCulture);
-            var poses = new List<(Vector3, Quaternion, float)>();
-            foreach (var (a, b) in new[] { (4900f, 8100f), (10700f, 11900f) })
-                for (float m = a; m <= b; m += step) { FarForestShots.Pose(s, m, out var eye, out var rot, out var fov, out _); poses.Add((eye, rot, fov)); }
+            // the places by name: the village street is the one that decides
+            var places = new[] { ("downtown + lake", 4900f, 6400f), ("inlet + lodge", 6400f, 6880f), ("VILLAGE STREET", 6880f, 7950f), ("Bat Cave", 10900f, 11900f) };
+            var poses = new List<(int, Vector3, Quaternion, float)>();
+            for (int k = 0; k < places.Length; k++)
+                for (float m = places[k].Item2; m <= places[k].Item3; m += step) { FarForestShots.Pose(s, m, out var eye, out var rot, out var fov, out _); poses.Add((k, eye, rot, fov)); }
             var rt = new RenderTexture(W, H, 32, RenderTextureFormat.ARGB32); rt.Create();
             var one = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             var sw = new System.Diagnostics.Stopwatch();
+            var rescan = typeof(SunShadows).GetField("scanned", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            var rs = new Dictionary<string, MeshRenderer[]> { ["old"] = tOld.GetComponentsInChildren<MeshRenderer>(true), ["new"] = tNew.GetComponentsInChildren<MeshRenderer>(true) };
+            void Show(string t) { tOld.SetActive(t == "old"); tNew.SetActive(t == "new"); rescan?.SetValue(null, false); }   // (the sun's list of what throws a shadow is made anew)
             double Time1(Vector3 eye, Quaternion rot, float fov)
             {
                 cam.transform.SetPositionAndRotation(eye, rot); cam.fieldOfView = fov;
                 StreetLights.Push(eye, rot * Vector3.forward);
-                var best = new double[3];
-                for (int k = 0; k < 3; k++)
+                var best = new double[5];
+                for (int k = 0; k < best.Length; k++)
                 {
                     sw.Restart();
                     RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt });
                     var prev = RenderTexture.active; RenderTexture.active = rt; one.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); one.Apply(); RenderTexture.active = prev;
                     best[k] = sw.Elapsed.TotalMilliseconds;
                 }
-                Array.Sort(best); return best[1];
+                Array.Sort(best); return best[2];
             }
-            Say($"PLAY MODE: {inBatch} renderers in static batches; {poses.Count} chase poses every {step:0} m over 4,900-8,100 and 10,700-11,900 m at {W} x {H}, fall noon; OLD, NEW, OLD, NEW");
-            var sums = new Dictionary<string, List<double>> { ["old"] = new List<double>(), ["new"] = new List<double>() };
-            // warm both (shader and texture uploads), then four timed passes
-            foreach (var t in new[] { "old", "new" }) { tOld.SetActive(t == "old"); tNew.SetActive(t == "new"); foreach (var p in poses) Time1(p.Item1, p.Item2, p.Item3); }
-            foreach (var t in new[] { "old", "new", "old", "new" })
+            double Mid(List<double> l) { l.Sort(); return l[l.Count / 2]; }
+            double Mean(List<double> l) { double v = 0; foreach (var x in l) v += x; return v / Math.Max(1, l.Count); }
+            Say($"PLAY MODE on {SystemInfo.graphicsDeviceName}, {SystemInfo.processorType}: {inBatch} renderers in static batches; {poses.Count} chase poses every {step:0} m at {W} x {H}; each pose the median of 5 (submit, sun shadows and all, and one pixel read back)");
+            // what the town asks of a frame: its renderers in the view, their submeshes and triangles
+            foreach (var t in new[] { "old", "new" })
             {
-                tOld.SetActive(t == "old"); tNew.SetActive(t == "new");
-                var l = new List<double>();
-                foreach (var p in poses) l.Add(Time1(p.Item1, p.Item2, p.Item3));
-                sums[t].AddRange(l);
-                l.Sort();
-                double mean = 0; foreach (var v in l) mean += v; mean /= l.Count;
-                Say($"  pass {t}: mean {mean:0.00} ms, p50 {l[l.Count / 2]:0.00}, p90 {l[(int)(l.Count * 0.9)]:0.00}, max {l[l.Count - 1]:0.00}");
+                Show(t); var sum = new double[places.Length, 4]; var most = new long[places.Length, 2];
+                foreach (var p in poses)
+                {
+                    cam.transform.SetPositionAndRotation(p.Item2, p.Item3); cam.fieldOfView = p.Item4; var pl = GeometryUtility.CalculateFrustumPlanes(cam); long dr = 0, tr = 0; int rn = 0;
+                    foreach (var r in rs[t]) { if (!r.enabled || !r.gameObject.activeInHierarchy || !GeometryUtility.TestPlanesAABB(pl, r.bounds)) continue; var mf = r.GetComponent<MeshFilter>(); if (mf == null || mf.sharedMesh == null) continue; int sub = r.sharedMaterials.Length; dr += sub; rn++; for (int i = 0; i < sub && r.subMeshStartIndex + i < mf.sharedMesh.subMeshCount; i++) tr += mf.sharedMesh.GetIndexCount(r.subMeshStartIndex + i) / 3; }
+                    sum[p.Item1, 0] += dr; sum[p.Item1, 1] += tr; sum[p.Item1, 2] += rn; sum[p.Item1, 3]++; most[p.Item1, 0] = Math.Max(most[p.Item1, 0], dr); most[p.Item1, 1] = Math.Max(most[p.Item1, 1], tr);
+                }
+                for (int k = 0; k < places.Length; k++) Say($"  IN VIEW {t.ToUpper()} {places[k].Item1}: mean {sum[k, 0] / sum[k, 3]:0} draws, {sum[k, 1] / sum[k, 3]:0} triangles of the town ({sum[k, 2] / sum[k, 3]:0} renderers); most {most[k, 0]} draws, {most[k, 1]} triangles");
             }
-            foreach (var kv in sums)
+            foreach (var hour in new[] { "noon", "night" })
             {
-                var l = kv.Value; l.Sort(); double mean = 0; foreach (var v in l) mean += v; mean /= l.Count;
-                Say($"  {kv.Key.ToUpper()} both passes: mean {mean:0.00} ms, p50 {l[l.Count / 2]:0.00}, p90 {l[(int)(l.Count * 0.9)]:0.00}");
+                if (s.globals != null && s.sun != null) FarForestShots.Condition(s, "fall", hour, e0); PSXScreenshotTool.SetNightGlow(hour == "night");
+                var all = new Dictionary<string, List<double>[]>(); foreach (var t in new[] { "old", "new" }) { all[t] = new List<double>[places.Length]; for (int k = 0; k < places.Length; k++) all[t][k] = new List<double>(); }
+                // warm both (shader and texture uploads), then by turns
+                foreach (var t in new[] { "old", "new" }) { Show(t); foreach (var p in poses) Time1(p.Item2, p.Item3, p.Item4); }
+                var turns = hour == "noon" ? new[] { "old", "new", "new", "old", "old", "new", "new", "old" } : new[] { "old", "new", "new", "old" };
+                foreach (var t in turns)
+                {
+                    Show(t); Time1(poses[0].Item2, poses[0].Item3, poses[0].Item4); var here = new List<double>();
+                    foreach (var p in poses) { double v = Time1(p.Item2, p.Item3, p.Item4); all[t][p.Item1].Add(v); if (p.Item1 == 2) here.Add(v); }
+                    Say($"  {hour} turn {t}: village street mean {Mean(here):0.00} ms, p50 {Mid(here):0.00}, worst {here[here.Count - 1]:0.00}");
+                }
+                for (int k = 0; k < places.Length; k++)
+                {
+                    double o = Mean(all["old"][k]), n = Mean(all["new"][k]);
+                    Say($"  {hour.ToUpper()} {places[k].Item1}: OLD mean {o:0.00} ms (p50 {Mid(all["old"][k]):0.00}), NEW mean {n:0.00} ms (p50 {Mid(all["new"][k]):0.00}), NEW - OLD {n - o:+0.00;-0.00} ms");
+                }
             }
             UnityEngine.Object.Destroy(rt);
         }

@@ -36,10 +36,10 @@ namespace PSXRacing.EditorTools
     public static partial class PSXRacingBuilder
     {
         [Serializable] class WorldSpeed { public float st; public int mph; }
-        [Serializable] class WorldSigns { public string[] names, shops; public float[] uv; }
+        [Serializable] class WorldSigns { public string[] names, shops, more; public float[] uv; }
 
         static Dictionary<string, Rect> signUv;
-        static string[] signShops;
+        static string[] signShops, signMore;   // (signMore, bldgmtn 12-23: ten more boards for TOWN 3, tools/mtn-signs.ps1)
         static Transform worldRoot;
 
         // ---------------------------------------------------------- materials
@@ -184,7 +184,7 @@ namespace PSXRacing.EditorTools
             if (!File.Exists(p)) return;
             var s = JsonUtility.FromJson<WorldSigns>(File.ReadAllText(p));
             for (int i = 0; i < s.names.Length; i++) signUv[s.names[i]] = new Rect(s.uv[4 * i], s.uv[4 * i + 1], s.uv[4 * i + 2], s.uv[4 * i + 3]);
-            signShops = s.shops;
+            signShops = s.shops; signMore = s.more;
         }
 
         /// <summary>A sign face (or any atlas face) standing upright at c, facing
@@ -795,6 +795,7 @@ namespace PSXRacing.EditorTools
                         if (shop && signShops != null && signShops.Length > 0)
                         {
                             string face = "shop" + (h % signShops.Length).ToString("00");
+                            if (t3 && mkWalls && role != "inn") face = MkBoardFor(Vector3.Lerp(fa, fc, 0.5f), h);
                             if (role == "inn") face = "shop" + Array.IndexOf(signShops, "INN").ToString("00");
                             // (bldgmtn) TOWN 3 has a board on the porch roof's edge: the sign hangs under it (it stood behind it, its words cut)
                             Vector3 sc = Vector3.Lerp(fa, fc, 0.5f) + outN * 0.02f + Vector3.up * (py - (t3 && t2 != null ? 0.84f : 0.65f));
@@ -811,7 +812,7 @@ namespace PSXRacing.EditorTools
                     if (Vector3.Dot(outN, toRoad) > 0.55f && len >= 4f && signShops != null && signShops.Length > 0 && !(look != null && look.noPorch))
                     {
                         float sy = floorY + Mathf.Min(2.85f, (floors > 1 ? storey : top0(eave)) - 0.35f) + 0.09f, sw = Mathf.Min(1.5f, len * 0.4f);
-                        SignFace(buf, "shop" + (h % signShops.Length).ToString("00"), (a + c) * 0.5f + outN * 0.075f + Vector3.up * sy, outN, sw, 0.32f, back: false);
+                        SignFace(buf, mkWalls ? MkBoardFor((a + c) * 0.5f, h) : "shop" + (h % signShops.Length).ToString("00"), (a + c) * 0.5f + outN * 0.075f + Vector3.up * sy, outN, sw, 0.32f, back: false);
                         signs++;
                         float top0(float ev) => ev + (pitchDeg > 0f ? 0f : 0.7f) - floorY;
                     }

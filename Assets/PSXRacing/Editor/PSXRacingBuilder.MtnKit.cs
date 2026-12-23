@@ -470,10 +470,12 @@ namespace PSXRacing.EditorTools
                 float floorY = s.floorY; at.y = floorY;
                 if (back > 0f && s.f.gable) MkCrossRoof(buf, s, a + dir * (s.s0 + s.w * 0.5f), dir, outN, back);
                 var M = Matrix4x4.TRS(at, Quaternion.LookRotation(outN, Vector3.up), new Vector3(s.w / s.f.w, 1f, 1f));
-                int shift = (s.h / 41) % 4;
+                // (12-23) each shop another trade than its neighbours, its display moved to that trade's quarter of the sheets
+                int trade0 = s.f == MkGable ? 2 : s.f == MkLog ? 1 : s.f == MkBalcony ? 3 : 0, now = slots.Count == 1 && mkGenTrade >= 0 ? mkGenTrade : MkNewTrade(at, s.h);
+                int shift = (MkQx[trade0] ^ MkQx[now]) | (MkQy[trade0] ^ MkQy[now]) << 1; if (slots.Count != 1 || mkGenTrade < 0) mkShops.Add((at, now));
                 MkAdd(kb, m.S("LOD" + lod), M, k => MkSlotMat(s, k), (k, uv) => MkStock(k, uv, shift));
                 // the sign: the kit's own board and lettering the first time a design is used in a street, else a generic board of the town's sheet
-                string word = MkWord(s, shift, out bool own);
+                string word = MkWord(now, at, shift, s.h, out bool own);
                 if (own) MkAdd(kb, m.S("LOD" + lod + "_Sign"), M, k => MkSlotMat(s, k));
                 else if (word != null && signUv != null && signUv.ContainsKey(word))
                 {
@@ -531,24 +533,63 @@ namespace PSXRacing.EditorTools
 
         static void MkCount(string k) => mkUse[k] = (mkUse.TryGetValue(k, out int n) ? n : 0) + 1;
 
-        static string mkLastWord;
-        /// <summary>Which word a front carries: its display's own trade.</summary>
-        static string MkWord(MkSlot s, int shift, out bool own)
+        // ------------------------------------------------------------ who trades where (12-23)
+        /// <summary>The kit's displays show four trades: books 0, pottery 1, outfitters 2, antiques 3; their quarters of the two sheets (v up).</summary>
+        static readonly int[] MkQx = { 0, 1, 0, 1 }, MkQy = { 1, 1, 0, 0 };
+        /// <summary>The boards that fit such a window. Plain trades: no real shop's name.</summary>
+        static readonly string[][] MkBoards = { new[] { "BOOKS", "USED BOOKS", "MAPS", "GIFTS" }, new[] { "POTTERY", "CRAFTS", "STONEWARE", "KITCHENWARE", "COFFEE", "GIFTS", "CAFE" },
+                                                new[] { "OUTFITTERS", "GENERAL STORE", "CAMPING", "WOOLENS", "TUBING", "BOAT RENTALS" }, new[] { "ANTIQUES", "CURIOS", "CLOCKS", "GALLERY", "GEMS" } };
+        static readonly string[] MkNoGoods = { "TAVERN", "BBQ", "PIZZA", "BAKERY", "ICE CREAM", "FUDGE", "TACOS" };   // (a front without a display)
+        static readonly List<(Vector3 p, int trade)> mkShops = new List<(Vector3, int)>();
+        static readonly List<(Vector3 p, string word)> mkBoardAt = new List<(Vector3, string)>();
+        /// <summary>The trade of the generated shop windows of the building at hand (-1: it has none yet).</summary>
+        static int mkGenTrade = -1;
+
+        /// <summary>The trade whose nearest shop is the farthest away (from 60 m on all count alike, and the place decides).</summary>
+        static int MkNewTrade(Vector3 at, int h)
+        {
+            int best = 0; float bv = -1f;
+            for (int t = 0; t < 4; t++)
+            {
+                float d = 60f; foreach (var s in mkShops) if (s.trade == t) d = Mathf.Min(d, Vector3.Distance(s.p, at)); d += (h / 37 + t * 5) % 7 * 1.5f; if (d > bv) { bv = d; best = t; }
+            }
+            return best;
+        }
+        /// <summary>A word of the list that hangs nowhere near: the one whose last board is the farthest away.</summary>
+        static string MkFarWord(string[] w, Vector3 at, int h)
+        {
+            string best = w[0]; float bv = -1f;
+            for (int k = 0; k < w.Length; k++)
+            {
+                if (MkFace(w[k]) == null) continue; float d = 4000f; foreach (var s in mkBoardAt) if (s.word == w[k]) d = Mathf.Min(d, Vector3.Distance(s.p, at)); d += (h / 61 + k * 3) % w.Length * 6f; if (d > bv) { bv = d; best = w[k]; }
+            }
+            mkBoardAt.Add((at, best)); return best;
+        }
+        /// <summary>A word's face on the sign sheet (null: not on it).</summary>
+        static string MkFace(string word)
+        {
+            int i = signShops != null ? Array.IndexOf(signShops, word) : -1; if (i >= 0) return "shop" + i.ToString("00");
+            i = signMore != null ? Array.IndexOf(signMore, word) : -1; return i >= 0 ? "more" + i.ToString("00") : null;
+        }
+        /// <summary>The board of a generated shop: by the trade in the window nearest to it.</summary>
+        static string MkBoardFor(Vector3 at, int h)
+        {
+            int t = -1; float bd = 14f; foreach (var s in mkShops) { float d = Vector3.Distance(Flat3(s.p), Flat3(at)); if (d < bd) { bd = d; t = s.trade; } }
+            return MkFace(MkFarWord(t >= 0 && mkGenTrade >= 0 ? MkBoards[t] : MkNoGoods, at, h));
+        }
+        /// <summary>The word on the board nearest to a place (null: none within reach): what stands on the sidewalk before it says the same.</summary>
+        static string MkWordNear(Vector3 at, float reach)
+        {
+            string w = null; foreach (var s in mkBoardAt) { float d = Vector3.Distance(Flat3(s.p), Flat3(at)); if (d < reach) { reach = d; w = s.word; } }
+            return w;
+        }
+
+        /// <summary>Which board a kit front carries: a word of its display's trade; the design's own lettering where its displays are unmoved, once in a town.</summary>
+        static string MkWord(int trade, Vector3 at, int shift, int h, out bool own)
         {
             own = false;
-            // the design's own trade when its displays are unmoved: gable = outfitters, log = pottery, balcony = antiques, cornice = books
-            int trade = (s.f == MkGable ? 2 : s.f == MkLog ? 1 : s.f == MkBalcony ? 3 : 0);
-            // moving by (shift&1, shift>>1) quarters: the sheet's quarters are books (0,1) pottery (1,1) outfitters (0,0) antiques (1,0), v up
-            int[] qx = { 0, 1, 0, 1 }, qy = { 1, 1, 0, 0 };
-            int nx = (qx[trade] + (shift & 1)) % 2, ny = (qy[trade] + ((shift >> 1) & 1)) % 2, now = 0;
-            for (int k = 0; k < 4; k++) if (qx[k] == nx && qy[k] == ny) now = k;
-            if (shift == 0) { string tag = "own" + trade; if (!mkUse.ContainsKey(tag)) { mkUse[tag] = 1; own = true; return null; } }
-            // the town's generic boards that such a window can carry
-            string[][] words = { new[] { "ANTIQUES", "COFFEE", "GIFTS", "GENERAL STORE" }, new[] { "CRAFTS", "GALLERY", "GIFTS", "GEMS" },
-                                 new[] { "OUTFITTERS", "GENERAL STORE", "TUBING", "BOAT RENTALS", "LODGE" }, new[] { "ANTIQUES", "GALLERY", "GIFTS", "GEMS" } };
-            var w = words[now]; int wi = (s.h / 61) % w.Length; if (w[wi] == mkLastWord) wi = (wi + 1) % w.Length; string word = mkLastWord = w[wi];   // (never two of one name side by side)
-            int i = signShops != null ? Array.IndexOf(signShops, word) : -1;
-            return i >= 0 ? "shop" + i.ToString("00") : null;
+            if (shift == 0) { string tag = "own" + trade; if (!mkUse.ContainsKey(tag)) { mkUse[tag] = 1; own = true; mkBoardAt.Add((at, MkBoards[trade][0])); return null; } }
+            return MkFace(MkFarWord(MkBoards[trade], at, h));
         }
 
         /// <summary>Stone from <paramref name="top"/> down into the ground along a front f0-f1 and back <paramref name="back"/> m along its
@@ -638,7 +679,7 @@ namespace PSXRacing.EditorTools
         {
             // (a door on the porch has the porch's steps; one beside it needs its own - a lodge's row of shops stood with its doors a metre up)
             foreach (var d in mkGenDoors) { Vector3 q = d.p + d.outN * 0.4f; if (porch == null || !MsInRing(porch, q.x, q.z)) MkStoneSteps(buf, cv, ct, d.p, d.dir, d.outN, d.p.y, 1.6f, halfW); }
-            mkGenDoors.Clear();
+            mkGenDoors.Clear(); mkGenTrade = -1;
         }
 
         /// <summary>
@@ -904,9 +945,16 @@ namespace PSXRacing.EditorTools
             float prev = s0; var doorAt = new List<float>();
             for (int k = 0; k < doors; k++) { float c = s0 + W * (k + 0.5f) / doors; doorAt.Add(c); cuts.Add(new Vector2(prev, c - dw * 0.5f - 0.06f)); prev = c + dw * 0.5f + 0.06f; }
             cuts.Add(new Vector2(prev, s1));
-            int qi = (h / 37) % 8;
+            // (12-23) one trade a shop: a door with the windows on both its sides; the next door another one. A building's side window shows what its front sells
+            var trades = new int[Mathf.Max(1, doors)];
+            for (int k = 0; k < trades.Length; k++)
+            {
+                Vector3 at = P(doors > 0 ? doorAt[k] : (s0 + s1) * 0.5f, y0, 0f); bool more = doors > 1 || mkGenTrade < 0; trades[k] = more ? MkNewTrade(at, h + 37 * k) : mkGenTrade; mkShops.Add((at, trades[k])); if (mkGenTrade < 0) mkGenTrade = trades[k];
+            }
+            int qi = (h / 37) % 2, cutNo = -1;
             foreach (var r in cuts)
             {
+                cutNo++;
                 float rw = r.y - r.x; if (rw < 0.35f) continue;
                 int np = Mathf.Max(1, Mathf.RoundToInt(rw / 2.6f));
                 // the bulkhead with its panel, the sill on it
@@ -916,7 +964,7 @@ namespace PSXRacing.EditorTools
                 for (int k = 0; k < np; k++)
                 {
                     float p0 = Mathf.Lerp(r.x, r.y, k / (float)np), p1 = Mathf.Lerp(r.x, r.y, (k + 1) / (float)np), gw = p1 - p0, gh = head - bulk;
-                    int q = (qi++) % 8; string sheet = q < 4 ? "mk:EMIT_display" : "mk:EMIT_display_R"; float qx = (q % 2) * 0.5f, qy = ((q / 2) % 2) * 0.5f;
+                    int shopK = Mathf.Clamp(cutNo - 1 + (k + 0.5f > np * 0.5f ? 1 : 0), 0, trades.Length - 1), tr = trades[cutNo == 0 ? 0 : shopK], q = MkQx[tr] + 2 * MkQy[tr] + 4 * (qi++ % 2); string sheet = q < 4 ? "mk:EMIT_display" : "mk:EMIT_display_R"; float qx = (q % 2) * 0.5f, qy = ((q / 2) % 2) * 0.5f;
                     // (R3) a cell is 3.9 m of shop wide and 1.95 m high: the window shows as much of it as it is wide and high, so the goods keep
                     // their real size; which part, from the window's own number
                     float uu = Mathf.Min(0.49f, 0.5f * gw / 3.9f), vu = Mathf.Min(0.49f, 0.5f * gh / 1.95f);
@@ -942,7 +990,7 @@ namespace PSXRacing.EditorTools
             mkGenFronts++;
         }
 
-        static void MkCounters() { mkFronts = mkBays = mkCabins = mkInns = mkChurches = mkSkirts = mkStepRuns = mkSashes = mkGenFronts = mkCut = mkNoSteps = 0; mkTris = 0; mkUse.Clear(); }
+        static void MkCounters() { mkFronts = mkBays = mkCabins = mkInns = mkChurches = mkSkirts = mkStepRuns = mkSashes = mkGenFronts = mkCut = mkNoSteps = 0; mkTris = 0; mkUse.Clear(); mkShops.Clear(); mkBoardAt.Clear(); mkGenTrade = -1; }
         static string MkSummary()
         {
             var l = new List<string>(); foreach (var kv in mkUse) if (!kv.Key.StartsWith("own")) l.Add(kv.Key.Replace("mtn_", "").Replace("_kit", "") + " " + kv.Value);
