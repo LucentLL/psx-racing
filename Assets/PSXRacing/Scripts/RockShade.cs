@@ -36,7 +36,7 @@ namespace PSXRacing
                 if (m == null || m.vertexCount == 0 || !m.isReadable || m.name.IndexOf("_StageBank", System.StringComparison.Ordinal) < 0 || m.name.Contains("Lip")) continue;
                 var c = m.colors32;
                 if (c == null || c.Length == 0) continue;
-                built = c[0].g < 252 ? null : "NOT BAKED";
+                built = c[0].a < 253 ? null : "NOT BAKED";
                 return;
             }
         }

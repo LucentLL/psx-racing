@@ -2417,16 +2417,19 @@ Shader "PSX/Lit"
                 // (rockshade-1223, LAB "rockshade", RockShade.cs) THE ROCK CUTS' SECOND LIGHT. The relief's facets are lit one by one
                 // (every triangle its own normal, and a baked sky share that is the wrong way round on them): hard squares, some
                 // near black. The builder keeps a second light in the free bytes of the vertex colour: g the sky's share taken from
-                // the cut round the vertex, b and a the smoothed normal (octahedral, +y the middle). g at 1: never measured.
+                // the cut round the vertex, b and a the smoothed normal (octahedral, +y the middle).
+                // a at 1: never measured (an older bake, and the tunnels, whose vertex colour is a tint).
                 float rkShare = v.color.r;
                 float3 rkFacet = n;
-                [branch] if (_RockShade > 0.5 && v.color.g < 0.99)
+                float rkUnder = 0.0;
+                [branch] if (_RockShade > 0.5 && v.color.a < 0.994)
                 {
                     float2 oc = v.color.ba * 2.0 - 1.0;
                     float3 on = float3(oc.x, 1.0 - abs(oc.x) - abs(oc.y), oc.y);
                     if (on.y < 0.0) on.xz = (1.0 - abs(on.zx)) * float2(on.x >= 0.0 ? 1.0 : -1.0, on.z >= 0.0 ? 1.0 : -1.0);
                     n = normalize(UnityObjectToWorldNormal(on));
                     rkShare = v.color.g;
+                    rkUnder = saturate(0.2 - n.y) / 1.2;
                 }
                 float3 wpos = mul(unity_ObjectToWorld, v.vertex).xyz;
                 // A face drawn from both sides is lit from the side you SEE.
@@ -2455,6 +2458,8 @@ Shader "PSX/Lit"
                 // one thing that makes a roof under a blue sky read as being
                 // under a blue sky.
                 half3 amb = lerp(_PSXAmbient.rgb, _PSXSkyAmbient.rgb, saturate(n.y));
+                // (rockshade) what the lit road and verge throw back up at a cut's undersides: they never were black
+                amb += (half3)(_PSXLightColor.rgb * float3(0.30, 0.25, 0.19) * (rkUnder * saturate(normalize(_PSXLightDir.xyz).y)));
                 // FOLIAGE LIGHT (the mountain forest's leaves, _LeafVivid.z):
                 // a leaf is not a wall. Turned from the sun it still passes
                 // light (wrap), looked at against the sun it glows
@@ -3845,11 +3850,13 @@ Shader "PSX/Lit"
                 float rkSun = 1.0, rkAO = 1.0;
                 {
                     float3 an = abs(rkNw);
-                    float2 wSide = pow(an.xz + 1e-3, 4.0); wSide /= (wSide.x + wSide.y);
+                    // (rockshade) sharper on the second light: two unrelated planes half and half washed out every leaning face
+                    float rkPw = _RockShade > 0.5 ? 10.0 : 4.0;
+                    float2 wSide = pow(an.xz + 1e-3, rkPw); wSide /= (wSide.x + wSide.y);
                     float s1 = _RockParams.x, s2 = _RockParams.y;
                     // (tunnel2, _RockTop) the up / down plane's share
                     float wTop = 0.0;
-                    if (_RockTop > 0.5) { float3 p4 = pow(an + 1e-3, 4.0); wTop = p4.y / (p4.x + p4.y + p4.z); }
+                    if (_RockTop > 0.5) { float3 p4 = pow(an + 1e-3, rkPw); wTop = p4.y / (p4.x + p4.y + p4.z); }
                     wSide *= 1.0 - wTop;
                     float2 pX = i.wpos.zy, pZ = i.wpos.xy;
                     float2 gXx = dWx.zy, gXy = dWy.zy, gZx = dWx.xy, gZy = dWy.xy;
@@ -3934,7 +3941,7 @@ Shader "PSX/Lit"
                     rock = lerp(rock, rock * float3(0.85, 0.95, 0.80), seepM * 0.5);
                     // MOSS where the rock faces up (the ledges, the block tops)
                     // and a mossy band in patches; LICHEN as pale flecks
-                    float up = saturate((rkNw.y - 0.28) / 0.35);
+                    float up = saturate((rkN0.y - 0.28) / 0.35);
                     float mossN = PSXRockPatch(i.wpos, float2(along, hY), 0.7, 0.0) * 0.6 + PSXRockPatch(i.wpos, float2(along, hY), 1.0 / 6.0, 2.2) * 0.4;
                     // (in patches, never a whole ledge: a lit up-facing facet
                     // took the moss to a lime band the length of the cut)
@@ -3955,12 +3962,12 @@ Shader "PSX/Lit"
                     // carries it, broken in patches, never on a sheer face
                     if (_PSXSnowCover > 1.5)   // (2: PSX_SNOW_ALL=1, the next round)
                     {
-                        float snUp = saturate((rkNw.y - 0.22) / 0.33);
+                        float snUp = saturate((rkN0.y - 0.22) / 0.33);
                         float snNz = PSXRockPatch(i.wpos, float2(along, hY), 1.3, 4.1) * 0.65 + PSXRockPatch(i.wpos, float2(along, hY), 4.0, 1.9) * 0.35;
                         // (snowcar2-1222, "snowsteep") on what faces up the side planes' "along" flips from one axis to the other
                         // with the least tilt, and drew a comb of stripes over every ledge: from above there
                         [branch] if (_PSXSnowSteep > 0.5)
-                            snNz = lerp(snNz, PSXRockNoise(i.wpos.xz * 1.3 + 4.1) * 0.65 + PSXRockNoise(i.wpos.xz * 4.0 + 1.9) * 0.35, smoothstep(0.35, 0.70, abs(rkNw.y)));
+                            snNz = lerp(snNz, PSXRockNoise(i.wpos.xz * 1.3 + 4.1) * 0.65 + PSXRockNoise(i.wpos.xz * 4.0 + 1.9) * 0.35, smoothstep(0.35, 0.70, abs(rkN0.y)));
                         float snR = saturate(snUp * 1.25 - smoothstep(0.55, 0.85, snNz) * 0.6) * smoothstep(0.02, 0.12, snUp);
                         rock = lerp(rock, LEAF_SNOW_TINT * 0.80 * (0.88 + 0.24 * lf), snR);
                         moss *= 1.0 - snR;
@@ -4064,7 +4071,12 @@ Shader "PSX/Lit"
                 // A CAR's shadow takes some of the sky too, where the sun
                 // alone leaves it too faint to see (PSXCarAmbientKeep).
                 float carVis;
-                float sunVis = PSXSunShadowCar(i.wpos, N, eyeDist, leaf, carVis);
+                float3 shN = N;
+            #ifdef PSX_ROCKFACE
+                // (rockshade) the shadow map is asked a step off the ROCK, not off the stone's own grain: a frayed edge else
+                if (_RockShade > 0.5) shN = rkN0;
+            #endif
+                float sunVis = PSXSunShadowCar(i.wpos, shN, eyeDist, leaf, carVis);
                 float skyKeep = PSXSkyOpen(i.wpos, N, leaf);
                 // (bridgeshade) the same factors with no map in the way: the lit
                 // reference whose hue a shaded point keeps (PSXShadeKeepHue)

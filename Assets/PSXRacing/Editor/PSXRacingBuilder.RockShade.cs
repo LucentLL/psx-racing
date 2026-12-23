@@ -30,6 +30,8 @@ namespace PSXRacing.EditorTools
         const float RockHollowM = 0.7f, RockHollowFull = 0.35f, RockHollowTake = 0.35f;
         /// <summary>g never reaches this (PSXLit.shader: 0.99 and over = never measured).</summary>
         const float RockShareMax = 0.97f;
+        /// <summary>The most the alpha of a measured corner says: 255 is "never measured" (PSXLit), the mesh keeps 6 bits.</summary>
+        const int RockMeasured = 250;
 
         static bool IsRockCutMesh(string meshName)
         {
@@ -139,7 +141,7 @@ namespace PSXRacing.EditorTools
                     }
                     cols[i].g = (byte)Mathf.RoundToInt(share[w] * 255f);
                     cols[i].b = (byte)Mathf.RoundToInt(Mathf.Clamp01(ox * 0.5f + 0.5f) * 255f);
-                    cols[i].a = (byte)Mathf.RoundToInt(Mathf.Clamp01(oz * 0.5f + 0.5f) * 255f);
+                    cols[i].a = (byte)Mathf.Min(RockMeasured, Mathf.RoundToInt(Mathf.Clamp01(oz * 0.5f + 0.5f) * 255f));
                 }
             return true;
         }
