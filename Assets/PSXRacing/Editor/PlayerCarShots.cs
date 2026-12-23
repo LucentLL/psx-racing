@@ -41,6 +41,7 @@ namespace PSXRacing.EditorTools
             log.AppendLine("PLAYERCAR DONE");
             File.WriteAllText(Path.Combine(dir, "playercar.txt"), log.ToString());
             Debug.Log("[PlayerCar]\n" + log);
+            if (Application.isBatchMode && log.ToString().Contains("FAIL ")) EditorApplication.Exit(1);
         }
 
         static void Turntable(CarSpec spec)
@@ -101,8 +102,9 @@ namespace PSXRacing.EditorTools
 
         static void Venue(List<CarSpec> rows)
         {
-            var track = System.Array.Find(TrackCatalog.All, d => d.id == "LakeLure");
-            if (track == null || !PSXScreenshotTool.Open(track, out var cam, out var player)) { log.AppendLine("FAIL LakeLure did not open"); return; }
+            string v = System.Environment.GetEnvironmentVariable("PSX_SHOT_VENUE"); if (string.IsNullOrEmpty(v)) v = "LakeLure";
+            var track = System.Array.Find(TrackCatalog.All, d => d.id == v);
+            if (track == null || !PSXScreenshotTool.Open(track, out var cam, out var player)) { log.AppendLine("FAIL " + v + " did not open"); return; }
             foreach (var cv in Object.FindObjectsByType<CockpitView>(FindObjectsSortMode.None)) cv.PreviewShow(false);
             foreach (var cv in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None)) cv.enabled = false;
             foreach (var cc in Object.FindObjectsByType<CarController>(FindObjectsSortMode.None)) if (cc.gameObject != player) cc.gameObject.SetActive(false);

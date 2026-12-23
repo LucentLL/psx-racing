@@ -233,7 +233,7 @@ namespace PSXRacing.EditorTools
             var def = TrackCatalog.At(TrackCatalog.CheckVenue);
             string only = System.Environment.GetEnvironmentVariable("PSX_SHOT_VENUE");
             foreach (var d in TrackCatalog.All) if (d.id == (string.IsNullOrEmpty(only) ? "BeechGap" : only)) { def = d; break; }
-            if (!PSXScreenshotTool.Open(def, out var cam, out var player)) return;
+            if (!PSXScreenshotTool.Open(def, out var cam, out var player)) { Debug.LogError("[DoorMirror] FAR GLASS NOT RUN: no scene " + def.id); if (Application.isBatchMode) EditorApplication.Exit(1); return; }
             string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "DoorMirrors");
             Directory.CreateDirectory(dir);
             var log = new System.Text.StringBuilder();
