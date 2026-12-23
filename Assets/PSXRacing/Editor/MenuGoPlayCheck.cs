@@ -164,6 +164,61 @@ namespace PSXRacing.EditorTools
         }
     }
 
+    /// <summary>
+    /// What stands where SHOW FPS writes (FpsOverlay.PlaceOn, both edges, the city's line too). Every graphic on
+    /// screen is measured in its own canvas, so it holds for a page, the race HUD and a picture camera alike.
+    /// A ground the line lies on whole is no touch; a word, a button, a frame's edge is.
+    /// </summary>
+    internal static class FpsPlaceCheck
+    {
+        /// <summary>null = free. Else the first few things in the way.</summary>
+        internal static string Touches()
+        {
+            var hits = new System.Collections.Generic.List<string>();
+            foreach (var g in Object.FindObjectsByType<Graphic>())
+            {
+                if (!g.isActiveAndEnabled || g.color.a < 0.05f || g.canvas == null || !g.canvas.enabled || g.canvasRenderer.cull) continue;
+                var root = g.canvas.rootCanvas;
+                if (root.renderMode == RenderMode.WorldSpace || g.GetComponentInParent<FpsOverlay>() != null) continue;
+                if (g.canvasRenderer.GetInheritedAlpha() < 0.05f || g is Text empty && string.IsNullOrEmpty(empty.text)) continue;
+                var screen = ((RectTransform)root.transform).rect;
+                var r = On(g is Text t ? Written(t) : g.rectTransform.rect, g.rectTransform, root.transform);
+                for (int side = 0; side < 4; side++)
+                {
+                    var p = FpsOverlay.PlaceOn(screen.width, screen.height, (side & 1) == 1, side > 1);
+                    p.position += screen.min;
+                    if (!p.Overlaps(r)) continue;
+                    bool ground = !(g is Text) && r.xMin <= p.xMin && r.xMax >= p.xMax && r.yMin <= p.yMin && r.yMax >= p.yMax && g.GetComponent<Selectable>() == null;
+                    if (ground) continue;
+                    hits.Add(g.name + (g is Text w ? " \"" + w.text + "\"" : "") + ((side & 1) == 1 ? " (right)" : " (left)"));
+                    break;
+                }
+            }
+            return hits.Count == 0 ? null : hits.Count + ": " + string.Join(", ", hits.Take(4));
+        }
+
+        /// <summary>What is written, not the box it is written in.</summary>
+        static Rect Written(Text t)
+        {
+            var b = t.rectTransform.rect;
+            float w = t.horizontalOverflow == HorizontalWrapMode.Overflow ? t.preferredWidth : Mathf.Min(b.width, t.preferredWidth);
+            float h = t.verticalOverflow == VerticalWrapMode.Overflow ? t.preferredHeight : Mathf.Min(b.height, t.preferredHeight);
+            int col = (int)t.alignment % 3, row = (int)t.alignment / 3;
+            return new Rect(col == 0 ? b.xMin : col == 1 ? b.center.x - w * 0.5f : b.xMax - w, row == 0 ? b.yMax - h : row == 1 ? b.center.y - h * 0.5f : b.yMin, w, h);
+        }
+
+        static Rect On(Rect r, Transform of, Transform root)
+        {
+            Vector2 lo = new Vector2(float.MaxValue, float.MaxValue), hi = -lo;
+            for (int i = 0; i < 4; i++)
+            {
+                Vector2 p = root.InverseTransformPoint(of.TransformPoint(new Vector3((i & 1) == 0 ? r.xMin : r.xMax, i < 2 ? r.yMin : r.yMax)));
+                lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p);
+            }
+            return Rect.MinMaxRect(lo.x, lo.y, hi.x, hi.y);
+        }
+    }
+
     public class MenuGoRunner : MonoBehaviour
     {
         const BindingFlags Any = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
@@ -296,6 +351,8 @@ namespace PSXRacing.EditorTools
                 Canvas.ForceUpdateCanvases();
                 foreach (var c in changed) MenuKit.Resharpen(c);
                 Canvas.ForceUpdateCanvases();
+                string touch = FpsPlaceCheck.Touches();
+                Check(touch == null, "nothing of " + name + " stands where the FPS line does", touch);
                 var request = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
                 if (!UnityEngine.Rendering.RenderPipeline.SupportsRenderRequest(cam, request)) return "the pipeline takes no request";
                 UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(cam, request);
@@ -591,9 +648,11 @@ namespace PSXRacing.EditorTools
                 int asked = v.offerPrice;
                 Check(asked >= 500 && asked == v.askPrice, "the seller asks the advert's price: nobody has found anything yet", MenuKit.Money(asked) + " for the " + v.car.displayName);
                 Shown(MenuKit.Money(asked), "and the page shows it");
+                Shown("AT A PRIVATE SELLER'S", "the header says where he is");
                 MenuGoPlayCheck.Line("    " + HudPicture("under_1_seller"));
                 if (Press("Btn_VIEW_UNDER", "GET UNDER IT")) yield return Frames();
                 Check((string)Get("tab") == "inspect", "is the inspection of his car", Get("tab"));
+                Shown("AT A PRIVATE SELLER'S", "still in his driveway");
                 if (Press("Btn_ENGINE", "ENGINE")) yield return Frames();
                 if (Press("Btn_OIL PAN", "OIL PAN, with the car on its wheels")) yield return Frames();
                 Check(oil.hidden && v.offerPrice == asked, "opening it told nothing and cost him nothing", v.offerPrice);

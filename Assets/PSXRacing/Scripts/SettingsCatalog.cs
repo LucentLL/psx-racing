@@ -421,7 +421,7 @@ namespace PSXRacing
                  "MAX runs as fast as the screen refreshes (up to 120). 60 saves battery.",
                  () => FrameRatePrefs.Toggle());
             Step(SettingsTab.System, "SHOW FPS", () => FpsOverlayPrefs.Label,
-                 "Frame rate, frame time and the worst frame, along the bottom edge.",
+                 "Frame rate, frame time and the worst frame, up the side of the screen.",
                  () => FpsOverlayPrefs.Toggle());
             if (host != null && host.debugInfo != null && host.toggleDebugInfo != null)
             {

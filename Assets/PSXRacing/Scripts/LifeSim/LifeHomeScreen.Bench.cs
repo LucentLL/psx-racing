@@ -463,8 +463,9 @@ namespace PSXRacing.LifeSim
             }
             if (!stalled) BenchTook(r, 0, x, w, ref y);
             // A car for sale: what the find is worth, said where it was made.
-            var sale = r.priceOff > 0 ? Viewings.VisitOf(S, car) : null;
-            if (sale != null) BLine(Fit("The seller comes down " + MenuKit.Money(r.priceOff) + ", to " + MenuKit.Money(sale.offerPrice)), x, w, ref y, MenuKit.Good, true);
+            var sale = r.revealed.Count > 0 ? Viewings.VisitOf(S, car) : null;
+            if (sale != null && r.priceOff > 0) BLine(Fit("The seller comes down " + MenuKit.Money(r.priceOff) + ", to " + MenuKit.Money(sale.offerPrice)), x, w, ref y, MenuKit.Good, true);
+            else if (sale != null) BLine(Fit("The price stays at " + MenuKit.Money(sale.offerPrice)), x, w, ref y);   // (his lowest, or the advert said so already)
             var again = Workbench.ForCheck(S, car, inspectComp, sub);
             BLine(Fit(again.stall ?? "Another look: " + again.need + "%, " + Workbench.Range(again)), x, w, ref y, MenuKit.Dim);
 

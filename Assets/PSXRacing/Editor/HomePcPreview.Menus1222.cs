@@ -80,6 +80,8 @@ namespace PSXRacing.EditorTools
                         low = Mathf.Min(low, rt.anchoredPosition.y - rt.sizeDelta.y * rt.pivot.y);
             int cut = where.LastIndexOf('/');
             string page = where.Substring(0, cut), size = where.Substring(cut + 1);
+            string fps = FpsPlaceCheck.Touches();
+            if (fps != null) m1222.AppendLine("  ! " + where + " stands where the FPS line does: " + fps);
             m1222Pages.TryGetValue(page, out string was);
             m1222Pages[page] = (was == null ? "" : was + "  ") + size + " " + pages + "p " + Mathf.RoundToInt(-low / bodyH * 100f) + "%";
             // the car turned round, as a drag turns it: its plate

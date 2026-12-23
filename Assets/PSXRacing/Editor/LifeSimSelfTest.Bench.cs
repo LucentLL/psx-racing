@@ -675,6 +675,105 @@ namespace PSXRacing.EditorTools
             car.faults[0].cause = FaultCause.Workmanship; car.faults[0].hidden = false; car.faults[0].diagnosed = true;
             Check(Viewings.Reprice(sold) == 4000, "what he broke himself is no reason to come down", Viewings.Reprice(sold));
 
+            // ---- a find that brings no cut says so: at the seller's lowest price, and for what the advert owned up to.
+            string Found(string which, System.Action<Viewing> how)
+            {
+                sold = ForSale();
+                how(sold);
+                sold.offerPrice = Viewings.Reprice(sold);
+                int before = sold.offerPrice;
+                BenchDice(1);
+                look = Workbench.DoCheck(s, car, oilComp, oilSub);
+                Check(look.outcome == Workbench.Outcome.Found && look.priceOff == 0 && sold.offerPrice == before, which + ": found, and nothing comes off", before);
+                return BenchPage("inspect", car, oilComp, oilSub.key, "", look);
+            }
+            string lowest = Found("at his lowest price", v1 =>
+            {
+                foreach (var id in new[] { "timing_belt", "trans_slip", "cooling_fail", "alternator", "frame_rust", "strut_wear", "rotor_warp", "ball_joint" }) BenchPlant(car, id, false);
+            });
+            Check(sold.offerPrice == 1400 && lowest.Contains("The price stays at " + MenuKit.Money(1400)), "the page says the price stays at his lowest", sold.offerPrice);
+            string told = Found("the advert's own problem", v1 => car.faults[0].cause = FaultCause.Seller);
+            Check(told.Contains("The price stays at " + MenuKit.Money(4000)), "and that it was in the price already");
+            sold = ForSale();
+            BenchDice(100);
+            look = Workbench.DoCheck(s, car, oilComp, oilSub);
+            string missed = BenchPage("inspect", car, oilComp, oilSub.key, "", look);
+            Check(!missed.Contains("The price stays") && !missed.Contains("The seller comes down"), "a look that misses it speaks of no price");
+            BenchDice(1);
+            look = Workbench.DoCheck(s, car, oilComp, oilSub);
+            string cut = BenchPage("inspect", car, oilComp, oilSub.key, "", look);
+            Check(cut.Contains("The seller comes down ") && !cut.Contains("The price stays"), "one that brings a cut names the cut", look.priceOff);
+
+            // ---- a fault's cut held to N repairs of it (Viewings.RepairCap: the owner is asked, OFF until he says).
+            Check(!Viewings.RepairCap, "the cap on a fault's cut is off");
+            bool capWas = Viewings.RepairCap;
+            try
+            {
+                sold = ForSale();
+                sold.askPrice = sold.offerPrice = 9788;
+                var leak = car.faults[0];
+                leak.hidden = false; leak.diagnosed = true; leak.cost = 160;
+                float table = FaultCatalog.TierPriceMult(FaultCatalog.TierOf(leak.id));
+                int byTable = Mathf.RoundToInt(9788 * table);
+                Check(Viewings.Reprice(sold) == byTable, "off: the table alone, whatever the repair costs", Viewings.Reprice(sold));
+                Viewings.RepairCap = true;
+                Check(Viewings.Reprice(sold) == 9788 - Viewings.CutRepairs * 160, "on: a $160 leak takes off " + Viewings.CutRepairs + " repairs", 9788 - Viewings.Reprice(sold));
+                leak.cost = 5000;
+                Check(Viewings.Reprice(sold) == byTable, "a dear repair: the table, which is less", Viewings.Reprice(sold));
+                leak.cost = 0;
+                Check(Viewings.Reprice(sold) == byTable, "no repair price: the table", Viewings.Reprice(sold));
+                leak.cost = 160;
+                var second = BenchPlant(car, "alignment", false);
+                second.cost = 60;
+                Check(Viewings.Reprice(sold) == 9788 - Viewings.CutRepairs * 220, "two faults: each its own repairs", 9788 - Viewings.Reprice(sold));
+                car.faults.Clear();
+                for (int i = 0; i < 12; i++) { var f1 = FaultCatalog.MakeById("oil_leak", "jpn"); f1.hidden = false; f1.diagnosed = true; f1.cost = 900; car.faults.Add(f1); }
+                Check(Viewings.Reprice(sold) == Mathf.RoundToInt(9788 * 0.35f), "all of them together: never under 35 %", Viewings.Reprice(sold));
+                // the look under the car goes by the same rule
+                sold = ForSale();
+                sold.askPrice = sold.offerPrice = 9788;
+                car.faults[0].cost = 160;
+                BenchDice(1);
+                look = Workbench.DoCheck(s, car, oilComp, oilSub);
+                Check(look.priceOff == Viewings.CutRepairs * 160, "GET UNDER IT by the same rule", look.priceOff);
+            }
+            finally { Viewings.RepairCap = capWas; }
+
+            // ---- the header names where he stands (12-23: AT HOME stood over a stranger's car).
+            {
+                sold = ForSale();
+                var screen = new GameObject("BenchTestHeader").AddComponent<LifeHomeScreen>();
+                int cabWas = HomeCalls.TaxiVisitOrd; string cabTo = HomeCalls.TaxiPlaceId;
+                try
+                {
+                    HomeCalls.TaxiVisitOrd = -1;
+                    PSXRacing.Town.TownReturn.Clear();
+                    var any = BindingFlags.NonPublic | BindingFlags.Instance;
+                    string Where(string tab, string inspected)
+                    {
+                        typeof(LifeHomeScreen).GetField("tab", any).SetValue(screen, tab);
+                        typeof(LifeHomeScreen).GetField("inspectCarId", any).SetValue(screen, inspected);
+                        return (string)typeof(LifeHomeScreen).GetMethod("HeaderWhere", any).Invoke(screen, null);
+                    }
+                    void Says(string tab, string inspected, string want, string what) { string got = Where(tab, inspected); Check(got == want, what, got); }
+                    s.activeCar = "";
+                    sold.car = car = new OwnedCar { id = "view#bench", specId = car.specId, displayName = car.displayName };
+                    s.activeViewing = sold.key;
+                    foreach (var tab in new[] { "viewing", "inspect", "inspectfocus" }) Says(tab, car.id, "AT A PRIVATE SELLER'S", "a private seller's car, " + tab);
+                    sold.source = "lot";
+                    foreach (var tab in new[] { "viewing", "inspect", "dealer" }) Says(tab, car.id, "AT " + CarWhere.DealerName, "a car on the lot, " + tab);
+                    Says("inspect", BenchCar, "AT HOME", "his own car under his own roof");
+                    Says("main", car.id, "AT HOME", "the hub");
+                    Says("videostore", "", "AT THE VIDEO STORE", "the tape counter");
+                    s.fate.page = "hospital";
+                    Says("fate", "", "AT THE HOSPITAL", "waking up after the crash");
+                    s.fate.page = "";
+                    HomeCalls.TaxiVisitOrd = Duty.NowOrd(s); HomeCalls.TaxiPlaceId = "mechanic";
+                    Says("service", "", "AT " + Places.ById("mechanic").name, "the cab's stop");
+                }
+                finally { HomeCalls.TaxiVisitOrd = cabWas; HomeCalls.TaxiPlaceId = cabTo; Object.DestroyImmediate(screen.gameObject); }
+            }
+
             // ---- tools: over a mechanic's counter, never at home.
             bool menuWas = HomeMenu.On;
             int visitWas = HomeCalls.TaxiVisitOrd; string placeWas = HomeCalls.TaxiPlaceId;
