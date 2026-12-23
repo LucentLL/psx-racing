@@ -1963,7 +1963,8 @@ namespace PSXRacing.City
                         if (sm < y0 || sm > y1) continue;
                         // (ROADSALL, 12-23) a slanted crosswalk's rows break once for corners within 2 cm of each other (CrosswalkMarks' kb): a bar beginning a centimetre past the
                         // break was not there for the whole row, and only 5 cm of it at the far end (n14295: half a crosswalk gone, a row of hairs left)
-                        float ra9 = sa, rb9 = sb; if (CrossPlanOn) { if (ra9 < y0 && y0 - ra9 < 0.025f) ra9 = y0; if (rb9 > y1 && rb9 - y1 < 0.025f) rb9 = y1; }
+                        // (and its slanted end is a point at its first corner: the bar is as wide as its second one, or it was a wedge over the whole row)
+                        float ra9 = sa, rb9 = sb; if (CrossPlanOn) { float e0 = y0, e1 = y1; if (pc.Length == 4) { float s0 = float.MaxValue, s1 = float.MinValue; int lo9 = 0, hi9 = 0; for (int q = 1; q < 4; q++) { if (pc[q].y < pc[lo9].y) lo9 = q; if (pc[q].y > pc[hi9].y) hi9 = q; } for (int q = 0; q < 4; q++) { if (q != lo9) s0 = Mathf.Min(s0, pc[q].y); if (q != hi9) s1 = Mathf.Max(s1, pc[q].y); } if (s0 - y0 < 0.04f && s1 - s0 > 0.3f) e0 = s0; if (y1 - s1 < 0.04f && s1 - s0 > 0.3f) e1 = s1; } if (ra9 < e0 && e0 - ra9 < 0.065f) ra9 = e0; if (rb9 > e1 && rb9 - e1 < 0.065f) rb9 = e1; if (rb9 - ra9 < 1e-3f) { ra9 = sa; rb9 = sb; } }
                         if (!Cross(pc, ra9, out float a0, out float a1) || !Cross(pc, rb9, out float b0, out float b1)) continue;
                         a0 = Mathf.Max(a0, loA); a1 = Mathf.Min(a1, hiA); b0 = Mathf.Max(b0, loB); b1 = Mathf.Min(b1, hiB);
                         if (a1 - a0 < 1e-3f && b1 - b0 < 1e-3f) continue;

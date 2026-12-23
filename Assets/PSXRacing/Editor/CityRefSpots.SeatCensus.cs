@@ -333,8 +333,9 @@ namespace PSXRacing.EditorTools
             {
                 int hit = 0; float near = 9f; Vector2 at9 = default; for (float o = a.inL + 0.3f; o <= a.inR - 0.3f; o += 0.2f)
                 {
-                    var p0 = a.at + a.Right * o - pl.p; bool bar = false; for (float d = -0.3f; d <= 0.3f && !bar; d += 0.05f) { int i = Ci(p0.x + a.u.x * d), j2 = Cj(p0.y + a.u.y * d); bar = In(i, j2) && fcPaint[j2 * N + i] == 1; } if (!bar) continue;
-                    float from = 0.2f; while (from < 0.7f) { var q = p0 + a.u * from; int i = Ci(q.x), j2 = Cj(q.y); if (!In(i, j2) || fcPaint[j2 * N + i] != 1) break; from += 0.025f; }
+                    var p0 = a.at + a.Right * o - pl.p; bool bar = false; float d0 = 0f; for (float d = -0.6f; d <= 0.6f && !bar; d += 0.05f) { int i = Ci(p0.x + a.u.x * d), j2 = Cj(p0.y + a.u.y * d); bar = In(i, j2) && fcPaint[j2 * N + i] == 1; d0 = d; } if (!bar) continue;
+                    float from = d0; while (from < d0 + 0.9f) { var q = p0 + a.u * from; int i = Ci(q.x), j2 = Cj(q.y); if (!In(i, j2) || fcPaint[j2 * N + i] != 1) break; from += 0.025f; }
+                    if (from > d0 + 0.85f) continue;   // (along a lane line, no bar)
                     for (float d = from + 0.05f; d < from + 1.0f; d += 0.025f) { var q = p0 + a.u * d; int i = Ci(q.x), j2 = Cj(q.y); if (!In(i, j2)) break; if (fcPaint[j2 * N + i] == 1) { hit++; if (d - from < near) { near = d - from; at9 = q; } break; } }
                 }
                 if (hit >= 4) { close++; At("B", at9.x, at9.y, near); }

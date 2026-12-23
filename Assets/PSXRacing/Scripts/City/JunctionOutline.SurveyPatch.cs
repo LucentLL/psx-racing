@@ -833,7 +833,7 @@ namespace PSXRacing.City
                     if (run7 > 1e-4f) for (int q = (h0.seg + 1) % M7, st7 = 0; st7 <= M7; q = (q + 1) % M7, st7++) { if (Fw7(Pos(h0), q) >= run7) break; S7.Add(rg7[q]); }
                     for (int k = eR[j]; k <= rowK[j]; k++) if (hr[j][k].ok) S7.Add(hr[j][k].p);
                     for (int q = S7.Count - 1; q > 0; q--) if ((S7[q] - S7[q - 1]).sqrMagnitude < 1e-4f) S7.RemoveAt(q);
-                    SpCloseMouths(S7);
+                    SpCloseMouths(S7); S7 = SpRound(S7, false);   // (ROADSALL) a corner is a curve, not three chords
                     float reach7 = Mathf.Max((a.C[k0] - dc).magnitude, (b.C[rowK[j]] - dc).magnitude) + 10f;
                     foreach (var p in S7) if ((p - dc).magnitude > reach7 || (p - dc).magnitude > disc - 0.75f) { why = "a paved opening the map lacks (a drive, a lot) between two arms"; return null; }
                     Vector2 Tan7(JunctionOutline.Arm z, int k) => (z.C[Mathf.Min(k + 2, z.C.Count - 1)] - z.C[Mathf.Max(k - 2, 0)]).normalized;

@@ -445,7 +445,7 @@ namespace PSXRacing.City
                 // a fat piece (a corner triangle) keeps 0.45 m off the roads, a narrow one (a median) 0.15 m
                 float inset = fat > 1.6f ? Inset + 0.3f : Inset, lev = inset + Open;
                 var ringI = SpContour(d, lab, nl, w, h, lev, lo, G); if (ringI == null || ringI.Count < 4) continue;
-                ringI = SpSimplify(ringI, 0.1f); if (ringI.Count < 3) continue;
+                ringI = SpSimplify(ringI, 0.1f); if (ringI.Count < 3) continue; ringI = SpRound(ringI, true);
                 var grown = SpGrow(ringI, Open); if (grown == null) continue;
                 float ar = Mathf.Abs(SpArea(grown)); if (ar < MinArea || ar > MaxArea) continue;
                 bool ok = true; foreach (var p in grown) if (!JunctionOutline.InPoly(outline, p)) { ok = false; break; }

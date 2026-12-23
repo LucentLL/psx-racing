@@ -330,6 +330,34 @@ namespace PSXRacing.City
             }
             return false;
         }
+        // A CORNER IS A CURVE (12-23, n7842 from the seat: the gutter round the corner ran in three straight pieces). The county's outline is a polygon that stands up to 10 cm
+        // off the kerb: its corners lie on the curve, its chords do not. The curve is laid back through them: at a point between two chords of like length the circle's tangent,
+        // where a long straight meets a short chord the straight's own, a corner of 40 degrees or more stays a corner. Pieces short enough to lie within 5 mm of the curve.
+        // Solver only (it is in the patch plan). PSX_CITY_SP_ROUND=0: the polygon.
+        static readonly bool SpRoundOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_ROUND") != "0"; public static int SpRounded; const float SpRoundM = 0.005f, SpRoundDeg = 40f;
+        static List<Vector2> SpRound(List<Vector2> S, bool closed)
+        {
+            if (!SpRoundOn || S.Count < 3) return S; var P = new List<Vector2>(S);
+            // the points a chord stands in for within 2 cm go first (the stations along an arm lie on the polygon's own chords)
+            if (!closed)
+            {
+                var keep = new bool[P.Count]; keep[0] = keep[P.Count - 1] = true; var st = new Stack<(int, int)>(); st.Push((0, P.Count - 1));
+                while (st.Count > 0) { var (a, b) = st.Pop(); if (b - a < 2) continue; var ab = P[b] - P[a]; float l = ab.magnitude, best = 0.02f; int bi = -1; for (int i = a + 1; i < b; i++) { float d = l < 1e-4f ? (P[i] - P[a]).magnitude : Mathf.Max(Mathf.Abs(SpCross(ab, P[i] - P[a])) / l, Mathf.Max(-Vector2.Dot(P[i] - P[a], ab) / l, Vector2.Dot(P[i] - P[b], ab) / l)); if (d > best) { best = d; bi = i; } } if (bi < 0) continue; keep[bi] = true; st.Push((a, bi)); st.Push((bi, b)); }
+                var Q = new List<Vector2>(); for (int i = 0; i < P.Count; i++) if (keep[i]) Q.Add(P[i]); P = Q;
+            }
+            int n = P.Count; if (n < 3) return P; int segs = closed ? n : n - 1; var u = new Vector2[segs]; var len = new float[segs]; for (int i = 0; i < segs; i++) { u[i] = P[(i + 1) % n] - P[i]; len[i] = u[i].magnitude; if (len[i] < 1e-3f) return S; u[i] /= len[i]; }
+            // the tangent at each point; none at a corner
+            var T = new Vector2[n]; for (int i = 0; i < n; i++) { if (!closed && (i == 0 || i == n - 1)) continue; int a = (i + segs - 1) % segs, b = i % segs; if (Vector2.Dot(u[a], u[b]) < Mathf.Cos(SpRoundDeg * Mathf.Deg2Rad)) continue; T[i] = len[a] > 2.2f * len[b] && len[a] > 4f ? u[a] : len[b] > 2.2f * len[a] && len[b] > 4f ? u[b] : (u[a] * len[b] + u[b] * len[a]).normalized; }
+            var R = new List<Vector2>(n * 3); bool any = false;
+            for (int i = 0; i < segs; i++)
+            {
+                R.Add(P[i]); var p = P[i]; var q = P[(i + 1) % n]; Vector2 t0 = T[i], t1 = T[(i + 1) % n]; if (t0 == default) t0 = u[i]; if (t1 == default) t1 = u[i];
+                float th0 = Vector2.Angle(t0, u[i]) * Mathf.Deg2Rad, th1 = Vector2.Angle(t1, u[i]) * Mathf.Deg2Rad, sag = len[i] * Mathf.Max(th0, th1) * 0.25f; if (sag <= SpRoundM) continue; int k = Mathf.Clamp(Mathf.CeilToInt(Mathf.Sqrt(sag / SpRoundM)), 2, Mathf.Max(2, Mathf.FloorToInt(len[i] / 0.35f)));
+                any = true; for (int z = 1; z < k; z++) { float t = z / (float)k, t2 = t * t, t3 = t2 * t; R.Add((2f * t3 - 3f * t2 + 1f) * p + (t3 - 2f * t2 + t) * len[i] * t0 + (3f * t2 - 2f * t3) * q + (t3 - t2) * len[i] * t1); }
+            }
+            if (!closed) R.Add(P[n - 1]); if (any) SpRounded++; return R;
+        }
+
         // AN EDGE LINE STAYS ON THE PAVEMENT (12-23): where the surveyed edge comes in across the road's own edge line the line was cut along that edge, a tail
         // thinning out over 1 to 4 m (15 of the 34 places with thin lines). It moves in with the edge, up to 1.2 m, and is not painted where that is not enough.
         // Not beside the rows and the open chord of a shared pair: the pavement goes on there. PSX_CITY_SP_KEEPIN=0: cut as before.
