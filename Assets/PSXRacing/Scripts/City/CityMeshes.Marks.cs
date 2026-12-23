@@ -764,8 +764,10 @@ namespace PSXRacing.City
                     {
                         bool a = ((bits >> i) & 1) != 0, b = ((bits >> (i + 1)) & 1) != 0;
                         if (a == b) continue;
-                        AddMark(new PaintMark { style = MkLS, edge = e.index, s0 = 0f, s1 = e.length, k = ws[i], what = "turn-only" });
-                        MarkStats.lsLines++; MarkStats.lsM += e.length; lsAny = true;
+                        float s0 = 0f, s1 = e.length;
+                        if (SurveyLanesOn && !TurnSolidRun(map, t, e, ReferenceEquals(ws, wf), a ? i : i + 1, n, out s0, out s1)) continue;
+                        AddMark(new PaintMark { style = MkLS, edge = e.index, s0 = s0, s1 = s1, k = ws[i], what = "turn-only" });
+                        MarkStats.lsLines++; MarkStats.lsM += s1 - s0; lsAny = true;
                     }
                 }
                 Solid(wf, fwd, nF);
@@ -836,6 +838,45 @@ namespace PSXRacing.City
                     }
                 }
             }
+        }
+
+        // ---- (LANES-6, 12-23) A TURN LANE'S LINE IS SOLID WHERE THE TURN IS ----
+        // The photographs of n8754 Monroe Road: a turn lane that runs along for two hundred metres has dashes beside it, and a solid
+        // line only over its last stretch before the junction it turns at (43 m on Quail Hollow Road, 51 m and more on Sardis Road,
+        // 61 m on Ardrey Kell Road, 32 m and more on Steele Creek Road). The rule above painted it solid over the whole piece of
+        // road, and over every piece the lane passes on its way there. With the surveyed lanes on (PSX_CITY_SURVEYLANES=1; off:
+        // as before): solid over the last TurnSolidM, measured back along the road from the junction where the lane ends.
+        const float TurnSolidM = 50f, TurnSolidRestM = 9f;
+        static bool TurnSolidRun(CityMap map, Trims t, CityMap.Edge e, bool forward, int lane, int n, out float s0, out float s1)
+        {
+            s0 = 0f; s1 = e.length;
+            bool left = lane < n - 1 - lane || lane == 0;
+            float on = 0f; var cur = e; bool fw = forward; int nd = fw ? e.b : e.a;
+            for (int guard = 0; guard < 12 && on < TurnSolidM; guard++)
+            {
+                // the same road straight on, with a turn lane on the same side of it: the lane goes on, the turn comes later
+                CityMap.Edge next = null; bool nf = false; float best = 0.7f;
+                var d = fw ? cur.TangentAt(cur.length) : -cur.TangentAt(0f);
+                foreach (int oi in map.nodeEdges[nd])
+                {
+                    var o = map.edges[oi];
+                    if (oi == cur.index || o.a == o.b || !o.hasLset || o.link != cur.link || o.name != cur.name) continue;
+                    bool of = o.a == nd; if (!of && o.oneway) continue;
+                    float c = Vector2.Dot(d, of ? o.TangentAt(0f) : -o.TangentAt(o.length));
+                    if (c > best) { best = c; next = o; nf = of; }
+                }
+                if (next == null) break;
+                TurnOnly(next, out int fwd, out int bwd, out int nF, out int nB, out _);
+                int bits = nf ? fwd : bwd, m = nf ? nF : nB;
+                if (m < 2 || (bits & (left ? 1 : 1 << (m - 1))) == 0) break;
+                on += next.length; cur = next; fw = nf; nd = nf ? next.b : next.a;
+            }
+            float solid = TurnSolidM - on;
+            if (solid < TurnSolidRestM) return false;                  // the turn is further on: dashes, as between any two lanes
+            float trim = on > 0f ? 0f : forward ? t.TrimAt(e, e.b) : t.TrimAt(e, e.a);
+            if (e.length - trim - solid < TurnSolidRestM) return true;  // no short piece of dashes left over
+            if (forward) s0 = e.length - trim - solid; else s1 = trim + solid;
+            return true;
         }
 
         /// <summary>Phase C: every arm of node nd carries e's name (a plain same-name meeting).</summary>
