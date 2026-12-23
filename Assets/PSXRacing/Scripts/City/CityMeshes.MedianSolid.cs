@@ -456,7 +456,7 @@ namespace PSXRacing.City
             {
                 if (R.st[i] == MsNone) continue; MsNote(R.e[i], R.s[i]); MsNote(R.tw[i], R.ts[i]);
             }
-            for (int i = 0; i < n; i++) if (MsMeets(R, i) || (r2 != null && r2[i] != 0)) { MsNoteIn(msLeft, R.e[i], R.s[i]); MsNoteIn(msLeft, R.tw[i], R.ts[i]); }
+            for (int i = 0; i < n; i++) if (MsMeets(R, i) || R.wide[i] || (r2 != null && r2[i] != 0)) { MsNoteIn(msLeft, R.e[i], R.s[i]); MsNoteIn(msLeft, R.tw[i], R.ts[i]); }
             R.t0 = t0; R.t1 = t1; if (r2 != null) { R.bed = new bool[n]; for (int i = 0; i < n; i++) R.bed[i] = r2[i] != 0; }
             msRuns.Add(R);
             // A MEDIAN WITH TRACK ALONG IT (the light rail in North Tryon Street and beside South Boulevard): an island on either side of the
