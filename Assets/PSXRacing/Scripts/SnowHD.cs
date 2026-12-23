@@ -233,7 +233,7 @@ namespace PSXRacing
             // tile it has there (its uv unit is 13 m, _GroundTri's)
             if (hd.HasProperty("_SnowEarth") && SeasonDress.WinterOf(m) is Material wm && wm.mainTexture is Texture wt && wt.width >= 1024)
             {
-                float tri = m.HasProperty("_GroundTri") && m.GetFloat("_GroundTri") > 0f ? m.GetFloat("_GroundTri") * Mathf.Max(wm.mainTextureScale.x, 1f) : 1f / 4.33f;
+                float tri = LeafSize.EarthRepeat(m, wm);
                 hd.SetTexture("_SnowEarth", wt);
                 hd.SetFloat("_SnowEarthS", tri);
             }

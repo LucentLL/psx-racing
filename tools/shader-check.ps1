@@ -20,7 +20,7 @@ public static class ShCheck {
   // every #include written out where it stands (the files guard themselves), with #line, so that an error names its own file
   public static void Flat(string text, string file, string[] dirs, StringBuilder o, int firstLine) { o.Append("#line " + firstLine + " \"" + Path.GetFileName(file) + "\"\n"); int n = firstLine;
     foreach (var raw in text.Replace("\r", "").Split('\n')) { var m = Regex.Match(raw, "^\\s*#include(?:_with_pragmas)?\\s+\"([^\"]+)\""); n++;
-      if (!m.Success) { o.Append(Regex.IsMatch(raw, "^\\s*#pragma") ? "" : raw).Append('\n'); continue; }
+      if (!m.Success) { var pf = Regex.Match(raw, "^\\s*#pragma\\s+instancing_options\\b.*\\bprocedural:(\\w+)"); o.Append(pf.Success ? "#define UNITY_INSTANCING_PROCEDURAL_FUNC " + pf.Groups[1].Value : Regex.IsMatch(raw, "^\\s*#pragma") ? "" : raw).Append('\n'); continue; }
       string f = null; foreach (var d in dirs) { var p = Path.Combine(d, m.Groups[1].Value); if (File.Exists(p)) { f = p; break; } }
       if (f == null) throw new Exception("no include " + m.Groups[1].Value + " (" + file + ")");
       Flat(File.ReadAllText(f), f, dirs, o, 1); o.Append("#line " + n + " \"" + Path.GetFileName(file) + "\"\n"); } }
