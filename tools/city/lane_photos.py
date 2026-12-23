@@ -207,9 +207,11 @@ def narrow_starts(path, edges, sect, sides=None):
             c = (r.get('conf') or '').split(',')
             if c[0] == 'seen' and r['nF'].isdigit() and r['nB'].isdigit(): got.append((max(0.0, float(r['s0'])), min(ln, float(r['s1'])), int(r['nF']), int(r['nB']), int(r['centre']) if r['centre'].isdigit() else 1, r))
         if not got: continue
-        for end in (0, 1):
-            if one and end == 1: continue
-            P, col = (s['nF'], 2) if end == 0 else (s['nB'], 3); q = sorted(((g[0] if end == 0 else ln - g[1], g[1] if end == 0 else ln - g[0], g) for g in got), key=lambda x: x[0]); rec = []
+        for end, away in ((0, 1), (0, 0), (1, 1), (1, 0)):
+            # away 1: the traffic that leaves that end, its lanes open further on; 0 (LANES-12, 12-23): the traffic that comes to it, a lane of
+            # which ends before it (NC Music Factory Boulevard e597: two lanes, one from 135 m before Maxwell Street on)
+            if one and (end == 1) == (away == 1): continue
+            P, col = (s['nF'], 2) if (end == 0) == (away == 1) else (s['nB'], 3); q = sorted(((g[0] if end == 0 else ln - g[1], g[1] if end == 0 else ln - g[0], g) for g in got), key=lambda x: x[0]); rec = []
             def reach(short):
                 # the place up to which the road is that narrow: the best balance of metres that say so against metres that do not
                 best, at, bal, far = 7.9, None, 0.0, 0.0
@@ -222,29 +224,29 @@ def narrow_starts(path, edges, sect, sides=None):
                 return max(at, min(nx)) if nx and min(nx) - at <= 40.0 else at if nx else None
             prev = None
             for n in range(1, P):
-                gap_ok = bool(TODAY and TODAY[0]) and TODAY[0](i)[0 if end == 0 else 1] <= P - n      # (LANES-12) not seen there, but the road is that narrow today: a pocket further on does not begin before the photograph
+                gap_ok = away == 1 and bool(TODAY and TODAY[0]) and TODAY[0](i)[0 if end == 0 else 1] <= P - n      # (LANES-12) not seen there, but the road is that narrow today: a pocket further on does not begin before the photograph
                 m = reach(lambda g: g[col] <= P - n)
                 if m is None: break
                 if prev is not None: m = min(m, prev)
                 prev = m
-                if m < 15.0 or m > ln - 8.0: continue
+                if m < (15.0 if away else 25.0) or m > ln - 8.0: continue
                 if one:
                     fr = next((x[2][5] for x in q if x[1] > m + 1.0 and x[2][2] > P - n), None); t = ((fr or {}).get('turnF') or '').split('|'); k_l = k_r = 0
                     while k_l < len(t) and t[k_l] == 'l': k_l += 1
                     while k_r < len(t) - k_l and t[-1 - k_r] == 'r': k_r += 1
                     sd = None
-                    if k_l + k_r > 0: sd = 1 if k_l == 0 else 0 if k_r == 0 else None
+                    if k_l + k_r > 0 and away: sd = 1 if k_l == 0 else 0 if k_r == 0 else None
                     if sd is None and sides: sd = sides(i, end, m)
-                    if sd is None: sd = 1 if k_r > k_l else 0
-                else: sd = 1 if end == 0 else 0
+                    if sd is None: sd = 1 if k_r > k_l or not away else 0
+                else: sd = 1 if col == 2 else 0
                 rec.append((sd, n, m))
             # one record a side and step: the count there is of that side's own lanes
             fin = []; cnt = {0: 0, 1: 0}
             for sd, n, m in rec: cnt[sd] += 1; fin.append((sd, cnt[sd], m))
-            if s['centre'] in (2, 3) and not one:
+            if s['centre'] in (2, 3) and not one and away:
                 gap_ok = False; m = reach(lambda g: g[4] not in (2, 3) and g[2] <= s['nF'] and g[3] <= s['nB'])
                 if m is not None and 15.0 <= m <= ln - 8.0: fin.append((2, 1, m))
-            if fin: out[i, end] = fin
+            if fin: out[i, end] = out.get((i, end), []) + fin
     return out
 
 
@@ -314,7 +316,9 @@ def strip_sections(path, edges, stats, same_width=None, today=None, widths=None)
                 if len(q) == n and n >= 2 and not any(h[1] >= g[2] and h[3] != n for h in got): tF = sum(1 << k for k, x in enumerate(q) if x in ('l', 'r', 'lr'))
             if tF == (1 << n) - 1: tF = 0
             out[i] = dict(prof=OW[n], nF=n, nB=0, centre=0, tF=tF, tB=0); out[i]['block'] = out[i] if not tF else None; stats['strip edges used'] += 1; continue
-        if any(g[5] == 4 for g in same): stats['strip edges with a kerbed median on a road the map does not split'] += 1; continue
+        k4 = sum(g[0] for g in same if g[5] == 4)
+        if k4 > 0.5 * sum(g[0] for g in same): stats['strip edges with a kerbed median on a road the map does not split'] += 1; continue
+        if k4: stats['strip edges: kerbed median on a part, drawn as the double yellow'] += 1; same = [g if g[5] != 4 else g[:5] + (1,) + g[6:] for g in same]   # (LANES-12: NC Music Factory Boulevard e595: 15 m of 178)
         kind = defaultdict(float)
         for g in same: kind[(g[3], g[4], g[5] if g[6] else 1)] += g[0]
         (F, B, c), m = max(kind.items(), key=lambda q: q[1])
@@ -389,7 +393,7 @@ def centre_pockets(path, edges, now):
             if not q[k][2]: continue
             reach, over = q[k][1], False
             for x in q[k + 1:]:
-                if x[0] > reach + 2.0: break
+                if x[0] > reach + (2.0 if x[2] else 12.0): break        # (LANES-12: a gap of a few metres before the stretch without the pocket still ends it)
                 if x[2]: reach = x[1]
                 else: over = True; break
             if not over: reach = max(reach, 45.0)                      # (it runs out of the photograph: at least the common length)

@@ -55,14 +55,14 @@ namespace PSXRacing.EditorTools
                 string bays = Environment.GetEnvironmentVariable("PSX_LR_BAYIN");
                 if (!string.IsNullOrEmpty(bays))
                 {
-                    var sb = new StringBuilder("edge\ts\tbay_in\n"); int nb = 0;
+                    var sb = new StringBuilder("edge\ts\tbay_in\tbay_out\n"); int nb = 0;
                     foreach (var e in map.edges)
                     {
                         if (!e.oneway || e.link || e.roundabout || e.a == e.b || string.IsNullOrEmpty(e.name)) continue; bool any = false;
-                        for (float s = 0f; s <= e.length; s += 4f) { float w = LineModel.AuxWidth(e, s, 1); if (w > 0.05f) { sb.Append(string.Format(inv, "{0}\t{1:0}\t{2:0.00}\n", e.index, s, w)); any = true; } }
+                        for (float s = 0f; s <= e.length; s += 4f) { float w = LineModel.AuxWidth(e, s, 1), wo = LineModel.AuxWidth(e, s, -1); if (w > 0.05f || wo > 0.05f) { sb.Append(string.Format(inv, "{0}\t{1:0}\t{2:0.00}\t{3:0.00}\n", e.index, s, w, wo)); any = true; } }
                         if (any) nb++;
                     }
-                    File.WriteAllText(bays, sb.ToString()); log.AppendLine($"[LR] one-way pieces with a bay on their left: {nb}");
+                    File.WriteAllText(bays, sb.ToString()); log.AppendLine($"[LR] one-way pieces with a lane of the game beside their own: {nb}");
                 }
                 if (!string.IsNullOrEmpty(halves)) log.AppendLine(LrHalves(map, t, over, halves));
             }
@@ -82,6 +82,7 @@ namespace PSXRacing.EditorTools
                 for (float s = 0f; s <= e.length; s += Step) { var p = e.PointAt(s); long k = Key(p.x, p.y); if (!cells.TryGetValue(k, out var L)) cells[k] = L = new List<(int, float, Vector2, Vector2)>(); L.Add((e.index, s, p, e.TangentAt(s))); }
             }
             // a node where the two halves leave the undivided road (or meet again) without a junction's own pavement
+            var laps = new StringBuilder("edge\ts\tother\tover_m\n");
             var pairs = new SortedDictionary<long, (float open, float inJ, float most, float mostOpen, float at)>(); var cut = new Dictionary<long, float>(); var runs = new Dictionary<long, List<float>>(); var where = new Dictionary<long, string>(); int looked = 0; float lookedM = 0f;
             // does the overlap of branch x with host h run without a break from x's end (a or b) to s, and stop before x's other end?
             bool Run(CityMap.Edge x, CityMap.Edge h, float s, bool fromA)
@@ -125,6 +126,7 @@ namespace PSXRacing.EditorTools
                     // as far as the cut goes, and it goes as far as the two lie over each other without a break
                     if (!inJ && ((t.branchA[e.index] == bo && Run(e, o, s, true)) || (t.branchB[e.index] == bo && Run(e, o, s, false)) || (t.branchA[bo] == e.index && Run(o, e, bs, true)) || (t.branchB[bo] == e.index && Run(o, e, bs, false)))) { cut.TryGetValue(k, out float cv); cut[k] = cv + 0.5f * Step; continue; }
                     pairs.TryGetValue(k, out var v);
+                    if (!inJ) laps.Append(string.Format(inv, "{0}\t{1:0.0}\t{2}\t{3:0.00}\n", e.index, s, bo, lap));
                     if (inJ) v.inJ += 0.5f * Step; else { v.open += 0.5f * Step; if (lap > v.mostOpen)
                     {
                         v.mostOpen = lap; v.at = s;
@@ -144,6 +146,7 @@ namespace PSXRacing.EditorTools
                                         (A.a == B.b ? 1 : 0) + (A.b == B.a ? 1 : 0), cut.TryGetValue(kv.Key, out float cm) ? cm : 0f, A.length, B.length, string.Join(",", new[] { t.branchA[a], t.branchB[a], t.branchA[b], t.branchB[b] }), where.TryGetValue(kv.Key, out var wh) ? wh : "-"));
             }
             File.WriteAllText(file, sb.ToString());
+            string lapf = Environment.GetEnvironmentVariable("PSX_LR_LAPS"); if (!string.IsNullOrEmpty(lapf)) File.WriteAllText(lapf, laps.ToString());   // the same, place by place
             return string.Format(inv, "[LR] halves of one road: {0} pieces with the other half beside them, {1:0.0} km; over each other by more than {2:0.0} m of pavement outside a junction: {3} pairs, {4:0} m; pairs with any overlap {5}; forks where one ribbon is cut along the other {6}, {7:0} m", looked, lookedM / 1000f, over, nOpen, mOpen, pairs.Count, cut.Count, cut.Values.Sum());
         }
     }
