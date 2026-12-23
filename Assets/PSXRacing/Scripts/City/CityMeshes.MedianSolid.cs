@@ -493,6 +493,16 @@ namespace PSXRacing.City
             {
                 var Q = new MsRun { c = R.c, i0 = R.i0, n = n, S = R.S, s = R.s, D = R.D, yP = R.yP, yQ = R.yQ, P = R.P, N = R.N, e = R.e, tw = R.tw, fan = R.fan, ts = R.ts, ra = (float[])R.ra.Clone(), rb = (float[])R.rb.Clone(), ya = (float[])R.ya.Clone(), yb = (float[])R.yb.Clone(), eA = new float[n], eB = new float[n], k = new float[n], st = new byte[n], top = new byte[n], wide = R.wide, keep = new bool[n] };
                 for (int i = 0; i < n; i++) { int q = run[i] == null ? -1 : run[i].IndexOf(id); if (q < 0) continue; var g = gp[i][q]; Q.st[i] = R.st[i]; Q.ra[i] = g.x; Q.rb[i] = g.y; Q.ya[i] = g.z; Q.yb[i] = g.w; }
+                // (where the lane's blunt end parts one strip in two, or two run together: the row before belongs to both, or a metre stays unlaid)
+                for (int i = 0; i < n; i++)
+                {
+                    if (Q.st[i] == MsNone || run[i] == null || run[i].IndexOf(id) < 0) continue; var g = gp[i][run[i].IndexOf(id)];
+                    for (int d = -1; d <= 1; d += 2)
+                    {
+                        int j = i + d; if (j < 0 || j >= n || gp[j] == null || Q.st[j] != MsNone || run[j].IndexOf(id) >= 0) continue; int at = -1; float most = 0.05f; for (int q = 0; q < gp[j].Count; q++) { float ov = Mathf.Min(g.y, gp[j][q].y) - Mathf.Max(g.x, gp[j][q].x); if (ov > most) { most = ov; at = q; } } if (at < 0) continue;
+                        var h = gp[j][at]; float Y(float x) => Mathf.Lerp(h.z, h.w, (x - h.x) / Mathf.Max(0.01f, h.y - h.x)); Q.st[j] = MsOpen; Q.ra[j] = Mathf.Max(g.x, h.x); Q.rb[j] = Mathf.Min(g.y, h.y); Q.ya[j] = Y(Q.ra[j]); Q.yb[j] = Y(Q.rb[j]);
+                    }
+                }
                 MsShape(map, Q); MsRoundEnds(map, trims, Q); MsSplitGore(map, Q, 1); MsSplitGore(map, Q, -1); msRuns.Add(Q);
             }
             for (int i = 0; i < n; i++) if (R.st[i] != MsNone) { MsNote(R.e[i], R.s[i]); MsNote(R.tw[i], R.ts[i]); }
