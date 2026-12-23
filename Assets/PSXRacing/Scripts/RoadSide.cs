@@ -347,8 +347,12 @@ namespace PSXRacing
     [DefaultExecutionOrder(9000)]
     public class RoadSideSpawn : MonoBehaviour
     {
-        void Start()
+        // A frame later, not in Start: this component is added while the scene wakes, its order (9000) then says nothing about
+        // whose Start comes first, and CityMode.Start came second: it took the car from its lane back to the street's middle
+        // (the log of the PC137 test, 12-22 22:55: placed in the lane, CityTraffic attached by CityMode.Start, car on the yellow).
+        System.Collections.IEnumerator Start()
         {
+            yield return null;
             var mode = CityMode.Instance;
             if (mode == null) mode = Object.FindAnyObjectByType<CityMode>();
             Debug.Log("[RoadSide] free roam: " + (mode != null ? RoadSide.SeatSpawn(mode.world, mode.player) : "no city mode"));
