@@ -260,7 +260,8 @@ namespace PSXRacing
             SceneManager.LoadScene(0);
             float t0 = Time.realtimeSinceStartup;
             CityMode mode = null;
-            while (Time.realtimeSinceStartup - t0 < 180f)
+            // (seconds of the game's own frames, one frame a second at the most: the editor compiles the ground shader in ONE frame of minutes)
+            for (float waited = 0f; waited < 180f; waited += Mathf.Min(Time.unscaledDeltaTime, 1f))
             {
                 if (hour >= 0 && RaceHandoff.FreeRoam) RaceHandoff.TimeOfDayIndex = hour;
                 if (cityDay > 0 && RaceHandoff.FreeRoam && CityMode.Instance == null) RaceHandoff.CalendarDay = cityDay;
