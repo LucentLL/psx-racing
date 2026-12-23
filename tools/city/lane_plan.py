@@ -1731,7 +1731,7 @@ def main(today=frozenset(), sourced=None):
             for sd_, k_ in (("r", end), ("l", 1 - end)):
                 v = KM.get((n, d["ei"], sd_))
                 if v is None: continue
-                if d["br"] or n in spltNodes or any(v_ is not None and a_ <= d["x"] <= b_ for a_, b_, v_ in HOLDZ.get(ci, [])): stats["kerb places asked for: not this one's to give"] += 1; continue
+                if d["br"] or any(v_ is not None and a_ <= d["x"] <= b_ for a_, b_, v_ in HOLDZ.get(ci, [])): stats["kerb places asked for: not this one's to give"] += 1; continue
                 want_[ci, k_][end] = v
         for (ci, k_), ask in want_.items():
             S = CH[ci][0]; X = Xs[ci]; x0 = X[-1]; sg = 1.0 if k_ == 0 else -1.0; B = baseK[ci]; V = SHIFT[ci]; sh_ = []; lane_ = []
