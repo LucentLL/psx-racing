@@ -75,8 +75,10 @@ namespace PSXRacing
             return true;
         }
 
+        /// <summary>A new game for the check, always under its own save key: the player's career is never read or written.</summary>
         public static void Career()
         {
+            LifeSimManager.UseScratchSave("musiccheck");
             LifeSimManager.StartNewGame("MUSIC", 25, LifeRules.DefaultJobIndex);
             LifeRules.SeedFallbackCar(LifeSimManager.State);
             LifeSimManager.Save();

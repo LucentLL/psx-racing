@@ -166,8 +166,8 @@ namespace PSXRacing.EditorTools
         ///   * SaveKey and CopyDir are used only by tools that first move onto
         ///     a scratch key (UseScratchSave);
         ///   * the runtime doors to NEW GAME are exactly the title, the home
-        ///     screen (wizard, START OVER) and the two tours on their scratch
-        ///     keys. A new one - a debug RESET CAREER, say - would wipe a
+        ///     screen (wizard, START OVER), the two tours and the soundtrack's
+        ///     check (MusicRun) on their scratch keys. A new one - a debug RESET CAREER, say - would wipe a
         ///     career held after a failed load, so it fails here until it has
         ///     been looked at and added. Editor tools run on the editor's own
         ///     prefs and are only counted.
@@ -181,7 +181,7 @@ namespace PSXRacing.EditorTools
             string keyName = "psxRacing" + "LifeSave";
             string[] byHand = { "LifeSimManager." + "SaveKey", "LifeSimManager." + "CopyDir" };
             string[] doorsCalls = { "LifeSimManager." + "DeleteSave(", "LifeSimManager." + "StartNewGame(" };
-            var doorsAllowed = new HashSet<string> { "TitleScreen.cs", "LifeHomeScreen.cs", "DoorTour.cs", "PerfTour.cs" };
+            var doorsAllowed = new HashSet<string> { "TitleScreen.cs", "LifeHomeScreen.cs", "DoorTour.cs", "PerfTour.cs", "MusicRun.cs" };
             var offenders = new List<string>();
             var excused = new List<string>();
             var doors = new List<string>();

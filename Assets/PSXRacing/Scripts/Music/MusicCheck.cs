@@ -35,7 +35,7 @@ namespace PSXRacing
             public string id, title;
             public Verdict verdict;
             public readonly List<File> files = new List<File>();
-            public readonly List<string> faults = new List<string>();     // the game cannot play it as it is
+            public readonly List<string> fixes = new List<string>();     // the game cannot play it as it is
             public readonly List<string> warnings = new List<string>();   // it plays; something will be heard
             public readonly List<string> good = new List<string>();
             /// <summary>Samples the FULL file's ambient part lies after AMBIENT (int.MinValue: not measured).</summary>
@@ -49,7 +49,7 @@ namespace PSXRacing
             {
                 var sb = new StringBuilder();
                 sb.Append(id).Append("   ").Append(Word).Append("\r\n");
-                foreach (var f in faults) sb.Append("   FIX:  ").Append(f).Append("\r\n");
+                foreach (var f in fixes) sb.Append("   FIX:  ").Append(f).Append("\r\n");
                 foreach (var w in warnings) sb.Append("   LOOK: ").Append(w).Append("\r\n");
                 foreach (var g in good) sb.Append("   ok    ").Append(g).Append("\r\n");
                 foreach (var f in files)
@@ -82,7 +82,7 @@ namespace PSXRacing
                     r.files.Add(f);
                     if (!kv.Value.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) { f.error = "not measured (only WAV files are)"; continue; }
                     var w = MusicWav.Open(kv.Value);
-                    if (w.error != null) { f.error = w.error; r.faults.Add(f.name + ": " + w.error + "."); continue; }
+                    if (w.error != null) { f.error = w.error; r.fixes.Add(f.name + ": " + w.error + "."); continue; }
                     wavs[kv.Key] = w;
                     f.samples = w.samples; f.rate = w.rate; f.bits = w.bits; f.channels = w.channels;
                     Measure(w, f, t);
@@ -92,7 +92,7 @@ namespace PSXRacing
             }
             catch (Exception e) { r.warnings.Add("the check itself stopped: " + e.Message); }
             finally { foreach (var w in wavs.Values) w.Dispose(); }
-            r.verdict = r.faults.Count > 0 ? Verdict.NotUsable : r.warnings.Count > 0 ? Verdict.Warnings : Verdict.Ok;
+            r.verdict = r.fixes.Count > 0 ? Verdict.NotUsable : r.warnings.Count > 0 ? Verdict.Warnings : Verdict.Ok;
             return r;
         }
 
@@ -104,9 +104,9 @@ namespace PSXRacing
 
         static void Judge(MusicTrack t, Report r, Dictionary<MusicLayer, string> paths)
         {
-            if (!paths.ContainsKey(MusicLayer.Ambient)) r.faults.Add("there is no " + t.id + "_AMBIENT file.");
+            if (!paths.ContainsKey(MusicLayer.Ambient)) r.fixes.Add("there is no " + t.id + "_AMBIENT file.");
             if (!paths.ContainsKey(MusicLayer.Full) && !paths.ContainsKey(MusicLayer.Dnb))
-                r.faults.Add("there is no " + t.id + "_FULL (or " + t.id + "_DNB) file.");
+                r.fixes.Add("there is no " + t.id + "_FULL (or " + t.id + "_DNB) file.");
             var a = Of(r, MusicLayer.Ambient);
             bool same = true, any = false;
             foreach (var f in r.files)
@@ -115,20 +115,20 @@ namespace PSXRacing
                 if (f != a && a != null)
                 {
                     any = true;
-                    if (f.rate != a.rate) { same = false; r.faults.Add(f.name + " is " + N(f.rate / 1000.0, "0.0##") + " kHz and " + a.name + " " + N(a.rate / 1000.0, "0.0##") + " kHz: export both at 48 kHz."); }
+                    if (f.rate != a.rate) { same = false; r.fixes.Add(f.name + " is " + N(f.rate / 1000.0, "0.0##") + " kHz and " + a.name + " " + N(a.rate / 1000.0, "0.0##") + " kHz: export both at 48 kHz."); }
                     else if (f.samples != a.samples)
                     {
                         same = false;
                         int d = f.samples - a.samples;
                         string say = f.name + " is " + Math.Abs(d) + " samples (" + N(Math.Abs(d) * 1000.0 / f.rate) + " ms) " + (d > 0 ? "longer" : "shorter") + " than " + a.name;
-                        if (Math.Abs(d) > a.rate / 2) r.faults.Add(say + ": the two are not the same piece of time. Export both from the same start to the same end.");
+                        if (Math.Abs(d) > a.rate / 2) r.fixes.Add(say + ": the two are not the same piece of time. Export both from the same start to the same end.");
                         else r.warnings.Add(say + ". The game cuts both at the shorter one, so the loop may click: export again with the same length.");
                     }
                 }
                 if (f.rate != 48000 && f.rate != 44100) r.warnings.Add(f.name + " is " + N(f.rate / 1000.0, "0.0##") + " kHz; 48 kHz was asked for.");
                 if (f.clipped > 0) r.warnings.Add(f.name + " is clipped in " + f.clipped + " places (flat tops at full scale): turn the master down, peaks at -1 dB.");
                 else if (f.peak > 0.945f) r.warnings.Add(f.name + " peaks at " + Db(f.peak) + "; -1 dB or lower was asked for.");
-                if (f.peak < 0.01f) r.faults.Add(f.name + " is silent.");
+                if (f.peak < 0.01f) r.fixes.Add(f.name + " is silent.");
                 bool stem = f.layer == MusicLayer.Dnb;   // drums alone may well start or end on a rest
                 if (!stem && f.silentHead > 0.01) r.warnings.Add(f.name + " starts with " + N(f.silentHead * 1000.0, "0") + " ms of silence: a hole every time it repeats" + (f.silentHead < 0.08 ? " (typical of a file that was once an MP3)." : "."));
                 if (!stem && f.silentTail > 0.01) r.warnings.Add(f.name + " ends with " + N(f.silentTail * 1000.0, "0") + " ms of silence: a hole every time it repeats. The tails of the end should run over into the start.");
