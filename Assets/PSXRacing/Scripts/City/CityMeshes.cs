@@ -12722,6 +12722,7 @@ namespace PSXRacing.City
                 // HOUSE CLASS (CityMeshes.HouseWalls.cs): a "house" with a footprint
                 // or height no house has is drawn as the residential block it is
                 bool block = HouseBlock(f);
+                flatNow = f.flats != 0 ? f : null;   // SMALL BUILDINGS 11 (CityMeshes.Flats.cs)
                 // ...a low block on a plain oblong (N Graham's 3-storey condos): siding over a brick ground storey under a gable roof
                 bool sidingBlock = block && HouseBlockSiding(f);
                 if ((f.gable && !block) || sidingBlock)
@@ -12741,7 +12742,7 @@ namespace PSXRacing.City
                         floorG = CityHouses.Floor(map, f.centre, centre, u, hu, hv, out float lo) + Sb10Rise(map, f.centre, hu, hv, block ? 0f : f.h * 0.68f);
                         y0 = lo - BuildingSink; top = floorG + f.h;
                     }
-                    float eave = floorG + f.h * (sidingBlock ? 0.76f : 0.68f);
+                    float eave = floorG + f.h * (f.flats != 0 ? FlatsEave : sidingBlock ? 0.76f : 0.68f);
                     if (!sidingBlock) { float lift = Sb9Lift(f); eave += lift; top += lift; }   // SMALL BUILDINGS 9: a one-storey house stands on its crawl space
                     if (proxyBuild) y0 -= ProxySkirtM;
                     hwMap = proxyBuild ? null : map;
@@ -12786,7 +12787,7 @@ namespace PSXRacing.City
                 // (shops: the shopfront strip on the street wall, the atlas
                 // above it and round the other walls, brick or stone)
                 // (HOUSE CLASS: a low block of any plan - an L, a U - in siding over a brick ground storey too)
-                bool polySiding = block && !skylineBuild && f.h <= 14f && HouseBlockLowArea(f);
+                bool polySiding = block && (!skylineBuild || f.flats != 0) && f.h <= 14f && HouseBlockLowArea(f);
                 Slot wallSlot = f.style == 3 && (!block || polySiding) ? Slot.FacadeHouse : Slot.FacadeGlass;
                 if (wallSlot == Slot.FacadeGlass)
                 {

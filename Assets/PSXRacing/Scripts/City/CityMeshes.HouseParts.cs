@@ -636,8 +636,9 @@ namespace PSXRacing.City
             if (hpRects.Count == 0) hvMax = Mathf.Max(f.hv, 1f);
             float s = block ? 0.5f : houseEra == EraRanch ? 0.38f : houseEra == EraPrewar ? 0.55f : 0.5f;
             houseMainSlope = Mathf.Min(s, (block ? 4.5f : 3.5f) / hvMax);
+            if (f.flats != 0) houseMainSlope = Mathf.Clamp((1f - FlatsEave) * f.h / hvMax, 0.2f, 0.5f);   // SMALL BUILDINGS 11: a low roof
             hpHalfDepth = hvMax;
-            return floor + Mathf.Max(2.4f, f.h * (block ? 0.76f : 0.68f)) + (block ? 0f : Sb9Lift(f));
+            return floor + Mathf.Max(2.4f, f.h * (f.flats != 0 ? FlatsEave : block ? 0.76f : 0.68f)) + (block ? 0f : Sb9Lift(f));
         }
 
         /// <summary>The rectangles (s0, s1, t0, t1 on the footprint's axes from its centre) of the plan being emitted.</summary>
@@ -857,6 +858,7 @@ namespace PSXRacing.City
             houseBlockHalfDepth = Mathf.Max(2f, halfDepth > 0f ? halfDepth : f.hv);
             houseMainSlope = slope;
             HouseRoofToneFor(centre, EraModern);
+            if (f.flats != 0) FlatsBegin(f);   // SMALL BUILDINGS 11 (CityMeshes.Flats.cs)
             houseStreetOk = false;
             if (houseUnitRow && hwMap != null && hwMap.NearestRoadPoint(centre, 90f, true, out int ei, out float s, out _))
             {
@@ -899,7 +901,7 @@ namespace PSXRacing.City
                         HousePlain(tm, ck, ck + off, y0, y1, dir, ur, true);
                         HouseCrossGable(tm, ak + off, ck + off, outward, y1);
                     }
-                    if (street) HouseDoorAt(tm, (ak + ck) * 0.5f + off, outward, dir, y0, houseFloorY, y1);
+                    if (street && (step || flatNow == null)) HouseDoorAt(tm, (ak + ck) * 0.5f + off, outward, dir, y0, houseFloorY, y1);
                 }
             }
             finally { houseUnitInner = false; }

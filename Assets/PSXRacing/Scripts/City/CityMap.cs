@@ -428,6 +428,9 @@ namespace PSXRacing.City
             public float minH, roofH;
             public short roofDir = -1;
             public int outline = -1;
+            /// <summary>A block of flats (CityMeshes.Flats.cs): 0 none, else its complex's walls; the complex's place.</summary>
+            public byte flats;
+            public Vector2 flatsAt;
             public Vector2 centre;     // OBB centre
             public Vector2 u;          // OBB long axis, unit
             public float hu, hv;       // OBB half extents along u and across it
@@ -1211,6 +1214,7 @@ namespace PSXRacing.City
             // their trunk and beside each other (CityMeshes.MergeAlign.cs), before any index, the twin decks and the
             // elevation solve read the lines (the graph hash above is the file's own)
             if (bld != null) map.ParseFootprints(bld);
+            if (bld != null) map.footprints = CityMeshes.FlatsAppend(map.footprints);   // SMALL BUILDINGS 11 (letter a): the blocks of flats the export leaves out
             if (MergeFix.On) CityMeshes.MergeAlign(map);
             map.BuildHashes();
             // the twin-deck table (plan B1): from the graph, before the solve
@@ -1341,6 +1345,7 @@ namespace PSXRacing.City
         /// edges — a gable ridge runs along its long axis and the collider
         /// is this box. Edge-aligned is exact for rectangles, which nearly
         /// every house is, and close enough for the rest.</summary>
+        public static void BoxOf(Footprint f) => OrientedBox(f);
         static void OrientedBox(Footprint f)
         {
             float bestArea = float.MaxValue;

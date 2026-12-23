@@ -10,7 +10,7 @@ namespace PSXRacing.City
     /// stood as a seven-storey brick slab, a 16-foot shop as five storeys (the long flat brick blocks of N Tryon Street and NoDa on the owner's
     /// slides 19 and 21 of 12-22). tools/city/feet.py names them (CityFeet.Data.cs); here each gets its height, and the wall such a building has:
     ///   - tagged a shop, or one storey in a shopping or office parcel: a shop (the strip centre's rules take it from there);
-    ///   - a block of flats: siding over a brick ground storey under a pitched roof, the small ones brick; elsewhere the plain brick block (the exporter guessed "shop" for each big building=yes).
+    ///   - a block of flats: a walk-up under a pitched roof, its complex's walls (CityMeshes.Flats.cs); elsewhere the plain brick block (the exporter guessed "shop" for each big building=yes).
     /// A height LowRiseApply already set is left alone, so is all of Uptown inside the loop, every landmark and every building drawn by its parts.
     /// OFF: no footprint is touched.
     /// </summary>
@@ -74,10 +74,10 @@ namespace PSXRacing.City
                 bool has = LrInfoOf(best, out var info);
                 if (kind == FeetHomes || (has && info.kind == LrHomes))
                 {
-                    // two and three storeys of flats (the import's median: 24 feet, to the ridge). A walk-up block of 450 m2 and more is
-                    // the residential block of CityMeshes.HouseWalls.cs - siding over a brick ground storey under a pitched roof
-                    f.style = (byte)(area >= BlockMinAreaM2 && area <= 3500f && h1 <= 14f && f.roof == 0 && !f.noSwap ? 3 : 2); flats++;
-                    if (f.style == 3) walkups++;
+                    // two and three storeys of flats (the import's median: 24 feet, to the ridge). A walk-up block is the
+                    // residential block of CityMeshes.HouseWalls.cs under a pitched roof, its walls its complex's
+                    f.style = 2; flats++;
+                    if (area >= 150f && area <= 3500f && h1 <= 14f && f.roof == 0 && !f.noSwap) { FlatsMark(f); walkups++; }   // (CityMeshes.Flats.cs)
                     if (!has) lrOf[best] = new LrInfo { kind = LrHomes, flags = LrFHeight | LrFHeightInt, h0 = num, area = area, cls = LcApart };
                     continue;
                 }

@@ -57,7 +57,7 @@ namespace PSXRacing.City
         public static bool HouseBlock(CityMap.Footprint f)
         {
             if (!HouseClassOn || f == null || f.style != 3 || f.pts == null || f.pts.Length < 3) return false;
-            if (f.h >= BlockMinH) return true;
+            if (f.flats != 0 || f.h >= BlockMinH) return true;
             float a = 0f;
             for (int i = 0, n = f.pts.Length; i < n; i++)
             {
@@ -394,6 +394,7 @@ namespace PSXRacing.City
         static Color32 HouseTintOf(Vector2 c)
         {
             if (!HouseTintOn) return new Color32(128, 128, 128, 0);
+            if (FlatsTint(c, out var flatT)) return flatT;   // SMALL BUILDINGS 11: the complex's colour, near and far
             // HOUSE MIX: the class's siding / trim colour; past the far plane (the proxies: one
             // siding box a house) the colour its walls read as from there
             if (HouseMixOn && !houseUnitRow && !houseBrickBase && HmReady())

@@ -53,6 +53,18 @@ namespace PSXRacing.EditorTools
             System.Environment.SetEnvironmentVariable("PSX_HM_FLICK", "1");
             System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "after"); Run();
             if (CityMeshes.SmallBldg3Feet) { System.IO.File.WriteAllText("Screenshots/bldg/feet_over15m.txt", CityMeshes.FeetReportText + "\nlowered\twas\tis\tm2\tkind\tlat\tlon\n" + string.Join("\n", CityMeshes.FeetBigDrops)); try { System.IO.File.WriteAllText("Screenshots/bldg/feet_check.txt", FeetCheck.Run(CityMap.Get())); } catch (System.Exception ex) { Debug.Log("[SmallBldg2] FEET CHECK FAILED " + ex); } }
+            // (letter a: the missing blocks of flats) the same state again with them, its own places; what each costs and what made room
+            string flatSpots = System.Environment.GetEnvironmentVariable("PSX_SB3_JOB_FLATSPOTS");
+            if (!string.IsNullOrEmpty(flatSpots))
+            {
+                System.Environment.SetEnvironmentVariable("PSX_HM_SPOT", flatSpots);
+                System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "aoff"); Run();
+                CityMeshes.SmallBldg3Flats = true;
+                var was = CityMap.Get();
+                typeof(CityMap).GetField("loaded", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, null);
+                System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "aon"); Run();
+                try { System.IO.File.WriteAllText("Screenshots/bldg/flats_check.txt", FlatsCheck.Run(was, CityMap.Get())); } catch (System.Exception ex) { Debug.LogError("FLATS CHECK FAILED " + ex); }
+            }
             if (System.Environment.GetEnvironmentVariable("PSX_SB2_NOLETTERS") != "1") ByLetter();   // (last: the pictures first)
             if (Application.isBatchMode) EditorApplication.Exit(0);
         }
