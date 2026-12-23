@@ -10651,7 +10651,7 @@ namespace PSXRacing.City
                 for (int end = 0; end < 2; end++)
                 {
                     int n = end == 0 ? o.a : o.b;
-                    if (!trims.patch[n] && !(SpSplitPaveOn && SpPatchNode(trims, n))) continue;   // (ROADSALL) a divided end's patch is pavement too
+                    if (!trims.patch[n]) continue;
                     n = FanKey(trims, n);   // a cluster's one paved area, once (plan A11)
                     if (!nearFanSet.Add(n)) continue;
                     var fan = FanPolyOf(map, trims, n);

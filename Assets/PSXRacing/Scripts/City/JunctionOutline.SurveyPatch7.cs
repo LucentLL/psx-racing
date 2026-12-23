@@ -81,11 +81,63 @@ namespace PSXRacing.City
             return any;
         }
 
+        /// <summary>(ROADSALL) The side of a road that runs on, faired. The county's pavement goes into every drive, bus bay and lot entrance the map does not
+        /// know, and the kerb followed it: a square bite out of the verge every few metres. Read as a distance from one smooth line between the two
+        /// ribbons' corners: what stands out for less than 24 m goes, the rest goes out and comes back at one in five at the most. Never beyond
+        /// the survey's own edge. In place: into[first..]. PSX_CITY_SP_BULGE=0: as surveyed.</summary>
+        static readonly bool SpBulgeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_BULGE") != "0"; public static int SpBulges;
+        /// <summary>A bite into the verge at a corner: pavement standing out by over a metre behind a chord of at most 14 m goes; the kerb runs straight on past it.</summary>
+        static void SpCloseBites(List<Vector2> S)
+        {
+            for (int pass = 0; pass < 6; pass++)
+            {
+                float most = 1f, wide = 0f; int bp = -1, bq = -1;
+                for (int p = 0; p + 2 < S.Count; p++)
+                {
+                    float far = 0f; for (int q = p + 2; q < S.Count; q++)
+                    {
+                        var d = S[q] - S[p]; float L = d.magnitude; if (L > 14f) { if (L > 40f) break; continue; } if (L < 0.5f) continue; far = float.MinValue; for (int z = p + 1; z < q; z++) { var w = S[z] - S[p]; far = Mathf.Max(far, (d.y * w.x - d.x * w.y) / L); }
+                        if (far > most + 0.02f || (far > most - 0.02f && bp >= 0 && L > wide)) { most = Mathf.Max(most, far); wide = L; bp = p; bq = q; }
+                    }
+                }
+                if (bp < 0) return; S.RemoveRange(bp + 1, bq - bp - 1); SpBites++;
+            }
+        }
+        public static int SpBites;
+        static bool SpSideFair(List<Vector2> into, int first, Vector2 A, Vector2 B, Vector2 tI, Vector2 tJ)
+        {
+            const float Step = 0.5f, Open = 24f, Slope = 0.2f, Reach = 12f; float Lc = (B - A).magnitude; if (Lc < 4f || into.Count - first < 2) return false;
+            var Q = new List<Vector2>(into.Count - first + 2) { A }; for (int k = first; k < into.Count; k++) Q.Add(into[k]); Q.Add(B);
+            Vector2 C(float t) { float t2 = t * t, t3 = t2 * t; return (2f * t3 - 3f * t2 + 1f) * A + (t3 - 2f * t2 + t) * Lc * -tI + (-2f * t3 + 3f * t2) * B + (t3 - t2) * Lc * tJ; }
+            int n = Mathf.Clamp(Mathf.CeilToInt(Lc / Step), 8, 400); var P = new Vector2[n + 1]; var N = new Vector2[n + 1]; var off = new float[n + 1]; for (int k = 0; k <= n; k++) P[k] = C(k / (float)n);
+            for (int k = 0; k <= n; k++) { var d = P[Mathf.Min(n, k + 1)] - P[Mathf.Max(0, k - 1)]; d = d.normalized; N[k] = new Vector2(d.y, -d.x); }   // (off the pavement: right of the way from A to B)
+            for (int k = 0; k <= n; k++)
+            {
+                off[k] = float.NaN; if (k == 0 || k == n) { off[k] = 0f; continue; }
+                for (int q = 0; q + 1 < Q.Count; q++)
+                {
+                    var a = Q[q] - P[k]; var ab = Q[q + 1] - Q[q]; var u = new Vector2(-N[k].y, N[k].x); float da = Vector2.Dot(a, u), db = da + Vector2.Dot(ab, u); if ((da > 0f) == (db > 0f)) continue; float w = Vector2.Dot(a + ab * (da / (da - db)), N[k]);
+                    if (Mathf.Abs(w) < Reach && (float.IsNaN(off[k]) || w < off[k])) off[k] = w;   // (the first edge met on the way out from the road)
+                }
+            }
+            for (int k = 1; k < n; k++) if (float.IsNaN(off[k])) { int b = k; while (float.IsNaN(off[b])) b++; if ((b - k) * Lc / n > 6f) return false; for (int q = k; q < b; q++) off[q] = Mathf.Lerp(off[k - 1], off[b], (q - k + 1f) / (b - k + 1f)); k = b; }
+            float ds = Lc / n; int h = Mathf.Max(1, Mathf.RoundToInt(Open / ds)); float At(int q) => q < 0 || q > n ? 0f : off[q];
+            // opened: the most, over the windows of 24 m that hold this place, of the least in the window (beyond the rows: the ribbon's edge)
+            var least = new float[n + 1 + h]; for (int s = -h; s <= n; s++) { float m = float.MaxValue; for (int q = s; q <= s + h; q++) m = Mathf.Min(m, At(q)); least[s + h] = m; }
+            var g = new float[n + 1]; for (int k = 0; k <= n; k++) { float m = float.MinValue; for (int s = k - h; s <= k; s++) m = Mathf.Max(m, least[s + h]); g[k] = Mathf.Min(off[k], m); }
+            for (int k = 1; k <= n; k++) g[k] = Mathf.Min(g[k], g[k - 1] + Slope * ds); for (int k = n - 1; k >= 0; k--) g[k] = Mathf.Min(g[k], g[k + 1] + Slope * ds);
+            float most = 0f; for (int k = 0; k <= n; k++) most = Mathf.Max(most, off[k] - g[k]); if (most < 0.35f) return false;
+            // (rounded over 3 m, and thinned to 2 cm)
+            for (int pass = 0; pass < 6; pass++) { float p0 = g[0]; for (int k = 1; k < n; k++) { float v = 0.25f * p0 + 0.5f * g[k] + 0.25f * g[k + 1]; p0 = g[k]; g[k] = v; } }
+            var R = new List<Vector2>(n + 1); for (int k = 0; k <= n; k++) R.Add(P[k] + N[k] * g[k]); for (int k = 1; k + 1 < R.Count;) if (Vector2.Dot(R[k] - R[k - 1], R[k + 1] - R[k]) <= 0f) R.RemoveAt(k); else k++;
+            var keep = new List<Vector2>(); for (int i = 0; i < R.Count - 1;) { int j = i + 1; for (int k = i + 2; k < R.Count && (R[k] - R[i]).magnitude < 12f; k++) { var ab = R[k] - R[i]; float L2 = ab.sqrMagnitude; bool ok = L2 > 1e-6f; for (int q = i + 1; q < k && ok; q++) { float t = Vector2.Dot(R[q] - R[i], ab) / L2; ok = (R[i] + ab * t - R[q]).magnitude < 0.01f; } if (!ok) break; j = k; } if (j < R.Count - 1) keep.Add(R[j]); i = j; }
+            into.RemoveRange(first, into.Count - first); into.AddRange(keep); return true;
+        }
+        static readonly bool SpEaseOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_EASE") != "0"; public static int SpEased;
         /// <summary>The surveyed edge S from arm i's row (S[0]: the edge left of its line there) round to arm j's row (the last
         /// point: the edge right of its line), moved so it starts on arm i's ribbon corner <paramref name="A"/> and ends on arm
         /// j's <paramref name="B"/>. tI / tJ: the two arms' directions out of the junction at their rows. The moved points
         /// between the two corners go into <paramref name="into"/>. False: over 5 m between survey and ribbon.</summary>
-        static readonly bool SpEaseOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_EASE") != "0"; public static int SpEased;
         static bool SpShiftRun(List<Vector2> S, Vector2 A, Vector2 B, Vector2 tI, Vector2 tJ, List<Vector2> into)
         {
             int m = S.Count; if (m < 2) return true;
@@ -125,6 +177,7 @@ namespace PSXRacing.City
                 SpEased++; var last9 = A; int first9 = into.Count;
                 for (int k = 1; k + 1 < n; k++) { var p = P[k] + Vector2.Lerp(vi, vj, SpSm(arc[k] / L)); if (Vector2.Dot(p - last9, dir[k]) < 0.05f && Vector2.Dot(p - last9, dir[k - 1]) < 0.05f) continue; into.Add(p); last9 = p; }
                 while (into.Count > first9 && Vector2.Dot(B - into[into.Count - 1], dir[n - 1]) < 0.05f) into.RemoveAt(into.Count - 1);
+                if (SpBulgeOn && SpSideFair(into, first9, A, B, tI, tJ)) SpBulges++;
                 SpShifted++; SpShiftMax = Mathf.Max(SpShiftMax, Mathf.Max(Mathf.Abs(ai), Mathf.Abs(aj))); return true;
             }
             float Li = nose ? 0.5f * L : Mathf.Max(0.5f, Ease(vi, nI, ai)), Lj = nose ? 0.5f * L : Mathf.Max(0.5f, Ease(vj, nJ, aj));
@@ -247,9 +300,6 @@ namespace PSXRacing.City
         }
 
         // ------------------------------------------------------------------ 3. the kerb
-        /// <summary>A mitred node (trims.patch false: a divided road's end, a branch clipped to its host) with a survey patch counts as pavement for
-        /// everything that asks what is paved near it (GatherPavement): verges, kerbs, lots.</summary>
-        static readonly bool SpSplitPaveOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_SPLITPAVE") != "0";
         static bool SpPatchNode(Trims trims, int node) { if (trims == null || trims.control == null || !SurveyPatchOn || !SpKerb7On) return false; var b = JunctionSurfaces.AtNode(node); return b != null && b.survey; }
         /// <summary>RingStripFits; at a survey patch a strip that turns back on itself round a tight return is narrowed until it
         /// turns (down to the curb alone) - the walk goes on round the corner instead of ending at both rows (n17443).</summary>
