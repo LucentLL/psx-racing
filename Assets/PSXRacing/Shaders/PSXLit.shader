@@ -3761,12 +3761,12 @@ Shader "PSX/Lit"
                 float3 toEye = _WorldSpaceCameraPos - i.wpos;
                 float eyeDist = length(toEye);
                 float3 V = toEye / max(eyeDist, 1e-4);
+                float3 Ngeo = N;   // (the face's own; N below may take the HD relief)
             #ifdef PSX_HD
                 // THE HD NORMAL: the set's tangent-space normal in a frame built
                 // from the screen derivatives of position and uv (Schueler's
                 // cotangent frame) - the generated meshes carry no tangents, and
                 // need none. Every light below reads this N.
-                float3 Ngeo = N;
                 float3 hdT, hdB;
                 {
                     float3 p1 = cross(dWy, N), p2 = cross(N, dWx);
