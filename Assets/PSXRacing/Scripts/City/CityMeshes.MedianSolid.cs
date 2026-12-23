@@ -428,7 +428,7 @@ namespace PSXRacing.City
                 if (!float.IsNaN(ra)) for (int again = 0; again < 3; again++) foreach (var v in msIv) if (v.d0 <= ra + 0.06f && v.d1 > ra) { ra = v.d1; ya = v.y1; oa = v.own; }
                 float rb = float.NaN, yb = 0f; for (int again = 0; again < 4; again++) for (int q = msIv.Count - 1; q >= 0; q--) { var v = msIv[q]; if (float.IsNaN(rb)) { if (v.d0 <= cB + 0.3f && v.d1 >= cB - 0.3f) { rb = v.d0; yb = v.y0; ob = v.own; } } else if (v.d1 >= rb - 0.06f && v.d0 < rb) { rb = v.d0; yb = v.y0; ob = v.own; } }
                 R.own[i] = oa >= 0 ? oa : ob >= 0 ? ob : e.index; R.fan[i] = oa < 0 ? -1 - oa : ob < 0 ? -1 - ob : -1;   // (which junction's slab the strip borders on here: its asphalt's age)
-                if (float.IsNaN(ra) || float.IsNaN(rb)) { if (why != null) why[i] = "no pavement under a carriageway"; continue; }
+                if (float.IsNaN(ra) || float.IsNaN(rb)) { if (why != null) why[i] = "no pavement under a carriageway"; if (MouthPlanOn && D - tp - ep > 4f) R.wide[i] = true; continue; }   // (a bridge's approach: land lies between the halves, the island before it goes over into it without a nose)
                 any = true; float g = rb - ra;
                 if (g < 0.02f) { R.st[i] = MsShut; R.ra[i] = R.rb[i] = 0.5f * (ra + rb); R.ya[i] = R.yb[i] = 0.5f * (ya + yb); if (why != null) why[i] = "paved"; continue; }
                 R.ra[i] = ra; R.rb[i] = rb; R.ya[i] = ya; R.yb[i] = yb;

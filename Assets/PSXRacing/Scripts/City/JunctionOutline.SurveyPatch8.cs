@@ -778,6 +778,8 @@ namespace PSXRacing.City
             }
         }
         static readonly List<int> spWay = new List<int>();
+        /// <summary>Is this road the way across inside one signal's junction (no stop bar, no crosswalk on it)?</summary>
+        static bool SpInsideSignal(CityMap map, Trims t, CityMap.Edge e) { if (e.length > 60f || e.link || !SpSeamOn || !SpGen8On || !SurveyPatchOn || !SurveyLanesOn) return false; SpSeamAt(map, t, e, out _); return spSeamIn.ContainsKey(e.index) && !spSeamFar.ContainsKey((long)e.index << 1) && !spSeamFar.ContainsKey(((long)e.index << 1) | 1L); }
         static bool SpSeamAt(CityMap map, Trims t, CityMap.Edge e, out SpSeam q)
         {
             q = default; if (!SpSeamOn || !SpGen8On || !SurveyPatchOn || !SurveyLanesOn || t == null || e.link) return false;

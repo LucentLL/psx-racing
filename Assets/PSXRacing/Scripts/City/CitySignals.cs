@@ -655,7 +655,7 @@ namespace PSXRacing.City
                         var e = map.edges[ei];
                         if (e.a == e.b) continue;
                         int o = e.a == n ? e.b : e.a;
-                        long ck = ((long)ei << 1) | (e.a == n ? 0L : 1L); bool inner = cpIn.Count > 0 && cpIn.Contains(ck); if (inCluster[o] == root && !inner) continue;   // (inner: its crosswalk stands on the piece before a slip lane's joint)
+                        long ck = ((long)ei << 1) | (e.a == n ? 0L : 1L); bool inner = cpIn.Count > 0 && cpIn.Contains(ck); if (inCluster[o] == root && !inner && !CpLoop(e)) continue;   // (inner: its crosswalk stands on the piece before a slip lane's joint)
                         if (!inner) arms++; if (CpMerges(map, e, n)) continue;   // (MEDIANS-1222) a slip lane that runs into the street beside it has no stop bar and no signal
                         // (INTEG-2) the arm's walk is asked at the crosswalk itself too (its near and far edge), and the tier-1
                         // rule does not lay one whose end the walk plan took the walk from (both only with SURVEYWALKS and DOTMARKS on)
@@ -1788,7 +1788,7 @@ namespace PSXRacing.City
             if (occNow != null && InTile(f)) m |= occNow.At(f);
             if ((m & Solid) != 0) return 0;
             if ((m & RoadsideOccupancy.Other) != 0) return 1;
-            if (RaceRunOff.Inside(map, trimsNow, f)) return 2;
+            if (PrimaryOn && CityMeshes.InsideI277(f) ? RaceRunOff.Inside(map, trimsNow, f, RunOffLessM) : RaceRunOff.Inside(map, trimsNow, f)) return 2;
             float d = sm.RoadEdgeDistance(f, offM + r + 2f, out _, out _, out _);
             if (d < offM + r) return 3;
             if (CityMeshes.FurnitureOffFans && CityMeshes.JunctionPavementDistance(map, trimsNow, f, offM + r) < offM + r) return 4;

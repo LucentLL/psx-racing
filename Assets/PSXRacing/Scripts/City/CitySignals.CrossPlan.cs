@@ -70,6 +70,8 @@ namespace PSXRacing.City
         }
         static Vector2 CpAt(CpArm a, float d) => a.e.PointAt(Mathf.Clamp(a.atA ? d : a.e.length - d, 0f, a.e.length));
 
+        /// <summary>A street that leaves a signal and comes back to it a block later (a shopping centre's drive, Shopping Center Drive at University City Boulevard): both its ends are arms.</summary>
+        static bool CpLoop(CityMap.Edge e) => CityMeshes.CrossPlanOn && CityMeshes.MouthPlanOn && e.length >= 60f && e.oneway;
         /// <summary>One junction's crosswalks, arm by arm, a divided road's halves together (into cpOv; read by BuildCluster).</summary>
         static void CpDecide(CityMap map, CityMeshes.Trims trims, List<int> ns, int[] inCluster, int root, bool warrant, int tier, bool walks)
         {
@@ -77,7 +79,7 @@ namespace PSXRacing.City
             foreach (int n in ns)
                 foreach (int ei in map.nodeEdges[n])
                 {
-                    var e = map.edges[ei]; if (e.a == e.b) continue; bool atA = e.a == n; if (inCluster[atA ? e.b : e.a] == root) continue;
+                    var e = map.edges[ei]; if (e.a == e.b) continue; bool atA = e.a == n; if (inCluster[atA ? e.b : e.a] == root && !CpLoop(e)) continue;
                     float m = trims.TrimAt(e, n), m0 = atA ? m : e.length - m, dir = atA ? 1f : -1f, cwN = m0 + dir * CrossInsetM, cwF = m0 + dir * (CrossInsetM + CrossWideM);
                     bool armOk = DotArmWalks(map, e, n, cwN, cwF) || (!warrant && tier == CityTier.T1 && !DotArmLostWalk(map, e, cwN, cwF));
                     var a = new CpArm { e = e, node = n, atA = atA, arrives = !e.oneway || !atA, mouth = m, key = ((long)ei << 1) | (atA ? 0L : 1L) };
