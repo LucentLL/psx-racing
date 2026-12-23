@@ -190,7 +190,7 @@ namespace PSXRacing.LifeSim
         public static string Refusal(Inspection.Sub sub, Toolbox.Access acc)
         {
             if (sub.liftOnly && acc.raise != Toolbox.Raise.Lift)
-                return acc.lift ? "Needs it up on the lift" : "Needs a lift (the toolbox)";
+                return acc.lift ? "Needs it up on the lift" : "Needs a lift (the mechanic sells one)";
             if (sub.underside && acc.raise == Toolbox.Raise.Ground) return "Needs the car up: on stands";
             return "Out of reach";
         }
@@ -416,6 +416,8 @@ namespace PSXRacing.LifeSim
             public int blocksSpent;
             /// <summary>A fault he already knew of is on this part.</summary>
             public bool knewOne;
+            /// <summary>On a car for sale: what the seller came down by for what this look found.</summary>
+            public int priceOff;
             /// <summary>THE TRUTH, for the tests only. No screen may read it.</summary>
             public bool passed;
         }
@@ -529,6 +531,10 @@ namespace PSXRacing.LifeSim
             r.passed = D100() <= e.need;
             bool slip = e.fumble > 0 && Slip() * 100f < e.fumble;
 
+            // On a car for sale a find is a find wherever it is made: the seller comes down for it, as after the walk-round.
+            var visit = Viewings.VisitOf(s, car);
+            int asked = visit != null ? Viewings.Reprice(visit) : 0;
+
             var known = KnownUnder(car, sub);
             r.knewOne = known.Count > 0;
             r.outcome = Outcome.LooksFine;
@@ -549,6 +555,7 @@ namespace PSXRacing.LifeSim
                     r.outcome = Outcome.Found;
                     r.line = (string.IsNullOrEmpty(sub.found) ? "Found a problem." : sub.found)
                              + (mine ? " Your own repair did not hold." : "");
+                    if (visit != null) r.priceOff = Viewings.ComeDown(visit, asked);
                 }
             }
             if (r.revealed.Count == 0 && sub.HasCoolPart)

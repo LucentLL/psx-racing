@@ -360,6 +360,45 @@ namespace PSXRacing.LifeSim
             PcButton(last.label, left + Pad, y0 - rowsUsed * (RowH + Gap), cellW, RowH, last.act).gameObject.name = last.name;
         }
 
+        // ---------------- a phone's screen: the computer takes the header's room ----------------
+
+        /// <summary>
+        /// MENUS-1222. On a handheld the house's header (AT HOME, the date, the money) and the window's title bar took a
+        /// third of the screen before a page on the computer began, so the events board and an event's page needed two
+        /// screens. There the computer has the header's height as well: the tab strip stands at the top edge, the money
+        /// goes to the tray (as on the modelled PC), and a browser window has no title bar - the taskbar names the page
+        /// and its X is at the end of the browser's bar.
+        /// </summary>
+        static bool pcCompact;
+
+        /// <summary>The header shown or not, the strip under it or at the top edge: for the page about to be built.</summary>
+        void ChromeFit()
+        {
+            pcCompact = HomeMenu.On && !deviceLayout && CdTight && (tab == "computer" || (tab == "popup" && popupReturn == "computer"));
+            if (canvas == null || deviceLayout) return;
+            var header = canvas.transform.Find("Header") as RectTransform;
+            var bar = canvas.transform.Find("Tabs") as RectTransform;
+            if (header != null)
+            {
+                header.offsetMin = new Vector2(header.offsetMin.x, -FullHeaderH);
+                if (header.gameObject.activeSelf == pcCompact) header.gameObject.SetActive(!pcCompact);
+            }
+            if (bar != null)
+            {
+                bar.offsetMin = new Vector2(bar.offsetMin.x, -(HeaderH + TabH));
+                bar.offsetMax = new Vector2(bar.offsetMax.x, -HeaderH);
+            }
+        }
+
+        /// <summary>A browser's window: the frame with its title bar (PcWindow), or the frame alone on a phone. Returns the y of its bar.</summary>
+        float PcBrowser(string title, float left, float top, float w, float h)
+        {
+            if (!pcCompact) return PcWindow(title, left, top, w, h, PcGoDesktop);
+            pcFrame = PcRect(body, "PcWindow", left, top, w, h, PcFace);
+            PcBevel(pcFrame, true, 3f);
+            return top - 8f;
+        }
+
         // ---------------- a browser window's bar ----------------
 
         /// <summary>
@@ -372,6 +411,11 @@ namespace PSXRacing.LifeSim
         {
             const float BH = 40f;
             float x = x0;
+            if (pcCompact)   // no title bar: its X stands at the end of this one
+            {
+                PcButton("X", x0 + cw - 48f, y, 48f, BH, PcGoDesktop).gameObject.name = "Btn_X";
+                cw -= 54f;
+            }
             PcButton("< BACK", x, y, 112f, BH, back).gameObject.name = "Btn_< BACK";
             x += 118f;
             PcButton("HOME", x, y, 96f, BH, PcGoDesktop).gameObject.name = "Btn_HOME";
@@ -412,7 +456,7 @@ namespace PSXRacing.LifeSim
             var known = Places.Listed(S);
             float H = BodyH - PcTaskH;
             float left = ColL, w = ColW, top = -4f, h = H - 8f;
-            float y = PcWindow("LOL Navigator - Charlotte City Map", left, top, w, h, PcGoDesktop);
+            float y = PcBrowser("LOL Navigator - Charlotte City Map", left, top, w, h);
             float x0 = left + 10f, cw = w - 20f;
             PcToolbar(ref y, x0, cw, PcGoDesktop, true, null, "lol://maps/charlotte      " + known.Count + " places you know", 0f);
 
@@ -530,7 +574,7 @@ namespace PSXRacing.LifeSim
             float left = ColL, w = ColW, top = -4f, h = H - 8f;
             // A posted event's page came off the board, and goes back to it.
             bool offBoard = p.onBoard && pcFromBoard;
-            float y = PcWindow(p.name + " - LOL Navigator", left, top, w, h, PcGoDesktop);
+            float y = PcBrowser(p.name + " - LOL Navigator", left, top, w, h);
             float x0 = left + 10f, cw = w - 20f;
             bool isEvent = p.kind == PlaceKind.Event;
             bool evLook = isEvent || p.kind == PlaceKind.EventBoard;
