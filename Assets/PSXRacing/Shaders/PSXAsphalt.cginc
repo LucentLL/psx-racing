@@ -302,10 +302,12 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
         float js = abs(sd - 0.34 - 0.05 * (m.g - 0.5));
         tar = max(tar, wide * saturate((jw - js) / aa + 0.5) * smoothstep(0.44, 0.50, n.g) * min(1.0, 0.03 / aa) * (isNew ? 0.0 : 1.0));
 
-        // UTILITY CUTS: one candidate every 27 m - across the road, along a lane, or a box in a lane; none in a new road
+        // UTILITY CUTS: one candidate every 27 m - across the road, along a lane, or a box in a lane; none in a new road. A
+        // stage's road and a circuit's (seeds past 100) keep the box, a repair of its own; nothing is buried under them, so no
+        // trench (the owner's slide 2, 12-22: a thin dark line right across NC 226A)
         float pv = along / ASPH_PATCH_M + 0.31, pc = floor(pv), ps = (pv - pc) * ASPH_PATCH_M;
         float2 h1 = PSXAsphHash(float2(pc * 3.0 + 7.0, seed + 57.0));
-        [branch] if (h1.x < (isNew ? 0.0 : !isOld ? 0.15 : bleached ? 0.26 : 0.40))
+        [branch] if (h1.x < (isNew ? 0.0 : !isOld ? 0.15 : bleached ? 0.26 : 0.40) && (h1.y >= 0.38 || _RoadLane2.w < 80.0))
         {
             float2 h2 = PSXAsphHash(float2(pc * 11.0 + 2.0, seed + 9.0)), h3 = PSXAsphHash(float2(pc * 17.0 + 13.0, seed + 149.0));
             float ca = shL + (floor(h2.y * lanes * 0.999) + 0.5 + (h3.x - 0.5) * 0.5) * lw;
