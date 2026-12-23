@@ -200,6 +200,7 @@ struct VolColumn
     float kind;     // 0 flat humilis .. 1 towering congestus
     float baseAlt;  // its base (m)
     float thick;    // base to crown (m)
+    float fill;     // 1 in the middle of a shower's cloud: one solid mass, broken only toward its edge
 };
 
 // THE CLOUDS THAT RAIN (weatherlayers-1223; ShowersDriver.Sky): under each shower the field is filled up, its base lower and
@@ -223,13 +224,14 @@ VolColumn VolColumnAt(float2 xz)
     c.kind = saturate(wm.g * 0.6 + _PSXVolCov.y * 0.7 - 0.15);
     c.baseAlt = _PSXVolSlab.x + (wm.b - 0.5) * 320.0;
     c.thick = lerp(400.0, max(_PSXVolSlab.y, 400.0), c.kind) * (0.6 + 0.4 * c.cov);
+    c.fill = 0.0;
     [branch] if (_PSXVolCells.x > 0.5)
     {
         float k = max(max(max(VolCell(xz, _PSXShowerC0), VolCell(xz, _PSXShowerC1)), max(VolCell(xz, _PSXShowerC2), VolCell(xz, _PSXShowerC3))),
                       max(VolCell(xz, _PSXShowerC4), VolCell(xz, _PSXShowerC5)));
         [branch] if (k > 0.0)
         {
-            c.cov = max(c.cov, k); c.kind = lerp(c.kind, max(c.kind, 0.85), k);
+            c.fill = k; c.cov = max(c.cov, k); c.kind = lerp(c.kind, max(c.kind, 0.85), k);
             c.baseAlt -= k * _PSXVolCells.y; c.thick = lerp(c.thick, max(c.thick, _PSXVolCells.z), k);
         }
     }
@@ -266,6 +268,8 @@ float VolDensity(VolColumn c, float alt, float shape, out float hf)
         // peaks (small separate clouds), a full one merges them.
         float lo = 1.0 - c.cov * 0.58;
         d = saturate((shape * VolProfile(hf, c.kind) - lo) / (1.0 - lo));
+        // (the carving above leaves holes in the fullest field: no rain falls out of blue sky)
+        if (c.fill > 0.0) d = max(d, saturate((c.fill * 1.5 + shape - 1.0) * 2.2) * VolProfile(hf, c.kind) * (0.30 + 0.45 * shape));
     }
     // THE OVERCAST DECK: a layer with a lumpy base (the same noise), as
     // thick as the weather says, under or around the cumulus.

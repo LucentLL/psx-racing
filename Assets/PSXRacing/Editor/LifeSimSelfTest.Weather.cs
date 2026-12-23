@@ -218,6 +218,8 @@ namespace PSXRacing.EditorTools
             Check(chosenStays, "with the layers on, a sky chosen by hand stays as chosen over falling snow");
             Check(WeatherLayersCheck.Run(out string five), "every choice of the five layers comes back as chosen", five);
             Line("     " + five.Replace("\n", "\n     "));
+            Check(ShowersCheck.Run(out string show), "a passing shower is the same rain for everyone who asks, comes and goes softly, and a year has them neither always nor never", show);
+            Line("     " + show.Replace("\n", "\n     "));
             Check(precipHours > 0 && precipOpen == 0 && forcedClosed,
                   "rain and snow only ever fall from an OVERCAST or STORM sky (the date line, both sky modes)",
                   precipOpen + " open of " + precipHours + " falling race hours, forced clear+snow closed " + forcedClosed);

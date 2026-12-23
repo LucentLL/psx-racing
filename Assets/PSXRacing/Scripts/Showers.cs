@@ -91,32 +91,39 @@ namespace PSXRacing
             public Vector2 v;
             /// <summary>Seconds for a soaked road, and soaked ground, to dry.</summary>
             public float roadDry, groundDry;
-            /// <summary>A road or a ground chosen dry (or under snow) stays as it was chosen.</summary>
-            public bool wetsRoad, wetsGround;
+            /// <summary>How far a shower wets the road: all the way (1), not at all where it was chosen dry or white, and a road
+            /// chosen DAMP to the top of damp and no further: what was chosen is what is told, drawn and driven on.</summary>
+            public float wetsRoad;
+            /// <summary>A ground chosen dry (or under snow) stays as it was chosen.</summary>
+            public bool wetsGround;
             /// <summary>The sun a raining cloud takes from the ground under it, and where its shadow falls from it (m).</summary>
             public float shade; public Vector2 shadow;
             /// <summary>The clouds' base over the ground (m).</summary>
             public float cloudBase;
-            /// <summary>The first shower of a race that was asked to have one: its edge reaches this place at this second.</summary>
-            public bool first; public Vector2 firstAt; public float firstT;
+            /// <summary>The first shower of a race that was asked to have one: its edge reaches this place at this second, and
+            /// from there on it is laid across the way of a car that goes on like this (m/s; none: one that stands).</summary>
+            public bool first; public Vector2 firstAt; public float firstT; public Vector2 firstGo;
 
             /// <summary>What a tape keeps of it (<see cref="Of"/> reads it back).</summary>
             public float[] ToFloats() => new[]
             {
                 (float)kind, seed & 0xFFFF, seed >> 16, share, rLo, rHi, lifeLo, lifeHi, peakLo, peakHi, steady, v.x, v.y, roadDry, groundDry,
-                wetsRoad ? 1f : 0f, wetsGround ? 1f : 0f, shade, shadow.x, shadow.y, cloudBase, first ? 1f : 0f, firstAt.x, firstAt.y, firstT,
+                wetsRoad, wetsGround ? 1f : 0f, shade, shadow.x, shadow.y, cloudBase, first ? 1f : 0f, firstAt.x, firstAt.y, firstT, firstGo.x, firstGo.y,
             };
-            public const int Floats = 25;
+            public const int Floats = 27;
             public static Plan Of(float[] f) => new Plan
             {
                 kind = (ShowerKind)(int)f[0], seed = (uint)f[1] | (uint)f[2] << 16, share = f[3], rLo = f[4], rHi = f[5], lifeLo = f[6], lifeHi = f[7],
                 peakLo = f[8], peakHi = f[9], steady = f[10], v = new Vector2(f[11], f[12]), roadDry = f[13], groundDry = f[14],
-                wetsRoad = f[15] > 0f, wetsGround = f[16] > 0f, shade = f[17], shadow = new Vector2(f[18], f[19]), cloudBase = f[20],
-                first = f[21] > 0f, firstAt = new Vector2(f[22], f[23]), firstT = f[24],
+                wetsRoad = f[15], wetsGround = f[16] > 0f, shade = f[17], shadow = new Vector2(f[18], f[19]), cloudBase = f[20],
+                first = f[21] > 0f, firstAt = new Vector2(f[22], f[23]), firstT = f[24], firstGo = new Vector2(f[25], f[26]),
             };
 
             public bool Same(in Plan o) => kind == o.kind && seed == o.seed && share == o.share && peakHi == o.peakHi && (v - o.v).sqrMagnitude < 1e-4f;
         }
+
+        /// <summary>The most water a road chosen DAMP has under a shower (WeatherLayers.WetFrom is where wet begins).</summary>
+        public const float DampTop = 0.62f;
 
         /// <summary>Seconds for a soaked road to dry in this weather: Climate.StepDeck's drying (sun, warmth, a clear sky's dry
         /// air) read in minutes, not hours - thin water off a warm road in the sun is gone in a quarter of an hour.</summary>
@@ -153,7 +160,8 @@ namespace PSXRacing
             float up = Math.Max(0f, toSun.y);
             a.roadDry = RoadDrySeconds(w, Clamp(up * 1.3f, 0f, 1f));
             a.groundDry = Math.Min(a.roadDry * 3f, 3600f);
-            a.wetsRoad = p.road < 0 || p.road == (int)SurfaceKind.Damp || p.road == (int)SurfaceKind.Wet;
+            a.wetsRoad = p.road < 0 || p.road == (int)SurfaceKind.Wet ? 1f
+                       : p.road == (int)SurfaceKind.Damp && w.road.water < DampTop ? (DampTop - w.road.water) / (1f - w.road.water) : 0f;
             a.wetsGround = p.ground < 0 || p.ground == (int)GroundCover.Wet;
             a.cloudBase = 1350f;
             a.shade = w.sky < SkyKind.Overcast ? 0.82f : 0f;
@@ -235,12 +243,14 @@ namespace PSXRacing
         static Cell First(in Plan a)
         {
             uint h = Mix(a.seed ^ 0xA511E9B3u);
-            float speed = a.v.magnitude; Vector2 u = a.v / speed, side = new Vector2(-u.y, u.x);
+            // (as the car sees it come: the shower's drift less the car's own way)
+            Vector2 rel = a.v - a.firstGo; if (rel.sqrMagnitude < 9f) rel = a.v;
+            float speed = rel.magnitude; Vector2 u = rel / speed, side = new Vector2(-u.y, u.x);
             var c = new Cell { r = Lerp(0.5f * (a.rLo + a.rHi), a.rHi, Next(ref h)), peak = Lerp(0.5f * (a.peakLo + a.peakHi), a.peakHi, Next(ref h)) };
             float off = (Next(ref h) - 0.5f) * 0.5f * c.r, lead = (float)Math.Sqrt(c.r * c.r - off * off);
             c.t0 = a.firstT - 200f;
             c.life = 200f + Clamp(2.1f * lead / speed, 240f, 480f) + RainEdgeS;
-            c.at = a.firstAt + side * off - u * (lead + speed * 200f);
+            c.at = a.firstAt + side * off - u * lead - a.v * 200f;
             return c;
         }
 

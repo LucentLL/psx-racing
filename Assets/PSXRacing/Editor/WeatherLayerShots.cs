@@ -62,6 +62,8 @@ namespace PSXRacing.EditorTools
                 if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PSX_SHOWER_FIRST"))) Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", "-70");
                 if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PSX_SHOWER_SEED"))) Environment.SetEnvironmentVariable("PSX_SHOWER_SEED", "1223");
                 ListScenes();
+                // (before the play: it imports, and an import takes the shaders' global textures away)
+                if (Array.Exists(Ids, x => x.Trim() == "Charlotte")) PSXRacingBuilder.EnsureCityTextures();
                 if (!Handoff(Ids[0].Trim(), out int scene)) { Finish(1); return; }
                 EditorSceneManager.OpenScene(EditorBuildSettings.scenes[scene].path);
                 EditorSettings.enterPlayModeOptionsEnabled = true;
@@ -229,7 +231,21 @@ namespace PSXRacing.EditorTools
                 yield break;
             }
             var world = CityMode.Instance.world; var map = world.Map;
-            try { PSXRacingBuilder.EnsureCityTextures(); world.materials = PSXRacingBuilder.CityMaterials(); world.DropAll(); } catch (Exception e) { Say("  city materials: " + e.Message); }
+            try
+            {
+                world.materials = PSXRacingBuilder.CityMaterials();
+                if (FindFirstObjectByType<SeasonDress>() == null)
+                {
+                    // a sandbox's older scene has no wardrobe: the one the ship's scene carries
+                    var go = new GameObject("Season"); go.SetActive(false);
+                    go.AddComponent<SeasonDress>().entries = PSXRacingBuilder.CitySeasonEntries();
+                    go.SetActive(true);
+                    Say("  the scene has no SeasonDress: given the builder's, " + go.GetComponent<SeasonDress>().entries.Length + " entries");
+                }
+                world.DropAll();
+            }
+            catch (Exception e) { Say("  city materials: " + e.Message); }
+            TerrainDetail.ApplyGlobals();
             foreach (var raw in WeatherLayerShots.Env("PSX_WLSHOTS_CITY", "dilworth").Split(','))
             {
                 string n = raw.Trim();
@@ -371,8 +387,9 @@ namespace PSXRacing.EditorTools
         internal void Shot(string name)
         {
             int w0 = CarDotsShots.W, h0 = CarDotsShots.H; CarDotsShots.W = 1920; CarDotsShots.H = 1080;
+            CarDotsShots.BeforeRender = LightLookShots.QueueForest;
             var tex = CarDotsShots.Render(Camera.main, FindAnyObjectByType<PSXCameraOutput>(), true);
-            CarDotsShots.W = w0; CarDotsShots.H = h0;
+            CarDotsShots.W = w0; CarDotsShots.H = h0; CarDotsShots.BeforeRender = null;
             if (tex == null) { Say("  no picture " + name); return; }
             File.WriteAllBytes(Path.Combine(shots, "wl_" + name + ".png"), tex.EncodeToPNG());
             Destroy(tex);

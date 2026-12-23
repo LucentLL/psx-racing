@@ -198,7 +198,8 @@ namespace PSXRacing
             if (firstDue && cam != null)
             {
                 firstDue = false; plan.first = true;
-                plan.firstAt = at; plan.firstT = T + FirstIn;
+                float inS = FirstIn; plan.firstT = T + inS;
+                Ahead(inS, at, out plan.firstAt, out plan.firstGo);
                 full = true;
             }
             was = true;
@@ -227,6 +228,20 @@ namespace PSXRacing
             Shader.SetGlobalVector(IdOn, new Vector4(1f, Wettest, 1f / SunHere, 0.6f + 0.4f * plan.peakHi));
             Shader.SetGlobalVector(IdMap, new Vector4(eye.x, eye.z, 1f / (N * WetM), WetReach));
             Shader.SetGlobalVector(IdSun, new Vector4(plan.shadow.x, plan.shadow.y, plan.shade, 0f));
+        }
+
+        /// <summary>Where the car will be in <paramref name="s"/> seconds, and how it goes on from there for the minute after: along the
+        /// race's road at some 65 mph. In free roam nobody knows: where it is.</summary>
+        static void Ahead(float s, Vector2 at, out Vector2 there, out Vector2 go)
+        {
+            there = at; go = Vector2.zero;
+            var rm = RaceManager.Instance; var path = rm != null ? rm.path : null;
+            if (path == null || path.Count < 50 || s <= 0f) return;
+            float pace = 29f / path.spacing;
+            if (rm.State == RaceManager.RaceState.Countdown) s = Mathf.Max(0f, s - 9f);
+            int i = path.NearestIndex(new Vector3(at.x, me.eye.y, at.y));
+            Vector3 a = path.GetPoint(i + Mathf.RoundToInt(pace * s)), b = path.GetPoint(i + Mathf.RoundToInt(pace * (s + 60f)));
+            there = new Vector2(a.x, a.z); go = new Vector2(b.x - a.x, b.z - a.z) / 60f;
         }
 
         /// <summary>How long after the start the first shower's edge is there (s).</summary>
@@ -313,7 +328,7 @@ namespace PSXRacing
             Cell(t, out int x, out int z);
             wx[t] = x; wz[t] = z;
             Showers.WetAt(plan, near, nearN, new Vector2((x + 0.5f) * WetM, (z + 0.5f) * WetM), T, out float r, out float g);
-            road[t] = plan.wetsRoad ? r : 0f; ground[t] = plan.wetsGround ? g : 0f;
+            road[t] = r * plan.wetsRoad; ground[t] = plan.wetsGround ? g : 0f;
             pix[t * 4 + 1] = (byte)(road[t] * 255f + 0.5f); pix[t * 4 + 3] = (byte)(ground[t] * 255f + 0.5f);
             if (road[t] > cycleMost) cycleMost = road[t];
             if (cycleMost > most) most = cycleMost;

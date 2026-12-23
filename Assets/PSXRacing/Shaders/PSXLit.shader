@@ -4103,7 +4103,7 @@ Shader "PSX/Lit"
                     #ifdef PSX_HD
                         hdRough *= 1.0 - 0.45 * gWet;
                     #endif
-                        gWet *= dot(gK, float3(0.45, 1.0, 1.0));
+                        gWet *= dot(gK, float3(0.45, 0.62, 0.62));
                     }
                 }
 
@@ -4522,7 +4522,7 @@ Shader "PSX/Lit"
 
                 float3 lit = tex.rgb * lerp(light, float3(1,1,1), _Emission);
                 // (weatherlayers-1223) wet ground, seen flat along it, shows some of the sky
-                if (gWet > 0.0) lit += _PSXSkyAmbient.rgb * (gWet * 0.42 * pow(1.0 - saturate(dot(N, V)), 5.0) * skyKeep * expo);
+                if (gWet > 0.0) lit += _PSXSkyAmbient.rgb * (gWet * 0.34 * pow(1.0 - saturate(dot(N, V)), 5.0) * skyKeep * expo);
                 // (retroreflect) the beam returned off the paint and the sheeting; water over a line drowns its beads
                 lit += retroC * (1.0 - RETRO_WET_LOSS * saturate(w));
             #ifdef PSX_HD

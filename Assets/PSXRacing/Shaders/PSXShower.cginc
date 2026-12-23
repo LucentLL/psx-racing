@@ -61,6 +61,14 @@ float4 _PSXShowerSky;     // xy how far its rain trails a metre of height, z the
 #define SHOWER_K      0.00085   // what a metre of a downpour takes from what is behind it
 #define SHOWER_VEIL   0.50      // the rain's own light, a share of the air's at the horizon (never more than what is behind it)
 
+// What stands in front of col: grey, and never brighter than what it hides (its own grey, not the channels': a blue sky seen
+// through rain is grey, not green).
+float3 ShowerOver(float3 col, float3 veil, float o)
+{
+    const float3 lum = float3(0.2126, 0.7152, 0.0722);
+    return lerp(col, veil * min(1.0, dot(col, lum) / max(dot(veil, lum), 1e-5)), o);
+}
+
 float ShowerNoise(float2 p)
 {
     float2 i = floor(p), f = frac(p); f = f * f * (3.0 - 2.0 * f);
@@ -117,7 +125,7 @@ float3 PSXShowerSky(float3 dir, float3 col, float3 air, float flatClouds, out fl
         float o = 1.0 - exp(-c * slant * 0.0022);
         o = smoothstep(0.15 + 0.35 * n, 0.55 + 0.35 * n, o) * 0.92;
         float3 grey = airL * float3(0.50, 0.53, 0.58) * (0.86 + 0.28 * n);
-        col = lerp(col, min(col, grey), o); seen *= 1.0 - o;
+        col = ShowerOver(col, grey, o); seen *= 1.0 - o;
     }
     float r = ShowerColumn(_PSXShowerS0, eye, h, t) + ShowerColumn(_PSXShowerS1, eye, h, t) + ShowerColumn(_PSXShowerS2, eye, h, t)
             + ShowerColumn(_PSXShowerS3, eye, h, t) + ShowerColumn(_PSXShowerS4, eye, h, t) + ShowerColumn(_PSXShowerS5, eye, h, t);
@@ -127,7 +135,7 @@ float3 PSXShowerSky(float3 dir, float3 col, float3 air, float flatClouds, out fl
         float n = ShowerNoise(h * 38.0 + t * 1.5) * 0.6 + ShowerNoise(h * 97.0 + 7.0 - t * 2.5) * 0.4;
         float o = 1.0 - exp(-r * slant * SHOWER_K * (0.62 + 0.76 * n));
         float3 veil = airL * SHOWER_VEIL * float3(0.92, 0.98, 1.08);
-        col = lerp(col, min(col, veil), o); seen *= 1.0 - o;
+        col = ShowerOver(col, veil, o); seen *= 1.0 - o;
     }
     return col;
 }
