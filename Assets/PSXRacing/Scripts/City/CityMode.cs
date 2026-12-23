@@ -101,13 +101,14 @@ namespace PSXRacing.City
         {
             if (player != null)
             {
-                spawnSeated = SeatOnStreet();
+                // PLACED ONCE, here, before the traffic exists; nothing moves the
+                // car afterwards. DRIVE TO THE START (the CITY race card): down on
+                // the race's own road just short of its line, the gate ahead.
+                // Otherwise the street the scene's spawn stands on.
+                spawnSeated = !(RaceHandoff.RoamAtVenue >= 0 && CityRaceStarts.Enabled &&
+                                CityRaceStarts.PlaceShort(world, player, RaceHandoff.RoamAtVenue))
+                              && SeatOnStreet();
                 if (RaceHandoff.FirstDrive) gameObject.AddComponent<FirstDrive>();
-                // DRIVE TO THE START (the CITY race card): down on the race's
-                // own road just short of its line, the gate ahead.
-                if (RaceHandoff.RoamAtVenue >= 0 && CityRaceStarts.Enabled &&
-                    CityRaceStarts.PlaceShort(world, player, RaceHandoff.RoamAtVenue))
-                    spawnSeated = false;
                 spawnPos = player.transform.position;
                 spawnRot = player.transform.rotation;
                 var input = player.GetComponent<PlayerCarInput>();
@@ -191,12 +192,9 @@ namespace PSXRacing.City
                 !map.NearestRoadPoint(at, 2000f, skipLinks: false, out ei, out s, out _))
                 return false;
             var e = map.edges[ei];
-            var q = LineModel.LanePoint(e, s);
-            var t2 = e.TangentAt(s);
-            var rot = Quaternion.LookRotation(new Vector3(t2.x, 0f, t2.y), Vector3.up);
-            var pos = new Vector3(q.x, e.YAt(s), q.y);
-            world.EnsureRing(pos, 1);
-            player.ResetTo(pos, rot, seated: true);
+            var q = e.PointAt(s);
+            world.EnsureRing(new Vector3(q.x, e.YAt(s), q.y), 1);
+            PlaceAlong(player, e, s, true);
             where = string.IsNullOrEmpty(e.name) ? "an unnamed road" : e.name;
             return true;
         }
@@ -215,15 +213,17 @@ namespace PSXRacing.City
                     out ei, out at, out _))
                 return false;
             var e = map.edges[ei];
-            // on the lanes (the line model), not the OSM line under them
-            var q = LineModel.LanePoint(e, at);
-            var t2 = e.TangentAt(at);
-            var fwd = new Vector3(t2.x, 0f, t2.y);
             // the way the scene pointed it, unless the street only goes one way
-            if (!e.oneway && Vector3.Dot(player.transform.forward, fwd) < 0f) fwd = -fwd;
-            var pos = new Vector3(q.x, e.YAt(at) + SpawnLiftM, q.y);
+            var t2 = e.TangentAt(at);
+            bool along = e.oneway || Vector3.Dot(player.transform.forward, new Vector3(t2.x, 0f, t2.y)) >= 0f;
+            // which lane, and out of the junction: RoadSide says, BEFORE the car is put down
+            float s = RoadSide.ClearOfJunctions(world, e, at, along);
+            var q = RoadSide.LanePoint(e, s, along);
+            var pos = new Vector3(q.x, e.YAt(s) + SpawnLiftM, q.y);
             world.EnsureRing(pos, 1);
-            player.TeleportTo(pos, Quaternion.LookRotation(fwd, Vector3.up));
+            player.TeleportTo(pos, RoadSide.Heading(e, s, along));
+            Debug.Log("[CityMode] free roam starts on " + e.name + ": " + RoadSide.Stands(map, pos, player.transform.forward) +
+                      (Mathf.Abs(s - at) > 0.5f ? "; the scene's spot was " + Mathf.Abs(s - at).ToString("0.0") + " m along the street from there" : ""));
             return true;
         }
 
@@ -878,28 +878,35 @@ namespace PSXRacing.City
             // which way along the edge's own parameterisation "forward" is. A
             // one-way carriageway only has the one answer.
             bool along = e.oneway || Vector3.Dot(car.transform.forward, tan) >= 0f;
-            if (!along) tan = -tan;
-            var rot = Quaternion.LookRotation(tan, Vector3.up);
+            PlaceAlong(car, e, at, along);
+        }
 
+        /// <summary>Put a car down on a street, once: in its right-hand lane (RoadSide.LanePoint), facing along it, at the
+        /// first place with room for it (another car, a barrier) from <paramref name="at"/> on.</summary>
+        void PlaceAlong(CarController car, CityMap.Edge e, float at, bool along)
+        {
             // Walk ALONG the street until there is room: the nearest point on
             // the nearest road is also the nearest point to whatever the car
-            // wedged itself against. Forward for the CAR.
+            // wedged itself against. Forward for the CAR. The street's middle,
+            // where every car used to be put down, only when its own lane has
+            // no room all the way.
             float dir = along ? 1f : -1f;
-            for (int step = 0; step <= 12; step++)
-            {
-                float s = Mathf.Clamp(at + dir * step * 6f, 0f, e.length);
-                var q = LineModel.LanePoint(e, s);
-                if (DriveSession.TryPlace(car, new Vector3(q.x, e.YAt(s), q.y), rot)) return;
-                if (s <= 0f || s >= e.length) break;
-            }
+            for (int pass = 0; pass < 2; pass++)
+                for (int step = 0; step <= 12; step++)
+                {
+                    float s = Mathf.Clamp(at + dir * step * 6f, 0f, e.length);
+                    var q = pass == 0 ? RoadSide.LanePoint(e, s, along) : LineModel.LanePoint(e, s);
+                    if (DriveSession.TryPlace(car, new Vector3(q.x, e.YAt(s), q.y), RoadSide.Heading(e, s, along))) return;
+                    if (along ? s >= e.length : s <= 0f) break;
+                }
 
             // Nowhere with room: the nearest point anyway, at THIS street's
             // solved height. Seated, because the graph already says where the
             // tarmac is, and ResetTo's own probe from six metres up would find
             // the deck of any road crossing over this one first (a Charlotte
             // deck top is 5.55 m over the road beneath).
-            var pt = LineModel.LanePoint(e, at);
-            car.ResetTo(new Vector3(pt.x, e.YAt(at), pt.y), rot, seated: true);
+            var pt = RoadSide.LanePoint(e, at, along);
+            car.ResetTo(new Vector3(pt.x, e.YAt(at), pt.y), RoadSide.Heading(e, at, along), seated: true);
         }
 
         /// <summary>Back to where the session started. Seated from the graph

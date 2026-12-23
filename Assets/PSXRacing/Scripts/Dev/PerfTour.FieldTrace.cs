@@ -521,6 +521,30 @@ namespace PSXRacing
             ftb = null;
         }
 
+        // the free-roam car from the moment it exists: every move of a quarter metre, every jump in one frame, what drives it
+        Vector3 swLast, swSaid; bool swOn; float swT;
+        void SpawnWatch(City.CityMode mode)
+        {
+            var pc = mode != null ? mode.player : null; if (pc == null) return;
+            var p = pc.transform.position;
+            if (!swOn) { swOn = true; swLast = swSaid = p; swT = Time.time; SpawnNote(pc, "first seen"); return; }
+            float step = Vector3.Distance(p, swLast); swLast = p;
+            if (step > 0.5f) { swSaid = p; swT = Time.time; SpawnNote(pc, "JUMPED " + step.ToString("0.0", FtCI) + " m in one frame"); }
+            else if (Vector3.Distance(p, swSaid) > 0.25f) { swSaid = p; swT = Time.time; SpawnNote(pc, "moved"); }
+        }
+
+        void SpawnNote(CarController pc, string what)
+        {
+            var map = City.CityMap.Get(); var cr = pc.GetComponent<CollisionResponder>(); var inp = pc.GetComponent<PlayerCarInput>(); int w = 0;
+            foreach (var c in pc.wheelContacts) if (c.grounded) w++;
+            var m = City.CityMode.Instance;
+            Say("SPAWN " + what + ": t " + Time.time.ToString("0.0", FtCI) + ", " + (map != null ? RoadSide.Stands(map, pc.transform.position, Flat(pc.transform.forward)) : "no map") +
+                ", y " + pc.transform.position.y.ToString("0.00", FtCI) + ", speed " + pc.forwardSpeed.ToString("0.00", FtCI) + ", gear " + pc.currentGear + ", throttle " + pc.throttleInput.ToString("0.00", FtCI) +
+                ", brake " + pc.brakeInput.ToString("0.00", FtCI) + ", steer " + pc.steerInput.ToString("0.00", FtCI) + ", lever " + pc.handbrakeInput + ", held " + pc.Parked + ", wheels down " + w +
+                ", live " + (m != null && m.Live) + ", input " + (inp != null && inp.enabled && inp.inputEnabled) + ", frame " + (Time.deltaTime * 1000f).ToString("0", FtCI) + " ms" +
+                (cr != null && Time.time - cr.LastContactTime < 1f ? ", touched " + cr.LastContactName : ""));
+        }
+
         /// <summary>(STARTSIDE 12-22) Free roam's start: the car held where the game put it until the tiles and trees are up.</summary>
         System.Collections.IEnumerator SpawnPicture(City.CityMode mode)
         {
@@ -531,10 +555,19 @@ namespace PSXRacing
             float t0 = Time.realtimeSinceStartup;
             while (Time.realtimeSinceStartup - t0 < 90f)
             {
+                SpawnWatch(mode);
                 if (mode.world.LiveTiles >= 25 && mode.world.TreesPending == 0 && !mode.world.TreeJobOpen && Time.realtimeSinceStartup - t0 > 20f) break;
                 Pump(); yield return null;
             }
             StartPictures("freeroam", new[] { pc });
+            // does it stay? every 2 s for 20 s with no key pressed
+            for (int k = 1; k <= 10; k++)
+            {
+                float w0 = Time.time, r0 = Time.realtimeSinceStartup;
+                while (Time.time - w0 < 2f && Time.realtimeSinceStartup - r0 < 20f) { SpawnWatch(mode); Pump(); yield return null; }
+                SpawnNote(pc, "+" + (k * 2) + " s");
+                if (k % 5 == 0) StartPictures("freeroam" + (k * 2) + "s", new[] { pc });
+            }
             apRT = null; warm.Release();
         }
 
