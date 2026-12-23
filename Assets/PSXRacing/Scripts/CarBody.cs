@@ -427,6 +427,9 @@ namespace PSXRacing
                 f.PlaceHolder(wheelHolders[i], i);
             }
             ApplyWheelDonor(def);
+            // (the rolling rims' pictures live in the wheels' property blocks, which DullWheels just wrote afresh)
+            var rims = GetComponentInParent<RimBlur>();
+            if (rims != null) rims.Redressed();
 
             if (blobShadow != null)
             {

@@ -87,6 +87,9 @@ namespace PSXRacing
             public float rpm, speedKmh, forwardSpeed, throttle, brake;
             /// <summary>Wheel roll, degrees, in CarController's own sign.</summary>
             public float roll0, roll1, roll2, roll3;
+            /// <summary>How fast each wheel is turning, degrees a second (worked out between two samples, on no tape): the
+            /// rolling rims' blur (RimBlur).</summary>
+            public float rate0, rate1, rate2, rate3;
             /// <summary>Each axle's slip angle, radians - what the tyre audio
             /// keys off. PER AXLE since 2026-10-12: one number played back on
             /// the rear put a front-drive car's wheelspin behind it (owner:
@@ -112,6 +115,7 @@ namespace PSXRacing
             public bool savedKinematic;
             public RigidbodyInterpolation savedInterp;
             public Behaviour[] paused;
+            public RimBlur rims;
             public string name;
         }
 
@@ -456,8 +460,16 @@ namespace PSXRacing
                 f.steerDeg = Mathf.DeltaAngle(0f, c.wheelHubs[0].localEulerAngles.y);
             if (c.wheelMeshes != null && c.wheelMeshes.Length >= 4)
             {
-                f.roll0 = RollOf(c.wheelMeshes[0]); f.roll1 = RollOf(c.wheelMeshes[1]);
-                f.roll2 = RollOf(c.wheelMeshes[2]); f.roll3 = RollOf(c.wheelMeshes[3]);
+                if (CarController.WheelTurn136)
+                {
+                    f.roll0 = RollOf(c.wheelMeshes[0]); f.roll1 = RollOf(c.wheelMeshes[1]);
+                    f.roll2 = RollOf(c.wheelMeshes[2]); f.roll3 = RollOf(c.wheelMeshes[3]);
+                }
+                else   // the step's own angle: the mesh stands wherever the last picture drew it (CarController.Update)
+                {
+                    f.roll0 = c.WheelMeshDeg(0); f.roll1 = c.WheelMeshDeg(1);
+                    f.roll2 = c.WheelMeshDeg(2); f.roll3 = c.WheelMeshDeg(3);
+                }
             }
             float slideF = 0f, slideR = 0f; bool grounded = false, onRoad = false;
             if (c.wheelContacts != null)
@@ -507,12 +519,14 @@ namespace PSXRacing
         /// 1/30 s, and the shorter way is backwards. The whole turns come from
         /// the road speed; a standing wheel (locked) stays the nearer way.
         /// </summary>
-        static float RollBetween(float a, float b, float u, float mps, float seconds, bool left)
+        static float RollBetween(float a, float b, float u, float mps, float seconds, bool left) =>
+            a + RollStep(a, b, mps, seconds, left) * u;
+        static float RollStep(float a, float b, float mps, float seconds, bool left)
         {
             float d = Mathf.DeltaAngle(a, b);
             float road = mps * seconds / 0.32f * Mathf.Rad2Deg * (left ? -1f : 1f);
             if (Mathf.Abs(d) > 0.02f) d += 360f * Mathf.Round((road - d) / 360f);
-            return a + d * u;
+            return d;
         }
 
         // ------------------------------------------------------------------
@@ -843,6 +857,7 @@ namespace PSXRacing
             }
             int k0 = i - tt.first, k1 = i + 1 - tt.first;
             int last = tt.Samples - 1;
+            float gap = i + 1 < times.Count ? Mathf.Max(1e-3f, times[i + 1] - times[i]) : 1f / SampleHz;
             for (int j = 0; j < tt.n; j++)
             {
                 if (k0 < 0 && k1 < 0) { tt.traffic.ShowReplay(j, false, default, Quaternion.identity, 0f, true); continue; }
@@ -850,8 +865,12 @@ namespace PSXRacing
                 var b = tt.poses[Mathf.Clamp(k1, 0, last) * tt.n + j];
                 if (k0 < 0) a = b;
                 if (a.on && b.on && (a.pos - b.pos).sqrMagnitude < TrafficJumpM * TrafficJumpM)
+                {
+                    // (the whole turns off the road it covered: the shorter way round ran backwards from about 65 mph)
+                    float turn = RollStep(a.spin, b.spin, Vector3.Dot(b.pos - a.pos, a.rot * Vector3.forward) / gap, gap, false);
                     tt.traffic.ShowReplay(j, true, Vector3.Lerp(a.pos, b.pos, u), Quaternion.Slerp(a.rot, b.rot, u),
-                                          Mathf.LerpAngle(a.spin, b.spin, u), hard);
+                                          a.spin + turn * u, hard, turn / gap);
+                }
                 else
                 {
                     var near = u < 0.5f ? a : b;
@@ -896,6 +915,8 @@ namespace PSXRacing
                 {
                     SetRoll(c.wheelMeshes[0], f.roll0); SetRoll(c.wheelMeshes[1], f.roll1);
                     SetRoll(c.wheelMeshes[2], f.roll2); SetRoll(c.wheelMeshes[3], f.roll3);
+                    if (tr.rims == null) tr.rims = RimBlur.Attach(c.gameObject, c.wheelMeshes);
+                    if (tr.rims != null) { tr.rims.Rate(0, f.rate0); tr.rims.Rate(1, f.rate1); tr.rims.Rate(2, f.rate2); tr.rims.Rate(3, f.rate3); }
                 }
                 // The contacts feed the smoke and the marks: each axle at its
                 // own recorded slide, seated at the wheel.
@@ -1115,6 +1136,7 @@ namespace PSXRacing
         public static Frame Lerp(Frame a, Frame b, float u, float gap = 1f / SampleHz)
         {
             float mps = (a.forwardSpeed + b.forwardSpeed) * 0.5f;
+            float perS = gap > 1e-4f ? 1f / gap : 0f;
             return new Frame
             {
                 pos = Vector3.Lerp(a.pos, b.pos, u),
@@ -1131,6 +1153,8 @@ namespace PSXRacing
                 brake = Mathf.Lerp(a.brake, b.brake, u),
                 roll0 = RollBetween(a.roll0, b.roll0, u, mps, gap, true), roll1 = RollBetween(a.roll1, b.roll1, u, mps, gap, false),
                 roll2 = RollBetween(a.roll2, b.roll2, u, mps, gap, true), roll3 = RollBetween(a.roll3, b.roll3, u, mps, gap, false),
+                rate0 = RollStep(a.roll0, b.roll0, mps, gap, true) * perS, rate1 = RollStep(a.roll1, b.roll1, mps, gap, false) * perS,
+                rate2 = RollStep(a.roll2, b.roll2, mps, gap, true) * perS, rate3 = RollStep(a.roll3, b.roll3, mps, gap, false) * perS,
                 slipF = Mathf.Lerp(a.slipF, b.slipF, u), slipR = Mathf.Lerp(a.slipR, b.slipR, u),
                 slideF = Mathf.Lerp(a.slideF, b.slideF, u), slideR = Mathf.Lerp(a.slideR, b.slideR, u),
                 gear = u < 0.5f ? a.gear : b.gear,

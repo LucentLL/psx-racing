@@ -388,6 +388,7 @@ namespace PSXRacing
             /// (TailedNearM), leaking away once it has gone.</summary>
             public float tailed;
             public float spin;
+            public RimBlur rims;
             public int hint = -1;
             public float wreckedAt;
             /// <summary>The velocity this step handed the body. If it comes
@@ -1817,8 +1818,16 @@ namespace PSXRacing
         void SpinWheels(Car c, float v, float dt)
         {
             if (c.wheels.Length == 0) return;
-            c.spin = Mathf.Repeat(c.spin + v / c.wheelR * Mathf.Rad2Deg * dt, 360f);
+            float rate = v / c.wheelR * Mathf.Rad2Deg;
+            c.spin = Mathf.Repeat(c.spin + rate * dt, 360f);
             PoseWheels(c);
+            Blur(c, rate);
+        }
+
+        static void Blur(Car c, float rate)
+        {
+            if (c.rims == null) c.rims = RimBlur.AttachTraffic(c.go, c.wheels);
+            if (c.rims != null) c.rims.Rate(rate);
         }
 
         static void PoseWheels(Car c)
@@ -2099,7 +2108,7 @@ namespace PSXRacing
         /// or one the replay jumps (a seek, a recycled car reborn elsewhere),
         /// is placed outright; otherwise it is moved on the step so the
         /// interpolation the racers are drawn with draws it too.</summary>
-        public void ShowReplay(int j, bool on, Vector3 pos, Quaternion rot, float spin, bool teleport)
+        public void ShowReplay(int j, bool on, Vector3 pos, Quaternion rot, float spin, bool teleport, float rate = 0f)
         {
             if (!replaying || j < 0 || j >= pool.Count) return;
             var c = pool[j];
@@ -2109,6 +2118,7 @@ namespace PSXRacing
             else { c.rb.MovePosition(pos); c.rb.MoveRotation(rot); }
             c.spin = spin;
             PoseWheels(c);
+            Blur(c, rate);
         }
 
         /// <summary>Put the pool back exactly as the replay found it.</summary>

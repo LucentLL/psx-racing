@@ -194,6 +194,7 @@ namespace PSXRacing.City
             public BoxCollider box;
             public CarLights lights;
             public Transform[] wheels;
+            public RimBlur rims;
             /// <summary>The drawn body and its rest pose: it leans out of a
             /// turn (BodyRoll.TrafficLean); the box and the pose never do.</summary>
             public Transform shell;
@@ -3067,7 +3068,10 @@ namespace PSXRacing.City
         static void SpinWheels(Car c, float v, float dt)
         {
             if (c.wheels.Length == 0) return;
-            c.spin = Mathf.Repeat(c.spin + v / c.wheelR * Mathf.Rad2Deg * dt, 360f);
+            float rate = v / c.wheelR * Mathf.Rad2Deg;
+            c.spin = Mathf.Repeat(c.spin + rate * dt, 360f);
+            if (c.rims == null) c.rims = RimBlur.AttachTraffic(c.go, c.wheels);
+            if (c.rims != null) c.rims.Rate(rate);
             for (int i = 0; i < c.wheels.Length; i++)
             {
                 bool left = c.wheels[i].name.EndsWith("0") || c.wheels[i].name.EndsWith("2");

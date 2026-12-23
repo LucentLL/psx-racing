@@ -268,6 +268,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "rimblur", group = LabGroup.Cars, name = "ROLLING RIMS BLUR", when = LabWhen.Now,
+                look = "Any car from about 10 mph: the spokes blur into a disc as they do for the eye, on your car, rivals, traffic and replays; the brake shows through. Slow, parked or locked: sharp. OLD: sharp spokes that seem to stop and run backwards.",
+                env = new[] { "PSX_RIMBLUR" }, members = new[] { "RimBlur.On" },
+            });
+            Register(new LabRow
+            {
                 id = "cockpithud", group = LabGroup.Cars, name = "COCKPIT: CLEAN HUD", when = LabWhen.Now,
                 look = "Cockpit view: no FUEL %, road name, FREE ROAM, destination line or MENU button (touch keeps MENU). Race position, lap and time stay. OLD: all shown.",
                 env = new[] { "PSX_COCKPIT_CLEANHUD" }, members = new[] { "RaceHUD.CleanCockpitHud" },
