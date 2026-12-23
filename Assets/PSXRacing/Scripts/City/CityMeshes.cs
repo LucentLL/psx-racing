@@ -6358,6 +6358,7 @@ namespace PSXRacing.City
                         if (wanted && f.elev && nb >= 0 && SameWayDeckBeside(map, e, nbSec, side)) { wanted = false; sameWayDeckSides.Add(e.index); }
                         // (bridges round 2) ...and no deck rail stands inside another road's pavement at a junction on structure (CityMeshes.Bridges2)
                         if (wanted && f.elev && DeckRailOnOtherPavement(map, e, A, B, side, tm.origin)) wanted = false;
+                        if (wanted && approach && !f.elev && RailInPaintedMedian(map, e, A, B, side, tm.origin)) wanted = false;   // (MEDIANS-1222)
                         sf.rail = wanted;
                         // on a retaining face only where the verge cannot grade
                         // the land (DropFrom); an approach rail over land a verge

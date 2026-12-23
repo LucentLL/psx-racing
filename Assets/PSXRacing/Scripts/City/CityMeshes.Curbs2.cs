@@ -426,8 +426,8 @@ namespace PSXRacing.City
         static bool Cs2PanClearOfJunction(CityMap map, CityMap.Edge e, float s, int side = 0)
         {
             if (sections.Count < 2) return true;
-            if (map.nodeEdges[e.a].Count >= 3 && s - sections[0].s < PanJunctionClearM && !(PanChainNow && (PanPatchAt(e.a) || (side != 0 && SpWalkRunsOn(map, e, e.a, side))))) return false;   // (the walk runs on past the node: so does its pan)
-            if (map.nodeEdges[e.b].Count >= 3 && sections[sections.Count - 1].s - s < PanJunctionClearM && !(PanChainNow && (PanPatchAt(e.b) || (side != 0 && SpWalkRunsOn(map, e, e.b, side))))) return false;
+            if (map.nodeEdges[e.a].Count >= 3 && s - sections[0].s < PanJunctionClearM && !(PanChainNow && (PanPatchAt(e.a) || (side != 0 && (SpWalkRunsOn(map, e, e.a, side) || PanWalkOn(map, e, e.a, side)))))) return false;   // (the walk runs on past the node: so does its pan)
+            if (map.nodeEdges[e.b].Count >= 3 && sections[sections.Count - 1].s - s < PanJunctionClearM && !(PanChainNow && (PanPatchAt(e.b) || (side != 0 && (SpWalkRunsOn(map, e, e.b, side) || PanWalkOn(map, e, e.b, side)))))) return false;
             return true;
         }
         /// <summary>The 0.6 m concrete pan on the road's outer edge under a walk
@@ -440,7 +440,7 @@ namespace PSXRacing.City
             if (i < 1 || i >= sections.Count) return; if (MsKerbless(pA, pB, oA, oB)) return;
             // a section skewed across its edge (a junction mouth's turn) would lay the pan across the road
             var run = new Vector2(pB.x - pA.x, pB.z - pA.z);
-            if (run.sqrMagnitude < 1e-4f || Mathf.Abs(Vector2.Dot(run.normalized, oA)) > 0.35f || Mathf.Abs(Vector2.Dot(run.normalized, oB)) > 0.35f) return;
+            if (run.sqrMagnitude < 1e-4f || Mathf.Abs(Vector2.Dot(run.normalized, oA)) > 0.35f || Mathf.Abs(Vector2.Dot(run.normalized, oB)) > 0.35f) { if (PanTell != null) PanTell($"no pan, piece askew at {pA.x + tileOrigin.x:0.00},{pA.z + tileOrigin.z:0.00} to {pB.x + tileOrigin.x:0.00},{pB.z + tileOrigin.z:0.00}, out {oA.x:0.00},{oA.y:0.00} / {oB.x:0.00},{oB.y:0.00}"); return; }
             if (PanChainNow) { if (!(RsMaskOn && RsMasked(0.5f * (pA + pB)) && RsMasked(pA) && RsMasked(pB))) PanAdd(pA, pB, oA, oB, false, panCa, panCb); return; }   // (ROADSALL) one pan along the kerb: CityMeshes.PanChain.cs
             var A = sections[i - 1]; var B = sections[i];
             Vector3 iA = pA - new Vector3(oA.x, 0f, oA.y) * CurbGutterM, iB = pB - new Vector3(oB.x, 0f, oB.y) * CurbGutterM;
