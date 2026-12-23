@@ -262,8 +262,11 @@ namespace PSXRacing.LifeSim
             EvLine(car.displayName, 26, ColL + 14f, y - 4f, nameW - 8f, 32f, Color.white, TextAnchor.MiddleLeft, true, null, PsSq);
             string path = spec.IsBuiltToTune ? "BUILT FOR RACING" : spec.IsTurbo ? "FACTORY TURBO" : spec.IsSupercharged ? "FACTORY BLOWER"
                         : car.turbo ? "TURBO BUILD" : car.supercharged ? "NA + BLOWER" : "NA";
-            EvLine(spec.drv + "  ·  " + path + "  ·  YOUR SKILL " + Mathf.FloorToInt(S.mechSkill), 20, ColL + 14f, y - 33f, nameW - 8f, 24f,
-                MenuKit.Dim, TextAnchor.MiddleLeft, false, null, PsSq);
+            // A car that is not home says where it is: that decides who can work on it.
+            bool away = CarWhere.Away(S, car);
+            EvLine(away ? "AT " + CarWhere.WhereName(S, car).ToUpperInvariant() + "  ·  " + CarWhere.ReadyLabel(S, car).ToUpperInvariant()
+                        : spec.drv + "  ·  " + path + "  ·  YOUR SKILL " + Mathf.FloorToInt(S.mechSkill), 20, ColL + 14f, y - 33f, nameW - 8f, 24f,
+                away ? MenuKit.Accent : MenuKit.Dim, TextAnchor.MiddleLeft, false, null, PsSq);
             float x = ColR - cells.Length * cw - 6f;
             foreach (var c in cells)
             {

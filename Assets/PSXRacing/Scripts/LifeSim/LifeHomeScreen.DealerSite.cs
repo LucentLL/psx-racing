@@ -465,7 +465,7 @@ namespace PSXRacing.LifeSim
                 {
                     new[] { paintRow ? "DRIVE" : "DRIVETRAIN", spec.drv + "  " + DriveSide.Label(spec.id) },
                     new[] { "POWER", CarSpec.ToHp(spec.hp) + " hp" },
-                    new[] { "WEIGHT", spec.kg.ToString("N0") + " kg" },
+                    new[] { "WEIGHT", Upgrades.WeightText(Mathf.RoundToInt(spec.kg)) },
                     new[] { "PAINT", paint },
                 };
                 if (paintRow) cells.Insert(3, new[] { "YEAR", year > 0 ? year.ToString() : "-" });
