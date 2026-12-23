@@ -507,6 +507,24 @@ namespace PSXRacing.City
             }
             for (int i = 0; i < n; i++) if (R.st[i] != MsNone) { MsNote(R.e[i], R.s[i]); MsNote(R.tw[i], R.ts[i]); }
         }
+        /// <summary>Tools: every station of every carriageway pair of the city as this pass reads it (each `every` metres; the median plan's tool measures
+        /// the survey at these places): chain, S, edge, s, twin, its s, P, N, the twin's distance, the strip's two edges, state (0 none, 1 island, 2 open,
+        /// 3 paved over, 4 wider than this pass takes).</summary>
+        public static void MsDump(CityMap map, Trims trims, int every, System.Action<int, float, int, float, int, float, Vector2, Vector2, float, float, float, int> row)
+        {
+            MsChains(map); const float Step = 240f;
+            for (int id = 0; id < msOf.Length; id++)
+            {
+                var c = msOf[id]; if (c == null || c.id != id || c.loop) continue;
+                for (float lo = 0f; lo < c.len; lo += Step)
+                {
+                    msRuns.Clear(); msMine.Clear(); msPieces.Clear(); foreach (var l in msGrid.Values) l.Clear(); msHaveE.Clear(); msHaveN.Clear(); float hi = Mathf.Min(c.len, lo + Step - 1f); var p = MsEdgeAt(map, c, 0.5f * (lo + hi), out float sm).PointAt(sm);
+                    CityRail.TracksNear(p - Vector2.one * 300f, p + Vector2.one * 300f, msTracks); MsRead(map, trims, c, lo, hi); if (msRuns.Count == 0) continue; var R = msRuns[0];
+                    for (int i = 0; i < R.n; i++) if ((R.i0 + i) % every == 0 && R.tw[i] >= 0) row(id, R.S[i], R.e[i], R.s[i], R.tw[i], R.ts[i], R.P[i], R.N[i], R.D[i], R.ra[i], R.rb[i], R.wide[i] ? 4 : R.st[i]);
+                }
+            }
+            msRuns.Clear(); msMine.Clear(); msPieces.Clear(); foreach (var l in msGrid.Values) l.Clear(); msHaveE.Clear(); msHaveN.Clear(); msTracks.Clear();
+        }
         static void MsNote(int e, float s)
         {
             if (!msMine.TryGetValue(e, out var l)) msMine[e] = l = new List<Vector2>();
