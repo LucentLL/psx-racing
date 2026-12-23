@@ -449,6 +449,45 @@ float3 PSXLampGlints(float3 wpos, float3 N, float3 V, float power)
     return spec;
 }
 
+// THE LAMPS' STREAKS IN A CAR'S GLASS (rearglass-1223, LAB row "lampstreak"; LampStreak.cs). A window wears a thin film
+// of dust and damp: a street lamp mirrored in it is not a point but a soft streak down the pane, a few times the lamp's
+// own width, that runs along the glass as the car passes under and beside the lamp. The film is a mirror whose small
+// facets lean far down the pane (.w, radians of the normal) and little across it (.z), so the streak lies on the half
+// vector: no ray is drawn and no texture is read. From the glint table above (the six best-ranked street lamps, wet
+// night or dry); read by PSX/CarPaint's glass alone, never by its paint. Off (.x 0): one uniform branch.
+//   foot = how far one pixel turns the normal here (radians): a streak never thinner than a pixel, its light kept.
+#define STREAK_NEAR2 144.0          // the film's light falls with the square of the distance past this (12 m)^2
+float4 _PSXLampStreak;              // x on, y gain, z across the pane, w down it
+float3 PSXLampStreaks(float3 wpos, float3 N, float3 V, float foot)
+{
+    float3 sum = float3(0.0, 0.0, 0.0);
+    int count = (int)_PSXGlintCount;
+    float3 T = float3(0.0, 1.0, 0.0) - N * N.y;          // up the pane...
+    T *= rsqrt(max(dot(T, T), 1e-4));
+    float3 B = cross(N, T);                              // ...and across it
+    float across = sqrt(_PSXLampStreak.z * _PSXLampStreak.z + foot * foot);
+    float2 lean = 1.0 / max(float2(_PSXLampStreak.w, across), 1e-3);
+    for (int j = 0; j < PSX_MAX_GLINTS; j++)
+    {
+        if (j >= count) break;
+        float4 P = _PSXGlintPos[j];
+        float3 L = P.xyz - wpos;
+        float d2 = max(dot(L, L), 0.25);
+        float far2 = max(P.w, 0.5) * GLINT_REACH;
+        far2 *= far2;
+        if (d2 >= far2) continue;
+        float3 l = L * rsqrt(d2);
+        float3 h = l + V;
+        float2 s = float2(dot(h, T), dot(h, B)) * lean / max(dot(h, N), 0.05);
+        float q = 1.0 + dot(s, s);
+        float reach = 1.0 - sqrt(d2 / far2);
+        // (its own side of the pane, softly: a streak has no hard end)
+        sum += _PSXGlintColor[j].rgb * (reach * reach * saturate(dot(N, l) * 5.0) * saturate(l.y * 1.5 + 0.35)
+                                        * STREAK_NEAR2 / ((STREAK_NEAR2 + d2) * q * q));
+    }
+    return sum * (_PSXLampStreak.y * _PSXLampStreak.z / max(across, 1e-3));
+}
+
 /// Diffuse and glints in one walk of the table (see PSXLampsCore).
 void PSXLampsBoth(float3 wpos, float3 N, float3 V, float power, float specOn,
                   out float3 diff, out float3 spec)
