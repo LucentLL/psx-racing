@@ -50,6 +50,21 @@ namespace PSXRacing.City
             var q = mpK[i + 1]; if (p.kind == q.kind) { float t = (s - p.s) / Mathf.Max(0.01f, q.s - p.s); a = Mathf.Lerp(p.a, q.a, t); b = Mathf.Lerp(p.b, q.b, t); return p.kind; }
             if (q.s - s < s - p.s) p = q; a = p.a; b = p.b; return p.kind;
         }
+        /// <summary>A bridge's approach carries its parapet on for 20 m on both sides of each road. Where the photo shows a painted line or plain paving between the two
+        /// directions (the plan's kinds 7 and 3), nothing stands there: not on the road's own left side, and not on a turn lane's that runs between it and the twin
+        /// (North Davidson Street at East Trade: a V of two walls in the asphalt).</summary>
+        static bool RailInPaintedMedian(CityMap map, CityMap.Edge e, in Section A, in Section B, int side, Vector3 origin)
+        {
+            if (side <= 0 || !MedianPlanLoaded(map)) return false; float s = 0.5f * (A.s + B.s); bool Flat(int ei, float at) { byte k = MedianPlanAt(ei, at, out _, out _); return k == MpPaint || k == MpPaved; }
+            if (Flat(e.index, s)) return true; if (mpAt[e.index] < mpAt[e.index + 1]) return false;
+            var ea = A.Edge(side); var eb = B.Edge(side); var P = new Vector2(0.5f * (ea.x + eb.x) + origin.x, 0.5f * (ea.z + eb.z) + origin.z); Vector2 T = e.TangentAt(s), N = new Vector2(-T.y, T.x), Q = P + N * 9f; msSegs2.Clear(); map.EdgeSegsInRect(Vector2.Min(P, Q) - Vector2.one, Vector2.Max(P, Q) + Vector2.one, msSegs2);
+            foreach (int pk in msSegs2)
+            {
+                var o = map.edges[pk >> 12]; if (o.index == e.index || !o.oneway) continue; int k = pk & 0xFFF; if (k + 1 >= o.pts.Length) continue; Vector2 a = o.pts[k], d = o.pts[k + 1] - a; float den = N.x * d.y - N.y * d.x; if (Mathf.Abs(den) < 1e-6f || Vector2.Dot(d.normalized, T) > -0.6f) continue;
+                var ap = a - P; float r = (ap.x * d.y - ap.y * d.x) / den, u = (ap.x * N.y - ap.y * N.x) / den; if (r < 0.3f || r > 9f || u < -1e-3f || u > 1.001f) continue; if (Flat(o.index, o.s[k] + (o.s[k + 1] - o.s[k]) * Mathf.Clamp01(u))) return true;
+            }
+            return false;
+        }
         /// <summary>A strip's plan, station by station: its kind and the island's edges inside the strip the pavements leave (ra..rb). part: the strip is
         /// one of several beside a lane that runs along in the median.</summary>
         static void MsPlan(CityMap map, MsRun R, bool part)

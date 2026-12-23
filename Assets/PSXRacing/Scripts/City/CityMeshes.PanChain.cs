@@ -21,7 +21,7 @@ namespace PSXRacing.City
         struct PanSeg { public Vector3 a, b; public bool corner, own, ca, cb; }
         static readonly List<PanSeg> panSegs = new List<PanSeg>(256); static readonly List<Vector2> panEnds = new List<Vector2>(32), panNo = new List<Vector2>(64); static readonly List<(int v0, int v1, Vector3 at)> panGrates = new List<(int, int, Vector3)>(16);
         static Vector2 panMin, panMax; static bool panCa, panCb;
-        public static int PanChains, PanTapers, PanJoins, PanBreaks; public static float PanChainM, PanLiftMax;
+        public static int PanChains, PanTapers, PanJoins, PanBreaks, PanEnds2; public static float PanChainM, PanLiftMax;
 
         static void PanTile(Vector2 min, Vector2 max) { panSegs.Clear(); panEnds.Clear(); panNo.Clear(); panGrates.Clear(); panMin = min; panMax = max; }
         /// <summary>One piece of kerb foot with a pan before it (tile-local, on the drawn edge). ca / cb: the pan goes on past that end (another tile's, a junction's).</summary>
@@ -32,6 +32,12 @@ namespace PSXRacing.City
         }
         /// <summary>Does the street's pan go on past this end of its span in another tile?</summary>
         static bool PanOn(CityMap.Edge e, int i, bool back) => back ? i >= 2 && !OpMine(e, sections[i - 2].s, sections[i - 1].s, panMin, panMax) : i + 1 < sections.Count && !OpMine(e, sections[i].s, sections[i + 1].s, panMin, panMax);
+        /// <summary>(MEDIANS-1222) A divided street's half and the undivided street it becomes: their outer walks are one, and so is the pan (SpWalkRunsOn asks for two
+        /// halves or two whole streets; North Tryon at Church Street: 4 m of kerb without a gutter).</summary>
+        static bool PanWalkOn(CityMap map, CityMap.Edge e, int node, int side)
+        {
+            if (e.link) return false; var d = OutDir(e, node); foreach (int ai in map.nodeEdges[node]) { var o = map.edges[ai]; if (o.index == e.index || o.a == o.b || o.link || o.oneway == e.oneway || Vector2.Dot(OutDir(o, node), d) > -0.94f) continue; if (WalkSide(map, o, (e.b == node) == (o.a == node) ? side : -side)) return true; } return false;
+        }
         static bool PanPatchAt(int node) { var j = JunctionSurfaces.AtNode(node); return j != null && j.survey; }
 
         static readonly List<(Vector3 a, Vector3 ia, Vector3 ib, Vector3 b)> panQuads = new List<(Vector3, Vector3, Vector3, Vector3)>(512);
@@ -104,13 +110,16 @@ namespace PSXRacing.City
             int m = K.Count; if (m < 2) return; var S = new float[m]; for (int i = 1; i < m; i++) S[i] = S[i - 1] + (F(K[i]) - F(K[i - 1])).magnitude; float len = S[m - 1]; if (len < 0.4f || (!c0 && !c1 && len < 1.5f)) return;
             var nm = new Vector2[m]; for (int i = 0; i < m; i++) { Vector2 u = i > 0 ? (F(K[i]) - F(K[i - 1])).normalized : loop ? (F(K[0]) - F(K[m - 2])).normalized : (F(K[1]) - F(K[0])).normalized, v = i + 1 < m ? (F(K[i + 1]) - F(K[i])).normalized : loop ? (F(K[1]) - F(K[0])).normalized : u; var a = new Vector2(-u.y, u.x); var b = new Vector2(-v.y, v.x); var w = a + b; float l = w.magnitude; w = l < 0.2f ? b : w / l; nm[i] = w / Mathf.Max(0.6f, Vector2.Dot(w, b)); }
             float Wide(float s) { float w = 1f; if (!c0) w = Mathf.Min(w, s / PanOutM); if (!c1) w = Mathf.Min(w, (len - s) / PanOutM); return CurbGutterM * Mathf.Clamp(w, 0.03f, 1f); }
-            if (!c0) PanTapers++; if (!c1) PanTapers++;
+            if (!c0) PanTapers++; if (!c1) PanTapers++; if (PanTell != null) { if (!c0) PanTell($"pan runs out at {K[0].x + tileOrigin.x:0.0},{K[0].z + tileOrigin.z:0.0} (start, {len:0.0} m long)"); if (!c1) PanTell($"pan runs out at {K[m - 1].x + tileOrigin.x:0.0},{K[m - 1].z + tileOrigin.z:0.0} (end, {len:0.0} m long)"); }
             if (PanFault != null) { panId++; if (!c0) panOpen.Add((F(K[0]), (F(K[0]) - F(K[1])).normalized, panId)); if (!c1) panOpen.Add((F(K[m - 1]), (F(K[m - 1]) - F(K[m - 2])).normalized, panId)); if (!c0 && !c1 && len < 3f) PanFault("Ps", F(K[0]) + new Vector2(tileOrigin.x, tileOrigin.z), len); }
             // the stations
             var st = new List<(float s, Vector3 p, Vector2 n, bool hard)>();
             for (int i = 0; i + 1 < m; i++) { float L = S[i + 1] - S[i]; int k = Mathf.Max(1, Mathf.CeilToInt(L / 0.8f)); for (int q = 0; q < k; q++) { float t = q / (float)k; st.Add((S[i] + L * t, Vector3.Lerp(K[i], K[i + 1], t), Vector2.Lerp(nm[i], nm[i + 1], t), q == 0)); } } st.Add((len, K[m - 1], nm[m - 1], true));
             int n = st.Count; var ya = new float[n]; var yi = new float[n]; var ok2 = new bool[n];
             for (int i = 0; i < n; i++) ok2[i] = PanSeat(st[i].p, st[i].n * Wide(st[i].s), out ya[i], out yi[i]);
+            // (MEDIANS-1222) at a tile's border the road's last row lies askew of the kerb: the end station finds this tile's road only a little way back (a notch of up to 0.8 m in
+            // the gutter: North Brevard Street, South Tryon Street). It takes its height from there; the next tile's plate begins at the same point.
+            for (int end = 0; end < 2; end++) { int i = end == 0 ? 0 : n - 1, j = end == 0 ? 1 : n - 2; if (loop || n < 2 || ok2[i] || !ok2[j] || !(end == 0 ? c0 : c1)) continue; for (float f = 0.1f; f < 0.95f; f += 0.1f) { var q = Vector3.Lerp(st[i].p, st[j].p, f); if (!PanSeat(q, st[i].n * CurbGutterM, out ya[i], out yi[i])) continue; float dy = st[i].p.y - q.y; ya[i] += dy; yi[i] += dy; ok2[i] = true; PanEnds2++; break; } }
             if (PanTell != null) for (int i = 0; i < n; i++) if (!ok2[i]) { float hi = roadGrid.Between(st[i].p.x, st[i].p.z, -1e4f, 1e4f), hin = roadGrid.Between(st[i].p.x + st[i].n.x * 0.4f, st[i].p.z + st[i].n.y * 0.4f, -1e4f, 1e4f); PanTell($"pan off at {st[i].p.x + tileOrigin.x:0.0},{st[i].p.z + tileOrigin.z:0.0}: kerb foot {st[i].p.y:0.000}, road there {hi:0.000}, 0.4 m in {hin:0.000}; {st[i].s:0.0} m of {len:0.0}"); }
             // (a flat plate between two seated stations may still be cut by a crease of the road between them)
             for (int i = 0; i + 1 < n; i++) if (ok2[i] && ok2[i + 1]) { var p = Vector3.Lerp(st[i].p, st[i + 1].p, 0.5f); if (!PanSeat(p, 0.5f * (st[i].n * Wide(st[i].s) + st[i + 1].n * Wide(st[i + 1].s)), out float a, out float b)) continue; float da = a - 0.5f * (ya[i] + ya[i + 1]), db = b - 0.5f * (yi[i] + yi[i + 1]); if (da > 0.001f) { da = Mathf.Min(da, 0.02f); ya[i] += da; ya[i + 1] += da; } if (db > 0.001f) { db = Mathf.Min(db, 0.02f); yi[i] += db; yi[i + 1] += db; } }

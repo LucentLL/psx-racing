@@ -689,7 +689,7 @@ namespace PSXRacing.City
         static readonly List<MsRow> msRow = new List<MsRow>(256);
 
         /// <summary>The bed's trough between two kerbs, beside the stone: a little under its top, so the track's builder finds level ground there.</summary>
-        const float MsTroughM = 0.06f;
+        const float MsTroughM = 0.15f;
         static bool MsHasBed(MsRun R, int i) => R.bed != null && R.bed[i] && R.h0 != null && !float.IsNaN(R.h0[i]);
         /// <summary>The stones' tops across every median of the tile that has a track along it (their builder comes after this one).</summary>
         static void MsBeds(CityMap map, Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Vector2 min, Vector2 max)
