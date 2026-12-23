@@ -174,30 +174,100 @@ namespace PSXRacing.EditorTools
         static void BenchDump(Transform t, int depth, StringBuilder sb)
         {
             sb.Append(depth).Append(' ').Append(t.name).Append(t.gameObject.activeSelf ? "" : " (off)");
-            // (not the root canvas's own place and size: the engine sets those from the window whenever it next updates its
-            // canvases, during the build of one page and after that of the next. No page writes them.)
+            // The ONE thing left out is the root canvas's own rect: the engine sets it from the window whenever it next updates
+            // its canvases, during the build of one page and after that of the next. No page writes it.
             var cv = t.GetComponent<Canvas>();
-            if (t is RectTransform rt && (cv == null || !cv.isRootCanvas)) sb.Append(' ').Append(rt.anchoredPosition).Append(rt.sizeDelta);
-            var tx = t.GetComponent<Text>();
-            if (tx != null) sb.Append(" \"").Append(tx.text).Append("\" ").Append(tx.color).Append(' ').Append(tx.fontSize).Append(tx.fontStyle);
-            else { var g = t.GetComponent<Graphic>(); if (g != null) sb.Append(' ').Append(g.color); }
+            if (cv == null || !cv.isRootCanvas)
+            {
+                if (t is RectTransform rt)
+                {
+                    sb.Append(' ').Append(rt.anchoredPosition).Append(rt.sizeDelta);
+                    if (rt.anchorMin != rt.anchorMax || rt.anchorMin != rt.pivot) sb.Append(" at ").Append(rt.anchorMin).Append(rt.anchorMax).Append(rt.pivot);
+                }
+                if (t.localScale != Vector3.one) sb.Append(" scale ").Append(t.localScale);
+                if (t.localRotation != Quaternion.identity) sb.Append(" turned ").Append(t.localEulerAngles);
+            }
+            var g = t.GetComponent<Graphic>();
+            if (g is Text tx) sb.Append(" \"").Append(tx.text).Append("\" ").Append(tx.color).Append(' ').Append(tx.fontSize).Append(tx.fontStyle).Append(tx.alignment);
+            else if (g != null) sb.Append(' ').Append(g.color);
+            if (g is Image im) sb.Append(BenchPicture(im.sprite != null ? im.sprite.texture : null, im.sprite != null ? im.sprite.name : "")).Append(im.fillAmount < 1f ? " filled " + im.fillAmount.ToString("0.000") : "");
+            if (g is RawImage ri) sb.Append(BenchPicture(ri.texture, "")).Append(ri.uvRect);
+            if (g != null && !g.enabled) sb.Append(" (not drawn)");
+            var cg = t.GetComponent<CanvasGroup>();
+            if (cg != null) sb.Append(" group ").Append(cg.alpha).Append(cg.interactable ? "" : " dead");
             var b = t.GetComponent<Button>();
             if (b != null) sb.Append(b.interactable ? " button" : " dead button").Append(b.colors.normalColor);
             sb.Append('\n');
             for (int i = 0; i < t.childCount; i++) BenchDump(t.GetChild(i), depth + 1, sb);
         }
 
-        /// <summary>The first line two texts differ in, or null.</summary>
+        static readonly Dictionary<Texture, string> benchPictures = new Dictionary<Texture, string>();
+        /// <summary>A picture by its name and size, and by its pixels where they can be read (the icons are
+        /// drawn at run time and have no names). What a camera drew is told by its size only.</summary>
+        static string BenchPicture(Texture tex, string sprite)
+        {
+            if (tex == null) return "";
+            if (!benchPictures.TryGetValue(tex, out var s))
+            {
+                s = " [" + tex.name + " " + tex.width + "x" + tex.height;
+                if (tex is Texture2D t2 && t2.isReadable && t2.width <= 256 && t2.height <= 256) s += " " + Hash128.Compute(t2.GetRawTextureData()).ToString().Substring(0, 8);
+                benchPictures[tex] = s += "]";
+            }
+            return s + sprite;
+        }
+
+        /// <summary>EVERY line two texts differ in (with the page it is on), or null. The first 40 are in the
+        /// answer; the whole list is in PSXRacing_bench_differences.txt beside the result.</summary>
         static string BenchDiff(string a, string b)
         {
             if (a == b) return null;
+            var all = BenchDiffs(a, b);
+            var sb = new StringBuilder(all.Count + " line(s) differ:");
+            for (int i = 0; i < Mathf.Min(40, all.Count); i++) sb.Append("\n        ").Append(i + 1).Append(") ").Append(all[i]);
+            if (all.Count > 40) sb.Append("\n        and ").Append(all.Count - 40).Append(" more");
+            System.IO.File.AppendAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Application.dataPath), "PSXRacing_bench_differences.txt"),
+                System.DateTime.Now.ToString("MM-dd HH:mm:ss") + "  " + all.Count + " line(s)\n    " + string.Join("\n    ", all.ToArray()) + "\n");
+            return sb.ToString();
+        }
+
+        static List<string> BenchDiffs(string a, string b)
+        {
             var la = a.Split('\n'); var lb = b.Split('\n');
-            for (int i = 0; i < Mathf.Max(la.Length, lb.Length); i++)
+            System.Func<int, int, bool> same = (p, q) => (p < la.Length ? la[p] : null) == (q < lb.Length ? lb[q] : null);
+            var all = new List<string>();
+            string page = "";
+            int i = 0, j = 0;
+            while (i < la.Length || j < lb.Length)
             {
-                string x = i < la.Length ? la[i] : "(nothing)", y = i < lb.Length ? lb[i] : "(nothing)";
-                if (x != y) return x + "   <>   " + y;
+                if (i + 1 < la.Length && la[i + 1].StartsWith("0 ") && !la[i].StartsWith("0 ") && la[i].Length > 0 && !char.IsDigit(la[i][0])) page = "on \"" + la[i] + "\": ";
+                if (same(i, j)) { i++; j++; continue; }
+                // How far each side runs before the two agree again (two lines running).
+                int di = -1, dj = -1;
+                for (int d = 1; d <= 120 && di < 0; d++)
+                    for (int k = 0; k <= d; k++)
+                        if (i + k <= la.Length && j + d - k <= lb.Length && same(i + k, j + d - k) && same(i + k + 1, j + d - k + 1)) { di = k; dj = d - k; break; }
+                if (di < 0) { di = i < la.Length ? 1 : 0; dj = j < lb.Length ? 1 : 0; }
+                // Between, only what is not on both sides (the longest common run of lines is taken out).
+                var common = new int[di + 1, dj + 1];
+                for (int p = di - 1; p >= 0; p--)
+                    for (int q = dj - 1; q >= 0; q--)
+                        common[p, q] = same(i + p, j + q) ? common[p + 1, q + 1] + 1 : Mathf.Max(common[p + 1, q], common[p, q + 1]);
+                var gone = new List<string>(); var come = new List<string>();
+                System.Action pair = () =>
+                {
+                    for (int k = 0; k < Mathf.Max(gone.Count, come.Count); k++) all.Add(page + (k < gone.Count ? gone[k] : "(nothing)") + "   <>   " + (k < come.Count ? come[k] : "(nothing)"));
+                    gone.Clear(); come.Clear();
+                };
+                for (int p = 0, q = 0; p < di || q < dj;)
+                {
+                    if (p < di && q < dj && same(i + p, j + q)) { pair(); p++; q++; }
+                    else if (q >= dj || (p < di && common[p + 1, q] >= common[p, q + 1])) gone.Add(la[i + p++]);
+                    else come.Add(lb[j + q++]);
+                }
+                pair();
+                i += di; j += dj;
             }
-            return "?";
+            return all;
         }
 
         static void BenchDice(int d100, float slip = 0.99f, float hunch = 0f)
@@ -359,6 +429,8 @@ namespace PSXRacing.EditorTools
         static void TestBenchTwoRows()
         {
             Line("TestBenchTwoRows:");
+            var three = BenchDiffs("0 page\n1 a\n1 b\n1 c\n1 d\n1 e\n1 f\n", "0 page\n1 a\n1 X\n1 c\n1 d\n1 NEW\n1 e\n1 Y\n");
+            Check(three.Count == 3, "the comparison of two pages tells every difference, not the first", string.Join(" | ", three.ToArray()));
             string world = BenchWorld(70f);
             foreach (var id in new[] { DamageModel.LampId, DamageModel.PanelId })
             {
