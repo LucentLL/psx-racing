@@ -14,9 +14,49 @@ namespace PSXRacing.EditorTools
     /// what a switch leaves alone, what it costs. Runs in CITYSIM.
     /// PSX_SIM_TILES_FILE = "x z" a line, PSX_SIM_EVERY = every n-th of them, PSX_SIM_PART = k/n, PSX_SIM_OUT, PSX_SIM_TAG.
     ///   -executeMethod PSXRacing.EditorTools.BldgIdent.Run
+    /// PSX_SIM_TRI=1 also writes tri_tag_part.bin: every triangle of the ground's and roads' meshes (tile, mesh, hash of its corners, middle), so
+    /// that two states can be compared triangle by triangle. BldgIdent.Where then says for a list of points ("x z" a line, PSX_SIM_POINTS) how far
+    /// each is from the edge of the nearest pavement (minus: on it).
     /// </summary>
     public static class BldgIdent
     {
+        static readonly string[] TriMeshes = { "ground", "roads", "kerbs", "banks", "barriers", "structure", "rail", "noiseWalls", "guardrails", "water" };
+        static void Tris(BinaryWriter w, int x, int z, int mesh, Mesh m, Vector3 org)
+        {
+            var v = m.vertices; var uv = m.uv; bool hasUv = uv != null && uv.Length == v.Length;
+            for (int s = 0; s < m.subMeshCount; s++)
+            {
+                var ix = m.GetTriangles(s);
+                for (int i = 0; i + 2 < ix.Length; i += 3)
+                {
+                    ulong sum = 0;   // (whatever corner comes first)
+                    for (int k = 0; k < 3; k++)
+                    {
+                        ulong h = 1469598103934665603UL; var q = v[ix[i + k]]; Mix(ref h, Mathf.RoundToInt(q.x * 1000f)); Mix(ref h, Mathf.RoundToInt(q.y * 1000f)); Mix(ref h, Mathf.RoundToInt(q.z * 1000f));
+                        if (hasUv) { Mix(ref h, Mathf.RoundToInt(uv[ix[i + k]].x * 500f)); Mix(ref h, Mathf.RoundToInt(uv[ix[i + k]].y * 500f)); }
+                        sum += h;
+                    }
+                    var c = (v[ix[i]] + v[ix[i + 1]] + v[ix[i + 2]]) / 3f + org;
+                    w.Write((short)x); w.Write((short)z); w.Write((byte)mesh); w.Write((byte)s); w.Write((short)0); w.Write(sum); w.Write(c.x); w.Write(c.y); w.Write(c.z); w.Write(0f);
+                }
+            }
+        }
+
+        public static void Where()
+        {
+            string dir = Env("PSX_SIM_OUT", "simdump"), tag = Env("PSX_SIM_TAG", "x"); var part = Env("PSX_SIM_PART", "0/1").Split('/'); int pk = int.Parse(part[0]), pn = int.Parse(part[1]);
+            var map = CityMap.Get(); var I = System.Globalization.CultureInfo.InvariantCulture; int n = 0;
+            using (var w = new StreamWriter(Path.Combine(dir, $"where_{tag}_{pk}.txt")))
+                foreach (string l in File.ReadLines(Env("PSX_SIM_POINTS", "")))
+                {
+                    if (n++ % pn != pk) continue;
+                    var s = l.Split(' '); var p = new Vector2(float.Parse(s[0], I), float.Parse(s[1], I));
+                    float best = 99f; if (map.NearestRoadPoint(p, 30f, false, out int e, out _, out float d)) best = d - map.edges[e].width * 0.5f;
+                    w.WriteLine(l + " " + best.ToString("0.00", I));
+                }
+            System.Console.WriteLine($"{pk}: {n} points");
+        }
+
         static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
 
         public static void Run()
@@ -29,6 +69,7 @@ namespace PSXRacing.EditorTools
                             .Select(s => s.Split(' ')).Select(s => (x: int.Parse(s[0]), z: int.Parse(s[1]))).ToList();
             var fields = typeof(CityMeshes.TileMeshes).GetFields();
             var sw = System.Diagnostics.Stopwatch.StartNew(); int done = 0;
+            using (var tri = Env("PSX_SIM_TRI", "0") == "1" ? new BinaryWriter(new BufferedStream(File.Create(Path.Combine(dir, $"tri_{tag}_{pk}.bin")), 1 << 20)) : null)
             using (var w = new StreamWriter(Path.Combine(dir, $"ident_{tag}_{pk}.txt")))
                 for (int i = pk; i < tiles.Count; i += pn)
                 {
@@ -40,6 +81,13 @@ namespace PSXRacing.EditorTools
                         if (f.FieldType == typeof(Mesh))
                         {
                             var m = f.GetValue(tm) as Mesh; if (m == null) { sb.Append(' ').Append(f.Name).Append(":-"); continue; }
+                            if (f.Name == "buildings" && Env("PSX_SIM_VERTS", "0") == "1")   // (one tile's building corners as text, to see WHAT differs)
+                            {
+                                var P = m.vertices; var U = m.uv; var C = m.colors32; var I = System.Globalization.CultureInfo.InvariantCulture;
+                                using (var q = new StreamWriter(Path.Combine(dir, $"verts_{tag}_{tiles[i].x}_{tiles[i].z}.txt")))
+                                    for (int k = 0; k < P.Length; k++) q.WriteLine(string.Format(I, "{0:R} {1:R} {2:R} {3:R} {4:R} {5},{6},{7},{8}", P[k].x, P[k].y, P[k].z, U.Length > k ? U[k].x : 0f, U.Length > k ? U[k].y : 0f, C.Length > k ? C[k].r : 0, C.Length > k ? C[k].g : 0, C.Length > k ? C[k].b : 0, C.Length > k ? C[k].a : 0));
+                            }
+                            int tk = System.Array.IndexOf(TriMeshes, f.Name); if (tri != null && tk >= 0) Tris(tri, tiles[i].x, tiles[i].z, tk, m, tm.origin);
                             ulong h = 1469598103934665603UL; long t = 0;
                             foreach (var q in m.vertices) { Mix(ref h, q.x); Mix(ref h, q.y); Mix(ref h, q.z); }
                             foreach (var q in m.uv) { Mix(ref h, q.x); Mix(ref h, q.y); }
