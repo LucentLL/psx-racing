@@ -17,7 +17,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         /// <summary>PSX_CITY_SMALLBLDG3, by letter: h the houses and churches, s the strip centres (fronts, walls, canopies, signs,
-        /// restaurants), g the filling stations' places (CityStations.CanopyOn); "1" all, "0" or nothing none. Each may ship without
+        /// restaurants), g the filling stations' places (CityStations.CanopyOn), f the heights that are feet (CityMeshes.Feet.cs); "1" all, "0" or nothing none. Each may ship without
         /// the others.</summary>
         const string Sb3Default = "0";
         static bool Sb3Letter(char c)

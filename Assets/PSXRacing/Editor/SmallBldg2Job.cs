@@ -45,6 +45,7 @@ namespace PSXRacing.EditorTools
             {
                 // (letter g) the stations are read with the map: NEW reads it again
                 CityStations.CanopyOn = true;
+                CityMeshes.SmallBldg3Feet = System.Environment.GetEnvironmentVariable("PSX_SB3_JOB_FEET") != "0";   // (letter f: heights that are feet)
                 typeof(CityMap).GetField("loaded", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).SetValue(null, null);
                 Debug.Log($"[SmallBldg2] NEW's map read again with the stations of letter g: {CityMap.Get().stations.Length}; {CityMap.Get().lots.Length} lots");
             }
