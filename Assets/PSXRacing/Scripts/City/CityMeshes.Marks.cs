@@ -1095,20 +1095,23 @@ namespace PSXRacing.City
             float d0 = t.TrimAt(e, e.a) + 1f, d1 = e.length - t.TrimAt(e, e.b) - 1f;
             if (sLo < d0 || sHi > d1) { MarkStats.groupsSkipped++; return false; }
             float sMidG = 0.5f * (sLo + sHi), shMid = LineModel.ShiftAt(e, sMidG);
-            // (ROADSALL) the lane plan's kerb line and lane shift are not a taper of the lanes: taken out of the test (0 with the plan off)
+            // (ROADSALL) the lane plan's own slow shift is not a taper of the lanes: taken out of the test, the glyph follows it (0 with the plan off)
             float plMid = LineModel.PlanShift(e, sMidG);
             for (float s = sLo; s <= sHi + 1e-3f; s += 1f)
             {
                 float sc = Mathf.Min(s, sHi);
                 LineModel.Extents(e, sc, out float eM, out float eP);
-                float plSh = 0f;
-                if (SurveyLanesOn) { LineModel.PlanPart(e, sc, out float plM, out float plP, out plSh); eM += plSh - plM; eP -= plSh + plP; }
+                float plSh = SurveyLanesOn ? LineModel.PlanShift(e, sc) : 0f;
                 // (a left-turn pocket beside the lanes is not a change of theirs)
                 float pkW = PocketWidthAt(e, sc);
                 // (round J2) the through alignment's held shift moves the whole lane band, no lane's width: under it a
                 // lane runs at full width (its taper is a shift change: the test below still skips that)
                 float thr = JunctionFix.ThruOn ? LineModel.ThruShiftAt(e, sc) : 0f;
                 eM += thr; eP -= thr;
+                // (LANES-4) on a planned edge the pavement is the survey's, not the rule's: "full width" is asked of the LANES (their
+                // own frame, the plan's and the line model's shift taken out). (ROADSALL-11) this is LANES' test; the round 8 merge had
+                // kept an older one (Extents less PlanPart) that no longer added up: 2,711 arrow groups in the city fell to 1,391
+                if (e.plan != null) { LineModel.ExtentsBefore(e, sc, out eM, out eP); float shs = LineModel.ShiftAt(e, sc); eM += shs; eP += pkW - shs; }
                 if ((e.lmPlus != 0f || e.lmMinus != 0f) && (Mathf.Abs(eM - e.lmMinus) > 1e-3f || Mathf.Abs(eP - pkW - e.lmPlus) > 1e-3f))
                 { MarkStats.groupsSkipped++; return false; }
                 if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f || (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; return false; }

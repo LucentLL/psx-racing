@@ -79,6 +79,7 @@ namespace PSXRacing.EditorTools
         public sealed class FcRes
         {
             public float gapM, overM2, stepM, c1M, f1M, f2M, raisedM2, seamM, bleedM; public int c2, c3, d, e1, e2, e3, tris, comps;
+            public int islN, arrows; public float islM2, medM2, walkM2; public StringBuilder islAt = new StringBuilder();   // (ROADSALL) what must still be there: CityRefSpots.Keep
             public StringBuilder at = new StringBuilder();
             public float Score => Mathf.Min(gapM / 0.25f, 6f) + Mathf.Min(overM2 / 0.5f, 6f) + Mathf.Min(stepM / 0.5f, 6f) + Mathf.Min(c1M / 0.5f, 6f) + Mathf.Min(c2 * 2f, 6f)
                 + Mathf.Min(c3 * 2f, 6f) + Mathf.Min(d * 1.5f, 6f) + Mathf.Min((e1 + e2 + e3) * 1.5f, 6f) + Mathf.Min(f1M / 2f, 4f) + Mathf.Min(raisedM2 / 0.25f, 6f) + Mathf.Min(seamM / 2f, 4f);
@@ -494,6 +495,8 @@ namespace PSXRacing.EditorTools
 
             if (fcRows != null) FcRowOverlaps(map, pl, N, half, c, jx, jz, In);   // (LINEFIX-4) a row a patch of doubled pavement
 
+            FcKeep(map, pl, N, half, c, jx, jz, res);   // (ROADSALL) islands, medians, kerbs and arrows still there
+
             // ---- paint pieces ----
             var cN = new List<int>(); var cCol = new List<byte>(); var cStart = new List<int>(); var cells = new List<int>();
             var contact = new HashSet<long>();
@@ -796,7 +799,7 @@ namespace PSXRacing.EditorTools
         }
 
         // ------------------------------------------------------------------ the run
-        static readonly string FcHeader = "id\tkind\tnode\tx\tz\tr\tscore\ta_gap_m\tb_over_m2\tb_step_m\tc1_stack_m\tc2_wy\tc3_close\td_ends\te1_cycle\te2_cut\te3_double\tf1_surf_m\tf2_grain_m\tg_raised_m2\th_seam_m\ti_bleed_m\ttris\tpieces\twhere\n";
+        static readonly string FcHeader = "id\tkind\tnode\tx\tz\tr\tscore\ta_gap_m\tb_over_m2\tb_step_m\tc1_stack_m\tc2_wy\tc3_close\td_ends\te1_cycle\te2_cut\te3_double\tf1_surf_m\tf2_grain_m\tg_raised_m2\th_seam_m\ti_bleed_m\ttris\tpieces\twhere\tisl_n\tisl_m2\tmed_m2\twalk_m2\tarrows\tisl_at\n";
 
         public static void RunFaultCensus()
         {
@@ -933,8 +936,8 @@ namespace PSXRacing.EditorTools
                     try { sw.Restart(); r = FcAnalyze(map, pl, TileAt); }
                     catch (Exception ex) { log.AppendLine($"  {pl.id}: FAILED {ex.GetType().Name} {ex.Message}"); r = new FcRes(); }
                     judgeMs += sw.Elapsed.TotalMilliseconds;
-                    tsv.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5:0.0}\t{6:0.00}\t{7:0.00}\t{8:0.000}\t{9:0.00}\t{10:0.00}\t{11}\t{12}\t{13}\t{14}\t{15}\t{16}\t{17:0.00}\t{18:0.00}\t{19:0.000}\t{20:0.00}\t{24:0.00}\t{21}\t{22}\t{23}\n",
-                        pl.id, pl.kind, pl.node, pl.p.x, pl.p.y, pl.r, r.Score, r.gapM, r.overM2, r.stepM, r.c1M, r.c2, r.c3, r.d, r.e1, r.e2, r.e3, r.f1M, r.f2M, r.raisedM2, r.seamM, r.tris, r.comps, r.at.ToString().Trim(), r.bleedM));
+                    tsv.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5:0.0}\t{6:0.00}\t{7:0.00}\t{8:0.000}\t{9:0.00}\t{10:0.00}\t{11}\t{12}\t{13}\t{14}\t{15}\t{16}\t{17:0.00}\t{18:0.00}\t{19:0.000}\t{20:0.00}\t{24:0.00}\t{21}\t{22}\t{23}\t{25}\t{26:0.0}\t{27:0.0}\t{28:0.0}\t{29}\t{30}\n",
+                        pl.id, pl.kind, pl.node, pl.p.x, pl.p.y, pl.r, r.Score, r.gapM, r.overM2, r.stepM, r.c1M, r.c2, r.c3, r.d, r.e1, r.e2, r.e3, r.f1M, r.f2M, r.raisedM2, r.seamM, r.tris, r.comps, r.at.ToString().Trim(), r.bleedM, r.islN, r.islM2, r.medM2, r.walkM2, r.arrows, r.islAt.ToString().Trim()));
                     if (++done % 500 == 0)
                     {
                         Debug.Log($"[FC] {done} of {places.Count} places, {built} tiles, {clock.Elapsed.TotalSeconds:0} s");
@@ -959,6 +962,7 @@ namespace PSXRacing.EditorTools
                 log.AppendLine(string.Format(inv, "  cost: {1} tiles built: roads mesh (render + collider) {0} triangles, tile-cache records {2:0.0} MB ({3} not encoded)", fcTriSum, built, fcCacheBytes / 1048576.0, fcCacheFail));
                 log.AppendLine("  rail yards met (x z kept-triangles): " + string.Join(" | ", CityMeshes.OpYardSpots.Select(v => string.Format(inv, "{0:0} {1:0} {2:0}", v.x, v.y, v.z))));
                 log.AppendLine("  level crossings met (x z): " + string.Join(" | ", CityMeshes.OpCrossSpots.Select(v => string.Format(inv, "{0:0} {1:0}", v.x, v.y))));
+                log.AppendLine(FcArrowsOfCity(map, Path.Combine(dir, "fc_arrows_" + tag + sfx + ".tsv")));
                 log.AppendLine("FC OK");
             }
             catch (Exception ex) { log.AppendLine("FC FAILED " + ex); Debug.LogException(ex); code = 1; }
