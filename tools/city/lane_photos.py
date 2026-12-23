@@ -156,14 +156,105 @@ def part_section(i, e, got, today, widths, stats):
     return s
 
 
-def strip_sections(path, edges, stats, same_width=None, today=None, widths=None):
-    """photolanes_xsec.tsv (one row a stretch: edge, s0, s1, nF, nB with turn lanes, centre 0-4, turnF, turnB, conf ...) -> edge ->
-    section. The game has one line set an edge: the lane count that covers most of the edge, and in it the centre that does."""
+AUX = {}                                                               # edge -> [(s, lanes a ramp or merge zone adds left, right of a -> b)] as the game draws them today (LP_AUX)
+
+
+def aux_table(path):
+    """(LANES-11) The game draws the lane a ramp brings (a merge zone's auxiliary lane) by itself, beside the road's own lanes: Eastway Drive
+    e2306 has three lanes and one of those, four in the photograph; the plan gave it four and one of those. path: the readout
+    CityRefSpots.RunLaneRows makes (edge, s, in, minus, plus, auxL, auxR, lines)."""
+    AUX.clear()
+    if not path or not os.path.exists(path): return
+    for l in open(path, encoding='utf-8'):
+        q = l.rstrip('\r\n').split('\t')
+        if len(q) >= 7 and q[0].isdigit():
+            L, R = float(q[5]), float(q[6])
+            if L >= 2.5 or R >= 2.5: AUX.setdefault(int(q[0]), []).append((float(q[1]), int(L / 3.66 + 0.36), int(R / 3.66 + 0.36)))
+
+
+def strip_rows(path, edges, today=None):
+    """edge -> its rows of photolanes_xsec.tsv (dicts), the lanes a ramp adds taken off where the photograph counted them with the road's own"""
     if not path or not os.path.exists(path): return {}
     by = defaultdict(list); L = [l.rstrip('\r\n') for l in open(path, encoding='utf-8') if l.strip() and l[0] != '#']; head = L[0].split('\t')
     for l in L[1:]:
-        r = dict(zip(head, l.split('\t'))); by[int(r['edge'].lstrip('e'))].append(r)
+        r = dict(zip(head, l.split('\t'))); i = int(r['edge'].lstrip('e'))
+        if i in AUX and today and i < len(edges) and r['nF'].isdigit() and r['nB'].isdigit():
+            f, k, _ = today(i); at = [x for x in AUX[i] if float(r['s0']) - 6.0 <= x[0] <= float(r['s1']) + 6.0]
+            if at:
+                at.sort(key=lambda x: x[1] + x[2]); _, al, ar = at[len(at) // 2]
+                def cut(col, tcol, own, nl, nr):
+                    q = [x for x in (r.get(tcol) or '').split('|') if x]; n = int(r[col])
+                    for _ in range(nr):
+                        if n > max(1, own): n -= 1; q = q[:-1]
+                    for _ in range(nl):
+                        if n > max(1, own): n -= 1; q = q[1:]
+                    r[col] = str(n); r[tcol] = '|'.join(q) or '-'
+                if edges[i]['oneway']: cut('nF', 'turnF', f, al, ar)
+                else: cut('nF', 'turnF', f, 0, ar); cut('nB', 'turnB', k, 0, al)
+        by[i].append(r)
+    return by
+
+
+def narrow_starts(path, edges, sect, sides=None):
+    """(LANES-11) {(edge, end 0 a / 1 b): [(side, lanes, metres)]}: from that end on so many of the lanes the plan gives the road are not
+    there yet (they open at that many metres); side 0 left, 1 right of a -> b, 2 the centre lane. Only for the traffic that leaves that end:
+    a lane that ends before a junction is another matter. sides(edge, end, metres) -> 0 / 1 / None: which kerb the survey has moving out there."""
     out = {}
+    for i, rows in strip_rows(path, edges, TODAY[0] if TODAY else None).items():
+        if i not in sect: continue
+        s, ln, one = sect[i], edges[i]['length'], edges[i]['oneway']; got = []
+        for r in rows:
+            c = (r.get('conf') or '').split(',')
+            if c[0] == 'seen' and r['nF'].isdigit() and r['nB'].isdigit(): got.append((max(0.0, float(r['s0'])), min(ln, float(r['s1'])), int(r['nF']), int(r['nB']), int(r['centre']) if r['centre'].isdigit() else 1, r))
+        if not got: continue
+        for end in (0, 1):
+            if one and end == 1: continue
+            P, col = (s['nF'], 2) if end == 0 else (s['nB'], 3); q = sorted(((g[0] if end == 0 else ln - g[1], g[1] if end == 0 else ln - g[0], g) for g in got), key=lambda x: x[0]); rec = []
+            def reach(short):
+                # the place up to which the road is that narrow: the best balance of metres that say so against metres that do not
+                best, at, bal, far = 7.9, None, 0.0, 0.0
+                for a, b_, g in q:
+                    if a > far + 60.0 and at is None and not (far == 0.0 and gap_ok): break                # nothing seen from this end on
+                    bal += (b_ - a) * (1.0 if short(g) else -1.0); far = b_
+                    if short(g) and bal > best: best, at = bal, b_
+                if at is None: return None
+                nx = [a for a, b_, g in q if a >= at - 0.5 and not short(g)]    # (where the next row has the lane: there it is open)
+                return max(at, min(nx)) if nx and min(nx) - at <= 40.0 else at if nx else None
+            prev = None
+            for n in range(1, P):
+                gap_ok = bool(TODAY and TODAY[0]) and TODAY[0](i)[0 if end == 0 else 1] <= P - n      # (LANES-12) not seen there, but the road is that narrow today: a pocket further on does not begin before the photograph
+                m = reach(lambda g: g[col] <= P - n)
+                if m is None: break
+                if prev is not None: m = min(m, prev)
+                prev = m
+                if m < 15.0 or m > ln - 8.0: continue
+                if one:
+                    fr = next((x[2][5] for x in q if x[1] > m + 1.0 and x[2][2] > P - n), None); t = ((fr or {}).get('turnF') or '').split('|'); k_l = k_r = 0
+                    while k_l < len(t) and t[k_l] == 'l': k_l += 1
+                    while k_r < len(t) - k_l and t[-1 - k_r] == 'r': k_r += 1
+                    sd = None
+                    if k_l + k_r > 0: sd = 1 if k_l == 0 else 0 if k_r == 0 else None
+                    if sd is None and sides: sd = sides(i, end, m)
+                    if sd is None: sd = 1 if k_r > k_l else 0
+                else: sd = 1 if end == 0 else 0
+                rec.append((sd, n, m))
+            # one record a side and step: the count there is of that side's own lanes
+            fin = []; cnt = {0: 0, 1: 0}
+            for sd, n, m in rec: cnt[sd] += 1; fin.append((sd, cnt[sd], m))
+            if s['centre'] in (2, 3) and not one:
+                gap_ok = False; m = reach(lambda g: g[4] not in (2, 3) and g[2] <= s['nF'] and g[3] <= s['nB'])
+                if m is not None and 15.0 <= m <= ln - 8.0: fin.append((2, 1, m))
+            if fin: out[i, end] = fin
+    return out
+
+
+TODAY = []
+
+
+def strip_sections(path, edges, stats, same_width=None, today=None, widths=None):
+    """photolanes_xsec.tsv (one row a stretch: edge, s0, s1, nF, nB with turn lanes, centre 0-4, turnF, turnB, conf ...) -> edge ->
+    section. The game has one line set an edge: the lane count that covers most of the edge, and in it the centre that does."""
+    by = strip_rows(path, edges, today); TODAY[:] = [today]; out = {}
     for i, rows in by.items():
         if i >= len(edges): stats['strip rows refused (another map)'] += 1; continue
         if edges[i]['pname'][:2] not in ('tw', 'ow'): stats['strip rows on freeways, expressways and ramps (their lanes are the merge zones; not used)'] += 1; continue
@@ -249,7 +340,7 @@ def strip_sections(path, edges, stats, same_width=None, today=None, widths=None)
             tF = bits(F, 'turnF', 3, sorted(got, key=lambda g: g[1])); tB = bits(B, 'turnB', 4, sorted(got, key=lambda g: -g[1]))
             if tF == (1 << F) - 1: tF = 0
             if tB == (1 << B) - 1: tB = 0
-        s = dict(prof=TW[n], nF=F, nB=B, centre=c, tF=tF, tB=tB); s['block'] = s if c in (2, 3) or not (tF or tB) else None
+        s = dict(prof=TW[n], nF=F, nB=B, centre=c, tF=tF, tB=tB, painted=sum(g[0] for g in got if g[7]['centre'] != '0') > 0.5 * sum(g[0] for g in got)); s['block'] = s if c in (2, 3) or not (tF or tB) else None
         out[i] = s; stats['strip edges used'] += 1
     return out
 
@@ -258,10 +349,9 @@ def openings(path, edges, sect):
     """{(edge, end 0 a / 1 b): metres from that end where the road first has all the lanes the plan gives it}, where the photographs show
     the road from near its end on (the first 20 m are often the junction's own). Negative (LANES-8): the photograph begins there with every
     lane open, so they open in that length at most."""
-    if not path or not os.path.exists(path): return {}
-    by = defaultdict(list); L = [l.rstrip('\r\n') for l in open(path, encoding='utf-8') if l.strip() and l[0] != '#']; head = L[0].split('\t')
-    for l in L[1:]:
-        r = dict(zip(head, l.split('\t'))); i = int(r['edge'].lstrip('e')); c = (r.get('conf') or '').split(',')
+    by = defaultdict(list)
+    for i, r in ((i, r) for i, rs in strip_rows(path, edges, TODAY[0] if TODAY else None).items() for r in rs):
+        c = (r.get('conf') or '').split(',')
         if i in sect and c[0] == 'seen' and r['nF'].isdigit() and r['nB'].isdigit(): by[i].append((float(r['s0']), float(r['s1']), int(r['nF']), int(r['nB']), int(r['centre']) in (2, 3)))
     out = {}
     for i, (far, m, near) in PARTS.items():
@@ -284,10 +374,9 @@ def centre_pockets(path, edges, now):
     """(LANES-8) {(edge, end 0 a / 1 b): metres before that end where a two-way centre lane is the arriving traffic's own turn lane}, as
     photographed: a row at the end with the road's own lanes and one more, on the arriving side, in the centre lane's place.
     now(i) -> (nF, nB, centre) of the road as the plan leaves it."""
-    if not path or not os.path.exists(path): return {}
-    by = defaultdict(list); L = [l.rstrip('\r\n') for l in open(path, encoding='utf-8') if l.strip() and l[0] != '#']; head = L[0].split('\t'); out = {}
-    for l in L[1:]:
-        r = dict(zip(head, l.split('\t'))); i = int(r['edge'].lstrip('e')); c = (r.get('conf') or '').split(',')
+    by = defaultdict(list); out = {}
+    for i, r in ((i, r) for i, rs in strip_rows(path, edges, TODAY[0] if TODAY else None).items() for r in rs):
+        c = (r.get('conf') or '').split(',')
         if i < len(edges) and c[0] == 'seen' and r['nF'].isdigit() and r['nB'].isdigit(): by[i].append((float(r['s0']), float(r['s1']), int(r['nF']), int(r['nB']), int(r['centre']), r))
     for i, rows in by.items():
         F, B, c = now(i); ln = edges[i]['length']
@@ -365,6 +454,7 @@ def sections(edges, stats, path=None, same_width=None, today=None, widths=None):
         # what the rest of the block has: the same without the bays, unless the centre lane is made of them
         s['block'] = s if s['centre'] in (2, 3) or not r['pockets'].strip() else section(dict(r, pockets=''), edges[i], defaultdict(int))
         out[i] = s; stats['photo rows used'] += 1
+    aux_table(os.environ.get('LP_AUX', ''))
     strips = strip_sections(os.environ.get('LP_STRIPS', ''), edges, stats, same_width, today, widths)     # the strips read road by road speak for more of an edge
     for i, s in strips.items():
         if i in out and (out[i]['prof'], out[i]['nF'], out[i]['nB'], out[i]['centre']) != (s['prof'], s['nF'], s['nB'], s['centre']): stats['edges the two readings differ on (the strip is taken)'] += 1

@@ -86,6 +86,8 @@ namespace PSXRacing.City
         /// The static initialiser below shouts if the table drifts.</summary>
         public const int ProfileCount = 23;
         public static int Count => All.Length;
+        /// <summary>The row of that kind with so many lanes in all, or -1 (LANES-11).</summary>
+        public static int RowOf(Kind kind, int lanes) { for (int i = 0; i < All.Length; i++) if (All[i].kind == kind && All[i].lanes == lanes) return i; return -1; }
 
         static RoadProfiles()
         {

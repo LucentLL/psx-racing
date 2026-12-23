@@ -33,7 +33,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool SurveyLanesOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYLANES") == "1";
-        public static int SlTwoSided, SlDropped, SlGained, SlSkipped, SlShifted, SlSides, SlFloored, SlPlanned, SlSeen, SlHatched; public static double SlMs;
+        public static int SlTwoSided, SlDropped, SlGained, SlSkipped, SlShifted, SlSides, SlFloored, SlPlanned, SlSeen, SlHatched, SlPainted; public static double SlMs;
 
         static byte[] slFrom, slTo, slSet; static bool[] slHasSet; static float[] slS0; static int[] slN, slOff;
         static short[] slL, slR, slSh;
@@ -53,6 +53,9 @@ namespace PSXRacing.City
 
         static readonly Dictionary<int, float> slTurnM = new Dictionary<int, float>(256);
         static readonly Dictionary<int, float> slOpenM = new Dictionary<int, float>(256);
+        /// <summary>(LANES-11, 12-23) A road that starts at a junction with fewer lanes than it has further on, as photographed: at that end so many
+        /// lanes of a side (0 left, 1 right of a -> b, 2 the centre lane) are not there yet, all are m metres from it. LineModel.NarrowStarts.</summary>
+        public static readonly List<(int edge, bool atA, int side, int lanes, float m)> SlNarrow = new List<(int, bool, int, int, float)>(256);
         /// <summary>(LANES-6) Metres from this end of the road where a photograph shows all the lanes the plan gives it (kind 2 of the plan's trailer).</summary>
         public static bool SurveyOpenM(int edge, bool atA, out float m) { m = 0f; if (!SurveyLanesOn || !slOpenM.TryGetValue(edge * 2 + (atA ? 0 : 1), out m)) return false; m = Mathf.Abs(m); return true; }
         /// <summary>(LANES-8) That length is an upper bound: the photograph begins there, with every lane already open.</summary>
@@ -145,7 +148,7 @@ namespace PSXRacing.City
                         for (int k = 0; k < slN[e] + 2; k++) { L.Add(r.ReadInt16()); R.Add(r.ReadInt16()); S.Add(r.ReadInt16()); }
                     }
                     // (LANES-6) after the edges: how far a turn lane's line runs solid, and bays that end inside a piece of road, both as photographed
-                    slTurnM.Clear(); slBays.Clear(); slOpenM.Clear(); slCentre.Clear();
+                    slTurnM.Clear(); slBays.Clear(); slOpenM.Clear(); slCentre.Clear(); SlNarrow.Clear();
                     if (r.BaseStream.Position + 8 <= r.BaseStream.Length && new string(r.ReadChars(4)) == "TRNS")
                         for (int k = r.ReadInt32(); k > 0; k--)
                         {
@@ -153,6 +156,7 @@ namespace PSXRacing.City
                             if (kind == 0) slTurnM[TurnKey(e, traffic == 0, side == 0)] = a1;
                             else if (kind == 2) slOpenM[e * 2 + traffic] = a0 > 0.5f ? -Mathf.Max(0.01f, a1) : a1;   // (s0 1: at most that far)
                             else if (kind == 4) slCentre[e * 2 + traffic] = a1;
+                            else if (kind > 10 && kind < 16) SlNarrow.Add((e, traffic == 0, side, kind - 10, a1));
                             else { if (!slBays.TryGetValue(e, out var bl)) slBays[e] = bl = new List<(bool, bool, float, float)>(2); bl.Add((traffic == 0, side == 0, a0, a1)); }
                         }
                     slL = L.ToArray(); slR = R.ToArray(); slSh = S.ToArray();
@@ -175,7 +179,7 @@ namespace PSXRacing.City
         /// <summary>(1) CityMap's loader calls this after the lane fits and before LineModel.Init: the plan's lane drops.</summary>
         public static void SurveyLanesParse(CityMap map, float[] taprOff)
         {
-            SlDropped = SlGained = SlSkipped = SlTwoSided = SlSeen = SlHatched = 0;
+            SlDropped = SlGained = SlSkipped = SlTwoSided = SlSeen = SlHatched = SlPainted = 0;
             if (!SurveyLanesOn || map == null || map.edges == null || !LanePlanLoaded(map)) return;
             HashSet<int> changed = null;
             foreach (var e in map.edges)
@@ -190,10 +194,11 @@ namespace PSXRacing.City
                 if (seen)
                 {
                     // (LANES-5) the lanes as photographed: the plan's own line set
-                    int q = 5 * e.index, cen = slSet[q + 2], tF = slSet[q + 3], tB = slSet[q + 4]; bool hatch = cen == 3;
+                    int q = 5 * e.index, cen = slSet[q + 2] & 15, tF = slSet[q + 3], tB = slSet[q + 4]; bool hatch = cen == 3, painted = (slSet[q + 2] & 16) != 0;   // (LANES-12) 16: the photograph shows the yellow lines
                     if (slSet[q] + slSet[q + 1] + (cen >= 2 ? 1 : 0) != pr.lanes) { SlSkipped++; continue; }
                     SlSeen++; if (hatch) SlHatched++;
-                    if (to == e.profile && e.hasLset && e.lsNF == slSet[q] && e.lsNB == slSet[q + 1] && e.lsCentre == (hatch ? 2 : cen) && !hatch) continue;
+                    if (to == e.profile && e.hasLset && e.lsNF == slSet[q] && e.lsNB == slSet[q + 1] && e.lsCentre == (hatch ? 2 : cen) && !hatch)
+                    { if (painted && (e.lsFlags & 1) == 0) { e.lsFlags |= 1; SlPainted++; } continue; }
                     e.hasLset = true; e.lsNF = slSet[q]; e.lsNB = slSet[q + 1]; e.lsCentre = (byte)(hatch ? 2 : cen); e.lsHatch = hatch;
                     e.lsTurnOnly = (ushort)(tF | (tB << 8));
                     e.lsFlags = (byte)((e.lsFlags & ~(2 | 4)) | 1 | ((tF & 1) != 0 ? 2 : 0) | ((tB & 1) != 0 ? 4 : 0));
@@ -253,7 +258,7 @@ namespace PSXRacing.City
                     SlTwoSided = extra.Count / 2;
                 }
             }
-            Debug.Log($"[SurveyLanes] lanes: {SlDropped} edges take the plan's lane count ({SlGained} of them gain lanes the survey holds, the rest drop lanes it does not; {SlSkipped} left: their profile moved since the plan; {SlTwoSided} joints open or end a lane on each side); {SlSeen} edges carry the lanes of a photograph, {SlHatched} of them a painted median");
+            Debug.Log($"[SurveyLanes] lanes: {SlDropped} edges take the plan's lane count ({SlGained} of them gain lanes the survey holds, the rest drop lanes it does not; {SlSkipped} left: their profile moved since the plan; {SlTwoSided} joints open or end a lane on each side); {SlSeen} edges carry the lanes of a photograph, {SlHatched} of them a painted median, {SlPainted} get the yellow line it shows");
         }
 
         // ================================================================
