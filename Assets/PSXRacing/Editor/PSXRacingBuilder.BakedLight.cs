@@ -749,7 +749,7 @@ namespace PSXRacing.EditorTools
                         rays += e.Count; cmd.Dispose(); hit.Dispose();
                         for (int i = 0; i < uv.Count; i++) { float x = Mathf.Min(uv[i].x, 1.5f); uv[i] = new Vector2(x, uv[i].y); if (x > 0.02f) lit++; if (x > top) top = x; }
                     }
-                    corners += v.Length; m.SetUVs(2, uv); EditorUtility.SetDirty(m); meshes++;
+                    TnSashes(mf, m, v, uv); corners += v.Length; m.SetUVs(2, uv); EditorUtility.SetDirty(m); meshes++;
                 }
             }
             finally { Object.DestroyImmediate(root); }

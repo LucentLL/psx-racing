@@ -630,6 +630,7 @@ namespace PSXRacing.EditorTools
             return mkDoorU[m.name] = l;
         }
 
+        static int mkNoSteps;
         static List<Vector3> stepCv; static List<int> stepCt;   // the collision mesh of the block at hand
         /// <summary>The doors of the shopfronts the generator made in the building at hand (their sills), for <see cref="MkGenSteps"/>.</summary>
         static readonly List<(Vector3 p, Vector3 dir, Vector3 outN)> mkGenDoors = new List<(Vector3, Vector3, Vector3)>();
@@ -653,7 +654,8 @@ namespace PSXRacing.EditorTools
                 int k = Mathf.CeilToInt((floorY - g) / 0.18f) - 1; if (k == n) break; n = Mathf.Clamp(k, 0, 9);
             }
             if (n < 1 || floorY - g < 0.24f || floorY - g > 1.9f) return false;
-            if (StageCorridor(far.x, far.z, halfW + 1.2f, out _) || OnWorldRoad(far.x, far.z, 0.7f, true)) return false;
+            // (12-23: a private drive or lot along the wall is what these doors open on: steps may stand on its edge where 2.8 m of it stay free)
+            if (StageCorridor(far.x, far.z, halfW + 1.2f, out _) || OnWorldRoad(far.x, far.z, 0.7f, true) && !WorldDriveEdge(far.x, far.z, 2.8f)) { mkNoSteps++; return false; }
             float rise = (floorY - g) / (n + 1), hw = width * 0.5f;
             for (int k = 0; k < n; k++)
             {
@@ -940,11 +942,11 @@ namespace PSXRacing.EditorTools
             mkGenFronts++;
         }
 
-        static void MkCounters() { mkFronts = mkBays = mkCabins = mkInns = mkChurches = mkSkirts = mkStepRuns = mkSashes = mkGenFronts = mkCut = 0; mkTris = 0; mkUse.Clear(); }
+        static void MkCounters() { mkFronts = mkBays = mkCabins = mkInns = mkChurches = mkSkirts = mkStepRuns = mkSashes = mkGenFronts = mkCut = mkNoSteps = 0; mkTris = 0; mkUse.Clear(); }
         static string MkSummary()
         {
             var l = new List<string>(); foreach (var kv in mkUse) if (!kv.Key.StartsWith("own")) l.Add(kv.Key.Replace("mtn_", "").Replace("_kit", "") + " " + kv.Value);
-            return $"THE KIT: {mkFronts} street fronts of {mkBays} shops, {mkCabins} cabins, {mkInns} inn, {mkChurches} churches ({string.Join(", ", l)}); {mkTris} kit triangles; " +
+            return $"THE KIT: {mkFronts} street fronts of {mkBays} shops, {mkCabins} cabins, {mkInns} inn, {mkChurches} churches ({string.Join(", ", l)}); {mkTris} kit triangles, {mkNoSteps} doors with no room for steps; " +
                    $"{mkSkirts} stone foundations, {mkStepRuns} runs of steps, {mkSashes} sashes and {mkGenFronts} built shopfronts in generated walls, {mkCut} shops cut into the hill behind them.";
         }
     }

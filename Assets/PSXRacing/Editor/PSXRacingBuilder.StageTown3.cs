@@ -366,6 +366,14 @@ namespace PSXRacing.EditorTools
             buf.QuadR(roofMat, e2, r1, r0, e3, Vector2.zero, new Vector2(0, rw1 / tile), new Vector2(ru / tile, rw1 / tile), new Vector2(ru / tile, 0));
             buf.QuadR("trim", e1, r1, r0, e0, Vector2.zero, new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0));
             buf.QuadR("trim", e3, r0, r1, e2, Vector2.zero, new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0));
+            // (12-23) it runs on under the roof of the kit's front: the two need not be quite square to each other, and the wall showed red through
+            // the wedge between them (Bat Cave, 11235 and 11530 m left)
+            if (kitWhole && kx1)
+            {
+                const float dn = 0.035f, on = 1.3f; var a0 = Pt(x1 - 0.1f, z0, eave - dn); var a1 = Pt(x1 + on, z0, eave - dn); var b0 = Pt(x1 - 0.1f, zm, ridge - dn); var b1 = Pt(x1 + on, zm, ridge - dn); var c0 = Pt(x1 - 0.1f, z1, eave - dn); var c1 = Pt(x1 + on, z1, eave - dn);
+                float rq = Vector3.Distance(a0, b0) / tile, on2 = (on + 0.1f) / tile;
+                buf.QuadR(roofMat, a0, b0, b1, a1, Vector2.zero, new Vector2(0, rq), new Vector2(on2, rq), new Vector2(on2, 0)); buf.QuadR(roofMat, c1, b1, b0, c0, Vector2.zero, new Vector2(0, rq), new Vector2(on2, rq), new Vector2(on2, 0));
+            }
             // the roof's edges: fascia along the eaves (and a gutter under it), boards up the rakes, a ridge cap
             if (oz0 > 0f) { Town3EdgeBoard(buf, trimKey, e0, e1, -az, 0.20f, 0.03f); Town3EdgeBoard(buf, "downspout", e0 + ax * 0.02f, e1 - ax * 0.02f, -az, 0.10f, 0.11f, 0.08f); }
             if (oz1 > 0f) { Town3EdgeBoard(buf, trimKey, e3, e2, az, 0.20f, 0.03f); Town3EdgeBoard(buf, "downspout", e3 + ax * 0.02f, e2 - ax * 0.02f, az, 0.10f, 0.11f, 0.08f); }
@@ -379,6 +387,7 @@ namespace PSXRacing.EditorTools
             {
                 float u = end < 0 ? x0 : x1;
                 var g0 = Pt(u, z0, eave); var g1 = Pt(u, z1, eave); var g2 = Pt(u, zm, ridge);
+                if (kitWhole && (end < 0 ? kx0 : kx1)) continue;   // (inside, under the kit front's roof)
                 if (end < 0) buf.Tri(gableWall, g1, g0, g2, new Vector2(0, gv0), new Vector2((z1 - z0) / gt, gv0), new Vector2((z1 - z0) / (2f * gt), gv0 + rise / gt));
                 else buf.Tri(gableWall, g0, g1, g2, new Vector2(0, gv0), new Vector2((z1 - z0) / gt, gv0), new Vector2((z1 - z0) / (2f * gt), gv0 + rise / gt));
                 bool party = end < 0 ? partyX0 : partyX1, kitGable = end < 0 ? kx0 : kx1;

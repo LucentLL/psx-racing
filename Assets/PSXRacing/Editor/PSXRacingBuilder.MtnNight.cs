@@ -127,6 +127,22 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>Every sash of the kit's window sheet its own number (UV2.y, 1 to 63 of 64) for PSX/Lit's choice of the lit ones: both halves of a
+        /// window have one and the same box, so they get the same.</summary>
+        static void TnSashes(MeshFilter mf, Mesh m, Vector3[] v, List<Vector2> uv)
+        {
+            var r = mf.GetComponent<MeshRenderer>(); if (r == null) return; var mats = r.sharedMaterials;
+            for (int s = 0; s < m.subMeshCount && s < mats.Length; s++)
+            {
+                if (mats[s] == null || !mats[s].name.Contains("EMIT_windows")) continue; var t = m.GetTriangles(s);
+                for (int i = 0; i + 2 < t.Length; i += 3)
+                {
+                    Vector3 c = Vector3.Min(v[t[i]], Vector3.Min(v[t[i + 1]], v[t[i + 2]])) + Vector3.Max(v[t[i]], Vector3.Max(v[t[i + 1]], v[t[i + 2]]));
+                    float k = (1 + Hash(Mathf.Round(c.x * 8f) + Mathf.Round(c.y * 8f) * 7.3f, Mathf.Round(c.z * 8f)) % 63) / 64f; for (int q = 0; q < 3; q++) uv[t[i + q]] = new Vector2(uv[t[i + q]].x, k);
+                }
+            }
+        }
+
         /// <summary>The flag of <see cref="TnMat"/> stands on materials that other meshes and the older towns share. After the bake: a mesh that wears one
         /// and carries no light of its own gets a row of zeros (without UV2 the shader reads the first UVs: walls that glowed by their bricks'
         /// repeat); and when an older town is built, no material of the scene keeps the flag.</summary>

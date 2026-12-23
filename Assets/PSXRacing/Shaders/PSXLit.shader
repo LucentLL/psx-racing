@@ -2597,7 +2597,7 @@ Shader "PSX/Lit"
                 // luminaires' light rides in tileUV.z (a guide draw is never a
                 // proxy, the only reader of z): no new interpolator
                 if (_NightVtx > 0.5) o.tileUV.z = v.uv2.x;
-                if (_LawnRim.x > 0.5) o.tileUV.x = v.uv2.y;   // (a town's lawn: how far out of it)
+                if (_LawnRim.x > 0.5 || _NightVtx > 1.5) o.tileUV.x = v.uv2.y;   // (a town's lawn: how far out of it; a town's sash: its own number)
                 // THE GUIDE LEGENDS LEAD (signs round 2, the glyph fix): a legend
                 // mosaic's vertex (UV2.y 1) is pulled GUIDE_LEAD_STEPS steps of a
                 // 24-bit depth buffer toward the eye along its own ray - the same
@@ -4638,6 +4638,9 @@ Shader "PSX/Lit"
                     float2 anchor = i.wpos.xz - perU * frac(winUV.x);
                     float2 cell = floor(anchor / WIN_CELL_M);
                     float h = frac(m.g * 7.13 + PSXLitHash(cell + floor(winUV) * float2(131.0, 37.0)));
+                    // (bldgmtn 12-23) a mountain town's sash brings its own number (UV2.y, k / 64): where a repeat's origin lay on a line of the 23 m grid
+                    // each pixel drew its own cell - black specks over a lit window (Chimney Rock village, 7900 m right)
+                    if (_NightVtx > 1.5 && i.tileUV.x > 0.008) h = frac(m.g * 7.13 + floor(i.tileUV.x * 64.0 + 0.5) / 64.0);
                     float shop = step(0.5, m.b);
                     // THE CLOCK'S WINDOWS: the late night's share x the home
                     // factor (was x _PSXNight), a shopfront while it is open

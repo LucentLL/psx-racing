@@ -79,7 +79,9 @@ namespace PSXRacing.EditorTools
                     sum += Mathf.Max(0f, Mathf.Min(cx + h, c + 1f) - Mathf.Max(cx - h, c)) * Mathf.Max(0f, Mathf.Min(cz + h, r + 1f) - Mathf.Max(cz - h, r));
                 }
             f = sum / (4f * h * h);
-            if (f > 0f && (own && StageCorridor(worldKeepX0 + gx * LawnStep, worldKeepZ0 + gz * LawnStep, halfW + 1.9f, out _) || !own && NearStreet(worldKeepX0 + gx * LawnStep, worldKeepZ0 + gz * LawnStep, 1.7f))) f = 0f;
+            // it has thinned out where the gravel shoulder begins
+            if (f > 0f && own && StageCorridor(worldKeepX0 + gx * LawnStep, worldKeepZ0 + gz * LawnStep, halfW + 3.5f, out RoadFoot rf)) f = Mathf.Min(f, Mathf.Clamp01((rf.d - halfW - 1.9f) / 1.6f));
+            else if (f > 0f && !own && NearStreet(worldKeepX0 + gx * LawnStep, worldKeepZ0 + gz * LawnStep, 1.7f)) f = 0f;
             return lwF[k] = f;
         }
 
@@ -93,8 +95,14 @@ namespace PSXRacing.EditorTools
                     int gx = c * LawnSub + i, gz = r * LawnSub + j;
                     float a = LwCover(gx, gz, halfW, own), b = LwCover(gx + 1, gz, halfW, own), d = LwCover(gx + 1, gz + 1, halfW, own), e = LwCover(gx, gz + 1, halfW, own);
                     if (Mathf.Max(Mathf.Max(a, b), Mathf.Max(d, e)) < 0.22f) continue;   // (past the last tuft)
-                    // (it runs in under the edge of a walk or a path, a hand below its top)
-                    Vector3 At(int hx, int hz, float f) => lwTaken.Contains(LwKey(hx, hz)) ? new Vector3(worldKeepX0 + hx * LawnStep, T3LawnG(hx * 2, hz * 2) - 0.01f, worldKeepZ0 + hz * LawnStep) : T3LawnV(hx, hz, Mathf.Lerp(0.012f, 0.05f, Mathf.Clamp01((f - 0.25f) / 0.4f)));
+                    // over the ground at the corner, and over a ridge half way to a neighbour that is lawn too (over one toward its edge - the crest of the
+                    // gravel shoulder - it stood up in humps); it runs in under the edge of a walk or a path, a hand below its top
+                    Vector3 At(int hx, int hz, float f)
+                    {
+                        float y = T3LawnG(hx * 2, hz * 2), x = worldKeepX0 + hx * LawnStep, z = worldKeepZ0 + hz * LawnStep, up = 0f; if (lwTaken.Contains(LwKey(hx, hz))) return new Vector3(x, y - 0.01f, z);
+                        if (f > 0.55f) for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if ((dx != 0 || dz != 0) && LwCover(hx + dx, hz + dz, halfW, own) > 0.55f) up = Mathf.Max(up, T3LawnG(hx * 2 + dx, hz * 2 + dz) - (y + T3LawnG(hx * 2 + 2 * dx, hz * 2 + 2 * dz)) * 0.5f);
+                        return new Vector3(x, y + Mathf.Lerp(0.012f, 0.05f, Mathf.Clamp01((f - 0.25f) / 0.4f)) + Mathf.Min(up, 0.3f), z);
+                    }
                     if (lwTaken.Contains(LwKey(gx, gz)) && lwTaken.Contains(LwKey(gx + 1, gz)) && lwTaken.Contains(LwKey(gx + 1, gz + 1)) && lwTaken.Contains(LwKey(gx, gz + 1))) continue;
                     Vector3 sw = At(gx, gz, a), se = At(gx + 1, gz, b), ne = At(gx + 1, gz + 1, d), nw = At(gx, gz + 1, e);
                     int v = buf.v.Count; Vector2 U(Vector3 p) => new Vector2(p.x / LwRepeat, p.z / LwRepeat);

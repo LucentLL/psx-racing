@@ -69,6 +69,27 @@ namespace PSXRacing.EditorTools
             return true;
         }
 
+        /// <summary>On service drives and lots alone, near an edge, with <paramref name="free"/> m of the drive left beside it.</summary>
+        static bool WorldDriveEdge(float x, float z, float free)
+        {
+            bool Bad(string cls, float w, float d) => d < w * 0.5f + 0.7f && (cls != "service" && cls != "driveway" && cls != "parking_aisle" || d + w * 0.5f < free);
+            if (sideHash != null && SideNear(x, z, 14f, out SideRoad sr, out _, out float lat, out _) && Bad(sr.r.cls, sr.r.w, Mathf.Abs(lat))) return false;
+            foreach (var rs in new[] { world?.roads, world?.streets })
+            {
+                if (rs == null) continue;
+                foreach (var r in rs)
+                {
+                    if (r.xz == null || r.xz.Length < 4) continue; float best = 1e9f;
+                    for (int i = 0; i + 3 < r.xz.Length; i += 2)
+                    {
+                        float ax = r.xz[i], az = r.xz[i + 1], dx = r.xz[i + 2] - ax, dz = r.xz[i + 3] - az, L2 = dx * dx + dz * dz, t = L2 > 1e-6f ? Mathf.Clamp01(((x - ax) * dx + (z - az) * dz) / L2) : 0f, ex = ax + dx * t - x, ez = az + dz * t - z; best = Mathf.Min(best, ex * ex + ez * ez);
+                    }
+                    if (Bad(r.cls, r.w, Mathf.Sqrt(best))) return false;
+                }
+            }
+            return true;
+        }
+
         /// <summary>On a mapped side road or street of the town (within <paramref name="margin"/> of its edge)?</summary>
         static bool OnWorldRoad(float x, float z, float margin, bool pavedOnly = false)
         {
