@@ -10,6 +10,41 @@ namespace PSXRacing.LifeSim
     /// </summary>
     public partial class LifeHomeScreen
     {
+        /// <summary>The two cars, between the words and the car picker: theirs on the stage where there is the height for it, and the figures that decide the race.</summary>
+        void BoardMatch(BlacklistRival who, OwnedCar me, float x, float y, float w, float foot)
+        {
+            const float RowH = 25f, Head = 24f;
+            var them = Blacklist.ResolveCar(who);
+            var mine = me != null ? CarCatalog.Get(me.specId) : null;
+            float free = y - foot, table = Head + 3f * RowH;
+            if (them == null || free < table) return;
+            float stage = free - table - 8f;
+            if (stage >= 90f)
+            {
+                var p = CdPanel("RivalCar", x, y, w, stage);
+                Viewer.Show(them);
+                if (Viewer.Shown != null) Viewer.AttachStudio(p);
+                y -= stage + 6f;
+            }
+            else y -= (free - table) * 0.5f;
+            float a = x + w * 0.30f, b = x + w * 0.65f, cw = w * 0.35f - 6f;
+            EvLine(who.alias, 20, a, y, cw, Head, MenuKit.Accent);
+            EvLine("YOU", 20, b, y, cw, Head, MenuKit.Accent);
+            y -= Head;
+            int hp = CarSpec.ToHp(them.hp), kg = them.kg;
+            int myHp = mine != null ? CarSpec.ToHp(Upgrades.EffectiveHp(me, mine)) : 0, myKg = mine != null ? Upgrades.EffectiveKg(me, mine) : 0;
+            void Row(string what, string theirs, string yours, bool better)
+            {
+                EvLine(what, 20, x, y, w * 0.30f, RowH, EvSilver, TextAnchor.MiddleLeft, false);
+                EvLine(theirs, 22, a, y, cw, RowH, Color.white);
+                EvLine(mine != null ? yours : "NO CAR", 22, b, y, cw, RowH, mine != null && better ? MenuKit.Good : Color.white);
+                y -= RowH;
+            }
+            Row("POWER", hp + " HP", myHp + " HP", myHp > hp);
+            Row("WEIGHT", Upgrades.WeightText(kg).ToUpperInvariant(), Upgrades.WeightText(myKg).ToUpperInvariant(), myKg < kg);
+            Row("DRIVE", them.drv, mine != null ? mine.drv : "", false);
+        }
+
         void BuildRivalCards()
         {
             const float G = 14f, R = 5f;
@@ -49,7 +84,7 @@ namespace PSXRacing.LifeSim
                     float pw = CdPillW("CAN CALL YOU OUT");
                     if (pw < cw * 0.6f) { CdPill(null, "CAN CALL YOU OUT", cx + cw, ry - (rh - 24f) * 0.5f, StNoneBg, 24f); cw -= pw + 8f; }
                 }
-                EvLine(carName, 20, cx, ry, cw, rh, ink, TextAnchor.MiddleLeft, false, null, 0.90f);
+                EvLine(CarNameFor(carName, 20, cw), 20, cx, ry, cw, rh, ink, TextAnchor.MiddleLeft, false, null, 0.90f);
                 ry -= rh + R;
             }
 
@@ -96,7 +131,12 @@ namespace PSXRacing.LifeSim
                 float buttons = live ? bh * 0.8f + 8f : 0f;                    // WALK AWAY under it
                 by += buttons;
                 float pickTop = by + 10f + pickH;
-                if (ty - pickTop > 30f) CdPara(null, said, ix, ty - 4f, iw, no != null ? EvSilver : MenuKit.Accent);
+                if (ty - pickTop > 30f)
+                {
+                    CdPara(null, said, ix, ty - 4f, iw, no != null ? EvSilver : MenuKit.Accent);
+                    int saidLines = Mathf.CeilToInt(EvTextW(said, 20, false) * 1.06f / iw);
+                    BoardMatch(who, me, ix, ty - 10f - saidLines * 24f, iw, pickTop + 10f);
+                }
                 CarPicker("bl_car", ix, pickTop, iw, pickH, c => CarStays(c, LifeRules.RequiredFuelPct(road, c)), "READY");
                 if (live)
                 {

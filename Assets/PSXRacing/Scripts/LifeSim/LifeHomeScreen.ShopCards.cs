@@ -240,7 +240,7 @@ namespace PSXRacing.LifeSim
                 if (car.id == garageCarId) CdFrame("Mine_" + i, rx, ry, rw, rh, MenuKit.Accent, CdPanelBg);
                 else CdPanel("Mine_" + i, rx, ry, rw, rh);
                 EvRound(body, "CarPaint", rx + 12f, ry - (rh - 22f) * 0.5f, 32f, 22f, PaintOf(CarCatalog.Get(car.specId), car), 5f);
-                float bw = Mathf.Min(170f, rw * 0.34f), bh = Mathf.Min(rh - 8f, 46f), bx = rx + rw - bw - 6f, by = ry - (rh - bh) * 0.5f, tx = rx + 54f, tw = rw - bw - 72f;
+                float bw = Mathf.Min(two ? 170f : 140f, rw * 0.34f), bh = Mathf.Min(rh - 8f, 46f), bx = rx + rw - bw - 6f, by = ry - (rh - bh) * 0.5f, tx = rx + 54f, tw = rw - bw - 72f;
                 int owes = CarMarket.LoanPayoff(S, car.id);
                 string worth = "WORTH " + MenuKit.Money(CarMarket.CarValue(car)) + (owes > 0 ? ", OWES " + MenuKit.Money(owes) : "");
                 var ink = car.id == S.activeCar ? MenuKit.Accent : Color.white;
@@ -253,7 +253,7 @@ namespace PSXRacing.LifeSim
                 {
                     worth = MenuKit.Money(CarMarket.CarValue(car)) + (owes > 0 ? ", OWES " + MenuKit.Money(owes) : "");
                     float ww = Mathf.Min(tw * 0.55f, Mathf.Ceil(EvTextW(worth, 20, false) * 0.86f) + 4f);
-                    EvLine(car.displayName, 22, tx, ry, tw - ww - 8f, rh, ink);
+                    EvLine(CarNameFor(car.displayName, 22, tw - ww - 8f), 22, tx, ry, tw - ww - 8f, rh, ink);
                     EvLine(worth, 20, tx + tw - ww, ry, ww, rh, EvSilver, TextAnchor.MiddleRight, false, null, 0.86f);
                 }
                 var ad = S.carAds.Find(a => a.carId == car.id);

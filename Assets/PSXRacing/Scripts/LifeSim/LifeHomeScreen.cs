@@ -1095,7 +1095,7 @@ namespace PSXRacing.LifeSim
             var view = MenuKit.Rect(root, "View", new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(30f, -86f), new Vector2(ViewW, ViewH), new Color(0f, 0f, 0f, 0.55f));
             Viewer.Show(spec);
-            Viewer.AttachTo(view);
+            if (Showroom.On) Viewer.AttachStudio(view); else Viewer.AttachTo(view);
             MenuKit.Label(root, "drag to turn it", 13, new Vector2(0f, 1f),
                 new Vector2(30f, -86f - ViewH - 4f), TextAnchor.MiddleLeft, MenuKit.Dim, ViewW, height: 20f)
                 .raycastTarget = false;
@@ -3266,10 +3266,11 @@ namespace PSXRacing.LifeSim
                 // same reason the bars carry words: see DrawBar.
                 float worst = Mathf.Min(Mathf.Min(owned.engine, owned.tires),
                                         Mathf.Min(owned.carHP, owned.paint));
+                bool hurt = KnownFaults(owned) > 0;   // (a car with a known fault is never MINT)
                 MenuKit.Label(rt, S.debugMode ? Mathf.RoundToInt(worst) + "%"
-                                              : LifeRules.ConditionLabel(worst),
+                                              : hurt ? "FAULT" : LifeRules.ConditionLabel(worst),
                     16, new Vector2(1f, 0.5f), new Vector2(-edge, 10f), TextAnchor.MiddleRight,
-                    worst > 60f ? MenuKit.Good : worst > 30f ? MenuKit.Accent : MenuKit.Bad,
+                    hurt ? MenuKit.Bad : worst > 60f ? MenuKit.Good : worst > 30f ? MenuKit.Accent : MenuKit.Bad,
                     condW, height: 22f);
 
                 int known = KnownFaults(owned);
@@ -3330,13 +3331,13 @@ namespace PSXRacing.LifeSim
             if (owned != null && spec != null)
             {
                 var worn = Paint.DefFor(spec);
-                if (worn != null && worn.SkinCount > 0) return Paint.ColorOf(worn, Paint.SkinFor(owned, spec, worn));
+                if (worn != null && worn.SkinCount > 0) return Paint.SwatchOf(worn, Paint.SkinFor(owned, spec, worn));
             }
             if (owned != null && !string.IsNullOrEmpty(owned.paintSkin))
             {
                 var def = Paint.DefFor(spec);
                 int skin = Paint.IndexOf(def, owned.paintSkin);
-                if (skin >= 0) return Paint.ColorOf(def, skin);
+                if (skin >= 0) return Paint.SwatchOf(def, skin);
             }
             if (spec != null && !string.IsNullOrEmpty(spec.color) &&
                 ColorUtility.TryParseHtmlString(spec.color, out var c))
@@ -3350,7 +3351,7 @@ namespace PSXRacing.LifeSim
             {
                 var def = Paint.DefFor(null);
                 if (def != null && def.SkinCount > 0)
-                    return Paint.ColorOf(def, Paint.SkinFor(owned, null, def));
+                    return Paint.SwatchOf(def, Paint.SkinFor(owned, null, def));
             }
             return new Color(0.45f, 0.45f, 0.5f, 1f);
         }
@@ -3454,8 +3455,8 @@ namespace PSXRacing.LifeSim
             Row("ODOMETER", car.odoMiles.ToString("N0") + " mi");
             // a word, not the save's figure, as every bar (DrawBar); the figure in DEBUG
             string Cond(float v) => S.debugMode ? Mathf.RoundToInt(v) + "%" : LifeRules.ConditionLabel(v).ToUpperInvariant();
-            Row("ENGINE", car.engineBlown ? "DESTROYED" : Cond(car.engine));
-            Row("BODY", Cond(car.carHP));
+            Row("ENGINE", car.engineBlown ? "DESTROYED" : CarBars.Fault(car, CarBars.Part.Engine) ? "FAULT" : Cond(car.engine));
+            Row("BODY", CarBars.Fault(car, CarBars.Part.Body) ? "FAULT" : Cond(car.carHP));
         }
 
         /// <summary>
@@ -3496,7 +3497,8 @@ namespace PSXRacing.LifeSim
             var panel = MenuKit.Rect(viewParent != null ? viewParent : body, "CarViewPanel",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
                 new Vector2(centreX, y), new Vector2(w, height), new Color(0f, 0f, 0f, 0.6f));
-            Viewer.AttachTo(panel);
+            // (MENUS-1222: the studio's sharp picture; the 320 x 200 one showed its pixels beside sharp letters)
+            if (Showroom.On) Viewer.AttachStudio(panel); else Viewer.AttachTo(panel);
             // A gold hairline round the viewport. Without it a dark panel on a
             // dark page reads as blank space, which is how a player scrolls
             // straight past their own car and reports that the garage does not
@@ -3722,7 +3724,7 @@ namespace PSXRacing.LifeSim
             int known = KnownFaults(car);
             MenuKit.Label(body,
                 (S.debugMode ? "CONDITION " + Mathf.RoundToInt(worst) + "%"
-                             : "CONDITION " + LifeRules.ConditionLabel(worst)) + "  ·  " +
+                             : "CONDITION " + (known > 0 ? "FAULT" : LifeRules.ConditionLabel(worst))) + "  ·  " +
                 (known > 0 ? known + " known fault" + (known == 1 ? "" : "s") : "no known faults"),
                 MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(tx, ty), TextAnchor.MiddleLeft,
                 known > 0 || worst <= 30f ? MenuKit.Bad : worst > 60f ? MenuKit.Good : MenuKit.Accent,
@@ -3833,13 +3835,13 @@ namespace PSXRacing.LifeSim
                     TextAnchor.MiddleLeft, MenuKit.Bad, 200f, height: 20f, bold: true);
                 ty -= 20f;
             }
-            else CompactBar("ENGINE", car.engine, tx, tw, ref ty);
-            CompactBar("COOLING", CoolingModel.Health(car), tx, tw, ref ty);
-            CompactBar("TIRES", car.tires, tx, tw, ref ty);
-            CompactBar("BODY", car.carHP, tx, tw, ref ty);
-            CompactBar("PAINT", car.paint, tx, tw, ref ty);
+            else CompactBar("ENGINE", car.engine, tx, tw, ref ty, fault: CarBars.Fault(car, CarBars.Part.Engine));
+            CompactBar("COOLING", CarBars.Cooling(car), tx, tw, ref ty, fault: CarBars.Fault(car, CarBars.Part.Cooling));
+            CompactBar("TIRES", car.tires, tx, tw, ref ty, fault: CarBars.Fault(car, CarBars.Part.Tires));
+            CompactBar("BODY", car.carHP, tx, tw, ref ty, fault: CarBars.Fault(car, CarBars.Part.Body));
+            CompactBar("PAINT", car.paint, tx, tw, ref ty, fault: CarBars.Fault(car, CarBars.Part.Paint));
             // R0b: a word, not a percentage - no cooling figure outside inspection.
-            CompactBar("COOLANT", car.coolant, tx, tw, ref ty);
+            CompactBar("COOLANT", car.coolant, tx, tw, ref ty, word: CarBars.LevelWord(car.coolant));
             CompactBar("FUEL", car.fuel, tx, tw, ref ty, exact: true);
             y = (hero ? ty : Mathf.Min(ty, y - viewH - 22f)) - 8f;
             }
@@ -4014,8 +4016,9 @@ namespace PSXRacing.LifeSim
         }
 
         /// <summary>A condition bar small enough to sit beside the car.</summary>
-        void CompactBar(string label, float value, float x, float w, ref float y, bool exact = false)
+        void CompactBar(string label, float value, float x, float w, ref float y, bool exact = false, bool fault = false, string word = null)
         {
+            if (fault) { value = 20f; word = "FAULT"; }   // MENUS-1222 (CarBars): a part with a known fault, one red segment
             const float NameW = 108f, ReadW = 86f;
             float trackW = Mathf.Min(300f, w - NameW - ReadW - 8f);
             MenuKit.Label(body, label, 14, new Vector2(0.5f, 1f), new Vector2(x, y),
@@ -4023,7 +4026,7 @@ namespace PSXRacing.LifeSim
             var track = MenuKit.Rect(body, "bar", new Vector2(0.5f, 1f), new Vector2(0f, 1f),
                 new Vector2(x + NameW, y - 4f), new Vector2(trackW, 12f), new Color(0f, 0f, 0f, 0.5f));
             Color c = value > 60f ? MenuKit.Good : value > 30f ? MenuKit.Accent : MenuKit.Bad;
-            bool figures = exact || S.debugMode;
+            bool figures = (exact || S.debugMode) && !fault;
             if (figures)
                 MenuKit.Rect(track, "fill", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
                     new Vector2(1f, 0f), new Vector2((trackW - 2f) * Mathf.Clamp01(value / 100f), 10f), c);
@@ -4037,7 +4040,7 @@ namespace PSXRacing.LifeSim
                     MenuKit.Rect(track, "seg", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
                         new Vector2(1f + i * (seg + Gap), 0f), new Vector2(seg, 10f), c);
             }
-            MenuKit.Label(body, figures ? Mathf.RoundToInt(value) + "%" : LifeRules.ConditionLabel(value), 14,
+            MenuKit.Label(body, figures ? Mathf.RoundToInt(value) + "%" : word ?? LifeRules.ConditionLabel(value), 14,
                 new Vector2(0.5f, 1f), new Vector2(x + NameW + trackW + 8f, y), TextAnchor.MiddleLeft, c, ReadW, height: 20f);
             y -= 20f;
         }
@@ -6914,7 +6917,7 @@ namespace PSXRacing.LifeSim
                     picked ? new Color(0.42f, 0.34f, 0.10f, 1f) : (Color?)null);
                 var rt = (RectTransform)chip.transform;
                 var sw = MenuKit.Rect(rt, "Chip", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
-                    new Vector2(26f, 0f), new Vector2(40f, 24f), Paint.ColorOf(def, idx));
+                    new Vector2(26f, 0f), new Vector2(40f, 24f), Paint.SwatchOf(def, idx));
                 sw.GetComponent<Image>().raycastTarget = false;
                 // Clear of the swatch, which runs 26..66. The first cut put the
                 // caption at 56 and the chip sat on top of its first letter.
@@ -7033,8 +7036,8 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void CoolingLine(OwnedCar car, ref float y)
         {
-            float health = CoolingModel.Health(car);
-            bool low = car.coolant < CoolingModel.CoolantLowPct;
+            float health = CarBars.Cooling(car);
+            bool low = car.coolant < CoolingModel.CoolantLowPct, broken = CarBars.Fault(car, CarBars.Part.Cooling);
             // One claim per line. MenuKit text overflows rather than clipping,
             // so two sentences on one row is two sentences running off the
             // right-hand edge of the page on a phone.
@@ -7043,7 +7046,8 @@ namespace PSXRacing.LifeSim
             // nobody having looked (CoolingModel.PreRaceWarning, same rule).
             // R0b: no cooling part named and no figure outside inspection,
             // whatever PSX_FAULT_CRASH says, and no line saying what it means.
-            MenuKit.Label(body, health > 70f
+            MenuKit.Label(body, broken ? "The cooling system has a known fault."
+                    : health > 70f
                     ? "The cooling looks serviceable."
                     : "Cooling system tired — the mechanic replaces cooling parts.",
                 14, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
@@ -7820,12 +7824,12 @@ namespace PSXRacing.LifeSim
                 gone ? MenuKit.Bad : MenuKit.Dim, vw * 0.62f, height: 20f);
             float worst = Mathf.Min(Mathf.Min(owned.engine, owned.tires),
                                     Mathf.Min(owned.carHP, owned.paint));
-            MenuKit.Label(rt, S.debugMode ? Mathf.RoundToInt(worst) + "%"
-                                          : LifeRules.ConditionLabel(worst),
-                16, new Vector2(1f, 0.5f), new Vector2(-24f, 9f), TextAnchor.MiddleRight,
-                worst > 60f ? MenuKit.Good : worst > 30f ? MenuKit.Accent : MenuKit.Bad,
-                140f, height: 22f);
             int known = KnownFaults(owned);
+            MenuKit.Label(rt, S.debugMode ? Mathf.RoundToInt(worst) + "%"
+                                          : known > 0 ? "FAULT" : LifeRules.ConditionLabel(worst),
+                16, new Vector2(1f, 0.5f), new Vector2(-24f, 9f), TextAnchor.MiddleRight,
+                known > 0 ? MenuKit.Bad : worst > 60f ? MenuKit.Good : worst > 30f ? MenuKit.Accent : MenuKit.Bad,
+                140f, height: 22f);
             MenuKit.Label(rt, gone ? CarWhere.ReadyLabel(S, owned)
                     : known > 0 ? known + " known fault" + (known == 1 ? "" : "s")
                     : hint,

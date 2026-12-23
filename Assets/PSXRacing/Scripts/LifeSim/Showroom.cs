@@ -369,8 +369,12 @@ namespace PSXRacing.LifeSim
             }
             MenuKit.Label(stage, "DRAG TO TURN", 14, new Vector2(0f, 1f), new Vector2(16f, -6f), TextAnchor.MiddleLeft,
                 new Color(0.50f, 0.50f, 0.53f), width * 0.3f, height: 26f).raycastTarget = false;
+            // (a phone's low stage: the paint's name comes down under the arrow; with no room there, beside it)
+            float arrowFoot = stageH * 0.5f - Mathf.Min(104f, stageH * 0.42f) * 0.5f;
+            float nameY = browse != null ? Mathf.Min(36f, arrowFoot - 30f) : 36f;
+            bool beside = nameY < 4f;
             if (!string.IsNullOrEmpty(card.paint))
-                MenuKit.Label(stage, card.paint, 18, new Vector2(1f, 0f), new Vector2(-18f, 36f),
+                MenuKit.Label(stage, card.paint, 18, new Vector2(1f, 0f), new Vector2(beside ? -84f : -18f, beside ? 24f : nameY),
                     TextAnchor.MiddleRight, new Color(0.86f, 0.86f, 0.88f), width * 0.4f, height: 28f, bold: true)
                     .raycastTarget = false;
             if (browse != null)
@@ -423,7 +427,23 @@ namespace PSXRacing.LifeSim
         static void PriceBlock(RectTransform parent, Card card, float x, float w, ref float y)
         {
             var anchor = new Vector2(0.5f, 1f);
-            if (!string.IsNullOrEmpty(card.price))
+            // MENUS-1222: on a phone the word and the money share a line, and the column keeps its height for the car's bars
+            bool one = false;
+            if (!string.IsNullOrEmpty(card.price) && MenuKit.DesignHeight < 700f)
+            {
+                var word = MenuKit.Label(parent, card.priceLabel, 18, anchor, new Vector2(x, y), TextAnchor.MiddleLeft,
+                    MenuKit.Dim, w, height: 34f, bold: true);
+                var money = MenuKit.Label(parent, card.price, 26, anchor, new Vector2(x + word.preferredWidth + 14f, y), TextAnchor.MiddleLeft,
+                    card.priceColor, w - word.preferredWidth - 14f, height: 34f, bold: true);
+                one = money.preferredWidth <= w - word.preferredWidth - 14f;
+                if (one) y -= 38f;
+                else
+                {
+                    if (Application.isPlaying) { Object.Destroy(word.gameObject); Object.Destroy(money.gameObject); }
+                    else { Object.DestroyImmediate(word.gameObject); Object.DestroyImmediate(money.gameObject); }
+                }
+            }
+            if (!one && !string.IsNullOrEmpty(card.price))
             {
                 MenuKit.Label(parent, card.priceLabel, 16, anchor, new Vector2(x, y), TextAnchor.MiddleLeft,
                     MenuKit.Dim, w, height: 22f, bold: true);
