@@ -479,6 +479,13 @@ namespace PSXRacing.LifeSim
         /// until they are right, so nobody can believe the wrong thing about them.</summary>
         public static bool PlainToSee(CarFault f) => f != null && CrashFates.IsFailRow(f.id);
 
+        /// <summary>Damage that needs no check to be seen: a wreck's rows, what the car's own
+        /// picture shows (<see cref="DamageView.Shows"/>) and a spent airbag. Whoever looks at
+        /// that part finds it however the roll went: "LOOKS FINE TO YOU" beside a dented door
+        /// would say that the roll had failed.</summary>
+        public static bool InPlainView(CarFault f) =>
+            PlainToSee(f) || DamageView.Shows(f) || (f != null && f.id == SrsBag.Id && f.mag > 0f);
+
         /// <summary>Opens the day's inspection if it is not open (one block), and
         /// takes the minutes off the bench's block, buying the next block when
         /// the work runs past it. Returns the blocks spent.</summary>
@@ -533,23 +540,21 @@ namespace PSXRacing.LifeSim
             r.knewOne = known.Count > 0;
             r.outcome = Outcome.LooksFine;
             r.line = r.knewOne ? "Only the " + known[0].label + " you know about." : sub.clean;
-            if (r.passed)
+            bool mine = false;
+            foreach (var f in car.faults)
             {
-                bool mine = false;
-                foreach (var f in car.faults)
-                {
-                    if (f == null || !f.hidden || Array.IndexOf(sub.ids, f.id) < 0) continue;
-                    f.hidden = false;
-                    f.diagnosed = true;
-                    mine |= f.botched;
-                    r.revealed.Add(f.label);
-                }
-                if (r.revealed.Count > 0)
-                {
-                    r.outcome = Outcome.Found;
-                    r.line = (string.IsNullOrEmpty(sub.found) ? "Found a problem." : sub.found)
-                             + (mine ? " Your own repair did not hold." : "");
-                }
+                if (f == null || !f.hidden || Array.IndexOf(sub.ids, f.id) < 0) continue;
+                if (!r.passed && !InPlainView(f)) continue;
+                f.hidden = false;
+                f.diagnosed = true;
+                mine |= f.botched;
+                r.revealed.Add(f.label);
+            }
+            if (r.revealed.Count > 0)
+            {
+                r.outcome = Outcome.Found;
+                r.line = (string.IsNullOrEmpty(sub.found) ? "Found a problem." : sub.found)
+                         + (mine ? " Your own repair did not hold." : "");
             }
             if (r.revealed.Count == 0 && sub.HasCoolPart)
             {

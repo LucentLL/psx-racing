@@ -234,7 +234,10 @@ namespace PSXRacing
         {
             if (car == null) return null;
             bool hotDay = ambientC >= HotDayC;
-            float health = Health(car);
+            // HIDDEN-1222: the cooling as the COOLING bar tells it. A cooling fault
+            // nobody has found takes the radiator down all the same, and this line
+            // said so on the pre-race page while the bar beside it did not.
+            float health = CarBars.Cooling(car);
             bool weak = health < WarnBelow;
             int deg = Mathf.RoundToInt(ambientC);
 

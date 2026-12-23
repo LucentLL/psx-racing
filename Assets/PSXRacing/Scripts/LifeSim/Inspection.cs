@@ -378,7 +378,7 @@ namespace PSXRacing.LifeSim
             {
                 if (!f.hidden) continue;
                 if (System.Array.IndexOf(sub.ids, f.id) < 0) continue;
-                if (Random.value > p) continue;
+                if (Random.value > p && !Workbench.InPlainView(f)) continue;
                 f.hidden = false;
                 f.diagnosed = true;
                 r.revealed.Add(f.label);
@@ -636,7 +636,7 @@ namespace PSXRacing.LifeSim
             foreach (var f in car.faults)
             {
                 if (!f.hidden) continue;
-                if (Random.value > rate && !CrashFates.IsFailRow(f.id)) continue;   // R1c-A: nobody misses a wreck
+                if (Random.value > rate && !Workbench.InPlainView(f)) continue;   // R1c-A: nobody misses a wreck (HIDDEN-1222: nor a dented door)
                 f.hidden = false;
                 f.diagnosed = true;
                 found.Add(f.label);
