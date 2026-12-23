@@ -608,7 +608,7 @@ namespace PSXRacing.City
                 for (int i = 0; i < n;)
                 {
                     if (st[i] != MsIsland) { i++; continue; } int a = i; while (i < n && st[i] == MsIsland) i++; int b = i - 1;
-                    if (R.S[b] - R.S[a] < MsMinRunM && a > 0 && b < n - 1) for (int j = a; j <= b; j++) st[j] = MsOpen;
+                    if (R.S[b] - R.S[a] < MsMinRunM && a > 0 && b < n - 1) { bool land = st[a - 1] == MsNone && st[b + 1] == MsNone && (R.wide[a - 1] || R.wide[b + 1]); for (int j = a; j <= b; j++) { st[j] = land ? MsNone : MsOpen; if (land) R.wide[j] = true; } }   // (ROADSALL, 12-23: between land and land it is land: no strip of asphalt across the green of Moores Chapel's loop)
                 }
             }
             // the kerb's height: none on a fast road's grass, nor where the strip widens past what this pass takes; eased over three metres

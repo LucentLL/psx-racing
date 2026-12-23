@@ -174,7 +174,7 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 // P7P_MSTRACE=<file>: every median station of the tiles drawn below, as the medians' builder reads it
-                string mt = Environment.GetEnvironmentVariable("P7P_MSTRACE"); if (!string.IsNullOrEmpty(mt)) { var mw = new StreamWriter(mt) { AutoFlush = true }; CityMeshes.MsTrace = q => { lock (mw) mw.WriteLine(q); }; }
+                string mt = Environment.GetEnvironmentVariable("P7P_MSTRACE"); if (!string.IsNullOrEmpty(mt)) { var mw = new StreamWriter(mt) { AutoFlush = true }; CityMeshes.MsTrace = q => { lock (mw) mw.WriteLine(q); }; CityMeshes.SpSwingTrace = new StringBuilder(); }
                 foreach (var stS in (Environment.GetEnvironmentVariable("P7P_STATES") ?? "off,on").Split(','))
                 {
                     bool on = stS.Trim() == "on"; CityMeshes.SurveyPatchOn = on; CityMeshes.OnePaveReset(); var cache = new Dictionary<long, List<Tr>>();
@@ -232,7 +232,7 @@ namespace PSXRacing.EditorTools
                             if (System.Array.IndexOf(sj.nodes, n) < 0) continue; log.AppendLine(string.Format(inv, "  control ({0}): signal {1} all-way {2} warrant {3} nodes {4}", on ? "on" : "off", sj.signal, sj.allWay, sj.warrant, string.Join(" ", sj.nodes)));
                             foreach (var sa in sj.approaches) { var se = map.edges[sa.edge]; log.AppendLine(string.Format(inv, "    approach e{0} '{1}' at n{2}: bar {3:0.0} m from the node, trim {4:0.0}, ctl {5}, lanes in {6}, bar {7:0.0}..{8:0.0}", sa.edge, se.name, sa.node, se.a == sa.node ? sa.sStop : se.length - sa.sStop, trims.TrimAt(se, sa.node), sa.ctl, sa.lanesIn, sa.inL, sa.inR)); }
                         }
-                        if (on) { var b = JunctionSurfaces.AtNode(n); log.AppendLine($"n{n}: {(b != null && b.survey ? "patched " + CityMeshes.SpKindOf(b.surveyKind) + " " + (CityMeshes.SpInfo.TryGetValue(n, out var inf) ? inf : "") : "old builder")}"); }
+                        if (on) { var b = JunctionSurfaces.AtNode(n); if (CityMeshes.SpSwingTrace != null) { log.Append(CityMeshes.SpSwingTrace); CityMeshes.SpSwingTrace.Clear(); } log.AppendLine($"n{n}: {(b != null && b.survey ? "patched " + CityMeshes.SpKindOf(b.surveyKind) + " " + (CityMeshes.SpInfo.TryGetValue(n, out var inf) ? inf : "") : "old builder")}"); }
                     }
                 }
                 UnityEngine.Object.DestroyImmediate(go); log.AppendLine("P7P OK");

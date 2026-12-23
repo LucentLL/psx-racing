@@ -73,7 +73,7 @@ namespace PSXRacing.EditorTools
             public Vector3 origin;
             public Vector3[] rv; public Vector2[] ruv; public int[] rt; public ushort[] rslot;   // lying pavement triangles
             public Vector3[] gv; public int[] gt;                                              // lying raised triangles
-            public Vector3[] xv, sv; public ushort[] ss;                                       // (ROADSALL) the other ground, lying and steep (CityRefSpots.SeatCensus)
+            public Vector3[] xv, sv, wv; public ushort[] ss;                                       // (ROADSALL) the other ground, lying and steep (CityRefSpots.SeatCensus)
         }
         struct FcTri { public Vector3 a, b, c; public Vector2 ua, ub, uc; public int slot; public byte surf; public float ang, scl; public bool frame, narrow; public FcTex tex; public int tile; }
         sealed class FcTex { public int w = 1, h = 1; public byte[] cls = new byte[1]; public int white, yellow; }
@@ -209,7 +209,7 @@ namespace PSXRacing.EditorTools
                     list.Add(pl);
                 }
             // (ROADSALL) seen from the driver's seat: the whole of a junction, the same circle in every state
-            if (scOn) foreach (var pl in list) if (pl.node >= 0 && pl.arms.Count >= 3) pl.r = Mathf.Clamp(pl.r + 10f, 26f, 30f);
+            ScPans(); if (scOn) foreach (var pl in list) if (pl.node >= 0 && pl.arms.Count >= 3) pl.r = Mathf.Clamp(pl.r + 10f, 26f, 30f);
             // (LANES-4) PSX_FC_RADII = "a.tsv|b.tsv" (earlier runs' rows): each place is judged in the LARGEST circle any of them used.
             // The circle comes from the arms' width, so a switch that widens roads was judged over more ground than its OFF.
             if (FcEnv("PSX_FC_RADII") != null)
