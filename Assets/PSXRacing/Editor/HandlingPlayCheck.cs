@@ -346,6 +346,7 @@ namespace PSXRacing.EditorTools
             if (!string.IsNullOrEmpty(Only) && Only.ToUpperInvariant().Contains("W")) yield return TestW(Pick, applier);
             // R (ROLL-1222): only when asked by name.
             if (!string.IsNullOrEmpty(Only) && Only.ToUpperInvariant().Contains("Z")) yield return TestZ(Pick, applier);
+            if (!string.IsNullOrEmpty(Only) && Only.ToUpperInvariant().Contains("Q")) yield return TestQ(Pick, applier);
             if (!string.IsNullOrEmpty(Only) && Only.ToUpperInvariant().Contains("R")) yield return TestR(Pick, applier);
             // Last: it reloads the scene.
             if (Want("S")) yield return TestS();

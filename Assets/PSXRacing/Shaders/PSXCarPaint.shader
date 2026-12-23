@@ -247,6 +247,13 @@ Shader "PSX/CarPaint"
         [HideInInspector] _PSXZWrite ("Depth write", Float) = 1
         [HideInInspector] _PSXZTest ("Depth test (4 less-equal)", Float) = 4
         [HideInInspector] _PSXColorMask ("Colour mask (15 all)", Float) = 15
+        // THE ROLLING RIM's disc (RimBlur.cs) is blended; every other material keeps One Zero, which is no blending.
+        [HideInInspector] _PSXBlS ("Blend source", Float) = 1
+        [HideInInspector] _PSXBlD ("Blend destination", Float) = 0
+        [HideInInspector] _PSXBlSA ("Blend source, alpha", Float) = 1
+        [HideInInspector] _PSXBlDA ("Blend destination, alpha", Float) = 0
+        [HideInInspector] _PSXRim ("Rolling rim", Vector) = (0, 0, 0, 0)
+        [HideInInspector] _PSXRimO ("Rolling rim, openings", Vector) = (0, 0, 0, 0)
     }
     SubShader
     {
@@ -256,6 +263,7 @@ Shader "PSX/CarPaint"
             Cull [_PSXCull]
             ZWrite [_PSXZWrite]
             ZTest [_PSXZTest]
+            Blend [_PSXBlS] [_PSXBlD], [_PSXBlSA] [_PSXBlDA]
             ColorMask [_PSXColorMask]
             Stencil
             {
@@ -637,6 +645,7 @@ Shader "PSX/CarPaint"
             #define PSX_FARHAZE_FOG
             #include "PSXFarHaze.cginc"   // no fog brighter than the sky behind it
             #include "PSXArchFlare.cginc"
+            #include "PSXRimBlur.cginc"
 
             struct appdata
             {
@@ -676,6 +685,15 @@ Shader "PSX/CarPaint"
                     float3 vp = UnityObjectToViewPos(v.vertex.xyz);
                     vp *= 1.0 + HOLE_DEPTH_M / max(length(vp), 1e-3);
                     clipPos = mul(UNITY_MATRIX_P, float4(vp, 1.0));
+                }
+                // the rolling rim's disc: the same pixels, a hair nearer the lens
+                if (_PSXRim.w > 2.5)
+                {
+                    float3 vp = UnityObjectToViewPos(v.vertex.xyz);
+                    float d = max(length(vp), 1e-4);
+                    vp *= max(d - (RIM_PULL_M + RIM_PULL_K * d), 0.5 * d) / d;
+                    float4 pulled = mul(UNITY_MATRIX_P, float4(vp, 1.0));
+                    if (pulled.w > 1e-6) clipPos.z = pulled.z / pulled.w * clipPos.w;
                 }
 
             #ifndef PSX_CAR_HD
@@ -764,6 +782,26 @@ Shader "PSX/CarPaint"
             #else
                 fixed4 tex = PSXMainTex(_MainTex, i.uvw.xy / i.uvw.z) * _Color;
             #endif
+                // THE ROLLING RIM (PSXRimBlur.cginc): the face averaged over the turn, by the radius
+                PSXRimPix rim;
+                bool rimOn = PSXRimAt(i.bpos, i.bnrm, rim);
+                if (_PSXRim.w > 2.5)
+                {
+                    if (!rimOn) discard;
+                    rim.cover *= rim.t;          // the disc's own alpha
+                    rim.t = 1.0;                 // and everything it shows is the picture
+                    tex = fixed4(rim.col, 1.0);
+                }
+                else if (rimOn && _PSXRim.w > 1.5)
+                {
+                    // the sharp spokes under the disc: gone once it has taken over, on the way there dimmed so that
+                    // spoke and gap come out alike under it
+                    if (rim.t > 0.985 && rim.ru < _PSXRimO.x) discard;
+                    rim.shade = saturate((1.0 - rim.t) / max(1.0 - rim.t * rim.cover, 1e-3));
+                    rim.shade = lerp(1.0, rim.shade, step(rim.cover, 0.995));
+                    rimOn = false;
+                }
+                else if (rimOn) tex.rgb = lerp(tex.rgb, rim.col, rim.t);
                 clip(tex.a - _Cutoff);
 
                 float3 N = normalize(i.wnrm);
@@ -795,6 +833,15 @@ Shader "PSX/CarPaint"
                     hdRoughLod = HD_ROUGH_LOD * rough;
                 }
             #endif
+                if (rimOn)
+                {
+                    float3 rn = normalize(mul(rim.nrm, (float3x3)unity_WorldToObject));
+                    N = normalize(lerp(N, rn, rim.t));
+                    float rRough = smoothstep(HD_ROUGH_LO, HD_ROUGH_HI, rim.srf.y);
+                    hdAO = lerp(hdAO, saturate(rim.srf.x), rim.t);
+                    hdRoughK = lerp(hdRoughK, lerp(1.0, HD_ROUGH_KEEP, rRough), rim.t);
+                    hdRoughLod = lerp(hdRoughLod, HD_ROUGH_LOD * rRough, rim.t);
+                }
                 // R1a PART 2a: THE HIT ON THE BODY (PSXCarDamage.cginc; 0 on a car never hit)
                 float dmgAlive = 1.0, dmgMatte = 0.0;
                 // DAMAGE ROUND 2: glsFlat = the mirror a break took, glsCave = the cabin through a hole
@@ -860,6 +907,11 @@ Shader "PSX/CarPaint"
                     // carries no mask) is rubber or bare plastic - unpainted trim, never coated paint, never glass.
                     // (A masked shell's matte texels are already its B class.)
                     if (_CarMatMaskOn < 0.5) { mPaint *= 1.0 - matte; mTrim = max(mTrim, matte); }
+                    if (rimOn)
+                    {
+                        glass = lerp(glass, rim.cls.r, rim.t); mMetal = lerp(mMetal, rim.cls.g, rim.t);
+                        mTrim = lerp(mTrim, rim.cls.b, rim.t); mPaint = lerp(mPaint, rim.cls.a, rim.t);
+                    }
                 }
                 float dull = _Dull;
 
@@ -1405,7 +1457,10 @@ Shader "PSX/CarPaint"
                 // Into the haze - the sky's colour, never exposed, rolled off
                 // as the sky's horizon is (PSXFogTone, C3) - exactly as PSX/Lit
                 // fogs the road beside the car.
+                col *= rim.shade;   // (1 but for spokes on their way out under a rolling rim's disc)
                 col = lerp(col, PSXFogTone(PSXFogTowardSun(_PSXFogColor.rgb * PSXFarHazeRing(PSXFogRing(-V, _PSXSkyRotation), -V, i.fog, 0), V)), i.fog);
+                // the disc: its cover is its alpha, the frame's own alpha is kept (Blend ..., Zero One)
+                if (_PSXRim.w > 2.5) return fixed4(col, rim.cover);
                 // The alpha: the emitter mask on the PSX camera's own frame
                 // (PSXTone.cginc); the old coverage on any other camera's
                 // render texture (the mirror, the car viewer), which a

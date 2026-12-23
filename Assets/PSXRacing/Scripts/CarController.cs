@@ -2417,6 +2417,7 @@ namespace PSXRacing
             return 1.0f - 0.7f * t;
         }
 
+        RimBlur rimBlur;
         float wheelsDrawnAt = -1f;
         /// <summary>Wheel i's turn as the replay keeps it: its own mesh's angle, -180..180 (the left ones run backwards).</summary>
         public float WheelMeshDeg(int i) => (float)System.Math.IEEERemainder(wheelRollAngle[i] * (i % 2 == 0 ? -1 : 1), 360.0);
@@ -2430,14 +2431,17 @@ namespace PSXRacing
         void Update()
         {
             if (WheelTurn136) return;
+            if (rimBlur == null) rimBlur = RimBlur.Attach(gameObject, wheelMeshes);
             float step = Time.fixedDeltaTime;
-            if (Time.fixedTime - wheelsDrawnAt > step * 1.5f) return;   // (a car held still is not stepped)
+            bool rolling = Time.fixedTime - wheelsDrawnAt < step * 1.5f;   // (a car held still is not stepped)
             float since = Mathf.Clamp(Time.time - Time.fixedTime, 0f, step);
             for (int i = 0; i < 4 && i < wheelMeshes.Length; i++)
             {
                 if (wheelMeshes[i] == null) continue;
-                float rate = drawnMps[i] / WheelRadiusOf(i) * Mathf.Rad2Deg;
-                wheelMeshes[i].localRotation = Quaternion.Euler((float)((wheelRollAngle[i] + rate * since) % 360.0) * (i % 2 == 0 ? -1f : 1f), 0f, 0f);
+                float rate = rolling ? drawnMps[i] / WheelRadiusOf(i) * Mathf.Rad2Deg : 0f;
+                if (rimBlur != null) rimBlur.Rate(i, rate);
+                if (rolling)
+                    wheelMeshes[i].localRotation = Quaternion.Euler((float)((wheelRollAngle[i] + rate * since) % 360.0) * (i % 2 == 0 ? -1f : 1f), 0f, 0f);
             }
         }
 
