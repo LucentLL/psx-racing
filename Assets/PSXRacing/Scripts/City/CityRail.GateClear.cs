@@ -243,6 +243,26 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>Where the road's lane and centre lines stand off for the level crossings (a dash ran through the stop line in a small T,
+        /// NoDa 12-23): from each stop line to a little past the track. cut(edge, s0, s1, dir): dir +1/-1 the traffic's way along the edge that
+        /// stops there; the stop line stands at s0 (dir +1) or s1 (-1) when bar is true.</summary>
+        public static void LineCuts(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, System.Action<int, float, float, int, bool> cut)
+        {
+            Load(); foreach (var w in ways) { if (w.Drawn && !w.tunnel) Solve(map, trims, bld, w); }
+            foreach (var c in Crossings)
+            {
+                if (c.kind != "AT-GRADE" || c.edge < 0 || !IsLevel(c)) continue; var e0 = map.edges[c.edge]; var k = SkewOf(e0, c.way, c);
+                for (int dir = -1; dir <= 1; dir += 2)
+                    foreach (var m in Marks(map, trims, c, c.way, dir, true))
+                    {
+                        if (m.lane >= 0) continue; var e = map.edges[m.edge]; float s = ArcOf(e, m.c), past = Mathf.Clamp(k.sX + dir * k.Back(LinePastM, 0f), 0f, e0.length); int d = Vector2.Dot(e.TangentAt(s), m.fwd) >= 0f ? 1 : -1;
+                        if (m.edge == c.edge) cut(m.edge, Mathf.Min(s, past), Mathf.Max(s, past), d, true);
+                        else { float end = d > 0 ? e.length : 0f, from = dir > 0 ? 0f : e0.length; cut(m.edge, Mathf.Min(s, end), Mathf.Max(s, end), d, true); cut(c.edge, Mathf.Min(from, past), Mathf.Max(from, past), dir, false); }
+                    }
+            }
+        }
+        const float LinePastM = 2.4f;
+
         /// <summary>Tools: does the track cross this road in its pavement? The arc of a road nearest a point.</summary>
         public static bool IsLevel(Crossing c) => c.way != null && c.way.st != null && c.way.st[(c.i0 + c.i1) / 2] == StCross;
         public static float ArcAt(CityMap.Edge e, Vector2 p) => ArcOf(e, p);

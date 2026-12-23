@@ -202,6 +202,8 @@ namespace PSXRacing.City
             }
             return true;
         }
+        /// <summary>The same, for the crosswalks (part of PSX_CITY_SURVEYKERB; false without the lane plan).</summary>
+        public static bool SurveyCountryAt(CityMap map, CityMap.Edge e, float s) => SurveyKerbOn && SurveyLanesOn && SurveyWalksOn && e.cls >= 1 && e.cls <= 3 && !e.link && SurveyRuralAt(map, e, s);
         static bool SwWalkNear(CityMap.Edge e, float s, float r)
         {
             int n = swN[e.index], o = swOff[e.index]; float s0 = swS0[e.index];

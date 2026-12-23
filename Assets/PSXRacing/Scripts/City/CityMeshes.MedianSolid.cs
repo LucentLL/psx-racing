@@ -100,8 +100,8 @@ namespace PSXRacing.City
                     continue;
                 }
                 float b = 0f, a = 0f;
-                if (before != null) b = SpMedianEnd(map, trims, before, false, DotIslandBack(map, trims, before, node));
-                if (after != null) a = SpMedianEnd(map, trims, after, true, DotIslandBack(map, trims, after, node));
+                if (before != null) b = SpMedianEnd(map, trims, before, false, MsNoseBack(map, trims, before, node));
+                if (after != null) a = SpMedianEnd(map, trims, after, true, MsNoseBack(map, trims, after, node));
                 l.Add(new Vector2(S - b, S + a));
             }
             c.open = l; c.openFor = trims; return l;
@@ -191,6 +191,7 @@ namespace PSXRacing.City
         {
             public List<Vector3[]> gores; public List<int> goreE;   // (the wedge in front of the node a divided street parts at: MsSplitGore)
             public MsChain c; public int i0, n; public float[] S, s, D, yP, yQ, ra, rb, ya, yb, eA, eB, k, ts; public Vector2[] P, N; public int[] e, tw, fan; public byte[] st, top; public bool[] wide, keep; public bool sub; public int inner;   // (inner: which side is a track's bed, 1 = A, 2 = B)
+            public byte[] pk, pd, track; public float[] pa, pb;   // (the median plan's word: CityMeshes.MedianPlan.cs)
             public float[] t0, t1, h0, h1; public bool[] bed; public List<MsCap> caps;   // a track's bed in it: from t0 to t1, the stone's top at either side
             public Vector2 A(int i) => P[i] + N[i] * eA[i]; public Vector2 B(int i) => P[i] + N[i] * eB[i];
             public float Y(int i, float d) => rb[i] - ra[i] > 0.01f ? Mathf.LerpUnclamped(ya[i], yb[i], Mathf.Clamp((d - ra[i]) / (rb[i] - ra[i]), -0.5f, 1.5f)) : ya[i];
@@ -435,7 +436,7 @@ namespace PSXRacing.City
             }
             if (!any && why == null) return; if (gp != null && r2 == null) { MsBeside(map, trims, R, gp); if (why != null) MsSay(R, why); return; }
             if (gp != null) for (int i = 0; i < n; i++) if (gp[i] != null) R.st[i] = MsOpen;
-            MsShape(map, R); MsRoundEnds(map, trims, R); MsSplitGore(map, R, 1); MsSplitGore(map, R, -1);
+            R.track = r2; MsPlan(map, R, false); MsShape(map, R); MsRoundEnds(map, trims, R); MsSplitGore(map, R, 1); MsSplitGore(map, R, -1);
             for (int i = 0; i < n; i++)
             {
                 if (R.st[i] == MsNone) continue; MsNote(R.e[i], R.s[i]); MsNote(R.tw[i], R.ts[i]);
@@ -503,9 +504,27 @@ namespace PSXRacing.City
                         var h = gp[j][at]; float Y(float x) => Mathf.Lerp(h.z, h.w, (x - h.x) / Mathf.Max(0.01f, h.y - h.x)); Q.st[j] = MsOpen; Q.ra[j] = Mathf.Max(g.x, h.x); Q.rb[j] = Mathf.Min(g.y, h.y); Q.ya[j] = Y(Q.ra[j]); Q.yb[j] = Y(Q.rb[j]);
                     }
                 }
-                MsShape(map, Q); MsRoundEnds(map, trims, Q); MsSplitGore(map, Q, 1); MsSplitGore(map, Q, -1); msRuns.Add(Q);
+                MsPlan(map, Q, true); MsShape(map, Q); MsRoundEnds(map, trims, Q); MsSplitGore(map, Q, 1); MsSplitGore(map, Q, -1); msRuns.Add(Q);
             }
             for (int i = 0; i < n; i++) if (R.st[i] != MsNone) { MsNote(R.e[i], R.s[i]); MsNote(R.tw[i], R.ts[i]); }
+        }
+        /// <summary>Tools: every station of every carriageway pair of the city as this pass reads it (each `every` metres; the median plan's tool measures
+        /// the survey at these places): chain, S, edge, s, twin, its s, P, N, the twin's distance, the strip's two edges, state (0 none, 1 island, 2 open,
+        /// 3 paved over, 4 wider than this pass takes).</summary>
+        public static void MsDump(CityMap map, Trims trims, int every, System.Action<int, float, int, float, int, float, Vector2, Vector2, float, float, float, int> row)
+        {
+            MsChains(map); const float Step = 240f;
+            for (int id = 0; id < msOf.Length; id++)
+            {
+                var c = msOf[id]; if (c == null || c.id != id || c.loop) continue;
+                for (float lo = 0f; lo < c.len; lo += Step)
+                {
+                    msRuns.Clear(); msMine.Clear(); msPieces.Clear(); foreach (var l in msGrid.Values) l.Clear(); msHaveE.Clear(); msHaveN.Clear(); float hi = Mathf.Min(c.len, lo + Step - 1f); var p = MsEdgeAt(map, c, 0.5f * (lo + hi), out float sm).PointAt(sm);
+                    CityRail.TracksNear(p - Vector2.one * 300f, p + Vector2.one * 300f, msTracks); MsRead(map, trims, c, lo, hi); if (msRuns.Count == 0) continue; var R = msRuns[0];
+                    for (int i = 0; i < R.n; i++) if ((R.i0 + i) % every == 0 && R.tw[i] >= 0) row(id, R.S[i], R.e[i], R.s[i], R.tw[i], R.ts[i], R.P[i], R.N[i], R.D[i], R.ra[i], R.rb[i], R.wide[i] ? 4 : R.st[i]);
+                }
+            }
+            msRuns.Clear(); msMine.Clear(); msPieces.Clear(); foreach (var l in msGrid.Values) l.Clear(); msHaveE.Clear(); msHaveN.Clear(); msTracks.Clear();
         }
         static void MsNote(int e, float s)
         {
@@ -551,18 +570,19 @@ namespace PSXRacing.City
         /// kerb's height and the top's kind.</summary>
         static void MsShape(CityMap map, MsRun R)
         {
-            int n = R.n; var st = R.st;
+            int n = R.n; var st = R.st; bool Has(int i) => R.pk != null && R.pk[i] != MpUnknown;
+            float InA(int i) { float v = R.ra[i] + MsKeepBack(map, R.e[i]); return Has(i) ? Mathf.Max(R.pa[i], v) : v; } float InB(int i) { float v = R.rb[i] - MsKeepBack(map, R.tw[i]); return Has(i) ? Mathf.Min(R.pb[i], v) : v; }
             // a break of three metres or less with nothing in it (a set-back's rounding) is no opening; an opening keeps at least that much
             for (int pass = 0; pass < 2; pass++)
             {
-                for (int i = 0; i < n; i++) { R.eA[i] = R.ra[i] + MsKeepBack(map, R.e[i]); R.eB[i] = R.rb[i] - MsKeepBack(map, R.tw[i]); }
+                for (int i = 0; i < n; i++) { R.eA[i] = InA(i); R.eB[i] = InB(i); }
                 for (int i = 0; i < n; i++)
                 {
                     if (st[i] != MsIsland) continue;
                     for (int dj = -1; dj <= 1; dj += 2)
-                        for (int j = i + dj; j >= 0 && j < n && Mathf.Abs(j - i) <= 14 && st[j] == MsIsland; j += dj) { float k = MsSlope * Mathf.Abs(j - i); R.eA[i] = Mathf.Max(R.eA[i], R.ra[j] + MsKeepBack(map, R.e[j]) - k); R.eB[i] = Mathf.Min(R.eB[i], R.rb[j] - MsKeepBack(map, R.tw[j]) + k); }
+                        for (int j = i + dj; j >= 0 && j < n && Mathf.Abs(j - i) <= 14 && st[j] == MsIsland; j += dj) { float k = MsSlope * Mathf.Abs(j - i); R.eA[i] = Mathf.Max(R.eA[i], InA(j) - k); R.eB[i] = Mathf.Min(R.eB[i], InB(j) + k); }
                 }
-                for (int i = 0; i < n; i++) if (st[i] == MsIsland && R.eB[i] - R.eA[i] < MsMinM) st[i] = MsOpen;
+                for (int i = 0; i < n; i++) if (st[i] == MsIsland && R.eB[i] - R.eA[i] < (Has(i) && R.pk[i] == MpConcrete ? MpMinM - 0.01f : MsMinM)) st[i] = MsOpen;
                 for (int i = 0; i < n;)
                 {
                     if (st[i] != MsIsland) { i++; continue; } int a = i; while (i < n && st[i] == MsIsland) i++; int b = i - 1;
@@ -574,7 +594,7 @@ namespace PSXRacing.City
             for (int i = 0; i < n; i++)
             {
                 if (st[i] != MsIsland) { raw[i] = R.wide[i] ? 0f : -1f; continue; } var e = map.edges[R.e[i]]; float w = R.eB[i] - R.eA[i];
-                raw[i] = FastMedianFlatOn && w >= MedianConcreteMaxW && MedianFast(map, e) && MedianFast(map, map.edges[R.tw[i]]) ? 0f : 1f;
+                raw[i] = FastMedianFlatOn && !(Has(i) && R.pk[i] == MpConcrete) && w >= MedianConcreteMaxW && MedianFast(map, e) && MedianFast(map, map.edges[R.tw[i]]) ? 0f : 1f;
             }
             for (int i = 0; i < n; i++)
             {
@@ -598,6 +618,7 @@ namespace PSXRacing.City
                 // no patch of one kind shorter than eight metres between two of another
                 for (int j = a; j <= b;) { int q = j; while (q <= b && R.top[q] == R.top[j]) q++; if (q - j < 8 && j > a) { for (int m = j; m < q; m++) R.top[m] = R.top[j - 1]; } j = q; }
                 for (int j = a; j <= b; j++) { int q = j; while (q <= b && R.top[q] == R.top[a]) q++; if (q <= b && q - a < 8) for (int m = a; m < q; m++) R.top[m] = R.top[q]; break; }
+                if (R.pk != null) MsPlanTop(map, R, a, b, openA, openB);
             }
             // the stations the solid is drawn with: every fourth, and every one where an edge, a height or the dress changes
             for (int i = 0; i < n; i++)

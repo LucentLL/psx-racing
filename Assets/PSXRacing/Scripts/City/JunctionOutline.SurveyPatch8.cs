@@ -195,11 +195,11 @@ namespace PSXRacing.City
             var ctl = t.control ?? t; HashSet<int> main = cset;
             if (ext != null) main = ext.core;
             // each half's inner edge from its row in, and beside it the lane's own edge line there
-            List<Vector2> Side(JunctionOutline.Arm z, int k0, bool left, List<Vector2> L, out int at)
+            List<Vector2> Side(JunctionOutline.Arm z, int k0, bool left, List<Vector2> L, List<Vector2> D, out int at)
             {
                 Vector2 Line(CityMap.Edge q, float s, bool plus) { float lat = plus ? -99f : 99f; LineModel.LinesAt(q, s, spOwn); foreach (var l in spOwn) lat = plus ? Mathf.Max(lat, l.lat) : Mathf.Min(lat, l.lat); if (Mathf.Abs(lat) > 90f) { LineModel.Extents(q, s, out float m0, out float p0); lat = plus ? p0 : -m0; } var tq = q.TangentAt(s); return q.PointAt(s) - origin + new Vector2(-tq.y, tq.x) * lat; }
                 var P = new List<Vector2>(); var e = map.edges[z.id]; int n = z.fromA ? e.a : e.b; float St = JunctionOutline.Step, stop = main.Contains(n) ? SpNoseAt(map, ctl, e, n) : 0f;
-                for (int k = k0 - 1; k >= 0 && k * St >= stop; k--) { P.Add(left ? z.L[k] : z.R[k]); L.Add(Line(e, z.fromA ? k * St : e.length - k * St, left == z.fromA)); }
+                for (int k = k0 - 1; k >= 0 && k * St >= stop; k--) { P.Add(left ? z.L[k] : z.R[k]); D.Add(z.fromA ? e.TangentAt(k * St) : -e.TangentAt(e.length - k * St)); L.Add(Line(e, z.fromA ? k * St : e.length - k * St, left == z.fromA)); }
                 for (int guard = 0; guard < 12 && !main.Contains(n); guard++)
                 {
                     int f = -1; float bd = 0.7f; var back = -OutDir(e, n);
@@ -209,12 +209,12 @@ namespace PSXRacing.City
                     for (float q = e.length; q >= end; q -= St)
                     {
                         float s = toA ? q : e.length - q; var tg = e.TangentAt(s); if (!toA) tg = -tg; var lf = new Vector2(-tg.y, tg.x); LineModel.Extents(e, s, out float eM, out float eP);
-                        var c = e.PointAt(s) - origin; P.Add(left ? c + lf * (toA ? eP : eM) : c - lf * (toA ? eM : eP)); L.Add(Line(e, s, left == toA));
+                        var c = e.PointAt(s) - origin; P.Add(left ? c + lf * (toA ? eP : eM) : c - lf * (toA ? eM : eP)); L.Add(Line(e, s, left == toA)); D.Add(tg);
                     }
                 }
                 at = main.Contains(n) ? n : -1; return P;
             }
-            var LA = new List<Vector2>(); var LB = new List<Vector2>(); var A = Side(a, kA, true, LA, out int na); var B = Side(b, kB, false, LB, out int nb); if (A.Count < 4 || B.Count < 4) return false;
+            var LA = new List<Vector2>(); var LB = new List<Vector2>(); var DA = new List<Vector2>(); var A = Side(a, kA, true, LA, DA, out int na); var B = Side(b, kB, false, LB, new List<Vector2>(), out int nb); if (A.Count < 4 || B.Count < 4) return false;
             int uE = 0, vE = 0, v0 = 0;
             for (int u = 0; u < A.Count; u++)
             {
@@ -228,7 +228,7 @@ namespace PSXRacing.City
             var XA = new List<Vector2>(); var XB = new List<Vector2>();
             if (na >= 0 && na == nb && uE > 0)
             {
-                Vector2 Out(int u) { int u0 = Mathf.Max(0, u - 3), u1 = Mathf.Min(A.Count - 1, u + 3); return (A[u0] - A[u1]).normalized; }
+                Vector2 Out(int u) { var o = Vector2.zero; for (int q = Mathf.Max(0, u - 3); q <= Mathf.Min(A.Count - 1, u + 3); q++) o += DA[q]; return o.normalized; }   // (the road's own way: its inner edge may step 2 m where its lanes change)
                 int Near(int u, int from) { int r = from; float bd = float.MaxValue; for (int v = from; v < Mathf.Min(B.Count, from + 24); v++) { float d = (B[v] - A[u]).sqrMagnitude; if (d < bd) { bd = d; r = v; } } return r; }
                 int uS = -1, vS = -1, vv = 0; float W = 0f;
                 for (int u = 0; u <= uE; u++) { vv = Near(u, vv); var o = Out(u); float w = Vector2.Dot(B[vv] - A[u], new Vector2(-o.y, o.x)); if (w >= 1.3f) { uS = u; vS = vv; W = Mathf.Min(w, 2.2f); } }
@@ -254,10 +254,13 @@ namespace PSXRacing.City
                             XA[q] += nr * da; XB[q] += nr * db;
                         }
                     }
+                    // (the strip goes on inward from the last pair, never a step back beside it)
+                    { int cut = 0; while (cut < XA.Count && (Vector2.Dot(A[uS] - XA[cut], o0) < 0.15f || Vector2.Dot(B[vS] - XB[cut], o0) < 0.15f)) cut++; XA.RemoveRange(0, cut); XB.RemoveRange(0, cut); }
                     if (XA.Count >= 4) { uE = uS; vE = vS; SpSlotsOn++; } else { XA.Clear(); XB.Clear(); }
                 }
             }
             if ((uE < 4 || vE < 2) && XA.Count < 4) return false;
+            if (SpLogOn && SpDiagNodes.Contains(na)) { var sb = new System.Text.StringBuilder($"[SurveyPatch] slot n{na}/{nb} e{a.id} e{b.id} uE {uE} vE {vE} XA {XA.Count}\n"); for (int u = 0; u < A.Count; u++) sb.Append($"A{u} {A[u] + origin:0.00} L {LA[u] + origin:0.00}\n"); for (int v = 0; v < B.Count; v++) sb.Append($"B{v} {B[v] + origin:0.00} L {LB[v] + origin:0.00}\n"); for (int q = 0; q < XA.Count; q++) sb.Append($"X{q} {XA[q] + origin:0.00} {XB[q] + origin:0.00}\n"); Debug.Log(sb.ToString()); }
             var last = ring[ring.Count - 1]; void Put(Vector2 p) { if ((p - last).sqrMagnitude < 0.0004f) return; ring.Add(p); last = p; }
             for (int u = 0; u <= uE; u++) Put(A[u]); foreach (var p in XA) Put(p); for (int k = XB.Count - 1; k >= 0; k--) Put(XB[k]); for (int v = vE; v >= 0; v--) Put(B[v]);
             return true;

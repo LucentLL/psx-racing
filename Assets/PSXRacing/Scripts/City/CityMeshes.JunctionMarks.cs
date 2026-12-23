@@ -70,6 +70,7 @@ namespace PSXRacing.City
         /// it ends on a walk - it is not laid, by the tier-1 rule either (census: 76 such ends, 74 on country sections).</summary>
         static bool DotArmLostWalk(CityMap map, CityMap.Edge e, float sNear, float sFar)
         {
+            if (sNear >= 0f && CityMeshes.SurveyCountryAt(map, e, sNear)) return true;   // (ROADSALL) no surveyed walk within 60 m along the street: the photographed ones have no crosswalk either (n2717)
             if (!CityMeshes.DotMarksOn || !CityMeshes.SurveyWalksOn || !CityMeshes.WalkEdge(map, e) || sNear < 0f) return false;
             for (int side = -1; side <= 1; side += 2)
                 if (CityMeshes.TodayWalkW(map, e, side) >= 1f &&
@@ -372,6 +373,7 @@ namespace PSXRacing.City
                 {
                     float x0 = start + i * (bar + gap), x1 = x0 + bar;
                     Vector2 a = p0 + r0 * x0, b = p0 + r0 * x1, c = p1 + r1 * x1, d = p1 + r1 * x0;
+                    if (cw.k != 0f) { a -= t0 * (cw.k * x0); b -= t0 * (cw.k * x1); c -= t1 * (cw.k * x1); d -= t1 * (cw.k * x0); }   // (slanted: x is to the right of a->b, k per metre to the left)
                     int i0 = vs.Count;
                     vs.Add(new Vector3(a.x, y0, a.y)); vs.Add(new Vector3(b.x, y0, b.y)); vs.Add(new Vector3(c.x, y1, c.y)); vs.Add(new Vector3(d.x, y1, d.y));
                     for (int k = 0; k < 4; k++) { ns.Add(Vector3.up); cols.Add(CellPaint); wire.Add(Vector2.zero); }
@@ -407,6 +409,7 @@ namespace PSXRacing.City
             if (!CityMeshes.DotMarksOn || crosswalkAt == null || crosswalks == null) return 0f;
             if (!crosswalkAt.TryGetValue(((long)e.index << 1) | (e.b == node ? 1L : 0L), out int ci) || ci >= crosswalks.Count) return 0f;
             var c = crosswalks[ci];
+            if (CityMeshes.CrossPlanOn && trimsFor != null) return Mathf.Max(0.6f, (e.a == node ? c.sFar : e.length - c.sFar) - trimsFor.TrimAt(e, node) + CpLean(mapFor, c) + 0.6f);   // (a crosswalk stands where both halves' mouths, or the photo, put it)
             return CrossInsetM + Mathf.Abs(c.sFar - c.sNear) + 0.6f;
         }
         public static int DotIslandSectionsCut, DotNoseCuts;
@@ -484,6 +487,31 @@ namespace PSXRacing.City
                         DotLaneBarLines++; DotLaneBarM += s1 - s0;
                     }
                 }
+        }
+
+        static MarkTally rlFor;
+        /// <summary>Tools: lane lines stood off at rail crossings.</summary>
+        public static int RailLinesCut;
+        /// <summary>(MEDIANS-1222, PSX_CITY_RXRCLEAR) At a rail crossing the lane and centre lines end at the stop line and go on past the
+        /// tracks; a white dash ends half a metre short of the line, so none runs through it. (After EnsureMarks, once: the crossings are known
+        /// when the rails are solved.)</summary>
+        static void RailLineCuts(CityMap map, Trims trims, Dictionary<long, List<CityBuildings.B>> bld)
+        {
+            EnsureMarks(map, trims); if (!MarksOn || ReferenceEquals(rlFor, MarkStats)) return; rlFor = MarkStats; RailLinesCut = 0;
+            CityRail.LineCuts(map, trims, bld, (ei, s0, s1, dir, bar) =>
+            {
+                var e = map.edges[ei]; var lay = LineModel.LayoutOf(e); if (lay == null || lay.m.Length == 0) return; float lo = float.MaxValue, hi = float.MinValue;
+                for (int k = 0; k < lay.m.Length; k++) if (lay.kind[k] == LineModel.KYellow || lay.kind[k] == LineModel.KYellowDash) { lo = Mathf.Min(lo, lay.m[k]); hi = Mathf.Max(hi, lay.m[k]); }
+                float mid = 0.5f * (lo + hi);
+                for (int k = 0; k < lay.m.Length; k++)
+                {
+                    byte kd = lay.kind[k]; if (kd == LineModel.KEdgeP || kd == LineModel.KEdgeM) continue;
+                    bool white = kd == LineModel.KWhiteDash; if (!e.oneway && white && lo <= hi && (lay.m[k] > mid) != (dir > 0)) continue;   // (the other way's lanes: their own stop line)
+                    float back = bar && white ? 0.8f : 0f, a = dir > 0 ? s0 - back : s0, b = dir > 0 ? s1 : s1 + back;
+                    AddMark(new PaintMark { style = MkOff, edge = ei, s0 = Mathf.Max(0f, a), s1 = Mathf.Min(e.length, b), k = k, what = "rail crossing" }); RailLinesCut++;
+                }
+            });
+            Debug.Log($"[Marks] rail crossings: {RailLinesCut} lane and centre lines end at the stop line");
         }
 
         /// <summary>DOT-1: crosswalks kept on a split junction's inner roads (their other marks go, as before).</summary>
