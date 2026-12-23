@@ -1743,7 +1743,7 @@ namespace PSXRacing.City
             if ((sm.At(f) & Hard) != 0) return false;
             if (occNow != null && InTile(f) && (occNow.At(f) & Hard) != 0) return false;
             if (cornerInRunOff ? RaceRunOff.Inside(map, trimsNow, f, RunOffLessM) : RaceRunOff.Inside(map, trimsNow, f)) return false;
-            if (PrimaryOn && CityRail.TrackGap(f) < SigTrackM + r) return false;   // (MEDIANS-1222) no signal stands on a track (N Tryon at Orr: between the rails)
+            if (PrimaryOn && CityRail.TrackWithin(f, SigTrackM + r)) return false;   // (MEDIANS-1222) no signal stands on a track (N Tryon at Orr: between the rails)
             float d = sm.RoadEdgeDistance(f, offM + r + 2f, out _, out _, out _);
             if (d < offM + r) return false;
             // ... and past the junction's own pavement: the fan, its curb

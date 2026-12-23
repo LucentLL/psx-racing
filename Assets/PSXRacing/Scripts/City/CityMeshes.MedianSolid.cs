@@ -226,7 +226,7 @@ namespace PSXRacing.City
                 if (!ok) continue; cap.mid = mid; (R.caps ??= new List<MsCap>()).Add(cap);
             }
         }
-        const float MsGoreM = 16f;
+        const float MsGoreM = 16f, MsBankM = 0.8f;
         /// <summary>
         /// THE WEDGE BEFORE THE FORK IS PAVEMENT. Where a street parts into its two carriageways at a wide angle the island ends short of the node
         /// (its opening), and the last metres have no twin across: a triangle of grass was left between the island's nose and the junction. It is
@@ -448,6 +448,8 @@ namespace PSXRacing.City
                 if (rail == 2)
                 {
                     if (why != null) why[i] = "a track along it"; MsTrackSpan(R.P[i], R.N[i], ra, rb, T, out float d0, out float d1); if (d0 > d1) continue;
+                    // (a track on its bank or in a cut, before and behind a viaduct: the slopes lie in the median, no trough and no paved strip fits beside them. It is land, with the street's own kerb: PrepareWalks)
+                    if (MouthPlanOn) { float top = CityRail.StoneNear(R.P[i] + R.N[i] * (0.5f * (d0 + d1)), 8f); if (!float.IsNaN(top) && Mathf.Abs(top - 0.5f * (ya + yb)) > MsBankM) { R.wide[i] = true; if (why != null) why[i] = $"a track {top - 0.5f * (ya + yb):0.0} over the road"; continue; } }
                     r2 ??= new byte[n]; t0 ??= new float[n]; t1 ??= new float[n]; t0[i] = d0 - MsRailM; t1[i] = d1 + MsRailM; r2[i] = mid || jn ? MsOpen : MsIsland; continue;
                 }
                 bool open = mid || rail == 1 || jn || (MouthPlanOn && (SpInsideSignal(map, trims, e) || SpInsideSignal(map, trims, tw)));   // (no island in the middle of a junction: half a metre of one stood in n3471)
