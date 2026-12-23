@@ -18,10 +18,12 @@
 # Scope: classes 0-3, not links, bridges, tunnels or roundabouts; one-way sides whose survey runs 3 m or more past
 # today's edge (a twin carriageway / median / ramp shares the county polygon) are unknown; a two-way side 4 m past is
 # unknown (a lot). Unknown samples ease back to today's edge.
-# File "PLNP" v2, little-endian:
-#   char[4] "PLNP"; int32 2; int32 nEdges (= the map's edges, in order)
+# File "PLNP" v3, little-endian:
+#   char[4] "PLNP"; int32 3; int32 nEdges (= the map's edges, in order)
 #   per edge: uint8 fromProfile, toProfile (255 = keep the lanes); uint8 flags (1 = knots follow; 2 / 4 = a parking or
-#             bike lane on the left / right: that side keeps its edge line)
+#             bike lane on the left / right: that side keeps its edge line; 8 = the line set follows)
+#     flags & 8: uint8 lanes a->b, lanes b->a, centre (0 none, 1 double yellow, 2 two-way left-turn lane, 3 painted median),
+#                turn-only bits a->b, b->a (bit 0 the leftmost lane): the lanes as photographed (lane_photos.tsv)
 #     flags & 1: uint16 n; float32 s0 (arc of sample 0; samples every 10 m); then n + 2 knots - the A end (s = 0),
 #     the n samples, the B end (s = length) - each int16 left, right, lanes' centre in cm (left / right -32768: today's edge)
 # Side "left" = +1, left of travel from the edge's A end (CityMeshes' side +1, LineModel's plus).
@@ -30,7 +32,7 @@ from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lanes_census as LC
-import turn_bays
+import turn_bays, lane_photos
 
 STEP = 10.0
 REAL_LANE, LANE_TOL = 3.0, 0.3
@@ -38,9 +40,29 @@ WIDTH_SLOPE, SHIFT_SLOPE = 1.0 / 15.0, 1.0 / 20.0
 JZ = 30.0
 BRIDGE_HOLD_M = 16.0
 KERB_EASE = float(os.environ.get('LP_KERB', '1.8'))      # a kerb moves no faster than 1 in (this x the MUTCD rate)
+KERB_OPEN = float(os.environ.get('LP_KOPEN', '0'))       # (12-22, being measured: 1.3) opening in the direction of travel (a turn lane's bay): 1 in (this x the bay rate); 0: KERB_EASE
+KERB_CLOSE = float(os.environ.get('LP_KCLOSE', '0'))     # (12-22, being measured: 1.3) closing (a lane's end): 1 in (this x the MUTCD rate); 0: KERB_EASE
+KERB_SLOW = float(os.environ.get('LP_KSLOW', '0'))       # (12-22, being measured: 1.2) streets of 30 mph and less: 1 in (this x the MUTCD rate itself, 25 mph 10:1); 0: as every road (36:1 at 25 mph, and a parking bay's end ran 70 m past itself)
 LANE_EASE = float(os.environ.get('LP_LANE', '2.0'))      # the lanes move sideways no faster than 1 in (this x the MUTCD rate)
+KERB_TOL = float(os.environ.get('LP_KTOL', '0.25'))      # a kerb runs straight as long as it stays this near the survey (m): no weaving along its small bumps
+LANE_TOL_M = float(os.environ.get('LP_LTOL', '0.30'))    # the lanes' place, the same
+SKIP = os.environ.get('LP_SKIP', '')                    # edge numbers whose roads stay as they are
+CHAINS = os.environ.get('LP_CHAINS', '')                # write the list of roads (chains) to this file
+RELAYS = os.environ.get('LP_RELAYS', '')                # the game's list of relays (edge, end, length): the lanes stand still there
+KEEP_MEDIANS = os.environ.get('LP_MEDIANS', '0') != '0'  # (12-22, being measured: 1) a divided road keeps the median it has today (0: only 0.6 m between the carriageways)
 GAIN_RUN_M = 150.0
+FOUR_M = float(os.environ.get('LP_FOUR', '13.6'))
 MIXED_TO_ONE = True
+# (12-22, the coordinator's condition) WHERE A NEW LANE COUNT COMES FROM. A road's count changes only on a source named here:
+#   photo   somebody read the lanes off a photograph from above (tools/city/lane_photos.tsv; lane_photos.py)
+#   nofit   the pavement is too narrow for the map's lanes at 2.6 m each (four real lanes stand on 10.9 m of N Graham Street)
+#   width   the surveyed width alone. It is NO evidence: of the 31 roads read on 12-22 it had the lane count right on 5. Bike lanes,
+#           painted medians, bays, shoulders, parking lanes and bus stops are paved as wide as lanes
+# (the map's own tags are no change: the count stays). A road with a change on any other source stays as it is today, whole.
+SOURCES_OK = set(os.environ.get('LP_SOURCES', 'photo').split(','))
+SOURCE_LIST = os.environ.get('LP_SOURCELIST', '')       # write every changed piece with its source to this file
+FIT_MIN_M = 2.6
+GAIN_ALL = os.environ.get('LP_GAINALL', '1') == '1'; GAIN_LOG = os.environ.get('LP_GAINLOG', '')
 DEBUG_EDGES = set(int(x) for x in os.environ.get('LP_DEBUG', '').split(',') if x)
 MAX_SHIFT = 2.0          # a centre further than this off the map line: the survey side is something else (unknown)
 UNK = -32768
@@ -50,6 +72,9 @@ OW = {5: 1, 6: 2, 7: 3, 8: 4}
 
 def lanes_of(p):
     return LC.PROFILES[p][2]
+
+
+TAPR_REC = []        # (edge, end, side, width, length): every lane taper the export planned
 
 
 def read_splt(path):
@@ -70,25 +95,115 @@ def read_splt(path):
         p = tab["TAPR"][0]; n, = struct.unpack_from("<i", b, p); p += 4
         for k in range(n):
             ei, end, side, src, fl, dw, ln, room, off = struct.unpack_from("<iBBBBffff", b, p + 24 * k)
-            tapr.append((ei, end, (fl & 16) == 0, max(30.5, ln)))
+            tapr.append((ei, end, (fl & 16) == 0, max(30.5, ln))); TAPR_REC.append((ei, end, side, dw, ln))
     return nodes, edges, reach, tapr
 
 
-def lipschitz(xs, vs, k, pin=None):
-    """vs eased so |dv/dx| <= k (forward then backward clamp); pin: {index: value} held exactly."""
-    v = list(vs)
-    for i, val in (pin or {}).items(): v[i] = val
-    for i in range(1, len(v)):
-        d = k * (xs[i] - xs[i - 1]); v[i] = min(max(v[i], v[i - 1] - d), v[i - 1] + d)
-        if pin and i in pin: v[i] = pin[i]
-    for i in range(len(v) - 2, -1, -1):
-        d = k * (xs[i + 1] - xs[i]); v[i] = min(max(v[i], v[i + 1] - d), v[i + 1] + d)
-        if pin and i in pin: v[i] = pin[i]
-    # a pin can leave a too-steep step after the backward pass: once more forward (pins hold)
-    for i in range(1, len(v)):
-        if pin and i in pin: continue
-        d = k * (xs[i] - xs[i - 1]); v[i] = min(max(v[i], v[i - 1] - d), v[i - 1] + d)
+def lipschitz(xs, vs, k, pin=None, low=False):
+    """vs eased so |dv/dx| <= k (forward then backward clamp; low: never above vs, the kerb under a cap), then brought between the cones
+    of the fixed places. pin: {index: value} held exactly; between two pins closer than their taper needs: the straight way across."""
+    n = len(vs); v = list(vs)
+    if low:
+        for i in range(1, n): v[i] = min(v[i], v[i - 1] + k * (xs[i] - xs[i - 1]))
+        for i in range(n - 2, -1, -1): v[i] = min(v[i], v[i + 1] + k * (xs[i + 1] - xs[i]))
+    else:
+        for i in range(1, n):
+            d = k * (xs[i] - xs[i - 1]); v[i] = min(max(v[i], v[i - 1] - d), v[i - 1] + d)
+        for i in range(n - 2, -1, -1):
+            d = k * (xs[i + 1] - xs[i]); v[i] = min(max(v[i], v[i + 1] - d), v[i + 1] + d)
+    if not pin: return v
+    ps = sorted(pin)
+    for i in range(n):
+        if i in pin: v[i] = pin[i]; continue
+        a = max((q for q in ps if q < i), default=None); b = min((q for q in ps if q > i), default=None)
+        if a is not None and b is not None and abs(pin[a] - pin[b]) > k * (xs[b] - xs[a]):
+            v[i] = pin[a] + (pin[b] - pin[a]) * (xs[i] - xs[a]) / (xs[b] - xs[a]); continue
+        for q in (a, b):
+            if q is None: continue
+            d = k * abs(xs[i] - xs[q]); v[i] = min(max(v[i], pin[q] - d), pin[q] + d)
     return v
+
+
+def lipschitz2(xs, vs, up, dn, pin=None, low=False):
+    """lipschitz with one limit for a rise along xs and another for a fall: a kerb opens for a turn lane in the length a bay opens in
+    (AASHTO 8:1 to 15:1) and closes over a lane's end in the MUTCD length, and which is which is the travel direction's to say."""
+    if up == dn: return lipschitz(xs, vs, up, pin, low)
+    n = len(vs); v = list(vs)
+    for i in range(1, n):
+        d = xs[i] - xs[i - 1]; v[i] = min(v[i], v[i - 1] + up * d)
+        if not low: v[i] = max(v[i], v[i - 1] - dn * d)
+    for i in range(n - 2, -1, -1):
+        d = xs[i + 1] - xs[i]; v[i] = min(v[i], v[i + 1] + dn * d)
+        if not low: v[i] = max(v[i], v[i + 1] - up * d)
+    if not pin: return v
+    ps = sorted(pin)
+    for i in range(n):
+        if i in pin: v[i] = pin[i]; continue
+        a = max((q for q in ps if q < i), default=None); b = min((q for q in ps if q > i), default=None)
+        if a is not None and b is not None:
+            rise = pin[b] - pin[a]; L_ = xs[b] - xs[a]
+            if rise > up * L_ or -rise > dn * L_: v[i] = pin[a] + rise * (xs[i] - xs[a]) / L_; continue
+        lo_, hi_ = -1e9, 1e9
+        if a is not None: d = xs[i] - xs[a]; lo_ = pin[a] - dn * d; hi_ = pin[a] + up * d
+        if b is not None: d = xs[b] - xs[i]; lo_ = max(lo_, pin[b] - up * d); hi_ = min(hi_, pin[b] + dn * d)
+        v[i] = min(max(v[i], lo_), hi_)
+    return v
+
+
+def kerb_run(mph, rate):
+    """Metres along the road for one metre a kerb moves sideways."""
+    if KERB_SLOW > 0 and mph <= 30.5: return max(10.0, KERB_SLOW * mph * mph / 60.0)
+    return KERB_EASE * max(15.0, rate)
+
+
+def bay_rate(mph): return 8.0 + 7.0 * max(0.0, min(1.0, (mph - 30.0) / 20.0))      # AASHTO Green Book 9.7.2.3, the gate's own
+
+
+def taut(xs, lo, hi, v0=None, v1=None):
+    """The straightest line through a tube: from gate to gate (lo[i] <= v <= hi[i] at xs[i]) the shortest path, as a string pulled tight.
+    Of all the lines in the tube it has the fewest bends, the least sideways travel and the gentlest steepest place. v0 / v1: the value
+    at an end, None: free (the string runs straight on into it)."""
+    n = len(xs)
+    if n < 2: return [0.5 * (a + b) for a, b in zip(lo, hi)]
+    def free(order):
+        a, b = lo[order[0]], hi[order[0]]
+        for i in order[1:]:
+            if lo[i] > b: return b                                     # the tube climbs away: leave it on its upper side
+            if hi[i] < a: return a
+            a, b = max(a, lo[i]), min(b, hi[i])
+        return 0.5 * (a + b)
+    if v0 is None: v0 = free(range(n))
+    if v1 is None: v1 = free(range(n - 1, -1, -1))
+    lo, hi = list(lo), list(hi); lo[0] = hi[0] = v0; lo[-1] = hi[-1] = v1
+    pts = [(xs[0], v0)]; ax, av, i = xs[0], v0, 1; sl, sh, jl, jh = -1e9, 1e9, 0, 0
+    while i < n:
+        dx = xs[i] - ax
+        if dx < 1e-6: i += 1; continue
+        a, b = (lo[i] - av) / dx, (hi[i] - av) / dx
+        if a > sh + 1e-12: j, v = jh, hi[jh]                            # it must bend up round the last upper gate
+        elif b < sl - 1e-12: j, v = jl, lo[jl]
+        else:
+            if a >= sl: sl, jl = a, i
+            if b <= sh: sh, jh = b, i
+            i += 1; continue
+        pts.append((xs[j], v)); ax, av, i = xs[j], v, j + 1; sl, sh, jl, jh = -1e9, 1e9, 0, 0
+    pts.append((xs[-1], v1)); out, q = [], 0
+    for x in xs:
+        while q + 2 < len(pts) and pts[q + 1][0] < x - 1e-9: q += 1
+        (x0, y0), (x1, y1) = pts[q], pts[q + 1]
+        out.append(y0 + (y1 - y0) * (x - x0) / (x1 - x0) if x1 - x0 > 1e-6 else y1)
+    return out
+
+
+def straight(X, v, tol, pin=None, cap=None, floor=None):
+    """v (a line that keeps its slope limit already) pulled straight within tol of itself; pin: {index: value} held; cap: never above; floor: never below."""
+    if tol <= 0.0: return v
+    lo, hi = [a - tol for a in v], [a + tol for a in v]
+    if cap is not None: hi = [max(a, min(h, c)) for a, h, c in zip(v, hi, cap)]
+    if floor is not None: lo = [min(a, max(l, f)) for a, l, f in zip(v, lo, floor)]
+    if pin:
+        for i, q in pin.items(): lo[i] = hi[i] = q
+    return taut(X, lo, hi, v[0] if pin and 0 in pin else None, v[-1] if pin and len(X) - 1 in pin else None)
 
 
 CLASS_MPH = [25.0, 35.0, 40.0, 45.0, 55.0, 65.0]
@@ -102,7 +217,7 @@ def med(a):
     a = sorted(a); return a[len(a) // 2] if a else None
 
 
-def main():
+def main(today=frozenset(), sourced=None):
     city, walks, dst = sys.argv[1], sys.argv[2], sys.argv[3]
     rep = sys.argv[4] if len(sys.argv) > 4 else None
     nodes, edges, lent, deg = LC.read_city(city)
@@ -146,6 +261,28 @@ def main():
             cur, node = o[0], far
         chains.append(ch)
 
+    # (LANES-4, 12-22) roads left out of the plan by choice (LP_SKIP: a text file of edge numbers): the whole chain between two
+    # junctions keeps the rule's lanes and edges, and what meets it eases back to the rule's section at the junction, as beside any
+    # road the plan does not cover
+    if SKIP:
+        out_ = {int(q.lstrip('e')) for l_ in open(SKIP, encoding='utf-8') for q in l_.split('#')[0].replace(',', ' ').split() if q.lstrip('e').isdigit()}      # (after a #: why)
+        gone = [ch for ch in chains if any(ei in out_ for ei, _ in ch)]
+        for ch in gone:
+            for ei, _ in ch: elig[ei] = False
+        chains = [ch for ch in chains if elig[ch[0][0]]]
+        print('left out by choice: %d roads (chains), %d edges, %.1f km' % (len(gone), sum(len(c) for c in gone), sum(edges[ei]['length'] for c in gone for ei, _ in c) / 1000.0))
+    if today:                                                       # roads whose new count would rest on their width alone
+        for ch in chains:
+            if any(ei in today for ei, _ in ch):
+                for ei, _ in ch: elig[ei] = False
+        chains = [ch for ch in chains if elig[ch[0][0]]]
+    if CHAINS:                                                      # the roads as the tool sees them, for whoever chooses
+        with open(CHAINS, 'w', encoding='utf-8', newline='\n') as f_:
+            f_.write('chain\tin\tkm\tnodeA\tnodeB\tname\tedges\n')
+            for k_, (ch, in_) in enumerate([(c, 1) for c in chains] + [(c, 0) for c in (gone if SKIP else [])]):
+                (e0_, f0_), (e1_, f1_) = ch[0], ch[-1]
+                f_.write('%d\t%d\t%.3f\t%d\t%d\t%s\t%s\n' % (k_, in_, sum(edges[ei]['length'] for ei, _ in ch) / 1000.0, edges[e0_]['a' if f0_ else 'b'],
+                         edges[e1_]['b' if f1_ else 'a'], edges[e0_]['name'] or '-', ' '.join(str(ei) for ei, _ in ch)))
     plan = [None] * ne            # (from, to, s0, n, knots[(L, R, sh)])
     stats = defaultdict(float)
     dropLog = []
@@ -191,7 +328,25 @@ def main():
     CH = [chain_samples(ch) for ch in chains]
     newProf = {}
     for e in edges: newProf[e["i"]] = e["prof"]
-    bays_gone = kept_end = 0; ownFit = {}
+    def four_beside(cis):
+        # the same road carries four lanes or more where these chains end (a carriageway of two and more counts as half of them)
+        own = {ei for ci in cis for ei, _ in chains[ci]}; nm = edges[chains[cis[0]][0][0]]["name"]
+        if not nm: return False
+        for ci in cis:
+            for ei, _ in (chains[ci][0], chains[ci][-1]):
+                for n in (edges[ei]["a"], edges[ei]["b"]):
+                    for o in nodeE[n]:
+                        if o not in own and edges[o]["name"] == nm and lanes_of(edges[o]["prof"]) >= (2 if edges[o]["oneway"] else 4): return True
+        return False
+    def road_m(cis): return sum(edges[ei]["length"] for ci in cis if ci in ownW for ei, _ in chains[ci])      # the surveyed blocks of one road
+    def gain_of(Wm, cis):
+        # (12-22, checked on the State's aerials) the lanes a surveyed width gives a two-way road the map gives fewer: 16.5 m four and
+        # a centre turn lane; 13.6 m four (four lanes of 3.05 m and two gutters are 13.1 m); 12.8 - 13.6 m four only beside a piece
+        # of the same road that has them. Atando Avenue: 12.9 and 13.4 m, two lanes in the photograph; Monroe Road: 14.1 m, four
+        if all(edges[ei]["cls"] == 0 for ci in cis for ei, _ in chains[ci]): return None      # a residential street that wide has parked cars
+        if Wm >= 16.5: return 3
+        return 2 if Wm >= FOUR_M or Wm >= 12.8 and four_beside(cis) else None
+    bays_gone = kept_end = 0; ownFit, ownW = {}, {}
     for ci, ch in enumerate(chains):
         eis = [ei for ei, _ in ch]
         # (LANES-3) a split edge (an undivided road opening into carriageways) keeps its count: the chain changes only if it already has the new one
@@ -203,17 +358,17 @@ def main():
         wv = [d["L"] + d["R"] for d in steady if d["L"] is not None and d["R"] is not None]
         if len(wv) < 1 or len(wv) * 2 < len(steady): continue
         Wm = med(wv)
-        fit = int((Wm + LANE_TOL) / REAL_LANE); ownFit[ci] = fit
+        fit = int((Wm + LANE_TOL) / REAL_LANE); ownFit[ci] = fit; ownW[ci] = Wm
         q = p
         if edges[eis[0]]["oneway"]:
             while lanes_of(q) > max(1, fit) and q in OW and OW[q] > 1: q -= 1
         else:
             while lanes_of(q) > max(2, fit) and q in TW_DOWN: q = TW_DOWN[q]
         # STANDARD CROSS-SECTIONS (LANES-2, the coordinator's rule): a two-way street surveyed on both sides over a steady
-        # 150 m or more: 12.8 m paved = four lanes, 16.5 m = four lanes and a centre turn lane; 9.5 - 12.8 m stays two
+        # 150 m or more: 13.6 m paved = four lanes, 16.5 m = four lanes and a centre turn lane (gain_of); 9.5 - 13.6 m stays two
         # lanes (a tagged centre turn lane stays) and the extra is parking / bike lane outside the edge line
         if not edges[eis[0]]["oneway"] and len(wv) * STEP >= GAIN_RUN_M:
-            want = 3 if Wm >= 16.5 else 2 if Wm >= 12.8 else None
+            want = gain_of(Wm, [ci])
             if want is not None and lanes_of(want) > lanes_of(q) and not (q == 1 and want == 2):
                 q = want
         if DEBUG_EDGES & set(eis): print("DEBUG chain", eis[:6], "p", LC.PROFILES[p][0], "mixed", mixed, "Wm %.2f" % Wm, "wv", len(wv), "steady", len(steady), "q", LC.PROFILES[q][0])
@@ -235,7 +390,7 @@ def main():
                 if not w_: continue
                 wm_ = med(w_); f_ = int((wm_ + LANE_TOL) / REAL_LANE)
                 if lanes_of(pr) > max(2 if not edges[eis[0]]["oneway"] else 1, f_): wrong = True
-                if not edges[eis[0]]["oneway"] and len(w_) * STEP >= 50.0 and (wm_ >= 16.5 and lanes_of(pr) < 5 or wm_ >= 12.8 and lanes_of(pr) < 4): wrong = True
+                if not edges[eis[0]]["oneway"] and len(w_) * STEP >= 50.0 and lanes_of(pr) < (lambda g_: 0 if g_ is None else lanes_of(g_))(gain_of(wm_, [ci])): wrong = True
             if not wrong: continue
         if any(ei in spltEdges and edges[ei]["prof"] != q for ei in eis): continue
         ok = True
@@ -312,6 +467,12 @@ def main():
     for g, cis in grp.items():
         counts = {lanes_of(newProf[chains[ci][0][0]]) for ci in cis}
         changed = any(newProf[ei] != edges[ei]["prof"] for ci in cis for ei, _ in chains[ci])
+        if not changed and len(cis) > 1 and GAIN_ALL and not edges[chains[cis[0]][0][0]]["oneway"]:
+            # (12-22) a road of short blocks: its 150 m are measured over the whole of it (Monroe Road's blocks at Buford Avenue)
+            wv = [d["L"] + d["R"] for ci in cis for d in CH[ci][0] if not d["jz"] and d["L"] is not None and d["R"] is not None]
+            if road_m(cis) >= GAIN_RUN_M and len(wv) >= 4:
+                g_ = gain_of(med(wv), cis); changed = g_ is not None and lanes_of(g_) > max(counts)
+                if changed: stats["roads of short blocks looked at for more lanes"] += 1
         if not changed: continue
         if len(cis) > 1:
             # the road's ONE count, from all its chains' steady survey (the same rule as a chain's)
@@ -326,9 +487,19 @@ def main():
                     while lanes_of(qg) > max(1, fit) and qg in OW and OW[qg] > 1: qg -= 1
                 else:
                     while lanes_of(qg) > max(2, fit) and qg in TW_DOWN: qg = TW_DOWN[qg]
-                    if len(wv) * STEP >= GAIN_RUN_M:
-                        want = 3 if Wm >= 16.5 else 2 if Wm >= 12.8 else None
-                        if want is not None and lanes_of(want) > lanes_of(qg) and not (qg == 1 and want == 2): qg = want
+                    if road_m(cis) >= GAIN_RUN_M and len(wv) >= 4:
+                        want = gain_of(Wm, cis)
+                        if want is not None and lanes_of(want) > lanes_of(qg) and not (qg == 1 and want == 2):
+                            # (12-22) lanes the map does not know are a guess from the width: they stand only where EVERY surveyed piece
+                            # of the road is that wide (Atando Avenue: 13.2 m by a wide shoulder, 11.1 m past Leota Drive; the State
+                            # aerial shows two lanes on both)
+                            def thin_(w): return [ci for ci in cis if ci in ownW and ownW[ci] < (16.0 if w == 3 else 12.3) and sum(edges[ei]["length"] for ei, _ in chains[ci]) >= 60.0]
+                            thin = thin_(want)
+                            if thin and want == 3 and lanes_of(qg) < 4 and not thin_(2): want, thin = 2, []      # four fit all along it
+                            if thin and GAIN_ALL: stats["roads not given more lanes (a piece of them is too narrow)"] += 1
+                            else: qg = want
+                            if GAIN_LOG: open(GAIN_LOG, 'a', encoding='utf-8').write('%s\t%s\t%d -> %d\t%.2f\t%s\t%s\n' % ('no' if thin else 'yes', edges[chains[cis[0]][0][0]]["name"], lanes_of(pg), lanes_of(want), Wm,
+                                ' '.join('%.1f/%.0fm' % (ownW.get(ci, 0), sum(edges[ei]["length"] for ei, _ in chains[ci])) for ci in cis), ' '.join(str(chains[ci][0][0]) for ci in cis)))
                 # (LANES-4) a piece whose own surveyed width carries the lanes it has never loses them to the rest of the road:
                 # then the whole road keeps its tagged counts
                 robbed = any(lanes_of(qg) < lanes_of(edges[ei]["prof"]) <= ownFit.get(ci, 0) for ci in cis for ei, _ in chains[ci])
@@ -359,6 +530,65 @@ def main():
     bays, bays_map, bays_narrow = turn_bays.keep_mapped_bays(city, edges, W, newProf, LC.PROFILES, LC.spike)
     stats["mapped turn bays kept: pieces"] = len(bays); stats["  of them on the map's word alone (not surveyed)"] = bays_map
     stats["mapped turn bays given up (the survey is too narrow)"] = bays_narrow; stats["mapped turn bays kept km"] = sum(edges[i]["length"] for i in bays) / 1000.0
+    # ---- THE LANES SEEN IN A PHOTOGRAPH go before everything else, piece by piece. A photograph speaks for the piece it shows and for
+    # the pieces of the same block (no junction between them) that carry the same tags on the same width
+    photo = lane_photos.sections(edges, stats); lset = turn_bays.read_lset(city); split, src, stay = {}, {}, set(); ext_m = 0.0
+    def width_at(ci, ei):
+        w_ = [d["L"] + d["R"] for d in CH[ci][0] if d["ei"] == ei and d["L"] is not None and d["R"] is not None]
+        return med(w_) or 0.0
+    for ci, ch in enumerate(chains):
+        have = [(ei, fwd) for ei, fwd in ch if ei in photo]
+        if not have: continue
+        for ei, fwd in ch:
+            newProf[ei] = tagged[ei]
+            p_ = photo.get(ei)
+            if p_ is None:
+                same = [(o, f_) for o, f_ in have if edges[o]["prof"] == edges[ei]["prof"] and (lset is None or sorted(lset[o]) == sorted(lset[ei]))
+                        and (abs(width_at(ci, o) - width_at(ci, ei)) <= 1.5 or width_at(ci, ei) == 0.0)]
+                if not same: continue
+                at_ = [e_ for e_, _ in ch].index(ei); o, f_ = min(same, key=lambda q: abs([e_ for e_, _ in ch].index(q[0]) - at_))
+                if photo[o]["block"] is None or lanes_of(photo[o]["block"]["prof"]) < lanes_of(photo[o]["prof"]) and lanes_of(photo[o]["block"]["prof"]) < lanes_of(edges[ei]["prof"]): continue
+                p_ = dict(photo[o]["block"])
+                if f_ != fwd: p_["nF"], p_["nB"], p_["tF"], p_["tB"] = p_["nB"], p_["nF"], p_["tB"], p_["tF"]
+                p_["tF"] = p_["tB"] = 0; ext_m += edges[ei]["length"]
+            was = (edges[ei]["prof"],) + turn_bays.split_of(edges[ei]["prof"], LC.PROFILES) if lset is None else (edges[ei]["prof"],) + tuple(lset[ei])
+            if ei in spltEdges and lanes_of(p_["prof"]) != lanes_of(edges[ei]["prof"]): stats["photo rows not used (the road splits there)"] += 1; continue
+            if p_["prof"] == edges[ei]["prof"] and (p_["nF"], p_["nB"]) == was[1:] and p_["centre"] < 3 and ei not in photo: continue
+            newProf[ei] = p_["prof"]; split[ei] = p_
+            src[ei] = ("photo", lanes_of(edges[ei]["prof"]), lanes_of(p_["prof"]), width_at(ci, ei))
+    stats["photographed lanes: pieces"] = len(split); stats["photographed lanes: km"] = sum(edges[ei]["length"] for ei in split) / 1000.0
+    stats["photographed lanes: of it the rest of the same block km"] = ext_m / 1000.0
+    # ---- the source of every other changed count; a road that changes on its width alone stays as it is today
+    for g, cis in grp.items():
+        for ci in cis:
+            eis_ = [ei for ei, _ in chains[ci]]; w_ = defaultdict(list)
+            if any(ei in photo for ei in eis_): continue
+            for d in CH[ci][0]:
+                if d["L"] is not None and d["R"] is not None: w_[edges[d["ei"]]["prof"]].append(d["L"] + d["R"])
+            for ei in eis_:
+                a_, b_ = lanes_of(edges[ei]["prof"]), lanes_of(newProf[ei])
+                if a_ == b_: continue
+                wm_ = med(w_[edges[ei]["prof"]]) or 0.0
+                src[ei] = ("nofit" if b_ < a_ and 0.0 < wm_ < FIT_MIN_M * a_ else "width", a_, b_, wm_)
+        cis = [ci for ci in cis if not any(ei in photo for ei, _ in chains[ci])]
+        for ci in cis:                                              # a tagged bay of a road that keeps its count otherwise: the map's word stands
+            es_ = [ei for ei, _ in chains[ci]]
+            if any(ei in src and src[ei][0] not in SOURCES_OK for ei in es_) and len({edges[ei]["prof"] for ei in es_}) > 1 \
+               and sum(edges[ei]["length"] for ei in es_ if ei not in src) > 0.5 * sum(edges[ei]["length"] for ei in es_):
+                for ei in es_: newProf[ei] = tagged[ei]; src.pop(ei, None)
+        if any(ei in src and src[ei][0] not in SOURCES_OK for ci in cis for ei, _ in chains[ci]): stay |= {ei for ci in cis for ei, _ in chains[ci]}
+    sourced = dict(sourced or {}); sourced.update({ei: v_ for ei, v_ in src.items() if ei in stay})
+    if stay:
+        print('stay as today (the new lane count rests on the width alone): %d pieces, %.1f km' % (len(stay), sum(edges[ei]["length"] for ei in stay) / 1000.0), flush=True)
+        return main(today | stay, sourced)
+    sourced.update(src)
+    if SOURCE_LIST:
+        with open(SOURCE_LIST, 'w', encoding='utf-8', newline='\n') as f_:
+            f_.write('edge\tname\tclass\tlanes map\tlanes new\twidth\tsource\tin the plan\tm\n')
+            for ei, (k_, a_, b_, wm_) in sorted(sourced.items()):
+                f_.write('%d\t%s\t%d\t%d\t%d\t%.1f\t%s\t%s\t%.0f\n' % (ei, edges[ei]["name"] or '-', edges[ei]["cls"], a_, b_, wm_, k_, 'no, as today' if ei in today else 'yes', edges[ei]["length"]))
+    for ei, (k_, a_, b_, wm_) in sourced.items(): stats['lane count changed, source %s (%s) km' % (k_, 'left as today' if ei in today else 'in the plan')] += edges[ei]["length"] / 1000.0
+    stats['km left as today with their roads (width only)'] = sum(edges[ei]["length"] for ei in today) / 1000.0
     dropLog = [r for r in dropLog if newProf[r[0][0]] != edges[r[0][0]]["prof"]]
     stats["chains kept (a plain joint to a road outside the plan)"] = kept_end
     stats["chains that mixed counts made one (bays gone)"] = bays_gone
@@ -398,6 +628,35 @@ def main():
             plus, minus = lh + shl + off, lh + shr - off
             return (plus, minus) if fwd else (minus, plus)
         base[ci] = [ext(d["ei"], d["fwd"]) for d in S]
+    # the same edge with the lanes' own tapers in it: beside a joint where a lane opens or ends the wide piece starts at the narrow
+    # one's width and has its own after the taper (the kerb's fixed places at bridges and splits stand on THIS edge)
+    baseK = {ci: list(B) for ci, B in base.items()}
+    whereB = {}
+    for ci, ch in enumerate(chains):
+        if ci in base:
+            for (ei, fwd), (xa, xb) in zip(ch, CH[ci][1]): whereB[ei] = (ci, fwd, xa, xb)
+    def narrow(ei, end, side, dw, ln):
+        ci, fwd, xa, xb = whereB[ei]; x_ = xa if end == 0 else xb; d_ = 1.0 if (xb > xa) == (end == 0) else -1.0; k_ = 0 if (side == 0) == fwd else 1
+        for i, d in enumerate(CH[ci][0]):
+            t_ = (d["x"] - x_) * d_
+            if t_ < 0.0 or t_ >= ln or newProf[d["ei"]] != newProf[ei]: continue
+            v = list(baseK[ci][i]); v[k_] = min(v[k_], base[ci][i][k_] - dw * (1.0 - t_ / ln)); baseK[ci][i] = tuple(v)
+    for ei, end, side, dw, ln in TAPR_REC:
+        if ei in whereB and ln > 1.0 and 0.0 < dw and newProf[ei] == edges[ei]["prof"]: narrow(ei, end, side, dw, ln)
+    for n in range(len(nodes)):
+        if deg[n] != 2 or len(nodeE[n]) != 2: continue
+        a_, b_ = nodeE[n]; la, lb = lanes_of(newProf[a_]), lanes_of(newProf[b_])
+        if la == lb or (newProf[a_] == edges[a_]["prof"] and newProf[b_] == edges[b_]["prof"]): continue
+        w_, n_ = (a_, b_) if la > lb else (b_, a_)
+        if w_ not in whereB: continue
+        def sides(ei, into):
+            e = edges[ei]; p_ = newProf[ei]; nm, ow, ln_, shl, shr = LC.PROFILES[p_]; lh = ln_ * LC.LANE * 0.5; off = 0.0 if p_ != e["prof"] else e["off"]
+            pl_, mi_ = lh + shl + off, lh + shr - off
+            return (pl_, mi_) if ((e["b"] == n) if into else (e["a"] == n)) else (mi_, pl_)
+        W2, N2 = sides(w_, False), sides(n_, True); mph = chain_mph(edges[w_]); r_ = mph * mph / 60.0 if mph <= 40 else mph; out_ = edges[w_]["a"] == n
+        for k_ in (0, 1):
+            dw = W2[k_] - N2[k_]
+            if dw > 0.3: narrow(w_, 0 if out_ else 1, k_ if out_ else 1 - k_, dw, min(170.0, dw * r_))
 
     def fillv(arr, xs, i, lim):
         return next((arr[j] for r in range(0, 6) for j in (i - r, i + r) if 0 <= j < len(arr) and arr[j] is not None and abs(xs[j] - xs[i]) <= lim), None)
@@ -536,11 +795,28 @@ def main():
         return arr[lo] + (arr[hi] - arr[lo]) * max(0.0, min(1.0, t_)), fwd
     def left_lanes(oi):                                             # the lanes' left (inner) edge + shoulder off the map line, one-way, unshifted
         nm, ow, ln_, shl, shr = LC.PROFILES[newProf[oi]]; return ln_ * LC.LANE * 0.5 + shl + (0.0 if newProf[oi] != edges[oi]["prof"] else edges[oi]["off"])
-    TWIN_GAP_M = 0.6; cut_sh = 0; newV = {}
+    # (LANES-4, 12-22) what of the median must stay between the two: today's gap, unless the survey has BOTH inner edges and a
+    # narrower one (then that, but never under MED_MIN_M: a kerbed median the game has today is not paved over). Where the county
+    # drew both carriageways as one pavement the inner edges are not known, and the lanes keep off a narrow median altogether.
+    TWIN_GAP_M, MED_MIN_M = 0.6, 1.2
+    def inner_survey(oi, so):
+        w_ = whereE.get(oi)
+        if w_ is None: return None
+        c_, f_, xa = w_; x_ = xa + so if f_ else xa - so; b_ = min(CH[c_][0], key=lambda d: abs(d['x'] - x_) + (0.0 if d['ei'] == oi else 1e6), default=None)
+        return None if b_ is None or b_['ei'] != oi or abs(b_['x'] - x_) > 8.0 else b_['L' if f_ else 'R']
+    def inner_room(d, dl, oi, so):
+        # how much the two inner edges (lanes + shoulder) may reach towards each other in all
+        base_ = left_lanes(d['ei']) + left_lanes(oi); today = dl - edges[d['ei']]['plus'] - edges[oi]['plus']
+        if today <= TWIN_GAP_M or not KEEP_MEDIANS: return max(dl - TWIN_GAP_M, min(base_, dl + 50.0))
+        a_, b_ = d['L' if d['fwd'] else 'R'], inner_survey(oi, so)
+        if a_ is None or b_ is None: return dl - min(today, max(today - 1.0, 3.0))          # (a wide median may lose a metre)
+        return dl - min(today, max(dl - a_ - b_ - 0.3, MED_MIN_M))
+    ROOM = {k_: inner_room(CH[k_[0]][0][k_[1]], *v_) for k_, v_ in TWIN.items()}
+    cut_sh = 0; newV = {}
     for (ci, i), (dl, oi, so) in TWIN.items():
         d = CH[ci][0][i]; V = raw_shift[ci][0]; me = V[i + 1] if d["fwd"] else -V[i + 1]
         r_ = sampled(raw_shift, oi, so, lambda t, f: t[0]); ot = 0.0 if r_ is None else (r_[0] if r_[1] else -r_[0])
-        base_ = left_lanes(d["ei"]) + left_lanes(oi); room = max(dl - TWIN_GAP_M, min(base_, dl + 50.0)) - base_
+        room = ROOM[ci, i] - (left_lanes(d["ei"]) + left_lanes(oi))
         ex = me + ot - room
         if ex <= 0.01 or me <= 0.0: continue
         cap_ = me - ex * me / (me + max(0.0, ot)); newV.setdefault(ci, []).append((i + 1, cap_ if d["fwd"] else -cap_, d["fwd"])); cut_sh += 1
@@ -584,6 +860,13 @@ def main():
         if 0 <= ei < ne and newProf[ei] == edges[ei]["prof"]: zone(ei, end == 0, ln + 6.0)
     for n, L in spltReach.items():
         for ei in nodeE[n]: zone(ei, edges[ei]["a"] == n, L, 0.0)
+    # (LANES-4, 12-22) a RELAY: two pieces of one width whose lanes are split differently (2 + 1 against 1 + 2); the line model runs
+    # the lines across on both arms. Its list comes from the game itself (PSX_SL_RELAYS=<file> on a run with the switch on writes
+    # edge, end, length); without it the plan is built as before.
+    if RELAYS:
+        for ln_ in open(RELAYS):
+            q = ln_.split('\t')
+            if len(q) == 3 and float(q[2]) > 0.5: zone(int(q[0]), q[1] == '0', float(q[2]) + 4.0)
     for n in range(len(nodes)):
         if deg[n] != 2 or len(nodeE[n]) != 2: continue
         a_, b_ = nodeE[n]; la, lb = lanes_of(newProf[a_]), lanes_of(newProf[b_])
@@ -683,14 +966,14 @@ def main():
             if v0 is None: v0 = v1 if v1 is not None else 0.0
             if v1 is None: v1 = v0
             V = [v0 + (v1 - v0) * (x / x0 if x0 > 0 else 0.0) for x in X]
-        else: V = lipschitz(X, V, k_rate, pin=pn or None)
+        else: V = straight(X, lipschitz(X, V, k_rate, pin=pn or None), LANE_TOL_M, pin=pn or None)
         if max(abs(v) for v in V) < 0.15: V = [0.0] * len(X)
         SHIFT[ci] = V
 
     # ---- the pavement edges, chain frame: (T with ends, known samples) per side
     PAVE = {}; twinCap = {}; edgePin = {}         # edgePin[(ci, end, k)]: the kerb's place there (chain frame, k 0 left / 1 right)
     def pave_long(ci):
-        ch = chains[ci]; S, ends, x0 = CH[ci]; B = base[ci]; X = Xs[ci]; V = SHIFT[ci]; xs = X[1:-1]
+        ch = chains[ci]; S, ends, x0 = CH[ci]; B = baseK[ci]; X = Xs[ci]; V = SHIFT[ci]; xs = X[1:-1]
         mph = max(chain_mph(edges[ei]) for ei, _ in ch); rate = max(20.0, mph * mph / 60.0 if mph <= 40 else mph)
         out = []
         for side in ("L", "R"):
@@ -728,7 +1011,12 @@ def main():
                 if end == 0: eA = v
                 else: eB = v
                 pn[ix] = v
-            T = lipschitz(X, [eA] + tv + [eB], 1.0 / (KERB_EASE * max(15.0, rate)), pin=pn or None)
+            # which way the traffic beside this kerb runs: the chain's own way on its right side and on both sides of a one-way road
+            ow_ = edges[ch[0][0]]["oneway"]; with_ = ch[0][1] if ow_ else k_ == 1; kE = 1.0 / kerb_run(mph, rate)
+            kO = 1.0 / max(10.0, KERB_OPEN * bay_rate(mph)) if KERB_OPEN > 0 else kE; kC = 1.0 / (KERB_CLOSE * max(15.0, rate)) if KERB_CLOSE > 0 else kE
+            up_, dn_ = (kO, kC) if with_ else (kC, kO)
+            T0 = lipschitz2(X, [eA] + tv + [eB], up_, dn_, pin=pn or None)
+            T = straight(X, T0, KERB_TOL, pin=pn or None)
             # a parking or bike lane (a metre and more past the rule's own shoulder over most of the road between two junctions)
             # keeps its edge line: decided once for the whole of it
             # (a stretch of the road with one lane count at a time: where the count changes, the lines change anyway)
@@ -742,18 +1030,29 @@ def main():
             keep = {}
             for ei, _ in ch:
                 w_ = sorted(wd[run[ei]]); keep[ei] = bool(w_) and w_[len(w_) // 2] >= 1.0
+            # (nobody parks on a divided road's median side: there the pavement ends a shoulder's width outside the lane)
+            for i, d in enumerate(S):
+                if (k_ == 0) == d["fwd"] and (ci, i) in TWIN: keep[d["ei"]] = False
             # (the line gate) a stretch with no edge line of its own: the kerb lane is never wider than 5.1 m, so a local bulge of
             # the survey (a bus bay, a drive's flare) is cut to a kerb 1.4 m outside the lane
-            capped = False; Tc = list(T)
+            capped = False; Tc = list(T0); cap = [1e9] * len(X)
             for i, d in enumerate(S):
                 if i + 1 in pn: continue
                 sh_ = LC.PROFILES[newProf[d["ei"]]][3 if (k_ == 0) == d["fwd"] else 4]
                 lim_ = rule[i] - sh_ + max(3.6 if keep[d["ei"]] else 1.4, sh_)   # (a parking lane outside an edge line: 3.6 m at most)
                 lim_ = min(lim_, max(twinCap.get((ci, i, k_), 1e9), rule[i] - sh_ + 0.15))
-                if Tc[i + 1] > lim_: Tc[i + 1] = lim_; capped = True
+                cap[i + 1] = lim_
+                if T[i + 1] > lim_ + 0.005 or Tc[i + 1] > lim_ + 0.005: Tc[i + 1] = min(Tc[i + 1], lim_); capped = True
             if capped:
                 stats["kerb sides with a local bulge cut"] += 1
-                T = lipschitz(X, Tc, 1.0 / (KERB_EASE * max(15.0, rate)), pin=pn or None)
+                T0 = lipschitz2(X, Tc, up_, dn_, pin=pn or None, low=True)
+                T = straight(X, T0, KERB_TOL, pin=pn or None, cap=cap)
+            # where a lane opens the kerb opens with it (at the lane's own rate), as far as the survey has the pavement for it
+            need = [min(tv[i], rule[i]) if known[i] else T[i + 1] for i in range(len(S))]
+            F = lipschitz(X, [T[0]] + need + [T[-1]], 1.0 / max(10.0, rate), pin={**pn, 0: T[0], len(X) - 1: T[-1]}, low=True)
+            if any(f_ > t_ + 0.02 for t_, f_ in zip(T, F)):
+                pe = {**pn, 0: T[0], len(X) - 1: T[-1]}
+                T = straight(X, [max(a_, b_) for a_, b_ in zip(T0, F)], KERB_TOL, pin=pe, cap=[max(c_, f_) for c_, f_ in zip(cap, F)], floor=F)
             if 1 in own: own.add(0)
             if len(X) - 2 in own: own.add(len(X) - 1)
             out.append((T, keep, own))
@@ -778,7 +1077,7 @@ def main():
         me = (ci, end, k_); ot = (cj, ej, kj); key = min(me, ot) if ot in edgePin else me
         kvar[me] = key; kval[key] = edgePin[key]
     for ci in {k[0] for k in edgePin}:
-        X = Xs[ci]; x0 = X[-1]; mph = max(chain_mph(edges[ei]) for ei, _ in chains[ci]); rate = max(20.0, mph * mph / 60.0 if mph <= 40 else mph); kk = 1.0 / (KERB_EASE * max(15.0, rate))
+        X = Xs[ci]; x0 = X[-1]; mph = max(chain_mph(edges[ei]) for ei, _ in chains[ci]); rate = max(20.0, mph * mph / 60.0 if mph <= 40 else mph); kk = 1.0 / kerb_run(mph, rate)
         for k_ in (0, 1):
             if PAVE[ci][k_] is None: continue
             T, _, own = PAVE[ci][k_]; a_, b_ = kvar.get((ci, 0, k_)), kvar.get((ci, 1, k_))
@@ -796,9 +1095,23 @@ def main():
         if PAVE[ci][k_] is None: continue
         me = PAVE[ci][k_][0][i + 1]; r_ = sampled(PAVE, oi, so, lambda t, f: t[0 if f else 1][0] if t[0 if f else 1] is not None else None)
         ot = left_lanes(oi) if r_ is None else r_[0]
-        base_ = left_lanes(d["ei"]) + left_lanes(oi); ex = me + ot - max(dl - TWIN_GAP_M, min(base_, dl + 50.0))
+        ex = me + ot - ROOM[ci, i]
         if ex > 0.01: twinCap[ci, i, k_] = me - (0.5 if r_ is not None else 1.0) * ex; cutk += 1
     stats["samples: inner kerbs kept off the other carriageway"] = cutk
+    # (12-22) ... and where a kerb has one place for the two pieces that meet at a junction, that place too: a median's nose was
+    # lost there, the kerb standing 0.2 m too far in over the last 30 m (N Sharon Amity at Shamrock)
+    if KEEP_MEDIANS:
+        low_ = {}
+        for (ci, end, k_), key in kvar.items():
+            if ci not in PAVE or PAVE[ci][k_] is None: continue
+            i = 0 if end == 0 else len(CH[ci][0]) - 1; d = CH[ci][0][i]; c_ = twinCap.get((ci, i, k_))
+            if c_ is None: continue
+            sh_ = LC.PROFILES[newProf[d["ei"]]][3 if (k_ == 0) == d["fwd"] else 4]
+            c_ = max(c_, baseK[ci][i][k_] + (1.0 if k_ == 0 else -1.0) * SHIFT[ci][i + 1] - sh_ + 0.15)
+            if c_ < kval[key] - 0.01: low_[key] = min(low_.get(key, 1e9), c_)
+        for key, c_ in low_.items(): kval[key] = c_
+        for me, key in kvar.items(): edgePin[me] = kval[key]
+        stats["kerb places at junctions held off a median"] = len(low_)
     for ci in {k[0] for k in edgePin} | {k[0] for k in twinCap}: PAVE[ci] = pave_long(ci)
     for ci in raw_shift:
         if ci in PAVE: continue
@@ -870,15 +1183,17 @@ def main():
     stats["chain ends: free (a side road's mouth, a dead end)"] = sum(1 for v in PART.values() if v[0] == "free")
     stats["short pieces between junctions"] = sum(1 for v in raw_shift.values() if v[2])
 
-    buf = bytearray(struct.pack("<4sii", b"PLNP", 2, ne))
+    buf = bytearray(struct.pack("<4sii", b"PLNP", 3, ne))
     for ei in range(ne):
         p = plan[ei]
         if p is None:
             buf += struct.pack("<BBB", edges[ei]["prof"], 255, 0); continue
         frm, to, s0, n, knots, kfl = p
+        q_ = split.get(ei); set_ = b"" if q_ is None else struct.pack("<BBBBB", q_["nF"], q_["nB"], q_["centre"], q_["tF"], q_["tB"])
+        if q_ is not None: kfl |= 8
         if knots is None:
-            buf += struct.pack("<BBB", frm, to, 0); continue
-        buf += struct.pack("<BBBHf", frm, to, 1 | kfl, n, s0)
+            buf += struct.pack("<BBB", frm, to, kfl & 8) + set_; continue
+        buf += struct.pack("<BBB", frm, to, 1 | kfl) + set_ + struct.pack("<Hf", n, s0)
         for kn in knots: buf += struct.pack("<hhh", *kn)
     open(dst, "wb").write(buf)
     print(f"lane plan: {ne} edges, {len(buf)} bytes -> {dst}")

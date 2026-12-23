@@ -74,11 +74,12 @@ namespace PSXRacing.EditorTools
             public Vector3[] rv; public Vector2[] ruv; public int[] rt; public ushort[] rslot;   // lying pavement triangles
             public Vector3[] gv; public int[] gt;                                              // lying raised triangles
         }
-        struct FcTri { public Vector3 a, b, c; public Vector2 ua, ub, uc; public int slot; public byte surf; public float ang, scl; public bool frame, narrow; public FcTex tex; }
+        struct FcTri { public Vector3 a, b, c; public Vector2 ua, ub, uc; public int slot; public byte surf; public float ang, scl; public bool frame, narrow; public FcTex tex; public int tile; }
         sealed class FcTex { public int w = 1, h = 1; public byte[] cls = new byte[1]; public int white, yellow; }
         public sealed class FcRes
         {
             public float gapM, overM2, stepM, c1M, f1M, f2M, raisedM2, seamM, bleedM; public int c2, c3, d, e1, e2, e3, tris, comps;
+            public int islN, arrows; public float islM2, medM2, walkM2; public StringBuilder islAt = new StringBuilder();   // (ROADSALL) what must still be there: CityRefSpots.Keep
             public StringBuilder at = new StringBuilder();
             public float Score => Mathf.Min(gapM / 0.25f, 6f) + Mathf.Min(overM2 / 0.5f, 6f) + Mathf.Min(stepM / 0.5f, 6f) + Mathf.Min(c1M / 0.5f, 6f) + Mathf.Min(c2 * 2f, 6f)
                 + Mathf.Min(c3 * 2f, 6f) + Mathf.Min(d * 1.5f, 6f) + Mathf.Min((e1 + e2 + e3) * 1.5f, 6f) + Mathf.Min(f1M / 2f, 4f) + Mathf.Min(raisedM2 / 0.25f, 6f) + Mathf.Min(seamM / 2f, 4f);
@@ -94,6 +95,12 @@ namespace PSXRacing.EditorTools
         static readonly Dictionary<int, FcTex> fcTex = new Dictionary<int, FcTex>();
         static readonly Dictionary<long, int> fcVid = new Dictionary<long, int>(16384), fcEdge = new Dictionary<long, int>(32768);
         static readonly List<Vector3> fcVpos = new List<Vector3>(16384); static readonly List<int> fcVnext = new List<int>(16384);
+        /// <summary>(ROADSALL-14) A dump also lists the road triangles the census leaves out (face down, or steep), as "OUT" rows.</summary>
+        static void FcDumpLeftOut(FcTile t, Vector3 a, Vector3 b, Vector3 c, int slot)
+        {
+            float x = t.origin.x, z = t.origin.z; var m = new Vector2((a.x + b.x + c.x) / 3f + x, (a.z + b.z + c.z) / 3f + z); if ((m - fcDumpAt).magnitude > fcDumpR) return;
+            fcDump.Append(string.Format(CultureInfo.InvariantCulture, "OUT\tslot {0}\tny {1:0.00000}\t({2:0.000},{3:0.000},{4:0.000})\t({5:0.000},{6:0.000},{7:0.000})\t({8:0.000},{9:0.000},{10:0.000})\n", slot, Vector3.Cross(b - a, c - a).y, a.x + x, a.y, a.z + z, b.x + x, b.y, b.z + z, c.x + x, c.y, c.z + z));
+        }
         static StringBuilder fcDump, fcOpen; static Vector2 fcDumpAt; static float fcDumpR; static CityMeshes.Trims fcTrims;
         static string FcEnv(string k) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrWhiteSpace(v) ? null : v; }
 
@@ -222,6 +229,7 @@ namespace PSXRacing.EditorTools
                     for (int i = 0; i + 2 < tr.Length; i += 3)
                     {
                         var a = t.rv[tr[i]]; var n = Vector3.Cross(t.rv[tr[i + 1]] - a, t.rv[tr[i + 2]] - a);
+                        if (fcDump != null && n.sqrMagnitude > 0f && (n.y <= 0f || n.y * n.y < 0.25f * n.sqrMagnitude)) FcDumpLeftOut(t, a, t.rv[tr[i + 1]], t.rv[tr[i + 2]], slot);
                         if (n.y <= 0f || n.y * n.y < 0.25f * n.sqrMagnitude) continue;   // lying, face up
                         rtl.Add(tr[i]); rtl.Add(tr[i + 1]); rtl.Add(tr[i + 2]); rsl.Add((ushort)slot);
                     }
@@ -336,7 +344,7 @@ namespace PSXRacing.EditorTools
                     if ((A.x < -half && B.x < -half && C.x < -half) || (A.x > half && B.x > half && C.x > half) || (A.z < -half && B.z < -half && C.z < -half) || (A.z > half && B.z > half && C.z > half)) continue;
                     if (Mathf.Abs(A.y - pl.y) > 4f) continue;
                     int slot = tl.rslot[q]; CityMeshes.RoadSlot(slot, out _, out int surf);
-                    var ft = new FcTri { a = A, b = B, c = C, ua = tl.ruv[tl.rt[t]], ub = tl.ruv[tl.rt[t + 1]], uc = tl.ruv[tl.rt[t + 2]], slot = slot, surf = (byte)surf, tex = FcTexOf(slot) };
+                    var ft = new FcTri { a = A, b = B, c = C, ua = tl.ruv[tl.rt[t]], ub = tl.ruv[tl.rt[t + 1]], uc = tl.ruv[tl.rt[t + 2]], slot = slot, surf = (byte)surf, tex = FcTexOf(slot), tile = tx * 4096 + tz };
                     {
                         // a strip under 25 cm wide (a painted line's own column) is not judged for grain
                         float e0 = (new Vector2(B.x - A.x, B.z - A.z)).magnitude, e1 = (new Vector2(C.x - B.x, C.z - B.z)).magnitude, e2 = (new Vector2(A.x - C.x, A.z - C.z)).magnitude;
@@ -493,6 +501,9 @@ namespace PSXRacing.EditorTools
             }
 
             if (fcRows != null) FcRowOverlaps(map, pl, N, half, c, jx, jz, In);   // (LINEFIX-4) a row a patch of doubled pavement
+
+            FcKeep(map, pl, N, half, c, jx, jz, res);   // (ROADSALL) islands, medians, kerbs and arrows still there
+            FcPlanPicture(pl, N, half, c);   // (LANES) PSX_FC_PLAN: the raster itself, for sheets old against new
 
             // ---- paint pieces ----
             var cN = new List<int>(); var cCol = new List<byte>(); var cStart = new List<int>(); var cells = new List<int>();
@@ -662,7 +673,7 @@ namespace PSXRacing.EditorTools
             {
                 if (fcOpen == null) return;
                 float slope = 0f; { var nn = Vector3.Cross(tin.b - tin.a, tin.c - tin.a); if (Mathf.Abs(nn.y) > 1e-9f) slope = new Vector2(nn.x, nn.z).magnitude / Mathf.Abs(nn.y); }
-                fcOpen.Append(string.Format(CultureInfo.InvariantCulture, "{0}\t{1}\t{2:0.000}\t{3:0.000}\t{4:0.000}\t{5:0.000}\t{6:0.0000}\t{7}\t{8}\t{9}\t{10}\t{11:0.000}\t{12:0.000}\n", kind, pc.id, ox + pc.p.x, oy, oz + pc.p.y, ow, ody, tin.slot, tin.surf, tout.slot, tout.surf, olen, slope));
+                fcOpen.Append(string.Format(CultureInfo.InvariantCulture, "{0}\t{1}\t{2:0.000}\t{3:0.000}\t{4:0.000}\t{5:0.000}\t{6:0.0000}\t{7}\t{8}\t{9}\t{10}\t{11:0.000}\t{12:0.000}\t{13}\n", kind, pc.id, ox + pc.p.x, oy, oz + pc.p.y, ow, ody, tin.slot, tin.surf, tout.slot, tout.surf, olen, slope, tin.tile == tout.tile ? 0 : 1));
             }
             int Vid(Vector3 p)
             {
@@ -796,10 +807,12 @@ namespace PSXRacing.EditorTools
         }
 
         // ------------------------------------------------------------------ the run
-        static readonly string FcHeader = "id\tkind\tnode\tx\tz\tr\tscore\ta_gap_m\tb_over_m2\tb_step_m\tc1_stack_m\tc2_wy\tc3_close\td_ends\te1_cycle\te2_cut\te3_double\tf1_surf_m\tf2_grain_m\tg_raised_m2\th_seam_m\ti_bleed_m\ttris\tpieces\twhere\n";
+        static readonly string FcHeader = "id\tkind\tnode\tx\tz\tr\tscore\ta_gap_m\tb_over_m2\tb_step_m\tc1_stack_m\tc2_wy\tc3_close\td_ends\te1_cycle\te2_cut\te3_double\tf1_surf_m\tf2_grain_m\tg_raised_m2\th_seam_m\ti_bleed_m\ttris\tpieces\twhere\tisl_n\tisl_m2\tmed_m2\twalk_m2\tarrows\tisl_at\n";
 
         public static void RunFaultCensus()
         {
+            if (FcEnv("PSX_FC_CURBS") == "1") CityMeshes.lotCurbLog = new List<(int lot, int piece, Vector2 at, float len, int why)>();
+            if (FcEnv("PSX_FC_WHY") == "1") CityMeshes.groupWhy = new List<(int edge, bool fwd, float s, string why, float a, float b)>();
             // (ROADS-1B) PSX_FC_AB=1: OLD (PSX_CITY_ONEPAVE off) then NEW (on) in one editor, the same tool and places
             int code;
             if (FcEnv("PSX_FC_AB") == "1")
@@ -933,8 +946,8 @@ namespace PSXRacing.EditorTools
                     try { sw.Restart(); r = FcAnalyze(map, pl, TileAt); }
                     catch (Exception ex) { log.AppendLine($"  {pl.id}: FAILED {ex.GetType().Name} {ex.Message}"); r = new FcRes(); }
                     judgeMs += sw.Elapsed.TotalMilliseconds;
-                    tsv.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5:0.0}\t{6:0.00}\t{7:0.00}\t{8:0.000}\t{9:0.00}\t{10:0.00}\t{11}\t{12}\t{13}\t{14}\t{15}\t{16}\t{17:0.00}\t{18:0.00}\t{19:0.000}\t{20:0.00}\t{24:0.00}\t{21}\t{22}\t{23}\n",
-                        pl.id, pl.kind, pl.node, pl.p.x, pl.p.y, pl.r, r.Score, r.gapM, r.overM2, r.stepM, r.c1M, r.c2, r.c3, r.d, r.e1, r.e2, r.e3, r.f1M, r.f2M, r.raisedM2, r.seamM, r.tris, r.comps, r.at.ToString().Trim(), r.bleedM));
+                    tsv.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3:0.0}\t{4:0.0}\t{5:0.0}\t{6:0.00}\t{7:0.00}\t{8:0.000}\t{9:0.00}\t{10:0.00}\t{11}\t{12}\t{13}\t{14}\t{15}\t{16}\t{17:0.00}\t{18:0.00}\t{19:0.000}\t{20:0.00}\t{24:0.00}\t{21}\t{22}\t{23}\t{25}\t{26:0.0}\t{27:0.0}\t{28:0.0}\t{29}\t{30}\n",
+                        pl.id, pl.kind, pl.node, pl.p.x, pl.p.y, pl.r, r.Score, r.gapM, r.overM2, r.stepM, r.c1M, r.c2, r.c3, r.d, r.e1, r.e2, r.e3, r.f1M, r.f2M, r.raisedM2, r.seamM, r.tris, r.comps, r.at.ToString().Trim(), r.bleedM, r.islN, r.islM2, r.medM2, r.walkM2, r.arrows, r.islAt.ToString().Trim()));
                     if (++done % 500 == 0)
                     {
                         Debug.Log($"[FC] {done} of {places.Count} places, {built} tiles, {clock.Elapsed.TotalSeconds:0} s");
@@ -959,6 +972,9 @@ namespace PSXRacing.EditorTools
                 log.AppendLine(string.Format(inv, "  cost: {1} tiles built: roads mesh (render + collider) {0} triangles, tile-cache records {2:0.0} MB ({3} not encoded)", fcTriSum, built, fcCacheBytes / 1048576.0, fcCacheFail));
                 log.AppendLine("  rail yards met (x z kept-triangles): " + string.Join(" | ", CityMeshes.OpYardSpots.Select(v => string.Format(inv, "{0:0} {1:0} {2:0}", v.x, v.y, v.z))));
                 log.AppendLine("  level crossings met (x z): " + string.Join(" | ", CityMeshes.OpCrossSpots.Select(v => string.Format(inv, "{0:0} {1:0}", v.x, v.y))));
+                log.AppendLine("  " + CityMeshes.RaStitchReport());
+                log.AppendLine(FcArrowsOfCity(map, Path.Combine(dir, "fc_arrows_" + tag + sfx + ".tsv")));
+                if (CityMeshes.lotCurbLog != null) FcLotCurbs(Path.Combine(dir, "fc_lotcurbs_" + tag + sfx + ".tsv"));
                 log.AppendLine("FC OK");
             }
             catch (Exception ex) { log.AppendLine("FC FAILED " + ex); Debug.LogException(ex); code = 1; }

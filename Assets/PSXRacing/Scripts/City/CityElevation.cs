@@ -3607,7 +3607,7 @@ namespace PSXRacing.City
                 ProjectOn(under, c.at, out float sU);
                 float cos = Mathf.Abs(Vector2.Dot(over.TangentAt(sO), under.TangentAt(sU)));
                 float sin = Mathf.Max(0.4f, Mathf.Sqrt(Mathf.Max(0f, 1f - cos * cos)));
-                float win = (under.PaveHalf + 3f) / sin + StationStep;
+                float win = (under.PaveHalfAt(sU) + 3f) / sin + StationStep;
                 float req = under.YAt(sU) + ClearanceM + DeckThick;
                 for (int i = 0; i < over.stS.Length; i++)
                     if (Mathf.Abs(over.stS[i] - sO) <= win)
@@ -3657,7 +3657,7 @@ namespace PSXRacing.City
                 ProjectOn(under, c.at, out float sU);
                 float cos = Mathf.Abs(Vector2.Dot(over.TangentAt(sO), under.TangentAt(sU)));
                 float sin = Mathf.Max(0.4f, Mathf.Sqrt(Mathf.Max(0f, 1f - cos * cos)));
-                float win = (over.PaveHalf + 3f) / sin + StationStep;
+                float win = (over.PaveHalfAt(sO) + 3f) / sin + StationStep;
                 float lim = over.YAt(sO) - ClearanceM - DeckThick;
                 for (int i = 0; i < under.stS.Length; i++)
                     if (Mathf.Abs(under.stS[i] - sU) <= win) ceil[o + i] = Mathf.Min(ceil[o + i], lim);
@@ -4102,7 +4102,7 @@ namespace PSXRacing.City
                 // the deck over the road below may only rise (the hump itself
                 // is already a vertical curve, ApproachDrop; lowering its
                 // approach would only be lifted back by the fresh raise)
-                float over1 = (under.PaveHalf + 3f) / sin + StationStep;
+                float over1 = (under.PaveHalfAt(sU) + 3f) / sin + StationStep;
                 var fzO = mFrozen[over.index];
                 for (int i = 0; i < over.stS.Length; i++)
                     if (Mathf.Abs(over.stS[i] - sO) <= over1)
@@ -4120,7 +4120,7 @@ namespace PSXRacing.City
                         else if (fzO != null && fzO[i]) { fzO[i] = false; if (!over.SeatedAt(i)) mob[over.index][i] = Up; }
                         else mob[over.index][i] &= Up;
                     }
-                float foot = (over.PaveHalf + 6f) / sin + StationStep;
+                float foot = (over.PaveHalfAt(sO) + 6f) / sin + StationStep;
                 for (int i = 0; i < under.stS.Length; i++)
                     if (Mathf.Abs(under.stS[i] - sU) <= foot) mob[under.index][i] &= Down;
             }
@@ -4210,7 +4210,7 @@ namespace PSXRacing.City
                 if (hP < 0.5f || hQ < 0.5f) continue;
                 var axis = (uQ - uP).normalized;
                 float gAlong = ((Get(MQ, q1) - map.nodeY[n]) / hQ - (Get(MP, p1) - map.nodeY[n]) / hP) * 0.5f;
-                float hwMaj = Mathf.Max(MP.HalfMax, MQ.HalfMax);
+                float hwMaj = Mathf.Max(MP.HalfAtNode(n), MQ.HalfAtNode(n));
                 float majKey = Mathf.Min(MP.link ? MP.cls - 0.5f : MP.cls, MQ.link ? MQ.cls - 0.5f : MQ.cls);
                 bool held = false;
                 foreach (int ei in map.nodeEdges[n])
@@ -4255,7 +4255,7 @@ namespace PSXRacing.City
                         float dt = Mathf.Min(solveTrims != null ? solveTrims.TrimAt(e, n) : 0f, e.length);
                         var pt = e.PointAt(atA ? dt : e.length - dt);
                         bm = Vector2.Dot(axis, pt - nodeP) >= 0f ? MQ : MP;
-                        beside = e.link && dt >= BesideTrimMinM && Vector2.Distance(pt, bm.PointAt(ArcOn(bm, pt))) <= bm.HalfMax + e.HalfMax + 1.5f;
+                        beside = e.link && dt >= BesideTrimMinM && Vector2.Distance(pt, bm.PointAt(ArcOn(bm, pt))) <= bm.HalfAtNode(n) + e.HalfAtNode(n) + 1.5f;
                     }
                     // the major arm's height at its point nearest p (its own profile
                     // there), no further out than the major arm's trim: the fan's

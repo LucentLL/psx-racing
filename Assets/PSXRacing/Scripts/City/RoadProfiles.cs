@@ -181,6 +181,14 @@ namespace PSXRacing.City
                 Add(medStart + LaneM + h * 2f, LineModel.KYellow);
                 farStart = medStart + LaneM;
             }
+            else if (centre == 3)
+            {
+                // (LANES-5) a painted median: one solid yellow line each side of it (the outer one of a turn lane's pair, so
+                // it runs on where the median turns into a bay), its diagonals laid by CityMeshes.PaintedMedians
+                Add(medStart - h * 2f, LineModel.KYellow);
+                Add(medStart + LaneM + h * 2f, LineModel.KYellow);
+                farStart = medStart + LaneM;
+            }
             else if (centre == 1)
             {
                 // the double yellow: two normal lines, one normal gap

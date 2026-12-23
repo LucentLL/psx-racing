@@ -325,9 +325,15 @@ namespace PSXRacing.City
                 if (ez[i].side > 0) { if (r > rp) rp = r; } else if (r > rm) rm = r;
             }
             ePlus -= rp - sh; eMinus -= rm + sh;
-            if (planned) { ePlus += Mathf.Max(ap + np + mp, xp); eMinus += Mathf.Max(am + nm + mm, xm); return; }
+            if (planned) { ePlus += PlanOut(ap + np + mp, xp); eMinus += PlanOut(am + nm + mm, xm); return; }
             ePlus += ap + np + mp; eMinus += am + nm + mm;
         }
+
+        /// <summary>(LANES-4, 12-22, with ROADSALL) A planned side's edge past the rule's: the survey's widening w, or the exit / turn
+        /// lane where that reaches further. Where the survey stands INSIDE the rule's edge (w under 0) and no such lane runs, w itself:
+        /// Max(w, 0) left the ribbon at the rule's width while corners, trims and kerbs stood on the plan. An opening lane takes the
+        /// edge over within its first metre of width, no step.</summary>
+        static float PlanOut(float w, float aux) => w >= aux ? w : w >= 0f ? aux : aux <= 0f ? w : Mathf.Lerp(w, aux, aux);
 
         /// <summary>The pavement's extents with no aux lane (roads pass L5):
         /// the host's own edge, where a merge zone's lane is added.</summary>
@@ -1828,7 +1834,8 @@ namespace PSXRacing.City
             int j = 0;
             for (int i = 2; i < n; i++)
             {
-                bool cut = (i - j) * z.profDs > 4f;
+                // (LANES-4) a planned edge runs straight for tens of metres: a section where it bends, not every 4 m
+                bool cut = (i - j) * z.profDs > (z.tag <= CityMeshes.SlTag ? 60f : 4f);
                 for (int m = j + 1; m < i && !cut; m++)
                 {
                     float f = (m - j) / (float)(i - j);
@@ -1880,6 +1887,10 @@ namespace PSXRacing.City
             return false;
         }
 
+        /// <summary>(LANES-4) The relays laid, for the lane plan's builder (edge, at its A end) -> length; null unless asked for
+        /// (CityMeshes.SurveyLanesFeed, PSX_SL_RELAYS).</summary>
+        internal static Dictionary<(int e, bool atA), float> RelayList;
+
         /// <summary>The relay at one join: each arm's lines ease to the middle
         /// of the two layouts (weighted by the two shares) over its share of
         /// the MUTCD length - the merging taper where a lane line ends (a
@@ -1907,7 +1918,8 @@ namespace PSXRacing.City
             float mph = Mathf.Max(SpeedMph(E), SpeedMph(O));
             float rate = Mathf.Max(10f, mph <= 40f ? mph * mph / 60f : mph);
             // J1b: the shifting taper's L/2 only to 35 mph; full L from 40 (and the smoothstep's Rmin)
-            float half = TaperFloorOn && mph > 37.5f ? 1f : 0.5f;
+            // (LANES-4) on a planned road the whole L: the road's own move onto the surveyed pavement comes on top of the relay's
+            float half = TaperFloorOn && mph > 37.5f || E.plan != null || O.plan != null ? 1f : 0.5f;
             float L = Mathf.Max(Mathf.Max(FloorOf(E), FloorOf(O)), Mathf.Max(move, ends ? RoadProfiles.LaneM : 0f) * rate * (ends ? 1f : half));
             if (TaperFloorOn && !ends) L = Mathf.Max(L, Mathf.Sqrt(6f * move * RminAt(mph)));
             if (handOver) L = Mathf.Max(BayCrossMinM, move * BayTaperRate(mph));
@@ -1944,6 +1956,7 @@ namespace PSXRacing.City
             RelayJoins++;
             if (handOver) RelayBayCross++;
             float fE = lenE + lenO > 1e-3f ? lenE / (lenE + lenO) : 0.5f;
+            if (RelayList != null) { RelayList[(E.index, E.a == n)] = lenE; RelayList[(O.index, O.a == n)] = lenO; }
             AddRelay(add, E, n, lE, pE, fE, lenE);
             AddRelay(add, O, n, lO, pO, 1f - fE, lenO);
         }
@@ -2723,12 +2736,12 @@ namespace PSXRacing.City
             var pr = RoadProfiles.All[e.profile];
             RoadProfiles.DefaultSplit(pr, out int dF, out int dB, out int dC);
             bool marked = CityMeshes.LfMarked(e, (e.lsFlags & 1) != 0);   // (LINEFIX-1221: one marking from junction to junction)
-            if (marked && e.lsNF == dF && e.lsNB == dB && e.lsCentre == dC) return tex;
-            int key = (e.profile << 24) | (e.lsNF << 16) | (e.lsNB << 8) | (e.lsCentre << 1) | (marked ? 1 : 0);
+            if (marked && e.lsNF == dF && e.lsNB == dB && e.lsCentre == dC && !e.lsHatch) return tex;
+            int key = (e.profile << 24) | (e.lsNF << 16) | (e.lsNB << 8) | (e.lsHatch ? 8 : 0) | (e.lsCentre << 1) | (marked ? 1 : 0);
             edgeLayouts ??= new Dictionary<int, Layout>();
             if (edgeLayouts.TryGetValue(key, out var l)) return l;
             var ms = new List<float>(); var ks = new List<byte>();
-            RoadProfiles.LinesFor(pr, e.lsNF, e.lsNB, e.lsCentre, marked, ms, ks);
+            RoadProfiles.LinesFor(pr, e.lsNF, e.lsNB, e.lsHatch ? 3 : e.lsCentre, marked, ms, ks);
             l = Build(pr, ms, ks, tex);
             // the same lines as the texture after all (a one-way's split is its own)
             l.isDefault = SameLines(l, tex);

@@ -46,6 +46,14 @@ namespace PSXRacing.EditorTools
                     PCLook.Trees(cam, world, eye, 2);
                     var tex = PCLook.Shot(cam, 1916, 1027);
                     File.WriteAllBytes(Path.Combine(dir, q[0] + "_" + tag + "_hd.png"), tex.EncodeToPNG()); UnityEngine.Object.DestroyImmediate(tex);
+                    // from above, north up, half height r * 1.05 (the frame the aerial crops were cut to): the trees left out, they hide the road
+                    float rTop = float.Parse(q[3], inv); int mask = cam.cullingMask; float fov = cam.fieldOfView;
+                    cam.orthographic = true; cam.orthographicSize = rTop * 1.05f; cam.cullingMask = mask & ~(1 << CityTrees.FoliageLayer);
+                    cam.transform.SetPositionAndRotation(new Vector3(p.x, look.y + 120f, p.y), Quaternion.Euler(90f, 0f, 0f));
+                    world.EnsureRing(new Vector3(p.x, 0f, p.y), 1);
+                    tex = PCLook.Shot(cam, 1916, 1078);
+                    File.WriteAllBytes(Path.Combine(dir, q[0] + "_" + tag + "_hdtop.png"), tex.EncodeToPNG()); UnityEngine.Object.DestroyImmediate(tex);
+                    cam.orthographic = false; cam.fieldOfView = fov; cam.cullingMask = mask;
                     log.AppendLine(q[0] + "\t" + note);
                     File.WriteAllText(Path.Combine(dir, "look_report_" + tag + ".txt"), log.ToString());
                 }

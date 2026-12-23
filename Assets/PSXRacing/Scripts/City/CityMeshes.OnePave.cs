@@ -287,7 +287,13 @@ namespace PSXRacing.City
             OpTotalSplits += OpSplitTris; OpTotalNewVerts += OpNewVerts; OpTotalSnapped += OpSnapped; OpTotalMs += OpMs; OpTiles++;
         }
 
-        static int OnePaveWeldPass(bool snap)
+        /// <summary>(ROADSALL-14) PSX_CITY_RA_NEEDLE=0: triangles nobody sees count as neighbours again (a comparison); acts only with LINEFIX4.</summary>
+        static readonly bool RaNeedleOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RA_NEEDLE") != "0";
+        /// <summary>Such triangles the weld met, counted every pass, since the editor started (tools).</summary>
+        public static long RaNeedles;
+        static bool RaUnseen(Vector3 a, Vector3 b, Vector3 c) { var n = Vector3.Cross(b - a, c - a); return n.y <= 0f || n.y * n.y < 0.25f * n.sqrMagnitude; }
+        /// <summary>(ROADSALL-14) scanOnly: the points and the open edges (opId, opPos, opEdge) as the sheets stand now, nothing cut.</summary>
+        static int OnePaveWeldPass(bool snap, bool scanOnly = false)
         {
             opCell.Clear(); opPos.Clear(); opNext.Clear(); opEdge.Clear(); opDone.Clear();
             bool lf4 = LineFix4On && !OnePaveOn;
@@ -325,6 +331,10 @@ namespace PSXRacing.City
                 {
                     int ia = opId[off + bk.t[i]], ib = opId[off + bk.t[i + 1]], ic = opId[off + bk.t[i + 2]];
                     if (ia < 0 || ib < 0 || ic < 0 || ia == ib || ib == ic || ia == ic) continue;
+                    // (ROADSALL-14) with LINEFIX4 a triangle nobody sees (face down, or three corners on one line) is no neighbour: it closed the
+                    // edge it shares, and the sheet that is seen there was never cut at its real neighbour's corner; the passes cut the needle
+                    // itself instead, again and again. (A thin one that lies face up does close its edges: leaving those out opened more)
+                    if (lf4 && RaNeedleOn && RaUnseen(bk.v[bk.t[i]], bk.v[bk.t[i + 1]], bk.v[bk.t[i + 2]])) { RaNeedles++; continue; }
                     for (int e = 0; e < 3; e++)
                     {
                         int u = e == 0 ? ia : e == 1 ? ib : ic, v = e == 0 ? ib : e == 1 ? ic : ia;
@@ -334,6 +344,7 @@ namespace PSXRacing.City
                 }
                 off += bk.v.Count;
             }
+            if (scanOnly) return 0;
             // (LINEFIX-4) the vertices the NEXT TILE has on the rows the two share: an open edge here is split at them too
             int nReal = opPos.Count;
             if (LineFix4On && !OnePaveOn) foreach (var gp in lfGhost) OpCanon(gp);

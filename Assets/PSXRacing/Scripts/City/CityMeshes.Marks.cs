@@ -130,6 +130,7 @@ namespace PSXRacing.City
             TurnMarks(map, t);
             if (JunctionFix.ThruOn) ThroughTurnMarks(map, t);   // round J2 fix: LEFT / RIGHT ONLY where a lane does not run on (CityMeshes.Through.cs)
             TwltlArrows(map, t);
+            PaintedMedians(map, t);   // (LANES-5) CityMeshes.SurveyLanes.cs
             PocketMarks(map, t);
             MeasureMarks(map, t);   // (road-surface round 2) a measured edge's fitted and picked paint
             NoseMarks(map, t);
@@ -910,7 +911,7 @@ namespace PSXRacing.City
             {
                 if (sp.u < 0 || sp.u >= map.edges.Length) continue;
                 var U = map.edges[sp.u];
-                if (U.a == U.b || U.oneway || U.link || Barriered(U) || CityTier.Of(U) > 2) continue;
+                if (U.a == U.b || U.oneway || U.link || Barriered(U) || CityTier.Of(U) > 2 || U.lsHatch) continue;
                 bool meeting = !noseNodes.Contains(sp.node);
                 if (meeting ? !SameNameArms(map, sp.node, U) : !PlainSplitNose(map, sp.node, U)) continue;
                 if (meeting) MarkStats.noseMeeting++;
@@ -1083,6 +1084,9 @@ namespace PSXRacing.City
 
         static readonly List<Vector2[]> glyphLocal = new List<Vector2[]>(32);
 
+        /// <summary>(ROADSALL, tools) every group refused, and by which test; null = not kept.</summary>
+        public static List<(int edge, bool fwd, float s, string why, float a, float b)> groupWhy;
+        static void GroupWhy(CityMap.Edge e, bool forward, float sRef, string why, float a, float b) { if (groupWhy != null && !groupDryRun) groupWhy.Add((e.index, forward, sRef, why, a, b)); }
         /// <summary>An arrow + ONLY group in a lane (lateral laneLat), ENDING
         /// downstream at sRef: ONLY over the last WordH (x sy), the arrow
         /// GroupGap (x sy) before it - read in that order by the driver. Laid
@@ -1093,25 +1097,30 @@ namespace PSXRacing.City
             float len = (withWord ? WordH + GroupGap + ArrowH : ArrowH) * sy;
             float sLo = forward ? sRef - len : sRef, sHi = forward ? sRef : sRef + len;
             float d0 = t.TrimAt(e, e.a) + 1f, d1 = e.length - t.TrimAt(e, e.b) - 1f;
-            if (sLo < d0 || sHi > d1) { MarkStats.groupsSkipped++; return false; }
+            if (sLo < d0 || sHi > d1) { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, "no room", sLo - d0, d1 - sHi); return false; }
             float sMidG = 0.5f * (sLo + sHi), shMid = LineModel.ShiftAt(e, sMidG);
-            // (ROADSALL) the lane plan's kerb line and lane shift are not a taper of the lanes: taken out of the test (0 with the plan off)
+            // (ROADSALL) the lane plan's own slow shift is not a taper of the lanes: taken out of the test, the glyph follows it (0 with the plan off)
             float plMid = LineModel.PlanShift(e, sMidG);
             for (float s = sLo; s <= sHi + 1e-3f; s += 1f)
             {
                 float sc = Mathf.Min(s, sHi);
                 LineModel.Extents(e, sc, out float eM, out float eP);
-                float plSh = 0f;
-                if (SurveyLanesOn) { LineModel.PlanPart(e, sc, out float plM, out float plP, out plSh); eM += plSh - plM; eP -= plSh + plP; }
+                float plSh = SurveyLanesOn ? LineModel.PlanShift(e, sc) : 0f;
                 // (a left-turn pocket beside the lanes is not a change of theirs)
                 float pkW = PocketWidthAt(e, sc);
                 // (round J2) the through alignment's held shift moves the whole lane band, no lane's width: under it a
                 // lane runs at full width (its taper is a shift change: the test below still skips that)
                 float thr = JunctionFix.ThruOn ? LineModel.ThruShiftAt(e, sc) : 0f;
                 eM += thr; eP -= thr;
+                // (LANES-4) on a planned edge the pavement is the survey's, not the rule's: "full width" is asked of the LANES (their
+                // own frame, the plan's and the line model's shift taken out). (ROADSALL-11) this is LANES' test; the round 8 merge had
+                // kept an older one (Extents less PlanPart) that no longer added up: 2,711 arrow groups in the city fell to 1,391.
+                // Read as today's roads are (the pavement's tapers without the survey's part), not in the traffic's frame, where a
+                // centre-only ease counts as a narrowing: 47 planned roads lost arrows that way
+                if (e.plan != null) { LineModel.ExtentsNoAux(e, sc, out eM, out eP); float shs = LineModel.ShiftAt(e, sc); eM += shs; eP += pkW - shs; }
                 if ((e.lmPlus != 0f || e.lmMinus != 0f) && (Mathf.Abs(eM - e.lmMinus) > 1e-3f || Mathf.Abs(eP - pkW - e.lmPlus) > 1e-3f))
-                { MarkStats.groupsSkipped++; return false; }
-                if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f || (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; return false; }
+                { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, "width", eM - e.lmMinus, eP - pkW - e.lmPlus); return false; }
+                if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f || (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, LineModel.Relayed(e, sc) ? "relayed" : Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f ? "shift" : "aux lane", LineModel.ShiftAt(e, sc) - shMid, plSh - plMid); return false; }
             }
             if (groupDryRun) return true;   // DOT-3: the arrow placer's fit test
             laneLat += shMid;
@@ -1169,7 +1178,7 @@ namespace PSXRacing.City
             if (!LineModel.RoadLinesOn) return;
             foreach (var e in map.edges)
             {
-                if (e.a == e.b || e.oneway || e.link || !e.hasLset || (e.lsFlags & 1) == 0 || e.lsCentre != 2 || CityTier.Of(e) > 2) continue;
+                if (e.a == e.b || e.oneway || e.link || !e.hasLset || (e.lsFlags & 1) == 0 || e.lsCentre != 2 || e.lsHatch || CityTier.Of(e) > 2) continue;
                 var pr = RoadProfiles.All[e.profile];
                 float d0 = t.TrimAt(e, e.a) + 1f, d1 = e.length - t.TrimAt(e, e.b) - 1f;
                 float drawn = d1 - d0;

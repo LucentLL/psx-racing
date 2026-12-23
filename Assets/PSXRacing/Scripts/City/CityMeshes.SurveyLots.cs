@@ -51,7 +51,8 @@ namespace PSXRacing.City
         public static class SurveyLotStats
         {
             public static int trimmed, footprintHoles, polys, com, drv, mouths, mouthsBuilt, mouthsJunction, mouthsFar, mouthsElevated, mouthsFrontageServed, coveredCells;
-            public static float comM2, drvM2;
+            public static float comM2, drvM2, walkM2;
+            public static int walks;
             public static string report = "off";
         }
 
@@ -87,7 +88,7 @@ namespace PSXRacing.City
             map.surveyLotsFrom = -1;
             SurveyLotStats.trimmed = SurveyLotStats.footprintHoles = SurveyLotStats.polys = SurveyLotStats.com = SurveyLotStats.drv = SurveyLotStats.mouths = 0;
             SurveyLotStats.mouthsBuilt = SurveyLotStats.mouthsJunction = SurveyLotStats.mouthsFar = SurveyLotStats.mouthsElevated = SurveyLotStats.mouthsFrontageServed = 0;
-            SurveyLotStats.comM2 = SurveyLotStats.drvM2 = 0f;
+            SurveyLotStats.comM2 = SurveyLotStats.drvM2 = SurveyLotStats.walkM2 = 0f; SurveyLotStats.walks = 0;
             if (!SurveyLotsOn) { SurveyLotStats.report = "off"; return; }
             string path = SurveyLotPlanPath();
             // a player never holds the plan (the county's outlines stay out of it): its tiles come from the bake with the
@@ -142,7 +143,7 @@ namespace PSXRacing.City
                         {
                             ring = ring, box = new Vector4(x0, z0, x1, z1), u = nRuns > 0 ? ru[0] : Vector2.right,
                             runFoot = rf, runN = rn, runU = ru,
-                            holes = holes.ToArray(), holeKind = new byte[holes.Count], aisleOnly = kind == 2, survey = kind,
+                            holes = holes.ToArray(), holeKind = new byte[holes.Count], aisleOnly = kind >= 2, survey = kind,   // (ROADSALL-16) kind 3: a private walk or plaza of the paved Uptown disc (tools/city/lot_walks.py), concrete, no kerb
                         };
                         // the map's own buildings standing in the paving (the survey is newer or older than the map there):
                         // a hole round each, so the building stands on its ground and no paving runs under its walls
@@ -151,7 +152,8 @@ namespace PSXRacing.City
                         polyLot[i] = lots.Count;
                         lots.Add(lot);
                         float a = SvRingArea(ring); foreach (var h in holes) a -= SvRingArea(h);
-                        if (kind == 2) { SurveyLotStats.drv++; SurveyLotStats.drvM2 += a; } else { SurveyLotStats.com++; SurveyLotStats.comM2 += a; }
+                        if (kind == 3) { SurveyLotStats.walks++; SurveyLotStats.walkM2 += a; }
+                        else if (kind == 2) { SurveyLotStats.drv++; SurveyLotStats.drvM2 += a; } else { SurveyLotStats.com++; SurveyLotStats.comM2 += a; }
                     }
                     int nm = r.ReadInt32();
                     for (int i = 0; i < nm; i++)

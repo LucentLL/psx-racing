@@ -108,30 +108,7 @@ namespace PSXRacing.EditorTools
                     float y = map.NearestRoadPoint(p, 80f, false, out int e0, out float s0, out _) ? map.edges[e0].YAt(s0) : 0f;
                     world.EnsureRing(new Vector3(p.x, y, p.y), 1);
                     if (hd) log.AppendLine($"  {q[0]}: HD stamped {PSXTexDecode.StampAll()} materials, live {TextureHD.Applied}");
-                    var eyes = new List<(string name, Vector3 eye, Vector3 look)>();
-                    void Along(string name, CityMap.Edge e, float sAt, float dirS, float ahead)
-                    {
-                        sAt = Mathf.Clamp(sAt, 0.5f, e.length - 0.5f); var t = e.TangentAt(sAt) * dirS; var right = new Vector2(t.y, -t.x);
-                        var ep = e.PointAt(sAt) + right * (e.oneway ? 0f : 1.9f);
-                        float sL = Mathf.Clamp(sAt + dirS * ahead, 0f, e.length); var lp = e.PointAt(sL);
-                        eyes.Add((name, new Vector3(ep.x, e.YAt(sAt) + 1.15f, ep.y), new Vector3(lp.x, e.YAt(sL) + 0.4f, lp.y)));
-                    }
-                    if (q[1].StartsWith("node:"))
-                    {
-                        int n = int.Parse(q[1].Substring(5), inv); int k = 0;
-                        foreach (int ei in map.nodeEdges[n])
-                        {
-                            var e = map.edges[ei]; if (e.a == e.b || e.length < 8f || k >= 4) continue; bool fromA = e.a == n; float back = Mathf.Min(28f, e.length - 1f);
-                            Along("eye" + k++, e, fromA ? back : e.length - back, fromA ? -1f : 1f, back);
-                        }
-                    }
-                    else if (q[1] == "road" && e0 >= 0) { var e = map.edges[e0]; Along("eye0", e, s0 - 25f, 1f, 60f); Along("eye1", e, s0 + 25f, -1f, 60f); }
-                    else if (q[1] == "eye" && q.Length >= 9)
-                    {
-                        var ep = new Vector2(float.Parse(q[5], inv), float.Parse(q[6], inv)); var lp = new Vector2(float.Parse(q[7], inv), float.Parse(q[8], inv));
-                        float ye = map.NearestRoadPoint(ep, 40f, false, out int e1, out float s1, out _) ? map.edges[e1].YAt(s1) : y;
-                        eyes.Add(("eye0", new Vector3(ep.x, ye + 1.15f, ep.y), new Vector3(lp.x, ye + 0.3f, lp.y)));
-                    }
+                    var eyes = RaEyes(map, q, p, e0, s0, y);
                     Shoot(dir, $"{q[0]}_{tag}_top", new Vector3(p.x, y + 150f, p.y), Quaternion.Euler(90f, 0f, 0f), r * 1.05f, 1920, 1080);
                     foreach (var c in eyes) Shoot(dir, $"{q[0]}_{tag}_{c.name}", c.eye, Quaternion.LookRotation(c.look - c.eye), 0f, 1920, 1080);
                     log.AppendLine(string.Format(inv, "{0}\t{1:0.0}\t{2:0.0}\ty {3:0.00}\tnearest e{4} s {5:0.0}\teyes {6}", q[0], p.x, p.y, y, e0, s0, eyes.Count));
@@ -139,6 +116,77 @@ namespace PSXRacing.EditorTools
                 }
             }
             finally { UnityEngine.Object.DestroyImmediate(go); File.WriteAllText(Path.Combine(dir, $"ra_shots_{tag}.txt"), log.ToString()); }
+        }
+
+        /// <summary>The driver's eyes of one line of the places file, off the map's own lines: the same spots in every switch state.</summary>
+        static List<(string name, Vector3 eye, Vector3 look)> RaEyes(CityMap map, string[] q, Vector2 p, int e0, float s0, float y)
+        {
+            var inv = CultureInfo.InvariantCulture; var eyes = new List<(string name, Vector3 eye, Vector3 look)>();
+            void Along(string name, CityMap.Edge e, float sAt, float dirS, float ahead)
+            {
+                sAt = Mathf.Clamp(sAt, 0.5f, e.length - 0.5f); var t = e.TangentAt(sAt) * dirS; var right = new Vector2(t.y, -t.x);
+                var ep = e.PointAt(sAt) + right * (e.oneway ? 0f : 1.9f);
+                float sL = Mathf.Clamp(sAt + dirS * ahead, 0f, e.length); var lp = e.PointAt(sL);
+                eyes.Add((name, new Vector3(ep.x, e.YAt(sAt) + 1.15f, ep.y), new Vector3(lp.x, e.YAt(sL) + 0.4f, lp.y)));
+            }
+            if (q[1].StartsWith("node:"))
+            {
+                int n = int.Parse(q[1].Substring(5), inv); int k = 0;
+                foreach (int ei in map.nodeEdges[n])
+                {
+                    var e = map.edges[ei]; if (e.a == e.b || e.length < 8f || k >= 4) continue; bool fromA = e.a == n; float back = Mathf.Min(28f, e.length - 1f);
+                    Along("eye" + k++, e, fromA ? back : e.length - back, fromA ? -1f : 1f, back);
+                }
+            }
+            else if (q[1] == "road" && e0 >= 0) { var e = map.edges[e0]; Along("eye0", e, s0 - 25f, 1f, 60f); Along("eye1", e, s0 + 25f, -1f, 60f); }
+            else if (q[1] == "eye" && q.Length >= 9)
+            {
+                var ep = new Vector2(float.Parse(q[5], inv), float.Parse(q[6], inv)); var lp = new Vector2(float.Parse(q[7], inv), float.Parse(q[8], inv));
+                float ye = map.NearestRoadPoint(ep, 40f, false, out int e1, out float s1, out _) ? map.edges[e1].YAt(s1) : y;
+                eyes.Add(("eye0", new Vector3(ep.x, ye + 1.15f, ep.y), new Vector3(lp.x, ye + 0.3f, lp.y)));
+            }
+            return eyes;
+        }
+
+        /// <summary>
+        /// THE PLACES AS THE PC PLAYER SEES THEM (PCLook: HD tier, mesh trees, occlusion, film grade), Charlotte.unity open, noon, no car, no HUD.
+        /// One switch state a run, the same eyes in every state. -executeMethod PSXRacing.EditorTools.CityRefSpots.RunRoadsLook
+        ///   PSX_PROFILE=PC PSX_HD=1 PSX_CAR_HD=1 PSX_TEX=enhanced; PSX_RA_DIR, PSX_RA_TAG, PSX_RA_PLACES (as the shots phase); PSX_RA_RING tiles round the eye (2)
+        /// </summary>
+        public static void RunRoadsLook()
+        {
+            int code = 0; var inv = CultureInfo.InvariantCulture; var log = new StringBuilder(); string dir = RaEnv("PSX_RA_DIR", "ra"), tag = RaEnv("PSX_RA_TAG", "RUN"); Directory.CreateDirectory(dir);
+            try
+            {
+                var def = TrackCatalog.At(TrackCatalog.IndexOf("Charlotte"));
+                if (def.id != "Charlotte" || !PSXScreenshotTool.Open(def, out var cam, out var player)) throw new Exception("Charlotte.unity did not open");
+                var world = UnityEngine.Object.FindAnyObjectByType<CityWorld>(); var map = CityMap.Get(); if (world == null || map == null) throw new Exception("no CityWorld / city data");
+                TimeOfDay.Apply(TimeOfDay.Noon, NightLookShots.FindSun()); player.SetActive(false);
+                foreach (var c in UnityEngine.Object.FindObjectsByType<Canvas>(FindObjectsSortMode.None)) if (c.renderMode != RenderMode.WorldSpace) c.enabled = false;
+                float near = Mathf.Min(cam.nearClipPlane, 0.2f); cam.nearClipPlane = near; bool first = true; if (!int.TryParse(RaEnv("PSX_RA_RING"), out int ring)) ring = 2;
+                log.AppendLine($"ROADS LOOK {tag}: SURVEYLANES {CityMeshes.SurveyLanesOn}, SURVEYLOTS {CityMeshes.SurveyLotsOn}, SURVEYPATCH {CityMeshes.SurveyPatchOn}, LINEFIX4 {CityMeshes.LineFix4On}");
+                foreach (var ln in File.ReadAllLines(RaEnv("PSX_RA_PLACES")))
+                {
+                    var q = ln.Split('\t'); if (q.Length < 5 || q[0] == "id") continue;
+                    var p = new Vector2(float.Parse(q[2], inv), float.Parse(q[3], inv)); float r = float.Parse(q[4], inv);
+                    float y = map.NearestRoadPoint(p, 80f, false, out int e0, out float s0, out _) ? map.edges[e0].YAt(s0) : 0f; var eyes = RaEyes(map, q, p, e0, s0, y);
+                    void Take(string name, Vector3 at, Quaternion rot, float fov, float nearM)
+                    {
+                        cam.transform.SetPositionAndRotation(at, rot); cam.fieldOfView = fov; cam.nearClipPlane = nearM;
+                        // (the tree host before the first tile: tiles built before it keep their crossed cards, n1403 on 12-23)
+                        if (first) { if (!PCLook.On(log)) log.AppendLine("  NOT THE PC PICTURE: read the line above"); PCLook.Trees(cam, world); first = false; }
+                        world.EnsureRing(new Vector3(at.x, y, at.z), ring);
+                        PCLook.Trees(cam, world, new Vector3(at.x, y, at.z), ring); var tex = PCLook.Shot(cam, 1916, 1027);
+                        File.WriteAllBytes(Path.Combine(dir, $"{q[0]}_{tag}_{name}.png"), tex.EncodeToPNG()); UnityEngine.Object.DestroyImmediate(tex);
+                    }
+                    foreach (var c in eyes) Take(c.name, c.eye, Quaternion.LookRotation(c.look - c.eye), 60f, near);
+                    Take("top", new Vector3(p.x, y + r / Mathf.Tan(15f * Mathf.Deg2Rad), p.y), Quaternion.Euler(90f, 0f, 0f), 30f, 1f);
+                    log.AppendLine(string.Format(inv, "{0}\t{1:0.0}\t{2:0.0}\teyes {3}", q[0], p.x, p.y, eyes.Count)); File.WriteAllText(Path.Combine(dir, $"ra_look_{tag}.txt"), log.ToString());
+                }
+            }
+            catch (Exception ex) { log.AppendLine("FAILED " + ex); code = 1; }
+            File.WriteAllText(Path.Combine(dir, $"ra_look_{tag}.txt"), log.ToString()); Debug.Log("[RoadsLook]\n" + log);
+            if (Application.isBatchMode) EditorApplication.Exit(code);
         }
     }
 }

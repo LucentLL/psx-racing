@@ -1,0 +1,156 @@
+# THE LANES SEEN IN A PHOTOGRAPH (12-22): reads lane_photos.tsv (the format is written at its top) and gives each edge the
+# section the game can lay there. lane_plan.py takes these before the map's tags.
+import os
+from collections import defaultdict
+
+FULL = 0.6          # a turn lane that runs along this much of a piece is a lane of the whole piece; a shorter one is the junction's own pocket
+TW = {2: 0, 3: 1, 4: 2, 5: 3, 6: 4, 7: 20}          # lanes -> two-way profile
+OW = {1: 5, 2: 6, 3: 7, 4: 8}
+COLS = ['edge', 'a', 'b', 's0', 's1', 'nF', 'nB', 'centre', 'pockets', 'bike', 'side', 'cross', 'stop', 'med', 'photo', 'note']
+
+
+def seen(v):
+    v = v.strip(); return v if v and v[-1] not in '~?' else ''
+
+
+def read_rows(path):
+    if not os.path.exists(path): return []
+    rows = []
+    for ln, l in enumerate(open(path, encoding='utf-8'), 1):
+        l = l.rstrip('\r\n')
+        if not l or l[0] == '#' or l.startswith('edge\t'): continue
+        q = l.split('\t'); q += [''] * (len(COLS) - len(q)); rows.append(dict(zip(COLS, q), line=ln))
+    return rows
+
+
+def pockets(txt, length):
+    """-> [(dir, side, lanes, metres, reaches the junction)]"""
+    out = []
+    for t in txt.split():
+        if t[-1] in '~?': continue
+        d, _, r = t.partition(':'); m = r.partition(':') if '@' not in r else (r.split('@')[0], '@', r.split('@')[1])
+        side, n = m[0][0], int(m[0][1:] or 1); w = m[2]
+        if m[1] == '@': a, b = (float(x) for x in w.split('-')); run = b - a
+        else: run = length if w in ('*', '') else float(w)
+        for d_ in d: out.append((d_, side, n, min(run, length), m[1] != '@'))
+    return out
+
+
+def section(r, e, stats):
+    """-> dict(prof, nF, nB, centre (0 none, 1 double yellow, 2 two-way left-turn lane, 3 painted median), tF, tB) or None"""
+    try: f, b = int(seen(r['nF'])), int(seen(r['nB']) or 0)
+    except ValueError: stats['photo rows with lanes not to be seen'] += 1; return None
+    kind = seen(r['centre']).split(':')[0]; ln = e['length']; full = defaultdict(int); left = defaultdict(float); mouth = set()
+    for d, side, n, run, jn in pockets(r['pockets'], ln):
+        if side == 'L': left[d] += run
+        elif run >= FULL * ln: full[d] += n
+        if side == 'L' and jn or side == 'R' and jn and run >= FULL * ln: mouth.add((d, side))
+    F, B = f + full['F'], b + full['B']; tF = tB = 0
+    if e['oneway']:
+        F += 1 if left['F'] >= FULL * ln else 0
+        if F not in OW: stats['photo rows no profile fits'] += 1; return None
+        return dict(prof=OW[F], nF=F, nB=0, centre=0, tF=0, tB=0)
+    c = 2 if kind == 'twltl' else 3 if kind == 'hatch' else 0
+    w_ = seen(r['centre']).partition(':')[2]
+    if c == 3 and w_ and float(w_) < 2.2: c = 0                        # a painted median narrower than that is no lane's width: the double yellow
+    if kind in ('kerb', 'grass', 'wall'): stats['photo rows with a kerbed median on a road the map does not split'] += 1; return None
+    if c == 0 and left['F'] + left['B'] >= FULL * ln:                 # the centre lane is left-turn lanes
+        if min(left['F'], left['B']) > 0.25 * ln: c = 2                # one after the other, both ways: the lane that serves both
+        elif left['F'] >= left['B']: F += 1
+        else: B += 1
+    if c and F != B:                                                   # no profile holds a centre lane beside unequal sides: the turn lane at the kerb goes first
+        if f == b: F, B = f, b
+        else:
+            stats['photo rows: the centre lane given to the direction with fewer lanes'] += 1
+            if F < B: F += 1
+            else: B += 1
+            c = 0
+    n = F + B + (1 if c else 0)
+    if n not in TW or F < 1 or B < 1: stats['photo rows no profile fits'] += 1; return None
+    if c == 0:
+        if F >= 2 and ('F', 'L') in mouth and left['F'] >= FULL * ln: tF |= 1
+        if B >= 2 and ('B', 'L') in mouth and left['B'] >= FULL * ln: tB |= 1
+        if F >= 2 and ('F', 'R') in mouth: tF |= 1 << (F - 1)
+        if B >= 2 and ('B', 'R') in mouth: tB |= 1 << (B - 1)
+    return dict(prof=TW[n], nF=F, nB=B, centre=c or 1, tF=tF, tB=tB)
+
+
+def strip_sections(path, edges, stats):
+    """photolanes_xsec.tsv (one row a stretch: edge, s0, s1, nF, nB with turn lanes, centre 0-4, turnF, turnB, conf ...) -> edge ->
+    section. The game has one line set an edge: the lane count that covers most of the edge, and in it the centre that does."""
+    if not path or not os.path.exists(path): return {}
+    by = defaultdict(list); L = [l.rstrip('\r\n') for l in open(path, encoding='utf-8') if l.strip() and l[0] != '#']; head = L[0].split('\t')
+    for l in L[1:]:
+        r = dict(zip(head, l.split('\t'))); by[int(r['edge'].lstrip('e'))].append(r)
+    out = {}
+    for i, rows in by.items():
+        if i >= len(edges): stats['strip rows refused (another map)'] += 1; continue
+        e = edges[i]; ln = e['length']; tot = defaultdict(float); got = []
+        for r in rows:
+            c_ = (r.get('conf') or '').replace(',', ' ').replace('|', ' ').split()
+            if not c_ or not c_[0].endswith('seen') or len(c_) > 1 and not c_[1].endswith('seen'): continue
+            try: nF, nB, c = int(r['nF']), int(r['nB']), int(r['centre'])
+            except ValueError: continue
+            a, b = max(0.0, float(r['s0'])), min(ln, float(r['s1']))
+            if b <= a: continue
+            lane = 1 if c in (2, 3) and not e['oneway'] else 0
+            got.append((b - a, a, b, nF, nB, c, lane, r)); tot[nF + nB + lane] += b - a
+        if not tot or sum(tot.values()) < 0.5 * ln: stats['strip edges seen on less than half their length (not used)'] += 1; continue
+        n = max(tot, key=lambda k: tot[k])
+        if tot[n] < 0.5 * sum(tot.values()): stats['strip edges with no lane count on half of them (not used)'] += 1; continue
+        same = [g for g in got if g[3] + g[4] + g[6] == n]
+        if e['oneway']:
+            if n not in OW: stats['strip edges no profile fits'] += 1; continue
+            out[i] = dict(prof=OW[n], nF=n, nB=0, centre=0, tF=0, tB=0); out[i]['block'] = out[i]; continue
+        if any(g[5] == 4 for g in same): stats['strip edges with a kerbed median on a road the map does not split'] += 1; continue
+        kind = defaultdict(float)
+        for g in same: kind[(g[3], g[4], g[5] if g[6] else 1)] += g[0]
+        (F, B, c), m = max(kind.items(), key=lambda q: q[1])
+        if c == 1 and n % 2 == 1 and m < 0.75 * tot[n]:                  # an odd count whose middle lane changes hands: the lane that serves both
+            F = B = (n - 1) // 2; c = 2
+        if c in (2, 3) and F != B:
+            if F < B: F += 1
+            else: B += 1
+            c = 1
+        if n not in TW or F < 1 or B < 1: stats['strip edges no profile fits'] += 1; continue
+        tF = tB = 0
+        if c == 1:
+            for g in same:
+                q = (g[7].get('turnF') or '').split('|'); w = (g[7].get('turnB') or '').split('|')
+                if g[3] == F and g[4] == B and g[2] > ln - 15 and len(q) == F: tF = sum(1 << k for k, x in enumerate(q) if x in ('l', 'r', 'lr') and F >= 2)
+                if g[3] == F and g[4] == B and g[1] < 15 and len(w) == B: tB = sum(1 << k for k, x in enumerate(w) if x in ('l', 'r', 'lr') and B >= 2)
+        s = dict(prof=TW[n], nF=F, nB=B, centre=c, tF=tF, tB=tB); s['block'] = s if c in (2, 3) or not (tF or tB) else None
+        out[i] = s; stats['strip edges used'] += 1
+    return out
+
+
+def sections(edges, stats, path=None):
+    """edge -> section, for every row whose nodes are the map's"""
+    out = {}
+    for r in read_rows(path or os.path.join(os.path.dirname(os.path.abspath(__file__)), 'lane_photos.tsv')):
+        i = int(r['edge'].lstrip('e'))
+        if i >= len(edges) or r['a'] and int(r['a']) != edges[i]['a'] or r['b'] and int(r['b']) != edges[i]['b']:
+            stats['photo rows refused (another map)'] += 1; continue
+        if r['s0'].strip() or r['s1'].strip():                         # a part of an edge: the row that speaks for most of it
+            a, b = float(r['s0'] or 0), float(r['s1'] or edges[i]['length'])
+            if b - a < 0.5 * edges[i]['length']: stats['photo rows for a short part of an edge (read, not used)'] += 1; continue
+        s = section(r, edges[i], stats)
+        if not s: continue
+        # what the rest of the block has: the same without the bays, unless the centre lane is made of them
+        s['block'] = s if s['centre'] in (2, 3) or not r['pockets'].strip() else section(dict(r, pockets=''), edges[i], defaultdict(int))
+        out[i] = s; stats['photo rows used'] += 1
+    strips = strip_sections(os.environ.get('LP_STRIPS', ''), edges, stats)     # the strips read road by road speak for more of an edge
+    for i, s in strips.items():
+        if i in out and (out[i]['prof'], out[i]['nF'], out[i]['nB'], out[i]['centre']) != (s['prof'], s['nF'], s['nB'], s['centre']): stats['edges the two readings differ on (the strip is taken)'] += 1
+    out.update(strips)
+    return out
+
+
+if __name__ == '__main__':
+    import sys
+    import lanes_census as LC
+    st = defaultdict(int); nodes, edges, _, _ = LC.read_city(sys.argv[1])
+    for i, s in sections(edges, st).items():
+        e = edges[i]; print('e%d %s: %s -> %s %d+%d %s%s%s' % (i, e['name'], e['pname'], LC.PROFILES[s['prof']][0], s['nF'], s['nB'], ['none', 'double yellow', 'two-way left-turn lane', 'painted median'][s['centre']],
+              ' turn-only F %d' % s['tF'] if s['tF'] else '', ' turn-only B %d' % s['tB'] if s['tB'] else ''))
+    for k, v in st.items(): print(' ', k, v)

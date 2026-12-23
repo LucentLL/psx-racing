@@ -1,0 +1,63 @@
+# THE LANES AS PHOTOGRAPHED FROM ABOVE. One row for each piece of road, tab separated, read by tools/city/lane_plan.py.
+# Order of trust in the plan: a value seen here, then the tags of the map, then the surveyed pavement of the county - and never the
+# width of the pavement alone (32 roads read by hand on 2026-12-22: of the 31 that could be read the width had the count right on 5;
+# the rest had bike lanes, painted medians, a centre turn lane, left-turn bays or wide shoulders in it).
+# edge, a, b   the game's edge number and its two node numbers (charlotte_city.bytes); a row whose nodes do not match is refused
+# s0, s1       the stretch the row speaks for, metres from node a; empty: the whole edge
+# nF, nB       lanes that go straight on, travelling a -> b (F) and b -> a (B); a one-way road has nB 0
+# centre       between the two directions: yellow | twltl (two-way left-turn lane) | hatch (painted median) | kerb | grass | wall | none
+#              with its width in metres if measured, e.g. hatch:3.4
+# pockets      extra lanes: direction, L or R, how many, and where: F:L1:45 = traffic a -> b has one left-turn lane over its last
+#              45 m before node b; B:R1:30 = the last 30 m before node a; F:R1:* = the whole piece; F:L1@120-165 = in mid-block
+# bike         F, B, FB or none: a bike lane at the right of that direction
+# side         what is paved outside the lanes on the right of that direction: F:hatch:3.0 B:edge:1.2 (edge | hatch | park | bus | none)
+# cross, stop  crosswalks and stop lines: A, B (at that node), @120 (mid-block)
+# med          where a kerbed or grass median ends, metres from node a and from node b: A:12 B:8
+# photo        the picture; note: anything else
+# After any value: ~ partly hidden, ? not visible. Empty: nobody has looked. Only values without a mark count as seen.
+edge	a	b	s0	s1	nF	nB	centre	pockets	bike	side	cross	stop	med	photo	note
+581	1031	1032			1	1	twltl		FB					aerial e581	Alleghany Street
+4723	6286	6287			1	1	yellow		FB					aerial e4723	Barrington Drive: buffered bike lanes, no fourth lane
+7630	5865	8199			1	1	twltl		FB~					aerial e7630	Nations Ford Road
+2095	3225	3226			2	2	yellow							aerial e2095	Sharon Road
+4728	6293	6294			1	1	yellow			F:edge B:edge				aerial e4728	Thermal Road
+20389	17256	17257			1	1	yellow			F:edge B:edge		B	A:3~	aerial e20389	Thermal Road: a planted island, 2 x 12 m, at Charter Place
+25371	20438	17256			1	1	yellow			F:edge				aerial e20389	Thermal Road
+6460	8147	4665			2	2	twltl							aerial e6460	Monroe Road
+9451	10810	10811			?	?	yellow			B:edge				aerial e9451	North Graham Street: no lane line to be seen; two arrows side by side at the south end
+9489	6104	10843			2	2	yellow							aerial e9489	Park Road
+9490	10843	10844			2	2	yellow							aerial e9489	Park Road
+6753	8370	8371			1	1	yellow							aerial e6753	Hambright Road
+8659	10246	10247			1	1	hatch		F					aerial e8659	Mallard Creek Road: painted median with small refuge islands
+17535	10247	5791			1	1	hatch		F					aerial e8659	Mallard Creek Road
+17536	5791	2471			1	1	hatch		F					aerial e8659	Mallard Creek Road
+4742	6318	6319			1	1	hatch	F:L1@110-175 B:R1@180-240						aerial e4742	Steele Creek Road: turn lanes into the shop, white chevrons
+6702	8327	8328			2	1	yellow	B:R1:* B:L1:85 F:L1@125-177						aerial e6702	Ashley Road: southbound right lane ONLY, the centre lane turns left southbound, then northbound
+8985	10457	9318			2	2	yellow							aerial e8985	Sardis Road
+3781	5227	5228			1	1	hatch		F					aerial e3781	Ridge Road
+3782	5229	5230			1	1	hatch			F:edge B:edge				aerial e3782	Amanda Ellen Road
+410	745	746			2	2	yellow	B:L1@85-190 F:L1:120						aerial e410	Quail Hollow Road: the centre lane turns left northbound, then southbound
+19965	17097	16367			1	1	hatch			F:hatch:3.5				aerial e19965	Rocky River Road
+18854	16367	16368			1	1	yellow	F:L1:* F:R1:*						aerial e19965	Rocky River Road
+7651	9283	9284			1	1	yellow	B:L1:*		F:hatch:3.0 B:hatch:3.5				aerial e7651	Steele Creek Road
+15836	9284	14583			1	1	hatch	B:L1:15		F:hatch:3.0 B:hatch:3.5				aerial e7651	Steele Creek Road
+15731	9488	14509			1	1	hatch:1.2							aerial e15731	Steele Creek Road: a narrow painted median
+19193	16599	8448			2	2	twltl							aerial e19193	Matthews-Mint Hill Road
+8675	10260	10258			1	1	yellow	B:R1:60						aerial e8675	Hambright Road
+7818	9489	9281			1	1	hatch			F:hatch:3.0	@25			aerial e7818	Steele Creek Road: mid-block crosswalk over a refuge island
+17137	15338	15162			1	1	hatch	F:R1:*						aerial e17137	Ridge Road
+549	975	976			2	2	yellow		FB					aerial e549	Briar Creek Road, the bridge
+18853	16366	8012			2	1	yellow							aerial e18853	Rocky River Road: the second lane becomes the right-turn lane at Grier Road
+19631	16912	10825			1	2	hatch	F:L1:70 F:R1:30						aerial e19631	Ardrey Kell Road
+15751	14511	14525			1	1	hatch			F:hatch:3.0				aerial e15751	Steele Creek Road
+15797	14521	14558			1	1	hatch			F:hatch:3.0				aerial e15797	Steele Creek Road
+16649	15034	15050			1	1	yellow							aerial e16649	Remount Road at the light rail
+20190	15757	17179			2	2	yellow	F:L1:*						aerial e20190	Sardis Road
+4678	6230	6231			2	2	yellow	F:L1:*						aerial e4678	Monroe Road
+7157	8745	8746			2	2	yellow							aerial n8748	Monroe Road at Buford Avenue
+7158	8746	8747			2	2	yellow							aerial n8748	Monroe Road at Buford Avenue
+7159	8747	8748			2	2	yellow							aerial n8748	Monroe Road at Buford Avenue
+7160	8748	8749			2	2	yellow							aerial n8748	Monroe Road at Buford Avenue
+7161	8749	8750			2	2	yellow							aerial n8748	Monroe Road at Buford Avenue
+7715	2355	1403			1	1	yellow							aerial n1403	West Sugar Creek Road
+7716	1403	9361			1	1	yellow							aerial n1403	West Sugar Creek Road

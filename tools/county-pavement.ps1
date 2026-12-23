@@ -33,6 +33,12 @@ if ($LotPlan) {
         & py -3 "$repo\tools\city\survey_lots.py" --map "$repo\Assets\PSXRacing\Resources\charlotte_city.bytes" --out $lp
         if (-not (Test-Path $lp)) { Write-Host "FAILED no $lp"; exit 1 }
     }
+    # (ROADSALL-16) the paved Uptown disc's private walks and plazas out of the car parks' asphalt (kind 3, concrete)
+    $lw = Join-Path $Baked "charlotte_lotplan_walks.bytes"
+    if (Test-Path $lw) { Remove-Item $lw -Force }
+    & py -3 "$repo\tools\city\lot_walks.py" $lp $lw --map "$repo\Assets\PSXRacing\Resources\charlotte_city.bytes"
+    if (-not (Test-Path $lw)) { Write-Host "FAILED no $lw"; exit 1 }
+    $lp = $lw
     New-Item -ItemType Directory -Force "$Dest\CityPlan" | Out-Null
     Copy-Item $lp "$Dest\CityPlan\charlotte_lotplan.bytes" -Force
     Write-Host ("staged: {0} ({1:N0} bytes) -> {2}" -f $lp, (Get-Item $lp).Length, "$Dest\CityPlan\charlotte_lotplan.bytes")
