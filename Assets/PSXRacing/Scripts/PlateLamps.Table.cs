@@ -132,7 +132,7 @@ namespace PSXRacing
             { "pony_fastback_69#b", new Vector4(-0.010f, 0.284f, 0.116f, 0f) },
             { "gt_hardtop_73", new Vector4(0.330f, -2.291f, 0.000f, -1.000f) },
             { "gt_hardtop_73#b", new Vector4(0.002f, 0.305f, 0.152f, 0f) },
-            { "coupe_88", new Vector4(0.354f, -2.213f, 0.000f, -1.000f) },
+            { "coupe_88", new Vector4(0.354f, -2.212f, 0.000f, -1.000f) },
             { "coupe_88#b", new Vector4(-0.004f, 0.305f, 0.152f, 0f) },
             { "coupe_88#h", new Vector4(0.325f, 0.212f, 0f, 0f) },
             { "rotary_coupe_87", new Vector4(0.660f, -2.077f, -0.002f, -1.000f) },

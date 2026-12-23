@@ -173,9 +173,9 @@ namespace PSXRacing.LifeSim
                 "gtr_89", "gtr_99", "hatch_76", "hatch_83_popup", "liftback_95",
                 "pony_fastback_69", "rally_coupe_98", "roadster_99", "roadster_na_popup",
                 "viper_gts",
-                // cars-1116: the owner's new shells (F-body, FC painted)
-                "pony_coupe_67", "rotary_coupe_87",
-                // cars2-1222: the new deliveries of the S13, A70, Z30, NSX shape, sedan 98 and the three FDs have bare
+                // cars-1116: the owner's new shells (S13, F-body, FC painted)
+                "coupe_88", "pony_coupe_67", "rotary_coupe_87",
+                // cars2-1222: the new deliveries of the A70, Z30, NSX shape, sedan 98 and the three FDs have bare
                 // walls (rendered wheels off, all four sides), so they are off this list and get the drawn disc.
                 // cars-1127: the owner's 1996 pony coupe (rotor + caliper modelled on the body)
                 "pony_coupe_96",

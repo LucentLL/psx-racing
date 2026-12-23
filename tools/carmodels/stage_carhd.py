@@ -36,7 +36,7 @@ M69 = 'Mustang_HD_v09/'   # cars-props-1217 r2: the first HD set of pony_fastbac
 NSX = 'NSX_Yellow_HD_v41/'   # cars2-1221: v41 (was v31)
 TYPEX = 'TypeX_White_HD_v13/'
 # 2026-11-27 (cars-1127): S13 v07, Impreza 22B v12 (first HD set for rally_coupe_98), SN95 v10 (new).
-S13 = 'Silvia_S13_HD_v13/'   # cars2-1221: v13 (was v07); lamp map + mask at the folder root
+S13 = 'Silvia_S13_HD_v07/'
 IMP = 'Impreza_22B_HD_v12/'
 SN95 = 'SN95_AtlanticBlue_HD_v26/'   # cars-1206: v26 (was v10)
 # 2026-12-06 (cars-1206): the first HD sets of the R34 (v15) and the AE86 (v20).
@@ -119,7 +119,7 @@ LAMPMAPS = {
     'pony_fastback_69': M69 + 'Mustang69_lightmask_hd.png',
     'midship_coupe': NSX + 'NSX_lightmask_hd.png',
     'fastback_96': TYPEX + 'Lighting/TypeX_LightMask_RGBA.png',
-    'coupe_88': S13 + 'Silvia_S13_lightmask_hd.png',
+    'coupe_88': S13 + 'Lighting/Silvia_S13_LightMask_RGBA.png',
     'rotary_coupe_87': FC + 'FC_lightmask_hd.png',
     'lux_coupe_97': SC + 'Lighting/Soarer_LightMask_RGB.png',
     'gt_liftback_88': MA70 + 'MA70_lightmask_hd.png',
@@ -177,7 +177,6 @@ MATMASKS = {
     'rotary_coupe_87': FC + 'FC_matmask_hd.png',
     'gt_liftback_88': MA70 + 'MA70_matmask_hd.png',
     # cars2-1221: the evening batch brings its own masks too
-    'coupe_88': S13 + 'Silvia_S13_matmask_hd.png',
     'lux_coupe_97': SC + 'Lighting/Soarer_matmask_hd.png',
     'sedan_98': ACS + 'Accord_matmask_hd.png',
     'gt_coupe_92': GTO + 'GTO_matmask_hd.png',

@@ -417,11 +417,9 @@ const MODELS = [
   //                   its delivered 4.670 m (108 in wheelbase).
   // 2026-11-27 (cars-1127): Silvia_S13_HD_v07 (9,992 tris: front bumper and
   // sills re-sectioned, twin tips; README + Validation.json), converted/coupe_88_v07.
-  // 2026-12-21 evening (cars2-1221): Silvia_S13_HD_v13 (body + fittings 11,888: fascia bars, door pulls, mirrors,
-  // rear lenses and parked wipers all kept; rims and tyres are painted off the BODY atlas, so Rim_XX + Tire_XX became
-  // Wheel_XX, UVs untouched, no wheel sheet); the two fluted covers go to the covers. converted/coupe_88_v13.
-  { key: 'coupe_88', obj: `${here}/converted/coupe_88_v13/coupe_88_v13.obj`,
-    tex: `${here}/converted/coupe_88_v13`, skins: /^coupe_88_green_512x256$/,
+  // (Silvia_S13_HD_v13 was tried in cars2-1221 and left out: its door and glass normals ripple in the reflections.)
+  { key: 'coupe_88', obj: `${here}/converted/coupe_88_v07/coupe_88_v07.obj`,
+    tex: `${here}/converted/coupe_88_v07`, skins: /^coupe_88_green_512x256$/,
     gt4LengthM: 4.470, dropMtl: /^Fluted_front_glazing$/, cover: /glazing/i },
   // 2026-12-21 (cars-1221): FC_1987_Bronze_HD_v06 closed / raised (body 11,036 / 11,616 with mirrors, wipers, rear
   // clusters, position lenses; every non-wheel object kept); cast 16 in rims + 205 tyres are separate modules ->
