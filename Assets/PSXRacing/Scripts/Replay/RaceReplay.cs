@@ -490,8 +490,30 @@ namespace PSXRacing
             return f;
         }
 
-        static float RollOf(Transform mesh) =>
-            mesh != null ? Mathf.DeltaAngle(0f, mesh.localEulerAngles.x) : 0f;
+        /// <summary>The wheel's turn, -180..180. Read off the quaternion: the
+        /// euler x folds at 90 degrees (Euler(120, 0, 0) reads back as 60 with
+        /// the other two at 180), so every replay's wheels rocked to and fro
+        /// instead of turning (12-22).</summary>
+        public static float RollOf(Transform mesh)
+        {
+            if (mesh == null) return 0f;
+            var q = mesh.localRotation;
+            return Mathf.DeltaAngle(0f, 2f * Mathf.Atan2(q.x, q.w) * Mathf.Rad2Deg);
+        }
+
+        /// <summary>
+        /// Between two samples a wheel has turned the way the CAR went, not the
+        /// shorter way round: from about 65 mph it does more than half a turn in
+        /// 1/30 s, and the shorter way is backwards. The whole turns come from
+        /// the road speed; a standing wheel (locked) stays the nearer way.
+        /// </summary>
+        static float RollBetween(float a, float b, float u, float mps, float seconds, bool left)
+        {
+            float d = Mathf.DeltaAngle(a, b);
+            float road = mps * seconds / 0.32f * Mathf.Rad2Deg * (left ? -1f : 1f);
+            if (Mathf.Abs(d) > 0.02f) d += 360f * Mathf.Round((road - d) / 360f);
+            return a + d * u;
+        }
 
         // ------------------------------------------------------------------
         //  Playback
@@ -1075,7 +1097,7 @@ namespace PSXRacing
             int i = IndexAt(t);
             float t0 = times[i], t1 = times[i + 1];
             float u = t1 > t0 ? Mathf.Clamp01((t - t0) / (t1 - t0)) : 0f;
-            return Lerp(tr.frames[i], tr.frames[i + 1], u);
+            return Lerp(tr.frames[i], tr.frames[i + 1], u, t1 - t0);
         }
 
         /// <summary>Largest sample index whose time is not past t. Evenly
@@ -1090,8 +1112,9 @@ namespace PSXRacing
             return i;
         }
 
-        public static Frame Lerp(Frame a, Frame b, float u)
+        public static Frame Lerp(Frame a, Frame b, float u, float gap = 1f / SampleHz)
         {
+            float mps = (a.forwardSpeed + b.forwardSpeed) * 0.5f;
             return new Frame
             {
                 pos = Vector3.Lerp(a.pos, b.pos, u),
@@ -1106,8 +1129,8 @@ namespace PSXRacing
                 forwardSpeed = Mathf.Lerp(a.forwardSpeed, b.forwardSpeed, u),
                 throttle = Mathf.Lerp(a.throttle, b.throttle, u),
                 brake = Mathf.Lerp(a.brake, b.brake, u),
-                roll0 = Mathf.LerpAngle(a.roll0, b.roll0, u), roll1 = Mathf.LerpAngle(a.roll1, b.roll1, u),
-                roll2 = Mathf.LerpAngle(a.roll2, b.roll2, u), roll3 = Mathf.LerpAngle(a.roll3, b.roll3, u),
+                roll0 = RollBetween(a.roll0, b.roll0, u, mps, gap, true), roll1 = RollBetween(a.roll1, b.roll1, u, mps, gap, false),
+                roll2 = RollBetween(a.roll2, b.roll2, u, mps, gap, true), roll3 = RollBetween(a.roll3, b.roll3, u, mps, gap, false),
                 slipF = Mathf.Lerp(a.slipF, b.slipF, u), slipR = Mathf.Lerp(a.slipR, b.slipR, u),
                 slideF = Mathf.Lerp(a.slideF, b.slideF, u), slideR = Mathf.Lerp(a.slideR, b.slideR, u),
                 gear = u < 0.5f ? a.gear : b.gear,
