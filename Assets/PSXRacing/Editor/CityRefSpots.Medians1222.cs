@@ -213,6 +213,7 @@ namespace PSXRacing.EditorTools
                     if (cur == null || curE != ei || s - curS > 12f) { cur = new McPlace { e = ei, s0 = s }; rows.Add(cur); }
                     curE = ei; curS = s; cur.s1 = s; cur.hole += hole; cur.flush += flush; cur.lane += lane; cur.paint += paint; cur.open += open; cur.n++; cur.at += mid; cur.gap += gap;
                 }
+                if (FcEnv("PSX_KR_RAIL") != null) { var q = FcEnv("PSX_KR_RAIL").Split(','); File.WriteAllText(Path.Combine(dir, "raildump.txt"), CityRail.DumpNear(map, new Vector2(float.Parse(q[0], inv), float.Parse(q[1], inv)), float.Parse(q[2], inv))); }
                 foreach (var r in rows) { r.at /= r.n; r.gap /= r.n; }
                 if (kc != null) { cache.Clear(); foreach (var (tz, tx) in kcTiles.ToList()) { cache.Clear(); At((tx + 0.5f) * T, (tz + 0.5f) * T); } Debug.Log(kc.Write(dir, tag, part != null ? "_p" + pk : "", built, clock.Elapsed.TotalSeconds)); CityMeshes.KrTrace = null; }
                 var tsv = new StringBuilder("score\troad\tcls\tedge\ts0\ts1\tx\tz\tgap\thole_m2\tflush_m2\tonlane_m2\topen_n\tpaint_m2\tlat\tlon\n");

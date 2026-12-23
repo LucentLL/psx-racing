@@ -107,6 +107,13 @@ namespace PSXRacing.EditorTools
                 for (int side = -1; side <= 1; side += 2) { sb.Append($" | side {side}:"); for (float s = 0f; s <= e.length + 0.01f; s += Mathf.Max(1.5f, e.length / 12f)) sb.Append($" {CityMeshes.PlannedWalkW(map, e, side, s):0.0}"); }
                 sb.Append('\n');
             }
+            // PSX_KR_AT=x,z;x,z: a plan of 30 m round each point, half a metre a letter: A an apron's quad, L a lot's asphalt, B both
+            foreach (var at in (FcEnv("PSX_KR_AT") ?? "").Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                var v = at.Split(','); var c = new Vector2(float.Parse(v[0], CultureInfo.InvariantCulture), float.Parse(v[1], CultureInfo.InvariantCulture)); int en = CityMeshes.LotEntranceNear(map, c, out float far);
+                sb.Append($"at {c}: nearest entrance {en} at {far:0.0} m"); if (en >= 0) { CityMeshes.LotEntranceFrame(map, en, out var m, out var nn, out var tt); int lot = CityMeshes.LotOfEntrance(map, en, out float gap); sb.Append($", e{map.lotEntrances[en].edge} s {map.lotEntrances[en].s:0.0} side {map.lotEntrances[en].side} half {map.lotEntrances[en].half:0.0}, mouth {m}, in {nn}, lot {lot} from {gap:0.0} m"); } sb.Append('\n');
+                for (int z = 30; z >= -30; z--) { for (int x = -30; x <= 30; x++) { var q = c + new Vector2(x, z) * 0.5f; bool a = CityMeshes.ApronAtForTools(map, q.x, q.y), l = CityMeshes.LotPavedForTools(map, q) >= 0; sb.Append(a ? l ? 'B' : 'A' : l ? 'L' : '.'); } sb.Append('\n'); }
+            }
             File.WriteAllText(Path.Combine(dir, "walkprobe.txt"), sb.ToString());
         }
 

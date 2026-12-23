@@ -96,6 +96,88 @@ namespace PSXRacing.City
             c2.w0 = w[0]; c2.w1 = w[cnt]; cw = c2; if (KrTrace != null) { KrCorners++; if (narrowed) KrNarrowed++; } return 2;
         }
 
+        // ------------------------------------------------------------------ a lot's own mouth
+        public static int KrMouths;
+        const float KrMouthMinM = 2.6f, KrMouthMaxM = 16f, KrMouthReachM = 2.2f;
+        /// <summary>
+        /// A LOT THAT RUNS OUT TO THE STREET IS ITS OWN DRIVEWAY (the left yellow square: "chunks of ground missing"). A parking lot's outline
+        /// often takes its driveway in: a lobe a few metres wide that ends at the road. Where no entrance of the data stands there, the asphalt
+        /// stopped a metre short of the pavement with a wedge of grass and a slab between, and the street's kerb ran across or broke off.
+        /// Such a lobe (its outline within two metres of the walk's back over 2.6 to 16 m) gets an entrance's apron: poured to the pavement's
+        /// edge, the kerb down to the lip with its wings either side. A longer run beside a street is a frontage: the kerb stays shut there.
+        /// </summary>
+        static Dictionary<long, List<int>> krMouthsIn;
+        static void KrLotMouths(CityMap map)
+        {
+            if (!LotsOn || map.lots == null) return; EnsureLots(map); if (krMouthsIn == apronsByTile) return; krMouthsIn = apronsByTile;   // once a map (and again whenever the lots' index is made anew)
+            KrMouths = 0; var segs = new HashSet<int>(); var add = new List<Vector2[]>(); EnsureWalkCache(map);
+            for (int li = 0; li < map.lots.Length; li++)
+            {
+                var lot = map.lots[li]; if (lot.aisleOnly || lot.survey != 0 || lot.ring == null || lot.ring.Length < 3 || LotEntHiddenLot(map, li)) continue;
+                // the outline a metre at a time: how far each point lies from the nearest street's drawn edge
+                var pts = new List<Vector2>(); int n = lot.ring.Length; for (int i = 0; i < n; i++) { var a = lot.ring[i]; var b = lot.ring[(i + 1) % n]; int k = Mathf.Max(1, Mathf.CeilToInt((b - a).magnitude)); for (int j = 0; j < k; j++) pts.Add(Vector2.Lerp(a, b, (float)j / k)); }
+                int m = pts.Count; var near = new bool[m]; var foot = new Vector2[m]; var outw = new Vector2[m]; bool some = false, all = true;
+                for (int i = 0; i < m; i++) { near[i] = KrStreetNear(map, pts[i], segs, out foot[i], out outw[i], out float gap); some |= near[i]; all &= near[i]; if (gap > 9f) i += (int)(gap - 8f); }   // (far from every street: the next metres are too)
+                if (!some || all) continue; int st = 0; while (near[st]) st++;   // start off a run
+                for (int q = 0; q < m; q++)
+                {
+                    int i = (st + q) % m; if (!near[i]) continue; int len = 0; while (q + len < m && near[(st + q + len) % m]) len++; int j = (st + q + len - 1) % m; q += len;
+                    float wide = (foot[j] - foot[i]).magnitude; if (wide < KrMouthMinM || wide > KrMouthMaxM) continue;
+                    int mid = (i + len / 2) % m; var c = Vector2.Lerp(pts[mid], foot[mid], 0.5f); if (ApronAt(map, c.x, c.y) || map.AnyFootprintNear(c, 1.5f)) continue;
+                    var Q = new[] { foot[i] - outw[i] * 1f, foot[j] - outw[j] * 1f, pts[j] + outw[j] * 0.8f, pts[i] + outw[i] * 0.8f }; float s0 = 0f; bool ok = true;
+                    for (int k = 0; k < 4 && ok; k++) { var a = Q[k]; var b = Q[(k + 1) % 4]; var d = Q[(k + 2) % 4]; float s = (b.x - a.x) * (d.y - b.y) - (b.y - a.y) * (d.x - b.x); if (k == 0) s0 = s; else ok = s * s0 > 0f; }
+                    if (ok) add.Add(Q);
+                }
+            }
+            if (add.Count == 0) return; int at = apronQuads.Length; System.Array.Resize(ref apronQuads, at + add.Count); KrMouths = add.Count;
+            for (int i = 0; i < add.Count; i++)
+            {
+                var Q = apronQuads[at + i] = add[i]; Vector2 lo = Q[0], hi = Q[0]; foreach (var p in Q) { lo = Vector2.Min(lo, p); hi = Vector2.Max(hi, p); }
+                for (int tx = Mathf.FloorToInt(lo.x / TileSize); tx <= Mathf.FloorToInt(hi.x / TileSize); tx++) for (int tz = Mathf.FloorToInt(lo.y / TileSize); tz <= Mathf.FloorToInt(hi.y / TileSize); tz++) { long k = LotTileKey(tx, tz); if (!apronsByTile.TryGetValue(k, out var l)) apronsByTile[k] = l = new List<int>(4); l.Add(at + i); }
+            }
+        }
+        /// <summary>Is a street's walk back within KrMouthReachM of this point? foot: the pavement's edge there, outw: the way out of the road.</summary>
+        static bool KrStreetNear(CityMap map, Vector2 p, HashSet<int> segs, out Vector2 foot, out Vector2 outw, out float gap)
+        {
+            foot = outw = default; float best = 18f; segs.Clear(); map.EdgeSegsInRect(p - Vector2.one * 22f, p + Vector2.one * 22f, segs); bool res = false;
+            foreach (int pk in segs)
+            {
+                var e = map.edges[pk >> 12]; int si = pk & 0xFFF; if (si + 1 >= e.pts.Length || e.tunnel || e.a == e.b) continue; Vector2 a = e.pts[si], ab = e.pts[si + 1] - a; float l2 = ab.sqrMagnitude; if (l2 < 1e-6f) continue; float u = Mathf.Clamp01(Vector2.Dot(p - a, ab) / l2); var q = a + ab * u; float s = e.s[si] + (e.s[si + 1] - e.s[si]) * u;
+                var v = p - q; float d = v.magnitude; int side = ab.x * v.y - ab.y * v.x > 0f ? 1 : -1; LineModel.Extents(e, s, out float em, out float ep); float edge = side > 0 ? ep : em; if (d - edge >= best) continue; best = d - edge;
+                var t = ab / Mathf.Sqrt(l2); outw = new Vector2(-t.y, t.x) * side; foot = q + outw * edge; res = !(e.link || e.cls >= 5 || e.bridge || e.ElevatedAt(s)) && best <= PlannedWalkW(map, e, side, s) + KrMouthReachM && best > -1.5f && u > 0f - 1e-6f && Vector2.Dot(v, outw) > 0.7f * d;
+            }
+            gap = best; return res;
+        }
+
+        // ------------------------------------------------------------------ a kerbless piece between kerbed ones
+        static sbyte[] krRural; static CityMap krRuralFor;
+        const float KrRuralMinM = 250f, KrStubM = 40f;
+        /// <summary>
+        /// The walk plan takes walk AND kerb from a street where it has no surveyed walk on either side (the rural section). Judged piece by
+        /// piece of the map a kerbed city street lost its kerb for 94 m, or for the 6 m between two nodes of a junction, and took it up again:
+        /// a street's section does not change like that. A piece is rural only where the same street has no walk for KrRuralMinM or more, or
+        /// runs out of its last kerbed piece that way; a stub between junction nodes goes with the kerbed piece beside it.
+        /// </summary>
+        static bool KrRuralLong(CityMap map, CityMap.Edge e)
+        {
+            var c = krRural; if (krRuralFor != map || c == null) { c = new sbyte[map.edges.Length]; krRural = c; krRuralFor = map; }
+            if (c[e.index] != 0) return c[e.index] > 0;
+            float run = e.length; int kerbed = 0;
+            for (int end = 0; end < 2; end++)
+            {
+                var cur = e; int node = end == 0 ? e.a : e.b; var seen = new HashSet<int> { e.index };
+                while (run < KrRuralMinM)
+                {
+                    CityMap.Edge nx = null; float bestDot = 0.5f; var tc = cur.TangentAt(cur.a == node ? 0f : cur.length) * (cur.a == node ? -1f : 1f);
+                    foreach (int ai in map.nodeEdges[node]) { var o = map.edges[ai]; if (seen.Contains(ai) || o.name != e.name || o.oneway != e.oneway || o.a == o.b) continue; float dt = Vector2.Dot(tc, o.TangentAt(o.a == node ? 0f : o.length) * (o.a == node ? 1f : -1f)); if (dt > bestDot) { bestDot = dt; nx = o; } }
+                    if (nx == null) foreach (int ai in map.nodeEdges[node]) { var o = map.edges[ai]; if (seen.Contains(ai) || string.IsNullOrEmpty(e.name) || o.name != e.name || o.a == o.b) continue; float dt = Vector2.Dot(tc, o.TangentAt(o.a == node ? 0f : o.length) * (o.a == node ? 1f : -1f)); if (dt > bestDot) { bestDot = dt; nx = o; } }
+                    if (nx == null) break; if (!SurveyRuralPiece(map, nx)) { kerbed++; break; }
+                    seen.Add(nx.index); run += nx.length; cur = nx; node = nx.a == node ? nx.b : nx.a;
+                }
+            }
+            bool rural = !(run < KrRuralMinM && (kerbed == 2 || (kerbed == 1 && run < KrStubM))); c[e.index] = (sbyte)(rural ? 1 : -1); return rural;
+        }
+
         /// <summary>The width the arm's own walk has at the junction's row.</summary>
         static float KrArmW(CityMap map, Trims trims, CityMap.Edge e, in FanCorner k)
         {

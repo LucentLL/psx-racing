@@ -2450,6 +2450,7 @@ namespace PSXRacing.City
             latticeCache.Clear();
             LatticeWindow(min);
             CityHouses.Bind(map, trims, buildings);   // leftover item 6: the houses' lots and driveways
+            if (KerbReturnOn) KrLotMouths(map);   // (MEDIANS-1222) CityMeshes.KerbReturns.cs
             pavedCache.Clear();
             fanStructure.Clear();
             fanPolys.Clear(); outlines.Clear(); ClearSectionCaches(); pavementVersion = -1;
