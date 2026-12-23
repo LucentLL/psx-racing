@@ -4199,12 +4199,13 @@ namespace PSXRacing.EditorTools
         /// <summary>
         /// THE TURNING HEAD MEETS THE STREET WITH NO HOLE. The street ends at
         /// the throat, where the TRUE circle is exactly the carriageway wide;
-        /// the head is a 31-gon whose chord there sags inside that circle, so
+        /// the head was a 31-gon whose chord there sagged inside that circle, so
         /// between the street's end row, the chord and the kerb's foot a
         /// triangle of neither surface was left — 11 cm by 5.6 cm on the east
         /// side, with the lawn 8.8 cm down (measured off the built meshes), and
         /// nothing asked because every check here is about an edge, not about
-        /// the tarmac inside one. PSXRacingBuilder.NbThroatPlate fills it.
+        /// the tarmac inside one. The head's rim has a point at each throat now
+        /// (PSXRacingBuilder.NbHeadPsis).
         ///
         /// Asked of the colliders, not of the builder's arithmetic: every 5 mm
         /// over the quarter-metre inside each carriageway line, from 10 cm

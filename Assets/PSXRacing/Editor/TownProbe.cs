@@ -562,7 +562,7 @@ namespace PSXRacing.EditorTools
         /// reach, and a scan stops at the first solid face across it (a
         /// building, a lot wall).
         /// </summary>
-        static void ProbeEdgeLips(StringBuilder log)
+        internal static void ProbeEdgeLips(StringBuilder log)
         {
             int groundMask = (1 << 0) | (1 << WorldKit.RoadLayer);
             int solidMask = 1 << WorldKit.SolidLayer;

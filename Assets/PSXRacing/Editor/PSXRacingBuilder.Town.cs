@@ -77,10 +77,10 @@ namespace PSXRacing.EditorTools
         const float HomeDriveW = 3.9f;
         /// <summary>
         /// How far your drive runs back over the turning head, and how far
-        /// above it. The head is a 31-sided polygon (WorldKit.Disc) whose top
-        /// chords sit up to 23 cm inside the true circle the drive used to
-        /// stop at, so a slot of lawn 9 cm deep lay across the mouth of your
-        /// own drive. A quarter of a metre closes it; the centimetre is the
+        /// above it. The drive ends straight and the head is round: at the
+        /// drive's two sides the rim is 19 cm short of the circle's top, so a
+        /// drive that stopped there left a slot of lawn 9 cm deep across its
+        /// own mouth. A quarter of a metre closes it; the centimetre is the
         /// street/head overlap's own rule — two coplanar road surfaces are a
         /// z-fight, and a centimetre is well inside the owner's inch.
         /// </summary>
