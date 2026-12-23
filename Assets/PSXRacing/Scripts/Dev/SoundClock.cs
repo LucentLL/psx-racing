@@ -16,12 +16,13 @@ namespace PSXRacing
     /// against the wall clock. Late and then caught up again = the mixer waited inside the card's reserve (85 ms):
     /// nothing was heard. Late for good = the card ran out: a hole of that length in everything the game plays.
     /// The place moves in steps of a buffer (21 ms), so the least lateness of every half second is compared: that is
-    /// good to about 3 ms. INERT without the argument, and in any run that is not muted (MasterOut).
+    /// good to about 10 ms at 20 frames a second. Several holes inside one frame are one line here: their sum.
+    /// INERT without the argument, and in any run that is not muted (MasterOut).
     /// </summary>
     public sealed class SoundClock : MonoBehaviour
     {
         const float Loop = 20f, Window = 0.5f;
-        const double Hole = 0.008;
+        const double Hole = 0.015;
         const int Looks = 20;
 
         public static SoundClock Instance { get; private set; }
@@ -37,7 +38,9 @@ namespace PSXRacing
         AudioSource src;
         double t0, seenAt, went, least, floor, windowEnd, writeAt, worstHeld;
         int seenPos, seenGc, gcInWindow, seen;
-        float frameInWindow;
+        Stop stop, stopBefore;
+        /// <summary>The frame of a window in which the mixer fell back furthest.</summary>
+        struct Stop { public double at, frame, back; public int cleanups; }
         bool begun, floored;
 
         static string Arg(string name)
@@ -94,8 +97,8 @@ namespace PSXRacing
             double late = at - t0 - went;
             least = Math.Min(least, late);
             if (floored) worstHeld = Math.Max(worstHeld, late - floor);
-            int gc = GC.CollectionCount(0); gcInWindow += gc - seenGc; seenGc = gc;
-            frameInWindow = Mathf.Max(frameInWindow, (float)real);
+            int gc = GC.CollectionCount(0), more = gc - seenGc; gcInWindow += more; seenGc = gc;
+            if (real - step > stop.back) stop = new Stop { at = at - t0, frame = real, back = real - step, cleanups = more };
 
             string where = (MusicPlayer.Instance != null ? MusicPlayer.Moment.ToString() : "-") + ", " + SceneManager.GetActiveScene().name;
             if (!tallies.TryGetValue(where, out var t)) tallies[where] = t = new Tally();
@@ -113,14 +116,16 @@ namespace PSXRacing
                 {
                     Holes++; Lost += lost; Longest = Math.Max(Longest, lost);
                     t.holes++; t.lost += lost; t.longest = Math.Max(t.longest, lost);
-                    string line = $"{at - t0,8:0.0} s  a hole of {N(lost)} ms, {where}, longest frame {N(frameInWindow)} ms, {gcInWindow} memory clean-ups";
+                    // (a loss at the end of a window shows in the next one)
+                    var by = stopBefore.back > stop.back ? stopBefore : stop;
+                    string line = $"{by.at,8:0.0} s  {N(lost)} ms lost, {where}, in a frame of {N(by.frame)} ms with {by.cleanups} memory clean-ups ended in it";
                     holes.AppendLine(line);
                     Debug.Log("[SoundClock] " + line.Trim());
                 }
             }
             // (the card's clock and the wall clock differ by up to a tenth of a thousandth: the floor follows)
             floor = least; floored = true;
-            least = double.MaxValue; worstHeld = 0.0; gcInWindow = 0; frameInWindow = 0f; windowEnd = at + Window;
+            least = double.MaxValue; worstHeld = 0.0; gcInWindow = 0; stopBefore = stop; stop = default; windowEnd = at + Window;
             if (at >= writeAt) { writeAt = at + 5.0; Write(); }
         }
 
