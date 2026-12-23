@@ -94,6 +94,7 @@ namespace PSXRacing.EditorTools
                 yield return RSwap(spec, new RollRun { tag = "Q", rates = true, damper = 1f }, applier);
                 string file = RSlugQ(spec.id);
                 RimBlur rims = null;
+                if (lane < -1000f) { yield return Place(-14000f, 0f, 0f); drive = false; QAim(5f, 0.9f, 0.3f, 34f); yield return QCost(dir, pick); }   // (the cost first)
                 string only = System.Environment.GetEnvironmentVariable("PSX_Q_MPH");   // (one speed and no ramp: a short run)
                 foreach (int mph in int.TryParse(only, out int one) ? new[] { one } : new[] { 20, 40, 70 })
                 {
@@ -178,7 +179,6 @@ namespace PSXRacing.EditorTools
             }
             QModels(dir);
             yield return QSky(dir, pick);
-            yield return QCost(dir, pick);
             HandlingPlayCheck.Note("Q: " + RimBlur.Baked + " rim pictures made");
             RimBlur.On = onWas;
             if (qCam != null) Object.Destroy(qCam.gameObject);
@@ -331,13 +331,17 @@ namespace PSXRacing.EditorTools
             // Five states by turns, each round's difference against the same round's: a busy machine drifts, the
             // difference does not. A field with NOTHING see-through in it has no see-through pass at all, and the first
             // thing in it pays for the whole pass (on this test road that was read as the discs' cost); a street always has
-            // glass, smoke, marks and lamp glows. So: nothing | one small pane | the pane and the blur | the blur without
-            // its discs (what the wheels themselves cost) | the blur alone.
-            var pane = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(pane.GetComponent<Collider>());
-            pane.transform.SetParent(root.transform, false); pane.transform.localPosition = new Vector3(-9f, 0.4f, 0f); pane.transform.localRotation = Quaternion.Euler(0f, 90f, 0f); pane.transform.localScale = Vector3.one * 0.1f;
-            var paneMat = new Material(Shader.Find("Sprites/Default")) { color = new Color(1f, 1f, 1f, 0.2f) };
-            var paneR = pane.GetComponent<Renderer>(); paneR.sharedMaterial = paneMat; paneR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            string[] states = { "nothing see-through", "a pane", "pane + blur", "pane + blur, discs hidden", "blur alone" };
+            // glass, smoke, marks and lamp glows. So: nothing | eight shop windows behind the cars | the windows and the
+            // blur (THE NUMBER) | the same without the discs (what the wheels themselves cost) | the blur alone.
+            var pane = new GameObject("Q windows"); pane.transform.SetParent(root.transform, false);
+            var paneMat = new Material(Shader.Find("Sprites/Default")) { color = new Color(0.8f, 0.9f, 1f, 0.2f) };
+            for (int i = 0; i < 8; i++)
+            {
+                var p = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(p.GetComponent<Collider>());
+                p.transform.SetParent(pane.transform, false); p.transform.localPosition = new Vector3(9f, 1.6f, (i - 3.5f) * 3f); p.transform.localRotation = Quaternion.Euler(0f, 90f, 0f); p.transform.localScale = new Vector3(2.4f, 2f, 1f);
+                var pr = p.GetComponent<Renderer>(); pr.sharedMaterial = paneMat; pr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            string[] states = { "nothing see-through", "eight windows", "windows + blur", "windows + blur, discs hidden", "blur alone" };
             var cpu = new List<double>[5]; var both = new List<double>[5]; var dCpu = new List<double>[5]; var dBoth = new List<double>[5];
             for (int i = 0; i < 5; i++) { cpu[i] = new List<double>(); both[i] = new List<double>(); dCpu[i] = new List<double>(); dBoth[i] = new List<double>(); }
             var px = new Texture2D(1, 1, TextureFormat.RGBA32, false);
@@ -352,7 +356,7 @@ namespace PSXRacing.EditorTools
                 for (int q = 0; q < 5; q++)
                 {
                     int st = (q + round) % 5;
-                    RimBlur.On = st >= 2; paneR.enabled = st >= 1 && st <= 3;
+                    RimBlur.On = st >= 2; pane.SetActive(st >= 1 && st <= 3);
                     foreach (var d in disc) if (d != null) d.forceRenderingOff = st == 3;
                     yield return null; yield return null;
                     if (st >= 2 && disc.Count == 0) foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true)) if (r.name == "RollingRim") disc.Add(r);

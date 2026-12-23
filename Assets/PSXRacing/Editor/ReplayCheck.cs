@@ -39,6 +39,7 @@ namespace PSXRacing.EditorTools
             log = new StringBuilder();
             failures = 0;
             venue = 0;   // the city circuit: short, four cars, no handoff surprises
+            if (TrackCatalog.TryIndexOf(System.Environment.GetEnvironmentVariable("PSX_REPLAY_VENUE") ?? "", out int at)) venue = at;   // (another stage, by its id)
 
             var scenes = EditorBuildSettings.scenes;
             int s = TrackCatalog.SceneIndex(venue);
