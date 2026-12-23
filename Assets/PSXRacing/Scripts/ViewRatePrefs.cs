@@ -99,6 +99,8 @@ namespace PSXRacing
         /// whole (CarReflections), so a slow frame means a newer picture less often, never a patchwork. FULL is as it was.</summary>
         public static bool FrameFirst = System.Environment.GetEnvironmentVariable("PSX_REFLBUDGET") != "0";
         static float frameS = 1f / 60f;
+        /// <summary>Checks only (PerfTour.Glass): this many faces every frame; 0 = by the clock.</summary>
+        public static int ForceFaces;
         static int FacesAfforded()
         {
             frameS = Mathf.Lerp(frameS, Mathf.Min(Time.unscaledDeltaTime, 0.1f), 0.1f);
@@ -109,6 +111,7 @@ namespace PSXRacing
         /// rate (FULL: all six, a new panorama every frame).</summary>
         public static int ProbeFaces()
         {
+            if (ForceFaces > 0) return ForceFaces;
             int r = Rate(View.CarReflections);
             if (r < 0) return 6;
             int f = Time.frameCount, i = (int)View.CarReflections;

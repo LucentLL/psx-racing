@@ -33,6 +33,9 @@ namespace PSXRacing
         /// <summary>With <see cref="Direct"/>: no far city in the up and down faces, the forest by what each face sees.</summary>
         public static bool FaceCull = System.Environment.GetEnvironmentVariable("PSX_REFLCULL") != "0";
 
+        /// <summary>Checks (the frame probe): every face submitted by itself, as the mirrors are.</summary>
+        public static bool SubmitEach;
+
         /// <summary>Checks: faces drawn this way since load, and the main-thread ms of the last frame that drew any.</summary>
         public static int DirectFaces { get; private set; }
 
@@ -161,6 +164,7 @@ namespace PSXRacing
                 bool seen = FaceDrawer.Cull(ctx, probe, out var cull);
                 if (far && polar) SetFarCity(true);
                 if (seen) FaceDrawer.Draw(ctx, cmd, probe, cull, faces[i], faceDepth);
+                if (SubmitEach) ctx.Submit();
                 drawn++;
                 DirectFaces++;
                 whole = next == 0;
