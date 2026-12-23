@@ -25,6 +25,8 @@ namespace PSXRacing
         /// <summary>The field is made again when the eye has gone this far (m).</summary>
         const float Step = 4f;
         const int Lists = 9;   // each 0.71 of the blades of the one before
+        /// <summary>From this list on (2: 5 m, 4: 8 m) a blade is one triangle: there it is a pixel wide.</summary>
+        public static int PlainFrom = 4;
         const int CellsAcross = (int)(Window / Cell), TexelsACell = Texels / CellsAcross;
 
         static readonly int IdCells = Shader.PropertyToID("_LawnCells"), IdTex = Shader.PropertyToID("_LawnTex"), IdField = Shader.PropertyToID("_LawnField"),
@@ -36,7 +38,7 @@ namespace PSXRacing
         RenderTexture any;               // one texel a cell: is there lawn in it?
         byte[] lawnCells; bool lawnKnown; Vector2Int lawnFrom; int asked;
         CommandBuffer cb;
-        GraphicsBuffer index, cells;
+        GraphicsBuffer index, indexPlain, cells;
         NativeArray<Vector2Int> cellData;
         readonly MaterialPropertyBlock[] props = new MaterialPropertyBlock[Lists];
         readonly List<Vector2Int>[] lists = new List<Vector2Int>[Lists];
@@ -63,7 +65,7 @@ namespace PSXRacing
             if (field != null) { field.Release(); Object.DestroyImmediate(field); field = null; }
             asked++;   // (an answer still on its way is for nobody)
             if (any != null) { any.Release(); Object.DestroyImmediate(any); any = null; }
-            index?.Release(); cells?.Release(); index = cells = null;
+            index?.Release(); indexPlain?.Release(); cells?.Release(); index = indexPlain = cells = null;
             if (cellData.IsCreated) cellData.Dispose();
             cb?.Release(); cb = null;
             Object.DestroyImmediate(fieldMat); Object.DestroyImmediate(bladeMat);
@@ -133,7 +135,7 @@ namespace PSXRacing
         {
             int want = Mathf.Min(13000, Mathf.RoundToInt(Density * Cell * Cell));   // (five vertices a blade under 65,536)
             if (index != null && perCell == want) return;
-            index?.Release(); cells?.Release(); if (cellData.IsCreated) cellData.Dispose();
+            index?.Release(); indexPlain?.Release(); cells?.Release(); if (cellData.IsCreated) cellData.Dispose();
             perCell = want;
             var ix = new ushort[perCell * 9];
             for (int b = 0; b < perCell; b++)
@@ -144,6 +146,9 @@ namespace PSXRacing
                 ix[i + 6] = (ushort)(v + 2); ix[i + 7] = (ushort)(v + 4); ix[i + 8] = (ushort)(v + 3);
             }
             index = new GraphicsBuffer(GraphicsBuffer.Target.Index, ix.Length, 2); index.SetData(ix);
+            ix = new ushort[perCell * 3];
+            for (int i = 0; i < ix.Length; i += 3) { ix[i] = (ushort)i; ix[i + 1] = (ushort)(i + 2); ix[i + 2] = (ushort)(i + 1); }
+            indexPlain = new GraphicsBuffer(GraphicsBuffer.Target.Index, ix.Length, 2); indexPlain.SetData(ix);
             int side = Mathf.CeilToInt(40f * 2f / Cell) + 2;
             cells = new GraphicsBuffer(GraphicsBuffer.Target.Structured, side * side, 8);
             cellData = new NativeArray<Vector2Int>(side * side, Allocator.Persistent);
@@ -197,11 +202,12 @@ namespace PSXRacing
                     int blades = Mathf.Clamp(Mathf.CeilToInt(perCell * Mathf.Pow(2f, -0.5f * l)), 1, perCell);
                     var p = props[l];
                     p.SetBuffer(IdCells, cells); p.SetTexture(IdTex, field); p.SetVector(IdField, fieldAt);
-                    p.SetVector(IdBase, new Vector4(0f, fieldBase.y, 0f, first));
+                    bool plain = l >= PlainFrom;
+                    p.SetVector(IdBase, new Vector4(plain ? 3f : 5f, fieldBase.y, 0f, first));
                     p.SetVector(IdGrid, new Vector4(Cell, perCell, Full, Range));
                     p.SetVector(IdSize, Size); p.SetVector(IdTone, Tone); p.SetVector(IdWind, new Vector4(0.8f, 0.6f, Wind, Time.time));
                     var rp = new RenderParams(bladeMat) { camera = cam, layer = layer, worldBounds = b, matProps = p, shadowCastingMode = ShadowCastingMode.Off, receiveShadows = false, lightProbeUsage = LightProbeUsage.Off, reflectionProbeUsage = ReflectionProbeUsage.Off };
-                    Graphics.RenderPrimitivesIndexed(rp, MeshTopology.Triangles, index, blades * 9, 0, cnt);
+                    Graphics.RenderPrimitivesIndexed(rp, MeshTopology.Triangles, plain ? indexPlain : index, blades * (plain ? 3 : 9), 0, cnt);
                     BladesDrawn += blades * cnt;
                 }
                 first += cnt;

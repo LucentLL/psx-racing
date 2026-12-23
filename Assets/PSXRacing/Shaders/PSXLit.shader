@@ -725,21 +725,24 @@ Shader "PSX/Lit"
             // (12-22) AND WHAT A LAWN HAS ON IT (_LawnKind, a dress each: LawnBlades.KindOf): warm-season grass goes straw from the first
             // frosts, lot by lot, while the fescue beside it stays green; thin worn turf with the soil showing through; clover, darker
             // and bluer; fallen leaves, 5 to 8 cm, more of them in some places than in others. All from the same four noises.
+            #define LAWN_FINE 2.0
             float4 _LawnEven, _LawnKind;
             float3 PSXLawnEven(float3 wpos, float2 uv, float2 gx, float2 gy)
             {
-                float tx = _LawnSheet.x * _LawnSheet.y;   // texels a metre
+                float gl = max(length(gx), length(gy)) / max(_LawnSheet.x, 1e-3);   // the pixel's long side on the ground, m
+                uv *= LAWN_FINE; gx *= LAWN_FINE; gy *= LAWN_FINE;   // (judged in the game: at the sheet's own size its strokes still read as blades a foot long)
+                float tx = _LawnSheet.x * _LawnSheet.y * LAWN_FINE;   // texels a metre
                 float pm = length(wpos - _WorldSpaceCameraPos) * 2.0 / max(abs(UNITY_MATRIX_P[1][1]) * _ScreenParams.y, 1.0);   // a pixel, m
                 float3 c = PSXTexDecode(tex2Dgrad(_MainTex, uv, gx, gy).rgb, _MainTexRaw);
                 float3 near = PSXLawnRead(uv, log2(max(_LawnEven.y, pm) * tx)), all = PSXLawnRead(uv, log2(_LawnSheet.y) - 1.0);
                 float3 q = min(c / max(near, 1e-3), 2.5);
-                q = lerp(1.0, q, (q < 1.0 ? _LawnEven.z : 1.0) * lerp(1.0, 0.25, smoothstep(0.004, 0.020, pm)));
+                q = lerp(1.0, q, (q < 1.0 ? _LawnEven.z : 1.0) * lerp(1.0, 0.25, smoothstep(0.003, 0.012, pm)));
                 float s0 = (PSXCheapNoise(wpos.xz / 0.41 + 3.7) - 0.5) * (1.0 - smoothstep(0.06, 0.25, pm)), s1 = PSXCheapNoise(wpos.xz / 1.4 + 11.3) - 0.5;
                 float s2 = PSXCheapNoise(wpos.xz / 5.0) - 0.5, s3 = PSXCheapNoise(wpos.xz / 19.0 + 5.3) - 0.5;
                 // tufts a hand wide, as far as the pixel's long side still shows them: past the blades the lawn is no felt
                 float brk = PSXCheapNoise(wpos.xz / 0.17 + 31.0) - 0.5;
-                float tuft = brk * (1.0 - smoothstep(0.05, 0.19, max(length(gx), length(gy)) / max(_LawnSheet.x, 1e-3)));
-                float3 tone = 1.0 + _LawnEven.w * ((s0 * 0.5 + s1 * 0.8 + tuft * 0.9) * float3(1.0, 1.0, 0.8) + s2 * float3(1.0, 0.8, 0.4) + s3 * float3(1.6, 0.9, 0.1));
+                float tuft = brk * (1.0 - smoothstep(0.05, 0.19, gl));
+                float3 tone = 1.0 + _LawnEven.w * ((s0 * 0.5 + s1 * 0.8 + tuft * 0.9) * float3(1.0, 1.0, 0.8) + s2 * float3(1.0, 0.8, 0.4) + s3 * float3(1.3, 0.9, 0.3));
                 float3 lawn = lerp(near, all, _LawnEven.x) * q * tone * _Color.rgb;
                 [branch] if (dot(_LawnKind, 1.0) > 0.0)
                 {
@@ -749,9 +752,9 @@ Shader "PSX/Lit"
                     brk *= 1.0 - smoothstep(0.03, 0.12, pm);   // breaks every border up into tufts
                     lawn = lerp(lawn, float3(0.222, 0.184, 0.114) * body, _LawnKind.x > 0.0 ? smoothstep(lot - 0.05, lot + 0.05, s3 + 0.14 * s1 + 0.10 * s0 + 0.16 * brk + 0.05 * grain) * 0.88 : 0.0);
                     float clo = lerp(0.62, 0.10, _LawnKind.w);
-                    lawn *= lerp(1.0, float3(0.60, 0.84, 0.86), _LawnKind.w > 0.0 ? smoothstep(clo, clo + 0.10, s1 - 0.55 * s3 + 0.35 * s0 + 0.18 * brk + 0.05 * grain) : 0.0);
+                    lawn *= lerp(1.0, float3(0.79, 0.90, 0.97), _LawnKind.w > 0.0 ? smoothstep(clo, clo + 0.10, s1 - 0.55 * s3 + 0.35 * s0 + 0.18 * brk + 0.05 * grain) : 0.0);
                     float wr = lerp(0.66, 0.12, _LawnKind.z);
-                    lawn = lerp(lawn, float3(0.140, 0.112, 0.062) * body, _LawnKind.z > 0.0 ? smoothstep(wr, wr + 0.20, s2 + 0.55 * s1 + 0.55 * s0 + 0.60 * brk - 0.12 * grain) * 0.55 : 0.0);
+                    lawn = lerp(lawn, float3(0.150, 0.133, 0.078) * body, _LawnKind.z > 0.0 ? smoothstep(wr, wr + 0.20, s2 + 0.55 * s1 + 0.55 * s0 + 0.60 * brk - 0.12 * grain) * 0.55 : 0.0);
                     if (_LawnKind.y > 0.0)
                     {
                         // one leaf a cell of 14 cm at the most; farther off than a leaf is two pixels wide, their mean
