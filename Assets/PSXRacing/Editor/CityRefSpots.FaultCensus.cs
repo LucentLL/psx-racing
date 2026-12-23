@@ -488,6 +488,7 @@ namespace PSXRacing.EditorTools
             }
 
             FcKeep(map, pl, N, half, c, jx, jz, res);   // (ROADSALL) islands, medians, kerbs and arrows still there
+            FcPlanPicture(pl, N, half, c);   // (LANES) PSX_FC_PLAN: the raster itself, for sheets old against new
 
             // ---- paint pieces ----
             var cN = new List<int>(); var cCol = new List<byte>(); var cStart = new List<int>(); var cells = new List<int>();
