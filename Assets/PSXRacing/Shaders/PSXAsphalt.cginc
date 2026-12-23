@@ -66,6 +66,8 @@ sampler2D _PSXAsphCracks, _PSXAsphNoise;
 #define ASPH_STRETCH_FWY 9.0      // ...and a kilometre of a freeway or a stage
 #define ASPH_TAR         float3(0.0290, 0.0290, 0.0305)
 #define ASPH_WET         0.45     // the pale road loses this much more once it is soaked (PSXAsphWet)
+#define ASPH_BAND0       0.060547 // an unmarked street's texels: the two-lane texture's paint-free band, 15.5 to 120.5 of its
+#define ASPH_BAND1       0.470703 // 256 columns, laid across the whole road (AsphaltRoads.Wide)
 #define ASPH_POOL        0.30     // and this much more again under standing water
 #define ASPH_FILM_W      0.76     // the wetness of a road that is soaked but carries no pool (PSXRain2.cginc: R2_FILM)
 
@@ -160,7 +162,8 @@ float PSXAsphJob(float along, float seed, out float past)
 }
 
 // wp the world XZ (m) and its derivatives; ruv the road's own uv (u 0..1 across, v along) and its derivatives; area above;
-// rid AsphaltRoads.cs: x metres this road has run before this edge's V began, y the road's number (0 none), z its class.
+// rid AsphaltRoads.cs: x metres this road has run before this edge's V began, y the road's number (0 none), z its class, w an
+// unmarked street's true width (0: the texture's u says where on the road this is).
 // A stage's side road (PSXRacingBuilder.StageSideRoads.SideAge): x where on the race road its nearer mouth is (m), y its
 // number, z 256 (a lot: the race road's pavement all through) or 512 (a road with a joint) + its width in decimetres,
 // w where along it that joint is: s > w is its own pavement, or s < -w at its far end
@@ -179,6 +182,8 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
         joint = lot > 0.5 ? 1e4 : rid.w >= 0.0 ? along - rid.w : -rid.w - along;
         own = lot > 0.5 ? 0.0 : step(0.0, joint); joint = abs(joint);
     }
+    float mark = step(0.5, side + step(rid.w, 0.05));      // 0: an unmarked street, in its own metres: two lanes, or one under 5 m
+    [flatten] if (mark < 0.5) { W = rid.w; uM = W / (ASPH_BAND1 - ASPH_BAND0); acr = (ruv.x - ASPH_BAND0) * uM; lanes = W > 5.0 ? 2.0 : 1.0; lw = W / lanes; }
     float3 sw = frac(floor(_PSXAsph.w + 0.5) / float3(2.0, 4.0, 8.0)) >= 0.5;       // the three bits of _PSXAsph.w
     float seed = _RoadLane2.w + rid.y * 61.0;
 
@@ -214,7 +219,7 @@ PSXAsph PSXAsphaltAt(float2 wp, float2 wdx, float2 wdy, float2 ruv, float2 rdx, 
     [branch] if (lanes > 0.5)
         k = PSX_RB_GRAD(_PSXAsphNoise, float2(acr / 7.3 + along / 320.0, along / 61.0) + jh, float2(rdx.x * uM / 7.3, rdx.y * vM / 61.0), float2(rdy.x * uM / 7.3, rdy.y * vM / 61.0));
     float tone = 1.0 + worn * (0.30 * (n.a - 0.5) + 0.34 * (n.r - 0.5) + 0.26 * (k.r - 0.5) + 0.19 * (k.g - 0.5) + 0.12 * (m.g - 0.5));
-    float shL = side > 0.5 ? 0.0 : _RoadLane.x;
+    float shL = side > 0.5 || mark < 0.5 ? 0.0 : _RoadLane.x;
     float lc = (acr - shL) / lw, li = floor(lc), f = lc - li;
     // the footprint of a pixel on the road (m), and how true the road's own frame is here: 1 on a full ribbon, about a
     // half on an unmarked street (its lane-wide band of texels drawn across the whole road), 0 on a mark cut from the

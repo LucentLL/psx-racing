@@ -74,10 +74,15 @@ namespace PSXRacing
         /// mirrors' glass, the sun visor, the arms and the door: the same occlusion grain, on surfaces nearer the lens than the
         /// occlusion's own radius. PSX/Cabin and PSX/CabinGauge (the mirrors, the dials) carry a "PSXCarSeen" pass of their own;
         /// that pass is switched per material (<see cref="CabinMark"/>), so with the row OLD it is not even drawn. Works with
-        /// <see cref="Seen"/> (the marking by what is on screen), which ships. PSX_CABINDOTS=1 / 0; OLD until seen in the game.
+        /// <see cref="Seen"/> (the marking by what is on screen), which ships. PSX_CABINDOTS=0 = OLD.
+        ///
+        /// ON since PC138: proved in the PC137 exe on 12-23 (one frozen frame at 3840 x 2054, one switch at a time). With the sun's
+        /// shadows off the specks stay; with another radius or blur of the occlusion they change; with these surfaces kept out of
+        /// it they are gone. It was more than grain: the occlusion laid the door's shape on the mirror's glass as a dark wedge and
+        /// blacked out the dashboard's vents and dials.
         /// </summary>
         public static bool Cabin { get => cabin; set { if (cabin == value) return; cabin = value; foreach (var m in Resources.FindObjectsOfTypeAll<Material>()) CabinMark(m); PlateLamps.Requeue(); } }
-        static bool cabin = System.Environment.GetEnvironmentVariable("PSX_CABINDOTS") == "1";
+        static bool cabin = System.Environment.GetEnvironmentVariable("PSX_CABINDOTS") != "0";
         /// <summary>One cabin material's marking pass, on or off as the row stands (asked by whoever makes one: CockpitModel,
         /// CockpitGauges, CockpitInterior's rear-view, DoorMirrors; and all of them again on a flip).</summary>
         public static void CabinMark(Material m)

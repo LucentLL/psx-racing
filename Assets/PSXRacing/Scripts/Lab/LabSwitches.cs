@@ -1078,9 +1078,8 @@ namespace PSXRacing
             // eyes 12-21 (owner PC132 slide 15, cockpit at noon): the static on the mirrors, the visor, the arms, the door
             Register(new LabRow
             {
-                id = "cabindots", group = LabGroup.Cars, name = "COCKPIT: NO STATIC", when = LabWhen.Now, pcOnly = true,
-                def = () => false,
-                look = "Cockpit view by day: the mirrors' glass, the sun visor, the arms and the doors are clean. OLD: black and grey dots boil on them.",
+                id = "cabindots", group = LabGroup.Cars, name = "COCKPIT + PLATE: NO STATIC", when = LabWhen.Now, pcOnly = true,
+                look = "Mirror glass, sun visor, arms, doors and dials are clean, and so is the number plate from behind. OLD: black and grey dots on them, a dark wedge in the door mirror.",
                 env = new[] { "PSX_CABINDOTS" }, members = new[] { "CarDots.Cabin" },
             });
             Register(new LabRow

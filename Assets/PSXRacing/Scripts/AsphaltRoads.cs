@@ -56,7 +56,10 @@ namespace PSXRacing
         }
 
         /// <summary>One submesh of asphalt with lanes, and its half width.</summary>
-        struct Sub { public int index; public float halfW; }
+        struct Sub { public int index; public float halfW; public bool two; }
+        /// <summary>An unmarked street is the two-lane texture's paint-free band (columns 15.5 to 120.5 of 256, CityMeshes.LfBand)
+        /// laid across the whole road: PSXAsphalt.cginc's ASPH_BAND0 / 1.</summary>
+        const float Band0 = 15.5f / 256f, Band1 = 120.5f / 256f;
 
         /// <summary>The roads of one standing tile (any root CityWorld.Attach stood its meshes under).</summary>
         public static void Tile(City.CityWorld w, Transform tile)
@@ -78,7 +81,7 @@ namespace PSXRacing
                 //  block of it began with the same cuts)
                 var orig = TextureTier.OriginalOf(tex);
                 AsphaltLook.VectorsFor((orig != null ? orig : tex).name, out var lane, out var lane2);
-                if (lane.w > 0.5f && lane.z > 0.5f) subs.Add(new Sub { index = i, halfW = lane2.x * 0.5f });
+                if (lane.w > 0.5f && lane.z > 0.5f) subs.Add(new Sub { index = i, halfW = lane2.x * 0.5f, two = lane.z > 1.5f && lane.z < 2.5f && lane.x < 0.5f });
             }
             var stream = roads.gameObject.AddComponent<AsphaltRoadStream>();   // (the mark that it is done, or on its way)
             if (subs.Count == 0) return;
@@ -322,8 +325,8 @@ namespace PSXRacing
                 {
                     int a = ix[k], b = ix[k + 1], c = ix[k + 2];
                     // the second triangle of a quad is its first's
-                    var had = col[a].a == 0 ? col[a] : col[b].a == 0 ? col[b] : col[c].a == 0 ? col[c] : white;
-                    if (had.a == 0) { col[a] = col[b] = col[c] = had; hit++; continue; }
+                    var had = col[a].a < 128 ? col[a] : col[b].a < 128 ? col[b] : col[c].a < 128 ? col[c] : white;
+                    if (had.a < 128) { col[a] = col[b] = col[c] = had; hit++; continue; }
                     Vector3 pa = pos[a], pb = pos[b], pc = pos[c];
                     var m = new Vector2((pa.x + pb.x + pc.x) / 3f + org.x, (pa.z + pb.z + pc.z) / 3f + org.y);
                     float v = (uv[a].y + uv[b].y + uv[c].y) / 3f;
@@ -351,11 +354,42 @@ namespace PSXRacing
                     if (be < 0) { miss++; continue; }
                     last = be;
                     int rep = (int)System.Math.Round(bt / T - v) % Wrap; if (rep < 0) rep += Wrap;
-                    col[a] = col[b] = col[c] = new Color32((byte)(rep & 255), (byte)((rep >> 8) | (road.cls[be] << 4)), road.id[be], 0);
+                    col[a] = col[b] = col[c] = new Color32((byte)(rep & 255), (byte)((rep >> 8) | (road.cls[be] << 4)), road.id[be], sb.two ? Wide(map, be, pos, uv, a, b, c, org) : (byte)0);
                     hit++;
                 }
             }
             return col;
+        }
+
+        /// <summary>The width of an unmarked street's road in tenths of a metre, 0 for a triangle that is not that band across the
+        /// whole road (12-23: half of the two-lane pavement. Its lane's width of texels lay across 8 to 12 m, so a cut 2 m wide
+        /// was drawn 5 m wide and the two lanes had one pair of wheel paths between them).</summary>
+        static byte Wide(City.CityMap map, int ei, NativeArray<Vector3> pos, NativeArray<Vector2> uv, int a, int b, int c, Vector2 org)
+        {
+            int lo = uv[b].x < uv[a].x ? b : a, hi = uv[b].x > uv[a].x ? b : a;
+            if (uv[c].x < uv[lo].x) lo = c;
+            if (uv[c].x > uv[hi].x) hi = c;
+            if (Mathf.Abs(uv[lo].x - Band0) > 0.002f || Mathf.Abs(uv[hi].x - Band1) > 0.002f) return 0;
+            float l = Side(map, ei, new Vector2(pos[lo].x, pos[lo].z) + org), h = Side(map, ei, new Vector2(pos[hi].x, pos[hi].z) + org), w = Mathf.Abs(h - l);
+            // (a strip of a marked road wears the same band: it is narrow, or lies to one side)
+            if (w < 4.2f || w > 12.7f || Mathf.Abs(h + l) * 0.5f > 0.15f * w + 0.3f) return 0;
+            return (byte)Mathf.RoundToInt(w * 10f);
+        }
+
+        /// <summary>Metres to the left (-) or right (+) of an edge's line.</summary>
+        static float Side(City.CityMap map, int ei, Vector2 p)
+        {
+            var P = map.edges[ei].pts;
+            float d2 = float.MaxValue, side = 0f;
+            for (int i = 0; i + 1 < P.Length; i++)
+            {
+                Vector2 a = P[i], ab = P[i + 1] - a, ap = p - a;
+                float L2 = ab.sqrMagnitude;
+                if (L2 < 1e-8f) continue;
+                float q = (ab * Mathf.Clamp01(Vector2.Dot(ap, ab) / L2) - ap).sqrMagnitude;
+                if (q < d2) { d2 = q; side = (ab.y * ap.x - ab.x * ap.y) / Mathf.Sqrt(L2); }
+            }
+            return side;
         }
 
         /// <summary>How well a piece of road at <paramref name="m"/> with texture V <paramref name="v"/>, V growing along
