@@ -20,6 +20,21 @@ namespace PSXRacing
     /// </summary>
     public partial class PerfTour
     {
+        /// <summary>Everything the city streams in round a place stands: the ring's tiles, their trees, and those trees in the
+        /// forest. (12-23: the drive's first run asked for the trees alone and took its pictures with twelve tiles of
+        /// twenty-five up.)</summary>
+        static bool CityUp(City.CityWorld world, Vector3 p)
+        {
+            if (world.TreesPending != 0 || world.TreeJobOpen || world.BakedPending != 0 || world.StationsPending != 0) return false;
+            float ts = City.CityMeshes.TileSize;
+            int tx = Mathf.FloorToInt(p.x / ts), tz = Mathf.FloorToInt(p.z / ts), n = world.ring;
+            for (int dz = -n; dz <= n; dz++)
+                for (int dx = -n; dx <= n; dx++)
+                    if (!world.TileLive(new Vector2((tx + dx + 0.5f) * ts, (tz + dz + 0.5f) * ts))) return false;
+            var mt = City.CityMeshTrees.Instance;
+            return mt == null || (mt.JobsPending == 0 && mt.FillsPending == 0);
+        }
+
         IEnumerator Walk(string id, TrackPath path, int i0)
         {
             var world = City.CityWorld.Active;
@@ -77,7 +92,7 @@ namespace PSXRacing
                 Vector3 cp = PathAt(path, m - 8f), cf = PathAt(path, m - 6f) - cp; cf.y = 0f;
                 Car(cp + Vector3.up * 0.4f, Quaternion.LookRotation(cf.sqrMagnitude > 1e-4f ? cf : Vector3.forward, Vector3.up));
             }
-            bool Still() => world.TreesPending == 0 && !world.TreeJobOpen && world.BakedPending == 0 && world.StationsPending == 0;
+            bool Still() => CityUp(world, car.transform.position);
             var stood = new HashSet<Vector2Int>(); int built = 0;
             void OnBuilt(City.CityWorld.TileTiming t) { built++; stood.Add(new Vector2Int(t.tx, t.tz)); }
             City.CityWorld.TileBuilt += OnBuilt;
@@ -103,7 +118,7 @@ namespace PSXRacing
                 rig.pos = away + Vector3.up * 60f; rig.rot = Quaternion.Euler(20f, 0f, 0f); rig.on = true;
                 Car(away + Vector3.up * 30f, Quaternion.identity);
                 world.EnsureRing(away, 1);
-                for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 60f;) { yield return null; if (Time.realtimeSinceStartup - t0 > 6f && Still()) break; }
+                for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 60f;) { yield return null; if (Time.realtimeSinceStartup - t0 > 6f && world.LiveTiles > 0 && world.TreesPending == 0) break; }
                 stood.Clear(); built = 0;
                 Pose(m0); world.EnsureRing(home, 1);
                 var block = NewBlock();
@@ -114,9 +129,11 @@ namespace PSXRacing
                     if (m < stops * stop) { probeInto = block; yield return null; continue; }
                     probeInto = null;
                     float w0 = Time.realtimeSinceStartup; int calm = 0;
-                    while (calm < 25 && Time.realtimeSinceStartup - w0 < 60f) { yield return null; calm = Still() && Time.realtimeSinceStartup - w0 > (stops == 0 ? 8f : 2.5f) ? calm + 1 : 0; }
+                    float limit = stops == 0 ? 420f : 180f;
+                    while (calm < 25 && Time.realtimeSinceStartup - w0 < limit) { yield return null; calm = Still() && Time.realtimeSinceStartup - w0 > (stops == 0 ? 8f : 2.5f) ? calm + 1 : 0; }
                     if (calm < 25) late++;
                     worst = Mathf.Max(worst, Time.realtimeSinceStartup - w0);
+                    Say($"WALK {pv.name} stop {stops:00}: {(calm < 25 ? "STILL LOADING" : "all up")} after {Time.realtimeSinceStartup - w0:0.0} s, {world.LiveTiles} tiles, {(City.CityMeshTrees.Instance != null ? City.CityMeshTrees.Instance.LivePlants() : 0)} plants");
                     var png = view.Snap(8192, true);
                     PSXPerfTour_Post($"{tag}_{id}_walk_{pv.name}_stop{stops:00}.png", png, png.Length);
                     stops++;

@@ -734,6 +734,14 @@ namespace PSXRacing
             bool freeze = (Request() ?? "").Contains("freeze=1");
             float wasScale = Time.timeScale; bool wasPaused = VolumetricClouds.Paused;
             if (freeze) { Time.timeScale = 0f; VolumetricClouds.Paused = true; for (int i = 0; i < 12; i++) yield return null; }
+            var pcity = City.CityWorld.Active;
+            if (freeze && pcity != null && car != null)
+            {
+                // (12-23: pictures that are to match to the pixel wait until the city round the car has all stood up)
+                float w0 = Time.realtimeSinceStartup;
+                for (int calm = 0; calm < 25 && Time.realtimeSinceStartup - w0 < 420f;) { yield return null; calm = CityUp(pcity, car.transform.position) ? calm + 1 : 0; }
+                Say($"PROBE {id}: {(CityUp(pcity, car.transform.position) ? "the city all up" : "STILL LOADING")} after {Time.realtimeSinceStartup - w0:0.0} s, {pcity.LiveTiles} tiles, {(City.CityMeshTrees.Instance != null ? City.CityMeshTrees.Instance.LivePlants() : 0)} plants");
+            }
             PerfClock.FrameDone = ProbeFrame;
 
             // the baseline alone first: its level and its own noise
