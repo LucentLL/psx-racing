@@ -59,6 +59,12 @@ namespace PSXRacing
             return Mathf.Min(k, b * 1.8f);
         }
 
+        /// <summary>(snowcar2-1222) LAB "carsnowlamp": at night the car's snow takes the colour of the street lamps, as the
+        /// street does. Read with the globals, so live.</summary>
+        public static bool LampTint = EnvOr("PSX_CARSNOW_LAMP", LampTintDefault);
+        public const bool LampTintDefault = false;   // (ON once the game's own pictures of a PC138 candidate show it)
+        static bool EnvOr(string k, bool d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v != "0"; }
+
         /// <summary>One car's snow and heat.</summary>
         public struct State
         {
@@ -103,7 +109,7 @@ namespace PSXRacing
                 if (tex != null) Shader.SetGlobalTexture(TexId, tex);
             }
             bool have = on && tex != null;
-            Shader.SetGlobalVector(Id, new Vector4(have ? 1f : 0f, fall, WeatherFx.InRoom ? 0f : ParkedLevel, PlatformProfile.PC ? 1f : 0f));
+            Shader.SetGlobalVector(Id, new Vector4(have ? LampTint ? 2f : 1f : 0f, fall, WeatherFx.InRoom ? 0f : ParkedLevel, PlatformProfile.PC ? 1f : 0f));
         }
 
         /// <summary>Tools: the texture bound again after a domain or scene change.</summary>

@@ -219,6 +219,10 @@ Shader "PSX/Lit"
         // (fleet 5.6, SnowWindrow.cs) 1 on the ploughed bank alone: the snow on the mesh's own uv (metres over its surface
         // from the road side, metres along) and the grit and spray on its road side
         [HideInInspector] _SnowBank ("Ploughed bank", Float) = 0
+        // (snowcar2-1222, SnowHD) what shows through where a snowy face is too steep to hold snow: the stage's bare winter
+        // ground, and its repeats a metre (0: nothing shows through)
+        [HideInInspector] _SnowEarth ("Ground under the snow", 2D) = "black" {}
+        [HideInInspector] _SnowEarthS ("Its repeats a metre", Float) = 0
         _Emission ("Emission", Range(0,1)) = 0
         // 1 = full PS1 affine texture warping, 0 = perspective correct.
         //
@@ -703,6 +707,18 @@ Shader "PSX/Lit"
                 return tone * (1.0 + _LawnSheet.z * (min(blade, 3.0) - 1.0));
             }
             float _SnowBank;
+            // (snowcar2-1222, SnowHD.Steep, LAB "snowsteep") SNOW ON A STEEP FACE. The snow was laid on the ground from straight
+            // above, so on a cut bank or the lip of a rock wall its relief, its dark hollows and its patches ran down the face in
+            // grey streaks metres long. A global: 1 = on such a face every one of them is laid from the side it faces, and from
+            // about 45 degrees on the snow lies only on what catches it: the ground shows through.
+            float _PSXSnowSteep;
+            #define SNOW_HOLD_LO 0.44   // N.y (64 degrees) at which no snow lies...
+            #define SNOW_HOLD_HI 0.80   // ...and at which (37 degrees) nothing shows through
+            #if defined(PSX_HD) && defined(PSX_GROUNDBLEND) && !defined(PSX_ROCKFACE) && !defined(PSX_FACADE) && defined(UNITY_SEPARATE_TEXTURE_SAMPLER)
+            #define PSX_SNOW_EARTH
+            Texture2D _SnowEarth;       // (read through the HD normal's sampler: the variant has none to spare)
+            float _SnowEarthS;
+            #endif
             float _PSXSnowNear;   // (fleet 5.6, SnowHD.PushGlobals, LAB "snownear") a global: 1 = the crust at the wheels and sparkle
             #define SNOW_NEAR_M  15.0
             #define SNOW_SPARKLE 1.2
@@ -2659,6 +2675,9 @@ Shader "PSX/Lit"
                 float2 winUV = uv;
                 float gtSide = 0.0;   // (tunnel2b) _GroundTri: the side planes' share, their weights
                 float3 gtW = 0.0;
+                float snSteep = 0.0;  // (snowcar2-1222) this is a snowy ground, and LAB "snowsteep" is on
+                float2 snQ = i.wpos.xz;
+                float snBare = 0.0;   // ...and how much of the ground shows through here
             #ifdef PSX_FACADE
                 float2 fdx = ddx(uv) * float2(1.0 / FACADE_COLS, 1.0);
                 float2 fdy = ddy(uv) * float2(1.0 / FACADE_COLS, 1.0);
@@ -2938,17 +2957,21 @@ Shader "PSX/Lit"
                 // (snow 12-21, round 2) SnowHD: broad drifts and wind-packed hollows, two octaves of world noise
                 // at 9 m and 31 m (+-SNOW_MACRO), so a field of snow is never one flat value nor a repeat at distance
                 if (_SnowWorld > 0.0)
-                    tex.rgb *= 1.0 + SNOW_MACRO * ((PSXBlendNoise(i.wpos.xz / 9.0) - 0.5) + 0.8 * (PSXBlendNoise(i.wpos.xz / 31.0 + 7.1) - 0.5));
+                {
+                    if (_SnowBank < 0.5) snSteep = _PSXSnowSteep;
+                    snQ += i.wpos.y * float2(0.8, 0.6) * snSteep;   // (the noise goes on down a face, instead of running down it)
+                    tex.rgb *= 1.0 + SNOW_MACRO * ((PSXBlendNoise(snQ / 9.0) - 0.5) + 0.8 * (PSXBlendNoise(snQ / 31.0 + 7.1) - 0.5));
+                }
                 // (tunnel2b) THE GROUND ON A STEEP FACE: the side planes where the surface faces sideways (weights
                 // |n|^8, so a facet under ~23 deg is the top plane alone - the uv it always had)
-                if (_GroundTri > 0.0)
+                if (_GroundTri > 0.0 || snSteep > 0.5)
                 {
                     float3 gtN = abs(normalize(i.wnrm));
                     gtW = pow(gtN + 1e-3, 8.0); gtW /= (gtW.x + gtW.y + gtW.z);
                     gtSide = 1.0 - gtW.y;
                     if (gtSide > 0.002)
                     {
-                        float s = _GroundTri;
+                        float s = snSteep > 0.5 ? _SnowWorld : _GroundTri;
                         float4 tX = tex2Dgrad(_MainTex, i.wpos.zy * s, dWx.zy * s, dWy.zy * s);
                         float4 tZ = tex2Dgrad(_MainTex, i.wpos.xy * s, dWx.xy * s, dWy.xy * s);
                         float4 tS = (tX * gtW.x + tZ * gtW.z) / max(gtW.x + gtW.z, 1e-4);
@@ -3083,7 +3106,7 @@ Shader "PSX/Lit"
                 // pack's own terrain blends several layers): two octaves of
                 // world-space noise, a soft edge, the layer at its own scale.
                 {
-                    float2 wq = i.wpos.xz / max(_BlendParams.y, 1.0);
+                    float2 wq = snQ / max(_BlendParams.y, 1.0);
                     float bn;
                     // FALL 2's verge (_BlendParams.w 1): one octave on a sine-free hash - the verge is a
                     // big share of a chase frame and two octaves of PSXBlendNoise cost ~0.5 ms there
@@ -3114,6 +3137,30 @@ Shader "PSX/Lit"
                         tex.rgb = lerp(tex.rgb, bt.rgb * _Color.rgb * _BlendTint.rgb, bm);
                     }
                 }
+                #ifdef PSX_SNOW_EARTH
+                // (snowcar2-1222) WHAT IS TOO STEEP TO HOLD SNOW: the bare winter ground, from the side it faces, the snow caught on
+                // it in ledges that run level across it, thinner the steeper it is
+                [branch] if (snSteep > 0.5 && _SnowEarthS > 0.0)
+                {
+                    float eY = normalize(i.wnrm).y;
+                    [branch] if (eY < SNOW_HOLD_HI + 0.12)
+                    {
+                        float2 eq = float2(dot(i.wpos.xz, float2(0.8, 0.6)) + dot(i.wpos.xz, float2(-0.6, 0.8)) * 0.35, i.wpos.y);
+                        float en = PSXCheapNoise(eq * float2(0.55, 1.9)) * 0.5 + PSXCheapNoise(eq * float2(1.9, 6.1) + 11.7) * 0.32 + PSXCheapNoise(eq * float2(7.3, 17.0) + 3.1) * 0.18;
+                        float hold = smoothstep(SNOW_HOLD_LO, SNOW_HOLD_HI, eY);
+                        snBare = (1.0 - smoothstep(-0.09, 0.09, hold * 1.36 - 0.18 - en * 0.98)) ;
+                        [branch] if (snBare > 0.003)
+                        {
+                            float es = _SnowEarthS;
+                            float3 eT = _SnowEarth.SampleGrad(sampler_HDNormal, i.wpos.xz * es, dWx.xz * es, dWy.xz * es).rgb * gtW.y
+                                      + _SnowEarth.SampleGrad(sampler_HDNormal, i.wpos.zy * es, dWx.zy * es, dWy.zy * es).rgb * gtW.x
+                                      + _SnowEarth.SampleGrad(sampler_HDNormal, i.wpos.xy * es, dWx.xy * es, dWy.xy * es).rgb * gtW.z;
+                            // (wet from the snow above it: darker; a dusting where it is nearly held)
+                            tex.rgb = lerp(tex.rgb, eT * 0.72, snBare);
+                        }
+                    }
+                }
+                #endif
                 // (fleet 5.6) THE PLOUGHED BANK'S GRIT (SnowWindrow.cs, _SnowBank; in the snow's own variant, so no other
                 // material carries it): what the blade scraped up and the wheels threw lies on the road side of the ridge, in
                 // streaks along it and specks, thinning to nothing at the crest; a few specks on its back. The mesh's own uv:
@@ -3641,6 +3688,7 @@ Shader "PSX/Lit"
                 }
               #endif
                 float3 hdNT = UnpackNormal(hdN4);
+                float3 snAdd = 0.0;
                 // (snow 12-21, SnowHD) THE SNOW'S RELIEF WITHOUT A GRID: the one normal map at its 2.3 m tile drew a
                 // lattice under a low sun at 8 x 8 (tile check); a second read of it, turned a quarter and at 0.43 of
                 // the scale (a non-integer ratio, so the two periods never meet), added in the tangent plane. Only
@@ -3664,7 +3712,22 @@ Shader "PSX/Lit"
                     // (snow 12-21, round 2) THE RELIEF IN FLAT LIGHT: under an overcast sky after a snowfall the sun
                     // term is weak and the first frames read as flat white paint; real snow shows its crust by the
                     // sky's light - the pits darker (cavity), the faces toward the brighter sky a little lighter
-                    tex.rgb *= saturate(1.0 - SNOW_CAVITY * (1.0 - hdNT.z) + SNOW_SKYTILT * dot(hdNT.xy, float2(0.55, 0.45)));
+                    float2 snTilt = hdNT.xy;
+                    [branch] if (snSteep > 0.5 && gtSide > 0.002)
+                    {
+                        // (snowcar2-1222) A STEEP FACE'S RELIEF from the side it faces (as the rock's, below): the read from above
+                        // is a streak there. hdNT keeps the share of the face that looks up; snAdd is the rest, in world axes.
+                        float s = _SnowWorld * 1.0;
+                        float3 nX = UnpackNormal(PSX_RB_GRAD(_HDNormal, i.wpos.zy * s, dWx.zy * s, dWy.zy * s));
+                        float3 nZ = UnpackNormal(PSX_RB_GRAD(_HDNormal, i.wpos.xy * s, dWx.xy * s, dWy.xy * s));
+                        float2 w2 = gtW.xz / max(gtW.x + gtW.z, 1e-4);
+                        float sideZ = nX.z * w2.x + nZ.z * w2.y;
+                        snAdd = (float3(0.0, nX.y, nX.x) * w2.x + float3(nZ.x, nZ.y, 0.0) * w2.y) * gtSide;
+                        snTilt = lerp(hdNT.xy, float2(0.0, nX.y * w2.x + nZ.y * w2.y), gtSide);
+                        hdNT = float3(hdNT.xy * (1.0 - gtSide), lerp(hdNT.z, sideZ, gtSide));
+                        hdAOs = lerp(hdAOs, 0.92, gtSide); hdRs = lerp(hdRs, 0.85, gtSide);
+                    }
+                    tex.rgb *= saturate(1.0 - SNOW_CAVITY * (1.0 - hdNT.z) * (1.0 - 0.6 * snBare) + SNOW_SKYTILT * dot(snTilt, float2(0.55, 0.45)));
                 #ifdef PSX_GROUNDBLEND
                     // SPARKLE: ice grains that catch the light for one view and not the next (the cell's hash keyed to the
                     // view direction, so they twinkle as the car moves); by day only, gone by ~9 m where a grain is under
@@ -3702,7 +3765,7 @@ Shader "PSX/Lit"
                     hdNT = lerp(hdNT, float3(gN.y * gSide, gN.x, gN.z), rbGutter);
                 }
                 hdNT = lerp(hdNT, float3(0.0, 0.0, 1.0), max(rbPaint * 0.7, hdOff));
-                N = normalize(hdNT.x * hdT + hdNT.y * hdB + hdNT.z * N);
+                N = normalize(hdNT.x * hdT + hdNT.y * hdB + hdNT.z * N + snAdd);
                 float hdAO = lerp(hdAOs, 1.0, max(rbPaint, max(hdOff, rbGutter)));
                 float hdRough = lerp(lerp(hdRs, 0.80, rbGutter), 0.55, rbPaint);
                 hdRough = lerp(hdRough, 1.0, hdOff);
@@ -3782,6 +3845,10 @@ Shader "PSX/Lit"
                     {
                         float snUp = saturate((rkN0.y - 0.22) / 0.33);
                         float snNz = PSXRockNoise(float2(along, hY) * 1.3 + 4.1) * 0.65 + PSXRockNoise(float2(along, hY) * 4.0 + 1.9) * 0.35;
+                        // (snowcar2-1222, "snowsteep") on what faces up the side planes' "along" flips from one axis to the other
+                        // with the least tilt, and drew a comb of stripes over every ledge: from above there
+                        [branch] if (_PSXSnowSteep > 0.5)
+                            snNz = lerp(snNz, PSXRockNoise(i.wpos.xz * 1.3 + 4.1) * 0.65 + PSXRockNoise(i.wpos.xz * 4.0 + 1.9) * 0.35, smoothstep(0.35, 0.70, abs(rkN0.y)));
                         float snR = saturate(snUp * 1.25 - smoothstep(0.55, 0.85, snNz) * 0.6) * smoothstep(0.02, 0.12, snUp);
                         rock = lerp(rock, LEAF_SNOW_TINT * 0.80 * (0.88 + 0.24 * lf), snR);
                         moss *= 1.0 - snR;
@@ -4125,6 +4192,20 @@ Shader "PSX/Lit"
                     lampGain *= n4CapA;
                     beamGain *= lerp(1.0, n4CapB, saturate(N.y * 3.0 - 1.5));
                 }
+                // (snowcar2-1222, "snowroad") WHAT LIES ON THE ROAD TAKES THE LAMPS AT ITS OWN ALBEDO. Both gains were worked out
+                // for the dark tarmac, to lift it to a real road's reflectance; the slush or snow painted over it below is 5 to
+                // 15 times paler and took the same gain: a slushy street at night as bright as by day.
+                #ifndef PSX_FACADE
+                #ifdef PSX_HD
+                PSXSnowTrack = PSXSnowTrackOf(_RoadLane, _RoadLane2, uv.x);
+                #endif
+                [branch] if (_PSXSnowRoad > 0.5 && _PSXNight > 0.01 && _Wet > 0.01 && _PSXRoadSnow + _PSXRoadSlush > 0.01)
+                {
+                    float cvS = PSXRoadSnowAt(_Wet, N, i.wpos), cvL = PSXRoadSlushAt(_Wet, N, i.wpos), cv = max(cvS, cvL);
+                    float cvG = min(1.0, COVER_NIGHT / lerp(0.17, 0.50, cvS / max(cvS + cvL, 1e-3)));
+                    beamGain = lerp(beamGain, cvG, cv); lampGain = lerp(lampGain, cvG, cv);
+                }
+                #endif
                 float3 light = (sunAmb + (headD * beamGain + lampD * lampGain) * roadN) * expo;
                 // (night-r1 12-07, retroreflect; PSXHeadlights.cginc PSXHeadRetro) the paint and the signs' sheeting
                 // send the own car's low beam back to the eye: the road base's paint mask (the HD road, PC), and a

@@ -74,6 +74,8 @@ float _PSXCabinSplit;      // (rainlook round 2, tools only) 1: the reflection h
 #define SSR_SELF_M       0.05    //   ...plus this many metres
 #define SSR_MIN_K        0.004   // below this much mirror nothing is worth marching for
 
+float4 _RoadLane, _RoadLane2;   // (PSXAsphalt.cginc's: the road's lanes)
+
 struct appdata_ssr
 {
     float4 vertex : POSITION;
@@ -387,6 +389,7 @@ fixed4 fragSSR(v2f_ssr i) : SV_Target
     float3 toEye = _WorldSpaceCameraPos - i.wpos;
     float eyeDist = length(toEye);
     float3 V = toEye / max(eyeDist, 1e-4);
+    PSXSnowTrack = PSXSnowTrackOf(_RoadLane, _RoadLane2, i.uv.x);   // (snowcar2: slush where the first pass lays it)
     // (RAIN 2: the first pass's pools and rings, found the same way)
     if (_PSXRain2.x > 0.5) PSXRain2At(_Wet * _PSXWetness, i.wpos, N, eyeDist, i.uv);
     float w = PSXWetAmount(_Wet * _PSXWetness, N, i.wpos, eyeDist) * PSXWetGloss(i.wpos);

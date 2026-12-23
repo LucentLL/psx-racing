@@ -16,9 +16,9 @@ namespace PSXRacing
     /// </summary>
     public class SnowFall : MonoBehaviour
     {
-        static bool on = System.Environment.GetEnvironmentVariable("PSX_FLAKES") != "0";
-        /// <summary>The row's default: NEW.</summary>
-        public static bool Default => true;
+        /// <summary>The row's default. (ON once the game's own pictures of a PC138 candidate show it)</summary>
+        public const bool Default = false;
+        static bool on = System.Environment.GetEnvironmentVariable("PSX_FLAKES") is string v && v.Length > 0 ? v != "0" : Default;
         public static bool On { get => on; set => on = value; }
 
         /// <summary>Flakes in the mesh: a quarter of them in each of the four boxes. (64000 corners: 16-bit indices.)</summary>

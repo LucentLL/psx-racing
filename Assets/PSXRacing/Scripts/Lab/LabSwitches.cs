@@ -643,6 +643,20 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "snowroad", group = LabGroup.World, name = "ROAD IN SNOWFALL: WET, NOT STONE", when = LabWhen.Now,
+                def = () => Seasons.SnowRoadDefault,
+                look = "While it snows (the debug page's SNOW too): the tarmac clear, dark and wet, with a little slush along the edges, the lane lines and between the wheel tracks. At night slush or snow on a road is no brighter than the road's own light. OLD: the whole road under grey lumps like stone, as bright by night as by day. The tyres have a wet road's grip on it, not slush's.",
+                env = new[] { "PSX_SNOWROAD" }, members = new[] { "Seasons.SnowRoad" },
+            });
+            Register(new LabRow
+            {
+                id = "snowsteep", group = LabGroup.World, name = "SNOW ON STEEP BANKS", when = LabWhen.Now,
+                def = () => SnowHD.SteepDefault,
+                look = "In snow: cut banks and the lip above a rock wall wear snow of the same grain as the flat ground, and where they are too steep to hold it the bare winter ground shows through between level ledges of snow. OLD: grey faces with dark streaks drawn down them, striped rock ledges.",
+                env = new[] { "PSX_SNOW_STEEP" }, members = new[] { "SnowHD.Steep" }, builtValue = () => SnowHD.Built,
+            });
+            Register(new LabRow
+            {
                 id = "snowbank", group = LabGroup.World, name = "SNOW: PLOUGHED BANKS", when = LabWhen.Now, pcOnly = true,
                 def = () => SnowHD.BankDefault,
                 look = "In snow, on mountain and coast stages: the snow the plough threw lies in a loose, broken ridge along both edges of the road, with gaps at side roads. Nothing to hit. Needs SNOW GROUND: PACK HD.",
@@ -1150,6 +1164,13 @@ namespace PSXRacing
                 def = () => CarSnow.Default,
                 look = "In snow: single flakes that land and melt, a thin broken film on roof, bonnet and boot that builds while you stand and blows off as you drive, drifts at the foot of the glass, a warm bonnet clearing, the wipers' arcs clear - from outside and from the seat. OLD: white discs and long white lines.",
                 env = new[] { "PSX_CARSNOW" }, members = new[] { "CarSnow.On" },
+            });
+            Register(new LabRow
+            {
+                id = "carsnowlamp", group = LabGroup.Cars, name = "SNOW ON CARS: LAMP COLOUR", when = LabWhen.Now,
+                def = () => CarSnow.LampTintDefault,
+                look = "At night under street lamps the snow on a car is the lamps' amber, as the snow beside the road is. OLD: grey. Needs SNOW ON CARS: REAL SIZE.",
+                env = new[] { "PSX_CARSNOW_LAMP" }, members = new[] { "CarSnow.LampTint" },
             });
             // stage round 3 (merged 11-25): the lamp switch is read every frame, so live
             Register(new LabRow

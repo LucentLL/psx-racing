@@ -21,7 +21,7 @@
 #ifndef PSX_CAR_SNOW_INCLUDED
 #define PSX_CAR_SNOW_INCLUDED
 
-// _PSXCarSnow           GLOBAL   x 1 = NEW; y snow landing now 0..1; z the settled level of a car nobody set; w 1 PC, 0 phones
+// _PSXCarSnow           GLOBAL   x 1 = NEW, 2 = and it takes the street lamps' colour; y snow landing now 0..1; z the settled level of a car nobody set; w 1 PC, 0 phones
 #ifndef PSX_CARSNOW_DECL
 #define PSX_CARSNOW_DECL
 float4 _PSXCarSnow;

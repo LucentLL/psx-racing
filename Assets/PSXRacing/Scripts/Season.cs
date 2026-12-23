@@ -213,6 +213,17 @@ namespace PSXRacing
             return w;
         }
 
+        /// <summary>(snowcar2-1222) LAB "snowroad": the road in falling snow is clear and wet, its slush along the edges and
+        /// between the wheel tracks, and dark at night. Read by <see cref="BenchWeather"/> and, as _PSXSnowRoad, by
+        /// PSXWet.cginc and PSX/Lit. Live: a flip works the weather and the hour's light out again.</summary>
+        public static bool SnowRoad
+        {
+            get => snowRoad;
+            set { if (snowRoad == value) return; snowRoad = value; Invalidate(); if (Application.isPlaying) TimeOfDay.Reapply(); }
+        }
+        public const bool SnowRoadDefault = false;   // (ON once the game's own pictures of a PC138 candidate show it)
+        static bool snowRoad = System.Environment.GetEnvironmentVariable("PSX_SNOWROAD") is string srv && srv.Length > 0 ? srv != "0" : SnowRoadDefault;
+
         /// <summary>
         /// The debug bench's four skies (and PSX_WEATHER), as whole layered
         /// states - each the old weather's look, so a forced RAIN is the wet
@@ -249,6 +260,12 @@ namespace PSXRacing
                     w.sky = SkyKind.Overcast; w.precip = PrecipKind.Snow; w.precipRate = 0.8f;
                     w.treated = true;
                     w.road.slush = w.bridge.slush = 1f; w.road.water = w.bridge.water = 0.6f;
+                    // (snowcar2-1222) THE ROAD A SNOWFALL REALLY HAS HERE. A road wholly under slush is a state the game's own
+                    // climate never reached in 30 years of its winters: while it snows its treated roads are wet, with slush on
+                    // a tenth to a fifth of them (Blue Ridge 0.17, NC 226A 0.14, Lake Lure 0.11, Charlotte 0.07; water 0.84
+                    // to 0.94), and the owner's picture of it is a clear wet road with snow on the verges. Full slush, snow and
+                    // ice are the debug page's own ROAD row, as before. The tyres read the same: wet grip, not slush.
+                    if (SnowRoad) { w.road.slush = 0.16f; w.bridge.slush = 0.30f; w.road.water = w.bridge.water = 0.88f; }
                     w.snowDepthCm = 8f;
                     w.airC = Mathf.Min(w.airC, -2f); w.hiC = Mathf.Min(w.hiC, 0f); w.loC = Mathf.Min(w.loC, -5f);
                     w.road.tempC = Mathf.Min(w.road.tempC, -1f); w.bridge.tempC = Mathf.Min(w.bridge.tempC, -3f);

@@ -188,6 +188,14 @@ namespace PSXRacing
             return e.baseMat;
         }
 
+        /// <summary>(snowcar2-1222) The same ground on a bare winter day, or null: what lies under the snow (SnowHD).</summary>
+        public static Material WinterOf(Material m)
+        {
+            if (m == null || !known.TryGetValue(m, out var e)) return null;
+            int w = (int)Season.Winter;
+            return e.variants != null && w < e.variants.Length && e.variants[w] != null ? e.variants[w] : null;
+        }
+
         /// <summary>The material to use in place of <paramref name="m"/> for
         /// the dress currently applied — <paramref name="m"/> itself when it
         /// is not seasonal, or when no dress has been applied yet.</summary>

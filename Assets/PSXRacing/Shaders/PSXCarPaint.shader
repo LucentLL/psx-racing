@@ -520,6 +520,7 @@ Shader "PSX/CarPaint"
             #define PAINT_MAX          0.88
             // THE LAMPS (the NIGHT PASS in the header). Diffuse joins the
             // sun before the knee; the glints are sparks, never a sheen.
+            #define SNOW_LAMP_MORE     1.0    // (snowcar2-1222) the street lamps on the car's snow, this much more than on its paint
             #define LAMP_PAINT         1.0    // street/tail lamp diffuse on the paint, x the lamp table's light
             // THE LAMPS' MIRROR IMAGES (the night-paint pass, 2026-10-26: see the
             // header and PSXLampImage in PSXHeadlights.cginc). These replace the
@@ -635,6 +636,7 @@ Shader "PSX/CarPaint"
             float CSGlassTap(float2 uvq) { return GlsIsGlass(PSXTexDecode(tex2Dlod(_MainTex, float4(uvq, 0.0, 0.0)).rgb, _MainTexRaw) * _Color.rgb); }
             #endif
             #include "PSXCarSnow.cginc"
+            float _PSXNight;   // (PSXGlobals; snowcar2-1222: the lamps on the snow)
             // The sun's shadow map and the sun in the haze (the DAY PASS,
             // 2026-09-21: PSXSunShadow.cginc). A car under an avenue is
             // dappled with the road it is on, and one in a tunnel is lit by
@@ -1374,7 +1376,18 @@ Shader "PSX/CarPaint"
                     PSXCarSnowAt(i.bpos, normalize(i.bnrm), normalize(i.wnrm), dbx, dby, uvD, uvDx, uvDy, glass, hdAO, downS,
                                  _PSXCarWind, _PSXCarRun, L, sunVis * saturate(dot(_PSXLightColor.rgb, float3(0.5, 0.5, 0.5))), snowA, sAlb, sRel);
                     snowA *= 1.0 - glsCave;
-                    float3 sCol = light * sAlb * sRel;
+                    float3 sLight = light;
+                    [branch] if (_PSXCarSnow.x > 1.5 && _PSXNight > 0.01)
+                    {
+                        // (snowcar2-1222, "carsnowlamp") UNDER A STREET LAMP SNOW IS THE LAMP'S COLOUR. The paint's light at night is
+                        // one part the lamp's and one part a blue-grey sky's, and the snow's own white leans cool: it lay grey on
+                        // the car in an amber street. Snow scatters all that reaches it, the lamp's most; its white is neutral then.
+                        float nK = saturate(_PSXNight);
+                        float3 sRaw = rawLight + lampD * (SNOW_LAMP_MORE * nK * expo);
+                        sLight = SUN_KNEE * (1.0 - exp(-sRaw / SUN_KNEE));
+                        sAlb = lerp(sAlb, dot(sAlb, float3(0.2126, 0.7152, 0.0722)), nK);
+                    }
+                    float3 sCol = sLight * sAlb * sRel;
                     float sTop = max(sCol.r, max(sCol.g, sCol.b));
                     if (sTop > PAINT_TOE)
                         sCol *= (PAINT_TOE + (PAINT_MAX - PAINT_TOE) * (1.0 - exp(-(sTop - PAINT_TOE) / (PAINT_MAX - PAINT_TOE)))) / sTop;

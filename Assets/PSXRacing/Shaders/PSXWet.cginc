@@ -152,6 +152,32 @@ float _PSXRoadSnowFresh; // 1 while snow is falling on it (fresh), 0 = packed un
 #define COVER_SNOW_GRAIN   0.22   // the grain's contrast on fresh snow (x (2t - 1), each octave)
 #define COVER_SLUSH_LUMPS  1.6    // how far the slush tile's lumps push dark..light
 #define COVER_GAP_MIRROR   0.6    // in a slushy stretch the gaps' water mirrors 1 - this of its own
+// THE ROAD IN SNOWFALL (snowcar2-1222; Seasons.SnowRoad, LAB "snowroad"). The owner's target is a clear, wet, dark road with
+// snow on the verges; the game drew grey lumps half a metre wide over all of it, which read as mottled stone. A global, 0 = as
+// it was. 1:
+//   * slush lies where wheels do not go: along the edges and the lane lines first, between the tracks next, in the tracks
+//     last (the tarmac's lane numbers are known since the asphalt round; a road without them keeps the old patches);
+//   * its lumps are a hand wide, not a pace, and closer in tone (SLUSH2_*);
+//   * at night what lies on the tarmac takes the lamps and the beams at its own albedo (PSX/Lit, COVER_NIGHT): it took the
+//     gain that was worked out for the dark tarmac under it, and shone like day.
+float _PSXSnowRoad;
+#define SLUSH2_LIGHT     float3(0.235, 0.238, 0.240)
+#define SLUSH2_DARK      float3(0.110, 0.112, 0.114)
+#define SLUSH2_FINE_M    0.95
+#define SLUSH2_LUMPS     1.15
+#define COVER_NIGHT      0.15    // the most a covered road's mean reads under a lamp or a beam (NIGHT 4's cap is 0.12)
+// where slush gathers across the road, 0 in a wheel track to 1 at an edge or a lane line; -1: this surface has no lanes.
+// Set by the pass before anything here asks (both passes, from the road's own u)
+static float PSXSnowTrack = -1.0;
+float PSXSnowTrackOf(float4 lane, float4 lane2, float u)
+{
+    if (_PSXSnowRoad < 0.5 || lane.z < 0.5 || lane2.x < 2.0) return -1.0;
+    float lw = max(lane.y, 1.0), lc = (saturate(u) * lane2.x - lane.x) / lw, x = abs(frac(lc) - 0.5) * lw;
+    float in_ = step(0.0, lc) * step(lc, lane.z), ax = x - 0.80;
+    float g = (1.0 - exp(-ax * ax * 9.0)) * lerp(0.70, 1.0, saturate((x - 0.8) * 1.6));
+    return lerp(1.0, g, in_);
+}
+
 sampler2D _PSXRoadCoverTex;
 float _PSXRoadCoverOn;            // 1 once PSXGlobals bound the sheet
 // (snow 12-21; fleet 5.6) SnowHD's normal map, the road cover's near grain (LAB "snownear"): in the PC's HD variants alone and on
@@ -215,6 +241,11 @@ float PSXRoadSlushAt(float wetMask, float3 N, float3 wpos)
 {
     if (_PSXWetPatchOn < 0.5 || _PSXRoadSlush <= WET_MIN || wetMask <= WET_MIN) return 0.0;
     float up = saturate(N.y * WET_UP_GAIN - WET_UP_BIAS);
+    if (PSXSnowTrack >= 0.0)
+    {
+        float need = 0.98 - 0.80 * PSXSnowTrack - 0.55 * (PSXCoverField(wpos.xz + 211.0) - 0.5);
+        return wetMask * up * smoothstep(need - 0.14, need + 0.14, _PSXRoadSlush);
+    }
     float s = PSXLocalShare(_PSXRoadSlush, PSXWetPatch(wpos.xz));
     return wetMask * up * PSXCoverOf(s, PSXCoverField(wpos.xz + 211.0));
 }
@@ -234,6 +265,7 @@ float PSXRoadCoverAt(float3 N, float3 wpos)
 float PSXWetGloss(float3 wpos)
 {
     if (_PSXWetPatchOn < 0.5 || _PSXRoadSlush <= WET_MIN) return 1.0;
+    if (PSXSnowTrack >= 0.0) return 1.0 - COVER_GAP_MIRROR * saturate(_PSXRoadSlush * 1.25);
     return 1.0 - COVER_GAP_MIRROR * PSXLocalShare(_PSXRoadSlush, PSXWetPatch(wpos.xz));
 }
 
@@ -248,7 +280,7 @@ float3 PSXRoadCoverAlbedo(float3 albedo, float wetMask, float3 N, float3 wpos, f
     float4 g = float4(0.5, 0.5, 0.5, 0.5), h = float4(0.5, 0.5, 0.5, 0.5);
     if (_PSXRoadCoverOn > 0.5)
     {
-        float fs = 1.0 / COVER_FINE_M, cs = fs * COVER_COARSE;
+        float fs = 1.0 / (_PSXSnowRoad > 0.5 && cSnow <= 0.0 ? SLUSH2_FINE_M : COVER_FINE_M), cs = fs * COVER_COARSE;
         g = tex2Dgrad(_PSXRoadCoverTex, wpos.xz * fs, dWx.xz * fs, dWy.xz * fs);
         h = tex2Dgrad(_PSXRoadCoverTex, wpos.xz * cs + float2(0.37, 0.61), dWx.xz * cs, dWy.xz * cs);
     }
@@ -285,6 +317,11 @@ float3 PSXRoadCoverAlbedo(float3 albedo, float wetMask, float3 N, float3 wpos, f
         // (dark, half see-through to the wet road and its paint)
         float lumps = saturate(0.5 + COVER_SLUSH_LUMPS * ((g.g - 0.5) * 0.65 + (h.g - 0.5) * 0.35) + gr * 2.0);
         float3 slush = lerp(ROAD_SLUSH_DARK, ROAD_SLUSH_LIGHT, lumps);
+        if (_PSXSnowRoad > 0.5)
+        {
+            lumps = saturate(0.5 + SLUSH2_LUMPS * ((g.g - 0.5) * 0.6 + (h.g - 0.5) * 0.4) + gr * 1.5);
+            slush = lerp(SLUSH2_DARK, SLUSH2_LIGHT, lumps);
+        }
         albedo = lerp(albedo, slush, cSlush * lerp(COVER_SLUSH_WATERY, 1.0, lumps));
     }
     return albedo;

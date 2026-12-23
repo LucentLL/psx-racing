@@ -50,6 +50,12 @@ namespace PSXRacing
         /// <summary>LAB "snowtown": a mountain town's roofs, lawns, beds and beach.</summary>
         public static bool Town { get => town; set { if (town == value) return; town = value; SeasonDress.Redress(); } }
 
+        /// <summary>(snowcar2-1222) LAB "snowsteep": snow on a cut bank or the lip of a rock wall laid from the side the
+        /// face looks to, thinning to the bare ground where it is too steep to lie (PSX/Lit _PSXSnowSteep). A global: live.</summary>
+        public const bool SteepDefault = false;   // (ON once the game's own pictures of a PC138 candidate show it)
+        static bool steep = EnvOr("PSX_SNOW_STEEP", SteepDefault);
+        public static bool Steep { get => steep; set { steep = value; PushGlobals(); } }
+
         /// <summary>For the LAB row: what this build has ("NOT STAGED" when the pack's files are missing).</summary>
         public static string Built => Ensure() ? null : "NOT STAGED";
 
@@ -116,6 +122,7 @@ namespace PSXRacing
             if (on) Shader.SetGlobalTexture("_PSXSnowGrain", snowN);
             Shader.SetGlobalFloat("_PSXSnowGrainOn", on ? 1f : 0f);
             Shader.SetGlobalFloat("_PSXSnowNear", near ? 1f : 0f);
+            Shader.SetGlobalFloat("_PSXSnowSteep", steep ? 1f : 0f);
         }
 
         /// <summary>(cost bench) the deep-snow patches (PSX_GROUNDBLEND on the twins) on or off, live.</summary>
@@ -221,6 +228,14 @@ namespace PSXRacing
                 hd.SetVector("_BlendParams", new Vector4(PatchRepeat, PatchM, deepBC != null ? PatchCover : -1f, 1f));   // w 1: one cheap octave
                 if (hd.HasProperty("_BlendTint")) hd.SetColor("_BlendTint", Color.white);
                 hd.EnableKeyword("PSX_GROUNDBLEND");
+            }
+            // (snowcar2-1222) what shows through where a face is too steep for snow: the stage's own bare winter ground, at the
+            // tile it has there (its uv unit is 13 m, _GroundTri's)
+            if (hd.HasProperty("_SnowEarth") && SeasonDress.WinterOf(m) is Material wm && wm.mainTexture is Texture wt && wt.width >= 1024)
+            {
+                float tri = m.HasProperty("_GroundTri") && m.GetFloat("_GroundTri") > 0f ? m.GetFloat("_GroundTri") * Mathf.Max(wm.mainTextureScale.x, 1f) : 1f / 4.33f;
+                hd.SetTexture("_SnowEarth", wt);
+                hd.SetFloat("_SnowEarthS", tri);
             }
             // THE PLOUGHED EDGE: a stage's road-edge strip (the builder's "RoadEdge" material, the metres beside the
             // asphalt) is the plough's thrown snow - packed, greyer, with road grime - not the fresh field beyond
