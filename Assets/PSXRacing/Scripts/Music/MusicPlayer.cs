@@ -45,6 +45,9 @@ namespace PSXRacing
             public bool busy;
             public int from;        // the sample it starts at
             public double heard;    // realtime it is heard from
+            public double zero;     // the clock's time of the file's first sample, as far as it was planned
+            public int stretch;     // the stretch of the clock that time belongs to
+            public readonly List<double> votes = new List<double>();
         }
 
         /// <summary>A track that plays: its deck, and the one that takes over where the loop turns (only for a
@@ -96,8 +99,8 @@ namespace PSXRacing
         const float CrossSeconds = 4f, SkipCrossSeconds = 1.2f, FirstFadeSeconds = 1.5f;
         /// <summary>A track shorter than this is repeated until it has been heard this long.</summary>
         const float LeastSeconds = 150f;
-        /// <summary>Never quite silent: a source at volume 0 is taken off the mixer ("virtual") and comes back
-        /// at a place that is only calculated. -90 dB is not heard.</summary>
+        /// <summary>Never quite 0. (Measured 12-22: the mixer takes a volume under about 0.0003 for 0, and goes on
+        /// playing such a source at its true place; this is only the belt to those braces.)</summary>
         const float Floor = 0.00003f;
         /// <summary>The most one frame moves a fade: a scene load of ten seconds holds a fade, it does not jump it.</summary>
         const float StepMax = 0.1f;
@@ -130,9 +133,28 @@ namespace PSXRacing
 
         static double RT => Time.realtimeSinceStartupAsDouble;
 
+        // The sound card's clock (dspTime) STANDS STILL while the game's sounds are paused (AudioListener.pause),
+        // though the music plays on, and goes on from the same number afterwards: a time from before a pause names
+        // another moment after it. So every pause that ends begins a new stretch of the clock.
+        static int stretch;
+        static bool paused;
+        static double pausedAt;
+
+        static void Clock()
+        {
+            if (AudioListener.pause == paused) return;
+            paused = !paused;
+            if (paused) pausedAt = RT; else stretch++;
+        }
+
+        /// <summary>Now, on the clock PlayScheduled goes by. Under a pause it is only as good as the frame's time:
+        /// good enough to say when something new begins, both layers get the same number.</summary>
+        static double Now() => AudioSettings.dspTime + (AudioListener.pause ? RT - (paused ? pausedAt : RT) : 0.0);
+
         void Update()
         {
             float dt = Mathf.Min(Time.unscaledDeltaTime, StepMax);
+            Clock();
             MusicEar.Watch();
             var was = moment;
             moment = MusicWhen.Now();
@@ -301,7 +323,7 @@ namespace PSXRacing
             if (now == null)
             {
                 if (coming == null) { var e = resume ?? Pick(); if (e != null) Load(e); }
-                else if (coming.done && !stale) Begin(coming, FirstFadeSeconds, AudioSettings.dspTime + 0.15, resume == coming.entry ? resumePos : 0.0);
+                else if (coming.done && !stale) Begin(coming, FirstFadeSeconds, Now() + 0.15, resume == coming.entry ? resumePos : 0.0);
                 return;
             }
 
@@ -323,13 +345,13 @@ namespace PSXRacing
             if (comingForSkip || !allowed)
             {
                 double wait = 0.12 + now.track.ToNextBar(Position(now) + 0.12);
-                Begin(coming, comingForSkip ? SkipCrossSeconds : CrossSeconds, AudioSettings.dspTime + wait, 0.0);
+                Begin(coming, comingForSkip ? SkipCrossSeconds : CrossSeconds, Now() + wait, 0.0);
             }
             else if (!busy && left <= CrossSeconds + 0.3)
             {
                 // the old one ends where its loop ends; the new one is in by then
                 Begin(coming, (float)System.Math.Max(0.5, System.Math.Min(CrossSeconds, left - 0.1)),
-                      AudioSettings.dspTime + System.Math.Max(0.1, left - CrossSeconds), 0.0);
+                      Now() + System.Math.Max(0.1, left - CrossSeconds), 0.0);
             }
         }
 
@@ -344,14 +366,13 @@ namespace PSXRacing
             p.goal = 1f; p.gain = 0f; p.perSecond = 1f / Mathf.Max(0.05f, fade);
             int s0 = Mathf.Clamp((int)(fromSeconds * p.rate), 0, Mathf.Max(0, p.loopTo - p.rate));
             p.cur = StartDeck(p, at, s0);
-            // (with the clock standing still under a pause the place is not known yet: StepTurn plans it then)
-            if (!p.native && !(p.plan = AudioListener.pause)) PlanTurn(p, at + (p.loopTo - s0) / (double)p.rate, p.loopFrom);
+            if (!p.native) PlanTurn(p, at + (p.loopTo - s0) / (double)p.rate, p.loopFrom);
             if (now != null)
             {
                 old = now; old.goal = 0f; old.perSecond = p.perSecond;
             }
             now = p;
-            startAt = RT + (at - AudioSettings.dspTime);
+            startAt = RT + (at - Now());
             coming = null; comingForSkip = false; resume = null; skipAsked = false;
             if (!MasterOut.Muted) PlayerPrefs.SetString(LastKey, t.id);
             Debug.Log($"[Music] plays: {t.ShownTitle} ({(pair.stem ? "ambient + dnb" : "ambient + full")}, {p.rate} Hz, {len} samples, " +
@@ -395,7 +416,7 @@ namespace PSXRacing
             // which is held at zero: nothing of the music can be heard.
             s.ignoreListenerPause = true;
             // (unless they are being recorded: MusicTap turns them down itself and lets nothing through)
-            s.ignoreListenerVolume = !MasterOut.Muted || Made != null && TestScale < 0.001f;
+            s.ignoreListenerVolume = !MasterOut.Muted || Made != null && TestScale < 0.05f;
             // not through the listener's filters: no tunnel echo, no tape, no engine tone shaping on the music
             s.bypassListenerEffects = true;
             s.bypassReverbZones = true;
@@ -408,7 +429,8 @@ namespace PSXRacing
         Deck StartDeck(Play p, double at, int sample)
         {
             var d = FreeDeck();
-            d.busy = true; d.from = sample; d.heard = RT + (at - AudioSettings.dspTime);
+            d.busy = true; d.from = sample; d.heard = RT + (at - Now());
+            d.zero = at - sample / (double)p.rate; d.stretch = stretch; d.votes.Clear();
             d.amb.clip = p.pair.amb; d.top.clip = p.pair.top;
             d.amb.loop = d.top.loop = p.native;
             Put(d, 0f, 0f, p.pair.stem);
@@ -434,8 +456,8 @@ namespace PSXRacing
             p.cur.amb.SetScheduledEndTime(at); p.cur.top.SetScheduledEndTime(at);
         }
 
-        /// <summary>A loop still to be planned is planned at the latest this long before its end.</summary>
-        const float PlanLate = 2.5f;
+        /// <summary>Under a pause a loop that has to be planned by a guess is planned at the latest this long before its end.</summary>
+        const float PlanLate = 1.5f;
 
         void StepTurn(Play p)
         {
@@ -448,13 +470,39 @@ namespace PSXRacing
                 p.plan = !p.native;
             }
             if (!p.plan || p.cur.amb.timeSamples <= p.cur.from) return;
-            // the next one right away, a whole loop ahead: a scene load may hold this up for many seconds. Only a
-            // pause puts it off, until it is over or the end is near: its clock does not say what time it is.
-            if (AudioListener.pause && p.loopTo - p.cur.amb.timeSamples > PlanLate * p.rate) return;
+            // the next one right away, a whole loop ahead: a scene load may hold this up for many seconds. The place
+            // comes from when the running deck was planned, not from a look at the clock: exact to the sample.
+            if (!Known(p) && (!AudioListener.pause || p.loopTo - p.cur.amb.timeSamples > PlanLate * p.rate)) return;
             p.plan = false;
+            double zero = p.cur.stretch == stretch ? p.cur.zero : Now() - p.cur.amb.timeSamples / (double)p.rate;
+            PlanTurn(p, zero + p.loopTo / (double)p.rate, p.loopFrom);
+        }
+
+        /// <summary>Is the deck's start known on the clock as it runs now? After a pause it is read anew, over a few
+        /// frames: the clock and the place step one after the other, a single look can be a buffer off. The most
+        /// frequent answer is the true one.</summary>
+        static bool Known(Play p)
+        {
+            var d = p.cur;
+            if (d.stretch == stretch) return true;
+            if (AudioListener.pause) return false;
             double at; int pos;
-            do { at = AudioSettings.dspTime; pos = p.cur.amb.timeSamples; } while (at != AudioSettings.dspTime);
-            PlanTurn(p, at + (p.loopTo - pos) / (double)p.rate, p.loopFrom);
+            do { at = AudioSettings.dspTime; pos = d.amb.timeSamples; } while (at != AudioSettings.dspTime);
+            d.votes.Add(at - pos / (double)p.rate);
+            if (d.votes.Count < 15) return false;
+            int best = 0; double zero = 0.0;
+            foreach (var v in d.votes)
+            {
+                int n = 0;
+                foreach (var u in d.votes) if (System.Math.Abs(u - v) < 0.0005) n++;
+                if (n > best) { best = n; zero = v; }
+            }
+            // a pause takes whole buffers off the clock: that much, and nothing else, may have changed
+            AudioSettings.GetDSPBufferSize(out int block, out _);
+            double step = block / (double)AudioSettings.outputSampleRate;
+            zero = d.zero + System.Math.Round((zero - d.zero) / step) * step;
+            d.zero = zero; d.stretch = stretch; d.votes.Clear();
+            return true;
         }
 
         /// <summary>Where the track is, seconds into its file.</summary>
@@ -466,6 +514,7 @@ namespace PSXRacing
 
         double lockAt;
         int offRun, silentRun;
+        double offSince;
 
         void CheckLock()
         {
@@ -482,18 +531,22 @@ namespace PSXRacing
             if (a != a2) return;                    // the mixer stepped between the readings: next time
             LockChecks++;
             int off = b - a;
+            // (one layer steps before the other: a look in between is a buffer off, and right again a moment later)
+            if (off != 0) lockAt = RT;
             if (now.native)
             {
                 int len = now.pair.amb.samples;
                 if (off > len / 2) off -= len; else if (off < -len / 2) off += len;
             }
             if (off == 0) { offRun = 0; return; }
+            if (offRun++ == 0) offSince = RT;
+            if (offRun < 4 || RT - offSince < 0.3) return;      // a look or two is not a drift
             if (Mathf.Abs(off) > Mathf.Abs(WorstDrift)) WorstDrift = off;
-            if (++offRun < 3 || now.next != null) return;       // one reading is not a drift
+            if (now.next != null || AudioListener.pause) return;
             offRun = 0;
             Relocks++;
             Debug.LogWarning("[Music] the layers are " + off + " samples apart: put together again");
-            double at = AudioSettings.dspTime + 0.4;
+            double at = Now() + 0.4;
             int s = a + (int)(0.4 * now.rate);
             if (s >= now.loopTo) s = now.loopFrom + (s - now.loopTo);
             PlanTurn(now, at, s);

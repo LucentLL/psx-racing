@@ -8,16 +8,17 @@ namespace PSXRacing
 {
     /// <summary>
     /// What a person would hear of one source of the music, recorded without a speaker. A filter gets the sound
-    /// AFTER the source's volume, so the recording is the mix itself. Two things keep the run silent, each enough
-    /// alone: the player's volumes are divided by ten thousand (-80 dB) while it records, and the buffer is
-    /// emptied before it goes on to the speakers. Everything else of the game is held at zero by MasterOut.
+    /// AFTER the source's volume, so the recording is the mix itself. The run is silent because the buffer is emptied
+    /// before it goes on (measured at the end of the chain and at the sound card: 0.0000), and the player's volumes
+    /// are turned down 30 dB while it records in case that ever failed. (Not further down: the mixer takes a volume
+    /// under about 0.0003 for 0.) Everything else of the game is held at zero by MasterOut.
     /// The place in the recording is the sound card's clock; that clock stands still while the listener is paused
     /// though the music plays on, so there the buffers are counted.
     /// </summary>
     public sealed class MusicTap : MonoBehaviour
     {
         public static readonly List<MusicTap> All = new List<MusicTap>();
-        const float Quiet = 0.0001f;
+        const float Quiet = 0.03f;
         /// <summary>How much a source made from now on can hold.</summary>
         public static int Seconds = 900;
         const int Rate = 48000, Blocks = 900 * Rate / 1024 + 16;
@@ -29,6 +30,7 @@ namespace PSXRacing
         public int blocks, last;
         long prev = long.MinValue;
         volatile bool on = true;
+        AudioSource src;
 
         /// <summary>Record every source the player makes from now on.</summary>
         public static void Begin()
@@ -44,9 +46,9 @@ namespace PSXRacing
 
         public static void End()
         {
-            foreach (var t in All) if (t != null) t.on = false;
+            foreach (var t in All) if (t != null) { t.on = false; t.Hush(); }
             MusicPlayer.Made = null;
-            MusicPlayer.TestScale = 1f;
+            // (the volumes stay down: a source made from now on obeys the listener, which is at zero)
         }
 
         /// <summary>Now, seconds into the recording.</summary>
@@ -56,8 +58,13 @@ namespace PSXRacing
         {
             var t = s.gameObject.AddComponent<MusicTap>();
             t.line = new float[Seconds * Rate * 2];
+            t.src = s;
             All.Add(t);
         }
+
+        /// <summary>The recorder goes: its source is silenced first.</summary>
+        void Hush() { if (src != null) { src.ignoreListenerVolume = false; src.mute = true; } }
+        void OnDisable() { Hush(); }
 
         void OnAudioFilterRead(float[] d, int ch)
         {
