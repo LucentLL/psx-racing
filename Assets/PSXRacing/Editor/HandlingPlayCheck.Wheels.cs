@@ -29,7 +29,7 @@ namespace PSXRacing.EditorTools
             Application.targetFrameRate = -1; QualitySettings.vSyncCount = 0;
             Time.captureDeltaTime = 1f / 60f;
             ZReplay();
-            var tsv = new StringBuilder("car\tdriven front share\twheels\troll error % FL\tFR\tRL\tRR\tlaunch: front turns/road\trear turns/road\tlocked s\tfront turned while locked, deg\tlever: rear turned, deg\tfront/road\tstop m\tskidpad g\n");
+            var tsv = new StringBuilder("car\tdriven front share\twheels\troll error % FL\tFR\tRL\tRR\tlaunch: front turns/road\trear turns/road\tslippery launch: front turns/road\trear turns/road\tlocked s\tfront turned while locked, deg\tlever: rear turned, deg\tfront/road\tstop m\tskidpad g\n");
             string F(float v, string f = "0.00") => v.ToString(f, System.Globalization.CultureInfo.InvariantCulture);
             float lane = -1200f;
             RDraw(false);
@@ -71,6 +71,27 @@ namespace PSXRacing.EditorTools
                         if (fd < 0.01f) HandlingPlayCheck.Check(Mathf.Abs(lf - 1f) < 0.02f, who + ": rear drive, the fronts only roll at a launch", F(lf));
                         if (fd > 0.99f) HandlingPlayCheck.Check(Mathf.Abs(lr - 1f) < 0.02f, who + ": front drive, the rears only roll at a launch", F(lr));
                         if (spin > 0.5f) HandlingPlayCheck.Check(Mathf.Max(fd > 0.01f ? lf : 0f, fd < 0.99f ? lr : 0f) > 1.02f, who + ": the driven wheels run ahead when they spin (spin " + F(spin) + ")", F(lf) + " / " + F(lr));
+                    }
+
+                    // the same launch on a third of the grip: every layout spins its driven wheels here
+                    yield return Place(-12000f, 0f, 0f);
+                    float gripWas = car.gripBonus;
+                    drive = true; steer = 0f; throttle = 0f;
+                    for (float t = 0f; t < 0.5f; t += step) yield return new WaitForFixedUpdate();
+                    car.gripBonus = gripWas * 0.35f;
+                    ZMark(); d = 0f; spin = 0f;
+                    for (float t = 0f; t < 2.5f; t += step) { throttle = 1f; yield return new WaitForFixedUpdate(); d += VFwd() * step; spin = Mathf.Max(spin, car.wheelSpin); }
+                    car.gripBonus = gripWas; throttle = 0f;
+                    float sf = (ZMetres(0) + ZMetres(1)) * 0.5f / Mathf.Max(1f, d), sr = (ZMetres(2) + ZMetres(3)) * 0.5f / Mathf.Max(1f, d);
+                    if (!old)
+                    {
+                        HandlingPlayCheck.Check(spin > 0.5f, who + ": the slippery launch spins the driven wheels", F(spin));
+                        // four driven: the axle with the most torque on the least load spins, the other may hold
+                        if (fd > 0.01f && fd < 0.99f) HandlingPlayCheck.Check(Mathf.Max(sf, sr) > 1.05f && Mathf.Min(sf, sr) > 0.98f, who + ": slippery launch, four driven, the spinning axle runs ahead", F(sf) + " / " + F(sr));
+                        else if (fd > 0.99f) HandlingPlayCheck.Check(sf > 1.05f, who + ": slippery launch, the driven fronts run ahead", F(sf));
+                        else HandlingPlayCheck.Check(Mathf.Abs(sf - 1f) < 0.02f, who + ": slippery launch, the undriven fronts only roll", F(sf));
+                        if (fd < 0.01f) HandlingPlayCheck.Check(sr > 1.05f, who + ": slippery launch, the driven rears run ahead", F(sr));
+                        else if (fd > 0.99f) HandlingPlayCheck.Check(Mathf.Abs(sr - 1f) < 0.02f, who + ": slippery launch, the undriven rears only roll", F(sr));
                     }
 
                     // full pedal from 100 km/h
@@ -121,7 +142,7 @@ namespace PSXRacing.EditorTools
                         HandlingPlayCheck.Check(Mathf.Abs(stop - stopWas) < 0.3f, who + ": the stop from 100 km/h has not moved (drawn only)", F(stopWas) + " > " + F(stop) + " m");
                         HandlingPlayCheck.Check(Mathf.Abs(best - padWas) < 0.01f, who + ": the skidpad has not moved (drawn only)", F(padWas, "0.000") + " > " + F(best, "0.000") + " g");
                     }
-                    tsv.AppendLine(string.Join("\t", spec.name, F(fd), old ? "PC136" : "NEW", F(err[0]), F(err[1]), F(err[2]), F(err[3]), F(lf), F(lr),
+                    tsv.AppendLine(string.Join("\t", spec.name, F(fd), old ? "PC136" : "NEW", F(err[0]), F(err[1]), F(err[2]), F(err[3]), F(lf), F(lr), F(sf), F(sr),
                         F(lockedS), turned.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), F(hr, "0.0"), F(hf), F(stop), F(best, "0.000")));
                     File.WriteAllText("PSXRacing_roll_wheels.tsv", tsv.ToString());
                 }
