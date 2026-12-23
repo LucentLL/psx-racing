@@ -155,6 +155,7 @@ namespace PSXRacing.EditorTools
         [MenuItem("PSX Racing/Rock Cuts - Second Light On Baked Meshes")]
         public static void RockShadePass()
         {
+            Log(RockTileImport.Apply());
             var clock = System.Diagnostics.Stopwatch.StartNew();
             // a mesh that has its second light is left alone (saving packs the bytes again): a second run changes nothing.
             // PSX_ROCKSHADE_REDO=1 measures them all again, for new numbers.
