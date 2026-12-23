@@ -90,8 +90,8 @@ namespace PSXRacing.City
         }
         static void KdWorksBody(TileMeshes tm, CityMap map, Vector2 a, Vector2 c, Vector2 n, float len, float y0, float F, float coping, int wi)
         {
-            bool real = !proxyBuild && HmReady(); int kind = ((lrHash >> 7) & 1u) == 0u ? HmNew : HmOld;
-            var pal = kind == HmOld ? HmOldTints : HmNewTints; Vector3 bk = pal[(int)((lrHash >> 9) % (uint)pal.Length)] * 1.2f;
+            bool real = !proxyBuild && HmReady(); const int kind = HmOld;   // (the new red brick shone orange under its own wall lamp)
+            var pal = HmOldTints; Vector3 bk = pal[(int)((lrHash >> 9) % (uint)pal.Length)] * 1.12f;
             Vector3 body = kdMat == 2 ? KdTan[(lrHash >> 13) % (uint)KdTan.Length] : KdPaint[(lrHash >> 13) % (uint)KdPaint.Length];
             void Brick(Vector2 p, Vector2 q, float ya, float yb, Vector2 o, float u)
             {
