@@ -21,7 +21,7 @@ namespace PSXRacing.EditorTools
         /// <summary>The half width of the window the lawn mask is evened over (m): the edge runs from inside to outside within it.</summary>
         const float LwHalf = 2f;
         static readonly HashSet<long> lwTaken = new HashSet<long>();
-        static readonly Dictionary<long, float> lwF = new Dictionary<long, float>();
+        static readonly Dictionary<long, float> lwF = new Dictionary<long, float>(), lwR = new Dictionary<long, float>();
         static byte[] lwMask;
 
         static long LwKey(int x, int z) => ((long)x << 32) ^ (uint)z;
@@ -29,7 +29,7 @@ namespace PSXRacing.EditorTools
         /// <summary>Before the cells: the mask, and every 1 m corner that a path, a walk or a forecourt covers.</summary>
         static int LwBegin(byte[] lawn, byte[] beach, float halfW, bool own)
         {
-            lwMask = lawn; lwF.Clear(); lwTaken.Clear();
+            lwMask = lawn; lwF.Clear(); lwR.Clear(); lwTaken.Clear();
             foreach (var l in new[] { t3wPaved, t3wWalk })
                 foreach (var r in l)
                 {
@@ -71,6 +71,27 @@ namespace PSXRacing.EditorTools
         static float LwCover(int gx, int gz, float halfW, bool own)
         {
             long k = LwKey(gx, gz); if (lwF.TryGetValue(k, out float f)) return f;
+            f = LwRaw(gx, gz, halfW, own); if (f < 0.22f || !LwHollow(gx, gz)) return lwF[k] = f;
+            // (12-23) near its edge a lawn does not span a hollow: at 11860 m right it stood a foot over the ditch, with a shadow under it
+            for (int dz = -2; dz <= 2; dz++) for (int dx = -2; dx <= 2; dx++) if (LwRaw(gx + dx, gz + dz, halfW, own) < 0.5f) return lwF[k] = 0.2f;
+            return lwF[k] = f;
+        }
+
+        /// <summary>Does the ground sink away by more than a hand under one of the four 1 m pieces round this corner?</summary>
+        static bool LwHollow(int gx, int gz)
+        {
+            for (int dz = -1; dz <= 0; dz++) for (int dx = -1; dx <= 0; dx++)
+            {
+                int hx = (gx + dx) * 2, hz = (gz + dz) * 2; float a = T3LawnG(hx, hz), b = T3LawnG(hx + 2, hz), c = T3LawnG(hx + 2, hz + 2), d = T3LawnG(hx, hz + 2), m = Mathf.Min((a + c) * 0.5f, (b + d) * 0.5f);
+                if (m - T3LawnG(hx + 1, hz + 1) > 0.09f || (a + b) * 0.5f - T3LawnG(hx + 1, hz) > 0.09f || (c + d) * 0.5f - T3LawnG(hx + 1, hz + 2) > 0.09f
+                    || (a + d) * 0.5f - T3LawnG(hx, hz + 1) > 0.09f || (b + c) * 0.5f - T3LawnG(hx + 2, hz + 1) > 0.09f) return true;
+            }
+            return false;
+        }
+
+        static float LwRaw(int gx, int gz, float halfW, bool own)
+        {
+            long k = LwKey(gx, gz); if (lwR.TryGetValue(k, out float f)) return f;
             float h = LwHalf / WorldKeepCell, cx = gx / (float)LawnSub, cz = gz / (float)LawnSub, sum = 0f;
             for (int r = Mathf.FloorToInt(cz - h); r <= Mathf.FloorToInt(cz + h); r++)
                 for (int c = Mathf.FloorToInt(cx - h); c <= Mathf.FloorToInt(cx + h); c++)
@@ -82,7 +103,7 @@ namespace PSXRacing.EditorTools
             // it has thinned out where the gravel shoulder begins
             if (f > 0f && own && StageCorridor(worldKeepX0 + gx * LawnStep, worldKeepZ0 + gz * LawnStep, halfW + 3.5f, out RoadFoot rf)) f = Mathf.Min(f, Mathf.Clamp01((rf.d - halfW - 1.9f) / 0.9f));
             else if (f > 0f && !own && NearStreet(worldKeepX0 + gx * LawnStep, worldKeepZ0 + gz * LawnStep, 1.7f)) f = 0f;
-            return lwF[k] = f;
+            return lwR[k] = f;
         }
 
         /// <summary>The lawn over a 3 m cell (one that is lawn, or beside one).</summary>
@@ -100,7 +121,9 @@ namespace PSXRacing.EditorTools
                     Vector3 At(int hx, int hz, float f)
                     {
                         float y = T3LawnG(hx * 2, hz * 2), x = worldKeepX0 + hx * LawnStep, z = worldKeepZ0 + hz * LawnStep, up = 0f; if (lwTaken.Contains(LwKey(hx, hz))) return new Vector3(x, y - 0.01f, z);
-                        if (f > 0.55f) for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if ((dx != 0 || dz != 0) && LwCover(hx + dx, hz + dz, halfW, own) > 0.55f) up = Mathf.Max(up, T3LawnG(hx * 2 + dx, hz * 2 + dz) - (y + T3LawnG(hx * 2 + 2 * dx, hz * 2 + 2 * dz)) * 0.5f);
+                        // (12-23: only where all its neighbours are lawn; beside the edge a raised corner stood up to a foot over the verge)
+                        bool inside = f > 0.55f; for (int dz = -1; dz <= 1 && inside; dz++) for (int dx = -1; dx <= 1 && inside; dx++) inside = LwCover(hx + dx, hz + dz, halfW, own) > 0.55f;
+                        if (inside) for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) if (dx != 0 || dz != 0) up = Mathf.Max(up, T3LawnG(hx * 2 + dx, hz * 2 + dz) - (y + T3LawnG(hx * 2 + 2 * dx, hz * 2 + 2 * dz)) * 0.5f);
                         return new Vector3(x, y + Mathf.Lerp(0.012f, 0.05f, Mathf.Clamp01((f - 0.25f) / 0.4f)) + Mathf.Min(up, 0.3f), z);
                     }
                     if (lwTaken.Contains(LwKey(gx, gz)) && lwTaken.Contains(LwKey(gx + 1, gz)) && lwTaken.Contains(LwKey(gx + 1, gz + 1)) && lwTaken.Contains(LwKey(gx, gz + 1))) continue;
