@@ -52,7 +52,7 @@ namespace PSXRacing
             return d;
         }
 
-        // ---- the river's picture, while LAB "rapids" is on ----
+        // ---- the river's picture ----
         static readonly List<Renderer> built = new List<Renderer>(), drawn = new List<Renderer>();
         static int drawnScene = int.MinValue;
 
@@ -60,7 +60,7 @@ namespace PSXRacing
         /// The rapids' foam lies in the river's own metres, which its mesh carries in the uv: 6.5 km of them. A player build
         /// keeps that channel at half precision (ProjectSettings' VertexChannelCompressionMask, and static batching takes it
         /// over): measured in PC135's level file, past the fourth kilometre a true 6 m span reads 4 m or 8 m by turns, so the
-        /// foam would be squeezed and stretched by turns too, though the editor shows it whole. So while the rapids are on the ribbon is drawn from this data
+        /// foam would be squeezed and stretched by turns too, though the editor shows it whole. So the ribbon is drawn from this data
         /// instead - corner for corner what PSXRacingBuilder.BuildWorldRiver makes - with its uv in full, and the scene's
         /// own is hidden. Off, or in a stage without the data: nothing.
         /// </summary>
@@ -82,7 +82,9 @@ namespace PSXRacing
 
         // ---- the foam map: white water only at the river's own boulders ----
         static readonly int FoamId = Shader.PropertyToID("_PSXRiverFoam"), FoamPId = Shader.PropertyToID("_PSXRiverFoamP");
-        static Texture2D foam; static int foamScene = int.MinValue;
+        static Texture2D foam; static int foamScene = int.MinValue; static Vector4 foamP;
+        /// <summary>LAB "rapids": its foam map read, or not (then no white water anywhere on the river).</summary>
+        public static void ShowFoam() => Shader.SetGlobalVector(FoamPId, WaterLook.Rapids ? foamP : Vector4.zero);
         /// <summary>The boulders the river breaks at, for tools: place at the surface, and how strongly (w).</summary>
         public static readonly System.Collections.Generic.List<Vector4> Breaks = new System.Collections.Generic.List<Vector4>();
 
@@ -97,7 +99,7 @@ namespace PSXRacing
         static void FoamFor(string scene, int hash)
         {
             if (hash == foamScene && (foam != null || Application.isPlaying)) return;
-            foamScene = hash;
+            foamScene = hash; foamP = Vector4.zero;
             Shader.SetGlobalVector(FoamPId, Vector4.zero);
             Breaks.Clear();
             var r = Load(scene)?.river;
@@ -134,7 +136,7 @@ namespace PSXRacing
             foam = new Texture2D(W, H * strips, TextureFormat.R8, true, true) { name = "RiverFoam", filterMode = FilterMode.Trilinear, wrapMode = TextureWrapMode.Clamp, anisoLevel = 4, hideFlags = HideFlags.DontSave };
             foam.SetPixelData(px, 0); foam.Apply(true, true);
             Shader.SetGlobalTexture(FoamId, foam);
-            Shader.SetGlobalVector(FoamPId, new Vector4(strip, strips, RiverShape.FoamTexelM, RiverShape.FoamHalfM));
+            foamP = new Vector4(strip, strips, RiverShape.FoamTexelM, RiverShape.FoamHalfM); ShowFoam();
             Debug.Log($"[StageWater] {scene}: white water at {used} of {r.rocks.Length / 4} boulders (the rest stand where the river does not fall) and {lips} lips, map {W}x{H * strips}, {clock.Elapsed.TotalMilliseconds:0} ms");
         }
 

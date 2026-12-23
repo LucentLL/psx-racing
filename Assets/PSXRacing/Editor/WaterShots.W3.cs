@@ -40,7 +40,7 @@ namespace PSXRacing.EditorTools
             File.WriteAllBytes(Path.Combine(dir, "w3_" + name + ".png"), tex.EncodeToPNG());
             Object.DestroyImmediate(tex);
             cam.ResetProjectionMatrix(); cam.ResetAspect();
-            W1221Note($"    w3_{name}: {note}; eye {eye} fov {fov:0}; HD water {(Shader.IsKeywordEnabled(WaterLook.Keyword) ? "on" : "off")}, river2 {Shader.GetGlobalFloat("_PSXWaterRiver2"):0}, wind {Shader.GetGlobalVector("_PSXWaterWind")}");
+            W1221Note($"    w3_{name}: {note}; eye {eye} fov {fov:0}; HD water {(Shader.IsKeywordEnabled(WaterLook.Keyword) ? "on" : "off")}, river2 {Shader.GetGlobalFloat("_PSXWaterRiver2"):0}, rapids {(WaterLook.Rapids ? "on" : "off")}, wind {Shader.GetGlobalVector("_PSXWaterWind")}");
         }
 
         /// <summary>The car standing on the ground there as its wheels would (the ground's own tilt), facing <paramref name="fwd"/>.</summary>

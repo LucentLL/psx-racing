@@ -183,15 +183,17 @@ namespace PSXRacing
         // ---- the foam map ----
         static void Put(byte[] px, int q, float f) { if (f > 0f) px[q] = (byte)Mathf.RoundToInt(255f * (1f - (1f - px[q] / 255f) * (1f - Mathf.Clamp01(f)))); }
 
-        /// <summary>One boulder's white water: the pillow on its upstream face, the two seams off its shoulders, the broken
-        /// water behind. half = its half width where the water meets it. A stone the river covers draws nothing: white water
-        /// without a rock to see is what the owner sent back. fall = Fall() there: 0 draws nothing.</summary>
+        /// <summary>One boulder's white water: piled on its upstream face, thinning to nothing before the stone's widest part,
+        /// and a short broken tail that starts at its back. The flanks stay open and every edge is torn: the first one ran round
+        /// the stone and read as a painted loop. half = its half width where the water meets it. A stone the river covers draws
+        /// nothing: white water without a rock to see is what the owner sent back. fall = Fall() there: 0 draws nothing.</summary>
         public static bool PaintRock(byte[] px, int strips, float strip, float a, float c, float half, float top, float fall)
         {
             float e = fall, show = Step(0.02f, 0.16f, top);
             if (e * show < 0.03f) return false;
-            float R = Mathf.Max(half, 0.2f), tail = R * (2.4f + 5f * e) + 0.8f * e, th = 0.09f + 0.17f * R;
-            float from = a - R * 2.2f, to = a + tail + R;
+            float R = Mathf.Max(half, 0.2f), tail = R * (1f + 2.2f * e) + 0.5f * e, th = 0.10f + 0.22f * R;
+            float seed = Mathf.Repeat(a * 0.731f + c * 1.37f, 97f) + 40f;   // (Perlin noise repeats itself mirrored below 0)
+            float from = a - R * 2.2f, to = a + R + tail * 2.2f;
             for (int s = Mathf.Max(0, Mathf.FloorToInt((from - FoamPad * FoamTexelM) / strip)); s < strips && s * strip - FoamPad * FoamTexelM < to; s++)
             {
                 float o = s * strip - FoamPad * FoamTexelM;
@@ -200,12 +202,19 @@ namespace PSXRacing
                 for (int j = j0; j <= j1; j++)
                     for (int i = i0; i <= i1; i++)
                     {
-                        float A = o + (i + 0.5f) * FoamTexelM - a, C = (j + 0.5f) * FoamTexelM - FoamHalfM - c, d = Mathf.Max(1e-3f, Mathf.Sqrt(A * A + C * C));
-                        float pillow = Bell((d - R - th * 0.35f) / th) * Step(0.35f, -0.75f, A / d);
-                        float x = Mathf.Max(A - R * 0.25f, 0f), wide = R * (0.98f - 0.62f * Mathf.Clamp01(x / tail));
-                        float seam = A > R * 0.1f ? Bell((Mathf.Abs(C) - wide) / (0.13f + 0.10f * R + 0.03f * x)) * Mathf.Exp(-x / (tail * 0.42f)) : 0f;
-                        float boil = Bell(C / (wide * 0.9f + 0.1f)) * Step(R * 0.9f, R * 2f, A) * Mathf.Exp(-Mathf.Max(A - R * 2f, 0f) / (tail * 0.35f)) * 0.75f;
-                        Put(px, (s * FoamH + j) * FoamW + i, e * show * Mathf.Max(pillow * 0.9f, seam * 0.8f, boil * (0.35f + 0.65f * e)));
+                        float A = o + (i + 0.5f) * FoamTexelM - a, C = (j + 0.5f) * FoamTexelM - FoamHalfM - c, d = Mathf.Max(1e-3f, Mathf.Sqrt(A * A + C * C)), f = 0f;
+                        if (A < 0f && d > R * 0.55f)
+                        {
+                            float torn = Mathf.Clamp(0.45f + 1.1f * Mathf.PerlinNoise(C * 1.9f + seed, A * 1.9f + seed * 0.7f), 0.3f, 1.4f);
+                            f = 0.95f * Bell(Mathf.Max(d - R, 0f) / (th * torn)) * Step(0.30f, 0.80f, -A / d);
+                        }
+                        else if (A > R * 0.55f)
+                        {
+                            float x = Mathf.Max(A - R * 0.8f, 0f), wide = R * (0.62f - 0.30f * Mathf.Clamp01(x / (tail * 1.6f))) + 0.05f;
+                            float streak = Step(0.30f, 0.68f, Mathf.PerlinNoise(C * 2.6f / Mathf.Max(R, 0.35f) + seed * 1.3f, A * 0.9f + seed));
+                            f = Bell(C / wide) * Mathf.Exp(-Mathf.Pow(x / tail, 1.5f)) * (0.25f + 0.75f * streak) * (0.45f + 0.45f * e);
+                        }
+                        Put(px, (s * FoamH + j) * FoamW + i, e * show * f);
                     }
             }
             return true;
