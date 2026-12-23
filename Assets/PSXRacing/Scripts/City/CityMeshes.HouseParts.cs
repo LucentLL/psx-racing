@@ -636,7 +636,7 @@ namespace PSXRacing.City
             float s = block ? 0.5f : houseEra == EraRanch ? 0.38f : houseEra == EraPrewar ? 0.55f : 0.5f;
             houseMainSlope = Mathf.Min(s, (block ? 4.5f : 3.5f) / hvMax);
             hpHalfDepth = hvMax;
-            return floor + Mathf.Max(2.4f, f.h * (block ? 0.76f : 0.68f));
+            return floor + Mathf.Max(2.4f, f.h * (block ? 0.76f : 0.68f)) + (block ? 0f : Sb9Lift(f));
         }
 
         /// <summary>The rectangles (s0, s1, t0, t1 on the footprint's axes from its centre) of the plan being emitted.</summary>

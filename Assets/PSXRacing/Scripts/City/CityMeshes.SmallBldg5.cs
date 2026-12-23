@@ -255,6 +255,16 @@ namespace PSXRacing.City
         static bool sb5GableDoor;
         public static int Sb5GableDoors, Sb5OutDoors, Sb5LowPorches;
 
+        /// <summary>Round 9: how much higher a one-storey house's eave (and its roof) stands. The map's one-storey house (3.6 m, 5,819 of
+        /// the city's 26,079) had its eave 2.45 m over the lawn, a garage's height: the windows touched the soffit and no porch roof fitted
+        /// under it. A house stands on a crawl space or a slab: 2.9 m. Not the sheds (under 2.35 m or 40 m2). The far copy too.</summary>
+        static float Sb9Lift(CityMap.Footprint f)
+        {
+            if (!SmallBldg3On || !SmallBldg2On || (skylineBuild && !proxyBuild)) return 0f;
+            float e = f.h * 0.68f;
+            return e < 2.35f || e >= 2.9f || 4f * f.hu * f.hv < 40f ? 0f : 2.9f - e;
+        }
+
         /// <summary>A house whose END faces its street has its front door there, not on the long side wall. False: no room for a
         /// door on that end beside its window (the long wall's door stays).</summary>
         static bool Sb5DoorOnGable(TileMeshes tm, Vector2 centre, Vector2 u, Vector2 v, float hu, float hv, float sg, float y0, float floor, float eave)

@@ -12741,6 +12741,7 @@ namespace PSXRacing.City
                         y0 = lo - BuildingSink; top = floorG + f.h;
                     }
                     float eave = floorG + f.h * (sidingBlock ? 0.76f : 0.68f);
+                    if (!sidingBlock) { float lift = Sb9Lift(f); eave += lift; top += lift; }   // SMALL BUILDINGS 9: a one-storey house stands on its crawl space
                     if (proxyBuild) y0 -= ProxySkirtM;
                     hwMap = proxyBuild ? null : map;
                     if (sidingBlock && !skylineBuild) HouseBlockBegin(f, centre, (top - eave) / Mathf.Max(hv, 1f));   // its brick base, its units (CityMeshes.HouseParts.cs)
