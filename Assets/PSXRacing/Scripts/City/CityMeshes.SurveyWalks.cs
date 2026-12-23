@@ -227,6 +227,9 @@ namespace PSXRacing.City
         /// PSX_CITY_SURVEYKERB=0: off. Part of PSX_CITY_SURVEYLANES=1.</summary>
         public static bool SurveyKerbOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SURVEYKERB") != "0";
         public static bool SurveyWalkRun(CityMap map, CityMap.Edge e) => SurveyLoaded(map) && (swSide[e.index, 0] == 1 || swSide[e.index, 1] == 1);
+        /// <summary>(ROADSALL) The same on a house street: a sidewalk the county maps there stands behind the roll kerb it has (168 km of them were
+        /// drawn as the kerb alone); where the survey has none along the street the kerb runs on alone, as before.</summary>
+        static bool SurveyRollWalked(CityMap map, CityMap.Edge e) => SurveyKerbOn && SurveyLanesOn && SurveyWalksOn && SurveyLoaded(map) && !SurveyUptown(map, e) && SurveyWalkRun(map, e);
         static bool SurveyKerbWalked(CityMap map, CityMap.Edge e)
         {
             if (!SurveyKerbOn || !SurveyLanesOn || !SurveyWalksOn || e.cls < 1 || e.cls > 3 || !SurveyLoaded(map)) return false;
@@ -355,6 +358,9 @@ namespace PSXRacing.City
 
         /// <summary>Tools: the walk width this side gets at arc s from PrepareWalks's rule before the clear-run checks
         /// (0 = no walk, CurbOnlyW = the curb alone).</summary>
+        /// <summary>Tools (ROADSALL): why a side has no walk: 1 the inner side of a divided road, 2 a motorway or link, 3 a street the walk rules leave out, 4 the width or the stretch.</summary>
+        public static int WalkWhyNotForTools(CityMap map, CityMap.Edge e, int side, float s) =>
+            SurveyWalkScope(() => e.link || e.cls >= 5 ? 2 : !WalkEdge(map, e) ? 3 : !WalkSide(map, e, side) ? 1 : 4);
         public static float PlannedWalkW(CityMap map, CityMap.Edge e, int side, float s)
         {
             return SurveyWalkScope(() => !WalkSide(map, e, side) ? 0f : SurveyWalkW(map, e, side, s, Cs3WalkW(map, e)));

@@ -4882,14 +4882,15 @@ namespace PSXRacing.City
                     // concrete over the water.
                     // (JUNCTION-1219) ...or concrete carried to the line of the pavement beside it (CityMeshes.SurfaceJoin.cs)
                     bool surfConc = f.elev || SjExtraAt(map, e, 0.5f * (A.s + B.s));
-                    var bk = buckets[(int)RoadSlot(e, surfConc)];
+                    var seam = surfConc ? Surface.ConcreteOld : SpSurfaceAt(map, trims, e, 0.5f * (A.s + B.s));   // (ROADSALL) the junction's asphalt as far as the crosswalk
+                    var bk = buckets[(int)(surfConc ? RoadSlot(e, true) : SlotOf(e.profile, seam))];
                     // chain distance, not edge s (WP-11): the dash phase runs on through joints
                     float v0 = (e.vOff + e.vDir * A.s) / RoadVTile, v1 = (e.vOff + e.vDir * B.s) / RoadVTile;
                     int firstV = bk.Count;
                     if (OnePaveOn)
                     {
                         // (ROADS-1220) plain asphalt in the plain slab's slot of the span's own surface; a 2 mm lap only onto a span another tile draws
-                        RoadSlot((int)RoadSlot(e, surfConc), out _, out int opSurf);
+                        RoadSlot((int)(surfConc ? RoadSlot(e, true) : SlotOf(e.profile, seam)), out _, out int opSurf);
                         // THE SURFACE RULE AT A BRANCH: while its pavement lies against its host's (its inner edge moved onto the
                         // host's: the clip), it wears the host's surface; its own begins at the first section clear of it, on a
                         // line square to itself (it changed age along the slanting clip line)
@@ -8434,6 +8435,7 @@ namespace PSXRacing.City
             rawSaveEnds.Clear(); rawSaveEnds.AddRange(endScratch);
             if (every > 0) { foreach (var _ in SamplePositionsSteps(map, e, trims, sMin, sMax, 2 * every)) yield return 0; }   // city-build-hitches
             else SamplePositions(map, e, trims, sMin, sMax);
+            SpSeamStations(map, trims, e, sMin, sMax, sampleS);   // (ROADSALL)
             for (int k = 0; k < sampleS.Count; k++)
             {
                 list.Add(SectionAt(map, trims, e, sampleS[k], true));

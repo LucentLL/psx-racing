@@ -752,5 +752,62 @@ namespace PSXRacing.City
                 }
             }
         }
+
+        // ------------------------------------------------------------------ where two ages of asphalt meet
+        /// <summary>THE SEAM LIES BEHIND THE CROSSWALK: where a road of one age meets a junction of the other, the junction's asphalt runs
+        /// out on the road as far as its crosswalk (0.5 m past it) and ends there in one straight cut across the road. The ribbon began at
+        /// the mouth in its own asphalt, so a dark rectangle of the side road lay in the crossing in front of the crosswalk (n7842). An arm
+        /// with no crosswalk keeps its seam at the mouth. PSX_CITY_SP_SEAM=0: as before.</summary>
+        public static readonly bool SpSeamOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_SEAM") != "0";
+        const float SpSeamBackM = 0.5f, SpSeamMaxM = 45f;
+        public static int SpSeams;
+        static Trims spSeamFor; static readonly Dictionary<long, float> spSeamFar = new Dictionary<long, float>();
+        struct SpSeam { public float a, b; public Surface sa, sb; }   // (arcs from e.a: up to a, and from b on; a < 0, b > length: none)
+        static readonly Dictionary<int, SpSeam> spSeamOf = new Dictionary<int, SpSeam>();
+        static bool SpSeamAt(CityMap map, Trims t, CityMap.Edge e, out SpSeam q)
+        {
+            q = default; if (!SpSeamOn || !SpGen8On || !SurveyPatchOn || !SurveyLanesOn || t == null || e.link) return false;
+            if (!ReferenceEquals(spSeamFor, t))
+            {
+                spSeamFor = t; spSeamFar.Clear(); spSeamOf.Clear(); SpSeams = 0;
+                foreach (var cw in CitySignals.Crosswalks(map, t))
+                {
+                    var ce = map.edges[cw.edge]; bool atA = ce.a == cw.node; float d = atA ? Mathf.Max(cw.sNear, cw.sFar) : ce.length - Mathf.Min(cw.sNear, cw.sFar);
+                    long key = ((long)cw.edge << 1) | (atA ? 0L : 1L); d += CitySignals.CpLeanOf(map, cw) + SpSeamBackM; if (!spSeamFar.TryGetValue(key, out float o) || d > o) spSeamFar[key] = d;
+                }
+            }
+            if (!spSeamOf.TryGetValue(e.index, out q))
+            {
+                q = new SpSeam { a = -1f, b = float.MaxValue }; var own = SurfaceOf(e, false);
+                for (int end = 0; end < 2; end++)
+                {
+                    int n = end == 0 ? e.a : e.b; float trim = end == 0 ? t.atA[e.index] : t.atB[e.index];
+                    if (!spSeamFar.TryGetValue(((long)e.index << 1) | (end == 0 ? 0L : 1L), out float d) || d < trim + 0.8f || d > SpSeamMaxM) continue;
+                    // (a short piece: the crosswalk may lie at its far end or on the next one's line - then all of it goes with the junction)
+                    float far = e.length - (end == 0 ? t.atB[e.index] : t.atA[e.index]); int o = end == 0 ? e.b : e.a; if (map.nodeEdges[o].Count >= 3 ? d > e.length * 0.6f : d > far + 6f) continue;
+                    if (d > far - 1f) d = e.length + 1f;
+                    { float dd = Mathf.Min(d, e.length); if (e.ElevatedAt(end == 0 ? dd : e.length - dd) || e.ElevatedAt(end == 0 ? trim : e.length - trim)) continue; }
+                    var fs = FanSurface(map, t, n); if (fs == own || (fs != Surface.AsphaltNew && fs != Surface.AsphaltOld)) continue;
+                    if (end == 0) { q.a = d; q.sa = fs; } else { q.b = e.length - d; q.sb = fs; } SpSeams++;
+                }
+                spSeamOf[e.index] = q;
+            }
+            return q.a >= 0f || q.b < 1e9f;
+        }
+        /// <summary>The asphalt a road wears at s: the junction's as far as its crosswalk, then its own.</summary>
+        static Surface SpSurfaceAt(CityMap map, Trims t, CityMap.Edge e, float s) =>
+            !SpSeamAt(map, t, e, out var q) ? SurfaceOf(e, false) : s < q.a ? q.sa : s > q.b ? q.sb : SurfaceOf(e, false);
+        /// <summary>A section exactly at each seam, so both halves of a divided road are cut on one line.</summary>
+        static void SpSeamStations(CityMap map, Trims t, CityMap.Edge e, float sMin, float sMax, List<float> S)
+        {
+            if (!SpSeamAt(map, t, e, out var q)) return;
+            for (int end = 0; end < 2; end++)
+            {
+                float s = end == 0 ? q.a : q.b; if (s < sMin + 0.3f || s > sMax - 0.3f) continue;
+                int k = 0; while (k < S.Count && S[k] < s) k++;
+                if ((k < S.Count && S[k] - s < 0.02f) || (k > 0 && s - S[k - 1] < 0.02f)) continue;
+                S.Insert(k, s);
+            }
+        }
     }
 }

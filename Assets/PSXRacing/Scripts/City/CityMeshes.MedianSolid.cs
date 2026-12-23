@@ -764,7 +764,7 @@ namespace PSXRacing.City
                 bool need = s0 != MsIsland || s1 != MsIsland || R.eA[i] - R.ra[i] > 0.02f || R.rb[i] - R.eB[i] > 0.02f || R.eA[i + 1] - R.ra[i + 1] > 0.02f || R.rb[i + 1] - R.eB[i + 1] > 0.02f || Mathf.Abs(R.ra[i] - R.ra[i + 1]) > 0.1f || Mathf.Abs(R.rb[i] - R.rb[i + 1]) > 0.1f;
                 if (!need) foreach (var (a, b, r0, r1) in from) if ((MsRounded(R, a, -1) && i >= a && R.S[i] < R.S[a] + MsNoseM + 0.5f) || (MsRounded(R, b, +1) && i <= b && R.S[i + 1] > R.S[b] - MsNoseM - 0.5f)) { need = true; break; }
                 if (!need) continue; MsOpenM += R.S[i + 1] - R.S[i];
-                int sf = R.fan[i] >= 0 ? -1 - R.fan[i] : R.fan[i + 1] >= 0 ? -1 - R.fan[i + 1] : R.e[i]; if (sheetFor != sf) { sheetFor = sf; sheet = buckets[(int)SlotOf(JunctionProfile, sf < 0 ? FanSurface(map, trims, -1 - sf) : SurfaceOf(map.edges[sf], false))]; }
+                int sf = R.fan[i] >= 0 ? -1 - R.fan[i] : R.fan[i + 1] >= 0 ? -1 - R.fan[i + 1] : R.e[i]; if (sheetFor != sf || sf >= 0) { sheetFor = sf; sheet = buckets[(int)SlotOf(JunctionProfile, sf < 0 ? FanSurface(map, trims, -1 - sf) : SpSurfaceAt(map, trims, map.edges[sf], R.e[i] == R.e[i + 1] ? 0.5f * (R.s[i] + R.s[i + 1]) : R.s[i]))]; }
                 float dA = Mathf.Min(R.ra[i], R.ra[i + 1]) - 0.3f, dB = Mathf.Max(R.rb[i], R.rb[i + 1]) + 0.3f; Vector3 v0 = R.V(i, R.inner == 1 ? R.ra[i] : dA, -MsDropM), v1 = R.V(i, R.inner == 2 ? R.rb[i] : dB, -MsDropM), v2 = R.V(i + 1, R.inner == 2 ? R.rb[i + 1] : dB, -MsDropM), v3 = R.V(i + 1, R.inner == 1 ? R.ra[i + 1] : dA, -MsDropM);
                 MsSheet(sheet, o, v0, v1, v2, R.S[i], R.S[i + 1]); MsSheet(sheet, o, v0, v2, v3, R.S[i], R.S[i + 1]);
             }

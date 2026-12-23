@@ -168,6 +168,7 @@ namespace PSXRacing.EditorTools
             var walk = new double[6]; var curb = new double[6]; var walkK = new double[6]; var curbK = new double[6]; var surv = new double[6]; var known = new double[6];
             int agree = 0, disagree = 0, sAgree = 0, sDis = 0, ends = 0, endsSurvey = 0;
             var extra = new double[6]; var miss = new double[6]; var kerbFar = new double[6]; double exNode = 0, exRun = 0;   // (ROADSALL) both directions
+            var drawnAt = new Dictionary<(int, int), List<Vector2>>(); var missAt = new List<(int cls, int why, double km, Vector2 p, int e, float s, int side)>();   // (a missing walk may be the one another road draws)
             const float step = 10f;
             foreach (var e in map.edges)
             {
@@ -188,6 +189,8 @@ namespace PSXRacing.EditorTools
                         if (w > 0f) curb[e.cls] += km;
                         if (k > 0 && gw != prevW) ends++;
                         prevW = gw;
+                        LineModel.Extents(e, s, out float eMi, out float ePl); var tg = e.TangentAt(s); var wp = e.PointAt(s) + new Vector2(-tg.y, tg.x) * (side > 0 ? ePl + 1.5f : -eMi - 1.5f);
+                        if (gw) { var key = (Mathf.FloorToInt(wp.x / 12f), Mathf.FloorToInt(wp.y / 12f)); if (!drawnAt.TryGetValue(key, out var dl)) drawnAt[key] = dl = new List<Vector2>(); dl.Add(wp); }
                         float sv = CityMeshes.SurveyAtForTools(map, e, side, s);
                         if (sv < 0f) continue;
                         bool sw = sv > 0f;
@@ -199,7 +202,7 @@ namespace PSXRacing.EditorTools
                         if (w > 0f) curbK[e.cls] += km;
                         if (gw == sw) sAgree++; else sDis++;
                         if (gw && !sw) { extra[e.cls] += km; if (Mathf.Min(s, e.length - s) <= CityMeshes.SurveyJunctionKeepM) exNode += km; else exRun += km; }
-                        if (sw && !gw) miss[e.cls] += km;
+                        if (sw && !gw) { miss[e.cls] += km; missAt.Add((e.cls, CityMeshes.WalkWhyNotForTools(map, e, side, s), km, wp, e.index, s, side)); }
                         if (w > 0f && !sw) { bool near = false; for (float d = -60f; d <= 60f && !near; d += 10f) near = CityMeshes.SurveyAtForTools(map, e, 1, Mathf.Clamp(s + d, 0f, e.length)) > 0f || CityMeshes.SurveyAtForTools(map, e, -1, Mathf.Clamp(s + d, 0f, e.length)) > 0f; if (!near) kerbFar[e.cls] += km; }
                     }
                     // the round-2 measure: one verdict per edge side, read at its middle
@@ -218,6 +221,17 @@ namespace PSXRacing.EditorTools
             log.AppendLine("    by class (drawn without survey / survey not drawn / kerb far from any walk): " + string.Join("; ", System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, 6), c => string.Format(inv, "{0}: {1:0} / {2:0} / {3:0}", c, extra[c], miss[c], kerbFar[c]))));
             log.AppendLine(string.Format(inv, "  per 10 m sample on surveyed sides: the game's walk agrees with the survey {0} of {1} ({2:0.0} %); walk ends along edges (a walk starting or stopping between samples): game {3}, survey {4}",
                 sAgree, sAgree + sDis, 100.0 * sAgree / Math.Max(1, sAgree + sDis), ends, endsSurvey));
+            // (ROADSALL) the surveyed walks not drawn, by cause; one that another road draws within 9 m of the same place is not missing
+            var why = new[] { "drawn by the road beside it", "the inner side of a divided road (its median, or the walk across the road)", "a motorway, ramp or link", "a street the game gives no walk (class, name or country rule)", "the surveyed walk there is under 1 m or the rule left the kerb alone" };
+            var tab = new double[5, 6]; var tsv = new StringBuilder("edge\ts\tside\tcls\twhy\tx\tz\tkm\n");
+            foreach (var m in missAt)
+            {
+                int cx = Mathf.FloorToInt(m.p.x / 12f), cz = Mathf.FloorToInt(m.p.y / 12f); bool twin = false;
+                for (int ix = cx - 1; ix <= cx + 1 && !twin; ix++) for (int iz = cz - 1; iz <= cz + 1 && !twin; iz++) if (drawnAt.TryGetValue((ix, iz), out var dl)) foreach (var q in dl) if ((q - m.p).sqrMagnitude < 81f) { twin = true; break; }
+                int w = twin ? 0 : m.why; tab[w, m.cls] += m.km; tsv.AppendLine(string.Format(inv, "{0}\t{1:0}\t{2}\t{3}\t{4}\t{5:0.0}\t{6:0.0}\t{7:0.0000}", m.e, m.s, m.side, m.cls, w, m.p.x, m.p.y, m.km));
+            }
+            for (int w = 0; w < 5; w++) { double sum = 0; for (int c = 0; c < 6; c++) sum += tab[w, c]; log.AppendLine(string.Format(inv, "    surveyed, not drawn: {0}: {1:0} km (class 0-5: {2})", why[w], sum, string.Join(" / ", System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, 6), c => tab[w, c].ToString("0", inv))))); }
+            if (on) File.WriteAllText(Path.Combine(Environment.GetEnvironmentVariable("PSX_SW_DIR") ?? "sw", "walk_missing.tsv"), tsv.ToString());
             if (on) Census1c(map, log, inv);
         }
 
