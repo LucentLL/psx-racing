@@ -146,7 +146,7 @@ namespace PSXRacing.LifeSim
         /// disappear while you own the car.
         ///
         /// CENTRE SPLIT on a two-wheel-drive car is deliberately NOT absent.
-        /// It is one row on a page of four, and "NO CENTRE DIFF" is a fact
+        /// It is one row on a page of four, and "NO CENTER DIFF" is a fact
         /// about the car that a player comparing an Evo with a Supra wants
         /// stated rather than silently omitted.
         /// </summary>
@@ -174,7 +174,7 @@ namespace PSXRacing.LifeSim
         static string CarFact(CarSpec spec, SetupParam p)
         {
             if (p == SetupParam.DriveSplit && (spec == null || spec.drv != "4WD"))
-                return "NO CENTRE DIFF";
+                return "NO CENTER DIFF";
             int g = CarSetupTable.GearIndex(p);
             if (g >= 0 && spec != null && g >= Mathf.Clamp(spec.gears, 3, CarSetup.MaxGears))
                 return "NO SUCH GEAR";
@@ -194,7 +194,7 @@ namespace PSXRacing.LifeSim
         /// it — a padlock that does not say what opens it is just a dead row —
         /// and every refusal that cannot states the fact flatly instead. The
         /// two are phrased differently on purpose: "NEEDS LIMITED-SLIP DIFF" is
-        /// a shopping list, "NO CENTRE DIFF" is the car.
+        /// a shopping list, "NO CENTER DIFF" is the car.
         /// </summary>
         public static string BlockedReason(OwnedCar car, CarSpec spec, SetupParam p)
         {
