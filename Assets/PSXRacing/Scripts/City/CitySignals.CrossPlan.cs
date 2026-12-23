@@ -16,6 +16,14 @@ namespace PSXRacing.City
     {
         public static bool CrossPlanOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CROSSPLAN") == "1";
         internal static float CpDistTo(CityMap.Edge H, Vector2 p) => DistTo(H, p);
+        static HashSet<int> cpPatched; static object cpPatchedOf;
+        /// <summary>Is this node's junction drawn as one surveyed patch? There the paint of an arm lies wherever its marks are, also nearer than its mouth.</summary>
+        internal static bool CpPatched(CityMap map, int n)
+        {
+            if (!SurveyPatchOn) return false; SpPlanEnsure(map); if (spPlan == null) return false;
+            if (cpPatched == null || cpPatchedOf != (object)spPlan) { cpPatchedOf = spPlan; cpPatched = new HashSet<int>(); foreach (var b in spPlan.Values) if (!SpPlanExclude.Contains(b.ownerNode)) foreach (int m in b.nodes) cpPatched.Add(m); }
+            return cpPatched.Contains(n);
+        }
     }
 
     public static partial class CitySignals
@@ -26,7 +34,7 @@ namespace PSXRacing.City
         struct CpWalk { public bool has; public float d0, depth, k; public int twin; }           // d0: metres out from the node at the arm's own line; k: metres out per metre to the right of the way out
         static readonly Dictionary<long, CpWalk> cpOv = new Dictionary<long, CpWalk>();
         struct CpArm { public CityMap.Edge e; public int node; public bool atA, arrives, today, narrow; public float mouth, room, el, er; public Vector2 P, u, r; public long key; }
-        public struct CpTally { public int arms, pairs, pairsWalk, pairsNoRoom, pairsNew, planNone, planMarked, planFar, noWalk, gaps, gapTrack; }
+        public struct CpTally { public int arms, pairs, pairsWalk, pairsNoRoom, pairsNew, planNone, planMarked, planFar, noWalk, gaps, gapTrack, over; }
         public static CpTally Cp; public static readonly List<string> CpLog = new List<string>();
 
         static void CpLoad(CityMap map)
@@ -74,8 +82,32 @@ namespace PSXRacing.City
                         var b = L[k]; if (used[k] || !b.e.oneway || b.arrives == a.arrives || b.e.name != a.e.name || Vector2.Dot(a.u, b.u) < 0.85f) continue;
                         var d = b.P - a.P; float x = Mathf.Abs(Vector2.Dot(d, a.r)); if (Mathf.Abs(Vector2.Dot(d, a.u)) > 45f || x > side) continue; side = x; tw = k;
                     }
-                if (tw >= 0) { used[tw] = true; CpLine(map, new[] { a, L[tw] }, warrant); } else CpLine(map, new[] { a }, warrant);
+                if (tw >= 0)
+                {
+                    // one half's mouth stands far behind the other's where a slip or a side road opens on it: on a patch the line runs over that mouth, where the half's own middle and inner side are clear
+                    used[tw] = true; var b = L[tw]; CpIn1(map, ns, ref a, b.P); CpIn1(map, ns, ref b, a.P); CpLine(map, new[] { a, b }, warrant);
+                }
+                else CpLine(map, new[] { a }, warrant);
             }
+        }
+        static void CpIn1(CityMap map, List<int> ns, ref CpArm a, Vector2 twin)
+        {
+            if (!CityMeshes.CpPatched(map, a.node)) return; float half = Vector2.Dot(twin - a.P, a.r) > 0f ? a.er : -a.el, m = a.mouth;
+            for (float d = m - 0.5f; d >= 3f; d -= 0.5f)
+            {
+                float s = a.atA ? d : a.e.length - d; var p = a.e.PointAt(s); var t = a.e.TangentAt(s); if (!a.atA) t = -t; var r = new Vector2(t.y, -t.x); bool ok = true;
+                foreach (int n in ns)
+                {
+                    foreach (int oi in map.nodeEdges[n])
+                    {
+                        var o = map.edges[oi]; if (o.index == a.e.index || o.a == o.b || (o.name == a.e.name && !string.IsNullOrEmpty(o.name) && Mathf.Abs(Vector2.Dot(o.TangentAt(o.a == n ? 0f : o.length), t)) > 0.8f)) continue;
+                        if (CityMeshes.CpDistTo(o, p) < o.HalfMax + 0.6f || CityMeshes.CpDistTo(o, p + r * half) < o.HalfMax + 0.6f) { ok = false; break; }
+                    }
+                    if (!ok) break;
+                }
+                if (!ok) break; m = d;
+            }
+            if (a.mouth - m < 4f) return; Cp.over++; a.mouth = m; a.P = CpAt(a, m);
         }
         /// <summary>How far out an arm without a mouth of its own is clear of every other road at the junction (-1: nowhere within 25 m).</summary>
         static float CpClear(CityMap map, List<int> ns, CpArm a, float from)
@@ -103,7 +135,8 @@ namespace PSXRacing.City
             bool pair = H.Length == 2, today = false, any = false; foreach (var h in H) { today |= h.today; any |= h.today || h.narrow; } if (pair) Cp.pairs++;
             CpPlan pl = default; int from = -1; if (cpPlan != null && !warrant) for (int i = 0; i < H.Length; i++) if (cpPlan.TryGetValue((int)H[i].key, out var q) && q.state != 0 && (from < 0 || q.state > pl.state)) { pl = q; from = i; }
             if (from >= 0 && pl.state == 1) { Cp.planNone++; CpPut(H, false, 0f, default, default, 0f, 0f); return; }
-            if (!any) { if (from >= 0) Cp.noWalk++; CpPut(H, false, 0f, default, default, 0f, 0f); return; }
+            if (!any && from >= 0) Cp.noWalk++;   // (painted there in the photo: it is laid, walk or no walk)
+            if (!any && from < 0) { CpPut(H, false, 0f, default, default, 0f, 0f); return; }
             // the frame: along the road out of the junction, across to the right; the mouths' four corners in it
             var u = H[0].u; if (pair) u = (H[0].u + H[1].u).normalized; var r = new Vector2(u.y, -u.x); var O = H[0].P; var ct = new List<Vector2>(4); foreach (var h in H) { ct.Add(CpIn(h.P - h.r * h.el - O, u, r)); ct.Add(CpIn(h.P + h.r * h.er - O, u, r)); }
             float bestK = 0f, bestC = 0f, best = float.MaxValue; bool photo = from >= 0 && pl.state == 2;
@@ -174,7 +207,9 @@ namespace PSXRacing.City
             if (crosswalkAt == null || mapFor == null || !crosswalkAt.TryGetValue(((long)e.index << 1) | (e.b == node ? 1L : 0L), out int ci) || ci >= crosswalks.Count) return 0f;
             var c = crosswalks[ci]; return (e.a == node ? c.sFar : e.length - c.sFar) + CpLean(mapFor, c) + 0.6f;
         }
+        /// <summary>The tools: is this vertex of the junction furniture paint on the road?</summary>
+        public static bool IsPaint(Color32 c) => c.r == CellPaint.r && c.g == CellPaint.g && c.b == CellPaint.b;
         public static float CpLeanOf(CityMap map, Crosswalk c) => CpLean(map, c);
-        public static string CpReport() => $"[Crosswalks] kerb to kerb: {Cp.arms} arms, {Cp.pairs} divided; one line over both halves on {Cp.pairsWalk} ({Cp.pairsNew} of them had it over one half or could not), no room on {Cp.pairsNoRoom}; photo says none {Cp.planNone}, marked {Cp.planMarked} (too far out {Cp.planFar}, no walk leads there {Cp.noWalk}); gaps painted {Cp.gaps}, with a track in the gap {Cp.gapTrack}";
+        public static string CpReport() => $"[Crosswalks] kerb to kerb: {Cp.arms} arms, {Cp.pairs} divided; one line over both halves on {Cp.pairsWalk} ({Cp.pairsNew} of them had it over one half or could not), no room on {Cp.pairsNoRoom}; photo says none {Cp.planNone}, marked {Cp.planMarked} (too far out {Cp.planFar}, without a walk of ours {Cp.noWalk}); gaps painted {Cp.gaps}, with a track in the gap {Cp.gapTrack}; laid over a side road's mouth {Cp.over}";
     }
 }

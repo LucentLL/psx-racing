@@ -571,7 +571,28 @@ namespace PSXRacing.City
                 if (bySeed.TryGetValue(e.ageSeed, out int f)) { int a = Find(f), b = Find(i); if (a != b) parent[System.Math.Max(a, b)] = System.Math.Min(a, b); }
                 else bySeed[e.ageSeed] = i;
             }
+            // (ROADSALL) ONE ROAD, ONE AGE: with the survey patches the groups begin with the road's name (its pieces that meet at a node, a divided road's two
+            // halves), however long the road is; the joints of two names follow as before, up to their length. The old chains crossed from name to
+            // name first and ran out of length in the middle of a road: old asphalt met new 25 m from the junction (n2717, Wilkinson Boulevard)
+            bool named = SpGen8On && SurveyPatchOn && SurveyLanesOn;
+            if (named)
+            {
+                for (int i = 0; i < ne; i++) parent[i] = i;
+                void Join(int a, int b) { a = Find(a); b = Find(b); if (a != b) parent[System.Math.Max(a, b)] = System.Math.Min(a, b); }
+                for (int n = 0; n < map.nodeEdges.Length; n++)
+                {
+                    var l = map.nodeEdges[n]; for (int i = 0; i < l.Count; i++) for (int j = i + 1; j < l.Count; j++) { var p = map.edges[l[i]]; var q = map.edges[l[j]]; if (p.link || q.link || !p.hasAgeSeed || !q.hasAgeSeed || string.IsNullOrEmpty(p.name) || RoadKey(p.name) != RoadKey(q.name)) continue; Join(p.index, q.index); }
+                }
+                if (map.deckPairs != null) foreach (var pr in map.deckPairs) if (pr.union) Join(pr.a, pr.b);
+                // (a divided road's halves that never meet at a node: the older pass paired them by distance)
+                var pairs = new Dictionary<(Vector2, string), int>(); for (int i = 0; i < ne; i++) { var e = map.edges[i]; if (!e.hasAgeSeed || e.link || string.IsNullOrEmpty(e.name)) continue; var key = (e.ageSeed, RoadKey(e.name)); if (pairs.TryGetValue(key, out int f)) Join(f, i); else pairs[key] = i; }
+            }
             for (int i = 0; i < ne; i++) if (map.edges[i].hasAgeSeed) len[Find(i)] += map.edges[i].length;
+            if (named)
+                foreach (var (ja, jb, main) in FanJoins)
+                {
+                    int ra = Find(ja), rb = Find(jb); if (ra == rb || !map.edges[ja].hasAgeSeed || !map.edges[jb].hasAgeSeed || len[ra] + len[rb] > FanJoinMaxM) continue; float sum = len[ra] + len[rb]; int r = System.Math.Min(ra, rb); parent[System.Math.Max(ra, rb)] = r; len[r] = sum;
+                }
             for (int n = 0; n < map.nodeEdges.Length; n++)
             {
                 if (!LfTwoRoads(map, n, out int i0, out int i1)) continue;
@@ -595,6 +616,13 @@ namespace PSXRacing.City
                 var e = map.edges[i];
                 lfSeed[i] = e.hasAgeSeed ? seedOf[Find(i)] : e.ageSeed;
                 if (e.hasAgeSeed && lfSeed[i] != e.ageSeed) LineFixAgeEdges++;
+            }
+            if (named)
+            {
+                double all = 0, was = 0, now = 0; int sw = 0, sn = 0;
+                for (int i = 0; i < ne; i++) { var e = map.edges[i]; if (!e.hasAgeSeed) continue; all += e.length; if (IsFresh(e.ageSeed)) was += e.length; if (IsFresh(lfSeed[i])) now += e.length; }
+                for (int n = 0; n < map.nodeEdges.Length; n++) { var l = map.nodeEdges[n]; bool a = false, b = false; for (int i = 0; i < l.Count; i++) for (int j = i + 1; j < l.Count; j++) { var p = map.edges[l[i]]; var q = map.edges[l[j]]; if (p.link || q.link || string.IsNullOrEmpty(p.name) || RoadKey(p.name) != RoadKey(q.name)) continue; a |= IsFresh(p.ageSeed) != IsFresh(q.ageSeed); b |= IsFresh(lfSeed[p.index]) != IsFresh(lfSeed[q.index]); } if (a) sw++; if (b) sn++; }
+                Debug.Log($"[city] one road, one age: new asphalt on {100 * now / System.Math.Max(1, all):0} % of the road length ({100 * was / System.Math.Max(1, all):0} % before); nodes where one road changes its asphalt {sn} ({sw} before)");
             }
         }
     }

@@ -358,7 +358,8 @@ namespace PSXRacing.City
             if (crosswalkAt == null || !crosswalkAt.TryGetValue(((long)e.index << 1) | (e.b == node ? 1L : 0L), out int ci)) return 0f;
             // DOT-2: a narrow (6 ft) crosswalk's bar stands nearer: this crosswalk's own
             if (!CityMeshes.DotMarksOn) return CrossStopBackM;   // (INTEG-2) off: the constant as before (the arc difference differs in the last bit: it moved paint and kerbs)
-            var c = crosswalks[ci]; return Mathf.Abs(c.sStop - c.sNear) + CrossInsetM;
+            var c = crosswalks[ci]; if (CityMeshes.CrossPlanOn) return Mathf.Max(0.6f, (e.a == node ? c.sStop : e.length - c.sStop) - trims.TrimAt(e, node));   // (from the arm's own mouth to the bar: the crosswalk need not stand right at that mouth; the arrows and ONLY follow it)
+            return Mathf.Abs(c.sStop - c.sNear) + CrossInsetM;
         }
 
         /// <summary>Does this arm take a crosswalk: a street (not a freeway

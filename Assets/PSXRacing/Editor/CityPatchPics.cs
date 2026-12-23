@@ -49,6 +49,22 @@ namespace PSXRacing.EditorTools
             catch (Exception ex) { Debug.LogWarning("[P7P] texture " + t.name + ": " + ex.Message); x = null; }
             texOf[t] = x; return x;
         }
+        static readonly List<Vector2> atPts = new List<Vector2>(); static readonly List<(int k, float y, string who)> atWho = new List<(int, float, string)>();
+        /// <summary>P7P_AT: who laid a triangle over one of the points (the builder's call chain).</summary>
+        static void AtHook(object bucket, List<int> tl, int t0)
+        {
+            var v = CityMeshes.ProvVerts(bucket); if (v == null || tl == null) return; var o = CityMeshes.ProvTileOrigin; string who = null;
+            for (int i = t0; i + 2 < tl.Count; i += 3)
+            {
+                if (tl[i] >= v.Count || tl[i + 1] >= v.Count || tl[i + 2] >= v.Count) continue; var a = v[tl[i]] + o; var b = v[tl[i + 1]] + o; var c = v[tl[i + 2]] + o;
+                for (int k = 0; k < atPts.Count; k++)
+                {
+                    var p = atPts[k]; float den = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z); if (Mathf.Abs(den) < 1e-9f) continue; float wb = ((p.x - a.x) * (c.z - a.z) - (c.x - a.x) * (p.y - a.z)) / den, wc = ((b.x - a.x) * (p.y - a.z) - (p.x - a.x) * (b.z - a.z)) / den; if (wb < 0f || wc < 0f || wb + wc > 1f) continue;
+                    if (who == null) { var st = new System.Diagnostics.StackTrace(1, false); var sb = new StringBuilder(); int got = 0; for (int f = 0; f < st.FrameCount && got < 7; f++) { var m = st.GetFrame(f).GetMethod(); string tn = m?.DeclaringType?.Name ?? ""; if (tn == "Bucket" || tn == "CityPatchPics") continue; sb.Append(m?.Name ?? "?").Append(" < "); got++; } who = sb.ToString(); }
+                    atWho.Add((k, a.y + wb * (b.y - a.y) + wc * (c.y - a.y), who));
+                }
+            }
+        }
         static void Take(List<Tr> into, Mesh m, int sub, Vector3 o, Tex tex, Color32 flat, string nm = "")
         {
             var v = m.vertices; var uv = m.uv; bool hu = uv != null && uv.Length == v.Length; var t = m.GetTriangles(sub);
@@ -135,17 +151,30 @@ namespace PSXRacing.EditorTools
                 float back = float.TryParse(Environment.GetEnvironmentVariable("P7P_EYE"), NumberStyles.Float, inv, out float bk) ? bk : 22f;
                 var map = CityMap.Get(); var go = new GameObject("~p7p"); var world = go.AddComponent<CityWorld>(); world.EnsureRing(Vector3.zero, 0); world.DropAll(); var trims = world.NodeTrims; var kit = CityKit.Get(); var none = new Dictionary<long, List<CityBuildings.B>>();
                 Material Mat(int slot) => kit != null && kit.slots != null && slot >= 0 && slot < kit.slots.Length ? kit.slots[slot] : null;
+                // P7P_NOSES=<file>: every median row at the patched junctions, as the medians' builder reads it (P7P_PART=k/n: a share of the tiles)
+                string nf = Environment.GetEnvironmentVariable("P7P_NOSES");
+                if (!string.IsNullOrEmpty(nf))
+                {
+                    CityMeshes.SurveyPatchOn = true; CityMeshes.OnePaveReset(); var kn = (Environment.GetEnvironmentVariable("P7P_PART") ?? "0/1").Split('/'); int pk = int.Parse(kn[0], inv), pn = int.Parse(kn[1], inv); float T = CityMeshes.TileSize;
+                    using (var w = new StreamWriter(nf))
+                    {
+                        CityMeshes.MsTrace = s => w.WriteLine(s); var tiles = CityMeshes.SpNoseTiles(map); Debug.Log($"[P7P] {tiles.Count} tiles with medians at patched junctions");
+                        for (int i = tiles.Count * pk / pn; i < tiles.Count * (pk + 1) / pn; i++) { var lo = new Vector2(tiles[i].x * T, tiles[i].y * T); w.WriteLine(string.Format(inv, "TILE {0} {1}", tiles[i].x, tiles[i].y)); CityMeshes.MsSolveForTools(map, trims, lo, lo + Vector2.one * T); }
+                        CityMeshes.MsTrace = null;
+                    }
+                }
                 foreach (var stS in (Environment.GetEnvironmentVariable("P7P_STATES") ?? "off,on").Split(','))
                 {
                     bool on = stS.Trim() == "on"; CityMeshes.SurveyPatchOn = on; CityMeshes.OnePaveReset(); var cache = new Dictionary<long, List<Tr>>();
                     List<Tr> Tile(int tx, int tz)
                     {
-                        long key = ((long)tx << 32) ^ (uint)tz; if (cache.TryGetValue(key, out var l)) return l; l = new List<Tr>(); var tm = CityMeshes.Build(map, trims, none, tx, tz);
+                        long key = ((long)tx << 32) ^ (uint)tz; if (cache.TryGetValue(key, out var l)) return l; l = new List<Tr>(); if (atPts.Count > 0) CityMeshes.ProvHook = AtHook; var tm = CityMeshes.Build(map, trims, none, tx, tz); CityMeshes.ProvHook = null;
                         if (tm != null)
                         {
                             if (tm.ground != null) for (int s = 0; s < tm.ground.subMeshCount && s < tm.groundSlots.Length; s++) Take(l, tm.ground, s, tm.origin, TexOf(Mat((int)tm.groundSlots[s])), tm.groundSlots[s] == CityMeshes.Slot.Ground ? new Color32(92, 112, 60, 255) : new Color32(150, 145, 130, 255), "ground " + tm.groundSlots[s]);
                             if (tm.roads != null) for (int s = 0; s < tm.roads.subMeshCount && s < tm.roadSlots.Length; s++) Take(l, tm.roads, s, tm.origin, TexOf(Mat((int)tm.roadSlots[s])), new Color32(60, 60, 60, 255), "road " + tm.roadSlots[s]);
                             void Flat(Mesh m, Color32 c, string nm = "other") { if (m != null) for (int s = 0; s < m.subMeshCount; s++) Take(l, m, s, tm.origin, null, c, nm); }
+                            var fu = CitySignals.Build(map, trims, none, tm, null, tx, tz).mesh; if (fu != null) { var fv = fu.vertices; var fc = fu.colors32; var ft = fu.triangles; for (int i = 0; i + 2 < ft.Length; i += 3) if (CitySignals.IsPaint(fc[ft[i]])) l.Add(new Tr { a = fv[ft[i]] + tm.origin, b = fv[ft[i + 1]] + tm.origin, c = fv[ft[i + 2]] + tm.origin, flat = new Color32(225, 225, 222, 255), nm = "junction paint" }); }
                             Flat(tm.kerbs, new Color32(186, 182, 172, 255), "kerb"); Flat(tm.barriers, new Color32(160, 160, 155, 255)); Flat(tm.structure, new Color32(172, 168, 158, 255)); Flat(tm.banks, new Color32(120, 104, 80, 255));
                         }
                         cache[key] = l; return l;
@@ -153,7 +182,7 @@ namespace PSXRacing.EditorTools
                     // P7P_AT=x,z;x,z : what lies there, from the top down (surface, height, the triangle's corners from the point), and a close picture
                     foreach (var at in (Environment.GetEnvironmentVariable("P7P_AT") ?? "").Split(new[] { ';', '|' }, StringSplitOptions.RemoveEmptyEntries))
                     {
-                        var q = at.Split(','); var p = new Vector2(float.Parse(q[0], inv), float.Parse(q[1], inv)); float T = CityMeshes.TileSize; var L = new List<Tr>();
+                        var q = at.Split(','); var p = new Vector2(float.Parse(q[0], inv), float.Parse(q[1], inv)); atPts.Clear(); atWho.Clear(); atPts.Add(p); cache.Clear(); float T = CityMeshes.TileSize; var L = new List<Tr>();
                         for (int tz = Mathf.FloorToInt((p.y - 12f) / T); tz <= Mathf.FloorToInt((p.y + 12f) / T); tz++) for (int tx = Mathf.FloorToInt((p.x - 12f) / T); tx <= Mathf.FloorToInt((p.x + 12f) / T); tx++) L.AddRange(Tile(tx, tz));
                         Top(L, p, 0.012f, 1600, 900, Path.Combine(dir, string.Format(inv, "at_{0:0}_{1:0}.ppm", p.x, p.y))); var hit = new List<(float y, string s)>();
                         foreach (var t in L)
@@ -161,7 +190,7 @@ namespace PSXRacing.EditorTools
                             float den = (t.b.x - t.a.x) * (t.c.z - t.a.z) - (t.c.x - t.a.x) * (t.b.z - t.a.z); if (Mathf.Abs(den) < 1e-9f) continue; float wb = ((p.x - t.a.x) * (t.c.z - t.a.z) - (t.c.x - t.a.x) * (p.y - t.a.z)) / den, wc = ((t.b.x - t.a.x) * (p.y - t.a.z) - (p.x - t.a.x) * (t.b.z - t.a.z)) / den, wa = 1f - wb - wc;
                             if (wa < 0f || wb < 0f || wc < 0f) continue; float y = wa * t.a.y + wb * t.b.y + wc * t.c.y; hit.Add((y, string.Format(inv, "{0} {1} y {2:0.000} [({3:0.00},{4:0.00}) ({5:0.00},{6:0.00}) ({7:0.00},{8:0.00})]", t.nm, den < 0f ? "up" : "down", y, t.a.x - p.x, t.a.z - p.y, t.b.x - p.x, t.b.z - p.y, t.c.x - p.x, t.c.z - p.y)));
                         }
-                        hit.Sort((x, y) => y.y.CompareTo(x.y)); log.AppendLine(string.Format(inv, "AT {0:0.0},{1:0.0}", p.x, p.y)); foreach (var h in hit) log.AppendLine("  " + h.s);
+                        hit.Sort((x, y) => y.y.CompareTo(x.y)); log.AppendLine(string.Format(inv, "AT {0:0.0},{1:0.0}", p.x, p.y)); foreach (var h in hit) log.AppendLine("  " + h.s); foreach (var w in atWho) log.AppendLine(string.Format(inv, "  laid y {0:0.000} by {1}", w.y, w.who)); atPts.Clear();
                     }
                     foreach (var ns in (Environment.GetEnvironmentVariable("P7P_NODES") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
                     {
