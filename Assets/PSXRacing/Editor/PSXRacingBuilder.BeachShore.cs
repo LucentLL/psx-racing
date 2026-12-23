@@ -16,12 +16,13 @@ namespace PSXRacing.EditorTools
     ///    15 m there), each vertex carrying its distance from the waterline and the way out (TEXCOORD2), so PSXSurf.cginc
     ///    can stand real waves on it; the sea's own cells under it are left out;
     ///  - the beach's sand (PSX/Lit _Shore 2) is wet by the same waves on the same clock.
-    /// PSX_BEACH_SHORE=0: the bake's shore as before, no strip. A scene build; the LAB row "beachshore" says which.
+    /// Only a scene build with PSX_BEACH_SHORE=1 has it (OFF until its pictures are approved); without it the bake's shore
+    /// as before, no strip. The LAB row "beachshore" says which.
     /// </summary>
     public static partial class PSXRacingBuilder
     {
         internal const string SurfObjectName = "SeaSurf";
-        static bool BeachShoreWanted => System.Environment.GetEnvironmentVariable("PSX_BEACH_SHORE") != "0";
+        static bool BeachShoreWanted => System.Environment.GetEnvironmentVariable("PSX_BEACH_SHORE") == "1";
         static bool beachShoreOn;
         /// <summary>Per NEAR cell: metres inland of the ocean's still waterline (minus: out to sea), smoothed.</summary>
         static float[] beachShoreS;
