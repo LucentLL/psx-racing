@@ -530,7 +530,7 @@ namespace PSXRacing.City
             var o = tileOrigin;
             foreach (var pc in pieces)
             {
-                if (ClipAreaOn && nearRoad && RailInRoad(pc)) continue;
+                if (ClipAreaOn && nearRoad && RailInRoad(pc)) { RailInRoadTrace?.Invoke(pc[0], LcArea(pc)); continue; }
                 var cen = Vector3.zero; foreach (var v in pc) cen += v; cen /= pc.Count;
                 bool paved = railEarthPaved >= 0 ? railEarthPaved == 1 : railMap != null && PavedAt(railMap, cen.x, cen.z);
                 var bk = railEarth[paved ? 1 : 0];
@@ -562,6 +562,7 @@ namespace PSXRacing.City
         }
         /// <summary>(MEDIANS-1222) A small piece of earth with the roads' plan on every side: a chink between two of the plan's bands, under the asphalt. The old sum of a piece's
         /// area lost these with the good ones; its faces up to the road's edge would stand as a small grey triangle on the lane (Killian Farm Road).</summary>
+        public static System.Action<Vector3, float> RailInRoadTrace;
         static bool RailInRoad(List<Vector3> pc)
         {
             if (LcArea(pc) > 0.5f) return false;

@@ -35,13 +35,14 @@ namespace PSXRacing.EditorTools
                 Vector3 near = Vector3.zero; if (FcEnv("PSX_MC_NEAR") != null) { var q = FcEnv("PSX_MC_NEAR").Split(','); near = new Vector3(float.Parse(q[0], inv), float.Parse(q[1], inv), float.Parse(q[2], inv)); }
                 var race = new HashSet<int>(); foreach (var r in map.routes) foreach (int e in r.edges) race.Add(e);
                 if (FcEnv("PSX_MC_RACE") != null) foreach (var l in File.ReadAllLines(FcEnv("PSX_MC_RACE"))) if (int.TryParse(l, out int re)) race.Add(Math.Abs(re));   // (the stages, loops and checkpoint races of tools/city: routes.py)
-                var tiles = new SortedSet<(int tz, int tx)>();
+                var tiles = new SortedSet<(int tz, int tx)>(); bool rail = FcEnv("PSX_MC_RAIL") == "1"; var trk = new HashSet<(int, int)>(); if (rail) { var seg = new List<(Vector2 a, Vector2 b)>(); CityRail.TracksNear(Vector2.one * -60000f, Vector2.one * 60000f, seg); foreach (var (a, b) in seg) { int m = Mathf.Max(1, Mathf.CeilToInt((b - a).magnitude / 4f)); for (int i = 0; i <= m; i++) { var q = Vector2.Lerp(a, b, (float)i / m); for (int dj = -2; dj <= 2; dj++) for (int di = -2; di <= 2; di++) trk.Add((Mathf.FloorToInt(q.x / 10f) + di, Mathf.FloorToInt(q.y / 10f) + dj)); } } Console.WriteLine($"[CA] {seg.Count} pieces of track"); } int chinks = 0; float chinkM2 = 0f; var chinkAt = new List<string>();   // (rail: only the tiles where a road runs within 20 m of a track)
                 foreach (var e in map.edges)
                 {
                     if (e.tunnel) continue;
                     for (float s = 0f; ; s += 16f)
                     {
                         var p = e.PointAt(Mathf.Min(s, e.length)); int tz = Mathf.FloorToInt(p.y / T), tx = Mathf.FloorToInt(p.x / T);
+                        if (rail && !trk.Contains((Mathf.FloorToInt(p.x / 10f), Mathf.FloorToInt(p.y / 10f)))) { if (s >= e.length) break; continue; }
                         if (((tz / 3) % pn + pn) % pn == pk && (near.z <= 0f || (p - new Vector2(near.x, near.y)).sqrMagnitude < near.z * near.z)) tiles.Add((tz, tx));
                         if (s >= e.length) break;
                     }
@@ -66,7 +67,7 @@ namespace PSXRacing.EditorTools
                     if (tz != row) { row = tz; foreach (var k in cache.Keys.ToList()) if ((int)(uint)(k & 0xffffffff) < tz - 2) cache.Remove(k); Console.WriteLine($"[CA] row {tz}: {built} built, {again} differ, {clock.Elapsed.TotalSeconds:0} s"); }
                     long key = ((long)tx << 32) ^ (uint)tz; var A = At((tx + 0.5f) * T, (tz + 0.5f) * T);
                     var (hn, hm) = heard[key]; if (A == null || hn == 0) continue; lost += hn; lostM2 += hm; again++;
-                    CityMeshes.ClipAreaOn = true; var B = Make(tx, tz); CityMeshes.ClipAreaOn = false; if (B == null) continue;
+                    CityMeshes.RailInRoadTrace = (p, a) => { lock (gate) { chinks++; chinkM2 += a; if (a >= 0.02f) chinkAt.Add(string.Format(inv, "{0:0.0}:{1:0.0} {2:0.00}", p.x, p.z, a)); } }; CityMeshes.ClipAreaOn = true; var B = Make(tx, tz); CityMeshes.ClipAreaOn = false; CityMeshes.RailInRoadTrace = null; if (B == null) continue;
                     McTile AtB(float x, float z) => Mathf.FloorToInt(x / T) == tx && Mathf.FloorToInt(z / T) == tz ? B : At(x, z);
                     var ha = new Dictionary<(int, int, int, int, int, int, int, int, int, int), int>(); foreach (var q in A.tri) { var k = Key(q); ha.TryGetValue(k, out int c); ha[k] = c + 1; }
                     var onlyB = new List<McTri>(); foreach (var q in B.tri) { var k = Key(q); if (ha.TryGetValue(k, out int c) && c > 0) ha[k] = c - 1; else onlyB.Add(q); }
@@ -119,7 +120,7 @@ namespace PSXRacing.EditorTools
                 string name = $"clip_{tag}{(part != null ? "_p" + pk : "")}"; File.WriteAllText(Path.Combine(dir, name + ".tsv"), o.ToString());
                 string S = string.Format(inv, "{0} tiles, {1} of them differ; pieces of 0.01 m2 and more the old sum threw away while cutting: {2}, {3:0} m2 ({4:0} s)\n", tiles.Count, again, lost, lostM2, clock.Elapsed.TotalSeconds);
                 foreach (var k in sum.OrderBy(k => k.Key)) S += string.Format(inv, "{0}: {1} places, {2:0.0} m2; on race routes {3}, {4:0.0} m2\n", k.Key, k.Value.n, k.Value.m2, k.Value.race, k.Value.raceM2);
-                File.WriteAllText(Path.Combine(dir, name + ".txt"), S); Console.WriteLine("[CA] " + S); Debug.Log("[CA] " + S);
+                S += string.Format(inv, "chinks of bank earth under a road left out: {0}, {1:0.0} m2; of 0.02 m2 and more: {2}\n", chinks, chinkM2, string.Join(" | ", chinkAt.Take(60))); File.WriteAllText(Path.Combine(dir, name + ".txt"), S); Console.WriteLine("[CA] " + S); Debug.Log("[CA] " + S);
             }
             catch (Exception ex) { Debug.LogError("[CA] FAILED " + ex); code = 1; }
             CityMeshes.ClipAreaOn = was; CityMeshes.ClipAreaTrace = null; McWhole = false; UnityEngine.Object.DestroyImmediate(go); if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
