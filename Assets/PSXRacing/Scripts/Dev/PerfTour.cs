@@ -301,6 +301,8 @@ namespace PSXRacing
             env.AppendLine("save " + saveCost);
             Post("env.txt", env.ToString());
             Say("free roam up: " + env.ToString().Replace("\n", " | "));
+            // (STARTSIDE 12-22) &spawnpic=1: where free roam puts the player, untouched, once the city round it is up
+            if (ShotLink.Query(Request() ?? "", "spawnpic") == "1") { yield return SpawnPicture(mode); routesArg = ""; }
             // (traffic faults 11-30) &hits=1: every hit the player's responder counts in free roam, from the moment it is up
             bool freeHits = ShotLink.Query(Request() ?? "", "hits") == "1";
             if (freeHits)

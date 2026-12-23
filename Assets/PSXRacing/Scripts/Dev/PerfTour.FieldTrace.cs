@@ -521,6 +521,72 @@ namespace PSXRacing
             ftb = null;
         }
 
+        /// <summary>(STARTSIDE 12-22) Free roam's start: the car held where the game put it until the tiles and trees are up.</summary>
+        System.Collections.IEnumerator SpawnPicture(City.CityMode mode)
+        {
+            var pc = mode.player;
+            var input = pc.GetComponent<PlayerCarInput>();
+            if (input != null) { input.inputEnabled = false; input.enabled = false; }
+            var cam = Camera.main; var warm = new RenderTexture(640, 344, 32); warm.Create(); apCam = cam; apRT = warm;
+            float t0 = Time.realtimeSinceStartup;
+            while (Time.realtimeSinceStartup - t0 < 90f)
+            {
+                pc.throttleInput = 0f; pc.brakeInput = 1f;
+                if (mode.world.LiveTiles >= 25 && mode.world.TreesPending == 0 && !mode.world.TreeJobOpen && Time.realtimeSinceStartup - t0 > 20f) break;
+                Pump(); yield return null;
+            }
+            StartPictures("freeroam", new[] { pc });
+            apRT = null; warm.Release();
+        }
+
+        /// <summary>(STARTSIDE 12-22) Three pictures of the cars where they stand, with no frame between them: the game's own
+        /// camera, one behind and above the last car, one straight above; and a line for each car: its road, and how far
+        /// right of that road's middle it stands (the double yellow of a two-way street).</summary>
+        void StartPictures(string id, IEnumerable<CarController> cars)
+        {
+            var list = new List<CarController>();
+            if (cars != null) foreach (var c in cars) if (c != null && c.gameObject.activeInHierarchy) list.Add(c);
+            var cam = Camera.main;
+            if (list.Count == 0 || cam == null) { Say("START " + id + ": no cars or no camera"); return; }
+            var map = City.CityMap.Get();
+            var sb = new StringBuilder("START " + id + ": " + list.Count + " cars");
+            foreach (var c in list)
+            {
+                var p = c.transform.position; var f = Flat(c.transform.forward);
+                if (map == null || !map.NearestRoadPoint(new Vector2(p.x, p.z), 60f, true, out int ei, out float s, out _)) { sb.Append(" | " + c.name + ": no road"); continue; }
+                var e = map.edges[ei]; var q = e.PointAt(s); var t2 = e.TangentAt(s);
+                var right = Vector3.Cross(Vector3.up, f);
+                float off = Vector3.Dot(p - new Vector3(q.x, p.y, q.y), right);
+                bool along = f.x * t2.x + f.z * t2.y > 0f;
+                sb.Append(" | " + c.name + ": " + off.ToString("+0.0;-0.0", FtCI) + " m on " + e.name + (e.oneway ? along ? " (one-way, with it)" : " (ONE-WAY, AGAINST IT)" : off > 0f ? " (two-way, right half)" : " (two-way, ONCOMING HALF)") +
+                          ", " + (along ? s : e.length - s).ToString("0", FtCI) + " m past a junction, " + (along ? e.length - s : s).ToString("0", FtCI) + " m to the next");
+            }
+            Say(sb.ToString()); Post(id + "_start.txt", sb.ToString().Replace(" | ", "\n"));
+
+            var head = Flat(list[0].transform.forward); var mid = Vector3.zero;
+            float lo = float.MaxValue, hi = float.MinValue;
+            foreach (var c in list) mid += c.transform.position / list.Count;
+            foreach (var c in list) { float a = Vector3.Dot(c.transform.position - mid, head); lo = Mathf.Min(lo, a); hi = Mathf.Max(hi, a); }
+            const int W = 1916, H = 1027;
+            var rt = new RenderTexture(W, H, 32, RenderTextureFormat.Default) { antiAliasing = 1 };
+            var screen = new RenderTexture(W, H, 0, RenderTextureFormat.Default) { antiAliasing = 1 };
+            rt.Create(); screen.Create();
+            var outp = cam.GetComponent<PSXCameraOutput>();
+            Material blit = outp != null && outp.display != null && outp.display.material != null ? new Material(outp.display.material) : null;
+            var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
+            var ct = cam.transform; var wasP = ct.position; var wasR = ct.rotation; float wasF = cam.fieldOfView;
+            for (int v = 0; v < 3; v++)
+            {
+                if (v == 1) { var at = mid + head * (lo - 13f) + Vector3.up * 6.5f; ct.SetPositionAndRotation(at, Quaternion.LookRotation(mid + head * Mathf.Min(hi, lo + 24f) - at)); cam.fieldOfView = 55f; }
+                if (v == 2) { ct.SetPositionAndRotation(mid + Vector3.up * Mathf.Max(34f, (hi - lo) * 1.15f), Quaternion.LookRotation(Vector3.down, Vector3.Cross(Vector3.up, head))); cam.fieldOfView = 55f; }
+                Capture(cam, rt, screen, blit, tex, W, H);
+                var png = tex.EncodeToPNG();
+                PSXPerfTour_Post(tag + "_" + id + "_start_" + (v == 0 ? "game" : v == 1 ? "behind" : "above") + ".png", png, png.Length);
+            }
+            ct.SetPositionAndRotation(wasP, wasR); cam.fieldOfView = wasF;
+            rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
+        }
+
         int raceSeed = -1; float raceScale = 1f;
         /// <summary>(STARTSIDE 12-22) RIVAL RULES RACE BY RACE IN ONE PROCESS: a stage named "BlueRidge@PST:2" races with the
         /// rules whose letters it names (P patch grip, S side by side, T traction; "BlueRidge@-" with none) and seed 2; its
