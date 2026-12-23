@@ -3860,6 +3860,9 @@ Shader "PSX/Lit"
                     float dayG = lerp(rbDayGain, 1.0, saturate(_PSXNight / 0.75));
                     sunIn *= dayG; ambIn *= dayG;
                 }
+                // (bldgmtn 12-22) a mountain town's wall the sun only grazes (under ~9 degrees) leaves the sun by degrees: such a wall runs
+                // along its own shadow map's texels and stood in upright dark stripes. Only the towns' materials (_NightVtx 2), only walls
+                if (_NightVtx > 1.5 && abs(Ngeo.y) < 0.35) sunIn *= smoothstep(0.03, 0.16, geoNdl);
             #endif
             #ifdef PSX_ROCKFACE
                 sunIn *= rkSun;
