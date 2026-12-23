@@ -51,6 +51,13 @@ namespace PSXRacing.City
         /// (LANES-4) decided per road between junctions in the plan, so a line never starts or stops at a plain joint.</summary>
         public static int SurveyKeepEdge(CityMap.Edge e) => SurveyLanesOn && slKeep != null && e.index < slKeep.Length ? slKeep[e.index] : 0;
 
+        static readonly Dictionary<int, float> slTurnM = new Dictionary<int, float>(256);
+        static readonly Dictionary<int, List<(bool forward, bool left, float s0, float s1)>> slBays = new Dictionary<int, List<(bool, bool, float, float)>>(16);
+        static int TurnKey(int e, bool forward, bool left) => (e << 2) | (forward ? 1 : 0) | (left ? 2 : 0);
+        /// <summary>(LANES-6) How far back from its stop line the turn lane that ends at this end of e runs solid in the photograph (0: not known).</summary>
+        static float SurveyTurnSolid(CityMap.Edge e, bool forward, bool left) => slTurnM.TryGetValue(TurnKey(e.index, forward, left), out float m) ? m : 0f;
+        /// <summary>(LANES-6) The turn bays that end inside e (a drive the map has not got), as photographed; null: none.</summary>
+        static List<(bool forward, bool left, float s0, float s1)> SurveyBays(CityMap.Edge e) => SurveyLanesOn && slBays.TryGetValue(e.index, out var l) ? l : null;
         static byte[] slHold;
         /// <summary>(LANES-6) The plan itself holds the lanes where a run is re-anchored at this end (0 a, 1 b): no second shift.</summary>
         public static bool SurveyHoldsRun(CityMap.Edge e, int end) => SurveyLanesOn && slHold != null && e.plan != null && e.index < slHold.Length && (slHold[e.index] & (end == 0 ? 1 : 2)) != 0;
@@ -93,6 +100,15 @@ namespace PSXRacing.City
                         slN[e] = r.ReadUInt16(); slS0[e] = r.ReadSingle();
                         for (int k = 0; k < slN[e] + 2; k++) { L.Add(r.ReadInt16()); R.Add(r.ReadInt16()); S.Add(r.ReadInt16()); }
                     }
+                    // (LANES-6) after the edges: how far a turn lane's line runs solid, and bays that end inside a piece of road, both as photographed
+                    slTurnM.Clear(); slBays.Clear();
+                    if (r.BaseStream.Position + 8 <= r.BaseStream.Length && new string(r.ReadChars(4)) == "TRNS")
+                        for (int k = r.ReadInt32(); k > 0; k--)
+                        {
+                            int e = r.ReadInt32(); byte traffic = r.ReadByte(), side = r.ReadByte(), kind = r.ReadByte(); float a0 = r.ReadSingle(), a1 = r.ReadSingle();
+                            if (kind == 0) slTurnM[TurnKey(e, traffic == 0, side == 0)] = a1;
+                            else { if (!slBays.TryGetValue(e, out var bl)) slBays[e] = bl = new List<(bool, bool, float, float)>(2); bl.Add((traffic == 0, side == 0, a0, a1)); }
+                        }
                     slL = L.ToArray(); slR = R.ToArray(); slSh = S.ToArray();
                     slEdges = ne;
                 }
@@ -424,6 +440,7 @@ namespace PSXRacing.City
                 var sj = new System.Text.StringBuilder(); JoinShiftList.Sort();
                 foreach (var q in JoinShiftList) sj.Append(q.e).Append('\t').Append(q.end).Append('\t').Append(q.shift.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
                 System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("PSX_SL_JOINS"), sj.ToString());
+                JoinShiftList.Clear();   // the line model is built more than once a run: the file holds the last build's, each shift once
             }
             var clock = System.Diagnostics.Stopwatch.StartNew();
             string fadeTo = System.Environment.GetEnvironmentVariable("PSX_SL_FADE"); var fade = string.IsNullOrEmpty(fadeTo) ? null : new System.Text.StringBuilder("edge\tlen\ts0\ts1\town\tplan\tlost\ttag\tname\n");

@@ -58,6 +58,7 @@ DIV_NARROW_M, DIV_MAX_M, DIV_SHIFT_M, DIV_OUT_M = 1.8, 9.0, 3.0, 4.5
 ONE_PLACE = os.environ.get('LP_ONEPLACE', '1') != '0'      # (LANES-6, 12-23) pieces of one lane count share one offset (0: as before)
 BULGE = os.environ.get('LP_BULGE', '1') != '0'             # (LANES-6) one side's bulge does not move the lanes (0: as before)
 BULGE_M = 100.0
+POCKETS = os.environ.get('LP_POCKETS', '')              # PHOTOLANES' table of turn pockets (photolanes_pockets.tsv)
 JOINS = os.environ.get('LP_JOINS', '')                  # the game's list of shifts at joints (edge, end, metres): the plan carries the lanes there
 HOLD_RUNS = os.environ.get('LP_HOLDRUNS', '1') != '0'      # (LANES-6) the plan carries the lanes where a run is re-anchored at a junction (0: as before)
 GAIN_RUN_M = 150.0
@@ -845,27 +846,26 @@ def main(today=frozenset(), sourced=None):
     # side): it lists each shift itself (PSX_SL_JOINS=<file> on a run with the switch on; LP_JOINS), and the plan takes over exactly those
     # at its own joints, not at the splits. JE is each piece's step against its road's first one: the lanes are smoothed in A = shift + JE,
     # their real place, so a lane that opens on one side is no bend.
-    JE = defaultdict(float); joinHeld = set(); heldBy = {}          # heldBy: (ci, end) -> the edge ends the game leaves alone there
+    JE = defaultdict(float); STEPS = defaultdict(list); heldBy = {} # heldBy: (ci, end) -> the edge ends the game leaves alone there
+    def lay_steps(ci):
+        d_ = {eb: v for eb, v, ks_ in STEPS[ci]}; j_ = 0.0
+        for ei, _ in chains[ci]: j_ += d_.get(ei, 0.0); JE[ei] = j_
     if HOLD_RUNS and JOINS:
         js = defaultdict(float)
-        for ln_ in open(JOINS):
+        for ln_ in sorted(set(open(JOINS))):                         # (a list written by several builds of the line model has each shift several times)
             q = ln_.split('\t')
             if len(q) == 3 and abs(float(q[2])) > 0.02: js[int(q[0]), int(q[1])] += float(q[2])
         for ci, ch in enumerate(chains):
             if ci not in base: continue
-            j_ = 0.0
             for (ea, fa), (eb, fb) in zip(ch, ch[1:]):
                 n = edges[ea]["b"] if fa else edges[ea]["a"]; ka, kb = (ea, 1 if fa else 0), (eb, 0 if fb else 1)
                 if (ka in js or kb in js) and n not in spltNodes and not edges[ea]["bridge"] and not edges[eb]["bridge"]:
-                    j_ += (js.get(ka, 0.0) if fa else -js.get(ka, 0.0)) - (js.get(kb, 0.0) if fb else -js.get(kb, 0.0))
-                    joinHeld |= {k for k in (ka, kb) if k in js}
-                JE[eb] = j_
+                    STEPS[ci].append((eb, (js.get(ka, 0.0) if fa else -js.get(ka, 0.0)) - (js.get(kb, 0.0) if fb else -js.get(kb, 0.0)), {k for k in (ka, kb) if k in js}))
+            lay_steps(ci)
             for end in (0, 1):
                 e_i, e_f = ch[0] if end == 0 else ch[-1]; n = node_of(ci, end); k = (e_i, 0 if edges[e_i]["a"] == n else 1)
                 if k not in js or n in spltNodes or edges[e_i]["bridge"] or PART[ci, end][0] == "free" and deg[n] < 3: continue
                 HELD[ci, end] = js[k] if e_f else -js[k]; heldBy[ci, end] = {k}
-        stats["re-anchored runs: joints inside a road"] = len(joinHeld)
-
     SHORT_M, NODE_HOLD_M = 30.0, 26.0        # (the hold: past the longest junction trim, so the lanes stand straight in the mouth)
     raw_shift, Xs = {}, {}
     for ci, ch in enumerate(chains):
@@ -974,7 +974,7 @@ def main(today=frozenset(), sourced=None):
     stats["samples: lanes kept off the other carriageway"] = cut_sh
 
     def into_sign(end): return 1.0 if end == 1 else -1.0       # a chain-frame value (+ left along the chain) in the frame of travel INTO the node
-    for pass_ in range(8):
+    for pass_ in range(12):
         pins = defaultdict(dict)
         for (ci, end), part in PART.items():
             if ci not in raw_shift: continue
@@ -1001,7 +1001,7 @@ def main(today=frozenset(), sourced=None):
             if ei not in where: return
             ci, xa, xb = where[ei]; x_ = xa if endA else xb; d = 1.0 if (xb > xa) == endA else -1.0
             a_, b_ = sorted((x_ - 8.0 * d, x_ + L * d)); HOLDZ[ci].append((a_, b_, v if v is None else v + JE[ei]))
-        heldRec = joinHeld | {q for me in HELD for q in heldBy[me]}
+        heldRec = {q for S_ in STEPS.values() for s_ in S_ for q in s_[2]} | {q for me in HELD for q in heldBy[me]}
         for ei, end, taper, ln in taprRec:
             if not taper and (ei, end) in heldRec: continue
             if 0 <= ei < ne and newProf[ei] == edges[ei]["prof"]: zone(ei, end == 0, ln + 6.0)
@@ -1076,19 +1076,21 @@ def main(today=frozenset(), sourced=None):
                 if e1 or r1: spans.append((None, 0, v_, e1[0] if e1 else None, e1[1] if e1 else 0, HELD.get((ci, 1), 0.0) + JE[chains[ci][-1][0]], k_ * max(0.0, x0 - hb - b_))); who.append(((ci, 1),))
         stats["lanes' places at junctions still too close (m)"] = relax(sval.get, sval.__setitem__, spans)
         # a run that has no room for its bend between two fixed places stays the game's own (its shift runs on through the next pieces)
-        drop_ = set()
+        drop_ = set(); dropS = set()
         for (va, sa, fa, vb, sb, fb, lim_), w_ in zip(spans, who):
             a_ = sa * sval[va] + fa if va is not None else fa; b_ = sb * sval[vb] + fb if vb is not None else fb
             if abs(a_ - b_) > lim_ + 0.10:
                 q_ = [me for me in w_ if abs(HELD.get(me, 0.0)) > 0.05]
                 if q_: drop_.add(max(q_, key=lambda me: abs(HELD[me])))
-        if drop_ and pass_ < 7:
+                elif STEPS[w_[0][0]]: dropS.add(w_[0][0])
+        if (drop_ or dropS) and pass_ < 11:
             for me in drop_: HELD.pop(me); heldBy.pop(me); stats["re-anchored runs left to the game (no room for the bend)"] += 1
+            for ci in dropS: STEPS[ci].remove(max(STEPS[ci], key=lambda q: abs(q[1]))); lay_steps(ci); stats["re-anchored runs: joints inside a road left to the game (no room)"] += 1
             continue
         for me, (key, sg_) in svar.items(): pins[me[0]][me[1]] = sg_ * sval[key] + HELD.get(me, 0.0)
         break
 
-    stats["re-anchored runs held by the plan"] = len(HELD)
+    stats["re-anchored runs held by the plan"] = len(HELD); stats["re-anchored runs: joints inside a road"] = sum(len(v) for v in STEPS.values())
     for ci in raw_shift:                                            # from here on in A, the lanes' real place (JE), and back at the end
         if 1 in pins[ci]: pins[ci][1] += JE[chains[ci][-1][0]]
 
@@ -1372,6 +1374,32 @@ def main(today=frozenset(), sourced=None):
             buf += struct.pack("<BBB", frm, to, kfl & 40) + set_; continue
         buf += struct.pack("<BBB", frm, to, 1 | kfl) + set_ + struct.pack("<Hf", n, s0)
         for kn in knots: buf += struct.pack("<hhh", *kn)
+    # (LANES-6, 12-23) after the edges, where a photograph shows how far a turn lane's solid line runs: "TRNS", their number, and for each
+    # int32 edge, uint8 traffic (0 a->b, 1 b->a), uint8 side (0 left, 1 right), uint8 kind, float s0, float s1:
+    #   kind 0: a lane that turns at that traffic's own junction, solid for s1 metres back from its stop line (it may run back over further edges);
+    #   kind 1: a bay that ends inside the piece of road (a drive the map has not got), solid and with its arrows from s0 to s1 metres from node a
+    if POCKETS:
+        runs = {}
+        for ln_ in open(POCKETS, encoding="utf-8"):
+            q = ln_.rstrip("\n").split("\t")
+            if len(q) < 13 or not q[0].isdigit() or q[4] != "1" or q[7] not in ("seen", "part") or q[2] not in "FB" or q[3] not in "LR": continue
+            ei, dir_, side = int(q[0]), "FB".index(q[2]), "LR".index(q[3]); cut = q[12] == "1"; full = float(q[5]) if q[5] != "?" else 0.0
+            if ei >= ne or plan[ei] is None: continue
+            if q[1] in "ab":
+                if (q[1] == "b") != (dir_ == 0): continue                  # (a lane's own junction is where its traffic goes)
+                k = (ei, dir_, side, 0); least = (60.0, 48.0)[side] if cut else 0.0       # a pocket cut by the photograph's edge: at least the common length
+                runs[k] = (0.0, max(full, least, 9.0))
+            elif q[9] != "?" and q[10] != "?":
+                s0, s1 = float(q[9]), float(q[10]); k = (ei, dir_, side, 1)
+                if cut:
+                    # it runs out of the photograph: if this traffic's lane turns at its own junction it is that lane (seen this far back at least)
+                    p_ = split.get(ei); bits = 0 if p_ is None else (p_["tF"], p_["tB"])[dir_]; n_ = 0 if p_ is None else (p_["nF"], p_["nB"])[dir_]
+                    if n_ >= 2 and bits & (1 << (n_ - 1) if side else 1): runs[ei, dir_, side, 0] = (0.0, max((60.0, 48.0)[side], edges[ei]["length"] - s0 if dir_ == 0 else s1))
+                    continue                                                # (else: how it ends is not known)
+                runs[k] = (s0, s1)
+        buf += struct.pack("<4si", b"TRNS", len(runs))
+        for (ei, dir_, side, kind), (s0, s1) in sorted(runs.items()): buf += struct.pack("<iBBBff", ei, dir_, side, kind, s0, s1)
+        stats["turn lanes with their solid line as photographed"] = sum(1 for k in runs if k[3] == 0); stats["bays that end inside a piece of road, as photographed"] = sum(1 for k in runs if k[3] == 1)
     open(dst, "wb").write(buf)
     print(f"lane plan: {ne} edges, {len(buf)} bytes -> {dst}")
     if DIVIDED: print('  divided roads, samples (10 m): ' + '; '.join('%s %d' % q for q in sorted(divd.items())))
