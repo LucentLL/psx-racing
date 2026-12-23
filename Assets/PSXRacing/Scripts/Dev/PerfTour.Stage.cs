@@ -615,7 +615,7 @@ namespace PSXRacing
 
                 var ci = CultureInfo.InvariantCulture;
                 var csv = new StringBuilder(n * 120 + 512);
-                csv.Append("i,t,ms,out,fix,phys,fixs,upd,late,rend,ui,steps,gc,x,z,v,ev,allocKB");
+                csv.Append("i,t,ms,out,fix,phys,fixs,upd,late,rend,ui,steps,gc,x,z,v_m/s,ev,allocKB");
                 for (int s = 0; s < cSlot.Length; s++) csv.Append(',').Append(PerfClock.SlotNames[s].Replace(' ', '_'));
                 csv.Append('\n');
                 for (int i = 0; i < n; i++)

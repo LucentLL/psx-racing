@@ -581,7 +581,7 @@ namespace PSXRacing
                     if (PerfClock.Slots[s] >= 0.5) spikes.Append(' ').Append(PerfClock.SlotNames[s].Replace(' ', '_')).Append('=').Append(PerfClock.Slots[s].ToString("0.0", CultureInfo.InvariantCulture));
                 if (cEv[i] != null) spikes.Append(" | ev ").Append(cEv[i]);
                 spikes.Append(" | at ").Append(cX[i].ToString("0", CultureInfo.InvariantCulture)).Append(',').Append(cZ[i].ToString("0", CultureInfo.InvariantCulture))
-                      .Append(" v ").Append(cV[i].ToString("0.0", CultureInfo.InvariantCulture)).Append('\n');
+                      .Append(" v ").Append(cV[i].ToString("0.0", CultureInfo.InvariantCulture)).Append(" m/s\n");
             }
         }
 
@@ -752,7 +752,7 @@ namespace PSXRacing
 
             // ---- the report ----
             var csv = new StringBuilder(n * 160 + 1024);
-            csv.Append("i,t,ms,out,fix,phys,fixs,upd,late,rend,ui,steps,gc,usedMB,x,z,v,tiles,cars,ev,allocKB");
+            csv.Append("i,t,ms,out,fix,phys,fixs,upd,late,rend,ui,steps,gc,usedMB,x,z,v_m/s,tiles,cars,ev,allocKB");
             for (int s = 0; s < cSlot.Length; s++) csv.Append(',').Append(PerfClock.SlotNames[s].Replace(' ', '_'));
             csv.Append('\n');
             var ci = CultureInfo.InvariantCulture;
