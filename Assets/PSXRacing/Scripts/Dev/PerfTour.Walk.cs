@@ -63,6 +63,9 @@ namespace PSXRacing
             view.cam = cam; view.rt = full; view.Hold();
             var rig = holder.AddComponent<PopRig>(); rig.cam = cam;
             holder.SetActive(true);
+            // (the chase camera moves the same lens in the same phase: one hand on it, so that the forest's cull sees this eye)
+            var chase = cam.GetComponent<ChaseCamera>() ?? FindAnyObjectByType<ChaseCamera>();
+            bool chaseWas = chase != null && chase.enabled; if (chaseWas) chase.enabled = false;
 
             var vars = new List<ProbeVariant>();
             foreach (var raw in (pvArg ?? "").Split(';'))
@@ -88,6 +91,7 @@ namespace PSXRacing
             {
                 Vector3 eye = PathAt(path, m) + Vector3.up * 1.9f, at = PathAt(path, m + 25f) + Vector3.up * 1.6f;
                 rig.pos = eye; rig.rot = Quaternion.LookRotation(at - eye, Vector3.up); rig.on = true;
+                cam.transform.SetPositionAndRotation(rig.pos, rig.rot);
                 // (the car, hidden, under the eye: the city loads round it)
                 Vector3 cp = PathAt(path, m - 8f), cf = PathAt(path, m - 6f) - cp; cf.y = 0f;
                 Car(cp + Vector3.up * 0.4f, Quaternion.LookRotation(cf.sqrMagnitude > 1e-4f ? cf : Vector3.forward, Vector3.up));
@@ -116,6 +120,7 @@ namespace PSXRacing
                 Vector3 home = PathAt(path, m0), away = new Vector3(-home.x, 0f, -home.z);
                 away = home + (away.sqrMagnitude > 1f ? away.normalized : Vector3.right) * far;
                 rig.pos = away + Vector3.up * 60f; rig.rot = Quaternion.Euler(20f, 0f, 0f); rig.on = true;
+                cam.transform.SetPositionAndRotation(rig.pos, rig.rot);
                 Car(away + Vector3.up * 30f, Quaternion.identity);
                 world.EnsureRing(away, 1);
                 for (float t0 = Time.realtimeSinceStartup; Time.realtimeSinceStartup - t0 < 60f;) { yield return null; if (Time.realtimeSinceStartup - t0 > 6f && world.LiveTiles > 0 && world.TreesPending == 0) break; }
@@ -151,6 +156,7 @@ namespace PSXRacing
             Post(id + "_walk_probe.txt", table.ToString());
             Say("WALK DONE " + id);
             Destroy(holder);
+            if (chaseWas) chase.enabled = true;
             yield return null;
             foreach (var t in made) if (t != null) { t.Release(); Destroy(t); }
             if (rb != null) rb.isKinematic = false;

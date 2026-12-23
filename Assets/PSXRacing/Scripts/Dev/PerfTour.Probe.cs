@@ -123,6 +123,55 @@ namespace PSXRacing
             return sb.ToString();
         }
 
+        /// <summary>
+        /// A HIDDEN EDITOR'S PICTURES HAD NO TREES, NO GRASS, NO PROPS (srpbatch-1221, 12-23): nothing of all that is drawn with
+        /// Graphics.RenderMesh* was in them (a cube queued in front of the eye left the picture as it was, to the byte). Two
+        /// things a player has not: a class inside another has no script order there (the tour's cameras drew at 0, not at 20000,
+        /// before the forest had queued anything), and the editor draws every camera with a texture once more after the frame,
+        /// when the queue is empty - over the tour's picture. So in the editor the tour draws at the end of the late updates, by a
+        /// step of the player loop, and its camera is off from there to the next frame's start.
+        /// </summary>
+        static class AfterLate
+        {
+            static readonly List<(MonoBehaviour who, System.Action what, Camera cam)> calls = new List<(MonoBehaviour, System.Action, Camera)>();
+            static readonly List<Camera> resting = new List<Camera>();
+            public static bool Holds => Application.isEditor;
+            class Wake { }
+            public static void Add(MonoBehaviour who, System.Action what, Camera cam)
+            {
+                if (!Holds) return;
+                Remove(who); calls.Add((who, what, cam));
+                var loop = UnityEngine.LowLevel.PlayerLoop.GetCurrentPlayerLoop();
+                for (int p = 0; p < loop.subSystemList.Length; p++)
+                {
+                    bool first = loop.subSystemList[p].type == typeof(UnityEngine.PlayerLoop.Initialization), late = loop.subSystemList[p].type == typeof(UnityEngine.PlayerLoop.PreLateUpdate);
+                    if (!first && !late) continue;
+                    var subs = new List<UnityEngine.LowLevel.PlayerLoopSystem>(loop.subSystemList[p].subSystemList);
+                    subs.RemoveAll(s => s.type == typeof(AfterLate) || s.type == typeof(Wake));
+                    if (first) subs.Insert(0, new UnityEngine.LowLevel.PlayerLoopSystem { type = typeof(Wake), updateDelegate = WakeUp });
+                    else subs.Add(new UnityEngine.LowLevel.PlayerLoopSystem { type = typeof(AfterLate), updateDelegate = Run });
+                    loop.subSystemList[p].subSystemList = subs.ToArray();
+                }
+                UnityEngine.LowLevel.PlayerLoop.SetPlayerLoop(loop);
+            }
+            public static void Remove(MonoBehaviour who) { WakeUp(); calls.RemoveAll(c => c.who == who || c.who == null); }
+            static void WakeUp()
+            {
+                foreach (var c in resting) if (c != null) c.enabled = true;
+                resting.Clear();
+            }
+            static void Run()
+            {
+                for (int i = 0; i < calls.Count; i++)
+                {
+                    var c = calls[i];
+                    if (c.who == null || !c.who.isActiveAndEnabled) continue;
+                    c.what();
+                    if (c.cam != null && c.cam.enabled) { c.cam.enabled = false; resting.Add(c.cam); }
+                }
+            }
+        }
+
         /// <summary>The main view into a texture, waited for; the texture can
         /// change between frames (res:), and the display's own passes can be
         /// drawn after it (add:).</summary>
@@ -136,8 +185,10 @@ namespace PSXRacing
             RenderTexture was, glow;
             bool held;
             public void Hold() { if (cam != null && !held) { was = cam.targetTexture; held = true; } }
-            void OnDisable() { if (cam != null && held) cam.targetTexture = was; }
-            void LateUpdate()
+            void OnEnable() => AfterLate.Add(this, Draw, cam);
+            void OnDisable() { AfterLate.Remove(this); if (cam != null && held) cam.targetTexture = was; }
+            void LateUpdate() { if (!AfterLate.Holds) Draw(); }
+            void Draw()
             {
                 if (cam == null || rt == null) return;
                 Hold();

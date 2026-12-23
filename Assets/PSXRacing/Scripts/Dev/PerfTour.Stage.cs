@@ -264,9 +264,10 @@ namespace PSXRacing
             /// it worked with probe= only, so a drive's snaps kept black mirrors; the drive's timings then hold their cost).</summary>
             public bool mirrors;
             RenderTexture was;
-            void OnEnable() { if (cam != null) { was = cam.targetTexture; cam.targetTexture = rt; } }
-            void OnDisable() { if (cam != null) cam.targetTexture = was; }
-            void LateUpdate()
+            void OnEnable() { AfterLate.Add(this, Draw, cam); if (cam != null) { was = cam.targetTexture; cam.targetTexture = rt; } }
+            void OnDisable() { AfterLate.Remove(this); if (cam != null) cam.targetTexture = was; }
+            void LateUpdate() { if (!AfterLate.Holds) Draw(); }
+            void Draw()
             {
                 if (cam == null || rt == null) return;
                 if (cam.targetTexture != rt) cam.targetTexture = rt;
