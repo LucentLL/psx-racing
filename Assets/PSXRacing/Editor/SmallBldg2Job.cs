@@ -34,7 +34,8 @@ namespace PSXRacing.EditorTools
             System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "off"); System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", "1"); Run();
             System.Environment.SetEnvironmentVariable("PSX_SB2_COSTONLY", null);
             CityMeshes.SmallBldg2On = true; ByLetter();
-            System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "before"); Run();
+            // (PSX_SB2_SKIPOLD=1: the OLD frames of an earlier run at the same places are used again)
+            if (System.Environment.GetEnvironmentVariable("PSX_SB2_SKIPOLD") != "1") { System.Environment.SetEnvironmentVariable("PSX_BLDG_TAG", "before"); Run(); }
             CityMeshes.Sb2Windows = CityMeshes.Sb2Doors = CityMeshes.Sb2Gutters = CityMeshes.Sb2CornerCount = 0;
             CityMeshes.SmallBldg3On = true; CityMeshes.SmallBldg3StripOn = System.Environment.GetEnvironmentVariable("PSX_SB3_JOB_STRIPS") != "0"; CityMeshes.SmallBldg2BrickOn = System.Environment.GetEnvironmentVariable("PSX_SB2_JOB_BRICK") != "0";
             System.Environment.SetEnvironmentVariable("PSX_HM_FLICK", "1");
@@ -48,10 +49,10 @@ namespace PSXRacing.EditorTools
 
         /// <summary>What each letter of PSX_CITY_SMALLBLDG3 costs by itself: triangles a tile, and the build in this thread's own
         /// processor time (the clock on the wall measured the machine's other work: r8 read 408 and 3,807 ms), the states in turn,
-        /// the least of three. Screenshots/bldg/sb2_letters.txt.</summary>
+        /// the least of two. Screenshots/bldg/sb2_letters.txt.</summary>
         static void ByLetter()
         {
-            var sb = new StringBuilder("BY LETTER: triangles a tile (3 x 3 ring), thread ms a tile (least of 3 rounds)\n");
+            var sb = new StringBuilder("BY LETTER: triangles a tile (3 x 3 ring), thread ms a tile (least of 2 rounds)\n");
             try
             {
                 var map = CityMap.Get(); CityMeshes.HouseMixPrime(map);
@@ -62,7 +63,7 @@ namespace PSXRacing.EditorTools
                 {
                     int cx = Mathf.FloorToInt(c.x / CityMeshes.TileSize), cz = Mathf.FloorToInt(c.y / CityMeshes.TileSize);
                     var ms = new double[states.Length]; var tris = new long[states.Length]; var most = new long[states.Length];
-                    for (int r = 0; r < 4; r++)   // (round 0 warms up)
+                    for (int r = 0; r < 3; r++)   // (round 0 warms up)
                         for (int s = 0; s < states.Length; s++)
                         {
                             CityMeshes.SmallBldg3On = states[s].Item2; CityMeshes.SmallBldg3StripOn = states[s].Item3; CityMeshes.Sb3StripHeights(map);

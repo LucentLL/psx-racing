@@ -48,7 +48,7 @@ namespace PSXRacing.EditorTools
             return string.IsNullOrEmpty(s) ? DefaultSrc : s;
         }
 
-        const string Version = "4";
+        const string Version = "5";
         static string Stamp(string src)
         {
             if (!Directory.Exists(src)) return null;
