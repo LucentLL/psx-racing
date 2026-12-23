@@ -228,6 +228,11 @@ namespace PSXRacing.EditorTools
                 i0 = Mathf.Clamp(got[k0].wp - Mathf.RoundToInt(10f / path.spacing), 1, path.Count - 2);
                 L.AppendLine($"  {spotId} = wp {i0} ({i0 * path.spacing:0} m), the ground beside it sees {Mathf.Abs(got[k0].a):0.00} of the sky");
             }
+            else if (spotId[0] == 'm' && float.TryParse(spotId.Substring(1), out float metres))
+            {
+                i0 = Mathf.Clamp(Mathf.RoundToInt(metres / path.spacing), 1, path.Count - 2);      // m1234: that far along the road
+                L.AppendLine($"  {spotId} = wp {i0}");
+            }
             else if (spotId.StartsWith("rock"))
             {
                 // rock1: the largest road cut's middle, rock2 the next ... (each at least 150 m from those before it)
