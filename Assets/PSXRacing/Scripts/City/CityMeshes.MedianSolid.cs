@@ -377,7 +377,7 @@ namespace PSXRacing.City
                 if (!hit) continue; float S = msAt[e.index] + e.s[si], L = e.s[si + 1] - e.s[si]; if (!win.TryGetValue(c.id, out var wl)) win[c.id] = wl = new List<Vector2>(); wl.Add(new Vector2(S + L * t0 - MsReadM, S + L * t1 + MsReadM));
             }
             if (win.Count == 0) { CiSolve(map, trims, min, max); msSolved = true; return; }
-            CityRail.TracksNear(min - Vector2.one * 120f, max + Vector2.one * 120f, msTracks);
+            CityRail.TracksNear(min - Vector2.one * 120f, max + Vector2.one * 120f, msTracks); CityRail.TracksNear(min - Vector2.one * 120f, max + Vector2.one * 120f, msRails, true);
             var ids = new List<int>(win.Keys); ids.Sort();
             foreach (int id in ids)
             {
@@ -436,7 +436,7 @@ namespace PSXRacing.City
                 if (Mathf.Abs(ya - yb) > 0.3f + 0.25f * Mathf.Min(g, 14f)) { if (why != null) why[i] = $"step {yb - ya:0.00} over {g:0.0}"; continue; }
                 bool mid = false; foreach (var v in msIv) if (v.d0 > ra + 0.06f && v.d1 < rb - 0.06f && v.d1 - v.d0 > 0.15f) { mid = true; break; }
                 // (a wide median runs on past the crosswalk to the crossing road's own corners; round those lies the land and the kerb of the corner builders, and the island ends on it without a nose)
-                bool jn = MsInOpen(own, S) || MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw); if (jn && D - tp - ep >= MsWideM) { if (!mid && ra - ep < MsCornerM && D - tp - rb < MsCornerM) jn = false; else { (R.meet ??= new bool[n])[i] = true; if (why != null) why[i] = $"gap {g:0.00} the corner's own land"; continue; } }
+                bool jn = MsInOpen(own, S) || MsInOpen(MsOpens(map, trims, tc), msAt[tw.index] + sTw); if (jn && D - tp - ep >= MsWideM && MsRailIn(R.P[i] + R.N[i] * (0.5f * (ra + rb)), 0.5f * g + 3f)) { if (!mid && ra - ep < MsCornerM && D - tp - rb < MsCornerM) jn = false; else { (R.meet ??= new bool[n])[i] = true; if (why != null) why[i] = $"gap {g:0.00} the corner's own land"; continue; } }
                 Vector2 qa = R.P[i] + R.N[i] * ra, qb = R.P[i] + R.N[i] * rb; int rail = MsRail(qa, qb, T);
                 if (rail == 2)
                 {
@@ -569,6 +569,9 @@ namespace PSXRacing.City
             }
         }
         /// <summary>0 no track near the strip's line here, 1 one across it, 2 one along it.</summary>
+        /// <summary>Does the light rail (or any track, on the ground or on its viaduct) run within r of p: a median that carries one is the land it stands on, not an island.</summary>
+        static bool MsRailIn(Vector2 p, float r) { foreach (var (a, b) in msRails) if (PcSeg(p, a, b) < r) return true; return false; }
+        static readonly List<(Vector2 a, Vector2 b)> msRails = new List<(Vector2 a, Vector2 b)>();
         static int MsRail(Vector2 a, Vector2 b, Vector2 T)
         {
             int res = 0; foreach (var (p, q) in msTracks)

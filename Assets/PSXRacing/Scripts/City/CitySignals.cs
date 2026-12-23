@@ -655,8 +655,8 @@ namespace PSXRacing.City
                         var e = map.edges[ei];
                         if (e.a == e.b) continue;
                         int o = e.a == n ? e.b : e.a;
-                        if (inCluster[o] == root) continue;
-                        arms++;
+                        long ck = ((long)ei << 1) | (e.a == n ? 0L : 1L); bool inner = cpIn.Count > 0 && cpIn.Contains(ck); if (inCluster[o] == root && !inner) continue;   // (inner: its crosswalk stands on the piece before a slip lane's joint)
+                        if (!inner) arms++; if (CpMerges(map, e, n)) continue;   // (MEDIANS-1222) a slip lane that runs into the street beside it has no stop bar and no signal
                         // (INTEG-2) the arm's walk is asked at the crosswalk itself too (its near and far edge), and the tier-1
                         // rule does not lay one whose end the walk plan took the walk from (both only with SURVEYWALKS and DOTMARKS on)
                         float m0 = e.a == n ? trims.atA[e.index] : e.length - trims.atB[e.index], d0 = e.a == n ? 1f : -1f;
@@ -683,6 +683,7 @@ namespace PSXRacing.City
                             else cwPending.Add(new Crosswalk { edge = e.index, node = n, sNear = mouth + dir * CrossInsetM,
                                                          sFar = mouth + dir * (CrossInsetM + cwWide), sStop = mouth + dir * cwBack });
                         }
+                        if (cpOut.Count > 0 && cpOut.Contains(ck)) continue;
                         float stopBack = cw ? cwBack : StopBackM;
                         if (!cw && !warrant && CpPhotoBar(map, trims, e, n, out float photoBack) && MakeApproach(map, trims, e, n, out var apb, photoBack)) { j.approaches.Add(apb); cpBar[((long)ei << 1) | (e.b == n ? 1L : 0L)] = photoBack; continue; }   // (MEDIANS-1222)
                         if (round2 && !cw)
@@ -1350,6 +1351,18 @@ namespace PSXRacing.City
             public List<Vector2> poles; public HashSet<int> used; public Vector2?[] corner;
         }
         static readonly Dictionary<int, FurnishState> furnished = new Dictionary<int, FurnishState>();
+        // (MEDIANS-1222, with the planned mouths) MUTCD 4D: a signal face stands 40 to 180 ft past the stop bar. With the bars and corners at the photo's
+        // places a foot "just past the node" is 6 to 10 m from the bar on a small junction: the corners are looked for from 40 ft on first
+        static bool PrimaryOn => CityMeshes.MouthPlanOn;
+        const float PrimaryM = 12.5f, RunOffLessM = 5.5f;
+        static bool cornerInRunOff;
+        static bool PrimaryFirst(float t0) => PrimaryOn && t0 < PrimaryM;
+        static float AlongOf(Approach a, Vector2 p) => Vector2.Dot(p - a.at, a.u);
+        static bool CanPrimary(Junction j, Approach a)
+        {
+            for (int side = 1; side >= -1; side -= 2) if (SideCorner(j, a, side, 1.0f, PoleW * 0.5f, 3f, out var f, BackSpanM) && AlongOf(a, f) >= PrimaryM - 0.3f || SideCorner(j, a, side, FarPostOffM, SigBaseW * 0.5f, 2.5f, out f, BackSpanM) && InView(a, f) && AlongOf(a, f) >= PrimaryM - 0.3f) return true;
+            return false;
+        }
         /// <summary>FarCorner looks past the view (as before round 3): a span wire's corners.</summary>
         static bool cornerAny;
         static int[] furnishHeads = new int[0], furnishView = new int[0];
@@ -1439,12 +1452,12 @@ namespace PSXRacing.City
                 }
                 else if (pass == 1) { howNow = HowPostLeft; ok = SideCorner(j, a, -1, FarPostOffM, SigBaseW * 0.5f, 2.5f, out f); }
                 else { howNow = HowPostNear; ok = NearRight(j, a, out f); }
-                if (!ok) continue;
+                if (!ok || PrimaryOn && furnishHeads[i] >= 2 && AlongOf(a, f) < PrimaryM - 0.3f) continue;
                 PostHead(a, f, st);
                 st.postHeads++;
             }
             // last: a near-side head on a pole of the junction's beside the approach
-            if (furnishView[i] < 2 && JunctionPole(a, i, false, out int pn))
+            if (furnishView[i] < 2 && !(PrimaryOn && furnishHeads[i] >= 2) && JunctionPole(a, i, false, out int pn))
             {
                 howNow = HowPole;
                 PoleHead(a, jPoles[pn], st);
@@ -1463,6 +1476,12 @@ namespace PSXRacing.City
         static void SetBack(Junction j, int i, SignalTile st)
         {
             var a = j.approaches[i];
+            // (MEDIANS-1222) uptown the walks and buildings stand close: a mast arm on the corner itself, behind the kerb, also along a race street
+            // (its run-off there leaves no place between the buildings, and the heads hung 6 m past the bar at the side)
+            if (PrimaryOn && CityMeshes.InsideI277(a.at) && furnishView[i] == 0)
+                try { cornerInRunOff = true; for (int side = 1; side >= -1 && furnishView[i] == 0; side -= 2) if (SideCorner(j, a, side, 1.0f, PoleW * 0.5f, 3f, out var fr) && AlongOf(a, fr) >= PrimaryM - 0.3f) { howNow = side > 0 ? HowMast : HowMastLeft; if (MastArm(j, a, fr, st, side)) { st.mastArms++; if (side < 0) st.leftArms++; } } }
+                finally { cornerInRunOff = false; }
+            if (PrimaryOn && furnishView[i] == 0 && furnishHeads[i] >= 2 && !CanPrimary(j, a)) return;   // (two faces nearer than 40 ft and no place farther on: they stay the ones)
             for (int side = 1; side >= -1 && furnishView[i] == 0; side -= 2)
                 if (SideCorner(j, a, side, 1.0f, PoleW * 0.5f, 3f, out var f, BackSpanM))
                 {
@@ -1476,7 +1495,7 @@ namespace PSXRacing.City
                     PostHead(a, f, st); st.postHeads++;
                 }
             for (int side = 1; side >= -1 && furnishView[i] == 0; side -= 2)
-                if (NearSide(j, a, side, out var f))
+                if (!(PrimaryOn && furnishHeads[i] >= 2) && NearSide(j, a, side, out var f))
                 {
                     howNow = HowPostNear;
                     PostHead(a, f, st); st.postHeads++;
@@ -1485,7 +1504,7 @@ namespace PSXRacing.City
             // stop line and the far side too (an uptown corner's run-off and buildings
             // leave a foot only there: North Tryon Street at West 8th Street)
             for (int side = 1; side >= -1 && furnishView[i] == 0; side -= 2)
-                if (ViewFoot(j, a, side, out var f))
+                if (ViewFoot(j, a, side, out var f) && !(PrimaryOn && furnishHeads[i] >= 2 && AlongOf(a, f) < PrimaryM - 0.3f))
                 {
                     howNow = side > 0 ? HowPostFar : HowPostLeft;
                     PostHead(a, f, st); st.postHeads++;
@@ -1502,7 +1521,7 @@ namespace PSXRacing.City
             for (float o = 0.9f; o <= BackSpanM; o += 1.2f)
                 for (float k = 0f; k <= (ViewFarM - ViewNearM) / 1.5f; k += 1f)
                 {
-                    float t = 12f + k * 1.5f;
+                    float t = (PrimaryOn ? PrimaryM : 12f) + k * 1.5f;
                     if (t > ViewFarM) t = 12f - (t - ViewFarM);
                     if (t < ViewNearM) break;
                     var f = a.at + a.Right * (edgeLat + side * (0.3f + o)) + a.u * t;
@@ -1545,7 +1564,7 @@ namespace PSXRacing.City
                 var d = jPoles[k] - a.at;
                 float along = Vector2.Dot(d, a.u), lat = Vector2.Dot(d, a.Right) - mid;
                 if (Mathf.Abs(lat) > ViewLatM) continue;
-                if (far ? (along < 4f || along > ViewFarM) : (along < ViewNearM || along >= 4f)) continue;
+                if (far ? (along < (PrimaryOn ? PrimaryM - 0.3f : 4f) || along > ViewFarM) : (along < ViewNearM || along >= 4f)) continue;
                 float score = Mathf.Abs(lat) + Mathf.Abs(along - 20f) * 0.3f;
                 if (score < bestScore) { bestScore = score; best = k; }
             }
@@ -1577,8 +1596,9 @@ namespace PSXRacing.City
             var node = mapNow.nodes[a.node];
             float t0 = Vector2.Dot(node - a.at, a.u) + 2f;
             float edgeLat = side > 0 ? a.inR + a.extraR : LeftEdge(a);
+            for (int pass = PrimaryFirst(t0) ? 0 : 1; pass < 2; pass++)
             for (float extra = offM + r; extra <= maxOut; extra += 1.2f)
-                for (float t = t0; t <= t0 + 40f && t <= ViewFarM; t += 1.5f)
+                for (float t = pass == 0 ? PrimaryM : t0; t <= t0 + 40f && t <= ViewFarM; t += 1.5f)
                 {
                     var f = a.at + rt * (edgeLat + side * (0.3f + extra)) + a.u * t;
                     if (!FootOk(f, offM, r)) continue;
@@ -1716,7 +1736,7 @@ namespace PSXRacing.City
             var sm = RoadsideOccupancy.Static(map, trimsNow, buildingsNow, tx, tz);
             if ((sm.At(f) & Hard) != 0) return false;
             if (occNow != null && InTile(f) && (occNow.At(f) & Hard) != 0) return false;
-            if (RaceRunOff.Inside(map, trimsNow, f)) return false;
+            if (cornerInRunOff ? RaceRunOff.Inside(map, trimsNow, f, RunOffLessM) : RaceRunOff.Inside(map, trimsNow, f)) return false;
             float d = sm.RoadEdgeDistance(f, offM + r + 2f, out _, out _, out _);
             if (d < offM + r) return false;
             // ... and past the junction's own pavement: the fan, its curb
@@ -1884,9 +1904,10 @@ namespace PSXRacing.City
             foot = default;
             var r = a.Right;
             var node = mapNow.nodes[a.node];
-            float t0 = Vector2.Dot(node - a.at, a.u) + 2f;
+            float t0 = Vector2.Dot(node - a.at, a.u) + 2f, tEnd = t0 + 40f;
+            for (int pass = PrimaryFirst(t0) ? 0 : 1; pass < 2; pass++)
             for (float extra = 1.2f; extra <= 4.8f; extra += 1.2f)
-                for (float t = t0; t <= t0 + 40f && (!HeadsEvery || cornerAny || t <= ViewFarM); t += 1.5f)
+                for (float t = pass == 0 ? PrimaryM : t0; t <= tEnd && (!HeadsEvery || cornerAny || t <= ViewFarM); t += 1.5f)
                 {
                     var f = a.at + r * (a.inR + a.extraR + 0.3f + extra) + a.u * t;
                     if (!FootOk(f, 1.0f, PoleW * 0.5f)) continue;
@@ -1910,7 +1931,7 @@ namespace PSXRacing.City
                 var p0 = a.at + a.Right * o;
                 if (!Cross(p0, a.u, A, B, out float along, out float t)) continue;
                 if (along < 1f || t < 0.08f || t > 0.92f) continue;
-                if (viewOnly && !InView(a, Vector2.Lerp(A, B, t))) continue;
+                if (viewOnly && (!InView(a, Vector2.Lerp(A, B, t)) || PrimaryOn && AlongOf(a, Vector2.Lerp(A, B, t)) < PrimaryM - 0.3f)) continue;
                 hangs?.Add((Vector2.Lerp(A, B, t), t, q));
                 got++;
             }
@@ -2075,8 +2096,7 @@ namespace PSXRacing.City
                         var c2 = new Vector2(c.x, c.z);
                         if (InView(a, c2))
                         {
-                            furnishView[q]++;
-                            float along = Vector2.Dot(c2 - a.at, a.u);
+                            float along = Vector2.Dot(c2 - a.at, a.u); if (!PrimaryOn || along >= PrimaryM - 0.3f) furnishView[q]++;
                             if (along < 4f) furnishNear[q] = true;
                             else furnishFar[q] = Mathf.Min(furnishFar[q], along);
                         }
