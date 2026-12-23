@@ -54,12 +54,12 @@ namespace PSXRacing.EditorTools
                     rows.Add((l, r, t));
                 }
                 if (!ok || rows.Count < 3) continue;
-                Vector3 dn = Vector3.up * 0.22f; float u1 = hw * 2f / 1.5f;
+                Vector3 dn = Vector3.up * 0.22f; float u1 = hw * 2f / 4.5f;
                 for (int k = 0; k + 1 < rows.Count; k++)
                 {
-                    var p = rows[k]; var q = rows[k + 1]; float v0 = p.t / 1.5f, v1 = q.t / 1.5f;
-                    MkQuad(buf, "concrete", p.l, p.r, q.r, q.l, new Vector2(0, v0), new Vector2(u1, v0), new Vector2(u1, v1), new Vector2(0, v1), Vector3.up);
-                    MkQuad(buf, "concrete", p.l - dn, p.l, q.l, q.l - dn, new Vector2(0.52f, v0), new Vector2(0.4f, v0), new Vector2(0.4f, v1), new Vector2(0.52f, v1), -a); MkQuad(buf, "concrete", p.r - dn, p.r, q.r, q.r - dn, new Vector2(0.52f, v0), new Vector2(0.4f, v0), new Vector2(0.4f, v1), new Vector2(0.52f, v1), a);
+                    var p = rows[k]; var q = rows[k + 1]; float v0 = p.t / 4.5f, v1 = q.t / 4.5f;   // (the joints run across the walk: U along it)
+                    MkQuad(buf, "concrete", p.l, p.r, q.r, q.l, new Vector2(v0, 0), new Vector2(v0, u1), new Vector2(v1, u1), new Vector2(v1, 0), Vector3.up);
+                    MkQuad(buf, "concrete", p.l - dn, p.l, q.l, q.l - dn, new Vector2(v0, 0.55f), new Vector2(v0, 0.5f), new Vector2(v1, 0.5f), new Vector2(v1, 0.55f), -a); MkQuad(buf, "concrete", p.r - dn, p.r, q.r, q.r - dn, new Vector2(v0, 0.55f), new Vector2(v0, 0.5f), new Vector2(v1, 0.5f), new Vector2(v1, 0.55f), a);
                 }
                 t3wPaved.Add(new[] { rows[0].l, rows[rows.Count - 1].l, rows[rows.Count - 1].r, rows[0].r }); made++;
             }
@@ -88,7 +88,9 @@ namespace PSXRacing.EditorTools
         static string Town3Walks(List<Vector3> pts, TownBuf buf, (float, float)[] zones)
         {
             float halfW = RoadWidth * 0.5f, e0 = halfW + 0.95f, e1 = halfW + 2.75f;
-            const float Lift = 0.05f, Slab = 1.9f; const int Sub = 2;
+            // (12-22) one repeat of the slab texture is three slabs of 1.5 m with their joints across U: U runs along the walk (it ran across it:
+            // two joints the whole length of a street, like boards)
+            const float Lift = 0.05f, Slab = 4.5f; const int Sub = 2;
             int runs = 0, panels = 0, dropped = 0, courts = 0, things = 0; float metres = 0f;
             foreach (float side in new[] { -1f, 1f })
             {
@@ -156,9 +158,9 @@ namespace PSXRacing.EditorTools
                         {
                             Vector3 Pt(float t, float e) { Vector3 p = At(i + t, e); p.y = DrapeY(p.x, p.z) + Lift; return p; }
                             Vector3 A = Pt(ta, e0), B = Pt(tb, e0), C = Pt(tb, wd), D = Pt(ta, wd), outW = D - A, fw = B - A; outW.y = fw.y = 0f; outW.Normalize(); fw.Normalize(); float vA = v + PL * ta / Slab, vB = v + PL * tb / Slab, wu = (wd - e0) / Slab;
-                            MkQuad(buf, "concrete", A, B, C, D, new Vector2(0, vA), new Vector2(0, vB), new Vector2(wu, vB), new Vector2(wu, vA), Vector3.up);
-                            void Rim(Vector3 p, Vector3 r, Vector3 want) { Vector3 dn = Vector3.up * 0.22f; float l = Vector3.Distance(p, r) / Slab; MkQuad(buf, "concrete", p - dn, p, r, r - dn, new Vector2(0.52f, 0), new Vector2(0.4f, 0), new Vector2(0.4f, l), new Vector2(0.52f, l), want); }
-                            Rim(A, B, -outW); Rim(D, C, outW); if (capA) Rim(A, D, -fw); if (capB) Rim(B, C, fw); metres += PL * (tb - ta);
+                            MkQuad(buf, "concrete", A, B, C, D, new Vector2(vA, 0), new Vector2(vB, 0), new Vector2(vB, wu), new Vector2(vA, wu), Vector3.up);
+                            void Rim(Vector3 p, Vector3 r, Vector3 want, float u0 = 0.02f) { Vector3 dn = Vector3.up * 0.22f; float l = Vector3.Distance(p, r) / Slab; MkQuad(buf, "concrete", p - dn, p, r, r - dn, new Vector2(u0, 0.55f), new Vector2(u0, 0.5f), new Vector2(u0 + l, 0.5f), new Vector2(u0 + l, 0.55f), want); }
+                            Rim(A, B, -outW, vA); Rim(D, C, outW, vA); if (capA) Rim(A, D, -fw); if (capB) Rim(B, C, fw); metres += PL * (tb - ta);
                         }
                         float along = 0f;
                         for (int q = d0; q <= d1; q++)
@@ -182,10 +184,10 @@ namespace PSXRacing.EditorTools
                                 float t0 = u / (float)Sub, t1 = (u + 1) / (float)Sub, x0 = Mathf.Lerp(wA, wB, t0), x1 = Mathf.Lerp(wA, wB, t1), v0 = (along - L + L * t0) / Slab, v1 = (along - L + L * t1) / Slab;
                                 Vector3 Pt(float t, float e) { Vector3 p = At(i + t, e); p.y = DrapeY(p.x, p.z) + Lift; return p; }
                                 Vector3 A = Pt(t0, e0), B = Pt(t1, e0), C = Pt(t1, x1), D = Pt(t0, x0); Vector3 outW = D - A; outW.y = 0f; outW.Normalize(); Vector3 fw = B - A; fw.y = 0f; fw.Normalize();
-                                MkQuad(buf, "concrete", A, B, C, D, new Vector2(0, v0), new Vector2(0, v1), new Vector2((x1 - e0) / Slab, v1), new Vector2((x0 - e0) / Slab, v0), Vector3.up);
+                                MkQuad(buf, "concrete", A, B, C, D, new Vector2(v0, 0), new Vector2(v1, 0), new Vector2(v1, (x1 - e0) / Slab), new Vector2(v0, (x0 - e0) / Slab), Vector3.up);
                                 // it has a thickness: the kerb face, the back edge, the ends
-                                Vector3 dn = Vector3.up * 0.22f; Vector2 k1 = new Vector2(0.4f, 0.4f);
-                                void Edge(Vector3 p, Vector3 r, float l, Vector3 want, float w0 = 0f) => MkQuad(buf, "concrete", p - dn, p, r, r - dn, new Vector2(k1.x + 0.12f, w0), new Vector2(k1.x, w0), new Vector2(k1.x, w0 + l / Slab), new Vector2(k1.x + 0.12f, w0 + l / Slab), want);
+                                Vector3 dn = Vector3.up * 0.22f;
+                                void Edge(Vector3 p, Vector3 r, float l, Vector3 want, float w0 = 0.02f) => MkQuad(buf, "concrete", p - dn, p, r, r - dn, new Vector2(w0, 0.55f), new Vector2(w0, 0.5f), new Vector2(w0 + l / Slab, 0.5f), new Vector2(w0 + l / Slab, 0.55f), want);
                                 Edge(A, B, L * 0.5f, -outW, v0); Edge(D, C, L * 0.5f, outW, v0);
                                 if (u == 0 && (q == d0 || state[q - 1] != 1)) Edge(A, D, x0 - e0, -fw);
                                 if (u == Sub - 1 && (q == d1 || state[q + 1] != 1)) Edge(B, C, x1 - e0, fw);
@@ -228,7 +230,7 @@ namespace PSXRacing.EditorTools
 
                     bool Slab2(Vector3 s0, Vector3 s1, Vector3 dr, Vector3 od)
                     {
-                        float L = Vector3.Distance(Flat(s0), Flat(s1)); int nc = Mathf.Max(1, Mathf.RoundToInt(L / Slab)), nr = Mathf.Max(1, Mathf.RoundToInt(deep / 1.6f)); var g = new Vector3[nc + 1, nr + 1];
+                        float L = Vector3.Distance(Flat(s0), Flat(s1)); int nc = Mathf.Max(1, Mathf.RoundToInt(L / 1.9f)), nr = Mathf.Max(1, Mathf.RoundToInt(deep / 1.6f)); var g = new Vector3[nc + 1, nr + 1];
                         for (int cc = 0; cc <= nc; cc++)
                         {
                             Vector3 p0 = Vector3.Lerp(s0, s1, cc / (float)nc); float reach = Reach(p0); if (reach < 0f) { t3wDebug.Append($" [court {p0.x:0},{p0.z:0}: no walk]"); return false; }
@@ -245,7 +247,7 @@ namespace PSXRacing.EditorTools
                                 MkQuad(buf, "concrete", g[cc, rr], g[cc + 1, rr], g[cc + 1, rr + 1], g[cc, rr + 1], U(cc, rr), U(cc + 1, rr), U(cc + 1, rr + 1), U(cc, rr + 1), Vector3.up);
                             }
                         Vector3 dn2 = Vector3.up * 0.2f; float l1 = deep / nr / Slab;
-                        foreach (int cc in new[] { 0, nc }) for (int rr = 0; rr < nr; rr++) MkQuad(buf, "concrete", g[cc, rr] - dn2, g[cc, rr], g[cc, rr + 1], g[cc, rr + 1] - dn2, new Vector2(0.52f, rr * l1), new Vector2(0.4f, rr * l1), new Vector2(0.4f, (rr + 1) * l1), new Vector2(0.52f, (rr + 1) * l1), cc == 0 ? -dr : dr);
+                        foreach (int cc in new[] { 0, nc }) for (int rr = 0; rr < nr; rr++) MkQuad(buf, "concrete", g[cc, rr] - dn2, g[cc, rr], g[cc, rr + 1], g[cc, rr + 1] - dn2, new Vector2(0.05f + rr * l1, 0.55f), new Vector2(0.05f + rr * l1, 0.5f), new Vector2(0.05f + (rr + 1) * l1, 0.5f), new Vector2(0.05f + (rr + 1) * l1, 0.55f), cc == 0 ? -dr : dr);
                         t3wPaved.Add(new[] { g[0, 0], g[0, nr], g[nc, nr], g[nc, 0] }); return true;
                     }
                 }
