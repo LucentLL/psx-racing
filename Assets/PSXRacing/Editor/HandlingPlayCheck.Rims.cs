@@ -94,7 +94,8 @@ namespace PSXRacing.EditorTools
                 yield return RSwap(spec, new RollRun { tag = "Q", rates = true, damper = 1f }, applier);
                 string file = RSlugQ(spec.id);
                 RimBlur rims = null;
-                foreach (int mph in new[] { 20, 40, 70 })
+                string only = System.Environment.GetEnvironmentVariable("PSX_Q_MPH");   // (one speed and no ramp: a short run)
+                foreach (int mph in int.TryParse(only, out int one) ? new[] { one } : new[] { 20, 40, 70 })
                 {
                     float v = mph * 0.44704f;
                     foreach (bool on in new[] { false, true })
@@ -153,7 +154,7 @@ namespace PSXRacing.EditorTools
                         Object.Destroy(s);
                     }
                 }
-                if (lane < -1000f) yield return QRamp(dir, file, rims);   // (the first car only)
+                if (lane < -1000f && string.IsNullOrEmpty(only)) yield return QRamp(dir, file, rims);   // (the first car only)
                 yield return Place(-14000f, 0f, 70f * 0.44704f);
                 drive = true;
                 for (float t = 0f; t < 0.5f; t += step) { throttle = HoldThrottle(70f * 0.44704f); yield return new WaitForFixedUpdate(); }
@@ -327,57 +328,59 @@ namespace PSXRacing.EditorTools
             c.transform.position = root.transform.position + new Vector3(-15f, 2.2f, 0f);
             c.transform.LookAt(root.transform.position + new Vector3(0f, 0.5f, 0f), Vector3.up);
             // The limit (12-23): 0.15 ms for eight cars at 3840 x 2054, the processor and the graphics card each by itself.
-            // By turns, off and on, each round against its neighbour: a busy machine drifts, the difference does not.
-            var sub = new[] { new List<double>(), new List<double>() }; var all = new[] { new List<double>(), new List<double>() };
-            var gpu = new[] { new List<double>(), new List<double>() };
-            var dSub = new List<double>(); var dAll = new List<double>(); var dGpu = new List<double>();
+            // Five states by turns, each round's difference against the same round's: a busy machine drifts, the
+            // difference does not. A field with NOTHING see-through in it has no see-through pass at all, and the first
+            // thing in it pays for the whole pass (on this test road that was read as the discs' cost); a street always has
+            // glass, smoke, marks and lamp glows. So: nothing | one small pane | the pane and the blur | the blur without
+            // its discs (what the wheels themselves cost) | the blur alone.
+            var pane = GameObject.CreatePrimitive(PrimitiveType.Quad); Object.Destroy(pane.GetComponent<Collider>());
+            pane.transform.SetParent(root.transform, false); pane.transform.localPosition = new Vector3(-9f, 0.4f, 0f); pane.transform.localRotation = Quaternion.Euler(0f, 90f, 0f); pane.transform.localScale = Vector3.one * 0.1f;
+            var paneMat = new Material(Shader.Find("Sprites/Default")) { color = new Color(1f, 1f, 1f, 0.2f) };
+            var paneR = pane.GetComponent<Renderer>(); paneR.sharedMaterial = paneMat; paneR.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            string[] states = { "nothing see-through", "a pane", "pane + blur", "pane + blur, discs hidden", "blur alone" };
+            var cpu = new List<double>[5]; var both = new List<double>[5]; var dCpu = new List<double>[5]; var dBoth = new List<double>[5];
+            for (int i = 0; i < 5; i++) { cpu[i] = new List<double>(); both[i] = new List<double>(); dCpu[i] = new List<double>(); dBoth[i] = new List<double>(); }
             var px = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             var rt = new RenderTexture(3840, 2054, 32); rt.Create();
             var req = new UnityEngine.Rendering.RenderPipeline.StandardRequest { destination = rt };
-            var card = UnityEngine.Profiling.Recorder.Get("UniversalRenderPipeline.RenderSingleCameraInternal: " + c.name);
-            card.enabled = true;
-            var calls = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "Draw Calls Count");
-            var setp = Unity.Profiling.ProfilerRecorder.StartNew(Unity.Profiling.ProfilerCategory.Render, "SetPass Calls Count");
-            var nCall = new long[2]; var nSet = new long[2];
             double Md(List<double> l) { if (l.Count == 0) return -1; var s = new List<double>(l); s.Sort(); return s[s.Count / 2]; }
-            double pS = 0, pA = 0, pG = 0;
-            for (int round = 0; round < 80; round++)
+            foreach (var rb in rims) for (int i = 0; i < 4; i++) if (rb.OpenRim(i)) discs++;
+            var disc = new List<Renderer>();
+            for (int round = 0; round < 40; round++)
             {
-                int on = round % 2;
-                RimBlur.On = on == 1;
-                yield return null; yield return null; yield return null;
-                var rS = new List<double>(); var rA = new List<double>(); var rG = new List<double>();
-                for (int f = 0; f < 3; f++)
+                var mC = new double[5]; var mB = new double[5];
+                for (int q = 0; q < 5; q++)
                 {
-                    for (int k = 0; k < 4; k++)
+                    int st = (q + round) % 5;
+                    RimBlur.On = st >= 2; paneR.enabled = st >= 1 && st <= 3;
+                    foreach (var d in disc) if (d != null) d.forceRenderingOff = st == 3;
+                    yield return null; yield return null;
+                    if (st >= 2 && disc.Count == 0) foreach (var r in root.GetComponentsInChildren<MeshRenderer>(true)) if (r.name == "RollingRim") disc.Add(r);
+                    var rC = new List<double>(); var rB = new List<double>();
+                    for (int k = 0; k < 9; k++)
                     {
                         var w = System.Diagnostics.Stopwatch.StartNew();
                         UnityEngine.Rendering.RenderPipeline.SubmitRenderRequest(c, req);
                         double t = w.Elapsed.TotalMilliseconds;
                         var was = RenderTexture.active; RenderTexture.active = rt;
                         px.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); RenderTexture.active = was;   // (waits for the card)
-                        if (f + k > 0) { rS.Add(t); rA.Add(w.Elapsed.TotalMilliseconds); }
+                        if (k > 1) { rC.Add(t); rB.Add(w.Elapsed.TotalMilliseconds); }
                     }
-                    yield return null;
-                    if (card.gpuSampleBlockCount > 0) rG.Add(card.gpuElapsedNanoseconds * 1e-6 / card.gpuSampleBlockCount);
-                    if (calls.Valid) { nCall[on] = calls.LastValue; nSet[on] = setp.LastValue; }
+                    mC[st] = Md(rC); mB[st] = Md(rB);
                 }
-                double mS = Md(rS), mA = Md(rA), mG = Md(rG);
-                sub[on].Add(mS); all[on].Add(mA); if (mG > 0) gpu[on].Add(mG);
-                if (on == 1) { dSub.Add(mS - pS); dAll.Add(mA - pA); if (mG > 0 && pG > 0) dGpu.Add(mG - pG); }
-                pS = mS; pA = mA; pG = mG;
+                for (int i = 0; i < 5; i++) { cpu[i].Add(mC[i]); both[i].Add(mB[i]); int to = i == 1 || i == 4 ? 0 : 1; dCpu[i].Add(mC[i] - mC[to]); dBoth[i].Add(mB[i] - mB[to]); }
             }
-            calls.Dispose(); setp.Dispose();
-            foreach (var rb in rims) for (int i = 0; i < 4; i++) if (rb.OpenRim(i)) discs++;
-            // the script itself: one step of all of them
             var sw = System.Diagnostics.Stopwatch.StartNew();
             for (int k = 0; k < 500; k++) foreach (var rb in rims) rb.SendMessage("LateUpdate");
             double script = sw.Elapsed.TotalMilliseconds / 500;
-            HandlingPlayCheck.Note("Q: " + rims.Count + " cars at 40 mph, " + discs + " discs, 3840 x 2054, 40 rounds each way by turns. Processor (main thread, one picture): off " + Md(sub[0]).ToString("0.000") + " ms, on " + Md(sub[1]).ToString("0.000") +
-                                   ", difference round by round " + Md(dSub).ToString("+0.000;-0.000") + ". Graphics card by its own clock: off " + Md(gpu[0]).ToString("0.000") + ", on " + Md(gpu[1]).ToString("0.000") + ", difference " + Md(dGpu).ToString("+0.000;-0.000") + " (" + dGpu.Count + " pairs)." +
-                                   " Drawn and waited for: off " + Md(all[0]).ToString("0.000") + ", on " + Md(all[1]).ToString("0.000") + ", difference " + Md(dAll).ToString("+0.000;-0.000") + ".");
-            HandlingPlayCheck.Note("Q: draw calls a frame (4 pictures and the frame's own) off " + nCall[0] + ", on " + nCall[1] + "; material changes off " + nSet[0] + ", on " + nSet[1] + "; the script, all cars, one frame: " + script.ToString("0.0000") + " ms");
-            HandlingPlayCheck.Check(Md(dSub) <= 0.15 && Md(dGpu) <= 0.15, "Q: eight cars' rims cost no more than 0.15 ms, processor and card each");
+            for (int i = 0; i < 5; i++)
+                HandlingPlayCheck.Note("Q: " + rims.Count + " cars at 40 mph, " + discs + " discs, " + disc.Count + " objects, 3840 x 2054, 40 rounds: " + states[i] + ": processor " + Md(cpu[i]).ToString("0.000") + " ms, with the card waited for " + Md(both[i]).ToString("0.000") +
+                                       (i == 0 ? "" : "; more than \"" + states[i == 1 || i == 4 ? 0 : 1] + "\": processor " + Md(dCpu[i]).ToString("+0.000;-0.000") + ", processor and card " + Md(dBoth[i]).ToString("+0.000;-0.000")));
+            HandlingPlayCheck.Note("Q: the script, all cars, one frame: " + script.ToString("0.0000") + " ms");
+            HandlingPlayCheck.Check(Md(dCpu[2]) <= 0.15 && Md(dBoth[2]) - Md(dCpu[2]) <= 0.15, "Q: eight cars' rims cost no more than 0.15 ms, processor and card each",
+                                    Md(dCpu[2]).ToString("0.000") + " and " + (Md(dBoth[2]) - Md(dCpu[2])).ToString("0.000"));
+            foreach (var d in disc) if (d != null) d.forceRenderingOff = false;
+            Object.Destroy(pane); Object.Destroy(paneMat);
             if (!string.IsNullOrEmpty(dir))
                 foreach (bool on in new[] { false, true })
                 {
