@@ -23,7 +23,7 @@ namespace PSXRacing.City
         /// <summary>Asphalt to park on at p: a yard's or a lot's (not a lot's own stalls), flat, clear of everything; its height.</summary>
         static bool Sb10Asphalt(CityMap map, Vector2 p, bool ownStalls, out float y)
         {
-            y = FrontD(map, p, out bool drawn);
+            y = Sb12D(map, p, out bool drawn);
             if (!drawn || y > LatticeY(map, p.x, p.y) + 0.06f) return false;   // (outside the tile; a walk, an island)
             int li = LotPavementAt(map, p);
             if (li < 0) { if (G2ClassAt(p) != 2) return false; }
@@ -46,7 +46,7 @@ namespace PSXRacing.City
                 sb10At.Add(new Vector4(a.x, a.y, c.x, c.y));
                 if (Vector2.Distance(a, c) >= 3f * StallW + 1f) { Sb10Fronts++; Sb10Rows(map, tm, a, c, n, ref cars); }
             }
-            if (Sb10ParkOn) Sb10LotStalls(map, tm, ref cars);
+            if (Sb10ParkOn) Sb12LotCars(map, tm, ref cars);   // SMALL BUILDINGS 12: every mapped lot's stalls
         }
 
         static void Sb10Rows(CityMap map, TileMeshes tm, Vector2 a, Vector2 c, Vector2 n, ref int cars)
@@ -109,45 +109,14 @@ namespace PSXRacing.City
         static void Sb10Line(CityMap map, TileMeshes tm, Bucket bk, Vector2 p, Vector2 along, Vector2 side, float len, float u)
         {
             const int K = 4; Vector2 h = side * (StallLineW * 0.5f);
-            float y0 = FrontD(map, p) + Sb10LiftM;
+            float y0 = Sb12D(map, p) + Sb10LiftM;
             for (int k = 1; k <= K; k++)
             {
                 Vector2 p0 = p + along * (len * (k - 1) / K), p1 = p + along * (len * k / K);
-                float y1 = FrontD(map, p1) + Sb10LiftM;
+                float y1 = Sb12D(map, p1) + Sb10LiftM;
                 Vector2 t0 = new Vector2(u, (p0.x + p0.y) / 12f), t1 = new Vector2(u, (p1.x + p1.y) / 12f);
                 bk.Up(L(p0 - h, y0, tm), L(p1 - h, y1, tm), L(p1 + h, y1, tm), L(p0 + h, y0, tm), t0, t1, t1, t0);
                 y0 = y1;
-            }
-        }
-
-        /// <summary>Cars in the mapped lots' own stalls within 42 m of a covered walk of this tile.</summary>
-        static void Sb10LotStalls(CityMap map, TileMeshes tm, ref int cars)
-        {
-            if (sb10At.Count == 0 || map.lots == null) return;
-            var ll = LotsInTile(map, Mathf.FloorToInt((fdMin.x + 1f) / TileSize), Mathf.FloorToInt((fdMin.y + 1f) / TileSize));
-            if (ll == null) return;
-            foreach (int li in ll)
-            {
-                var lot = map.lots[li];
-                if (lot.aisleOnly || lot.runFoot == null) continue;
-                for (int r = 0; r < lot.runFoot.Length; r++)
-                {
-                    Vector2 u = lot.runU != null ? lot.runU[r] : lot.u, v = new Vector2(-u.y, u.x);
-                    for (int i = 0; i < lot.runN[r] && cars < Sb10TileCars; i++)
-                    {
-                        Vector2 m = lot.runFoot[r] + u * ((i + 0.5f) * StallW) + v * (StallD * 0.5f);
-                        float near = float.MaxValue;
-                        foreach (var f in sb10At)
-                        {
-                            Vector2 a = new Vector2(f.x, f.y), e = new Vector2(f.z, f.w) - a;
-                            near = Mathf.Min(near, Vector2.Distance(m, a + e * Mathf.Clamp01(Vector2.Dot(m - a, e) / e.sqrMagnitude)));
-                        }
-                        if (near > 42f || (Sb4Hash(m, 1019u) & 1023u) >= (near < 20f ? 420u : 200u)) continue;
-                        bool ok = true;
-                        for (int k = 0; k < 4 && ok; k++) ok = Sb10Asphalt(map, m + u * ((k & 1) == 0 ? -0.9f : 0.9f) + v * (k < 2 ? -2.2f : 2.2f), true, out _);
-                        if (ok && Sb10Park(map, tm, m, v)) { cars++; Sb10LotCars++; }
-                    }
-                }
             }
         }
 
@@ -157,7 +126,7 @@ namespace PSXRacing.City
             uint h = Sb4Hash(p, 1021u);
             Vector2 f = (h >> 4 & 15u) < 3u ? -nose : nose, r = new Vector2(f.y, -f.x);
             p += r * (((h >> 8 & 15u) / 15f - 0.5f) * 0.3f) + f * (((h >> 12 & 15u) / 15f - 0.5f) * 0.4f);
-            float F = FrontD(map, p + f * 1.35f, out bool d0), B = FrontD(map, p - f * 1.35f, out bool d1), R = FrontD(map, p + r * 0.78f, out bool d2), Lf = FrontD(map, p - r * 0.78f, out bool d3);
+            float F = Sb12D(map, p + f * 1.35f, out bool d0), B = Sb12D(map, p - f * 1.35f, out bool d1), R = Sb12D(map, p + r * 0.78f, out bool d2), Lf = Sb12D(map, p - r * 0.78f, out bool d3);
             if (!(d0 && d1 && d2 && d3)) return false;
             float pitch = -Mathf.Atan((F - B) / 2.7f) * Mathf.Rad2Deg, roll = Mathf.Atan((R - Lf) / 1.56f) * Mathf.Rad2Deg;
             if (Mathf.Abs(pitch) > 7f || Mathf.Abs(roll) > 7f) return false;

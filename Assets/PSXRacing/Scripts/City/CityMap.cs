@@ -431,6 +431,13 @@ namespace PSXRacing.City
             /// <summary>A block of flats (CityMeshes.Flats.cs): 0 none, else its complex's walls; the complex's place.</summary>
             public byte flats;
             public Vector2 flatsAt;
+            /// <summary>Its class before a corrected height changed it (CityMeshes.Feet.cs; 255: never changed), and whether that
+            /// correction gave it its use. The roads, kerbs, walks, lots and lawns go on reading the building as it was: a height
+            /// never moves a road.</summary>
+            public byte wasStyle = 255;
+            public bool feetUse;
+            /// <summary>A house to the GROUND (walks, kerbs, yards, pads): <see cref="style"/> 3 before any corrected height.</summary>
+            public bool GroundHouse => (wasStyle == 255 ? style : wasStyle) == 3;
             public Vector2 centre;     // OBB centre
             public Vector2 u;          // OBB long axis, unit
             public float hu, hv;       // OBB half extents along u and across it
@@ -1592,7 +1599,7 @@ namespace PSXRacing.City
                     foreach (var fi in list)
                     {
                         var f = footprints[fi];
-                        if (nonHouseOnly && (f.style == 3 || f.gable)) continue;
+                        if (nonHouseOnly && (f.GroundHouse || f.gable)) continue;
                         if (f.replaced) continue;   // a filling station stands there instead
                         float reach = r + Mathf.Max(f.hu, f.hv);
                         if ((f.centre - p).sqrMagnitude < reach * reach)

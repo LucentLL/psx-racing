@@ -198,7 +198,7 @@ namespace PSXRacing.City
                 {
                     var f = map.footprints[fi];
                     if (f.replaced) continue;   // a filling station stands there instead (its lot is below)
-                    byte kind = f.propKind != 0 ? (byte)0 : f.gable ? (byte)1 : f.style == 3 ? (byte)2 : (byte)0;
+                    byte kind = f.propKind != 0 ? (byte)0 : f.gable ? (byte)1 : f.GroundHouse ? (byte)2 : (byte)0;
                     Add(t, new House { kind = kind, c = f.centre, u = f.u, hu = f.hu, hv = f.hv }, ref idx);
                 }
             if (bldB != null && bldB.TryGetValue(TKey(tx, tz), out var lots))

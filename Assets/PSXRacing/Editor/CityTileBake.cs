@@ -375,6 +375,7 @@ namespace PSXRacing.EditorTools
                 bool wasOn = CityTileCache.Enabled;
                 CityTileCache.Enabled = false;
                 CityWorld.TreeFrameReady += grab;
+                CityMeshes.Sb12Reset();   // (SMALL BUILDINGS 12: the lots' own count, checked below)
                 try
                 {
                 for (int i = 0; i < tiles.Count; i++)
@@ -421,6 +422,8 @@ namespace PSXRacing.EditorTools
                     if (n > maxBytes) maxBytes = n;
                     m.tiles.Add((t.x, t.y, n));
                     keep.Add(CityTileCache.FileName(t.x, t.y));
+                    // (SMALL BUILDINGS 12: a bake whose lots stay empty is stopped at two fifths of the city, not found out in the game)
+                    if (i + 1 == tiles.Count * 2 / 5 && !CityMeshes.Sb12BakeCheck(i + 1 - kept, out string lotsNow)) { report = lotsNow; return false; }
                     if ((i + 1) % 100 == 0)
                     {
                         Debug.Log($"[CityTileBake] {i + 1}/{tiles.Count} tiles, {bytes / 1048576.0:0} MB, {clock.Elapsed.TotalSeconds:0} s");
@@ -443,6 +446,9 @@ namespace PSXRacing.EditorTools
                 }
                 }
                 finally { CityTileCache.Enabled = wasOn; CityWorld.TreeFrameReady -= grab; }
+                bool lotsOk = CityMeshes.Sb12BakeCheck(tiles.Count - kept, out string lotsLine);
+                Debug.Log("[CityTileBake] " + lotsLine);
+                if (!lotsOk) { report = lotsLine; return false; }   // (no manifest: never fresh)
                 // tiles of an older bake that this one does not hold
                 int removed = 0;
                 if (only == null)
@@ -454,6 +460,7 @@ namespace PSXRacing.EditorTools
                 sb.AppendLine($"baked {tiles.Count} tiles into {dir} in {clock.Elapsed.TotalSeconds:0} s: {bytes / 1048576.0:0.0} MB ({bytes / Math.Max(1, tiles.Count) / 1024.0:0} KB a tile, largest {maxBytes / 1024.0:0} KB), {verts / 1e6:0.0} M vertices");
                 sb.AppendLine($"  build {buildMs / 1000.0:0} s (avg {buildMs / Math.Max(1, tiles.Count):0} ms, worst {maxBuild:0} ms at {maxTile}), stand-up + planting {standMs / 1000.0:0} s, write {writeMs / 1000.0:0} s; {removed} stale files removed");
                 if (kept > 0) sb.AppendLine($"  RESUMED: {kept} tiles kept from the bake that began after {since:s}, {tiles.Count - kept} built now (the vertex, tree and time counts are these)");
+                sb.AppendLine("  " + lotsLine);
                 sb.AppendLine($"  tree frames {treeFrames} ({treeCount} trees, {treeBytes / 1048576.0:0.0} MB before deflate) planted at {m.trees}");
                 sb.AppendLine($"  fingerprint {fp}  (code {Short(code)}, data {Short(data)}, kit {Short(KitHash())}, settings {m.settings})");
                 report = sb.ToString().TrimEnd();

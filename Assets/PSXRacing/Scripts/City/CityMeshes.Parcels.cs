@@ -80,7 +80,7 @@ namespace PSXRacing.City
                     foreach (int fi in l)
                     {
                         var f = map.footprints[fi];
-                        if (f.style == 3 || f.gable || f.part || f.replaced) continue;
+                        if (f.GroundHouse || f.gable || f.part || f.replaced) continue;
                         var c = f.centre;
                         if (c.x < pc.box.x || c.x > pc.box.z || c.y < pc.box.y || c.y > pc.box.w) continue;
                         if (G2InPoly(pc.ring, c)) { has = true; break; }

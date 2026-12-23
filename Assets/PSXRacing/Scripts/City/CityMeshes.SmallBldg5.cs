@@ -370,7 +370,7 @@ namespace PSXRacing.City
         /// <summary>The covered walk along a..c gets its slab at the end of the tile's build (<see cref="Sb9FlushWalks"/>).</summary>
         static void Sb9QueueWalk(Vector2 a, Vector2 c, Vector2 n, float floor)
         {
-            if (fdTile && inBuild && !skylineBuild && !proxyBuild) sb9Walks.Add(new Sb9WalkRun { a = a, c = c, n = n, floor = floor });
+            if (inBuild && !skylineBuild && !proxyBuild) sb9Walks.Add(new Sb9WalkRun { a = a, c = c, n = n, floor = floor });
         }
 
         /// <summary>The slabs: r8 stood the canopy's columns on the lot's asphalt, outside the lot's own kerb. A concrete walk from the
@@ -379,12 +379,13 @@ namespace PSXRacing.City
         /// drawn ground, or where the lot stands higher than the shops' floor. Floors and doors stay as they are.</summary>
         static void Sb9FlushWalks(CityMap map, TileMeshes tm)
         {
-            if (sb9Walks.Count == 0) return;
+            if (!SmallBldg3StripOn || !SmallBldg2On || skylineBuild || proxyBuild) { sb9Walks.Clear(); return; }
+            if (sb9Walks.Count == 0) { Sb10Lots(map, tm); return; }   // (SMALL BUILDINGS 12: cars in a mapped lot of a tile without a strip)
             var bk = buckets[(int)Slot.Pavement].Count > 0 ? buckets[(int)Slot.Pavement] : buckets[(int)Slot.Concrete].Count > 0 ? buckets[(int)Slot.Concrete] : null;
-            if (bk == null) { sb9Walks.Clear(); return; }   // (no new submesh for it: no new draw)
             bool keepNc = Bucket.NoCollide; Bucket.NoCollide = false;
             const float TexM = 6f, InM = 0.05f, SinkM = 0.05f;
             Vector2 UV(Vector2 w) => new Vector2(w.x / TexM, w.y / TexM);
+            if (bk != null)   // (no new submesh for it: no new draw)
             foreach (var w in sb9Walks)
             {
                 float len = Vector2.Distance(w.a, w.c);
@@ -398,7 +399,7 @@ namespace PSXRacing.City
                     foreach (float d in sb9WalkD)
                     {
                         Vector2 q = p + n * d;
-                        float g = FrontD(map, q, out bool drawn), lat = LatticeY(map, q.x, q.y);
+                        float g = Sb12D(map, q, out bool drawn), lat = LatticeY(map, q.x, q.y);
                         if (!drawn || d > 2f && g > lat + 0.06f) return float.NaN;   // (the tile's edge; a street's walk, an island)
                         hi = Mathf.Max(hi, Mathf.Max(g + 0.01f, lat + Sb9WalkUpM));
                     }
@@ -407,7 +408,7 @@ namespace PSXRacing.City
                     if (map.NearestRoadPoint(o, 30f, false, out int ei, out _, out float rd) && rd < map.edges[ei].width * 0.5f + 1f) return float.NaN;
                     return Mathf.Max(hi, Mathf.Min(w.floor, hi + 0.30f));
                 }
-                float Foot(Vector2 q, float top) => Mathf.Min(FrontD(map, q), top) - SinkM;
+                float Foot(Vector2 q, float top) => Mathf.Min(Sb12D(map, q), top) - SinkM;
                 void End(Vector2 p, float top, Vector3 f)
                 {
                     Vector2 e0 = p - n * InM, e1 = p + n * Sb9WalkDeepM; float y0 = Foot(p + n * 0.3f, top), y1 = Foot(e1, top), u1 = (Sb9WalkDeepM + InM) / TexM;
@@ -421,7 +422,7 @@ namespace PSXRacing.City
                     bool here = !float.IsNaN(t0) && !float.IsNaN(t1);
                     if (here)
                     {
-                        if (!on) End(p0, t0, -D);
+                        if (!on) { End(p0, t0, -D); Sb12Slabs++; }
                         Vector2 a0 = p0 - n * InM, a1 = p0 + n * Sb9WalkDeepM, c0 = p1 - n * InM, c1 = p1 + n * Sb9WalkDeepM;
                         bk.Up(L(a0, t0, tm), L(a1, t0, tm), L(c1, t1, tm), L(c0, t1, tm), UV(a0), UV(a1), UV(c1), UV(c0));
                         float f0 = Foot(a1, t0), f1 = Foot(c1, t1), u0 = (j - 1) * len / k / TexM, u1 = j * len / k / TexM;

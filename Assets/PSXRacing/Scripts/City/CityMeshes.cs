@@ -12744,11 +12744,12 @@ namespace PSXRacing.City
                     }
                     float eave = floorG + f.h * (f.flats != 0 ? FlatsEave : sidingBlock ? 0.76f : 0.68f);
                     if (!sidingBlock) { float lift = Sb9Lift(f); eave += lift; top += lift; }   // SMALL BUILDINGS 9: a one-storey house stands on its crawl space
+                    if (!sidingBlock) Sb12MillBegin(f, hu, hv, floorG, ref eave, ref top);   // SMALL BUILDINGS 12: a mill village's house
                     if (proxyBuild) y0 -= ProxySkirtM;
                     hwMap = proxyBuild ? null : map;
                     if (sidingBlock && !skylineBuild) HouseBlockBegin(f, centre, (top - eave) / Mathf.Max(hv, 1f));   // its brick base, its units (CityMeshes.HouseParts.cs)
                     EmitGableHouse(tm, centre, u, hu, hv, y0, eave, top, Slot.FacadeHouse, floorG);
-                    HouseBlockEnd();
+                    HouseBlockEnd(); sb12Mill = false;
                     tm.houseSeats.Add(new HouseSeat { kind = 1, c = centre, u = u, hu = hu, hv = hv, y0 = y0, floor = floorG });
                     tm.footprintCount++;
                     return;
@@ -12870,6 +12871,7 @@ namespace PSXRacing.City
                         if (dt > bestDot) { bestDot = dt; frontWall = i; }
                     }
                 }
+                bool sb12F = (sb3One || sb3Far) && frontWall >= 0 && Sb12Fronts(map, fitPoly);   // SMALL BUILDINGS 12: every wall of the front, not one edge
                 // THE UPTOWN GROUND FLOORS (CityMeshes.GroundFloors.cs): what this building's
                 // street walls are at the sidewalk, decided once (EndFacade ends it)
                 if (wallSlot == Slot.FacadeGlass && !retail && !floating && !onOutline && !hangs && !block)
@@ -12930,9 +12932,9 @@ namespace PSXRacing.City
                         // CITY FAULTS B (CityMeshes.FloorFix.cs): where the ground falls below the floor, a stone plinth and the storeys from the floor
                         if (FloorFixOn && !retail && !floating && !onOutline && !hangs && wy0 == wyFoot && f.style != 3 && !skylineBuild)
                             wy0 = PlinthBelowFloor(map, tm, a, c, outward, wy0, floorP);
-                        if (sb3Far) Sb3FarWall(tm, a, c, wy0, eaveY + parapet, outward, fi, floorP, i == frontWall);
+                        if (sb3Far) Sb3FarWall(tm, a, c, wy0, eaveY + parapet, outward, fi, floorP, sb12F ? sb12Front[i] != 0 : i == frontWall);
                         else if (eaveY + parapet > wy0 + 0.05f)
-                            EmitWallStyled(tm, a, c, wy0, eaveY + parapet, outward, retail, i == frontWall, wallSlot,
+                            EmitWallStyled(tm, a, c, wy0, eaveY + parapet, outward, retail, sb12F ? sb12Front[i] != 0 : i == frontWall, wallSlot,
                                            covShop ? fi : -1, FloorFixOn ? floorP : float.NaN);
                     }
                     facCornerA = facCornerB = 1; facWallTop = float.NegativeInfinity;

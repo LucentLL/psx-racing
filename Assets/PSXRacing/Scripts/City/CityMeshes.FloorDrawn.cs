@@ -118,7 +118,7 @@ namespace PSXRacing.City
         static IEnumerable<int> FloorDrawnGatherSteps(CityMap map, Dictionary<long, List<CityBuildings.B>> buildings, int tx, int tz)
         {
             FloorDrawnBegin(new Vector2(tx * TileSize, tz * TileSize));
-            if (!fdTile || !FloorDrawnTileWants(map, buildings, tx, tz)) yield break;
+            if (!(fdTile && FloorDrawnTileWants(map, buildings, tx, tz)) && !Sb12Gather(map, buildings, tx, tz)) yield break;   // (SMALL BUILDINGS 12: the lots' own read)
             FdGatherReset();
             while (!FdGatherChunk(FdChunkTris)) { yield return 0; stepPhase = 6; stepItem = -2; stepPart = 40; }
             stepItem = -1; stepPart = 0;

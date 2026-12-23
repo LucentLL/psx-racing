@@ -86,12 +86,12 @@ namespace PSXRacing.City
         public static float G2ApronOf(CityMap map, int fi)
         {
             var f = map.footprints[fi];
-            if (f.style == 3 || f.gable || f.replaced || f.part) return 0f;
+            if (f.GroundHouse || f.gable || f.replaced || f.part) return 0f;
             float du = Vector2.Distance(f.centre, map.uptown);
             if (du < G2UptownCoreM) return G2ApronUptownCore;
             if (du < G2UptownM) return G2ApronUptown;
             byte kind = 0;
-            if (lrOf != null && lrOf.TryGetValue(fi, out var info)) kind = info.kind;
+            if (!f.feetUse && lrOf != null && lrOf.TryGetValue(fi, out var info)) kind = info.kind;
             switch (kind)
             {
                 case LrShop: return G2ApronShop;
@@ -107,10 +107,10 @@ namespace PSXRacing.City
         public static float G2YardOf(CityMap map, int fi)
         {
             var f = map.footprints[fi];
-            if (f.style == 3 || f.gable || f.replaced || f.part) return 0f;
+            if (f.GroundHouse || f.gable || f.replaced || f.part) return 0f;
             if (Vector2.Distance(f.centre, map.uptown) < G2UptownM) return 0f;
             byte kind = 0;
-            if (lrOf != null && lrOf.TryGetValue(fi, out var info)) kind = info.kind;
+            if (!f.feetUse && lrOf != null && lrOf.TryGetValue(fi, out var info)) kind = info.kind;
             switch (kind)
             {
                 case LrShop: return G2YardShop;
@@ -286,7 +286,7 @@ namespace PSXRacing.City
                     {
                         if (fj == self) continue;
                         var g = map.footprints[fj];
-                        if (g.part || g.replaced || g.pts == null || g.style == 3 || g.gable) continue;
+                        if (g.part || g.replaced || g.pts == null || g.GroundHouse || g.gable) continue;
                         float reach = Mathf.Max(g.hu, g.hv) * 1.5f + max;
                         if ((g.centre - o).sqrMagnitude > reach * reach) continue;
                         for (int k = 0; k < g.pts.Length; k++)

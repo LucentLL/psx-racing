@@ -51,8 +51,9 @@ namespace PSXRacing.City
         /// the subdivisions after 1980 beyond.</summary>
         static int HouseEraOf(Vector2 c)
         {
-            if (hwMap == null) return EraModern;
+            if (hwMap == null) return SmallBldg3On && proxyBuild && Sb12Polar(c, out float k0, out float b0) && Sb12Old(k0, b0) ? EraPrewar : EraModern;
             float d = Vector2.Distance(c, hwMap.uptown);
+            if (SmallBldg3On && Sb12Polar(c, out float km, out float brg) && Sb12Old(km, brg)) return EraPrewar;   // SMALL BUILDINGS 12: the old districts by place
             return d < 3800f ? EraPrewar : d < 8000f ? EraRanch : EraModern;
         }
 
@@ -242,7 +243,7 @@ namespace PSXRacing.City
             if (!houseUnitRow) HouseRoofToneFor(centre, houseEra);   // (a block's tone was set by HouseBlockBegin, its front gables use it)
             float slope = (ridge - eave) / Mathf.Max(hv, 0.5f);
             float ex = Mathf.Min(EaveOverM, 0.6f / Mathf.Max(slope, 0.3f));   // never more than 0.6 m drop (round 1)
-            bool hip = houseUnitRow ? hv > 8f : HouseHipOf(centre, houseEra);
+            bool hip = houseUnitRow ? hv > 8f : sb12Mill ? sb12MillHip : HouseHipOf(centre, houseEra);
             int k = hip ? EndHip : EndGable;
             if (hip) HouseHipRoofs++;
             houseNoSoffit = HousePartsOn && !houseUnitRow && !HouseNearStreet(centre);   // ROUND 3 distance rule: no soffits on a house 45 m+ from any street
@@ -296,6 +297,7 @@ namespace PSXRacing.City
             float dU = Vector2.Dot(toRoad, u), dV = Vector2.Dot(toRoad, v);
             bool longFront = Mathf.Abs(dV) >= Mathf.Abs(dU);
             Sb4HouseExtras(tm, centre, u, v, hu, hv, eave, slope, hip, longFront, dU, dV);   // SMALL BUILDINGS 4: condenser, vents, dish
+            if (sb12Mill) { if (longFront) Sb12MillGables(tm, centre, v * Mathf.Sign(dV), u, hu, hv, eave, ridge, slope, hip, false); else Sb12MillGables(tm, centre, u * Mathf.Sign(dU), v, hv, hu, eave, ridge, slope, hip, !hip); }   // SMALL BUILDINGS 12
             // ---- dormers: half the old houses tall enough for an attic, on the street-side slope ----
             if (houseEra == EraPrewar && !hip && ((h >> 14) & 1u) == 0u && hv >= 3.6f && hu >= 4f && slope >= 0.4f && eave - floor >= 3.4f)
             {
@@ -310,11 +312,14 @@ namespace PSXRacing.City
                 HouseGarageDoor(tm, centre + v * (Mathf.Sign(dV) * hv), v * Mathf.Sign(dV), u, hu, floor,
                                 sb5Gar ? sb5GarW : houseEra == EraModern ? 4.9f : 2.7f, ((h >> 18) & 1u) == 0u ? 1f : -1f);
             // ---- the porch (the streetcar suburbs' houses) ----
-            if (houseEra != EraPrewar || ((h >> 12) & 3u) == 0u) return;   // three in four of the old houses
+            if (houseEra != EraPrewar || (((h >> 12) & 3u) == 0u && !sb12Mill)) return;   // three in four of the old houses
             Vector2 n, along; float W, off;
             if (longFront) { n = v * Mathf.Sign(dV); along = u; W = 2f * hu; off = hv; }
             else { n = u * Mathf.Sign(dU); along = v; W = 2f * hv; off = hu; }
+            int porches = HousePorches;
             HousePorch(tm, centre + n * off, n, along, W, eave, floor, longFront || sb5GableDoor);   // (round 1's door is on the long wall)
+            if (sb12Mill && HousePorches == porches) HousePorch(tm, centre + n * off, n, along, W, eave, floor, longFront || sb5GableDoor, 1.55f);   // (SMALL BUILDINGS 12: a shallower one by a near street)
+            if (sb12Mill && HousePorches > porches) Sb12MillPorches++;
         }
 
         public static int HouseDormers, HouseGarages, HouseFarSkips, HouseShutterPairs;
@@ -503,10 +508,10 @@ namespace PSXRacing.City
         /// between the ground storey's window heads and the next storey's sills,
         /// a step at its front. None where that band is too tight or the floor
         /// stands more than 1.4 m over the ground.</summary>
-        static void HousePorch(TileMeshes tm, Vector2 m, Vector2 n, Vector2 along, float W, float eave, float floor, bool hasDoor)
+        static void HousePorch(TileMeshes tm, Vector2 m, Vector2 n, Vector2 along, float W, float eave, float floor, bool hasDoor, float depth = 2.2f)
         {
-            const float depth = 2.2f, post = 0.09f; float pSlope = 0.25f;
-            float pw = Mathf.Min(W - 0.6f, 9f);
+            const float post = 0.09f; float pSlope = 0.25f;
+            float pw = sb12Mill ? Mathf.Min(W - 0.1f, 14f) : Mathf.Min(W - 0.6f, 9f);
             if (pw < 3f) return;
             if (!HouseStepOffRoad(m, n, along, depth + 1.3f, pw * 0.5f + 0.25f)) return;   // (ROUND 3: deck, roof and step clear of every street)
             // the ground under it

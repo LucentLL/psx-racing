@@ -651,11 +651,12 @@ namespace PSXRacing.City
             float brg = (Mathf.Atan2(d.x, d.y) * Mathf.Rad2Deg + 360f) % 360f;
             float r = (HouseHash(Mathf.FloorToInt(c.x / 600f), Mathf.FloorToInt(c.y / 600f), 101u) & 0xFFFF) / 65536f;
             bool myers = brg >= 140f && brg < 188f && km >= 3.0f && km < 5.9f;
-            if (km < 4.6f || myers)
+            if (SmallBldg3On && Sb12Hoskins(km, brg)) { era = HmMill; return 3; }   // SMALL BUILDINGS 12
+            if (km < 4.6f || myers || (SmallBldg3On && Sb12Old(km, brg)))
             {
                 era = HmPrewar;
                 if (myers) return 2;
-                if (brg >= 36f && brg < 72f && km >= 3.3f) { era = HmMill; return 3; }
+                if (SmallBldg3On ? Sb12MillPlace(c) : brg >= 36f && brg < 72f && km >= 3.3f) { era = HmMill; return 3; }   // (SMALL BUILDINGS 12: every mill village)
                 if ((brg >= 318f || brg < 4f) && km >= 2.5f) { era = HmRanch; return 5; }
                 if (brg >= 268f && brg < 302f && km >= 1.4f && km < 2.7f) return 1;
                 return 0;

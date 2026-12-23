@@ -69,7 +69,7 @@ namespace PSXRacing.City
                 if (f.h - h1 > 15f) FeetBigDrops.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.0}\t{1:0}\t{2:0.0}\t{3:0}\t{4}\t{5:0.000000}\t{6:0.000000}",
                     f.h - h1, f.h, h1, area, kind == FeetHomes ? "flats" : kind == FeetHouse ? "house" : kind == FeetBig ? "big" : kind == FeetShop ? "shop" : "plain",
                     35.18456015184093 + f.centre.y / 111132.0, -80.81770185962013 + f.centre.x / (111320.0 * System.Math.Cos(35.18456 * System.Math.PI / 180.0))));
-                f.h = h1;
+                f.h = h1; f.wasStyle = f.style;
                 if (f.style == 3) { houses++; continue; }
                 bool has = LrInfoOf(best, out var info);
                 if (kind == FeetHomes || (has && info.kind == LrHomes))
@@ -78,7 +78,7 @@ namespace PSXRacing.City
                     // residential block of CityMeshes.HouseWalls.cs under a pitched roof, its walls its complex's
                     f.style = 2; flats++;
                     if (area >= 150f && area <= 3500f && h1 <= 14f && f.roof == 0 && !f.noSwap) { FlatsMark(f); walkups++; }   // (CityMeshes.Flats.cs)
-                    if (!has) lrOf[best] = new LrInfo { kind = LrHomes, flags = LrFHeight | LrFHeightInt, h0 = num, area = area, cls = LcApart };
+                    f.feetUse = !has; if (!has) lrOf[best] = new LrInfo { kind = LrHomes, flags = LrFHeight | LrFHeightInt, h0 = num, area = area, cls = LcApart };
                     continue;
                 }
                 if (h1 >= 20f) { plain++; continue; }
@@ -88,7 +88,7 @@ namespace PSXRacing.City
                 {
                     shops++; f.style = 4;
                     if (f.h < 5.9f && area >= 250f) f.h = 5.9f + 0.4f * ((LrHash(f.centre, 7) >> 8) & 0xFF) / 255f;   // (the shopfront needs ShopFloorH + 1.5 m)
-                    if (!has) lrOf[best] = new LrInfo { kind = LrShop, flags = LrFHeight | LrFHeightInt, h0 = num, area = area, cls = LcStrip };
+                    f.feetUse = !has; if (!has) lrOf[best] = new LrInfo { kind = LrShop, flags = LrFHeight | LrFHeightInt, h0 = num, area = area, cls = LcStrip };
                 }
                 else { plain++; f.style = 2; }
             }

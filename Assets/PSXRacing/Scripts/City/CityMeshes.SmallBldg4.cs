@@ -100,6 +100,7 @@ namespace PSXRacing.City
             // corner posts, and a pair either side of the steps where the porch is wide enough
             float mid = Mathf.Clamp(half * 0.36f, 0.98f, 1.6f);
             bool four = half - mid > 0.75f;
+            int more = four && sb12Mill ? Mathf.Max(0, Mathf.CeilToInt((half - mid) / 3.1f) - 1) : 0;   // (SMALL BUILDINGS 12: a porch across the whole front has a post every 3 m)
             void Post(float x)
             {
                 Vector2 p = m + along * x + n * off;
@@ -109,6 +110,7 @@ namespace PSXRacing.City
             }
             Post(-half); Post(half);
             if (four) { Post(-mid); Post(mid); }
+            for (int k = 1; k <= more; k++) { float x = Mathf.Lerp(mid, half, k / (more + 1f)); Post(-x); Post(x); }
             if (Sb4Has(CityPropKit.PorchRail) && ((h >> 6) & 7u) != 0u)
             {
                 float w = pier ? 0.215f : 0.09f;
@@ -118,7 +120,7 @@ namespace PSXRacing.City
                     CityPropKit.Piece(tm.props, CityPropKit.PorchRail, L(p, yDeck, tm), face, len, 0, true);
                     Sb4Rails++;
                 }
-                if (four) for (int s = -1; s <= 1; s += 2) Rail(m + along * (s * (half + mid) * 0.5f) + n * off, n, half - mid - 2f * w);
+                if (four) for (int s = -1; s <= 1; s += 2) for (int k = 0; k <= more; k++) { float x0 = Mathf.Lerp(mid, half, k / (more + 1f)), x1 = Mathf.Lerp(mid, half, (k + 1f) / (more + 1f)); Rail(m + along * (s * (x0 + x1) * 0.5f) + n * off, n, x1 - x0 - 2f * w); }
                 for (int s = -1; s <= 1; s += 2) Rail(m + along * (s * half) + n * ((off - w) * 0.5f), along * s, off - w);
             }
             return true;
@@ -146,9 +148,10 @@ namespace PSXRacing.City
                 Vector2 front = longFront ? v * Mathf.Sign(dV) : u * Mathf.Sign(dU), side = longFront ? u : v;
                 float hs = longFront ? hu : hv, hf = longFront ? hv : hu;
                 float s0 = ((h >> 4) & 1u) == 0u ? 1f : -1f;
-                for (int t = 0; t < 2; t++)
+                for (int t = 0; t < 3; t++)   // (SMALL BUILDINGS 12: a side, the other side, the back - never one that looks at a street)
                 {
-                    Vector2 nS = side * (t == 0 ? s0 : -s0), p = c + nS * (hs + 0.62f) - front * (hf * 0.3f);
+                    Vector2 nS = t == 2 ? -front : side * (t == 0 ? s0 : -s0), p = t == 2 ? c - front * (hf + 0.62f) + side * (s0 * hs * 0.45f) : c + nS * (hs + 0.62f) - front * (hf * 0.3f);
+                    if (Sb12SideOnStreet(p, nS)) continue;
                     if ((p - sb5DoorAt).sqrMagnitude < 2.2f * 2.2f) p -= front * 2.4f;   // (round 6: never before a door)
                     if (OnDriveway(p, 0.7f)) continue;
                     if (hwMap.NearestRoadPoint(p, 30f, false, out int e2, out _, out float d2) && d2 < hwMap.edges[e2].width * 0.5f + 2.5f) continue;
