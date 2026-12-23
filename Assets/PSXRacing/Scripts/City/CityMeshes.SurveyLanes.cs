@@ -453,16 +453,26 @@ namespace PSXRacing.City
                 var pl = e.plan; if (pl == null) continue;
                 int n = pl.p.Length; long tag = SurveyLaneTag(e.index);
                 bool ruled = e.lmEase != null;   // the line model has tapers of its own here
-                // how much of the plan applies at each sample: none where the line model's own shift is half a metre or more
+                // how much of the plan applies at each sample: none where the line model's own shift is at its fullest, all of it where
+                // that shift is none, in between by its share (LANES-7: it used to give way within the first 10 to 50 cm of that shift,
+                // a swing of up to 1.7 m in 15 m at the splits; now the lanes pass from the one to the other over the whole taper)
                 float[] w = null;
                 if (ruled)
+                {
+                    float RsAt(int i) => Mathf.Abs(LineModel.ShiftAt(e, Mathf.Min(i * SlDs, e.length)));
                     for (int i = 0; i < n; i++)
                     {
-                        float rs = Mathf.Abs(LineModel.ShiftAt(e, Mathf.Min(i * SlDs, e.length)));
-                        if (rs <= 0.1f) continue;
-                        if (w == null) { w = new float[n]; for (int k = 0; k < n; k++) w[k] = 1f; }
-                        w[i] = Mathf.Clamp01(1f - (rs - 0.1f) / 0.4f);
+                        if (RsAt(i) <= 0.01f) continue;
+                        int j = i; float most = 0f;
+                        while (j < n && RsAt(j) > 0.01f) { most = Mathf.Max(most, RsAt(j)); j++; }
+                        if (most > 0.1f)
+                        {
+                            if (w == null) { w = new float[n]; for (int k = 0; k < n; k++) w[k] = 1f; }
+                            for (int k = i; k < j; k++) w[k] = Mathf.Clamp01(1f - RsAt(k) / most);
+                        }
+                        i = j;
                     }
+                }
                 if (fade != null && w != null)
                 {
                     // where the line model's own shift takes the plan's place: how much of the plan is lost, and to which rule
