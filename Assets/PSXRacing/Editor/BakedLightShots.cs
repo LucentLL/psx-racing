@@ -62,6 +62,7 @@ namespace PSXRacing.EditorTools
             string scene = "Assets/PSXRacing/Scenes/" + venue + ".unity";
             if (trackIndex < 0 || !File.Exists(Path.Combine(ProjectDir, scene))) { Finish("no venue or scene " + scene); return; }
             EditorSceneManager.OpenScene(scene);
+            StageLookPasses.BeforePlay();   // (12-23)
             RaceHandoff.ClearAll();
             RaceHandoff.FromLifeSim = true;
             RaceHandoff.TrackIndex = trackIndex;
@@ -146,6 +147,15 @@ namespace PSXRacing.EditorTools
             var def = TrackCatalog.At(RaceHandoff.TrackIndex);
             TrackCatalog.EnsureStage(def);
             var rig = cam.GetComponent<ChaseCamera>();
+            if (BakedLightShots.spot.StartsWith("limbs") || BakedLightShots.spot.StartsWith("snowedge"))
+            {
+                PSXScreenshotTool.HeightOverride = 1080;
+                System.Func<string, IEnumerator> grab = f => Grab(cam, f);
+                if (BakedLightShots.spot.StartsWith("limbs")) yield return StageLookPasses.Limbs(this, cam, path, player, grab);
+                else yield return StageLookPasses.SnowEdge(BakedLightShots.spot.Substring(BakedLightShots.spot.IndexOf('@') + 1), cam, path, player, grab, f => { want = f; wantCam = cam; });
+                PSXScreenshotTool.HeightOverride = 0;
+                BakedLightShots.Done("done"); yield break;
+            }
             // "0.3;bridge@chase+highL": spots split by ';', each with its own
             // views after '@' (else PSX_BL_VIEWS); a file names its spot
             // when there are several

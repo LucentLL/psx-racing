@@ -72,6 +72,18 @@ namespace PSXRacing.EditorTools
             { "T_beech_trunk_07", new Color(0.262f / 0.425f, 0.260f / 0.426f, 0.236f / 0.403f) },
         };
 
+        /// <summary>(12-23) THE STAGES' TINTS: the scan's mean in the last 0.35 m UNDER THE SEAM (on the trunk's own surface, all
+        /// three levels), not over the whole sheet. The scans grow lighter upward: with the sheet's mean the bark above the
+        /// seam of 06 and 07 stood a quarter darker than what it joins (Lake Lure 8,694 m: the hard line was still there).
+        /// The city's kit keeps its table above (its own round's to change).</summary>
+        static readonly Dictionary<string, Color> StageLimbTint = new Dictionary<string, Color>
+        {
+            { "T_beech_trunk_02", new Color(0.460f / 0.433f, 0.456f / 0.434f, 0.448f / 0.413f) },
+            { "T_beech_trunk_03", new Color(0.354f / 0.433f, 0.340f / 0.434f, 0.305f / 0.413f) },
+            { "T_beech_trunk_06", new Color(0.355f / 0.433f, 0.355f / 0.434f, 0.344f / 0.413f) },
+            { "T_beech_trunk_07", new Color(0.344f / 0.433f, 0.347f / 0.434f, 0.324f / 0.413f) },
+        };
+
         /// <summary>A pack tree's levels copied with every bark triangle whose UVs are folded flat (CTLimbUvMin) moved into a
         /// new LIMBS slot (last but the leaves keep their place), its UVs projected by the face's axis (0.6 m x 2.4 m of the
         /// sheet). The copies are saved under Generated; the variant's mats and leafSub grow by the slot.</summary>
@@ -373,7 +385,7 @@ namespace PSXRacing.EditorTools
             {
                 foreach (var (tree, bark) in NMTrees)
                 {
-                    if (!CTBeechLimbTint.TryGetValue(bark, out var tint)) continue;
+                    if (!StageLimbTint.TryGetValue(bark, out var tint)) continue;
                     var trunk = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/NM_" + bark + ".mat");      // (not made again: the stage's own snow load is on it)
                     var v = LoadVariant(NMTreeDir, tree, trunk);
                     if (v == null) continue;
