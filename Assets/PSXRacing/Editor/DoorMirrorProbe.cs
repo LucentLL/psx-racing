@@ -296,7 +296,7 @@ namespace PSXRacing.EditorTools
 
         /// <summary>(cars2-1222) A SECOND PANE BEFORE THE GLASS, metres. The '97 lux coupe's mirrors carry two parallel
         /// faces 5 mm apart: the picture, stood 5 mm off the inner one, lay in the outer one and was hidden by it (blank
-        /// grey glass from the seat). A pane counts when it is parallel to the glass, inside its outline, at most 2 cm
+        /// grey glass from the seat). A pane counts when it is parallel to the glass, inside its oval, at most 2 cm
         /// before it and covers at least half of it; else 0, so every other shell's row stays as it was.</summary>
         static float PaneBefore(List<int> near, List<int> face, Vector3[] P, int[] tris, Vector3 N, Vector3 A, Vector3 B, Vector3 mid, float ha, float hb, float n1)
         {
@@ -309,7 +309,8 @@ namespace PSXRacing.EditorTools
                 Vector3 p = P[tris[t]], x = Vector3.Cross(P[tris[t + 1]] - p, P[tris[t + 2]] - p);
                 if (Vector3.Dot(x.normalized, N) < 0.98f) continue;
                 Vector3 r = (p + P[tris[t + 1]] + P[tris[t + 2]]) / 3f - mid;
-                if (Mathf.Abs(Vector3.Dot(r, A)) > ha || Mathf.Abs(Vector3.Dot(r, B)) > hb) continue;
+                float ea = Vector3.Dot(r, A) / ha, eb = Vector3.Dot(r, B) / hb;
+                if (ea * ea + eb * eb > 0.95f) continue;   // the glass's oval: its box's corners hold the housing's lip
                 float before = Vector3.Dot(r, N) - n1;
                 if (before < 0.0005f || before > 0.02f) continue;
                 pane += x.magnitude * 0.5f; far = Mathf.Max(far, before);
