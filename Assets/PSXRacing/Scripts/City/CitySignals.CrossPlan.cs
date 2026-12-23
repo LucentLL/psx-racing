@@ -34,7 +34,7 @@ namespace PSXRacing.City
         struct CpWalk { public bool has; public float d0, depth, k; public int twin; }           // d0: metres out from the node at the arm's own line; k: metres out per metre to the right of the way out
         static readonly Dictionary<long, CpWalk> cpOv = new Dictionary<long, CpWalk>();
         struct CpArm { public CityMap.Edge e; public int node; public bool atA, arrives, today, narrow; public float mouth, room, el, er; public Vector2 P, u, r; public long key; }
-        public struct CpTally { public int arms, pairs, pairsWalk, pairsNoRoom, pairsNew, planNone, planMarked, planFar, noWalk, gaps, gapTrack, over, stubs, fanWalks, fanBars, photoBars; }
+        public struct CpTally { public int arms, pairs, pairsWalk, pairsNoRoom, pairsNew, planNone, planMarked, planFar, noWalk, gaps, gapTrack, over, stubs, fanWalks, fanBars, photoBars, merges, inner; }
         public static CpTally Cp; public static readonly List<string> CpLog = new List<string>();
 
         static void CpLoad(CityMap map)
@@ -73,7 +73,7 @@ namespace PSXRacing.City
         /// <summary>One junction's crosswalks, arm by arm, a divided road's halves together (into cpOv; read by BuildCluster).</summary>
         static void CpDecide(CityMap map, CityMeshes.Trims trims, List<int> ns, int[] inCluster, int root, bool warrant, int tier, bool walks)
         {
-            CpLoad(map); cpOv.Clear(); var L = new List<CpArm>();
+            CpLoad(map); cpOv.Clear(); cpIn.Clear(); cpOut.Clear(); var L = new List<CpArm>();
             foreach (int n in ns)
                 foreach (int ei in map.nodeEdges[n])
                 {
@@ -102,10 +102,30 @@ namespace PSXRacing.City
                 if (tw >= 0)
                 {
                     // one half's mouth stands far behind the other's where a slip or a side road opens on it: on a patch the line runs over that mouth, where the half's own middle and inner side are clear
-                    used[tw] = true; var b = L[tw]; CpIn1(map, ns, ref a, b.P); CpIn1(map, ns, ref b, a.P); CpLine(map, new[] { a, b }, warrant);
+                    used[tw] = true; var b = L[tw]; CpIn1(map, ns, ref a, b.P); CpIn1(map, ns, ref b, a.P);
+                    if (CityMeshes.MouthPlanOn && !warrant) { var a0 = a; if (!CpInner(map, trims, ns, inCluster, root, ref a, b)) CpInner(map, trims, ns, inCluster, root, ref b, a0); }
+                    CpLine(map, new[] { a, b }, warrant);
                 }
                 else CpLine(map, new[] { a }, warrant);
             }
+        }
+        /// <summary>The crosswalks of the junction being built that stand on a piece of road between two of its nodes, and the arms behind them that have none.</summary>
+        static readonly HashSet<long> cpIn = new HashSet<long>(), cpOut = new HashSet<long>();
+        /// <summary>A slip lane joins one half of a divided road behind its crosswalk (West: University City Boulevard at North Tryon): the half's own arm begins at that joint, 20 m out, and the
+        /// photo's line, read on the other half, crosses the piece of road on the way there. The crosswalk then stands on that piece.</summary>
+        static bool CpInner(CityMap map, CityMeshes.Trims trims, List<int> ns, int[] inCluster, int root, ref CpArm x, CpArm y)
+        {
+            if (cpPlan == null || CityMeshes.CpPatched(map, x.node) || !cpPlan.TryGetValue((int)y.key, out var q) || q.state != 2) return false; if (cpPlan.TryGetValue((int)x.key, out var own) && own.state == 2) return false;
+            Vector2 P0 = CpAt(y, q.d0 + 0.5f * q.depth), w = (y.r + y.u * q.k).normalized; float Off(Vector2 p) { var d = p - P0; return w.x * d.y - w.y * d.x; }
+            foreach (int fi in map.nodeEdges[x.node])
+            {
+                var f = map.edges[fi]; if (fi == x.e.index || f.a == f.b || f.link || f.length > 45f || f.name != x.e.name || inCluster[f.a] != root || inCluster[f.b] != root) continue; bool fa = f.a == x.node; var ti = f.TangentAt(fa ? Mathf.Min(1f, f.length) : Mathf.Max(0f, f.length - 1f)) * (fa ? 1f : -1f); if (Vector2.Dot(ti, x.u) > -0.85f) continue;
+                float v0 = Off(map.nodes[x.node]), at = -1f; for (float d = 1.5f; d <= f.length; d += 0.5f) if (Off(f.PointAt(fa ? d : f.length - d)) * v0 <= 0f) { at = d; break; } if (at < 0f || (x.arrives && trims.Internal(fi))) continue;
+                int n2 = fa ? f.b : f.a; bool atA = f.a == n2; var z = new CpArm { e = f, node = n2, atA = atA, arrives = x.arrives, today = x.today, narrow = x.narrow, key = ((long)fi << 1) | (atA ? 0L : 1L) }; float m = trims.Internal(fi) ? 0f : trims.TrimAt(f, n2); if (m < 0.5f || m > f.length - 1f) m = CpClear(map, ns, z, 0.5f); if (m < 0f) m = Mathf.Max(0.5f, f.length - at - 3f); z.mouth = m;
+                float s3 = Mathf.Clamp(atA ? m : f.length - m, 0f, f.length); LineModel.Extents(f, s3, out float em, out float ep); z.el = atA ? ep : em; z.er = atA ? em : ep; z.P = CpAt(z, m); z.u = f.TangentAt(s3) * (atA ? 1f : -1f); z.r = new Vector2(z.u.y, -z.u.x); z.room = f.length + 30f;
+                cpIn.Add(z.key); cpOut.Add(x.key); cpOv[x.key] = new CpWalk { has = false, twin = -1 }; x = z; Cp.inner++; return true;
+            }
+            return false;
         }
         static void CpIn1(CityMap map, List<int> ns, ref CpArm a, Vector2 twin)
         {
@@ -192,6 +212,18 @@ namespace PSXRacing.City
             float m = trims.TrimAt(e, n), lo = 0.6f; if (CityMeshes.CpPatched(map, n)) lo = -4f; else if (CityMeshes.MpArmMeet(e, n, out var meet)) lo = Mathf.Min(0.6f, Mathf.Max(meet.x, meet.y) + 0.8f - m);
             back = Mathf.Max(lo, q.d0 - m); if (back > CpMaxOutM) return false; Cp.photoBars++; return true;
         }
+        /// <summary>Does this ramp or slip lane run into a street that comes through the node beside it, with no bar and no crosswalk of its own in the photo? Such a merge is no approach of the signal.</summary>
+        static bool CpMerges(CityMap map, CityMap.Edge e, int n)
+        {
+            if (!CityMeshes.CrossPlanOn || !CityMeshes.MouthPlanOn || !e.link || !e.oneway || e.b != n || e.a == n) return false; if (cpPlan != null && cpPlan.TryGetValue(e.index << 1 | 1, out var q) && (q.state == 2 || q.state == 1 && q.d0 > 0f)) return false;
+            var u = e.TangentAt(Mathf.Max(0f, e.length - 1f)).normalized; Vector2 Out(CityMap.Edge o) => o.a == n ? o.TangentAt(Mathf.Min(1f, o.length)).normalized : -o.TangentAt(Mathf.Max(0f, o.length - 1f)).normalized;
+            foreach (int oi in map.nodeEdges[n])
+            {
+                var o = map.edges[oi]; if (oi == e.index || o.link || o.a == o.b || (o.oneway && o.a != n)) continue; var d = Out(o); if (Vector2.Dot(u, d) < 0.64f) continue;
+                foreach (int mi in map.nodeEdges[n]) { var m = map.edges[mi]; if (mi == oi || mi == e.index || m.link || m.a == m.b || (m.oneway && m.b != n)) continue; if (Vector2.Dot(-Out(m), d) > 0.8f) { Cp.merges++; return true; } }
+            }
+            return false;
+        }
         /// <summary>The nearest place for the photo's line: a surveyed junction has the photo's own corners (4 m inside the rule's mouth); a fan whose mouths came in from the plan is paved
         /// up to where the crossing road's edge lines meet the arm's; elsewhere the mouth.</summary>
         static float CpNearest(CityMap map, CpArm[] H, Vector2 O, Vector2 u, Vector2 r, float k)
@@ -247,8 +279,8 @@ namespace PSXRacing.City
             if (!CityMeshes.CrossPlanOn || !CityMeshes.MouthPlanOn || crosswalks == null) return; const float bar = 0.6f, gap = 0.6f;
             foreach (var cw in crosswalks)
             {
-                if (cw.junction != j.id) continue; var e = map.edges[cw.edge]; if (CityMeshes.CpPatched(map, cw.node) || !CityMeshes.MpArmMeet(e, cw.node, out _)) continue;
-                var lay = LineModel.LayoutOf(e); var tex = lay != null ? (lay.tex ?? lay) : null; bool ribbon = lay != null && lay.m.Length > 0 && tex.m.Length > 0; bool atA = e.a == cw.node; float m = trims.TrimAt(e, cw.node);
+                if (cw.junction != j.id) continue; var e = map.edges[cw.edge]; bool innerE = trims.Internal(e.index); if (CityMeshes.CpPatched(map, cw.node) || (!innerE && !CityMeshes.MpArmMeet(e, cw.node, out _))) continue;
+                var lay = LineModel.LayoutOf(e); var tex = lay != null ? (lay.tex ?? lay) : null; bool ribbon = lay != null && lay.m.Length > 0 && tex.m.Length > 0; bool atA = e.a == cw.node; float m = innerE ? e.length + 1f : trims.TrimAt(e, cw.node);
                 float sLo = Mathf.Min(cw.sNear, cw.sFar), sHi = Mathf.Max(cw.sNear, cw.sFar); LineModel.Extents(e, 0.5f * (sLo + sHi), out float eM, out float eP); float lo = -eM + 0.3f, hi = eP - 0.3f; int nB = Mathf.FloorToInt((hi - lo + gap) / (bar + gap)); if (nB < 2) continue;
                 float start = 0.5f * (lo + hi) - 0.5f * (nB * bar + (nB - 1) * gap);
                 bool P(float lat, float s, out Vector3 v)
@@ -298,6 +330,6 @@ namespace PSXRacing.City
         /// <summary>The tools: is this vertex of the junction furniture paint on the road?</summary>
         public static bool IsPaint(Color32 c) => c.r == CellPaint.r && c.g == CellPaint.g && c.b == CellPaint.b;
         public static float CpLeanOf(CityMap map, Crosswalk c) => CpLean(map, c);
-        public static string CpReport() => $"[Crosswalks] kerb to kerb: {Cp.arms} arms, {Cp.pairs} divided; one line over both halves on {Cp.pairsWalk} ({Cp.pairsNew} of them had it over one half or could not), no room on {Cp.pairsNoRoom}; photo says none {Cp.planNone}, marked {Cp.planMarked} (too far out {Cp.planFar}, without a walk of ours {Cp.noWalk}); gaps painted {Cp.gaps}, with a track in the gap {Cp.gapTrack}; laid over a side road's mouth {Cp.over}; short pieces of road taken into the junction, the crosswalk stands behind them {Cp.stubs}; on the junction's own paving {Cp.fanWalks} ({Cp.fanBars} bars); stop bars without a crosswalk at the photo's place {Cp.photoBars}";
+        public static string CpReport() => $"[Crosswalks] kerb to kerb: {Cp.arms} arms, {Cp.pairs} divided; one line over both halves on {Cp.pairsWalk} ({Cp.pairsNew} of them had it over one half or could not), no room on {Cp.pairsNoRoom}; photo says none {Cp.planNone}, marked {Cp.planMarked} (too far out {Cp.planFar}, without a walk of ours {Cp.noWalk}); gaps painted {Cp.gaps}, with a track in the gap {Cp.gapTrack}; laid over a side road's mouth {Cp.over}; short pieces of road taken into the junction, the crosswalk stands behind them {Cp.stubs}; on the junction's own paving {Cp.fanWalks} ({Cp.fanBars} bars); stop bars without a crosswalk at the photo's place {Cp.photoBars}; slip lanes and ramps that merge, no longer an approach of a signal {Cp.merges}; crosswalks on the inner piece before a slip lane's joint {Cp.inner}";
     }
 }
