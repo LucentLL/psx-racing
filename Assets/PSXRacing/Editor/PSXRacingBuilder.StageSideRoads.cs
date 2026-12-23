@@ -584,7 +584,7 @@ namespace PSXRacing.EditorTools
                 if (!any) continue;
                 // the lowest profile over all of it with no grade over that
                 var v = (float[])need.Clone();
-                float Step(int i) => SideStepM * (i < e0 + SideNearM / SideStepM + 6 || e1 >= 0 && i > e1 - SideNearM / SideStepM - 6 ? SideNearG - 0.008f : 0.20f);
+                float Step(int i) => PlanDist(sr.c[i], sr.c[i - 1]) * (i < e0 + SideNearM / SideStepM + 6 || e1 >= 0 && i > e1 - SideNearM / SideStepM - 6 ? SideNearG - 0.008f : 0.20f);
                 var held = new float[n]; for (int i = 0; i < n; i++) held[i] = need[i] > y[i] + 0.01f ? need[i] : float.NegativeInfinity;
                 for (int i = 1; i < n; i++) held[i] = Mathf.Max(held[i], held[i - 1] - Step(i));
                 for (int i = n - 2; i >= 0; i--) held[i] = Mathf.Max(held[i], held[i + 1] - Step(i + 1));
