@@ -589,7 +589,7 @@ namespace PSXRacing
             if (car != null && Rain2.StoodCar == car) wipeStill = Rain2.StoodFor;
             bool want = rain > 0.01f && WeatherFx.LensRain > 0.3f && wipeStill < WiperParkAfter
                         // (snowcar-1222) in snow on intermittent, and a standing car's too while somebody drives it: snow
-                        // hides the road where beads do not (the start of a race was seen through a covered screen)
+                        // hides the road where beads do not (the start of a race would be seen through a covered screen)
                         || CarSnow.Active && CarSnow.Fall > 0.2f && !(car != null && car.Unattended);
             wipeTc += dt;
             if (want && wipeTc >= wipePeriod)

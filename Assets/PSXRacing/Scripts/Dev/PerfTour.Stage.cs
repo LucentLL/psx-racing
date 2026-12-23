@@ -277,9 +277,9 @@ namespace PSXRacing
             }
 
             /// <summary>The texture as last drawn, at half size, as a PNG (snap=N in a run with no window).</summary>
-            public byte[] Snap()
+            public byte[] Snap(bool whole = false)   // (snowcar-1222) whole: every pixel as drawn; half size averages blinking away
             {
-                int w = Mathf.Max(16, rt.width / 2), h = Mathf.Max(16, rt.height / 2);
+                int w = Mathf.Max(16, whole ? rt.width : rt.width / 2), h = Mathf.Max(16, whole ? rt.height : rt.height / 2);
                 var small = RenderTexture.GetTemporary(w, h, 0, rt.format);
                 Graphics.Blit(rt, small);
                 var prev = RenderTexture.active;
@@ -564,7 +564,7 @@ namespace PSXRacing
                         if (burstLeft == 0) { nextSnap += snapEvery; burstLeft = Mathf.Max(1, burst); if (burst > 1) Time.captureFramerate = 60; }
                         if (--burstLeft == 0 && burst > 1) Time.captureFramerate = 0;
                         byte[] png;
-                        if (off != null) png = off.Snap();
+                        if (off != null) png = off.Snap(burst > 1);
                         else
                         {
                             yield return new WaitForEndOfFrame();
