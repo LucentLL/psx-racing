@@ -269,7 +269,7 @@ float VolDensity(VolColumn c, float alt, float shape, out float hf)
         float lo = 1.0 - c.cov * 0.58;
         d = saturate((shape * VolProfile(hf, c.kind) - lo) / (1.0 - lo));
         // (the carving above leaves holes in the fullest field: no rain falls out of blue sky)
-        if (c.fill > 0.0) d = max(d, saturate((c.fill * 1.5 + shape - 1.0) * 2.2) * VolProfile(hf, c.kind) * (0.30 + 0.45 * shape));
+        if (c.fill > 0.0) d = max(d, smoothstep(0.0, 1.0, (c.fill * 1.5 + shape - 1.0) * 1.3) * VolProfile(hf, c.kind) * (0.30 + 0.45 * shape));
     }
     // THE OVERCAST DECK: a layer with a lumpy base (the same noise), as
     // thick as the weather says, under or around the cumulus.

@@ -164,7 +164,7 @@ namespace PSXRacing
                        : p.road == (int)SurfaceKind.Damp && w.road.water < DampTop ? (DampTop - w.road.water) / (1f - w.road.water) : 0f;
             a.wetsGround = p.ground < 0 || p.ground == (int)GroundCover.Wet;
             a.cloudBase = 1350f;
-            a.shade = w.sky < SkyKind.Overcast ? 0.82f : 0f;
+            a.shade = w.sky < SkyKind.Overcast ? CloudTakes : 0f;
             a.shadow = new Vector2(toSun.x, toSun.z) * (a.cloudBase / Math.Max(up, 0.3f));
             if (a.shadow.magnitude > 3000f) a.shadow *= 3000f / a.shadow.magnitude;
             return a;
@@ -183,6 +183,9 @@ namespace PSXRacing
         /// <summary>A cell's rain comes and goes over this long; its cloud stands this long before and after it.</summary>
         public const float RainEdgeS = 60f, CloudEarlyS = 150f;
         /// <summary>The cloud over a cell of radius r is this wide.</summary>
+        /// <summary>What a raining cloud takes of the sun: a little more than a steady rain's sky does (TimeOfDay.SunMul: half). What
+        /// is left is the light of a bright grey sky from one side, without which a wood under it stands black.</summary>
+        public const float CloudTakes = 0.55f;
         public static float CloudRadius(float r) => r * 1.2f + 200f;
 
         static uint Mix(uint x) { x ^= x >> 16; x *= 0x7feb352dU; x ^= x >> 15; x *= 0x846ca68bU; x ^= x >> 16; return x; }
@@ -261,7 +264,7 @@ namespace PSXRacing
             var c = new Cell { r = Lerp(0.5f * (a.rLo + a.rHi), a.rHi, Next(ref h)), peak = Lerp(0.5f * (a.peakLo + a.peakHi), a.peakHi, Next(ref h)) };
             float off = (Next(ref h) - 0.5f) * 0.5f * c.r, lead = (float)Math.Sqrt(c.r * c.r - off * off);
             c.t0 = a.firstT - 200f;
-            c.life = 200f + Clamp(2.1f * lead / speed, 110f, 190f) + RainEdgeS;
+            c.life = 200f + Clamp(1.6f * lead / speed, 70f, 130f) + RainEdgeS;
             c.at = a.firstAt + side * off - u * lead - a.v * 200f;
             return c;
         }
@@ -340,7 +343,7 @@ namespace PSXRacing
                 float k = Clamp((1f - x * x - y * y) * 1.8f, 0f, 1f);
                 s *= 1f - a.shade * clouds[i].w * k * k * (3f - 2f * k);
             }
-            return s;
+            return Math.Max(s, 1f - a.shade);   // (one under another take no more than one: PSXShowerSunK the same)
         }
 
         // ---- words ----------------------------------------------------------------------------------------------------

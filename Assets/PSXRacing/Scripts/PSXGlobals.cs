@@ -383,14 +383,15 @@ namespace PSXRacing
             Vector3 dir = sun != null ? -sun.transform.forward : new Vector3(0.3f, 0.8f, 0.2f).normalized;
             Color lightCol = sun != null ? sun.color * sun.intensity : Color.white;
             Color ambient = this.ambient, skyAmbient = this.skyAmbient.a > 0f ? this.skyAmbient : this.ambient;
-            float wetness = this.wetness;
+            float wetness = this.wetness, sunShadow = this.sunShadow;
             if (ShowersDriver.Active)
             {
                 // (weatherlayers-1223) THE CLOUD OF A SHOWER over the camera: the sun it takes, and the sky's light a rainy hour has
                 // (PSX/Lit takes the sun per vertex as a ratio to this: the road ahead stands in the sun it has). And a road
                 // wet from one opens the wet road's passes; how wet is the map's to say (PSXShower.cginc).
-                float s = ShowersDriver.SunHere, a0 = lightCol.a;
-                lightCol *= s; lightCol.a = a0;
+                float s = ShowersDriver.Open, a0 = lightCol.a;
+                lightCol *= ShowersDriver.SunHere; lightCol.a = a0;
+                sunShadow = Mathf.Lerp(ShowersDriver.ShadeShadow, sunShadow, s);   // (soft under a cloud, as in a steady rain)
                 ambient = Color.Lerp(ShowersDriver.ShadeAmbient, ambient, s); skyAmbient = Color.Lerp(ShowersDriver.ShadeSky, skyAmbient, s);
                 wetness = Mathf.Max(wetness, Mathf.Clamp01(ShowersDriver.Wettest * 4f));
             }

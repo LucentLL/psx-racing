@@ -15,7 +15,7 @@ float4 _PSXShowerC0, _PSXShowerC1, _PSXShowerC2, _PSXShowerC3, _PSXShowerC4, _PS
 #ifndef PSX_SHOWER_SKY
 float4 _PSXShowerMap;     // xy the camera's x, z; z 1 / the map's metres; w how far from the camera it reaches
 float4 _PSXShowerCover;   // x 1 / the cover's metres, y the height its 0 stands for, z the metres its 1 does, w its reach
-float4 _PSXShowerSun;     // xy from a place to where its sun crosses the clouds' base (m), z the sun a raining cloud takes
+float4 _PSXShowerSun;     // xy from a place to where its sun crosses the clouds' base (m), z the sun a raining cloud takes, w what is left under any number of them
 
 static float PSXShRoad = 0.0, PSXShGround = 0.0, PSXShOpen = 1.0;
 
@@ -30,8 +30,8 @@ float PSXShowerSunK(float2 xz)
 {
     if (_PSXShower.x < 0.5) return 1.0;
     float2 p = xz + _PSXShowerSun.xy;
-    return PSXShowerShadeOf(p, _PSXShowerC0) * PSXShowerShadeOf(p, _PSXShowerC1) * PSXShowerShadeOf(p, _PSXShowerC2)
-         * PSXShowerShadeOf(p, _PSXShowerC3) * PSXShowerShadeOf(p, _PSXShowerC4) * PSXShowerShadeOf(p, _PSXShowerC5) * _PSXShower.z;
+    return max(PSXShowerShadeOf(p, _PSXShowerC0) * PSXShowerShadeOf(p, _PSXShowerC1) * PSXShowerShadeOf(p, _PSXShowerC2)
+             * PSXShowerShadeOf(p, _PSXShowerC3) * PSXShowerShadeOf(p, _PSXShowerC4) * PSXShowerShadeOf(p, _PSXShowerC5), _PSXShowerSun.w) * _PSXShower.z;
 }
 
 // Once a fragment, before PSXRain2At and PSXWetAmount: what the showers have left here.

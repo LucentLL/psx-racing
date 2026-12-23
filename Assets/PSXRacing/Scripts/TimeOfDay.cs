@@ -608,22 +608,22 @@ namespace PSXRacing
             // (weatherlayers-1223) the GROUND layer's water (PSX/Lit; under OLD the ground stays as PC138 drew it)
             var gw = Seasons.Now;
             Shader.SetGlobalFloat("_PSXGroundWet", WeatherLayers.Separate && gw.scenery != SceneryKind.Snow ? Mathf.Clamp01(gw.groundWet) : 0f);
-            ShowersDriver.SetShade(ShadeUnderCloud(p, anchor, index, urban, out var shadeSky), shadeSky);
+            ShowersDriver.SetShade(ShadeUnderCloud(p, index, urban, out var shadeSky), shadeSky, ShadowFor(index, Weather.Rain));
             ShowersDriver.Apply(Seasons.Now, sun != null ? -sun.transform.forward : -(Quaternion.Euler(p.sunEuler) * Vector3.forward));
         }
 
         /// <summary>
-        /// THE LIGHT UNDER A SHOWER'S CLOUD (weatherlayers-1223): the ambient that makes a road there as bright as the same
-        /// hour's rain leaves it, a tenth less, in this hour's own exposure. A clear hour's sky fill is cut to a harsh sun's
-        /// (<see cref="DayFillFor(Preset, int, Weather)"/>): with the sun alone taken off it a noon shower stood in the dusk.
+        /// THE LIGHT UNDER A SHOWER'S CLOUD (weatherlayers-1223): the ambient with which a road there keeps two thirds of what it
+        /// has in the open - a single cloud takes a third of a summer afternoon's light, not the most of it - in the grey of the
+        /// same hour's rain. A clear hour's sky fill is cut to a harsh sun's (<see cref="DayFillFor(Preset, int, Weather)"/>): with
+        /// the sun alone taken off it a noon shower stood in the dusk.
         /// </summary>
-        static Color ShadeUnderCloud(Preset p, Preset anchor, int index, float urban, out Color sky)
+        static Color ShadeUnderCloud(Preset p, int index, float urban, out Color sky)
         {
-            var r = Lit(index, Weather.Rain, urban, out var ra, out _);
-            float to = ExposureFor(r, ra) / Mathf.Max(ExposureFor(p, anchor), 1e-4f);
+            var r = Lit(index, Weather.Rain, urban, out _, out _);
             Color own = SkyAmbientFor(p), wet = SkyAmbientFor(r);
-            float want = 0.9f * Lum709(RoadLightRGB(r)) * to - 0.12f * (Lum709(RoadLightRGB(p)) - Lum709(own));
-            float k = Mathf.Max(want, 0.78f * Lum709(own)) / Mathf.Max(Lum709(wet), 1e-4f);
+            float open = Lum709(RoadLightRGB(p)), want = 0.66f * open - (1f - Showers.CloudTakes) * (open - Lum709(own));   // (the rest is the sun that is left)
+            float k = Mathf.Max(want, Lum709(own)) / Mathf.Max(Lum709(wet), 1e-4f);
             sky = wet * k; sky.a = own.a;
             var c = r.ambient * k; c.a = p.ambient.a;
             return c;

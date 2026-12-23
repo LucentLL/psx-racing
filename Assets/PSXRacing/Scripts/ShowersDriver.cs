@@ -44,7 +44,10 @@ namespace PSXRacing
         /// <summary>The hour's ambient under a shower's cloud, plain and an upward face's (TimeOfDay.ShadeUnderCloud).</summary>
         public static Color ShadeAmbient { get; private set; }
         public static Color ShadeSky { get; private set; }
-        public static void SetShade(Color ambient, Color sky) { ShadeAmbient = ambient; ShadeSky = sky; }
+        public static float ShadeShadow { get; private set; }
+        public static void SetShade(Color ambient, Color sky, float shadow) { ShadeAmbient = ambient; ShadeSky = sky; ShadeShadow = shadow; }
+        /// <summary>1 in the open .. 0 under a raining cloud: how far the light over the camera is the hour's own.</summary>
+        public static float Open => plan.shade > 0f ? Mathf.Clamp01((SunHere - 1f + plan.shade) / plan.shade) : 1f;
         /// <summary>The most a shower has wetted any road of the map, eased: what tells the wet road's passes to run.</summary>
         public static float Wettest { get; private set; }
 
@@ -220,10 +223,12 @@ namespace PSXRacing
             }
             Sky(at);
             RainHere = CoveredAt(eye) ? 0f : Showers.RainAt(plan, alive, aliveN, at, T);
-            SunHere = Mathf.Max(0.05f, Showers.SunAt(plan, clouds, drawnN, at));
-            if (!stood || full) Wet(at);
+            SunHere = Showers.SunAt(plan, clouds, drawnN, at);
+            // (the water and the bridges' cover take turns: each is a walk that never hurries)
+            bool turn = (Time.frameCount & 1) == 0;
+            if (full || (!stood && turn)) Wet(at);
             Wettest = full || jumped ? most : Mathf.MoveTowards(Wettest, most, dt * 0.5f);
-            if (Wettest > 0.02f || RainHere > 0f) Cover();
+            if ((full || !turn) && (Wettest > 0.02f || RainHere > 0f)) Cover();
             full = false;
             Upload();
 
@@ -231,7 +236,7 @@ namespace PSXRacing
 
             Shader.SetGlobalVector(IdOn, new Vector4(1f, Wettest, 1f / SunHere, 0.6f + 0.4f * plan.peakHi));
             Shader.SetGlobalVector(IdMap, new Vector4(eye.x, eye.z, 1f / (N * WetM), WetReach));
-            Shader.SetGlobalVector(IdSun, new Vector4(plan.shadow.x, plan.shadow.y, plan.shade, 0f));
+            Shader.SetGlobalVector(IdSun, new Vector4(plan.shadow.x, plan.shadow.y, plan.shade, 1f - plan.shade));
         }
 
         /// <summary>Where the car will be in <paramref name="s"/> seconds, and how it goes on from there for the minute after: along the
@@ -286,7 +291,9 @@ namespace PSXRacing
                     Vector2 m = c.at + plan.v * (T - c.t0);
                     float fade = Mathf.Clamp01((rim - farAt[k]) / 1200f);
                     cl = new Vector4(m.x, m.y, 1f / Showers.CloudRadius(c.r), Showers.CloudEnv(c, T) * fade);
-                    sh = new Vector4(m.x, m.y, c.r, Showers.RainEnv(c, T) * c.peak * fade);
+                    // (its curtain is seen from afar: near it the rain is the drops about the car, and no veil hangs over the open sky)
+                    float outside = RoadSurface.SmoothStep01(1.3f, 2.5f, farAt[k] / c.r);
+                    sh = new Vector4(m.x, m.y, c.r, Showers.RainEnv(c, T) * c.peak * fade * outside);
                 }
                 clouds[k] = cl; shafts[k] = sh;
                 Shader.SetGlobalVector(IdC[k], cl); Shader.SetGlobalVector(IdS[k], sh);

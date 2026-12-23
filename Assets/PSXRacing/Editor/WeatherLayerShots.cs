@@ -310,7 +310,13 @@ namespace PSXRacing.EditorTools
                 {
                     WeatherLayers.Separate = sep;
                     RaceHandoff.Picks = WeatherLayerShots.States[si].picks;
+                    // (a state with a shower is pictured in it: its edge came over here 70 s ago)
+                    string first0 = Environment.GetEnvironmentVariable("PSX_SHOWER_FIRST");
+                    if (string.IsNullOrEmpty(first0)) Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", "-70");
+                    RaceHandoff.ShowerSeed = 1223;
                     RaceHandoffApplier.RefreshWorld();
+                    yield return null; yield return null;
+                    Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", first0);
                     // the clouds are marched a sixteenth a frame and the rain has to fall down to the road: 4 s of the game
                     for (int k = 0; k < 130; k++) yield return null;
                     PSXTexDecode.StampAll();
@@ -329,6 +335,7 @@ namespace PSXRacing.EditorTools
                         {
                             if (!chase) foreach (var x in car.GetComponentsInChildren<Renderer>()) if (x.enabled) { x.enabled = false; hidden.Add(x); }
                             Shot(tag + "_" + v.Trim());
+                            if (chase && sep) Picks();
                             foreach (var x in hidden) if (x != null) x.enabled = true;
                         }, 6);
                     }
@@ -361,6 +368,8 @@ namespace PSXRacing.EditorTools
             yield return null;
             float every = float.Parse(WeatherLayerShots.Env("PSX_WLSTRIP_EVERY", "10"), I), span = float.Parse(WeatherLayerShots.Env("PSX_WLSTRIP_FOR", "230"), I), t0 = Time.time, next = 5f;
             ShowersDriver.Measure = true; ShowersDriver.Ticks = 0; ShowersDriver.Frames = 0;
+            int cap = Time.captureFramerate; Time.captureFramerate = 20;
+            Say($"  strip: ambient {ShowersDriver.ShadeSky.maxColorComponent:0.00} under the cloud");
             var body = car.GetComponent<Rigidbody>();
             while (Time.time - t0 < span)
             {
@@ -374,7 +383,7 @@ namespace PSXRacing.EditorTools
                 yield return null;
             }
             Say($"  strip: the showers cost {ShowersDriver.Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Mathf.Max(1, ShowersDriver.Frames):0.000} ms a frame on the CPU over {ShowersDriver.Frames} frames");
-            ShowersDriver.Measure = false;
+            ShowersDriver.Measure = false; Time.captureFramerate = cap;
             Destroy(auto); ChaseCamera.PreviewView(view);
             Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", first0);
         }
@@ -429,6 +438,41 @@ namespace PSXRacing.EditorTools
             }
             Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", first0); Environment.SetEnvironmentVariable("PSX_SHOWER_SEED", seed0);
             rig.on = false;
+        }
+
+        /// <summary>PSX_WLPICK "x,y;x,y" (pixels of a 1920 x 1080 picture, y down): the name of what stands there - the ground's
+        /// mesh, material and texture, and the plants along the look.</summary>
+        void Picks()
+        {
+            string raw = WeatherLayerShots.Env("PSX_WLPICK", ""); if (raw.Length == 0) return;
+            string M(Material m) => m == null ? "null" : m.name + " [" + m.shader.name + (m.mainTexture != null ? ", " + m.mainTexture.name + " " + m.mainTexture.width : ", no texture") + "]";
+            foreach (var one in raw.Split(';'))
+            {
+                var xy = one.Split(','); var ray = Camera.main.ViewportPointToRay(new Vector3(float.Parse(xy[0], I) / 1920f, 1f - float.Parse(xy[1], I) / 1080f, 0f));
+                float to = 400f; string ground = "nothing";
+                if (Physics.Raycast(ray, out var hit, 400f, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    to = hit.distance; var r = hit.collider.GetComponent<MeshRenderer>();
+                    var mf = hit.collider.GetComponent<MeshFilter>();
+                    ground = hit.collider.name + " at " + to.ToString("0") + " m" + (r != null ? ": " + string.Join(" | ", Array.ConvertAll(r.sharedMaterials, M)) : "") + (mf != null && mf.sharedMesh != null ? ", mesh " + mf.sharedMesh.name : "");
+                }
+                Say("  pick " + one + ": " + ground);
+                foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
+                    if (r.enabled && to < 399f && r.bounds.Contains(hit.point) && r.bounds.size.magnitude < 900f) Say("     there too: " + r.name + ": " + string.Join(" | ", Array.ConvertAll(r.sharedMaterials, M)));
+                var near = new List<(float d, string s)>();
+                foreach (var f in FindObjectsByType<MeshForest>(FindObjectsInactive.Exclude))
+                    for (int i = 0; i < f.inst.Length; i++)
+                    {
+                        Vector3 p = f.transform.TransformPoint(f.inst[i]), a = p - ray.origin; var h = new Vector2(ray.direction.x, ray.direction.z); float hl = h.magnitude; h /= hl;
+                        float along = a.x * h.x + a.z * h.y, side = Mathf.Abs(a.x * h.y - a.z * h.x);
+                        if (along < 1f || along > to + 6f || side > 0.7f) continue;
+                        var v = f.variants[(int)f.instScaleVar[i].y];
+                        if (v.height * f.instScaleVar[i].x < 3f) continue;
+                        near.Add((along, $"{f.name} plant {i} {along:0.0} m off, {side:0.00} m aside, {v.height * f.instScaleVar[i].x:0.0} m tall, lods {string.Join("/", Array.ConvertAll(v.lods, m => m != null ? m.name : "-"))}: {string.Join(" | ", Array.ConvertAll(v.mats, M))}"));
+                    }
+                near.Sort((a, b) => a.d.CompareTo(b.d));
+                for (int i = 0; i < Mathf.Min(near.Count, 4); i++) Say("     " + near[i].s);
+            }
         }
 
         /// <summary>As the PC player's window shows it: full size, eight bits, FXAA, the film grade and the halation.</summary>

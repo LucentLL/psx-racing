@@ -4460,7 +4460,7 @@ Shader "PSX/Lit"
                 // up, more in the puddles - and the darker albedo of wet
                 // tarmac. w <= wetMat, so wherever w is set, specOn was 1.
                 float w = PSXWetAmount(wetMat, N, i.wpos, eyeDist);
-                if (w > 0.0) tex.rgb *= 1.0 - WET_DARKEN * w;
+                if (w > 0.0) tex.rgb *= 1.0 - WET_DARKEN * w * lerp(DAMP_DARKER, 1.0, PSXWetFilm());
             #ifdef PSX_HD
                 if (asphOn > 0.5) tex.rgb *= lerp(PSXAsphWet(w, asph.pale), 1.0, rbPaint);   // (asphalt-1221) a paler road is not a paler wet road
             #endif

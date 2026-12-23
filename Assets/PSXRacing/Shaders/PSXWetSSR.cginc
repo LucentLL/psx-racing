@@ -393,7 +393,7 @@ fixed4 fragSSR(v2f_ssr i) : SV_Target
     // (RAIN 2: the first pass's pools and rings, found the same way)
     if (_PSXShower.x > 0.5) PSXShowerAt(_PSXRain2CoverTex, i.wpos);
     if (_PSXRain2.x > 0.5) PSXRain2At(_Wet * _PSXWetness, i.wpos, N, eyeDist, i.uv);
-    float w = PSXWetAmount(_Wet * _PSXWetness, N, i.wpos, eyeDist) * PSXWetGloss(i.wpos);
+    float w = PSXWetAmount(_Wet * _PSXWetness, N, i.wpos, eyeDist) * PSXWetGloss(i.wpos) * PSXWetFilm();   // (a damp road mirrors no tree)
     float k =PSXWetFresnelAt(N, V, eyeDist) * w * (1.0 - i.fog) * _PSXSSRParams.x;
     if (k < SSR_MIN_K) discard;
 

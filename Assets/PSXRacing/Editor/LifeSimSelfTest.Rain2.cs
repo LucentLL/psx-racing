@@ -47,9 +47,21 @@ namespace PSXRacing.EditorTools
                 Check(Rain2.LevelFor(true, 1f, 1f) > 0.95f, "a downpour on a soaked road fills the pools", Rain2.LevelFor(true, 1f, 1f));
                 Check(Rain2.LevelFor(true, 1f, 0.1f) < 0.5f, "the first minutes of rain have not filled them yet", Rain2.LevelFor(true, 1f, 0.1f));
                 Check(Rain2.LevelFor(true, 0.2f, 1f) < Rain2.LevelFor(true, 1f, 1f), "light rain stands lower than a downpour");
-                float after = Rain2.LevelFor(false, 0f, 1f), later = Rain2.LevelFor(false, 0f, 0.4f);
-                Check(after > 0.5f && later > 0f && later < after, "after the rain the pools stay and drain with the road's own water",
-                      after.ToString("0.00") + " then " + later.ToString("0.00"));
+                // (weatherlayers-1223) under SEPARATE LAYERS a road that is only DAMP holds no puddle; under OLD it did
+                bool layers = WeatherLayers.Separate;
+                try
+                {
+                    WeatherLayers.Separate = false;
+                    float after = Rain2.LevelFor(false, 0f, 1f), later = Rain2.LevelFor(false, 0f, 0.4f);
+                    Check(after > 0.5f && later > 0f && later < after, "after the rain the pools stay and drain with the road's own water",
+                          after.ToString("0.00") + " then " + later.ToString("0.00"));
+                    WeatherLayers.Separate = true;
+                    after = Rain2.LevelFor(false, 0f, 1f); later = Rain2.LevelFor(false, 0f, 0.8f);
+                    float damp = Mathf.Max(Rain2.LevelFor(false, 0f, Showers.DampTop), Rain2.LevelFor(true, 1f, Showers.DampTop));
+                    Check(after > 0.5f && later > 0f && later < after && damp == 0f, "separate layers: a wet road's pools drain, a damp road has none",
+                          after.ToString("0.00") + " then " + later.ToString("0.00") + ", damp " + damp.ToString("0.00"));
+                }
+                finally { WeatherLayers.Separate = layers; }
 
                 // ---- where it stands (the CPU's port of PSXRain2.cginc)
                 Rain2.On = true; Rain2.Pools = true; Rain2.Rings = true;
