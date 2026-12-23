@@ -582,6 +582,7 @@ namespace PSXRacing.EditorTools
             float t0 = Time.realtimeSinceStartup;
             while (!OnFoot.ForecourtMode.OnFoot && Time.realtimeSinceStartup - t0 < 30f) yield return null;
             Check(OnFoot.ForecourtMode.OnFoot, "on foot in your own street", SceneManager.GetActiveScene().name);
+            if (!OnFoot.ForecourtMode.OnFoot) { yield return Home("main"); yield break; }   // (a project whose scene list has no Town: the old garage)
             var panel = Object.FindFirstObjectByType<OnFoot.FootTouchPanel>();
             var picture = Object.FindFirstObjectByType<PSXCameraOutput>();
             var rebuild = typeof(PSXCameraOutput).GetMethod("Rebuild", Any);
