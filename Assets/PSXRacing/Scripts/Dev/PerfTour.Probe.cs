@@ -576,6 +576,21 @@ namespace PSXRacing
             return b;
         }
 
+        /// <summary>The median and the worst tenth of a block's frames: the whole frame, the processor's share (all but the wait
+        /// for the picture) and that wait (the graphics card and the render thread behind it).</summary>
+        static string Times(List<float>[] b)
+        {
+            var cpu = new List<float>();
+            for (int i = 0; i < b[PM_FRAME].Count && i < b[PM_WAIT].Count; i++) cpu.Add(b[PM_FRAME][i] - b[PM_WAIT][i]);
+            string T(List<float> v)
+            {
+                if (v.Count == 0) return "-";
+                var s = new List<float>(v); s.Sort();
+                return s[s.Count / 2].ToString("0.0", CultureInfo.InvariantCulture) + "/" + s[Mathf.Min(s.Count - 1, s.Count * 9 / 10)].ToString("0.0", CultureInfo.InvariantCulture);
+            }
+            return "frame " + T(b[PM_FRAME]) + " processor " + T(cpu) + " graphics " + T(b[PM_WAIT]) + (b[PM_GPU].Count > 0 ? " (Unity's own GPU time " + T(b[PM_GPU]) + ")" : "") + " n " + b[PM_FRAME].Count;
+        }
+
         /// <summary>A renderer's name without its number (the census' parts).</summary>
         static string PartName(string n)
         {
@@ -871,6 +886,7 @@ namespace PSXRacing
                 float tOn = Median(onAll[PM_TRIS]), tOff = Median(offAll[PM_TRIS]), sOn = Median(onAll[PM_SETPASS]), sOff = Median(offAll[PM_SETPASS]);
                 float gOn = Median(onAll[PM_GPU]), gOff = Median(offAll[PM_GPU]), rOn = Median(onAll[PM_REND]), rOff = Median(offAll[PM_REND]);
                 table.AppendLine($"{pv.name,-20} | {Mean(dFrame),7:0.00} ({Sd(dFrame):0.00}) | {Mean(dCall),11:0.00} | {Mean(dWait),7:0.00} ({Sd(dWait):0.00}) | {Mean(dLate),6:0.00} | {gOn - gOff,12:0.00} | {rOn - rOff,8:0.00} | {tOff:0.00}>{tOn:0.00} | {sOff:0}>{sOn:0} | {what} | draws batched {Median(offAll[PM_SRP]):0}>{Median(onAll[PM_SRP]):0}, in full {Median(offAll[PM_STD]):0}>{Median(onAll[PM_STD]):0}");
+                table.AppendLine($"  TIMES {pv.name} (ms, median/worst tenth) with it: {Times(onAll)} | before and after it: {Times(offAll)}");
                 for (int m = 0; m < PM_N; m++)
                 {
                     float on = Median(onAll[m]), off = Median(offAll[m]);

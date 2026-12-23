@@ -147,6 +147,7 @@ namespace PSXRacing
                 table.AppendLine($"{pv.name,-10} {k} frames, {stops} pictures ({late} taken with something still loading, longest wait {worst:0.0} s); {built} tiles stood up ({stood.Count} different); on the move: frame {Median(block[PM_FRAME]):0.00} ms, " +
                                  $"set-pass {Median(block[PM_SETPASS]):0}, draws batched {Median(block[PM_SRP]):0}, in full {Median(block[PM_STD]):0}, triangles {Median(block[PM_TRIS]):0.00} M");
                 for (int j = pv.ops.Count - 1; j >= 0; j--) { try { pv.ops[j].off(); } catch (System.Exception e) { Say("walk: " + pv.name + " off: " + e.Message); } }
+                table.AppendLine($"  TIMES {pv.name} (ms, median/worst tenth, on the move): {Times(block)}");
                 Say("WALK " + pv.name + " done");
             }
             City.CityWorld.TileBuilt -= OnBuilt;
