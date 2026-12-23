@@ -888,7 +888,7 @@ namespace PSXRacing.City
             long key = ((long)node << 24) ^ ((long)edge << 1) ^ (side > 0 ? 1L : 0L);
             if (cornerKindCache.TryGetValue(key, out var kv)) return kv;
             int kind = 0;
-            if (!(trims.bulb != null && trims.bulb[node]) && (KerbReturnOn || trims.ClusterOfNode(node) == null))
+            if (KerbReturnOn || (!(trims.bulb != null && trims.bulb[node]) && trims.ClusterOfNode(node) == null))
             {
                 FanCorners(map, trims, node, Vector3.zero, walkRing);
                 for (int i = 0; i < walkRing.Count; i++)
@@ -918,6 +918,8 @@ namespace PSXRacing.City
             public float[] wj;
             /// <summary>... and the way out of the pavement there (null: the ring's own normals).</summary>
             public Vector2[] oj;
+            /// <summary>... and the side itself in its own steps (wj and oj are its points'; null: the ring's).</summary>
+            public List<FanCorner> rg;
         }
 
         /// <summary>The arm's outward unit at its fan corner k: the ribbon's
@@ -1171,6 +1173,7 @@ namespace PSXRacing.City
         /// all the way (no offset chord turns back on itself).</summary>
         static bool RingStripFits(List<FanCorner> ring, in CornerWalk cw, Vector3 origin)
         {
+            if (cw.rg != null) return true;   // (MEDIANS-1222: KrCorner's strip never turns on itself)
             int nR = ring.Count;
             for (int j = cw.g0; j != cw.g1; j = (j + 1) % nR)
             {

@@ -139,6 +139,7 @@ namespace PSXRacing.City
 
         static bool CurbMedianSkipped(CityMap.Edge e)
         {
+            if (MedianSolidOn) return false;   // (MEDIANS-1222: the island is closed there too, its kerb half a metre back from the lane: MsKeepBack)
             var m = CityMap.Get();
             return m != null && m.graphHash == CurbMedianGraph && CurbMedianSkipEdges.Contains(e.index);
         }

@@ -146,7 +146,7 @@ namespace PSXRacing.EditorTools
         public static void RunMedianCensus()
         {
             var inv = CultureInfo.InvariantCulture; int code = 0; string dir = FcEnv("PSX_MC_DIR") ?? "Screenshots/City/medians", tag = FcEnv("PSX_MC_TAG") ?? "x"; Directory.CreateDirectory(dir);
-            var go = new GameObject("~medians");
+            var go = new GameObject("~medians"); CityMeshes.ToolsGroundOnly = FcEnv("PSX_MC_LEAN") != "0";
             try
             {
                 var map = CityMap.Get(); var world = go.AddComponent<CityWorld>(); world.EnsureRing(new Vector3(0f, 0f, 0f), 0); world.DropAll(); var trims = world.NodeTrims; var noBld = new Dictionary<long, List<CityBuildings.B>>();  WalkProbe(map, trims, dir);
@@ -173,7 +173,7 @@ namespace PSXRacing.EditorTools
                 McTile At(float x, float z)
                 {
                     int tx = Mathf.FloorToInt(x / T), tz = Mathf.FloorToInt(z / T); long key = ((long)tx << 32) ^ (uint)tz; if (cache.TryGetValue(key, out var t)) return t;
-                    kc?.recs.Clear(); var tm = CityMeshes.Build(map, trims, noBld, tx, tz); built++; if (built % 25 == 0) Console.WriteLine($"[MC] {built} tiles, {clock.Elapsed.TotalSeconds:0} s"); if (tm != null) { t = McRead(tm); McDrop(tm); if (kc != null && ((tz / 3) % pn + pn) % pn == pk && kcTiles.Remove((tz, tx))) kc.Tile(t); }
+                    kc?.recs.Clear(); var tm = CityMeshes.Build(map, trims, noBld, tx, tz); built++; if (built % 25 == 0) Console.WriteLine($"[MC] {built} tiles, {clock.Elapsed.TotalSeconds:0} s; the builder's phases, s: {string.Join(" ", CityMeshes.PhaseMs.Select(q => (q / 1000).ToString("0", inv)))}"); if (tm != null) { t = McRead(tm); McDrop(tm); if (kc != null && ((tz / 3) % pn + pn) % pn == pk && kcTiles.Remove((tz, tx))) kc.Tile(t); }
                     cache[key] = t; return t;
                 }
                 var rows = new List<McPlace>(); McPlace cur = null; int curE = -1; float curS = 0f; var prev = new short[400]; int done = 0;
@@ -183,17 +183,20 @@ namespace PSXRacing.EditorTools
                     if (++done % 20000 == 0) Debug.Log($"[MC] {done} of {st.Count} sections, {built} tiles, {rows.Count} places, {clock.Elapsed.TotalSeconds:0} s");
                     var e = map.edges[ei]; if (!McTwin(map, e, s, scratch, out var tw, out float sTw, out var Q)) continue; if (tw.bridge || tw.index < e.index) continue;   // one of the two reads the pair
                     var P = e.PointAt(s); float D = Vector2.Distance(P, Q); if (D < 2f) continue; var dir2 = (Q - P) / D;
-                    LineModel.Extents(e, s, out _, out float eP); LineModel.Extents(tw, sTw, out _, out float tP); float gap = D - eP - tP; if (gap < 0.3f || gap > 12f) continue; pairM += 1f;
+                    LineModel.Extents(e, s, out _, out float eP); LineModel.Extents(tw, sTw, out _, out float tP); float gap = D - eP - tP; if (gap < 0.3f || gap > 24f) continue; pairM += 1f;
                     float yP = e.YAt(s), yQ = tw.YAt(sTw); if (Mathf.Abs(yP - yQ) > 0.8f) continue;
-                    float hole = 0f, flush = 0f, lane = 0f, paint = 0f; int open = 0; string why = ""; int n = Mathf.Min(399, Mathf.FloorToInt(D / 0.25f)); short last = 0; float lastX = 0f, lastZ = 0f; int runRaised = 0; var letters = dump ? new StringBuilder() : null;
+                    float hole = 0f, flush = 0f, lane = 0f, paint = 0f; int open = 0; string why = ""; int n = Mathf.Min(399, Mathf.FloorToInt(D / 0.25f)); short last = 0; float lastX = 0f, lastZ = 0f; int runRaised = 0; var letters = dump ? new StringBuilder() : null; bool wallA = false, wallB = false;
+                    // the land is judged against the pavement on both sides of it, as drawn (a carriageway may lean)
+                    float yA = yP, yB = yQ; { var pa = P + dir2 * (eP - 0.5f); var ta = At(pa.x, pa.y); if (ta != null && McTopAll(At, pa.x, pa.y, yP - 0.6f, yP + 0.6f, out float ya0, out var t0, out _) && t0.cls == McAsphalt) yA = ya0; pa = P + dir2 * (D - tP + 0.5f); ta = At(pa.x, pa.y); if (ta != null && McTopAll(At, pa.x, pa.y, yQ - 0.6f, yQ + 0.6f, out ya0, out t0, out _) && t0.cls == McAsphalt) yB = ya0; }
                     for (int i = 0; i <= n; i++)
                     {
-                        float d = i * 0.25f; var p = P + dir2 * d; float plane = Mathf.Lerp(yP, yQ, d / D); var t = At(p.x, p.y); if (t == null) continue; bool inGap = d > eP + 0.05f && d < D - tP - 0.05f, inLane = d < eP - 0.6f || d > D - tP + 0.6f;
+                        float d = i * 0.25f; var p = P + dir2 * d; float plane = Mathf.Lerp(yA, yB, Mathf.Clamp01((d - eP) / gap)); var t = At(p.x, p.y); if (t == null) continue; bool inGap = d > eP + 0.05f && d < D - tP - 0.05f, inLane = d < eP - 0.6f || d > D - tP + 0.6f;
                         bool has = McTopAll(At, p.x, p.y, plane - 2.5f, plane + 1.3f, out float y, out var tri, out var tFrom); float h = y - plane; short kind;   // 1 asphalt, 2 hole, 3 flush land, 4 raised
                         if (!has || h < -0.18f) kind = 2; else if (tri.cls == McAsphalt) kind = 1; else if (h < 0.075f) kind = 3; else kind = 4;
                         if (letters != null) letters.Append(!has ? '!' : kind == 2 ? (tri.cls == McGrass ? 'v' : 'u') : kind == 1 ? (inGap ? '-' : '.') : kind == 3 ? (tri.cls == McGrass ? 'g' : tri.cls == McBed ? 'b' : tri.cls == McPaved ? 'p' : 'w') : tri.cls == McGrass ? 'G' : tri.cls == McBed ? 'B' : tri.cls == McPaved ? 'P' : tri.cls == McWalk ? 'W' : 'C');
                         if (inGap) { if (kind == 2) hole += 0.25f; if (kind == 3) flush += 0.25f; }
                         if (inLane && kind != 1) lane += 0.25f;
+                        if (kind == 4 && tri.cls == McConc) { wallA |= Mathf.Abs(d - eP) < 0.8f; wallB |= Mathf.Abs(d - (D - tP)) < 0.8f; }
                         if (inGap && kind == 1 && has)
                         {
                             var tex = FcTexOf(tri.slot); if (tex.w > 1)
@@ -207,7 +210,8 @@ namespace PSXRacing.EditorTools
                         last = kind; lastX = p.x; lastZ = p.y; if (kind == 4 && inGap) runRaised++;
                     }
                     if (letters != null) dumpSb.Append(string.Format(inv, "e{0}\t{1:0}\te{2}\t{3:0.0}\t{4:0.0}\tgap {5:0.0}\t{6}\n", ei, s, tw.index, 0.5f * (P.x + Q.x), 0.5f * (P.y + Q.y), gap, letters));
-                    if (CityMeshes.MedianFlatFor(map, e, tw, gap)) { flush = 0f; open = 0; }   // (a fast road's grass median has no kerb: by the rules, no fault)
+                    if (CityMeshes.MedianFlatFor(map, e, tw, gap)) { flush = 0f; open = 0; }
+                    if (wallA && wallB) { hole = flush = 0f; open = 0; }   // (a barrier along both sides: an expressway's own median, no island)   // (a fast road's grass median has no kerb: by the rules, no fault)
                     float bad = hole + flush + lane + paint + open * 0.25f; if (bad < 0.3f) continue;
                     var mid = (P + dir2 * (eP + 0.5f * gap));
                     if (cur == null || curE != ei || s - curS > 12f) { cur = new McPlace { e = ei, s0 = s }; rows.Add(cur); }

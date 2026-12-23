@@ -2423,6 +2423,8 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>Tools (the whole-city censuses of medians and corners): no building is drawn, the ground, roads and walks are as ever.</summary>
+        public static bool ToolsGroundOnly;
         static IEnumerable<int> TileSteps(CityMap map, Trims trims,
             Dictionary<long, List<CityBuildings.B>> buildings, int tx, int tz, TileMeshes tm)
         {
@@ -2497,13 +2499,13 @@ namespace PSXRacing.City
             yield return 0;
             stepPhase = 6; stepItem = -1; stepPart = 0;
             foreach (var _ in FloorDrawnGatherSteps(map, buildings, tx, tz)) yield return 0;   // city faults B2 (CityMeshes.FloorDrawn.cs): the shop fronts read this tile's drawn surfaces
-            BuildBuildings(map, buildings, tm, tx, tz);
+            if (!ToolsGroundOnly) BuildBuildings(map, buildings, tm, tx, tz);
             Phase(6);
             yield return 0;
-            foreach (var _ in BuildFootprints(map, trims, tm, tx, tz)) yield return 0;
+            if (!ToolsGroundOnly) foreach (var _ in BuildFootprints(map, trims, tm, tx, tz)) yield return 0;
             Phase(7);
             stepPhase = 8; stepItem = -1; stepPart = 0;
-            BuildHouses(map, tm, tx, tz);
+            if (!ToolsGroundOnly) BuildHouses(map, tm, tx, tz);
             Phase(8);
             yield return 0;
 
@@ -11280,7 +11282,7 @@ namespace PSXRacing.City
                 // the rest face open ground.
                 // streets pass 4: the corners whose walk turns them (CornerWalkOf)
                 walkGroupOf.Clear();
-                if (WalksOn && !onStructure && (KerbReturnOn || trims.ClusterOfNode(n) == null) && !(trims.bulb != null && trims.bulb[n]))
+                if (WalksOn && !onStructure && (KerbReturnOn || (trims.ClusterOfNode(n) == null && !(trims.bulb != null && trims.bulb[n]))))
                     for (int i = 0; i < corners.Count; i++)
                     {
                         var kg = corners[i];
@@ -11293,7 +11295,7 @@ namespace PSXRacing.City
                         EmitCornerWalk(map, trims, tm, corners, kind, cwk);
                         for (int j = cwk.g0; j != cwk.g1; j = (j + 1) % corners.Count) walkGroupOf.Add(j);
                     }
-                if (KrTrace != null && (onStructure || (!KerbReturnOn && trims.ClusterOfNode(n) != null) || (trims.bulb != null && trims.bulb[n]))) for (int i = 0; i < corners.Count; i++) if (!corners[i].arc && !corners[i].mouthNext) KrNote(map, n, corners, i, tm.origin, 0, onStructure ? 20 : trims.ClusterOfNode(n) != null ? 21 : 22);
+                if (KrTrace != null && (onStructure || (!KerbReturnOn && (trims.ClusterOfNode(n) != null || (trims.bulb != null && trims.bulb[n]))))) for (int i = 0; i < corners.Count; i++) if (!corners[i].arc && !corners[i].mouthNext) KrNote(map, n, corners, i, tm.origin, 0, onStructure ? 20 : trims.ClusterOfNode(n) != null ? 21 : 22);
                 for (int i = 0; i < corners.Count; i++)
                 {
                     var k0 = corners[i];
@@ -11802,6 +11804,7 @@ namespace PSXRacing.City
             // wider than the chords between its neighbours (Briar Creek Road's
             // 11.8 m piece between nodes 10702 and 11156, its turn lanes past
             // the arms either side) the ring is carried out round its edges.
+            if (KerbReturnOn) KrTakeLanes(map, trims, arms, np, origin, corners);   // (MEDIANS-1222) ... and round every arm's lanes on their way to the node (CityMeshes.KerbReturns.cs)
             if (cluster != null && corners.Count >= 3)
                 foreach (int ei in cluster.inner)
                 {
