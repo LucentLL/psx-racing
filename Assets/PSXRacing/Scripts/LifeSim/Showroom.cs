@@ -465,7 +465,7 @@ namespace PSXRacing.LifeSim
             if (!string.IsNullOrEmpty(card.drv)) Line(card.drv + "  ·  " + DrvWords(card.drv, card.eng), true, card.drv);
             if (card.year > 0) Line(card.year.ToString(), false);
             if (card.hp > 0) Line(card.hp + " hp", false);
-            if (card.kg > 0) Line(card.kg.ToString("N0") + " kg", false);
+            if (card.kg > 0) Line(Upgrades.WeightText(Mathf.RoundToInt(card.kg)), false);
             y = Mathf.Min(drawn ? top - BoxH : top, ly) - 8f;
         }
 

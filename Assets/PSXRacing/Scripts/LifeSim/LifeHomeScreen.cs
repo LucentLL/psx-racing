@@ -3451,11 +3451,13 @@ namespace PSXRacing.LifeSim
             {
                 Row("DRIVETRAIN", DrvSide(spec, car));
                 Row("POWER", CarSpec.ToHp(Upgrades.EffectiveHp(car, spec)) + " hp");
-                Row("WEIGHT", Upgrades.EffectiveKg(car, spec) + " kg");
+                Row("WEIGHT", Upgrades.WeightText(Mathf.RoundToInt(Upgrades.EffectiveKg(car, spec))));
             }
             Row("ODOMETER", car.odoMiles.ToString("N0") + " mi");
-            Row("ENGINE", car.engineBlown ? "DESTROYED" : Mathf.RoundToInt(car.engine) + "%");
-            Row("BODY", Mathf.RoundToInt(car.carHP) + "%");
+            // a word, not the save's figure, as every bar (DrawBar); the figure in DEBUG
+            string Cond(float v) => S.debugMode ? Mathf.RoundToInt(v) + "%" : LifeRules.ConditionLabel(v).ToUpperInvariant();
+            Row("ENGINE", car.engineBlown ? "DESTROYED" : Cond(car.engine));
+            Row("BODY", Cond(car.carHP));
         }
 
         /// <summary>
@@ -4016,7 +4018,7 @@ namespace PSXRacing.LifeSim
         /// <summary>A condition bar small enough to sit beside the car.</summary>
         void CompactBar(string label, float value, float x, float w, ref float y, bool exact = false)
         {
-            const float NameW = 98f, ReadW = 86f;
+            const float NameW = 108f, ReadW = 86f;
             float trackW = Mathf.Min(300f, w - NameW - ReadW - 8f);
             MenuKit.Label(body, label, 14, new Vector2(0.5f, 1f), new Vector2(x, y),
                 TextAnchor.MiddleLeft, MenuKit.Dim, NameW, height: 20f);
@@ -6570,7 +6572,7 @@ namespace PSXRacing.LifeSim
                 "Test drives with the salesman riding along. Nothing disclosed — bring questions.",
                 15, new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 MenuKit.Dim, 820f);
-            y -= 30f;
+            y -= stripNamed ? 38f : 30f;   // (clear of the PRICE of the column beside the stage)
             RelationsDealLine("dealer", ref y);   // the salesman's price follows the standing (round RELATIONS)
 
             // THE SHOWROOM: the lot one car at a time first, the trade-in under it
@@ -6871,6 +6873,7 @@ namespace PSXRacing.LifeSim
             int show = paintPick >= 0 && def != null && paintPick < def.SkinCount ? paintPick : worn;
 
             float y = -20f;
+            if (!HomeMenu.On || !CarSidePage(tab) || def == null || def.SkinCount == 0)
             MenuKit.Label(body, "COLOURWORKS — " + Clip(car.displayName, 30), 20,
                 new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                 MenuKit.Accent, 800f, bold: true);
@@ -6888,6 +6891,7 @@ namespace PSXRacing.LifeSim
 
             DrawCarView(spec, ref y, 210f, fallbackKey: CarModelLibrary.Default,
                         owned: car, skinOverride: show);
+            if (HomeMenu.On && CarSidePage(tab)) { BuildPaintCards(car, def, worn, show); return; }   // MENUS-1222: LifeHomeScreen.SmallPages.cs
 
             MenuKit.Label(body,
                 "ON THE CAR: " + Paint.LabelOf(def, worn) +

@@ -185,11 +185,16 @@ namespace PSXRacing.LifeSim
 
         /// <summary>The round badge: a white ring, the event's colour, its
         /// letters, and its main restriction on a dark tab at the foot.</summary>
-        void EvBadge(Transform parent, EventDef ev, float left, float top, float d)
+        void EvBadge(Transform parent, EventDef ev, float left, float top, float d, bool tag = true)
         {
             EvRound(parent, "EvBadgeRing", left, top, d, d, new Color(0.95f, 0.95f, 0.95f, 1f), d * 0.5f);
             EvRound(parent, "EvBadgeDisc", left + 4f, top - 4f, d - 8f, d - 8f, EvInk, (d - 8f) * 0.5f);
             EvRound(parent, "EvBadgeFill", left + 7f, top - 7f, d - 14f, d - 14f, ev.color, (d - 14f) * 0.5f);
+            if (!tag)   // a small badge: its letters only, the restriction is a chip beside it
+            {
+                EvLine(ev.mono ?? "", 22, left + 8f, top, d - 16f, d, Color.white, TextAnchor.MiddleCenter, true, parent, 0.9f);
+                return;
+            }
             EvLine(ev.mono ?? "", Mathf.RoundToInt(d * 0.36f), left + 10f, top - d * 0.14f, d - 20f, d * 0.44f, Color.white,
                 TextAnchor.MiddleCenter, true, parent, 0.9f);
             float tw = d * 0.62f, th = Mathf.Max(22f, d * 0.26f);
@@ -334,6 +339,7 @@ namespace PSXRacing.LifeSim
                 if (y - (total - 12f) < floor)
                 {
                     if (EvSmallGrid(evs, px, ref y, pw, floor, namePrefix, open)) return;   // MENUS-1222: all of them, in smaller cards
+                    if (EvRowPages(evs, px, ref y, pw, floor, namePrefix, open, moreTop)) return;
                     // (MORE EVENTS stands on the heading's line when the caller has one: the cards keep the room.)
                     float room = y - floor - (float.IsNaN(moreTop) ? MoreH + 10f : 0f);
                     var starts = new List<int> { 0 };
