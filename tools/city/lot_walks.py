@@ -21,6 +21,7 @@
 # approach, campus and shopping centre roads, 73 km), and thin walks. survey_lots.py put mouths on them too:
 #   * a mouth whose street runs over the very polygon it leads to is no entrance: what begins there is the far edge of the
 #     street's own pavement (n5574, Josh Birmingham Parkway: a row of concrete aprons lay where the hedge is). It goes;
+#     so does one over a verge from such a street, where the survey shows the ground between as unpaved;
 #     and what is left of such a polygon between the drawn street and its own edge, narrower than SIDE_M, goes with it;
 #   * a mouth with less than a car's length of paving behind it, on a strip or a crumb, leads nowhere and goes;
 #   * a polygon thinner than THIN_M everywhere that no mouth leads to is a walk: kind 3, concrete without a kerb.
@@ -83,10 +84,16 @@ def foot(edges, m):
     return x0 + ux * L * t, z0 + uz * L * t, ux, uz, (-uz if m[3] > 0 else uz), (ux if m[3] > 0 else -ux)
 
 
-def leads_in(edges, m, g):
+def leads_in(edges, m, g, GL, gt):
     # is there paving a car can use behind this mouth? (see the head: ROADSALL-22)
     qx, qz, ux, uz, nx, nz = foot(edges, m)
     if g.contains(Point(qx, qz)): return "street"
+    # the street's pavement is in the survey's private paving as another polygon: then the ground between it and this one is known
+    # too, and where that is not paved there is a verge and no way in
+    if len(gt.query(Point(qx, qz), predicate="within")):
+        ln = LineString([(qx, qz), (qx + nx * (m[5] + 4.0), qz + nz * (m[5] + 4.0))])
+        near = [GL[k].buffer(0.1) for k in gt.query(ln, predicate="intersects")]
+        if ln.intersection(shapely.union_all(near)).length < ln.length - 0.6: return "verge"
     deep = 0.0
     for o in (-0.6, -0.3, 0.0, 0.3, 0.6):
         ox, oz = qx + ux * m[4] * o, qz + uz * m[4] * o
@@ -162,11 +169,11 @@ def main():
     for i in range(n):
         kind, = take("B"); rs = rings(); nr, = take("B"); p += 17 * nr
         if kind == 1 and rs and len(rs[0]) >= 3: G[i] = valid(Polygon(rs[0], [r for r in rs[1:] if len(r) >= 3]))
-    out_of = {}; led = set()
+    out_of = {}; led = set(); GL = list(G.values()); gt = shapely.STRtree(GL)
     for k in range(take("i")[0]):
         m = take("iifbffffB")
         if m[0] not in G: continue
-        w = leads_in(edges, m, G[m[0]])
+        w = leads_in(edges, m, G[m[0]], GL, gt)
         # (in the disc the walk before a car park counts as the way in: judged below)
         if w and not (w == "short" and G[m[0]].intersects(disc)): out_of[k] = w; st["no_" + w] = st.get("no_" + w, 0) + 1
         else: led.add(m[0])
