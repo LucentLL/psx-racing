@@ -303,7 +303,7 @@ async function bake(pre) {
     for (const v of spans) { const i0 = Math.ceil(v[0] / SP), i1 = Math.min(cut - 1, Math.floor(v[1] / SP)); let deep = 0; for (let i = i0; i <= i1; i++) deep = Math.max(deep, y[i] + json.baseM - bare[i]);
       if (deep >= 1.5 && v[1] - v[0] >= 8 && v[1] < (cut - 1) * SP - 4) bridges.push(+v[0].toFixed(1), +v[1].toFixed(1)); }
     if (bridges.length) console.log(`   ${pre} ${j0.s.toFixed(0)} m ${a.name || a.cls}: bridge ${bridges.join('-')} of ${(cut - 1) * SP} m`);
-    let g = 0; for (let i = 1; i < cut; i++) g = Math.max(g, Math.abs(Y[i] - Y[i - 1]) / SP);
+    let g = 0; for (let i = 1; i < cut; i++) g = Math.max(g, Math.abs(Y[i] - Y[i - 1]) / Math.max(1, Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z)));
     const p1 = L[Math.min(5, cut - 1)], side = Math.sign((p1.x - j0.x) * j0.tz - (p1.z - j0.z) * j0.tx) || 1, ang = Math.acos(Math.max(-1, Math.min(1, Math.abs(((p1.x - j0.x) * j0.tx + (p1.z - j0.z) * j0.tz) / Math.hypot(p1.x - j0.x, p1.z - j0.z))))) * 180 / Math.PI;
     // does the road run straight on where the race turns off it? Then it is the through road: no STOP on it, and the race's own arrow
     const wrapN = i => loop ? ((i % n) + n) % n : Math.max(0, Math.min(n - 1, i)), dirOf = (a, b) => { const P = wp[wrapN(a)], Q = wp[wrapN(b)], l = Math.hypot(Q.x - P.x, Q.z - P.z) || 1; return { x: (Q.x - P.x) / l, z: (Q.z - P.z) / l }; };
@@ -325,7 +325,7 @@ async function bake(pre) {
   /// race road's edge, then up to 15 % until 40 m along it; only past that may it be as steep as the real one.
   function sideProfile(a, line, y, rd, end2) {
     const yAt = q => { const i = q.i, k = (i + 1) % n; return (S.h[i] + (S.h[k] - S.h[i]) * q.t) - json.baseM; };
-    const M = line.length, half = st.paved / 2, N2 = (M - 1) * SP + 1, at = (v, t) => { const i = Math.min(M - 2, Math.floor(t / SP)), f = t / SP - i; return v[i] + (v[i + 1] - v[i]) * f; };
+    const M = line.length, seg = line.map((p, i) => i + 1 < M ? Math.hypot(line[i + 1].x - p.x, line[i + 1].z - p.z) / SP : 1), half = st.paved / 2, N2 = (M - 1) * SP + 1, at = (v, t) => { const i = Math.min(M - 2, Math.floor(t / SP)), f = t / SP - i; return v[i] + (v[i + 1] - v[i]) * f; };
     const T = new Float64Array(N2); for (let k = 0; k < N2; k++) T[k] = at(y, k);
     const gr = []; for (let k = 30; k + 12 < N2; k += 4) gr.push(Math.abs(T[k + 12] - T[k]) / 12); gr.sort((p, q) => p - q);
     const G = Math.min(0.22, Math.max(a.cls === 'track' ? 0.2 : a.cls === 'service' ? 0.18 : 0.15, (gr[Math.floor(gr.length * 0.85)] || 0) * 1.05));
@@ -346,7 +346,9 @@ async function bake(pre) {
     // the grade allowed d metres past the race road's edge; the smoothing below adds a little, so the caps are tightened until the
     // finished profile keeps them
     const mouths = pins.filter(p => !p.meet), lim = d => d <= 0 ? G : d < MOUTH_M ? MOUTH_G : d < 2 * MOUTH_M ? MOUTH_G + (NEAR_G - MOUTH_G) * (d - MOUTH_M) / MOUTH_M : d <= NEAR_M + 6 ? NEAR_G : Math.min(G, NEAR_G + (d - NEAR_M - 6) * 0.005);
-    const allowed = Float64Array.from({ length: N2 }, (_, k) => Math.min(G, ...mouths.map(p => lim((k - p.k) * p.dir))));
+    // (the points stand 4 m apart along the map's line, but closer on the inside of a bend of the finished one: the grade is over the real metres)
+    const real = k => seg[Math.max(0, Math.min(M - 2, Math.ceil(k / SP) - 1))], over = k => { let v = 0; for (let o = 1; o <= SP; o++) v += real(k + o); return v; };
+    const allowed = Float64Array.from({ length: N2 }, (_, k) => real(k) * Math.min(G, ...mouths.map(p => lim((k - p.k) * p.dir))));
     const T0 = Float64Array.from(T); let F;
     for (let tM = 1, tN = 1, turn = 0; ; turn++) {
     const GA = allowed.map((g, k) => { let t = 1; for (const p of mouths) { const d = (k - p.k) * p.dir; if (d > 0 && d <= NEAR_M + 6) t = Math.min(t, d < 1.5 * MOUTH_M ? tM : tN); } return g * t; }); T.set(T0);
@@ -365,7 +367,7 @@ async function bake(pre) {
     for (const p of pins) { const miss = p.y - F[p.k]; for (let k = 0; k < N2; k++) if (!beyond(p, k)) F[k] += miss * (1 - smooth01(Math.abs(k - p.k) / 24)); for (let k = 0; k < N2; k++) if (beyond(p, k)) F[k] = T[k]; }
     // (over 4 m, as the file holds it; the race road's own fall at the edge may be steeper than the mouth's limit)
     let oM = 0, oN = 0;
-    for (let k = 0; k + SP < N2; k++) for (const p of mouths) { const d = Math.min((k - p.k) * p.dir, (k + SP - p.k) * p.dir); if (d < 0 || d > NEAR_M) continue; const o = Math.abs(F[k + SP] - F[k]) / SP - Math.max(lim(d + SP), Math.abs(p.g) - 0.025 * d); if (d < MOUTH_M) oM = Math.max(oM, o); else oN = Math.max(oN, o); }
+    for (let k = 0; k + SP < N2; k++) for (const p of mouths) { const d = Math.min((k - p.k) * p.dir, (k + SP - p.k) * p.dir); if (d < 0 || d > NEAR_M) continue; const o = Math.abs(F[k + SP] - F[k]) / over(k) - Math.max(lim(d + SP), Math.abs(p.g) - 0.025 * d); if (d < MOUTH_M) oM = Math.max(oM, o); else oN = Math.max(oN, o); }
     if (oM < 0.004 && oN < 0.001 || turn > 11) break; if (oM >= 0.004 && tM > 0.4) tM -= 0.1; if (oN >= 0.001) tN -= 0.03;
     }
     return Array.from({ length: M }, (_, i) => F[i * SP]);
