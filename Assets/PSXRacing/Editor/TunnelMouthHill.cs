@@ -8,7 +8,7 @@ namespace PSXRacing.EditorTools
     /// Nothing here touches an engine object, so the shapes can be run and measured outside the editor.</summary>
     public sealed class DrawnGround
     {
-        const float Cell = 4f;
+        const float Cell = 1f;      // a rock cut has hundreds of small triangles in a 4 m square, and every question walks its cell's list
         readonly List<Vector3> t = new List<Vector3>();
         readonly Dictionary<long, List<int>> grid = new Dictionary<long, List<int>>();
         static long Key(int x, int z) => ((long)x << 32) ^ (uint)z;

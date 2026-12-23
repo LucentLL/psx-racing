@@ -170,8 +170,9 @@ namespace PSXRacing.EditorTools
             Count(out int hang0, out int loose0, out int none0, out float worst0);
             Physics.SyncTransforms(); var how = new int[4]; int left = 0, let = 0, leaned = 0, less = 0, nearer = 0, seen0 = 0, seen1 = 0; const float Seen = 0.1f; float biggest = 1f, nearest = 0f; var high0 = new List<float>(); var high1 = new List<float>(); float half = RoadWidth * 0.5f;
             float coarsest = 0f; foreach (int i in list) coarsest = Mathf.Max(coarsest, cliffPlaces[i].scale);
-            // how near a stone comes to the road, by all of its points
-            float Edge(Vector3[] q, Vector3 at) { float e = 1e6f; foreach (var o in q) if (StageCorridor(at.x + o.x, at.z + o.z, half + 40f, out RoadFoot f)) e = Mathf.Min(e, f.d); return e; }
+            // how near a stone comes to the road, by its outline from above: the farthest point in each of 48 directions
+            var rim = new Vector3[48];
+            float Edge(Vector3[] q, Vector3 at) { float e = 1e6f; System.Array.Clear(rim, 0, 48); foreach (var o in q) { int i = Mathf.Min(47, (int)((Mathf.Atan2(o.z, o.x) / (2f * Mathf.PI) + 0.5f) * 48f)); if (o.x * o.x + o.z * o.z > rim[i].x * rim[i].x + rim[i].z * rim[i].z) rim[i] = o; } foreach (var o in rim) if (StageCorridor(at.x + o.x, at.z + o.z, half + 40f, out RoadFoot f)) e = Mathf.Min(e, f.d); return e; }
             foreach (int i in list)
             {
                 var c = cliffPlaces[i]; float r0 = c.r, s0 = c.scale;
