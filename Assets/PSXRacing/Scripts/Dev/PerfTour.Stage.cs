@@ -260,6 +260,9 @@ namespace PSXRacing
         {
             public Camera cam;
             public RenderTexture rt;
+            /// <summary>&amp;mirrors=1 in a run with no window: the cockpit's mirrors drawn too, one view more each (asphalt2-1222:
+            /// it worked with probe= only, so a drive's snaps kept black mirrors; the drive's timings then hold their cost).</summary>
+            public bool mirrors;
             RenderTexture was;
             void OnEnable() { if (cam != null) { was = cam.targetTexture; cam.targetTexture = rt; } }
             void OnDisable() { if (cam != null) cam.targetTexture = was; }
@@ -267,6 +270,9 @@ namespace PSXRacing
             {
                 if (cam == null || rt == null) return;
                 if (cam.targetTexture != rt) cam.targetTexture = rt;
+                if (mirrors && Application.isBatchMode)
+                    foreach (var c in Camera.allCameras)
+                        if (c != cam && c.targetTexture != null && c.name.Contains("Mirror")) c.Render();
                 long t0 = PerfClock.Now();
                 cam.Render();
                 PerfClock.Add(PerfClock.Slot.OffscreenCpu, t0);
@@ -474,7 +480,7 @@ namespace PSXRacing
                         var holder = new GameObject("PerfTourOffscreen");
                         holder.SetActive(false);
                         off = holder.AddComponent<OffscreenView>();
-                        off.cam = Camera.main; off.rt = ort;
+                        off.cam = Camera.main; off.rt = ort; off.mirrors = (Request() ?? "").Contains("mirrors=1");
                         holder.SetActive(true);
                         Say("offscreen view " + ow + "x" + oh + " (depth " + ort.depthStencilFormat + "), drawn and waited for every frame");
                     }
