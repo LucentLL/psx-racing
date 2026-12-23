@@ -313,7 +313,7 @@ namespace PSXRacing.City
 
         /// <summary>One crosswalk: the arm and the node it meets the junction
         /// at; the arc positions of its near and far edges and of the stop bar.</summary>
-        public struct Crosswalk { public int edge, node, junction; public float sNear, sFar, sStop; }
+        public struct Crosswalk { public int edge, node, junction; public float sNear, sFar, sStop; public float k; public int twin; }   // (MEDIANS-1222) k: metres along per metre to the left of a->b; twin: the other half's key
         static List<Crosswalk> crosswalks;
         static Dictionary<long, int> crosswalkAt;
         public static int CrosswalkJunctions, CrosswalkArmsSkipped;
@@ -502,7 +502,7 @@ namespace PSXRacing.City
             byTile = new Dictionary<long, List<Junction>>();
             crosswalks = new List<Crosswalk>();
             crosswalkAt = new Dictionary<long, int>();
-            CrosswalkJunctions = 0; CrosswalkArmsSkipped = 0;
+            CrosswalkJunctions = 0; CrosswalkArmsSkipped = 0; Cp = default; CpLog.Clear();
             Counts = default;
             MitreReset();
             ResetPlans();
@@ -645,7 +645,7 @@ namespace PSXRacing.City
                         tier = Mathf.Min(tier, CityTier.Of(e));
                     }
                 bool walks = DotWalks(warrant, tier);   // DOT-1: every signal (PSX_CITY_DOTMARKS=1), else tier-1 OSM signals
-                cwPending.Clear();
+                cwPending.Clear(); if (CityMeshes.CrossPlanOn && CityMeshes.DotMarksOn) CpDecide(map, trims, ns, inCluster, root, warrant, tier, walks);
                 int skipped = 0;
                 foreach (int n in ns)
                     foreach (int ei in map.nodeEdges[n])
@@ -665,13 +665,20 @@ namespace PSXRacing.City
                         // DOT-2: an arm too short for the 10 ft crosswalk takes the 6 ft one (MUTCD 3B.18 minimum)
                         float cwWide = CrossWideM;
                         if (!cw && walks && armOk && DotNarrowFits(map, trims, e, n)) { cw = true; cwWide = DotNarrowWideM; Dot.narrowCrosswalks++; }
+                        // (MEDIANS-1222) one line from kerb to kerb, both halves of a divided road together, where the photo has it
+                        CpWalk cpw = default; bool cp = CityMeshes.CrossPlanOn && CityMeshes.DotMarksOn && !(MapCtlOn && round2 && HasMid(ns)) && cpOv.TryGetValue(((long)e.index << 1) | (e.a == n ? 0L : 1L), out cpw); if (cp) { cw = cpw.has; cwWide = cpw.has ? cpw.depth : cwWide; }
                         if (walks && !cw && !e.link && e.cls < 5) skipped++;
                         float cwBack = CityMeshes.DotMarksOn ? CrossInsetM + cwWide + StopBackM + 0.5f * BarM : CrossStopBackM;   // (INTEG-2) off: the constant as before, bit for bit
                         if (cw)
                         {
                             bool atA = e.a == n;
                             float mouth = atA ? trims.atA[e.index] : e.length - trims.atB[e.index], dir = atA ? 1f : -1f;
-                            cwPending.Add(new Crosswalk { edge = e.index, node = n, sNear = mouth + dir * CrossInsetM,
+                            if (cp)
+                            {
+                                LineModel.Extents(e, atA ? cpw.d0 : e.length - cpw.d0, out float em, out float ep); float lean = Mathf.Abs(cpw.k) * Mathf.Max(em, ep), stop = cpw.d0 + cwWide + lean + StopBackM + 0.5f * BarM; cwBack = stop - trims.TrimAt(e, n);
+                                cwPending.Add(new Crosswalk { edge = e.index, node = n, sNear = atA ? cpw.d0 : e.length - cpw.d0, sFar = atA ? cpw.d0 + cwWide : e.length - cpw.d0 - cwWide, sStop = atA ? stop : e.length - stop, k = -cpw.k, twin = cpw.twin });
+                            }
+                            else cwPending.Add(new Crosswalk { edge = e.index, node = n, sNear = mouth + dir * CrossInsetM,
                                                          sFar = mouth + dir * (CrossInsetM + cwWide), sStop = mouth + dir * cwBack });
                         }
                         float stopBack = cw ? cwBack : StopBackM;
@@ -962,7 +969,7 @@ namespace PSXRacing.City
 
             int sigs = 0, sigApp = 0, stops = 0, stopApp = 0;
             foreach (var j in junctions) { if (j.signal) { sigs++; sigApp += j.approaches.Count; } else { stops++; stopApp += j.approaches.Count; } }
-            Debug.Log($"[City] junction controls: {sigs} signalised junctions ({sigApp} approaches), {stops} stop/yield-controlled ({stopApp} approaches) from {map.tagged.Length} tagged nodes, {flags.Count} stop tags; " + ControlReport() + "; " + Signals2Report() + "; " + MitreReport() + "; " + MapCtlReport() + $"; DOT-3 switches: MAPCTL {(MapCtlOn ? "on" : "off")}, TURNLANES {(CityMeshes.TurnLanesOn ? "on" : "off")}, DOTNOSE {(CityMeshes.DotNoseOn ? "on" : "off")}, TURNGUIDE {(TurnGuideOn ? "on" : "off")}");
+            Debug.Log($"[City] junction controls: {sigs} signalised junctions ({sigApp} approaches), {stops} stop/yield-controlled ({stopApp} approaches) from {map.tagged.Length} tagged nodes, {flags.Count} stop tags; " + ControlReport() + "; " + Signals2Report() + "; " + MitreReport() + "; " + MapCtlReport() + (CityMeshes.CrossPlanOn ? "; " + CpReport() : "") + $"; DOT-3 switches: MAPCTL {(MapCtlOn ? "on" : "off")}, TURNLANES {(CityMeshes.TurnLanesOn ? "on" : "off")}, DOTNOSE {(CityMeshes.DotNoseOn ? "on" : "off")}, TURNGUIDE {(TurnGuideOn ? "on" : "off")}");
         }
 
         /// <summary>The approach an edge makes into node n, if it makes one.</summary>
@@ -1204,7 +1211,7 @@ namespace PSXRacing.City
             // DOT-1 (PSX_CITY_DOTMARKS=1): a STOP approach's bar only where its sign stands (below)
             bool dot = CityMeshes.DotMarksOn;
             foreach (var a in j.approaches) { if (measured || (!j.signal && a.ctl != 2) || (dot && !j.signal)) continue; StopBar(a); st.stopBars++; }
-            if (dot && !measured) { DotExtensions(mapNow, trimsNow, j, true); if (j.signal) DotCrosswalkPaint(mapNow, j); }
+            if (dot && !measured) { DotExtensions(mapNow, trimsNow, j, true); if (j.signal) { DotCrosswalkPaint(mapNow, j); CpGapPaint(mapNow, j); } }
             if (TurnGuideOn && !measured) DotTurnGuides(mapNow, trimsNow, j, true);
             if (CityMeshes.TurnLanesOn && !measured) DotSignalLanes(mapNow, trimsNow, j);   // DOT-3 round 3: an unmarked multi-lane signal approach's lines and arrows   // DOT-3 item 4 (PSX_CITY_TURNGUIDE=1): dual lefts only
             if (!j.signal)
@@ -1634,6 +1641,7 @@ namespace PSXRacing.City
                 var rgt = new Vector2(t.y, -t.x);
                 Vector2 d = f - c;
                 float along = Mathf.Abs(Vector2.Dot(d, t)), across = Vector2.Dot(d, rgt);
+                if (cw.k != 0f) along = Mathf.Abs(Vector2.Dot(d, t) + cw.k * across);
                 if (along > halfAlong + r) continue;
                 // right of a->b: the eMinus extent; left: ePlus
                 float edge = across >= 0f ? e.PaveEdgeM(sMid, 1) : e.PaveEdgeM(sMid, -1);

@@ -14,7 +14,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static bool MedianPlanOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MEDIANPLAN") != "0";
-        const byte MpUnknown = 0, MpPlanted = 1, MpConcrete = 2, MpPaved = 3, MpGrass = 4, MpBed = 5;   // (planted: grass or a bed of mulch where a photo shows which)
+        const byte MpUnknown = 0, MpPlanted = 1, MpConcrete = 2, MpPaved = 3, MpGrass = 4, MpBed = 5, MpLawn = 6, MpPaint = 7;   // (7: no island at all, a yellow line on the pavement; planted: grass or a bed of mulch where a photo shows which; 6: island not known, but the road has no mulch)
         /// <summary>The narrowest island the plan may ask for (a kerbed concrete strip), and how far a reading holds past the last one.</summary>
         const float MpMinM = 0.6f, MpHoldM = 3f;
         struct MpKnot { public float s, a, b; public byte kind; }
@@ -57,7 +57,7 @@ namespace PSXRacing.City
             if (R.sub || !MedianPlanLoaded(map)) return; int n = R.n; R.pk = new byte[n]; R.pd = new byte[n]; R.pa = new float[n]; R.pb = new float[n];
             for (int i = 0; i < n; i++)
             {
-                if (R.st[i] != MsIsland || (R.track != null && R.track[i] != 0)) continue; byte kind = MedianPlanAt(R.e[i], R.s[i], out float a, out float b); byte dress = 0; if (kind == MpGrass || kind == MpBed) { dress = kind; kind = MpPlanted; } if (kind == MpUnknown || (part && kind != MpConcrete)) continue;
+                if (R.st[i] != MsIsland || (R.track != null && R.track[i] != 0)) continue; byte kind = MedianPlanAt(R.e[i], R.s[i], out float a, out float b); byte dress = 0; if (kind == MpGrass || kind == MpBed) { dress = kind; kind = MpPlanted; } if (kind == MpLawn) { R.pd[i] = MpLawn; continue; } if (kind == MpPaint) { R.st[i] = MsOpen; continue; } if (kind == MpUnknown || (part && kind != MpConcrete)) continue;
                 float ra = R.ra[i], rb = R.rb[i];
                 if (kind == MpPlanted) { a = Mathf.Max(a, ra); b = Mathf.Min(b, rb); if (b - a < MpMinM) continue; }
                 else if (kind == MpPaved) { a = ra; b = rb; }
@@ -84,7 +84,7 @@ namespace PSXRacing.City
         {
             for (int j = a; j <= b;)
             {
-                int q = j; while (q <= b && R.pk[q] == R.pk[j]) q++; byte kind = R.pk[j];
+                int q = j; while (q <= b && R.pk[q] == R.pk[j]) q++; byte kind = R.pk[j]; if (kind == MpUnknown) for (int m = j; m < q; m++) if (R.pd[m] == MpLawn && R.top[m] == MedianTopBed) R.top[m] = MedianTopGrass;
                 if (kind == MpConcrete || kind == MpPaved) { for (int m = j; m < q; m++) R.top[m] = MedianTopConcrete; }
                 else if (kind == MpPlanted)
                 {
@@ -101,7 +101,7 @@ namespace PSXRacing.City
         static float MsNoseBack(CityMap map, Trims trims, CityMap.Edge e, int n)
         {
             if (!MedianPlanLoaded(map)) return DotIslandBack(map, trims, e, n); if (!DotNoseOn || e.a == e.b || map.nodeEdges[n].Count < 3) return 0f;
-            float best = CitySignals.DotCrosswalkReach(e, n); if (string.IsNullOrEmpty(e.name)) return best; var c = map.nodes[n]; dotNear.Clear(); map.EdgeSegsInRect(c - new Vector2(30f, 30f), c + new Vector2(30f, 30f), dotNear); var P = e.PointAt(e.a == n ? 0f : e.length); var T = e.TangentAt(e.a == n ? 0f : e.length); if (e.b == n) T = -T;
+            float best = CrossPlanOn ? Mathf.Max(0f, CitySignals.CpFar(e, n) - SpMedianTrim(trims, e, e.a == n)) : CitySignals.DotCrosswalkReach(e, n); if (string.IsNullOrEmpty(e.name)) return best; var c = map.nodes[n]; dotNear.Clear(); map.EdgeSegsInRect(c - new Vector2(30f, 30f), c + new Vector2(30f, 30f), dotNear); var P = e.PointAt(e.a == n ? 0f : e.length); var T = e.TangentAt(e.a == n ? 0f : e.length); if (e.b == n) T = -T;
             foreach (int pk in dotNear)
             {
                 var f = map.edges[pk >> 12]; if (f.index == e.index || f.name != e.name || !f.oneway) continue;
@@ -109,10 +109,11 @@ namespace PSXRacing.City
                 {
                     if (f.a == f.b || map.nodeEdges[m].Count < 3) continue; var F = f.TangentAt(f.a == m ? 0f : f.length); if (f.b == m) F = -F; var d = map.nodes[m] - P; if (Vector2.Dot(F, T) < 0.8f || Mathf.Abs(Vector2.Dot(d, T)) > 14f || d.magnitude > 34f) continue;
                     // (measured from this carriageway's own mouth: the twin's node lies a little farther along or back)
+                    if (CrossPlanOn) { float fr = CitySignals.CpFar(f, m); if (fr > 0f) best = Mathf.Max(best, fr + Vector2.Dot(d, T) - SpMedianTrim(trims, e, e.a == n)); continue; }
                     float to = CitySignals.DotCrosswalkReach(f, m); if (to > 0f) best = Mathf.Max(best, to + Vector2.Dot(d, T) + SpMedianTrim(trims, f, f.a == m) - SpMedianTrim(trims, e, e.a == n));
                 }
             }
-            return Mathf.Min(best, DotNoseMaxM);
+            return Mathf.Min(best, CrossPlanOn ? 24f : DotNoseMaxM);
         }
     }
 }

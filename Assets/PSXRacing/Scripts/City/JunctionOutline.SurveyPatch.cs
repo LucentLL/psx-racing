@@ -179,7 +179,7 @@ namespace PSXRacing.City
             {
                 var e = map.edges[cw.edge]; bool atA = e.a == cw.node;
                 float d0 = atA ? cw.sNear : e.length - cw.sNear, d1 = atA ? cw.sFar : e.length - cw.sFar;
-                SpCapPut(e, atA, Mathf.Min(d0, d1));
+                SpCapPut(e, atA, Mathf.Min(d0, d1) - CitySignals.CpLeanOf(map, cw));
             }
         }
         static float SpCapOf(CityMap.Edge e, int node) => spCap.TryGetValue(((long)e.index << 1) | (e.a == node ? 0L : 1L), out float d) ? d : float.MaxValue;

@@ -372,6 +372,7 @@ namespace PSXRacing.City
                 {
                     float x0 = start + i * (bar + gap), x1 = x0 + bar;
                     Vector2 a = p0 + r0 * x0, b = p0 + r0 * x1, c = p1 + r1 * x1, d = p1 + r1 * x0;
+                    if (cw.k != 0f) { a -= t0 * (cw.k * x0); b -= t0 * (cw.k * x1); c -= t1 * (cw.k * x1); d -= t1 * (cw.k * x0); }   // (slanted: x is to the right of a->b, k per metre to the left)
                     int i0 = vs.Count;
                     vs.Add(new Vector3(a.x, y0, a.y)); vs.Add(new Vector3(b.x, y0, b.y)); vs.Add(new Vector3(c.x, y1, c.y)); vs.Add(new Vector3(d.x, y1, d.y));
                     for (int k = 0; k < 4; k++) { ns.Add(Vector3.up); cols.Add(CellPaint); wire.Add(Vector2.zero); }
@@ -407,6 +408,7 @@ namespace PSXRacing.City
             if (!CityMeshes.DotMarksOn || crosswalkAt == null || crosswalks == null) return 0f;
             if (!crosswalkAt.TryGetValue(((long)e.index << 1) | (e.b == node ? 1L : 0L), out int ci) || ci >= crosswalks.Count) return 0f;
             var c = crosswalks[ci];
+            if (CityMeshes.CrossPlanOn && trimsFor != null) return Mathf.Max(0.6f, (e.a == node ? c.sFar : e.length - c.sFar) - trimsFor.TrimAt(e, node) + CpLean(mapFor, c) + 0.6f);   // (a crosswalk stands where both halves' mouths, or the photo, put it)
             return CrossInsetM + Mathf.Abs(c.sFar - c.sNear) + 0.6f;
         }
         public static int DotIslandSectionsCut, DotNoseCuts;
