@@ -31,20 +31,20 @@ namespace PSXRacing.City
         /// every ring point (CornerWalk.wj).</summary>
         static int KrCorner(CityMap map, Trims trims, int node, List<FanCorner> ring, int i, Vector3 origin, int kind, ref CornerWalk cw)
         {
-            int why = noneWhyNow, nR = ring.Count; if (nR < 3 || ring[i].arc) return kind;
+            int why = noneWhyNow, nR = ring.Count; bool dbg = KrTrace != null; if (dbg) krNote.Clear(); if (nR < 3 || ring[i].arc) return kind;
             if (kind == 0 && why == 9) return 0;   // (a median's side: CityMeshes.MedianSolid.cs)
-            int g0, g1, guard = 0;
-            if (ring[i].mouthNext) { g1 = i; g0 = (i + nR - 1) % nR; while (ring[g0].arc && guard++ < nR) g0 = (g0 + nR - 1) % nR; }
-            else { g0 = i; g1 = (i + 1) % nR; while (ring[g1].arc && guard++ < nR) g1 = (g1 + 1) % nR; }
+            // the whole free side: from the arm's corner after a mouth to the next arm's before one (a point the edge was carried out to
+            // round a bend is on the way, not an end: the old rule stopped there and gave the side up)
+            int g0 = i, g1 = i, guard = 0; while (!ring[(g0 + nR - 1) % nR].mouthNext && guard++ < nR) g0 = (g0 + nR - 1) % nR; guard = 0; while (!ring[g1].mouthNext && guard++ < nR) g1 = (g1 + 1) % nR;
             var k0 = ring[g0]; var k1 = ring[g1]; if (k0.arc || k1.arc || k0.mouthNext || !k1.mouthNext || g0 == g1 || k0.edge < 0 || k1.edge < 0 || k0.edge == k1.edge) return kind;
             int cnt = (g1 - g0 + nR) % nR;
-            if (kind == 1 && !KrApronOn(map, ring, cw, g0, cnt, origin)) return 1;   // (a corner paved to its point, no drive in it: as it is)
-            var e0 = map.edges[k0.edge]; var e1 = map.edges[k1.edge]; bool b0 = WalkSide(map, e0, k0.side), b1 = WalkSide(map, e1, k1.side); if (!b0 && !b1) return kind;
+            // what each arm's own walk builder brings to its row (the walk plan's width there: a walk, the kerb alone, or nothing)
+            var e0 = map.edges[k0.edge]; var e1 = map.edges[k1.edge]; float want0 = KrArmW(map, trims, e0, k0), want1 = KrArmW(map, trims, e1, k1); bool b0 = want0 > 0f, b1 = want1 > 0f;
+            if (dbg) krNote.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, "want {0:0.00} {1:0.00} why {2};", want0, want1, why);
+            if (!b0 && !b1) return 0;
+            if (kind == 1 && want0 >= WalkMinM && want1 >= WalkMinM && !KrApronOn(map, ring, cw, g0, cnt, origin)) return 1;   // (a corner paved to its point, no drive in it: as it is)
             for (int q = 0; q < cnt; q++) if (ChordRailed(map, trims, node, ring[(g0 + q) % nR], ring[(g0 + q + 1) % nR], origin)) return kind;
             var c2 = new CornerWalk { g0 = g0, g1 = g1, n0 = ArmOut(map, trims, k0, origin), n1 = ArmOut(map, trims, k1, origin) };
-            float want0 = b0 ? Cs3WalkW(map, e0) : 0f, want1 = b1 ? Cs3WalkW(map, e1) : 0f; bool k0only = b0 && (want0 < WalkMinM || SurveyCurbOnlyEnd(map, e0, node, k0.side)), k1only = b1 && (want1 < WalkMinM || SurveyCurbOnlyEnd(map, e1, node, k1.side));
-            // the arms' ends as their own builder makes them; round the corner a walk only where both arms bring one
-            if (k0only && k1only) { want0 = Mathf.Min(want0, CurbOnlyW); want1 = Mathf.Min(want1, CurbOnlyW); }
             float midA = b0 ? want0 : CurbOnlyW, midB = b1 ? want1 : CurbOnlyW; var at = new float[cnt + 1];
             for (int q = 1; q <= cnt; q++) { var a = ring[(g0 + q - 1) % nR].pos; var b = ring[(g0 + q) % nR].pos; at[q] = at[q - 1] + new Vector2(b.x - a.x, b.z - a.z).magnitude; }
             if (at[cnt] < 0.5f) return kind;
@@ -52,8 +52,8 @@ namespace PSXRacing.City
             for (int q = 0; q <= cnt; q++)
             {
                 var kq = ring[(g0 + q) % nR]; var o = GroupOut(ring, c2, (g0 + q) % nR); var p = new Vector2(kq.pos.x + origin.x, kq.pos.z + origin.z); float want = q == 0 ? want0 : q == cnt ? want1 : Mathf.Lerp(midA, midB, LineModel.Smooth(at[q] / at[cnt])); if (want <= 0f) continue;
-                if (OnPavement(map, trims, p + o * 0.3f, kq.pos.y, k0.edge, k1.edge, fans: false)) { narrowed = true; continue; }
-                float cl = WalkClear(map, trims, p, o, kq.pos.y + CurbH, want); if (cl < want - 0.05f) narrowed = true; w[q] = cl >= CurbOnlyMinM ? cl : 0f;
+                if (OnPavement(map, trims, p + o * 0.3f, kq.pos.y, k0.edge, k1.edge, fans: false)) { narrowed = true; if (dbg) krNote.Append($" {q}pav"); continue; }
+                float cl = WalkClear(map, trims, p, o, kq.pos.y + CurbH, want); if (cl < want - 0.05f) narrowed = true; w[q] = cl >= CurbOnlyMinM ? cl : 0f; if (dbg) krNote.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, " {0}:{1:0.00}/{2:0.00}", q, cl, want);
             }
             // between the points: another road's pavement under the strip narrows both its ends, down to nothing where it lies at the kerb
             for (int q = 0; q < cnt; q++)
@@ -62,29 +62,44 @@ namespace PSXRacing.City
                 for (int m = 1; m < n; m++)
                 {
                     float t = (float)m / n; var pq = Vector3.Lerp(ka.pos, kb.pos, t); var oq = Vector2.Lerp(oa, ob, t).normalized; var p = new Vector2(pq.x + origin.x, pq.z + origin.z);
-                    if (OnPavement(map, trims, p + oq * 0.3f, pq.y, k0.edge, k1.edge, fans: false)) { w[q] = w[q + 1] = 0f; narrowed = true; break; }
+                    if (OnPavement(map, trims, p + oq * 0.3f, pq.y, k0.edge, k1.edge, fans: false)) { w[q] = w[q + 1] = 0f; narrowed = true; if (dbg) krNote.Append($" {q}-pav"); break; }
                     float now = Mathf.Lerp(w[q], w[q + 1], t); if (now < CurbOnlyMinM) continue; float cl = WalkClear(map, trims, p, oq, pq.y + CurbH, now); if (cl >= now - 0.05f) continue; narrowed = true;
                     if (cl < CurbOnlyMinM) { w[q] = w[q + 1] = 0f; break; } w[q] = Mathf.Min(w[q], Mathf.Max(CurbOnlyW, cl)); w[q + 1] = Mathf.Min(w[q + 1], Mathf.Max(CurbOnlyW, cl));
                 }
             }
             // no kerb stands in a lane the pavement was not carried under
-            for (int q = 0; q < cnt; q++) if ((w[q] > 0f || w[q + 1] > 0f) && !SpPatchNode(trims, node) && CurbInLanes(map, trims, node, ring, (g0 + q) % nR, (g0 + q + 1) % nR, origin)) { w[q] = w[q + 1] = 0f; narrowed = true; }
-            // the back of the strip never turns on itself: a tight return narrows it there
-            c2.w0 = w[0]; c2.w1 = w[cnt]; c2.wj = w;
-            for (int pass = 0; pass < 8; pass++)
+            for (int q = 0; q < cnt; q++) if ((w[q] > 0f || w[q + 1] > 0f) && !SpPatchNode(trims, node) && CurbInLanes(map, trims, node, ring, (g0 + q) % nR, (g0 + q + 1) % nR, origin)) { w[q] = w[q + 1] = 0f; narrowed = true; if (dbg) krNote.Append($" {q}lane"); }
+            // THE BACK OF THE STRIP NEVER TURNS ON ITSELF. The two arms' ends stay as wide as the arms' own walks (narrowed there they left a notch
+            // in the walk at every row); between them a back point that would step back is carried on along the kerb, so a tight return's back
+            // gathers into a point as a poured corner does
+            var o2 = new Vector2[cnt + 1]; var pp = new Vector2[cnt + 1]; var bb = new Vector2[cnt + 1];
+            for (int q = 0; q <= cnt; q++) { int g = (g0 + q) % nR; o2[q] = GroupOut(ring, c2, g); pp[q] = new Vector2(ring[g].pos.x, ring[g].pos.z); bb[q] = pp[q] + o2[q] * w[q]; }
+            for (int pass = 0; pass < 12; pass++)
             {
                 bool ok = true;
                 for (int q = 0; q < cnt; q++)
                 {
-                    if (w[q] <= 0f && w[q + 1] <= 0f) continue; var a = ring[(g0 + q) % nR].pos; var b = ring[(g0 + q + 1) % nR].pos; var oa = GroupOut(ring, c2, (g0 + q) % nR); var ob = GroupOut(ring, c2, (g0 + q + 1) % nR); var ch = new Vector2(b.x - a.x, b.z - a.z); if (ch.sqrMagnitude < 1e-4f) continue;
-                    if (Vector2.Dot(ch, ch + ob * w[q + 1] - oa * w[q]) > 0.05f * ch.sqrMagnitude) continue; if (w[q] <= CurbOnlyW && w[q + 1] <= CurbOnlyW) continue;
-                    w[q] = Mathf.Min(w[q], Mathf.Max(CurbOnlyW, w[q] * 0.7f)); w[q + 1] = Mathf.Min(w[q + 1], Mathf.Max(CurbOnlyW, w[q + 1] * 0.7f)); ok = false; narrowed = true;
+                    if (w[q] <= 0f || w[q + 1] <= 0f) continue; var ch = pp[q + 1] - pp[q]; float cl = ch.magnitude; if (cl < 1e-2f) continue; ch /= cl; float want = 0.05f * cl, have = Vector2.Dot(bb[q + 1] - bb[q], ch); if (have >= want - 1e-4f) continue; ok = false;
+                    bool fwd = q + 1 < cnt && (q == 0 || at[q] < 0.5f * at[cnt]); if (fwd) bb[q + 1] += ch * (want - have); else if (q > 0) bb[q] -= ch * (want - have);
                 }
                 if (ok) break;
             }
+            for (int q = 1; q < cnt; q++)
+            {
+                if (w[q] <= 0f) continue; var v = bb[q] - pp[q]; float d = v.magnitude; if (d < CurbOnlyMinM || Vector2.Dot(v, o2[q]) <= 0.2f * d) { w[q] = Mathf.Min(w[q], CurbOnlyW); continue; }
+                o2[q] = v / d; w[q] = Mathf.Min(d, w[q] * 1.4f);
+            }
+            c2.oj = o2; c2.w0 = w[0]; c2.w1 = w[cnt]; c2.wj = w;
             // (the arms' own walks keep their full width up to the row: a narrower first point is reached over the first chord)
+            if (dbg) { krNote.Append(" ="); for (int q = 0; q <= cnt; q++) krNote.AppendFormat(System.Globalization.CultureInfo.InvariantCulture, " {0:0.00}", w[q]); }
             for (int q = 0; q <= cnt; q++) any |= w[q] > 0f; if (!any) { noneWhyNow = why; return 0; }
             c2.w0 = w[0]; c2.w1 = w[cnt]; cw = c2; if (KrTrace != null) { KrCorners++; if (narrowed) KrNarrowed++; } return 2;
+        }
+
+        /// <summary>The width the arm's own walk has at the junction's row.</summary>
+        static float KrArmW(CityMap map, Trims trims, CityMap.Edge e, in FanCorner k)
+        {
+            float s = e.a == k.node ? trims.atA[e.index] : e.length - trims.atB[e.index]; float w = PlannedWalkW(map, e, k.side, Mathf.Clamp(s, 0f, e.length)); return w >= CurbOnlyMinM ? w : 0f;
         }
 
         /// <summary>Does a lot's or a house's drive cross the walk round this corner?</summary>
@@ -125,16 +140,17 @@ namespace PSXRacing.City
 
         /// <summary>Tools: one free side of a junction as its builder saw it: the ring's points from one arm's corner to the next's
         /// (world), what the corner rule answered (0 none, 1 fanned from P, 2 a strip; why none).</summary>
-        public sealed class KrRec { public int node, e0, s0, e1, s1, kind, why; public Vector3[] pts; public bool walk0, walk1; }
+        public sealed class KrRec { public int node, e0, s0, e1, s1, kind, why; public Vector3[] pts; public bool walk0, walk1; public string note; }
+        static readonly System.Text.StringBuilder krNote = new System.Text.StringBuilder();
         /// <summary>Tools: every corner built is told here (null: off).</summary>
         public static System.Action<KrRec> KrTrace;
 
         static void KrNote(CityMap map, int node, List<FanCorner> ring, int i, Vector3 origin, int kind, int why)
         {
             if (KrTrace == null) return; int nR = ring.Count; if (nR < 3) return; int j = i, guard = 0; var l = new List<Vector3> { ring[i].pos + origin };
-            do { j = (j + 1) % nR; l.Add(ring[j].pos + origin); } while (ring[j].arc && guard++ < nR);
+            do { j = (j + 1) % nR; l.Add(ring[j].pos + origin); } while ((KerbReturnOn ? !ring[j].mouthNext : ring[j].arc) && guard++ < nR);
             var a = ring[i]; var b = ring[j];
-            KrTrace(new KrRec { node = node, e0 = a.edge, s0 = a.side, e1 = b.edge, s1 = b.side, kind = kind, why = why, pts = l.ToArray(), walk0 = a.edge >= 0 && WalkSide(map, map.edges[a.edge], a.side), walk1 = b.edge >= 0 && WalkSide(map, map.edges[b.edge], b.side) });
+            KrTrace(new KrRec { node = node, e0 = a.edge, s0 = a.side, e1 = b.edge, s1 = b.side, kind = kind, why = why, pts = l.ToArray(), note = KerbReturnOn ? krNote.ToString() : "", walk0 = a.edge >= 0 && WalkSide(map, map.edges[a.edge], a.side), walk1 = b.edge >= 0 && WalkSide(map, map.edges[b.edge], b.side) });
         }
     }
 }

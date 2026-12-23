@@ -149,7 +149,7 @@ namespace PSXRacing.EditorTools
             var go = new GameObject("~medians");
             try
             {
-                var map = CityMap.Get(); var world = go.AddComponent<CityWorld>(); world.EnsureRing(new Vector3(0f, 0f, 0f), 0); world.DropAll(); var trims = world.NodeTrims; var noBld = new Dictionary<long, List<CityBuildings.B>>();
+                var map = CityMap.Get(); var world = go.AddComponent<CityWorld>(); world.EnsureRing(new Vector3(0f, 0f, 0f), 0); world.DropAll(); var trims = world.NodeTrims; var noBld = new Dictionary<long, List<CityBuildings.B>>();  WalkProbe(map, trims, dir);
                 float T = CityMeshes.TileSize; string part = FcEnv("PSX_MC_PART"); int pk = 0, pn = 1; if (part != null) { var q = part.Split('/'); pk = int.Parse(q[0]); pn = int.Parse(q[1]); }
                 Vector3 near = Vector3.zero; if (FcEnv("PSX_MC_NEAR") != null) { var q = FcEnv("PSX_MC_NEAR").Split(','); near = new Vector3(float.Parse(q[0], inv), float.Parse(q[1], inv), float.Parse(q[2], inv)); }
                 bool dump = FcEnv("PSX_MC_DUMP") == "1"; var dumpSb = new StringBuilder();
@@ -167,12 +167,13 @@ namespace PSXRacing.EditorTools
                 }
                 st.Sort((a, b) => a.tz != b.tz ? a.tz.CompareTo(b.tz) : a.tx != b.tx ? a.tx.CompareTo(b.tx) : a.e != b.e ? a.e.CompareTo(b.e) : a.s.CompareTo(b.s));
                 KcAcc kc = null; HashSet<(int tz, int tx)> kcTiles = null; if (FcEnv("PSX_MC_CORNERS") != "0") { kc = new KcAcc { map = map, near = near }; kcTiles = KcTiles(map, near, pk, pn); CityMeshes.KrTrace = r => kc.recs.Add(r); }   // the kerb returns on the same tiles
+                Console.WriteLine($"[MC] {st.Select(q => (q.tz, q.tx)).Distinct().Count()} tiles with pairs, {(kcTiles != null ? kcTiles.Count : 0)} with junctions, {(kcTiles != null ? st.Select(q => (q.tz, q.tx)).Concat(kcTiles).Distinct().Count() : 0)} in all");
                 var trace = new StringBuilder(); if (dump) CityMeshes.MsTrace = x => trace.Append(x).Append('\n');
                 var cache = new Dictionary<long, McTile>(); int row = int.MinValue, built = 0; var clock = System.Diagnostics.Stopwatch.StartNew();
                 McTile At(float x, float z)
                 {
                     int tx = Mathf.FloorToInt(x / T), tz = Mathf.FloorToInt(z / T); long key = ((long)tx << 32) ^ (uint)tz; if (cache.TryGetValue(key, out var t)) return t;
-                    kc?.recs.Clear(); var tm = CityMeshes.Build(map, trims, noBld, tx, tz); built++; if (tm != null) { t = McRead(tm); McDrop(tm); if (kc != null && ((tz / 3) % pn + pn) % pn == pk && kcTiles.Remove((tz, tx))) kc.Tile(t); }
+                    kc?.recs.Clear(); var tm = CityMeshes.Build(map, trims, noBld, tx, tz); built++; if (built % 25 == 0) Console.WriteLine($"[MC] {built} tiles, {clock.Elapsed.TotalSeconds:0} s"); if (tm != null) { t = McRead(tm); McDrop(tm); if (kc != null && ((tz / 3) % pn + pn) % pn == pk && kcTiles.Remove((tz, tx))) kc.Tile(t); }
                     cache[key] = t; return t;
                 }
                 var rows = new List<McPlace>(); McPlace cur = null; int curE = -1; float curS = 0f; var prev = new short[400]; int done = 0;

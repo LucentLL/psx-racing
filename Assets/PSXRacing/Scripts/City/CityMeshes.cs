@@ -11283,7 +11283,7 @@ namespace PSXRacing.City
                     for (int i = 0; i < corners.Count; i++)
                     {
                         var kg = corners[i];
-                        if (kg.arc || kg.mouthNext) continue;
+                        if (kg.arc || kg.mouthNext || (KerbReturnOn && walkGroupOf.Contains(i))) continue;
                         // city perf round 1: a corner walk a step (JunctionChordSteps)
                         if (JunctionChordSteps) { yield return 0; stepPhase = 3; stepItem = n; stepPart = 41; }
                         int kind = CornerWalkOf(map, trims, n, corners, i, tm.origin, out var cwk);

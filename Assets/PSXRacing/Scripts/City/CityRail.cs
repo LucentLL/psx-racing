@@ -388,8 +388,12 @@ namespace PSXRacing.City
         }
 
         // ---- the solve (the map and the shared ground only: the same in every tile) ---------------------
+        static CityMap gcMap;
+        /// <summary>(MEDIANS-1222) How far past the nearest grounded road's drawn pavement a point stands (inside: under 0).</summary>
+        static float DrawnPast(Vector2 q) { Roads(gcMap, q, out _, out float past, out _, out _, out _); return past; }
         public static void Solve(CityMap map, CityMeshes.Trims trims, Dictionary<long, List<CityBuildings.B>> bld, Way w)
         {
+            gcMap = map;
             if (Round3) { NetSolve(map, trims, bld); return; }   // (RAIL-1217) every way at once
             if (w.solved) { if (map != null) { rMap = map; rTrims = trims; rBld = bld; } return; }
             SolveCore(map, trims, bld, w);
@@ -1547,7 +1551,7 @@ namespace PSXRacing.City
                 // tile's edge by the map, the same in both tiles
                 f.lift = 0f;
                 // (round 4) IN THE ROADS' PLAN (the map's: the same in every tile) the track is rails alone, flush; outside it, the bed
-                f.pav = f.pavC = st == StEmbed || (st != StBridge && (InK(p) || (st == StCross && w.thru != null && w.thru[i])));
+                f.pav = f.pavC = st == StEmbed || (st != StBridge && (InK(p) || (st == StCross && w.thru != null && w.thru[i]) || (GateClearOn && st == StCross && w.past != null && w.past[i] < 0f)));   // (MEDIANS-1222) ... and where the crossing's road is DRAWN (its lanes laid to one side of the mapped line)
                 if (st != StBridge && !NearTileLine(p, out _, out _) && InTileP(p))
                 {
                     // IN PAVEMENT OUTSIDE A CROSSING (a light rail in a paved median, a spur across a paved apron): pavement drawn over the
@@ -2257,6 +2261,7 @@ namespace PSXRacing.City
             var fa = FxAt(w, i); var fb = FxAt(w, j);
             var A = StnAt(w, i, fa, 0f); var B = StnAt(w, j, fb, 0f);
             bool panels = w.kind != KTram && w.st[i] == StCross && w.st[j] == StCross && ((w.thru[i] && w.thru[j]) || (!w.mouth[i] && !w.mouth[j]));
+            if (GateClearOn && w.kind != KTram && (fa.pav || fb.pav) && w.st[i] != StNone && w.st[j] != StNone && (w.st[i] == StCross && (w.thru[i] || !w.mouth[i]) || w.st[j] == StCross && (w.thru[j] || !w.mouth[j]))) panels = true;   // (MEDIANS-1222) the panels run out to the pavement's own edge, not to the last 3 m station on it
             var dir = (B.p - A.p).normalized;
             bool capA = !fa.pavC && (i == 0 ? OpenEnd(w, 0) : w.st[i - 1] == StNone), capB = !fb.pavC && (j == w.n ? OpenEnd(w, 1) : w.st[j + 1] == StNone);
             Stn Cut(float t)
@@ -2275,7 +2280,7 @@ namespace PSXRacing.City
                     float t = (lo + hi) * 0.5f;
                     var q = Vector2.Lerp(A.p, B.p, t);
                     float near = Mathf.Lerp(w.tor[i], w.tor[j], t) - FlushM;
-                    bool on = InK(q);
+                    bool on = InK(q) || (GateClearOn && (w.st[i] == StCross || w.st[j] == StCross) && gcMap != null && DrawnPast(q) < 0f);
                     if (on == atA) lo = t; else hi = t;
                 }
                 return atA ? lo : hi;

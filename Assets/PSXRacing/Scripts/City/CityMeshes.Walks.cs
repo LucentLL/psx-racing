@@ -916,6 +916,8 @@ namespace PSXRacing.City
             public Vector2 P;
             /// <summary>(MEDIANS-1222, KerbReturns) the strip's width at every ring point of the group; null: w0 to w1.</summary>
             public float[] wj;
+            /// <summary>... and the way out of the pavement there (null: the ring's own normals).</summary>
+            public Vector2[] oj;
         }
 
         /// <summary>The arm's outward unit at its fan corner k: the ribbon's
@@ -1145,6 +1147,7 @@ namespace PSXRacing.City
             if (j == cw.g0) return cw.n0;
             if (j == cw.g1) return cw.n1;
             int nR = ring.Count;
+            if (cw.oj != null) return cw.oj[(j - cw.g0 + nR) % nR];
             var a = ring[(j + nR - 1) % nR].pos; var k = ring[j].pos; var b = ring[(j + 1) % nR].pos;
             Vector2 c0 = new Vector2(k.x - a.x, k.z - a.z), c1 = new Vector2(b.x - k.x, b.z - k.z);
             // the perimeter runs anticlockwise: outward is each chord's right
