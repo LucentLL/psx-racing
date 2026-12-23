@@ -1110,8 +1110,10 @@ namespace PSXRacing.City
                 eM += thr; eP -= thr;
                 // (LANES-4) on a planned edge the pavement is the survey's, not the rule's: "full width" is asked of the LANES (their
                 // own frame, the plan's and the line model's shift taken out). (ROADSALL-11) this is LANES' test; the round 8 merge had
-                // kept an older one (Extents less PlanPart) that no longer added up: 2,711 arrow groups in the city fell to 1,391
-                if (e.plan != null) { LineModel.ExtentsBefore(e, sc, out eM, out eP); float shs = LineModel.ShiftAt(e, sc); eM += shs; eP += pkW - shs; }
+                // kept an older one (Extents less PlanPart) that no longer added up: 2,711 arrow groups in the city fell to 1,391.
+                // Read as today's roads are (the pavement's tapers without the survey's part), not in the traffic's frame, where a
+                // centre-only ease counts as a narrowing: 47 planned roads lost arrows that way
+                if (e.plan != null) { LineModel.ExtentsNoAux(e, sc, out eM, out eP); float shs = LineModel.ShiftAt(e, sc); eM += shs; eP += pkW - shs; }
                 if ((e.lmPlus != 0f || e.lmMinus != 0f) && (Mathf.Abs(eM - e.lmMinus) > 1e-3f || Mathf.Abs(eP - pkW - e.lmPlus) > 1e-3f))
                 { MarkStats.groupsSkipped++; return false; }
                 if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f || (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; return false; }
