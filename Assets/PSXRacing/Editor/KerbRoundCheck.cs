@@ -35,13 +35,24 @@ namespace PSXRacing.EditorTools
             {
                 if (System.Environment.GetEnvironmentVariable("PSX_KERBROUND_BUILD") == "1")
                 {
+                    // the scene as it lies here first, so the town's own lip scan has something to be compared with
+                    if (File.Exists(PSXRacingBuilder.TownScenePath))
+                    {
+                        EditorSceneManager.OpenScene(PSXRacingBuilder.TownScenePath);
+                        Physics.SyncTransforms();
+                        log.AppendLine("--- every road edge of the town (TownProbe), as it was ---");
+                        TownProbe.ProbeEdgeLips(log);
+                    }
                     var began = System.DateTime.Now;
                     PSXRacingBuilder.BuildTownMenu();
-                    log.AppendLine($"Town built in {(System.DateTime.Now - began).TotalMinutes:0.0} min");
+                    AssetDatabase.SaveAssets();
+                    log.AppendLine($"--- Town built in {(System.DateTime.Now - began).TotalMinutes:0.0} min ---");
                 }
                 PSXScreenshotTool.HeightOverride = 1080;
                 EditorSceneManager.OpenScene(PSXRacingBuilder.TownScenePath);
                 bad += Measure(log);
+                log.AppendLine("--- every road edge of the town (TownProbe), now ---");
+                TownProbe.ProbeEdgeLips(log);
                 Shots(tag);
             }
             catch (System.Exception e) { log.AppendLine("STOPPED " + e); Debug.LogException(e); bad++; }
@@ -178,6 +189,25 @@ namespace PSXRacing.EditorTools
             }
             log.AppendLine($"driving out over the kerb, {rays} rays 2 cm apart: {none} inside the rim that are not road; biggest step up {upStep * 100f:0.0} cm ({where}), down {downStep * 100f:0.0} cm");
             if (none > 0) { log.AppendLine("  FAIL a hole in the asphalt"); bad++; }
+
+            // where the street meets the head: a quarter of a metre inside each of its edges, 10 cm short of its end to 40 past it
+            var street = all.FirstOrDefault(t => t.name == "NbStreet");
+            if (street != null)
+            {
+                var sv = street.GetComponent<MeshFilter>().sharedMesh.vertices.Select(v => In(street, v)).ToList();
+                float half = sv.Max(v => v.x), end = sv.Max(v => v.z);
+                int holes = 0, asked = 0;
+                for (int s = -1; s <= 1; s += 2)
+                    for (int i = 1; i <= 50; i++)
+                        for (int j = -20; j < 80; j++)
+                        {
+                            asked++;
+                            var from = head.TransformPoint(new Vector3(s * (half - i * 0.005f), 0f, end + (j + 0.5f) * 0.005f)) + Vector3.up * 3f;
+                            if (!Physics.Raycast(from, Vector3.down, out var hit, 8f, ~(1 << 2), QueryTriggerInteraction.Ignore) || hit.collider.gameObject.layer != WorldKit.RoadLayer) holes++;
+                        }
+                log.AppendLine($"where the street meets the head: {holes} of {asked} points off the tarmac");
+                if (holes > 0) { log.AppendLine("  FAIL a hole at a throat"); bad++; }
+            }
 
             int plates = all.Where(t => t.name.StartsWith("NbStreetThroat")).Sum(Tris);
             log.AppendLine($"triangles: head {Tris(head)}, throat plates {plates}, street and head kerbs {kerbTris} in {kerbs} runs, their grass {vergeTris}, main street kerbs {townTris} in {townRuns} runs, ramps (never drawn) {rampTris}");
