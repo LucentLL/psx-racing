@@ -416,6 +416,8 @@ namespace PSXRacing.EditorTools
                     if (shop && floors <= 2 && (role.Length == 0 || look != null) && !(look != null && (look.noPorch || look.pitch == 0f)))
                     {
                         int pf = MsPorchFront(ring, toRoad, out int pl, bIdx);
+                        // (12-23) the kit's fronts have their door in the middle: behind a rail the generator's front, which leaves it out
+                        if (pf >= 0 && MkRailed((ring[pf] + ring[(pl + 1) % ring.Count]) * 0.5f, toRoad)) { pf = -1; awnBay = false; t2pf = -1; mkBehindRail++; }
                         if (pf >= 0)
                         {
                             Vector3 a = ring[pf], c = ring[(pl + 1) % ring.Count]; Vector3 e = new Vector3(c.x - a.x, 0, c.z - a.z); float len = e.magnitude;

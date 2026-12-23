@@ -850,8 +850,15 @@ namespace PSXRacing.EditorTools
         /// ground stands before it, lies too deep under it, or the steps would stand in a road): such a door is not made (12-23).</summary>
         static int MkDoorRoom(Vector3 mid, Vector3 outN, float floorY)
         {
-            Vector3 q = mid + outN * 0.7f; if (DrapeY(q.x, q.z) > floorY + 0.12f) return -1;
+            Vector3 q = mid + outN * 0.7f; if (DrapeY(q.x, q.z) > floorY + 0.12f || MkRailed(mid, outN)) return -1;
             return !MkFlight(mid, outN, floorY, out int n, out float g, out Vector3 far) ? floorY - g > 1.9f ? -1 : 0 : MkFlightClear(far, RoadWidth * 0.5f) ? 1 : -1;
+        }
+        /// <summary>Does the road's own rail or wall stand between a door at mid and the road (12-23: one shop of Bat Cave, 11256 m left)?</summary>
+        static bool MkRailed(Vector3 mid, Vector3 outN)
+        {
+            if (!StageCorridor(mid.x, mid.z, RoadWidth * 0.5f + 8f, out RoadFoot f)) return false;
+            Vector3 c = Vector3.Lerp(stageWp[f.s0], stageWp[f.s1], f.t); if (Vector3.Dot(Flat3(c - mid).normalized, outN) < 0.6f) return false;
+            return WalledNear(Mathf.RoundToInt(f.station), f.side, 0);
         }
         static bool MkFlight(Vector3 mid, Vector3 outN, float floorY, out int n, out float g, out Vector3 far)
         {
@@ -866,7 +873,7 @@ namespace PSXRacing.EditorTools
         // (12-23: a private drive or lot along the wall is what these doors open on: steps may stand on its edge where 2.8 m of it stay free)
         static bool MkFlightClear(Vector3 far, float halfW) => !(StageCorridor(far.x, far.z, halfW + 1.2f, out _) || OnWorldRoad(far.x, far.z, 0.7f, true) && !WorldDriveEdge(far.x, far.z, 2.8f));
 
-        static int mkNoSteps, mkRaised, mkNoDoor;
+        static int mkNoSteps, mkRaised, mkNoDoor, mkBehindRail;
         /// <summary>The ground a house's street side stands in: the highest along it, at its wall and a porch's depth before it.</summary>
         static float MkFrontGround(List<Vector3> ring, Vector3 toRoad)
         {
@@ -1193,11 +1200,11 @@ namespace PSXRacing.EditorTools
             mkGenFronts++;
         }
 
-        static void MkCounters() { mkFronts = mkBays = mkCabins = mkInns = mkChurches = mkSkirts = mkStepRuns = mkSashes = mkGenFronts = mkOneFrom = mkOneTo = mkHid = 0; mkHideMs = 0; mkCut = mkNoSteps = mkRaised = mkNoDoor = 0; mkTris = 0; mkUse.Clear(); mkShops.Clear(); mkBoardAt.Clear(); mkGenTrade = -1; }
+        static void MkCounters() { mkFronts = mkBays = mkCabins = mkInns = mkChurches = mkSkirts = mkStepRuns = mkSashes = mkGenFronts = mkOneFrom = mkOneTo = mkHid = 0; mkHideMs = 0; mkCut = mkNoSteps = mkRaised = mkNoDoor = mkBehindRail = 0; mkTris = 0; mkUse.Clear(); mkShops.Clear(); mkBoardAt.Clear(); mkGenTrade = -1; }
         static string MkSummary()
         {
             var l = new List<string>(); foreach (var kv in mkUse) if (!kv.Key.StartsWith("own")) l.Add(kv.Key.Replace("mtn_", "").Replace("_kit", "") + " " + kv.Value);
-            return $"THE KIT: {mkFronts} street fronts of {mkBays} shops, {mkCabins} cabins, {mkInns} inn, {mkChurches} churches ({string.Join(", ", l)}); {mkTris} kit triangles, {mkNoSteps} doors with no room for steps, {mkNoDoor} left out for that, {mkRaised} floors raised to the ground before them; " +
+            return $"THE KIT: {mkFronts} street fronts of {mkBays} shops, {mkCabins} cabins, {mkInns} inn, {mkChurches} churches ({string.Join(", ", l)}); {mkTris} kit triangles, {mkNoSteps} doors with no room for steps, {mkNoDoor} left out for that, {mkBehindRail} shops behind the road's rail without a street door, {mkRaised} floors raised to the ground before them; " +
                    $"{mkSkirts} stone foundations, {mkStepRuns} runs of steps, {mkSashes} sashes and {mkGenFronts} built shopfronts in generated walls, {mkCut} shops cut into the hill behind them.";
         }
     }
