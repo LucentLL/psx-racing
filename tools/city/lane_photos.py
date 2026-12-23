@@ -83,7 +83,10 @@ def part_section(i, e, got, today, widths, stats):
     ln = e['length']; bF, bB, bn = today(i); found = []
     for end in (0, 1):
         q = sorted(((a if end == 0 else ln - b, b if end == 0 else ln - a, g) for g in got for a, b in [(g[1], g[2])]), key=lambda x: x[0])
-        if not q or q[0][0] > 20.0: continue
+        if not q: continue
+        # (a lane that turns, on the arriving side, goes on to its junction where the photograph no longer shows the road)
+        t0 = (q[0][2][7].get('turnF' if end == 1 else 'turnB') or '').split('|'); arr = len(t0) > 1 and (t0[0] == 'l' or t0[-1] == 'r')
+        if q[0][0] > (60.0 if arr else 20.0): continue
         k = 0
         while k + 1 < len(q) and q[k][1] < 15.0 and q[k + 1][0] < 20.0: k += 1            # (the first metres are often the junction's own)
         R = q[k][2]; F, B, c, lane = R[3], R[4], R[5], R[6]; n = F + B + lane
@@ -170,6 +173,10 @@ def strip_sections(path, edges, stats, same_width=None, today=None, widths=None)
         n = max(tot, key=lambda k: tot[k])
         if tot[n] < 0.5 * sum(tot.values()): stats['strip edges with no lane count on half of them (not used)'] += 1; continue
         same = [g for g in got if g[3] + g[4] + g[6] == n]
+        if today and any(g[3] + g[4] + g[6] > n and g[0] >= 10.0 for g in got):
+            # (LANES-8) more lanes at one end than on most of the edge: a pocket, the piece takes its count and opens there
+            g_ = max(same, key=lambda g: g[0]); p = part_section(i, e, got, lambda j: (g_[3], g_[4], n), widths, stats)
+            if p: out[i] = p; continue
         if e['oneway']:
             if n not in OW: stats['strip edges no profile fits'] += 1; continue
             tF = 0
