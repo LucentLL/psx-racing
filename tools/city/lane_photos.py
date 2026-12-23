@@ -112,7 +112,16 @@ def part_section(i, e, got, today, widths, stats):
             reach = max(reach, min(wide, 90.0) if turns else wide, 60.0 if turns and not ins else 0.0)
         if ln - reach < 12.0: reach = ln
         found.append((n, end, reach, R))
-    if len(found) != 1: 
+    if len(found) == 2 and not e['oneway']:
+        # a left-turn lane at each end, for each direction one, back to back (Ashley Road e6702): the centre is a painted median between the
+        # two pockets, never a two-way lane (centre_pockets draws the pockets)
+        (n0, _, r0, A0), (n1, _, r1, A1) = found; F, B = A0[3], A1[4]
+        if n0 == n1 == F + B + 1 and n0 in TW and (A0[4], A1[3]) == (B + 1, F + 1) and A0[6] == A1[6] == 0 and min(F, B) >= 1 and (not widths or not widths(i) or sorted(w for _, w in widths(i))[len(widths(i)) // 5] >= 2.9 * n0):
+            tB, tF = (A0[7].get('turnB') or '').split('|'), (A1[7].get('turnF') or '').split('|')
+            if tB[0] == 'l' and tF[0] == 'l':
+                stats['pieces of road with a pocket at each end, back to back'] += 1
+                return dict(prof=TW[n0], nF=F, nB=B, centre=3, tF=1 << (F - 1) if F > 1 and tF[-1] == 'r' else 0, tB=1 << (B - 1) if B > 1 and tB[-1] == 'r' else 0, block=None)
+    if len(found) != 1:
         if found: stats['pieces of road with more lanes at both ends (not used)'] += 1
         return None
     n, end, reach, R = found[0]; F, B, c, lane = R[3], R[4], R[5], R[6]
@@ -150,7 +159,7 @@ def strip_sections(path, edges, stats, same_width=None, today=None, widths=None)
         e = edges[i]; ln = e['length']; tot = defaultdict(float); got = []
         for r in rows:
             c_ = (r.get('conf') or '').replace(',', ' ').replace('|', ' ').split()
-            if not c_ or not c_[0].endswith('seen') or len(c_) > 1 and not c_[1].endswith('seen'): continue
+            if not c_ or not c_[0].endswith('seen') or len(c_) > 1 and not c_[1].endswith('seen') and not e['oneway']: continue   # (a one-way road has no centre)
             try: nF, nB, c = int(r['nF']), int(r['nB']), int(r['centre'])
             except ValueError: continue
             if e['oneway'] and nF == 5:                                   # no road type has five: the second left-turn lane goes, else one through lane
@@ -189,6 +198,10 @@ def strip_sections(path, edges, stats, same_width=None, today=None, widths=None)
         kind = defaultdict(float)
         for g in same: kind[(g[3], g[4], g[5] if g[6] else 1)] += g[0]
         (F, B, c), m = max(kind.items(), key=lambda q: q[1])
+        if c == 1:
+            # (LANES-8) the same width with a centre lane or painted median further back: this is its pocket (Statesville Avenue e9535; centre_pockets)
+            alt = [(m2, k2) for k2, m2 in kind.items() if k2[2] in (2, 3) and m2 >= 0.25 * sum(kind.values()) and (F, B) in ((k2[0] + 1, k2[1]), (k2[0], k2[1] + 1))]
+            if alt: m, (F, B, c) = max(alt)
         if n not in TW or F < 1 or B < 1: stats['strip edges no profile fits'] += 1; continue
         tF = tB = 0
         if c in (1, 3):
@@ -242,13 +255,13 @@ def centre_pockets(path, edges, now):
     by = defaultdict(list); L = [l.rstrip('\r\n') for l in open(path, encoding='utf-8') if l.strip() and l[0] != '#']; head = L[0].split('\t'); out = {}
     for l in L[1:]:
         r = dict(zip(head, l.split('\t'))); i = int(r['edge'].lstrip('e')); c = (r.get('conf') or '').split(',')
-        if i < len(edges) and c[0] == 'seen' and r['nF'].isdigit() and r['nB'].isdigit(): by[i].append((float(r['s0']), float(r['s1']), int(r['nF']), int(r['nB']), int(r['centre'])))
+        if i < len(edges) and c[0] == 'seen' and r['nF'].isdigit() and r['nB'].isdigit(): by[i].append((float(r['s0']), float(r['s1']), int(r['nF']), int(r['nB']), int(r['centre']), r))
     for i, rows in by.items():
         F, B, c = now(i); ln = edges[i]['length']
         if edges[i]['oneway'] or c not in (2, 3): continue             # (3: a painted median, whose last stretch is a pocket)
         for end in (0, 1):
-            q = sorted((a if end == 0 else ln - b, b if end == 0 else ln - a, f == F + (end == 1) and k == B + (end == 0) and m not in (2, 3)) for a, b, f, k, m in rows)
-            if not q or q[0][0] > 20.0: continue
+            q = sorted((a if end == 0 else ln - b, b if end == 0 else ln - a, f == F + (end == 1) and k == B + (end == 0) and m not in (2, 3), (r.get('turnF' if end == 1 else 'turnB') or '')[:1] == 'l') for a, b, f, k, m, r in rows)
+            if not q or q[0][0] > (60.0 if q[0][3] else 20.0): continue           # (a left-turn lane goes on to its junction past the photograph's edge)
             k = 0
             while k + 1 < len(q) and not q[k][2] and q[k][1] < 15.0: k += 1       # (the first metres are often the junction's own)
             if not q[k][2]: continue

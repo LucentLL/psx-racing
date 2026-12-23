@@ -63,6 +63,7 @@ BULGE_M = 100.0
 SPLITCOUNT = os.environ.get('LP_SPLITCOUNT', '1') != '0' # a photograph's count is taken at a carriageway split too (the game lays the split from the two roads' own widths)
 OPENINGS = os.environ.get('LP_OPENINGS', '1') != '0'    # a road that has its lanes sooner than the taper rule says (photographed) opens them there
 CENTRE = os.environ.get('LP_CENTRE', '1') != '0'          # (LANES-8) a two-way centre lane ends in a pocket where photographed
+BAYS = os.environ.get('LP_BAYS', '')                    # the game's list of merge zones (PSX_FC_WHY: <arrows>.zones.tsv): the mapped bays it lays
 POCKETS = os.environ.get('LP_POCKETS', '')              # PHOTOLANES' table of turn pockets (photolanes_pockets.tsv)
 JOINS = os.environ.get('LP_JOINS', '')                  # the game's list of shifts at joints (edge, end, metres): the plan carries the lanes there
 HOLD_RUNS = os.environ.get('LP_HOLDRUNS', '1') != '0'      # (LANES-6) the plan carries the lanes where a run is re-anchored at a junction (0: as before)
@@ -167,6 +168,36 @@ def lipschitz2(xs, vs, up, dn, pin=None, low=False):
         if b is not None: d = xs[b] - xs[i]; lo_ = max(lo_, pin[b] - up * d); hi_ = min(hi_, pin[b] + dn * d)
         v[i] = min(max(v[i], lo_), hi_)
     return v
+
+
+def bay_hosts(path, edges):
+    """(LANES-8) {edge: [(left side?, s0, s1)]} where the game lays a mapped turn bay (a link beside the road) as the road's own extra lane: the game's
+    list of merge zones (<arrows>.zones.tsv: node, branch, host, state) walked along the host for the bay's length. There the bay brings its own
+    pavement: the plan's kerb keeps to the lanes, or the bay lies in pavement twice and loses its line, its arrows and its stop bar."""
+    out = defaultdict(list)
+    if not path or not os.path.exists(path): return out
+    at = defaultdict(list)
+    for i, e in enumerate(edges): at[e['a']].append(i); at[e['b']].append(i)
+    def pts(i, frm): p = edges[i]['pts']; return p if edges[i]['a'] == frm else p[::-1]
+    for l in open(path, encoding='utf-8-sig'):
+        q = l.rstrip('\n').split('\t')
+        if len(q) < 4 or not q[3].startswith('bay'): continue
+        n, b, h = int(q[0]), int(q[1]), int(q[2]); line = []; ln = 0.0; cur, nd = b, n; seen_ = set()
+        while cur is not None and cur not in seen_ and ln < 300.0:       # the bay's own way
+            seen_.add(cur); line += pts(cur, nd); ln += edges[cur]['length']; nd = edges[cur]['b'] if edges[cur]['a'] == nd else edges[cur]['a']
+            cur = next((o for o in at[nd] if edges[o]['way'] == edges[b]['way'] and o not in seen_), None)
+        hp = pts(h, n); dx, dz = hp[-1][0] - hp[0][0], hp[-1][1] - hp[0][1]; m = line[len(line) // 2] if len(line) > 2 else line[-1]
+        left = dx * (m[1] - hp[0][1]) - dz * (m[0] - hp[0][0]) > 0.0; run, cur, nd, name = 0.0, h, n, edges[h]['name']; seen_ = set()
+        while cur is not None and cur not in seen_ and run < ln:
+            seen_.add(cur); e = edges[cur]; fw = e['a'] == nd; k = min(e['length'], ln - run)
+            out[cur].append((left == fw, 0.0 if fw else e['length'] - k, k if fw else e['length'])); run += e['length']
+            nd2 = e['b'] if fw else e['a']; p = pts(cur, nd); u = (p[-1][0] - p[-2][0], p[-1][1] - p[-2][1]); best = (0.7, None)
+            for o in at[nd2]:
+                if o == cur or edges[o]['name'] != name or edges[o]['link'] or edges[o]['oneway'] and (edges[o]['a'] == nd2) != fw: continue
+                w = pts(o, nd2); v = (w[1][0] - w[0][0], w[1][1] - w[0][1]); c = (u[0] * v[0] + u[1] * v[1]) / max(1e-6, math.hypot(*u) * math.hypot(*v))
+                if c > best[0]: best = (c, o)
+            cur, nd = best[1], nd2
+    return out
 
 
 def no_bulge(xs, vs, dent, bulge):
@@ -616,7 +647,7 @@ def main(today=frozenset(), sourced=None):
         ins, outs = [w for s, w in q if a <= s <= b], [w for s, w in q if not a <= s <= b]
         if not ins or len(outs) < 0.5 * (len(smp) - len(ins)): return False
         m = med(ins); return sum(abs(w - m) <= 1.0 for w in outs) >= 0.8 * len(outs)
-    lset = turn_bays.read_lset(city)
+    lset = turn_bays.read_lset(city); BAYHOST = bay_hosts(BAYS, edges)
     def count_now(i): p = LC.PROFILES[edges[i]["prof"]]; f, b_ = turn_bays.split_of(edges[i]["prof"], LC.PROFILES)[:2] if lset is None or p[1] else lset[i][:2]; return f, b_, p[2]
     def widths(i): s0, st, smp = W[i]; return [(s0 + k * st, c[1] + c[2]) for k, c in enumerate(smp) if c[0] and c[1] is not None and c[2] is not None]
     parts = os.environ.get("LP_PARTS", "1") == "1"
@@ -1180,6 +1211,12 @@ def main(today=frozenset(), sourced=None):
                 # (LANES-8) a bay in the median that no lane of the plan uses is not opened: bare asphalt swinging out and back beside the lanes;
                 # where a lane does open there, the lane's own taper carries the edge out (rule) and the strip beside it keeps its width
                 rs_ = no_bulge(xs, [a_ - b_ for a_, b_ in zip(tv, rule)], DENT_M, BULGE_CUT_M); tv = [b_ + r_ for b_, r_ in zip(rule, rs_)]; stats["median edges without the bays no lane uses"] += 1
+            if BAYHOST:
+                # (LANES-8) beside a mapped bay the kerb keeps to the lanes (bay_hosts), and comes in to them no faster than a kerb does
+                q_ = [i for i, d in enumerate(S) if any(((k_ == 0) == d["fwd"]) == lf_ and a_ - 5.0 <= d["s"] <= b_ + 5.0 for lf_, a_, b_ in BAYHOST.get(d["ei"], ()))]
+                if q_:
+                    stats["kerb sides that leave a mapped bay to the game"] += 1; kB_ = 1.0 / kerb_run(mph, rate)
+                    for i in range(len(S)): tv[i] = min(tv[i], rule[i] + kB_ * min(abs(xs[i] - xs[j]) for j in q_)); known[i] = known[i] or i in q_
             eA, eB, pn = tv[0], tv[-1], {}; own = set()               # own: knots where the game's own edge stands (its tapers in it)
             for i, d in enumerate(S):
                 if d["br"]: pn[i + 1] = B[i][k_]; own.add(i + 1)       # a bridge keeps the rule's section
