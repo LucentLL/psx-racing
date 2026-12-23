@@ -215,7 +215,7 @@ v2f_hd vertHD(appdata_hd v)
     // swash period, so the surf line (the foam keys on the land's edge through it) travels over the beach instead
     // of sitting at one height round the island
     o.surf = SurfVertex(v.surf, wpos.x);
-    if (v.surf.y > 0.5) disp.y += SurfHeight(o.surf.x, o.surf.y, t);   // (water3) the strip: waves of its own; the sand carries the run-up
+    if (SurfStrip(v.surf)) disp.y += SurfHeight(o.surf.x, o.surf.y, t);   // (water3) the strip: waves of its own; the sand carries the run-up
     else if (_OceanWaves > 0.5 && open > 0.05)
     {
         float swU = sin(t * (6.2831853 / FOAM_SWASH_S) + wpos.x * 0.05 + wpos.z * 0.03);

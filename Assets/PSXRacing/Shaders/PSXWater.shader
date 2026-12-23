@@ -206,7 +206,7 @@ Shader "PSX/Water"
             }
 
             // THE SURF (water3-1221): the ocean beach's last 120 m, a fine strip whose vertices say how far off the
-            // waterline they are (TEXCOORD2; every other mesh reads 0 there and nothing below touches it).
+            // waterline they are (TEXCOORD2; SurfStrip tells them from every other mesh, and nothing below touches those).
             #include "PSXSurf.cginc"
             #if defined(PSX_WATER_HD)
             #include "PSXWaterHD.cginc"
@@ -260,7 +260,7 @@ Shader "PSX/Water"
                 float crest = ocean > 0.001 ? saturate(disp.y / max(dot(SWELL_A, float3(1, 1, 1)) * ocean, 1e-3)) : 0.0;
                 o.swell = float3(ocean, crest, saturate(depthM));
                 o.surf = SurfVertex(v.surf, wpos.x);
-                if (v.surf.y > 0.5) disp.y += SurfHeight(o.surf.x, o.surf.y, t);
+                if (SurfStrip(v.surf)) disp.y += SurfHeight(o.surf.x, o.surf.y, t);
                 wpos += disp;
                 float4 clipPos = mul(UNITY_MATRIX_VP, float4(wpos, 1.0));
                 if (_PSXSnap > 0.5 && clipPos.w > 0.0)

@@ -23,10 +23,17 @@
 #define SURF_RUN_M     10.0      // how far up the sand a middling wave runs
 #define SURF_SAND      0.048     // the foreshore's slope (the builder's ShoreSlopeUp)
 
-// The strip's vertices, TEXCOORD2: off, 1, the way out (x, z). Every other mesh reads 0 there. Small numbers on purpose: a
-// player build squeezes this channel to half precision (ProjectSettings, VertexChannelCompressionMask 4054), where a
-// world coordinate would step by metres. "along" is therefore the vertex's own world x, as the sand's side has it.
-float4 SurfVertex(float4 v, float worldX) { return v.y > 0.5 ? float4(v.x, worldX, v.zw) : float4(SURF_NOT, 0.0, 0.0, 0.0); }
+// The strip's vertices, TEXCOORD2: off, 1, the way out (x, z). Small numbers on purpose: a player build squeezes this
+// channel to half precision (ProjectSettings, VertexChannelCompressionMask 4054), where a world coordinate would step by
+// metres. "along" is therefore the vertex's own world x, as the sand's side has it.
+//
+// A MESH WITHOUT THIS CHANNEL DOES NOT READ 0 HERE (water4-1222). Unity hands the shader the last uv channel the mesh does
+// have, as (u, v, 0, 1). A river's last one is its flow, so wherever the Rocky Broad ran more than 0.5 m/s toward +z
+// (river 3,614-3,750 m and 4,636-4,760 m) it passed for a beach a metre from the sand and turned white from bank to bank,
+// every 8.5 s, with every water row off: the owner's "white rapids on a flat water surface", in PC136 and PC137. The last
+// number tells them apart: never above 0.99 on the strip (PSXRacingBuilder.BeachShore.cs), 1 on what Unity fills in.
+bool SurfStrip(float4 v) { return v.y > 0.5 && v.w < 0.995; }
+float4 SurfVertex(float4 v, float worldX) { return SurfStrip(v) ? float4(v.x, worldX, v.zw) : float4(SURF_NOT, 0.0, 0.0, 0.0); }
 
 float SurfHash(float2 p)
 {

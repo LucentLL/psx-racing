@@ -226,6 +226,7 @@ namespace PSXRacing.EditorTools
                         float gx = BeachShoreAt(x + 9f, z) - BeachShoreAt(x - 9f, z), gz = BeachShoreAt(x, z + 9f) - BeachShoreAt(x, z - 9f);
                         var way = new Vector2(-gx, -gz);
                         way = way.sqrMagnitude > 1e-4f && way.sqrMagnitude < 1e8f ? way.normalized : new Vector2(0f, -1f);
+                        way.y = Mathf.Min(way.y, 0.99f);   // (1 there is what a mesh without this channel reads: PSXSurf.cginc, SurfStrip)
                         float d = off < ShoreDeepA ? -ShoreProfile(-off) : SeaDepthAt(x, z, y);
                         verts.Add(new Vector3(x, y, z));
                         cols.Add(new Color32((byte)Mathf.RoundToInt(Mathf.Clamp01(0.5f + d / (2f * SeaDepthRangeM)) * 255f), 255, 0, 255));
