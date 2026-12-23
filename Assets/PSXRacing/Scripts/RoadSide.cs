@@ -180,6 +180,10 @@ namespace PSXRacing
             return true;
         }
 
+        /// <summary>PlanGrid moves a grid off crosswalks and junctions. PSX_GRID_MOVE=0 (or 1): the grid where it was laid.</summary>
+        const bool DefaultGridMove = true;
+        static bool GridMove { get { string v = System.Environment.GetEnvironmentVariable("PSX_GRID_MOVE"); return string.IsNullOrEmpty(v) ? DefaultGridMove : v != "0"; } }
+
         /// <summary>Where the grid stands on its road: metres further on than laid, and the metres from row to row.</summary>
         public struct GridPlan { public float ahead, row; public int blocked; }
 
@@ -205,7 +209,7 @@ namespace PSXRacing
                         if (InJunction(map, tr, e, s)) p.blocked++;
                     }
                     if (p.blocked < best.blocked) best = p;
-                    if (best.blocked == 0) return best;
+                    if (best.blocked == 0 || !GridMove) return best;
                 }
             return best;
         }
