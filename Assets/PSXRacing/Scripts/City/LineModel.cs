@@ -753,7 +753,6 @@ namespace PSXRacing.City
                     // at a MITRED node the join's own eases already draw the
                     // step smoothly (held / crossed above): no second shift
                     if (partner(e, t.end == 0 ? e.a : e.b) >= 0) continue;
-                    if (CityMeshes.SurveyHoldsRun(e, t.end)) { ReShiftsPlanned++; continue; }   // (LANES-6) the surveyed plan carries the lanes there
                     // J1b: the record was written at L/2 in places: at least the floored length
                     float shL = TaperFloorOn ? Mathf.Max(t.len, FlooredLength(e, Mathf.Abs(t.off))) : t.len;
                     if (TaperFloorOn && shL > t.len + 0.05f) TaperFloorRaised++;
@@ -2209,6 +2208,8 @@ namespace PSXRacing.City
         static void PropagateShift(CityMap map, List<Ease>[] add, System.Func<CityMap.Edge, int, int> partner,
                                    CityMap.Edge e, int fromNode, float shift, float len, float d0, int depth)
         {
+            // (LANES-6) on a surveyed road the plan carries the lanes across this joint at their real place: a shift here would be a second bend
+            if (depth == 0 && CityMeshes.SurveyLanesOn && CityMeshes.SurveyJoinShift(e, fromNode, shift)) { ReShiftsPlanned++; return; }
             if (depth == 0) len = Mathf.Max(0.5f, Mathf.Min(len, ShiftRunOn ? RoomAlongShift(map, partner, e, fromNode) : RoomAlongFloor(map, partner, e, fromNode, 1, true, len)));
             (add[e.index] ??= new List<Ease>(2)).Add(new Ease { shift = true, fromA = e.a == fromNode, dw = shift, len = len, d0 = d0 });
             shiftLog?.Add(e.index);

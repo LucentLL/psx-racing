@@ -54,6 +54,15 @@ namespace PSXRacing.City
         static byte[] slHold;
         /// <summary>(LANES-6) The plan itself holds the lanes where a run is re-anchored at this end (0 a, 1 b): no second shift.</summary>
         public static bool SurveyHoldsRun(CityMap.Edge e, int end) => SurveyLanesOn && slHold != null && e.plan != null && e.index < slHold.Length && (slHold[e.index] & (end == 0 ? 1 : 2)) != 0;
+        /// <summary>(LANES-6) Every shift the line model starts at a joint, for the lane plan's builder (PSX_SL_JOINS=file): edge, end, metres.</summary>
+        internal static List<(int e, int end, float shift)> JoinShiftList;
+        /// <summary>A shift about to start at this end of e: listed when asked for; true where the plan holds the lanes there.</summary>
+        public static bool SurveyJoinShift(CityMap.Edge e, int fromNode, float shift)
+        {
+            int end = e.a == fromNode ? 0 : 1;
+            JoinShiftList?.Add((e.index, end, shift));
+            return SurveyHoldsRun(e, end);
+        }
         static byte[] slReal; static float[] slOffs;   // (LANES-6) slOffs: the place of a run's lanes off the map line (NaN: the rule's)
         /// <summary>(ROADSALL) the plan holds this one-way road's REAL edges (LP_DIVIDED): the kerb is not cut to "the lane and 1.4 m".</summary>
         static bool SurveyRealEdges(CityMap.Edge e) => slReal != null && e.index < slReal.Length && slReal[e.index] != 0;
@@ -337,6 +346,7 @@ namespace PSXRacing.City
             SlPlanned = 0;
             foreach (var e in map.edges) e.plan = null;
             LineModel.RelayList = string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_SL_RELAYS")) ? null : new Dictionary<(int e, bool atA), float>();
+            JoinShiftList = string.IsNullOrEmpty(System.Environment.GetEnvironmentVariable("PSX_SL_JOINS")) ? null : new List<(int e, int end, float shift)>();
             if (!SurveyLanesOn || !LanePlanLoaded(map)) return;
             foreach (var e in map.edges)
             {
@@ -408,6 +418,12 @@ namespace PSXRacing.City
                 var sb = new System.Text.StringBuilder(); var keys = new List<(int e, bool atA)>(LineModel.RelayList.Keys); keys.Sort();
                 foreach (var q in keys) sb.Append(q.e).Append('\t').Append(q.atA ? 0 : 1).Append('\t').Append(LineModel.RelayList[q].ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
                 System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("PSX_SL_RELAYS"), sb.ToString());
+            }
+            if (JoinShiftList != null)
+            {
+                var sj = new System.Text.StringBuilder(); JoinShiftList.Sort();
+                foreach (var q in JoinShiftList) sj.Append(q.e).Append('\t').Append(q.end).Append('\t').Append(q.shift.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture)).Append('\n');
+                System.IO.File.WriteAllText(System.Environment.GetEnvironmentVariable("PSX_SL_JOINS"), sj.ToString());
             }
             var clock = System.Diagnostics.Stopwatch.StartNew();
             string fadeTo = System.Environment.GetEnvironmentVariable("PSX_SL_FADE"); var fade = string.IsNullOrEmpty(fadeTo) ? null : new System.Text.StringBuilder("edge\tlen\ts0\ts1\town\tplan\tlost\ttag\tname\n");
