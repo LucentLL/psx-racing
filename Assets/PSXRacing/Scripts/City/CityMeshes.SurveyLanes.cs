@@ -41,6 +41,9 @@ namespace PSXRacing.City
         /// <summary>The planned edges' eases carry this tag less their edge's index (LineModel.ProfSamples sections them by their bends).</summary>
         public const long SlTag = -9000000L;
 
+        /// <summary>(ROADSALL) the tag of the plan's own eases on an edge (LineModel.PlanPart reads them back).</summary>
+        public static long SurveyLaneTag(int edge) => -(9000000L + edge);
+
         static byte[] slKeep;
         /// <summary>(LANES-2) bit 1 / 2: the plan widens the left / right side into a parking or bike lane: keep its edge line.
         /// (LANES-4) decided per road between junctions in the plan, so a line never starts or stops at a plain joint.</summary>
@@ -324,7 +327,7 @@ namespace PSXRacing.City
             foreach (var e in map.edges)
             {
                 var pl = e.plan; if (pl == null) continue;
-                int n = pl.p.Length; long tag = SlTag - e.index;
+                int n = pl.p.Length; long tag = SurveyLaneTag(e.index);
                 bool ruled = e.lmEase != null;   // the line model has tapers of its own here
                 // how much of the plan applies at each sample: none where the line model's own shift is half a metre or more
                 float[] w = null;

@@ -1083,6 +1083,9 @@ namespace PSXRacing.City
 
         static readonly List<Vector2[]> glyphLocal = new List<Vector2[]>(32);
 
+        /// <summary>(ROADSALL, tools) every group refused, and by which test; null = not kept.</summary>
+        public static List<(int edge, bool fwd, float s, string why, float a, float b)> groupWhy;
+        static void GroupWhy(CityMap.Edge e, bool forward, float sRef, string why, float a, float b) { if (groupWhy != null && !groupDryRun) groupWhy.Add((e.index, forward, sRef, why, a, b)); }
         /// <summary>An arrow + ONLY group in a lane (lateral laneLat), ENDING
         /// downstream at sRef: ONLY over the last WordH (x sy), the arrow
         /// GroupGap (x sy) before it - read in that order by the driver. Laid
@@ -1093,12 +1096,15 @@ namespace PSXRacing.City
             float len = (withWord ? WordH + GroupGap + ArrowH : ArrowH) * sy;
             float sLo = forward ? sRef - len : sRef, sHi = forward ? sRef : sRef + len;
             float d0 = t.TrimAt(e, e.a) + 1f, d1 = e.length - t.TrimAt(e, e.b) - 1f;
-            if (sLo < d0 || sHi > d1) { MarkStats.groupsSkipped++; return false; }
-            float shMid = LineModel.ShiftAt(e, 0.5f * (sLo + sHi));
+            if (sLo < d0 || sHi > d1) { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, "no room", sLo - d0, d1 - sHi); return false; }
+            float sMidG = 0.5f * (sLo + sHi), shMid = LineModel.ShiftAt(e, sMidG);
+            // (ROADSALL) the lane plan's own slow shift is not a taper of the lanes: taken out of the test, the glyph follows it (0 with the plan off)
+            float plMid = LineModel.PlanShift(e, sMidG);
             for (float s = sLo; s <= sHi + 1e-3f; s += 1f)
             {
                 float sc = Mathf.Min(s, sHi);
                 LineModel.Extents(e, sc, out float eM, out float eP);
+                float plSh = SurveyLanesOn ? LineModel.PlanShift(e, sc) : 0f;
                 // (a left-turn pocket beside the lanes is not a change of theirs)
                 float pkW = PocketWidthAt(e, sc);
                 // (round J2) the through alignment's held shift moves the whole lane band, no lane's width: under it a
@@ -1106,11 +1112,14 @@ namespace PSXRacing.City
                 float thr = JunctionFix.ThruOn ? LineModel.ThruShiftAt(e, sc) : 0f;
                 eM += thr; eP -= thr;
                 // (LANES-4) on a planned edge the pavement is the survey's, not the rule's: "full width" is asked of the LANES (their
-                // own frame, the plan's and the line model's shift taken out) - every turn arrow on a planned road was dropped here
-                if (e.plan != null) { LineModel.ExtentsBefore(e, sc, out eM, out eP); float shs = LineModel.ShiftAt(e, sc); eM += shs; eP += pkW - shs; }
+                // own frame, the plan's and the line model's shift taken out). (ROADSALL-11) this is LANES' test; the round 8 merge had
+                // kept an older one (Extents less PlanPart) that no longer added up: 2,711 arrow groups in the city fell to 1,391.
+                // Read as today's roads are (the pavement's tapers without the survey's part), not in the traffic's frame, where a
+                // centre-only ease counts as a narrowing: 47 planned roads lost arrows that way
+                if (e.plan != null) { LineModel.ExtentsNoAux(e, sc, out eM, out eP); float shs = LineModel.ShiftAt(e, sc); eM += shs; eP += pkW - shs; }
                 if ((e.lmPlus != 0f || e.lmMinus != 0f) && (Mathf.Abs(eM - e.lmMinus) > 1e-3f || Mathf.Abs(eP - pkW - e.lmPlus) > 1e-3f))
-                { MarkStats.groupsSkipped++; return false; }
-                if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - shMid) > (e.plan != null ? 0.2f : 0.05f) || (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; return false; }
+                { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, "width", eM - e.lmMinus, eP - pkW - e.lmPlus); return false; }
+                if (LineModel.Relayed(e, sc) || Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f || (pkW > 0f ? AuxActiveBesidePocket(e, sc, pkW) : AuxActive(e, sc))) { MarkStats.groupsSkipped++; GroupWhy(e, forward, sRef, LineModel.Relayed(e, sc) ? "relayed" : Mathf.Abs(LineModel.ShiftAt(e, sc) - plSh - (shMid - plMid)) > 0.05f ? "shift" : "aux lane", LineModel.ShiftAt(e, sc) - shMid, plSh - plMid); return false; }
             }
             if (groupDryRun) return true;   // DOT-3: the arrow placer's fit test
             laneLat += shMid;
@@ -1135,6 +1144,7 @@ namespace PSXRacing.City
                     float back = foot - p[i].y * sy;
                     float s = forward ? sRef - back : sRef + back;
                     float lat = forward ? laneLat - p[i].x : laneLat + p[i].x;
+                    if (SurveyLanesOn) lat += LineModel.PlanShift(e, s) - plMid;   // (ROADSALL) the glyph lies in its lane along the plan's slow shift
                     q[i] = new Vector2(lat, s);
                     bps.Add(s);
                 }
@@ -1158,13 +1168,13 @@ namespace PSXRacing.City
         // ================================================================
         // MUTCD 3B.03 (Figure 3B-7): a two-way left-turn lane carries, between its solid + broken yellow
         // pairs, opposing left-turn lane-use arrows - one for each direction, back to back - at or just
-        // past its start and repeated along it. Laid (PSX_CITY_LINEFIX) on every marked two-way edge whose
+        // past its start and repeated along it. Laid (PSX_CITY_ROADLINES) on every marked two-way edge whose
         // centre is a TWLTL: a pair at the middle of a drawn piece of 24 m or more, every TwltlArrowStepM on
         // a long one, where the centre lane runs at full width (Group's own rule: no taper, relay or shift).
         public const float TwltlArrowStepM = 80f, TwltlArrowMinM = 24f, TwltlArrowGapM = 2.4f;
         static void TwltlArrows(CityMap map, Trims t)
         {
-            if (!LineModel.LineFixOn) return;
+            if (!LineModel.RoadLinesOn) return;
             foreach (var e in map.edges)
             {
                 if (e.a == e.b || e.oneway || e.link || !e.hasLset || (e.lsFlags & 1) == 0 || e.lsCentre != 2 || CityTier.Of(e) > 2) continue;
@@ -1751,6 +1761,7 @@ namespace PSXRacing.City
                          && PaintFree(tex, pA - nA, pA - cA) && PaintFree(tex, pB - nB, pB - cB);
             float bL = (tex.bandHi + 0.75f) / tw, bR = (tex.bandLo + 0.25f) / tw; LfBand(tex.bandLo, tex.bandHi, tw, ref bL, ref bR);   // (LINEFIX)
             float aS = A.s;
+            float uClean0 = float.NegativeInfinity, uClean1 = float.PositiveInfinity; if (ident) LfPaveClean(tex, Mathf.Min(pA - nA, pB - nB), Mathf.Max(pA - cA, pB - cB), ref uClean0, ref uClean1);   // (LINEFIX-4)
             Vector3 qAL = ColAt(A, lLA, lRA, cA, aS, along), qBL = ColAt(B, lLB, lRB, cB, aS, along),
                     qBR = ColAt(B, lLB, lRB, nB, aS, along), qAR = ColAt(A, lLA, lRA, nA, aS, along);
             // the point at (t, lat) in this column, and its pavement u
@@ -1758,7 +1769,7 @@ namespace PSXRacing.City
             {
                 float lo = Mathf.Lerp(cA, cB, t), hi = Mathf.Lerp(nA, nB, t);
                 float f = hi - lo > 1e-4f ? Mathf.Clamp01((lat - lo) / (hi - lo)) : 0.5f;
-                if (ident) u = (Mathf.Lerp(pA, pB, t) - Mathf.Lerp(lo, hi, f)) / W;
+                if (ident) u = Mathf.Clamp((Mathf.Lerp(pA, pB, t) - Mathf.Lerp(lo, hi, f)) / W, uClean0, uClean1);
                 else if (JointStripsOn && hi - lo < (bL - bR) * W * 0.98f)
                 {
                     // (round D, CityMeshes.Joints.cs) a column narrower than the band: the band's middle at its own scale

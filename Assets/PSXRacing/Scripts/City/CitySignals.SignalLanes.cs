@@ -49,6 +49,7 @@ namespace PSXRacing.City
                 Vector2 P(float s, float lat)
                 {
                     var tg = e.TangentAt(s); if (!toB) tg = -tg;
+                    if (CityMeshes.SurveyLanesOn) { float ds = LineModel.PlanShift(e, s) - LineModel.PlanShift(e, a.sStop); lat += toB ? -ds : ds; }   // (ROADSALL) along the plan's lane shift
                     return e.PointAt(s) + new Vector2(tg.y, -tg.x) * lat;
                 }
                 // the lane lines: boundaries 1..n-1, from 0.5 m behind the bar's far edge back to sFar, a quad per metre

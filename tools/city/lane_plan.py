@@ -30,6 +30,7 @@ from collections import defaultdict
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lanes_census as LC
+import turn_bays
 
 STEP = 10.0
 REAL_LANE, LANE_TOL = 3.0, 0.3
@@ -466,6 +467,10 @@ def main():
                 for ei, _ in chains[ci]: newProf[ei] = use[ei]
     stats["roads by each piece's own survey (no more changes of count than tagged)"] = own_ok
     stats["roads kept (chains through a junction decided differently)"] = kept_through
+    # (ROADSALL) a piece whose turn lanes the map tags, and whose own surveyed width holds them, keeps them (tools/city/turn_bays.py)
+    bays, bays_map, bays_narrow = turn_bays.keep_mapped_bays(city, edges, W, newProf, LC.PROFILES, LC.spike)
+    stats["mapped turn bays kept: pieces"] = len(bays); stats["  of them on the map's word alone (not surveyed)"] = bays_map
+    stats["mapped turn bays given up (the survey is too narrow)"] = bays_narrow; stats["mapped turn bays kept km"] = sum(edges[i]["length"] for i in bays) / 1000.0
     dropLog = [r for r in dropLog if newProf[r[0][0]] != edges[r[0][0]]["prof"]]
     stats["chains kept (a plain joint to a road outside the plan)"] = kept_end
     stats["chains that mixed counts made one (bays gone)"] = bays_gone

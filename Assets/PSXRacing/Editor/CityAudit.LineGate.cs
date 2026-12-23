@@ -1161,10 +1161,16 @@ namespace PSXRacing.EditorTools
             return -1;
         }
 
+        /// <summary>(LINEFIX-4, tools) read abutting pieces at a joint the old way (the second edge's point dropped).</summary>
+        public static bool LgOldJoin;
+        /// <summary>(tools) PSX_LG_PHASE: the line's metre samples start this far (0 to 0.99 m) short of a metre from its start.</summary>
+        public static double LgPhase = double.TryParse(Environment.GetEnvironmentVariable("PSX_LG_PHASE"), NumberStyles.Float, CultureInfo.InvariantCulture, out double lgPh) ? lgPh : 0.0;
+        static readonly bool LgOldJoinEnv = Environment.GetEnvironmentVariable("PSX_LG_OLDJOIN") == "1";
         /// <summary>The chain a strand belongs to, from its far start to its
         /// far end, as one polyline (each strand once).</summary>
         static List<LgP> LgChainOf(LgStrand st0, List<LgStrand> members, out bool yellow)
         {
+            if (LgOldJoinEnv) LgOldJoin = true;
             // walk back to the start
             var cur = st0; bool fwd = true; int guard = 0;
             var seen = new HashSet<int> { cur.id };
@@ -1191,7 +1197,10 @@ namespace PSXRacing.EditorTools
                 {
                     var p = cur.p[forward ? i : n - 1 - i];
                     if (!forward) p.lat = -p.lat;
-                    if (pts.Count > 0) { var l = pts[pts.Count - 1]; if ((l.x - p.x) * (l.x - p.x) + (l.z - p.z) * (l.z - p.z) < 1e-8) continue; }
+                    // (LINEFIX-4) two pieces that ABUT at a joint of two edges (no 2 mm lap) meet in one point: the second edge's own
+                    // point there is kept (it carries that edge's arc and lateral). Dropped, the next segment ran from the first edge's
+                    // frame to the second's far end and its lateral jumped mid-way: a taper across the joint read as a step in it
+                    if (pts.Count > 0) { var l = pts[pts.Count - 1]; if ((l.x - p.x) * (l.x - p.x) + (l.z - p.z) * (l.z - p.z) < 1e-8 && (LgOldJoin || l.e == p.e)) continue; }
                     pts.Add(p);
                 }
                 int nx = forward ? cur.linkB : cur.linkA;
@@ -1219,7 +1228,7 @@ namespace PSXRacing.EditorTools
             if (pts.Count < 2) return;
             double acc = 0, next = 0;
             into.Add(new LgR { x = pts[0].x, z = pts[0].z, lat = pts[0].lat, s = pts[0].s, e = pts[0].e });
-            next = 1;
+            next = 1 - LgPhase;   // (LINEFIX-4, tools) the metre samples moved along the line: how much of a reading is where they fall
             for (int i = 1; i < pts.Count; i++)
             {
                 var a = pts[i - 1]; var b = pts[i];
@@ -1746,7 +1755,9 @@ namespace PSXRacing.EditorTools
             lgEdgeWide = lgTapNotes = lgQuads = lgPaintQuads = lgGlyphQuads = lgDoubleSpans = lgTiles = lgSeamSpans = lgMarks = lgSolidLane = lgUntappedTris = lgKinkFacets = lgEndsTypeChange = lgEndsEdgeLine = lgCtlEqual = lgKinkCorners = lgStepCorners = lgMouthPassed = lgTerminalPassed = lgJointRetyped = lgTwltlHandOvers = lgGradeFacets = lgSharpJoins = lgEndsAtJunction = lgKinkGore = lgUnderOther = lgOverlapReadings = lgHairpins = 0; lgOverlapSeen.Clear(); lgStretchedM = 0; lgStripeM = 0; lgStripeQuads = 0; lgChannelChains = 0;
             lgPolys.Clear(); lgPolyGrid.Clear(); lgFanTap = null; lgBarV.Clear(); lgCurbV.Clear();
             var t = CityMeshes.ComputeTrims(map);
-            lgTrims = t;
+            // (PATCH-2) with survey patches on, a patched arm's ribbon begins at its row: the gate reads the ribbons from there (the
+            // patch between node and row is the junction's own sheet, its lines drawn on it); OFF: the rule's trims as before
+            lgTrims = CityMeshes.SurveyPatchOn ? CityMeshes.SurfaceTrims(map, t) : t;
             var noBld = new Dictionary<long, List<CityBuildings.B>>();
 
             // ---- the tiles ----

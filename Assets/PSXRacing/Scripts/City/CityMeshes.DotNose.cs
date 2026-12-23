@@ -65,8 +65,10 @@ namespace PSXRacing.City
             {
                 var p = dotPaveRow[dotPaveRow.Count - 1];
                 var o = dotNoseOrigin;
-                DotNoseQuadTri(p.a, ed, b, o); DotNoseQuadTri(p.a, b, p.b, o);
-                DotPaveQuads++;
+                // (LINEFIX-4) by the tile its middle is in: every tile within 30 m of the piece laid it too, one sheet on the other
+                var mid = (p.a + ed + b + p.b) * 0.25f;
+                bool mine = !LineFix4On || (mid.x >= 0f && mid.x < TileSize && mid.z >= 0f && mid.z < TileSize);
+                if (mine) { DotNoseQuadTri(p.a, ed, b, o); DotNoseQuadTri(p.a, b, p.b, o); DotPaveQuads++; } else LineFixDotTwice++;
             }
             dotPaveRow.Clear(); dotPaveRow.Add((k, ed, b));
         }
@@ -122,6 +124,7 @@ namespace PSXRacing.City
 
         static void DotNoseTri(Vector3 a, Vector3 b, Vector3 c, Vector3 o)
         {
+            if (LineFix4On && LfDotLaid(a, b, c)) return;   // (LINEFIX-4) the twin carriageway laid this piece already
             var bk = buckets[(int)SlotOf(JunctionProfile, dotNoseSurf)];
             bk.Tri(a, b, c, new Vector2((a.x + o.x) / 12f, (a.z + o.z) / 12f), new Vector2((b.x + o.x) / 12f, (b.z + o.z) / 12f), new Vector2((c.x + o.x) / 12f, (c.z + o.z) / 12f));
         }

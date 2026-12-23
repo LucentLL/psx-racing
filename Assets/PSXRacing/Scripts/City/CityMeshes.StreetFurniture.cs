@@ -201,7 +201,7 @@ namespace PSXRacing.City
             for (int q = -1; q <= 1; q++)
             {
                 var c = p + along * (q * half);
-                if (!map.FootprintClear(c, 0.9f) || LampInLot(c) || OnDriveway(c, 1.0f) || ApronAt(map, c.x, c.y)) return false;
+                if (!map.FootprintClear(c, 0.9f) || LampInLot(c) || OnDriveway(c, 1.0f) || ApronAt(map, c.x, c.y) || SurveyPavedAt(map, c, 0.6f)) return false;
                 if (OnPavement(map, trims, c, y, e.index, e.index)) return false;
             }
             return true;

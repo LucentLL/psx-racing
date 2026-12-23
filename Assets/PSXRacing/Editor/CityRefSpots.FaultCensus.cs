@@ -74,7 +74,7 @@ namespace PSXRacing.EditorTools
             public Vector3[] rv; public Vector2[] ruv; public int[] rt; public ushort[] rslot;   // lying pavement triangles
             public Vector3[] gv; public int[] gt;                                              // lying raised triangles
         }
-        struct FcTri { public Vector3 a, b, c; public Vector2 ua, ub, uc; public int slot; public byte surf; public float ang, scl; public bool frame, narrow; public FcTex tex; }
+        struct FcTri { public Vector3 a, b, c; public Vector2 ua, ub, uc; public int slot; public byte surf; public float ang, scl; public bool frame, narrow; public FcTex tex; public int tile; }
         sealed class FcTex { public int w = 1, h = 1; public byte[] cls = new byte[1]; public int white, yellow; }
         public sealed class FcRes
         {
@@ -86,11 +86,21 @@ namespace PSXRacing.EditorTools
         }
 
         const float FcCell = 0.05f; const int FcNMax = 1204;
+        // (PATCH-4) bleed cells by the slot that shows them; f1 cell borders by slot pair (all places of a run)
+        static string FcSlotLabel(int s) => CityMeshes.RoadSlot(s, out int pr, out int su) ? ("road p" + pr + " s" + su) : ("slot " + s + " " + ((CityMeshes.Slot)s).ToString());
+        static StringBuilder fcBleedDump = System.Environment.GetEnvironmentVariable("PSX_FC_BLEEDDUMP") == "1" ? new StringBuilder() : null;
+        static readonly Dictionary<int, int> fcBleedSlot = new Dictionary<int, int>(); static readonly Dictionary<long, int> fcF1Pair = new Dictionary<long, int>();
         static float[] fcTop, fcRaised; static int[] fcTriAt, fcComp, fcStack; static byte[] fcLay, fcPaint, fcPaintLow, fcBleed;
         static readonly List<FcTri> fcTris = new List<FcTri>(8192);
         static readonly Dictionary<int, FcTex> fcTex = new Dictionary<int, FcTex>();
         static readonly Dictionary<long, int> fcVid = new Dictionary<long, int>(16384), fcEdge = new Dictionary<long, int>(32768);
         static readonly List<Vector3> fcVpos = new List<Vector3>(16384); static readonly List<int> fcVnext = new List<int>(16384);
+        /// <summary>(ROADSALL-14) A dump also lists the road triangles the census leaves out (face down, or steep), as "OUT" rows.</summary>
+        static void FcDumpLeftOut(FcTile t, Vector3 a, Vector3 b, Vector3 c, int slot)
+        {
+            float x = t.origin.x, z = t.origin.z; var m = new Vector2((a.x + b.x + c.x) / 3f + x, (a.z + b.z + c.z) / 3f + z); if ((m - fcDumpAt).magnitude > fcDumpR) return;
+            fcDump.Append(string.Format(CultureInfo.InvariantCulture, "OUT\tslot {0}\tny {1:0.00000}\t({2:0.000},{3:0.000},{4:0.000})\t({5:0.000},{6:0.000},{7:0.000})\t({8:0.000},{9:0.000},{10:0.000})\n", slot, Vector3.Cross(b - a, c - a).y, a.x + x, a.y, a.z + z, b.x + x, b.y, b.z + z, c.x + x, c.y, c.z + z));
+        }
         static StringBuilder fcDump, fcOpen; static Vector2 fcDumpAt; static float fcDumpR; static CityMeshes.Trims fcTrims;
         static string FcEnv(string k) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrWhiteSpace(v) ? null : v; }
 
@@ -219,6 +229,7 @@ namespace PSXRacing.EditorTools
                     for (int i = 0; i + 2 < tr.Length; i += 3)
                     {
                         var a = t.rv[tr[i]]; var n = Vector3.Cross(t.rv[tr[i + 1]] - a, t.rv[tr[i + 2]] - a);
+                        if (fcDump != null && n.sqrMagnitude > 0f && (n.y <= 0f || n.y * n.y < 0.25f * n.sqrMagnitude)) FcDumpLeftOut(t, a, t.rv[tr[i + 1]], t.rv[tr[i + 2]], slot);
                         if (n.y <= 0f || n.y * n.y < 0.25f * n.sqrMagnitude) continue;   // lying, face up
                         rtl.Add(tr[i]); rtl.Add(tr[i + 1]); rtl.Add(tr[i + 2]); rsl.Add((ushort)slot);
                     }
@@ -319,7 +330,7 @@ namespace PSXRacing.EditorTools
             }
             Array.Clear(fcLay, 0, NN); Array.Clear(fcBleed, 0, NN); Array.Clear(fcPaint, 0, NN); Array.Clear(fcPaintLow, 0, NN); Array.Clear(fcComp, 0, NN);
             for (int i = 0; i < NN; i++) fcRaised[i] = float.NaN;
-            fcTris.Clear();
+            fcTris.Clear(); fcMapMarks.Clear();
             float T = CityMeshes.TileSize;
             int tx0 = Mathf.FloorToInt((pl.p.x - R) / T), tx1 = Mathf.FloorToInt((pl.p.x + R) / T), tz0 = Mathf.FloorToInt((pl.p.y - R) / T), tz1 = Mathf.FloorToInt((pl.p.y + R) / T);
             for (int tz = tz0; tz <= tz1; tz++) for (int tx = tx0; tx <= tx1; tx++)
@@ -333,7 +344,7 @@ namespace PSXRacing.EditorTools
                     if ((A.x < -half && B.x < -half && C.x < -half) || (A.x > half && B.x > half && C.x > half) || (A.z < -half && B.z < -half && C.z < -half) || (A.z > half && B.z > half && C.z > half)) continue;
                     if (Mathf.Abs(A.y - pl.y) > 4f) continue;
                     int slot = tl.rslot[q]; CityMeshes.RoadSlot(slot, out _, out int surf);
-                    var ft = new FcTri { a = A, b = B, c = C, ua = tl.ruv[tl.rt[t]], ub = tl.ruv[tl.rt[t + 1]], uc = tl.ruv[tl.rt[t + 2]], slot = slot, surf = (byte)surf, tex = FcTexOf(slot) };
+                    var ft = new FcTri { a = A, b = B, c = C, ua = tl.ruv[tl.rt[t]], ub = tl.ruv[tl.rt[t + 1]], uc = tl.ruv[tl.rt[t + 2]], slot = slot, surf = (byte)surf, tex = FcTexOf(slot), tile = tx * 4096 + tz };
                     {
                         // a strip under 25 cm wide (a painted line's own column) is not judged for grain
                         float e0 = (new Vector2(B.x - A.x, B.z - A.z)).magnitude, e1 = (new Vector2(C.x - B.x, C.z - B.z)).magnitude, e2 = (new Vector2(A.x - C.x, A.z - C.z)).magnitude;
@@ -421,7 +432,8 @@ namespace PSXRacing.EditorTools
                 {
                     bool nearPaint = false;
                     for (int dj = -2; dj <= 2 && !nearPaint; dj++) for (int di = -2; di <= 2; di++) if (fcPaint[idx + dj * N + di] != 0) { nearPaint = true; break; }
-                    if (!nearPaint) { bleed++; if (!wI) { wI = true; Where("i", Cx(i), Cz(j)); } }
+                    if (!nearPaint) { bleed++; if (!wI) { wI = true; Where("i", Cx(i), Cz(j)); } int bs0 = fcTris[fcTriAt[idx]].slot; fcBleedSlot.TryGetValue(bs0, out int bc0); fcBleedSlot[bs0] = bc0 + 1;
+                        if (fcBleedDump != null && bleed <= 400) { var bt = fcTris[fcTriAt[idx]]; fcBleedDump.Append(string.Format(CultureInfo.InvariantCulture, "{0}\t{1:0.00}\t{2:0.00}\t{3}\t{4:0.000}\t{5:0.000}\t{6:0.000}\t{7:0.000}\t{8:0.000}\t{9:0.000}\t{10:0.00}\n", pl.id, Cx(i) + pl.p.x, Cz(j) + pl.p.y, bs0, bt.ua.x, bt.ua.y, bt.ub.x, bt.ub.y, bt.uc.x, bt.uc.y, Mathf.Max((bt.a - bt.b).magnitude, Mathf.Max((bt.b - bt.c).magnitude, (bt.c - bt.a).magnitude)))); } }
                 }
                 float rz = fcRaised[idx];
                 if (!float.IsNaN(rz) && rz - fcTop[idx] >= 0.04f && rz - fcTop[idx] <= 0.6f && i >= 3 && j >= 3 && i < N - 3 && j < N - 3
@@ -438,6 +450,7 @@ namespace PSXRacing.EditorTools
                     int id2 = nb == 0 ? idx + 1 : idx + N; if (fcLay[id2] == 0) continue;
                     int ka = fcTriAt[idx], kb = fcTriAt[id2]; if (ka == kb) continue;
                     var ta = fcTris[ka]; var tb = fcTris[kb];
+                    if (ta.surf != tb.surf && !ta.narrow && !tb.narrow) { long fk = ((long)Mathf.Min(ta.slot, tb.slot) << 32) | (uint)Mathf.Max(ta.slot, tb.slot); fcF1Pair.TryGetValue(fk, out int fc0); fcF1Pair[fk] = fc0 + 1; }
                     if (ta.surf != tb.surf && !ta.narrow && !tb.narrow) f1pts.Add(new Vector2(Cx(i) + (nb == 0 ? c * 0.5f : 0f), Cz(j) + (nb == 1 ? c * 0.5f : 0f)));
                     if (fcPaint[idx] == 0 && fcPaint[id2] == 0 && ta.frame && tb.frame && ta.slot != tb.slot && !ta.narrow && !tb.narrow)
                     {
@@ -486,6 +499,8 @@ namespace PSXRacing.EditorTools
                 res.f1M = bad * c;
                 if (anyBad) Where("f1", firstBad.x, firstBad.y);
             }
+
+            if (fcRows != null) FcRowOverlaps(map, pl, N, half, c, jx, jz, In);   // (LINEFIX-4) a row a patch of doubled pavement
 
             FcKeep(map, pl, N, half, c, jx, jz, res);   // (ROADSALL) islands, medians, kerbs and arrows still there
             FcPlanPicture(pl, N, half, c);   // (LANES) PSX_FC_PLAN: the raster itself, for sheets old against new
@@ -615,14 +630,14 @@ namespace PSXRacing.EditorTools
                         if (!reason) { reason = true; openEnds++; }
                     }
                     else if (dash && ranOut && !reason) reason = true;
-                    if (!reason) { res.d++; if (res.d <= 2) Where("d", E.x, E.y); }
+                    if (!reason) { res.d++; if (res.d <= 2) Where("d", E.x, E.y); if (fcEnds != null) FcEndNote(pl, E, ax, nrm, cCol[k], L, N, half, c, jx, jz); if (fcMapIds != null) FcMapMark(E.x, E.y, 1); if (fcRows != null) FcRowEnd(map, pl, E, ax, cCol[k], L, pw[k], N, half, c, jx, jz); }
                 }
                 if (dash && !pedge[k])
                 {
                     if (cycle > 0f && wholeNext)
                     {
                         bool ok = false; foreach (float want in new[] { 12.192f, 3.6576f, 2.4384f, 1.8288f }) ok |= Mathf.Abs(cycle - want) <= 0.08f * want;
-                        if (!ok) { res.e1++; if (res.e1 <= 2) Where("e1", pc[k].x, pc[k].y); }
+                        if (!ok) { res.e1++; if (res.e1 <= 2) Where("e1", pc[k].x, pc[k].y); if (fcRows != null) FcRowPair(map, pl, "e1", pc[k], pax[k], L, cycle, pw[k], cCol[k], cCol[k], N, half, c, jx, jz, pc[k] + pax[k] * (cycle * 0.5f)); }
                     }
                     if (openEnds == 2 && (L < 0.45f || (L > 1.15f && L < 2.55f))) { res.e2++; if (res.e2 <= 2) Where("e2", pc[k].x, pc[k].y); }
                 }
@@ -645,6 +660,7 @@ namespace PSXRacing.EditorTools
                     float off = Mathf.Abs(Vector2.Dot(onB - onA, na)); if (off < 0.04f || off > 0.6f) continue;
                     float gapE = off - 0.5f * (pw[a] + pw[b]);
                     if (bothYellow) continue;
+                    if (fcRows != null && (gapE < 0.12f || dt > 0.9986f)) FcRowPair(map, pl, gapE < 0.12f ? "c3" : "e3", onA, pax[a], hi - lo, off, gapE, cCol[a], cCol[b], N, half, c, jx, jz, onB);
                     if (gapE < 0.12f) { res.c3++; if (res.c3 <= 2) Where("c3", onA.x, onA.y); }
                     else if (dt > 0.9986f) { res.e3++; if (res.e3 <= 2) Where("e3", onA.x, onA.y); }
                 }
@@ -657,7 +673,7 @@ namespace PSXRacing.EditorTools
             {
                 if (fcOpen == null) return;
                 float slope = 0f; { var nn = Vector3.Cross(tin.b - tin.a, tin.c - tin.a); if (Mathf.Abs(nn.y) > 1e-9f) slope = new Vector2(nn.x, nn.z).magnitude / Mathf.Abs(nn.y); }
-                fcOpen.Append(string.Format(CultureInfo.InvariantCulture, "{0}\t{1}\t{2:0.000}\t{3:0.000}\t{4:0.000}\t{5:0.000}\t{6:0.0000}\t{7}\t{8}\t{9}\t{10}\t{11:0.000}\t{12:0.000}\n", kind, pc.id, ox + pc.p.x, oy, oz + pc.p.y, ow, ody, tin.slot, tin.surf, tout.slot, tout.surf, olen, slope));
+                fcOpen.Append(string.Format(CultureInfo.InvariantCulture, "{0}\t{1}\t{2:0.000}\t{3:0.000}\t{4:0.000}\t{5:0.000}\t{6:0.0000}\t{7}\t{8}\t{9}\t{10}\t{11:0.000}\t{12:0.000}\t{13}\n", kind, pc.id, ox + pc.p.x, oy, oz + pc.p.y, ow, ody, tin.slot, tin.surf, tout.slot, tout.surf, olen, slope, tin.tile == tout.tile ? 0 : 1));
             }
             int Vid(Vector3 p)
             {
@@ -690,7 +706,7 @@ namespace PSXRacing.EditorTools
                 Vector3 A = e == 0 ? t.a : e == 1 ? t.b : t.c, B = e == 0 ? t.b : e == 1 ? t.c : t.a, C = e == 0 ? t.c : e == 1 ? t.a : t.b;
                 var ab = new Vector2(B.x - A.x, B.z - A.z); float len = ab.magnitude; if (len < 0.02f) continue;
                 var n = new Vector2(ab.y, -ab.x) / len; if (Vector2.Dot(n, new Vector2(C.x - A.x, C.z - A.z)) > 0f) n = -n;
-                int ns = Mathf.Max(1, Mathf.RoundToInt(len / 0.25f)); float w = len / ns;
+                int ns = Mathf.Max(1, Mathf.RoundToInt(len / 0.25f)); float w = len / ns; float rowSeam = 0f, rowDy = 0f; int rowOut = -1;
                 for (int q = 0; q < ns; q++)
                 {
                     float f = (q + 0.5f) / ns; float px = A.x + (B.x - A.x) * f, pz = A.z + (B.z - A.z) * f, h0 = A.y + (B.y - A.y) * f;
@@ -708,7 +724,7 @@ namespace PSXRacing.EditorTools
                         // (ROADS-1B) a sheet that reaches 1 mm or more UNDER this edge is a lap (no crack to see through), not a seam:
                         // the 5 cm lattice cannot see a 2 mm lap, so the edge's own point 1 mm inside is tested against that sheet
                         if (!lapped && Mathf.Abs(dy) <= 0.01f && FcInTri(tOut, px - n.x * 0.001f, pz - n.y * 0.001f)) { lapped = true; fcLapReads++; }
-                        if (Mathf.Abs(dy) <= 0.01f) { if (!lapped) { FcOpen('h', pl, t, tOut, px, h0, pz, w, dy, len); seam2 += w; if (!wH) { wH = true; Where("h", px, pz); } } }
+                        if (Mathf.Abs(dy) <= 0.01f) { if (!lapped) { FcOpen('h', pl, t, tOut, px, h0, pz, w, dy, len); seam2 += w; rowSeam += w; if (fcMapIds != null) FcMapMark(px, pz, 3); rowDy = dy; rowOut = fcTriAt[j * N + i]; if (!wH) { wH = true; Where("h", px, pz); } if (fcDump != null) fcDump.Append(string.Format(CultureInfo.InvariantCulture, "SEAM\t{0:0.000}\t{1:0.000}\tedge ({2:0.000},{3:0.000})-({4:0.000},{5:0.000}) slot {6} | other slot {7}\n", px + pl.p.x, pz + pl.p.y, A.x + pl.p.x, A.z + pl.p.y, B.x + pl.p.x, B.z + pl.p.y, t.slot, tOut.slot)); } }
                         else if (Mathf.Abs(dy) <= 0.30f) { FcOpen('b', pl, t, tOut, px, h0, pz, w, dy, len); step2 += w; if (!wS) { wS = true; Where("bs", px, pz); } }
                     }
                     if (found || lapped) continue;
@@ -717,11 +733,13 @@ namespace PSXRacing.EditorTools
                         float qx = px + n.x * d, qz = pz + n.y * d; int i = Ci(qx), j = Cj(qz); if (!In(i, j)) break;
                         int id2 = j * N + i;
                         if (!float.IsNaN(fcRaised[id2]) && fcRaised[id2] > h0 + 0.04f) break;
-                        if (fcLay[id2] != 0 && Mathf.Abs(fcTop[id2] - h0) < 0.3f) { gap2 += w; if (!wA) { wA = true; Where("a", px, pz); } break; }
+                        if (fcLay[id2] != 0 && Mathf.Abs(fcTop[id2] - h0) < 0.3f) { gap2 += w; if (fcMapIds != null) FcMapMark(px, pz, 2); if (fcRows != null && (q & 3) == 0) FcRowGap(map, pl, t, px, pz, n, w, d, fcTriAt[id2], fcTop[id2] - h0); if (!wA) { wA = true; Where("a", px, pz); } break; }
                     }
                 }
+                if (fcRows != null && rowOut >= 0) FcRowSeam(map, pl, t, A, B, n, rowSeam, rowOut, rowDy);
             }
             res.gapM = gap2 * 0.5f; res.stepM = step2 * 0.5f; res.seamM = seam2 * 0.5f;
+            if (fcMapIds != null && fcMapIds.Contains(pl.id)) FcMapOut(pl, N);
             return res;
         }
 
@@ -793,6 +811,7 @@ namespace PSXRacing.EditorTools
 
         public static void RunFaultCensus()
         {
+            if (FcEnv("PSX_FC_WHY") == "1") CityMeshes.groupWhy = new List<(int edge, bool fwd, float s, string why, float a, float b)>();
             // (ROADS-1B) PSX_FC_AB=1: OLD (PSX_CITY_ONEPAVE off) then NEW (on) in one editor, the same tool and places
             int code;
             if (FcEnv("PSX_FC_AB") == "1")
@@ -809,6 +828,13 @@ namespace PSXRacing.EditorTools
                 CityMeshes.LineFixOn = false; CityMeshes.OnePaveReset(); code = FcCensusOnce("OLD");
                 CityMeshes.LineFixOn = true; CityMeshes.OnePaveReset(); code |= FcCensusOnce("NEW");
                 CityMeshes.LineFixOn = was; CityMeshes.OnePaveReset();
+            }
+            else if (FcEnv("PSX_FC_AB") == "surveypatch")   // (PATCH-1) OLD = PSX_CITY_SURVEYPATCH off, NEW = on
+            {
+                bool was = CityMeshes.SurveyPatchOn;
+                CityMeshes.SurveyPatchOn = false; CityMeshes.OnePaveReset(); code = FcCensusOnce("OLD");
+                CityMeshes.SurveyPatchOn = true; CityMeshes.OnePaveReset(); code |= FcCensusOnce("NEW");
+                CityMeshes.SurveyPatchOn = was; CityMeshes.OnePaveReset();
             }
             else code = FcCensusOnce(null);
             if (Application.isBatchMode) EditorApplication.Exit(code);
@@ -890,7 +916,9 @@ namespace PSXRacing.EditorTools
                     long key = ((long)tx << 32) ^ (uint)tz;
                     if (cache.TryGetValue(key, out var t)) return t;
                     swB.Restart();
+                    EmBegin(tx, tz);   // (LINEFIX-4) who lays each sheet (only while rows are written)
                     var tm = CityMeshes.Build(map, trims, noBld, tx, tz);
+                    EmEnd(tx, tz, tm);
                     if (tm != null)
                     {
                         t = FcRead(tm);
@@ -911,6 +939,7 @@ namespace PSXRacing.EditorTools
                     {
                         rowNow = tz;
                         foreach (long key in cache.Keys.ToList()) if ((int)(uint)(key & 0xffffffff) < tz - 1) cache.Remove(key);
+                        EmDropBelow(tz);
                     }
                     FcRes r;
                     try { sw.Restart(); r = FcAnalyze(map, pl, TileAt); }
@@ -928,14 +957,21 @@ namespace PSXRacing.EditorTools
                 log.AppendLine(string.Format(inv, "  {0} places judged, {1} tiles built ({2:0} s building, {3:0} s judging; whole pass judged {4:0.0} ms a place), total {5:0} s", done, built, buildMs / 1000.0, (judgeMs - buildMs) / 1000.0, done > 0 ? (judgeMs - buildMs) / done : 0.0, clock.Elapsed.TotalSeconds));
                 foreach (var kv in fcTex.OrderBy(k => k.Key)) if (kv.Value.white + kv.Value.yellow > 0 || kv.Value.w > 1) log.AppendLine($"  slot {kv.Key}: texture {kv.Value.w}x{kv.Value.h}, {kv.Value.white} white and {kv.Value.yellow} yellow texels");
                 log.AppendLine(string.Format(inv, "  the seam weld (PSX_CITY_ONEPAVE): {0} tiles, {1} vertices moved onto another, {2} triangles split, {3} vertices added, {4:0.0} ms a tile", CityMeshes.OpTiles, CityMeshes.OpTotalSnapped, CityMeshes.OpTotalSplits, CityMeshes.OpTotalNewVerts, CityMeshes.OpTiles > 0 ? CityMeshes.OpTotalMs / CityMeshes.OpTiles : 0.0) + string.Format(inv, "; clipped-branch spans in their host's surface {0}, sections of a clipped two-way branch left unpainted {1}", CityMeshes.OpBranchSpans, CityMeshes.OpBranchNoLines));
-                log.AppendLine(string.Format(inv, "  (LINEFIX) pavement bands mapped clear of paint {0}, identity runs held clear {1} (since the editor started); edges whose asphalt age the joint rule changed {2}; edges the marking-run rule paints {3}, leaves unpainted {4}; strips given the widest band {5}; identity-run ends cut off a paint column {6}; country-section edge lines kept {7}; spans whose edge line runs on to the curb {8}", CityMeshes.LineFixBands, CityMeshes.LineFixIdent, CityMeshes.LineFixAgeEdges, CityMeshes.LineFixMarkOn1, CityMeshes.LineFixMarkOff1, CityMeshes.LineFixWide, CityMeshes.LineFixIdentEnds, CityMeshes.LineFixRuralEdges, CityMeshes.LineFixCurbStart));
+                log.AppendLine(string.Format(inv, "  (LINEFIX) pavement bands mapped clear of paint {0}, identity runs held clear {1} (since the editor started); edges whose asphalt age the joint rule changed {2}; edges the marking-run rule paints {3}, leaves unpainted {4}; strips given the widest band {5}; identity-run ends cut off a paint column {6}; country-section edge lines kept {7}; spans whose edge line runs on to the curb {8}; (LINEFIX4 {9}) rows of the next tile read {10}, open edges drawn to a corner facing them {11}, paving not laid twice {12}, slots between two sheets filled {13} ({14:0.0} m2)", CityMeshes.LineFixBands, CityMeshes.LineFixIdent, CityMeshes.LineFixAgeEdges, CityMeshes.LineFixMarkOn1, CityMeshes.LineFixMarkOff1, CityMeshes.LineFixWide, CityMeshes.LineFixIdentEnds, CityMeshes.LineFixRuralEdges, CityMeshes.LineFixCurbStart, CityMeshes.LineFix4On ? "ON" : "off", CityMeshes.LineFixGhosts, CityMeshes.LineFixZips, CityMeshes.LineFixDotTwice, CityMeshes.LineFixFills, CityMeshes.LineFixFillM2));
                 if (fcOpen != null) File.WriteAllText(Path.Combine(dir, "fc_open_" + tag + sfx + ".txt"), fcOpen.ToString());
                 if (fcDump != null) File.WriteAllText(Path.Combine(dir, "fc_dump_" + tag + sfx + ".txt"), fcDump.ToString());
+            {
+                var bsb = new StringBuilder("bleed cells by slot\n"); foreach (var kv in fcBleedSlot.OrderByDescending(k => k.Value)) bsb.Append(kv.Key).Append('\t').Append(FcSlotLabel(kv.Key)).Append('\t').Append(kv.Value).Append('\n');
+                bsb.Append("f1 cell borders by slot pair\n"); foreach (var kv in fcF1Pair.OrderByDescending(k => k.Value).Take(30)) bsb.Append(FcSlotLabel((int)(kv.Key >> 32))).Append(" | ").Append(FcSlotLabel((int)(kv.Key & 0xffffffff))).Append('\t').Append(kv.Value).Append('\n');
+                File.WriteAllText(Path.Combine(dir, "fc_slots_" + tag + sfx + ".txt"), bsb.ToString()); fcBleedSlot.Clear(); fcF1Pair.Clear();
+                if (fcBleedDump != null) { File.WriteAllText(Path.Combine(dir, "fc_bleed_" + tag + sfx + ".tsv"), fcBleedDump.ToString()); fcBleedDump.Clear(); }
+            }
                 log.AppendLine(string.Format(inv, "  (ROADS-1B reading) open-edge samples read as a lap, not a seam: {0}; line ends whose reason is a kerb beginning beside them: {1}; raised cells excused as a median between twin carriageways: {2}; rail-yard cut: junction-slab triangles kept inside the roads' plan: {3}",
                     fcLapReads, fcKerbReasons, fcMedianCells, CityMeshes.OpYardKeptTris - yard0));
                 log.AppendLine(string.Format(inv, "  cost: {1} tiles built: roads mesh (render + collider) {0} triangles, tile-cache records {2:0.0} MB ({3} not encoded)", fcTriSum, built, fcCacheBytes / 1048576.0, fcCacheFail));
                 log.AppendLine("  rail yards met (x z kept-triangles): " + string.Join(" | ", CityMeshes.OpYardSpots.Select(v => string.Format(inv, "{0:0} {1:0} {2:0}", v.x, v.y, v.z))));
                 log.AppendLine("  level crossings met (x z): " + string.Join(" | ", CityMeshes.OpCrossSpots.Select(v => string.Format(inv, "{0:0} {1:0}", v.x, v.y))));
+                log.AppendLine("  " + CityMeshes.RaStitchReport());
                 log.AppendLine(FcArrowsOfCity(map, Path.Combine(dir, "fc_arrows_" + tag + sfx + ".tsv")));
                 log.AppendLine("FC OK");
             }
@@ -961,8 +997,11 @@ namespace PSXRacing.EditorTools
                 // (LINEFIX-1221) PSX_FC_HD=1: the PC picture (the HD sets imported as the PC build does, the road base and its paint
                 // mask on the city's road materials), stamped after every ring is built
                 bool hd = FcEnv("PSX_FC_HD") == "1";
+                // (LINEFIX-4; PC LOOK) the PC tier: HD road sets, the PC profile and content, 1920x1080 (PSX_FC_SIZE=1280x720: the old size)
+                int shW = 1280, shH = 720; { var sz = (FcEnv("PSX_FC_SIZE") ?? (hd ? "1920x1080" : "1280x720")).Split('x'); shW = int.Parse(sz[0], inv); shH = int.Parse(sz[1], inv); }
                 if (hd)
                 {
+                    Environment.SetEnvironmentVariable("PSX_PROFILE", "PC"); Environment.SetEnvironmentVariable("PSX_PC_CONTENT", "1");
                     Environment.SetEnvironmentVariable("PSX_HD", "1"); TexturePrefs.Enhanced = true;
                     string herr = TextureHDTool.Import(out int hsets); TextureHD.ResetMap();
                     log.AppendLine("HD import: " + (herr ?? hsets + " sets"));
@@ -996,7 +1035,7 @@ namespace PSXRacing.EditorTools
                         {
                             if (pass >= 1 && !nightIds.Contains(pl.id)) continue;
                             // the eye: on the widest arm (the through road first), 22 m before the place, in the lane that drives to it
-                            if (pl.arms.Count == 0) { if (pass == 0) { world.EnsureRing(new Vector3(pl.p.x, 0f, pl.p.y), 1); Shoot(dir, pl.id + st + "_top", new Vector3(pl.p.x, pl.y + 150f, pl.p.y), Quaternion.Euler(90f, 0f, 0f), pl.r, 1280, 720); if (map.NearestRoadPoint(pl.p, 30f, false, out int pe, out float ps, out _)) { var ee = map.edges[pe]; float es = ps > 20f ? ps - 20f : Mathf.Min(ee.length, ps + 20f); var ep2 = ee.PointAt(es); var eye2 = new Vector3(ep2.x, ee.YAt(es) + 1.15f, ep2.y); var look2 = new Vector3(pl.p.x, ee.YAt(ps) + 0.1f, pl.p.y); Shoot(dir, pl.id + st + "_eye", eye2, Quaternion.LookRotation(look2 - eye2), 0f, 1280, 720); } world.DropAll(); } continue; }   // (ROADS-1C) and a driver's eye 20 m back along the road
+                            if (pl.arms.Count == 0) { if (pass == 0) { world.EnsureRing(new Vector3(pl.p.x, 0f, pl.p.y), 1); Shoot(dir, pl.id + st + "_top", new Vector3(pl.p.x, pl.y + 150f, pl.p.y), Quaternion.Euler(90f, 0f, 0f), pl.r, shW, shH); if (map.NearestRoadPoint(pl.p, 30f, false, out int pe, out float ps, out _)) { var ee = map.edges[pe]; float es = ps > 20f ? ps - 20f : Mathf.Min(ee.length, ps + 20f); var ep2 = ee.PointAt(es); var eye2 = new Vector3(ep2.x, ee.YAt(es) + 1.15f, ep2.y); var look2 = new Vector3(pl.p.x, ee.YAt(ps) + 0.1f, pl.p.y); Shoot(dir, pl.id + st + "_eye", eye2, Quaternion.LookRotation(look2 - eye2), 0f, shW, shH); } world.DropAll(); } continue; }   // (ROADS-1C) and a driver's eye 20 m back along the road
                             FcArm arm = null; foreach (var a in pl.arms) if (arm == null || (a.through && !arm.through) || (a.through == arm.through && a.half > arm.half + 0.01f)) arm = a;
                             var e = map.edges[arm.edge]; float sAt, back;
                             if (pl.node >= 0) { back = Mathf.Min(22f, e.length - 1f); sAt = arm.fromA ? back : e.length - back; }
@@ -1009,8 +1048,8 @@ namespace PSXRacing.EditorTools
                             if (hd) log.AppendLine("  HD stamped " + PSXTexDecode.StampAll() + " materials, HD live " + TextureHD.Applied);
                             if (pass >= 1) { NightGlow.PreviewAll(true); sunGo.GetComponent<PSXGlobals>().Apply(); }
                             string stem = pl.id + st + (pass == 1 ? "_night" : pass == 2 ? "_rain" : "");
-                            Shoot(dir, stem + "_eye", eye, Quaternion.LookRotation(look - eye), 0f, 1280, 720);
-                            if (pass == 0) Shoot(dir, stem + "_top", new Vector3(pl.p.x, pl.y + 150f, pl.p.y), Quaternion.Euler(90f, 0f, 0f), pl.r * 1.05f, 1280, 720);
+                            Shoot(dir, stem + "_eye", eye, Quaternion.LookRotation(look - eye), 0f, shW, shH);
+                            if (pass == 0) Shoot(dir, stem + "_top", new Vector3(pl.p.x, pl.y + 150f, pl.p.y), Quaternion.Euler(90f, 0f, 0f), pl.r * 1.05f, shW, shH);
                             world.DropAll();
                             if (on == states[0] && pass == 0) log.AppendLine(string.Format(inv, "{0}\t{1}\t{2:0.0}\t{3:0.0}\t{4:0.0}\teye {5:0.0},{6:0.00},{7:0.0}\t{8}", pl.id, pl.kind, pl.p.x, pl.p.y, pl.r, eye.x, eye.y, eye.z, e.name));
                         }
@@ -1029,7 +1068,7 @@ namespace PSXRacing.EditorTools
             }
             File.WriteAllText(Path.Combine(dir, "fcshots_" + tag + ".txt"), log.ToString());
             Debug.Log("[FCSHOTS]\n" + log);
-            if (Application.isBatchMode) EditorApplication.Exit(code);
+            if (Application.isBatchMode && !fcNoExit) EditorApplication.Exit(code);
         }
     }
 }

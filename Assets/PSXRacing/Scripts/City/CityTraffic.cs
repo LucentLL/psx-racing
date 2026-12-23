@@ -981,6 +981,10 @@ namespace PSXRacing.City
                 if ((degree[far] <= 1 || noWayOn[(ei << 1) | (d2 > 0 ? 1 : 0)]) && o.length < 300f) w *= 0.05f;
                 if (!reverse && !o.link && aa < 35f) anyMainline = true;
                 if (CensusMode) w *= CensusRouteBonus(ei, o);
+                // (REVIEW136 12-21) a REPLAN never turns round where any other way goes on: at a mid-block signal whose bay lane ends beyond
+                // the bar the only way on wants another lane, and the car was sent back across the oncoming lanes. (At nought it is still
+                // there for a road with no way on but back.)
+                if (reverse && c.keepLane && li == 0) w = 0f;
                 options.Add((ei, d2, w, ang));
                 total += w;
             }
@@ -1683,10 +1687,16 @@ namespace PSXRacing.City
                 // in the next lane's car (the traffic check's wreck on e16794)
                 float shut = LaneShutAhead(c, ref L0, Mathf.Min(rem, 70f));
                 if (shut < rem) rem = shut + 6f - 2f;
-                bool waitable = !trims.Internal(L0.edge) && map.edges[L0.edge].length >= 20f;
+                // (REVIEW136 12-21) ITS FRONT ALREADY PAST THE BAR: no place to wait for a lane. A run can begin past its own bar (East
+                // Morehead into node 7842: a straight's stretch carries the turn before it to s 12.58, the bar is at 12.5, 4.7 m of run
+                // left): cars came in off the last junction in the wrong lane and stood 6 to 8 s each on a green, in the box. And
+                // the wait is short of the BAR, where that stands further back than 6 m from the mouth.
+                float toBar = L0.app >= 0 ? LineAt(L0) - c.u - c.halfL : float.MaxValue;
+                bool over = toBar < -0.3f && L0.len - c.u < 40f;
+                bool waitable = !over && !trims.Internal(L0.edge) && map.edges[L0.edge].length >= 20f;
                 if (rem < 40f && waitable)
                 {
-                    float hold = rem - c.halfL - 6f + StopS0;
+                    float hold = Mathf.Min(rem - c.halfL - 6f, toBar - 1f) + StopS0;
                     if (hold < gap) { gap = Mathf.Max(0.05f, hold); vL = 0f; why = 21; }
                     if (c.mandAt < 0f && c.speed < 0.5f) c.mandAt = Time.time;
                 }
@@ -1695,11 +1705,12 @@ namespace PSXRacing.City
                 // branch its own lane serves (a missed branch) - never a cut across the other lane's
                 // way in the box (node 706: c4 from lane 0 into the ramp on the left, 12 m of West
                 // 12th Street after North Church Street to get over in). Once a run.
-                else if (!waitable && c.forkMissKey != L0.key && c.legs[1].turn && ForkBranch(c.legs[1]) && !ForkServes(c.legs[1], c.lane) &&
-                         L0.len - c.u - 4f < Mathf.Max(c.speed, 3f) * MinChangeS)
+                // (REVIEW136 12-21) and so does a car over its bar: on from the lane it is in.
+                else if (!waitable && c.forkMissKey != L0.key && c.legs[1].turn && (over || (ForkBranch(c.legs[1]) && !ForkServes(c.legs[1], c.lane) &&
+                         L0.len - c.u - 4f < Mathf.Max(c.speed, 3f) * MinChangeS)))
                 {
                     c.forkMissKey = L0.key;
-                    Replan(c, "its lane does not serve that branch of the fork and this piece leaves no room to change");
+                    Replan(c, over ? "its front is over the bar and its turn wants another lane" : "its lane does not serve that branch of the fork and this piece leaves no room to change");
                 }
             }
             else c.mandAt = -1f;

@@ -81,7 +81,14 @@ namespace PSXRacing.EditorTools
                     return string.Format(System.Globalization.CultureInfo.InvariantCulture,
                         "lane {0} -> {1}, turnNext {2}, appCtl {3}, appDist {4:0.0}, committed {5}, stopKey {6}, redStopKey {7}, rtorKey {8}, rtorStopKey {9}, waitKey {10}, heldClear {11}, lcHold {12}, u {13:0.0}, leadId {14} (-1 = first car), blockWhy {15}, stopAt {16:0.0}, lineD {17:0.0}, lineKey {18}, goKey {19}, phase {20}, why {21}, ctlWhy {22}, ctlNode {23}, gap {24:0.0}",
                         F("lane"), F("laneTo"), F("turnNext"), F("appCtl"), F("appDist"), F("committed"), F("stopKey"), F("redStopKey"), F("rtorKey"), F("rtorStopKey"), F("waitKey"), F("heldClear"), F("lcHold"), F("u"),
-                        F("leadId"), F("blockWhy"), F("stopAt"), F("lineD"), F("lineKey"), F("goKey"), phase, F("why"), F("ctlWhy"), F("ctlNode"), F("gap"));
+                        F("leadId"), F("blockWhy"), F("stopAt"), F("lineD"), F("lineKey"), F("goKey"), phase, F("why"), F("ctlWhy"), F("ctlNode"), F("gap")) + LegState();
+                    // (FIXNEXT 6, REVIEW136: who it waits for and the road it is on, to tell a wait for a lane from a queue)
+                    string LegState()
+                    {
+                        if (!(F("legs") is System.Collections.IList legs) || legs.Count == 0 || legs[0] == null) return "";
+                        object G(string n) => legs[0].GetType().GetField(n)?.GetValue(legs[0]);
+                        return string.Format(System.Globalization.CultureInfo.InvariantCulture, ", leadKind {0}, legs {1}, leg 0: edge {2}, s0 {3:0.0}, len {4:0.0}, laneOut {5}", F("leadKind"), F("legCount"), G("edge"), G("s0"), G("len"), G("laneOut"));
+                    }
                 }
                 return "car gone";
             }
@@ -94,7 +101,7 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < 300 && (CityMode.Instance == null || CityTraffic.Instance == null); i++) yield return null;
             var mode = CityMode.Instance; var traffic = CityTraffic.Instance;
             var L = DotPlayCheck.log;
-            L.AppendLine($"DOT-1 play: PSX_CITY_DOTMARKS {(CityMeshes.DotMarksOn ? "ON" : "OFF")}");
+            L.AppendLine($"DOT-1 play: PSX_CITY_DOTMARKS {(CityMeshes.DotMarksOn ? "ON" : "OFF")}, PSX_CITY_SURVEYPATCH {(CityMeshes.SurveyPatchOn ? "ON" : "OFF")}");
             if (mode == null || traffic == null || mode.world == null) { DotPlayCheck.failures++; L.AppendLine("FAIL no free-roam session or traffic"); End(); yield break; }
             var map = mode.world.Map; var trims = mode.world.NodeTrims; var player = mode.player;
             foreach (var mb in player.GetComponents<MonoBehaviour>()) if (mb is PlayerCarInput || mb is StuckRecovery) mb.enabled = false;
@@ -102,6 +109,8 @@ namespace PSXRacing.EditorTools
             foreach (var c in player.GetComponentsInChildren<Collider>()) c.enabled = false;
             player.Body.isKinematic = true;
             var inv = System.Globalization.CultureInfo.InvariantCulture;
+            // (PATCH-3) PSX_DOT_ANYCTL=1: a STOP-controlled junction counts too (its bars are the STOP approaches')
+            bool dotAnyCtl = System.Environment.GetEnvironmentVariable("PSX_DOT_ANYCTL") == "1";
             string spots = System.Environment.GetEnvironmentVariable("PSX_DOT_SPOTS") ?? "-2449.7,3250.1;-3297.6,4091.7;-2407.6,4842.7";
             float secs = float.TryParse(System.Environment.GetEnvironmentVariable("PSX_DOT_SECONDS") ?? "", System.Globalization.NumberStyles.Float, inv, out float sv) ? sv : 90f;
             var view = new List<CityTraffic.CarView>();
@@ -109,7 +118,7 @@ namespace PSXRacing.EditorTools
             {
                 var f = sp.Split(','); var at = new Vector2(float.Parse(f[0], inv), float.Parse(f[1], inv));
                 CitySignals.Junction j = null; float bd = 40f;
-                foreach (var q in CitySignals.All(map, trims)) { float d = Vector2.Distance(q.centre, at); if (q.signal && d < bd) { bd = d; j = q; } }
+                foreach (var q in CitySignals.All(map, trims)) { float d = Vector2.Distance(q.centre, at); if ((q.signal || dotAnyCtl) && d < bd) { bd = d; j = q; } }
                 if (j == null) { L.AppendLine($"  ({at.x:0},{at.y:0}): no signalised junction within 40 m (not a check)"); continue; }
                 float y = j.roadY;
                 var p = new Vector3(at.x, y + 30f, at.y);
@@ -130,7 +139,7 @@ namespace PSXRacing.EditorTools
                         if (stoppedNear.Contains(c.id) && c.speed > 4f) pulled.Add(c.id);
                         foreach (var a in j.approaches)
                         {
-                            if (c.edge != a.edge || c.turning) continue;
+                            if (c.edge != a.edge || c.turning || (!j.signal && a.ctl != 2)) continue;
                             var e = map.edges[a.edge];
                             int toward = e.b == a.node ? 1 : -1;
                             if (c.dir != toward) continue;
@@ -144,7 +153,7 @@ namespace PSXRacing.EditorTools
                             // (INTEG-3) the gate counts a car standing past its bar on RED or AMBER only (a car crawling past
                             // it on a green is moving through: logged apart as an open item, not a stop-line fault)
                             bool held = CitySignals.AspectNow(a) != CitySignals.Aspect.Green;
-                            if (c.speed < 0.3f && !held && d > 0.5f && !greenPast.ContainsKey(c.id)) greenPast[c.id] = string.Format(inv, "car {0} on e{1} {2:0.00} m past on GREEN at {3:0.0} m/s", c.id, a.edge, d, c.speed);
+                            if (c.speed < 0.3f && !held && d > 0.5f && !greenPast.ContainsKey(c.id)) greenPast[c.id] = string.Format(inv, "car {0} on e{1} {2:0.00} m past on GREEN at {3:0.0} m/s ({4})", c.id, a.edge, d, c.speed, DotCarState(traffic, c.id, "Green"));
                             if (c.speed < 0.3f && held)
                             {
                                 // (DOT-3) one frame from the driver's seat of the queue: 26 m behind this approach's bar, once a spot

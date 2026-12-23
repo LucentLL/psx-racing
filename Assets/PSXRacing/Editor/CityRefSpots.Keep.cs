@@ -104,6 +104,12 @@ namespace PSXRacing.EditorTools
             foreach (var kv in CityMeshes.Marks) foreach (var m in kv.Value) if (m.style == CityMeshes.MkGlyph) { var e = map.edges[kv.Key]; long ak = ((long)kv.Key << 1) | (0.5f * (m.s0 + m.s1) > e.length * 0.5f ? 1L : 0L); by.TryGetValue(ak, out int n); by[ak] = n + 1; }
             foreach (var kv in by) { var e = map.edges[(int)(kv.Key >> 1)]; bool f = (kv.Key & 1) == 1; apps++; sb.Append(string.Format(inv, "{0}\t{1}\t{2}\t{3}\t{4}\t{5}\n", e.index, f ? "b" : "a", f ? e.b : e.a, kv.Value, e.cls, e.name)); }
             File.WriteAllText(file, sb.ToString());
+            if (CityMeshes.groupWhy != null)   // PSX_FC_WHY=1: every group refused, and by which test (fc_arrows_TAG.tsv.why.tsv)
+            {
+                var wy = new StringBuilder("edge\tdir\ts\twhy\ta\tb\tplanned\tclass\tname\n");
+                foreach (var q in CityMeshes.groupWhy) { var e = map.edges[q.edge]; wy.Append(string.Format(inv, "{0}\t{1}\t{2:0.0}\t{3}\t{4:0.000}\t{5:0.000}\t{6}\t{7}\t{8}\n", q.edge, q.fwd ? "b" : "a", q.s, q.why, q.a, q.b, e.plan != null ? 1 : 0, e.cls, e.name)); }
+                File.WriteAllText(file + ".why.tsv", wy.ToString());
+            }
             return string.Format(inv, "  TURN ARROWS IN THE CITY: {0} arrow (+ ONLY) groups; painted groups of every kind at {1} road ends (fc_arrows)", CityMeshes.MarkStats.groups, apps);
         }
     }

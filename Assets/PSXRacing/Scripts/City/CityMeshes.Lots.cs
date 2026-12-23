@@ -184,7 +184,8 @@ namespace PSXRacing.City
                     foreach (int li in ll)
                     {
                         var L = map.lots[li]; var b = L.box;
-                        if (L.aisleOnly || p.x < b.x - maxD || p.x > b.z + maxD || p.y < b.y - maxD || p.y > b.w + maxD) continue;
+                        // (DRIVES-1221) a surveyed lot does not turn a shopfront: the map's own lots decide it, as before
+                        if (L.aisleOnly || L.survey != 0 || p.x < b.x - maxD || p.x > b.z + maxD || p.y < b.y - maxD || p.y > b.w + maxD) continue;
                         var r = L.ring;
                         for (int a = r.Length - 1, c = 0; c < r.Length; a = c++)
                         {
@@ -305,7 +306,7 @@ namespace PSXRacing.City
             tileLots.Clear();
             foreach (var pp in islandTops) FreePoly(pp);
             islandTops.Clear();
-            tileBands.Clear(); lotFans.Clear();
+            tileBands.Clear(); tileStrips.Clear(); lotFans.Clear();
             if (!LotsOn || map.lots == null || map.lots.Length == 0) return;
             EnsureLots(map);
             int tx = Mathf.FloorToInt((min.x + 1f) / TileSize), tz = Mathf.FloorToInt((min.y + 1f) / TileSize);
@@ -352,7 +353,7 @@ namespace PSXRacing.City
         /// <see cref="tileBands"/>.</summary>
         static void BuildLotBands(CityMap map, Trims trims, Vector2 min, Vector2 max)
         {
-            tileBands.Clear();
+            tileBands.Clear(); tileStrips.Clear();
             bandSegs.Clear(); bandRanges.Clear();
             map.EdgeSegsInRect(min - Vector2.one * 24f, max + Vector2.one * 24f, bandSegs);
             foreach (int packed in bandSegs)
@@ -364,6 +365,7 @@ namespace PSXRacing.City
                 rl.Add(new Vector2(e.s[si], e.s[si + 1]));
             }
             var L = new List<Vector2>(BandChunk + 1); var R = new List<Vector2>(BandChunk + 1);
+            if (SurveyLotsOn) SurveyRoadStrips(map);   // (DRIVES-1221) the roadside a surveyed lot keeps off
             foreach (var kv in bandRanges)
             {
                 var e = map.edges[kv.Key];
@@ -497,6 +499,11 @@ namespace PSXRacing.City
                         if (bd.x1 < cx0 || bd.x0 > cx1 || bd.z1 < cz0 || bd.z0 > cz1) continue;
                         if (CutPiecesAlong(bd.poly, cx0, cz0, cx1, cz1, o2)) fanCut = true;
                     }
+                    foreach (var bd in tileStrips)   // (DRIVES-1221) empty with the switch off
+                    {
+                        if (bd.x1 < cx0 || bd.x0 > cx1 || bd.z1 < cz0 || bd.z0 > cz1) continue;
+                        if (CutPiecesAlong(bd.poly, cx0, cz0, cx1, cz1, o2)) fanCut = true;
+                    }
                 }
                 foreach (int li in tileLots)
                 {
@@ -539,7 +546,7 @@ namespace PSXRacing.City
                     if (lotAcc.Count == 0) continue;
                     // the stall separators out of the lot's pieces: each run's
                     // band (5.49 m along v) cut by its separators' sides along u
-                    var sb = stallSlot >= 0 ? buckets[(int)SlotOf(stallSlot, IsFresh(ring[0]) ? Surface.AsphaltNew : Surface.AsphaltOld)] : null;
+                    var sb = stallSlot >= 0 ? buckets[(int)SlotOf(stallSlot, IsFresh(ring[0]) && !SurveyLotsOn ? Surface.AsphaltNew : Surface.AsphaltOld)] : null;
                     if (sb != null)
                         for (int r = 0; r < lot.runFoot.Length; r++)
                         {
@@ -559,9 +566,13 @@ namespace PSXRacing.City
                                 FreePoly(piece);
                             }
                         }
-                    var bk = buckets[(int)SlotOf(JunctionProfile, IsFresh(ring[0]) ? Surface.AsphaltNew : Surface.AsphaltOld)];
+                    var bk = buckets[(int)SlotOf(JunctionProfile, IsFresh(ring[0]) && !SurveyLotsOn ? Surface.AsphaltNew : Surface.AsphaltOld)];   // (DRIVES-1221, round 3: with the switch on EVERY lot takes the weathered tone, one tone where the map's lot meets the survey's) surveyed paving: the weathered tone, no black patch beside a grey lot
+                    // (DRIVES-1221) a surveyed driveway is the ground's pavement concrete, as the game's own driveways are
+                    bool drv = lot.survey >= 2;
+                    if (drv) bk = buckets[(int)Slot.Pavement];
                     foreach (var piece in lotAcc)
                     {
+                        if (drv) { EmitGroundPiece(bk, piece, true, o); DriveStats.pieces++; DriveStats.m2 += Mathf.Abs(PolyArea(piece)); FreePoly(piece); continue; }
                         EmitFlat(bk, piece, o, false);
                         LotStats.pieces++; LotStats.lotM2 += PolyArea(piece);
                         FreePoly(piece);
@@ -655,6 +666,7 @@ namespace PSXRacing.City
                 if (InRing(lot.holes[h], q)) return lot.holeKind[h] == 1 ? 2 : 0;
             }
             if (fans && (OnFan(q) || OnBand(q))) { LotStats.fanCutPieces++; return 0; }
+            if ((lot.survey & 1) != 0 && tileStrips.Count > 0 && OnRoadStrip(q)) return 0;   // (DRIVES-1221) the walk's and the signs' ground, not the lot's
             return 1;
         }
 
@@ -980,7 +992,7 @@ namespace PSXRacing.City
                 var min = new Vector2(Mathf.Max(b.x, box.xMin), Mathf.Max(b.y, box.yMin));
                 var max = new Vector2(Mathf.Min(b.z, box.xMax), Mathf.Min(b.w, box.yMax));
                 PrepareFanFloor(map, trims, min, max);
-                if (LotRoadCutOn) BuildLotBands(map, trims, min, max); else tileBands.Clear();
+                if (LotRoadCutOn) BuildLotBands(map, trims, min, max); else { tileBands.Clear(); tileStrips.Clear(); }
                 segs.Clear(); map.EdgeSegsInRect(min - Vector2.one * 40f, max + Vector2.one * 40f, segs);
                 segList.Clear(); segList.AddRange(segs);
                 foots.Clear(); procs.Clear();
@@ -1056,7 +1068,7 @@ namespace PSXRacing.City
             rows.Sort((p, q) => q.Key.CompareTo(p.Key));
             for (int i = 0; i < Mathf.Min(8, rows.Count); i++) A.worst.Add(rows[i].Value);
             lampBuildings = prevLamp;
-            fanFloors.Clear(); tileBands.Clear();
+            fanFloors.Clear(); tileBands.Clear(); tileStrips.Clear();
             return A;
         }
 

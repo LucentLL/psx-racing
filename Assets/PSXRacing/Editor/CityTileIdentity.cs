@@ -86,7 +86,8 @@ namespace PSXRacing.EditorTools
             {
                 File.WriteAllText(file, sb.ToString());
                 Debug.Log("[TileIdentity] wrote " + file);
-                if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+                // (DRIVES-1221) PSX_TI_NOEXIT=1: a suite calls this and goes on
+                if (Application.isBatchMode && System.Environment.GetEnvironmentVariable("PSX_TI_NOEXIT") != "1") UnityEditor.EditorApplication.Exit(code);
             }
         }
         /// <summary>The triangles as a SET (order of vertices, triangles and submeshes left out): each triangle its three

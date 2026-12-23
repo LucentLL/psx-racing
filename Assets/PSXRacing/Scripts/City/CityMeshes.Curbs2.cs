@@ -265,7 +265,7 @@ namespace PSXRacing.City
         public static bool CurbNoEdgeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CURBNOEDGE") != "0";
         static sbyte[] noEdgeCache; static CityMap noEdgeMap;
         /// <summary>Bit 1: no left-of-travel edge line (LineModel.KEdgeP); bit 2: no right one (KEdgeM).</summary>
-        static int CurbNoEdgeLines(CityMap.Edge e)
+        public static int CurbNoEdgeLines(CityMap.Edge e)
         {
             if (!Curbs2On || !CurbNoEdgeOn || e == null) return 0;
             var map = CityMap.Get();
@@ -469,7 +469,7 @@ namespace PSXRacing.City
             // (Cs2EmitCornerPans): at the ring point's height the plate's inner edge sat level with
             // or under a fan rising toward its crown, and the flicker finder counted the tie
             // (junction asphalt | structure 0 -> 106 px, S Tryon). PSX_CITY_PANSEAT=0: as laid.
-            if (PanSeatOn) { cs2CornerPans.Add((a, b, oa, ob, u0, u1)); Curbs2Stats.gutterM += len; Curbs2Stats.cornerPanM += len; return; }
+            if (PanSeatOn) { cs2PanOwn.Add(rsOwn); cs2CornerPans.Add((a, b, oa, ob, u0, u1)); Curbs2Stats.gutterM += len; Curbs2Stats.cornerPanM += len; return; }
             Vector3 ia = a - new Vector3(oa.x, 0f, oa.y) * CurbGutterM, ib = b - new Vector3(ob.x, 0f, ob.y) * CurbGutterM;
             ia.y = a.y + GutterLiftM; ib.y = b.y + GutterLiftM;
             Vector3 fa = a, fb = b; fa.y += GutterLiftM; fb.y += GutterLiftM;
@@ -484,8 +484,10 @@ namespace PSXRacing.City
 
         /// <summary>The corner pans of this tile, each corner on the highest drawn road
         /// surface within -10..+20 cm of its ring height (CityMeshes.Skirts roadGrid), GutterLiftM over it.</summary>
+        static readonly List<bool> cs2PanOwn = new List<bool>(64);   // (PATCH-7) per corner pan: laid by a solved junction's own corner (its pan lies ON its pavement: not masked)
         static void Cs2EmitCornerPans()
         {
+            int panI = 0;
             Vector3 Seat(Vector3 p)
             {
                 float y = roadGrid.Between(p.x, p.z, p.y - 0.10f, p.y + 0.20f);   // (the height: any=true returns hi)
@@ -496,11 +498,12 @@ namespace PSXRacing.City
             foreach (var (a, b, oa, ob, u0, u1) in cs2CornerPans)
             {
                 Vector3 ia = a - new Vector3(oa.x, 0f, oa.y) * CurbGutterM, ib = b - new Vector3(ob.x, 0f, ob.y) * CurbGutterM;
-                var pb = PanBand;
+                var pb = PanBand; bool own0 = rsOwn; rsOwn = panI < cs2PanOwn.Count && cs2PanOwn[panI]; panI++;
                 structBucket.Up(Seat(a), Seat(ia), Seat(ib), Seat(b),
                     new Vector2(u0 * WalkTexM / 8f, pb.y), new Vector2(u0 * WalkTexM / 8f, pb.yMax), new Vector2(u1 * WalkTexM / 8f, pb.yMax), new Vector2(u1 * WalkTexM / 8f, pb.y));
+                rsOwn = own0;
             }
-            cs2CornerPans.Clear();
+            cs2CornerPans.Clear(); cs2PanOwn.Clear();
         }
         /// <summary>(round 2) Lids and grates in the road's tone range: the collar a dark
         /// patched ring (was the under band's light grey, which read as a white ring),
@@ -583,7 +586,8 @@ namespace PSXRacing.City
                 if (map.nodeEdges[e.a].Count >= 3 && !RolledNode(map, e.a)) offA = clear;
                 if (map.nodeEdges[e.b].Count >= 3 && !RolledNode(map, e.b)) offB = clear;
             }
-            float s0 = trims.atA[e.index] + offA, s1 = e.length - trims.atB[e.index] - offB;
+            // (PATCH-3) not inside a survey patch: its kerb is the patch's own (n13029's inlet stood in the lane at the old kerb line)
+            float s0 = Mathf.Max(trims.atA[e.index], SpRowAt(e, e.a)) + offA, s1 = e.length - Mathf.Max(trims.atB[e.index], SpRowAt(e, e.b)) - offB;
             if (s1 - s0 < 2f) return;
             // sags of the drawn profile (the real heights)
             for (float s = s0 + 10f; s <= s1 - 10f; s += 5f)
