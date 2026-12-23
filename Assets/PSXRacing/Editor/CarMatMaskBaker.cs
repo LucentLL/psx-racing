@@ -59,13 +59,14 @@ namespace PSXRacing.EditorTools
         {
             { "viper_gts", "windscreen top band drawn trim (ORM path), old rule glass" },
             { "midship_coupe", "windscreen blotches drawn trim / paint, old rule glass" },
-            { "rally_coupe_98", "rear quarter glass partly lost" },
             { "rally_sedan_99", "windscreen blotchy paint, side windows paint (old rule too)" },
-            { "fastback_96", "quarter glass edges lost" },
             { "pony_fastback_69", "black bonnet stripe and lower body drawn trim" },
-            { "coupe_88", "dark lower two-tone paint drawn trim" },
+            { "coupe_88", "dark lower two-tone paint drawn trim; and any mask leaves false shards down the middle of its broken rear window (matmask.py)" },
             { "gt_liftback_88", "dark car: side windows drawn paint" },
         };
+        /// <summary>MADE HERE (12-23): masks tools/carmodels/matmask.py writes straight into OutDir, each compared with the
+        /// old rule on the whole car by day and under a lamp. The baker keeps the file as it is unless the stage delivers one.</summary>
+        public static readonly HashSet<string> MadeHere = new HashSet<string> { "rally_coupe_98", "fastback_96", "bmw_e30" };
         /// <summary>
         /// GLASS CARRIED ON PAST THE CAR'S CENTRE LINE (12-23). A rear window drawn as one mirrored half ends in the sheet at
         /// the centre line; the delivered mask stops a texel or two past it. A broken pane feels for its frame 9 cm round every
@@ -167,6 +168,11 @@ namespace PSXRacing.EditorTools
 
             string delivered = Path.Combine(Stage, key + DeliveredSuffix + ".png");
             var dm = File.Exists(delivered) ? ReadPng(delivered) : null;
+            if (dm == null && MadeHere.Contains(key) && File.Exists(outPath))
+            {
+                foreach (var s in sheets) Object.DestroyImmediate(s);
+                return $"{key}: kept (made by tools/carmodels/matmask.py)";
+            }
             if (dm != null && dm.width % W == 0 && dm.height % H == 0 && dm.width / W == dm.height / H)
             {
                 int f = dm.width / W;
