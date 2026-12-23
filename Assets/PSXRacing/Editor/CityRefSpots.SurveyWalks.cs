@@ -167,6 +167,7 @@ namespace PSXRacing.EditorTools
         {
             var walk = new double[6]; var curb = new double[6]; var walkK = new double[6]; var curbK = new double[6]; var surv = new double[6]; var known = new double[6];
             int agree = 0, disagree = 0, sAgree = 0, sDis = 0, ends = 0, endsSurvey = 0;
+            var extra = new double[6]; var miss = new double[6]; var kerbFar = new double[6]; double exNode = 0, exRun = 0;   // (ROADSALL) both directions
             const float step = 10f;
             foreach (var e in map.edges)
             {
@@ -197,6 +198,9 @@ namespace PSXRacing.EditorTools
                         if (gw) walkK[e.cls] += km;
                         if (w > 0f) curbK[e.cls] += km;
                         if (gw == sw) sAgree++; else sDis++;
+                        if (gw && !sw) { extra[e.cls] += km; if (Mathf.Min(s, e.length - s) <= CityMeshes.SurveyJunctionKeepM) exNode += km; else exRun += km; }
+                        if (sw && !gw) miss[e.cls] += km;
+                        if (w > 0f && !sw) { bool near = false; for (float d = -60f; d <= 60f && !near; d += 10f) near = CityMeshes.SurveyAtForTools(map, e, 1, Mathf.Clamp(s + d, 0f, e.length)) > 0f || CityMeshes.SurveyAtForTools(map, e, -1, Mathf.Clamp(s + d, 0f, e.length)) > 0f; if (!near) kerbFar[e.cls] += km; }
                     }
                     // the round-2 measure: one verdict per edge side, read at its middle
                     if (swSide >= 0f) { bool gm = CityMeshes.PlannedWalkW(map, e, side, e.length * 0.5f) >= 1f; if (gm == (swSide > 0f)) agree++; else disagree++; }
@@ -209,6 +213,9 @@ namespace PSXRacing.EditorTools
             double W = 0, C = 0, K = 0, S = 0, WK = 0, CK = 0; for (int c = 0; c < 6; c++) { W += walk[c]; C += curb[c]; K += known[c]; S += surv[c]; WK += walkK[c]; CK += curbK[c]; }
             log.AppendLine(string.Format(inv, "  all: walk {0:0} km, curb {1:0} km | surveyed sides {2:0} km: survey walk {3:0} km, game walk {4:0} km, game curb {5:0} km; sides where the game's walk agrees with the survey {6} of {7} ({8:0.0} %)",
                 W, C, K, S, WK, CK, agree, agree + disagree, 100.0 * agree / Math.Max(1, agree + disagree)));
+            double X = 0, M = 0, F = 0; for (int c = 0; c < 6; c++) { X += extra[c]; M += miss[c]; F += kerbFar[c]; }
+            log.AppendLine(string.Format(inv, "  a walk drawn where the survey has none: {0:0} km (within 30 m of a junction {1:0}, elsewhere {2:0}); a surveyed walk not drawn: {3:0} km; a kerb drawn with no surveyed walk within 60 m along the piece on either side: {4:0} km", X, exNode, exRun, M, F));
+            log.AppendLine("    by class (drawn without survey / survey not drawn / kerb far from any walk): " + string.Join("; ", System.Linq.Enumerable.Select(System.Linq.Enumerable.Range(0, 6), c => string.Format(inv, "{0}: {1:0} / {2:0} / {3:0}", c, extra[c], miss[c], kerbFar[c]))));
             log.AppendLine(string.Format(inv, "  per 10 m sample on surveyed sides: the game's walk agrees with the survey {0} of {1} ({2:0.0} %); walk ends along edges (a walk starting or stopping between samples): game {3}, survey {4}",
                 sAgree, sAgree + sDis, 100.0 * sAgree / Math.Max(1, sAgree + sDis), ends, endsSurvey));
             if (on) Census1c(map, log, inv);

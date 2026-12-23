@@ -290,6 +290,7 @@ namespace PSXRacing.City
                 for (int k = 0; k + 2 < tl.Count; k += 3)
                 {
                     Vector3 a = bk.v[tl[k]] + o, b = bk.v[tl[k + 1]] + o, c = bk.v[tl[k + 2]] + o; float ar = Mathf.Abs(MsArea(a, b, c)) * 0.5f;
+                    if (SpGen8On && SpOnIsland((a + b + c) / 3f)) { tl[w++] = tl[k]; tl[w++] = tl[k + 1]; tl[w++] = tl[k + 2]; continue; }   // (ROADSALL)
                     if (stubs && ciNow.Count > 0 && ByIsland((a + b + c) / 3f) && Stub(a) && Stub(b) && Stub(c)) { CiSwept++; CiSweptBy.TryGetValue("by an island", out var q0); CiSweptBy["by an island"] = (q0.n + 1, q0.m2 + ar); continue; }
                     top = float.MinValue; if (ar > 1e-3f && Flush((a + b + c) / 3f) && Flush(a) && Flush(b) && Flush(c) && Flush(0.5f * (a + b)) && Flush(0.5f * (b + c)) && Flush(0.5f * (c + a)) && top > -CiHidM)
                     { CiSwept++; CiSweptM2 += ar; CiSweptBy.TryGetValue(name, out var q); CiSweptBy[name] = (q.n + 1, q.m2 + ar); CiSweepTrace?.Invoke(name, (a + b + c) / 3f, ar); continue; }

@@ -198,14 +198,14 @@ namespace PSXRacing.City
             List<Vector2> Side(JunctionOutline.Arm z, int k0, bool left, List<Vector2> L, out int at)
             {
                 Vector2 Line(CityMap.Edge q, float s, bool plus) { float lat = plus ? -99f : 99f; LineModel.LinesAt(q, s, spOwn); foreach (var l in spOwn) lat = plus ? Mathf.Max(lat, l.lat) : Mathf.Min(lat, l.lat); if (Mathf.Abs(lat) > 90f) { LineModel.Extents(q, s, out float m0, out float p0); lat = plus ? p0 : -m0; } var tq = q.TangentAt(s); return q.PointAt(s) - origin + new Vector2(-tq.y, tq.x) * lat; }
-                var P = new List<Vector2>(); var e = map.edges[z.id]; int n = z.fromA ? e.a : e.b; float St = JunctionOutline.Step, stop = main.Contains(n) ? ctl.TrimAt(e, n) : 0f;
+                var P = new List<Vector2>(); var e = map.edges[z.id]; int n = z.fromA ? e.a : e.b; float St = JunctionOutline.Step, stop = main.Contains(n) ? SpMouthAt(map, ctl, e, n) : 0f;
                 for (int k = k0 - 1; k >= 0 && k * St >= stop; k--) { P.Add(left ? z.L[k] : z.R[k]); L.Add(Line(e, z.fromA ? k * St : e.length - k * St, left == z.fromA)); }
                 for (int guard = 0; guard < 12 && !main.Contains(n); guard++)
                 {
                     int f = -1; float bd = 0.7f; var back = -OutDir(e, n);
                     foreach (int fi in map.nodeEdges[n]) { var g = map.edges[fi]; if (fi == e.index || !g.oneway || g.link || g.a == g.b || !cset.Contains(g.a) || !cset.Contains(g.b) || (g.a == n) != (e.b == n)) continue; float d = Vector2.Dot(OutDir(g, n), back); if (d > bd) { bd = d; f = fi; } }
                     if (f < 0) break;
-                    e = map.edges[f]; bool toA = e.b == n; n = toA ? e.a : e.b; float end = main.Contains(n) ? ctl.TrimAt(e, n) : 0f;   // (toA: the junction lies at its a)
+                    e = map.edges[f]; bool toA = e.b == n; n = toA ? e.a : e.b; float end = main.Contains(n) ? SpMouthAt(map, ctl, e, n) : 0f;   // (toA: the junction lies at its a)
                     for (float q = e.length; q >= end; q -= St)
                     {
                         float s = toA ? q : e.length - q; var tg = e.TangentAt(s); if (!toA) tg = -tg; var lf = new Vector2(-tg.y, tg.x); LineModel.Extents(e, s, out float eM, out float eP);
@@ -234,11 +234,11 @@ namespace PSXRacing.City
                 for (int u = 0; u <= uE; u++) { vv = Near(u, vv); var o = Out(u); float w = Vector2.Dot(B[vv] - A[u], new Vector2(-o.y, o.x)); if (w >= 1.3f) { uS = u; vS = vv; W = Mathf.Min(w, 2.2f); } }
                 if (uS >= 0)
                 {
-                    vv = vS; var o0 = Out(uS); var m0 = 0.5f * (A[uS] + B[vS]) - 0.5f * (LA[uS] + LB[vS]); float off0 = Vector2.Dot(m0, new Vector2(-o0.y, o0.x));
+                    vv = vS; var o0 = Out(uS); var n0 = new Vector2(-o0.y, o0.x); float gA = Vector2.Dot(A[uS] - LA[uS], n0), gB = Vector2.Dot(LB[vS] - B[vS], n0); bool byA = gA <= gB; float hug = Mathf.Max(0.25f, byA ? gA : gB);   // (it keeps its distance to the nearer inner line: straight on)
                     for (int u = uS + 1; u < A.Count; u++)
                     {
                         vv = Near(u, vv); if (vv >= B.Count - 1) break; var o = Out(u); var nr = new Vector2(-o.y, o.x); float gap = Vector2.Dot(LB[vv] - LA[u], nr); if (gap < 1.3f + 0.5f) break;
-                        float w = Mathf.Min(W, gap - 0.5f); float off = Mathf.Clamp(Mathf.MoveTowards(off0, 0f, (u - uS) * JunctionOutline.Step / 8f), -0.5f * (gap - w) + 0.2f, 0.5f * (gap - w) - 0.2f); var m = 0.5f * (LA[u] + LB[vv]) + nr * off; XA.Add(m - nr * (0.5f * w)); XB.Add(m + nr * (0.5f * w)); W = w;
+                        float w = Mathf.Min(W, gap - 0.5f); float g8 = Mathf.Clamp(hug, 0.25f, gap - w - 0.25f); var m = byA ? LA[u] + nr * (g8 + 0.5f * w) : LB[vv] - nr * (g8 + 0.5f * w); XA.Add(m - nr * (0.5f * w)); XB.Add(m + nr * (0.5f * w)); W = w;
                     }
                     if (XA.Count >= 4) { uE = uS; vE = vS; SpSlotsOn++; } else { XA.Clear(); XB.Clear(); }
                 }
@@ -261,6 +261,44 @@ namespace PSXRacing.City
             }
         }
         static float SpMedianTrim(Trims t, CityMap.Edge e, bool atA) { if (t.control != null && spSlotEdges.Contains(e.index)) t = t.control; return atA ? t.atA[e.index] : t.atB[e.index]; }
+
+        /// <summary>WHERE A DIVIDED ROAD BEGINS AT THE JUNCTION ITSELF its two halves need no curb return between them and none beside it either: the
+        /// patch paves the corner. Their mouth (nose, crosswalk, stop bar, lines) lies where the half's pavement clears the crossing road, not at
+        /// the far end of the corner's curve (n2717: 24 m out, the photo 5). -1: not such a half, or nothing nearer.</summary>
+        static float SpTwinMouth(CityMap map, Trims t, CityMap.Edge e, int n)
+        {
+            if (!e.oneway || e.link || e.a == e.b || t.Internal(e.index)) return -1f; CityMap.Edge tw = null; var d = OutDir(e, n);
+            foreach (int fi in map.nodeEdges[n]) { var f = map.edges[fi]; if (f == e || !f.oneway || f.link || f.a == f.b || (f.a == n) == (e.a == n) || RoadKey(f.name) != RoadKey(e.name) || Vector2.Dot(OutDir(f, n), d) < 0.5f) continue; tw = f; }
+            if (tw == null || t.Internal(tw.index)) return -1f; float m = Mathf.Max(In(e), In(tw)), old = t.TrimAt(e, n); return m < old - 0.5f ? m : -1f;
+            float In(CityMap.Edge q)
+            {
+                float s = t.TrimAt(q, n); if (!Clear(q, s)) return s; while (s - 0.25f >= 3f && Clear(q, s - 0.25f)) s -= 0.25f; return s;
+            }
+            bool Clear(CityMap.Edge q, float s)
+            {
+                float at = q.a == n ? s : q.length - s; var c = q.PointAt(at); var tg = q.TangentAt(at); var lf = new Vector2(-tg.y, tg.x); LineModel.Extents(q, at, out float eM, out float eP);
+                foreach (int fi in map.nodeEdges[n])
+                {
+                    var f = map.edges[fi]; if (f == e || f == tw || f.a == f.b || Vector2.Dot(OutDir(f, n), OutDir(q, n)) < ThroughCos) continue;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        var p = k == 0 ? c : k == 1 ? c + lf * eP : c - lf * eM; CityElevation.ProjectOn(f, p, out float sf); if ((f.a == n ? sf : f.length - sf) < 0.05f) continue;
+                        var tf = f.TangentAt(sf); var v = p - f.PointAt(sf); float lat = v.x * -tf.y + v.y * tf.x; LineModel.Extents(f, sf, out float fM, out float fP); if (lat > -fM - 0.6f && lat < fP + 0.6f) return false;
+                    }
+                }
+                return true;
+            }
+        }
+        static float SpMouthAt(CityMap map, Trims t, CityMap.Edge e, int n) { float m = SpTwinMouth(map, t, e, n); return m >= 0f ? m : t.TrimAt(e, n); }
+        public static int SpTwinMouthCount; public static float SpTwinMouthM;
+        /// <summary>The control trims of the junctions with a survey patch: those halves' mouths moved in.</summary>
+        static void SpTwinMouths(CityMap map, Trims t)
+        {
+            SpTwinMouthCount = 0; SpTwinMouthM = 0f; if (!SpGen8On || !SurveyPatchOn || !SurveyLanesOn) return; SpPlanEnsure(map); if (spPlan == null) return; var to = new List<(int e, bool atA, float m)>();
+            foreach (var b in spPlan.Values) { if (SpPlanExclude.Contains(b.ownerNode)) continue; foreach (int n in b.nodes) foreach (int ei in map.nodeEdges[n]) { var e = map.edges[ei]; float m = SpTwinMouth(map, t, e, n); if (m >= 0f) to.Add((ei, e.a == n, m)); } }
+            foreach (var x in to) { ref float at = ref (x.atA ? t.atA : t.atB)[x.e]; if (x.m >= at) continue; SpTwinMouthCount++; SpTwinMouthM += at - x.m; at = x.m; }
+            if (SpTwinMouthCount > 0) Debug.Log($"[SurveyPatch] {SpTwinMouthCount} mouths of divided roads that begin at a junction moved in, {SpTwinMouthM / SpTwinMouthCount:0.0} m on average");
+        }
 
         // ------------------------------------------------------------------ the raised islands inside a slip junction
         /// <summary>The land between the roads inside an outline (all in the patch's frame): everything the ribbons and the
@@ -458,6 +496,16 @@ namespace PSXRacing.City
             return all > 0 && hit * 2 > all;
         }
 
+        /// <summary>On an island the patch itself raises (the sweep of ground lying on pavement leaves it).</summary>
+        static bool SpOnIsland(Vector3 w)
+        {
+            for (int i = 0; i < rsHere.Count; i++)
+            {
+                var b = rsHere[i]; if (!b.survey || b.res.ringHoles.Count == 0) continue; var p = new Vector2(w.x, w.z) - b.origin; if (p.x < b.min.x || p.x > b.max.x || p.y < b.min.y || p.y > b.max.y) continue;
+                foreach (var h in b.res.ringHoles) if (JunctionOutline.InPoly(h, p) && w.y > b.res.HeightAt(p) + 0.05f) return true;
+            }
+            return false;
+        }
         /// <summary>The slips among the roads inside: a link that leaves a road at an acute angle at both its ends, neither end on the main junction
         /// (a ramp that runs through the patch to the main junction is a leg, not a slip).</summary>
         static HashSet<int> SpSlipEdges(CityMap map, JunctionSurfaces.Built js)
@@ -580,7 +628,7 @@ namespace PSXRacing.City
                 var e = map.edges[ei]; CityElevation.ProjectOn(e, p, out float s); if (s < 0.05f || s > e.length - 0.05f) continue;
                 var t = e.TangentAt(s); var d = p - e.PointAt(s); float lat = d.x * -t.y + d.y * t.x; LineModel.Extents(e, s, out float eM, out float eP); int side = lat > 0f ? 1 : -1; float off = Mathf.Abs(lat) - (side > 0 ? eP : eM);
                 if (off < -1.5f || Mathf.Abs(off) >= bd) continue; bd = Mathf.Abs(off);
-                float w = SurveyWalkAt(map, e, side, s); res = w < 0f ? want : w == 0f ? (SurveyRural(map, e) ? 0f : Mathf.Min(want, CurbOnlyW)) : Mathf.Clamp(w, WalkMinM, 4f);
+                float w = SurveyWalkAt(map, e, side, s); res = w < 0f ? want : w == 0f ? (SurveyRuralAt(map, e, s) ? 0f : Mathf.Min(want, CurbOnlyW)) : Mathf.Clamp(w, WalkMinM, 4f);
             }
             return res;
         }

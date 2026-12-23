@@ -1565,7 +1565,7 @@ namespace PSXRacing.City
 
         /// <summary>Kept for callers that only ever wanted a per-node
         /// "is there a patch here" — the full table is <see cref="ComputeTrims"/>.</summary>
-        public static Trims NodeTrims(CityMap map) => ComputeTrims(map);
+        public static Trims NodeTrims(CityMap map) { var t = ComputeTrims(map); SpTwinMouths(map, t); return t; }
 
         /// <summary>
         /// A MITRE THAT A NEIGHBOUR'S FAN REACHES JOINS THAT FAN (road layers,
@@ -7489,7 +7489,7 @@ namespace PSXRacing.City
             // the curbs pass (11-05): a divided city street's median side is a raised curbed island
             if (CurbMedianSpan(map, tm, e, i, side, eA, eB, outA, outB, A.s, B.s)) return;
             float shoulder = ShoulderOf(e, side);
-            if (SurveyNoShoulder(map, e, side)) shoulder = 0f;   // (truth-1220) PSX_CITY_SURVEYWALKS: a walk taken away leaves the pavement edge where it was
+            if (SurveyNoShoulder(map, e, side, 0.5f * (A.s + B.s))) shoulder = 0f;   // (truth-1220) PSX_CITY_SURVEYWALKS: a walk taken away leaves the pavement edge where it was
             // Behind a rail the verge is the whole graded roadside too — the
             // fill slope an approach guardrail stands on. It used to stop past
             // the rail's foot and drop straight down to the lattice there.
