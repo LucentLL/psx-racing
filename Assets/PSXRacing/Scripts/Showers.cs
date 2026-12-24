@@ -276,6 +276,10 @@ namespace PSXRacing
             return false;
         }
 
+        /// <summary>The first shower rains this long before it is at the car: seen coming, but not long enough to have wet the road the
+        /// car is still on when the wind goes the car's own way (one ride in six began on a wet road when this was 200 s).</summary>
+        public const float FirstBornS = 75f;
+
         /// <summary>The first shower: born upwind, its edge over the start at the plan's second. It rains itself out while the car is
         /// some way past its middle: the sun comes back over a road that is still wet for another half minute, whichever way the
         /// wind goes (a car that leaves a shower on its lee side drives out onto a dry road).</summary>
@@ -287,9 +291,9 @@ namespace PSXRacing
             float speed = rel.magnitude; Vector2 u = rel / speed, side = new Vector2(-u.y, u.x);
             var c = new Cell { r = a.rHi * Lerp(0.95f, 1.15f, Next(ref h)), peak = Lerp(0.5f * (a.peakLo + a.peakHi), a.peakHi, Next(ref h)) };
             float off = (Next(ref h) - 0.5f) * 0.3f * c.r, lead = (float)Math.Sqrt(c.r * c.r - off * off);
-            c.t0 = a.firstT - 200f;
-            c.life = 200f + Clamp(1.15f * lead / speed, 95f, 190f);
-            c.at = a.firstAt + side * off - u * lead - a.v * 200f;
+            c.t0 = a.firstT - FirstBornS;
+            c.life = FirstBornS + Clamp(1.15f * lead / speed, 95f, 190f);
+            c.at = a.firstAt + side * off - u * lead - a.v * FirstBornS;
             return c;
         }
 
