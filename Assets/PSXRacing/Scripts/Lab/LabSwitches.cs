@@ -390,14 +390,6 @@ namespace PSXRacing
                 def = () => StreetLights.LightWallsDefault,
                 apply = () => StreetLights.N4TouchNow(),
             });
-            // leafbeam (12-23): "trees and foliage seems too bright when headlights illuminate them ... radioactive" (LeafBeam.cs, PSX/Lit)
-            Register(new LabRow
-            {
-                id = "leafbeam", group = LabGroup.Lights, name = "LEAVES IN THE HEADLIGHTS", when = LabWhen.Now,
-                look = "Night: leaves, plants and grass in headlights or under a street lamp are a dull olive, some lit and some in the shade of others, no brighter than the road. Unlit woods, dusk and day unchanged. OLD: neon.",
-                env = new[] { "PSX_LEAFBEAM" }, members = new[] { "LeafBeam.On" },
-                def = () => LeafBeam.Default,
-            });
             // LIGHTS (12-21): his signal heads on the baked signals (SignalHeads.cs)
             Register(new LabRow
             {
@@ -429,6 +421,14 @@ namespace PSXRacing
                 look = "Night, your own headlights on: lane lines and the green freeway signs ahead light up in your beam (they return it as real road paint and sign sheeting do); the road beside them does not. OLD: paint and signs lit like any surface.",
                 env = new[] { "PSX_RETROREFLECT" }, members = new[] { "NightR1.RetroReflect" },
                 def = () => NightR1.DefRetroReflect,
+            });
+            // leafbeam (12-23): "trees and foliage seems too bright when headlights illuminate them ... radioactive" (LeafBeam.cs, PSX/Lit)
+            Register(new LabRow
+            {
+                id = "leafbeam", group = LabGroup.Lights, name = "LEAVES IN THE HEADLIGHTS", when = LabWhen.Now,
+                look = "Night: leaves, plants and grass in headlights or under a street lamp are a dull olive, some lit and some in the shade of others, no brighter than the road. Unlit woods, dusk and day unchanged. OLD: neon.",
+                env = new[] { "PSX_LEAFBEAM" }, members = new[] { "LeafBeam.On" },
+                def = () => LeafBeam.Default,
             });
             Register(new LabRow
             {
