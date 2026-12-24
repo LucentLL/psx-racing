@@ -60,8 +60,8 @@ namespace PSXRacing
         // 4000-texel atlas or its rows, the surface means' blits, mips and copies, their read-back and 2300 materials changed. By day
         // no lamp is lit and no picture reads any of it. First cure (1100f795): all of it in Update (Night4PhysicsFence, the first
         // Update of the frame), before anything of that frame is drawn, and by day only the lamps' rays, nothing to the card. It did
-        // NOT hold: four runs by day, driver error in each (10:07 to 10:13), one of them with no texture of NIGHT 4 ever written. What
-        // was left by day beside the clean runs: the rays on the job threads, the empty field cleared again after each batch, and a
+        // NOT hold (one run by day, 65 s), nor did PC140's way without its means and uploads (a driver error after 22 s). What was left
+        // by day in both, against the clean runs: the rays on the job threads, the empty field cleared again after each batch, and a
         // few numbers no shader uses by day. Not one of them hands the card anything it reads, so WHY it helps the card to fall over
         // is not known. Therefore, second cure:
         //   - BOTH ROWS REST WHILE THE STREET LAMPS ARE OFF (n4Rest): no ray, no batch, no gathering of their own, the shaders' numbers
