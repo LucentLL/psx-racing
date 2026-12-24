@@ -639,6 +639,7 @@ namespace PSXRacing
 
         void OnEnable()
         {
+            if (CrashShape.On && shellDef != null) CrashContact.For(this);   // DAMAGE-1224 (LAB "crashbody"): a traffic car reads its own hits
             if (!all.Contains(this)) all.Add(this);
             bornAt = PictureClock.Arrivals;
             Refresh();
@@ -891,7 +892,7 @@ namespace PSXRacing
         {
             if (body != null && body.bodyFilter != null)
             {
-                var m = body.bodyFilter.sharedMesh;
+                var m = CrashBody.Rest(body.bodyFilter.sharedMesh);   // DAMAGE-1224: a dent is not a new shell
                 if (m == fittedMesh) return false;
                 // CarParts' open body and the closed one are the same shell:
                 // the swap is not a new shell (as PopUps' swap is not)
@@ -1081,7 +1082,26 @@ namespace PSXRacing
             return shellFilter;
         }
 
+        /// <summary>DAMAGE-1224: the quads that sit on the body's skin (a dent takes them with it, CrashBody).</summary>
+        internal void OnTheSkin(List<Transform> into)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                if (headLens[i] != null) into.Add(headLens[i].transform);
+                if (tailLens[i] != null) into.Add(tailLens[i].transform);
+            }
+            if (plateHolder != null) into.Add(plateHolder.transform);
+            if (plateFace != null) into.Add(plateFace.transform);
+            if (plateLens != null) into.Add(plateLens.transform);
+        }
+
         void Fit()
+        {
+            FitOnShell();
+            CrashBody.LampsPlaced(this);
+        }
+
+        void FitOnShell()
         {
             Bounds b;
             if (!MeasureShell(out b))
@@ -1090,7 +1110,7 @@ namespace PSXRacing
                 b = box != null ? new Bounds(box.center, box.size)
                                 : new Bounds(new Vector3(0f, 0.72f, 0.05f), new Vector3(1.72f, 1.0f, 4.1f));
             }
-            fittedMesh = body != null && body.bodyFilter != null ? body.bodyFilter.sharedMesh : null;
+            fittedMesh = body != null && body.bodyFilter != null ? CrashBody.Rest(body.bodyFilter.sharedMesh) : null;
             if (box != null) { fitCenter = box.center; fitSize = box.size; }
             // A new shell may bring (or drop) a lamp control map.
             ResolveLampMap();

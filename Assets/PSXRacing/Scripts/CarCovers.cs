@@ -57,7 +57,7 @@ namespace PSXRacing
             Mesh mesh = null;
             if (def != null && def.coverMaterial != null && On)
             {
-                var b = bodyFilter.sharedMesh;
+                var b = CrashBody.Rest(bodyFilter.sharedMesh);   // DAMAGE-1224: a bent body wears its shell's covers
                 if (b != null && b == def.bodyMesh) mesh = def.coverMesh;
                 // CarParts' open body: the covers on Body only (a cover a lid
                 // carries moves with the lid, on the part); a shell without the

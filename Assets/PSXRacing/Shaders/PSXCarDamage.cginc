@@ -29,6 +29,12 @@ float4 _PSXWheelRash;
 // DAMAGE-1219 global (DamageSides.PushGlobal): the rim's rash reads and a gouged wheel is bent; 0 = before
 float _PSXDmgSides;
 
+// DAMAGE-1224 (Scripts/Crash, LAB "crashbody"): 1 on a car whose body mesh is its own bent copy. Its vertices already
+// stand where the blow put them; TEXCOORD3 has each one's rest place (xyz: the glass, the lamps, the snow and the drops
+// keep to it) and how scraped it is (w). The zone push and the zone folds below then stay out of it. 0 (unset) = before.
+float _PSXDentOn;
+static float psxDentScrape = 0.0;   // the pixel's w, set by the paint's frag
+
 float DmgHash(float3 p)
 {
     p = frac(p * 0.3183099 + 0.1);
@@ -87,7 +93,7 @@ float DmgAmount(float3 c, out float roof)
 // (the collider does not move). Object space in, object space out.
 float3 PSXCarDamageVert(float3 v)
 {
-    if (_PSXDmgOn < 0.5) return v;
+    if (_PSXDmgOn < 0.5 || _PSXDentOn > 0.5) return v;
     float3 axisL = max(DmgAxes(), 1e-5);
     float3 bpos = v * axisL;
     float roof;
@@ -145,6 +151,7 @@ float PSXCarDamage(inout float3 albedo, inout float3 N, out float matte, float3 
     float4 zw = DmgZones(c, roof);
     float a = max(max(zw.x, zw.y), max(zw.z, zw.w)) * (1.0 - dull);
     roof *= 1.0 - dull;
+    if (_PSXDentOn > 0.5) { a = psxDentScrape * (1.0 - dull); roof = 0.0; }   // DAMAGE-1224: scraped where it rubbed, nowhere else
     if (a + roof < 0.004) return alive;
     float3 axisL = max(DmgAxes(), 1e-5);
     // glass: the sheet's dark, colourless texels (the paint's own test, roughly)
@@ -158,7 +165,7 @@ float PSXCarDamage(inout float3 albedo, inout float3 N, out float matte, float3 
     float3 nB = normalize(bnrm);
     float fF = dot(nB, _PSXDmgF.xyz), fR = dot(nB, _PSXDmgR.xyz);
     float4 align = saturate(float4(fF, -fF, -fR, fR) * 1.8 - 0.35);
-    float hitFace = dot(zw, align) / max(dot(zw, float4(1, 1, 1, 1)), 1e-3);
+    float hitFace = _PSXDentOn > 0.5 ? 1.0 : dot(zw, align) / max(dot(zw, float4(1, 1, 1, 1)), 1e-3);
     float blot = DmgNoise(bpos * 3.0 + seed * 1.7);
     float cover = smoothstep(0.62 - 0.30 * a, 0.80 - 0.30 * a, blot);   // more of the face as it worsens
     float scrape = smoothstep(0.55, 0.80, streak) * cover * hitFace * saturate(a * 3.0) * (1.0 - glassM);
@@ -174,7 +181,7 @@ float PSXCarDamage(inout float3 albedo, inout float3 N, out float matte, float3 
     }
     // DENTS AND CRUMPLE: ridged folds that run ACROSS the crush (an accordioned bonnet, a
     // creased door), sharper and closer as it worsens; the reflections show them
-    float dent = max(saturate(a * 1.5 - 0.3), saturate(roof * 1.5 - 0.45));
+    float dent = _PSXDentOn > 0.5 ? 0.0 : max(saturate(a * 1.5 - 0.3), saturate(roof * 1.5 - 0.45));   // (a bent body has its folds)
     if (dent > 0.0)
     {
         float upw = dot(bpos, _PSXDmgU.xyz);

@@ -1,0 +1,428 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// ONE MODEL'S BODY, MADE READY TO BEND (DAMAGE-1224). Built once per body mesh, the first time a car of that model
+    /// is hit, off the main thread, and shared by every car of the model:
+    ///   * the points that lie on each other (UV seams, hard edges) know it, so a bent seam stays closed;
+    ///   * long triangles are halved until no edge is over <see cref="EdgeM"/>: a door drawn with four triangles has
+    ///     nothing to fold. An edge is halved by its own length, so both of its triangles agree and no gap opens;
+    ///   * small loose shells (mirrors, exhaust tips, a wing, a lamp) are marked: each moves as one stiff piece.
+    /// The rest shape is the authored one to the last vertex: halving a flat triangle changes nothing one can see.
+    /// </summary>
+    public sealed class CrashSource
+    {
+        public static float EdgeM = 0.075f;
+        /// <summary>The floor pan: nobody sees it fold.</summary>
+        const float EdgeFloorM = 0.22f;
+
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        public struct Vert
+        {
+            public Vector3 p, n;
+            public Vector4 t;
+            public Vector2 uv;
+            /// <summary>xyz the point's rest place (glass, lamps, snow and drops keep to it), w how scraped it is.</summary>
+            public Vector4 rest;
+        }
+
+        public string name;
+        public Vector3[] pos, nrm;
+        public Vector4[] tan;
+        public Vector2[] uv;
+        public int[] weld, smooth;       // vertex -> its place; vertex -> its place and shading group
+        public int[] tris;
+        public int[] subStart, subCount;
+        public Vector3[] wpos, wnrm, n0; // per place; the resting face normal per shading group
+        public int[] wcomp;
+        public bool[] stiff;             // per loose shell
+        public Vector3[] anchor;
+        public Bounds bounds;
+        public int VertexCount => pos.Length;
+        public int TriangleCount => tris.Length / 3;
+        /// <summary>What the preparation took (ms, worker) and what the main thread paid to read the mesh.</summary>
+        public double prepMs, readMs;
+        public int authoredTris, authoredVerts;
+        public volatile bool ready;
+        public volatile string failed;
+        // the lamp covers' points -> the body place each sits on (worker)
+        public Mesh coverRest;
+        public Vector3[] coverPos, coverNrm;
+        public int[] coverNear;
+
+        static readonly Dictionary<Mesh, CrashSource> made = new Dictionary<Mesh, CrashSource>();
+
+        /// <summary>The source of a body mesh; null when the mesh cannot be read (its importer's Read/Write flag:
+        /// the model is not in the prototype). Not <see cref="ready"/> until its worker is done, unless
+        /// <paramref name="now"/>.</summary>
+        public static CrashSource Of(Mesh m, Mesh covers, bool now)
+        {
+            if (m == null || !m.isReadable) return null;
+            if (Application.isMobilePlatform) EdgeM = 0.14f;
+            if (made.TryGetValue(m, out var s))
+            {
+                if (now) while (!s.ready && s.failed == null) System.Threading.Thread.Sleep(0);
+                return s.failed == null ? s : null;
+            }
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            s = new CrashSource { name = m.name, pos = m.vertices, nrm = m.normals, tan = m.tangents, uv = m.uv, bounds = m.bounds };
+            int subs = m.subMeshCount;
+            var sub = new int[subs][];
+            for (int i = 0; i < subs; i++) sub[i] = m.GetTriangles(i);
+            if (covers != null && covers.isReadable) { s.coverRest = covers; s.coverPos = covers.vertices; s.coverNrm = covers.normals; }
+            s.readMs = sw.Elapsed.TotalMilliseconds;
+            made[m] = s;
+            if (now) s.Build(sub);
+            else System.Threading.ThreadPool.QueueUserWorkItem(_ => s.Build(sub));
+            return s.failed == null ? s : null;
+        }
+
+        void Build(int[][] sub)
+        {
+            try
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                Make(sub);
+                prepMs = sw.Elapsed.TotalMilliseconds;
+                System.Threading.Thread.MemoryBarrier();
+                ready = true;
+            }
+            catch (Exception e)
+            {
+                failed = e.ToString();
+                Debug.LogWarning("[CrashBody] " + name + " cannot bend: " + e.Message);
+            }
+        }
+
+        static long Key(int a, int b) => a < b ? ((long)a << 32) | (uint)b : ((long)b << 32) | (uint)a;
+
+        void Make(int[][] sub)
+        {
+            int n = pos.Length;
+            authoredVerts = n;
+            if (nrm == null || nrm.Length != n) nrm = new Vector3[n];
+            if (tan == null || tan.Length != n) { tan = new Vector4[n]; for (int i = 0; i < n; i++) tan[i] = new Vector4(1, 0, 0, 1); }
+            if (uv == null || uv.Length != n) uv = new Vector2[n];
+            // ---- the points that lie on each other
+            var P = new List<Vector3>(pos); var N = new List<Vector3>(nrm); var T = new List<Vector4>(tan); var U = new List<Vector2>(uv);
+            var W = new List<int>(n); var WP = new List<Vector3>();
+            var at = new Dictionary<Vector3Int, int>();
+            for (int i = 0; i < n; i++)
+            {
+                var k = new Vector3Int(Mathf.RoundToInt(pos[i].x * 20000f), Mathf.RoundToInt(pos[i].y * 20000f), Mathf.RoundToInt(pos[i].z * 20000f));
+                if (!at.TryGetValue(k, out int w)) { w = WP.Count; at[k] = w; WP.Add(pos[i]); }
+                W.Add(w);
+            }
+            // ---- the loose shells
+            var parent = new int[WP.Count];
+            for (int i = 0; i < parent.Length; i++) parent[i] = i;
+            int Root(int i) { while (parent[i] != i) { parent[i] = parent[parent[i]]; i = parent[i]; } return i; }
+            foreach (var s in sub)
+                for (int i = 0; i + 2 < s.Length; i += 3)
+                {
+                    int a = Root(W[s[i]]), b = Root(W[s[i + 1]]), c = Root(W[s[i + 2]]);
+                    if (b != a) parent[b] = a;
+                    c = Root(c);
+                    if (c != a) parent[c] = a;
+                }
+            var compOf = new Dictionary<int, int>();
+            var lo = new List<Vector3>(); var hi = new List<Vector3>(); var mid = new List<Vector3>(); var cnt = new List<int>();
+            var WC = new List<int>(WP.Count);
+            for (int i = 0; i < WP.Count; i++)
+            {
+                int r = Root(i);
+                if (!compOf.TryGetValue(r, out int c)) { c = lo.Count; compOf[r] = c; lo.Add(WP[i]); hi.Add(WP[i]); mid.Add(Vector3.zero); cnt.Add(0); }
+                lo[c] = Vector3.Min(lo[c], WP[i]); hi[c] = Vector3.Max(hi[c], WP[i]); mid[c] += WP[i]; cnt[c]++;
+                WC.Add(c);
+            }
+            stiff = new bool[lo.Count]; anchor = new Vector3[lo.Count];
+            Vector3 whole = bounds.size;
+            for (int c = 0; c < lo.Count; c++)
+            {
+                Vector3 e = hi[c] - lo[c];
+                anchor[c] = mid[c] / Mathf.Max(1, cnt[c]);
+                // a mirror, a tip, a lamp; a wing is wide but thin and short; the body itself and a floor pan are neither
+                stiff[c] = Mathf.Max(e.y, e.z) < 0.45f && cnt[c] < 3000;
+            }
+            // ---- long triangles halved
+            var subs = new List<int>[sub.Length];
+            float floorY = bounds.min.y + 0.10f * whole.y;
+            for (int si = 0; si < sub.Length; si++)
+            {
+                authoredTris += sub[si].Length / 3;
+                subs[si] = new List<int>(sub[si]);
+            }
+            var midV = new Dictionary<long, int>(); var midW = new Dictionary<long, int>();
+            bool Long(int va, int vb)
+            {
+                int wa = W[va], wb = W[vb];
+                if (wa == wb || stiff[WC[wa]]) return false;
+                Vector3 a = WP[wa], b = WP[wb];
+                float lim = (a.y + b.y) * 0.5f < floorY ? EdgeFloorM : EdgeM;
+                return (a - b).sqrMagnitude > lim * lim;
+            }
+            int Mid(int va, int vb)
+            {
+                long k = Key(va, vb);
+                if (midV.TryGetValue(k, out int v)) return v;
+                int wa = W[va], wb = W[vb];
+                long kw = Key(wa, wb);
+                if (!midW.TryGetValue(kw, out int w)) { w = WP.Count; midW[kw] = w; WP.Add((WP[wa] + WP[wb]) * 0.5f); WC.Add(WC[wa]); }
+                v = P.Count;
+                midV[k] = v;
+                P.Add(WP[w]);
+                Vector3 nn = N[va] + N[vb];
+                N.Add(nn.sqrMagnitude > 1e-10f ? nn.normalized : N[va]);
+                Vector4 ta = T[va], tb = T[vb];
+                Vector3 tt = (Vector3)ta + (Vector3)tb;
+                tt = tt.sqrMagnitude > 1e-10f ? tt.normalized : (Vector3)ta;
+                T.Add(new Vector4(tt.x, tt.y, tt.z, ta.w));
+                U.Add((U[va] + U[vb]) * 0.5f);
+                W.Add(w);
+                return v;
+            }
+            for (int pass = 0; pass < 7; pass++)
+            {
+                bool any = false;
+                midV.Clear(); midW.Clear();
+                for (int si = 0; si < subs.Length; si++)
+                {
+                    var src = subs[si];
+                    var dst = new List<int>(src.Count + src.Count / 2);
+                    void Tri(int a, int b, int c) { dst.Add(a); dst.Add(b); dst.Add(c); }
+                    for (int i = 0; i + 2 < src.Count; i += 3)
+                    {
+                        int a = src[i], b = src[i + 1], c = src[i + 2];
+                        bool ab = Long(a, b), bc = Long(b, c), ca = Long(c, a);
+                        int k = (ab ? 1 : 0) + (bc ? 1 : 0) + (ca ? 1 : 0);
+                        if (k == 0) { Tri(a, b, c); continue; }
+                        any = true;
+                        if (k == 3)
+                        {
+                            int m0 = Mid(a, b), m1 = Mid(b, c), m2 = Mid(c, a);
+                            Tri(a, m0, m2); Tri(m0, b, m1); Tri(m2, m1, c); Tri(m0, m1, m2);
+                        }
+                        else if (k == 1)
+                        {
+                            if (bc) { int t = a; a = b; b = c; c = t; }
+                            else if (ca) { int t = c; c = b; b = a; a = t; }
+                            int m = Mid(a, b);
+                            Tri(a, m, c); Tri(m, b, c);
+                        }
+                        else
+                        {
+                            // turned until a-b is the edge that stays whole
+                            if (!bc) { int t = a; a = b; b = c; c = t; }
+                            else if (!ca) { int t = c; c = b; b = a; a = t; }
+                            int m1 = Mid(b, c), m2 = Mid(c, a);
+                            Tri(m1, c, m2);
+                            if ((P[a] - P[m1]).sqrMagnitude < (P[b] - P[m2]).sqrMagnitude) { Tri(a, b, m1); Tri(a, m1, m2); }
+                            else { Tri(a, b, m2); Tri(b, m1, m2); }
+                        }
+                    }
+                    subs[si] = dst;
+                }
+                if (!any) break;
+            }
+            pos = P.ToArray(); nrm = N.ToArray(); tan = T.ToArray(); uv = U.ToArray(); weld = W.ToArray();
+            wpos = WP.ToArray(); wcomp = WC.ToArray();
+            subStart = new int[subs.Length]; subCount = new int[subs.Length];
+            int total = 0;
+            for (int i = 0; i < subs.Length; i++) { subStart[i] = total; subCount[i] = subs[i].Count; total += subs[i].Count; }
+            tris = new int[total];
+            for (int i = 0; i < subs.Length; i++) subs[i].CopyTo(tris, subStart[i]);
+            // ---- the shading groups: one place, one authored normal
+            smooth = new int[pos.Length];
+            var first = new int[wpos.Length]; for (int i = 0; i < first.Length; i++) first[i] = -1;
+            var next = new List<int>(); var gn = new List<Vector3>();
+            for (int i = 0; i < pos.Length; i++)
+            {
+                int g = first[weld[i]];
+                while (g >= 0 && Vector3.Dot(gn[g], nrm[i]) < 0.9985f) g = next[g];
+                if (g < 0) { g = gn.Count; gn.Add(nrm[i]); next.Add(first[weld[i]]); first[weld[i]] = g; }
+                smooth[i] = g;
+            }
+            n0 = new Vector3[gn.Count];
+            for (int i = 0; i + 2 < tris.Length; i += 3)
+            {
+                Vector3 f = Vector3.Cross(pos[tris[i + 1]] - pos[tris[i]], pos[tris[i + 2]] - pos[tris[i]]);
+                n0[smooth[tris[i]]] += f; n0[smooth[tris[i + 1]]] += f; n0[smooth[tris[i + 2]]] += f;
+            }
+            for (int i = 0; i < n0.Length; i++) n0[i] = n0[i].normalized;
+            // ---- outward, per place
+            wnrm = new Vector3[wpos.Length];
+            for (int i = 0; i < pos.Length; i++) wnrm[weld[i]] += nrm[i];
+            for (int i = 0; i < wnrm.Length; i++) wnrm[i] = stiff[wcomp[i]] ? Vector3.zero : wnrm[i].normalized;
+            // ---- the lamp covers ride on the glass under them
+            if (coverPos != null)
+            {
+                coverNear = new int[coverPos.Length];
+                for (int i = 0; i < coverPos.Length; i++) coverNear[i] = Near(coverPos[i]);
+            }
+        }
+
+        /// <summary>The body place nearest a point (rest shape, mesh frame).</summary>
+        public int Near(Vector3 p)
+        {
+            int best = 0; float bd = float.MaxValue;
+            for (int i = 0; i < wpos.Length; i++)
+            {
+                float d = (wpos[i] - p).sqrMagnitude;
+                if (d < bd) { bd = d; best = i; }
+            }
+            return best;
+        }
+    }
+
+    /// <summary>One car's arithmetic: every blow on the rest shape, into a vertex buffer ready to send. Off the main
+    /// thread; the arrays are kept for the car's next hit.</summary>
+    public sealed class CrashWork
+    {
+        public CrashSource src;
+        public CrashSource.Vert[] verts;
+        public Vector3[] cover, coverN;
+        Vector3[] wnew, n1;
+        float[] wear;
+        bool[] moved;
+        // the things that sit on the body (plates, lamp glows): rest points in, moves out
+        public Vector3[] ridePoint = Array.Empty<Vector3>();
+        public int[] rideNear = Array.Empty<int>();
+        public Vector3[] rideMove = Array.Empty<Vector3>();
+        public Quaternion[] rideTurn = Array.Empty<Quaternion>();
+        public double ms;
+        public int movedPlaces;
+        public float deepest;
+
+        public void Run(CrashSource s, Matrix4x4 toBox, Dent[] dents)
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            int wc = s.wpos.Length;
+            if (src != s || wnew == null)
+            {
+                src = s;
+                wnew = new Vector3[wc]; wear = new float[wc]; moved = new bool[wc];
+                n1 = new Vector3[s.n0.Length];
+                verts = new CrashSource.Vert[s.pos.Length];
+                rideNear = Array.Empty<int>();
+                if (s.coverPos != null) { cover = new Vector3[s.coverPos.Length]; coverN = new Vector3[s.coverPos.Length]; }
+            }
+            Matrix4x4 back = toBox.inverse;
+            var F = new DentField[dents.Length];
+            for (int k = 0; k < F.Length; k++) F[k] = DentField.Of(dents[k]);
+            // in the box frame once
+            var X = new Vector3[wc];
+            for (int i = 0; i < wc; i++) X[i] = toBox.MultiplyPoint3x4(s.wpos[i]);
+            // THE SKIN IS WHERE THE CONTACT STARTS: the collision box stands off a rounded nose, the metal does not
+            for (int k = 0; k < F.Length; k++)
+            {
+                float s0 = float.MaxValue, wide = float.MaxValue;
+                for (int i = 0; i < wc; i++)
+                {
+                    if (s.stiff[s.wcomp[i]]) continue;
+                    float w = F[k].Across(X[i]);
+                    if (w <= 0f) continue;
+                    float d = Vector3.Dot(X[i] - F[k].P, F[k].D);
+                    if (w > 0.75f) { if (d < s0) s0 = d; }
+                    else if (d < wide) wide = d;
+                }
+                F[k].s0 = s0 < 1e8f ? s0 : wide < 1e8f ? wide : 0f;
+            }
+            int places = 0; float deep = 0f;
+            var stiffMove = new Vector3[s.stiff.Length];
+            for (int c = 0; c < stiffMove.Length; c++)
+                if (s.stiff[c])
+                {
+                    Vector3 at = toBox.MultiplyPoint3x4(s.anchor[c]), m = Vector3.zero; float none = 0f;
+                    for (int k = 0; k < F.Length; k++) F[k].Push(at, Vector3.zero, ref m, ref none);
+                    stiffMove[c] = m;
+                }
+            for (int i = 0; i < wc; i++)
+            {
+                Vector3 m = Vector3.zero; float w = 0f;
+                if (s.stiff[s.wcomp[i]]) m = stiffMove[s.wcomp[i]];
+                else
+                {
+                    Vector3 n = toBox.MultiplyVector(s.wnrm[i]).normalized;
+                    for (int k = 0; k < F.Length; k++) F[k].Push(X[i], n, ref m, ref w);
+                }
+                float len = m.sqrMagnitude;
+                wear[i] = w;
+                moved[i] = len > 1e-8f;
+                if (moved[i])
+                {
+                    wnew[i] = back.MultiplyPoint3x4(X[i] + m);
+                    places++;
+                    if (len > deep) deep = len;
+                }
+                else wnew[i] = s.wpos[i];
+            }
+            movedPlaces = places;
+            deepest = Mathf.Sqrt(deep);
+            // ---- the faces round the moved places: how far has each shading group turned
+            Array.Clear(n1, 0, n1.Length);
+            var T = s.tris; var W = s.weld; var S = s.smooth;
+            for (int i = 0; i + 2 < T.Length; i += 3)
+            {
+                int a = T[i], b = T[i + 1], c = T[i + 2], wa = W[a], wb = W[b], wd = W[c];
+                Vector3 pa = wnew[wa];
+                Vector3 f = Vector3.Cross(wnew[wb] - pa, wnew[wd] - pa);
+                n1[S[a]] += f; n1[S[b]] += f; n1[S[c]] += f;
+            }
+            var V = verts;
+            for (int i = 0; i < V.Length; i++)
+            {
+                int w = W[i];
+                V[i].p = wnew[w];
+                V[i].uv = s.uv[i];
+                V[i].rest = new Vector4(s.pos[i].x, s.pos[i].y, s.pos[i].z, wear[w]);
+                Vector3 n = s.nrm[i]; Vector4 t = s.tan[i];
+                Vector3 g0 = s.n0[S[i]], g1 = n1[S[i]];
+                float l = g1.magnitude;
+                if (l > 1e-12f && g0 != Vector3.zero)
+                {
+                    g1 /= l;
+                    float cs = Vector3.Dot(g0, g1);
+                    if (cs < 0.99999f && cs > -0.999f)
+                    {
+                        Vector3 ax = Vector3.Cross(g0, g1);
+                        float k = 1f / (1f + cs);
+                        n = (n * cs + Vector3.Cross(ax, n) + ax * (Vector3.Dot(ax, n) * k)).normalized;
+                        Vector3 t3 = t;
+                        t3 = (t3 * cs + Vector3.Cross(ax, t3) + ax * (Vector3.Dot(ax, t3) * k)).normalized;
+                        t = new Vector4(t3.x, t3.y, t3.z, t.w);
+                    }
+                }
+                V[i].n = n; V[i].t = t;
+            }
+            if (s.coverPos != null)
+                for (int i = 0; i < cover.Length; i++)
+                {
+                    int w = s.coverNear[i];
+                    cover[i] = s.coverPos[i] + (wnew[w] - s.wpos[w]);
+                    coverN[i] = s.coverNrm != null && i < s.coverNrm.Length ? s.coverNrm[i] : Vector3.up;
+                }
+            // ---- what rides on it
+            if (rideNear.Length != ridePoint.Length)
+            {
+                rideNear = new int[ridePoint.Length]; rideMove = new Vector3[ridePoint.Length]; rideTurn = new Quaternion[ridePoint.Length];
+                for (int i = 0; i < rideNear.Length; i++) rideNear[i] = s.Near(ridePoint[i]);
+            }
+            for (int i = 0; i < rideNear.Length; i++)
+            {
+                int w = rideNear[i];
+                rideMove[i] = wnew[w] - s.wpos[w];
+                rideTurn[i] = Quaternion.identity;
+                if (!moved[w]) continue;
+                // the turn of the skin round it: the faces within a hand
+                Vector3 a = Vector3.zero, b = Vector3.zero;
+                for (int k = 0; k < V.Length; k++)
+                    if (((Vector3)V[k].rest - ridePoint[i]).sqrMagnitude < 0.02f && Vector3.Dot(s.nrm[k], s.wnrm[w]) > 0.5f) { a += s.nrm[k]; b += V[k].n; }
+                if (a.sqrMagnitude > 1e-6f && b.sqrMagnitude > 1e-6f) rideTurn[i] = Quaternion.FromToRotation(a, b);
+            }
+            ms = sw.Elapsed.TotalMilliseconds;
+        }
+    }
+}

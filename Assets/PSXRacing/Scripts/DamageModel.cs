@@ -512,13 +512,15 @@ namespace PSXRacing
         /// <summary>Fix pass 1 (the race census): another car's nose struck this
         /// one, and this car's nose did not strike it - not this driver's doing.</summary>
         public bool struck;
+        /// <summary>DAMAGE-1224 (CrashShape, LAB "crashbody"): the shape of its blows on the body; null while the row is off.</summary>
+        public List<Dent> dents;
     }
 
     /// <summary>
     /// One drive's damage on one car (the career car: Banks; or a census
     /// car: resolves and reports, writes nothing). Fed by CollisionResponder.
     /// </summary>
-    public sealed class DamageLedger
+    public sealed partial class DamageLedger : ICrashBook
     {
         readonly CarController car;
         readonly CollisionResponder resp;
@@ -561,6 +563,8 @@ namespace PSXRacing
             public Incident inc, inc2;   // inc2: the panel under the glass (DamageRules.SpanZone)
             public float tSeen;
             public bool roll;
+            public CrashShape.Blow blow;         // DAMAGE-1224: this pulse's dent (off: none)
+            public bool narrow, glancing;
         }
         readonly List<Pulse> pulses = new List<Pulse>();
         readonly DamageModel.Shell shell = new DamageModel.Shell();
@@ -660,6 +664,7 @@ namespace PSXRacing
             int n = c.contactCount;
             if (n == 0) return;
             int cid = c.collider != null ? c.collider.GetHashCode() : 0;
+            if (CrashShape.On) press.Feel(c, now, this);   // DAMAGE-1224: crushed between two things?
             if (!enter)
             {
                 lastContact = now;
@@ -717,6 +722,7 @@ namespace PSXRacing
             p.inc = null;
             p.inc2 = null;
             p.tSeen = now;
+            p.blow = default;
             if (!p.roll)
             {
                 bool glancing = zone != DamageModel.ZUnder && zone != DamageModel.ZRoof &&
@@ -727,6 +733,8 @@ namespace PSXRacing
                 if (p.inc == null)
                     p.inc = JoinOrOpen(DamageModel.KHit, zone, side, corner, now, narrow, glancing,
                                        c.collider != null ? c.collider.name : "?");
+                p.narrow = narrow; p.glancing = glancing;
+                if (CrashShape.On && zone != DamageModel.ZUnder) p.blow = CrashShape.Read(c, frame, centre, nL, narrow);   // DAMAGE-1224: where, which way, how wide
                 if (p.inc != null) p.inc.frontCos = Mathf.Max(p.inc.frontCos, SrsBag.FrontCos(nL));   // R1a part 2a
                 if (p.inc != null && p.inc.t0 == now && orb != null) p.inc.struck = StruckBy(orb, c, zone, corner);
                 // R1a part 2 (DamageRules.SpanZone): a push above the belt at the
@@ -746,6 +754,7 @@ namespace PSXRacing
             if (p.roll) { rollRoofDv = Mathf.Max(rollRoofDv, dv); return; }
             GrowInc(p.inc, dv, p.closing, now);
             GrowInc(p.inc2, dv, p.closing, now);
+            if (p.blow.on && CrashShape.Grow(p.inc, ref p.blow, dv, p.narrow, p.glancing)) ShapeVersion++;   // DAMAGE-1224: ...and how deep
         }
 
         void GrowInc(Incident inc, float dv, float closing, float now)

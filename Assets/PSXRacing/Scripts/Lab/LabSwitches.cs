@@ -1323,6 +1323,13 @@ namespace PSXRacing
                 env = new[] { "PSX_DMG_SIDES" }, members = new[] { "DamageSides.On" },
                 apply = DamageSides.PushGlobal,
             });
+            // DAMAGE-1224 (owner, 12-24: damage "including getting crushed"): a prototype on two bodies, default OFF
+            Register(new LabRow
+            {
+                id = "crashbody", group = LabGroup.Cars, name = "BODY BENDS WHERE HIT", when = LabWhen.Now, option = true, def = () => false,
+                look = "Prototype: the R33 GT-R and the grey sedan in traffic. Hit a wall, a pole, a car: the metal gives way there. Repair straightens it.",
+                env = new[] { "PSX_CRASHBODY" }, members = new[] { "CrashShape.On" }, apply = CrashShape.Flip,
+            });
             // replayfx (2026-11-26): the paint's keep only where the paint is SEEN; nothing else changes
             Register(new LabRow
             {

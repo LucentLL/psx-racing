@@ -1,0 +1,344 @@
+using System.Collections.Generic;
+using UnityEngine;
+using PSXRacing.LifeSim;
+
+namespace PSXRacing
+{
+    /// <summary>Who keeps the incidents of a car: DamageLedger (the player, a rival) or CrashTraffic. One book per car;
+    /// the shape is written into its incidents and nowhere else.</summary>
+    public interface ICrashBook
+    {
+        /// <summary>The open incident of this place, or a new one.</summary>
+        Incident BookOpen(int zone, int side, int corner, float now, bool narrow, bool glancing, string what);
+        /// <summary>It was at least this hard (m/s): the bands, the rows and their prices follow.</summary>
+        void BookHit(Incident inc, float dv, float now);
+        /// <summary>Its shape changed.</summary>
+        void BookShape();
+        DamageModel.Shell BookShell { get; }
+        Transform BookFrame(out Vector3 centre);
+        float BookMass { get; }
+        bool BookUpright { get; }
+    }
+
+    /// <summary>
+    /// THE BODY GIVES WAY WHERE IT WAS STRUCK (DAMAGE-1224; LAB row "crashbody", PSX_CRASHBODY=1; default OFF).
+    /// Turns the contacts the damage ledger already reads into the shape of its incidents (<see cref="Incident.dents"/>),
+    /// finds a car being CRUSHED between two things, and answers what a car's dents are in any view: those of its
+    /// banked history whose row still stands (a repaired row takes its dents with it), then this drive's.
+    /// </summary>
+    public static class CrashShape
+    {
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_CRASHBODY") == "1";
+        /// <summary>Moves when the switch does: every view reads its car again.</summary>
+        public static int Flips;
+        public static void Flip()
+        {
+            Flips++;
+            if (!On || !Application.isPlaying) return;
+            // the traffic already on the road (a car made later takes its reader with its lamps, CarLights.OnEnable)
+            foreach (var l in Object.FindObjectsByType<CarLights>(FindObjectsInactive.Include)) CrashContact.For(l);
+        }
+
+        public const int DentsPerIncident = 4, DentsPerCar = 24;
+
+        /// <summary>One collider's blow while its pulse lasts.</summary>
+        public struct Blow
+        {
+            public bool on;
+            public Vector3 p, d;
+            public float a, b;
+            public int ix;
+        }
+
+        static readonly Vector3[] pt = new Vector3[16];
+
+        /// <summary>The patch and the push of a contact, in the box frame. <paramref name="nL"/>: the push on the car.</summary>
+        public static Blow Read(Collision c, Transform frame, Vector3 centre, Vector3 nL, bool narrow)
+        {
+            var k = new Blow { on = true, ix = -1 };
+            int n = Mathf.Min(c.contactCount, pt.Length);
+            Vector3 mid = Vector3.zero;
+            for (int i = 0; i < n; i++) { pt[i] = frame.InverseTransformPoint(c.GetContact(i).point) - centre; mid += pt[i]; }
+            mid /= Mathf.Max(1, n);
+            k.p = mid;
+            // the push leans the way the thing came, not only square to the box
+            Vector3 v = frame.InverseTransformDirection(c.relativeVelocity);
+            if (Vector3.Dot(v, nL) < 0f) v = -v;
+            k.d = v.sqrMagnitude > 0.25f ? Vector3.Slerp(nL, v.normalized, 0.35f).normalized : nL;
+            if (Mathf.Abs(nL.y) < 0.6f) { k.d.y *= 0.35f; k.d = k.d.normalized; }
+            Vector3 up = Mathf.Abs(k.d.y) < 0.8f ? Vector3.up : Vector3.forward;
+            Vector3 U = Vector3.Cross(up, k.d).normalized, V = Vector3.Cross(k.d, U);
+            float a = 0f, b = 0f;
+            for (int i = 0; i < n; i++)
+            {
+                a = Mathf.Max(a, Mathf.Abs(Vector3.Dot(pt[i] - mid, U)));
+                b = Mathf.Max(b, Mathf.Abs(Vector3.Dot(pt[i] - mid, V)));
+            }
+            k.a = narrow ? 0.11f : Mathf.Max(0.24f, a + 0.06f);
+            k.b = Mathf.Max(narrow ? 0.55f : 0.26f, b + 0.08f);
+            return k;
+        }
+
+        /// <summary>The pulse grew: so does its dent. True when the shape changed.</summary>
+        public static bool Grow(Incident inc, ref Blow k, float dv, bool narrow, bool glancing)
+        {
+            if (!k.on || inc == null || inc.kind != DamageModel.KHit || inc.band <= 0) return false;
+            float depth = DentRules.Depth(inc.zone, dv, narrow, glancing);
+            if (depth < 0.006f) return false;
+            return Put(inc, ref k, depth, 0f, 0);
+        }
+
+        static bool Put(Incident inc, ref Blow k, float depth, float reach, int kind)
+        {
+            if (inc.dents == null) inc.dents = new List<Dent>(2);
+            var l = inc.dents;
+            if (k.ix < 0)
+            {
+                for (int i = 0; i < l.Count; i++)
+                    if (l[i].kind == kind && (l[i].p - k.p).sqrMagnitude < 0.12f && Vector3.Dot(l[i].d, k.d) > 0.8f) { k.ix = i; break; }
+                if (k.ix < 0)
+                {
+                    if (l.Count >= DentsPerIncident)
+                    {
+                        // the shallowest gives its place, if this one is deeper
+                        int s = 0;
+                        for (int i = 1; i < l.Count; i++) if (l[i].depth < l[s].depth) s = i;
+                        if (l[s].depth >= depth) { k.on = false; return false; }
+                        k.ix = s;
+                        l[s] = default;
+                    }
+                    else { k.ix = l.Count; l.Add(default); }
+                    l[k.ix] = new Dent { p = k.p, d = k.d, a = k.a, b = k.b, kind = kind, reach = reach, depth = 0f,
+                                         seed = ((inc.hitId * 31 + k.ix * 977) & 0xffff) / 4096f };
+                }
+            }
+            if (k.ix >= l.Count) return false;
+            var o = l[k.ix];
+            bool more = depth > o.depth + 0.004f;
+            if (more) o.depth = depth;
+            if (k.a > o.a + 0.02f) { o.a = k.a; more = true; }
+            if (k.b > o.b + 0.02f) { o.b = k.b; more = true; }
+            if (reach > o.reach) o.reach = reach;
+            if (more) l[k.ix] = o;
+            return more;
+        }
+
+        // ================= crushed between two things =================
+        /// <summary>
+        /// One car's contacts, held: what presses on it now and how hard. Two of them pushing against each other through
+        /// the car is a CRUSH: both sides give way, the crush runs to the car's middle, and it goes on while the press
+        /// lasts. A car standing against a wall and struck from the other side has no speed on the wall's side at all,
+        /// so this reads the push itself (the contact's impulse, over a tenth of a second), not a closing speed.
+        /// </summary>
+        public sealed class Press
+        {
+            sealed class Touch
+            {
+                public int id;
+                public Vector3 n;          // the push on the car, world
+                public float j, t;         // its impulse over the last tenth of a second; when last felt
+                public Blow k;
+                public string what;
+                public bool narrow;
+            }
+            readonly List<Touch> touches = new List<Touch>();
+            Blow ka, kb;
+            float since = -100f, last = -100f, peak;
+            Vector3 axis;
+            const float Memory = 0.10f;
+
+            /// <summary>Crushes found (tests, the census).</summary>
+            public int Count;
+
+            public void Feel(Collision c, float now, ICrashBook book)
+            {
+                float jj = c.impulse.magnitude, m = book.BookMass;
+                int id = c.collider != null ? c.collider.GetHashCode() : 0;
+                Touch t = null;
+                for (int i = touches.Count - 1; i >= 0; i--)
+                {
+                    if (touches[i].id == id) t = touches[i];
+                    else if (now - touches[i].t > 0.4f) touches.RemoveAt(i);
+                }
+                if (t == null)
+                {
+                    if (jj < 0.05f * m) return;            // a brush
+                    t = new Touch { id = id };
+                    touches.Add(t);
+                }
+                t.j = t.j * Mathf.Exp(-(now - t.t) / Memory) + jj;
+                t.t = now;
+                if (jj < 0.02f * m) return;
+                Vector3 n = Vector3.zero;
+                for (int i = 0; i < c.contactCount; i++) n += c.GetContact(i).normal;
+                if (n.sqrMagnitude < 1e-6f) return;
+                t.n = n.normalized;
+                if (t.j < DentRules.SqueezeFrom * m) return;
+                Touch o = null;
+                foreach (var x in touches)
+                    if (x != t && Vector3.Dot(x.n, t.n) < -0.5f && x.j * Mathf.Exp(-(now - x.t) / Memory) > DentRules.SqueezeFrom * m && (o == null || x.j > o.j)) o = x;
+                var frame = book.BookFrame(out Vector3 centre);
+                t.narrow = DamageModel.IsNarrow(c.collider);
+                t.what = c.collider != null ? c.collider.name : "?";
+                t.k = Read(c, frame, centre, frame.InverseTransformDirection(t.n), t.narrow);
+                if (o == null || !o.k.on) return;
+                Squeeze(t, o, now, book, frame);
+            }
+
+            void Squeeze(Touch t, Touch o, float now, ICrashBook book, Transform frame)
+            {
+                float m = book.BookMass;
+                float sq = Mathf.Min(t.j, o.j * Mathf.Exp(-(now - o.t) / Memory)) / m;
+                Vector3 ax = frame.InverseTransformDirection((t.n - o.n).normalized);
+                if (now - last > 0.5f || Mathf.Abs(Vector3.Dot(ax, axis)) < 0.7f) { since = now; peak = 0f; ka = t.k; kb = o.k; axis = ax; Count++; }
+                last = now;
+                peak = Mathf.Max(peak, sq);
+                var half = book.BookShell.half;
+                float along = 2f * (Mathf.Abs(ax.x) * half.x + Mathf.Abs(ax.y) * half.y + Mathf.Abs(ax.z) * half.z);
+                float depth = DentRules.SqueezeDepth(along, peak, now - since);
+                if (depth < 0.01f) return;
+                bool same = Vector3.Dot(ka.d, t.k.d) > 0f;
+                bool a = Side(ref ka, same ? t : o, depth, along * 0.5f, sq, now, book);
+                bool b = Side(ref kb, same ? o : t, depth, along * 0.5f, sq, now, book);
+                if (a || b) book.BookShape();
+            }
+
+            static bool Side(ref Blow k, Touch t, float depth, float reach, float sq, float now, ICrashBook book)
+            {
+                k.a = Mathf.Max(k.a, t.k.a); k.b = Mathf.Max(k.b, t.k.b);
+                // the ground under a car crushed from above takes no dent
+                if (!DamageModel.Classify(book.BookShell, k.p, k.d, book.BookUpright, out int zone, out int side, out int corner, k.p.y - k.b, t.n.y)) return false;
+                if (zone == DamageModel.ZUnder) return false;
+                var inc = book.BookOpen(zone, side, corner, now, t.narrow, false, t.what);
+                if (inc == null) return false;
+                // both pushes at once do a hit's work twice over
+                book.BookHit(inc, sq * 1.6f, now);
+                if (inc.band <= 0) return false;
+                return Put(inc, ref k, depth, reach, 1);
+            }
+        }
+
+        // ================= what a car's dents are =================
+        /// <summary>The panel rows: while one stands for a place, that place is bent.</summary>
+        static bool Bodywork(string id) => id == DamageModel.PanelId || id == DamageModel.BarId || id == DamageModel.GlassId;
+
+        static bool Stands(OwnedCar car, CarEvent e)
+        {
+            if (car.faults == null) return false;
+            float x = e.dents.Count > 0 ? e.dents[0].p.x : 0f;
+            foreach (var f in car.faults)
+            {
+                if (f == null || !Bodywork(f.id) || f.zone1 != e.zone1) continue;
+                if (e.zone1 == DamageModel.ZCorner && f.corner1 != e.corner1) continue;
+                if (e.zone1 == DamageModel.ZSide && f.hitSide != 0 && f.hitSide * x < 0f) continue;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>A repair straightens for good: dents whose row is gone leave the car's history (before a new hit can
+        /// bring the row back).</summary>
+        public static void Prune(OwnedCar car)
+        {
+            if (car == null || car.history == null) return;
+            foreach (var e in car.history)
+                if (e != null && e.dents != null && e.dents.Count > 0 && !Stands(car, e)) e.dents.Clear();
+        }
+
+        /// <summary>Every dent of a car: its own (<paramref name="car"/>, null for none) and a drive's under way, as they
+        /// stood at game time <paramref name="upTo"/> (a replay).</summary>
+        public static void DentsOf(OwnedCar car, List<Incident> drive, float upTo, Vector3 half, List<Dent> into)
+        {
+            into.Clear();
+            if (!On) return;
+            if (car != null)
+            {
+                if (car.history != null)
+                    foreach (var e in car.history)
+                        if (e != null && e.dents != null && e.dents.Count > 0 && Stands(car, e)) into.AddRange(e.dents);
+                if (car.faults != null)
+                    foreach (var f in car.faults)
+                        if (f != null && f.id == DamageModel.PanelId && !Drawn(car, f)) into.Add(FromRow(f, half));
+            }
+            if (drive != null)
+                foreach (var inc in drive)
+                    if (inc.dents != null && inc.t0 <= upTo && inc.outcome.Any &&
+                        (car == null || car.history == null || !car.history.Exists(e => e != null && e.hitId == inc.hitId))) into.AddRange(inc.dents);
+            while (into.Count > DentsPerCar)
+            {
+                int s = 0;
+                for (int i = 1; i < into.Count; i++) if (into[i].depth < into[s].depth) s = i;
+                into.RemoveAt(s);
+            }
+        }
+
+        static bool Drawn(OwnedCar car, CarFault f)
+        {
+            if (car.history == null) return false;
+            foreach (var e in car.history)
+            {
+                if (e == null || e.dents == null || e.dents.Count == 0 || e.zone1 != f.zone1) continue;
+                if (f.zone1 == DamageModel.ZCorner && f.corner1 != e.corner1) continue;
+                if (f.zone1 == DamageModel.ZSide && f.hitSide != 0 && f.hitSide * e.dents[0].p.x < 0f) continue;
+                return true;
+            }
+            return false;
+        }
+
+        /// <summary>A row from before this (or a car bought with it): the dent its zone, side and stage describe.</summary>
+        public static Dent FromRow(CarFault f, Vector3 half)
+        {
+            int st = Mathf.Clamp(Mathf.RoundToInt(DamageBank.StageOf(f)), 1, 3);
+            int h = f.hitId != 0 ? f.hitId : (f.zone1 * 7919 + f.hitSide * 104729 + f.corner1 * 1299709);
+            float r = DentField.Noise((h & 1023) * 0.37f, 0.5f, 0.5f) * 2f - 1f;
+            float depth = st == 1 ? 0.03f : st == 2 ? 0.09f : 0.20f;
+            var k = new Dent { depth = depth, a = 0.30f + 0.10f * st, b = 0.28f, seed = (h & 0xffff) / 4096f };
+            float low = -0.18f * half.y;
+            if (f.zone1 == DamageModel.ZFront || f.zone1 == DamageModel.ZRear)
+            {
+                float z = f.zone1 == DamageModel.ZFront ? 1f : -1f;
+                k.p = new Vector3(f.hitSide * 0.55f * half.x, low, z * half.z);
+                k.d = new Vector3(-f.hitSide * 0.18f, 0f, -z).normalized;
+                if (f.hitSide == 0) k.a = 0.75f * half.x;
+            }
+            else if (f.zone1 == DamageModel.ZCorner)
+            {
+                int c = Mathf.Clamp(f.corner1 - 1, 0, 3);
+                float x = c % 2 == 0 ? -1f : 1f, z = c < 2 ? 1f : -1f;
+                k.p = new Vector3(x * half.x, low, z * 0.66f * half.z);
+                k.d = new Vector3(-x, 0f, -z * 0.5f).normalized;
+            }
+            else if (f.zone1 == DamageModel.ZRoof)
+            {
+                k.p = new Vector3(f.hitSide * 0.45f * half.x, half.y, r * 0.2f * half.z);
+                k.d = Vector3.down; k.a = 0.5f; k.b = 0.6f; k.depth *= 0.8f;
+            }
+            else
+            {
+                float x = f.hitSide != 0 ? f.hitSide : r < 0f ? -1f : 1f;
+                k.p = new Vector3(x * half.x, low, r * 0.35f * half.z);
+                k.d = new Vector3(-x, 0f, 0f);
+                k.a = 0.45f + 0.10f * st;
+                k.depth *= 0.75f;
+            }
+            return k;
+        }
+
+        /// <summary>The dents' part of a view's "has this car changed" number.</summary>
+        public static int Signature(OwnedCar car)
+        {
+            unchecked
+            {
+                int h = Flips * 131 + (On ? 7 : 0);
+                if (On && car != null && car.history != null)
+                    foreach (var e in car.history) if (e != null && e.dents != null) h = h * 31 + e.dents.Count + e.hitId;
+                return h;
+            }
+        }
+
+        /// <summary>The mesh's frame to the box frame, for a body standing in <paramref name="frame"/> (the car's own axes)
+        /// with its box at <paramref name="boxCentre"/>.</summary>
+        public static Matrix4x4 ToBox(Transform frame, Vector3 boxCentre, Matrix4x4 bodyToWorld) =>
+            Matrix4x4.Translate(-boxCentre) * frame.worldToLocalMatrix * bodyToWorld;
+    }
+}

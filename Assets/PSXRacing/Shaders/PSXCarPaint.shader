@@ -690,6 +690,7 @@ Shader "PSX/CarPaint"
                 float4 vertex : POSITION;
                 float3 normal : NORMAL;
                 float2 uv : TEXCOORD0;
+                float4 rest : TEXCOORD3;    // DAMAGE-1224: a bent body's rest place, scrape (read only under _PSXDentOn)
             #ifdef PSX_CAR_HD
                 float4 tangent : TANGENT;   // the OBJ importer's MikkTSpace (tangentImportMode 3), as Blender bakes
             #endif
@@ -708,12 +709,15 @@ Shader "PSX/CarPaint"
             #ifdef PSX_CAR_HD
                 float4 wtan : TEXCOORD7;    // world tangent, w = the bitangent's sign (mirror and scale folded in)
             #endif
+                float scrape : TEXCOORD8;   // DAMAGE-1224
             };
 
             v2f vert (appdata v)
             {
                 v2f o;
-                o.hgt.yzw = v.vertex.xyz;
+                bool bent = _PSXDentOn > 0.5;   // DAMAGE-1224
+                o.hgt.yzw = bent ? v.rest.xyz : v.vertex.xyz;
+                o.scrape = bent ? v.rest.w : 0.0;
                 v.vertex.xyz = PSXArchFlare(v.vertex.xyz);   // borrowed shell, bigger tyre (ArchFlare.cs)
                 v.vertex.xyz = PSXCarDamageVert(v.vertex.xyz);   // R1a part 2a: a dent pushes the skin in
                 v.vertex.xyz = PSXWheelBend(v.vertex.xyz);       // DAMAGE-1219: a gouged wheel is bent
@@ -751,7 +755,7 @@ Shader "PSX/CarPaint"
                 o.hgt.x = v.vertex.y * length(float3(unity_ObjectToWorld._m01, unity_ObjectToWorld._m11, unity_ObjectToWorld._m21));
                 float3 axisLen = float3(length(unity_ObjectToWorld._m00_m10_m20), length(unity_ObjectToWorld._m01_m11_m21),
                                         length(unity_ObjectToWorld._m02_m12_m22));
-                o.bpos = v.vertex.xyz * axisLen;
+                o.bpos = (bent ? v.rest.xyz : v.vertex.xyz) * axisLen;
                 o.bnrm = v.normal;
 
                 float dist = length(mul(UNITY_MATRIX_MV, v.vertex).xyz);
@@ -871,6 +875,7 @@ Shader "PSX/CarPaint"
                 if (_PSXDmgOn > 0.5)
                 {
                     float3 dmgCol = tex.rgb;
+                    psxDentScrape = i.scrape;
                     dmgAlive = PSXCarDamage(dmgCol, N, dmgMatte, i.bpos, i.bnrm, i.uvw.xy / i.uvw.z, _Dull);
                     if (_PSXGlsOn > 0.5)
                         PSXCarGlass2(dmgCol, N, glsFlat, glsCave, i.bpos, i.bnrm, uvD, dbx, dby, uvDx, uvDy,
@@ -1615,13 +1620,13 @@ Shader "PSX/CarPaint"
             #define MARK_PULL_M 0.002
             #define MARK_PULL_K 0.0005
 
-            struct appdata { float4 vertex : POSITION; };
+            struct appdata { float4 vertex : POSITION; float4 rest : TEXCOORD3; };
             struct v2f { float4 pos : SV_POSITION; float3 wpos : TEXCOORD0; float3 mpos : TEXCOORD1; };
 
             v2f vert (appdata v)
             {
                 v2f o;
-                o.mpos = v.vertex.xyz;
+                o.mpos = _PSXDentOn > 0.5 ? v.rest.xyz : v.vertex.xyz;   // DAMAGE-1224
                 v.vertex.xyz = PSXArchFlare(v.vertex.xyz);
                 v.vertex.xyz = PSXCarDamageVert(v.vertex.xyz);
                 v.vertex.xyz = PSXWheelBend(v.vertex.xyz);

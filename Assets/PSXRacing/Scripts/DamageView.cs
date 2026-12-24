@@ -94,6 +94,13 @@ namespace PSXRacing
                 for (int i = 0; i < wheels.Length && i < 4; i++)
                     WheelScuff.Write(wheels[i], look.rash[i], look.rashSeed[i], radii != null && i < radii.Length ? radii[i] : 0.3f);
             Dresses++;
+            // DAMAGE-1224: the bent body, finished before the view's first picture
+            if (CrashShape.On || CrashBody.Rest(BodyMesh(body)) != BodyMesh(body))
+            {
+                CrashShape.DentsOf(car, LiveLedger(car)?.incidents, float.PositiveInfinity, half, dents);
+                if (!DamageLook.On || !DamageLook.BodyOn) dents.Clear();
+                CrashBody.Apply(body.GetComponent<MeshFilter>(), CrashShape.ToBox(frame, boxCentre, body.transform.localToWorldMatrix), dents, true, true);
+            }
             // round 3: the cockpit model through a shattered pane (DamageCabin)
             DamageCabin.ForView(frame, body, boxCentre, boxSize, def, stretchZ, look, car != null ? car.specId : null);
             Watch(frame, body, boxCentre, boxSize, car, def, stretchZ, wheels, radii);
@@ -138,8 +145,16 @@ namespace PSXRacing
             return k.Any || k.rash != Vector4.zero;
         }
 
+        static readonly List<Dent> dents = new List<Dent>();
+        static Mesh BodyMesh(Renderer r)
+        {
+            var f = r != null ? r.GetComponent<MeshFilter>() : null;
+            return f != null ? f.sharedMesh : null;
+        }
+
         static DamageLedger LiveLedger(OwnedCar car)
         {
+            if (car == null) return null;
             var cur = DamageLedger.Current;
             if (cur == null || !cur.Banks || string.IsNullOrEmpty(car.id) || cur.CarId != car.id || cur.Car == null) return null;
             var cr = cur.Car.GetComponent<CollisionResponder>();
@@ -165,6 +180,7 @@ namespace PSXRacing
                         h = h * 31 + Mathf.RoundToInt(f.stage * 8f) + (f.zone1 << 8) + ((f.hitSide + 2) << 12) + (f.corner1 << 16);
                     }
                 h = h * 31 + Mathf.RoundToInt(PaintGloss.Of(car) * 1000f);
+                h = h * 31 + CrashShape.Signature(car);   // DAMAGE-1224
                 return h;
             }
         }

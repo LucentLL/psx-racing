@@ -297,8 +297,11 @@ namespace PSXRacing
         /// lamps-up or open)? The one test every reader that finds the body by
         /// mesh identity uses, so the open body is never taken for a new shell.
         /// The lens body B is deliberately not one of them (CarBody owns it).</summary>
-        public bool IsBodyOf(Mesh m) =>
-            m != null && (m == bodyMesh || m == lampsUpMesh || m == bodyOpenMesh);
+        public bool IsBodyOf(Mesh m)
+        {
+            m = CrashBody.Rest(m);   // DAMAGE-1224: a car's bent body is still this shell's
+            return m != null && (m == bodyMesh || m == lampsUpMesh || m == bodyOpenMesh);
+        }
 
         /// <summary><see cref="IsBodyOf(Mesh)"/> for a def that may be null.</summary>
         public static bool IsBodyOf(CarModelDef def, Mesh m) => def != null && def.IsBodyOf(m);
