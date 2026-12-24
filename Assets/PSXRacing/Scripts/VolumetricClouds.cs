@@ -112,9 +112,9 @@ namespace PSXRacing
         public static bool Soft { get => soft; set { if (soft == value) return; soft = value; PushCalm(); reset = true; } }
         static bool soft = System.Environment.GetEnvironmentVariable("PSX_CLOUDSOFT") is string s && s.Length > 0 ? s == "1" : SoftDefault;
         /// <summary>_PSXVolLook, _PSXVolForm, _PSXVolThin, _PSXVolSoft: what each number does is written there.</summary>
-        static float LookWide = 1.0f, LookBlur = 4.3f, LookAir = 17000f, LookNarrow = 0.4f;
+        static float LookWide = 1.0f, LookBlur = 4.6f, LookAir = 17000f, LookNarrow = 0.4f;
         static float FormFill = 0.66f, FormBase = 100f, FormLean = 1f, FormScraps = 1f, FormBite = 0.42f, FormLumps = 0.5f, FormBend = 1f;
-        static float ThinRim = 1f, ThinHeart = 0.4f, SoftLump = 0.2f, ThinShade = 0.8f;
+        static float ThinRim = 1f, ThinHeart = 0.4f, SoftLump = 0.1f, ThinShade = 0.8f;
         static float SoftLight = 0.5f, SoftFar = 1.0f, SoftAbove = 0.35f, SoftEdge = 1.0f;
         static readonly int idCalm = Shader.PropertyToID("_PSXVolCalm"), idHere = Shader.PropertyToID("_PSXVolHere"), idRange = Shader.PropertyToID("_PSXVolRange"),
             idLook = Shader.PropertyToID("_PSXVolLook"), idForm = Shader.PropertyToID("_PSXVolForm"), idThin = Shader.PropertyToID("_PSXVolThin"), idSoft = Shader.PropertyToID("_PSXVolSoft");

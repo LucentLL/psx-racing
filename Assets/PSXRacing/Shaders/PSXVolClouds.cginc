@@ -323,11 +323,12 @@ float VolShapeCalm(float2 xz, float alt, float mip, float wide)
 }
 
 /// The column under a heap that leans: the field is read up to 380 m beside, by a slow wave of place and height, and by
-/// push (m), the body's own noise. mip: how blurred the field is read (its cells of 180 m: the light would show them).
+/// push (m), the body's own noise. mip: how blurred the field is read (its cells of 180 m: the light
+/// would show them; nor does it follow the short wave, which drew patches of light and shade inside a heap).
 VolColumn VolColumnSoft(float2 xz, float alt, float2 push, float mip)
 {
     float2 p = xz + _PSXVolWind.xy;
-    float2 way = 250.0 * sin(p.yx * 0.0021 + alt * float2(0.0019, -0.0016)) + 130.0 * sin(p * 0.0053 + alt * float2(-0.0035, 0.0041) + 1.7);
+    float2 way = 250.0 * sin(p.yx * 0.0021 + alt * float2(0.0019, -0.0016)) + (mip > 0.0 ? 0.0 : 130.0) * sin(p * 0.0053 + alt * float2(-0.0035, 0.0041) + 1.7);
     return VolColumnFrom(xz, xz + way * _PSXVolForm.z + push, _PSXVolForm.y, mip);
 }
 #endif
