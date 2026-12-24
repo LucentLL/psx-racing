@@ -52,7 +52,9 @@ namespace PSXRacing
         /// 6 m behind its car, so the box runs from a few metres behind the
         /// eye to 33 m in front of it. Not snapped to texels: nothing in this
         /// map stands still, and a box riding with the camera keeps the
-        /// player's car on the same texels while it drives straight.</summary>
+        /// player's car on the same texels while it drives straight. (Not quite: the lens hangs back, swings and shakes, and
+        /// with it the steps of the edge crept along the shadow. Since 12-23 the nearest car's own place is a whole number of
+        /// texels from the box's middle: SoftCarEdge.)</summary>
         public const float CarHalfM = 20f, CarAheadM = 13f;
         public const float CarHalfTouchM = 14f, CarAheadTouchM = 9f;
         public static float CarHalf => small ? CarHalfTouchM : CarHalfM;
@@ -114,6 +116,15 @@ namespace PSXRacing
         static readonly int ContactId = Shader.PropertyToID("_PSXCarContact");
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void PushContact() => Shader.SetGlobalVector(ContactId, contactShade ? ContactLook : Vector4.zero);
+
+        /// <summary>(carshade-1223; his PC138B at noon: "stepped/jagged") The edge of a car's sun shadow is a line, not a
+        /// staircase of 4 cm steps: nine texels of its map round a point, not four (PSXSunShadow.cginc), and the texels stay
+        /// where they are on the nearest car. PSX_CARSHADOW_EDGE=0: as PC138.</summary>
+        public static bool SoftCarEdge { get => softCarEdge; set { softCarEdge = value; PushSoft(); } }
+        static bool softCarEdge = System.Environment.GetEnvironmentVariable("PSX_CARSHADOW_EDGE") != "0";
+        static readonly int SoftId = Shader.PropertyToID("_PSXCarShadowSoft");
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void PushSoft() => Shader.SetGlobalFloat(SoftId, softCarEdge ? 1f : 0f);
 
         static readonly Dictionary<Rigidbody, CarGroup> groupOf = new Dictionary<Rigidbody, CarGroup>();
         static readonly List<CarGroup> groups = new List<CarGroup>();
@@ -214,6 +225,14 @@ namespace PSXRacing
             if (chosen.Count == 0) return false;
             chosen.Sort((a, b2) => a.sort.CompareTo(b2.sort));
             if (chosen.Count > max) chosen.RemoveRange(max, chosen.Count - max);
+
+            if (softCarEdge && chosen[0].body != null)
+            {
+                float tx = half * 2f / carMap.width;
+                Vector3 d = chosen[0].body.transform.position - centre;
+                float dr = Vector3.Dot(d, right), du = Vector3.Dot(d, up);
+                centre += right * (dr - Mathf.Round(dr / tx) * tx) + up * (du - Mathf.Round(du / tx) * tx);
+            }
 
             float far = CarTowardM + CarAwayM;
             Vector3 from = centre - fwd * CarTowardM;
