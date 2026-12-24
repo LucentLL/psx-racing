@@ -21,6 +21,8 @@ namespace PSXRacing.LifeSim
         string recClsCar = "";
         string recFrom = "main";
         int recPage;
+        /// <summary>The career whose run is still to be shown: a crash after the line can put the hospital or a write-off first.</summary>
+        LifeState recRunOf;
 
         static readonly Color RecGold = new Color(1f, 0.80f, 0.30f, 1f), RecGoldBg = new Color(0.27f, 0.20f, 0.05f, 1f);
         static readonly Color RecGreen = new Color(0.48f, 0.88f, 0.48f, 1f), RecRed = new Color(1f, 0.48f, 0.40f, 1f);
@@ -30,6 +32,12 @@ namespace PSXRacing.LifeSim
         /// <summary>A month's result the player has not seen takes the house's first page, once.</summary>
         void RecordsGate()
         {
+            if (tab == "records") recRunOf = null;
+            else if (tab == "main" && !wizard && popup == null && recRunOf != null)
+            {
+                if (recRunOf == S && S.cars.Count > 0) RecordsAfterRun();
+                recRunOf = null;
+            }
             if (tab != "main" || wizard || popup != null || S == null || S.cars.Count == 0 || !TrackRecords.ResultWaiting(S)) return;
             tab = "records";
             recView = "result";
@@ -42,6 +50,7 @@ namespace PSXRacing.LifeSim
         {
             var o = TrackRecords.Last;
             if (!TrackRecords.On || o == null) return;
+            recRunOf = S;
             recTrack = TrackRecords.TrackOf(o.key);
             recCls = TrackRecords.ClassIn(o.key);
             recClsCar = S.activeCar;
@@ -158,8 +167,8 @@ namespace PSXRacing.LifeSim
                 Color ink = on ? EvInk : Color.white;
                 float cy = -(head - 48f) * 0.5f;
                 EvLine(TrackRecords.ClassNames[c], 24, -cw * 0.5f + 8f, cy, cw - 16f, 28f, ink, TextAnchor.MiddleCenter, true, b.transform);
-                EvLine(c == carCls ? "YOUR CAR" : TrackRecords.ClassRules[c], 20, -cw * 0.5f + 8f, cy - 26f, cw - 16f, 22f,
-                    c == carCls ? (on ? EvInk : MenuKit.Accent) : new Color(ink.r, ink.g, ink.b, 0.75f), TextAnchor.MiddleCenter, c == carCls, b.transform, 0.84f);
+                EvLine(c == carCls ? "YOUR CAR" : cw < 130f ? TrackRecords.ClassRulesShort[c] : TrackRecords.ClassRules[c], 20, -cw * 0.5f + 8f, cy - 26f, cw - 16f, 22f,
+                    c == carCls ? (on ? EvInk : MenuKit.Accent) : on ? EvInk : new Color(1f, 1f, 1f, 0.75f), TextAnchor.MiddleCenter, c == carCls, b.transform, 0.84f);
             }
             var standing = TrackRecords.Standing(S, TrackRecords.MonthKey(S.day), S.day);
             int held = 0, pay = 0;

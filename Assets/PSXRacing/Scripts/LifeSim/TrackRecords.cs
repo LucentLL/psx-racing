@@ -80,6 +80,8 @@ namespace PSXRacing.LifeSim
         /// under it, and every race car, is OPEN. The same two numbers are in tools/bake_track_pars.py.</summary>
         public const float StreetLbPerHp = 13f, SportLbPerHp = 9f;
         public static readonly string[] ClassRules = { "13 LB PER HP AND UP", "9 TO 13 LB PER HP", "UNDER 9 LB PER HP" };
+        /// <summary>The same for a narrow button.</summary>
+        public static readonly string[] ClassRulesShort = { "13+ LB/HP", "9-13 LB/HP", "UNDER 9 LB/HP" };
         /// <summary>A blower is not in the car's quoted power (it adds 30 % low down, 15 % at the top).</summary>
         const float BlowerHp = 1.15f;
 

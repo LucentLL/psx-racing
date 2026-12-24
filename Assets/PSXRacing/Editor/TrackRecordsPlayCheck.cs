@@ -27,6 +27,7 @@ namespace PSXRacing.EditorTools
     ///   F. the same road the other way: its own board, nothing lost on the first
     ///   H. a run given up from the pause menu
     ///   G. the last night of the month: the run counts, the month is paid once, the result opens by itself
+    ///   P. (only when asked for, and with a card) one drive with pictures: Screenshots/trackrecords/drive_*.png
     /// PSX_REC_ROAD / PSX_REC_LOOP = other tracks, PSX_REC_DO=AEG = only those sections (B brings C and D). -> PSXRacing_records_play_check.txt
     /// </summary>
     public static class TrackRecordsPlayCheck
@@ -114,7 +115,7 @@ namespace PSXRacing.EditorTools
         static string Env(string name, string or) { var v = Environment.GetEnvironmentVariable(name); return string.IsNullOrEmpty(v) ? or : v; }
         internal static string Road => Env("PSX_REC_ROAD", "LangstonBridge");
         internal static string Loop => Env("PSX_REC_LOOP", "ChimneyRock");
-        static bool Do(char section) => Env("PSX_REC_DO", "ABEFHG").IndexOf(section) >= 0;
+        static bool Do(char section) => Env("PSX_REC_DO", "ABEFHIG").IndexOf(section) >= 0;
         LifeHomeScreen screen;
         Gamepad pad;
         Keyboard keys;
@@ -222,6 +223,76 @@ namespace PSXRacing.EditorTools
             foreach (var c in Object.FindObjectsByType<Canvas>())
                 if (c.isRootCanvas && c.isActiveAndEnabled && c.renderMode == RenderMode.ScreenSpaceOverlay) { c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = cam; c.planeDistance = 1f; }
             yield return Frames();
+        }
+
+        // ---------------- pictures of a drive ----------------
+        // The game's own camera keeps its own frame buffer (PSXCameraOutput) with the HUD in it, 480 lines in the editor;
+        // what is filmed is the canvas that shows it and the others over it, as a screen of this size would.
+        RenderTexture film;
+        Camera filmer;
+
+        IEnumerator Film(int w, int h)
+        {
+            var output = Object.FindFirstObjectByType<PSXCameraOutput>();
+            if (output == null) { Check(false, "the game's camera output is there"); yield break; }
+            film = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32);
+            film.Create();
+            if (filmer == null)
+            {
+                filmer = new GameObject("RecordsFilmCamera").AddComponent<Camera>();
+                filmer.transform.position = new Vector3(0f, -9000f, 0f);
+                filmer.nearClipPlane = 0.1f; filmer.farClipPlane = 10f;
+                filmer.clearFlags = CameraClearFlags.SolidColor; filmer.backgroundColor = Color.magenta;   // (nothing may stay uncovered)
+                filmer.depth = 90f;
+            }
+            filmer.targetTexture = film;
+            output.enabled = false;
+            output.minAspect = output.maxAspect = w / (float)h;   // (the editor's own screen is 640x480)
+            output.enabled = true;
+            Adopt();
+            yield return Frames(12);
+        }
+
+        void Adopt()
+        {
+            if (filmer == null) return;
+            foreach (var c in Object.FindObjectsByType<Canvas>())
+                if (c.isRootCanvas && c.isActiveAndEnabled && c.renderMode == RenderMode.ScreenSpaceOverlay) { c.renderMode = RenderMode.ScreenSpaceCamera; c.worldCamera = filmer; c.planeDistance = 1f; }
+        }
+
+        /// <summary>The same moment on a wide screen, a long phone and an old 4:3 one.</summary>
+        IEnumerator Shots(string name)
+        {
+            yield return Shot(name);
+            yield return Film(2340, 1080);
+            yield return Shot(name + "_phone");
+            yield return Film(1440, 1080);
+            yield return Shot(name + "_4x3");
+            yield return Film(1920, 1080);
+        }
+
+        IEnumerator Shot(string name)
+        {
+            float scale = Time.timeScale;
+            Time.timeScale = 1f;
+            Adopt();
+            yield return Frames(6);
+            string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "trackrecords");
+            Directory.CreateDirectory(dir);
+            string pairs = FpsPlaceCheck.Pairs();
+            Check(pairs == null, "nothing on the HUD of " + name + " lies on anything else", pairs);
+            var game = Camera.main != null ? Camera.main.targetTexture : null;
+            Check(game != null && Mathf.Abs(game.width / (float)game.height - film.width / (float)film.height) < 0.02f, "the game draws in the shape of the screen", game != null ? game.width + "x" + game.height : "no buffer");
+            var prev = RenderTexture.active;
+            RenderTexture.active = film;
+            var tex = new Texture2D(film.width, film.height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, film.width, film.height), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            File.WriteAllBytes(Path.Combine(dir, "drive_" + name + ".png"), tex.EncodeToPNG());
+            Object.Destroy(tex);
+            Line("       picture drive_" + name + ".png");
+            Time.timeScale = scale;
         }
 
         static Camera CamOf(Component c)
@@ -393,6 +464,19 @@ namespace PSXRacing.EditorTools
             yield return new WaitForFixedUpdate();
             car.SetRolling(18f);
             yield return UntilFlag(rm, 40f);
+        }
+
+        /// <summary>The page of a hospital stay or a write-off, if there is one, and its first button.</summary>
+        IEnumerator PastFate()
+        {
+            for (int i = 0; i < 3 && Tab.StartsWith("fate"); i++)
+            {
+                var b = Object.FindObjectsByType<Button>().FirstOrDefault(x => x.isActiveAndEnabled && x.interactable && x.GetComponentsInChildren<Text>().Any(y => y.text.StartsWith("CONTINUE") || y.text.StartsWith("KEEP IT")));
+                if (b == null) yield break;
+                Line("       a page first: " + b.GetComponentInChildren<Text>().text);
+                b.onClick.Invoke();
+                yield return Frames();
+            }
         }
 
         IEnumerator GoHome()
@@ -612,16 +696,26 @@ namespace PSXRacing.EditorTools
                         body.detectCollisions = true;
                         body.isKinematic = kin;
                         yield return new WaitForSeconds(0.4f);
-                        // Either the course follows him over (and the run is lost), or it stays where he left the road: then he
-                        // has to go back for it, or be put back, and that is a reset.
-                        float gained = p.progress - p0;
-                        bool lost = run.Lost == "PART OF THE ROAD WAS LEFT OUT";
-                        Check(lost || run.Lost == null && gained < len * 1.5f, len.ToString("0") + " m of grass for " + road_.ToString("0") + " m of road: " + (lost ? "the run is lost" : "the course gives nothing for it"),
-                              (run.Lost ?? "still counts") + ", the course went on " + gained.ToString("0") + " m");
-                        yield return SkipToFlag(rm);
-                        Check(!RaceHandoff.RunClean, "stamped as not counting", RaceHandoff.RunWhy);
+                        // ... and on along the far leg to the line, as a player would: he is told on the way, and the line
+                        // gives him nothing (the course may have stayed where he left the road: then there is no finish at all).
+                        Autopilot(rm);
+                        var pilot = car.GetComponent<AIDriver>();
+                        yield return new WaitForFixedUpdate();
+                        car.SetRolling(12f);
+                        float t1 = Time.time, landed = p.progress - p0;
+                        string lostAt = null;
+                        while (rm.State == RaceManager.RaceState.Racing && pilot.PathIndex < end && Time.time - t1 < 300f)
+                        {
+                            if (lostAt == null && run.Lost != null) lostAt = run.Lost + " after " + (Time.time - t1).ToString("0.0") + " s, the course on by " + (p.progress - p0).ToString("0") + " m";
+                            yield return null;
+                        }
+                        bool flag = rm.State == RaceManager.RaceState.Finished;
+                        Check(run.Lost == "PART OF THE ROAD WAS LEFT OUT", len.ToString("0") + " m of grass for " + road_.ToString("0") + " m of road: lost, and he is told", (lostAt ?? "never lost") + "; landed with " + landed.ToString("0") + " m");
+                        Check(flag || pilot.PathIndex >= end, "driven on to the line", (Time.time - t1).ToString("0") + " s, place " + pilot.PathIndex + " of " + end + ", " + (flag ? "a finish" : "no finish, the course on by " + (p.progress - p0).ToString("0") + " m"));
+                        Check(!RaceHandoff.RunClean, "not stamped as a time", RaceHandoff.RunWhy);
                     }
                     yield return GoHome();
+                    yield return PastFate();
                     Check(TrackRecords.Mine(S, loop, cls) == null || !TrackRecords.Mine(S, loop, cls).all.Has, "and " + loop + " has no time of his");
                 }
 
@@ -654,6 +748,76 @@ namespace PSXRacing.EditorTools
                     Check(fwd == null || back == null || fwd != back, "each way keeps its own", (fwd != null && fwd.all.Has ? TrackRecords.Clock(fwd.all.ms) : "-") + " / " + (back != null && back.all.Has ? TrackRecords.Clock(back.all.ms) : "-"));
                 }
                 if (kept > 0) Check((TrackRecords.Mine(S, road, cls)?.all?.ms ?? -1) == kept, "and " + road + " still has its own", TrackRecords.Clock(kept));
+            }
+
+            // ================= P. one drive with pictures =================
+            if (Do('P') && SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) Check(false, "a graphics card for the pictures");
+            else if (Do('P'))
+            {
+                Line("--- P. ONE DRIVE WITH PICTURES on " + loop);
+                S.slotIndex = LifeRules.MorningSlot;
+                yield return Go(loop, r => rm = r);
+                if (rm != null)
+                {
+                    var run = SoloRun.Instance;
+                    yield return Film(1920, 1080);
+                    yield return new WaitForSeconds(6f);
+                    yield return Shot("1_hud");
+                    float t0 = Time.time;
+                    while (run.Banner == null && rm.State == RaceManager.RaceState.Racing && Time.time - t0 < 120f) yield return null;
+                    Check(run.Banner != null, "the first split comes up", run.Banner);
+                    yield return Shot("2_split");
+                    while (rm.State == RaceManager.RaceState.Racing && rm.GetProgress(rm.playerCar).progress < 0.6f * rm.path.finishIndex * rm.path.spacing && Time.time - t0 < 300f) yield return null;
+                    // (staged: the notice of a lost run, then the run goes on as it was)
+                    if (run.Lost == null)
+                    {
+                        typeof(SoloRun).GetMethod("Lose", Any).Invoke(run, new object[] { "CRASHED" });
+                        yield return Shots("3_lost_staged");
+                        typeof(SoloRun).GetField("why", Any).SetValue(run, null);
+                    }
+                    yield return UntilFlag(rm, 400f);
+                    Check(RaceHandoff.RunClean, "a clean run", RaceHandoff.RunWhy);
+                    yield return new WaitForSeconds(3f);
+                    yield return Shots("4_finish");
+                    bool clean = RaceHandoff.RunClean;
+                    string why = RaceHandoff.RunWhy;
+                    RaceHandoff.RunClean = false; RaceHandoff.RunWhy = "PUT BACK ON THE ROAD";   // (staged: the sheet of a run that does not count)
+                    yield return Shot("5_finish_lost_staged");
+                    RaceHandoff.RunClean = clean; RaceHandoff.RunWhy = why;
+                    film = null; filmer = null;
+                    yield return GoHome();
+                    yield return PastFate();   // (the car rolls on after the line, and may have hit something)
+                    Check(Tab == "records/" && Shows("YOUR RUN"), "home on its page", Tab);
+                }
+            }
+
+            // ================= I. hurt after the line =================
+            if (Do('I'))
+            {
+                Line("--- I. A CLEAN RUN, THEN A CRASH AFTER THE LINE on " + road);
+                foreach (var c in S.cars) { c.fuel = 100f; c.faults.Clear(); }
+                S.slotIndex = LifeRules.MorningSlot;
+                yield return Go(road, r => rm = r);
+                if (rm != null)
+                {
+                    yield return UntilFlag(rm, 400f);
+                    Check(RaceHandoff.RunClean, "a clean run", RaceHandoff.RunWhy);
+                    int ms = Mathf.RoundToInt(RaceHandoff.RaceTimeSeconds * 1000f), day = S.day;
+                    // a real knock first: what is hit after the line takes nothing from the run
+                    for (int k = 0; k < 3; k++) { rm.playerCar.Body.linearVelocity = rm.playerCar.transform.right * 14f; yield return new WaitForSeconds(1f); }
+                    Check(RaceHandoff.RunClean && SoloRun.Instance.Lost == null, "a crash after the line leaves the run as it was", SoloRun.Instance.Lost ?? RaceHandoff.RunWhy);
+                    // (staged: an injury for a night or two)
+                    CrashFates.KeepInjury(S, S.ActiveCar, new DamageBank.IncidentRec { inj = CrashFates.Hospital, injScore = 16f, dv = 16f, what = "wall" });
+                    yield return GoHome();
+                    Check(Tab.StartsWith("fate") && (Shows("HOSPITAL") || Shows("hospital")), "the hospital comes first", Tab + ", " + (S.day - day) + " days later");
+                    yield return PastFate();
+                    Check(Tab == "records/" && Shows("YOUR RUN") && Shows(TrackRecords.Clock(ms)), "then the page of the run", Tab + " " + TrackRecords.Clock(ms));
+                    Call("GoBack");
+                    yield return Frames();
+                    Check(!Tab.StartsWith("fate") && !Shows("YOUR RUN"), "BACK leaves it, once", Tab);
+                    var on = TrackRecords.Mine(S, road, cls);
+                    Check(on != null && on.all.Has && on.all.ms <= ms, "the time is on the board", on != null ? TrackRecords.Clock(on.all.ms) : "gone");
+                }
             }
 
             // ================= H. given up =================

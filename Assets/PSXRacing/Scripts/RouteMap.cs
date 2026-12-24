@@ -277,6 +277,7 @@ namespace PSXRacing
             MenuKit.Label(ground, "N", MenuKit.MinLabelSize, new Vector2(1f, 1f), new Vector2(-10f, -6f),
                 TextAnchor.MiddleRight, new Color(1f, 1f, 1f, 0.9f), 30f, height: 26f, bold: true)
                 .rectTransform.pivot = new Vector2(1f, 1f);
+            if (size < 130f) return frame;   // a thumbnail: the words would be cut at its edge
             var scale = MenuKit.Label(ground, "GRID " + (SpeedUnits.Mph ? (step / 1609.344f).ToString("0.##") + " MI"
                                                          : step >= 1000f ? (step / 1000f).ToString("0.#") + " KM"
                                                                           : step.ToString("0") + " M"),

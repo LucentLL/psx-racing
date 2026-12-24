@@ -27,6 +27,9 @@ namespace PSXRacing
         /// <summary>The speed straight into something that makes it a crash, m/s (11 mph): a rail met at 8 degrees at
         /// 80 mph is just at it, the same rail rubbed at 4 degrees is half.</summary>
         public const float CrashMps = 5f;
+        /// <summary>This far from the place the course has him at, and on some other part of the road: he crossed over, and
+        /// the course does not follow him there (it looks 100 m round its last place), so there is no finish to come.</summary>
+        const float OffCourseM = 60f, OnRoadM = 12f;
         /// <summary>How long a split stays up, seconds.</summary>
         const float SplitSeconds = 3.5f;
 
@@ -35,7 +38,7 @@ namespace PSXRacing
         CollisionResponder body;
         int teleports, next;
         readonly int[] splits = new int[3];
-        float ahead, lastProgress;
+        float ahead, lastProgress, nextCourse;
         Vector3 lastAt;
         bool rolling;
         string why;
@@ -108,6 +111,11 @@ namespace PSXRacing
                 lastAt = at;
                 lastProgress = p.progress;
                 if (ahead > ShortcutM) Lose("PART OF THE ROAD WAS LEFT OUT");
+                if (why == null && Time.time >= nextCourse)
+                {
+                    nextCourse = Time.time + 0.5f;
+                    if (OtherLeg(rm.path, at, p.nearestIdx)) Lose("PART OF THE ROAD WAS LEFT OUT");
+                }
             }
             if (car.transform.up.y < 0.1f) Lose("CRASHED");   // on its side or its roof
             float f = Fraction(p);
@@ -122,6 +130,11 @@ namespace PSXRacing
         /// share as the car goes on. Pure, for the self-test.</summary>
         public static float Missing(float ahead, float gained, float driven) =>
             Mathf.Max(0f, ahead + gained - driven * (1f + LineShare));
+
+        /// <summary>Is the car on another part of this road than the course has it at?</summary>
+        static bool OtherLeg(TrackPath path, Vector3 at, int tracked) =>
+            path != null && Vector3.Distance(at, path.GetPoint(tracked)) > OffCourseM &&
+            Vector3.Distance(at, path.GetPoint(path.NearestIndex(at))) < OnRoadM;
 
         /// <summary>How much of the course is behind the car, 0..1.</summary>
         float Fraction(RaceManager.CarProgress p)
