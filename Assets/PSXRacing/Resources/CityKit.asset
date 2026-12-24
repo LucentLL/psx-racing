@@ -17,8 +17,8 @@ MonoBehaviour:
   - {fileID: 2100000, guid: 8522561fee5dc5245829121ce89bdea4, type: 2}
   - {fileID: 2100000, guid: f1bf5102e81ad0b428f54ca49786da15, type: 2}
   - {fileID: 2100000, guid: 1b70034abbc04f048b459dcc7a5f28d3, type: 2}
-  - {fileID: 2100000, guid: ae143adca39fca1449f1aa2ab4085f71, type: 2}
-  - {fileID: 2100000, guid: 2143a0d3b4cd2424aa27c697c98eb58d, type: 2}
+  - {fileID: 2100000, guid: 5e3321ff71bd9114e8c45e7ae1e8efbb, type: 2}
+  - {fileID: 2100000, guid: b897c26c807b4974da71d8bc9fffee5f, type: 2}
   - {fileID: 2100000, guid: 01ab513c1827c5b4780dcdd9733bdb39, type: 2}
   - {fileID: 2100000, guid: 58fa3b9a38281634cb8fb46ef5db12e5, type: 2}
   - {fileID: 2100000, guid: 7c006786241b55d40aaeae5ff9ac1a76, type: 2}
@@ -114,6 +114,21 @@ MonoBehaviour:
   - {fileID: 2100000, guid: c2f8c0df849bdae4596fd47d9f588eb6, type: 2}
   - {fileID: 2100000, guid: 10f4c21d695356942acec452c6db6a2a, type: 2}
   - {fileID: 2100000, guid: 24fa6d33f917ec54da363f97e2c69053, type: 2}
+  - {fileID: 2100000, guid: 4d23bfd502735b24a9b89ad8e2dfb33f, type: 2}
+  - {fileID: 2100000, guid: 1b1819ba95b1fc7478055f6fe5ad3bce, type: 2}
+  - {fileID: 2100000, guid: e8145fd79f541d74bb22ccf21f23b58e, type: 2}
+  - {fileID: 2100000, guid: a5735c5048cfdbe4db5791214981a40c, type: 2}
+  - {fileID: 2100000, guid: eb765683ef0cb2c40a5d04f7e93f2ca5, type: 2}
+  - {fileID: 2100000, guid: d9aeb33500483b34ba1f1fac548c2ccd, type: 2}
+  - {fileID: 2100000, guid: 8d44cdee113560a4bacb2b309d240d2e, type: 2}
+  - {fileID: 2100000, guid: b421b7501975dbb409d0ddfb3917ae13, type: 2}
+  - {fileID: 2100000, guid: 5b5f78fc4c52bb742b92e583114fc289, type: 2}
+  - {fileID: 2100000, guid: 42a2228959590e14893c70051f800689, type: 2}
+  - {fileID: 2100000, guid: dc5768a99621c834f806154a39e6f478, type: 2}
+  - {fileID: 2100000, guid: d792c9b1fd7aac34dba86bf2070feca3, type: 2}
+  - {fileID: 2100000, guid: 94b7d6c9e9369db4db10e5484788654a, type: 2}
+  - {fileID: 2100000, guid: b6cb46936f5b0994fbbf52178c6da30b, type: 2}
+  - {fileID: 2100000, guid: 7300ebae51b83444cb2c3aa3fa6fb4a1, type: 2}
   lampPost: {fileID: 2100000, guid: 998abe81626b23548b6cf25c93ca02f4, type: 2}
   bank: {fileID: 2100000, guid: dfded5dc865c2c14b83c65c2914b85cf, type: 2}
   trees:
@@ -474,4 +489,5 @@ MonoBehaviour:
   - {fileID: 4800000, guid: 8e5fd0c4978b3af46a27d1b2ff8b281b, type: 3}
   - {fileID: 4800000, guid: 2b0cd64ee1968b4439e4c60e0b21cf07, type: 3}
   - {fileID: 4800000, guid: b1572da546646034db2fdf99d1a903e2, type: 3}
-  slotCount: 101
+  slotCount: 116
+  houseMixPack: 1
