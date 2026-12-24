@@ -19,6 +19,15 @@ namespace PSXRacing.EditorTools
     {
         static string Out => Environment.GetEnvironmentVariable("PSX_HEIGHTSPROOF_OUT") ?? "cityheights";
 
+        /// <summary>The tiles themselves: CityTileIdentity's list of every mesh of PSX_TI_N tiles, on the city as
+        /// <see cref="RunLoad"/> loads it (PSX_TI_TAG names the list). Solved and read from the file: the same list.</summary>
+        public static void RunTiles()
+        {
+            System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(CityTileBake).TypeHandle);
+            CityMeshes.PlayerViewForTools = Environment.GetEnvironmentVariable("PSX_HEIGHTSPROOF_EDITORVIEW") != "1";
+            CityTileIdentity.Run();
+        }
+
         public static void RunLoad()
         {
             var sb = new StringBuilder();
