@@ -176,6 +176,11 @@ namespace PSXRacing
         /// <summary>The rain's drops a second in a downpour (Build), and what the emitter is set to now.</summary>
         const float RainRate = 2400f;
         float rainRateNow = RainRate;
+        /// <summary>(weatherlayers-1223) The LIGHTEST rain's share of those drops: PC138's half, and the picture tool's to change
+        /// for a comparison. Under the old weather (LAB row SEPARATE LAYERS off) it stays the half.</summary>
+        public const float LightShareDefault = 0.5f;
+        public static float LightShare = LightShareDefault;
+        static float RateOf(float rain, float lightest) => RainRate * Mathf.Lerp(WeatherLayers.Separate ? LightShare : 0.5f, 1f, Mathf.InverseLerp(lightest, 1f, rain));
         /// <summary>Cap on the rain slab's speed lead (m), and the one-frame
         /// camera speed (m/s) above which a move is a CUT (respawn, replay
         /// camera switch, scene teleport) rather than motion.</summary>
@@ -238,7 +243,7 @@ namespace PSXRacing
                 // of it (and half its particles). PSX_RAIN2=0: always the full rate.
                 if (ps != null)
                 {
-                    float want = ShowersDriver.Active ? ShowerRate() : Rain2.On ? RainRate * Mathf.Lerp(0.5f, 1f, Mathf.InverseLerp(0.55f, 1f, Rain2.RainNow)) : RainRate;
+                    float want = ShowersDriver.Active ? ShowerRate() : Rain2.On ? RateOf(Rain2.RainNow, 0.55f) : RainRate;
                     if (Mathf.Abs(want - rainRateNow) > 20f || want == 0f && rainRateNow != 0f)
                     {
                         var em = ps.emission;
@@ -418,7 +423,7 @@ namespace PSXRacing
         {
             Vector3 p = transform.position - Vector3.up * RainHeight;
             float r = ShowersDriver.CoveredAt(p) ? 0f : ShowersDriver.RainAt(p);
-            return r <= 0.01f ? 0f : RainRate * Mathf.Lerp(0.5f, 1f, Mathf.InverseLerp(0.45f, 1f, r)) * RoadSurface.SmoothStep01(0f, 0.25f, r);
+            return r <= 0.01f ? 0f : RateOf(r, 0.45f) * RoadSurface.SmoothStep01(0f, 0.25f, r);
         }
 
         /// <summary>Give every live car without one a <see cref="TireSpray"/>.
