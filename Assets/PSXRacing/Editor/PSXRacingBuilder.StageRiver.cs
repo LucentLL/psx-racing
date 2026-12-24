@@ -89,7 +89,11 @@ namespace PSXRacing.EditorTools
                     return d0 < 8f || (q.joined && d1 < 8f);
                 }
                 world.roads = Array.FindAll(world.roads, r => !sideRoads.Exists(q => Same(r, q) || Mathf.Abs(q.r.st - r.st) < 10f && q.r.side == -r.side || q.joined && Mathf.Abs(q.r.st2 - r.st) < 10f && q.r.side2 == -r.side));
-                Log($"Stage world roads (stage-1219): {before - world.roads.Length} of {before} are side roads laid whole from the side file, {world.roads.Length} short drives keep their own mouths.");
+                // (sidegrade-1223) a street that is not there in the overhead photo gets no short mouth in the woods either (Lake Lure 3,398 m)
+                int notThere = 0;
+                if (sideGone != null)
+                    world.roads = Array.FindAll(world.roads, r => { for (int k = 0; k + 1 < sideGone.Length; k += 2) if (r.xz != null && r.xz.Length > 1 && new Vector2(sideGone[k] - r.xz[0], sideGone[k + 1] - r.xz[1]).magnitude < 12f) { notThere++; return false; } return true; });
+                Log($"Stage world roads (stage-1219): {before - world.roads.Length - notThere} of {before} are side roads laid whole from the side file, {notThere} are not there in the overhead photo (the side file's word), {world.roads.Length} short drives keep their own mouths.");
             }
             int carved = 0;
             if (WorldSwitch("PSX_LURE_WATER") && world.carve != null && world.carve.idx != null && demNear != null)
