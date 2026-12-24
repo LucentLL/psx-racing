@@ -1327,7 +1327,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "crashbody", group = LabGroup.Cars, name = "BODY BENDS WHERE HIT", when = LabWhen.Now, option = true, def = () => false,
-                look = "Prototype: the R33 GT-R and the grey sedan in traffic. Hit a wall, a pole, a car: the metal gives way there. Repair straightens it.",
+                look = "Prototype: the R33 GT-R and one sedan in traffic. Hit a wall, a pole, a car: the metal gives way there. Repair straightens it.",
                 env = new[] { "PSX_CRASHBODY" }, members = new[] { "CrashShape.On" }, apply = CrashShape.Flip,
             });
             // replayfx (2026-11-26): the paint's keep only where the paint is SEEN; nothing else changes
