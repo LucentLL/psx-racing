@@ -3,7 +3,7 @@ using UnityEngine;
 namespace PSXRacing
 {
     /// <summary>
-    /// THE DAY'S SKY IN A CAR'S GLASS (rearglass-1223; LAB row "glasssky", live, OLD by default until its picture among the buildings of the city is seen). The
+    /// THE DAY'S SKY IN A CAR'S GLASS (rearglass-1223; LAB row "glasssky", live, ON by default since 12-24, six cars seen in Charlotte at noon). The
     /// glass raises what it mirrors to a steep curve (PSX/CarPaint GLASS_CONTRAST 2.2, and up to x 2.6 on a clipped
     /// white): blue sky goes near black and a cloud twice as bright comes out about 13 times as bright - a white cut-out
     /// in the middle of a dark pane (noon 12-23: charger_70, both roadsters, the full-size saloons). NEW, by day and above
@@ -16,7 +16,7 @@ namespace PSXRacing
     public static class GlassSky
     {
         static readonly int Id = Shader.PropertyToID("_PSXGlassSky");
-        static bool on = System.Environment.GetEnvironmentVariable("PSX_GLASSSKY") == "1";
+        static bool on = System.Environment.GetEnvironmentVariable("PSX_GLASSSKY") != "0";
         static float curve = 0.3f, rise = 0.1f, pivot = 0.3f;
 
         public static bool On { get => on; set { on = value; Push(); } }
