@@ -284,7 +284,7 @@ for body, rel in LAMPMAPS.items():
 report['matmasks'] = []
 for body, rel in MATMASKS.items():
     m = Image.open(os.path.join(cars, rel))
-    if body in fix.SWATCH or body in fix.STUB: save(fix.matmask(body, load(os.path.join(cars, rel), 'RGBA')), os.path.join(stage, body + '_matmask_hd.png'), 'RGBA')
+    if body in fix.SWATCH or body in fix.STUB or body in fix.REPAINT: save(fix.matmask(body, load(os.path.join(cars, rel), 'RGBA'), cars), os.path.join(stage, body + '_matmask_hd.png'), 'RGBA')
     else: shutil.copyfile(os.path.join(cars, rel), os.path.join(stage, body + '_matmask_hd.png'))
     report['matmasks'].append({'body': body, 'src': rel, 'size': list(m.size), 'mode': m.mode})
 

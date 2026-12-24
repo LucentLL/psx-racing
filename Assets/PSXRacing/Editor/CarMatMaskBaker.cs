@@ -66,7 +66,7 @@ namespace PSXRacing.EditorTools
         };
         /// <summary>MADE HERE (12-23): masks tools/carmodels/matmask.py writes straight into OutDir, each compared with the
         /// old rule on the whole car by day and under a lamp. The baker keeps the file as it is unless the stage delivers one.</summary>
-        public static readonly HashSet<string> MadeHere = new HashSet<string> { "rally_coupe_98", "fastback_96", "bmw_e30", "pony_coupe_96" };
+        public static readonly HashSet<string> MadeHere = new HashSet<string> { "rally_coupe_98", "fastback_96", "bmw_e30" };
         /// <summary>
         /// GLASS CARRIED ON PAST THE CAR'S CENTRE LINE (12-23). A rear window drawn as one mirrored half ends in the sheet at
         /// the centre line; the delivered mask stops a texel or two past it. A broken pane feels for its frame 9 cm round every

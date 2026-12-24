@@ -6,8 +6,6 @@ Writes Resources/CarMatMask/<shell>_matmask.png; the baker leaves these alone (C
 
 rally_coupe_98  the packed ORM names every material by its own numbers
 fastback_96     the ORM does not know glass: windows = colourless dark faces above the belt; the rest from the ORM
-pony_coupe_96   (12-24) the fallback, repaired: it was made when the wheels still read the body's sheet, and a ring of the old tyre lay as
-                matt trim over the right door, the quarter behind it and a spot of the bonnet. What has the paint's own colour is paint
 bmw_e30         a 128x128 pack sheet, no HD set: dark in every livery = glass above the belt, else trim
 NOT coupe_88: whole, the car looks better with a mask (a black pillar), but its rear window is drawn as one mirrored half with
 another panel straight above it in the sheet, and a BROKEN pane would then show a column of false shards down the middle.
@@ -48,11 +46,6 @@ def lamps(key, W, H):
 
 def make(key):
     T, U, up, A = faces(key); mid = T.mean(1)
-    if key == 'pony_coupe_96':
-        m = np.asarray(Image.open(os.path.join(OUT, key + '_matmask.png')).convert('RGBA')) / 255.; H, W = m.shape[:2]
-        c = np.asarray(Image.open(glob.glob(os.path.join(MODELS, key, 'textures', key + '*.png'))[0]).convert('RGB').resize((W, H), Image.BOX)) / 255.
-        near = np.abs(c - np.median(c[m[..., 3] > .8], 0)).max(-1) < .10; ring = np.asarray(Image.fromarray(((near & (m[..., 2] > .5)) * 255).astype('u1')).filter(ImageFilter.MaxFilter(3))) > 0
-        m[ring & near] = [0, 0, 0, 1]; return m
     if key == 'bmw_e30':
         S = [np.asarray(Image.open(f).convert('RGB')) / 255. for f in sorted(glob.glob(os.path.join(MODELS, key, 'textures', '*.png'))) if not os.path.basename(f).startswith('wheel')]
         c = S[0]; H, W = c.shape[:2]; l = lum(linear(c)); dark = np.min([isglass(linear(s)) for s in S], 0); same = np.ptp(np.stack(S), axis=0).max(-1) < .02
@@ -75,5 +68,5 @@ def make(key):
     return m
 
 if __name__ == '__main__':
-    for key in sys.argv[1:] or ('rally_coupe_98', 'fastback_96', 'bmw_e30', 'pony_coupe_96'):
+    for key in sys.argv[1:] or ('rally_coupe_98', 'fastback_96', 'bmw_e30'):
         m = (make(key) * 255 + .5).astype('u1'); Image.fromarray(m).save(os.path.join(OUT, key + '_matmask.png')); print(f'{key}: {m.shape[1]}x{m.shape[0]}, share glass / metal / trim / paint', (m > 127).mean((0, 1)).round(3))
