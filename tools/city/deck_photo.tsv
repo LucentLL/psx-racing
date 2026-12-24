@@ -1,0 +1,266 @@
+# Is it a parking deck? Each mapped deck outside the freeway loop looked at on the NC OneMap overhead photo (Orthoimagery_Latest, 2026-12-24,
+# decks2-1224): cars, stall lines, ramps or light poles on an open top = deck; data = not to be seen (the photo is older than the building),
+# but its levels or a driveway into it are mapped; no = left as it was. Read by tools/city/deck_fronts.py. No picture is kept here.
+id	verdict	note
+r5933200	no	the outline of a round ramp, not a deck
+r5933603	no	the outline of a round ramp, not a deck
+r5933604	deck	
+r5936265	no	the outline of a round ramp, not a deck
+r5936266	no	the outline of a round ramp, not a deck
+r14100021	deck	
+r14100305	deck	
+r16006434	deck	inside the loop
+r17373477	no	building site on the photo
+w48910227	deck	
+w112642545	deck	
+w112642556	deck	
+w112642619	deck	
+w200854715	deck	
+w217936933	deck	
+w239151507	deck	
+w239151508	deck	
+w313206997	deck	
+w313206999	deck	
+w313207030	deck	
+w322161284	deck	
+w322173625	deck	
+w322277873	deck	inside the loop
+w322278588	deck	inside the loop
+w322403355	deck	
+w322994563	deck	
+w322994564	deck	
+w322994566	deck	
+w322998366	deck	
+w324522102	no	a sports field on its top
+w334390588	deck	
+w334498990	deck	
+w429945019	deck	
+w429945028	deck	
+w432929180	deck	
+w438333596	deck	
+w479385066	deck	
+w479385067	deck	
+w479385076	deck	
+w479814538	deck	
+w491512216	deck	
+w500204486	deck	inside the loop
+w516183920	deck	
+w516686210	deck	
+w527284073	deck	
+w527284074	deck	
+w527284075	deck	
+w527284078	deck	
+w527284096	deck	
+w527284097	deck	
+w527284100	deck	
+w527284105	deck	
+w527337475	deck	
+w527414921	deck	
+w527414924	deck	
+w539938950	deck	
+w544681127	no	outside the photo's cover
+w544932418	deck	
+w545073543	deck	
+w545073544	deck	
+w545542731	deck	
+w553098376	deck	
+w553360563	data	no cars, no stall lines to see, levels or a driveway mapped
+w557693892	deck	
+w559470593	deck	
+w583520215	deck	
+w603984620	deck	
+w604030732	deck	
+w612079419	deck	
+w634223845	deck	
+w672881640	deck	
+w715062090	deck	inside the loop
+w758821737	deck	
+w762574229	data	outside the photo's cover, levels or a driveway mapped
+w765236948	deck	
+w773660172	deck	
+w785966396	deck	
+w834013541	deck	
+w834013546	deck	
+w834823068	deck	
+w835871835	deck	
+w835871836	deck	
+w835871842	deck	
+w835871845	deck	
+w835871848	deck	
+w835878221	deck	
+w835884598	deck	
+w835884613	deck	
+w835893614	deck	
+w835903237	deck	
+w836481290	deck	
+w836535410	deck	
+w836963225	deck	
+w836963263	deck	
+w836963284	deck	
+w836963292	deck	
+w836963293	deck	
+w837202789	deck	
+w837202790	deck	
+w837202793	deck	
+w837202795	deck	
+w837208991	deck	
+w837208992	deck	
+w837208994	deck	
+w837213202	deck	
+w837220097	deck	
+w837220100	deck	
+w837220106	deck	
+w837220108	deck	
+w838387367	deck	
+w838673861	deck	
+w838673883	deck	
+w838673935	deck	
+w838831185	deck	
+w848186129	deck	
+w848197340	deck	
+w849315315	deck	
+w849315317	deck	
+w849315324	deck	
+w857388590	deck	
+w859006709	deck	
+w859484331	deck	
+w859484337	deck	
+w866712131	deck	
+w871683426	deck	
+w871683427	deck	
+w875274991	deck	
+w875274994	deck	
+w877588767	deck	
+w881402488	deck	
+w883990016	deck	
+w922896416	deck	
+w930763881	deck	
+w930853151	deck	
+w990903148	deck	
+w1003203460	deck	
+w1018784558	deck	
+w1024112216	deck	inside the loop
+w1026584924	no	another building or yard on the photo
+w1047699837	deck	inside the loop
+w1050156612	deck	
+w1051865680	deck	
+w1054839231	deck	
+w1056766712	deck	
+w1058727941	deck	
+w1058727950	deck	
+w1059935588	deck	
+w1059948260	deck	
+w1059950829	deck	
+w1059953125	deck	
+w1059956509	deck	
+w1063103097	deck	
+w1066790147	deck	
+w1089922225	deck	
+w1089922276	deck	
+w1090311654	deck	
+w1090855235	deck	
+w1091930451	deck	
+w1091932381	deck	
+w1091935290	deck	
+w1092454777	no	open parking lot on the photo
+w1092454779	deck	
+w1092454782	deck	
+w1093040560	deck	
+w1097137387	deck	
+w1098700546	deck	
+w1098700556	deck	
+w1099470519	deck	
+w1104993455	deck	
+w1105061515	deck	
+w1120853062	deck	
+w1121516894	deck	
+w1121516907	deck	
+w1121516921	deck	
+w1121520415	deck	
+w1122310552	deck	
+w1128687561	deck	
+w1128756634	deck	
+w1128786404	deck	
+w1128862247	deck	
+w1129704625	deck	
+w1133258018	deck	
+w1133267812	deck	
+w1133595033	deck	
+w1137410551	deck	
+w1137418617	deck	
+w1137423603	deck	
+w1137749331	deck	
+w1152270869	deck	
+w1152273798	deck	
+w1152303666	deck	
+w1152303674	deck	
+w1152303704	deck	
+w1152305679	deck	
+w1152442997	deck	
+w1153637111	deck	
+w1153637112	deck	
+w1153770729	deck	
+w1153770748	deck	
+w1153770749	deck	
+w1153864430	deck	
+w1154167242	deck	
+w1154167296	deck	
+w1154167297	deck	
+w1155582455	deck	
+w1155582509	deck	
+w1155937983	deck	
+w1155938035	deck	
+w1155942716	deck	
+w1155942768	deck	
+w1156989606	deck	
+w1159224465	deck	
+w1159224466	deck	
+w1162337616	deck	
+w1190648650	deck	
+w1221610331	deck	
+w1226569881	deck	
+w1234690165	deck	
+w1234690171	deck	
+w1234692018	deck	
+w1246231771	no	building site on the photo
+w1257897875	no	building site on the photo
+w1265697851	no	another building or yard on the photo
+w1266264433	no	no cars, no stall lines to see
+w1285775395	data	building site on the photo, levels or a driveway mapped
+w1288144160	no	another building or yard on the photo
+w1295551230	deck	
+w1309946787	data	building site on the photo, levels or a driveway mapped
+w1309952236	no	building site on the photo
+w1309953387	no	building site on the photo
+w1322432222	deck	
+w1324597525	deck	
+w1343842930	deck	
+w1343842932	deck	
+w1348128232	data	building site on the photo, levels or a driveway mapped
+w1351490868	deck	inside the loop
+w1360490175	no	another building or yard on the photo
+w1388432893	no	building site on the photo
+w1392196152	data	building site on the photo, levels or a driveway mapped
+w1393414025	no	building site on the photo
+w1409279375	deck	
+w1410281976	data	building site on the photo, levels or a driveway mapped
+w1429881035	deck	
+w1430326680	data	building site on the photo, levels or a driveway mapped
+w1443779505	no	another building or yard on the photo
+w1443784987	no	another building or yard on the photo
+w1443784988	no	another building or yard on the photo
+w1443786798	no	another building or yard on the photo
+w1443786801	no	open parking lot on the photo
+w1446411974	no	open parking lot on the photo
+w1447298379	no	another building or yard on the photo
+w1448540262	data	building site on the photo, levels or a driveway mapped
+w1462454763	no	building site on the photo
+w1465163353	deck	
+w1498136227	deck	
+w1498303639	deck	
+w1498375026	no	open parking lot on the photo
+w1516637384	deck	
+w1516637435	deck	
+w1516637470	deck	
+w1545468479	data	building site on the photo, levels or a driveway mapped
+w1558950205	deck	

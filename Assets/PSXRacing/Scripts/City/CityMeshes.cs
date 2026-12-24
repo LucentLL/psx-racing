@@ -451,7 +451,10 @@ namespace PSXRacing.City
             /// way), four surfaces each. Last, so no slot moves; empty with the lane plan off, and until the kit is rebuilt such a
             /// road wears the four-lane material (CityWorld.MatFor).</summary>
             RoadYFirst,
-            COUNT = RoadYFirst + (RoadProfiles.ProfileCount - RoadProfiles.SecondCount) * SurfaceCount,
+            /// <summary>THE PARKING DECKS (decks2-1224, CityMeshes.DeckFronts.cs; PSX_CITY_DECKKIT): what stands behind a deck's openings
+            /// and on its open top, PSX/DeckRoom. Its vertices carry their place in the deck's plan, not a texture's.</summary>
+            DeckRoom = RoadYFirst + (RoadProfiles.ProfileCount - RoadProfiles.SecondCount) * SurfaceCount,
+            COUNT,
         }
 
         /// <summary>A driving surface's slot. The first RoadProfiles.BaseCount profiles and the junction slab
@@ -483,7 +486,7 @@ namespace PSXRacing.City
                 return true;
             }
             int ry = slot - (int)Slot.RoadYFirst;
-            if (ry >= 0 && slot < (int)Slot.COUNT)
+            if (ry >= 0 && slot < (int)Slot.DeckRoom)
             {
                 profile = RoadProfiles.SecondCount + ry / SurfaceCount; surf = ry % SurfaceCount;
                 return true;
@@ -1413,6 +1416,8 @@ namespace PSXRacing.City
             if (HouseRoofTintOn) b[(int)Slot.RoofTiles].col = new List<Color32>(512);   // HOUSES ROUND 3: shingle tones (alpha 255 = a house roof)
             b[(int)Slot.HouseDetail].col = new List<Color32>(512);
             b[(int)Slot.HouseShingle].col = new List<Color32>(512);   // SMALL BUILDINGS 2: the shingle tones (as RoofTiles)   // SMALL BUILDINGS 2: siding / trim / door colour (PSX/Lit _HouseTint)
+            b[(int)Slot.DeckRoom].col = new List<Color32>(64);   // THE PARKING DECKS (PSX/DeckRoom's vertex data)
+            b[(int)Slot.DeckRoom].fac = new List<Vector4>(64);
             return b;
         }
 
@@ -2669,6 +2674,7 @@ namespace PSXRacing.City
             Slot.FacadeTower, Slot.FacadeMid, Slot.FacadeBrick, Slot.Shops,
             Slot.FacadeGlass, Slot.FacadeHouse, Slot.RoofTiles, Slot.RoofFlat,
             Slot.Crown, Slot.HousePaint, Slot.HouseDetail, Slot.HouseShingle,
+            Slot.DeckRoom,
         };
 
         /// <summary>Every driving surface plus the structural concrete, in slot
@@ -12857,6 +12863,9 @@ namespace PSXRacing.City
                 // ground - the land between the eye and uptown is not drawn
                 // out there, and its base must never hang over the horizon
                 if (skylineBuild) y0 -= proxyBuild ? ProxySkirtM : SkylineSkirtM;
+                // THE PARKING DECKS (CityMeshes.DeckFronts.cs, PSX_CITY_DECKKIT): a room behind its openings and an open top
+                if (DeckKitOn && gf.deck > 0 && hero < 0 && f.minH <= 0.05f && DfEmit(map, trims, tm, fi, f, fitPoly, y0, floorP, top))
+                { AuditFoot(fi, 0, fitPoly, floorP, floorP, top, false); EndFacade(); tm.footprintCount++; return; }
 
                 // Uptown B1: towers, midrises and brick blocks all wear the
                 // facade atlas (one material), each in its own look and tint

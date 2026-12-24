@@ -1,0 +1,519 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing.City
+{
+    // ======================================================================
+    //  EVERY PARKING DECK OF THE CITY (decks2-1224, 2026-12-24; PSX_CITY_DECKKIT=1)
+    //
+    //  The owner: "the underground parking deck assets can be used for the
+    //  above ground parking decks in the game too". The ground floors' table
+    //  (CityGroundFloors.Data.cs) knows the decks within 1.9 km of the Square,
+    //  and GfBegin dresses only what stands inside the freeway loop: there a
+    //  deck was columns and parapets before flat dark grey, and everywhere
+    //  else - 254 of 296 - a brick block or a row of shops.
+    //  CityDeckFronts.Data.cs lists them all, each looked at on the overhead
+    //  photo first (tools/city/deck_photo.tsv).
+    //
+    //  WHAT STANDS HERE NOW. The parapets, columns and spandrels are real
+    //  geometry at the wall, as before. The quad behind an opening is in the
+    //  slot DeckRoom: PSX/DeckRoom traces what the eye sees inside, in the
+    //  deck's own plan (PSXDeckRoom.cginc), so two walls look into one room.
+    //  The top is an open parking floor with its stalls (the same shader),
+    //  a parapet, poles, a stair tower and a few of the lots' parked cars.
+    //
+    //  OFF: no footprint is touched and nothing is drawn into the slot.
+    // ======================================================================
+    public static partial class CityMeshes
+    {
+        /// <summary>PSX_CITY_DECKKIT: "1" on, "0" off, unset <see cref="DeckKitDefault"/>. The bake and the player must agree
+        /// (CityTileCache.Settings), so the build that ships it turns the default on.</summary>
+        const bool DeckKitDefault = false;
+        static bool DfEnv(string k, bool def) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? def : v == "1"; }
+        public static bool DeckKitOn = DfEnv("PSX_CITY_DECKKIT", DeckKitDefault);
+        /// <summary>For comparing only: "0" leaves the decks outside the freeway loop as they were.</summary>
+        public static bool DeckKitOutside = DfEnv("PSX_CITY_DECKKIT_OUT", true);
+
+        static CityMap dfMap, dfApplied;
+        static Dictionary<int, int> dfRowOf;             // building -> its row in DfDecks
+        static Dictionary<int, List<Vector2>> dfDoorsOf;
+        const int DfRow = 4;                             // x, z, covered storeys, 1 a deck / 0 left as it was
+
+        static void DfData(CityMap map)
+        {
+            if (dfMap == map && dfRowOf != null) return;
+            var rows = new Dictionary<int, int>(); var doors = new Dictionary<int, List<Vector2>>();
+            for (int i = 0; i + DfRow - 1 < DfDecks.Length; i += DfRow)
+            {
+                int b = GfBuildingAt(map, new Vector2(DfDecks[i], DfDecks[i + 1]), 0f);
+                if (b >= 0 && !rows.ContainsKey(b)) rows[b] = i / DfRow;
+            }
+            for (int i = 0; i + 1 < DfDoors.Length; i += 2)
+            {
+                var p = new Vector2(DfDoors[i], DfDoors[i + 1]);
+                int b = GfBuildingAt(map, p, 3f);
+                if (b < 0 || !rows.ContainsKey(b)) continue;
+                if (!doors.TryGetValue(b, out var l)) doors[b] = l = new List<Vector2>(2);
+                l.Add(p);
+            }
+            dfRowOf = rows; dfDoorsOf = doors; dfMap = map;
+        }
+
+        /// <summary>What the last DfApply did (the census, the bake's log).</summary>
+        public static string DeckFrontReport = "";
+
+        /// <summary>Once a map, after the corrected heights and before anything reads a class (CityBuildings.Precompute): a listed deck
+        /// stops being a shop or an office - its height from its storeys, no pack tower on its lot. The ground round it (walks, kerbs, lots)
+        /// goes on reading the building as it was: a class never moves a road.</summary>
+        public static void DfApply(CityMap map)
+        {
+            if (!DeckKitOn || dfApplied == map) return;
+            GfData(map); DfData(map);
+            dfApplied = map;
+            var fs = map.footprints;
+            int loop = 0, outside = 0, drive = 0, no = 0, set = 0;
+            foreach (var kv in dfRowOf)
+            {
+                int b = kv.Key, r = kv.Value * DfRow;
+                var f = fs[b];
+                if (DfDecks[r + 3] < 0.5f) { no++; continue; }
+                var d = CityDecks.ForFootprint(b);
+                if (d != null && CityDecks.Solve(map, d)) { drive++; continue; }
+                bool inLoop = CityPoles.Uptown(map, f.centre);
+                if (!inLoop && !DeckKitOutside) continue;
+                if (f.landmark != 0 || f.replaced) { no++; continue; }
+                f.deck = (byte)Mathf.Clamp((int)DfDecks[r + 2], 1, 14);
+                if (inLoop) { loop++; continue; }          // (inside the loop its height is the map's own, and it is a deck already)
+                outside++;
+                f.noSwap = true;
+                if (f.hidden) continue;                    // (drawn by its parts, each its own height)
+                if (f.wasStyle == 255) f.wasStyle = f.style;
+                float h = f.deck * DeckLevelM + DeckParapetM;
+                if (Mathf.Abs(h - f.h) > 0.05f) { f.h = h; set++; }
+                f.style = 2; f.roof = 0; f.roofH = 0f; f.gable = false;
+            }
+            DeckFrontReport = $"parking decks: {loop} fronts inside the loop, {outside} outside it ({set} heights set), {drive} drivable, {no} left as they were";
+            Debug.Log("[City] " + DeckFrontReport);
+        }
+
+        /// <summary>The census of the city's decks (Editor/DeckKitSim.cs): a line a mapped deck.</summary>
+        public static IEnumerable<(int row, Vector2 at, int levels, int bld, bool loop, bool front, bool drivable, string why)> DeckRows(CityMap map)
+        {
+            GfData(map); DfData(map);
+            for (int i = 0; i + DfRow - 1 < DfDecks.Length; i += DfRow)
+            {
+                var p = new Vector2(DfDecks[i], DfDecks[i + 1]);
+                int b = GfBuildingAt(map, p, 0f);
+                if (b < 0) { yield return (i / DfRow, p, (int)DfDecks[i + 2], -1, false, false, false, "no building stands here in the game"); continue; }
+                var d = CityDecks.ForFootprint(b);
+                bool drive = d != null && CityDecks.Solve(map, d);
+                bool loop = CityPoles.Uptown(map, map.footprints[b].centre);
+                bool front = map.footprints[b].deck > 0 || (loop && gfKindOf.TryGetValue(b, out byte k) && k == GfDeck);
+                yield return (i / DfRow, p, (int)DfDecks[i + 2], b, loop, front, drive, d != null ? d.why : DfDecks[i + 3] < 0.5f ? "not a deck on the photo" : "");
+            }
+        }
+
+        // ------------------------------------------------------------------
+        //  THE DECK'S FRAME (PSXDeckRoom.cginc's DrMake: the same rules)
+        // ------------------------------------------------------------------
+        const float DrModuleM = 18f, DrBayM = 8.5f, DrStallM = 2.74f, DfVoidIn = 0.30f, DfProud = 0.12f, DfWallT = 0.20f;
+        const byte DrRoom = 0, DrTop = 1, DrInside = 2, DrLens = 3;
+        static Vector2 dfC, dfU, dfV;
+        static float dfHu, dfHv, dfLh, dfFloor, dfBay, dfMod, dfRoofY, dfAng;
+        static int dfNm, dfLevels;
+        static uint dfHash;
+        static Bucket DfBk => buckets[(int)Slot.DeckRoom];
+
+        /// <summary>How the counts of a tile's decks came out (the build's log, the cost check).</summary>
+        public static class DeckKitStats { public static int decks, walls, plain, mouths, cars, poles, far; public static void Reset() { decks = walls = plain = mouths = cars = poles = far = 0; } }
+
+        /// <summary>Hand the quads added since <paramref name="v0"/> their place in the deck's plan (PSX/DeckRoom's vertex data).</summary>
+        static void DfStamp(int v0, byte kind)
+        {
+            var bk = DfBk;
+            var tint = new Color32((byte)Mathf.Clamp(Mathf.RoundToInt((dfLh - 2.5f) / 1.5f * 255f), 0, 255), (byte)dfLevels, (byte)(dfHash >> 9 & 255u), kind);
+            for (int i = v0; i < bk.v.Count; i++)
+            {
+                var p = bk.v[i];
+                var rel = new Vector2(p.x + gfTm.origin.x, p.z + gfTm.origin.z) - dfC;
+                bk.uv[i] = new Vector2(Vector2.Dot(rel, dfU), Vector2.Dot(rel, dfV));
+                bk.fac[i] = new Vector4((p.y - dfFloor) / dfLh, dfHu, dfHv, dfAng);
+                bk.col[i] = tint;
+            }
+        }
+
+        static void DfFront(float s0, float s1, float o, float y0, float y1, byte kind, bool back = false)
+        {
+            if (s1 - s0 < 0.02f || y1 - y0 < 0.02f) return;
+            int v0 = DfBk.v.Count;
+            DfBk.Wall(GP(s0, o, 0f), GP(s1, o, 0f), y0, y1, back ? -gfN : gfN, 0f, 1f, 0f, 1f);
+            DfStamp(v0, kind);
+        }
+        static void DfSide(float s, float o0, float o1, float y0, float y1, int facing, byte kind)
+        {
+            if (Mathf.Abs(o1 - o0) < 0.02f || y1 - y0 < 0.02f) return;
+            int v0 = DfBk.v.Count;
+            DfBk.Wall(GP(s, o0, 0f), GP(s, o1, 0f), y0, y1, gfD * facing, 0f, 1f, 0f, 1f);
+            DfStamp(v0, kind);
+        }
+        static void DfFlat(float s0, float s1, float o0, float o1, float y, bool up, byte kind)
+        {
+            if (s1 - s0 < 0.02f || Mathf.Abs(o1 - o0) < 0.02f) return;
+            int v0 = DfBk.v.Count; var z = Vector2.zero;
+            Vector3 a = GP(s0, o0, y), b = GP(s1, o0, y), c = GP(s1, o1, y), d = GP(s0, o1, y);
+            if (up) DfBk.Up(a, b, c, d, z, z, z, z); else DfBk.Down(a, b, c, d, z, z, z, z);
+            DfStamp(v0, kind);
+        }
+
+        // the fronts' three families (the photographs of Charlotte's decks): precast panels, poured concrete, brick with precast bands
+        const int DfPrecast = 0, DfPoured = 1, DfBrick = 2;
+        static int dfType; static bool dfPiers;
+        static Vector3 dfStone; static Color32 dfBrickTint; static int dfBrickKind;
+        static float DfDrop => dfType == DfPoured ? DeckSlabM : 0.50f;       // how far a spandrel hangs under its floor
+
+        static void DfLook()
+        {
+            uint h = dfHash;
+            int q = (int)(h % 20u);
+            dfType = q < 9 ? DfPrecast : q < 13 ? DfPoured : DfBrick;
+            dfPiers = (h >> 5 & 3u) == 0u && dfType != DfPoured;
+            int p = (int)(h >> 7 & 3u);
+            dfStone = dfType == DfPoured ? (p < 2 ? new Vector3(0.95f, 0.95f, 0.96f) : new Vector3(0.84f, 0.83f, 0.80f))
+                    : p == 0 ? new Vector3(1.30f, 1.27f, 1.20f) : p == 1 ? new Vector3(1.12f, 1.03f, 0.89f) : p == 2 ? new Vector3(1.42f, 1.41f, 1.37f) : new Vector3(1.20f, 1.13f, 1.03f);
+            dfBrickKind = (h >> 11 & 3u) == 0u ? HmOld : HmNew;
+            var pal = dfBrickKind == HmOld ? HmOldTints : HmNewTints;
+            dfBrickTint = HmTint(pal[(int)((h >> 13) % (uint)pal.Length)] * 1.2f);
+        }
+        static readonly Vector3 DfBrickStone = new Vector3(0.84f, 0.47f, 0.38f);   // the brick's tone on the plain stone (a far copy, or no brick pack)
+
+        /// <summary>
+        /// One deck into the buckets (EmitFootprint). False: not a deck, or one this cannot draw (the caller draws its building).
+        /// <paramref name="poly"/> its walls as fitted, <paramref name="y0"/> their sunk foot, <paramref name="floor"/> its lowest floor,
+        /// <paramref name="top"/> its parapet's top.
+        /// </summary>
+        static bool DfEmit(CityMap map, Trims trims, TileMeshes tm, int fi, CityMap.Footprint f, List<Vector2> poly, float y0, float floor, float top)
+        {
+            int b = GfBuilding(map, fi);
+            var bf = map.footprints[b];
+            if (!DeckKitOn || bf.deck == 0 || poly.Count < 3 || top - floor < 3.4f) return false;
+            // the frame: the footprint's own box, whole storeys to the open top
+            dfC = f.centre; dfU = f.u.sqrMagnitude > 0.5f ? f.u : Vector2.right; dfV = new Vector2(-dfU.y, dfU.x);
+            dfHu = Mathf.Max(2f, f.hu); dfHv = Mathf.Max(2f, f.hv); dfAng = Mathf.Atan2(dfU.y, dfU.x);
+            float rise = top - floor - DeckParapetM;
+            dfLevels = f.part || bf.deck * 3.9f < rise || bf.deck * 2.75f > rise ? Mathf.Max(1, Mathf.RoundToInt(rise / DeckLevelM)) : bf.deck;
+            dfLh = rise / dfLevels;
+            if (dfLh < 2.55f || dfLh > 3.95f) return false;
+            dfFloor = floor; dfRoofY = floor + rise;
+            dfBay = 2f * dfHu / Mathf.Max(1f, Mathf.Floor(2f * dfHu / DrBayM + 0.5f));
+            dfNm = Mathf.Max(1, Mathf.FloorToInt(2f * dfHv / DrModuleM + 0.5f)); dfMod = 2f * dfHv / dfNm;
+            dfHash = FacadeHash(bf.centre + new Vector2(-4.4f, 9.1f));
+            DfLook();
+            // the ground floors' own state: their quads, their entrance and their street are used here too
+            gfMap = map; gfTrims = trims; gfTm = tm; gfBid = b; gfKind = GfDeck; gfPlace = -1; gfHash = dfHash;
+            gfFloor = floor; gfY0 = y0; gfTop = top; gfSplit = gfSplitOld = floor + Mathf.Max(dfLh, 3.6f); gfTall = false; gfActive = false;
+            gfPoly.Clear(); gfPoly.AddRange(poly);
+            var keep = Bucket.Tint; bool keepOn = Bucket.FacOn, keepNc = Bucket.NoCollide; int keepLook = facLook; float keepV0 = gfV0;
+            gfV0 = floor; gfGrain = 1f; gfPartsBits = 0; gfDarkUv = false;
+            try
+            {
+                Bucket.FacOn = false; Bucket.NoCollide = false;
+                if (skylineBuild) { DfFar(poly, y0, top); DeckKitStats.far++; return true; }
+                GfData(map); DfData(map);
+                int n0 = poly.Count, doorWall = DfDoorWall(poly, b, out float doorAt);
+                for (int i = 0; i < n0; i++)
+                {
+                    Vector2 a = poly[i], c = poly[(i + 1) % n0];
+                    float len = Vector2.Distance(a, c);
+                    if (len < 0.05f) continue;
+                    gfA = a; gfD = (c - a) / len; gfN = new Vector2(gfD.y, -gfD.x); gfLen = len;
+                    bool convexB = CornerKind(a, c, poly[(i + 2) % n0]) == 1;
+                    DfWall(y0, top, convexB, i == doorWall, doorAt);
+                }
+                DfRoof(poly, b);
+                DeckKitStats.decks++;
+                return true;
+            }
+            finally
+            {
+                Bucket.Tint = keep; Bucket.FacOn = keepOn; Bucket.NoCollide = keepNc; facLook = keepLook; gfDarkUv = false; gfV0 = keepV0;
+            }
+        }
+
+        /// <summary>The wall with the entrance and where on it: a mapped driveway's, else the longest wall on a street, else on open ground.</summary>
+        static int DfDoorWall(List<Vector2> poly, int b, out float at)
+        {
+            at = 0f; int best = -1; float bd = 4f; int n0 = poly.Count;
+            if (dfDoorsOf.TryGetValue(b, out var doors))
+                foreach (var q in doors)
+                    for (int i = 0; i < n0; i++)
+                    {
+                        Vector2 a = poly[i], c = poly[(i + 1) % n0]; float len = Vector2.Distance(a, c);
+                        if (len < DeckDoorW + 1.6f) continue;
+                        float dd = RoadsideOccupancy.DistToSeg(q, a, c);
+                        if (dd < bd) { bd = dd; best = i; at = Vector2.Dot(q - a, (c - a) / len); }
+                    }
+            if (best >= 0) return best;
+            float score = 0f;
+            for (int i = 0; i < n0; i++)
+            {
+                Vector2 a = poly[i], c = poly[(i + 1) % n0]; float len = Vector2.Distance(a, c);
+                if (len < DeckDoorW + 1.6f) continue;
+                var n = new Vector2(c.y - a.y, a.x - c.x) / len;
+                bool street = GfStreet(a, c, n, out _, out _, out _, out _);
+                if (!street && !gfMap.FootprintClear((a + c) * 0.5f + n * 4f, 3f)) continue;
+                float s = len * (street ? 4f : 1f);
+                if (s > score) { score = s; best = i; at = len * 0.5f; }
+            }
+            return best;
+        }
+
+        /// <summary>Does another building as tall as this deck stand against the whole of this wall (the flats wrapped round it)?</summary>
+        static bool DfCovered()
+        {
+            for (int q = 0; q < 3; q++)
+            {
+                var p = GW(gfLen * (q == 0 ? 0.12f : q == 1 ? 0.5f : 0.88f), 0.9f);
+                if (gfMap.FootprintClear(p, 0.05f)) return false;
+                int o = GfBuildingAt(gfMap, p, 0f);
+                if (o < 0 || o == gfBid || gfMap.footprints[o].h < gfTop - gfFloor - 0.6f) return false;
+            }
+            return true;
+        }
+
+        /// <summary>A band of the front - a floor's spandrel, the parapet - over [s0, s1], proud of the columns.</summary>
+        static void DfSpandrel(float s0, float s1, float ya, float yb, bool endB, bool under, bool sill)
+        {
+            const float cap = 0.14f;
+            bool brick = dfType == DfBrick;
+            float e1 = endB ? s1 + DfProud : s1;
+            if (brick && HmReady())
+            {
+                Bucket.Tint = dfBrickTint;
+                HmPlain(gfTm, dfBrickKind, GW(s0, DfProud), GW(e1, DfProud), ya, yb - cap, gfN, dfFloor, s0);
+                if (endB) HmPlain(gfTm, dfBrickKind, GW(e1, DfProud), GW(e1, 0f), ya, yb - cap, gfD, dfFloor, e1);
+            }
+            else
+            {
+                GfStone(brick ? DfBrickStone : dfStone);
+                GfFront(s0, e1, DfProud, ya, brick ? yb - cap : yb);
+                if (endB) GfSide(e1, DfProud, 0f, ya, brick ? yb - cap : yb, 1);
+            }
+            GfStone(dfStone);
+            if (brick)
+            {
+                // the precast cap: 3 cm proud of the brick, so its edge draws a line at every floor
+                GfFront(s0, e1, DfProud + 0.03f, yb - cap, yb);
+                GfFlat(s0, e1, DfProud, DfProud + 0.03f, yb - cap, false);
+                if (endB) GfSide(e1, DfProud + 0.03f, 0f, yb - cap, yb, 1);
+            }
+            if (sill) GfFlat(s0, e1, brick ? DfProud + 0.03f : DfProud, -DfVoidIn, yb, true);
+            if (under) { Bucket.NoCollide = true; GfFlat(s0, e1, DfProud, -DfVoidIn, ya, false); Bucket.NoCollide = false; }
+        }
+
+        static void DfWall(float y0, float top, bool convexB, bool wantDoor, float doorAt)
+        {
+            float len = gfLen;
+            gfDarkUv = false;
+            if (len < 1.6f || DfCovered())
+            {
+                GfStone(dfType == DfBrick ? DfBrickStone : dfStone);
+                GfFront(0f, len, 0f, y0, top);
+                GfFront(0f, len, -DfWallT, dfRoofY, top, true);
+                GfFlat(0f, len, 0f, -DfWallT, top, true);
+                DeckKitStats.plain++;
+                return;
+            }
+            DeckKitStats.walls++;
+            // the entrance: high enough over the ground in front of it
+            bool door = false; float dm = 0f;
+            float head = dfFloor + dfLh - DfDrop;
+            if (wantDoor && len >= DeckDoorW + 1.6f)
+            {
+                dm = Mathf.Clamp(doorAt, DeckDoorW * 0.5f + 0.7f, len - DeckDoorW * 0.5f - 0.7f);
+                if (GfStreet(gfA, gfA + gfD * len, gfN, out int ei, out float arc, out gfOff, out gfDress)) gfRoadYm = gfMap.edges[ei].YAt(arc);
+                else { var p = GW(dm, 1.5f); gfRoadYm = CityElevation.GroundY(gfMap, p.x, p.y) - 0.30f; gfOff = 6f; gfDress = DressNone; }
+                gfRoadY0 = gfRoadY1 = gfRoadYm;
+                door = head - GfFloorAt(dm, 1f) > 2.25f && GfInside(dm, -3.3f);
+            }
+            float d0 = dm - DeckDoorW * 0.5f, d1 = dm + DeckDoorW * 0.5f;
+            // the rooms behind the openings
+            bool deep = GfInside(len * 0.5f, -DfVoidIn - 0.3f);
+            float vin = deep ? DfVoidIn : 0.05f;
+            if (door) { DfFront(0f, d0, -vin, y0, dfRoofY, DrRoom); DfFront(d1, len, -vin, y0, dfRoofY, DrRoom); DfFront(d0, d1, -vin, head, dfRoofY, DrRoom); }
+            else DfFront(0f, len, -vin, y0, dfRoofY, DrRoom);
+            // the columns, and on some decks piers standing before the bands
+            int nc = Mathf.Max(1, Mathf.RoundToInt(len / DeckColPitchM));
+            float cw = len / nc;
+            for (int k = 0; k <= nc; k++)
+            {
+                float cs = k * cw;
+                float s0 = Mathf.Max(0f, cs - DeckColW * 0.5f), s1 = Mathf.Min(len, cs + DeckColW * 0.5f);
+                if (door && s1 > d0 - 0.3f && s0 < d1 + 0.3f)
+                {
+                    if (cs < dm) { s1 = d0; s0 = d0 - DeckColW; } else { s0 = d1; s1 = d1 + DeckColW; }
+                    if (s0 < 0f || s1 > len) continue;
+                }
+                GfStone(dfStone * 0.92f);
+                GfFront(s0, s1, 0f, y0, dfRoofY);
+                if (k > 0) GfSide(s0, 0f, -vin, y0, dfRoofY, -1);
+                if (k < nc) GfSide(s1, 0f, -vin, y0, dfRoofY, 1);
+                if (dfPiers && k > 0 && k < nc) { GfStone(dfStone); GfBox(s0, s1, DfProud, DfProud + 0.22f, y0, top + 0.10f, 1 | 4 | 8 | 16); }
+            }
+            // the bands
+            for (int k = 0; k <= dfLevels; k++)
+            {
+                float fy = dfFloor + k * dfLh;
+                float ya = k == 0 ? y0 : fy - DfDrop, yb = k == dfLevels ? top : (k == 0 ? GfDeckSill(len) : fy) + DeckParapetM;
+                if (k == 0) yb = Mathf.Min(yb, dfFloor + dfLh - DfDrop - 0.5f);
+                bool sill = k < dfLevels;
+                if (door && k == 0) { DfSpandrel(0f, d0, ya, yb, false, false, sill); DfSpandrel(d1, len, ya, yb, convexB, false, sill); }
+                else DfSpandrel(0f, len, ya, yb, convexB, k > 0, sill);
+            }
+            // the top's parapet: its back and its cap
+            GfStone(dfStone * 0.95f);
+            GfFront(0f, len, -DfWallT, dfRoofY, top, true);
+            GfFlat(0f, convexB ? len + DfProud : len, dfType == DfBrick ? DfProud + 0.03f : DfProud, -DfWallT, top, true);
+            if (door) DfMouth(d0, d1, dm, head);
+        }
+
+        /// <summary>The entrance: two lanes into the room behind them, bollards at the jambs, the clearance bar, a tube's light, the blade sign.</summary>
+        static void DfMouth(float d0, float d1, float dm, float yHead)
+        {
+            float gy = GfFloorAt(dm, 1.0f) - 0.02f;
+            float deep = 6.0f;
+            while (deep > 1.0f && !(GfInside(dm, -deep - 0.3f) && GfInside(d0 + 0.3f, -deep - 0.3f) && GfInside(d1 - 0.3f, -deep - 0.3f))) deep -= 1.0f;
+            DfFlat(d0, d1, 0f, -deep, gy, true, DrInside);
+            // (its sides and its back are the deck itself: the eye goes on through them)
+            DfSide(d0, 0f, -deep, gfY0, yHead, 1, DrRoom);
+            DfSide(d1, 0f, -deep, gfY0, yHead, -1, DrRoom);
+            DfFront(d0, d1, -deep, gfY0, yHead, DrRoom);
+            Bucket.NoCollide = true;
+            DfFlat(d0, d1, -DfVoidIn, -deep, yHead, false, DrInside);
+            Bucket.NoCollide = false;
+            gfDarkUv = false; GfStone(dfStone * 0.8f);
+            GfFront(d0, d1, 0f, gfY0, gy);
+            gfDarkUv = true; GfDark(new Vector3(1.90f, 1.62f, 0.30f));   // (yellow posts: the red ones belong to one store chain)
+            Bucket.NoCollide = RaceRunOff.Inside(gfMap, gfTrims, GW(dm, 0.4f));
+            foreach (float s in new[] { d0 + 0.25f, dm, d1 - 0.25f }) GfBox(s - 0.09f, s + 0.09f, 0.25f, 0.43f, gy - 0.3f, gy + 1.05f, 1 | 2 | 4 | 8 | 16);
+            Bucket.NoCollide = true;
+            gfDarkUv = false; GfMetal(new Vector3(1.90f, 1.55f, 0.40f));
+            float by = Mathf.Min(gy + 2.15f, yHead - 0.25f);
+            GfBox(d0 + 0.5f, d1 - 0.5f, 0.10f, 0.22f, by, by + 0.14f, 1 | 2 | 16 | 32);
+            Bucket.NoCollide = false;
+            var lampAt = GP(dm, -0.8f, yHead - 0.08f);
+            gfTm.lamps.Add(new Lamp { foot = new Vector3(lampAt.x, gy, lampAt.z), head = lampAt, height = yHead - 0.08f - gy, kind = LampDeck, breakaway = true });
+            GfBlade(d1 + DeckColW * 0.5f + 0.2f, gy + 3.4f, "PARK", DarkRed, true);
+            DeckKitStats.mouths++;
+        }
+
+        /// <summary>The open top: the floor with its stalls, the ramp's wall, the poles (where PSX/DeckRoom lights them), a stair tower, parked cars.</summary>
+        static void DfRoof(List<Vector2> poly, int b)
+        {
+            int v0 = DfBk.v.Count;
+            EarcutInto(DfBk, poly, dfRoofY, gfTm.origin, 1f);
+            DfStamp(v0, DrTop);
+            // the deck's own axes as a wall frame: s along it, o across it (o = -z of the plan)
+            gfA = dfC; gfD = dfU; gfN = -dfV; gfLen = 2f * dfHu;
+            var inPoly = gfPoly;
+            bool In(float x, float z, float m) => PolyContains(inPoly, GW(x - m, -z - m)) && PolyContains(inPoly, GW(x + m, -z - m)) && PolyContains(inPoly, GW(x - m, -z + m)) && PolyContains(inPoly, GW(x + m, -z + m));
+            // the ramp down: a wall along the middle line
+            float zl = (Mathf.Floor(dfNm * 0.5f + 0.01f) - dfNm * 0.5f) * dfMod;
+            if (dfNm > 1 && dfHu > 18f)
+            {
+                float a = -0.55f * dfHu, c = 0.30f * dfHu;
+                if (In(a, zl, 0.4f) && In(c, zl, 0.4f) && In(0f, zl, 0.4f)) { GfStone(dfStone * 0.9f); GfBox(a, c, -zl - 0.10f, -zl + 0.10f, dfRoofY, dfRoofY + 1.0f, 1 | 2 | 4 | 8 | 16); }
+            }
+            // the poles: every third bay
+            float xb = 3f * dfBay, zp = dfNm == 1 ? zl + 0.6f : zl, dir = dfNm == 1 ? 1f : 0f;
+            for (int j = Mathf.CeilToInt(-dfHu / xb - 0.5f); (j + 0.5f) * xb < dfHu - 3f; j++)
+            {
+                float x = (j + 0.5f) * xb;
+                if (x < -dfHu + 3f || !In(x, zp, 0.5f)) continue;
+                DfPole(x, zp, dir); DeckKitStats.poles++;
+            }
+            // the stair and lift tower: at the corner that stands inside the plan
+            if (dfHu > 14f && dfHv > 9f)
+                for (int q = 0; q < 4; q++)
+                {
+                    int qq = (int)((q + (dfHash >> 17)) & 3u);
+                    float sx = (qq & 1) == 0 ? 1f : -1f, sz = (qq & 2) == 0 ? 1f : -1f, cx = sx * (dfHu - 3.6f), cz = sz * (dfHv - 2.4f);
+                    if (!(In(cx - 3.0f, cz, 1.9f) && In(cx + 1.2f, cz, 1.9f))) continue;
+                    float s0 = cx - 3.2f, s1 = cx + 3.2f, o0 = -cz - 2.0f, o1 = -cz + 2.0f, yt = dfRoofY + 3.3f;
+                    GfStone(dfType == DfBrick ? DfBrickStone : dfStone); GfBox(s0, s1, o0, o1, dfRoofY, yt, 1 | 2 | 4 | 8);
+                    GfStone(dfStone * 0.8f); GfBox(s0 - 0.12f, s1 + 0.12f, o0 - 0.12f, o1 + 0.12f, yt, yt + 0.22f, 1 | 2 | 4 | 8 | 16 | 32);
+                    // its door, on the side of the stalls
+                    gfDarkUv = true; GfDark(DarkDoor);
+                    bool front = sz > 0f;   // (o = -z: the open floor lies towards +o when the tower is at +z)
+                    GfFront(cx - sx * 1.6f - 0.5f, cx - sx * 1.6f + 0.5f, front ? o1 + 0.02f : o0 - 0.02f, dfRoofY + 0.02f, dfRoofY + 2.12f, !front);
+                    gfDarkUv = false;
+                    break;
+                }
+            // a few cars left on the top
+            int want = 2 + (int)(dfHash >> 21 & 7u); if (dfHu * dfHv < 500f) want /= 2;
+            int slots = Mathf.FloorToInt((dfHu - 7.5f) / DrStallM);
+            for (int k = 0; k < want * 3 && want > 0 && slots > 1; k++)
+            {
+                uint h = Sb4Hash(dfC + new Vector2(k * 3.7f, k * 1.9f), 4243u);
+                int m = (int)(h % (uint)dfNm), side = (int)(h >> 5 & 1u), n = (int)(h >> 8 & 0xFFFu) % (2 * slots + 1) - slots;
+                float x = n * DrStallM, z = -dfHv + (m + side) * dfMod + (side == 0 ? 2.85f : -2.85f);
+                if (!In(x, z, 2.2f)) continue;
+                bool taken = false;
+                for (int q = 0; q < dfCars.Count; q++) taken |= Mathf.Abs(dfCars[q].x - x) < 1f && Mathf.Abs(dfCars[q].y - z) < 3f;
+                // (never in the stair tower's corner)
+                if (taken || (Mathf.Abs(x) > dfHu - 12f && Mathf.Abs(z) > dfHv - 6f)) continue;
+                dfCars.Add(new Vector2(x, z)); want--;
+                Vector2 nose = (side == 0 ? -1f : 1f) * dfV; if ((h >> 25 & 7u) == 0u) nose = -nose;
+                CityPropKit.ParkCar(gfTm.props, (int)(h >> 16 & 255u), GP(x, -z, dfRoofY + 0.01f), CityPropKit.YawOf(nose) + ((h >> 28) / 15f - 0.5f) * 3f, 0f, 0f);
+                DeckKitStats.cars++;
+            }
+            dfCars.Clear();
+        }
+        static readonly List<Vector2> dfCars = new List<Vector2>(16);
+
+        /// <summary>One light pole of the top: a concrete foot, a square pole, a lamp to each side (or over the floor at a parapet).</summary>
+        static void DfPole(float x, float z, float dir)
+        {
+            float o = -z, y = dfRoofY, hp = 5.6f;
+            GfStone(dfStone * 0.85f); GfBox(x - 0.22f, x + 0.22f, o - 0.22f, o + 0.22f, y, y + 0.75f, 1 | 2 | 4 | 8 | 16);
+            bool nc = Bucket.NoCollide; Bucket.NoCollide = true;
+            gfDarkUv = true; GfDark(DarkBronze);
+            GfBox(x - 0.06f, x + 0.06f, o - 0.06f, o + 0.06f, y + 0.75f, y + hp, 1 | 2 | 4 | 8);
+            for (int k = 0; k < 2; k++)
+            {
+                float d = k == 0 ? 1f : -1f;
+                if (dir != 0f && d != -dir) continue;
+                float o0 = o + d * 0.06f, o1 = o + d * 1.05f, m0 = Mathf.Min(o0, o1), m1 = Mathf.Max(o0, o1);
+                GfDark(DarkBronze);
+                GfBox(x - 0.17f, x + 0.17f, m0, m1, y + hp - 0.16f, y + hp, 1 | 2 | 4 | 8 | 16);
+                float l0 = Mathf.Min(o + d * 0.40f, o1), l1 = Mathf.Max(o + d * 0.40f, o1);
+                GfFlat(x - 0.17f, x + 0.17f, m0, m1, y + hp - 0.16f, false);
+                DfFlat(x - 0.14f, x + 0.14f, l0 + 0.02f, l1 - 0.02f, y + hp - 0.175f, false, DrLens);
+            }
+            gfDarkUv = false; Bucket.NoCollide = nc;
+        }
+
+        /// <summary>The far copy (the skyline and the far proxies draw no DeckRoom): the same bands, dark between them, one flat top.</summary>
+        static void DfFar(List<Vector2> poly, float y0, float top)
+        {
+            var stone = dfType == DfBrick ? DfBrickStone : dfStone;
+            int n0 = poly.Count;
+            for (int i = 0; i < n0; i++)
+            {
+                Vector2 a = poly[i], c = poly[(i + 1) % n0];
+                float len = Vector2.Distance(a, c);
+                if (len < 0.2f) continue;
+                gfA = a; gfD = (c - a) / len; gfN = new Vector2(gfD.y, -gfD.x); gfLen = len;
+                float y = y0;
+                for (int k = 0; k <= dfLevels; k++)
+                {
+                    float fy = dfFloor + k * dfLh, ya = k == 0 ? y0 : fy - DfDrop, yb = k == dfLevels ? top : fy + DeckParapetM;
+                    if (ya > y + 0.01f) { gfDarkUv = true; GfDark(DarkGrey); GfFront(0f, len, 0f, y, ya); }
+                    gfDarkUv = false; GfStone(stone); GfFront(0f, len, 0f, ya, yb);
+                    y = yb;
+                }
+            }
+            roofScratch.Clear(); roofScratch.AddRange(poly);
+            EarcutInto(buckets[(int)Slot.RoofFlat], roofScratch, top, gfTm.origin, RoofFlatM);
+        }
+    }
+}

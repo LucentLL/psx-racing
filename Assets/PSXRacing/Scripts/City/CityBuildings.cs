@@ -58,6 +58,7 @@ namespace PSXRacing.City
             CityMeshes.FlatsApply(map);   // SMALL BUILDINGS 11: the complexes of flats
             CityMeshes.LgKnownApply(map);   // SMALL BUILDINGS 13 (letter l)
             CityMeshes.Sb3StripHeights(map);   // SMALL BUILDINGS 3 (PSX_CITY_SMALLBLDG3=s): a strip centre is one storey
+            CityMeshes.DfApply(map);   // THE PARKING DECKS (PSX_CITY_DECKKIT): a mapped deck is no shop and no office
             LeftOut.Clear(); CityMeshes.Sb12BoxBegin();
             int frontRemoved = 0, frontLowered = 0, frontHomes = 0;
 
