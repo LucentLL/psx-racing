@@ -1473,6 +1473,7 @@ namespace PSXRacing
                 bool held = hold && !meterB;
                 int carsTaken = held ? heldN : noPop && !meterB ? scoredCount : sorted.Count;
                 for (int c = 0; c < sorted.Count; c++) sorted[c].tableW = 0f;   // (NIGHT 3: the pools take the rest)
+                OwnUpdate(own);   // (carshade-1223: the camera's own car, on four times the bearings, CarLights.OccView.cs)
                 OccUpdate(cam);   // (NIGHT 4: what each car's lamps can see, CarLights.Occlusion.cs)
                 Vector3 eyeNow = cam != null ? cam.transform.position : Vector3.zero;
                 for (int c = 0; c < carsTaken; c++)
@@ -1504,12 +1505,13 @@ namespace PSXRacing
                         gFwd[n] = new Vector4(f.x, f.y, f.z, cosOuter);
                         gRight[n] = new Vector4(r.x, r.y, r.z, cosInner);
                         gColor[n] = new Vector4(cw.r, cw.g, cw.b, glint);
-                        gOcc[n] = OccSlot(l);
+                        gOcc[n] = OccSlot(l, n, n == nWas);
                         if (l == own) { if (ownSlotA < 0) ownSlotA = n; else ownSlotB = n; }
                         n++;
                     }
                     if (n > nWas) l.tableW = w;
                 }
+                OccUpload();
                 // NIGHT 3: every other lit car's beam on the road (CarLights.Pools.cs)
                 PushPools(cam, cosOuter, cosInner, col);
             }

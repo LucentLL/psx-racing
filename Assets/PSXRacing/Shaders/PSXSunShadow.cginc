@@ -90,6 +90,11 @@ float4 _PSXCarShadowParams;
 // y = one texel of this map in ray units (the world receiver's slope bias).
 // z, w = one metre in ray units of the cars' map and of the sun's map.
 float4 _PSXCarShadowBias;
+// 1 = nine texels round the point in place of four (carshade-1223, SunShadows.SoftCarEdge; his PC138B at noon: the edge of the
+// shadow under the car a staircase of 4 cm steps). Four blend over ONE texel, and an edge that crosses the texels at a slant
+// is then a row of steps at any size of screen over 480 lines. Nine, weighted by a round bump of a texel and a half
+// (the quadratic B-spline), blend over three. The texels are 2 cm then, not 4 (SunShadows.CarResolutionFine): a line, 4 cm soft.
+float _PSXCarShadowSoft;
 // NO CAR SHADES ITSELF (cars4, 12-23: a row of slanted teeth along the 22B's
 // rear bumper). x above keeps a car's paint clear of what is under 0.45 m up
 // the ray, and a boot lid, a wing or a roof is further than that from the
@@ -213,6 +218,17 @@ float PSXCarShadow(float3 wpos, float3 N)
     float2 uv0 = (floor(t) + 0.5) / res;
     float step1 = 1.0 / res;
     float z = s.z - bias;
+    [branch] if (_PSXCarShadowSoft > 0.5)
+    {
+        float2 mid = floor(s.xy * res), g = s.xy * res - mid;   // (0..1 across the texel the point is in)
+        float3 wx = float3(0.5 * (1.0 - g.x) * (1.0 - g.x), 0.75 - (g.x - 0.5) * (g.x - 0.5), 0.5 * g.x * g.x);
+        float3 wy = float3(0.5 * (1.0 - g.y) * (1.0 - g.y), 0.75 - (g.y - 0.5) * (g.y - 0.5), 0.5 * g.y * g.y);
+        float2 c = (mid + 0.5) / res;
+        float3 r0 = float3(PSXCarShadowTap(c + float2(-step1, -step1), z), PSXCarShadowTap(c + float2(0.0, -step1), z), PSXCarShadowTap(c + float2(step1, -step1), z));
+        float3 r1 = float3(PSXCarShadowTap(c + float2(-step1, 0.0), z), PSXCarShadowTap(c, z), PSXCarShadowTap(c + float2(step1, 0.0), z));
+        float3 r2 = float3(PSXCarShadowTap(c + float2(-step1, step1), z), PSXCarShadowTap(c + float2(0.0, step1), z), PSXCarShadowTap(c + float2(step1, step1), z));
+        return lerp(1.0, dot(wy, float3(dot(r0, wx), dot(r1, wx), dot(r2, wx))), strength);
+    }
     float s00 = PSXCarShadowTap(uv0, z);
     float s10 = PSXCarShadowTap(uv0 + float2(step1, 0.0), z);
     float s01 = PSXCarShadowTap(uv0 + float2(0.0, step1), z);
