@@ -31,6 +31,11 @@ namespace PSXRacing.EditorTools
         public readonly List<string> problems = new List<string>();
         public readonly List<string> sizes = new List<string>();
         public int keptRefs;
+        /// <summary>Tables with holes where entries were taken out: rebuilt from a file they list the same, but what is added
+        /// later would fill a hole here and go last there. Named in the bake's report.</summary>
+        public readonly SortedDictionary<string, int> holes = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        /// <summary>The object about to be written is a readonly field's own: the reader fills that field's own object, comparer and all.</summary>
+        bool own;
         string at = "";
 
         public CityStateWriter(CityMap map, HashSet<object> outside, HashSet<string> changed)
@@ -81,7 +86,7 @@ namespace PSXRacing.EditorTools
                     for (int i = 0; i < items.Length; i++) col.SetValue(r.f.GetValue(items.GetValue(i)), i);
                     Elements(t, col);
                 }
-                else Value(t, r.f.GetValue(r.Target(map)));
+                else { own = r.f.IsInitOnly; Value(t, r.f.GetValue(r.Target(map))); own = false; }
                 sizes.Add((ms.Length - from).ToString().PadLeft(10) + "  " + at);
             }
             w.Flush();
@@ -99,7 +104,22 @@ namespace PSXRacing.EditorTools
             return head.ToArray();
         }
 
-        void Problem(string s) { if (problems.Count < 200) problems.Add(at + ": " + s); }
+        readonly HashSet<string> told = new HashSet<string>();
+        void Problem(string s) { if (told.Add(at + s)) problems.Add(at + ": " + s); }
+
+        static readonly Dictionary<Type, FieldInfo> free = new Dictionary<Type, FieldInfo>();
+        void Hole(object o)
+        {
+            var t = o.GetType();
+            if (!free.TryGetValue(t, out var f))
+            {
+                f = t.GetField("_freeCount", BindingFlags.Instance | BindingFlags.NonPublic) ?? t.GetField("freeCount", BindingFlags.Instance | BindingFlags.NonPublic) ?? t.GetField("_freeList", BindingFlags.Instance | BindingFlags.NonPublic) ?? t.GetField("m_freeList", BindingFlags.Instance | BindingFlags.NonPublic);
+                free[t] = f;
+            }
+            if (f == null) { holes["(no way to see holes in a " + t.Name + ")"] = 1; return; }
+            int v = (int)f.GetValue(o);
+            if (f.Name.EndsWith("Count") ? v > 0 : v >= 0) { holes.TryGetValue(at, out int c); holes[at] = c + 1; }
+        }
 
         void Value(T t, object v)
         {
@@ -124,7 +144,9 @@ namespace PSXRacing.EditorTools
             var ot = o.GetType();
             if (o is Delegate || o is UnityEngine.Object) { Problem("holds a " + ot.Name); w.Write(CityStateFormat.RefNull); return; }
             if (!(o is string) && outside != null && outside.Contains(o)) Problem("its " + CityStateFormat.Name(ot) + " is held outside the file too");
-            var t = table.Of(ot);
+            bool mine = own; own = false;
+            T t;
+            try { t = table.Of(ot); } catch (NotSupportedException e) { Problem(e.Message); w.Write(CityStateFormat.RefNull); return; }
             ids[o] = ids.Count;
             w.Write(CityStateFormat.RefNew); w.Write(t.index);
             switch (t.kind)
@@ -132,14 +154,22 @@ namespace PSXRacing.EditorTools
                 case K.Text: w.Write(TextId((string)o)); return;
                 case K.Builder: w.Write(TextId(o.ToString())); return;
                 case K.Array: { var a = (Array)o; w.Write(a.Length); Elements(t.elem, a); return; }
+                case K.Grid:
+                {
+                    var a = (Array)o; var gb = new byte[Buffer.ByteLength(a)];
+                    if (mine) Problem("a readonly grid");
+                    Buffer.BlockCopy(a, 0, gb, 0, gb.Length); w.Write(a.GetLength(0)); w.Write(a.GetLength(1)); w.Write(gb); return;
+                }
                 case K.List: case K.HashSet: case K.Queue: case K.Stack:
                 {
-                    if (!t.elem.coll.PlainComparer(o)) Problem("a set with its own comparer");
+                    if (!mine && !t.elem.coll.PlainComparer(o)) Problem("a set with its own comparer");
+                    if (t.kind == K.HashSet) Hole(o);
                     var a = t.elem.coll.ToArray(t.kind, o); w.Write(a.Length); Elements(t.elem, a); return;
                 }
-                case K.Dict:
+                case K.Dict: case K.Sorted:
                 {
-                    if (!t.pairs.PlainComparer(o)) Problem("a table with its own comparer");
+                    if (!mine && !t.pairs.PlainComparer(o)) Problem("a table with its own comparer");
+                    if (t.kind == K.Dict) Hole(o);
                     t.pairs.Split(o, out var ks, out var vs); w.Write(ks.Length); Elements(t.elem, ks); Elements(t.val, vs); return;
                 }
                 case K.Class: for (int i = 0; i < t.fields.Length; i++) Value(t.fieldTypes[i], t.fields[i].GetValue(o)); return;
@@ -147,17 +177,27 @@ namespace PSXRacing.EditorTools
             }
         }
 
-        /// <summary>Every object some roots reach (the ones the file does not change): what a file must not make a second copy of.</summary>
-        public static HashSet<object> Reach(CityMap map, IEnumerable<Root> roots)
+        /// <summary>The map, its roads, waters and footprints: named by number in the file, never copied, never walked through.</summary>
+        static HashSet<object> MapObjects(CityMap map)
+        {
+            var l = new HashSet<object>(CityStateHash.ByReference) { map };
+            foreach (var e in map.edges) l.Add(e);
+            foreach (var x in map.waters) l.Add(x);
+            foreach (var x in map.footprints) l.Add(x);
+            return l;
+        }
+
+        /// <summary>Every object some roots reach, not counting <paramref name="stop"/> and what is only reached through it.</summary>
+        static HashSet<object> Reach(CityMap map, IEnumerable<Root> roots, HashSet<object> stop, HashSet<object> stop2 = null)
         {
             var seen = new HashSet<object>(CityStateHash.ByReference);
             var stack = new Stack<object>();
-            void Push(object o) { if (o != null && !(o is string) && !(o is Delegate) && !(o is UnityEngine.Object) && !(o is Type)) { if (o.GetType().IsValueType) stack.Push(o); else if (seen.Add(o)) stack.Push(o); } }
-            // (the map's own tables of roads, waters and footprints are named by number, never copied: not walked through)
-            seen.Add(map);
-            foreach (var e in map.edges) seen.Add(e);
-            foreach (var x in map.waters) seen.Add(x);
-            foreach (var x in map.footprints) seen.Add(x);
+            void Push(object o)
+            {
+                if (o == null || o is string || o is Delegate || o is UnityEngine.Object || o is Type) return;
+                if (o.GetType().IsValueType) stack.Push(o);
+                else if (!stop.Contains(o) && (stop2 == null || !stop2.Contains(o)) && seen.Add(o)) stack.Push(o);
+            }
             foreach (var r in roots)
             {
                 var items = r.Items(map);
@@ -174,6 +214,46 @@ namespace PSXRacing.EditorTools
                 }
             }
             return seen;
+        }
+
+        /// <summary>What the fields of roads, waters, footprints and the map hold directly, for the roots given: a file names such an object by its field.</summary>
+        static HashSet<object> Direct(CityMap map, IEnumerable<Root> roots)
+        {
+            var l = new HashSet<object>(CityStateHash.ByReference);
+            foreach (var r in roots)
+            {
+                if (r.kind == 'S' || r.f.FieldType.IsValueType || r.f.FieldType == typeof(string)) continue;
+                var items = r.Items(map);
+                if (items == null) { var v = r.f.GetValue(map); if (v != null) l.Add(v); }
+                else foreach (var it in items) { var v = r.f.GetValue(it); if (v != null) l.Add(v); }
+            }
+            return l;
+        }
+
+        /// <summary>The changed roots, and with them every root that shares an object with one of them (a table's row that a
+        /// second table lists too): the file then holds all of that object's holders, and it stays one object. What is
+        /// left in <paramref name="same"/> shares nothing with the file that the file does not name.
+        /// Returned: the names of the roots taken along.</summary>
+        public static List<string> Close(CityMap map, List<Root> changed, List<Root> same, out HashSet<object> outside)
+        {
+            var mo = MapObjects(map); var along = new List<string>();
+            while (true)
+            {
+                var direct = Direct(map, same);
+                var inFile = Reach(map, changed, mo, direct);
+                int n0 = along.Count;
+                for (int i = same.Count - 1; i >= 0; i--)
+                {
+                    var r = same[i];
+                    if (r.f.FieldType.IsPrimitive || r.f.FieldType.IsEnum || r.f.FieldType == typeof(string) || CityStateFormat.IsPlain(r.f.FieldType)) continue;
+                    if (!inFile.Overlaps(Reach(map, new[] { r }, mo))) continue;
+                    changed.Add(r); same.RemoveAt(i); along.Add(r.Name);
+                }
+                if (along.Count == n0) break;
+            }
+            changed.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
+            outside = Reach(map, same, mo);
+            return along;
         }
     }
 }

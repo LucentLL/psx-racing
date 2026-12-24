@@ -23,7 +23,7 @@ namespace PSXRacing.City
     /// </summary>
     public static class CityStateFormat
     {
-        public enum K : byte { Blit, Text, Array, List, HashSet, Dict, Queue, Stack, Builder, Struct, Class, NullOnly }
+        public enum K : byte { Blit, Text, Array, List, HashSet, Dict, Queue, Stack, Builder, Struct, Class, NullOnly, Sorted, Grid }
 
         /// <summary>A type as the file knows it.</summary>
         public sealed class T
@@ -128,6 +128,18 @@ namespace PSXRacing.City
             }
             public override bool PlainComparer(object d) => ((Dictionary<A, B>)d).Comparer == EqualityComparer<A>.Default;
         }
+        public sealed class SortedPairs<A, B> : Pairs
+        {
+            public override object New(int n) => new SortedDictionary<A, B>();
+            public override void Fill(object d, Array k, Array v) { var m = (SortedDictionary<A, B>)d; var a = (A[])k; var b = (B[])v; m.Clear(); for (int i = 0; i < a.Length; i++) m.Add(a[i], b[i]); }
+            public override void Split(object d, out Array k, out Array v)
+            {
+                var m = (SortedDictionary<A, B>)d; var a = new A[m.Count]; var b = new B[m.Count];
+                m.Keys.CopyTo(a, 0); m.Values.CopyTo(b, 0);
+                k = a; v = b;
+            }
+            public override bool PlainComparer(object d) => ((SortedDictionary<A, B>)d).Comparer == Comparer<A>.Default;
+        }
 
         static object Make(Type open, params Type[] args) => Activator.CreateInstance(open.MakeGenericType(args));
 
@@ -142,9 +154,16 @@ namespace PSXRacing.City
                 if (of.TryGetValue(t, out var d)) return d;
                 d = new T { type = t, index = all.Count };
                 of[t] = d; all.Add(d);
+                try { Describe(d, t); } catch { of.Remove(t); throw; }   // (a type it cannot carry is refused at every use, not only the first)
+                return d;
+            }
+
+            void Describe(T d, Type t)
+            {
                 if (IsPlain(t)) { d.kind = K.Blit; d.raw = (Raw)Make(typeof(Raw<>), t); d.layout = LayoutOf(t, d.raw); }
                 else if (t == typeof(string)) d.kind = K.Text;
                 else if (t == typeof(StringBuilder)) d.kind = K.Builder;
+                else if (t.IsArray && t.GetArrayRank() == 2 && t.GetElementType().IsPrimitive) { d.kind = K.Grid; d.elem = Of(t.GetElementType()); }
                 else if (t.IsArray) { if (t.GetArrayRank() != 1) throw new NotSupportedException("array of rank " + t.GetArrayRank() + ": " + t); d.kind = K.Array; d.elem = Of(t.GetElementType()); }
                 else if (typeof(Delegate).IsAssignableFrom(t) || typeof(UnityEngine.Object).IsAssignableFrom(t)) d.kind = K.NullOnly;
                 else if (t.IsGenericType && Known(t.GetGenericTypeDefinition(), out var k))
@@ -152,7 +171,7 @@ namespace PSXRacing.City
                     d.kind = k;
                     var a = t.GetGenericArguments();
                     d.elem = Of(a[0]);
-                    if (k == K.Dict) { d.val = Of(a[1]); d.pairs = (Pairs)Make(typeof(Pairs<,>), a); }
+                    if (k == K.Dict || k == K.Sorted) { d.val = Of(a[1]); d.pairs = (Pairs)Make(k == K.Dict ? typeof(Pairs<,>) : typeof(SortedPairs<,>), a); }
                 }
                 else if (t == typeof(object) || t.IsInterface) { d.kind = K.Class; d.fields = new FieldInfo[0]; d.fieldTypes = new T[0]; }
                 else if (t.Namespace != null && t.Namespace.StartsWith("System") && !t.FullName.StartsWith("System.ValueTuple") && !t.FullName.StartsWith("System.Tuple") && !t.FullName.StartsWith("System.Nullable") && !t.FullName.StartsWith("System.Collections.Generic.KeyValuePair"))
@@ -165,7 +184,6 @@ namespace PSXRacing.City
                     for (int i = 0; i < d.fields.Length; i++) d.fieldTypes[i] = Of(d.fields[i].FieldType);
                 }
                 if (d.kind != K.NullOnly && !t.IsByRef) d.coll = (Coll)Make(typeof(Coll<>), t);
-                return d;
             }
 
             static bool Known(Type g, out K k)
@@ -174,6 +192,7 @@ namespace PSXRacing.City
                 if (g == typeof(List<>)) k = K.List;
                 else if (g == typeof(HashSet<>)) k = K.HashSet;
                 else if (g == typeof(Dictionary<,>)) k = K.Dict;
+                else if (g == typeof(SortedDictionary<,>)) k = K.Sorted;
                 else if (g == typeof(Queue<>)) k = K.Queue;
                 else if (g == typeof(Stack<>)) k = K.Stack;
                 else return false;
@@ -222,14 +241,14 @@ namespace PSXRacing.City
         // ---- type names, without assembly versions ----
         public static string Name(Type t)
         {
-            if (t.IsArray) return Name(t.GetElementType()) + "[]";
+            if (t.IsArray) return Name(t.GetElementType()) + (t.GetArrayRank() == 2 ? "[,]" : "[]");
             if (!t.IsGenericType) return t.FullName;
             var sb = new StringBuilder(t.GetGenericTypeDefinition().FullName).Append('<');
             var a = t.GetGenericArguments();
             for (int i = 0; i < a.Length; i++) { if (i > 0) sb.Append(','); sb.Append(Name(a[i])); }
             return sb.Append('>').ToString();
         }
-        static readonly Assembly[] homes = { typeof(CityMap).Assembly, typeof(object).Assembly, typeof(HashSet<int>).Assembly, typeof(Queue<int>).Assembly, typeof(Vector2).Assembly };
+        static readonly Assembly[] homes = { typeof(CityMap).Assembly, typeof(object).Assembly, typeof(HashSet<int>).Assembly, typeof(Queue<int>).Assembly, typeof(SortedDictionary<int, int>).Assembly, typeof(Vector2).Assembly };
         public static Type Find(string name)
         {
             int at = 0; var t = Find(name, ref at);
@@ -252,7 +271,12 @@ namespace PSXRacing.City
                 at++;
                 t = t.MakeGenericType(args.ToArray());
             }
-            while (at + 1 < s.Length && s[at] == '[' && s[at + 1] == ']') { at += 2; t = t.MakeArrayType(); }
+            while (at + 1 < s.Length && s[at] == '[')
+            {
+                if (s[at + 1] == ']') { at += 2; t = t.MakeArrayType(); }
+                else if (at + 2 < s.Length && s[at + 1] == ',' && s[at + 2] == ']') { at += 3; t = t.MakeArrayType(2); }
+                else throw new FormatException("type name " + s);
+            }
             return t;
         }
 
@@ -287,7 +311,9 @@ namespace PSXRacing.City
         {
             "S PSXRacing.City.CityElevation.<VSmoothReport>k__BackingField", "S PSXRacing.City.CityElevation.<VcurveReport>k__BackingField",
             "S PSXRacing.City.CityElevation.JlReport", "S PSXRacing.City.CityMeshes.<LastUnionReport>k__BackingField", "S PSXRacing.City.CityMeshes.MarkStats",
-            "S PSXRacing.City.CityMeshes.divCacheReport", "S PSXRacing.City.CityMeshes.divReportT", "S PSXRacing.City.CityMeshes.LowRiseReportText",
+            "S PSXRacing.City.CityMeshes.divCacheReport", "S PSXRacing.City.CityMeshes.divReportT",
+            "S PSXRacing.City.CityMeshes.divCacheGate", "S PSXRacing.City.CityMeshes.divGateT", "S PSXRacing.City.CityMeshes.DividerGateDeckLapKm",   // (the planning gate's text: made when an audit or the editor's log reads it)
+            "S PSXRacing.City.CityMeshes.LowRiseReportText",
             "S PSXRacing.City.CityStations.<LastReport>k__BackingField", "S PSXRacing.City.DeckPairs.<LastReport>k__BackingField", "S PSXRacing.City.LineModel.mergeReport",
         };
         /// <summary>Never the file's: the map's own handle (null until its first load is over).</summary>
@@ -490,6 +516,14 @@ namespace PSXRacing.City
                         if (own != null) apply.Add(() => Array.Copy(a, (Array)own, n));
                         return own ?? a;
                     }
+                    case K.Grid:
+                    {
+                        int n0 = I(), n1 = I(), len = checked(n0 * n1 * t.elem.raw.size);
+                        if (own != null) throw new FormatException("a readonly grid");
+                        var a = Array.CreateInstance(t.elem.type, n0, n1);
+                        objs[id] = a; Buffer.BlockCopy(b, p, a, 0, len); p += len;
+                        return a;
+                    }
                     case K.List: case K.HashSet: case K.Queue: case K.Stack:
                     {
                         int n = I();
@@ -500,7 +534,7 @@ namespace PSXRacing.City
                         if (own == null && t.kind != K.HashSet) t.elem.coll.Fill(t.kind, c, a); else apply.Add(() => t.elem.coll.Fill(t.kind, c, a));
                         return c;
                     }
-                    case K.Dict:
+                    case K.Dict: case K.Sorted:
                     {
                         int n = I();
                         var c = own ?? t.pairs.New(n);

@@ -92,8 +92,10 @@ namespace PSXRacing.EditorTools
                 ulong h = after[r.Name] = w.Of(r, out long n);
                 if (h != before[r.Name]) { changed.Add(r); values += n; } else same.Add(r);
             }
+            int changes = changed.Count;
+            var along = CityStateWriter.Close(map, changed, same, out var outside);
             var names = new HashSet<string>(); foreach (var r in changed) names.Add(r.Name);
-            var writer = new CityStateWriter(map, CityStateWriter.Reach(map, same), names);
+            var writer = new CityStateWriter(map, outside, names);
             var body = writer.Write(changed, r => after[r.Name]);
             int st = 0, dr = 0, deck = 0;
             foreach (var e in map.edges) { st += e.stY.Length; if (e.vY != null) dr += e.vY.Length; foreach (bool b in e.stElev) if (b) deck++; }
@@ -105,8 +107,10 @@ namespace PSXRacing.EditorTools
             };
             Directory.CreateDirectory(Path.GetDirectoryName(path));
             var lines = new StringBuilder();
-            lines.AppendLine($"{head.counts}; {changed.Count} of {roots.Count} fields changed ({values} values); {writer.keptRefs} references to objects the graph had before");
+            lines.AppendLine($"{head.counts}; {changes} of {roots.Count} fields changed ({values} values), {along.Count} more hold an object of theirs too; {writer.keptRefs} references to objects the graph had before");
             foreach (var p in writer.problems) lines.AppendLine("PROBLEM " + p);
+            foreach (var p in along) lines.AppendLine("ALONG " + p);
+            foreach (var p in writer.holes) lines.AppendLine("HOLES " + p.Key + " (" + p.Value + ")");
             writer.sizes.Sort((a, b) => string.CompareOrdinal(b, a));
             foreach (var s in writer.sizes) lines.AppendLine(s);
             File.WriteAllText(path + ".txt", lines.ToString());

@@ -44,6 +44,16 @@ namespace PSXRacing.EditorTools
             File.WriteAllLines(Out + "_2world.txt", CityStateHash.Dump(map));
             Lap("(state written)");
             File.WriteAllText(Out + "_times.txt", sb.ToString());
+            // the texts with clock readings in them, to be compared with the readings struck out
+            var rt = new StringBuilder();
+            foreach (var r in CityStateFormat.Roots())
+            {
+                if (!CityStateFormat.Reports.Contains(r.Name)) continue;
+                var v = r.f.GetValue(r.Target(map));
+                var get = v?.GetType().GetMethod("Get", Type.EmptyTypes);   // (CityMeshes.DivText)
+                rt.AppendLine(r.Name + "\t" + (get != null ? get.Invoke(v, null) : v));
+            }
+            File.WriteAllText(Out + "_3reports.txt", rt.ToString());
         }
     }
 }
