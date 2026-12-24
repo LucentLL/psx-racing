@@ -157,7 +157,7 @@ namespace PSXRacing
             Time.timeScale = wasScale; VolumetricClouds.Paused = wasPaused;
             Object.Destroy(holder);
             Object.Destroy(tex);
-            full.Release(); screen.Release();
+            yield return PerfTour.CloseTargets(full, screen);   // (closing-1224: LabCheckView draws once more in this frame)
         }
     }
 

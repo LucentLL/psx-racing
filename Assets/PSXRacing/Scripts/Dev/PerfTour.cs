@@ -256,6 +256,7 @@ namespace PSXRacing
 #if UNITY_EDITOR
                 UnityEditor.EditorApplication.Exit(0);
 #elif !UNITY_WEBGL
+                Say("QUIT");
                 Application.Quit();
 #endif
                 yield break;
@@ -287,6 +288,7 @@ namespace PSXRacing
 #if UNITY_EDITOR
                 UnityEditor.EditorApplication.Exit(1);
 #elif !UNITY_WEBGL
+                Say("QUIT");
                 Application.Quit();
 #endif
                 yield break;
@@ -355,6 +357,7 @@ namespace PSXRacing
 #elif !UNITY_WEBGL
             // a native player's tour is its whole run
             yield return new WaitForSecondsRealtime(1f);
+            Say("QUIT");
             Application.Quit();
 #endif
         }

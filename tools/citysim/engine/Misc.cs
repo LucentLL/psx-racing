@@ -161,7 +161,9 @@ namespace UnityEngine
         public static string temporaryCachePath => CitySim.Assets.CacheDir.Replace('\\', '/');
         public static string streamingAssetsPath => dataPath + "/StreamingAssets";
         public static bool isPlaying { get; set; }
-        public static bool isEditor => true;
+        /// <summary>CITYSIM_PLAYER=1: the game code's "not the editor" branches (loadheights 12-24: the player's own load, proven without an exe).</summary>
+        public static bool isEditor => !player;
+        static readonly bool player = Environment.GetEnvironmentVariable("CITYSIM_PLAYER") == "1";
         public static bool isBatchMode => true;
         public static bool isMobilePlatform => false;
         public static bool isFocused => true;
