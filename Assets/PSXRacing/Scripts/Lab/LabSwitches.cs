@@ -1690,6 +1690,13 @@ namespace PSXRacing
                 look = "Desktop: pixel icons, a new logo, one home per job; the RANKINGS site with PRINT. OLD: tiles, RIVALS tab.",
                 env = new[] { "PSX_PCSITES" }, members = new[] { "LifeSim.PcSites.On" },
             });
+            // THE DESKTOP WITH WINDOWS (owner, 2026-12-24, slides 1 and 2; desktop-1224).
+            Register(new LabRow
+            {
+                id = "pcdesk", group = LabGroup.Tapes, name = "COMPUTER: WINDOWS + TRACK FILES", when = LabWhen.Now,
+                look = "Several windows at once, dragged; task bar with the clock; My Machine, Scrap Bin; BOOK A RACE in Track Files. OLD: one page.",
+                env = new[] { "PSX_PCDESK" }, members = new[] { "LifeSim.PcWindows.On" },
+            });
             // DELIVERIES AND THE TOWN'S BUSINESSES (owner, 2026-12-13; round RELATIONS).
             Register(new LabRow
             {

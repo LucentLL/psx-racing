@@ -1588,7 +1588,8 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void WireNavigation()
         {
-            var rows = MenuNav.Collect(body);
+            var rows = NavRows();   // (the body's controls; on the desk with windows, the front one's: LifeHomeScreen.Windows.cs)
+            PcNavFresh();
             // The computer's START, which stands on the taskbar outside the body (slide 12, 2026-12-19): a pad
             // reaches it like an icon, at the bottom left where it is.
             if (pcStartBtn != null && pcStartBtn.isActiveAndEnabled) rows.Add(pcStartBtn);
@@ -1657,7 +1658,7 @@ namespace PSXRacing.LifeSim
             var cur = MenuNav.Selected(body);
             if (cur == null) return;      // on a tab, or on nothing
             navName = cur.gameObject.name;
-            navIndex = MenuNav.Collect(body).IndexOf(cur);
+            navIndex = NavRows().IndexOf(cur);
             navTab = tab;
         }
 
@@ -2583,6 +2584,8 @@ namespace PSXRacing.LifeSim
                 // player is actually sitting in the car. See BuildPreRace.
                 raceLabel = "BOOK A RACE";
                 raceAct = () => { tab = "prerace"; Rebuild(); };
+                // desktop-1224 (LAB pcdesk): the road is chosen on the computer, in TRACK FILES
+                if (PcDeskOn) raceAct = () => PcOpenTracks(S.trackIndex);
                 raceBg = RaceBg;
             }
             EventRaceRow(clubDue, ref raceLabel, ref raceAct, ref raceBg);   // v29

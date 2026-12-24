@@ -60,6 +60,7 @@ namespace PSXRacing.LifeSim
         /// Own art: no picture file, nobody's icon.</summary>
         static Texture2D PixArt(string id)
         {
+            if (PcDeskArt.Has(id)) return PcDeskArt.Tex(id);   // desktop-1224: the desk's newer pictures
             if (pixCache.TryGetValue(id, out var have) && have != null) return have;
             int N = id == "logo16" ? 16 : 48;
             var px = new Color32[N * N];   // row 0 = the TOP; flipped on upload
@@ -395,13 +396,12 @@ namespace PSXRacing.LifeSim
         {
             const string Site = "QUEEN CITY STREET LIST";
             PcDesktop("Street List");
-            float H = BodyH - PcTaskH;
-            float left = ColL, w = ColW, top = -4f, h = H - 8f;
+            PcBox(out float left, out float w, out float top, out float h);
             float y = PcBrowser(Site + " - LOL Navigator", left, top, w, h);
             float x0 = left + 10f, cw = w - 20f;
             const float PageBtn = 158f;
             float barY = y;
-            float freeRight = PcToolbar(ref y, x0, cw, () => { if (pcRankPage != "ladder") PcGoRanks("ladder"); else PcGoDesktop(); }, false, null,
+            float freeRight = PcToolbar(ref y, x0, cw, pcDrawing != null ? null : (UnityEngine.Events.UnityAction)(() => { if (pcRankPage != "ladder") PcGoRanks("ladder"); else PcGoDesktop(); }), false, null,
                 "lol://members.lol/~qcstreet/" + pcRankPage.Replace(':', '_') + ".html", PageBtn * 2f + 12f);
 
             // The site's own menu: two rows, every page one press away, PRINT at the end.
@@ -549,7 +549,7 @@ namespace PSXRacing.LifeSim
         {
             if (S.prints == null) S.prints = new List<Printout>();
             S.prints.Add(p);
-            while (S.prints.Count > PrintsKept) S.prints.RemoveAt(0);
+            while (S.prints.Count > PrintsKept) { var old = S.prints[0]; S.prints.RemoveAt(0); if (PcDeskOn) PcToBin(old); }   // desktop-1224: into the scrap bin
         }
 
         void PrintRankPage()
@@ -625,6 +625,16 @@ namespace PSXRacing.LifeSim
             float w = ColW, x = ColL;
             var sheet = MenuKit.Rect(body, "PrintSheet", new Vector2(0.5f, 1f), new Vector2(0f, 1f), new Vector2(x, top), new Vector2(w, h), new Color(0.97f, 0.96f, 0.92f, 1f));
             sheet.GetComponent<Image>().raycastTarget = false;
+            PrintSheetInto(sheet, p, w, h);
+            float bw = Mathf.Min(300f, ColW * 0.3f);
+            MenuKit.Button(body, "BACK TO PRINTED PAGES", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, bw), foot + footH), new Vector2(bw, footH),
+                () => { printOpen = -1; invDoor = "prints"; tab = "prints"; Rebuild(); }, 18);
+        }
+
+        /// <summary>What is printed on a sheet of <paramref name="w"/> by <paramref name="h"/> units (the house's full page, or a
+        /// window on the computer: desktop-1224).</summary>
+        void PrintSheetInto(RectTransform sheet, Printout p, float w, float h)
+        {
             Color ink = new Color(0.08f, 0.08f, 0.10f, 1f), soft = new Color(0.35f, 0.35f, 0.38f, 1f);
             Text T(string s, int size, float lx, float ty, float tw, float th, Color c, TextAnchor a = TextAnchor.MiddleLeft, bool bold = false)
             {
@@ -641,14 +651,29 @@ namespace PSXRacing.LifeSim
                 int vi = ev != null ? Events.VenueOf(ev, p.race) : -1;
                 float size = Mathf.Min(h - 32f, w * 0.55f);
                 float fx = m + size + 40f, fw = w - fx - m, fy = cy;
-                T(p.title, 24, fx, fy, fw, 34f, ink, bold: true); fy -= 36f;
-                T("Printed " + LifeRules.DateLabel(p.day), 18, fx, fy, fw, 24f, soft); fy -= 36f;
+                bool narrow = fw < 460f;   // desktop-1224: a window's sheet: each fact is its name over its words, and the words wrap
+                if (narrow)
+                {
+                    foreach (string s in p.title.Split(new[] { "  -  " }, System.StringSplitOptions.None)) { T(s, 24, fx, fy, fw, 30f, ink, bold: true); fy -= 30f; }
+                    fy -= 2f;
+                }
+                else { T(p.title, 24, fx, fy, fw, 34f, ink, bold: true); fy -= 36f; }
+                T("Printed " + LifeRules.DateLabel(p.day), 18, fx, fy, fw, 24f, soft); fy -= narrow ? 30f : 36f;
                 if (ev == null || vi < 0) T("This race's road is not in this build.", 20, fx, fy, fw, 28f, ink);
                 else
                 {
                     var def = TrackCatalog.At(vi);
                     int cpCount = PaperMap.Build(sheet, def, m, cy, size);
-                    void Fact(string k, string v) { T(k, 18, fx, fy, 190f, 32f, soft); T(v, 22, fx + 194f, fy, fw - 194f, 32f, ink, bold: true); fy -= 42f; }
+                    void Fact(string k, string v)
+                    {
+                        if (!narrow) { FactRow(k, v); return; }
+                        T(k, 18, fx, fy, fw, 22f, soft); fy -= 21f;
+                        var para = MenuKit.Para(sheet, v, 20, new Vector2(0f, 1f), new Vector2(fx, fy), out float used, TextAnchor.UpperLeft, ink, fw, true);
+                        var pol = para.GetComponent<Outline>();
+                        if (pol != null) pol.enabled = false;
+                        fy -= used + 7f;
+                    }
+                    void FactRow(string k, string v) { T(k, 18, fx, fy, 190f, 32f, soft); T(v, 22, fx + 194f, fy, fw - 194f, 32f, ink, bold: true); fy -= 42f; }
                     Fact("ROUTE", def.name.ToUpperInvariant() + "  -  " + RouteGeo.KindOf(def));
                     float km = def.LengthM / 1000f;
                     Fact("LENGTH", km > 0f ? (km * 0.621371f).ToString("0.0") + " MI  (" + km.ToString("0.0") + " KM)" + (def.loop && def.laps > 1 ? ", " + def.laps + " LAPS" : "") : "NOT MEASURED");
@@ -686,9 +711,6 @@ namespace PSXRacing.LifeSim
                     if (cy < -h + 16f) break;
                 }
             }
-            float bw = Mathf.Min(300f, ColW * 0.3f);
-            MenuKit.Button(body, "BACK TO PRINTED PAGES", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(ColL, bw), foot + footH), new Vector2(bw, footH),
-                () => { printOpen = -1; invDoor = "prints"; tab = "prints"; Rebuild(); }, 18);
         }
     }
 }

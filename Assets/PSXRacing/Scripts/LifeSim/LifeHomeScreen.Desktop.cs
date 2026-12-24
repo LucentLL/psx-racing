@@ -79,6 +79,7 @@ namespace PSXRacing.LifeSim
 
         void PcGoDesktop()
         {
+            if (PcDeskOn) { PcClose(pcLive); return; }   // desktop-1224: X closes this window; the others stay
             pcStart = false;
             pcStartSub = "";
             pcView = "desktop";
@@ -416,12 +417,22 @@ namespace PSXRacing.LifeSim
                 PcButton("X", x0 + cw - 48f, y, 48f, BH, PcGoDesktop).gameObject.name = "Btn_X";
                 cw -= 54f;
             }
-            PcButton("< BACK", x, y, 112f, BH, back).gameObject.name = "Btn_< BACK";
-            x += 118f;
-            PcButton("HOME", x, y, 96f, BH, PcGoDesktop).gameObject.name = "Btn_HOME";
-            x += 102f;
-            PcButton("MAP", x, y, 84f, BH, onMap ? null : (UnityEngine.Events.UnityAction)PcGoMap).gameObject.name = "Btn_MAP";
-            x += 90f;
+            bool win = pcDrawing != null;   // desktop-1224: a window has its X, so no HOME; BACK only where there is a page to go back to
+            if (!win || back != null)
+            {
+                PcButton("< BACK", x, y, 112f, BH, back).gameObject.name = "Btn_< BACK";
+                x += 118f;
+            }
+            if (!win)
+            {
+                PcButton("HOME", x, y, 96f, BH, PcGoDesktop).gameObject.name = "Btn_HOME";
+                x += 102f;
+            }
+            if (!win || !onMap)
+            {
+                PcButton("MAP", x, y, 84f, BH, onMap ? null : (UnityEngine.Events.UnityAction)PcGoMap).gameObject.name = "Btn_MAP";
+                x += 90f;
+            }
             if (call != null)
             {
                 float cb = Mathf.Min(228f, cw * 0.28f);
@@ -454,11 +465,11 @@ namespace PSXRacing.LifeSim
         {
             PcDesktop("LOL Navigator");
             var known = Places.Listed(S);
-            float H = BodyH - PcTaskH;
-            float left = ColL, w = ColW, top = -4f, h = H - 8f;
+            PcBox(out float left, out float w, out float top, out float h);
             float y = PcBrowser("LOL Navigator - Charlotte City Map", left, top, w, h);
             float x0 = left + 10f, cw = w - 20f;
-            PcToolbar(ref y, x0, cw, PcGoDesktop, true, null, "lol://maps/charlotte      " + known.Count + " places you know", 0f);
+            if (pcDrawing == null || pcCompact)   // (a window has its X and its title: the map takes the bar's room)
+            PcToolbar(ref y, x0, cw, pcDrawing != null ? null : (UnityEngine.Events.UnityAction)PcGoDesktop, true, null, "lol://maps/charlotte      " + known.Count + " places you know", 0f);
 
             PcMapLegend(x0, ref y, cw);   // the standing's colours and marks (round RELATIONS)
             const float RowGap = 2f;
@@ -570,8 +581,7 @@ namespace PSXRacing.LifeSim
         void BuildPcSite(Place p)
         {
             PcDesktop(p.name);
-            float H = BodyH - PcTaskH;
-            float left = ColL, w = ColW, top = -4f, h = H - 8f;
+            PcBox(out float left, out float w, out float top, out float h);
             // A posted event's page came off the board, and goes back to it.
             bool offBoard = p.onBoard && pcFromBoard;
             float y = PcBrowser(p.name + " - LOL Navigator", left, top, w, h);
@@ -580,7 +590,7 @@ namespace PSXRacing.LifeSim
             bool evLook = isEvent || p.kind == PlaceKind.EventBoard;
             const float PageBtn = 158f;
             float barY = y;
-            float freeRight = PcToolbar(ref y, x0, cw, PcSiteBack, false, !isEvent && p.HasPhone ? p : null,
+            float freeRight = PcToolbar(ref y, x0, cw, pcDrawing != null && !PcHasBack() ? null : (UnityEngine.Events.UnityAction)PcSiteBack, false, !isEvent && p.HasPhone ? p : null,
                 "lol://www." + p.site + ".lol/", p.kind == PlaceKind.EventBoard ? 0f : PageBtn * 2f + 12f);
 
             // THE EVENTS BOARD AND AN EVENT'S PAGE are dark graphic pages of their own
@@ -660,6 +670,13 @@ namespace PSXRacing.LifeSim
                 cy -= 30f;
             }
             body = outer;
+            // desktop-1224: a short page's window ends under its text (what is behind it shows)
+            if (pcDrawing != null && !pcDrawing.max && !pcCompact && -cy + 14f < boxH)
+            {
+                boxH = -cy + 14f;
+                box.sizeDelta = new Vector2(cw, boxH);
+                PcFrameEnd(boxTop - boxH - 10f);
+            }
             float viewH = boxH - 6f;
             MenuKit.FitScrollContent(inner, viewH, 8f);
             PcBevel(box, false);

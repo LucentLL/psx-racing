@@ -102,6 +102,7 @@ namespace PSXRacing.LifeSim
         {
             if (pcTaskbar != null) KillNow(pcTaskbar);
             pcTaskbar = null; pcFrame = null; pcPaper = null; pcScroll = null; pcStartBtn = null;
+            pcDeskUp = false; pcIconRoot = pcStartRoot = pcDialRoot = null; pcTaskKeys.Clear(); trkModel = null; trkHeld = false;   // desktop-1224: LifeHomeScreen.Windows.cs
             bodyBottomInset = 0f;
             phoneActs.Clear();
             phoneZero = null;
@@ -136,6 +137,7 @@ namespace PSXRacing.LifeSim
             if (tab == "popup") { ClosePopup(false); return true; }
             // MY CARS' list (round COMPUTER 3): B is the stage again.
             if (tab == "garage" && garageList) { garageList = false; Rebuild(); return true; }
+            if (tab == "computer" && PcDeskOn) return PcDeskBack();   // desktop-1224: a page back, then the window, then the house
             // The Start menu: B closes a sub-menu, then the menu.
             if (tab == "computer" && pcStart)
             {
@@ -177,6 +179,7 @@ namespace PSXRacing.LifeSim
                 pcSitesBuilt = PcSites.On;
                 return true;
             }
+            if (TickPcDesk()) return true;   // desktop-1224: LAB "pcdesk", the windows' own keys
             if (!string.IsNullOrEmpty(Places.lastHeard) && statusText == null)
             {
                 string heard = Places.lastHeard;
@@ -416,6 +419,7 @@ namespace PSXRacing.LifeSim
         /// once the page knows how long it ran.</summary>
         float PcWindow(string title, float left, float top, float w, float h, UnityEngine.Events.UnityAction close)
         {
+            if (pcDrawing != null) return PcDeskFrame(title, left, top, w, h);   // desktop-1224: one of several
             pcFrame = PcRect(body, "PcWindow", left, top, w, h, PcFace);
             PcBevel(pcFrame, true, 3f);
             PcRect(body, "PcTitleBar", left + 5f, top - 5f, w - 10f, 32f, PcNavy);
@@ -441,6 +445,7 @@ namespace PSXRacing.LifeSim
         /// the day where the clock would be.</summary>
         void PcDesktop(string task)
         {
+            if (pcDeskUp) return;   // desktop-1224: one desk and one task bar under every window (PcDeskChrome)
             bodyBottomInset = PcTaskH;
             bodyViewport.offsetMin = new Vector2(bodyViewport.offsetMin.x, PcTaskH);
             var back = bodyViewport.GetComponent<Image>();
@@ -521,6 +526,8 @@ namespace PSXRacing.LifeSim
         /// </summary>
         void BuildComputer()
         {
+            if (PcDeskOn) { BuildPcDesk(); return; }   // desktop-1224: LifeHomeScreen.Windows.cs
+            if (pcView == "win") pcView = "desktop";
             if (pcStart) { BuildPcStart(); return; }
             if (PcDialling) { BuildPcDial(); return; }
             var p = pcView == "site" ? Places.ById(pcPlace) : null;
@@ -551,6 +558,12 @@ namespace PSXRacing.LifeSim
             // The desktop's own name, where the desktop shows: the door, and Windoors 98.
             PcDoor(body, ColL + 8f, -8f, 30f);
             PcText("Windoors 98", 22, ColL + 34f, -8f, 220f, 30f, Color.white, bold: true);
+            PcDialWindow();
+        }
+
+        /// <summary>The dial-up's own window, in the middle of the desk.</summary>
+        void PcDialWindow()
+        {
             float H = BodyH - PcTaskH;
             float w = Mathf.Min(ColW, 640f), h = Mathf.Min(H - 16f, 296f);
             float left = -w * 0.5f, top = -Mathf.Max(8f, (H - h) * 0.5f);

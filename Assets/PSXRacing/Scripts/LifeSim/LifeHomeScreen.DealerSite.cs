@@ -405,7 +405,14 @@ namespace PSXRacing.LifeSim
             // ---- the picture: the showroom's turntable in the page (drag to turn) ----
             var stage = PcRect(body, "PcStage", px, y, leftW, stageH, new Color(0.03f, 0.03f, 0.05f, 1f));
             CarModelDef def = null;
-            if (spec != null && CarModelLibrary.LoadFor(spec) != null)
+            if (spec != null && pcDrawing != null && !pcDrawFront)
+            {
+                // desktop-1224: there is one turntable, and the front window has it; a window behind shows the car's still picture
+                def = CarModelLibrary.LoadFor(spec);
+                float sw = Mathf.Min(leftW - 8f, (stageH - 8f) * 1.6f), sh = sw / 1.6f;
+                LotPicFill(LotPicture(stage, -sw * 0.5f, -(stageH - sh) * 0.5f, sw, sh), spec);
+            }
+            else if (spec != null && CarModelLibrary.LoadFor(spec) != null)
             {
                 Viewer.Show(spec);
                 Viewer.Dress(Viewings.Find(S, l)?.car);   // a car looked over: as the visit holds it
