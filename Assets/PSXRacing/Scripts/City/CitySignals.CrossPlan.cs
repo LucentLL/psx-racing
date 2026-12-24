@@ -195,8 +195,9 @@ namespace PSXRacing.City
         {
             bool pair = H.Length == 2, today = false, any = false; foreach (var h in H) { today |= h.today; any |= h.today || h.narrow; } if (pair) Cp.pairs++;
             // (ROADSALL-64) state 3: today's city has a crosswalk here and the photo does not say there is none (a tower's shadow, a tree, another county): it stays, at the rule's own place
-            if (cpPlan != null && !warrant) foreach (var h in H) if (cpPlan.TryGetValue((int)h.key, out var q3) && q3.state == 3) { if (!any) Cp.kept++; any = true; }
+            bool keep = false; if (cpPlan != null && !warrant) foreach (var h in H) if (cpPlan.TryGetValue((int)h.key, out var q3) && q3.state == 3) { if (!any) Cp.kept++; any = keep = true; }
             CpPlan pl = default; int from = -1; if (cpPlan != null && !warrant) for (int i = 0; i < H.Length; i++) if (cpPlan.TryGetValue((int)H[i].key, out var q) && q.state != 0 && q.state != 3 && (from < 0 || q.state > pl.state)) { pl = q; from = i; }
+            if (keep && from >= 0 && pl.state == 1) from = -1;   // (the other half's "none" does not outweigh it)
             if (from >= 0 && pl.state == 1) { Cp.planNone++; CpPut(H, false, 0f, default, default, 0f, 0f); return; }
             if (!any && from >= 0) Cp.noWalk++;   // (painted there in the photo: it is laid, walk or no walk)
             if (!any && from < 0) { CpPut(H, false, 0f, default, default, 0f, 0f); return; }
