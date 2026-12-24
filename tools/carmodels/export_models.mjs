@@ -693,18 +693,13 @@ const MODELS = [
   // 2026-12-24 (cars5-1223): S14_HD_v05 (his 1997 coupe of the later series, narrow lamps: exterior 11,892 without the two headlamp
   // glasses, which go to the covers; parked wipers front and rear, mirrors, low wing), a NEW shell for the catalog's five rows of
   // that body, off the RX-7's. Kept at its delivered size: its wheelbase IS the sheet's 2.525 m. Rims + tyres -> wheelsheet.py,
-  // textures/wheel.png. converted/coupe_97_v05. Red is the delivery; the other six are the same map through its paint mask (recolour.py).
+  // textures/wheel.png. Red is the delivery; the other six are the same map through its paint mask (recolour.py).
+  // 2026-12-24 (cars6-1224): S14_HD_v06 (mirrors that sweep back, windscreen corners, lamp ends, rear corners) in the place of v05;
+  // the frame of its rear side window is whole, our repair of it is gone. converted/coupe_97_v06.
   { key: 'coupe_97', plateSeat: { blank: { x: [0, 0.154], y: [0.410, 0.567], z: [2.214, 2.228] } },
-    obj: `${here}/converted/coupe_97_v05/coupe_97_v05.obj`,
-    tex: `${here}/converted/coupe_97_v05`, skins: /^coupe_97_(red|black|blue|green|silver|white|yellow)_512x256$/,
-    dropMtl: /^S14_projector_outer_glass$/, closeRims: true,
-    // the black frame round the rear side window stopped 9 cm before the corner, above and below: closed along the pane's own edge
-    frames: [{ why: 'frame of the rear side window closed', faces: 6, trim: [257.3 / 2048, 1 - 912 / 1024],
-      at: { inTop: [0.6915, 0.9866, 1.1256], top: [0.6824, 1.0077, 1.1376], back: [0.7006, 0.9602, 1.1983], tip: [0.7120, 0.9380, 1.2150],
-            end: [0.7220, 0.9120, 1.2060], low: [0.7216, 0.9028, 1.1840], sill: [0.7249, 0.8990, 1.1061], inSill: [0.7185, 0.9165, 1.1104] },
-      add: { bend: { on: ['back', 'inSill', 'low'], y: 0.946, z: 1.184 } },
-      black: [['inTop', 'top', 'back'], ['inTop', 'back', 'bend'], ['bend', 'back', 'tip'], ['bend', 'tip', 'end'], ['inSill', 'sill', 'low'], ['inSill', 'low', 'end']],
-      pane: [['inTop', 'bend', 'inSill'], ['bend', 'end', 'inSill']] }] },
+    obj: `${here}/converted/coupe_97_v06/coupe_97_v06.obj`,
+    tex: `${here}/converted/coupe_97_v06`, skins: /^coupe_97_(red|black|blue|green|silver|white|yellow)_512x256$/,
+    dropMtl: /^S14_projector_outer_glass$/, closeRims: true },
   // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Charger_BurntOrange_HD_v06 (a 1969 R/T, burnt orange; body
   // 10,268 + the one door mirror 340 tris, no clear cover; pressed five-slot road wheels + redline tyres are
   // separate modules -> wheelsheet.py, textures/wheel.png; its first HD set) replaces Charger_Independent_v01 under

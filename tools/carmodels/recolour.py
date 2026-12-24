@@ -27,7 +27,7 @@ LIVERIES = {
         'gtr_97_yellow_512x256': (228, 176, 20),
     }),
     # cars5-1223, 12-24: his 1997 coupe of the later S14 series on the five rows of that body
-    'coupe_97': ('coupe_97_red_512x256', 'S14_HD_v05/S14_matmask_hd.png', {
+    'coupe_97': ('coupe_97_red_512x256', 'S14_HD_v06/S14_matmask_hd.png', {
         'coupe_97_black_512x256': (17, 18, 20),
         'coupe_97_blue_512x256': (34, 66, 132),
         'coupe_97_green_512x256': (34, 92, 52),
