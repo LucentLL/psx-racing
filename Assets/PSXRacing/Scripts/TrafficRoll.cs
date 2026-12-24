@@ -20,11 +20,12 @@ namespace PSXRacing
         readonly bool[] bestHeavy = new bool[Voices];
         float nextLook;
         Transform ear;
+        CarController own;
         static TrafficRoll me;
         /// <summary>For the checks: cars given a voice since the scene loaded, and the loudest it has been.</summary>
         public static int Heard; public static float Loudest;
 
-        public static void Ensure() { if (me == null) me = new GameObject("TrafficRoll").AddComponent<TrafficRoll>(); }
+        public static void Ensure(CarController player) { if (me == null) me = new GameObject("TrafficRoll").AddComponent<TrafficRoll>(); me.own = player; }
 
         void Awake()
         {
@@ -46,6 +47,12 @@ namespace PSXRacing
         /// over them; and 3 for the engine and the air of a car that has no other sound.</summary>
         public static float Level(float mps) => RollAudio.RoadLevel(mps) + 7f;
 
+        /// <summary>The speed a car is as loud as: its own, or a share of the speed the two meet at - the rush of air of one that
+        /// comes the other way (45 km/h traffic met at 130 was lost under the engine).</summary>
+        public static float Heeds(Vector3 car, Vector3 player) => Mathf.Max(car.magnitude, 0.6f * (car - player).magnitude);
+        /// <summary>The level moves at most this much a second: a voice given to a car already near comes up, it does not start.</summary>
+        const float Slew = 0.8f;
+
         /// <summary>For the checks.</summary>
         public static AudioSource Source(int i, out Rigidbody of) { of = null; if (me == null || i >= Voices) return null; of = me.v[i].of; return me.v[i].src; }
 
@@ -56,6 +63,7 @@ namespace PSXRacing
             bool on = PackSounds.Live && !RollAudio.Held;
             if (on && Time.unscaledTime >= nextLook) { nextLook = Time.unscaledTime + 0.2f; Look(); }
             float seat = ChaseCamera.Current == ChaseCamera.View.Cockpit && !OnFoot.ForecourtMode.OnFoot ? 0.55f : 1f, all = AudioPrefs.Effects * seat;
+            Vector3 mine = own != null && own.Body != null ? own.Body.linearVelocity : Vector3.zero;
             foreach (var x in v)
             {
                 bool wanted = on && x.of != null && x.of.gameObject.activeInHierarchy && Wanted(x.of);
@@ -70,11 +78,11 @@ namespace PSXRacing
                         x.was = p; x.src.transform.position = p;
                         float d = ear != null ? Vector3.Distance(ear.position, p) : Reach;
                         // the source's own fall-off never ends: brought to nothing at the reach
-                        if (wanted && speed > 2f) to = Mathf.Min(1f, Mathf.Pow(10f, (Level(speed) - RollAudio.HighIs) * 0.05f)) * Mathf.Clamp01((Reach - d) / 25f) * all;
+                        if (wanted && speed > 2f) to = Mathf.Min(1f, Mathf.Pow(10f, (Level(Heeds(x.of.linearVelocity, mine)) - RollAudio.HighIs) * 0.05f)) * Mathf.Clamp01((Reach - d) / 25f) * all;
                         x.src.pitch = (0.72f + 0.45f * Mathf.Clamp01(speed / 45f)) * x.tone;
                     }
                 }
-                x.gain = Mathf.Lerp(x.gain, to, 1f - Mathf.Exp(-dt / 0.08f));
+                x.gain = Mathf.MoveTowards(x.gain, to, Slew * dt);
                 if (x.gain < 0.0005f)
                 {
                     if (x.src.volume != 0f) x.src.volume = 0f;

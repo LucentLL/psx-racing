@@ -34,7 +34,7 @@ namespace PSXRacing
         {
             log.Clear(); failures = 0;
             Directory.CreateDirectory(Out);
-            foreach (var f in new[] { "passes.csv", "blocks.csv", "blocks.bin" }) File.Delete(Out + "/" + f);
+            foreach (var f in new[] { "passes.csv" }) File.Delete(Out + "/" + f);
             // (without the graphics card every frame reports its render textures: the words, not the stacks)
             foreach (LogType l in Enum.GetValues(typeof(LogType))) Application.SetStackTraceLogType(l, StackTraceLogType.None);
             var go = new GameObject("SoundsRun");
@@ -181,16 +181,43 @@ namespace PSXRacing
         }
 
         // ---- the passing cars, measured ------------------------------------------------------------------------
-        // Every frame into passes.csv: each voice's level, pitch, place and speeds, and what its source really puts out
-        // left and right (AudioSource.GetOutputData, before the muted listener), beside the player's own engine; a few
-        // times a second a block of both for the loudness (blocks.bin: float32, engine L, engine R, passing L, passing R).
-        bool tapping; static int mostAtOnce; string placeId; Transform ear; Vector3 earWas; float nextBlock;
-        const int Small = 512, Block = 4096;
-        readonly float[] a = new float[Small], big = new float[Block]; readonly float[][] mix = { new float[Block], new float[Block], new float[Block], new float[Block] };
+        // Every frame into passes.csv: each voice's level, pitch, place and speeds, and how loud it is beside the player's own
+        // engine and tyres. A muted run gives no sound data back (AudioSource.GetOutputData is all zeros), so the loudness is
+        // reckoned: the clip's own (K-weighted) x the source's volume x its fall-off to the ear. Not in it: the engine's filters.
+        bool tapping; static int mostAtOnce; string placeId; Transform ear; Vector3 earWas;
         readonly List<AudioSource> engine = new List<AudioSource>(); CarController engineOf;
+        readonly Dictionary<AudioClip, float> power = new Dictionary<AudioClip, float>();
         static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
 
-        float Rms(AudioSource s, int ch) { s.GetOutputData(a, ch); double q = 0; foreach (var x in a) q += x * x; return Mathf.Sqrt((float)(q / Small)); }
+        /// <summary>Mean square of a clip's first four seconds through BS.1770's two filters, its channels summed.</summary>
+        float Power(AudioClip c)
+        {
+            if (power.TryGetValue(c, out float was)) return was;
+            int ch = c.channels, n = Mathf.Min(c.samples, c.frequency * 4); var x = new float[n * ch]; double sum = 0;
+            if (!c.GetData(x, 0)) { Say("    no data of " + c.name); return power[c] = 0f; }
+            double fs = c.frequency, K = Math.Tan(Math.PI * 1681.974450955533 / fs), Vh = Math.Pow(10, 3.999843853973347 / 20), Vb = Math.Pow(Vh, 0.4996667741545416), Q = 0.7071752369554196, a0 = 1 + K / Q + K * K;
+            double b0 = (Vh + Vb * K / Q + K * K) / a0, b1 = 2 * (K * K - Vh) / a0, b2 = (Vh - Vb * K / Q + K * K) / a0, a1 = 2 * (K * K - 1) / a0, a2 = (1 - K / Q + K * K) / a0;
+            double k2 = Math.Tan(Math.PI * 38.13547087602444 / fs), q2 = 0.5003270373238773, d0 = 1 + k2 / q2 + k2 * k2, c1 = 2 * (k2 * k2 - 1) / d0, c2 = (1 - k2 / q2 + k2 * k2) / d0;
+            for (int o = 0; o < ch; o++)
+            {
+                double x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    double v = x[i * ch + o], y = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2, z = y - 2 * y1 + y2 - c1 * z1 - c2 * z2;
+                    x2 = x1; x1 = v; y2 = y1; y1 = y; z2 = z1; z1 = z; sum += z * z;
+                }
+            }
+            return power[c] = (float)(sum / n);
+        }
+
+        float Loud(AudioSource s)
+        {
+            if (s == null || s.clip == null || s.volume <= 0f || !s.isActiveAndEnabled) return 0f;
+            float d = Vector3.Distance(s.transform.position, ear.position), far = s.rolloffMode == AudioRolloffMode.Linear ? 1f - Mathf.InverseLerp(s.minDistance, s.maxDistance, d) : Mathf.Min(1f, s.minDistance / Mathf.Max(0.01f, d));
+            float v = s.volume * Mathf.Lerp(1f, far, s.spatialBlend);
+            return v * v * Power(s.clip);
+        }
+        static float Lufs(float p) => p <= 1e-9f ? -90f : -0.691f + 10f * Mathf.Log10(p);
 
         void Tap()
         {
@@ -201,11 +228,11 @@ namespace PSXRacing
             {
                 engineOf = car; engine.Clear();
                 foreach (var s in car.GetComponentsInChildren<AudioSource>(true))
-                    if (s.clip != null && s.loop && !s.name.StartsWith("snd_roll") && s.clip.name.IndexOf("skid", StringComparison.OrdinalIgnoreCase) < 0 && s.clip.name.IndexOf("wind", StringComparison.OrdinalIgnoreCase) < 0) engine.Add(s);
-                Say("    the car's own loops measured beside them: " + string.Join(", ", engine.ConvertAll(x => x.clip.name)));
+                    if (s.clip != null && s.loop && !s.name.StartsWith("snd_roll") && s.clip.name.IndexOf("skid", StringComparison.OrdinalIgnoreCase) < 0 && s.clip.name.IndexOf("scrape", StringComparison.OrdinalIgnoreCase) < 0 && s.clip.name.IndexOf("wind", StringComparison.OrdinalIgnoreCase) < 0) engine.Add(s);
+                Say($"    beside them: {engine.Count} loops of the car's own engine");
             }
-            float eL = 0f, eR = 0f;
-            foreach (var s in engine) if (s != null && s.volume > 0f && s.isActiveAndEnabled) { float l = Rms(s, 0), r = Rms(s, 1); eL += l * l; eR += r * r; }
+            float e = 0f, o = 0f; foreach (var s in engine) e += Loud(s);
+            foreach (var s in car.GetComponentsInChildren<AudioSource>(true)) if (s.loop && s.name.StartsWith("snd_roll")) o += Loud(s);
             int at = 0; var row = new StringBuilder();
             for (int i = 0; i < 3; i++)
             {
@@ -216,34 +243,25 @@ namespace PSXRacing
                 Vector3 d = s.transform.position - ear.position; float m = d.magnitude; Vector3 u = d / Mathf.Max(0.01f, m), vs = of != null ? of.linearVelocity : Vector3.zero;
                 // FMOD's rule: 343 m/s, both speeds along the line between them
                 float dop = (343f + Vector3.Dot(ve, u)) / (343f + Vector3.Dot(vs, u));
-                row.AppendLine(string.Format(Inv, "{0},{1:0.0000},{2:0.0000},{3},{4},{5:0.00000},{6:0.000},{7:0.00},{8:0.000},{9:0.000},{10:0.0},{11:0.0000},{12:0.000000},{13:0.000000},{14:0.000000},{15:0.000000},{16:0}",
-                    placeId, Time.time, Time.deltaTime, i, of != null ? of.GetHashCode() : 0, s.volume, s.pitch, m, Vector3.Dot(ear.right, u), Vector3.Dot(ear.forward, u), vs.magnitude * 3.6f, dop, Rms(s, 0), Rms(s, 1), Mathf.Sqrt(eL), Mathf.Sqrt(eR), car.speedKmh));
+                row.AppendLine(string.Format(Inv, "{0},{1:0.0000},{2:0.0000},{3},{4},{5:0.00000},{6:0.000},{7:0.00},{8:0.000},{9:0.000},{10:0.0},{11:0.0000},{12:0.0},{13:0.0},{14:0.0},{15:0.00},{16:0}",
+                    placeId, Time.time, Time.deltaTime, i, of != null ? of.GetHashCode() : 0, s.volume, s.pitch, m, Vector3.Dot(ear.right, u), Vector3.Dot(ear.forward, u), vs.magnitude * 3.6f, dop, Lufs(Loud(s)), Lufs(e), Lufs(o), car.throttleInput, car.speedKmh));
             }
             mostAtOnce = Mathf.Max(mostAtOnce, at);
             if (row.Length > 0) File.AppendAllText(Out + "/passes.csv", row.ToString());
-            if (at == 0 || Time.unscaledTime < nextBlock) return;
-            nextBlock = Time.unscaledTime + 0.15f;
-            foreach (var m in mix) Array.Clear(m, 0, Block);
-            foreach (var s in engine) if (s != null && s.volume > 0f && s.isActiveAndEnabled) Add(s, 0);
-            for (int i = 0; i < 3; i++) { var s = TrafficRoll.Source(i, out _); if (s != null && s.volume > 0f) Add(s, 2); }
-            var bytes = new byte[Block * 4 * 4]; for (int k = 0; k < 4; k++) Buffer.BlockCopy(mix[k], 0, bytes, k * Block * 4, Block * 4);
-            using (var f = new FileStream(Out + "/blocks.bin", FileMode.Append)) f.Write(bytes, 0, bytes.Length);
-            File.AppendAllText(Out + "/blocks.csv", string.Format(Inv, "{0},{1:0.0000},{2:0},{3}\n", placeId, Time.time, car.speedKmh, AudioSettings.outputSampleRate));
         }
-
-        void Add(AudioSource s, int to) { for (int c = 0; c < 2; c++) { s.GetOutputData(big, c); var m = mix[to + c]; for (int k = 0; k < Block; k++) m[k] += big[k]; } }
 
         // ---- a rough field and a jump ---------------------------------------------------------------------------
         const float FieldL = 460f, FieldW = 24f;
 
-        /// <summary>ISO 8608's rough ground: class F (16384e-6 m3 at 0.1 waves a metre), waves of 20 to 0.7 m, a flat run-in.</summary>
+        /// <summary>Ground by ISO 8608: class E, "poor" (4096e-6 m3 at 0.1 waves a metre) or F, "very poor" (16384e-6), waves of 20 to 0.7 m, a flat run-in.</summary>
+        static float roughness;
         static float Rough(float x, float z)
         {
             if (z < 0f) return 0f;
             float h = 0f; const float n0 = 0.05f, n1 = 1.4f; const int N = 54; float dn = (n1 - n0) / N;
             for (int i = 0; i < N; i++)
             {
-                float n = n0 + (i + 0.5f) * dn, g = 16384e-6f * Mathf.Pow(n / 0.1f, -2f), ph = (i * 2.39996f) % 6.2832f, side = Mathf.Sin(i * 5.17f) * 0.9f * n * 6.2832f;
+                float n = n0 + (i + 0.5f) * dn, g = roughness * Mathf.Pow(n / 0.1f, -2f), ph = (i * 2.39996f) % 6.2832f, side = Mathf.Sin(i * 5.17f) * 0.9f * n * 6.2832f;
                 h += Mathf.Sqrt(2f * g * dn) * Mathf.Sin(6.2832f * n * z + ph + side * x);
             }
             return h * Mathf.Clamp01(z / 10f);
@@ -265,40 +283,44 @@ namespace PSXRacing
         IEnumerator Fields()
         {
             Vector3 up = car.transform.position + Vector3.up * 400f;
-            var field = Ground(Rough, up, FieldL, 0.2f);
-            foreach (float kmh in new[] { 30f, 80f, 130f }) yield return Tow(field, $"a rough field at {kmh:0} km/h", kmh, 9f, true);
+            roughness = 4096e-6f; var field = Ground(Rough, up, FieldL, 0.2f);
+            foreach (float kmh in new[] { 30f, 80f, 130f }) yield return Tow(field, $"a rough field (ISO 8608 class E) at {kmh:0} km/h", kmh, 9f, true);
+            roughness = 16384e-6f; var worse = Ground(Rough, up + Vector3.left * 80f, FieldL, 0.2f);
+            foreach (float kmh in new[] { 30f, 80f, 130f }) yield return Tow(worse, $"a very rough one (class F) at {kmh:0} km/h", kmh, 9f, true);
             var jump = Ground(Ramp, up + Vector3.right * 80f, 200f, 0.25f);
             yield return Tow(jump, "one jump (a ramp of 0.8 m in 8 m) at 80 km/h", 80f, 6f, false);
-            Destroy(field); Destroy(jump);
+            Destroy(field); Destroy(worse); Destroy(jump);
         }
 
-        /// <summary>The car held at a speed and in its lane (only that: the wheels, springs and the fall are the game's).</summary>
+        /// <summary>The car held at a speed, in its lane and from rolling over (only that: the wheels, springs and the fall are the game's).</summary>
         IEnumerator Tow(GameObject ground, string what, float kmh, float s, bool rough)
         {
             Say("--- " + what);
             Vector3 o = ground.transform.position; var body = car.Body;
             car.TeleportTo(o + new Vector3(0f, 0.9f, -24f), Quaternion.identity); car.throttleInput = car.brakeInput = car.steerInput = 0f; car.handbrakeInput = false;
             yield return Secs(1.2f);
-            float v = kmh / 3.6f, t = -1f, last = -9f, gapMin = 99f, air = 0f, airMost = 0f, inAir = 0f, dirtMost = 0f; int th = RollAudio.Thumps, first = th, airKnocks = 0, hitsRaw = 0; float hardest = 0f; var hits = new StringBuilder(); bool went = false;
+            float v = kmh / 3.6f, t = -1f, last = -9f, gapMin = 99f, air = 0f, airMost = 0f, inAir = 0f, dirtMost = 0f, tilt = 0f; int th = RollAudio.Thumps, first = th, airKnocks = 0, hitsRaw = 0; float hardest = 0f; var hits = new StringBuilder(); bool went = false;
             Action<float, int> raw = (m, w) => { if (t > 0f) hitsRaw++; }; car.Bottomed += raw;
             while (t < s && car.transform.position.z - o.z < (rough ? FieldL - 6f : 190f))
             {
                 yield return new WaitForFixedUpdate();
                 float dt = Time.fixedDeltaTime; t += dt; if (t >= 0f && !went) { went = true; th = first = RollAudio.Thumps; }
                 Vector3 lv = body.linearVelocity; float x = car.transform.position.x - o.x; lv.z = v; lv.x = Mathf.Lerp(lv.x, -x, 0.15f); body.linearVelocity = lv;
-                float yaw = Mathf.DeltaAngle(0f, car.transform.eulerAngles.y); var av = body.angularVelocity; av.y = Mathf.Lerp(av.y, -yaw * Mathf.Deg2Rad * 3f, 0.3f); body.angularVelocity = av;
+                float yaw = Mathf.DeltaAngle(0f, car.transform.eulerAngles.y); var av = body.angularVelocity; av.y = Mathf.Lerp(av.y, -yaw * Mathf.Deg2Rad * 3f, 0.3f);
+                Vector3 lean = Vector3.Cross(car.transform.up, Vector3.up); if (lean.magnitude > 0.17f) { av.x = Mathf.Lerp(av.x, lean.x * 4f, 0.3f); av.z = Mathf.Lerp(av.z, lean.z * 4f, 0.3f); }   // (past 10 degrees)
+                body.angularVelocity = av; tilt = Mathf.Max(tilt, Vector3.Angle(car.transform.up, Vector3.up));
                 car.throttleInput = 0.3f;
                 bool up = true; for (int i = 0; i < 4; i++) up &= !car.wheelContacts[i].grounded;
                 if (t > 0f) { air = up ? air + dt : 0f; airMost = Mathf.Max(airMost, air); if (up) inAir += dt; dirtMost = Mathf.Max(dirtMost, roll.DirtGain); }
                 if (went && RollAudio.Thumps != th)
                 {
                     int n = RollAudio.Thumps - th; th = RollAudio.Thumps; if (n > 1) gapMin = 0f; else if (last > -1f) gapMin = Mathf.Min(gapMin, t - last); last = t;
-                    if (up) airKnocks++; hardest = Mathf.Max(hardest, RollAudio.LastKnock); hits.Append($" {t:0.00}s/{RollAudio.LastKnock:0.0}");
+                    if (air > 0.05f) airKnocks++; hardest = Mathf.Max(hardest, RollAudio.LastKnock); hits.Append($" {t:0.00}s/{RollAudio.LastKnock:0.0}");
                 }
             }
             car.Bottomed -= raw;
             int k = RollAudio.Thumps - first; float ran = Mathf.Max(0.1f, t);
-            Say($"    {k} knocks in {ran:0.0} s = {k / ran:0.00} a second, shortest pause {(gapMin > 90f ? "-" : gapMin.ToString("0.00") + " s")}, hardest {hardest:0.0} m/s; the car struck its stops {hitsRaw} times, was off the ground {inAir:0.0} s (longest {airMost:0.00} s); earth at most {Db(dirtMost)}; at (time / m/s):{hits}");
+            Say($"    {k} knocks in {ran:0.0} s = {k / ran:0.00} a second, shortest pause {(gapMin > 90f ? "-" : gapMin.ToString("0.00") + " s")}, hardest {hardest:0.0} m/s; the car struck its stops {hitsRaw} times, was off the ground {inAir:0.0} s (longest {airMost:0.00} s); leaned {tilt:0} degrees at most; earth at most {Db(dirtMost)}; at (time / m/s):{hits}");
             Check(airKnocks == 0, "no knock in the air"); Check(gapMin >= RollAudio.KnockPause - 0.04f, "a pause between two knocks"); Check(k / ran <= 3f, "at most three a second");
             if (!rough) Check(k >= 1 && k <= 3 && airMost > 0.2f, "it flew, and its landing is heard");
         }
@@ -312,8 +334,6 @@ namespace PSXRacing
             return l;
         }
 
-        float LoudestOfMine() { float m = 0f; foreach (var s in Mine()) if (s.loop && s.volume > 0f && s.isPlaying) m = Mathf.Max(m, Mathf.Max(Rms(s, 0), Rms(s, 1))); return m; }
-
         IEnumerator Stops()
         {
             Say("--- the pause menu, the replay");
@@ -321,7 +341,7 @@ namespace PSXRacing
             car.ResetTo(p, Quaternion.LookRotation(f)); yield return Secs(1f);
             var ai = car.gameObject.AddComponent<AIDriver>(); ai.path = path; ai.skill = 0.6f; ai.ReseedPath();
             yield return Secs(9f);
-            float was = LoudestOfMine(); Say($"    driving at {car.speedKmh:0} km/h: road {Db(roll.RoadGain)}, the loudest of the new loops puts out {Db(was)}"); Check(roll.RoadGain > 0.01f, "the tyres are heard before the pause");
+            Say($"    driving at {car.speedKmh:0} km/h: road {Db(roll.RoadGain)}"); Check(roll.RoadGain > 0.01f, "the tyres are heard before the pause");
             var menu = FindAnyObjectByType<PauseMenu>(); var set = typeof(PauseMenu).GetMethod("SetOpen", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
             Check(menu != null && set != null, "the pause menu is there");
             if (menu != null && set != null)

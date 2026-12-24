@@ -68,7 +68,7 @@ namespace PSXRacing
             blend = -1f;
             cls = PackSounds.ClassOf(car);
             PackSounds.Warm(cls);
-            TrafficRoll.Ensure();
+            TrafficRoll.Ensure(car);
         }
 
         AudioSource Voice(string clip, bool loop)
