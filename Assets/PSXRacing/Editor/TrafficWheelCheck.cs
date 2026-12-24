@@ -118,6 +118,9 @@ namespace PSXRacing.EditorTools
         {
             if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null || System.Environment.GetEnvironmentVariable("PSX_TWC_DRAW") == "1") return;
             ShaderUtil.allowAsyncCompilation = true;
+            // every frame's "no render target" with its call stack made a gigabyte of log a run
+            foreach (LogType t in new[] { LogType.Error, LogType.Warning, LogType.Log, LogType.Assert }) Application.SetStackTraceLogType(t, StackTraceLogType.None);
+            foreach (var r in FindObjectsByType<CarReflections>(FindObjectsInactive.Exclude)) if (r.enabled) r.enabled = false;
             foreach (var c in Camera.allCameras) if (c.cullingMask != 0) c.cullingMask = 0;
             foreach (var v in FindObjectsByType<CockpitView>(FindObjectsInactive.Exclude)) if (v.enabled) v.enabled = false;
         }
