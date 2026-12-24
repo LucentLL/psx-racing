@@ -100,13 +100,16 @@ def see(T,e,w,r,u,px,half,buf,keep=None):
         ok=(p>=-1e-6)&(q>=-1e-6)&(p+q<=1+1e-6); z=1/((1-p-q)/d[0]+p/d[1]+q/d[2])
         if keep is not None: ok&=keep(e+z[...,None]*(w+(I*px-half)[...,None]*r+(J*px-half)[...,None]*u))
         B=buf[x0:x1,y0:y1]; B[ok]=np.minimum(B[ok],z[ok])
-def hidden(key,a,rhd):
+def seat(key,a,rhd):   # the driver's eye, the mesh's frame to the car's, the mirrors, the cabin's cut
     d={m[1]:float(m[2]) for m in re.finditer(r"(?m)^  (bodyYaw|bodyYOffset|bodyZOffset|cowlZ|cowlY): (\S+)",open(f"{R}/Resources/CarModels/{key}.prefab").read())}
     back=-1 if abs(d['bodyYaw']-180)<90 else 1; car=lambda P:P*[back,1,back]+[0,d['bodyYOffset'],d['bodyZOffset']]; hz,hy,side,_=FITS[key]; hy-=.015; M=[(a[i],a[i+1].reshape(-1,3,3)) for i in range(0,len(a)-1,2)]
     Z=np.clip((d['cowlZ']-hz)/.622/CZ,.75,1.05); Y=np.clip((hy-d['cowlY'])/.398/CY,.85,1.12); an=np.clip(Y/Z,1/1.18,1.18); g=math.sqrt(Y*Z); Y,Z=g*math.sqrt(an),g/math.sqrt(an)
     Z=np.clip(max(Z,(d['cowlZ']-min(back*f[2]+d['bodyZOffset'] for f,_ in M)+.30)/1.2178),.75,1.25); A=np.clip((min(min(abs(f[12]),abs(f[15])) for f,_ in M)-.01)/.714,.8,1); A=np.clip(min(A,(side-.015)/.714),.8,1)
     e=np.array([(.405 if rhd else -.405)*A,d['cowlY']+Y*.293,d['cowlZ']-Z*1.2178]); tail=e[2]-Z*1.1167; KB=[np.sort(car(np.array([f[12:15],f[15:18]])),0)+[[-.03],[.03]] for f,_ in M]
     keep=lambda q:~((q[...,2]<d['cowlZ'])&(q[...,2]>tail)&(np.abs(q[...,0])<.714*A+.01))|np.any([((q>=b[0])&(q<=b[1])).all(-1) for b in KB],0)
+    return e,car,lambda P:(P-[0,d['bodyYOffset'],d['bodyZOffset']])*[back,1,back],M,keep
+def hidden(key,a,rhd):
+    e,car,_,M,keep=seat(key,a,rhd)
     V,F=obj(f"{R}/Art/Car/Models/{key}/{key}.obj"); H=V[F][:,::-1]; res=[]
     for f,t in M:
         N=f[9:12]/np.linalg.norm(f[9:12]); own=np.zeros(len(H),bool); gc=t.mean(1); n=np.cross(H[:,1]-H[:,0],H[:,2]-H[:,0]); n/=np.maximum(np.linalg.norm(n,axis=1),1e-12)[:,None]
@@ -126,5 +129,53 @@ for key,a in rows.items():
             if key not in EYE_KNOWN: worst=max(worst,(v,f"{key} {'RHD' if hand else 'LHD'} {side}"))
             if v>EYE_MAX: print('%s %-18s %s %s  %.1f %% of the picture hidden from the driver by the car itself%s'%("FAIL " if f else "known",key,'RHD' if hand else 'LHD',side,v,'' if f else ' ('+EYE_KNOWN[key]+')'))
 print("MIRROR SEEN FROM THE SEAT: %d pictures, most hidden %.1f %% (%s), limit %.0f %%"%(eyes,worst[0],worst[1],EYE_MAX))
+# ---- GATE 3 (12-23, bright dots along the upper edge of the FC's door mirror: the lit wall behind the car, through a slit). From the driver's eye, all
+# round the picture's edge: what is neither the picture, nor its turned-back edge (DoorMirrorRig.GlassMesh), nor the housing as the shader draws it (the
+# shell's own glass cut out, DoorMirrorRig.Outlines) and lies within 5 mm of the picture is a CRACK. More than CRACK_MAX mm2 = fail.
+# A rim of the shell's own glass on view beside the picture (a painted line) counts the same.
+CRACK_MAX=1.5
+CRACK_KNOWN={"landrover":3.8,"mb_pagoda":3.8,"liftback_95":3.0}   # slits in the shell's own mesh, there without any cut too
+RIM_KNOWN={"midship_coupe":3.5}   # its own glass reaches 0.5 mm past the row, 80 mm2 of it on view before 12-23
+_d=open(R+"/Scripts/DoorMirrors.cs",encoding="utf-8-sig").read(); _g=lambda n,o:float(m[1]) if (m:=re.search(n+r" = ([0-9.]+)f?;",_d)) else o
+STAND=_g("TableStand",.005); CELLS=int(_g("CutCellsIn",0)); BACK=_g("EdgeBack",STAND-INSET/1000+.0005); OUT=_g("EdgeOut",0.); _b=re.search(r"TableStand \+ ([0-9.]+)f\), -\(DoorMirrors\.Inset \+ ([0-9.]+)f\)",_d); DEEP,TOP=STAND+float(_b[1]),INSET/1000+float(_b[2])
+def slits(key,a,mm=.4):
+    e,car,mesh,M,keep=seat(key,a,False); V,F=obj(f"{R}/Art/Car/Models/{key}/{key}.obj"); H=V[F][:,::-1]; res=[]
+    toward=lambda P:P[((e-P[:,0])*np.cross(P[:,1]-P[:,0],P[:,2]-P[:,0])).sum(1)>0]
+    for f,t in M:
+        C,N=f[:3],f[9:12]/np.linalg.norm(f[9:12]); U=np.stack([f[3:6]/(f[3:6]@f[3:6]),f[6:9]/(f[6:9]@f[6:9])]); W2=np.array([256,128]); cut=np.full(W2,-1.)
+        for tr in t:   # the outline: a cell is in when its middle is in a triangle
+            q=((tr-C)@U.T*.5+.5)*W2-.5; z=(tr-C)@N; d1,d2=q[1]-q[0],q[2]-q[0]; det=d1[0]*d2[1]-d2[0]*d1[1]; lo=np.maximum(np.ceil(q.min(0)).astype(int),0); hi=np.minimum(np.floor(q.max(0)).astype(int),W2-1)
+            if abs(det)<1e-6 or (hi<lo).any(): continue
+            X,Y=np.meshgrid(np.arange(lo[0],hi[0]+1),np.arange(lo[1],hi[1]+1),indexing='ij'); s=((X-q[0,0])*d2[1]-d2[0]*(Y-q[0,1]))/det; w=(d1[0]*(Y-q[0,1])-(X-q[0,0])*d1[1])/det
+            ok=(s>=-1e-4)&(w>=-1e-4)&(s+w<=1.0001); B=cut[lo[0]:hi[0]+1,lo[1]:hi[1]+1]; B[ok]=(z[0]+s*(z[1]-z[0])+w*(z[2]-z[0]))[ok]
+        for _ in range(CELLS):
+            n=np.pad(cut>-.9,1); cut=np.where(np.all([n[1+x:257+x,1+y:129+y] for x in(-1,0,1) for y in(-1,0,1)],0),cut,-1.)
+        def drawn(P):
+            q=mesh(P)-C; u=q@U.T; z=q@N; i=np.clip(((u*.5+.5)*W2).astype(int),0,W2-1); k=cut[i[...,0],i[...,1]]
+            return keep(P)&~((np.abs(u)<1).all(-1)&(np.abs(z)<.05)&(z>k-DEEP)&(z<k-TOP))
+        T=(t-N*INSET/1000); E=[(T[i,j],T[i,(j+1)%3]) for i in range(len(T)) for j in range(3)]; same=lambda x,y:((x-y)**2).sum()<1e-8
+        rim=[(x,y) for x,y in E if not same(x,y) and not any(same(x,v) and same(y,u) for u,v in E)]; mid=T.reshape(-1,3).mean(0)
+        def way(at):   # a rim corner's way back: DoorMirrorRig.GlassMesh's Back()
+            o=np.zeros(3)
+            for x,y in rim:
+                if same(x,at) or same(y,at): d=np.cross(y-x,N); d/=np.linalg.norm(d); o+=d if d@((x+y)/2-mid)>=0 else -d
+            return N*BACK-o/max(1e-9,np.linalg.norm(o))*OUT
+        side=np.array([k for x,y in rim for k in([y,x,x-way(x)],[y,x-way(x),y-way(y)])]).reshape(-1,3,3)
+        Q=car(T); c=Q.reshape(-1,3).mean(0)-e; D=np.linalg.norm(c); w=c/D; r=np.cross([0,1,0],w); r/=np.linalg.norm(r); u=np.cross(w,r); half=.14/D; px=mm/1000/D; n=int(280/mm); pic,all_=np.full((n,n),np.inf),np.full((n,n),np.inf)
+        turn=1 if ((e-Q[:,0])*np.cross(Q[:,1]-Q[:,0],Q[:,2]-Q[:,0])).sum()>0 else -1; h=H[((H.min(1)>=f[12:15]-.004)&(H.max(1)<=f[15:18]+.004)).all(1)]
+        see(toward(Q[:,::turn]),e,w,r,u,px,half,pic); see(toward(car(side)[:,::turn]),e,w,r,u,px,half,all_); see(toward(car(h)),e,w,r,u,px,half,all_,drawn); there=np.isfinite(pic)|np.isfinite(all_); k=round(1.6/mm)
+        m=np.cross(h[:,1]-h[:,0],h[:,2]-h[:,0]); m/=np.maximum(np.linalg.norm(m,axis=1),1e-12)[:,None]; g=t.mean(1); own=[abs(m[i]@N)>.6 and (np.linalg.norm((g-h[i].mean(0))-np.outer((g-h[i].mean(0))@N,N),axis=1)<.0015).any() for i in range(len(h))]
+        rest=np.full((n,n),np.inf); see(toward(car(h[np.array(own,bool)])),e,w,r,u,px,half,rest,drawn); line=(np.isfinite(rest)&(rest<=np.minimum(pic,all_)+1e-6)).sum()*mm*mm
+        res.append(((~dil(~dil(there,k),k)&~there&dil(np.isfinite(pic),round(5/mm))).sum()*mm*mm,line,'L' if Q[...,0].mean()<0 else 'R'))
+    return res
+crk=0; top=(0,'')
+for key,a in rows.items():
+    if key not in FITS or not os.path.exists(f"{R}/Art/Car/Models/{key}/{key}.obj"): continue
+    for v,own,side in slits(key,a):
+        lim=CRACK_KNOWN.get(key,CRACK_MAX); rim=RIM_KNOWN.get(key,CRACK_MAX); crk+=1; bad+=(v>lim)+(own>rim)
+        if own>CRACK_MAX: print('%s %-18s %s  the shell\'s own glass on view beside the picture, %.1f mm2'%("FAIL " if own>rim else "known",key,side,own))
+        if key not in CRACK_KNOWN: top=max(top,(v,key+" "+side))
+        if v>CRACK_MAX: print('%s %-18s %s  slit beside the picture, %.1f mm2 from the driver\'s eye'%("FAIL " if v>lim else "known",key,side,v))
+print("MIRROR EDGE FROM THE SEAT: %d mirrors, widest slit %.1f mm2 (%s), limit %.1f mm2"%(crk,top[0],top[1],CRACK_MAX))
 miss=[o[0] for o in out if o[1] is None]
 print("MIRROR FIT %s: %d mirrors measured, %d fail; no mesh of that name: %s"%("FAILED" if bad else "OK",len([o for o in out if o[1]]),bad,miss)); sys.exit(1 if bad else 0)

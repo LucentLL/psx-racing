@@ -141,6 +141,97 @@ namespace PSXRacing.EditorTools
             Debug.Log("[DoorMirror] " + timing);
         }
 
+        /// <summary>
+        /// (12-23) THE PICTURE'S EDGE FROM THE SEAT: each door mirror near and large from the driver's own eye, with the edge as
+        /// it was (DoorMirrors.OldEdge: bright dots of the world behind the car in the slit beside the housing) and as it is.
+        /// PSX_SHOT_VENUE (else UptownLoop), noon and night, PSX_MIRROR_SHELLS (else four). Writes Screenshots/DoorMirrors/edge_*.png.
+        /// </summary>
+        public static void Edge()
+        {
+            Debug.Log("[GlassSky] drawing");   // (the runner: the import is over)
+            var def = TrackCatalog.At(TrackCatalog.CheckVenue);
+            string only = System.Environment.GetEnvironmentVariable("PSX_SHOT_VENUE");
+            if (string.IsNullOrEmpty(only)) only = "UptownLoop";
+            foreach (var d in TrackCatalog.All) if (d.id == only) { def = d; break; }
+            if (!PSXScreenshotTool.Open(def, out var cam, out var player)) return;
+            Directory.CreateDirectory(Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "DoorMirrors"));
+            var output = Object.FindFirstObjectByType<PSXCameraOutput>();
+            if (output != null) output.height = 1080;
+            var globals = Object.FindFirstObjectByType<PSXGlobals>();
+            var t = player.transform;
+            City.CityWorld world = null;
+            if (def.id == "UptownLoop" && GlassSkyShots.RouteMetre(3115f, out var at, out var fwd))
+            {
+                // the sound wall of 12-23, whose lamplight showed in the slit
+                world = Object.FindAnyObjectByType<City.CityWorld>();
+                if (world == null) world = new GameObject("~mirrorWorld").AddComponent<City.CityWorld>();
+                world.EnsureRing(at, 2);
+                Physics.SyncTransforms();
+                if (Physics.Raycast(at + Vector3.up * 4f, Vector3.down, out var hit, 12f)) at = hit.point;
+                t.SetPositionAndRotation(at + Vector3.up * 0.4f, Quaternion.LookRotation(fwd));
+                Physics.SyncTransforms();
+            }
+            var box = player.GetComponent<BoxCollider>();
+            var body = player.GetComponent<CarBody>();
+            var cv = Object.FindFirstObjectByType<CockpitView>();
+            float keepNear = cam.nearClipPlane, keepFov = cam.fieldOfView;
+            var keepView = ChaseCamera.Current;
+            bool keepEdge = DoorMirrors.OldEdge;
+            var fitted = typeof(CockpitInterior).GetField("fitted", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+            PSXScreenshotTool.AspectOverride = 16f / 9f;
+            DriveSide.Override = false;
+            ChaseCamera.PreviewView(ChaseCamera.View.Cockpit);
+            string shells = System.Environment.GetEnvironmentVariable("PSX_MIRROR_SHELLS");
+            if (string.IsNullOrEmpty(shells)) shells = "rotary_coupe_87,midship_coupe,lux_coupe_97,rally_sedan_99";
+            foreach (var key0 in shells.Split(','))
+            {
+                string key = key0.Trim();
+                var shell = CarModelLibrary.Load(key);
+                if (shell == null || body == null || shell.key != key) { Debug.LogError("[DoorMirror] no shell " + key); continue; }
+                body.Apply(shell, 0);
+                Physics.SyncTransforms();
+                if (cv != null) cv.PreviewShow(true);
+                var ci = player.GetComponentInChildren<CockpitInterior>(true);
+                if (ci == null || fitted == null) { Debug.LogError("[DoorMirror] no cabin"); break; }
+                foreach (int hour in new[] { TimeOfDay.Noon, TimeOfDay.Night })
+                foreach (bool old in new[] { true, false })
+                {
+                    if (globals != null && globals.sun != null) { TimeOfDay.Apply(hour, globals.sun); globals.Apply(); }
+                    if (world != null) { NightGlow.PreviewAll(TimeOfDay.At(hour).lightsOn); PSXTexDecode.StampAll(); }
+                    DoorMirrors.OldEdge = old;
+                    fitted.SetValue(ci, false);      // the mirrors are built with the cabin's fit
+                    ci.Refit();
+                    ci.Show(true, true);
+                    ci.SetSteer(0f, 34f);
+                    ci.Tick(0f, null);
+                    ci.PreviewMirror(cam);
+                    ci.PreviewDoorMirrors(cam);
+                    var eye = t.TransformPoint(ChaseCamera.MountOffset(ChaseCamera.View.Cockpit, box.center, box.size, shell, body.LengthScale, body.BodyLift, false));
+                    foreach (var r in ci.GetComponentsInChildren<MeshRenderer>(true))
+                    {
+                        if (r.name != "Glass_L" && r.name != "Glass_R") continue;
+                        Vector3 to = r.bounds.center - eye;
+                        cam.fieldOfView = Mathf.Clamp(2f * Mathf.Rad2Deg * Mathf.Atan(0.085f / to.magnitude), 5f, 40f);
+                        cam.nearClipPlane = CockpitInterior.NearClipFor(ci.Current.scale);
+                        StreetLights.Push(eye, to.normalized);
+                        ci.HideShell(true);
+                        if (ci.Doors != null) ci.Doors.Pose();
+                        PSXScreenshotTool.ShotAs(cam, $"DoorMirrors/edge_{key}_{r.name.Substring(6)}_{(hour == TimeOfDay.Night ? "night" : "noon")}_{(old ? "old" : "new")}", eye, Quaternion.LookRotation(to, t.up));
+                        ci.HideShell(false);
+                    }
+                }
+                ci.Show(false, false);
+                if (cv != null) cv.PreviewShow(false);
+            }
+            DoorMirrors.OldEdge = keepEdge;
+            DriveSide.Override = null;
+            PSXScreenshotTool.AspectOverride = 0f;
+            ChaseCamera.PreviewView(keepView);
+            cam.nearClipPlane = keepNear;
+            cam.fieldOfView = keepFov;
+            Debug.Log("[DoorMirror] edges written");
+        }
+
         /// <summary>The glass on its housing 5 km from the origin: the car
         /// and the eye moved together in eight 0.16 mm steps, the frame
         /// rendered each time, and the pixels of the left glass that change
