@@ -127,6 +127,51 @@ namespace PSXRacing
             return more;
         }
 
+        /// <summary>
+        /// DRAGGED ALONG a car, a wall, a rail: the contact slides on over this body after its first moment. The paint and a
+        /// few centimetres go for as long as the two rubbed - one long shallow groove beside the first dent, in the same
+        /// incident (so its row's price and repair are its own). Called for a contact that stays; true when it grew.
+        /// </summary>
+        public static bool Slide(Collision c, Transform frame, Vector3 centre, Vector3 half, Incident inc, in Blow k)
+        {
+            if (!k.on || inc == null || inc.kind != DamageModel.KHit || inc.band <= 0 || Mathf.Abs(k.d.y) > 0.6f) return false;
+            if (c.contactCount == 0 || c.impulse.sqrMagnitude < 100f || c.relativeVelocity.sqrMagnitude < 9f) return false;
+            Vector3 U = Vector3.Cross(Vector3.up, k.d);
+            if (U.sqrMagnitude < 0.2f) return false;
+            U.Normalize();
+            float lo = float.MaxValue, hi = float.MinValue, y = 0f;
+            int n = Mathf.Min(c.contactCount, pt.Length);
+            for (int i = 0; i < n; i++)
+            {
+                Vector3 q = frame.InverseTransformPoint(c.GetContact(i).point) - centre;
+                float u = Vector3.Dot(q, U);
+                lo = Mathf.Min(lo, u); hi = Mathf.Max(hi, u); y += q.y / n;
+            }
+            if (inc.dents == null) inc.dents = new List<Dent>(2);
+            var l = inc.dents;
+            int at = l.FindIndex(e => e.kind == Groove);
+            if (at < 0)
+            {
+                float u0 = Vector3.Dot(k.p, U);
+                if (Mathf.Max(hi - u0, u0 - lo) < k.a + 0.12f || l.Count >= DentsPerIncident) return false;      // still where it first touched
+                l.Add(new Dent { p = k.p, d = k.d, a = 0.06f, b = Mathf.Min(k.b, 0.30f), depth = Mathf.Min(0.034f, 0.016f + 0.0018f * inc.dv), reach = 0.13f,
+                                 kind = Groove, seed = (inc.hitId * 17 & 0xffff) / 4096f });
+                at = l.Count - 1;
+            }
+            var g = l[at];
+            float mid = Vector3.Dot(g.p, U), a0 = Mathf.Min(mid - g.a, lo - 0.05f), a1 = Mathf.Max(mid + g.a, hi + 0.05f);
+            float end = Mathf.Abs(U.x) * half.x + Mathf.Abs(U.z) * half.z - 0.08f;
+            a0 = Mathf.Max(a0, -end); a1 = Mathf.Min(a1, end);
+            if (a1 - a0 < 2f * g.a + 0.16f) return false;          // (a hand at a time: each step bends the body once more)
+            g.p += U * ((a0 + a1) * 0.5f - mid);
+            g.a = (a1 - a0) * 0.5f;
+            l[at] = g;
+            if (Application.isPlaying) LastBlow = Time.time;
+            return true;
+        }
+        /// <summary><see cref="Dent.kind"/> of a scrape's groove.</summary>
+        public const int Groove = 2;
+
         // ================= crushed between two things =================
         /// <summary>
         /// One car's contacts, held: what presses on it now and how hard. Two of them pushing against each other through

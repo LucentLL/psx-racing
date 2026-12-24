@@ -671,6 +671,7 @@ namespace PSXRacing
                 var open = Find(cid);
                 if (open == null) return;
                 open.tSeen = now;
+                if (CrashShape.On && open.blow.on && CrashShape.Slide(c, Frame(out Vector3 mid), mid, shell.half, open.inc, open.blow)) ShapeVersion++;   // DAMAGE-1224: dragged along
                 if (now - open.t0 > DamageModel.PulseSeconds)
                 {
                     // R1a part 2 (DamageRules.ScrapeOn): a held scrape adds no

@@ -22,7 +22,7 @@ namespace PSXRacing
         public float reach;
         /// <summary>The folds' own numbers.</summary>
         public float seed;
-        /// <summary>1 = one side of a squeeze (its folds run deeper).</summary>
+        /// <summary>1 = one side of a squeeze (its folds run deeper); 2 = the groove of a scrape (none, bare metal all along).</summary>
         public int kind;
 
         public bool Solid => depth > 0.004f;
@@ -59,6 +59,7 @@ namespace PSXRacing
             f.fold = Mathf.Clamp01((k.depth - 0.015f) / 0.10f) * (k.kind == 1 ? 0.85f : 1f);
             f.foldM = k.kind == 1 ? 2.1f * FoldM : FoldM;      // a squeezed roof bows in one or two long humps, not in scallops
             f.wear = Mathf.Clamp01(k.depth / 0.09f + 0.25f);
+            if (k.kind == 2) { f.fold = 0f; f.wear = 1f; }
             // A LID STRUCK ON ITS EDGE STANDS UP IN THE MIDDLE: bonnet (1.2 m) and boot (0.75 m) are held at their far edge,
             // so the length the nose lost becomes one ridge across them - an old crash photograph's roof shape
             if (Mathf.Abs(f.D.z) > 0.7f && k.kind == 0)

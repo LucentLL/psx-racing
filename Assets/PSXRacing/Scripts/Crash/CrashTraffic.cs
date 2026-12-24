@@ -82,6 +82,7 @@ namespace PSXRacing
             foreach (var x in pulses) if (x.id == id) p = x;
             if (!enter)
             {
+                if (p != null && CrashShape.Slide(c, transform, centre, shell.half, p.inc, p.k)) BookShape();
                 if (p == null || now - p.t0 > DamageModel.PulseSeconds) return;
                 p.jn += Mathf.Abs(Vector3.Dot(c.impulse, p.n));
                 Grow(p, now);
