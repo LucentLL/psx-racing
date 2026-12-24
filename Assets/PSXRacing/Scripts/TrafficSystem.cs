@@ -2089,6 +2089,24 @@ namespace PSXRacing
         public bool PoolOn(int j) => pool[j].go.activeSelf;
         /// <summary>On the road and driving (not a wreck); a car stood at a race metre in its lane, for a picture (TrafficWheelCheck).</summary>
         public bool PoolDriven(int j) => pool[j].active && !pool[j].wrecked && pool[j].go.activeSelf;
+        /// <summary>(TrafficWheelCheck) This one pool car alone on the road, driving at race metre s in the first lane of dir; no
+        /// more are born until j is -1.</summary>
+        public void DebugAlone(int j, float s, int dir)
+        {
+            nextEdgeCheck = j >= 0 ? float.PositiveInfinity : 0f;
+            for (int i = live.Count - 1; i >= 0; i--) { live[i].active = false; live[i].go.SetActive(false); live.RemoveAt(i); }
+            if (j < 0) return;
+            float lat = float.NaN; foreach (float l in LanesFor(dir)) if (float.IsNaN(lat)) lat = l;
+            var c = pool[j];
+            c.active = true; c.wrecked = false; c.hasCommand = false; c.lastContact = null; c.box.center = c.rideCenter; c.box.size = c.rideSize;
+            c.mergeWait = 0f; c.blockedS = 0f; c.stagedUntil = 0f; c.dir = dir; c.lat = c.latNow = c.fitLane = lat; c.fitNext = 0f; c.latVel = 0f; c.s = Wrap(s); c.hint = -1;
+            c.haveYaw = false; c.steer = 0f; c.edgeLat = float.NaN; c.tailed = 0f; c.haveTarget = false; c.bornAt = Time.time; c.standAt = -1f; c.standLogged = false; c.knocks = 0; c.knockHoldUntil = 0f;
+            var def = TrackCatalog.At(RaceHandoff.TrackIndex);
+            c.speed = c.cruise = (def != null ? def.speedLimitKmh : 80f) / 3.6f * 0.9f;
+            c.rb.useGravity = false; Place(c, true); c.go.SetActive(true);
+            c.rb.linearVelocity = c.go.transform.forward * c.speed; c.rb.angularVelocity = Vector3.zero;
+            live.Add(c);
+        }
         public void DebugStandAt(int j, float s) { var c = pool[j]; c.s = Wrap(s); c.latNow = c.lat; c.latVel = 0f; Place(c, true); }
 
         /// <summary>Every pool car's pose, in pool order, off the physics step

@@ -33,6 +33,9 @@ namespace PSXRacing
         public readonly int[] Jumps = new int[5], TwoUp = new int[5]; public readonly float[] WorstGap = new float[5];
         public int Cars, Frames, LodSwaps; public float MaxSpin, WorstJump; public string WorstAt = "";
         readonly HashSet<int> seen = new HashSet<int>();
+        /// <summary>A pool car as last measured: when, metres from the camera, tilt to the road (deg), spin (rad/s), its highest wheel (m).</summary>
+        public struct Reading { public float t, dist, tilt, spin, high; }
+        public readonly Dictionary<int, Reading> Now = new Dictionary<int, Reading>();
 
         public TrafficWheelProbe()
         {
@@ -93,6 +96,7 @@ namespace PSXRacing
                 if (!all) { k.have = false; continue; }
                 Vector3 n = Vector3.Cross(road[0] + road[1] - road[2] - road[3], road[1] + road[3] - road[0] - road[2]).normalized;
                 float tilt = Vector3.Angle(k.shell.up, n), spin = k.rb != null ? k.rb.angularVelocity.magnitude : 0f, kmh = k.rb != null ? k.rb.linearVelocity.magnitude * 3.6f : 0f;
+                Now[j] = new Reading { t = Time.time, dist = dist, tilt = tilt, spin = spin, high = Mathf.Max(Mathf.Max(gap[0], gap[1]), Mathf.Max(gap[2], gap[3])) };
                 int band = 0; while (band < 4 && dist > Bands[band]) band++;
                 Tilt[band].Add(tilt); if (spin > MaxSpin) MaxSpin = spin;
                 float lo = Mathf.Min(Mathf.Min(gap[0], gap[1]), Mathf.Min(gap[2], gap[3]));
