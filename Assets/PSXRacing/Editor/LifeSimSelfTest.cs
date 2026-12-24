@@ -15309,6 +15309,15 @@ namespace PSXRacing.EditorTools
         /// bands (the placement asks for 1.0).</summary>
         const float LampClearM = 0.8f;
 
+        /// <summary>The city's lamp posts and nothing else.</summary>
+        public static void RunCityLamps()   // only this, also without Unity: tools\citysim.ps1 -Method PSXRacing.EditorTools.LifeSimSelfTest.RunCityLamps
+        {
+            log = new StringBuilder();
+            failures = 0;
+            NightLookCityLamps();
+            Debug.Log(log + (failures == 0 ? "CITY LAMPS OK" : "CITY LAMPS FAILED (" + failures + ")"));
+        }
+
         /// <summary>
         /// Charlotte's street lamps, straight off the tile builder for the four
         /// tiles round uptown: there are some, and every post stands at least

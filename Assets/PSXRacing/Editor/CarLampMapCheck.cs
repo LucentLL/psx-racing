@@ -155,6 +155,7 @@ namespace PSXRacing.EditorTools
                 for (int t = 0; t < tris.Length; t += 3)
                     if (InTri(p, uv[tris[t]], uv[tris[t + 1]], uv[tris[t + 2]])) hit.Add(t);
             int back = 0, rearward = 0, left = 0, right = 0;
+            float area = 0f, rearArea = 0f;
             foreach (int t in hit)
             {
                 Vector3 a = cv[tris[t]], b = cv[tris[t + 1]], c = cv[tris[t + 2]];
@@ -163,11 +164,13 @@ namespace PSXRacing.EditorTools
                     ? toCar.MultiplyVector(nrm[tris[t]] + nrm[tris[t + 1]] + nrm[tris[t + 2]]).normalized
                     : Vector3.Cross(b - a, c - a).normalized;
                 if (centre.z < maxZ - 0.2f * len) back++;
-                if (n.z <= 0f) rearward++;
+                float cm2 = Vector3.Cross(b - a, c - a).magnitude * 0.5e4f;
+                area += cm2;
+                if (n.z <= 0f) { rearward++; rearArea += cm2; }
                 if (centre.x < 0f) left++; else right++;
             }
             check(hit.Count > 0 && back == 0, $"{key}: every headlamp texel (B/A) lands on the nose (front fifth)", $"{hit.Count} tris, {back} behind it");
-            check(rearward == 0, $"{key}: ...on faces that look forward", rearward);
+            check(rearArea <= WrongWayShare * area, $"{key}: ...on faces that look forward", $"{rearward} tris the other way, {rearArea:0.0} of {area:0} cm2");
             check(left > 0 && right > 0, $"{key}: ...on both headlamps", $"{left} left / {right} right tris");
         }
 
@@ -246,6 +249,8 @@ namespace PSXRacing.EditorTools
                 if (!any) unmapped++;
             }
             int front = 0, sideways = 0;
+            float area = 0f, sideArea = 0f;
+            var faceAt = new Dictionary<Vector3, int>();
             var centres = new List<Vector3>();
             var onBigFace = new HashSet<Vector3>();
             foreach (int t in hit)
@@ -257,7 +262,9 @@ namespace PSXRacing.EditorTools
                     ? toCar.MultiplyVector(nrm[tris[t]] + nrm[tris[t + 1]] + nrm[tris[t + 2]]).normalized
                     : Vector3.Cross(b - a, c - a).normalized;
                 if (centre.z > minZ + 0.2f * len) front++;
-                if (n.z >= 0f) sideways++;
+                float cm2 = Vector3.Cross(b - a, c - a).magnitude * 0.5e4f;
+                area += cm2;
+                if (n.z >= 0f) { sideways++; sideArea += cm2; }
                 // A LAMP PAINTED ON A BIG, COARSELY MAPPED FACE STANDS WHERE ITS LIT TEXELS ARE (cars-1214, the
                 // full-size sedan v11: its high stop lamp is painted at the foot of the opaque rear glass, where
                 // four glass triangles 26 cm wide meet; the whole glass is a swatch 3.4 texels wide on the 512
@@ -274,10 +281,11 @@ namespace PSXRacing.EditorTools
                     onBigFace.Add(centre);
                 }
                 centres.Add(centre);
+                faceAt[centre] = t;
             }
             check(hit.Count > 0 && front == 0, $"{key}: every lit texel lands on the tail (rear fifth of the body)",
                   $"{hit.Count} tris, {front} forward, {unmapped} texels on no face");
-            check(sideways == 0, $"{key}: ...on faces that look back", sideways);
+            check(sideArea <= WrongWayShare * area, $"{key}: ...on faces that look back", $"{sideways} tris the other way, {sideArea:0.0} of {area:0} cm2");
             // Lamps = triangles closer than 6 cm, joined.
             var lamps = new List<List<Vector3>>();
             foreach (var c in centres)
@@ -350,14 +358,44 @@ namespace PSXRacing.EditorTools
             // of it, not half of a pair.
             int left = 0, right = 0, onAxis = 0;
             var where = new List<string>();
-            foreach (var l in lamps)
+            void Count()
             {
-                Vector3 m = Vector3.zero;
-                foreach (var q in l) m += q;
-                m /= l.Count;
-                if (Mathf.Abs(m.x) < 0.05f) onAxis++;
-                else if (m.x < 0f) left++; else right++;
-                where.Add($"({m.x:0.00},{m.y:0.00},{m.z:0.00})");
+                left = right = onAxis = 0; where.Clear();
+                foreach (var l in lamps)
+                {
+                    Vector3 m = Vector3.zero;
+                    foreach (var q in l) m += q;
+                    m /= l.Count;
+                    if (Mathf.Abs(m.x) < 0.05f) onAxis++;
+                    else if (m.x < 0f) left++; else right++;
+                    where.Add($"({m.x:0.00},{m.y:0.00},{m.z:0.00})");
+                }
+            }
+            Count();
+            // ONE LENS CUT INTO BIG FACES (12-24, the Evo VI: the right lamp's seven large triangles stand up to 12 cm apart
+            // between centres, the left one is cut another way, so one lamp read as three beside one). Where the sides do
+            // not match, clusters whose faces meet at a corner on the body are one lens; a lamp that is really missing or
+            // extra on one side still stands apart and still fails.
+            if (left != right)
+            {
+                var corners = new List<HashSet<Vector3Int>>();
+                foreach (var l in lamps)
+                {
+                    var set = new HashSet<Vector3Int>();
+                    foreach (var q in l)
+                        if (faceAt.TryGetValue(q, out int t))
+                            for (int k = 0; k < 3; k++) set.Add(Vector3Int.RoundToInt(cv[tris[t + k]] * 1000f));
+                    corners.Add(set);
+                }
+                for (int i = 0; i < lamps.Count; i++)
+                    for (int j = lamps.Count - 1; j > i; j--)
+                        if (corners[i].Overlaps(corners[j]))
+                        {
+                            lamps[i].AddRange(lamps[j]); corners[i].UnionWith(corners[j]);
+                            lamps.RemoveAt(j); corners.RemoveAt(j);
+                            j = lamps.Count;   // what it took in may touch one already passed
+                        }
+                Count();
             }
             string got = $"{lamps.Count} lamps, {left} left / {right} right / {onAxis} centre: " + string.Join(" ", where);
             if (LampsPerModel.TryGetValue(key, out int want))
@@ -366,6 +404,9 @@ namespace PSXRacing.EditorTools
                 check(lamps.Count > 0 && left == right && onAxis <= 1, $"{key}: the map's lamps come in pairs (plus at most one centre stop lamp)", got);
         }
 
+        /// <summary>How much of a lamp's lit area may look the other way: the bevel round a lens (the Evo VI: 0.1 % of its
+        /// tail lamps, 0.5 % of its headlamps), never a lamp on the wrong side of a panel.</summary>
+        const float WrongWayShare = 0.01f;
         /// <summary>A face "much bigger than a lamp triangle" (m, its longest edge): see CheckCoverage.</summary>
         const float BigFace = 0.20f;
         /// <summary>The lamp map's size in texels (set per model by Run).</summary>
