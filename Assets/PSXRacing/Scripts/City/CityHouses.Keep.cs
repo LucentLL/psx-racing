@@ -26,6 +26,9 @@ namespace PSXRacing.City
         public static string KeepReport = "";
         /// <summary>Tools: the file's bytes from elsewhere (CITYSIM), or an empty array for "as if there were none".</summary>
         public static byte[] KeepBytes;
+        /// <summary>Tools: more places to keep (a driveway's mouth on the street's edge: its first 12 m; and single grid corners ix, iz), measured: where a raised lawn made a home's driveway steeper than 15 % or moved the walk it crosses
+        /// (tools: BldgIdent.Tops with the letters off and on, keepcorners.py; the list lies beside the road plans, never in the repo).</summary>
+        public static List<Vector2> KeepMouths; public static List<Vector2Int> KeepExtra;
         /// <summary>Tools: the rail's solve writes every station that lies on a car park's slab here.</summary>
         public static List<Vector2> KeepSlabLog;
 
@@ -134,7 +137,7 @@ namespace PSXRacing.City
         /// <summary>The file (tools, letters off, after the rail's solve ran with <see cref="KeepSlabLog"/>): all corners within reach of what must not move.</summary>
         public static byte[] KeepMake(CityMap map, out string report)
         {
-            var set = new HashSet<long>(); int[] by = new int[6];
+            var set = new HashSet<long>(); int[] by = new int[7];
             void Mark(Vector2 p, float r, int kind)
             {
                 for (int iz = Mathf.CeilToInt((p.y - r) / LatCell); iz <= Mathf.FloorToInt((p.y + r) / LatCell); iz++)
@@ -163,6 +166,13 @@ namespace PSXRacing.City
                 CityMeshes.LotEntranceFrame(map, i, out var m, out var n, out var t); float h = map.lotEntrances[i].half;
                 for (float d = 0f; d <= 12f; d += 4f) for (int k = -1; k <= 1; k++) Mark(m + n * d + t * (h * k), KeepCellM, 5);
             }
+            if (KeepMouths != null) foreach (var m in KeepMouths)
+                if (map.NearestRoadPoint(m, 30f, false, out int ei, out float es, out _))
+                {
+                    var n = (m - map.edges[ei].PointAt(es)).normalized; var t = new Vector2(-n.y, n.x);
+                    for (float d = 0f; d <= 12f; d += 4f) for (int k = -1; k <= 1; k++) Mark(m + n * d + t * (2f * k), KeepCellM, 6);
+                }
+            if (KeepExtra != null) foreach (var c in KeepExtra) if (set.Add(LKey(c.x, c.y))) by[6]++;
             var l2 = new List<long>(set); l2.Sort(); var slab = new HashSet<long>(); if (KeepSlabLog != null) foreach (var p in KeepSlabLog) slab.Add(KeepSlabKey(p));
             var ms = new MemoryStream(); int runs = 0; var padI = new List<int>(); var padY = new List<float>(); var padN = new List<float>();
             using (var w = new BinaryWriter(ms))
@@ -180,7 +190,7 @@ namespace PSXRacing.City
                 foreach (var e in map.edges) w.Write(CityMeshes.StreetClassBits(map, e));
                 foreach (double v in KeepSums(map)) w.Write((float)v);
             }
-            report = $"{l2.Count} corners, {padI.Count} of them by a building (rail {by[0]}, noise walls {by[1]}, bridges {by[2]}, creeks {by[3]}, culverts {by[4]}, lots' entrances {by[5]}) in {runs} runs, {slab.Count} rail stations on a car park, {map.edges.Length} streets' kerbs, graph {map.graphHash:x8}";
+            report = $"{l2.Count} corners, {padI.Count} of them by a building (rail {by[0]}, noise walls {by[1]}, bridges {by[2]}, creeks {by[3]}, culverts {by[4]}, lots' entrances {by[5]}, listed driveways {by[6]}) in {runs} runs, {slab.Count} rail stations on a car park, {map.edges.Length} streets' kerbs, graph {map.graphHash:x8}";
             return ms.ToArray();
         }
     }

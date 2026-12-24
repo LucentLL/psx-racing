@@ -11,14 +11,32 @@ namespace PSXRacing.EditorTools
     /// with the building letters off. Two editor starts, after the last change of the roads and before the city bake:
     ///   PSX_CITY_SMALLBLDG3=0   Unity.exe -batchmode -quit -projectPath X -executeMethod PSXRacing.EditorTools.BldgKeepGround.Bake
     ///   (letters on)            Unity.exe -batchmode -quit -projectPath X -executeMethod PSXRacing.EditorTools.CityAudit.LotEntranceBake
-    /// It refuses with a letter on (exit 3). In CITYSIM (PSX_SIM_OUT set) it writes the file there.
+    /// It refuses with a letter on (exit 3) and without the list CityPlan/charlotte_keepcorners.txt (exit 4). In CITYSIM (PSX_SIM_OUT set) it writes the file there.
     /// </summary>
     public static class BldgKeepGround
     {
+        /// <summary>The measured list, "M x z" a home driveway's mouth, "C ix iz" a grid corner: PSX_KEEP_CORNERS, else &lt;project&gt;/CityPlan/charlotte_keepcorners.txt.
+        /// Missing = an error (PSX_KEEP_NOLIST=1: make the file without it, for the measuring).</summary>
+        static bool List(out string why)
+        {
+            why = null; CityHouses.KeepExtra = null; CityHouses.KeepMouths = null; if (System.Environment.GetEnvironmentVariable("PSX_KEEP_NOLIST") == "1") return true;
+            string p = System.Environment.GetEnvironmentVariable("PSX_KEEP_CORNERS"); if (string.IsNullOrEmpty(p)) p = Path.Combine(Path.GetDirectoryName(Application.dataPath), "CityPlan", "charlotte_keepcorners.txt");
+            if (!File.Exists(p)) { why = p + " is missing"; return false; }
+            var l = new List<Vector2Int>(); var m = new List<Vector2>(); var I = System.Globalization.CultureInfo.InvariantCulture;
+            foreach (var s in File.ReadAllLines(p))
+            {
+                var q = s.Trim().Split(' '); if (q.Length != 3) continue;
+                if (q[0] == "C") l.Add(new Vector2Int(int.Parse(q[1], I), int.Parse(q[2], I))); else if (q[0] == "M") m.Add(new Vector2(float.Parse(q[1], I), float.Parse(q[2], I)));
+            }
+            if (l.Count + m.Count == 0) { why = p + " is empty"; return false; }
+            CityHouses.KeepExtra = l; CityHouses.KeepMouths = m; Debug.Log($"[KeepGround] list: {m.Count} driveways, {l.Count} corners"); return true;
+        }
+
         public static void Bake()
         {
             string sim = System.Environment.GetEnvironmentVariable("PSX_SIM_OUT"); int code = 0; string line;
             if (CityMeshes.SmallBldg3On || CityMeshes.SmallBldg3StripOn || CityMeshes.SmallBldg3Flats || CityMeshes.SmallBldg3Kinds || CityStations.CanopyOn) { line = "FAILED: a building letter is on; start it with PSX_CITY_SMALLBLDG3=0"; code = 3; }
+            else if (!List(out string why)) { line = "FAILED: " + why; code = 4; }
             else
             {
                 var map = CityMap.Get(); CityMeshes.HouseMixPrime(map); var trims = CityMeshes.NodeTrims(map); var proc = CityBuildings.Precompute(map);
