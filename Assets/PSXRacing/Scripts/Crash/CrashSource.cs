@@ -27,6 +27,8 @@ namespace PSXRacing
             public Vector2 uv;
             /// <summary>xyz the point's rest place (glass, lamps, snow and drops keep to it), w how scraped it is.</summary>
             public Vector4 rest;
+            /// <summary>How far the metal turned here, 0..1: creased steel is drawn by its facets, not smoothed over.</summary>
+            public float crease;
         }
 
         public string name;
@@ -38,6 +40,7 @@ namespace PSXRacing
         public int[] subStart, subCount;
         public Vector3[] wpos, wnrm, n0; // per place; the resting face normal per shading group
         public int[] wcomp;
+        public float[] calm;             // per place: 1 = in the windows' band, where nothing folds
         public bool[] stiff;             // per loose shell
         public Vector3[] anchor;
         public Bounds bounds;
@@ -256,6 +259,15 @@ namespace PSXRacing
             wnrm = new Vector3[wpos.Length];
             for (int i = 0; i < pos.Length; i++) wnrm[weld[i]] += nrm[i];
             for (int i = 0; i < wnrm.Length; i++) wnrm[i] = stiff[wcomp[i]] ? Vector3.zero : wnrm[i].normalized;
+            // ---- THE WINDOWS BREAK, THEY DO NOT FOLD LIKE CLOTH: the band from the belt line to the roof's edge (parts of the
+            // car's height over the ground: 0.66 and 0.92 on both measured shells; a pillar in it stays straight too)
+            calm = new float[wpos.Length];
+            float top = Mathf.Max(0.8f, bounds.max.y);
+            for (int i = 0; i < wpos.Length; i++)
+            {
+                float h = wpos[i].y / top;
+                calm[i] = Mathf.Clamp01((h - 0.645f) / 0.03f) * Mathf.Clamp01((0.945f - h) / 0.03f);
+            }
             // ---- the lamp covers ride on the glass under them
             if (coverPos != null)
             {
@@ -296,6 +308,29 @@ namespace PSXRacing
         public int movedPlaces;
         public float deepest;
 
+        static Quaternion Turn(Vector3 a, Vector3 b)
+        {
+            Vector3 v = Vector3.Cross(a, b);
+            float w = 1f + Vector3.Dot(a, b);
+            if (w < 1e-4f) return Quaternion.identity;
+            float l = 1f / Mathf.Sqrt(v.sqrMagnitude + w * w);
+            return new Quaternion(v.x * l, v.y * l, v.z * l, w * l);
+        }
+
+        /// <summary>The way back (plain arithmetic: this runs off the main thread).</summary>
+        static Matrix4x4 Back(Matrix4x4 m)
+        {
+            Vector3 x = m.GetColumn(0), y = m.GetColumn(1), z = m.GetColumn(2), o = m.GetColumn(3);
+            Vector3 a = Vector3.Cross(y, z), b = Vector3.Cross(z, x), c = Vector3.Cross(x, y);
+            float det = Vector3.Dot(x, a);
+            a /= det; b /= det; c /= det;
+            var r = Matrix4x4.identity;
+            r.SetRow(0, new Vector4(a.x, a.y, a.z, -Vector3.Dot(a, o)));
+            r.SetRow(1, new Vector4(b.x, b.y, b.z, -Vector3.Dot(b, o)));
+            r.SetRow(2, new Vector4(c.x, c.y, c.z, -Vector3.Dot(c, o)));
+            return r;
+        }
+
         public void Run(CrashSource s, Matrix4x4 toBox, Dent[] dents)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -309,7 +344,7 @@ namespace PSXRacing
                 rideNear = Array.Empty<int>();
                 if (s.coverPos != null) { cover = new Vector3[s.coverPos.Length]; coverN = new Vector3[s.coverPos.Length]; }
             }
-            Matrix4x4 back = toBox.inverse;
+            Matrix4x4 back = Back(toBox);
             var F = new DentField[dents.Length];
             for (int k = 0; k < F.Length; k++) F[k] = DentField.Of(dents[k]);
             // in the box frame once
@@ -336,7 +371,7 @@ namespace PSXRacing
                 if (s.stiff[c])
                 {
                     Vector3 at = toBox.MultiplyPoint3x4(s.anchor[c]), m = Vector3.zero; float none = 0f;
-                    for (int k = 0; k < F.Length; k++) F[k].Push(at, Vector3.zero, ref m, ref none);
+                    for (int k = 0; k < F.Length; k++) F[k].Push(at, Vector3.zero, 1f, ref m, ref none);
                     stiffMove[c] = m;
                 }
             for (int i = 0; i < wc; i++)
@@ -346,7 +381,7 @@ namespace PSXRacing
                 else
                 {
                     Vector3 n = toBox.MultiplyVector(s.wnrm[i]).normalized;
-                    for (int k = 0; k < F.Length; k++) F[k].Push(X[i], n, ref m, ref w);
+                    for (int k = 0; k < F.Length; k++) F[k].Push(X[i], n, s.calm[i], ref m, ref w);
                 }
                 float len = m.sqrMagnitude;
                 wear[i] = w;
@@ -380,11 +415,12 @@ namespace PSXRacing
                 V[i].rest = new Vector4(s.pos[i].x, s.pos[i].y, s.pos[i].z, wear[w]);
                 Vector3 n = s.nrm[i]; Vector4 t = s.tan[i];
                 Vector3 g0 = s.n0[S[i]], g1 = n1[S[i]];
-                float l = g1.magnitude;
+                float l = g1.magnitude, crease = 0f;
                 if (l > 1e-12f && g0 != Vector3.zero)
                 {
                     g1 /= l;
                     float cs = Vector3.Dot(g0, g1);
+                    crease = Mathf.Clamp01((1f - cs - 0.008f) / 0.10f);
                     if (cs < 0.99999f && cs > -0.999f)
                     {
                         Vector3 ax = Vector3.Cross(g0, g1);
@@ -395,7 +431,7 @@ namespace PSXRacing
                         t = new Vector4(t3.x, t3.y, t3.z, t.w);
                     }
                 }
-                V[i].n = n; V[i].t = t;
+                V[i].n = n; V[i].t = t; V[i].crease = crease;
             }
             if (s.coverPos != null)
                 for (int i = 0; i < cover.Length; i++)
@@ -420,7 +456,7 @@ namespace PSXRacing
                 Vector3 a = Vector3.zero, b = Vector3.zero;
                 for (int k = 0; k < V.Length; k++)
                     if (((Vector3)V[k].rest - ridePoint[i]).sqrMagnitude < 0.02f && Vector3.Dot(s.nrm[k], s.wnrm[w]) > 0.5f) { a += s.nrm[k]; b += V[k].n; }
-                if (a.sqrMagnitude > 1e-6f && b.sqrMagnitude > 1e-6f) rideTurn[i] = Quaternion.FromToRotation(a, b);
+                if (a.sqrMagnitude > 1e-6f && b.sqrMagnitude > 1e-6f) rideTurn[i] = Turn(a.normalized, b.normalized);
             }
             ms = sw.Elapsed.TotalMilliseconds;
         }

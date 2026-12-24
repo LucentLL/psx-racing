@@ -88,7 +88,7 @@ namespace PSXRacing
             return Put(inc, ref k, depth, 0f, 0);
         }
 
-        static bool Put(Incident inc, ref Blow k, float depth, float reach, int kind)
+        public static bool Put(Incident inc, ref Blow k, float depth, float reach, int kind)
         {
             if (inc.dents == null) inc.dents = new List<Dent>(2);
             var l = inc.dents;

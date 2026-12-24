@@ -40,11 +40,11 @@ namespace PSXRacing
     public struct DentField
     {
         public Vector3 P, D, U, V;
-        public float d, a, b, fa, fb, L, s0, seed, fold, wear;
+        public float d, a, b, fa, fb, L, s0, seed, fold, wear, tent, tentM;
 
         public const float ReachPerDepth = 2.4f;
         /// <summary>One fold, metres of panel (rest shape): bonnets and wings buckle a hand or two apart.</summary>
-        public const float FoldM = 0.27f;
+        public const float FoldM = 0.31f;
 
         public static DentField Of(Dent k)
         {
@@ -56,8 +56,15 @@ namespace PSXRacing
             f.L = k.reach > 0f ? Mathf.Max(k.reach, 1.3f * k.depth) : ReachPerDepth * k.depth;
             f.fa = 0.14f + 1.1f * k.depth;
             f.fb = 0.12f + 0.9f * k.depth;
-            f.fold = Mathf.Clamp01((k.depth - 0.015f) / 0.10f) * (k.kind == 1 ? 1.35f : 1f);
+            f.fold = Mathf.Clamp01((k.depth - 0.015f) / 0.10f) * (k.kind == 1 ? 0.85f : 1f);
             f.wear = Mathf.Clamp01(k.depth / 0.09f + 0.25f);
+            // A LID STRUCK ON ITS EDGE STANDS UP IN THE MIDDLE: bonnet (1.2 m) and boot (0.75 m) are held at their far edge,
+            // so the length the nose lost becomes one ridge across them - an old crash photograph's roof shape
+            if (Mathf.Abs(f.D.z) > 0.7f && k.kind == 0)
+            {
+                f.tentM = f.D.z < 0f ? 1.20f : 0.75f;
+                f.tent = 0.25f * Mathf.Sqrt(k.depth * f.tentM * 0.5f) * Mathf.Clamp01((k.depth - 0.05f) / 0.16f);
+            }
             return f;
         }
 
@@ -73,11 +80,23 @@ namespace PSXRacing
         }
 
         /// <summary>Move one rest point (<paramref name="n"/>: the skin's outward normal there; zero for a loose
-        /// shell that moves as one piece). Adds to <paramref name="disp"/> what earlier blows have not already done.</summary>
-        public void Push(Vector3 x, Vector3 n, ref Vector3 disp, ref float scrape)
+        /// shell that moves as one piece; <paramref name="calm"/> 1: a window, which breaks but does not fold). Adds to <paramref name="disp"/> what earlier blows have not already done.</summary>
+        public void Push(Vector3 x, Vector3 n, float calm, ref Vector3 disp, ref float scrape)
         {
             Vector3 r = x - P;
             float s = Vector3.Dot(r, D) - s0;
+            if (tent > 0f && n.y > 0.55f && s < tentM && s > 0f)
+            {
+                // the ridge: near the middle, not straight, and level again at the wings and at the windscreen
+                float ax = Mathf.Abs(x.x), side = 1f - Mathf.Clamp01((ax - 0.34f) / 0.38f);
+                float bend = 0.10f * Tri(x.x * 0.55f + seed);
+                float peak = 0.50f + bend, h = s / tentM;
+                h = h < peak ? h / peak : (1f - h) / (1f - peak);
+                float near2 = 1f - Mathf.Clamp01((Mathf.Abs(Vector3.Dot(r, U)) - a) / 0.55f);
+                float up = tent * Mathf.Max(0f, h) * side * near2 * Mathf.InverseLerp(0.55f, 0.85f, n.y);
+                float have = Mathf.Max(0f, disp.y);
+                if (up > have) disp.y += up - have;
+            }
             if (s >= L || s < -1.2f) return;
             float w = Across(x);
             if (w <= 0f) return;
@@ -88,8 +107,10 @@ namespace PSXRacing
             if (n != Vector3.zero)
             {
                 // struck metal is not even: ribs behind it hold, the skin between them gives
-                float rib = 1f - Mathf.Abs(2f * Noise(u * 4.1f + seed, v * 5.3f, seed * 1.7f) - 1f);
-                full *= 0.78f + 0.34f * rib;
+                // (a sheet gives in flats and creases, never in bubbles: long ones along the car, a few slanting)
+                float dr = Noise(u * 0.9f + seed, v * 0.9f, seed) * 0.8f;
+                float rib = 0.5f + 0.5f * (0.62f * Tri(v * 2.3f + u * 0.35f + dr + seed) + 0.38f * Tri(u * 1.25f - v * 0.9f - dr + seed * 1.7f));
+                full *= 1f - 0.30f * (1f - rib) * (1f - calm);
             }
             // what an earlier blow has already pushed this way is not pushed twice
             float had = Mathf.Max(0f, Vector3.Dot(disp, D));
@@ -99,21 +120,26 @@ namespace PSXRacing
             if (before < 0f) add = Mathf.Min(add, Mathf.Max(0f, -0.10f - before - had));
             if (add > 0f) disp += D * add;
             float share = full > 1e-5f ? add / full : 0f;
-            if (fold > 0f && par > 0.02f && share > 0.05f)
+            if (fold > 0f && par > 0.02f && share > 0.05f && calm < 0.95f)
             {
                 float c = 2f * d * w / L * q;                                    // the compression along the push
-                float amp = FoldM * 0.20f * Mathf.Sqrt(Mathf.Min(c, 0.9f)) * fold * par;
-                float drift = Noise(u * 1.7f + seed, v * 1.9f, seed) * 1.7f + Noise(u * 4.3f, seed, v * 4.1f) * 0.35f;
+                float amp = FoldM * 0.21f * Mathf.Sqrt(Mathf.Min(c, 0.9f)) * fold * par * (1f - calm);
+                float drift = Noise(u * 1.3f + seed, v * 1.5f, seed) * 1.5f + 0.16f * Tri(u * 1.6f + v * 1.1f + seed);
                 float ph = s / FoldM + drift + seed;
-                float tri = 1f - 4f * Mathf.Abs(ph - Mathf.Floor(ph) - 0.5f);    // a sheet folds to an edge, not to a wave
-                float some = 0.45f + 1.1f * Noise(u * 2.6f, s * 3.1f + seed, v * 2.6f);
-                disp += n * ((tri * 0.62f + 0.38f) * amp * some * share * Mathf.Min(1f, w * 1.6f));
+                float tri = Tri(ph);                                             // a sheet folds to an edge, not to a wave
+                float some = 0.6f + 0.8f * Noise(u * 1.4f, s * 1.9f + seed, v * 1.4f);
+                float ph2 = ph * 2.3f + drift * 1.4f + 0.37f;                    // the small creases between the big ones
+                float tri2 = Tri(ph2);
+                disp += n * ((tri * 0.64f + tri2 * 0.14f + 0.30f) * amp * some * share * Mathf.Min(1f, w * 1.6f));
             }
             // SCRAPED where it rubbed: the faces that met it, near the contact
             float near = 1f - Mathf.Clamp01((s - 0.4f * d) / (0.08f + 0.5f * d));
             float face = Mathf.Clamp01(-nd * 1.7f - 0.15f);
             scrape = Mathf.Max(scrape, w * near * face * wear);
         }
+
+        /// <summary>A crease line: -1 .. 1 .. -1 in straight flanks, once per unit.</summary>
+        static float Tri(float x) => 1f - 4f * Mathf.Abs(x - Mathf.Floor(x) - 0.5f);
 
         static float Hash(int x, int y, int z)
         {
@@ -141,7 +167,7 @@ namespace PSXRacing
     /// takes; the game's delta-V is read the same way, a little softer so that a race is not over at every touch.</summary>
     public static class DentRules
     {
-        public const float FrontPerMps = 0.032f, FrontFrom = 2.0f, FrontMax = 0.50f;
+        public const float FrontPerMps = 0.037f, FrontFrom = 2.0f, FrontMax = 0.54f;
         public const float SidePerMps = 0.027f, SideFrom = 1.2f, SideMax = 0.34f;
         public const float RoofPerMps = 0.045f, RoofFrom = 1.2f, RoofMax = 0.40f;
 

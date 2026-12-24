@@ -34,6 +34,8 @@ float _PSXDmgSides;
 // keep to it) and how scraped it is (w). The zone push and the zone folds below then stay out of it. 0 (unset) = before.
 float _PSXDentOn;
 static float psxDentScrape = 0.0;   // the pixel's w, set by the paint's frag
+// how far a turned face is drawn by its own facet: creased steel, not a smooth cloth
+#define DENT_FACET 0.55
 
 float DmgHash(float3 p)
 {
