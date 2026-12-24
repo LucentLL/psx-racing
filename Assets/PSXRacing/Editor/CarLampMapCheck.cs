@@ -75,9 +75,17 @@ namespace PSXRacing.EditorTools
 
                 var png = new Texture2D(2, 2, TextureFormat.RGBA32, false, true);
                 png.LoadImage(File.ReadAllBytes(path));
-                var atlas = def.SkinCount > 0 && def.skinMaterials[0] != null ? def.skinMaterials[0].mainTexture : null;
+                // THE HD CAR TIER (11-11) puts the 2048 sheet in the slot this reads. The game's own map belongs to the game's
+                // own sheet (CarHD.OriginalOf), the tier's HD map (CarHD.LampMap, what CarLights lights with) to the HD one.
+                var worn = def.SkinCount > 0 && def.skinMaterials[0] != null ? def.skinMaterials[0].mainTexture : null;
+                var atlas = worn != null ? CarHD.OriginalOf(worn) : null;
+                if (atlas != null) atlas = TextureTier.OriginalOf(atlas) ?? atlas;
                 check(atlas == null || (atlas.width == png.width && atlas.height == png.height),
                       $"{key}: map is the atlas's size", $"{png.width}x{png.height} vs {(atlas != null ? atlas.width + "x" + atlas.height : "-")}");
+                var hdMap = CarHD.LampMap(key);
+                if (hdMap != null && worn != null && worn != atlas)
+                    check(worn.width == hdMap.width && worn.height == hdMap.height,
+                          $"{key}: the HD map is the HD sheet's size", $"{hdMap.width}x{hdMap.height} vs {worn.width}x{worn.height}");
                 var px = png.GetPixels32();
                 var lit = new List<Vector2>();
                 var head = new List<Vector2>();
