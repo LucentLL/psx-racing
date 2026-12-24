@@ -129,3 +129,5 @@ Assets/PSXRacing/Resources/beachshore.txt.meta
 !/Assets/PSXRacing/Resources/Music/PLACEHOLDER*
 !/Assets/PSXRacing/Resources/Music/_measured.txt
 !/Assets/PSXRacing/Resources/Music/_measured.txt.meta
+# made by BldgKeepGround.Bake from the staged roads at every city bake
+/Assets/PSXRacing/Resources/charlotte_keepground.bytes*
