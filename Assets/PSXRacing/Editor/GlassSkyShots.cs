@@ -14,7 +14,7 @@ namespace PSXRacing.EditorTools
     /// kept in memory until it is whole: a row a car and side (behind, the tail in a turn, the windscreen, the flank), a
     /// column a curve: OLD, then GS_CURVES. Beside it what a plain mirror would see: the car's own panorama.
     /// Then the PAINT the same way (LAB row "paintedge"): OLD, brightest channel of the lit paint, of the paint's colour.
-    /// Env: GS_JOBS (glass,paint); per job, here for the glass (GP_ for the paint): GS_SCENES (a scene; scene@woods = the
+    /// Env: GS_JOBS (glass, panes, late, mirror, paint); per job, here for the glass (GP_ for the paint): GS_SCENES (a scene; scene@woods = the
     /// place on its road with crowns over about half the sky; scene@half = where trees shade about half of the paint; UptownLoop@m3115 = that metre of the course, the city stood up round it), GS_SKIES hour:sky[:day] (sky "game" = the calendar day's own under Clear), GS_CARS key[:skin], GS_VIEWS
     /// (chase,turn,front,side), GS_COLS curve/rise/pivot or lit or sheet. Writes Screenshots/glasssky/*.png and the dots on the
     /// paint (CarDotsShots.Contrast) per column.
@@ -38,15 +38,16 @@ namespace PSXRacing.EditorTools
             log.AppendLine("HD " + CarHD.Want);
             try
             {
-                foreach (var job in Env("GS_JOBS", "glass,paint").Split(','))
+                foreach (var job in Env("GS_JOBS", "glass,mirror,panes,late,paint").Split(','))
                 {
                     if (job == "mirror") { DoorMirrorShots.Edge(); continue; }   // the door mirrors' edges, their own folder
                     bool paint = job == "paint";
-                    string k = paint ? "GP_" : "GS_";
+                    bool side = job == "panes", late = job == "late";   // glass: the rear window at noon; panes: side windows and windscreen; late: evening, overcast
+                    string k = paint ? "GP_" : side ? "GW_" : late ? "GL_" : "GS_";
                     string[] cars = Env(k + "CARS", paint ? "charger_70,roadster_99,roadster_na_popup,civic_eg,gtr_99,gt_coupe_92,fastback_96,gt_hardtop_73" : "charger_70,fullsize_police,roadster_99,roadster_na_popup,gtr_99,rotary_coupe_87").Split(',');
-                    string[] views = Env(k + "VIEWS", "chase,turn").Split(',');
+                    string[] views = Env(k + "VIEWS", side ? "side,front" : "chase,turn").Split(',');
                     string[] cols = Env(k + "COLS", paint ? "lit,sheet" : "0.3/0.1/0.3,0/0/0.4,0.3/0.1/0.5,0.6/0.25/1").Split(',');
-                    string[] skies = Env(k + "SKIES", paint ? "NOON:clear,NOON:partly" : "NOON:game:162,NOON:partly:162,SUNSET:partly:162,NOON:overcast:162").Split(',');
+                    string[] skies = Env(k + "SKIES", paint ? "NOON:clear,NOON:partly" : side ? "NOON:game:162" : late ? "SUNSET:partly:162,NOON:overcast:162" : "NOON:game:162,NOON:partly:162").Split(',');
                     log.AppendLine(job + ": cars " + string.Join(",", cars) + " | views " + string.Join(",", views) + " | columns OLD," + string.Join(",", cols));
                     foreach (var scene in Env(k + "SCENES", paint ? "BlueRidge,BlueRidge@woods,BlueRidge@half" : "UptownLoop@m3115").Split(','))
                         try { Place(job, scene, dir, cars, views, cols, skies, log); }
@@ -181,6 +182,8 @@ namespace PSXRacing.EditorTools
                 sheet.Apply();
                 File.WriteAllBytes(Path.Combine(dir, job + "_" + place.Replace('@', '_') + "_" + p[0] + "_" + p[1] + ".png"), sheet.EncodeToPNG());
                 Object.DestroyImmediate(sheet);
+                File.WriteAllText(Path.Combine(dir, "glasssky.txt"), log.ToString());
+                Debug.Log("[GlassSky] sheet " + job + " " + set);
                 log.AppendLine($"{job} {place} {set}: drawn, sky {w.sky} day {w.day}, clouds {VolumetricClouds.Active}, paint day {Shader.GetGlobalVector("_PSXPaintWorld").x:0.00}, env {Shader.GetGlobalFloat("_PSXEnvOn"):0}");
             }
             RaceHandoff.CalendarDay = oldDay; RaceHandoff.WeatherOverride = -1;
