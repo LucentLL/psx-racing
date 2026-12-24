@@ -505,6 +505,7 @@ Shader "PSX/CarPaint"
             #define SUN_GLINT_POW      160.0  // ...about six degrees across (doubled on glass)
             #define GSUN_CORE          8.0    // (glasssun) the core on glass, x the sun's light: white to its edge...
             #define GSUN_FOOT          0.9    // ...and no smaller than this many of the pixel's own steps on the mirror
+            #define GSUN_SPREAD        4.0    // ...but spread over more than this many times its own area it dims (a sliver of glass at the car's outline, seen edge on)
             #define GSUN_LOD           3.0    // the panorama is asked at the sun over about 3 degrees...
             #define GSUN_SEEN_LO       0.55   // ...under this it is behind a cloud or a tree: nothing
             #define GSUN_SEEN_HI       0.92   // ...from here on it stands free
@@ -1191,9 +1192,10 @@ Shader "PSX/CarPaint"
                     {
                         float3 gsD = Renv - L;
                         float gsA = dot(gsD, gsD);   // (the angle squared, near the sun)
-                        float gsS = _PSXGlassSun.y * _PSXGlassSun.y * 0.2025 + gsFoot * gsFoot * (GSUN_FOOT * GSUN_FOOT);
+                        float gsC = _PSXGlassSun.y * _PSXGlassSun.y * 0.2025 + 1e-10;
+                        float gsS = gsC + gsFoot * gsFoot * (GSUN_FOOT * GSUN_FOOT);
                         float gsQ = 1.0 + gsA / (_PSXGlassSun.z * _PSXGlassSun.z);
-                        float gsun = (_PSXGlassSun.y > 0.0 ? GSUN_CORE : 0.0) * exp(-0.5 * gsA / gsS) + _PSXGlassSun.w / (gsQ * sqrt(gsQ));
+                        float gsun = GSUN_CORE * min(1.0, GSUN_SPREAD * gsC / gsS) * exp(-0.5 * gsA / gsS) + _PSXGlassSun.w / (gsQ * sqrt(gsQ));
                         if (_PSXEnvOn > 0.5)
                             gsun *= smoothstep(GSUN_SEEN_LO, GSUN_SEEN_HI, dot(PSXEnvIn(L, GSUN_LOD), float3(0.2126, 0.7152, 0.0722)));
                         glint = lerp(glint, gsun * hdRoughK, gsW);
