@@ -57,6 +57,7 @@ namespace PSXRacing.EditorTools
             Phase("census", () => { Environment.SetEnvironmentVariable("PSX_FC_DIR", dir); code |= FcCensusOnce(tag); });
             Phase("patchnodes", () => RaPatchNodes(dir, tag));
             Phase("playerview", () => RaPlayerView(dir, tag));
+            Phase("cwdump", () => RaCrosswalks(dir, tag));
             Phase("lotways", () => RaLotWays(dir));
             Phase("shots", () => RaShots(dir, tag));
             Debug.Log($"[ROADSALL] {tag}: done, code {code}, {clock.Elapsed.TotalSeconds:0} s");

@@ -25,6 +25,14 @@ namespace PSXRacing.EditorTools
             string f = RaEnv("PSX_PN_OUT", Path.Combine(dir, "charlotte_patchnodes.bytes")); File.WriteAllBytes(f, b); Debug.Log($"[PATCHNODES] {b.Length} bytes -> {f}");
         }
 
+        /// <summary>(ROADSALL-64) Every crosswalk of the city (the W lines of the player view dump), the tally and why one was not laid: cw_TAG.txt.</summary>
+        static void RaCrosswalks(string dir, string tag)
+        {
+            var c = CultureInfo.InvariantCulture; var map = CityMap.Get(); var rule = CityWorld.TrimsFor(map); CityMeshes.SurfaceTrims(map, rule); CityMeshes.EnsureMarks(map, rule); var L = new List<string>();
+            foreach (var w in CitySignals.Crosswalks(map, rule)) L.Add(string.Format(c, "W {0} {1} {2:0.000} {3:0.000} {4:0.000} {5:0.0000} {6}", w.edge, w.node, w.sNear, w.sFar, w.sStop, w.k, w.twin));
+            L.Add(CitySignals.CpReport()); L.AddRange(CitySignals.CpLog); File.WriteAllLines(Path.Combine(dir, $"cw_{tag}.txt"), L); Debug.Log($"[ROADSALL] crosswalks {L.Count} lines");
+        }
+
         /// <summary>(ROADSALL-62) What a surveyed car park's arm can lead to, for tools/city/lot_tidy.py: every mouth as the game builds it (or
         /// refuses it), the map's own lots, the buildings, the roads' pavement as it stands. Text, one thing a line.</summary>
         static void RaLotWays(string dir)

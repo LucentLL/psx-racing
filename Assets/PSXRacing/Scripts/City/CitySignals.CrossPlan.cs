@@ -34,7 +34,7 @@ namespace PSXRacing.City
         struct CpWalk { public bool has; public float d0, depth, k; public int twin; }           // d0: metres out from the node at the arm's own line; k: metres out per metre to the right of the way out
         static readonly Dictionary<long, CpWalk> cpOv = new Dictionary<long, CpWalk>();
         struct CpArm { public CityMap.Edge e; public int node; public bool atA, arrives, today, narrow; public float mouth, room, el, er; public Vector2 P, u, r; public long key; }
-        public struct CpTally { public int arms, pairs, pairsWalk, pairsNoRoom, pairsNew, planNone, planMarked, planFar, noWalk, gaps, gapTrack, over, stubs, fanWalks, fanBars, photoBars, merges, inner, between; }
+        public struct CpTally { public int arms, pairs, pairsWalk, pairsNoRoom, pairsNew, planNone, planMarked, planFar, noWalk, gaps, gapTrack, over, stubs, fanWalks, fanBars, photoBars, merges, inner, between, kept; }
         public static CpTally Cp; public static readonly List<string> CpLog = new List<string>();
 
         static void CpLoad(CityMap map)
@@ -194,7 +194,9 @@ namespace PSXRacing.City
         static void CpLine(CityMap map, CpArm[] H, bool warrant)
         {
             bool pair = H.Length == 2, today = false, any = false; foreach (var h in H) { today |= h.today; any |= h.today || h.narrow; } if (pair) Cp.pairs++;
-            CpPlan pl = default; int from = -1; if (cpPlan != null && !warrant) for (int i = 0; i < H.Length; i++) if (cpPlan.TryGetValue((int)H[i].key, out var q) && q.state != 0 && (from < 0 || q.state > pl.state)) { pl = q; from = i; }
+            // (ROADSALL-64) state 3: today's city has a crosswalk here and the photo does not say there is none (a tower's shadow, a tree, another county): it stays, at the rule's own place
+            if (cpPlan != null && !warrant) foreach (var h in H) if (cpPlan.TryGetValue((int)h.key, out var q3) && q3.state == 3) { if (!any) Cp.kept++; any = true; }
+            CpPlan pl = default; int from = -1; if (cpPlan != null && !warrant) for (int i = 0; i < H.Length; i++) if (cpPlan.TryGetValue((int)H[i].key, out var q) && q.state != 0 && q.state != 3 && (from < 0 || q.state > pl.state)) { pl = q; from = i; }
             if (from >= 0 && pl.state == 1) { Cp.planNone++; CpPut(H, false, 0f, default, default, 0f, 0f); return; }
             if (!any && from >= 0) Cp.noWalk++;   // (painted there in the photo: it is laid, walk or no walk)
             if (!any && from < 0) { CpPut(H, false, 0f, default, default, 0f, 0f); return; }
@@ -226,6 +228,7 @@ namespace PSXRacing.City
                 if (!fits) continue; if (pair) { Cp.pairsWalk++; if (!(H[0].today || H[0].narrow) || !(H[1].today || H[1].narrow)) Cp.pairsNew++; }
                 CpPut(H, true, depth, O, u, bestK, bestC); return;
             }
+            if (!pair && CpLog.Count < 400) CpLog.Add($"no room: {H[0].e.name} e{H[0].e.index} n{H[0].node} ({H[0].P.x:0},{H[0].P.y:0}) ribbon {H[0].room - H[0].mouth:0.0} m");
             if (pair) { Cp.pairsNoRoom++; if (CpLog.Count < 400) CpLog.Add($"no room: {H[0].e.name} e{H[0].e.index}/e{H[1].e.index} n{H[0].node} ({H[0].P.x:0},{H[0].P.y:0}) ribbons {H[0].room - H[0].mouth:0.0} and {H[1].room - H[1].mouth:0.0} m"); }
             CpPut(H, false, 0f, default, default, 0f, 0f);
         }
@@ -378,6 +381,6 @@ namespace PSXRacing.City
         /// <summary>The tools: is this vertex of the junction furniture paint on the road?</summary>
         public static bool IsPaint(Color32 c) => c.r == CellPaint.r && c.g == CellPaint.g && c.b == CellPaint.b;
         public static float CpLeanOf(CityMap map, Crosswalk c) => CpLean(map, c);
-        public static string CpReport() => $"[Crosswalks] kerb to kerb: {Cp.arms} arms, {Cp.pairs} divided; one line over both halves on {Cp.pairsWalk} ({Cp.pairsNew} of them had it over one half or could not), no room on {Cp.pairsNoRoom}; photo says none {Cp.planNone}, marked {Cp.planMarked} (too far out {Cp.planFar}, without a walk of ours {Cp.noWalk}); gaps painted {Cp.gaps}, with a track in the gap {Cp.gapTrack}; laid over a side road's mouth {Cp.over}; short pieces of road taken into the junction, the crosswalk stands behind them {Cp.stubs}; on the junction's own paving {Cp.fanWalks} ({Cp.fanBars} bars); stop bars without a crosswalk at the photo's place {Cp.photoBars}; slip lanes and ramps that merge, no longer an approach of a signal {Cp.merges}; crosswalks on the inner piece before a slip lane's joint {Cp.inner}, over a turn lane between two halves {Cp.between}";
+        public static string CpReport() => $"[Crosswalks] kerb to kerb: {Cp.arms} arms, {Cp.pairs} divided; one line over both halves on {Cp.pairsWalk} ({Cp.pairsNew} of them had it over one half or could not), no room on {Cp.pairsNoRoom}; photo says none {Cp.planNone}, marked {Cp.planMarked} (too far out {Cp.planFar}, without a walk of ours {Cp.noWalk}); gaps painted {Cp.gaps}, with a track in the gap {Cp.gapTrack}; laid over a side road's mouth {Cp.over}; short pieces of road taken into the junction, the crosswalk stands behind them {Cp.stubs}; on the junction's own paving {Cp.fanWalks} ({Cp.fanBars} bars); stop bars without a crosswalk at the photo's place {Cp.photoBars}; slip lanes and ramps that merge, no longer an approach of a signal {Cp.merges}; crosswalks on the inner piece before a slip lane's joint {Cp.inner}, over a turn lane between two halves {Cp.between}; kept from today's city where the photo cannot tell {Cp.kept}";
     }
 }
