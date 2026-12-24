@@ -7,12 +7,12 @@ namespace PSXRacing.EditorTools
     /// <summary>
     /// (clouds-1224) THE CLOUDS OVER A WHILE, in the game: the same place, day and hour under the old clouds and under CLOUDS
     /// THAT STAND (VolumetricClouds.Calm), the owner's CLOUDS: REAL EDGES on, as he plays.
-    ///   standing: the game's own chase camera every 10 s for a minute, and a pause (two pictures half a second apart, compared)
+    ///   standing: the game's own chase camera, 0, 2, 10 and 60 s, and a pause (two pictures half a second apart, compared)
     ///   the car's paint: a close look at the bonnet, 0 and 6 s
     ///   driving: the camera along the road at PSX_WLCLOUD_SPEED m/s (45), 0, 0.5, 1 and 2 s
     /// PSX_WLSHOTS_STATES=clouds PSX_WLSHOTS_CITY=i77 PSX_WLSHOTS_HOUR=4 PSX_CLOUD_DAY=168 PSX_WLCLOUD_LOOKS=old,new
-    /// (i77: the owner's slide 9 of 12-24; i77b: the same road four kilometres on, as his slide 8: standing and driving only)
-    ///   then other hours and weathers, one picture up the road each, and the night's moon, wet road.
+    /// (i77b: slide 8's stretch of 12-24, four kilometres on from i77, his slide 9: the minute, driving and the other hours and
+    /// weathers there, one picture up the road each, with the night's moon and a wet road; the pause, the paint and "drift" at i77)
     /// </summary>
     public partial class WeatherLayerShotsRunner
     {
@@ -24,9 +24,18 @@ namespace PSXRacing.EditorTools
             Vector3 f = car.transform.forward; f.y = 0f; f.Normalize();
             Vector3 r = Vector3.Cross(Vector3.up, f), stood = car.transform.position;
             float speed = float.Parse(WeatherLayerShots.Env("PSX_WLCLOUD_SPEED", "45"), I);
+            if (place.EndsWith("i77b"))   // the two pictures that matter most, before anything else
+                foreach (bool on in new[] { true, false })
+                {
+                    VolumetricClouds.Calm = VolumetricClouds.Soft = on; VolumetricClouds.FineEdges = true; rig.on = false;
+                    RaceHandoffApplier.RefreshWorld();
+                    for (int k = 0; k < 60; k++) yield return null;
+                    yield return At(default, default, 0f, false, () => Shot(place + "_clouds_first_" + (on ? "new" : "old")), 0);
+                }
             foreach (var raw in WeatherLayerShots.Env("PSX_WLCLOUD_LOOKS", "old,new").Split(','))
             {
-                string look = raw.Trim();
+                string look = raw.Trim(); bool slide8 = place.EndsWith("i77b");
+                if (slide8 && look == "drift") continue;
                 VolumetricClouds.Calm = !look.StartsWith("old"); VolumetricClouds.Soft = look.StartsWith("new"); VolumetricClouds.FineEdges = !look.EndsWith("plain");   // "drift": slow, under the old light
                 rig.on = false;
                 RaceHandoffApplier.RefreshWorld();
@@ -35,14 +44,14 @@ namespace PSXRacing.EditorTools
                 Say($"  clouds {look}: calm {VolumetricClouds.Calm}, soft {VolumetricClouds.Soft}, edges {VolumetricClouds.FineEdges}, running {VolumetricClouds.Active}; cover {cov.x:0.00}, kind {cov.y:0.00}, base {slab.x:0} m, tallest {slab.y:0} m, wind {wind.magnitude:0.0} m/s; sky {Seasons.Now.sky}");
                 string tag = place + "_clouds_" + look;
                 float t0 = Time.time, cpu0 = (float)VolumetricClouds.TickMsTotal; int n0 = VolumetricClouds.TickCount;
-                foreach (int s in place.EndsWith("i77b") ? new[] { 0, 2 } : look == "drift" ? new[] { 0, 10 } : new[] { 0, 2, 10, 20, 30, 40, 50, 60 })
+                foreach (int s in slide8 ? new[] { 0, 2, 10, 60 } : new[] { 0, 10 })
                 {
                     while (Time.time - t0 < s - 0.01f) yield return null;
                     yield return At(default, default, 0f, false, () => Shot(tag + "_stand_" + s.ToString("00")), 0);
                 }
                 Say($"     the map's processor cost {(VolumetricClouds.TickMsTotal - cpu0) / Mathf.Max(1, VolumetricClouds.TickCount - n0):0.000} ms a frame");
                 if (look == "drift") continue;
-                if (!place.EndsWith("i77b")) {
+                if (!slide8) {
                 // a pause
                 Time.timeScale = 0f;
                 for (int k = 0; k < 160; k++) yield return null;
@@ -72,7 +81,7 @@ namespace PSXRacing.EditorTools
                 }
                 rig.on = false;
             }
-            if (!place.EndsWith("i77b")) yield return CloudTour(place, f);
+            if (place.EndsWith("i77b")) yield return CloudTour(place, f);
             VolumetricClouds.Calm = calm0; VolumetricClouds.Soft = soft0; VolumetricClouds.FineEdges = fine0;
         }
 
@@ -81,8 +90,8 @@ namespace PSXRacing.EditorTools
         {
             int hour0 = RaceHandoff.TimeOfDayIndex;
             VolumetricClouds.FineEdges = true;
-            foreach (var (id, hour, sky, road) in new[] { ("noon", TimeOfDay.Noon, 1, 0), ("dawn", TimeOfDay.Dawn, 1, 0), ("afternoon", TimeOfDay.Afternoon, 1, 0), ("overcast_noon", TimeOfDay.Noon, 2, 0),
-                         ("overcast_sunset", TimeOfDay.Sunset, 2, 0), ("storm_noon", TimeOfDay.Noon, 3, 0), ("night", TimeOfDay.Night, 1, 0), ("wet_sunset", TimeOfDay.Sunset, 1, 2) })
+            foreach (var (id, hour, sky, road) in new[] { ("noon", TimeOfDay.Noon, 1, 0), ("overcast_noon", TimeOfDay.Noon, 2, 0), ("storm_noon", TimeOfDay.Noon, 3, 0), ("night", TimeOfDay.Night, 1, 0),
+                         ("wet_sunset", TimeOfDay.Sunset, 1, 2), ("dawn", TimeOfDay.Dawn, 1, 0), ("afternoon", TimeOfDay.Afternoon, 1, 0), ("overcast_sunset", TimeOfDay.Sunset, 2, 0) })
             {
                 RaceHandoff.TimeOfDayIndex = hour;
                 RaceHandoff.Picks = new WeatherPicks(2, sky, 0, road, road > 0 ? 1 : 0);
