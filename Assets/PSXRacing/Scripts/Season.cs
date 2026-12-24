@@ -122,7 +122,23 @@ namespace PSXRacing
         // the tyres ask every wheel every tick.
 
         public static int CurrentDay => RaceHandoff.CalendarDay;
-        public static Season Current => Of(CurrentDay);
+        /// <summary>The season it is: the one chosen (WeatherPicks), else the calendar's; with no calendar the day the front
+        /// end picked for AUTO, else fall. A tool's one-word SNOW on no calendar is a winter day, as its trees always were.</summary>
+        public static Season Current
+        {
+            get
+            {
+                int pick = RaceHandoff.Picks.season;
+                if (pick >= 0) return (Season)pick;
+                if (CurrentDay > 0) return Of(CurrentDay);
+                if (WeatherLayers.Separate)
+                {
+                    if (RaceHandoff.WeatherOverride == (int)Weather.Snow) return Season.Winter;
+                    if (RaceHandoff.ClimateDay > 0) return Of(RaceHandoff.ClimateDay);
+                }
+                return Season.Fall;
+            }
+        }
 
         /// <summary>
         /// THE WEATHER NOW, layer by layer (2026-10-25: "decouple weather
@@ -136,14 +152,17 @@ namespace PSXRacing
         {
             get
             {
-                if (Forced.HasValue) return SkyOverPrecip(Forced.Value);
+                if (Forced.HasValue) return WeatherLayers.Separate ? Forced.Value : SkyOverPrecip(Forced.Value);
                 int scene = SceneHandle();
                 int d = CurrentDay, h = TimeOfDay.Current, o = RaceHandoff.WeatherOverride;
                 int layers = RaceHandoff.SkyOverride * 16 + RaceHandoff.RoadOverride
                            + Mathf.RoundToInt(Mathf.Max(0f, RaceHandoff.RainRateOverride) * 100f) * 4096;
-                if (!nowValid || d != nowDay || h != nowHour || o != nowOverride || layers != nowLayers || scene != nowScene)
+                int picks = RaceHandoff.Picks.Pack(), own = RaceHandoff.ClimateDay, ver = WeatherLayers.Version;
+                if (!nowValid || d != nowDay || h != nowHour || o != nowOverride || layers != nowLayers || scene != nowScene
+                    || picks != nowPicks || own != nowOwn || ver != nowVer)
                 {
                     nowDay = d; nowHour = h; nowOverride = o; nowLayers = layers; nowScene = scene; nowValid = true;
+                    nowPicks = picks; nowOwn = own; nowVer = ver;
                     VenueNow(out var r, out float elev);
                     now = Resolve(d, h, r, elev, o);
                 }
@@ -152,7 +171,7 @@ namespace PSXRacing
         }
         static WeatherNow now;
         static bool nowValid;
-        static int nowDay, nowHour, nowOverride, nowLayers, nowScene;
+        static int nowDay, nowHour, nowOverride, nowLayers, nowScene, nowPicks, nowOwn, nowVer;
 
         /// <summary>A tool's (or a test's) whole weather, ahead of everything.
         /// Null = the calendar's.</summary>
@@ -170,12 +189,44 @@ namespace PSXRacing
             return Resolve(day, hour, r, elev, RaceHandoff.WeatherOverride);
         }
 
-        static WeatherNow Resolve(int day, int hour, ClimateRegion r, float elev, int overrideW)
+        /// <summary>The weather at a venue and hour with these choices and an AUTO day of the front end's own: what its page
+        /// shows before the drive. No calendar, no one-word weather.</summary>
+        public static WeatherNow AtPicks(string venueId, int hour, in WeatherPicks picks, int ownDay)
         {
-            var w = Climate.At(r, elev, day, TimeOfDay.ClockHours(hour));
-            if (overrideW >= 0 && overrideW <= (int)Weather.Snow) w = BenchWeather((Weather)overrideW, w);
-            w = BenchLayers(w, RaceHandoff.SkyOverride, RaceHandoff.RoadOverride);
-            return SkyOverPrecip(EnvOverrides(w));
+            Climate.VenueOf(venueId, out var r, out float elev);
+            return Resolve(0, hour, r, elev, -1, picks, ownDay);
+        }
+
+        static WeatherNow Resolve(int day, int hour, ClimateRegion r, float elev, int overrideW) =>
+            Resolve(day, hour, r, elev, overrideW, RaceHandoff.Picks, RaceHandoff.ClimateDay);
+
+        /// <summary>The weather with these choices (a page's preview asks for choices not yet made). A one-word weather a
+        /// tool or an old tape set comes first, whole, as it always was; the five choices go over it, each on its own layer.</summary>
+        public static WeatherNow Resolve(int day, int hour, ClimateRegion r, float elev, int overrideW, in WeatherPicks picks, int ownDay)
+        {
+            int sky = RaceHandoff.SkyOverride, road = RaceHandoff.RoadOverride;
+            if (!WeatherLayers.Separate)
+            {
+                // OLD (LAB "weatherlayers" off): the choices as PC138's one word and its two rows
+                float rate = RaceHandoff.RainRateOverride;
+                if (picks.AnyWeather)
+                {
+                    WeatherLayers.ToWords(picks, out int ow, out int os, out int or, out float ora);
+                    if (ow >= 0) { overrideW = ow; rate = ora; }
+                    if (os >= 0) sky = os;
+                    if (or >= 0) road = or;
+                }
+                var o = Climate.At(r, elev, WeatherLayers.ClimateDay(day, 0, picks.season), TimeOfDay.ClockHours(hour));
+                if (overrideW >= 0 && overrideW <= (int)Weather.Snow) o = BenchWeather((Weather)overrideW, o, rate);
+                return SkyOverPrecip(EnvOverrides(BenchLayers(o, sky, road)));
+            }
+            var w = Climate.At(r, elev, WeatherLayers.ClimateDay(day, ownDay, picks.season), TimeOfDay.ClockHours(hour));
+            if (overrideW >= 0 && overrideW <= (int)Weather.Snow) w = BenchWeather((Weather)overrideW, w, RaceHandoff.RainRateOverride);
+            w = BenchLayers(w, sky, road);
+            var season = picks.season >= 0 ? (Season)picks.season : Of(day > 0 ? day : ownDay);
+            w = EnvOverrides(WeatherLayers.Apply(w, picks, season, SnowRoad));
+            Showers.Settle(ref w, picks, season, picks.road >= 0 || road >= 0 || Env("PSX_ROAD") != null, picks.ground >= 0 || Env("PSX_SCENERY") != null);
+            return w;
         }
 
         /// <summary>
@@ -206,6 +257,10 @@ namespace PSXRacing
         /// sky is OVERCAST or STORM, never clear or broken, so the sky drawn
         /// (both modes), its light and the date line all agree. After the
         /// rain the sky may clear over a wet road: nothing falls then.
+        ///
+        /// (weatherlayers-1223) OLD ONLY. The climate closes its own sky over every hour of steady rain or snow, and an
+        /// AUTO sky follows what was chosen to fall (WeatherLayers.Apply); a sky chosen by hand stays as chosen, and a
+        /// light rain or a passing shower may fall from a broken one.
         /// </summary>
         public static WeatherNow SkyOverPrecip(WeatherNow w)
         {
@@ -231,7 +286,8 @@ namespace PSXRacing
         /// damp road in the fog; RAIN overcast, pouring, soaked; SNOW
         /// overcast, snowing, a treated road gone to slush, the scenery white.
         /// </summary>
-        public static WeatherNow BenchWeather(Weather forced, WeatherNow w)
+        public static WeatherNow BenchWeather(Weather forced, WeatherNow w) => BenchWeather(forced, w, RaceHandoff.RainRateOverride);
+        public static WeatherNow BenchWeather(Weather forced, WeatherNow w, float rainRate)
         {
             w.fog = forced == Weather.Fog;
             w.road = new DeckState { tempC = w.road.tempC };
@@ -250,7 +306,7 @@ namespace PSXRacing
                 case Weather.Rain:
                     // pouring, unless the bench (or a tour's &rate=) asked for a lighter rain (12-14)
                     w.sky = SkyKind.Overcast; w.precip = PrecipKind.Rain;
-                    w.precipRate = RaceHandoff.RainRateOverride > 0f ? Mathf.Clamp(RaceHandoff.RainRateOverride, 0.45f, 1f) : 1f;
+                    w.precipRate = rainRate > 0f ? Mathf.Clamp(rainRate, 0.45f, 1f) : 1f;
                     // (wet-look-1217) the road holds what the strength puts on it: a light rain leaves a damp
                     // road (DeckOf's damp, 0.45), a steady one a wet road short of standing water, a downpour all
                     w.road.water = w.bridge.water = w.precipRate < RainRule.LightTop ? 0.45f : w.precipRate <= RainRule.MediumTop ? 0.8f : 1f;
@@ -291,7 +347,7 @@ namespace PSXRacing
             if (v != null && System.Enum.TryParse(v, true, out PrecipKind pk))
             {
                 w.precip = pk; w.precipRate = pk == PrecipKind.None ? 0f : 1f;
-                if (pk != PrecipKind.None && w.sky < SkyKind.Overcast) w.sky = SkyKind.Overcast;
+                if (pk != PrecipKind.None && w.sky < SkyKind.Overcast && (v = Env("PSX_SKY")) == null) w.sky = SkyKind.Overcast;
             }
             v = Env("PSX_ROAD"); if (v != null) w.road = DeckOf(v, w.road.tempC, out w.treated);
             v = Env("PSX_BRIDGE"); if (v != null) w.bridge = DeckOf(v, w.bridge.tempC, out _);
@@ -379,6 +435,9 @@ namespace PSXRacing
         public static Weather SkyLightOf(in WeatherNow w)
         {
             if (w.fog) return Weather.Fog;
+            // (weatherlayers-1223) the light is the SKY's: rain or snow from a broken sky falls in its sunlight, less what the
+            // falling water takes (WeatherLayers.SunThrough)
+            if (WeatherLayers.Separate && w.sky < SkyKind.Overcast) return Weather.Clear;
             if (w.precip == PrecipKind.Snow) return Weather.Snow;
             if (w.precip == PrecipKind.Rain || w.sky >= SkyKind.Overcast) return Weather.Rain;
             return Weather.Clear;
@@ -398,10 +457,29 @@ namespace PSXRacing
             }
         }
 
-        /// <summary>Today's dress: the season's, or the snow dress while snow
-        /// lies on the scenery (with dry roads and a blue sky, if that is what
-        /// the day did).</summary>
-        public static int CurrentDress => DressFor(Current, Now.scenery);
+        /// <summary>(weatherlayers-1223) What the scene needs an effect for (WeatherFx): what falls now, or what will pass
+        /// over in a shower.</summary>
+        public static Weather FallWeather => Now.showers != ShowerKind.None ? Weather.Rain : CurrentPrecipWeather;
+
+        /// <summary>
+        /// THE PLANTS' dress (the forests, the far slopes, the city's trees): the SEASON's. Snow on the ground does not
+        /// undress a tree (weatherlayers-1223: October under snow keeps its leaves); winter's trees under snow wear the
+        /// snow dress, which is winter's own with snow on it. OLD: the snow dress on everything while snow lies.
+        /// </summary>
+        public static int CurrentDress =>
+            !WeatherLayers.Separate ? DressFor(Current, Now.scenery)
+            : Current == Season.Winter && WeatherLayers.GroundOf(Now) == GroundCover.Snow ? DressSnow : (int)Current;
+
+        /// <summary>THE GROUND's dress (what lies beside the road: turf, verge, banks, lawns): the season's, or the snow
+        /// dress while the GROUND layer is snow. In <see cref="GroundPatchy"/> the season's own ground shows between the
+        /// patches (PatchySnow). OLD: the same as the plants'.</summary>
+        public static int GroundDress =>
+            !WeatherLayers.Separate ? DressFor(Current, Now.scenery)
+            : WeatherLayers.GroundOf(Now) == GroundCover.Snow ? DressSnow : (int)Current;
+        public static bool GroundPatchy => WeatherLayers.Separate && WeatherLayers.GroundOf(Now) == GroundCover.PatchySnow;
+
+        /// <summary>Headlights on: under a closed sky or in thick air, and in anything that falls.</summary>
+        public static bool LampsForWeather => LightsOn(CurrentWeather) || (WeatherLayers.Separate && Now.precip != PrecipKind.None);
 
         // ---- grip -----------------------------------------------------------
 
@@ -461,6 +539,8 @@ namespace PSXRacing
             get
             {
                 var w = Now;
+                // a shower wets it while it rains on it, and it dries behind it (WeatherFx.CarRain is slow to go)
+                if (ShowersDriver.Active) return Mathf.Clamp01(Mathf.Max(WeatherFx.CarRain * 0.75f, 0.7f * Mathf.Max(ShowersDriver.WaterHere, w.road.slush)));
                 float fall = w.precip != PrecipKind.None ? Mathf.Max(0.6f, w.precipRate) : 0f;
                 return Mathf.Clamp01(Mathf.Max(fall, 0.7f * Mathf.Max(w.road.water, w.road.slush)));
             }
@@ -503,10 +583,37 @@ namespace PSXRacing
         public static string SkyLine(in WeatherNow w)
         {
             string s = w.fog ? "FOG" : SkyWord(w.sky);
+            if (WeatherLayers.Separate)
+            {
+                var a = WeatherLayers.AmbientOf(w); var g = WeatherLayers.GroundOf(w);
+                if (w.showers != ShowerKind.None) return s + ", " + Showers.Word(w);
+                if (w.precip != PrecipKind.None) return s + ", " + WeatherLayers.Word(WeatherPicks.Ambient, (int)a);
+                return g == GroundCover.Snow ? s + ", SNOW ON GROUND" : g == GroundCover.PatchySnow ? s + ", PATCHY SNOW" : g == GroundCover.Wet ? s + ", WET GROUND" : s;
+            }
             if (w.precip == PrecipKind.Rain) return s + (w.sky == SkyKind.Storm ? ", T-STORMS" : ", RAIN");
             if (w.precip == PrecipKind.Snow) return s + ", SNOW";
             if (w.scenery == SceneryKind.Snow) return s + ", SNOW ON GROUND";
             return s;
+        }
+
+        /// <summary>The AMBIENT layer in a word or two: "LIGHT RAIN"; "LIGHT SHOWERS" where it comes and goes.</summary>
+        public static string AirWord(in WeatherNow w) => Showers.Word(w) ?? WeatherLayers.Word(WeatherPicks.Ambient, (int)WeatherLayers.AmbientOf(w));
+
+        /// <summary>The layers but the road's: "FALL  ·  PARTLY CLOUDY  ·  LIGHT RAIN  ·  GROUND WET".</summary>
+        public static string FourLine(in WeatherNow w, Season season)
+        {
+            var g = WeatherLayers.GroundOf(w);
+            return WeatherLayers.Word(WeatherPicks.Season, (int)season) + "  ·  " + SkyWord(w.sky) + (AirWord(w) == "CLEAR" ? "" : "  ·  " + AirWord(w)) +
+                   "  ·  " + (g == GroundCover.Snow ? "SNOW ON GROUND" : g == GroundCover.PatchySnow ? "PATCHY SNOW" : "GROUND " + WeatherLayers.Word(WeatherPicks.Ground, (int)g));
+        }
+
+        /// <summary>(weatherlayers-1223) All five layers in one line, a word each: "FALL  ·  PARTLY CLOUDY  ·  LIGHT RAIN  ·
+        /// ROAD DAMP  ·  GROUND WET". Clear air says nothing: the sky has said it.</summary>
+        public static string FiveLine(in WeatherNow w, Season season)
+        {
+            return WeatherLayers.Word(WeatherPicks.Season, (int)season) + "  ·  " + SkyWord(w.sky) +
+                   (AirWord(w) == "CLEAR" ? "" : "  ·  " + AirWord(w)) +
+                   "  ·  ROAD " + RoadWord(w.road) + "  ·  GROUND " + WeatherLayers.Word(WeatherPicks.Ground, (int)WeatherLayers.GroundOf(w));
         }
 
         /// <summary>...and the three temperatures with the decks they are

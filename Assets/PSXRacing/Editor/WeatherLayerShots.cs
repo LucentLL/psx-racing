@@ -1,0 +1,519 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+using PSXRacing.City;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// (weatherlayers-1223) THE FIVE LAYERS IN PLAY MODE, one silent Unity run (-batchmode -psx-mute, no -quit): each venue loaded
+    /// through the game's own handoff, the car stood on the road, and one picture from the game's own chase camera (and one
+    /// from the driver's eye) a weather state, through the game's own display pass, at 1920 x 1080.
+    ///   PSX_WLSHOTS = "BlowingRock,Charlotte"      PSX_WLSHOTS_AT = "0.5"  (along the stage)   PSX_WLSHOTS_CITY = "dilworth,tryon"
+    ///   PSX_WLSHOTS_STATES = "fall,snow,..."       (ids of <see cref="States"/>; "+old" after one = PC138's reading of it too)
+    ///                        ("strip" = a drive through one shower, from the driver's seat; "far" = showers seen from a way off)
+    ///   PSX_WLSHOTS_STATES_<venue> = a list of its own for one venue
+    ///   PSX_WLSHOTS_HOUR = 2                       PSX_WLSHOTS_VIEWS = "chase,driver"
+    ///   -executeMethod PSXRacing.EditorTools.WeatherLayerShots.RunAll
+    /// Report PSXRacing_wlshots.txt beside Assets, frames Screenshots\wl_*.png.
+    /// </summary>
+    public static class WeatherLayerShots
+    {
+        internal static readonly (string id, string words, WeatherPicks picks)[] States =
+        {
+            // the owner's own two
+            ("fall", "FALL, PARTLY CLOUDY, LIGHT RAIN, ROAD DAMP, GROUND WET", new WeatherPicks(3, 1, 2, 1, 1)),
+            // (the same light over a dry road and a wet one: what DAMP is, is between them)
+            ("falldry", "FALL, PARTLY CLOUDY, LIGHT RAIN, ROAD DRY, GROUND DRY", new WeatherPicks(3, 1, 2, 0, 0)),
+            ("fallwet", "FALL, PARTLY CLOUDY, LIGHT RAIN, ROAD WET, GROUND WET", new WeatherPicks(3, 1, 2, 2, 1)),
+            ("snow", "WINTER, CLEAR, CLEAR, ROAD DRY, GROUND SNOW", new WeatherPicks(0, 0, 0, 0, 3)),
+            // four crossed ones
+            ("summer", "SUMMER, PARTLY CLOUDY, HEAVY RAIN, ROAD WET, GROUND WET", new WeatherPicks(2, 1, 4, 2, 1)),
+            ("patchy", "FALL, OVERCAST, CLEAR AIR, ROAD DAMP, GROUND PATCHY SNOW", new WeatherPicks(3, 2, 0, 1, 2)),
+            ("after", "SPRING, CLEAR, CLEAR AIR, ROAD WET, GROUND WET", new WeatherPicks(1, 0, 0, 2, 1)),
+            ("octsnow", "FALL, CLEAR, LIGHT SNOW, ROAD WET, GROUND SNOW", new WeatherPicks(3, 0, 5, 2, 3)),
+            ("dry", "FALL, CLEAR, CLEAR AIR, ROAD DRY, GROUND DRY", new WeatherPicks(3, 0, 0, 0, 0)),
+        };
+
+        internal static bool done;
+        static double hardUntil;
+        internal static string Env(string k, string d) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
+        /// <summary>PSX_WLSHOTS_OUT: where the report and the pictures go (the project's own folder without it).</summary>
+        internal static string OutDir => Env("PSX_WLSHOTS_OUT", Path.GetDirectoryName(Application.dataPath));
+        static string OutFile => Path.Combine(OutDir, "PSXRacing_wlshots.txt");
+        internal static void Say(string s) { File.AppendAllText(OutFile, s + "\n"); Debug.Log("[WLShots] " + s); }
+        internal static string[] Ids => Env("PSX_WLSHOTS", "BlowingRock,Charlotte").Split(',');
+
+        public static void RunAll()
+        {
+            if (File.Exists(OutFile)) File.Delete(OutFile);
+            Say($"WEATHER LAYERS {DateTime.Now:yyyy-MM-dd HH:mm:ss}; muted {(Environment.CommandLine.Contains("-psx-mute") ? "yes" : "NO")}; PC profile {PlatformProfile.PC}; {SystemInfo.graphicsDeviceName}");
+            TexturePrefs.Enhanced = true;
+            done = false;
+            hardUntil = EditorApplication.timeSinceStartup + 60.0 * float.Parse(Env("PSX_WLSHOTS_MAXMIN", "40"), CultureInfo.InvariantCulture);
+            EditorApplication.update += Watchdog;
+            try
+            {
+                if (!WeatherLayersCheck.Run(out string five)) Say(five);
+                if (!ShowersCheck.Run(out string show)) Say(show);
+                // (a still of a rain that passes is taken a minute into it)
+                if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PSX_SHOWER_FIRST"))) Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", "-70");
+                if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PSX_SHOWER_SEED"))) Environment.SetEnvironmentVariable("PSX_SHOWER_SEED", "1223");
+                ListScenes();
+                // (before the play: it imports, and an import takes the shaders' global textures away)
+                if (Array.Exists(Ids, x => x.Trim() == "Charlotte")) PSXRacingBuilder.EnsureCityTextures();
+                if (!Handoff(Ids[0].Trim(), out int scene)) { Finish(1); return; }
+                EditorSceneManager.OpenScene(EditorBuildSettings.scenes[scene].path);
+                EditorSettings.enterPlayModeOptionsEnabled = true;
+                EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
+                EditorApplication.playModeStateChanged += OnState;
+                EditorApplication.EnterPlaymode();
+            }
+            catch (Exception e) { Say("FAILED before play: " + e); Finish(1); }
+        }
+
+        /// <summary>The run's venues in the project's own build list (a sandbox's may hold a few of its scenes), for this run.</summary>
+        static void ListScenes()
+        {
+            scenesWere = EditorBuildSettings.scenes;
+            var all = new List<EditorBuildSettingsScene>(scenesWere);
+            foreach (var id in Ids)
+            {
+                int ti = TrackCatalog.IndexOf(id.Trim());
+                string path = "Assets/PSXRacing/Scenes/" + (ti >= 0 ? TrackCatalog.SceneIdOf(ti) : id.Trim()) + ".unity";
+                if (File.Exists(path) && !all.Exists(x => x.path == path)) { all.Add(new EditorBuildSettingsScene(path, true)); Say("listed " + path); }
+            }
+            EditorBuildSettings.scenes = all.ToArray();
+        }
+        static EditorBuildSettingsScene[] scenesWere;
+
+        internal static bool Handoff(string id, out int scene)
+        {
+            int ti = TrackCatalog.IndexOf(id);
+            scene = ti >= 0 ? TrackCatalog.SceneIndex(ti) : -1;
+            var scenes = EditorBuildSettings.scenes;
+            if (scene < 0 || scene >= scenes.Length || !File.Exists(scenes[scene].path)) { Say("no built scene for " + id); return false; }
+            RaceHandoff.ClearAll();
+            RaceHandoff.FromLifeSim = true;
+            RaceHandoff.FreeRoam = id == "Charlotte";
+            RaceHandoff.TrackIndex = ti;
+            RaceHandoff.Solo = true;
+            RaceHandoff.TrafficLevel = TrafficLevels.None;
+            RaceHandoff.TimeOfDayIndex = int.Parse(Env("PSX_WLSHOTS_HOUR", TimeOfDay.Afternoon.ToString()), CultureInfo.InvariantCulture);
+            RaceHandoff.StartFuelPct = 100f;
+            RaceHandoff.CarSpecId = CarCatalog.Get("sileighty__98") != null ? "sileighty__98" : CarCatalog.All[20].id;
+            RaceHandoff.ClimateDay = WeatherLayers.DayIn(Season.Fall);
+            RaceHandoff.Picks = States[0].picks;
+            Seasons.VenueOverride = id; Seasons.Forced = null; Seasons.Invalidate();
+            Say("\n== " + id);
+            return true;
+        }
+
+        static void OnState(PlayModeStateChange s)
+        {
+            if (s == PlayModeStateChange.EnteredPlayMode) new GameObject("WeatherLayerShotsRunner").AddComponent<WeatherLayerShotsRunner>();
+            else if (s == PlayModeStateChange.EnteredEditMode) { EditorApplication.playModeStateChanged -= OnState; Finish(done ? 0 : 2); }
+        }
+
+        static void Watchdog()
+        {
+            if (EditorApplication.timeSinceStartup < hardUntil) return;
+            Say("HARD TIME LIMIT: ended by the watchdog");
+            Finish(3);
+        }
+
+        static void Finish(int code)
+        {
+            EditorApplication.update -= Watchdog;
+            if (scenesWere != null) EditorBuildSettings.scenes = scenesWere;
+            Say("DONE " + DateTime.Now.ToString("HH:mm:ss") + " code " + code);
+            EditorApplication.Exit(code);
+        }
+    }
+
+    [DefaultExecutionOrder(20000)]
+    public class WeatherLayerShotsRunner : MonoBehaviour
+    {
+        static void Say(string s) => WeatherLayerShots.Say(s);
+        static readonly CultureInfo I = CultureInfo.InvariantCulture;
+        SnowPlayRig rig;
+        Action late; int lateWait;
+        string shots;
+        CarController car;
+
+        void LateUpdate()
+        {
+            if (late == null) return;
+            if (lateWait > 0) { lateWait--; return; }
+            var j = late; late = null;
+            try { j(); } catch (Exception e) { Say("THREW " + e); }
+        }
+
+        IEnumerator At(Vector3 pos, Quaternion rot, float fov, bool hold, Action job, int settle)
+        {
+            rig.pos = pos; rig.rot = rot; rig.fov = fov; rig.on = hold;
+            lateWait = settle; late = job;
+            while (late != null) yield return null;
+        }
+
+        IEnumerator Start()
+        {
+            DontDestroyOnLoad(gameObject);
+            QualitySettings.vSyncCount = 0; Time.captureFramerate = 30;
+            rig = gameObject.AddComponent<SnowPlayRig>();
+            shots = Path.Combine(WeatherLayerShots.OutDir, "Screenshots"); Directory.CreateDirectory(shots);
+            CarDotsShots.PlayerAO.Set(true);
+            // the owner plays under the DYNAMIC sky; and an indirect draw (the forest) is left out while its shader compiles
+            SkyModePrefs.ToolSky = WeatherLayerShots.Env("PSX_WLSHOTS_SKY", "dynamic") == "photo" ? 0 : 1;
+            bool async0 = ShaderUtil.allowAsyncCompilation; ShaderUtil.allowAsyncCompilation = false;
+            var ids = WeatherLayerShots.Ids;
+            for (int k = 0; k < ids.Length; k++)
+            {
+                string id = ids[k].Trim();
+                if (k > 0)
+                {
+                    if (!WeatherLayerShots.Handoff(id, out int scene)) continue;
+                    rig.on = false; car = null;
+                    SceneManager.LoadScene(scene);
+                    yield return null; yield return null;
+                }
+                IEnumerator b = Venue(id);
+                while (true)
+                {
+                    object cur = null; bool more;
+                    try { more = b.MoveNext(); if (more) cur = b.Current; }
+                    catch (Exception e) { more = false; Say(id + " THREW " + e); }
+                    if (!more) break;
+                    yield return cur;
+                }
+            }
+            WeatherLayerShots.done = true;
+            CarDotsShots.PlayerAO.Restore();
+            SkyModePrefs.ToolSky = -1; ShaderUtil.allowAsyncCompilation = async0;
+            Time.captureFramerate = 0;
+            EditorApplication.ExitPlaymode();
+        }
+
+        IEnumerator Venue(string id)
+        {
+            bool city = id == "Charlotte";
+            float until = Time.realtimeSinceStartup + 180f;
+            while (Time.realtimeSinceStartup < until)
+            {
+                car = city ? (CityMode.Instance != null ? CityMode.Instance.player : null) : (RaceManager.Instance != null ? RaceManager.Instance.playerCar : null);
+                if (car != null && Camera.main != null && (!city || (CityMode.Instance.world != null && CityMode.Instance.world.Map != null))) break;
+                yield return null;
+            }
+            if (car == null || Camera.main == null) { Say(id + ": no car or camera after 180 s"); yield break; }
+            var input = car.GetComponent<PlayerCarInput>();
+            if (input != null) { input.inputEnabled = false; input.enabled = false; }
+            foreach (var cv in FindObjectsByType<Canvas>(FindObjectsInactive.Exclude)) cv.enabled = false;
+            ChaseCamera.PreviewView(ChaseCamera.View.Chase);
+            if (!city)
+            {
+                until = Time.realtimeSinceStartup + 30f;
+                while (RaceManager.Instance.State == RaceManager.RaceState.Countdown && Time.realtimeSinceStartup < until) yield return null;
+            }
+            for (int i = 0; i < 20; i++) yield return null;
+            PSXTexDecode.StampAll();
+            Say($"{id}: ready {DateTime.Now:HH:mm:ss}, HD textures {(TextureHD.Want ? "ON" : "OFF (!)")} live on {TextureHD.Applied}, snow ground {(SnowHD.Built ?? "STAGED")}, mesh trees {MeshForest.MeshTreesOn}");
+            if (!city)
+            {
+                var path = RaceManager.Instance.path;
+                WetRoads(id);
+                foreach (var f in WeatherLayerShots.Env("PSX_WLSHOTS_AT", "0.5").Split(','))
+                {
+                    int i = path.Wrap(Mathf.RoundToInt(float.Parse(f, I) * path.Count));
+                    yield return Stand(path.GetPoint(i), path.GetTangent(i), path.roadWidth * 0.25f);
+                    yield return States(id + "_" + f.Replace(".", ""));
+                }
+                yield break;
+            }
+            var world = CityMode.Instance.world; var map = world.Map;
+            try
+            {
+                world.materials = PSXRacingBuilder.CityMaterials();
+                if (FindFirstObjectByType<SeasonDress>() == null)
+                {
+                    // a sandbox's older scene has no wardrobe: the one the ship's scene carries
+                    var go = new GameObject("Season"); go.SetActive(false);
+                    go.AddComponent<SeasonDress>().entries = PSXRacingBuilder.CitySeasonEntries();
+                    go.SetActive(true);
+                    Say("  the scene has no SeasonDress: given the builder's, " + go.GetComponent<SeasonDress>().entries.Length + " entries");
+                }
+                world.DropAll();
+            }
+            catch (Exception e) { Say("  city materials: " + e.Message); }
+            TerrainDetail.ApplyGlobals();
+            foreach (var raw in WeatherLayerShots.Env("PSX_WLSHOTS_CITY", "dilworth").Split(','))
+            {
+                string n = raw.Trim();
+                Vector2 at = n == "dilworth" ? CityRefSpots.LL(35.205589, -80.858297) : n == "uptown" ? CityRefSpots.LL(35.2271, -80.8431) : CityRefSpots.LL(35.244547, -80.800925);
+                if (!map.NearestRoadPoint(at, 120f, true, out int ei, out float s, out _)) { Say("  " + n + ": no road"); continue; }
+                var e = map.edges[ei]; Vector2 q = e.PointAt(s), t = e.TangentAt(s).normalized;
+                var fwd = new Vector3(t.x, 0f, t.y); var pos = new Vector3(q.x, e.YAt(s), q.y) + Vector3.Cross(Vector3.up, fwd) * (e.oneway ? 0f : e.width * 0.25f);
+                float t0 = Time.realtimeSinceStartup;
+                car.TeleportTo(pos + Vector3.up * 0.6f, Quaternion.LookRotation(fwd));
+                world.EnsureRing(pos, 2);
+                yield return Stand(pos, fwd, 0f);
+                while (Time.realtimeSinceStartup - t0 < 150f && (CityMeshTrees.Instance == null || CityMeshTrees.Instance.JobsPending > 0)) yield return null;
+                PSXTexDecode.StampAll();
+                yield return Stand(pos, fwd, 0f);
+                Say($"  {n}: {e.name}, ready after {Time.realtimeSinceStartup - t0:0} s");
+                yield return States("Charlotte_" + n);
+            }
+        }
+
+        /// <summary>A sandbox may carry a stage's road materials as they lie in the repository, written before the builder gave
+        /// them their wet mask: a road that cannot be wet in any weather. They get the builder's (PSXRacingBuilder, WetAsphalt).</summary>
+        void WetRoads(string id)
+        {
+            var given = new SortedSet<string>();
+            foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Include))
+                foreach (var m in r.sharedMaterials)
+                {
+                    if (m == null || !m.HasProperty("_Wet") || !m.name.StartsWith(id + "_")) continue;
+                    string n = m.name.Substring(id.Length + 1);
+                    if (n != "Road" && n != "RoadDeck" && n != "Deck" && n != "Joint" && n != "Kerb" && n != "SideAsphalt" && n != "SidePaint") continue;
+                    if (m.GetFloat("_Wet") <= 0f) { m.SetFloat("_Wet", n == "Kerb" ? 0.8f : 1f); given.Add(n); }
+                    r.renderingLayerMask |= WetReflections.WetRenderingLayer;
+                }
+            if (given.Count > 0) Say("  this sandbox's " + string.Join(", ", given) + " had no wet mask: given the builder's");
+        }
+
+        IEnumerator Stand(Vector3 p, Vector3 f, float lateral)
+        {
+            rig.on = false;
+            f.y = 0f; f.Normalize();
+            Vector3 pos = p + Vector3.Cross(Vector3.up, f) * lateral;
+            if (Physics.Raycast(pos + Vector3.up * 4f, Vector3.down, out var hit, 12f, ~0, QueryTriggerInteraction.Ignore) && hit.collider.attachedRigidbody == null) pos = hit.point;
+            pos += Vector3.up * 0.6f;
+            for (int k = 0; k < 75; k++)
+            {
+                if (k < 20) car.TeleportTo(pos, Quaternion.LookRotation(f));
+                yield return null;
+            }
+        }
+
+        IEnumerator States(string place)
+        {
+            string every0 = WeatherLayerShots.Env("PSX_WLSHOTS_STATES", "fall,snow,summer,patchy,after,octsnow"), venue = place.Split('_')[0];
+            foreach (var raw in WeatherLayerShots.Env("PSX_WLSHOTS_STATES_" + venue, every0).Split(','))
+            {
+                string id = raw.Trim(); bool old = id.EndsWith("+old"); if (old) id = id.Substring(0, id.Length - 4);
+                if (id == "strip") { yield return Strip(place); continue; }
+                if (id == "far") { yield return Far(place); continue; }
+                int si = Array.FindIndex(WeatherLayerShots.States, x => x.id == id);
+                if (si < 0) { Say("no state " + id); continue; }
+                foreach (bool sep in old ? new[] { false, true } : new[] { true })
+                {
+                    WeatherLayers.Separate = sep;
+                    RaceHandoff.Picks = WeatherLayerShots.States[si].picks;
+                    // (a state with a shower is pictured in it: its edge came over here 70 s ago)
+                    string first0 = Environment.GetEnvironmentVariable("PSX_SHOWER_FIRST");
+                    if (string.IsNullOrEmpty(first0)) Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", "-70");
+                    RaceHandoff.ShowerSeed = 1224;   // (not the scene's own: the same showers would keep their first one's hour)
+                    RaceHandoffApplier.RefreshWorld();
+                    yield return null; yield return null;
+                    Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", first0);
+                    // the clouds are marched a sixteenth a frame and the rain has to fall down to the road: 4 s of the game
+                    for (int k = 0; k < 130; k++) yield return null;
+                    PSXTexDecode.StampAll();
+                    var w = Seasons.Now;
+                    string tag = place + "_" + id + (sep ? "" : "_OLD");
+                    Say($"  {tag}: chosen {WeatherLayerShots.States[si].words}");
+                    Say($"     drawn {Seasons.FiveLine(w, Seasons.Current)}; {Seasons.TempLine(w)}; dress {Seasons.DressNames[SeasonDress.AppliedDress]}, ground {Seasons.DressNames[SeasonDress.AppliedGround]}{(SeasonDress.AppliedPatchy ? " + PATCHES (" + PatchySnow.Count + " copies)" : "")}; " +
+                        $"light word {Seasons.CurrentWeather}; grip road {car.SurfaceGripAhead:0.00}, off it {RoadSurface.OffRoad(w).grip:0.00}; rain falling {Rain2.RainNow:0.00}, pools {Rain2.PoolLevel:0.00}" + Shower());
+                    foreach (var v in WeatherLayerShots.Env("PSX_WLSHOTS_VIEWS", "chase,driver").Split(','))
+                    {
+                        bool chase = v.Trim() == "chase";
+                        Vector3 f = car.transform.forward; f.y = 0f; f.Normalize(); Vector3 r = Vector3.Cross(Vector3.up, f);
+                        Vector3 eye = car.transform.position + Vector3.up * 1.0f - r * 0.37f + f * 0.2f;
+                        var hidden = new List<Renderer>();
+                        yield return At(eye, Quaternion.LookRotation(f * 20f + r * 3f - Vector3.up * 1.0f), chase ? 0f : 62f, !chase, () =>
+                        {
+                            if (!chase) foreach (var x in car.GetComponentsInChildren<Renderer>()) if (x.enabled) { x.enabled = false; hidden.Add(x); }
+                            Shot(tag + "_" + v.Trim());
+                            if (chase && sep) Picks();
+                            foreach (var x in hidden) if (x != null) x.enabled = true;
+                        }, 6);
+                    }
+                }
+            }
+            WeatherLayers.Separate = true;
+            rig.on = false;
+        }
+
+        static string Shower() => !ShowersDriver.Active ? "" :
+            $"; {w0(Seasons.Now.showers)} T {ShowersDriver.T:0}: rain here {ShowersDriver.RainHere:0.00}, sun {ShowersDriver.SunHere:0.00}, road water {ShowersDriver.WaterHere:0.00}, wettest {ShowersDriver.Wettest:0.00}, lens {WeatherFx.LensRain:0.00}, cells {ShowersDriver.Cells}, drawn {ShowersDriver.DrawnCells}";
+        static string w0(ShowerKind k) => k.ToString().ToUpperInvariant();
+
+        /// <summary>A seed with which the first half minute of the way is dry and in the sun: the shower that comes is the first.</summary>
+        uint DrySeed(TrackPath path)
+        {
+            var cells = new Showers.Cell[256]; var p = ShowersDriver.Plan; p.first = false; uint seed = 1; float best = 1e9f, t0 = ShowersDriver.T;
+            int i = path.NearestIndex(car.transform.position); float pace = 29f / path.spacing;
+            for (uint s = 2; s < 3000 && best > 0.01f; s++)
+            {
+                p.seed = s; float bad = 0f; var here = car.transform.position; var at = new Vector2(here.x, here.z);
+                int n = Showers.Gather(p, at, 7000f, t0 - p.groundDry, t0 + 60f, cells);
+                for (int k = 0; k <= 3; k++)
+                {
+                    var q = path.GetPoint(i + Mathf.RoundToInt(pace * 10f * k)); var o = new Vector2(q.x, q.z); float t = t0 + 10f * k;
+                    Showers.WetAt(p, cells, n, o, t, out float road, out _); bad += road;
+                    for (int c = 0; c < n && k < 2; c++)
+                        bad += Showers.CloudEnv(cells[c], t) * Mathf.Clamp01(1.3f - (cells[c].at + p.v * (t - cells[c].t0) - o - p.shadow).magnitude / Showers.CloudRadius(cells[c].r)) * 2f;
+                }
+                if (bad < best) { best = bad; seed = s; }
+            }
+            Say($"  strip: seed {seed}, how wet and shaded its start is {best:0.00}");
+            return seed;
+        }
+
+        /// <summary>ONE SHOWER FROM THE DRIVER'S SEAT: the player's car on the autopilot, the shower's edge due in 25 s, a picture
+        /// every PSX_WLSTRIP_EVERY seconds of the game's own cockpit view for PSX_WLSTRIP_FOR of them.</summary>
+        IEnumerator Strip(string place)
+        {
+            var rm = RaceManager.Instance;
+            if (rm == null || rm.path == null) { Say("  strip: no path here"); yield break; }
+            string first0 = Environment.GetEnvironmentVariable("PSX_SHOWER_FIRST");
+            Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", WeatherLayerShots.Env("PSX_WLSTRIP_FIRST", "25"));
+            WeatherLayers.Separate = true;
+            RaceHandoff.Picks = WeatherPicks.Unpack(int.Parse(WeatherLayerShots.Env("PSX_WLSTRIP_PICKS", new WeatherPicks(2, 1, 3, -1, -1).Pack().ToString(I)), I));
+            RaceHandoff.ShowerSeed = 1;
+            RaceHandoffApplier.RefreshWorld(); yield return null; yield return null;
+            RaceHandoff.ShowerSeed = DrySeed(rm.path);
+            RaceHandoffApplier.RefreshWorld();
+            var auto = car.gameObject.AddComponent<AIDriver>();
+            auto.path = rm.path; auto.skill = float.Parse(WeatherLayerShots.Env("PSX_WLSTRIP_SKILL", "0.55"), I);
+            var view = ChaseCamera.Current; ChaseCamera.PreviewView(ChaseCamera.View.Cockpit);
+            rig.on = false;
+            yield return null;
+            float every = float.Parse(WeatherLayerShots.Env("PSX_WLSTRIP_EVERY", "10"), I), span = float.Parse(WeatherLayerShots.Env("PSX_WLSTRIP_FOR", "230"), I), t0 = Time.time, next = 5f;
+            ShowersDriver.Measure = true; ShowersDriver.Ticks = 0; ShowersDriver.Frames = 0;
+            int cap = Time.captureFramerate; Time.captureFramerate = 20;
+            Say($"  strip: ambient {ShowersDriver.ShadeSky.maxColorComponent:0.00} under the cloud");
+            var body = car.GetComponent<Rigidbody>();
+            while (Time.time - t0 < span)
+            {
+                if (Time.time - t0 >= next)
+                {
+                    int s = Mathf.RoundToInt(next); next += every;
+                    late = () => Shot(place + "_strip_" + s.ToString("000")); lateWait = 0;
+                    while (late != null) yield return null;
+                    Say($"  strip {s} s: {body.linearVelocity.magnitude * 2.237f:0} mph, grip {car.SurfaceGripAhead:0.00}" + Shower());
+                }
+                yield return null;
+            }
+            Say($"  strip: the showers cost {ShowersDriver.Ticks * 1000.0 / System.Diagnostics.Stopwatch.Frequency / Mathf.Max(1, ShowersDriver.Frames):0.000} ms a frame on the CPU over {ShowersDriver.Frames} frames");
+            ShowersDriver.Measure = false; Time.captureFramerate = cap;
+            Destroy(auto); ChaseCamera.PreviewView(view);
+            Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", first0);
+        }
+
+        /// <summary>A shower from a way off: the look down the road in the sun, with one raining ahead at two to five kilometres (a
+        /// seed that has one there is looked for; the sky over a mountain road is the gap over it).</summary>
+        IEnumerator Far(string place)
+        {
+            WeatherLayers.Separate = true;
+            var path = RaceManager.Instance != null ? RaceManager.Instance.path : null;
+            if (path == null) { Say("  far: no path here"); yield break; }
+            string first0 = Environment.GetEnvironmentVariable("PSX_SHOWER_FIRST"), seed0 = Environment.GetEnvironmentVariable("PSX_SHOWER_SEED");
+            Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", "9000");
+            var cells = new Showers.Cell[256]; int shot = 0;
+            foreach (var raw in WeatherLayerShots.Env("PSX_WLFAR_AT", "0.5,0.2,0.8").Split(','))
+            {
+                int at = path.Wrap(Mathf.RoundToInt(float.Parse(raw, I) * path.Count));
+                Environment.SetEnvironmentVariable("PSX_SHOWER_SEED", "1");
+                RaceHandoff.Picks = new WeatherPicks(2, 1, 3, -1, -1);
+                RaceHandoffApplier.RefreshWorld();
+                yield return Stand(path.GetPoint(at), path.GetTangent(at), path.roadWidth * 0.25f);
+                Vector3 eye = car.transform.position + Vector3.up * float.Parse(WeatherLayerShots.Env("PSX_WLFAR_UP", "1.6"), I), f = path.GetTangent(at); f.y = 0f; f.Normalize();
+                var p = ShowersDriver.Plan; p.first = false; var here = new Vector2(eye.x, eye.z); float t = ShowersDriver.T + 6f, best = 0f; uint seed = 0; string what = "";
+                for (uint s = 1; s < 6000; s++)
+                {
+                    p.seed = s; int n = Showers.Gather(p, here, 7000f, t - 120f, t + 120f, cells);
+                    if (Showers.RainAt(p, cells, n, here, t) > 0f) continue;
+                    float near = 1e9f, good = 0f; string w = "";
+                    for (int k = 0; k < n; k++)
+                    {
+                        var to = cells[k].at + p.v * (t - cells[k].t0) - here; float d = to.magnitude, on = Showers.CloudEnv(cells[k], t);
+                        if (on <= 0f) continue;
+                        near = Mathf.Min(near, d - Showers.CloudRadius(cells[k].r) * 1.4f);
+                        float along = Vector2.Dot(to / d, new Vector2(f.x, f.z)), rain = Showers.RainEnv(cells[k], t) * cells[k].peak;
+                        if (d > 2600f && d < 5200f && along > 0.985f && rain * along > good) { good = rain * along; w = $"{d:0} m off, radius {cells[k].r:0} m, strength {rain:0.00}"; }
+                    }
+                    if (near > 0f && good > best) { best = good; seed = s; what = w; }
+                }
+                if (seed == 0) { Say("  far: no shower down the road at " + raw); continue; }
+                Environment.SetEnvironmentVariable("PSX_SHOWER_SEED", seed.ToString());
+                RaceHandoffApplier.RefreshWorld();
+                for (int k = 0; k < 130; k++) yield return null;
+                Say($"  far {++shot} (at {raw}, seed {seed}): {what}" + Shower());
+                string name = place + "_far_" + shot;
+                yield return At(eye, Quaternion.LookRotation(f + Vector3.up * 0.10f), 62f, true, () =>
+                {
+                    var hidden = new List<Renderer>();
+                    foreach (var x in car.GetComponentsInChildren<Renderer>()) if (x.enabled) { x.enabled = false; hidden.Add(x); }
+                    Shot(name);
+                    foreach (var x in hidden) if (x != null) x.enabled = true;
+                }, 40);
+            }
+            Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", first0); Environment.SetEnvironmentVariable("PSX_SHOWER_SEED", seed0);
+            rig.on = false;
+        }
+
+        /// <summary>PSX_WLPICK "x,y;x,y" (pixels of a 1920 x 1080 picture, y down): the name of what stands there - the ground's
+        /// mesh, material and texture, and the plants along the look.</summary>
+        void Picks()
+        {
+            string raw = WeatherLayerShots.Env("PSX_WLPICK", ""); if (raw.Length == 0) return;
+            string M(Material m) => m == null ? "null" : m.name + " [" + m.shader.name + (m.mainTexture != null ? ", " + m.mainTexture.name + " " + m.mainTexture.width : ", no texture") + "]";
+            foreach (var one in raw.Split(';'))
+            {
+                var xy = one.Split(','); var ray = Camera.main.ViewportPointToRay(new Vector3(float.Parse(xy[0], I) / 1920f, 1f - float.Parse(xy[1], I) / 1080f, 0f));
+                float to = 400f; string ground = "nothing";
+                if (Physics.Raycast(ray, out var hit, 400f, ~0, QueryTriggerInteraction.Ignore))
+                {
+                    to = hit.distance; var r = hit.collider.GetComponent<MeshRenderer>();
+                    var mf = hit.collider.GetComponent<MeshFilter>();
+                    ground = hit.collider.name + " at " + to.ToString("0") + " m" + (r != null ? ": " + string.Join(" | ", Array.ConvertAll(r.sharedMaterials, M)) : "") + (mf != null && mf.sharedMesh != null ? ", mesh " + mf.sharedMesh.name : "");
+                }
+                Say("  pick " + one + ": " + ground);
+                foreach (var r in FindObjectsByType<MeshRenderer>(FindObjectsInactive.Exclude))
+                    if (r.enabled && to < 399f && r.bounds.Contains(hit.point) && r.bounds.size.magnitude < 900f) Say("     there too: " + r.name + ": " + string.Join(" | ", Array.ConvertAll(r.sharedMaterials, M)));
+                var near = new List<(float d, string s)>();
+                foreach (var f in FindObjectsByType<MeshForest>(FindObjectsInactive.Exclude))
+                    for (int i = 0; i < f.inst.Length; i++)
+                    {
+                        Vector3 p = f.transform.TransformPoint(f.inst[i]), a = p - ray.origin; var h = new Vector2(ray.direction.x, ray.direction.z); float hl = h.magnitude; h /= hl;
+                        float along = a.x * h.x + a.z * h.y, side = Mathf.Abs(a.x * h.y - a.z * h.x);
+                        if (along < 1f || along > to + 6f || side > 0.7f) continue;
+                        var v = f.variants[(int)f.instScaleVar[i].y];
+                        if (v.height * f.instScaleVar[i].x < 3f) continue;
+                        near.Add((along, $"{f.name} plant {i} {along:0.0} m off, {side:0.00} m aside, {v.height * f.instScaleVar[i].x:0.0} m tall, lods {string.Join("/", Array.ConvertAll(v.lods, m => m != null ? m.name : "-"))}: {string.Join(" | ", Array.ConvertAll(v.mats, M))}"));
+                    }
+                near.Sort((a, b) => a.d.CompareTo(b.d));
+                for (int i = 0; i < Mathf.Min(near.Count, 4); i++) Say("     " + near[i].s);
+            }
+        }
+
+        /// <summary>As the PC player's window shows it: full size, eight bits, FXAA, the film grade and the halation.</summary>
+        internal void Shot(string name)
+        {
+            int w0 = CarDotsShots.W, h0 = CarDotsShots.H; CarDotsShots.W = 1920; CarDotsShots.H = 1080;
+            CarDotsShots.BeforeRender = LightLookShots.QueueForest;
+            var tex = CarDotsShots.Render(Camera.main, FindAnyObjectByType<PSXCameraOutput>(), true);
+            CarDotsShots.W = w0; CarDotsShots.H = h0; CarDotsShots.BeforeRender = null;
+            if (tex == null) { Say("  no picture " + name); return; }
+            File.WriteAllBytes(Path.Combine(shots, "wl_" + name + ".png"), tex.EncodeToPNG());
+            Destroy(tex);
+        }
+    }
+}

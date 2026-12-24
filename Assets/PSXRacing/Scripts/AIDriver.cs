@@ -1104,6 +1104,7 @@ namespace PSXRacing
             {
                 float worst = RoadSurface.OfDeck(wn.road, 1f).grip;
                 if (decksDiffer) worst = Mathf.Min(worst, RoadSurface.OfDeck(wn.bridge, 1f).grip);
+                if (ShowersDriver.Wettest > 0.05f) worst = Mathf.Min(worst, Climate.WetGrip);   // (weatherlayers-1223)
                 float fullW = AIGrip.BrakeDecel(car, speed, worst / Mathf.Max(car.SurfaceGripAhead, 0.05f));
                 scanDecel = Mathf.Min(planDecel, Mathf.Max(fullW * brakeShare + 9.81f * slope, fullW * 0.4f));
             }

@@ -21,6 +21,7 @@ namespace PSXRacing
     ///  shot:NAME        one picture kept and written                 cmp:A:B  two kept pictures compared
     ///  view:NAME        the driver's view                            hud:M    the HUD at M metres
     ///  lab:ID           a LAB row turned over (again: back)          set:Type.Member:V  a static
+    ///  layers:3.1.2.1.1   the weather's five (season.sky.ambient.road.ground, -1 AUTO)
     ///  hudonly:1|0      nothing of the world drawn, the race goes on: what of the HUD moves by itself
     ///  gpuwait:0|1      0 = the frames run as they come, not one by one behind the graphics card
     ///  even:1|0         every frame a 60th of a second of the game   state:NAME  the clocks and the sound, logged
@@ -194,6 +195,7 @@ namespace PSXRacing
                     case "view": if (System.Enum.TryParse(A(1), true, out ChaseCamera.View vw)) ChaseCamera.PreviewView(vw); break;
                     case "hud": { var sb = FindFirstObjectByType<SpeedBlur>(); if (sb != null && sb.hudCanvas != null) { sb.hudCanvas.planeDistance = F(1, 50f); if (sb.HudCamera != null) sb.HudCamera.farClipPlane = Mathf.Max(2f, F(1, 50f) * 2f); } StillSay("HUD at " + A(1) + " m" + (sb == null ? ": no SpeedBlur" : ", own camera " + (sb.hudCanvas.worldCamera != off.cam))); break; }
                     case "lab": { var row = LabSwitches.Find(A(1)); if (row != null) LabSwitches.Set(row, !row.chosen, false); StillSay("LAB " + A(1) + (row == null ? ": no such row" : " now " + (row.chosen ? "on" : "off"))); break; }
+                    case "layers": StillSay("LAYERS " + SetLayers("x:" + A(1))); break;
                     case "set":
                     {
                         int dot = A(1).LastIndexOf('.'); var ty = dot > 0 ? typeof(PerfTour).Assembly.GetType("PSXRacing." + A(1).Substring(0, dot)) : null;

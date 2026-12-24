@@ -438,6 +438,10 @@ namespace PSXRacing.EditorTools
             Object.DestroyImmediate(mask);
         }
 
+        /// <summary>Before each render asked for: a render on request takes the mesh forest's draws only once, so a tool that
+        /// wants trees in its picture queues them here (LightLookShots.QueueForest).</summary>
+        public static System.Action<Camera> BeforeRender;
+
         public static Texture2D Render(Camera cam, PSXCameraOutput output, bool shown)
         {
             var rt = new RenderTexture(W, H, 32, RenderTextureFormat.ARGB32) { filterMode = FilterMode.Point };
@@ -445,6 +449,7 @@ namespace PSXRacing.EditorTools
             var req = new RenderPipeline.StandardRequest { destination = rt };
             for (int k = 0; k < 2; k++)
             {
+                BeforeRender?.Invoke(cam);
                 if (RenderPipeline.SupportsRenderRequest(cam, req)) RenderPipeline.SubmitRenderRequest(cam, req);
                 else { var keep = cam.targetTexture; cam.targetTexture = rt; cam.Render(); cam.targetTexture = keep; }
             }

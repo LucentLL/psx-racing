@@ -51,6 +51,12 @@ namespace PSXRacing.LifeSim
         }
 
         static string HourWord(int hour) => TimeOfDay.At(hour).name.ToUpperInvariant();
+        static string WeatherWord(Tapes.Header h) => h.layers > 0 ? LayersWord(WeatherPicks.Unpack(h.layers)) : WeatherWord(h.weather);
+        /// <summary>"PARTLY CLOUDY, LIGHT RAIN, ROAD DAMP".</summary>
+        static string LayersWord(WeatherPicks p) =>
+            WeatherLayers.Word(WeatherPicks.Sky, p.sky) + (p.ambient > 0 ? ", " + WeatherLayers.Word(WeatherPicks.Ambient, p.ambient) : "") +
+            (p.road > 0 ? ", ROAD " + WeatherLayers.Word(WeatherPicks.Road, p.road) : "") +
+            (p.ground >= (int)GroundCover.PatchySnow ? ", " + WeatherLayers.Word(WeatherPicks.Ground, p.ground) + " ON GROUND" : "");
         static string WeatherWord(int w) =>
             w == (int)Weather.Rain ? "RAIN" : w == (int)Weather.Snow ? "SNOW" : w == (int)Weather.Fog ? "FOG" : "CLEAR";
 
@@ -136,7 +142,7 @@ namespace PSXRacing.LifeSim
                 TextAnchor.MiddleLeft, MenuKit.Accent, ColW, height: 28f, bold: true).raycastTarget = false;
             y -= 32f;
             string facts = (string.IsNullOrEmpty(pick.PlayerCarName) ? "" : pick.PlayerCarName + "  ·  ") +
-                           pick.Length + "  ·  " + HourWord(pick.hour) + "  ·  " + WeatherWord(pick.weather) +
+                           pick.Length + "  ·  " + HourWord(pick.hour) + "  ·  " + WeatherWord(pick) +
                            "  ·  WORTH ABOUT " + MenuKit.Money(Tapes.Price(pick));
             var fl = MenuKit.Label(body, facts, MenuKit.Tiny, new Vector2(0.5f, 1f), new Vector2(ColL, y),
                 TextAnchor.MiddleLeft, MenuKit.Dim, ColW, height: 24f);

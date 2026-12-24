@@ -524,7 +524,7 @@ namespace PSXRacing
             if (!inited) Init();
             int dress = DressNow();
             DressMaterials(dress);
-            lastDress = dress;
+            lastDress = DressKey(dress);
             // (a shot's camera takes its aspect from the texture it is about
             // to be drawn into: the chunk pass's wide cone for the plants too,
             // unless the caller has set the camera's aspect and asks for the
@@ -658,11 +658,18 @@ namespace PSXRacing
                 return null;
             }
             int dress = DressNow();
-            if (dress != lastDress) { DressMaterials(dress); lastDress = dress; GpuDressChanged(); }
+            int key = DressKey(dress);
+            if (key != lastDress) { DressMaterials(dress); lastDress = key; GpuDressChanged(); }
             return cam;
         }
 
         int DressNow() => dressSource != null ? dressSource() : SeasonDress.AppliedDress;
+        /// <summary>(weatherlayers-1223) the dress, and whether snow lies under trees that do not wear the snow dress (snow
+        /// in October or April): the evergreens then carry it.</summary>
+        static bool SnowUnder(int dress) => dress != Seasons.DressSnow && SeasonDress.AppliedGround == Seasons.DressSnow;
+        static int DressKey(int dress) => SnowUnder(dress) ? dress + 8 : dress;
+        /// <summary>The snow dress's own needles (PSX/Lit _LeafSnow over 0): an evergreen, whose leaf is the same in every season.</summary>
+        static bool Laden(Material leaf) => leaf != null && leaf.HasProperty("_LeafSnow") && leaf.GetVector("_LeafSnow").x > 0f;
 
         static void SetCards(Chunk c, bool on)
         {
@@ -805,7 +812,9 @@ namespace PSXRacing
             {
                 var vr = variants[v];
                 var own = vr.leafDress;
-                Material leaf = own != null && own.Length == 5 ? own[di]
+                // (weatherlayers-1223) snow lies and the season keeps its own trees: the evergreens in the snow dress
+                bool laden = SnowUnder(di) && own != null && own.Length == 5 && Laden(own[Seasons.DressSnow]);
+                Material leaf = laden ? own[Seasons.DressSnow] : own != null && own.Length == 5 ? own[di]
                               : di < leafByDress.Length ? leafByDress[di] : null;
                 // (winter 12-03) the LAB row "beechpainted" OLD: the painted beeches in the kit's own dress
                 if (!beechPaintedLive && leaf != null && leaf.name.StartsWith("NM_beech_leaves_painted") && di < leafByDress.Length)
@@ -814,7 +823,7 @@ namespace PSXRacing
                 for (int s = 0; s < m.Length; s++)
                     m[s] = vr.leafSub[s] ? leaf : vr.mats[s];
                 matsNow[v] = m;
-                impNow[v] = vr.impostorDress != null && vr.impostorDress.Length == 5 ? vr.impostorDress[di] : null;
+                impNow[v] = vr.impostorDress != null && vr.impostorDress.Length == 5 ? vr.impostorDress[laden ? Seasons.DressSnow : di] : null;
                 if (leaf == null) bare++; else leafy++;
             }
             // (leaflight round 3) a dress whose broadleaves are bare (winter, snow): PSX/Lit's bark under its crown

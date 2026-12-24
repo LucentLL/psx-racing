@@ -1426,6 +1426,7 @@ namespace PSXRacing.LifeSim
             RaceHandoff.WeatherOverride = -1;
             RaceHandoff.SkyOverride = RaceHandoff.RoadOverride = -1;
             RaceHandoff.RainRateOverride = -1f;
+            RaceHandoff.Picks = default; RaceHandoff.ClimateDay = 0;
             // Before the page it points at stops existing. Every button on
             // these screens ends in a Rebuild, so without this the cursor was
             // thrown back to the top of the page on every single press — which

@@ -389,7 +389,8 @@ namespace PSXRacing.City
             b.Expand(120f + 2f * BoundsDrift * moved);
             foreach (var r in mrs) r.bounds = b;
 
-            float haze = weather == Weather.Clear ? HazeClearM : HazeWetM;
+            // (weatherlayers-1223: the air's, not the sky's: a dry grey day is as clear as a blue one)
+            float haze = (WeatherLayers.Separate ? Seasons.CurrentPrecipWeather : weather) == Weather.Clear ? HazeClearM : HazeWetM;
             if (haze != hazeSet)
             {
                 hazeSet = haze;

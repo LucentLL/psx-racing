@@ -181,6 +181,20 @@ namespace PSXRacing
             if (cam != null) cam.targetTexture = null; rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
         }
 
+        /// <summary>(weatherlayers-1223) "name:season.sky.ambient.road.ground" (-1: AUTO; the numbers are the layers' own, e.g.
+        /// 3.1.2.1.1 = fall, partly cloudy, light rain, damp, wet): the scene in that weather. Returns the name.</summary>
+        static string SetLayers(string s)
+        {
+            int c = s.IndexOf(':'); var n = c > 0 ? s.Substring(c + 1).Split('.') : null;
+            if (n == null || n.Length != WeatherPicks.Axes) return "";
+            var p = new WeatherPicks(-1, -1, -1, -1, -1);
+            for (int i = 0; i < n.Length; i++) p[i] = int.TryParse(n[i], NumberStyles.Integer, CultureInfo.InvariantCulture, out int v) ? v : -1;
+            RaceHandoff.WeatherOverride = -1; RaceHandoff.Picks = p;
+            RaceHandoffApplier.RefreshWorld();
+            Say("LAYERS " + s + ": " + Seasons.FiveLine(Seasons.Now, Seasons.Current));
+            return s.Substring(0, c);
+        }
+
         /// <summary>&amp;nshots=name~lat~lon~towardLat~towardLon~RoadNameHas~view;... : the player's car on
         /// that road heading toward (towardLat, towardLon), the game's own camera (chase / cockpit), one
         /// full-size frame per variant (apv) - the night sheet's cells. Lamps stay as in play.</summary>
@@ -240,6 +254,11 @@ namespace PSXRacing
                 }
                 float sA = Time.realtimeSinceStartup;
                 while (Time.realtimeSinceStartup - sA < 10f) { car.ResetTo(pos, rot, seated: true); { Pump(); yield return null; } }
+                // (weatherlayers-1223) &amp;layers=name:3.1.2.1.1;...: each place in each weather too
+                foreach (var lay in (ShotLink.Query(url, "layers") ?? "").Split(';'))
+                {
+                string ln = SetLayers(lay);
+                if (ln.Length > 0) for (float sL = Time.realtimeSinceStartup; Time.realtimeSinceStartup - sL < 14f;) { car.ResetTo(pos, rot, seated: true); { Pump(); yield return null; } }
                 foreach (var pv in vars)
                 {
                     foreach (var op in pv.ops) op.on();
@@ -247,8 +266,9 @@ namespace PSXRacing
                     late.then = () => Capture(cam, rt, screen, blit, tex, W, H, 1);
                     while (late.then != null) yield return null;
                     var jpg = tex.EncodeToJPG(92);
-                    PSXPerfTour_Post(tag + "_ns_" + f[0] + "_" + pv.name + ".jpg", jpg, jpg.Length);
+                    PSXPerfTour_Post(tag + "_ns_" + f[0] + "_" + (ln.Length > 0 ? ln + "_" : "") + pv.name + ".jpg", jpg, jpg.Length);
                     for (int i = pv.ops.Count - 1; i >= 0; i--) pv.ops[i].off();
+                }
                 }
                 Say("NSHOT " + f[0] + " at " + V(pos));
                 if (int.TryParse(ShotLink.Query(url, "pairs") ?? "", NumberStyles.Integer, ci, out int pairs) && pairs > 0)

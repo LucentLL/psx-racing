@@ -48,8 +48,18 @@ namespace PSXRacing
         /// interiors, on for anywhere with a sky.</summary>
         public bool weatherFx = true;
 
-        /// <summary>The dress the most recent Awake put on, or -1.</summary>
+        /// <summary>The dress the most recent Awake put on, or -1: the PLANTS' (weatherlayers-1223: the forests and the far
+        /// slopes wear the season's; before, the ground's too).</summary>
         public static int AppliedDress { get; private set; } = -1;
+        /// <summary>What lies beside the road wears (the snow dress while the GROUND layer is snow), or -1.</summary>
+        public static int AppliedGround { get; private set; } = -1;
+        /// <summary>...with snow left on it in patches (PatchySnow).</summary>
+        public static bool AppliedPatchy { get; private set; }
+        /// <summary>All of it in one number, for whoever measures what is worn once a change.</summary>
+        public static int Worn => (AppliedDress + 1) | (AppliedGround + 1) << 3 | (AppliedPatchy ? 64 : 0);
+
+        /// <summary>Is this entry a plant (or slopes painted with them), and not the ground beside the road?</summary>
+        static bool IsPlant(Entry e) => e.role == "forest" || e.role == "far";
 
         // Every material this scene knows about, base and variants alike,
         // to the entry that owns it — so a renderer already wearing a
@@ -61,8 +71,8 @@ namespace PSXRacing
         {
             current = this;
             Register();
-            Apply(Seasons.CurrentDress);
-            if (weatherFx) WeatherFx.Ensure(Seasons.CurrentPrecipWeather);
+            ApplyNow();
+            if (weatherFx) WeatherFx.Ensure(Seasons.FallWeather);
         }
 
         // (trees 12-01) a scene without a wardrobe after a snowy one must not keep the snow term on
@@ -89,6 +99,7 @@ namespace PSXRacing
             // bench, the city's tiles through Substitute) is then already
             // set to decode its 16-bit texels (PSXTexDecode).
             foreach (var m in known.Keys) PSXTexDecode.Stamp(m);
+            PatchySnow.Drop();   // (weatherlayers-1223) the last scene's copies
             StageGrass.Scene(entries);   // (grass 5.6) the stage's mown verge, at the size the LAB row "stagegrass" says
             // (trees 12-01) the LAB row "snowfloor": what this scene's snow floor is
             WinterGroundBuilt = "FLAT WHITE (BUILD)";
@@ -96,11 +107,23 @@ namespace PSXRacing
                 if (e != null && e.oldVariants != null && System.Array.Exists(e.oldVariants, v => v != null)) { WinterGroundBuilt = null; break; }
         }
 
+        /// <summary>The plants in the season's dress, the ground in its own layer's (weatherlayers-1223).</summary>
+        public void ApplyNow() => Apply(Seasons.CurrentDress, Seasons.GroundDress, Seasons.GroundPatchy);
+
         /// <summary>Put dress <paramref name="dress"/> on every renderer in
-        /// the scene. Safe to call again with another index.</summary>
+        /// the scene. Safe to call again with another index. Today's dress brings today's ground with it; a tool's own
+        /// index goes on both.</summary>
         public void Apply(int dress)
         {
-            AppliedDress = Mathf.Clamp(dress, 0, Seasons.DressCount - 1);
+            if (dress == Seasons.CurrentDress) ApplyNow(); else Apply(dress, dress, false);
+        }
+
+        public void Apply(int plants, int ground, bool patchy)
+        {
+            AppliedDress = Mathf.Clamp(plants, 0, Seasons.DressCount - 1);
+            AppliedGround = Mathf.Clamp(ground, 0, Seasons.DressCount - 1);
+            AppliedPatchy = patchy && AppliedGround != Seasons.DressSnow;
+            if (AppliedPatchy) PatchySnow.Refresh();
             PushSnowCover();
             SnowHD.PushGlobals();   // (snow 12-21) the road cover's near grain
             FarForest2.PushDress(AppliedDress);   // (lure-far 12-06) the far canopy's grade for this dress
@@ -119,16 +142,16 @@ namespace PSXRacing
                     var m = mats[i];
                     if (m == null) continue;
                     // (snow 12-21) an HD snow twin stands for its turf material: re-dress from that
-                    var src = SnowHD.Original(m);
-                    var want = known.TryGetValue(src, out var e) ? VariantOf(e, AppliedDress) ?? src : src;
-                    want = SnowHD.For(want, AppliedDress);
+                    var src = SnowHD.Original(PatchySnow.Original(m));
+                    var want = Wear(src);
                     if (want != null && want != m) { mats[i] = want; changed = true; }
                 }
                 if (changed) { r.sharedMaterials = mats; swapped++; }
             }
             if (swapped > 0)
-                Debug.Log("[SeasonDress] " + Seasons.DressNames[AppliedDress] + " on " + swapped + " renderers.");
-            SnowHD.SyncWindrow(AppliedDress);   // (snow 12-21) the ploughed windrow on a stage's road edges
+                Debug.Log("[SeasonDress] " + Seasons.DressNames[AppliedDress] + (AppliedGround != AppliedDress || AppliedPatchy
+                          ? ", the ground " + (AppliedPatchy ? "PATCHY SNOW" : Seasons.DressNames[AppliedGround]) : "") + " on " + swapped + " renderers.");
+            SnowHD.SyncWindrow(AppliedGround);   // (snow 12-21) the ploughed windrow on a stage's road edges
             FarCrowns.Sync();   // (foliage-look 12-17) the far mountains' crowns, in this dress
         }
 
@@ -151,7 +174,7 @@ namespace PSXRacing
         public static bool WinterGroundLive
         {
             get => winterGroundLive;
-            set { winterGroundLive = value; if (current != null && AppliedDress >= 0) current.Apply(AppliedDress); }
+            set { winterGroundLive = value; Redress(); }
         }
         /// <summary>(winter 12-03) the row's default: ONE static (a player-only build flips it).</summary>
         public static readonly bool WinterGroundDefault = false;   // (winter 12-03: NOT MET - at dusk the snow is brighter than the sky between the crowns; see HANDOFF WINTER 12-03)
@@ -159,9 +182,10 @@ namespace PSXRacing
         static bool EnvOr(string k, bool d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v != "0"; }
         static bool snowCover =System.Environment.GetEnvironmentVariable("PSX_SNOW_COVER") != "0";
 
-        /// <summary>The global the shader reads: 1 only in the snow dress with the row on.</summary>
+        /// <summary>The global the shader reads: 1 only while snow lies (the GROUND layer) with the row on. Barks, stones and
+        /// ledges carry it in every season; leaves only where the snow dress's own needles are worn (MeshForest).</summary>
         public static void PushSnowCover() =>
-            Shader.SetGlobalFloat("_PSXSnowCover", snowCover && AppliedDress == Seasons.DressSnow ? (SnowAll ? 2f : 1f) : 0f);
+            Shader.SetGlobalFloat("_PSXSnowCover", snowCover && AppliedGround == Seasons.DressSnow ? (SnowAll ? 2f : 1f) : 0f);
         /// <summary>(winter 12-03) THE LAB ROW "snowall", LIVE: in snow, snow on every plant of the kit (the beeches'
         /// limbs and held leaves, the barks, logs, stumps, stones and rails: PSX/Lit _LeafSnow.x &lt; 0) and on the road
         /// cuts' ledges and tops (2); false = OLD, the conifers only (1). Default <see cref="SnowAllDefault"/>;
@@ -174,6 +198,17 @@ namespace PSXRacing
         /// <summary>(winter 12-03) the row's default: ONE static (a player-only build flips it).</summary>
         public static readonly bool SnowAllDefault = true;
         static bool snowAll = EnvOr("PSX_SNOW_ALL", SnowAllDefault);
+
+        /// <summary>What a material (never a twin) wears now: its own layer's variant, then the snow's twins.</summary>
+        static Material Wear(Material src)
+        {
+            if (!known.TryGetValue(src, out var e)) return SnowHD.For(src, AppliedGround);
+            bool plant = IsPlant(e);
+            var want = VariantOf(e, plant ? AppliedDress : AppliedGround) ?? src;
+            if (!plant && AppliedPatchy)
+                return PatchySnow.For(want, e.variants != null && e.variants.Length > Seasons.DressSnow ? e.variants[Seasons.DressSnow] : null);
+            return SnowHD.For(want, AppliedGround);
+        }
 
         static Material VariantOf(Entry e, int dress)
         {
@@ -202,14 +237,13 @@ namespace PSXRacing
         public static Material Substitute(Material m)
         {
             if (m == null || AppliedDress < 0) return m;
-            var v = known.TryGetValue(m, out var e) ? VariantOf(e, AppliedDress) ?? m : m;
-            return SnowHD.For(v, AppliedDress);   // (snow 12-21) the pack's snow on the turf, LAB "snowhd"
+            return Wear(m);   // (snow 12-21) and the pack's snow on the turf, LAB "snowhd"
         }
 
         /// <summary>(snow 12-21) put the applied dress on again (a live LAB row changed what it means).</summary>
         public static void Redress()
         {
-            if (current != null && AppliedDress >= 0) current.Apply(AppliedDress);
+            if (current != null && AppliedDress >= 0) current.Apply(AppliedDress, AppliedGround, AppliedPatchy);
         }
     }
 }

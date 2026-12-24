@@ -1026,6 +1026,48 @@ namespace PSXRacing.LifeSim
         /// edition, a standalone race): the fall every scene was baked as.</summary>
         public static int Day => RaceHandoff.CalendarDay;
 
+        // ---- the five layers (weatherlayers-1223) ---------------------------
+        /// <summary>The choices in force: the page's own, over a one-word weather a tool or the title screen set.</summary>
+        public static WeatherPicks Picks
+        {
+            get
+            {
+                var p = RaceHandoff.Picks;
+                if (RaceHandoff.WeatherOverride < 0 && RaceHandoff.SkyOverride < 0 && RaceHandoff.RoadOverride < 0) return p;
+                var q = WeatherLayers.FromWord(RaceHandoff.WeatherOverride, RaceHandoff.SkyOverride, RaceHandoff.RoadOverride,
+                                               RaceHandoff.RainRateOverride, Day <= 0);
+                for (int a = 0; a < WeatherPicks.Axes; a++) if (p[a] >= 0) q[a] = p[a];
+                return q;
+            }
+        }
+
+        /// <summary>Choose the layers; what a one-word weather had set is in them already, so the word goes.</summary>
+        public static void SetPicks(WeatherPicks p)
+        {
+            bool dress = p.season != Picks.season;
+            NoWord();
+            RaceHandoff.Picks = p;
+            Reapply();
+            var city = PSXRacing.City.CityWorld.Active;
+            if (dress && city != null) city.Redress();
+        }
+
+        static void NoWord()
+        {
+            RaceHandoff.WeatherOverride = RaceHandoff.SkyOverride = RaceHandoff.RoadOverride = -1;
+            RaceHandoff.RainRateOverride = -1f;
+        }
+
+        /// <summary>The day the AUTO layers read: the calendar's, or (no calendar) the front end's own.</summary>
+        public static int AutoDay => WeatherLayers.ClimateDay(Day, RaceHandoff.ClimateDay, Picks.season);
+
+        public static void StepAutoDay(int by)
+        {
+            if (Day > 0) { SetDay(Mathf.Max(1, Day + by)); return; }
+            RaceHandoff.ClimateDay = WeatherLayers.StepDay(RaceHandoff.ClimateDay > 0 ? RaceHandoff.ClimateDay : DayIn(Season.Fall), by);
+            Reapply();
+        }
+
         public static readonly string[] SeasonNames = { "WINTER", "SPRING", "SUMMER", "FALL" };
 
         /// <summary>The 15th of a season's middle month, 1999 (the career's
@@ -1043,6 +1085,8 @@ namespace PSXRacing.LifeSim
         public static void SetDay(int day)
         {
             RaceHandoff.CalendarDay = Mathf.Max(0, day);
+            // a date chosen by hand brings its own season
+            var p = RaceHandoff.Picks; p.season = -1; RaceHandoff.Picks = p;
             Reapply();
             var city = PSXRacing.City.CityWorld.Active;
             if (city != null) city.Redress();
@@ -1050,7 +1094,7 @@ namespace PSXRacing.LifeSim
 
         /// <summary>"FRI 15 JAN 1999  ·  WINTER", or the baked fall.</summary>
         public static string DateLine() =>
-            Day <= 0 ? "NO CALENDAR  ·  FALL (as baked)"
+            Day <= 0 ? "NO CALENDAR  ·  " + SeasonNames[(int)Seasons.Current]
                      : LifeRules.DateLabel(Day) + "  ·  " + SeasonNames[(int)Seasons.Current];
 
         public static void SetHour(int hour)
@@ -1069,6 +1113,8 @@ namespace PSXRacing.LifeSim
         {
             RaceHandoff.WeatherOverride = weather < 0 ? -1 : Mathf.Clamp(weather, 0, (int)Weather.Snow);
             RaceHandoff.SkyOverride = weather < 0 || sky < 0 ? -1 : Mathf.Clamp(sky, 0, (int)SkyKind.Storm);
+            // the word is the whole weather: what was chosen by layers goes, but for the season
+            RaceHandoff.Picks = new WeatherPicks(RaceHandoff.Picks.season, -1, -1, -1, -1);
             Reapply();
         }
 
@@ -1077,6 +1123,7 @@ namespace PSXRacing.LifeSim
         public static void SetRoad(int road)
         {
             RaceHandoff.RoadOverride = road < 0 ? -1 : Mathf.Clamp(road, 0, (int)SurfaceKind.Ice);
+            var p = RaceHandoff.Picks; p.road = -1; RaceHandoff.Picks = p;
             Reapply();
         }
 

@@ -28,11 +28,11 @@ namespace PSXRacing
         /// <summary>Metres either side of the path the patch is read at as well.</summary>
         const float AcrossM = 3f;
 
-        class Facts { public Vector3[] of; public float[] patch; public byte[] bridge; }
+        class Facts { public Vector3[] of; public float[] patch, field; public byte[] bridge; }
         static readonly ConditionalWeakTable<TrackPath, Facts> known = new ConditionalWeakTable<TrackPath, Facts>();
 
         /// <summary>Does the road differ from dry anywhere today (else there is nothing to read)?</summary>
-        public static bool Matters(in WeatherNow w) => Any(w.road) || Any(w.bridge);
+        public static bool Matters(in WeatherNow w) => Any(w.road) || Any(w.bridge) || ShowersDriver.Wettest > 0.05f;
         static bool Any(in DeckState d) => d.water > 0.01f || d.slush > 0.01f || d.snow > 0.01f || d.frost || d.ice;
 
         /// <summary>The road's grip (1 = dry tarmac) at a waypoint. <paramref name="mask"/>: the layers a wheel stands on.</summary>
@@ -42,7 +42,7 @@ namespace PSXRacing
             if (!ReferenceEquals(f.of, path.waypoints))
             {
                 f.of = path.waypoints;
-                f.patch = new float[path.Count]; f.bridge = new byte[path.Count];
+                f.patch = new float[path.Count]; f.field = new float[path.Count]; f.bridge = new byte[path.Count];
                 for (int i = 0; i < f.patch.Length; i++) f.patch[i] = -1f;
             }
             float p = f.patch[wi];
@@ -51,8 +51,10 @@ namespace PSXRacing
                 Vector3 c = path.GetPoint(wi), r = Vector3.Cross(Vector3.up, path.GetTangent(wi)).normalized * AcrossM;
                 p = Mathf.Max(RoadSurface.Patch(c.x, c.z), Mathf.Max(RoadSurface.Patch(c.x + r.x, c.z + r.z), RoadSurface.Patch(c.x - r.x, c.z - r.z)));
                 f.patch[wi] = p;
+                f.field[wi] = Mathf.Max(RoadSurface.Field(c.x, c.z), Mathf.Max(RoadSurface.Field(c.x + r.x, c.z + r.z), RoadSurface.Field(c.x - r.x, c.z - r.z)));
             }
-            float g = RoadSurface.OfDeck(w.road, p).grip;
+            bool wetted = ShowersDriver.Active;
+            float g = RoadSurface.OfDeck(wetted ? RoadSurface.Under(w.road, path.GetPoint(wi)) : w.road, p, f.field[wi], 0f).grip;
             if (decksDiffer)
             {
                 if (f.bridge[wi] == 0)
@@ -61,7 +63,7 @@ namespace PSXRacing
                                 && RoadSurface.IsBridge(hit.point, hit.normal, hit.collider, mask);
                     f.bridge[wi] = (byte)(deck ? 2 : 1);
                 }
-                if (f.bridge[wi] == 2) g = RoadSurface.OfDeck(w.bridge, p).grip;
+                if (f.bridge[wi] == 2) g = RoadSurface.OfDeck(wetted ? RoadSurface.Under(w.bridge, path.GetPoint(wi)) : w.bridge, p, f.field[wi], 0f).grip;
             }
             return g;
         }

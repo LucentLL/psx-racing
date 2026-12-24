@@ -741,6 +741,22 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                // (weatherlayers-1223) the owner, 12-23: "there should be a separation between weather. season, sky, ambient, road, ground/terrain"
+                id = "weatherlayers", group = LabGroup.World, name = "WEATHER: SEPARATE LAYERS", when = LabWhen.Now,
+                def = () => WeatherLayers.SeparateDefault,
+                look = "Season, sky, air, road and ground each as chosen, none pulling another along: light rain in the sun of a partly cloudy sky, green or red trees over snow, a dry road between snowy verges, snow left in patches on the grass. The tyres read the damp, the pools and the snow patches that are drawn. OLD: one weather for all of it; any rain closes the sky, any snow undresses the trees.",
+                env = new[] { "PSX_WLAYERS" }, members = new[] { "WeatherLayers.Separate" }, apply = () => RaceHandoffApplier.RefreshWorld(),
+            });
+            Register(new LabRow
+            {
+                // (weatherlayers-1223) the owner, 12-23: "sometime rain just lasts a few minutes, or a single cloud rains"
+                id = "showers", group = LabGroup.World, name = "WEATHER: PASSING SHOWERS", when = LabWhen.Now,
+                def = () => Showers.Default,
+                look = "Rain from a broken sky, and a summer afternoon's storm, comes in showers: one cloud's rain drifts over the road for a few minutes and goes. You see its grey shaft from far off, its shadow on the land, rain starting on the glass, the road wet where it has been and drying behind it. The tyres, the rivals and the spray go by the same water. Steady rain under a grey sky stays as it is. OLD: every rain is the same everywhere and never stops.",
+                env = new[] { "PSX_SHOWERS" }, members = new[] { "Showers.On" }, apply = () => RaceHandoffApplier.RefreshWorld(),
+            });
+            Register(new LabRow
+            {
                 id = "snowroad", group = LabGroup.World, name = "ROAD IN SNOWFALL: WET, NOT STONE", when = LabWhen.Now,
                 def = () => Seasons.SnowRoadDefault,
                 look = "While it snows (the debug page's SNOW too): the tarmac clear, dark and wet, with a little slush along the edges, the lane lines and between the wheel tracks. At night slush or snow on a road is no brighter than the road's own light. OLD: the whole road under grey lumps like stone, as bright by night as by day. The tyres have a wet road's grip on it, not slush's.",

@@ -114,6 +114,9 @@ Shader "PSX/Sky"
             // is held to, so land, band and dome stay one paint.
             float _PSXSkyRotation;
             #include "PSXFarHaze.cginc"
+            // (weatherlayers-1223) the rain hanging under a shower's cloud, and that cloud where none are marched
+            #define PSX_SHOWER_SKY
+            #include "PSXShower.cginc"
             // The EMITTER MASK in the sky: the sun's disc, and nothing else, so
             // a bright noon sky no longer haloes onto itself and over the
             // skyline. Taken from the scene's own light (the direction the
@@ -346,6 +349,10 @@ Shader "PSX/Sky"
                     sunHaze = _PSXFogSun.rgb * pow(toward, _PSXFogSun.a);
                     col += sunHaze * (SKY_SUN_GLOW * saturate(y * 4.0 + 0.2));
                 }
+                float showerSeen = 1.0;
+                [branch] if (_PSXShower.x > 0.5)
+                    col = PSXShowerSky(dir, col, _Dynamic > 0.5 ? _PSXFogColor.rgb : _HorizonColor.rgb,
+                                       _PSXShowerSky.w > 1.5 && (_Dynamic < 0.5 || _PSXVolOn < 0.5) ? 1.0 : 0.0, showerSeen);
                 float hz = saturate(1.0 - abs(y) / _HorizonFade);
                 // The dynamic sky's band is the FOG's colour by bearing, which
                 // DynamicSky.Ring sets from the scattering itself (orange toward
@@ -396,7 +403,7 @@ Shader "PSX/Sky"
                 // skyTexElevation): the halation and the sun glare key on it.
                 float3 seenSun = _SunSeen.w > 0.5 ? _SunSeen.xyz : _PSXLightDir.xyz;
                 float emit = smoothstep(SKY_SUN_COS_OUT, SKY_SUN_COS_IN, dot(dir, normalize(seenSun)))
-                           * step(0.0, y) * cloudT;
+                           * step(0.0, y) * cloudT * showerSeen;
                 // Opaque on any camera but the PSX camera's own frame, whose
                 // alpha is the emitter mask (PSXTone.cginc).
                 return fixed4(col, _PSXEmitWrite > 0.5 ? emit : 1.0);

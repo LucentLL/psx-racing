@@ -44,7 +44,7 @@ namespace PSXRacing
         /// <summary>LAB "snownear": the crust within 15 m of the eye, sparkle in sun, the road's own snow cover sharp.</summary>
         public static bool Near { get => near; set { if (near == value) return; near = value; PushGlobals(); } }
         /// <summary>LAB "snowbank": the ploughed snow along a stage road's edges (SnowWindrow).</summary>
-        public static bool Bank { get => bank; set { if (bank == value) return; bank = value; if (SeasonDress.AppliedDress >= 0) SyncWindrow(SeasonDress.AppliedDress); } }
+        public static bool Bank { get => bank; set { if (bank == value) return; bank = value; if (SeasonDress.AppliedGround >= 0) SyncWindrow(SeasonDress.AppliedGround); } }
         /// <summary>LAB "snowtrees": snow on the limbs and held leaves of Charlotte's tree models.</summary>
         public static bool Trees { get => trees; set { if (trees == value) return; trees = value; PushTrees(); } }
         /// <summary>LAB "snowtown": a mountain town's roofs, lawns, beds and beach.</summary>
@@ -101,6 +101,9 @@ namespace PSXRacing
             return ok;
         }
 
+        /// <summary>(weatherlayers-1223) the pack's snow colour, or null where it is not staged or the row is off (PatchySnow).</summary>
+        public static Texture2D Colour => live && Ensure() ? snowBC : null;
+
         /// <summary>(round 3) the ploughed windrow along a stage road's edges (SnowWindrow), in the stage's own snow.</summary>
         public static void SyncWindrow(int dress)
         {
@@ -118,7 +121,7 @@ namespace PSXRacing
         /// <summary>(round 3) the road cover's near grain: the pack's snow relief as a global (PSXWet.cginc), PC only.</summary>
         public static void PushGlobals()
         {
-            bool on = live && near && SeasonDress.AppliedDress == Seasons.DressSnow && Ensure() && snowN != null;
+            bool on = live && near && SeasonDress.AppliedGround == Seasons.DressSnow && Ensure() && snowN != null;
             if (on) Shader.SetGlobalTexture("_PSXSnowGrain", snowN);
             Shader.SetGlobalFloat("_PSXSnowGrainOn", on ? 1f : 0f);
             Shader.SetGlobalFloat("_PSXSnowNear", near ? 1f : 0f);

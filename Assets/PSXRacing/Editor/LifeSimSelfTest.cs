@@ -1376,7 +1376,7 @@ namespace PSXRacing.EditorTools
             int roamIdx = TrackCatalog.IndexOf("Charlotte");
             Check(CityFrontEnd.FillFreeRoam(CityFrontEnd.DefaultCarId(), TimeOfDay.Night, 2, out int roamScene) &&
                   RaceHandoff.FreeRoam && RaceHandoff.FromLifeSim && RaceHandoff.TrackIndex == roamIdx &&
-                  roamScene == TrackCatalog.SceneIndex(roamIdx) && RaceHandoff.WeatherOverride == 2 &&
+                  roamScene == TrackCatalog.SceneIndex(roamIdx) && RaceHandoff.Picks.ambient == (int)AmbientKind.HeavyRain && RaceHandoff.WeatherOverride < 0 &&
                   RaceHandoff.TimeOfDayIndex == TimeOfDay.Night,
                   "CITY's FREE ROAM hands the scene the picked car, hour and weather", RaceHandoff.CarSpecId);
             Check(!DebugCarOps.Available, "and a CITY drive has no debug bench (no career to bench)");

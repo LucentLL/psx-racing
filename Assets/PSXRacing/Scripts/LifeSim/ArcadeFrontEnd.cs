@@ -52,7 +52,7 @@ namespace PSXRacing.LifeSim
 
         // ---- the picks, per viewer ----
         const string PrefCar = "psx.arcade.car", PrefSkin = "psx.arcade.skin.",
-                     PrefHour = "psx.arcade.hour", PrefWeather = "psx.arcade.weather",
+                     PrefHour = "psx.arcade.hour",
                      PrefTraffic = "psx.arcade.traffic";
 
         Canvas canvas;
@@ -155,6 +155,7 @@ namespace PSXRacing.LifeSim
                 case "cars": BuildCars(); break;
                 case "carcard": BuildCarCard(); break;
                 case "options": BuildOptions(); break;
+                case "conditions": BuildConditions(); break;
                 case "result": BuildResult(); break;
                 default: page = "mode"; BuildMode(); break;
             }
@@ -665,8 +666,11 @@ namespace PSXRacing.LifeSim
                     () => SetTraffic((Traffic + 1) % TrafficLevels.Count));
             Option(ref y, x, w, "HOUR:  " + TimeOfDay.Label(Hour), "opt_hour",
                 () => SetHour((Hour + 1) % TimeOfDay.Count));
-            Option(ref y, x, w, "WEATHER:  " + WeatherName(WeatherPick), "opt_weather",
-                () => SetWeather((WeatherPick + 1) % 4));
+            // The weather's five layers have their own page (weatherlayers-1223).
+            var cond = Named(MenuKit.Button(body, "CONDITIONS:  " + conditions.Line(ConditionsVenue, Hour), new Vector2(0.5f, 1f),
+                new Vector2(MenuKit.ColLeft(x, w), y), new Vector2(w, 48f), () => { focusAfter = null; Go("conditions"); }, 20), "opt_weather");
+            ConditionsPage.Door(cond, w - 20f, conditions, ConditionsVenue, Hour);
+            y -= 54f;
             y -= 6f;
             Named(MenuKit.Button(body, kind == ArcadeMode.Kind.Cruise ? "START CRUISE  >>"
                                      : kind == ArcadeMode.Kind.TimeTrial ? "START TIME TRIAL  >>" : "START RACE  >>",
@@ -676,6 +680,21 @@ namespace PSXRacing.LifeSim
             MenuKit.Para(body, "Aids: how much the car helps you catch a slide - there is no ABS. " +
                 "Tyres: grip over stock, up to a fifth more. Pressing a shift key takes the automatic to manual; M hands it back.",
                 MenuKit.MinLabelSize, new Vector2(0.5f, 1f), new Vector2(x, y), out _, TextAnchor.UpperLeft, MenuKit.Dim, w);
+        }
+
+        // =================== CONDITIONS ===================
+        /// <summary>The five layers of the weather, as this front end remembers them.</summary>
+        readonly ConditionsPage.Kept conditions = new ConditionsPage.Kept("psx.arcade");
+        string ConditionsVenue => kind == ArcadeMode.Kind.Cruise || Venue() < 0 ? "Charlotte" : TrackCatalog.At(Venue()).id;
+        /// <summary>The control the cursor goes back to when a press rebuilt the page under it.</summary>
+        string focusAfter;
+
+        void BuildConditions()
+        {
+            float y = -14f;
+            PageHeader(ref y, "CONDITIONS", () => Go("options"));
+            ConditionsPage.Build(body, ColL, ColW, y, BodyH + y - MenuKit.ScrollPad,
+                conditions.HostFor(ConditionsVenue, Hour, () => { focusAfter = MenuNav.Selected(body)?.name; Rebuild(); }));
         }
 
         void Option(ref float y, float x, float w, string label, string name, System.Action change)
@@ -827,9 +846,8 @@ namespace PSXRacing.LifeSim
                 ? def.skinNames[skin] : null;
             RaceHandoff.StartFuelPct = 100f;
             RaceHandoff.TimeOfDayIndex = Hour;
-            RaceHandoff.WeatherOverride = WeatherPick;
-            // The fall the scenes were baked as, as the CITY front end races.
-            RaceHandoff.CalendarDay = 0;
+            // No calendar: the conditions chosen here, and the day of their own that the AUTO ones read.
+            new ConditionsPage.Kept("psx.arcade").Hand();
             RaceHandoff.UpTires = ArcadeMode.TyreStage;
             EngineVoiceLibrary.PrefetchSpec(spec.id);
         }
@@ -906,11 +924,6 @@ namespace PSXRacing.LifeSim
         static int Hour => Mathf.Clamp(PlayerPrefs.GetInt(PrefHour, 3), 0, TimeOfDay.Count - 1);
         static void SetHour(int h) { PlayerPrefs.SetInt(PrefHour, h); PlayerPrefs.Save(); }
 
-        static int WeatherPick => Mathf.Clamp(PlayerPrefs.GetInt(PrefWeather, (int)Weather.Clear), 0, 3);
-        static void SetWeather(int w) { PlayerPrefs.SetInt(PrefWeather, w); PlayerPrefs.Save(); }
-
-        static string WeatherName(int w) => ((Weather)Mathf.Clamp(w, 0, 3)).ToString().ToUpperInvariant();
-
         static int Traffic => Mathf.Clamp(PlayerPrefs.GetInt(PrefTraffic, TrafficLevels.Medium), 0, TrafficLevels.Count - 1);
         static void SetTraffic(int l) { PlayerPrefs.SetInt(PrefTraffic, l); PlayerPrefs.Save(); }
 
@@ -952,6 +965,13 @@ namespace PSXRacing.LifeSim
             // Land on what the page is for, not on its BACK.
             foreach (var s in rows)
                 if (s != null && (s.name == "Btn_start" || s.name == "Btn_again" || s.name == "Btn_mode_race")) { first = s; break; }
+            if (page == "conditions" && rows.Count > 1) first = rows[1];
+            // A press rebuilt the page: the cursor stays on the control it used.
+            if (!string.IsNullOrEmpty(focusAfter))
+            {
+                foreach (var s in rows) if (s != null && s.name == focusAfter) { first = s; break; }
+                focusAfter = null;
+            }
             MenuNav.Select(first);
             var watch = MenuNav.Watch(gameObject, first);
             MenuNav.Defer(watch, none, rows, null);
@@ -1035,6 +1055,7 @@ namespace PSXRacing.LifeSim
             if (page == "carcard") Go("cars");
             else if (page == "cars") Go(carBack);
             else if (page == "options") Go(optBack);
+            else if (page == "conditions") { focusAfter = "Btn_opt_weather"; Go("options"); }
             else if (page == "card") Go("courses");
             else if (page != "mode") Go("mode");
         }

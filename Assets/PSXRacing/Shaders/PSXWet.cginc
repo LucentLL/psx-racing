@@ -75,6 +75,7 @@ float PSXLitNoise(float2 p)
 // RAIN 2: where the water STANDS and the rings the rain throws on it
 // (PSXRain2.cginc; nothing of it is evaluated unless _PSXRain2 says so).
 #include "PSXRain2.cginc"
+#include "PSXWetLook.cginc"   // (which of the wet road's looks are on: PSXWetGloss, PSXWetAmount, PSXWetFresnelAt)
 
 // THE WET ROAD, one: how wet THIS pixel is - only if it looks up, more
 // in the puddles. wetMat is the material's _Wet times the hour's
@@ -151,6 +152,10 @@ float _PSXRoadSnowFresh; // 1 while snow is falling on it (fresh), 0 = packed un
 #define COVER_EDGE         0.30   // how soft a gap's edge is, in the field's units
 #define COVER_SNOW_GRAIN   0.22   // the grain's contrast on fresh snow (x (2t - 1), each octave)
 #define COVER_SLUSH_LUMPS  1.6    // how far the slush tile's lumps push dark..light
+#define DAMP_TOP           0.62   // the most water of a DAMP road (Showers.DampTop, Rain2.FilmFrom): in its pores, no film
+#define FILM_WHOLE         0.92   // from here on a film stands on all of it (WeatherLayers.WetFrom, 0.7, is between)
+#define DAMP_SHEEN         0.34   // what of the sky's light a damp road gives back, as a share of a film's
+#define DAMP_DARKER        1.40   // a damp road is a quarter darker than a dry one, though it mirrors little
 #define COVER_GAP_MIRROR   0.6    // in a slushy stretch the gaps' water mirrors 1 - this of its own
 // THE ROAD IN SNOWFALL (snowcar2-1222; Seasons.SnowRoad, LAB "snowroad"). The owner's target is a clear, wet, dark road with
 // snow on the verges; the game drew grey lumps half a metre wide over all of it, which read as mottled stone. A global, 0 = as
@@ -265,9 +270,19 @@ float PSXRoadCoverAt(float3 N, float3 wpos)
 // (both passes multiply PSXWetAmount by it, so they agree): a slushy
 // stretch's gaps are wet, dark and churned and hardly mirror. Black ice and
 // plain water keep the whole gloss.
+//
+// (weatherlayers-1223, _PSXWetLook.w, with the row SEPARATE LAYERS) A DAMP ROAD IS DARK, NOT A MIRROR: its water is in the
+// tarmac's pores. It is a quarter darker, has a soft sheen of the sky toward the light, and mirrors no thing (PSXWetFilm: the
+// second pass, PSXWetSSR.cginc) and holds no puddle (Rain2.LevelFor). The film that stands on the stones comes with WET.
+float PSXWetFilm()
+{
+    if (_PSXWetPatchOn < 0.5 || _PSXWetLook.w < 0.5) return 1.0;
+    return smoothstep(DAMP_TOP, FILM_WHOLE, _PSXWetWater + (1.0 - _PSXWetWater) * PSXShRoad);
+}
 float PSXWetGloss(float3 wpos)
 {
-    if (_PSXWetPatchOn < 0.5 || _PSXRoadSlush <= WET_MIN) return 1.0;
+    if (_PSXWetPatchOn < 0.5) return 1.0;
+    if (_PSXRoadSlush <= WET_MIN) return lerp(DAMP_SHEEN, 1.0, PSXWetFilm());
     if (PSXSnowTrack >= 0.0) return 1.0 - COVER_GAP_MIRROR * saturate(_PSXRoadSlush * 1.25);
     return 1.0 - COVER_GAP_MIRROR * PSXLocalShare(_PSXRoadSlush, PSXWetPatch(wpos.xz));
 }
@@ -338,7 +353,6 @@ float3 PSXRoadCoverAlbedo(float3 albedo, float wetMask, float3 N, float3 wpos, f
 // turned) by at most DAMP_VAR of the amount's room either side, a little less on a surface steep enough to shed
 // (a crown's crossfall, a grade). A full deck (rain) stays full: the pools are RAIN 2's. The tyres' grip still
 // reads the old patches (RoadSurface.Patch). _PSXWetLook.x 1 = NEW (unset 0 = the old patches).
-#include "PSXWetLook.cginc"
 #define FARKEEP_NEAR    25.0   // (FAR KEEPS ITS LIGHT, PSX/Lit's wet branch) from here...
 #define FARKEEP_FAR     70.0   //   ...to here a film's Fresnel rise is held...
 #define FARKEEP_FRES    0.22   //   ...to at most this (Schlick at ~75 degrees: a road 4 m off from a 1.2 m eye)
@@ -367,13 +381,15 @@ float PSXWetAmount(float wetMat, float3 N, float3 wpos, float eyeDist)
     {
         // wetMat is _Wet x _PSXWetness, and _PSXWetness is the larger of the
         // two below: rescale to THIS spot's share.
-        float g = max(_PSXWetDamp, _PSXWetLook.x > 0.5 ? PSXDampShare(_PSXWetWater, N, wpos.xz)
-                                                        : PSXLocalShare(_PSXWetWater, PSXWetPatch(wpos.xz)));
+        // (weatherlayers-1223) the road's own water and what a shower has left on it here, as the tyres count it
+        float water = _PSXWetWater + (1.0 - _PSXWetWater) * PSXShRoad;
+        float g = max(_PSXWetDamp, _PSXWetLook.x > 0.5 ? PSXDampShare(water, N, wpos.xz)
+                                                        : PSXLocalShare(water, PSXWetPatch(wpos.xz)));
         w *= g / max(_PSXWetness, 1e-4);
         open2 = 1.0 - PSXRoadCoverAt(N, wpos);
         w *= open2;
     }
-    if (_PSXRain2.x > 0.5 && _PSXRain2.z > 0.001)
+    if (_PSXRain2.x > 0.5 && (_PSXRain2.z > 0.001 || _PSXShower.x > 0.5))
     {
         // RAIN 2 (PSXRain2.cginc; the caller ran PSXRain2At): a film where the
         // patches say water, a full mirror where it stands - in place of the

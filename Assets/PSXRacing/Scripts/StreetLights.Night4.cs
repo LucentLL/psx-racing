@@ -646,8 +646,8 @@ namespace PSXRacing
             if (city == null) return;
             if (N4Preload) { N4MeanTickBatched(city); return; }
             bool scan = n4MeanForce, fast = n4MeanForce;
-            if (!ReferenceEquals(city, n4MeanCity) || SeasonDress.AppliedDress != n4MeanDress)
-            { scan = true; fast = true; n4MeanCity = city; n4MeanDress = SeasonDress.AppliedDress; n4MeanAgainAt = Time.unscaledTime + 10f; }
+            if (!ReferenceEquals(city, n4MeanCity) || SeasonDress.Worn != n4MeanDress)
+            { scan = true; fast = true; n4MeanCity = city; n4MeanDress = SeasonDress.Worn; n4MeanAgainAt = Time.unscaledTime + 10f; }
             else if (n4MeanAgainAt > 0f && Time.unscaledTime > n4MeanAgainAt) { scan = true; n4MeanAgainAt = -1f; }
             n4MeanForce = false;
             if (scan)
@@ -725,11 +725,11 @@ namespace PSXRacing
         static void N4MeanTickBatched(Object city)
         {
             bool scan = n4MeanForce, wait = n4MeanForce;
-            if (!ReferenceEquals(city, n4MeanCity) || SeasonDress.AppliedDress != n4MeanDress)
+            if (!ReferenceEquals(city, n4MeanCity) || SeasonDress.Worn != n4MeanDress)
             {
                 // (fix round, D10) another city: the last one's copies and means go (their textures may be gone), all measured again
                 if (!ReferenceEquals(city, n4MeanCity)) N4MeansRelease();
-                scan = true; wait = true; n4MeanCity = city; n4MeanDress = SeasonDress.AppliedDress; n4MeanAgainAt = Time.unscaledTime + 10f;
+                scan = true; wait = true; n4MeanCity = city; n4MeanDress = SeasonDress.Worn; n4MeanAgainAt = Time.unscaledTime + 10f;
             }
             else if (n4MeanAgainAt > 0f && Time.unscaledTime > n4MeanAgainAt) { scan = true; n4MeanAgainAt = -1f; }
             // (fix round, D6) the tiles changed (a streamed tile's runtime copies: the barriers', the rail's ballast and

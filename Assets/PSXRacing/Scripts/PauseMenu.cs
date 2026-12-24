@@ -151,7 +151,7 @@ namespace PSXRacing
             if (v && fuelLabel != null) FitRow(fuelLabel, FuelLabel());
             if (v && exitLabel != null) FitRow(exitLabel, ExitLabel());
             // And the temperatures out there (weather layers, 2026-10-25).
-            if (v && weatherLabel != null) weatherLabel.text = Seasons.TempLine(Seasons.Now);
+            if (v) TellWeather();
             if (v) RefreshLabLine();
 
             // Put the cursor on RESUME when the panel opens, and take it off
@@ -366,9 +366,20 @@ namespace PSXRacing
             if ((engine != null && engine.Seized) || DamageRules.Wrecked(playerCar)) return "TOW CAR HOME";
             return City.CityMode.Instance != null ? "END DRIVE (GO HOME)" : "QUIT RACE (GO HOME)";
         }
-        /// <summary>The air, the road and the bridges right now, under the
-        /// footer (filled when the menu opens).</summary>
-        Text weatherLabel;
+        /// <summary>The weather's layers right now and, under them, the air,
+        /// the road and the bridges (filled when the menu opens).</summary>
+        Text weatherLabel, tempLabel;
+
+        /// <summary>The weather's five layers, and the three temperatures under them.</summary>
+        public void TellWeather()
+        {
+            if (weatherLabel == null) return;
+            var w = ShowersDriver.Here(Seasons.Now);
+            weatherLabel.text = Seasons.FourLine(w, Seasons.Current);   // (the road is on the line under it, with its temperature)
+            LifeSim.MenuKit.FitOneLine(weatherLabel, weatherLabel.rectTransform.sizeDelta.x);
+            if (tempLabel == null) return;
+            tempLabel.text = Seasons.TempLine(w);
+        }
 
         FuelTank Tank => playerCar != null ? playerCar.GetComponent<FuelTank>() : null;
 
@@ -703,12 +714,17 @@ namespace PSXRacing
                                              LifeSim.MenuKit.MinLabelSize, top, new Vector2(0f, y),
                                              TextAnchor.MiddleCenter, LifeSim.MenuKit.Dim, stripW, 26f);
             foot.name = "Footer";
-            y -= 30f;
+            y -= 28f;
             weatherLabel = LifeSim.MenuKit.Label(panel.transform, "", LifeSim.MenuKit.MinLabelSize, top,
                                                  new Vector2(0f, y), TextAnchor.MiddleCenter, LifeSim.MenuKit.Dim,
                                                  stripW, 26f);
             weatherLabel.name = "Weather";
-            y -= 30f;
+            y -= 24f;
+            tempLabel = LifeSim.MenuKit.Label(panel.transform, "", LifeSim.MenuKit.MinLabelSize, top,
+                                              new Vector2(0f, y), TextAnchor.MiddleCenter, LifeSim.MenuKit.Dim,
+                                              stripW, 26f);
+            tempLabel.name = "Temps";
+            y -= 24f;
             labLabel = LifeSim.MenuKit.Label(panel.transform, "", LifeSim.MenuKit.MinLabelSize, top,
                                              new Vector2(0f, y), TextAnchor.MiddleCenter, LifeSim.MenuKit.Dim,
                                              stripW, 26f);

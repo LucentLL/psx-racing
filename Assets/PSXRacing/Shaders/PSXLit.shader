@@ -1291,6 +1291,8 @@ Shader "PSX/Lit"
             // never applied an hour, which is what keeps indoors dry and dark-
             // windowed.
             float _PSXWetness;
+            float _PSXGroundWet;     // (weatherlayers-1223) the GROUND layer's own water, 0..1
+            static float patchSnow = 0.0;   //   ...and where a patch of snow lies on it
             float _PSXNight;
             float _PSXRoadEven;      // 1: concrete and asphalt take the city night's UNLIT light closer together (NightDark.RoadEven)
             float4 _PSXCityBounce;   // the lit city's bounce on a facade (StreetLights.Field.cs), 0 off it
@@ -1311,6 +1313,7 @@ Shader "PSX/Lit"
             // cars' own map treats it as never in that map: PSXCarShadow).
             #define PSX_WORLD_RECEIVER
             #include "PSXSunShadow.cginc"
+            #include "PSXShower.cginc"
 
             // LEAF LIGHT (leaflight, 2026-11-27; RainLook.LeafLight, LAB "TREES: SUN AND SHADE", _PSXLookOff2.w 0 = on).
             // The owner: "The tree leaves are the same color top to bottom. Like they all have the exact same light on
@@ -1508,10 +1511,11 @@ Shader "PSX/Lit"
                 // (round 2) the facing at its full range: the crown's far side has no sun (it had 0.55 of it - with the sky
                 // and the bounce that was round 1's flat crown: a spread of 3 where his photographs read 16-24)
                 float sunK = (selfT * sd + thru * shell) * nbr * tree * grazing * LEAF_GAIN * lerp(1.0, LEAF_CARD_SUN, isCard);
-                sunL = _PSXLightColor.rgb * sunK;
+                float shSun = PSXShowerSunK(wpos.xz);     // (weatherlayers-1223) a shower's cloud over it or not
+                sunL = _PSXLightColor.rgb * (sunK * shSun);
                 // the shade's own light: the sun through and off the sunlit leaves round it (a share of the sun's
                 // luminance; the caller tints it by the leaf's colour), none where the leaf is in the sun itself
-                bounce = dot(_PSXLightColor.rgb, float3(0.2126, 0.7152, 0.0722)) * LEAF_BOUNCE * (1.0 - selfT) * grazing * lerp(0.6, 1.0, shell);
+                bounce = shSun * dot(_PSXLightColor.rgb, float3(0.2126, 0.7152, 0.0722)) * LEAF_BOUNCE * (1.0 - selfT) * grazing * lerp(0.6, 1.0, shell);
                 // the sky: the sky's colour from above, the plain ambient from the side and below (as every surface),
                 // less inside the crown and low on it
                 float up = saturate(cN.y * 0.5 + 0.5);
@@ -2664,6 +2668,7 @@ Shader "PSX/Lit"
                 #endif
                 }
                 half3 sunL = _PSXLightColor.rgb * ndl;
+                sunL *= PSXShowerSunK(wpos.xz);     // (weatherlayers-1223) under a shower's cloud, or out in the sun beside it
                 // THE FAR LAND'S LOOK (above): its albedo rides on its light (its
                 // texture is white), so a far field mottles grass, oak and pine
                 // with no new interpolator
@@ -3296,7 +3301,9 @@ Shader "PSX/Lit"
                     float bn;
                     // FALL 2's verge (_BlendParams.w 1): one octave on a sine-free hash - the verge is a
                     // big share of a chase frame and two octaves of PSXBlendNoise cost ~0.5 ms there
-                    if (_BlendParams.w > 0.5)
+                    [branch] if (_BlendParams.w > 1.5)   // (weatherlayers-1223) PatchySnow.cs: the noise the tyres can read too (RoadSurface.Noise)
+                        bn = PSXLitNoise(wq) * 0.65 + PSXLitNoise(wq * 2.7 + 17.3) * 0.35;
+                    else if (_BlendParams.w > 0.5)
                     {
                         float2 i0 = floor(wq), f = frac(wq);
                         f = f * f * (3.0 - 2.0 * f);
@@ -3307,6 +3314,7 @@ Shader "PSX/Lit"
                     else
                         bn = PSXBlendNoise(wq) * 0.65 + PSXBlendNoise(wq * 2.7 + 17.3) * 0.35;
                     float bm = smoothstep(1.0 - _BlendParams.z - 0.12, 1.0 - _BlendParams.z + 0.12, bn);
+                    if (_BlendParams.w > 1.5) patchSnow = bm;     // (weatherlayers-1223: snow is not wet ground)
                     [branch] if (bm > 0.0)
                     {
                         float4 bt = PSXMainTex(_BlendTex, i.wpos.xz * _BlendParams.x);
@@ -4169,6 +4177,31 @@ Shader "PSX/Lit"
                     tex.rgb *= max(1.0 + 1.5 * (dot(dT + dU, dAmt) - dSum) * dFade, 0.0);
                 }
 
+                // WHAT A SHOWER LEFT HERE, AND WET GROUND (weatherlayers-1223; the owner's fall: "road can be damp, terrain can
+                // be wet"). The ground has a layer of its own (_PSXGroundWet, TimeOfDay from WeatherLayers), and a shower's
+                // over it. Wet soil is much darker, wet rock and gravel darker, wet grass a little and deeper in colour, and
+                // seen flat along the ground all of them shine; snow is not wet. Two uniform tests where nothing is.
+                float gWet = 0.0;
+                {
+                    float gAny = _PSXDetailMask.x + _PSXDetailMask.y + _PSXDetailMask.z;
+                    [branch] if (_PSXShower.x > 0.5 && gAny + _Wet > 0.001) PSXShowerAt(_PSXRain2CoverTex, i.wpos);
+                    [branch] if (gAny > 0.001 && _PSXDetailMask.w <= 0.0 && _PSXGroundWet + _PSXShower.x > 0.001)
+                    {
+                        gWet = (_PSXGroundWet + (1.0 - _PSXGroundWet) * PSXShGround) * saturate(N.y * 2.5 - 0.25) * (1.0 - patchSnow);
+                        // (it is the near and the middle ground that shows it; the far land's paint is the dress's)
+                        gWet *= lerp(1.0, 0.45, saturate((eyeDist - 120.0) / 380.0));
+                        float3 gK = _PSXDetailMask.xyz / gAny;
+                        float gL = dot(tex.rgb, float3(0.2126, 0.7152, 0.0722));
+                        float3 gDeep = max(lerp(gL.xxx, tex.rgb, 1.18), 0.0);
+                        tex.rgb = lerp(tex.rgb, gDeep * dot(gK, float3(0.74, 0.56, 0.60)), gWet);
+                    #ifdef PSX_HD
+                        hdRough *= 1.0 - 0.45 * gWet;
+                    #endif
+                        // (the sheen sits on the lighter grains, the hollows stay dark: a flat veil made a wet ditch read as grey asphalt)
+                        gWet *= dot(gK, float3(0.45, 0.62, 0.62)) * (0.25 + 0.75 * smoothstep(0.02, 0.22, gL));
+                    }
+                }
+
                 // Headlights and lamps are added to the vertex light, not to
                 // the result: a beam on a texture lights the texture. Each
                 // table is walked ONCE for what it lights and - on a wet
@@ -4545,7 +4578,7 @@ Shader "PSX/Lit"
                 // up, more in the puddles - and the darker albedo of wet
                 // tarmac. w <= wetMat, so wherever w is set, specOn was 1.
                 float w = PSXWetAmount(wetMat, N, i.wpos, eyeDist);
-                if (w > 0.0) tex.rgb *= 1.0 - WET_DARKEN * w;
+                if (w > 0.0) tex.rgb *= 1.0 - WET_DARKEN * w * lerp(DAMP_DARKER, 1.0, PSXWetFilm());
             #ifdef PSX_HD
                 if (asphOn > 0.5) tex.rgb *= lerp(PSXAsphWet(w, asph.pale), 1.0, rbPaint);   // (asphalt-1221) a paler road is not a paler wet road
             #endif
@@ -4607,6 +4640,8 @@ Shader "PSX/Lit"
                 }
 
                 float3 lit = tex.rgb * lerp(light, float3(1,1,1), _Emission);
+                // (weatherlayers-1223) wet ground, seen flat along it, shows some of the sky
+                if (gWet > 0.0) lit += _PSXSkyAmbient.rgb * (gWet * 0.20 * pow(1.0 - saturate(dot(N, V)), 5.0) * skyKeep * expo);
                 // (retroreflect) the beam returned off the paint and the sheeting; water over a line drowns its beads
                 lit += retroC * (1.0 - RETRO_WET_LOSS * saturate(w));
             #ifdef PSX_HD
@@ -4677,7 +4712,7 @@ Shader "PSX/Lit"
                     float3 L = normalize(_PSXLightDir.xyz);
                     float ndh = saturate(dot(Np, normalize(L + V)));
                     // the sun as it lands here: shadowed, exposed, on the lit side only
-                    float3 sunE = _PSXLightColor.rgb * (sunVis * PSXExposureGain() * step(0.0, dot(N, L)) * _PSXSunModel);
+                    float3 sunE = _PSXLightColor.rgb * (PSXShowerSunK(i.wpos.xz) * sunVis * PSXExposureGain() * step(0.0, dot(N, L)) * _PSXSunModel);
 
                     // (the skyline pass) a curtain wall's coated glass by day
                     float facDay = FacDay();

@@ -263,7 +263,10 @@ namespace PSXRacing
             // Only while it is actually raining in this scene: a car that
             // outlives the WeatherFx instance stops spraying rather than
             // throwing water off a dry road.
-            bool rain = WeatherFx.Raining;
+            // (weatherlayers-1223) THE ROAD throws it, whatever falls: a road still wet when the rain has gone does, a road
+            // chosen dry under rain does not, and where a shower lies on a part of it, that part does (each wheel's own wetT).
+            bool byRoad = WeatherLayers.Separate;
+            bool rain = byRoad ? WeatherFx.WetRoadNow : WeatherFx.Raining;
             float t = rain ? Mathf.Clamp01((car.speedKmh - SpeedStart) / (SpeedFull - SpeedStart)) : 0f;
             float td = rain ? Mathf.Clamp01((car.speedKmh - DropSpeedStart) / (DropSpeedFull - DropSpeedStart)) : 0f;
             if (!rain && ps == null && drops == null) return;
@@ -282,7 +285,7 @@ namespace PSXRacing
             bool pools = false;
             float speedMps = Mathf.Abs(car.speedKmh) / 3.6f;
             tail = r2 ? Mathf.Clamp01((car.speedKmh - TailFrom) / (TailFull - TailFrom)) : 0f;
-            if (r2 && Rain2.PoolLevel > 0.001f)
+            if (r2 && (Rain2.PoolLevel > 0.001f || ShowersDriver.Wettest > 0f))
             {
                 var cam = Camera.main;
                 pools = cam != null && (cam.transform.position - car.transform.position).sqrMagnitude < PoolReach * PoolReach;
@@ -314,8 +317,9 @@ namespace PSXRacing
                 // would otherwise dump every puff the wheel owed in the air.
                 if (!rain || !c.grounded || !c.onRoad) { budget[k] = 0f; dropBudget[k] = 0f; continue; }
                 float slide = Mathf.Clamp01((c.slide - SlideStart) / (SlideFull - SlideStart));
-                float mistRate = (t * RateAtFull * share + slide * SlideMistRate) * (1f + (PoolMistGain - 1f) * inWater + 0.5f * tail);
-                float dropRate = (td * DropRateAtFull * share + slide * SlideDropRate) * (1f + (PoolDropGain - 1f) * inWater);
+                float wetK = byRoad ? RoadSurface.SmoothStep01(0.25f, 0.95f, c.wetT) : 1f;
+                float mistRate = wetK * (t * RateAtFull * share + slide * SlideMistRate) * (1f + (PoolMistGain - 1f) * inWater + 0.5f * tail);
+                float dropRate = wetK * (td * DropRateAtFull * share + slide * SlideDropRate) * (1f + (PoolDropGain - 1f) * inWater);
                 if (mistRate > 0f)
                 {
                     if (ps == null && !Build()) return;
