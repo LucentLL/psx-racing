@@ -22,13 +22,11 @@ namespace PSXRacing.EditorTools
         static System.Text.StringBuilder L => BakedLightShots.log;
 
         /// <summary>The forest's own distances as the scene holds them (its start scales them), read before play.</summary>
-        static float[] asBuilt;
+        static float[] asBuilt; static MeshForest.Variant[] scene;
         public static void BeforePlay()
         {
-            if (!BakedLightShots.spot.StartsWith("limbs")) return;
-            StageBeechLimbs.On = false;   // (the scene's own list first)
             foreach (var f in Object.FindObjectsByType<MeshForest>(FindObjectsInactive.Exclude))
-                asBuilt = new[] { f.lod0To, f.lod1To, f.meshRange, f.farRange, f.band0, f.band1, f.band2 };
+            { asBuilt = new[] { f.lod0To, f.lod1To, f.meshRange, f.farRange, f.band0, f.band1, f.band2 }; scene = (MeshForest.Variant[])f.variants.Clone(); }
         }
 
         static void Restart(MeshForest f, MeshForest.Variant[] from, bool on, Vector3 mul)
@@ -45,8 +43,8 @@ namespace PSXRacing.EditorTools
         {
             MeshForest forest = null;
             foreach (var f in Object.FindObjectsByType<MeshForest>(FindObjectsInactive.Exclude)) if (!f.pooled) forest = f;
-            if (forest == null || asBuilt == null) { L.AppendLine("  no stage forest"); yield break; }
-            var from = (MeshForest.Variant[])forest.variants.Clone();
+            if (forest == null || scene == null) { L.AppendLine("  no stage forest"); yield break; }
+            var from = scene;
             // where every tall plant stands
             var at = new Vector3[forest.inst.Length]; var tall = new List<int>();
             for (int i = 0; i < at.Length; i++)
