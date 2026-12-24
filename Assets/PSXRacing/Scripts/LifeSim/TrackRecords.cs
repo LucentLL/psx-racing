@@ -12,6 +12,7 @@ namespace PSXRacing.LifeSim
         /// <summary>The clock at a quarter, half and three quarters of the distance, ms.</summary>
         public int s1, s2, s3;
         public int day;
+        /// <summary>The catalog id, never the name: a car renamed later is renamed on the boards too (TrackRecords.CarLabel).</summary>
         public string car = "";
         /// <summary>Power as built, for the line under the time.</summary>
         public int hp;
@@ -175,10 +176,14 @@ namespace PSXRacing.LifeSim
             return o;
         }
 
-        static string CarName(int rival)
+        static string CarName(int rival) => CarLabel(TrackPars.Drivers[rival].car);
+
+        /// <summary>What a board calls a car: the catalog's name for its id today; words that are no id stay as they are.</summary>
+        public static string CarLabel(string car)
         {
-            var spec = CarCatalog.Get(TrackPars.Drivers[rival].car);
-            return spec != null ? spec.name : "";
+            if (string.IsNullOrEmpty(car)) return "";
+            var spec = CarCatalog.Get(car);
+            return spec != null ? spec.name : car.IndexOf('_') >= 0 ? "" : car;
         }
 
         // How far a rival's posted time stands over his car's best here (share of the time): an early one, set in the
@@ -264,7 +269,7 @@ namespace PSXRacing.LifeSim
             return s.recBoards.Find(b => b != null && b.key == key);
         }
 
-        static Row PlayerRow(RecTime t) => new Row { player = true, name = "YOU", car = t.car, ms = t.ms, day = t.day, road = t.road ?? "", splits = t.Splits };
+        static Row PlayerRow(RecTime t) => new Row { player = true, name = "YOU", car = CarLabel(t.car), ms = t.ms, day = t.day, road = t.road ?? "", splits = t.Splits };
 
         /// <summary>The month's board as it stands on a day: each driver's best, fastest first. On a dead heat the
         /// one who set it first is ahead.</summary>
@@ -426,7 +431,7 @@ namespace PSXRacing.LifeSim
             {
                 ms = Mathf.RoundToInt(RaceHandoff.RaceTimeSeconds * 1000f), day = s.day,
                 s1 = sp != null && sp.Length > 0 ? sp[0] : 0, s2 = sp != null && sp.Length > 1 ? sp[1] : 0, s3 = sp != null && sp.Length > 2 ? sp[2] : 0,
-                car = spec != null ? spec.name : car != null ? car.displayName : "", hp = HpOf(car, spec), road = RaceHandoff.RunRoad ?? "",
+                car = spec != null ? spec.id : car != null ? car.displayName : "", hp = HpOf(car, spec), road = RaceHandoff.RunRoad ?? "",
             };
             var o = Submit(s, t.id, RaceHandoff.RunClass, run, RaceHandoff.RunClean, RaceHandoff.RunWhy);
             string head = "solo run, " + t.name + " " + Clock(o.ms);

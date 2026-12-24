@@ -229,14 +229,14 @@ namespace PSXRacing.LifeSim
                 if (!any)
                 {
                     EvLine("THE RECORD PAYS " + MenuKit.Money(TrackRecords.BonusFor(t.id)) + ", ONCE", 24, tx, y0 - 26f, tw, 32f, Color.white);
-                    EvLine("THE WHOLE ROAD, NEVER PUT BACK ON IT", 20, tx, y0 - 58f, tw, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
+                    EvLine("THE WHOLE ROAD  ·  NO CRASH  ·  NO RESET", 20, tx, y0 - 58f, tw, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
                     return;
                 }
                 var rec = TrackRecords.Record(S, t.id, cls);
                 EvLine(TrackRecords.Clock(mine.all.ms), 30, tx, y0 - 24f, tw * 0.45f, 34f, Color.white);
                 EvLine(rec.player ? "IT IS THE RECORD" : TrackRecords.Gap(mine.all.ms - rec.ms) + " OFF THE RECORD", 22, tx + tw * 0.45f, y0 - 24f, tw * 0.55f, 34f,
                     rec.player ? RecGreen : MenuKit.Accent, TextAnchor.MiddleRight);
-                EvLine(CarNameFor(ShortCar(mine.all.car), 20, tw * 0.6f) + "  ·  " + LifeRules.LogDate(mine.all.day) + (string.IsNullOrEmpty(mine.all.road) ? "" : "  ·  " + mine.all.road),
+                EvLine(CarNameFor(ShortCar(TrackRecords.CarLabel(mine.all.car)), 20, tw * 0.6f) + "  ·  " + LifeRules.LogDate(mine.all.day) + (string.IsNullOrEmpty(mine.all.road) ? "" : "  ·  " + mine.all.road),
                     20, tx, y0 - 58f, tw, 24f, EvSilver, TextAnchor.MiddleLeft, false, null, 0.86f);
                 return;
             }

@@ -99,6 +99,20 @@ namespace PSXRacing.EditorTools
                 System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_roll.txt"), log.ToString());
         }
 
+        /// <summary>Only the track boards' tests, for a shared sandbox: seconds, no scene build. Writes
+        /// PSXRacing_selftest_records.txt.</summary>
+        public static void RunTrackRecords()
+        {
+            log = new StringBuilder();
+            failures = 0;
+            var editionWas = Edition.Simulated;
+            Edition.Simulate(EditionKind.All);
+            try { RunTrackRecordTests(); }
+            finally { Edition.Simulate(editionWas); }
+            Line(failures == 0 ? "RECORDS SELF-TEST OK" : "RECORDS SELF-TEST FAILED (" + failures + ")");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_records.txt"), log.ToString());
+        }
+
         /// <summary>Only the cockpit arms' pins (TestCockpitArms): seconds, no
         /// scene build. Writes PSXRacing_selftest_cockpitarms.txt.</summary>
         public static void RunCockpitArms()

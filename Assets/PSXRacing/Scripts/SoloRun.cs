@@ -8,12 +8,14 @@ namespace PSXRacing
     /// Added by RaceManager.Start for a run that asked for it (RaceHandoff.RecordRun); nothing at all otherwise.
     ///
     /// A run counts when the whole course was driven. It is lost by
+    ///   * a crash: into a wall, a tree, a rail or a car at <see cref="CrashMps"/> or more straight at it, or on its roof
+    ///     (leaning on a rail through a bend and a brushed door only cost time);
     ///   * being put back on the road - R, the stuck countdown, the water: every one of them is a
     ///     <see cref="CarController.TeleportTo"/>, so the car's own count of those is the test;
     ///   * leaving road out: progress along the course may not run far ahead of the ground covered. Cutting a corner's
     ///     inside is a few feet and driving; crossing from one leg of a switchback to the next is not. A city run needs
     ///     no such test, its checkpoints are the course and any road between them is allowed.
-    /// Running wide, a wall, a dented door or a wet road do not spoil it: they cost time.
+    /// Running wide, a rub along a rail or a wet road do not spoil it: they cost time.
     /// </summary>
     public class SoloRun : MonoBehaviour
     {
@@ -22,11 +24,15 @@ namespace PSXRacing
         /// <summary>How much road may be missing in one go, metres, and the share of the distance driven that is
         /// forgiven all along (a racing line is shorter than the middle of the road).</summary>
         public const float ShortcutM = 60f, LineShare = 0.15f;
+        /// <summary>The speed straight into something that makes it a crash, m/s (11 mph): a rail met at 8 degrees at
+        /// 80 mph is just at it, the same rail rubbed at 4 degrees is half.</summary>
+        public const float CrashMps = 5f;
         /// <summary>How long a split stays up, seconds.</summary>
         const float SplitSeconds = 3.5f;
 
         RaceManager rm;
         CarController car;
+        CollisionResponder body;
         int teleports, next;
         readonly int[] splits = new int[3];
         float ahead, lastProgress;
@@ -42,10 +48,22 @@ namespace PSXRacing
             var run = rm.gameObject.AddComponent<SoloRun>();
             run.rm = rm;
             run.car = rm.playerCar;
+            run.body = rm.playerCar.GetComponent<CollisionResponder>();
         }
 
-        void Awake() => Instance = this;
-        void OnDestroy() { if (Instance == this) Instance = null; }
+        void Awake() { Instance = this; CollisionResponder.HitReported += OnHit; }
+        void OnDestroy() { CollisionResponder.HitReported -= OnHit; if (Instance == this) Instance = null; }
+
+        void OnHit(CollisionResponder who, float mps, bool hard, string what)
+        {
+            if (body == null || who != body || !IsCrash(mps) || rm == null || rm.State != RaceManager.RaceState.Racing || RaceReplay.Playing) return;
+            var p = rm.GetProgress(car);
+            if (p == null || p.finished) return;   // over the line it is only a dented car
+            Lose("CRASHED");
+        }
+
+        /// <summary>Is a hit at this closing speed a crash? Pure, for the self-test.</summary>
+        public static bool IsCrash(float mps) => mps >= CrashMps;
 
         /// <summary>Null while the time will count; else why not.</summary>
         public string Lost => why;
@@ -89,6 +107,7 @@ namespace PSXRacing
                 lastProgress = p.progress;
                 if (ahead > ShortcutM) Lose("PART OF THE ROAD WAS LEFT OUT");
             }
+            if (car.transform.up.y < 0.1f) Lose("CRASHED");   // on its side or its roof
             float f = Fraction(p);
             while (next < 3 && f >= (next + 1) * 0.25f)
             {
