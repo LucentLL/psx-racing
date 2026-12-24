@@ -18,6 +18,7 @@ namespace PSXRacing.EditorTools
     ///   PSX_WLSHOTS = "BlowingRock,Charlotte"      PSX_WLSHOTS_AT = "0.5"  (along the stage)   PSX_WLSHOTS_CITY = "dilworth,tryon"
     ///   PSX_WLSHOTS_STATES = "fall,snow,..."       (ids of <see cref="States"/>; "+old" after one = PC138's reading of it too)
     ///                        ("strip" = a drive through one shower, from the driver's seat; "far" = showers seen from a way off)
+    ///                        ("clouds" = the clouds over a while, standing, driving, paused: WeatherLayerShots.Clouds.cs)
     ///   PSX_WLSHOTS_STATES_<venue> = a list of its own for one venue
     ///   PSX_WLSHOTS_HOUR = 2                       PSX_WLSHOTS_VIEWS = "chase,driver"
     ///   PSX_WLSHOTS_DROPS = "0.5,0.7"              after a state with rain: the same place with these shares of the downpour's
@@ -141,7 +142,7 @@ namespace PSXRacing.EditorTools
     }
 
     [DefaultExecutionOrder(20000)]
-    public class WeatherLayerShotsRunner : MonoBehaviour
+    public partial class WeatherLayerShotsRunner : MonoBehaviour
     {
         static void Say(string s) => WeatherLayerShots.Say(s);
         static readonly CultureInfo I = CultureInfo.InvariantCulture;
@@ -257,7 +258,7 @@ namespace PSXRacing.EditorTools
             foreach (var raw in WeatherLayerShots.Env("PSX_WLSHOTS_CITY", "dilworth").Split(','))
             {
                 string n = raw.Trim();
-                Vector2 at = n == "dilworth" ? CityRefSpots.LL(35.205589, -80.858297) : n == "uptown" ? CityRefSpots.LL(35.2271, -80.8431) : CityRefSpots.LL(35.244547, -80.800925);
+                Vector2 at = n == "dilworth" ? CityRefSpots.LL(35.205589, -80.858297) : n == "uptown" ? CityRefSpots.LL(35.2271, -80.8431) : n == "i77" ? CityRefSpots.LL(35.2790, -80.8482) : CityRefSpots.LL(35.244547, -80.800925);
                 if (!map.NearestRoadPoint(at, 120f, true, out int ei, out float s, out _)) { Say("  " + n + ": no road"); continue; }
                 var e = map.edges[ei]; Vector2 q = e.PointAt(s), t = e.TangentAt(s).normalized;
                 var fwd = new Vector3(t.x, 0f, t.y); var pos = new Vector3(q.x, e.YAt(s), q.y) + Vector3.Cross(Vector3.up, fwd) * (e.oneway ? 0f : e.width * 0.25f);
@@ -312,6 +313,7 @@ namespace PSXRacing.EditorTools
                 string id = raw.Trim(); bool old = id.EndsWith("+old"); if (old) id = id.Substring(0, id.Length - 4);
                 if (id == "strip") { yield return Strip(place); continue; }
                 if (id == "far") { yield return Far(place); continue; }
+                if (id == "clouds") { yield return Clouds(place); continue; }
                 int si = Array.FindIndex(WeatherLayerShots.States, x => x.id == id);
                 if (si < 0) { Say("no state " + id); continue; }
                 foreach (bool sep in old ? new[] { false, true } : new[] { true })

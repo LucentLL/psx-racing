@@ -83,6 +83,37 @@ float VolCloudRange(float3 dir)
     return clamp(t, 300.0, VOL_MAX_T);
 }
 
+// ==== CLOUDS THAT STAND (clouds-1224; VolumetricClouds.Calm, LAB "cloudcalm"; _PSXVolCalm.x 0 = as it was) ====
+// The owner, 12-24: "Clouds are too...detailed? I see individual shadows and clouds actively bubbling. It is rare to see
+// on real clouds, and much slower/subtler." What boiled, measured with the eye carried along by the wind, where a cloud
+// that only drifts gives the same picture for ever:
+//   * the body, its billows and the field it stands in each went at a speed of its own (1.06, 1.12, 1 times the wind) and
+//     climbed at 0.7 and 1.1 m/s: the lumps slid through their cloud. NEW: one wind for all three, and a climb of a
+//     tenth of that - a heap drifts, and is another heap after a quarter of an hour, not after one minute.
+//   * the map's grain: every texel's march began at a new random depth each turn. NEW: each texel has a sequence of its
+//     own that fills the step evenly (the golden ratio's), so a few turns are the whole step and nothing is left to crawl.
+//   * the map was carried on to the eye's new place every frame, as if every cloud were at the base's own range: at speed
+//     the towers were dragged and pulled back. NEW: the map stands for the sixteen frames of a turn, the FETCH leans to
+//     where the eye has come (_PSXVolHere), and how far a cloud is comes out of a small march (_PSXVolRange).
+//   * the fine edge's billows lay on spheres up to twice as near or far as the cloud and slid over it: NEW: spheres of
+//     the cloud's own range, half as far apart, and a gentler cut.
+// And the inner light and dark: the light's own march reads a softened body, more of the light is scattered on, the
+// smallest lumps are melted together, more so far away (his picture of rows of dark dots over the road).
+#ifndef SHADER_API_MOBILE
+#define VOL_CALM 1
+float4 _PSXVolCalm;       // x 1 = on, y how much the billows bite (0..1), z the body's softness, w the light's (mips of the noise)
+float4 _PSXVolHere;       // xyz how far the eye and the wind have come since the map's place (m)
+sampler2D _PSXVolRange;   // r the sum of weight / km, g the weight: how far the cloud in this direction is
+
+/// How far the cloud along dir is, from the small march; the base layer's range where there is none.
+float VolSeenRange(float3 dir)
+{
+    float2 r = tex2Dlod(_PSXVolRange, float4(VolUV(dir), 0, 0)).rg;
+    float deck = VolCloudRange(dir);
+    return (r.g + 0.02) / (r.r * 0.001 + 0.02 / deck);
+}
+#endif
+
 // ==== THE EDGE OF A HEAP (eyes 12-21; VolumetricClouds.FineEdges, LAB "cloudedge"; _PSXVolFine.x 0 = as it was) ====
 // The map is 0.18 degrees a texel and the fetch below blurs three of them: on the owner's window a cumulus has no feature
 // under twelve pixels, and reads as a white soap blob with a soft rim (his PC128 slide 14, PC132 slide 5). The map knows
@@ -113,6 +144,24 @@ float VolBillows(float3 d, float r, float f)
     float n = lerp(VolBillow(d, r), VolBillow(d, r * 2.0), f);
     n = (n - 0.5) / sqrt(f * f + (1.0 - f) * (1.0 - f)) + 0.5;
     return saturate((n - _PSXVolFine.z) / max(_PSXVolFine.w - _PSXVolFine.z, 0.05));
+}
+
+// The same edge under CLOUDS THAT STAND: the spheres lie at the cloud's own range, a factor 1.41 apart, so what slides is
+// a sixth of the parallax at most; the ramp is longer and the billows only touch the light. (dir is the map's own.)
+float4 VolFineCalm(float3 dir, float range, float4 m)
+{
+    float k = 1.0 - saturate(_PSXVolCov.z);
+    float top = exp(-range / VOL_AERIAL);
+    float a = saturate((1.0 - m.a) / max(top, 0.05));
+    [branch] if (k <= 0.001 || a <= 0.004 || a >= 0.996) return m;
+    float o = clamp(log2(range / 1060.0) * 2.0, 0.0, 9.999), oi = floor(o), of = smoothstep(0.0, 1.0, o - oi);
+    float r = 1060.0 * exp2(oi * 0.5);
+    float n = lerp(VolBillow(dir, r), VolBillow(dir, r * 1.41421), of);
+    n = (n - 0.5) / sqrt(of * of + (1.0 - of) * (1.0 - of)) + 0.5;
+    n = lerp(0.5, saturate((n - _PSXVolFine.z) / max(_PSXVolFine.w - _PSXVolFine.z, 0.05)), 0.7);
+    float e = saturate((a - lerp(0.42, 0.10, n)) / 0.52);
+    e = lerp(a, e * e * (3.0 - 2.0 * e), k);
+    return float4(m.rgb * (e / a), 1.0 - (1.0 - m.a) * (e / a));
 }
 
 float4 VolFine(float3 dir, float4 m)
@@ -150,12 +199,23 @@ float4 VolFine(float3 dir, float4 m)
 /// far cumulus: three blind judges all chose this one.)
 float4 VolFetch(float3 dir)
 {
+#ifdef VOL_CALM
+    float range = 0.0;
+    [branch] if (_PSXVolCalm.x > 0.5)
+    {
+        range = VolSeenRange(dir);
+        dir = normalize(dir * range + _PSXVolHere.xyz);
+    }
+#endif
     float2 uv = VolUV(dir);
     float2 o = float2(0.5 / 2048.0, 0.5 / 512.0);   // the map: VolumetricClouds.MapW x MapH
     float4 m = 0.25 * (tex2D(_PSXVolMap, uv + float2( o.x,  o.y)) + tex2D(_PSXVolMap, uv + float2(-o.x,  o.y)) +
                        tex2D(_PSXVolMap, uv + float2( o.x, -o.y)) + tex2D(_PSXVolMap, uv + float2(-o.x, -o.y)));
 #ifndef SHADER_API_MOBILE
-    [branch] if (_PSXVolFine.x > 0.5) m = VolFine(dir, m);
+    [branch] if (_PSXVolFine.x > 0.5)
+    {
+        [branch] if (_PSXVolCalm.x > 0.5) m = VolFineCalm(dir, range, m); else m = VolFine(dir, m);
+    }
 #endif
     return m;
 }
@@ -238,6 +298,19 @@ VolColumn VolColumnAt(float2 xz)
     return c;
 }
 
+#ifdef VOL_CALM
+/// The body for CLOUDS THAT STAND: it goes with its field, and mip says how much of its smallest lumps is melted together
+/// (what the melting takes from the noise's contrast is given back, so the same sky is as full as before).
+float VolShapeCalm(float2 xz, float alt, float mip)
+{
+    float2 q = xz + _PSXVolWind.xy;
+    q = float2(q.x * 0.917 - q.y * 0.399, q.x * 0.399 + q.y * 0.917);
+    float s = tex3Dlod(_PSXVolShape, float4(q.x * (1.0 / VOL_SHAPE_TILE), (alt + _PSXVolWind.z) * (VOL_SHAPE_UP / VOL_SHAPE_TILE),
+                                            q.y * (1.0 / VOL_SHAPE_TILE), mip)).r;
+    return saturate((s - 0.511) * (1.0 + 0.0052 * exp(1.2 * mip)) + 0.511);
+}
+#endif
+
 float VolShapeAt(float2 xz, float alt)
 {
     // The shapes ride a touch faster than their fields, and off the world's
@@ -290,6 +363,125 @@ float VolHG(float c, float g)
     float g2 = g * g;
     return (1.0 - g2) / pow(max(1.0 + g2 - 2.0 * g * c, 1e-4), 1.5);
 }
+
+#ifdef VOL_CALM
+/// CLOUDS THAT STAND: the march of VolMarch with the softened body and light (VOL_CALM above).
+float4 VolMarchCalm(float3 dir, float jitter)
+{
+    if (dir.y < 0.0) return float4(0, 0, 0, 1);
+    float3 o = float3(0.0, 6360e3 + VOL_EYE_ALT, 0.0);
+    float lo = _PSXVolSlab.x - 330.0;
+    float hi = max(_PSXVolSlab.x + 170.0 + _PSXVolSlab.y, _PSXVolSlab.x + _PSXVolSlab.z + 80.0);
+    if (_PSXVolCells.x > 0.5) { lo -= _PSXVolCells.y; hi = max(hi, _PSXVolSlab.x + 100.0 + _PSXVolCells.z); }
+    float t0 = AtmoRaySphere(o, dir, 6360e3 + lo).y;
+    float t1 = AtmoRaySphere(o, dir, 6360e3 + hi).y;
+    if (t0 > VOL_MAX_T) return float4(0, 0, 0, 1);
+    float steps = _PSXVolSteps.x;
+    float tEnd = min(min(t1, t0 + _PSXVolSteps.z), VOL_MAX_T);
+    float ds = max((tEnd - t0) / steps, _PSXVolSteps.y);
+    float t = t0 + ds * jitter;
+
+    float3 L = normalize(_PSXVolLightDir.xyz);
+    float cosT = dot(dir, L);
+    float ph0 = lerp(VolHG(cosT, 0.80), VolHG(cosT, -0.25), 0.25);
+    float ph1 = lerp(VolHG(cosT, 0.40), VolHG(cosT, -0.12), 0.25);
+    float ph2 = lerp(VolHG(cosT, 0.20), VolHG(cosT, -0.06), 0.25);
+    float sigma = VOL_SIGMA * (1.0 + _PSXVolCov.w * 0.8);
+
+    float T = 1.0;
+    float4 acc = 0.0;
+    [loop]
+    for (int i = 0; i < VOL_MAX_STEPS; i++)
+    {
+        if (i >= (int)steps || t > tEnd || T < 0.02) break;
+        float3 pw = o + dir * t;
+        float alt = length(pw) - 6360e3;
+        float2 xz = _PSXVolEye.xz + dir.xz * t;
+        VolColumn c = VolColumnAt(xz);
+        if (c.cov <= 0.0 && _PSXVolCov.z <= 0.0) { t += ds * 2.0; continue; }
+        // far away a lump no wider than a few texels of the map is a dot: melted into its neighbours
+        float soft = _PSXVolCalm.z + saturate(log2(max(t, 1.0) * (1.0 / 7000.0)) * 0.5) * 2.0;
+        float hf;
+        float d = VolDensity(c, alt, VolShapeCalm(xz, alt, soft), hf);
+        float detFade = 1.0 - saturate((t - VOL_DETAIL_NEAR) * (1.0 / (VOL_DETAIL_FAR - VOL_DETAIL_NEAR)));
+        if (d > 0.0)
+        {
+            float m = 0.5;
+            if (detFade > 0.0)
+            {
+                float2 qd = (xz + _PSXVolWind.xy) * (1.0 / VOL_DETAIL_TILE);
+                float det = tex3Dlod(_PSXVolDetail, float4(qd.x, (alt + _PSXVolWind.z) * (1.0 / VOL_DETAIL_TILE), qd.y, 0.7)).r;
+                m = lerp(0.5, lerp(det, 1.0 - det, saturate(hf * 5.0)), detFade * _PSXVolCalm.y);
+            }
+            m *= VOL_EROSION;
+            d = saturate((d - m) / (1.0 - m));
+        }
+        if (d > 0.002)
+        {
+            float sig = d * sigma;
+            float tau = 0.0;
+            [unroll]
+            for (int j = 0; j < 5; j++)
+            {
+                float seg = j == 0 ? 40.0 : j == 1 ? 70.0 : j == 2 ? 130.0 : j == 3 ? 240.0 : 450.0;
+                float mid = j == 0 ? 20.0 : j == 1 ? 75.0 : j == 2 ? 175.0 : j == 3 ? 360.0 : 705.0;
+                float3 q = pw + L * mid;
+                float altq = length(q) - 6360e3;
+                float2 xzq = xz + L.xz * mid;
+                float hq;
+                tau += VolDensity(c, altq, VolShapeCalm(xzq, altq, max(_PSXVolCalm.w, soft)), hq) * seg;
+            }
+            tau *= sigma;
+            // as bright where the light falls as before (1, 0.5 and 0.25 of the three octaves), but the light goes on
+            // further into the heap: a hollow is a shade darker than its rim, not a hole in it
+            float e = 0.55 * ph0 * exp(-tau) + 0.65 * ph1 * exp(-tau * 0.25) + 0.55 * ph2 * exp(-tau * 0.06);
+            float powder = 1.0 - exp(-sig * 300.0);
+            e *= lerp(powder, 1.0, saturate(cosT * 0.25 + 0.75));
+            float h = saturate(hf);
+            float ambTop = lerp(0.42, 1.0, h) * (0.5 + 0.5 / (1.0 + tau * 0.12));
+            float ambBot = (1.0 - h) * (1.0 - h);
+            float dT = exp(-sig * ds);
+            float w = T * (1.0 - dT) * exp(-t * (1.0 / VOL_AERIAL));
+            acc += w * float4(e, ambTop, ambBot, 1.0);
+            T *= dT;
+        }
+        t += ds;
+    }
+    return float4(acc.rgb, 1.0 - acc.a);
+}
+
+/// How far the cloud along dir is (VolSeenRange): the same body at half the steps, no light, no billows.
+float2 VolMarchRange(float3 dir)
+{
+    float3 o = float3(0.0, 6360e3 + VOL_EYE_ALT, 0.0);
+    dir.y = max(dir.y, 0.0);
+    float lo = _PSXVolSlab.x - 330.0;
+    float hi = max(_PSXVolSlab.x + 170.0 + _PSXVolSlab.y, _PSXVolSlab.x + _PSXVolSlab.z + 80.0);
+    float t0 = AtmoRaySphere(o, dir, 6360e3 + lo).y;
+    float t1 = AtmoRaySphere(o, dir, 6360e3 + hi).y;
+    if (t0 > VOL_MAX_T) return 0.0;
+    float tEnd = min(min(t1, t0 + _PSXVolSteps.z), VOL_MAX_T);
+    float ds = (tEnd - t0) / 24.0;
+    float t = t0 + ds * 0.5, T = 1.0;
+    float2 acc = 0.0;
+    [loop]
+    for (int i = 0; i < 24; i++)
+    {
+        if (T < 0.02) break;
+        float alt = length(o + dir * t) - 6360e3;
+        float2 xz = _PSXVolEye.xz + dir.xz * t;
+        VolColumn c = VolColumnAt(xz);
+        float hf;
+        float d = VolDensity(c, alt, VolShapeCalm(xz, alt, 2.5), hf);
+        float dT = exp(-d * VOL_SIGMA * ds);
+        float w = T * (1.0 - dT);
+        acc += w * float2(1000.0 / t, 1.0);
+        T *= dT;
+        t += ds;
+    }
+    return acc;
+}
+#endif
 
 /// The cloud along dir: rgb = (light, sky above, ground below) responses,
 /// a = transmittance of what lies behind.

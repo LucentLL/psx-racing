@@ -1,0 +1,89 @@
+using System;
+using System.Collections;
+using UnityEngine;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// (clouds-1224) THE CLOUDS OVER A WHILE, in the game: the same place, day and hour under the old clouds and under CLOUDS
+    /// THAT STAND (VolumetricClouds.Calm), the owner's CLOUDS: REAL EDGES on, as he plays.
+    ///   standing: the game's own chase camera at 0, 2, 10 and 60 s, and a pause (two pictures half a second apart, compared)
+    ///   the car's paint: a close look at the bonnet, 0 and 6 s
+    ///   driving: the camera along the road at PSX_WLCLOUD_SPEED m/s (45), 0, 0.5, 1 and 2 s
+    /// PSX_WLSHOTS_STATES=clouds PSX_WLSHOTS_CITY=i77 PSX_WLSHOTS_HOUR=4 PSX_CLOUD_DAY=168 PSX_WLCLOUD_LOOKS=old,new
+    /// </summary>
+    public partial class WeatherLayerShotsRunner
+    {
+        IEnumerator Clouds(string place)
+        {
+            WeatherLayers.Separate = true;
+            RaceHandoff.Picks = new WeatherPicks(2, 1, 0, 0, 0);   // summer, partly cloudy, dry
+            bool calm0 = VolumetricClouds.Calm, fine0 = VolumetricClouds.FineEdges;
+            Vector3 f = car.transform.forward; f.y = 0f; f.Normalize();
+            Vector3 r = Vector3.Cross(Vector3.up, f), stood = car.transform.position;
+            float speed = float.Parse(WeatherLayerShots.Env("PSX_WLCLOUD_SPEED", "45"), I);
+            foreach (var raw in WeatherLayerShots.Env("PSX_WLCLOUD_LOOKS", "old,new").Split(','))
+            {
+                string look = raw.Trim();
+                VolumetricClouds.Calm = look.StartsWith("new"); VolumetricClouds.FineEdges = !look.EndsWith("plain");
+                rig.on = false;
+                RaceHandoffApplier.RefreshWorld();
+                for (int k = 0; k < 150; k++) yield return null;
+                VolumetricClouds.CloudsFor(Seasons.Now, out var cov, out var slab, out var wind);
+                Say($"  clouds {look}: calm {VolumetricClouds.Calm}, edges {VolumetricClouds.FineEdges}, running {VolumetricClouds.Active}; cover {cov.x:0.00}, kind {cov.y:0.00}, base {slab.x:0} m, tallest {slab.y:0} m, wind {wind.magnitude:0.0} m/s; sky {Seasons.Now.sky}");
+                string tag = place + "_clouds_" + look;
+                float t0 = Time.time, cpu0 = (float)VolumetricClouds.TickMsTotal; int n0 = VolumetricClouds.TickCount;
+                foreach (int s in new[] { 0, 2, 10, 60 })
+                {
+                    while (Time.time - t0 < s - 0.01f) yield return null;
+                    yield return At(default, default, 0f, false, () => Shot(tag + "_stand_" + s.ToString("00")), 0);
+                }
+                Say($"     the map's processor cost {(VolumetricClouds.TickMsTotal - cpu0) / Mathf.Max(1, VolumetricClouds.TickCount - n0):0.000} ms a frame");
+                // a pause
+                Time.timeScale = 0f;
+                for (int k = 0; k < 160; k++) yield return null;
+                Color32[] a = null, b = null;
+                yield return At(default, default, 0f, false, () => a = Pixels(), 0);
+                for (int k = 0; k < 15; k++) yield return null;
+                yield return At(default, default, 0f, false, () => b = Pixels(), 0);
+                Say("     paused, half a second apart, the upper half of the picture: " + Differ(a, b, b.Length / 2, b.Length));
+                Time.timeScale = 1f;
+                // the paint
+                Vector3 bonnet = car.transform.position + f * 1.2f + Vector3.up * 0.7f, eye = bonnet + f * 1.6f + r * 1.3f + Vector3.up * 0.9f;
+                foreach (int s in new[] { 0, 6 })
+                {
+                    yield return At(eye, Quaternion.LookRotation(bonnet - eye), 45f, true, () => Shot(tag + "_paint_" + s), 10);
+                    for (int k = 0; k < 170; k++) yield return null;
+                }
+                // on the road: the camera alone goes (the sky is what is looked at)
+                float d0 = Time.time; Vector3 from = stood + Vector3.up * 1.6f; Quaternion up = Quaternion.LookRotation(f + Vector3.up * 0.22f);
+                rig.rot = up; rig.fov = 62f; rig.on = true; int shot = 0; float[] when = { 3f, 3.5f, 4f, 5f };
+                while (shot < when.Length)
+                {
+                    float t = Time.time - d0;
+                    rig.pos = from + f * (speed * (t - 3f)) + Vector3.up * Mathf.Max(0f, t - 3f) * 2f;
+                    if (t >= when[shot] - 0.01f) { int s = Mathf.RoundToInt((when[shot] - 3f) * 10f); late = () => Shot(tag + "_drive_" + s.ToString("00")); lateWait = 0; shot++; }
+                    yield return null;
+                }
+                rig.on = false;
+            }
+            VolumetricClouds.Calm = calm0; VolumetricClouds.FineEdges = fine0;
+        }
+
+        static Color32[] Pixels()
+        {
+            int w0 = CarDotsShots.W, h0 = CarDotsShots.H; CarDotsShots.W = 960; CarDotsShots.H = 540;
+            CarDotsShots.BeforeRender = LightLookShots.QueueForest;
+            var tex = CarDotsShots.Render(Camera.main, FindAnyObjectByType<PSXCameraOutput>(), true);
+            CarDotsShots.W = w0; CarDotsShots.H = h0; CarDotsShots.BeforeRender = null;
+            var px = tex.GetPixels32(); Destroy(tex); return px;
+        }
+
+        static string Differ(Color32[] a, Color32[] b, int from, int to)
+        {
+            long s = 0; int over = 0, most = 0;
+            for (int i = from; i < to; i++) { int d = Mathf.Max(Mathf.Abs(a[i].r - b[i].r), Mathf.Abs(a[i].g - b[i].g), Mathf.Abs(a[i].b - b[i].b)); s += d; if (d > 2) over++; if (d > most) most = d; }
+            return $"mean {(double)s / (to - from):0.000} levels, over 2 levels {100.0 * over / (to - from):0.00} %, most {most}";
+        }
+    }
+}

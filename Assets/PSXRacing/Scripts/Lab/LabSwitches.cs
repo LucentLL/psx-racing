@@ -670,6 +670,14 @@ namespace PSXRacing
                 look = "Clear or partly cloudy, low over the road ahead: the heaps have a cauliflower edge and shaded billows. OLD: smooth white blobs with a soft rim.",
                 env = new[] { "PSX_CLOUDEDGE" }, members = new[] { "VolumetricClouds.FineEdges" },
             });
+            // clouds-1224: his PC140 slide 8 (VolumetricClouds.Calm, PSXVolClouds.cginc VOL_CALM)
+            Register(new LabRow
+            {
+                id = "cloudcalm", group = LabGroup.World, name = "CLOUDS: SLOW AND SOFT", when = LabWhen.Now, pcOnly = true,
+                def = () => VolumetricClouds.CalmDefault,
+                look = "Partly cloudy, best at sunset: a heap drifts across the sky as one piece, its light and shade soft, its outline another only after many minutes. OLD: small dark patches and lumps all over it, boiling as you watch, more so at speed.",
+                env = new[] { "PSX_CLOUDCALM" }, members = new[] { "VolumetricClouds.Calm" },
+            });
             // eyes 12-21: the same rule in Charlotte (FoliageLook.InCity)
             Register(new LabRow
             {

@@ -92,6 +92,35 @@ namespace PSXRacing
             Shader.SetGlobalVector(idFine, go ? new Vector4(1f, 26f, 0.243f, 0.765f) : Vector4.zero);
         }
 
+        /// <summary>
+        /// (clouds-1224, LAB "cloudcalm") CLOUDS THAT STAND. The owner, 12-24: "Clouds are too...detailed? I see individual shadows
+        /// and clouds actively bubbling. It is rare to see on real clouds, and much slower/subtler." A heap drifts as one
+        /// piece and changes over a quarter of an hour; its inner light and dark is soft (PSXVolClouds.cginc VOL_CALM says
+        /// what boiled). PSX_CLOUDCALM=0 / 1.
+        /// </summary>
+        public const bool CalmDefault = true;
+        public static bool Calm { get => calm; set { if (calm == value) return; calm = value; PushCalm(); reset = true; } }
+        static bool calm = System.Environment.GetEnvironmentVariable("PSX_CLOUDCALM") is string c && c.Length > 0 ? c == "1" : CalmDefault;
+        /// <summary>How fast a calm cloud climbs through its noise (m/s).</summary>
+        static float CalmRise = 0.07f;
+        /// <summary>The share of a fresh march a texel takes once it has had its first turns (before: an even mean of them).</summary>
+        static float CalmBlend = 0.10f;
+        /// <summary>How much the billows bite, the body's softness and the light's (mips of the noise): _PSXVolCalm.</summary>
+        static float CalmBite = 0.5f, CalmBody = 1.0f, CalmLight = 2.0f;
+        static readonly int idCalm = Shader.PropertyToID("_PSXVolCalm"), idHere = Shader.PropertyToID("_PSXVolHere"), idRange = Shader.PropertyToID("_PSXVolRange");
+        static void PushCalm()
+        {
+            Shader.SetGlobalVector(idCalm, calm ? new Vector4(1f, CalmBite, CalmBody, CalmLight) : Vector4.zero);
+            Shader.SetGlobalVector(idHere, Vector4.zero);
+        }
+        const int RangeW = 256, RangeH = 64;
+        static RenderTexture range;
+        static UnityEngine.Rendering.CommandBuffer cbRange;
+        /// <summary>Where the calm map stands: the eye and the wind's way when its turn of sixteen frames began.</summary>
+        static Vector3 placeEye;
+        static Vector2 placeWind;
+        static int turns;
+
         static Material mat;
         static Texture3D shape, detail;
         static Texture2D weather;
@@ -166,6 +195,10 @@ namespace PSXRacing
                 mapA = MakeRT(MapW, MapH, "VolCloudMapA");
                 mapB = MakeRT(MapW, MapH, "VolCloudMapB");
                 compact = MakeRT(MapW / 4, MapH / 4, "VolCloudFresh");
+                range = MakeRT(RangeW, RangeH, "VolCloudRange", RenderTextureFormat.RGHalf);
+                Shader.SetGlobalTexture(idRange, range);
+                cbRange = new UnityEngine.Rendering.CommandBuffer { name = "VolClouds range" };
+                cbRange.Blit((Texture)null, range, mat, 2);
                 mat.SetTexture("_PSXVolFresh", compact);
                 mat.SetVector(idSize, new Vector4(MapW, MapH, 1f / MapW, 1f / MapH));
                 mat.SetVector(idSteps, new Vector4(Steps, 30f, 18000f, 1f));
@@ -180,13 +213,14 @@ namespace PSXRacing
         {
             var ta = Resources.Load<TextAsset>(path);
             if (ta == null) return null;
-            var t = new Texture3D(n, n, n, TextureFormat.R8, false)
+            // (with its mips: CLOUDS THAT STAND read the noise softened; the old march asks for the first level only)
+            var t = new Texture3D(n, n, n, TextureFormat.R8, true)
             {
-                wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear,
                 hideFlags = HideFlags.HideAndDontSave, name = name,
             };
             t.SetPixelData(ta.GetData<byte>(), 0);
-            t.Apply(false, true);
+            t.Apply(true, true);
             Resources.UnloadAsset(ta);
             return t;
         }
@@ -200,9 +234,9 @@ namespace PSXRacing
             return cb;
         }
 
-        static RenderTexture MakeRT(int w, int h, string name)
+        static RenderTexture MakeRT(int w, int h, string name, RenderTextureFormat format = RenderTextureFormat.ARGBHalf)
         {
-            var rt = new RenderTexture(w, h, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear)
+            var rt = new RenderTexture(w, h, 0, format, RenderTextureReadWrite.Linear)
             {
                 useMipMap = false, autoGenerateMips = false, filterMode = FilterMode.Bilinear,
                 wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp,
@@ -217,8 +251,9 @@ namespace PSXRacing
             if (mapA != null) { mapA.Release(); Object.DestroyImmediate(mapA); mapA = null; }
             if (mapB != null) { mapB.Release(); Object.DestroyImmediate(mapB); mapB = null; }
             if (compact != null) { compact.Release(); Object.DestroyImmediate(compact); compact = null; }
-            cbIntoA?.Release(); cbIntoB?.Release();
-            cbIntoA = cbIntoB = null;
+            if (range != null) { range.Release(); Object.DestroyImmediate(range); range = null; }
+            cbIntoA?.Release(); cbIntoB?.Release(); cbRange?.Release();
+            cbIntoA = cbIntoB = cbRange = null;
         }
 
         // ---- the day's clouds ---------------------------------------------
@@ -313,7 +348,7 @@ namespace PSXRacing
             Shader.SetGlobalVector(idSlab, slab);
             Shader.SetGlobalVector(idLight, lightDir.normalized);
             Shader.SetGlobalFloat(idOn, 1f);
-            PushFine();
+            PushFine(); PushCalm();
             Active = true;
             reset = true;
             Step(EyeNow(), 0f, true);
@@ -348,7 +383,7 @@ namespace PSXRacing
         {
             if (!Active || Paused) return;
             // a pause: the wind stands, and marching on would only turn the jitter over (its grain crawled)
-            if (PictureClock.Standing && PictureClock.HoldClouds && !reset && sinceReset >= 32) return;
+            if (PictureClock.Standing && PictureClock.HoldClouds && !reset && sinceReset >= (calm ? 96 : 32)) return;
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             if (!Ensure()) { Off(); return; }
             // the wind by the race's clock: a replay goes back to the sky the moment had (a jump marches it afresh)
@@ -370,7 +405,7 @@ namespace PSXRacing
         {
             if (!Active || !Ensure()) return;
             reset = true;
-            for (int i = 0; i < 48; i++) Step(eye, 0f, true);
+            for (int i = 0; i < (calm ? 192 : 48); i++) Step(eye, 0f, true);
         }
 
         /// <summary>A tool's drive (edit mode): <paramref name="frames"/>
@@ -420,8 +455,44 @@ namespace PSXRacing
             RenderTexture.active = was;
         }
 
+        /// <summary>
+        /// One frame of CLOUDS THAT STAND. The map belongs to one place for a turn of sixteen frames: all its texels are
+        /// marched from there, the fetch leans to where the eye has come since (_PSXVolHere). The next turn begins at the
+        /// eye's new place; there, once, the history is carried over by the cloud's own range.
+        /// </summary>
+        static void StepCalm(Vector3 eye, float dt)
+        {
+            if (!haveEye) { lastEye = eye; haveEye = true; reset = true; }
+            if ((eye - lastEye).sqrMagnitude > 250f * 250f) reset = true;
+            wind += windVel * dt;
+            rise += CalmRise * dt;
+            Vector3 move = Vector3.zero;
+            frame = reset ? 0 : frame + 1;
+            if (reset || (frame & 15) == 0)
+            {
+                turns = reset ? 0 : turns + 1;
+                if (!reset) move = new Vector3(eye.x - placeEye.x + wind.x - placeWind.x, 0f, eye.z - placeEye.z + wind.y - placeWind.y);
+                placeEye = eye; placeWind = wind;
+                mat.SetVector(idWind, new Vector4(wind.x, wind.y, rise, turns));
+                Shader.SetGlobalVector(idEye, new Vector4(eye.x, eye.y, eye.z, 0f));
+                Graphics.ExecuteCommandBuffer(cbRange);
+            }
+            var ph = Order[frame & 15];
+            // the first turns count alike, so that a fresh sky stands after a few of them; then each new march is a tenth
+            mat.SetVector(idPhase, new Vector4(ph.x, ph.y, 0f, Mathf.Max(CalmBlend, 1f / (turns + 1f))));
+            mat.SetVector(idMove, new Vector4(move.x, 0f, move.z, reset ? 1f : 0f));
+            Shader.SetGlobalVector(idHere, new Vector4(eye.x - placeEye.x + wind.x - placeWind.x, 0f, eye.z - placeEye.z + wind.y - placeWind.y, 1f));
+            if (fineEdges) Shader.SetGlobalVector(idDrift, new Vector4(placeEye.x + placeWind.x, rise, placeEye.z + placeWind.y, 0f));
+            Graphics.ExecuteCommandBuffer(aCurrent ? cbIntoB : cbIntoA);
+            aCurrent = !aCurrent;
+            sinceReset = reset ? 0 : sinceReset + 1;
+            reset = false;
+            lastEye = eye;
+        }
+
         static void Step(Vector3 eye, float dt, bool jitter)
         {
+            if (calm) { StepCalm(eye, dt); return; }
             if (!haveEye) { lastEye = eye; haveEye = true; reset = true; }
             Vector3 move = eye - lastEye;
             if (move.sqrMagnitude > 250f * 250f) { reset = true; move = Vector3.zero; }
