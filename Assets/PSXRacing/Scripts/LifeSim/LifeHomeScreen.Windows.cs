@@ -333,33 +333,140 @@ namespace PSXRacing.LifeSim
                 body = pcStartRoot;
                 try { PcDeskStart(H); } finally { body = page; }
             }
+            PcNoteDraw(H);
         }
 
-        /// <summary>A notice on the desk: a small message box over the clock, solid, so no word of it stands on another word.</summary>
+        // =================== a notice ===================
+
+        /// <summary>Notices not read yet, oldest first. The first one waits as a blinking sign in the task bar, beside the
+        /// phone; its small window opens by itself only while the desk's lower right corner is free, else when the player
+        /// presses the sign or walks the cursor to it (the coordinator, 12-24: it must not cover a window). It never takes
+        /// the cursor.</summary>
+        readonly List<string> pcNotes = new List<string>();
+        /// <summary>0 it waits, 1 open by itself, 2 pressed open, 3 open while the cursor stands on the sign.</summary>
+        int pcNoteUp;
+        float pcNoteEnds, pcIconsRight, pcBinLeft;
+        bool pcNoteDirty, pcNoteOn;
+        Image pcNoteSign;
+        RectTransform pcNoteRoot;
+        /// <summary>The corner it needs: its own box and all to the right of it.</summary>
+        Rect pcNoteR;
+        static Color PcNoteLit => PcNight ? new Color(0.62f, 0.50f, 0.12f, 1f) : new Color(1f, 0.84f, 0.36f, 1f);
+        static bool PointerHeld => (Mouse.current != null && Mouse.current.leftButton.isPressed) || (Touchscreen.current != null && Touchscreen.current.primaryTouch.press.isPressed);
+
         void PcNotice(string msg)
         {
-            float most = Mathf.Min(620f, MenuKit.HalfWidth * 2f - 32f), w = Mathf.Min(most, Mathf.Ceil(EvTextW(msg, 20, true)) + 84f);   // (42 of it for its own X)
-            var box = MenuKit.Rect(canvas.transform, "Toast", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-6f, PcTaskH + 6f), new Vector2(w, 50f), PcFace);
-            box.GetComponent<Image>().raycastTarget = false;
-            FpsOverlay.MayStandAtTop(box);
-            statusText = MenuKit.Para(box, msg, 20, new Vector2(0.5f, 1f), new Vector2(-w * 0.5f + 26f, -12f), out float h, TextAnchor.UpperLeft, PcInk, w - 78f, true);
-            statusText.raycastTarget = false;
-            var ol = statusText.GetComponent<Outline>();
-            if (ol != null) ol.enabled = false;
-            box.sizeDelta = new Vector2(w, h + 24f);
-            var mark = MenuKit.Rect(box, "PcNoticeMark", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(9f, 0f), new Vector2(7f, h + 8f), PcNavy);
-            mark.GetComponent<Image>().raycastTarget = false;
-            PcBevel(box, true, 3f);
-            // its own X: a press puts it away before its time (not a stop of the pad's: it goes by itself)
-            var x = MenuKit.Button(box, "", new Vector2(1f, 0.5f), new Vector2(-6f, 0f), new Vector2(36f, 34f), () => { toastExpires = 0f; TickToast(); }, 20, PcFace);
-            x.gameObject.name = "Btn_notice_x";
-            var xn = x.navigation; xn.mode = Navigation.Mode.None; x.navigation = xn;
-            var xe = x.transform.Find("Edge");
-            if (xe != null) xe.gameObject.SetActive(false);
-            PcBevel((RectTransform)x.transform, true);
-            float xs = Pix16(30f) * 10f / 16f;
-            PixImage(x.transform, "w_close", -xs * 0.5f, -(34f - xs) * 0.5f, xs).color = PcInk;
-            toastExpires = Time.unscaledTime + ToastSeconds;
+            if (pcNoteUp == 1 && pcNotes.Count > 0) { pcNotes.RemoveAt(0); pcNoteUp = 0; }   // (it has been up: the new one takes its place)
+            if (!pcNotes.Contains(msg)) pcNotes.Add(msg);
+            while (pcNotes.Count > 3) pcNotes.RemoveAt(pcNoteUp > 0 ? 1 : 0);
+            pcNoteDirty = true;
+            if (!Application.isPlaying && pcDeskUp) Rebuild();   // (the preview tools have no next frame)
+        }
+
+        /// <summary>The first notice is done with: its window and its sign go.</summary>
+        void PcNoteRead()
+        {
+            if (pcNotes.Count > 0) pcNotes.RemoveAt(0);
+            pcNoteUp = 0;
+            pcNoteDirty = true;
+            if (pcNoteRoot != null) pcNoteRoot.gameObject.SetActive(false);
+        }
+
+        void PcNotePress()
+        {
+            if (pcNoteUp > 0) { PcNoteRead(); return; }
+            pcNoteUp = 2;
+            pcNoteDirty = true;
+        }
+
+        /// <summary>No window, menu or dialogue stands in the notice's corner of the desk.</summary>
+        bool PcNoteFree()
+        {
+            if (PcDialling || pcStart) return false;
+            foreach (var k in pcWins)
+            {
+                if (k.min) continue;
+                if (k.max || pcCompact) return false;
+                var by = k.root != null ? k.root.anchoredPosition : Vector2.zero;
+                float l = k.l + by.x, t = k.t + by.y, h = k.drawn > 0f ? k.drawn : k.h;
+                if (l < pcNoteR.xMax + 4f && l + k.w > pcNoteR.x - 4f && t > pcNoteR.y - pcNoteR.height - 4f && t - h < pcNoteR.y + 4f) return false;
+            }
+            return true;
+        }
+
+        /// <summary>The notice's small window, the desk's last layer: left of the Scrap Bin, above the task bar.</summary>
+        void PcNoteDraw(float H)
+        {
+            // (pressed open, and the player has done something else since: read)
+            if (pcNoteUp == 2 && !pcNoteDirty && Application.isPlaying && pcNotes.Count > 0) { PcNoteRead(); return; }
+            pcNoteDirty = false;
+            pcNoteRoot = null;
+            if (pcNotes.Count == 0) { pcNoteUp = 0; return; }
+            string msg = pcNotes[0];
+            float right = pcBinLeft - 8f, most = Mathf.Min(620f, right - pcIconsRight - 8f), w = Mathf.Min(most, Mathf.Ceil(EvTextW(msg, 20, true)) + 84f), left = right - w;
+            pcNoteRoot = PcLayer("PcNote");
+            var page = body;
+            body = pcNoteRoot;
+            try
+            {
+                var box = PcRect(body, "PcWindow", left, 0f, w, 50f, PcFace);
+                box.GetComponent<Image>().raycastTarget = true;
+                var t = MenuKit.Para(body, msg, 20, new Vector2(0.5f, 1f), new Vector2(left + 26f, 0f), out float th, TextAnchor.UpperLeft, PcInk, w - 78f, true);
+                t.raycastTarget = false;
+                var ol = t.GetComponent<Outline>();
+                if (ol != null) ol.enabled = false;
+                float h = Mathf.Max(48f, th + 24f), top = -(H - 6f - h);
+                box.sizeDelta = new Vector2(w, h);
+                box.anchoredPosition = new Vector2(left, top);
+                t.rectTransform.anchoredPosition += new Vector2(0f, top - (h - th) * 0.5f);
+                PcRect(body, "PcNoteMark", left + 9f, top - 8f, 7f, h - 16f, PcNavy);
+                PcBevel(box, true, 3f);
+                // its own X (no stop of the pad's: the cursor closes it by leaving the sign, or with A on it)
+                var x = PcGlyph("w_close", left + w - 42f, top - (h - 34f) * 0.5f, 36f, 34f, PcNoteRead);
+                x.gameObject.name = "Btn_notice_x";
+                var xn = x.navigation; xn.mode = Navigation.Mode.None; x.navigation = xn;
+                pcNoteR = new Rect(left, top, pcDeskR.x + pcDeskR.width - left, h);
+            }
+            finally { body = page; }
+            if (pcNoteUp >= 2) return;
+            if (!PcNoteFree()) { KillNow(pcNoteRoot); pcNoteRoot = null; pcNoteUp = 0; return; }
+            if (pcNoteUp == 0) { pcNoteUp = 1; pcNoteEnds = Time.unscaledTime + ToastSeconds; }
+        }
+
+        /// <summary>Every frame on the desk: the sign blinks, the cursor on it opens the notice, its time runs out. True when
+        /// the page was drawn anew.</summary>
+        bool PcNoteTick()
+        {
+            if (pcNotes.Count > 0)
+            {
+                if (pcNoteSign != null) pcNoteSign.color = pcNoteUp > 0 || Mathf.Repeat(Time.unscaledTime, 1.1f) < 0.6f ? PcNoteLit : PcFace;
+                var es = UnityEngine.EventSystems.EventSystem.current;
+                var sel = es != null ? es.currentSelectedGameObject : null;
+                if (sel != null && pcNoteSign != null && (sel == pcNoteSign.gameObject) != pcNoteOn)
+                {
+                    pcNoteOn = !pcNoteOn;
+                    if (pcNoteOn && pcNoteUp < 2 && !PointerHeld) { pcNoteUp = 3; pcNoteDirty = true; }   // (a pointer's press opens it by its click)
+                    else if (!pcNoteOn && pcNoteUp == 3) PcNoteRead();
+                }
+                if (pcNoteUp == 1 && Time.unscaledTime > pcNoteEnds) PcNoteRead();
+                else if (pcNoteUp == 1 && pcNoteRoot != null && !PcNoteFree()) { pcNoteRoot.gameObject.SetActive(false); pcNoteUp = 0; pcNoteDirty = true; }   // a window is dragged into the corner
+            }
+            else pcNoteOn = false;
+            if (!pcNoteDirty || PointerHeld || pcStickWin != null || trkHeld) return false;
+            Rebuild();
+            return true;
+        }
+
+        /// <summary>The player left the desk: what was not read is told by the house, one after the other.</summary>
+        void PcNoteLeave()
+        {
+            if (pcNotes.Count == 0) return;
+            if (pcNoteUp > 0) { pcNotes.RemoveAt(0); pcNoteUp = 0; }
+            pcNoteOn = pcNoteDirty = false;
+            if (pcNotes.Count == 0 || statusText != null || canvas == null) return;
+            string m = pcNotes[0];
+            pcNotes.RemoveAt(0);
+            Toast(m);
         }
 
         /// <summary>An empty sheet over the page with the page's own coordinates (x from the middle, y down from the top).</summary>
@@ -581,7 +688,9 @@ namespace PSXRacing.LifeSim
                 Relayout();
                 return true;
             }
-            if (!PcDeskOn || tab != "computer" || PcDialling) return false;
+            if (!PcDeskOn || tab != "computer") { PcNoteLeave(); return false; }
+            if (PcDialling) return false;
+            if (PcNoteTick()) return true;
             TrackTick();
             var pad = Gamepad.current;
             var kb = Keyboard.current;
@@ -722,6 +831,8 @@ namespace PSXRacing.LifeSim
             for (int i = 0; i < progs.Count; i++)
                 PcDeskIcon(progs[i], pcDeskR.x + 2f + (i / rows) * (cellW + 6f), -8f - (i % rows) * (cellH + 8f), cellW, cellH, icon);
             int thrown = S.binned != null ? S.binned.Count : 0;
+            pcIconsRight = pcDeskR.x + 2f + ((progs.Count - 1) / rows) * (cellW + 6f) + cellW;
+            pcBinLeft = pcDeskR.x + pcDeskR.width - cellW - 2f;
             PcDeskIcon(new PcProgram { id = "bin", label = "Scrap Bin", run = () => PcOpenOwn("bin") },
                 pcDeskR.x + pcDeskR.width - cellW - 2f, -(H - cellH - 8f), cellW, cellH, icon, thrown > 0 ? "bin" : "bin0");
         }
@@ -806,25 +917,50 @@ namespace PSXRacing.LifeSim
             string clock = PcClock(), money = deviceLayout || pcCompact ? MenuKit.Money(S.money) : "";
             if (tasks.Count > 4 && !pcCompact) clock = TimeOfDay.At(TimeOfDay.ForSlot(S.slotIndex, S.day)).clock;
             float cw = Mathf.Ceil(EvTextW(clock, 20, false)) + 6f, mw = money.Length > 0 ? Mathf.Ceil(EvTextW(money, 20, false)) + 6f : 0f;
-            float trayW = 10f + (mw > 0f ? mw + 12f : 0f) + (PcOnline ? ic + 10f : 0f) + cw + 6f;
+            float trayW = 10f + (mw > 0f ? mw + 12f : 0f) + (PcOnline ? ic + 10f : 0f) + (pcNotes.Count > 0 ? ic + 20f : 0f) + cw + 6f;
             var tray = Cell("PcTray", full - 4f - trayW, trayW, false, null, out _);
             float tx = 10f;
             if (mw > 0f) { Word(tray, money, tx, mw, false).gameObject.name = "PcMoney"; tx += mw + 12f; }
             if (PcOnline) { Pic(tray, "lol16", tx); tx += ic + 10f; }
+            pcNoteSign = null;
+            Button sign = null;
+            if (pcNotes.Count > 0)   // a notice waits: the sign beside the phone
+            {
+                var srt = MenuKit.Rect(tray, "Btn_note", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(tx - 2f, 0f), new Vector2(ic + 12f, ch - 4f), PcNoteLit);
+                pcNoteSign = srt.GetComponent<Image>();
+                pcNoteSign.raycastTarget = true;
+                pcNoteSign.raycastPadding = new Vector4(-4f, -6f, -4f, -6f);
+                sign = srt.gameObject.AddComponent<Button>();
+                sign.targetGraphic = pcNoteSign;
+                var sc = sign.colors;
+                sc.selectedColor = new Color(1.30f, 1.10f, 0.70f); sc.fadeDuration = 0f;
+                sign.colors = sc;
+                sign.onClick.AddListener(PcNotePress);
+                PixImage(srt, "note16", 6f - srt.sizeDelta.x * 0.5f, -(ch - 4f - ic) * 0.5f, ic);
+                tx += ic + 20f;
+            }
             Word(tray, clock, tx, cw, false).gameObject.name = "PcClock";
 
             // one button a program that is open; the front one is pressed in
             float x0 = 4f + 108f + 8f, room = full - 4f - trayW - 8f - x0;
             if (tasks.Count > 0)
             {
-                float bw = Mathf.Min(196f, (room - 4f * (tasks.Count - 1)) / tasks.Count);
+                float even = Mathf.Min(196f, (room - 4f * (tasks.Count - 1)) / tasks.Count), chrome = 7f + ic + 6f + 5f;
+                // a crowded bar: each button as wide as its short word needs, and what is left over shared out
+                var need = tasks.ConvertAll(k => chrome + 3f + 0.87f * Mathf.Min(EvTextW(k.title, 20, true), EvTextW(PcTaskShort(k), 20, true)));
+                float sum = 0f, at = x0;
+                foreach (float n in need) sum += n;
+                float over = (room - 4f * (tasks.Count - 1) - sum) / tasks.Count;
+                bool crowded = over >= 0f && tasks.Exists(k => EvTextW(k.title, 20, true) * 0.86f > even - chrome);
                 for (int i = 0; i < tasks.Count; i++)
                 {
                     var w = tasks[i];
+                    float bw = crowded ? Mathf.Min(196f, need[i] + over) : even;
                     bool front = PcSame(w, pcLive) && !PcDialling;
-                    var c = Cell("Btn_task_" + w.key, x0 + i * (bw + 4f), bw, !front, () => { if (PcSame(w, pcLive) && !pcStart) PcMinimise(w); else PcFocus(w); }, out var b);
+                    var c = Cell("Btn_task_" + w.key, at, bw, !front, () => { if (PcSame(w, pcLive) && !pcStart) PcMinimise(w); else PcFocus(w); }, out var b);
                     pcTaskKeys.Add(b);
-                    float wordW = bw - 7f - ic - 6f - 5f;
+                    at += bw + 4f;
+                    float wordW = bw - chrome;
                     string label = PcTaskWord(w, wordW);
                     Pic(c, w.icon, label.Length > 0 ? 7f : (bw - ic) * 0.5f);
                     if (label.Length > 0) FitNoCut(Word(c, label, 7f + ic + 6f, wordW, front), wordW);
@@ -837,6 +973,7 @@ namespace PSXRacing.LifeSim
                 if (hol != null) hol.enabled = false;
                 if (hint.preferredWidth > room - 8f) hint.gameObject.SetActive(false);
             }
+            if (sign != null) pcTaskKeys.Add(sign);
         }
 
         /// <summary>A program's one short word, for a crowded task bar.</summary>

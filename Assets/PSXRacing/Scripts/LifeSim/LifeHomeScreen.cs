@@ -1656,6 +1656,7 @@ namespace PSXRacing.LifeSim
             navTab = null;
             if (body == null) return;
             var cur = MenuNav.Selected(body);
+            if (cur == null && pcDeskUp && pcTaskbar != null) cur = MenuNav.Selected(pcTaskbar);   // desktop-1224: the computer's task bar is a part of its page
             if (cur == null) return;      // on a tab, or on nothing
             navName = cur.gameObject.name;
             navIndex = NavRows().IndexOf(cur);
@@ -8367,7 +8368,7 @@ namespace PSXRacing.LifeSim
                 LifeRules.lastEngineJobDone = null;
             }
             if (statusText != null) Destroy(statusText.transform.parent.gameObject);
-            if (PcDeskOn && tab == "computer") { PcNotice(msg); return; }   // desktop-1224: a message box of the desk's own
+            if (PcDeskOn && tab == "computer") { PcNotice(msg); return; }   // desktop-1224: a sign in the desk's task bar
             // THE HOUSE MENU's phone keeps HANG UP and BACK TO THE WEB PAGE at the
             // page's foot (round COMPUTER 2): the toast stands in the header there,
             // clear of every control. And a toast never takes a click, on any page.

@@ -204,6 +204,45 @@ namespace PSXRacing.EditorTools
                 (noPad.Count > 0 ? "the pad does not reach " + string.Join(", ", noPad.Take(8).ToArray()) + " " : "") + (noHit.Count > 0 ? "covered: " + string.Join(", ", noHit.Take(8).ToArray()) : ""));
         }
 
+        /// <summary>A notice: open by itself on a free corner, a sign as soon as a window stands there, read with pad and mouse,
+        /// and told by the house when the player leaves.</summary>
+        IEnumerator Notices()
+        {
+            DeskShots.Say("-- notices");
+            Call("PcShutDown"); yield return Frames(4);
+            Set("tab", "computer"); Call("Rebuild"); yield return Frames(4);
+            string was = Sel();
+            Call("Toast", "CHECK ONE: on the empty desk."); yield return Frames(8);
+            Ok(Find("PcNote") != null && Find("Btn_note") != null, "the corner is free: it opens by itself, its sign beside the phone");
+            Ok(Sel() == was, "it does not take the cursor", was + " -> " + Sel());
+            Call("OpenSite", Places.ById("dealer")); yield return Frames(8);
+            Ok(Up() == "site:dealer" && Find("PcNote") == null && Find("Btn_note") != null, "a window comes there: the notice gives way and waits as a sign", Up());
+            was = Sel();
+            yield return new WaitForSecondsRealtime(5f);
+            Ok(Find("PcNote") == null && Find("Btn_note") != null && Sel() == was, "five seconds on it still waits, the cursor where it was", Sel());
+            int n = -1;
+            yield return PadTo("Btn_note", v => n = v); yield return Frames(6);
+            Ok(n >= 0 && Find("PcNote") != null && Sel() == "Btn_note", "the pad's cursor on the sign opens it", n + " presses, on " + Sel());
+            n = -1;
+            yield return PadTo("Btn_task_site:dealer", v => n = v); yield return Frames(6);
+            Ok(n >= 0 && Find("PcNote") == null && Find("Btn_note") == null && Sel() == "Btn_task_site:dealer", "the cursor moves on: read, the sign is gone, the cursor stays", Sel());
+            Call("Toast", "CHECK TWO: by the mouse."); yield return Frames(8);
+            yield return Click(Find("Btn_note")); yield return Frames(4);
+            Ok(Find("PcNote") != null, "a click on the sign opens it");
+            yield return Click(Find("Btn_notice_x")); yield return Frames(4);
+            Ok(Find("PcNote") == null && Find("Btn_note") == null && Up() == "site:dealer", "a click on its X: gone, the window as it was", Up());
+            Call("Toast", "CHECK THREE: then the desk is cleared."); yield return Frames(8);
+            Call("PcShowDesk"); yield return Frames(8);
+            Ok(Find("PcNote") != null, "the windows put away: it opens by itself");
+            yield return new WaitForSecondsRealtime(5f); yield return Frames(4);
+            Ok(Find("PcNote") == null && Find("Btn_note") == null, "its time is up: window and sign are gone");
+            Call("OpenSite", Places.ById("dealer")); yield return Frames(8);
+            Call("Toast", "CHECK FOUR: not read at the computer."); yield return Frames(8);
+            Call("PcShutDown"); yield return Frames(6);
+            Ok(Get<string>("tab") == "main" && TextUp(t => t.StartsWith("CHECK FOUR")), "the player leaves without reading it: the house tells it", Get<string>("tab"));
+            Set("tab", "computer"); Call("Rebuild"); yield return Frames(4);
+        }
+
         static Vector2 At(GameObject go, float fx = 0.5f, float fy = 0.5f)
         {
             Canvas.ForceUpdateCanvases();
@@ -392,7 +431,7 @@ namespace PSXRacing.EditorTools
             yield return Frames(4);
             string id = next.StartsWith("Btn_trk_") ? next.Substring(8) : "";
             int picked = TrackCatalog.IndexOf(id);
-            Ok(picked >= 0 && TextUp(t => Dash(t) == "Picture:  " + Dash(TrackCatalog.At(picked).name)), "A: its picture and its shape", id);
+            Ok(picked >= 0 && TextUp(t => Dash(t).Replace("Picture:  ", "") == Dash(TrackCatalog.At(picked).name)), "A: its picture and its shape", id);
             Ok(S.trackIndex == index0, "looking at a road changes nothing in the career");
             Ok(Sel() == next, "the cursor stays on the road", Sel());
             foreach (int k in new[] { 1, 2, 3, 4, 0 })   // (the kind that is open is no stop of the pad)
@@ -537,6 +576,7 @@ namespace PSXRacing.EditorTools
             PcWindows.On = true;
             yield return Frames(6);
             Ok(Find("Btn_icon_mine") != null, "ON: the desktop again");
+            yield return Notices();
 
             DeskShots.Say("-- on the modelled CRT");
             Call("PcShutDown");   // (the windows the pointer's part left open)
@@ -595,6 +635,17 @@ namespace PSXRacing.EditorTools
             yield return Tap(OnGlass("trk:list", "Btn_trk_UptownLoop", 0.5f));
             Ok(TextUp(t => Dash(t) == "Picture:  " + Dash(TrackCatalog.At(TrackCatalog.IndexOf("UptownLoop")).name)), "a tap on CITY and on a road: its picture");
             Picture(stage, "play_tracks_tapped");
+            Call("Toast", "CHECK: a notice while Track Files is open.");
+            yield return Frames(8);
+            Ok(Find("PcNote") == null && Find("Btn_note") != null, "a notice waits as a sign in the task bar, over no window", Up());
+            Picture(stage, "play_note_waits");
+            yield return Tap(OnGlass(null, "Btn_note", 0.5f));
+            yield return Frames(4);
+            Ok(Find("PcNote") != null, "a tap on the sign opens it");
+            Picture(stage, "play_note_open");
+            yield return Tap(OnGlass(null, "Btn_notice_x", 0.5f));
+            yield return Frames(4);
+            Ok(Find("PcNote") == null && Find("Btn_note") == null, "a tap on its X: window and sign are gone");
             float yaw0 = (float)typeof(LifeHomeScreen).GetField("trkYaw", Inst | BindingFlags.Static).GetValue(null);
             yield return PointerDrag(true, OnGlass("trk:map", "TrkShape", 0.2f), OnGlass("trk:map", "TrkShape", 0.8f));
             float yaw1 = (float)typeof(LifeHomeScreen).GetField("trkYaw", Inst | BindingFlags.Static).GetValue(null);

@@ -35,6 +35,7 @@ namespace PSXRacing.LifeSim
             { "tracks16", "................/.kkkkk........../.koookk........./.koooookkkkkkkk./.kooooooooooook./.kyyyyyyyyyyyyk./.kyrrryyyyyyyyk./.kyrrrydddddyyk./.kymyydddyyddyk./.kymydddyyyyyyk./.kyyyydddddyyyk./.kyyyyyyydddyyk./.kyyyyyydddyyyk./.kyyyyydddyyyyk./.kkkkkkkkkkkkkk./................" },
             { "site16", "................/..kkkkkkkkk...../..kwwwwwwwkk..../..kwwwwwwwkhk.../..kwwwkkkkkkkk../..kwwkncccneek../..kwkneennceeek./..kwkneeencneek./..kwkccccccccck./..kwkneennneenk./..kwkneencneeek./..kwwkneencnek../..kwwwkkkkkkk.../..kwwwwwwwwwwk../..kkkkkkkkkkkk../................" },
             { "sheet16", "................/...kkkkkkkk...../...kwwwwwwkk..../...kwggggwkhk.../...kwwwwwwkkkk../...kwggggggwwk../...kwwwwwwwwwk../...kwggggggwwk../...kwwwwwwwwwk../...kwgggggwwwk../...kwwwwwwwwwk../...kwggggwrrwk../...kwwwwwwrrwk../...kwwwwwwwwwk../...kkkkkkkkkkk../................" },
+            { "note16", "................/..kkkkkkkkkkkk../.kwwwwwwwwwwwwk./.kwwwwwrrwwwwwk./.kwwwwwrrwwwwwk./.kwwwwwrrwwwwwk./.kwwwwwrrwwwwwk./.kwwwwwrrwwwwwk./.kwwwwwwwwwwwwk./.kwwwwwrrwwwwwk./.kwwwwwwwwwwwwk./..kkkkwwwkkkkk../.....kwwk......./.....kwk......../.....kk........./................" },
             { "lol16", "................/................/...kkkkkkkkkk.../..krrrrrrrrrrk../.krrkkkkkkkkrrk./.krrk.kkkk.krrk./.kkkkkrrrrkkkkk./....krrrrrrk..../...krrwwwwrrk.../...krwwkkwwrk.../..krrwkwwkwrrk../..krrwwkkwwrrk../..krrrwwwwrrrk../..krrrrrrrrrrk../..kkkkkkkkkkkk../................" },
         };
 

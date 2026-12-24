@@ -114,6 +114,11 @@ namespace PSXRacing.EditorTools
                 Set(s, "pcBorn", 7);
                 Set(s, "pcView", "site"); Set(s, "pcPlace", "mechanic");
             });
+            P("note_open", s =>
+            {
+                Window(s, "site:dealer", "site", "dealer", 1); Set(s, "pcBorn", 1); Set(s, "pcView", "win"); Set(s, "pcWinKey", "mine"); Set(s, "pcNoteUp", 2);
+                ((List<string>)typeof(LifeHomeScreen).GetField("pcNotes", Inst).GetValue(s)).Add("MAIL - LANDLORD: the rent is due Friday. Pay it at the house, at the desk, before the end of the week.");
+            });
             P("map_full_size", s => { Window(s, "map", "map", "", 1, true); Set(s, "pcBorn", 1); Set(s, "pcView", "map"); });
             return list;
         }
@@ -369,13 +374,22 @@ namespace PSXRacing.EditorTools
             {
                 if (!t.gameObject.activeInHierarchy) continue;
                 string n = t.name;
-                if (!n.StartsWith("PcWin_") && n != "PcDesk" && n != "PcStart" && n != "PcDial") { if (t.GetComponentInChildren<Text>() != null) Fault(where + ": " + n + " stands on the desk outside every window"); continue; }
+                if (!n.StartsWith("PcWin_") && n != "PcDesk" && n != "PcStart" && n != "PcDial" && n != "PcNote") { if (t.GetComponentInChildren<Text>() != null) Fault(where + ": " + n + " stands on the desk outside every window"); continue; }
                 Rect frame = deskBox;
                 var f = t.Find(n == "PcStart" ? "PcStartMenu" : "PcWindow");
                 if (f != null) frame = In(body, (RectTransform)f);
                 if (n != "PcDesk" && !Inside(frame, n == "PcStart" ? Grow(deskBox, 8f) : deskBox, 1.5f)) Fault(where + ": window " + n + " " + R(frame) + " leaves the desk " + R(deskBox));
                 layers.Add(((RectTransform)t, frame));
             }
+            // a notice that opened by itself lies over no window, icon or word of the desk; the canvas has no old box
+            int noteUp = (int)typeof(LifeHomeScreen).GetField("pcNoteUp", Inst).GetValue(screen);
+            foreach (var (root, frame) in layers)
+            {
+                if (root.name != "PcNote" || noteUp >= 2) continue;
+                foreach (var (r2, f2) in layers) if (r2.name.StartsWith("PcWin_") && frame.Overlaps(f2)) Fault(where + ": the notice covers " + r2.name);
+                foreach (var t in body.GetComponentsInChildren<Text>()) if (!t.transform.IsChildOf(root) && t.isActiveAndEnabled && Glyphs(body, t, out var g) && g.Overlaps(frame)) Fault(where + ": the notice covers \"" + t.text + "\"");
+            }
+            if (GameObject.Find("Toast") != null) Fault(where + ": the house's message box stands on the desk");
             for (int k = 0; k < layers.Count; k++)
             {
                 var (root, frame) = layers[k];
