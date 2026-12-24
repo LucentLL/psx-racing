@@ -437,7 +437,9 @@ namespace PSXRacing.EditorTools
             RaceHandoff.Picks = WeatherPicks.Unpack(int.Parse(WeatherLayerShots.Env("PSX_WLSTRIP_PICKS", new WeatherPicks(2, 1, 3, -1, -1).Pack().ToString(I)), I));
             RaceHandoff.ShowerSeed = 1;
             RaceHandoffApplier.RefreshWorld(); yield return null; yield return null;
-            RaceHandoff.ShowerSeed = DrySeed(rm.path);
+            // (PSX_WLSTRIP_SEED: any drive's showers, not the driest start of three thousand)
+            RaceHandoff.ShowerSeed = uint.TryParse(WeatherLayerShots.Env("PSX_WLSTRIP_SEED", ""), out uint any) ? any : DrySeed(rm.path);
+            Say($"  strip: showers of seed {RaceHandoff.ShowerSeed}");
             RaceHandoffApplier.RefreshWorld();
             var auto = car.gameObject.AddComponent<AIDriver>();
             auto.path = rm.path; auto.skill = float.Parse(WeatherLayerShots.Env("PSX_WLSTRIP_SKILL", "0.55"), I);
