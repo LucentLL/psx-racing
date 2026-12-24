@@ -285,6 +285,24 @@ float PSXLampImage(float3 R, float3 l, float dist, float lensR, float rough)
 // A headlamp lens's radius (m) as the paint mirrors it (PSXLampImage).
 #define HEAD_LENS_R  0.09
 
+// GROUND IN THE HEADLIGHTS (leafground-1224, GroundBeam.cs, LAB "groundbeam"). A surface that carries a relief handed the beam its
+// tilted normal, and the beam's facing is nearly a step (none at N.L -0.05, all of it at 0.02): flat ground 15 m ahead stands at
+// 0.043, so every grain leaning five degrees away from the lamps was pitch black - the owner's roads were strewn with black specks.
+// Now the surface's OWN face says whether the beam reaches it, and the relief only shades it: a grain that looks at the lamp takes all
+// of it as before, one that leans away loses light softly, down to a share (y) it always keeps, reached at N.L = z.
+// x 1 = on (0: as before, to the bit). A shader whose N carries a relief says so by writing _PSXReliefFace before the walk (PSXLit);
+// one that never writes it - cars, glass, lenses, rain - compiles this away.
+float4 _PSXGroundBeam;
+static float4 _PSXReliefFace = float4(0.0, 0.0, 0.0, 0.0);   // xyz the surface's own face, w 1 = this fragment has a relief
+float PSXBeamFacing(float3 N, float3 l)
+{
+    float nl = dot(N, l);
+    if (_PSXReliefFace.w > 0.5)
+        return smoothstep(BEAM_FACE_LO, BEAM_FACE_HI, dot(_PSXReliefFace.xyz, l))
+             * lerp(_PSXGroundBeam.y, 1.0, smoothstep(_PSXGroundBeam.z, BEAM_FACE_HI, nl));
+    return smoothstep(BEAM_FACE_LO, BEAM_FACE_HI, nl);
+}
+
 /// The shared walk. facingOn 0 drops the surface's facing term (a point in
 /// the air); 2 makes it a true Lambert (the car paint: a body's panels shade
 /// by how square they stand to the lamp - the road's saturating `facing`
@@ -371,9 +389,8 @@ void PSXHeadlightsCore(float3 wpos, float3 N, float3 V, float power, float specO
             deck *= 1.0 - smoothstep(reachM + occE.x, reachM + occE.y, sqrt(ox * ox + oz * oz));
         }
 
-        float nl = dot(N, -d) / max(dist, 0.05);
-        float facing = facingOn > 1.5 ? saturate(nl)
-                     : facingOn > 0.5 ? smoothstep(BEAM_FACE_LO, BEAM_FACE_HI, nl) : 1.0;
+        float3 toLamp = -d / max(dist, 0.05);
+        float facing = facingOn > 1.5 ? saturate(dot(N, toLamp)) : facingOn > 0.5 ? PSXBeamFacing(N, toLamp) : 1.0;
         diff += _PSXHeadColor[j].rgb * ((spread * cut * att + spill) * front * facing * deck);
 
         if (specOn > 0.5)
@@ -480,7 +497,7 @@ float3 PSXHeadRetro(float3 wpos, float3 N, float3 V)
             deck *= 1.0 - smoothstep(reachM + occE.x, reachM + occE.y, sqrt(ox * ox + oz * oz));
         }
         float3 l = -d / max(dist, 0.05);
-        float facing = smoothstep(BEAM_FACE_LO, BEAM_FACE_HI, dot(N, l));
+        float facing = PSXBeamFacing(N, l);
         float lobe = exp2(-_PSXRetro.z * saturate(1.0 - dot(l, V)));
         r += _PSXHeadColor[j].rgb * (lit * deck * facing * lobe);
     }

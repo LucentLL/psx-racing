@@ -440,6 +440,13 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "groundbeam", group = LabGroup.Lights, name = "GROUND IN THE HEADLIGHTS", when = LabWhen.Now,
+                look = "Night, forest roads and gravel in the headlights: leaves, stones and rock keep a soft grain and none of it is a black dot. OLD: the lit ground is full of small black specks.",
+                env = new[] { "PSX_GROUNDBEAM" }, members = new[] { "GroundBeam.On" },
+                def = () => GroundBeam.Default,
+            });
+            Register(new LabRow
+            {
                 id = "lampglints", group = LabGroup.Lights, name = "STREET LAMPS GLINT IN WINDOWS", when = LabWhen.Now,
                 look = "Night in the city: shop windows, office glass and metal trim show small bright glints of the street lamps near them; the roads stay matte. OLD: dry glass shows no lamp.",
                 env = new[] { "PSX_LAMPGLINTS" }, members = new[] { "NightR1.LampGlints" },
