@@ -193,7 +193,7 @@ namespace PSXRacing.EditorTools
                 if (cv != null) cv.PreviewShow(true);
                 var ci = player.GetComponentInChildren<CockpitInterior>(true);
                 if (ci == null || fitted == null) { Debug.LogError("[DoorMirror] no cabin"); break; }
-                foreach (int hour in new[] { TimeOfDay.Noon, TimeOfDay.Night })
+                foreach (int hour in System.Environment.GetEnvironmentVariable("PSX_EDGE_NIGHT") == "1" ? new[] { TimeOfDay.Night } : new[] { TimeOfDay.Noon, TimeOfDay.Night })
                 foreach (bool old in new[] { true, false })
                 {
                     if (globals != null && globals.sun != null) { TimeOfDay.Apply(hour, globals.sun); globals.Apply(); }
