@@ -144,7 +144,7 @@ namespace PSXRacing.EditorTools
         /// <summary>
         /// (12-23) THE PICTURE'S EDGE FROM THE SEAT: each door mirror near and large from the driver's own eye, with the edge as
         /// it was (DoorMirrors.OldEdge: bright dots of the world behind the car in the slit beside the housing) and as it is.
-        /// PSX_SHOT_VENUE (else UptownLoop), noon, PSX_MIRROR_SHELLS (else four). Writes Screenshots/DoorMirrors/edge_*.png.
+        /// PSX_SHOT_VENUE (else UptownLoop), noon and night, PSX_MIRROR_SHELLS (else four). Writes Screenshots/DoorMirrors/edge_*.png.
         /// </summary>
         public static void Edge()
         {
@@ -158,7 +158,6 @@ namespace PSXRacing.EditorTools
             var output = Object.FindFirstObjectByType<PSXCameraOutput>();
             if (output != null) output.height = 1080;
             var globals = Object.FindFirstObjectByType<PSXGlobals>();
-            if (globals != null && globals.sun != null) { TimeOfDay.Apply(TimeOfDay.Noon, globals.sun); globals.Apply(); }
             var t = player.transform;
             var box = player.GetComponent<BoxCollider>();
             var body = player.GetComponent<CarBody>();
@@ -182,8 +181,10 @@ namespace PSXRacing.EditorTools
                 if (cv != null) cv.PreviewShow(true);
                 var ci = player.GetComponentInChildren<CockpitInterior>(true);
                 if (ci == null || fitted == null) { Debug.LogError("[DoorMirror] no cabin"); break; }
+                foreach (int hour in new[] { TimeOfDay.Noon, TimeOfDay.Night })
                 foreach (bool old in new[] { true, false })
                 {
+                    if (globals != null && globals.sun != null) { TimeOfDay.Apply(hour, globals.sun); globals.Apply(); }
                     DoorMirrors.OldEdge = old;
                     fitted.SetValue(ci, false);      // the mirrors are built with the cabin's fit
                     ci.Refit();
@@ -199,9 +200,10 @@ namespace PSXRacing.EditorTools
                         Vector3 to = r.bounds.center - eye;
                         cam.fieldOfView = Mathf.Clamp(2f * Mathf.Rad2Deg * Mathf.Atan(0.085f / to.magnitude), 5f, 40f);
                         cam.nearClipPlane = CockpitInterior.NearClipFor(ci.Current.scale);
+                        StreetLights.Push(eye, to.normalized);
                         ci.HideShell(true);
                         if (ci.Doors != null) ci.Doors.Pose();
-                        PSXScreenshotTool.ShotAs(cam, $"DoorMirrors/edge_{key}_{r.name.Substring(6)}_{(old ? "old" : "new")}", eye, Quaternion.LookRotation(to, t.up));
+                        PSXScreenshotTool.ShotAs(cam, $"DoorMirrors/edge_{key}_{r.name.Substring(6)}_{(hour == TimeOfDay.Night ? "night" : "noon")}_{(old ? "old" : "new")}", eye, Quaternion.LookRotation(to, t.up));
                         ci.HideShell(false);
                     }
                 }

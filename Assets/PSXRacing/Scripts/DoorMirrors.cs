@@ -132,12 +132,15 @@ namespace PSXRacing
         /// the 34 of his cars that have live mirrors, up to 1.2 cm2). Two causes: the outline that cuts the shell's own glass away (<see cref="HideOwnGlass"/>)
         /// is a grid of 0.7 mm cells and reached up to half a cell past the glass, into the housing's lip; and it cuts 10 mm
         /// deep while the picture's edge was turned back only 2.5 mm. So the outline is taken one cell IN, and the edge goes
-        /// back <see cref="EdgeBack"/>. tools/mirror-fit-check.py, gate 3, looks for a crack on every shell from the driver's
+        /// back <see cref="EdgeBack"/> and <see cref="EdgeOut"/> outward: over the thin rim of its own glass the shell keeps, and
+        /// over the slits some shells have of their own. tools/mirror-fit-check.py, gate 3, looks for a crack on every shell from the driver's
         /// eye. PSX_MIRRORCRACK=1 brings the old edge back (a car built after that has it), for a picture beside the new one.
         /// </summary>
         public static bool OldEdge = System.Environment.GetEnvironmentVariable("PSX_MIRRORCRACK") == "1";
         /// <summary>The picture's edge is turned back this deep behind the picture, metres.</summary>
         public const float EdgeBack = 0.005f;
+        /// <summary>... and leans this far outward on the way.</summary>
+        public const float EdgeOut = 0.0012f;
         /// <summary>The cut through the shell's own glass stays this many cells of the outline inside the glass's edge.</summary>
         public const int CutCellsIn = 1;
         /// <summary>The shell's own glass goes where a live picture lies on it (12-22; Editor/DoorMirrorShots.cs flips it for its
@@ -243,16 +246,32 @@ namespace PSXRacing
             var v = new Vector3[face + edge.Count * 3];
             var on = new Vector3[v.Length];      // the point of the face whose picture it shows
             Vector3 n = g.normal.normalized, sink = n * DoorMirrors.Inset, back = n * (DoorMirrors.OldEdge ? DoorMirrors.TableStand - DoorMirrors.Inset + 0.0005f : DoorMirrors.EdgeBack);
+            Vector3 mid = Vector3.zero;
+            foreach (var p in g.tris) mid += p / Mathf.Max(1, face);
+            // a rim corner's way back: into the housing, and outward from both edges that meet there
+            Vector3 Back(Vector3 at)
+            {
+                if (DoorMirrors.OldEdge) return back;
+                Vector3 o = Vector3.zero;
+                for (int i = 0; i < edge.Count; i += 2)
+                {
+                    if ((edge[i] - at).sqrMagnitude > 1e-8f && (edge[i + 1] - at).sqrMagnitude > 1e-8f) continue;
+                    Vector3 d = Vector3.Cross(edge[i + 1] - edge[i], n).normalized;
+                    o += Vector3.Dot(d, (edge[i] + edge[i + 1]) * 0.5f - mid) < 0f ? -d : d;
+                }
+                return back - o.normalized * DoorMirrors.EdgeOut;
+            }
             for (int i = 0; i < face; i++) v[i] = on[i] = g.tris[i] - sink;
             for (int i = 0; i < edge.Count; i += 2)
             {
                 // the face has the edge as p to q; the strip beside it runs q to p, so it faces outward
                 Vector3 p = edge[i] - sink, q = edge[i + 1] - sink;
+                Vector3 pb = Back(edge[i]), qb = Back(edge[i + 1]);
                 int k = face + i * 3;
                 on[k] = on[k + 3] = v[k] = v[k + 3] = q;
                 on[k + 1] = v[k + 1] = p;
-                on[k + 2] = on[k + 4] = p; v[k + 2] = v[k + 4] = p - back;
-                on[k + 5] = q; v[k + 5] = q - back;
+                on[k + 2] = on[k + 4] = p; v[k + 2] = v[k + 4] = p - pb;
+                on[k + 5] = q; v[k + 5] = q - qb;
             }
             var uv = new Vector2[v.Length];
             var tri = new int[v.Length];

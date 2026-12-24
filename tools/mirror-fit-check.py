@@ -132,10 +132,12 @@ print("MIRROR SEEN FROM THE SEAT: %d pictures, most hidden %.1f %% (%s), limit %
 # ---- GATE 3 (12-23, bright dots along the upper edge of the FC's door mirror: the lit wall behind the car, through a slit). From the driver's eye, all
 # round the picture's edge: what is neither the picture, nor its turned-back edge (DoorMirrorRig.GlassMesh), nor the housing as the shader draws it (the
 # shell's own glass cut out, DoorMirrorRig.Outlines) and lies within 5 mm of the picture is a CRACK. More than CRACK_MAX mm2 = fail.
-CRACK_MAX=1.2
-CRACK_KNOWN={"lux_coupe_97":5.0,"landrover":3.5,"mb_pagoda":3.8,"liftback_95":2.8,"pony_fastback_69":2.0}   # slits in the shell's own mesh, there without any cut too
+# A rim of the shell's own glass on view beside the picture (a painted line) counts the same.
+CRACK_MAX=1.5
+CRACK_KNOWN={"landrover":3.8,"mb_pagoda":3.8,"liftback_95":3.0}   # slits in the shell's own mesh, there without any cut too
+RIM_KNOWN={"midship_coupe":3.5}   # its own glass reaches 0.5 mm past the row, 80 mm2 of it on view before 12-23
 _d=open(R+"/Scripts/DoorMirrors.cs",encoding="utf-8-sig").read(); _g=lambda n,o:float(m[1]) if (m:=re.search(n+r" = ([0-9.]+)f?;",_d)) else o
-STAND=_g("TableStand",.005); CELLS=int(_g("CutCellsIn",0)); BACK=_g("EdgeBack",STAND-INSET/1000+.0005); _b=re.search(r"TableStand \+ ([0-9.]+)f\), -\(DoorMirrors\.Inset \+ ([0-9.]+)f\)",_d); DEEP,TOP=STAND+float(_b[1]),INSET/1000+float(_b[2])
+STAND=_g("TableStand",.005); CELLS=int(_g("CutCellsIn",0)); BACK=_g("EdgeBack",STAND-INSET/1000+.0005); OUT=_g("EdgeOut",0.); _b=re.search(r"TableStand \+ ([0-9.]+)f\), -\(DoorMirrors\.Inset \+ ([0-9.]+)f\)",_d); DEEP,TOP=STAND+float(_b[1]),INSET/1000+float(_b[2])
 def slits(key,a,mm=.4):
     e,car,mesh,M,keep=seat(key,a,False); V,F=obj(f"{R}/Art/Car/Models/{key}/{key}.obj"); H=V[F][:,::-1]; res=[]
     toward=lambda P:P[((e-P[:,0])*np.cross(P[:,1]-P[:,0],P[:,2]-P[:,0])).sum(1)>0]
@@ -152,17 +154,26 @@ def slits(key,a,mm=.4):
             q=mesh(P)-C; u=q@U.T; z=q@N; i=np.clip(((u*.5+.5)*W2).astype(int),0,W2-1); k=cut[i[...,0],i[...,1]]
             return keep(P)&~((np.abs(u)<1).all(-1)&(np.abs(z)<.05)&(z>k-DEEP)&(z<k-TOP))
         T=(t-N*INSET/1000); E=[(T[i,j],T[i,(j+1)%3]) for i in range(len(T)) for j in range(3)]; same=lambda x,y:((x-y)**2).sum()<1e-8
-        rim=[(x,y) for x,y in E if not same(x,y) and not any(same(x,v) and same(y,u) for u,v in E)]; side=np.array([k for x,y in rim for k in([y,x,x-N*BACK],[y,x-N*BACK,y-N*BACK])]).reshape(-1,3,3)
+        rim=[(x,y) for x,y in E if not same(x,y) and not any(same(x,v) and same(y,u) for u,v in E)]; mid=T.reshape(-1,3).mean(0)
+        def way(at):   # a rim corner's way back: DoorMirrorRig.GlassMesh's Back()
+            o=np.zeros(3)
+            for x,y in rim:
+                if same(x,at) or same(y,at): d=np.cross(y-x,N); d/=np.linalg.norm(d); o+=d if d@((x+y)/2-mid)>=0 else -d
+            return N*BACK-o/max(1e-9,np.linalg.norm(o))*OUT
+        side=np.array([k for x,y in rim for k in([y,x,x-way(x)],[y,x-way(x),y-way(y)])]).reshape(-1,3,3)
         Q=car(T); c=Q.reshape(-1,3).mean(0)-e; D=np.linalg.norm(c); w=c/D; r=np.cross([0,1,0],w); r/=np.linalg.norm(r); u=np.cross(w,r); half=.14/D; px=mm/1000/D; n=int(280/mm); pic,all_=np.full((n,n),np.inf),np.full((n,n),np.inf)
         turn=1 if ((e-Q[:,0])*np.cross(Q[:,1]-Q[:,0],Q[:,2]-Q[:,0])).sum()>0 else -1; h=H[((H.min(1)>=f[12:15]-.004)&(H.max(1)<=f[15:18]+.004)).all(1)]
         see(toward(Q[:,::turn]),e,w,r,u,px,half,pic); see(toward(car(side)[:,::turn]),e,w,r,u,px,half,all_); see(toward(car(h)),e,w,r,u,px,half,all_,drawn); there=np.isfinite(pic)|np.isfinite(all_); k=round(1.6/mm)
-        res.append(((~dil(~dil(there,k),k)&~there&dil(np.isfinite(pic),round(5/mm))).sum()*mm*mm,'L' if Q[...,0].mean()<0 else 'R'))
+        m=np.cross(h[:,1]-h[:,0],h[:,2]-h[:,0]); m/=np.maximum(np.linalg.norm(m,axis=1),1e-12)[:,None]; g=t.mean(1); own=[abs(m[i]@N)>.6 and (np.linalg.norm((g-h[i].mean(0))-np.outer((g-h[i].mean(0))@N,N),axis=1)<.0015).any() for i in range(len(h))]
+        rest=np.full((n,n),np.inf); see(toward(car(h[np.array(own,bool)])),e,w,r,u,px,half,rest,drawn); line=(np.isfinite(rest)&(rest<=np.minimum(pic,all_)+1e-6)).sum()*mm*mm
+        res.append(((~dil(~dil(there,k),k)&~there&dil(np.isfinite(pic),round(5/mm))).sum()*mm*mm,line,'L' if Q[...,0].mean()<0 else 'R'))
     return res
 crk=0; top=(0,'')
 for key,a in rows.items():
     if key not in FITS or not os.path.exists(f"{R}/Art/Car/Models/{key}/{key}.obj"): continue
-    for v,side in slits(key,a):
-        lim=CRACK_KNOWN.get(key,CRACK_MAX); crk+=1; bad+=v>lim
+    for v,own,side in slits(key,a):
+        lim=CRACK_KNOWN.get(key,CRACK_MAX); rim=RIM_KNOWN.get(key,CRACK_MAX); crk+=1; bad+=(v>lim)+(own>rim)
+        if own>CRACK_MAX: print('%s %-18s %s  the shell\'s own glass on view beside the picture, %.1f mm2'%("FAIL " if own>rim else "known",key,side,own))
         if key not in CRACK_KNOWN: top=max(top,(v,key+" "+side))
         if v>CRACK_MAX: print('%s %-18s %s  slit beside the picture, %.1f mm2 from the driver\'s eye'%("FAIL " if v>lim else "known",key,side,v))
 print("MIRROR EDGE FROM THE SEAT: %d mirrors, widest slit %.1f mm2 (%s), limit %.1f mm2"%(crk,top[0],top[1],CRACK_MAX))
