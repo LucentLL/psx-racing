@@ -15,8 +15,8 @@ namespace PSXRacing.EditorTools
     /// column a curve: OLD, then GS_CURVES. Beside it what a plain mirror would see: the car's own panorama.
     /// Then the PAINT the same way (LAB row "paintedge"): OLD, brightest channel of the lit paint, of the paint's colour.
     /// Env: GS_JOBS (glass,paint); per job, here for the glass (GP_ for the paint): GS_SCENES (a scene; scene@woods = the
-    /// place on its road with crowns over about half the sky; scene@half = where trees shade about half of the paint), GS_SKIES hour:sky[:day], GS_CARS key[:skin], GS_VIEWS
-    /// (chase,turn,front,side), GS_COLS curve/rise or lit or sheet. Writes Screenshots/glasssky/*.png and the dots on the
+    /// place on its road with crowns over about half the sky; scene@half = where trees shade about half of the paint; UptownLoop@m3115 = that metre of the course, the city stood up round it), GS_SKIES hour:sky[:day] (sky "game" = the calendar day's own under Clear), GS_CARS key[:skin], GS_VIEWS
+    /// (chase,turn,front,side), GS_COLS curve/rise/pivot or lit or sheet. Writes Screenshots/glasssky/*.png and the dots on the
     /// paint (CarDotsShots.Contrast) per column.
     /// Run with PSX_PROFILE=PC PSX_HD=1 PSX_CAR_HD=1.
     /// </summary>
@@ -42,12 +42,12 @@ namespace PSXRacing.EditorTools
                 {
                     bool paint = job == "paint";
                     string k = paint ? "GP_" : "GS_";
-                    string[] cars = Env(k + "CARS", paint ? "charger_70,roadster_99,roadster_na_popup,civic_eg,gtr_99,gt_coupe_92,fastback_96,gt_hardtop_73" : "charger_70,fullsize_police,roadster_99,gt_coupe_92").Split(',');
-                    string[] views = Env(k + "VIEWS", paint ? "chase,turn" : "chase,turn,front,side").Split(',');
-                    string[] cols = Env(k + "COLS", paint ? "lit,sheet" : "0.6/0.25,0.35/0.15,0.85/0.35").Split(',');
-                    string[] skies = Env(k + "SKIES", paint ? "NOON:clear,NOON:partly" : "NOON:clear,NOON:partly,SUNSET:partly,NOON:overcast,NIGHT:clear").Split(',');
+                    string[] cars = Env(k + "CARS", paint ? "charger_70,roadster_99,roadster_na_popup,civic_eg,gtr_99,gt_coupe_92,fastback_96,gt_hardtop_73" : "charger_70,fullsize_police,roadster_99,roadster_na_popup,gtr_99,rotary_coupe_87").Split(',');
+                    string[] views = Env(k + "VIEWS", "chase,turn").Split(',');
+                    string[] cols = Env(k + "COLS", paint ? "lit,sheet" : "0.3/0.1/0.3,0/0/0.4,0.3/0.1/0.5,0.6/0.25/1").Split(',');
+                    string[] skies = Env(k + "SKIES", paint ? "NOON:clear,NOON:partly" : "NOON:game:162,NOON:partly:162,SUNSET:partly:162,NOON:overcast:162").Split(',');
                     log.AppendLine(job + ": cars " + string.Join(",", cars) + " | views " + string.Join(",", views) + " | columns OLD," + string.Join(",", cols));
-                    foreach (var scene in Env(k + "SCENES", paint ? "BlueRidge,BlueRidge@woods,BlueRidge@half" : "BlueRidge,LangstonBridge").Split(','))
+                    foreach (var scene in Env(k + "SCENES", paint ? "BlueRidge,BlueRidge@woods,BlueRidge@half" : "UptownLoop@m3115").Split(','))
                         try { Place(job, scene, dir, cars, views, cols, skies, log); }
                         catch (System.Exception e) { log.AppendLine("FAIL " + scene + ": " + e); Debug.LogException(e); }
                 }
@@ -64,7 +64,8 @@ namespace PSXRacing.EditorTools
         {
             string scene = place.Split('@')[0];
             string seek = place.Contains("@") ? place.Split('@')[1] : "";
-            bool shade = seek != "", paint = job == "paint";
+            bool shade = seek != "" && seek[0] != 'm', paint = job == "paint";
+            City.CityWorld world = null;
             string path = "Assets/PSXRacing/Scenes/" + scene + ".unity";
             if (!File.Exists(path)) { log.AppendLine("no scene " + path); return; }
             EditorSceneManager.OpenScene(path, OpenSceneMode.Single);
@@ -83,16 +84,24 @@ namespace PSXRacing.EditorTools
             cam.nearClipPlane = 0.05f; cam.farClipPlane = 3000f;
             var g = Object.FindFirstObjectByType<PSXGlobals>();
 
+            if (seek != "" && seek[0] == 'm') { world = Metre(F(seek.Substring(1)), sp, log); seek = ""; }
+            int oldDay = RaceHandoff.CalendarDay;
+
             foreach (var set in skies)
             {
                 var p = set.Split(':');
                 int h = System.Array.FindIndex(TimeOfDay.All, x => string.Equals(x.name, p[0], System.StringComparison.OrdinalIgnoreCase));
                 if (h < 0) { log.AppendLine("no hour " + p[0]); continue; }
-                RaceHandoff.WeatherOverride = -1;
+                bool game = p[1] == "game";
+                RaceHandoff.WeatherOverride = game ? (int)Weather.Clear : -1;
+                RaceHandoff.CalendarDay = p.Length > 2 ? int.Parse(p[2]) : oldDay;
                 Seasons.Forced = null; Seasons.Invalidate();
                 var w = Seasons.Now;
+                if (!game)
+                {
                 w.fog = false; w.precip = PrecipKind.None; w.precipRate = 0f;
                 w.sky = p[1] == "clear" ? SkyKind.Clear : p[1] == "overcast" ? SkyKind.Overcast : SkyKind.PartlyCloudy;
+                }
                 if (p.Length > 2) w.day = int.Parse(p[2]);
                 Seasons.Forced = w;
                 VolumetricClouds.Override = true;
@@ -128,6 +137,7 @@ namespace PSXRacing.EditorTools
                             g.adapt = ExposureAdapt.SteadyFor(eye, shell, sun != null ? -sun.transform.forward : Vector3.up, g.night, null, System.Array.Find(TrackCatalog.All, d => d.id == scene), g.dayFill);
                             g.Apply();
                         }
+                        if (world != null) { var ct = City.CityMeshTrees.EnsureFor(world); if (ct != null) { ct.Flush(); ct.Forest.DrawNow(cam); } PSXTexDecode.StampAll(); }
                         SunShadows.RenderFor(cam);
                         CarReflections.CaptureNow(shell, cam);
                         if (!pano) { pano = true; Panorama(Path.Combine(dir, job + "_" + place.Replace('@', '_') + "_" + p[0] + "_" + p[1] + "_mirrorworld.png")); }
@@ -145,7 +155,7 @@ namespace PSXRacing.EditorTools
                             string col = k > 0 ? curves[k - 1] : "";
                             PaintEdge.On = col == "lit" || col == "sheet"; PaintEdge.Sheet = col == "sheet" ? 1f : 0f;
                             GlassSky.On = k > 0 && !PaintEdge.On;
-                            if (GlassSky.On) { var cr = col.Split('/'); GlassSky.Curve = F(cr[0]); GlassSky.Rise = F(cr[1]); }
+                            if (GlassSky.On) { var cr = col.Split('/'); GlassSky.Curve = F(cr[0]); GlassSky.Rise = F(cr[1]); GlassSky.Pivot = F(cr[2]); }
                             var shot = CarDotsShots.Render(cam, output, true);
                             if (mask != null)
                             {
@@ -172,7 +182,31 @@ namespace PSXRacing.EditorTools
                 Object.DestroyImmediate(sheet);
                 log.AppendLine($"{job} {place} {set}: drawn, sky {w.sky} day {w.day}, clouds {VolumetricClouds.Active}, paint day {Shader.GetGlobalVector("_PSXPaintWorld").x:0.00}, env {Shader.GetGlobalFloat("_PSXEnvOn"):0}");
             }
+            RaceHandoff.CalendarDay = oldDay; RaceHandoff.WeatherOverride = -1;
             Object.DestroyImmediate(sp.gameObject);
+        }
+
+        /// <summary>To that metre of the course, on its line, the city's tiles round it.</summary>
+        static City.CityWorld Metre(float m, Transform sp, StringBuilder log)
+        {
+            var road = Object.FindFirstObjectByType<TrackPath>();
+            if (road == null || road.Count < 50) { log.AppendLine("no course"); return null; }
+            int i = 0; float d = 0f;
+            while (d < m && i < road.Count * 2) { d += Vector3.Distance(road.GetPoint(i), road.GetPoint(i + 1)); i++; }
+            Vector3 at = road.GetPoint(i), f = road.GetPoint(i + 3) - at; f.y = 0f;
+            City.CityWorld world = null;
+            try
+            {
+                world = Object.FindAnyObjectByType<City.CityWorld>();
+                if (world == null) world = new GameObject("~glassWorld").AddComponent<City.CityWorld>();
+                world.EnsureRing(at, 2);
+                Physics.SyncTransforms();
+            }
+            catch (System.Exception e) { log.AppendLine("the city did not stand up (sky and course only): " + e.Message); }
+            if (Physics.Raycast(at + Vector3.up * 4f, Vector3.down, out var hit, 12f)) at = hit.point;
+            sp.SetPositionAndRotation(at, Quaternion.LookRotation(f));
+            log.AppendLine($"metre {m}: point {i}, {at}, heading {sp.eulerAngles.y:0}, tiles {(world != null ? world.LiveTiles : 0)}");
+            return world;
         }
 
         /// <summary>To a place on the stage's road, both lanes tried at 24 points: "woods" = where the car's own mirror shows
