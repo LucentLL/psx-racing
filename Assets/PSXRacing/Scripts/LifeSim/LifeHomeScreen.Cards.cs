@@ -160,7 +160,8 @@ namespace PSXRacing.LifeSim
             var home = S.cars.FindAll(c => c != null && CarWhere.Available(S, c));
             var car = S.ActiveCar;
             float aw = Mathf.Min(46f, w * 0.13f);
-            bool can = home.Count > 1 || (home.Count == 1 && car != null && home[0] != car);
+            // (at the zone line the player sits in the car he drove out: there it only names it)
+            bool can = !raceFromLine && (home.Count > 1 || (home.Count == 1 && car != null && home[0] != car));
             void Step(int d)
             {
                 int i = home.IndexOf(S.ActiveCar);

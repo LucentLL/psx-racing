@@ -256,12 +256,15 @@ namespace PSXRacing.LifeSim
 
             // Returning from a race? Bank the result, then the race burns a slot.
             string raceSummary = null;
+            bool soloRun = false;
             if (RaceHandoff.ResultReady)
             {
                 // Read BEFORE the apply-back clears the handoff: a race that
                 // was called out at a car meet goes BACK to the meet.
                 bool fromMeet = RaceHandoff.MeetRace;
+                soloRun = RaceHandoff.RecordRun && !RaceHandoff.FreeRoam;
                 raceSummary = LifeRules.ApplyRaceResult(S);   // burns the slot itself
+                if (soloRun) RecordsAfterRun();   // v35: home to the board the time went on (LifeHomeScreen.Records.cs)
                 RaceHandoff.ClearAll();
                 LifeSimManager.Save();
 
@@ -600,8 +603,8 @@ namespace PSXRacing.LifeSim
                 // somewhere it should not have, in that order of urgency: see
                 // LifeRules.DrainResultNote.
                 string note = LifeRules.DrainResultNote();
-                if (note != null) raceSummary += "  ·  " + note;
-                Toast("RACE RESULT: " + raceSummary);
+                if (soloRun) { if (note != null) Toast(note); }   // the page behind is the result (v35)
+                else Toast("RACE RESULT: " + raceSummary + (note != null ? "  ·  " + note : ""));
             }
             else if (driveSummary != null) Toast(driveSummary);
         }
@@ -1408,6 +1411,7 @@ namespace PSXRacing.LifeSim
         {
             if (FateDue()) tab = "fate";   // R1c-A: the hospital, a write-off, the obituary come first
             PopupGate();   // v31: a waiting notice takes the page (LifeHomeScreen.HomePC.cs)
+            RecordsGate();   // v35: a month's track times, once (LifeHomeScreen.Records.cs)
             // Round PCMODEL-1215: the computer's pages are shown on the modelled PC's screen and laid out
             // for it; every other page gets the window back (LifeHomeScreen.Device.cs).
             bool onDevice = DeviceBegin();
@@ -1521,6 +1525,7 @@ namespace PSXRacing.LifeSim
                 case "jobs": BuildJobs(); break;
                 case "club": BuildClub(); break;
                 case "events": BuildEvents(); break;   // v29: LifeHomeScreen.Events.cs
+                case "records": BuildRecords(); break;   // v35: LifeHomeScreen.Records.cs
                 case "fate": BuildFate(); break;   // R1c-A
                 case "claim": BuildClaim(); break;   // R1c-B: LifeHomeScreen.Insurance.cs
                 case "tapes": BuildTapes(); break;   // camcorder tapes: LifeHomeScreen.Tapes.cs
@@ -1707,6 +1712,7 @@ namespace PSXRacing.LifeSim
             // "carmenu", is the garage page of a car the player owns, which is
             // the reported "back sends me to my home menu and I lose the car".
             if (tab == "inspect" && InspectingAVisit) return "viewing";
+            if (tab == "records") return recFrom;   // the race page it was opened from, or the house
             if (tab == "wheels" && wheelsFromInspect) return "inspectfocus";
             string partsParent = PartsParentOf(tab);   // the parts shop: level by level, and back to the counter it was opened at
             if (partsParent != null) return partsParent;
@@ -1885,6 +1891,7 @@ namespace PSXRacing.LifeSim
         void GoBack()
         {
             if (EventsBack()) return;   // v29: one event's page backs out to the lists
+            if (RecordsBack()) return;   // v35: the player's list of times backs out to the track
             if (CardViewsBack()) return;   // MENUS-1222: a card of BILLS or THE JOB backs out to its page
             if (HomePcBack()) return;   // a web page backs out to the map, a call to the list
             FlushSetup();
@@ -2550,6 +2557,13 @@ namespace PSXRacing.LifeSim
                                                 : "CALL-OUT — ") + live.alias, 28);
                 raceAct = () => { tab = "rivals"; Rebuild(); };
                 raceBg = live.incoming ? new Color(0.44f, 0.16f, 0.14f, 1f) : RaceBg;
+            }
+            else if (racedToday && TrackRecords.On)
+            {
+                // the day's purse race is run; a run against the clock is still there (v35)
+                raceLabel = "SOLO RUN  ·  TRACK TIMES";
+                raceAct = () => OpenRecords("", "main");
+                raceBg = GoBg;
             }
             else if (racedToday) raceLabel = "RACED TODAY — BACK TOMORROW";
             else if (bookedNow != null)
@@ -7769,8 +7783,18 @@ namespace PSXRacing.LifeSim
             // for it afterwards would find no booking and run the block's own.
             int capturedHour = raceHour;
             int capturedTraffic = TrafficLevels.VenueHasTraffic(t) ? raceTraffic : -1;
-            MenuKit.Button(body, startLabel, new Vector2(0.5f, 1f), new Vector2(0f, y),
-                new Vector2(Mathf.Min(vw, 560f), 64f),
+            // a run alone against the clock from the same line (v35), also when the day's purse race is run
+            bool solo = car != null && !carGone && TrackRecords.On && TrackRecords.HasBoard(t.id);
+            float startW = solo ? vw * 0.58f : Mathf.Min(vw, 560f), startX = solo ? MenuKit.ColLeft(vx, startW) : 0f;
+            if (solo)
+            {
+                float soloW = vw - startW - 10f;
+                string onTrack = t.id;
+                MenuKit.Button(body, "SOLO RUN  >>", new Vector2(0.5f, 1f), new Vector2(MenuKit.ColLeft(vx + startW + 10f, soloW), y),
+                    new Vector2(soloW, 64f), () => OpenRecords(onTrack, "prerace"), 21, GoBg);
+            }
+            MenuKit.Button(body, startLabel, new Vector2(0.5f, 1f), new Vector2(startX, y),
+                new Vector2(startW, 64f),
                 canRace ? (UnityEngine.Events.UnityAction)(() =>
                 {
                     // The appointment is over the moment you set off for it: a

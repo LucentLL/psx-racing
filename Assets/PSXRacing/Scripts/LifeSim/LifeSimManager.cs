@@ -1479,6 +1479,7 @@ namespace PSXRacing.LifeSim
             if (s.saveVersion < 32) MigrateToShops(s);
             if (s.saveVersion < 33) MigrateToRelations(s);
             if (s.saveVersion < 34) MigrateToYardHold(s);
+            if (s.saveVersion < 35) MigrateToTrackRecords(s);
             RepairPreCareerMisses(s);
         }
 
@@ -1524,6 +1525,20 @@ namespace PSXRacing.LifeSim
             s.roadsideMonth = 0;
             s.roadsideUsed = 0;
             s.saveVersion = 32;
+        }
+
+        /// <summary>
+        /// v35, TRACK RECORDS (2026-12-23): the player's track times (see TrackRecords). An older career has none; its
+        /// month begins on the day the save is found on, so nothing is settled for the time before. Depends on no other
+        /// step; idempotent (a career with times keeps them); throws nothing on a null.
+        /// </summary>
+        public static void MigrateToTrackRecords(LifeState s)
+        {
+            if (s == null || CodeVersion < 35) return;
+            if (s.recBoards == null) s.recBoards = new System.Collections.Generic.List<TrackBoard>();
+            if (s.recResults == null) s.recResults = new System.Collections.Generic.List<BoardResult>();
+            if (s.recMonth == 0) { s.recMonth = TrackRecords.MonthKey(s.day); s.recDay = s.day; }
+            s.saveVersion = 35;
         }
 
         /// <summary>

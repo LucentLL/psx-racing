@@ -1385,6 +1385,10 @@ namespace PSXRacing.LifeSim
                 ? Events.RecordResult(s, RaceHandoff.EventKey, RaceHandoff.EventRace, RaceHandoff.FinishPos,
                                       RaceHandoff.FieldSize, car)
                 : null;
+            // 0c. A SOLO RUN (v35) goes on the track's boards before the block is spent too: a NIGHT run on the last
+            // day of the month is that month's, and the rollover settles it.
+            bool soloRun = RaceHandoff.RecordRun && !RaceHandoff.FreeRoam && !RaceHandoff.Delivery;
+            string soloLine = soloRun ? TrackRecords.Bank(s, car) : null;
 
             // 1. the race consumed a slot (may roll the day)
             //
@@ -1578,6 +1582,13 @@ namespace PSXRacing.LifeSim
                 s.lastAnyRaceDay = s.day;   // rep-decay clock: every race resets it
                 summary = "practice — P" + RaceHandoff.FinishPos + "/" + RaceHandoff.FieldSize;
             }
+            else if (soloRun)
+            {
+                // SOLO RUN (v35): nobody was raced, so no race is counted, no purse is paid and the day's one purse
+                // race is still to come. The board pays (TrackRecords: the record's bonus now, the month on the 1st).
+                s.lastAnyRaceDay = s.day;
+                summary = soloLine;
+            }
             else if (eventRace)
             {
                 // EVENTS (v29): the event paid its own prize by place and moved
@@ -1665,7 +1676,7 @@ namespace PSXRacing.LifeSim
                 summary += "  ·  fuel " + MenuKit.Money(RaceHandoff.FuelSpent);
 
             // 7. log + clear
-            s.calendarLog.Add(LifeRules.LogDate(s.day) + ": race " + summary);
+            s.calendarLog.Add(LifeRules.LogDate(s.day) + (soloRun ? ": " : ": race ") + summary);
             RaceHandoff.ClearResult();
             return summary;
         }
@@ -3048,6 +3059,7 @@ namespace PSXRacing.LifeSim
             WorkSchedule.Tick(s);
             Clubs.Tick(s);
             Events.Tick(s);   // v29: no-shows swept, the day's event races scored for the clubs
+            TrackRecords.Tick(s);   // v35: a rival took a time today; on the 1st the month's boards pay
 
             // 5. payday (Friday) — flat-rate withheld tax
             if (IsPayday(s.day - 1) && s.pendingSalary > 0)

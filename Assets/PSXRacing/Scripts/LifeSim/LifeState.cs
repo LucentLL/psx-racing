@@ -84,7 +84,8 @@ namespace PSXRacing.LifeSim
         //     puts every car at home.
         // v33 (2026-12-13): RELATIONS - relations (see Relations): the standing with each business, the delivery record. ADDED field; the step gives an old career an empty one.
         // v34 (2026-12-13): THE YARD'S HOLD - YardPart.heldUntil (see Junkyard.Hold). ADDED field; the step only stamps.
-        public int saveVersion = 34;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
+        // v35 (2026-12-23): TRACK RECORDS - recBoards / recMonth / recDay / recResults (see TrackRecords): the player's own times, never the rivals'. ADDED fields; the step starts the month at the day it finds.
+        public int saveVersion = 35;   // NEW careers are born at the current version: a fresh save stamped 10 would be "migrated" on its next load and have its twin indices shifted for a move that never happened to it
 
         /// <summary>
         /// The save version of the BUILD that last wrote this career (R0a,
@@ -481,6 +482,16 @@ namespace PSXRacing.LifeSim
         /// <summary>The standing with each business (moved by deliveries to it),
         /// the delivery record, and the debug row's two latches.</summary>
         public RelationsState relations = new RelationsState();
+
+        // === Track records (v35, see TrackRecords) ===
+        /// <summary>The player's times, one row per track and class he has run ("trackId|class").</summary>
+        public List<TrackBoard> recBoards = new List<TrackBoard>();
+        /// <summary>The month being run (TrackRecords.MonthKey) and the last day the boards were looked at; 0 = not begun.</summary>
+        public int recMonth, recDay;
+        /// <summary>The last month's result, kept until the next one, and whether the player has been shown it.</summary>
+        public List<BoardResult> recResults = new List<BoardResult>();
+        public int recResultsMonth;
+        public bool recResultsSeen = true;
 
         public OwnedCar FindCar(string id) =>
             cars.Find(c => c.id == id);

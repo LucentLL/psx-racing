@@ -950,6 +950,12 @@ namespace PSXRacing
                 // mechanic.
                 UpdateDeliveryTip(p);
             }
+            else if (RaceHandoff.RecordRun)
+            {
+                // A solo run has no position either: the slot carries the time to beat.
+                string beat = SoloRun.Instance != null && SoloRun.Instance.Lost != null ? "NO TIME" : beatLine ?? (beatLine = SoloRun.BeatLine(FormatTime));
+                if (beat != lastBeatLine) { lastBeatLine = beat; Set(posText, beat); }
+            }
             else if (pos != lastPos) { lastPos = pos; Set(posText, "POS " + pos + "/" + rm.allCars.Count); }
 
             ShowMinimap(rm);
@@ -1000,6 +1006,7 @@ namespace PSXRacing
                              ?? SeizedPrompt()
                              ?? HotPrompt()
                              ?? DryTankPrompt()
+                             ?? (SoloRun.Instance != null ? SoloRun.Instance.Banner : null)   // a split against the time to beat
                              ?? rm.Checkpoints?.Banner(car)
                              ?? "";
                     break;
@@ -1052,6 +1059,8 @@ namespace PSXRacing
                     // FAIL ended the player's race. No position, no time.
                     string head = rm.PlayerOut && ArcadeDamage.Dnf
                         ? "DNF\nTHE CAR CANNOT GO ON"
+                        : RaceHandoff.RecordRun
+                        ? SoloRun.Sheet(p != null ? p.finishTime : 0f, FormatTime)
                         : RaceHandoff.Delivery
                         ? DeliverySheet(p != null ? p.finishTime : 0f)
                         : ladder + "FINISH!  P" + pos + sheet +
@@ -1077,7 +1086,7 @@ namespace PSXRacing
         // nothing, because the player would learn to distrust the number and
         // then the mechanic is invisible again.
 
-        string lastTipLine;
+        string lastTipLine, beatLine, lastBeatLine;
         /// <summary>Rebuilt on a timer rather than per frame. It is a string
         /// built out of two floats and every assignment to Text.text rebuilds
         /// the mesh — the same reason every other field on this HUD is

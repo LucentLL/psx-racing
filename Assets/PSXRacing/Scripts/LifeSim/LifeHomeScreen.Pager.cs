@@ -36,7 +36,7 @@ namespace PSXRacing.LifeSim
 
         /// <summary>The page's identity: a new page starts at its first screen;
         /// the same page keeps its screen through a rebuild (a button pressed on screen 2).</summary>
-        string PagerKeyNow() => tab + "|" + evView + "|" + clubView + "|" + garageCarId + "|" + (garageList ? "L" : "") + "|" + calView;
+        string PagerKeyNow() => tab + "|" + evView + "|" + clubView + "|" + garageCarId + "|" + recView + "|" + (garageList ? "L" : "") + "|" + calView;
 
         // ---------------- round MENUS-1214: the frame holds still, nothing scrolls, one pager ----------------
         // Owner, 2026-12-14 (PC119): "I'm still able to scroll down in many menus ... 23 pages of cars, but I

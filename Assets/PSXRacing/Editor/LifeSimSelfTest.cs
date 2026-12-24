@@ -222,6 +222,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestArcade), TestArcade);
             RunInsuranceR1cTests();   // R1c-B insurance: LifeSimSelfTest.InsuranceR1c.cs
             RunEventsTests();   // v29 events: LifeSimSelfTest.Events.cs
+            RunTrackRecordTests();   // v35 track records: LifeSimSelfTest.TrackRecords.cs
             RunFix1Tests();   // fix pass 1 (concussion, the live bench, panel by stage): LifeSimSelfTest.Fix1.cs
             RunDamageViewTests();   // damageview: every view of a career car shows its condition: LifeSimSelfTest.DamageView.cs
             RunDamage2Tests();   // damage round 2: the panes that break, the wheels' curb rash: LifeSimSelfTest.Damage2.cs
