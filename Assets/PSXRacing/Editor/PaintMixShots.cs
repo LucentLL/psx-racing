@@ -37,14 +37,15 @@ namespace PSXRacing.EditorTools
             bool was = PaintMix.On;
             int keepW = CarDotsShots.W, keepH = CarDotsShots.H;
             var t0 = System.DateTime.Now;
-            foreach (var part in Env("PM_PARTS", "test,cost,wreck,road,page,all").Split(',').Select(s => s.Trim()))
+            foreach (var part in Env("PM_PARTS", "road,test,page,road2,wreck,all").Split(',').Select(s => s.Trim()))
                 try
                 {
                     PaintMix.On = true;
                     if (part == "test") { LifeSimSelfTest.RunPaintMix(out string text); Line(text); }
                     else if (part == "cost") Cost();
-                    else if (part == "road") Road(false);
-                    else if (part == "all") Road(true);
+                    else if (part == "road") Road(false, Env("PM_CARS", "coupe_97:red"));
+                    else if (part == "road2") Road(false, Env("PM_CARS2", "gtr_97:silver,coupe_88:green"));
+                    else if (part == "all") Road(true, null);
                     else if (part == "page") Page();
                     else if (part == "wreck") Wreck();
                     Line($"-- {part} done at {(System.DateTime.Now - t0).TotalSeconds:0} s");
@@ -111,7 +112,7 @@ namespace PSXRacing.EditorTools
 
         static Camera cam; static PSXCameraOutput output; static Light sun; static PSXGlobals globals;
 
-        static void Road(bool every)
+        static void Road(bool every, string cars)
         {
             EditorSceneManager.OpenScene(PSXRacingBuilder.TownScenePath, OpenSceneMode.Single);
             foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None)) c.enabled = false;
@@ -146,13 +147,13 @@ namespace PSXRacing.EditorTools
             cam.ResetProjectionMatrix(); cam.nearClipPlane = 0.05f; cam.farClipPlane = 3000f;
 
             if (every) { Every(body, player); return; }
-            foreach (int hour in new[] { TimeOfDay.Noon, TimeOfDay.Night })
+            foreach (var spec in cars.Split(','))
             {
-                Hour(hour);
                 var lights = player.GetComponent<CarLights>();
-                string when = hour == TimeOfDay.Night ? "night" : "day";
-                foreach (var spec in Env("PM_CARS", "coupe_97:red,gtr_97:silver,coupe_88:green").Split(','))
+                foreach (int hour in new[] { TimeOfDay.Noon, TimeOfDay.Night })
                 {
+                    Hour(hour);
+                    string when = hour == TimeOfDay.Night ? "night" : "day";
                     string key = spec.Split(':')[0], from = spec.Split(':')[1];
                     var def = CarModelLibrary.Load(key);
                     PaintMix.ForceBase = from;     // the sheet the artist delivered, not the white one made from it
@@ -170,14 +171,14 @@ namespace PSXRacing.EditorTools
                     Texture2D light = null, dark = null;
                     foreach (var (cn, target) in Six)
                     {
-                        // the sliders at the nearest whole step, as a player leaves them
-                        PaintMix.ToSliders(target, out float h, out float s, out float bri);
+                        int baked = System.Array.FindIndex(def.skinNames, n => n.Contains("_" + cn + "_"));
+                        // the ready-made colour of the same name, measured off the car; the sliders at the nearest whole step, as a player leaves them
+                        PaintMix.ToSliders(baked >= 0 ? PaintMix.PaintOf(def, baked) : (Color)target, out float h, out float s, out float bri);
                         int mix = PaintMix.FromSliders(h, s, bri);
                         body.Apply(def, mix);
                         var a = Pic(); Save(a, $"{key}_{when}_{cn}_MIX", true);
                         if (cn == "white") light = a; if (cn == "black") dark = a;
                         Texture2D b = null;
-                        int baked = System.Array.FindIndex(def.skinNames, n => n.Contains("_" + cn + "_"));
                         string file = Path.Combine(Env("PM_BAKED", ""), key + "__" + cn + ".png");
                         if (baked >= 0) { body.Apply(def, baked); b = Pic(); }
                         else if (File.Exists(file))
@@ -197,6 +198,9 @@ namespace PSXRacing.EditorTools
                         if (b != null) Object.DestroyImmediate(b);
                         if (a != light && a != dark) Object.DestroyImmediate(a);
                     }
+                    // the ends of the sliders: the strongest, brightest colour there is and the darkest
+                    foreach (var (cn, code) in new[] { ("brightest", PaintMix.FromSliders(100f, 100f, 100f)), ("darkest", PaintMix.FromSliders(0f, 0f, 0f)) })
+                    { body.Apply(def, code); Save(Pic(), $"{key}_{when}_{cn}_MIX", false); }
                     if (light != null && dark != null) Still(light, dark, key, when);
                     foreach (var t in new[] { origPic, light, dark }) if (t != null) Object.DestroyImmediate(t);
                 }
