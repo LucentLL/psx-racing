@@ -382,7 +382,7 @@ namespace PSXRacing.EditorTools
                 }
                 // (the first shower wets the road it comes over on its way here, too; and out of it the road is to be dry again)
                 {
-                    var q = path.GetPoint(i + Mathf.RoundToInt(pace * 310f)); float t = t0 + 310f;
+                    var q = path.GetPoint(i + Mathf.RoundToInt(pace * 200f)); float t = t0 + 200f;
                     n = Showers.Gather(p, new Vector2(q.x, q.z), 4000f, t - p.groundDry, t + 5f, cells);
                     Showers.WetAt(p, cells, n, new Vector2(q.x, q.z), t, out float road, out _); bad += 0.5f * road;
                 }

@@ -155,7 +155,7 @@ float _PSXRoadSnowFresh; // 1 while snow is falling on it (fresh), 0 = packed un
 #define DAMP_TOP           0.62   // the most water of a DAMP road (Showers.DampTop, Rain2.FilmFrom): in its pores, no film
 #define FILM_WHOLE         0.92   // from here on a film stands on all of it (WeatherLayers.WetFrom, 0.7, is between)
 #define DAMP_SHEEN         0.34   // what of the lamps' light a damp road gives back, as a share of a film's
-#define DAMP_SKY_AWAY      0.12   // ...and of the sky's, that share again: hardly any looking away from the light,
+#define DAMP_SKY_AWAY      0.05   // ...and of the sky's, that share again: hardly any looking away from the light,
 #define DAMP_SKY_LIGHT     0.60   //   a soft sheen looking toward it (PSXDampSky)
 #define DAMP_DARKER        1.40   // a damp road is a quarter darker than a dry one, though it mirrors little
 #define COVER_GAP_MIRROR   0.6    // in a slushy stretch the gaps' water mirrors 1 - this of its own
@@ -289,7 +289,7 @@ float PSXDampSky(float3 R, float3 toLight)
     if (film >= 1.0) return 1.0;
     float2 r = R.xz, l = toLight.xz;
     float t = saturate(dot(r, l) * rsqrt(max(dot(r, r) * dot(l, l), 1e-6)));
-    float sheen = lerp(DAMP_SKY_AWAY, DAMP_SKY_LIGHT, t * t * t * smoothstep(0.0, 0.12, toLight.y));
+    float sheen = lerp(DAMP_SKY_AWAY, DAMP_SKY_LIGHT, t * t * t * t * smoothstep(0.0, 0.12, toLight.y));
     return lerp(sheen, 1.0, film);
 }
 float PSXWetGloss(float3 wpos)

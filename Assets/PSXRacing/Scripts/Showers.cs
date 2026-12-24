@@ -191,7 +191,9 @@ namespace PSXRacing
         /// <summary>One cell may be born in every square this wide of the air that drifts, every so many seconds.</summary>
         const float LatticeM = 2200f, LatticeS = 360f;
         /// <summary>A cell's rain comes and goes over this long; its cloud stands this long before and after it.</summary>
-        public const float RainEdgeS = 60f, CloudEarlyS = 150f, CloudLateS = 90f;
+        public const float RainEdgeS = 60f, CloudEarlyS = 150f, CloudLateS = 40f;
+        /// <summary>...and thins over this long: from its last drops on, which fall in the first light.</summary>
+        const float CloudFadeS = 70f;
         /// <summary>A cloud's shadow falls at most this far beside its rain (m).</summary>
         public const float ShadowAsideM = 350f;
         /// <summary>The way of the car is known in three pieces of this many seconds.</summary>
@@ -274,18 +276,19 @@ namespace PSXRacing
             return false;
         }
 
-        /// <summary>The first shower: born upwind, its edge over the start at the plan's second, and there for two or three
-        /// minutes.</summary>
+        /// <summary>The first shower: born upwind, its edge over the start at the plan's second. It rains itself out while the car is
+        /// some way past its middle: the sun comes back over a road that is still wet for another half minute, whichever way the
+        /// wind goes (a car that leaves a shower on its lee side drives out onto a dry road).</summary>
         static Cell First(in Plan a)
         {
             uint h = Mix(a.seed ^ 0xA511E9B3u);
             // (as the car sees it come: the shower's drift less the car's own way)
             Vector2 rel = a.v - a.firstGo; if (rel.sqrMagnitude < 9f) rel = a.v;
             float speed = rel.magnitude; Vector2 u = rel / speed, side = new Vector2(-u.y, u.x);
-            var c = new Cell { r = Lerp(0.5f * (a.rLo + a.rHi), a.rHi, Next(ref h)), peak = Lerp(0.5f * (a.peakLo + a.peakHi), a.peakHi, Next(ref h)) };
-            float off = (Next(ref h) - 0.5f) * 0.5f * c.r, lead = (float)Math.Sqrt(c.r * c.r - off * off);
+            var c = new Cell { r = a.rHi * Lerp(0.95f, 1.15f, Next(ref h)), peak = Lerp(0.5f * (a.peakLo + a.peakHi), a.peakHi, Next(ref h)) };
+            float off = (Next(ref h) - 0.5f) * 0.3f * c.r, lead = (float)Math.Sqrt(c.r * c.r - off * off);
             c.t0 = a.firstT - 200f;
-            c.life = 200f + Clamp(1.6f * lead / speed, 70f, 130f) + RainEdgeS;
+            c.life = 200f + Clamp(1.15f * lead / speed, 95f, 190f);
             c.at = a.firstAt + side * off - u * lead - a.v * 200f;
             return c;
         }
@@ -305,7 +308,7 @@ namespace PSXRacing
             return Smooth(x);
         }
         /// <summary>...and its cloud, which stood before and stays a while after.</summary>
-        public static float CloudEnv(in Cell c, float t) => Smooth(Math.Min((t - c.t0 + CloudEarlyS) / CloudEarlyS, (c.t0 + c.life + CloudLateS - t) / CloudLateS));
+        public static float CloudEnv(in Cell c, float t) => Smooth(Math.Min((t - c.t0 + CloudEarlyS) / CloudEarlyS, (c.t0 + c.life + CloudLateS - t) / CloudFadeS));
 
         static float Smooth(float x) { x = Clamp(x, 0f, 1f); return x * x * (3f - 2f * x); }
 
@@ -362,7 +365,7 @@ namespace PSXRacing
             {
                 float x = (p.x + a.shadow.x - clouds[i].x) * clouds[i].z, y = (p.y + a.shadow.y - clouds[i].y) * clouds[i].z;
                 float k = Clamp((1f - x * x - y * y) * 1.8f, 0f, 1f);
-                s *= 1f - a.shade * clouds[i].w * k * k * (3f - 2f * k);
+                s *= 1f - a.shade * Clamp(clouds[i].w * 2f - 1f, 0f, 1f) * k * k * (3f - 2f * k);   // (a cloud half gone lets the light through)
             }
             return Math.Max(s, 1f - a.shade);   // (one under another take no more than one: PSXShowerSunK the same)
         }

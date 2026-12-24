@@ -356,6 +356,8 @@ namespace PSXRacing
         void EmitRing(Vector3 eye)
         {
             if (!PickAnchor(eye, out var p, out var n)) return;
+            // (weatherlayers-1223) a ring runs over water that stands: on a damp road a drop leaves its crown and is gone
+            if (Random.value >= Rain2.FilmOf(ShowersDriver.Water(Seasons.Now.road.water, p))) return;
             var e = new ParticleSystem.EmitParams
             {
                 position = p + n * 0.015f,
