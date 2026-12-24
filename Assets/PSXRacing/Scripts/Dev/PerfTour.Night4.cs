@@ -91,7 +91,7 @@ namespace PSXRacing
             int W = 2560, H = 1372;
             var rt = new RenderTexture(W, H, 32, RenderTextureFormat.Default) { antiAliasing = 1 };
             var screen = new RenderTexture(W, H, 0, RenderTextureFormat.Default) { antiAliasing = 1 };
-            rt.Create(); screen.Create(); apCam = cam; apRT = rt;
+            rt.Create(); screen.Create(); BeginView(cam, rt);
             var outp = cam.GetComponent<PSXCameraOutput>();
             Material blit = outp != null && outp.display != null && outp.display.material != null ? new Material(outp.display.material) : null;
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
@@ -122,7 +122,7 @@ namespace PSXRacing
             }
             Post("leak.csv", leakCsv.ToString());
             if (chase != null) chase.enabled = true;
-            rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
+            yield return EndView(rt, screen); Destroy(tex); if (blit != null) Destroy(blit);
         }
 
         /// <summary>The mean luminance (Ycode) in a box round world point p on the captured frame, or -1.</summary>
@@ -498,7 +498,7 @@ namespace PSXRacing
             int W = 1920, H = 1030;
             var rt = new RenderTexture(W, H, 32, RenderTextureFormat.Default) { antiAliasing = 1 };
             var screen = new RenderTexture(W, H, 0, RenderTextureFormat.Default) { antiAliasing = 1 };
-            rt.Create(); screen.Create(); apCam = cam; apRT = rt;
+            rt.Create(); screen.Create(); BeginView(cam, rt);
             var outp = cam.GetComponent<PSXCameraOutput>();
             Material blit = outp != null && outp.display != null && outp.display.material != null ? new Material(outp.display.material) : null;
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
@@ -526,7 +526,7 @@ namespace PSXRacing
             yield return LeakCar(id, "rock", path.GetPoint(0), null, "", path, cam, rt, screen, blit, tex, W, H);
             Post(id + "_leak.csv", leakCsv.ToString());
             if (chase != null) chase.enabled = true;
-            rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
+            yield return EndView(rt, screen); Destroy(tex); if (blit != null) Destroy(blit);
         }
 
         IEnumerator SkyPano(CityMode mode, string arg)
@@ -551,7 +551,7 @@ namespace PSXRacing
             int W = 1280, H = 688;
             var rt = new RenderTexture(W, H, 32, RenderTextureFormat.Default) { antiAliasing = 1 };
             var screen = new RenderTexture(W, H, 0, RenderTextureFormat.Default) { antiAliasing = 1 };
-            rt.Create(); screen.Create(); apCam = cam; apRT = rt;
+            rt.Create(); screen.Create(); BeginView(cam, rt);
             var outp = cam.GetComponent<PSXCameraOutput>();
             Material blit = outp != null && outp.display != null && outp.display.material != null ? new Material(outp.display.material) : null;
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
@@ -606,7 +606,7 @@ namespace PSXRacing
             }
             cam.fieldOfView = fov;
             if (chase != null) chase.enabled = true;
-            rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
+            yield return EndView(rt, screen); Destroy(tex); if (blit != null) Destroy(blit);
         }
     }
 }
