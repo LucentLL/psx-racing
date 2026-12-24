@@ -254,8 +254,7 @@ namespace PSXRacing
             if (rm.State == RaceManager.RaceState.Countdown) s = Mathf.Max(0f, s - 9f);
             int i = path.NearestIndex(new Vector3(at.x, y, at.y));
             Vector2 On(float t) { var q = path.GetPoint(i + Mathf.RoundToInt(pace * t)); return new Vector2(q.x, q.z); }
-            plan.firstAt = On(s); plan.firstGo = (On(s + 60f) - plan.firstAt) / 60f;
-            plan.way1 = On(s + Showers.WayS); plan.way2 = On(s + 2f * Showers.WayS); plan.way3 = On(s + 3f * Showers.WayS);
+            plan.Along(On, s);
         }
 
         /// <summary>How long after the start the first shower's edge is there (s).</summary>
