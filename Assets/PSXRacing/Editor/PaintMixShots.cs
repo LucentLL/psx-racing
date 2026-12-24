@@ -1,0 +1,373 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using UnityEditor;
+using UnityEditor.Rendering;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.Rendering;
+using UnityEngine.UI;
+using PSXRacing.LifeSim;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// PAINT MIX (paint-1224): pictures and numbers for the owner's question, can the sliders replace a texture a colour?
+    /// EDITOR, batch, with a graphics card. PM_PARTS (comma list): test (the rules and the save), cost (the shader's size
+    /// against Hidden/PSXCarPaintPM0, the shader before this round, when it is in the project), road (cars in six colours, baked
+    /// beside mixed, day and night, in the town), all (every player car in white and yellow), page (the paint shop's page).
+    /// PM_BAKED: a folder of baked HD sheets, &lt;shell&gt;__&lt;colour&gt;.png, for a car that ships none.
+    /// Writes Screenshots/paintmix/*.png + paintmix.txt.
+    /// </summary>
+    public static class PaintMixShots
+    {
+        static string outDir;
+        static readonly StringBuilder log = new StringBuilder();
+        static string Env(string k, string d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
+        static void Line(string s) { log.AppendLine(s); Debug.Log("[PaintMix] " + s); File.WriteAllText(Path.Combine(outDir, "paintmix.txt"), log.ToString()); }
+
+        public static void Run()
+        {
+            outDir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "paintmix");
+            Directory.CreateDirectory(outDir);
+            log.Clear();
+            bool was = PaintMix.On;
+            int keepW = CarDotsShots.W, keepH = CarDotsShots.H;
+            var t0 = System.DateTime.Now;
+            foreach (var part in Env("PM_PARTS", "test,cost,road,all,page").Split(',').Select(s => s.Trim()))
+                try
+                {
+                    PaintMix.On = true;
+                    if (part == "test") { LifeSimSelfTest.RunPaintMix(out string text); Line(text); }
+                    else if (part == "cost") Cost();
+                    else if (part == "road") Road(false);
+                    else if (part == "all") Road(true);
+                    else if (part == "page") Page();
+                    Line($"-- {part} done at {(System.DateTime.Now - t0).TotalSeconds:0} s");
+                }
+                catch (System.Exception e) { Line("EXCEPTION in " + part + ": " + e); }
+                finally { PaintMix.On = was; PaintMix.ForceBase = null; Shader.SetGlobalFloat("_PSXPaintDebug", 0f); }
+            CarDotsShots.W = keepW; CarDotsShots.H = keepH;
+            Line("PAINTMIX DONE");
+            if (Application.isBatchMode) EditorApplication.Exit(0);
+        }
+
+        // ---- what it costs --------------------------------------------------------------------------------------
+        static void Cost()
+        {
+            foreach (var name in new[] { "Hidden/PSXCarPaintPM0", "PSX/CarPaint" })
+            {
+                var sh = Shader.Find(name);
+                if (sh == null) { Line("cost: no shader " + name); continue; }
+                foreach (var m in ShaderUtil.GetShaderMessages(sh)) Line($"cost {name} {m.severity}: {m.message} (line {m.line})");
+                var pass = ShaderUtil.GetShaderData(sh).GetSubshader(0).GetPass(0);
+                foreach (var kw in new[] { new string[0], new[] { "PSX_CAR_HD" } })
+                    foreach (var plat in new[] { ShaderCompilerPlatform.D3D, ShaderCompilerPlatform.Vulkan, ShaderCompilerPlatform.GLES3x })
+                    {
+                        var info = pass.CompileVariant(ShaderType.Fragment, kw, plat, plat == ShaderCompilerPlatform.D3D ? BuildTarget.StandaloneWindows64 : BuildTarget.Android);
+                        Line($"cost {name} [{string.Join(" ", kw)}] {plat}: {(info.Success ? "OK" : "FAILED " + string.Join(" | ", info.Messages.Select(m => m.message + " line " + m.line)))}, " +
+                             $"{info.ShaderData?.Length ?? 0} bytes{(plat == ShaderCompilerPlatform.D3D ? ", " + Ops(info.ShaderData) : "")}");
+                    }
+            }
+        }
+
+        /// <summary>Instructions and texture reads in a D3D11 program (the reads: every sample opcode).</summary>
+        static string Ops(byte[] b)
+        {
+            if (b == null) return "n/a";
+            int at = -1;
+            for (int i = 0; i + 4 <= b.Length; i++) if (b[i] == 'D' && b[i + 1] == 'X' && b[i + 2] == 'B' && b[i + 3] == 'C') { at = i; break; }
+            if (at < 0) return "no DXBC";
+            int ops = 0, reads = 0;
+            for (int c = 0, n = System.BitConverter.ToInt32(b, at + 28); c < n; c++)
+            {
+                int off = at + System.BitConverter.ToInt32(b, at + 32 + 4 * c);
+                string id = Encoding.ASCII.GetString(b, off, 4);
+                if (id != "SHEX" && id != "SHDR") continue;
+                int data = off + 8, len = System.BitConverter.ToInt32(b, data + 4);
+                for (int p = 2; p < len;)
+                {
+                    uint tok = System.BitConverter.ToUInt32(b, data + 4 * p);
+                    int op = (int)(tok & 0x7FF), l = op == 35 ? System.BitConverter.ToInt32(b, data + 4 * (p + 1)) : (int)((tok >> 24) & 0x7F);
+                    if (l <= 0) break;
+                    if (!(op >= 88 && op <= 106 || op >= 143 && op <= 173 || op == 35)) ops++;
+                    if (op >= 69 && op <= 74) reads++;
+                    p += l;
+                }
+            }
+            return ops + " instructions, " + reads + " texture reads";
+        }
+
+        // ---- the cars -------------------------------------------------------------------------------------------
+        static readonly (string name, Color32 c)[] Six =
+        {
+            ("red", new Color32(176, 16, 24, 255)), ("blue", new Color32(24, 50, 124, 255)), ("black", new Color32(17, 18, 20, 255)),
+            ("white", new Color32(226, 227, 223, 255)), ("silver", new Color32(163, 167, 173, 255)), ("yellow", new Color32(228, 176, 20, 255)),
+        };
+
+        static Camera cam; static PSXCameraOutput output; static Light sun; static PSXGlobals globals;
+
+        static void Road(bool every)
+        {
+            EditorSceneManager.OpenScene(PSXRacingBuilder.TownScenePath, OpenSceneMode.Single);
+            foreach (var c in Object.FindObjectsByType<Canvas>(FindObjectsInactive.Include, FindObjectsSortMode.None)) c.enabled = false;
+            output = Object.FindFirstObjectByType<PSXCameraOutput>();
+            cam = output != null ? output.GetComponent<Camera>() : Camera.main;
+            sun = Object.FindObjectsByType<Light>(FindObjectsSortMode.None).FirstOrDefault(l => l.type == LightType.Directional);
+            globals = Object.FindFirstObjectByType<PSXGlobals>();
+            var player = Object.FindObjectsByType<CarController>(FindObjectsInactive.Exclude, FindObjectsSortMode.None).FirstOrDefault(c => c.GetComponent<CarBody>() != null);
+            if (cam == null || sun == null || player == null) { Line($"road: camera {cam != null} sun {sun != null} player {player != null}"); return; }
+            var body = player.GetComponent<CarBody>();
+            var main = GameObject.Find("TownMain");
+            Physics.SyncTransforms();
+            // the middle of the town's main street, beside its nearest lamp
+            Hour(TimeOfDay.Night);
+            Vector3 at = player.transform.position, fwd = player.transform.forward;
+            if (main != null)
+            {
+                var b = main.GetComponent<Renderer>().bounds;
+                fwd = b.size.x > b.size.z ? Vector3.right : Vector3.forward;
+                float len = Mathf.Max(b.size.x, b.size.z), best = -1f;
+                for (float s = -len * 0.4f; s <= len * 0.4f; s += 4f)
+                {
+                    var p = b.center + fwd * s;
+                    float n = StreetLights.CountWithin(p, 14f, StreetLights.Kind.Street) * 10f + StreetLights.CountWithin(p, 9f, StreetLights.Kind.Street) - Mathf.Abs(s) / len;
+                    if (n > best) { best = n; at = p; }
+                }
+                Line($"road: street {b.size.x:0}x{b.size.z:0} m, lamps within 14 m of the car {StreetLights.CountWithin(at, 14f, StreetLights.Kind.Street)}");
+            }
+            if (Physics.Raycast(at + Vector3.up * 8f, Vector3.down, out var hit, 60f)) at = hit.point;
+            player.transform.SetPositionAndRotation(at, Quaternion.LookRotation(fwd));
+            Physics.SyncTransforms();
+            cam.ResetProjectionMatrix(); cam.nearClipPlane = 0.05f; cam.farClipPlane = 3000f;
+
+            if (every) { Every(body, player); return; }
+            foreach (int hour in new[] { TimeOfDay.Noon, TimeOfDay.Night })
+            {
+                Hour(hour);
+                var lights = player.GetComponent<CarLights>();
+                string when = hour == TimeOfDay.Night ? "night" : "day";
+                foreach (var spec in Env("PM_CARS", "coupe_97:red,gtr_97:silver,coupe_88:green").Split(','))
+                {
+                    string key = spec.Split(':')[0], from = spec.Split(':')[1];
+                    var def = CarModelLibrary.Load(key);
+                    PaintMix.ForceBase = from;     // the sheet the artist delivered, not the white one made from it
+                    PaintMix.Forget();
+                    int own = System.Array.FindIndex(def.skinNames, s => s.Contains(from));
+                    body.Apply(def, own); PSXTexDecode.StampTree(player.gameObject);
+                    if (lights != null) lights.PreviewBuild(hour == TimeOfDay.Night, false);
+                    Frame(player.transform, 1920, 1080);
+                    var rend = body.bodyFilter.GetComponent<Renderer>();
+                    Line($"{key} {when}: from {def.skinNames[own]}, mask on {rend.sharedMaterial.GetFloat(CarMatMask.OnId)}, HD sheet {rend.sharedMaterial.IsKeywordEnabled("PSX_CAR_HD")}, wheels on their own material {def.wheelMaterial != null}");
+                    // what is paint in this picture (the mix itself says so: white against black, everything else is equal)
+                    Texture2D Pic() { PSXTexDecode.StampTree(player.gameObject); CarReflections.CaptureNow(player.transform, cam); return CarDotsShots.Render(cam, output, true); }
+                    var origPic = Pic();
+                    Save(origPic, $"{key}_{when}_own", true);
+                    Texture2D light = null, dark = null;
+                    foreach (var (cn, target) in Six)
+                    {
+                        // the sliders at the nearest whole step, as a player leaves them
+                        PaintMix.ToSliders(target, out float h, out float s, out float bri);
+                        int mix = PaintMix.FromSliders(h, s, bri);
+                        body.Apply(def, mix);
+                        var a = Pic(); Save(a, $"{key}_{when}_{cn}_MIX", true);
+                        if (cn == "white") light = a; if (cn == "black") dark = a;
+                        Texture2D b = null;
+                        int baked = System.Array.FindIndex(def.skinNames, n => n.Contains("_" + cn + "_"));
+                        string file = Path.Combine(Env("PM_BAKED", ""), key + "__" + cn + ".png");
+                        if (baked >= 0) { body.Apply(def, baked); b = Pic(); }
+                        else if (File.Exists(file))
+                        {
+                            body.Apply(def, own);
+                            var src = rend.sharedMaterial;
+                            var tex = new Texture2D(2, 2, TextureFormat.RGBA32, true) { name = cn, wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 16 };
+                            tex.LoadImage(File.ReadAllBytes(file));
+                            var m = new Material(src); m.SetTexture("_MainTex", tex);
+                            rend.sharedMaterial = m;
+                            CarReflections.CaptureNow(player.transform, cam);
+                            b = CarDotsShots.Render(cam, output, true);
+                            rend.sharedMaterial = src;
+                        }
+                        if (b != null) Save(b, $"{key}_{when}_{cn}_BAKED", true);
+                        Line($"  {cn}: sliders {h:0} / {s:0} / {bri:0} = {PaintMix.SaveName(mix)} {PaintMix.NameOf(mix)}, against the baked sheet: {(b != null ? Diff(a, b, null) : "none ships")}");
+                        if (b != null) Object.DestroyImmediate(b);
+                        if (a != light && a != dark) Object.DestroyImmediate(a);
+                    }
+                    if (light != null && dark != null) Still(light, dark, key, when);
+                    foreach (var t in new[] { origPic, light, dark }) if (t != null) Object.DestroyImmediate(t);
+                }
+            }
+            // a wreck: rust, bare metal and dirt lie over the new paint
+            CarReflections.Off();
+        }
+
+        /// <summary>Glass, lamps, tyres, plate, road: a white car and a black car must be the same picture there. The parts
+        /// are read off the mask pictures (debug 19 glass / metal / trim, 20 paint) with every reflection the two share.</summary>
+        static void Still(Texture2D light, Texture2D dark, string key, string when)
+        {
+            Shader.SetGlobalFloat("_PSXPaintDebug", 20f); var paint = CarDotsShots.Render(cam, output, false).GetPixels32();
+            Shader.SetGlobalFloat("_PSXPaintDebug", 0f);
+            var a = light.GetPixels32(); var b = dark.GetPixels32();
+            int n = 0, moved = 0, big = 0;
+            var mark = new Color32[a.Length];
+            for (int i = 0; i < a.Length; i++)
+            {
+                int d = Mathf.Max(Mathf.Abs(a[i].r - b[i].r), Mathf.Max(Mathf.Abs(a[i].g - b[i].g), Mathf.Abs(a[i].b - b[i].b)));
+                byte v = (byte)Mathf.Min(255, d * 4);
+                mark[i] = new Color32(v, v, v, 255);
+                n++; if (d > 3) moved++; if (d > 24) big++;
+            }
+            var t = new Texture2D(light.width, light.height, TextureFormat.RGB24, false); t.SetPixels32(mark); t.Apply();
+            Save(t, $"{key}_{when}_CHANGED", false);
+            Line($"  {key} {when}: pixels that differ between the white and the black mix by more than 3 of 255: {moved} of {n}, by more than 24: {big} (picture _CHANGED)");
+        }
+
+        static string Diff(Texture2D x, Texture2D y, bool[] on)
+        {
+            var a = x.GetPixels32(); var b = y.GetPixels32();
+            long sum = 0; int n = 0, over = 0, max = 0;
+            for (int i = 0; i < a.Length; i++)
+            {
+                int d = Mathf.Max(Mathf.Abs(a[i].r - b[i].r), Mathf.Max(Mathf.Abs(a[i].g - b[i].g), Mathf.Abs(a[i].b - b[i].b)));
+                if (d == 0) continue;
+                n++; sum += d; if (d > 8) over++; if (d > max) max = d;
+            }
+            return $"{n} pixels differ, by {(n > 0 ? sum / (float)n : 0f):0.0} of 255 on average, {over} by more than 8, at most {max}";
+        }
+
+        static void Every(CarBody body, CarController player)
+        {
+            Hour(TimeOfDay.Noon);
+            foreach (var key in CarModelLibrary.RacerKeys.Concat(CarModelLibrary.KeptKeys))
+            {
+                var def = CarModelLibrary.Load(key);
+                if (def == null || def.key != key) { Line("every: no shell " + key); continue; }
+                Line($"every: {key} skins {def.SkinCount} mask {CarMatMask.For(key) != null} paint-only mask {CarMatMask.PaintOnly(key) != null} sliders {(PaintMix.Can(def) ? "WORK" : "do not work")}");
+                foreach (var (cn, target) in Six.Where(s => s.name == "white" || s.name == "yellow" || s.name == "blue"))
+                {
+                    body.Apply(def, PaintMix.Code(target)); PSXTexDecode.StampTree(player.gameObject);
+                    Frame(player.transform, 960, 540);
+                    CarReflections.CaptureNow(player.transform, cam);
+                    Save(CarDotsShots.Render(cam, output, true), $"every_{key}_{cn}", false);
+                }
+            }
+            CarReflections.Off();
+        }
+
+        static void Hour(int hour)
+        {
+            RaceHandoff.WeatherOverride = (int)Weather.Clear;
+            RaceHandoff.CalendarDay = 0;
+            Seasons.Invalidate(); TimeOfDay.Apply(hour, sun); Seasons.Invalidate(); TimeOfDay.Apply(hour, sun);
+            NightGlow.PreviewAll(TimeOfDay.At(hour).lightsOn);
+            if (globals != null) globals.Apply();
+            Shader.SetGlobalFloat(PaintGloss.CarWetId, 0f);
+            Shader.SetGlobalVector(PaintGloss.CarDropsId, Vector4.zero);
+        }
+
+        /// <summary>The front three-quarter, the car filling the frame.</summary>
+        static void Frame(Transform car, int w, int h)
+        {
+            CarDotsShots.W = w; CarDotsShots.H = h;
+            var bs = car.GetComponentsInChildren<Renderer>(false).Where(r => r.enabled && !(r is ParticleSystemRenderer) && r.name == "Body" || r.GetComponent<MeshFilter>() == car.GetComponent<CarBody>().bodyFilter).ToArray();
+            var b = bs.Length > 0 ? bs[0].bounds : new Bounds(car.position + Vector3.up * 0.6f, new Vector3(2f, 1.3f, 4.5f));
+            foreach (var r in bs) b.Encapsulate(r.bounds);
+            float len = Mathf.Max(b.size.x, b.size.z);
+            var eye = b.center + car.forward * len * 0.98f - car.right * len * 0.80f + Vector3.up * 0.95f;
+            cam.fieldOfView = 34f; cam.aspect = w / (float)h;
+            cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(b.center + car.forward * 0.1f - eye));
+            PaintGloss.WriteAll(car, 1f);
+            StreetLights.Push(eye, cam.transform.forward);
+        }
+
+        static void Save(Texture2D t, string name, bool keep)
+        {
+            File.WriteAllBytes(Path.Combine(outDir, name + ".png"), t.EncodeToPNG());
+            if (!keep) Object.DestroyImmediate(t);
+        }
+
+        // ---- the page -------------------------------------------------------------------------------------------
+        static void Page()
+        {
+            var sizes = new[] { ("4k", 3840, 2160), ("1080", 1920, 1080), ("phone", 2400, 1080) };
+            CarSpec Of(string shell) => CarCatalog.All.FirstOrDefault(c => c != null && CarModelLibrary.KeyFor(c) == shell);
+            LifeSimManager.UseScratchSave("paintmix");
+            int visit = HomeCalls.TaxiVisitOrd; string place = HomeCalls.TaxiPlaceId;
+            LifeHomePreview.clipCount = 0;
+            Application.logMessageReceived += Hear;
+            try
+            {
+                LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex);
+                var s = LifeSimManager.State;
+                s.money = 9400;
+                OwnedCar Give(string shell, string id)
+                {
+                    var spec = Of(shell);
+                    if (spec == null) { Line("page: no car on the shell " + shell); return null; }
+                    var c = CarMarket.MakeOwnedCar(s, spec, 90, 61000f, spec.price);
+                    c.id = id; c.faults.Clear(); s.cars.Add(c); return c;
+                }
+                var red = Give("coupe_97", "pm_a"); var one = Give("coupe_03", "pm_b");
+                s.activeCar = red.id;
+                int mix = PaintMix.FromSliders(268f, 62f, 38f);
+                (string, object)[] F(int pick) => new[] { ("paintPick", (object)pick) };
+                PaintMix.On = false;
+                LifeHomePreview.Shoot(outDir, "paint_OFF", "paint", garageCar: red.id, sizes: sizes);
+                PaintMix.On = true;
+                LifeHomePreview.Shoot(outDir, "paint_ON_opened", "paint", garageCar: red.id, sizes: sizes);
+                LifeHomePreview.Shoot(outDir, "paint_ON_purple", "paint", garageCar: red.id, sizes: sizes, fields: F(mix), probe: Drag);
+                LifeHomePreview.Shoot(outDir, "paint_ON_onecolour", "paint", garageCar: one.id, sizes: sizes, fields: F(PaintMix.FromSliders(28f, 90f, 86f)));
+                // the car standing at the shop: the button takes the money
+                HomeCalls.TaxiVisitOrd = Duty.NowOrd(s);
+                foreach (var p in Places.Listed(s)) if (CarWhere.VenueOfKind(p.kind) == CarWhere.VenuePaint) { HomeCalls.TaxiPlaceId = p.id; break; }
+                LifeHomePreview.Shoot(outDir, "paint_ON_shop", "paint", garageCar: red.id, sizes: sizes, fields: F(mix));
+                // sprayed: the menu's own car wears it
+                red.paintSkin = PaintMix.SaveName(mix);
+                LifeHomePreview.Shoot(outDir, "garage_mixed", "garage", sizes: new[] { sizes[1] }, fields: new[] { ("garageShowId", (object)red.id) });
+            }
+            finally
+            {
+                Application.logMessageReceived -= Hear;
+                HomeCalls.TaxiVisitOrd = visit; HomeCalls.TaxiPlaceId = place;
+                LifeSimManager.DeleteSave();   // the scratch one
+                LifeSimManager.UseCareerSave();
+                MenuKit.ScreenSizeOverride = Vector2.zero;
+                RaceHandoff.ClearAll();
+            }
+            Line("page: clipped texts " + LifeHomePreview.clipCount);
+        }
+
+        static void Hear(string text, string stack, LogType type)
+        {
+            if (text.StartsWith("[HomePreview]") && (text.Contains("SCROLLS") || text.Contains("fits") || text.Contains("nav") || text.Contains("CLIP") || type == LogType.Error)
+                || type == LogType.Exception) Line("  " + text.Replace("[HomePreview] ", ""));
+        }
+
+        /// <summary>A pointer drags one slider and a pad steps another on the live page: the car follows, with one material.</summary>
+        static void Drag(LifeHomeScreen screen, string where)
+        {
+            var sl = screen.GetComponentsInChildren<PaintSlider>(true);
+            if (sl.Length == 0) sl = Object.FindObjectsByType<PaintSlider>(FindObjectsSortMode.None);
+            sl = sl.OrderByDescending(x => x.transform.position.y).ToArray();
+            var v = Object.FindFirstObjectByType<CarViewer>();
+            if (sl.Length != 3 || v == null) { Line($"  drag {where}: {sl.Length} sliders, viewer {v != null}: FAILED"); return; }
+            Material M() => v.BodyRenderer.sharedMaterial;
+            var m0 = M(); var c0 = m0.GetVector("_PSXTint");
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i <= 100; i++) sl[0].value = 200f + i * 0.5f;
+            double ms = sw.Elapsed.TotalMilliseconds / 101.0;
+            var c1 = M().GetVector("_PSXTint");
+            float s0 = sl[1].value;
+            var es = EventSystem.current != null ? EventSystem.current : new GameObject("PM_ES").AddComponent<EventSystem>();
+            sl[1].OnMove(new AxisEventData(es) { moveDir = MoveDirection.Right, moveVector = Vector2.right });
+            float s1 = sl[1].value;
+            sl[1].OnMove(new AxisEventData(es) { moveDir = MoveDirection.Left, moveVector = Vector2.left });
+            bool ok = M() == m0 && c0 != c1 && s1 == s0 + 1f && sl[1].value == s0;
+            sl[0].value = 268f;
+            Line($"  drag {where}: 101 steps of the hue, {ms:0.00} ms a step, the same material {M() == m0}, the car's colour followed {c0 != c1}, a pad's right / left {s0} > {s1} > {sl[1].value}: {(ok ? "OK" : "FAILED")}");
+        }
+    }
+}
