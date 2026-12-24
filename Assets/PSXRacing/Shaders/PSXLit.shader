@@ -4822,6 +4822,7 @@ Shader "PSX/Lit"
                     #endif
                         refl *= PSXWetSpecOcc(wVis, N, V, R);
                     }
+                    refl *= PSXDampSky(R, _PSXLightDir.xyz);   // (weatherlayers-1223) a damp road is dark, but toward the light
                     // NOT THE WORLD AROUND THE CAR (2026-10-17; it was read
                     // here by day from 2026-10-13). CarReflections' panorama is
                     // taken from the player's roof, so on a road the size of a

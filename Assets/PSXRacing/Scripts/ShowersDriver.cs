@@ -206,7 +206,11 @@ namespace PSXRacing
             {
                 firstDue = false; plan.first = true;
                 float inS = FirstIn; plan.firstT = T + inS;
-                Ahead(inS, at);
+                // (to the car and not to the camera, which may be at an intro's place or still on its way)
+                var car = RaceManager.Instance != null ? RaceManager.Instance.playerCar : null;
+                if (car == null && City.CityMode.Instance != null) car = City.CityMode.Instance.player;
+                Vector3 wheel = car != null ? car.transform.position : eye;
+                Ahead(inS, new Vector2(wheel.x, wheel.z), wheel.y);
                 full = true;
             }
             was = true;
@@ -241,14 +245,14 @@ namespace PSXRacing
 
         /// <summary>Where the car will be in <paramref name="s"/> seconds, and how it goes on from there for the minute after: along the
         /// race's road at some 65 mph. In free roam nobody knows: where it is.</summary>
-        static void Ahead(float s, Vector2 at)
+        static void Ahead(float s, Vector2 at, float y)
         {
             plan.firstAt = at; plan.firstGo = Vector2.zero; plan.WayStraight();
             var rm = RaceManager.Instance; var path = rm != null ? rm.path : null;
             if (path == null || path.Count < 50 || s <= 0f) return;
             float pace = 29f / path.spacing;
             if (rm.State == RaceManager.RaceState.Countdown) s = Mathf.Max(0f, s - 9f);
-            int i = path.NearestIndex(new Vector3(at.x, me.eye.y, at.y));
+            int i = path.NearestIndex(new Vector3(at.x, y, at.y));
             Vector2 On(float t) { var q = path.GetPoint(i + Mathf.RoundToInt(pace * t)); return new Vector2(q.x, q.z); }
             plan.firstAt = On(s); plan.firstGo = (On(s + 60f) - plan.firstAt) / 60f;
             plan.way1 = On(s + Showers.WayS); plan.way2 = On(s + 2f * Showers.WayS); plan.way3 = On(s + 3f * Showers.WayS);

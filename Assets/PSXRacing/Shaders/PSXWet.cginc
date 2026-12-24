@@ -154,7 +154,9 @@ float _PSXRoadSnowFresh; // 1 while snow is falling on it (fresh), 0 = packed un
 #define COVER_SLUSH_LUMPS  1.6    // how far the slush tile's lumps push dark..light
 #define DAMP_TOP           0.62   // the most water of a DAMP road (Showers.DampTop, Rain2.FilmFrom): in its pores, no film
 #define FILM_WHOLE         0.92   // from here on a film stands on all of it (WeatherLayers.WetFrom, 0.7, is between)
-#define DAMP_SHEEN         0.34   // what of the sky's light a damp road gives back, as a share of a film's
+#define DAMP_SHEEN         0.34   // what of the lamps' light a damp road gives back, as a share of a film's
+#define DAMP_SKY_AWAY      0.12   // ...and of the sky's, that share again: hardly any looking away from the light,
+#define DAMP_SKY_LIGHT     0.60   //   a soft sheen looking toward it (PSXDampSky)
 #define DAMP_DARKER        1.40   // a damp road is a quarter darker than a dry one, though it mirrors little
 #define COVER_GAP_MIRROR   0.6    // in a slushy stretch the gaps' water mirrors 1 - this of its own
 // THE ROAD IN SNOWFALL (snowcar2-1222; Seasons.SnowRoad, LAB "snowroad"). The owner's target is a clear, wet, dark road with
@@ -278,6 +280,17 @@ float PSXWetFilm()
 {
     if (_PSXWetPatchOn < 0.5 || _PSXWetLook.w < 0.5) return 1.0;
     return smoothstep(DAMP_TOP, FILM_WHOLE, _PSXWetWater + (1.0 - _PSXWetWater) * PSXShRoad);
+}
+// What a damp road shows of the sky, 1 on a film. Measured on one stretch in one light (12-23): with DAMP_SHEEN alone the damp road
+// was 1.8 times as BRIGHT as the dry one at 15 m and 4.6 times far off, a pale road and not a dark one.
+float PSXDampSky(float3 R, float3 toLight)
+{
+    float film = PSXWetFilm();
+    if (film >= 1.0) return 1.0;
+    float2 r = R.xz, l = toLight.xz;
+    float t = saturate(dot(r, l) * rsqrt(max(dot(r, r) * dot(l, l), 1e-6)));
+    float sheen = lerp(DAMP_SKY_AWAY, DAMP_SKY_LIGHT, t * t * t * smoothstep(0.0, 0.12, toLight.y));
+    return lerp(sheen, 1.0, film);
 }
 float PSXWetGloss(float3 wpos)
 {
