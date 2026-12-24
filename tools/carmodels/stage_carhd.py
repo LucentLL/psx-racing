@@ -229,7 +229,7 @@ for body, sheet, stem, kind in SETS:
     else: shutil.copyfile(src + '_overhaul1_hd.png', os.path.join(stage, key + '_hd.png'))
     nrm = src + '_overhaul1_hd_normal.png'
     if not os.path.exists(nrm) and body in SHARED_NORMAL: nrm = os.path.join(cars, SHARED_NORMAL[body])   # cars-props-1217
-    if body in fix.SWATCH or body in fix.STUB: save(fix.normal(body, load(nrm, 'RGB')), os.path.join(stage, key + '_hd_normal.png'), 'RGB')
+    if body in fix.SWATCH or body in fix.STUB or body in fix.CORNER: save(fix.normal(body, load(nrm, 'RGB')), os.path.join(stage, key + '_hd_normal.png'), 'RGB')
     else: shutil.copyfile(nrm, os.path.join(stage, key + '_hd_normal.png'))
     H, W = col.shape[:2]
     packed = None
