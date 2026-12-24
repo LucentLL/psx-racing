@@ -175,7 +175,9 @@ namespace PSXRacing.EditorTools
             CarDotsShots.PlayerAO.Set(true);
             // the owner plays under the DYNAMIC sky; and an indirect draw (the forest) is left out while its shader compiles
             SkyModePrefs.ToolSky = WeatherLayerShots.Env("PSX_WLSHOTS_SKY", "dynamic") == "photo" ? 0 : 1;
-            bool async0 = ShaderUtil.allowAsyncCompilation; ShaderUtil.allowAsyncCompilation = false;
+            // (while a city loads and stands for the first time, every compiler works at once: after a change to a shared include one
+            // alone needs a quarter of an hour; Warm() waits for the last of them and turns it off before the first picture)
+            bool async0 = ShaderUtil.allowAsyncCompilation; ShaderUtil.allowAsyncCompilation = WeatherLayerShots.Ids[0].Trim() == "Charlotte";
             var ids = WeatherLayerShots.Ids;
             for (int k = 0; k < ids.Length; k++)
             {
@@ -269,6 +271,7 @@ namespace PSXRacing.EditorTools
                 while (Time.realtimeSinceStartup - t0 < 150f && (CityMeshTrees.Instance == null || CityMeshTrees.Instance.JobsPending > 0)) yield return null;
                 PSXTexDecode.StampAll();
                 yield return Stand(pos, fwd, 0f);
+                yield return Warm();
                 Say($"  {n}: {e.name}, ready after {Time.realtimeSinceStartup - t0:0} s");
                 yield return States("Charlotte_" + n);
             }
@@ -289,6 +292,23 @@ namespace PSXRacing.EditorTools
                     r.renderingLayerMask |= WetReflections.WetRenderingLayer;
                 }
             if (given.Count > 0) Say("  this sandbox's " + string.Join(", ", given) + " had no wet mask: given the builder's");
+        }
+
+        /// <summary>Everything in view asked for once, and compiled, before the first picture.</summary>
+        IEnumerator Warm()
+        {
+            if (!ShaderUtil.allowAsyncCompilation) yield break;
+            float t0 = Time.realtimeSinceStartup; int calm = 0;
+            while (calm < 20 && Time.realtimeSinceStartup - t0 < 600f)
+            {
+                CarDotsShots.BeforeRender = LightLookShots.QueueForest;
+                var t = CarDotsShots.Render(Camera.main, FindAnyObjectByType<PSXCameraOutput>(), true); CarDotsShots.BeforeRender = null;
+                if (t != null) Destroy(t);
+                yield return null;
+                calm = ShaderUtil.anythingCompiling ? 0 : calm + 1;
+            }
+            Say($"  shaders ready after {Time.realtimeSinceStartup - t0:0} s");
+            ShaderUtil.allowAsyncCompilation = false;
         }
 
         IEnumerator Stand(Vector3 p, Vector3 f, float lateral)
