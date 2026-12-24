@@ -6046,11 +6046,11 @@ namespace PSXRacing.EditorTools
             // traffic ... just race tracks") are interleaved rather than
             // appended, so a short street still shows them: the keys are dealt
             // in order.
-            string[] keys = { "crown_victoria", "classic_van", "camry_2001", "jdm_pickup",
+            string[] keys = { "crown_victoria", "classic_van", "sedan_98", "jdm_pickup",
                               "ford_transit", "landrover", "euro_hatch",
                               "volvo_estate", "citroen_cx", "bmw_e30", "audi_saloon" };
             // The owner's vehicle pack (2026-11-15): with the kit in this pass
-            // the two placeholders above (camry_2001, ford_transit) are gone
+            // the placeholder above (ford_transit) is gone
             // and the pack's cars, wagons and vans are dealt among the rest;
             // without it, the list as it was (TrafficModels.ParkedKeys).
             TrafficUaaBaker.Ensure();
