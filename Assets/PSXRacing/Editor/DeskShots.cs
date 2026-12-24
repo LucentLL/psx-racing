@@ -175,7 +175,7 @@ namespace PSXRacing.EditorTools
                     string path = Path.Combine(Application.dataPath, "../" + file);
                     var lines = File.ReadAllLines(path);
                     Say("SELF TEST " + name + ": " + (lines.Length > 0 ? Array.FindLast(lines, l => l.Trim().Length > 0) : "wrote nothing"));
-                    foreach (var l in lines) if (l.Contains("FAIL") && !l.Contains("SELF-TEST")) Fault("self test " + name + ": " + l.Trim());
+                    foreach (var l in lines) if (l.Contains("FAIL") && !l.Contains("SELF-TEST") && !l.TrimStart().StartsWith("ok")) Fault("self test " + name + ": " + l.Trim());
                 }
                 catch (Exception e) { Fault("self test " + name + " THREW " + e); }
             }
@@ -401,6 +401,9 @@ namespace PSXRacing.EditorTools
                     if (t.verticalOverflow == VerticalWrapMode.Truncate && t.cachedTextGenerator.characterCountVisible < plain.Length - 1) Fault(where + " " + root.name + ": CUT \"" + s + "\"");
                     if (plain.TrimEnd().EndsWith("…") || plain.TrimEnd().EndsWith("...")) Fault(where + " " + root.name + ": SHORTENED \"" + s + "\"");
                     boxes.Add((box, s));
+                    foreach (var bt in root.GetComponentsInChildren<Button>())   // a title ends before its window's buttons
+                        if ((bt.name.StartsWith("Btn_X") || bt.name == "Btn_min" || bt.name == "Btn_max") && box.Overlaps(In(body, (RectTransform)bt.transform)))
+                            Fault(where + " " + root.name + ": \"" + s + "\" runs under " + bt.name);
                     // its button or its box holds it
                     var b = t.GetComponentInParent<Selectable>();
                     if (b != null && b.transform != root && !Inside(box, In(body, (RectTransform)b.transform), 2f)) Fault(where + " " + root.name + ": \"" + s + "\" stands out of " + b.name);

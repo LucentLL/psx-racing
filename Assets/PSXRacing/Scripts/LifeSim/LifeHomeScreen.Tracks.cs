@@ -188,7 +188,8 @@ namespace PSXRacing.LifeSim
             int venue = TrkVenue;
             var t = TrackCatalog.At(venue);
             const float Bar = 28f;
-            string title = k.key == "trk:list" ? "Track Files" : k.key == "trk:pic" ? "Picture:  " + t.name : k.key == "trk:map" ? "Road Shape" : "Race Slip";
+            string title = k.key == "trk:list" ? "Track Files" : k.key == "trk:pic" ? (EvTextW("Picture:  " + t.name, 20, true) * 0.87f <= k.w - 98f ? "Picture:  " : "") + t.name :   // (a long name stands without the word)
+                           k.key == "trk:map" ? "Road Shape" : "Race Slip";
             float y = PcDeskFrame(title, k.l, k.t, k.w, k.h, Bar);
             k.drawn = k.h;
             float x = k.l + 9f, w = k.w - 18f, foot = k.t - k.h + 9f;

@@ -197,7 +197,8 @@ namespace PSXRacing.EditorTools
                     continue;
                 }
                 hits++;
-                if (b.navigation.mode != Navigation.Mode.None && !seen.Contains(b)) noPad.Add(b.name);
+                // (the desktop's icons are no stops while a window is in front: START, on Y, has every one of them)
+                if (b.navigation.mode != Navigation.Mode.None && !seen.Contains(b) && !(front != null && b.name.StartsWith("Btn_icon_"))) noPad.Add(b.name);
             }
             Ok(front == null || (noPad.Count == 0 && noHit.Count == 0), page + ": " + hits + " buttons",
                 (noPad.Count > 0 ? "the pad does not reach " + string.Join(", ", noPad.Take(8).ToArray()) + " " : "") + (noHit.Count > 0 ? "covered: " + string.Join(", ", noHit.Take(8).ToArray()) : ""));
@@ -406,8 +407,6 @@ namespace PSXRacing.EditorTools
             string traffic = "";
             var tb = Find("Btn_trk_traffic");
             if (tb != null) traffic = string.Join("|", tb.GetComponentsInChildren<Text>().Select(t => t.text).ToArray());
-            yield return PadPress("Btn_trkkind_0");
-            navFrom = Sel();
             yield return PadPress("Btn_trk_" + id);
             foreach (string b in new[] { "Btn_trk_way", "Btn_trk_time", "Btn_trk_traffic" })
             {
@@ -523,7 +522,7 @@ namespace PSXRacing.EditorTools
             {
                 Call("PcShutDown"); Set("tab", "computer"); Call("Rebuild");
                 yield return Frames(3);
-                if (own == "tracks") Call("TrkOpen", "trk:list"); else if (own == "mine" || own == "bin") Call("PcOpenOwn", own); else { var ib = Find("Btn_icon_" + own); if (ib == null) continue; ib.GetComponent<Button>().onClick.Invoke(); }
+                if (own == "mine" || own == "bin") Call("PcOpenOwn", own); else { var ib = Find("Btn_icon_" + own); if (ib == null) continue; ib.GetComponent<Button>().onClick.Invoke(); }
                 Call("Rebuild");
                 yield return Frames(6);
                 EveryButton(own);

@@ -767,13 +767,13 @@ namespace PSXRacing.LifeSim
             PcTable(ref y, px, pw, new[] { "CAR", "MILES", "COND", "ASKING" }, new[] { 0.60f, 0.16f, 0.09f, 0.15f },
                 rows, new Color(0.25f, 0.25f, 0.25f, 1f), "No cars this week.");
 
-            Head(ref y, "MOTORING - the clubs");
+            Head(ref y, "CARS - the clubs");
             var clubWire = S.clubNews;
             if (clubWire != null && clubWire.Count > 0)
                 for (int i = clubWire.Count - 1, shown = 0; i >= 0 && shown < 2; i--, shown++) Line(ref y, clubWire[i]);
             else Line(ref y, "Nothing filed this week.");
             y -= 6f;
-            Head(ref y, "SPORT - off the street");
+            Head(ref y, "SPORTS - off the street");
             var wire = S.blNews;
             if (wire != null && wire.Count > 0)
                 for (int i = wire.Count - 1, shown = 0; i >= 0 && shown < 3; i--, shown++) Line(ref y, wire[i]);
@@ -805,7 +805,7 @@ namespace PSXRacing.LifeSim
                     var jc = S.FindCar(j.carId);
                     jobs.Add(new[] { j.label, jc != null ? jc.displayName : "", LifeRules.DateLabel(j.readyDay) });
                 }
-            MenuKit.FitOneLine(PcText("YOUR JOBS ON THE RAMP", 20, px, y, pw, 26f, PcInk, bold: true), pw);
+            MenuKit.FitOneLine(PcText("YOUR JOBS ON THE LIFT", 20, px, y, pw, 26f, PcInk, bold: true), pw);
             y -= 28f;
             PcTable(ref y, px, pw, new[] { "JOB", "CAR", "READY" }, new[] { 0.42f, 0.30f, 0.28f },
                 jobs, new Color(0.55f, 0.08f, 0.06f, 1f), "Nothing of yours is in the shop.");
@@ -1424,7 +1424,7 @@ namespace PSXRacing.LifeSim
             y -= 28f;
             PcTable(ref y, px, pw, new[] { "CAR", "POLICY", "ROADSIDE" }, new[] { 0.44f, 0.34f, 0.22f }, mine,
                 new Color(0.10f, 0.20f, 0.42f, 1f), "No car on file.");
-            PcPara(HomeCalls.RoadsideLeft(S) + " of " + HomeCalls.RoadsideFreePerMonth + " free call-outs left this month. Call the number to send a truck.",
+            PcPara(HomeCalls.RoadsideLeft(S) + " of " + HomeCalls.RoadsideFreePerMonth + " free service calls left this month. Call the number to send a truck.",
                 20, px, ref y, pw, PcInk);
         }
 

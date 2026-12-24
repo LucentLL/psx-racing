@@ -151,6 +151,12 @@ namespace PSXRacing.LifeSim
             if (nol != null) nol.enabled = false;
             var arrow = MenuKit.Rect(frame, "NorthArrow", new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(14f, -4f), new Vector2(4f, 22f), Ink);
             arrow.GetComponent<Image>().raycastTarget = false;
+            foreach (float turn in new[] { -38f, 38f })   // its head
+            {
+                var barb = MenuKit.Rect(frame, "NorthArrowHead", new Vector2(1f, 1f), new Vector2(0.5f, 1f), new Vector2(14f, -3f), new Vector2(4f, 13f), Ink);
+                barb.GetComponent<Image>().raycastTarget = false;
+                barb.localRotation = Quaternion.Euler(0f, 0f, turn);
+            }
             return n;
         }
 

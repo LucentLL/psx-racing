@@ -264,7 +264,7 @@ namespace PSXRacing.LifeSim
                 ic.highlightedColor = new Color(1f, 1f, 1f, 0.45f);
                 ic.selectedColor = new Color(1f, 1f, 1f, 1f);
                 ic.pressedColor = new Color(1.2f, 1.2f, 1.2f, 1f);
-                ic.disabledColor = new Color(1f, 1f, 1f, 0f);
+                ic.disabledColor = new Color(1f, 1f, 1f, 0f); ic.fadeDuration = 0f;   // (a fade would flash the tile at every redraw)
                 b.colors = ic;
                 b.gameObject.name = "Btn_icon_" + pr.id;
                 var edge = b.transform.Find("Edge");
@@ -412,14 +412,18 @@ namespace PSXRacing.LifeSim
             foreach (var k in RaceKinds) row2.Add(new KeyValuePair<string, string>("type:" + k, KindWord(k)));
             void NavRow(List<KeyValuePair<string, string>> items, float extraW)
             {
-                float bw = (cw - extraW - gap * (items.Count - 1)) / items.Count, x = x0;
+                // (a tab is as wide as its word needs, so no word is cut)
+                float x = x0, sum = 0f, spare = cw - extraW - gap * (items.Count - 1);
+                foreach (var it in items) sum += EvTextW(it.Value, 20, true) + 10f;
                 foreach (var it in items)
                 {
+                    float bw = spare * (EvTextW(it.Value, 20, true) + 10f) / sum;
                     string pg = it.Key;
                     bool on = pcRankPage == pg;
-                    var nb = PcButton(it.Value, x, y, bw, bh, on ? null : (UnityEngine.Events.UnityAction)(() => PcGoRanks(pg)), 18,
+                    var nb = PcButton("", x, y, bw, bh, on ? null : (UnityEngine.Events.UnityAction)(() => PcGoRanks(pg)), 18,
                         on ? new Color(1f, 0.86f, 0.30f, 1f) : (Color?)null, on ? PcOnBright : (Color?)null);
                     nb.gameObject.name = "Btn_rank_" + pg;
+                    FitNoCut(PcText(it.Value, 20, -bw * 0.5f + 2f, 0f, bw - 4f, bh, on ? PcOnBright : PcInk, TextAnchor.MiddleCenter, true, nb.transform), bw - 4f);
                     if (on) PcChosen(nb);
                     x += bw + gap;
                 }

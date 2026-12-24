@@ -523,11 +523,13 @@ namespace PSXRacing.LifeSim
             }
             // A marker is at most 5.5% of the map across: the spots are set 6% apart or more.
             float Mark = Mathf.Clamp(side * 0.055f, 30f, 36f);
+            // The square is as large as the map's longer side: a spot near the shorter side's edge stands just inside it.
+            float inX = Mathf.Max(0f, (mapW - Mark) * 0.5f - 4f), inY = Mathf.Max(0f, (areaH - Mark) * 0.5f - 4f);
             for (int i = 0; i < known.Count; i++)
             {
                 var p = known[i];
                 var m = MenuKit.Rect(sq, "PcMarker_" + p.id, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                    new Vector2((p.at.x - 0.5f) * side, (p.at.y - 0.5f) * side), new Vector2(Mark, Mark), PcMarkerColor(p));
+                    new Vector2(Mathf.Clamp((p.at.x - 0.5f) * side, -inX, inX), Mathf.Clamp((p.at.y - 0.5f) * side, -inY, inY)), new Vector2(Mark, Mark), PcMarkerColor(p));
                 PcBevel(m, true);
                 // A finger's target, wider than the marker where its neighbours leave room.
                 float reach = Mathf.Max(0f, (Mathf.Min(48f, side * 0.06f) - Mark) * 0.5f);

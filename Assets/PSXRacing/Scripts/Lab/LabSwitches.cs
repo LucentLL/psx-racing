@@ -1708,7 +1708,7 @@ namespace PSXRacing
             {
                 id = "pcdesk", group = LabGroup.Tapes, name = "COMPUTER: SEVERAL WINDOWS", when = LabWhen.Now,
                 look = "Several windows at once, dragged; task bar with the clock; My Machine, Scrap Bin; BOOK A RACE in Track Files. OLD: one page.",
-                env = new[] { "PSX_PCDESK" }, members = new[] { "LifeSim.PcWindows.On" },
+                env = new[] { "PSX_PCDESK" }, members = new[] { "LifeSim.PcWindows.On" }, def = () => false,
             });
             // DELIVERIES AND THE TOWN'S BUSINESSES (owner, 2026-12-13; round RELATIONS).
             Register(new LabRow

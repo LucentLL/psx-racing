@@ -204,7 +204,7 @@ namespace PSXRacing.LifeSim
             string blurb = p.blurb ?? "";
             float nameNeed = p.name.Length * 22f + 16f, besideW = pw - 24f - nameNeed;
             // (beside the name while its words fit that box at 16 units or larger; LotFit sets the size)
-            bool blurbUnder = blurb.Length > 0 && besideW < blurb.Length * 7.6f;
+            bool blurbUnder = blurb.Length > 0 && besideW < blurb.Length * (PcDeskOn ? 8.3f : 7.6f);   // (the desk's smallest type is 17 units)
             if (blurb.Length > 0 && !blurbUnder)
                 LotFit(PcText(blurb, 20, px + pw - 12f - besideW, y, besideW, 54f, bannerInk, TextAnchor.MiddleRight), besideW);
             y -= 62f;

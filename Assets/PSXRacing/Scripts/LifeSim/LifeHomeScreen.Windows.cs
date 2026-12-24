@@ -62,7 +62,7 @@ namespace PSXRacing.LifeSim
         RectTransform pcIconRoot, pcStartRoot, pcDialRoot;
         readonly List<Selectable> pcTaskKeys = new List<Selectable>();
         string pcNavKey = "";
-        const int PcWinsMost = 8;
+        static int PcWinsMost => deviceLayout ? 6 : 8;   // (the CRT's bar has room for six buttons with their words)
 
         bool PcDeskOn => PcWindows.On && PcSites.On && HomeMenu.On;
 
@@ -116,7 +116,7 @@ namespace PSXRacing.LifeSim
             PcStore(w);
         }
 
-        /// <summary>The task bar holds eight programs: the ninth closes the one furthest back.</summary>
+        /// <summary>The task bar holds so many programs (PcWinsMost): one more closes the one furthest back.</summary>
         void PcWinsTrim(PcWin keep)
         {
             while (PcPrograms8() > PcWinsMost)
@@ -734,7 +734,7 @@ namespace PSXRacing.LifeSim
             ic.highlightedColor = new Color(1f, 1f, 1f, 0.45f);
             ic.selectedColor = new Color(1f, 1f, 1f, pcLive == null ? 1f : 0f);
             ic.pressedColor = new Color(1.2f, 1.2f, 1.2f, 1f);
-            ic.disabledColor = new Color(1f, 1f, 1f, 0f);
+            ic.disabledColor = new Color(1f, 1f, 1f, 0f); ic.fadeDuration = 0f;   // (a fade would flash the tile at every redraw)
             b.colors = ic;
             b.gameObject.name = "Btn_icon_" + pr.id;
             var edge = b.transform.Find("Edge");
@@ -801,7 +801,10 @@ namespace PSXRacing.LifeSim
             Word(start, "Start", 7f + ic + 7f, 62f, true);
 
             // the tray: the money where the house's header is not on screen, the line when it is up, the date and the clock
+            // (more than four programs: the hour alone, so that every button has room for its word)
+            var tasks = PcTasks();
             string clock = PcClock(), money = deviceLayout || pcCompact ? MenuKit.Money(S.money) : "";
+            if (tasks.Count > 4 && !pcCompact) clock = TimeOfDay.At(TimeOfDay.ForSlot(S.slotIndex, S.day)).clock;
             float cw = Mathf.Ceil(EvTextW(clock, 20, false)) + 6f, mw = money.Length > 0 ? Mathf.Ceil(EvTextW(money, 20, false)) + 6f : 0f;
             float trayW = 10f + (mw > 0f ? mw + 12f : 0f) + (PcOnline ? ic + 10f : 0f) + cw + 6f;
             var tray = Cell("PcTray", full - 4f - trayW, trayW, false, null, out _);
@@ -811,7 +814,6 @@ namespace PSXRacing.LifeSim
             Word(tray, clock, tx, cw, false).gameObject.name = "PcClock";
 
             // one button a program that is open; the front one is pressed in
-            var tasks = PcTasks();
             float x0 = 4f + 108f + 8f, room = full - 4f - trayW - 8f - x0;
             if (tasks.Count > 0)
             {
@@ -837,10 +839,41 @@ namespace PSXRacing.LifeSim
             }
         }
 
-        /// <summary>A task button's words, whole or not at all: the title, or as many of its first words as stand in the button.</summary>
+        /// <summary>A program's one short word, for a crowded task bar.</summary>
+        static string PcTaskShort(PcWin w)
+        {
+            switch (w.key)
+            {
+                case "map": return "Map";
+                case "ranks": return "Ranks";
+                case "mine": return "Machine";
+                case "bin": return "Bin";
+                case "trk:list": return "Tracks";
+            }
+            if (w.key.StartsWith("sheet:")) return "Page";
+            var p = Places.ById(w.place);
+            switch (p != null ? p.kind : PlaceKind.Hidden)
+            {
+                case PlaceKind.Paper: return "Herald";
+                case PlaceKind.Dealer: return "Dealer";
+                case PlaceKind.Junkyard: return "Salvage";
+                case PlaceKind.Mechanic: return "Garage";
+                case PlaceKind.Paint: return "Paint";
+                case PlaceKind.Club: return "Club";
+                case PlaceKind.Event: return "Event";
+                case PlaceKind.EventBoard: return "Events";
+                case PlaceKind.Tow: return "Tow";
+                case PlaceKind.Taxi: return "Taxi";
+                case PlaceKind.Insurer: return "Policy";
+                default: return "Site";
+            }
+        }
+
+        /// <summary>A task button's words, whole or not at all: the title, else its short word, else its first words.</summary>
         static string PcTaskWord(PcWin w, float room)
         {
             string s = w.title;
+            if (EvTextW(s, 20, true) * 0.86f > room && EvTextW(PcTaskShort(w), 20, true) * 0.86f <= room) return PcTaskShort(w);
             while (s.Length > 0)
             {
                 if (EvTextW(s, 20, true) * 0.86f <= room) return s;   // (17 units is the smallest type FitNoCut takes)

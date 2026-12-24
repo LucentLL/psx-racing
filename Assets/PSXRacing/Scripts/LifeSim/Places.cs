@@ -458,7 +458,7 @@ namespace PSXRacing.LifeSim
                 var list = new List<Place>
                 {
                     new Place { id = "herald", kind = PlaceKind.Paper, name = "THE CHARLOTTE HERALD", site = "herald",
-                        blurb = "The paper, online: classifieds, motoring, sport and the weather.",
+                        blurb = "The paper, online: classifieds, cars, sports and the weather.",
                         at = new Vector2(0.50f, 0.52f), isPublic = true },
                     new Place { id = "dealer", kind = PlaceKind.Dealer, name = CarWhere.DealerName, site = "crestline-motors",
                         blurb = "New and used. Test drives with the salesman riding along.",
@@ -470,7 +470,7 @@ namespace PSXRacing.LifeSim
                         blurb = "Service, repairs and inspections.",
                         at = new Vector2(0.455f, 0.44f), isPublic = true },
                     new Place { id = "paint", kind = PlaceKind.Paint, name = CarWhere.PaintName, site = "colourworks",
-                        blurb = "Resprays, in the booth.",
+                        blurb = "Repaints, in the booth.",
                         at = new Vector2(0.59f, 0.58f), isPublic = true },
                     new Place { id = BoardId, kind = PlaceKind.EventBoard, name = "CAROLINA EVENTS BOARD", site = "carolina-events",
                         blurb = "Every sanctioned event, posted: dates, entry, the cars it takes, the prizes.",
