@@ -197,9 +197,12 @@ float PSXHeadSees(float2 xz, float3 N, float4 occ, float4 occF, float slope)
                 * (occF.z * smoothstep(0.45, 0.65, nh) * step(dot(N.xz, d0), 0.0) * max(N.y, 0.0) / max(nh, 0.3));
     // one surface: how far behind its line
     float2 inv = lerp(1.0 / a0, 1.0 / a1, t), der = (1.0 / a1 - 1.0 / a0) / da;
-    float2 one = 1.0 - smoothstep(0.10, 0.40, (dd - 1.0 / inv) * inv * rsqrt(inv * inv + der * der) - over);
+    // (a face that looks at the lamp may stand back by most of a metre: rock is no plane, and a step in it that falls on
+    // this bearing in one frame and on the next one in another drew a dark post that hopped along the wall)
+    float wall = saturate(nh * 3.0 - 1.5) * step(dot(N.xz, d0), 0.0);
+    float2 one = 1.0 - smoothstep(0.10, 0.40, (dd - 1.0 / inv) * inv * rsqrt(inv * inv + der * der) - over - 0.5 * wall * occF.z);
     // a gap: each bearing for itself (a face at a slant runs on by a bearing's width)
-    float2 back = dd - over - saturate(nh * 3.0 - 1.5) * min(dd * da * sqrt(max(nh * nh - across * across, 0.0)) / max(across, 0.05), 3.0);
+    float2 back = dd - over - saturate(nh * 3.0 - 1.5) * min(dd * da * sqrt(max(nh * nh - across * across, 0.0)) / max(across, 0.05), 3.0 + 7.0 * occF.z);
     float2 gap = lerp(1.0 - smoothstep(a0 + 0.15, a0 + 0.5, back), 1.0 - smoothstep(a1 + 0.15, a1 + 0.5, back), t);
     float2 see = lerp(one, gap, step(r0, 0.0));
     return lerp(see.x, see.y, saturate((slope - HEAD_OCC_HI_FROM) * HEAD_OCC_HI_K));

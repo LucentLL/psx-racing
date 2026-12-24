@@ -29,7 +29,7 @@ namespace PSXRacing
     /// </summary>
     public partial class CarLights
     {
-        public const bool OccEdgesDefault = false;
+        public const bool OccEdgesDefault = true;
         public const string OccEdgesEnv = "PSX_BEAM_EDGES";
         public static bool OccEdges = OccEdgesStart();
         static bool OccEdgesStart()
@@ -48,7 +48,7 @@ namespace PSXRacing
         const float SlipM = 1.2f;
 
         // this car's own row: signed reaches (minus: a gap between this bearing and the next) of both fans, and their pose
-        [System.NonSerialized] float[] vwLo, vwHi;
+        [System.NonSerialized] float[] vwLo, vwHi, vwRawLo, vwRawHi;
         [System.NonSerialized] ushort[] vwHalf;
         [System.NonSerialized] int vwN;
         [System.NonSerialized] Vector2 vwAt, vwF;
@@ -126,6 +126,21 @@ namespace PSXRacing
             OwnMs = (float)clock.Elapsed.TotalMilliseconds;
         }
 
+        /// <summary>Tools (PerfTour "reach"): the own car's rays as they came back, the last batch.</summary>
+        public static bool ViewKeep;
+        public static string ViewKept { get; private set; }
+        static string ViewDump(NativeArray<RaycastHit> hits, int n)
+        {
+            var sb = new System.Text.StringBuilder();
+            for (int b = 0; b < n; b++)
+            {
+                var h = hits[b]; bool met = h.normal != Vector3.zero;
+                sb.Append(b).Append(' ').Append(ownRaw[b].ToString("F2")).Append(' ').Append(ownSrc[b]).Append(' ').Append(met ? h.distance.ToString("F2") : "-").Append(' ')
+                  .Append(met ? h.normal.ToString("F2").Replace(" ", "") : "-").Append(' ').Append(met && h.collider != null ? h.collider.name.Replace(" ", "_") : "-").Append(met && StreetLights.N4IsThinHit(h) ? " thin" : "").Append(" | ");
+            }
+            return sb.ToString();
+        }
+
         static void OwnCollect()
         {
             ownJob.Complete();
@@ -135,6 +150,7 @@ namespace PSXRacing
             Vector3 f = ownF[0], up = Vector3.Cross(f, ownR[0]);
             OccReadFan(ownHits, OwnBins, OwnBins, up, ownRawHi, ownSrcHi, null, null);
             OccReadFan(ownHits, 0, OwnBins, up, ownRaw, ownSrc, ownRawHi, ownSrcHi);
+            if (ViewKeep) ViewKept = ViewDump(ownHits, OwnBins);
             l.ViewTake(ownHits, OwnBins, ownRaw, ownSrc, ownRawHi, ownSrcHi, ownO[0], f);
         }
 
@@ -184,7 +200,25 @@ namespace PSXRacing
                 while (hi + 1 < n && raw[hi + 1] < 0f) hi++;
                 float sl = lo > 0 ? raw[lo - 1] : OccClear, sr = hi + 1 < n ? raw[hi + 1] : OccClear;
                 int ss = sl <= sr ? (lo > 0 ? src[lo - 1] : -1) : (hi + 1 < n ? src[hi + 1] : -1);
-                for (int j = lo; j <= hi; j++) { raw[j] = Mathf.Min(sl, sr); src[j] = ss; }
+                // (one face on both sides of the post: its own line, not the nearer end of it)
+                bool line = OccEdges && lo > 0 && hi + 1 < n && src[lo - 1] >= 0 && src[hi + 1] >= 0 && !ViewFar(sl, sr);
+                // (a jump there: the nearer face runs on by its own slope, and the light gets at least as far as what the ray met.
+                // With the plain nearer reach the last strip of that face lay beyond its own stop line: a dark post on far rock)
+                float near = Mathf.Min(sl, sr), slope = 0f;
+                if (OccEdges && !line && near < OccClear)
+                {
+                    int e = sl <= sr ? lo - 1 : hi + 1, e2 = sl <= sr ? lo - 2 : hi + 2;
+                    if (e2 >= 0 && e2 < n && raw[e2] > 0f && src[e] >= 0 && src[e2] >= 0 && !ViewFar(raw[e], raw[e2])) slope = Mathf.Max(0f, 1f / raw[e2] - 1f / raw[e]);
+                }
+                for (int j = lo; j <= hi; j++)
+                {
+                    if (line) { raw[j] = 1f / Mathf.Lerp(1f / sl, 1f / sr, (j - lo + 1) / (float)(hi - lo + 2)); src[j] = src[j - lo < hi - j ? lo - 1 : hi + 1]; continue; }
+                    src[j] = ss; raw[j] = near;
+                    if (!OccEdges || near >= OccClear) continue;
+                    int steps = sl <= sr ? j - lo + 1 : hi - j + 1;
+                    float far = Mathf.Max(1f / Mathf.Max(1f / near - slope * steps, 0.001f), hits[at + j].distance);
+                    raw[j] = Mathf.Clamp(far, near, Mathf.Min(near * 1.25f, Mathf.Max(sl, sr)));
+                }
                 b = hi;
             }
         }
@@ -232,12 +266,17 @@ namespace PSXRacing
             fp.Normalize();
             ViewCloseSlips(hits, n, raw, src, da);
             ViewCloseSlips(hits, n, rawHi, srcHi, da);
+            ViewBumps(n, raw, src, da);
+            ViewBumps(n, rawHi, srcHi, da);
             // fresh: another place, another number of bearings, or nothing known: taken whole (they are what is there)
             bool fresh = vwN != n || vwLo == null || (vwPos - transform.position).sqrMagnitude > OccStaleM * OccStaleM || Vector2.Dot(fp, vwF) < 0.8f || ToolOccSnap;
             if (vwLo == null || vwLo.Length != n) { vwLo = new float[n]; vwHi = new float[n]; vwHalf = new ushort[n * 2]; fresh = true; }
             float k = 1f - Mathf.Exp(-Mathf.Clamp(now - vwTime, 0f, 0.1f) / Mathf.Max(ViewJumpS, 1e-3f));
             // the car has turned since: the old reach on a bearing is the one that lay there in the world
             float turn = fresh ? 0f : Mathf.Atan2(fp.x * vwF.y - fp.y * vwF.x, Vector2.Dot(fp, vwF)) / da;
+            if (vwRawLo == null || vwRawLo.Length != n) { vwRawLo = new float[n]; vwRawHi = new float[n]; fresh = true; }
+            ViewLone(raw, src, vwRawLo, n, turn, fresh);
+            ViewLone(rawHi, srcHi, vwRawHi, n, turn, fresh);
             ViewEase(vwLo, raw, n, k, turn, fresh);
             ViewEase(vwHi, rawHi, n, k, turn, fresh);
             for (int b = 0; b < n; b++)
@@ -252,6 +291,53 @@ namespace PSXRacing
             vwN = n; vwAt = new Vector2(o.x, o.z); vwF = fp; vwPos = transform.position; vwTime = now;
         }
 
+        /// <summary>A knob on a face that runs on at both sides of it, under SlipM wide: one or two bearings that fall short of the
+        /// ones beside them. It takes the line between those. (Rock beside the road, seen along its length: a ledge a bearing
+        /// wide is met in one frame and missed in the next, and the face behind it stood dark for that one frame.)</summary>
+        static void ViewBumps(int n, float[] raw, int[] src, float da)
+        {
+            for (int b = 1; b < n - 1; b++)
+                for (int w = 1; w <= 3 && b + w < n; w++)
+                {
+                    int lo = b - 1, hi = b + w;
+                    if (src[lo] < 0 || src[b + w - 1] < 0) break;
+                    if (src[hi] < 0) continue;
+                    float side = Mathf.Min(raw[lo], raw[hi]);
+                    if (ViewFar(raw[lo], raw[hi])) continue;
+                    if (w * da * side > SlipM) break;
+                    bool bump = true;
+                    for (int j = b; j < hi && bump; j++) bump = raw[j] < side;
+                    if (!bump) continue;
+                    for (int j = b; j < hi; j++)
+                    {
+                        raw[j] = 1f / Mathf.Lerp(1f / raw[lo], 1f / raw[hi], (j - lo) / (float)(hi - lo));
+                        src[j] = src[j - lo < hi - j ? lo : hi];
+                    }
+                    break;
+                }
+        }
+
+        /// <summary>One bearing that falls far short of both beside it needs a second look before it cuts the beam: nothing near
+        /// its reach there or beside it at the last one, and it takes its neighbours' line this time. (A solid a bearing wide is
+        /// 0.4 m across at 40 m; it is dark one refresh later.) <paramref name="last"/>: the last look, as measured.</summary>
+        static void ViewLone(float[] raw, int[] src, float[] last, int n, float turn, bool fresh)
+        {
+            for (int b = 0; b < n; b++) vwTmp[b] = raw[b];
+            if (!fresh)
+                for (int b = 1; b < n - 1; b++)
+                {
+                    float r = vwTmp[b], p = vwTmp[b - 1], q = vwTmp[b + 1];
+                    if (r >= p || r >= q || !ViewFar(r, p) || !ViewFar(r, q)) continue;
+                    int at = Mathf.Clamp(Mathf.RoundToInt(b + turn), 1, n - 2);
+                    if (!ViewFar(r, last[at]) || !ViewFar(r, last[at - 1]) || !ViewFar(r, last[at + 1])) continue;
+                    raw[b] = 2f / (1f / Mathf.Max(p, 0.05f) + 1f / Mathf.Max(q, 0.05f));
+                    src[b] = src[b - 1];
+                }
+            for (int b = 0; b < n; b++) last[b] = vwTmp[b];
+        }
+
+        static bool ViewFar(float a, float b) => a > b * ViewJump + ViewJumpM || b > a * ViewJump + ViewJumpM;
+
         static void ViewEase(float[] cur, float[] raw, int n, float k, float turn, bool fresh)
         {
             if (fresh) { for (int b = 0; b < n; b++) cur[b] = Mathf.Max(raw[b], 0.05f); return; }
@@ -259,8 +345,14 @@ namespace PSXRacing
             for (int b = 0; b < n; b++)
             {
                 float r = Mathf.Max(raw[b], 0.05f);
-                float was = vwTmp[Mathf.Clamp(Mathf.RoundToInt(b + turn), 0, n - 1)];
-                cur[b] = r > was * ViewJump + ViewJumpM || was > r * ViewJump + ViewJumpM ? 1f / Mathf.Lerp(1f / was, 1f / r, k) : r;
+                int at = Mathf.Clamp(Mathf.RoundToInt(b + turn), 0, n - 1);
+                float was = vwTmp[at];
+                bool jump = ViewFar(r, was);
+                // from one thing met to another that the bearing beside met before: a step in the rock has slid over by one. Taken
+                // at once: eased, the face that comes into view behind it stood dark for a frame or two, a post that blinked
+                if (jump && r < OccClear * 0.9f && was < OccClear * 0.9f)
+                    jump = ViewFar(r, vwTmp[Mathf.Max(at - 1, 0)]) && ViewFar(r, vwTmp[Mathf.Min(at + 1, n - 1)]);
+                cur[b] = jump ? 1f / Mathf.Lerp(1f / was, 1f / r, k) : r;
             }
         }
 
