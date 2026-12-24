@@ -20,7 +20,15 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.pat
 MODELS = os.path.join(ROOT, 'Assets/PSXRacing/Art/Car/Models'); MASKS = os.path.join(ROOT, 'Assets/PSXRacing/Resources/CarMatMask')
 # shell -> wave length scale (m), crease (deg per edge), most a corner may turn (deg), and where: None = all paint, or |x|, y, z ranges
 CALM = {'rally_coupe_98': (.065, 3., 6., None),
-        'sedan_98': (.09, 8., 14., ((.62, .95), (.84, 1.09), (1.35, 2.35)))}
+        'sedan_98': (.09, 8., 14., ((.62, .95), (.84, 1.09), (1.35, 2.35))),
+        # 12-24: the bright diamond behind the front wheel, where the wing ends and the door begins. The delivery splits its corners there
+        # by up to 38 degrees: taken as one (weld), harder than elsewhere, in the box only. A box down to the floor took the sill's
+        # pressed line with it, one up to the mirror bent the light's edge on the door.
+        'coupe_03': (.3, 45., 60., ((.43, 1.27), (.36, .60), (-1.10, -.66)), 38., (.12, .07, .08))}
+# shell -> single corners whose light points off the panel while the metal under them does not: place (|x|, y, z), how near (m), and the
+# least angle to the mean light of the places it shares an edge with (deg). The corner takes that mean; nothing round it changes.
+CORNERS = {'gtr_99': [((.615, .993, 1.496), .03, 12.)],          # the foot of the rear pillar: one corner lit 45 degrees backwards, a dark tick
+           'hatch_83_popup': [((.750, .808, 1.653), .02, 8.)]}   # the rear quarter: one corner without the panel's lean, a dark dash
 SAMPLES = np.array([(1/3, 1/3, 1/3), (.6, .2, .2), (.2, .6, .2), (.2, .2, .6), (.45, .45, .1), (.1, .45, .45), (.45, .1, .45)])
 unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-12)
 
@@ -48,6 +56,21 @@ def paint(key, U):
     c = tap(np.asarray(Image.open(os.path.join(d, s)).convert('RGB')) / 255., uv); lin = np.where(c < .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
     lum = lin @ [.2126, .7152, .0722]; hi, lo = lin.max(-1), lin.min(-1); return ((lum > .035) | ((hi - lo) / np.maximum(hi, .02) > .55) & (hi > .03)).sum(1) >= 4
 
+def few(key, P, U, N, spots):
+    A = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1) / 2; G = unit(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])); ok = paint(key, U) & (A > 1e-10); M = N.copy()
+    at = np.unique(np.round(P.reshape(-1, 3) / 2e-4).astype(int), axis=0, return_inverse=True)[1].reshape(-1, 3); Q = np.abs(P * [1, 0, 0]) + P * [0, 1, 1]
+    for place, near, least in spots:
+        n = 0
+        for i in np.unique(at[(np.linalg.norm(Q - place, axis=-1) < near) & ok[:, None]]):
+            todo = [tuple(q) for q in np.argwhere((at == i) & ok[:, None])]
+            while todo:
+                me = N[todo[0]]; grp = [q for q in todo if N[q] @ me > .9995]; todo = [q for q in todo if q not in grp]
+                ring = {at[f, (c + k) % 3]: N[f, (c + k) % 3] / max(np.linalg.norm(P[f, (c + k) % 3] - P[f, c]), .004) for f, c in grp for k in (1, 2)}; new = unit(sum(ring.values())); metal = unit(sum(G[f] * A[f] for f, _ in grp))
+                deg = lambda a: np.degrees(np.arccos(np.clip(a @ new, -1, 1)))
+                if deg(me) > least and deg(metal) < .8 * deg(me): n += 1; print(f'{key}: corner at', np.round(P[grp[0]], 3), f'stood {deg(me):.0f} degrees off, {len(grp)} faces'); M[tuple(np.array(grp).T)] = new
+        assert n in (1, 2), f'{key}: {n} corners at {place}'
+    return M
+
 def nodes(P, N, A, weld=np.cos(np.radians(4))):
     """one node for one place and one direction (within 4 degrees), whatever the texture seams do"""
     p, n = P.reshape(-1, 3), N.reshape(-1, 3); _, at = np.unique(np.round(p, 4), axis=0, return_inverse=True); o = np.argsort(at.ravel(), kind='stable')
@@ -59,8 +82,8 @@ def nodes(P, N, A, weld=np.cos(np.radians(4))):
         node[c] = k
     S = np.zeros((len(reps), 3)); np.add.at(S, node, n * np.repeat(np.maximum(A, 1e-12), 3)[:, None]); return node.reshape(-1, 3), p[reps], unit(S), np.bincount(node, np.repeat(A / 3, 3), len(reps))
 
-def calm(key, P, U, N, LEN, crease, limit, box):
-    g = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); A = np.linalg.norm(g, axis=1) / 2; F, X, S, a = nodes(P, N, A); ok = paint(key, U); E = {}; rows = []
+def calm(key, P, U, N, LEN, crease, limit, box, weld=4., fades=(.06, .04, .10)):
+    g = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); A = np.linalg.norm(g, axis=1) / 2; F, X, S, a = nodes(P, N, A, np.cos(np.radians(weld))); ok = paint(key, U); E = {}; rows = []
     for i in np.nonzero(A >= 1e-9)[0]:
         for x, y, z in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
             k = (min(F[i, x], F[i, y]), max(F[i, x], F[i, y])); q = E.get(k)
@@ -81,15 +104,35 @@ def calm(key, P, U, N, LEN, crease, limit, box):
         pin |= new; T[pin] = S[pin]
     if box:
         w = np.ones(len(X))
-        for v, (lo, hi), fade in zip((np.abs(X[:, 0]), X[:, 1], X[:, 2]), box, (.06, .04, .10)): w *= np.clip((v - lo) / fade, 0, 1) * np.clip((hi - v) / fade, 0, 1)
+        for v, (lo, hi), fade in zip((np.abs(X[:, 0]), X[:, 1], X[:, 2]), box, fades): w *= np.clip((v - lo) / fade, 0, 1) * np.clip((hi - v) / fade, 0, 1)
         w = (w * w * (3 - 2 * w))[:, None]; T = unit(S * (1 - w) + T * w)
     return X, S, T, a
 
+def passes(key, P, U, N, todo):
+    """several passes, each on the last one's normals, corner by corner"""
+    M = N.copy(); A = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1) / 2
+    for q in todo:
+        F = nodes(P, M, A, np.cos(np.radians(q[4] if len(q) > 4 else 4.)))[0]
+        if q[3] is None: M = calm(key, P, U, M, *q)[2][F]
+        else:   # outside the box a corner keeps its own normal, not its node's mean
+            w = np.ones(P.shape[:2])
+            for v, (lo, hi), fade in zip((np.abs(P[..., 0]), P[..., 1], P[..., 2]), q[3], q[5] if len(q) > 5 else (.06, .04, .10)): w *= np.clip((v - lo) / fade, 0, 1) * np.clip((hi - v) / fade, 0, 1)
+            full = calm(key, P, U, M, *q[:3], None, *q[4:])[2]; w = (w * w * (3 - 2 * w))[..., None]; M = unit(M * (1 - w) + full[F] * w)
+    return table(P, N, M, A)
+
+def table(P, N, M, A):
+    """what the corners were and became, one row for one place and one delivered normal (within a degree)"""
+    F, X, S, a = nodes(P, N, A, np.cos(np.radians(1.))); T = np.zeros((len(X), 3)); np.add.at(T, F.ravel(), M.reshape(-1, 3) * np.repeat(np.maximum(A, 1e-12), 3)[:, None]); return X, S, unit(T), a
+
 if __name__ == '__main__':
     J = json.load(open(OUT)) if os.path.exists(OUT) else {}
-    for key in sys.argv[1:] or CALM:
+    for key in sys.argv[1:] or [*CALM, *CORNERS]:
         if key in J: sys.exit(f'{key} is in calm.json: take it out and export it first, or the cure would be laid on the cure')
-        P, U, N = load(key); X, S, T, a = calm(key, P, U, N, *CALM[key]); d = np.degrees(np.arccos(np.clip((S * T).sum(1), -1, 1))); m = d > .2
+        P, U, N = load(key); A = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1) / 2
+        if key in CORNERS: X, S, T, a = table(P, N, few(key, P, U, N, CORNERS[key]), A)
+        elif len(CALM[key]) > 4: X, S, T, a = passes(key, P, U, N, [CALM[key]])   # with a weld: corner by corner
+        else: X, S, T, a = calm(key, P, U, N, *CALM[key])
+        d = np.degrees(np.arccos(np.clip((S * T).sum(1), -1, 1))); m = d > .2
         J[key] = base64.b64encode(np.concatenate([np.round(X[m] * 1e4), np.round(S[m] * 32767), np.round(T[m] * 32767)], 1).astype('<i2').tobytes()).decode()
         print(f'{key}: {m.sum()} of {len(X)} corners turned, {100 * a[d > 1].sum() / a.sum():.0f} % of the surface by more than 1 degree, most {d.max():.1f}')
     open(OUT, 'w', newline='\n').write('{\n' + ',\n'.join(f'{json.dumps(k)}: {json.dumps(v)}' for k, v in J.items()) + '\n}\n')
