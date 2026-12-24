@@ -1,0 +1,415 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.UI;
+using PSXRacing.LifeSim;
+using PSXRacing.Props;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// THE DESKTOP PLAYED (desktop-1224), after DeskShots in the same silent run and on the same career of its own: with a pad
+    /// (real presses of a virtual one) TRACK FILES opened, a road picked, a race written in and struck out, a window moved by
+    /// the stick, put away, brought back, closed; with a pointer a window raised, dragged, sized, minimised and closed; the
+    /// LAB row flipped under the page; and on the modelled CRT the drag's own point against the picture's.
+    /// </summary>
+    public static class DeskPlayCheck
+    {
+        static bool onWas, homeWas, modelWas;
+        static bool optionsWas; static EnterPlayModeOptions optWas;
+        public static void Begin()
+        {
+            onWas = PcWindows.On; homeWas = HomeMenu.On; modelWas = PcModel.On;
+            optionsWas = EditorSettings.enterPlayModeOptionsEnabled; optWas = EditorSettings.enterPlayModeOptions;
+            PcWindows.On = true; HomeMenu.On = true; PcModel.On = false;
+            LifeHomeScreen.PcOnline = true; LifeHomeScreen.PcNight = false;
+            var s = DeskShots.Career();
+            s.jobFrom = Duty.Ord(400, 0);
+            Duty.lastNotice = null; Places.lastHeard = null;
+            LifeSimManager.Save();
+            RaceHandoff.ClearAll();
+            EditorSceneManager.OpenScene(EditorBuildSettings.scenes[0].path);
+            EditorSettings.enterPlayModeOptionsEnabled = true;
+            EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
+            EditorApplication.playModeStateChanged += OnState;
+            EditorApplication.EnterPlaymode();
+        }
+
+        static void OnState(PlayModeStateChange s)
+        {
+            if (s != PlayModeStateChange.EnteredPlayMode) return;
+            EditorApplication.playModeStateChanged -= OnState;
+            new GameObject("DeskPlayRunner").AddComponent<DeskPlayRunner>();
+        }
+
+        internal static void End()
+        {
+            PcWindows.On = onWas; HomeMenu.On = homeWas; PcModel.On = modelWas;
+            EditorSettings.enterPlayModeOptionsEnabled = optionsWas; EditorSettings.enterPlayModeOptions = optWas;
+            DeskShots.Say((DeskShots.faults == 0 ? "ALL OK" : DeskShots.faults + " FAULTS IN ALL") + "  DONE " + DateTime.Now.ToString("HH:mm:ss"));
+            // PSX_DESKSHOTS_THEN_PICS = 1: the roads' pictures in the same run (one editor start for both)
+            if (DeskShots.Env("PSX_DESKSHOTS_THEN_PICS", "0") == "1" && EditorApplication.isPlaying)
+            {
+                EditorApplication.playModeStateChanged += Then;
+                EditorApplication.ExitPlaymode();
+                return;
+            }
+            EditorApplication.Exit(DeskShots.faults == 0 ? 0 : 1);
+        }
+
+        static void Then(PlayModeStateChange s)
+        {
+            if (s != PlayModeStateChange.EnteredEditMode) return;
+            EditorApplication.playModeStateChanged -= Then;
+            EditorApplication.delayCall += TrackPicShots.RunAll;
+        }
+    }
+
+    public class DeskPlayRunner : MonoBehaviour
+    {
+        const BindingFlags Inst = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
+        static LifeState S => LifeSimManager.State;
+        Gamepad pad;
+        LifeHomeScreen screen;
+        float hardStop;
+
+        static void Ok(bool ok, string what, object got = null)
+        {
+            string s = what + (got != null ? "  [" + got + "]" : "");
+            if (ok) DeskShots.Say("  ok    " + s); else DeskShots.Fault(s);
+        }
+        static IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }
+        T Get<T>(string name) => (T)typeof(LifeHomeScreen).GetField(name, Inst).GetValue(screen);
+        object Call(string name, params object[] a) => typeof(LifeHomeScreen).GetMethod(name, Inst).Invoke(screen, a);
+        static string Sel() { var es = EventSystem.current; var g = es != null ? es.currentSelectedGameObject : null; return g != null ? g.name : ""; }
+        static GameObject Find(string name)
+        {
+            foreach (var t in FindObjectsByType<RectTransform>()) if (t.gameObject.activeInHierarchy && t.gameObject.name == name) return t.gameObject;
+            return null;
+        }
+        static GameObject FindIn(string root, string name)
+        {
+            var r = Find(root);
+            if (r == null) return null;
+            foreach (var t in r.GetComponentsInChildren<RectTransform>()) if (t.name == name) return t.gameObject;
+            return null;
+        }
+        /// <summary>The windows drawn, back to front.</summary>
+        string Up()
+        {
+            var body = Get<RectTransform>("body");
+            var l = new List<string>();
+            foreach (Transform t in body) if (t.gameObject.activeInHierarchy && t.name.StartsWith("PcWin_")) l.Add(t.name.Substring(6));
+            return string.Join(" ", l.ToArray());
+        }
+        static bool TextUp(Func<string, bool> test) => FindObjectsByType<Text>().Any(t => t.isActiveAndEnabled && t.text != null && test(t.text));
+
+        IEnumerator Press(GamepadButton b)
+        {
+            InputSystem.QueueStateEvent(pad, new GamepadState().WithButton(b));
+            yield return Frames(3);
+            InputSystem.QueueStateEvent(pad, new GamepadState());
+            yield return Frames(4);
+        }
+
+        /// <summary>The cursor walked to a control with the cross, as a player would: the presses it took, or -1.</summary>
+        IEnumerator PadTo(string name, Action<int> done)
+        {
+            int n = 0;
+            foreach (var dir in new[] { GamepadButton.DpadDown, GamepadButton.DpadRight, GamepadButton.DpadUp, GamepadButton.DpadLeft, GamepadButton.DpadDown, GamepadButton.DpadRight })
+                for (int i = 0; i < 24; i++)
+                {
+                    if (Sel() == name) { done(n); yield break; }
+                    string was = Sel();
+                    yield return Press(dir);
+                    n++;
+                    if (Sel() == was) break;
+                }
+            done(Sel() == name ? n : -1);
+        }
+
+        /// <summary>To a control and A on it.</summary>
+        IEnumerator PadPress(string name)
+        {
+            int n = -2;
+            yield return PadTo(name, v => n = v);
+            Ok(n >= 0, "the pad reaches " + name, n >= 0 ? n + " presses" : "it stands on " + Sel() + ", from " + navFrom);
+            if (n >= 0) yield return Press(GamepadButton.South);
+            yield return Frames(4);
+            navFrom = Sel();
+        }
+        string navFrom = "";
+
+        static Vector2 At(GameObject go, float fx = 0.5f, float fy = 0.5f)
+        {
+            Canvas.ForceUpdateCanvases();
+            var c = new Vector3[4];
+            ((RectTransform)go.transform).GetWorldCorners(c);
+            return RectTransformUtility.WorldToScreenPoint(null, new Vector3(Mathf.Lerp(c[0].x, c[2].x, fx), Mathf.Lerp(c[0].y, c[2].y, fy), 0f));
+        }
+
+        static GameObject Hit(Vector2 px, out PointerEventData e)
+        {
+            e = new PointerEventData(EventSystem.current) { position = px, pressPosition = px, button = PointerEventData.InputButton.Left };
+            var hits = new List<RaycastResult>();
+            EventSystem.current.RaycastAll(e, hits);
+            return hits.Count > 0 ? hits[0].gameObject : null;
+        }
+
+        IEnumerator Click(GameObject go, float fx = 0.5f, float fy = 0.5f)
+        {
+            if (go == null) { Ok(false, "a control to click is there"); yield break; }
+            string name = go.name;
+            var hit = Hit(At(go, fx, fy), out var e);
+            var h = hit != null ? ExecuteEvents.GetEventHandler<IPointerClickHandler>(hit) : null;
+            Ok(h != null && (h == go || h.transform.IsChildOf(go.transform)), "a click on " + name + " lands on it", hit != null ? hit.name : "nothing");
+            if (h != null) ExecuteEvents.Execute(h, e, ExecuteEvents.pointerClickHandler);
+            yield return Frames(4);
+        }
+
+        IEnumerator Drag(GameObject go, float fx, float fy, Vector2 by)
+        {
+            var hit = Hit(At(go, fx, fy), out var e);
+            var h = hit != null ? ExecuteEvents.GetEventHandler<IDragHandler>(hit) : null;
+            Ok(h != null, "a drag on " + go.name + " has a handle", hit != null ? hit.name : "nothing");
+            if (h == null) yield break;
+            ExecuteEvents.Execute(h, e, ExecuteEvents.beginDragHandler);
+            for (int i = 1; i <= 6; i++)
+            {
+                e.position = e.pressPosition + by * (i / 6f);
+                e.dragging = true;
+                ExecuteEvents.Execute(h, e, ExecuteEvents.dragHandler);
+                yield return null;
+            }
+            ExecuteEvents.Execute(h, e, ExecuteEvents.endDragHandler);
+            yield return Frames(4);
+        }
+
+        Rect Frame(string key)
+        {
+            var w = FindIn("PcWin_" + key, "PcWindow");
+            if (w == null) return default;
+            var rt = (RectTransform)w.transform;
+            var root = (RectTransform)rt.parent;
+            return new Rect(rt.anchoredPosition + root.anchoredPosition, rt.sizeDelta);
+        }
+
+        void Update()
+        {
+            if (hardStop > 0f && Time.realtimeSinceStartup > hardStop) { hardStop = 0f; Ok(false, "the check ends inside its four minutes"); End(); }
+        }
+
+        void End()
+        {
+            if (pad != null) try { InputSystem.RemoveDevice(pad); } catch { }
+            DeskPlayCheck.End();
+        }
+
+        IEnumerator Start()
+        {
+            hardStop = Time.realtimeSinceStartup + 240f;
+            var body = Body();
+            while (true)
+            {
+                object cur = null; bool more;
+                try { more = body.MoveNext(); if (more) cur = body.Current; }
+                catch (Exception ex) { more = false; Ok(false, "PLAY THREW " + ex); }
+                if (!more) break;
+                yield return cur;
+            }
+            End();
+        }
+
+        void Go(string tab) { typeof(LifeHomeScreen).GetField("tab", Inst).SetValue(screen, tab); Call("Rebuild"); }
+
+        IEnumerator Body()
+        {
+            DeskShots.Say("PLAYED: " + Screen.width + "x" + Screen.height);
+            yield return Frames(30);
+            screen = FindFirstObjectByType<LifeHomeScreen>();
+            Ok(screen != null, "the home screen is up");
+            if (screen == null) yield break;
+            pad = InputSystem.AddDevice<Gamepad>();
+            yield return Frames(5);
+            int index0 = S.trackIndex;
+
+            DeskShots.Say("-- a pad: Track Files");
+            Go("computer");
+            yield return Frames(6);
+            Ok(Find("Btn_icon_mine") != null && Find("Btn_icon_tracks") != null && Find("Btn_icon_bin") != null && Find("PcTaskbar") != null, "the desktop: My Machine, Track Files, the Scrap Bin, the task bar");
+            navFrom = Sel();
+            yield return PadPress("Btn_icon_tracks");
+            Ok(Up() == "trk:pic trk:map trk:slip trk:list", "Track Files opens its four windows", Up());
+            Ok(Sel().StartsWith("Btn_trk_"), "the cursor stands on a road of the list", Sel());
+            string before = Sel();
+            yield return Press(GamepadButton.DpadDown);
+            string next = Sel();
+            Ok(next != before && next.StartsWith("Btn_trk_"), "down: the next road", next);
+            yield return Press(GamepadButton.South);
+            yield return Frames(4);
+            string id = next.StartsWith("Btn_trk_") ? next.Substring(8) : "";
+            int picked = TrackCatalog.IndexOf(id);
+            Ok(picked >= 0 && TextUp(t => t == "Picture:  " + TrackCatalog.At(picked).name), "A: its picture and its shape", id);
+            Ok(S.trackIndex == index0, "looking at a road changes nothing in the career");
+            Ok(Sel() == next, "the cursor stays on the road", Sel());
+            for (int k = 0; k < 5; k++)
+            {
+                navFrom = Sel();
+                yield return PadPress("Btn_trkkind_" + k);
+                int rows = FindObjectsByType<Button>().Count(b => b.name.StartsWith("Btn_trk_") && TrackCatalog.IndexOf(b.name.Substring(8)) >= 0);
+                DeskShots.Say("        kind " + k + ": " + rows + " roads");
+                Ok(rows > 0 || k == 2, "kind " + k + " has roads", rows);
+            }
+            navFrom = Sel();
+            string traffic = "";
+            var tb = Find("Btn_trk_traffic");
+            if (tb != null) traffic = string.Join("|", tb.GetComponentsInChildren<Text>().Select(t => t.text).ToArray());
+            yield return PadPress("Btn_trkkind_0");
+            navFrom = Sel();
+            yield return PadPress("Btn_trk_" + id);
+            foreach (string b in new[] { "Btn_trk_way", "Btn_trk_time", "Btn_trk_traffic" })
+            {
+                var g = Find(b);
+                bool can = g != null && g.GetComponent<Button>().interactable;
+                string was = g != null ? string.Join("|", g.GetComponentsInChildren<Text>().Select(t => t.text).ToArray()) : "";
+                if (!can) { DeskShots.Say("        " + b + " cannot be pressed here: " + was); continue; }
+                yield return PadPress(b);
+                g = Find(b);
+                string now = g != null ? string.Join("|", g.GetComponentsInChildren<Text>().Select(t => t.text).ToArray()) : "";
+                Ok(now != was, b + " steps", was + " -> " + now);
+            }
+            yield return PadPress("Btn_trk_book");
+            var bk = LifeRules.BookingAt(S, S.day, S.slotIndex);
+            Ok(bk != null && Find("Btn_trk_go") != null && Sel() == "Btn_trk_go", "the race is in the diary, the cursor on GO TO THE RACE", bk != null ? TrackCatalog.At(bk.trackIndex).id + ", on " + Sel() : "no booking");
+            yield return Press(GamepadButton.South);
+            yield return Frames(4);
+            Ok(Get<string>("tab") == "prerace", "A: the race page", Get<string>("tab"));
+            Go("computer");
+            yield return Frames(4);
+            Ok(Up() == "trk:pic trk:map trk:slip trk:list", "back at the computer: its windows as they were", Up());
+            yield return PadPress("Btn_trk_strike");
+            Ok(LifeRules.BookingAt(S, S.day, S.slotIndex) == null && Find("Btn_trk_book") != null, "struck out again");
+
+            DeskShots.Say("-- a pad: windows");
+            yield return Press(GamepadButton.North);
+            Ok(Find("PcStartMenu") != null && Sel().StartsWith("Btn_start_"), "Y: START, the cursor in it", Sel());
+            yield return PadPress("Btn_start_mine");
+            Ok(Up().EndsWith(" mine"), "My Machine over Track Files", Up());
+            var f0 = Frame("mine");
+            InputSystem.QueueStateEvent(pad, new GamepadState { rightStick = new Vector2(-1f, 0f) });
+            yield return new WaitForSecondsRealtime(0.25f);
+            InputSystem.QueueStateEvent(pad, new GamepadState());
+            yield return Frames(5);
+            var f1 = Frame("mine");
+            Ok(f1.x < f0.x - 5f, "the right stick moves the window", f0.x.ToString("0") + " -> " + f1.x.ToString("0"));
+            yield return Press(GamepadButton.RightShoulder);
+            Ok(Up().EndsWith("trk:list"), "RB: Track Files in front", Up());
+            yield return Press(GamepadButton.LeftShoulder);
+            Ok(Up().EndsWith("mine"), "LB: My Machine in front", Up());
+            yield return PadPress("Btn_paper_1");
+            yield return PadPress("Btn_paper_0");
+            yield return PadPress("Btn_sheet_0");
+            Ok(Up().Contains("sheet:"), "a printed page opens in its own window", Up());
+            int prints = S.prints.Count, thrown = S.binned.Count;
+            yield return PadPress("Btn_sheet_bin");
+            Ok(S.prints.Count == prints - 1 && S.binned.Count == thrown + 1 && !Up().Contains("sheet:"), "THROW AWAY: it is in the bin, its window closed", S.prints.Count + " kept, " + S.binned.Count + " thrown");
+            yield return PadPress("Btn_min");
+            Ok(!Up().Contains("mine") && Find("Btn_task_mine") != null, "put away: its button stays on the task bar", Up());
+            yield return PadPress("Btn_task_mine");
+            Ok(Up().EndsWith("mine"), "its button brings it back", Up());
+            yield return Press(GamepadButton.East);
+            Ok(!Up().Contains("mine") && Up().EndsWith("trk:list"), "B closes it", Up());
+            yield return Press(GamepadButton.East);
+            Ok(Up() == "" && Sel().StartsWith("Btn_icon_"), "B closes Track Files: the bare desk, the cursor on an icon", Sel());
+            yield return PadPress("Btn_icon_bin");
+            yield return PadPress("Btn_binned_0");
+            Ok(S.prints.Count == prints, "a page put back from the bin", S.prints.Count);
+            yield return PadPress("Btn_bin_empty");
+            Ok(S.binned.Count > 0, "EMPTY asks once more", S.binned.Count);
+            yield return PadPress("Btn_bin_empty");
+            Ok(S.binned.Count == 0, "the bin is empty", S.binned.Count);
+            yield return Press(GamepadButton.East);
+            yield return Press(GamepadButton.East);
+            Ok(Get<string>("tab") == "main", "B on the bare desk: the house", Get<string>("tab"));
+
+            DeskShots.Say("-- the house: BOOK A RACE");
+            var book = FindObjectsByType<Text>().FirstOrDefault(t => t.isActiveAndEnabled && t.text == "BOOK A RACE");
+            var bb = book != null ? book.GetComponentInParent<Button>() : null;
+            Ok(bb != null, "BOOK A RACE is on the main page");
+            if (bb != null) { bb.onClick.Invoke(); yield return Frames(5); }
+            Ok(Get<string>("tab") == "computer" && Up().EndsWith("trk:list"), "it opens Track Files on the computer", Get<string>("tab") + " " + Up());
+
+            DeskShots.Say("-- a pointer");
+            yield return Click(Find("Btn_X"));
+            Ok(Up() == "", "X on the list closes the program", Up());
+            yield return Click(Find("Btn_icon_map"));
+            Ok(Up() == "map", "a click on City Map", Up());
+            yield return Click(Find("PcStart"));
+            yield return Click(Find("Btn_start_bin"));
+            Ok(Up() == "map bin", "Scrap Bin from START, over the map", Up());
+            f0 = Frame("bin");
+            yield return Drag(FindIn("PcWin_bin", "PcTitleBar"), 0.4f, 0.5f, new Vector2(-60f, 40f));
+            f1 = Frame("bin");
+            Ok((f1.position - f0.position).magnitude > 10f, "its title bar drags it", f0.position + " -> " + f1.position);
+            yield return Drag(FindIn("PcWin_bin", "PcTitleBar"), 0.4f, 0.5f, new Vector2(4000f, -4000f));
+            var desk = Get<Rect>("pcDeskR");
+            f1 = Frame("bin");
+            Ok(f1.xMin >= desk.x - 1f && f1.xMin + f1.width <= desk.x + desk.width + 1f && f1.y - f1.height >= desk.y - desk.height - 1f, "dragged at a corner it stays on the desk whole", f1.x + "," + f1.y);
+            yield return Click(FindIn("PcWin_map", "PcCatch"), 0.03f, 0.95f);
+            Ok(Up().EndsWith("map"), "a click on the window behind raises it", Up());
+            yield return Click(FindIn("PcWin_map", "Btn_max"));
+            f1 = Frame("map");
+            Ok(Mathf.Abs(f1.width - desk.width) < 2f, "full size", f1.width + " of " + desk.width);
+            yield return Click(FindIn("PcWin_map", "Btn_max"));
+            Ok(Frame("map").width < desk.width - 2f || Mathf.Abs(f0.width - desk.width) < 2f, "and back", Frame("map").width);
+            yield return Click(FindIn("PcWin_map", "Btn_min"));
+            Ok(!Up().Contains("map"), "put away", Up());
+            yield return Click(Find("Btn_task_map"));
+            Ok(Up().EndsWith("map"), "back from the task bar", Up());
+
+            DeskShots.Say("-- the LAB row under the page");
+            PcWindows.On = false;
+            yield return Frames(6);
+            Ok(Up() == "" && Find("Btn_icon_mine") == null && Find("PcTaskbar") != null, "OFF: the computer as PC140 had it", Up());
+            PcWindows.On = true;
+            yield return Frames(6);
+            Ok(Find("Btn_icon_mine") != null, "ON: the desktop again");
+
+            DeskShots.Say("-- on the modelled CRT");
+            Call("PcOpenOwn", "mine");
+            PcModel.On = true;
+            for (int i = 0; i < 240 && !Get<bool>("deviceUp"); i++) yield return null;
+            yield return new WaitForSecondsRealtime(2.5f);
+            Ok(Get<bool>("deviceUp"), "the computer is on the modelled PC");
+            var stage = Get<Devices.DeviceStage>("deviceStage");
+            var bar = FindIn("PcWin_mine", "PcTitleBar");
+            if (stage != null && bar != null)
+            {
+                Canvas.ForceUpdateCanvases(); Physics.SyncTransforms();
+                var c = new Vector3[4];
+                var brt = (RectTransform)bar.transform;
+                brt.GetWorldCorners(c);
+                Vector3 fp = stage.Device.FeedCamera.WorldToScreenPoint((c[0] + c[2]) * 0.5f);
+                var px = stage.Device.FeedPixels;
+                Ok(stage.UvToScreen(new Vector2(fp.x / px.x, fp.y / px.y), out var on), "the title bar is on the glass", on);
+                var a = new object[] { on, null };
+                bool got = (bool)Call("PcPoint", a);
+                var u = got ? (Vector2)a[1] : default;
+                Vector2 want = brt.anchoredPosition + new Vector2(brt.sizeDelta.x * 0.5f, -brt.sizeDelta.y * 0.5f);
+                Ok(got && (u - want).magnitude < 4f, "the pointer's place on the desk through the glass", u + " against " + want);
+            }
+            yield return Press(GamepadButton.East);
+            Ok(Up() == "", "B closes the window there too", Up());
+            yield return Press(GamepadButton.East);
+            Ok(Get<string>("tab") == "main", "B again: the house", Get<string>("tab"));
+        }
+    }
+}

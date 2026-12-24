@@ -450,7 +450,7 @@ namespace PSXRacing.LifeSim
                 PcGlyph("w_min", x, y, bw, bh, () => PcMinimise(k)).gameObject.name = "Btn_min";
             }
             float tl = left + 11f + ic + 8f;
-            MenuKit.FitOneLine(PcText(title, 20, tl, top - 5f, x - tl - 8f, bar, ink, bold: true), x - tl - 8f);
+            FitNoCut(PcText(title, 20, tl, top - 5f, x - tl - 8f, bar, ink, bold: true), x - tl - 8f);
             if (front && !k.max && !pcCompact)
             {
                 tb.GetComponent<Image>().raycastTarget = true;

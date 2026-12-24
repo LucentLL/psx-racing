@@ -1,0 +1,397 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.UI;
+using PSXRacing.Devices;
+using PSXRacing.LifeSim;
+using PSXRacing.Props;
+using Debug = UnityEngine.Debug;
+using Object = UnityEngine.Object;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// THE HOME PC'S DESKTOP (desktop-1224), pictured outside play mode: every page of it on the modelled CRT and filling the
+    /// window (wide and phone), on a career of its own (LifeSimManager.UseScratchSave: the player's save is never read or
+    /// written). Each picture is measured as well: a text outside its window, cut, shortened or printed over another, a
+    /// control outside its window or over another, a window off the desk, type under 17 units, a control the pad's cursor
+    /// cannot be on.
+    ///   PSX_DESKSHOTS_OUT = folder   PSX_DESKSHOTS_ONLY = "tracks,desk" (parts of the labels)
+    ///   PSX_DESKSHOTS_PLAY = 1: then DeskPlayCheck, in the same run
+    ///   -executeMethod PSXRacing.EditorTools.DeskShots.Run   (no -quit)
+    /// </summary>
+    public static class DeskShots
+    {
+        const BindingFlags Inst = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance;
+        internal static string Env(string k, string d) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v; }
+        internal static string OutDir => Env("PSX_DESKSHOTS_OUT", Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "desk"));
+        static readonly StringBuilder report = new StringBuilder();
+        internal static int faults;
+        internal static void Say(string s) { report.AppendLine(s); Debug.Log("[Desk] " + s); File.WriteAllText(Path.Combine(OutDir, "desk.txt"), report.ToString()); }
+        internal static void Fault(string s) { faults++; Say("  FAULT " + s); }
+
+        static void Set(object o, string name, object value)
+        {
+            var f = o.GetType().GetField(name, Inst);
+            if (f == null) Fault("no field " + name); else f.SetValue(o, value);
+        }
+
+        /// <summary>A window opened before the page is built: its key and what its page shows.</summary>
+        static void Window(LifeHomeScreen s, string key, string view, string place, int born, bool max = false, int carShow = -1)
+        {
+            var t = typeof(LifeHomeScreen).GetNestedType("PcWin", BindingFlags.NonPublic);
+            var w = Activator.CreateInstance(t, true);
+            void F(string n, object v) => t.GetField(n, Inst).SetValue(w, v);
+            F("key", key); F("view", view); F("place", place); F("born", born); F("max", max); F("carShow", carShow);
+            ((IList)typeof(LifeHomeScreen).GetField("pcWins", Inst).GetValue(s)).Add(w);
+        }
+
+        sealed class Page
+        {
+            public string label;
+            public Action<LifeHomeScreen> set;
+            public bool night, offline;
+            public Action<LifeState> before;
+        }
+
+        static List<Page> Pages()
+        {
+            var list = new List<Page>();
+            void P(string label, Action<LifeHomeScreen> set, bool night = false, bool offline = false, Action<LifeState> before = null) =>
+                list.Add(new Page { label = label, set = set, night = night, offline = offline, before = before });
+            Action<LifeHomeScreen> Own(string key) => s => { Set(s, "pcView", "win"); Set(s, "pcWinKey", key); };
+            Action<LifeHomeScreen> Site(string id, int car = -1) => s => { Set(s, "pcView", "site"); Set(s, "pcPlace", id); if (car >= 0) Set(s, "pcCarShow", car); };
+            Action<LifeHomeScreen> Track(string id, int way = 0) => s =>
+            {
+                int i = TrackCatalog.IndexOf(id);
+                typeof(LifeHomeScreen).GetMethod("TrkSeek", Inst).Invoke(s, new object[] { i });
+                Set(s, "trkWay", way);
+                Set(s, "pcView", "win"); Set(s, "pcWinKey", "trk:list");
+            };
+            P("desk", s => Set(s, "pcView", "desktop"));
+            P("start", s => { Set(s, "pcView", "desktop"); Set(s, "pcStart", true); });
+            P("dial", s => { Set(s, "pcView", "map"); Set(s, "pcDialStep", 1); }, offline: true);
+            P("tracks_mountain", Track("BlueRidge"));
+            P("tracks_sprint", Track("LittleSwitzerland"));
+            P("tracks_city", Track("UptownLoop"));
+            P("tracks_deck", s => { for (int i = 0; i < TrackCatalog.Count; i++) if (TrackCatalog.Offered(i) && TrackCatalog.At(i).IsDeckRun) { Track(TrackCatalog.At(i).id)(s); return; } });
+            P("tracks_booked", Track("ChimneyRock"), before: s => LifeRules.Book(s, s.day, s.slotIndex, TrackCatalog.IndexOf("LakeLure"), false, -1, -1));
+            P("tracks_dark", Track("LakeLure"), night: true);
+            P("mine", Own("mine"));
+            P("mine_dark", Own("mine"), night: true);
+            P("bin", Own("bin"));
+            P("sheet_ranks", s => { Sheet(s, 0); });
+            P("sheet_map", s => { Sheet(s, 1); });
+            P("map", s => Set(s, "pcView", "map"));
+            P("board", Site(Places.BoardId));
+            P("event", Site("event:rookie"));
+            P("ranks", s => Set(s, "pcView", "ranks"));
+            P("dealer", Site("dealer"));
+            P("dealer_car", Site("dealer", 0));
+            P("herald", Site("herald"));
+            foreach (string id in new[] { "junkyard", "mechanic", "paint", "tow", "taxi", "insurer", "club:japanese" }) P("site_" + id.Replace(":", "_"), Site(id));
+            P("many", s =>
+            {
+                Window(s, "map", "map", "", 1); Window(s, "site:dealer", "site", "dealer", 2); Window(s, "site:junkyard", "site", "junkyard", 3); Window(s, "bin", "win", "", 4);
+                Set(s, "pcBorn", 4);
+                Set(s, "pcView", "win"); Set(s, "pcWinKey", "mine");
+            });
+            P("many_full", s =>
+            {
+                Window(s, "map", "map", "", 1); Window(s, "site:dealer", "site", "dealer", 2, false, 0); Window(s, "site:junkyard", "site", "junkyard", 3); Window(s, "bin", "win", "", 4);
+                Window(s, "ranks", "ranks", "", 5); Window(s, "site:" + Places.BoardId, "site", Places.BoardId, 6); Window(s, "mine", "win", "", 7);
+                Set(s, "pcBorn", 7);
+                Set(s, "pcView", "site"); Set(s, "pcPlace", "mechanic");
+            });
+            P("map_full_size", s => { Window(s, "map", "map", "", 1, true); Set(s, "pcBorn", 1); Set(s, "pcView", "map"); });
+            return list;
+        }
+
+        static void Sheet(LifeHomeScreen s, int at)
+        {
+            var list = (List<Printout>)typeof(LifeHomeScreen).GetField("pcSheets", Inst).GetValue(s);
+            list.Clear();
+            foreach (var p in LifeSimManager.State.prints) list.Add(p);
+            Set(s, "pcView", "win"); Set(s, "pcWinKey", "sheet:" + at);
+        }
+
+        /// <summary>A career with something on every page: printed sheets, thrown sheets.</summary>
+        internal static LifeState Career()
+        {
+            var s = HomePcPreview.PcModelCareer();
+            s.prints = new List<Printout>();
+            s.binned = new List<Printout>();
+            // (the sheets as the game prints them: this week's ladder, the maps of the longest-named event's races)
+            var ev = Events.ById("rookie");
+            foreach (var e in Events.All) if (!e.street && e.races.Length > 1 && e.name.Length > ev.name.Length) ev = e;
+            var host = new GameObject("DeskPrinter");
+            var lh = host.AddComponent<LifeHomeScreen>();
+            var args = new object[] { "ladder", null };
+            var lines = (List<string>)typeof(LifeHomeScreen).GetMethod("RankLines", Inst | BindingFlags.Static).Invoke(lh, args);
+            string week = (string)typeof(LifeHomeScreen).GetMethod("WeekLine", Inst | BindingFlags.Static).Invoke(lh, null);
+            Object.DestroyImmediate(host);
+            Printout Rank() => new Printout { kind = "rank", title = args[1] + "  -  " + week, day = s.day, lines = lines };
+            Printout Map(int r) => new Printout { kind = "map", title = ev.name + "  -  RACE " + (r + 1) + " OF " + ev.races.Length, day = s.day, ev = ev.id, edition = Events.ShownEdition(s, ev), race = r };
+            s.prints.Add(Rank());
+            for (int r = 0; r < ev.races.Length && r < 6; r++) s.prints.Add(Map(r));
+            s.binned.Add(Map(ev.races.Length - 1));
+            s.binned.Add(Rank());
+            LifeSimManager.Save();
+            return s;
+        }
+
+        public static void Run()
+        {
+            Directory.CreateDirectory(OutDir);
+            foreach (var f in Directory.GetFiles(OutDir, "*.png")) File.Delete(f);
+            LifeSimManager.UseScratchSave("DeskShots");
+            bool home = HomeMenu.On, online = LifeHomeScreen.PcOnline, night = LifeHomeScreen.PcNight, pics = DealerPics.On, model = PcModel.On, stage = PcModel.EditStage, only = PcModel.LayoutOnly,
+                 desk = PcWindows.On;
+            string pick = Env("PSX_DESKSHOTS_ONLY", "");
+            try
+            {
+                HomeMenu.On = true; DealerPics.On = true; PcWindows.On = true;
+                Say("DESK " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + SystemInfo.graphicsDeviceName + "  save key " + LifeSimManager.SaveKey);
+                Career();
+                string clean = JsonUtility.ToJson(LifeSimManager.State);
+                foreach (var pg in Pages())
+                {
+                    if (pick.Length > 0 && !Array.Exists(pick.Split(','), k => pg.label.Contains(k))) continue;
+                    foreach (var (name, w, h, crt) in new[] { ("crt4k", 3840, 2160, true), ("crt1080", 1920, 1080, true), ("crtphone", 2400, 1080, true), ("wide1080", 1920, 1080, false), ("phone", 2400, 1080, false) })
+                    {
+                        // (the modelled PC at the other two window sizes shows the same page: once a kind is enough)
+                        if (crt && name != "crt4k" && pg.label != "desk" && pg.label != "tracks_mountain" && pg.label != "many") continue;
+                        JsonUtility.FromJsonOverwrite(clean, LifeSimManager.State);
+                        pg.before?.Invoke(LifeSimManager.State);
+                        LifeHomeScreen.PcOnline = !pg.offline;
+                        LifeHomeScreen.PcNight = pg.night;
+                        Say(pg.label + " " + name);
+                        try { One(pg, name, w, h, crt); }
+                        catch (Exception e) { Fault(pg.label + " " + name + " THREW " + (e.InnerException ?? e)); }
+                        MenuKit.ScreenSizeOverride = Vector2.zero;
+                    }
+                }
+                Say(faults == 0 ? "NO FAULTS" : faults + " FAULTS");
+            }
+            catch (Exception e) { Fault("RUN THREW " + e); }
+            finally
+            {
+                HomeMenu.On = home; LifeHomeScreen.PcOnline = online; LifeHomeScreen.PcNight = night; DealerPics.On = pics; PcModel.On = model; PcModel.EditStage = stage; PcModel.LayoutOnly = only;
+                PcWindows.On = desk;
+                MenuKit.ScreenSizeOverride = Vector2.zero;
+            }
+            if (Env("PSX_DESKSHOTS_PLAY", "0") == "1") { DeskPlayCheck.Begin(); return; }
+            Say("DONE " + DateTime.Now.ToString("HH:mm:ss"));
+            EditorApplication.Exit(faults == 0 ? 0 : 1);
+        }
+
+        static void One(Page pg, string name, int w, int h, bool crt)
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            MenuKit.ScreenSizeOverride = new Vector2(w, h);
+            PcModel.On = crt; PcModel.EditStage = crt; PcModel.LayoutOnly = false;
+            Camera flat = null;
+            var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 1 };
+            if (!crt)
+            {
+                flat = new GameObject("PreviewCam").AddComponent<Camera>();
+                flat.clearFlags = CameraClearFlags.SolidColor;
+                flat.backgroundColor = new Color(0.05f, 0.04f, 0.09f);
+                flat.orthographic = true;
+                flat.targetTexture = rt;
+            }
+            var screen = new GameObject("LifeHome").AddComponent<LifeHomeScreen>();
+            Set(screen, "tab", "computer");
+            pg.set(screen);
+            typeof(LifeHomeScreen).GetMethod("Start", Inst).Invoke(screen, null);
+            string file = Path.Combine(OutDir, pg.label + "_" + name + ".png");
+            if (crt)
+            {
+                var stage = typeof(LifeHomeScreen).GetField("deviceStage", Inst).GetValue(screen) as DeviceStage;
+                if (stage == null) { Fault("no stage"); return; }
+                stage.Camera.targetTexture = rt;
+                var chrome = stage.Chrome;
+                if (chrome != null)
+                {
+                    foreach (var t in chrome.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = DeviceStage.Layer;
+                    chrome.renderMode = RenderMode.ScreenSpaceCamera;
+                    chrome.worldCamera = stage.Camera;
+                    chrome.planeDistance = 0.05f;
+                    var cs = chrome.GetComponent<CanvasScaler>();
+                    if (cs != null) { cs.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize; cs.scaleFactor = h / MenuKit.DesignHeight; }
+                }
+                var ctl = stage.Device.Root.GetComponent<RetroPcControls>();
+                foreach (string m in new[] { "Awake", "LateUpdate" }) ctl?.GetType().GetMethod(m, Inst)?.Invoke(ctl, null);
+                Canvas.ForceUpdateCanvases();
+                foreach (var v in Object.FindObjectsByType<CarViewer>()) if (v != null && v.Studio) v.RenderNow();
+                Check(screen, pg.label + " " + name);
+                stage.RenderNow();
+                Save(rt, file);
+                if (name == "crt4k" && stage.Device.FeedCamera != null && stage.Device.FeedCamera.targetTexture != null)
+                    Save(stage.Device.FeedCamera.targetTexture, Path.Combine(OutDir, pg.label + "_feed.png"));
+                stage.Camera.targetTexture = null;
+            }
+            else
+            {
+                foreach (var c in Object.FindObjectsByType<Canvas>())
+                {
+                    if (c.renderMode != RenderMode.ScreenSpaceOverlay) continue;
+                    c.renderMode = RenderMode.ScreenSpaceCamera;
+                    c.worldCamera = flat;
+                    c.planeDistance = 10f;
+                    var cs = c.GetComponent<CanvasScaler>();
+                    if (cs != null) { cs.uiScaleMode = CanvasScaler.ScaleMode.ConstantPixelSize; cs.scaleFactor = h / MenuKit.DesignHeight; }
+                }
+                Canvas.ForceUpdateCanvases();
+                foreach (var c in Object.FindObjectsByType<Canvas>()) MenuKit.Resharpen(c);
+                Canvas.ForceUpdateCanvases();
+                foreach (var v in Object.FindObjectsByType<CarViewer>()) if (v != null && v.Studio) v.RenderNow();
+                Check(screen, pg.label + " " + name);
+                flat.Render();
+                Save(rt, file);
+                flat.targetTexture = null;
+            }
+            rt.Release();
+            Object.DestroyImmediate(rt);
+        }
+
+        static void Save(RenderTexture rt, string path)
+        {
+            var prev = RenderTexture.active;
+            RenderTexture.active = rt;
+            var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+        }
+
+        // =================== the measures ===================
+
+        static Rect In(RectTransform space, RectTransform rt)
+        {
+            var c = new Vector3[4];
+            rt.GetWorldCorners(c);
+            Vector2 a = space.InverseTransformPoint(c[0]), b = space.InverseTransformPoint(c[2]);
+            return Rect.MinMaxRect(Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y), Mathf.Max(a.x, b.x), Mathf.Max(a.y, b.y));
+        }
+
+        static bool Glyphs(RectTransform space, Text t, out Rect box)
+        {
+            box = default;
+            var gen = t.cachedTextGenerator;
+            if (gen == null || gen.vertexCount == 0) return false;
+            float upp = 1f / Mathf.Max(0.0001f, t.pixelsPerUnit);
+            float x0 = float.MaxValue, x1 = float.MinValue, y0 = float.MaxValue, y1 = float.MinValue;
+            var v = gen.verts;
+            for (int i = 0; i < v.Count; i++)
+            {
+                if (i % 4 == 0 && i + 2 < v.Count && (v[i].position - v[i + 2].position).sqrMagnitude < 0.01f) { i += 3; continue; }   // a space
+                Vector2 p = space.InverseTransformPoint(t.rectTransform.TransformPoint(v[i].position * upp));
+                x0 = Mathf.Min(x0, p.x); x1 = Mathf.Max(x1, p.x); y0 = Mathf.Min(y0, p.y); y1 = Mathf.Max(y1, p.y);
+            }
+            if (x1 <= x0) return false;
+            box = Rect.MinMaxRect(x0, y0, x1, y1);
+            return true;
+        }
+
+        static bool Inside(Rect a, Rect b, float slack) => a.xMin >= b.xMin - slack && a.xMax <= b.xMax + slack && a.yMin >= b.yMin - slack && a.yMax <= b.yMax + slack;
+        static string R(Rect r) => r.xMin.ToString("0") + "," + r.yMax.ToString("0") + " " + r.width.ToString("0") + "x" + r.height.ToString("0");
+
+        internal static void Check(LifeHomeScreen screen, string where)
+        {
+            var body = (RectTransform)typeof(LifeHomeScreen).GetField("body", Inst).GetValue(screen);
+            var desk = (Rect)typeof(LifeHomeScreen).GetField("pcDeskR", Inst).GetValue(screen);
+            var deskBox = Rect.MinMaxRect(desk.x, desk.y - desk.height, desk.x + desk.width, desk.y);
+            // (pcDeskR hangs from the body's top centre)
+            var off = new Vector2(body.rect.center.x, body.rect.yMax);
+            deskBox.position += off;
+            var layers = new List<(RectTransform root, Rect frame)>();
+            foreach (Transform t in body)
+            {
+                if (!t.gameObject.activeInHierarchy) continue;
+                string n = t.name;
+                if (!n.StartsWith("PcWin_") && n != "PcDesk" && n != "PcStart" && n != "PcDial") { if (t.GetComponentInChildren<Text>() != null) Fault(where + ": " + n + " stands on the desk outside every window"); continue; }
+                Rect frame = deskBox;
+                var f = t.Find(n == "PcStart" ? "PcStartMenu" : "PcWindow");
+                if (f != null) frame = In(body, (RectTransform)f);
+                if (n != "PcDesk" && !Inside(frame, n == "PcStart" ? Grow(deskBox, 8f) : deskBox, 1.5f)) Fault(where + ": window " + n + " " + R(frame) + " leaves the desk " + R(deskBox));
+                layers.Add(((RectTransform)t, frame));
+            }
+            for (int k = 0; k < layers.Count; k++)
+            {
+                var (root, frame) = layers[k];
+                var boxes = new List<(Rect box, string text)>();
+                foreach (var t in root.GetComponentsInChildren<Text>())
+                {
+                    if (!t.isActiveAndEnabled || string.IsNullOrWhiteSpace(t.text) || t.color.a < 0.05f) continue;
+                    string s = t.text.Replace("\n", " ");
+                    if (s.Length > 46) s = s.Substring(0, 46) + "~";
+                    if (t.fontSize < 17) Fault(where + " " + root.name + ": type of " + t.fontSize + " units: \"" + s + "\"");
+                    if (!Glyphs(body, t, out var box)) { Fault(where + " " + root.name + ": nothing drawn of \"" + s + "\""); continue; }
+                    if (!Inside(box, frame, 1f)) Fault(where + " " + root.name + ": \"" + s + "\" " + R(box) + " leaves its window " + R(frame));
+                    string plain = System.Text.RegularExpressions.Regex.Replace(t.text, "<[^>]+>", "").Replace("\n", "");
+                    if (t.verticalOverflow == VerticalWrapMode.Truncate && t.cachedTextGenerator.characterCountVisible < plain.Length - 1) Fault(where + " " + root.name + ": CUT \"" + s + "\"");
+                    if (plain.TrimEnd().EndsWith("…") || plain.TrimEnd().EndsWith("...")) Fault(where + " " + root.name + ": SHORTENED \"" + s + "\"");
+                    boxes.Add((box, s));
+                    // its button or its box holds it
+                    var b = t.GetComponentInParent<Selectable>();
+                    if (b != null && b.transform != root && !Inside(box, In(body, (RectTransform)b.transform), 2f)) Fault(where + " " + root.name + ": \"" + s + "\" stands out of " + b.name);
+                    // a side window of a program is meant to be read with the others: nothing of it may lie under them
+                    if (root.name.StartsWith("PcWin_trk:"))
+                        for (int j = k + 1; j < layers.Count; j++)
+                            if (layers[j].root.name.StartsWith("PcWin_trk:") && box.Overlaps(layers[j].frame)) Fault(where + " " + root.name + ": \"" + s + "\" lies under " + layers[j].root.name);
+                }
+                for (int i = 0; i < boxes.Count; i++)
+                    for (int j = i + 1; j < boxes.Count; j++)
+                    {
+                        var a = boxes[i].box; var b = boxes[j].box;
+                        float ox = Mathf.Min(a.xMax, b.xMax) - Mathf.Max(a.xMin, b.xMin), oy = Mathf.Min(a.yMax, b.yMax) - Mathf.Max(a.yMin, b.yMin);
+                        if (ox > 3f && oy > 0.3f * Mathf.Min(a.height, b.height)) Fault(where + " " + root.name + ": \"" + boxes[i].text + "\" over \"" + boxes[j].text + "\"");
+                    }
+                var keys = new List<Selectable>(root.GetComponentsInChildren<Selectable>());
+                for (int i = 0; i < keys.Count; i++)
+                {
+                    var a = In(body, (RectTransform)keys[i].transform);
+                    if (!Inside(a, frame, 1.5f)) Fault(where + " " + root.name + ": " + keys[i].name + " " + R(a) + " leaves its window " + R(frame));
+                    if (root.name.StartsWith("PcWin_trk:"))
+                        for (int j = k + 1; j < layers.Count; j++)
+                            if (layers[j].root.name.StartsWith("PcWin_trk:") && a.Overlaps(layers[j].frame)) Fault(where + " " + root.name + ": " + keys[i].name + " lies under " + layers[j].root.name);
+                    for (int j = i + 1; j < keys.Count; j++)
+                    {
+                        if (keys[j].transform.IsChildOf(keys[i].transform) || keys[i].transform.IsChildOf(keys[j].transform)) continue;
+                        var b = In(body, (RectTransform)keys[j].transform);
+                        if (Mathf.Min(a.xMax, b.xMax) - Mathf.Max(a.xMin, b.xMin) > 2f && Mathf.Min(a.yMax, b.yMax) - Mathf.Max(a.yMin, b.yMin) > 2f)
+                            Fault(where + " " + root.name + ": " + keys[i].name + " lies over " + keys[j].name);
+                    }
+                }
+            }
+            // the task bar's words stand in their cells
+            var bar = GameObject.Find("PcTaskbar");
+            if (bar == null) { Fault(where + ": no task bar"); return; }
+            var br = (RectTransform)bar.transform;
+            float last = float.MinValue;
+            var cells = new List<Rect>();
+            foreach (Transform c in br)
+            {
+                if (!c.gameObject.activeInHierarchy || c.GetComponent<Image>() == null || c.childCount == 0) continue;
+                var r = In(br, (RectTransform)c);
+                if (r.width >= br.rect.width - 2f) continue;
+                cells.Add(r);
+                if (!Inside(r, br.rect, 1f)) Fault(where + " task bar: " + c.name + " leaves the bar");
+                foreach (var t in c.GetComponentsInChildren<Text>()) if (Glyphs(br, t, out var g) && !Inside(g, r, 1f)) Fault(where + " task bar: \"" + t.text + "\" stands out of " + c.name);
+            }
+            cells.Sort((a, b) => a.xMin.CompareTo(b.xMin));
+            foreach (var r in cells) { if (r.width < 8f) continue; if (r.xMin < last - 1f) Fault(where + " task bar: cells over each other at " + r.xMin.ToString("0")); last = Mathf.Max(last, r.xMax); }
+        }
+
+        static Rect Grow(Rect r, float by) => Rect.MinMaxRect(r.xMin - by, r.yMin - by, r.xMax + by, r.yMax + by);
+    }
+}

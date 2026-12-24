@@ -32,6 +32,7 @@ namespace PSXRacing.EditorTools
         {
             Directory.CreateDirectory(OutDir);
             Say($"TRACK PICTURES {DateTime.Now:yyyy-MM-dd HH:mm:ss}; muted {(Environment.CommandLine.Contains("-psx-mute") ? "yes" : "NO")}; PC profile {PlatformProfile.PC}; {SystemInfo.graphicsDeviceName}");
+            LifeSim.LifeSimManager.UseScratchSave("TrackPics");   // the player's career is never read or written
             TexturePrefs.Enhanced = true;
             done = false;
             hardUntil = EditorApplication.timeSinceStartup + 60.0 * float.Parse(Env("PSX_TRACKPICS_MAXMIN", "22"), CultureInfo.InvariantCulture);

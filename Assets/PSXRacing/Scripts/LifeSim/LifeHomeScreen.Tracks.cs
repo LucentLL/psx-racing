@@ -155,7 +155,7 @@ namespace PSXRacing.LifeSim
                 float picH = Mathf.Min((split - li - 6f) * 9f / 16f + 47f, dh - 384f);
                 switch (k.key)
                 {
-                    case "trk:pic": Put(li, dt - 2f, split - li + 10f, picH); break;
+                    case "trk:pic": Put(li, dt - 2f, split - li + 5f, picH); break;
                     case "trk:list": Put(li + 6f, dt - picH - 6f, split - li - 6f, Mathf.Min(376f, dh - picH - 6f)); break;
                     case "trk:map": Put(split, dt - 30f, r - split - 2f, dh * 0.5f - 24f); break;
                     default: Put(split + 4f, dt - dh * 0.5f - 24f, r - split - 8f, 296f); break;
