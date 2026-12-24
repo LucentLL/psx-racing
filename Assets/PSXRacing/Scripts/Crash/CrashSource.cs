@@ -40,6 +40,11 @@ namespace PSXRacing
         public int[] subStart, subCount;
         public Vector3[] wpos, wnrm, n0; // per place; the resting face normal per shading group
         public int[] wcomp;
+        /// <summary>The way the SKIN faces round each place, not the place's own face: the walls of a grille slot or a panel
+        /// gap fold with the panel they are cut into, never out through it.</summary>
+        public Vector3[] wskin;
+        Vector3[] grid; float[] gridArea; Vector3Int gridN; Vector3 gridAt;
+        const float GridM = 0.09f;
         public float[] calm;             // per place: 1 = in the windows' band, where nothing folds
         public bool[] stiff;             // per loose shell
         public Vector3[] anchor;
@@ -270,12 +275,60 @@ namespace PSXRacing
                 float h = wpos[i].y / top;
                 calm[i] = Mathf.Clamp01((h - 0.645f) / 0.03f) * Mathf.Clamp01((0.945f - h) / 0.03f);
             }
+            Grid();
             // ---- the lamp covers ride on the glass under them
             if (coverPos != null)
             {
                 coverNear = new int[coverPos.Length];
                 for (int i = 0; i < coverPos.Length; i++) coverNear[i] = Near(coverPos[i]);
             }
+        }
+
+        void Grid()
+        {
+            gridAt = bounds.min - Vector3.one * GridM;
+            Vector3 e = bounds.size / GridM;
+            gridN = new Vector3Int(Mathf.CeilToInt(e.x) + 3, Mathf.CeilToInt(e.y) + 3, Mathf.CeilToInt(e.z) + 3);
+            var g = new Vector3[gridN.x * gridN.y * gridN.z]; gridArea = new float[g.Length];
+            for (int i = 0; i + 2 < tris.Length; i += 3)
+            {
+                Vector3 a = pos[tris[i]], b = pos[tris[i + 1]], c = pos[tris[i + 2]], f = Vector3.Cross(b - a, c - a);
+                int k = Cell((a + b + c) / 3f, out _);
+                if (k < 0) continue;
+                g[k] += f; gridArea[k] += f.magnitude;
+            }
+            grid = g;
+        }
+
+        int Cell(Vector3 p, out Vector3 t)
+        {
+            Vector3 q = (p - gridAt) / GridM - Vector3.one * 0.5f;
+            int x = Mathf.FloorToInt(q.x), y = Mathf.FloorToInt(q.y), z = Mathf.FloorToInt(q.z);
+            t = new Vector3(q.x - x, q.y - y, q.z - z);
+            if (x < 0 || y < 0 || z < 0 || x >= gridN.x - 1 || y >= gridN.y - 1 || z >= gridN.z - 1) return -1;
+            return x + gridN.x * (y + gridN.y * z);
+        }
+
+        /// <summary><see cref="wskin"/> of a source, asked of the whole car (worker; twice gives the same).</summary>
+        public void SkinOf(CrashSource s)
+        {
+            var o = new Vector3[s.wpos.Length];
+            for (int i = 0; i < o.Length; i++)
+            {
+                Vector3 own = s.wnrm[i];
+                if (own == Vector3.zero) continue;
+                int k = Cell(s.wpos[i], out var t);
+                if (k < 0) { o[i] = own; continue; }
+                Vector3 a = Vector3.zero; float area = 1e-9f;
+                for (int c = 0; c < 8; c++)
+                {
+                    int j = k + (c & 1) + gridN.x * (((c >> 1) & 1) + gridN.y * (c >> 2));
+                    float w = ((c & 1) != 0 ? t.x : 1f - t.x) * ((c & 2) != 0 ? t.y : 1f - t.y) * ((c & 4) != 0 ? t.z : 1f - t.z);
+                    a += grid[j] * w; area += gridArea[j] * w;
+                }
+                o[i] = (a / area + own * 0.22f).normalized;
+            }
+            s.wskin = o;
         }
 
         /// <summary>The body place nearest a point (rest shape, mesh frame).</summary>
@@ -357,6 +410,7 @@ namespace PSXRacing
             Matrix4x4 back = Back(toBox);
             var F = new DentField[dents.Length];
             for (int k = 0; k < F.Length; k++) F[k] = DentField.Of(dents[k]);
+            if (s.wskin == null) (whole ?? s).SkinOf(s);
             // in the box frame once
             var X = new Vector3[wc];
             for (int i = 0; i < wc; i++) X[i] = toBox.MultiplyPoint3x4(s.wpos[i]);
@@ -389,7 +443,7 @@ namespace PSXRacing
                 if (s.stiff[c])
                 {
                     Vector3 at = toBox.MultiplyPoint3x4(s.anchor[c]), m = Vector3.zero; float none = 0f;
-                    for (int k = 0; k < F.Length; k++) F[k].Push(at, Vector3.zero, 1f, ref m, ref none);
+                    for (int k = 0; k < F.Length; k++) F[k].Push(at, Vector3.zero, Vector3.zero, 1f, ref m, ref none);
                     stiffMove[c] = m;
                 }
             for (int i = 0; i < wc; i++)
@@ -398,8 +452,8 @@ namespace PSXRacing
                 if (s.stiff[s.wcomp[i]]) m = stiffMove[s.wcomp[i]];
                 else
                 {
-                    Vector3 n = toBox.MultiplyVector(s.wnrm[i]).normalized;
-                    for (int k = 0; k < F.Length; k++) F[k].Push(X[i], n, s.calm[i], ref m, ref w);
+                    Vector3 n = toBox.MultiplyVector(s.wskin[i]).normalized, own = toBox.MultiplyVector(s.wnrm[i]).normalized;
+                    for (int k = 0; k < F.Length; k++) F[k].Push(X[i], n, own, s.calm[i], ref m, ref w);
                 }
                 float len = m.sqrMagnitude;
                 wear[i] = w;

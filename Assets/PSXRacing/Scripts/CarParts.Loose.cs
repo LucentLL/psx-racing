@@ -77,7 +77,7 @@ namespace PSXRacing
         {
             Vector3 x = toBox.MultiplyPoint3x4(meshPoint), m = Vector3.zero;
             float w = 0f;
-            for (int i = 0; i < f.Length; i++) f[i].Push(x, Vector3.zero, 1f, ref m, ref w);
+            for (int i = 0; i < f.Length; i++) f[i].Push(x, Vector3.zero, Vector3.zero, 1f, ref m, ref w);
             return m.magnitude;
         }
 
