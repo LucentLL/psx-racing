@@ -96,6 +96,11 @@ namespace PSXRacing.EditorTools
             P("dealer_car", Site("dealer", 0));
             P("herald", Site("herald"));
             foreach (string id in new[] { "junkyard", "mechanic", "paint", "tow", "taxi", "insurer", "club:japanese" }) P("site_" + id.Replace(":", "_"), Site(id));
+            P("two", s =>
+            {
+                Window(s, "map", "map", "", 1); Set(s, "pcBorn", 1);
+                Set(s, "pcView", "win"); Set(s, "pcWinKey", "mine");
+            });
             P("many", s =>
             {
                 Window(s, "map", "map", "", 1); Window(s, "site:dealer", "site", "dealer", 2); Window(s, "site:junkyard", "site", "junkyard", 3); Window(s, "bin", "win", "", 4);
@@ -163,10 +168,10 @@ namespace PSXRacing.EditorTools
                 foreach (var pg in Pages())
                 {
                     if (pick.Length > 0 && !Array.Exists(pick.Split(','), k => pg.label.Contains(k))) continue;
-                    foreach (var (name, w, h, crt) in new[] { ("crt4k", 3840, 2160, true), ("crt1080", 1920, 1080, true), ("crtphone", 2400, 1080, true), ("wide1080", 1920, 1080, false), ("phone", 2400, 1080, false) })
+                    foreach (var (name, w, h, crt) in new[] { ("crt4k", 3840, 2160, true), ("crt1080", 1920, 1080, true), ("crt2572", 2572, 1447, true), ("crtphone", 2400, 1080, true), ("wide1080", 1920, 1080, false), ("phone", 2400, 1080, false) })
                     {
                         // (the modelled PC at the other two window sizes shows the same page: once a kind is enough)
-                        if (crt && name != "crt4k" && pg.label != "desk" && pg.label != "tracks_mountain" && pg.label != "many") continue;
+                        if (crt && name != "crt4k" && pg.label != "desk" && pg.label != "tracks_mountain" && pg.label != "two") continue;
                         JsonUtility.FromJsonOverwrite(clean, LifeSimManager.State);
                         pg.before?.Invoke(LifeSimManager.State);
                         LifeHomeScreen.PcOnline = !pg.offline;
@@ -261,7 +266,7 @@ namespace PSXRacing.EditorTools
             Object.DestroyImmediate(rt);
         }
 
-        static void Save(RenderTexture rt, string path)
+        internal static void Save(RenderTexture rt, string path)
         {
             var prev = RenderTexture.active;
             RenderTexture.active = rt;
@@ -336,6 +341,13 @@ namespace PSXRacing.EditorTools
                     if (s.Length > 46) s = s.Substring(0, 46) + "~";
                     if (t.fontSize < 17) Fault(where + " " + root.name + ": type of " + t.fontSize + " units: \"" + s + "\"");
                     if (!Glyphs(body, t, out var box)) { Fault(where + " " + root.name + ": nothing drawn of \"" + s + "\""); continue; }
+                    var mask = t.GetComponentInParent<RectMask2D>();
+                    if (mask != null)   // a page cut into screens: what is on another screen is not looked at, what is cut through is a fault
+                    {
+                        var m = In(body, (RectTransform)mask.transform);
+                        if (!box.Overlaps(m)) continue;
+                        if (!Inside(box, m, 1.5f)) Fault(where + " " + root.name + ": \"" + s + "\" is cut by its page's edge");
+                    }
                     if (!Inside(box, frame, 1f)) Fault(where + " " + root.name + ": \"" + s + "\" " + R(box) + " leaves its window " + R(frame));
                     string plain = System.Text.RegularExpressions.Regex.Replace(t.text, "<[^>]+>", "").Replace("\n", "");
                     if (t.verticalOverflow == VerticalWrapMode.Truncate && t.cachedTextGenerator.characterCountVisible < plain.Length - 1) Fault(where + " " + root.name + ": CUT \"" + s + "\"");
@@ -360,6 +372,8 @@ namespace PSXRacing.EditorTools
                 for (int i = 0; i < keys.Count; i++)
                 {
                     var a = In(body, (RectTransform)keys[i].transform);
+                    var mk = keys[i].GetComponentInParent<RectMask2D>();
+                    if (mk != null && !a.Overlaps(In(body, (RectTransform)mk.transform))) continue;
                     if (!Inside(a, frame, 1.5f)) Fault(where + " " + root.name + ": " + keys[i].name + " " + R(a) + " leaves its window " + R(frame));
                     if (root.name.StartsWith("PcWin_trk:"))
                         for (int j = k + 1; j < layers.Count; j++)

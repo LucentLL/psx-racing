@@ -202,6 +202,70 @@ namespace PSXRacing.EditorTools
             return new Rect(rt.anchoredPosition + root.anchoredPosition, rt.sizeDelta);
         }
 
+        Mouse mouse;
+        Touchscreen touch;
+        InputSettings.EditorInputBehaviorInPlayMode behaviourWas;
+        InputSettings.BackgroundBehavior backgroundWas;
+        bool held;
+
+        /// <summary>The place of a control of a window (null = anywhere) on the player's window, through the CRT's glass.</summary>
+        Vector2 OnGlass(string win, string name, float fx)
+        {
+            var go = win != null ? FindIn("PcWin_" + win, name) : Find(name);
+            var stage = Get<Devices.DeviceStage>("deviceStage");
+            if (go == null || stage == null) { Ok(false, name + " is there"); return default; }
+            Canvas.ForceUpdateCanvases(); Physics.SyncTransforms();
+            var c = new Vector3[4];
+            ((RectTransform)go.transform).GetWorldCorners(c);
+            Vector3 fp = stage.Device.FeedCamera.WorldToScreenPoint(new Vector3(Mathf.Lerp(c[0].x, c[2].x, fx), (c[0].y + c[2].y) * 0.5f, c[0].z));
+            var f = stage.Device.FeedPixels;
+            stage.UvToScreen(new Vector2(fp.x / f.x, fp.y / f.y), out var px);
+            return px;
+        }
+
+        IEnumerator Tap(Vector2 px)
+        {
+            InputSystem.QueueStateEvent(touch, new TouchState { touchId = 7, phase = UnityEngine.InputSystem.TouchPhase.Began, position = px });
+            yield return Frames(2);
+            InputSystem.QueueStateEvent(touch, new TouchState { touchId = 7, phase = UnityEngine.InputSystem.TouchPhase.Ended, position = px });
+            yield return Frames(5);
+        }
+
+        /// <summary>The devices' own events: pressed at one place, moved in steps, let go at another.</summary>
+        IEnumerator PointerDrag(bool finger, Vector2 from, Vector2 to)
+        {
+            void Ev(Vector2 p, int k)   // 0 down, 1 moved, 2 up
+            {
+                if (finger) InputSystem.QueueStateEvent(touch, new TouchState { touchId = 9, phase = k == 0 ? UnityEngine.InputSystem.TouchPhase.Began : k == 1 ? UnityEngine.InputSystem.TouchPhase.Moved : UnityEngine.InputSystem.TouchPhase.Ended, position = p });
+                else InputSystem.QueueStateEvent(mouse, k == 2 ? new MouseState { position = p } : new MouseState { position = p }.WithButton(MouseButton.Left, true));
+            }
+            if (!finger) { InputSystem.QueueStateEvent(mouse, new MouseState { position = from }); yield return Frames(2); }
+            Ev(from, 0);
+            yield return Frames(2);
+            for (int i = 1; i <= 10; i++) { Ev(Vector2.Lerp(from, to, i / 10f), 1); yield return null; }
+            yield return Frames(2);
+            Ev(to, 2);
+            yield return Frames(5);
+        }
+
+        /// <summary>The page as it is being played, on the modelled PC, at the owner's two window sizes.</summary>
+        void Picture(Devices.DeviceStage stage, string name)
+        {
+            foreach (var (w, h) in new[] { (1920, 1080), (2572, 1447) })
+            {
+                var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 1 };
+                var was = stage.Camera.targetTexture;
+                stage.Camera.targetTexture = rt;
+                stage.RenderNow();
+                DeskShots.Save(rt, System.IO.Path.Combine(DeskShots.OutDir, name + "_" + w + "x" + h + ".png"));
+                stage.Camera.targetTexture = was;
+                rt.Release();
+                Destroy(rt);
+            }
+            stage.RenderNow();
+            DeskShots.Check(screen, name);
+        }
+
         void Update()
         {
             if (hardStop > 0f && Time.realtimeSinceStartup > hardStop) { hardStop = 0f; Ok(false, "the check ends inside its four minutes"); End(); }
@@ -209,7 +273,12 @@ namespace PSXRacing.EditorTools
 
         void End()
         {
-            if (pad != null) try { InputSystem.RemoveDevice(pad); } catch { }
+            if (held)
+            {
+                InputSystem.settings.editorInputBehaviorInPlayMode = behaviourWas;
+                InputSystem.settings.backgroundBehavior = backgroundWas;
+            }
+            foreach (var d in new InputDevice[] { pad, mouse, touch }) if (d != null) try { InputSystem.RemoveDevice(d); } catch { }
             DeskPlayCheck.End();
         }
 
@@ -237,7 +306,15 @@ namespace PSXRacing.EditorTools
             screen = FindFirstObjectByType<LifeHomeScreen>();
             Ok(screen != null, "the home screen is up");
             if (screen == null) yield break;
+            // (a hidden batch run has no focus to give: for this run every device's input goes to the game)
+            behaviourWas = InputSystem.settings.editorInputBehaviorInPlayMode;
+            backgroundWas = InputSystem.settings.backgroundBehavior;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            held = true;
             pad = InputSystem.AddDevice<Gamepad>();
+            mouse = InputSystem.AddDevice<Mouse>();
+            touch = InputSystem.AddDevice<Touchscreen>();
             yield return Frames(5);
             int index0 = S.trackIndex;
 
@@ -406,6 +483,38 @@ namespace PSXRacing.EditorTools
                 Vector2 want = brt.anchoredPosition + new Vector2(brt.sizeDelta.x * 0.5f, -brt.sizeDelta.y * 0.5f);
                 Ok(got && (u - want).magnitude < 4f, "the pointer's place on the desk through the glass", u + " against " + want);
             }
+            // two windows on the CRT, the front one dragged with the mouse, then with a finger; the pictures are of the played page
+            Call("PcOpenOwn", "bin");
+            yield return Frames(5);
+            Ok(Up() == "mine bin", "two windows on the CRT", Up());
+            Picture(stage, "play_two_before_drag");
+            f0 = Frame("bin");
+            yield return PointerDrag(false, OnGlass("bin", "PcTitleBar", 0.35f), OnGlass("bin", "PcTitleBar", 0.35f) + new Vector2(-70f, 60f));
+            f1 = Frame("bin");
+            Ok((f1.position - f0.position).magnitude > 20f, "the mouse drags the front window through the glass", f0.position + " -> " + f1.position);
+            Picture(stage, "play_two_dragged");
+            yield return PointerDrag(true, OnGlass("bin", "PcTitleBar", 0.35f), OnGlass("bin", "PcTitleBar", 0.35f) + new Vector2(90f, -20f));
+            var f2 = Frame("bin");
+            Ok((f2.position - f1.position).magnitude > 20f, "a finger drags it", f1.position + " -> " + f2.position);
+            yield return Tap(OnGlass("mine", "PcTitleBar", 0.1f));
+            Ok(Up() == "bin mine", "a tap on the window behind raises it", Up());
+            yield return Tap(OnGlass("mine", "Btn_min", 0.5f));
+            Ok(Up() == "bin", "a tap on its bar's first button puts it away", Up());
+            yield return Tap(OnGlass(null, "Btn_task_mine", 0.5f));
+            Ok(Up() == "bin mine", "a tap on the task bar brings it back", Up());
+            yield return Tap(OnGlass("mine", "Btn_X", 0.5f));
+            yield return Tap(OnGlass("bin", "Btn_X", 0.5f));
+            Ok(Up() == "", "taps on X close both", Up());
+            yield return Tap(OnGlass(null, "Btn_icon_tracks", 0.5f));
+            Ok(Up().EndsWith("trk:list"), "a tap on Track Files", Up());
+            yield return Tap(OnGlass("trk:list", "Btn_trkkind_3", 0.5f));
+            yield return Tap(OnGlass("trk:list", "Btn_trk_UptownLoop", 0.5f));
+            Ok(TextUp(t => t == "Picture:  " + TrackCatalog.At(TrackCatalog.IndexOf("UptownLoop")).name), "a tap on CITY and on a road: its picture");
+            Picture(stage, "play_tracks_tapped");
+            float yaw0 = (float)typeof(LifeHomeScreen).GetField("trkYaw", Inst | BindingFlags.Static).GetValue(null);
+            yield return PointerDrag(true, OnGlass("trk:map", "TrkShape", 0.2f), OnGlass("trk:map", "TrkShape", 0.8f));
+            float yaw1 = (float)typeof(LifeHomeScreen).GetField("trkYaw", Inst | BindingFlags.Static).GetValue(null);
+            Ok(Mathf.Abs(Mathf.DeltaAngle(yaw0, yaw1)) > 15f, "a finger turns the road's shape", yaw0.ToString("0") + " -> " + yaw1.ToString("0"));
             yield return Press(GamepadButton.East);
             Ok(Up() == "", "B closes the window there too", Up());
             yield return Press(GamepadButton.East);
