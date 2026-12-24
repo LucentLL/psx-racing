@@ -40,7 +40,10 @@ namespace PSXRacing
         /// takes the light off what lies behind it within about a frame at 60 fps (it took 0.28 s to clear
         /// ground 11 m out from a 99 m reach), while a reach that grows still eases in (no pop).</summary>
         public static float OccShrinkS = 0.01f;
-        static Texture2D occTex;
+        static Texture2D occTex;   // (12-24) the one written last, of a few (GpuSafe.cs): every push writes, and a frame has pictures before and after one
+        static readonly RestRing<Texture2D> occRing = new RestRing<Texture2D>(16, NewOccTex);
+        static Texture2D NewOccTex() => new Texture2D(OccBins, OccTexRows, TextureFormat.RGHalf, false, true)   // (R the level fan's reach, G the high fan's)
+        { name = "PSXHeadVis", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
         static ushort[] occData;
         static readonly int OccTexId = Shader.PropertyToID("_PSXHeadVis");
         static readonly int OccId = Shader.PropertyToID("_PSXHeadOcc");
@@ -136,8 +139,7 @@ namespace PSXRacing
             // its reaches change, and the texture goes up only then)
             if (occTex == null)
             {
-                occTex = new Texture2D(OccBins, OccTexRows, TextureFormat.RGHalf, false, true)   // (R the level fan's reach, G the high fan's)
-                { name = "PSXHeadVis", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
+                occTex = occRing.Next();
                 occData = new ushort[OccBins * OccTexRows * 2];
             }
             int cars = 0;
@@ -418,8 +420,10 @@ namespace PSXRacing
         {
             if (!occTexDirty || occTex == null) return;
             occTexDirty = false;
+            occTex = occRing.Next();
             occTex.SetPixelData(occData, 0);
             occTex.Apply(false, false);
+            Shader.SetGlobalTexture(OccTexId, occTex);
         }
 
         static void OccPushTable(int n)
