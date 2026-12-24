@@ -191,7 +191,7 @@ namespace PSXRacing.City
             return -1f;
         }
         /// <summary>One arm's crosswalk: a straight line over every half of it, out of every mouth, or none.</summary>
-        static void CpLine(CityMap map, CpArm[] H, bool warrant)
+        static void CpLine(CityMap map, CpArm[] H, bool warrant, bool plain = false)
         {
             bool pair = H.Length == 2, today = false, any = false; foreach (var h in H) { today |= h.today; any |= h.today || h.narrow; } if (pair) Cp.pairs++;
             // (ROADSALL-64) state 3: today's city has a crosswalk here and the photo does not say there is none (a tower's shadow, a tree, another county): it stays, at the rule's own place
@@ -203,7 +203,7 @@ namespace PSXRacing.City
             if (!any && from < 0) { CpPut(H, false, 0f, default, default, 0f, 0f); return; }
             // the frame: along the road out of the junction, across to the right; the mouths' four corners in it
             var u = H[0].u; if (pair) u = (H[0].u + H[1].u).normalized; var r = new Vector2(u.y, -u.x); var O = H[0].P; var ct = new List<Vector2>(4); foreach (var h in H) { ct.Add(CpIn(h.P - h.r * h.el - O, u, r)); ct.Add(CpIn(h.P + h.r * h.er - O, u, r)); }
-            float bestK = 0f, bestC = 0f, best = float.MaxValue; bool two = false, photo = from >= 0 && pl.state == 2, photoHas = photo;
+            float bestK = 0f, bestC = 0f, best = float.MaxValue; bool two = false, photo = from >= 0 && pl.state == 2, photoHas = photo; if (plain) photo = false;
             if (photo)
             {
                 // both halves read off the photo: the line through their two places
@@ -231,7 +231,7 @@ namespace PSXRacing.City
                 CpPut(H, true, depth, O, u, bestK, bestC); return;
             }
             if (photo) { photo = false; best = float.MaxValue; Cp.photoMoved++; goto again; }   // (ROADSALL-64) the photo's line has no room on our roads (a half's node lies behind it, a short piece): the crosswalk is there all the same, at the rule's own place (31 of today's were lost so)
-            if (pair && (today || photoHas || keep)) { Cp.pairsAlone++; foreach (var h in H) CpLine(map, new[] { h }, warrant); if (!(H[0].today && H[1].today) && CpOver(H)) CpPut(new[] { (H[0].today == H[1].today ? H[0].el + H[0].er >= H[1].el + H[1].er : H[0].today) ? H[1] : H[0] }, false, 0f, default, default, 0f, 0f); return; }   // (ROADSALL-65) no straight line over both halves has room (one half ends at a joint a few metres out): each half keeps its own, as in today's city
+            if (pair && (today || photoHas || keep)) { Cp.pairsAlone++; foreach (var h in H) CpLine(map, new[] { h }, warrant); if (CpOver(H)) foreach (var h in H) CpLine(map, new[] { h }, warrant, true); if (CpOver(H)) CpPut(new[] { (H[0].today == H[1].today ? H[0].el + H[0].er >= H[1].el + H[1].er : H[0].today) ? H[1] : H[0] }, false, 0f, default, default, 0f, 0f); return; }   // (ROADSALL-65) no straight line over both halves has room (one half ends at a joint a few metres out): each half keeps its own, as in today's city
             if (!pair && CpLog.Count < 400) CpLog.Add($"no room: {H[0].e.name} e{H[0].e.index} n{H[0].node} ({H[0].P.x:0},{H[0].P.y:0}) ribbon {H[0].room - H[0].mouth:0.0} m");
             if (pair) { Cp.pairsNoRoom++; if (CpLog.Count < 400) CpLog.Add($"no room: {H[0].e.name} e{H[0].e.index}/e{H[1].e.index} n{H[0].node} ({H[0].P.x:0},{H[0].P.y:0}) ribbons {H[0].room - H[0].mouth:0.0} and {H[1].room - H[1].mouth:0.0} m"); }
             CpPut(H, false, 0f, default, default, 0f, 0f);
