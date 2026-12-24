@@ -175,6 +175,19 @@ namespace PSXRacing
         /// </summary>
         static readonly Texture2D[] lampRing = new Texture2D[4];
         static int lampAt;
+        /// <summary>(12-24, a precaution: no freeze is known from it) with a lamp on the move every frame the ring of four came
+        /// round after three frames, whatever the card still had to draw. Now a texture is written again only once it has rested
+        /// (GpuSafe.cs, PSX_SAFE_RINGS; 0 = the ring of four).</summary>
+        static readonly RestRing<Texture2D> lampRest = new RestRing<Texture2D>(8, NewLampTex);
+        static Texture2D NewLampTex() => new Texture2D(ColsN, RowsN, TextureFormat.RGBA32, false)
+        { name = "SignalHeadLenses", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+        static Texture2D NextLampTex()
+        {
+            if (GpuSafe.Rings) return lampRest.Next();
+            lampAt = (lampAt + 1) % lampRing.Length;
+            if (lampRing[lampAt] == null) lampRing[lampAt] = NewLampTex();
+            return lampRing[lampAt];
+        }
         static Texture2D lampTex;   // the one the lenses wear now
         static Material lampMat;
         static Color32[] px;
@@ -218,10 +231,7 @@ namespace PSXRacing
             if (lampMat != null && lampTex != null) return lampMat;
             var src = CitySignals.LampMaterial();
             if (src == null) return null;
-            for (int i = 0; i < lampRing.Length; i++)
-                if (lampRing[i] == null) lampRing[i] = new Texture2D(ColsN, RowsN, TextureFormat.RGBA32, false)
-                { name = "SignalHeadLenses", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
-            lampTex = lampRing[lampAt];
+            lampTex = NextLampTex();
             px = new Color32[ColsN * RowsN];
             level = new float[RowsN * KindsN];
             for (int i = 0; i < level.Length; i++) level[i] = -1f;
@@ -275,8 +285,7 @@ namespace PSXRacing
             }
             if (!wrote) return;
             wrote = false;
-            lampAt = (lampAt + 1) % lampRing.Length;
-            lampTex = lampRing[lampAt];
+            lampTex = NextLampTex();
             lampTex.SetPixels32(px);
             lampTex.Apply(false, false);
             lampMat.mainTexture = lampTex;
