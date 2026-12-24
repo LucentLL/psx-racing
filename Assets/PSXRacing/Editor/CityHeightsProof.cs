@@ -19,7 +19,7 @@ namespace PSXRacing.EditorTools
     {
         static string Out => Environment.GetEnvironmentVariable("PSX_HEIGHTSPROOF_OUT") ?? "cityheights";
 
-        /// <summary>The tiles themselves: PSX_HEIGHTSPROOF_N of them (400) built and encoded by the tile bake's own two calls,
+        /// <summary>The tiles themselves: PSX_HEIGHTSPROOF_N of them (250) built and encoded by the tile bake's own two calls,
         /// on the city as <see cref="RunLoad"/> loads it: a line a tile, its bytes and their hash. Solved and read from the
         /// file: the same list.</summary>
         public static void RunTiles()
@@ -27,8 +27,10 @@ namespace PSXRacing.EditorTools
             System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(CityTileBake).TypeHandle);
             CityMeshes.PlayerViewForTools = Environment.GetEnvironmentVariable("PSX_HEIGHTSPROOF_EDITORVIEW") != "1";
             var map = CityMap.Get();
-            var trims = CityWorld.SharedTrims; var blds = CityWorld.SharedBuildings;
-            int want = int.TryParse(Environment.GetEnvironmentVariable("PSX_HEIGHTSPROOF_N"), out int n) ? n : 400;
+            // what a world has before its first tile (CityWorld.EnsureInit), in its order
+            var trims = CityWorld.TrimsFor(map); var blds = CityBuildings.Precompute(map);
+            CityPoles.Warm(map); CitySigns.Warm(map); CitySignals.AnyIn(map, trims, 0, 0);
+            int want = int.TryParse(Environment.GetEnvironmentVariable("PSX_HEIGHTSPROOF_N"), out int n) ? n : 250;
             var seen = new System.Collections.Generic.HashSet<(int, int)>();
             var sb = new StringBuilder(); long bytes = 0;
             for (int i = 0; i < map.nodes.Length && seen.Count < want; i += Mathf.Max(1, map.nodes.Length / (want * 5 / 4)))
