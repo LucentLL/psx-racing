@@ -55,6 +55,7 @@ MonoBehaviour:
   - {fileID: 2100000, guid: 43db550f2a008564390894b3360946a0, type: 2}
   - {fileID: 2100000, guid: 283d05885f92e57418fe67e8d20c0d08, type: 2}
   - {fileID: 2100000, guid: 16d8b27d558f19b47ac47b0683ad4b68, type: 2}
+  - {fileID: 2100000, guid: c4244a71dea384e4d8f9cc06cd845de2, type: 2}
   skinNames:
   - gtr_97_black_512x256
   - gtr_97_blue_512x256
@@ -62,6 +63,7 @@ MonoBehaviour:
   - gtr_97_red_512x256
   - gtr_97_silver_512x256
   - gtr_97_white_512x256
+  - gtr_97_yellow_512x256
   wheelMaterial: {fileID: 2100000, guid: cdfc1845e16fada469dbe454ad76c262, type: 2}
   skinColors:
   - {r: 0.06666667, g: 0.07058824, b: 0.078431375, a: 1}
@@ -70,6 +72,7 @@ MonoBehaviour:
   - {r: 0.6901961, g: 0.0627451, b: 0.09411765, a: 1}
   - {r: 0.6862745, g: 0.7058824, b: 0.73333335, a: 1}
   - {r: 0.8862745, g: 0.8901961, b: 0.8745098, a: 1}
+  - {r: 0.89411765, g: 0.6901961, b: 0.078431375, a: 1}
   bodyYaw: 180
   bodyYOffset: -0.022830497
   bodyZOffset: 0
