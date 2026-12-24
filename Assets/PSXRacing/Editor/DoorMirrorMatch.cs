@@ -288,7 +288,7 @@ namespace PSXRacing.EditorTools
             float keepNear = cam.nearClipPlane, keepFov = cam.fieldOfView;
             var keepView = ChaseCamera.Current;
             PSXScreenshotTool.AspectOverride = 16f / 9f;
-            DriveSide.Override = false;
+            DriveSide.Override = System.Environment.GetEnvironmentVariable("PSX_MIRROR_RHD") == "1";   // 1 = the wheel on the right
             if (car != null) { car.currentRPM = 3000f; car.speedKmh = 70f; }
 
             string shells = System.Environment.GetEnvironmentVariable("PSX_MIRROR_SHELLS");

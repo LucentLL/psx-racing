@@ -49,7 +49,7 @@ const MODELS = [
     skins: /^(?!.*_(black|white|no)_stripe$)/ },
 
   // (12-23, wheel-paint-check.py: a twentieth of its tread lay on the paint beside the tyre's picture, a texel too far out)
-  { key: 'bmw_e30',      obj: `${pack}/European/2door_saloon/2door_saloon.obj`,
+  { key: 'bmw_e30', evenGlass: { at: [0.7925, 0.9622, 0.5824], n: [-0.3214, 0.0000, -0.9469], faces: 1 },      obj: `${pack}/European/2door_saloon/2door_saloon.obj`,
     treadUv: { size: 128, move: [{ from: [89.7, 23.7, 92.3, 26.6], by: [-1, 0] }, { from: [93.4, 20.1, 96.1, 23.0], by: [-2, 0] }] } },
   { key: 'audi_saloon',  obj: `${pack}/European/4_door_saloon/4_door_saloon.obj` },
   { key: 'euro_hatch',   obj: `${pack}/European/compact_hatchback/compact_hatchback.obj` },
@@ -261,7 +261,7 @@ const MODELS = [
 // converted/midship_coupe_v31, the 2048 sheet box-filtered to 512x256.
   // 2026-12-21 evening (cars2-1221): NSX_Yellow_HD_v41 down / up (14,998 body tris with mirrors, pods and wipers,
   // was 75,716; no clear cover); rims + tyres -> wheelsheet.py, textures/wheel.png. converted/midship_coupe_v41.
-  { key: 'midship_coupe', plateSeat: { x: [0.2, 0.224], z: 2.1, y: [[0.3, 0.3], [0.351, 0.334], [0.477, 0.492], [0.502, 0.514], [0.56, 0.56]] },
+  { key: 'midship_coupe', evenGlass: true, plateSeat: { x: [0.2, 0.224], z: 2.1, y: [[0.3, 0.3], [0.351, 0.334], [0.477, 0.492], [0.502, 0.514], [0.56, 0.56]] },
     obj: `${here}/converted/midship_coupe_v41/midship_coupe_v41.obj`,
     lampsUp: `${here}/converted/midship_coupe_v41/midship_coupe_v41_up.obj`,
     tex: `${here}/converted/midship_coupe_v41`, skins: /^midship_coupe_yellow_512x256$/,
@@ -400,7 +400,7 @@ const MODELS = [
   // EvoVI_HD_Textured_v21: its two clear headlamp covers go to the covers; GSR rims + tyres on textures/wheel.png.
   // exhaust: stood 4 cm past the bumper's lower edge and half inside it; on the reference Evo VI it ends with the edge, whole
   // in sight in a notch. This bumper has no notch: the pipe goes right under the edge and 1 cm past it
-  { key: 'rally_sedan_99', exhaust: { box: { x: [0.34, 0.57], y: [0.19, 0.43], z: [1.32, 2.2] }, inside: 0.047, y: 0.316 },
+  { key: 'rally_sedan_99', evenGlass: true, exhaust: { box: { x: [0.34, 0.57], y: [0.19, 0.43], z: [1.32, 2.2] }, inside: 0.047, y: 0.316 },
     obj: `${here}/converted/rally_sedan_99_v21/rally_sedan_99_v21.obj`,
     tex: `${here}/converted/rally_sedan_99_v21`, skins: /^rally_sedan_99_blue_512x256$/,
     gt4LengthM: 4.350, dropMtl: /fitted_clear_optical_covers/ },
@@ -418,6 +418,11 @@ const MODELS = [
     lampsUp: `${here}/converted/fastback_96_v19/fastback_96_v19_up.obj`,
     tex: `${here}/converted/fastback_96_v19`, skins: /^fastback_96_white_512x256$/,
     // the arm's outer end came through the mirror glass (12 mm before it, 16 % of the picture hidden from the seat): bent behind the glass
+    // black faces thinner than a pixel, a row of dots on the white paint: the lamp wells behind the lids' shut line (closed car only) and the
+    // long side walls of the high brake lamp, 1.5 mm. The drawn shut line beside them stays
+    hairlines: [
+      { why: 'lid gap', pose: 'body', objects: /^(Body|Popup_[LR])$/, box: { x: [0.370, 0.705], y: [0.425, 0.690], z: [-2.110, -1.805] }, from: [128.5, 239.5], to: [191, 240], faces: 156 },
+      { why: 'brake lamp wall', objects: /^Body$/, wall: true, box: { x: [0, 0.169], y: [0.795, 0.870], z: [2.110, 2.155] }, from: [128.5, 239.5], to: [191, 240], faces: 8 }],
     corners: [{ why: 'mirror arm behind its glass', objects: /^MirrorHousing_[LR]$/, list: [
       [[0.80861, 0.82079, -0.39094], [0.80861, 0.82079, -0.41144]], [[0.79568, 0.85521, -0.39293], [0.79568, 0.85521, -0.41343]],
       [[0.78882, 0.81476, -0.39389], [0.78882, 0.81476, -0.41639]], [[0.78438, 0.85130, -0.39504], [0.78438, 0.85130, -0.41554]],
@@ -586,7 +591,7 @@ const MODELS = [
     tex: `${here}/converted/crown_victoria_v11`, skins: /^fullsize_01(_(cream|blue|dark_red|green|charcoal))?_512x256$/, gt4LengthM: 5.385 },
   { key: 'camry_2001',     obj: `${here}/converted/camry_2001/camry_2001.obj`,
     tex: `${here}/converted/camry_2001`, skins: /^camry_2001_atlas_512$/ },
-  { key: 'ford_transit',   obj: `${here}/converted/ford_transit/ford_transit.obj`,
+  { key: 'ford_transit', evenGlass: { at: [0.9408, 1.4080, -1.3881], n: [-0.1639, 0.0000, 0.9865], faces: 11 },   obj: `${here}/converted/ford_transit/ford_transit.obj`,
     tex: `${here}/converted/ford_transit`, skins: /^ford_transit_atlas_512$/ },
   // The owner's 2026-10-12 set: R32 v05 (player), Accord coupe v05 (player),
   // Accord sedan v05 and the three liveried full-size sedans (traffic).
@@ -725,7 +730,7 @@ const MODELS = [
   // the material rule; five-spoke 17 in rims + tyres are separate modules -> wheelsheet.py, textures/wheel.png; its
   // first HD set), converted/gt_liftback_97_v47.
   // 2026-12-17 (cars-props-1217 round 2): the owner's newest finished delivery (glb2obj -> wheelsheet -> hd2sheet; see HANDOFF).
-  { key: 'gt_liftback_97', obj: `${here}/converted/gt_liftback_97_v49/gt_liftback_97_v49.obj`,
+  { key: 'gt_liftback_97', evenGlass: { at: [0.8779, 0.9151, -0.2713], n: [-0.2334, 0.0000, 0.9724], near: .0008, faces: 20 }, obj: `${here}/converted/gt_liftback_97_v49/gt_liftback_97_v49.obj`,
     tex: `${here}/converted/gt_liftback_97_v49`, skins: /^gt_liftback_97_512x256$/, gt4LengthM: 4.520,
     dropMtl: /flush_clear_optical_shells/,
     pinHidden: [{ objects: /^Tail_/, from: 'RearLampCarrier_1' }, { objects: /^Head_/, from: 'LensSeal__Headlight_housing_1' }] },
@@ -961,21 +966,46 @@ function moveCorners(m, src, what) {
   }
 }
 
-/// ONE NORMAL FOR A DOOR MIRROR'S GLASS (`evenGlass`, 12-24: the R33's glass is a fan of 16 faces round a middle 2 mm proud, its
-/// normals off an even curve by 1.4 degrees: the road's white line came back from it as a bright zigzag that kinked at every face).
-/// Each side's MirrorGlass_* takes the mean of its own normals, by area; no corner moves. tools/mirror-fit-check.py measures it (gate 4).
-function evenGlass(m, src, what) {
-  if (!m.evenGlass) return;
-  const glass = src.objects.filter(o => /^MirrorGlass_[LR]$/.test(o.name) && o.faces.length); if (glass.length !== 2) throw new Error(`${m.key}: evenGlass (${what}): ${glass.length} mirror glasses, not 2`);
-  for (const o of glass) {
-    const sum = [0, 0, 0]; let most = 0;
-    for (const f of o.faces) {
-      const [a, b, c] = f.map(k => src.v[k.v - 1]), e = b.map((x, i) => x - a[i]), g = c.map((x, i) => x - a[i]), area = Math.hypot(e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]);
-      for (const k of f) src.vn[k.vn - 1].forEach((x, i) => { sum[i] += x * area; });
+/// A HAIRLINE THAT BREAKS INTO DOTS (`hairlines`, 12-24: the Type X's lamp lids and its high brake lamp). A black face behind a gap, or a
+/// black side wall, that is thinner than a pixel at any distance draws as a row of dots on light paint. The faces of `objects` that lie wholly
+/// in the box (both sides, game metres), wear the swatch `from` (`wall`: only those that do not face along the car) take the swatch `to`
+/// (texels of a 512 x 256 sheet, one colour each). `pose` 'body' = only the closed car. Another count of faces is an error: measure this delivery.
+function paintHairlines(m, src, what) {
+  for (const R of m.hairlines || []) {
+    if (R.pose && R.pose !== what) continue;
+    const at = p => ['x', 'y', 'z'].every((k, i) => { const q = i ? p[i] : Math.abs(p[0]); return q >= R.box[k][0] && q <= R.box[k][1]; });
+    src.vt.push([R.to[0] / 512, 1 - R.to[1] / 256]); const id = src.vt.length; let n = 0;
+    for (const o of src.objects) if (R.objects.test(o.name)) for (const f of o.faces) {
+      if (!f.every(c => Math.abs(src.vt[c.vt - 1][0] * 512 - R.from[0]) < .6 && Math.abs((1 - src.vt[c.vt - 1][1]) * 256 - R.from[1]) < .6) || !f.every(c => at(src.v[c.v - 1]))) continue;
+      if (R.wall) { const z = f.map(c => src.v[c.v - 1][2]), y = f.map(c => src.v[c.v - 1][1]), x = f.map(c => src.v[c.v - 1][0]), a = [x[1] - x[0], y[1] - y[0], z[1] - z[0]], b = [x[2] - x[0], y[2] - y[0], z[2] - z[0]], g = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; if (Math.abs(g[2]) > .5 * Math.hypot(...g)) continue; }
+      for (const c of f) c.vt = id; n++;
     }
-    const len = Math.hypot(...sum), n = sum.map(x => x / len); src.vn.push(n);
-    for (const f of o.faces) for (const k of f) { const q = src.vn[k.vn - 1]; most = Math.max(most, Math.acos(Math.min(1, (q[0] * n[0] + q[1] * n[1] + q[2] * n[2]) / Math.hypot(...q)))); k.vn = src.vn.length; }
-    report.push(`${m.key.padEnd(14)} even mirror glass (${what}): ${o.name} ${o.faces.length} faces, turned by at most ${(most * 180 / Math.PI).toFixed(1)} degrees`);
+    if (n !== R.faces) throw new Error(`${m.key}: ${R.why} (${what}): ${n} faces, not ${R.faces}: measure this delivery`);
+    report.push(`${m.key.padEnd(14)} ${R.why} (${what}): ${n} faces take the paint`);
+  }
+}
+
+/// ONE NORMAL FOR A DOOR MIRROR'S GLASS (`evenGlass`, 12-24: the R33's glass is a fan of 16 faces round a middle 2 mm proud, its
+/// normals off an even curve by 2 degrees: the road's white line came back from it as a bright zigzag that kinked at every face).
+/// true = the parts MirrorGlass_*, their faces that look back along the car (not a rim, not the back of a closed glass); { at, n, faces } = a glass without a name
+/// of its own: the faces of each side within 4 mm (`near`) of the plane through `at` (+x side, game metres; the -x side is the mirror image)
+/// that look along `n`. Each side takes the mean of its own normals, by area; no corner moves. tools/mirror-fit-check.py, gate 4.
+function evenGlass(m, src, what) {
+  const R = m.evenGlass; if (!R) return;
+  const geo = f => { const [a, b, c] = f.map(k => src.v[k.v - 1]), e = b.map((x, i) => x - a[i]), g = c.map((x, i) => x - a[i]); return [e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]]; };
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], unit = a => { const l = Math.hypot(...a) || 1; return a.map(x => x / l); };
+  const sides = R === true ? src.objects.filter(o => /^MirrorGlass_[LR]$/.test(o.name) && o.faces.length).map(o => [o.name, o.faces, null])
+    : [1, -1].map(s => { const at = [s * R.at[0], R.at[1], R.at[2]], n = unit([s * R.n[0], R.n[1], R.n[2]]); return [s > 0 ? 'glass +x' : 'glass -x', src.objects.filter(o => !wheelSlot(o.name)).flatMap(o => o.faces).filter(f => f.every(c => { const d = src.v[c.v - 1].map((x, i) => x - at[i]); return Math.abs(dot(d, n)) < (R.near || .004) && Math.hypot(...d) < .16; })), n]; });
+  if (R === true && sides.length !== 2) throw new Error(`${m.key}: evenGlass (${what}): ${sides.length} mirror glasses, not 2`);
+  for (const [name, all, way] of sides) {
+    let n = way; if (!n) { const s = [0, 0, 0]; for (const f of all) if (geo(f)[2] > 0) for (const k of f) src.vn[k.vn - 1].forEach((x, i) => { s[i] += x * Math.hypot(...geo(f)); }); n = unit(s); }
+    const front = all.filter(f => { const g = geo(f); return dot(unit(g), n) > .9 && Math.hypot(...g) > 1e-9; }), sum = [0, 0, 0]; let most = 0;
+    if (!front.length || R.faces && front.length !== R.faces) throw new Error(`${m.key}: evenGlass (${what}): ${name} has ${front.length} faces, not ${R.faces}: measure this delivery`);
+    // the way the faces themselves look (their corners' normals may lean far off a flat glass), on the side the normals are on
+    for (const f of front) { const g = geo(f), s = Math.sign(dot(g, f.reduce((q, k) => q.map((x, i) => x + src.vn[k.vn - 1][i]), [0, 0, 0]))) || 1; g.forEach((x, i) => { sum[i] += s * x; }); }
+    const one = unit(sum); src.vn.push(one);
+    for (const f of front) for (const k of f) { most = Math.max(most, Math.acos(Math.min(1, dot(unit(src.vn[k.vn - 1]), one)))); k.vn = src.vn.length; }
+    report.push(`${m.key.padEnd(14)} even mirror glass (${what}): ${name} ${front.length} faces, turned by at most ${(most * 180 / Math.PI).toFixed(1)} degrees`);
   }
 }
 
@@ -1261,7 +1291,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     for (const p of src.v) { p[0] *= s; p[1] *= s; p[2] *= s; }
     report.push(`${m.key.padEnd(14)} scaled x${s.toFixed(4)}: ${len.toFixed(3)} m -> GT4 ${m.gt4LengthM.toFixed(3)} m long`);
   }
-  moveCorners(m, src, 'body'); closeFrames(m, src, 'body'); evenGlass(m, src, 'body');
+  moveCorners(m, src, 'body'); closeFrames(m, src, 'body'); evenGlass(m, src, 'body'); paintHairlines(m, src, 'body');
   turnMirrors(m, src, 'body');
   seatExhaust(m, src, 'body');
   openPlateSeat(m, src, 'body');
@@ -1506,7 +1536,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
   if (m.lampsUp) {
     const up = parseObj(m.lampsUp);
     for (const p of up.v) { p[0] *= s; p[1] *= s; p[2] *= s; }
-    moveCorners(m, up, 'lamps up'); evenGlass(m, up, 'lamps up');
+    moveCorners(m, up, 'lamps up'); evenGlass(m, up, 'lamps up'); paintHairlines(m, up, 'lamps up');
     turnMirrors(m, up, 'lamps up');
     seatExhaust(m, up, 'lamps up');
     openPlateSeat(m, up, 'lamps up');

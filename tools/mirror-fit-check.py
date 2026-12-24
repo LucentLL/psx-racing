@@ -180,7 +180,7 @@ print("MIRROR EDGE FROM THE SEAT: %d mirrors, widest slit %.1f mm2 (%s), limit %
 # ---- GATE 4 (12-24, a white zigzag across the R33's mirror glass, seen from outside: the road's edge line, mirrored by 16 faces whose normals did not agree).
 # The glass is flat or evenly curved: its normals turn linearly across it. More than EVEN_MAX degrees off that = the mirrored world kinks. Cure: `evenGlass` in tools/carmodels/export_models.mjs.
 EVEN_MAX=0.5
-EVEN_KNOWN={"gtr_99":41.7,"charger_70":43.7,"hatch_76":13.7,"rally_sedan_99":1.3,"midship_coupe":1.0,"flatsix_turbo_96":0.9,"gt_liftback_97":0.9,"bmw_e30":8.0,"ford_transit":59.2}   # measured 12-24, not repaired yet (Charger: one sliver at the rim; the last two: traffic only): a car may get better, not worse
+EVEN_KNOWN={"flatsix_turbo_96":0.9}   # a dome of four faces on its right mirror (12-24)
 def even(key,a):
     n=[];F=[];V=[]
     for l in open(f"{R}/Art/Car/Models/{key}/{key}.obj",encoding='utf-8',errors='ignore'):
@@ -192,10 +192,10 @@ def even(key,a):
     if not F or not n: return []
     V=np.array(V)*[-1,1,1]; n=np.array(n)*[-1,1,1]; F=np.array(F); T=V[F[:,:,0]]; res=[]
     for s in range(0,len(a)-1,2):
-        f,t=a[s],a[s+1].reshape(-1,3,3); C,N=f[:3],f[9:12]/np.linalg.norm(f[9:12]); A,B=[x/np.linalg.norm(x) for x in(f[3:6],f[6:9])]; gc=t.mean(1); mid=((gc-C)@N).mean()-STAND; own=[]
-        for i in np.nonzero((np.abs(T.mean(1)-C)<.16).all(1)&(np.abs((T-C)@N-mid)<.004).all(1))[0]:
-            d=gc-T[i].mean(0)
-            if (np.linalg.norm(d-np.outer(d@N,N),axis=1)<.0015).any(): own.append(i)
+        f,t=a[s],a[s+1].reshape(-1,3,3); C,N=f[:3],f[9:12]/np.linalg.norm(f[9:12]); A,B=[x/np.linalg.norm(x) for x in(f[3:6],f[6:9])]; gc=t.mean(1); own=[]
+        for i in np.nonzero((np.abs(T.mean(1)-C)<.16).all(1))[0]:
+            d=gc-T[i].mean(0); g=np.linalg.norm(d-np.outer(d@N,N),axis=1).argmin()   # the row's own triangle over it, STAND before it: glass, not the housing's face 0.4 mm behind it
+            if np.linalg.norm(d[g]-(d[g]@N)*N)<.0015 and abs(d[g]@N-STAND)<.0002: own.append(i)
         if not own: continue
         P=T[own].reshape(-1,3)-C; q=n[F[own][:,:,1]].reshape(-1,3); q=q/np.linalg.norm(q,axis=1)[:,None]; X=np.stack([np.ones(len(P)),P@A,P@B],1); Y=np.stack([q@A,q@B],1)
         res.append((math.degrees(np.linalg.norm(Y-X@np.linalg.lstsq(X,Y,rcond=None)[0],axis=1).max()),'L' if s==0 else 'R'))
