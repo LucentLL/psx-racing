@@ -23,7 +23,7 @@ namespace PSXRacing.EditorTools
                 // ---- v34 ----
                 var old = JsonUtility.FromJson<LifeState>("{\"saveVersion\":33,\"day\":40,\"junkyard\":[{\"label\":\"Radiator\",\"expiresDay\":45}]}");
                 LifeSimManager.Migrate(old);
-                Check(old.saveVersion == 34 && old.saveVersion == new LifeState().saveVersion, "a v33 save is stamped v34, the current version", old.saveVersion);
+                Check(old.saveVersion >= 34 && old.saveVersion == new LifeState().saveVersion, "a v33 save comes through the v34 step to the current version", old.saveVersion);
                 Check(old.junkyard != null && old.junkyard.Count == 1 && old.junkyard[0].heldUntil == 0, "the v34 step: the yard's part is there and nothing is held");
                 old.junkyard[0].heldUntil = 41;
                 string once = JsonUtility.ToJson(old);
@@ -33,7 +33,7 @@ namespace PSXRacing.EditorTools
                 Check(true, "the step throws nothing on a null");
                 var v31 = JsonUtility.FromJson<LifeState>("{\"saveVersion\":31,\"day\":12}");
                 LifeSimManager.Migrate(v31);
-                Check(v31.saveVersion == 34 && v31.junkyard != null, "a v31 save comes through v32, v33 and v34", v31.saveVersion);
+                Check(v31.saveVersion == new LifeState().saveVersion && v31.junkyard != null, "a v31 save comes through every step since", v31.saveVersion);
 
                 // ---- a career ----
                 HomeMenu.On = true;

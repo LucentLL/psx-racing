@@ -298,6 +298,8 @@ namespace PSXRacing.EditorTools
             Check(a < SoloRun.ShortcutM, "a hairpin's apex is clean", a.ToString("0.0") + " m");
             for (int i = 0; i < 20; i++) a = SoloRun.Missing(a, 9f, 1f);        // 180 m of road for 20 m of grass
             Check(a > SoloRun.ShortcutM, "from one leg of a switchback to the next is not", a.ToString("0.0") + " m");
+            Check(!SoloRun.IsCrash(35.8f * Mathf.Sin(4f * Mathf.Deg2Rad)) && SoloRun.IsCrash(35.8f * Mathf.Sin(9f * Mathf.Deg2Rad)) && SoloRun.IsCrash(12f) && !SoloRun.IsCrash(1.5f),
+                  "a rail rubbed at 80 mph is no crash, one driven into is, a tap is not");
             Check(SoloRun.RoadMark("DRY") == "" && SoloRun.RoadMark("DAMP") == "" && SoloRun.RoadMark("WET") == "WET" && SoloRun.RoadMark("SNOW") == "SNOW", "only a road that costs grip is marked");
             Check(TrackRecords.Clock(161204) == "2:41.20" && TrackRecords.Clock(59999) == "0:59.99" && TrackRecords.Clock(0) == "-:--.--" && TrackRecords.Gap(-840) == "0.84" && TrackRecords.Gap(62100) == "1:02.10",
                   "2:41.20, 0:59.99, a gap of 0.84", TrackRecords.Clock(161204) + " " + TrackRecords.Clock(59999) + " " + TrackRecords.Gap(-840));
@@ -311,6 +313,9 @@ namespace PSXRacing.EditorTools
             RunTrackRecordRules();
             Guard(nameof(TestRecordVenues), TestRecordVenues);
             Guard(nameof(TestRecordApply), TestRecordApply);
+            Guard(nameof(TestRecordMonthOnDisk), TestRecordMonthOnDisk);
+            Guard(nameof(TestRecordReverse), TestRecordReverse);
+            Guard(nameof(TestRecordNames), TestRecordNames);
             RaceHandoff.ClearAll();
             Duty.lastNotice = null;
         }
@@ -375,8 +380,15 @@ namespace PSXRacing.EditorTools
             Check(TrackRecords.Last != null && TrackRecords.Last.place == 1 && Math.Abs(TrackRecords.Last.ms - (lead - 20)) <= 1, "the time is on the board", said);
             Check(s.money == money && s.streetRacesTotal == races && s.lastRaceDay == raceDay, "no purse, no race counted, the day's purse race still to come");
             Check(s.slotIndex == slot + 1 || s.day == RecJune + 15, "and it cost its block");
-            said = Run(lead - 2000, false, "PUT BACK ON THE ROAD");
-            Check(!TrackRecords.Last.clean && TrackRecords.Mine(s, RecT, cls).best.ms >= lead - 21 && said.Contains("does not count"), "a run with a reset is said and not counted", said);
+            foreach (var why in new[] { "PUT BACK ON THE ROAD", "CRASHED", "PART OF THE ROAD WAS LEFT OUT", null })
+            {
+                money = s.money;
+                float rep = s.streetRep;
+                said = Run(lead - 2000, false, why);
+                Check(!TrackRecords.Last.clean && TrackRecords.Mine(s, RecT, cls).best.ms >= lead - 21 && TrackRecords.Mine(s, RecT, cls).all.ms >= lead - 21 &&
+                      TrackRecords.Board(s, RecT, cls)[0].ms >= lead - 21 && s.money == money && s.streetRep == rep && said.Contains("does not count"),
+                      "not counted, not paid: " + (why ?? "no reason given"), said);
+            }
 
             string json = JsonUtility.ToJson(s);
             var back = JsonUtility.FromJson<LifeState>(json);
@@ -388,13 +400,129 @@ namespace PSXRacing.EditorTools
 
             // the real clock over a month's end
             int month = TrackRecords.MonthKey(s.day), guard = 0;
+            TrackRecords.Submit(s, RecT, cls, RecRun(s.day, TrackRecords.Mine(s, RecT, cls).best.ms - 9000), true, null);   // (well clear of every rival: this board is his)
             int held = TrackRecords.Standing(s, month, TrackRecords.LastDay(month)).Sum(r => r.prize);
             while (TrackRecords.MonthKey(s.day) == month && guard++ < 400) LifeRules.SpendActivitySlot(s, LifeRules.ActErrand);
-            Check(TrackRecords.ResultWaiting(s) && s.recResults.Sum(r => r.prize) == held && s.calendarLog.Any(l => l.Contains("track times")), "the calendar itself settles the month", MenuKit.Money(held));
+            Check(TrackRecords.ResultWaiting(s) && held == TrackRecords.PrizeFor(RecT) && s.recResults.Sum(r => r.prize) == held && s.calendarLog.Any(l => l.Contains("track times")), "the calendar itself settles the month", MenuKit.Money(held));
             bool on = TrackRecords.On;
             TrackRecords.On = false;
             Check(!TrackRecords.ResultWaiting(s), "PSX_RECORDS=0 shows nothing");
             TrackRecords.On = on;
+        }
+
+        /// <summary>A month's end over the save on disk: loaded before it, slept past, loaded again after it, and one with no run.</summary>
+        static void TestRecordMonthOnDisk()
+        {
+            Line("track records - the month's end pays once, whatever happens to the save:");
+            LifeSimManager.UseScratchSave("selftest.records");   // never on the player's own key
+            try
+            {
+                LifeSimManager.StartNewGame("Records Check", 24, LifeRules.DefaultJobIndex);
+                LifeState S() => LifeSimManager.State;
+                var s = S();
+                s.money = 5000;
+                s.day = RecJune + 20;
+                TrackRecords.Tick(s);
+                int cls = 0, lead = TrackRecords.ToBeat(s, RecT, cls, out _).ms, prize = TrackRecords.PrizeFor(RecT);
+                TrackRecords.Submit(s, RecT, cls, RecRun(s.day, lead - 500), true, null);
+                LifeSimManager.Save();
+                LifeSimManager.Reload();
+                Check(!ReferenceEquals(S(), s) && TrackRecords.Mine(S(), RecT, cls) != null, "saved and loaded with the time on the board");
+                s = S();
+                int July = TrackRecords.MonthKey(s.day) + 1;
+                int letters = 0, results = 0, guard = 0, nights = 0;
+                // sleeping: the days pass by the game's own rollover, with a load after every one
+                while (TrackRecords.MonthKey(S().day) < July + 1 && guard++ < 400)
+                {
+                    int day = S().day;
+                    var had = new HashSet<string>(S().mail.Select(m => m.day + m.subject));
+                    S().health = 100f;
+                    LifeRules.Sleep(S());
+                    letters += S().mail.Count(m => m.subject.Contains("TRACK TIMES") && !had.Contains(m.day + m.subject));
+                    if (TrackRecords.ResultWaiting(S())) { results++; S().recResultsSeen = true; }
+                    if (S().day == day) continue;
+                    nights++;
+                    LifeSimManager.Save();
+                    LifeSimManager.Reload();
+                }
+                Check(letters == 1 && results == 1 && nights > 35, "six weeks slept through, a load every morning: one result, one letter", letters + " letter, " + results + " result in " + nights + " nights");
+                Check(S().recResults.Count == 1 && S().recResults[0].prize == prize && S().recResults[0].place == 1, "and it was the held board's", MenuKit.Money(prize));
+
+                // the pay itself, with nothing else moving the money
+                s = S();
+                s.recResults.Clear(); s.recResultsSeen = true;
+                TrackRecords.Submit(s, RecT, cls, RecRun(s.day, lead - 900), true, null);
+                int month = TrackRecords.MonthKey(s.day), m0 = s.money;
+                s.day = TrackRecords.FirstDay(month + 1);
+                TrackRecords.Tick(s);
+                int once = s.money - m0;
+                LifeSimManager.Save(); LifeSimManager.Reload(); s = S();
+                TrackRecords.Tick(s); TrackRecords.Tick(s);
+                s.day += 3; TrackRecords.Tick(s);
+                Check(once == prize && s.money == m0 + prize, "paid once, and a load and more days pay nothing more", MenuKit.Money(once));
+
+                // a month with no run at all
+                s.recBoards.Clear(); s.recResults.Clear(); s.recResultsSeen = true;
+                m0 = s.money; int mail0 = s.mail.Count; float rep0 = s.streetRep;
+                s.day = TrackRecords.FirstDay(TrackRecords.MonthKey(s.day) + 1);
+                TrackRecords.Tick(s);
+                Check(s.money == m0 && s.mail.Count == mail0 && s.streetRep == rep0 && !TrackRecords.ResultWaiting(s), "a month without a run: no money, no letter, no page");
+
+                // an older save as it stands on a disk: none of the new fields in it
+                string json = System.Text.RegularExpressions.Regex.Replace(JsonUtility.ToJson(s), "\"rec(Boards|Results)\":\\[[^\\]]*\\],?|\"rec(Month|Day|ResultsMonth)\":-?\\d+,?|\"recResultsSeen\":(true|false),?", "")
+                                  .Replace(",}", "}").Replace("\"saveVersion\":" + s.saveVersion, "\"saveVersion\":34");
+                var old = JsonUtility.FromJson<LifeState>(json);
+                Check(!json.Contains("recBoards") && old != null && old.day == s.day && old.cars.Count == s.cars.Count, "an old save without the fields reads", old != null ? "v" + old.saveVersion : "null");
+                LifeSimManager.Migrate(old);
+                TrackRecords.Tick(old);
+                Check(old.saveVersion == new LifeState().saveVersion && old.recBoards.Count == 0 && !TrackRecords.ResultWaiting(old) && old.money == s.money, "comes up to date, with empty boards and nothing paid", "v" + old.saveVersion);
+                var ran = TrackRecords.Submit(old, RecT, cls, RecRun(old.day, lead + 9000), true, null);
+                Check(ran.clean && ran.place > 0 && old.recBoards.Count == 1, "and its first run goes on the board");
+            }
+            finally { LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }
+        }
+
+        /// <summary>The same road the other way is another board; neither touches the other.</summary>
+        static void TestRecordReverse()
+        {
+            Line("track records - both ways along the same road:");
+            var pairs = TrackPars.All.Where(r => TrackPars.All.Any(q => q.id == r.id + "Rev")).Select(r => r.id).ToList();
+            var s = RecCareer(RecJune + 14);
+            var bad = new List<string>();
+            foreach (var id in pairs)
+            {
+                int a = TrackRecords.Record(s, id, 1).ms, b = TrackRecords.Record(s, id + "Rev", 1).ms;
+                TrackRecords.Submit(s, id, 1, RecRun(s.day, a - 1000), true, null);
+                TrackRecords.Submit(s, id + "Rev", 1, RecRun(s.day, b - 2000), true, null);
+                TrackRecords.Submit(s, id, 1, RecRun(s.day, a + 5000), true, null);
+                if (TrackRecords.Mine(s, id, 1).best.ms != a - 1000 || TrackRecords.Mine(s, id + "Rev", 1).best.ms != b - 2000 ||
+                    TrackRecords.Record(s, id, 1).ms != a - 1000 || TrackRecords.Record(s, id + "Rev", 1).ms != b - 2000) bad.Add(id);
+            }
+            Check(pairs.Count >= 10 && bad.Count == 0 && s.recBoards.Count == pairs.Count * 2, "a time each way on " + pairs.Count + " roads: two boards each, both kept, a slower run loses nothing", string.Join(", ", bad));
+            var names = pairs.Select(id => TrackRecords.TrackName(TrackRecords.Key(id, 0)) == TrackRecords.TrackName(TrackRecords.Key(id + "Rev", 0)) ? id : null).Where(x => x != null).ToList();
+            Check(names.Count == 0, "and they are told apart by name", string.Join(", ", names));
+        }
+
+        /// <summary>What this adds to the screen carries no maker's name; the cars are the catalog's and follow it.</summary>
+        static void TestRecordNames()
+        {
+            Line("track records - the names on the boards:");
+            var makers = new HashSet<string>(CarCatalog.All.Select(c => c.name.Split(' ')[0].ToUpperInvariant()).Where(w => w.Length > 2));
+            var words = TrackPars.Drivers.Select(d => d.alias).Concat(TrackRecords.ClassNames).Concat(TrackPars.All.Select(r => TrackRecords.TrackName(r.id + "|0")));
+            var hits = words.Where(w => w.ToUpperInvariant().Split(' ').Any(makers.Contains)).ToList();
+            Check(makers.Count > 20 && hits.Count == 0, "no driver, class or track is named after a maker (" + makers.Count + " makers)", string.Join(", ", hits));
+            var spec = CarCatalog.Get(TrackPars.Drivers[0].car);
+            string was = spec.name;
+            var s = RecCareer(RecJune + 14);
+            TrackRecords.Submit(s, RecT, 0, RecRun(s.day, 100000, spec.id), true, null);
+            spec.name = "Renamed Coupe `98";
+            try
+            {
+                string row = TrackRecords.Board(s, RecT, 0)[0].car;
+                Check(row == spec.name && TrackRecords.CarLabel(spec.id) == spec.name, "a car renamed in the catalog is renamed on the boards, old times too", row);
+            }
+            finally { spec.name = was; }
+            Check(TrackRecords.CarLabel("a_car_that_left__99") == "" && TrackRecords.CarLabel("Test Car") == "Test Car", "a car no longer in the catalog shows no id");
         }
     }
 }

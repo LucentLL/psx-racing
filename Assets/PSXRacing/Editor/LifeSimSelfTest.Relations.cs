@@ -250,6 +250,7 @@ namespace PSXRacing.EditorTools
                 string once = JsonUtility.ToJson(old);
                 LifeSimManager.Migrate(old);
                 Check(JsonUtility.ToJson(old) == once, "a second pass changes nothing");
+                LifeSimManager.MigrateToTrackRecords(o);   // (v35: this test's career has not begun its month of track times)
                 var worked = JsonUtility.FromJson<LifeState>(JsonUtility.ToJson(o));
                 string before = JsonUtility.ToJson(worked);
                 worked.saveVersion = 31;
