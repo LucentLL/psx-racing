@@ -103,10 +103,9 @@ namespace PSXRacing.City
         {
             public readonly Material[] mats; public readonly bool[] emit; public readonly bool tube, car;
             public readonly Mesh mesh; public readonly int sub, subs; public readonly int[] tris; public readonly RenderParams[] rp;
-            public Matrix4x4[] m = new Matrix4x4[32]; Matrix4x4[] raw = new Matrix4x4[32]; byte[] sec = new byte[32];
+            public Matrix4x4[] m = new Matrix4x4[32]; Matrix4x4[][] src = new Matrix4x4[32][]; int[] idx = new int[32]; byte[] sec = new byte[32];
             public Vector4[] ball = new Vector4[16]; public int n, near;      // (balls: the near ones' alone)
             public readonly int[] start = new int[ViewSecs + 1]; readonly int[] put = new int[ViewSecs];
-            readonly float cx, cy, cz, ex, ey, ez;                            // (the mesh's own box)
             float x0, y0, z0, x1, y1, z1;                                     // (round all the balls)
 
             public ViewList(Mesh mesh, Material[] mats, bool[] emit, bool tube, bool shadows, int sub = -1)
@@ -119,43 +118,105 @@ namespace PSXRacing.City
                     tris[s] = (int)(mesh.GetIndexCount(this.sub + s) / 3);
                     rp[s] = new RenderParams(mats[s]) { receiveShadows = true, shadowCastingMode = shadows ? ShadowCastingMode.On : ShadowCastingMode.Off };
                 }
-                Vector3 c = mesh.bounds.center, e = mesh.bounds.extents; cx = c.x; cy = c.y; cz = c.z; ex = e.x; ey = e.y; ez = e.z;
                 Clear();
             }
             public void Clear() { n = near = 0; x0 = y0 = z0 = float.PositiveInfinity; x1 = y1 = z1 = float.NegativeInfinity; System.Array.Clear(put, 0, ViewSecs); }
-            public void Add(in Matrix4x4 q, ViewRing ring)
+            /// <summary>The instance whose matrix stands at <paramref name="at"/> in <paramref name="from"/>, and its ball (ViewBall).</summary>
+            public void Add(Matrix4x4[] from, int at, in Vector4 q, ViewRing ring)
             {
-                if (n == raw.Length) { System.Array.Resize(ref raw, n * 2); System.Array.Resize(ref sec, n * 2); }
-                raw[n] = q;
-                // the box's half edges as the matrix leaves them, and the farthest corner they reach - leaned, stretched or sheared
-                float ax = q.m00 * ex, ay = q.m10 * ex, az = q.m20 * ex, bx = q.m01 * ey, by = q.m11 * ey, bz = q.m21 * ey, dx = q.m02 * ez, dy = q.m12 * ez, dz = q.m22 * ez;
-                float ab = ax * bx + ay * by + az * bz, ad = ax * dx + ay * dy + az * dz, bd = bx * dx + by * dy + bz * dz;
-                float rr = ax * ax + ay * ay + az * az + bx * bx + by * by + bz * bz + dx * dx + dy * dy + dz * dz
-                         + 2f * ((ab < 0f ? -ab : ab) + (ad < 0f ? -ad : ad) + (bd < 0f ? -bd : bd));
-                float r = (float)System.Math.Sqrt(rr) * 1.02f + 0.15f;
-                float x = q.m00 * cx + q.m01 * cy + q.m02 * cz + q.m03, y = q.m10 * cx + q.m11 * cy + q.m12 * cz + q.m13, z = q.m20 * cx + q.m21 * cy + q.m22 * cz + q.m23;
+                if (n == src.Length) { System.Array.Resize(ref src, n * 2); System.Array.Resize(ref idx, n * 2); System.Array.Resize(ref sec, n * 2); }
+                src[n] = from; idx[n] = at;
+                float x = q.x, y = q.y, z = q.z, r = q.w;
                 if (x - r < x0) x0 = x - r; if (y - r < y0) y0 = y - r; if (z - r < z0) z0 = z - r;
                 if (x + r > x1) x1 = x + r; if (y + r > y1) y1 = y + r; if (z + r > z1) z1 = z + r;
                 float hx = x - ring.ex, hz = z - ring.ez, hh = hx * hx + hz * hz;
                 if (hh < ViewNearM * ViewNearM)
                 {
                     if (near == ball.Length) System.Array.Resize(ref ball, near * 2);
-                    ref Vector4 o = ref ball[near++]; o.x = x; o.y = y; o.z = z; o.w = r;
-                    sec[n++] = 255;
+                    ball[near++] = q; sec[n++] = 255;
                 }
                 else { int s = ring.Put(hx, y, hz, hh, r); sec[n++] = (byte)s; put[s]++; }
             }
             /// <summary>The gather is done: the instances in their order, the box round them.</summary>
             public void Close()
             {
-                if (m.Length < n) m = new Matrix4x4[raw.Length];
+                if (m.Length < n) m = new Matrix4x4[src.Length];
                 int at = near;
                 for (int s = 0; s < ViewSecs; s++) { start[s] = at; int c = put[s]; put[s] = at; at += c; }
                 start[ViewSecs] = at;
-                if (near == n) System.Array.Copy(raw, m, n);
-                else for (int i = 0, k = 0; i < n; i++) { int s = sec[i]; m[s == 255 ? k++ : put[s]++] = raw[i]; }
+                for (int i = 0, k = 0; i < n; i++) { int s = sec[i]; m[s == 255 ? k++ : put[s]++] = src[i][idx[i]]; }
                 var box = new Bounds(new Vector3((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f), new Vector3(x1 - x0, y1 - y0, z1 - z0));
                 for (int s = 0; s < subs; s++) rp[s].worldBounds = box;
+            }
+        }
+
+        /// <summary>The ball that holds a mesh's box where the matrix puts it - leaned, stretched or sheared (its farthest corner, 2 % and 15 cm).</summary>
+        static Vector4 ViewBall(in Matrix4x4 q, in Bounds box)
+        {
+            Vector3 c = q.MultiplyPoint3x4(box.center), e = box.extents, a = q.MultiplyVector(new Vector3(e.x, 0f, 0f)), b = q.MultiplyVector(new Vector3(0f, e.y, 0f)), d = q.MultiplyVector(new Vector3(0f, 0f, e.z));
+            float rr = a.sqrMagnitude + b.sqrMagnitude + d.sqrMagnitude + 2f * (Mathf.Abs(Vector3.Dot(a, b)) + Mathf.Abs(Vector3.Dot(a, d)) + Mathf.Abs(Vector3.Dot(b, d)));
+            return new Vector4(c.x, c.y, c.z, Mathf.Sqrt(rr) * 1.02f + 0.15f);
+        }
+
+        /// <summary>What a tile's pieces and parked cars are to every gather: nothing of it moves, so it is worked out when the tile comes
+        /// (the balls, the cars' parts where they stand) and a gather only asks distances.</summary>
+        sealed class ViewTile
+        {
+            public struct Piece { public float x, y, z; public int k; }
+            public struct Car { public float x, y, z; public int first, count; }          // (count 0: a livery without an instanced twin: always a close one)
+            public struct Part { public ViewList list; public bool wheel; }
+            public int pieces, autos;                                                      // (the tile's counts when this was made)
+            public Piece[] piece; public Matrix4x4[] m; public Vector4[] ball;            // (three balls a piece, one a level)
+            public Car[] car; public Part[] part; public Matrix4x4[] pm; public Vector4[] pball;
+        }
+        static readonly Dictionary<BldgTileDraw, ViewTile> viewTiles = new Dictionary<BldgTileDraw, ViewTile>();
+        static readonly List<BldgTileDraw> viewGone = new List<BldgTileDraw>();
+        static readonly Bounds[] viewBox = new Bounds[BldgKinds * 3]; static readonly bool[] viewBoxed = new bool[BldgKinds];
+
+        static ViewTile ViewTileOf(BldgTileDraw t)
+        {
+            if (viewTiles.TryGetValue(t, out var v) && v.pieces == t.inst.Count && v.autos == t.cars.Count) return v;
+            viewTiles[t] = v = new ViewTile { pieces = t.inst.Count, autos = t.cars.Count };
+            v.piece = new ViewTile.Piece[v.pieces]; v.m = new Matrix4x4[v.pieces]; v.ball = new Vector4[v.pieces * 3];
+            for (int i = 0; i < v.pieces; i++)
+            {
+                var q = t.inst[i]; int k = q.kind - BldgFirst; var kit = kits[q.kind];
+                v.piece[i] = new ViewTile.Piece { x = q.at.x, y = q.at.y, z = q.at.z, k = kit != null ? k : -1 };
+                v.m[i] = q.m;
+                if (kit == null) continue;
+                if (!viewBoxed[k]) { viewBoxed[k] = true; for (int l = 0; l < 3; l++) viewBox[k * 3 + l] = kit.lod[l].bounds; }
+                for (int l = 0; l < 3; l++) v.ball[i * 3 + l] = ViewBall(q.m, viewBox[k * 3 + l]);
+            }
+            var part = new List<ViewTile.Part>(); var pm = new List<Matrix4x4>(); var pball = new List<Vector4>();
+            v.car = new ViewTile.Car[v.autos];
+            for (int i = 0; i < v.autos; i++)
+            {
+                var c = t.cars[i]; int first = part.Count;
+                ViewParts(c, part, pm, pball);
+                v.car[i] = new ViewTile.Car { x = c.at.x, y = c.at.y, z = c.at.z, first = first, count = part.Count - first };
+            }
+            v.part = part.ToArray(); v.pm = pm.ToArray(); v.pball = pball.ToArray();
+            return v;
+        }
+
+        /// <summary>One parked car beyond ParkedPaintM as the instanced draws take it. THE SAME RULE AS ParkedGather: its far mesh where it
+        /// has one, else the body, and the wheels within ParkedWheelM; none at all if a body livery has no instanced twin.</summary>
+        static void ViewParts(in ParkedInst c, List<ViewTile.Part> part, List<Matrix4x4> pm, List<Vector4> pball)
+        {
+            var model = ParkedModel(c.car, c.paint); bool one = false;
+            foreach (var p in model) { one |= p.far; if (p.body && p.mats.Length > 0 && ParkedFlat(p.mats[0]) == null) return; }
+            foreach (var p in model)
+            {
+                if (one ? !p.far : !p.body && !p.wheel) continue;
+                for (int s = 0; s < p.mesh.subMeshCount && s < p.mats.Length; s++)
+                {
+                    var mat = ParkedFlat(p.mats[s]);
+                    if (mat == null) continue;
+                    // (nearer and farther than 60 m are one draw here: they differ by the shadow flag alone, and PSX/Lit has no caster pass that would read it)
+                    if (!viewCars.TryGetValue((p.mesh, s, mat), out var l)) viewCars[(p.mesh, s, mat)] = l = new ViewList(p.mesh, new[] { mat }, null, false, true, s);
+                    var m = c.m * p.m;
+                    part.Add(new ViewTile.Part { list = l, wheel = !one && !p.body }); pm.Add(m); pball.Add(ViewBall(m, p.mesh.bounds));
+                }
             }
         }
 
@@ -164,7 +225,7 @@ namespace PSXRacing.City
         static ViewRing viewRing = new ViewRing(), viewRingNext = new ViewRing();
         static readonly ViewRing viewAutoRing = new ViewRing();
         static readonly List<ViewList> viewAutos = new List<ViewList>(64);
-        static readonly Dictionary<ParkedBatch, ViewList> viewCars = new Dictionary<ParkedBatch, ViewList>();
+        static readonly Dictionary<(Mesh, int, Material), ViewList> viewCars = new Dictionary<(Mesh, int, Material), ViewList>();
         static readonly List<BldgTileDraw> viewWork = new List<BldgTileDraw>(64);   // (the tiles of the gather under way)
         static int viewAt, viewShare, viewCount;
         static bool viewAgain, viewWaited;
@@ -260,6 +321,9 @@ namespace PSXRacing.City
             viewAgain = false; viewNextEye = eye; viewCount = viewAt = 0;
             for (int b = 0; b < viewNext.Length; b++) viewNext[b]?.Clear();
             viewRingNext.Clear(eye); viewPiecesNext.Clear(); viewWork.Clear();
+            foreach (var t in viewTiles.Keys) if (t == null || !t.isActiveAndEnabled) viewGone.Add(t);
+            foreach (var t in viewGone) viewTiles.Remove(t);
+            viewGone.Clear();
             int sum = 0;
             foreach (var t in bldgLive)
             {
@@ -280,22 +344,23 @@ namespace PSXRacing.City
                 var t = viewWork[viewAt++];
                 if (t == null || !t.isActiveAndEnabled) continue;    // (it left meanwhile)
                 share -= t.inst.Count;
-                foreach (var i in t.inst)
+                var own = ViewTileOf(t); var piece = own.piece;
+                for (int i = 0; i < piece.Length; i++)
                 {
-                    int k = i.kind - BldgFirst;
+                    ref var q = ref piece[i]; int k = q.k;
+                    if (k < 0) continue;
+                    float ax = q.x - px, ay = q.y - py, az = q.z - pz, dd = ax * ax + ay * ay + az * az;
                     var rg = RangeOf(k);
-                    float ax = i.at.x - px, ay = i.at.y - py, az = i.at.z - pz, dd = ax * ax + ay * ay + az * az;
                     if (dd > rg.z * rg.z) continue;
                     int lod = dd < rg.x * rg.x ? 0 : dd < rg.y * rg.y ? 1 : 2;
                     var v = viewNext[k * 3 + lod];
                     if (v == null)
                     {
-                        var kit = kits[i.kind];
-                        if (kit == null) continue;
+                        var kit = kits[BldgFirst + k];
                         v = viewNext[k * 3 + lod] = new ViewList(kit.lod[lod], kit.mats[lod], kit.emit[lod], k == StripCanopy - BldgFirst, lod < 2 && k < 27 + StripSigns);
                     }
                     if (v.n == 0) viewPiecesNext.Add(v);
-                    v.Add(i.m, viewRingNext);
+                    v.Add(own.m, i, own.ball[i * 3 + lod], viewRingNext);
                     viewCount++;
                 }
             }
@@ -314,21 +379,34 @@ namespace PSXRacing.City
         /// <summary>The parked cars beyond 28 m, all in one go: the nearer ones change hands with DrawParked in the same frame.</summary>
         static void ViewAutos(Vector3 eye)
         {
+            for (int i = 0; i < viewAutos.Count; i++) viewAutos[i].Clear();
             viewAutos.Clear(); viewAutoRing.Clear(eye);
+            foreach (var b in parkedBatches.Values) { b.near.Clear(); b.far.Clear(); }    // (DrawParked, which still draws the close ones, finds none here)
+            parkedClose.Clear(); parkedFarCars = 0;
             parkedEye = eye;              // (DrawParked asks the same 1.5 m from the same place: it never gathers again by itself)
-            ParkedGather(eye);
-            foreach (var kv in parkedBatches)
+            float px = eye.x, py = eye.y, pz = eye.z;
+            foreach (var t in bldgLive)
             {
-                var b = kv.Value;
-                if (b.near.Count + b.far.Count == 0) continue;
-                // near and far (60 m) in one draw: they differ by the shadow flag alone, and PSX/Lit has no caster pass that would read it
-                if (!viewCars.TryGetValue(b, out var v)) viewCars[b] = v = new ViewList(b.mesh, new[] { b.mat }, null, false, true, b.sub);
-                v.Clear();
-                for (int i = 0; i < b.near.Count; i++) v.Add(b.near[i], viewAutoRing);
-                for (int i = 0; i < b.far.Count; i++) v.Add(b.far[i], viewAutoRing);
-                v.Close(); viewAutos.Add(v);
-                b.near.Clear(); b.far.Clear();   // (so that DrawParked, which still draws the close ones, finds none here)
+                if (t == null || t.cars.Count == 0 || t.box.SqrDistance(eye) > ParkedFarM * ParkedFarM) continue;
+                var own = ViewTileOf(t); var car = own.car; var part = own.part;
+                for (int i = 0; i < car.Length; i++)
+                {
+                    ref var c = ref car[i];
+                    float ax = c.x - px, ay = c.y - py, az = c.z - pz, dd = ax * ax + ay * ay + az * az;
+                    if (dd > ParkedFarM * ParkedFarM) continue;
+                    if (dd <= ParkedPaintM * ParkedPaintM || c.count == 0) { parkedClose.Add(t.cars[i]); continue; }
+                    parkedFarCars++;
+                    bool wheels = dd < ParkedWheelM * ParkedWheelM;
+                    for (int p = c.first, end = c.first + c.count; p < end; p++)
+                    {
+                        if (part[p].wheel && !wheels) continue;
+                        var l = part[p].list;
+                        if (l.n == 0) viewAutos.Add(l);
+                        l.Add(own.pm, p, own.pball[p], viewAutoRing);
+                    }
+                }
             }
+            for (int i = 0; i < viewAutos.Count; i++) viewAutos[i].Close();
             viewAutoRing.Close();
         }
 
