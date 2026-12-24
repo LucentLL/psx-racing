@@ -163,7 +163,7 @@ namespace PSXRacing.LifeSim
                 return;
             }
             // a wide desk or a phone: three columns, nothing over anything
-            float g = pcCompact ? 4f : 8f, a = Mathf.Floor(dw * 0.325f), b = Mathf.Floor(dw * 0.385f), c = dw - a - b - 2f * g;
+            float g = pcCompact ? 0f : 8f, a = Mathf.Floor(dw * 0.325f), b = Mathf.Floor(dw * 0.385f), c = dw - a - b - 2f * g;
             float slip = Mathf.Max(pcCompact ? 206f : 232f, dh * 0.45f);
             if (pcCompact)   // a phone's desk is low: the slip stands under the picture, the shape has the third column to itself
                 switch (k.key)
