@@ -124,7 +124,7 @@ namespace PSXRacing
                 VolumetricClouds.CloudsFor(w, out _, out var slab, out Vector2 wind);
                 p = Showers.PlanFor(w, RaceHandoff.Picks, -wind, toSun, Seed(w));
                 p.cloudBase = Mathf.Max(600f, slab.x - 150f);
-                if (p.Same(plan)) { p.first = plan.first; p.firstAt = plan.firstAt; p.firstT = plan.firstT; }
+                if (p.Same(plan)) { p.first = plan.first; p.firstAt = plan.firstAt; p.firstT = plan.firstT; p.firstGo = plan.firstGo; p.way1 = plan.way1; p.way2 = plan.way2; p.way3 = plan.way3; }
                 else { firstDue = p.kind != ShowerKind.None && Asked; if (me != null) me.full = true; }
             }
             plan = p;
@@ -206,7 +206,7 @@ namespace PSXRacing
             {
                 firstDue = false; plan.first = true;
                 float inS = FirstIn; plan.firstT = T + inS;
-                Ahead(inS, at, out plan.firstAt, out plan.firstGo);
+                Ahead(inS, at);
                 full = true;
             }
             was = true;
@@ -241,16 +241,17 @@ namespace PSXRacing
 
         /// <summary>Where the car will be in <paramref name="s"/> seconds, and how it goes on from there for the minute after: along the
         /// race's road at some 65 mph. In free roam nobody knows: where it is.</summary>
-        static void Ahead(float s, Vector2 at, out Vector2 there, out Vector2 go)
+        static void Ahead(float s, Vector2 at)
         {
-            there = at; go = Vector2.zero;
+            plan.firstAt = at; plan.firstGo = Vector2.zero; plan.WayStraight();
             var rm = RaceManager.Instance; var path = rm != null ? rm.path : null;
             if (path == null || path.Count < 50 || s <= 0f) return;
             float pace = 29f / path.spacing;
             if (rm.State == RaceManager.RaceState.Countdown) s = Mathf.Max(0f, s - 9f);
             int i = path.NearestIndex(new Vector3(at.x, me.eye.y, at.y));
-            Vector3 a = path.GetPoint(i + Mathf.RoundToInt(pace * s)), b = path.GetPoint(i + Mathf.RoundToInt(pace * (s + 60f)));
-            there = new Vector2(a.x, a.z); go = new Vector2(b.x - a.x, b.z - a.z) / 60f;
+            Vector2 On(float t) { var q = path.GetPoint(i + Mathf.RoundToInt(pace * t)); return new Vector2(q.x, q.z); }
+            plan.firstAt = On(s); plan.firstGo = (On(s + 60f) - plan.firstAt) / 60f;
+            plan.way1 = On(s + Showers.WayS); plan.way2 = On(s + 2f * Showers.WayS); plan.way3 = On(s + 3f * Showers.WayS);
         }
 
         /// <summary>How long after the start the first shower's edge is there (s).</summary>

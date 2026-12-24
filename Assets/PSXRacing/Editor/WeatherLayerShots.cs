@@ -313,7 +313,7 @@ namespace PSXRacing.EditorTools
                     // (a state with a shower is pictured in it: its edge came over here 70 s ago)
                     string first0 = Environment.GetEnvironmentVariable("PSX_SHOWER_FIRST");
                     if (string.IsNullOrEmpty(first0)) Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", "-70");
-                    RaceHandoff.ShowerSeed = 1223;
+                    RaceHandoff.ShowerSeed = 1224;   // (not the scene's own: the same showers would keep their first one's hour)
                     RaceHandoffApplier.RefreshWorld();
                     yield return null; yield return null;
                     Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", first0);

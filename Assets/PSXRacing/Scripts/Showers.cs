@@ -103,20 +103,28 @@ namespace PSXRacing
             /// <summary>The first shower of a race that was asked to have one: its edge reaches this place at this second, and
             /// from there on it is laid across the way of a car that goes on like this (m/s; none: one that stands).</summary>
             public bool first; public Vector2 firstAt; public float firstT; public Vector2 firstGo;
+            /// <summary>Where that car is <see cref="WayS"/>, twice and three times as long after it (a mountain road winds): no
+            /// other shower rains on this way (<see cref="InTheWay"/>).</summary>
+            public Vector2 way1, way2, way3;
+            public Vector2 Way(int i) => i <= 0 ? firstAt : i == 1 ? way1 : i == 2 ? way2 : way3;
+            /// <summary>A car that goes on straight like firstGo, or stands.</summary>
+            public void WayStraight() { way1 = firstAt + firstGo * WayS; way2 = firstAt + firstGo * (2f * WayS); way3 = firstAt + firstGo * (3f * WayS); }
 
             /// <summary>What a tape keeps of it (<see cref="Of"/> reads it back).</summary>
             public float[] ToFloats() => new[]
             {
                 (float)kind, seed & 0xFFFF, seed >> 16, share, rLo, rHi, lifeLo, lifeHi, peakLo, peakHi, steady, v.x, v.y, roadDry, groundDry,
                 wetsRoad, wetsGround ? 1f : 0f, shade, shadow.x, shadow.y, cloudBase, first ? 1f : 0f, firstAt.x, firstAt.y, firstT, firstGo.x, firstGo.y,
+                way1.x, way1.y, way2.x, way2.y, way3.x, way3.y,
             };
-            public const int Floats = 27;
+            public const int Floats = 33;
             public static Plan Of(float[] f) => new Plan
             {
                 kind = (ShowerKind)(int)f[0], seed = (uint)f[1] | (uint)f[2] << 16, share = f[3], rLo = f[4], rHi = f[5], lifeLo = f[6], lifeHi = f[7],
                 peakLo = f[8], peakHi = f[9], steady = f[10], v = new Vector2(f[11], f[12]), roadDry = f[13], groundDry = f[14],
                 wetsRoad = f[15], wetsGround = f[16] > 0f, shade = f[17], shadow = new Vector2(f[18], f[19]), cloudBase = f[20],
                 first = f[21] > 0f, firstAt = new Vector2(f[22], f[23]), firstT = f[24], firstGo = new Vector2(f[25], f[26]),
+                way1 = new Vector2(f[27], f[28]), way2 = new Vector2(f[29], f[30]), way3 = new Vector2(f[31], f[32]),
             };
 
             public bool Same(in Plan o) => kind == o.kind && seed == o.seed && share == o.share && peakHi == o.peakHi && (v - o.v).sqrMagnitude < 1e-4f;
@@ -182,6 +190,8 @@ namespace PSXRacing
         const float LatticeM = 2200f, LatticeS = 360f;
         /// <summary>A cell's rain comes and goes over this long; its cloud stands this long before and after it.</summary>
         public const float RainEdgeS = 60f, CloudEarlyS = 150f;
+        /// <summary>The way of the car is known in three pieces of this many seconds.</summary>
+        public const float WayS = 110f;
         /// <summary>The cloud over a cell of radius r is this wide.</summary>
         /// <summary>What a raining cloud takes of the sun: a little more than a steady rain's sky does (TimeOfDay.SunMul: half). What
         /// is left is the light of a bright grey sky from one side, without which a wood under it stands black.</summary>
@@ -246,11 +256,18 @@ namespace PSXRacing
         /// few minutes of rain with the sun before and after it, not the start of a wet half hour.</summary>
         static bool InTheWay(in Plan a, in Cell c)
         {
-            float tA = Math.Max(c.t0, a.firstT - 60f), tB = Math.Min(c.t0 + c.life, a.firstT + 330f);
-            if (tB <= tA) return false;
-            Vector2 p = c.at + a.v * (tA - c.t0) - a.firstAt - a.firstGo * (tA - a.firstT), d = (a.v - a.firstGo) * (tB - tA);
-            float L2 = d.sqrMagnitude, s = L2 > 1e-4f ? Clamp(-Vector2.Dot(p, d) / L2, 0f, 1f) : 0f;
-            return (p + d * s).sqrMagnitude <= c.r * c.r;
+            for (int i = 0; i < 3; i++)
+            {
+                float t0 = a.firstT + i * WayS, tA = Math.Max(c.t0, i == 0 ? t0 - 60f : t0), tB = Math.Min(c.t0 + c.life, t0 + WayS);
+                if (tB <= tA) continue;
+                Vector2 from = a.Way(i), go = (a.Way(i + 1) - from) / WayS;
+                Vector2 p = c.at + a.v * (tA - c.t0) - from - go * (tA - t0), d = (a.v - go) * (tB - tA);
+                float L2 = d.sqrMagnitude, s = L2 > 1e-4f ? Clamp(-Vector2.Dot(p, d) / L2, 0f, 1f) : 0f;
+                // (nobody drives by the clock: the farther on, the wider the berth)
+                float reach = c.r + Math.Min(900f, 3f * Math.Max(0f, tB - a.firstT));
+                if ((p + d * s).sqrMagnitude <= reach * reach) return true;
+            }
+            return false;
         }
 
         /// <summary>The first shower: born upwind, its edge over the start at the plan's second, and there for two or three

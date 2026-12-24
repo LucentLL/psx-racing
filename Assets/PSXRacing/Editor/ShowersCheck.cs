@@ -81,7 +81,7 @@ namespace PSXRacing.EditorTools
                 for (uint seed = 1; seed < 400; seed++)
                 {
                     var a = Showers.PlanFor(w, default(WeatherPicks), new Vector2(9f, 0f), toSun, seed);
-                    a.first = true; a.firstAt = Vector2.zero; a.firstT = 30f;
+                    a.first = true; a.firstAt = Vector2.zero; a.firstT = 30f; a.WayStraight();
                     var one = new Showers.Cell[1]; Showers.Gather(a, Vector2.zero, 50f, 0f, 60f, one);
                     var p = new Vector2(0f, (seed % 7) * 60f); double dose = 0;
                     for (float t = 0f; t < 900f; t += 1f)
@@ -101,14 +101,14 @@ namespace PSXRacing.EditorTools
             {
                 var w = Climate.At(ClimateRegion.Piedmont, 222f, 105, 15f); w.showers = ShowerKind.Passing; w.precip = PrecipKind.Rain; w.precipRate = 0.3f + 0.7f * (seed % 5) / 4f; w.sky = SkyKind.PartlyCloudy;
                 var a = Showers.PlanFor(w, default(WeatherPicks), new Vector2(2f + seed % 13, 3f), toSun, seed);
-                a.first = true; a.firstAt = new Vector2(500f, -300f); a.firstT = 25f;
+                a.first = true; a.firstAt = new Vector2(500f, -300f); a.firstT = 25f; a.WayStraight();
                 float from = -1f, to = -1f;
                 var one = new Showers.Cell[1]; Showers.Gather(a, a.firstAt, 50f, 0f, 60f, one);
                 for (float t = 0f; t < 1500f; t += 1f) if (Showers.RainAt(a, one, 1, a.firstAt, t) > 0.05f) { if (from < 0f) from = t; to = t; }
                 if (from < 20f || from > 60f) { Fail("the first shower comes at " + from + " s, not at 25 (seed " + seed + ")"); break; }
                 if (to - from < 100f || to - from > 300f) { Fail("the first shower lasts " + (to - from) + " s (seed " + seed + ")"); break; }
                 // ...and laid across the way of a car that drives on at 65 mph: it is in it for a minute at the least
-                a.firstGo = new Vector2((float)Math.Cos(seed), (float)Math.Sin(seed)) * 29f; from = to = -1f; float wet = 0f;
+                a.firstGo = new Vector2((float)Math.Cos(seed), (float)Math.Sin(seed)) * 29f; a.WayStraight(); from = to = -1f; float wet = 0f;
                 Showers.Gather(a, a.firstAt, 50f, 0f, 60f, one);
                 for (float t = 25f; t < 600f; t += 1f)
                 {
@@ -116,22 +116,38 @@ namespace PSXRacing.EditorTools
                     if (Showers.RainAt(a, one, 1, car, t) > 0.05f) { if (from < 0f) from = t; to = t; wet++; }
                 }
                 if (from > 60f || wet < 45f || wet > 420f) { Fail("the first shower rains on a car that drives from " + from + " s for " + wet + " s (seed " + seed + ")"); break; }
-                // ...and nothing else rains on it for five minutes: out of the first shower it drives into the sun
+                // ...and nothing else rains on it for five minutes: out of the first shower it drives into the sun. On a straight
+                // road and on one that winds, by a driver a sixth faster or slower than the clock
+                for (int road = 0; road < 4; road++)
                 {
-                    int n = Showers.Gather(a, a.firstAt, 14000f, 0f, 340f, cells); float other = 0f, sum = 0f;
+                    if (road > 0)
+                    {
+                        Vector2 g = a.firstGo, side = new Vector2(-g.y, g.x);
+                        a.way1 = a.firstAt + (g * 0.8f + side * 0.3f) * Showers.WayS;
+                        a.way2 = a.way1 + (g * -0.1f + side * 0.7f) * Showers.WayS;
+                        a.way3 = a.way2 + (g * -0.6f - side * 0.2f) * Showers.WayS;
+                    }
+                    float pace = road == 2 ? 1.16f : road == 3 ? 0.84f : 1f;
+                    Vector2 Car(float t)
+                    {
+                        float q = (t - 25f) * (t > 25f ? pace : 1f) / Showers.WayS; int leg = Math.Max(0, Math.Min(2, (int)Math.Floor(q)));
+                        return a.Way(leg) + (a.Way(leg + 1) - a.Way(leg)) * (q - leg);
+                    }
+                    Showers.Gather(a, a.firstAt, 50f, 0f, 60f, one);
+                    int n = Showers.Gather(a, a.firstAt, 16000f, 0f, 340f, cells); float other = 0f, sum = 0f;
                     for (float t = 0f; t < 330f; t += 2f)
                     {
-                        var car = a.firstAt + a.firstGo * (t - 25f); float r = Showers.RainAt(a, cells, n, car, t);
+                        var car = Car(t); float r = Showers.RainAt(a, cells, n, car, t);
                         sum += r; if (r > Showers.RainAt(a, one, 1, car, t) + 1e-3f) other += 2f;
                     }
-                    if (sum <= 0f || other > 0f) { Fail("another shower rains on the car round the first one, for " + other + " s (seed " + seed + ")"); break; }
+                    if (sum <= 0f || other > 0f) { Fail("another shower rains on the car round the first one, for " + other + " s (seed " + seed + ", road " + road + ")"); break; }
                 }
                 w.road.water = 0.45f;
                 var damp = Showers.PlanFor(w, new WeatherPicks(-1, 1, 2, (int)SurfaceKind.Damp, -1), new Vector2(5f, 3f), toSun, seed);
                 float top = 0.45f + 0.55f * damp.wetsRoad;
                 if (top <= 0.45f || top >= WeatherLayers.WetFrom) { Fail("a road chosen DAMP gets to " + top + " under a shower"); break; }
                 var b = Showers.Plan.Of(a.ToFloats());
-                if (b.seed != a.seed || !b.Same(a) || b.firstT != a.firstT || b.roadDry != a.roadDry || b.wetsGround != a.wetsGround || b.wetsRoad != a.wetsRoad || b.firstGo != a.firstGo) { Fail("a tape's showers do not come back"); break; }
+                if (b.seed != a.seed || !b.Same(a) || b.firstT != a.firstT || b.roadDry != a.roadDry || b.wetsGround != a.wetsGround || b.wetsRoad != a.wetsRoad || b.firstGo != a.firstGo || b.way1 != a.way1 || b.way2 != a.way2 || b.way3 != a.way3) { Fail("a tape's showers do not come back"); break; }
             }
 
             // both his examples, through the layers
