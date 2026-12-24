@@ -247,7 +247,7 @@ namespace PSXRacing.EditorTools
                 var norms = new Vector3[verts.Count];
                 for (int k = 0; k < norms.Length; k++) norms[k] = Vector3.up;
                 var mesh = new Mesh { indexFormat = verts.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16 };
-                mesh.SetVertices(verts); mesh.SetNormals(norms); mesh.SetColors(cols); mesh.SetUVs(0, uvs); mesh.SetUVs(2, surf);
+                mesh.SetVertices(verts); mesh.SetNormals(norms); mesh.SetColors(cols); mesh.SetUVs(0, uvs); mesh.SetUVs(1, new Vector2[verts.Count]); mesh.SetUVs(2, surf);   // (seaspeed-1223: 1 = no current)
                 mesh.SetTriangles(idx, 0);
                 mesh.RecalculateBounds();
                 var b0 = mesh.bounds; b0.Expand(new Vector3(6f, 5f, 6f)); mesh.bounds = b0;   // the waves stand over the plane

@@ -149,7 +149,7 @@ struct appdata_hd
 {
     float4 vertex : POSITION;
     float2 uv : TEXCOORD0;
-    float2 flow : TEXCOORD1;     // THE CONTRACT: uv2 = flow velocity, world x,z, m/s
+    float2 flow : TEXCOORD1;     // THE CONTRACT: uv2 = flow velocity, world x,z, m/s (read through HDFlow only)
     float4 surf : TEXCOORD2;     // the surf strip (PSXSurf.cginc): metres off the waterline, 1, the way out
     fixed4 color : COLOR;        // r depth, g open ocean, b white water
     float3 normal : NORMAL;      // (up, but over the lip of a river's step)
@@ -175,6 +175,18 @@ float2 HDWindDir()
     return dot(w, w) > 1e-4 ? normalize(w) : float2(0.8, 0.6);
 }
 
+// THE CURRENT A MESH REALLY CARRIES (seaspeed-1223; the owner on PC138B's Emerald Isle: "water is flowing at 1000mph,
+// regardless of land around it"). Unity gives a mesh with no uv2 another of its uv channels in its place, and the sea's
+// uv is the world's x,z over 24 m: 1.7 km from the map's origin the sea ran 107 m/s, straight away from the origin.
+// So: a sea has no current, whatever its mesh says; a uv2 that is the uv itself, bit for bit, is no uv2; and
+// no water runs faster than HD_FLOW_MAX, before the gain below.
+#define HD_FLOW_MAX        2.0      // m/s (x HD_RIVER_FLOW = 6.7 mph)
+float2 HDFlow(float2 uv2, float2 uv)
+{
+    if (_OceanWaves > 0.5 || all(uv2 == uv)) return float2(0.0, 0.0);
+    return uv2 * min(1.0, HD_FLOW_MAX * rsqrt(max(dot(uv2, uv2), 1e-6)));
+}
+
 v2f_hd vertHD(appdata_hd v)
 {
     v2f_hd o;
@@ -192,7 +204,7 @@ v2f_hd vertHD(appdata_hd v)
     float white = has * smoothstep(0.35, 0.9, v.color.b) * saturate(depthM / 0.6);
     // (the running river: the whole share, to the fragment as how steep it runs)
     if (_PSXWaterRiver2 > 0.5) white = has * saturate(v.color.b * 1.15) * saturate(depthM / 0.5);
-    float2 flow = has > 0.5 ? v.flow : float2(0.0, 0.0);
+    float2 flow = has > 0.5 ? HDFlow(v.flow, v.uv) : float2(0.0, 0.0);
 
     float t = _Time.y;
     float3 disp = 0.0;

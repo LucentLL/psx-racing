@@ -5068,6 +5068,7 @@ namespace PSXRacing.EditorTools
                 indexFormat = UnityEngine.Rendering.IndexFormat.UInt32,
                 vertices = verts.ToArray(), normals = norms, uv = uvs.ToArray(),
                 colors32 = cols32.ToArray(), triangles = tris.ToArray(),
+                uv2 = new Vector2[verts.Count],   // (seaspeed-1223) no current: without it Unity hands the shader this uv as one
             };
             SaveMesh(mesh, "StageSea");
             var go = new GameObject("Sea");
