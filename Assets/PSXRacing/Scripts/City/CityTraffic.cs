@@ -199,6 +199,8 @@ namespace PSXRacing.City
             public Transform shell;
             public Quaternion shellRest;
             public BodyRoll.TrafficLean lean;
+            /// <summary>Its four tyres on the road (TrafficStance, 2026-12-23); null for a shell without four wheels.</summary>
+            public TrafficStance stance;
             public float wheelR, halfW, halfL;
             /// <summary>What it is (TrafficModels.Car .. Rig), and whether it is
             /// a long body (the box truck, the bus, the rig).</summary>
@@ -2995,6 +2997,8 @@ namespace PSXRacing.City
             ref Leg L = ref c.legs[0];
             Vector2 p, head, travel;
             float y, slope;
+            bool stands = TrafficStance.On && c.stance != null;
+            if (!stands && c.stance != null) c.stance.Release();
             if (!L.turn)
             {
                 var e = map.edges[L.edge];
@@ -3032,13 +3036,21 @@ namespace PSXRacing.City
                 head = travel;
                 y = Mathf.Lerp(L.y0, L.y1, t);
                 // the junction's own surface where its tile is built
-                if (Physics.Raycast(new Vector3(p.x, y + 1.2f, p.y), Vector3.down, out var hit, 2.6f, roadMask, QueryTriggerInteraction.Ignore))
+                if (!stands && Physics.Raycast(new Vector3(p.x, y + 1.2f, p.y), Vector3.down, out var hit, 2.6f, roadMask, QueryTriggerInteraction.Ignore))
                     y = hit.point.y;
                 slope = L.len > 0.5f ? (L.y1 - L.y0) / L.len : 0f;
             }
             c.pos = p; c.fwd = head; c.tan = travel; c.y = y;
             var target = new Vector3(p.x, y, p.y);
             var rot = Quaternion.LookRotation(new Vector3(head.x, slope, head.y), Vector3.up);
+            if (stands)
+            {
+                // FOUR WHEELS ON THE ROAD (2026-12-23, TrafficStance): the road's own height under each tyre, where its tile
+                // is built (the edge's profile where it is not yet), the car on the plane through them, the body alone leans
+                var h3 = new Vector3(head.x, 0f, head.y).normalized;
+                target.y = c.stance.Stand(target, h3, h3, slope, 0f, 0f, float.PositiveInfinity, 0f, dt, teleport, TrafficStance.Every((p - playerPos).sqrMagnitude), out rot);
+                c.y = target.y;
+            }
             if (teleport)
             {
                 Put(c, target, rot);
@@ -3049,6 +3061,8 @@ namespace PSXRacing.City
             LeanBody(c, head, dt, false);
             c.rb.linearVelocity = c.commanded = (target - c.rb.position) / Mathf.Max(1e-4f, dt);
             c.hasCommand = true;
+            // its attitude is given to it, never spun to: the spin a touch left stayed for minutes, drawn as a tilt
+            if (stands) c.rb.angularVelocity = Vector3.zero;
             c.rb.MoveRotation(rot);
             SpinWheels(c, c.speed, dt);
         }
@@ -3061,6 +3075,7 @@ namespace PSXRacing.City
             if (c.shell == null) return;
             float was = c.lean.deg;
             float deg = CarBodyLean.Weight ? c.lean.Step(c.speed, Mathf.Atan2(head.x, head.y) * Mathf.Rad2Deg, dt, jumped) : 0f;
+            if (TrafficStance.On && c.stance != null) { c.stance.Body(0f, deg); return; }
             if (Mathf.Abs(deg) < 0.03f && Mathf.Abs(was) < 0.03f && !jumped) return;
             c.shell.localRotation = Quaternion.Euler(0f, 0f, deg) * c.shellRest;
         }
@@ -3342,7 +3357,7 @@ namespace PSXRacing.City
             return new Car
             {
                 id = index, go = go, rb = rb, box = box, lights = lights, wheels = wheels.ToArray(),
-                shell = shell, shellRest = shell != null ? shell.localRotation : Quaternion.identity,
+                shell = shell, shellRest = shell != null ? shell.localRotation : Quaternion.identity, stance = TrafficStance.For(shell),
                 lean = new BodyRoll.TrafficLean { degPerG = BodyRoll.TrafficDegPerG(kind, boxW, top) },
                 kind = kind, heavy = TrafficModels.On && TrafficModels.Heavy(kind),
                 wheelR = Mathf.Max(0.2f, def.wheelRadius), halfW = boxW * 0.5f, halfL = def.colliderSize.z * 0.5f,
