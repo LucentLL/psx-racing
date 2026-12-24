@@ -168,6 +168,9 @@ namespace PSXRacing.EditorTools
                     Texture2D Pic() { PSXTexDecode.StampTree(player.gameObject); CarReflections.CaptureNow(player.transform, cam); return CarDotsShots.Render(cam, output, true); }
                     var origPic = Pic();
                     Save(origPic, $"{key}_{when}_own", true);
+                    PaintMix.On = false; body.Apply(def, own);
+                    Same($"{key} {when}", () => Pic());
+                    PaintMix.On = true;
                     Texture2D light = null, dark = null;
                     foreach (var (cn, target) in Six)
                     {
@@ -227,6 +230,24 @@ namespace PSXRacing.EditorTools
             var t = new Texture2D(light.width, light.height, TextureFormat.RGB24, false); t.SetPixels32(mark); t.Apply();
             Save(t, $"{key}_{when}_CHANGED", false);
             Line($"  {key} {when}: pixels that differ between the white and the black mix by more than 3 of 255: {moved} of {n}, by more than 24: {big} (picture _CHANGED)");
+        }
+
+        /// <summary>The LAB row off: the picture by the shader of this round against the one before it (Hidden/PSXCarPaintPM0, put into
+        /// the project for the run only). Bit for bit the same is the claim; the same shader twice is the test of the test.</summary>
+        static void Same(string what, System.Func<Texture2D> pic)
+        {
+            var old = Shader.Find("Hidden/PSXCarPaintPM0"); var now = Shader.Find("PSX/CarPaint");
+            if (old == null || now == null) { Line($"  row off, {what}: no shader to compare with"); return; }
+            var all = Resources.FindObjectsOfTypeAll<Material>().Where(m => m.shader == now).ToArray();
+            int mixed = all.Count(m => m.GetVector("_PSXTint").w > 0f && !m.name.EndsWith("_mix"));
+            var a = pic(); var b = pic();
+            foreach (var m in all) { int q = m.renderQueue; m.shader = old; m.renderQueue = q; }
+            Texture2D c; int swapped;
+            try { c = pic(); swapped = Resources.FindObjectsOfTypeAll<Material>().Count(m => m.shader == old); }
+            finally { foreach (var m in Resources.FindObjectsOfTypeAll<Material>()) if (m.shader == old) { int q = m.renderQueue; m.shader = now; m.renderQueue = q; } }
+            var d = pic();
+            Line($"  row off, {what}: this round's shader against the one before it: {Diff(a, c, null)}. ({swapped} materials swapped, {mixed} liveries tinted. The same shader twice: {Diff(a, b, null)}; after swapping back: {Diff(a, d, null)})");
+            foreach (var t in new[] { a, b, c, d }) Object.DestroyImmediate(t);
         }
 
         static string Diff(Texture2D x, Texture2D y, bool[] on)
@@ -289,6 +310,9 @@ namespace PSXRacing.EditorTools
                     var t = CarDotsShots.Read(v.StudioTexture); Save(t, name, true); return t;
                 }
                 Pic(red, "wreck_red_own");
+                PaintMix.On = false;
+                Same("the wreck on the turntable", () => { v.RenderNow(); return CarDotsShots.Read(v.StudioTexture); });
+                PaintMix.On = true;
                 var b = Pic(blue, "wreck_blue_BAKED");
                 var a = Pic(PaintMix.Code(new Color32(34, 66, 132, 255)), "wreck_blue_MIX");
                 Line($"wreck: crash rows on the car {hit}; blue mix against the baked blue sheet: {Diff(a, b, null)}");
