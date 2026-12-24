@@ -26,6 +26,8 @@ namespace PSXRacing.LifeSim
                 case "repairs":
                 case "inspect":
                 case "inspectfocus": return CarAtShop() ? "Service" : null;
+                // the ladder's rival waits where they all meet at night
+                case "rivals": return "Garage";
             }
             return null;
         }

@@ -20,6 +20,7 @@ namespace PSXRacing.EditorTools
             {
                 case "Showroom": return new Plan { name = name, pack = "Showroom", texelsPerMetre = 30f, lampAtCar = 0.62f, big = { "Floor_01", "Floor_INT_02" } };
                 case "Service": return new Plan { name = name, pack = "Service", texelsPerMetre = 26f, lampAtCar = 0.60f, big = { "Floor", "OutsideWall_Bottom_02", "OutsideWall_Bottom_02_01" } };
+                case "Garage": return new Plan { name = name, pack = "Underground", texelsPerMetre = 18f, lampAtCar = 0.55f, big = { "Floor", "Wall_02", "Pillar_04" } };
             }
             return null;
         }
@@ -28,6 +29,7 @@ namespace PSXRacing.EditorTools
         {
             if (p.name == "Showroom") Showroom(p);
             else if (p.name == "Service") Service(p);
+            else { Garage(p); return; }   // (no window: no sky)
             Sky(p);
         }
 
@@ -296,6 +298,60 @@ namespace PSXRacing.EditorTools
             {
                 if (m.name == "Floor") { m.SetColor("_Color", new Color(0.86f, 0.85f, 0.82f)); m.SetFloat("_MirrorK", 0.6f); m.SetFloat("_MirrorBlur", 3.2f); m.SetFloat("_Gloss", 0.5f); m.SetFloat("_MetalOn", 0f); }
                 if (m.name.StartsWith("Lamp_01")) m.SetVector("_EmitColor", new Vector4(1.6f, 1.72f, 1.55f, 1f));
+            };
+        }
+
+        // ------------------------------------------------------------------
+        //  UNDER THE CITY: where they meet at night
+        // ------------------------------------------------------------------
+
+        static void Garage(Plan p)
+        {
+            var r = p.room;
+            r.boxMin = new Vector3(-14f, 0f, -11f); r.boxMax = new Vector3(16f, 3.4f, 19f);
+            r.eye = new Vector3(0f, 1.1f, 0f); r.ceiling = 3.4f;
+            r.camYaw = -35f; r.camPitch = 5.0f; r.fov = 32f; r.camBack = 8.6f; r.lookUp = 0.16f;
+            r.wins = null; r.lampsByDay = 1f; r.expose = 0.46f;
+
+            p.Card("Floor slab", FromPack("Underground/Materials/Floor"), new Vector3(1f, 0f, 4f), new Vector2(30f, 30f), 0f, 90f, new Vector2(6f, 6f));
+            for (int i = 0; i < 6; i++) for (int k = 0; k < 6; k++) p.Put("Ceiling", -14f + i * 5f, 3.4f, -11f + k * 5f, 0f);
+            // the walls all round
+            P(p, "Wall_02", -14f, 0f, 9f, 180f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", -14f, 0f, -1f, 180f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", -14f, 0f, -11f, 180f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", -14f, 0f, 19f, 270f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", -4f, 0f, 19f, 270f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", 6f, 0f, 19f, 270f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", 16f, 0f, 19f, 0f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", 16f, 0f, 9f, 0f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", 16f, 0f, -1f, 0f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", -4f, 0f, -11f, 90f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", 6f, 0f, -11f, 90f, 1f, 0.68f, 1f);
+            P(p, "Wall_02", 16f, 0f, -11f, 90f, 1f, 0.68f, 1f);
+            // columns and beams, 8.2 by 12 metres
+            for (int i = 0; i < 3; i++) for (int k = 0; k < 2; k++) p.Put("Pillar_04", -7.5f + i * 8.2f, 0f, -4.3f + k * 12f, 0f, 1f, new Vector3(1f, 0.68f, 1f), 0f, 0f);
+            for (int i = 0; i < 3; i++) for (int k = 0; k < 2; k++) p.Put("Pillar_05", -7.5f + i * 8.2f, 0f, -4.3f + k * 12f, 0f, 1f, new Vector3(0.9f, 0.68f, 1f), 0f, 0f);
+            // pipes under the slab
+            for (int i = 0; i < 9; i++) for (int k = 0; k < 1; k++) p.Put("Pipe_01_3m", -11f + i * 3f, 3.05f, 9.6f + k * 1f, 0f);
+            for (int i = 0; i < 9; i++) for (int k = 0; k < 2; k++) p.Put("Pipe_02_3m_01", -11f + i * 3f, 3.1f, 10.15f + k * 0.4f, 0f);
+            // the bays along the back, their stops and lines
+            for (int i = 0; i < 9; i++) for (int k = 0; k < 1; k++) p.Put("Wheel_Stooper_01", -11.6f + i * 2.9f, 0f, 17.9f + k * 1f, 90f);
+            var white = Own("LineWhite", null, new Color(0.62f, 0.62f, 0.58f), 0.2f);
+            for (int i = 0; i < 10; i++) p.Card("Line bay", white, new Vector3(-13.05f + i * 2.9f, 0.004f, 16.1f), new Vector2(0.1f, 5.2f), 0f, 90f);
+            P(p, "Door_01", -13.95f, 0f, 5.5f, 90f);
+            P(p, "Extinguisher", -7.0f, 0f, 7.0f, 180f);
+
+            // tubes: a row over each lane, one in seven dead
+            for (int i = 0; i < 5; i++) for (int k = 0; k < 4; k++) p.Put("Service/Lamp_01", -10.6f + i * 5.6f, 3.4f, -8f + k * 7.2f, 0f, 1f, new Vector3(0.8f, 0.35f, 1f), 0f, 0f);
+            var tube = new Color(0.90f, 1f, 0.86f);
+            for (int i = 0; i < 5; i++)
+                for (int k = 0; k < 4; k++)
+                    if ((i * 4 + k) % 7 != 5) p.Lamp(new Vector3(-10.6f + i * 5.6f, 3.04f, -8f + k * 7.2f), new Vector2(2.3f, 0.2f), tube, 6f);
+
+            p.tune = m =>
+            {
+                if (m.name == "Floor") { m.SetColor("_Color", new Color(0.58f, 0.58f, 0.57f)); m.SetFloat("_MirrorK", 0.75f); m.SetFloat("_MirrorBlur", 2.6f); m.SetFloat("_Gloss", 0.62f); m.SetFloat("_MetalOn", 0f); }
+                if (m.name.StartsWith("Lamp_01")) m.SetVector("_EmitColor", new Vector4(1.5f, 1.68f, 1.42f, 1f));
             };
         }
     }

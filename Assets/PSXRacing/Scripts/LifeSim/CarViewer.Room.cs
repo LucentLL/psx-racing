@@ -30,12 +30,25 @@ namespace PSXRacing.LifeSim
         {
             string want = EnvRoom.On && RoomFor != null ? RoomFor() : null;
             if (want == roomName && (room != null || string.IsNullOrEmpty(want))) return;
+            if (string.IsNullOrEmpty(want) && tone != null) { tone.Leave(); tone = null; }
             DropRoom();
             roomName = want;
             if (string.IsNullOrEmpty(want)) return;
             room = EnvRoom.Load(want, rig.parent);
             roomHour = -1;
-            if (room == null) roomName = null;
+            if (room == null) { roomName = null; return; }
+            if (tone != null && tone.room != want) { tone.Leave(); tone = null; }
+            if (tone != null) tone.Stay(); else tone = RoomTone.On(transform, want);
+        }
+
+        RoomTone tone;
+
+        /// <summary>No stage any more: the room goes. Every page is built anew at a press of a button, so LeaveStudio alone only says "perhaps".</summary>
+        void LeaveRoom()
+        {
+            if (studio) return;
+            if (room != null) DropRoom();
+            if (tone != null) { tone.Leave(); tone = null; }
         }
 
         void DropRoom()

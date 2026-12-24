@@ -96,8 +96,7 @@ namespace PSXRacing.LifeSim
             if (!studio) return;
             studio = false;
             studioImage = null;
-            turning = false;
-            DropRoom();
+            turning = false;   // (the room waits one frame: a page rebuilt under the stage takes it again, CarViewer.Room.cs)
             if (rig != null) ApplyMode(false);
         }
 
@@ -381,6 +380,7 @@ namespace PSXRacing.LifeSim
         /// changes, so the classic frame pays nothing).</summary>
         void ApplyMode(bool s)
         {
+            if (room != null && room.gameObject.activeSelf != s) room.gameObject.SetActive(s);   // (a panel or a still is drawn without it)
             if (modeStudio == s) return;
             modeStudio = s;
             foreach (var r in new Renderer[] { floorPool, backGlow, softShadow })

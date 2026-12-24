@@ -42,6 +42,9 @@ namespace PSXRacing.EditorTools
             {
                 if (!prefabs.TryGetValue(piece, out var p))
                 {
+                    // "Service/Lamp_01": a piece of another of the packs
+                    int cut = piece.IndexOf('/'); string pack = cut > 0 ? piece.Substring(0, cut) : this.pack, key = piece;
+                    if (cut > 0) piece = piece.Substring(cut + 1);
                     p = AssetDatabase.LoadAssetAtPath<GameObject>($"{Pack}/{pack}/Prefabs/{piece}.prefab");
                     if (p == null)
                         foreach (var g in AssetDatabase.FindAssets(piece + " t:Prefab", new[] { $"{Pack}/{pack}" }))
@@ -50,10 +53,10 @@ namespace PSXRacing.EditorTools
                             if (Path.GetFileNameWithoutExtension(path) == piece) p = AssetDatabase.LoadAssetAtPath<GameObject>(path);
                         }
                     if (p == null) throw new System.Exception("no piece " + piece);
-                    prefabs[piece] = p;
+                    prefabs[key] = p; piece = key;
                 }
                 var go = (GameObject)Object.Instantiate(p, root.transform);
-                go.name = piece;
+                go.name = piece.Substring(piece.IndexOf('/') + 1);
                 go.transform.localPosition = new Vector3(x, y, z);
                 go.transform.localRotation = Quaternion.Euler(pitch, yaw, roll) * p.transform.localRotation;
                 go.transform.localScale = Vector3.Scale(p.transform.localScale, scale ?? Vector3.one * s);
