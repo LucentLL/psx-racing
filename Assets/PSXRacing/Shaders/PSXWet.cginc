@@ -282,7 +282,7 @@ float PSXWetFilm()
     return smoothstep(DAMP_TOP, FILM_WHOLE, _PSXWetWater + (1.0 - _PSXWetWater) * PSXShRoad);
 }
 // What a damp road shows of the sky, 1 on a film. Measured on one stretch in one light (12-23): with DAMP_SHEEN alone the damp road
-// was 1.8 times as BRIGHT as the dry one at 15 m and 4.6 times far off, a pale road and not a dark one.
+// was 1.8 times as BRIGHT as the dry one some 3 m ahead of a driver and 4.6 times at some 7 m, a pale road and not a dark one.
 float PSXDampSky(float3 R, float3 toLight)
 {
     float film = PSXWetFilm();
