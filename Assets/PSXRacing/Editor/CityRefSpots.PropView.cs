@@ -196,23 +196,24 @@ namespace PSXRacing.EditorTools
             f.fieldOfView = 90f; f.aspect = 1f; f.farClipPlane = 220f; f.transform.rotation = PvFace[0];
             b.fieldOfView = 24f; b.aspect = 4f; b.farClipPlane = 600f; b.transform.rotation = Quaternion.LookRotation(-fw);
             var w = new System.Diagnostics.Stopwatch(); int bare = 0;
-            string Line(double[] t) { var s = (double[])t.Clone(); System.Array.Sort(s); double sum = 0; foreach (var x in s) sum += x; return string.Format(CultureInfo.InvariantCulture, "{0:0.000} on average, 1 frame in 20 over {1:0.000}, worst {2:0.000}", sum / N, s[N - 1 - N / 20], s[N - 1]); }
-            double[] Run(int views)          // (0: the old way; 1 the main view, 2 with a face, 3 with a mirror too)
+            string Line(double[] t) { var s = (double[])t.Clone(); System.Array.Sort(s); double sum = 0; foreach (var x in s) sum += x; return string.Format(CultureInfo.InvariantCulture, "{0:0.000} on average, middle {3:0.000}, 1 frame in 20 over {1:0.000}, worst {2:0.000}", sum / N, s[N - 1 - N / 20], s[N - 1], s[N / 2]); }
+            const int Turns = 4, Part = N / Turns;
+            void Run(int views, double[] t, int turn)          // (0: the old way; 1 the main view, 2 with a face, 3 with a mirror too)
             {
-                var t = new double[N];
-                for (int i = -8; i < N; i++)
+                if (views == 0) { PvHook(false); m.enabled = false; m.tag = "Untagged"; cam.tag = "MainCamera"; } else { PvHook(true); m.tag = "MainCamera"; m.enabled = true; cam.tag = "Untagged"; }
+                for (int i = turn * Part - 8; i < (turn + 1) * Part; i++)
                 {
                     var at = from + fw * (Step * i); if (views == 0) cam.transform.position = at; else m.transform.position = f.transform.position = b.transform.position = at;
                     PvSet("viewFrame", -1); w.Restart();
                     if (views == 0) CityPropKit.DrawBldg(cam); else { CityPropKit.EmitView(m, 0); if (views > 1) CityPropKit.EmitView(f, 0); if (views > 2) CityPropKit.EmitView(b, 0); }
-                    if (i >= 0) t[i] = w.Elapsed.TotalMilliseconds;
+                    if (i >= turn * Part) t[i] = w.Elapsed.TotalMilliseconds;
                     if (CityPropKit.BldgInstances == 0 || CityPropKit.BldgDraws == 0) bare++;
                 }
-                return t;
+                cam.transform.position = from;
             }
-            var old = Run(0); cam.transform.position = from;
-            PvHook(true); m.tag = "MainCamera"; m.enabled = true; cam.tag = "Untagged";
-            var one = Run(1); var two = Run(2); var three = Run(3);
+            var all = new double[4][]; for (int k = 0; k < 4; k++) all[k] = new double[N];
+            for (int turn = 0; turn < Turns; turn++) for (int k = 0; k < 4; k++) Run(k, all[k], turn);       // (old, new, new, new, old ...)
+            double[] old = all[0], one = all[1], two = all[2], three = all[3];
             // nothing a view can see may be left out: 288 views from up to 8 m off the gather's eye, all round, up and down, wide and narrow
             int missed = 0, asked = 0, given = 0, views_ = 0; var eye = m.transform.position;
             for (int h = 0; h < 24; h++)
@@ -240,11 +241,16 @@ namespace PSXRacing.EditorTools
             f.fieldOfView = 90f; f.aspect = 1f; f.farClipPlane = 220f; f.transform.rotation = PvFace[0];
             PvSet("bldgDirty", true); CityPropKit.DrawBldg(cam); make(eye); draw(m, 0); draw(f, 0);
             PvSet("bldgDirty", true); CityPropKit.DrawBldg(cam);
-            var w = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < N; i++) CityPropKit.DrawBldg(cam); double old = w.Elapsed.TotalMilliseconds / N;
-            w.Restart(); for (int i = 0; i < N; i++) draw(m, 0); double main = w.Elapsed.TotalMilliseconds / N;
-            w.Restart(); for (int i = 0; i < N; i++) draw(f, 0); double face = w.Elapsed.TotalMilliseconds / N;
-            w.Restart(); for (int i = 0; i < N; i++) make(eye); double g = w.Elapsed.TotalMilliseconds / N;
-            w.Restart(); for (int i = 0; i < N; i++) { PvSet("bldgDirty", true); CityPropKit.DrawBldg(cam); } double g0 = w.Elapsed.TotalMilliseconds / N - old;
+            // (in turn, one of each, so that whatever else runs on the PC hits all alike; the middle one of the N counts)
+            var w = new System.Diagnostics.Stopwatch(); var ms = new double[5][]; for (int k = 0; k < 5; k++) ms[k] = new double[N];
+            void One(int k, int i, System.Action a) { w.Restart(); a(); ms[k][i] = w.Elapsed.TotalMilliseconds; }
+            for (int i = 0; i < N; i++)
+            {
+                PvSet("bldgDirty", true); One(4, i, () => CityPropKit.DrawBldg(cam)); One(0, i, () => CityPropKit.DrawBldg(cam));
+                One(3, i, () => make(eye)); One(1, i, () => draw(m, 0)); One(2, i, () => draw(f, 0));
+            }
+            foreach (var x in ms) System.Array.Sort(x);
+            double old = ms[0][N / 2], main = ms[1][N / 2], face = ms[2][N / 2], g = ms[3][N / 2], g0 = ms[4][N / 2] - old;
             log.Append(string.Format(CultureInfo.InvariantCulture, "   queueing in this editor, ms: old {0:0.000} (once for all views); new main view {1:0.000} + one face {2:0.000}; each 1.5 m driven a gather: old {4:0.000}, new {3:0.000}\n", old, main, face, g, g0));
             // the LAB row, both ways while standing still: the frame it is switched, and the first frame of the other driver
             bool Took() => (bool)typeof(CityPropKit).GetField("viewTook", PvF).GetValue(null);
