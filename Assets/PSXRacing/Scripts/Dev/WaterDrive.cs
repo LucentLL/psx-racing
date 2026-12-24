@@ -727,7 +727,8 @@ namespace PSXRacing
             var all = new List<Shader>(); foreach (var o in others) if (o.Trim() != "" && o.Trim() != "sand") all.Add(Shader.Find(o.Trim())); all.Add(own);
             Png(""); yield return null;   // (the scene is looked over at its first picture)
             var calm = Shader.GetGlobalVector(calmId); if (oldSand && !pair) all.Insert(0, own);
-            Note($"{tag}: the shore behind the island {calm}");
+            int strips = 0; foreach (var r in FindObjectsByType<MeshRenderer>()) if (r.name.StartsWith("SeaSurf")) strips++;
+            if (oldSand) Check(calm.w > 0.5f == strips >= 3, $"{tag}: {strips} surf strips here, the calm shore behind them {(calm.w > 0.5f ? $"known (z = {calm.x:0.000} x {calm.y:+0;-0})" : "not known")}");
             for (int a = 0; a < all.Count; a++)
             {
                 var shader = all[a]; bool sand = oldSand && !pair && a == 0;

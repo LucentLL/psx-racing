@@ -132,9 +132,13 @@ namespace PSXRacing
         public static bool ActiveHere()
         {
             if (!On) return false;
-            int h = UnityEngine.SceneManagement.SceneManager.GetActiveScene().GetHashCode();
+            var here = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
+            int h = here.GetHashCode();
             if (h != seaScene)
             {
+                // (seaspeed-1223) asked before the first scene is there (Init), it found no water and kept that answer: the scene a run
+                // began in never had its river drawn in full precision, its white water or its calm shore. Not counted; asked again.
+                if (!here.isLoaded) return false;
                 seaScene = h;
                 seaHere = false;
                 waterHere = false;
