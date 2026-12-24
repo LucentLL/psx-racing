@@ -262,7 +262,7 @@ namespace PSXRacing
             {
                 id = "propview", group = LabGroup.World, name = "PARKED CARS: FEWER DRAWS", when = LabWhen.Now,
                 look = "Charlotte's car parks, porches, signs and steeples must look the same, in the paint and in the mirrors too; the game no longer draws the ones behind you.",
-                env = new[] { "PSX_PROPVIEW" }, members = new[] { "City.CityPropKit.PerView" },
+                env = new[] { "PSX_PROPVIEW" }, members = new[] { "City.CityPropKit.PerView" }, def = () => false,
             });
             // srpbatch-1221: where a tree list begins stands in its draw command, no property block a draw (MeshForest.BaseFromArgs)
             Register(new LabRow
