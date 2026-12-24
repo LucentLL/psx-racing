@@ -46,7 +46,7 @@ namespace PSXRacing.EditorTools
                     string k = paint ? "GP_" : side ? "GW_" : late ? "GL_" : "GS_";
                     string[] cars = Env(k + "CARS", paint ? "charger_70,roadster_99,roadster_na_popup,civic_eg,gtr_99,gt_coupe_92,fastback_96,gt_hardtop_73" : "charger_70,fullsize_police,roadster_99,roadster_na_popup,gtr_99,rotary_coupe_87").Split(',');
                     string[] views = Env(k + "VIEWS", side ? "side,front" : "chase,turn").Split(',');
-                    string[] cols = Env(k + "COLS", paint ? "lit,sheet" : "0.3/0.1/0.3,0/0/0.4,0.3/0.1/0.5,0.6/0.25/1").Split(',');
+                    string[] cols = Env(k + "COLS", paint ? "lit,sheet" : "0.3/0.1/0.3,0/0/0.4").Split(',');
                     string[] skies = Env(k + "SKIES", paint ? "NOON:clear,NOON:partly" : side ? "NOON:game:162" : late ? "SUNSET:partly:162,NOON:overcast:162" : "NOON:game:162,NOON:partly:162").Split(',');
                     log.AppendLine(job + ": cars " + string.Join(",", cars) + " | views " + string.Join(",", views) + " | columns OLD," + string.Join(",", cols));
                     foreach (var scene in Env(k + "SCENES", paint ? "BlueRidge,BlueRidge@woods,BlueRidge@half" : "UptownLoop@m3115").Split(','))
@@ -56,7 +56,7 @@ namespace PSXRacing.EditorTools
             }
             finally
             {
-                GlassSky.On = false; PaintEdge.On = false; CarReflections.Off(); Seasons.Forced = null; Seasons.Invalidate(); SkyModePrefs.Dynamic = false; VolumetricClouds.Override = null; SunShadows.ForceOff = false;
+                GlassSky.On = true; GlassSky.Curve = 0.3f; GlassSky.Rise = 0.1f; GlassSky.Pivot = 0.3f; PaintEdge.On = false; CarReflections.Off(); Seasons.Forced = null; Seasons.Invalidate(); SkyModePrefs.Dynamic = false; VolumetricClouds.Override = null; SunShadows.ForceOff = false;
                 File.WriteAllText(Path.Combine(dir, "glasssky.txt"), log.ToString());
                 Debug.Log("[GlassSky]\n" + log);
             }
@@ -190,14 +190,44 @@ namespace PSXRacing.EditorTools
             Object.DestroyImmediate(sp.gameObject);
         }
 
+        /// <summary>That metre of the Uptown loop, off the city map's own route (a city race lays its line only in play).</summary>
+        internal static bool RouteMetre(float m, out Vector3 at, out Vector3 fwd)
+        {
+            at = fwd = Vector3.zero;
+            var map = City.CityMap.Get();
+            var loop = TrackCatalog.At(TrackCatalog.IndexOf("UptownLoop"));
+            var r = map != null && !string.IsNullOrEmpty(loop.cityRoute) ? map.RouteById(loop.cityRoute) : null;
+            if (r == null || r.edges == null || r.dirs == null) return false;
+            float whole = 0f, acc = 0f;
+            foreach (int k in r.edges) whole += map.edges[k].length;
+            float to = Mathf.Repeat(r.startM + m, Mathf.Max(1f, whole));
+            for (int k = 0; k < r.edges.Length && k < r.dirs.Length; k++)
+            {
+                var e = map.edges[r.edges[k]];
+                if (acc + e.length < to) { acc += e.length; continue; }
+                bool on = r.dirs[k] > 0;
+                float into = Mathf.Clamp(to - acc, 0f, e.length), s = on ? into : e.length - into;
+                NightLookShots.Stand(e, s, out _, out var rot);
+                Vector2 p = e.PointAt(s);
+                fwd = rot * Vector3.forward * (on ? 1f : -1f); fwd.y = 0f; fwd.Normalize();
+                at = new Vector3(p.x, e.YAt(s), p.y) + Vector3.Cross(Vector3.up, fwd) * (e.oneway ? 0f : e.width * 0.25f);
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>To that metre of the course, on its line, the city's tiles round it.</summary>
         static City.CityWorld Metre(float m, Transform sp, StringBuilder log)
         {
             var road = Object.FindFirstObjectByType<TrackPath>();
-            if (road == null || road.Count < 50) { log.AppendLine("no course"); return null; }
             int i = 0; float d = 0f;
-            while (d < m && i < road.Count * 2) { d += Vector3.Distance(road.GetPoint(i), road.GetPoint(i + 1)); i++; }
-            Vector3 at = road.GetPoint(i), f = road.GetPoint(i + 3) - at; f.y = 0f;
+            Vector3 at, f;
+            if (road != null && road.Count >= 50)
+            {
+                while (d < m && i < road.Count * 2) { d += Vector3.Distance(road.GetPoint(i), road.GetPoint(i + 1)); i++; }
+                at = road.GetPoint(i); f = road.GetPoint(i + 3) - at; f.y = 0f;
+            }
+            else if (!RouteMetre(m, out at, out f)) { log.AppendLine("no course"); return null; }
             City.CityWorld world = null;
             try
             {

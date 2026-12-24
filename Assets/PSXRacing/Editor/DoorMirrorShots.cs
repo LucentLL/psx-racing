@@ -159,6 +159,18 @@ namespace PSXRacing.EditorTools
             if (output != null) output.height = 1080;
             var globals = Object.FindFirstObjectByType<PSXGlobals>();
             var t = player.transform;
+            City.CityWorld world = null;
+            if (def.id == "UptownLoop" && GlassSkyShots.RouteMetre(3115f, out var at, out var fwd))
+            {
+                // the sound wall of 12-23, whose lamplight showed in the slit
+                world = Object.FindAnyObjectByType<City.CityWorld>();
+                if (world == null) world = new GameObject("~mirrorWorld").AddComponent<City.CityWorld>();
+                world.EnsureRing(at, 2);
+                Physics.SyncTransforms();
+                if (Physics.Raycast(at + Vector3.up * 4f, Vector3.down, out var hit, 12f)) at = hit.point;
+                t.SetPositionAndRotation(at + Vector3.up * 0.4f, Quaternion.LookRotation(fwd));
+                Physics.SyncTransforms();
+            }
             var box = player.GetComponent<BoxCollider>();
             var body = player.GetComponent<CarBody>();
             var cv = Object.FindFirstObjectByType<CockpitView>();
@@ -185,6 +197,7 @@ namespace PSXRacing.EditorTools
                 foreach (bool old in new[] { true, false })
                 {
                     if (globals != null && globals.sun != null) { TimeOfDay.Apply(hour, globals.sun); globals.Apply(); }
+                    if (world != null) { NightGlow.PreviewAll(TimeOfDay.At(hour).lightsOn); PSXTexDecode.StampAll(); }
                     DoorMirrors.OldEdge = old;
                     fitted.SetValue(ci, false);      // the mirrors are built with the cabin's fit
                     ci.Refit();
