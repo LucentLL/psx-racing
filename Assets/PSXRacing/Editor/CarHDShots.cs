@@ -84,7 +84,7 @@ namespace PSXRacing.EditorTools
             // sets under the same keys; the traffic sedan (Accord_Sedan_Traffic_v11) brings sedan_98's first HD set
             keys.Add("sedan_98");
             // cars2-1222: GTO_HD_v11, a new shell with its first HD set and no clear covers (the rule below would miss it)
-            keys.Add("gt_coupe_92"); keys.Add("gtr_97");   // cars5-1223: gtr_97
+            keys.Add("gt_coupe_92"); keys.Add("gtr_97"); keys.Add("coupe_97");   // cars5-1223: gtr_97, coupe_97
             // cars3-1222: the 180SX has no HD set and no clear covers; its repaired body (wheel wells, mirrors) needs the bake too
             keys.Add("nissan_180sx");
             keys.Add("bmw_e30");   // cars3-1222: its tread no longer samples the body paint (wheels only)

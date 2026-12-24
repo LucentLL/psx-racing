@@ -689,6 +689,14 @@ const MODELS = [
     // two splits a side in the delivery (a corner standing off the long edge it belongs to: 1.6 and 2.6 mm of daylight), set onto the edge
     corners: [{ why: 'splits beside the plate and behind the rear arch closed', objects: /^Body$/,
       list: [[[0.2220, 0.5318, 2.3081], [0.22209, 0.53140, 2.30651]], [[0.8502, 0.5308, 1.7421], [0.84782, 0.53099, 1.74091]]] }] },
+  // 2026-12-24 (cars5-1223): S14_HD_v05 (his 1997 coupe of the later series, narrow lamps: exterior 11,892 without the two headlamp
+  // glasses, which go to the covers; parked wipers front and rear, mirrors, low wing), a NEW shell for the catalog's five rows of
+  // that body, off the RX-7's. Kept at its delivered size: its wheelbase IS the sheet's 2.525 m. Rims + tyres -> wheelsheet.py,
+  // textures/wheel.png. converted/coupe_97_v05. Red is the delivery; the other six are the same map through its paint mask (recolour.py).
+  { key: 'coupe_97', plateSeat: { blank: { x: [0, 0.154], y: [0.410, 0.567], z: [2.214, 2.228] } },
+    obj: `${here}/converted/coupe_97_v05/coupe_97_v05.obj`,
+    tex: `${here}/converted/coupe_97_v05`, skins: /^coupe_97_(red|black|blue|green|silver|white|yellow)_512x256$/,
+    dropMtl: /^S14_projector_outer_glass$/, closeRims: true },
   // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Charger_BurntOrange_HD_v06 (a 1969 R/T, burnt orange; body
   // 10,268 + the one door mirror 340 tris, no clear cover; pressed five-slot road wheels + redline tyres are
   // separate modules -> wheelsheet.py, textures/wheel.png; its first HD set) replaces Charger_Independent_v01 under

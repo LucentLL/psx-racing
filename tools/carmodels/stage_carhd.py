@@ -62,6 +62,7 @@ FC = 'FC_1987_Bronze_HD_v06/'   # cars-1221: v06 (was v03); lamp map + mask at t
 SC = 'Soarer_1998_HD_v13/'   # cars2-1222: v13 (was v03)
 GTO = 'GTO_HD_v11/'   # cars2-1222: gt_coupe_92, a new shell
 R33 = 'R33_HD_v05/'   # cars5-1223: gtr_97, a new shell
+S14 = 'S14_HD_v05/'   # cars5-1223: coupe_97, a new shell
 ACS = 'Accord_Sedan_Traffic_v11/Maps/'   # cars2-1221: the traffic sedan's first HD set
 MA70 = 'MA70_TurboA_HD_v06/'   # cars2-1221: v06 (maps byte-identical to v05's); lamp map + mask at the folder root
 CAM = 'Camaro67_SS350_HD_v04/'   # cars-props-1217 r2: v04 (the v02 folder is gone)
@@ -109,6 +110,7 @@ SETS = [
     ('sedan_98', 'sedan_98_512x256', ACS + 'Accord_Sedan', 'surface'),   # cars2-1221
     ('gt_coupe_92', 'gt_coupe_92_red_512x256', GTO + 'GTO_Red', 'ormA'),   # cars2-1222
     ('gtr_97', 'gtr_97_silver_512x256', R33 + 'R33_Silver', 'ormA'),   # cars5-1223
+    ('coupe_97', 'coupe_97_red_512x256', S14 + 'S14', 'ormA'),   # cars5-1223
 ]
 LAMPMAPS = {
     'rx7_fd_93': FD + 'RX7_FD_lightmask_hd.png', 'rx7_fd_99': FD + 'RX7_FD_lightmask_hd.png', 'rx7_fd_nowing': FD + 'RX7_FD_lightmask_hd.png',
@@ -148,6 +150,7 @@ LAMPMAPS = {
     'sedan_98': ACS + 'Accord_lightmask_hd.png',
     'gt_coupe_92': GTO + 'GTO_lightmask_hd.png',
     'gtr_97': R33 + 'R33_lightmask_hd.png',
+    'coupe_97': S14 + 'S14_lightmask_hd.png',
 }
 # cars-1206: the delivered material masks (RGBA glass / bright metal / bare trim / paint, in the sheet's layout),
 # staged as <body>_matmask_hd.png for CarMatMaskBaker (a delivered mask is trusted).
@@ -184,6 +187,7 @@ MATMASKS = {
     'sedan_98': ACS + 'Accord_matmask_hd.png',
     'gt_coupe_92': GTO + 'GTO_matmask_hd.png',
     'gtr_97': R33 + 'R33_matmask_hd.png',
+    'coupe_97': S14 + 'S14_matmask_hd.png',
     'midship_coupe': NSX + 'NSX_matmask_hd.png',
     'flatsix_coupe': CTRB + 'ctr_blue_matmask_hd.png',
     'flatsix_coupe_87': CTRY + 'ctr_yellowbird_matmask_hd.png',

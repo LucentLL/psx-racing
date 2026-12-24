@@ -29,6 +29,10 @@ CALM = {'rally_coupe_98': (.065, 3., 6., None),
 # least angle to the mean light of the places it shares an edge with (deg). The corner takes that mean; nothing round it changes.
 CORNERS = {'gtr_99': [((.615, .993, 1.496), .03, 12.)],          # the foot of the rear pillar: one corner lit 45 degrees backwards, a dark tick
            'hatch_83_popup': [((.750, .808, 1.653), .02, 8.)]}   # the rear quarter: one corner without the panel's lean, a dark dash
+# shell -> boxes (|x|, y, z) where the delivery's corner normals lean off a panel that is flat: every corner that stands more than `least`
+# degrees off the metal takes the metal's own direction there (the faces round it that meet within `crease` degrees, by area)
+METAL = {'coupe_97': (30., 5., [((.35, .69), (.855, .91), (-1.09, -.74)),     # both corners of the bonnet at the windscreen: up to 32 degrees
+                                ((.35, .70), (.90, .96), (1.49, 1.72))])}     # both corners of the boot lid at the rear glass: up to 22
 SAMPLES = np.array([(1/3, 1/3, 1/3), (.6, .2, .2), (.2, .6, .2), (.2, .2, .6), (.45, .45, .1), (.1, .45, .45), (.45, .1, .45)])
 unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-12)
 
@@ -52,7 +56,7 @@ def paint(key, U):
     uv = np.einsum('sc,fck->fsk', SAMPLES, U); f = os.path.join(MASKS, key + '_matmask.png')
     # (the 22B was judged with the sheet rule, before it had a mask)
     if key != 'rally_coupe_98' and os.path.exists(f): return ((tap(np.asarray(Image.open(f).convert('RGBA')), uv)[..., 3] > 127.5).sum(1)) >= 4
-    d = os.path.join(MODELS, key, 'textures'); s = sorted(x for x in os.listdir(d) if x.endswith('.png') and not x.startswith('wheel'))[0]
+    d = os.path.join(MODELS, key, 'textures'); s = sorted((x for x in os.listdir(d) if x.endswith('.png') and not x.startswith('wheel')), key=lambda x: ('_silver_' not in x, x))[0]
     c = tap(np.asarray(Image.open(os.path.join(d, s)).convert('RGB')) / 255., uv); lin = np.where(c < .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)
     lum = lin @ [.2126, .7152, .0722]; hi, lo = lin.max(-1), lin.min(-1); return ((lum > .035) | ((hi - lo) / np.maximum(hi, .02) > .55) & (hi > .03)).sum(1) >= 4
 
@@ -69,6 +73,20 @@ def few(key, P, U, N, spots):
                 deg = lambda a: np.degrees(np.arccos(np.clip(a @ new, -1, 1)))
                 if deg(me) > least and deg(metal) < .8 * deg(me): n += 1; print(f'{key}: corner at', np.round(P[grp[0]], 3), f'stood {deg(me):.0f} degrees off, {len(grp)} faces'); M[tuple(np.array(grp).T)] = new
         assert n in (1, 2), f'{key}: {n} corners at {place}'
+    return M
+
+def metal(key, P, U, N, crease, least, boxes):
+    c = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); A = np.linalg.norm(c, axis=1) / 2; G = unit(c); ok = paint(key, U) & (A > 1e-9); M = N.copy()
+    at = np.unique(np.round(P.reshape(-1, 3) / 2e-4).astype(int), axis=0, return_inverse=True)[1].reshape(-1, 3); Q = np.abs(P * [1, 0, 0]) + P * [0, 1, 1]; by = {}
+    for f in np.nonzero(ok)[0]:
+        for q in at[f]: by.setdefault(q, []).append(f)
+    for box in boxes:
+        n, most = 0, 0.
+        for f, q in np.argwhere(np.logical_and.reduce([(Q[..., i] >= lo) & (Q[..., i] <= hi) for i, (lo, hi) in enumerate(box)]) & ok[:, None]):
+            L = np.array(by[at[f, q]]); L = L[G[L] @ G[f] > np.cos(np.radians(crease))]; new = unit((G[L] * A[L][:, None]).sum(0)); off = np.degrees(np.arccos(np.clip(new @ N[f, q], -1, 1)))
+            if off > least: M[f, q] = new; n += 1; most = max(most, off)
+        assert n, f'{key}: nothing leans in {box}'
+        print(f'{key}: {n} corners of faces in {box} back on the metal, most {most:.0f} degrees')
     return M
 
 def nodes(P, N, A, weld=np.cos(np.radians(4))):
@@ -126,10 +144,11 @@ def table(P, N, M, A):
 
 if __name__ == '__main__':
     J = json.load(open(OUT)) if os.path.exists(OUT) else {}
-    for key in sys.argv[1:] or [*CALM, *CORNERS]:
+    for key in sys.argv[1:] or [*CALM, *CORNERS, *METAL]:
         if key in J: sys.exit(f'{key} is in calm.json: take it out and export it first, or the cure would be laid on the cure')
         P, U, N = load(key); A = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1) / 2
         if key in CORNERS: X, S, T, a = table(P, N, few(key, P, U, N, CORNERS[key]), A)
+        elif key in METAL: X, S, T, a = table(P, N, metal(key, P, U, N, *METAL[key]), A)
         elif len(CALM[key]) > 4: X, S, T, a = passes(key, P, U, N, [CALM[key]])   # with a weld: corner by corner
         else: X, S, T, a = calm(key, P, U, N, *CALM[key])
         d = np.degrees(np.arccos(np.clip((S * T).sum(1), -1, 1))); m = d > .2

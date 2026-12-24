@@ -150,6 +150,8 @@ namespace PSXRacing
             { "pony_coupe_96#h", new Vector4(0.325f, 0.172f, 0f, 0f) },
             { "gt_coupe_92", new Vector4(0.456f, -2.237f, 0.000f, -1.000f) },
             { "gt_coupe_92#b", new Vector4(0.000f, 0.305f, 0.152f, 0f) },
+            { "coupe_97", new Vector4(0.463f, -2.216f, -0.087f, -0.996f) },
+            { "coupe_97#b", new Vector4(0.000f, 0.305f, 0.152f, 0f) },
         };
     }
 }
