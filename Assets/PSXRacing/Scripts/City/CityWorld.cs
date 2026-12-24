@@ -540,7 +540,7 @@ namespace PSXRacing.City
         public static CityMeshes.Trims TrimsFor(CityMap map)
         {
             if (map == null) return null;
-            if (trimsFor != map || cachedTrims == null) { trimsFor = map; cachedTrims = CityMeshes.NodeTrims(map); CityHeights.Compare(map); }
+            if (trimsFor != map || cachedTrims == null) { trimsFor = map; cachedTrims = CityMeshes.NodeTrims(map); CityMeshes.EnsureMarks(map, cachedTrims); CityHeights.Compare(map); }
             return cachedTrims;
         }
         public static Dictionary<long, List<CityBuildings.B>> SharedBuildings => cachedBuildings;
@@ -561,6 +561,8 @@ namespace PSXRacing.City
                 var t = new CityMeshes.Trims[1];
                 var parts = CityMeshes.NodeTrimsSteps(map, t);
                 while (parts.MoveNext()) { CityHeights.Say(0.68f, "LAYING OUT THE JUNCTIONS"); yield return null; }
+                CityHeights.Say(0.72f, "PAINTING THE LANES"); yield return null;
+                CityMeshes.EnsureMarks(map, t[0]);   // (skyline 12-24) as TrimsFor does: the city's lane paint, the same every load, is in the build's file too
                 trimsFor = map; cachedTrims = t[0];
                 CityHeights.Compare(map);
             }

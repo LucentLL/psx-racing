@@ -35,7 +35,7 @@ namespace PSXRacing.City
     /// </summary>
     public static class CityHeights
     {
-        public const int Format = 1;
+        public const int Format = 2;   // 2: the lane paint too (CityMeshes.EnsureMarks)
         const uint Magic = 0x48585350;   // "PSXH"
         public const string FileName = "cityheights.bin", FolderName = "CityHeights";
         /// <summary>Resources: the fingerprint of the file this player shipped with (written for the one BuildPlayer call).</summary>
