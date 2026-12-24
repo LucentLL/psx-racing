@@ -69,6 +69,14 @@ namespace PSXRacing
         /// <summary>On, in a dress with leaves on the trees (spring, summer, fall): winter and snow are the old picture.</summary>
         public static bool Active => on && (Stage || (inCity && City && SeasonDress.AppliedDress != (int)Season.Fall)) && (SeasonDress.AppliedDress < 0 || SeasonDress.AppliedDress == (int)Season.Spring || SeasonDress.AppliedDress == (int)Season.Summer || SeasonDress.AppliedDress == (int)Season.Fall);
 
+        /// <summary>(trunkline-1224, LAB "trunkline") The shade of leaves ends unevenly on the bark of a stage's trees (PSX/Lit
+        /// _PSXTrunkLine): the level crown cards that cast for the mesh trees left a ruler-straight line between shade and sun on every
+        /// trunk inside one's square. Stages only: the city's trees cast from upright cards. PSX_TRUNKLINE=1 / 0.</summary>
+        public static readonly bool TrunkLineDefault = true;   // (12-24: seen at Lake Lure 8,694 m, fall noon, afternoon, sunset, winter noon)
+        static bool trunkLine = Env("PSX_TRUNKLINE", TrunkLineDefault);
+        public static bool TrunkLine { get => trunkLine; set { trunkLine = value; Push(); } }
+        static readonly int TrunkLineId = Shader.PropertyToID("_PSXTrunkLine");
+
         /// <summary>x the luminance (linear albedo) of a burgundy crown, y of a gold one; z the far canopy's light to the
         /// cards' (it shows its lit tops only); w the air on the far crowns, 1 / m.</summary>
         public static Vector4 Tune = EnvVec("PSX_FOL_TUNE", new Vector4(0.055f, 0.100f, 0.75f, 1f / 45000f));
@@ -122,6 +130,7 @@ namespace PSXRacing
             Shader.SetGlobalVector(LightId, town ? EnvVec("PSX_FOL_LIGHT", CityLight) : Light);
             Shader.SetGlobalVector(ShadeId, Shade);
             Shader.SetGlobalFloat(WrapId, Wrap);
+            Shader.SetGlobalFloat(TrunkLineId, Stage && trunkLine ? 1f : 0f);
             var p = new Vector4[8];
             for (int i = 0; i < 8; i++) p[i] = Pal[i].linear;
             Shader.SetGlobalVectorArray(PalId, p);

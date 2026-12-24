@@ -625,6 +625,14 @@ namespace PSXRacing
                 look = "Leaves by day and at dusk a little less bright, the fall's reds, oranges and golds kept. Night unchanged.",
                 env = new[] { "PSX_RAINLOOK_CALM" }, members = new[] { "RainLook.TreeCalm" },
             });
+            // trunkline (12-24): a ruler-straight line between shade and sun on the mountain stages' trunks (FoliageLook.TrunkLine, PSX/Lit)
+            Register(new LabRow
+            {
+                id = "trunkline", group = LabGroup.World, name = "SHADE ON TRUNKS ENDS UNEVENLY", when = LabWhen.Now,
+                look = "Mountain stages by day, thick trunks beside the road (Lake Lure): where the shade of the leaves ends on the bark, 5 to 12 m up, the edge is blotchy like leaves. OLD: one straight line across the trunk, dark below, light above.",
+                env = new[] { "PSX_TRUNKLINE" }, members = new[] { "FoliageLook.TrunkLine" },
+                def = () => FoliageLook.TrunkLineDefault,
+            });
             // foliage-look (12-17): the owner's slides 7, 9, 10, 14, 17 (FoliageLook.cs, PSX/Lit _PSXFol)
             Register(new LabRow
             {

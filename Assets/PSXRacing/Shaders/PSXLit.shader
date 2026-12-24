@@ -1385,6 +1385,17 @@ Shader "PSX/Lit"
             static float gLeafDbg[8];
             float _PSXLeafDiag;
             float _PSXBareDress;      // (round 3) MeshForest: 1 = the broadleaves are bare this dress (no crown shade on bark)
+            float _PSXTrunkLine;      // (trunkline-1224) FoliageLook.TrunkLine: 1 = the shade of leaves ends unevenly on a stage tree's bark; 0 = the straight line
+            // the noise's reach up and down the ray (m); the ramp from lit to shaded (m), near the eye and per metre away from it (the
+            // noise is steep: without the ramp its edge would crawl from pixel to pixel); where (m) its fine half and then all of it is
+            // gone: a trunk half a metre thick is 12 pixels wide at 40 m and 4 at 120
+            #define TRUNK_EDGE_M     1.7
+            #define TRUNK_EDGE_SOFT  0.30
+            #define TRUNK_EDGE_SOFT_PER_M 0.022
+            #define TRUNK_EDGE_FAR_SOFT 2.0
+            #define TRUNK_EDGE_FINE  float2(25.0, 60.0)
+            #define TRUNK_EDGE_NEAR  40.0
+            #define TRUNK_EDGE_FAR   120.0
             // (leaflight round 2) THE SUN'S SHADOW MAP ON A LEAF: leaf on leaf, tree on tree, near the eye. PSXSunShadow
             // gives a cutout receiver no shade from leaves (a tree card in its own shadow); here a crown's leaf takes it,
             // tested a little toward the sun (LEAF_MAP_LIFT: past its own card's plane, so a crown is not acne) and
@@ -4306,6 +4317,22 @@ Shader "PSX/Lit"
             #ifdef PSX_ROCKFACE
                 // (rockshade) the shadow map is asked a step off the ROCK, not off the stone's own grain: a frayed edge else
                 if (_RockShade > 0.5) shN = rkN0;
+            #endif
+            #ifdef PSX_LODFADE
+                // (trunkline-1224) A STAGE TREE'S BARK UNDER LEAVES (PSXSunShadow.cginc, psxLeafShift): the noise is the trunk's own,
+                // measured from its foot, two octaves on two slants so that neither runs in stripes down the trunk; nothing of it
+                // knows the screen or the clock. Far off it is gone, and the edge is a slow ramp.
+                if (_PSXTrunkLine > 0.5 && _Cutoff <= 0.001 && _LeafVivid.z < 0.5 && _Horizon < 0.5)
+                {
+                    float3 tlQ = i.wpos - i.crownF.xyz;
+                    float tlFar = smoothstep(TRUNK_EDGE_NEAR, TRUNK_EDGE_FAR, eyeDist);
+                    // blotches of 0.33 and 0.13 m: narrower than a trunk, or the edge only leans (seen: 0.6 m on trunks of 0.3 to 0.5 m)
+                    float tlN = PSXShadeNoise(float2(tlQ.x + tlQ.y * 0.55, tlQ.z - tlQ.y * 0.35) * 3.0 + 71.0) * 0.5
+                              + lerp(PSXShadeNoise(float2(tlQ.x - tlQ.y * 0.70, tlQ.z + tlQ.y * 0.90) * 8.0 + 37.0), 0.5,
+                                     smoothstep(TRUNK_EDGE_FINE.x, TRUNK_EDGE_FINE.y, eyeDist)) * 0.5;
+                    psxLeafShift = (tlN * 2.0 - 1.0) * TRUNK_EDGE_M * (1.0 - tlFar);
+                    psxLeafSoft = clamp(eyeDist * TRUNK_EDGE_SOFT_PER_M, TRUNK_EDGE_SOFT, TRUNK_EDGE_FAR_SOFT);
+                }
             #endif
                 float sunVis = PSXSunShadowCar(i.wpos, shN, eyeDist, leaf, carVis);
                 float skyKeep = PSXSkyOpen(i.wpos, N, leaf);

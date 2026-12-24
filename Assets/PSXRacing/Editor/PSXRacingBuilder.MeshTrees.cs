@@ -738,7 +738,7 @@ namespace PSXRacing.EditorTools
             int n = 0;
             foreach (var (tree, bark) in NMTrees)
             {
-                var v = LoadVariant(NMTreeDir, tree, NMLitMat("NM_" + bark, NMTreeDir, bark + "_BC", bark + "_N", bark + "_MaskMap", false, Color.white));
+                var v = LoadVariant(NMTreeDir, tree, NMLitMat("NM_" + bark, NMTreeDir, RunOverName(NMTreeDir, bark + "_BC"), bark + "_N", bark + "_MaskMap", false, Color.white));
                 if (v == null) continue;
                 int f2 = n % Fall2Beech.Length;
                 int fi = n++ % fall.Length;
