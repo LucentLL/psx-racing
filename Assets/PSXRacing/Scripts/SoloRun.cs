@@ -86,7 +86,9 @@ namespace PSXRacing
             if (rm == null || car == null || RaceReplay.Playing) return;
             var p = rm.GetProgress(car);
             if (p == null || p.finished) return;
-            if (rm.State != RaceManager.RaceState.Racing) { teleports = car.TeleportCount; rolling = false; return; }
+            // The race's first step has not been taken yet: on a road with ends the progress still reads 0 with the car on
+            // its grid 80 m in, and that first jump is not road left out.
+            if (rm.State != RaceManager.RaceState.Racing || p.raceTime <= 0f) { teleports = car.TeleportCount; rolling = false; return; }
             Look(p);
         }
 
