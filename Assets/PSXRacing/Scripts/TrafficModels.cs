@@ -288,7 +288,7 @@ namespace PSXRacing
             if (e == null)
             {
                 if (def.farMesh == null || !OwnFar || body == null) return;
-                AddFar(shell, body, def.farMesh, new List<Renderer>(shell.GetComponentsInChildren<Renderer>(true)), null);
+                AddFar(shell, body, def.farMesh, new List<Renderer>(shell.GetComponentsInChildren<Renderer>(true)), null, OwnFarM);
                 SpeedBlur.MarkOtherCar(shell);
                 return;
             }
@@ -344,7 +344,7 @@ namespace PSXRacing
                 var follow = shell.gameObject.AddComponent<TrafficExtraWheels>();
                 follow.left = wl; follow.right = wr; follow.wheels = extra; follow.isLeft = left;
             }
-            if (e.farMesh != null && body != null && near.Count > 0) AddFar(shell, body, e.farMesh, near, wheelMat);
+            if (e.farMesh != null && body != null && near.Count > 0) AddFar(shell, body, e.farMesh, near, wheelMat, 0f);
             // The renderers added here are a car's too (SPEED BLUR's mask).
             SpeedBlur.MarkOtherCar(shell);
         }
@@ -353,8 +353,13 @@ namespace PSXRacing
         public static bool OwnFar = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_OWN_FAR") != "0";
         public const string FarName = "Far";
 
-        /// <summary>The one-mesh far level over the shell's own renderers.</summary>
-        static void AddFar(Transform shell, Transform body, Mesh mesh, List<Renderer> near, Material orElse)
+        /// <summary>From this distance (60 degree view) his own models are their far level, whatever the quality level's LOD bias: the
+        /// PC's is 2, so the pack's cars above change at about 200 m and not at 95. His carry ten times the pack's triangles
+        /// near by, so they change sooner; the delivered far mesh is as long, wide and high as the body to 7 mm.</summary>
+        public const float OwnFarM = 80f;
+
+        /// <summary>The one-mesh far level over the shell's own renderers (<paramref name="fromM"/> 0: at <see cref="FarAt"/>).</summary>
+        static void AddFar(Transform shell, Transform body, Mesh mesh, List<Renderer> near, Material orElse, float fromM)
         {
             var far = new GameObject(FarName);
             far.layer = body.gameObject.layer;
@@ -368,8 +373,12 @@ namespace PSXRacing
             fr.sharedMaterial = br != null ? br.sharedMaterial : orElse;
             var lod = shell.gameObject.AddComponent<LODGroup>();
             lod.fadeMode = LODFadeMode.None;
-            lod.SetLODs(new[] { new LOD(FarAt, near.ToArray()), new LOD(0.0004f, new Renderer[] { fr }) });
+            var levels = new[] { new LOD(FarAt, near.ToArray()), new LOD(0.0004f, new Renderer[] { fr }) };
+            lod.SetLODs(levels);
             lod.RecalculateBounds();
+            if (fromM <= 0f) return;
+            levels[0].screenRelativeTransitionHeight = Mathf.Clamp(lod.size * QualitySettings.lodBias / (2f * fromM * Mathf.Tan(30f * Mathf.Deg2Rad)), 0.02f, 0.6f);
+            lod.SetLODs(levels);
         }
     }
 

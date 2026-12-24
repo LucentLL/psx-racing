@@ -40,7 +40,7 @@ namespace PSXRacing
         public Material[] skinMaterials;
         public string[] skinNames;
         /// <summary>The far level (key_far.obj), where the delivery has one: body and standing wheels in one mesh, the body's
-        /// frame and sheet. Traffic and parked cars wear it past about 100 m (TrafficModels.Dress) or 28 m (CityPropKit).</summary>
+        /// frame and sheet. Traffic and parked cars wear it past 80 m (TrafficModels.OwnFarM) or 28 m (CityPropKit).</summary>
         public Mesh farMesh;
         /// <summary>Overrides the body livery on the wheels. Only the built-in
         /// FD needs one: its wheel UVs sit ON the painted part of the sheet, so
