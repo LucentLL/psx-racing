@@ -235,9 +235,16 @@ namespace PSXRacing
                 }
             }
             float vol = AudioPrefs.Effects;
+            string cls = PackSounds.Live ? PackSounds.ClassOf(Car) : null;
             // one sound a part: a door's latch, a lid's lighter catch
             for (int b = 1; b <= DoorRR; b <<= 1)
             {
+                // (sounds-1224) this car's own door, hood and trunk
+                if (cls != null && ((opened | shut) & b) != 0)
+                {
+                    var c = PackSounds.Of(cls, ((b & Lids) == 0 ? "" : b == Hood ? "hood" : "trunk") + ((opened & b) != 0 ? "open" : "shut"));
+                    if (c != null) { audioSrc.pitch = 1f; audioSrc.PlayOneShot(c, vol * 0.95f); continue; }
+                }
                 if ((opened & b) != 0)
                 {
                     audioSrc.pitch = (b & Lids) != 0 ? 1.18f : 1f;

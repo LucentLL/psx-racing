@@ -52,9 +52,10 @@ MonoBehaviour:
   - {fileID: 2100000, guid: 75ee2a895ded0b24391faa095c03ed1b, type: 2}
   skinNames:
   - fullsize_police_512x256
+  farMesh: {fileID: -2432090755550338912, guid: 1a8eeb5148e602146ab768937a3ba478, type: 3}
   wheelMaterial: {fileID: 0}
   skinColors:
-  - {r: 0.62214667, g: 0.6397654, b: 0.65118736, a: 1}
+  - {r: 0.62302935, g: 0.64067245, b: 0.65209943, a: 1}
   bodyYaw: 180
   bodyYOffset: -0.024079999
   bodyZOffset: 0

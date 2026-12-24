@@ -481,6 +481,7 @@ namespace PSXRacing
         static readonly int LensLayerId = Shader.PropertyToID("_LensLayer");
         static readonly Dictionary<string, Texture2D> lampMaps = new Dictionary<string, Texture2D>();
         static readonly HashSet<string> headMaps = new HashSet<string>();
+        Renderer lampFar;
         static MaterialPropertyBlock lampBlock;
         Texture2D lampMap;
         bool lampHead;
@@ -574,6 +575,9 @@ namespace PSXRacing
                 WriteLampBlock(lampRenderer, Texture2D.blackTexture, 0f, 0f, 0f, 0f);
             lampMap = r != null ? map : null;
             lampRenderer = lampMap != null ? r : null;
+            // a traffic model's far level (TrafficModels.Dress) is on the same sheet and lights the same lamps
+            var far = lampRenderer != null && r.transform.parent != null ? r.transform.parent.Find(TrafficModels.FarName) : null;
+            lampFar = far != null ? far.GetComponent<Renderer>() : null;
             lampHead = lampMap != null && LampMapHasHead(def.key);
             // B: the covers CarBody shows now (none on A, or without a map).
             for (int i = 0; i < 2; i++)
@@ -598,6 +602,7 @@ namespace PSXRacing
             float head = lampHead ? run : 0f;
             float layer = lensCovers[0] != null ? 1f : 0f;
             WriteLampBlock(lampRenderer, lampMap, run, brake, head, layer);
+            if (lampFar != null) WriteLampBlock(lampFar, lampMap, run, brake, head, 0f);
             for (int i = 0; i < 2; i++)
                 if (lensCovers[i] != null) WriteLampBlock(lensCovers[i], lampMap, run, brake, head, 0f);
             pushedRun = run;
@@ -717,6 +722,9 @@ namespace PSXRacing
             bool lit = !OwnSpillOff && LitNow && enabled && gameObject.activeInHierarchy && tailLens[0] != null && tailLens[1] != null;
             if (!lit && !spillOn) return;
             WriteSpill(r, lit);
+            // his traffic models past 80 m are one far mesh, a renderer of its own: without this the glow round the lamps went out at the
+            // change. Written while that mesh is the one shown (and once to put it out)
+            if (lampFar != null && (lampFar.isVisible || !lit || !Application.isPlaying)) WriteSpill(lampFar, lit);
         }
 
         void UpdateGloss()

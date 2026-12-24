@@ -1455,6 +1455,19 @@ namespace PSXRacing
                 look = "The engines must sound the same with both. NEW, once the game was started with it: music and engines no longer drop out in a load or a long frame. A full grid with music no longer crackles. The camcorder records in stereo.",
                 env = new[] { "PSX_SOUND_NATIVE" }, members = new[] { "AudioToneChain.Native" },
             });
+            // SOUNDS-1224: the owner's sound packs (tools/sound-packs.py stages the clips; a build without them has no difference to hear)
+            Register(new LabRow
+            {
+                id = "packsounds", group = LabGroup.Cars, name = "SOUND: TYRES, DOORS, LEVER", when = LabWhen.Now,
+                look = "Lift off the throttle at 50 mph: the tyres roll on the road, louder with speed and from the driver's seat. Drive on the grass: earth and stones, and no squeal there. Hit a kerb or land a jump: a knock. Traffic is heard going by. Get out, open the hood and trunk: an old car, a light one and a heavy one sound different. From the seat: the handbrake lever and the wipers. OLD: as before.",
+                env = new[] { "PSX_PACKSOUNDS" }, members = new[] { "PackSounds.On" },
+            });
+            Register(new LabRow
+            {
+                id = "menusounds", group = LabGroup.Cars, name = "SOUND: MENUS", when = LabWhen.Now,
+                look = "Every menu, with mouse, keys, controller or touch: a tick as the cursor moves, a click, a lower click for BACK, coins when money changes hands, a low buzz on a button that is off. OLD: silent menus.",
+                env = new[] { "PSX_MENUSOUNDS" }, members = new[] { "UiSounds.On" },
+            });
             // ---- TRAFFIC --------------------------------------------------------
             Register(new LabRow
             {

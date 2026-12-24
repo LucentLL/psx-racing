@@ -48,6 +48,15 @@ OWN = {
         'sedan_98_dark_red_512x256': (104, 14, 26),
         'sedan_98_green_512x256': (20, 58, 40),
     }),
+    # 12-24 (cars6-1224): his full-size saloon stands in for three bodies of the bought pack, seven or more on a road at once, all
+    # of them the one silver blue. The five other paints his own delivery offers (Crown_Victoria_Traffic_v11/README.md).
+    'crown_victoria': ('fullsize_01_512x256', {
+        'fullsize_01_blue_512x256': (46, 65, 93),
+        'fullsize_01_charcoal_512x256': (47, 51, 58),
+        'fullsize_01_cream_512x256': (219, 213, 196),
+        'fullsize_01_dark_red_512x256': (122, 49, 61),
+        'fullsize_01_green_512x256': (39, 81, 76),
+    }),
 }
 SPREAD, HUE = 52, .06
 
