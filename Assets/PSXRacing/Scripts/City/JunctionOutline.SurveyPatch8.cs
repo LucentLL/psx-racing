@@ -607,7 +607,7 @@ namespace PSXRacing.City
             var slips = SpSlipEdges(map, js);
             foreach (var st in throughStrips)
             {
-                if (st.armA < 0 || st.armB == -4 || st.c.Count < 2 || (st.c.Count == 2 && (st.c[1] - st.c[0]).sqrMagnitude < 9f)) continue;   // (glyphs, bars)
+                if (st.armA < 0 || st.armB == -4 || st.c.Count < 2 || (st.c.Count == 2 && (st.c[1] - st.c[0]).sqrMagnitude < 9f) || SpGlyph(st)) continue;   // (glyphs, bars)
                 bool link = slips.Contains(st.armA) || (st.armB >= 0 && slips.Contains(st.armB));
                 // (a straight line is one long piece: read every half metre)
                 { var c2 = new List<Vector2>(); var n2 = new List<Vector2>(); var v2 = new List<float>(); var p2 = new List<bool>(); for (int q = 0; q < st.c.Count; q++) { if (q > 0) { float L = (st.c[q] - st.c[q - 1]).magnitude; int m = Mathf.Max(1, Mathf.CeilToInt(L / 0.5f)); for (int z = 1; z < m; z++) { float f = z / (float)m; c2.Add(Vector2.Lerp(st.c[q - 1], st.c[q], f)); n2.Add(Vector2.Lerp(st.n[q - 1], st.n[q], f).normalized); v2.Add(Mathf.Lerp(st.v[q - 1], st.v[q], f)); p2.Add(st.paint[q - 1]); } p2.Add(st.paint[q - 1]); } c2.Add(st.c[q]); n2.Add(st.n[q]); v2.Add(st.v[q]); } st.c.Clear(); st.c.AddRange(c2); st.n.Clear(); st.n.AddRange(n2); st.v.Clear(); st.v.AddRange(v2); st.paint.Clear(); st.paint.AddRange(p2); }
@@ -647,6 +647,23 @@ namespace PSXRacing.City
             }
         }
 
+        // (ROADSALL-67) A bar of a crosswalk is no line: it is never cut where a line comes over it. Bars under 3 m were left out by their length alone; the photo's 10 ft ones (3.00 m, some 3.0001) were cut,
+        // and SpCutAt gives a cut end a line's unit normal: a bar 0.6 m wide ended 2 m wide, six of them one white saw-toothed band (Wendover Road at Monroe, n10094). PSX_CITY_SP_GLYPHWHOLE=0: as before.
+        static readonly bool SpGlyphWholeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_GLYPHWHOLE") != "0";
+        /// <summary>A crosswalk's bar, an arrow, a letter: RsPoly's strips carry their half width in the normal (half = 1).</summary>
+        static bool SpGlyph(ThroughStrip s) => SpGlyphWholeOn && s.half >= 0.99f;
+        /// <summary>The tools: every junction whose crosswalk bars or arrows a line's crossing cuts (PSX_CITY_SP_GLYPHWHOLE=0 shows the ones that were).</summary>
+        public static List<string> SpCutGlyphs(CityMap map, Trims world)
+        {
+            var r = new List<string>(); var t = SurfaceTrims(map, world);
+            foreach (var js in JunctionSurfaces.All)
+            {
+                if (!js.survey || !js.Solved) continue; int n = 0; Vector2 at = default;
+                try { ReleaseStrips(); SpThroughLines(map, t, js, Vector3.zero); SpCarryLines(map, t, js, Vector3.zero); SpEdgeLines(map, js, Vector3.zero); SpGlyphs(map, t, js, Vector3.zero); SpStopBars(map, t, js, Vector3.zero); SpMarkLines(map, t, js, Vector3.zero); foreach (var st in throughStrips) if (st.half >= 0.99f && st.c.Count > 2) { n++; at = st.c[1]; } } catch (System.Exception ex) { r.Add($"n{js.ownerNode}\t{ex.GetType().Name}"); }
+                ReleaseStrips(); if (n > 0) r.Add(string.Format(System.Globalization.CultureInfo.InvariantCulture, "n{0}\t{1}\t{2:0.0}\t{3:0.0}", js.ownerNode, n, at.x, at.y));
+            }
+            return r;
+        }
         public static int SpCrossCut;
         /// <summary>TWO ROADS' LINES NEVER CROSS IN A PATCH: where the line of one comes over the line of another, the one that is only carried in
         /// from its row ends there (two such lines: both, the point of a gore); of two that run through, the slip's, then the lesser road's.</summary>
@@ -658,10 +675,10 @@ namespace PSXRacing.City
             int Rank(int e) => e < 0 ? 0 : map.edges[e].link ? 1 : 10 + map.edges[e].cls;   // (a slip gives way to the ramp it leaves)
             for (int i = 0; i < n; i++)
             {
-                var A = S[i]; if (A.armA < 0 || A.armB == -4 || A.c.Count < 2) continue;
+                var A = S[i]; if (A.armA < 0 || A.armB == -4 || A.c.Count < 2 || SpGlyph(A)) continue;
                 for (int j = i + 1; j < n; j++)
                 {
-                    var B = S[j]; if (B.armA < 0 || B.armB == -4 || B.c.Count < 2) continue; if (A.armA == B.armA || (A.armB >= 0 && (A.armB == B.armA || A.armB == B.armB)) || (B.armB >= 0 && B.armB == A.armA)) continue;
+                    var B = S[j]; if (B.armA < 0 || B.armB == -4 || B.c.Count < 2 || SpGlyph(B)) continue; if (A.armA == B.armA || (A.armB >= 0 && (A.armB == B.armA || A.armB == B.armB)) || (B.armB >= 0 && B.armB == A.armA)) continue;
                     if (A.c.Count <= 2 && B.c.Count <= 2 && ((A.c[1] - A.c[0]).sqrMagnitude < 9f || (B.c[1] - B.c[0]).sqrMagnitude < 9f)) continue; if (A.x1 < B.x0 || B.x1 < A.x0 || A.z1 < B.z0 || B.z1 < A.z0) continue;
                     for (int qa = 0; qa + 1 < A.c.Count && qa < A.paint.Count; qa++)
                         for (int qb = 0; qb + 1 < B.c.Count && qb < B.paint.Count; qb++)

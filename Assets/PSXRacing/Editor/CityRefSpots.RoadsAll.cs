@@ -59,6 +59,7 @@ namespace PSXRacing.EditorTools
             Phase("playerview", () => RaPlayerView(dir, tag));
             Phase("cwdump", () => RaCrosswalks(dir, tag));
             Phase("voids", () => RaVoids(dir, tag));
+            Phase("cutglyphs", () => { var w8 = new GameObject("~cg").AddComponent<CityWorld>(); w8.EnsureRing(Vector3.zero, 0); w8.DropAll(); var l8 = CityMeshes.SpCutGlyphs(CityMap.Get(), w8.NodeTrims); File.WriteAllLines(Path.Combine(dir, $"cutglyphs_{tag}.tsv"), l8); Debug.Log($"[ROADSALL] junctions with a cut crosswalk bar or arrow: {l8.Count}"); });
             Phase("lotways", () => RaLotWays(dir));
             Phase("shots", () => RaShots(dir, tag));
             Debug.Log($"[ROADSALL] {tag}: done, code {code}, {clock.Elapsed.TotalSeconds:0} s");
