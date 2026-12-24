@@ -144,9 +144,8 @@ namespace PSXRacing
                 float ph = s / foldM + drift + seed;
                 float tri = Tri(ph);                                             // a sheet folds to an edge, not to a wave
                 float some = 0.6f + 0.8f * Noise(u * 1.4f, s * 1.9f + seed, v * 1.4f);
-                float ph2 = ph * 2.3f + drift * 1.4f + 0.37f;                    // the small creases between the big ones
-                float tri2 = Tri(ph2);
-                disp += n * ((tri * 0.64f + tri2 * 0.14f + 0.30f) * amp * some * share * Mathf.Min(1f, w * 1.6f));
+                // (no smaller creases between them: a hand's width is two edges of the mesh, and read as torn paper)
+                disp += n * ((tri * 0.64f + 0.30f) * amp * some * share * Mathf.Min(1f, w * 1.6f));
             }
             // SCRAPED where it rubbed: the faces that met it, near the contact
             float near = 1f - Mathf.Clamp01((s - 0.4f * d) / (0.08f + 0.5f * d));
