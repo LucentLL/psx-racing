@@ -396,8 +396,8 @@ namespace PSXRacing.EditorTools
             if (lights != null) lights.shellDef = CrashReal.cut;
             foreach (var ci in car.GetComponentsInChildren<CockpitInterior>(true)) ci.Show(false, false);
             Saloon(P + F * 9f, -F);
-            yield return Stand(P - R * 0.45f, F);
-            Say("PANELS: the stand-in sawn from the fastback; the saloon rolls into its nose, left half on left half, 11 m/s (25 mph)");
+            yield return Stand(P + R * 0.8f, F);
+            Say("PANELS: the stand-in sawn from the fastback; the saloon rolls into its nose, over its left half, 11 m/s (25 mph)");
             Picture("panels_1before", car.transform, FL, At, 34f, other);
             for (int k = 0; k < 2; k++)
             {
@@ -417,8 +417,8 @@ namespace PSXRacing.EditorTools
                 {
                     Say("  again at 20 m/s (45 mph), over the whole nose");
                     DestroyImmediate(other);
-                    Saloon(P + F * 12f - R * 0.45f, -F);
-                    yield return Stand(P - R * 0.45f, F, false);
+                    Saloon(P + F * 12f, -F);
+                    yield return Stand(P + R * 0.25f, F, false);
                 }
             }
         }
