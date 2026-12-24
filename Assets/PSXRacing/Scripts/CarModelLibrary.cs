@@ -183,7 +183,7 @@ namespace PSXRacing
             // catalog's eight 3000GT rows (`95 to `98), which wore the GT Liftback 97 (his playtest slide 8: his own
             // 3000GT was a Supra in every menu). The real `95-on car has fixed lamps: this is its shell until he
             // makes the facelift version.
-            // 2026-12-23 (cars5-1223): the owner's 1997 twin-turbo coupe (R33_HD_v02) on the catalog's R33 rows (they
+            // 2026-12-23 (cars5-1223): the owner's 1997 twin-turbo coupe (R33_HD_v05) on the catalog's R33 rows (they
             // wore the coupe of 1989, 105 mm shorter in the wheelbase) and on the two NISMO cars built on that body.
             new Model { key = "gtr_97",           name = "Twin-Turbo Coupe 97",  region = Region.Japan,   year = 1997, body = Body.Sports, kg = 1540, handOnly = true, widthMm = 1780 },
             new Model { key = "gt_coupe_92",      name = "GT Coupe 92 (Z16A)",   region = Region.Japan,   year = 1992, body = Body.GT,     kg = 1700, handOnly = true, widthMm = 1840 },

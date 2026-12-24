@@ -83,17 +83,17 @@ MonoBehaviour:
   trackRear: 1.49
   tyreRadiusRear: 0.32615
   tyreWidthRear: 0.245
-  lowerBodyWidth: 1.8
-  cowlZ: 0.9153618
-  cowlY: 0.9403669
-  noseZ: 2.359
-  roofY: 1.3358241
-  headLamp: {x: 0.54492354, y: 0.6314372, z: 2.067675}
-  headLampNormal: {x: 0.20078604, y: 0.013058307, z: 0.9795481}
-  headLampSize: {x: 0.34865418, y: 0.08739802}
-  tailLamp: {x: 0.5456795, y: 0.78635013, z: -2.1886187}
-  tailLampNormal: {x: 0.8734924, y: 0.37003845, z: -0.3163581}
-  tailLampSize: {x: 0.2852407, y: 0.19359818}
+  lowerBodyWidth: 1.800212
+  cowlZ: 0.8856453
+  cowlY: 0.9457389
+  noseZ: 2.3589997
+  roofY: 1.3357971
+  headLamp: {x: 0.6080907, y: 0.6304667, z: 2.0871077}
+  headLampNormal: {x: 0.32153156, y: 0.19141106, z: 0.92735064}
+  headLampSize: {x: 0.12177265, y: 0.10238296}
+  tailLamp: {x: 0.55078673, y: 0.7852496, z: -2.1904883}
+  tailLampNormal: {x: -0.048467707, y: -0.08400333, z: -0.99528605}
+  tailLampSize: {x: 0.2844324, y: 0.19108322}
   lampsUpMesh: {fileID: 0}
   headLampUp: {x: 0, y: 0, z: 0}
   headLampUpNormal: {x: 0, y: 0, z: 1}
@@ -117,6 +117,6 @@ MonoBehaviour:
   engineDownpipe: {x: 0, y: 0, z: 0}
   engineDownpipeSide: 0
   kitMounts: []
-  colliderCenter: {x: 0, y: 0.75724447, z: 0.025847435}
-  colliderSize: {x: 1.7995361, y: 1.0776421, z: 4.4563212}
-  blobSize: {x: 2.3993814, y: 4.9929466}
+  colliderCenter: {x: 0, y: 0.7520575, z: 0.024973035}
+  colliderSize: {x: 1.7995361, y: 1.0869786, z: 4.457991}
+  blobSize: {x: 2.3993814, y: 4.9948177}

@@ -17,10 +17,6 @@
 #   STUB: bright trim cut to the same old rectangle (the same sedans: the strip over the plate's recess stood 9 texels, 4 cm,
 #     past the frame on both sides). Each box goes back to the paint above and below it in colour, ORM and mask, and flat
 #     in the normal map (with the strip's bevel round it); the strip over the frame stays.
-#   CORNER: a body corner that wears the side view of the sheet instead of the rear view (r33_corner.py; the R33 v02's quarter behind
-#     the lamps). `tone`: over these columns the side view's painted brightness runs into the rear view's constant one, so no step is
-#     left where the two meet. `line`: the panel line round the lamps, drawn again on the side view in the profile of the delivery's
-#     own door line (colour x 0.44, a groove in the normal map, AO, roughness and coat with it).
 import os
 import numpy as np
 from PIL import Image, ImageDraw
@@ -86,29 +82,6 @@ def stub(key, a, bevel=0):
         a[y0:y1, x0:x1] = np.clip(np.round(up * (1 - t) + down * t), 0, 255).astype(a.dtype)
     return a
 
-CORNER = {
-    'gtr_97': dict(tone=(840, 925, 44, 122, 182.), line=((956.3, 81.3), (958.4, 83.0), (958.6, 84.7), (957.8, 86.4), (957.5, 88.0), (956.7, 89.7), (955.9, 91.4), (955.4, 96.5), (954.8, 101.5), (954.7, 108.3), (954.7, 121.0))),
-}
-
-def corner(key, a, kind):
-    if key not in CORNER: return a
-    s = CORNER[key]; h, w = a.shape[:2]; out = a.astype(np.float64); f = w / 2048.
-    x0, x1, y0, y1, tone = s['tone']; c0, c1, r0, r1 = (int(round(q * f)) for q in (x0, x1, y0, y1))
-    if kind == 'colour':
-        end = int(1015 * f); ref = np.median(out[r0:r1, c0 - int(60 * f):c0, :3].mean(-1), 1); t = np.clip((np.arange(c0, end) + .5 - c0) / (c1 - c0), 0, 1); t = t * t * (3 - 2 * t)
-        fade = np.clip((np.arange(r0, r1) + .5 - r0) / (8 * f), 0, 1) * np.clip((r1 - np.arange(r0, r1) - .5) / (5 * f), 0, 1)
-        out[r0:r1, c0:end, :3] *= 1 + ((tone / ref - 1) * fade)[:, None, None] * t[None, :, None]
-    q = np.array(s['line']); bx0, bx1, by0, by1 = int((q[:, 0].min() - 8) * f), int((q[:, 0].max() + 8) * f), int((q[:, 1].min() - 6) * f), int((q[:, 1].max() + 6) * f)
-    X, Y = np.meshgrid((np.arange(bx0, bx1) + .5) / f, (np.arange(by0, by1) + .5) / f); best = np.full(X.shape, 1e9); dx = np.zeros(X.shape); dy = np.zeros(X.shape)
-    for (ax, ay), (bx, by) in zip(q[:-1], q[1:]):
-        L = np.hypot(bx - ax, by - ay); u = np.clip(((X - ax) * (bx - ax) + (Y - ay) * (by - ay)) / L ** 2, 0, 1); ex, ey = X - ax - u * (bx - ax), Y - ay - u * (by - ay); e = np.hypot(ex, ey); m = e < best
-        best[m], dx[m], dy[m] = e[m], ex[m], ey[m]
-    k = np.exp(-best ** 2 / (2 * .9 ** 2))[..., None]; b = out[by0:by1, bx0:bx1]
-    if kind == 'colour': b[..., :3] *= 1 - .56 * k
-    elif kind == 'orm': b[:] = b * (1 - k) + np.array([121, 114, 90, 147.][:b.shape[-1]]) * k
-    else: b[..., 0] -= 42 * dx * k[..., 0]; b[..., 1] += 42 * dy * k[..., 0]; b[..., 2] = np.sqrt(np.maximum(127.5 ** 2 - (b[..., 0] - 127.5) ** 2 - (b[..., 1] - 127.5) ** 2, 0)) + 127.5
-    return np.clip(np.round(out), 0, 255).astype(np.uint8)
-
 def _block(key, a, value):
     s = SWATCH.get(key)
     if s is None: return a
@@ -121,10 +94,10 @@ def colour(key, rgba, cars):
         m = np.asarray(Image.open(os.path.join(cars, GLOSS[key])).convert('RGBA'))
         gloss = (rgba[..., 3] >= 128) | (m[..., 0] >= 128) | (m[..., 1] >= 128) | (m[..., 3] >= 128)
         rgba = rgba.copy(); rgba[..., 3] = np.where(gloss, 255, 128)
-    rgba = corner(key, stub(key, shade(key, pad(key, rgba))), 'colour')
+    rgba = stub(key, shade(key, pad(key, rgba)))
     return _block(key, rgba, SWATCH[key]['rgb'] + (255,)) if key in SWATCH else rgba
 
-def normal(key, rgb): return corner(key, rgb, 'normal') if key in CORNER else _block(key, stub(key, rgb, 5), (128, 128, 255) + (255,) * (rgb.shape[-1] - 3))
-def orm(key, rgba): return _block(key, rgba, SWATCH[key]['orm']) if key in SWATCH else corner(key, stub(key, rgba), 'orm')
+def normal(key, rgb): return _block(key, stub(key, rgb, 5), (128, 128, 255) + (255,) * (rgb.shape[-1] - 3))
+def orm(key, rgba): return _block(key, rgba, SWATCH[key]['orm']) if key in SWATCH else stub(key, rgba)
 def matmask(key, rgba): return _block(key, stub(key, rgba), (255, 0, 0, 0))
-def touched(key): return key in SWATCH or key in GLOSS or key in PAD or key in SHADE or key in CORNER
+def touched(key): return key in SWATCH or key in GLOSS or key in PAD or key in SHADE

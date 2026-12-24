@@ -675,16 +675,16 @@ const MODELS = [
   { key: 'gtr_99', obj: `${here}/converted/gtr_99_v15/gtr_99_v15.obj`,
     tex: `${here}/converted/gtr_99_v15`, skins: /^gtr_99_512x256$/, gt4LengthM: 4.600,
     parts: ['Body', 'Rear_Molded_Lenses', 'MirrorFootStalk_L', 'MirrorFootStalk_R', 'MirrorHousing_L', 'MirrorHousing_R', 'MirrorGlass_L', 'MirrorGlass_R'] },
-  // 2026-12-23 (cars5-1223): R33_HD_v02 (his 1997 twin-turbo coupe: exterior 14,566 without the two swept headlamp glasses,
+  // 2026-12-23 (cars5-1223): R33_HD_v05 (his 1997 twin-turbo coupe: exterior 14,566 without the two swept headlamp glasses,
   // which go to the covers; parked wipers and mirrors kept; opaque glass), a NEW shell for the catalog's eight R33 rows and two NISMO cars, off the
   // R32's body. Kept at its delivered size: its wheelbase IS the sheet's 2.720 m. Rims + tyres -> wheelsheet.py,
-  // textures/wheel.png. converted/gtr_97_v02. Silver is the delivery; the other six are the same map through its paint
+  // textures/wheel.png. converted/gtr_97_v05. Silver is the delivery; the other six are the same map through its paint
   // mask (recolour.py).
   // exhaust (tools/exhaust-check.py): the twin tips hung 38 mm free under the bumper's cut-out; 35 mm up, right under its edge
-  { key: 'gtr_97', plateSeat: { blank: { x: [0, 0.153], y: [0.421, 0.575], z: [2.205, 2.22] } },
+  { key: 'gtr_97', plateSeat: { blank: { x: [0, 0.153], y: [0.421, 0.575], z: [2.245, 2.26] } },
     exhaust: { box: { x: [0.22, 0.5], y: [0.2, 0.38], z: [1.87, 2.23] }, inside: 0, y: 0.342 },
-    obj: `${here}/converted/gtr_97_v02/gtr_97_v02.obj`,
-    tex: `${here}/converted/gtr_97_v02`, skins: /^gtr_97_(silver|black|blue|purple|red|white|yellow)_512x256$/,
+    obj: `${here}/converted/gtr_97_v05/gtr_97_v05.obj`,
+    tex: `${here}/converted/gtr_97_v05`, skins: /^gtr_97_(silver|black|blue|purple|red|white|yellow)_512x256$/,
     dropMtl: /^R33_swept_outer_glass$/, closeRims: true },
   // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Charger_BurntOrange_HD_v06 (a 1969 R/T, burnt orange; body
   // 10,268 + the one door mirror 340 tris, no clear cover; pressed five-slot road wheels + redline tyres are

@@ -20,11 +20,6 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.pat
 MODELS = os.path.join(ROOT, 'Assets/PSXRacing/Art/Car/Models'); MASKS = os.path.join(ROOT, 'Assets/PSXRacing/Resources/CarMatMask')
 # shell -> wave length scale (m), crease (deg per edge), most a corner may turn (deg), and where: None = all paint, or |x|, y, z ranges
 CALM = {'rally_coupe_98': (.065, 3., 6., None),
-        # cars5-1223: the teeth over the rear arch and the step across the boot lid (stronger settings bent the bumper's corners). 12-24,
-        # after the engine's pictures: then the quarter behind the rear arch again, harder, with the corners the delivery had split up to 38
-        # degrees taken as one (weld) and its own fades: two patches of the body meet there in a dent of light. (The boot panel under the high
-        # lamp was tried too: every setting made a dark patch on the flat panel, so its faint V stays.)
-        'gtr_97': [(.065, 3., 6., None), (.3, 45., 60., ((.52, 1.08), (.66, 1.06), (1.22, 2.24)), 38., (.04, .05, .12))],
         'sedan_98': (.09, 8., 14., ((.62, .95), (.84, 1.09), (1.35, 2.35)))}
 SAMPLES = np.array([(1/3, 1/3, 1/3), (.6, .2, .2), (.2, .6, .2), (.2, .2, .6), (.45, .45, .1), (.1, .45, .45), (.45, .1, .45)])
 unit = lambda x: x / np.maximum(np.linalg.norm(x, axis=-1, keepdims=True), 1e-12)
@@ -64,8 +59,8 @@ def nodes(P, N, A, weld=np.cos(np.radians(4))):
         node[c] = k
     S = np.zeros((len(reps), 3)); np.add.at(S, node, n * np.repeat(np.maximum(A, 1e-12), 3)[:, None]); return node.reshape(-1, 3), p[reps], unit(S), np.bincount(node, np.repeat(A / 3, 3), len(reps))
 
-def calm(key, P, U, N, LEN, crease, limit, box, weld=4., fades=(.06, .04, .10)):
-    g = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); A = np.linalg.norm(g, axis=1) / 2; F, X, S, a = nodes(P, N, A, np.cos(np.radians(weld))); ok = paint(key, U); E = {}; rows = []
+def calm(key, P, U, N, LEN, crease, limit, box):
+    g = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]); A = np.linalg.norm(g, axis=1) / 2; F, X, S, a = nodes(P, N, A); ok = paint(key, U); E = {}; rows = []
     for i in np.nonzero(A >= 1e-9)[0]:
         for x, y, z in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
             k = (min(F[i, x], F[i, y]), max(F[i, x], F[i, y])); q = E.get(k)
@@ -86,27 +81,15 @@ def calm(key, P, U, N, LEN, crease, limit, box, weld=4., fades=(.06, .04, .10)):
         pin |= new; T[pin] = S[pin]
     if box:
         w = np.ones(len(X))
-        for v, (lo, hi), fade in zip((np.abs(X[:, 0]), X[:, 1], X[:, 2]), box, fades): w *= np.clip((v - lo) / fade, 0, 1) * np.clip((hi - v) / fade, 0, 1)
+        for v, (lo, hi), fade in zip((np.abs(X[:, 0]), X[:, 1], X[:, 2]), box, (.06, .04, .10)): w *= np.clip((v - lo) / fade, 0, 1) * np.clip((hi - v) / fade, 0, 1)
         w = (w * w * (3 - 2 * w))[:, None]; T = unit(S * (1 - w) + T * w)
     return X, S, T, a
-
-def passes(key, P, U, N, todo):
-    """several passes, each on the last one's normals: corner by corner, then one row for one place and one delivered normal (within a degree)"""
-    M = N.copy(); A = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1) / 2
-    for q in todo:
-        F = nodes(P, M, A, np.cos(np.radians(q[4] if len(q) > 4 else 4.)))[0]
-        if q[3] is None: M = calm(key, P, U, M, *q)[2][F]
-        else:   # outside the box a corner keeps its own normal, not its node's mean
-            w = np.ones(P.shape[:2])
-            for v, (lo, hi), fade in zip((np.abs(P[..., 0]), P[..., 1], P[..., 2]), q[3], q[5] if len(q) > 5 else (.06, .04, .10)): w *= np.clip((v - lo) / fade, 0, 1) * np.clip((hi - v) / fade, 0, 1)
-            full = calm(key, P, U, M, *q[:3], None, *q[4:])[2]; w = (w * w * (3 - 2 * w))[..., None]; M = unit(M * (1 - w) + full[F] * w)
-    F, X, S, a = nodes(P, N, A, np.cos(np.radians(1.))); T = np.zeros((len(X), 3)); np.add.at(T, F.ravel(), M.reshape(-1, 3) * np.repeat(np.maximum(A, 1e-12), 3)[:, None]); return X, S, unit(T), a
 
 if __name__ == '__main__':
     J = json.load(open(OUT)) if os.path.exists(OUT) else {}
     for key in sys.argv[1:] or CALM:
         if key in J: sys.exit(f'{key} is in calm.json: take it out and export it first, or the cure would be laid on the cure')
-        P, U, N = load(key); X, S, T, a = passes(key, P, U, N, CALM[key]) if isinstance(CALM[key], list) else calm(key, P, U, N, *CALM[key]); d = np.degrees(np.arccos(np.clip((S * T).sum(1), -1, 1))); m = d > .2
+        P, U, N = load(key); X, S, T, a = calm(key, P, U, N, *CALM[key]); d = np.degrees(np.arccos(np.clip((S * T).sum(1), -1, 1))); m = d > .2
         J[key] = base64.b64encode(np.concatenate([np.round(X[m] * 1e4), np.round(S[m] * 32767), np.round(T[m] * 32767)], 1).astype('<i2').tobytes()).decode()
         print(f'{key}: {m.sum()} of {len(X)} corners turned, {100 * a[d > 1].sum() / a.sum():.0f} % of the surface by more than 1 degree, most {d.max():.1f}')
     open(OUT, 'w', newline='\n').write('{\n' + ',\n'.join(f'{json.dumps(k)}: {json.dumps(v)}' for k, v in J.items()) + '\n}\n')

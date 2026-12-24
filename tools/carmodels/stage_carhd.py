@@ -61,7 +61,7 @@ ITR = 'Integra_HD_v23/'   # cars-props-1217 r2: v23 (was v20)
 FC = 'FC_1987_Bronze_HD_v06/'   # cars-1221: v06 (was v03); lamp map + mask at the folder root
 SC = 'Soarer_1998_HD_v13/'   # cars2-1222: v13 (was v03)
 GTO = 'GTO_HD_v11/'   # cars2-1222: gt_coupe_92, a new shell
-R33 = 'R33_HD_v02/'   # cars5-1223: gtr_97, a new shell
+R33 = 'R33_HD_v05/'   # cars5-1223: gtr_97, a new shell
 ACS = 'Accord_Sedan_Traffic_v11/Maps/'   # cars2-1221: the traffic sedan's first HD set
 MA70 = 'MA70_TurboA_HD_v06/'   # cars2-1221: v06 (maps byte-identical to v05's); lamp map + mask at the folder root
 CAM = 'Camaro67_SS350_HD_v04/'   # cars-props-1217 r2: v04 (the v02 folder is gone)
@@ -229,7 +229,7 @@ for body, sheet, stem, kind in SETS:
     else: shutil.copyfile(src + '_overhaul1_hd.png', os.path.join(stage, key + '_hd.png'))
     nrm = src + '_overhaul1_hd_normal.png'
     if not os.path.exists(nrm) and body in SHARED_NORMAL: nrm = os.path.join(cars, SHARED_NORMAL[body])   # cars-props-1217
-    if body in fix.SWATCH or body in fix.STUB or body in fix.CORNER: save(fix.normal(body, load(nrm, 'RGB')), os.path.join(stage, key + '_hd_normal.png'), 'RGB')
+    if body in fix.SWATCH or body in fix.STUB: save(fix.normal(body, load(nrm, 'RGB')), os.path.join(stage, key + '_hd_normal.png'), 'RGB')
     else: shutil.copyfile(nrm, os.path.join(stage, key + '_hd_normal.png'))
     H, W = col.shape[:2]
     packed = None
