@@ -4273,10 +4273,17 @@ Shader "PSX/Lit"
                 // (leafbeam-1223) a clump of leaves stands square to the light that finds it (V: the eye stands by the lamps; a beam from
                 // beyond a leaf gives it none, as before); how one leaf in it faces is taken where the light meets the leaf, below
                 float lbW = lbOn ? saturate(_PSXLeafBeam.x * _PSXHeadNight) : 0.0;
+                // (leafground-1224) this N carries a relief: the surface's own face says whether a beam reaches it (PSXBeamFacing);
+                // the stages' planted ground (_GroundTri) says so with a relief and without one
+                if (_PSXGroundBeam.x > 0.5 && _Cutoff <= 0.001 && !lbOn)
+                {
             #if defined(PSX_HD) || defined(PSX_ROCKFACE)
-                // (leafground-1224) this N carries a relief: the surface's own face says whether a beam reaches it (PSXBeamFacing)
-                if (_PSXGroundBeam.x > 0.5 && _Cutoff <= 0.001 && !lbOn) _PSXReliefFace = float4(Ngeo, 1.0);
+                    const float relief = 1.0;
+            #else
+                    const float relief = 0.0;
             #endif
+                    _PSXReliefFace = float4(Ngeo, _GroundTri > 0.0 && _PSXGroundCover.x > 0.0 ? 2.0 : relief);
+                }
                 PSXHeadlightsBoth(i.wpos, lbOn ? V : N, V, WET_HEAD_POW, specOn, headD, headS);
                 PSXLampsBoth(i.wpos, N, V, WET_LAMP_POW, specOn, lampD, lampS);
             #ifdef PSX_PAINTVARY

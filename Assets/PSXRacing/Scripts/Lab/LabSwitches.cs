@@ -441,7 +441,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "groundbeam", group = LabGroup.Lights, name = "GROUND IN THE HEADLIGHTS", when = LabWhen.Now,
-                look = "Night, forest roads and gravel in the headlights: leaves, stones and rock keep a soft grain and none of it is a black dot. OLD: the lit ground is full of small black specks.",
+                look = "Night, forest roads and gravel in the headlights: leaves, stones and rock keep a soft grain, no black dots, and no black band where the ground falls away at the road's edge. OLD: both.",
                 env = new[] { "PSX_GROUNDBEAM" }, members = new[] { "GroundBeam.On" },
                 def = () => GroundBeam.Default,
             });

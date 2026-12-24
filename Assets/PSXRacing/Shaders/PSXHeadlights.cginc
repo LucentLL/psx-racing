@@ -292,14 +292,26 @@ float PSXLampImage(float3 R, float3 l, float dist, float lensR, float rough)
 // of it as before, one that leans away loses light softly, down to a share (y) it always keeps, reached at N.L = z.
 // x 1 = on (0: as before, to the bit). A shader whose N carries a relief says so by writing _PSXReliefFace before the walk (PSXLit);
 // one that never writes it - cars, glass, lenses, rain - compiles this away.
-float4 _PSXGroundBeam;
-static float4 _PSXReliefFace = float4(0.0, 0.0, 0.0, 0.0);   // xyz the surface's own face, w 1 = this fragment has a relief
+// PLANTED GROUND (w 2). A road's shoulder falls away from it at 1V:6H, ten degrees; the lamps come in at two and a half. On the
+// outside of a bend that whole slope faced away from them and stood as a hard black band between the lit gravel and the lit litter
+// (Lake Lure, sheet 16). A bare plane would be dark there, but this ground wears grass, leaves and stones, and what stands on it
+// takes the light that passes over it: a share of it (_PSXGroundCover.x) still finds ground that leans away a little, less and
+// less, none from N.L = y on. What leans away has its relief measured from its own face, or every grain of it would count as dark.
+float4 _PSXGroundBeam, _PSXGroundCover;
+static float4 _PSXReliefFace = float4(0.0, 0.0, 0.0, 0.0);   // xyz the surface's own face, w 1 = this fragment has a relief, 2 = it is planted ground
 float PSXBeamFacing(float3 N, float3 l)
 {
     float nl = dot(N, l);
     if (_PSXReliefFace.w > 0.5)
-        return smoothstep(BEAM_FACE_LO, BEAM_FACE_HI, dot(_PSXReliefFace.xyz, l))
-             * lerp(_PSXGroundBeam.y, 1.0, smoothstep(_PSXGroundBeam.z, BEAM_FACE_HI, nl));
+    {
+        float own = dot(_PSXReliefFace.xyz, l), reach = smoothstep(BEAM_FACE_LO, BEAM_FACE_HI, own);
+        if (_PSXReliefFace.w > 1.5)
+        {
+            reach = max(reach, _PSXGroundCover.x * smoothstep(_PSXGroundCover.y, BEAM_FACE_LO, own));
+            nl -= min(own - BEAM_FACE_HI, 0.0);
+        }
+        return reach * lerp(_PSXGroundBeam.y, 1.0, smoothstep(_PSXGroundBeam.z, BEAM_FACE_HI, nl));
+    }
     return smoothstep(BEAM_FACE_LO, BEAM_FACE_HI, nl);
 }
 
