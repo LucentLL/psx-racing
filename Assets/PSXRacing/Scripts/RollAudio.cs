@@ -28,10 +28,14 @@ namespace PSXRacing
         int strokes = -1;
         readonly float[] rise = new float[2];
         readonly float[] thumpAt = { -9f, -9f };
+        readonly float[] air = new float[2];
+        float fall;
         float thumps;
 
         /// <summary>For the checks: what has played since the scene loaded, and the levels now (before the player's volume).</summary>
-        public static int Thumps, Stones, Levers, Wipes;
+        public static int Thumps, RoadThumps, Stones, Levers, Wipes;
+        /// <summary>The hardest rise that knocked last (m/s).</summary>
+        public static float LastKnock;
         public float RoadGain => gLow + gHigh;
         public float DirtGain => gDirt;
 
@@ -109,6 +113,15 @@ namespace PSXRacing
         {
             if (!built || car == null || RaceReplay.Playing) return;   // (a replay moves the car without its springs)
             for (int i = 0; i < 4; i++) { float r = car.GroundRise(i); if (r > rise[i >> 1]) rise[i >> 1] = r; }
+            // an axle that comes down again after a hop: by how fast it fell (one that hits its stops tells it itself: Landed)
+            var wc = car.wheelContacts;
+            for (int a = 0; a < 2; a++)
+            {
+                if (!wc[a * 2].grounded && !wc[a * 2 + 1].grounded) { air[a] += Time.fixedDeltaTime; continue; }
+                if (air[a] > 0.15f && fall > 0.8f) rise[a] = Mathf.Max(rise[a], KnockFrom + fall);
+                air[a] = 0f;
+            }
+            fall = car.Body != null ? -Vector3.Dot(car.Body.linearVelocity, transform.up) : 0f;
         }
 
         void Update()
@@ -155,7 +168,7 @@ namespace PSXRacing
             pDirt = Glide(pDirt, (0.80f + 0.35f * Mathf.Clamp01(v / 35f) + 0.12f * Mathf.Clamp01(slide / 8f)) * at, dt);
             Put(low, gLow, pRoll * 1.08f); Put(high, gHigh, pRoll * 0.96f); Put(dirt, gDirt, pDirt);
 
-            Knocks(v, seat, mul, dt);
+            Knocks(v, off > road, seat, mul, dt);
 
             // a wheel spinning off the road: held for a moment, not a single skip
             spinning = spin > 2.5f && car.throttleInput > 0.3f ? spinning + dt : 0f;
@@ -187,15 +200,16 @@ namespace PSXRacing
         }
 
         /// <summary>One knock an axle, by the hardest rise since the last frame. A rough stretch wears the ear out, so
-        /// each knock of a run is quieter than the one before.</summary>
-        void Knocks(float v, bool seat, float mul, float dt)
+        /// each knock of a run is quieter than the one before; off the road, where every metre is a bump, the car knocks
+        /// as a whole and at most three times a second (the first check: 42 knocks in four seconds of a field).</summary>
+        void Knocks(float v, bool field, bool seat, float mul, float dt)
         {
             thumps = Mathf.Max(0f, thumps - 1.2f * dt);
             for (int a = 0; a < 2; a++)
             {
                 float r = rise[a]; rise[a] = 0f;
-                if (r < KnockFrom || v < 1.5f || Time.time - thumpAt[a] < 0.11f) continue;
-                thumpAt[a] = Time.time; thumps += 1f; Thumps++;
+                if (r < KnockFrom || v < 1.5f || Time.time - (field ? Mathf.Max(thumpAt[0], thumpAt[1]) : thumpAt[a]) < (field ? 0.33f : 0.11f)) continue;
+                thumpAt[a] = Time.time; thumps += 1f; Thumps++; LastKnock = r; if (!field) RoadThumps++;
                 float k = Mathf.InverseLerp(KnockFrom, KnockFull, r);
                 Play(PackSounds.Pick("thump"), Mathf.Lerp(0.14f, 0.85f, k) * (seat ? 1f : 0.75f) / (1f + 0.4f * Mathf.Max(0f, thumps - 3f)) * mul);
             }

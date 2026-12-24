@@ -20,7 +20,8 @@ namespace PSXRacing
     public sealed class SoundsRun : MonoBehaviour
     {
         public static string Out;
-        public static int Venue;
+        /// <summary>The stages, in order: the first with everything, a road or a city race with the race AI only, "Charlotte" standing in the street.</summary>
+        public static int[] Venues = new int[0];
         static readonly StringBuilder log = new StringBuilder();
         static int failures;
 
@@ -43,7 +44,7 @@ namespace PSXRacing
             Check(PackSounds.Here, "the clips are here");
             yield return Secs(3f);
             yield return Menu();
-            yield return Drive();
+            for (int i = 0; i < Venues.Length; i++) yield return Drive(Venues[i], i == 0);
             Say(failures == 0 ? "SOUNDS CHECK OK" : "SOUNDS CHECK FAILED (" + failures + ")");
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.Exit(failures == 0 ? 0 : 1);
@@ -84,20 +85,21 @@ namespace PSXRacing
         }
 
         // ---- the drive ----------------------------------------------------------------------------------------
-        static void Prime()
+        static void Prime(int venue)
         {
             RaceHandoff.ClearAll(); RaceHandoff.ClearResult();
-            RaceHandoff.FromLifeSim = true; RaceHandoff.TrackIndex = Venue; RaceHandoff.TimeOfDayIndex = TimeOfDay.Morning; RaceHandoff.CalendarDay = LifeRules.NewGameDay; RaceHandoff.TrafficLevel = TrafficLevels.Heavy;
+            RaceHandoff.FromLifeSim = true; RaceHandoff.TrackIndex = venue; RaceHandoff.TimeOfDayIndex = TimeOfDay.Morning; RaceHandoff.CalendarDay = LifeRules.NewGameDay; RaceHandoff.TrafficLevel = TrafficLevels.Heavy;
             var cars = CarCatalog.All; int b = Mathf.Clamp(20, 0, cars.Count - 5);
             RaceHandoff.CarSpecId = cars[b].id; RaceHandoff.OpponentSpecIds = cars[b + 1].id; RaceHandoff.OpponentSkills = "0.9";
+            if (TrackCatalog.At(venue).IsRoam) { RaceHandoff.FreeRoam = true; RaceHandoff.OpponentSpecIds = ""; }
         }
 
         CarController car; RollAudio roll;
-        float speedMost; int t0Thumps;
+        float speedMost;
 
         IEnumerator Watch(string what, float s, Action drive)
         {
-            int th = RollAudio.Thumps, st = RollAudio.Stones, lv = RollAudio.Levers; float t = 0f, next = 0f, road = 0f, dirt = 0f, offS = 0f; int n = 0;
+            int th = RollAudio.Thumps, onRoad = RollAudio.RoadThumps, st = RollAudio.Stones, lv = RollAudio.Levers; float t = 0f, next = 0f, road = 0f, dirt = 0f, offS = 0f; int n = 0;
             Say("--- " + what);
             while (t < s)
             {
@@ -105,19 +107,28 @@ namespace PSXRacing
                 yield return null;
                 t += Time.deltaTime; n++; road += roll.RoadGain; dirt += roll.DirtGain;
                 float share = RollAudio.RoadShare(car.wheelContacts); offS += (1f - share) * Time.deltaTime; speedMost = Mathf.Max(speedMost, car.speedKmh);
-                if (t >= next) { next += 1f; Say($"{t,6:0.0} s  {car.speedKmh,5:0} km/h  road {Db(roll.RoadGain)}  dirt {Db(roll.DirtGain)}  wheels on road {share * 100,3:0} %  knocks {RollAudio.Thumps - th}  stones {RollAudio.Stones - st}  lever {RollAudio.Levers - lv}"); }
+                if (t >= next) { next += 1f; Say($"{t,6:0.0} s  {car.speedKmh,5:0} km/h  road {Db(roll.RoadGain)}  dirt {Db(roll.DirtGain)}  wheels on road {share * 100,3:0} %  knocks {RollAudio.Thumps - th} (last {RollAudio.LastKnock:0.0} m/s)  traffic heard {TrafficRoll.Heard}  stones {RollAudio.Stones - st}  lever {RollAudio.Levers - lv}"); }
             }
-            Say($"    {what}: {t:0} s, knocks {(RollAudio.Thumps - th) * 60f / t:0.0} a minute, stones {RollAudio.Stones - st}, lever {RollAudio.Levers - lv}, off the road {offS:0.0} s, mean road {Db(road / Mathf.Max(1, n))}, dirt {Db(dirt / Mathf.Max(1, n))}");
+            Say($"    {what}: {t:0} s, knocks {(RollAudio.Thumps - th) * 60f / t:0.0} a minute ({RollAudio.RoadThumps - onRoad} on the road, {RollAudio.Thumps - th - RollAudio.RoadThumps + onRoad} off it), stones {RollAudio.Stones - st}, lever {RollAudio.Levers - lv}, off the road {offS:0.0} s, mean road {Db(road / Mathf.Max(1, n))}, dirt {Db(dirt / Mathf.Max(1, n))}");
+        }
+
+        static void Traffic()
+        {
+            var ts = TrafficSystem.Instance; var ct = City.CityTraffic.Instance;
+            int now = (ts != null ? ts.Obstacles.Count : 0) + (ct != null ? ct.RollCount : 0);
+            Say($"traffic: {TrafficRoll.Heard} cars had a voice, loudest {Db(TrafficRoll.Loudest)}, {(ts != null ? "race traffic, level " + ts.Level : ct != null ? "the city's own" : "NONE HERE")}, {now} on the road now");
+            Check((ts != null || ct != null) && TrafficRoll.Heard > 0 && TrafficRoll.Loudest > 0.05f, "traffic is heard going by");
         }
 
         static string Db(float g) => g < 1e-3f ? "  off  " : (20f * Mathf.Log10(g)).ToString("0.0").PadLeft(5) + "dB";
 
-        IEnumerator Drive()
+        IEnumerator Drive(int venue, bool all)
         {
-            Prime();
-            SceneManager.LoadScene(TrackCatalog.SceneIndex(Venue));
+            Prime(venue); speedMost = 0f; TrafficRoll.Heard = 0; TrafficRoll.Loudest = 0f;
+            Say("=== " + TrackCatalog.At(venue).name);
+            SceneManager.LoadScene(TrackCatalog.SceneIndex(venue));
             yield return Secs(2f);
-            float e = Time.realtimeSinceStartup + 60f;
+            float e = Time.realtimeSinceStartup + (all ? 60f : 150f);   // (the city streams in)
             while (Time.realtimeSinceStartup < e && (PlayerCarInput.Active == null || !PlayerCarInput.Active.inputEnabled)) yield return null;
             var input = PlayerCarInput.Active;
             car = input != null ? input.Car : null;
@@ -131,14 +142,21 @@ namespace PSXRacing
             yield return Watch("standing", 2f, () => { car.throttleInput = 0f; car.brakeInput = 1f; });
             Check(roll.RoadGain < 0.001f, "a standing car's tyres are silent");
 
+            if (TrackCatalog.At(venue).IsRoam)
+            {
+                yield return Watch("standing in the street", 45f, () => { car.throttleInput = 0f; car.brakeInput = 1f; });
+                Traffic();
+                yield break;
+            }
             var path = FindAnyObjectByType<TrackPath>();
             var old = car.GetComponent<AIDriver>(); if (old != null) Destroy(old);
             yield return null;
             var ai = car.gameObject.AddComponent<AIDriver>(); ai.path = path; ai.skill = 0.85f; ai.ReseedPath();
             yield return Watch("the race AI drives the stage", 70f, null);
             Check(speedMost > 80f, $"it drove ({speedMost:0} km/h at most)");
-            Say($"traffic: {TrafficRoll.Heard} cars had a voice, loudest {Db(TrafficRoll.Loudest)}, level {(TrafficSystem.Instance != null ? TrafficSystem.Instance.Level : -1)}, {(TrafficSystem.Instance != null ? TrafficSystem.Instance.Obstacles.Count : 0)} on the road now");
+            Traffic();
             Destroy(ai); yield return null;
+            if (!all) yield break;
             yield return Watch("off the throttle", 3f, () => { car.throttleInput = 0f; car.brakeInput = 0f; });
 
             // off the road, by hand

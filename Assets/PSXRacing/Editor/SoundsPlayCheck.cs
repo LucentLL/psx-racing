@@ -7,7 +7,7 @@ using PSXRacing.LifeSim;
 namespace PSXRacing.EditorTools
 {
     /// <summary>The packs' sounds in the running game (batch, play mode, muted): Scripts/Dev/SoundsRun.cs does it.
-    /// -executeMethod PSXRacing.EditorTools.SoundsPlayCheck.Run -psx-mute ; PSX_SC_VENUE = the stage, PSX_SC_OUT = the report's folder.</summary>
+    /// -executeMethod PSXRacing.EditorTools.SoundsPlayCheck.Run -psx-mute ; PSX_SC_VENUE = the stages, PSX_SC_OUT = the report's folder.</summary>
     public static class SoundsPlayCheck
     {
         public static void Run()
@@ -17,8 +17,13 @@ namespace PSXRacing.EditorTools
             // (MasterOut decides as play begins: asked again there, before anything can sound)
             var args = Environment.GetCommandLineArgs();
             bool silent = Array.IndexOf(args, "-psx-mute") >= 0 && Array.IndexOf(args, "-psx-sound") < 0;
-            if (string.IsNullOrEmpty(venue)) venue = "LangstonBridge";
-            if (!silent || !TrackCatalog.TryIndexOf(venue, out SoundsRun.Venue))
+            // (a drag strip, LangstonBridge for one, has no traffic)
+            if (string.IsNullOrEmpty(venue)) venue = "BlowingRock,TryonSprint,Charlotte";
+            var at = new System.Collections.Generic.List<int>();
+            bool known = true;
+            foreach (var id in venue.Split(',')) if (TrackCatalog.TryIndexOf(id.Trim(), out int k)) at.Add(k); else known = false;
+            SoundsRun.Venues = at.ToArray();
+            if (!silent || !known)
             {
                 UnityEngine.Debug.LogError("[SoundsCheck] not run: " + (silent ? "no stage " + venue : "start it with -psx-mute"));
                 EditorApplication.Exit(2);
