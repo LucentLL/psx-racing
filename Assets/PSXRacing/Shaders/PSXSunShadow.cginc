@@ -103,6 +103,18 @@ float _PSXCarShadowSoft;
 // PSXCarOwnReach there) and nothing nearer than that shades it. Another car, a wall
 // or a bridge is further away and shades it as before. 0 = not a car's body.
 static float psxCarOwnReach = 0.0;
+// (trunkline-1224) A LEAF'S EDGE ON BARK IS NOT A RULER'S. The stages' mesh trees cast nothing: their old cards stand in in both
+// maps (SunShadows.ShadowStandIns), and one card of each lies LEVEL in the crown. Every trunk inside such a card's square, its own or
+// a neighbour's, was cut by the card's plane: shade under it, sun over it, a line as straight as a ruler (Lake Lure 8,694 m, noon).
+// PSX/Lit sets these two on a stage tree's bark, in metres along the ray: how much nearer to or further from the light this point is
+// taken to be when it is asked against the LEAVES (never against a solid), and over how many metres the answer goes from lit to
+// shaded. 0 = asked as everywhere else, a plain compare; no other shader sets them, so nothing else changes.
+static float psxLeafShift = 0.0, psxLeafSoft = 0.0;
+// 1 = no leaf before ray depth z in this texel (leafZ), 0 = one is; perM = one metre in the map's ray units.
+float PSXLeafClear(float z, float leafZ, float perM)
+{
+    return psxLeafSoft > 0.0 ? saturate(0.5 + ((leafZ - z) / max(perM, 1e-6) + psxLeafShift) / psxLeafSoft) : step(z, leafZ);
+}
 // rgb = what the haze gains looking straight at the sun (linear),
 // a = how tight that glow is (the exponent). Alpha under 1 = off.
 float4 _PSXFogSun;
@@ -168,10 +180,10 @@ float2 PSXShadowTexel(PSX_SHADOWMAP_T map, float2 uv)
 
 // How much sun one texel lets through to depth z: none if something solid is
 // in front; else `throughLeaves` if leaves are; else all of it.
-float PSXShadowTap(float2 uv, float z, float throughLeaves)
+float PSXShadowTap(float2 uv, float z, float throughLeaves, float perM)
 {
     float2 t = PSXShadowTexel(_PSXShadowMap, uv);
-    return step(z, t.x) * lerp(throughLeaves, 1.0, step(z, t.y));
+    return step(z, t.x) * lerp(throughLeaves, 1.0, PSXLeafClear(z, t.y, perM));
 }
 
 // How much sun one texel of the car map lets through to depth z: a car's
@@ -287,10 +299,11 @@ float PSXSunShadowCar(float3 wpos, float3 N, float eyeDist, float leaf, out floa
     float2 uv0 = (floor(t) + 0.5) / res;
     float step1 = 1.0 / res;
     float z = s.z - max(_PSXShadowParams.w, psxCarOwnReach * _PSXCarShadowBias.w);
-    float s00 = PSXShadowTap(uv0, z, dapple);
-    float s10 = PSXShadowTap(uv0 + float2(step1, 0.0), z, dapple);
-    float s01 = PSXShadowTap(uv0 + float2(0.0, step1), z, dapple);
-    float s11 = PSXShadowTap(uv0 + float2(step1, step1), z, dapple);
+    float perM = length(float3(_PSXShadowMatrix[2][0], _PSXShadowMatrix[2][1], _PSXShadowMatrix[2][2]));
+    float s00 = PSXShadowTap(uv0, z, dapple, perM);
+    float s10 = PSXShadowTap(uv0 + float2(step1, 0.0), z, dapple, perM);
+    float s01 = PSXShadowTap(uv0 + float2(0.0, step1), z, dapple, perM);
+    float s11 = PSXShadowTap(uv0 + float2(step1, step1), z, dapple, perM);
     float lit = lerp(lerp(s00, s10, f.x), lerp(s01, s11, f.x), f.y);
     return min(lerp(1.0, lit, strength * rim), car);
 }
@@ -491,7 +504,7 @@ float PSXSkyOpenS(float3 wpos, float3 N, float leaf, float strength)
         float dark = smoothstep(_PSXBridgeDarkFrom, max(_PSXBridgeDarkFull, _PSXBridgeDarkFrom + 1e-3), closed);
         roofed = lerp(_PSXBridgeOpenKeep, PSX_SKY_ROOFED, dark);
     }
-    float keep = lerp(max(PSX_SKY_LEAVES, leaf), 1.0, step(z, t.y));   // leaves overhead, or not
+    float keep = lerp(max(PSX_SKY_LEAVES, leaf), 1.0, PSXLeafClear(z, t.y, length(float3(_PSXSkyMatrix[2][0], _PSXSkyMatrix[2][1], _PSXSkyMatrix[2][2]))));   // leaves overhead, or not
     keep = lerp(roofed, keep, step(z, t.x));                           // a roof has the last word
     return lerp(1.0, keep, strength * rim);
 }
