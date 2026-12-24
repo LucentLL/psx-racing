@@ -591,8 +591,11 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     float patch = lerp(HD_GUST_MIN, 1.0, smoothstep(lerp(0.33, 0.30, seaK), lerp(0.72, 0.78, seaK), gust));
     // a strong wind ruffles everything; a light or moderate one only its gusts
     float ruffle = lerp(patch, 1.0, saturate((wspd - 5.0) / 7.0)) * windK;
-    // (seaspeed-1223) the sea's ripples die out behind a bar, and where the bottom takes hold of them
-    ruffle *= lerp(1.0, i.flow.y * lerp(HD_SHOAL_RIPPLE, 1.0, smoothstep(0.0, 0.8, depthV)), seaK);
+    // (seaspeed-1223) the sea's ripples die out behind a bar, and where the bottom takes hold of them: the metre-long ones of the
+    // widest sheet with the open water upwind, the hand-long ones much less - a breeze raises them again within a few metres
+    float grown = sqrt(lerp(1.0, i.flow.y * lerp(HD_SHOAL_RIPPLE, 1.0, smoothstep(0.0, 0.8, depthV)), seaK));
+    ruffle *= grown;
+    float3 octG = HD_OCT_GAIN * float3(grown, 1.0, 1.0);
     // running water is rough whatever the wind
     ruffle = max(ruffle, saturate(flowSpd * _WaterLook.w));
     // rain stirs every patch: no glassy calm under a downpour
@@ -611,14 +614,14 @@ fixed4 fragHD(v2f_hd i) : SV_Target
                  * lerp(HD_STILL_DRIFT * lerp(0.5, 1.0, saturate(wspd / HD_WIND_FULL)), 1.0, seaK);
     HDOctave(i.wpos.xz, dxz, dyz, Rot(wdir, HD_OCT_TURN.x), tile * HD_OCT_SCALE.x, drift.x, flowMs, t, seaK, true, nA, laceA, softA);
     HDOctave(i.wpos.xz, dxz, dyz, Rot(wdir, HD_OCT_TURN.y), tile * HD_OCT_SCALE.y, drift.y, flowMs, t, seaK, false, nB, laceB, unusedSoft);
-    rip = nA * HD_OCT_GAIN.x + nB * HD_OCT_GAIN.y;
+    rip = nA * octG.x + nB * octG.y;
     // TOKSVIG (item 6): what each octave's mips have averaged away at this
     // pixel's footprint is not gone - it is roughness. The share lost, from the
     // sheet's own measured spectrum, as a ramp in the mip level.
     float foot = max(length(dxz), length(dyz)) * HD_SHEET_TEXELS;
     float3 lod = log2(max(foot / (tile * HD_OCT_SCALE), 1e-4));
     float3 lost = saturate((lod - 1.2) * 0.23);
-    float3 g2 = HD_OCT_GAIN * HD_OCT_GAIN;
+    float3 g2 = octG * octG;
     float lostVar = lost.x * g2.x + lost.y * g2.y + g2.z;
     [branch] if (_PSXWaterTier.z > 0.5)
     {
@@ -626,7 +629,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
         // the finest octave is drawn only to 40 m and gone by 60 m (item 6):
         // beyond, its slopes are roughness
         float fC = saturate((60.0 - eyeDist) / 20.0);
-        rip += nC * HD_OCT_GAIN.z * fC;
+        rip += nC * octG.z * fC;
         lostVar -= g2.z * fC * (1.0 - lost.z);
     }
     float sv = _WaterLook.y * ruffle;
@@ -667,7 +670,7 @@ fixed4 fragHD(v2f_hd i) : SV_Target
     float3 N = normalize(float3(tilt.x, 1.0, tilt.y));
     // the march reads less of the ripples as their mips average them away
     // (a steady far mirror, item 6)
-    float2 ripSoft = softA * (HD_OCT_GAIN.x * sv);
+    float2 ripSoft = softA * (octG.x * sv);
     float3 Nm = normalize(float3(-slope.x + ripSoft.x * HD_SSR_SMOOTH, 1.0, -slope.y + ripSoft.y * HD_SSR_SMOOTH));
     // how rough it looks: the ripples it draws; what the mips averaged away
     // (Toksvig); the normal's own spread across the pixel (screen-space

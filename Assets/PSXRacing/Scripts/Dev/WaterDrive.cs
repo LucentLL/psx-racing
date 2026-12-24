@@ -736,6 +736,8 @@ namespace PSXRacing
                         rig.enabled = false; var fwd = Vector3.ProjectOnPlane(car.transform.forward, Vector3.up).normalized;
                         lens.transform.SetPositionAndRotation(car.Body.position - fwd * 10f + Vector3.up * 12f, Quaternion.LookRotation(fwd) * Quaternion.Euler(14f, 0f, 0f));
                     }
+                    // (in batch mode no camera draws by itself: what the picture carries over from frame to frame settles first)
+                    for (int k = 0; k < 4; k++) { Png(""); for (var w = Wait(0.09f); w.MoveNext();) yield return null; }
                     for (int k = 0; k < frames; k++)
                     {
                         Png($"row_{tag}_{say}_{view}_{k:00}");
@@ -752,6 +754,7 @@ namespace PSXRacing
         /// <summary>The player's car on the bank beside the river's strongest boulder that has a bank to stand on, looking up along the water.</summary>
         static bool StandAtRiver(CarController car, out string where)
         {
+            if (StageWater.Breaks.Count == 0) StageWater.DrawRiver(true);   // (the first picture would: none is drawn yet)
             where = $"no bank to stand on ({StageWater.Breaks.Count} boulders with white water)";
             float best = 0f; Vector3 on = default, way = default;
             foreach (var b in StageWater.Breaks)
@@ -796,7 +799,7 @@ namespace PSXRacing
             RenderTexture.active = prev;
             var png = tex.EncodeToPNG();
             Destroy(tex); rt.Release(); Destroy(rt);
-            Picture(name, png);
+            if (name != "") Picture(name, png);
         }
     }
 }

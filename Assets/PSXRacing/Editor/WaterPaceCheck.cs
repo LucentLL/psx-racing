@@ -111,9 +111,12 @@ namespace PSXRacing.EditorTools
             if (sea)
             {
                 var b = default(Bounds); foreach (var r in water) if (r.name == "Sea") b = r.bounds;
-                if (id == "EmeraldIsle") Add("the owner's spot, 12-23 (the sound by the start)", "sea", Near((p, c) => DepthM(c) > 1f && c.g < 12, new Vector3(-1712f, 0f, -90f), "Sea"));
+                if (id == "EmeraldIsle") Add("the water by the owner's spot, 12-23 (the cove north of the start)", "sea", Near((p, c) => DepthM(c) > 1f && c.g < 12, new Vector3(-1672f, 0f, -196f), "Sea"));
                 else Add("sheltered water nearest the map's middle", "sea", Near((p, c) => DepthM(c) > 1f && c.g < 12, Vector3.zero, "Sea"));
-                Add("the open ocean", "ocean", Near((p, c) => DepthM(c) > 3.4f && c.g > 240, new Vector3(-600f, 0f, -900f), "Sea"));
+                // (the wide picture is 307 m across: no surf strip in it, whose breaking fronts are carried by a wave ten times their length)
+                var surf = new List<Bounds>(); foreach (var r in water) if (r.name.StartsWith("SeaSurf")) { var e = r.bounds; e.Expand(new Vector3(320f, 1000f, 320f)); surf.Add(e); }
+                bool Clear(Vector3 p) { foreach (var e in surf) if (e.Contains(p)) return false; return true; }
+                Add("the open ocean", "ocean", Near((p, c) => DepthM(c) > 2.5f && c.g > 240 && Clear(p), new Vector3(-600f, 0f, -900f), "Sea"));
                 Add("the sea's far west end", "sea", Near((p, c) => DepthM(c) > 1f && c.g < 250, new Vector3(b.min.x + 60f, 0f, b.center.z), "Sea"));
                 Add("the surf strip", "surf", Near((p, c) => DepthM(c) > 1.2f && DepthM(c) < 2f, new Vector3(-600f, 0f, -480f), "SeaSurf"));
                 return o;
