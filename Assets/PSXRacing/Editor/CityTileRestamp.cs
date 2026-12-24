@@ -172,6 +172,15 @@ namespace PSXRacing.EditorTools
             bool latticeOk = Environment.GetEnvironmentVariable("PSX_RESTAMP_LATTICE_OK") == "1" || Array.IndexOf(Environment.GetCommandLineArgs(), "-psxLatticeOk") >= 0;
             bool signalsOk = Array.IndexOf(Environment.GetCommandLineArgs(), "-psxSignalNumbersOk") >= 0;
             var signalTiles = new List<string>();
+            // (PC139, 12-24) -psxSameAsDir <folder>: the same sample baked by the finished bake's OWN code (its manifest must carry the
+            // finished fingerprint). A tile that came out unlike the whole city's bake passes only if that folder holds the very same
+            // file: then the order the tiles were built in made the difference, not this code. The finished files stay.
+            string sameDir = Arg("-psxSameAsDir"); var orderTiles = new List<string>();
+            if (sameDir != null)
+            {
+                var ms = CityTileCache.Manifest.Load(sameDir);
+                if (ms == null || ms.fingerprint != mf.fingerprint) { report = sb + $"REFUSED: -psxSameAsDir {sameDir} was not baked by the finished bake's code (fingerprint {(ms != null ? Short(ms.fingerprint) : "none")}, finished {Short(mf.fingerprint)})"; return "REFUSED"; }
+            }
             int raw = 0;
             foreach (var (t, kind) in tiles)
             {
@@ -187,6 +196,11 @@ namespace PSXRacing.EditorTools
                 // up (SignalNumbers), so the finished file stays
                 string num = signalsOk && PSXRacing.SignalNumbers.On ? SignalNumbersOnly(ba, bb) : null;
                 if (num != null) { signalTiles.Add($"  {t.x},{t.y} ({kind}): {num}"); continue; }
+                if (sameDir != null)
+                {
+                    string c = CityTileCache.PathOf(sameDir, t.x, t.y);
+                    if (File.Exists(c) && Same(File.ReadAllBytes(c), bb)) { orderTiles.Add($"  {t.x},{t.y} ({kind}): {lat ?? WhatDiffers(ba, bb)}"); continue; }
+                }
                 bad.Add($"{t.x},{t.y} ({kind}): {ba.Length} vs {bb.Length} bytes, first difference at byte {FirstDiff(ba, bb)}; {lat ?? WhatDiffers(ba, bb)}");
             }
             sb.AppendLine($"COMPARE: {raw} of {tiles.Count} tiles identical byte for byte" + (swap.Count > 0 ? $", {swap.Count} differ only in the lattice's coverage (-psxLatticeOk: the side bake's file replaces the finished one)" : ""));
@@ -194,6 +208,11 @@ namespace PSXRacing.EditorTools
             {
                 sb.AppendLine($"  {signalTiles.Count} differ only in the numbers of their traffic lights (-psxSignalNumbersOk: rewritten by SignalNumbers when a tile stands up; the finished files stay)");
                 foreach (var l in signalTiles) sb.AppendLine(l);
+            }
+            if (orderTiles.Count > 0)
+            {
+                sb.AppendLine($"  {orderTiles.Count} differ from the whole city's bake, but the finished bake's own code makes the very same files from this sample (-psxSameAsDir): the build order, not this code; the finished files stay");
+                foreach (var l in orderTiles) sb.AppendLine(l);
             }
             if (bad.Count > 0)
             {
