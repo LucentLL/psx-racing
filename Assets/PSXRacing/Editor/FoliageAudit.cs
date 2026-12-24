@@ -237,7 +237,13 @@ namespace PSXRacing.EditorTools
                 }
             }
 
-            int acrossLane = CardsAcrossTheLane(tables, out string worstLane, out int canopy);
+            // THE TREES AS THEY ARE DRAWN (12-24). On a stage with the tree models (MeshForest) the road draws the MODEL, not
+            // the card its trunk was planted with: the model is judged, vertex by vertex, against the road's space and every
+            // deck, wall, rail and rock (PlantSolidAudit), and the card rule below is for the trees that have no model.
+            var modelled = ModelTrees();
+            PlantSolidAudit.Result plants = modelled.Count > 0 ? PlantSolidAudit.Audit() : null;
+            if (plants != null) problems += plants.total + (plants.checkedNear > 0 ? 0 : 1);
+            int acrossLane = CardsAcrossTheLane(tables, modelled, out string worstLane, out int canopy, out int asModel);
             problems += acrossLane;
 
             log.AppendLine("");
@@ -248,8 +254,12 @@ namespace PSXRacing.EditorTools
                 // enough, is the check's own control: zero of those as well
                 // would mean it was measuring nothing.
                 log.AppendLine("  " + (acrossLane == 0 ? "ok  " : "FAIL") + " no billboard across the lane below four metres (" +
-                               canopy + " reach over it from above that: the canopy)" +
+                               canopy + " reach over it from above that: the canopy; " + asModel + " drawn as models, judged below)" +
                                (acrossLane > 0 ? "  " + acrossLane + " ACROSS THE LANE, worst: " + worstLane : ""));
+            if (plants != null)
+                log.AppendLine("  " + (plants.total == 0 && plants.checkedNear > 0 ? "ok  " : "FAIL") + " no tree or plant model in the road's space or through a deck, wall, rail or rock (" +
+                               plants.checkedNear + " near the road, " + plants.total + " through)" +
+                               (plants.worst.Count > 0 ? "  first: " + plants.worst[0].cls + " / " + plants.worst[0].what + " at " + plants.worst[0].at : ""));
 
             // THE OTHER FOUR SEASONS. SeasonDress swaps the forest's material
             // for a variant at load, so a variant that culls its backs puts
@@ -327,9 +337,9 @@ namespace PSXRacing.EditorTools
         /// it. Species 12-14 are the conifers (narrow card, foliage from a
         /// tenth of the height); the rest are broadleaf (from 28%).
         /// </summary>
-        static int CardsAcrossTheLane(TreeTrunks[] tables, out string worst, out int canopy)
+        static int CardsAcrossTheLane(TreeTrunks[] tables, HashSet<long> modelled, out string worst, out int canopy, out int asModel)
         {
-            worst = ""; canopy = 0;
+            worst = ""; canopy = 0; asModel = 0;
             var path = Object.FindFirstObjectByType<TrackPath>();
             if (path == null || path.Count < 2 || tables.Length == 0) return 0;
             float roadHalf = path.roadWidth * 0.5f;
@@ -363,6 +373,8 @@ namespace PSXRacing.EditorTools
                     float h = conifer ? w / 0.62f : w;
                     float foliageFoot = b.y + 0.25f + h * (conifer ? 0.10f : 0.28f);
                     if (foliageFoot - path.waypoints[at].y >= 4.0f) { canopy++; continue; }
+                    // a tree the road draws as its model (PlantSolidAudit has judged that one)
+                    if (IsModelled(modelled, b)) { asModel++; continue; }
                     // A tree far BELOW the road (under a bridge deck) is not in the lane either.
                     if (path.waypoints[at].y - (b.y + h) > 1.5f) continue;
                     bad++;
@@ -374,6 +386,43 @@ namespace PSXRacing.EditorTools
                     }
                 }
             return bad;
+        }
+
+        /// <summary>Where a tree MODEL stands (MeshForest: a canopy beech, a poplar, a small beech, a conifer), in 0.1 m cells
+        /// of the plan. The builder plants the trunk table's entry and the model on the same spot.</summary>
+        static HashSet<long> ModelTrees()
+        {
+            var at = new HashSet<long>();
+            foreach (var forest in Object.FindObjectsByType<MeshForest>(FindObjectsSortMode.None))
+            {
+                if (forest.inst == null || forest.instScaleVar == null || forest.variants == null) continue;
+                var tree = new bool[forest.variants.Length];
+                for (int v = 0; v < tree.Length; v++)
+                {
+                    string cls = forest.variants[v] != null ? PlantSolidAudit.ClassOf(forest.variants[v]) : "";
+                    tree[v] = cls == "canopy" || cls == "small beech" || forest.variants[v] != null && forest.variants[v].conifer;
+                }
+                var root = forest.transform.localToWorldMatrix;
+                for (int i = 0; i < forest.inst.Length; i++)
+                {
+                    if (!tree[(int)forest.instScaleVar[i].y]) continue;
+                    var p = root.MultiplyPoint3x4(new Vector3(forest.inst[i].x, forest.inst[i].y, forest.inst[i].z));
+                    at.Add(PlanCell(p.x, p.z, 0, 0));
+                }
+            }
+            return at;
+        }
+
+        static long PlanCell(float x, float z, int dx, int dz) =>
+            ((long)(Mathf.RoundToInt(x * 10f) + dx) << 32) ^ (uint)(Mathf.RoundToInt(z * 10f) + dz);
+
+        static bool IsModelled(HashSet<long> modelled, Vector3 b)
+        {
+            if (modelled.Count == 0) return false;
+            for (int dx = -1; dx <= 1; dx++)
+                for (int dz = -1; dz <= 1; dz++)
+                    if (modelled.Contains(PlanCell(b.x, b.z, dx, dz))) return true;
+            return false;
         }
 
         static int TotalTrunks(TreeTrunks[] tables)

@@ -1381,6 +1381,7 @@ namespace PSXRacing
                 id = "lampmapmip0", group = LabGroup.Cars, name = "NO BRAKE GLOW ON POP-UPS", when = LabWhen.Now,
                 look = "Hood view, lights on, braking: the raised pop-up lamps stay their paint; only the tail lamps glow red.",
                 env = new[] { "PSX_LAMPMAP_MIP0" }, members = new[] { "CarLights.LampMapMip0" },
+                def = () => false,   // as the game starts it (431abb5c): without it LAB called an untouched row changed
             });
             // CARS-1219 (owner 12-19, slide 2): read at every table push, so live
             Register(new LabRow
@@ -1388,6 +1389,7 @@ namespace PSXRacing
                 id = "taillampaim", group = LabGroup.Cars, name = "TAIL LAMPS LIGHT BEHIND", when = LabWhen.Now,
                 look = "Hood view, lights on, braking: the raised pop-up lamps and the bonnet no longer glow red from the car's own tail lamps.",
                 env = new[] { "PSX_TAILLAMP_AIM" }, members = new[] { "StreetLights.AimedTailLamps" },
+                def = () => false,   // as the game starts it (OFF until it is seen to cure slide 2)
             });
             // CARS-1219 (owner 12-19, slide 10): read every frame by CarLights, so live
             Register(new LabRow
@@ -1447,6 +1449,19 @@ namespace PSXRacing
                 def = () => AudioToneChain.NativeDefault,
                 look = "The engines must sound the same with both. NEW, once the game was started with it: music and engines no longer drop out in a load or a long frame. A full grid with music no longer crackles. The camcorder records in stereo.",
                 env = new[] { "PSX_SOUND_NATIVE" }, members = new[] { "AudioToneChain.Native" },
+            });
+            // SOUNDS-1224: the owner's sound packs (tools/sound-packs.py stages the clips; a build without them has no difference to hear)
+            Register(new LabRow
+            {
+                id = "packsounds", group = LabGroup.Cars, name = "SOUND: TYRES, DOORS, LEVER", when = LabWhen.Now,
+                look = "Lift off the throttle at 50 mph: the tyres roll on the road, louder with speed and from the driver's seat. Drive on the grass: earth and stones, and no squeal there. Hit a kerb or land a jump: a knock. Traffic is heard going by. Get out, open the hood and trunk: an old car, a light one and a heavy one sound different. From the seat: the handbrake lever and the wipers. OLD: as before.",
+                env = new[] { "PSX_PACKSOUNDS" }, members = new[] { "PackSounds.On" },
+            });
+            Register(new LabRow
+            {
+                id = "menusounds", group = LabGroup.Cars, name = "SOUND: MENUS", when = LabWhen.Now,
+                look = "Every menu, with mouse, keys, controller or touch: a tick as the cursor moves, a click, a lower click for BACK, coins when money changes hands, a low buzz on a button that is off. OLD: silent menus.",
+                env = new[] { "PSX_MENUSOUNDS" }, members = new[] { "UiSounds.On" },
             });
             // ---- TRAFFIC --------------------------------------------------------
             Register(new LabRow

@@ -50,11 +50,27 @@ MonoBehaviour:
   wheelMesh: {fileID: 4300000, guid: e4fb22bd48fc9b945ae7e45d36a67c0c, type: 2}
   skinMaterials:
   - {fileID: 2100000, guid: a6af28dcbbdfe30438f1b711feed33b1, type: 2}
+  - {fileID: 2100000, guid: b26a88819c2fec84ab15818308c82f71, type: 2}
+  - {fileID: 2100000, guid: e7847affd8187c946a2be815ce49b7ad, type: 2}
+  - {fileID: 2100000, guid: b05810762dc5f0e40930a5f3e7fcac72, type: 2}
+  - {fileID: 2100000, guid: 0493b572de6489749b1ec6ea0e0cae9d, type: 2}
+  - {fileID: 2100000, guid: 45903e5bb0ee8fa43b7880a8c9868cde, type: 2}
   skinNames:
   - sedan_98_512x256
+  - sedan_98_blue_512x256
+  - sedan_98_dark_red_512x256
+  - sedan_98_green_512x256
+  - sedan_98_silver_512x256
+  - sedan_98_white_512x256
+  farMesh: {fileID: -2432090755550338912, guid: d05cf72f882d1ee4a879c79f8968cfb7, type: 3}
   wheelMaterial: {fileID: 0}
   skinColors:
-  - {r: 0.48971352, g: 0.4615005, b: 0.42169464, a: 1}
+  - {r: 0.7607843, g: 0.7176471, b: 0.63529414, a: 1}
+  - {r: 0.09411765, g: 0.17254902, b: 0.40784314, a: 1}
+  - {r: 0.40784314, g: 0.05490196, b: 0.101960786, a: 1}
+  - {r: 0.078431375, g: 0.22745098, b: 0.15686275, a: 1}
+  - {r: 0.61960787, g: 0.6313726, b: 0.6509804, a: 1}
+  - {r: 0.87058824, g: 0.8745098, b: 0.85882354, a: 1}
   bodyYaw: 180
   bodyYOffset: -0.0219079
   bodyZOffset: 0
@@ -70,9 +86,9 @@ MonoBehaviour:
   cowlY: 0.91747874
   noseZ: 2.3222432
   roofY: 1.3976616
-  headLamp: {x: 0.59814894, y: 0.6400261, z: 2.0440094}
+  headLamp: {x: 0.5918868, y: 0.6355244, z: 2.0497196}
   headLampNormal: {x: 0.45072874, y: 0.39093822, z: 0.8025028}
-  headLampSize: {x: 0.3478311, y: 0.12724683}
+  headLampSize: {x: 0.34728068, y: 0.114493996}
   tailLamp: {x: 0.614997, y: 0.76323605, z: -2.2748437}
   tailLampNormal: {x: 0.10975103, y: -0.059794, z: -0.992159}
   tailLampSize: {x: 0.4337808, y: 0.15215978}
@@ -99,6 +115,6 @@ MonoBehaviour:
   engineDownpipe: {x: 0, y: 0, z: 0}
   engineDownpipeSide: 0
   kitMounts: []
-  colliderCenter: {x: 0, y: 0.7636236, z: -0.017757058}
-  colliderSize: {x: 1.8540553, y: 1.1773, z: 4.4694004}
+  colliderCenter: {x: 0, y: 0.79572314, z: -0.017757058}
+  colliderSize: {x: 1.8540553, y: 1.1195208, z: 4.4694004}
   blobSize: {x: 2.4720738, y: 5.007601}

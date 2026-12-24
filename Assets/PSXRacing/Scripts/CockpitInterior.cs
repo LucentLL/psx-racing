@@ -398,6 +398,8 @@ namespace PSXRacing
                             Rain2GlassId = Shader.PropertyToID("_CabinRain2");
         /// <summary>For the checks: strokes started since the scene loaded.</summary>
         public static int WiperStrokes { get; private set; }
+        /// <summary>How long the stroke under way takes, up and back (its sound is played to it).</summary>
+        public static float WiperStrokeS => wipeStroke;
         /// <summary>(rainglass) The stroke value now: 0 parked .. 1 the top of the stroke. One number
         /// drives the drawn blades, the modelled arms and the shader's wipe.</summary>
         public static float WiperS { get; private set; }

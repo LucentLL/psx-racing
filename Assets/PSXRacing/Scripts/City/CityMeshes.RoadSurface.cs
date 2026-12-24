@@ -105,7 +105,7 @@ namespace PSXRacing.City
             {
                 var b = rsHere[i]; var p = w - b.origin;
                 if (p.x < b.min.x || p.x > b.max.x || p.y < b.min.y || p.y > b.max.y) continue;
-                if (JunctionOutline.InPoly(b.res.outline, p)) return true;
+                if (JunctionOutline.InPoly(b.res.outline, p) && !(DeckMaskOn && OtherLevel(b, p, localCentre.y + rsOrigin.y))) return true;   // (MEDIANS-1224) a road over or under the junction is not the junction's (CityMeshes.DeckMask.cs)
             }
             return false;
         }

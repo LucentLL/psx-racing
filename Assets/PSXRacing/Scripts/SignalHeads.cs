@@ -144,7 +144,7 @@ namespace PSXRacing
             Material like = null;
             foreach (var name in new[] { "SM_LitterBin_A", "SM_BenchUptown_A" })
             {
-                var go = Resources.Load<GameObject>(CityPropKit.ResourceDir + name);
+                var go = PSXTexDecode.LoadPrefab(CityPropKit.ResourceDir + name);
                 if (go == null) continue;
                 foreach (var mr in go.GetComponentsInChildren<MeshRenderer>(true))
                     foreach (var m in mr.sharedMaterials) if (like == null && m != null && m.shader != null && m.shader.name == "PSX/Lit") like = m;
