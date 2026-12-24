@@ -37,23 +37,29 @@ namespace PSXRacing.City
         {
             public Mesh mesh; public Material[] mats; public bool[] emit; public Color glow;
             public int sub = -1;                     // (a car's part is one submesh; a piece draws all of its own)
-            public Bounds box;                       // (the mesh's own)
             public bool shadows, car;
             public Matrix4x4[] m = new Matrix4x4[32]; public Vector4[] ball = new Vector4[32]; public int n;
-            public Vector3 lo, hi;
+            public float x0, y0, z0, x1, y1, z1;     // (the box round all the balls)
 
-            public void Clear() { n = 0; lo = Vector3.positiveInfinity; hi = Vector3.negativeInfinity; }
-            public void Add(in Matrix4x4 at)
+            // (plain numbers, no Vector3 in between, here and in ViewEmit: a player's Mono makes calls of its operators, and this
+            // runs over up to three thousand instances)
+            public void Clear() { n = 0; x0 = y0 = z0 = float.PositiveInfinity; x1 = y1 = z1 = float.NegativeInfinity; }
+            public void Box(in Bounds b) { Vector3 c = b.center, e = b.extents; cx = c.x; cy = c.y; cz = c.z; ex = e.x; ey = e.y; ez = e.z; }
+            float cx, cy, cz, ex, ey, ez;            // (the mesh's own box)
+            public void Add(in Matrix4x4 q)
             {
                 if (n == m.Length) { System.Array.Resize(ref m, n * 2); System.Array.Resize(ref ball, n * 2); }
-                m[n] = at;
-                // the farthest corner of the mesh's own box (a stretched rail, a car leaning on its lot: whatever the matrix does)
-                Vector3 c = at.MultiplyPoint3x4(box.center), e = box.extents;
-                Vector3 x = at.MultiplyVector(new Vector3(e.x, 0f, 0f)), y = at.MultiplyVector(new Vector3(0f, e.y, 0f)), z = at.MultiplyVector(new Vector3(0f, 0f, e.z));
-                float r = Mathf.Sqrt(Mathf.Max(Mathf.Max((x + y + z).sqrMagnitude, (x + y - z).sqrMagnitude), Mathf.Max((x - y + z).sqrMagnitude, (x - y - z).sqrMagnitude))) * 1.02f + 0.15f;
-                ball[n++] = new Vector4(c.x, c.y, c.z, r);
-                lo = Vector3.Min(lo, new Vector3(c.x - r, c.y - r, c.z - r));
-                hi = Vector3.Max(hi, new Vector3(c.x + r, c.y + r, c.z + r));
+                m[n] = q;
+                // the box's half edges as the matrix leaves them, and the farthest corner they reach - leaned, stretched or sheared
+                float ax = q.m00 * ex, ay = q.m10 * ex, az = q.m20 * ex, bx = q.m01 * ey, by = q.m11 * ey, bz = q.m21 * ey, dx = q.m02 * ez, dy = q.m12 * ez, dz = q.m22 * ez;
+                float ab = ax * bx + ay * by + az * bz, ad = ax * dx + ay * dy + az * dz, bd = bx * dx + by * dy + bz * dz;
+                float rr = ax * ax + ay * ay + az * az + bx * bx + by * by + bz * bz + dx * dx + dy * dy + dz * dz
+                         + 2f * ((ab < 0f ? -ab : ab) + (ad < 0f ? -ad : ad) + (bd < 0f ? -bd : bd));
+                float r = (float)System.Math.Sqrt(rr) * 1.02f + 0.15f;
+                float x = q.m00 * cx + q.m01 * cy + q.m02 * cz + q.m03, y = q.m10 * cx + q.m11 * cy + q.m12 * cz + q.m13, z = q.m20 * cx + q.m21 * cy + q.m22 * cz + q.m23;
+                ball[n].x = x; ball[n].y = y; ball[n].z = z; ball[n].w = r; n++;
+                if (x - r < x0) x0 = x - r; if (y - r < y0) y0 = y - r; if (z - r < z0) z0 = z - r;
+                if (x + r > x1) x1 = x + r; if (y + r > y1) y1 = y + r; if (z + r > z1) z1 = z + r;
             }
         }
 
@@ -63,7 +69,7 @@ namespace PSXRacing.City
         static readonly List<ViewList> viewAll = new List<ViewList>(128);   // (the lists that hold anything since the last gather)
         static readonly Matrix4x4[] viewSeen = new Matrix4x4[ViewChunk];
         static readonly Plane[] viewPlanes = new Plane[6];
-        static readonly Vector4[] viewCross = new Vector4[6];
+        static readonly float[] viewPlane = new float[24];   // (the view's six, normal and distance)
         static Vector3 viewEye = new Vector3(float.NaN, 0f, 0f);
         static Camera viewMain;
         static int viewFrame = -1;
@@ -152,7 +158,7 @@ namespace PSXRacing.City
                             mesh = kit.lod[lod], mats = kit.mats[lod], emit = kit.emit[lod], shadows = lod < 2 && k < 27 + StripSigns,
                             glow = k == StripCanopy - BldgFirst ? new Color(0.76f, 0.88f, 1.0f) : new Color(1.0f, 0.82f, 0.55f),   // (as DrawBldg)
                         };
-                        v.box = v.mesh.bounds;
+                        v.Box(v.mesh.bounds);
                         v.Clear();
                     }
                     if (v.n == 0) viewAll.Add(v);
@@ -180,7 +186,7 @@ namespace PSXRacing.City
         {
             v.Clear();
             if (from.Count == 0) return;
-            v.box = v.mesh.bounds;
+            v.Box(v.mesh.bounds);
             for (int i = 0; i < from.Count; i++) v.Add(from[i]);
             viewAll.Add(v);
         }
@@ -188,47 +194,65 @@ namespace PSXRacing.City
         static void ViewEmit(Camera cam, int layer)
         {
             GeometryUtility.CalculateFrustumPlanes(cam, viewPlanes);
+            var pl = viewPlane;
+            for (int p = 0; p < 6; p++) { var nn = viewPlanes[p].normal; pl[p * 4] = nn.x; pl[p * 4 + 1] = nn.y; pl[p * 4 + 2] = nn.z; pl[p * 4 + 3] = viewPlanes[p].distance; }
             float glow = Glow;
             bool main = cam == viewMain;
+            var seen = viewSeen;
             for (int a = 0; a < viewAll.Count; a++)
             {
                 var v = viewAll[a];
                 // the list's own box first: out of the view, all of it in the view, or only these planes to ask
-                Vector3 c = (v.lo + v.hi) * 0.5f, e = (v.hi - v.lo) * 0.5f;
-                int cross = 0; bool some = true;
-                for (int p = 0; p < 6; p++)
+                float cx = (v.x0 + v.x1) * 0.5f, cy = (v.y0 + v.y1) * 0.5f, cz = (v.z0 + v.z1) * 0.5f, ex = (v.x1 - v.x0) * 0.5f, ey = (v.y1 - v.y0) * 0.5f, ez = (v.z1 - v.z0) * 0.5f;
+                int cross = 0, c0 = 0, c1 = 0, c2 = 0, more = 0; bool some = true;
+                for (int p = 0; p < 24; p += 4)
                 {
-                    var pn = viewPlanes[p].normal; float w = viewPlanes[p].distance;
-                    float d = pn.x * c.x + pn.y * c.y + pn.z * c.z + w;
-                    float r = Mathf.Abs(pn.x) * e.x + Mathf.Abs(pn.y) * e.y + Mathf.Abs(pn.z) * e.z;
+                    float nx = pl[p], ny = pl[p + 1], nz = pl[p + 2];
+                    float d = nx * cx + ny * cy + nz * cz + pl[p + 3];
+                    float r = (nx < 0f ? -nx : nx) * ex + (ny < 0f ? -ny : ny) * ey + (nz < 0f ? -nz : nz) * ez;
                     if (d < -r) { some = false; break; }
-                    if (d < r) viewCross[cross++] = new Vector4(pn.x, pn.y, pn.z, w);
+                    if (d >= r) continue;
+                    if (cross == 0) c0 = p; else if (cross == 1) c1 = p; else if (cross == 2) c2 = p; else more |= 1 << (p >> 2);
+                    cross++;
                 }
                 if (!some) continue;
                 if (cross == 0)
                 {
-                    var whole = new Bounds(c, e * 2f);
+                    var whole = new Bounds(new Vector3(cx, cy, cz), new Vector3(ex * 2f, ey * 2f, ez * 2f));
                     for (int at = 0; at < v.n; at += ViewChunk) ViewDraw(v, v.m, at, Mathf.Min(ViewChunk, v.n - at), whole, cam, layer, glow, main);
                     continue;
                 }
-                int n = 0; Vector3 lo = Vector3.positiveInfinity, hi = Vector3.negativeInfinity;
-                var ball = v.ball; var m = v.m;
-                for (int i = 0; i < v.n; i++)
+                // (three planes by hand, a plane not needed asks nothing; a fourth and more cross only the widest lists)
+                float ax = pl[c0], ay = pl[c0 + 1], az = pl[c0 + 2], aw = pl[c0 + 3];
+                float bx = 0f, by = 0f, bz = 0f, bw = 0f, dx = 0f, dy = 0f, dz = 0f, dw = 0f;
+                if (cross > 1) { bx = pl[c1]; by = pl[c1 + 1]; bz = pl[c1 + 2]; bw = pl[c1 + 3]; }
+                if (cross > 2) { dx = pl[c2]; dy = pl[c2 + 1]; dz = pl[c2 + 2]; dw = pl[c2 + 3]; }
+                int n = 0, count = v.n; var ball = v.ball; var m = v.m;
+                float x0 = float.PositiveInfinity, y0 = x0, z0 = x0, x1 = float.NegativeInfinity, y1 = x1, z1 = x1;
+                for (int i = 0; i < count; i++)
                 {
-                    float x = ball[i].x, y = ball[i].y, z = ball[i].z, r = ball[i].w;
-                    bool seen = true;
-                    for (int p = 0; p < cross && seen; p++) seen = viewCross[p].x * x + viewCross[p].y * y + viewCross[p].z * z + viewCross[p].w >= -r;
-                    if (!seen) continue;
-                    viewSeen[n++] = m[i];
-                    if (x - r < lo.x) lo.x = x - r; if (y - r < lo.y) lo.y = y - r; if (z - r < lo.z) lo.z = z - r;
-                    if (x + r > hi.x) hi.x = x + r; if (y + r > hi.y) hi.y = y + r; if (z + r > hi.z) hi.z = z + r;
+                    ref Vector4 q = ref ball[i];
+                    float x = q.x, y = q.y, z = q.z, r = q.w;
+                    if (ax * x + ay * y + az * z + aw < -r || bx * x + by * y + bz * z + bw < -r || dx * x + dy * y + dz * z + dw < -r) continue;
+                    if (more != 0)
+                    {
+                        bool ok = true;
+                        for (int p = 0; p < 6 && ok; p++) if ((more >> p & 1) != 0) ok = pl[p * 4] * x + pl[p * 4 + 1] * y + pl[p * 4 + 2] * z + pl[p * 4 + 3] >= -r;
+                        if (!ok) continue;
+                    }
+                    seen[n++] = m[i];
+                    if (x - r < x0) x0 = x - r; if (y - r < y0) y0 = y - r; if (z - r < z0) z0 = z - r;
+                    if (x + r > x1) x1 = x + r; if (y + r > y1) y1 = y + r; if (z + r > z1) z1 = z + r;
                     if (n < ViewChunk) continue;
-                    ViewDraw(v, viewSeen, 0, n, new Bounds((lo + hi) * 0.5f, hi - lo), cam, layer, glow, main);
-                    n = 0; lo = Vector3.positiveInfinity; hi = Vector3.negativeInfinity;
+                    ViewDraw(v, seen, 0, n, ViewBox(x0, y0, z0, x1, y1, z1), cam, layer, glow, main);
+                    n = 0; x0 = y0 = z0 = float.PositiveInfinity; x1 = y1 = z1 = float.NegativeInfinity;
                 }
-                if (n > 0) ViewDraw(v, viewSeen, 0, n, new Bounds((lo + hi) * 0.5f, hi - lo), cam, layer, glow, main);
+                if (n > 0) ViewDraw(v, seen, 0, n, ViewBox(x0, y0, z0, x1, y1, z1), cam, layer, glow, main);
             }
         }
+
+        static Bounds ViewBox(float x0, float y0, float z0, float x1, float y1, float z1) =>
+            new Bounds(new Vector3((x0 + x1) * 0.5f, (y0 + y1) * 0.5f, (z0 + z1) * 0.5f), new Vector3(x1 - x0, y1 - y0, z1 - z0));
 
         static void ViewDraw(ViewList v, Matrix4x4[] m, int at, int n, in Bounds box, Camera cam, int layer, float glow, bool main)
         {
