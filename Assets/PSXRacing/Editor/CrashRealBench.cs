@@ -86,6 +86,8 @@ namespace PSXRacing.EditorTools
     public class CrashRealRunner : MonoBehaviour
     {
         const int W = 1916, H = 1027;
+        /// <summary>-nographics: the crashes and their numbers, no pictures.</summary>
+        static bool Blind => SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null;
         readonly StringBuilder rep = new StringBuilder();
         int fails;
         string dir;
@@ -147,7 +149,7 @@ namespace PSXRacing.EditorTools
             foreach (var ci in car.GetComponentsInChildren<CockpitInterior>(true)) ci.Show(false, false);
             foreach (var c in Camera.allCameras) c.enabled = false;
             cam.nearClipPlane = 0.05f;
-            PCLook.On(rep);
+            if (!Blind) PCLook.On(rep);
             sedan = CarModelLibrary.Load("sedan_98");
             if (!Spot(rm.path)) { fails++; Say("FAIL no straight, level road here"); yield break; }
             Time.captureFramerate = 60;
@@ -244,7 +246,7 @@ namespace PSXRacing.EditorTools
             still = true;
             if (whole)
             {
-                if (resp.Damage != null) resp.Damage.Flush();
+                if (resp.Damage != null) DamageLedger.FoldNow(resp.Damage);
                 resp.Damage = null; resp.Ledger = null;
                 resp.ResetDamage();
                 car.faultAccelMult = 1f;
@@ -260,6 +262,7 @@ namespace PSXRacing.EditorTools
         /// <summary>From a place beside the car, in its own (level) frame.</summary>
         void Picture(string name, Transform t, Vector3 eye, Vector3 at, float fov, params GameObject[] away)
         {
+            if (Blind) return;
             var hid = new List<Renderer>();
             foreach (var g in away) if (g != null) foreach (var r in g.GetComponentsInChildren<Renderer>()) if (r.enabled) { r.enabled = false; hid.Add(r); }
             Vector3 f = t.forward; f.y = 0f;
@@ -437,11 +440,11 @@ namespace PSXRacing.EditorTools
                 CrashCost.Reset();
                 int gc = System.GC.CollectionCount(0);
                 var l = new List<double>(); int hit = -1;
-                cam.targetTexture = rt;
+                if (!Blind) cam.targetTexture = rt;
                 for (int i = 0; i < 130; i++)
                 {
                     double t0 = Time.realtimeSinceStartupAsDouble;
-                    cam.Render();
+                    if (!Blind) cam.Render();
                     yield return null;
                     l.Add((Time.realtimeSinceStartupAsDouble - t0) * 1000.0);
                     if (hit < 0 && wreck.at >= 0f) hit = i;

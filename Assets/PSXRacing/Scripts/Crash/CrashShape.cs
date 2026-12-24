@@ -188,7 +188,7 @@ namespace PSXRacing
                 public float j, t;         // its impulse over the last tenth of a second; when last felt
                 public Blow k;
                 public string what;
-                public bool narrow;
+                public bool narrow, wall;
             }
             readonly List<Touch> touches = new List<Touch>();
             Blow ka, kb;
@@ -228,6 +228,7 @@ namespace PSXRacing
                     if (x != t && Vector3.Dot(x.n, t.n) < -0.5f && x.j * Mathf.Exp(-(now - x.t) / Memory) > DentRules.SqueezeFrom * m && (o == null || x.j > o.j)) o = x;
                 var frame = book.BookFrame(out Vector3 centre);
                 t.narrow = DamageModel.IsNarrow(c.collider);
+                t.wall = c.rigidbody == null;
                 t.what = c.collider != null ? c.collider.name : "?";
                 t.k = Read(c, frame, centre, frame.InverseTransformDirection(t.n), t.narrow);
                 if (o == null || !o.k.on) return;
@@ -260,8 +261,8 @@ namespace PSXRacing
                 if (zone == DamageModel.ZUnder) return false;
                 var inc = book.BookOpen(zone, side, corner, now, t.narrow, false, t.what);
                 if (inc == null) return false;
-                // both pushes at once do a hit's work twice over
-                book.BookHit(inc, sq * 1.6f, now);
+                if (t.wall) depth *= DentRules.AgainstWall;
+                book.BookHit(inc, DentRules.DvFor(zone, depth), now);
                 if (inc.band <= 0) return false;
                 return Put(inc, ref k, depth, reach, 1);
             }

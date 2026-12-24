@@ -201,9 +201,18 @@ namespace PSXRacing
         /// <paramref name="held"/> = seconds it has been held.</summary>
         public static float SqueezeDepth(float along, float sq, float held)
         {
-            float max = along > 1.6f ? 0.60f : along > 0.7f ? 0.44f : 0.42f;    // end to end, side to side, roof to floor
-            return Mathf.Clamp(0.050f * (sq - SqueezeFrom) + 0.10f * held, 0f, max);
+            float max = along > 2.6f ? 0.60f : along > 1.5f ? 0.42f : 0.38f;    // end to end, side to side, roof to floor
+            // (the work done on the metal grows with the square of the push it took, the depth with its root: a car's nose
+            // at 13 m/s makes about 0.3 m, a truck goes to the limit)
+            return Mathf.Clamp(0.085f * Mathf.Sqrt(Mathf.Max(0f, sq - SqueezeFrom)) + 0.08f * held, 0f, max);
         }
+        /// <summary>The hit that would have gone as deep, m/s: what a squeeze is booked and priced as. (Its impulse is no
+        /// delta-V: a truck leaning on a car that cannot move passes 40 m/s of its mass through it.)</summary>
+        public static float DvFor(int zone, float depth) =>
+            zone == DamageModel.ZFront || zone == DamageModel.ZRear ? FrontFrom + depth / FrontPerMps
+            : zone == DamageModel.ZRoof ? RoofFrom + depth / RoofPerMps : SideFrom + depth / SidePerMps;
+        /// <summary>The side against a wall: flat and wide, it gives less than the side the other thing came in at.</summary>
+        public const float AgainstWall = 0.72f;
         /// <summary>Under this both pushes together are a bump, not a crush.</summary>
         public const float SqueezeFrom = 1.4f;
     }

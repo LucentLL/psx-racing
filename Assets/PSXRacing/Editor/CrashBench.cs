@@ -389,9 +389,14 @@ namespace PSXRacing.EditorTools
             yield return Crush("end to end: the same on the nose", Vector3.forward, 5f, bodyF);
             // ---- driving on: does anything run?
             var cb = bodyF.GetComponent<CrashBody>();
+            for (int i = 0; i < 50; i++) yield return new WaitForFixedUpdate();
             int sends = CrashBody.Sends;
+            var led0 = resp.Damage;
+            string Shape() => string.Join("; ", led0.incidents.Select(Show));
+            string s0 = Shape();
             for (int i = 0; i < 100; i++) yield return new WaitForFixedUpdate();
-            Check(cb != null && !cb.enabled && CrashBody.Sends == sends, "after the hit: the component is switched off, nothing sent in two seconds");
+            Check(cb != null && !cb.enabled && CrashBody.Sends == sends, $"after the hit: the component is switched off ({cb != null && !cb.enabled}), sent in two seconds: {CrashBody.Sends - sends}" +
+                  (Shape() != s0 ? "; THE SHAPE CHANGED from " + s0 + " TO " + Shape() : "; the shape is the same"));
             // ---- the bank and the next look
             var led = resp.Damage;
             int inc = led.incidents.Count(x => x.dents != null && x.dents.Count > 0);
@@ -445,7 +450,7 @@ namespace PSXRacing.EditorTools
             zNext += 160f;
             car.TeleportTo(at, Quaternion.identity);
             still = true;
-            if (resp.Damage != null) resp.Damage.Flush();
+            if (resp.Damage != null) DamageLedger.FoldNow(resp.Damage);      // (its file is gone before the car is wiped)
             resp.Damage = null; resp.Ledger = null;
             resp.ResetDamage();
             car.faultAccelMult = 1f;
