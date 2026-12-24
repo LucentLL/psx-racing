@@ -43,10 +43,23 @@ namespace PSXRacing.EditorTools
                 }
                 Check(can == n, "the sliders work on every player shell", can + " of " + n);
 
+                int rows = 0, rowsCan = 0;
+                var without = new System.Collections.Generic.SortedSet<string>();
+                foreach (var c in CarCatalog.All)
+                {
+                    if (c == null) continue;
+                    rows++;
+                    if (PaintMix.Can(Paint.DefFor(c))) rowsCan++; else without.Add(CarModelLibrary.KeyFor(c));
+                }
+                Check(rowsCan == rows, "and for every car in the catalogue", rowsCan + " of " + rows + (without.Count > 0 ? ", not on " + string.Join(", ", without) : ""));
+                // the emergency car of a save without a catalogue row stands on the first pack shell: its page stays the old one
+                Check(!PaintMix.Can(CarModelLibrary.Load(CarModelLibrary.Default)) == !CarModelLibrary.OwnerShell(CarModelLibrary.Default),
+                      "a shell without a mask keeps the ready-made colours", CarModelLibrary.Default);
+
                 var s = LifeRules.SeedNewGame("TESTER", 25, LifeRules.DefaultJobIndex);
-                LifeRules.SeedFallbackCar(s);
-                var car = s.ActiveCar;
-                var spec = CarCatalog.Get(car.specId);
+                var spec = System.Linq.Enumerable.First(CarCatalog.All, c => c != null && CarModelLibrary.KeyFor(c) == "coupe_97");
+                var car = CarMarket.MakeOwnedCar(s, spec, 90, 61000f, spec.price);
+                s.cars.Add(car); s.activeCar = car.id;
                 var def = Paint.DefFor(spec);
                 int factory = Paint.FactorySkin(spec, def);
                 s.money = 500000;
