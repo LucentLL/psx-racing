@@ -24,7 +24,8 @@ namespace PSXRacing.EditorTools
             Vector3 f = car.transform.forward; f.y = 0f; f.Normalize();
             Vector3 r = Vector3.Cross(Vector3.up, f), stood = car.transform.position;
             float speed = float.Parse(WeatherLayerShots.Env("PSX_WLCLOUD_SPEED", "45"), I);
-            if (place.EndsWith("i77b"))   // the two pictures that matter most, before anything else
+            if (place.EndsWith("i77b"))   // the pictures that matter most, before anything else
+            {
                 foreach (bool on in new[] { true, false })
                 {
                     VolumetricClouds.Calm = VolumetricClouds.Soft = on; VolumetricClouds.FineEdges = true; rig.on = false;
@@ -32,6 +33,9 @@ namespace PSXRacing.EditorTools
                     for (int k = 0; k < 60; k++) yield return null;
                     yield return At(default, default, 0f, false, () => Shot(place + "_clouds_first_" + (on ? "new" : "old")), 0);
                 }
+                yield return CloudTour(place, f, "overcast_noon,night");
+                RaceHandoff.Picks = new WeatherPicks(2, 1, 0, 0, 0);
+            }
             foreach (var raw in WeatherLayerShots.Env("PSX_WLCLOUD_LOOKS", "old,new").Split(','))
             {
                 string look = raw.Trim(); bool slide8 = place.EndsWith("i77b");
@@ -81,18 +85,19 @@ namespace PSXRacing.EditorTools
                 }
                 rig.on = false;
             }
-            if (place.EndsWith("i77b")) yield return CloudTour(place, f);
+            if (place.EndsWith("i77b")) yield return CloudTour(place, f, "noon,storm_noon,wet_sunset,dawn,afternoon,overcast_sunset");
             VolumetricClouds.Calm = calm0; VolumetricClouds.Soft = soft0; VolumetricClouds.FineEdges = fine0;
         }
 
         /// <summary>Other hours and weathers, old beside new: up the road, and for the wet road from low over it.</summary>
-        IEnumerator CloudTour(string place, Vector3 f)
+        IEnumerator CloudTour(string place, Vector3 f, string ids)
         {
             int hour0 = RaceHandoff.TimeOfDayIndex;
             VolumetricClouds.FineEdges = true;
             foreach (var (id, hour, sky, road) in new[] { ("noon", TimeOfDay.Noon, 1, 0), ("overcast_noon", TimeOfDay.Noon, 2, 0), ("storm_noon", TimeOfDay.Noon, 3, 0), ("night", TimeOfDay.Night, 1, 0),
                          ("wet_sunset", TimeOfDay.Sunset, 1, 2), ("dawn", TimeOfDay.Dawn, 1, 0), ("afternoon", TimeOfDay.Afternoon, 1, 0), ("overcast_sunset", TimeOfDay.Sunset, 2, 0) })
             {
+                if (Array.IndexOf(ids.Split(','), id) < 0) continue;
                 RaceHandoff.TimeOfDayIndex = hour;
                 RaceHandoff.Picks = new WeatherPicks(2, sky, 0, road, road > 0 ? 1 : 0);
                 foreach (bool on in new[] { false, true })
