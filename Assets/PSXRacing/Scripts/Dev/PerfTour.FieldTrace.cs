@@ -568,7 +568,7 @@ namespace PSXRacing
             var pc = mode.player;
             // its input stays on, with nobody at it, as in play: with it off and the brake held the car took reverse against
             // the lever, and StuckRecovery put it back on the middle of the street
-            var cam = Camera.main; var warm = new RenderTexture(640, 344, 32); warm.Create(); apCam = cam; apRT = warm;
+            var cam = Camera.main; var warm = new RenderTexture(640, 344, 32); warm.Create(); BeginView(cam, warm);
             float t0 = Time.realtimeSinceStartup;
             while (Time.realtimeSinceStartup - t0 < 90f)
             {
@@ -585,7 +585,7 @@ namespace PSXRacing
                 SpawnNote(pc, "+" + (k * 2) + " s");
                 if (k % 5 == 0) StartPictures("freeroam" + (k * 2) + "s", new[] { pc });
             }
-            apRT = null; warm.Release();
+            yield return EndView(warm, null);
         }
 
         /// <summary>(STARTSIDE 12-22) Three pictures of the cars where they stand, with no frame between them: the game's own
@@ -625,7 +625,7 @@ namespace PSXRacing
             var outp = cam.GetComponent<PSXCameraOutput>();
             Material blit = outp != null && outp.display != null && outp.display.material != null ? new Material(outp.display.material) : null;
             var tex = new Texture2D(W, H, TextureFormat.RGB24, false);
-            var ct = cam.transform; var wasP = ct.position; var wasR = ct.rotation; float wasF = cam.fieldOfView;
+            var ct = cam.transform; var wasP = ct.position; var wasR = ct.rotation; float wasF = cam.fieldOfView; var wasT = cam.targetTexture;
             for (int v = 0; v < 3; v++)
             {
                 if (v == 1) { var at = mid + head * (lo - 13f) + Vector3.up * 6.5f; ct.SetPositionAndRotation(at, Quaternion.LookRotation(mid + head * Mathf.Min(hi, lo + 24f) - at)); cam.fieldOfView = 55f; }
@@ -635,7 +635,9 @@ namespace PSXRacing
                 PSXPerfTour_Post(tag + "_" + id + "_start_" + (v == 0 ? "game" : v == 1 ? "behind" : "above") + ".png", png, png.Length);
             }
             ct.SetPositionAndRotation(wasP, wasR); cam.fieldOfView = wasF;
-            rt.Release(); screen.Release(); Destroy(tex); if (blit != null) Destroy(blit);
+            // (closing-1224) the camera let go before they are freed (ReadPixels has waited for the card)
+            cam.targetTexture = wasT; LetGo(rt, screen);
+            rt.Release(); screen.Release(); Destroy(rt); Destroy(screen); Destroy(tex); if (blit != null) Destroy(blit);
         }
 
         int raceSeed = -1; float raceScale = 1f;
