@@ -318,6 +318,9 @@ namespace PSXRacing.EditorTools
                     // (a state with a shower is pictured in it: its edge came over here 70 s ago)
                     string first0 = Environment.GetEnvironmentVariable("PSX_SHOWER_FIRST");
                     if (string.IsNullOrEmpty(first0)) Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", "-70");
+                    // (the camera stands at the car first: what is asked of the rain below is asked at the camera)
+                    rig.pos = car.transform.position + Vector3.up * 1.0f; rig.rot = car.transform.rotation; rig.fov = 62f; rig.on = true;
+                    yield return null; yield return null;
                     RaceHandoff.ShowerSeed = 1224;   // (not the scene's own: the same showers would keep their first one's hour)
                     RaceHandoffApplier.RefreshWorld();
                     yield return null; yield return null;
@@ -326,6 +329,12 @@ namespace PSXRacing.EditorTools
                     for (int k = 0; k < 130; k++) yield return null;
                     PSXTexDecode.StampAll();
                     var w = Seasons.Now;
+                    if (ShowersDriver.Active)
+                    {
+                        var pl = ShowersDriver.Plan; Vector3 c0 = car.transform.position;
+                        Say($"  the first shower: {(pl.first ? "laid" : "NONE")} {(pl.firstAt - new Vector2(c0.x, c0.z)).magnitude:0} m from the car for T {pl.firstT:0}, the camera {(Camera.main.transform.position - c0).magnitude:0.0} m from it; rain at the car {ShowersDriver.RainAt(c0):0.00}, covered {ShowersDriver.CoveredAt(c0 + Vector3.up)}");
+                    }
+                    { Vector3 sl = Shader.GetGlobalVector("_PSXLightDir"), sf = car.transform.forward; Say($"     the road's way against the sun's: {Vector3.Angle(new Vector3(sl.x, 0f, sl.z), new Vector3(sf.x, 0f, sf.z)):0} degrees (0 = driving into the light), sun {Mathf.Asin(Mathf.Clamp(sl.normalized.y, -1f, 1f)) * Mathf.Rad2Deg:0} up"); }
                     string tag = place + "_" + id + (sep ? "" : "_OLD");
                     Say($"  {tag}: chosen {WeatherLayerShots.States[si].words}");
                     Say($"     drawn {Seasons.FiveLine(w, Seasons.Current)}; {Seasons.TempLine(w)}; dress {Seasons.DressNames[SeasonDress.AppliedDress]}, ground {Seasons.DressNames[SeasonDress.AppliedGround]}{(SeasonDress.AppliedPatchy ? " + PATCHES (" + PatchySnow.Count + " copies)" : "")}; " +
@@ -333,7 +342,7 @@ namespace PSXRacing.EditorTools
                     foreach (var v in WeatherLayerShots.Env("PSX_WLSHOTS_VIEWS", "chase,driver").Split(','))
                     {
                         bool chase = v.Trim() == "chase";
-                        Vector3 f = car.transform.forward; f.y = 0f; f.Normalize(); Vector3 r = Vector3.Cross(Vector3.up, f);
+                        Vector3 f = car.transform.forward; f.y = 0f; f.Normalize(); if (v.Trim() == "back") f = -f; Vector3 r = Vector3.Cross(Vector3.up, f);
                         Vector3 eye = car.transform.position + Vector3.up * 1.0f - r * 0.37f + f * 0.2f;
                         var hidden = new List<Renderer>();
                         yield return At(eye, Quaternion.LookRotation(f * 20f + r * 3f - Vector3.up * 1.0f), chase ? 0f : 62f, !chase, () =>
@@ -357,7 +366,7 @@ namespace PSXRacing.EditorTools
         /// <summary>A seed with which the first half minute of the way is dry and in the sun: the shower that comes is the first.</summary>
         uint DrySeed(TrackPath path)
         {
-            var cells = new Showers.Cell[256]; var p = ShowersDriver.Plan; p.first = false; uint seed = 1; float best = 1e9f, t0 = ShowersDriver.T;
+            var cells = new Showers.Cell[256]; var p = ShowersDriver.Plan; uint seed = 1; float best = 1e9f, t0 = ShowersDriver.T;
             int i = path.NearestIndex(car.transform.position); float pace = 29f / path.spacing;
             for (uint s = 2; s < 3000 && best > 0.01f; s++)
             {
@@ -369,6 +378,12 @@ namespace PSXRacing.EditorTools
                     Showers.WetAt(p, cells, n, o, t, out float road, out _); bad += road;
                     for (int c = 0; c < n && k < 2; c++)
                         bad += Showers.CloudEnv(cells[c], t) * Mathf.Clamp01(1.3f - (cells[c].at + p.v * (t - cells[c].t0) - o - p.shadow).magnitude / Showers.CloudRadius(cells[c].r)) * 2f;
+                }
+                // (the first shower wets the road it comes over on its way here, too; and out of it the road is to be dry again)
+                {
+                    var q = path.GetPoint(i + Mathf.RoundToInt(pace * 310f)); float t = t0 + 310f;
+                    n = Showers.Gather(p, new Vector2(q.x, q.z), 4000f, t - p.groundDry, t + 5f, cells);
+                    Showers.WetAt(p, cells, n, new Vector2(q.x, q.z), t, out float road, out _); bad += 0.5f * road;
                 }
                 if (bad < best) { best = bad; seed = s; }
             }

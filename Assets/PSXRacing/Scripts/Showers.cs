@@ -174,7 +174,9 @@ namespace PSXRacing
             a.cloudBase = 1350f;
             a.shade = w.sky < SkyKind.Overcast ? CloudTakes : 0f;
             a.shadow = new Vector2(toSun.x, toSun.z) * (a.cloudBase / Math.Max(up, 0.3f));
-            if (a.shadow.magnitude > 3000f) a.shadow *= 3000f / a.shadow.magnitude;
+            // (by the book a two o'clock sun in the fall lays it 1.7 km beside its rain: it poured for a minute in full sun and stayed
+            // dark for a minute and a half after the rain was over. It stays by its rain: a sun shower is a matter of seconds)
+            if (a.shadow.magnitude > ShadowAsideM) a.shadow *= ShadowAsideM / a.shadow.magnitude;
             return a;
         }
 
@@ -189,7 +191,9 @@ namespace PSXRacing
         /// <summary>One cell may be born in every square this wide of the air that drifts, every so many seconds.</summary>
         const float LatticeM = 2200f, LatticeS = 360f;
         /// <summary>A cell's rain comes and goes over this long; its cloud stands this long before and after it.</summary>
-        public const float RainEdgeS = 60f, CloudEarlyS = 150f;
+        public const float RainEdgeS = 60f, CloudEarlyS = 150f, CloudLateS = 90f;
+        /// <summary>A cloud's shadow falls at most this far beside its rain (m).</summary>
+        public const float ShadowAsideM = 350f;
         /// <summary>The way of the car is known in three pieces of this many seconds.</summary>
         public const float WayS = 110f;
         /// <summary>The cloud over a cell of radius r is this wide.</summary>
@@ -301,7 +305,7 @@ namespace PSXRacing
             return Smooth(x);
         }
         /// <summary>...and its cloud, which stood before and stays a while after.</summary>
-        public static float CloudEnv(in Cell c, float t) => Smooth(Math.Min(t - (c.t0 - CloudEarlyS), c.t0 + c.life + CloudEarlyS - t) / CloudEarlyS);
+        public static float CloudEnv(in Cell c, float t) => Smooth(Math.Min((t - c.t0 + CloudEarlyS) / CloudEarlyS, (c.t0 + c.life + CloudLateS - t) / CloudLateS));
 
         static float Smooth(float x) { x = Clamp(x, 0f, 1f); return x * x * (3f - 2f * x); }
 
