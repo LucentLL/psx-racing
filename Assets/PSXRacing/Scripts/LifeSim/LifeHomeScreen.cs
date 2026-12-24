@@ -2187,6 +2187,10 @@ namespace PSXRacing.LifeSim
                 LifeSimManager.Save();
             }
             SeedCalendar();
+            // (cars bought and offered before 12-24 carry their maker twice)
+            foreach (var c in S.cars) c.displayName = CarCatalog.OneMaker(c.displayName);
+            foreach (var lot in new[] { S.newspaper, S.dealerLot })
+                if (lot != null) foreach (var l in lot) if (l != null) l.displayName = CarCatalog.OneMaker(l.displayName);
             float top = -14f;
 
             // PARKED IN TOWN, reading a page. The way back sits above the whole
@@ -2924,7 +2928,7 @@ namespace PSXRacing.LifeSim
             }
             if (day > S.day + LifeRules.BookingHorizonDays)
             {
-                Hint("Too far out — the diary reaches " + LifeRules.BookingHorizonDays + " days.",
+                Hint("Too far out — the calendar reaches " + LifeRules.BookingHorizonDays + " days.",
                      ref y, x, w);
                 return;
             }
@@ -6908,7 +6912,7 @@ namespace PSXRacing.LifeSim
             if (def == null || def.SkinCount == 0)
             {
                 MenuKit.Label(body, "This shell came with one finish and no book of " +
-                    "colours. Nothing to spray.", 16, new Vector2(0.5f, 1f),
+                    "colors. Nothing to spray.", 16, new Vector2(0.5f, 1f),
                     new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Dim, 820f);
                 y -= 44f;
                 ExitRow(ref y, "BACK TO THE CAR", () => { tab = "carmenu"; Rebuild(); });
@@ -7632,7 +7636,7 @@ namespace PSXRacing.LifeSim
             {
                 // The venue and the hour are the diary's and are not asked
                 // again; the TRAFFIC can still be changed here, into the diary.
-                var diary = MenuKit.Label(body, "IN THE DIARY — " + LifeRules.DateLabel(S.day) + "  ·  " +
+                var diary = MenuKit.Label(body, "ON THE CALENDAR — " + LifeRules.DateLabel(S.day) + "  ·  " +
                         LifeRules.SlotNames[bookedNow.slot], MenuKit.Tiny, new Vector2(0.5f, 1f),
                     new Vector2(tx, y), TextAnchor.MiddleLeft, MenuKit.Good, tw, height: 26f, bold: true);
                 MenuKit.FitOneLine(diary, tw);
@@ -8363,6 +8367,7 @@ namespace PSXRacing.LifeSim
                 LifeRules.lastEngineJobDone = null;
             }
             if (statusText != null) Destroy(statusText.transform.parent.gameObject);
+            if (PcDeskOn && tab == "computer") { PcNotice(msg); return; }   // desktop-1224: a message box of the desk's own
             // THE HOUSE MENU's phone keeps HANG UP and BACK TO THE WEB PAGE at the
             // page's foot (round COMPUTER 2): the toast stands in the header there,
             // clear of every control. And a toast never takes a click, on any page.

@@ -67,7 +67,7 @@ namespace PSXRacing.LifeSim
             b.gameObject.name = name;
             var edge = b.transform.Find("Edge");
             if (edge != null) edge.gameObject.SetActive(false);
-            float ic = Pix16(h - 4f), l = -w * 0.5f;
+            float ic = Pix16(h - 2f), l = -w * 0.5f;
             PixImage(b.transform, "sheet16", l + 5f, -(h - ic) * 0.5f, ic);
             string day = PcDayWord(p.day);
             float dw = Mathf.Ceil(EvTextW(day, 20, false)) + 4f, tw = w - ic - 14f - dw - 14f;
@@ -103,11 +103,11 @@ namespace PSXRacing.LifeSim
             Row("Registered to " + (string.IsNullOrEmpty(S.playerName) ? "the owner" : S.playerName), false, PcInk);
             Row("300 MHz, 64 MB memory", false, PcInk);
             Row("Modem 28,800 bps", false, PcInk);
-            Row(PcOnline ? "LOL: on line" : "LOL: not connected", false, PcOnline ? (PcNight ? LotNewInkNight : LotNewInk) : PcDim);
+            Row(PcOnline ? "LOL: online" : "LOL: not connected", false, PcOnline ? (PcNight ? LotNewInkNight : LotNewInk) : PcDim);
 
             // ---- the look ----
             float dx = x + half + G, dy = y;
-            PcText("COLOURS", 20, dx, dy, half, 24f, PcInk, bold: true);
+            PcText("COLORS", 20, dx, dy, half, 24f, PcInk, bold: true);
             dy -= 25f;
             float bh = pcCompact ? 38f : 40f, bw = (half - 6f) * 0.5f;
             void Look(string label, bool on, float lx, string name, System.Action act)

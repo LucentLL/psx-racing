@@ -145,7 +145,7 @@ namespace PSXRacing.LifeSim
             }
             // the north mark: an arrow and a clean N (no outline: the menu's black outline made it a blot)
             // beside the map's frame, outside it (r3: in a corner it sat on the route's end)
-            var north = MenuKit.Label(frame, "N", 20, new Vector2(1f, 1f), new Vector2(14f, -30f), TextAnchor.MiddleCenter, Ink, 24f, height: 24f, bold: true);
+            var north = MenuKit.Label(frame, "N", 20, new Vector2(1f, 1f), new Vector2(26f, -28f), TextAnchor.MiddleCenter, Ink, 24f, height: 24f, bold: true);
             north.rectTransform.pivot = new Vector2(1f, 1f);
             var nol = north.GetComponent<Outline>();
             if (nol != null) nol.enabled = false;

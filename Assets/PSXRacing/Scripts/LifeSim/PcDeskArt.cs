@@ -146,7 +146,7 @@ namespace PSXRacing.LifeSim
 
         // ---------------- wallpapers ----------------
 
-        public static readonly string[] Papers = { "PLAIN", "BRICKS", "FLAGS", "ASPHALT" };
+        public static readonly string[] Papers = { "PLAIN", "BRICK", "FLAGS", "ROAD" };
 
         /// <summary>A wallpaper's tile, 16 x 16, white with darker marks: tinted by the desk's own colour. Null for PLAIN.</summary>
         public static Texture2D Paper(int which)

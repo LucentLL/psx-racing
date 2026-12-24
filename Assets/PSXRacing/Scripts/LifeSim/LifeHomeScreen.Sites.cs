@@ -667,20 +667,20 @@ namespace PSXRacing.LifeSim
                     void Fact(string k, string v)
                     {
                         if (!narrow) { FactRow(k, v); return; }
-                        T(k, 18, fx, fy, fw, 22f, soft); fy -= 21f;
+                        T(k, 18, fx, fy, fw, 20f, soft); fy -= 20f;
                         var para = MenuKit.Para(sheet, v, 20, new Vector2(0f, 1f), new Vector2(fx, fy), out float used, TextAnchor.UpperLeft, ink, fw, true);
                         var pol = para.GetComponent<Outline>();
                         if (pol != null) pol.enabled = false;
-                        fy -= used + 7f;
+                        fy -= used + 4f;
                     }
                     void FactRow(string k, string v) { T(k, 18, fx, fy, 190f, 32f, soft); T(v, 22, fx + 194f, fy, fw - 194f, 32f, ink, bold: true); fy -= 42f; }
                     Fact("ROUTE", def.name.ToUpperInvariant() + "  -  " + RouteGeo.KindOf(def));
                     float km = def.LengthM / 1000f;
                     Fact("LENGTH", km > 0f ? (km * 0.621371f).ToString("0.0") + " MI  (" + km.ToString("0.0") + " KM)" + (def.loop && def.laps > 1 ? ", " + def.laps + " LAPS" : "") : "NOT MEASURED");
-                    Fact("CHECKPOINTS", cpCount > 0 ? cpCount + ", NUMBERED - ANY ROUTE BETWEEN" : "NONE - FOLLOW THE ROUTE");
-                    Fact("START / FINISH", def.loop ? "THE BLACK SQUARE, BOTH" : "BLACK SQUARE START, CHEQUERED FINISH");
+                    Fact("CHECKPOINTS", cpCount > 0 ? cpCount + (narrow ? ", ANY ROUTE BETWEEN" : ", NUMBERED - ANY ROUTE BETWEEN") : narrow ? "FOLLOW THE ROUTE" : "NONE - FOLLOW THE ROUTE");
+                    Fact("START / FINISH", def.loop ? (narrow ? "BLACK SQUARE" : "THE BLACK SQUARE, BOTH") : narrow ? "SQUARE / CHECKERS" : "BLACK SQUARE START, CHECKERED FINISH");
                     Fact("DATE", Events.WhenLine(ev, p.edition, p.race).ToUpperInvariant());
-                    Fact("ENTRY", MenuKit.Money(ev.fee) + " (PAID)" + (ev.street ? ", STREET, TRAFFIC ON" : ", SANCTIONED, ROADS CLOSED"));
+                    Fact("ENTRY", MenuKit.Money(ev.fee) + " (PAID)" + (narrow ? "" : ev.street ? ", STREET, TRAFFIC ON" : ", SANCTIONED, ROADS CLOSED"));
                 }
             }
             else

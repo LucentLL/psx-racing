@@ -178,7 +178,7 @@ namespace PSXRacing.LifeSim
                 run = () => { pcStart = false; pcStartSub = ""; calView = CalView.Week; calWeekDay = S.day; tab = "main"; Rebuild(); },
             });
             // LOL: the connect moment (once a session), then the map.
-            list.Add(new PcProgram { id = "lol", label = PcOnline ? "LOL  (ON LINE)" : "LOL  (CONNECT)", run = PcGoMap });
+            list.Add(new PcProgram { id = "lol", label = PcOnline ? "LOL  (ONLINE)" : "LOL  (CONNECT)", run = PcGoMap });
             return list;
         }
 
@@ -308,7 +308,7 @@ namespace PSXRacing.LifeSim
                     break;
                 case "settings":
                     title = "SETTINGS";
-                    items.Add(new PcMenuItem("Btn_start_light", (PcNight ? "( )" : "(X)") + "  LIGHT THEME - 1990s GREY", () => { PcNight = false; Rebuild(); }));
+                    items.Add(new PcMenuItem("Btn_start_light", (PcNight ? "( )" : "(X)") + "  LIGHT THEME - 1990s GRAY", () => { PcNight = false; Rebuild(); }));
                     items.Add(new PcMenuItem("Btn_start_dark", (PcNight ? "(X)" : "( )") + "  DARK THEME", () => { PcNight = true; Rebuild(); }));
                     break;
                 default:

@@ -111,6 +111,7 @@ namespace PSXRacing.EditorTools
             foreach (Transform t in body) if (t.gameObject.activeInHierarchy && t.name.StartsWith("PcWin_")) l.Add(t.name.Substring(6));
             return string.Join(" ", l.ToArray());
         }
+        static string Dash(string s) => s.Replace('\u2014', '-');   // (the menu's type prints a long dash as a short one)
         static bool TextUp(Func<string, bool> test) => FindObjectsByType<Text>().Any(t => t.isActiveAndEnabled && t.text != null && test(t.text));
 
         IEnumerator Press(GamepadButton b)
@@ -122,18 +123,33 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>The cursor walked to a control with the cross, as a player would: the presses it took, or -1.</summary>
+        /// <summary>The shortest way over the links the page gives its controls, then the real presses along it.</summary>
         IEnumerator PadTo(string name, Action<int> done)
         {
             int n = 0;
-            foreach (var dir in new[] { GamepadButton.DpadDown, GamepadButton.DpadRight, GamepadButton.DpadUp, GamepadButton.DpadLeft, GamepadButton.DpadDown, GamepadButton.DpadRight })
-                for (int i = 0; i < 24; i++)
+            for (int tries = 0; tries < 3; tries++)
+            {
+                if (Sel() == name) { done(n); yield break; }
+                var from = EventSystem.current.currentSelectedGameObject != null ? EventSystem.current.currentSelectedGameObject.GetComponent<Selectable>() : null;
+                if (from == null) { yield return Press(GamepadButton.DpadDown); n++; continue; }
+                var came = new Dictionary<Selectable, (Selectable at, GamepadButton by)> { [from] = (null, default) };
+                var line = new Queue<Selectable>(); line.Enqueue(from);
+                Selectable goal = null;
+                while (line.Count > 0 && goal == null)
                 {
-                    if (Sel() == name) { done(n); yield break; }
-                    string was = Sel();
-                    yield return Press(dir);
-                    n++;
-                    if (Sel() == was) break;
+                    var s = line.Dequeue();
+                    foreach (var (to, by) in new[] { (s.FindSelectableOnUp(), GamepadButton.DpadUp), (s.FindSelectableOnDown(), GamepadButton.DpadDown), (s.FindSelectableOnLeft(), GamepadButton.DpadLeft), (s.FindSelectableOnRight(), GamepadButton.DpadRight) })
+                    {
+                        if (to == null || came.ContainsKey(to) || !to.IsActive() || !to.IsInteractable()) continue;
+                        came[to] = (s, by); line.Enqueue(to);
+                        if (to.name == name) { goal = to; break; }
+                    }
                 }
+                if (goal == null) break;
+                var way = new List<GamepadButton>();
+                for (var s = goal; came[s].at != null; s = came[s].at) way.Insert(0, came[s].by);
+                foreach (var by in way) { yield return Press(by); n++; }
+            }
             done(Sel() == name ? n : -1);
         }
 
@@ -264,7 +280,8 @@ namespace PSXRacing.EditorTools
                 rt.Release();
                 Destroy(rt);
             }
-            stage.RenderNow();
+            // (no render here without a target of its own: a batch editor has no window to draw to and dies in the driver)
+            Canvas.ForceUpdateCanvases();
             DeskShots.Check(screen, name);
         }
 
@@ -336,14 +353,14 @@ namespace PSXRacing.EditorTools
             yield return Frames(4);
             string id = next.StartsWith("Btn_trk_") ? next.Substring(8) : "";
             int picked = TrackCatalog.IndexOf(id);
-            Ok(picked >= 0 && TextUp(t => t == "Picture:  " + TrackCatalog.At(picked).name), "A: its picture and its shape", id);
+            Ok(picked >= 0 && TextUp(t => Dash(t) == "Picture:  " + Dash(TrackCatalog.At(picked).name)), "A: its picture and its shape", id);
             Ok(S.trackIndex == index0, "looking at a road changes nothing in the career");
             Ok(Sel() == next, "the cursor stays on the road", Sel());
-            for (int k = 0; k < 5; k++)
+            foreach (int k in new[] { 1, 2, 3, 4, 0 })   // (the kind that is open is no stop of the pad)
             {
                 navFrom = Sel();
                 yield return PadPress("Btn_trkkind_" + k);
-                int rows = FindObjectsByType<Button>().Count(b => b.name.StartsWith("Btn_trk_") && TrackCatalog.IndexOf(b.name.Substring(8)) >= 0);
+                int rows = FindObjectsByType<Button>().Count(b => b.name.StartsWith("Btn_trk_") && TrackCatalog.At(TrackCatalog.IndexOf(b.name.Substring(8))).id == b.name.Substring(8));
                 DeskShots.Say("        kind " + k + ": " + rows + " roads");
                 Ok(rows > 0 || k == 2, "kind " + k + " has roads", rows);
             }
@@ -517,7 +534,7 @@ namespace PSXRacing.EditorTools
             Ok(Up().EndsWith("trk:list"), "a tap on Track Files", Up());
             yield return Tap(OnGlass("trk:list", "Btn_trkkind_3", 0.5f));
             yield return Tap(OnGlass("trk:list", "Btn_trk_UptownLoop", 0.5f));
-            Ok(TextUp(t => t == "Picture:  " + TrackCatalog.At(TrackCatalog.IndexOf("UptownLoop")).name), "a tap on CITY and on a road: its picture");
+            Ok(TextUp(t => Dash(t) == "Picture:  " + Dash(TrackCatalog.At(TrackCatalog.IndexOf("UptownLoop")).name)), "a tap on CITY and on a road: its picture");
             Picture(stage, "play_tracks_tapped");
             float yaw0 = (float)typeof(LifeHomeScreen).GetField("trkYaw", Inst | BindingFlags.Static).GetValue(null);
             yield return PointerDrag(true, OnGlass("trk:map", "TrkShape", 0.2f), OnGlass("trk:map", "TrkShape", 0.8f));

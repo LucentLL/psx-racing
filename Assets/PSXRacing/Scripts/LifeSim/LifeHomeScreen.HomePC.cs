@@ -575,7 +575,7 @@ namespace PSXRacing.LifeSim
             MenuKit.FitOneLine(PcText("Charlotte, N.C.  ·  28,800 bps", 20, x0 + 116f, y - 26f, cw - 116f, 24f, PcDim), cw - 116f);
             y -= 62f;
 
-            string[] steps = { "1  DIALLING", "2  HANDSHAKE", "3  ON LINE" };
+            string[] steps = { "1  DIALING", "2  HANDSHAKE", "3  ONLINE" };
             float gap = 10f, bw = (cw - gap * 2f) / 3f, bh = Mathf.Clamp(h - 250f, 40f, 70f);
             for (int i = 0; i < 3; i++)
             {
@@ -586,7 +586,7 @@ namespace PSXRacing.LifeSim
                     TextAnchor.MiddleCenter, lit), bw - 8f);
             }
             y -= bh + 12f;
-            string status = pcDialStep <= 0 ? "Dialling 555-0100"
+            string status = pcDialStep <= 0 ? "Dialing 555-0100"
                 : pcDialStep == 1 ? "The modem is talking"
                 : "Password saved. Signing on";
             MenuKit.FitOneLine(PcText(status, 20, x0, y, cw, 26f, PcInk), cw);
@@ -826,7 +826,7 @@ namespace PSXRacing.LifeSim
             y -= 28f;
             PcTable(ref y, px, pw, new[] { "JOB", "CAR", "READY" }, new[] { 0.42f, 0.30f, 0.28f },
                 jobs, new Color(0.45f, 0.10f, 0.55f, 1f), "Nothing of yours is in the booth.");
-            PcPara("The colours and the price depend on the car. Call for the paint desk.", 20, px, ref y, pw, PcInk);
+            PcPara("The colors and the price depend on the car. Call for the paint desk.", 20, px, ref y, pw, PcInk);
         }
 
         void SiteClub(ref float y, float px, float pw, ClubDef c)
@@ -1110,9 +1110,9 @@ namespace PSXRacing.LifeSim
                 case PlaceKind.Paint:
                 {
                     o.Add(new PhoneOption("HOW MUCH FOR A RESPRAY?", () =>
-                        PhoneSay("\"It depends on the car and the colour. The chart is at the counter, and so is the till: drive in, or take a cab (" + cab + ").\"")));
+                        PhoneSay("\"It depends on the car and the color. The chart is at the counter, and so is the till: drive in, or take a cab (" + cab + ").\"")));
                     o.Add(new PhoneOption("DO I NEED TO BOOK THE BOOTH?", () =>
-                        PhoneSay("\"No. Bring the car in, or have it towed in, and pick the colour at the counter. It is back the next morning.\"")));
+                        PhoneSay("\"No. Bring the car in, or have it towed in, and pick the color at the counter. It is back the next morning.\"")));
                     break;
                 }
                 case PlaceKind.Paper:
@@ -1404,7 +1404,7 @@ namespace PSXRacing.LifeSim
             y -= 28f;
             PcTable(ref y, px, pw, new[] { "CAR", "WHERE", "STATE" }, new[] { 0.52f, 0.26f, 0.22f }, mine,
                 new Color(0.62f, 0.24f, 0.04f, 1f), "No car on file.");
-            PcPara("To a shop, or home from one: the hook-up, paid to the driver when the truck comes. On full cover? Ring your insurer first.", 20, px, ref y, pw, PcInk);
+            PcPara("To a shop, or home from one: the hook-up, paid to the driver when the truck comes. On full coverage? Call your insurer first.", 20, px, ref y, pw, PcInk);
         }
 
         /// <summary>The insurer's web page (v32): the roadside cover, plainly.</summary>
@@ -1412,7 +1412,7 @@ namespace PSXRacing.LifeSim
         {
             var rows = new List<string[]>
             {
-                new[] { "FULL COVER", "a tow or fuel brought, free, " + HomeCalls.RoadsideFreePerMonth + " a month" },
+                new[] { "FULL COVERAGE", "a tow or fuel brought, free, " + HomeCalls.RoadsideFreePerMonth + " a month" },
                 new[] { "LIABILITY " + Insurance.MinimumLimits, "no roadside help" },
             };
             PcTable(ref y, px, pw, new[] { "POLICY", "ROADSIDE" }, new[] { 0.40f, 0.60f }, rows, new Color(0.10f, 0.20f, 0.42f, 1f), "");

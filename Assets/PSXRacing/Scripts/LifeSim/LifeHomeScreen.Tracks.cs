@@ -156,9 +156,9 @@ namespace PSXRacing.LifeSim
                 switch (k.key)
                 {
                     case "trk:pic": Put(li, dt - 2f, split - li + 5f, picH); break;
-                    case "trk:list": Put(li + 6f, dt - picH - 6f, split - li - 6f, Mathf.Min(376f, dh - picH - 6f)); break;
+                    case "trk:list": Put(li + 6f, dt - picH - 1f, split - li - 6f, Mathf.Min(436f, dh - picH - 1f)); break;   // (edge to edge: nothing of the desk in a hair's gap)
                     case "trk:map": Put(split, dt - 30f, r - split - 2f, dh * 0.5f - 24f); break;
-                    default: Put(split + 4f, dt - dh * 0.5f - 24f, r - split - 8f, 296f); break;
+                    default: Put(split + 4f, dt - dh * 0.5f - 24f, r - split - 8f, 234f); break;   // (the Scrap Bin stays in view under it)
                 }
                 return;
             }
@@ -219,7 +219,7 @@ namespace PSXRacing.LifeSim
                 var b = PcButton("", cx, y, tw, TabH, on ? null : (UnityEngine.Events.UnityAction)(() => { trkTab = kind; focusAfterRebuild = "trkkind_" + kind; Rebuild(); }), 20,
                     on ? new Color(1f, 0.86f, 0.30f, 1f) : (Color?)null);
                 b.gameObject.name = "Btn_trkkind_" + i;
-                FitNoCut(PcText(TrkKinds[i].label, 20, -tw * 0.5f + 2f, 0f, tw - 4f, TabH, on ? PcOnBright : PcInk, TextAnchor.MiddleCenter, true, b.transform), tw - 4f);
+                FitNoCut(PcText(TrkKinds[i].label, 20, -tw * 0.5f + 2f, 0f, tw - 4f, TabH, on ? PcOnBright : PcInk, TextAnchor.MiddleCenter, true, b.transform), tw - 10f);
                 if (on) PcChosen(b);
                 cx += tw + G;
             }
@@ -488,14 +488,14 @@ namespace PSXRacing.LifeSim
                 PcStepper("Btn_trk_traffic", "TRAFFIC", has ? TrafficLevels.Name(traffic) : "ROAD CLOSED", x + half + 5f, y, half, sh,
                     has ? () => { raceTrafficPick = TrafficLevels.Step(traffic); Rebuild(); } : null);
                 bool raced = LifeRules.RacedToday(S), can = !raced && LifeRules.CanBookAt(S, S.day, S.slotIndex);
-                PcButton(can ? "WRITE IT IN THE DIARY" : raced ? "RACED TODAY, BACK TOMORROW" : "THIS BLOCK IS TAKEN", x, by, w, bh, can ? (UnityEngine.Events.UnityAction)(() =>
+                PcButton(can ? "PUT IT ON THE CALENDAR" : raced ? "RACED TODAY, BACK TOMORROW" : "THIS BLOCK IS TAKEN", x, by, w, bh, can ? (UnityEngine.Events.UnityAction)(() =>
                 {
                     S.trackIndex = venue;
                     LifeRules.Book(S, S.day, S.slotIndex, venue, false, hour, carry);
                     LifeSimManager.Save();
                     focusAfterRebuild = "trk_go";
                     Rebuild();
-                    Toast("in the diary for this block");
+                    Toast("on the calendar for this block");
                 }) : null, 20, can ? new Color(1f, 0.86f, 0.30f, 1f) : (Color?)null, can ? PcOnBright : (Color?)null).gameObject.name = "Btn_trk_book";
                 return;
             }
@@ -503,15 +503,15 @@ namespace PSXRacing.LifeSim
             var due = PcRect(body, "TrkDue", x, y, w, sh, PcField);
             PcBevel(due, false);
             float dy = (sh - 44f) * 0.5f;
-            FitNoCut(PcText("IN THE DIARY NOW, " + TimeOfDay.Label(LifeRules.BookingHour(bookedNow)), 20, x + 8f, y - dy, w - 16f, 22f, PcDim), w - 16f);
+            FitNoCut(PcText("ON THE CALENDAR, " + TimeOfDay.Label(LifeRules.BookingHour(bookedNow)), 20, x + 8f, y - dy, w - 16f, 22f, PcDim), w - 16f);
             FitNoCut(PcText(TrackCatalog.At(bookedNow.trackIndex).name, 20, x + 8f, y - dy - 22f, w - 16f, 22f, PcInk, bold: true), w - 16f);
             PcButton("GO RACE IT", x, by, half, bh, () => { tab = "prerace"; Rebuild(); }, 20, new Color(1f, 0.86f, 0.30f, 1f), PcOnBright).gameObject.name = "Btn_trk_go";
-            PcButton("STRIKE IT OUT", x + half + 5f, by, half, bh, () =>
+            PcButton("CANCEL IT", x + half + 5f, by, half, bh, () =>
             {
                 LifeRules.Unbook(S, S.day);
                 LifeSimManager.Save();
                 Rebuild();
-                Toast("struck out of the diary");
+                Toast("off the calendar");
             }).gameObject.name = "Btn_trk_strike";
         }
 

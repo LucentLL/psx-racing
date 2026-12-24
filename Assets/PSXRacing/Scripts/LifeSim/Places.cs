@@ -458,7 +458,7 @@ namespace PSXRacing.LifeSim
                 var list = new List<Place>
                 {
                     new Place { id = "herald", kind = PlaceKind.Paper, name = "THE CHARLOTTE HERALD", site = "herald",
-                        blurb = "The paper, on line: classifieds, motoring, sport and the weather.",
+                        blurb = "The paper, online: classifieds, motoring, sport and the weather.",
                         at = new Vector2(0.50f, 0.52f), isPublic = true },
                     new Place { id = "dealer", kind = PlaceKind.Dealer, name = CarWhere.DealerName, site = "crestline-motors",
                         blurb = "New and used. Test drives with the salesman riding along.",
@@ -483,7 +483,7 @@ namespace PSXRacing.LifeSim
                         at = new Vector2(0.66f, 0.50f), isPublic = true },
                     // v32: the insurer's line (roadside cover: HomeCalls.RoadsideFreePerMonth).
                     new Place { id = "insurer", kind = PlaceKind.Insurer, name = HomeCalls.InsurerName, site = "crown-state-mutual",
-                        blurb = "Car insurance. Policy holders with full cover: a tow or fuel brought, free, " +
+                        blurb = "Car insurance. Policyholders with full coverage: a tow or fuel brought, free, " +
                                 HomeCalls.RoadsideFreePerMonth + " times a month.",
                         at = new Vector2(0.08f, 0.52f), isPublic = true },
                 };

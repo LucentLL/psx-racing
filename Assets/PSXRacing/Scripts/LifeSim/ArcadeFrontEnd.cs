@@ -202,7 +202,7 @@ namespace PSXRacing.LifeSim
                 MenuKit.Dim, w, height: 26f);
             MenuKit.FitOneLine(stats, w);
             ry -= 30f;
-            var paint = MenuKit.Label(body, "COLOUR  " + SkinLabel(spec), MenuKit.Tiny, new Vector2(0.5f, 1f),
+            var paint = MenuKit.Label(body, "COLOR  " + SkinLabel(spec), MenuKit.Tiny, new Vector2(0.5f, 1f),
                 new Vector2(rx, ry), TextAnchor.MiddleLeft, MenuKit.Dim, w, height: 26f);
             MenuKit.FitOneLine(paint, w);
             ry -= 40f;
@@ -569,7 +569,7 @@ namespace PSXRacing.LifeSim
             ry -= 6f;
 
             int n = def != null ? def.SkinCount : 0;
-            Section(ref ry, rx, w, n <= 1 ? "COLOUR  ·  THE ONE IT COMES IN" : "COLOUR  ·  " + n + " TO PICK FROM");
+            Section(ref ry, rx, w, n <= 1 ? "COLOR  ·  THE ONE IT COMES IN" : "COLOR  ·  " + n + " TO PICK FROM");
             if (n > 0)
             {
                 int cols = Mathf.Clamp(Mathf.FloorToInt((w + 8f) / 64f), 3, 8);
@@ -647,7 +647,7 @@ namespace PSXRacing.LifeSim
                 () => ArcadeMode.Manual = !ArcadeMode.Manual);
             Option(ref y, x, w, "DRIVING AIDS:  " + ArcadeMode.AidNames[ArcadeMode.Aids], "opt_aids",
                 () => ArcadeMode.Aids = (ArcadeMode.Aids + 1) % ArcadeMode.AidNames.Length);
-            Option(ref y, x, w, "TYRES:  " + ArcadeMode.TyreNames[ArcadeMode.Tyres], "opt_tyres",
+            Option(ref y, x, w, "TIRES:  " + ArcadeMode.TyreNames[ArcadeMode.Tyres], "opt_tyres",
                 () => ArcadeMode.Tyres = (ArcadeMode.Tyres + 1) % ArcadeMode.TyreNames.Length);
             // The same DAMAGE as OPTIONS > GAMEPLAY (ArcadeDamage), here too:
             // this is the page a race is set up on.
@@ -678,7 +678,7 @@ namespace PSXRacing.LifeSim
                 Launch, 22, GoBg), "start");
             y -= 66f;
             MenuKit.Para(body, "Aids: how much the car helps you catch a slide - there is no ABS. " +
-                "Tyres: grip over stock, up to a fifth more. Pressing a shift key takes the automatic to manual; M hands it back.",
+                "Tires: grip over stock, up to a fifth more. Pressing a shift key takes the automatic to manual; M hands it back.",
                 MenuKit.MinLabelSize, new Vector2(0.5f, 1f), new Vector2(x, y), out _, TextAnchor.UpperLeft, MenuKit.Dim, w);
         }
 
@@ -918,7 +918,7 @@ namespace PSXRacing.LifeSim
                     if (System.Array.IndexOf(ColourWords, w) >= 0) words.Add(w == "gray" ? "grey" : w);
                 if (words.Count > 0) return string.Join(" ", words).ToUpperInvariant();
             }
-            return n <= 1 ? "FACTORY COLOUR" : "COLOUR " + (Mathf.Clamp(skin, 0, n - 1) + 1) + " OF " + n;
+            return n <= 1 ? "FACTORY COLOR" : "COLOR " + (Mathf.Clamp(skin, 0, n - 1) + 1) + " OF " + n;
         }
 
         static int Hour => Mathf.Clamp(PlayerPrefs.GetInt(PrefHour, 3), 0, TimeOfDay.Count - 1);

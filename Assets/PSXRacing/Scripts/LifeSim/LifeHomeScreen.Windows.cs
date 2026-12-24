@@ -294,13 +294,13 @@ namespace PSXRacing.LifeSim
             PcStore(asked);
             asked.key = pcWinKey;
 
+            foreach (var k in pcWins) { k.root = null; if (k.w <= 0f) PcPlace(k); }   // (before the task bar: it prints their names)
             PcDeskChrome();
             var page = body;
             pcIconRoot = PcLayer("PcDesk");
             body = pcIconRoot;
             try { PcDeskFloor(H); } finally { body = page; }
 
-            foreach (var k in pcWins) { k.root = null; if (k.w <= 0f) PcPlace(k); }
             for (int i = 0; i < pcWins.Count; i++)
             {
                 var k = pcWins[i];
@@ -333,6 +333,33 @@ namespace PSXRacing.LifeSim
                 body = pcStartRoot;
                 try { PcDeskStart(H); } finally { body = page; }
             }
+        }
+
+        /// <summary>A notice on the desk: a small message box over the clock, solid, so no word of it stands on another word.</summary>
+        void PcNotice(string msg)
+        {
+            float most = Mathf.Min(620f, MenuKit.HalfWidth * 2f - 32f), w = Mathf.Min(most, Mathf.Ceil(EvTextW(msg, 20, true)) + 84f);   // (42 of it for its own X)
+            var box = MenuKit.Rect(canvas.transform, "Toast", new Vector2(1f, 0f), new Vector2(1f, 0f), new Vector2(-6f, PcTaskH + 6f), new Vector2(w, 50f), PcFace);
+            box.GetComponent<Image>().raycastTarget = false;
+            FpsOverlay.MayStandAtTop(box);
+            statusText = MenuKit.Para(box, msg, 20, new Vector2(0.5f, 1f), new Vector2(-w * 0.5f + 26f, -12f), out float h, TextAnchor.UpperLeft, PcInk, w - 78f, true);
+            statusText.raycastTarget = false;
+            var ol = statusText.GetComponent<Outline>();
+            if (ol != null) ol.enabled = false;
+            box.sizeDelta = new Vector2(w, h + 24f);
+            var mark = MenuKit.Rect(box, "PcNoticeMark", new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(9f, 0f), new Vector2(7f, h + 8f), PcNavy);
+            mark.GetComponent<Image>().raycastTarget = false;
+            PcBevel(box, true, 3f);
+            // its own X: a press puts it away before its time (not a stop of the pad's: it goes by itself)
+            var x = MenuKit.Button(box, "", new Vector2(1f, 0.5f), new Vector2(-6f, 0f), new Vector2(36f, 34f), () => { toastExpires = 0f; TickToast(); }, 20, PcFace);
+            x.gameObject.name = "Btn_notice_x";
+            var xn = x.navigation; xn.mode = Navigation.Mode.None; x.navigation = xn;
+            var xe = x.transform.Find("Edge");
+            if (xe != null) xe.gameObject.SetActive(false);
+            PcBevel((RectTransform)x.transform, true);
+            float xs = Pix16(30f) * 10f / 16f;
+            PixImage(x.transform, "w_close", -xs * 0.5f, -(34f - xs) * 0.5f, xs).color = PcInk;
+            toastExpires = Time.unscaledTime + ToastSeconds;
         }
 
         /// <summary>An empty sheet over the page with the page's own coordinates (x from the middle, y down from the top).</summary>
@@ -433,7 +460,7 @@ namespace PSXRacing.LifeSim
             bool front = pcDrawFront;
             var tb = PcRect(body, "PcTitleBar", left + 5f, top - 5f, w - 10f, bar, front ? PcNavy : PcNight ? new Color(0.28f, 0.29f, 0.32f, 1f) : new Color(0.46f, 0.46f, 0.48f, 1f));
             Color ink = front ? Color.white : new Color(0.90f, 0.90f, 0.90f, 1f);
-            float ic = Pix16(bar - 6f);
+            float ic = Pix16(bar - 4f);
             PixImage(body, k.icon, left + 11f, top - 5f - (bar - ic) * 0.5f, ic);
             bool side = k.group != "" && k.key != k.group + ":list";
             float bw = bar + 2f, bh = bar - 5f, x = left + w - 8f - bw, y = top - 7.5f;
@@ -837,7 +864,7 @@ namespace PSXRacing.LifeSim
             foreach (var pr in PcDeskPrograms()) { var run = pr.run; items.Add(("Btn_start_" + pr.id, pr.id + "16", pr.label, () => run())); }
             items.Add(("Btn_start_bin", "bin16", "Scrap Bin", () => PcOpenOwn("bin")));
             int programs = items.Count;
-            items.Add(("Btn_start_theme", "", PcNight ? "Light Colours" : "Dark Colours", () => { PcNight = !PcNight; Rebuild(); }));
+            items.Add(("Btn_start_theme", "", PcNight ? "Light Colors" : "Dark Colors", () => { PcNight = !PcNight; Rebuild(); }));
             items.Add(("Btn_start_desk", "", "Show the Desktop", PcShowDesk));
             items.Add(("Btn_start_shutdown", "", "Shut Down", PcShutDown));
 

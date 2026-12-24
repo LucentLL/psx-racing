@@ -151,6 +151,18 @@ namespace PSXRacing.EditorTools
             return s;
         }
 
+        static readonly string[] Everywhere = { "desk", "two", "many", "tracks_mountain" }, Often = { "herald", "site_junkyard", "dealer", "map" };
+
+        /// <summary>The pictures looked at first are taken first (a run can be cut short).</summary>
+        static List<Page> FirstThings(List<Page> all)
+        {
+            var list = new List<Page>();
+            foreach (string k in Everywhere) list.AddRange(all.FindAll(p => p.label == k));
+            foreach (string k in Often) list.AddRange(all.FindAll(p => p.label == k));
+            foreach (var p in all) if (!list.Contains(p)) list.Add(p);
+            return list;
+        }
+
         /// <summary>The two parts of the self test that this round touches (a LAB row, two fields in the save), in the same run.</summary>
         static void SelfTests()
         {
@@ -184,13 +196,13 @@ namespace PSXRacing.EditorTools
                 Say("DESK " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + SystemInfo.graphicsDeviceName + "  save key " + LifeSimManager.SaveKey);
                 Career();
                 string clean = JsonUtility.ToJson(LifeSimManager.State);
-                foreach (var pg in Pages())
+                foreach (var pg in FirstThings(Pages()))
                 {
                     if (pick.Length > 0 && !Array.Exists(pick.Split(','), k => pg.label.Contains(k))) continue;
-                    foreach (var (name, w, h, crt) in new[] { ("crt4k", 3840, 2160, true), ("crt1080", 1920, 1080, true), ("crt2572", 2572, 1447, true), ("crtphone", 2400, 1080, true), ("wide1080", 1920, 1080, false), ("phone", 2400, 1080, false) })
+                    foreach (var (name, w, h, crt) in new[] { ("crt2572", 2572, 1447, true), ("crt720", 1280, 720, true), ("crt4k", 3840, 2160, true), ("crt1080", 1920, 1080, true), ("crtphone", 2400, 1080, true), ("crttablet", 1440, 1080, true), ("wide1080", 1920, 1080, false), ("phone", 2400, 1080, false) })
                     {
                         // (the modelled PC at the other two window sizes shows the same page: once a kind is enough)
-                        if (crt && name != "crt4k" && pg.label != "desk" && pg.label != "tracks_mountain" && pg.label != "two") continue;
+                        if (crt && name != "crt4k" && Array.IndexOf(Everywhere, pg.label) < 0 && !(name == "crt2572" && Array.IndexOf(Often, pg.label) >= 0)) continue;
                         JsonUtility.FromJsonOverwrite(clean, LifeSimManager.State);
                         pg.before?.Invoke(LifeSimManager.State);
                         LifeHomeScreen.PcOnline = !pg.offline;
@@ -220,6 +232,7 @@ namespace PSXRacing.EditorTools
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             MenuKit.ScreenSizeOverride = new Vector2(w, h);
             PcModel.On = crt; PcModel.EditStage = crt; PcModel.LayoutOnly = false;
+            RetroPcDevice.FillRows = h > 1200 ? 1920 : 1280;   // (as a window of this height has it)
             Camera flat = null;
             var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 1 };
             if (!crt)
@@ -255,6 +268,16 @@ namespace PSXRacing.EditorTools
                 Canvas.ForceUpdateCanvases();
                 if (!Blind) foreach (var v in Object.FindObjectsByType<CarViewer>()) if (v != null && v.Studio) v.RenderNow();
                 Check(screen, pg.label + " " + name);
+                stage.Frame();
+                Physics.SyncTransforms();
+                if (stage.PictureOnWindow(out float pw, out float ph, out Rect seen))
+                {
+                    var corner = stage.BackButtonOnWindow();
+                    Say("        the picture " + pw.ToString("0") + " x " + ph.ToString("0") + " px of " + w + " x " + h + ", a unit is " + (ph / 800f).ToString("0.00") + " px, the corner button " + corner.width.ToString("0") + " px wide");
+                    if (seen.xMin < 0f || seen.yMin < 0f || seen.xMax > w || seen.yMax > h) Fault(pg.label + " " + name + ": the picture runs off the window " + seen);
+                    if (corner.width > 1f && corner.Overlaps(seen)) Fault(pg.label + " " + name + ": the corner button stands on the picture " + corner + " / " + seen);
+                }
+                else Fault(pg.label + " " + name + ": the picture is not whole in view");
                 if (!Blind) stage.RenderNow();
                 Save(rt, file);
                 if (name == "crt4k" && stage.Device.FeedCamera != null && stage.Device.FeedCamera.targetTexture != null)
@@ -372,6 +395,8 @@ namespace PSXRacing.EditorTools
                         if (!Inside(box, m, 1.5f)) Fault(where + " " + root.name + ": \"" + s + "\" is cut by its page's edge");
                     }
                     if (!Inside(box, frame, 1f)) Fault(where + " " + root.name + ": \"" + s + "\" " + R(box) + " leaves its window " + R(frame));
+                    for (var up = t.transform.parent; up != null && up != root; up = up.parent)   // print stays on its paper
+                        if (up.name == "PrintSheet" && !Inside(box, In(body, (RectTransform)up), 1f)) Fault(where + " " + root.name + ": \"" + s + "\" runs off the printed sheet");
                     string plain = System.Text.RegularExpressions.Regex.Replace(t.text, "<[^>]+>", "").Replace("\n", "");
                     if (t.verticalOverflow == VerticalWrapMode.Truncate && t.cachedTextGenerator.characterCountVisible < plain.Length - 1) Fault(where + " " + root.name + ": CUT \"" + s + "\"");
                     if (plain.TrimEnd().EndsWith("…") || plain.TrimEnd().EndsWith("...")) Fault(where + " " + root.name + ": SHORTENED \"" + s + "\"");

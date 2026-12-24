@@ -98,6 +98,7 @@ namespace PSXRacing.LifeSim
         bool DeviceBegin()
         {
             bool want = DeviceWanted();
+            if (want && deviceUp && deviceStage != null && deviceStage.Device != null && deviceStage.Device.Stale) DeviceLeave();
             if (want && !deviceUp) want = DeviceEnter();
             else if (!want && deviceUp) DeviceLeave();
             if (!want) deviceQuickBack = tab == "phone" && phoneFrom == "computer";
@@ -106,6 +107,7 @@ namespace PSXRacing.LifeSim
             {
                 var feed = DeviceFeed();
                 MenuKit.ScreenSizeOverride = new Vector2(feed.x, feed.y);
+                MenuKit.DesignHeightOverride = RetroPcDevice.DesignHeight;
                 deviceLayout = true;
             }
             DeviceHouseChrome(!want);
@@ -116,13 +118,14 @@ namespace PSXRacing.LifeSim
         void DeviceEnd(bool on)
         {
             deviceLayout = false;
+            MenuKit.DesignHeightOverride = 0f;
             MenuKit.ScreenSizeOverride = deviceOverrideWas;
             if (on && deviceStage != null && deviceStage.Device != null) deviceStage.Device.Activity();
         }
 
         Vector2Int DeviceFeed() =>
             deviceStage != null && deviceStage.Device != null ? deviceStage.Device.FeedPixels
-                                                              : new Vector2Int(RetroPcDevice.FeedW, RetroPcDevice.FeedH);
+                                                              : RetroPcDevice.Feed;
 
         bool DeviceEnter()
         {
@@ -131,8 +134,11 @@ namespace PSXRacing.LifeSim
                 // (tools) The canvas at the scale the CRT gives it, BEFORE the page is built: a measured
                 // paragraph's height follows the canvas's scale, as it does in the game once connected.
                 var was = MenuKit.ScreenSizeOverride;
-                MenuKit.ScreenSizeOverride = new Vector2(RetroPcDevice.FeedW, RetroPcDevice.FeedH);
-                float scale = RetroPcDevice.FeedH / MenuKit.DesignHeight;
+                var size = RetroPcDevice.Feed;
+                MenuKit.ScreenSizeOverride = new Vector2(size.x, size.y);
+                MenuKit.DesignHeightOverride = RetroPcDevice.DesignHeight;
+                float scale = size.y / MenuKit.DesignHeight;
+                MenuKit.DesignHeightOverride = 0f;
                 MenuKit.ScreenSizeOverride = was;
                 var cs = canvas.GetComponent<UnityEngine.UI.CanvasScaler>();
                 if (cs != null) { cs.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ConstantPixelSize; cs.scaleFactor = scale; }
@@ -152,7 +158,9 @@ namespace PSXRacing.LifeSim
                 var feed = deviceStage.Device.FeedPixels;
                 var was = MenuKit.ScreenSizeOverride;
                 MenuKit.ScreenSizeOverride = new Vector2(feed.x, feed.y);
+                MenuKit.DesignHeightOverride = RetroPcDevice.DesignHeight;
                 float column = MenuKit.DesignHeight;
+                MenuKit.DesignHeightOverride = 0f;
                 MenuKit.ScreenSizeOverride = was;
                 // (the stage's own corner button is built for the window as it is: the override is back first)
                 deviceStage.Enter(canvas, column, !deviceQuickBack, "<  HOUSE", DeviceBackToHouse);
