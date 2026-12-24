@@ -11,6 +11,12 @@ from PIL import Image, ImageFilter
 src, place, out = sys.argv[1:4]
 W, H, AZ, LO, HI, LENS, SOFT = 3072, 612, 180.0, -14.0, 22.0, 70.0, 0.9
 
+# what is taken out of the finished strip, by place, in its own pixels (3072 x 612): x0, y0, x1, y1. Central Avenue: the signals that hang over the
+# junction. Seen through a window they are loose boxes, and at night green spots in the glass and on the floor
+OUT = {"central2": [(1600, 0, 1741, 152), (1741, 0, 1986, 191), (1986, 0, 2046, 150), (2046, 0, 2835, 185)]}
+# ... and what stands in front of a wall: covered with the wall beside it (x0, y0, x1, y1, shift)
+COVER = {"central2": [(1718, 150, 1742, 191, -26)]}
+
 def load(h, k, bg): return np.asarray(Image.open(os.path.join(src, f"{place}_{h}_{k}_{bg}.png")).convert("RGB"), np.float32) / 255
 def cut(h, k):
     s, g, m = load(h, k, "sky"), load(h, k, "green"), load(h, k, "magenta")
@@ -51,6 +57,9 @@ def strip(h):
         for ax in (0, 1): a = np.apply_along_axis(lambda m: np.convolve(np.pad(m, n, "edge"), q, "valid"), ax, a)
     rgb = a[..., :3] / np.maximum(a[..., 3:], 0.02)
     if h == "night": g = rgb @ np.array([.3, .59, .11]); rgb = g[..., None] + (rgb - g[..., None]) * 0.62   # (lamplight takes the colour out of a lawn)
+    al = a[..., 3]
+    for x0, y0, x1, y1 in OUT.get(place, []): al[y0:y1, x0:x1] = 0
+    for x0, y0, x1, y1, dx in COVER.get(place, []): rgb[y0:y1, x0:x1] = rgb[y0:y1, x0 + dx:x1 + dx]; al[y0:y1, x0:x1] = al[y0:y1, x0 + dx:x1 + dx]
     # nothing of the sky's key colours at the edges: a see-through texel takes the colour of what stands by it
     return (np.dstack([np.clip(rgb, 0, 1), np.clip(a[..., 3], 0, 1)]) * 255 + .5).astype(np.uint8)
 
