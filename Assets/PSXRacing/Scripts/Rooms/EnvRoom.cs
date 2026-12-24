@@ -1,0 +1,254 @@
+using UnityEngine;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// A ROOM THE CAR STANDS IN (envpacks-1224, the owner's three modular environments of 12-24: the dealership showroom, the service
+    /// garage, the underground garage). One prefab a room, built by Editor/EnvRoomBuilder from the pack's pieces to a plan of our own,
+    /// with its light worked out ahead: what a white sky outside puts on every surface, and what its own lamps do. This component weighs
+    /// the two by the hour and the weather, lets the sun in through the windows, mixes the panorama the car's paint mirrors, and gives
+    /// the car the light of the spot it stands on.
+    ///
+    /// The packs are bought and the repository is public, so neither they nor the built rooms are in it (tools/env-rooms.ps1): a build
+    /// without them finds no prefab, <see cref="Load"/> answers null and every page is what it was before.
+    /// </summary>
+    public class EnvRoom : MonoBehaviour
+    {
+        [System.Serializable]
+        public struct SpotLight
+        {
+            /// <summary>Where most of it comes from, and that share's colour; the rest from all round, and from above.</summary>
+            public Vector3 dir;
+            public Vector3 key, side, up;
+        }
+
+        public string room;
+        [Header("The room (local axes, metres; the car's spot is the origin)")]
+        public Vector3 boxMin, boxMax, eye = new Vector3(0f, 1.1f, 0f);
+        public float camYaw, camPitch = 5f, fov = 32f, camBack = 7f, lookUp = 0f;
+        /// <summary>The wall with the windows: normal into the room, distance, horizontal axis, the openings on it (u0 y0 u1 y1).</summary>
+        public Vector3 winN = Vector3.right, winU = Vector3.forward;
+        public float winD;
+        public Vector4[] wins;
+        /// <summary>The panorama of the car's spot by the day light alone and by the lamps alone: sqrt(light / range).</summary>
+        public Texture2D panoDay, panoLamp;
+        public Vector2 panoRange = Vector2.one;
+        public SpotLight dayAt, lampAt;
+        /// <summary>Drawn by the camera but not by the floor's mirror (the floors themselves).</summary>
+        public Renderer[] floors;
+        public Renderer sky;
+        /// <summary>Mixes the two panoramas (held here so a build has it: nothing else names it).</summary>
+        public Shader panoShader;
+        public float ceiling = 4f;
+        /// <summary>How much of the lamps burns by day (a windowless room: all of it).</summary>
+        public float lampsByDay = 0.75f;
+        /// <summary>The light on the car's spot the picture is exposed for.</summary>
+        public float expose = 0.62f;
+
+        /// <summary>The LAB row (LabCatalog): the rooms where a build has them. PSX_ROOMS=0 / 1.</summary>
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_ROOMS") != "0";
+
+        public static EnvRoom Load(string name, Transform parent, int layer = 0)
+        {
+            if (!On || string.IsNullOrEmpty(name)) return null;
+            var p = Resources.Load<GameObject>("EnvRooms/" + name);
+            if (p == null) return null;
+            var go = Instantiate(p, parent, false);
+            go.name = "Room " + name;
+            return go.GetComponent<EnvRoom>();
+        }
+
+        /// <summary>Did this build get the rooms (the LAB row says so)?</summary>
+        public static bool InBuild => Resources.Load<GameObject>("EnvRooms/Showroom") != null || Resources.Load<GameObject>("EnvRooms/Service") != null;
+
+        // ------------------------------------------------------------------
+        //  The hour
+        // ------------------------------------------------------------------
+
+        /// <summary>What the sky puts through a window at each hour (DAWN MORNING NOON AFTERNOON SUNSET DUSK NIGHT), beside lamps of 1.</summary>
+        static readonly Color[] SkyLight =
+        {
+            new Color(0.34f, 0.40f, 0.58f), new Color(2.1f, 2.2f, 2.35f), new Color(3.0f, 3.0f, 3.0f), new Color(2.6f, 2.5f, 2.3f),
+            new Color(1.25f, 0.92f, 0.78f), new Color(0.26f, 0.32f, 0.54f), new Color(0.022f, 0.028f, 0.045f),
+        };
+        static readonly Color[] SunLight =
+        {
+            new Color(0f, 0f, 0f), new Color(2.4f, 2.1f, 1.65f), new Color(2.9f, 2.75f, 2.45f), new Color(2.7f, 2.35f, 1.85f),
+            new Color(1.9f, 0.95f, 0.42f), new Color(0f, 0f, 0f), new Color(0f, 0f, 0f),
+        };
+        /// <summary>The sun's height, and how far round it stands from straight in through the windows (the room's own lot, not a map's).</summary>
+        static readonly float[] SunEl = { 2f, 27f, 52f, 36f, 9f, 0f, 0f }, SunAz = { -60f, -48f, -20f, 14f, 36f, 0f, 0f };
+
+        public struct Hour { public int index; public float cover, precip; public bool snow; }
+
+        Color day, lamp, sun;
+        Vector3 sunDir;
+        Color carKey, carSide, carUp;
+        Vector3 carDir = Vector3.up;
+        RenderTexture pano;
+        Material panoMat, skyMat;
+        int panoKey = -1;
+        Hour now;
+        float exposure = 1f;
+
+        public Texture Pano => pano;
+        public Color CarKey => carKey; public Color CarSide => carSide; public Color CarUp => carUp; public Vector3 CarDir => carDir;
+        public float Exposure => exposure;
+
+        static Color Mul(Vector3 a, Color b) => new Color(a.x * b.r, a.y * b.g, a.z * b.b, 1f);
+        static float Lum(Color c) => 0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b;
+
+        /// <summary>The room at an hour: everything that does not change from frame to frame.</summary>
+        public void SetHour(Hour h)
+        {
+            now = h;
+            int i = Mathf.Clamp(h.index, 0, SkyLight.Length - 1);
+            var s = SkyLight[i];
+            float g = Lum(s), k = h.cover * 0.8f;
+            // a closed sky is grey and about half as bright; rain takes a little more
+            s = Color.Lerp(s, new Color(g, g, g * 1.04f), k) * (1f - 0.45f * h.cover) * (1f - 0.2f * h.precip);
+            bool dark = i == 0 || i >= 5;
+            float burn = dark ? 1f : Mathf.Lerp(lampsByDay, 1f, h.cover * 0.6f);
+            // the eye settles on the car's spot: most of the way, so a night still reads darker than a noon
+            float at = Lum(Mul(dayAt.key + dayAt.side, s)) + Lum(Mul(dayAt.up, s)) * 0.5f
+                     + (Lum(Mul(lampAt.key + lampAt.side, Color.white)) + Lum(Mul(lampAt.up, Color.white)) * 0.5f) * burn;
+            exposure = Mathf.Pow(expose / Mathf.Max(at, 0.02f), 0.86f);
+            day = s * exposure;
+            lamp = Color.white * burn * exposure;
+            lamp.a = burn * Mathf.Lerp(1f, Mathf.Clamp(exposure, 0.6f, 1.6f), 0.5f);
+            sun = SunLight[i] * exposure * Mathf.Clamp01(1f - h.cover * 1.5f) * (h.precip > 0f ? 0f : 1f);
+            float el = SunEl[i] * Mathf.Deg2Rad, az = SunAz[i];
+            var outward = Quaternion.AngleAxis(az, Vector3.up) * -winN;
+            sunDir = (outward * Mathf.Cos(el) + Vector3.up * Mathf.Sin(el)).normalized;
+
+            carKey = Mul(dayAt.key, day) + Mul(lampAt.key, lamp);
+            carSide = Mul(dayAt.side, day) + Mul(lampAt.side, lamp);
+            carUp = Mul(dayAt.up, day) + Mul(lampAt.up, lamp);
+            var d = dayAt.dir * Lum(Mul(dayAt.key, day)) + lampAt.dir * Lum(Mul(lampAt.key, lamp));
+            carDir = d.sqrMagnitude > 1e-6f ? d.normalized : Vector3.up;
+            panoKey = -1;
+            Sky(i, h);
+        }
+
+        static readonly int SkyTexId = Shader.PropertyToID("_SkyTex");
+
+        void Sky(int i, Hour h)
+        {
+            if (sky == null) return;
+            if (skyMat == null) { skyMat = new Material(sky.sharedMaterial) { name = "RoomSky" }; sky.sharedMaterial = skyMat; }
+            var p = TimeOfDay.At(i);
+            string t = h.cover > 0.6f && i < 6 ? "sky_overcast" : i == 6 ? "sky_night_nomoon" : p.skyTex;
+            var tex = Resources.Load<Texture2D>("Sky/" + t);
+            if (tex == null) tex = Resources.Load<Texture2D>("Sky/" + p.skyTex);
+            skyMat.SetTexture(SkyTexId, tex);
+            skyMat.SetFloat("_SkyOn", tex != null ? 1f : 0f);
+            // the sun of the photograph stands where ours does
+            float az = Mathf.Atan2(sunDir.x, sunDir.z) * Mathf.Rad2Deg;
+            skyMat.SetFloat("_SkyTurn", (p.skyTexAzimuth - az) / 360f);
+            float b = Mathf.Clamp(Lum(day) * 0.55f, 0.012f, 1.35f);   // outside is brighter than in by day, black by night
+            skyMat.SetVector("_SkyMul", new Vector4(b, b, b, 1f));
+            skyMat.SetColor("_SkyTop", p.skyTop); skyMat.SetColor("_SkyHor", p.skyHorizon);
+            skyMat.SetColor("_Trees", (h.snow ? new Color(0.35f, 0.37f, 0.40f) : new Color(0.055f, 0.075f, 0.04f)) * (day * 0.5f) + new Color(0.002f, 0.002f, 0.003f));
+            skyMat.SetFloat("_Lights", i == 0 || i >= 5 ? 1f : 0f);
+        }
+
+        // ------------------------------------------------------------------
+        //  The frame
+        // ------------------------------------------------------------------
+
+        static readonly int DayId = Shader.PropertyToID("_RoomDay"), LampId = Shader.PropertyToID("_RoomLamp"),
+            BoxMinId = Shader.PropertyToID("_RoomBoxMin"), BoxMaxId = Shader.PropertyToID("_RoomBoxMax"), EyeId = Shader.PropertyToID("_RoomEye"),
+            SunDirId = Shader.PropertyToID("_RoomSunDir"), SunColId = Shader.PropertyToID("_RoomSunCol"),
+            PlaneId = Shader.PropertyToID("_RoomWinPlane"), WinUId = Shader.PropertyToID("_RoomWinU"),
+            CarId = Shader.PropertyToID("_RoomCar"), CarSizeId = Shader.PropertyToID("_RoomCarSize"),
+            MirrorId = Shader.PropertyToID("_RoomMirror"), MirrorOnId = Shader.PropertyToID("_RoomMirrorOn");
+        static readonly int[] WinIds =
+        {
+            Shader.PropertyToID("_RoomWin0"), Shader.PropertyToID("_RoomWin1"), Shader.PropertyToID("_RoomWin2"), Shader.PropertyToID("_RoomWin3"),
+        };
+
+        static Vector4 V(Vector3 v, float w) => new Vector4(v.x, v.y, v.z, w);
+
+        /// <summary>The room's own globals, before its frame. The car as a box for its shadow in the sun: yaw in degrees, size in metres.</summary>
+        public void Push(float carYaw, Vector3 carSize)
+        {
+            var o = transform.position;
+            Shader.SetGlobalVector(DayId, day); Shader.SetGlobalVector(LampId, lamp);
+            Shader.SetGlobalVector(BoxMinId, V(o + boxMin, 1f)); Shader.SetGlobalVector(BoxMaxId, V(o + boxMax, 1f));
+            Shader.SetGlobalVector(EyeId, V(o + eye, 0f));
+            bool shines = wins != null && wins.Length > 0 && Lum(sun) > 0.01f;
+            Shader.SetGlobalVector(SunDirId, sunDir);
+            Shader.SetGlobalVector(SunColId, new Vector4(sun.r, sun.g, sun.b, shines ? 1f : 0f));
+            Shader.SetGlobalVector(PlaneId, V(winN, winD + Vector3.Dot(o, winN)));
+            Shader.SetGlobalVector(WinUId, V(winU, 0f));
+            float along = Vector3.Dot(o, winU);
+            for (int i = 0; i < 4; i++)
+            {
+                var w = wins != null && i < wins.Length ? wins[i] : Vector4.zero;
+                if (w.z > w.x) w += new Vector4(along, o.y, along, o.y);
+                Shader.SetGlobalVector(WinIds[i], w);
+            }
+            float a = carYaw * Mathf.Deg2Rad;
+            Shader.SetGlobalVector(CarId, new Vector4(o.x, o.y, o.z, a));
+            Shader.SetGlobalVector(CarSizeId, V(carSize * 0.5f, carSize.sqrMagnitude > 0.1f ? 1f : 0f));
+        }
+
+        public static void MirrorOn(RenderTexture rt)
+        {
+            Shader.SetGlobalTexture(MirrorId, rt);
+            Shader.SetGlobalFloat(MirrorOnId, rt != null ? 1f : 0f);
+        }
+
+        /// <summary>The share of the car standing in the sun that comes in (nine points of it), for the car's own light.</summary>
+        public float CarInSun(float carYaw, Vector3 size)
+        {
+            if (wins == null || Lum(sun) < 0.01f) return 0f;
+            float ln = Vector3.Dot(sunDir, winN);
+            if (ln > -1e-3f) return 0f;
+            int n = 0;
+            var q = Quaternion.Euler(0f, carYaw, 0f);
+            for (int x = -1; x <= 1; x++)
+                for (int z = -1; z <= 1; z++)
+                {
+                    var p = q * new Vector3(x * size.x * 0.4f, size.y * 0.6f, z * size.z * 0.4f);
+                    float t = -(Vector3.Dot(p, winN) - winD) / ln;
+                    var h = p + sunDir * t;
+                    float u = Vector3.Dot(h, winU);
+                    foreach (var w in wins) if (u > w.x && u < w.z && h.y > w.y && h.y < w.w) { n++; break; }
+                }
+            return n / 9f;
+        }
+        public Color SunColor => sun;
+        public Vector3 SunDir => sunDir;
+
+        /// <summary>The panorama the paint and the room's own polish mirror, mixed once an hour.</summary>
+        public Texture MixPano()
+        {
+            if (panoDay == null || panoLamp == null) return null;
+            int key = now.index * 1000 + Mathf.RoundToInt(now.cover * 50f) * 10 + Mathf.RoundToInt(now.precip * 9f);
+            if (pano != null && panoKey == key && pano.IsCreated()) return pano;
+            if (pano == null)
+            {
+                pano = new RenderTexture(panoDay.width, panoDay.height, 0, RenderTextureFormat.ARGBHalf)
+                {
+                    name = "RoomPano", useMipMap = true, autoGenerateMips = true, filterMode = FilterMode.Trilinear,
+                    wrapModeU = TextureWrapMode.Repeat, wrapModeV = TextureWrapMode.Clamp,
+                };
+                pano.Create();
+            }
+            if (panoMat == null) panoMat = new Material(panoShader != null ? panoShader : Shader.Find("Hidden/PSX/RoomPano"));
+            panoMat.SetTexture("_Day", panoDay); panoMat.SetTexture("_Lamp", panoLamp);
+            panoMat.SetVector("_WDay", (Vector4)(day * panoRange.x)); panoMat.SetVector("_WLamp", (Vector4)(new Color(lamp.r, lamp.g, lamp.b) * panoRange.y));
+            Graphics.Blit(null, pano, panoMat);
+            panoKey = key;
+            return pano;
+        }
+
+        void OnDestroy()
+        {
+            void Kill(Object o) { if (o == null) return; if (Application.isPlaying) Destroy(o); else DestroyImmediate(o); }
+            if (pano != null) pano.Release();
+            Kill(pano); Kill(panoMat); Kill(skyMat);
+        }
+    }
+}

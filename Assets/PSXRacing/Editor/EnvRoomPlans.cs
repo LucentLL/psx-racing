@@ -1,0 +1,302 @@
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// THE ROOMS' PLANS (envpacks-1224): what stands where, in metres, the car's spot at the origin. The layouts, the signs and the light are
+    /// ours; the pieces come from the owner's bought packs (EnvRoomBuilder). 1999: tubes and halogen spots, no screens, our own names on
+    /// the walls. tools\env-rooms-plan.py draws a quick picture of a plan from these lines, so keep the numbers plain numbers.
+    /// </summary>
+    public static partial class EnvRoomBuilder
+    {
+        const string OwnArt = Pack + "/Own";
+
+        static Plan PlanOf(string name)
+        {
+            switch (name)
+            {
+                case "Showroom": return new Plan { name = name, pack = "Showroom", texelsPerMetre = 30f, lampAtCar = 0.62f, big = { "Floor_01", "Floor_INT_02" } };
+                case "Service": return new Plan { name = name, pack = "Service", texelsPerMetre = 26f, lampAtCar = 0.60f, big = { "Floor", "OutsideWall_Bottom_02", "OutsideWall_Bottom_02_01" } };
+            }
+            return null;
+        }
+
+        static void Fill(Plan p)
+        {
+            if (p.name == "Showroom") Showroom(p);
+            else if (p.name == "Service") Service(p);
+            Sky(p);
+        }
+
+        // ---- shorthands ----
+
+        static GameObject P(Plan p, string piece, float x, float y, float z, float yaw = 0f, float sx = 1f, float sy = 1f, float sz = 1f, float roll = 0f)
+            => p.Put(piece, x, y, z, yaw, 1f, new Vector3(sx, sy, sz), 0f, roll);
+
+        /// <summary>A field of square tiles whose own corner is at +x +z (the packs' floors and ceilings).</summary>
+        static void Tiles(Plan p, string piece, float x0, float z0, int nx, int nz, float y, float step)
+        {
+            for (int i = 0; i < nx; i++) for (int k = 0; k < nz; k++) p.Put(piece, x0 + (i + 1) * step, y, z0 + (k + 1) * step);
+        }
+
+        static readonly Dictionary<string, Material> own = new Dictionary<string, Material>();
+
+        /// <summary>A material of our own: a picture from tools/env-rooms-art.py (null: a plain colour).</summary>
+        static Material Own(string name, string png, Color c, float gloss = 0.2f, float cut = 0f, float glow = 0f)
+        {
+            if (own.TryGetValue(name, out var m) && m != null) return m;
+            m = new Material(Shader.Find("PSX/Room")) { name = name };
+            if (png != null)
+            {
+                var t = OwnPicture(png, cut > 0f);
+                m.SetTexture("_MainTex", t);
+                if (glow > 0f) m.SetTexture("_EmitTex", t);
+            }
+            m.SetColor("_Color", c); m.SetFloat("_Gloss", gloss); m.SetFloat("_Cutoff", cut);
+            if (glow > 0f) m.SetVector("_EmitColor", new Vector4(glow, glow, glow, 1f));
+            own[name] = m;
+            return m;
+        }
+
+        static Texture2D OwnPicture(string png, bool cut)
+        {
+            string path = $"{OwnArt}/{png}.png";
+            var t = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (t == null) throw new System.Exception("no picture " + path + " (tools/env-rooms.ps1 -Stage draws it)");
+            if (AssetImporter.GetAtPath(path) is TextureImporter ti && (ti.maxTextureSize != 1024 || ti.anisoLevel != 8 || ti.alphaIsTransparency != cut))
+            {
+                ti.maxTextureSize = 1024; ti.anisoLevel = 8; ti.alphaIsTransparency = cut; ti.textureCompression = TextureImporterCompression.Compressed;
+                ti.SaveAndReimport();
+                t = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            }
+            return t;
+        }
+
+        /// <summary>A material of a pack by its path under FANNC, as our shader (a floor of one pack in another's room).</summary>
+        static Material FromPack(string path)
+        {
+            var m = AssetDatabase.LoadAssetAtPath<Material>($"{Pack}/{path}.mat");
+            if (m == null) throw new System.Exception("no material " + path);
+            return m;
+        }
+
+        /// <summary>A flat ring or disc on the floor.</summary>
+        static GameObject Disc(Plan p, string name, Material m, float y, float r0, float r1, float uvPerMetre)
+        {
+            const int N = 96;
+            var v = new List<Vector3>(); var uv = new List<Vector2>(); var uv2 = new List<Vector2>(); var tri = new List<int>();
+            for (int i = 0; i <= N; i++)
+            {
+                float a = i * Mathf.PI * 2f / N;
+                foreach (float r in new[] { r0, r1 })
+                {
+                    var q = new Vector3(Mathf.Cos(a) * r, 0f, Mathf.Sin(a) * r);
+                    v.Add(q); uv.Add(new Vector2(q.x, q.z) * uvPerMetre); uv2.Add(new Vector2(q.x / r1 * 0.5f + 0.5f, q.z / r1 * 0.5f + 0.5f));
+                }
+                if (i < N) { int k = i * 2; tri.AddRange(new[] { k, k + 2, k + 1, k + 1, k + 2, k + 3 }); }
+            }
+            var mesh = new Mesh { name = name };
+            mesh.SetVertices(v); mesh.SetUVs(0, uv); mesh.SetUVs(1, uv2); mesh.SetTriangles(tri, 0);
+            mesh.RecalculateNormals(); mesh.RecalculateTangents(); mesh.RecalculateBounds();
+            if (mesh.normals[0].y < 0f) { tri.Reverse(); mesh.SetTriangles(tri, 0); mesh.RecalculateNormals(); mesh.RecalculateTangents(); }
+            var go = new GameObject(name);
+            go.transform.SetParent(p.root.transform, false);
+            go.transform.localPosition = new Vector3(0f, y, 0f);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            go.AddComponent<MeshRenderer>().sharedMaterial = m;
+            return go;
+        }
+
+        /// <summary>How finely the light is kept on this piece, beside the room's own texels a metre.</summary>
+        static void Light(GameObject go, float share) { foreach (var r in go.GetComponentsInChildren<MeshRenderer>()) r.scaleInLightmap = share; }
+
+        static void Sky(Plan p)
+        {
+            var m = new Material(Shader.Find("PSX/RoomSky")) { name = "RoomSky" };
+            var go = p.Box("Sky", m, new Vector3(0f, 0f, 0f), Vector3.one * 220f);
+            go.GetComponent<MeshRenderer>().sharedMaterial = m;
+        }
+
+        // ------------------------------------------------------------------
+        //  CRESTLINE MOTORS: the showroom
+        // ------------------------------------------------------------------
+
+        static void Showroom(Plan p)
+        {
+            var r = p.room;
+            r.boxMin = new Vector3(-6.5f, 0f, -8.5f); r.boxMax = new Vector3(8.5f, 4f, 6.5f);
+            r.eye = new Vector3(0f, 1.1f, 0f); r.ceiling = 4f;
+            r.camYaw = -35f; r.camPitch = 5.5f; r.fov = 32f; r.camBack = 8.2f; r.lookUp = 0.22f;
+            r.winN = Vector3.right; r.winU = Vector3.forward; r.winD = -6.59f;
+            r.wins = new[] { new Vector4(3.58f, 0.42f, 6.48f, 3.94f), new Vector4(0.58f, 0.42f, 3.48f, 3.94f), new Vector4(-2.42f, 0.42f, 0.48f, 3.94f), new Vector4(-5.42f, 0.42f, -2.52f, 3.94f) };
+            r.lampsByDay = 0.8f;
+
+            p.repaint["Poster"] = "car_sheet_uv"; p.repaint["Wall_INT"] = "wall_int"; p.repaint["Roof_Floor"] = "roof_floor"; p.repaint["Wall_INT_Door_Window"] = "wall_int_door_window";
+            p.Card("Floor tiles", FromPack("Service/Materials/Floor_01"), new Vector3(1f, 0f, -1f), new Vector2(15f, 15f), 0f, 90f, new Vector2(7.5f, 7.5f));
+            Tiles(p, "Roof_Floor_02_01", -6.5f, -8.5f, 3, 3, 4.5f, 5f);
+            // the street side: four bays of glass, the fifth a wall (behind the camera)
+            P(p, "Walls_EXT_Windows_01", -6.5f, 0f, 6.5f, 90f, 1f, 0.606f, 1f);
+            P(p, "Walls_EXT_Windows_01", -6.5f, 0f, 3.5f, 90f, 1f, 0.606f, 1f);
+            P(p, "Walls_EXT_Windows_01", -6.5f, 0f, 0.5f, 90f, 1f, 0.606f, 1f);
+            P(p, "Walls_EXT_Windows_01", -6.5f, 0f, -2.5f, 90f, 1f, 0.606f, 1f);
+            P(p, "Wall_INT_02_03", -6.5f, 0f, -8.5f, 90f);
+            // the back wall: our name, the sales office behind its glass, posters
+            P(p, "Wall_INT_01_03", -6.5f, 0f, 6.5f, 180f);
+            P(p, "Wall_INT_Door_Window", -1.5f, 0f, 6.5f, 180f);
+            P(p, "Wall_INT_01_03", 3.5f, 0f, 6.5f, 180f);
+            // the side and the front
+            P(p, "Wall_INT_01_03", 8.5f, 0f, 6.5f, 270f);
+            P(p, "Wall_INT_01_03", 8.5f, 0f, 1.5f, 270f);
+            P(p, "Wall_INT_01_03", 8.5f, 0f, -3.5f, 270f);
+            P(p, "Wall_INT_01_03", -1.5f, 0f, -8.5f, 0f);
+            P(p, "Wall_INT_01_03", 3.5f, 0f, -8.5f, 0f);
+            P(p, "Wall_INT_01_03", 8.5f, 0f, -8.5f, 0f);
+            // the office
+            P(p, "Floor_INT_02_01", 3.5f, 0f, 11.5f);
+            P(p, "Roof_Floor_02_01", 3.5f, 4.5f, 11.5f);
+            P(p, "Wall_INT_01_01", -1.5f, 0f, 11.5f, 180f);
+            P(p, "Wall_INT_01_01", -1.5f, 0f, 6.5f, 90f);
+            P(p, "Wall_INT_01_01", 3.5f, 0f, 11.5f, 270f);
+            P(p, "Office", 0.4f, 0f, 9.9f, 90f);
+            P(p, "Chair_01", 1.7f, 0f, 10.4f, 190f);
+            P(p, "Shelf_02", 3.1f, 0f, 9.4f, 180f);
+            P(p, "WorldMap", 0.9f, 2.2f, 11.36f, 90f);
+            // furniture: the desk by the glass, the waiting corner, the paper rack
+            P(p, "Reception", -3.7f, 0f, 5.3f, 90f);
+            P(p, "Chair_01", -4.3f, 0f, 5.95f, 160f);
+            P(p, "Chair_03", -5.4f, 0f, 1.3f, 100f);
+            P(p, "Chair_03", -5.4f, 0f, -0.2f, 80f);
+            P(p, "Table_01", 5.6f, 0f, 4.4f, 90f);
+            P(p, "Chair_03", 7.4f, 0f, 3.9f, 270f);
+            P(p, "Chair_03", 7.4f, 0f, 5.1f, 270f);
+            P(p, "Shelf_01", 8.2f, 0f, 0.4f, 0f);
+            P(p, "Car_Spec_01", -2.9f, 0f, 2.9f, 145f);
+
+            var white = Color.white;
+            p.Card("Sign crestline", Own("SignCrestline", "crestline_wall", white, 0.35f, 0.5f), new Vector3(-4.0f, 2.95f, 6.44f), new Vector2(4.3f, 1.075f), 0f);
+            var frame = Own("Frame", null, new Color(0.10f, 0.10f, 0.11f), 0.4f);
+            Poster(p, frame, "poster_drive", -1.46f, 1.8f, 8.7f, 270f, 1.1f);
+            Poster(p, frame, "poster_trade", 4.6f, 1.9f, 6.46f, 0f, 1f);
+            Poster(p, frame, "poster_service", 6.6f, 1.9f, 6.46f, 0f, 1f);
+            Poster(p, frame, "poster_drive", 8.46f, 1.9f, -2.0f, 90f, 1f);
+            Poster(p, frame, "poster_trade", 8.46f, 1.9f, -5.0f, 90f, 1f);
+
+            // the turning spot, flush with the floor: a dark polished disc in a metal ring
+            Light(Disc(p, "Floor disc", FromPack("Showroom/Materials/Floor_INT_02"), 0.004f, 0f, 2.95f, 0.2f), 1f);
+            Light(Disc(p, "Floor ring", Own("RingSteel", null, new Color(0.62f, 0.62f, 0.60f), 0.75f), 0.005f, 2.95f, 3.03f, 1f), 1f);
+
+            // outside: the lot, and a strip of grass before the road
+            var lot = p.Card("Ground lot", Own("LotAsphalt", null, new Color(0.115f, 0.115f, 0.12f), 0.15f), new Vector3(-26.6f, -0.06f, -1f), new Vector2(40f, 60f), 0f, 90f);
+            Light(lot, 0.05f);
+            P(p, "LightPole", -13.5f, -0.05f, 4.0f, 180f);
+
+            // halogen in the ceiling: a pair of spots at each place
+            var warm = new Color(1f, 0.91f, 0.78f);
+            for (int i = 0; i < 3; i++)
+                for (int k = 0; k < 3; k++)
+                    foreach (float x in new[] { -3.85f, -1.05f })
+                        foreach (float z in new[] { -3.8f, -1.2f })
+                            p.Spot(new Vector3(-6.5f + (i + 1) * 5f + x, 3.97f, -8.5f + (k + 1) * 5f + z), Vector3.down, 118f, warm, 9f);
+            foreach (float x in new[] { -3.85f, -1.05f }) foreach (float z in new[] { -3.8f, -1.2f }) p.Spot(new Vector3(3.5f + x, 3.97f, 11.5f + z), Vector3.down, 118f, warm, 7f);
+
+            p.tune = m =>
+            {
+                if (m.name.StartsWith("Floor_01")) { m.SetColor("_Color", new Color(0.93f, 0.91f, 0.87f)); m.SetFloat("_MirrorK", 0.9f); m.SetFloat("_MirrorBlur", 1.6f); m.SetFloat("_Gloss", 0.78f); m.SetFloat("_MetalOn", 0f); m.SetFloat("_BumpScale", 0.35f); }
+                if (m.name.StartsWith("Floor_INT_02")) { m.SetFloat("_MirrorK", 0.95f); m.SetFloat("_MirrorBlur", 0.8f); m.SetFloat("_Gloss", 0.88f); m.SetFloat("_MetalOn", 0f); m.SetFloat("_BumpScale", 0.25f); }
+                if (m.name.StartsWith("RingSteel")) { m.SetFloat("_Metallic", 0.8f); m.SetFloat("_MirrorK", 0.6f); m.SetFloat("_MirrorBlur", 2.5f); }
+                if (m.name.StartsWith("RoofLight")) m.SetVector("_EmitColor", new Vector4(1.9f, 1.72f, 1.45f, 1f));
+            };
+        }
+
+        /// <summary>A framed poster on a wall that faces yaw (0: a wall whose room lies toward -z).</summary>
+        static void Poster(Plan p, Material frame, string png, float x, float y, float z, float yaw, float h)
+        {
+            float w = h * 1024f / 1448f * 1.15f; h *= 1.15f;
+            var back = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+            p.Box("Frame", frame, new Vector3(x, y, z) + back * 0.015f, new Vector3(w + 0.07f, h + 0.07f, 0.03f), yaw);
+            p.Card("Sign " + png, Own("Poster " + png, png, Color.white, 0.45f), new Vector3(x, y, z) - back * 0.004f, new Vector2(w, h), yaw);
+        }
+
+        // ------------------------------------------------------------------
+        //  DELMAR AUTO: the shop floor
+        // ------------------------------------------------------------------
+
+        static void Service(Plan p)
+        {
+            var r = p.room;
+            r.boxMin = new Vector3(-7f, 0f, -9f); r.boxMax = new Vector3(11f, 4.5f, 9f);
+            r.eye = new Vector3(0f, 1.1f, 0f); r.ceiling = 4.5f;
+            r.camYaw = -35f; r.camPitch = 5.5f; r.fov = 32f; r.camBack = 8.6f; r.lookUp = 0.22f;
+            r.winN = Vector3.right; r.winU = Vector3.forward; r.winD = -7.25f;
+            r.wins = new[] { new Vector4(-2.5f, 0f, 2.5f, 3.35f) };
+            r.lampsByDay = 1f;
+
+            // the floor, a poured slab (the underground garage's), and the sheet roof
+            p.Card("Floor slab", FromPack("Underground/Materials/Floor"), new Vector3(2f, 0f, 0f), new Vector2(18f, 18f), 0f, 90f, new Vector2(3.6f, 3.6f));
+            for (int i = 0; i < 9; i++) for (int k = 0; k < 9; k++) p.Put("Ceiling_01", -7f + i * 2f, 4.5f, -9f + k * 2f, 0f, 1f, null, 0f, 180f);
+            // the street side: three bays, the car's own with its door up
+            P(p, "OutsideWall_Bottom_02_01", -7f, -0.5f, 3f, 90f);
+            P(p, "OutsideWall_Bottom_02_01", -7f, -0.5f, -3f, 90f);
+            P(p, "OutsideWall_Bottom_02_01", -7f, -0.5f, -9f, 90f);
+            P(p, "GarageDoor_02", -7.2f, 0f, 6f, 90f);
+            P(p, "GarageDoor_02", -7.2f, 3.35f, 0f, 90f);
+            P(p, "GarageDoor_02", -7.2f, 0f, -6f, 90f);
+            // the back, the side and the front
+            P(p, "OutsideWall_Bottom_02", -1f, -0.5f, 9.5f, 0f);
+            P(p, "OutsideWall_Bottom_02", 5f, -0.5f, 9.5f, 0f);
+            P(p, "OutsideWall_Bottom_02", 11f, -0.5f, 9.5f, 0f);
+            P(p, "OutsideWall_Bottom_02", 11.5f, -0.5f, -9f, 90f);
+            P(p, "OutsideWall_Bottom_02", 11.5f, -0.5f, -3f, 90f);
+            P(p, "OutsideWall_Bottom_02", 11.5f, -0.5f, 3f, 90f);
+            P(p, "OutsideWall_Bottom_02", -1f, -0.5f, -9f, 0f);
+            P(p, "OutsideWall_Bottom_02", 5f, -0.5f, -9f, 0f);
+            P(p, "OutsideWall_Bottom_02", 11f, -0.5f, -9f, 0f);
+
+            // the next bay: a two-post lift standing empty
+            P(p, "Machine_01", -3.6f, 0f, 4.35f, 90f);
+            P(p, "Machine_01", -3.6f, 0f, 7.65f, 270f);
+            P(p, "Machine_01_Floor", -3.6f, 0f, 6.0f, 90f);
+            // along the back wall
+            P(p, "Tirerack_01", -4.3f, 0f, 8.85f, 270f);
+            P(p, "Drawer_01", -2.3f, 0f, 8.9f, 180f);
+            P(p, "Drawer_01_Open", -1.0f, 0f, 8.9f, 180f);
+            P(p, "Drawer_02", 0.0f, 0f, 8.9f, 180f);
+            P(p, "Machine_02", 2.0f, 0f, 8.7f, 180f);
+            P(p, "TirePile_01", 3.1f, 0f, 8.3f, 20f);
+            P(p, "TirePile_01", 4.0f, 0f, 8.4f, 75f);
+            P(p, "Tirerack_02", 10.9f, 0f, 2.0f, 0f);
+            P(p, "Tirerack_01", 10.9f, 0f, -1.0f, 0f);
+            // on the floor
+            P(p, "Machine_03", -4.9f, 0f, 3.5f, 20f);
+            P(p, "Tire_01", 3.1f, 0f, 4.4f, 0f);
+            P(p, "TirePile_01", -6.3f, 0f, -3.1f, 40f);
+            P(p, "Cable_02", 2.4f, 0.004f, 3.2f, 15f);
+            P(p, "Props__02", -6.2f, 0f, 3.1f, 0f);
+
+            // tubes on their rods, four rows
+            for (int i = 0; i < 4; i++) for (int k = 0; k < 4; k++) p.Put("Lamp_01", -4.8f + i * 4.4f, 4.5f, -6.6f + k * 4.4f, 0f);
+            var tube = new Color(0.93f, 1f, 0.90f);
+            for (int i = 0; i < 4; i++) for (int k = 0; k < 4; k++) p.Lamp(new Vector3(-4.8f + i * 4.4f, 3.52f, -6.6f + k * 4.4f), new Vector2(2.9f, 0.2f), tube, 6f);
+
+            p.Card("Sign delmar", Own("SignDelmar", "delmar_wall", Color.white, 0.2f, 0.5f), new Vector3(-0.75f, 2.2f, 8.97f), new Vector2(4.6f, 1.15f), 0f);
+            var frame = Own("Frame", null, new Color(0.10f, 0.10f, 0.11f), 0.4f);
+            p.Box("Frame", frame, new Vector3(3.4f, 2.1f, 8.98f), new Vector3(1.36f, 1.03f, 0.04f));
+            p.Card("Sign labor", Own("SignLabor", "labor_board", Color.white, 0.25f), new Vector3(3.4f, 2.1f, 8.95f), new Vector2(1.3f, 0.975f), 0f);
+            var yellow = Own("LineYellow", null, new Color(0.72f, 0.50f, 0.06f), 0.25f);
+            p.Card("Line a", yellow, new Vector3(0.5f, 0.004f, 3f), new Vector2(14.6f, 0.11f), 0f, 90f);
+            p.Card("Line b", yellow, new Vector3(0.5f, 0.004f, -3f), new Vector2(14.6f, 0.11f), 0f, 90f);
+
+            var lot = p.Card("Ground lot", Own("LotAsphalt", null, new Color(0.115f, 0.115f, 0.12f), 0.15f), new Vector3(-27.6f, -0.02f, 0f), new Vector2(40f, 60f), 0f, 90f);
+            Light(lot, 0.05f);
+
+            p.tune = m =>
+            {
+                if (m.name == "Floor") { m.SetColor("_Color", new Color(0.86f, 0.85f, 0.82f)); m.SetFloat("_MirrorK", 0.6f); m.SetFloat("_MirrorBlur", 3.2f); m.SetFloat("_Gloss", 0.5f); m.SetFloat("_MetalOn", 0f); }
+                if (m.name.StartsWith("Lamp_01")) m.SetVector("_EmitColor", new Vector4(1.6f, 1.72f, 1.55f, 1f));
+            };
+        }
+    }
+}

@@ -74,6 +74,7 @@ namespace PSXRacing.LifeSim
             studio = true;
             turning = false;
             SetPose(ViewPose.Showroom);
+            TakeRoom();   // envpacks-1224: the room this page asked for, or the black stage
             var go = new GameObject("ShowroomView");
             go.transform.SetParent(panel, false);
             var raw = go.AddComponent<RawImage>();
@@ -96,6 +97,7 @@ namespace PSXRacing.LifeSim
             studio = false;
             studioImage = null;
             turning = false;
+            DropRoom();
             if (rig != null) ApplyMode(false);
         }
 
@@ -194,6 +196,12 @@ namespace PSXRacing.LifeSim
             rig.localRotation = Quaternion.Euler(0f, yaw, 0f);
             float aspect = (float)studioRt.width / Mathf.Max(1, studioRt.height);
             cam.orthographic = false;
+            if (room != null)
+            {
+                cam.aspect = aspect;
+                if (RenderRoom(aspect)) return;   // envpacks-1224: the car in one of the rooms (CarViewer.Room.cs)
+            }
+            foreach (var r in new Renderer[] { floorPool, backGlow }) if (r != null && !r.enabled) r.enabled = true;
             cam.fieldOfView = StudioFov / Mathf.Max(1f, PreviewZoom);
             cam.aspect = aspect;
             PlaceStudioCamera(aspect);

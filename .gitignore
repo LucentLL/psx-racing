@@ -157,3 +157,9 @@ Assets/PSXRacing/Resources/beachshore.txt.meta
 /Assets/PSXRacing/Resources/CityTreeKit.asset.meta
 # made by BldgKeepGround.Bake from the staged roads at every city bake
 /Assets/PSXRacing/Resources/charlotte_keepground.bytes*
+
+# The rooms built from the bought environment packs (tools/env-rooms.ps1, Editor/EnvRoomBuilder.cs): their meshes and maps are the pack's.
+/Assets/PSXRacing/EnvRoomsBuilt/
+/Assets/PSXRacing/EnvRoomsBuilt.meta
+/Assets/PSXRacing/Resources/EnvRooms/
+/Assets/PSXRacing/Resources/EnvRooms.meta

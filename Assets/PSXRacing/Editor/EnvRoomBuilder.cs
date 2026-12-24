@@ -1,0 +1,624 @@
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEditor.SceneManagement;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// BUILDS THE ROOMS (envpacks-1224): a plan of our own (EnvRoomPlans.cs) set up from the pack's pieces, its light worked out by Unity's
+    /// lightmapper twice (a white sky outside; the lamps), the pieces welded into one mesh a material, the panorama of the car's spot
+    /// taken by each light, and the whole saved as Resources/EnvRooms/[name].prefab for <see cref="EnvRoom"/>.
+    ///
+    /// Everything it writes comes from a bought pack, so all of it is gitignored (Resources/EnvRooms and EnvRoomsBuilt); the packs are
+    /// staged by tools/env-rooms.ps1. No pack: it says so and leaves.
+    ///
+    ///   -executeMethod PSXRacing.EditorTools.EnvRoomBuilder.Build   env PSX_ENV_ROOMS=Showroom,Service   PSX_ENV_DRAFT=1 (a quick bake)
+    /// </summary>
+    public static partial class EnvRoomBuilder
+    {
+        public const string Pack = "Assets/StoreAssets/FANNC", Built = "Assets/PSXRacing/EnvRoomsBuilt", Res = "Assets/PSXRacing/Resources/EnvRooms";
+
+        /// <summary>One room's plan. Metres, the car's spot at the origin, y up, the floor at 0.</summary>
+        public class Plan
+        {
+            public string name, pack;
+            public GameObject root;
+            public EnvRoom room;
+            public float texelsPerMetre = 34f, lampAtCar = 0.5f;
+            /// <summary>Pack materials whose maps stay at 1024 (the rest: 512).</summary>
+            public HashSet<string> big = new HashSet<string>();
+            /// <summary>Pack materials that get a picture of ours for the pack's (a wall painted white): material name, picture under Own.</summary>
+            public readonly Dictionary<string, string> repaint = new Dictionary<string, string>();
+            /// <summary>A last word on a material of the room, by its pack name.</summary>
+            public System.Action<Material> tune;
+            public readonly List<Light> lamps = new List<Light>();
+            readonly Dictionary<string, GameObject> prefabs = new Dictionary<string, GameObject>();
+
+            public GameObject Put(string piece, float x, float y, float z, float yaw = 0f, float s = 1f, Vector3? scale = null, float pitch = 0f, float roll = 0f)
+            {
+                if (!prefabs.TryGetValue(piece, out var p))
+                {
+                    p = AssetDatabase.LoadAssetAtPath<GameObject>($"{Pack}/{pack}/Prefabs/{piece}.prefab");
+                    if (p == null)
+                        foreach (var g in AssetDatabase.FindAssets(piece + " t:Prefab", new[] { $"{Pack}/{pack}" }))
+                        {
+                            var path = AssetDatabase.GUIDToAssetPath(g);
+                            if (Path.GetFileNameWithoutExtension(path) == piece) p = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+                        }
+                    if (p == null) throw new System.Exception("no piece " + piece);
+                    prefabs[piece] = p;
+                }
+                var go = (GameObject)Object.Instantiate(p, root.transform);
+                go.name = piece;
+                go.transform.localPosition = new Vector3(x, y, z);
+                go.transform.localRotation = Quaternion.Euler(pitch, yaw, roll) * p.transform.localRotation;
+                go.transform.localScale = Vector3.Scale(p.transform.localScale, scale ?? Vector3.one * s);
+                FirstLod(go);
+                return go;
+            }
+
+            static void FirstLod(GameObject go)
+            {
+                foreach (var lg in go.GetComponentsInChildren<LODGroup>(true))
+                {
+                    var lods = lg.GetLODs();
+                    var keep = new HashSet<Renderer>(lods.Length > 0 ? lods[0].renderers : new Renderer[0]);
+                    for (int i = 1; i < lods.Length; i++) foreach (var r in lods[i].renderers) if (r != null && !keep.Contains(r)) Object.DestroyImmediate(r.gameObject);
+                    Object.DestroyImmediate(lg);
+                }
+                foreach (var a in go.GetComponentsInChildren<Animator>(true)) Object.DestroyImmediate(a);
+                foreach (var a in go.GetComponentsInChildren<Collider>(true)) Object.DestroyImmediate(a);
+            }
+
+            /// <summary>A flat picture of ours on a wall, a stand or the ground: centre, size, facing yaw (pitch 90 = lying face up).</summary>
+            public GameObject Card(string name, Material m, Vector3 at, Vector2 size, float yaw, float pitch = 0f, Vector2? tile = null)
+            {
+                var go = new GameObject(name);
+                go.transform.SetParent(root.transform, false);
+                go.transform.localPosition = at;
+                go.transform.localRotation = Quaternion.Euler(pitch, yaw, 0f);
+                go.AddComponent<MeshFilter>().sharedMesh = CardMesh(size, tile ?? Vector2.one, name);
+                go.AddComponent<MeshRenderer>().sharedMaterial = m;
+                return go;
+            }
+
+            /// <summary>A plain box of ours (a plinth, a header, a wall's back).</summary>
+            public GameObject Box(string name, Material m, Vector3 at, Vector3 size, float yaw = 0f)
+            {
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                Object.DestroyImmediate(go.GetComponent<Collider>());
+                go.name = name; go.transform.SetParent(root.transform, false);
+                go.transform.localPosition = at; go.transform.localScale = size; go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f);
+                go.GetComponent<MeshRenderer>().sharedMaterial = m;
+                return go;
+            }
+
+            /// <summary>A lamp for the bake only: a lit rectangle looking down (or along <paramref name="dir"/>).</summary>
+            public void Lamp(Vector3 at, Vector2 size, Color c, float power, Vector3? dir = null)
+            {
+                var go = new GameObject("lamp");
+                go.transform.SetParent(root.transform, false);
+                go.transform.localPosition = at;
+                var d = dir ?? Vector3.down;
+                go.transform.localRotation = Quaternion.LookRotation(d, Mathf.Abs(d.y) > 0.9f ? Vector3.forward : Vector3.up);
+                var l = go.AddComponent<Light>();
+                l.type = LightType.Rectangle; l.areaSize = size; l.color = c; l.intensity = power; l.range = 40f;
+                l.lightmapBakeType = LightmapBakeType.Baked; l.shadows = LightShadows.Soft;
+                lamps.Add(l);
+            }
+
+            /// <summary>A round spot for the bake only.</summary>
+            public void Spot(Vector3 at, Vector3 dir, float angle, Color c, float power)
+            {
+                var go = new GameObject("spot");
+                go.transform.SetParent(root.transform, false);
+                go.transform.localPosition = at; go.transform.localRotation = Quaternion.LookRotation(dir);
+                var l = go.AddComponent<Light>();
+                l.type = LightType.Spot; l.spotAngle = angle; l.innerSpotAngle = angle * 0.45f; l.color = c; l.intensity = power; l.range = 14f;
+                l.lightmapBakeType = LightmapBakeType.Baked; l.shadows = LightShadows.Soft;
+                lamps.Add(l);
+            }
+        }
+
+        static Mesh CardMesh(Vector2 s, Vector2 tile, string name)
+        {
+            var m = new Mesh { name = name };
+            float x = s.x * 0.5f, y = s.y * 0.5f;
+            // faces -z at yaw 0: whoever looks along +z sees it the right way round
+            m.vertices = new[] { new Vector3(-x, -y, 0), new Vector3(-x, y, 0), new Vector3(x, y, 0), new Vector3(x, -y, 0) };
+            m.uv = new[] { new Vector2(0, 0), new Vector2(0, tile.y), new Vector2(tile.x, tile.y), new Vector2(tile.x, 0) };
+            m.uv2 = new[] { new Vector2(0, 0), new Vector2(0, 1), new Vector2(1, 1), new Vector2(1, 0) };
+            m.normals = Enumerable.Repeat(Vector3.back, 4).ToArray();
+            m.tangents = Enumerable.Repeat(new Vector4(1, 0, 0, -1), 4).ToArray();
+            m.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            m.RecalculateBounds();
+            return m;
+        }
+
+        // ------------------------------------------------------------------
+
+        static bool Draft => System.Environment.GetEnvironmentVariable("PSX_ENV_DRAFT") == "1";
+
+        public static void Build()
+        {
+            var names = (System.Environment.GetEnvironmentVariable("PSX_ENV_ROOMS") ?? "Showroom").Split(',');
+            foreach (var n in names)
+            {
+                try { BuildOne(n.Trim()); }
+                catch (System.Exception e) { Debug.LogError("[EnvRooms] FAIL " + n + ": " + e); }
+            }
+            AssetDatabase.SaveAssets();
+            Needs();
+            Debug.Log("[EnvRooms] DONE");
+        }
+
+        /// <summary>What a project needs to have the rooms (tools/env-rooms.ps1 -Pack): the prefabs and every file they hold, no scripts.</summary>
+        static void Needs()
+        {
+            if (!AssetDatabase.IsValidFolder(Res)) return;
+            var all = new SortedSet<string>();
+            foreach (var g in AssetDatabase.FindAssets("t:Prefab", new[] { Res }))
+                foreach (var d in AssetDatabase.GetDependencies(AssetDatabase.GUIDToAssetPath(g), true))
+                    if (!d.EndsWith(".cs") && !d.EndsWith(".shader") && !d.EndsWith(".cginc") && d.StartsWith("Assets/")) all.Add(d);
+            File.WriteAllLines($"{Built}/needs.txt", all);
+        }
+
+        static void Folder(string path)
+        {
+            if (AssetDatabase.IsValidFolder(path)) return;
+            Folder(Path.GetDirectoryName(path).Replace('\\', '/'));
+            AssetDatabase.CreateFolder(Path.GetDirectoryName(path).Replace('\\', '/'), Path.GetFileName(path));
+        }
+
+        static void BuildOne(string name)
+        {
+            var t0 = System.DateTime.Now;
+            var plan = PlanOf(name);
+            if (plan == null) { Debug.LogError("[EnvRooms] no plan " + name); return; }
+            if (!AssetDatabase.IsValidFolder($"{Pack}/{plan.pack}")) { Debug.LogError($"[EnvRooms] MISSING {Pack}/{plan.pack} (tools/env-rooms.ps1 stages it)"); return; }
+            string dir = $"{Built}/{name}";
+            AssetDatabase.DeleteAsset(dir);
+            Folder(dir); Folder(Res);
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            EditorSceneManager.SaveScene(scene, $"{dir}/Bake.unity");
+            plan.root = new GameObject(name);
+            plan.room = plan.root.AddComponent<EnvRoom>();
+            plan.room.room = name;
+            plan.room.panoShader = Shader.Find("Hidden/PSX/RoomPano");
+            Fill(plan);
+            Imports(plan);
+            Dress(plan);
+
+            // ---- the light, twice ----
+            var rs = plan.root.GetComponentsInChildren<MeshRenderer>().ToList();
+            var shown = new Dictionary<MeshRenderer, Material[]>();
+            foreach (var r in rs)
+            {
+                shown[r] = r.sharedMaterials;
+                bool lit = !Skip(r);
+                GameObjectUtility.SetStaticEditorFlags(r.gameObject, lit ? StaticEditorFlags.ContributeGI : 0);
+                r.receiveGI = ReceiveGI.Lightmaps;
+                r.shadowCastingMode = lit && !r.name.StartsWith("Sign") && !r.name.StartsWith("Line") ? ShadowCastingMode.TwoSided : ShadowCastingMode.Off;
+                if (!lit) { r.enabled = false; continue; }
+                r.sharedMaterials = r.sharedMaterials.Select(BakeMaterial).ToArray();
+            }
+            var set = new LightingSettings
+            {
+                name = "RoomBake", bakedGI = true, realtimeGI = false, lightmapper = LightingSettings.Lightmapper.ProgressiveCPU,
+                lightmapResolution = Draft ? 12f : plan.texelsPerMetre, lightmapPadding = 4, lightmapMaxSize = Draft ? 1024 : 2048,
+                directSampleCount = Draft ? 16 : 64, indirectSampleCount = Draft ? 96 : 512, environmentSampleCount = Draft ? 96 : 768,
+                maxBounces = 5, minBounces = 2, directionalityMode = LightmapsMode.NonDirectional, prioritizeView = false,
+                filteringMode = LightingSettings.FilterMode.Auto, ao = false, lightmapCompression = LightmapCompression.None,
+            };
+            Lightmapping.lightingSettings = set;
+            RenderSettings.skybox = null;
+            RenderSettings.ambientMode = AmbientMode.Flat;
+            RenderSettings.fog = false;
+
+            RenderSettings.ambientLight = Color.white;
+            foreach (var l in plan.lamps) l.enabled = false;
+            var day = Bake(rs, dir, "day", out var dayAt);
+            RenderSettings.ambientLight = Color.black;
+            foreach (var l in plan.lamps) l.enabled = true;
+            var lamp = Bake(rs, dir, "lamp", out var lampAt);
+            int moved = 0;
+            foreach (var r in rs) if (!Skip(r) && (dayAt[r].index != lampAt[r].index || (dayAt[r].st - lampAt[r].st).sqrMagnitude > 1e-8f)) moved++;
+            if (moved > 0) throw new System.Exception($"the two bakes laid {moved} pieces out differently");
+            Debug.Log($"[EnvRooms] {name} baked, {day.Count} map(s), {(System.DateTime.Now - t0).TotalMinutes:F1} min");
+
+            // ---- weld ----
+            foreach (var r in rs) { r.sharedMaterials = shown[r]; r.enabled = true; }
+            var made = Weld(plan, rs, dayAt, day, lamp, dir);
+            // ---- the panoramas ----
+            Panoramas(plan, made, dir);
+            string path = $"{Res}/{name}.prefab";
+            PrefabUtility.SaveAsPrefabAsset(made.gameObject, path);
+            AssetDatabase.SaveAssets();
+            Report(name, path);
+            Debug.Log($"[EnvRooms] {name} BUILT in {(System.DateTime.Now - t0).TotalMinutes:F1} min");
+        }
+
+        static bool IsGlass(Material m) => m != null && (m.name.StartsWith("Glass") || m.shader.name == "PSX/RoomGlass");
+        static bool IsSky(Material m) => m != null && m.shader.name == "PSX/RoomSky";
+        static bool Skip(MeshRenderer r) => r.sharedMaterials.All(m => IsGlass(m) || IsSky(m));
+
+        /// <summary>The pack files the plan uses: a second uv set for the light, readable while we weld, and map sizes that suit a menu.</summary>
+        static void Imports(Plan plan)
+        {
+            var meshes = new HashSet<string>();
+            foreach (var mf in plan.root.GetComponentsInChildren<MeshFilter>())
+            {
+                var p = mf.sharedMesh != null ? AssetDatabase.GetAssetPath(mf.sharedMesh) : null;
+                if (!string.IsNullOrEmpty(p) && p.StartsWith(Pack)) meshes.Add(p);
+            }
+            foreach (var p in meshes)
+                if (AssetImporter.GetAtPath(p) is ModelImporter mi && (!mi.isReadable || !mi.generateSecondaryUV))
+                {
+                    mi.isReadable = true; mi.generateSecondaryUV = true;
+                    mi.secondaryUVMarginMethod = ModelImporterSecondaryUVMarginMethod.Calculate;
+                    mi.secondaryUVMinLightmapResolution = 30f;
+                    mi.SaveAndReimport();
+                }
+            var mats = new HashSet<Material>(plan.root.GetComponentsInChildren<MeshRenderer>().SelectMany(r => r.sharedMaterials).Where(m => m != null));
+            int n = 0;
+            foreach (var m in mats)
+                foreach (var id in new[] { "_MainTex", "_BumpMap", "_MetallicGlossMap", "_OcclusionMap", "_EmissionMap" })
+                {
+                    var t = m.HasProperty(id) ? m.GetTexture(id) : null;
+                    var p = t != null ? AssetDatabase.GetAssetPath(t) : null;
+                    if (string.IsNullOrEmpty(p) || !p.StartsWith(Pack) || !(AssetImporter.GetAtPath(p) is TextureImporter ti)) continue;
+                    int want = plan.big.Contains(m.name) ? 1024 : id == "_OcclusionMap" || id == "_MetallicGlossMap" ? 256 : 512;
+                    if (ti.maxTextureSize == want && ti.textureCompression == TextureImporterCompression.Compressed) continue;
+                    ti.maxTextureSize = want; ti.textureCompression = TextureImporterCompression.Compressed; ti.crunchedCompression = false;
+                    ti.anisoLevel = 8; ti.SaveAndReimport(); n++;
+                }
+            Debug.Log($"[EnvRooms] {plan.name}: {meshes.Count} meshes, {mats.Count} materials, {n} maps resized");
+        }
+
+        /// <summary>The pack's materials as ours, repainted and tuned, before the bake: the light has to bounce off what will be seen.</summary>
+        static void Dress(Plan plan)
+        {
+            var done = new Dictionary<Material, Material>();
+            Material D(Material src)
+            {
+                if (src == null || IsGlass(src) || IsSky(src)) return src;
+                if (done.TryGetValue(src, out var m)) return m;
+                m = src.shader.name == "PSX/Room" ? new Material(src) : new Material(EnvRoomSurvey.Room(src));
+                m.name = src.name;
+                if (plan.repaint.TryGetValue(src.name, out var png)) m.SetTexture("_MainTex", OwnPicture(png, false));
+                plan.tune?.Invoke(m);
+                return done[src] = m;
+            }
+            foreach (var r in plan.root.GetComponentsInChildren<MeshRenderer>()) r.sharedMaterials = r.sharedMaterials.Select(D).ToArray();
+        }
+
+        static readonly Dictionary<Material, Material> bakeMats = new Dictionary<Material, Material>();
+        static Material BakeMaterial(Material src)
+        {
+            if (src == null) return null;
+            if (bakeMats.TryGetValue(src, out var m) && m != null) return m;
+            m = new Material(Shader.Find("Universal Render Pipeline/Lit")) { name = src.name + " bake" };
+            var t = src.HasProperty("_MainTex") ? src.GetTexture("_MainTex") : null;
+            m.SetTexture("_BaseMap", t);
+            if (src.HasProperty("_MainTex")) { m.SetTextureScale("_BaseMap", src.GetTextureScale("_MainTex")); m.SetTextureOffset("_BaseMap", src.GetTextureOffset("_MainTex")); }
+            m.SetColor("_BaseColor", src.HasProperty("_Color") ? src.GetColor("_Color") : Color.white);
+            m.SetFloat("_Metallic", 0f); m.SetFloat("_Smoothness", 0f);
+            if (IsGlass(src)) m.SetColor("_BaseColor", new Color(0.02f, 0.02f, 0.02f));
+            bakeMats[src] = m;
+            return m;
+        }
+
+        struct Seat { public int index; public Vector4 st; }
+        class Map { public Color[] px; public int w, h; }
+
+        static List<Map> Bake(List<MeshRenderer> rs, string dir, string tag, out Dictionary<MeshRenderer, Seat> seats)
+        {
+            Lightmapping.Clear();
+            var t0 = System.DateTime.Now;
+            if (!Lightmapping.Bake()) throw new System.Exception("the lightmapper said no (" + tag + ")");
+            seats = new Dictionary<MeshRenderer, Seat>();
+            foreach (var r in rs) seats[r] = new Seat { index = r.lightmapIndex, st = r.lightmapScaleOffset };
+            var list = new List<Map>();
+            foreach (var lm in LightmapSettings.lightmaps)
+            {
+                string from = AssetDatabase.GetAssetPath(lm.lightmapColor), to = $"{dir}/raw_{tag}_{list.Count}.exr";
+                File.Copy(from, to, true);
+                AssetDatabase.ImportAsset(to);
+                var ti = (TextureImporter)AssetImporter.GetAtPath(to);
+                ti.textureType = TextureImporterType.Default; ti.sRGBTexture = false; ti.isReadable = true; ti.mipmapEnabled = false; ti.npotScale = TextureImporterNPOTScale.None;
+                ti.maxTextureSize = 4096;
+                ti.SetPlatformTextureSettings(new TextureImporterPlatformSettings { name = "Standalone", overridden = true, maxTextureSize = 4096, format = TextureImporterFormat.RGBAFloat });
+                ti.SaveAndReimport();
+                var t = AssetDatabase.LoadAssetAtPath<Texture2D>(to);
+                list.Add(new Map { px = t.GetPixels(), w = t.width, h = t.height });
+                AssetDatabase.DeleteAsset(to);
+            }
+            if (list.Count == 0) throw new System.Exception("no light map came out of the bake (" + tag + ")");
+            Debug.Log($"[EnvRooms] bake {tag}: {list.Count} map(s) {list[0].w}x{list[0].h}, brightest {list.Max(m => m.px.Max(c => c.maxColorComponent)):F2}, {(System.DateTime.Now - t0).TotalMinutes:F1} min");
+            return list;
+        }
+
+        /// <summary>sqrt(light / range), 8 bits a channel, read as plain numbers.</summary>
+        static Texture2D Store(string path, Color[] px, int w, int h, float range, bool repeatU, int maxSize = 4096)
+        {
+            var t = new Texture2D(w, h, TextureFormat.RGB24, false, true);
+            var o = new Color32[px.Length];
+            for (int i = 0; i < px.Length; i++)
+            {
+                byte B(float v) => (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Sqrt(Mathf.Clamp01(v / range)) * 255f), 0, 255);
+                o[i] = new Color32(B(px[i].r), B(px[i].g), B(px[i].b), 255);
+            }
+            t.SetPixels32(o);
+            File.WriteAllBytes(path, t.EncodeToPNG());
+            Object.DestroyImmediate(t);
+            AssetDatabase.ImportAsset(path);
+            var ti = (TextureImporter)AssetImporter.GetAtPath(path);
+            ti.sRGBTexture = false; ti.mipmapEnabled = false; ti.npotScale = TextureImporterNPOTScale.None; ti.alphaSource = TextureImporterAlphaSource.None;
+            ti.wrapModeU = repeatU ? TextureWrapMode.Repeat : TextureWrapMode.Clamp; ti.wrapModeV = TextureWrapMode.Clamp; ti.filterMode = FilterMode.Bilinear;
+            ti.maxTextureSize = maxSize; ti.textureCompression = TextureImporterCompression.CompressedHQ;
+            ti.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+        }
+
+        static float Range(IEnumerable<Color[]> maps)
+        {
+            // the brightest texel but one in five hundred: a tube's own glare does not set the scale
+            var v = new List<float>();
+            foreach (var m in maps) for (int i = 0; i < m.Length; i += 7) { float x = m[i].maxColorComponent; if (x > 1e-4f) v.Add(x); }
+            if (v.Count == 0) return 1f;
+            v.Sort();
+            return Mathf.Max(0.05f, v[Mathf.Min(v.Count - 1, (int)(v.Count * 0.998f))] * 1.15f);
+        }
+
+        class Heap
+        {
+            public Material mat; public int map; public bool floor, glass, sky;
+            public readonly List<Vector3> v = new List<Vector3>(), n = new List<Vector3>();
+            public readonly List<Vector4> t = new List<Vector4>();
+            public readonly List<Vector2> uv = new List<Vector2>(), uv2 = new List<Vector2>();
+            public readonly List<int> tri = new List<int>();
+        }
+
+        static EnvRoom Weld(Plan plan, List<MeshRenderer> rs, Dictionary<MeshRenderer, Seat> seats, List<Map> day, List<Map> lamp, string dir)
+        {
+            float rd = Range(day.Select(m => m.px)), rl = Range(lamp.Select(m => m.px));
+            var td = day.Select((m, i) => Store($"{dir}/{plan.name}_day{i}.png", m.px, m.w, m.h, rd, false)).ToArray();
+            var tl = lamp.Select((m, i) => Store($"{dir}/{plan.name}_lamp{i}.png", m.px, m.w, m.h, rl, false)).ToArray();
+            var heaps = new Dictionary<(Material, int, bool), Heap>();
+            var W2R = plan.root.transform.worldToLocalMatrix;
+            foreach (var r in rs)
+            {
+                var mesh = r.GetComponent<MeshFilter>().sharedMesh;
+                if (mesh == null) continue;
+                var M = W2R * r.transform.localToWorldMatrix;
+                bool flip = M.determinant < 0f;
+                var N = M.inverse.transpose;
+                var v = mesh.vertices; var n = mesh.normals; var t = mesh.tangents; var uv = mesh.uv; var uv2 = mesh.uv2;
+                if (uv2.Length != v.Length) uv2 = uv;
+                if (t.Length != v.Length) t = null;
+                var seat = seats[r];
+                bool isFloor = IsFloor(r);
+                for (int s = 0; s < mesh.subMeshCount; s++)
+                {
+                    var mat = r.sharedMaterials[Mathf.Min(s, r.sharedMaterials.Length - 1)];
+                    if (mat == null) continue;
+                    bool glass = IsGlass(mat), sky = IsSky(mat);
+                    int map = glass || sky || seat.index < 0 || seat.index >= day.Count ? -1 : seat.index;
+                    var key = (mat, map, isFloor);
+                    if (!heaps.TryGetValue(key, out var h)) heaps[key] = h = new Heap { mat = mat, map = map, floor = isFloor, glass = glass, sky = sky };
+                    var at = new Dictionary<int, int>();
+                    var idx = mesh.GetIndices(s);
+                    int Take(int i)
+                    {
+                        if (at.TryGetValue(i, out int k)) return k;
+                        k = h.v.Count; at[i] = k;
+                        h.v.Add(M.MultiplyPoint3x4(v[i]));
+                        h.n.Add(N.MultiplyVector(n[i]).normalized);
+                        var tv = t != null ? t[i] : new Vector4(1, 0, 0, 1);
+                        var td3 = M.MultiplyVector(tv).normalized;
+                        h.t.Add(new Vector4(td3.x, td3.y, td3.z, flip ? -tv.w : tv.w));
+                        h.uv.Add(uv.Length == v.Length ? uv[i] : Vector2.zero);
+                        h.uv2.Add(new Vector2(uv2[i].x * seat.st.x + seat.st.z, uv2[i].y * seat.st.y + seat.st.w));
+                        return k;
+                    }
+                    for (int i = 0; i + 2 < idx.Length; i += 3)
+                    {
+                        int a = Take(idx[i]), b = Take(idx[i + 1]), c = Take(idx[i + 2]);
+                        if (flip) { h.tri.Add(a); h.tri.Add(c); h.tri.Add(b); } else { h.tri.Add(a); h.tri.Add(b); h.tri.Add(c); }
+                    }
+                }
+            }
+
+            var go = new GameObject(plan.name);
+            var room = go.AddComponent<EnvRoom>();
+            EditorUtility.CopySerialized(plan.room, room);
+            var floors = new List<Renderer>();
+            var mats = new Dictionary<(Material, int, bool), Material>();
+            Mesh box = null;
+            string meshPath = $"{dir}/{plan.name}_meshes.asset";
+            foreach (var kv in heaps.OrderBy(k => k.Key.Item1.name))
+            {
+                var h = kv.Value;
+                var m = new Mesh { name = h.mat.name + (h.floor ? " floor" : "") + (h.map > 0 ? " " + h.map : ""), indexFormat = h.v.Count > 65000 ? IndexFormat.UInt32 : IndexFormat.UInt16 };
+                m.SetVertices(h.v); m.SetNormals(h.n); m.SetTangents(h.t); m.SetUVs(0, h.uv); m.SetUVs(1, h.uv2); m.SetTriangles(h.tri, 0);
+                m.RecalculateBounds(); MeshUtility.Optimize(m); m.UploadMeshData(false);
+                if (box == null) { box = m; AssetDatabase.CreateAsset(m, meshPath); } else AssetDatabase.AddObjectToAsset(m, meshPath);
+                var mat = Final(h, td, tl, rd, rl);
+                AssetDatabase.CreateAsset(mat, AssetDatabase.GenerateUniqueAssetPath($"{dir}/{plan.name} {Clean(m.name)}.mat"));
+                var c = new GameObject(m.name);
+                c.transform.SetParent(go.transform, false);
+                c.AddComponent<MeshFilter>().sharedMesh = m;
+                var mr = c.AddComponent<MeshRenderer>();
+                mr.sharedMaterial = mat;
+                mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false;
+                mr.lightProbeUsage = LightProbeUsage.Off; mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
+                if (h.floor) floors.Add(mr);
+                if (h.sky) room.sky = mr;
+            }
+            room.floors = floors.ToArray();
+            Object.DestroyImmediate(plan.root);
+            foreach (var l in plan.lamps) if (l != null) Object.DestroyImmediate(l.gameObject);
+            return room;
+        }
+
+        static string Clean(string s) { foreach (var c in Path.GetInvalidFileNameChars()) s = s.Replace(c, '_'); return s; }
+
+        static bool IsFloor(MeshRenderer r)
+        {
+            for (var t = r.transform; t != null; t = t.parent) if (t.name.StartsWith("Floor") || t.name.StartsWith("Ground") || t.name.Contains("Decal") || t.name.StartsWith("Line") || t.name.StartsWith("Cable")) return true;
+            return false;
+        }
+
+        static Material Final(Heap h, Texture2D[] td, Texture2D[] tl, float rd, float rl)
+        {
+            Material m;
+            if (h.sky) return new Material(h.mat) { name = h.mat.name };
+            if (h.glass) return new Material(Shader.Find("PSX/RoomGlass")) { name = h.mat.name };
+            m = h.mat.shader.name == "PSX/Room" ? new Material(h.mat) : new Material(EnvRoomSurvey.Room(h.mat));
+            m.name = h.mat.name;
+            if (h.map >= 0)
+            {
+                m.SetTexture("_LMDay", td[h.map]); m.SetTexture("_LMLamp", tl[h.map]);
+                m.SetVector("_LMRange", new Vector4(rd, rl, 0, 0)); m.SetFloat("_LMOn", 1f);
+            }
+            return m;
+        }
+
+        // ------------------------------------------------------------------
+        //  What the car's spot sees
+        // ------------------------------------------------------------------
+
+        static void Panoramas(Plan plan, EnvRoom room, string dir)
+        {
+            const int W = 1024, H = 512, F = 768;
+            EditorSceneManager.MarkSceneDirty(EditorSceneManager.GetActiveScene());
+            Material sky = room.sky != null ? room.sky.sharedMaterial : null;
+            if (sky != null) { sky.SetFloat("_SkyOn", 0f); sky.SetColor("_SkyTop", Color.white); sky.SetColor("_SkyHor", Color.white); sky.SetVector("_SkyMul", Vector4.one); sky.SetColor("_Trees", new Color(0.12f, 0.12f, 0.12f)); sky.SetFloat("_Lights", 0f); }
+            Shader.SetGlobalFloat("_PSXEnvOn", 0f); Shader.SetGlobalFloat("_PSXEmitWrite", 0f); Shader.SetGlobalFloat("_PSXToneOn", 0f);
+            room.Push(0f, Vector3.zero);
+            EnvRoom.MirrorOn(null);
+            Shader.SetGlobalVector("_RoomSunCol", Vector4.zero);
+            Shader.SetGlobalFloat("_RoomRaw", 1f);
+            var cgo = new GameObject("panocam"); var cam = cgo.AddComponent<Camera>();
+            cam.enabled = false; cam.fieldOfView = 90f; cam.aspect = 1f; cam.nearClipPlane = 0.05f; cam.farClipPlane = 300f; cam.clearFlags = CameraClearFlags.SolidColor; cam.backgroundColor = Color.black; cam.allowHDR = true;
+            cgo.transform.position = room.transform.position + room.eye;
+            var px = new Color[2][];
+            for (int which = 0; which < 2; which++)
+            {
+                Shader.SetGlobalVector("_RoomDay", which == 0 ? new Vector4(1, 1, 1, 0) : Vector4.zero);
+                Shader.SetGlobalVector("_RoomLamp", which == 1 ? new Vector4(1, 1, 1, 1) : Vector4.zero);
+                if (sky != null) sky.SetVector("_SkyMul", which == 0 ? Vector4.one : Vector4.zero);
+                if (sky != null) sky.SetColor("_Trees", which == 0 ? new Color(0.12f, 0.12f, 0.12f) : Color.black);
+                var face = new Color[6][]; var basis = new (Vector3 f, Vector3 r, Vector3 u)[6];
+                var q = new[] { Quaternion.identity, Quaternion.Euler(0, 90, 0), Quaternion.Euler(0, 180, 0), Quaternion.Euler(0, 270, 0), Quaternion.Euler(-90, 0, 0), Quaternion.Euler(90, 0, 0) };
+                var rt = new RenderTexture(F, F, 24, RenderTextureFormat.ARGBHalf); rt.Create();
+                var tx = new Texture2D(F, F, TextureFormat.RGBAFloat, false, true);
+                for (int i = 0; i < 6; i++)
+                {
+                    cgo.transform.rotation = q[i];
+                    RenderPipeline.SubmitRenderRequest(cam, new RenderPipeline.StandardRequest { destination = rt });
+                    RenderTexture.active = rt; tx.ReadPixels(new Rect(0, 0, F, F), 0, 0); tx.Apply(); RenderTexture.active = null;
+                    face[i] = tx.GetPixels();
+                    basis[i] = (q[i] * Vector3.forward, q[i] * Vector3.right, q[i] * Vector3.up);
+                }
+                rt.Release();
+                var o = new Color[W * H];
+                for (int y = 0; y < H; y++)
+                    for (int x = 0; x < W; x++)
+                    {
+                        // four looks a texel
+                        Color c = Color.black;
+                        for (int k = 0; k < 4; k++)
+                        {
+                            float lon = ((x + 0.25f + 0.5f * (k & 1)) / W - 0.5f) * 2f * Mathf.PI, lat = ((y + 0.25f + 0.5f * (k >> 1)) / H - 0.5f) * Mathf.PI;
+                            var d = new Vector3(Mathf.Cos(lat) * Mathf.Cos(lon), Mathf.Sin(lat), Mathf.Cos(lat) * Mathf.Sin(lon));
+                            int b = 0; float best = -1f;
+                            for (int i = 0; i < 6; i++) { float z = Vector3.Dot(d, basis[i].f); if (z > best) { best = z; b = i; } }
+                            int fx = Mathf.Clamp((int)((0.5f + 0.5f * Vector3.Dot(d, basis[b].r) / best) * F), 0, F - 1), fy = Mathf.Clamp((int)((0.5f + 0.5f * Vector3.Dot(d, basis[b].u) / best) * F), 0, F - 1);
+                            c += face[b][fy * F + fx];
+                        }
+                        o[y * W + x] = c * 0.25f;
+                    }
+                px[which] = o;
+            }
+            Object.DestroyImmediate(cgo);
+            Shader.SetGlobalFloat("_RoomRaw", 0f);
+
+            room.dayAt = Spot(px[0], W, H);
+            var l = Spot(px[1], W, H);
+            // the lamps' scale: this much light on the car's spot, whatever the bake's units gave
+            float have = Lum(l.key) * Mathf.Max(0.3f, l.dir.y) + Lum(l.up), k0 = plan.lampAtCar / Mathf.Max(1e-4f, have);
+            l.key *= k0; l.up *= k0; l.side *= k0;
+            room.lampAt = l;
+            foreach (var r in room.GetComponentsInChildren<MeshRenderer>())
+            {
+                var m = r.sharedMaterial;
+                if (m.shader.name != "PSX/Room") continue;
+                var rg = m.GetVector("_LMRange"); rg.y *= k0; m.SetVector("_LMRange", rg);
+                EditorUtility.SetDirty(m);
+            }
+            for (int i = 0; i < px[1].Length; i++)
+            {
+                // the light the walls throw scales with the lamps; a lamp's own face is as bright as its material says
+                var c = px[1][i]; float mx = c.maxColorComponent;
+                px[1][i] = mx > 1.2f ? c : c * k0;
+            }
+            float a = Mathf.Min(Range(new[] { px[0] }), 4f), bR = Mathf.Min(Mathf.Max(Range(new[] { px[1] }), 1f), 4f);
+            room.panoDay = Store($"{dir}/{plan.name}_panoday.png", px[0], W, H, a, true);
+            room.panoLamp = Store($"{dir}/{plan.name}_panolamp.png", px[1], W, H, bR, true);
+            room.panoRange = new Vector2(a, bR);
+            Debug.Log($"[EnvRooms] {plan.name} car's spot by day: key {room.dayAt.key} from {room.dayAt.dir} side {room.dayAt.side} up {room.dayAt.up}; lamps x{k0:F3}: key {l.key} from {l.dir} side {l.side} up {l.up}; ranges {a:F2} {bR:F2}");
+        }
+
+        static float Lum(Vector3 c) => 0.2126f * c.x + 0.7152f * c.y + 0.0722f * c.z;
+
+        static EnvRoom.SpotLight Spot(Color[] px, int W, int H)
+        {
+            var axes = new[] { Vector3.right, Vector3.left, Vector3.forward, Vector3.back, Vector3.up, Vector3.down };
+            var D = Vector3.zero;
+            Vector3 E(Vector3 n)
+            {
+                var s = Vector3.zero;
+                for (int y = 2; y < H; y += 4)
+                {
+                    float lat = ((y + 0.5f) / H - 0.5f) * Mathf.PI, cy = Mathf.Cos(lat), w = cy * (Mathf.PI / H * 4f) * (2f * Mathf.PI / W * 4f);
+                    for (int x = 2; x < W; x += 4)
+                    {
+                        float lon = ((x + 0.5f) / W - 0.5f) * 2f * Mathf.PI;
+                        float d = n.x * cy * Mathf.Cos(lon) + n.y * Mathf.Sin(lat) + n.z * cy * Mathf.Sin(lon);
+                        if (d <= 0f) continue;
+                        var c = px[y * W + x];
+                        s += new Vector3(c.r, c.g, c.b) * (d * w / Mathf.PI);
+                    }
+                }
+                return s;
+            }
+            var e = axes.Select(E).ToArray();
+            for (int i = 0; i < 6; i++) D += axes[i] * Lum(e[i]);
+            D = D.sqrMagnitude > 1e-9f ? D.normalized : Vector3.up;
+            Vector3 hi = E(D), lo = E(-D), key = Vector3.Max(hi - lo, Vector3.zero) * 0.8f;
+            Vector3 side = Vector3.zero;
+            for (int i = 0; i < 4; i++) side += Vector3.Max(e[i] - key * Mathf.Max(0f, Vector3.Dot(axes[i], D)), Vector3.zero) * 0.25f;
+            return new EnvRoom.SpotLight { dir = D, key = key, side = side, up = Vector3.Max(e[4] - key * Mathf.Max(0f, D.y), side) };
+        }
+
+        static void Report(string name, string path)
+        {
+            var go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+            long tris = 0, verts = 0; int draws = 0; var tex = new HashSet<Texture>();
+            foreach (var r in go.GetComponentsInChildren<MeshRenderer>())
+            {
+                var m = r.GetComponent<MeshFilter>().sharedMesh;
+                tris += m.GetIndexCount(0) / 3; verts += m.vertexCount; draws++;
+                foreach (var id in r.sharedMaterial.GetTexturePropertyNameIDs()) { var t = r.sharedMaterial.GetTexture(id); if (t != null) tex.Add(t); }
+            }
+            long bytes = 0;
+            foreach (var t in tex) if (t is Texture2D t2) { int bpp = t2.format == TextureFormat.DXT1 || t2.format == TextureFormat.BC4 ? 4 : t2.format == TextureFormat.RGBA32 ? 32 : t2.format == TextureFormat.RGB24 ? 24 : 8; bytes += (long)t2.width * t2.height * bpp / 8 * (t2.mipmapCount > 1 ? 4 : 3) / 3; }
+            Debug.Log($"[EnvRooms] WEIGHT {name}: {tris} triangles, {verts} vertices, {draws} draws, {tex.Count} maps {bytes / 1048576f:F1} MB on the card");
+        }
+    }
+}
