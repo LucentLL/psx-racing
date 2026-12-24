@@ -181,7 +181,7 @@ namespace PSXRacing
                 MasterOut.Level = 0f;
             }
             if (Probing) gameObject.AddComponent<RaceFlowProbe>();
-            Debug.Log($"[RaceFlow] loading screen up: {title} ({sub}), holds chained: {(prevHold != null ? "yes" : "none")}, round 2 {(Round2 ? "on" : "OFF")}");
+            Debug.Log($"[RaceFlow] loading screen up: {title} ({sub}), holds chained: {(prevHold != null ? "yes" : "none")}, round 2 {(Round2 ? "on" : "OFF")}, clock {LabSwitches.Clock()}");
         }
 
         void OnDestroy()
@@ -373,7 +373,12 @@ namespace PSXRacing
             chaseRig = chase;
             cam = chase != null ? chase.GetComponent<Camera>() : Camera.main;
             Debug.Log("[RaceFlow] overview of the grid begins");
+            if (Round2) LogView();
         }
+
+        /// <summary>(12-23, the freeze under the loading screen) which hidden view comes next, and the clock: Windows logs
+        /// the time a graphics card stopped, the player log had none to hold it against.</summary>
+        void LogView() => Debug.Log($"[RaceFlow] loading: hidden view {warmView + 1} of 3 begins ({(warmView == 0 ? "behind the last car" : warmView == 1 ? "the racing camera" : "in front of the pole car")}) at {Time.realtimeSinceStartup - t0:0.0} s, clock {LabSwitches.Clock()}");
 
         void Finish(string why)
         {
@@ -469,7 +474,7 @@ namespace PSXRacing
             Unmute();
             int cranked = StartEngines();
             RestoreTrees();
-            Debug.Log($"[RaceFlow] the screen lifts at {LiftAt:0.0} s. Sound: master level behind it at most {SoundMaxWhileUp:0.000}, {SourcesBehind} sources playing behind it, {cranked} starters cranked now. Trees: {TreesAtLift} tiles still cards");
+            Debug.Log($"[RaceFlow] the screen lifts at {LiftAt:0.0} s, clock {LabSwitches.Clock()}. Sound: master level behind it at most {SoundMaxWhileUp:0.000}, {SourcesBehind} sources playing behind it, {cranked} starters cranked now. Trees: {TreesAtLift} tiles still cards");
         }
 
         int warmView, warmFrames, warmOk;
@@ -491,6 +496,8 @@ namespace PSXRacing
                 float now = Time.realtimeSinceStartup;
                 var w = City.CityWorld.Active;
                 int left = WorldLoad.Pending(w) + WorldLoad.MeshTrees + WorldLoad.Fading + (WorldLoad.FarBusy(w) ? 1 : 0);
+                if (Time.unscaledDeltaTime > 1f && warmFrames > 0)
+                    Debug.LogWarning($"[RaceFlow] hidden view {warmView + 1}: one frame took {Time.unscaledDeltaTime:0.0} s, clock {LabSwitches.Clock()}");
                 warmFrames++;
                 warmOk = left == 0 ? warmOk + 1 : 0;
                 if (status != null) status.text = left > 0 ? "SETTLING THE VIEW   " + left + " TO GO" : "READY";
@@ -499,6 +506,7 @@ namespace PSXRacing
                 {
                     if (late) Debug.LogWarning($"[RaceFlow] view {warmView + 1} of 3 did not settle in {WarmViewSeconds:0} s ({left} left): on to the next");
                     warmView++; warmFrames = warmOk = 0; warmT = now;
+                    if (warmView < 3) LogView();
                 }
                 if (warmView < 3) return;
                 Debug.Log($"[RaceFlow] the three views settled under the screen at {now - t0:0.0} s");
