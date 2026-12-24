@@ -18,7 +18,7 @@ LIVERIES = {
         'gt_coupe_92_white_512x256': (226, 227, 223),
     }),
     # cars5-1223: his 1997 twin-turbo coupe on ten rows (eight R33, two NISMO cars), most of which would be the same silver car
-    'gtr_97': ('gtr_97_silver_512x256', 'R33_HD_v05/R33_matmask_hd.png', {
+    'gtr_97': ('gtr_97_silver_512x256', 'R33_HD_v10/R33_matmask_hd.png', {
         'gtr_97_black_512x256': (17, 18, 20),
         'gtr_97_blue_512x256': (24, 50, 124),
         'gtr_97_purple_512x256': (44, 30, 70),

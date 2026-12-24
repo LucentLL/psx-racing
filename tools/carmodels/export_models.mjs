@@ -680,17 +680,16 @@ const MODELS = [
   // 2026-12-23 (cars5-1223): R33_HD_v05 (his 1997 twin-turbo coupe: exterior 14,566 without the two swept headlamp glasses,
   // which go to the covers; parked wipers and mirrors kept; opaque glass), a NEW shell for the catalog's eight R33 rows and two NISMO cars, off the
   // R32's body. Kept at its delivered size: its wheelbase IS the sheet's 2.720 m. Rims + tyres -> wheelsheet.py,
-  // textures/wheel.png. converted/gtr_97_v05. Silver is the delivery; the other six are the same map through its paint
+  // textures/wheel.png. converted/gtr_97_v10. Silver is the delivery; the other six are the same map through its paint
   // mask (recolour.py).
-  // exhaust (tools/exhaust-check.py): the twin tips hung 38 mm free under the bumper's cut-out; 35 mm up, right under its edge
+  // exhaust: v10 has the real car's cut-out and its pipes hang in it as on his reference model (50 mm of air over them): not moved, no
+  // `exhaust` row; tools/exhaust-check.py holds them to that measure (MEASURED).
+  // 2026-12-24 (cars6-1224): R33_HD_v10 (front ducts, roof shoulder, a cut-out for the pipes, new wheels: 19 inch, a lip that is 77 %
+  // of the tyre, the tyre's outside unchanged) in the place of v05; the two splits v05 had are gone.
   { key: 'gtr_97', plateSeat: { blank: { x: [0, 0.153], y: [0.421, 0.575], z: [2.245, 2.26] } },
-    exhaust: { box: { x: [0.22, 0.5], y: [0.2, 0.38], z: [1.87, 2.23] }, inside: 0, y: 0.342 },
-    obj: `${here}/converted/gtr_97_v05/gtr_97_v05.obj`,
-    tex: `${here}/converted/gtr_97_v05`, skins: /^gtr_97_(silver|black|blue|purple|red|white|yellow)_512x256$/,
-    dropMtl: /^R33_swept_outer_glass$/, closeRims: true,
-    // two splits a side in the delivery (a corner standing off the long edge it belongs to: 1.6 and 2.6 mm of daylight), set onto the edge
-    corners: [{ why: 'splits beside the plate and behind the rear arch closed', objects: /^Body$/,
-      list: [[[0.2220, 0.5318, 2.3081], [0.22209, 0.53140, 2.30651]], [[0.8502, 0.5308, 1.7421], [0.84782, 0.53099, 1.74091]]] }] },
+    obj: `${here}/converted/gtr_97_v10/gtr_97_v10.obj`,
+    tex: `${here}/converted/gtr_97_v10`, skins: /^gtr_97_(silver|black|blue|purple|red|white|yellow)_512x256$/,
+    dropMtl: /^R33_swept_outer_glass$/, closeRims: true },
   // 2026-12-24 (cars5-1223): S14_HD_v05 (his 1997 coupe of the later series, narrow lamps: exterior 11,892 without the two headlamp
   // glasses, which go to the covers; parked wipers front and rear, mirrors, low wing), a NEW shell for the catalog's five rows of
   // that body, off the RX-7's. Kept at its delivered size: its wheelbase IS the sheet's 2.525 m. Rims + tyres -> wheelsheet.py,
