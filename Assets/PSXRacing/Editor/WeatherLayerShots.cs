@@ -59,6 +59,7 @@ namespace PSXRacing.EditorTools
             Say($"WEATHER LAYERS {DateTime.Now:yyyy-MM-dd HH:mm:ss}; muted {(Environment.CommandLine.Contains("-psx-mute") ? "yes" : "NO")}; PC profile {PlatformProfile.PC}; {SystemInfo.graphicsDeviceName}");
             TexturePrefs.Enhanced = true; Showers.On = Env("PSX_SHOWERS", "1") != "0";
             done = false;
+            Light();
             hardUntil = EditorApplication.timeSinceStartup + 60.0 * float.Parse(Env("PSX_WLSHOTS_MAXMIN", "40"), CultureInfo.InvariantCulture);
             EditorApplication.update += Watchdog;
             try
@@ -80,6 +81,28 @@ namespace PSXRacing.EditorTools
                 EditorApplication.EnterPlaymode();
             }
             catch (Exception e) { Say("FAILED before play: " + e); Finish(1); }
+        }
+
+        /// <summary>For a picture run beside others, about the sky only. PSX_WLSHOTS_TILES=folder: the city out of that bake, whatever
+        /// code it was made with (a live build of the tiles in view takes minutes). PSX_WLSHOTS_NOWARM=1: no warm-up of every
+        /// variant one after the other (what is in view compiles side by side, Warm()). PSX_WLSHOTS_MIPS=1: half textures.</summary>
+        static void Light()
+        {
+            string bake = Env("PSX_WLSHOTS_TILES", "");
+            if (bake != "" && CityTileCache.Manifest.Load(bake) is CityTileCache.Manifest m)
+            {
+                Environment.SetEnvironmentVariable("PSX_TILECACHE_DIR", bake); CityTileCache.EditorFingerprint = () => m.fingerprint;
+                Say($"the city's tiles from {bake}: {m.tiles.Count}, {m.note}");
+            }
+            if (Env("PSX_WLSHOTS_NOWARM", "") == "1") CityShaderWarm.Enabled = false;
+            Mips();
+        }
+        static int mipsWere = -1;
+        internal static void Mips()
+        {
+            int n = int.Parse(Env("PSX_WLSHOTS_MIPS", "0"), CultureInfo.InvariantCulture); if (n == 0) return;
+            if (mipsWere < 0) mipsWere = QualitySettings.globalTextureMipmapLimit;
+            QualitySettings.globalTextureMipmapLimit = n;
         }
 
         /// <summary>The run's venues in the project's own build list (a sandbox's may hold a few of its scenes), for this run.</summary>
@@ -136,6 +159,7 @@ namespace PSXRacing.EditorTools
         {
             EditorApplication.update -= Watchdog;
             if (scenesWere != null) EditorBuildSettings.scenes = scenesWere;
+            if (mipsWere >= 0) QualitySettings.globalTextureMipmapLimit = mipsWere;
             Say("DONE " + DateTime.Now.ToString("HH:mm:ss") + " code " + code);
             EditorApplication.Exit(code);
         }
@@ -242,6 +266,9 @@ namespace PSXRacing.EditorTools
                 yield break;
             }
             var world = CityMode.Instance.world; var map = world.Map;
+            WeatherLayerShots.Mips();
+            var ct = typeof(VolumetricClouds).GetField("weather", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)?.GetValue(null) as Texture2D;
+            Say($"  tiles: {CityTileCache.Why}; textures cut by {QualitySettings.globalTextureMipmapLimit} levels, the clouds' own map {(ct == null ? "not there yet" : ct.ignoreMipmapLimit ? "left whole" : "CUT TOO (!)")}");
             try
             {
                 world.materials = PSXRacingBuilder.CityMaterials();
