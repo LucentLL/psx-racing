@@ -37,7 +37,7 @@ namespace PSXRacing.EditorTools
             bool was = PaintMix.On;
             int keepW = CarDotsShots.W, keepH = CarDotsShots.H;
             var t0 = System.DateTime.Now;
-            foreach (var part in Env("PM_PARTS", "test,cost,road,all,page").Split(',').Select(s => s.Trim()))
+            foreach (var part in Env("PM_PARTS", "test,cost,wreck,road,page,all").Split(',').Select(s => s.Trim()))
                 try
                 {
                     PaintMix.On = true;
@@ -46,6 +46,7 @@ namespace PSXRacing.EditorTools
                     else if (part == "road") Road(false);
                     else if (part == "all") Road(true);
                     else if (part == "page") Page();
+                    else if (part == "wreck") Wreck();
                     Line($"-- {part} done at {(System.DateTime.Now - t0).TotalSeconds:0} s");
                 }
                 catch (System.Exception e) { Line("EXCEPTION in " + part + ": " + e); }
@@ -200,7 +201,6 @@ namespace PSXRacing.EditorTools
                     foreach (var t in new[] { origPic, light, dark }) if (t != null) Object.DestroyImmediate(t);
                 }
             }
-            // a wreck: rust, bare metal and dirt lie over the new paint
             CarReflections.Off();
         }
 
@@ -255,6 +255,42 @@ namespace PSXRacing.EditorTools
                 }
             }
             CarReflections.Off();
+        }
+
+        /// <summary>A crashed, worn car on the turntable: bare metal, scratches and rust lie over the mixed paint in their own colours.</summary>
+        static void Wreck()
+        {
+            EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var canvasGo = new GameObject("PM_Canvas"); canvasGo.AddComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+            var panel = (RectTransform)new GameObject("PM_Panel", typeof(RectTransform)).transform;
+            panel.SetParent(canvasGo.transform, false);
+            panel.anchorMin = panel.anchorMax = new Vector2(0.5f, 0.5f); panel.sizeDelta = new Vector2(1920f, 1080f);
+            var v = new GameObject("PM_Viewer").AddComponent<CarViewer>();
+            LifeSimManager.UseScratchSave("paintmixwreck");
+            try
+            {
+                LifeSimManager.StartNewGame("VINCE", 25, LifeRules.DefaultJobIndex);
+                var s = LifeSimManager.State;
+                var spec = CarCatalog.All.First(c => c != null && CarModelLibrary.KeyFor(c) == "coupe_97");
+                var car = CarMarket.MakeOwnedCar(s, spec, 90, 140000f, spec.price);
+                car.id = "pm_w"; car.faults.Clear(); car.paint = 18f; s.cars.Add(car); s.activeCar = car.id;
+                bool hit = LifeSimSelfTest.DvCrash(s, car, 77101, DamageModel.ZFront, -1, 8.6f, (DamageModel.PanelId, 3, DamageModel.ZFront, -1), (DamageModel.LampId, 1, DamageModel.ZFront, -1))
+                         & LifeSimSelfTest.DvCrash(s, car, 77102, DamageModel.ZSide, -1, 5.4f, (DamageModel.PanelId, 3, DamageModel.ZSide, -1));
+                var def = Paint.DefFor(spec);
+                PaintMix.ForceBase = "red"; PaintMix.Forget();
+                int blue = System.Array.FindIndex(def.skinNames, n => n.Contains("_blue_")), red = System.Array.FindIndex(def.skinNames, n => n.Contains("_red_"));
+                Texture2D Pic(int skin, string name)
+                {
+                    v.ShowOwned(car, spec, skin); v.AttachStudio(panel); v.ResetStudioAngle(); v.TurnBy(215f - v.Yaw); v.Tick(0f, 0f); v.RenderNow();
+                    var t = CarDotsShots.Read(v.StudioTexture); Save(t, name, true); return t;
+                }
+                Pic(red, "wreck_red_own");
+                var b = Pic(blue, "wreck_blue_BAKED");
+                var a = Pic(PaintMix.Code(new Color32(34, 66, 132, 255)), "wreck_blue_MIX");
+                Line($"wreck: crash rows on the car {hit}; blue mix against the baked blue sheet: {Diff(a, b, null)}");
+                Pic(PaintMix.Code(new Color32(226, 227, 223, 255)), "wreck_white_MIX");
+            }
+            finally { LifeSimManager.DeleteSave(); LifeSimManager.UseCareerSave(); }
         }
 
         static void Hour(int hour)
