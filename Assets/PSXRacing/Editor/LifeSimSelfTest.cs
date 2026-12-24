@@ -168,6 +168,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestEngineVoices), TestEngineVoices);
             Guard(nameof(TestCarModels), TestCarModels);
             Guard(nameof(TestCarsOwnModels), TestCarsOwnModels);   // 12-05 every car on his models: LifeSimSelfTest.Racers.cs
+            Guard(nameof(TestTrafficMix), TestTrafficMix);   // 12-24 old traffic bodies stay out: LifeSimSelfTest.Traffic.cs
             Guard(nameof(TestUpgrades), TestUpgrades);
             Guard(nameof(TestTurboPath), TestTurboPath);
             Guard(nameof(TestAdvancedTuning), TestAdvancedTuning);
@@ -188,6 +189,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestParkwayLoops), TestParkwayLoops);
             Guard(nameof(TestReplay), TestReplay);
             Guard(nameof(TestSoundMix), TestSoundMix);   // the mixer: LifeSimSelfTest.Sound.cs
+            Guard(nameof(TestPackSounds), TestPackSounds);   // doors, tyres, menus: LifeSimSelfTest.Sound.cs
             Guard(nameof(TestWaterB), TestWaterB);   // water part B: LifeSimSelfTest.WaterB.cs
             Guard(nameof(TestTapes), TestTapes);   // camcorder tapes: LifeSimSelfTest.Tapes.cs
             Guard(nameof(TestPlaces), () => { HomeMenu.On = true; try { TestPlaces(); } finally { HomeMenu.On = false; } });   // the house menu's known places: LifeSimSelfTest.Places.cs

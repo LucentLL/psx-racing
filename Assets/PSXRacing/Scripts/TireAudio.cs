@@ -87,6 +87,7 @@ namespace PSXRacing
             // Take the Rigidbody straight off the GameObject: CarController.Body is
             // assigned in its own Awake, and component Awake order is not defined.
             body = GetComponent<Rigidbody>();
+            if (!spatial && car != null) RollAudio.Ensure(car);   // (sounds-1224) the player's tyres rolling, stones, kerbs, the lever
 
             if (skidClip != null)
             {
@@ -216,6 +217,8 @@ namespace PSXRacing
             // A wet road hisses rather than screams: the road under THIS car's
             // tyres (CarController.wetT, per wheel from RoadSurface).
             target *= Mathf.Lerp(1f, Seasons.WetScreechKeep, car.wetT);
+            // (sounds-1224) earth and grass do not squeal: a sliding wheel out there is RollAudio's
+            if (PackSounds.Live && !spatial) target *= RollAudio.RoadShare(car.wheelContacts);
             Level = target;
             gain = Smooth(gain, target * masterVolume * AudioPrefs.Effects, GainTau, dt);
             pitch = Smooth(pitch, pitchTarget, 0.05f, dt);

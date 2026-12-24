@@ -569,10 +569,12 @@ const MODELS = [
   // four 528-tri wheels ON the body atlas: no wheel sheet; no clear cover; opaque glass). Its TrafficImport GLBs are
   // made for this exporter (Body + Wheel_FL/FR/RL/RR, named by the traffic key). ONE paint a key: the folder's
   // sheet is the 4x4 box of the delivered 2048x1024 atlas under the game's old sheet name. converted/<key>_v11
-  // (fullsize_01 and the three 10-12 liveried folders removed). The delivery's _Far.glb meshes are NOT taken:
-  // the far level is wired for the pack's kit only (TrafficModels.Dress).
+  // (fullsize_01 and the three 10-12 liveried folders removed).
+  // 2026-12-24 (cars6-1224, his slide 5: the old full-size sedan of the pack leaves the traffic for this one): `far`, the
+  // delivery's one-mesh _Far.glb (glb2obj.py), and five more paints, the delivery's own palette (recolour.py).
   { key: 'crown_victoria', obj: `${here}/converted/crown_victoria_v11/crown_victoria_v11.obj`,
-    tex: `${here}/converted/crown_victoria_v11`, skins: /^fullsize_01_512x256$/, gt4LengthM: 5.385 },
+    far: `${here}/converted/crown_victoria_v11/crown_victoria_v11_far.obj`, farPlate: { y: 0.815, by: 0.068 },
+    tex: `${here}/converted/crown_victoria_v11`, skins: /^fullsize_01(_(cream|blue|dark_red|green|charcoal))?_512x256$/, gt4LengthM: 5.385 },
   { key: 'camry_2001',     obj: `${here}/converted/camry_2001/camry_2001.obj`,
     tex: `${here}/converted/camry_2001`, skins: /^camry_2001_atlas_512$/ },
   { key: 'ford_transit',   obj: `${here}/converted/ford_transit/ford_transit.obj`,
@@ -726,14 +728,14 @@ const MODELS = [
     pinHidden: [{ objects: /^Tail_/, from: 'RearLampCarrier_1' }, { objects: /^Head_/, from: 'LensSeal__Headlight_housing_1' }] },
   // 2026-12-21 evening (cars2-1221): Accord_Sedan_Traffic_v11 (the near car: body 7,294 + mirrors 376, four 532-tri
   // wheels ON the body atlas, two clear headlamp covers -> the covers; its first HD set and mask). The sheet's alpha
-  // is a finish weight in this delivery: stage_carhd_fix.py turns it into the game's 128 / 255 class. The far mesh
-  // is NOT taken (the far level is wired for the pack's kit only). converted/sedan_98_v11.
+  // is a finish weight in this delivery: stage_carhd_fix.py turns it into the game's 128 / 255 class. converted/sedan_98_v11.
+  // (cars6-1224: and its far mesh, `far`.)
   // exhaust: the tip stood 14 cm past the bumper's lower edge and the silencer hung 137 mm under it; on the reference Accord
   // sedan tip and edge end together, 0.248 up, silencer 0.25. This bumper's edge is 0.248 up at z 2.16, the floor 0.22: tip
   // right under the edge and 5 cm past it, silencer into the floor
   { key: 'sedan_98', plateSeat: { x: [0.2, 0.212], z: 2.1, y: [[0.579, 0.579], [0.672, 0.656], [0.8, 0.816], [0.9, 0.9]] },
     exhaust: { box: { x: [0.42, 0.63], y: [0.1, 0.22], z: [1.88, 2.3] }, inside: 0.148, y: 0.210, hold: 2.155, silencer: { to: 2.16, y: 0.225 } },
-    obj: `${here}/converted/sedan_98_v11/sedan_98_v11.obj`,
+    obj: `${here}/converted/sedan_98_v11/sedan_98_v11.obj`, far: `${here}/converted/sedan_98_v11/sedan_98_v11_far.obj`, farPlate: { y: 0.716, by: 0.027 },
     tex: `${here}/converted/sedan_98_v11`, skins: /^sedan_98(_(white|silver|blue|dark_red|green))?_512x256$/, gt4LengthM: 4.680,
     dropMtl: /^Accord_Clear_Cover$/,
     // the mirrors' feet stood 60 mm further back than the arm needs, before the glass's lower inner corner as the driver
@@ -744,10 +746,13 @@ const MODELS = [
       [[0.7884, 0.9244, -0.5870], [0.7884, 0.9244, -0.6380]], [[0.8131, 0.9244, -0.5870], [0.8131, 0.9244, -0.6380]]] }] },
   // 2026-12-14 (cars-1214): the three service liveries of Crown_Victoria_Traffic_v11 (see crown_victoria).
   { key: 'fullsize_taxi', obj: `${here}/converted/fullsize_taxi_v11/fullsize_taxi_v11.obj`,
+    far: `${here}/converted/fullsize_taxi_v11/fullsize_taxi_v11_far.obj`, farPlate: { y: 0.815, by: 0.068 },
     tex: `${here}/converted/fullsize_taxi_v11`, skins: /^fullsize_taxi_512x256$/, gt4LengthM: 5.385 },
   { key: 'fullsize_police', obj: `${here}/converted/fullsize_police_v11/fullsize_police_v11.obj`,
+    far: `${here}/converted/fullsize_police_v11/fullsize_police_v11_far.obj`, farPlate: { y: 0.812, by: 0.069 },
     tex: `${here}/converted/fullsize_police_v11`, skins: /^fullsize_police_512x256$/, gt4LengthM: 5.385 },
   { key: 'fullsize_trooper', obj: `${here}/converted/fullsize_trooper_v11/fullsize_trooper_v11.obj`,
+    far: `${here}/converted/fullsize_trooper_v11/fullsize_trooper_v11_far.obj`, farPlate: { y: 0.815, by: 0.069 },
     tex: `${here}/converted/fullsize_trooper_v11`, skins: /^fullsize_trooper_512x256$/, gt4LengthM: 5.385 },
 ];
 
@@ -1150,6 +1155,24 @@ function smoothPanes(m, dir) {
 
 /// Emit one OBJ. `groups` is [{name, faces}] over the shared vertex pools,
 /// re-indexed so the file stands alone.
+/// THE FAR LEVEL'S PLATE RECESS (`farPlate`, 2026-12-24). The far meshes have the plate's panel as a flat face up to 67 mm in front of
+/// the place where the near body carries its plate, so the game's number plate and the light on it vanished at the change of the mesh.
+/// Every face that looks back and lies over the plate goes `by` metres in, and its open edge is closed with walls.
+///   y   the plate's middle; the rectangle is 0.32 m wide and 0.16 m high.    by   how far in (metres)
+function sinkPlate(src, faces, R) {
+  const nz = f => { const [a, b, c] = f.map(q => src.v[q.v - 1]); const u = b.map((x, i) => x - a[i]), w = c.map((x, i) => x - a[i]);
+    const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]]; return n[2] / (Math.hypot(...n) || 1); };
+  const back = Math.max(...src.v.map(p => p[2])), over = f => { const P = f.map(c => src.v[c.v - 1]), r = k => [Math.min(...P.map(p => p[k])), Math.max(...P.map(p => p[k]))];
+    const [x, y, z] = [r(0), r(1), r(2)]; return z[0] > back - 0.3 && x[0] < 0.16 && x[1] > -0.16 && y[0] < R.y + 0.08 && y[1] > R.y - 0.08 && nz(f) > 0.3; };
+  const G = faces.filter(over); if (!G.length) throw new Error('farPlate: no face over the plate');
+  const open = new Map(), old = new Map(), key = (a, b) => a + ' ' + b;
+  for (const f of G) f.forEach((c, i) => { const d = f[(i + 1) % f.length]; if (!open.delete(key(d.v, c.v))) open.set(key(c.v, d.v), [{ ...c }, { ...d }]); });
+  const sunk = i => { if (!old.has(i)) { const p = src.v[i - 1]; src.v.push([p[0], p[1], p[2] - R.by]); old.set(i, src.v.length); } return old.get(i); };
+  for (const [a, b] of open.values()) { const w = [a, b, { ...b, v: sunk(b.v) }, { ...a, v: sunk(a.v) }]; w.mtl = G[0].mtl; faces.push(w); }
+  for (const f of G) for (const c of f) c.v = sunk(c.v);
+  return `far level: ${G.length} faces over the plate ${Math.round(R.by * 1000)} mm in, ${open.size} walls`;
+}
+
 function writeObj(file, src, groups, mtlName) {
   const vMap = new Map(), tMap = new Map(), nMap = new Map();
   const vOut = [], tOut = [], nOut = [];
@@ -1405,6 +1428,17 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     stats[mtl] = writeObj(path.join(dir, file), src, [{ name: mtl, faces }], mtl);
     fs.writeFileSync(path.join(dir, file.replace('.obj', '.mtl')),
       `# PSX Racing car model\nnewmtl ${mtl}\nKa 1 1 1\nKd 1 1 1\nillum 1\nmap_Kd textures/${first}.png\n`);
+  }
+
+  // THE FAR LEVEL (`far`, traffic shells): the delivery's one mesh of body and standing wheels on the body's own sheet, in the
+  // body's frame and scale. Bake: CarModelDef.farMesh; worn past about 100 m (TrafficModels.Dress).
+  if (m.far) {
+    const far = parseObj(m.far), mtl = m.key + '_far'; for (const p of far.v) { p[0] *= s; p[1] *= s; p[2] *= s; }
+    const faces = far.objects.flatMap(o => o.faces);
+    if (m.farPlate) report.push(`${m.key.padEnd(14)} ${sinkPlate(far, faces, m.farPlate)}`);
+    stats[mtl] = writeObj(path.join(dir, mtl + '.obj'), far, [{ name: mtl, faces }], mtl);
+    fs.writeFileSync(path.join(dir, mtl + '.mtl'), `# PSX Racing car model\nnewmtl ${mtl}\nKa 1 1 1\nKd 1 1 1\nillum 1\nmap_Kd textures/${first}.png\n`);
+    report.push(`${m.key.padEnd(14)} far level: ${tris(faces)} tris with its wheels (body ${tris(bodyFaces)})`);
   }
 
   // THE CLEAR LAMP COVERS (coverFaces above): written beside the body, or any
