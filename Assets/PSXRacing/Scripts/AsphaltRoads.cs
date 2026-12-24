@@ -37,9 +37,9 @@ namespace PSXRacing
         /// WHERE THE FOUR BYTES GO (GPUCRASH, 12-24). True: into the tile's own road mesh, as its vertex colours, which no road mesh has of its
         /// own; the renderer draws one mesh as every other. Until PC139 they hung on the renderer as a second mesh (MeshRenderer.
         /// additionalVertexStreams, the one use of it in the game). PC139 froze the card in Charlotte with his older rows on and did not
-        /// with them off (sep139: K and H froze, R clean over twelve places), Windows' recorder said "page fault" among the first
-        /// opaque draws of the frame's first pass, and this row is the only one that hangs a resource of its own on what every pass draws first.
-        /// NOT PROVEN to be the fault: read, not seen. The same bytes reach the shader either way (COLOR), so the picture is the same.
+        /// with them off (sep139: K and H froze, R clean over twelve places). Windows' recorder stopped among the first opaque draws of the
+        /// frame's first pass, with the device HUNG (state 3; not a page fault, no address: something there did not end), and this row is the
+        /// only one that hangs a resource of its own on what every pass draws first. NOT PROVEN to be the fault: read, not seen. The same bytes reach the shader either way (COLOR), so the picture is the same.
         /// PSX_ASPHALT_OWNMESH=0: the second mesh again.
         /// </summary>
         public static readonly bool OwnMesh = System.Environment.GetEnvironmentVariable("PSX_ASPHALT_OWNMESH") != "0";

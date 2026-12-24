@@ -166,7 +166,7 @@ namespace PSXRacing
         // ==================================================================
         const int StepsN = 8, KindsN = 5, ColsN = StepsN * KindsN, RowsN = 512;   // red, yellow, green | DONT WALK, WALK
         /// <summary>
-        /// THIS TEXTURE FROZE THE GRAPHICS CARD (GPUCRASH, 12-24; PC138B, the owner's city: nvlddmkm 153, a page fault in the
+        /// THIS TEXTURE FROZE THE GRAPHICS CARD (GPUCRASH, 12-24; PC138B, the owner's city: nvlddmkm 153, the device hung in the
         /// first picture of the paint's reflections, 2 to 13 s after the car stood in the street). With this row alone on it
         /// froze; without the instanced housings, or with the furniture mesh left alone, it still froze; with the lamps' texture
         /// sent once and never again it did not. The likely reason: it was rewritten in LateUpdate, where CarReflections hands
