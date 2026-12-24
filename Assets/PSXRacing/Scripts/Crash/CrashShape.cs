@@ -136,9 +136,9 @@ namespace PSXRacing
         {
             if (!k.on || inc == null || inc.kind != DamageModel.KHit || inc.band <= 0 || Mathf.Abs(k.d.y) > 0.6f) return false;
             if (c.contactCount == 0 || c.impulse.sqrMagnitude < 100f || c.relativeVelocity.sqrMagnitude < 9f) return false;
-            Vector3 U = Vector3.Cross(Vector3.up, k.d);
-            if (U.sqrMagnitude < 0.2f) return false;
-            U.Normalize();
+            // square to the side it runs along, whichever way the first blow leaned
+            Vector3 D = Mathf.Abs(k.d.x) * half.z > Mathf.Abs(k.d.z) * half.x ? new Vector3(Mathf.Sign(k.d.x), 0f, 0f) : new Vector3(0f, 0f, Mathf.Sign(k.d.z));
+            Vector3 U = Vector3.Cross(Vector3.up, D);
             float lo = float.MaxValue, hi = float.MinValue, y = 0f;
             int n = Mathf.Min(c.contactCount, pt.Length);
             for (int i = 0; i < n; i++)
@@ -154,7 +154,7 @@ namespace PSXRacing
             {
                 float u0 = Vector3.Dot(k.p, U);
                 if (Mathf.Max(hi - u0, u0 - lo) < k.a + 0.12f || l.Count >= DentsPerIncident) return false;      // still where it first touched
-                l.Add(new Dent { p = k.p, d = k.d, a = 0.06f, b = Mathf.Min(k.b, 0.30f), depth = Mathf.Min(0.034f, 0.016f + 0.0018f * inc.dv), reach = 0.13f,
+                l.Add(new Dent { p = k.p, d = D, a = 0.06f, b = Mathf.Min(k.b, 0.30f), depth = Mathf.Min(0.034f, 0.016f + 0.0018f * inc.dv), reach = 0.13f,
                                  kind = Groove, seed = (inc.hitId * 17 & 0xffff) / 4096f });
                 at = l.Count - 1;
             }

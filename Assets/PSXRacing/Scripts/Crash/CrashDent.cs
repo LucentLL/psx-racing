@@ -41,6 +41,7 @@ namespace PSXRacing
     {
         public Vector3 P, D, U, V;
         public float d, a, b, fa, fb, L, s0, seed, fold, foldM, wear, tent, tentM;
+        public bool groove;
 
         public const float ReachPerDepth = 2.4f;
         /// <summary>One fold, metres of panel (rest shape): bonnets and wings buckle a hand or two apart.</summary>
@@ -59,7 +60,7 @@ namespace PSXRacing
             f.fold = Mathf.Clamp01((k.depth - 0.015f) / 0.10f) * (k.kind == 1 ? 0.85f : 1f);
             f.foldM = k.kind == 1 ? 2.1f * FoldM : FoldM;      // a squeezed roof bows in one or two long humps, not in scallops
             f.wear = Mathf.Clamp01(k.depth / 0.09f + 0.25f);
-            if (k.kind == 2) { f.fold = 0f; f.wear = 1f; }
+            if (k.kind == 2) { f.groove = true; f.fold = 0f; f.fa = 0.22f; f.fb = 0.10f; }
             // A LID STRUCK ON ITS EDGE STANDS UP IN THE MIDDLE: bonnet (1.2 m) and boot (0.75 m) are held at their far edge,
             // so the length the nose lost becomes one ridge across them - an old crash photograph's roof shape
             if (Mathf.Abs(f.D.z) > 0.7f && k.kind == 0)
@@ -98,6 +99,18 @@ namespace PSXRacing
                 float up = tent * Mathf.Max(0f, h) * side * near2 * Mathf.InverseLerp(0.55f, 0.85f, n.y);
                 float have = Mathf.Max(0f, disp.y);
                 if (up > have) disp.y += up - have;
+            }
+            if (groove)
+            {
+                // it follows the side as it curves: whatever faces the thing it rubbed, a few centimetres in, in long streaks
+                if (s > 0.20f || own == Vector3.zero) return;      // (not the wheel wells behind it)
+                float meets = Mathf.Clamp01((-Vector3.Dot(own, D) - 0.35f) * 2.2f), on = meets * Across(x);
+                if (on <= 0f) return;
+                float gu = Vector3.Dot(r, U), gv = Vector3.Dot(r, V);
+                float deep = d * on * (0.55f + 0.45f * (0.5f + 0.5f * Tri(gv * 3.1f + 0.22f * gu + seed + Noise(gu * 1.3f, seed, 0.5f))));
+                disp += D * Mathf.Max(0f, deep - Mathf.Max(0f, Vector3.Dot(disp, D)));
+                scrape = Mathf.Max(scrape, on * Mathf.Clamp01(0.25f + 1.1f * Noise(gu * 0.9f + seed, gv * 11f, seed * 2.1f)));
+                return;
             }
             if (s >= L || s < -1.2f) return;
             float w = Across(x);
