@@ -260,7 +260,7 @@ namespace PSXRacing
             // perfbox-1224: each view its own list of parked cars and building pieces (CityPropKit.View)
             Register(new LabRow
             {
-                id = "propview", group = LabGroup.World, name = "PARKED CARS: NO HIDDEN DRAWS", when = LabWhen.Now,
+                id = "propview", group = LabGroup.World, name = "PARKED CARS: FEWER DRAWS", when = LabWhen.Now,
                 look = "Charlotte's car parks, porches, signs and steeples must look the same, in the paint and in the mirrors too; the game no longer draws the ones behind you.",
                 env = new[] { "PSX_PROPVIEW" }, members = new[] { "City.CityPropKit.PerView" },
             });
