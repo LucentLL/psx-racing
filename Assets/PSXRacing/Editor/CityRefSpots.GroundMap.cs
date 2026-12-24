@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using PSXRacing.City;
+using UnityEngine;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// GROUND (12-24, slide 6: "sharp angles and random patches (often with concrete, too)"): WHAT LIES ON THE GROUND, read from
+    /// the meshes CityMeshes.Build makes, seen straight from above, one byte a cell of half a metre. Needs no graphics card (runs
+    /// in tools\citysim.ps1 too).
+    ///   -executeMethod PSXRacing.EditorTools.CityRefSpots.RunGroundMap
+    ///   PSX_GM_DIR, PSX_GM_TAG
+    ///   PSX_GM_TILES  a file of "tx tz" lines; or PSX_GM_NEAR "uptown,tryon,i485west,h6;ring" = the tiles along those routes
+    ///   PSX_GM_PART   "k/n"
+    /// Written: gm_TAG_k.bin: "GMP2", int cells a side, int cells past each edge, float cell, then per tile int tx, int tz, the classes (a
+    /// byte a cell, from the south-west) and the heights (ushort, 2 cm steps from -0.02, 0 nothing; the highest of two tiles counts): 0 nothing, 1 lawn, 2 ground concrete, 3 lot, yard or junction asphalt, 4 road, 5 walk or kerb, 6 mulch bed, 7 water,
+    /// 8 a building's footprint, 9 a driveway, 10 another ground slot, 11 paver walk. tools/city/ground_map.py counts and draws.
+    /// </summary>
+    public static partial class CityRefSpots
+    {
+        public static void RunGroundMap()
+        {
+            int code = 0; var log = new StringBuilder("GROUND MAP " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + "\n"); var inv = CultureInfo.InvariantCulture;
+            string dir = RaEnv("PSX_GM_DIR", "gm"), tag = RaEnv("PSX_GM_TAG", "run"), part = RaEnv("PSX_GM_PART", "0/1"); Directory.CreateDirectory(dir);
+            int k = int.Parse(part.Split('/')[0], inv), n = int.Parse(part.Split('/')[1], inv);
+            try
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                var map = CityMap.Get(); if (map == null) throw new Exception("no city data");
+                var trims = CityWorld.TrimsFor(map); CityBuildings.Precompute(map);   // (as CityWorld.EnsureInit; no world, no scene)
+                var noBld = new Dictionary<long, List<CityBuildings.B>>();
+                float T = CityMeshes.TileSize; const int N = 512, Out = 96, W = N + 2 * Out; float c = T / N;   // (a road belongs to one tile and runs on into the next: 48 m past the edge too)
+                var tiles = new List<(int x, int z)>();
+                string list = RaEnv("PSX_GM_TILES"), near = RaEnv("PSX_GM_NEAR");
+                if (list != null) foreach (var l in File.ReadAllLines(list)) { var q = l.Split(new[] { ' ', '\t', ',', '_' }, StringSplitOptions.RemoveEmptyEntries); if (q.Length >= 2 && int.TryParse(q[0], out int a) && int.TryParse(q[1], out int b)) tiles.Add((a, b)); }
+                else
+                {
+                    var set = new HashSet<(int, int)>(); var want = (near ?? "uptown").Split(',');
+                    void Add(IEnumerable<int> edges) { foreach (int ei in edges) { var e = map.edges[ei]; for (float s = 0f; s <= e.length; s += 60f) { var p = e.PointAt(s); int cx = Mathf.FloorToInt(p.x / T), cz = Mathf.FloorToInt(p.y / T); for (int dz = -1; dz <= 1; dz++) for (int dx = -1; dx <= 1; dx++) set.Add((cx + dx, cz + dz)); } } }
+                    foreach (var r in map.routes) if (want.Contains(r.id)) Add(r.edges);
+                    foreach (var f in CityTracks.Files) if (want.Contains(f.route.id)) Add(f.route.edges);
+                    tiles.AddRange(set.OrderBy(t => t.Item2).ThenBy(t => t.Item1));
+                }
+                log.AppendLine($"{tiles.Count} tiles, part {k}/{n}; ready after {clock.Elapsed.TotalSeconds:0} s; survey lots {CityMeshes.SurveyLotsOn}, graph {map.graphHash:x8}");
+                var cls = new byte[W * W]; var top = new float[W * W]; var cm = new byte[W * W * 2]; int done = 0;
+                using (var w = new BinaryWriter(File.Create(Path.Combine(dir, $"gm_{tag}_{k}.bin"))))
+                {
+                    w.Write(Encoding.ASCII.GetBytes("GMP2")); w.Write(N); w.Write(Out); w.Write(c);
+                    for (int i = tiles.Count * k / n; i < tiles.Count * (k + 1) / n; i++)
+                    {
+                        var (tx, tz) = tiles[i]; CityMeshes.TileMeshes tm = null;
+                        try { tm = CityMeshes.Build(map, trims, noBld, tx, tz); } catch (Exception ex) { log.AppendLine($"tile {tx},{tz} FAILED {ex.Message}"); }
+                        if (tm == null) continue;
+                        string ask = RaEnv("PSX_GM_ASK");   // "x,z;x,z": why the cell there is what it is
+                        if (ask != null) foreach (var l in ask.Split(';')) { var q = l.Split(','); var p = new Vector2(float.Parse(q[0], inv), float.Parse(q[1], inv)); if (Mathf.FloorToInt(p.x / T) == tx && Mathf.FloorToInt(p.y / T) == tz) log.AppendLine("ask " + CityMeshes.G3Ask(map, p)); }
+                        Array.Clear(cls, 0, cls.Length); for (int q = 0; q < top.Length; q++) top[q] = float.NegativeInfinity;
+                        GmMesh(tm.ground, tm.groundSlots, false, cls, top, W, c, Out * c); GmMesh(tm.roads, tm.roadSlots, true, cls, top, W, c, Out * c); GmMesh(tm.water, null, false, cls, top, W, c, Out * c);
+                        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+                        {
+                            var fl = map.FootprintsInTile(tx + dx, tz + dz); if (fl == null) continue;
+                            foreach (int fi in fl) { var f = map.footprints[fi]; if (f.pts != null && f.pts.Length >= 3 && !f.replaced) GmPoly(f.pts, tx * T - Out * c, tz * T - Out * c, cls, W, c); }
+                        }
+                        for (int q = 0; q < top.Length; q++) { int h = float.IsNegativeInfinity(top[q]) ? 0 : Mathf.Clamp(Mathf.RoundToInt((top[q] + tm.origin.y) * 50f) + 1, 1, 65535); cm[2 * q] = (byte)h; cm[2 * q + 1] = (byte)(h >> 8); }
+                        if (RaEnv("PSX_GM_LIFT") == "1") GmLift(map, tm, tx, tz, cls, top, W, Out, c, ask, log);
+                        w.Write(tx); w.Write(tz); w.Write(cls); w.Write(cm); done++;
+                        foreach (var m in new[] { tm.ground, tm.roads, tm.barriers, tm.kerbs, tm.water, tm.banks, tm.buildings, tm.buildingCollider, tm.lampPosts }) if (m != null) UnityEngine.Object.DestroyImmediate(m);
+                        if (done % 50 == 0) File.WriteAllText(Path.Combine(dir, $"gm_{tag}_{k}.txt"), log + $"{done} tiles after {clock.Elapsed.TotalSeconds:0} s\n");
+                    }
+                }
+                log.AppendLine($"DONE {done} tiles after {clock.Elapsed.TotalSeconds:0} s");
+            }
+            catch (Exception ex) { log.AppendLine("FAILED " + ex); Debug.LogException(ex); code = 1; }
+            File.WriteAllText(Path.Combine(dir, $"gm_{tag}_{k}.txt"), log.ToString()); Debug.Log(log.ToString());
+            if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+        }
+
+        /// <summary>Every patch of open ground in the yard parcels the survey reaches, whole city: PSX_GM_DIR\patches_TAG.tsv.</summary>
+        public static void RunYardPatches()
+        {
+            int code = 0; var inv = CultureInfo.InvariantCulture; var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var map = CityMap.Get(); CityWorld.TrimsFor(map); CityBuildings.Precompute(map);
+                var l = CityMeshes.G3Patches(map); var sb = new StringBuilder("x\tz\tm2\tparcel\tkind\tyard\n");
+                foreach (var p in l) sb.AppendLine(string.Format(inv, "{0:0}\t{1:0}\t{2:0}\t{3}\t{4}\t{5}", p.at.x, p.at.y, p.m2, p.parcel, p.kind, p.yard ? 1 : 0));
+                File.WriteAllText(Path.Combine(RaEnv("PSX_GM_DIR", "gm"), "patches_" + RaEnv("PSX_GM_TAG", "run") + ".tsv"), sb.ToString());
+                Debug.Log($"{l.Count} patches after {clock.Elapsed.TotalSeconds:0} s");
+            }
+            catch (Exception ex) { Debug.LogException(ex); code = 1; }
+            if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+        }
+
+        /// <summary>How far the lawn that is drawn stands over the lattice a thing on it is laid on (CityMeshes.LatticeAt): the wood floor's question.</summary>
+        static void GmLift(CityMap map, CityMeshes.TileMeshes tm, int tx, int tz, byte[] cls, float[] top, int W, int Out, float c, string ask, StringBuilder log)
+        {
+            var bins = new int[12]; int all = 0; float T = CityMeshes.TileSize;   // under -2 cm, then 0, 2, 3, 4, 5, 6, 8, 10, 15, 25 cm, more
+            float[] up = { -0.02f, 0f, 0.02f, 0.03f, 0.04f, 0.05f, 0.06f, 0.08f, 0.10f, 0.15f, 0.25f };
+            float D(int q) => top[q] + tm.origin.y - CityMeshes.LatticeAt(map, tx * T + (q % W - Out + 0.5f) * c, tz * T + (q / W - Out + 0.5f) * c);
+            for (int z = Out; z < W - Out; z++) for (int x = Out; x < W - Out; x++) { int q = z * W + x; if (cls[q] != 1 || float.IsNegativeInfinity(top[q])) continue; float d = D(q); int b = 0; while (b < up.Length && d > up[b]) b++; bins[b]++; all++; }
+            log.AppendLine($"lift {tx},{tz}: lawn over the lattice, cells to " + string.Join(" ", up.Select((u, i) => $"{u * 100f:0}cm:{100f * bins[i] / Math.Max(1, all):0.0}%")) + $" more:{100f * bins[11] / Math.Max(1, all):0.0}% of {all}");
+            if (ask == null) return;
+            foreach (var l in ask.Split(';')) { var g = l.Split(','); float x = float.Parse(g[0], CultureInfo.InvariantCulture), z = float.Parse(g[1], CultureInfo.InvariantCulture); if (Mathf.FloorToInt(x / T) != tx || Mathf.FloorToInt(z / T) != tz) continue; int q = (Mathf.FloorToInt((z - tz * T) / c) + Out) * W + Mathf.FloorToInt((x - tx * T) / c) + Out; log.AppendLine($"  at ({x:0.0},{z:0.0}) class {cls[q]}, {D(q) * 100f:0.0} cm over the lattice"); }
+        }
+
+        static byte GmClass(CityMeshes.Slot s)
+        {
+            if (CityMeshes.RoadSlot((int)s, out int prof, out _)) return (byte)(prof == CityMeshes.JunctionProfile ? 3 : 4);   // (a junction's slab and a lot wear the same slot)
+            switch (s)
+            {
+                case CityMeshes.Slot.Ground: return 1;
+                case CityMeshes.Slot.Concrete: case CityMeshes.Slot.Pavement: return 2;
+                case CityMeshes.Slot.Water: return 7;
+                case CityMeshes.Slot.Sidewalk: return 5;
+                case CityMeshes.Slot.WalkPaver: return 11;
+                case CityMeshes.Slot.MedianBed: return 6;
+                default: return 10;
+            }
+        }
+
+        static void GmMesh(Mesh m, CityMeshes.Slot[] slots, bool roads, byte[] cls, float[] top, int N, float c, float off)
+        {
+            if (m == null) return;
+            var v = m.vertices; for (int i = 0; i < v.Length; i++) { v[i].x += off; v[i].z += off; }
+            for (int s = 0; s < m.subMeshCount; s++)
+            {
+                byte k = slots == null ? (byte)7 : GmClass(slots[s]); var t = m.GetTriangles(s);
+                for (int i = 0; i + 2 < t.Length; i += 3)
+                {
+                    Vector3 a = v[t[i]], b = v[t[i + 1]], d = v[t[i + 2]];
+                    float den = (b.x - a.x) * (d.z - a.z) - (d.x - a.x) * (b.z - a.z); if (Mathf.Abs(den) < 1e-7f) continue;
+                    var nn = Vector3.Cross(b - a, d - a); if (nn.y <= 0.2f * nn.magnitude) continue;   // (a wall or an underside)
+                    int x0 = Mathf.Max(0, Mathf.CeilToInt(Mathf.Min(a.x, Mathf.Min(b.x, d.x)) / c - 0.5f)), x1 = Mathf.Min(N - 1, Mathf.FloorToInt(Mathf.Max(a.x, Mathf.Max(b.x, d.x)) / c - 0.5f));
+                    int z0 = Mathf.Max(0, Mathf.CeilToInt(Mathf.Min(a.z, Mathf.Min(b.z, d.z)) / c - 0.5f)), z1 = Mathf.Min(N - 1, Mathf.FloorToInt(Mathf.Max(a.z, Mathf.Max(b.z, d.z)) / c - 0.5f));
+                    for (int z = z0; z <= z1; z++) for (int x = x0; x <= x1; x++)
+                    {
+                        float px = (x + 0.5f) * c - a.x, pz = (z + 0.5f) * c - a.z;
+                        float u = (px * (d.z - a.z) - (d.x - a.x) * pz) / den, w = ((b.x - a.x) * pz - px * (b.z - a.z)) / den;
+                        if (u < -1e-4f || w < -1e-4f || u + w > 1.0001f) continue;
+                        float y = a.y + u * (b.y - a.y) + w * (d.y - a.y); int q = z * N + x;
+                        if (y > top[q]) { top[q] = y; cls[q] = k; }
+                    }
+                }
+            }
+        }
+
+        static void GmPoly(Vector2[] p, float ox, float oz, byte[] cls, int N, float c)
+        {
+            float x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue;
+            foreach (var q in p) { x0 = Mathf.Min(x0, q.x); z0 = Mathf.Min(z0, q.y); x1 = Mathf.Max(x1, q.x); z1 = Mathf.Max(z1, q.y); }
+            int i0 = Mathf.Max(0, Mathf.FloorToInt((x0 - ox) / c)), i1 = Mathf.Min(N - 1, Mathf.CeilToInt((x1 - ox) / c)), j0 = Mathf.Max(0, Mathf.FloorToInt((z0 - oz) / c)), j1 = Mathf.Min(N - 1, Mathf.CeilToInt((z1 - oz) / c));
+            for (int j = j0; j <= j1; j++) for (int i = i0; i <= i1; i++)
+            {
+                float x = ox + (i + 0.5f) * c, z = oz + (j + 0.5f) * c; bool inside = false;
+                for (int a = 0, b = p.Length - 1; a < p.Length; b = a++) if ((p[a].y > z) != (p[b].y > z) && x < (p[b].x - p[a].x) * (z - p[a].y) / (p[b].y - p[a].y) + p[a].x) inside = !inside;
+                if (inside) cls[j * N + i] = 8;
+            }
+        }
+    }
+}

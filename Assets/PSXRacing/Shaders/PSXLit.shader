@@ -904,8 +904,8 @@ Shader "PSX/Lit"
             // left in it. PSX/LawnField has the same lines: no blade of grass stands where the litter lies.
             float PSXWoodShare(float2 p, float a)
             {
-                float d = (a - 0.5) * 12.0 + (PSXCheapNoise(p / 4.3 + 23.0) - 0.5) * 2.4 + (PSXCheapNoise(p / 1.1 + 5.0) - 0.5) * 1.1;
-                return smoothstep(-0.9, 1.0, d);
+                float d = (a - 0.5) * 12.0 + (PSXCheapNoise(p / 4.3 + 23.0) - 0.5) * 2.6 + (PSXCheapNoise(p / 1.1 + 5.0) - 0.5) * 1.4 + (PSXCheapNoise(p / 0.37 + 11.0) - 0.5) * 0.9;
+                return smoothstep(-1.5, 1.3, d);
             }
             // (bldgmtn 12-23) A TOWN LAWN'S EDGE: no line. The edge itself wanders by half a metre and more, and over the last metre the turf goes
             // over into the leaves in tufts: a share of it stands, less and less. Returns the turf's share here, 0 to 1 (under 0: nothing drawn).
@@ -3489,7 +3489,7 @@ Shader "PSX/Lit"
                     // the one picture at two sizes and two ways round, in patches: no repeat; straw here, old leaves there
                     float wn = PSXCheapNoise(wp / 3.7 + 9.0), wn2 = PSXCheapNoise(wp / 13.0 + 2.0);
                     tex.rgb = lerp(tex.rgb, PSXMainTex(_MainTex, float2(wuv.y, -wuv.x) * 0.61 + 0.37).rgb * _Color.rgb, smoothstep(0.38, 0.62, wn));
-                    tex.rgb *= lerp(float3(0.80, 0.81, 0.86), float3(1.18, 1.05, 0.90), smoothstep(0.25, 0.75, wn2 * 0.6 + wn * 0.4));
+                    tex.rgb *= lerp(float3(0.82, 0.83, 0.86), float3(1.14, 1.05, 0.94), smoothstep(0.25, 0.75, wn2 * 0.6 + wn * 0.4));
                 }
             #endif
                 // THE LAND AT DISTANCE (see _HorizonMacro): the floor turns into

@@ -20,8 +20,8 @@ namespace PSXRacing.EditorTools
         internal static WoodFloorSet EnsureWoodFloor(bool pc = true)
         {
             Texture2D T(string p) => AssetDatabase.LoadAssetAtPath<Texture2D>(p);
-            // the Meadow's oak leaves lie in fall and winter; in spring and summer last year's, broken down among straw (the beech wood's)
-            var oak = T(MeadowGroundDir + "/T_forest_ground_leaves_01_A_SM.tga"); var old = T(NMGroundDir + "/T_ground_beech_forest_leaves_01_BC_SM.tga");
+            // the Meadow's oak leaves lie in fall and winter; in spring and summer last year's, broken down, with shoots between them (the beech wood's)
+            var oak = T(MeadowGroundDir + "/T_forest_ground_leaves_01_A_SM.tga"); var old = T(NMGroundDir + "/T_ground_beech_forest_leaves_02_BC_SM.tga"); if (old == null) old = T(NMGroundDir + "/T_ground_beech_forest_leaves_01_BC_SM.tga");
             if (oak == null) oak = old; if (old == null) old = oak;
             var s = AssetDatabase.LoadAssetAtPath<WoodFloorSet>(WoodFloorPath);
             if (!pc || old == null)
@@ -37,7 +37,8 @@ namespace PSXRacing.EditorTools
                 s = ScriptableObject.CreateInstance<WoodFloorSet>();
             }
             s.tex = new[] { oak, old, old, oak };
-            s.tint = new[] { new Color(0.98f, 0.96f, 0.94f), new Color(0.96f, 0.92f, 0.84f), new Color(0.96f, 0.91f, 0.82f), new Color(1.14f, 0.90f, 0.68f) };
+            // (nearly neutral: the packs' leaves are brown already, a warm tint made them orange under the film grade)
+            s.tint = new[] { new Color(0.96f, 1.00f, 1.06f), new Color(1.24f, 1.22f, 1.14f), new Color(1.22f, 1.18f, 1.12f), new Color(1.12f, 1.02f, 0.93f) };
             s.repeatM = WoodFloorRepeatM;
             if (fresh) AssetDatabase.CreateAsset(s, WoodFloorPath);
             EditorUtility.SetDirty(s); AssetDatabase.SaveAssetIfDirty(s);

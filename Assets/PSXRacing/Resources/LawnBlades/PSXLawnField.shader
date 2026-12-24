@@ -127,8 +127,8 @@ Shader "Hidden/PSX/LawnField"
             }
             float PSXWoodShare(float2 p, float a)
             {
-                float d = (a - 0.5) * 12.0 + (PSXCheapNoise(p / 4.3 + 23.0) - 0.5) * 2.4 + (PSXCheapNoise(p / 1.1 + 5.0) - 0.5) * 1.1;
-                return smoothstep(-0.9, 1.0, d);
+                float d = (a - 0.5) * 12.0 + (PSXCheapNoise(p / 4.3 + 23.0) - 0.5) * 2.6 + (PSXCheapNoise(p / 1.1 + 5.0) - 0.5) * 1.4 + (PSXCheapNoise(p / 0.37 + 11.0) - 0.5) * 0.9;
+                return smoothstep(-1.5, 1.3, d);
             }
             float2 frag(v3f i) : SV_Target
             {

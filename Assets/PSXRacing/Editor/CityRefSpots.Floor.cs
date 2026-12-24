@@ -18,7 +18,8 @@ namespace PSXRacing.EditorTools
     ///   PSX_FL_TOP    how many of those are photographed
     ///   PSX_FL_PLACES a tsv: id, x, z, yaw, eye height over the road, pitch, hour (TimeOfDay), dress (0 winter .. 4 snow, 5 patchy)
     ///   PSX_FL_STATES "old,new"
-    ///   PSX_FL_KIT=1  the tree kit made again first
+    ///   PSX_FL_KIT=1  the tree kit made again first (half an hour on one core: never with the card lock held)
+    ///   PSX_FL_SHIPPED  a build's CityTiles folder: its tiles are read, none is built
     /// </summary>
     public static partial class CityRefSpots
     {
@@ -36,6 +37,15 @@ namespace PSXRacing.EditorTools
                 var clock = System.Diagnostics.Stopwatch.StartNew();
                 if (RaEnv("PSX_FL_KIT") == "1") { var k = PSXRacingBuilder.EnsureCityTreeKit(true); log.AppendLine($"tree kit made: {(k != null ? k.variants.Length + " species" : "NONE")} in {clock.Elapsed.TotalSeconds:0} s"); Save(); }
                 FlPrepare(log);
+                // the tiles a build has shipped, read and not built again (the woods floor is made at run time: it needs no tile of its own)
+                string shipped = RaEnv("PSX_FL_SHIPPED");
+                if (shipped != null)
+                {
+                    var mf = File.ReadLines(Path.Combine(shipped, CityTileCache.ManifestName)).FirstOrDefault(l => l.StartsWith("fingerprint="));
+                    if (mf != null) { string fp = mf.Substring(12).Trim(); CityTileCache.EditorFingerprint = () => fp; }
+                    Environment.SetEnvironmentVariable("PSX_TILECACHE_DIR", shipped); CityTileCache.Force = true; CityTileCache.Enabled = true; CityTileCache.Reset();
+                    log.AppendLine($"tiles: {(CityTileCache.On ? "read, " : "BUILT LIVE, ")}{CityTileCache.Why}");
+                }
                 var def = TrackCatalog.At(TrackCatalog.IndexOf("Charlotte"));
                 if (def.id != "Charlotte" || !PSXScreenshotTool.Open(def, out var cam, out var player)) throw new Exception("Charlotte.unity did not open");
                 var world = UnityEngine.Object.FindAnyObjectByType<CityWorld>(); var map = CityMap.Get();
@@ -62,9 +72,24 @@ namespace PSXRacing.EditorTools
                     {
                         var q = ln.Split('\t'); if (q.Length < 4 || q[0] == "id" || q[0].StartsWith("#")) continue;
                         float F(int i, float d) => q.Length > i && float.TryParse(q[i], NumberStyles.Float, inv, out float v) ? v : d;
+                        // "@route", metres along it, the look off the way ahead (deg): the lane of a race route (+ side metres to the right in column 9)
+                        if (q[1].StartsWith("@"))
+                        {
+                            float left = F(2, 0); var edges = map.routes.Where(r => r.id == q[1].Substring(1)).Select(r => r.edges).FirstOrDefault() ?? CityTracks.Files.Where(t => t.route.id == q[1].Substring(1)).Select(t => t.route.edges).FirstOrDefault();
+                            if (edges == null) { log.AppendLine("no route " + q[1]); continue; }
+                            for (int k = 0; k < edges.Length; k++)
+                            {
+                                var e = map.edges[edges[k]]; if (left > e.length && k + 1 < edges.Length) { left -= e.length; continue; }
+                                var nx = map.edges[edges[Mathf.Min(k + 1, edges.Length - 1)]]; bool fwd = k + 1 >= edges.Length || e.b == nx.a || e.b == nx.b; if (e.oneway) fwd = true;
+                                float s0 = Mathf.Clamp(fwd ? left : e.length - left, 0f, e.length); var pt = e.PointAt(s0); var tg = e.TangentAt(s0) * (fwd ? 1f : -1f); var rg = new Vector2(tg.y, -tg.x); pt += rg * F(8, 0);
+                                spots.Add(new FlSpot { id = q[0], x = pt.x, z = pt.y, yaw = Mathf.Atan2(tg.x, tg.y) * Mathf.Rad2Deg + F(3, 0), up = F(4, 1.6f), pitch = F(5, -2f), hour = (int)F(6, -1), dress = (int)F(7, -1), note = $"{q[1]} {F(2, 0):0} m: e{e.index} '{e.name}' at ({pt.x:0.0},{pt.y:0.0})" });
+                                break;
+                            }
+                            continue;
+                        }
                         spots.Add(new FlSpot { id = q[0], x = F(1, 0), z = F(2, 0), yaw = F(3, 0), up = F(4, 1.6f), pitch = F(5, -2f), hour = (int)F(6, -1), dress = (int)F(7, -1) });
                     }
-                bool first = true;
+                bool first = true, asked = false;
                 foreach (var s in spots)
                 {
                     var p = new Vector2(s.x, s.z);
@@ -72,16 +97,37 @@ namespace PSXRacing.EditorTools
                     var eye = new Vector3(s.x, y + s.up, s.z);
                     var rot = Quaternion.Euler(-s.pitch, s.yaw, 0f);
                     int dress = s.dress < 0 ? (int)Season.Summer : s.dress; bool patchy = dress == 5;
-                    RaceHandoff.CalendarDay = 0;
+                    // (the calendar says the season to everything that asks; a clear day)
+                    RaceHandoff.CalendarDay = new[] { 15, 110, 191, 288, 15, 15 }[Mathf.Clamp(dress, 0, 5)]; RaceHandoff.WeatherOverride = (int)Weather.Clear;
                     TimeOfDay.Apply(s.hour < 0 ? TimeOfDay.Sunset : s.hour, sun);
                     var globals = UnityEngine.Object.FindAnyObjectByType<PSXGlobals>(); if (globals != null) globals.Apply();
+                    // (the forest listens first: a tile that stands up before it has its trees as cards for good)
+                    if (first) { Environment.SetEnvironmentVariable("PSX_HD", "1"); Environment.SetEnvironmentVariable("PSX_CAR_HD", "1"); Environment.SetEnvironmentVariable("PSX_TEX", "enhanced"); PCLook.HookTrees(world, eye); }
                     world.EnsureRing(eye, 2);
-                    if (dressing != null) dressing.Apply(patchy ? (int)Season.Winter : dress, patchy ? (int)Season.Winter : dress, patchy);
+                    if (first) { first = false; if (!PCLook.On(log)) log.AppendLine("  NOT THE PC PICTURE: read the line above"); }
+                    if (patchy && dressing != null) dressing.Apply((int)Season.Winter, (int)Season.Winter, true); else SetDress(dressing, world, dress);
+                    NightGlow.PreviewAll(false); CarLights.PushGlobals();
+                    if (!asked) { asked = true; FlGate(dir, tag, log); Save(); }
+                    if (RaEnv("PSX_FL_COST") == "1")
+                    {
+                        // the frame at this eye with the old squares, the new floor and none, turn about (render and read-back, 1920 x 1080)
+                        var rt = new RenderTexture(1920, 1080, 24, RenderTextureFormat.ARGB32); var px = new Texture2D(1, 1, TextureFormat.RGBA32, false); var was = cam.targetTexture; float fov0 = cam.fieldOfView;
+                        cam.fieldOfView = 60f; cam.transform.SetPositionAndRotation(eye, rot); var ms = new Dictionary<string, List<double>> { { "none", new List<double>() }, { "old", new List<double>() }, { "new", new List<double>() } };
+                        for (int turn = 0; turn < 4; turn++) foreach (var st in new[] { "none", "old", "new" })
+                        {
+                            FlState(st == "old" ? "old" : "new"); PCLook.Trees(cam, world, eye, 2); SunShadows.RenderFor(cam); cam.targetTexture = rt;
+                            foreach (var mr in world.GetComponentsInChildren<MeshRenderer>(true)) if (mr.name == CityMeshTrees.FloorName) mr.enabled = st != "none";
+                            var sw = new System.Diagnostics.Stopwatch();
+                            for (int i = 0; i < 26; i++) { if (i == 6) sw.Start(); CityMeshTrees.Instance.Forest.DrawNow(cam); cam.Render(); RenderTexture.active = rt; px.ReadPixels(new Rect(0, 0, 1, 1), 0, 0); px.Apply(); RenderTexture.active = null; }
+                            ms[st].Add(sw.Elapsed.TotalMilliseconds / 20.0); cam.targetTexture = was;
+                        }
+                        log.AppendLine($"{s.id} COST ms a frame: " + string.Join("; ", ms.Select(k => $"{k.Key} {string.Join(" ", k.Value.Select(v => v.ToString("0.00", inv)))} (least {k.Value.Min():0.00})")));
+                        cam.fieldOfView = fov0; UnityEngine.Object.DestroyImmediate(rt); UnityEngine.Object.DestroyImmediate(px); Save();
+                    }
                     foreach (string state in RaEnv("PSX_FL_STATES", "old,new").Split(','))
                     {
                         FlState(state);
                         cam.fieldOfView = 60f; cam.transform.SetPositionAndRotation(eye, rot);
-                        if (first) { if (!PCLook.On(log)) log.AppendLine("  NOT THE PC PICTURE: read the line above"); first = false; }
                         PCLook.Trees(cam, world, eye, 2);
                         SunShadows.RenderFor(cam);
                         var tex = PCLook.Shot(cam, 1916, 1027);
@@ -100,20 +146,30 @@ namespace PSXRacing.EditorTools
                             FlShowFloorsOnly(false);
                             cam.orthographic = false; cam.fieldOfView = fov; cam.cullingMask = mask; cam.nearClipPlane = near;
                         }
-                        log.AppendLine($"{s.id} {state}: {FlCount()} {s.note}"); Save();
+                        log.AppendLine($"{s.id} {state} {DateTime.Now:HH:mm:ss}: {FlCount()} {s.note}"); Save();
                     }
                 }
             }
             catch (Exception ex) { log.AppendLine("FAILED " + ex); Debug.LogException(ex); code = 1; }
-            Save(); Debug.Log(log.ToString());
+            FlState("new"); Save(); Debug.Log(log.ToString());
             if (Application.isBatchMode) UnityEditor.EditorApplication.Exit(code);
+        }
+
+        /// <summary>PSX_FL_GATE=1: everything is prepared; say so (ready_TAG) and wait for the graphics card to be ours (go_TAG).</summary>
+        static void FlGate(string dir, string tag, StringBuilder log)
+        {
+            if (RaEnv("PSX_FL_GATE") != "1") return;
+            string go = Path.Combine(dir, "go_" + tag); File.WriteAllText(Path.Combine(dir, "ready_" + tag), DateTime.Now.ToString("HH:mm:ss"));
+            var w = System.Diagnostics.Stopwatch.StartNew(); while (!File.Exists(go) && w.Elapsed.TotalMinutes < 40) System.Threading.Thread.Sleep(500);
+            log.AppendLine($"ready for the card at {DateTime.Now:HH:mm:ss}, waited {w.Elapsed.TotalSeconds:0} s");
         }
 
         /// <summary>What the live tiles' wood floors cost: renderers, triangles, vertices, and the ground they cover.</summary>
         static string FlCount()
         {
             int n = 0; long tris = 0, verts = 0; double m2 = 0;
-            foreach (var mf in UnityEngine.Object.FindObjectsByType<MeshFilter>(FindObjectsSortMode.None))
+            // (objects that are not saved are not found by type: ask the city)
+            foreach (var mf in CityWorld.Active.GetComponentsInChildren<MeshFilter>(true))
             {
                 if (mf.name != CityMeshTrees.FloorName || mf.sharedMesh == null) continue;
                 var m = mf.sharedMesh; n++; tris += m.GetIndexCount(0) / 3; verts += m.vertexCount;
@@ -182,7 +238,11 @@ namespace PSXRacing.EditorTools
                         float bd = 999f; string side2 = "";
                         foreach (var b in boards) { var d = b.p - p; float f = Vector2.Dot(d, n); if (f < 5f) continue; float m = d.magnitude; if (m < bd) { bd = m; side2 = Vector2.Dot(d, new Vector2(-n.y, n.x)) > 0f ? "left" : "right"; } }
                         float yaw = Mathf.Atan2(n.x, n.y) * Mathf.Rad2Deg;
-                        res.Add(new FlSpot { x = p.x, z = p.y, yaw = yaw, up = 2.0f, pitch = -4f, score = near + 0.3f * c + (bd < 130f ? 15f : 0f), note = $"e{e.index} '{e.name}' cls {e.cls} lanes {e.lanes}, {near} edge trees within 16 m, {c} in the frame, nearest board {bd:0} m {side2}" });
+                        // (his picture: no walk and no kerb, a yellow line, a billboard off to the left, a freeway close by)
+                        bool bare = CityMeshes.PlannedWalkW(map, e, side < 0 ? 1 : -1, s) <= 0f && !CityMeshes.WalkEdge(map, e);
+                        float fw = 999f; for (int q = 0; q < 8; q++) { var fp = p + (Vector2)(Quaternion.Euler(0, 0, q * 45f) * Vector2.right) * 60f; if (map.NearestRoadPoint(fp, 60f, false, out int fe, out float fs, out _) && fe >= 0 && map.edges[fe].cls >= 5) fw = Mathf.Min(fw, (map.edges[fe].PointAt(fs) - p).magnitude); }
+                        float score = near + 0.3f * c + (bare ? 14f : 0f) + (bd > 40f && bd < 190f && side2 == "left" ? 12f : bd < 190f ? 4f : 0f) + (fw < 130f ? 6f : 0f) + (e.cls >= 1 ? 4f : 0f);
+                        res.Add(new FlSpot { x = p.x, z = p.y, yaw = yaw, up = 2.0f, pitch = -4f, score = score, note = $"e{e.index} '{e.name}' cls {e.cls} lanes {e.lanes} {(bare ? "bare edge" : "walk or kerb")}, {near} edge trees within 16 m, {c} in the frame, nearest board {bd:0} m {side2}, freeway {fw:0} m" });
                     }
                 }
             }

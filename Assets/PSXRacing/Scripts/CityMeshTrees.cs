@@ -801,7 +801,11 @@ namespace PSXRacing.City
             if (!CityTrees.WoodsR3 || !FloorOn || world.Map == null) return;
             if (WoodFloor.On)
             {
-                int tris = WoodFloor.Build(world.Map, tx, tz, models, cards, bdV, bdN, bdUv, bdC, bdT);
+                int tris = WoodFloor.Build(world.Map, tx, tz, (x, z) =>
+                {
+                    var tl = x == tx && z == tz ? tile : world.transform.Find("Tile_" + x + "_" + z); var g = tl != null ? tl.Find("Ground") : null;
+                    return g != null ? g.GetComponent<MeshRenderer>() : null;
+                }, models, cards, bdV, bdN, bdUv, bdC, bdT);
                 if (tris > 0) StandExtra(key, tile, tx, tz, FloorName, 3, tris / 2);
                 bdC.Clear();
                 return;

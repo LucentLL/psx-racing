@@ -317,6 +317,7 @@ namespace PSXRacing.City
                 var b = map.lots[i].box;
                 if (b.z < min.x || b.x > max.x || b.w < min.y || b.y > max.y) continue;
                 if (OverPropLot(map.lots[i])) { continue; }
+                if (Ground3On && G3LooseDrive(map, fanFloorTrims, i)) continue;   // (GROUND-1224) a driveway that meets nothing
                 tileLots.Add(i);
             }
             // (ROADSALL-63) a lot of the map that the survey cut into pieces: every piece after the first stands behind the surveyed lots in the list,
