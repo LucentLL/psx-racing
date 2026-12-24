@@ -40,9 +40,9 @@ namespace PSXRacing
         /// <summary>Bearings of the camera's own car; rows the table's cars take at the foot of _PSXHeadVis (64 texels a row,
         /// so a 256 folds into four), and the texture's whole height (PSXHeadlights.cginc HEAD_OCC_ROWS).</summary>
         public const int OwnBins = 256, ViewCars = 16, ViewRowsEach = OwnBins / OccBins, OccTexRows = OccRows + ViewCars * ViewRowsEach;
-        /// <summary>A reach that opens at once by more than ViewJump is eased (s); one that shrinks, or slides along a wall, is
-        /// taken as measured.</summary>
-        public static float ViewOpenS = 0.05f;
+        /// <summary>A reach that jumps by more than ViewJump (the end of a wall passes from one bearing to the next, half a metre
+        /// aside at 50 m) goes there in a few frames (s); one that slides along a wall is taken as measured.</summary>
+        public static float ViewJumpS = 0.04f;
         const float ViewJump = 1.3f, ViewJumpM = 0.5f;
         /// <summary>A crack this wide (m) between two points of one wall lets no light through.</summary>
         const float SlipM = 1.2f;
@@ -235,7 +235,7 @@ namespace PSXRacing
             // fresh: another place, another number of bearings, or nothing known: taken whole (they are what is there)
             bool fresh = vwN != n || vwLo == null || (vwPos - transform.position).sqrMagnitude > OccStaleM * OccStaleM || Vector2.Dot(fp, vwF) < 0.8f || ToolOccSnap;
             if (vwLo == null || vwLo.Length != n) { vwLo = new float[n]; vwHi = new float[n]; vwHalf = new ushort[n * 2]; fresh = true; }
-            float k = 1f - Mathf.Exp(-Mathf.Clamp(now - vwTime, 0f, 0.1f) / Mathf.Max(ViewOpenS, 1e-3f));
+            float k = 1f - Mathf.Exp(-Mathf.Clamp(now - vwTime, 0f, 0.1f) / Mathf.Max(ViewJumpS, 1e-3f));
             // the car has turned since: the old reach on a bearing is the one that lay there in the world
             float turn = fresh ? 0f : Mathf.Atan2(fp.x * vwF.y - fp.y * vwF.x, Vector2.Dot(fp, vwF)) / da;
             ViewEase(vwLo, raw, n, k, turn, fresh);
@@ -260,7 +260,7 @@ namespace PSXRacing
             {
                 float r = Mathf.Max(raw[b], 0.05f);
                 float was = vwTmp[Mathf.Clamp(Mathf.RoundToInt(b + turn), 0, n - 1)];
-                cur[b] = r > was * ViewJump + ViewJumpM ? 1f / Mathf.Lerp(1f / was, 1f / r, k) : r;
+                cur[b] = r > was * ViewJump + ViewJumpM || was > r * ViewJump + ViewJumpM ? 1f / Mathf.Lerp(1f / was, 1f / r, k) : r;
             }
         }
 
