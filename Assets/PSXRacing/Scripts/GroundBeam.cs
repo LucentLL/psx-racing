@@ -22,7 +22,7 @@ namespace PSXRacing
 
         /// <summary>HOW STRONG THE RELIEF IS: y the light a grain turned away from the lamp keeps (1 = flat, 0 = black), z the N.L at which it is down to that.
         /// w the share of its colour the fall's copper litter keeps in a lamp's light (1 = all, as by day).</summary>
-        public static Vector4 Tune = EnvVec("PSX_GROUNDBEAM_TUNE", new Vector4(1f, 0.40f, -0.10f, 0.60f));
+        public static Vector4 Tune = EnvVec("PSX_GROUNDBEAM_TUNE", new Vector4(1f, 0.25f, -0.10f, 0.60f));
 
         static bool EnvOr(string k, bool d) { var v = System.Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v != "0"; }
         static Vector4 EnvVec(string k, Vector4 d)
