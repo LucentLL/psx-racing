@@ -13,6 +13,18 @@ namespace PSXRacing.EditorTools
     /// </summary>
     public static class ShowersCheck
     {
+        /// <summary>A stage's centre line, x and z, a point every 4 m (Resources/&lt;stage&gt;_stage.json).</summary>
+        static Vector2[] Road(string stage)
+        {
+            string file = System.IO.Path.Combine("Assets", "PSXRacing", "Resources", stage + "_stage.json");
+            if (!System.IO.File.Exists(file)) return null;
+            string s = System.IO.File.ReadAllText(file); int i = s.IndexOf("\"xyz\":[", StringComparison.Ordinal); if (i < 0) return null; i += 7;
+            var f = s.Substring(i, s.IndexOf(']', i) - i).Split(','); var p = new Vector2[f.Length / 3];
+            for (int k = 0; k < p.Length; k++) p[k] = new Vector2(float.Parse(f[3 * k], System.Globalization.CultureInfo.InvariantCulture), float.Parse(f[3 * k + 2], System.Globalization.CultureInfo.InvariantCulture));
+            return p;
+        }
+        static Vector2 On(Vector2[] p, float m) { m = Math.Max(0f, Math.Min((p.Length - 1.01f) * 4f, m)) / 4f; int i = (int)m; return p[i] + (p[i + 1] - p[i]) * (m - i); }
+
         public static bool Run(out string report)
         {
             var L = new StringBuilder(); int bad = 0;
@@ -179,6 +191,39 @@ namespace PSXRacing.EditorTools
                 if (shine / rides < 25f || noShine > rides / 20) Fail($"out of the shower into the sun the road is not wet any more under {when}: {shine / rides:0} s of it, under ten seconds on {noShine} of {rides} rides");
                 if (wetBefore > rides / 50) Fail($"the first shower has wet the car's road before it comes under {when}: over ten seconds of it on {wetBefore} of {rides} rides");
                 if (worstSunny > 25f || worstDark > 40f) Fail($"the light does not go with the rain under {when}: {worstSunny} s in the sun, {worstDark} s dark after it");
+            }
+
+            // the same story on the stages' own roads, wherever a race has got to: dry, the rain, a soaked road, the sun on it
+            {
+                int rides = 0, wetFirst = 0, little = 0, noShine = 0, inSun = 0, roads = 0; float rainS = 0f, shineS = 0f; var one = new Showers.Cell[1]; var cl = new Vector4[1];
+                foreach (var stage in new[] { "brock", "lure", "swiss", "gap", "brp", "mtm", "beech", "swa" })
+                {
+                    var p = Road(stage); if (p == null) continue; roads++;
+                    for (int k = 0; k < 240; k++)
+                    {
+                        var w = Climate.At(ClimateRegion.Mountains, 1016f, 45, 14f); w.showers = ShowerKind.Passing; w.precip = PrecipKind.Rain; w.precipRate = 0.35f + 0.65f * (k % 4) / 3f; w.sky = SkyKind.PartlyCloudy;
+                        float ang = k * 0.7f, pace = 29f * (0.84f + 0.32f * (k % 3) / 2f), from = Math.Max(0f, p.Length * 4f - 420f * 29f) * (k % 8) / 7f;
+                        var a = Showers.PlanFor(w, default(WeatherPicks), new Vector2((float)Math.Cos(ang), (float)Math.Sin(ang)) * (4f + k % 9), new Vector3(-0.55f, 0.62f, -0.56f), (uint)(k + 1) * 31u);
+                        a.first = true; a.firstT = 25f; a.Along(s => On(p, from + 29f * s), 25f);
+                        Showers.Gather(a, a.firstAt, 50f, 0f, 60f, one);
+                        float rained = 0f, wetB = 0f, gleam = 0f, lit = 0f;
+                        for (float t = 0f; t < 420f && from + pace * t < p.Length * 4f - 8f; t += 1f)
+                        {
+                            var car = On(p, from + pace * t); var m = one[0].at + a.v * (t - one[0].t0);
+                            cl[0] = new Vector4(m.x, m.y, 1f / Showers.CloudRadius(one[0].r), Showers.CloudEnv(one[0], t));
+                            float rain = Showers.RainAt(a, one, 1, car, t), sun = Showers.SunAt(a, cl, 1, car);
+                            Showers.WetAt(a, one, 1, car, t, out float road, out _); bool wet = road > WeatherLayers.WetFrom;
+                            if (rain > 0.05f) { rained++; if (sun > 0.9f) lit++; } else if (rained == 0f) { if (wet) wetB++; } else if (wet && sun > 0.85f) gleam++;
+                        }
+                        rides++; rainS += rained; shineS += gleam; if (wetB > 10f) wetFirst++; if (rained < 40f) little++; if (gleam < 10f) noShine++; if (lit > 25f) inSun++;
+                    }
+                }
+                if (roads == 0) L.AppendLine("  the stages' own roads: no road read (not run from the project's folder)");
+                else
+                {
+                    L.AppendLine($"  {rides} rides on the roads of {roads} stages: rain on the car {rainS / rides:0} s, the sun on a wet road after it {shineS / rides:0} s; a wet road before the first drop on {wetFirst}, under 40 s of rain on {little}, under ten of the sun on the wet road on {noShine}, over 25 s of rain in the sun on {inSun}");
+                    if (wetFirst > rides / 20 || little > rides / 20 || noShine > rides / 10 || inSun > rides / 20) Fail("the first shower's story does not hold on the stages' own roads");
+                }
             }
 
             // both his examples, through the layers

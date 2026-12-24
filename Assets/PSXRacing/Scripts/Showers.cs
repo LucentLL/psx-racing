@@ -107,6 +107,12 @@ namespace PSXRacing
             /// other shower rains on this way (<see cref="InTheWay"/>).</summary>
             public Vector2 way1, way2, way3;
             public Vector2 Way(int i) => i <= 0 ? firstAt : i == 1 ? way1 : i == 2 ? way2 : way3;
+            /// <summary>The first shower over a car whose place in so many seconds is known: a race's road (ShowersDriver.Ahead).</summary>
+            public void Along(Func<float, Vector2> on, float s)
+            {
+                firstAt = on(s); firstGo = (on(s + 60f) - firstAt) / 60f;
+                way1 = on(s + WayS); way2 = on(s + 2f * WayS); way3 = on(s + 3f * WayS);
+            }
             /// <summary>A car that goes on straight like firstGo, or stands.</summary>
             public void WayStraight() { way1 = firstAt + firstGo * WayS; way2 = firstAt + firstGo * (2f * WayS); way3 = firstAt + firstGo * (3f * WayS); }
 
@@ -191,7 +197,7 @@ namespace PSXRacing
         /// <summary>One cell may be born in every square this wide of the air that drifts, every so many seconds.</summary>
         const float LatticeM = 2200f, LatticeS = 360f;
         /// <summary>A cell's rain comes and goes over this long; its cloud stands this long before and after it.</summary>
-        public const float RainEdgeS = 60f, CloudEarlyS = 150f, CloudLateS = 40f;
+        public const float RainEdgeS = 60f, CloudEarlyS = 150f, CloudLateS = 25f;
         /// <summary>...and thins over this long: from its last drops on, which fall in the first light.</summary>
         const float CloudFadeS = 70f;
         /// <summary>A cloud's shadow falls at most this far beside its rain (m).</summary>
@@ -279,6 +285,8 @@ namespace PSXRacing
         /// <summary>The first shower rains this long before it is at the car: seen coming, but not long enough to have wet the road the
         /// car is still on when the wind goes the car's own way (one ride in six began on a wet road when this was 200 s).</summary>
         public const float FirstBornS = 75f;
+        /// <summary>...and over this share of the car's way through it, for a driver a sixth faster than the clock too.</summary>
+        const float FirstShare = 0.55f;
 
         /// <summary>The first shower: born upwind, its edge over the start at the plan's second. It rains itself out while the car is
         /// some way past its middle: the sun comes back over a road that is still wet for another half minute, whichever way the
@@ -292,8 +300,18 @@ namespace PSXRacing
             var c = new Cell { r = a.rHi * Lerp(0.95f, 1.15f, Next(ref h)), peak = Lerp(0.5f * (a.peakLo + a.peakHi), a.peakHi, Next(ref h)) };
             float off = (Next(ref h) - 0.5f) * 0.3f * c.r, lead = (float)Math.Sqrt(c.r * c.r - off * off);
             c.t0 = a.firstT - FirstBornS;
-            c.life = FirstBornS + Clamp(1.15f * lead / speed, 95f, 190f);
             c.at = a.firstAt + side * off - u * lead - a.v * FirstBornS;
+            // (when the car would be out of it on the way it is on: the rain ends well before that)
+            float s = 0f, R2 = 0.9f * 0.9f * c.r * c.r; bool inside = false;
+            for (; s < 3f * WayS; s += 5f)
+            {
+                int leg = Math.Min(2, (int)(s / WayS));
+                Vector2 car = a.Way(leg) + (a.Way(leg + 1) - a.Way(leg)) * (s / WayS - leg);
+                bool now = (car - c.at - a.v * (FirstBornS + s)).sqrMagnitude < R2;
+                if (inside && !now) break;
+                inside |= now;
+            }
+            c.life = FirstBornS + Clamp(FirstShare * s, 80f, 190f);
             return c;
         }
 
