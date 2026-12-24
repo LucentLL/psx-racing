@@ -75,6 +75,9 @@ namespace PSXRacing
         Texture2D maskTex;
         bool maskDirty;
         float maskNextUpload;
+        bool maskWanted;                // it rained in the last LateUpdate: the mask goes up in the next Update
+        Vector3 maskEye;
+        long maskTicks;
 
         // ---- the anchors ----------------------------------------------------
         const int AnchorN = 128;
@@ -132,18 +135,35 @@ namespace PSXRacing
             anchorCount = 0; anchorNext = 0;
             for (int i = 0; i < mask.Length; i++) { mask[i] = 255; known[i] = false; }
             maskDirty = true;
+            maskWanted = false;
             haveLastCam = false;
             camVel = Vector3.zero;
             if (crowns != null) crowns.Clear();
             if (rings != null) rings.Clear();
         }
 
+        /// <summary>
+        /// THE COVER MASK GOES TO THE CARD HERE, before anything of the frame is drawn. It was rewritten from
+        /// <see cref="LateUpdate"/> at 1100, after CarReflections (0) had handed the card a picture whose road reads it: the
+        /// pattern of the signal heads' lamps, which froze the graphics card (GPUCRASH 12-24, SignalHeads.TickLamps). Never
+        /// seen to freeze anything itself: moved as a precaution. The probes of a frame reach the road one frame later.
+        /// </summary>
+        void Update()
+        {
+            if (!maskWanted) return;
+            maskWanted = false;
+            long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            UploadMask(maskEye);
+            maskTicks = System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+        }
+
         void LateUpdate()
         {
+            long up = maskTicks; maskTicks = 0;   // (this frame's upload, counted with the rest of the driver)
             if (!Rain2.Measure) { Step(); return; }
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp(), a0 = Rain2.AllocNow();
             Step();
-            long dt = System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+            long dt = System.Diagnostics.Stopwatch.GetTimestamp() - t0 + up;
             Rain2.DriverTicks += dt;
             if (dt > Rain2.DriverMaxTicks) Rain2.DriverMaxTicks = dt;
             if (dt * 1000 > System.Diagnostics.Stopwatch.Frequency) Rain2.DriverOver1ms++;
@@ -230,7 +250,7 @@ namespace PSXRacing
             float speed = camVel.magnitude;
             int probes = speed > SplashFadeTo ? Mathf.Min(ProbesFor(tier), 2) : ProbesFor(tier);
             for (int i = 0; i < probes; i++) Probe(centre, eye.y);
-            UploadMask(eye);
+            maskEye = eye; maskWanted = true;   // (sent in the next Update)
 
             // the traffic's own mist (the player's and the rivals' is TireSpray's)
             Rain2Traffic.Tick(dt, eye, tier);
@@ -291,6 +311,7 @@ namespace PSXRacing
                 }
         }
 
+        /// <summary>Called from <see cref="Update"/> (and by the edit-mode tools' Preview), never from LateUpdate.</summary>
         void UploadMask(Vector3 eye)
         {
             if (maskTex == null)
