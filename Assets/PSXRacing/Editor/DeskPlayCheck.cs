@@ -165,6 +165,44 @@ namespace PSXRacing.EditorTools
         }
         string navFrom = "";
 
+        /// <summary>Every live button that is not behind a window: on the pad's way from the cursor, and hit at its middle.</summary>
+        void EveryButton(string page)
+        {
+            Canvas.ForceUpdateCanvases();
+            var all = FindObjectsByType<Button>().Where(b => b.isActiveAndEnabled && b.IsInteractable() && b.transform.IsChildOf(screen.transform)).ToList();
+            var from = EventSystem.current.currentSelectedGameObject != null ? EventSystem.current.currentSelectedGameObject.GetComponent<Selectable>() : null;
+            var seen = new HashSet<Selectable>();
+            if (from != null)
+            {
+                var line = new Queue<Selectable>(); line.Enqueue(from); seen.Add(from);
+                while (line.Count > 0)
+                {
+                    var s = line.Dequeue();
+                    foreach (var to in new[] { s.FindSelectableOnUp(), s.FindSelectableOnDown(), s.FindSelectableOnLeft(), s.FindSelectableOnRight() })
+                        if (to != null && to.IsActive() && to.IsInteractable() && seen.Add(to)) line.Enqueue(to);
+                }
+            }
+            var front = Find("Btn_X");   // (its window is the front one; a button under it is behind)
+            var noPad = new List<string>(); var noHit = new List<string>(); int hits = 0;
+            foreach (var b in all)
+            {
+                var hit = Hit(At(b.gameObject), out _);
+                var h = hit != null ? ExecuteEvents.GetEventHandler<IPointerClickHandler>(hit) : null;
+                bool on = h != null && (h == b.gameObject || h.transform.IsChildOf(b.transform));
+                if (!on)
+                {
+                    bool mine = false;   // of the front window: then something lies over it
+                    for (var up = b.transform.parent; up != null; up = up.parent) if (up.name.StartsWith("PcWin_") && Up().EndsWith(up.name.Substring(6))) mine = true;
+                    if (mine) noHit.Add(b.name + " under " + (hit != null ? hit.name : "nothing"));
+                    continue;
+                }
+                hits++;
+                if (b.navigation.mode != Navigation.Mode.None && !seen.Contains(b)) noPad.Add(b.name);
+            }
+            Ok(front == null || (noPad.Count == 0 && noHit.Count == 0), page + ": " + hits + " buttons",
+                (noPad.Count > 0 ? "the pad does not reach " + string.Join(", ", noPad.Take(8).ToArray()) + " " : "") + (noHit.Count > 0 ? "covered: " + string.Join(", ", noHit.Take(8).ToArray()) : ""));
+        }
+
         static Vector2 At(GameObject go, float fx = 0.5f, float fy = 0.5f)
         {
             Canvas.ForceUpdateCanvases();
@@ -470,6 +508,28 @@ namespace PSXRacing.EditorTools
             Ok(!Up().Contains("map"), "put away", Up());
             yield return Click(Find("Btn_task_map"));
             Ok(Up().EndsWith("map"), "back from the task bar", Up());
+
+            DeskShots.Say("-- every button of every page: the pad's links lead to it, a click or a tap at its middle lands on it");
+            foreach (var place in Places.All)
+            {
+                if (place.id == "home") continue;
+                Call("PcShutDown"); Set("tab", "computer"); Call("Rebuild");
+                yield return Frames(3);
+                try { Call("OpenSite", place); } catch (Exception e) { DeskShots.Say("        " + place.id + " has no page: " + (e.InnerException ?? e).GetType().Name); continue; }
+                yield return Frames(6);
+                EveryButton(place.id);
+            }
+            foreach (string own in new[] { "mine", "bin", "tracks", "map", "ranks", "events", "herald" })
+            {
+                Call("PcShutDown"); Set("tab", "computer"); Call("Rebuild");
+                yield return Frames(3);
+                if (own == "tracks") Call("TrkOpen", "trk:list"); else if (own == "mine" || own == "bin") Call("PcOpenOwn", own); else { var ib = Find("Btn_icon_" + own); if (ib == null) continue; ib.GetComponent<Button>().onClick.Invoke(); }
+                Call("Rebuild");
+                yield return Frames(6);
+                EveryButton(own);
+            }
+            Call("PcShutDown"); Set("tab", "computer"); Call("Rebuild");
+            yield return Frames(4);
 
             DeskShots.Say("-- the LAB row under the page");
             PcWindows.On = false;
