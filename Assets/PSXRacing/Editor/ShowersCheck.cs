@@ -196,6 +196,7 @@ namespace PSXRacing.EditorTools
             // the same story on the stages' own roads, wherever a race has got to: dry, the rain, a soaked road, the sun on it
             {
                 int rides = 0, wetFirst = 0, little = 0, noShine = 0, inSun = 0, roads = 0; float rainS = 0f, shineS = 0f; var one = new Showers.Cell[1]; var cl = new Vector4[1];
+                int oldWet = 0, oldDamp = 0, allShine = 0, early = 0; float oldS = 0f, allShineS = 0f, startWater = 0f;
                 foreach (var stage in new[] { "brock", "lure", "swiss", "gap", "brp", "mtm", "beech", "swa" })
                 {
                     var p = Road(stage); if (p == null) continue; roads++;
@@ -206,7 +207,9 @@ namespace PSXRacing.EditorTools
                         var a = Showers.PlanFor(w, default(WeatherPicks), new Vector2((float)Math.Cos(ang), (float)Math.Sin(ang)) * (4f + k % 9), new Vector3(-0.55f, 0.62f, -0.56f), (uint)(k + 1) * 31u);
                         a.first = true; a.firstT = 25f; a.Along(s => On(p, from + 29f * s), 25f);
                         Showers.Gather(a, a.firstAt, 50f, 0f, 60f, one);
-                        float rained = 0f, wetB = 0f, gleam = 0f, lit = 0f;
+                        // (and with every other shower about, those that were here before the start with them: what the driver meets)
+                        int na = Showers.Gather(a, On(p, from + 210f * pace), 7000f, -a.roadDry, 420f, cells);
+                        float rained = 0f, wetB = 0f, gleam = 0f, lit = 0f, rainedA = 0f, wetA = 0f, dampA = 0f, gleamA = 0f;
                         for (float t = 0f; t < 420f && from + pace * t < p.Length * 4f - 8f; t += 1f)
                         {
                             var car = On(p, from + pace * t); var m = one[0].at + a.v * (t - one[0].t0);
@@ -214,7 +217,13 @@ namespace PSXRacing.EditorTools
                             float rain = Showers.RainAt(a, one, 1, car, t), sun = Showers.SunAt(a, cl, 1, car);
                             Showers.WetAt(a, one, 1, car, t, out float road, out _); bool wet = road > WeatherLayers.WetFrom;
                             if (rain > 0.05f) { rained++; if (sun > 0.9f) lit++; } else if (rained == 0f) { if (wet) wetB++; } else if (wet && sun > 0.85f) gleam++;
+                            float rainA = Showers.RainAt(a, cells, na, car, t); Showers.WetAt(a, cells, na, car, t, out float roadA, out _);
+                            if (t == 0f) startWater += roadA;
+                            if (rainA > 0.05f) { rainedA++; if (t < 10f) early++; }
+                            else if (rainedA == 0f) { if (roadA > WeatherLayers.WetFrom) wetA++; if (roadA > 0.3f) dampA++; }
+                            else if (roadA > WeatherLayers.WetFrom && sun > 0.85f) gleamA++;
                         }
+                        oldS += dampA; allShineS += gleamA; if (wetA > 10f) oldWet++; if (dampA > 15f) oldDamp++; if (gleamA < 10f) allShine++;
                         rides++; rainS += rained; shineS += gleam; if (wetB > 10f) wetFirst++; if (rained < 40f) little++; if (gleam < 10f) noShine++; if (lit > 25f) inSun++;
                     }
                 }
@@ -222,6 +231,9 @@ namespace PSXRacing.EditorTools
                 else
                 {
                     L.AppendLine($"  {rides} rides on the roads of {roads} stages: rain on the car {rainS / rides:0} s, the sun on a wet road after it {shineS / rides:0} s; a wet road before the first drop on {wetFirst}, under 40 s of rain on {little}, under ten of the sun on the wet road on {noShine}, over 25 s of rain in the sun on {inSun}");
+                    L.AppendLine($"  ...with every other shower about: the road's water at the start {startWater / rides:0.00}; before the first drop a wet road for over ten seconds on {oldWet}, a damp one for over fifteen on {oldDamp} ({oldS / rides:0} s of it); rain in the first ten seconds {early / (float)rides:0.0} s; the sun on a wet road {allShineS / rides:0} s, under ten on {allShine}");
+                    // (the first shower alone was right while four rides in ten began on the water of the ones before it: 799 and 1,244 of 1,920)
+                    if (oldWet > rides / 50 || oldDamp > rides / 20 || allShine > rides / 10) Fail("with the other showers about, the first one does not come over a dry road");
                     if (wetFirst > rides / 20 || little > rides / 20 || noShine > rides / 10 || inSun > rides / 20) Fail("the first shower's story does not hold on the stages' own roads");
                 }
             }

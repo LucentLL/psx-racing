@@ -20,6 +20,8 @@ namespace PSXRacing.EditorTools
     ///                        ("strip" = a drive through one shower, from the driver's seat; "far" = showers seen from a way off)
     ///   PSX_WLSHOTS_STATES_<venue> = a list of its own for one venue
     ///   PSX_WLSHOTS_HOUR = 2                       PSX_WLSHOTS_VIEWS = "chase,driver"
+    ///   PSX_WLSHOTS_DROPS = "0.5,0.7"              after a state with rain: the same place with these shares of the downpour's
+    ///                        drops in the lightest rain, from the driver's eye and from the game's own cockpit view
     ///   -executeMethod PSXRacing.EditorTools.WeatherLayerShots.RunAll
     /// Report PSXRacing_wlshots.txt beside Assets, frames Screenshots\wl_*.png.
     /// </summary>
@@ -354,10 +356,41 @@ namespace PSXRacing.EditorTools
                             foreach (var x in hidden) if (x != null) x.enabled = true;
                         }, 6);
                     }
+                    if (sep && WeatherLayerShots.Env("PSX_WLSHOTS_DROPS", "").Length > 0 && Rain2.RainNow > 0f) yield return Drops(tag);
                 }
             }
             WeatherLayers.Separate = true;
             rig.on = false;
+        }
+
+        /// <summary>The same place in the same light rain with more or fewer drops: from the driver's eye, and as the game's own
+        /// cockpit view shows it, glass and wipers with it.</summary>
+        IEnumerator Drops(string tag)
+        {
+            var fx = FindAnyObjectByType<WeatherFx>(); var ps = fx != null ? fx.GetComponent<ParticleSystem>() : null;
+            if (ps == null) { Say("     drops: no rain here"); yield break; }
+            var view = ChaseCamera.Current;
+            foreach (var raw in WeatherLayerShots.Env("PSX_WLSHOTS_DROPS", "").Split(','))
+            {
+                WeatherFx.LightShare = float.Parse(raw, I);
+                string t = tag + "_drops" + Mathf.RoundToInt(WeatherFx.LightShare * 100f);
+                Vector3 f = car.transform.forward; f.y = 0f; f.Normalize(); Vector3 r = Vector3.Cross(Vector3.up, f), eye = car.transform.position + Vector3.up * 1.0f - r * 0.37f + f * 0.2f;
+                var hidden = new List<Renderer>(); int alive = 0;
+                // (a drop lives 1.3 s: after two seconds every one of them fell under this number)
+                yield return At(eye, Quaternion.LookRotation(f * 20f + r * 3f - Vector3.up * 1.0f), 62f, true, () =>
+                {
+                    alive = ps.particleCount;
+                    foreach (var x in car.GetComponentsInChildren<Renderer>()) if (x.enabled) { x.enabled = false; hidden.Add(x); }
+                    Shot(t + "_driver");
+                    foreach (var x in hidden) if (x != null) x.enabled = true;
+                }, 60);
+                rig.on = false; ChaseCamera.PreviewView(ChaseCamera.View.Cockpit);
+                late = () => Shot(t + "_cockpit"); lateWait = 60;
+                while (late != null) yield return null;
+                ChaseCamera.PreviewView(view);
+                Say($"     drops {WeatherFx.LightShare:0.00}: {ps.emission.rateOverTime.constant:0} a second, {alive} in the air; rain here {(ShowersDriver.Active ? ShowersDriver.RainHere : Rain2.RainNow):0.00}");
+            }
+            WeatherFx.LightShare = WeatherFx.LightShareDefault;
         }
 
         static string Shower() => !ShowersDriver.Active ? "" :
@@ -404,7 +437,9 @@ namespace PSXRacing.EditorTools
             RaceHandoff.Picks = WeatherPicks.Unpack(int.Parse(WeatherLayerShots.Env("PSX_WLSTRIP_PICKS", new WeatherPicks(2, 1, 3, -1, -1).Pack().ToString(I)), I));
             RaceHandoff.ShowerSeed = 1;
             RaceHandoffApplier.RefreshWorld(); yield return null; yield return null;
-            RaceHandoff.ShowerSeed = DrySeed(rm.path);
+            // (PSX_WLSTRIP_SEED: any drive's showers, not the driest start of three thousand)
+            RaceHandoff.ShowerSeed = uint.TryParse(WeatherLayerShots.Env("PSX_WLSTRIP_SEED", ""), out uint any) ? any : DrySeed(rm.path);
+            Say($"  strip: showers of seed {RaceHandoff.ShowerSeed}");
             RaceHandoffApplier.RefreshWorld();
             var auto = car.gameObject.AddComponent<AIDriver>();
             auto.path = rm.path; auto.skill = float.Parse(WeatherLayerShots.Env("PSX_WLSTRIP_SKILL", "0.55"), I);

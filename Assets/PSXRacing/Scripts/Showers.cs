@@ -255,7 +255,7 @@ namespace PSXRacing
                         c.r = Lerp(a.rLo, a.rHi, Next(ref h));
                         c.peak = Lerp(a.peakLo, a.peakHi, Next(ref h));
                         c.at = q + a.v * c.t0;
-                        if (a.first && InTheWay(a, c)) continue;
+                        if (a.first && (InTheWay(a, c) || BeforeIt(a, c))) continue;
                         if (c.t0 > to || c.t0 + c.life < from || !Passes(c, a.v, eye, reach + c.r, from, to)) continue;
                         if (n >= into.Length) return n;
                         into[n++] = c;
@@ -281,6 +281,19 @@ namespace PSXRacing
             }
             return false;
         }
+
+        /// <summary>Did this one rain on the stretch the car starts on, not long enough ago for the road to have dried? It is left out
+        /// too: with them four races in ten began on a wet road, and the first drops fell on water. (Some 1.2 km: the way to the
+        /// first shower's edge at 65 mph, whichever way it goes. What comes later is as it comes.)</summary>
+        static bool BeforeIt(in Plan a, in Cell c)
+        {
+            float tA = Math.Max(c.t0, a.firstT - 60f - a.roadDry), tB = Math.Min(c.t0 + c.life, a.firstT + 60f);
+            if (tB <= tA) return false;
+            Vector2 p = c.at + a.v * (tA - c.t0) - a.firstAt, d = a.v * (tB - tA);
+            float L2 = d.sqrMagnitude, s = L2 > 1e-4f ? Clamp(-Vector2.Dot(p, d) / L2, 0f, 1f) : 0f, reach = c.r + StartM;
+            return (p + d * s).sqrMagnitude <= reach * reach;
+        }
+        const float StartM = 1200f;
 
         /// <summary>The first shower rains this long before it is at the car: seen coming, but not long enough to have wet the road the
         /// car is still on when the wind goes the car's own way (one ride in six began on a wet road when this was 200 s).</summary>
