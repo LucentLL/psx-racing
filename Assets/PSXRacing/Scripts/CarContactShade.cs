@@ -69,7 +69,8 @@ namespace PSXRacing
         static JobHandle job;
         static bool pending;
         static Material mat;
-        Mesh mesh;
+        RestRing<Mesh> meshes;   // (12-24) written every frame: always one that no picture of the last frames has (GpuSafe.cs)
+        MeshFilter mf;
         MeshRenderer mr;
         bool quadsOff;
         static readonly int GroundId = Shader.PropertyToID("_Ground");
@@ -96,7 +97,7 @@ namespace PSXRacing
         {
             if (pending) { job.Complete(); pending = false; }
             if (cmds.IsCreated) { cmds.Dispose(); hits.Dispose(); verts.Dispose(); }
-            if (mesh != null) Destroy(mesh);
+            meshes?.Clear();
         }
 
         void LateUpdate()
@@ -249,30 +250,36 @@ namespace PSXRacing
             }
         }
 
+        static Mesh NewMesh()
+        {
+            var mesh = new Mesh { name = "CarContactShade", hideFlags = HideFlags.DontSave };
+            mesh.MarkDynamic();
+            mesh.SetVertexBufferParams(MaxCars * PerCar,
+                new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
+                new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
+                new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2));
+            const int Q = (Side - 1) * (Side - 1) * 6;
+            var idx = new ushort[MaxCars * Q];
+            for (int c = 0, w = 0; c < MaxCars; c++)
+                for (int j = 0; j < Side - 1; j++)
+                    for (int i = 0; i < Side - 1; i++)
+                    {
+                        int a = c * PerCar + j * Side + i, b = a + 1, d = a + Side, e = d + 1;
+                        idx[w++] = (ushort)a; idx[w++] = (ushort)d; idx[w++] = (ushort)b;
+                        idx[w++] = (ushort)b; idx[w++] = (ushort)d; idx[w++] = (ushort)e;
+                    }
+            mesh.SetIndexBufferParams(idx.Length, IndexFormat.UInt16);
+            mesh.SetIndexBufferData(idx, 0, 0, idx.Length);
+            return mesh;
+        }
+
         void Draw(Vector3 eye)
         {
-            if (mesh == null)
+            if (meshes == null)
             {
-                mesh = new Mesh { name = "CarContactShade", hideFlags = HideFlags.DontSave };
-                mesh.MarkDynamic();
+                meshes = new RestRing<Mesh>(8, NewMesh);
                 verts = new NativeArray<Vtx>(MaxCars * PerCar, Allocator.Persistent);
-                mesh.SetVertexBufferParams(MaxCars * PerCar,
-                    new VertexAttributeDescriptor(VertexAttribute.Position, VertexAttributeFormat.Float32, 3),
-                    new VertexAttributeDescriptor(VertexAttribute.Color, VertexAttributeFormat.UNorm8, 4),
-                    new VertexAttributeDescriptor(VertexAttribute.TexCoord0, VertexAttributeFormat.Float32, 2));
-                const int Q = (Side - 1) * (Side - 1) * 6;
-                var idx = new ushort[MaxCars * Q];
-                for (int c = 0, w = 0; c < MaxCars; c++)
-                    for (int j = 0; j < Side - 1; j++)
-                        for (int i = 0; i < Side - 1; i++)
-                        {
-                            int a = c * PerCar + j * Side + i, b = a + 1, d = a + Side, e = d + 1;
-                            idx[w++] = (ushort)a; idx[w++] = (ushort)d; idx[w++] = (ushort)b;
-                            idx[w++] = (ushort)b; idx[w++] = (ushort)d; idx[w++] = (ushort)e;
-                        }
-                mesh.SetIndexBufferParams(idx.Length, IndexFormat.UInt16);
-                mesh.SetIndexBufferData(idx, 0, 0, idx.Length);
-                gameObject.AddComponent<MeshFilter>().sharedMesh = mesh;
+                mf = gameObject.AddComponent<MeshFilter>();
                 mr = gameObject.AddComponent<MeshRenderer>();
                 mr.shadowCastingMode = ShadowCastingMode.Off; mr.receiveShadows = false;
                 mr.lightProbeUsage = LightProbeUsage.Off; mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
@@ -309,9 +316,11 @@ namespace PSXRacing
             transform.position = org;
             if (mr.sharedMaterial != mat) mr.sharedMaterial = mat;
             const MeshUpdateFlags Quiet = MeshUpdateFlags.DontRecalculateBounds | MeshUpdateFlags.DontValidateIndices | MeshUpdateFlags.DontNotifyMeshUsers | MeshUpdateFlags.DontResetBoneBounds;
+            var mesh = meshes.Next();
             mesh.SetVertexBufferData(verts, 0, 0, n * PerCar, 0, Quiet);
             mesh.SetSubMesh(0, new SubMeshDescriptor(0, n * (Side - 1) * (Side - 1) * 6) { bounds = new Bounds(Vector3.zero, Vector3.one * FarM * 2.2f), vertexCount = n * PerCar }, Quiet);
             mesh.bounds = new Bounds(Vector3.zero, Vector3.one * FarM * 2.2f);
+            mf.sharedMesh = mesh;
         }
     }
 

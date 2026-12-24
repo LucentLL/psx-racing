@@ -443,7 +443,8 @@ namespace PSXRacing
         static float[] n4JobGrounds = new float[0];
         static int n4JobRead;
         static readonly HashSet<int> n4RowsTouched = new HashSet<int>();
-        static Texture2D n4Staging;
+        static RestRing<Texture2D> n4Staging;   // (12-24) a texture a row, not one written again for each (GpuSafe.cs)
+        static int n4StagingW;
         static bool n4QuitHooked;
 
         static void N4ScheduleAsync(List<int> todo)
@@ -589,19 +590,21 @@ namespace PSXRacing
             if (n4Atlas == null) return;
             if (n4Dirty) { N4Upload(); return; }   // (a new or grown atlas goes up whole)
             int W = N4PerRow * N4Block;
-            if (n4Staging == null || n4Staging.width != W)
+            if (n4Staging == null || n4StagingW != W)
             {
-                if (n4Staging != null) Object.Destroy(n4Staging);
-                n4Staging = new Texture2D(W, 1, TextureFormat.RGBAHalf, false, true) { hideFlags = HideFlags.DontSave, filterMode = FilterMode.Point };
+                n4Staging?.Clear();
+                n4StagingW = W;
+                n4Staging = new RestRing<Texture2D>(64, () => new Texture2D(W, 1, TextureFormat.RGBAHalf, false, true) { hideFlags = HideFlags.DontSave, filterMode = FilterMode.Point });
             }
             var row = new ushort[W * 4];
             foreach (int r in rows)
             {
                 if (r >= n4Rows) continue;
                 System.Array.Copy(n4Data, r * W * 4, row, 0, W * 4);
-                n4Staging.SetPixelData(row, 0);
-                n4Staging.Apply(false, false);
-                Graphics.CopyTexture(n4Staging, 0, 0, 0, 0, W, 1, n4Atlas, 0, 0, 0, r);
+                var one = n4Staging.Next();
+                one.SetPixelData(row, 0);
+                one.Apply(false, false);
+                Graphics.CopyTexture(one, 0, 0, 0, 0, W, 1, n4Atlas, 0, 0, 0, r);
             }
         }
 

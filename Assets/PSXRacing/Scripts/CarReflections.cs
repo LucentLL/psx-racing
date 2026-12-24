@@ -213,6 +213,7 @@ namespace PSXRacing
             go.hideFlags = HideFlags.HideInHierarchy;
             DontDestroyOnLoad(go);
             inst = go.AddComponent<CarReflections>();
+            go.AddComponent<CarReflectionsTurn>().of = inst;
         }
 
         void OnDisable() { DirectOff(); Shader.SetGlobalFloat(EnvOnId, 0f); }
@@ -317,7 +318,10 @@ namespace PSXRacing
             return chase;
         }
 
-        void LateUpdate()
+        // (12-24) drawn after every LateUpdate that writes a mesh or a texture these views read: CarReflectionsTurn, GpuSafe.cs
+        void LateUpdate() { if (!GpuSafe.FacesLast) Turn(); }
+
+        internal void Turn()
         {
             // city perf round 1: on the perf clock (a view of its own, rendered here)
             long pc = PerfClock.On ? PerfClock.Now() : 0;

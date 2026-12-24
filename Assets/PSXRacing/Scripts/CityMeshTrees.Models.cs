@@ -271,14 +271,28 @@ namespace PSXRacing.City
                 rec.tris = m.triangles;
                 if (shrubsOut.Count > 512) foreach (var k in new List<Mesh>(shrubsOut.Keys)) if (k == null) shrubsOut.Remove(k);
                 shrubsOut[m] = rec;
-                m.SetTriangles(keepT, 0, false);
+                // (12-24) not here, in LateUpdate: a picture of this frame may have drawn this mesh already (GpuSafe.cs)
+                if (GpuSafe.CardsEarly && Application.isPlaying) cardsOut.Add((m, keepT));
+                else m.SetTriangles(keepT, 0, false);
                 Plants(rec);
             }
+        }
+
+        /// <summary>The understory meshes whose shrub cards leave at the next Update, and what stays in them. (Their shrubs may
+        /// stand one frame beside their cards.)</summary>
+        readonly List<(Mesh m, List<int> keep)> cardsOut = new List<(Mesh, List<int>)>();
+
+        void Update()
+        {
+            if (cardsOut.Count == 0) return;
+            foreach (var (m, keep) in cardsOut) if (m != null) m.SetTriangles(keep, 0, false);
+            cardsOut.Clear();
         }
 
         /// <summary>The shrubs' cards back in their meshes (the switch turned off, or this component gone).</summary>
         void ShrubCardsBack()
         {
+            cardsOut.Clear();
             foreach (var kv in shrubsOut) if (kv.Key != null) kv.Key.SetTriangles(kv.Value.tris, 0, false);
             shrubsOut.Clear();
         }
