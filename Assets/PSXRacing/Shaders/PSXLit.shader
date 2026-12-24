@@ -2210,8 +2210,16 @@ Shader "PSX/Lit"
             #define SURF_WET_DARK      0.56   // sand the sheet has just left: albedo x (1 - this)
             #define SURF_DAMP_DARK     0.42   // the tide's damp band above it
 
+            // (seaspeed-1223) THE SHELTERED SHORE. Where the ocean beach has its own strip (_Shore 2), sand of this kind is the shore
+            // behind the island: no swell comes there, so the water only laps, and leaves no line of foam up the sand.
+            // _PSXShoreCalm: the strip's line on the map, z = x * .x + .y (StageWater.ShoreCalm); .w 0: no strip here, every shore as
+            // before. The ocean front lies 17 to 71 m north of that line, the nearest shore behind the island 275 m.
+            float4 _PSXShoreCalm;
+            #define SWASH_LAP          0.10   // what is left of a wave's run on a sheltered shore
+            float ShoreCalm(float2 xz) { return saturate((xz.y - _PSXShoreCalm.x * xz.x - _PSXShoreCalm.y - 130.0) / 60.0) * _PSXShoreCalm.w; }
+
             // peak: the height this wave reaches at its highest   n: which wave   tau: the share of its period gone
-            float SwashFront(float2 xz, out float peak, out float n, out float tau)
+            float SwashFront(float2 xz, float calm, out float peak, out float n, out float tau)
             {
                 // Neighbouring stretches of beach are a little out of step.
                 float phase = PSXLitNoise(xz * 0.02) * 0.35;
@@ -2222,7 +2230,7 @@ Shader "PSX/Lit"
                 else if (tau < 0.95) { float sb = (tau - 0.4) / 0.55; r = 1.0 - pow(sb, 1.6); }
                 float lobe = sin(xz.x * 0.61 + xz.y * 0.37 + n * 2.3) * 0.5
                            + sin(xz.x * 0.23 - xz.y * 0.51 + n * 1.1) * 0.5;
-                peak = SWASH_BASE + SWASH_RUN + SWASH_LOBE * lobe;
+                peak = SWASH_BASE + (SWASH_RUN + SWASH_LOBE * lobe) * lerp(1.0, SWASH_LAP, calm);
                 return SWASH_BASE + (peak - SWASH_BASE) * r;
             }
 
@@ -4702,8 +4710,8 @@ Shader "PSX/Lit"
                 else UNITY_BRANCH if (_Shore > 0.5)
                 {
                     float h = i.wpos.y - _ShoreY;
-                    float peak, waveN, waveA;
-                    float front = SwashFront(i.wpos.xz, peak, waveN, waveA);
+                    float peak, waveN, waveA, calm = ShoreCalm(i.wpos.xz);
+                    float front = SwashFront(i.wpos.xz, calm, peak, waveN, waveA);
                     // (water4-1223) heights into metres along the sand, by the ground's own slope: a line as thin on the flat as on the steep
                     float perM = 1.0 / max(length(N.xz) / max(N.y, 0.2), 0.02);
                     float pxM = (abs(dWx.y) + abs(dWy.y)) * perM;
@@ -4713,7 +4721,7 @@ Shader "PSX/Lit"
                     tex.rgb *= 1.0 - SWASH_DARKEN * max(sheet, damp);
                     w = max(w, sw);
                     // The foam: the same thread, reach and net as on the new shore (it was dithered on 17 cm squares: a crackled band)
-                    float swFoam = SurfSandFoam((front - h) * perM, (peak - h) * perM, i.wpos.xz, waveN, waveA, 0.4, SWASH_T, pxM) * step(SWASH_BASE + 0.03, front) * step(0.0, h);
+                    float swFoam = SurfSandFoam((front - h) * perM, (peak - h) * perM, i.wpos.xz, waveN, waveA, 0.4, SWASH_T, pxM) * step(SWASH_BASE + 0.03, front) * step(0.0, h) * (1.0 - calm);
                     tex.rgb = lerp(tex.rgb, SWASH_FOAM * lerp(0.80, 1.0, swFoam), swFoam);
                     w *= 1.0 - 0.8 * swFoam;
                 }

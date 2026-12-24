@@ -171,7 +171,7 @@ namespace PSXRacing.EditorTools
                     {
                         int c = one.IndexOf(':'); var f = one.Substring(c + 1).Split('|');
                         if (c < 0 || one.Substring(0, c).Trim() != part.Trim() || f.Length < 4) continue;
-                        var row = WaterDrive.Row(f[0], f[1], int.Parse(f[2]), f[3].Split(','), WaterPlayCheck.Env("PSX_WATERROW_OLD", "").Split(','));
+                        var row = WaterDrive.Row(f[0], f[1], f[2], f[3].Split(','), WaterPlayCheck.Env("PSX_WATERROW_OLD", "").Split(','));
                         while (true)
                         {
                             bool more; try { more = row.MoveNext(); } catch (System.Exception e) { WaterDrive.Check(false, one + " THREW " + e.Message); Debug.LogException(e); break; }

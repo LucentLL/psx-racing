@@ -670,10 +670,14 @@ namespace PSXRacing
         /// takes <paramref name="frames"/> pictures 0.1 s apart from the chase view ("chase"), from the seat ("cockpit") and, for
         /// the way the waves run, from 12 m over the car ("high": a tool's view, no player's).
         /// place: "x/z/heading", "beach8" or "sea24" (StandOnBeach), "river" (the bank at the Rocky Broad's strongest boulder), "creek".
-        /// others: the same again with the water drawn by other shaders (old ones held against it). His saved view is not touched.
+        /// count: "12", "10x27" (27 thirtieths of a second apart instead of 3), "12p" (the old sand and the new one at the same moment).
+        /// others: the same again with the water drawn by other shaders (old ones held against it), or "sand": with the wash on the
+        /// shore behind the island as it was. His saved view is not touched.
         /// </summary>
-        public static IEnumerator Row(string tag, string place, int frames, string[] views, string[] others)
+        public static IEnumerator Row(string tag, string place, string count, string[] views, string[] others)
         {
+            bool pair = count.EndsWith("p"); var cf = count.TrimEnd('p').Split('x'); int frames = int.Parse(cf[0]), apart = cf.Length > 1 ? int.Parse(cf[1]) : 3;
+            int calmId = Shader.PropertyToID("_PSXShoreCalm"); bool oldSand = false; foreach (var o in others) if (o.Trim() == "sand") oldSand = true;
             float t = 0f, keep = Time.captureDeltaTime; Time.captureDeltaTime = 1f / 30f;
             while (!DriveSession.Live && t < 25f) { t += Time.deltaTime; yield return null; }
             var car = Player();
@@ -720,11 +724,17 @@ namespace PSXRacing
             var mats = new List<Material>();
             foreach (var r in FindObjectsByType<MeshRenderer>()) if (r.sharedMaterial != null && r.sharedMaterial.shader == own && !mats.Contains(r.sharedMaterial)) mats.Add(r.sharedMaterial);
             Note($"{tag}: {mats.Count} water materials; wind on it {Shader.GetGlobalVector("_PSXWaterWind"):0.00}; car up {car.transform.up.y:0.00}, wheels {WaterBodies.DepthAt(car.Body.position):0.00} m under");
-            var all = new List<Shader>(); foreach (var o in others) if (o.Trim() != "") all.Add(Shader.Find(o.Trim())); all.Add(own);
-            foreach (var shader in all)
+            var all = new List<Shader>(); foreach (var o in others) if (o.Trim() != "" && o.Trim() != "sand") all.Add(Shader.Find(o.Trim())); all.Add(own);
+            Png(""); yield return null;   // (the scene is looked over at its first picture)
+            var calm = Shader.GetGlobalVector(calmId); if (oldSand && !pair) all.Insert(0, own);
+            int strips = 0; foreach (var r in FindObjectsByType<MeshRenderer>()) if (r.name.StartsWith("SeaSurf")) strips++;
+            if (oldSand) Check(calm.w > 0.5f == strips >= 3, $"{tag}: {strips} surf strips here, the calm shore behind them {(calm.w > 0.5f ? $"known (z = {calm.x:0.000} x {calm.y:+0;-0})" : "not known")}");
+            for (int a = 0; a < all.Count; a++)
             {
+                var shader = all[a]; bool sand = oldSand && !pair && a == 0;
+                Shader.SetGlobalVector(calmId, sand ? Vector4.zero : calm);
                 if (shader == null) { Check(false, "a shader is missing: " + string.Join(", ", others)); continue; }
-                string say = shader == own ? "now" : shader.name.Substring(shader.name.IndexOf("Water") + 5).ToLowerInvariant();
+                string say = sand ? "sandold" : shader == own ? "now" : shader.name.Substring(shader.name.IndexOf("Water") + 5).ToLowerInvariant();
                 foreach (var m in mats) { int q = m.renderQueue; m.shader = shader; m.renderQueue = q; }
                 foreach (var view in views)
                 {
@@ -740,12 +750,13 @@ namespace PSXRacing
                     for (int k = 0; k < 4; k++) { Png(""); for (var w = Wait(0.09f); w.MoveNext();) yield return null; }
                     for (int k = 0; k < frames; k++)
                     {
+                        if (pair && oldSand) { Shader.SetGlobalVector(calmId, Vector4.zero); Png($"row_{tag}_sandold_{view}_{k:00}"); Shader.SetGlobalVector(calmId, calm); }
                         Png($"row_{tag}_{say}_{view}_{k:00}");
-                        for (int f = 0; f < 3; f++) { car.throttleInput = 0f; car.brakeInput = 1f; car.handbrakeInput = true; yield return null; }
+                        for (int f = 0; f < apart; f++) { car.throttleInput = 0f; car.brakeInput = 1f; car.handbrakeInput = true; yield return null; }
                     }
                     if (high && rig != null) rig.enabled = true;
                 }
-                Note($"{tag} {say}: {frames} frames, 0.1 s apart, {string.Join(" and ", views)}; car at {car.Body.position:0.0}");
+                Note($"{tag} {say}: {frames} frames, {apart / 30f:0.0} s apart, {string.Join(" and ", views)}; car at {car.Body.position:0.0}");
             }
             ChaseCamera.PreviewView(was);
             Time.captureDeltaTime = keep;
