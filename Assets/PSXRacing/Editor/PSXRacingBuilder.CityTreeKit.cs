@@ -63,13 +63,27 @@ namespace PSXRacing.EditorTools
         /// <summary>(far-1219 r2) THE OWNER'S SLIDE-4 TREE was beech_tree_06_r3_av (an avenue form of the Forest pack's beech
         /// 06, 32 m from where Beatties Ford Road meets the Brookshire Freeway): the beeches' upper trunk and limbs carry the
         /// poplars' fault, their UVs folded into a sliver of the scan sheet. Their limbs go to the pack's tiling beech bark
-        /// (T_beech_bark_01), tinted to each scan's mean (measured 12-20). PSX_CT_BEECHLIMBS=0: as before.</summary>
+        /// (T_beech_bark_01), tinted to the scan (PSX_CT_BEECHLIMBS=0: as before). (citybark-1223) To the scan's mean in the last
+        /// 0.35 m UNDER THE SEAM, measured on the trunk's own surface, not to the whole sheet's: the scans grow lighter upward,
+        /// and with the sheet's mean the bark above the seam of 06 and 07 stood a quarter darker than what it joins.</summary>
         static readonly Dictionary<string, Color> CTBeechLimbTint = new Dictionary<string, Color>
         {
-            { "T_beech_trunk_02", new Color(0.403f / 0.425f, 0.394f / 0.426f, 0.377f / 0.403f) },
-            { "T_beech_trunk_03", new Color(0.332f / 0.425f, 0.317f / 0.426f, 0.286f / 0.403f) },
-            { "T_beech_trunk_06", new Color(0.275f / 0.425f, 0.270f / 0.426f, 0.248f / 0.403f) },
-            { "T_beech_trunk_07", new Color(0.262f / 0.425f, 0.260f / 0.426f, 0.236f / 0.403f) },
+            { "T_beech_trunk_02", new Color(0.460f / 0.433f, 0.456f / 0.434f, 0.448f / 0.413f) },
+            { "T_beech_trunk_03", new Color(0.354f / 0.433f, 0.340f / 0.434f, 0.305f / 0.413f) },
+            { "T_beech_trunk_06", new Color(0.355f / 0.433f, 0.355f / 0.434f, 0.344f / 0.413f) },
+            { "T_beech_trunk_07", new Color(0.344f / 0.433f, 0.347f / 0.434f, 0.324f / 0.413f) },
+        };
+
+        /// <summary>(12-23) THE STAGES' TINTS: the scan's mean in the last 0.35 m UNDER THE SEAM (on the trunk's own surface, all
+        /// three levels), not over the whole sheet. The scans grow lighter upward: with the sheet's mean the bark above the
+        /// seam of 06 and 07 stood a quarter darker than what it joins (Lake Lure 8,694 m: the hard line was still there).
+        /// The city's kit keeps its table above (its own round's to change).</summary>
+        static readonly Dictionary<string, Color> StageLimbTint = new Dictionary<string, Color>
+        {
+            { "T_beech_trunk_02", new Color(0.460f / 0.433f, 0.456f / 0.434f, 0.448f / 0.413f) },
+            { "T_beech_trunk_03", new Color(0.354f / 0.433f, 0.340f / 0.434f, 0.305f / 0.413f) },
+            { "T_beech_trunk_06", new Color(0.355f / 0.433f, 0.355f / 0.434f, 0.344f / 0.413f) },
+            { "T_beech_trunk_07", new Color(0.344f / 0.433f, 0.347f / 0.434f, 0.324f / 0.413f) },
         };
 
         /// <summary>A pack tree's levels copied with every bark triangle whose UVs are folded flat (CTLimbUvMin) moved into a
@@ -341,8 +355,61 @@ namespace PSXRacing.EditorTools
 
         static bool cityTreeKitDone;
 
+        const string StageLimbsPath = Root + "/Resources/" + StageBeechLimbs.ResourcePath + ".asset";
+
+        /// <summary>Batch entry: the stages' cured beeches now (PSX_PC_CONTENT=1), exit 0 when written. About a minute; no
+        /// scene is opened or built.</summary>
+        public static void BuildStageBeechLimbs()
+        {
+            int code = 1;
+            try { var a = EnsureStageBeechLimbs(true); if (a != null && a.trees.Length == CTBeechLimbTint.Count) code = 0; else Debug.LogError("[StageBeechLimbs] not written (PSX_PC_CONTENT=1? store files?)"); }
+            catch (System.Exception e) { Debug.LogException(e); }
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        /// <summary>(12-23) The four scanned canopy beeches cut like the city's (CTSplitFolded) for the stages' forests, which
+        /// swap them in when they start (<see cref="StageBeechLimbs"/>): the stage scenes keep the pack's meshes.</summary>
+        internal static StageBeechLimbs EnsureStageBeechLimbs(bool force = false)
+        {
+            var have = AssetDatabase.LoadAssetAtPath<StageBeechLimbs>(StageLimbsPath);
+            if (!PCContent || AssetDatabase.LoadAssetAtPath<GameObject>(NMTreeDir + "/" + NMTrees[0].tree + ".FBX") == null)
+            {
+                if (have != null) { AssetDatabase.DeleteAsset(StageLimbsPath); Log("Stage beech limbs: removed (not a PC content pass, or no store files)"); }
+                return null;
+            }
+            if (!force && have != null && have.trees.Length == CTBeechLimbTint.Count && System.Array.TrueForAll(have.trees, t => t.limb != null && t.lods[0] != null && t.lods[1] != null && t.lods[2] != null)) return have;
+            if (psxLit == null) psxLit = Shader.Find("PSX/Lit");
+            EnsureFolders();
+            if (!AssetDatabase.IsValidFolder(Root + "/Resources")) AssetDatabase.CreateFolder(Root, "Resources");
+            string prefix = WorldKit.MeshPrefix; WorldKit.MeshPrefix = "";
+            var list = new List<StageBeechLimbs.Tree>();
+            try
+            {
+                foreach (var (tree, bark) in NMTrees)
+                {
+                    if (!StageLimbTint.TryGetValue(bark, out var tint)) continue;
+                    var trunk = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/NM_" + bark + ".mat");      // (not made again: the stage's own snow load is on it)
+                    var v = LoadVariant(NMTreeDir, tree, trunk);
+                    if (v == null) continue;
+                    var t = new StageBeechLimbs.Tree { pack = v.lods[0].name, slots = v.lods[0].subMeshCount };
+                    var limb = NMLitMat("NM_T_beech_bark_01_limbs_" + bark.Replace("T_beech_trunk_", "") + "_stage", NMTreeDir, "T_beech_bark_01_BC", "T_beech_bark_01_N", "T_beech_bark_01_MaskMap", false, tint);
+                    KitSnow(new[] { new MeshForest.Variant { mats = new[] { limb }, leafSub = new[] { false } } }, null);     // snow on what faces the sky, like the trunk's
+                    if (!CTSplitFolded(v, limb, "ST_" + tree)) { Log("WARN: stage beech limbs: " + tree + " has no folded bark"); continue; }
+                    t.lods = new[] { v.lods[0], v.lods[1], v.lods[2] }; t.limb = limb; list.Add(t);
+                }
+            }
+            finally { WorldKit.MeshPrefix = prefix; }
+            var a = have != null ? have : ScriptableObject.CreateInstance<StageBeechLimbs>();
+            a.trees = list.ToArray();
+            if (have == null) AssetDatabase.CreateAsset(a, StageLimbsPath);
+            EditorUtility.SetDirty(a); AssetDatabase.SaveAssets();
+            Log($"Stage beech limbs: {list.Count} scanned beeches with bark above the scan ({string.Join(", ", list.ConvertAll(x => x.pack))})");
+            return a;
+        }
+
         internal static CityTreeKit EnsureCityTreeKit(bool force = false)
         {
+            EnsureStageBeechLimbs(force);
             if (!PCContent || AssetDatabase.LoadAssetAtPath<GameObject>(NMTreeDir + "/" + NMTrees[0].tree + ".FBX") == null)
             {
                 if (AssetDatabase.LoadAssetAtPath<CityTreeKit>(CityTreeKitPath) != null)
