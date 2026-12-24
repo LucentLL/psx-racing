@@ -97,7 +97,7 @@ namespace PSXRacing
         /// and clouds actively bubbling. It is rare to see on real clouds, and much slower/subtler." A heap drifts as one
         /// piece and changes over a quarter of an hour (PSXVolClouds.cginc VOL_CALM says what boiled). PSX_CLOUDCALM=0 / 1.
         /// </summary>
-        public const bool CalmDefault = false;   // until its game pictures are seen
+        public const bool CalmDefault = true;
         public static bool Calm { get => calm; set { if (calm == value) return; calm = value; PushCalm(); reset = true; } }
         static bool calm = System.Environment.GetEnvironmentVariable("PSX_CLOUDCALM") is string c && c.Length > 0 ? c == "1" : CalmDefault;
         /// <summary>How fast a calm cloud climbs through its noise (m/s).</summary>
@@ -108,7 +108,7 @@ namespace PSXRacing
         /// (clouds-1224, LAB "cloudsoft"; works with Calm only) ONE SOFT LIGHT TO A CLOUD: "too detailed", "individual shadows".
         /// A heap has one lit side, one far side and a darker base; its lumps show in its outline only. PSX_CLOUDSOFT=0 / 1.
         /// </summary>
-        public const bool SoftDefault = false;
+        public const bool SoftDefault = true;
         public static bool Soft { get => soft; set { if (soft == value) return; soft = value; PushCalm(); reset = true; } }
         static bool soft = System.Environment.GetEnvironmentVariable("PSX_CLOUDSOFT") is string s && s.Length > 0 ? s == "1" : SoftDefault;
         /// <summary>_PSXVolLook, _PSXVolForm, _PSXVolThin, _PSXVolSoft: what each number does is written there.</summary>
