@@ -108,7 +108,19 @@ namespace PSXRacing.EditorTools
     public class TrafficWheelCheckRunner : MonoBehaviour
     {
         TrafficWheelProbe probe;
-        void LateUpdate() { if (probe != null) probe.Frame(); }
+        void LateUpdate() { Blind(); if (probe != null) probe.Frame(); }
+        void Awake() => Blind();
+
+        /// <summary>With no graphics card (-nographics) the pipeline still compiles every shader it would have drawn with, minutes
+        /// a frame: the cameras see nothing then, and the cabin is not drawn ahead of its first use. The wheels are read off
+        /// the transforms.</summary>
+        static void Blind()
+        {
+            if (SystemInfo.graphicsDeviceType != UnityEngine.Rendering.GraphicsDeviceType.Null || System.Environment.GetEnvironmentVariable("PSX_TWC_DRAW") == "1") return;
+            ShaderUtil.allowAsyncCompilation = true;
+            foreach (var c in Camera.allCameras) if (c.cullingMask != 0) c.cullingMask = 0;
+            foreach (var v in FindObjectsByType<CockpitView>(FindObjectsInactive.Exclude)) if (v.enabled) v.enabled = false;
+        }
 
         IEnumerator Start()
         {
