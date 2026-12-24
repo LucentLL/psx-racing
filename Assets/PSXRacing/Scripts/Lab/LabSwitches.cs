@@ -1345,6 +1345,14 @@ namespace PSXRacing
                 look = "A clean white, red, yellow or blue car mirrors the sky and the street like the black one, never greyer; a black car is glossy paint (not a window) on the road and in the car viewer.",
                 env = new[] { "PSX_PAINTREFL" }, members = new[] { "PaintRefl.On" },
             });
+            // paint-1224 (12-24, the owner's slide 4): any colour from hue / saturation / brightness, one sheet a car
+            Register(new LabRow
+            {
+                id = "paintmix", group = LabGroup.Cars, name = "PAINT SLIDERS", when = LabWhen.Now, option = true,
+                def = () => PaintMix.Default,
+                look = "The paint shop: three sliders (hue, saturation, brightness) mix any colour on the car beside the page.",
+                env = new[] { "PSX_PAINTMIX" }, members = new[] { "PaintMix.On" },
+            });
             // carbeads (12-07, afterdark round 1): beads on the sky-facing paint, sparks of the lamps and the sky
             Register(new LabRow
             {

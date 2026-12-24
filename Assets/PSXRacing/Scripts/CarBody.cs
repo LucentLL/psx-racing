@@ -377,10 +377,8 @@ namespace PSXRacing
             appliedSolved = true;
             hubMax = SolveHubMax(def, f);
 
-            var mat = def.SkinCount > 0
-                ? def.skinMaterials[Mathf.Clamp(skin, 0, def.SkinCount - 1)]
-                : null;
-            skinIndex = def.SkinCount > 0 ? Mathf.Clamp(skin, 0, def.SkinCount - 1) : -1;
+            var mat = PaintMix.MaterialFor(def, skin);   // a baked livery, or a mixed colour (paint-1224)
+            skinIndex = PaintMix.Worn(def, skin);
 
             // a re-dress always starts shut (CarParts: the closed body back, parts gone)
             CarParts.TearDown(bodyFilter);

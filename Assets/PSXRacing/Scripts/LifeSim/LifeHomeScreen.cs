@@ -6893,7 +6893,7 @@ namespace PSXRacing.LifeSim
             var spec = CarCatalog.Get(car.specId);
             var def = Paint.DefFor(spec);
             int worn = Paint.SkinFor(car, spec, def);
-            int show = paintPick >= 0 && def != null && paintPick < def.SkinCount ? paintPick : worn;
+            int show = paintPick >= 0 && def != null && (paintPick < def.SkinCount || PaintMix.IsMix(paintPick) && PaintMix.On && PaintMix.Can(def)) ? paintPick : worn;
 
             float y = -20f;
             if (!HomeMenu.On || !CarSidePage(tab) || def == null || def.SkinCount == 0)

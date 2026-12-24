@@ -37,6 +37,17 @@ namespace PSXRacing
             return t;
         }
 
+        /// <summary>(paint-1224) A mask of the PAINT channel alone (&lt;shell&gt;_paintmask.png), for the paint mix on a shell whose
+        /// full mask is not trusted; null for every other shell. Never read for glass, metal or trim.</summary>
+        public static Texture2D PaintOnly(string shell)
+        {
+            if (string.IsNullOrEmpty(shell)) return null;
+            if (byShell.TryGetValue(shell + "/paint", out var t)) return t;
+            t = Resources.Load<Texture2D>(ResourceDir + shell + "_paintmask");
+            byShell[shell + "/paint"] = t;
+            return t;
+        }
+
         /// <summary>Put the shell's mask on its liveries and wheel material (or mark them as having none).</summary>
         public static void Apply(CarModelDef def)
         {
