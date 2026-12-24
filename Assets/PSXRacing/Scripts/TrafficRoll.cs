@@ -12,7 +12,7 @@ namespace PSXRacing
     public sealed class TrafficRoll : MonoBehaviour
     {
         const int Voices = 3;
-        const float Reach = 75f, Near = 3.5f;
+        const float Reach = 75f, Near = 5f;
         sealed class Voice { public AudioSource src; public Rigidbody of; public float gain, tone; public Vector3 was; }
         readonly Voice[] v = new Voice[Voices];
         readonly Rigidbody[] best = new Rigidbody[Voices];
@@ -43,9 +43,10 @@ namespace PSXRacing
             }
         }
 
-        /// <summary>LUFS at 3.5 m. The player's own tyres are heard from about 5.5 m behind him, so the same tyres here are 4 dB
-        /// over them; and 3 for the engine and the air of a car that has no other sound.</summary>
-        public static float Level(float mps) => RollAudio.RoadLevel(mps) + 7f;
+        /// <summary>LUFS at 5 m, the next lane as seen from behind the car. A slow car is heard by its engine rather than its tyres,
+        /// so it falls off with the speed only half as fast as the player's own rolling: in the street, beside his engine at
+        /// idle (about -21), a car at 35 km/h was 15 dB under it.</summary>
+        public static float Level(float mps) => Mathf.Min(-21f + 11f * Mathf.Log10(Mathf.Max(mps, 1f) / 27.8f), -16f);
 
         /// <summary>The speed a car is as loud as: its own, or a share of the speed the two meet at - the rush of air of one that
         /// comes the other way (45 km/h traffic met at 130 was lost under the engine).</summary>
