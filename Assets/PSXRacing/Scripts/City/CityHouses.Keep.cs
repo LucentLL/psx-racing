@@ -8,7 +8,7 @@ namespace PSXRacing.City
     /// THE KEPT GROUND (SMALL BUILDINGS, 2026-12-23). The building letters move houses, lawns, filling stations and car parks, and the height grid
     /// follows them; the rail, the noise walls and the bridges' feet stand on that grid, so a raised lawn beside the line moved the whole track
     /// (99 tiles). The owner's rule is the other way round: the track keeps its grade and the ground comes to it. So with any letter on, every grid
-    /// corner within reach of a rail line, a noise wall or a bridge has the height it has with the letters off, and the track's solve asks the car
+    /// corner within reach of a rail line, a noise wall, a bridge, a creek's banks or a lot's entrance has the height it has with the letters off, and the track's solve asks the car
     /// parks that lay under it then. A street's kerb and walk (none, roll, upright) likewise: they ask what is built beside the street, and a house
     /// moved back gave whole streets another kerb. Both come from Resources/charlotte_keepground.bytes, our own derived numbers (Editor/BldgKeepGround.cs makes it,
     /// with the letters off, after the last change of the roads). Never read with the letters off.
@@ -19,6 +19,8 @@ namespace PSXRacing.City
         const uint KeepMagic = 0x3550454Bu;   // "KEP5"
         /// <summary>How far from a line's middle, a wall or a deck's edge a corner is kept (the bed's and the feet's widest reach, and a cell's diagonal).</summary>
         public const float KeepReachM = 26f;
+        /// <summary>A grid cell's diagonal: every corner whose cell a point can lie in.</summary>
+        const float KeepCellM = 11.4f;
         static bool KeepWanted => CityMeshes.SmallBldg3On || CityMeshes.SmallBldg3StripOn || CityMeshes.SmallBldg3Kinds || CityMeshes.SmallBldg3Flats || CityStations.CanopyOn;
         static CityMap keepFor; static bool keepRead; static long[] keepK; static float[] keepY, keepN; static HashSet<long> keepSlab; static byte[] keepCls; static float[] keepSum; const int KeepGroups = 512;
         public static string KeepReport = "";
@@ -132,7 +134,7 @@ namespace PSXRacing.City
         /// <summary>The file (tools, letters off, after the rail's solve ran with <see cref="KeepSlabLog"/>): all corners within reach of what must not move.</summary>
         public static byte[] KeepMake(CityMap map, out string report)
         {
-            var set = new HashSet<long>(); int[] by = new int[3];
+            var set = new HashSet<long>(); int[] by = new int[6];
             void Mark(Vector2 p, float r, int kind)
             {
                 for (int iz = Mathf.CeilToInt((p.y - r) / LatCell); iz <= Mathf.FloorToInt((p.y + r) / LatCell); iz++)
@@ -145,6 +147,22 @@ namespace PSXRacing.City
             foreach (var e in map.edges)
                 for (float s = 0f; s <= e.length; s += 4f)
                     if (e.bridge || e.ElevatedAt(s) || e.ElevatedAt(s - 24f) || e.ElevatedAt(s + 24f)) Mark(e.PointAt(s), e.width * 0.5f + KeepReachM, 2);
+            // a creek's clay banks and a culvert's ditch lie on the grid beside the carved channel: a lawn there lifted them by up to 1.9 m
+            foreach (var w in map.waters)
+            {
+                if (w.lake) continue; float r = (w.ravine ? 5f : CityElevation.CreekFlatHalf(w) + 4.5f) + KeepCellM;
+                for (int i = 0; i + 1 < w.pts.Length; i++)
+                {
+                    int n = Mathf.Max(1, Mathf.CeilToInt((w.pts[i + 1] - w.pts[i]).magnitude / 4f));
+                    for (int k = 0; k <= n; k++) { var p = Vector2.Lerp(w.pts[i], w.pts[i + 1], k / (float)n); if (!w.ravine) Mark(p, r, 3); else if (map.NearestRoadPoint(p, 45f, false, out _, out _, out _)) Mark(p, r, 4); }
+                }
+            }
+            // a lot's entrance keeps its slope: the ground under its first 12 m (a building's level ground there made 31 of them steeper than 15 %)
+            if (map.lotEntrances != null) for (int i = 0; i < map.lotEntrances.Length; i++)
+            {
+                CityMeshes.LotEntranceFrame(map, i, out var m, out var n, out var t); float h = map.lotEntrances[i].half;
+                for (float d = 0f; d <= 12f; d += 4f) for (int k = -1; k <= 1; k++) Mark(m + n * d + t * (h * k), KeepCellM, 5);
+            }
             var l2 = new List<long>(set); l2.Sort(); var slab = new HashSet<long>(); if (KeepSlabLog != null) foreach (var p in KeepSlabLog) slab.Add(KeepSlabKey(p));
             var ms = new MemoryStream(); int runs = 0; var padI = new List<int>(); var padY = new List<float>(); var padN = new List<float>();
             using (var w = new BinaryWriter(ms))
@@ -162,7 +180,7 @@ namespace PSXRacing.City
                 foreach (var e in map.edges) w.Write(CityMeshes.StreetClassBits(map, e));
                 foreach (double v in KeepSums(map)) w.Write((float)v);
             }
-            report = $"{l2.Count} corners, {padI.Count} of them by a building (rail {by[0]}, noise walls {by[1]}, bridges {by[2]}) in {runs} runs, {slab.Count} rail stations on a car park, {map.edges.Length} streets' kerbs, graph {map.graphHash:x8}";
+            report = $"{l2.Count} corners, {padI.Count} of them by a building (rail {by[0]}, noise walls {by[1]}, bridges {by[2]}, creeks {by[3]}, culverts {by[4]}, lots' entrances {by[5]}) in {runs} runs, {slab.Count} rail stations on a car park, {map.edges.Length} streets' kerbs, graph {map.graphHash:x8}";
             return ms.ToArray();
         }
     }

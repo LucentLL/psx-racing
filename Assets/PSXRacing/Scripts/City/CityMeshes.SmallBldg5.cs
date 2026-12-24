@@ -373,6 +373,23 @@ namespace PSXRacing.City
             if (inBuild && !skylineBuild && !proxyBuild) sb9Walks.Add(new Sb9WalkRun { a = a, c = c, n = n, floor = floor });
         }
 
+        static readonly System.Collections.Generic.List<(Vector2 m, Vector2 n, Vector2 t, float half)> sb9Ent = new System.Collections.Generic.List<(Vector2, Vector2, Vector2, float)>();
+        static void Sb9EntrancesBy(CityMap map, Vector2 c, float r)
+        {
+            sb9Ent.Clear(); if (map.lotEntrances == null) return;
+            foreach (var en in map.lotEntrances)
+            {
+                var e = map.edges[en.edge]; var q = e.PointAt(Mathf.Clamp(en.s, 0f, e.length)) - c; if (q.sqrMagnitude > (r + 20f) * (r + 20f)) continue;
+                LotEntFrame(e, en.s, en.side, out var m, out var n, out var t); sb9Ent.Add((m, n, t, en.half));
+            }
+        }
+        /// <summary>In the first 12 m of a lot's entrance, over its width.</summary>
+        static bool Sb9InEntrance(Vector2 p)
+        {
+            foreach (var g in sb9Ent) { var q = p - g.m; float d = Vector2.Dot(q, g.n); if (d > -1f && d < 12f && Mathf.Abs(Vector2.Dot(q, g.t)) < g.half + 0.3f) return true; }
+            return false;
+        }
+
         /// <summary>The slabs: r8 stood the canopy's columns on the lot's asphalt, outside the lot's own kerb. A concrete walk from the
         /// shops out past the columns, its top a 6 in kerb over the lot and with the lot's fall, a face down to the lot along its edge
         /// and at its ends. It covers the lot's kerb where that runs under the canopy. None over a street or its walk, past the tile's
@@ -390,6 +407,7 @@ namespace PSXRacing.City
             {
                 float len = Vector2.Distance(w.a, w.c);
                 if (len < 0.5f) continue;
+                Sb9EntrancesBy(map, (w.a + w.c) * 0.5f, len * 0.5f + 20f);
                 Vector2 dir = (w.c - w.a) / len, n = w.n;
                 Vector3 N = new Vector3(n.x, 0f, n.y), D = new Vector3(dir.x, 0f, dir.y);
                 int k = Mathf.Max(1, Mathf.CeilToInt(len / 1.5f));
@@ -399,6 +417,7 @@ namespace PSXRacing.City
                     foreach (float d in sb9WalkD)
                     {
                         Vector2 q = p + n * d;
+                        if (Sb9InEntrance(q)) return float.NaN;   // (12-23: no kerb across a lot's entrance)
                         float g = Sb12D(map, q, out bool drawn), lat = LatticeY(map, q.x, q.y);
                         if (!drawn || d > 2f && g > lat + 0.06f) return float.NaN;   // (the tile's edge; a street's walk, an island)
                         hi = Mathf.Max(hi, Mathf.Max(g + 0.01f, lat + Sb9WalkUpM));

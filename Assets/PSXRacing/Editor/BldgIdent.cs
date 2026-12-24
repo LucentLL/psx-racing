@@ -132,21 +132,21 @@ namespace PSXRacing.EditorTools
             using (var mw = new StreamWriter(Path.Combine(dir, $"mouths_{tag}_{pk}.txt")))
             {
                 // the entrances' and the home driveways' slopes: the drawn surface from 1 m inside the street's edge to 12 m past it, every half metre, on three lines
-                const int MV = 27; var mouths = new List<(char k, Vector2 m, Vector2 n, Vector2 t, float half)>(); var top = new List<float>(); var mCell = new Dictionary<int, List<int>>(); var mP = new List<Vector2>();
+                const int MV = 27; var mouths = new List<(char k, Vector2 m, Vector2 n, Vector2 t, float half)>(); var top = new List<float>(); var topS = new List<int>(); var mCell = new Dictionary<int, List<int>>(); var mP = new List<Vector2>();
                 var eFrame = typeof(CityMeshes).GetMethod("LotEntFrame", BF); var eMouth = map.lotEntrances.Select(e => { var a = new object[] { map.edges[e.edge], e.s, (int)e.side, null, null, null }; eFrame.Invoke(null, a); return ('E', (Vector2)a[3], (Vector2)a[4], (Vector2)a[5], e.half); }).ToList();
                 for (int i = pk; i < tiles.Count; i += pn)
                 {
                     var tm = CityMeshes.Build(map, trims, proc, tiles[i].x, tiles[i].z); System.Array.Clear(known, 0, known.Length);
-                    mouths.Clear(); top.Clear(); mCell.Clear(); mP.Clear(); var o2 = new Vector2(tm.origin.x, tm.origin.z);
+                    mouths.Clear(); top.Clear(); topS.Clear(); mCell.Clear(); mP.Clear(); var o2 = new Vector2(tm.origin.x, tm.origin.z);
                     foreach (var e in eMouth) if (e.Item2.x >= o2.x && e.Item2.y >= o2.y && e.Item2.x < o2.x + 256f && e.Item2.y < o2.y + 256f) mouths.Add(e);
                     foreach (var d in drives) if (d.foot.x >= o2.x && d.foot.y >= o2.y && d.foot.x < o2.x + 256f && d.foot.y < o2.y + 256f) mouths.Add(('D', d.foot, (d.target - d.foot).normalized, d.along, 1.6f));
-                    foreach (var q in mouths) for (int l = -1; l <= 1; l++) for (int k = 0; k < MV; k++) { var p = q.m + q.n * (k * 0.5f - 1f) + q.t * (0.6f * l * q.half) - o2; int cell = Mathf.FloorToInt(p.x / 4f) * 1000 + Mathf.FloorToInt(p.y / 4f); if (!mCell.TryGetValue(cell, out var cl)) mCell[cell] = cl = new List<int>(8); cl.Add(mP.Count); mP.Add(p); top.Add(float.NaN); }
-                    void Drape(Mesh m)
+                    foreach (var q in mouths) for (int l = -1; l <= 1; l++) for (int k = 0; k < MV; k++) { var p = q.m + q.n * (k * 0.5f - 1f) + q.t * (0.6f * l * q.half) - o2; int cell = Mathf.FloorToInt(p.x / 4f) * 1000 + Mathf.FloorToInt(p.y / 4f); if (!mCell.TryGetValue(cell, out var cl)) mCell[cell] = cl = new List<int>(8); cl.Add(mP.Count); mP.Add(p); top.Add(float.NaN); topS.Add(0); }
+                    void Drape(Mesh m, System.Func<int, int> slotOf)
                     {
                         if (m == null || mP.Count == 0) return; var v = m.vertices;
                         for (int s = 0; s < m.subMeshCount; s++)
                         {
-                            var ix = m.GetTriangles(s);
+                            var ix = m.GetTriangles(s); int slot = slotOf(s);
                             for (int k = 0; k + 2 < ix.Length; k += 3)
                             {
                                 Vector3 a = v[ix[k]], b = v[ix[k + 1]], c = v[ix[k + 2]]; float D = (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x); if (Mathf.Abs(D) < 1e-5f) continue;
@@ -154,13 +154,13 @@ namespace PSXRacing.EditorTools
                                 for (int cx = x0; cx <= x1; cx++) for (int cz = z0; cz <= z1; cz++) if (mCell.TryGetValue(cx * 1000 + cz, out var cl)) foreach (int q in cl)
                                 {
                                     var p = mP[q]; float wb = ((p.x - a.x) * (c.z - a.z) - (p.y - a.z) * (c.x - a.x)) / D, wc = ((b.x - a.x) * (p.y - a.z) - (b.z - a.z) * (p.x - a.x)) / D; if (wb < 0f || wc < 0f || wb + wc > 1f) continue;
-                                    float y = a.y + wb * (b.y - a.y) + wc * (c.y - a.y) + tm.origin.y; if (!(y <= top[q])) top[q] = y;
+                                    float y = a.y + wb * (b.y - a.y) + wc * (c.y - a.y) + tm.origin.y; if (!(y <= top[q])) { top[q] = y; topS[q] = slot; }
                                 }
                             }
                         }
                     }
-                    Drape(tm.roads); Drape(tm.ground); Drape(tm.structure);
-                    for (int q = 0; q < mouths.Count; q++) { var g = mouths[q]; var sb = new StringBuilder(string.Format(I, "{0} {1:0.00} {2:0.00} {3:0.00}", g.k, g.m.x, g.m.y, g.half)); for (int k = 0; k < 3 * MV; k++) { float y = top[q * 3 * MV + k]; sb.Append(' ').Append(float.IsNaN(y) ? "-" : Mathf.RoundToInt(y * 1000f).ToString()); } mw.WriteLine(sb.ToString()); }
+                    Drape(tm.roads, s => (int)tm.roadSlots[s]); Drape(tm.ground, s => (int)tm.groundSlots[s]); Drape(tm.structure, s => 213);
+                    for (int q = 0; q < mouths.Count; q++) { var g = mouths[q]; var sb = new StringBuilder(string.Format(I, "{0} {1:0.00} {2:0.00} {3:0.00}", g.k, g.m.x, g.m.y, g.half)); for (int k = 0; k < 3 * MV; k++) { float y = top[q * 3 * MV + k]; sb.Append(' ').Append(float.IsNaN(y) ? "-" : Mathf.RoundToInt(y * 1000f) + "/" + topS[q * 3 * MV + k]); } mw.WriteLine(sb.ToString()); }
                     foreach (var d in drives) cw.WriteLine(string.Format(I, "D {0:0.00} {1:0.00} {2}", d.foot.x, d.foot.y, d.toLot ? 1 : 0));
                     void Raster(Mesh m, System.Func<int, int> slotOf)
                     {
