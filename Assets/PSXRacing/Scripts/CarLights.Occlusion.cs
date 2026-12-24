@@ -76,7 +76,7 @@ namespace PSXRacing
         static readonly float[] occRaw = new float[OccBins], occRawHi = new float[OccBins];
 
         /// <summary>The v of this car's row this frame, or -1 (no occlusion known).</summary>
-        float OccV => OccOn && occRow >= 0 && occTex != null ? (occRow + 0.5f) / OccRows : -1f;
+        float OccV => OccOn && occRow >= 0 && occTex != null ? (occRow + 0.5f) / OccTexRows : -1f;
 
         /// <summary>Round 4b: the fan's rays are cast on the job threads and their hits read on a LATER
         /// frame (never a Complete() that waits); false = the round-4 way (cast and wait, the "before").</summary>
@@ -92,7 +92,7 @@ namespace PSXRacing
         static bool occQuitHooked;
 
         /// <summary>Before a physics step (Night4PhysicsFence): the fan's job finished (its hits read later).</summary>
-        internal static void OccFence() { if (occPending) occJob.Complete(); }
+        internal static void OccFence() { if (occPending) occJob.Complete(); OwnFence(); }
 
         /// <summary>Every frame from Night4PhysicsFence.Update: rays that are back are read even when
         /// nothing renders; ones out for over a second are finished here, outside any render.</summary>
@@ -111,6 +111,7 @@ namespace PSXRacing
             if (occHits.IsCreated) occHits.Dispose();
             if (occO.IsCreated) { occO.Dispose(); occF.Dispose(); occR.Dispose(); }
             if (occDirs.IsCreated) occDirs.Dispose();
+            OwnDispose();
         }
 
         /// <summary>Cast every lit car's fan and fill the texture (PushGlobals, after the sort).</summary>
@@ -134,9 +135,9 @@ namespace PSXRacing
             // its reaches change, and the texture goes up only then)
             if (occTex == null)
             {
-                occTex = new Texture2D(OccBins, OccRows, TextureFormat.RGHalf, false, true)   // (R the level fan's reach, G the high fan's)
+                occTex = new Texture2D(OccBins, OccTexRows, TextureFormat.RGHalf, false, true)   // (R the level fan's reach, G the high fan's)
                 { name = "PSXHeadVis", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
-                occData = new ushort[OccBins * OccRows * 2];
+                occData = new ushort[OccBins * OccTexRows * 2];
             }
             int cars = 0;
             for (int r = 0; r < OccRows; r++)
@@ -168,13 +169,7 @@ namespace PSXRacing
                 l.occRow = l.occRowHeld; l.occRowFrame = Time.frameCount;
                 cars++;
             }
-            if (occTexDirty)
-            {
-                occTexDirty = false;
-                occTex.SetPixelData(occData, 0);
-                occTex.Apply(false, false);
-            }
-            if (cars > 0) Shader.SetGlobalTexture(OccTexId, occTex);
+            if (cars > 0) Shader.SetGlobalTexture(OccTexId, occTex);   // (it goes up once, in OccUpload, with the table's rows)
             // 3. the next rays, while none are out: near cars (80 m) every look, to 250 m every other, past it every fourth
             int total = 0;
             if (!occPending && cars > 0)
@@ -311,8 +306,12 @@ namespace PSXRacing
                 if (occPendFans == 2)
                 {
                     if (l.occUp == null) l.occUp = new float[OccBins];
-                    OccRead2((i * 2 + 1) * OccBins, up, occRawHi, null, l.occUp, snap, k, kIn);
-                    OccRead2(i * 2 * OccBins, up, occRaw, occRawHi, l.occCur, snap, k, kIn);
+                    OccReadFan(occHits, (i * 2 + 1) * OccBins, OccBins, up, occRawHi, occSrcHi, null, null);
+                    OccReadFan(occHits, i * 2 * OccBins, OccBins, up, occRaw, occSrc, occRawHi, occSrcHi);
+                    OccEase(occRawHi, l.occUp, snap, k, kIn);
+                    OccEase(occRaw, l.occCur, snap, k, kIn);
+                    // (carshade-1223) and its row in the per-pixel table, unless its own finer fan is at it
+                    if (OccEdges && l != ownCar) l.ViewTake(occHits, OccBins, occRaw, occSrc, occRawHi, occSrcHi, occO[i], occF[i]);
                     OccWriteRow(l);
                     occTexDirty = true;
                     continue;
@@ -337,34 +336,9 @@ namespace PSXRacing
             occCastCars.Clear();
         }
 
-        /// <summary>One fan of one car (LightWalls), read into <paramref name="raw"/> and eased into <paramref name="cur"/>:
-        /// the nearest solid on each bearing. Ground (it looks up) hides nothing itself: past it <paramref name="beyond"/>, the
-        /// high fan, answers. A thin thing takes the nearer reach beside it.</summary>
-        static void OccRead2(int at, Vector3 up, float[] raw, float[] beyond, float[] cur, bool snap, float k, float kIn)
+        /// <summary>One fan of one car (LightWalls; read by OccReadFan) eased into <paramref name="cur"/>.</summary>
+        static void OccEase(float[] raw, float[] cur, bool snap, float k, float kIn)
         {
-            bool thin = false;
-            for (int b = 0; b < OccBins; b++)
-            {
-                var h = occHits[at + b];
-                float reach = OccClear;
-                if (h.normal != Vector3.zero)
-                {
-                    if (Vector3.Dot(h.normal, up) > 0.8f) { if (beyond != null && beyond[b] > h.distance) reach = beyond[b]; }
-                    else if (StreetLights.N4IsThinHit(h)) { reach = -1f; thin = true; }
-                    else reach = h.distance;
-                }
-                raw[b] = reach;
-            }
-            if (thin)
-                for (int b = 0; b < OccBins; b++)
-                {
-                    if (raw[b] >= 0f) continue;
-                    int lo = b, hi = b;
-                    while (hi + 1 < OccBins && raw[hi + 1] < 0f) hi++;
-                    float side = Mathf.Min(lo > 0 ? raw[lo - 1] : OccClear, hi + 1 < OccBins ? raw[hi + 1] : OccClear);
-                    for (int j = lo; j <= hi; j++) raw[j] = side;
-                    b = hi;
-                }
             for (int b = 0; b < OccBins; b++)
                 cur[b] = snap ? raw[b] : cur[b] + (raw[b] - cur[b]) * (raw[b] < cur[b] ? kIn : k);
         }
@@ -420,19 +394,39 @@ namespace PSXRacing
         /// <summary>The table's occlusion row for slot n (x v, y on).</summary>
         /// <summary>Tools (the cost probe): the per-pixel beams read the reach (false: only the pools do).</summary>
         public static bool OccTable = true;
-        static Vector4 OccSlot(CarLights l)
+        static Vector4 OccSlot(CarLights l, int n, bool first)
         {
             if (!OccTable) return Vector4.zero;
             float v = l.OccV;
             if (v < 0f) return Vector4.zero;
+            if (Occ2)   // (LightWalls. y: the bearings in its row, PSXHeadlights.cginc PSXHeadSees; CarLights.OccView.cs)
+            {
+                if (!first) { gOccF[n] = gOccF[n - 1]; return gOcc[n - 1]; }   // (a car's second lamp: the same row)
+                if (viewRow >= ViewCars) return Vector4.zero;
+                var slot = l.ViewSlot(n);
+                viewRow++;
+                occTexDirty = true;
+                return slot;
+            }
             var oxz = l.OccOriginXZ();
-            return new Vector4(v, Occ2 ? 2f : 1f, oxz.x, oxz.y);   // (y 2: the two fans, PSXHeadlights.cginc PSXHeadSees)
+            return new Vector4(v, 1f, oxz.x, oxz.y);
+        }
+
+        /// <summary>The reaches go up once a push, before anything reads them (the pools are splatted at once).</summary>
+        static void OccUpload()
+        {
+            if (!occTexDirty || occTex == null) return;
+            occTexDirty = false;
+            occTex.SetPixelData(occData, 0);
+            occTex.Apply(false, false);
         }
 
         static void OccPushTable(int n)
         {
-            for (int i = n; i < MaxLights; i++) gOcc[i] = Vector4.zero;
+            for (int i = n; i < MaxLights; i++) gOcc[i] = gOccF[i] = Vector4.zero;
+            viewRow = 0;
             Shader.SetGlobalVectorArray(OccId, gOcc);
+            Shader.SetGlobalVectorArray(OccFId, gOccF);
         }
 
         /// <summary>Tools (the leak probe): no car in the per-pixel table, every car's light from the pools.</summary>

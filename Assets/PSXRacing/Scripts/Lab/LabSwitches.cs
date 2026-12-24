@@ -380,6 +380,14 @@ namespace PSXRacing
                 def = () => StreetLights.LightWallsDefault,
                 apply = () => StreetLights.N4TouchNow(),
             });
+            // carshade-1223 (his PC138B, 12-23): the edge of what a beam sees (CarLights.OccView.cs, PSXHeadlights.cginc)
+            Register(new LabRow
+            {
+                id = "beamedges", group = LabGroup.Lights, name = "HEADLIGHT SHADOWS: NO STEPS", when = LabWhen.Now,
+                look = "Night, with LIGHTS STOP AT WALLS on, beside a guard rail, a barrier or rock: your light ends in one straight line that lies still while you drive. OLD: a row of teeth on the road that slides along with the car.",
+                env = new[] { CarLights.OccEdgesEnv }, members = new[] { "CarLights.OccEdges" },
+                def = () => CarLights.OccEdgesDefault,
+            });
             // LIGHTS (12-21): his signal heads on the baked signals (SignalHeads.cs)
             Register(new LabRow
             {

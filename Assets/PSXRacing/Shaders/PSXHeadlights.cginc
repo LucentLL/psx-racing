@@ -164,26 +164,45 @@ float _PSXN4Tight;   // (night5) StreetLights.N4Tight: the beam ends at the soli
 // goes over to G (`slope` is over the beam's axis, which points 1.5 degrees down): the grass behind a median barrier is
 // dark, the trees and signs that stand over its top are not. The two bearings either side are each asked for themselves
 // and blended by the angle between them, so a shadow's edge is a soft line that glides as the car drives, never a step.
-// A face that stands across the beam at a slant is the solid that was met: from one bearing to the next its own distance
-// runs on by (a bearing's width) x (distance) x (tan of the slant), and it is given that much, or it was striped.
+//
+// THE EDGE IS THE WALL'S (carshade-1223, CarLights.OccView.cs). Beside a rail or a rock face the reach runs from 14 m on one
+// bearing to 20 and 31 on the next two, and each asked for itself they drew a row of teeth on the road. Two bearings that met
+// one surface (no minus on the first) are joined by the straight line between the two points: along a straight line 1 / reach
+// is linear in the bearing, its slope gives the line's own angle, and what counts is how far BEHIND the line the point lies,
+// square to it. A minus: a gap (a corner, open road beside a wall); the two are blended by the angle between them.
+// _PSXHeadOccF: the car's heading when the rays were cast (occ.zw: where), so a shadow lies still on the ground between two
+// casts; z 1: a face or a bank that looks at the lamp is the thing that was met, and may run on by its own slope (0: PC138).
+#define HEAD_OCC_ROWS   192.0      // CarLights.OccTexRows
 #define HEAD_OCC_HI_FROM 0.036
 #define HEAD_OCC_HI_K    12.9      // 1 / (0.1137 - 0.036)
-#define HEAD_OCC_BIN    0.0409      // one bearing of the 64 over 150 degrees, radians
-float PSXHeadSees(float2 xz, float3 N, float3 F, float3 Rt, float4 occ, float slope)
+#define HEAD_OCC_ARC     2.6179939 // the 150 degrees in radians
+float4 _PSXHeadOccF[PSX_MAX_HEADLIGHTS];
+float2 PSXHeadReach(float b, float v)
+{
+    float fold = floor(b / 64.0);
+    return PSX_FIELD_LOD(_PSXHeadVis, float2((b - fold * 64.0 + 0.5) / 64.0, v + fold / HEAD_OCC_ROWS)).rg;
+}
+float PSXHeadSees(float2 xz, float3 N, float4 occ, float4 occF, float slope)
 {
     float2 d0 = xz - occ.zw;
-    float ox = dot(d0, Rt.xz), oz = dot(d0, F.xz);
-    float x = (0.5 + atan2(ox, oz) * HEAD_OCC_INV2A) * 64.0 - 0.5;
-    float b0 = clamp(floor(x), 0.0, 62.0);
-    float2 r0 = PSX_FIELD_LOD(_PSXHeadVis, float2((b0 + 0.5) / 64.0, occ.x)).rg;
-    float2 r1 = PSX_FIELD_LOD(_PSXHeadVis, float2((b0 + 1.5) / 64.0, occ.x)).rg;
-    float hi = saturate((slope - HEAD_OCC_HI_FROM) * HEAD_OCC_HI_K);
-    float2 reach = lerp(float2(r0.x, r1.x), float2(r0.y, r1.y), hi);
-    float dd = sqrt(ox * ox + oz * oz);
+    float ox = d0.x * occF.y - d0.y * occF.x, oz = dot(d0, occF.xy);
+    float x = (0.5 + atan2(ox, oz) * HEAD_OCC_INV2A) * occ.y - 0.5;
+    float b0 = clamp(floor(x), 0.0, occ.y - 2.0), t = saturate(x - b0);
+    float2 r0 = PSXHeadReach(b0, occ.x), r1 = PSXHeadReach(b0 + 1.0, occ.x);
+    float2 a0 = max(abs(r0), 0.02), a1 = max(abs(r1), 0.02);
+    float dd = length(d0), da = HEAD_OCC_ARC / occ.y;
     float nh = length(N.xz), across = abs(dot(N.xz, d0)) / max(dd, 0.1);
-    reach += saturate(nh * 3.0 - 1.5) * min(dd * HEAD_OCC_BIN * sqrt(max(nh * nh - across * across, 0.0)) / max(across, 0.05), 3.0);
-    float2 see = 1.0 - smoothstep(reach + 0.15, reach + 0.5, float2(dd, dd));
-    return lerp(see.x, see.y, saturate(x - b0));
+    // over the two fans' planes, on a bank that looks at the lamp: it goes on behind the point it was met at
+    float2 over = max((slope - float2(0.013, 0.1137)) * dd + 0.06, 0.0)
+                * (occF.z * smoothstep(0.45, 0.65, nh) * step(dot(N.xz, d0), 0.0) * max(N.y, 0.0) / max(nh, 0.3));
+    // one surface: how far behind its line
+    float2 inv = lerp(1.0 / a0, 1.0 / a1, t), der = (1.0 / a1 - 1.0 / a0) / da;
+    float2 one = 1.0 - smoothstep(0.10, 0.40, (dd - 1.0 / inv) * inv * rsqrt(inv * inv + der * der) - over);
+    // a gap: each bearing for itself (a face at a slant runs on by a bearing's width)
+    float2 back = dd - over - saturate(nh * 3.0 - 1.5) * min(dd * da * sqrt(max(nh * nh - across * across, 0.0)) / max(across, 0.05), 3.0);
+    float2 gap = lerp(1.0 - smoothstep(a0 + 0.15, a0 + 0.5, back), 1.0 - smoothstep(a1 + 0.15, a1 + 0.5, back), t);
+    float2 see = lerp(one, gap, step(r0, 0.0));
+    return lerp(see.x, see.y, saturate((slope - HEAD_OCC_HI_FROM) * HEAD_OCC_HI_K));
 }
 
 /// What the beam's diffuse is multiplied by on a texel of LINEAR colour
@@ -325,7 +344,7 @@ void PSXHeadlightsCore(float3 wpos, float3 N, float3 V, float power, float specO
         if (_PSXHeadOcc[j].y > 1.5)
         {
             [branch] if (((spread * cut * att + spill) + (specOn > 0.5 ? spread : 0.0)) * front > 1e-3 && dist < range * 1.6)
-                deck *= PSXHeadSees(wpos.xz, N, F, Rt, _PSXHeadOcc[j], slope);
+                deck *= PSXHeadSees(wpos.xz, N, _PSXHeadOcc[j], _PSXHeadOccF[j], slope);
         }
         else if (_PSXHeadOcc[j].y > 0.5 && (spread * cut * att + spill) * front > 1e-3)
         {
@@ -441,7 +460,7 @@ float3 PSXHeadRetro(float3 wpos, float3 N, float3 V)
         float drop = -d.y;
         float roadDrop = BEAM_DROP_M + BEAM_DROP_GRADE * length(d.xz);
         float deck = 1.0 - smoothstep(roadDrop, roadDrop + BEAM_DROP_FADE_M, drop);
-        if (_PSXHeadOcc[j].y > 1.5) deck *= PSXHeadSees(wpos.xz, N, F, Rt, _PSXHeadOcc[j], slope);
+        if (_PSXHeadOcc[j].y > 1.5) deck *= PSXHeadSees(wpos.xz, N, _PSXHeadOcc[j], _PSXHeadOccF[j], slope);
         else if (_PSXHeadOcc[j].y > 0.5)
         {
             float2 d0 = wpos.xz - _PSXHeadOcc[j].zw;
