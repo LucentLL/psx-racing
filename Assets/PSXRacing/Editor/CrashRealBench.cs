@@ -126,6 +126,7 @@ namespace PSXRacing.EditorTools
             float until = Time.realtimeSinceStartup + 4f;
             while (Time.realtimeSinceStartup < until) yield return null;
             CrashShape.On = true; CarParts.On = true;
+            DamageRules.FailOn = false;      // (a car that cannot go on is towed home, and the road with it)
             CrashShape.Flip();
             var rm = RaceManager.Instance;
             var applier = DebugCarOps.LiveApplier();

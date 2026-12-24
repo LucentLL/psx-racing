@@ -352,6 +352,7 @@ namespace PSXRacing.EditorTools
             for (int i = 0; i < 5; i++) yield return null;
             foreach (var cam in Camera.allCameras) cam.enabled = false;
             CrashShape.On = true;
+            DamageRules.FailOn = false;      // (a car that cannot go on is towed home: g1, 12-24, the crush ended the scene)
             CrashShape.Flip();
             var rm = RaceManager.Instance;
             car = rm != null ? rm.playerCar : null;
