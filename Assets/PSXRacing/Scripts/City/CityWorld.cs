@@ -804,6 +804,7 @@ namespace PSXRacing.City
         {
             // city perf round 1: what the worker threads finished, into the world
             CityWorker.Pump();
+            PumpGone();   // (tiles that left in the frames before this one)
             // the one clock every signal head in the city runs on
             CitySignals.Tick(RaceReplay.SceneTime);   // (a replay: the race's own clock)
             // the course before the start: the loading frame is the course's
@@ -869,7 +870,11 @@ namespace PSXRacing.City
                 }
                 if (!held) toDrop.Add(kv.Key);
             }
+            leavingNow = GonePerFrame > 0 && Application.isPlaying;
+            int waiting = leaving.Count;
             foreach (var k in toDrop) DropTile(k);
+            leavingNow = false;
+            if (toDrop.Count >= 20) SayLeft(waiting);
             if (baked.Count > 0) DropBakedOutside(ptx, ptz);   // the baked city's loads in hand, by the same rule
 
             // build the nearest missing tile (WP-09: a slice a frame)
@@ -1141,6 +1146,8 @@ namespace PSXRacing.City
             AbandonTrees();
             DropBaked(null);
             foreach (var k in new List<long>(live.Keys)) DropTile(k);
+            foreach (var g in leaving) KillTile(g.t);
+            leaving.Clear();
             foreach (var bt in treesBaked.Values) bt.Release();
             treesBaked.Clear();
         }
@@ -1167,9 +1174,68 @@ namespace PSXRacing.City
             live.Remove(key);
             if (CityTileFade.Mine(fadeGen)) CityTileFade.TileDown((int)(key >> 24), (int)((key << 40) >> 40));   // (FLICKER-1214: never into a newer world's table)
             if (Skyline != null) Skyline.LiveVersion++;
+            if (leavingNow && t.go != null) { Leave(key, t); return; }
+            KillTile(t);
+        }
+
+        static void KillTile(Tile t)
+        {
             if (t.go != null) Kill(t.go);
             // runtime meshes are not garbage-collected with their GameObjects
             foreach (var m in t.meshes) if (m != null) Kill(m);
+        }
+
+        // ---- TILES LEAVE A FEW A FRAME (GPUCRASH, 2026-12-24) ----
+        // A jump in free roam (the licence test's start, the map, DRIVE TO) puts the whole old ring outside at once: eighty
+        // tiles and more, with many hundreds of meshes, were destroyed in ONE frame, while the card still worked at the frames
+        // before it. Now a tile that leaves is switched off and renamed at once - it draws nothing, holds no collider, no
+        // search by name finds it - and is destroyed with its meshes a few a frame, the oldest first. Its memory stays that
+        // much longer: about two thirds of a second for a whole ring. PSX_TILEGONE=0: all in one frame, as before.
+        /// <summary>Tiles destroyed a frame at most while the player drives or jumps (0: all at once).</summary>
+        public static int GonePerFrame = System.Environment.GetEnvironmentVariable("PSX_TILEGONE") is string gs && int.TryParse(gs, out int gn) ? Mathf.Max(0, gn) : 2;
+        /// <summary>Tiles that left and still wait to be destroyed (tools).</summary>
+        public int TilesLeaving => leaving.Count;
+        bool leavingNow;
+        readonly List<(long key, Tile t)> leaving = new List<(long, Tile)>();
+
+        void Leave(long key, Tile t)
+        {
+            t.go.SetActive(false);
+            t.go.name = "Gone";
+            leaving.Add((key, t));
+        }
+
+        void PumpGone()
+        {
+            if (leaving.Count == 0) return;
+            // (a second jump before the first ring is gone: faster, so that never more than two rings wait)
+            int n = Mathf.Min(leaving.Count, Mathf.Max(1, GonePerFrame) + leaving.Count / 96);
+            for (int i = 0; i < n; i++) KillTile(leaving[i].t);
+            leaving.RemoveRange(0, n);
+        }
+
+        /// <summary>A line in the log for a whole ring that left at once (a jump): what still waits, and its memory on the card.</summary>
+        void SayLeft(int from)
+        {
+            int meshes = 0; long bytes = 0;
+            for (int i = from; i < leaving.Count; i++)
+                foreach (var m in leaving[i].t.meshes)
+                {
+                    if (m == null) continue;
+                    meshes++;
+                    for (int b = 0; b < m.vertexBufferCount; b++) bytes += (long)m.vertexCount * m.GetVertexBufferStride(b);
+                    long ix = 0;
+                    for (int u = 0; u < m.subMeshCount; u++) ix += m.GetIndexCount(u);
+                    bytes += ix * (m.indexFormat == UnityEngine.Rendering.IndexFormat.UInt32 ? 4 : 2);
+                }
+            Debug.Log($"[CityWorld] a jump: {toDrop.Count} tiles left at once, " + (GonePerFrame > 0 ? $"{GonePerFrame} a frame are destroyed ({meshes} meshes, {bytes / 1048576} MB wait)" : "all destroyed in this frame"));
+        }
+
+        /// <summary>A tile that comes back while its old self still waits: the old one goes first (its lamps would burn twice).</summary>
+        void GoneFirst(long key)
+        {
+            for (int i = leaving.Count - 1; i >= 0; i--)
+                if (leaving[i].key == key) { KillTile(leaving[i].t); leaving.RemoveAt(i); }
         }
 
         /// <summary>
@@ -1525,6 +1591,7 @@ namespace PSXRacing.City
             using var marker = StandUpMarker.Auto();
             var clock = System.Diagnostics.Stopwatch.StartNew();
             double tBuild = 0.0;
+            if (leaving.Count > 0) GoneFirst(key);
             var root = new GameObject($"Tile_{tx}_{tz}");
             root.transform.SetParent(transform, false);
             root.transform.position = tm.origin;

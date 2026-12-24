@@ -903,7 +903,7 @@ namespace PSXRacing.City
             // a tile dropped: its card renderer went with it
             List<long> gone = null;
             foreach (var kv in slotOf)
-                if (!tileOf.TryGetValue(kv.Key, out var tr) || tr == null) (gone ??= new List<long>()).Add(kv.Key);
+                if (!tileOf.TryGetValue(kv.Key, out var tr) || tr == null || !tr.gameObject.activeSelf) (gone ??= new List<long>()).Add(kv.Key);
             if (gone != null)
                 foreach (var k in gone)
                 {
