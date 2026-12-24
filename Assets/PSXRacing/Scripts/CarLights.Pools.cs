@@ -26,7 +26,7 @@ namespace PSXRacing
         const int PoolRes = 1024;
         const float PoolTexelM = 2f;
         static RenderTexture poolTex;
-        static Mesh poolMesh;
+        static readonly RestRing<Mesh> poolRing = new RestRing<Mesh>(8, () => new Mesh { name = "PSXCarPoolSplat", hideFlags = HideFlags.DontSave });
         static CommandBuffer poolCmd;
         static readonly List<Vector3> pV = new List<Vector3>();
         static readonly List<Vector4> pU0 = new List<Vector4>(), pU1 = new List<Vector4>(), pU2 = new List<Vector4>(), pU3 = new List<Vector4>();
@@ -141,7 +141,7 @@ namespace PSXRacing
                 };
                 poolTex.Create();
             }
-            if (poolMesh == null) poolMesh = new Mesh { name = "PSXCarPoolSplat", hideFlags = HideFlags.DontSave };
+            var poolMesh = poolRing.Next();   // (12-24: twice a frame, GpuSafe.cs)
             poolMesh.Clear();
             poolMesh.SetVertices(pV);
             poolMesh.SetUVs(0, pU0); poolMesh.SetUVs(1, pU1); poolMesh.SetUVs(2, pU2); poolMesh.SetUVs(3, pU3);
