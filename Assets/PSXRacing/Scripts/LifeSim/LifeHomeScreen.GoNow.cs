@@ -27,6 +27,7 @@ namespace PSXRacing.LifeSim
             /// <summary>The direct way (null = there is only the drive).</summary>
             public System.Action go;
             public string driveLabel, driveUnder;
+            /// <summary>Down your own street first (null = there is only the direct way).</summary>
             public System.Action drive;
             /// <summary>Stable name part of its buttons.</summary>
             public string key;
@@ -58,11 +59,12 @@ namespace PSXRacing.LifeSim
             float bl = cl + cw + 10f, bw = left + w - pad - bl;
             bool both = t.go != null;
             // two ways out stand side by side, each a full-height target for a finger
-            float gw = both ? Mathf.Round((bw - 8f) * 0.56f) : 0f;
+            float gw = !both ? 0f : t.drive == null ? bw : Mathf.Round((bw - 8f) * 0.56f);
             if (both)
                 CdAction("Btn_now_go_" + t.key, t.goLabel, no == null ? t.goUnder : no, bl, rowTop, gw, bh, MenuKit.Accent,
                     no == null ? (UnityEngine.Events.UnityAction)(() => t.go()) : null, null, 28);
-            CdAction("Btn_now_drive_" + t.key, t.driveLabel, stays == null ? (both ? "DOWN YOUR STREET" : t.driveUnder) : both ? null : stays, both ? bl + gw + 8f : bl, rowTop,
+            if (t.drive != null)
+                CdAction("Btn_now_drive_" + t.key, t.driveLabel, stays == null ? (both ? "DOWN YOUR STREET" : t.driveUnder) : both ? null : stays, both ? bl + gw + 8f : bl, rowTop,
                 both ? bw - gw - 8f : bw, bh, both ? new Color(0.20f, 0.36f, 0.55f, 1f) : MenuKit.Accent,
                 stays == null ? (UnityEngine.Events.UnityAction)(() => t.drive()) : null, null, both ? 24 : 30);
             y -= h + CdGap;

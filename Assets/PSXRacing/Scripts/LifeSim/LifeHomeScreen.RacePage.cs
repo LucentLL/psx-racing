@@ -81,6 +81,9 @@ namespace PSXRacing.LifeSim
             }
             y -= bh + 10f;
 
+            // ---- the same road alone, for the board (v35) ----
+            RecordsStrip(t, tx, ref y, tw, CdTight ? 40f : 46f);
+
             // ---- what the block brings: weather, and what this car should know ----
             var fc = Seasons.At(S.day, hour, t.id);
             WeatherTiles(fc, tx, ref y, tw);
