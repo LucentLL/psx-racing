@@ -5068,8 +5068,10 @@ namespace PSXRacing.EditorTools
                 indexFormat = UnityEngine.Rendering.IndexFormat.UInt32,
                 vertices = verts.ToArray(), normals = norms, uv = uvs.ToArray(),
                 colors32 = cols32.ToArray(), triangles = tris.ToArray(),
-                uv2 = new Vector2[verts.Count],   // (seaspeed-1223) no current: without it Unity hands the shader this uv as one
             };
+            // (seaspeed-1223) the second uv, never left out: without it Unity hands the shader the first one in its place
+            seaLee = new SeaLee(mesh.vertices, mesh.colors32, mesh.triangles);
+            mesh.SetUVs(1, seaLee.All(verts));
             SaveMesh(mesh, "StageSea");
             var go = new GameObject("Sea");
             go.transform.SetParent(parent, false);
@@ -5087,7 +5089,8 @@ namespace PSXRacing.EditorTools
             foreach (var c32 in cols32) if (c32.g > 127) openVerts++;
             Log($"Stage sea swell: {swellCells} cells drawn fine for it; {openVerts} of {cols32.Count} verts open to the ocean.");
             Log($"Stage sea: {open} open + {shore} shore cells ({land} land cells skipped) at y={y:0.0}, " +
-                $"{verts.Count} verts, PSX/Water.");
+                $"{verts.Count} verts, PSX/Water. Its shore: {seaLee.Says()}.");
+            seaLee = null;
         }
 
         /// <summary>

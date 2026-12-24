@@ -664,6 +664,49 @@ namespace PSXRacing
             car.TeleportTo(on + up * 0.45f, Quaternion.LookRotation(Vector3.ProjectOnPlane(fwd, up), up));
         }
 
+        // ------------------------------------------------------------------ frames in a row
+        /// <summary>
+        /// (seaspeed-1223) A moving thing is judged moving: the player's car stands at (x, z) heading that way, brake on, and the game's
+        /// own camera takes <paramref name="frames"/> pictures 0.1 s apart from the chase view and from the seat. other: the same
+        /// again with the water drawn by another shader (an old one held against it). The view he saved is not touched.
+        /// </summary>
+        public static IEnumerator Row(string tag, float x, float z, float heading, int frames, string other)
+        {
+            float t = 0f, keep = Time.captureDeltaTime; Time.captureDeltaTime = 1f / 30f;
+            while (!DriveSession.Live && t < 25f) { t += Time.deltaTime; yield return null; }
+            var car = Player();
+            Check(car != null, tag + ": a player car"); if (car == null) yield break;
+            var fwd = new Vector3(Mathf.Sin(heading * Mathf.Deg2Rad), 0f, Mathf.Cos(heading * Mathf.Deg2Rad));
+            bool land = Ground(x, 80f, z, 160f, out float gy); Check(land, $"{tag}: ground at ({x:0}, {z:0})"); if (!land) yield break;
+            var input = car.GetComponent<PlayerCarInput>(); if (input != null) input.enabled = false;
+            if (car.TryGetComponent<StuckRecovery>(out var stuck)) stuck.enabled = false;
+            Stand(car, new Vector3(x, gy, z), fwd);
+            var was = ChaseCamera.Current;
+            var mats = new List<Material>(); var own = Shader.Find(WaterLook.ShaderName);
+            foreach (var r in FindObjectsByType<MeshRenderer>()) if (r.sharedMaterial != null && r.sharedMaterial.shader == own && !mats.Contains(r.sharedMaterial)) mats.Add(r.sharedMaterial);
+            Note($"{tag}: car at ({x:0}, {gy:0.0}, {z:0}), heading {heading:0}; sea at y {(GameObject.Find("Sea") != null ? GameObject.Find("Sea").GetComponent<Renderer>().bounds.center.y : -1f):0.00}; {mats.Count} water materials; wind {Shader.GetGlobalVector("_PSXWaterWind")}");
+            IEnumerator Wait(float s) { for (float w = 0f; w < s; w += Time.deltaTime) { car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = true; yield return null; } }
+            for (var w = Wait(2.5f); w.MoveNext();) yield return null;
+            foreach (var shader in string.IsNullOrEmpty(other) ? new[] { own } : new[] { Shader.Find(other), own })
+            {
+                if (shader == null) { Check(false, "no shader " + other); continue; }
+                foreach (var m in mats) { int q = m.renderQueue; m.shader = shader; m.renderQueue = q; }
+                foreach (var view in new[] { ChaseCamera.View.Chase, ChaseCamera.View.Cockpit })
+                {
+                    ChaseCamera.PreviewView(view);
+                    for (var w = Wait(1.5f); w.MoveNext();) yield return null;
+                    for (int k = 0; k < frames; k++)
+                    {
+                        Png($"row_{tag}_{(shader == own ? "new" : "old")}_{view}_{k:00}".ToLowerInvariant());
+                        for (int f = 0; f < 3; f++) { car.brakeInput = 1f; car.handbrakeInput = true; yield return null; }
+                    }
+                    Note($"{tag} {(shader == own ? "new" : "old")} {view}: {frames} frames, 0.1 s apart; car at {car.Body.position:0.0}, up {car.transform.up.y:0.00}");
+                }
+            }
+            ChaseCamera.PreviewView(was); if (input != null) input.enabled = true;
+            Time.captureDeltaTime = keep;
+        }
+
         // ------------------------------------------------------------------ what the player sees
         static void Png(string name)
         {

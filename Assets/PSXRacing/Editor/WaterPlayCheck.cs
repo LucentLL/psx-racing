@@ -73,6 +73,14 @@ namespace PSXRacing.EditorTools
                     }
                 }
                 catch (System.Exception e) { Check(false, step + " THREW " + e.Message); Debug.LogException(e); }
+                if (part[0] == "shore") { System.Environment.SetEnvironmentVariable("PSX_SEA_SCENES", part[1]); PSXRacingBuilder.GiveSeasTheirShore(); }
+                if (part[0] == "pace")
+                {
+                    System.Environment.SetEnvironmentVariable("PSX_PACE_SCENES", part[1]);
+                    int bad = WaterPaceCheck.Go(); string root = Path.GetDirectoryName(Application.dataPath);
+                    File.AppendAllText(Path.Combine(root, "PSXRacing_water_pace_steps.txt"), "== " + step.Trim() + "\n" + File.ReadAllText(Path.Combine(root, "PSXRacing_water_pace.txt")) + "\n");
+                    Note($"pace: {part[1]} ({(part.Length > 2 ? part[2] : "as it is")}): {bad} failures, in {clock.Elapsed.TotalSeconds:0} s");
+                }
             }
             string parts = Env("PSX_WATERPLAY", "lure,beach");
             if (parts == "none") { Finish(); EditorApplication.Exit(failures == 0 ? 0 : 1); return; }
@@ -148,6 +156,19 @@ namespace PSXRacing.EditorTools
                     var op = EditorSceneManager.LoadSceneAsyncInPlayMode(scene, new LoadSceneParameters(LoadSceneMode.Single));
                     while (op != null && !op.isDone) yield return null;
                     yield return null;
+                }
+                // (seaspeed-1223) PSX_WATERROW="owner,-1700,-111,59,12;..." : frames in a row at these places instead of the drives
+                string rows = WaterPlayCheck.Env("PSX_WATERROW", "");
+                if (rows != "")
+                {
+                    foreach (var one in rows.Split(';'))
+                    {
+                        var f = one.Split(','); if (f.Length < 5) continue;
+                        float G(int i) => float.Parse(f[i], System.Globalization.CultureInfo.InvariantCulture);
+                        var row = WaterDrive.Row(f[0], G(1), G(2), G(3), (int)G(4), WaterPlayCheck.Env("PSX_WATERROW_OLD", ""));
+                        while (row.MoveNext()) yield return row.Current;
+                    }
+                    continue;
                 }
                 var drive = WaterDrive.Stage(id);
                 while (drive.MoveNext()) yield return drive.Current;
