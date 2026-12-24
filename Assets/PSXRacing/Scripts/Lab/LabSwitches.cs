@@ -227,6 +227,12 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
+                id = "paintkeep", group = LabGroup.Cars, name = "PAINT KEEPS ITS COLOUR", when = LabWhen.Now,
+                look = "Behind a red, green or blue car in the shade: the boot and the bumper stay red, green or blue. OLD: the pale sky lies over them and red goes brown, green goes grey. Lamps and bright edges still shine in the paint. Black, silver and white cars are the same in both.",
+                env = new[] { "PSX_PAINTKEEP" }, members = new[] { "PaintKeep.On" }, def = () => false,
+            });
+            Register(new LabRow
+            {
                 id = "glasssun", group = LabGroup.Cars, name = "CAR GLASS: THE SUN SMALL AND BRIGHT", when = LabWhen.Now,
                 look = "By day with the sun behind you, at the rear window of the car in front or your own: a small bright sun with a faint glow round it. OLD: a wide white patch over part of the window. The paint and the night are the same in both.",
                 env = new[] { "PSX_GLASSSUN" }, members = new[] { "GlassSun.On" }, def = () => false,
@@ -236,12 +242,6 @@ namespace PSXRacing
                 id = "paintedge", group = LabGroup.Cars, name = "PAINT: SOFT EDGES IN THE MIRROR", when = LabWhen.Now,
                 look = "By day on a red, orange or blue car, and on any car in the shade of trees: clouds and trees in the roof and boot fade into the colour. OLD: patches with a hard edge. Black cars and the night are the same in both.",
                 env = new[] { "PSX_PAINTEDGE" }, members = new[] { "PaintEdge.On" }, def = () => false,
-            });
-            Register(new LabRow
-            {
-                id = "paintkeep", group = LabGroup.Cars, name = "PAINT KEEPS ITS COLOUR", when = LabWhen.Now,
-                look = "Behind a red, green or blue car in the shade: the boot and the bumper stay red, green or blue. OLD: the pale sky lies over them and red goes brown, green goes grey. Lamps and bright edges still shine in the paint. Black, silver and white cars are the same in both.",
-                env = new[] { "PSX_PAINTKEEP" }, members = new[] { "PaintKeep.On" }, def = () => false,
             });
             // (12-23, owner: "hud jiggles" in a pause)
             Register(new LabRow
