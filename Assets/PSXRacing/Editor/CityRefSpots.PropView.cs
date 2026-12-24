@@ -18,6 +18,7 @@ namespace PSXRacing.EditorTools
     /// after the other by ONE camera, a mirror looking back. Before them the frame with neither, so that the count says how much of
     /// the picture they are; and the old one twice, so that the count says what the renderer does by itself.
     ///   PSX_PV_PLACES "name|x|z|look x|look z;..."   PSX_PV_HOURS noon,night   PSX_PV_OUT folder
+    ///   PSX_PV_PART=time: only the queueing's time and the switch, no picture (goes without a graphics card); pics: only the pictures.
     ///   -executeMethod PSXRacing.EditorTools.CityRefSpots.RunPropView
     /// </summary>
     public static partial class CityRefSpots
@@ -81,6 +82,8 @@ namespace PSXRacing.EditorTools
             string dir = System.Environment.GetEnvironmentVariable("PSX_PV_OUT");
             if (string.IsNullOrEmpty(dir)) dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "propview");
             Directory.CreateDirectory(dir);
+            string doing = System.Environment.GetEnvironmentVariable("PSX_PV_PART") ?? "", txt = doing == "time" ? "propview_time.txt" : "propview.txt";
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             int bad = 0, code = 0; const int W = 1916, H = 1027, F = 256;
             try
             {
@@ -105,7 +108,8 @@ namespace PSXRacing.EditorTools
                     if (!looked) { looked = true; PCLook.On(log); }
                     PSXTexDecode.StampAll();
                     cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(fw * 40f - Vector3.up * 1.5f));
-                    foreach (var hour in Pick("PSX_PV_HOURS", "noon,night"))
+                    log.Append($"{p[0]}: {CityPropKit.BldgLoaded} kinds loaded, its tiles stand after {clock.Elapsed.TotalSeconds:0} s\n");
+                    if (doing != "time") foreach (var hour in Pick("PSX_PV_HOURS", "noon,night"))
                     {
                         RaceHandoff.CalendarDay = 0; TimeOfDay.Apply(HourOf(hour), sun);
                         var globals = Object.FindAnyObjectByType<PSXGlobals>(); if (globals != null) globals.Apply();
@@ -152,9 +156,10 @@ namespace PSXRacing.EditorTools
                             ok ? "SAME" : "DIFFERS", p[0], hour, CityPropKit.BldgInstances, CityPropKit.ParkedCars, d0, t0, d1, t1, part.any, d.any, d.max, self.any, own.any, live.any, fd, ft, fp, fa, fm, bd, bt, bp.any, b.any, b.max));
                         PvSave(Path.Combine(dir, $"pv_{p[0]}_{hour}.png"), W, H, old, neu);
                         if (!ok || p[0] == "southblvd") { PvSave(Path.Combine(dir, $"pv_{p[0]}_{hour}_faces.png"), F, F, faceO[0], faceV[0], faceO[1], faceV[1], faceO[4], faceV[4], faceO[5], faceV[5]); PvSave(Path.Combine(dir, $"pv_{p[0]}_{hour}_mirror.png"), 960, 240, backO, backV); }
-                        File.WriteAllText(Path.Combine(dir, "propview.txt"), log.ToString());
+                        File.WriteAllText(Path.Combine(dir, txt), log.ToString());
                     }
-                    PvTime(cam, kept, log);
+                    if (doing != "pics") PvTime(cam, kept, log);
+                    File.WriteAllText(Path.Combine(dir, txt), log.ToString());
                     world.DropAll();
                 }
                 foreach (var g in kept) Object.DestroyImmediate(g);
@@ -163,7 +168,7 @@ namespace PSXRacing.EditorTools
                 code = bad == 0 ? 0 : 1;
             }
             catch (System.Exception ex) { log.Append("PROP VIEW CHECK FAILED: " + ex + "\n"); code = 2; }
-            finally { File.WriteAllText(Path.Combine(dir, "propview.txt"), log.ToString()); Debug.Log("[PropView]\n" + log); }
+            finally { File.WriteAllText(Path.Combine(dir, txt), log.ToString()); Debug.Log("[PropView]\n" + log); }
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 
