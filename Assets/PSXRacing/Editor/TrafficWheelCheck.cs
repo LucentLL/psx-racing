@@ -43,6 +43,8 @@ namespace PSXRacing.EditorTools
             foreach (string a in (string.IsNullOrEmpty(Env("PSX_TWC_ARMS")) ? "new" : Env("PSX_TWC_ARMS")).Split(',')) arms.Add(a.Trim() != "old");
             outDir = Env("PSX_TWC_OUT"); if (!string.IsNullOrEmpty(outDir)) Directory.CreateDirectory(outDir);
             if (venues.Count == 0) { Finish(); if (Application.isBatchMode) EditorApplication.Exit(1); return; }
+            // the bought cars' far level comes from the kit: bake it with this code first (a player build always does)
+            if (Env("PSX_TWC_BAKEKIT") == "1") Line("the bought cars baked again: " + (TrafficUaaBaker.Ensure(true) != null ? "done" : "NO KIT"));
             EditorSceneManager.OpenScene(ScenePath(venues[0]));
             Prime(venues[0], arms[0]);
             EditorSettings.enterPlayModeOptionsEnabled = true;
