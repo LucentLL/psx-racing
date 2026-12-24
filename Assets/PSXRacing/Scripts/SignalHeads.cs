@@ -13,8 +13,9 @@ namespace PSXRacing
     /// socket for it. Nothing has to be baked again: a baked tile's lens mesh (CitySignals.EmitHead: three squares a head, red
     /// over yellow over green, the channel in the V of their UV) says where every head hangs, which way it faces and which
     /// channel of the signal plan it shows. When a tile's junction furniture stands up this
-    ///   - takes the old head's own faces (housing, plate, visors) out of the tile's furniture mesh - the poles, the arms, the
-    ///     hangers and the wires stay as they are; the index list is put back when the row goes to OLD;
+    ///   - hangs a copy of the tile's furniture mesh without the old head's own faces (housing, plate, visors) in its place - the
+    ///     poles, the arms, the hangers and the wires stay as they are; the tile's own mesh is never written to, and is worn
+    ///     again when the row goes to OLD;
     ///   - draws the model's housing there, instanced, its three levels at 25 and 70 m and the last one as far as the tile;
     ///   - gives each head three round domed lenses in one mesh a tile, on the lens material the city already uses, with their own
     ///     small texture: INCANDESCENT (1999, no LEDs): a filament's hot middle and a darker rim, warm colours, and a lamp that
@@ -61,8 +62,8 @@ namespace PSXRacing
         sealed class Tile
         {
             public GameObject root, made;
-            public Mesh furniture;          // the tile's own mesh, its old heads' faces out while we draw
-            public int[] oldIdx;
+            public MeshFilter furnitureAt;  // the tile's furniture, and its own mesh (never written to)
+            public Mesh furniture, ours;    // ours: the copy without the old heads' faces, worn while the row is on
             public Renderer oldLenses;
             public Mesh lensMesh, pedMesh;
             public readonly List<Matrix4x4> heads = new List<Matrix4x4>(), peds = new List<Matrix4x4>();
@@ -164,7 +165,17 @@ namespace PSXRacing
         //  THE LENSES' TEXTURE: a row per channel in view, 8 texels a lens from its rim to its middle
         // ==================================================================
         const int StepsN = 8, KindsN = 5, ColsN = StepsN * KindsN, RowsN = 512;   // red, yellow, green | DONT WALK, WALK
-        static Texture2D lampTex;
+        /// <summary>
+        /// THIS TEXTURE FROZE THE GRAPHICS CARD (GPUCRASH, 12-24; PC138B, the owner's city: nvlddmkm 153, a page fault in the
+        /// first picture of the paint's reflections, 2 to 13 s after the car stood in the street). With this row alone on it
+        /// froze; without the instanced housings, or with the furniture mesh left alone, it still froze; with the lamps' texture
+        /// sent once and never again it did not. The likely reason: it was rewritten in LateUpdate, where CarReflections hands
+        /// its picture, with these lenses in it, to the card. So: the lamps are written in <see cref="Update"/>, before anything
+        /// of the frame is drawn (as CitySignals does with its own), and always into the texture of the ring used longest ago.
+        /// </summary>
+        static readonly Texture2D[] lampRing = new Texture2D[4];
+        static int lampAt;
+        static Texture2D lampTex;   // the one the lenses wear now
         static Material lampMat;
         static Color32[] px;
         /// <summary>A row is a channel some live tile shows; given back when the last such tile goes (a drive across the city
@@ -207,8 +218,10 @@ namespace PSXRacing
             if (lampMat != null && lampTex != null) return lampMat;
             var src = CitySignals.LampMaterial();
             if (src == null) return null;
-            lampTex = new Texture2D(ColsN, RowsN, TextureFormat.RGBA32, false)
-            { name = "SignalHeadLenses", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            for (int i = 0; i < lampRing.Length; i++)
+                if (lampRing[i] == null) lampRing[i] = new Texture2D(ColsN, RowsN, TextureFormat.RGBA32, false)
+                { name = "SignalHeadLenses", filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.HideAndDontSave };
+            lampTex = lampRing[lampAt];
             px = new Color32[ColsN * RowsN];
             level = new float[RowsN * KindsN];
             for (int i = 0; i < level.Length; i++) level[i] = -1f;
@@ -262,8 +275,11 @@ namespace PSXRacing
             }
             if (!wrote) return;
             wrote = false;
+            lampAt = (lampAt + 1) % lampRing.Length;
+            lampTex = lampRing[lampAt];
             lampTex.SetPixels32(px);
             lampTex.Apply(false, false);
+            lampMat.mainTexture = lampTex;
         }
         static bool wrote;
         static void WriteLens(int row, int k, float v)
@@ -285,13 +301,21 @@ namespace PSXRacing
         // ==================================================================
         //  A TILE
         // ==================================================================
-        void LateUpdate()
+        /// <summary>Everything that changes a mesh or the lamps' texture, before the frame's first picture.</summary>
+        void Update()
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             if (dirty) { dirty = false; Scan(); }
             TickLamps(Mathf.Min(PictureClock.Stopped ? (PictureClock.Standing ? 0f : Time.unscaledDeltaTime) : Time.deltaTime, 0.1f), Time.frameCount);   // (a seek in a paused replay: the lamps arrive)
+            updateMs = (float)sw.Elapsed.TotalMilliseconds;
+        }
+        float updateMs;
+
+        void LateUpdate()
+        {
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             Draw(Camera.main, null);
-            LastMs = (float)sw.Elapsed.TotalMilliseconds;
+            LastMs = updateMs + (float)sw.Elapsed.TotalMilliseconds;
         }
 
         static readonly List<GameObject> gone = new List<GameObject>();
@@ -332,12 +356,12 @@ namespace PSXRacing
             lm.GetVertices(lv); lm.GetNormals(ln); lm.GetUVs(0, luv);
             int heads = lv.Count / 12;                  // three squares of four
             if (heads == 0) return new Tile { root = root };
-            var t = new Tile { root = root, furniture = fm, oldLenses = lmr };
+            var t = new Tile { root = root, furnitureAt = furn.GetComponent<MeshFilter>(), furniture = fm, oldLenses = lmr };
             var origin = root.transform.position;
             ov.Clear(); on.Clear(); ouv.Clear(); oi.Clear();
             fm.GetVertices(fv);
-            t.oldIdx = fm.GetIndices(0);
-            var drop = new bool[t.oldIdx.Length / 3];
+            var oldIdx = fm.GetIndices(0);
+            var drop = new bool[oldIdx.Length / 3];
             for (int h = 0; h < heads; h++)
             {
                 int i0 = h * 12;
@@ -351,15 +375,18 @@ namespace PSXRacing
                 var foot = c - Vector3.up * (ModelH * 0.5f);
                 t.heads.Add(Matrix4x4.TRS(origin + foot, rot, Vector3.one));
                 t.at.Add(origin + c);
-                DropOld(c, face, fv, t.oldIdx, drop);
+                DropOld(c, face, fv, oldIdx, drop);
                 int row = RowOf(channel, t, false);
                 for (int k = 0; k < 3; k++)
                     Dome(foot + Vector3.up * ModelLensY[k] + face * ModelLensRim, face, rot * Vector3.right, row, k);
             }
             if (t.heads.Count == 0) return new Tile { root = root };
             keep.Clear();
-            for (int f = 0; f < drop.Length; f++) if (!drop[f]) { keep.Add(t.oldIdx[f * 3]); keep.Add(t.oldIdx[f * 3 + 1]); keep.Add(t.oldIdx[f * 3 + 2]); }
-            fm.SetIndices(keep, MeshTopology.Triangles, 0, false, 0);
+            for (int f = 0; f < drop.Length; f++) if (!drop[f]) { keep.Add(oldIdx[f * 3]); keep.Add(oldIdx[f * 3 + 1]); keep.Add(oldIdx[f * 3 + 2]); }
+            t.ours = Instantiate(fm);
+            t.ours.name = fm.name; t.ours.hideFlags = HideFlags.DontSave;
+            t.ours.SetIndices(keep, MeshTopology.Triangles, 0, false, 0);
+            t.furnitureAt.sharedMesh = t.ours;
 
             t.made = new GameObject("SignalHeadLenses");
             t.made.transform.SetParent(root.transform, false);
@@ -636,12 +663,13 @@ namespace PSXRacing
         {
             if (stands)
             {
-                if (t.furniture != null && t.oldIdx != null) t.furniture.SetIndices(t.oldIdx, MeshTopology.Triangles, 0, false, 0);
+                if (t.furnitureAt != null && t.ours != null && t.furnitureAt.sharedMesh == t.ours) t.furnitureAt.sharedMesh = t.furniture;
                 if (t.oldLenses != null) t.oldLenses.enabled = true;
                 if (t.made != null) Destroy(t.made);
             }
-            if (t.lensMesh != null) Destroy(t.lensMesh);
-            if (t.pedMesh != null) Destroy(t.pedMesh);
+            // (a moment later: no picture still on its way to the card reads them)
+            void Later(Mesh m) { if (m != null) Destroy(m, 0.5f); }
+            Later(t.ours); Later(t.lensMesh); Later(t.pedMesh);
             RowsBack(t);
         }
 
