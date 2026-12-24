@@ -3,7 +3,7 @@
 
     py tools/carmodels/paintref.py                       write Resources/CarPaintRef.txt
     py tools/carmodels/paintref.py --hd <folder>         measure the HD sheets there (<shell>__<livery>_hd.png)
-    py tools/carmodels/paintref.py --s13mask <png>       also write coupe_88's paint-only mask from a delivered one
+    py tools/carmodels/paintref.py --s13mask <png>       also take coupe_88's paint channel from a delivered mask (paintmask.py makes the game's file of it)
 
 The paint shader makes any colour out of ONE sheet: mixed colour x (texel / the sheet's own paint colour), where the
 material mask says paint (PSXCarPaint.shader, PaintMix.cs). So it has to know the sheet's own paint colour. This
@@ -14,7 +14,7 @@ One line a livery:  shell  livery  r g b (linear)  shade power
     by, and a light colour made out of it can show bands);
   * the shade power is 1 where the sheet is flat, less where light is painted into it, so that a white made out of it
     is white all over and not lit twice. A sheet with no light painted into it needs no correction.
-A NEW CAR: add its key to SHELLS and run this again.
+A NEW CAR: add its key to SHELLS, run this, then paintmask.py (the finer edge a mixed colour is drawn through).
 """
 import argparse, glob, os, sys
 import numpy as np
@@ -72,11 +72,11 @@ def main():
     if a.s13mask:
         m = np.asarray(Image.open(a.s13mask).convert('RGBA').split()[3].resize((512, 256), Image.BOX))
         o = np.zeros((256, 512, 4), np.uint8); o[..., 3] = m
-        Image.fromarray(o, 'RGBA').save(os.path.join(masks, 'coupe_88_paintmask.png'), optimize=True)
+        Image.fromarray(o, 'RGBA').save(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'coupe_88_paint_src.png'), optimize=True)
     out = ["# PAINT MIX: written by tools/carmodels/paintref.py - shell, livery (the first of a shell is the one a mix starts from), its paint (linear r g b), shade power"]
     for k in SHELLS:
         mp = os.path.join(masks, k + '_matmask.png')
-        if not os.path.exists(mp): mp = os.path.join(masks, k + '_paintmask.png')
+        if not os.path.exists(mp): mp = os.path.join(os.path.dirname(os.path.abspath(__file__)), k + '_paint_src.png')
         if not os.path.exists(mp): print(k, 'NO MASK: left out'); continue
         mask = np.asarray(Image.open(mp).convert('RGBA'))
         uv, ny = surface(k)

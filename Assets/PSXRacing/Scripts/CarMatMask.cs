@@ -37,8 +37,8 @@ namespace PSXRacing
             return t;
         }
 
-        /// <summary>(paint-1224) A mask of the PAINT channel alone (&lt;shell&gt;_paintmask.png), for the paint mix on a shell whose
-        /// full mask is not trusted; null for every other shell. Never read for glass, metal or trim.</summary>
+        /// <summary>(paint-1224) The finer mask a MIXED colour is drawn through (&lt;shell&gt;_paintmask.png, tools/carmodels/paintmask.py),
+        /// or null. Loaded when a car first wears a mix, never for a baked livery.</summary>
         public static Texture2D PaintOnly(string shell)
         {
             if (string.IsNullOrEmpty(shell)) return null;

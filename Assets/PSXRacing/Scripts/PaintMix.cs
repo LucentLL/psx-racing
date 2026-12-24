@@ -10,7 +10,7 @@ namespace PSXRacing
     ///
     /// The paint shader draws mixed colour x (texel / the sheet's own paint) wherever the shell's material mask says paint
     /// (PSXCarPaint.shader, _PSXTint). It is the sum tools/carmodels/recolour.py does when it bakes a colour into a sheet of
-    /// its own, done as the car is drawn. The mask is the one the car already ships (<see cref="CarMatMask"/>); the sheet's
+    /// its own, done as the car is drawn. The mask is the one the car ships (<see cref="CarMatMask"/>), finer at its edges; the sheet's
     /// own paint is measured once a livery by tools/carmodels/paintref.py (Resources/CarPaintRef.txt). The colour is a
     /// number of the MATERIAL, never of a renderer (SRP batcher): one material for each car and colour in use.
     ///
@@ -103,8 +103,10 @@ namespace PSXRacing
             return false;
         }
 
-        /// <summary>A shell whose shipped mask failed its review for glass (coupe_88: false panes in its broken rear window) can still
-        /// have a trusted PAINT channel: a mask of that alone, for the mix only, the classes stay on the old rule.</summary>
+        /// <summary>The mask a mix is drawn through (tools/carmodels/paintmask.py): glass, metal and trim as in the shell's shipped mask, the
+        /// paint finer at its edges, where the shipped one leaves a line of the sheet's OLD colour round a window. Loaded for a car in a
+        /// mixed colour only. coupe_88 has no trusted shipped mask (false panes in its broken rear window): its classes stay on the old
+        /// rule, only the paint is read.</summary>
         static Texture2D PaintOnlyMask(string shell) => CarMatMask.PaintOnly(shell);
 
         /// <summary>Would the sliders work on this shell?</summary>
@@ -147,7 +149,8 @@ namespace PSXRacing
             else if (into.mainTexture != src.mainTexture) { into.shader = src.shader; into.CopyPropertiesFromMaterial(src); }
             into.name = src.name + "_mix";
             PSXTexDecode.Stamp(into);
-            if (into.GetFloat(CarMatMask.OnId) < 0.5f) into.SetTexture(CarMatMask.MaskId, PaintOnlyMask(def.key));
+            var fine = PaintOnlyMask(def.key);
+            if (fine != null) into.SetTexture(CarMatMask.MaskId, fine);
             var c = ((Color)ColorOf(skin)).linear;
             into.SetVector(TintId, new Vector4(c.r, c.g, c.b, 1f));
             into.SetVector(FromId, new Vector4(r.rgb.x, r.rgb.y, r.rgb.z, r.power));
