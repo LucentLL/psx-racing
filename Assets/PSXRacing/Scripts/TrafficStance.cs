@@ -1,0 +1,183 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// FOUR WHEELS ON THE ROAD (owner, PC138B, 2026-12-23: "I keep seeing traffic cars driving on two wheels, then the
+    /// drop on four wheels as I approach").
+    ///
+    /// A traffic car has no suspension: whoever drives it (TrafficSystem in a race, CityTraffic in the free city) puts its
+    /// body on a point of its lane. Up to PC138B that body stood level ACROSS the road whatever the road did, so on a bend
+    /// banked 12 % one side's wheels hung 9 cm in the air and the other side's ran 9 cm deep in the tarmac; the lean out of
+    /// a turn turned the wheels with the body; and any spin a touch had left in the body stayed in it, drawn as a tilt.
+    ///
+    /// This is one car's stance: the road's height under each of its four tyres, the plane through them (the pose of the
+    /// whole car: box, body, wheels, and so of its replay too), and what is left of each tyre's own height, which its wheel
+    /// takes up on its spring. The body alone leans out of a turn. The same rule at every distance from the camera.
+    ///
+    /// A tyre's height is a ray on the road under it, kept as its height over the lane line's own plane: that number
+    /// changes slowly along a road, so a ray that misses for a step (a seam) holds the last one, a step in the surface
+    /// (a kerb, a tile's collider standing up under a far car) is climbed at <see cref="ClimbMps"/> and not in one frame,
+    /// and a car far from the player needs a ray under one axle a step, not both.
+    /// </summary>
+    public sealed class TrafficStance
+    {
+        /// <summary>PSX_TRAFFIC_STANCE=0 (LAB row TRAFFIC: FOUR WHEELS DOWN off): the level body of PC138B, for the before and after.</summary>
+        public static bool On = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_STANCE") != "0";
+
+        /// <summary>How fast a tyre's height may change against the lane's own plane (m/s): a banking that comes in over
+        /// thirty metres asks 0.3 at speed, a 10 cm kerb takes a twelfth of a second.</summary>
+        const float ClimbMps = 1.2f;
+        /// <summary>A wheel moves this far on its spring against the car's own plane (m).</summary>
+        const float TravelM = 0.09f;
+        /// <summary>A ray that finds nothing holds the last height this long (s), then the lane's plane counts.</summary>
+        const float HoldS = 0.4f;
+        /// <summary>Off the tarmac (the verge) a hit counts only this near the last height (m): a wall is not a road.</summary>
+        const float VergeM = 0.5f;
+        /// <summary>Nearer the player than this both axles are read every step; past it one axle a step, in turn.</summary>
+        public const float BothAxlesM = 120f;
+        const int RoadMask = 1 << 8, GroundMask = 1;
+
+        readonly Transform shell;
+        readonly Quaternion shellRest;
+        readonly Transform[] wheels = new Transform[4];
+        readonly Vector3[] rest = new Vector3[4];
+        /// <summary>The drawn tyre's sole over the shell's floor at rest (m): a model whose tyre is smaller than its hub's
+        /// height stands off the road by it, and the wheel is let down by that much.</summary>
+        readonly float[] foot = new float[4];
+        readonly float[] over = new float[4], missed = new float[4];
+        readonly Transform[] leans; readonly Vector3[] leanPos; readonly Quaternion[] leanRot;
+        bool have, leaning, posed; int axle;
+
+        /// <summary>The last step's tyre heights against the car's own plane (m), for the checks.</summary>
+        public readonly float[] Spring = new float[4];
+        /// <summary>Rays cast by every car since load (the checks' cost line).</summary>
+        public static long Rays;
+
+        /// <summary>Null when the shell has not four wheels (then the car is posed as before).</summary>
+        public static TrafficStance For(Transform shell)
+        {
+            if (shell == null) return null;
+            for (int i = 0; i < 4; i++) if (shell.Find("Wheel" + i) == null) return null;
+            return new TrafficStance(shell);
+        }
+
+        TrafficStance(Transform s)
+        {
+            shell = s; shellRest = s.localRotation;
+            for (int i = 0; i < 4; i++)
+            {
+                wheels[i] = s.Find("Wheel" + i); rest[i] = wheels[i].localPosition;
+                var mf = wheels[i].GetComponent<MeshFilter>();
+                if (mf != null && mf.sharedMesh != null)
+                {
+                    var b = mf.sharedMesh.bounds; var k = wheels[i].localScale;
+                    float r = Mathf.Max(b.extents.y * Mathf.Abs(k.y), b.extents.z * Mathf.Abs(k.z));
+                    foot[i] = Mathf.Clamp(rest[i].y - r, -0.06f, 0.06f);
+                }
+            }
+            // What leans out of a turn: everything of the car but its wheels, and but the one-mesh far level, whose
+            // wheels are part of it (TrafficModels.Dress).
+            var l = new List<Transform>();
+            for (int i = 0; i < s.childCount; i++)
+            {
+                var c = s.GetChild(i);
+                if (!c.name.StartsWith("Wheel") && c.name != "Far") l.Add(c);
+            }
+            leans = l.ToArray(); leanPos = new Vector3[leans.Length]; leanRot = new Quaternion[leans.Length];
+            for (int i = 0; i < leans.Length; i++) { leanPos[i] = leans[i].localPosition; leanRot[i] = leans[i].localRotation; }
+        }
+
+        /// <summary>
+        /// The car's stance at a lane point. <paramref name="at"/>: the point, its y the lane line's own height there.
+        /// <paramref name="head"/>: where the drawn body points, <paramref name="lane"/>: where the box does (both flat,
+        /// unit). <paramref name="grade"/>, <paramref name="bank"/>: the road's slope as the lane's data has it, m per m
+        /// along the heading and to its right. <paramref name="lift"/>: the surface over the line's height where no ray
+        /// finds one. <paramref name="halfRoad"/> and <paramref name="lat"/>: half the road's width and the car's place
+        /// across it (m right of the line, seen along <paramref name="head"/>). Gives the height of the car's origin and
+        /// its rotation, and poses the wheels on their springs.
+        /// </summary>
+        public float Stand(Vector3 at, Vector3 head, Vector3 lane, float grade, float bank, float lift, float halfRoad, float lat, float dt, bool jumped, bool near, out Quaternion rot)
+        {
+            if (jumped) have = false;
+            var right = new Vector3(head.z, 0f, -head.x);
+            bool both = near || !have;
+            axle ^= 1;
+            float step = have ? ClimbMps * dt : float.PositiveInfinity;
+            for (int i = 0; i < 4; i++)
+            {
+                if (!both && (i >> 1) != axle) continue;
+                float x = rest[i].x, z = rest[i].z, plane = at.y + grade * z + bank * x;
+                var from = new Vector3(at.x + head.x * z + right.x * x, plane + 2f, at.z + head.z * z + right.z * x);
+                float want; bool hit = false; want = 0f;
+                Rays++;
+                if (Physics.Raycast(from, Vector3.down, out RaycastHit h, 5f, RoadMask, QueryTriggerInteraction.Ignore)) { want = h.point.y - plane; hit = true; }
+                else if (Mathf.Abs(lat + x) > halfRoad - 0.6f)
+                {
+                    // over the edge of the tarmac: the verge it is on (a stage's gravel shoulder is not on the Road layer)
+                    Rays++;
+                    if (Physics.Raycast(from, Vector3.down, out h, 5f, GroundMask, QueryTriggerInteraction.Ignore))
+                    {
+                        float v = h.point.y - plane;
+                        if (Mathf.Abs(v - (have ? over[i] : lift)) < VergeM) { want = v; hit = true; }
+                    }
+                }
+                if (hit) missed[i] = 0f;
+                else
+                {
+                    missed[i] += both ? dt : 2f * dt;
+                    want = have && missed[i] < HoldS ? over[i] : lift;
+                }
+                over[i] = have ? Mathf.MoveTowards(over[i], want, both ? step : 2f * step) : want;
+            }
+            have = posed = true;
+
+            // The plane through the four: along the car between its axles, across it by both of them.
+            float xF = rest[1].x - rest[0].x, xR = rest[3].x - rest[2].x;
+            float zF = (rest[0].z + rest[1].z) * 0.5f, zR = (rest[2].z + rest[3].z) * 0.5f;
+            float hF = (over[0] + over[1]) * 0.5f, hR = (over[2] + over[3]) * 0.5f;
+            float a = (hF - hR) / Mathf.Max(0.5f, zF - zR);
+            float b = 0.5f * ((over[1] - over[0]) / Mathf.Max(0.5f, xF) + (over[3] - over[2]) / Mathf.Max(0.5f, xR));
+            float y0 = hF - a * zF;
+            for (int i = 0; i < 4; i++)
+            {
+                Spring[i] = Mathf.Clamp(over[i] - (y0 + a * rest[i].z + b * rest[i].x), -TravelM, TravelM);
+                wheels[i].localPosition = new Vector3(rest[i].x, rest[i].y + Spring[i] - foot[i], rest[i].z);
+            }
+            var up = head * (grade + a) + right * (bank + b);   // the slope, as a flat vector uphill
+            var n = new Vector3(-up.x, 1f, -up.z).normalized;
+            rot = Quaternion.LookRotation(new Vector3(lane.x, Vector3.Dot(up, lane), lane.z), n);
+            return at.y + y0;
+        }
+
+        /// <summary>The drawn body: turned off the box's heading by <paramref name="yaw"/> with its wheels, and leaned by
+        /// <paramref name="roll"/> without them (deg).</summary>
+        public void Body(float yaw, float roll)
+        {
+            shell.localRotation = Quaternion.Euler(0f, yaw, 0f) * shellRest;
+            bool lean = Mathf.Abs(roll) > 0.02f;
+            if (!lean && !leaning) return;
+            leaning = lean;
+            var q = lean ? Quaternion.Euler(0f, 0f, roll) : Quaternion.identity;
+            for (int i = 0; i < leans.Length; i++) leans[i].SetLocalPositionAndRotation(q * leanPos[i], q * leanRot[i]);
+        }
+
+        /// <summary>The shell as it was built: before a replay, which poses the whole car from its recording.</summary>
+        public void Rest()
+        {
+            shell.localRotation = shellRest;
+            for (int i = 0; i < 4; i++) { Spring[i] = 0f; wheels[i].localPosition = new Vector3(rest[i].x, rest[i].y - foot[i], rest[i].z); }
+            for (int i = 0; i < leans.Length; i++) leans[i].SetLocalPositionAndRotation(leanPos[i], leanRot[i]);
+            leaning = false; have = false;
+        }
+
+        /// <summary>The shell exactly as it was built, once: the LAB row turned off while the car is on the road.</summary>
+        public void Release()
+        {
+            if (!posed) return;
+            Rest(); posed = false;
+            for (int i = 0; i < 4; i++) wheels[i].localPosition = rest[i];
+        }
+    }
+}
