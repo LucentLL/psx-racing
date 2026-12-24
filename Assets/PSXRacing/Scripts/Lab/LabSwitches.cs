@@ -1452,7 +1452,7 @@ namespace PSXRacing
             Register(new LabRow
             {
                 id = "packsounds", group = LabGroup.Cars, name = "SOUND: TYRES, DOORS, LEVER", when = LabWhen.Now,
-                look = "Lift off the throttle at 50 mph: the tyres roll on the road, louder with speed and from the driver's seat. Drive on the grass: earth and stones, and no squeal there. Hit a kerb: a knock. Get out, open the hood and trunk: an old car, a light one and a heavy one sound different. From the seat: the handbrake lever and the wipers. OLD: as before.",
+                look = "Lift off the throttle at 50 mph: the tyres roll on the road, louder with speed and from the driver's seat. Drive on the grass: earth and stones, and no squeal there. Hit a kerb: a knock. Traffic is heard going by. Get out, open the hood and trunk: an old car, a light one and a heavy one sound different. From the seat: the handbrake lever and the wipers. OLD: as before.",
                 env = new[] { "PSX_PACKSOUNDS" }, members = new[] { "PackSounds.On" },
             });
             Register(new LabRow

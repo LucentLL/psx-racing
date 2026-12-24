@@ -1,0 +1,137 @@
+using UnityEngine;
+
+namespace PSXRacing
+{
+    /// <summary>
+    /// SOUNDS-1224: traffic going by. Moving traffic had no sound at all, so an oncoming car on a two-lane road passed
+    /// in silence. The three nearest cars that move get a voice: the tyres' roar at their own speed, in the place where
+    /// they are, with doppler, so it comes and goes by itself. Three voices for any amount of traffic; the list is
+    /// looked through five times a second.
+    /// Made by <see cref="RollAudio"/> for the scene the player drives in; the same LAB row.
+    /// </summary>
+    public sealed class TrafficRoll : MonoBehaviour
+    {
+        const int Voices = 3;
+        const float Reach = 75f, Near = 3.5f;
+        sealed class Voice { public AudioSource src; public Transform of; public float gain, speed, tone; public Vector3 was; public bool fresh; }
+        readonly Voice[] v = new Voice[Voices];
+        readonly Transform[] best = new Transform[Voices];
+        readonly float[] bestD = new float[Voices];
+        readonly bool[] bestHeavy = new bool[Voices];
+        float nextLook;
+        Transform ear;
+        static TrafficRoll me;
+        /// <summary>For the checks: cars given a voice since the scene loaded, and the loudest it has been.</summary>
+        public static int Heard; public static float Loudest;
+
+        public static void Ensure() { if (me == null) me = new GameObject("TrafficRoll").AddComponent<TrafficRoll>(); }
+
+        void Awake()
+        {
+            var clip = PackSounds.One("roll_high");
+            for (int i = 0; i < Voices; i++)
+            {
+                var go = new GameObject("snd_traffic" + i);
+                go.transform.SetParent(transform, false);
+                var s = go.AddComponent<AudioSource>();
+                s.clip = clip; s.loop = true; s.playOnAwake = false; s.volume = 0f;
+                s.spatialBlend = 1f; s.rolloffMode = AudioRolloffMode.Logarithmic; s.minDistance = Near; s.maxDistance = Reach; s.dopplerLevel = 1f; s.spread = 40f;
+                SoundMix.Route(s);
+                AudioLoopStarter.PlayLoop(s);
+                v[i] = new Voice { src = s };
+            }
+        }
+
+        /// <summary>LUFS at 3.5 m: a passing car is its tyres, a little over what the player hears of his own.</summary>
+        public static float Level(float mps) => RollAudio.RoadLevel(mps) + 4f;
+
+        void LateUpdate()
+        {
+            float dt = Time.deltaTime;
+            if (dt <= 0f) return;
+            bool on = PackSounds.Live;
+            if (on && Time.unscaledTime >= nextLook) { nextLook = Time.unscaledTime + 0.2f; Look(); }
+            float seat = ChaseCamera.Current == ChaseCamera.View.Cockpit && !OnFoot.ForecourtMode.OnFoot ? 0.55f : 1f, all = AudioPrefs.Effects * seat;
+            foreach (var x in v)
+            {
+                bool wanted = on && x.of != null && x.of.gameObject.activeInHierarchy && Wanted(x.of);
+                float to = 0f;
+                if (x.of != null)
+                {
+                    Vector3 p = x.of.position;
+                    if (x.fresh) { x.fresh = false; x.speed = 0f; }
+                    else
+                    {
+                        float s = (p - x.was).magnitude / dt;
+                        if (s < 90f) x.speed = Mathf.Lerp(x.speed, s, 1f - Mathf.Exp(-dt / 0.15f)); else wanted = false;   // (put elsewhere by its system: not a car at speed)
+                    }
+                    x.was = p; x.src.transform.position = p;
+                    float d = ear != null ? Vector3.Distance(ear.position, p) : Reach;
+                    // the source's own fall-off never ends: brought to nothing at the reach
+                    if (wanted && x.speed > 2f) to = Mathf.Min(1f, Mathf.Pow(10f, (Level(x.speed) - RollAudio.HighIs) * 0.05f)) * Mathf.Clamp01((Reach - d) / 25f) * all;
+                }
+                x.gain = Mathf.Lerp(x.gain, to, 1f - Mathf.Exp(-dt / 0.08f));
+                if (x.gain < 0.0005f)
+                {
+                    if (x.src.volume != 0f) x.src.volume = 0f;
+                    if (!wanted) x.of = null;       // free for the next car
+                    continue;
+                }
+                Loudest = Mathf.Max(Loudest, x.gain);
+                x.src.volume = x.gain;
+                x.src.pitch = (0.72f + 0.45f * Mathf.Clamp01(x.speed / 45f)) * x.tone;
+            }
+        }
+
+        bool Wanted(Transform t) { for (int i = 0; i < Voices; i++) if (best[i] == t) return true; return false; }
+
+        void Look()
+        {
+            for (int i = 0; i < Voices; i++) { best[i] = null; bestD[i] = Reach * Reach; }
+            var cam = Camera.main;
+            ear = cam != null ? cam.transform : null;
+            if (ear == null) return;
+            Vector3 at = ear.position;
+            var ts = TrafficSystem.Instance;
+            if (ts != null) for (int i = 0; i < ts.Obstacles.Count; i++) if (ts.Obstacles[i] != null) Offer(ts.Obstacles[i].transform, i < ts.ObstacleHalfW.Count && ts.ObstacleHalfW[i] > 1.05f, at);
+            var ct = City.CityTraffic.Instance;
+            if (ct != null) for (int i = 0; i < ct.RollCount; i++) { var t = ct.RollCar(i, out bool heavy); if (t != null) Offer(t, heavy, at); }
+            for (int i = 0; i < Voices; i++)
+            {
+                if (best[i] == null) continue;
+                bool has = false; Voice free = null;
+                foreach (var x in v) { if (x.of == best[i]) has = true; else if (x.of == null && free == null) free = x; }
+                if (has || free == null) continue;   // (none free: the one it takes over from fades first)
+                free.of = best[i]; free.fresh = true; free.gain = 0f; Heard++;
+                // its own tone: by the car, not by chance, so it is the same car when it comes back
+                free.tone = (bestHeavy[i] ? 0.78f : 1f) * (0.92f + 0.16f * ((best[i].GetHashCode() & 0x7fffffff) % 17) / 16f);
+                free.src.transform.position = best[i].position;
+            }
+        }
+
+        void Offer(Transform t, bool heavy, Vector3 at)
+        {
+            float d = (t.position - at).sqrMagnitude;
+            // a car that has a voice keeps it against one only a little nearer
+            foreach (var x in v) if (x.of == t) { d *= 0.7f; break; }
+            for (int i = 0; i < Voices; i++)
+            {
+                if (d >= bestD[i]) continue;
+                for (int k = Voices - 1; k > i; k--) { best[k] = best[k - 1]; bestD[k] = bestD[k - 1]; bestHeavy[k] = bestHeavy[k - 1]; }
+                best[i] = t; bestD[i] = d; bestHeavy[i] = heavy;
+                return;
+            }
+        }
+    }
+}
+
+namespace PSXRacing.City
+{
+    // (here and not in Scripts/City: a new file there would make the baked city count as out of date)
+    public partial class CityTraffic
+    {
+        /// <summary>(sounds-1224) The cars on the streets now, for their sound.</summary>
+        public int RollCount => live.Count;
+        public Transform RollCar(int i, out bool heavy) { var c = live[i]; heavy = c.heavy; return c.active && !c.wrecked && c.go != null ? c.go.transform : null; }
+    }
+}

@@ -87,7 +87,7 @@ namespace PSXRacing
         static void Prime()
         {
             RaceHandoff.ClearAll(); RaceHandoff.ClearResult();
-            RaceHandoff.FromLifeSim = true; RaceHandoff.TrackIndex = Venue; RaceHandoff.TimeOfDayIndex = TimeOfDay.Morning; RaceHandoff.CalendarDay = LifeRules.NewGameDay;
+            RaceHandoff.FromLifeSim = true; RaceHandoff.TrackIndex = Venue; RaceHandoff.TimeOfDayIndex = TimeOfDay.Morning; RaceHandoff.CalendarDay = LifeRules.NewGameDay; RaceHandoff.TrafficLevel = TrafficLevels.Heavy;
             var cars = CarCatalog.All; int b = Mathf.Clamp(20, 0, cars.Count - 5);
             RaceHandoff.CarSpecId = cars[b].id; RaceHandoff.OpponentSpecIds = cars[b + 1].id; RaceHandoff.OpponentSkills = "0.9";
         }
@@ -137,6 +137,7 @@ namespace PSXRacing
             var ai = car.gameObject.AddComponent<AIDriver>(); ai.path = path; ai.skill = 0.85f; ai.ReseedPath();
             yield return Watch("the race AI drives the stage", 70f, null);
             Check(speedMost > 80f, $"it drove ({speedMost:0} km/h at most)");
+            Say($"traffic: {TrafficRoll.Heard} cars had a voice, loudest {Db(TrafficRoll.Loudest)}, level {(TrafficSystem.Instance != null ? TrafficSystem.Instance.Level : -1)}, {(TrafficSystem.Instance != null ? TrafficSystem.Instance.Obstacles.Count : 0)} on the road now");
             Destroy(ai); yield return null;
             yield return Watch("off the throttle", 3f, () => { car.throttleInput = 0f; car.brakeInput = 0f; });
 

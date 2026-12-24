@@ -14,7 +14,7 @@ namespace PSXRacing
     ///  - the handbrake lever: torn up at speed, tooth by tooth when it is parked, let down again.
     ///  - the wipers, in the seat, with the stroke the glass shows.
     ///
-    /// Only the player's car, so a full grid gets no more voices. Clips: <see cref="PackSounds"/>; without them this does
+    /// Only the player's car, so a full grid gets no more voices (traffic has three of its own: <see cref="TrafficRoll"/>). Clips: <see cref="PackSounds"/>; without them this does
     /// nothing. No filter component (dead on some platforms): the crossing of the loops is the filter.
     /// </summary>
     public sealed class RollAudio : MonoBehaviour
@@ -66,6 +66,7 @@ namespace PSXRacing
             blend = -1f;
             cls = PackSounds.ClassOf(car);
             PackSounds.Warm(cls);
+            TrafficRoll.Ensure();
         }
 
         AudioSource Voice(string clip, bool loop)
