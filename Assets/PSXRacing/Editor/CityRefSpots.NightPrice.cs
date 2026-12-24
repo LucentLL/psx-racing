@@ -41,6 +41,13 @@ namespace PSXRacing.EditorTools
 
         public static void RunNightPrice()
         {
+            int code = NightPrice(null, null);
+            if (Application.isBatchMode) EditorApplication.Exit(code);
+        }
+
+        /// <summary>The whole of it; with a camera and a car of a Charlotte that stands open already (RunPropView, PSX_NP_AFTER=1: one load for both).</summary>
+        static int NightPrice(Camera cam, GameObject player)
+        {
             var I = CultureInfo.InvariantCulture; int code = 0;
             var log = new StringBuilder("NIGHT PRICE " + System.DateTime.Now.ToString("yyyy-MM-dd HH:mm") + $", {SystemInfo.graphicsDeviceName}, {SystemInfo.graphicsDeviceVersion}\n");
             string dir = System.Environment.GetEnvironmentVariable("PSX_NP_OUT"); if (string.IsNullOrEmpty(dir)) dir = Path.Combine(Directory.GetParent(Application.dataPath).FullName, "Screenshots", "nightprice");
@@ -49,7 +56,7 @@ namespace PSXRacing.EditorTools
             try
             {
                 var def = TrackCatalog.At(TrackCatalog.IndexOf("Charlotte"));
-                if (def.id != "Charlotte" || !PSXScreenshotTool.Open(def, out var cam, out var player)) throw new System.Exception("Charlotte did not open");
+                if (cam == null && (def.id != "Charlotte" || !PSXScreenshotTool.Open(def, out cam, out player))) throw new System.Exception("Charlotte did not open");
                 var world = Object.FindAnyObjectByType<CityWorld>(); var map = CityMap.Get(); var sun = NightLookShots.FindSun();
                 if (Camera.main != cam) { if (Camera.main != null) Camera.main.tag = "Untagged"; cam.tag = "MainCamera"; }
                 CityPropKit.BldgBoundsM = 300f;
@@ -151,7 +158,7 @@ namespace PSXRacing.EditorTools
             }
             catch (System.Exception ex) { log.Append("NIGHT PRICE FAILED: " + ex + "\n"); code = 2; }
             finally { npHold = null; RenderPipelineManager.beginCameraRendering -= NpHook; CarLights.HeadCarsPC = carsWere; foreach (var g in made) if (g != null) Object.DestroyImmediate(g); File.WriteAllText(file, log.ToString()); Debug.Log("[NightPrice]\n" + log); }
-            if (Application.isBatchMode) EditorApplication.Exit(code);
+            return code;
         }
     }
 }

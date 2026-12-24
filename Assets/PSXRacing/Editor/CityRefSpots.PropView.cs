@@ -84,13 +84,15 @@ namespace PSXRacing.EditorTools
             Directory.CreateDirectory(dir);
             string doing = System.Environment.GetEnvironmentVariable("PSX_PV_PART") ?? "", txt = doing == "time" ? "propview_time.txt" : "propview.txt";
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            Camera openCam = null; GameObject openCar = null; var hidden = new List<Renderer>();
             int bad = 0, code = 0; const int W = 1916, H = 1027, F = 256;
             try
             {
                 var def = TrackCatalog.At(TrackCatalog.IndexOf("Charlotte"));
                 if (def.id != "Charlotte" || !PSXScreenshotTool.Open(def, out var cam, out var player)) throw new System.Exception("Charlotte did not open");
                 var world = Object.FindAnyObjectByType<CityWorld>(); var map = CityMap.Get(); var sun = NightLookShots.FindSun();
-                foreach (var r in player.GetComponentsInChildren<Renderer>(true)) r.enabled = false;
+                foreach (var r in player.GetComponentsInChildren<Renderer>(true)) if (r.enabled) { r.enabled = false; hidden.Add(r); }
+                openCam = cam; openCar = player;
                 if (Camera.main != cam) { log.Append($"(Camera.main was {(Camera.main != null ? Camera.main.name : "none")})\n"); if (Camera.main != null) Camera.main.tag = "Untagged"; cam.tag = "MainCamera"; }
                 string spec = System.Environment.GetEnvironmentVariable("PSX_PV_PLACES"); if (string.IsNullOrEmpty(spec)) spec = PvPlaces;
                 CityPropKit.PerView = true;
@@ -177,6 +179,7 @@ namespace PSXRacing.EditorTools
             }
             catch (System.Exception ex) { log.Append("PROP VIEW CHECK FAILED: " + ex + "\n"); code = 2; }
             finally { File.WriteAllText(Path.Combine(dir, txt), log.ToString()); Debug.Log("[PropView]\n" + log); }
+            if (System.Environment.GetEnvironmentVariable("PSX_NP_AFTER") == "1" && openCam != null) { CityPropKit.PerView = false; foreach (var r in hidden) if (r != null) r.enabled = true; NightPrice(openCam, openCar); }   // (the price of the night, in the city that stands open already)
             if (Application.isBatchMode) EditorApplication.Exit(code);
         }
 
