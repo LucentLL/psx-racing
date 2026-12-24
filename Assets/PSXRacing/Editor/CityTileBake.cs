@@ -100,6 +100,8 @@ namespace PSXRacing.EditorTools
         {
             ("Assets/PSXRacing/Resources", "charlotte_*.bytes"),
             ("Assets/PSXRacing/Resources/CityCrowns", "*.bytes"),
+            // (DRIVES-1221) the survey's lot plan: outside Assets so no player ever packs it (CityMeshes.SurveyLots)
+            ("CityPlan", "charlotte_*.bytes"),
         };
 
         // ---- the fingerprint ----------------------------------------------

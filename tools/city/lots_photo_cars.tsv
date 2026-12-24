@@ -1,0 +1,26 @@
+# Paved ground inside I-277 where a public aerial photograph (NC OneMap, flown 2023-02-18) shows cars, stalls or a drive and the map has no parking:
+# a point on each (game metres x, z) and what is seen there. Read by eye 12-23 (ROADSALL); lot_cars.py keeps these as asphalt.
+-1579.8	5260.0	cars and a drive
+-3386.8	5033.0	town houses round a drive
+-3514.5	4781.0	stalls
+-3853.5	4737.3	yard
+-2097.0	5679.1	shop with parking
+-3554.3	4741.5	old lot, no building
+-2038.9	5552.8	cars
+-2470.4	5316.7	cars
+-1967.4	5454.7	cars
+-2044.0	5720.7	cars
+-1611.1	4888.9	a street
+-3561.8	4800.9	stalls
+-3513.0	4676.0	asphalt lot
+-3434.5	5070.4	drive with cars
+-1442.7	5183.5	yard with trucks
+-2697.7	5479.3	a street
+-1846.8	4290.4	old lot
+-2711.4	5052.7	cars
+-1719.9	3819.2	drive
+-3508.5	4732.3	stalls
+-3571.1	4799.1	drive beside stalls
+-1778.5	5276.0	a street
+-2448.1	3862.3	forecourt with cars
+-3725.8	4591.6	lane

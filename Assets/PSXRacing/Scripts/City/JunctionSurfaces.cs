@@ -24,6 +24,10 @@ namespace PSXRacing.City
             public HashSet<int> inside = new HashSet<int>();
             public List<string> log = new List<string>();
             public int mainEdge = -1, mainNode = -1;
+            /// <summary>(ROADSALL) a junction together with its slip roads (JunctionOutline.SurveyPatch8.cs).</summary>
+            public bool slip;
+            /// <summary>Its slip roads themselves (CityMeshes.SpSlipEdges), of the roads inside.</summary>
+            public HashSet<int> slipEdges;
             /// <summary>THE LANE CHECK (JunctionOutline.LaneCheck): the rule's ribbons (lanes, paint, traffic) that stand
             /// off the measured pavement inside the junction - the measure moved the kerb, not the lanes (one line an edge).</summary>
             public List<string> laneConflicts = new List<string>();
@@ -40,6 +44,8 @@ namespace PSXRacing.City
             /// <summary>(ROADS-2) Solved by RULE (CityMeshes.JoSolveAll: a T or a plain crossing), not from hand measures:
             /// its stop lines, crosswalks and signals stay the rule's; its corner walks come from its own ring.</summary>
             public bool rule;
+            /// <summary>(PATCH-1) A SURVEY PATCH (PSX_CITY_SURVEYPATCH): the surveyed pavement is the outline (rule is set too).</summary>
+            public bool survey; public int surveyKind = -1;
             public bool Solved => res != null && res.refused == null;
             public Vector2 min, max;   // the outline's box, about origin
         }
@@ -389,6 +395,7 @@ namespace PSXRacing.City
             var t = H.TangentAt(sH); var left = new Vector2(-t.y, t.x); var hp = H.PointAt(sH);
             LineModel.Extents(H, sH, out float eM, out float eP);
             bool onLeft = Vector2.Dot(own - hp, left) > 0f;
+            if (H.plan != null) LineModel.ExtentsBefore(H, sH, out eM, out eP);   // (LANES-4) the lanes' own frame: a planned shoulder is wider than the rule's
             var bay = hp + left * (onLeft ? eP - H.shl - 0.5f * RoadProfiles.LaneM : -(eM - H.shr - 0.5f * RoadProfiles.LaneM));
             p = Vector2.Lerp(own, bay, Mathf.SmoothStep(0f, 1f, (d - from) / BayBlendM));
             return true;

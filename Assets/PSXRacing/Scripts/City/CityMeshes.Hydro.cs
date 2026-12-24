@@ -506,7 +506,7 @@ namespace PSXRacing.City
                 Vector2 a = e.pts[si], d = e.pts[si + 1] - a;
                 float L2 = d.sqrMagnitude;
                 float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
-                if (Vector2.Distance(p, a + d * t) > e.width * 0.5f + pad) continue;
+                if (Vector2.Distance(p, a + d * t) > e.PaveHalf + pad) continue;
                 if (e.ElevatedAt(e.s[si] + Mathf.Sqrt(L2) * t)) continue;
                 return true;
             }

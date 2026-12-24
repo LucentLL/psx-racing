@@ -1169,7 +1169,16 @@ namespace PSXRacing.EditorTools
         /// already there. Rewriting two textures unconditionally costs a
         /// reimport on every build, and reimporting a texture invalidates every
         /// material pointing at it.</summary>
+        static bool toolTake; static Texture2D toolTex;
+        /// <summary>Tools: a road profile's texture as the scene build will paint it, without writing it (a profile the committed art has no picture of yet).</summary>
+        internal static Texture2D ToolProfileTex(int profile, CityMeshes.Surface surf) { toolTake = true; toolTex = null; try { DrawProfileTex(RoadProfiles.All[profile], surf); } finally { toolTake = false; } return toolTex; }
         static void WriteTexture(string path, int w, int h, Func<int, int, Color32> shade)
+        {
+            if (!toolTake) { WriteTextureFile(path, w, h, shade); return; }
+            var px = new Color32[w * h]; for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) px[y * w + x] = shade(x, y);   // (MEDIANS-1222) a console tool wants the picture, not the file
+            toolTex = new Texture2D(w, h, TextureFormat.RGBA32, false); toolTex.SetPixels32(px); toolTex.Apply();
+        }
+        static void WriteTextureFile(string path, int w, int h, Func<int, int, Color32> shade)
         {
             var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
             var px = new Color32[w * h];

@@ -91,6 +91,9 @@ namespace PSXRacing.City
             /// own lines are drawn (<see cref="LineModel.LayoutOf(Edge)"/>).</summary>
             public bool hasLset;
             public byte lsNF, lsNB, lsCentre, lsFlags, lsSub, lsBike;
+            /// <summary>(LANES-5) the centre lane (lsCentre 2) is a PAINTED MEDIAN: one solid yellow line each side and yellow
+            /// diagonals between them, no arrows. Set only by the lane plan (PSX_CITY_SURVEYLANES), from a photograph.</summary>
+            public bool lsHatch;
             public ushort lsTurnOnly;
 
             public Vector2[] pts;    // plan polyline, metres
@@ -188,7 +191,21 @@ namespace PSXRacing.City
             /// <summary>The furthest the ribbon reaches off its OSM line on
             /// either side: the clearance bound for placement that does not
             /// care which side.</summary>
-            public float HalfMax => lmPlus == 0f && lmMinus == 0f ? width * 0.5f : Mathf.Max(lmPlus, lmMinus);
+            public float HalfMax => plan != null ? plan.max : lmPlus == 0f && lmMinus == 0f ? width * 0.5f : Mathf.Max(lmPlus, lmMinus);
+            /// <summary>(LANES-4, PSX_CITY_SURVEYLANES) THE PLANNED PAVEMENT (CityMeshes.SurveyLanes.cs): where the lane plan
+            /// puts this edge's two pavement edges and its lanes, along its length. Null: the rule's edges (the switch off, or
+            /// an edge the survey does not cover). Every builder beside a road asks one of these, never the rule's width:
+            /// <see cref="PaveEdgeM"/> / LineModel.Extents at an arc, <see cref="HalfMax"/> the furthest reach,
+            /// <see cref="PaveHalf"/> for a reader of the ribbon's half width.</summary>
+            public CityMeshes.EdgePlan plan;
+            /// <summary>The ribbon's half width as a clearance: the plan's furthest edge on a planned edge, else half the
+            /// rule's width (exactly the value its readers had).</summary>
+            public float PaveHalf => plan != null ? plan.max : width * 0.5f;
+            /// <summary>(LANES-4, 12-22) the same at one place: the plan's edge AT arc s, or where the road meets a node. A width read
+            /// for one crossing or one junction must be the width there, not the widest the road is anywhere along itself: a side street
+            /// was held level across a major road's widest place and had to make its whole curve in what was left.</summary>
+            public float PaveHalfAt(float s) => plan != null ? Mathf.Max(plan.P(s), plan.M(s)) : width * 0.5f;
+            public float HalfAtNode(int node) => plan != null ? Mathf.Max(plan.AtEnd(a == node, true), plan.AtEnd(a == node, false)) : HalfMax;
 
             /// <summary>Which side of segment <paramref name="seg"/> a plan
             /// point is on: +1 right of the points' direction, -1 left.</summary>
@@ -503,8 +520,13 @@ namespace PSXRacing.City
             /// <summary>A lot made of an OSM parking aisle alone (no lot polygon
             /// within reach): paved, no stalls.</summary>
             public bool aisleOnly;
+            /// <summary>(DRIVES-1221, PSX_CITY_SURVEYLOTS) 0 the game's own; 1 the county's surveyed commercial paving
+            /// (the lots' asphalt), 2 a surveyed driveway (the ground's pavement concrete).</summary>
+            public byte survey;
         }
         public Lot[] lots;
+        /// <summary>(DRIVES-1221) The survey's paving polygons are <see cref="lots"/> from here on; -1 none.</summary>
+        public int surveyLotsFrom = -1;
         /// <summary>Roads pass L8 (section LENT): a lot's entrance - the street
         /// edge, the arc position, the side (+1 left of a->b) and half width.</summary>
         public struct LotEntrance { public int edge; public float s; public sbyte side; public float half; }
@@ -1065,7 +1087,10 @@ namespace PSXRacing.City
                 // round D (12-08, PSX_CITY_JOINTFIX): a one-way chain's short lane-count dips and bumps taken out
                 // (LineModel.Joints.cs) before the line model reads the offsets
                 LineModel.ApplyJointFit(map, taprOff);
+                // (LANES-1, PSX_CITY_SURVEYLANES=1) the lane plan's lane drops (CityMeshes.SurveyLanes.cs)
+                if (CityMeshes.SurveyLanesOn) CityMeshes.SurveyLanesParse(map, taprOff);   // (ROADSALL: the one switch, so a changed default turns both halves)
                 LineModel.Init(map, taprOff);
+                if (CityMeshes.SurveyLanesOn) CityMeshes.SurveyPlanEdges(map);   // (LANES-4) the planned pavement edges, before anything reads a width
                 // roads pass L8: the turning circles, the parking lots, their entrances
                 if (Has("TURN"))
                 {
@@ -1231,6 +1256,8 @@ namespace PSXRacing.City
             Debug.Log($"[City] parsed in {LastParseMs:0} ms, elevation solved in {clock.ElapsedMilliseconds} ms ({CityElevation.SeatedStationCount} ramp stations seated on their mainlines, found in {CityElevation.SeatPrepMs} ms); twin decks: {DeckPairs.LastReport}; {CityElevation.TwinHoldReport}");
             // (lot entrances, 11-15) every lot a way in: the data's entrances paved through to their lots, the rest derived
             CityMeshes.InstallLotEntrances(map);
+            // (DRIVES-1221, PSX_CITY_SURVEYLOTS=1) the county's surveyed driveways and commercial paving join the lots
+            CityMeshes.InstallSurveyLots(map);
             return map;
         }
 

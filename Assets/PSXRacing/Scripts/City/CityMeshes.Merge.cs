@@ -116,6 +116,8 @@ namespace PSXRacing.City
         const float ZoneMaxDeg = 35f;
         /// <summary>The first few branch ends each reason turned away (e/node).</summary>
         public static readonly Dictionary<string, string> ZoneRejectAt = new Dictionary<string, string>();
+        /// <summary>(tools) every refusal, edge by edge; null: not kept.</summary>
+        public static List<(int edge, int node, string why)> ZoneRejectAll;
         static int rejectEdge, rejectNode;
         /// <summary>Editor trace (c7roads): branch edges whose zone decisions are written to ZoneTrace.</summary>
         public static HashSet<int> ZoneTraceEdges;
@@ -124,7 +126,7 @@ namespace PSXRacing.City
         {
             if (ZoneTraceEdges != null && ZoneTraceEdges.Contains(rejectEdge)) ZoneTrace.Append($"zone e{rejectEdge}/n{rejectNode}: {why}\n");
             if (!countRejects) return;
-            ZoneRejects.TryGetValue(why, out int n); ZoneRejects[why] = n + 1;
+            ZoneRejects.TryGetValue(why, out int n); ZoneRejects[why] = n + 1; ZoneRejectAll?.Add((rejectEdge, rejectNode, why));
             if (n < 3) { ZoneRejectAt.TryGetValue(why, out var at); ZoneRejectAt[why] = (at == null ? "" : at + " ") + $"e{rejectEdge}/n{rejectNode}"; }
         }
 

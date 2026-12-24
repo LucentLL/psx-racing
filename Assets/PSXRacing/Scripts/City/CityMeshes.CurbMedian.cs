@@ -139,6 +139,7 @@ namespace PSXRacing.City
 
         static bool CurbMedianSkipped(CityMap.Edge e)
         {
+            if (MedianSolidOn) return false;   // (MEDIANS-1222: the island is closed there too, its kerb half a metre back from the lane: MsKeepBack)
             var m = CityMap.Get();
             return m != null && m.graphHash == CurbMedianGraph && CurbMedianSkipEdges.Contains(e.index);
         }
@@ -219,6 +220,7 @@ namespace PSXRacing.City
                 bool tr = CurbMedianTrace != null;
                 if (DotNoseOn && (S.s <= dotA2 || S.s >= dotB2)) DotPaveSection(map, trims, e, k, ed, new Vector2(wx, wz), S.Out(side), S.s <= dotA + DotNoseRoundM || S.s >= dotB - DotNoseRoundM);   // DOT-3: the gap to the twin is the junction's asphalt up to the bar
                 if (S.s < sFrom || S.s > sTo) { if (tr) CmWhy(e, S.s, "split set-back"); continue; }
+                if (MedianSolidOn && (MsOwns(e, S.s) || MsLeaves(e, S.s))) { if (tr) CmWhy(e, S.s, "the median pass lays it"); continue; }   // (MEDIANS-1222) a leftover end cap stood in the land before a bridge (n369)
                 if (k > 0 && !WalkableSpan(k, side)) { if (tr) CmWhy(e, S.s, "span not a plain verge: " + SpanWhy(k, side)); continue; }
                 if (k + 1 < n && !WalkableSpan(k + 1, side)) { if (tr) CmWhy(e, S.s, "next span not a plain verge: " + SpanWhy(k + 1, side)); continue; }
                 var pw = new Vector2(wx, wz);
@@ -300,6 +302,7 @@ namespace PSXRacing.City
                 cmH[k] = LineModel.Smooth(d / KerbEndRampM);   // (c7roads tried full height to a closed end: the roadside audit found a face in the body box's way; kept the ramp)
                 // the curb fades out where the median widens past CurbMedianMaxM
                 // (and in where it narrows): the change half way between
+                if (MedianSolidOn && cmK[k] < 0.5f) { cmC[k] = 0f; continue; }   // (MEDIANS-1222) the solid beside it comes down to grade itself
                 if (dc < float.MaxValue) cmC[k] = cmK[k] > 0.5f ? 0.5f + 0.5f * LineModel.Smooth(dc / KerbEndRampM) : 0.5f - 0.5f * LineModel.Smooth(dc / KerbEndRampM);
             }
             // the median dress: each section's top (concrete, a planted bed, grass)

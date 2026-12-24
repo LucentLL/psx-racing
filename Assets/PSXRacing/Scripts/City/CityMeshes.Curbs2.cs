@@ -265,7 +265,7 @@ namespace PSXRacing.City
         public static bool CurbNoEdgeOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CURBNOEDGE") != "0";
         static sbyte[] noEdgeCache; static CityMap noEdgeMap;
         /// <summary>Bit 1: no left-of-travel edge line (LineModel.KEdgeP); bit 2: no right one (KEdgeM).</summary>
-        static int CurbNoEdgeLines(CityMap.Edge e)
+        public static int CurbNoEdgeLines(CityMap.Edge e)
         {
             if (!Curbs2On || !CurbNoEdgeOn || e == null) return 0;
             var map = CityMap.Get();
@@ -279,6 +279,7 @@ namespace PSXRacing.City
                 if (RoadView(() => WalkSide(map, e, 1))) f |= 1;    // (truth-1220) the paint never follows PSX_CITY_SURVEYWALKS
                 if (RoadView(() => WalkSide(map, e, -1))) f |= 2;
                 if (Curbs3On && f == 0 && !CityHouses.BoundTo(map)) return 0;   // (curbs 3) not known before a tile build binds the buildings
+                if (SurveyLanesOn) f &= ~SurveyKeepEdge(e);   // (LANES-2) a surveyed parking / bike lane keeps its edge line
                 c = (sbyte)(f + 1);
             }
             return LfNoEdge(map, e, c - 1);   // (LINEFIX-1221) a road the walk plan builds with no curb keeps its edge lines
@@ -422,11 +423,11 @@ namespace PSXRacing.City
         /// <summary>The pan stops this far before the ribbon's end at a junction.</summary>
         /// (round 2: 0.5 m - the pan runs on round the corner's return, Cs2CornerPan; round 1 / PSX_CITY_CORNERPAN=0: 4 m)
         static float PanJunctionClearM => CornerPanOn ? 0.5f : 4f;
-        static bool Cs2PanClearOfJunction(CityMap map, CityMap.Edge e, float s)
+        static bool Cs2PanClearOfJunction(CityMap map, CityMap.Edge e, float s, int side = 0)
         {
             if (sections.Count < 2) return true;
-            if (map.nodeEdges[e.a].Count >= 3 && s - sections[0].s < PanJunctionClearM) return false;
-            if (map.nodeEdges[e.b].Count >= 3 && sections[sections.Count - 1].s - s < PanJunctionClearM) return false;
+            if (map.nodeEdges[e.a].Count >= 3 && s - sections[0].s < PanJunctionClearM && !(PanChainNow && (PanPatchAt(e.a) || (side != 0 && (SpWalkRunsOn(map, e, e.a, side) || PanWalkOn(map, e, e.a, side)))))) return false;   // (the walk runs on past the node: so does its pan)
+            if (map.nodeEdges[e.b].Count >= 3 && sections[sections.Count - 1].s - s < PanJunctionClearM && !(PanChainNow && (PanPatchAt(e.b) || (side != 0 && (SpWalkRunsOn(map, e, e.b, side) || PanWalkOn(map, e, e.b, side)))))) return false;
             return true;
         }
         /// <summary>The 0.6 m concrete pan on the road's outer edge under a walk
@@ -436,10 +437,11 @@ namespace PSXRacing.City
         static void Cs2Gutter(int i, Vector3 pA, Vector3 pB, Vector2 oA, Vector2 oB, float uA, float uB, float rA, float rB)
         {
             if (rA > 0.5f && rB > 0.5f) return;
-            if (i < 1 || i >= sections.Count) return;
+            if (i < 1 || i >= sections.Count) return; if (MsKerbless(pA, pB, oA, oB)) return;
             // a section skewed across its edge (a junction mouth's turn) would lay the pan across the road
             var run = new Vector2(pB.x - pA.x, pB.z - pA.z);
-            if (run.sqrMagnitude < 1e-4f || Mathf.Abs(Vector2.Dot(run.normalized, oA)) > 0.35f || Mathf.Abs(Vector2.Dot(run.normalized, oB)) > 0.35f) return;
+            if (run.sqrMagnitude < 1e-4f || Mathf.Abs(Vector2.Dot(run.normalized, oA)) > 0.35f || Mathf.Abs(Vector2.Dot(run.normalized, oB)) > 0.35f) { if (PanTell != null) PanTell($"no pan, piece askew at {pA.x + tileOrigin.x:0.00},{pA.z + tileOrigin.z:0.00} to {pB.x + tileOrigin.x:0.00},{pB.z + tileOrigin.z:0.00}, out {oA.x:0.00},{oA.y:0.00} / {oB.x:0.00},{oB.y:0.00}"); return; }
+            if (PanChainNow) { if (!(RsMaskOn && RsMasked(0.5f * (pA + pB)) && RsMasked(pA) && RsMasked(pB))) PanAdd(pA, pB, oA, oB, false, panCa, panCb); return; }   // (ROADSALL) one pan along the kerb: CityMeshes.PanChain.cs
             var A = sections[i - 1]; var B = sections[i];
             Vector3 iA = pA - new Vector3(oA.x, 0f, oA.y) * CurbGutterM, iB = pB - new Vector3(oB.x, 0f, oB.y) * CurbGutterM;
             iA.y = RoadYIn(A, B, iA) + GutterLiftM; iB.y = RoadYIn(A, B, iB) + GutterLiftM;
@@ -461,14 +463,16 @@ namespace PSXRacing.City
         /// </summary>
         static void Cs2CornerPan(Vector3 a, Vector3 b, Vector2 oa, Vector2 ob, float u0, float u1, float cr)
         {
+            if (cs2Granite && PanChainNow && Curbs2On && cr <= 0.5f) { panNo.Add(new Vector2(a.x, a.z)); panNo.Add(new Vector2(b.x, b.z)); }   // (ROADSALL) a corner without a pan: the side street's runs out before it (n10960, a blunt end)
             if (!Curbs2On || !CornerPanOn || cr > 0.5f || cs2Granite) return;
             float len = Vector2.Distance(new Vector2(a.x, a.z), new Vector2(b.x, b.z));
-            if (len < 0.02f) return;
+            if (len < 0.02f || MsKerbless(a, b, oa, ob)) return;
             // (cityinteg 2026-11-11) laid after the closing pass, on the junction's drawn surface
             // (Cs2EmitCornerPans): at the ring point's height the plate's inner edge sat level with
             // or under a fan rising toward its crown, and the flicker finder counted the tie
             // (junction asphalt | structure 0 -> 106 px, S Tryon). PSX_CITY_PANSEAT=0: as laid.
-            if (PanSeatOn) { cs2CornerPans.Add((a, b, oa, ob, u0, u1)); Curbs2Stats.gutterM += len; Curbs2Stats.cornerPanM += len; return; }
+            if (PanChainNow) { PanAdd(a, b, oa, ob, true, false, false); Curbs2Stats.gutterM += len; Curbs2Stats.cornerPanM += len; return; }
+            if (PanSeatOn) { cs2PanOwn.Add(rsOwn); cs2CornerPans.Add((a, b, oa, ob, u0, u1)); Curbs2Stats.gutterM += len; Curbs2Stats.cornerPanM += len; return; }
             Vector3 ia = a - new Vector3(oa.x, 0f, oa.y) * CurbGutterM, ib = b - new Vector3(ob.x, 0f, ob.y) * CurbGutterM;
             ia.y = a.y + GutterLiftM; ib.y = b.y + GutterLiftM;
             Vector3 fa = a, fb = b; fa.y += GutterLiftM; fb.y += GutterLiftM;
@@ -482,9 +486,13 @@ namespace PSXRacing.City
         static readonly List<(Vector3 a, Vector3 b, Vector2 oa, Vector2 ob, float u0, float u1)> cs2CornerPans = new List<(Vector3, Vector3, Vector2, Vector2, float, float)>(64);
 
         /// <summary>The corner pans of this tile, each corner on the highest drawn road
-        /// surface within -10..+20 cm of its ring height (CityMeshes.Skirts roadGrid), GutterLiftM over it.</summary>
+        /// surface within -10..+20 cm of its ring height (CityMeshes.Skirts roadGrid), GutterLiftM over it.
+        static readonly List<bool> cs2PanOwn = new List<bool>(64);   // (PATCH-7) per corner pan: laid by a solved junction's own corner (its pan lies ON its pavement: not masked)
+        /// (ROADSALL, with a survey patch plan) a long pan in pieces, each on the pavement under it: one 30 m plate dipped under it and left a loose triangle in the road (n1403).</summary>
         static void Cs2EmitCornerPans()
         {
+            if (PanChainNow) { PanEmit(); return; }
+            int panI = 0;
             Vector3 Seat(Vector3 p)
             {
                 float y = roadGrid.Between(p.x, p.z, p.y - 0.10f, p.y + 0.20f);   // (the height: any=true returns hi)
@@ -492,14 +500,34 @@ namespace PSXRacing.City
                 p.y += GutterLiftM;
                 return p;
             }
+            // (ROADSALL) the plate's two edges at (a, i) so that it stands over the pavement across its whole width: at the kerb's foot the grid often finds no
+            // pavement (the ring point stands on the edge itself), and the outer half lay under the asphalt: a loose strip half a metre off the kerb (n1403)
+            void SeatPlate(ref Vector3 pa, ref Vector3 pi)
+            {
+                Vector3 a0 = pa, i0 = pi; pa = Seat(pa); pi = Seat(pi); float up = 0f;
+                for (float t = 0.05f; t < 0.99f; t += 0.225f) { var m = Vector3.Lerp(a0, i0, t); float y = roadGrid.Between(m.x, m.z, m.y - 0.10f, m.y + 0.20f); if (y > float.NegativeInfinity) up = Mathf.Max(up, y + GutterLiftM - Mathf.Lerp(pa.y, pi.y, t)); }
+                pa.y += Mathf.Min(up, 0.03f); if (up > 0f) { float yi = pi.y; for (float t = 0.05f; t < 0.99f; t += 0.225f) { var m = Vector3.Lerp(a0, i0, t); float y = roadGrid.Between(m.x, m.z, m.y - 0.10f, m.y + 0.20f); if (y > float.NegativeInfinity) yi = Mathf.Max(yi, (y + GutterLiftM - pa.y * (1f - t)) / t); } pi.y = Mathf.Min(yi, pi.y + 0.004f); }
+            }
             foreach (var (a, b, oa, ob, u0, u1) in cs2CornerPans)
             {
                 Vector3 ia = a - new Vector3(oa.x, 0f, oa.y) * CurbGutterM, ib = b - new Vector3(ob.x, 0f, ob.y) * CurbGutterM;
-                var pb = PanBand;
+                var pb = PanBand; bool own0 = rsOwn; rsOwn = panI < cs2PanOwn.Count && cs2PanOwn[panI]; panI++;
+                if (SurveyPatchOn && SpVergeMateOn && (b - a).magnitude > 2.5f)
+                {
+                    int np = Mathf.CeilToInt((b - a).magnitude / 2f); var ya = new float[np + 1]; var yi = new float[np + 1]; for (int q = 0; q <= np; q++) { var sa = Vector3.Lerp(a, b, q / (float)np); var si = Vector3.Lerp(ia, ib, q / (float)np); SeatPlate(ref sa, ref si); ya[q] = sa.y; yi[q] = si.y; }
+                    Vector3 At(Vector3 p, Vector3 z, float t, float y) { var r = Vector3.Lerp(p, z, t); r.y = y; return r; }
+                    for (int q = 0, q1; q < np; q = q1)
+                    {
+                        // as long a piece as lies on the pavement to 2 mm
+                        for (q1 = q + 1; q1 < np; q1++) { bool ok = true; for (int z = q + 1; z <= q1 && ok; z++) { float w = (z - q) / (q1 + 1f - q); ok = Mathf.Abs(Mathf.Lerp(ya[q], ya[q1 + 1], w) - ya[z]) < 0.002f && Mathf.Abs(Mathf.Lerp(yi[q], yi[q1 + 1], w) - yi[z]) < 0.002f; } if (!ok) break; }
+                        float t0 = q / (float)np, t1 = q1 / (float)np, w0 = Mathf.Lerp(u0, u1, t0) * WalkTexM / 8f, w1 = Mathf.Lerp(u0, u1, t1) * WalkTexM / 8f; structBucket.Up(At(a, b, t0, ya[q]), At(ia, ib, t0, yi[q]), At(ia, ib, t1, yi[q1]), At(a, b, t1, ya[q1]), new Vector2(w0, pb.y), new Vector2(w0, pb.yMax), new Vector2(w1, pb.yMax), new Vector2(w1, pb.y)); }
+                    rsOwn = own0; continue;
+                }
                 structBucket.Up(Seat(a), Seat(ia), Seat(ib), Seat(b),
                     new Vector2(u0 * WalkTexM / 8f, pb.y), new Vector2(u0 * WalkTexM / 8f, pb.yMax), new Vector2(u1 * WalkTexM / 8f, pb.yMax), new Vector2(u1 * WalkTexM / 8f, pb.y));
+                rsOwn = own0;
             }
-            cs2CornerPans.Clear();
+            cs2CornerPans.Clear(); cs2PanOwn.Clear();
         }
         /// <summary>(round 2) Lids and grates in the road's tone range: the collar a dark
         /// patched ring (was the under band's light grey, which read as a white ring),
@@ -582,7 +610,8 @@ namespace PSXRacing.City
                 if (map.nodeEdges[e.a].Count >= 3 && !RolledNode(map, e.a)) offA = clear;
                 if (map.nodeEdges[e.b].Count >= 3 && !RolledNode(map, e.b)) offB = clear;
             }
-            float s0 = trims.atA[e.index] + offA, s1 = e.length - trims.atB[e.index] - offB;
+            // (PATCH-3) not inside a survey patch: its kerb is the patch's own (n13029's inlet stood in the lane at the old kerb line)
+            float s0 = Mathf.Max(trims.atA[e.index], SpRowAt(e, e.a)) + offA, s1 = e.length - Mathf.Max(trims.atB[e.index], SpRowAt(e, e.b)) - offB;
             if (s1 - s0 < 2f) return;
             // sags of the drawn profile (the real heights)
             for (float s = s0 + 10f; s <= s1 - 10f; s += 5f)

@@ -54,6 +54,8 @@ namespace PSXRacing.City
             public float half, uR, uL;
             public int slot;
             public float x0, z0, x1, z1;
+            public int armA = -1, armB = -1;   // (PATCH-5) the edge(s) whose line this is (-3: a patch's outline edge line)
+            public string traced; public float tracedOn;   // (tools: SpMarkTrace)
         }
         static readonly List<ThroughStrip> throughStrips = new List<ThroughStrip>(8);
         static readonly Stack<ThroughStrip> throughPool = new Stack<ThroughStrip>();
@@ -70,7 +72,7 @@ namespace PSXRacing.City
         {
             foreach (var s in throughStrips)
             {
-                s.c.Clear(); s.n.Clear(); s.v.Clear(); s.paint.Clear();
+                s.c.Clear(); s.n.Clear(); s.v.Clear(); s.paint.Clear(); s.armA = s.armB = -1;
                 throughPool.Push(s);
             }
             throughStrips.Clear();
@@ -95,6 +97,7 @@ namespace PSXRacing.City
             // leftover item 3: a junction where a road crosses another at a skew
             // carries its main road's lines across (CrossingLines)
             if (!count && CrossingsOn && CrossingFan(trims, n)) return CrossingLines(map, trims, n, origin);
+            if (!count && BarLines(map, trims, n, origin)) return true;   // (MEDIANS-1222) a signal's: its arms' own lines, on to their stop bars
             if (trims.ClusterOfNode(n) != null) { if (count) ThroughStats.skipCluster++; return false; }
             var list = map.nodeEdges[n];
             if (list.Count < 3 || list.Count > 4) return false;
@@ -122,6 +125,8 @@ namespace PSXRacing.City
                 if (s.a == s.b) continue;
                 if (s.roundabout) { if (count) ThroughStats.skipRoundabout++; return false; }
                 var ds = OutDir(s, n);
+                // (ROADSALL, 12-23) a slip road at a slant on one side of a one-way road: the road's own lines run on past it, all but the edge line on that side
+                if (SpAwayOn && SurveyPatchOn && s.link && A.oneway && B.oneway && list.Count == 3) { var q9 = s.PointAt(s.a == n ? Mathf.Min(15f, s.length) : Mathf.Max(0f, s.length - 15f)) - map.nodes[n]; float x9 = travel.x * q9.y - travel.y * q9.x; if (Mathf.Abs(x9) > 1f) { if (x9 > 0f) sideLeft = true; else sideRight = true; SpAwayThrough++; continue; } }
                 if (Mathf.Abs(Vector2.Dot(ds, dA)) > 0.5f || Mathf.Abs(Vector2.Dot(ds, OutDir(B, n))) > 0.5f) { if (count) ThroughStats.skipAngle++; return false; }
                 if (s.cls > thrCls) { if (count) ThroughStats.skipRank++; return false; }
                 if (travel.x * ds.y - travel.y * ds.x > 0f) sideLeft = true; else sideRight = true;
@@ -161,6 +166,14 @@ namespace PSXRacing.City
             var tA = A.TangentAt(sA) * sgnA; var tB = B.TangentAt(sB) * sgnB;
             int slot = (int)SlotOf(A.profile, SurfaceOf(A, false));
             float PH = layA.half;
+            // (LANES-4) a planned road's lanes may still be moving over on their taper across the mouth: the same lines, compared with
+            // that sideways move taken out (they were taken for other lines and the road lost its paint past the side street)
+            float slSwing = 0f;
+            if (A.plan != null || B.plan != null)
+            {
+                float swA = LineModel.ShiftAt(A, sA) * (sgnA > 0f ? 1f : -1f), swB = LineModel.ShiftAt(B, sB) * (sgnB > 0f ? 1f : -1f);
+                if (Mathf.Abs(swA - swB) <= Mathf.Max(0.3f, Vector2.Distance(pA, pB) / 10f)) slSwing = swA - swB;
+            }
             tpUsedB.Clear();
             int drawn = 0;
             foreach (var la in tpLinesA)
@@ -189,7 +202,8 @@ namespace PSXRacing.City
                     bool edgeB = kb == LineModel.KEdgeP || kb == LineModel.KEdgeM;
                     if (edgeA != edgeB || (!edgeA && ka != kb)) continue;
                     float leftB = sgnB > 0f ? lb.lat : -lb.lat;
-                    float d = float.IsNaN(expB) ? Mathf.Abs(leftA - leftB) : Mathf.Abs(expB - lb.lat);
+                    float d = float.IsNaN(expB) ? Mathf.Abs(leftA - leftB - slSwing) : Mathf.Abs(expB - lb.lat);
+                    if (edgeA && SpAwayOn && SurveyPatchOn && A.oneway && B.oneway && (A.plan != null || B.plan != null)) d *= 0.4f;   // (ROADSALL) a planned road's edge line may stand up to 0.75 m over past the joint: one line, eased
                     if (d < bestD) { bestD = d; match = j; }
                 }
                 if (match < 0) continue;
@@ -209,6 +223,7 @@ namespace PSXRacing.City
                 // ends as a synth line is (the texture's dash is the first quarter of each repeat, as a synth line's)
                 bool dashCut = synth || (JOutlineOn && (ka == LineModel.KWhiteDash || ka == LineModel.KYellowDash));
                 bool bend = Vector2.Dot(tA.normalized, tB.normalized) < Mathf.Cos(5f * Mathf.Deg2Rad);
+                if (!bend && SpAwayOn && SurveyPatchOn && (A.plan != null || B.plan != null)) bend = Vector2.Dot((P1 - P0) / chord, tA.normalized) < Mathf.Cos(2f * Mathf.Deg2Rad);   // (ROADSALL) moving over: eased, no kink at either end
                 // the samples, plus a synth line's dash ends
                 // a straight line is one quad (cut into the fan once); a bend every 2 m
                 int segs = gaps != null ? Mathf.Max(2, Mathf.CeilToInt(chord / 1.5f)) : bend ? Mathf.Max(2, Mathf.CeilToInt(chord / 2f)) : 1;
@@ -295,6 +310,15 @@ namespace PSXRacing.City
                 if (count) { ThroughStats.lines++; ThroughStats.metres += arcAcc; }
             }
             return drawn;
+        }
+        /// <summary>(tools) Which rule kept the through lines of a node back.</summary>
+        public static string ThroughWhy(CityMap map, Trims trims, int n)
+        {
+            trims = SurfaceTrims(map, trims); trims = trims.control ?? trims; var fs = typeof(ThroughStats).GetFields(); var was = new object[fs.Length]; for (int i = 0; i < fs.Length; i++) was[i] = fs[i].GetValue(null);
+            bool any = ThroughLines(map, trims, n, Vector3.zero, true); var sb = new System.Text.StringBuilder($"patch {trims.patch[n]} cluster {trims.ClusterOfNode(n) != null} drawn {any} strips {throughStrips.Count}:");
+            for (int i = 0; i < fs.Length; i++) { var v = fs[i].GetValue(null); if (!v.Equals(was[i])) sb.Append($" {fs[i].Name} {was[i]}->{v}"); }
+            foreach (int ei in map.nodeEdges[n]) { var e = map.edges[ei]; sb.Append($"; e{ei} trim {trims.TrimAt(e, n):0.0} ctl {CitySignals.ControlAt(map, trims, n, ei, ei, out bool st)}{(st ? " stop" : "")}"); }
+            ReleaseStrips(); return sb.ToString();
         }
         static readonly List<float> tpU = new List<float>(48), tpArc = new List<float>(48);
 
@@ -870,7 +894,10 @@ namespace PSXRacing.City
                             ClipHalfPlane(cpB, L1, L0, true, cpA);
                             ClipHalfPlane(cpA, L0, R0, true, cpB);
                             if (cpB.Count >= 3 && PolyArea(cpB) > 1e-5f)
-                                EmitStripPiece(buckets[st.slot], cpB, st, qi, c0, c1);   // (road-surface stage 1: each strip in its own slot; a fan's strips share one)
+                            {
+                                if (cutWeld) weldPieces.Add(new WeldPiece { p = new List<Vector3>(cpB), bk = buckets[st.slot], st = st, qi = qi, c0 = c0, c1 = c1 });
+                                else EmitStripPiece(buckets[st.slot], cpB, st, qi, c0, c1);   // (road-surface stage 1: each strip in its own slot; a fan's strips share one)
+                            }
                             else if (cpB.Count < 3 || PolyArea(cpB) <= 1e-5f)
                             { cutNext.Add(piece); continue; }
                             // outside: what lies beyond each edge in turn
@@ -894,6 +921,7 @@ namespace PSXRacing.City
                     }
                 }
                 // what is left of the triangle: the fan's asphalt
+                if (cutWeld) { foreach (var piece in cutPieces) weldPieces.Add(new WeldPiece { p = new List<Vector3>(piece), bk = fanBk }); continue; }
                 foreach (var piece in cutPieces)
                 {
                     int v0 = fanBk.v.Count;
@@ -905,12 +933,105 @@ namespace PSXRacing.City
                     { int pt0_ = fanBk.t.Count; for (int k = 1; k + 1 < piece.Count; k++) { fanBk.t.Add(v0); fanBk.t.Add(v0 + k + 1); fanBk.t.Add(v0 + k); } ProvHook?.Invoke(fanBk, fanBk.t, pt0_); }
                 }
             }
+            if (cutWeld) { if (SpWeldOn && spWeldJs != null) SpWeldEmit(tm); else WeldEmit(tm); }   // (PATCH-7: one sheet, on the road ends' own points: JunctionOutline.SurveyWeld.cs)
             fanTriCount = (fanBk.t.Count - fanTriStart) / 3;
             if (stripBk != null && tm.tap != null && stripBk.v.Count > stripV0)
                 tm.tap.fans.Add(new RoadTap.Fan { slot = stripSlot, bucketV = stripV0, count = stripBk.v.Count - stripV0, node = node, mouths = 0,
                                                   triStart = stripT0, triCount = (stripBk.t.Count - stripT0) / 3 });
         }
 
+        /// <summary>(PATCH-2) WELDED CUT: a survey patch's sheet is cut at many paint strips; the pieces are gathered and every
+        /// piece takes, on each of its edges, the vertices of the pieces beside it that lie on that edge (no T-junction: no
+        /// hairline crack and no census seam), then is drawn as a fan from its centre. Off (the old fans): as before.</summary>
+        internal static bool cutWeld;
+        sealed class WeldPiece { public List<Vector3> p; public Bucket bk; public ThroughStrip st; public int qi; public Vector2 c0, c1; }
+        static readonly List<WeldPiece> weldPieces = new List<WeldPiece>(256);
+        public static int WeldInserted;
+        static void WeldEmit(TileMeshes tm)
+        {
+            const float Cell = 1f, Eps = 0.001f;
+            var grid = new Dictionary<long, List<Vector3>>();
+            long Key(int i, int j) => ((long)i << 32) ^ (uint)j;
+            var seen = new HashSet<long>();
+            foreach (var wp in weldPieces)
+                foreach (var v in wp.p)
+                {
+                    long vk = ((long)Mathf.RoundToInt(v.x * 1000f) << 32) ^ (uint)Mathf.RoundToInt(v.z * 1000f);
+                    if (!seen.Add(vk)) continue;
+                    long k = Key(Mathf.FloorToInt(v.x / Cell), Mathf.FloorToInt(v.z / Cell));
+                    if (!grid.TryGetValue(k, out var l)) grid[k] = l = new List<Vector3>(4);
+                    l.Add(v);
+                }
+            var onEdge = new List<(float t, Vector3 v)>(8);
+            foreach (var wp in weldPieces)
+            {
+                var src = wp.p; var o = new List<Vector3>(src.Count + 4);
+                for (int i = 0; i < src.Count; i++)
+                {
+                    var a = src[i]; var b = src[(i + 1) % src.Count]; o.Add(a);
+                    var ab = new Vector2(b.x - a.x, b.z - a.z); float l2 = ab.sqrMagnitude; if (l2 < 1e-8f) continue;
+                    onEdge.Clear();
+                    int i0 = Mathf.FloorToInt((Mathf.Min(a.x, b.x) - Eps) / Cell), i1 = Mathf.FloorToInt((Mathf.Max(a.x, b.x) + Eps) / Cell);
+                    int j0 = Mathf.FloorToInt((Mathf.Min(a.z, b.z) - Eps) / Cell), j1 = Mathf.FloorToInt((Mathf.Max(a.z, b.z) + Eps) / Cell);
+                    for (int gi = i0; gi <= i1; gi++)
+                        for (int gj = j0; gj <= j1; gj++)
+                        {
+                            if (!grid.TryGetValue(Key(gi, gj), out var l)) continue;
+                            foreach (var v in l)
+                            {
+                                var av = new Vector2(v.x - a.x, v.z - a.z); float t = Vector2.Dot(av, ab) / l2;
+                                if (t <= 1e-4f || t >= 1f - 1e-4f) continue;
+                                if ((av - ab * t).sqrMagnitude > Eps * Eps) continue;
+                                onEdge.Add((t, new Vector3(v.x, Mathf.Lerp(a.y, b.y, t), v.z)));
+                            }
+                        }
+                    if (onEdge.Count == 0) continue;
+                    onEdge.Sort((p, q) => p.t.CompareTo(q.t));
+                    foreach (var e in onEdge) o.Add(e.v);
+                    WeldInserted += onEdge.Count;
+                }
+                var bk = wp.bk; int v0 = bk.v.Count; int t0 = bk.t.Count;
+                if (o.Count == src.Count)
+                {
+                    foreach (var p in o) { bk.v.Add(p); bk.uv.Add(WeldUV(tm, wp, p)); }
+                    for (int k = 1; k + 1 < o.Count; k++) { bk.t.Add(v0); bk.t.Add(v0 + k + 1); bk.t.Add(v0 + k); }
+                }
+                else if (wp.st != null)
+                {
+                    // (a paint strip: no centre vertex - a triangle across a dash end smears the dash; a fan from a corner whose
+                    // two edges took no inserted point, degenerate triangles left out)
+                    int m = o.Count, start = 0;
+                    for (int k = 0; k < m; k++) { bool orig(int q) => src.Contains(o[(q + m) % m]); if (orig(k) && orig(k - 1) && orig(k + 1)) { start = k; break; } }
+                    foreach (var p in o) { bk.v.Add(p); bk.uv.Add(WeldUV(tm, wp, p)); }
+                    for (int k = 1; k + 1 < m; k++)
+                    {
+                        int a = (start + k) % m, b2 = (start + k + 1) % m;
+                        var pa = o[start]; var pb = o[a]; var pc = o[b2];
+                        if (Mathf.Abs((pb.x - pa.x) * (pc.z - pa.z) - (pb.z - pa.z) * (pc.x - pa.x)) < 1e-7f) continue;
+                        bk.t.Add(v0 + start); bk.t.Add(v0 + b2); bk.t.Add(v0 + a);
+                    }
+                }
+                else
+                {
+                    var cen = Vector3.zero; foreach (var p in src) cen += p; cen /= src.Count;
+                    bk.v.Add(cen); bk.uv.Add(WeldUV(tm, wp, cen));
+                    foreach (var p in o) { bk.v.Add(p); bk.uv.Add(WeldUV(tm, wp, p)); }
+                    int m = o.Count;
+                    for (int k = 0; k < m; k++) { bk.t.Add(v0); bk.t.Add(v0 + 1 + (k + 1) % m); bk.t.Add(v0 + 1 + k); }
+                }
+                ProvHook?.Invoke(bk, bk.t, t0);
+            }
+            weldPieces.Clear();
+        }
+        static Vector2 WeldUV(TileMeshes tm, WeldPiece wp, Vector3 p)
+        {
+            if (wp.st == null) return new Vector2((p.x + tm.origin.x) / 12f, (p.z + tm.origin.z) / 12f);
+            var st = wp.st; var q = new Vector2(p.x, p.z); var seg = wp.c1 - wp.c0; float L2 = Mathf.Max(seg.sqrMagnitude, 1e-8f);
+            float t = Mathf.Clamp01(Vector2.Dot(q - wp.c0, seg) / L2); var cq = Vector2.Lerp(wp.c0, wp.c1, t);
+            var nn = Vector2.Lerp(st.n[wp.qi], st.n[wp.qi + 1], t); nn = nn.sqrMagnitude > 1e-8f ? nn.normalized : st.n[wp.qi];
+            float lat = Vector2.Dot(q - cq, nn); float f = Mathf.Clamp01((lat + st.half) / (2f * st.half));
+            return new Vector2(Mathf.Lerp(st.uR, st.uL, f), Mathf.Lerp(st.v[wp.qi], st.v[wp.qi + 1], t));
+        }
         /// <summary>One cut piece of a strip quad: U across the line's own
         /// texels by the lateral, V along it.</summary>
         static void EmitStripPiece(Bucket bk, List<Vector3> piece, ThroughStrip st, int qi, Vector2 c0, Vector2 c1)

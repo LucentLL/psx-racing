@@ -257,6 +257,12 @@ namespace PSXRacing.EditorTools
             }
         }
 
+        /// <summary>(LANES-4, 12-22) PSX_LG_SHORTCURVE=1: the "is it a vertical curve drawn in facets" test below wants 40 m of drawn
+        /// road on both sides and was SKIPPED nearer to a junction, so the same facet failed or passed by where the junction's trim
+        /// happened to end. With it the test is made on the longest chords there are (20 to 40 m). Default 0: the old reading.</summary>
+        static bool LgShortCurve => Environment.GetEnvironmentVariable("PSX_LG_SHORTCURVE") == "1";
+        static int lgGradeShort;
+
         /// <summary>STEP / grade break, on one chain: the change of grade at a
         /// point that no vertical curve carries. A vertical curve (drawn as
         /// facets) changes grade twice as much over twice the baseline, a break
@@ -281,7 +287,7 @@ namespace PSXRacing.EditorTools
                 }
                 acc += d;
             }
-            int n = ys.Count, last = -100;
+            int n = ys.Count, last = -100; bool shortCurve = LgShortCurve;
             for (int i = 20; i < n - 20; i++)
             {
                 float g10 = (ys[i + 10] - ys[i]) / 10f - (ys[i] - ys[i - 10]) / 10f, g20 = (ys[i + 20] - ys[i]) / 20f - (ys[i] - ys[i - 20]) / 20f;
@@ -297,6 +303,12 @@ namespace PSXRacing.EditorTools
                     float k2 = Mathf.Abs(2f * g20b - g40) * 100f;
                     if (k2 <= lim) { lgGradeFacets++; continue; }
                 }
+                else if (shortCurve)
+                {
+                    int b1 = Math.Min(20, Math.Min(i, n - 1 - i) / 2), b2 = 2 * b1;      // 10 .. 20 m, and twice that
+                    float gs = (ys[i + b1] - ys[i]) / b1 - (ys[i] - ys[i - b1]) / b1, gl = (ys[i + b2] - ys[i]) / b2 - (ys[i] - ys[i - b2]) / b2;
+                    if (Mathf.Abs(2f * gs - gl) * 100f <= lim) { lgGradeFacets++; lgGradeShort++; continue; }
+                }
                 // the local maximum
                 bool peak = true;
                 for (int q = Math.Max(20, i - 6); q <= Math.Min(n - 21, i + 6) && peak; q++)
@@ -307,8 +319,16 @@ namespace PSXRacing.EditorTools
                 }
                 if (!peak) continue;
                 last = i;
+                // (LANES-8) nearer than 40 m to a junction the facet test above was not made; the row says what the longest chords there are say
+                string near = "";
+                if (!shortCurve && !(i >= 40 && i <= n - 41))
+                {
+                    int b1 = Math.Min(20, Math.Min(i, n - 1 - i) / 2), b2 = 2 * b1;
+                    float gs = (ys[i + b1] - ys[i]) / b1 - (ys[i] - ys[i - b1]) / b1, gl = (ys[i + b2] - ys[i]) / b2 - (ys[i] - ys[i - b2]) / b2;
+                    near = Mathf.Abs(2f * gs - gl) * 100f <= lim ? $" [near a junction, not tested as a curve; over {b1} m chords it is one]" : $" [near a junction; a break over {b1} m chords too]";
+                }
                 lgFails.Add(new LgFail { cls = "STEP", sub = "grade break", edge = e.index, s = at[i].s, s1 = at[i].s, x = at[i].x, z = at[i].z, measure = k, limit = lim, unit = "%", mph = mph,
-                                         what = $"the grade changes {k:0.0} % at a point with no vertical curve (limit {lim:0.0} % at {mph:0} mph){(e.bridge || e.ElevatedAt(at[i].s) ? " on or at a structure" : "")}" });
+                                         what = $"the grade changes {k:0.0} % at a point with no vertical curve (limit {lim:0.0} % at {mph:0} mph){(e.bridge || e.ElevatedAt(at[i].s) ? " on or at a structure" : "")}{near}" });
             }
         }
 

@@ -138,6 +138,7 @@ namespace PSXRacing.City
         /// a split or a widening (over 120 deg), or two ramps.</summary>
         public static float CurbRadiusAt(CityMap.Edge a, int na, CityMap.Edge b, int nb, float phi)
         {
+            if (MouthPlanOn && MpRadius(a.index, a.b == na, b.index, b.b == nb, out float rPlan)) return rPlan;   // MEDIANS-1222: the photo's own corner
             // Five Points round 6: a slip lane's island nose (see IslandNoseR)
             if (islandNoseKeys.Count > 0 && islandNoseKeys.Contains(NosePairKey(a.index, b.index))) return IslandNoseR;
             // two ramps meeting (a fork or a merge of links): the corner is a
@@ -548,6 +549,9 @@ namespace PSXRacing.City
                     if (d < best) { best = d; if (best <= 0f) return 0f; }
                 }
             }
+            // (PATCH-2) a survey patch's own pavement (its outline): the poles and posts that stood in the old corner find
+            // their foot beyond the new edge by this same rule
+            if (SurveyPatchOn) best = Mathf.Min(best, SpPatchDistance(q, reach));
             return best;
         }
 
@@ -676,6 +680,7 @@ namespace PSXRacing.City
         /// PSX_CITY_FANSURF=0 or no arm, the node's own age.</summary>
         public static Surface FanSurface(CityMap map, Trims t, int n)
         {
+            if (SurveyPatchOn) { var sp = JunctionSurfaces.AtNode(n); if (sp != null && sp.survey && sp.Solved && sp.rule) return JoFillSurface(map, sp); }   // (ROADSALL) what is laid beside a patch (a median's sheet, a nose) wears the patch's asphalt
             if (FanThruOn) return FanThroughSurface(map, t, n);   // (ROADS-2C) the through road's own surface (JunctionOutline.Rules.cs)
             int k = FanKey(t, n);
             if (FanSurfaceOn && t.fanMain != null && t.fanMain[k] >= 0)
@@ -1050,7 +1055,7 @@ namespace PSXRacing.City
         /// FanFloorDeepM under, lowered at most FanFloorDeepDropM; between the
         /// inset and here the two grade from the edge band's values.</summary>
         const float FanFloorDeepAtM = 2f, FanFloorDeepM = 0.28f, FanFloorDeepDropM = 0.30f, BulbBenchM = 12f;
-        sealed class FanFloorRec { public Vector3[] tris; public Vector2[] ring; public float x0, z0, x1, z1; public bool bulb; public Vector2 bc, bdir; public float by, bg, bR; }
+        sealed class FanFloorRec { public Vector3[] tris; public Vector2[] ring; public float x0, z0, x1, z1; public bool bulb, survey; public Vector2 bc, bdir; public float by, bg, bR; }
         static readonly List<FanFloorRec> fanFloors = new List<FanFloorRec>(32);
         static readonly Dictionary<int, FanFloorRec> fanFloorCache = new Dictionary<int, FanFloorRec>(1024);
         static Trims fanFloorTrims;
@@ -1152,7 +1157,7 @@ namespace PSXRacing.City
                     if (rec == null)
                     {
                         var r = b.res; var o = b.origin;
-                        rec = new FanFloorRec { tris = new Vector3[r.tris.Count], ring = new Vector2[r.outline.Count], x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue };
+                        rec = new FanFloorRec { tris = new Vector3[r.tris.Count], ring = new Vector2[r.outline.Count], x0 = float.MaxValue, z0 = float.MaxValue, x1 = float.MinValue, z1 = float.MinValue, survey = b.survey };
                         for (int i = 0; i < r.tris.Count; i++)
                         {
                             var p = r.fillVerts[r.tris[i]]; var v = new Vector3(p.x + o.x, r.fillY[r.tris[i]], p.y + o.y);
@@ -1219,7 +1224,9 @@ namespace PSXRacing.City
                     // edge band as L7 left it
                     float deepT = Mathf.InverseLerp(inset, FanFloorDeepAtM, Mathf.Sqrt(dmin2));
                     float fy = w1 * a.y + w2 * b.y + w3 * c.y - Mathf.Lerp(FanFloorM, FanFloorDeepM, deepT);
-                    if (fy < y) y = Mathf.Max(fy, y0 - Mathf.Lerp(FanFloorMaxDropM, FanFloorDeepDropM, deepT));
+                    // (PATCH-6) a survey patch paves land the map left as ground (a gore, a median): a corner well inside it goes
+                    // under its surface however far (n3675, n5008: grass standing on the road); its edge band as before
+                    if (fy < y) y = Mathf.Max(fy, y0 - (f.survey && deepT >= 1f ? 50f : Mathf.Lerp(FanFloorMaxDropM, FanFloorDeepDropM, deepT)));
                     break;
                 }
             }
@@ -1433,6 +1440,7 @@ namespace PSXRacing.City
             // A arrives (s falls toward n), B leaves (s grows from n); both median sides are +1 (the left)
             float SA(float d) => Mathf.Max(0f, A.length - tA - d);
             float SB(float d) => Mathf.Min(B.length, tB + d);
+            if (MsOwns(A, SA(1f)) && MsOwns(B, SB(1f))) return;   // (MEDIANS-1222) CityMeshes.MedianSolid.cs lays the whole strip
             Vector2 EdgeP(CityMap.Edge e, float s, float under)
             {
                 LineModel.Extents(e, s, out _, out float eP);

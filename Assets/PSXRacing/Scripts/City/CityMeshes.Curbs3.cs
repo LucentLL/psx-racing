@@ -152,6 +152,7 @@ namespace PSXRacing.City
         static int Cs3ClassUncached(CityMap map, CityMap.Edge e, out bool sure)
         {
             sure = true;
+            if (KerbReturnOn && e.link && KrSlip(map, e, out sure)) return CurbRollOnly;   // (MEDIANS-1222) a turning lane round a junction's island
             if (e.link || e.cls > 3 || e.tunnel || e.bridge || e.a == e.b) return CurbNone;
             if (e.width < (e.oneway ? 4f : 6f)) return CurbNone;
             bool core = false, shop = false;
@@ -170,8 +171,8 @@ namespace PSXRacing.City
             }
             if (!Curbs3On) return CurbNone;
             bool built = Cs3Built(map, e, out sure);
-            if (!built) return CurbNone;
-            return e.cls == 0 ? CurbRollOnly | CurbResidBit : CurbVertical;
+            if (!built) return SurveyKerbWalked(map, e) ? CurbVertical | CurbResidBit : e.cls == 0 && SurveyRollWalked(map, e) ? CurbRollWalk | CurbResidBit : (byte)CurbNone;   // (ROADSALL) CityMeshes.SurveyWalks.cs
+            return e.cls == 0 ? (SurveyRollWalked(map, e) ? CurbRollWalk : CurbRollOnly) | CurbResidBit : CurbVertical;   // (ROADSALL) CityMeshes.SurveyWalks.cs
         }
 
         /// <summary>Built-up: the share of the street's reads (every BuiltStepM) with a building within
@@ -599,6 +600,7 @@ namespace PSXRacing.City
                 p.y = lat <= 0f ? RoadYIn(A, B, p) + lift : ea.y + Mathf.Lerp(0f, -0.006f, lat / Mathf.Max(F, 1e-3f)) + lift;
                 return p;
             }
+            int panV0 = structBucket.v.Count;
             SQuad(P(-gl - 0.04f, g0 + 0.008f, GrateLiftM2), P(-gl - 0.04f, g1 - 0.04f, GrateLiftM2), P(gl + 0.04f, g1 - 0.04f, GrateLiftM2), P(gl + 0.04f, g0 + 0.008f, GrateLiftM2), UvIron);
             SQuadUv(P(-gl, g0, GrateLiftM2 + 0.002f), P(-gl, g1, GrateLiftM2 + 0.002f), P(gl, g1, GrateLiftM2 + 0.002f), P(gl, g0, GrateLiftM2 + 0.002f), UvSlot);
             const int bars = 11;   // (type E: straight bars across the flow, a spine along)
@@ -609,6 +611,7 @@ namespace PSXRacing.City
             }
             float mid = 0.5f * (g0 + g1);
             SQuad(P(-gl, mid - 0.02f, GrateBarLiftM + 0.001f), P(-gl, mid + 0.02f, GrateBarLiftM + 0.001f), P(gl, mid + 0.02f, GrateBarLiftM + 0.001f), P(gl, mid - 0.02f, GrateBarLiftM + 0.001f), UvIronLid);
+            if (PanChainNow && !rolled) panGrates.Add((panV0, structBucket.v.Count, P(0f, 0.5f * (g0 + g1), GrateLiftM2)));
             if (rolled)
             {
                 // the frame's ends down to the pan (the pan's lip lies an inch under the road's edge)

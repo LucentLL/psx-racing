@@ -315,7 +315,7 @@ namespace PSXRacing.City
                 for (int j = 0; j <= 2; j++)
                 {
                     Vector2 p = m + along * (half * i) + n * (out_ * j * 0.5f);
-                    if (hwMap.NearestRoadPoint(p, 30f, false, out int ei, out _, out float d) && d < hwMap.edges[ei].width * 0.5f + 1.0f)
+                    if (hwMap.NearestRoadPoint(p, 30f, false, out int ei, out _, out float d) && d < hwMap.edges[ei].PaveHalf + 1.0f)
                     { HouseStepsWithheld++; return false; }
                 }
             return true;

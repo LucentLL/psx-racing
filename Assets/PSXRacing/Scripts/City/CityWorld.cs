@@ -2340,6 +2340,8 @@ namespace PSXRacing.City
             WetReflections.Tag(mr);
         }
 
+        /// <summary>Tools: a stand-in for a slot the kit has no material of yet (the five-lane carriageways before the scene build painted them).</summary>
+        public static System.Func<CityMeshes.Slot, Material> ToolMat;
         Material MatFor(CityMeshes.Slot slot)
         {
             int i = (int)slot;
@@ -2367,6 +2369,10 @@ namespace PSXRacing.City
             // ...and one built before the seven-lane street: it wears the six-lane street's surface
             if (i >= (int)CityMeshes.Slot.RoadXFirst && CityMeshes.RoadSlot(i, out int xp, out int xs) && xp == RoadProfiles.Tw7)
                 return MatFor(CityMeshes.SlotOf(4, (CityMeshes.Surface)xs));
+            // ...and one built before the five-lane carriageways: they wear the four-lane ones' surface (ow4, xw4)
+            if (i >= (int)CityMeshes.Slot.RoadYFirst && ToolMat != null) { var tm = ToolMat(slot); if (tm != null) return tm; }
+            if (i >= (int)CityMeshes.Slot.RoadYFirst && CityMeshes.RoadSlot(i, out int yp, out int ys))
+                return MatFor(CityMeshes.SlotOf(yp == RoadProfiles.Ow5 ? 8 : 14, (CityMeshes.Surface)ys));
             return null;
         }
 

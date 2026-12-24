@@ -122,7 +122,7 @@ namespace PSXRacing.City
             if (ReferenceEquals(surfFrom, rule) && surfTrims != null) return surfTrims;
             var built = JunctionSurfaces.Ensure(map, (e, node) => e.a == node ? rule.atA[e.index] : rule.atB[e.index]);
             // (ROADS-2) the T junctions and plain crossings solved by rule (PSX_CITY_JOUTLINE)
-            if (JOutlineOn && !JunctionSurfaces.RulesDone(rule)) { JunctionSurfaces.AddRules(rule, JoSolveAll(map, rule)); built = new List<JunctionSurfaces.Built>(JunctionSurfaces.All); }
+            if ((JOutlineOn || SurveyPatchOn) && !JunctionSurfaces.RulesDone(rule)) { JunctionSurfaces.AddRules(rule, JoSolveAll(map, rule)); built = new List<JunctionSurfaces.Built>(JunctionSurfaces.All); }
             var t = rule;
             bool any = false; foreach (var b in built) any |= b.Solved;
             if (any)
@@ -132,9 +132,11 @@ namespace PSXRacing.City
                 if (rule.branchA != null) t.branchA = (int[])rule.branchA.Clone();
                 if (rule.branchB != null) t.branchB = (int[])rule.branchB.Clone();
             }
+            spSlotEdges.Clear();
             foreach (var b in built)
             {
                 if (!b.Solved) continue;
+                SpSlotNote(map, b);
                 // (round 2) AN ARM'S RIBBON ENDS SQUARE AT ITS ROW: no mitre onto a through partner and no clip against a
                 // host at a node the junction owns (the rule cut a branch's end along its host: a wedge of the junction's
                 // row stayed unpaved). A merged bay keeps its clip: it is its host's lane.
@@ -169,6 +171,7 @@ namespace PSXRacing.City
             }
             rsFresh = fr;
             surfFrom = rule; surfTrims = t;
+            LanePhaseEnsure(map, rule);   // (LANES-13) the broken lines' rhythm, before the first tile is laid
             return t;
         }
 
@@ -239,7 +242,13 @@ namespace PSXRacing.City
             // (ROADS-2) a rule junction: the through road's lines as the old fan carried them (ThroughLines: the edge
             // line stops at a side road's mouth and runs on along the kerb side, the lane lines keep their phase), cut
             // into the outline's fill below
-            if (js.rule) { ThroughLines(map, trims, js.ownerNode, tm.origin, false); na = 0; }
+            if (js.survey) { SpThroughLines(map, trims, js, tm.origin); SpCarryLines(map, trims, js, tm.origin); SpEdgeLines(map, js, tm.origin); SpGlyphs(map, trims, js, tm.origin); SpStopBars(map, trims, js, tm.origin); SpMarkLines(map, trims, js, tm.origin); na = 0;
+                // (PATCH-4) the paint lies on the patch's own asphalt: each strip in its road profile (its line texture) but the
+                // fill's surface, so no band of the arm's asphalt shows round a line on the patch (the census's f1 / i)
+                var fs = JoFillSurface(map, js);
+                foreach (var st in throughStrips) if (RoadSlot(st.slot, out int pr0, out _) && pr0 >= 0) st.slot = (int)SlotOf(pr0, fs);
+            }   // (PATCH-1)
+            else if (js.rule) { ThroughLines(map, trims, js.ownerNode, tm.origin, false); na = 0; }
             for (int i = 0; i < na && na >= 2; i++)
             {
                 var c = r.corners[i];
@@ -264,11 +273,14 @@ namespace PSXRacing.City
             // (round 2) the junction's own paint: lines along islands, an inside edge's lanes, picks (RoadSurfacePaint.cs)
             if (!js.rule) RsPaint(map, trims, tm, js);
             int t0 = bk.t.Count;
-            if (throughStrips.Count > 0)
+            if (throughStrips.Count > 0 || (js.survey && SpWeldOn))
             {
                 var fv = new List<FanCorner>(r.fillVerts.Count);
                 for (int i = 1; i < r.fillVerts.Count; i++) fv.Add(new FanCorner { pos = W(r.fillVerts[i], r.fillY[i]) });
-                EmitCutFan(tm, js.ownerNode, bk, fv, W(r.fillVerts[0], r.fillY[0]), rsNoSteiner, r.tris, out _, out _);
+                cutWeld = js.survey;   // (PATCH-2) a survey patch's sheet is welded at its cuts
+                if (cutWeld) { spWeldJs = js; spWeldMap = map; spWeldTrims = trims; }
+                try { EmitCutFan(tm, js.ownerNode, bk, fv, W(r.fillVerts[0], r.fillY[0]), rsNoSteiner, r.tris, out _, out _); }
+                finally { cutWeld = false; weldPieces.Clear(); spWeldJs = null; spWeldMap = null; spWeldTrims = null; }
                 ReleaseStrips();
             }
             else
@@ -304,7 +316,7 @@ namespace PSXRacing.City
             // kerb, walk, ramps and verge) on the outline's own ring - the arms' walks ask the same ring (CornerKindAt ->
             // FanCorners -> JoRing), so both agree. A corner with a walk takes no second kerb below.
             var walked = new HashSet<long>();
-            if (js.rule && WalksOn && !(trims.bulb != null && trims.bulb[js.ownerNode]) && trims.ClusterOfNode(js.ownerNode) == null)
+            if (js.rule && WalksOn && !(trims.bulb != null && trims.bulb[js.ownerNode]) && (KerbReturnOn || trims.ClusterOfNode(js.ownerNode) == null))
             {
                 var jr = new List<FanCorner>(24);
                 if (JoRing(map, trims, js.ownerNode, tm.origin, jr))
@@ -313,8 +325,23 @@ namespace PSXRacing.City
                         var kg = jr[i];
                         if (kg.arc || kg.mouthNext) continue;
                         int kind = CornerWalkOf(map, trims, js.ownerNode, jr, i, tm.origin, out var cwk);
+                        KrNote(map, js.ownerNode, jr, i, tm.origin, kind, noneWhyNow);
                         if (JoLogOn) Debug.Log($"[JOutline] n{js.ownerNode} corner at e{kg.edge} side {kg.side}: walk kind {kind}{(kind == 0 ? " (none: why " + noneWhyNow + ")" : "")}; ring {jr.Count} corners");
                         if (kind == 0) { WalkStats.cornersNone++; WalkStats.noneWhy[noneWhyNow]++; JoCornerNone[Mathf.Clamp(noneWhyNow, 0, 15)]++; continue; }
+                        // (PATCH-3) a survey patch takes walk / no walk from the walk plan, never from the old corner rule
+                        if (js.survey && !SpKerb7On && !SpWalkPlanned(map, js, jr[cwk.g0].edge, jr[cwk.g0].side) && !SpWalkPlanned(map, js, jr[cwk.g1].edge, jr[cwk.g1].side)) { SpWalksRefused++; continue; }
+                        if (js.survey && SpKerb7On)
+                        {
+                            // (PATCH-7) one kerb rule: neither ribbon builds a kerb there (a country section) = grass to the edge;
+                            // both a curb alone = the curb return alone; else the old corner's walk
+                            float pw0 = SpPlanW(map, js, jr[cwk.g0].edge, jr[cwk.g0].side), pw1 = SpPlanW(map, js, jr[cwk.g1].edge, jr[cwk.g1].side);
+                            if (pw0 <= 0f && pw1 <= 0f) { SpWalksRefused++; continue; }
+                            if (pw0 < 1f && pw1 < 1f)
+                            {
+                                cwk.w0 = Mathf.Min(cwk.w0, CurbOnlyW); cwk.w1 = Mathf.Min(cwk.w1, CurbOnlyW); kind = 2;
+                                if (!RingStripFits(jr, cwk, tm.origin)) { SpWalksRefused++; continue; }
+                            }
+                        }
                         EmitCornerWalk(map, trims, tm, jr, kind, cwk);
                         walked.Add(((long)jr[cwk.g0].edge << 32) | (uint)jr[cwk.g1].edge);
                         JoCornerWalks++;
@@ -357,6 +384,8 @@ namespace PSXRacing.City
                         if (mset != null && armA != null && armB != null && mset.edges.TryGetValue(corner.a, out var ma) && mset.edges.TryGetValue(corner.b, out var mb))
                             flush = (armA.fromA ? ma.kindL : ma.kindR) == 1 && (armB.fromA ? mb.kindR : mb.kindL) == 1;
                     }
+                    // (PATCH-1) a survey patch: kerb where an arm beside the run has one, else flush (grass to the edge)
+                    if (js.survey) { flush = SpFlushRun(map, js, cp, walked, out bool skipRun); median = false; if (skipRun) continue; }
                     EmitRsRun(map, trims, tm, js, cp, cy, median, corner, flush);
                 }
             }
@@ -364,7 +393,7 @@ namespace PSXRacing.City
             // 3. THE ISLANDS: each a closed solid on its hole's own vertices (the kerb face up from the pavement, the top)
             for (int h = 0; h < r.ringHoles.Count; h++)
             {
-                var hr = r.ringHoles[h]; int m = hr.Count; if (m < 3) continue;
+                var hr = r.ringHoles[h]; int m = hr.Count; if (m < 3 || (js.survey && SpHoleTaken(r, hr, js.origin))) continue;
                 float kh = h < r.holeKerb.Count ? r.holeKerb[h] : RsKerbH; int kind = h < r.holeKind.Count ? r.holeKind[h] : -1;
                 float run = 0f;
                 for (int k = 0; k < m; k++)
@@ -390,6 +419,7 @@ namespace PSXRacing.City
             if (flush)
             {
                 // a shoulder: no kerb; the open ground starts at the pavement's own edge, at its height
+                if (js.survey && SpVergeRun(map, trims, tm, js, cp, cy)) return;   // (ROADSALL) one verge with the roads' own
                 var o0 = tm.origin; var org0 = js.origin;
                 Vector3 W0(Vector2 p, float y) => new Vector3(p.x + org0.x - o0.x, y, p.y + org0.y - o0.z);
                 var kp = RsThin(cp, cy);

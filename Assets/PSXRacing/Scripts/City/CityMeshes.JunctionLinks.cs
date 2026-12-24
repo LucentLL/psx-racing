@@ -286,6 +286,7 @@ namespace PSXRacing.City
                 segs.Add(a); segs.Add(a + nOut * KerbArmM);
                 segs.Add(b); segs.Add(b + nOut * KerbArmM);
             }
+            SpNodeKerbs(map, node, segs);
         }
     }
 }

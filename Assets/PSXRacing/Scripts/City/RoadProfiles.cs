@@ -67,16 +67,27 @@ namespace PSXRacing.City
             // APPENDED: the first BaseCount rows' order is baked into every city scene's material slots
             // (CityMeshes.SlotOf); a row after them takes its slots at the END of the slot table.
             TW(7, true),
+            // LANES-9 (2026-12-23): FIVE LANES ONE WAY, a street's carriageway at the lights (two left-turn lanes, two or three through,
+            // one right: North Tryon Street, W T Harris Boulevard, University City Boulevard, East 4th Street) and an expressway's (East
+            // Independence: four lanes and the express lane). Only the lane plan (PSX_CITY_SURVEYLANES) gives an edge these rows; IndexFor
+            // never does, so the map's own roads are what they were. Their material slots follow every other slot (Slot.RoadYFirst).
+            OW(5), Xw(5),
         };
         /// <summary>The rows whose material slots are the scene-baked first block (CityMeshes.Slot.RoadFirst...).</summary>
         public const int BaseCount = 20;
         /// <summary>The seven-lane two-way street (3 + TWLTL + 3).</summary>
         public const int Tw7 = 20;
+        /// <summary>Five lanes one way: a street's carriageway, an expressway's (the lane plan only).</summary>
+        public const int Ow5 = 21, Xw5 = 22;
+        /// <summary>The rows whose slots are the block CityMeshes.Slot.RoadXFirst (up to here) and RoadYFirst (from here).</summary>
+        public const int SecondCount = 21;
         /// <summary>The table's length as a CONSTANT, because CityMeshes.Slot
         /// counts material slots from it and an enum member has to be one.
         /// The static initialiser below shouts if the table drifts.</summary>
-        public const int ProfileCount = 21;
+        public const int ProfileCount = 23;
         public static int Count => All.Length;
+        /// <summary>The row of that kind with so many lanes in all, or -1 (LANES-11).</summary>
+        public static int RowOf(Kind kind, int lanes) { for (int i = 0; i < All.Length; i++) if (All[i].kind == kind && All[i].lanes == lanes) return i; return -1; }
 
         static RoadProfiles()
         {
@@ -178,6 +189,14 @@ namespace PSXRacing.City
                 Add(medStart - h * 2f, LineModel.KYellow);
                 Add(medStart + h * 2f, LineModel.KYellowDash);
                 Add(medStart + LaneM - h * 2f, LineModel.KYellowDash);
+                Add(medStart + LaneM + h * 2f, LineModel.KYellow);
+                farStart = medStart + LaneM;
+            }
+            else if (centre == 3)
+            {
+                // (LANES-5) a painted median: one solid yellow line each side of it (the outer one of a turn lane's pair, so
+                // it runs on where the median turns into a bay), its diagonals laid by CityMeshes.PaintedMedians
+                Add(medStart - h * 2f, LineModel.KYellow);
                 Add(medStart + LaneM + h * 2f, LineModel.KYellow);
                 farStart = medStart + LaneM;
             }

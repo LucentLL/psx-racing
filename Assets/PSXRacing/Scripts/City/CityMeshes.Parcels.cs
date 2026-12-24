@@ -95,7 +95,7 @@ namespace PSXRacing.City
         static int ParcelYardKindAt(CityMap map, Vector2 p)
         {
             EnsureParcels();
-            if (parcels == null || parcels.Length == 0) return 0;
+            if (parcels == null || parcels.Length == 0 || SurveyGroundAt(map, p)) return 0;
             long key = ((long)Mathf.FloorToInt(p.x / TileSize) << 32) ^ (uint)Mathf.FloorToInt(p.y / TileSize);
             if (!parcelTiles.TryGetValue(key, out var l)) return 0;
             int kind = 0;
@@ -231,7 +231,7 @@ namespace PSXRacing.City
                 if (pc.hole) return false;
                 if (pc.yard) kind = pc.kind;
             }
-            if (kind == 0) return false;
+            if (kind == 0 || SurveyGroundAt(surveyMapFor, p)) return false;
             return G2YardRule[kind] == 1 || CityCanopy.Fraction(p.x, p.y) < G2CanopyThr;
         }
 
@@ -309,7 +309,7 @@ namespace PSXRacing.City
                     if (Vector2.Distance(0.5f * (e.pts[si] + e.pts[si + 1]), map.uptown) >= G2UptownM) continue;
                     Vector2 a = e.pts[si], d = e.pts[si + 1] - a;
                     float L2 = d.sqrMagnitude, tt = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
-                    float hw = e.width * 0.5f + WalkW + G2FrontageUptownM + 0.5f;
+                    float hw = e.PaveHalf + WalkW + G2FrontageUptownM + 0.5f;
                     if ((a + d * tt - p).sqrMagnitude <= hw * hw) return true;
                 }
             }

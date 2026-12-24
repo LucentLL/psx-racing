@@ -376,6 +376,7 @@ namespace PSXRacing.City
         public static int StaticBuilds;
         public static double StaticMs;
 
+        static readonly List<Vector2> maskScratch = new List<Vector2>(256);
         static RoadsideOccupancy BuildStatic(CityMap map, CityMeshes.Trims trims,
             Dictionary<long, List<CityBuildings.B>> buildings, int tx, int tz)
         {
@@ -574,8 +575,18 @@ namespace PSXRacing.City
                 {
                     var lotList = CityMeshes.LotsInTile(map, bx, bz);
                     if (lotList == null) continue;
-                    foreach (int li in lotList) o.MarkPolygon(map.lots[li].ring, CellPadM, Other);
+                    // (DRIVES-1221, switch on) surveyed paving is ROAD to the roadside rules: a sign, a signal or a pole is
+                    // stood off it as off a carriageway (it moves on by its own rule)
+                    foreach (int li in lotList) o.MarkPolygon(map.lots[li].ring, CellPadM, CityMeshes.SurveyLotsOn && map.lots[li].survey != 0 ? (byte)(Other | Pavement) : Other);
                 }
+
+            // ---- (DRIVES-1221 round 3) where the lot plan is not loaded (a player), the shipped PAVED MASK stands in for the
+            // surveyed paving the baked tiles carry: trees planted live and signs keep off it
+            if (CityMeshes.SurveyMaskWanted(map))
+            {
+                CityMeshes.SurveyMaskCells(o.min - Vector2.one * CellPadM, o.min + Vector2.one * (CityMeshes.TileSize + CellPadM), maskScratch);
+                foreach (var c in maskScratch) o.MarkDisc(c, 2.9f, (byte)(Other | Pavement));
+            }
 
             // ---- leftover item 6: the houses' driveways and their curb cuts
             // (no pole, sign, signal or tree stands on one)
@@ -627,6 +638,9 @@ namespace PSXRacing.City
                 // cell cost a lakeside tile tens of milliseconds)
                 o.MarkPolygon(w.pts, WaterMarginM + CellPadM, Water);
             }
+            // (PATCH-2) a survey patch's (or a rule junction's) pavement is road for the signs' and signals' feet too: what stood in
+            // the old corner looks for its foot by its own rule beyond the new edge
+            CityMeshes.JoMarkOccupancy(o, tx, tz);
             return o;
         }
 

@@ -37,7 +37,11 @@ namespace PSXRacing.EditorTools
     ///   CONT     a line that steps sideways or ends where its road continues
     ///   SURFACE  pavement texels squeezed into a stripe / stretched over a lane,
     ///            a ribbon span drawn twice
-    /// plus (LineGate2) JUNCTION, MEDIAN, STEP, BARRIER, BRIDGE.
+    /// plus (LineGate2) JUNCTION, MEDIAN, STEP, BARRIER, BRIDGE, and (StraightOn)
+    /// STRAIGHT: where a road goes straight on, lanes over 0.3 m or a pavement
+    /// edge over 0.5 m aside; that class reads the whole city in every run.
+    /// So does (YellowPinch) PINCH: the two yellow lines of a road that meet and
+    /// part again within 30 m both ways.
     ///
     /// The gate is strict: no class is "known, ignore". Its counts are compared
     /// with a committed baseline by tools\city-linegate.ps1; a branch may not
@@ -385,6 +389,14 @@ namespace PSXRacing.EditorTools
                 LineModel.Extents(e, sm, out float eM, out float eP);
                 float pl = LgPaveLat(st.edge, sm, 0), pr = LgPaveLat(st.edge, sm, 1);
                 float toEdge = st.tk == LineModel.KEdgeM ? lat - (float.IsNaN(pl) ? -eM : pl) : (float.IsNaN(pr) ? eP : pr) - lat;
+                // (LANES-4) on a road whose pavement follows the survey the shoulder is as wide as the ground says (a parking or bike
+                // lane, 1-4 m): a line standing on the line model's OWN edge line there is that edge line, not a lane line
+                if (e.plan != null && toEdge > Mathf.Max(e.shl, e.shr) + 0.5f)
+                {
+                    LineModel.LinesAt(e, sm, lgLinesAt); var lyt = LineModel.LayoutOf(e); bool own = false;
+                    foreach (var ln in lgLinesAt) if (lyt.kind[ln.k] == st.tk && Mathf.Abs(ln.lat - lat) < 0.15f) own = true;
+                    if (own) { lgEdgeWide++; continue; }
+                }
                 if (toEdge > Mathf.Max(e.shl, e.shr) + 0.5f)
                 {
                     st.tk = st.yellow ? LgSolidYellow : LgSolidWhite; lgSolidLane++;
@@ -453,9 +465,14 @@ namespace PSXRacing.EditorTools
         static readonly List<LgStrand> lgStrands = new List<LgStrand>();
         static List<int>[] lgByEdge;
         static readonly List<LgFail> lgFails = new List<LgFail>();
-        static int lgTapNotes, lgQuads, lgPaintQuads, lgGlyphQuads, lgDoubleSpans, lgTiles, lgSeamSpans, lgMarks, lgSolidLane, lgKinkFacets, lgEndsTypeChange, lgEndsEdgeLine, lgCtlEqual, lgKinkCorners, lgStepCorners, lgMouthPassed, lgTerminalPassed, lgJointRetyped, lgGradeFacets, lgSharpJoins, lgEndsAtJunction, lgKinkGore, lgUnderOther, lgOverlapReadings, lgHairpins, lgTwltlHandOvers;
+        static int lgEdgeWide, lgTapNotes, lgQuads, lgPaintQuads, lgGlyphQuads, lgDoubleSpans, lgTiles, lgSeamSpans, lgMarks, lgSolidLane, lgKinkFacets, lgEndsTypeChange, lgEndsEdgeLine, lgCtlEqual, lgKinkCorners, lgStepCorners, lgMouthPassed, lgTerminalPassed, lgJointRetyped, lgGradeFacets, lgSharpJoins, lgEndsAtJunction, lgKinkGore, lgUnderOther, lgOverlapReadings, lgHairpins, lgTwltlHandOvers;
         static double lgStretchedM, lgStripeM; static int lgStripeQuads, lgChannelChains;
         static CityMap lgMap; static CityMeshes.Trims lgTrims;
+        /// <summary>(LANES-4, 12-22) PSX_LG_RING=1, with a tile sample: the tiles round the sample are BUILT as well, and only what
+        /// stands inside the sample is JUDGED. Without it every line that runs on into a tile nobody built "ends inside its road"
+        /// (116 of the 120 such rows of the 30-tile sample stood on its border), its dashes missed their partner ("a lane 7.2 m
+        /// wide"), and the count followed the sample's edge, not the roads. Default 0: the old reading.</summary>
+        static HashSet<long> lgJudge; static int lgRingTiles, lgRingOut;
         static readonly CultureInfo LgInv = CultureInfo.InvariantCulture;
 
         static float LgLat(CityMap.Edge e, float s, double x, double z)
@@ -1148,10 +1165,16 @@ namespace PSXRacing.EditorTools
             return -1;
         }
 
+        /// <summary>(LINEFIX-4, tools) read abutting pieces at a joint the old way (the second edge's point dropped).</summary>
+        public static bool LgOldJoin;
+        /// <summary>(tools) PSX_LG_PHASE: the line's metre samples start this far (0 to 0.99 m) short of a metre from its start.</summary>
+        public static double LgPhase = double.TryParse(Environment.GetEnvironmentVariable("PSX_LG_PHASE"), NumberStyles.Float, CultureInfo.InvariantCulture, out double lgPh) ? lgPh : 0.0;
+        static readonly bool LgOldJoinEnv = Environment.GetEnvironmentVariable("PSX_LG_OLDJOIN") == "1";
         /// <summary>The chain a strand belongs to, from its far start to its
         /// far end, as one polyline (each strand once).</summary>
         static List<LgP> LgChainOf(LgStrand st0, List<LgStrand> members, out bool yellow)
         {
+            if (LgOldJoinEnv) LgOldJoin = true;
             // walk back to the start
             var cur = st0; bool fwd = true; int guard = 0;
             var seen = new HashSet<int> { cur.id };
@@ -1178,7 +1201,10 @@ namespace PSXRacing.EditorTools
                 {
                     var p = cur.p[forward ? i : n - 1 - i];
                     if (!forward) p.lat = -p.lat;
-                    if (pts.Count > 0) { var l = pts[pts.Count - 1]; if ((l.x - p.x) * (l.x - p.x) + (l.z - p.z) * (l.z - p.z) < 1e-8) continue; }
+                    // (LINEFIX-4) two pieces that ABUT at a joint of two edges (no 2 mm lap) meet in one point: the second edge's own
+                    // point there is kept (it carries that edge's arc and lateral). Dropped, the next segment ran from the first edge's
+                    // frame to the second's far end and its lateral jumped mid-way: a taper across the joint read as a step in it
+                    if (pts.Count > 0) { var l = pts[pts.Count - 1]; if ((l.x - p.x) * (l.x - p.x) + (l.z - p.z) * (l.z - p.z) < 1e-8 && (LgOldJoin || l.e == p.e)) continue; }
                     pts.Add(p);
                 }
                 int nx = forward ? cur.linkB : cur.linkA;
@@ -1195,13 +1221,18 @@ namespace PSXRacing.EditorTools
         // ================================================================
         struct LgR { public double x, z; public float lat, s; public int e; }
 
+        /// <summary>(LANES-4, 12-22) PSX_LG_JOINTBLEND=1: across a junction the line is not drawn, and the resampler set its whole
+        /// sideways move over those 10-20 m into ONE metre: 0.10 m over a junction read as a slope of 1 in 10. With it on, two ends
+        /// in one frame (within the 0.2 m the SHIFT reading itself takes for one frame) are joined by a straight line. Default off:
+        /// the reading as it was. It holds for every city alike.</summary>
+        static readonly bool LgJointBlendOn = Environment.GetEnvironmentVariable("PSX_LG_JOINTBLEND") == "1";
         static void LgResample(List<LgP> pts, List<LgR> into)
         {
             into.Clear();
             if (pts.Count < 2) return;
             double acc = 0, next = 0;
             into.Add(new LgR { x = pts[0].x, z = pts[0].z, lat = pts[0].lat, s = pts[0].s, e = pts[0].e });
-            next = 1;
+            next = 1 - LgPhase;   // (LINEFIX-4, tools) the metre samples moved along the line: how much of a reading is where they fall
             for (int i = 1; i < pts.Count; i++)
             {
                 var a = pts[i - 1]; var b = pts[i];
@@ -1212,7 +1243,7 @@ namespace PSXRacing.EditorTools
                 while (acc + d >= next)
                 {
                     double f = (next - acc) / d;
-                    into.Add(new LgR { x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f, lat = same ? (float)(a.lat + (b.lat - a.lat) * f) : (f < 0.5 ? a.lat : b.lat), s = same ? (float)(a.s + (b.s - a.s) * f) : (f < 0.5 ? a.s : b.s), e = f < 0.5 ? a.e : b.e });
+                    into.Add(new LgR { x = a.x + (b.x - a.x) * f, z = a.z + (b.z - a.z) * f, lat = same || LgJointBlendOn && Math.Abs(a.lat - b.lat) <= 0.2f ? (float)(a.lat + (b.lat - a.lat) * f) : (f < 0.5 ? a.lat : b.lat), s = same ? (float)(a.s + (b.s - a.s) * f) : (f < 0.5 ? a.s : b.s), e = f < 0.5 ? a.e : b.e });
                     next += 1;
                 }
                 acc += d;
@@ -1725,10 +1756,12 @@ namespace PSXRacing.EditorTools
             lgMap = map;
             lgPieces = new List<LgPiece>[map.edges.Length]; lgSpans = new List<LgSpan>[map.edges.Length]; lgByEdge = new List<int>[map.edges.Length];
             lgGhosts.Clear(); lgFans.Clear(); lgStrands.Clear(); lgFails.Clear(); lgHandOverAt.Clear();
-            lgTapNotes = lgQuads = lgPaintQuads = lgGlyphQuads = lgDoubleSpans = lgTiles = lgSeamSpans = lgMarks = lgSolidLane = lgUntappedTris = lgKinkFacets = lgEndsTypeChange = lgEndsEdgeLine = lgCtlEqual = lgKinkCorners = lgStepCorners = lgMouthPassed = lgTerminalPassed = lgJointRetyped = lgTwltlHandOvers = lgGradeFacets = lgSharpJoins = lgEndsAtJunction = lgKinkGore = lgUnderOther = lgOverlapReadings = lgHairpins = 0; lgOverlapSeen.Clear(); lgStretchedM = 0; lgStripeM = 0; lgStripeQuads = 0; lgChannelChains = 0;
+            lgEdgeWide = lgTapNotes = lgQuads = lgPaintQuads = lgGlyphQuads = lgDoubleSpans = lgTiles = lgSeamSpans = lgMarks = lgSolidLane = lgUntappedTris = lgKinkFacets = lgEndsTypeChange = lgEndsEdgeLine = lgCtlEqual = lgKinkCorners = lgStepCorners = lgMouthPassed = lgTerminalPassed = lgJointRetyped = lgTwltlHandOvers = lgGradeFacets = lgSharpJoins = lgEndsAtJunction = lgKinkGore = lgUnderOther = lgOverlapReadings = lgHairpins = 0; lgOverlapSeen.Clear(); lgStretchedM = 0; lgStripeM = 0; lgStripeQuads = 0; lgChannelChains = 0;
             lgPolys.Clear(); lgPolyGrid.Clear(); lgFanTap = null; lgBarV.Clear(); lgCurbV.Clear();
             var t = CityMeshes.ComputeTrims(map);
-            lgTrims = t;
+            // (PATCH-2) with survey patches on, a patched arm's ribbon begins at its row: the gate reads the ribbons from there (the
+            // patch between node and row is the junction's own sheet, its lines drawn on it); OFF: the rule's trims as before
+            lgTrims = CityMeshes.SurveyPatchOn ? CityMeshes.SurfaceTrims(map, t) : t;
             var noBld = new Dictionary<long, List<CityBuildings.B>>();
 
             // ---- the tiles ----
@@ -1762,6 +1795,7 @@ namespace PSXRacing.EditorTools
             // (round J, 12-07) PSX_LG_TILES = a file of "tx tz" lines: only those tiles, and only the edges with a point in
             // them in scope - the A/B of a change known to touch only those tiles (never compared with the baseline)
             string tileFile = Environment.GetEnvironmentVariable("PSX_LG_TILES");
+            lgJudge = null; lgRingTiles = lgRingOut = lgGradeShort = 0; int ring = int.TryParse(Environment.GetEnvironmentVariable("PSX_LG_RING"), out int rg) ? Mathf.Clamp(rg, 0, 4) : 0;
             if (!string.IsNullOrWhiteSpace(tileFile) && File.Exists(tileFile))
             {
                 var want = new HashSet<long>();
@@ -1770,7 +1804,13 @@ namespace PSXRacing.EditorTools
                     var q = ln.Split(new[] { ' ', '\t', ',' }, StringSplitOptions.RemoveEmptyEntries);
                     if (q.Length >= 2 && int.TryParse(q[0], out int qx) && int.TryParse(q[1], out int qz)) want.Add(((long)qx << 32) ^ (uint)qz);
                 }
-                tiles.RemoveAll(k => !want.Contains(((long)k.tx << 32) ^ (uint)k.tz));
+                bool Near(int tx, int tz)
+                {
+                    for (int dx = -ring; dx <= ring; dx++) for (int dz = -ring; dz <= ring; dz++) if (want.Contains(((long)(tx + dx) << 32) ^ (uint)(tz + dz))) return true;
+                    return false;
+                }
+                tiles.RemoveAll(k => !Near(k.tx, k.tz));
+                if (ring > 0) { lgJudge = want; lgRingTiles = tiles.FindAll(k => !want.Contains(((long)k.tx << 32) ^ (uint)k.tz)).Count; }
                 foreach (var e in map.edges)
                 {
                     if (!scope[e.index]) continue;
@@ -1845,10 +1885,18 @@ namespace PSXRacing.EditorTools
             LgThrough(map, t, scope);
             LgDoubles(map, t, scope);
             LgBridges(map, t, scope);
+            LgPinch(map, lgTrims, root);             // (LANES-23) likewise: two yellow lines that meet and part again
+            LgStraightOn(map, lgTrims, root);        // (LANES-15) always the whole city; the rows in scope count with the other classes below
             Line($"  {lgStrands.Count} strands in {chains} chains ({chainKm:0} km of painted line and pavement edge walked); {clock.Elapsed.TotalSeconds - buildS:0} s to judge");
 
             // out-of-scope edges (a box run reads neighbours only in part): keep what lies on a road in scope
             lgFails.RemoveAll(f => f.edge >= 0 && f.edge < scope.Length && !scope[f.edge]);
+            if (lgJudge != null)
+            {
+                lgRingOut = lgFails.RemoveAll(f => !lgJudge.Contains(((long)Mathf.FloorToInt((float)f.x / T) << 32) ^ (uint)Mathf.FloorToInt((float)f.z / T)));
+                Line($"  PSX_LG_RING {ring}: {lgRingTiles} tiles round the sample built and read only; {lgRingOut} rows outside the sample left out");
+            }
+            Line($"  grade breaks read as a drawn vertical curve: {lgGradeFacets} (of these {lgGradeShort} within 40 m of a junction, on the longest chords there; PSX_LG_SHORTCURVE={(LgShortCurve ? 1 : 0)})");
             LgFinish(map, t, root, tag, whole, spotDump, spot, spotR);
             Line($"  total {clock.Elapsed.TotalSeconds:0} s");
             Debug.Log("[LineGate] DONE " + lgFails.Count + " failures");
@@ -1891,7 +1939,7 @@ namespace PSXRacing.EditorTools
             }
         }
 
-        static readonly string[] LgClasses = { "SHIFT", "SJOG", "KINK", "WIDTH", "CONT", "SURFACE", "JUNCTION", "MEDIAN", "STEP", "BARRIER", "BRIDGE" };
+        static readonly string[] LgClasses = { "SHIFT", "SJOG", "KINK", "WIDTH", "CONT", "SURFACE", "JUNCTION", "MEDIAN", "STEP", "BARRIER", "BRIDGE", "STRAIGHT", "PINCH" };
 
         static void LgFinish(CityMap map, CityMeshes.Trims t, string root, string tag, bool whole, StringBuilder spotDump, Vector2 spot, float spotR)
         {
@@ -1919,6 +1967,8 @@ namespace PSXRacing.EditorTools
                     case "MEDIAN": f.vis = sp * (2f + 3f * f.measure); break;
                     case "JUNCTION": f.vis = sp * (f.sub.StartsWith("solid") ? 2.5f : f.sub.StartsWith("stop") ? 1.5f + f.measure : 1.2f); break;
                     case "BRIDGE": f.vis = sp * 3f; break;
+                    case "STRAIGHT": f.vis = sp * (2f + 4f * f.measure); break;
+                    case "PINCH": f.vis = sp * 2f; break;
                     default: f.vis = sp * 0.5f; break;
                 }
                 if (f.tier == CityTier.T3) f.vis *= 0.5f;
@@ -2191,6 +2241,7 @@ namespace PSXRacing.EditorTools
             Line($"  not judged for shape: {lgChannelChains} channelizing lines (solid white where the road's own layout has no line: a gore's side, a turning roadway's edge)");
             Line($"  read: {lgPolys.Count} pavement polygons ({lgUntappedTris} triangles of other emitters), {lgSeamSpans} span sides are seams with other pavement, {lgMarks} short marks, {lgSolidLane} solid lane / channelizing lines cut from the edge-line column; {lgSharpJoins} candidate joins refused for meeting at more than 45 deg (a gore's V tip)");
             Line($"  SURFACE census: {lgStretchedM:0} m of ribbon with a pavement strip stretched or squeezed past 1.25x; {lgStripeQuads} thin strips ({lgStripeM:0} m: the gap inside a double line, the strip beside a curb) drawn from a whole lane band - not failed; {lgDoubleSpans} spans drawn twice");
+            if (lgEdgeWide > 0) Line($"  edge lines beside a surveyed shoulder wider than the profile's, read as edge lines: {lgEdgeWide}");
             Line($"  passed by rule: {lgKinkFacets} curve facets (a deflection over 4 m chords gone over 8 / 16 m chords: a curve drawn as a polyline, or a facet within 2.5 cm of its curve); {lgUnderOther} sharp kinks, S-jogs or line shifts (10 deg, 45 deg, steeper than 1:1.5) within 60 m of a ramp's diverge / merge (its gore's V read through hidden paint); {lgOverlapReadings} more over another road's pavement (recorded as SURFACE: two roads' pavement drawn over each other); {lgHairpins} S-jogs swinging 75 deg and back within 12 m (a gore's V read as a hairpin); {lgGradeFacets} grade breaks gone over 20 / 40 m chords (a vertical curve drawn in facets); {lgTerminalPassed} pavement-edge moves at freeway ramp terminals within the AASHTO terminal taper ({LineGateRules.TerminalRate:0}:1); {lgKinkCorners} kinks ({lgKinkGore} more at a gore's nose) and {lgStepCorners} pavement-edge steps at junction corners (15 m from the drawn end at a node of 1 or 3+ arms: the mouth strip and its curb return); {lgEndsTypeChange} line ends inside an edge and {lgJointRetyped} at a joint where another line of another pattern continues it (MUTCD 2009 3B.04 / 3A.06: a pattern change); {lgTwltlHandOvers} TWLTL boundary lines ending at a joint where the solid white line of one direction's left-turn lane takes over (MUTCD 2009 3B.03 P03, 3B.04 P25, Figure 3B-7); {lgEndsAtJunction} line ends within 25 m of a junction (the stop line or crosswalk: MUTCD 2009 3B.16 / 3B.18); {lgEndsEdgeLine} edge-line ends inside an edge (MUTCD 2009 3B.06 / 3B.07: edge lines may stop at curbs, driveways, openings); {lgCtlEqual} side roads with no control meeting a road of their own class (MUTCD 2009 2B.04: the basic right-of-way rule); {lgMouthPassed} road mouths whose nearest solid line is the far side's, a centre yellow (a left turn) or a split's own yellow");
         }
     }

@@ -96,6 +96,13 @@ namespace PSXRacing.City
             }
         }
 
+        /// <summary>Tools: whose lane bands lie over a point.</summary>
+        public static List<string> LaneBandsAt(CityMap map, Trims trims, Vector2 p)
+        {
+            var o = new List<string>(); lBands.Clear(); foreach (var l in lGrid.Values) l.Clear(); lSegs.Clear(); lEdges.Clear(); map.EdgeSegsInRect(p - Vector2.one * 40f, p + Vector2.one * 40f, lSegs); foreach (int pk in lSegs) lEdges.Add(pk >> 12);
+            foreach (int ei in lEdges) { int n = lBands.Count; LaneBands(map, trims, map.edges[ei], p - Vector2.one * 40f, p + Vector2.one * 40f); for (int i = n; i < lBands.Count; i++) if (InBand(lBands[i], p)) { var q = lBands[i]; o.Add($"band of e{ei} '{map.edges[ei].name}' at {p}: {q.p0} {q.p1} {q.p2} {q.p3} y {q.y:0.00}"); } }
+            lBands.Clear(); foreach (var l in lGrid.Values) l.Clear(); return o;
+        }
         static void AddBand(Vector2 a, Vector2 b, Vector2 c, Vector2 d, float y, Vector2 min, Vector2 max)
         {
             // anticlockwise in plan (x, z)
@@ -260,11 +267,21 @@ namespace PSXRacing.City
             return true;
         }
 
+        /// <summary>(MEDIANS-1222) THE AREA WAS SUMMED FROM THE WORLD'S ORIGIN: 12 km out x * z is 5e7, a float there steps by 4, so the area of a piece under a few
+        /// square metres came out as anything, nought too, and a piece of nought was thrown away: holes in the grass beside the road with the sky in them (University City
+        /// Boulevard, today's city too; the same subtraction cuts the ground for the tracks). Summed from the piece's own first point it is right.
+        /// PSX_CITY_CLIPAREA=1 (OFF: as before, vertex for vertex).</summary>
+        public static bool ClipAreaOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CLIPAREA") != "0";   // (not readonly: the census builds each tile both ways)
+        /// <summary>Tools: pieces of 0.05 m2 and more the old sum throws away (on: kept); a trace hears of each with the switch on or off.</summary>
+        public static int ClipAreaKept; public static float ClipAreaKeptM2; public static System.Action<Vector3, float> ClipAreaTrace;
         static float LcArea(List<Vector3> p)
         {
-            float s = 0f;
-            for (int i = 0; i < p.Count; i++) { var u = p[i]; var w = p[(i + 1) % p.Count]; s += u.x * w.z - w.x * u.z; }
-            return Mathf.Abs(0.5f * s);
+            float old = 0f;
+            for (int i = 0; i < p.Count; i++) { var u = p[i]; var w = p[(i + 1) % p.Count]; old += u.x * w.z - w.x * u.z; }
+            old = Mathf.Abs(0.5f * old); if (!ClipAreaOn && ClipAreaTrace == null) return old;
+            var f = p[0]; float r = 0f; for (int i = 1; i + 1 < p.Count; i++) { var u = p[i]; var w = p[i + 1]; r += (u.x - f.x) * (w.z - f.z) - (w.x - f.x) * (u.z - f.z); }
+            r = Mathf.Abs(0.5f * r); if (old <= 1e-4f && r > 1e-4f) { if (r >= 0.05f) { ClipAreaKept++; ClipAreaKeptM2 += r; } ClipAreaTrace?.Invoke(f, r); }
+            return ClipAreaOn ? r : old;
         }
 
         /// <summary>The part of a planar polygon on the inside (left, the band being anticlockwise) or the outside of

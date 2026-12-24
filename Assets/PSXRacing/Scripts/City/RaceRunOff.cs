@@ -56,6 +56,15 @@ namespace PSXRacing.City
             return false;
         }
 
+        /// <summary>(MEDIANS-1222) The same with the run-off <paramref name="less"/> metres narrower: past the drawn edge of a straight 8 m less that, outside a bend 16 m less that.</summary>
+        public static bool Inside(CityMap map, CityMeshes.Trims trims, Vector2 p, float less)
+        {
+            var l = For(map, trims, Mathf.FloorToInt(p.x / CityMeshes.TileSize), Mathf.FloorToInt(p.y / CityMeshes.TileSize));
+            if (l == null) return false;
+            foreach (var m in l) if (RoadsideOccupancy.DistToSeg(p, m.a, m.b) < m.r - less) return true;
+            return false;
+        }
+
         /// <summary>How many tiles the run-off reaches into.</summary>
         public static int Tiles(CityMap map, CityMeshes.Trims trims) { Ensure(map, trims); return byTile.Count; }
 

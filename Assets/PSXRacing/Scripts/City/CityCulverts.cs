@@ -412,7 +412,7 @@ namespace PSXRacing.City
                 float L2 = d.sqrMagnitude;
                 float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
                 float dist = Vector2.Distance(p, a + d * t);
-                float past = dist - e.width * 0.5f;
+                float past = dist - e.PaveHalf;
                 if (past < nearPast) { nearPast = past; nearEdge = ei; nearFoot = a + d * t; }
                 if (past < RoadsideOccupancy.ClearZoneOf(e) + halfWall + 0.5f) clear = false;
             }

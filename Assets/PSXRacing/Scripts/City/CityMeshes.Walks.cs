@@ -366,7 +366,7 @@ namespace PSXRacing.City
             if (!WalkEdge(map, e)) return false;
             if (!e.oneway || side < 0) return true;
             ref sbyte c = ref walkTwinCache[e.index];
-            if (c == 0) c = (sbyte)(HasTwin(map, e) ? 1 : -1);
+            if (c == 0) c = (sbyte)(HasTwin(map, e) || SpAnyTwin(map, e) ? 1 : -1);
             return c < 0;
         }
 
@@ -690,7 +690,7 @@ namespace PSXRacing.City
             const float near = 30f;
             for (int side = -1; side <= 1; side += 2)
             {
-                if (!WalkSide(map, e, side)) continue;
+                bool inner = false; if (!WalkSide(map, e, side)) { inner = MouthPlanOn && MedianSolidOn && side > 0 && e.oneway && WalkSide(map, e, -1); if (!inner) continue; }   // (MEDIANS-1222) a kerbed street's wide median has its kerb too (MsLeaves: grass or a light rail between the halves)
                 var arr = WalkArr(side);
                 // pass 1: which sections could take a walk (1), and which of
                 // those stand in a divided road's median gap at its nose (2)
@@ -709,7 +709,8 @@ namespace PSXRacing.City
                     if (ApronWidenAt(e, S.s, side) > ApronWalkM) continue;
                     // Five Points round 3: none past where a branch leaves this side
                     if (S.s > walkStopHi[side < 0 ? 0 : 1] + 0.01f || S.s < walkStopLo[side < 0 ? 0 : 1] - 0.01f) continue;
-                    walkMed[k] = 1;
+                    if (MedianSolidOn && (MsStripAt(new Vector2(wx, wz) + S.Out(side) * 0.35f, ed.y) || (MouthPlanOn && side > 0 && e.oneway && MsOwns(e, S.s)))) continue;   // (MEDIANS-1222) the median pass lays the land there: a street that turns back beside itself kept its own kerb along the island's pavement
+                    walkMed[k] = 1; if (inner) { if (!MsLeaves(e, S.s) || SurveyWalkW(map, e, -1, S.s, Cs3WalkW(map, e)) < CurbOnlyMinM) walkMed[k] = 0; continue; }
                     // Five Points: a median keeps its verge, a cross street's side in the gap too
                     if (MedianNoWalkOn && MedianAt(map, trims, new Vector2(wx, wz) + S.Out(side) * MedianProbeOutM, ed.y, out float dTip, out string mName, out _)
                         && dTip <= MedianNoseM)
@@ -720,7 +721,7 @@ namespace PSXRacing.City
 #endif
                     }
                 }
-                if (MedianNoWalkOn) MedianSkipRuns(n);
+                if (MedianNoWalkOn && !inner) MedianSkipRuns(n);
                 // pass 2: the walk at each kept section
                 for (int k = 0; k < n; k++)
                 {
@@ -740,6 +741,7 @@ namespace PSXRacing.City
 #endif
                         continue;
                     }
+                    if (inner) { float wk = WalkClear(map, trims, pw, outw, ed.y + CurbH, CurbOnlyW); if (wk >= CurbOnlyMinM && !WalkOnPavement(map, trims, pw, outw, wk, ed.y, e.index)) arr[k] = wk; continue; }
                     if (k == 0 || k == n - 1)
                     {
                         int node = k == 0 ? e.a : e.b;
@@ -865,12 +867,12 @@ namespace PSXRacing.City
         {
             var arms = map.nodeEdges[node];
             if (arms.Count < 2) return false;
-            if (!trims.patch[node])
+            if (!trims.patch[node] && !(KerbReturnOn && trims.ClusterOfNode(node) != null))
             {
                 // a plain continuation (or a through road past a clipped
                 // branch, whose side there is a gap): walks on if every road
                 // here is a walk street
-                foreach (int ai in arms) if (!WalkEdge(map, map.edges[ai])) return false;
+                foreach (int ai in arms) if (!WalkEdge(map, map.edges[ai])) return SpWalkRunsOn(map, e, node, side);
                 return true;
             }
             return CornerKindAt(map, trims, node, e.index, side, edgePt) != 0;
@@ -888,7 +890,7 @@ namespace PSXRacing.City
             long key = ((long)node << 24) ^ ((long)edge << 1) ^ (side > 0 ? 1L : 0L);
             if (cornerKindCache.TryGetValue(key, out var kv)) return kv;
             int kind = 0;
-            if (!(trims.bulb != null && trims.bulb[node]) && trims.ClusterOfNode(node) == null)
+            if (KerbReturnOn || (!(trims.bulb != null && trims.bulb[node]) && trims.ClusterOfNode(node) == null))
             {
                 FanCorners(map, trims, node, Vector3.zero, walkRing);
                 for (int i = 0; i < walkRing.Count; i++)
@@ -897,7 +899,7 @@ namespace PSXRacing.City
                     if (k.edge != edge || k.side != side || k.arc) continue;
                     if (Vector2.Distance(new Vector2(k.pos.x, k.pos.z), edgePt) > 0.5f) WalkStats.sideMismatch++;
                     // (truth-1220) a corner is the junction's: the road's view (the fan's verges and outline never follow PSX_CITY_SURVEYWALKS)
-                    int ii = i; kind = RoadView(() => CornerWalkOf(map, trims, node, walkRing, ii, Vector3.zero, out _));
+                    int ii = i; kind = RoadView(() => { int kd = CornerWalkOf(map, trims, node, walkRing, ii, Vector3.zero, out var cwk); return kd != 0 && cwk.wj != null && cwk.wj[walkRing[ii].mouthNext ? cwk.wj.Length - 1 : 0] <= 0f ? 0 : kd; });
                     break;
                 }
             }
@@ -914,6 +916,12 @@ namespace PSXRacing.City
             public Vector2 n0, n1;
             public float w0, w1;
             public Vector2 P;
+            /// <summary>(MEDIANS-1222, KerbReturns) the strip's width at every ring point of the group; null: w0 to w1.</summary>
+            public float[] wj;
+            /// <summary>... and the way out of the pavement there (null: the ring's own normals).</summary>
+            public Vector2[] oj;
+            /// <summary>... and the side itself in its own steps (wj and oj are its points'; null: the ring's).</summary>
+            public List<FanCorner> rg;
         }
 
         /// <summary>The arm's outward unit at its fan corner k: the ribbon's
@@ -935,6 +943,11 @@ namespace PSXRacing.City
         /// round the ring (a straight-on side, phi of 150 degrees or more).
         /// </summary>
         static int CornerWalkOf(CityMap map, Trims trims, int node, List<FanCorner> ring, int i, Vector3 origin, out CornerWalk cw)
+        {
+            int kind = CornerWalkOfRule(map, trims, node, ring, i, origin, out cw);
+            return KerbReturnOn ? KrCorner(map, trims, node, ring, i, origin, kind, ref cw) : kind;   // (MEDIANS-1222) a kerbed street's kerb goes round every corner (CityMeshes.KerbReturns.cs)
+        }
+        static int CornerWalkOfRule(CityMap map, Trims trims, int node, List<FanCorner> ring, int i, Vector3 origin, out CornerWalk cw)
         {
             cw = default;
             int nR = ring.Count;
@@ -1011,19 +1024,20 @@ namespace PSXRacing.City
             }
             // the curb out of every arm's lanes where they run on through the fan
             noneWhyNow = 8;
-            if (CurbInLanes(map, trims, node, ring, g0, g1, origin)) return 0;
+            bool spN = SpPatchNode(trims, node);   // (PATCH-7) a survey patch's edge is the curb line, whatever lanes the old junction ran through there
+            if (!spN && CurbInLanes(map, trims, node, ring, g0, g1, origin)) return 0;
             // (curbs 3) two roll-curb streets: a curb return with the lawn behind it, never a paved fan
-            if (CurbOnly(map, map.edges[k0.edge]) && CurbOnly(map, map.edges[k1.edge])) { noneWhyNow = 5; return RingStripFits(ring, cw, origin) ? 2 : 0; }
+            if (CurbOnly(map, map.edges[k0.edge]) && CurbOnly(map, map.edges[k1.edge])) { noneWhyNow = 5; return StripFits(ring, ref cw, origin, spN) ? 2 : 0; }
             // (truth-1220) neither arm end has a surveyed walk: the curb return alone, at the curb's width
             if (SurveyCurbOnlyEnd(map, map.edges[k0.edge], node, k0.side) && SurveyCurbOnlyEnd(map, map.edges[k1.edge], node, k1.side))
             {
                 cw.w0 = Mathf.Min(cw.w0, CurbOnlyW); cw.w1 = Mathf.Min(cw.w1, CurbOnlyW); noneWhyNow = 5;
-                if (!RingStripFits(ring, cw, origin)) return 0;
+                if (!StripFits(ring, ref cw, origin, spN)) return 0;
                 System.Threading.Interlocked.Increment(ref SurveyWalkStats.curbCorners); return 2;
             }
             float c = Vector2.Dot(cw.n0, cw.n1);
             noneWhyNow = 5;
-            if (c >= 0.866f) return RingStripFits(ring, cw, origin) ? 2 : 0;
+            if (c >= 0.866f) return StripFits(ring, ref cw, origin, spN) ? 2 : 0;
             noneWhyNow = 4;
             if (c < -0.5f) return 0;
             noneWhyNow = 6;
@@ -1031,7 +1045,7 @@ namespace PSXRacing.City
             var b0 = p0 + cw.n0 * cw.w0; var b1 = p1 + cw.n1 * cw.w1;
             var d0 = new Vector2(-cw.n0.y, cw.n0.x); var d1 = new Vector2(-cw.n1.y, cw.n1.x);
             float den = d0.x * d1.y - d0.y * d1.x;
-            if (Mathf.Abs(den) < 0.25f) return RingStripFits(ring, cw, origin) ? 2 : 0;
+            if (Mathf.Abs(den) < 0.25f) return StripFits(ring, ref cw, origin, spN) ? 2 : 0;
             var w = b1 - b0;
             float u = (w.x * d1.y - w.y * d1.x) / den;
             var P = b0 + d0 * u;
@@ -1039,20 +1053,20 @@ namespace PSXRacing.City
             // a curb return wider than ~3.4 walk widths cuts the corner past the
             // back-of-walk lines: P stands on the junction's own pavement, and
             // the walk follows the return as a strip instead
-            if (OnPavement(map, trims, P, 0.5f * (k0.pos.y + k1.pos.y), k0.edge, k1.edge)) { noneWhyNow = 7; return RingStripFits(ring, cw, origin) ? 2 : 0; }
+            if (OnPavement(map, trims, P, 0.5f * (k0.pos.y + k1.pos.y), k0.edge, k1.edge)) { noneWhyNow = 7; return StripFits(ring, ref cw, origin, spN) ? 2 : 0; }
             // P lies toward the junction from both ends (the curb return is
             // longer than the walk is wide), not far, and off other pavement
             var toJ0 = new Vector2(k1.pos.x - k0.pos.x, k1.pos.z - k0.pos.z);
-            if (Vector2.Distance(P, b0) > CornerMaxM || Vector2.Distance(P, b1) > CornerMaxM) return RingStripFits(ring, cw, origin) ? 2 : 0;
-            if (Vector2.Dot(P - b0, toJ0) < -0.05f || Vector2.Dot(P - b1, -toJ0) < -0.05f) return RingStripFits(ring, cw, origin) ? 2 : 0;
+            if (Vector2.Distance(P, b0) > CornerMaxM || Vector2.Distance(P, b1) > CornerMaxM) return StripFits(ring, ref cw, origin, spN) ? 2 : 0;
+            if (Vector2.Dot(P - b0, toJ0) < -0.05f || Vector2.Dot(P - b1, -toJ0) < -0.05f) return StripFits(ring, ref cw, origin, spN) ? 2 : 0;
             if (!CornerClear(map, trims, b0, P, k0.pos.y + CurbH) || !CornerClear(map, trims, b1, P, k1.pos.y + CurbH))
-                return RingStripFits(ring, cw, origin) ? 2 : 0;
+                return StripFits(ring, ref cw, origin, spN) ? 2 : 0;
             int mid = MidArc(ring, g0, g1);
             if (mid >= 0)
             {
                 var km = ring[mid];
                 var pm = new Vector2(km.pos.x + origin.x, km.pos.z + origin.z);
-                if (!CornerClear(map, trims, pm, P, km.pos.y + CurbH)) return RingStripFits(ring, cw, origin) ? 2 : 0;
+                if (!CornerClear(map, trims, pm, P, km.pos.y + CurbH)) return StripFits(ring, ref cw, origin, spN) ? 2 : 0;
             }
             return 1;
         }
@@ -1075,6 +1089,12 @@ namespace PSXRacing.City
         /// its verge, and the arms' walks ramp out before it.
         /// </summary>
         static bool CurbInLanes(CityMap map, Trims trims, int node, List<FanCorner> ring, int g0, int g1, Vector3 origin)
+        {
+            var cl = KerbReturnOn ? trims.ClusterOfNode(node) : null;
+            if (cl != null) { foreach (int m in cl.nodes) if (CurbInLanesOf(map, trims, m, ring, g0, g1, origin)) return true; return false; }   // (MEDIANS-1222) a divided road's junction: every member's arms
+            return CurbInLanesOf(map, trims, node, ring, g0, g1, origin);
+        }
+        static bool CurbInLanesOf(CityMap map, Trims trims, int node, List<FanCorner> ring, int g0, int g1, Vector3 origin)
         {
             int nR = ring.Count;
             foreach (int ai in map.nodeEdges[node])
@@ -1101,7 +1121,7 @@ namespace PSXRacing.City
                         float u = (w.x * right.y - w.y * right.x) / den;   // along the chord
                         if (u < 0f || u > 1f) continue;
                         float lat = (w.x * ch.y - w.y * ch.x) / den;       // along the cross-line
-                        if (lat > -eMinus + WalkPadM && lat < ePlus - WalkPadM) return true;
+                        if (lat > -eMinus + WalkPadM && lat < ePlus - WalkPadM) { if (KrTrace != null) krLane = string.Format(System.Globalization.CultureInfo.InvariantCulture, "(e{0} {1:0.0} in from the node, {2:0.00} into it)", ai, d, lat < 0f ? lat + eMinus : ePlus - lat); return true; }
                     }
                 }
             }
@@ -1131,6 +1151,7 @@ namespace PSXRacing.City
             if (j == cw.g0) return cw.n0;
             if (j == cw.g1) return cw.n1;
             int nR = ring.Count;
+            if (cw.oj != null) return cw.oj[(j - cw.g0 + nR) % nR];
             var a = ring[(j + nR - 1) % nR].pos; var k = ring[j].pos; var b = ring[(j + 1) % nR].pos;
             Vector2 c0 = new Vector2(k.x - a.x, k.z - a.z), c1 = new Vector2(b.x - k.x, b.z - k.z);
             // the perimeter runs anticlockwise: outward is each chord's right
@@ -1144,6 +1165,7 @@ namespace PSXRacing.City
         static float GroupW(List<FanCorner> ring, in CornerWalk cw, int j)
         {
             int nR = ring.Count, cnt = (cw.g1 - cw.g0 + nR) % nR;
+            if (cw.wj != null) return cw.wj[(j - cw.g0 + nR) % nR];
             if (cnt <= 0) return cw.w0;
             float t = (float)((j - cw.g0 + nR) % nR) / cnt;
             return Mathf.Lerp(cw.w0, cw.w1, t);
@@ -1153,6 +1175,7 @@ namespace PSXRacing.City
         /// all the way (no offset chord turns back on itself).</summary>
         static bool RingStripFits(List<FanCorner> ring, in CornerWalk cw, Vector3 origin)
         {
+            if (cw.rg != null) return true;   // (MEDIANS-1222: KrCorner's strip never turns on itself)
             int nR = ring.Count;
             for (int j = cw.g0; j != cw.g1; j = (j + 1) % nR)
             {
@@ -1241,12 +1264,28 @@ namespace PSXRacing.City
         public static bool CurbWingsOn = System.Environment.GetEnvironmentVariable("PSX_CITY_CURBWINGS") != "0";
         /// <summary>A cut's wing: lip to full curb along the walk, outside the apron.</summary>
         const float CurbCutWingM = 5.0f;
+        /// <summary>(ROADSALL-63) With the surveyed drives (one every 8 m on a street of small lots) a 5 m wing leaves no kerb between two of
+        /// them. On the small streets a dropped kerb then comes back up over this much on each side. The big streets (class 2 and up: where a car
+        /// rides up on the walk at speed: all of launch spots 7) keep the 5 m, and so does a walk's ramp end.</summary>
+        const float SurveyCutWingM = 2.5f; static float cutWingNow = CurbCutWingM;
+        static float CutWingOf(CityMap map, int edge) => map.surveyLotsFrom >= 0 && edge >= 0 && edge < map.edges.Length && map.edges[edge].cls <= 1 ? SurveyCutWingM : CurbCutWingM;
         /// <summary>The walk's ROLLED curb along a street (not at a corner): the 11 cm
         /// face over 22 cm, the nose at 15 cm 40 cm out (the steep one: 10 and 25 cm).</summary>
         const float WalkRollFaceOut = 0.22f, WalkRollNoseOut = 0.40f;
         /// <summary>How finely a walk span (and its wings past the ends) is read for cuts.</summary>
         const float CurbWingStepM = 0.5f;
-        static readonly List<float> wingCutU = new List<float>(64);
+        static readonly List<float> wingCutU = new List<float>(64); static readonly List<float> wingCutW = new List<float>(32);   // (ROADSALL-63) and each cut's own wing
+        /// <summary>(ROADSALL-63) Is the plan point on the mouth of a surveyed CAR PARK? Beside it the curb comes up over LotEntTaperM, as beside every lot entrance today.</summary>
+        static bool SurveyLotMouthAt(CityMap map, float x, float z)
+        {
+            if (map.surveyLotsFrom < 0 || svMouths == null) return false; var q = new Vector2(x, z);
+            foreach (var d in tileDrives)
+            {
+                if (d.owner >= 0 || q.x < d.min.x || q.x > d.max.x || q.y < d.min.y || q.y > d.max.y) continue; int i = (int)(-1 - d.owner);
+                if (i < svMouths.Length && map.lots[svMouths[i].poly].survey == 1 && (CityHouses.InConvex(d.quad, q, 0f) || CityHouses.InConvex(d.flare, q, 0f))) return true;
+            }
+            return false;
+        }
         /// <summary>The walk's ramp ends (a section of width 0 beside one with a walk)
         /// within a wing of the span, as metres from its start (EmitWalkSpan fills it).</summary>
         static readonly List<float> wingRampU = new List<float>(8);
@@ -1256,7 +1295,7 @@ namespace PSXRacing.City
         /// wing off it. True where any sample is cut.</summary>
         static bool CurbCutWings(CityMap map, Vector3 o, Vector3 eA, Vector3 eB, Vector2 outA, Vector2 outB, float wA, float wB, float len, int steps)
         {
-            wingCutU.Clear();
+            wingCutU.Clear(); wingCutW.Clear();
             float wMax = Mathf.Max(wA, wB);
             if (len < 1e-3f) { cutT.Add(0f); cutC.Add(1f); cutA.Add(1f); cutT.Add(1f); cutC.Add(1f); cutA.Add(1f); return false; }
             // the aprons along the span and a wing past either end (the line extended)
@@ -1270,13 +1309,18 @@ namespace PSXRacing.City
                 float ax = ep.x + o.x + ou.x * w * 0.5f, az = ep.z + o.z + ou.y * w * 0.5f;
                 return ApronAt(map, ax, az) || (CurbOpeningAt != null && CurbOpeningAt(map, ax, az));
             }
+            float WingAt(float u)
+            {
+                float t = u / len, tc = Mathf.Clamp01(t), w = t < 0f || t > 1f ? wMax : Mathf.Lerp(wA, wB, tc); var ou = Vector2.Lerp(outA, outB, tc).normalized; var ep = Vector3.LerpUnclamped(eA, eB, t);
+                return SurveyLotMouthAt(map, ep.x + o.x + ou.x * w * 0.5f, ep.z + o.z + ou.y * w * 0.5f) ? Mathf.Max(0.1f, LotEntTaperM) : cutWingNow;
+            }
             // wingCutU: the apron's intervals along the span [u0, u1], their
             // ends found to 6 cm (both spans either side of a joint find the
             // same ends, so the walk meets itself there)
             int n = Mathf.CeilToInt((len + 2f * CurbCutWingM) / CurbWingStepM);
             float pitch = (len + 2f * CurbCutWingM) / n, uPrev = -CurbCutWingM;
             bool prev = CutAt(uPrev), open = prev;
-            if (open) wingCutU.Add(float.NegativeInfinity);
+            if (open) { wingCutU.Add(float.NegativeInfinity); wingCutW.Add(WingAt(uPrev)); }
             for (int k = 1; k <= n; k++)
             {
                 float u = -CurbCutWingM + k * pitch;
@@ -1285,7 +1329,7 @@ namespace PSXRacing.City
                 {
                     float lo = uPrev, hi = u;
                     for (int b = 0; b < 3; b++) { float mid = 0.5f * (lo + hi); if (CutAt(mid) == prev) lo = mid; else hi = mid; }
-                    wingCutU.Add(0.5f * (lo + hi));
+                    wingCutU.Add(0.5f * (lo + hi)); if (cut) wingCutW.Add(WingAt(u));
                     open = cut;
                 }
                 prev = cut; uPrev = u;
@@ -1295,17 +1339,19 @@ namespace PSXRacing.City
             bool any = false;
             for (int j = 0; j <= steps; j++)
             {
-                float t = (float)j / steps, u = t * len, d = float.MaxValue, dA = float.MaxValue;
+                float t = (float)j / steps, u = t * len, d = float.MaxValue, dA = float.MaxValue, dR = float.MaxValue;
                 for (int q = 0; q + 1 < wingCutU.Count; q += 2)
                 {
                     float u0 = wingCutU[q], u1 = wingCutU[q + 1];
                     float dd = u < u0 ? u0 - u : u > u1 ? u - u1 : 0f;
                     // (curbs 3) a roll curb is not cut at an apron (a car drives over it): only its backing gives way there
-                    if (cs3NoCutNow) dA = Mathf.Min(dA, dd); else d = Mathf.Min(d, dd);
+                    if (cs3NoCutNow) dA = Mathf.Min(dA, dd); else d = Mathf.Min(d, map.surveyLotsFrom < 0 ? dd : dd / wingCutW[q >> 1]);   // (with the surveyed lots: in wings, not metres)
                 }
                 // a walk's ramp end (its width to 0, at a junction mouth) eases in the same way
-                foreach (float ru in wingRampU) d = Mathf.Min(d, Mathf.Abs(ru - u));
-                float c = d == float.MaxValue ? 1f : Mathf.Lerp(CurbCutShare, 1f, LineModel.Smooth(d / CurbCutWingM));
+                foreach (float ru in wingRampU) dR = Mathf.Min(dR, Mathf.Abs(ru - u));
+                if (map.surveyLotsFrom < 0) { d = Mathf.Min(d, dR); dR = float.MaxValue; }
+                float c = d == float.MaxValue ? 1f : Mathf.Lerp(CurbCutShare, 1f, LineModel.Smooth(map.surveyLotsFrom < 0 ? d / CurbCutWingM : d));
+                if (dR != float.MaxValue) c = Mathf.Min(c, Mathf.Lerp(CurbCutShare, 1f, LineModel.Smooth(dR / CurbCutWingM)));
                 // a ramp end's zero width keeps the full share (it is collapsed onto the foot)
                 if (Mathf.Lerp(wA, wB, t) <= 0f) c = 1f;
                 float ak = dA == float.MaxValue ? 1f : LineModel.Smooth(dA / Cs3ApronEaseM);
@@ -1601,6 +1647,7 @@ namespace PSXRacing.City
                         float ru = (sections[k].s - sA) / sSpan * len;
                         if (ru > -CurbCutWingM && ru < len + CurbCutWingM) wingRampU.Add(ru);
                     }
+                cutWingNow = CutWingOf(map, e.index);
                 anyCut = CurbCutWings(map, o, eA, eB, outA, outB, wA, wB, len, steps);
             }
             else
@@ -1655,8 +1702,11 @@ namespace PSXRacing.City
                     // (Uptown inside the loop: granite curb straight off the asphalt, no concrete pan - S Tryon at road level)
                     // (and not in the last metres before a junction, where the arm's drawn edge runs on
                     //  past the corner's curb return into the mouth: Lexington Ave's crosswalk)
-                    if (!(StreetDressOn && Cs2GraniteDress(StreetDressOf(map, e))) && Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t0)) && Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t1)))
+                    if (!(StreetDressOn && Cs2GraniteDress(StreetDressOf(map, e))) && Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t0), side) && Cs2PanClearOfJunction(map, e, Mathf.Lerp(sA, sB, t1), side))
+                    {
+                        if (PanChainNow) { bool nearA = map.nodeEdges[e.a].Count >= 3, nearB = map.nodeEdges[e.b].Count >= 3; bool Mouth(float s) => (nearA && s - sections[0].s < PanJunctionClearM + 0.6f) || (nearB && sections[sections.Count - 1].s - s < PanJunctionClearM + 0.6f); panCa = j == 1 && (PanOn(e, i, true) || Mouth(sA)); panCb = j == cutT.Count - 1 && (PanOn(e, i, false) || Mouth(sB)); }
                         Cs2Gutter(i, pA, pB, oA, oB, Mathf.Lerp(sA, sB, t0) / 8f, Mathf.Lerp(sA, sB, t1) / 8f, rl0, rl1);
+                    }
                     float lm = Vector2.Distance(new Vector2(pA.x, pA.z), new Vector2(pB.x, pB.z));
                     if (rl0 + rl1 > 1f && k0 + k1 <= 1f) Curbs2Stats.rolledM += lm; else Curbs2Stats.verticalM += lm;
                 }
@@ -1701,6 +1751,8 @@ namespace PSXRacing.City
             // (a profile keeps its nose within 0.8 of its width, so the corner's curb ring is that much wider)
             float noseW = Curbs2On ? Mathf.Lerp(CurbChamferOn ? CNoseOut : VNoseOut, RNoseOut, cr) / 0.8f + 0.01f : CurbNoseOut + 0.01f;
             cs2FaceR = cr;
+            if (PanChainNow) { foreach (int gq in new[] { cw.g0, cw.g1 }) panEnds.Add(new Vector2(ring[gq].pos.x, ring[gq].pos.z)); }
+            if (kind == 2 && cw.wj != null) { KrLay(map, trims, tm, ring, cw, cr, verge); return; }
             if (kind == 2)
             {
                 float u = 0f;
@@ -1830,9 +1882,9 @@ namespace PSXRacing.City
                         if (l2 < 1e-4f || Vector2.Dot(ab / Mathf.Sqrt(l2), t) > -0.7f) continue;
                         var q = a + ab * Mathf.Clamp01(Vector2.Dot(p - a, ab) / l2);
                         float lat = Vector2.Dot(q - p, left);
-                        if (lat > 1f && lat < 45f) twin = Mathf.Min(twin, lat - o.width * 0.5f);
+                        if (lat > 1f && lat < 45f) twin = Mathf.Min(twin, lat - o.PaveHalf);
                     }
-                    float hw = e.width * 0.5f;
+                    float hw = e.PaveHalf;
                     if (twin < float.MaxValue)
                         for (float l = hw + 0.5f; l < twin; l += 2f)
                         {
@@ -1935,7 +1987,7 @@ namespace PSXRacing.City
                 float l2 = ab.sqrMagnitude;
                 float uRaw = l2 > 1e-4f ? Vector2.Dot(c - a, ab) / l2 : 0f;
                 float u = Mathf.Clamp01(uRaw);
-                if (Vector2.Distance(c, a + ab * u) < e.width * 0.5f + WalkW + FrontageM) { frontageBy = e.index; return true; }
+                if (Vector2.Distance(c, a + ab * u) < (e.plan != null ? PlannedEdge(e, e.SideOf(seg, c) > 0 ? -1 : 1, e.s[seg] + Mathf.Sqrt(l2) * u) : e.width * 0.5f) + WalkW + FrontageM) { frontageBy = e.index; return true; }
             }
             return false;
         }
@@ -1987,8 +2039,33 @@ namespace PSXRacing.City
                         var m = 0.5f * (pa + pb);
                         float uA = uAcc + len * j / k, uB = uAcc + len * (j + 1) / k;
                         if (m.x < min.x || m.x >= min.x + TileSize || m.y < min.y || m.y >= min.y + TileSize) continue;
-                        if (!LotCurbHere(map, li, m, outw)) continue;
+                        bool laid = LotCurbLaid(map, li, r, sgn, i, j, m, outw);
+                        if (lotCurbLog != null && lot.survey == 1) lotCurbLog.Add((li, i * 1000 + j, m, len / k, laid || LotCurbHere(map, li, m, outw) ? 0 : lotCurbWhy));
+                        if (!laid) continue;
+                        // (DRIVES-1221) a surveyed lot's 4 m kerb piece stops short of a mouth at either end too (judged by its
+                        // middle alone, a piece beside a mouth ran on across it: a kerb in the way in)
+                        if (lot.survey != 0)
+                        {
+                            var la = pa + outw * 0.8f; var lb = pb + outw * 0.8f;
+                            if (ApronAt(map, la.x, la.y) || ApronAt(map, lb.x, lb.y)) continue;
+                        }
                         if (groundLog != null) groundTag = $"lot curb lot {li}";
+                        // (ROADSALL-62) with the surveyed lots: the kerb stands only where the lot's asphalt does (not on in the grass of the
+                        // roadside strip the asphalt was cut along: slivers of it showed there), and where the ground bows up between
+                        // a piece's two ends it goes in metres, not drowned in the grass in the middle
+                        int parts = 1; bool strip = false;
+                        if (map.surveyLotsFrom >= 0)
+                        {
+                            var ka = pa + outw * 0.1f; var kb = pb + outw * 0.1f; float ya = LatticeY(map, ka.x, ka.y), yb = LatticeY(map, kb.x, kb.y), bow = 0f;
+                            for (int t = 1; t < 4; t++) { var kc = Vector2.Lerp(ka, kb, 0.25f * t); bow = Mathf.Max(bow, LatticeY(map, kc.x, kc.y) - Mathf.Lerp(ya, yb, 0.25f * t)); }
+                            if ((lot.survey & 1) != 0 && tileStrips.Count > 0) for (int t = 0; t <= 4 && !strip; t++) strip = OnRoadStrip(Vector2.Lerp(pa, pb, 0.25f * t) - outw * 0.3f);
+                            if (bow > 0.03f || strip) parts = Mathf.Max(1, Mathf.CeilToInt(len / k));
+                        }
+                        Vector2 pa0 = pa, pb0 = pb; float uA0 = uA, uB0 = uB;
+                        for (int part = 0; part < parts; part++)
+                        {
+                        if (parts > 1) { pa = Vector2.Lerp(pa0, pb0, (float)part / parts); pb = Vector2.Lerp(pa0, pb0, (part + 1f) / parts); uA = Mathf.Lerp(uA0, uB0, (float)part / parts); uB = Mathf.Lerp(uA0, uB0, (part + 1f) / parts); }
+                        if (strip && OnRoadStrip(0.5f * (pa + pb) - outw * 0.3f)) continue;
                         for (int q = 0; q < 4; q++)
                         {
                             var qa = pa + outw * lotCurbU[q]; var qb = pb + outw * lotCurbU[q];
@@ -2000,7 +2077,8 @@ namespace PSXRacing.City
                                   new Vector2(uA / WalkTexM, lotCurbU[q] / WalkTexM), new Vector2(uA / WalkTexM, lotCurbU[q + 1] / WalkTexM),
                                   new Vector2(uB / WalkTexM, lotCurbU[q + 1] / WalkTexM), new Vector2(uB / WalkTexM, lotCurbU[q] / WalkTexM));
                         for (int q = 0; q < 3; q++) LogWalkQuad(" band" + q, lotCurbA[q], lotCurbA[q + 1], lotCurbB[q + 1], lotCurbB[q]);
-                        lotCurbM += len / k;
+                        lotCurbM += len / k / parts;
+                        }
                     }
                     uAcc += len;
                 }
@@ -2028,7 +2106,8 @@ namespace PSXRacing.City
                 // the two pieces that meet here: both laid?
                 int k0 = Mathf.Max(1, Mathf.CeilToInt(l0 / 4f)), k1 = Mathf.Max(1, Mathf.CeilToInt(l1 / 4f));
                 var m0 = v - d0 * (0.5f / k0); var m1 = v + d1 * (0.5f / k1);
-                if (!LotCurbHere(map, li, m0, o0) || !LotCurbHere(map, li, m1, o1)) continue;
+                if (!LotCurbLaid(map, li, r, sgn, (i + n - 1) % n, k0 - 1, m0, o0) || !LotCurbLaid(map, li, r, sgn, i, 0, m1, o1)) continue;
+                if (map.surveyLotsFrom >= 0 && (map.lots[li].survey & 1) != 0 && tileStrips.Count > 0 && OnRoadStrip(v - (o0 + o1).normalized * 0.3f)) continue;   // (ROADSALL-62)
                 float ang = Vector2.SignedAngle(o0, o1);
                 int steps = Mathf.Max(1, Mathf.CeilToInt(Mathf.Abs(ang) / 30f));
                 for (int s = 0; s < steps; s++)
@@ -2063,8 +2142,14 @@ namespace PSXRacing.City
         static bool LotCurbHere(CityMap map, int li, Vector2 m, Vector2 outw)
         {
             var land = m + outw * 0.8f;
-            if (ApronAt(map, land.x, land.y) || map.AnyFootprintNear(m, 1.5f)) return false;
-            lotCurbSegs.Clear();
+            lotCurbSoft = false; bool sv = map.lots[li].survey == 1, soft = false; lotCurbWhy = 1;
+            if (ApronAt(map, land.x, land.y)) return false;
+            lotCurbWhy = 2;
+            if (map.AnyFootprintNear(m, 1.5f)) return false;
+            lotCurbWhy = 3;
+            // (DRIVES-1221) a surveyed lot's edge against the ground's own paving (a yard the land use paves) is a seam, not a kerb
+            if (map.lots[li].survey != 0 && PavedAt(map, land.x, land.y)) return false;
+            lotCurbSegs.Clear(); lotCurbWhy = 4;
             const float reach = 30f;
             map.EdgeSegsInRect(m - Vector2.one * reach, m + Vector2.one * reach, lotCurbSegs);
             // (city faults 12-07, the LOT FIX, CityMeshes.LotEntrances.cs) the street judged from its DRAWN edge and
@@ -2083,7 +2168,8 @@ namespace PSXRacing.City
                 float l2 = ab.sqrMagnitude;
                 float u = l2 > 1e-4f ? Mathf.Clamp01(Vector2.Dot(m - a, ab) / l2) : 0f;
                 float dist = Vector2.Distance(m, a + ab * u);
-                if (dist < e.width * 0.5f + WalkW + 3f) return false;
+                float street = (e.plan != null ? PlannedEdge(e, e.SideOf(seg, m) > 0 ? -1 : 1, e.s[seg] + Mathf.Sqrt(l2) * u) : e.width * 0.5f) + WalkW;
+                if (dist < street + 3f) { if (!sv || dist < street + 1f) return false; soft = true; }
                 if (fix && !e.tunnel && dist < 30f)
                 {
                     float sAt = Mathf.Clamp(e.s[seg] + Mathf.Sqrt(l2) * u, 0f, e.length);
@@ -2092,12 +2178,16 @@ namespace PSXRacing.City
                     LineModel.Extents(e, sAt, out float eMinus, out float ePlus);
                     float walk = WalkSide(map, e, side) ? Cs3WalkW(map, e) : 0f;
                     float beyond = e.link || e.cls >= 5 ? 3f : open;
-                    if (dist < (side > 0 ? ePlus : eMinus) + walk + beyond) return false;
+                    if (dist < (side > 0 ? ePlus : eMinus) + walk + beyond) { if (!sv || dist < (side > 0 ? ePlus : eMinus) + walk + 1f) return false; soft = true; }
                 }
             }
+            lotCurbWhy = 5;
             foreach (int lj in tileLots)
             {
                 if (lj == li) continue;
+                // (DRIVES-1221) the box first: a surveyed tile holds hundreds of lots (the same answer, sooner)
+                var bj = map.lots[lj].box;
+                if (land.x < bj.x || land.x > bj.z || land.y < bj.y || land.y > bj.w) continue;
                 var r = map.lots[lj].ring;
                 if (r != null && InRing(r, land)) return false;
             }
@@ -2105,7 +2195,53 @@ namespace PSXRacing.City
             // ground under 2 m (two lots the map drew a hand apart, a lot's own narrow inlet): the strip is paved instead
             // (LotGapPaveAt) - the kerbs that faced each other there shut one lot off from the next (the owner's shot 2)
             // (not while the lot entrance pass works: its kept result, charlotte_lotent*.bytes, is the same either way)
+            lotCurbWhy = 6;
             if (GroundLotGapsOn && !lotEntPassRunning && LotAcrossNarrowGap(map, m, outw)) return false;
+            lotCurbWhy = 7;
+            if (soft) { lotCurbSoft = true; return false; }
+            return true;
+        }
+
+        /// <summary>(ROADSALL-18) the last refusal of a surveyed lot's kerb was the street's nearness alone, 1 to 3 m past its
+        /// walk: nothing stands or passes there.</summary>
+        static bool lotCurbSoft;
+        /// <summary>(tools) which test refused last: 1 a mouth's apron, 2 a building, 3 the ground's own paving, 4 the street,
+        /// 5 another lot, 6 a narrow strip to another lot's asphalt, 7 the street's nearness alone; and every surveyed lot's pieces
+        /// of the tiles built while the log is not null (lot, edge * 1000 + piece, middle, length, 0 laid or why not).</summary>
+        static int lotCurbWhy;
+        public static List<(int lot, int piece, Vector2 at, float len, int why)> lotCurbLog;
+        const float LotCurbBridgeM = 16f;
+
+        /// <summary>(ROADSALL-18) Is the kerb laid on piece <paramref name="j"/> of the ring's edge <paramref name="i"/>? As
+        /// LotCurbHere says; and a surveyed lot's edge that runs along a street right at the limit does not break its kerb into
+        /// pieces (n1547): up to 16 m refused for the street's nearness alone, between two pieces that are laid, are laid too.
+        /// The way in is the surveyed mouth's (an apron refuses as before).</summary>
+        static bool LotCurbLaid(CityMap map, int li, Vector2[] r, float sgn, int i, int j, Vector2 m, Vector2 outw)
+        {
+            if (LotCurbHere(map, li, m, outw)) return true;
+            if (!lotCurbSoft) return false;
+            float run = 0f; int n = r.Length;
+            for (int dir = -1; dir <= 1; dir += 2)
+            {
+                int ei = i, pj = j; bool met = false;
+                for (int guard = 0; guard < 64; guard++)
+                {
+                    float len = (r[(ei + 1) % n] - r[ei]).magnitude; int k = Mathf.Max(1, Mathf.CeilToInt(len / 4f));
+                    if (guard > 0 || dir < 0) run += len / k;   // the piece asked about counts once
+                    if (run > LotCurbBridgeM) return false;
+                    pj += dir;
+                    if (pj < 0 || pj >= k)
+                    {
+                        int hop = 0;
+                        do { ei = (ei + dir + n) % n; len = (r[(ei + 1) % n] - r[ei]).magnitude; } while (len < 0.05f && ++hop < n);
+                        k = Mathf.Max(1, Mathf.CeilToInt(len / 4f)); pj = dir > 0 ? 0 : k - 1;
+                    }
+                    Vector2 a = r[ei], d = r[(ei + 1) % n] - a;
+                    if (LotCurbHere(map, li, a + d * ((pj + 0.5f) / k), new Vector2(d.y, -d.x) / len * sgn)) { met = true; break; }
+                    if (!lotCurbSoft) return false;
+                }
+                if (!met) return false;
+            }
             return true;
         }
 

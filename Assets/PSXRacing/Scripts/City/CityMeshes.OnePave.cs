@@ -244,9 +244,11 @@ namespace PSXRacing.City
         static int[] opId = new int[1 << 15]; static int[] opStamp = new int[1 << 15]; static int opStampNow;
         static bool[] opInGrid = new bool[1 << 15];
 
+        /// <summary>(LINEFIX-4) How near two corners are one point, and the search cell (twice that).</summary>
+        static float opSame = OpSameM, opCellM = 2f * OpSameM;
         static int OpCanon(Vector3 p)
         {
-            double fx = p.x / 0.001, fz = p.z / 0.001;
+            double fx = p.x / opCellM, fz = p.z / opCellM;
             int cx0 = (int)System.Math.Floor(fx - 0.5), cz0 = (int)System.Math.Floor(fz - 0.5);
             for (int dx = 0; dx <= 1; dx++)
                 for (int dz = 0; dz <= 1; dz++)
@@ -256,7 +258,7 @@ namespace PSXRacing.City
                     for (; id >= 0; id = opNext[id])
                     {
                         var q = opPos[id];
-                        if (Mathf.Abs(q.x - p.x) <= OpSameM && Mathf.Abs(q.z - p.z) <= OpSameM && Mathf.Abs(q.y - p.y) <= OpSameYM) return id;
+                        if (Mathf.Abs(q.x - p.x) <= opSame && Mathf.Abs(q.z - p.z) <= opSame && Mathf.Abs(q.y - p.y) <= OpSameYM) return id;
                     }
                 }
             long k0 = ((long)((int)System.Math.Floor(fx) + (1 << 20)) << 22) | (uint)((int)System.Math.Floor(fz) + (1 << 20));
@@ -271,15 +273,31 @@ namespace PSXRacing.City
             OpSnapped = OpSplitTris = OpNewVerts = OpPasses = 0;
             opSheets.Clear();
             for (int s = 0; s < (int)Slot.COUNT; s++) if (RoadSlot(s, out _, out _) && buckets[s].t.Count > 0) opSheets.Add(buckets[s]);
+            if (LineFix4On && !OnePaveOn) LfLotFlags();
             if (opSheets.Count > 0)
-                for (int pass = 0; pass < 3; pass++) { OpPasses++; if (OnePaveWeldPass(pass == 0) == 0) break; }
+            {
+                // (LINEFIX-4) until nothing is left to cut (a triangle takes one side a pass: three were not enough beside a slab cut
+                // by painted lines), and only then the edges still open that stand a crack apart from one facing them
+                bool lf4 = LineFix4On && !OnePaveOn; lfZipNow = false;
+                for (int pass = 0; pass < (lf4 ? 8 : 3); pass++) { OpPasses++; if (OnePaveWeldPass(pass == 0) == 0) break; }
+                if (lf4) { lfZipNow = true; for (int pass = 0; pass < 5; pass++) { OpPasses++; if (OnePaveWeldPass(pass == 0) == 0) break; } lfZipNow = false;
+                    if (LfFillGaps() > 0) for (int pass = 0; pass < 6; pass++) { OpPasses++; if (OnePaveWeldPass(pass == 0) == 0) break; } }
+            }
             OpMs = sw.Elapsed.TotalMilliseconds;
             OpTotalSplits += OpSplitTris; OpTotalNewVerts += OpNewVerts; OpTotalSnapped += OpSnapped; OpTotalMs += OpMs; OpTiles++;
         }
 
-        static int OnePaveWeldPass(bool snap)
+        /// <summary>(ROADSALL-14) PSX_CITY_RA_NEEDLE=0: triangles nobody sees count as neighbours again (a comparison); acts only with LINEFIX4.</summary>
+        static readonly bool RaNeedleOn = System.Environment.GetEnvironmentVariable("PSX_CITY_RA_NEEDLE") != "0";
+        /// <summary>Such triangles the weld met, counted every pass, since the editor started (tools).</summary>
+        public static long RaNeedles;
+        static bool RaUnseen(Vector3 a, Vector3 b, Vector3 c) { var n = Vector3.Cross(b - a, c - a); return n.y <= 0f || n.y * n.y < 0.25f * n.sqrMagnitude; }
+        /// <summary>(ROADSALL-14) scanOnly: the points and the open edges (opId, opPos, opEdge) as the sheets stand now, nothing cut.</summary>
+        static int OnePaveWeldPass(bool snap, bool scanOnly = false)
         {
             opCell.Clear(); opPos.Clear(); opNext.Clear(); opEdge.Clear(); opDone.Clear();
+            bool lf4 = LineFix4On && !OnePaveOn;
+            opSame = lf4 ? Lf4SameM : OpSameM; opCellM = 2f * opSame;
             foreach (var l in opGrid.Values) { l.Clear(); opPool.Push(l); }
             opGrid.Clear();
             int total = 0; foreach (var b in opSheets) total += b.v.Count;
@@ -313,6 +331,10 @@ namespace PSXRacing.City
                 {
                     int ia = opId[off + bk.t[i]], ib = opId[off + bk.t[i + 1]], ic = opId[off + bk.t[i + 2]];
                     if (ia < 0 || ib < 0 || ic < 0 || ia == ib || ib == ic || ia == ic) continue;
+                    // (ROADSALL-14) with LINEFIX4 a triangle nobody sees (face down, or three corners on one line) is no neighbour: it closed the
+                    // edge it shares, and the sheet that is seen there was never cut at its real neighbour's corner; the passes cut the needle
+                    // itself instead, again and again. (A thin one that lies face up does close its edges: leaving those out opened more)
+                    if (lf4 && RaNeedleOn && RaUnseen(bk.v[bk.t[i]], bk.v[bk.t[i + 1]], bk.v[bk.t[i + 2]])) { RaNeedles++; continue; }
                     for (int e = 0; e < 3; e++)
                     {
                         int u = e == 0 ? ia : e == 1 ? ib : ic, v = e == 0 ? ib : e == 1 ? ic : ia;
@@ -322,13 +344,25 @@ namespace PSXRacing.City
                 }
                 off += bk.v.Count;
             }
+            if (scanOnly) return 0;
+            // (LINEFIX-4) the vertices the NEXT TILE has on the rows the two share: an open edge here is split at them too
+            int nReal = opPos.Count;
+            if (LineFix4On && !OnePaveOn) foreach (var gp in lfGhost) OpCanon(gp);
             int np = opPos.Count;
             if (opStamp.Length < np) { opStamp = new int[np + np / 2]; opInGrid = new bool[np + np / 2]; opStampNow = 0; }
             else System.Array.Clear(opInGrid, 0, np);
             // the open edges' end vertices, by half-metre cell
+            if (lf4) { if (lfN1.Length < np) { lfN1 = new Vector2[np + np / 2]; lfN2 = new Vector2[np + np / 2]; } System.Array.Clear(lfN1, 0, np); System.Array.Clear(lfN2, 0, np); }
             foreach (var kv in opEdge)
             {
                 if (kv.Value < 0) continue;
+                if (lf4)
+                {
+                    // (LINEFIX-4) which way each open edge faces, kept at both its ends (at most two edges a vertex)
+                    int zb = (int)(kv.Value >> 40), zt = (int)((kv.Value >> 2) & 0x3fffffffffL), ze = (int)(kv.Value & 3); var zk = opSheets[zb];
+                    var zn = LfOut(zk.v[zk.t[zt + ze]], zk.v[zk.t[zt + (ze + 1) % 3]], zk.v[zk.t[zt + (ze + 2) % 3]]);
+                    for (int end = 0; end < 2; end++) { int id = end == 0 ? (int)(kv.Key >> 32) : (int)(kv.Key & 0xffffffff); if (lfN1[id] == Vector2.zero) lfN1[id] = zn; else lfN2[id] = zn; }
+                }
                 for (int end = 0; end < 2; end++)
                 {
                     int id = end == 0 ? (int)(kv.Key >> 32) : (int)(kv.Key & 0xffffffff);
@@ -339,6 +373,13 @@ namespace PSXRacing.City
                     if (!opGrid.TryGetValue(gk, out var l)) opGrid[gk] = l = opPool.Count > 0 ? opPool.Pop() : new List<int>(8);
                     l.Add(id);
                 }
+            }
+            for (int id = nReal; id < np; id++)
+            {
+                opInGrid[id] = true; var p = opPos[id];
+                long gk = ((long)(Mathf.FloorToInt(p.x / OpGridM) + (1 << 20)) << 22) | (uint)(Mathf.FloorToInt(p.z / OpGridM) + (1 << 20));
+                if (!opGrid.TryGetValue(gk, out var l)) opGrid[gk] = l = opPool.Count > 0 ? opPool.Pop() : new List<int>(8);
+                l.Add(id);
             }
             // 3. an open edge that runs past another open edge's vertex is split there
             int splits = 0;
@@ -354,7 +395,7 @@ namespace PSXRacing.City
                 float dx = B.x - A.x, dz = B.z - A.z, len2 = dx * dx + dz * dz; if (len2 < 0.004f * 0.004f) continue;
                 float len = Mathf.Sqrt(len2);
                 int idA = (int)(kv.Key >> 32), idB = (int)(kv.Key & 0xffffffff);
-                opCuts.Clear();
+                opCuts.Clear(); var lfN = lf4 ? LfOut(A, B, bk.v[i2]) : Vector2.zero;
                 if (++opStampNow > 2000000000) { System.Array.Clear(opStamp, 0, opStamp.Length); opStampNow = 1; }
                 int steps = Mathf.Max(1, Mathf.CeilToInt(len / OpGridM));
                 for (int s = 0; s <= steps; s++)
@@ -374,8 +415,10 @@ namespace PSXRacing.City
                                 float t = ((P.x - A.x) * dx + (P.z - A.z) * dz) / len2;
                                 if (t * len < 0.002f || (1f - t) * len < 0.002f) continue;
                                 float ex = A.x + dx * t - P.x, ez = A.z + dz * t - P.z;
-                                if (ex * ex + ez * ez > OpOnEdgeM * OpOnEdgeM) continue;
-                                if (Mathf.Abs(A.y + (B.y - A.y) * t - P.y) > OpOnEdgeYM) continue;
+                                // (LINEFIX-4) up to 3 cm off, where the vertex is the end of an open edge that FACES this one: the crack
+                                // (or the thumb-wide lap) between two sheets laid along each other is closed on one line
+                                bool apart = ex * ex + ez * ez > OpOnEdgeM * OpOnEdgeM, high = Mathf.Abs(A.y + (B.y - A.y) * t - P.y) > OpOnEdgeYM;
+                                if ((apart || high) && !(lfZipNow && LfZips(id, nReal, lfN, ex, ez, A.y + (B.y - A.y) * t - P.y, t * len, (1f - t) * len, A, B, bk.v[i2], P))) continue;
                                 opCuts.Add((t, id));
                             }
                         }
@@ -388,7 +431,11 @@ namespace PSXRacing.City
                 for (int c = 0; c < opCuts.Count; c++)
                 {
                     int ni = bk.v.Count; float t = opCuts[c].t;
-                    bk.v.Add(opPos[opCuts[c].id]); bk.uv.Add(Vector2.LerpUnclamped(uA, uB, t));
+                    var cutP = opPos[opCuts[c].id];
+                    // (LINEFIX-3) on today's roads (laps kept) a vertex standing OFF the edge - a lapped piece's corner 2 mm past
+                    // its section - is not pulled into it: the edge is split ON itself, so it never bends away from its neighbour
+                    if (LineFixOn && !OnePaveOn && !LineFixLapsOff) { var onE = Vector3.LerpUnclamped(A, B, t); if ((new Vector2(onE.x - cutP.x, onE.z - cutP.z)).sqrMagnitude > OpSameM * OpSameM) cutP = onE; }
+                    bk.v.Add(cutP); bk.uv.Add(Vector2.LerpUnclamped(uA, uB, t)); if (lf4) lfLot[bi].Add(lfLot[bi][i0] || lfLot[bi][i1] || lfLot[bi][i2]);
                     if (bk.col != null) bk.col.Add(bk.col[i0]);
                     if (bk.fac != null) bk.fac.Add(Vector4.LerpUnclamped(bk.fac[i0], bk.fac[i1], t));
                     if (c == 0) { bk.t[ti + e] = i0; bk.t[ti + (e + 1) % 3] = ni; bk.t[ti + (e + 2) % 3] = i2; }

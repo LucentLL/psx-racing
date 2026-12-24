@@ -756,6 +756,7 @@ namespace PSXRacing.City
         /// down to the lattice tucked RoadsideRules.ToeTuckM under it, in
         /// <paramref name="bk"/>, turned to <paramref name="nrm"/>; in 2 m
         /// pieces, each only where an end stands SkirtMinM over the lattice.</summary>
+        static readonly bool SpEarthOn = System.Environment.GetEnvironmentVariable("PSX_CITY_SP_EARTH") != "0";   // 0: concrete, as today
         static void SkirtDown(CityMap map, Vector3 o, Bucket bk, bool paved, Vector3 A, Vector3 B, Vector2 nrm)
         {
             float len = Vector2.Distance(new Vector2(A.x, A.z), new Vector2(B.x, B.z));
@@ -852,13 +853,15 @@ namespace PSXRacing.City
                     if (rolls && top - landOut > RoadsideRules.LedgeStepM)
                         skirtLedges?.Add(((P + Q) * 0.5f + o, top - landOut, Vector2.Distance(new Vector2(P.x, P.z), new Vector2(Q.x, Q.z)), skirtRoadPass, nrm, ForeslopesOff ? 0 : slopeWhyAt[s]));
                     skirtLog?.Add(((P + Q) * 0.5f + o, $"skirt {(rolls ? "ROLLS" : "solid")} {(bk == buckets[(int)Slot.Ground] ? "ground" : "paved")} top {top + o.y:0.00} lattice {Mathf.Min(lP, lQ) + o.y:0.00} land {landOut + o.y:0.00} [{landSeen[0] + o.y:0.00} {landSeen[1] + o.y:0.00} {landSeen[2] + o.y:0.00}] h {Mathf.Max(hP, hQ):0.00} nrm ({nrm.x:0.00},{nrm.y:0.00})"));
-                    if (rolls || Mathf.Max(hP, hQ) > RetainFaceM)
+                    // (ROADSALL) a step of under 15 cm in the grass itself: grass, not a hair of concrete or earth across it (n1403 from 35 m)
+                    bool hair = rolls && !paved && SpEarthOn && SurveyPatchOn && Mathf.Max(hP, hQ) < 0.15f && ReferenceEquals(bk, buckets[(int)Slot.Ground]);
+                    if ((rolls && !hair) || Mathf.Max(hP, hQ) > RetainFaceM)
                     {
                         // a retaining face: concrete, like the walls and fascias round it
-                        var con = rolls ? kerbBucket : buckets[(int)Slot.Concrete];
+                        var con = rolls ? kerbBucket : buckets[(int)Slot.Concrete]; bool earth = rolls && !paved && SpEarthOn && SurveyPatchOn && ReferenceEquals(bk, buckets[(int)Slot.Ground]); if (earth) con = bankBucket;   // (ROADSALL, 12-23) a verge's own step in the grass showed as a pale hair (n1403): earth, drawn only, like the kerbs' faces
                         float u0 = (P.x + P.z) * 0.5f, u1 = u0 + Vector2.Distance(new Vector2(P.x, P.z), new Vector2(Q.x, Q.z));
                         con.Face(new Vector3(P.x, yP, P.z), P, Q, new Vector3(Q.x, yQ, Q.z), facing,
-                                 new Vector2(u0, 0f), new Vector2(u0, hP), new Vector2(u1, hQ), new Vector2(u1, 0f));
+                                 new Vector2(u0, 0f) * (earth ? 1f / BankTexM : 1f), new Vector2(u0, hP) * (earth ? 1f / BankTexM : 1f), new Vector2(u1, hQ) * (earth ? 1f / BankTexM : 1f), new Vector2(u1, 0f) * (earth ? 1f / BankTexM : 1f));
                         if (rolls) { skirtSoftCount++; skirtSoftMetres += Vector2.Distance(new Vector2(P.x, P.z), new Vector2(Q.x, Q.z)); }
                     }
                     else
@@ -947,7 +950,7 @@ namespace PSXRacing.City
                 if (L2 < 1e-8f) continue;
                 float t = Mathf.Clamp01(Vector2.Dot(p - a, d) / L2);
                 var foot = a + d * t;
-                if (Vector2.Distance(p, foot) > e.width * 0.5f + 4f) continue;
+                if (Vector2.Distance(p, foot) > e.PaveHalf + 4f) continue;
                 float s = e.s[si] + Mathf.Sqrt(L2) * t;
                 float h = e.YAt(s);
                 if (h >= y - 0.15f || h <= best) continue;
@@ -988,7 +991,7 @@ namespace PSXRacing.City
                 float L2 = d.sqrMagnitude;
                 float t = L2 > 1e-8f ? Mathf.Clamp01(Vector2.Dot(p - a, d) / L2) : 0f;
                 float dist = Vector2.Distance(p, a + d * t);
-                if (dist > e.width * 0.5f + 1f) continue;
+                if (dist > e.PaveHalf + 1f) continue;
                 float at = e.s[si] + Mathf.Sqrt(L2) * t;
                 if (e.YAt(at) < y - 1f) return true;
             }

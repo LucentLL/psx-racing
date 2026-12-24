@@ -154,6 +154,8 @@ namespace PSXRacing.City
             tiles.Clear(); order.Clear(); natCache.Clear(); fanReach.Clear();
         }
         public static bool Bound => mapB != null;
+        /// <summary>(DRIVES-1221 tools) Forget every decided house, pad and driveway (a generator switch flipped in-process).</summary>
+        public static void ResetForTools() { tiles.Clear(); order.Clear(); natCache.Clear(); fanReach.Clear(); }
         /// <summary>(curbs 3) Bound to this map with its generated buildings?</summary>
         public static bool BoundTo(CityMap map) => mapB == map && bldB != null;
 
@@ -716,6 +718,9 @@ namespace PSXRacing.City
             if (h.driveState != 0) return h.drive;
             h.driveState = 1;
             if (!DrivewaysOn || !h.IsHome || mapB == null) { h.why = h.IsHome ? "driveways off" : null; return null; }
+            // (DRIVES-1221, PSX_CITY_SURVEYLOTS=1) where the county surveyed the ground the driveways are its own (laid
+            // as lots, CityMeshes.SurveyLots): none is invented
+            if (CityMeshes.SurveyCoveredAt(mapB, h.c)) { h.why = "surveyed ground: the survey's driveways only"; return null; }
             // the faces that look toward a street, nearest street first; on
             // each, the garage end its hash picks, the other end, then nearer
             // the middle
@@ -961,7 +966,7 @@ namespace PSXRacing.City
                         int nd = k == 0 ? o.a : o.b;
                         if (!trims.patch[nd] || map.nodeEdges[nd].Count < 3) continue;
                         if (d.edge >= 0 && (nd == map.edges[d.edge].a || nd == map.edges[d.edge].b)) continue;
-                        if (Vector2.Distance(map.nodes[nd], d.foot) < FanReach(map, trims, nd) + JunctionClearM) return "a junction's mouth";
+                        if (Vector2.Distance(map.nodes[nd], d.foot) < FanReach(map, SurveyTrims(trims, nd), nd) + JunctionClearM) return "a junction's mouth";
                     }
             }
             if (trims != null && !d.toLot && d.edge >= 0)
@@ -973,10 +978,18 @@ namespace PSXRacing.City
                     int nd = k == 0 ? own.a : own.b;
                     if (!trims.patch[nd] || map.nodeEdges[nd].Count < 3) continue;
                     float along = k == 0 ? d.s : own.length - d.s;
-                    if (along < trims.TrimAt(own, nd) + JunctionClearM + hw) return "a junction's mouth";
+                    if (along < SurveyTrims(trims, nd).TrimAt(own, nd) + JunctionClearM + hw) return "a junction's mouth";
                 }
             }
             return null;
+        }
+
+        /// <summary>(PATCH-5) at a survey patch's node the drive keeps the rule's own junction mouth (its trims), not the
+        /// patch's rows: a drive the old junction had stays (n2198). Elsewhere the trims as given.</summary>
+        static CityMeshes.Trims SurveyTrims(CityMeshes.Trims trims, int nd)
+        {
+            if (trims == null || trims.control == null || !CityMeshes.SurveyPatchOn) return trims;
+            var b = JunctionSurfaces.AtNode(nd); return b != null && b.survey ? trims.control : trims;
         }
 
         static float FanReach(CityMap map, CityMeshes.Trims trims, int nd)
@@ -1090,6 +1103,8 @@ namespace PSXRacing.City
                         if (d == null || d.max.x < min.x || d.min.x > max.x || d.max.y < min.y || d.min.y > max.y) continue;
                         into.Add(d);
                     }
+            // (DRIVES-1221) the surveyed driveways' and lots' mouths: from the street's edge across the verge and walk
+            CityMeshes.SurveyMouthsNear(map, trimsB, min, max, into);
         }
 
         /// <summary>The houses whose middle is in tile (tx, tz), blockers
