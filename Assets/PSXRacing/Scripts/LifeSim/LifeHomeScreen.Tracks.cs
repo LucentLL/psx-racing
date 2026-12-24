@@ -164,7 +164,15 @@ namespace PSXRacing.LifeSim
             }
             // a wide desk or a phone: three columns, nothing over anything
             float g = pcCompact ? 4f : 8f, a = Mathf.Floor(dw * 0.325f), b = Mathf.Floor(dw * 0.385f), c = dw - a - b - 2f * g;
-            float slip = Mathf.Max(pcCompact ? 204f : 232f, dh * 0.45f);
+            float slip = Mathf.Max(pcCompact ? 206f : 232f, dh * 0.45f);
+            if (pcCompact)   // a phone's desk is low: the slip stands under the picture, the shape has the third column to itself
+                switch (k.key)
+                {
+                    case "trk:list": Put(dl, dt, a, dh); return;
+                    case "trk:pic": Put(dl + a + g, dt, b, dh - slip - g); return;
+                    case "trk:map": Put(dl + a + b + 2f * g, dt, c, dh); return;
+                    default: Put(dl + a + g, dt - dh + slip, b, slip); return;
+                }
             switch (k.key)
             {
                 case "trk:list": Put(dl, dt, a, dh); break;
@@ -267,7 +275,7 @@ namespace PSXRacing.LifeSim
         void TrkPicture(TrackCatalog.TrackDef t, float x, float y, float w, float foot)
         {
             float h = Mathf.Min(w * 9f / 16f, y - foot);
-            float pw = Mathf.Min(w, h * 16f / 9f), px = x + (w - pw) * 0.5f;
+            float pw = pcCompact ? w : Mathf.Min(w, h * 16f / 9f), px = x + (w - pw) * 0.5f;   // (a low window takes a strip out of the picture's middle)
             var frame = PcRect(body, "TrkPic", px, y, pw, h, new Color(0.03f, 0.04f, 0.06f, 1f));
             var photo = TrkPhoto(t);
             if (photo != null)
