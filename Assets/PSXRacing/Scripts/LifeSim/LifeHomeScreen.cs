@@ -5648,7 +5648,7 @@ namespace PSXRacing.LifeSim
             var clubWire = S.clubNews;
             if (clubWire != null && clubWire.Count > 0)
             {
-                MenuKit.Label(body, "MOTORING — the clubs:", 17, new Vector2(0.5f, 1f),
+                MenuKit.Label(body, "CARS — the clubs:", 17, new Vector2(0.5f, 1f),
                     new Vector2(ColL, y), TextAnchor.MiddleLeft, MenuKit.Dim, ColW);
                 y -= 26f;
                 for (int i = clubWire.Count - 1, shown = 0; i >= 0 && shown < 2; i--, shown++)
@@ -5660,7 +5660,7 @@ namespace PSXRacing.LifeSim
             }
             else
             {
-                MenuKit.Label(body, "MOTORING — nothing filed this week.", 17,
+                MenuKit.Label(body, "CARS — nothing filed this week.", 17,
                     new Vector2(0.5f, 1f), new Vector2(ColL, y), TextAnchor.MiddleLeft,
                     MenuKit.Dim, ColW);
                 y -= 26f;
