@@ -130,7 +130,37 @@ namespace PSXRacing.EditorTools
         /// RHD - CockpitArmsShots.SelfTest, which the arms' shot job runs too.</summary>
         static void TestCockpitArms() => CockpitArmsShots.SelfTest(Check);
 
+        /// <summary>PSX_SELFTEST_FIRST=TestTracks,TestEditions: these groups run before the rest of the suite (a run in a
+        /// short slot, cut off, still tells what it was made for). Every group runs once either way.</summary>
+        static HashSet<string> firstOnly, ran;
+        static int guardDepth;
+        static readonly List<string> slow = new List<string>();
+
         static void RunAll()
+        {
+            ran = new HashSet<string>();
+            slow.Clear();
+            string first = System.Environment.GetEnvironmentVariable("PSX_SELFTEST_FIRST");
+            if (!string.IsNullOrEmpty(first))
+            {
+                firstOnly = new HashSet<string>(first.Split(','));
+                try { RunGroups(); }
+                finally { firstOnly = null; }
+                foreach (string g in first.Split(',')) if (!ran.Contains(g)) { failures++; Line("  FAIL PSX_SELFTEST_FIRST names no group of the suite: " + g); }
+                Line("--- the groups asked for first are done, " + failures + " failures so far");
+            }
+            RunGroups();
+            ran = null;
+
+            Line("    (the slowest groups: " + string.Join(", ", slow) + ")");
+            Line(failures == 0 ? "SELF-TEST OK" : "SELF-TEST FAILED (" + failures + ")");
+            Debug.Log(log.ToString());
+            System.IO.File.WriteAllText(
+                System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_log.txt"),
+                log.ToString());
+        }
+
+        static void RunGroups()
         {
 
             // EACH ONE IN ITS OWN NET.
@@ -248,20 +278,17 @@ namespace PSXRacing.EditorTools
             // them should inherit what that leaves behind.
             HomeMenu.On = homeMenuWas;
             RunLeaksR0bTests();
-            RunBenchTests();   // HIDDEN-1222: the bench never tells whether a check passed: LifeSimSelfTest.Bench.cs
-
-            Line(failures == 0 ? "SELF-TEST OK" : "SELF-TEST FAILED (" + failures + ")");
-            Debug.Log(log.ToString());
-            System.IO.File.WriteAllText(
-                System.IO.Path.Combine(Application.dataPath, "../PSXRacing_selftest_log.txt"),
-                log.ToString());
+            if (firstOnly == null) RunBenchTests();   // it ends on the career save: last, once (PSX_BENCH_ONLY picks among its parts). HIDDEN-1222: the bench never tells whether a check passed: LifeSimSelfTest.Bench.cs
         }
 
         /// <summary>Run one test; turn anything it throws into a named failure
         /// rather than into the loss of the entire run.</summary>
         static void Guard(string name, System.Action test)
         {
+            bool top = guardDepth == 0 && ran != null;   // a group inside a group goes with it
+            if (top && (firstOnly != null && !firstOnly.Contains(name) || !ran.Add(name))) return;
             var clock = System.Diagnostics.Stopwatch.StartNew();
+            guardDepth++;
             try { test(); }
             catch (System.Exception e)
             {
@@ -270,6 +297,8 @@ namespace PSXRacing.EditorTools
                 foreach (var l in (e.StackTrace ?? "").Split('\n'))
                     if (l.Contains("LifeSimSelfTest")) Line("         " + l.Trim());
             }
+            finally { guardDepth--; }
+            if (top && clock.Elapsed.TotalSeconds >= 20) slow.Add(name + " " + clock.Elapsed.TotalSeconds.ToString("0") + " s");
             // A run that is cut off (the machine is wanted) keeps what it had.
             try
             {
