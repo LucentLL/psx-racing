@@ -221,6 +221,30 @@ float PSXCarShadow(float3 wpos, float3 N)
     return lerp(1.0, lit, strength);
 }
 
+// The sun that comes through leaves at this world point: 0 or 1 near the eye, the mean far off (THE DAPPLE, above).
+float PSXDapple(float3 wpos, float eyeDist)
+{
+    float2 q = wpos.xz * PSX_DAPPLE_SCALE;
+    float n = PSXShadeNoise(q) * 0.6 + PSXShadeNoise(q * 2.37 + 11.3) * 0.4;
+    float dapple = smoothstep(PSX_DAPPLE_LO, PSX_DAPPLE_HI, n);
+    return lerp(dapple, PSX_DAPPLE_MEAN, saturate(eyeDist / PSX_DAPPLE_FADE_M));
+}
+
+// (trunkshade-1223) UNDER LEAVES, WHATEVER THE MAPS SAY: the sun (x) and the sky (y) a point keeps with a crown right
+// over it, the very answers PSXSunShadowCar and PSXSkyOpenS give under a leaf - the maps' strengths and rims in them,
+// so a point the maps already shade gets the same number, and past the maps' reach there is none.
+float PSXMapRim(float3 s)
+{
+    float2 fromMid = abs(s.xy - 0.5) * 2.0;
+    return saturate((1.0 - max(fromMid.x, fromMid.y)) * PSX_SHADOW_RIM) * step(s.z, 0.9999) * step(0.0001, s.z);
+}
+float2 PSXUnderLeaves(float3 wpos, float eyeDist)
+{
+    float sunK = _PSXShadowParams.x * PSXMapRim(mul(_PSXShadowMatrix, float4(wpos, 1.0)).xyz);
+    float skyK = _PSXSkyParams.x * PSXMapRim(mul(_PSXSkyMatrix, float4(wpos, 1.0)).xyz);
+    return float2(lerp(1.0, PSXDapple(wpos, eyeDist), sunK), lerp(1.0, PSX_SKY_LEAVES, skyK));
+}
+
 // 1 = in the sun, 0 = in shadow, for a world point with unit normal N, seen
 // from eyeDist metres away. `leaf` is 1 when the RECEIVER is itself a cutout -
 // a tree card, a fence - and then leaves do not shade it at all, from either
@@ -259,11 +283,7 @@ float PSXSunShadowCar(float3 wpos, float3 N, float eyeDist, float leaf, out floa
     // The coins of light, fixed to the world. Worked out whether or not
     // there are leaves overhead: it is two noise lookups, and a branch on a
     // texture read would cost more than it saved.
-    float2 q = wpos.xz * PSX_DAPPLE_SCALE;
-    float n = PSXShadeNoise(q) * 0.6 + PSXShadeNoise(q * 2.37 + 11.3) * 0.4;
-    float dapple = smoothstep(PSX_DAPPLE_LO, PSX_DAPPLE_HI, n);
-    dapple = lerp(dapple, PSX_DAPPLE_MEAN, saturate(eyeDist / PSX_DAPPLE_FADE_M));
-    dapple = max(dapple, leaf);
+    float dapple = max(PSXDapple(wpos, eyeDist), leaf);
 
     float res = _PSXShadowParams.y;
     float2 t = s.xy * res - 0.5;

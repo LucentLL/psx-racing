@@ -78,6 +78,11 @@ namespace PSXRacing
         public static Vector4 Shade = EnvVec("PSX_FOL_SHADE", new Vector4(0.30f, 0.50f, 0.55f, 0.75f));
         /// <summary>(round 2) How far the sun reaches round a crown: 0 a solid ball, 1 the far side still has a little.</summary>
         public static float Wrap = EnvVec("PSX_FOL_WRAP", new Vector4(1.00f, 0f, 0f, 0f)).x;
+        /// <summary>(trunkshade-1223) A stage tree's bark takes its own crown's shade over the level crown card too (PSX/Lit
+        /// _PSXTrunkShade): the card stood in for the crown in the sun's map and left a straight edge between shade and full sun
+        /// on the trunk at 7 to 10 m. A cure, no LAB row; PSX_TRUNKSHADE=0 = as it was, for a test.</summary>
+        static readonly bool TrunkShade = Env("PSX_TRUNKSHADE", true);
+        static readonly int TrunkId = Shader.PropertyToID("_PSXTrunkShade");
         /// <summary>A far card's light to its mesh's.</summary>
         public static float Card = EnvVec("PSX_FOL_CARD", new Vector4(0.60f, 0f, 0f, 0f)).x;
         /// <summary>The broadleaf green per dress (linear rgb, its luminance): spring's fresh, summer's deep, fall's tired.</summary>
@@ -121,6 +126,7 @@ namespace PSXRacing
             Shader.SetGlobalVector(LightId, town ? EnvVec("PSX_FOL_LIGHT", CityLight) : Light);
             Shader.SetGlobalVector(ShadeId, Shade);
             Shader.SetGlobalFloat(WrapId, Wrap);
+            Shader.SetGlobalFloat(TrunkId, Stage && TrunkShade ? 1f : 0f);
             var p = new Vector4[8];
             for (int i = 0; i < 8; i++) p[i] = Pal[i].linear;
             Shader.SetGlobalVectorArray(PalId, p);

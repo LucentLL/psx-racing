@@ -12,6 +12,7 @@ namespace PSXRacing.EditorTools
     ///                         in summer and in fall; then each mesh level and the far card of the first of them at 40 m.
     ///   snowedge@7868,2579    the ploughed snow edge (<see cref="SnowWindrow"/>) at those metres: chase and seat in snow;
     ///                         then fall -> snow three times over, with the frame of the change and the ones after it.
+    ///   trunks@8694           a stage tree's trunk in its own crown's shade, off and on (<see cref="Trunks"/>).
     /// Pictures &lt;prefix&gt;_&lt;name&gt;_*.png beside the others.
     /// </summary>
     static class StageLookPasses
@@ -165,6 +166,51 @@ namespace PSXRacing.EditorTools
                 foreach (var o in made) Object.Destroy(o);
                 yield return null;
             }
+            if (rig != null) rig.enabled = true;
+        }
+
+        /// <summary>trunks@8694 (trunkshade-1223): the trunks beside the road there with their own crown's shade off and on, one frozen
+        /// moment for both: from a driver's eye 15 m before the spot (road) and up at the trunks (up), at noon and in a low sun, 2.5 m
+        /// farther on (0.1 s at 90 km/h), in summer; then two proofs: _PSXTrunkShade at 0 is the city's light (no pair needed), and
+        /// with the meshes only 24 m deep all behind them is a far card.</summary>
+        public static IEnumerator Trunks(string at, Camera cam, TrackPath path, CarController player, System.Func<string, IEnumerator> grab)
+        {
+            MeshForest forest = null;
+            foreach (var f in Object.FindObjectsByType<MeshForest>(FindObjectsInactive.Exclude)) if (!f.pooled) forest = f;
+            var sun = Object.FindAnyObjectByType<PSXGlobals>()?.sun; if (forest == null || sun == null || scene == null) { L.AppendLine("  no stage forest or no sun"); yield break; }
+            int id = Shader.PropertyToID("_PSXTrunkShade");
+            L.AppendLine($"  _PSXTrunkShade as the game sets it here: {Shader.GetGlobalFloat(id)}, bare dress {Shader.GetGlobalFloat("_PSXBareDress")}");
+            int w = Mathf.Clamp(Mathf.RoundToInt(float.Parse(at, System.Globalization.CultureInfo.InvariantCulture) / path.spacing), 8, path.Count - 8);
+            Vector3 p0 = path.GetPoint(w), fwd = path.GetPoint(w + 1) - path.GetPoint(w - 1); fwd.y = 0f; fwd.Normalize(); var right = Vector3.Cross(Vector3.up, fwd);
+            player.TeleportTo(p0 + right * (path.roadWidth * 0.25f) + Vector3.up * 0.4f, Quaternion.LookRotation(fwd, Vector3.up));
+            var rig = cam.GetComponent<ChaseCamera>(); if (rig != null) rig.enabled = false;
+            Vector3 eye = p0 - fwd * 15f - right * (path.roadWidth * 0.25f) + Vector3.up * 1.25f, road = p0 + right * 14f + Vector3.up * 1.6f, up = p0 + right * 16f + Vector3.up * 8.5f;
+            string stem = BakedLightShots.prefix + "_" + BakedLightShots.name + "_trunks_";
+            IEnumerator Pair(string what, Vector3 e, Vector3 look)
+            {
+                cam.transform.SetPositionAndRotation(e, Quaternion.LookRotation(look - e));
+                yield return new WaitForSecondsRealtime(0.4f);
+                Time.timeScale = 0f;
+                Shader.SetGlobalFloat(id, 0f); yield return grab(stem + what + "_old");
+                Shader.SetGlobalFloat(id, 1f); yield return grab(stem + what + "_new");
+                Time.timeScale = 1f;
+            }
+            IEnumerator Hour(string h)
+            {
+                TimeOfDay.Apply(System.Array.FindIndex(TimeOfDay.All, t => t.name == h), sun); yield return new WaitForSecondsRealtime(1.5f);
+                L.AppendLine($"  {h}: the sun {-Mathf.Asin(sun.transform.forward.y) * Mathf.Rad2Deg:0} degrees up, shadow strength {Shader.GetGlobalVector("_PSXShadowParams").x:0.00}, sky {Shader.GetGlobalVector("_PSXSkyParams").x:0.00}");
+            }
+            yield return new WaitForSecondsRealtime(3f);
+            yield return Hour("NOON"); yield return Pair("NOON_road", eye, road); yield return Pair("NOON_up", eye, up); yield return Pair("NOON_up_on", eye + fwd * 2.5f, up + fwd * 2.5f);
+            yield return Hour("AFTERNOON"); yield return Pair("AFTERNOON_up", eye, up);
+            yield return Hour("SUNSET"); yield return Pair("SUNSET_road", eye, road); yield return Pair("SUNSET_up", eye, up); yield return Pair("SUNSET_up_on", eye + fwd * 2.5f, up + fwd * 2.5f);
+            yield return Hour("NOON");
+            LifeSim.DebugWorldOps.SetDay(LifeSim.DebugWorldOps.DayIn(Season.Summer)); yield return new WaitForSecondsRealtime(2f); yield return Pair("NOON_summer_road", eye, road);
+            LifeSim.DebugWorldOps.SetDay(LifeSim.DebugWorldOps.DayIn(Season.Winter)); yield return new WaitForSecondsRealtime(2f); yield return Pair("NOON_winter_up", eye, up);
+            LifeSim.DebugWorldOps.SetDay(LifeSim.DebugWorldOps.DayIn(Season.Fall)); yield return new WaitForSecondsRealtime(2f);
+            Restart(forest, scene, true, new Vector3(5f / forest.lod0To, 10f / forest.lod1To, 24f / forest.meshRange)); yield return new WaitForSecondsRealtime(1.5f);
+            L.AppendLine($"  meshes to {forest.meshRange:0} m now, far cards behind them"); yield return Pair("NOON_cards_road", eye, road);
+            Restart(forest, scene, true, Vector3.one);
             if (rig != null) rig.enabled = true;
         }
 

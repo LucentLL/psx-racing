@@ -1370,6 +1370,12 @@ Shader "PSX/Lit"
             static float gLeafDbg[8];
             float _PSXLeafDiag;
             float _PSXBareDress;      // (round 3) MeshForest: 1 = the broadleaves are bare this dress (no crown shade on bark)
+            float _PSXTrunkShade;     // (trunkshade-1223) FoliageLook: 1 = a mountain stage, its trunks take their own crown's shade; 0 = the old light
+            // the lowest and the highest place, as shares of a tree's height, where its crown's shade may begin on its bark,
+            // and how far it takes: full by 0.52 on a conifer (its card lies at 0.58), by 0.68 at most on a broadleaf (0.70)
+            #define TRUNK_SHADE_LO  0.40
+            #define TRUNK_SHADE_HI  0.56
+            #define TRUNK_SHADE_RISE 0.12
             // (leaflight round 2) THE SUN'S SHADOW MAP ON A LEAF: leaf on leaf, tree on tree, near the eye. PSXSunShadow
             // gives a cutout receiver no shade from leaves (a tree card in its own shadow); here a crown's leaf takes it,
             // tested a little toward the sun (LEAF_MAP_LIFT: past its own card's plane, so a crown is not acne) and
@@ -4242,6 +4248,22 @@ Shader "PSX/Lit"
             #endif
                 float sunVis = PSXSunShadowCar(i.wpos, shN, eyeDist, leaf, carVis);
                 float skyKeep = PSXSkyOpen(i.wpos, N, leaf);
+            #ifdef PSX_LODFADE
+                // (trunkshade-1223) A TRUNK IN ITS OWN CROWN IS IN THE SHADE. The mesh trees cast nothing: their old cards stand in
+                // (SunShadows.ShadowStandIns), and one of them, the level crown card (AddCrownQuad), goes through the trunk at 0.7 of
+                // the height (a conifer's at 0.58). Under it the bark was in leaf shade, over it in full sun, with a ruler-straight
+                // line between them at 7 to 10 m. The bark takes the same shade from where the tree's own leaves begin (_PSXCrownBox),
+                // over an eighth of its height, always done before the card: no line. Mountain stages only (_PSXTrunkShade), in a
+                // dress with leaves, a tree's bark only; the map, the ground, the leaves, the far cards and the city as they were.
+                if (_PSXTrunkShade > 0.5 && _Cutoff <= 0.001 && _LeafVivid.z < 0.5 && _PSXCrownFrame.w > 0.0 && _PSXCrownBox.y > 0.0 && _PSXBareDress < 0.5)
+                {
+                    float tkFrom = clamp(_PSXCrownBox.x - _PSXCrownBox.z, TRUNK_SHADE_LO, TRUNK_SHADE_HI);
+                    float tk = smoothstep(tkFrom, tkFrom + TRUNK_SHADE_RISE, (i.wpos.y - i.crownF.y) / max(i.crownF.w, 0.1));
+                    float2 tkL = PSXUnderLeaves(i.wpos, eyeDist);
+                    sunVis = min(sunVis, lerp(1.0, tkL.x, tk));
+                    skyKeep = min(skyKeep, lerp(1.0, tkL.y, tk));
+                }
+            #endif
                 // (bridgeshade) the same factors with no map in the way: the lit
                 // reference whose hue a shaded point keeps (PSXShadeKeepHue)
                 float skyOwn = 1.0, sunOwn = 1.0;
