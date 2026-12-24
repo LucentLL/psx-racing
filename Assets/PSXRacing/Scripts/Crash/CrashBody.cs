@@ -71,6 +71,30 @@ namespace PSXRacing
         public static bool Apply(MeshFilter f, Matrix4x4 meshToBox, List<Dent> dents, bool mine = false, bool now = false,
                                  CarModelDef def = null, bool part = false)
         {
+            CrashCost.In();
+            try { return Give(f, meshToBox, dents, mine, now, def, part); }
+            finally { CrashCost.Out(); }
+        }
+
+        /// <summary>
+        /// A car of this model is about: read its body once and prepare it beside the game, long before the first hit
+        /// (a crash must not stop the picture). Nothing while the row is off, nothing the second time.
+        /// </summary>
+        public static void Warm(CarModelDef def)
+        {
+            if (!CrashShape.On || def == null || def.bodyMesh == null || !Application.isPlaying) return;
+            if (CrashSource.Of(def.bodyMesh, CarCovers.For(def, def.bodyMesh), false) == null) return;
+            void Body(Mesh m, Mesh whole) { if (m != null) CrashSource.Of(m, CarCovers.For(def, m), false, whole); }
+            Body(def.lampsUpMesh, null);
+            var pd = CarParts.On ? CarParts.PartsDef(def) : null;
+            if (pd == null || CarPartsStandIn.IsStandIn(pd)) return;
+            Body(pd.bodyOpenMesh, def.bodyMesh); Body(pd.bodyOpenUpMesh, def.bodyMesh);
+            if (pd.openingParts != null) foreach (var p in pd.openingParts) CrashSource.Of(p.mesh, null, false, def.bodyMesh);
+            if (pd.looseParts != null) foreach (var p in pd.looseParts) CrashSource.Of(p.mesh, null, false, def.bodyMesh);
+        }
+
+        static bool Give(MeshFilter f, Matrix4x4 meshToBox, List<Dent> dents, bool mine, bool now, CarModelDef def, bool part)
+        {
             if (f == null) return false;
             var c = f.GetComponent<CrashBody>();
             bool any = dents != null && dents.Count > 0;
@@ -178,7 +202,12 @@ namespace PSXRacing
             }
         }
 
-        void Update() => Step();
+        void Update()
+        {
+            CrashCost.In();
+            try { Step(); }
+            finally { CrashCost.Out(); }
+        }
 
         void Step()
         {

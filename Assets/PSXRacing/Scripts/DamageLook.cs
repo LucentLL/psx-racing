@@ -117,6 +117,7 @@ namespace PSXRacing
             car = c;
             ledger = L;
             body = c.GetComponent<CarBody>();
+            if (body != null) CrashBody.Warm(body.Def);   // DAMAGE-1224
             lights = c.GetComponentInChildren<CarLights>(true);
             temp = c.GetComponent<EngineTemp>();
             carId = L != null ? L.CarId : "";

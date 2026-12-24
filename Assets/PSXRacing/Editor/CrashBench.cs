@@ -278,6 +278,22 @@ namespace PSXRacing.EditorTools
             EditorApplication.EnterPlaymode();
         }
 
+        /// <summary>A bench's steps one inside the other, run flat: a throw anywhere ends the bench instead of hanging it.</summary>
+        internal static IEnumerator Flat(IEnumerator run, System.Action<System.Exception> threw)
+        {
+            var on = new Stack<IEnumerator>();
+            on.Push(run);
+            while (on.Count > 0)
+            {
+                object cur = null; bool more;
+                try { more = on.Peek().MoveNext(); if (more) cur = on.Peek().Current; }
+                catch (System.Exception e) { threw(e); yield break; }
+                if (!more) { on.Pop(); continue; }
+                if (cur is IEnumerator inner) { on.Push(inner); continue; }
+                yield return cur;
+            }
+        }
+
         static void OnState(PlayModeStateChange st)
         {
             if (st != PlayModeStateChange.EnteredPlayMode) return;
@@ -311,15 +327,7 @@ namespace PSXRacing.EditorTools
         IEnumerator Start()
         {
             DontDestroyOnLoad(gameObject);
-            var body = Body();
-            while (true)
-            {
-                object cur = null; bool more;
-                try { more = body.MoveNext(); if (more) cur = body.Current; }
-                catch (System.Exception e) { more = false; fails++; Say("THREW: " + e); }
-                if (!more) break;
-                yield return cur;
-            }
+            yield return CrashBench.Flat(Body(), e => { fails++; Say("THREW: " + e); });
             Say(fails == 0 ? "CRASH BENCH (play): ALL HOLD." : fails + " FAILURE(S).");
             File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_crashbench_play.txt"), rep.ToString());
             EditorApplication.Exit(fails == 0 ? 0 : 1);

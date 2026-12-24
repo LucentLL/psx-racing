@@ -37,6 +37,13 @@ namespace PSXRacing
         public static void Feel(MonoBehaviour car, Collision c, bool enter)
         {
             if (!CrashShape.On || c == null || c.contactCount == 0) return;
+            CrashCost.In();
+            try { Take(car, c, enter); }
+            finally { CrashCost.Out(); }
+        }
+
+        static void Take(MonoBehaviour car, Collision c, bool enter)
+        {
             var t = car.GetComponent<CrashTraffic>();
             if (t == null)
             {
@@ -155,7 +162,9 @@ namespace PSXRacing
         {
             if (!dirty) { enabled = false; return; }
             dirty = false;
-            Show(false);
+            CrashCost.In();
+            try { Show(false); }
+            finally { CrashCost.Out(); }
         }
 
         public void Show(bool now)
@@ -196,6 +205,7 @@ namespace PSXRacing
             if (lights == null || lights.shellDef == null || lights.GetComponent<CrashContact>() != null) return;
             if (lights.GetComponent<Rigidbody>() == null || lights.GetComponent<CarController>() != null) return;
             lights.gameObject.AddComponent<CrashContact>();
+            CrashBody.Warm(lights.shellDef);
         }
 
         void OnCollisionEnter(Collision c) { if (CrashShape.On) CrashTraffic.Feel(this, c, true); }

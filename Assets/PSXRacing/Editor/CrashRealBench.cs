@@ -1,0 +1,465 @@
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using UnityEditor;
+using UnityEngine;
+using PSXRacing;
+using PSXRacing.LifeSim;
+
+namespace PSXRacing.EditorTools
+{
+    /// <summary>
+    /// REAL CRASHES, SEEN (DAMAGE-1224; play mode, the graphics card). The player's R33 and a traffic saloon, built as
+    /// TrafficSystem builds one, meet on Emerald Drive by their own speed; nothing is placed by hand but where they
+    /// start. Each car from the same place beside it before and after:
+    ///   corner   the R33 at 40 mph into the front corner of the standing saloon
+    ///   scrape   the R33 at 36 mph down the saloon's side
+    ///   wallR33  the R33 between a concrete block and the saloon; wallsaloon the other way round
+    ///   panels   the stand-in with every panel (CarModelBaker.CutKey): struck once, then again harder
+    /// then what a crash costs: frames with the row off and on, and the row's own time on the main thread.
+    /// PSX_CB_OUT = the pictures and the report (PSXRacing_crashbench_real.txt); PSX_CB_CASES narrows it.
+    ///   -executeMethod PSXRacing.EditorTools.CrashReal.Run
+    /// </summary>
+    public static class CrashReal
+    {
+        internal static CarModelDef cut;
+
+        public static void Run()
+        {
+            string venue = System.Environment.GetEnvironmentVariable("PSX_CB_VENUE");
+            if (string.IsNullOrEmpty(venue)) venue = "EmeraldIsle";
+            if (!TrackCatalog.TryIndexOf(venue, out int v)) v = TrackCatalog.CheckVenue;
+            string dir = "Assets/PSXRacing/Art/Car/Models/" + CarModelBaker.CutKey;
+            if (File.Exists(dir + "/" + CarModelBaker.CutKey + "_parts.json"))
+            {
+                foreach (var f in Directory.GetFiles(dir, "*.obj"))
+                {
+                    var im = AssetImporter.GetAtPath(f.Replace('\\', '/')) as ModelImporter;
+                    if (im != null && !im.isReadable) { im.isReadable = true; im.SaveAndReimport(); }
+                }
+                CarModelBaker.BakeTestCars(CarModelBaker.CutKey);
+                cut = CarModelBaker.LoadTestCar(CarModelBaker.CutKey);
+            }
+            LifeSimManager.UseScratchSave("crashreal");
+            UnityEditor.SceneManagement.EditorSceneManager.OpenScene(EditorBuildSettings.scenes[TrackCatalog.SceneIndex(v)].path);
+            RaceHandoff.ClearAll();
+            RaceHandoff.FromLifeSim = true;
+            RaceHandoff.TrackIndex = v;
+            RaceHandoff.CalendarDay = 0;
+            RaceHandoff.TimeOfDayIndex = TimeOfDay.Noon;
+            RaceHandoff.Solo = true;
+            var spec = CarCatalog.All.FirstOrDefault(x => CarModelLibrary.KeyFor(x) == "gtr_97");
+            if (spec != null) RaceHandoff.CarSpecId = spec.id;
+            CrashShape.On = true;
+            EditorSettings.enterPlayModeOptionsEnabled = true;
+            EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.DisableDomainReload;
+            EditorApplication.playModeStateChanged += OnState;
+            EditorApplication.EnterPlaymode();
+        }
+
+        static void OnState(PlayModeStateChange st)
+        {
+            if (st != PlayModeStateChange.EnteredPlayMode) return;
+            EditorApplication.playModeStateChanged -= OnState;
+            new GameObject("CrashRealRunner").AddComponent<CrashRealRunner>();
+        }
+    }
+
+    /// <summary>What TrafficSystem.Wreck does to a car at its first real blow: gravity, and the box down to the tyres.</summary>
+    public class CrashRealWreck : MonoBehaviour
+    {
+        public BoxCollider box; public Vector3 centre, size; public Rigidbody rb;
+        public bool wrecked;
+        public float at = -1f, closing;
+        void OnCollisionEnter(Collision c)
+        {
+            if (c.rigidbody == null && c.collider.name != "Block") return;
+            closing = Mathf.Max(closing, c.relativeVelocity.magnitude);
+            if (at < 0f) at = Time.time;
+            if (wrecked) return;
+            wrecked = true; box.center = centre; box.size = size; rb.useGravity = true;
+        }
+    }
+
+    public class CrashRealRunner : MonoBehaviour
+    {
+        const int W = 1916, H = 1027;
+        readonly StringBuilder rep = new StringBuilder();
+        int fails;
+        string dir;
+        CarController car; CollisionResponder resp; Rigidbody rb; BoxCollider box; CarBody body; CarLights lights;
+        Camera cam;
+        bool still = true;
+        Vector3 F, R, P;          // the spot: along the road, to its right, the road's surface
+        GameObject other; CrashRealWreck wreck; Rigidbody orb; CarModelDef sedan;
+        GameObject block;
+
+        void Say(string s) { rep.AppendLine(s); Debug.Log("[CrashReal] " + s); File.WriteAllText(Path.Combine(dir, "PSXRacing_crashbench_real.txt"), rep.ToString()); }
+        void Check(bool ok, string s) { if (!ok) fails++; Say((ok ? "  ok   " : "  FAIL ") + s); }
+
+        void FixedUpdate()
+        {
+            if (car == null) return;
+            car.throttleInput = 0f; car.steerInput = 0f;
+            car.brakeInput = still ? 1f : 0f; car.handbrakeInput = still;
+        }
+
+        IEnumerator Start()
+        {
+            DontDestroyOnLoad(gameObject);
+            dir = System.Environment.GetEnvironmentVariable("PSX_CB_OUT");
+            if (string.IsNullOrEmpty(dir)) dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Screenshots", "crashreal");
+            Directory.CreateDirectory(dir);
+            yield return CrashBench.Flat(Body(), e => { fails++; Say("THREW: " + e); });
+            Say(fails == 0 ? "REAL CRASHES: ALL HOLD." : fails + " FAILURE(S).");
+            EditorApplication.Exit(fails == 0 ? 0 : 1);
+        }
+
+        bool Want(string id) { var s = System.Environment.GetEnvironmentVariable("PSX_CB_CASES"); return string.IsNullOrEmpty(s) || s.Split(',').Contains(id); }
+
+        IEnumerator Body()
+        {
+            float until = Time.realtimeSinceStartup + 4f;
+            while (Time.realtimeSinceStartup < until) yield return null;
+            CrashShape.On = true; CarParts.On = true;
+            CrashShape.Flip();
+            var rm = RaceManager.Instance;
+            var applier = DebugCarOps.LiveApplier();
+            if (rm == null || rm.playerCar == null || rm.path == null || applier == null) { fails++; Say("FAIL no race"); yield break; }
+            RaceManager.HoldCountdown = () => true;
+            foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) c.enabled = false;
+            foreach (var ts in FindObjectsByType<TrafficSystem>(FindObjectsSortMode.None)) ts.gameObject.SetActive(false);
+            var s = LifeSimManager.State;
+            var spec = CarCatalog.All.First(x => CarModelLibrary.KeyFor(x) == "gtr_97");
+            var owned = CarMarket.MakeOwnedCar(s, spec, 92, 40000f, spec.price);
+            owned.id = "crashreal#1"; owned.faults.Clear();
+            s.cars.Add(owned); s.activeCar = owned.id;
+            RaceHandoff.CarSpecId = spec.id; RaceHandoff.CarId = owned.id;
+            applier.SwapCar();
+            for (int f = 0; f < 4; f++) yield return null;
+            Bind();
+            if (body.Def.key != "gtr_97") { fails++; Say("FAIL the player drives " + body.Def.key); yield break; }
+            cam = Camera.main;
+            if (cam == null) { fails++; Say("FAIL no camera"); yield break; }
+            foreach (var m in cam.GetComponents<MonoBehaviour>()) if (m is ChaseCamera) m.enabled = false;
+            foreach (var ci in car.GetComponentsInChildren<CockpitInterior>(true)) ci.Show(false, false);
+            foreach (var c in Camera.allCameras) c.enabled = false;
+            cam.nearClipPlane = 0.05f;
+            PCLook.On(rep);
+            sedan = CarModelLibrary.Load("sedan_98");
+            if (!Spot(rm.path)) { fails++; Say("FAIL no straight, level road here"); yield break; }
+            Time.captureFramerate = 60;
+            Say($"{spec.name} {rb.mass:0} kg and a {sedan.key} of 1400 kg; both can bend {CrashBody.Rest(body.bodyFilter.sharedMesh).isReadable}/{sedan.bodyMesh.isReadable}");
+
+            if (Want("corner")) yield return Corner(17.9f, true, "corner");
+            if (Want("scrape")) yield return Scrape();
+            if (Want("wallr33")) yield return Wall(true);
+            if (Want("wallsaloon")) yield return Wall(false);
+            if (Want("cost")) yield return Cost();
+            if (Want("panels")) yield return Panels();
+            Clear();
+        }
+
+        void Bind()
+        {
+            car = RaceManager.Instance.playerCar;
+            resp = car.GetComponent<CollisionResponder>(); rb = car.GetComponent<Rigidbody>(); box = car.GetComponent<BoxCollider>();
+            body = car.GetComponent<CarBody>(); lights = car.GetComponentInChildren<CarLights>(true);
+            var input = car.GetComponent<PlayerCarInput>(); if (input != null) input.enabled = false;
+            foreach (var sr in car.GetComponentsInChildren<StuckRecovery>(true)) sr.enabled = false;
+        }
+
+        /// <summary>The straightest, most level 70 m of the road.</summary>
+        bool Spot(TrackPath path)
+        {
+            float best = float.MaxValue; int at = -1, n = Mathf.CeilToInt(35f / path.spacing);
+            for (int i = n; i < path.Count - n; i++)
+            {
+                Vector3 a = path.GetPoint(i - n), m = path.GetPoint(i), b = path.GetPoint(i + n);
+                float bad = Vector3.Cross((b - a).normalized, m - a).magnitude + 1.5f * Mathf.Abs(b.y - a.y) + Mathf.Abs(m.y - (a.y + b.y) * 0.5f);
+                if (bad < best) { best = bad; at = i; }
+            }
+            if (at < 0) return false;
+            F = path.GetTangent(at); F.y = 0f; F.Normalize(); R = Vector3.Cross(Vector3.up, F);
+            P = Road(path.GetPoint(at) + R * (path.roadWidth * 0.25f));
+            Say($"on the road at waypoint {at} of {path.Count}, 70 m off straight and level by {best:0.00} m");
+            return true;
+        }
+
+        static Vector3 Road(Vector3 p)
+        {
+            float top = float.NegativeInfinity;
+            foreach (var h in Physics.RaycastAll(p + Vector3.up * 8f, Vector3.down, 30f, ~(1 << 2), QueryTriggerInteraction.Ignore))
+                if (h.rigidbody == null && h.point.y > top && h.point.y < p.y + 2f) top = h.point.y;
+            if (top > float.NegativeInfinity) p.y = top;
+            return p;
+        }
+
+        void Clear()
+        {
+            if (other != null) DestroyImmediate(other);
+            if (block != null) DestroyImmediate(block);
+            foreach (var d in FindObjectsByType<CrashDebris>(FindObjectsSortMode.None)) DestroyImmediate(d.gameObject);
+        }
+
+        /// <summary>The saloon as TrafficSystem.Build makes a car: it floats on its lane until something hits it.</summary>
+        void Saloon(Vector3 at, Vector3 facing)
+        {
+            var go = new GameObject("Traffic_" + sedan.key);
+            go.SetActive(false);
+            go.transform.SetPositionAndRotation(Road(at), Quaternion.LookRotation(facing, Vector3.up));
+            PSXRacing.OnFoot.CarShell.Spawn(go.transform, sedan, 0, out _, solid: false);
+            var b = go.AddComponent<BoxCollider>();
+            float bw = sedan.colliderSize.x * CarModelLibrary.WidthScale(sedan, 0), top = sedan.colliderCenter.y + sedan.colliderSize.y * 0.5f, bottom = Mathf.Max(sedan.colliderCenter.y - sedan.colliderSize.y * 0.5f, 0.22f);
+            b.center = new Vector3(0f, (top + bottom) * 0.5f, 0f); b.size = new Vector3(bw, top - bottom, sedan.colliderSize.z);
+            orb = go.AddComponent<Rigidbody>();
+            orb.mass = 1400f; orb.interpolation = RigidbodyInterpolation.Interpolate; orb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative; orb.useGravity = false;
+            foreach (var t in go.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2;
+            var l = go.AddComponent<CarLights>();
+            l.box = b; l.shellDef = sedan; l.shellZ = -sedan.colliderCenter.z;
+            wreck = go.AddComponent<CrashRealWreck>();
+            wreck.box = b; wreck.rb = orb; wreck.centre = new Vector3(0f, (top + 0.01f) * 0.5f, 0f); wreck.size = new Vector3(bw, top - 0.01f, sedan.colliderSize.z);
+            go.SetActive(true);
+            other = go;
+        }
+
+        /// <summary>A concrete block beside the road, as long as a car and a half.</summary>
+        void Block(Vector3 middle, Vector3 along)
+        {
+            block = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            block.name = "Block";
+            block.transform.SetPositionAndRotation(Road(middle) + Vector3.up * 0.5f, Quaternion.LookRotation(along, Vector3.up));
+            block.transform.localScale = new Vector3(0.6f, 1.0f, 7f);
+            foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+                if (m != null && m.name.ToLowerInvariant().Contains("concrete")) { block.GetComponent<MeshRenderer>().sharedMaterial = m; Say("  (the block wears " + m.name + ")"); break; }
+        }
+
+        /// <summary>The R33 whole again, standing here.</summary>
+        IEnumerator Stand(Vector3 at, Vector3 facing, bool whole = true)
+        {
+            car.TeleportTo(Road(at) + Vector3.up * 0.12f, Quaternion.LookRotation(facing, Vector3.up));
+            rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero;
+            still = true;
+            if (whole)
+            {
+                if (resp.Damage != null) resp.Damage.Flush();
+                resp.Damage = null; resp.Ledger = null;
+                resp.ResetDamage();
+                car.faultAccelMult = 1f;
+                var own = LifeSimManager.State.cars.FirstOrDefault(c => c.id == RaceHandoff.CarId);
+                if (own != null) { own.faults.Clear(); if (own.history != null) own.history.Clear(); }
+                CrashStopGap.Arm(car);
+                if (resp.Damage != null) resp.Damage.DrawOverride = () => { var d = new float[DamageModel.Dice]; for (int i = 0; i < d.Length; i++) d[i] = 0.1f; return d; };
+            }
+            for (int i = 0; i < 40; i++) yield return new WaitForFixedUpdate();
+            for (int i = 0; i < 20; i++) yield return null;
+        }
+
+        /// <summary>From a place beside the car, in its own (level) frame.</summary>
+        void Picture(string name, Transform t, Vector3 eye, Vector3 at, float fov, params GameObject[] away)
+        {
+            var hid = new List<Renderer>();
+            foreach (var g in away) if (g != null) foreach (var r in g.GetComponentsInChildren<Renderer>()) if (r.enabled) { r.enabled = false; hid.Add(r); }
+            Vector3 f = t.forward; f.y = 0f;
+            var q = Quaternion.LookRotation(f.normalized, Vector3.up);
+            Vector3 o = Road(t.position), e = o + q * eye, a = o + q * at;
+            cam.fieldOfView = fov;
+            cam.transform.SetPositionAndRotation(e, Quaternion.LookRotation(a - e, Vector3.up));
+            PCLook.Trees(cam);
+            var tex = PCLook.Shot(cam, W, H);
+            File.WriteAllBytes(Path.Combine(dir, name + ".png"), tex.EncodeToPNG());
+            DestroyImmediate(tex);
+            foreach (var r in hid) if (r != null) r.enabled = true;
+        }
+
+        static readonly Vector3 FL = new Vector3(-3.0f, 1.45f, 4.5f), FR = new Vector3(3.0f, 1.45f, 4.5f), At = new Vector3(0f, 0.55f, 0.55f), SL = new Vector3(-4.6f, 1.45f, -1.2f), SR = new Vector3(4.6f, 1.45f, -1.2f), Mid = new Vector3(0f, 0.6f, 0f);
+
+        void Wide(string name, params GameObject[] away)
+        {
+            // both cars from the verge
+            var t = new GameObject("eye").transform;
+            t.SetPositionAndRotation((car.transform.position + (other != null ? other.transform.position : car.transform.position)) * 0.5f, Quaternion.LookRotation(F, Vector3.up));
+            Picture(name, t, new Vector3(-6.5f, 2.1f, 4.0f), new Vector3(0f, 0.5f, 0f), 44f, away);
+            DestroyImmediate(t.gameObject);
+        }
+
+        IEnumerator Run(float seconds, float speed, Vector3 dir2)
+        {
+            CrashCost.Reset();
+            frames.Clear();
+            still = false;
+            for (int i = 0; i < Mathf.RoundToInt(seconds * 60f); i++)
+            {
+                double t0 = Time.realtimeSinceStartupAsDouble;
+                yield return null;
+                frames.Add((Time.realtimeSinceStartupAsDouble - t0) * 1000.0);
+            }
+            still = true;
+            rb.linearVelocity = Vector3.zero; rb.angularVelocity = Vector3.zero;
+            if (orb != null) { orb.linearVelocity = Vector3.zero; orb.angularVelocity = Vector3.zero; }
+            for (int i = 0; i < 40; i++) yield return null;
+        }
+        readonly List<double> frames = new List<double>();
+
+        static string Show(Incident i) =>
+            DamageModel.ZoneName(i.zone) + (i.corner >= 0 ? " " + DamageModel.CornerNames[i.corner] : i.side < 0 ? " L" : i.side > 0 ? " R" : "") +
+            $" dv {i.dv:0.0} b{i.band}{(i.glancing ? " glancing" : "")} [" + string.Join(",", i.outcome.rows.Select(r => r.id + r.stage)) + "] dents " +
+            (i.dents == null ? "-" : string.Join(" ", i.dents.Select(d => $"{(d.kind == 1 ? "CRUSH " : "")}{d.depth:0.00} m at ({d.p.x:0.00},{d.p.y:0.00},{d.p.z:0.00}) push ({d.d.x:0.0},{d.d.y:0.0},{d.d.z:0.0}) patch {d.a:0.00}x{d.b:0.00}")));
+
+        float Report(string id, bool needOther = true)
+        {
+            var L = resp.Damage;
+            var cb = body.bodyFilter.GetComponent<CrashBody>();
+            Say($"  met at {(wreck != null ? wreck.closing : 0f):0.0} m/s");
+            Say("  the player's: " + (L != null ? string.Join("; ", L.incidents.Select(Show)) + $"; crushes {L.Crushes}" : "NO LEDGER") + $"; bent {(cb != null && cb.Showing ? cb.Work.deepest : 0f):0.00} m");
+            var ct = other != null ? other.GetComponent<CrashTraffic>() : null;
+            var ob = ct != null && ct.Body != null ? ct.Body.GetComponent<CrashBody>() : null;
+            Say("  the saloon:   " + (ct != null ? string.Join("; ", ct.Incidents.Select(Show)) : "no book") + $"; bent {(ob != null && ob.Showing ? ob.Work.deepest : 0f):0.00} m");
+            Say($"  the row on the main thread: {CrashCost.Total:0.00} ms in {CrashCost.Frames} frames, the worst frame {CrashCost.Worst:0.00} ms (last send {CrashBody.LastSendMs:0.00}, mesh read {CrashBody.LastReadMs:0.0}); beside it: work {CrashBody.LastJobMs:0.0} ms, once per model {CrashBody.LastPrepMs:0} ms");
+            Check(cb != null && cb.Showing && (!needOther || ob != null && ob.Showing), id + ": the crash bent " + (needOther ? "both bodies" : "the player's body"));
+            return cb != null && cb.Showing ? cb.Work.deepest : 0f;
+        }
+
+        // ---- the R33 at 40 mph into the standing saloon, left front on left front
+        IEnumerator Corner(float v, bool pictures, string id)
+        {
+            Clear();
+            float d = 0.62f * box.size.x;
+            Saloon(P, -F);
+            yield return Stand(P - F * 13f + R * d, F);
+            if (pictures)
+            {
+                Say($"CORNER: the R33 at {v:0.0} m/s ({v * 2.237f:0} mph) into the standing saloon, left front on left front");
+                Picture(id + "_r33_1before", car.transform, FL, At, 34f, other); Picture(id + "_saloon_1before", other.transform, FL, At, 34f, car.gameObject);
+            }
+            rb.linearVelocity = F * v;
+            yield return Run(3.0f, v, F);
+            if (!pictures) yield break;
+            Report(id);
+            Picture(id + "_r33_2after", car.transform, FL, At, 34f, other); Picture(id + "_saloon_2after", other.transform, FL, At, 34f, car.gameObject);
+            Wide(id + "_3both");
+        }
+
+        // ---- down its side
+        IEnumerator Scrape()
+        {
+            Clear();
+            Saloon(P + R * 0.6f, F);
+            var go = Quaternion.AngleAxis(7f, Vector3.up) * F;
+            yield return Stand(P + R * 0.6f - R * (box.size.x * 0.5f + sedan.colliderSize.x * 0.5f + 0.75f) - F * 4.2f, go);
+            Say("SCRAPE: the R33 at 16 m/s (36 mph), 7 degrees off, along the standing saloon's left side");
+            Picture("scrape_r33_1before", car.transform, FR, At, 34f, other); Picture("scrape_saloon_1before", other.transform, SL, Mid, 38f, car.gameObject);
+            rb.linearVelocity = go * 16f;
+            yield return Run(2.5f, 16f, go);
+            Report("scrape");
+            Picture("scrape_r33_2after", car.transform, FR, At, 34f, other); Picture("scrape_saloon_2after", other.transform, SL, Mid, 38f, car.gameObject);
+            Wide("scrape_3both");
+        }
+
+        // ---- between a block and a car
+        IEnumerator Wall(bool victimR33)
+        {
+            Clear();
+            string id = victimR33 ? "wall_r33" : "wall_saloon";
+            float hv = (victimR33 ? box.size.x : sedan.colliderSize.x) * 0.5f, la = (victimR33 ? sedan.colliderSize.z : box.size.z) * 0.5f;
+            Vector3 at = P + R * 0.5f;
+            Block(at + R * (hv + 0.12f + 0.3f), F);
+            Vector3 from = at - R * (hv + la + 3.2f);
+            Say($"SQUEEZE: the {(victimR33 ? "R33" : "saloon")} between a concrete block and the {(victimR33 ? "saloon" : "R33")}'s nose at 13 m/s (29 mph)");
+            if (victimR33) { Saloon(from, R); yield return Stand(at, F); }
+            else { Saloon(at, F); yield return Stand(from, R); }
+            var v = victimR33 ? car.gameObject : other; var a = victimR33 ? other : car.gameObject;
+            Picture(id + "_1before_struck_side", v.transform, FL, Mid, 38f, a); Picture(id + "_1before_wall_side", v.transform, FR, Mid, 38f, a, block);
+            (victimR33 ? orb : rb).linearVelocity = R * 13f;
+            yield return Run(2.5f, 13f, R);
+            Report(id);
+            int crushes = victimR33 ? resp.Damage != null ? resp.Damage.Crushes : 0 : other.GetComponent<CrashTraffic>() != null ? other.GetComponent<CrashTraffic>().Incidents.Count(i => i.dents != null && i.dents.Any(x => x.kind == 1)) : 0;
+            Check(crushes > 0, id + ": found as a crush, not only as a hit");
+            Picture(id + "_2after_struck_side", v.transform, FL, Mid, 38f, a); Picture(id + "_2after_wall_side", v.transform, FR, Mid, 38f, a, block);
+            Wide(id + "_3both");
+        }
+
+        // ---- the stand-in: a bumper hangs, then it is gone
+        IEnumerator Panels()
+        {
+            Clear();
+            if (CrashReal.cut == null) { Say("PANELS: no stand-in here"); yield break; }
+            body.Apply(CrashReal.cut, 0);
+            if (lights != null) lights.shellDef = CrashReal.cut;
+            foreach (var ci in car.GetComponentsInChildren<CockpitInterior>(true)) ci.Show(false, false);
+            Saloon(P + F * 9f, -F);
+            yield return Stand(P - R * 0.45f, F);
+            Say("PANELS: the stand-in sawn from the fastback; the saloon rolls into its nose, left half on left half, 11 m/s (25 mph)");
+            Picture("panels_1before", car.transform, FL, At, 34f, other);
+            for (int k = 0; k < 2; k++)
+            {
+                orb.linearVelocity = -F * (k == 0 ? 11f : 20f);
+                CrashCost.Reset();
+                yield return Run(k == 0 ? 2.0f : 2.6f, 0f, F);
+                Report("panels " + (k + 1), false);
+                var cp = CarParts.Find(body.bodyFilter);
+                string N(int m) => m == 0 ? "none" : string.Join(", ", CrashReal.cut.openingParts.Concat(CrashReal.cut.looseParts).Where(p => (CarParts.BitOf(p.name) & m) != 0).Select(p => p.name));
+                int hang = cp != null ? cp.Hanging : 0, off = cp != null ? cp.Gone : 0;
+                Say($"  hanging {N(hang)}; gone {N(off)}; on the road {CrashDebris.Count}");
+                if (k == 0) Check((hang & CarParts.BumperF) != 0, "struck once: the front bumper hangs");
+                else Check((off & CarParts.BumperF) != 0 && CrashDebris.Count > 0, "struck again, harder: the front bumper is gone and lies on the road");
+                Picture(k == 0 ? "panels_2hanging" : "panels_3gone", car.transform, FL, At, 34f, other);
+                Wide(k == 0 ? "panels_2hanging_wide" : "panels_3gone_wide");
+                if (k == 0)
+                {
+                    Say("  again at 20 m/s (45 mph), over the whole nose");
+                    DestroyImmediate(other);
+                    Saloon(P + F * 12f - R * 0.45f, -F);
+                    yield return Stand(P - R * 0.45f, F, false);
+                }
+            }
+        }
+
+        // ---- does the picture stop?
+        IEnumerator Cost()
+        {
+            Say("COST: the corner crash again, each frame drawn at 1920 x 1080 (editor; frame times from 0.2 s before the hit to 0.8 s after)");
+            var rt = new RenderTexture(1920, 1080, 24);
+            var offs = new List<double>(); var ons = new List<double>(); double wOff = 0, wOn = 0;
+            for (int k = 0; k < 6; k++)
+            {
+                bool on = k % 2 == 1;
+                CrashShape.On = on;
+                Clear();
+                Saloon(P, -F);
+                yield return Stand(P - F * 13f + R * (0.62f * box.size.x), F);
+                Vector3 e = P + new Vector3(0f, 1.5f, 0f) - R * 5f - F * 1.5f;
+                cam.fieldOfView = 50f; cam.transform.SetPositionAndRotation(e, Quaternion.LookRotation(P + Vector3.up * 0.5f - e, Vector3.up));
+                rb.linearVelocity = F * 17.9f;
+                still = false;
+                CrashCost.Reset();
+                int gc = System.GC.CollectionCount(0);
+                var l = new List<double>(); int hit = -1;
+                cam.targetTexture = rt;
+                for (int i = 0; i < 130; i++)
+                {
+                    double t0 = Time.realtimeSinceStartupAsDouble;
+                    cam.Render();
+                    yield return null;
+                    l.Add((Time.realtimeSinceStartupAsDouble - t0) * 1000.0);
+                    if (hit < 0 && wreck.at >= 0f) hit = i;
+                }
+                cam.targetTexture = null;
+                var part = l.Skip(Mathf.Max(0, hit - 12)).Take(60).ToList();
+                double worst = part.Max(); var sorted = part.OrderBy(x => x).ToList();
+                Say($"  row {(on ? "ON " : "off")}: median {sorted[sorted.Count / 2]:0.0} ms, worst {worst:0.0} ms (frame {part.IndexOf(worst) - 12} after the hit), garbage runs {System.GC.CollectionCount(0) - gc}" +
+                    (on ? $"; the row itself {CrashCost.Total:0.00} ms in {CrashCost.Frames} frames, worst {CrashCost.Worst:0.00} ms" : ""));
+                (on ? ons : offs).AddRange(part);
+                if (on) wOn = System.Math.Max(wOn, worst); else wOff = System.Math.Max(wOff, worst);
+            }
+            CrashShape.On = true;
+            DestroyImmediate(rt);
+            double M(List<double> x) { x.Sort(); return x[x.Count / 2]; }
+            Say($"  over three crashes each: median {M(offs):0.0} off, {M(ons):0.0} on; worst {wOff:0.0} off, {wOn:0.0} on");
+            still = true;
+            for (int i = 0; i < 30; i++) yield return null;
+        }
+    }
+}
