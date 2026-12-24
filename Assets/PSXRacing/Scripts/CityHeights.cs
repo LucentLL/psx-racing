@@ -43,7 +43,7 @@ namespace PSXRacing.City
 
         static readonly string mode = Environment.GetEnvironmentVariable("PSX_ROADHEIGHTS") ?? "";
         public static bool Checking => mode == "check";
-        static bool Verifying => mode == "verify";
+        public static bool Verifying => mode == "verify";
 
         /// <summary>The bake's and the proof's ear: "parsed" (the graph is read, nothing solved), "solved", "lots".</summary>
         public static Action<CityMap, string> Stage;
