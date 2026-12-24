@@ -95,8 +95,7 @@ namespace PSXRacing
         /// <summary>
         /// (clouds-1224, LAB "cloudcalm") CLOUDS THAT STAND. The owner, 12-24: "Clouds are too...detailed? I see individual shadows
         /// and clouds actively bubbling. It is rare to see on real clouds, and much slower/subtler." A heap drifts as one
-        /// piece and changes over a quarter of an hour; its inner light and dark is soft (PSXVolClouds.cginc VOL_CALM says
-        /// what boiled). PSX_CLOUDCALM=0 / 1.
+        /// piece and changes over a quarter of an hour (PSXVolClouds.cginc VOL_CALM says what boiled). PSX_CLOUDCALM=0 / 1.
         /// </summary>
         public const bool CalmDefault = true;
         public static bool Calm { get => calm; set { if (calm == value) return; calm = value; PushCalm(); reset = true; } }
@@ -105,12 +104,28 @@ namespace PSXRacing
         static float CalmRise = 0.07f;
         /// <summary>The share of a fresh march a texel takes once it has had its first turns (before: an even mean of them).</summary>
         static float CalmBlend = 0.10f;
-        /// <summary>How much the billows bite, the body's softness and the light's (mips of the noise): _PSXVolCalm.</summary>
-        static float CalmBite = 0.5f, CalmBody = 1.0f, CalmLight = 2.0f;
-        static readonly int idCalm = Shader.PropertyToID("_PSXVolCalm"), idHere = Shader.PropertyToID("_PSXVolHere"), idRange = Shader.PropertyToID("_PSXVolRange");
+        /// <summary>
+        /// (clouds-1224, LAB "cloudsoft"; works with Calm only) ONE SOFT LIGHT TO A CLOUD: "too detailed", "individual shadows".
+        /// A heap has one lit side, one far side and a darker base; its lumps show in its outline only. PSX_CLOUDSOFT=0 / 1.
+        /// </summary>
+        public const bool SoftDefault = true;
+        public static bool Soft { get => soft; set { if (soft == value) return; soft = value; PushCalm(); reset = true; } }
+        static bool soft = System.Environment.GetEnvironmentVariable("PSX_CLOUDSOFT") is string s && s.Length > 0 ? s == "1" : SoftDefault;
+        /// <summary>_PSXVolLook, _PSXVolForm, _PSXVolThin, _PSXVolSoft: what each number does is written there.</summary>
+        static float LookWide = 1.0f, LookBlur = 4.3f, LookAir = 17000f, LookNarrow = 0.4f;
+        static float FormFill = 0.66f, FormBase = 100f, FormLean = 1f, FormScraps = 1f, FormBite = 0.35f, FormLumps = 0.4f, FormBend = 1f;
+        static float ThinRim = 1f, ThinHeart = 0.4f, SoftLump = 0.2f, ThinShade = 0.8f;
+        static float SoftLight = 0.5f, SoftFar = 1.0f, SoftAbove = 0.35f, SoftEdge = 1.0f;
+        static readonly int idCalm = Shader.PropertyToID("_PSXVolCalm"), idHere = Shader.PropertyToID("_PSXVolHere"), idRange = Shader.PropertyToID("_PSXVolRange"),
+            idLook = Shader.PropertyToID("_PSXVolLook"), idForm = Shader.PropertyToID("_PSXVolForm"), idThin = Shader.PropertyToID("_PSXVolThin"), idSoft = Shader.PropertyToID("_PSXVolSoft");
         static void PushCalm()
         {
-            Shader.SetGlobalVector(idCalm, calm ? new Vector4(1f, CalmBite, CalmBody, CalmLight) : Vector4.zero);
+            bool look = calm && soft;
+            Shader.SetGlobalVector(idCalm, new Vector4(calm ? 1f : 0f, FormBite, FormLumps, FormBend));
+            Shader.SetGlobalVector(idLook, look ? new Vector4(LookWide, LookBlur, LookAir, LookNarrow) : new Vector4(0f, 0f, 30000f, 0f));   // 30000: VOL_AERIAL
+            Shader.SetGlobalVector(idForm, new Vector4(FormFill, FormBase, FormLean, FormScraps));
+            Shader.SetGlobalVector(idThin, new Vector4(ThinRim, ThinHeart, SoftLump, ThinShade));
+            Shader.SetGlobalVector(idSoft, look ? new Vector4(SoftLight, SoftFar, SoftAbove, SoftEdge) : Vector4.zero);
             Shader.SetGlobalVector(idHere, Vector4.zero);
         }
         const int RangeW = 256, RangeH = 64;
@@ -177,13 +192,13 @@ namespace PSXRacing
                 detail = Load3D("Clouds/CloudDetail", 64, "VolCloudDetail");
                 var ta = Resources.Load<TextAsset>("Clouds/CloudWeather");
                 if (shape == null || detail == null || ta == null) { failed = true; Debug.LogWarning("VolumetricClouds: noise missing - the old clouds"); return false; }
-                weather = new Texture2D(256, 256, TextureFormat.RGBA32, false, true)
+                weather = new Texture2D(256, 256, TextureFormat.RGBA32, true, true)   // (its blurred levels: the soft look's light)
                 {
-                    wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear,
+                    wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear,
                     hideFlags = HideFlags.HideAndDontSave, name = "VolCloudWeather",
                 };
                 weather.SetPixelData(ta.GetData<byte>(), 0);
-                weather.Apply(false, true);
+                weather.Apply(true, true);
                 Resources.UnloadAsset(ta);
                 mat.SetTexture("_PSXVolShape", shape);
                 mat.SetTexture("_PSXVolDetail", detail);

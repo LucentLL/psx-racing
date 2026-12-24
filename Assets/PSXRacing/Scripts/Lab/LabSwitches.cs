@@ -673,10 +673,17 @@ namespace PSXRacing
             // clouds-1224: his PC140 slide 8 (VolumetricClouds.Calm, PSXVolClouds.cginc VOL_CALM)
             Register(new LabRow
             {
-                id = "cloudcalm", group = LabGroup.World, name = "CLOUDS: SLOW AND SOFT", when = LabWhen.Now, pcOnly = true,
+                id = "cloudcalm", group = LabGroup.World, name = "CLOUDS: SLOW DRIFT", when = LabWhen.Now, pcOnly = true,
                 def = () => VolumetricClouds.CalmDefault,
-                look = "Partly cloudy, best at sunset: a heap drifts across the sky as one piece, its light and shade soft, its outline another only after many minutes. OLD: small dark patches and lumps all over it, boiling as you watch, more so at speed.",
+                look = "Partly cloudy: stand still and watch one cloud. It drifts across the sky as one piece, its outline another only after many minutes. OLD: it boils as you watch, more so at speed.",
                 env = new[] { "PSX_CLOUDCALM" }, members = new[] { "VolumetricClouds.Calm" },
+            });
+            Register(new LabRow
+            {
+                id = "cloudsoft", group = LabGroup.World, name = "CLOUDS: ONE SOFT LIGHT", when = LabWhen.Now, pcOnly = true,
+                def = () => VolumetricClouds.SoftDefault,
+                look = "Partly cloudy, noon or sunset (CLOUDS: SLOW DRIFT must be on): each cloud has one lit side, one shaded side and a darker, level base; its lumps show in the outline only. OLD: small dark patches and lumps all over it.",
+                env = new[] { "PSX_CLOUDSOFT" }, members = new[] { "VolumetricClouds.Soft" },
             });
             // eyes 12-21: the same rule in Charlotte (FoliageLook.InCity)
             Register(new LabRow

@@ -59,7 +59,11 @@ Shader "Hidden/PSX/VolClouds"
                 #ifdef VOL_CALM
                 // (a texel's starts over its turns: 0.618 of a step on each time, from a place of its own)
                 [branch] if (_PSXVolCalm.x > 0.5)
-                    return VolMarchCalm(VolDir(uv), _PSXVolSteps.w > 0.5 ? frac(AtmoHash(px) + _PSXVolWind.w * 0.61803399) : 0.5);
+                {
+                    float start = _PSXVolSteps.w > 0.5 ? frac(AtmoHash(px) + _PSXVolWind.w * 0.61803399) : 0.5;
+                    [branch] if (_PSXVolLook.x > 0.0) return VolMarchSoft(VolDir(uv), start);
+                    return VolMarchCalm(VolDir(uv), start);
+                }
                 #endif
                 float jitter = _PSXVolSteps.w > 0.5 ? AtmoHash(px + _PSXVolWind.w * float2(17.13, 7.71)) : 0.5;
                 return VolMarch(VolDir(uv), jitter);

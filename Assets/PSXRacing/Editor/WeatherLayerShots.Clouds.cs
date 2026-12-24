@@ -18,19 +18,19 @@ namespace PSXRacing.EditorTools
         {
             WeatherLayers.Separate = true;
             RaceHandoff.Picks = new WeatherPicks(2, 1, 0, 0, 0);   // summer, partly cloudy, dry
-            bool calm0 = VolumetricClouds.Calm, fine0 = VolumetricClouds.FineEdges;
+            bool calm0 = VolumetricClouds.Calm, soft0 = VolumetricClouds.Soft, fine0 = VolumetricClouds.FineEdges;
             Vector3 f = car.transform.forward; f.y = 0f; f.Normalize();
             Vector3 r = Vector3.Cross(Vector3.up, f), stood = car.transform.position;
             float speed = float.Parse(WeatherLayerShots.Env("PSX_WLCLOUD_SPEED", "45"), I);
             foreach (var raw in WeatherLayerShots.Env("PSX_WLCLOUD_LOOKS", "old,new").Split(','))
             {
                 string look = raw.Trim();
-                VolumetricClouds.Calm = look.StartsWith("new"); VolumetricClouds.FineEdges = !look.EndsWith("plain");
+                VolumetricClouds.Calm = !look.StartsWith("old"); VolumetricClouds.Soft = look.StartsWith("new"); VolumetricClouds.FineEdges = !look.EndsWith("plain");   // "drift": slow, under the old light
                 rig.on = false;
                 RaceHandoffApplier.RefreshWorld();
                 for (int k = 0; k < 150; k++) yield return null;
                 VolumetricClouds.CloudsFor(Seasons.Now, out var cov, out var slab, out var wind);
-                Say($"  clouds {look}: calm {VolumetricClouds.Calm}, edges {VolumetricClouds.FineEdges}, running {VolumetricClouds.Active}; cover {cov.x:0.00}, kind {cov.y:0.00}, base {slab.x:0} m, tallest {slab.y:0} m, wind {wind.magnitude:0.0} m/s; sky {Seasons.Now.sky}");
+                Say($"  clouds {look}: calm {VolumetricClouds.Calm}, soft {VolumetricClouds.Soft}, edges {VolumetricClouds.FineEdges}, running {VolumetricClouds.Active}; cover {cov.x:0.00}, kind {cov.y:0.00}, base {slab.x:0} m, tallest {slab.y:0} m, wind {wind.magnitude:0.0} m/s; sky {Seasons.Now.sky}");
                 string tag = place + "_clouds_" + look;
                 float t0 = Time.time, cpu0 = (float)VolumetricClouds.TickMsTotal; int n0 = VolumetricClouds.TickCount;
                 foreach (int s in new[] { 0, 2, 10, 60 })
@@ -67,7 +67,7 @@ namespace PSXRacing.EditorTools
                 }
                 rig.on = false;
             }
-            VolumetricClouds.Calm = calm0; VolumetricClouds.FineEdges = fine0;
+            VolumetricClouds.Calm = calm0; VolumetricClouds.Soft = soft0; VolumetricClouds.FineEdges = fine0;
         }
 
         static Color32[] Pixels()
