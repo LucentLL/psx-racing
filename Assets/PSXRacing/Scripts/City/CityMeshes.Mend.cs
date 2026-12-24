@@ -13,7 +13,7 @@ namespace PSXRacing.City
     public static partial class CityMeshes
     {
         public static readonly bool MendOn = System.Environment.GetEnvironmentVariable("PSX_CITY_MEND") != "0";
-        public static int MendPlugs, MendSlopes;
+        public static int MendPlugs, MendSlopes, MendDropped;
         sealed class MendItem { public byte kind, surf; public Vector3[] p; }
         static Dictionary<long, List<MendItem>> mendAt; static bool mendTried;
         static bool MendLoaded()
@@ -34,12 +34,36 @@ namespace PSXRacing.City
             }
             mendAt = d; Debug.Log($"[Mend] mending plan loaded: {n} pieces in {d.Count} tiles"); return true;
         }
+        /// <summary>(ROADSALL-68) Kind 2: a loose piece of kerb or sidewalk is taken away, by hand and by place: every sidewalk and kerb triangle whose middle lies in the item's own triangles (plan view), within 0.6 m of its height.
+        /// First of its kind: a scrap of 4.6 m on the asphalt at Shopping Center Drive / North Tryon (n2266).</summary>
+        static void MendDrop(MendItem it, float ox, float oz)
+        {
+            MendDropIn(it, ox, oz, WalkBucket); MendDropIn(it, ox, oz, structBucket);   // (the kerb's drawn face stands in the structure mesh: Cs2RenderFace)
+        }
+
+        static void MendDropIn(MendItem it, float ox, float oz, Bucket bk)
+        {
+            int w = 0; float oy = tileOrigin.y;
+            for (int k = 0; k + 2 < bk.t.Count; k += 3)
+            {
+                var c = (bk.v[bk.t[k]] + bk.v[bk.t[k + 1]] + bk.v[bk.t[k + 2]]) / 3f; bool inside = false;
+                for (int q = 0; q + 2 < it.p.Length && !inside; q += 3)
+                {
+                    float S(Vector3 a, Vector3 b) => (b.x - a.x) * (c.z - a.z - oz) - (b.z - a.z) * (c.x - a.x - ox); float s0 = S(it.p[q], it.p[q + 1]), s1 = S(it.p[q + 1], it.p[q + 2]), s2 = S(it.p[q + 2], it.p[q]);
+                    inside = (s0 >= 0f && s1 >= 0f && s2 >= 0f || s0 <= 0f && s1 <= 0f && s2 <= 0f) && Mathf.Abs(c.y + oy - it.p[q].y) < 0.6f;
+                }
+                if (inside) { MendDropped++; continue; }
+                if (w != k) { bk.t[w] = bk.t[k]; bk.t[w + 1] = bk.t[k + 1]; bk.t[w + 2] = bk.t[k + 2]; } w += 3;
+            }
+            if (w < bk.t.Count) bk.t.RemoveRange(w, bk.t.Count - w);
+        }
         /// <summary>The tile's own pieces, after every pass that cuts or joins its sheets.</summary>
         static void MendTile(TileMeshes tm, int tx, int tz)
         {
             if (!MendOn || !MendLoaded() || !mendAt.TryGetValue(((long)tx << 32) ^ (uint)tz, out var l)) return; var o = tm.origin; float ox = (float)(tx * (double)TileSize - o.x), oz = (float)(tz * (double)TileSize - o.z);
             foreach (var it in l)
             {
+                if (it.kind == 2) { MendDrop(it, ox, oz); continue; }
                 bool road = it.kind == 0; var bk = road ? buckets[(int)SlotOf(JunctionProfile, (Surface)it.surf)] : GroundBucket(false); int v0 = bk.v.Count;
                 foreach (var q in it.p)
                 {
