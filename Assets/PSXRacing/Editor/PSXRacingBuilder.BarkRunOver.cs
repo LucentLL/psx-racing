@@ -243,8 +243,10 @@ namespace PSXRacing.EditorTools
                         float d = Mathf.Sqrt(d2);
                         // patches three times as long as wide, as bark comes off; the noise is drawn out to the whole of 0..1, so that the
                         // edge wanders over the whole reach (a mean of three noises alone hardly leaves 0.5: a level edge, only lower)
-                        var q = new Vector3(p.x, p.y * 0.3f, p.z);
-                        float n = RunOverNoise(q * 4.5f) * 0.5f + RunOverNoise(q * 12.2f + Vector3.one * 17f) * 0.3f + RunOverNoise(p * 21f + Vector3.one * 41f) * 0.2f;
+                        // the two coarse ones lie aslant, one each way: level, the noise's own cells end a patch in a level line (seen at Lake Lure)
+                        var q = new Vector3(p.x + p.y * 0.10f, p.y * 0.3f + p.x * 0.35f + p.z * 0.20f, p.z - p.y * 0.08f);
+                        var r = new Vector3(p.x - p.y * 0.12f, p.y * 0.3f - p.x * 0.40f - p.z * 0.25f, p.z + p.y * 0.10f);
+                        float n = RunOverNoise(q * 4.5f) * 0.5f + RunOverNoise(r * 12.2f + Vector3.one * 17f) * 0.3f + RunOverNoise(p * 21f + Vector3.one * 41f) * 0.2f;
                         n = Mathf.Clamp01((n - 0.5f) * 3f + 0.5f);
                         float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.42f, 0.58f, 1f - Mathf.Sqrt(r2) + (n - 0.5f) * 0.84f));
                         w = Mathf.Max(w, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.03f, 0.16f, d)));   // at the cut itself all of it is the tiling bark
