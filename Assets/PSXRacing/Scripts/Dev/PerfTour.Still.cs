@@ -94,6 +94,57 @@ namespace PSXRacing
             return s.ToString();
         }
 
+        // ---- (carshade-1223) the car stood somewhere, looked at from somewhere, and what a frame costs there ----
+        /// <summary>stand:m:side:yaw - the car set down m metres along the route, side metres right of its line, turned by yaw
+        /// degrees, on whatever ground is there; it falls on its springs for two seconds with the brakes on. It stays driven by
+        /// nobody until the next run.</summary>
+        IEnumerator StillStand(float m, float side, float yaw)
+        {
+            var path = FindFirstObjectByType<TrackPath>();
+            if (path == null) { StillSay("STAND: no path"); yield break; }
+            var ai = car.GetComponent<AIDriver>(); if (ai != null) Destroy(ai);
+            Vector3 p = PathAt(path, m), t = PathAt(path, m + 2f) - p; t.y = 0f; t.Normalize();
+            Vector3 at = p + Vector3.Cross(Vector3.up, t) * side;
+            Vector3 up = Vector3.up;
+            if (Physics.Raycast(at + Vector3.up * 6f, Vector3.down, out var hit, 40f, ~((1 << 2) | (1 << 10)), QueryTriggerInteraction.Ignore)) { at = hit.point; up = hit.normal; }
+            var f = Vector3.ProjectOnPlane(Quaternion.Euler(0f, yaw, 0f) * t, up).normalized;
+            car.TeleportTo(at + up * 0.25f, Quaternion.LookRotation(f, up));
+            for (float t0 = Time.time; Time.time - t0 < 2f;) { car.throttleInput = 0f; car.brakeInput = 1f; car.steerInput = 0f; car.handbrakeInput = true; yield return null; }
+            string w = ""; for (int i = 0; i < 4; i++) w += car.wheelContacts[i].grounded ? "1" : "0";
+            var e = car.transform.eulerAngles;
+            StillSay($"STAND {m.ToString("0", SCI)} m, {side.ToString("0.0", SCI)} aside: at {car.transform.position.ToString("0.00", SCI)}, on {(hit.collider != null ? hit.collider.name : "nothing")}, wheels on the ground {w}, pitch {Mathf.DeltaAngle(0f, e.x).ToString("0.0", SCI)}, roll {Mathf.DeltaAngle(0f, e.z).ToString("0.0", SCI)}");
+        }
+
+        GameObject stillEye;
+        /// <summary>eye:right:up:ahead:lookup - the lens at a point beside the car (its heading, world up), looking lookup metres
+        /// over its floor; eye:0 gives it back.</summary>
+        void StillEye(OffscreenView off, bool free, float right, float up, float ahead, float look)
+        {
+            if (stillEye != null) { Destroy(stillEye); stillEye = null; }
+            if (free) return;
+            stillEye = new GameObject("StillEye");
+            var rig = stillEye.AddComponent<PopRig>(); rig.cam = off.cam;
+            var f = car.transform.forward; f.y = 0f; f.Normalize(); var r = Vector3.Cross(Vector3.up, f);
+            var c = car.transform.position;
+            rig.pos = c + r * right + Vector3.up * up + f * ahead;
+            rig.rot = Quaternion.LookRotation(c + Vector3.up * look - rig.pos, Vector3.up); rig.on = true;
+        }
+
+        /// <summary>cost:name:secs - mean and median frame, and the main thread's own ms for the shade under the cars and the beams' rays.</summary>
+        IEnumerator StillCost(string name, float secs)
+        {
+            yield return null; yield return null;
+            var ms = new List<float>(); double a = 0, b = 0, c = 0; int rays = 0, cars = 0;
+            for (float t0 = Time.realtimeSinceStartup, was = t0; Time.realtimeSinceStartup - t0 < secs;)
+            {
+                yield return null;
+                float now = Time.realtimeSinceStartup; ms.Add((now - was) * 1000f); was = now;
+                a += CarContactShade.Ms; b += CarLights.OwnMs; c += CarLights.OccMs; rays += CarContactShade.Rays + CarLights.OwnRays; cars += CarContactShade.CarsDrawn;
+            }
+            ms.Sort(); double sum = 0; foreach (var x in ms) sum += x; int n = Mathf.Max(1, ms.Count);
+            StillSay($"COST {name}: {ms.Count} frames, mean {(sum / n).ToString("0.000", SCI)} ms, median {ms[ms.Count / 2].ToString("0.000", SCI)}, p95 {ms[(int)(ms.Count * 0.95f)].ToString("0.000", SCI)}; main thread: contact shade {(a / n).ToString("0.0000", SCI)}, own beam {(b / n).ToString("0.0000", SCI)}, all beams {(c / n).ToString("0.0000", SCI)} ms; new rays a frame {(rays / (float)n).ToString("0", SCI)}, cars with shade {(cars / (float)n).ToString("0.0", SCI)}");
+        }
+
         static byte[] StillAmp(byte[] d, int k) { var a = new byte[d.Length]; Parallel.For(0, d.Length / 4096 + 1, b => { int e = Mathf.Min(d.Length, (b + 1) * 4096); for (int i = b * 4096; i < e; i++) a[i] = (byte)Mathf.Min(255, d[i] * k); }); return a; }
 
         IEnumerator StillRange(string name, float secs, int shots, OffscreenView off)
@@ -192,6 +243,9 @@ namespace PSXRacing
                         break;
                     }
                     case "cmp": StillCompare(A(1), A(2)); break;
+                    case "stand": yield return StillStand(F(1, 0f), F(2, 0f), F(3, 0f)); break;
+                    case "eye": StillEye(off, A(1) == "0", F(1, 0f), F(2, 1f), F(3, -6f), F(4, 0.4f)); yield return null; yield return null; break;
+                    case "cost": yield return StillCost(A(1), F(2, 4f)); break;
                     case "view": if (System.Enum.TryParse(A(1), true, out ChaseCamera.View vw)) ChaseCamera.PreviewView(vw); break;
                     case "hud": { var sb = FindFirstObjectByType<SpeedBlur>(); if (sb != null && sb.hudCanvas != null) { sb.hudCanvas.planeDistance = F(1, 50f); if (sb.HudCamera != null) sb.HudCamera.farClipPlane = Mathf.Max(2f, F(1, 50f) * 2f); } StillSay("HUD at " + A(1) + " m" + (sb == null ? ": no SpeedBlur" : ", own camera " + (sb.hudCanvas.worldCamera != off.cam))); break; }
                     case "lab": { var row = LabSwitches.Find(A(1)); if (row != null) LabSwitches.Set(row, !row.chosen, false); StillSay("LAB " + A(1) + (row == null ? ": no such row" : " now " + (row.chosen ? "on" : "off"))); break; }
@@ -248,7 +302,7 @@ namespace PSXRacing
                 }
                 Post(id + "_still.txt", stillLog.ToString());
             }
-            Time.captureDeltaTime = 0f; StillArm("new"); OffscreenView.Wait = true;
+            Time.captureDeltaTime = 0f; StillArm("new"); OffscreenView.Wait = true; StillEye(off, true, 0f, 0f, 0f, 0f);
             if (RaceReplay.Playing) RaceReplay.Instance.End();
             Time.timeScale = 1f; AudioListener.pause = false;
             StillSay("STILL DONE " + id);
