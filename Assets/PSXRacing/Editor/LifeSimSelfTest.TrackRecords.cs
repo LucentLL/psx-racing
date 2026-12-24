@@ -400,9 +400,10 @@ namespace PSXRacing.EditorTools
 
             // the real clock over a month's end
             int month = TrackRecords.MonthKey(s.day), guard = 0;
+            TrackRecords.Submit(s, RecT, cls, RecRun(s.day, TrackRecords.Mine(s, RecT, cls).best.ms - 9000), true, null);   // (well clear of every rival: this board is his)
             int held = TrackRecords.Standing(s, month, TrackRecords.LastDay(month)).Sum(r => r.prize);
             while (TrackRecords.MonthKey(s.day) == month && guard++ < 400) LifeRules.SpendActivitySlot(s, LifeRules.ActErrand);
-            Check(TrackRecords.ResultWaiting(s) && s.recResults.Sum(r => r.prize) == held && s.calendarLog.Any(l => l.Contains("track times")), "the calendar itself settles the month", MenuKit.Money(held));
+            Check(TrackRecords.ResultWaiting(s) && held == TrackRecords.PrizeFor(RecT) && s.recResults.Sum(r => r.prize) == held && s.calendarLog.Any(l => l.Contains("track times")), "the calendar itself settles the month", MenuKit.Money(held));
             bool on = TrackRecords.On;
             TrackRecords.On = false;
             Check(!TrackRecords.ResultWaiting(s), "PSX_RECORDS=0 shows nothing");
