@@ -228,7 +228,7 @@ namespace PSXRacing.EditorTools
             {
                 var path = RaceManager.Instance.path;
                 WetRoads(id);
-                foreach (var f in WeatherLayerShots.Env("PSX_WLSHOTS_AT", "0.5").Split(','))
+                foreach (var f in WeatherLayerShots.Env("PSX_WLSHOTS_AT_" + id, WeatherLayerShots.Env("PSX_WLSHOTS_AT", "0.5")).Split(','))
                 {
                     int i = path.Wrap(Mathf.RoundToInt(float.Parse(f, I) * path.Count));
                     yield return Stand(path.GetPoint(i), path.GetTangent(i), path.roadWidth * 0.25f);
