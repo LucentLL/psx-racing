@@ -116,6 +116,15 @@ namespace PSXRacing.EditorTools
             Say("the file again", true, file);
         }
 
+        /// <summary>The race routes as points every 8 m (routes.txt: id x z).</summary>
+        public static void Routes()
+        {
+            var map = CityMap.Get(); var I = System.Globalization.CultureInfo.InvariantCulture; int n = 0;
+            using (var w = new StreamWriter(Path.Combine(Env("PSX_SIM_OUT", "."), "routes.txt")))
+                foreach (var r in map.routes) foreach (int ei in r.edges) { var e = map.edges[ei]; for (float s = 0f; s <= e.length; s += 8f) { var p = e.PointAt(s); w.WriteLine(string.Format(I, "{0} {1:0.0} {2:0.0}", r.id.Replace(' ', '_'), p.x, p.y)); n++; } }
+            System.Console.WriteLine($"[Routes] {map.routes.Length} routes, {n} points");
+        }
+
         public static void Tops()
         {
             string dir = Env("PSX_SIM_OUT", "simdump"), tag = Env("PSX_SIM_TAG", "x"); var part = Env("PSX_SIM_PART", "0/1").Split('/'); int pk = int.Parse(part[0]), pn = int.Parse(part[1]);
