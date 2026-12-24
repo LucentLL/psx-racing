@@ -80,6 +80,12 @@ __pycache__/
 /CityTiles_gate/
 Assets/PSXRacing/Resources/citytiles_stamp.txt
 Assets/PSXRacing/Resources/citytiles_stamp.txt.meta
+# Charlotte's road heights, worked out by the build (Editor/CityHeightsBake.cs): never committed
+/CityHeights/
+/PSXRacing_heights*.txt
+/PSXRacing_loadscreen_check.txt
+Assets/PSXRacing/Resources/cityheights_stamp.txt
+Assets/PSXRacing/Resources/cityheights_stamp.txt.meta
 /Assets/PSXRacing/Resources/CarHDMap.asset
 /Assets/PSXRacing/Resources/CarHDMap.asset.meta
 

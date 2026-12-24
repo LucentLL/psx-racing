@@ -540,10 +540,40 @@ namespace PSXRacing.City
         public static CityMeshes.Trims TrimsFor(CityMap map)
         {
             if (map == null) return null;
-            if (trimsFor != map || cachedTrims == null) { trimsFor = map; cachedTrims = CityMeshes.NodeTrims(map); }
+            if (trimsFor != map || cachedTrims == null) { trimsFor = map; cachedTrims = CityMeshes.NodeTrims(map); CityHeights.Compare(map); }
             return cachedTrims;
         }
         public static Dictionary<long, List<CityBuildings.B>> SharedBuildings => cachedBuildings;
+
+        /// <summary>(loadheights 12-24) What every world needs before it can stand - the map with its road heights, the
+        /// junctions, the buildings, the poles and the signs - made in parts, behind the loading screen, before the
+        /// scene is asked for (<see cref="SceneGate"/>). <see cref="EnsureInit"/> finds it all made; a scene opened any
+        /// other way makes it there, in the same order, as before.</summary>
+        public static System.Collections.IEnumerator Prepare()
+        {
+            CityPropKit.Prime();
+            while (!CityMap.Step()) yield return null;
+            var map = CityMap.Loaded;
+            if (map == null) yield break;
+            if (trimsFor != map || cachedTrims == null)
+            {
+                CityHeights.Say(0.6f, "LAYING OUT THE JUNCTIONS"); yield return null;
+                var t = new CityMeshes.Trims[1];
+                var parts = CityMeshes.NodeTrimsSteps(map, t);
+                while (parts.MoveNext()) { CityHeights.Say(0.68f, "LAYING OUT THE JUNCTIONS"); yield return null; }
+                trimsFor = map; cachedTrims = t[0];
+                CityHeights.Compare(map);
+            }
+            if (cachedFor != map || cachedHouses != CityMeshes.SmallBldg3On)
+            {
+                CityHeights.Say(0.76f, "PLACING THE BUILDINGS"); yield return null;
+                cachedFor = map; cachedHouses = CityMeshes.SmallBldg3On;
+                cachedBuildings = CityBuildings.Precompute(map);
+            }
+            CityHeights.Say(0.84f, "SIGNS AND SIGNALS"); yield return null;
+            CityPoles.Warm(map);
+            if (WarmAtLoad) { CitySigns.Warm(map); yield return null; CitySignals.AnyIn(map, cachedTrims, 0, 0); }
+        }
 
         /// <summary>The tile counts the last build produced, for the HUD's
         /// debug line and the preview's log.</summary>
