@@ -522,7 +522,7 @@ namespace PSXRacing.EditorTools
             sideFloor = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + MeshPrefix + "Ground.mat"); if (sideFloor == null) sideFloor = edge;
             sideRock = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/" + MeshPrefix + "Bank.mat"); if (sideRock == null) sideRock = edge;
             sideConcrete = MakeMat("StageSideConcrete", Root + "/Art/Buildings/Textures/ConcreteBare.png", affine: 0f, tint: new Color(0.80f, 0.79f, 0.76f));
-            sideRockM = 0f; sideBridges = 0; sideFeather = 0; sideAges.Clear();
+            sideRockM = 0f; sideBridges = 0; sideFeather = 0; sideRunOuts = 0; sideAges.Clear();
             GroundUvOrigin(pts, out float uox, out float uoz);
             float tile = Mathf.Max(theme.groundTile, 0.01f);
             TrackLaneLadder(RoadWidth, false, out _, out float shoulderM, out _);
@@ -548,7 +548,7 @@ namespace PSXRacing.EditorTools
             }
             Log($"Stage side roads built: {sideRoads.Count} roads, {tris} triangles, {bars} stop lines, {signs} signs" +
                 (deepest > 0.05f ? $"; the highest side slope stands {deepest:0.0} m ({deepAt})" : "") +
-                $"; {sideFeather} edge points feathered onto the race road's roadside, {sideRockM:0} m of slope too steep for soil as rock, {sideBridges} bridges.");
+                $"; {sideFeather} edge points feathered onto the race road's roadside, {sideRunOuts} open ends of a slope run out into the verge, {sideRockM:0} m of slope too steep for soil as rock, {sideBridges} bridges.");
             // (asphalt2-1222) station, then L = resurfaced with the race road, or the metres along it to the joint(s) its corners end at
             Log($"Side road ages: {sideAges.Count} paved, {sideAges.FindAll(a => a.EndsWith("L")).Count} with the race road's own pavement: {string.Join(", ", sideAges)}.");
         }
@@ -661,7 +661,7 @@ namespace PSXRacing.EditorTools
         }
 
         static Material sideFloor, sideRock, sideConcrete;
-        static float sideRockM; static int sideBridges, sideFeather; static readonly List<string> sideAges = new List<string>();
+        static float sideRockM; static int sideBridges, sideFeather, sideRunOuts; static readonly List<string> sideAges = new List<string>();
 
         /// <summary>The side of a side road at one point of its pavement's edge: (metres out, height) from the edge to where
         /// it meets what is there, then tucked under it.</summary>
@@ -1040,9 +1040,28 @@ namespace PSXRacing.EditorTools
                 }
                 int rowsN = high > 2.2f ? 10 : 5;
                 var grid = new List<Vector3>(); int prevK = -1;
+                // where the slope ends at the race road its last cross-section stood open, up to a hand's breadth over the
+                // verge: a black slit from the driver's seat (Lake Lure 4,137 m). It runs out down into the land there
+                void RunOut(SideSlope q, float dir)
+                {
+                    int c0 = grid.Count - rowsN; float up = 0f;
+                    for (int j = 1; j < rowsN; j++) up = Mathf.Max(up, grid[c0 + j].y - DrapeY(grid[c0 + j].x, grid[c0 + j].z));
+                    if (q.road > 2f || up < 0.02f || up > 0.6f) return;
+                    Vector3 t = new Vector3(-q.o.z, 0f, q.o.x) * (sg * dir * Mathf.Clamp(up * 4f, 0.3f, 0.9f));
+                    var foot = new Vector3[rowsN];
+                    for (int j = 0; j < rowsN; j++) { var f = grid[c0 + j] + t; f.y = Mathf.Min(f.y, DrapeY(f.x, f.z) - 0.03f); foot[j] = f; }
+                    for (int j = 0; j + 1 < rowsN; j++)
+                    {
+                        var b = j == 0 ? skirt : floor;
+                        int S(Vector3 p) => b.Share(p, (p.x - uox) / tile, (p.z - uoz) / tile);
+                        Vector3 a0 = dir < 0f ? foot[j] : grid[c0 + j], a1 = dir < 0f ? foot[j + 1] : grid[c0 + j + 1], b0 = dir < 0f ? grid[c0 + j] : foot[j], b1 = dir < 0f ? grid[c0 + j + 1] : foot[j + 1];
+                        if (sd == 0) b.Quad(S(a1), S(a0), S(b1), S(b0)); else b.Quad(S(a0), S(a1), S(b0), S(b1));
+                    }
+                    sideRunOuts++;
+                }
                 for (int k = 0; k < e.Count; k++)
                 {
-                    if (sl[k] == null) { if (e[k].on) prevK = -1; continue; }
+                    if (sl[k] == null) { if (e[k].on) { if (prevK >= 0) RunOut(sl[prevK], 1f); prevK = -1; } continue; }
                     var q = sl[k];
                     float m1 = Mathf.Min(0.7f, q.meet * 0.5f), amp = Mathf.Clamp01((q.drop - 0.9f) / 1.4f) * Mathf.Clamp01((q.road - 3f) / 5f);      // even where a wheel can reach it
                     for (int j = 0; j < rowsN; j++)
@@ -1058,6 +1077,7 @@ namespace PSXRacing.EditorTools
                         grid.Add(p);
                     }
                     int c = grid.Count / rowsN - 1;
+                    if (prevK < 0) RunOut(q, -1f);
                     if (prevK >= 0)
                     {
                         float along = PlanDist(e[prevK].p, e[k].p);
@@ -1075,6 +1095,7 @@ namespace PSXRacing.EditorTools
                     }
                     prevK = k;
                 }
+                if (prevK >= 0) RunOut(sl[prevK], 1f);
             }
             if (R.bridges != null) for (int k = 0; k + 1 < R.bridges.Length; k += 2) SideBridgeBuild(sr, id, R.bridges[k], R.bridges[k + 1], root);
 
