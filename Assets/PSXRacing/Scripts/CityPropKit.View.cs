@@ -112,15 +112,19 @@ namespace PSXRacing.City
         static void ViewFrame()
         {
             viewFrame = Time.frameCount;
-            viewNow = viewTook;           // what the tiles' own driver found this frame: it drew if this had not taken over
-            if (PerView != viewTook) ViewTake(PerView);
-            if (!viewNow) return;
+            viewNow = viewTook && ViewLists();              // (what the tiles' own driver found this frame: it drew if this had not taken over)
+            if (PerView != viewTook) ViewTake(PerView);     // the switch: whoever draws from the next frame on gathers afresh
+        }
+
+        static bool ViewLists()
+        {
             viewMain = Camera.main;
-            if (viewMain == null || kits == null || bldgLive.Count < 2) { viewNow = false; return; }
+            if (viewMain == null || kits == null || bldgLive.Count < 2) return false;
             BldgDraws = BldgTris = ParkedDraws = ParkedTris = OtherViewDraws = OtherViewInstances = OtherViewTris = 0;
             var eye = viewMain.transform.position;
             if (bldgDirty || !((eye - viewEye).sqrMagnitude < 1.5f * 1.5f)) { viewEye = eye; ViewGather(eye); bldgDirty = false; }
             DrawParked(eye);              // (the cars within 28 m alone, for every camera: ViewGather took the others out of its lists)
+            return true;
         }
 
         static void ViewGather(Vector3 eye)

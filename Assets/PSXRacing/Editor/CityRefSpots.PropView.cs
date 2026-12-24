@@ -25,7 +25,7 @@ namespace PSXRacing.EditorTools
         const string PvPlaces = "southblvd|-5294|-1272|-5283|-1062;cleveland|-3865|2604|-3859|2649;monroe|2436|1343|2405|1366;slide20in|655|7462|675|7490;farmpond|7217|2408|7248|2606;trade|-3513|5717|-3319|5667";
         static readonly BindingFlags PvF = BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static;
         static void PvSet(string f, object v) => typeof(CityPropKit).GetField(f, PvF).SetValue(null, v);
-        static void PvHook(bool on) { PvSet("viewHooked", on); PvSet("viewFrame", -1); }
+        static void PvHook(bool on) { PvSet("viewHooked", on); PvSet("viewFrame", -1); PvSet("bldgDirty", true); }
 
         static Camera PvCamera(Camera like, string name)
         {
@@ -158,6 +158,7 @@ namespace PSXRacing.EditorTools
                     world.DropAll();
                 }
                 foreach (var g in kept) Object.DestroyImmediate(g);
+                if (log.ToString().Contains(": WRONG")) bad++;
                 log.Append(bad == 0 ? "PROP VIEW CHECK OK\n" : $"PROP VIEW CHECK: {bad} DIFFER\n");
                 code = bad == 0 ? 0 : 1;
             }
@@ -183,12 +184,25 @@ namespace PSXRacing.EditorTools
             var make = (System.Action<Vector3>)System.Delegate.CreateDelegate(typeof(System.Action<Vector3>), gather);
             var eye = cam.transform.position; var m = PvCamera(cam, "time main"); m.aspect = 1916f / 1027f; var f = PvCamera(cam, "time face"); kept.Add(m.gameObject); kept.Add(f.gameObject);   // (never rendered)
             f.fieldOfView = 90f; f.aspect = 1f; f.farClipPlane = 220f; f.transform.rotation = PvFace[0];
-            CityPropKit.DrawBldg(cam); make(eye); draw(m, 0); draw(f, 0);
+            PvSet("bldgDirty", true); CityPropKit.DrawBldg(cam); make(eye); draw(m, 0); draw(f, 0);
+            PvSet("bldgDirty", true); CityPropKit.DrawBldg(cam);
             var w = System.Diagnostics.Stopwatch.StartNew(); for (int i = 0; i < N; i++) CityPropKit.DrawBldg(cam); double old = w.Elapsed.TotalMilliseconds / N;
             w.Restart(); for (int i = 0; i < N; i++) draw(m, 0); double main = w.Elapsed.TotalMilliseconds / N;
             w.Restart(); for (int i = 0; i < N; i++) draw(f, 0); double face = w.Elapsed.TotalMilliseconds / N;
             w.Restart(); for (int i = 0; i < N; i++) make(eye); double g = w.Elapsed.TotalMilliseconds / N;
-            log.Append(string.Format(CultureInfo.InvariantCulture, "   queueing in this editor, ms: old {0:0.000} (once for all views); new main view {1:0.000} + one face {2:0.000}; new gather {3:0.000} each 1.5 m driven\n", old, main, face, g));
+            w.Restart(); for (int i = 0; i < N; i++) { PvSet("bldgDirty", true); CityPropKit.DrawBldg(cam); } double g0 = w.Elapsed.TotalMilliseconds / N - old;
+            log.Append(string.Format(CultureInfo.InvariantCulture, "   queueing in this editor, ms: old {0:0.000} (once for all views); new main view {1:0.000} + one face {2:0.000}; each 1.5 m driven a gather: old {4:0.000}, new {3:0.000}\n", old, main, face, g, g0));
+            // the LAB row, both ways while standing still: the frame it is switched, and the first frame of the other driver
+            bool Took() => (bool)typeof(CityPropKit).GetField("viewTook", PvF).GetValue(null);
+            int Sum() => CityPropKit.BldgDraws + CityPropKit.ParkedDraws;
+            PvHook(true); m.tag = "MainCamera"; m.enabled = true; cam.tag = "Untagged";
+            CityPropKit.EmitView(m, 0); int on = Sum();
+            CityPropKit.PerView = false; PvSet("viewFrame", -1); CityPropKit.EmitView(m, 0); int last = Sum(); bool down = !Took();
+            CityPropKit.DrawBldg(cam); int off = Sum(), cars = CityPropKit.ParkedCars, pieces = CityPropKit.BldgInstances;
+            CityPropKit.PerView = true; PvSet("viewFrame", -1); CityPropKit.EmitView(m, 0); bool up = Took();
+            PvSet("viewFrame", -1); CityPropKit.EmitView(m, 0); int again = Sum();
+            PvHook(false); m.enabled = false; m.tag = "Untagged"; cam.tag = "MainCamera";
+            log.Append($"   switched while standing: {on} draws, the frame of the switch {last}, then the old way {off} ({pieces} pieces, {cars} cars), back on {again}: {(down && up && on == last && on == again && off >= on ? "OK" : "WRONG")}\n");
         }
     }
 }
