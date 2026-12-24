@@ -26,6 +26,8 @@ namespace PSXRacing
         public static bool On { get => on; set => on = value; }
 
         const int Flag = 0x01000000;
+        /// <summary>The paint shader's own program for a mixed car: no other car's program knows the mix.</summary>
+        public const string Keyword = "PSX_PAINT_MIX";
         static readonly int TintId = Shader.PropertyToID("_PSXTint"), FromId = Shader.PropertyToID("_PSXTintFrom");
 
         // ---- the colour as an index and in a save ----
@@ -152,13 +154,14 @@ namespace PSXRacing
             var fine = PaintOnlyMask(def.key);
             if (fine != null) into.SetTexture(CarMatMask.MaskId, fine);
             var c = ((Color)ColorOf(skin)).linear;
+            into.EnableKeyword(Keyword);
             into.SetVector(TintId, new Vector4(c.r, c.g, c.b, 1f));
             into.SetVector(FromId, new Vector4(r.rgb.x, r.rgb.y, r.rgb.z, r.power));
             return into;
         }
 
         /// <summary>A material COPIED from a car's and given a texture of its own (a brake disc, a jack stand) is no paint.</summary>
-        public static void Clear(Material m) { if (m != null && m.HasProperty(TintId)) m.SetVector(TintId, Vector4.zero); }
+        public static void Clear(Material m) { if (m == null || !m.HasProperty(TintId)) return; m.DisableKeyword(Keyword); m.SetVector(TintId, Vector4.zero); }
 
         /// <summary>The paint of a livery as the sliders should start from it: measured off the car, not the menu's swatch.</summary>
         public static Color PaintOf(CarModelDef def, int skin)

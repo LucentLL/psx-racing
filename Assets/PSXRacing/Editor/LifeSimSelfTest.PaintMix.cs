@@ -80,9 +80,9 @@ namespace PSXRacing.EditorTools
                 PaintMix.On = true;
 
                 var m1 = PaintMix.MaterialFor(def, mix); var m2 = PaintMix.MaterialFor(def, mix);
-                Check(m1 == m2 && m1 != null && m1.GetVector("_PSXTint").w == 1f, "one material for a car and a colour");
+                Check(m1 == m2 && m1 != null && m1.GetVector("_PSXTint").w == 1f && m1.IsKeywordEnabled(PaintMix.Keyword), "one material for a car and a colour");
                 bool clean = true;
-                foreach (var m in def.skinMaterials) if (m.GetVector("_PSXTint").w != 0f) clean = false;
+                foreach (var m in def.skinMaterials) if (m.GetVector("_PSXTint").w != 0f || m.IsKeywordEnabled(PaintMix.Keyword)) clean = false;
                 Check(clean && PaintMix.MaterialFor(def, 0) == def.skinMaterials[0], "the liveries themselves are untouched");
             }
             finally { PaintMix.On = was; }
