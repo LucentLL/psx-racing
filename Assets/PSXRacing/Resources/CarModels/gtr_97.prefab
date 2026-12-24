@@ -1,0 +1,122 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &2662644580221610776
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7349576813354776722}
+  - component: {fileID: 3591592227413506451}
+  m_Layer: 0
+  m_Name: gtr_97
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7349576813354776722
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2662644580221610776}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3591592227413506451
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2662644580221610776}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9003aa5af5df0914a836bf189308f6ae, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PSXRacing.CarModelDef
+  key: gtr_97
+  displayName: Twin-Turbo Coupe 97
+  bodyMesh: {fileID: -2432090755550338912, guid: 5493a931ef8770744b3a098923071757, type: 3}
+  wheelMesh: {fileID: 4300000, guid: dd65621d3b607354e959f6bf5dc05da9, type: 2}
+  skinMaterials:
+  - {fileID: 2100000, guid: 518dce11faeddf2498d90f618a3ba838, type: 2}
+  - {fileID: 2100000, guid: 56191c4135dca9a45ad394b3a1e160b4, type: 2}
+  - {fileID: 2100000, guid: 34739031aeed352438cebfcb85f96e48, type: 2}
+  - {fileID: 2100000, guid: 43db550f2a008564390894b3360946a0, type: 2}
+  - {fileID: 2100000, guid: 283d05885f92e57418fe67e8d20c0d08, type: 2}
+  - {fileID: 2100000, guid: 16d8b27d558f19b47ac47b0683ad4b68, type: 2}
+  - {fileID: 2100000, guid: c4244a71dea384e4d8f9cc06cd845de2, type: 2}
+  skinNames:
+  - gtr_97_black_512x256
+  - gtr_97_blue_512x256
+  - gtr_97_purple_512x256
+  - gtr_97_red_512x256
+  - gtr_97_silver_512x256
+  - gtr_97_white_512x256
+  - gtr_97_yellow_512x256
+  wheelMaterial: {fileID: 2100000, guid: cdfc1845e16fada469dbe454ad76c262, type: 2}
+  skinColors:
+  - {r: 0.06666667, g: 0.07058824, b: 0.078431375, a: 1}
+  - {r: 0.09411765, g: 0.19607843, b: 0.4862745, a: 1}
+  - {r: 0.17254902, g: 0.11764706, b: 0.27450982, a: 1}
+  - {r: 0.6901961, g: 0.0627451, b: 0.09411765, a: 1}
+  - {r: 0.6862745, g: 0.7058824, b: 0.73333335, a: 1}
+  - {r: 0.8862745, g: 0.8901961, b: 0.8745098, a: 1}
+  - {r: 0.89411765, g: 0.6901961, b: 0.078431375, a: 1}
+  bodyYaw: 180
+  bodyYOffset: -0.022830497
+  bodyZOffset: 0
+  wheelbase: 2.72
+  trackWidth: 1.48
+  wheelRadius: 0.3033195
+  wheelMeshScale: 0.93
+  trackRear: 1.49
+  tyreRadiusRear: 0.32615
+  tyreWidthRear: 0.245
+  lowerBodyWidth: 1.800212
+  cowlZ: 0.8856453
+  cowlY: 0.9457389
+  noseZ: 2.3589997
+  roofY: 1.3357971
+  headLamp: {x: 0.6080907, y: 0.6304667, z: 2.0871077}
+  headLampNormal: {x: 0.32153156, y: 0.19141106, z: 0.92735064}
+  headLampSize: {x: 0.12177265, y: 0.10238296}
+  tailLamp: {x: 0.55078673, y: 0.7852496, z: -2.1904883}
+  tailLampNormal: {x: -0.048467707, y: -0.08400333, z: -0.99528605}
+  tailLampSize: {x: 0.2844324, y: 0.19108322}
+  lampsUpMesh: {fileID: 0}
+  headLampUp: {x: 0, y: 0, z: 0}
+  headLampUpNormal: {x: 0, y: 0, z: 1}
+  headLampUpSize: {x: 0, y: 0}
+  lensBodyMesh: {fileID: 0}
+  lensHeadMesh: {fileID: 0}
+  lensTailMesh: {fileID: 0}
+  lensHeadMaterial: {fileID: 0}
+  lensTailMaterial: {fileID: 0}
+  coverMesh: {fileID: -2432090755550338912, guid: 57ed6b829deb0da4ea7d22918bdbe95d, type: 3}
+  coverUpMesh: {fileID: 0}
+  coverMaterial: {fileID: 2100000, guid: deb9952dc85bc49438c55d6cad95e737, type: 2}
+  bodyOpenMesh: {fileID: 0}
+  openingParts: []
+  coverOpenMesh: {fileID: 0}
+  hasEngineMount: 0
+  engineMountPos: {x: 0, y: 0, z: 0}
+  engineMountRot: {x: 0, y: 0, z: 0, w: 1}
+  engineLayout: 0
+  engineClearBox: []
+  engineDownpipe: {x: 0, y: 0, z: 0}
+  engineDownpipeSide: 0
+  kitMounts: []
+  colliderCenter: {x: 0, y: 0.7520575, z: 0.024973035}
+  colliderSize: {x: 1.7995361, y: 1.0869786, z: 4.457991}
+  blobSize: {x: 2.3993814, y: 4.9948177}

@@ -183,6 +183,13 @@ namespace PSXRacing
             // catalog's eight 3000GT rows (`95 to `98), which wore the GT Liftback 97 (his playtest slide 8: his own
             // 3000GT was a Supra in every menu). The real `95-on car has fixed lamps: this is its shell until he
             // makes the facelift version.
+            // 2026-12-23 (cars5-1223): the owner's 1997 twin-turbo coupe (R33_HD_v05) on the catalog's R33 rows (they
+            // wore the coupe of 1989, 105 mm shorter in the wheelbase) and on the two NISMO cars built on that body.
+            new Model { key = "gtr_97",           name = "Twin-Turbo Coupe 97",  region = Region.Japan,   year = 1997, body = Body.Sports, kg = 1540, handOnly = true, widthMm = 1780 },
+            // 2026-12-24 (cars5-1223): the owner's 1997 coupe of the later S14 series (S14_HD_v05) on the catalog's five rows of that
+            // body (same 2.525 m wheelbase; they wore the RX-7's). ITS NOSE IS THE 1996-98 ONE, narrow lamps: right for the two `96
+            // rows; the SILVIA Q's `93, K's `93 and the NISMO 270R `94 are the earlier, rounder nose, and wear this until he makes it.
+            new Model { key = "coupe_97",         name = "Coupe 97 (S14)",       region = Region.Japan,   year = 1997, body = Body.Sports, kg = 1250, handOnly = true, widthMm = 1730 },
             new Model { key = "gt_coupe_92",      name = "GT Coupe 92 (Z16A)",   region = Region.Japan,   year = 1992, body = Body.GT,     kg = 1700, handOnly = true, widthMm = 1840 },
         };
 
@@ -240,6 +247,10 @@ namespace PSXRacing
             // cars2-1222: gt_coupe_92 is a CURRENT model (18,638 tris, HD set), here for the other half of the rule:
             // its own rows only. In RacerKeys the scorer would hand it to other cars and change their bodies.
             "gt_coupe_92",
+            // cars5-1223: the same for gtr_97 (its HD set): the R33 rows, the two NISMO cars on that body, no other.
+            "gtr_97",
+            // cars5-1223: and for coupe_97 (its HD set): the five rows of the S14 body, no other.
+            "coupe_97",
             // cars3-1222: the traffic saloon, for the four-door rows of OwnFit (the owner, 12-22 23:16: "Yes, give better
             // matching bodies"). It goes on driving in traffic too.
             "sedan_98",
@@ -645,6 +656,11 @@ namespace PSXRacing
             (@"^Nissan\ 240ZG\ \(HS30\)\ `71$",                          "longnose_71"),
             (@"^Nissan\ SKYLINE\ GT(S|-R).*\(R32\)\ `\d\d$",            "gtr_89"),
             (@"(?i)SKYLINE\ GT-R.*\(R34\)\ `\d\d$",                   "gtr_99"),
+            // cars5-1223 (2026-12-23): the owner's R33 on the eight rows of that body and the two NISMO cars built on it (the
+            // same 2.720 m; they fell to the "SKYLINE|NISMO" of the R32 rule below).
+            (@"^Nissan\ SKYLINE\ GT-R.*\(R33\)\ `\d\d$|^NISMO\ 400R\ `96$|^NISMO\ GT-R\ LM\ Road\ Going\ Version\ `95$", "gtr_97"),
+            // cars5-1223 (2026-12-24): his S14 on the five rows of that body (the scorer had put them on the RX-7).
+            (@"^Nissan\ SILVIA\ [QK]'s\ AERO\ \(S14\)\ `9[36]$|^Nissan\ 240SX\ \(S14\)\ `96$|^NISMO\ 270R\ `94$", "coupe_97"),
             (@"^Dodge\ Charger\ 440\ R/T\ `70$",                         "charger_70"),
             (@"^Toyota\ SUPRA\ (RZ|SZ-R)\ `97$",                         "gt_liftback_97"),
             (@"^Honda\ ACCORD\ Coupe\ Type\ S\ `99$",                   "coupe_03"),
@@ -1123,6 +1139,7 @@ namespace PSXRacing
                 // cars2-1222: the 3000GT rows still count against the GT Liftback 97 they left: that shell is over
                 // the cap with them and under it without, so their move would have re-bodied other cars.
                 if (k == "gt_coupe_92") k = "gt_liftback_97";
+                if (k == "gtr_97") k = "gtr_89";   // cars5-1223: the R33 rows, for the same reason
                 load[k] = (load.TryGetValue(k, out int n) ? n : 0) + 1;
             }
             var ranked = new Dictionary<string, List<string>>();
@@ -1201,6 +1218,8 @@ namespace PSXRacing
                 case "lux_coupe_97": case "gt_liftback_88": return "supra_a80";
                 case "pony_coupe_67": return "gto_66";
                 case "gt_coupe_92": return "supra_a80";
+                case "gtr_97": return "skyline_r32";
+                case "coupe_97": return Default;
                 default: return key;
             }
         }

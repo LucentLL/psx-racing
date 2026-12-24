@@ -17,6 +17,9 @@
 #   STUB: bright trim cut to the same old rectangle (the same sedans: the strip over the plate's recess stood 9 texels, 4 cm,
 #     past the frame on both sides). Each box goes back to the paint above and below it in colour, ORM and mask, and flat
 #     in the normal map (with the strip's bevel round it); the strip over the frame stays.
+#   REPAINT: a delivered material mask drawn for an older layout of the sheet (pony SN95 v10 to v26: a ring of the old wheel lies
+#     as matt trim over the paint of the right door, the quarter behind it and the bonnet). Texels it calls glass, metal or trim
+#     although they have exactly the paint's colour (within `tol`, sRGB 0..1, every channel) are paint. (12-24)
 import os
 import numpy as np
 from PIL import Image, ImageDraw
@@ -33,6 +36,8 @@ SHADE = {'crown_victoria': _CV, 'fullsize_taxi': _CV, 'fullsize_police': _CV, 'f
 
 _CV_STUB = ((1419, 1430, 283, 290), (1558, 1569, 283, 290))   # x0, x1, y0, y1
 STUB = {'crown_victoria': _CV_STUB, 'fullsize_taxi': _CV_STUB, 'fullsize_police': _CV_STUB, 'fullsize_trooper': _CV_STUB}
+
+REPAINT = {'pony_coupe_96': dict(colour='SN95_AtlanticBlue_HD_v26/SN95_AtlanticBlue_overhaul1_hd.png', tol=.10)}
 
 PAD = {
     'flatsix_coupe_87': ('flatsix_coupe_87_v08/flatsix_coupe_87_v08.obj', 32),
@@ -99,5 +104,13 @@ def colour(key, rgba, cars):
 
 def normal(key, rgb): return _block(key, stub(key, rgb, 5), (128, 128, 255) + (255,) * (rgb.shape[-1] - 3))
 def orm(key, rgba): return _block(key, rgba, SWATCH[key]['orm']) if key in SWATCH else stub(key, rgba)
-def matmask(key, rgba): return _block(key, stub(key, rgba), (255, 0, 0, 0))
+def repaint(key, rgba, cars):
+    s = REPAINT.get(key)
+    if s is None: return rgba
+    c = np.asarray(Image.open(os.path.join(cars, *s['colour'].split('/'))).convert('RGB').resize(rgba.shape[1::-1], Image.BOX)) / 255.
+    paint = np.median(c[rgba[..., 3] > 204], 0); out = rgba.copy()
+    out[(rgba[..., 3] < 255) & (np.abs(c - paint).max(-1) < s['tol'])] = (0, 0, 0, 255)
+    return out
+
+def matmask(key, rgba, cars): return _block(key, repaint(key, stub(key, rgba), cars), (255, 0, 0, 0))
 def touched(key): return key in SWATCH or key in GLOSS or key in PAD or key in SHADE

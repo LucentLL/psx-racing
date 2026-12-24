@@ -1,0 +1,122 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &2543326711935975589
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7193891321479382834}
+  - component: {fileID: 4579962663152653690}
+  m_Layer: 0
+  m_Name: coupe_97
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7193891321479382834
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2543326711935975589}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &4579962663152653690
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2543326711935975589}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9003aa5af5df0914a836bf189308f6ae, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PSXRacing.CarModelDef
+  key: coupe_97
+  displayName: Coupe 97 (S14)
+  bodyMesh: {fileID: -2432090755550338912, guid: f0fc6c1ce565f75469a63433d919a8d6, type: 3}
+  wheelMesh: {fileID: 4300000, guid: 1ad41ec8ddf73a84f854aaa79fb01378, type: 2}
+  skinMaterials:
+  - {fileID: 2100000, guid: 0f4e507dbfe6cbb4398c9d8b1d14ef51, type: 2}
+  - {fileID: 2100000, guid: 5f793df3fae8dae45963a6ad6d40edee, type: 2}
+  - {fileID: 2100000, guid: 304e873d469ab8a4894877984846c72f, type: 2}
+  - {fileID: 2100000, guid: 21269a7cebc0e99479ea52ac2a7abe4b, type: 2}
+  - {fileID: 2100000, guid: d45d836ac244c004d9e7f68d5dcdf928, type: 2}
+  - {fileID: 2100000, guid: 12a44fa3b90968448b97a4b9142a2ffd, type: 2}
+  - {fileID: 2100000, guid: 87e6765b2b29f1a4e918f64f9f1956ac, type: 2}
+  skinNames:
+  - coupe_97_black_512x256
+  - coupe_97_blue_512x256
+  - coupe_97_green_512x256
+  - coupe_97_red_512x256
+  - coupe_97_silver_512x256
+  - coupe_97_white_512x256
+  - coupe_97_yellow_512x256
+  wheelMaterial: {fileID: 2100000, guid: bae2cf4fe44c5584692fac530b9cc347, type: 2}
+  skinColors:
+  - {r: 0.06666667, g: 0.07058824, b: 0.078431375, a: 1}
+  - {r: 0.13333334, g: 0.25882354, b: 0.5176471, a: 1}
+  - {r: 0.13333334, g: 0.36078432, b: 0.20392157, a: 1}
+  - {r: 0.69803923, g: 0.105882354, b: 0.13725491, a: 1}
+  - {r: 0.6509804, g: 0.6666667, b: 0.6901961, a: 1}
+  - {r: 0.8862745, g: 0.8901961, b: 0.8745098, a: 1}
+  - {r: 0.89411765, g: 0.6901961, b: 0.078431375, a: 1}
+  bodyYaw: 180
+  bodyYOffset: -0.022116499
+  bodyZOffset: 0
+  wheelbase: 2.525
+  trackWidth: 1.48
+  wheelRadius: 0.2938335
+  wheelMeshScale: 0.93
+  trackRear: 1.47
+  tyreRadiusRear: 0.31595
+  tyreWidthRear: 0.20499998
+  lowerBodyWidth: 1.747308
+  cowlZ: 0.80078095
+  cowlY: 0.9092711
+  noseZ: 2.2195053
+  roofY: 1.2969849
+  headLamp: {x: 0.5532013, y: 0.58954054, z: 2.0213933}
+  headLampNormal: {x: 0.69302076, y: 0.29886842, z: 0.6560487}
+  headLampSize: {x: 0.3870127, y: 0.07}
+  tailLamp: {x: 0.51465994, y: 0.6823256, z: -2.1715205}
+  tailLampNormal: {x: 0.12567781, y: 0.2956118, z: -0.94700515}
+  tailLampSize: {x: 0.41312477, y: 0.28}
+  lampsUpMesh: {fileID: 0}
+  headLampUp: {x: 0, y: 0, z: 0}
+  headLampUpNormal: {x: 0, y: 0, z: 1}
+  headLampUpSize: {x: 0, y: 0}
+  lensBodyMesh: {fileID: 0}
+  lensHeadMesh: {fileID: 0}
+  lensTailMesh: {fileID: 0}
+  lensHeadMaterial: {fileID: 0}
+  lensTailMaterial: {fileID: 0}
+  coverMesh: {fileID: -2432090755550338912, guid: 3cef83515f77b9040bec6e5f346d2021, type: 3}
+  coverUpMesh: {fileID: 0}
+  coverMaterial: {fileID: 2100000, guid: 5b253010cde87e4498a430e6cdd8ce64, type: 2}
+  bodyOpenMesh: {fileID: 0}
+  openingParts: []
+  coverOpenMesh: {fileID: 0}
+  hasEngineMount: 0
+  engineMountPos: {x: 0, y: 0, z: 0}
+  engineMountRot: {x: 0, y: 0, z: 0, w: 1}
+  engineLayout: 0
+  engineClearBox: []
+  engineDownpipe: {x: 0, y: 0, z: 0}
+  engineDownpipeSide: 0
+  kitMounts: []
+  colliderCenter: {x: 0, y: 0.75386953, z: -0.027979016}
+  colliderSize: {x: 1.7160203, y: 1.0140948, z: 4.2926946}
+  blobSize: {x: 2.288027, y: 4.8096166}

@@ -17,6 +17,24 @@ LIVERIES = {
         'gt_coupe_92_silver_512x256': (160, 163, 168),
         'gt_coupe_92_white_512x256': (226, 227, 223),
     }),
+    # cars5-1223: his 1997 twin-turbo coupe on ten rows (eight R33, two NISMO cars), most of which would be the same silver car
+    'gtr_97': ('gtr_97_silver_512x256', 'R33_HD_v05/R33_matmask_hd.png', {
+        'gtr_97_black_512x256': (17, 18, 20),
+        'gtr_97_blue_512x256': (24, 50, 124),
+        'gtr_97_purple_512x256': (44, 30, 70),
+        'gtr_97_red_512x256': (176, 16, 24),
+        'gtr_97_white_512x256': (226, 227, 223),
+        'gtr_97_yellow_512x256': (228, 176, 20),
+    }),
+    # cars5-1223, 12-24: his 1997 coupe of the later S14 series on the five rows of that body
+    'coupe_97': ('coupe_97_red_512x256', 'S14_HD_v05/S14_matmask_hd.png', {
+        'coupe_97_black_512x256': (17, 18, 20),
+        'coupe_97_blue_512x256': (34, 66, 132),
+        'coupe_97_green_512x256': (34, 92, 52),
+        'coupe_97_silver_512x256': (166, 170, 176),
+        'coupe_97_white_512x256': (226, 227, 223),
+        'coupe_97_yellow_512x256': (228, 176, 20),
+    }),
 }
 
 # (12-23) the owner's saloon is the body of twelve catalog cars, all of them cream: the colours those cars have in the catalog.

@@ -675,6 +675,35 @@ const MODELS = [
   { key: 'gtr_99', obj: `${here}/converted/gtr_99_v15/gtr_99_v15.obj`,
     tex: `${here}/converted/gtr_99_v15`, skins: /^gtr_99_512x256$/, gt4LengthM: 4.600,
     parts: ['Body', 'Rear_Molded_Lenses', 'MirrorFootStalk_L', 'MirrorFootStalk_R', 'MirrorHousing_L', 'MirrorHousing_R', 'MirrorGlass_L', 'MirrorGlass_R'] },
+  // 2026-12-23 (cars5-1223): R33_HD_v05 (his 1997 twin-turbo coupe: exterior 14,566 without the two swept headlamp glasses,
+  // which go to the covers; parked wipers and mirrors kept; opaque glass), a NEW shell for the catalog's eight R33 rows and two NISMO cars, off the
+  // R32's body. Kept at its delivered size: its wheelbase IS the sheet's 2.720 m. Rims + tyres -> wheelsheet.py,
+  // textures/wheel.png. converted/gtr_97_v05. Silver is the delivery; the other six are the same map through its paint
+  // mask (recolour.py).
+  // exhaust (tools/exhaust-check.py): the twin tips hung 38 mm free under the bumper's cut-out; 35 mm up, right under its edge
+  { key: 'gtr_97', plateSeat: { blank: { x: [0, 0.153], y: [0.421, 0.575], z: [2.245, 2.26] } },
+    exhaust: { box: { x: [0.22, 0.5], y: [0.2, 0.38], z: [1.87, 2.23] }, inside: 0, y: 0.342 },
+    obj: `${here}/converted/gtr_97_v05/gtr_97_v05.obj`,
+    tex: `${here}/converted/gtr_97_v05`, skins: /^gtr_97_(silver|black|blue|purple|red|white|yellow)_512x256$/,
+    dropMtl: /^R33_swept_outer_glass$/, closeRims: true,
+    // two splits a side in the delivery (a corner standing off the long edge it belongs to: 1.6 and 2.6 mm of daylight), set onto the edge
+    corners: [{ why: 'splits beside the plate and behind the rear arch closed', objects: /^Body$/,
+      list: [[[0.2220, 0.5318, 2.3081], [0.22209, 0.53140, 2.30651]], [[0.8502, 0.5308, 1.7421], [0.84782, 0.53099, 1.74091]]] }] },
+  // 2026-12-24 (cars5-1223): S14_HD_v05 (his 1997 coupe of the later series, narrow lamps: exterior 11,892 without the two headlamp
+  // glasses, which go to the covers; parked wipers front and rear, mirrors, low wing), a NEW shell for the catalog's five rows of
+  // that body, off the RX-7's. Kept at its delivered size: its wheelbase IS the sheet's 2.525 m. Rims + tyres -> wheelsheet.py,
+  // textures/wheel.png. converted/coupe_97_v05. Red is the delivery; the other six are the same map through its paint mask (recolour.py).
+  { key: 'coupe_97', plateSeat: { blank: { x: [0, 0.154], y: [0.410, 0.567], z: [2.214, 2.228] } },
+    obj: `${here}/converted/coupe_97_v05/coupe_97_v05.obj`,
+    tex: `${here}/converted/coupe_97_v05`, skins: /^coupe_97_(red|black|blue|green|silver|white|yellow)_512x256$/,
+    dropMtl: /^S14_projector_outer_glass$/, closeRims: true,
+    // the black frame round the rear side window stopped 9 cm before the corner, above and below: closed along the pane's own edge
+    frames: [{ why: 'frame of the rear side window closed', faces: 6, trim: [257.3 / 2048, 1 - 912 / 1024],
+      at: { inTop: [0.6915, 0.9866, 1.1256], top: [0.6824, 1.0077, 1.1376], back: [0.7006, 0.9602, 1.1983], tip: [0.7120, 0.9380, 1.2150],
+            end: [0.7220, 0.9120, 1.2060], low: [0.7216, 0.9028, 1.1840], sill: [0.7249, 0.8990, 1.1061], inSill: [0.7185, 0.9165, 1.1104] },
+      add: { bend: { on: ['back', 'inSill', 'low'], y: 0.946, z: 1.184 } },
+      black: [['inTop', 'top', 'back'], ['inTop', 'back', 'bend'], ['bend', 'back', 'tip'], ['bend', 'tip', 'end'], ['inSill', 'sill', 'low'], ['inSill', 'low', 'end']],
+      pane: [['inTop', 'bend', 'inSill'], ['bend', 'end', 'inSill']] }] },
   // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Charger_BurntOrange_HD_v06 (a 1969 R/T, burnt orange; body
   // 10,268 + the one door mirror 340 tris, no clear cover; pressed five-slot road wheels + redline tyres are
   // separate modules -> wheelsheet.py, textures/wheel.png; its first HD set) replaces Charger_Independent_v01 under
@@ -869,10 +898,12 @@ function seatExhaust(m, src, what) {
 /// closed. Game metres, before the car is lowered on its smaller tyres. A seat with no corner in it is an error.
 ///   drawn  true = the drawing stays where it is on the car while the corners move over it (a two-tone line would bend with them)
 ///   blank  { x, y, z }: the delivery's own plate (every connected part wholly in the box, |x|) is taken out; the game mounts its own
+///          (without `y` that is all: a seat that is large enough)
 function openPlateSeat(m, src, what) {
   if (!m.plateSeat) return;
   const { x: X, y: Y, z } = m.plateSeat; let n = 0, most = 0;
   if (m.plateSeat.blank) takePart(m, src, m.plateSeat.blank, `plate of the delivery (${what})`);
+  if (!Y) return;   // the seat is large enough as it is
   const to = y => { for (let i = 1; i < Y.length; i++) if (y >= Y[i - 1][0] && y <= Y[i][0]) return Y[i - 1][1] + (y - Y[i - 1][0]) / (Y[i][0] - Y[i - 1][0]) * (Y[i][1] - Y[i - 1][1]); return y; };
   const by = src.v.map(p => p[2] < z || Math.abs(p[0]) >= X[1] ? 0 : (to(p[1]) - p[1]) * Math.min(1, (X[1] - Math.abs(p[0])) / (X[1] - X[0])));
   if (m.plateSeat.drawn) for (const o of src.objects) if (!wheelSlot(o.name)) for (const f of o.faces) {
@@ -919,6 +950,36 @@ function moveCorners(m, src, what) {
     }
     for (const [i, p] of jobs) { src.v[i - 1] = p; n++; }
     report.push(`${m.key.padEnd(14)} ${R.why} (${what}): ${n} corners`);
+  }
+}
+
+/// A WINDOW FRAME THAT STOPS SHORT (`frames`, 12-24: the S14's black strip round the rear side window ended before the corner, whose
+/// last faces were bare glass up to the paint). The `faces` faces lying wholly on the points `at` (+x side, game metres, 6 mm; the -x side
+/// is the mirror image) are cut anew over the same surface: `black` takes the trim's texel, `pane` keeps the glass's own UVs. `add` = a
+/// new point inside one of the old faces. Another count of faces is an error: measure this delivery.
+function closeFrames(m, src, what) {
+  for (const R of m.frames || []) {
+    for (const side of [1, -1]) {
+      const name = i => { const p = src.v[i - 1]; for (const [k, q] of Object.entries(R.at)) if (Math.hypot(p[0] - side * q[0], p[1] - q[1], p[2] - q[2]) < 6e-3) return k; return null; };
+      const C = {}, turn = f => { const [a, b, c] = f.map(k => src.v[k.v - 1]); return Math.sign((b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1])); }; let n = 0, home = null, way = 0, mtl;
+      for (const o of src.objects) if (!wheelSlot(o.name)) o.faces = o.faces.filter(f => {
+        const k = f.map(c => name(c.v)); if (k.some(q => !q)) return true;
+        f.forEach((c, i) => { C[k[i]] = c; }); home = o; mtl = f.mtl; way = turn(f); n++; return false;
+      });
+      if (n !== R.faces || Object.keys(R.at).some(k => !C[k])) throw new Error(`${m.key}: ${R.why} (${what}): ${n} faces on its points, not ${R.faces}: measure this delivery`);
+      for (const [k, q] of Object.entries(R.add || {})) {
+        const [a, b, c] = q.on.map(i => C[i]), [A, B, D] = [a, b, c].map(i => src.v[i.v - 1]), d = (B[1] - D[1]) * (A[2] - D[2]) + (D[2] - B[2]) * (A[1] - D[1]);
+        const u = ((B[1] - D[1]) * (q.z - D[2]) + (D[2] - B[2]) * (q.y - D[1])) / d, w = ((D[1] - A[1]) * (q.z - D[2]) + (A[2] - D[2]) * (q.y - D[1])) / d;
+        if (Math.min(u, w, 1 - u - w) < 0) throw new Error(`${m.key}: ${R.why}: ${k} is outside its face`);
+        const mix = (pool, i) => pool[a[i] - 1].map((x, j) => x * u + pool[b[i] - 1][j] * w + pool[c[i] - 1][j] * (1 - u - w)), vn = mix(src.vn, 'vn'), len = Math.hypot(...vn);
+        src.v.push(mix(src.v, 'v')); src.vt.push(mix(src.vt, 'vt')); src.vn.push(vn.map(x => x / len)); C[k] = { v: src.v.length, vt: src.vt.length, vn: src.vn.length };
+      }
+      src.vt.push([...R.trim]); const black = src.vt.length;
+      for (const [list, dark] of [[R.black, true], [R.pane, false]]) for (const k of list) {
+        let f = k.map(i => ({ ...C[i], ...(dark ? { vt: black } : {}) })); if (turn(f) !== way) f = [f[0], f[2], f[1]]; f.mtl = mtl; home.faces.push(f);
+      }
+    }
+    report.push(`${m.key.padEnd(14)} ${R.why} (${what}): ${R.faces} faces a side cut into ${R.black.length} black and ${R.pane.length} glass`);
   }
 }
 
@@ -1156,7 +1217,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     for (const p of src.v) { p[0] *= s; p[1] *= s; p[2] *= s; }
     report.push(`${m.key.padEnd(14)} scaled x${s.toFixed(4)}: ${len.toFixed(3)} m -> GT4 ${m.gt4LengthM.toFixed(3)} m long`);
   }
-  moveCorners(m, src, 'body');
+  moveCorners(m, src, 'body'); closeFrames(m, src, 'body');
   turnMirrors(m, src, 'body');
   seatExhaust(m, src, 'body');
   openPlateSeat(m, src, 'body');
