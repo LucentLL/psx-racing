@@ -54,7 +54,7 @@ namespace PSXRacing.EditorTools
         {
             if (File.Exists(OutFile)) File.Delete(OutFile);
             Say($"WEATHER LAYERS {DateTime.Now:yyyy-MM-dd HH:mm:ss}; muted {(Environment.CommandLine.Contains("-psx-mute") ? "yes" : "NO")}; PC profile {PlatformProfile.PC}; {SystemInfo.graphicsDeviceName}");
-            TexturePrefs.Enhanced = true;
+            TexturePrefs.Enhanced = true; Showers.On = Env("PSX_SHOWERS", "1") != "0";
             done = false;
             hardUntil = EditorApplication.timeSinceStartup + 60.0 * float.Parse(Env("PSX_WLSHOTS_MAXMIN", "40"), CultureInfo.InvariantCulture);
             EditorApplication.update += Watchdog;
@@ -64,7 +64,8 @@ namespace PSXRacing.EditorTools
                 if (!ShowersCheck.Run(out string show)) Say(show);
                 // (a still of a rain that passes is taken a minute into it)
                 if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PSX_SHOWER_FIRST"))) Environment.SetEnvironmentVariable("PSX_SHOWER_FIRST", "-70");
-                if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("PSX_SHOWER_SEED"))) Environment.SetEnvironmentVariable("PSX_SHOWER_SEED", "1223");
+                // (no PSX_SHOWER_SEED here: the game takes it before the seed a state or the strip asks for, and every state kept the
+                // shower that was laid at the start line when the scene loaded)
                 ListScenes();
                 // (before the play: it imports, and an import takes the shaders' global textures away)
                 if (Array.Exists(Ids, x => x.Trim() == "Charlotte")) PSXRacingBuilder.EnsureCityTextures();
@@ -108,7 +109,7 @@ namespace PSXRacing.EditorTools
             RaceHandoff.TimeOfDayIndex = int.Parse(Env("PSX_WLSHOTS_HOUR", TimeOfDay.Afternoon.ToString()), CultureInfo.InvariantCulture);
             RaceHandoff.StartFuelPct = 100f;
             RaceHandoff.CarSpecId = CarCatalog.Get("sileighty__98") != null ? "sileighty__98" : CarCatalog.All[20].id;
-            RaceHandoff.ClimateDay = WeatherLayers.DayIn(Season.Fall);
+            RaceHandoff.ClimateDay = WeatherLayers.DayIn(Season.Fall); RaceHandoff.ShowerSeed = 1223;
             RaceHandoff.Picks = States[0].picks;
             Seasons.VenueOverride = id; Seasons.Forced = null; Seasons.Invalidate();
             Say("\n== " + id);

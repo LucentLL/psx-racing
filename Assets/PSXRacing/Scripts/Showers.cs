@@ -27,7 +27,7 @@ namespace PSXRacing
     /// </summary>
     public static class Showers
     {
-        public const bool Default = true;
+        public const bool Default = false;   // (until pictures of a whole shower from the seat are judged good)
         static bool on = EnvOr("PSX_SHOWERS", Default);
         static bool EnvOr(string k, bool d) { var v = Environment.GetEnvironmentVariable(k); return string.IsNullOrEmpty(v) ? d : v != "0"; }
         /// <summary>LAB "showers", live.</summary>
