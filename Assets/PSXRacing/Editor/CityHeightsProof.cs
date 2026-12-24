@@ -19,6 +19,36 @@ namespace PSXRacing.EditorTools
     {
         static string Out => Environment.GetEnvironmentVariable("PSX_HEIGHTSPROOF_OUT") ?? "cityheights";
 
+        /// <summary>What the Win64 build does with the heights file, without a build (Unity only): made or fresh, the stamp a
+        /// player finds in its Resources, the copy beside the player, the stamp gone again. PSXRacing_heights_buildpart.txt.</summary>
+        public static void RunBuildPart()
+        {
+            var sb = new StringBuilder(); bool all = true;
+            void Say(bool ok, string what) { all &= ok; sb.AppendLine((ok ? "ok   " : "FAIL ") + what); }
+            string dir = Path.Combine(Path.GetDirectoryName(Application.dataPath), "Temp", "heights_buildpart", "PSXRacing_Data", "StreamingAssets");
+            try
+            {
+                Say(CityHeightsBake.EnsureFresh(false, out string report), report);
+                Say(CityHeightsBake.EnsureFresh(false, out report), "asked again: " + report);
+                try
+                {
+                    CityHeightsBake.WriteStamp();
+                    var ta = Resources.Load<TextAsset>(CityHeights.StampResource);
+                    Say(ta != null && ta.text.Trim() == CityTileBake.Fingerprint(), "the stamp in Resources is this project's: " + (ta != null ? ta.text.Trim() : "none"));
+                    long n = CityHeightsBake.CopyTo(dir);
+                    var x = File.ReadAllBytes(CityHeightsBake.FilePath); var y = File.ReadAllBytes(Path.Combine(dir, CityHeights.FileName));
+                    Say(n == x.Length && x.AsSpan().SequenceEqual(y), $"the copy beside the player: {n} bytes, the same");
+                }
+                finally { CityHeightsBake.RemoveStamp(); }
+                string left = Path.Combine(Application.dataPath, "PSXRacing", "Resources", CityHeights.StampResource + ".txt");
+                Say(!File.Exists(left) && !File.Exists(left + ".meta") && Resources.Load<TextAsset>(CityHeights.StampResource) == null, "the stamp is gone again");
+            }
+            catch (Exception e) { Say(false, e.ToString()); }
+            string text = (all ? "OK" : "FAIL") + " the build's part of the heights file\n" + sb;
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(Application.dataPath), "PSXRacing_heights_buildpart.txt"), text);
+            Debug.Log("[CityHeightsProof] " + text);
+        }
+
         /// <summary>The tiles themselves: PSX_HEIGHTSPROOF_N of them (250) built and encoded by the tile bake's own two calls,
         /// on the city as <see cref="RunLoad"/> loads it: a line a tile, its bytes and their hash. Solved and read from the
         /// file: the same list.</summary>
