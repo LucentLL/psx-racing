@@ -112,6 +112,20 @@ namespace PSXRacing.EditorTools
                     Debug.Log($"[PSXBuildWin64] {tileReport} ({tc.Elapsed.TotalSeconds:0} s)");
                 }
 
+                // CHARLOTTE'S ROAD HEIGHTS (Scripts/CityHeights.cs, Editor/CityHeightsBake.cs): worked out once here, or by
+                // CityHeightsBake.Run on its own before this build, instead of at every load. Shipped beside the tiles.
+                // PSX_HEIGHTS_BAKE=0: a player without the file (40 s and more of its Charlotte load are the solve).
+                string heightsNote = null;
+                if (Environment.GetEnvironmentVariable("PSX_HEIGHTS_BAKE") != "0")
+                {
+                    if (!CityHeightsBake.EnsureFresh(false, out heightsNote))
+                    {
+                        Debug.LogError("[PSXBuildWin64] CITY HEIGHTS FILE MISSING: " + heightsNote + ". Run -executeMethod PSXRacing.EditorTools.CityHeightsBake.Run first (PSX_HEIGHTS_BAKE=0 ships without it)");
+                        return false;
+                    }
+                    Debug.Log("[PSXBuildWin64] " + heightsNote);
+                }
+
                 Directory.CreateDirectory(outDir);
                 var options = new BuildPlayerOptions
                 {
@@ -131,12 +145,13 @@ namespace PSXRacing.EditorTools
                 {
                     if (timingOn) PlayerSettings.enableFrameTimingStats = true;
                     if (tileStamp != null) CityTileBake.WriteStamp(tileStamp);
+                    if (heightsNote != null) CityHeightsBake.WriteStamp();
                     EditionParking.Park(EditionKind.All);
                     report = BuildPipeline.BuildPlayer(options);
                 }
                 finally
                 {
-                    EditionParking.Restore(); CityTileBake.RemoveStamp();
+                    EditionParking.Restore(); CityTileBake.RemoveStamp(); CityHeightsBake.RemoveStamp();
                     if (timingOn) PlayerSettings.enableFrameTimingStats = timingWas;
                 }
                 var s = report.summary;
@@ -155,6 +170,7 @@ namespace PSXRacing.EditorTools
                 err = CarHDTool.ShipBundle(target, Path.Combine(outDir, "PSXRacing_Data", "StreamingAssets"), out long carBytes);
                 if (err != null) { Debug.LogError("[PSXBuildWin64] CAR HD BUNDLE FAILED: " + err); return false; }
                 if (carBytes > 0) Debug.Log($"[PSXBuildWin64] HD car bundle: {carBytes / 1048576f:F1} MB beside the player");
+                if (heightsNote != null) Debug.Log($"[PSXBuildWin64] city heights: {CityHeightsBake.CopyTo(Path.Combine(outDir, "PSXRacing_Data", "StreamingAssets")) / 1048576f:F1} MB beside the player");
                 string tileNote = "no city tile bake";
                 if (tileStamp != null)
                 {
@@ -164,7 +180,7 @@ namespace PSXRacing.EditorTools
                     tileNote = $"city tiles {tileBytes / 1048576.0:0} MB baked ({tileStamp.Substring(0, 12)})";
                     Debug.Log($"[PSXBuildWin64] {tileNote} copied to {dst} ({tc.Elapsed.TotalSeconds:0} s)");
                 }
-                File.WriteAllText(Path.Combine(outDir, "build_ok.txt"), $"Win64 (Mono) build succeeded {s.totalSize / (1024 * 1024)} MB edition ALL {DateTime.Now:s}, {tileNote}\n");
+                File.WriteAllText(Path.Combine(outDir, "build_ok.txt"), $"Win64 (Mono) build succeeded {s.totalSize / (1024 * 1024)} MB edition ALL {DateTime.Now:s}, {tileNote}, {(heightsNote != null ? "city heights in" : "NO city heights file")}\n");
                 return true;
             }
             catch (Exception e)
