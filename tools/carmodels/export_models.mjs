@@ -685,7 +685,10 @@ const MODELS = [
     exhaust: { box: { x: [0.22, 0.5], y: [0.2, 0.38], z: [1.87, 2.23] }, inside: 0, y: 0.342 },
     obj: `${here}/converted/gtr_97_v05/gtr_97_v05.obj`,
     tex: `${here}/converted/gtr_97_v05`, skins: /^gtr_97_(silver|black|blue|purple|red|white|yellow)_512x256$/,
-    dropMtl: /^R33_swept_outer_glass$/, closeRims: true },
+    dropMtl: /^R33_swept_outer_glass$/, closeRims: true,
+    // two splits a side in the delivery (a corner standing off the long edge it belongs to: 1.6 and 2.6 mm of daylight), set onto the edge
+    corners: [{ why: 'splits beside the plate and behind the rear arch closed', objects: /^Body$/,
+      list: [[[0.2220, 0.5318, 2.3081], [0.22209, 0.53140, 2.30651]], [[0.8502, 0.5308, 1.7421], [0.84782, 0.53099, 1.74091]]] }] },
   // 2026-12-13 (cars-1213, owner: "please work in the new/updated car models"): Charger_BurntOrange_HD_v06 (a 1969 R/T, burnt orange; body
   // 10,268 + the one door mirror 340 tris, no clear cover; pressed five-slot road wheels + redline tyres are
   // separate modules -> wheelsheet.py, textures/wheel.png; its first HD set) replaces Charger_Independent_v01 under
