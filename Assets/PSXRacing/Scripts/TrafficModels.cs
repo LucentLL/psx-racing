@@ -208,7 +208,8 @@ namespace PSXRacing
         {
             int n = def != null ? def.SkinCount : 0;
             if (n <= 1) return 0;
-            dealt.TryGetValue(def.key, out int i); dealt[def.key] = i + 1;
+            if (!dealt.TryGetValue(def.key, out int i)) i = dealt.Count;   // each model starts one paint further on: every first paint is white or silver, and so was the front of every queue
+            dealt[def.key] = i + 1;
             return i % n;
         }
 

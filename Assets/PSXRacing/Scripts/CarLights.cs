@@ -722,6 +722,9 @@ namespace PSXRacing
             bool lit = !OwnSpillOff && LitNow && enabled && gameObject.activeInHierarchy && tailLens[0] != null && tailLens[1] != null;
             if (!lit && !spillOn) return;
             WriteSpill(r, lit);
+            // his traffic models past 80 m are one far mesh, a renderer of its own: without this the glow round the lamps went out at the
+            // change. Written while that mesh is the one shown (and once to put it out)
+            if (lampFar != null && (lampFar.isVisible || !lit || !Application.isPlaying)) WriteSpill(lampFar, lit);
         }
 
         void UpdateGloss()
