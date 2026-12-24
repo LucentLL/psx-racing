@@ -190,6 +190,8 @@ namespace PSXRacing.EditorTools
             var built = new List<Built>();
             foreach (var s in Specs)
             {
+                // his own newer model drives in its place (TrafficModels.TakenOver): not in the kit, not in the build
+                if (TrafficModels.Retired(s.key)) { log.Add($"{s.key}: left out, {TrafficModels.Current(s.key)} drives in its place"); continue; }
                 try { var b = BuildGeometry(s); if (b != null) built.Add(b); }
                 catch (Exception e) { log.Add($"{s.key}: FAILED {e.Message}"); Debug.LogException(e); }
             }
@@ -764,7 +766,7 @@ namespace PSXRacing.EditorTools
             // (crown_victoria, his Passenger_Silver) and his '98 sedan, side by
             // side on one floor, each through CarShell as the traffic spawns it
             {
-                string[] line = { "uaa_sedan_small", "uaa_sedan_mid", "crown_victoria", "uaa_van_pass", "sedan_98", "uaa_suv" };
+                string[] line = { "uaa_sedan_small", "uaa_sedan_lux", "crown_victoria", "uaa_van_pass", "sedan_98", "uaa_suv" };
                 var lineRoots = new List<GameObject>();
                 for (int i = 0; i < line.Length; i++)
                 {

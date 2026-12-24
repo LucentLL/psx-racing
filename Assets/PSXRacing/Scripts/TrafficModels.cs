@@ -82,42 +82,71 @@ namespace PSXRacing
 
         public static bool IsKitKey(string key) => key != null && key.StartsWith("uaa_");
 
+        // ---- who has left ----------------------------------------------------
+        /// <summary>
+        /// OLD BODIES AND THE MODEL THAT TOOK THEIR PLACE (owner, 2026-12-24, slide 5, under a picture of uaa_sedan_mid: "Old crown
+        /// vic should not be in game after adding updated models. Old traffic cars will also soon be replaced with overhauled models").
+        ///
+        /// THE ONE PLACE TO EDIT when his next traffic car arrives: bake it (CarModelLibrary.Models, export_models.mjs with `far`), then
+        /// add a line "old key -> new key" here. Every list below, the parked cars (CityPropKit, the builder's) and the lists of a
+        /// build without the pack go through <see cref="Current"/>; the pack's baker leaves the old body out of the kit altogether.
+        /// </summary>
+        static readonly Dictionary<string, string> TakenOver = new Dictionary<string, string>
+        {
+            { "uaa_sedan_mid", "crown_victoria" },    // the pack's full-size sedan of the nineties: the car in his picture
+            { "uaa_sedan_box", "crown_victoria" },    // ...and of the eighties
+            { "uaa_taxi", "fullsize_taxi" },          // the same two bodies as cabs and as the police car
+            { "uaa_taxi_box", "fullsize_taxi" },
+            { "uaa_police", "fullsize_police" },
+            { "uaa_sedan_96", "sedan_98" },           // the pack's mid-size sedan of the nineties (130 triangles)
+            { "camry_2001", "sedan_98" },             // the first mid-size placeholder (parking lots, a build without the pack)
+        };
+        /// <summary>The table, for the self-test (LifeSimSelfTest.Traffic.cs).</summary>
+        public static IReadOnlyDictionary<string, string> Successors => TakenOver;
+        /// <summary>A picture job sets this to show an old body beside its successor; never on in the game.</summary>
+        public static bool ShowOld;
+        /// <summary>The body that stands for this key today.</summary>
+        public static string Current(string key) => !ShowOld && key != null && TakenOver.TryGetValue(key, out var now) ? now : key;
+        /// <summary>Has a newer model taken this body's place?</summary>
+        public static bool Retired(string key) => Current(key) != key;
+        /// <summary>A list with every retired body as its successor.</summary>
+        public static string[] Current(string[] keys) => System.Array.ConvertAll(keys, Current);
+
         // ---- the lists ------------------------------------------------------
         // uaa_* = the pack; crown_victoria, sedan_98, fullsize_* = the owner's
         // own models; the rest = the catalogue's everyday shells.
         static readonly string[] RaceMix =
         {
-            "uaa_sedan_mid", "crown_victoria", "uaa_van_cargo", "sedan_98",
-            "uaa_wagon_box", "uaa_suv", "uaa_sedan_old", "jdm_pickup",
-            "uaa_sedan_lux", "uaa_van_pass", "volvo_estate", "uaa_sedan_small",
-            "fullsize_taxi", "uaa_wagon_wood", "bmw_e30", "uaa_sedan_96",
-            "uaa_sedan_box", "fullsize_police", "audi_saloon", "uaa_sedan_mid",
-            "euro_hatch", "fullsize_trooper", "landrover", "citroen_cx", "classic_van",
+            "crown_victoria", "uaa_van_cargo", "sedan_98", "uaa_wagon_box", "uaa_suv",
+            "uaa_sedan_old", "jdm_pickup", "crown_victoria", "uaa_sedan_lux", "uaa_van_pass",
+            "volvo_estate", "sedan_98", "uaa_sedan_small", "fullsize_taxi", "uaa_wagon_wood",
+            "bmw_e30", "crown_victoria", "audi_saloon", "fullsize_police", "sedan_98",
+            "euro_hatch", "landrover", "fullsize_trooper", "citroen_cx", "classic_van",
         };
 
         /// <summary>Forty-eight pool slots (the desktop cap once, the PC's 96
-        /// twice, a phone's 24 the first half): 23 of the pack's everyday
-        /// cars, 8 of its special vehicles (2 box trucks, a bus, 2 rigs, 2
-        /// taxis, a police car), 9 of the owner's own (crown_victoria and
-        /// sedan_98 three times each, his taxi, police car and trooper) and 8
-        /// catalogue shells once each. Today's list (TrafficSystem.Keys over
-        /// 48 slots) had 12 placeholders, 20 of his own and 16 catalogue shells.</summary>
+        /// twice, a phone's 24 the first half): 17 of the pack's everyday
+        /// cars, 5 of its trucks and its bus, 18 of the owner's own (his
+        /// full-size and his mid-size sedan six times each in six paints
+        /// each, three taxis, two police cars, a trooper) and 8 catalogue
+        /// shells once each. (2026-12-24: nine slots of the pack's older
+        /// full-size and mid-size sedans went to his, <see cref="TakenOver"/>.)</summary>
         static readonly string[] CityMix =
         {
-            "uaa_sedan_mid", "crown_victoria", "uaa_van_cargo", "uaa_sedan_old", "sedan_98", "uaa_suv", "uaa_wagon_box", "uaa_truck_box",
-            "uaa_sedan_lux", "fullsize_taxi", "uaa_sedan_small", "uaa_van_pass", "uaa_bus", "uaa_sedan_96", "volvo_estate", "uaa_wagon_wood",
-            "fullsize_police", "uaa_sedan_box", "jdm_pickup", "uaa_sedan_mid", "uaa_rig", "uaa_van_cargo", "bmw_e30", "uaa_sedan_old",
-            "uaa_taxi", "uaa_suv", "crown_victoria", "uaa_sedan_small", "audi_saloon", "uaa_wagon_box", "uaa_truck_box", "uaa_sedan_lux",
-            "sedan_98", "uaa_van_pass", "uaa_police", "uaa_sedan_96", "landrover", "uaa_sedan_box", "uaa_taxi_box", "uaa_wagon_wood",
-            "euro_hatch", "uaa_van_cargo", "fullsize_trooper", "uaa_rig", "citroen_cx", "crown_victoria", "classic_van", "sedan_98",
+            "crown_victoria", "uaa_van_cargo", "uaa_sedan_old", "sedan_98", "uaa_suv", "uaa_wagon_box", "crown_victoria", "uaa_truck_box",
+            "uaa_sedan_lux", "fullsize_taxi", "sedan_98", "uaa_van_pass", "uaa_bus", "uaa_sedan_small", "volvo_estate", "uaa_wagon_wood",
+            "fullsize_police", "crown_victoria", "jdm_pickup", "sedan_98", "uaa_rig", "uaa_van_cargo", "bmw_e30", "uaa_sedan_old",
+            "fullsize_taxi", "uaa_suv", "crown_victoria", "uaa_sedan_small", "audi_saloon", "uaa_wagon_box", "uaa_truck_box", "sedan_98",
+            "uaa_sedan_lux", "crown_victoria", "uaa_van_pass", "fullsize_trooper", "landrover", "sedan_98", "fullsize_taxi", "uaa_wagon_wood",
+            "euro_hatch", "uaa_van_cargo", "fullsize_police", "uaa_rig", "citroen_cx", "crown_victoria", "classic_van", "sedan_98",
         };
 
         static readonly string[] ParkedMix =
         {
-            "crown_victoria", "uaa_sedan_old", "uaa_van_cargo", "jdm_pickup", "uaa_sedan_mid", "uaa_suv",
-            "classic_van", "uaa_wagon_wood", "volvo_estate", "uaa_sedan_small", "uaa_sedan_96", "landrover",
-            "uaa_sedan_box", "bmw_e30", "uaa_van_pass", "euro_hatch", "uaa_wagon_box", "citroen_cx",
-            "uaa_sedan_lux", "audi_saloon", "uaa_police",
+            "crown_victoria", "uaa_sedan_old", "uaa_van_cargo", "jdm_pickup", "sedan_98", "uaa_suv",
+            "classic_van", "uaa_wagon_wood", "volvo_estate", "uaa_sedan_small", "crown_victoria", "landrover",
+            "sedan_98", "bmw_e30", "uaa_van_pass", "euro_hatch", "uaa_wagon_box", "citroen_cx",
+            "uaa_sedan_lux", "audi_saloon", "fullsize_police",
         };
 
         /// <summary>A list with the kit keys this kit does not carry dropped
@@ -125,10 +154,10 @@ namespace PSXRacing
         static string[] Present(string[] mix, string[] without)
         {
             Look();
-            if (kit == null) return without;
+            if (kit == null) return Current(without);
             var l = new List<string>(mix.Length);
-            foreach (var k in mix) if (!IsKitKey(k) || byKey.ContainsKey(k)) l.Add(k);
-            return l.Count > 0 ? l.ToArray() : without;
+            foreach (var k0 in mix) { var k = Current(k0); if (!IsKitKey(k) || byKey.ContainsKey(k)) l.Add(k); }
+            return l.Count > 0 ? l.ToArray() : Current(without);
         }
 
         static string At(string[] a, int i) => a[((i % a.Length) + a.Length) % a.Length];
@@ -146,12 +175,13 @@ namespace PSXRacing
 
         /// <summary>The parked cars a builder deals, in order; <paramref name="was"/>
         /// = its own list, kept when there is no kit or PSX_TRAFFIC_UAA_PARKED is not 1.</summary>
-        public static string[] ParkedKeys(string[] was) => !ParkedOn ? was : parkedKeys ?? (parkedKeys = Present(ParkedMix, was));
+        public static string[] ParkedKeys(string[] was) => !ParkedOn ? Current(was) : parkedKeys ?? (parkedKeys = Present(ParkedMix, was));
         public static int CityMixLength => (cityKeys ?? (cityKeys = Present(CityMix, TrafficSystem.Keys))).Length;
 
         /// <summary>The shell for a key: the kit's, else the car library's.</summary>
         public static CarModelDef Load(string key)
         {
+            key = Current(key);
             var e = Entry(key);
             if (e != null) return e.def;
             if (IsKitKey(key)) key = "crown_victoria";   // a kit key with no kit: the owner's own saloon
@@ -169,6 +199,17 @@ namespace PSXRacing
                 case "ford_transit": case "classic_van": return Van;
                 default: return Car;
             }
+        }
+
+        static readonly Dictionary<string, int> dealt = new Dictionary<string, int>();
+        /// <summary>The next car's paint: a model's paints in turn, so the six full-size sedans of a city are six colours and two
+        /// alike never drive together before every paint is out (it was a roll of the dice a car).</summary>
+        public static int NextPaint(CarModelDef def)
+        {
+            int n = def != null ? def.SkinCount : 0;
+            if (n <= 1) return 0;
+            dealt.TryGetValue(def.key, out int i); dealt[def.key] = i + 1;
+            return i % n;
         }
 
         /// <summary>A long body (the box truck, the bus, the rig): it keeps
@@ -236,14 +277,23 @@ namespace PSXRacing
         /// What a kit vehicle has that CarShell's four-wheel shell does not:
         /// its dual rear wheels on their own track, the axles past the second
         /// (they turn with the rear pair), dulled wheels, and the far level.
-        /// Called right after CarShell.Spawn by both traffic systems; a shell
-        /// that is not the kit's is left exactly as it was.
+        /// Called right after CarShell.Spawn by both traffic systems. Of the
+        /// other shells the owner's traffic models have a far level of their
+        /// own (CarModelDef.farMesh, 2026-12-24: 2,800 triangles in one draw
+        /// for 9,500 in five or six); the rest are left exactly as they were.
         /// </summary>
         public static void Dress(Transform shell, CarModelDef def)
         {
             var e = def != null ? Entry(def.key) : null;
-            if (e == null || shell == null) return;
+            if (shell == null || def == null) return;
             var body = shell.Find("Body");
+            if (e == null)
+            {
+                if (def.farMesh == null || !OwnFar || body == null) return;
+                AddFar(shell, body, def.farMesh, new List<Renderer>(shell.GetComponentsInChildren<Renderer>(true)), null, OwnFarM);
+                SpeedBlur.MarkOtherCar(shell);
+                return;
+            }
             Transform wl = shell.Find("Wheel2"), wr = shell.Find("Wheel3");
             var near = new List<Renderer>();
             if (body != null) near.AddRange(body.GetComponentsInChildren<Renderer>(true));
@@ -296,25 +346,41 @@ namespace PSXRacing
                 var follow = shell.gameObject.AddComponent<TrafficExtraWheels>();
                 follow.left = wl; follow.right = wr; follow.wheels = extra; follow.isLeft = left;
             }
-            if (e.farMesh != null && body != null && near.Count > 0)
-            {
-                var far = new GameObject("Far");
-                far.layer = body.gameObject.layer;
-                far.transform.SetParent(shell, false);
-                far.transform.localPosition = body.localPosition;
-                far.transform.localRotation = body.localRotation;
-                far.transform.localScale = body.localScale;
-                far.AddComponent<MeshFilter>().sharedMesh = e.farMesh;
-                var fr = far.AddComponent<MeshRenderer>();
-                var br = body.GetComponent<MeshRenderer>();
-                fr.sharedMaterial = br != null ? br.sharedMaterial : wheelMat;
-                var lod = shell.gameObject.AddComponent<LODGroup>();
-                lod.fadeMode = LODFadeMode.None;
-                lod.SetLODs(new[] { new LOD(FarAt, near.ToArray()), new LOD(0.0004f, new Renderer[] { fr }) });
-                lod.RecalculateBounds();
-            }
+            if (e.farMesh != null && body != null && near.Count > 0) AddFar(shell, body, e.farMesh, near, wheelMat, 0f);
             // The renderers added here are a car's too (SPEED BLUR's mask).
             SpeedBlur.MarkOtherCar(shell);
+        }
+
+        /// <summary>PSX_TRAFFIC_OWN_FAR=0: the owner's traffic models whole at any distance, as before 2026-12-24.</summary>
+        public static bool OwnFar = System.Environment.GetEnvironmentVariable("PSX_TRAFFIC_OWN_FAR") != "0";
+        public const string FarName = "Far";
+
+        /// <summary>From this distance (60 degree view) his own models are their far level, whatever the quality level's LOD bias: the
+        /// PC's is 2, so the pack's cars above change at about 200 m and not at 95. His carry ten times the pack's triangles
+        /// near by, so they change sooner; the delivered far mesh is as long, wide and high as the body to 7 mm.</summary>
+        public const float OwnFarM = 80f;
+
+        /// <summary>The one-mesh far level over the shell's own renderers (<paramref name="fromM"/> 0: at <see cref="FarAt"/>).</summary>
+        static void AddFar(Transform shell, Transform body, Mesh mesh, List<Renderer> near, Material orElse, float fromM)
+        {
+            var far = new GameObject(FarName);
+            far.layer = body.gameObject.layer;
+            far.transform.SetParent(shell, false);
+            far.transform.localPosition = body.localPosition;
+            far.transform.localRotation = body.localRotation;
+            far.transform.localScale = body.localScale;
+            far.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var fr = far.AddComponent<MeshRenderer>();
+            var br = body.GetComponent<MeshRenderer>();
+            fr.sharedMaterial = br != null ? br.sharedMaterial : orElse;
+            var lod = shell.gameObject.AddComponent<LODGroup>();
+            lod.fadeMode = LODFadeMode.None;
+            var levels = new[] { new LOD(FarAt, near.ToArray()), new LOD(0.0004f, new Renderer[] { fr }) };
+            lod.SetLODs(levels);
+            lod.RecalculateBounds();
+            if (fromM <= 0f) return;
+            levels[0].screenRelativeTransitionHeight = Mathf.Clamp(lod.size * QualitySettings.lodBias / (2f * fromM * Mathf.Tan(30f * Mathf.Deg2Rad)), 0.02f, 0.6f);
+            lod.SetLODs(levels);
         }
     }
 
