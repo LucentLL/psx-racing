@@ -809,13 +809,14 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>The renderers the pass masks: everything under the car in
-        /// the opaque queues. Its lamp glows, smoke and blob shadow are
-        /// transparent, belong to the world, and smear with it.</summary>
+        /// the mask's queues (the opaques and the number plate). Its lamp
+        /// glows, smoke and blob shadow are transparent, belong to the world,
+        /// and smear with it.</summary>
         internal static System.Collections.Generic.List<Renderer> OpaqueRenderers(GameObject car)
         {
             var list = new System.Collections.Generic.List<Renderer>();
             foreach (var r in car.GetComponentsInChildren<Renderer>(false))
-                if (r.enabled && r.sharedMaterial != null && r.sharedMaterial.renderQueue <= 2500) list.Add(r);
+                if (r.enabled && r.sharedMaterial != null && r.sharedMaterial.renderQueue <= SpeedBlurFeature.CarMaskQueues.upperBound) list.Add(r);
             return list;
         }
 

@@ -652,6 +652,14 @@ namespace PSXRacing
             }
         }
 
+        /// <summary>The queues the car mask draws: every solid part of a car. The opaques, AND THE NUMBER PLATE, which is drawn
+        /// just after them since 12-22 (CarDots.PlateQueue: out of the ambient occlusion). With RenderQueueRange.opaque the plate
+        /// was missing from the mask: its own pixels were smeared into upright stripes, and the road under the bumper took a
+        /// faint second plate from them (PC138 to PC140; seen on every body whose panel lies more than about a centimetre behind
+        /// the plate, where the mask's pull toward the lens does not reach through it). Glass, lamps' glow, smoke and the shade
+        /// under the car stand at 2900 and up and stay out, as before.</summary>
+        public static readonly RenderQueueRange CarMaskQueues = new RenderQueueRange(RenderQueueRange.opaque.lowerBound, CarDots.PlateAt);
+
         class BlurPass : ScriptableRenderPass
         {
             public Material material;
@@ -726,7 +734,7 @@ namespace PSXRacing
                                                                     SortingCriteria.CommonOpaque);
                     draw.overrideMaterial = material;
                     draw.overrideMaterialPassIndex = CarMaskPass;
-                    var filter = new FilteringSettings(RenderQueueRange.opaque, -1, maskLayers);
+                    var filter = new FilteringSettings(CarMaskQueues, -1, maskLayers);
                     data.car = renderGraph.CreateRendererList(new RendererListParams(renderingData.cullResults, draw, filter));
                     builder.UseRendererList(data.car);
                     // ReadWrite: the pass writes ONE channel, and the three the

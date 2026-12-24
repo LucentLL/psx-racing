@@ -13901,6 +13901,10 @@ namespace PSXRacing.EditorTools
                   (SpeedBlur.MotionMaskLayers & SpeedBlur.CarRenderingLayer) != 0 &&
                   (SpeedBlur.MotionMaskLayers & SpeedBlur.OtherCarRenderingLayer) != 0,
                   "MOTION masks the player's car AND every other car; ZOOM's layer is the player's alone");
+            // The number plate leaves the opaque queue (CarDots.PlateQueue): the mask has to reach it, and nothing transparent on a car.
+            Check(CarDots.PlateQueue <= SpeedBlurFeature.CarMaskQueues.upperBound && CarDots.PlateAt <= SpeedBlurFeature.CarMaskQueues.upperBound &&
+                  SpeedBlurFeature.CarMaskQueues.upperBound < 2900,
+                  "the car mask reaches the number plate and stops before the shade under the car", CarDots.PlateAt + " / " + SpeedBlurFeature.CarMaskQueues.upperBound);
 
             // A traffic / town / lot car made by CarShell carries the layer.
             var def = CarModelLibrary.Load(CarModelLibrary.Default);
