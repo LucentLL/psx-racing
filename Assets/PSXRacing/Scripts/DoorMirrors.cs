@@ -126,6 +126,20 @@ namespace PSXRacing
         public const float Inset = 0.003f;
         /// <summary>The table's triangles stand this far off the shell's own glass.</summary>
         public const float TableStand = 0.005f;
+        /// <summary>
+        /// (owner 12-22: "I need this to not happen again") NO CRACK AT THE PICTURE'S EDGE. A row of bright dots along a door
+        /// mirror's rim was the lit wall behind the car, seen through a slit between the picture and the housing (12-23, 32 of
+        /// the 34 of his cars that have live mirrors, up to 1.2 cm2). Two causes: the outline that cuts the shell's own glass away (<see cref="HideOwnGlass"/>)
+        /// is a grid of 0.7 mm cells and reached up to half a cell past the glass, into the housing's lip; and it cuts 10 mm
+        /// deep while the picture's edge was turned back only 2.5 mm. So the outline is taken one cell IN, and the edge goes
+        /// back <see cref="EdgeBack"/>. tools/mirror-fit-check.py, gate 3, looks for a crack on every shell from the driver's
+        /// eye. PSX_MIRRORCRACK=1 brings the old edge back (a car built after that has it), for a picture beside the new one.
+        /// </summary>
+        public static bool OldEdge = System.Environment.GetEnvironmentVariable("PSX_MIRRORCRACK") == "1";
+        /// <summary>The picture's edge is turned back this deep behind the picture, metres.</summary>
+        public const float EdgeBack = 0.005f;
+        /// <summary>The cut through the shell's own glass stays this many cells of the outline inside the glass's edge.</summary>
+        public const int CutCellsIn = 1;
         /// <summary>The shell's own glass goes where a live picture lies on it (12-22; Editor/DoorMirrorShots.cs flips it for its
         /// flicker test 12 km out). Off = both are drawn, as before.</summary>
         public static bool HideOwnGlass = System.Environment.GetEnvironmentVariable("PSX_MIRROROWNGLASS") != "1";
@@ -228,7 +242,7 @@ namespace PSXRacing
             int face = g.tris.Length;
             var v = new Vector3[face + edge.Count * 3];
             var on = new Vector3[v.Length];      // the point of the face whose picture it shows
-            Vector3 n = g.normal.normalized, sink = n * DoorMirrors.Inset, back = n * (DoorMirrors.TableStand - DoorMirrors.Inset + 0.0005f);
+            Vector3 n = g.normal.normalized, sink = n * DoorMirrors.Inset, back = n * (DoorMirrors.OldEdge ? DoorMirrors.TableStand - DoorMirrors.Inset + 0.0005f : DoorMirrors.EdgeBack);
             for (int i = 0; i < face; i++) v[i] = on[i] = g.tris[i] - sink;
             for (int i = 0; i < edge.Count; i += 2)
             {
@@ -314,6 +328,22 @@ namespace PSXRacing
                             h[y * W * 2 + m * W + x] = Mathf.FloatToHalf(p.z + s * (q.z - p.z) + w * (r.z - p.z));
                         }
                 }
+            }
+            for (int c = DoorMirrors.OldEdge ? 0 : DoorMirrors.CutCellsIn; c > 0; c--)
+            {
+                // a cell beside an empty one goes: what is left never touches the glass's own edge
+                var was = (ushort[])h.Clone();
+                bool In(int m, int x, int y) => x >= 0 && x < W && y >= 0 && y < H && was[y * W * 2 + m * W + x] != none;
+                for (int m = 0; m < 2; m++)
+                    for (int y = 0; y < H; y++)
+                        for (int x = 0; x < W; x++)
+                        {
+                            if (!In(m, x, y)) continue;
+                            bool whole = true;
+                            for (int dy = -1; dy <= 1 && whole; dy++)
+                                for (int dx = -1; dx <= 1 && whole; dx++) whole = In(m, x + dx, y + dy);
+                            if (!whole) h[y * W * 2 + m * W + x] = none;
+                        }
             }
             outlines = new Texture2D(W * 2, H, TextureFormat.RHalf, false, true) { name = "DoorMirrorOutlines", filterMode = FilterMode.Point, wrapMode = TextureWrapMode.Clamp, hideFlags = HideFlags.DontSave };
             outlines.SetPixelData(h, 0);

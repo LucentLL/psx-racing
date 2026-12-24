@@ -40,6 +40,7 @@ namespace PSXRacing.EditorTools
             {
                 foreach (var job in Env("GS_JOBS", "glass,paint").Split(','))
                 {
+                    if (job == "mirror") { DoorMirrorShots.Edge(); continue; }   // the door mirrors' edges, their own folder
                     bool paint = job == "paint";
                     string k = paint ? "GP_" : "GS_";
                     string[] cars = Env(k + "CARS", paint ? "charger_70,roadster_99,roadster_na_popup,civic_eg,gtr_99,gt_coupe_92,fastback_96,gt_hardtop_73" : "charger_70,fullsize_police,roadster_99,roadster_na_popup,gtr_99,rotary_coupe_87").Split(',');
