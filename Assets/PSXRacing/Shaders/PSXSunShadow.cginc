@@ -93,7 +93,7 @@ float4 _PSXCarShadowBias;
 // 1 = nine texels round the point in place of four (carshade-1223, SunShadows.SoftCarEdge; his PC138B at noon: the edge of the
 // shadow under the car a staircase of 4 cm steps). Four blend over ONE texel, and an edge that crosses the texels at a slant
 // is then a row of steps at any size of screen over 480 lines. Nine, weighted by a round bump of a texel and a half
-// (the quadratic B-spline), blend over three: a line, 8 cm soft, as a real sun's edge is a metre under a car.
+// (the quadratic B-spline), blend over three. The texels are 2 cm then, not 4 (SunShadows.CarResolutionFine): a line, 4 cm soft.
 float _PSXCarShadowSoft;
 // NO CAR SHADES ITSELF (cars4, 12-23: a row of slanted teeth along the 22B's
 // rear bumper). x above keeps a car's paint clear of what is under 0.45 m up

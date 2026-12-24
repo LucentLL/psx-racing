@@ -63,7 +63,9 @@ namespace PSXRacing
         /// is the long one: a car's shadow at the dawn light's 6 degrees is
         /// 12 m, and the box's far side is down the rays from its centre.</summary>
         public const float CarTowardM = 40f, CarAwayM = 90f;
-        public const int CarResolution = 1024, CarResolutionTouch = 512;
+        /// <summary>(CarResolutionFine: with SoftCarEdge, 2 cm a texel. An edge one step aside in five along keeps its steps under
+        /// any filter a texel or two wide; they have to be small.)</summary>
+        public const int CarResolution = 1024, CarResolutionFine = 2048, CarResolutionTouch = 512;
         /// <summary>How many cars it holds, and how far from the eye a car
         /// may be (a low sun's box reaches far down the rays).</summary>
         public const int MaxCars = 8, MaxCarsTouch = 4;
@@ -118,7 +120,7 @@ namespace PSXRacing
         static void PushContact() => Shader.SetGlobalVector(ContactId, contactShade ? ContactLook : Vector4.zero);
 
         /// <summary>(carshade-1223; his PC138B at noon: "stepped/jagged") The edge of a car's sun shadow is a line, not a
-        /// staircase of 4 cm steps: nine texels of its map round a point, not four (PSXSunShadow.cginc), and the texels stay
+        /// staircase of 4 cm steps: texels of 2 cm, nine of them round a point, not four (PSXSunShadow.cginc), and they stay
         /// where they are on the nearest car. PSX_CARSHADOW_EDGE=0: as PC138.</summary>
         public static bool SoftCarEdge { get => softCarEdge; set { softCarEdge = value; PushSoft(); } }
         static bool softCarEdge = System.Environment.GetEnvironmentVariable("PSX_CARSHADOW_EDGE") != "0";
@@ -182,7 +184,7 @@ namespace PSXRacing
             carStamp++;
             carMapThisFrame = false;
             CarsLast = CarCallsLast = 0;
-            Fit(ref carMap, small ? CarResolutionTouch : CarResolution, "PSXCarShadowMap");
+            Fit(ref carMap, small ? CarResolutionTouch : softCarEdge ? CarResolutionFine : CarResolution, "PSXCarShadowMap");
 
             Vector3 fwd = rot * Vector3.forward, right = rot * Vector3.right, up = rot * Vector3.up;
             Vector3 centre = eyeAt + flat * CarAhead;
