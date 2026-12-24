@@ -662,7 +662,13 @@ namespace PSXRacing.LifeSim
                 for (int c = 0; c < head.Length && c < rows[r].Length; c++)
                 {
                     float colW = cw * frac[c];
-                    MenuKit.FitOneLine(PcText(rows[r][c] ?? "", 20, cx + 6f, y, colW - 10f, RowH, PcInk), colW - 10f);
+                    var cell = PcText(rows[r][c] ?? "", 20, cx + 6f, y, colW - 10f, RowH, PcInk);
+                    if (PcDeskOn)
+                    {   // desktop-1224: smaller type, then the car's short name, before any cut
+                        string full = cell.text, brief = ShortCar(full);
+                        if (!FitNoCut(cell, colW - 10f) && brief.Length > 0 && brief != full) { cell.text = brief; cell.fontSize = 20; FitNoCut(cell, colW - 10f); }
+                    }
+                    MenuKit.FitOneLine(cell, colW - 10f);
                     cx += colW;
                 }
                 y -= RowH;
@@ -1426,8 +1432,8 @@ namespace PSXRacing.LifeSim
         {
             var fares = new List<string[]>();
             foreach (var name in new[] { CarWhere.DealerName, CarWhere.MechanicName, CarWhere.PaintName, Junkyard.YardName })
-                fares.Add(new[] { "YOUR HOUSE TO " + name + " AND BACK", MenuKit.Money(HomeCalls.TaxiReturnFare) });
-            PcTable(ref y, px, pw, new[] { "RIDE", "FARE" }, new[] { 0.72f, 0.28f }, fares, new Color(0.20f, 0.20f, 0.20f, 1f), "");
+                fares.Add(new[] { PcDeskOn ? name : "YOUR HOUSE TO " + name + " AND BACK", MenuKit.Money(HomeCalls.TaxiReturnFare) });
+            PcTable(ref y, px, pw, new[] { PcDeskOn ? "FROM YOUR HOUSE AND BACK, TO" : "RIDE", "FARE" }, new[] { 0.72f, 0.28f }, fares, new Color(0.20f, 0.20f, 0.20f, 1f), "");
             PcPara("No car, or none fit to drive? Ride out to the counter, and drive home in the car you buy. You pay the driver; the trip takes one block of the day.",
                 20, px, ref y, pw, PcInk);
         }

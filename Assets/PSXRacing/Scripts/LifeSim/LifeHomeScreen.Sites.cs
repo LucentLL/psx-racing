@@ -445,7 +445,7 @@ namespace PSXRacing.LifeSim
             var inner = MenuKit.ScrollBody(view);
             pcScroll = view.GetComponent<ScrollRect>();
             body = inner;
-            float px = x0 + 14f, pw = cw - 28f, cy = -8f;
+            float pw = cw - 28f, px = -pw * 0.5f, cy = -8f;   // (from the middle of its own box)
             var lines = RankLines(pcRankPage, out string title);
             FitNoCut(PcText(title + "   -   " + WeekLine(), 26, px, cy, pw, 36f, head, bold: true), pw);
             cy -= 40f;

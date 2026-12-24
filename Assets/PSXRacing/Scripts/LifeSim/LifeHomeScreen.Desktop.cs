@@ -634,7 +634,7 @@ namespace PSXRacing.LifeSim
             var inner = MenuKit.ScrollBody(view);
             pcScroll = view.GetComponent<ScrollRect>();
             body = inner;
-            float px = x0 + 14f, pw = cw - 28f;
+            float pw = cw - 28f, px = -pw * 0.5f;   // (from the middle of its own box: a window need not stand in the desk's middle)
             float cy = -10f;
             PcRect(body, "PcBanner", px, cy, pw, 54f, bannerBg);
             MenuKit.FitOneLine(PcText(p.name, 32, px + 12f, cy, pw - 24f, 54f, bannerInk, bold: true), pw - 24f);

@@ -230,6 +230,13 @@ namespace PSXRacing.LifeSim
             int most = 1;
             for (int i = 0; i < TrkKinds.Length; i++) most = Mathf.Max(most, TrkOfKind(i).Count);   // (the rows do not change height from kind to kind)
             float rowH = Mathf.Clamp((boxH - 4f) / most, 24f, 38f);
+            // the lengths stand in the list only where every name of the kind has the room beside them (the picture's window says them too)
+            bool lens = true;
+            foreach (int row in rows)
+            {
+                var t = TrackCatalog.At(row);
+                if (EvTextW(TrkRowName(t), 17, true) + EvTextW(TrkLength(t), 20, false) + 36f > w) lens = false;
+            }
             for (int i = 0; i < rows.Count; i++)
             {
                 int row = rows[i];
@@ -242,14 +249,16 @@ namespace PSXRacing.LifeSim
                 var edge = b.transform.Find("Edge");
                 if (edge != null) edge.gameObject.SetActive(false);
                 Color ink = sel ? Color.white : PcInk;
-                string len = SpeedUnits.Distance(t.stage || t.IsCityRace || t.IsDragEvent ? t.RaceMeters : t.LengthM);
-                float lw = Mathf.Ceil(EvTextW(len, 20, false)) + 4f;
-                PcText(len, 20, rw * 0.5f - lw - 6f, 0f, lw, rowH, sel ? Color.white : PcDim, TextAnchor.MiddleRight, false, b.transform);
+                string len = lens ? TrkLength(t) : "";
+                float lw = lens ? Mathf.Ceil(EvTextW(len, 20, false)) + 4f : -12f;
+                if (lens) PcText(len, 20, rw * 0.5f - lw - 6f, 0f, lw, rowH, sel ? Color.white : PcDim, TextAnchor.MiddleRight, false, b.transform);
                 float nw = rw - lw - 26f;
                 FitNoCut(PcText(TrkRowName(t), 20, -rw * 0.5f + 8f, 0f, nw, rowH, ink, TextAnchor.MiddleLeft, sel, b.transform), nw);
             }
             PcBevel(box, false);
         }
+
+        static string TrkLength(TrackCatalog.TrackDef t) => SpeedUnits.Distance(t.stage || t.IsCityRace || t.IsDragEvent ? t.RaceMeters : t.LengthM);
 
         /// <summary>The road's name as a row prints it: a deck's without the run it happens to be listed by.</summary>
         static string TrkRowName(TrackCatalog.TrackDef t)
@@ -496,7 +505,7 @@ namespace PSXRacing.LifeSim
             float dy = (sh - 44f) * 0.5f;
             FitNoCut(PcText("IN THE DIARY NOW, " + TimeOfDay.Label(LifeRules.BookingHour(bookedNow)), 20, x + 8f, y - dy, w - 16f, 22f, PcDim), w - 16f);
             FitNoCut(PcText(TrackCatalog.At(bookedNow.trackIndex).name, 20, x + 8f, y - dy - 22f, w - 16f, 22f, PcInk, bold: true), w - 16f);
-            PcButton("GO TO THE RACE", x, by, half, bh, () => { tab = "prerace"; Rebuild(); }, 20, new Color(1f, 0.86f, 0.30f, 1f), PcOnBright).gameObject.name = "Btn_trk_go";
+            PcButton("GO RACE IT", x, by, half, bh, () => { tab = "prerace"; Rebuild(); }, 20, new Color(1f, 0.86f, 0.30f, 1f), PcOnBright).gameObject.name = "Btn_trk_go";
             PcButton("STRIKE IT OUT", x + half + 5f, by, half, bh, () =>
             {
                 LifeRules.Unbook(S, S.day);

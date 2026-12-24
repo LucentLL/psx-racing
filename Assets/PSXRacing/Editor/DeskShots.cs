@@ -234,9 +234,9 @@ namespace PSXRacing.EditorTools
                 var ctl = stage.Device.Root.GetComponent<RetroPcControls>();
                 foreach (string m in new[] { "Awake", "LateUpdate" }) ctl?.GetType().GetMethod(m, Inst)?.Invoke(ctl, null);
                 Canvas.ForceUpdateCanvases();
-                foreach (var v in Object.FindObjectsByType<CarViewer>()) if (v != null && v.Studio) v.RenderNow();
+                if (!Blind) foreach (var v in Object.FindObjectsByType<CarViewer>()) if (v != null && v.Studio) v.RenderNow();
                 Check(screen, pg.label + " " + name);
-                stage.RenderNow();
+                if (!Blind) stage.RenderNow();
                 Save(rt, file);
                 if (name == "crt4k" && stage.Device.FeedCamera != null && stage.Device.FeedCamera.targetTexture != null)
                     Save(stage.Device.FeedCamera.targetTexture, Path.Combine(OutDir, pg.label + "_feed.png"));
@@ -256,9 +256,9 @@ namespace PSXRacing.EditorTools
                 Canvas.ForceUpdateCanvases();
                 foreach (var c in Object.FindObjectsByType<Canvas>()) MenuKit.Resharpen(c);
                 Canvas.ForceUpdateCanvases();
-                foreach (var v in Object.FindObjectsByType<CarViewer>()) if (v != null && v.Studio) v.RenderNow();
+                if (!Blind) foreach (var v in Object.FindObjectsByType<CarViewer>()) if (v != null && v.Studio) v.RenderNow();
                 Check(screen, pg.label + " " + name);
-                flat.Render();
+                if (!Blind) flat.Render();
                 Save(rt, file);
                 flat.targetTexture = null;
             }
@@ -266,8 +266,12 @@ namespace PSXRacing.EditorTools
             Object.DestroyImmediate(rt);
         }
 
+        /// <summary>A run without a graphics card (-nographics) measures and plays; it draws nothing.</summary>
+        internal static bool Blind => SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null;
+
         internal static void Save(RenderTexture rt, string path)
         {
+            if (Blind) return;
             var prev = RenderTexture.active;
             RenderTexture.active = rt;
             var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGB24, false);

@@ -326,6 +326,12 @@ namespace PSXRacing.LifeSim
 
             float tx = L + picW + 14f, tw = w - picW - 22f;
             LotNameLines(l.displayName, out string model, out string grade);
+            if (PcDeskOn && EvTextW(model, 17, true) > tw && model.LastIndexOf(" (") > 0)
+            {   // desktop-1224: the chassis code goes down to the second line before the name takes a type too small to read
+                int cut = model.LastIndexOf(" (");
+                grade = (model.Substring(cut + 1) + "  " + grade).Trim();
+                model = model.Substring(0, cut);
+            }
             // Three lines down the card, whatever its height.
             float lp = (h - 24f - 3f) * 0.5f;
             LotFit(LotText(model, 22, tx, -1f, tw, 24f, PcAccentInk, TextAnchor.MiddleLeft, true, b.transform), tw);
@@ -338,6 +344,7 @@ namespace PSXRacing.LifeSim
             float tagW = tw - priceT.preferredWidth - 12f;
             bool showNew = l.isNew && !lotIsPaper;   // (the paper prints every car's miles and condition, as its table did)
             string tag = showNew ? "NEW" : (lotIsPaper ? "" : "USED  ") + l.odoMiles.ToString("N0") + " mi  cond " + l.cond;
+            if (PcDeskOn && !showNew && EvTextW(tag, 17, false) > tagW) tag = l.odoMiles.ToString("N0") + " mi  cond " + l.cond;   // (its miles say that it is used)
             LotFit(LotText(tag, 20, tx, -1f - lp * 2f, tagW, 24f, showNew ? (PcNight ? LotNewInkNight : LotNewInk) : PcDim, parent: b.transform), tagW);
         }
 

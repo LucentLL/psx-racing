@@ -89,6 +89,7 @@ namespace PSXRacing.EditorTools
         static IEnumerator Frames(int n) { for (int i = 0; i < n; i++) yield return null; }
         T Get<T>(string name) => (T)typeof(LifeHomeScreen).GetField(name, Inst).GetValue(screen);
         object Call(string name, params object[] a) => typeof(LifeHomeScreen).GetMethod(name, Inst).Invoke(screen, a);
+        void Set(string name, object v) => typeof(LifeHomeScreen).GetField(name, Inst).SetValue(screen, v);
         static string Sel() { var es = EventSystem.current; var g = es != null ? es.currentSelectedGameObject : null; return g != null ? g.name : ""; }
         static GameObject Find(string name)
         {
@@ -251,6 +252,7 @@ namespace PSXRacing.EditorTools
         /// <summary>The page as it is being played, on the modelled PC, at the owner's two window sizes.</summary>
         void Picture(Devices.DeviceStage stage, string name)
         {
+            if (DeskShots.Blind) { DeskShots.Check(screen, name); return; }
             foreach (var (w, h) in new[] { (1920, 1080), (2572, 1447) })
             {
                 var rt = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32) { antiAliasing = 1 };
@@ -461,6 +463,12 @@ namespace PSXRacing.EditorTools
             Ok(Find("Btn_icon_mine") != null, "ON: the desktop again");
 
             DeskShots.Say("-- on the modelled CRT");
+            Call("PcShutDown");   // (the windows the pointer's part left open)
+            yield return Frames(4);
+            Ok(Up() == "", "SHUT DOWN closed every window", Up());
+            Set("tab", "computer");
+            Call("Rebuild");
+            yield return Frames(4);
             Call("PcOpenOwn", "mine");
             PcModel.On = true;
             for (int i = 0; i < 240 && !Get<bool>("deviceUp"); i++) yield return null;
