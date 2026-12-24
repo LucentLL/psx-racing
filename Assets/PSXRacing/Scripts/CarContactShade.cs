@@ -51,7 +51,8 @@ namespace PSXRacing
             public float gx, gz;
             public bool known;
             public Vector3 castAt; public Quaternion castTurn;
-            public int castFrame = -100;
+            public int castFrame = -100, phase = made++;
+            static int made;
             public float dist;
         }
 
@@ -112,7 +113,7 @@ namespace PSXRacing
             var clock = System.Diagnostics.Stopwatch.StartNew();
             quadsOff = true;
             var cam = Camera.main;
-            if (cam == null) return;
+            if (cam == null) { if (mr != null) mr.enabled = false; return; }
             if (pending && job.IsCompleted) Collect();
             Choose(cam.transform.position);
             if (!pending) Cast();
@@ -189,7 +190,7 @@ namespace PSXRacing
             for (int k = 0; k < near.Count; k++)
             {
                 var p = near[k];
-                if (k >= EveryFrame && p.known && frame - p.castFrame < 4) continue;
+                if (k >= EveryFrame && p.known && ((frame ^ p.phase) & 3) != 0 && frame - p.castFrame < 8) continue;   // (a quarter of them a frame)
                 var t = p.lights.transform;
                 Vector3 at = t.position; var turn = t.rotation;
                 // (a car that stands: what is under it is known)
