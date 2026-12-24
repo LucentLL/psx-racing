@@ -310,6 +310,9 @@ namespace PSXRacing
         public int movedPlaces;
         public float deepest;
 
+        /// <summary>How far a place of the source went in the last run.</summary>
+        public Vector3 Move(int place) => wnew != null && src != null && place >= 0 && place < wnew.Length ? wnew[place] - src.wpos[place] : Vector3.zero;
+
         static Quaternion Turn(Vector3 a, Vector3 b)
         {
             Vector3 v = Vector3.Cross(a, b);

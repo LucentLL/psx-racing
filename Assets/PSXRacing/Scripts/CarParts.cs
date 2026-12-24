@@ -181,7 +181,7 @@ namespace PSXRacing
                 TearDown(body);
                 return Set(body, def, mask, instant);
             }
-            cp.target = mask;
+            cp.target = mask & ~cp.gone;      // (what fell off cannot be opened)
             if (instant) cp.Snap();
             return cp != null && !cp.disposed ? cp : null;
         }

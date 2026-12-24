@@ -129,6 +129,23 @@ namespace PSXRacing
             CarCovers.Dress(f, def);
         }
 
+        int version;
+        static int versions;
+        /// <summary>Changes with every new shape of this body; 0 = straight.</summary>
+        public static int VersionOf(MeshFilter f)
+        {
+            var c = f != null && live.Count > 0 ? f.GetComponent<CrashBody>() : null;
+            return c != null && c.showing ? c.version : 0;
+        }
+
+        /// <summary>How far the metal at a point of the resting mesh went (mesh frame).</summary>
+        public static Vector3 MoveAt(MeshFilter f, Vector3 p)
+        {
+            var c = f != null && live.Count > 0 ? f.GetComponent<CrashBody>() : null;
+            if (c == null || !c.showing || c.src == null || c.job == 1) return Vector3.zero;
+            return c.work.Move(c.src.Near(p));
+        }
+
         /// <summary>The dents this body wears now, and its frame (null: none).</summary>
         public static List<Dent> On(MeshFilter f, out Matrix4x4 toBox, out bool mine)
         {
@@ -275,6 +292,7 @@ namespace PSXRacing
         void Wear()
         {
             showing = true;
+            version = ++versions;
             filter.sharedMesh = bent;
             if (coverBent != null && coverF != null) coverF.sharedMesh = coverBent;
             Mark(1f);

@@ -217,6 +217,7 @@ namespace PSXRacing
 
         // ---- the panels' own dents ---------------------------------------------
         int partsBent, leaving;
+        bool partsReady = true;
 
         /// <summary>Every panel wears the car's dents, or there are none. False: a worker is still at it.</summary>
         bool BendParts()
@@ -224,7 +225,7 @@ namespace PSXRacing
             var dents = CrashBody.On(filter, out var toBox, out bool mine);
             int sig = dents != null ? CrashBody.Signature(dents) : 0;
             bool ready = true;
-            if (sig != 0 || partsBent != 0)
+            if (sig != partsBent || !partsReady)
             {
                 bool now = snapping || !Application.isPlaying;
                 foreach (var p in parts)
@@ -235,6 +236,7 @@ namespace PSXRacing
                     if (!CrashBody.Ready(p.filter)) ready = false;
                 }
                 partsBent = sig;
+                partsReady = ready;
             }
             if (leaving != 0 && ready)
             {
