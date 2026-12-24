@@ -168,6 +168,7 @@ namespace PSXRacing.EditorTools
             Guard(nameof(TestEngineVoices), TestEngineVoices);
             Guard(nameof(TestCarModels), TestCarModels);
             Guard(nameof(TestCarsOwnModels), TestCarsOwnModels);   // 12-05 every car on his models: LifeSimSelfTest.Racers.cs
+            Guard(nameof(TestTrafficMix), TestTrafficMix);   // 12-24 old traffic bodies stay out: LifeSimSelfTest.Traffic.cs
             Guard(nameof(TestUpgrades), TestUpgrades);
             Guard(nameof(TestTurboPath), TestTurboPath);
             Guard(nameof(TestAdvancedTuning), TestAdvancedTuning);

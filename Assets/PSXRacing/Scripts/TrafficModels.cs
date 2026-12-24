@@ -101,6 +101,8 @@ namespace PSXRacing
             { "uaa_sedan_96", "sedan_98" },           // the pack's mid-size sedan of the nineties (130 triangles)
             { "camry_2001", "sedan_98" },             // the first mid-size placeholder (parking lots, a build without the pack)
         };
+        /// <summary>The table, for the self-test (LifeSimSelfTest.Traffic.cs).</summary>
+        public static IReadOnlyDictionary<string, string> Successors => TakenOver;
         /// <summary>A picture job sets this to show an old body beside its successor; never on in the game.</summary>
         public static bool ShowOld;
         /// <summary>The body that stands for this key today.</summary>

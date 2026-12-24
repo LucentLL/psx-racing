@@ -26,6 +26,8 @@ namespace PSXRacing.City
             "audi_saloon", "volvo_estate", "classic_van", "bmw_e30",
         };
         static string ParkedKey(int car) => TrafficModels.Current(ParkedKeys[car]);
+        /// <summary>The twelve places as they stand today, for the self-test.</summary>
+        public static string[] ParkedNow => TrafficModels.Current(ParkedKeys);
         const float ParkedNearM = 60f, ParkedFarM = 320f, ParkedPaintM = 28f, ParkedWheelM = 140f;
         /// <summary>Liveries a model in the lots: each is a draw of its own.</summary>
         const int ParkedPaints = 4;
