@@ -11,7 +11,7 @@ namespace PSXRacing.EditorTools
     /// (<see cref="CTSplitFolded"/>, LoadMergedVariant's limbs slot), tinted to the scan. One colour, but two barks: the rough scan
     /// ended in one straight cut all round the trunk, on every such tree at one height (Lake Lure 8,694 m).
     ///
-    /// Here a COPY of the scan's picture is written in which the last metre or so under that cut (and round the roots of the limbs, which are cut
+    /// Here a COPY of the scan's picture is written in which the last metre and a half or so under that cut (and round the roots of the limbs, which are cut
     /// the same way) goes over into the tiling bark, in uneven patches. The tiling bark is laid there by the very rule the part above
     /// is laid by - the point's own place on the tree, by the face's axis, 0.6 m by 2.4 m - so its pattern goes on across the cut.
     /// Nothing at run time: the same materials with another picture of the same size (it stands in for the scan's: no memory more).
@@ -22,7 +22,8 @@ namespace PSXRacing.EditorTools
     public static partial class PSXRacingBuilder
     {
         const string RunOverMark = "_runover1";     // (change the number when the picture's rule changes: the old copy is then not used)
-        const float RunOverM = 1.1f;                // how far under the cut the last patch of tiling bark can lie, at the model's own size
+        const float RunOverM = 1.6f;                // how far under the cut the last patch of tiling bark can lie, at the model's own size ...
+        const float RunOverFootM = 0.3f;            // ... and round a cut at the tree's foot (roots, 1.5 m up and less): the scanned foot stays
         static bool RunOverOn => System.Environment.GetEnvironmentVariable("PSX_BARK_RUNOVER") != "0";
 
         static string RunOverPath(string scanPath) =>
@@ -201,6 +202,8 @@ namespace PSXRacing.EditorTools
                 var c = Color.Lerp(Color.Lerp(limb[Y(y0) * LW + X(x0)], limb[Y(y0) * LW + X(x0 + 1)], fx), Color.Lerp(limb[Y(y0 + 1) * LW + X(x0)], limb[Y(y0 + 1) * LW + X(x0 + 1)], fx), fy);
                 return new Color(Mathf.Clamp01(c.r * tint.r), Mathf.Clamp01(c.g * tint.g), Mathf.Clamp01(c.b * tint.b), 1f);
             }
+            var reach = new float[cutA.Count];
+            for (int k = 0; k < reach.Length; k++) reach[k] = Mathf.Lerp(RunOverFootM, RunOverM, Mathf.InverseLerp(1.5f, 4f, (cutA[k].y + cutB[k].y) * 0.5f));
             var lo = cutA[0]; var hi = cutA[0];
             foreach (var p in cutA) { lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
             foreach (var p in cutB) { lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
@@ -228,17 +231,22 @@ namespace PSXRacing.EditorTools
                         if (state[o] == 0) state[o] = 1;
                         if (!near || state[o] == 2) continue;
                         var p = t.a * a + t.b * b + t.c * c;
-                        float d2 = RunOverM * RunOverM;
+                        float d2 = RunOverM * RunOverM, r2 = 1f;   // the nearest cut, and the nearest by its own reach
                         for (int k = 0; k < cutA.Count; k++)
                         {
                             Vector3 e = cutB[k] - cutA[k], f = p - cutA[k];
                             float s = Mathf.Clamp01(Vector3.Dot(e, f) / Mathf.Max(e.sqrMagnitude, 1e-9f)), dd = (f - e * s).sqrMagnitude;
                             if (dd < d2) d2 = dd;
+                            dd /= reach[k] * reach[k]; if (dd < r2) r2 = dd;
                         }
+                        if (r2 >= 1f) continue;
                         float d = Mathf.Sqrt(d2);
-                        if (d >= RunOverM) continue;
-                        float n = RunOverNoise(p * 2.7f) * 0.5f + RunOverNoise(p * 7.9f + Vector3.one * 17f) * 0.3f + RunOverNoise(p * 23f + Vector3.one * 41f) * 0.2f;
-                        float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.40f, 0.60f, 1f - d / RunOverM + (n - 0.5f) * 1.1f));
+                        // patches three times as long as wide, as bark comes off; the noise is drawn out to the whole of 0..1, so that the
+                        // edge wanders over the whole reach (a mean of three noises alone hardly leaves 0.5: a level edge, only lower)
+                        var q = new Vector3(p.x, p.y * 0.3f, p.z);
+                        float n = RunOverNoise(q * 4.5f) * 0.5f + RunOverNoise(q * 12.2f + Vector3.one * 17f) * 0.3f + RunOverNoise(p * 21f + Vector3.one * 41f) * 0.2f;
+                        n = Mathf.Clamp01((n - 0.5f) * 3f + 0.5f);
+                        float w = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.42f, 0.58f, 1f - Mathf.Sqrt(r2) + (n - 0.5f) * 0.84f));
                         w = Mathf.Max(w, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.03f, 0.16f, d)));   // at the cut itself all of it is the tiling bark
                         if (w <= 0.002f) continue;
                         scan[o] = Color.Lerp(scan[o], Limb(LimbUv(p, fn)), w);
