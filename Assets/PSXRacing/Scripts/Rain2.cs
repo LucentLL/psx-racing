@@ -190,11 +190,13 @@ namespace PSXRacing
         {
             roadWater = Mathf.Clamp01(roadWater);
             // (weatherlayers-1223) a DAMP road holds no puddle: its water is in its pores (PSXWet.cginc PSXWetFilm, the same two numbers)
-            float film = WeatherLayers.Separate ? RoadSurface.SmoothStep01(FilmFrom, FilmWhole, roadWater) : 1f;
+            float film = FilmOf(roadWater);
             if (raining) return film * Mathf.Min(0.6f + 0.4f * Mathf.Clamp01(precipRate), 0.25f + roadWater);
             return film * 0.8f * roadWater;
         }
         public const float FilmFrom = Showers.DampTop, FilmWhole = 0.92f;
+        /// <summary>How much of a road with this water has a film standing on it: none of a damp one, all of a wet one.</summary>
+        public static float FilmOf(float roadWater) => WeatherLayers.Separate ? RoadSurface.SmoothStep01(FilmFrom, FilmWhole, roadWater) : 1f;
 
         /// <summary>Set the shaders' rain: <paramref name="rain"/> falling now
         /// 0..1, <paramref name="level"/> standing water 0..1. The game's

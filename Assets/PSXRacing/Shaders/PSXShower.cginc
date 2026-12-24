@@ -23,7 +23,7 @@ float PSXShowerShadeOf(float2 p, float4 c)
 {
     float2 d = (p - c.xy) * c.z;
     float k = saturate((1.0 - dot(d, d)) * 1.8);
-    return 1.0 - _PSXShowerSun.z * c.w * k * k * (3.0 - 2.0 * k);
+    return 1.0 - _PSXShowerSun.z * saturate(c.w * 2.0 - 1.0) * k * k * (3.0 - 2.0 * k);   // (Showers.SunAt)
 }
 // The sun here as a share of the camera's, which _PSXLightColor already is.
 float PSXShowerSunK(float2 xz)

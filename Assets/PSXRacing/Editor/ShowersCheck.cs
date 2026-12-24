@@ -154,27 +154,29 @@ namespace PSXRacing.EditorTools
             // 65 mph through the first shower of a chosen rain, under a high sun, a two o'clock one in October and a low one
             foreach (var (sunAt, when) in new[] { (new Vector3(0.3f, 0.93f, 0.2f), "a high sun"), (new Vector3(-0.55f, 0.62f, -0.56f), "October, 2 PM"), (new Vector3(0.96f, 0.2f, 0.2f), "a low sun") })
             {
-                float sunny = 0f, dark = 0f, worstSunny = 0f, worstDark = 0f; int rides = 0;
+                float sunny = 0f, dark = 0f, worstSunny = 0f, worstDark = 0f, shine = 0f, leastShine = 1e9f, rainS = 0f; int rides = 0, noShine = 0;
                 for (uint seed = 1; seed < 300; seed++)
                 {
                     var w = Climate.At(ClimateRegion.Mountains, 1016f, 45, 14f); w.showers = ShowerKind.Passing; w.precip = PrecipKind.Rain; w.precipRate = 0.8f; w.sky = SkyKind.PartlyCloudy;
                     var a = Showers.PlanFor(w, default(WeatherPicks), new Vector2(2f + seed % 13, 3f), sunAt, seed);
                     a.first = true; a.firstAt = new Vector2(500f, -300f); a.firstT = 25f; a.firstGo = new Vector2((float)Math.Cos(seed), (float)Math.Sin(seed)) * 29f; a.WayStraight();
                     var one = new Showers.Cell[1]; Showers.Gather(a, a.firstAt, 50f, 0f, 60f, one); var cl = new Vector4[1];
-                    float inSun = 0f, last = -1f, back = -1f;
+                    float inSun = 0f, last = -1f, back = -1f, gleam = 0f;
                     for (float t = 0f; t < 600f; t += 1f)
                     {
                         var car = a.firstAt + a.firstGo * (t - 25f); var m = one[0].at + a.v * (t - one[0].t0);
                         cl[0] = new Vector4(m.x, m.y, 1f / Showers.CloudRadius(one[0].r), Showers.CloudEnv(one[0], t));
                         float rain = Showers.RainAt(a, one, 1, car, t), sun = Showers.SunAt(a, cl, 1, car);
-                        if (rain > 0.05f) { last = t; if (sun > 0.9f) inSun++; }
+                        if (rain > 0.05f) { last = t; rainS++; if (sun > 0.9f) inSun++; }
+                        else if (last >= 0f && sun > 0.85f) { Showers.WetAt(a, one, 1, car, t, out float road, out _); if (road > WeatherLayers.WetFrom) gleam++; }
                         if (sun < 0.9f) back = t;
                     }
                     if (last < 0f) continue;
-                    rides++; sunny += inSun; float after = Math.Max(0f, back - last); dark += after; worstSunny = Math.Max(worstSunny, inSun); worstDark = Math.Max(worstDark, after);
+                    rides++; sunny += inSun; float after = Math.Max(0f, back - last); dark += after; worstSunny = Math.Max(worstSunny, inSun); worstDark = Math.Max(worstDark, after); shine += gleam; leastShine = Math.Min(leastShine, gleam); if (gleam < 10f) noShine++;
                 }
-                L.AppendLine($"  {when}: rain in the sun {sunny / rides:0} s of a ride (at most {worstSunny:0}), dark after the rain {dark / rides:0} s (at most {worstDark:0})");
-                if (worstSunny > 25f || worstDark > 80f) Fail($"the light does not go with the rain under {when}: {worstSunny} s in the sun, {worstDark} s dark after it");
+                L.AppendLine($"  {when}: rain in the sun {sunny / rides:0} s of a ride (at most {worstSunny:0}), dark after the rain {dark / rides:0} s (at most {worstDark:0}); it rains on the car {rainS / rides:0} s; then the sun on a wet road {shine / rides:0} s (at least {leastShine:0}, under ten seconds on {noShine} of {rides})");
+                if (shine / rides < 25f || noShine > rides / 20) Fail($"out of the shower into the sun the road is not wet any more under {when}: {shine / rides:0} s of it, under ten seconds on {noShine} of {rides} rides");
+                if (worstSunny > 25f || worstDark > 40f) Fail($"the light does not go with the rain under {when}: {worstSunny} s in the sun, {worstDark} s dark after it");
             }
 
             // both his examples, through the layers
