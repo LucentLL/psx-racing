@@ -316,8 +316,8 @@ namespace PSXRacing.City
             if (!any) { g3Par[pi] = null; return null; }
             g = new G3Par { x0 = Mathf.FloorToInt(pc.box.x / G3Cell), z0 = Mathf.FloorToInt(pc.box.y / G3Cell), yard = new List<bool> { false } };
             g.nx = Mathf.FloorToInt(pc.box.z / G3Cell) - g.x0 + 1; g.nz = Mathf.FloorToInt(pc.box.w / G3Cell) - g.z0 + 1; g.lab = new int[g.nx * g.nz];
-            // (-1 open, -2 a road, a building or a lot: what a yard belongs to)
-            for (int j = 0; j < g.nz; j++) for (int i = 0; i < g.nx; i++) { var q = new Vector2((g.x0 + i + 0.5f) * G3Cell, (g.z0 + j + 0.5f) * G3Cell); int o = G3Open(map, pc, q); g.lab[j * g.nx + i] = o == 2 ? -2 : o == 1 && G3Cov(map, q) < 0.5f ? -1 : 0; }
+            // (-1 open, -2 a road or a lot, -3 a building: what a yard belongs to)
+            for (int j = 0; j < g.nz; j++) for (int i = 0; i < g.nx; i++) { var q = new Vector2((g.x0 + i + 0.5f) * G3Cell, (g.z0 + j + 0.5f) * G3Cell); int o = G3Open(map, pc, q); g.lab[j * g.nx + i] = o >= 2 ? -o : o == 1 && G3Cov(map, q) < 0.5f ? -1 : 0; }
             var st = new List<int>();
             for (int k0 = 0; k0 < g.lab.Length; k0++)
             {
@@ -326,19 +326,22 @@ namespace PSXRacing.City
                 for (int h = 0; h < st.Count; h++)
                 {
                     int k = st[h], i = k % g.nx, j = k / g.nx;
-                    for (int q = 0; q < 9 && !met; q++) { int a = i + q % 3 - 1, b = j + q / 3 - 1; if (a >= 0 && b >= 0 && a < g.nx && b < g.nz && g.lab[b * g.nx + a] == -2) met = true; }
+                    for (int q = 0; q < 9 && !met; q++) { int a = i + q % 3 - 1, b = j + q / 3 - 1; if (a >= 0 && b >= 0 && a < g.nx && b < g.nz && g.lab[b * g.nx + a] <= -2) met = true; }
                     if (i > 0 && g.lab[k - 1] == -1) { g.lab[k - 1] = id; st.Add(k - 1); }
                     if (i + 1 < g.nx && g.lab[k + 1] == -1) { g.lab[k + 1] = id; st.Add(k + 1); }
                     if (j > 0 && g.lab[k - g.nx] == -1) { g.lab[k - g.nx] = id; st.Add(k - g.nx); }
                     if (j + 1 < g.nz && g.lab[k + g.nx] == -1) { g.lab[k + g.nx] = id; st.Add(k + g.nx); }
                 }
-                float m2 = st.Count * G3Cell * G3Cell; g.yard.Add(met && m2 >= G3YardMinM2);
-                if (list != null) { int m = st[st.Count / 2]; list.Add(new G3Patch { at = new Vector2((g.x0 + m % g.nx + 0.5f) * G3Cell, (g.z0 + m / g.nx + 0.5f) * G3Cell), m2 = m2, parcel = pi, kind = pc.kind, yard = met && m2 >= G3YardMinM2 }); }
+                float m2 = st.Count * G3Cell * G3Cell; // (a court: a scrap that buildings close in is what they stand round, whatever its size)
+                int wall = 0, rim = 0; foreach (int k in st) for (int q = 0; q < 4; q++) { int a = k % g.nx + (q == 0 ? 1 : q == 1 ? -1 : 0), b = k / g.nx + (q == 2 ? 1 : q == 3 ? -1 : 0); int l = a < 0 || b < 0 || a >= g.nx || b >= g.nz ? 0 : g.lab[b * g.nx + a]; if (l == id) continue; rim++; if (l == -3) wall++; }
+                met &= m2 >= G3YardMinM2 || wall >= 0.5f * rim;
+                g.yard.Add(met);
+                if (list != null) { int m = st[st.Count / 2]; list.Add(new G3Patch { at = new Vector2((g.x0 + m % g.nx + 0.5f) * G3Cell, (g.z0 + m / g.nx + 0.5f) * G3Cell), m2 = m2, parcel = pi, kind = pc.kind, yard = met }); }
             }
             return g3Par[pi] = g;
         }
 
-        /// <summary>1 open ground of a yard parcel: in its ring, no hole, no wood; 2 a road, a building, a lot of the map's or the survey's; else 0.</summary>
+        /// <summary>1 open ground of a yard parcel: in its ring, no hole, no wood; 2 a road, a lot of the map's or the survey's; 3 a building; else 0.</summary>
         static int G3Open(CityMap map, Parcel pc, Vector2 p)
         {
             if (!G2InPoly(pc.ring, p) || (G2YardRule[pc.kind] != 1 && CityCanopy.Fraction(p.x, p.y) >= G2CanopyThr)) return 0;
@@ -346,7 +349,7 @@ namespace PSXRacing.City
             int tx = Mathf.FloorToInt(p.x / TileSize), tz = Mathf.FloorToInt(p.y / TileSize);
             long key = ((long)tx << 32) ^ (uint)tz;
             if (parcelTiles.TryGetValue(key, out var pl)) foreach (int k in pl) if (parcels[k].hole && G2InPoly(parcels[k].ring, p)) return 0;
-            var fl = map.FootprintsInTile(tx, tz); if (fl != null) foreach (int fi in fl) { var f = map.footprints[fi]; if (!f.replaced && f.pts != null && (f.centre - p).sqrMagnitude < f.hu * f.hu + f.hv * f.hv + 1f && G2InPoly(f.pts, p)) return 2; }
+            var fl = map.FootprintsInTile(tx, tz); if (fl != null) foreach (int fi in fl) { var f = map.footprints[fi]; if (!f.replaced && f.pts != null && (f.centre - p).sqrMagnitude < f.hu * f.hu + f.hv * f.hv + 1f && G2InPoly(f.pts, p)) return 3; }
             var ll = LotsInTile(map, tx, tz);
             if (ll != null) foreach (int li in ll) { var L = map.lots[li]; if (p.x >= L.box.x && p.x <= L.box.z && p.y >= L.box.y && p.y <= L.box.w && InRing(L.ring, p)) return 2; }
             return 1;
@@ -370,15 +373,17 @@ namespace PSXRacing.City
         }
 
         // ---- 4. Uptown's frontage ----------------------------------------------
-        /// <summary>Concrete that is there for its own sake: a building's apron or a surveyed slab (no frontage band, so no tile's order matters).</summary>
-        static bool G3Paved(CityMap map, Vector2 p)
+        /// <summary>Paving that is there for its own sake: a building's apron or a surveyed slab; with <paramref name="lots"/> a car park too
+        /// (no frontage band: no tile's order may matter). The survey draws the planted strip before a car park where there is one, so only a
+        /// ribbon narrower than our walk's own error is closed there.</summary>
+        static bool G3Paved(CityMap map, Vector2 p, bool lots)
         {
             int gx = Mathf.FloorToInt((p.x - g2GridX0) / G2GridCell), gz = Mathf.FloorToInt((p.y - g2GridZ0) / G2GridCell);
             if ((uint)gx < G2GridN && (uint)gz < G2GridN && g2Grid[gz * G2GridN + gx] is List<int> l) foreach (int i in l) if (i >= 0 && g2Rects[i].src == 1 && G2In(g2Rects[i], p)) return true;
             var ls = LotsInTile(map, Mathf.FloorToInt(p.x / TileSize), Mathf.FloorToInt(p.y / TileSize)); if (ls == null) return false;
             foreach (int li in ls)
             {
-                var L = map.lots[li]; if (L.survey != 2) continue; var b = L.box; if (p.x < b.x || p.x > b.z || p.y < b.y || p.y > b.w || !InRing(L.ring, p)) continue;
+                var L = map.lots[li]; if (L.survey != 2 && !lots) continue; var b = L.box; if (p.x < b.x || p.x > b.z || p.y < b.y || p.y > b.w || !InRing(L.ring, p)) continue;
                 bool hole = false; foreach (var h in L.holes) if (InRing(h, p)) { hole = true; break; }
                 if (!hole) return true;
             }
@@ -389,9 +394,11 @@ namespace PSXRacing.City
         /// reach of the band paves it; a gap of a passage's width between two walls is closed; each stretch ends square to the street.</summary>
         static void G3Frontage(CityMap map, CityMap.Edge e, int seg)
         {
-            const float StepM = 3f, PastM = 2.5f; const int Gap = 4;
+            const float StepM = 3f; const int Gap = 4;
             Vector2 a = e.pts[seg], b = e.pts[seg + 1], d = b - a; float len = d.magnitude; if (len < 0.5f) return;
-            var u = d / len; var left = new Vector2(-u.y, u.x); int n = Mathf.Max(1, Mathf.CeilToInt(len / StepM)); float st = len / n; var hit = new bool[n]; var laid = new bool[n];
+            var u = d / len; var left = new Vector2(-u.y, u.x); int n = Mathf.Max(1, Mathf.CeilToInt(len / StepM)); float st = len / n; var hit = new bool[n]; var laid = new bool[n]; var dist = new float[n];
+            // (between the towers of the core the forecourt is paved as far as the wall, wherever the wall stands: a ribbon of grass there is no lawn)
+            bool core = Vector2.Distance(0.5f * (a + b), map.uptown) < G2UptownCoreM; float PastM = core ? 9f : 2.5f;
             for (int side = -1; side <= 1; side += 2)
             {
                 float ext = e.plan == null ? e.width * 0.5f : side > 0 ? 0.5f * (e.plan.P(e.s[seg]) + e.plan.P(e.s[seg + 1])) : 0.5f * (e.plan.M(e.s[seg]) + e.plan.M(e.s[seg + 1]));
@@ -399,7 +406,7 @@ namespace PSXRacing.City
                 for (int i = 0; i < n; i++)
                 {
                     var o = a + u * ((i + 0.5f) * st) + nn * off; int tx = Mathf.FloorToInt(o.x / TileSize), tz = Mathf.FloorToInt(o.y / TileSize);
-                    hit[i] = G2RayToFootprint(map, -1, tx, tz, o, nn, reach) < reach || G3Footprint(map, o, 0f); laid[i] = false;
+                    dist[i] = G2RayToFootprint(map, -1, tx, tz, o, nn, reach); hit[i] = dist[i] < reach || G3Footprint(map, o, 0f); laid[i] = false;
                 }
                 for (int i = 0; i < n; i++)
                 {
@@ -407,19 +414,20 @@ namespace PSXRacing.City
                     int j = i; while (j + 1 < n) { int k = j + 1; while (k < n && !hit[k]) k++; if (k >= n || k - j - 1 > Gap) break; j = k; }
                     if ((j - i + 1) * st >= 4f || i == 0 || j == n - 1)
                     {
-                        float w = off + G2FrontageUptownM, half = 0.5f * (G2FrontageUptownM + 0.4f); var mid = nn * (off - 0.4f + half);
+                        float deep = G2FrontageUptownM; if (core) for (int k = i; k <= j; k++) if (dist[k] < reach) deep = Mathf.Max(deep, dist[k] + 0.4f);
+                        float w = off + deep, half = 0.5f * (deep + 0.4f); var mid = nn * (off - 0.4f + half);
                         G2Add(a + u * (i * st) + mid, a + u * ((j + 1) * st) + mid, half, i == 0 ? G2Mitre(e, seg, w) : 0.5f, j == n - 1 ? G2Mitre(e, seg + 1, w) : 0.5f, 2);
                         for (int k = i; k <= j; k++) laid[k] = true;
                     }
                     i = j;
                 }
-                // a plaza (or a building's apron) less than a few metres behind the walk: no ribbon of grass between the two
+                // a plaza (or a building's apron) less than four metres behind the walk, a car park less than two and a half: no ribbon of grass between
                 for (int i = 0; i < n; i++)
                 {
                     float far = 0f; int j = i;
                     for (; j < n && !laid[j]; j++)
                     {
-                        var o = a + u * ((j + 0.5f) * st) + nn * off; float at = 0f; for (float t = 0.6f; t < 4f && at <= 0f; t += 0.8f) if (G3Paved(map, o + nn * t)) at = t;
+                        var o = a + u * ((j + 0.5f) * st) + nn * off; float at = 0f; for (float t = 0.6f; t < 4f && at <= 0f; t += 0.8f) if (G3Paved(map, o + nn * t, t < 2.4f)) at = t;
                         if (at <= 0f) break; far = Mathf.Max(far, at);
                     }
                     if (far <= 0f) continue;
