@@ -3331,7 +3331,7 @@ namespace PSXRacing.City
             go.transform.SetParent(transform, false);
             // TrafficSystem.Build's car: layer 2, the box lifted RideClear off the
             // road (the car floats on its lane point), the shell's own lamps
-            var shell = OnFoot.CarShell.Spawn(go.transform, def, Random.Range(0, Mathf.Max(1, def.SkinCount)), out _, solid: false);
+            var shell = OnFoot.CarShell.Spawn(go.transform, def, TrafficModels.NextPaint(def), out _, solid: false);
             TrafficModels.Dress(shell, def);   // the pack's dual wheels, extra axles and far level
             var box = go.AddComponent<BoxCollider>();
             float boxW = def.colliderSize.x * CarModelLibrary.WidthScale(def, 0);
