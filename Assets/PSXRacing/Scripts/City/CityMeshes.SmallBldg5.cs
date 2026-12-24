@@ -374,9 +374,17 @@ namespace PSXRacing.City
         }
 
         static readonly System.Collections.Generic.List<(Vector2 m, Vector2 n, Vector2 t, float half)> sb9Ent = new System.Collections.Generic.List<(Vector2, Vector2, Vector2, float)>();
+        static readonly System.Collections.Generic.List<CityHouses.Driveway> sb9Drv = new System.Collections.Generic.List<CityHouses.Driveway>(16);
         static void Sb9EntrancesBy(CityMap map, Vector2 c, float r)
         {
-            sb9Ent.Clear(); if (map.lotEntrances == null) return;
+            sb9Ent.Clear();
+            // (12-23: and none across a driveway's first 12 m: 25 of them met the walk's side, 17 to 35 cm high)
+            if (CityHouses.DrivewaysOn)
+            {
+                sb9Drv.Clear(); CityHouses.DrivewaysNearBound(map, c - Vector2.one * (r + 12f), c + Vector2.one * (r + 12f), sb9Drv);
+                foreach (var d in sb9Drv) if (!d.toLot) sb9Ent.Add((d.foot, d.nrm, new Vector2(-d.nrm.y, d.nrm.x), 0.5f * (d.quad[1] - d.quad[0]).magnitude));
+            }
+            if (map.lotEntrances == null) return;
             foreach (var en in map.lotEntrances)
             {
                 var e = map.edges[en.edge]; var q = e.PointAt(Mathf.Clamp(en.s, 0f, e.length)) - c; if (q.sqrMagnitude > (r + 20f) * (r + 20f)) continue;
