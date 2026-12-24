@@ -228,7 +228,7 @@ namespace PSXRacing.EditorTools
                 {
                     yield return null;
                     float t = Time.time - t0;
-                    if (!gone && t > 1.2f) { Hold(rival, rb, Mathf.Repeat(ps + away, total), 2f); gone = true; }
+                    if (!gone && t > 1.2f) { Hold(rival, rb, Mathf.Repeat(ps + away, total), 2f); ts.DebugRefind(); gone = true; }
                     if (!ts.PoolDriven(A)) break;
                     if (!p.Now.TryGetValue(A, out var now) || now.t < Time.time - 0.05f) continue;
                     int b = Mathf.Min(13, (int)(t / 2.5f)); binTilt[b] = Mathf.Max(binTilt[b], now.tilt); binHigh[b] = Mathf.Max(binHigh[b], now.high); binSpin[b] = Mathf.Max(binSpin[b], now.spin); binD[b] = now.dist;

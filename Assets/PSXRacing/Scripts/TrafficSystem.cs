@@ -2093,7 +2093,7 @@ namespace PSXRacing
         /// more are born until j is -1.</summary>
         public void DebugAlone(int j, float s, int dir)
         {
-            nextEdgeCheck = j >= 0 ? float.PositiveInfinity : 0f;
+            nextEdgeCheck = j >= 0 ? float.PositiveInfinity : 0f; DebugRefind();
             for (int i = live.Count - 1; i >= 0; i--) { live[i].active = false; live[i].go.SetActive(false); live.RemoveAt(i); }
             if (j < 0) return;
             float lat = float.NaN; foreach (float l in LanesFor(dir)) if (float.IsNaN(lat)) lat = l;
@@ -2107,6 +2107,8 @@ namespace PSXRacing
             c.rb.linearVelocity = c.go.transform.forward * c.speed; c.rb.angularVelocity = Vector3.zero;
             live.Add(c);
         }
+        /// <summary>A racer was set down far from where it was: look for it on the whole track again.</summary>
+        public void DebugRefind() { playerHint = -1; playerOff = false; for (int i = 0; i < fieldHints.Length; i++) fieldHints[i] = -1; }
         public void DebugStandAt(int j, float s) { var c = pool[j]; c.s = Wrap(s); c.latNow = c.lat; c.latVel = 0f; Place(c, true); }
 
         /// <summary>Every pool car's pose, in pool order, off the physics step
