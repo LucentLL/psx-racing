@@ -16,11 +16,12 @@ namespace PSXRacing.EditorTools
     ///   UNDER   the same where something lies more than a metre above it (a bank, a deck): nobody sees it
     ///   OFFROAD a piece of ground that lay on another surface and is cut away now
     ///   NEWHOLE a face of today's with nothing in its place: must be none
+    ///   STEP / NEWSTEP the same where something lies deeper down (a cutting, a bank's foot)
     ///   NEWUNDER the same under a bank or a deck: ground that the bank has replaced
     ///   DOUBLE  two faces within 3 cm of each other that were not there before: must be none
     ///   ONROAD  a new face of something else over a lane that was free: must be none
     ///   SAME    the same surface, cut into other triangles.
-    /// Out: clip_TAG[_pK].tsv, a row a place (cells within 1 m). PSX_MC_DIR, PSX_MC_TAG, PSX_MC_PART=k/n, PSX_MC_NEAR=x,z,r.
+    /// Out: clip_TAG[_pK].tsv, a row a place (cells within 1 m). PSX_MC_DIR, PSX_MC_TAG, PSX_MC_PART=k/n, PSX_MC_NEAR=x,z,r;x,z,r...
     /// </summary>
     public static partial class CityRefSpots
     {
@@ -32,7 +33,7 @@ namespace PSXRacing.EditorTools
             {
                 var map = CityMap.Get(); var world = go.AddComponent<CityWorld>(); world.EnsureRing(new Vector3(0f, 0f, 0f), 0); world.DropAll(); var trims = world.NodeTrims; var noBld = new Dictionary<long, List<CityBuildings.B>>();
                 float T = CityMeshes.TileSize; string part = FcEnv("PSX_MC_PART"); int pk = 0, pn = 1; if (part != null) { var q = part.Split('/'); pk = int.Parse(q[0]); pn = int.Parse(q[1]); }
-                Vector3 near = Vector3.zero; if (FcEnv("PSX_MC_NEAR") != null) { var q = FcEnv("PSX_MC_NEAR").Split(','); near = new Vector3(float.Parse(q[0], inv), float.Parse(q[1], inv), float.Parse(q[2], inv)); }
+                var nears = new List<Vector3>(); if (FcEnv("PSX_MC_NEAR") != null) foreach (var w in FcEnv("PSX_MC_NEAR").Split(';')) { var q = w.Split(','); nears.Add(new Vector3(float.Parse(q[0], inv), float.Parse(q[1], inv), float.Parse(q[2], inv))); }
                 var race = new HashSet<int>(); foreach (var r in map.routes) foreach (int e in r.edges) race.Add(e);
                 if (FcEnv("PSX_MC_RACE") != null) foreach (var l in File.ReadAllLines(FcEnv("PSX_MC_RACE"))) if (int.TryParse(l, out int re)) race.Add(Math.Abs(re));   // (the stages, loops and checkpoint races of tools/city: routes.py)
                 var tiles = new SortedSet<(int tz, int tx)>(); bool rail = FcEnv("PSX_MC_RAIL") == "1"; var trk = new HashSet<(int, int)>(); if (rail) { var seg = new List<(Vector2 a, Vector2 b)>(); CityRail.TracksNear(Vector2.one * -60000f, Vector2.one * 60000f, seg); foreach (var (a, b) in seg) { int m = Mathf.Max(1, Mathf.CeilToInt((b - a).magnitude / 4f)); for (int i = 0; i <= m; i++) { var q = Vector2.Lerp(a, b, (float)i / m); for (int dj = -2; dj <= 2; dj++) for (int di = -2; di <= 2; di++) trk.Add((Mathf.FloorToInt(q.x / 10f) + di, Mathf.FloorToInt(q.y / 10f) + dj)); } } Console.WriteLine($"[CA] {seg.Count} pieces of track"); } int chinks = 0; float chinkM2 = 0f; var chinkAt = new List<string>();   // (rail: only the tiles where a road runs within 20 m of a track)
@@ -43,7 +44,7 @@ namespace PSXRacing.EditorTools
                     {
                         var p = e.PointAt(Mathf.Min(s, e.length)); int tz = Mathf.FloorToInt(p.y / T), tx = Mathf.FloorToInt(p.x / T);
                         if (rail && !trk.Contains((Mathf.FloorToInt(p.x / 10f), Mathf.FloorToInt(p.y / 10f)))) { if (s >= e.length) break; continue; }
-                        if (((tz / 3) % pn + pn) % pn == pk && (near.z <= 0f || (p - new Vector2(near.x, near.y)).sqrMagnitude < near.z * near.z)) tiles.Add((tz, tx));
+                        if (((tz / 3) % pn + pn) % pn == pk && (nears.Count == 0 || nears.Any(w => (p - new Vector2(w.x, w.y)).sqrMagnitude < w.z * w.z))) tiles.Add((tz, tx));
                         if (s >= e.length) break;
                     }
                 }
@@ -88,7 +89,7 @@ namespace PSXRacing.EditorTools
                                 float y = u * q.a.y + w * q.b.y + (1f - u - w) * q.c.y, X = lx + A.o.x + 0.0003f, Z = lz + A.o.z + 0.0003f; string kind; float below = -99f, above = 99f; int sb = -1, sa = -1;
                                 if (isB)
                                 {
-                                    if (!McTopAll(At, X, Z, y - 0.25f, y + 1f, out _, out _, out _)) { Look(At, X, Z, y, out below, out sb, out above, out sa); kind = above < 99f ? "UNDER" : "HOLE"; }
+                                    if (!McTopAll(At, X, Z, y - 0.25f, y + 1f, out _, out _, out _)) { Look(At, X, Z, y, out below, out sb, out above, out sa); kind = above < 99f ? "UNDER" : below < -90f ? "HOLE" : "STEP"; }
                                     else
                                     {
                                         bool two = McTopAll(AtB, X, Z, y + 0.0015f, y + 0.03f, out _, out _, out _) || McTopAll(AtB, X, Z, y - 0.03f, y - 0.0015f, out _, out _, out _);
@@ -96,7 +97,7 @@ namespace PSXRacing.EditorTools
                                         kind = two ? "DOUBLE" : "SAME"; if (q.cls != McAsphalt && McTopAll(At, X, Z, y - 0.25f, y + 1f, out float yr, out var tr, out _) && tr.cls == McAsphalt && y > yr + 0.001f) kind = "ONROAD";
                                     }
                                 }
-                                else if (!McTopAll(AtB, X, Z, y - 0.25f, y + 1f, out float yb, out var tb, out _)) { Look(AtB, X, Z, y, out below, out sb, out above, out sa); kind = above < 99f ? "NEWUNDER" : "NEWHOLE"; }
+                                else if (!McTopAll(AtB, X, Z, y - 0.25f, y + 1f, out float yb, out var tb, out _)) { Look(AtB, X, Z, y, out below, out sb, out above, out sa); kind = above < 99f ? "NEWUNDER" : below < -90f ? "NEWHOLE" : "NEWSTEP"; }
                                 else kind = tb.slot != q.slot && McTopAll(At, X, Z, y - 0.25f, y + 1f, out float ya, out var ta, out _) && ta.slot == q.slot && ya > yb + 0.001f ? "OFFROAD" : "SAME";
                                 cells[(kind, i, j)] = (y, q.cls, q.slot, below, sb, above, sa);
                             }
