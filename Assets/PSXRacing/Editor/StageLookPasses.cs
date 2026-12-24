@@ -12,6 +12,7 @@ namespace PSXRacing.EditorTools
     ///                         in summer and in fall; then each mesh level and the far card of the first of them at 40 m.
     ///   snowedge@7868,2579    the ploughed snow edge (<see cref="SnowWindrow"/>) at those metres: chase and seat in snow;
     ///                         then fall -> snow three times over, with the frame of the change and the ones after it.
+    ///   trunks@8694           the trunks beside the road there: the shade's edge and the scanned foot's end, old and new.
     /// Pictures &lt;prefix&gt;_&lt;name&gt;_*.png beside the others.
     /// </summary>
     static class StageLookPasses
@@ -120,6 +121,84 @@ namespace PSXRacing.EditorTools
                 Restart(forest, from, true, Vector3.one);
             }
             MeshForest.TourLodMul = Vector3.one; StageBeechLimbs.On = true;
+            if (rig != null) rig.enabled = true;
+        }
+
+        /// <summary>(trunkline-1224) The scans' pictures on every material of this run: as the pack has them, or running over into the bark above.</summary>
+        static int BarkPictures(bool over)
+        {
+            var pair = new Dictionary<Texture, Texture>();
+            foreach (var id in UnityEditor.AssetDatabase.FindAssets("_runover1 t:Texture2D"))
+            {
+                string p = UnityEditor.AssetDatabase.GUIDToAssetPath(id); var a = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(p);
+                var b = UnityEditor.AssetDatabase.LoadAssetAtPath<Texture2D>(p.Replace("/Gen/", "/").Replace("_runover1.png", ".tga"));
+                if (a != null && b != null) pair[over ? b : a] = over ? a : b;
+            }
+            int n = 0;
+            foreach (var m in Resources.FindObjectsOfTypeAll<Material>())
+                if (!UnityEditor.EditorUtility.IsPersistent(m) && m.HasProperty("_MainTex") && m.mainTexture != null && pair.TryGetValue(m.mainTexture, out var t)) { m.mainTexture = t; n++; }
+            return n;
+        }
+
+        /// <summary>trunks@8694 (trunkline-1224): the trunks beside the road there, one frozen moment for each set: _old, _line (the
+        /// shade's edge alone), _new (and the scan running over into the bark above it). A driver's eye 15 m before the spot (road), up at
+        /// the trunks (up), close to the thick beech there (near), at noon; in a lower sun; three frames 1 m apart; in winter; then four
+        /// of the city kit's scanned trees stood on this road.</summary>
+        public static IEnumerator Trunks(string at, Camera cam, TrackPath path, CarController player, System.Func<string, IEnumerator> grab)
+        {
+            var sun = Object.FindAnyObjectByType<PSXGlobals>()?.sun; if (sun == null) { L.AppendLine("  no sun"); yield break; }
+            int id = Shader.PropertyToID("_PSXTrunkLine"); bool was = FoliageLook.TrunkLine;
+            int w = Mathf.Clamp(Mathf.RoundToInt(float.Parse(at, System.Globalization.CultureInfo.InvariantCulture) / path.spacing), 8, path.Count - 8);
+            Vector3 p0 = path.GetPoint(w), fwd = path.GetPoint(w + 1) - path.GetPoint(w - 1); fwd.y = 0f; fwd.Normalize(); var right = Vector3.Cross(Vector3.up, fwd);
+            player.TeleportTo(p0 + right * (path.roadWidth * 0.25f) + Vector3.up * 0.4f, Quaternion.LookRotation(fwd, Vector3.up));
+            var rig = cam.GetComponent<ChaseCamera>(); if (rig != null) rig.enabled = false;
+            Vector3 eye = p0 - fwd * 15f - right * (path.roadWidth * 0.25f) + Vector3.up * 1.25f, road = p0 + right * 14f + Vector3.up * 1.6f, up = p0 + right * 16f + Vector3.up * 8.5f;
+            Vector3 beech = new Vector3(-2749.63f, 95.8f, 1077.45f), to = beech - eye; to.y = 0f; to.Normalize();   // (the thick beech right of the side road)
+            string stem = BakedLightShots.prefix + "_" + BakedLightShots.name + "_trunks_";
+            IEnumerator Set(string what, Vector3 e, Vector3 look, bool three)
+            {
+                cam.transform.SetPositionAndRotation(e, Quaternion.LookRotation(look - e));
+                yield return new WaitForSecondsRealtime(0.4f);
+                Time.timeScale = 0f;
+                FoliageLook.TrunkLine = false; int n = BarkPictures(false); yield return grab(stem + what + "_old");
+                FoliageLook.TrunkLine = true; float on = Shader.GetGlobalFloat(id); if (three) yield return grab(stem + what + "_line");
+                int k = BarkPictures(true); yield return grab(stem + what + "_new");
+                L.AppendLine($"  {what}: {n} / {k} materials changed their scan's picture, _PSXTrunkLine {on}");
+                Time.timeScale = 1f;
+            }
+            IEnumerator Hour(string h)
+            {
+                TimeOfDay.Apply(System.Array.FindIndex(TimeOfDay.All, t => t.name == h), sun); yield return new WaitForSecondsRealtime(1.5f);
+                L.AppendLine($"  {h}: the sun {-Mathf.Asin(sun.transform.forward.y) * Mathf.Rad2Deg:0} degrees up, shadow strength {Shader.GetGlobalVector("_PSXShadowParams").x:0.00}, sky {Shader.GetGlobalVector("_PSXSkyParams").x:0.00}");
+            }
+            yield return new WaitForSecondsRealtime(3f);
+            yield return Hour("NOON");
+            yield return Set("NOON_road", eye, road, true); yield return Set("NOON_near", beech - to * 7f + Vector3.up * 2.2f, beech + Vector3.up * 6.6f, true);
+            for (int s = 0; s < 3; s++) yield return Set("NOON_up_step" + s, eye + fwd * s, up + fwd * s, false);
+            yield return Hour("AFTERNOON"); yield return Set("AFTERNOON_up", eye, up, false);
+            yield return Hour("SUNSET"); yield return Set("SUNSET_up", eye, up, false);
+            yield return Hour("NOON");
+            LifeSim.DebugWorldOps.SetDay(LifeSim.DebugWorldOps.DayIn(Season.Winter)); yield return new WaitForSecondsRealtime(2f);
+            yield return Set("NOON_winter_road", eye, road, false); yield return Set("NOON_winter_up", eye, up, false);
+            LifeSim.DebugWorldOps.SetDay(LifeSim.DebugWorldOps.DayIn(Season.Summer)); yield return new WaitForSecondsRealtime(2f);
+            var kit = Resources.Load<CityTreeKit>("CityTreeKit"); var made = new List<Object>(); int c = 0;
+            if (kit == null) L.AppendLine("  no city tree kit");
+            else foreach (var name in new[] { "beech_tree_07_r3_av", "beech_tree_06_r3_av", "03_Poplar_skan", "05_Poplar_skan" })
+            {
+                int v = System.Array.IndexOf(kit.names, name); if (v < 0) { L.AppendLine("  no " + name + " in the city's kit"); continue; }
+                var vr = kit.variants[v]; var go = new GameObject("citytrunk " + name); made.Add(go);
+                go.transform.SetPositionAndRotation(p0 + fwd * 3f + right * ((c++ - 1.5f) * 3.0f), Quaternion.Euler(0f, 40f * c, 0f));
+                var q = new GameObject("mesh"); q.transform.SetParent(go.transform, false);
+                q.transform.localPosition = vr.pre.GetColumn(3); q.transform.localRotation = vr.pre.rotation; q.transform.localScale = vr.pre.lossyScale;
+                var ms = (Material[])vr.mats.Clone();
+                for (int s = 0; s < ms.Length; s++)
+                    if (vr.leafSub[s]) { if (vr.leafDress != null && vr.leafDress.Length == 5 && vr.leafDress[1] != null) ms[s] = vr.leafDress[1]; }
+                    else if (ms[s] != null) { ms[s] = new Material(ms[s]); made.Add(ms[s]); L.AppendLine($"  {name}: slot {s} wears {(ms[s].mainTexture != null ? ms[s].mainTexture.name : "nothing")}"); }
+                q.AddComponent<MeshFilter>().sharedMesh = vr.lods[0]; q.AddComponent<MeshRenderer>().sharedMaterials = ms;
+            }
+            if (c > 0) yield return Set("city_trees", p0 - fwd * 6f + Vector3.up * 1.6f, p0 + fwd * 3f + Vector3.up * 4.6f, false);
+            foreach (var o in made) Object.Destroy(o);
+            FoliageLook.TrunkLine = was;
             if (rig != null) rig.enabled = true;
         }
 
