@@ -6,7 +6,8 @@
 // PER VERTEX:  UV0 the place in the deck's plan (metres from its middle, x along its long side); UV1 x the storey (0 = the lowest floor,
 // 1.5 = half way up the second), yz its half length and half width, w the plan's bearing (radians); COLOUR r the storey's height
 // (2.5 m + r * 1.5 m), g the number of storeys (x 255), b the deck's own number, a what this quad is (x 255): 0 the room behind an
-// opening, 1 the open top, 2 a face inside the entrance (floor, soffit), 3 a lamp's lens on the open top.
+// opening, 1 the open top, 2 a face inside the entrance (floor, soffit), 3 a lamp's lens on the open top, 4 to 10 a drivable deck's own
+// faces (the slot DeckFloor, CityMeshes.DeckInside.cs).
 //
 // _PSXDeckRoom (global): 1 the traced room, 0 the plain dark band of before (a phone; LAB "DECK INTERIORS" OLD).
 Shader "PSX/DeckRoom"
@@ -159,9 +160,51 @@ Shader "PSX/DeckRoom"
                 float3 fogCol = PSXFogTone(PSXFogTowardSun(_PSXFogColor.rgb * PSXFarHazeRing(PSXFogRing(-V, _PSXSkyRotation), -V, i.fog, 0), V));
                 float3 skyA = lerp(_PSXAmbient.rgb, _PSXSkyAmbient.rgb, 0.35);
                 float tubes = saturate(_PSXNight * 1.35 - 0.05);
+                float3 lf = float3(L.x * cs.x + L.z * cs.y, L.y, -L.x * cs.y + L.z * cs.x);   // the way to the sun, the deck's frame
                 float3 col, glow = 0.0;
 
-                if (i.kind.w > 2.5)
+                [branch] if (i.kind.w > 3.5)
+                {
+                    // A DRIVABLE DECK'S INSIDE (CityMeshes.DeckInside.cs): real faces. 4 floor, 5 ceiling, 6 column, 7 wall, 8 tube, 9 metal, 10 hazard bar
+                    float w = px * eyeDist / max(abs(dot(N, V)), 0.05);
+                    float3 nf = float3(N.x * cs.x + N.z * cs.y, N.y, -N.x * cs.y + N.z * cs.x);
+                    float3 q = float3(p0.x, clamp(p0.y, 0.02, k.hc - 0.02), p0.z), alb;
+                    float key = storey * 7.0 + k.seed * 613.0, x0 = 0.8 - k.h.x;
+                    if (i.kind.w < 4.5) alb = DrAlbFloor(k, _DrTex, q, w, key, x0);
+                    else if (i.kind.w < 5.5) alb = float3(0.34, 0.335, 0.32) * DrLum(_DrTex, abs(nf.x) > 0.5 ? p0.zy : p0.xz, 3.0, float4(0, 1, 0, 0), w);
+                    else if (i.kind.w < 6.5) alb = DrAlbColumn(_DrTex, p0, nf, w);
+                    else if (i.kind.w < 7.5) alb = DrAlbWall(_DrTex, p0, nf, w);
+                    else if (i.kind.w < 8.5) alb = float3(0.62, 0.62, 0.60);
+                    else if (i.kind.w < 9.5) alb = float3(0.20, 0.205, 0.21) * DrLum(_DrTex, p0.xz + p0.yy, 3.0, float4(1, 0, 0, 0), w);
+                    else alb = lerp(float3(0.58, 0.37, 0.035), float3(0.02, 0.02, 0.02), smoothstep(0.25 - w, 0.25 + w, abs(frac((p0.x + p0.z + p0.y) / 0.8) - 0.5)));
+                    float3 light;
+                    [branch] if (storey > k.levels - 1.5)
+                    {
+                        // the open top: the sky, the sun, its poles' lamps
+                        alb *= lerp(1.0, 0.62, _PSXWetness);
+                        if (N.y > 0.7) alb = lerp(alb, float3(0.80, 0.82, 0.86), saturate(_PSXSnowCover) * 0.85);
+                        light = lerp(_PSXAmbient.rgb, _PSXSkyAmbient.rgb, saturate(N.y * 0.5 + 0.5)) * 0.95 + PSXLamps(i.wpos, N);
+                        float nl = dot(N, L);
+                        if (nl > 0.0) light += _PSXLightColor.rgb * (nl * PSXSunShadow(i.wpos, N, eyeDist, 0.0));
+                    }
+                    else
+                    {
+                        // under a slab: the day by the openings, a low sun's patches, the storey's own tubes (they burn by day too, seen only where it is dim)
+                        float on = max(tubes, 0.35), open = DrOpen(k, q);
+                        light = skyA * (open * (nf.y < -0.5 ? 0.62 : nf.y > 0.5 ? 1.0 : 0.85)) + _PSXLightColor.rgb * (saturate(L.y) * open * (nf.y < -0.5 ? 0.20 : 0.05));
+                        float nl = dot(nf, lf);
+                        [branch] if (nl > 0.0 && lf.y > 0.02 && lf.y < 0.80)
+                        {
+                            float in_ = DrSun(k, q, lf, 1.0);
+                            if (in_ > 0.01) light += _PSXLightColor.rgb * (nl * in_);
+                        }
+                        light += DR_TUBE_COL * (DR_TUBE_LIGHT * on * DrTubeLight(k, q, nf, storey));
+                        if (i.kind.w > 7.5 && i.kind.w < 8.5) glow = DR_TUBE_COL * (DR_TUBE_GLOW * on);
+                    }
+                    light += PSXHeadlights(i.wpos, N);
+                    col = PSXTone(alb * _Color.rgb * light * expo);
+                }
+                else if (i.kind.w > 2.5)
                 {
                     // a lamp's lens over the open top
                     col = 0.10 * skyA * expo;
@@ -219,16 +262,10 @@ Shader "PSX/DeckRoom"
                         float3 light = skyA * (open * (r.n.y < -0.5 ? 0.62 : r.n.y > 0.5 ? 1.0 : 0.85));
                         light += _PSXLightColor.rgb * (saturate(L.y) * open * (r.n.y < -0.5 ? 0.20 : 0.05));
                         // a low sun's own patch: the way from this place towards it leaves the deck through an opening
-                        float3 lf = float3(L.x * cs.x + L.z * cs.y, L.y, -L.x * cs.y + L.z * cs.x);
                         float ndl = dot(r.n, lf);
                         [branch] if (ndl > 0.0 && lf.y > 0.02 && lf.y < 0.80)
                         {
-                            float sx = ((lf.x > 0.0 ? k.h.x : -k.h.x) - r.p.x) / (abs(lf.x) < 1e-4 ? 1e-4 : lf.x), sz = ((lf.z > 0.0 ? k.h.y : -k.h.y) - r.p.z) / (abs(lf.z) < 1e-4 ? 1e-4 : lf.z);
-                            float so = min(sx, sz), sy = r.p.y + lf.y * so;
-                            float2 at = r.p.xz + lf.xz * so;
-                            float u = sx < sz ? at.y + k.h.y : at.x + k.h.x, cp = sx < sz ? k.mod * 0.5 : k.bay;
-                            float bar = smoothstep(0.26, 0.38, abs(frac(u / cp + 0.5) - 0.5) * cp);
-                            float in_ = smoothstep(DR_PARAPET_M - 0.04, DR_PARAPET_M + 0.04, sy) * smoothstep(k.hc + 0.02, k.hc - 0.10, sy) * bar;
+                            float in_ = DrSun(k, r.p, lf, 0.0);
                             if (in_ > 0.01) light += _PSXLightColor.rgb * (ndl * in_ * PSXSunShadow(i.wpos + N * 1.4, N, eyeDist, 0.0));
                         }
                         light += DR_TUBE_COL * (DR_TUBE_LIGHT * tubes * DrTubeLight(k, r.p, r.n, storey));

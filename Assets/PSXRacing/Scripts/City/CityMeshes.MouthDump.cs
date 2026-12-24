@@ -79,7 +79,7 @@ namespace PSXRacing.City
             }
             for (int bi = 0; bi < buckets.Length; bi++)
             {
-                if (bi == (int)Slot.Water || (bi >= (int)Slot.FacadeTower && bi <= (int)Slot.RoofFlat) || bi == (int)Slot.Crown || bi == (int)Slot.HousePaint || bi == (int)Slot.DeckRoom || bi >= (int)Slot.HouseDetail) continue;
+                if (bi == (int)Slot.Water || (bi >= (int)Slot.FacadeTower && bi <= (int)Slot.RoofFlat) || bi == (int)Slot.Crown || bi == (int)Slot.HousePaint || bi == (int)Slot.DeckRoom || bi == (int)Slot.DeckFloor || bi >= (int)Slot.HouseDetail) continue;
                 Gather(bi, buckets[bi]);
             }
             Gather(100001, structBucket); Gather(100002, kerbBucket); Gather(100003, bankBucket); Gather(100004, barrierBucket); Gather(100005, guardBucket); Gather(100006, lampBucket);

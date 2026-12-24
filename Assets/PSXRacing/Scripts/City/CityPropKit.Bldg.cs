@@ -34,11 +34,12 @@ namespace PSXRacing.City
                           StepsBrick = 31, StepsBrickRail = 32, StepsBrick5 = 33, StepsBrick5Rail = 34,
                           HvacCondenser = 35, WindowAC = 36, Mailbox = 37, RoofVent = 38, SatDish = 39, Garage1Car = 40,
                           ChurchPortico = 41, SteepleSmall = 42, SteepleMedium = 43, StripCanopy = 44, StripRtu = 45,
-                          ShopBlock3 = 46, ShopBlock4 = 47, FastFoodShell = 48, MenuBoard = 49, StripSign0 = 50, StripShop0 = 74;
-        public const int StripSigns = 24, StripShops = 12;
+                          ShopBlock3 = 46, ShopBlock4 = 47, FastFoodShell = 48, MenuBoard = 49, StripSign0 = 50, StripShop0 = 74,
+                          DeckLight = 86, DeckLightDead = 87, DeckStop = 88, DeckRiser = 89, DeckDoor = 90, DeckExit = 91, DeckCabinet = 92;
+        public const int StripSigns = 24, StripShops = 12, DeckPieces = 7;
         /// <summary>How many kinds of building piece there are (their names are the last of Names: one table, so no static
         /// of this file is read before it is made).</summary>
-        public const int BldgKinds = 27 + StripSigns + StripShops;
+        public const int BldgKinds = 27 + StripSigns + StripShops + DeckPieces;
 
         /// <summary>PSX_CITY_BLDGKIT=0: the building pieces are not loaded (the generator draws its own shapes).</summary>
         public static bool BldgOn = System.Environment.GetEnvironmentVariable("PSX_CITY_BLDGKIT") != "0";
@@ -58,7 +59,10 @@ namespace PSXRacing.City
         };
 
         static readonly Vector3 SignRange = new Vector3(60, 160, 700);
-        static Vector3 RangeOf(int k) => k < BldgRange.Length ? BldgRange[k] : SignRange;
+        /// <summary>The decks' pieces hang inside a deck: none is worth a draw past a street's width of it (its openings show PSX/DeckRoom's own
+        /// tubes and columns from farther out).</summary>
+        static readonly Vector3 DeckLightRange = new Vector3(14, 34, 150), DeckRange = new Vector3(10, 24, 70);
+        static Vector3 RangeOf(int k) => k < BldgRange.Length ? BldgRange[k] : k < DeckLight - BldgFirst ? SignRange : k <= DeckLightDead - BldgFirst ? DeckLightRange : DeckRange;
 
         /// <summary>The height scale as the flags' upper six bits (0 = the model's own height): 0.40 to 1.975 in steps of 0.025.</summary>
         public static byte HeightCode(float sy) =>
@@ -181,7 +185,9 @@ namespace PSXRacing.City
                     };
                     if (kit.emit[lod][s])
                     {
-                        bldgGlow.Clear(); bldgGlow.SetColor(BldgEmitId, (b / 3 == StripCanopy - BldgFirst ? new Color(0.76f, 0.88f, 1.0f) : new Color(1.0f, 0.82f, 0.55f)) * (1.6f * glow));   // (the covered walk's tubes are fluorescent: PSX/PropEmit warms what it is given)
+                        bldgGlow.Clear(); int gk = b / 3 + BldgFirst;
+                        if (gk >= DeckLight) bldgGlow.SetColor(BldgEmitId, (gk == DeckExit ? new Color(1.0f, 0.10f, 0.06f) : new Color(1.0f, 0.97f, 0.82f)) * (1.3f * Mathf.Max(glow, 0.45f)));   // (a deck's tubes and its red EXIT signs burn all day: it is dim inside)
+                        else bldgGlow.SetColor(BldgEmitId, (b / 3 == StripCanopy - BldgFirst ? new Color(0.76f, 0.88f, 1.0f) : new Color(1.0f, 0.82f, 0.55f)) * (1.6f * glow));   // (the covered walk's tubes are fluorescent: PSX/PropEmit warms what it is given)
                         rp.matProps = bldgGlow;
                     }
                     for (int at = 0; at < list.Count; at += 480)

@@ -98,6 +98,8 @@ namespace PSXRacing.EditorTools
             {
                 var q = spot.Split(' '); if (q.Length < 4) continue;
                 float px = float.Parse(q[1], I), pz = float.Parse(q[2], I); int reach = int.Parse(q[3]);
+                // (a deck's own tile: the one its middle stands in)
+                foreach (var d in CityMeshes.DeckRows(map)) if (d.bld >= 0 && (d.at - new Vector2(px, pz)).sqrMagnitude < 4f) { var c = map.footprints[d.bld].centre; px = c.x; pz = c.y; break; }
                 int cx = Mathf.FloorToInt(px / CityMeshes.TileSize), cz = Mathf.FloorToInt(pz / CityMeshes.TileSize);
                 using (var w = new BinaryWriter(File.Create(Path.Combine(dir, $"{q[0]}_{tag}.bin"))))
                 {
@@ -136,6 +138,7 @@ namespace PSXRacing.EditorTools
                     w.Write("END");
                 }
             }
+            foreach (var d in CityDecks.All) if (d.ok) System.Console.WriteLine($"drivable deck at {d.c.x:0},{d.c.y:0}: {d.levels} levels, stair core {(d.stair ? "stands" : "none, " + d.stairWhy)}, {d.trisDeck} triangles");
             System.Console.WriteLine(CityMeshes.DeckFrontReport);
         }
     }

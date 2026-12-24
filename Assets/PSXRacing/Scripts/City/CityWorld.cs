@@ -133,7 +133,7 @@ namespace PSXRacing.City
         /// <summary>The world streaming now, for the FPS overlay's CITY line
         /// (null outside Charlotte).</summary>
         public static CityWorld Active { get; private set; }
-        void OnEnable() { Active = this; CityMeshes.Sb3PaintLamp(); }
+        void OnEnable() { Active = this; CityMeshes.Sb3PaintLamp(); CityDeckLook.Push(); }
         void OnDisable() { if (Active == this) Active = null; Shader.SetGlobalFloat("_PSXPaintLamp", 0f); }
 
         // ---- THE COURSE, LOADED BEFORE THE START (owner, 2026-11-02: "Load
@@ -2387,6 +2387,8 @@ namespace PSXRacing.City
                 if (slot == CityMeshes.Slot.RoofTiles || slot == CityMeshes.Slot.RoofFlat || slot == CityMeshes.Slot.HouseShingle) SnowHD.MarkRoof(table[i]);   // (INTEG-4) and SMALL BUILDINGS 2's shingle roofs
                 return SeasonDress.Substitute(table[i]);
             }
+            // a kit built before the parking decks' rooms (CityDeckLook)
+            if (slot == CityMeshes.Slot.DeckRoom || slot == CityMeshes.Slot.DeckFloor) return CityDeckLook.Fallback() ?? MatFor(CityMeshes.Slot.Concrete);
             // a kit built before the sidewalks: they wear the pavement concrete
             if (slot == CityMeshes.Slot.Sidewalk) return MatFor(CityMeshes.Slot.Pavement);
             // ...and one built before the bridges pass: the structure wears the concrete

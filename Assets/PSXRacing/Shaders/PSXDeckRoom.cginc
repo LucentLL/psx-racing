@@ -32,6 +32,8 @@ float DrHash(float2 p)
     return frac((q.x + q.y) * q.z);
 }
 
+float DrNz(float v) { return abs(v) < 1e-5 ? (v < 0.0 ? -1e-5 : 1e-5) : v; }
+
 struct DrDeck
 {
     float2 h;        // half length, half width
@@ -148,6 +150,45 @@ float DrLum(sampler2D tex, float2 q, float m, float4 ch, float w)
     return dot(tex2Dlod(tex, float4(q / m, 0.0, lod)), ch) * 2.0;
 }
 
+// THE SURFACES, shared by what is traced behind an opening and by a drivable deck's real faces. p over the deck's plan (y over the
+// storey's floor), w a pixel's width there, metres.
+float3 DrAlbFloor(DrDeck k, sampler2D tex, float3 p, float w, float key, float x0)
+{
+    float l = DrLum(tex, p.xz, 3.0, float4(0, 0, 1, 0), w);
+    float q = frac((p.z + k.h.y) / k.mod) * k.mod, in0 = min(q, k.mod - q);
+    // the wheels' tracks down the aisle, the drips where the engines stand
+    float worn = 1.0 - 0.16 * smoothstep(1.3, 0.3, abs(abs(in0 - k.mod * 0.5) - 0.9));
+    float sx = (p.x - x0) / DR_STALL_M;
+    float2 st = float2((frac(sx) - 0.5) * DR_STALL_M, in0 - 1.5);
+    worn *= 1.0 - 0.35 * exp(-dot(st, st) * 1.6) * DrHash(float2(floor(sx), key + floor((p.z + k.h.y) / k.mod * 2.0)));
+    return float3(0.235, 0.230, 0.220) * (l * worn);
+}
+
+float3 DrAlbColumn(sampler2D tex, float3 p, float3 n, float w)
+{
+    float2 q = abs(n.x) > 0.5 ? p.zy : p.xy;
+    float l = DrLum(tex, q, 2.0, float4(0, 0, 0, 1), w);
+    // the worn yellow band round a column's foot
+    float band = smoothstep(0.02 + w, 0.02 - w, abs(p.y - 0.72) - 0.52);
+    return lerp(float3(0.37, 0.365, 0.35) * l, float3(0.58, 0.37, 0.035) * l, band * saturate(l * 2.6 - 1.15));
+}
+
+float3 DrAlbWall(sampler2D tex, float3 p, float3 n, float w)
+{
+    return float3(0.36, 0.355, 0.34) * DrLum(tex, abs(n.x) > 0.5 ? p.zy : p.xy, 3.0, float4(1, 0, 0, 0), w);
+}
+
+// A low sun's own patch: does the way from p towards the sun (lf, the deck's frame) leave through an opening? spine: a wall along the middle.
+float DrSun(DrDeck k, float3 p, float3 lf, float spine)
+{
+    float sx = ((lf.x > 0.0 ? k.h.x : -k.h.x) - p.x) / (abs(lf.x) < 1e-4 ? 1e-4 : lf.x), sz = ((lf.z > 0.0 ? k.h.y : -k.h.y) - p.z) / (abs(lf.z) < 1e-4 ? 1e-4 : lf.z);
+    float so = max(min(sx, sz), 0.0), sy = p.y + lf.y * so;
+    float2 at = p.xz + lf.xz * so;
+    float u = sx < sz ? at.y + k.h.y : at.x + k.h.x, cp = sx < sz ? k.mod * 0.5 : k.bay;
+    float bar = smoothstep(0.26, 0.38, abs(frac(u / cp + 0.5) - 0.5) * cp);
+    return smoothstep(DR_PARAPET_M - 0.04, DR_PARAPET_M + 0.04, sy) * smoothstep(k.hc + 0.02, k.hc - 0.10, sy) * bar * (spine > 0.5 && at.y * p.z < 0.0 ? 0.0 : 1.0);
+}
+
 float3 DrCarPaint(float h)
 {
     // the car parks of 1999: white, silver, black, dark blue, dark green, red, tan
@@ -159,7 +200,7 @@ float3 DrCarPaint(float h)
 // way from the eye to p0; fine: 1 with the cars and the tees, 0 far out.
 DrHit DrTrace(DrDeck k, sampler2D tex, float3 p0, float3 d, float storey, float px, float t0, float fine)
 {
-    float3 inv = 1.0 / (abs(d) < 1e-5 ? (d < 0.0 ? -1e-5 : 1e-5) : d);
+    float3 inv = 1.0 / float3(DrNz(d.x), DrNz(d.y), DrNz(d.z));
     DrHit r;
     r.glow = 0.0; r.sky = 0.0;
     float hc = k.hc;
@@ -226,25 +267,12 @@ DrHit DrTrace(DrDeck k, sampler2D tex, float3 p0, float3 d, float storey, float 
     float w = px * (t0 + t) / max(abs(dot(n, d)), 0.06);
     if (kind < 0.5)
     {
-        float l = DrLum(tex, p.xz, 3.0, float4(0, 0, 1, 0), w);
-        float q = frac((p.z + k.h.y) / k.mod) * k.mod, in0 = min(q, k.mod - q);
-        // the wheels' tracks down the aisle, the drips where the engines stand
-        float worn = 1.0 - 0.16 * smoothstep(1.3, 0.3, abs(abs(in0 - k.mod * 0.5) - 0.9));
-        float2 st = float2((frac(p.x / DR_STALL_M) - 0.5) * DR_STALL_M, in0 - 1.5);
-        worn *= 1.0 - 0.35 * exp(-dot(st, st) * 1.6) * DrHash(float2(floor(p.x / DR_STALL_M), key + floor((p.z + k.h.y) / k.mod * 2.0)));
-        r.alb = float3(0.235, 0.230, 0.220) * (l * worn);
+        r.alb = DrAlbFloor(k, tex, p, w, key, DR_STALL_M * 0.5);
         r.alb = lerp(r.alb, float3(0.52, 0.52, 0.49), DrStalls(k, p.xz, w) * 0.75);
     }
     else if (kind < 1.5 || kind > 6.5) r.alb = float3(0.34, 0.335, 0.32) * DrLum(tex, kind > 6.5 && abs(n.x) > 0.5 ? p.zy : p.xz, 3.0, float4(0, 1, 0, 0), w) * (kind > 6.5 && n.y < -0.5 ? 1.06 : 1.0);
     else if (kind < 2.5)
-    {
-        float2 q = abs(n.x) > 0.5 ? p.zy : p.xy;
-        float l = DrLum(tex, q, 2.0, float4(0, 0, 0, 1), w);
-        r.alb = float3(0.37, 0.365, 0.35) * l;
-        // the worn yellow band round a column's foot, and its black edge
-        float band = smoothstep(0.02 + w, 0.02 - w, abs(p.y - 0.72) - 0.52);
-        r.alb = lerp(r.alb, float3(0.58, 0.37, 0.035) * l, band * saturate(l * 2.6 - 1.15));
-    }
+        r.alb = DrAlbColumn(tex, p, n, w);
     else if (kind < 3.5)
     {
         // the far side: its columns, its parapet, the day over it
@@ -252,7 +280,7 @@ DrHit DrTrace(DrDeck k, sampler2D tex, float3 p0, float3 d, float storey, float 
         float c = abs(frac(u / cp + 0.5) - 0.5) * cp;
         float open = smoothstep(0.30 - w, 0.30 + w, c) * smoothstep(DR_PARAPET_M - w, DR_PARAPET_M + w, p.y);
         r.sky = open;
-        r.alb = float3(0.36, 0.355, 0.34) * DrLum(tex, abs(n.x) > 0.5 ? p.zy : p.xy, 3.0, float4(1, 0, 0, 0), w);
+        r.alb = DrAlbWall(tex, p, n, w);
     }
     else if (kind < 5.0)
     {
@@ -269,7 +297,7 @@ DrHit DrTrace(DrDeck k, sampler2D tex, float3 p0, float3 d, float storey, float 
         }
     }
     else if (kind < 5.5) r.alb = float3(0.62, 0.62, 0.60);
-    else r.alb = float3(0.36, 0.355, 0.34) * DrLum(tex, p.xy, 3.0, float4(1, 0, 0, 0), w);
+    else r.alb = DrAlbWall(tex, p, n, w);
     if (kind != 5.0) r.glow = 0.0;
     return r;
 }

@@ -454,6 +454,8 @@ namespace PSXRacing.City
             /// <summary>THE PARKING DECKS (decks2-1224, CityMeshes.DeckFronts.cs; PSX_CITY_DECKKIT): what stands behind a deck's openings
             /// and on its open top, PSX/DeckRoom. Its vertices carry their place in the deck's plan, not a texture's.</summary>
             DeckRoom = RoadYFirst + (RoadProfiles.ProfileCount - RoadProfiles.SecondCount) * SurfaceCount,
+            /// <summary>A drivable deck's inside (CityMeshes.DeckInside.cs): the same shader, in the roads' mesh, so its floors are what the wheels read.</summary>
+            DeckFloor,
             COUNT,
         }
 
@@ -1418,6 +1420,8 @@ namespace PSXRacing.City
             b[(int)Slot.HouseShingle].col = new List<Color32>(512);   // SMALL BUILDINGS 2: the shingle tones (as RoofTiles)   // SMALL BUILDINGS 2: siding / trim / door colour (PSX/Lit _HouseTint)
             b[(int)Slot.DeckRoom].col = new List<Color32>(64);   // THE PARKING DECKS (PSX/DeckRoom's vertex data)
             b[(int)Slot.DeckRoom].fac = new List<Vector4>(64);
+            b[(int)Slot.DeckFloor].col = new List<Color32>(64);
+            b[(int)Slot.DeckFloor].fac = new List<Vector4>(64);
             return b;
         }
 
@@ -2685,14 +2689,15 @@ namespace PSXRacing.City
         {
             // (the scene-baked block in its own order - the first profiles, the junction slab - then the
             // later profiles' block, then the concrete)
-            var list = new Slot[RoadClassCount * SurfaceCount + 1];
+            var list = new Slot[RoadClassCount * SurfaceCount + 2];
             int q = 0;
             for (int p = 0; p < RoadProfiles.BaseCount; p++)
                 for (int s = 0; s < SurfaceCount; s++) list[q++] = SlotOf(p, (Surface)s);
             for (int s = 0; s < SurfaceCount; s++) list[q++] = SlotOf(JunctionProfile, (Surface)s);
             for (int p = RoadProfiles.BaseCount; p < RoadProfiles.ProfileCount; p++)
                 for (int s = 0; s < SurfaceCount; s++) list[q++] = SlotOf(p, (Surface)s);
-            list[list.Length - 1] = Slot.Concrete;
+            list[list.Length - 2] = Slot.Concrete;
+            list[list.Length - 1] = Slot.DeckFloor;
             return list;
         }
 

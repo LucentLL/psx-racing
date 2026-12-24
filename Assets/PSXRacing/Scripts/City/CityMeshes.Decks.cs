@@ -75,6 +75,7 @@ namespace PSXRacing.City
             // rides the facade atlas's bucket (its brick column, the bucket the
             // solid deck drew its walls in): no draw call of its own.
             deckBrick = d.Brick ? buckets[(int)Slot.FacadeGlass] : null;
+            DkBegin(d, tm);   // THE KIT (CityMeshes.DeckInside.cs): the faces inside in their own slot
             var keepTint = Bucket.Tint;
             if (deckBrick != null) Bucket.Tint = new Color32(TintByte(1.18f), TintByte(0.92f), TintByte(0.84f), (byte)(LookBrick * 32));
             // the clearance bar's yellow: the lines' own yellow in the stall paint's slot
@@ -86,7 +87,7 @@ namespace PSXRacing.City
                 for (int q = 0; q < layY.m.Length; q++)
                     if (layY.kind[q] == LineModel.KYellow) { deckYellow = new Vector2(layY.m[q] / layY.W, 0.2f); break; }
             }
-            int t0 = con.t.Count + (paint != null ? paint.t.Count : 0) + lampBucket.t.Count + (deckSlab != con ? deckSlab.t.Count : 0);
+            int t0 = con.t.Count + (paint != null ? paint.t.Count : 0) + lampBucket.t.Count + (deckSlab != con ? deckSlab.t.Count : 0) + (dkBk != null ? dkBk.t.Count : 0);
 
             int top = d.levels - 1;
             float hv = d.hv, hu = d.hu, x0 = d.x0, x1 = d.x1, W = CityDecks.WallM, S = CityDecks.SpineM * 0.5f;
@@ -95,7 +96,7 @@ namespace PSXRacing.City
             // ---- floors (top and soffit) ----
             for (int k = 0; k <= top; k++)
             {
-                float y = CityDecks.TurnLo(k);
+                float y = CityDecks.TurnLo(k); DkAt(0, k);
                 // the ground turning bay runs to the outer face (the opening's sill)
                 if (k == 0) DeckGroundBay(con, d, tm);
                 else DeckFloor(con, d, tm, -hu + W, x0, -hv + W, hv - W, _ => y, true);
@@ -103,9 +104,9 @@ namespace PSXRacing.City
             for (int k = 0; k < top; k++)
             {
                 int kk = k; float yh = CityDecks.TurnHi(k);
-                DeckFloor(con, d, tm, x1, hu - W, -hv + W, hv - W, _ => yh, k > 0);
-                DeckFloor(con, d, tm, x0, x1, -hv + W, -S, x => CityDecks.BayA(d, kk, x), k > 0);
-                DeckFloor(con, d, tm, x0, x1, S, hv - W, x => CityDecks.BayB(d, kk, x), k > 0);
+                DkAt(3, k); DeckFloor(con, d, tm, x1, hu - W, -hv + W, hv - W, _ => yh, k > 0);
+                DkAt(1, k); DeckFloor(con, d, tm, x0, x1, -hv + W, -S, x => CityDecks.BayA(d, kk, x), k > 0);
+                DkAt(2, k); DeckFloor(con, d, tm, x0, x1, S, hv - W, x => CityDecks.BayB(d, kk, x), k > 0);
             }
 
             // ---- perimeter parapets: a band of precast at every floor's edge,
@@ -114,7 +115,7 @@ namespace PSXRacing.City
             var en = d.EntryN; var ep = d.EntryP; float half = CityDecks.OpeningM * 0.5f;
             for (int k = 0; k <= top; k++)
             {
-                float y = CityDecks.TurnLo(k);
+                float y = CityDecks.TurnLo(k); DkAt(0, k);
                 bool skirt = k == 0;
                 System.Func<Vector2, float> yf = k == 0 ? (System.Func<Vector2, float>)(p => CityDecks.GroundBayLocal(d, p.x, p.y)) : (_ => y);
                 float oa = float.MaxValue, ob = float.MinValue;
@@ -133,14 +134,14 @@ namespace PSXRacing.City
                 System.Func<Vector2, float> upH = roof ? null : (System.Func<Vector2, float>)(_ => yh1);
                 System.Func<Vector2, float> upA = roof ? null : (System.Func<Vector2, float>)(p => CityDecks.BayA(d, kk + 1, p.x));
                 System.Func<Vector2, float> upB = roof ? null : (System.Func<Vector2, float>)(p => CityDecks.BayB(d, kk + 1, p.x));
-                DeckWall(con, d, tm, new Vector2(x1, -hv), new Vector2(hu, -hv), new Vector2(0f, -1f), _ => yh, skirt, low, float.MaxValue, 0f, upH, roof);
+                DkAt(3, k); DeckWall(con, d, tm, new Vector2(x1, -hv), new Vector2(hu, -hv), new Vector2(0f, -1f), _ => yh, skirt, low, float.MaxValue, 0f, upH, roof);
                 DeckWall(con, d, tm, new Vector2(x1, hv), new Vector2(hu, hv), new Vector2(0f, 1f), _ => yh, skirt, low, float.MaxValue, 0f, upH, roof);
                 DeckWall(con, d, tm, new Vector2(hu, -hv), new Vector2(hu, hv), new Vector2(1f, 0f), _ => yh, skirt, low, float.MaxValue, 0f, upH, roof);
-                DeckWall(con, d, tm, new Vector2(x0, -hv), new Vector2(x1, -hv), new Vector2(0f, -1f), p => CityDecks.BayA(d, kk, p.x), skirt, low, float.MaxValue, 0f, upA, roof);
-                DeckWall(con, d, tm, new Vector2(x0, hv), new Vector2(x1, hv), new Vector2(0f, 1f), p => CityDecks.BayB(d, kk, p.x), skirt, low, float.MaxValue, 0f, upB, roof);
+                DkAt(1, k); DeckWall(con, d, tm, new Vector2(x0, -hv), new Vector2(x1, -hv), new Vector2(0f, -1f), p => CityDecks.BayA(d, kk, p.x), skirt, low, float.MaxValue, 0f, upA, roof);
+                DkAt(2, k); DeckWall(con, d, tm, new Vector2(x0, hv), new Vector2(x1, hv), new Vector2(0f, 1f), p => CityDecks.BayB(d, kk, p.x), skirt, low, float.MaxValue, 0f, upB, roof);
             }
             // the roof's turning bay ends in a drop over bay A's last run: a parapet
-            DeckWall(con, d, tm, new Vector2(x0 + W, -hv + W), new Vector2(x0 + W, -S), new Vector2(1f, 0f), _ => CityDecks.TurnLo(top), false, low, float.MaxValue, 0f, null, false);
+            DkAt(0, top); DeckWall(con, d, tm, new Vector2(x0 + W, -hv + W), new Vector2(x0 + W, -S), new Vector2(1f, 0f), _ => CityDecks.TurnLo(top), false, low, float.MaxValue, 0f, null, false);
 
             // ---- the spine between the bays, ground to a parapet over the top runs ----
             {
@@ -151,8 +152,12 @@ namespace PSXRacing.City
                     float a = Mathf.Lerp(x0, x1, i / (float)n), b = Mathf.Lerp(x0, x1, (i + 1) / (float)n);
                     float ta = Top(a), tb = Top(b);
                     for (int s = -1; s <= 1; s += 2)
-                        con.WallSloped(DP(d, a, 0f, s * S, tm), DP(d, b, 0f, s * S, tm), d.y0 + low, d.y0 + ta, d.y0 + low, d.y0 + tb,
+                    {
+                        int v0 = dkBk != null ? dkBk.v.Count : 0; DkAt(s < 0 ? 1 : 2, 0);
+                        (dkBk ?? con).WallSloped(DP(d, a, 0f, s * S, tm), DP(d, b, 0f, s * S, tm), d.y0 + low, d.y0 + ta, d.y0 + low, d.y0 + tb,
                                        DirW(d, 0f, s), a * 0.25f, b * 0.25f, low * 0.25f, ta * 0.25f);
+                        if (dkBk != null) DkStamp(v0, DkWall);
+                    }
                     con.Up(DP(d, a, ta, -S, tm), DP(d, b, tb, -S, tm), DP(d, b, tb, S, tm), DP(d, a, ta, S, tm),
                            DUV(d, a, -S), DUV(d, b, -S), DUV(d, b, S), DUV(d, a, S));
                 }
@@ -180,7 +185,7 @@ namespace PSXRacing.City
                         if (x < x0) { if (k >= top) break; f0 = k == 0 ? CityDecks.GroundBayLocal(d, x, s * (hv - W)) : CityDecks.TurnLo(k); f1 = CityDecks.TurnLo(k + 1); }
                         else if (x > x1) { if (k >= top - 1) break; f0 = CityDecks.TurnHi(k); f1 = CityDecks.TurnHi(k + 1); }
                         else { if (k >= top - 1) break; f0 = s < 0 ? CityDecks.BayA(d, k, x) : CityDecks.BayB(d, k, x); f1 = f0 + H; }
-                        kk++;
+                        kk++; DkAt(x < x0 ? 0 : x > x1 ? 3 : s < 0 ? 1 : 2, k);
                         // never in the street opening (the columns flank it):
                         // one standing floor to slab there pinned the AI on
                         // 500204485's way out
@@ -216,10 +221,11 @@ namespace PSXRacing.City
                         float f0, f1;
                         if (lo) { if (k >= top) break; f0 = k == 0 ? CityDecks.GroundBayLocal(d, xw, z) : CityDecks.TurnLo(k); f1 = CityDecks.TurnLo(k + 1); }
                         else { if (k >= top - 1) break; f0 = CityDecks.TurnHi(k); f1 = CityDecks.TurnHi(k + 1); }
+                        DkAt(lo ? 0 : 3, k);
                         if (lo && k == 0 && d.entrySide == 0 && Mathf.Abs(z - d.entryAt) < half + CityDecks.ColumnM) continue;
                         float c0 = f0 + P, c1 = f1 - CityDecks.SlabM;
                         if (c1 - c0 < 0.3f) continue;
-                        DeckBoxSides(con, d, tm, Mathf.Min(xo, xw), Mathf.Max(xo, xw), z - CityDecks.ColumnM * 0.5f, z + CityDecks.ColumnM * 0.5f, c0, c1, true);
+                        DeckBoxSides(con, d, tm, Mathf.Min(xo, xw), Mathf.Max(xo, xw), z - CityDecks.ColumnM * 0.5f, z + CityDecks.ColumnM * 0.5f, c0, c1, true, DkWall);
                         if (deckBrick != null) continue;
                         float jb = k == 0 ? low : f0 - CityDecks.SlabM, jx = xe + sg * 0.02f;
                         var nn = new Vector3(DirW(d, sg, 0f).x, 0f, DirW(d, sg, 0f).y);
@@ -234,7 +240,7 @@ namespace PSXRacing.City
                     if (x < x0 + 0.5f || x > x1 - 0.5f) continue;
                     for (int k = 0; k < top - 1; k++)
                     {
-                        float f0 = s < 0 ? CityDecks.BayA(d, k, x) : CityDecks.BayB(d, k, x);
+                        float f0 = s < 0 ? CityDecks.BayA(d, k, x) : CityDecks.BayB(d, k, x); DkAt(s < 0 ? 1 : 2, k);
                         float zs = s * S, zc = s * (S + CityDecks.ColumnM * 0.8f);
                         DeckBoxSides(con, d, tm, x - CityDecks.ColumnM * 0.5f, x + CityDecks.ColumnM * 0.5f, Mathf.Min(zs, zc), Mathf.Max(zs, zc),
                                      f0 - 0.05f, f0 + H - CityDecks.SlabM);
@@ -275,6 +281,8 @@ namespace PSXRacing.City
                         }
             }
 
+            if (dkBk != null) DkDress(map, d, tm);
+
             // ---- the driveway: a concrete apron out of the opening to the street's edge ----
             {
                 var nW = DirW(d, en.x, en.y);
@@ -314,7 +322,7 @@ namespace PSXRacing.City
                     for (int s = -1; s <= 1; s += 2)
                         for (float x = -hu + 0.8f + pitch * 0.5f; x <= x1 - 1.5f; x += pitch)
                         {
-                            if (x < x0 + 1.5f) continue;
+                            if (x < x0 + 1.5f || dkBk != null) continue;
                             float f = s < 0 ? CityDecks.BayA(d, k, x) : CityDecks.BayB(d, k, x);
                             float ceil = f + H - CityDecks.SlabM, yb = ceil - FixDrop;
                             foreach (float zr in new[] { rowOut, aisle, rowIn })
@@ -334,6 +342,7 @@ namespace PSXRacing.City
                                     aisleLamps.Add(new Lamp { foot = DP(d, x, f, z, tm), head = DP(d, x, yb - 0.05f, z, tm), height = yb - f, kind = LampDeck, breakaway = true });
                             }
                         }
+                if (dkBk != null) DkLights(d, tm, top, aisleLamps);
                 // 24 a deck: the lamp field is flat (x/z), so every floor's
                 // lights pile onto the same texels - 36 at gain 0.6 burnt the
                 // night interior white
@@ -355,10 +364,10 @@ namespace PSXRacing.City
                     }
             }
 
-            d.trisDeck = (con.t.Count + (paint != null ? paint.t.Count : 0) + lampBucket.t.Count + (deckSlab != con ? deckSlab.t.Count : 0) - t0) / 3;
+            d.trisDeck = (con.t.Count + (paint != null ? paint.t.Count : 0) + lampBucket.t.Count + (deckSlab != con ? deckSlab.t.Count : 0) + (dkBk != null ? dkBk.t.Count : 0) - t0) / 3;
             if (!d.built) { d.built = true; DecksBuilt++; }
             CityDecks.AnyBuilt = true;
-            Bucket.Tint = keepTint; deckBrick = null; deckPaint = null;
+            Bucket.Tint = keepTint; deckBrick = null; deckPaint = null; dkBk = null;
             return true;
         }
 
@@ -383,9 +392,11 @@ namespace PSXRacing.City
                 {
                     float a = Mathf.Lerp(xa, xb, i / (float)nx), b = Mathf.Lerp(xa, xb, (i + 1) / (float)nx);
                     float c = Mathf.Lerp(za, zb, j / (float)nz), e = Mathf.Lerp(za, zb, (j + 1) / (float)nz);
-                    deckSlab.Up(DP(d, a, CityDecks.GroundBayLocal(d, a, c), c, tm), DP(d, b, CityDecks.GroundBayLocal(d, b, c), c, tm),
+                    int v0 = dkBk != null ? dkBk.v.Count : 0;
+                    (dkBk ?? deckSlab).Up(DP(d, a, CityDecks.GroundBayLocal(d, a, c), c, tm), DP(d, b, CityDecks.GroundBayLocal(d, b, c), c, tm),
                            DP(d, b, CityDecks.GroundBayLocal(d, b, e), e, tm), DP(d, a, CityDecks.GroundBayLocal(d, a, e), e, tm),
                            FUV(d, a, c, con), FUV(d, b, c, con), FUV(d, b, e, con), FUV(d, a, e, con));
+                    if (dkBk != null) DkStamp(v0, DkFloor);
                 }
         }
 
@@ -400,8 +411,10 @@ namespace PSXRacing.City
             {
                 float a = Mathf.Lerp(xa, xb, i / (float)n), b = Mathf.Lerp(xa, xb, (i + 1) / (float)n);
                 float ya = yf(a), yb = yf(b);
-                deckSlab.Up(DP(d, a, ya, za, tm), DP(d, b, yb, za, tm), DP(d, b, yb, zb, tm), DP(d, a, ya, zb, tm),
+                int v0 = dkBk != null ? dkBk.v.Count : 0;
+                (dkBk ?? deckSlab).Up(DP(d, a, ya, za, tm), DP(d, b, yb, za, tm), DP(d, b, yb, zb, tm), DP(d, a, ya, zb, tm),
                        FUV(d, a, za, con), FUV(d, b, za, con), FUV(d, b, zb, con), FUV(d, a, zb, con));
+                if (dkBk != null) DkStamp(v0, DkFloor);
                 if (soffit)
                 {
                     // the ceiling is the slab's underside: the same pack
@@ -415,7 +428,9 @@ namespace PSXRacing.City
                     var p0 = DP(d, a, ya - sl, za, tm); var p1 = DP(d, b, yb - sl, za, tm);
                     var p2 = DP(d, b, yb - sl, zb, tm); var p3 = DP(d, a, ya - sl, zb, tm);
                     var m = new Vector2(0.5f, 0.5f);
-                    con.Down(p0, p1, p2, p3, DUV(d, a, za), DUV(d, b, za), DUV(d, b, zb), DUV(d, a, zb));
+                    v0 = dkBk != null ? dkBk.v.Count : 0;
+                    (dkBk ?? con).Down(p0, p1, p2, p3, DUV(d, a, za), DUV(d, b, za), DUV(d, b, zb), DUV(d, a, zb));
+                    if (dkBk != null) DkStamp(v0, DkCeil);
                     guardBucket.Down(p0, p1, p2, p3, m, m, m, m);
                 }
             }
@@ -481,8 +496,10 @@ namespace PSXRacing.City
                 con.WallSloped(DP(d, a.x, 0f, a.y, tm), DP(d, b.x, 0f, b.y, tm), d.y0 + ba, d.y0 + ya + P, d.y0 + bb, d.y0 + yb + P,
                                oW, ua, ub, ba * 0.25f, (ya + P) * 0.25f);
                 Vector2 ai = a + inV, bi = b + inV;
-                con.WallSloped(DP(d, ai.x, 0f, ai.y, tm), DP(d, bi.x, 0f, bi.y, tm), d.y0 + ya, d.y0 + ya + P, d.y0 + yb, d.y0 + yb + P,
+                int v0 = dkBk != null ? dkBk.v.Count : 0;
+                (dkBk ?? con).WallSloped(DP(d, ai.x, 0f, ai.y, tm), DP(d, bi.x, 0f, bi.y, tm), d.y0 + ya, d.y0 + ya + P, d.y0 + yb, d.y0 + yb + P,
                                -oW, ua, ub, ya * 0.25f, (ya + P) * 0.25f);
+                if (dkBk != null) DkStamp(v0, DkWall, dkK + 0.004f);
                 con.Up(DP(d, a.x, ya + P, a.y, tm), DP(d, b.x, yb + P, b.y, tm), DP(d, bi.x, yb + P, bi.y, tm), DP(d, ai.x, ya + P, ai.y, tm),
                        DUV(d, a.x, a.y), DUV(d, b.x, b.y), DUV(d, bi.x, bi.y), DUV(d, ai.x, ai.y));
             }
@@ -698,7 +715,7 @@ namespace PSXRacing.City
         /// <summary>Four sides of a column; <paramref name="perimeter"/>: on a brick
         /// deck it is a brick pier (the atlas brick column's plain pier between
         /// two window columns, U 0.30-0.38, V true to scale).</summary>
-        static void DeckBoxSides(Bucket bk, CityDecks.Deck d, TileMeshes tm, float xa, float xb, float za, float zb, float y0, float y1, bool perimeter = false)
+        static void DeckBoxSides(Bucket bk, CityDecks.Deck d, TileMeshes tm, float xa, float xb, float za, float zb, float y0, float y1, bool perimeter = false, byte dkKind = DkColumn)
         {
             if (perimeter && deckBrick != null)
             {
@@ -710,10 +727,12 @@ namespace PSXRacing.City
                 return;
             }
             float Y0 = d.y0 + y0, Y1 = d.y0 + y1, v0 = y0 * 0.25f, v1 = y1 * 0.25f;
+            int dk0 = dkBk != null ? dkBk.v.Count : 0; if (dkBk != null) bk = dkBk;
             bk.Wall(DP(d, xa, 0f, za, tm), DP(d, xb, 0f, za, tm), Y0, Y1, DirW(d, 0f, -1f), 0f, 0.15f, v0, v1);
             bk.Wall(DP(d, xa, 0f, zb, tm), DP(d, xb, 0f, zb, tm), Y0, Y1, DirW(d, 0f, 1f), 0f, 0.15f, v0, v1);
             bk.Wall(DP(d, xa, 0f, za, tm), DP(d, xa, 0f, zb, tm), Y0, Y1, DirW(d, -1f, 0f), 0f, 0.15f, v0, v1);
             bk.Wall(DP(d, xb, 0f, za, tm), DP(d, xb, 0f, zb, tm), Y0, Y1, DirW(d, 1f, 0f), 0f, 0.15f, v0, v1);
+            if (dkBk != null) DkStamp(dk0, dkKind, dkK + 0.004f, dkK + 0.99f);
         }
     }
 }

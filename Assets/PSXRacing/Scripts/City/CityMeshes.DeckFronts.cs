@@ -131,6 +131,8 @@ namespace PSXRacing.City
         static void DfStamp(int v0, byte kind)
         {
             var bk = DfBk;
+            while (bk.fac.Count < bk.v.Count) bk.fac.Add(default);
+            while (bk.col.Count < bk.v.Count) bk.col.Add(default);
             var tint = new Color32((byte)Mathf.Clamp(Mathf.RoundToInt((dfLh - 2.5f) / 1.5f * 255f), 0, 255), (byte)dfLevels, (byte)(dfHash >> 9 & 255u), kind);
             for (int i = v0; i < bk.v.Count; i++)
             {

@@ -1257,6 +1257,13 @@ namespace PSXRacing
                 look = "Leaving a tunnel by day the headlights go out with no one-frame flash of the lenses.",
                 env = new[] { "PSX_EASEHANDBACK" }, members = new[] { "TunnelHeadlights.EaseHandBack" },
             });
+            // decks2 (12-24): the parking decks' insides, traced behind their openings (CityDeckLook.cs; the decks themselves are baked)
+            Register(new LabRow
+            {
+                id = "deckrooms", group = LabGroup.World, name = "DECK INTERIORS", when = LabWhen.Now, pcOnly = true,
+                look = "Parking decks from the street: floors, columns, tube lights and parked cars behind the openings. OLD: a dark band.",
+                env = new[] { "PSX_DECKROOMS" }, members = new[] { "CityDeckLook.Rooms" }, apply = () => City.CityDeckLook.Push(),
+            });
             // ---- CARS -----------------------------------------------------------
             Register(new LabRow
             {

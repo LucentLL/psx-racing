@@ -60,6 +60,8 @@ namespace PSXRacing.City
             "strip_sign_16", "strip_sign_17", "strip_sign_18", "strip_sign_19", "strip_sign_20", "strip_sign_21", "strip_sign_22", "strip_sign_23",
             // (tools/city/shop_views.py) the rooms behind their glass, StripShop0 on
             "shop_view_00", "shop_view_01", "shop_view_02", "shop_view_03", "shop_view_04", "shop_view_05", "shop_view_06", "shop_view_07", "shop_view_08", "shop_view_09", "shop_view_10", "shop_view_11",
+            // (decks2-1224; tools/deck-kit.ps1) the parking decks' pieces, DeckLight on (CityMeshes.DeckInside.cs)
+            "deck_light", "deck_light_dead", "deck_stop", "deck_riser", "deck_door", "deck_exit", "deck_cabinet",
         };
         public const byte Bench = 0, Bin = 1, PlanterSquare = 2, PlanterHotel = 3, LampTwin = 4, LampAcorn = 5,
                           StatueA = 6, Awning300 = 10, Awning450 = 11, Awning600 = 12, CanopyMetal = 13, CanopyGlass = 14,
