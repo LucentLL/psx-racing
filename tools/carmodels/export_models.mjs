@@ -698,7 +698,7 @@ const MODELS = [
   { key: 'gtr_97', plateSeat: { blank: { x: [0, 0.153], y: [0.421, 0.575], z: [2.245, 2.26] } },
     obj: `${here}/converted/gtr_97_v10/gtr_97_v10.obj`,
     tex: `${here}/converted/gtr_97_v10`, skins: /^gtr_97_(silver|black|blue|purple|red|white|yellow)_512x256$/,
-    dropMtl: /^R33_swept_outer_glass$/, closeRims: true },
+    dropMtl: /^R33_swept_outer_glass$/, closeRims: true, evenGlass: true },
   // 2026-12-24 (cars5-1223): S14_HD_v05 (his 1997 coupe of the later series, narrow lamps: exterior 11,892 without the two headlamp
   // glasses, which go to the covers; parked wipers front and rear, mirrors, low wing), a NEW shell for the catalog's five rows of
   // that body, off the RX-7's. Kept at its delivered size: its wheelbase IS the sheet's 2.525 m. Rims + tyres -> wheelsheet.py,
@@ -958,6 +958,24 @@ function moveCorners(m, src, what) {
     }
     for (const [i, p] of jobs) { src.v[i - 1] = p; n++; }
     report.push(`${m.key.padEnd(14)} ${R.why} (${what}): ${n} corners`);
+  }
+}
+
+/// ONE NORMAL FOR A DOOR MIRROR'S GLASS (`evenGlass`, 12-24: the R33's glass is a fan of 16 faces round a middle 2 mm proud, its
+/// normals off an even curve by 1.4 degrees: the road's white line came back from it as a bright zigzag that kinked at every face).
+/// Each side's MirrorGlass_* takes the mean of its own normals, by area; no corner moves. tools/mirror-fit-check.py measures it (gate 4).
+function evenGlass(m, src, what) {
+  if (!m.evenGlass) return;
+  const glass = src.objects.filter(o => /^MirrorGlass_[LR]$/.test(o.name) && o.faces.length); if (glass.length !== 2) throw new Error(`${m.key}: evenGlass (${what}): ${glass.length} mirror glasses, not 2`);
+  for (const o of glass) {
+    const sum = [0, 0, 0]; let most = 0;
+    for (const f of o.faces) {
+      const [a, b, c] = f.map(k => src.v[k.v - 1]), e = b.map((x, i) => x - a[i]), g = c.map((x, i) => x - a[i]), area = Math.hypot(e[1] * g[2] - e[2] * g[1], e[2] * g[0] - e[0] * g[2], e[0] * g[1] - e[1] * g[0]);
+      for (const k of f) src.vn[k.vn - 1].forEach((x, i) => { sum[i] += x * area; });
+    }
+    const len = Math.hypot(...sum), n = sum.map(x => x / len); src.vn.push(n);
+    for (const f of o.faces) for (const k of f) { const q = src.vn[k.vn - 1]; most = Math.max(most, Math.acos(Math.min(1, (q[0] * n[0] + q[1] * n[1] + q[2] * n[2]) / Math.hypot(...q)))); k.vn = src.vn.length; }
+    report.push(`${m.key.padEnd(14)} even mirror glass (${what}): ${o.name} ${o.faces.length} faces, turned by at most ${(most * 180 / Math.PI).toFixed(1)} degrees`);
   }
 }
 
@@ -1243,7 +1261,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     for (const p of src.v) { p[0] *= s; p[1] *= s; p[2] *= s; }
     report.push(`${m.key.padEnd(14)} scaled x${s.toFixed(4)}: ${len.toFixed(3)} m -> GT4 ${m.gt4LengthM.toFixed(3)} m long`);
   }
-  moveCorners(m, src, 'body'); closeFrames(m, src, 'body');
+  moveCorners(m, src, 'body'); closeFrames(m, src, 'body'); evenGlass(m, src, 'body');
   turnMirrors(m, src, 'body');
   seatExhaust(m, src, 'body');
   openPlateSeat(m, src, 'body');
@@ -1488,7 +1506,7 @@ for (const m of MODELS.concat(TEST_MODELS)) {
   if (m.lampsUp) {
     const up = parseObj(m.lampsUp);
     for (const p of up.v) { p[0] *= s; p[1] *= s; p[2] *= s; }
-    moveCorners(m, up, 'lamps up');
+    moveCorners(m, up, 'lamps up'); evenGlass(m, up, 'lamps up');
     turnMirrors(m, up, 'lamps up');
     seatExhaust(m, up, 'lamps up');
     openPlateSeat(m, up, 'lamps up');
