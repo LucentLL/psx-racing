@@ -197,10 +197,10 @@ namespace PSXRacing
             // perf-1221 (12-21; CarReflections.Direct.cs): the panorama's faces without a camera each
             Register(new LabRow
             {
-                // (its key was "refldirect" up to PC138; a new one, so that a saved ON is not taken over: one of the suspects in the
-                // graphics-card hangs of 12-23, which came with it on)
-                id = "facesdirect", group = LabGroup.Cars, name = "REFLECTIONS: FAST FACES", when = LabWhen.Now,
-                look = "The world in the paint and the windows must look the same; the game spends less time drawing it (most at CAR REFLECT 60 FPS and FULL). OFF since the freezes of December 23, until their cause is known.",
+                // (its key was "refldirect" up to PC138 and "facesdirect" in PC138B; a new one again, so that a saved ON is not
+                // taken over: the first suspect in the graphics-card freezes of 12-23, not proven)
+                id = "facesfast", group = LabGroup.Cars, name = "FAST FACES: MAY FREEZE", when = LabWhen.Now, option = true,
+                look = "MAY FREEZE THE GAME (December 23; the cause is not proven). Keep it OFF to play. It only draws the world in the paint and the windows with less work; the picture is the same.",
                 env = new[] { "PSX_REFLDIRECT" }, members = new[] { "CarReflections.Direct" }, def = () => false,
             });
             // rearglass-1223 (owner 12-23: "Reflections on rear windshield only seem to show on the center")
@@ -232,9 +232,9 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                // (its key was "mirrordirect" up to PC138; the same reason as FAST FACES: it draws the same way)
-                id = "mirrorsdirect", group = LabGroup.Cars, name = "MIRRORS: FAST", when = LabWhen.Now,
-                look = "Cockpit: the rear-view and door mirrors must look the same; the game spends less time drawing them (most with the mirrors at 60 FPS). OFF since the freezes of December 23, until their cause is known.",
+                // (its key was "mirrordirect" up to PC138 and "mirrorsdirect" in PC138B; the same reason as FAST FACES: it draws the same way)
+                id = "mirrorsfast", group = LabGroup.Cars, name = "FAST MIRRORS: MAY FREEZE", when = LabWhen.Now, option = true,
+                look = "MAY FREEZE THE GAME (December 23; the cause is not proven). Keep it OFF to play. It only draws the rear-view and door mirrors with less work; the picture is the same.",
                 env = new[] { "PSX_MIRRORDIRECT" }, members = new[] { "CockpitInterior.MirrorsDirect" }, def = () => false,
             });
             Register(new LabRow
@@ -1737,7 +1737,11 @@ namespace PSXRacing
             {
                 booted = true;
                 SceneManager.sceneUnloaded += _ => ApplyPending();
-                SceneManager.sceneLoaded += (_, __) => ApplyPending();
+                SceneManager.sceneLoaded += (s, how) =>
+                {
+                    ApplyPending();
+                    if (how == LoadSceneMode.Single && s.buildIndex != 0) LogRows(s.name);   // (0: the menus)
+                };
             }
             Rebuild();
         }
@@ -1796,6 +1800,8 @@ namespace PSXRacing
         public static bool Set(LabRow r, bool v, bool persist)
         {
             if (r == null || !r.present || r.when == LabWhen.BuiltIn || r.envHeld) return false;
+            if (r.chosen != v)
+                Debug.Log($"[Lab] {Clock()} {r.id} ({r.name}): {r.StateWord(!v)} -> {r.StateWord(v)}{(r.when == LabWhen.Now ? "" : ", from the next load")}");
             r.chosen = v;
             if (persist && !TestRun)
             {
@@ -1806,6 +1812,33 @@ namespace PSXRacing
             if (r.when == LabWhen.Now && v != Live(r)) WriteRow(r, v);
             Rebuild();
             return true;
+        }
+
+        /// <summary>The time of day for a line of the player log, which has none of its own ("22:30:49.9").</summary>
+        public static string Clock() => DateTime.Now.ToString("HH:mm:ss.f", System.Globalization.CultureInfo.InvariantCulture);
+
+        /// <summary>
+        /// THE ROWS OF A LOAD, in the player log (12-23: the card froze on the second load of one race, after new rows were
+        /// switched on, and the log could not say which or when). One line a level load, before anything of the level draws:
+        /// every row whose switch is not at its default NOW, by its id. "=": held by a variable. A row whose switch does not
+        /// say what was chosen (its own code put it back) is named again at the end.
+        /// </summary>
+        static void LogRows(string scene)
+        {
+            StringBuilder list = new StringBuilder(), odd = new StringBuilder();
+            int rows = 0, off = 0;
+            foreach (var r in Rows())
+            {
+                if (r.when == LabWhen.BuiltIn) continue;
+                rows++;
+                bool live = Live(r);
+                if (live != r.chosen) odd.Append(' ').Append(r.id);
+                if (live == r.Default) continue;
+                off++;
+                list.Append(off == 1 ? ": " : ", ").Append(r.id).Append(' ').Append(r.StateWord(live)).Append(r.envHeld ? "=" : "");
+            }
+            Debug.Log($"[Lab] {Clock()} load of {scene}: {off} of {rows} rows are not at their default{list}" +
+                      (odd.Length > 0 ? " | not as chosen:" + odd : "") + (TestRun ? " | a test run: saved choices not read" : ""));
         }
 
         /// <summary>RESET ALL TO DEFAULT (rows held by a variable stay as the variable says).</summary>
