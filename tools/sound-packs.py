@@ -3,15 +3,18 @@
 The packs may be used in games but not handed on, and this repo is public: nothing of them is committed. This script
 takes the chosen recordings straight out of the .unitypackage files in Unity's download cache (read only), cuts them to
 the event, makes them equally loud, builds loops without a seam and writes them to <Dest>/Assets/PSXRacing/Resources/SfxPack
-(gitignored). Without the packs it says so and leaves; the game then plays the sounds it had before (Scripts/PackSounds.cs).
+(gitignored). Without a pack it says so and leaves with 3; the game would then play the sounds it had before (Scripts/PackSounds.cs).
 
     python tools/sound-packs.py <Dest project> [--cache <Asset Store-5.x folder>] [--check]
 
---check measures what is already staged and writes nothing. The last line is SOUNDS OK ... or SOUNDS FAILED ...
+--check measures what is already staged and writes nothing. The last line and the exit code, for a build to go by:
+    0  SOUNDS OK: 118 clips ...         1  SOUNDS FAILED ... (a bad clip)
+    3  SOUNDS NOT STAGED: reason        (no pack, or one missing, or clips missing)
 Files of a pack are data here: they are read as RIFF sample data and nothing else.
 """
 import argparse, os, struct, sys, tarfile
-import numpy as np
+try: import numpy as np
+except ImportError: print("SOUNDS NOT STAGED: this Python has no numpy"); sys.exit(3)
 
 SR = 44100
 CACHE = os.path.join(os.environ.get("APPDATA", ""), "Unity", "Asset Store-5.x")
@@ -262,18 +265,18 @@ def main():
     a = argparse.ArgumentParser(); a.add_argument("dest"); a.add_argument("--cache", default=CACHE); a.add_argument("--check", action="store_true"); a = a.parse_args()
     if not os.path.isdir(os.path.join(a.dest, "Assets", "PSXRacing")): print(f"SOUNDS FAILED no Unity project at {a.dest}"); return 1
     out = os.path.join(a.dest, "Assets", "PSXRacing", "Resources", "SfxPack")
-    lines, bad, wrote = [], [], 0
+    lines, bad, missing, wrote = [], [], [], 0
     if not a.check:
         want = {k: set() for k in PACKS}
         for pack, path, *_ in TAKE.values(): want[pack].add(path)
         for parts, *_ in LOOPS.values(): want["wheel"].update(parts)
-        raw, missing = {}, []
+        raw = {}
         for k, name in PACKS.items():
             p = find(a.cache, name)
             if p is None: missing.append(name); continue
             got = pull(p, want[k]); raw.update({(k, w): riff(b) for w, b in got.items()})
             for w in sorted(want[k] - set(got)): bad.append(f"{name}: no {w}")
-        if len(missing) == len(PACKS): print(f"SOUNDS OK: none of the packs is in {a.cache}; the game keeps its own sounds"); return 0
+        if len(missing) == len(PACKS): print(f"SOUNDS NOT STAGED: none of the packs is in {a.cache}"); return 3
         for name in missing: lines.append(f"not on this machine: {name} (its sounds stay as they were)")
         os.makedirs(out, exist_ok=True); keep = set()
         for n, (pack, path, group, t0, t1) in TAKE.items():
@@ -281,7 +284,7 @@ def main():
         for n, (parts, lufs, cut) in LOOPS.items():
             if all(("wheel", p) in raw for p in parts): keep.add(n + ".wav"); wrote += write(os.path.join(out, n + ".wav"), loop([raw["wheel", p] for p in parts], lufs, cut))
         for f in os.listdir(out):  # what an earlier choice left behind
-            if f.endswith(".wav") and f not in keep:
+            if f.endswith(".wav") and f not in keep and f[:-4] not in TAKE and f[:-4] not in LOOPS:
                 for g in (f, f + ".meta"):
                     if os.path.exists(os.path.join(out, g)): os.remove(os.path.join(out, g))
     files = sorted(f for f in os.listdir(out) if f.endswith(".wav")) if os.path.isdir(out) else []
@@ -298,6 +301,9 @@ def main():
     rep = os.path.join(a.dest, "Screenshots"); os.makedirs(rep, exist_ok=True)
     with open(os.path.join(rep, "sound_packs.txt"), "w") as f: f.write("\n".join(lines + ["", *(bad or ["nothing to complain about"])]) + "\n")
     for b in bad: print("  " + b)
+    lack = sorted((set(TAKE) | set(LOOPS)) - {f[:-4] for f in files})
+    if lack and not bad:
+        print(f"SOUNDS NOT STAGED: {len(lack)} of {len(TAKE) + len(LOOPS)} clips are missing in {out}" + (", not on this machine: " + ", ".join(missing) if missing else " (" + ", ".join(lack[:3]) + " ...)")); return 3
     print(f"SOUNDS {'FAILED' if bad else 'OK'}: {len(files)} clips ({size / 1048576:.1f} MB before compression), {wrote} written; Screenshots/sound_packs.txt has the measurements")
     return 1 if bad else 0
 

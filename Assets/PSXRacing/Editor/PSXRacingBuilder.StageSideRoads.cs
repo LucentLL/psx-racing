@@ -1216,6 +1216,9 @@ namespace PSXRacing.EditorTools
                 var ts = new TextureImporterSettings(); si.ReadTextureSettings(ts); di.SetTextureSettings(ts);
                 di.wrapMode = TextureWrapMode.Repeat; di.maxTextureSize = si.maxTextureSize; di.textureCompression = si.textureCompression;
                 di.SaveAndReimport();
+                // ...and its place in the 16-bit set: linear without the label reads as data that is no colour (TexDecodeAudit)
+                bool in16 = ReleaseBudget.HasPsx16Label(AssetDatabase.AssetPathToGUID(roadTex));
+                if (in16 != ReleaseBudget.HasPsx16Label(AssetDatabase.AssetPathToGUID(outPath))) ReleaseBudget.SetPsx16Label(outPath, in16);
             }
             return outPath;
         }
