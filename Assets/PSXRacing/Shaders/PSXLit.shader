@@ -1109,7 +1109,7 @@ Shader "PSX/Lit"
             // rides on _PSXHeadNight (0 by day and through sunset and dawn), and its colour is the same rule at every hour: no step.
             // Foliage = the leaves with the foliage light, and what the forest (or LeafBeam) gives a crown frame and cuts out.
             float4 _PSXLeafBeam;    // x 1 = on (0 = as it was), y the ceiling of a green leaf's luminance, z of a dry or turned one, w the share of a clump's light that does not ask how a leaf faces
-            float4 _PSXLeafBeam2;   // x the gain under the ceiling, y the saturation kept, z the clump's own shade, w free
+            float4 _PSXLeafBeam2;   // x the gain under the ceiling, y the saturation kept, z the clump's own shade, w how much of the sheets' own difference stays (a pale fern, a dark laurel: the day's rule brings them all to one level)
             #define FOL_LW          float3(0.2126, 0.7152, 0.0722)
             #define FOL_SHELL_TOP   22.0    // the tallest far crown (m over the land)
             #define FOL_RISE_FROM   1400.0  // the far crowns stand up over this stretch, behind the tree cards
@@ -3697,6 +3697,7 @@ Shader "PSX/Lit"
                     float3 flBark = tex.rgb * clamp(0.055 / max(flL, 1e-3), 0.5, 1.6);
                     lbC = lerp(flBark, flC * flRel, flLeaf);
                     if (folLeaf) tex.rgb = lbC;
+                    lbC *= clamp(pow(max(_LeafMean.x, 1e-3) / 0.11, _PSXLeafBeam2.w), 0.75, 1.4);   // (leafbeam-1223; read by the beam alone)
                 }
                 if (!folLeaf && (_LeafVivid.x != 1.0 || _LeafVivid.y != 1.0))
                 {
