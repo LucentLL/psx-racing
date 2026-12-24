@@ -194,6 +194,7 @@ namespace PSXRacing
             // and a rival, meet or club race never burns the day's race (LifeRules).
             bool meetRace = RaceHandoff.MeetRace, delivery = RaceHandoff.Delivery, clubRace = RaceHandoff.ClubRace;
             bool rivalRace = !string.IsNullOrEmpty(RaceHandoff.RivalAlias);
+            bool soloRun = RaceHandoff.RecordRun;   // v35: a run given up posts no time and costs its block, not the day's race
             RaceHandoff.ResultReady = true;
             RaceHandoff.FreeRoam = true;       // no purse, no rep, no race counted
             RaceHandoff.CommuteLeg = true;     // no block
@@ -222,7 +223,7 @@ namespace PSXRacing
             // purse, no rep). The day is stamped first: the block may roll it over.
             if (QuitCostsOn)
             {
-                if (!rivalRace && !meetRace && !clubRace) s.lastRaceDay = s.day;
+                if (!rivalRace && !meetRace && !clubRace && !soloRun) s.lastRaceDay = s.day;
                 if (!delivery && !meetRace) LifeSim.LifeRules.SpendActivitySlot(s, LifeSim.LifeRules.ActRace);
             }
             LifeSim.LifeSimManager.Save();

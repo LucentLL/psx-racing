@@ -140,6 +140,8 @@ namespace PSXRacing
             // A CITY CHECKPOINT RACE when the venue's route has a checkpoint file (PSX_CP_RACES): after the handoff
             // (a reverse twin is turned round), before the traffic. Null = the fixed-line race as before.
             checkpoints = CheckpointRace.TryBegin(this);
+            // A SOLO RUN for the track boards: watched from the green (SoloRun; nothing for any other race).
+            SoloRun.Attach(this);
 
             // Moving traffic, races and deliveries alike, on the final path
             // (the reverse twin has been turned round by now). It waits for
@@ -437,6 +439,7 @@ namespace PSXRacing
                 RaceHandoff.FinishPos = GetPosition(playerCar);
                 RaceHandoff.FieldSize = allCars.Count;
                 RaceHandoff.RaceTimeSeconds = p.finishTime;
+                SoloRun.Stamp(p);
                 // A deck run alone is a TIME TRIAL: its best, per deck.
                 var deckVenue = TrackCatalog.At(RaceHandoff.TrackIndex);
                 if (deckVenue != null && deckVenue.IsDeckRun && RaceHandoff.Solo)

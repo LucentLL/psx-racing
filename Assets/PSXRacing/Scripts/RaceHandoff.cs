@@ -314,6 +314,18 @@
         /// <summary>Which race of the running (0-based).</summary>
         public static int EventRace;
 
+        // ---- a SOLO RUN for the track boards (LifeSim.TrackRecords, v35) ----
+        /// <summary>One car against the clock: no rivals (<see cref="Solo"/>), no traffic, no purse. SoloRun watches it
+        /// in the race scene; the apply-back puts the time on its boards.</summary>
+        public static bool RecordRun;
+        /// <summary>The board's class (TrackRecords.Street / Sport / Open), from the car as it stood at the start.</summary>
+        public static int RunClass;
+        /// <summary>The time to beat, ms (0 = none), who holds it, which board it stands on, and its clock at a quarter,
+        /// half and three quarters of the distance.</summary>
+        public static int RunTargetMs;
+        public static string RunTargetName, RunTargetWhat;
+        public static int[] RunTargetSplits;
+
         // ---- tuning stages (the parts the player bought) ----
         // Passed as stages rather than as finished hp/kg numbers so the race
         // scene derives the effective car through the same Upgrades curves the
@@ -403,6 +415,15 @@
         /// scene with no FuelTank, where the distance-derived burn is still the
         /// only answer available.</summary>
         public static bool FuelReported;
+
+        // ---- result: a solo run (SoloRun.Stamp) ----
+        /// <summary>The whole course, driven: never put back on the road, no road left out. False until the flag says so.</summary>
+        public static bool RunClean;
+        /// <summary>Why it does not count, short enough for the finish sheet.</summary>
+        public static string RunWhy;
+        public static int[] RunSplits;
+        /// <summary>"" on a dry road, else what lay on it.</summary>
+        public static string RunRoad;
 
         // ---- result: what the coolant gauge did ----
         /// <summary>Whether a live <see cref="EngineTemp"/> ran. False on an
@@ -540,6 +561,7 @@
             CargoBoxes = 0;
             CargoReported = false;
             CargoImpacts = 0;
+            RunClean = false; RunWhy = null; RunSplits = null; RunRoad = null;
             // Rides with the RESULT rather than the request: it is stamped on
             // the way out of a scene and consumed by the one apply-back that
             // reads it, so a later, unrelated exit must start clean.
@@ -583,6 +605,7 @@
             MeetRace = false; MeetAlias = null;
             ClubRace = false; ClubOpponent = null; ClubRaceDay = 0; ClubRaceClub = null; DeliveryMeetClub = null;
             EventKey = null; EventRace = 0;
+            RecordRun = false; RunClass = 0; RunTargetMs = 0; RunTargetName = RunTargetWhat = null; RunTargetSplits = null;
             UpPower = UpWeight = UpBrakes = UpSuspension = UpTires = UpSeat = 0;
             // A payload left out of here does not go stale, it goes to the NEXT
             // car: these statics survive a scene load by design, so the tune the
