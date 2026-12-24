@@ -531,7 +531,7 @@ namespace PSXRacing.Devices
                 if (Mathf.Abs(det) < 1e-12f) return false;
                 var step = new Vector2((err.x * jy.y - jy.x * err.y) / det, (jx.x * err.y - err.x * jx.y) / det);
                 // (a picture that fills the glass has its edge next to the glass's: a step past it is halved till it lands)
-                for (int half = 0; half < 8 && !UvUnder(p + step + new Vector2(H, H), out _); half++) step *= 0.5f;
+                for (int half = 0; half < 8 && (!UvUnder(p + step, out _) || !UvUnder(p + step + new Vector2(H, H), out _)); half++) step *= 0.5f;
                 p += step;
             }
             px = p;

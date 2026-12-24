@@ -240,7 +240,9 @@ namespace PSXRacing.EditorTools
             Call("Toast", "CHECK FOUR: not read at the computer."); yield return Frames(8);
             Call("PcShutDown"); yield return Frames(6);
             Ok(Get<string>("tab") == "main" && TextUp(t => t.StartsWith("CHECK FOUR")), "the player leaves without reading it: the house tells it", Get<string>("tab"));
-            Set("tab", "computer"); Call("Rebuild"); yield return Frames(4);
+            Set("tab", "computer"); Call("Rebuild"); yield return Frames(8);
+            Ok(GameObject.Find("Toast") == null && Find("Btn_note") != null, "straight back to the computer: the house's message box is a notice of the desk now");
+            Call("PcNoteRead"); yield return Frames(6);
         }
 
         static Vector2 At(GameObject go, float fx = 0.5f, float fy = 0.5f)

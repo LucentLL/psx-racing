@@ -437,6 +437,13 @@ namespace PSXRacing.LifeSim
         /// the page was drawn anew.</summary>
         bool PcNoteTick()
         {
+            if (statusText != null)   // the house's message box came along to the desk: it is a notice here
+            {
+                string m = statusText.text;
+                Destroy(statusText.transform.parent.gameObject);
+                statusText = null;
+                PcNotice(m);
+            }
             if (pcNotes.Count > 0)
             {
                 if (pcNoteSign != null) pcNoteSign.color = pcNoteUp > 0 || Mathf.Repeat(Time.unscaledTime, 1.1f) < 0.6f ? PcNoteLit : PcFace;

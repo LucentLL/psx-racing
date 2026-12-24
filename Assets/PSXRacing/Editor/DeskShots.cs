@@ -282,7 +282,17 @@ namespace PSXRacing.EditorTools
                     if (seen.xMin < 0f || seen.yMin < 0f || seen.xMax > w || seen.yMax > h) Fault(pg.label + " " + name + ": the picture runs off the window " + seen);
                     if (corner.width > 1f && corner.Overlaps(seen)) Fault(pg.label + " " + name + ": the corner button stands on the picture " + corner + " / " + seen);
                 }
-                else Fault(pg.label + " " + name + ": the picture is not whole in view");
+                else
+                {
+                    string how = "";
+                    foreach (var (side, at) in new (string, Func<float, Vector2>)[] { ("left", d => new Vector2(d, 0.5f)), ("right", d => new Vector2(1f - d, 0.5f)), ("bottom", d => new Vector2(0.5f, d)), ("top", d => new Vector2(0.5f, 1f - d)) })
+                    {
+                        float got = 1f; Vector2 px = default;
+                        foreach (float d in new[] { 0f, 0.001f, 0.002f, 0.004f, 0.007f, 0.01f, 0.02f, 0.04f, 0.1f, 0.3f }) if (stage.UvToScreen(at(d), out px)) { got = d; break; }
+                        how += "  " + side + " from " + got.ToString("0.000") + " at " + px;
+                    }
+                    Fault(pg.label + " " + name + ": the picture is not whole in view" + how);
+                }
                 if (!Blind) stage.RenderNow();
                 Save(rt, file);
                 if (name == "crt4k" && stage.Device.FeedCamera != null && stage.Device.FeedCamera.targetTexture != null)
@@ -416,7 +426,7 @@ namespace PSXRacing.EditorTools
                     if (plain.TrimEnd().EndsWith("…") || plain.TrimEnd().EndsWith("...")) Fault(where + " " + root.name + ": SHORTENED \"" + s + "\"");
                     boxes.Add((box, s));
                     foreach (var bt in root.GetComponentsInChildren<Button>())   // a title ends before its window's buttons
-                        if ((bt.name.StartsWith("Btn_X") || bt.name == "Btn_min" || bt.name == "Btn_max") && box.Overlaps(In(body, (RectTransform)bt.transform)))
+                        if ((bt.name.StartsWith("Btn_X") || bt.name == "Btn_min" || bt.name == "Btn_max") && !t.transform.IsChildOf(bt.transform) && box.Overlaps(In(body, (RectTransform)bt.transform)))
                             Fault(where + " " + root.name + ": \"" + s + "\" runs under " + bt.name);
                     // its button or its box holds it
                     var b = t.GetComponentInParent<Selectable>();
