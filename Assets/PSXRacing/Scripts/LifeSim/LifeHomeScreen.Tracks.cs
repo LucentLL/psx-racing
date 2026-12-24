@@ -389,6 +389,7 @@ namespace PSXRacing.LifeSim
             field.GetComponent<Image>().raycastTarget = true;
             var go = new GameObject("TrkModel", typeof(RectTransform), typeof(CanvasRenderer));
             go.transform.SetParent(field, false);
+            go.AddComponent<Canvas>();   // it is drawn anew every frame: the page around it is not
             trkModel = go.AddComponent<TrackModel>();
             trkModel.raycastTarget = false;
             var rt = trkModel.rectTransform;
@@ -519,18 +520,25 @@ namespace PSXRacing.LifeSim
         public float yaw, run;
         readonly List<Vector3> pts = new List<Vector3>();
         readonly List<float> along = new List<float>();
-        bool loop;
+        bool loop, deck;
         float w, h, top;
 
         const int Most = 200;
 
         public void Set(List<Vector3> line, bool isLoop, int levels, bool down, float width, float height)
         {
+            Shape(line, isLoop, levels, down, width, height);
+            SetVerticesDirty();
+        }
+
+        void Shape(List<Vector3> line, bool isLoop, int levels, bool down, float width, float height)
+        {
             pts.Clear();
             along.Clear();
             w = width; h = height;
             loop = isLoop && levels == 0;
-            if (line == null || line.Count < 2) { SetVerticesDirty(); return; }
+            deck = levels > 1;
+            if (line == null || line.Count < 2) return;
             Vector3 lo = line[0], hi = line[0];
             foreach (var p in line) { lo = Vector3.Min(lo, p); hi = Vector3.Max(hi, p); }
             Vector3 mid = (lo + hi) * 0.5f;
@@ -545,7 +553,7 @@ namespace PSXRacing.LifeSim
                 for (int i = 0; i < line.Count; i += step)
                 {
                     float y = (line[i].y - lo.y) * ky;
-                    if (levels > 1) y = (c + i / (float)line.Count) / levels * 0.85f;   // the ramp climbs a level a lap
+                    if (levels > 1) y = (c + i / (float)line.Count) / levels * 0.7f;   // the ramp climbs a level a lap
                     pts.Add(new Vector3((line[i].x - mid.x) / r, y, (line[i].z - mid.z) / r));
                 }
             if (levels == 0) pts.Add(new Vector3((line[line.Count - 1].x - mid.x) / r, (line[line.Count - 1].y - lo.y) * ky, (line[line.Count - 1].z - mid.z) / r));
@@ -558,10 +566,9 @@ namespace PSXRacing.LifeSim
                 along.Add(sum);
                 top = Mathf.Max(top, pts[i].y);
             }
-            SetVerticesDirty();
         }
 
-        const float Tilt = 30f, Far = 3.6f;
+        const float Far = 3.6f;
         float cy, sy, ct, st, size, lift;
 
         Vector2 P(Vector3 p)
@@ -606,12 +613,14 @@ namespace PSXRacing.LifeSim
             if (pts.Count < 2) return;
             float a = yaw * Mathf.Deg2Rad;
             cy = Mathf.Cos(a); sy = Mathf.Sin(a);
-            ct = Mathf.Cos(Tilt * Mathf.Deg2Rad); st = Mathf.Sin(Tilt * Mathf.Deg2Rad);
+            float tilt = (top > 0.02f ? 30f : 46f) * Mathf.Deg2Rad;   // a flat road is looked at more from above
+            ct = Mathf.Cos(tilt); st = Mathf.Sin(tilt);
             // The road turns inside a circle of 1: sized so that circle, at its nearest and with the highest point at its
             // farthest, stays inside the frame at every angle.
             float near = Far / (Far - ct), back = Far / (Far + ct);
             float below = st * near, above = Mathf.Max(st * back + top * ct * 0.95f, top * ct * near * 0.9f);
-            size = Mathf.Min(w * 0.5f / 1.06f, (h - 10f) / (below + above));
+            size = Mathf.Min((w * 0.5f - 7f) / 1.09f, (h - 16f) / (below + above));
+            if (deck) size *= 0.93f;   // (its corners stand high over the ground's circle, so nearer)
             lift = (above - below) * 0.5f * size;
 
             // the ground's grid, a disc's worth of it
@@ -626,7 +635,7 @@ namespace PSXRacing.LifeSim
             }
             int segs = pts.Count - 1;
             Color32 hiC = new Color32(60, 200, 190, 120), loC = new Color32(30, 90, 110, 40);
-            if (top > 0.02f)
+            if (top > 0.02f && !deck)
                 for (int i = 0; i < segs; i++)
                 {
                     var p = pts[i]; var q = pts[i + 1];

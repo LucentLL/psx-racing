@@ -1693,7 +1693,7 @@ namespace PSXRacing
             // THE DESKTOP WITH WINDOWS (owner, 2026-12-24, slides 1 and 2; desktop-1224).
             Register(new LabRow
             {
-                id = "pcdesk", group = LabGroup.Tapes, name = "COMPUTER: WINDOWS + TRACK FILES", when = LabWhen.Now,
+                id = "pcdesk", group = LabGroup.Tapes, name = "COMPUTER: SEVERAL WINDOWS", when = LabWhen.Now,
                 look = "Several windows at once, dragged; task bar with the clock; My Machine, Scrap Bin; BOOK A RACE in Track Files. OLD: one page.",
                 env = new[] { "PSX_PCDESK" }, members = new[] { "LifeSim.PcWindows.On" },
             });
