@@ -226,6 +226,9 @@ namespace PSXRacing.EditorTools
             System.Environment.SetEnvironmentVariable("PSX_LOTENT_LIVE", "1");
             var map = CityMap.Get();
             bool kept = CityHouses.KeepCheck(map, null, null, out string why); if (!kept) Debug.LogError("[LotEntranceBake] " + why);   // (SMALL BUILDINGS: a missing or an old file stops the bake)
+            // (PC139) the file holds this pass's own lots: the county's surveyed ones join the map AFTER the pass (CityMap.Parse) and the game adds them
+            // itself, so they are taken off again before it is written (a three-cornered one ended the step, the others would have been kept as lots of ours)
+            if (map != null && kept) CityMeshes.SetSurveyLotsForTools(map, false);
             var bytes = map != null && kept ? CityMeshes.LotEntBytes(map) : null;
             string path = "Assets/PSXRacing/Resources/" + CityMeshes.LotEntResName + ".bytes";
             if (bytes == null || !CityMeshes.LotEntOn) Debug.LogError("[LotEntranceBake] no result (the pass is off or the city data is missing)");
