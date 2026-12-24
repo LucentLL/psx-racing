@@ -184,7 +184,7 @@ namespace PSXRacing.EditorTools
             return changed + label.Count + unlabel.Count;
         }
 
-        static void SetPsx16Label(string path, bool on)
+        internal static void SetPsx16Label(string path, bool on)
         {
             var obj = AssetDatabase.LoadMainAssetAtPath(path);
             if (obj == null) return;
