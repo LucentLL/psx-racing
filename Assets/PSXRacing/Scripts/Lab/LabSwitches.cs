@@ -212,7 +212,7 @@ namespace PSXRacing
             {
                 id = "glasssky", group = LabGroup.Cars, name = "CAR GLASS: DAY SKY EDGE TO EDGE", when = LabWhen.Now,
                 look = "By day, from behind the car: the blue sky stands in the whole rear window and a cloud is a pale shape in it. OLD: a dark pane with a small cloud cut out white in the middle. Night is the same in both.",
-                env = new[] { "PSX_GLASSSKY" }, members = new[] { "GlassSky.On" }, def = () => false,
+                env = new[] { "PSX_GLASSSKY" }, members = new[] { "GlassSky.On" },
             });
             Register(new LabRow
             {
