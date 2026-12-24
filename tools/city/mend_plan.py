@@ -5,7 +5,7 @@
 # The seat census (Editor/CityRefSpots.SeatCensus.cs, PSX_FC_MEND=1) writes for every hole in the pavement and every step standing
 # free in the grass the triangles that close it, measured on the finished tiles. This joins the workers' files, takes one of the
 # finds two places share, and packs them. The plan belongs to ONE state of the generator and its plans: measure, write, bake.
-# "MEND" v1, little-endian: char[4], int32 1, int32 n; per piece uint8 kind (0 asphalt, 1 grass), uint8 surface (Surface enum),
+# "MEND" v1, little-endian: char[4], int32 1, int32 n; per piece uint8 kind (0 asphalt, 1 grass, 2 the sidewalk's triangles there are taken away), uint8 surface (Surface enum),
 # int32 x, y, z (mm), uint16 vertices, then int16 dx, dy, dz (mm) each; three a triangle.
 import glob, struct, sys
 
@@ -17,7 +17,7 @@ def main():
         for l in open(f, encoding='utf-8'):
             q = l.rstrip('\n').split('\t')
             if len(q) < 8: continue
-            n0 += 1; kind = 0 if q[1] == 'H' else 1; x, y, z = (float(v) for v in q[3:6]); v = [tuple(int(c) for c in t.split(',')) for t in q[7].split()]
+            n0 += 1; kind = 0 if q[1] == 'H' else 2 if q[1] == 'R' else 1; x, y, z = (float(v) for v in q[3:6]); v = [tuple(int(c) for c in t.split(',')) for t in q[7].split()]
             cells = {(kind, round((x + a / 1000) / .3), round((z + c / 1000) / .3)) for a, b, c in v}
             if sum(c in seen for c in cells) >= 0.6 * len(cells): continue
             for c in cells: seen[c] = 1
