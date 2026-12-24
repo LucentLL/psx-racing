@@ -12,7 +12,7 @@ namespace PSXRacing
     /// slant and its radius as drawn; the one-mesh far level's own wheels where that is shown) over the road straight
     /// under it, the car's tilt against the road's own plane, and the spin left in its body. A wheel whose height over the
     /// road changes by more than <see cref="JumpM"/> from one frame to the next is a JUMP.
-    /// Run by Editor/TrafficWheelCheck and by a built game (-perftour "stage=X&amp;field=1&amp;trafwheels=1").
+    /// Run by Editor/TrafficWheelCheck and by a built game (-perftour "stage=X&amp;field=1&amp;trafwheels=1"; the free city's own traffic is measured on the tour's way through it).
     /// </summary>
     public sealed class TrafficWheelProbe
     {
@@ -27,6 +27,7 @@ namespace PSXRacing
             public LODGroup lod; public float[] gap = new float[4]; public bool have, wasFar; public float lastT, nextRow; public Rigidbody rb; public string name;
         }
         readonly Dictionary<int, Track> tracks = new Dictionary<int, Track>();
+        readonly List<Transform> cityCars = new List<Transform>(); readonly Dictionary<Transform, int> cityId = new Dictionary<Transform, int>();
         readonly StringBuilder rows = new StringBuilder(1 << 20), jumps = new StringBuilder(1 << 16);
         /// <summary>Per band: each wheel's height over the road (m, + in the air), the tilt against the road (deg), jumps, frames.</summary>
         public readonly List<float>[] Gap = new List<float>[5], Tilt = new List<float>[5];
@@ -51,16 +52,25 @@ namespace PSXRacing
         /// <summary>Once a frame, from LateUpdate (the bodies are drawn where they are then).</summary>
         public void Frame()
         {
-            var ts = TrafficSystem.Instance; var cam = Camera.main;
-            if (ts == null || cam == null) return;
+            var ts = TrafficSystem.Instance; var ct = City.CityTraffic.Instance; var cam = Camera.main;
+            if ((ts == null && ct == null) || cam == null) return;
+            cityCars.Clear(); if (ct != null) ct.DrivenCars(cityCars);
             Frames++;
             Vector3 eye = cam.transform.position;
-            for (int j = 0; j < ts.PoolCount; j++)
+            int pool = ts != null ? ts.PoolCount : 0;
+            for (int q = 0; q < pool + cityCars.Count; q++)
             {
-                if (!ts.PoolDriven(j)) { if (tracks.TryGetValue(j, out var gone)) gone.have = false; continue; }
+                // a race's traffic by its place in the pool, the free city's by the order they are first seen in
+                int j = q; Transform car;
+                if (q < pool)
+                {
+                    if (!ts.PoolDriven(j)) { if (tracks.TryGetValue(j, out var gone)) gone.have = false; continue; }
+                    car = ts.PoolCar(j);
+                }
+                else { car = cityCars[q - pool]; if (!cityId.TryGetValue(car, out j)) cityId[car] = j = 10000 + cityId.Count; }
                 if (!tracks.TryGetValue(j, out var k))
                 {
-                    k = new Track { root = ts.PoolCar(j), name = ts.PoolCar(j).name.Replace("Traffic_", "") + "#" + j };
+                    k = new Track { root = car, name = car.name.Replace("Traffic_", "") + "#" + j };
                     k.rb = k.root.GetComponent<Rigidbody>(); k.shell = k.root.Find("Shell");
                     if (k.shell == null) continue;
                     k.lod = k.shell.GetComponent<LODGroup>();

@@ -93,6 +93,14 @@ namespace PSXRacing
 
         // (2026-12-23) &trafwheels=1: every traffic car's tyres against the road under them, by distance (TrafficWheelProbe)
         TrafficWheelProbe twProbe;
+        /// <summary>...and the free city's traffic, from the moment the city is up until the tour leaves it.</summary>
+        System.Collections.IEnumerator RoamWheels()
+        {
+            var p = new TrafficWheelProbe();
+            while (City.CityTraffic.Instance != null && RaceHandoff.FreeRoam) { p.Frame(); yield return null; }
+            Post("freeroam_wheels.csv", p.Rows); Post("freeroam_wheeljumps.csv", p.JumpRows);
+            Say("TRAFFIC WHEELS free city: " + p.Summary().Replace("\n", " | "));
+        }
         void FieldBegin(string id, TrackPath path)
         {
             Ab6Begin();

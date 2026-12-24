@@ -312,6 +312,7 @@ namespace PSXRacing
             env.AppendLine("save " + saveCost);
             Post("env.txt", env.ToString());
             Say("free roam up: " + env.ToString().Replace("\n", " | "));
+            if (ShotLink.Query(Request() ?? "", "trafwheels") == "1") StartCoroutine(RoamWheels());
             // (STARTSIDE 12-22) &spawnpic=1: where free roam puts the player, untouched, once the city round it is up
             if (spawnFirst || ShotLink.Query(Request() ?? "", "spawnpic") == "1") { yield return SpawnPicture(mode); routesArg = ""; }
             if (spawnFirst && !string.IsNullOrEmpty(stageArg)) yield return StageTour(hour, weather);
