@@ -1,4 +1,4 @@
-# Is it a parking deck? Each mapped deck outside the freeway loop looked at on the NC OneMap overhead photo (Orthoimagery_Latest, 2026-12-24,
+# Is it a parking deck? Each mapped deck looked at on the NC OneMap overhead photo (Orthoimagery_Latest, 2026-12-24,
 # decks2-1224): cars, stall lines, ramps or light poles on an open top = deck; data = not to be seen (the photo is older than the building),
 # but its levels or a driveway into it are mapped; no = left as it was. Read by tools/city/deck_fronts.py. No picture is kept here.
 id	verdict	note
@@ -264,3 +264,31 @@ w1516637435	deck
 w1516637470	deck	
 w1545468479	data	building site on the photo, levels or a driveway mapped
 w1558950205	deck	
+w1024112219	deck	inside the loop
+w1247469461	deck	inside the loop
+w94405123	deck	inside the loop
+w1409110310	no	a stepped white roof, no stalls, no ramps
+w1372094547	data	a building site on the photo; its height is mapped
+w714615388	deck	inside the loop
+w1046738977	deck	inside the loop
+w1047699853	deck	inside the loop
+w1181165685	deck	inside the loop
+w1350996122	deck	inside the loop
+w90480715	deck	inside the loop
+w500997294	deck	inside the loop
+w1024112224	deck	inside the loop
+r16072107	deck	an open round ramp
+w120627540	no	an office roof with its plant; the round ramp beside it is its own outline
+w985188331	deck	inside the loop
+w695677599	deck	inside the loop
+w695677598	no	a tower between two low decks
+w695677601	deck	inside the loop
+r16059605	deck	inside the loop
+w394430321	deck	half its top is another building's plant
+r16050776	deck	an open round ramp
+w1309950405	no	a cleared site; nothing else in the data says deck
+w120628264	deck	inside the loop
+w502755123	deck	a garden on the deck's top
+w313204070	deck	inside the loop
+w322278003	deck	inside the loop
+w835882584	deck	inside the loop

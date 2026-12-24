@@ -22,14 +22,17 @@ namespace PSXRacing.City
     //     StairClearM of the lap;
     //   * wheel stops at the stalls' heads, drain risers at the spine, the
     //     clearance bar of a concrete deck.
-    //  The pack's models are placements of the street-prop kit (kinds
-    //  DeckLight on): without the kit staged none is drawn.
+    //  The pieces are placements of the street-prop kit (kinds DeckLight on):
+    //  without the kit staged in the player none is drawn.
     // ======================================================================
     public static partial class CityMeshes
     {
         const byte DkFloor = 4, DkCeil = 5, DkColumn = 6, DkWall = 7, DkTube = 8, DkMetal = 9, DkHazard = 10, DkSign = 11;
         const float StairClearM = 3.4f;
 
+        /// <summary>The kit's pieces go into the tiles whether the kit is staged in this project or not (tools/deck-kit.ps1 may run after the bake: a
+        /// placement without its model is not drawn). "0": the tubes as plain boxes of the tile, no other piece.</summary>
+        static readonly bool DkPieces = DfEnv("PSX_CITY_DECKPIECES", true);
         /// <summary>The slot DeckFloor's bucket while a drivable deck is drawn with the kit, else null.</summary>
         static Bucket dkBk;
         /// <summary>The run being laid: 0 the low turning bay, 1 bay A, 2 bay B, 3 the high turning bay; and its storey.</summary>
@@ -51,20 +54,45 @@ namespace PSXRacing.City
             var bk = dkBk; var d = dkD;
             while (bk.fac.Count < bk.v.Count) bk.fac.Add(default);
             while (bk.col.Count < bk.v.Count) bk.col.Add(default);
+            for (int i = v0; i < bk.v.Count; i++) DkStampOne(i, kind, lo, hi);
+        }
+        static void DkStampOne(int i, byte kind, float lo, float hi)
+        {
+            var bk = dkBk; var d = dkD;
             // (the open floor is the last storey: a bay's and the high turn's stand one lower than the low turn's)
             int levels = dkRun == 0 ? d.levels : d.levels - 1;
-            var tint = new Color32((byte)Mathf.RoundToInt((CityDecks.FloorM - 2.5f) / 1.5f * 255f), (byte)levels, (byte)(dfHash >> 9 & 255u), kind);
-            float ang = Mathf.Atan2(d.U.y, d.U.x);
-            for (int i = v0; i < bk.v.Count; i++)
+            var p = bk.v[i];
+            var rel = new Vector2(p.x + gfTm.origin.x, p.z + gfTm.origin.z) - d.c;
+            float x = Vector2.Dot(rel, d.U), z = Vector2.Dot(rel, d.V);
+            float st = kind == DkFloor ? dkK + 0.004f : (p.y - d.y0 - DkBase(dkRun, x)) / CityDecks.FloorM;
+            bk.uv[i] = new Vector2(x, z);
+            bk.fac[i] = new Vector4(Mathf.Clamp(st, lo, hi), d.hu, d.hv, Mathf.Atan2(d.U.y, d.U.x));
+            bk.col[i] = new Color32((byte)Mathf.RoundToInt((CityDecks.FloorM - 2.5f) / 1.5f * 255f), (byte)levels, (byte)(dfHash >> 9 & 255u), kind);
+        }
+
+        /// <summary>The faces the road slab's pass hung under the decks' floors after they were laid (CityMeshes.RoadSlab.cs), told where they are.</summary>
+        static void DkFinish(TileMeshes tm)
+        {
+            var bk = buckets[(int)Slot.DeckFloor];
+            if (bk.v.Count == 0) return;
+            gfTm = tm; dkBk = bk;
+            while (bk.fac.Count < bk.v.Count) bk.fac.Add(default);
+            while (bk.col.Count < bk.v.Count) bk.col.Add(default);
+            CityDecks.Deck last = null;
+            for (int i = 0; i < bk.v.Count; i++)
             {
-                var p = bk.v[i];
-                var rel = new Vector2(p.x + gfTm.origin.x, p.z + gfTm.origin.z) - d.c;
-                float x = Vector2.Dot(rel, d.U), z = Vector2.Dot(rel, d.V);
-                float st = kind == DkFloor ? dkK + 0.004f : (p.y - d.y0 - DkBase(dkRun, x)) / CityDecks.FloorM;
-                bk.uv[i] = new Vector2(x, z);
-                bk.fac[i] = new Vector4(Mathf.Clamp(st, lo, hi), d.hu, d.hv, ang);
-                bk.col[i] = tint;
+                if (bk.fac[i].y > 0f) continue;
+                var p = new Vector2(bk.v[i].x + tm.origin.x, bk.v[i].z + tm.origin.z);
+                bool In(CityDecks.Deck d) { var r = p - d.c; return Mathf.Abs(Vector2.Dot(r, d.U)) < d.hu + 1f && Mathf.Abs(Vector2.Dot(r, d.V)) < d.hv + 1f; }
+                if (last == null || !In(last)) { last = null; foreach (var d in CityDecks.All) if (d.ok && In(d)) { last = d; break; } }
+                if (last == null) continue;
+                dkD = last; dfHash = FacadeHash(last.c + new Vector2(-4.4f, 9.1f));
+                float x = Vector2.Dot(p - last.c, last.U), z = Vector2.Dot(p - last.c, last.V);
+                int run = x < last.x0 ? 0 : x > last.x1 ? 3 : z < 0f ? 1 : 2;
+                DkAt(run, 0); DkAt(run, Mathf.Clamp(Mathf.FloorToInt((bk.v[i].y - last.y0 - DkBase(run, x)) / CityDecks.FloorM + 0.25f), 0, last.levels - 1));
+                DkStampOne(i, DkFloor, float.NegativeInfinity, float.PositiveInfinity);
             }
+            dkBk = null;
         }
 
         static void DkBox(TileMeshes tm, float xa, float xb, float za, float zb, float y0a, float y1a, float y0b, float y1b, byte kind, int faces, float lo = float.NegativeInfinity, float hi = float.PositiveInfinity)
@@ -91,7 +119,7 @@ namespace PSXRacing.City
             float h = DrHash(b * 1.7f + m * 31f, storey * 13f + seed * 911f);
             const float L = 0.61f, W = 0.09f, D = 0.10f;
             byte kind = h < 0.09f ? CityPropKit.DeckLightDead : CityPropKit.DeckLight;
-            if (CityPropKit.Has(kind)) { CityPropKit.Piece(tm.props, kind, DP(d, x, ceil, z, tm), d.V, 0f, 0, true); return; }
+            if (DkPieces) { CityPropKit.Piece(tm.props, kind, DP(d, x, ceil, z, tm), d.V, 0f, 0, true); return; }
             bool nc = Bucket.NoCollide; Bucket.NoCollide = true;
             float ya = ceil - slope * L, yb = ceil + slope * L;
             DkBox(tm, x - L, x + L, z - W, z + W, ya - D, ya, yb - D, yb, DkMetal, 1 | 2 | 4 | 8 | 32);
@@ -150,7 +178,7 @@ namespace PSXRacing.City
                     }
             Bucket.NoCollide = nc;
             // ---- wheel stops at the stalls' heads
-            if (CityPropKit.Has(CityPropKit.DeckStop))
+            if (DkPieces)
                 for (int k = 0; k < top; k++)
                     for (int s = -1; s <= 1; s += 2)
                         for (float x = StallStart(-hu + 0.8f, x0 + 1.5f) + StallW * 0.5f; x <= x1 - 1.5f; x += StallW)
@@ -164,7 +192,7 @@ namespace PSXRacing.City
                             }
                         }
             // ---- a drain riser at every second pilaster of the spine
-            if (CityPropKit.Has(CityPropKit.DeckRiser))
+            if (DkPieces)
                 for (int k = 0; k < top - 1; k++)
                     for (int s = -1; s <= 1; s += 2)
                     {
@@ -205,10 +233,10 @@ namespace PSXRacing.City
                 DkBox(tm, xa + (k == top ? 0.02f : 0f), xb, za + (k == top && sz < 0f ? 0.02f : 0f), zb - (k == top && sz > 0f ? 0.02f : 0f), foot, c, foot, c, DkWall, faces, k + 0.01f, k + 0.99f);
                 // its door in the wall towards the aisle, the sign over it, the cabinet beside it
                 float zd = zi + sz * 1.6f, fy = k == 0 ? CityDecks.GroundBayLocal(d, xb + 0.3f, zd) : f;
-                if (CityPropKit.Has(CityPropKit.DeckDoor)) CityPropKit.Piece(tm.props, CityPropKit.DeckDoor, DP(d, xb + 0.01f, fy, zd, tm), d.U, 0f, 0, true);
+                if (DkPieces) CityPropKit.Piece(tm.props, CityPropKit.DeckDoor, DP(d, xb + 0.01f, fy, zd, tm), d.U, 0f, 0, true);
                 else { bool nc = Bucket.NoCollide; Bucket.NoCollide = true; DkBox(tm, xb, xb + 0.02f, zd - 0.48f, zd + 0.48f, fy + 0.02f, fy + 2.12f, fy + 0.02f, fy + 2.12f, DkMetal, 8, k + 0.01f, k + 0.99f); Bucket.NoCollide = nc; }
-                if (CityPropKit.Has(CityPropKit.DeckExit)) CityPropKit.Piece(tm.props, CityPropKit.DeckExit, DP(d, xb + 0.01f, fy + 2.24f, zd, tm), d.U, 0f, 0, true);
-                if (CityPropKit.Has(CityPropKit.DeckCabinet)) CityPropKit.Piece(tm.props, CityPropKit.DeckCabinet, DP(d, xb + 0.01f, fy + 0.95f, zd + sz * 1.45f, tm), d.U, 0f, 0, true);
+                if (DkPieces) CityPropKit.Piece(tm.props, CityPropKit.DeckExit, DP(d, xb + 0.01f, fy + 2.24f, zd, tm), d.U, 0f, 0, true);
+                if (DkPieces) CityPropKit.Piece(tm.props, CityPropKit.DeckCabinet, DP(d, xb + 0.01f, fy + 0.95f, zd + sz * 1.45f, tm), d.U, 0f, 0, true);
             }
         }
 

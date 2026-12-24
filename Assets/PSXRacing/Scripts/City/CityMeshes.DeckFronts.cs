@@ -171,7 +171,7 @@ namespace PSXRacing.City
 
         // the fronts' three families (the photographs of Charlotte's decks): precast panels, poured concrete, brick with precast bands
         const int DfPrecast = 0, DfPoured = 1, DfBrick = 2;
-        static int dfType; static bool dfPiers;
+        static int dfType; static bool dfPiers, dfCornerA;
         static Vector3 dfStone; static Color32 dfBrickTint; static int dfBrickKind;
         static float DfDrop => dfType == DfPoured ? DeckSlabM : 0.50f;       // how far a spandrel hangs under its floor
 
@@ -233,6 +233,8 @@ namespace PSXRacing.City
                     if (len < 0.05f) continue;
                     gfA = a; gfD = (c - a) / len; gfN = new Vector2(gfD.y, -gfD.x); gfLen = len;
                     bool convexB = CornerKind(a, c, poly[(i + 2) % n0]) == 1;
+                    // (the wall before this one lays the corner's sill, soffit and cap)
+                    dfCornerA = CornerKind(poly[(i + n0 - 1) % n0], a, c) == 1 && Vector2.Distance(poly[(i + n0 - 1) % n0], a) >= 1.6f;
                     DfWall(y0, top, convexB, i == doorWall, doorAt);
                 }
                 DfRoof(poly, b);
@@ -312,8 +314,9 @@ namespace PSXRacing.City
                 GfFlat(s0, e1, DfProud, DfProud + 0.03f, yb - cap, false);
                 if (endB) GfSide(e1, DfProud + 0.03f, 0f, yb - cap, yb, 1);
             }
-            if (sill) GfFlat(s0, e1, brick ? DfProud + 0.03f : DfProud, -DfVoidIn, yb, true);
-            if (under) { Bucket.NoCollide = true; GfFlat(s0, e1, DfProud, -DfVoidIn, ya, false); Bucket.NoCollide = false; }
+            float a1 = dfCornerA && s0 < 0.01f ? DfVoidIn : s0;
+            if (sill) GfFlat(a1, e1, brick ? DfProud + 0.03f : DfProud, -DfVoidIn, yb, true);
+            if (under) { Bucket.NoCollide = true; GfFlat(a1, e1, DfProud, -DfVoidIn, ya, false); Bucket.NoCollide = false; }
         }
 
         static void DfWall(float y0, float top, bool convexB, bool wantDoor, float doorAt)
@@ -350,20 +353,18 @@ namespace PSXRacing.City
             // the columns, and on some decks piers standing before the bands
             int nc = Mathf.Max(1, Mathf.RoundToInt(len / DeckColPitchM));
             float cw = len / nc;
-            for (int k = 0; k <= nc; k++)
+            for (int k = 0; k <= nc + 2; k++)
             {
-                float cs = k * cw;
+                if (k > nc && !door) break;
+                float cs = k == nc + 1 ? d0 - DeckColW * 0.5f : k == nc + 2 ? d1 + DeckColW * 0.5f : k * cw;     // (the last two: the entrance's own)
                 float s0 = Mathf.Max(0f, cs - DeckColW * 0.5f), s1 = Mathf.Min(len, cs + DeckColW * 0.5f);
-                if (door && s1 > d0 - 0.3f && s0 < d1 + 0.3f)
-                {
-                    if (cs < dm) { s1 = d0; s0 = d0 - DeckColW; } else { s0 = d1; s1 = d1 + DeckColW; }
-                    if (s0 < 0f || s1 > len) continue;
-                }
+                if (door && k <= nc && s1 > d0 - DeckColW - 0.3f && s0 < d1 + DeckColW + 0.3f) continue;
+                bool first = s0 < 0.01f, last = s1 > len - 0.01f;
                 GfStone(dfStone * 0.92f);
                 GfFront(s0, s1, 0f, y0, dfRoofY);
-                if (k > 0) GfSide(s0, 0f, -vin, y0, dfRoofY, -1);
-                if (k < nc) GfSide(s1, 0f, -vin, y0, dfRoofY, 1);
-                if (dfPiers && k > 0 && k < nc) { GfStone(dfStone); GfBox(s0, s1, DfProud, DfProud + 0.22f, y0, top + 0.10f, 1 | 4 | 8 | 16); }
+                if (!first) GfSide(s0, 0f, -vin, y0, dfRoofY, -1);
+                if (!last) GfSide(s1, 0f, -vin, y0, dfRoofY, 1);
+                if (dfPiers && !first && !last) { GfStone(dfStone); GfBox(s0, s1, DfProud, DfProud + 0.22f, y0, top + 0.10f, 1 | 4 | 8 | 16); }
             }
             // the bands
             for (int k = 0; k <= dfLevels; k++)
@@ -378,8 +379,15 @@ namespace PSXRacing.City
             // the top's parapet: its back and its cap
             GfStone(dfStone * 0.95f);
             GfFront(0f, len, -DfWallT, dfRoofY, top, true);
-            GfFlat(0f, convexB ? len + DfProud : len, dfType == DfBrick ? DfProud + 0.03f : DfProud, -DfWallT, top, true);
-            if (door) DfMouth(d0, d1, dm, head);
+            GfFlat(dfCornerA ? DfWallT : 0f, convexB ? len + DfProud : len, dfType == DfBrick ? DfProud + 0.03f : DfProud, -DfWallT, top, true);
+            if (door)
+            {
+                // the ground band's ends at the entrance
+                float yb = Mathf.Min(GfDeckSill(len) + DeckParapetM, dfFloor + dfLh - DfDrop - 0.5f);
+                GfStone(dfType == DfBrick ? DfBrickStone : dfStone);
+                GfSide(d0, DfProud, 0f, y0, yb, 1); GfSide(d1, DfProud, 0f, y0, yb, -1);
+                DfMouth(d0, d1, dm, head);
+            }
         }
 
         /// <summary>The entrance: two lanes into the room behind them, bollards at the jambs, the clearance bar, a tube's light, the blade sign.</summary>
@@ -388,10 +396,20 @@ namespace PSXRacing.City
             float gy = GfFloorAt(dm, 1.0f) - 0.02f;
             float deep = 6.0f;
             while (deep > 1.0f && !(GfInside(dm, -deep - 0.3f) && GfInside(d0 + 0.3f, -deep - 0.3f) && GfInside(d1 - 0.3f, -deep - 0.3f))) deep -= 1.0f;
-            DfFlat(d0, d1, 0f, -deep, gy, true, DrInside);
+            // (its floor rises with the ground under the deck, or the lawn comes up through it)
+            float yb = gy;
+            for (float o = 0.5f; o <= deep; o += 0.5f)
+                for (int q = 0; q < 3; q++) { var p = GW(q == 0 ? d0 : q == 1 ? dm : d1, -o); yb = Mathf.Max(yb, gy + (CityElevation.GroundY(gfMap, p.x, p.y) + 0.07f - gy) * deep / o); }
+            yb = Mathf.Min(yb, gy + 0.14f * deep, yHead - 2.1f); yb = Mathf.Max(yb, gy);
+            {
+                int v0 = DfBk.v.Count; var z = Vector2.zero;
+                DfBk.Up(GP(d0, 0f, gy), GP(d1, 0f, gy), GP(d1, -deep, yb), GP(d0, -deep, yb), z, z, z, z);
+                DfStamp(v0, DrInside);
+            }
+            DfApron(d0, d1, gy);
             // (its sides and its back are the deck itself: the eye goes on through them)
-            DfSide(d0, 0f, -deep, gfY0, yHead, 1, DrRoom);
-            DfSide(d1, 0f, -deep, gfY0, yHead, -1, DrRoom);
+            DfSide(d0, -DfVoidIn, -deep, gfY0, yHead, 1, DrRoom);
+            DfSide(d1, -DfVoidIn, -deep, gfY0, yHead, -1, DrRoom);
             DfFront(d0, d1, -deep, gfY0, yHead, DrRoom);
             Bucket.NoCollide = true;
             DfFlat(d0, d1, -DfVoidIn, -deep, yHead, false, DrInside);
@@ -410,6 +428,40 @@ namespace PSXRacing.City
             gfTm.lamps.Add(new Lamp { foot = new Vector3(lampAt.x, gy, lampAt.z), head = lampAt, height = yHead - 0.08f - gy, kind = LampDeck, breakaway = true });
             GfBlade(d1 + DeckColW * 0.5f + 0.2f, gy + 3.4f, "PARK", DarkRed, true);
             DeckKitStats.mouths++;
+        }
+
+        /// <summary>A lawn before the entrance: a concrete drive over it to the first pavement straight ahead (a walk, a lot, the street), if there is one near.</summary>
+        static void DfApron(float d0, float d1, float gy)
+        {
+            const float Far = 16f, Step = 1f;
+            float to = -1f, dm = (d0 + d1) * 0.5f, lim = gfOff > 0f ? Mathf.Min(gfOff, Far) : Far;
+            for (float o = 0.4f; o <= lim; o += 0.4f)
+            {
+                int n = 0; bool clear = true;
+                for (int q = 0; q < 3; q++)
+                {
+                    var p = GW(q == 0 ? d0 + 1f : q == 1 ? dm : d1 - 1f, o);
+                    if (PavedAt(gfMap, p.x, p.y) || SurveyPavedAt(gfMap, p, 0f)) n++;
+                    clear &= gfMap.FootprintClear(p, 0.05f);
+                }
+                if (!clear) return;
+                if (n >= 2) { to = o; break; }
+            }
+            if (to < 0f && lim < Far) to = lim;
+            if (to < 1f) return;
+            float Y(float o) { float y = -1e9f; for (int q = 0; q < 3; q++) { var p = GW(q == 0 ? d0 : q == 1 ? dm : d1, o); y = Mathf.Max(y, CityElevation.GroundY(gfMap, p.x, p.y)); } return y + 0.05f; }
+            gfDarkUv = false; GfStone(new Vector3(0.62f, 0.61f, 0.58f));
+            int k = Mathf.Max(1, Mathf.CeilToInt(to / Step)); float ya = Mathf.Max(gy, Y(0f)), oa = 0f;
+            for (int i = 1; i <= k; i++)
+            {
+                float o = to * i / k, y = Y(o);
+                // (never a kink a car would jump at)
+                y = Mathf.Clamp(y, ya - 0.18f * (o - oa), ya + 0.18f * (o - oa)); y = Mathf.Max(y, Y(o));
+                Vector3 a = GP(d0, oa, ya), b = GP(d1, oa, ya), c = GP(d1, o, y), d = GP(d0, o, y);
+                GfUv(d0, d1, oa, o, out float u0, out float u1, out float w0, out float w1);
+                GfBk.Up(a, b, c, d, new Vector2(u0, w0), new Vector2(u1, w0), new Vector2(u1, w1), new Vector2(u0, w1));
+                oa = o; ya = y;
+            }
         }
 
         /// <summary>The open top: the floor with its stalls, the ramp's wall, the poles (where PSX/DeckRoom lights them), a stair tower, parked cars.</summary>

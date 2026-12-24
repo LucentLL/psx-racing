@@ -2595,6 +2595,7 @@ namespace PSXRacing.City
             yield return 0;
             stepItem = 1;
             if (OnePaveOn) OnePaveGrain();   // (ROADS-1220) the plain asphalt's texels square (CityMeshes.OnePave.cs)
+            if (DeckKitOn) DkFinish(tm);   // (the road slab's own faces under a deck's floors: their place in the plan)
             tm.roads = MeshFrom("roads", RoadAndStructureSlots, out var roadSlots, false);
             tm.roadSlots = roadSlots;
             if (tm.tap != null) tm.tap.slotBase = tapSlotBase;
@@ -2749,7 +2750,9 @@ namespace PSXRacing.City
                 // the facade atlas's tint + column (Uptown B1); every other
                 // slot's material never reads the colour
                 var cols = meshCol; cols.Clear(); if (cols.Capacity < totalV) cols.Capacity = totalV;
-                var white = new Color32(128, 128, 128, 0);
+                // (the roads' mesh has colours only where a drivable deck stands (DeckFloor): its other slots keep what a mesh without
+                // colours reads, white and opaque - PSX/Lit takes a road's vertex colour with alpha under a half for its strip number)
+                var white = wanted == RoadAndStructureSlots ? new Color32(255, 255, 255, 255) : new Color32(128, 128, 128, 0);
                 foreach (var s in used)
                 {
                     var bk = buckets[(int)s];

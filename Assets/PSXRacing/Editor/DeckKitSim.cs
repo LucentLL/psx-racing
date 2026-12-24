@@ -116,7 +116,7 @@ namespace PSXRacing.EditorTools
                                 for (int s = 0; s < m.subMeshCount; s++)
                                 {
                                     var ix = m.GetTriangles(s); if (ix.Length == 0) continue;
-                                    string slot = f.Name == "buildings" && tm.buildingSlots != null && s < tm.buildingSlots.Length ? tm.buildingSlots[s].ToString() : f.Name == "roads" && tm.roadSlots != null && s < tm.roadSlots.Length && tm.roadSlots[s] == CityMeshes.Slot.DeckFloor ? "DeckFloor" : f.Name;
+                                    string slot = f.Name == "buildings" && tm.buildingSlots != null && s < tm.buildingSlots.Length ? tm.buildingSlots[s].ToString() : f.Name == "roads" && tm.roadSlots != null && s < tm.roadSlots.Length && tm.roadSlots[s] == CityMeshes.Slot.DeckFloor ? "DeckFloor" : f.Name == "ground" && tm.groundSlots != null && s < tm.groundSlots.Length && tm.groundSlots[s] != CityMeshes.Slot.Ground ? "ground" + tm.groundSlots[s] : f.Name;
                                     draws++; all += ix.Length / 3; if (f.Name == "buildings") bld += ix.Length / 3; if (slot == "DeckRoom") room += ix.Length / 3;
                                     var at = new Dictionary<int, int>(); var list = new List<int>(); foreach (int i in ix) if (!at.ContainsKey(i)) { at[i] = list.Count; list.Add(i); }
                                     w.Write(slot); w.Write(list.Count); w.Write(ix.Length);

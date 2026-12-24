@@ -275,7 +275,7 @@ namespace PSXRacing.City
                     if (err < bestErr) { bestErr = err; best = (byte)(CityProps.Tower0 + k); bestScale = new Vector3(sx, sy, sz); }
                 }
                 if (best == 0) continue;
-                bool gone = f.feetH0 > 0f;
+                bool gone = f.feetH0 > 0f || f.deck > 0;   // (a parking deck is never an office tower's model, its ground stays: CityMeshes.DfApply)
                 if (gone) f.propGround = best; else f.propKind = best;
                 var b = new B
                 {
