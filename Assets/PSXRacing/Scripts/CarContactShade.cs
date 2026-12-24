@@ -25,7 +25,7 @@ namespace PSXRacing
     [DefaultExecutionOrder(1450)]   // after the cars are posed, the chase (0) and the cockpit (1000) cameras
     public class CarContactShade : MonoBehaviour
     {
-        public const bool GroundDefault = false;
+        public const bool GroundDefault = true;
         public const string GroundEnv = "PSX_CONTACT_GROUND";
         public static bool Ground = Start0();
         static bool Start0() { string e = System.Environment.GetEnvironmentVariable(GroundEnv); return string.IsNullOrEmpty(e) ? GroundDefault : e != "0"; }
