@@ -13,7 +13,7 @@ namespace PSXRacing
     /// mirrors (OnBeginCamera / OnEndCamera), a wreck's cabin by distance (DamageCabin.ForCamera), the forest's far
     /// cards (MeshForest), the cheap water (WaterLook). Each mirror is submitted before the next: those are globals.
     ///
-    /// LAB row "mirrordirect" (PSX_MIRRORDIRECT): live. Off, nothing here runs.
+    /// LAB row "mirrorsdirect" (PSX_MIRRORDIRECT): live. Off, nothing here runs.
     /// </summary>
     public partial class CockpitInterior
     {

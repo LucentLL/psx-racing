@@ -362,7 +362,7 @@ namespace PSXRacing
             if (!PictureClock.Stopped) pausedSet = false;
             else if (!pausedSet && drawn >= 6) { pausedSet = true; next = 0; n = 6; }
             if (n <= 0) return;
-            // (perf-1221, LAB "refldirect") drawn in the view's own render instead: CarReflections.Direct.cs
+            // (perf-1221, LAB "facesdirect") drawn in the view's own render instead: CarReflections.Direct.cs
             if (DirectOk && view != null) { QueueDirect(ch.targetCar.transform, view, n); return; }
             RenderAround(ch.targetCar.transform, view, n);
         }

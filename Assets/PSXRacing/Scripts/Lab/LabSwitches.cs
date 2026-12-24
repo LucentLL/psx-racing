@@ -190,8 +190,10 @@ namespace PSXRacing
             // perf-1221 (12-21; CarReflections.Direct.cs): the panorama's faces without a camera each
             Register(new LabRow
             {
-                id = "refldirect", group = LabGroup.Cars, name = "REFLECTIONS: FAST FACES", when = LabWhen.Now,
-                look = "The world in the paint and the windows must look the same; the game spends less time drawing it (most at CAR REFLECT 60 FPS and FULL).",
+                // (its key was "refldirect" up to PC138; a new one, so that a saved ON is not taken over: one of the suspects in the
+                // graphics-card hangs of 12-23, which came with it on)
+                id = "facesdirect", group = LabGroup.Cars, name = "REFLECTIONS: FAST FACES", when = LabWhen.Now,
+                look = "The world in the paint and the windows must look the same; the game spends less time drawing it (most at CAR REFLECT 60 FPS and FULL). OFF since the freezes of December 23, until their cause is known.",
                 env = new[] { "PSX_REFLDIRECT" }, members = new[] { "CarReflections.Direct" }, def = () => false,
             });
             // rearglass-1223 (owner 12-23: "Reflections on rear windshield only seem to show on the center")
@@ -223,8 +225,9 @@ namespace PSXRacing
             });
             Register(new LabRow
             {
-                id = "mirrordirect", group = LabGroup.Cars, name = "MIRRORS: FAST", when = LabWhen.Now,
-                look = "Cockpit: the rear-view and door mirrors must look the same; the game spends less time drawing them (most with the mirrors at 60 FPS).",
+                // (its key was "mirrordirect" up to PC138; the same reason as FAST FACES: it draws the same way)
+                id = "mirrorsdirect", group = LabGroup.Cars, name = "MIRRORS: FAST", when = LabWhen.Now,
+                look = "Cockpit: the rear-view and door mirrors must look the same; the game spends less time drawing them (most with the mirrors at 60 FPS). OFF since the freezes of December 23, until their cause is known.",
                 env = new[] { "PSX_MIRRORDIRECT" }, members = new[] { "CockpitInterior.MirrorsDirect" }, def = () => false,
             });
             Register(new LabRow

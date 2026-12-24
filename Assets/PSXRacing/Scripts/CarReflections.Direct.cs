@@ -23,7 +23,7 @@ namespace PSXRacing
     /// forest sent every species' far cards to every face; a face takes the species that stand in its own frustum,
     /// the down face none (it sees the road within 1.6 m of the car's middle).
     ///
-    /// LAB row "refldirect" (PSX_REFLDIRECT): live, both ways, in one drive. An exception in the hook puts the old
+    /// LAB row "facesdirect" (PSX_REFLDIRECT): live, both ways, in one drive. An exception in the hook puts the old
     /// path back for good and says so in the log.
     /// </summary>
     public partial class CarReflections

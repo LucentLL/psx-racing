@@ -1361,7 +1361,7 @@ namespace PSXRacing
                 bool due = ViewRatePrefs.Auto(ViewRatePrefs.View.RearMirror)
                     ? Time.frameCount % MirrorEvery == 0
                     : ViewRatePrefs.Due(ViewRatePrefs.View.RearMirror);
-                // (perf-1221, LAB "mirrordirect") drawn in the driver's own render instead: CockpitInterior.Mirrors.cs
+                // (perf-1221, LAB "mirrorsdirect") drawn in the driver's own render instead: CockpitInterior.Mirrors.cs
                 rearDue = due && MirrorsDirect;
                 mirrorCam.enabled = due && !MirrorsDirect;
             }
