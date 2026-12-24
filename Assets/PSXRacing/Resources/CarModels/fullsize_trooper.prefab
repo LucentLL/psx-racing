@@ -52,9 +52,10 @@ MonoBehaviour:
   - {fileID: 2100000, guid: 2822d2a685320334ebd118195ab8016e, type: 2}
   skinNames:
   - fullsize_trooper_512x256
+  farMesh: {fileID: -2432090755550338912, guid: da943f2888ec4fd449d9469b0333ac8a, type: 3}
   wheelMaterial: {fileID: 0}
   skinColors:
-  - {r: 0.47130096, g: 0.48237655, b: 0.4905813, a: 1}
+  - {r: 0.4711582, g: 0.48224324, b: 0.49046853, a: 1}
   bodyYaw: 180
   bodyYOffset: -0.024079999
   bodyZOffset: 0
