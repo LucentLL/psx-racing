@@ -71,12 +71,15 @@ namespace PSXRacing
             if (Mathf.Abs(nL.y) < 0.6f) { k.d.y *= 0.35f; k.d = k.d.normalized; }
             Vector3 up = Mathf.Abs(k.d.y) < 0.8f ? Vector3.up : Vector3.forward;
             Vector3 U = Vector3.Cross(up, k.d).normalized, V = Vector3.Cross(k.d, U);
-            float a = 0f, b = 0f;
+            // the middle of the patch and its half width: three points at one end and one at the other are as wide as two and two
+            float u0 = 0f, u1 = 0f, v0 = 0f, v1 = 0f;
             for (int i = 0; i < n; i++)
             {
-                a = Mathf.Max(a, Mathf.Abs(Vector3.Dot(pt[i] - mid, U)));
-                b = Mathf.Max(b, Mathf.Abs(Vector3.Dot(pt[i] - mid, V)));
+                float u = Vector3.Dot(pt[i] - mid, U), v2 = Vector3.Dot(pt[i] - mid, V);
+                u0 = Mathf.Min(u0, u); u1 = Mathf.Max(u1, u); v0 = Mathf.Min(v0, v2); v1 = Mathf.Max(v1, v2);
             }
+            k.p = mid + U * ((u0 + u1) * 0.5f) + V * ((v0 + v1) * 0.5f);
+            float a = (u1 - u0) * 0.5f, b = (v1 - v0) * 0.5f;
             k.a = narrow ? 0.11f : Mathf.Max(0.24f, a + 0.06f);
             k.b = Mathf.Max(narrow ? 0.55f : 0.26f, b + 0.08f);
             return k;

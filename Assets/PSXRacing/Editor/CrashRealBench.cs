@@ -130,7 +130,10 @@ namespace PSXRacing.EditorTools
             var rm = RaceManager.Instance;
             var applier = DebugCarOps.LiveApplier();
             if (rm == null || rm.playerCar == null || rm.path == null || applier == null) { fails++; Say("FAIL no race"); yield break; }
+            // no loading screen, no look over the grid, no start: the cars stand where this puts them
+            foreach (var rf in FindObjectsByType<RaceFlow>(FindObjectsSortMode.None)) DestroyImmediate(rf);
             RaceManager.HoldCountdown = () => true;
+            yield return null;
             foreach (var c in FindObjectsByType<Canvas>(FindObjectsSortMode.None)) c.enabled = false;
             foreach (var ts in FindObjectsByType<TrafficSystem>(FindObjectsSortMode.None)) ts.gameObject.SetActive(false);
             var s = LifeSimManager.State;
