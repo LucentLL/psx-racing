@@ -190,7 +190,9 @@ namespace PSXRacing
             // srpbatch-1221: Unity's SRP batcher (SrpBatching). OFF is the shipped game to the last property block.
             Register(new LabRow
             {
-                id = "srpbatch", group = LabGroup.World, name = "FASTER DRAWING", when = LabWhen.Now,
+                // (its key was "srpbatch" in PC138B; a new one, so that the ON of 12-23 is not taken over: one of the four rows that stay
+                // OFF until the graphics-card freezes in Charlotte are explained)
+                id = "fasterdraw", group = LabGroup.World, name = "FASTER DRAWING", when = LabWhen.Now,
                 look = "The same picture, drawn with far less work for the processor: watch the FPS counter in uptown Charlotte. OLD: every material handed over again for every draw.",
                 env = new[] { "PSX_SRPBATCH" }, members = new[] { "SrpBatching.On" }, def = () => false,
             });
@@ -252,7 +254,9 @@ namespace PSXRacing
             // srpbatch-1221: where a tree list begins stands in its draw command, no property block a draw (MeshForest.BaseFromArgs)
             Register(new LabRow
             {
-                id = "foreststart", group = LabGroup.World, name = "TREES: LIGHTER DRAWS", when = LabWhen.Now, pcOnly = true,
+                // (its key was "foreststart" in PC138B; a new one, so that the ON of 12-23 is not taken over: one of the four rows that stay
+                // OFF until the graphics-card freezes in Charlotte are explained)
+                id = "treeslight", group = LabGroup.World, name = "TREES: LIGHTER DRAWS", when = LabWhen.Now, pcOnly = true,
                 look = "Every tree and plant must look the same, in Charlotte and on the stages; each of their draws asks less of the processor.",
                 env = new[] { "PSX_FOREST_ARGSBASE" }, members = new[] { "MeshForest.BaseFromArgs" }, def = () => false,
             });

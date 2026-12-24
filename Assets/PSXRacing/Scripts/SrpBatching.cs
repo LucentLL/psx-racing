@@ -4,7 +4,7 @@ using UnityEngine.Rendering;
 namespace PSXRacing
 {
     /// <summary>
-    /// UNITY'S SRP BATCHER, ON OR OFF (srpbatch-1221, 2026-12-21; the LAB row "srpbatch"). The batcher keeps every
+    /// UNITY'S SRP BATCHER, ON OR OFF (srpbatch-1221, 2026-12-21; the LAB row "fasterdraw"). The batcher keeps every
     /// material's numbers in a buffer of its own on the GPU, so a draw with another material of the same shader costs the
     /// CPU next to nothing. It was on in the pipeline asset all along and never batched one draw: no shader of the game
     /// kept its material's numbers in one block (tools/srpbatch.py checks that now), and every city renderer carried a
