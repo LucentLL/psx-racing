@@ -64,6 +64,7 @@ MonoBehaviour:
   - gtr_97_silver_512x256
   - gtr_97_white_512x256
   - gtr_97_yellow_512x256
+  farMesh: {fileID: 0}
   wheelMaterial: {fileID: 2100000, guid: cdfc1845e16fada469dbe454ad76c262, type: 2}
   skinColors:
   - {r: 0.06666667, g: 0.07058824, b: 0.078431375, a: 1}
@@ -84,13 +85,13 @@ MonoBehaviour:
   tyreRadiusRear: 0.32615
   tyreWidthRear: 0.245
   lowerBodyWidth: 1.800212
-  cowlZ: 0.8856453
-  cowlY: 0.9457389
-  noseZ: 2.3589997
-  roofY: 1.3357971
-  headLamp: {x: 0.6080907, y: 0.6304667, z: 2.0871077}
-  headLampNormal: {x: 0.32153156, y: 0.19141106, z: 0.92735064}
-  headLampSize: {x: 0.12177265, y: 0.10238296}
+  cowlZ: 0.88609046
+  cowlY: 0.94573843
+  noseZ: 2.3596501
+  roofY: 1.3358042
+  headLamp: {x: 0.6227634, y: 0.6298379, z: 2.0908456}
+  headLampNormal: {x: 0.4351938, y: 0.16950865, z: 0.8842359}
+  headLampSize: {x: 0.18449649, y: 0.10138047}
   tailLamp: {x: 0.55078673, y: 0.7852496, z: -2.1904883}
   tailLampNormal: {x: -0.048467707, y: -0.08400333, z: -0.99528605}
   tailLampSize: {x: 0.2844324, y: 0.19108322}
@@ -117,6 +118,6 @@ MonoBehaviour:
   engineDownpipe: {x: 0, y: 0, z: 0}
   engineDownpipeSide: 0
   kitMounts: []
-  colliderCenter: {x: 0, y: 0.7520575, z: 0.024973035}
-  colliderSize: {x: 1.7995361, y: 1.0869786, z: 4.457991}
-  blobSize: {x: 2.3993814, y: 4.9948177}
+  colliderCenter: {x: 0, y: 0.7520575, z: 0.025298}
+  colliderSize: {x: 1.7995361, y: 1.0869786, z: 4.4586124}
+  blobSize: {x: 2.3993814, y: 4.9955134}
