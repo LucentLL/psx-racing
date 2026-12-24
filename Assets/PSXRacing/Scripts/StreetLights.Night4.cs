@@ -58,12 +58,19 @@ namespace PSXRacing
         // and ran clean over the same twelve places with every other row on and these two off. Everything NIGHT 4 does beyond a few
         // numbers ran inside the callback of the frame's first camera (one of the paint's reflection faces): the lamps' rays, the whole
         // 4000-texel atlas or its rows, the surface means' blits, mips and copies, their read-back and 2300 materials changed. By day
-        // no lamp is lit and no picture reads any of it. WHICH of these freezes the card is not proven; so all of it now
-        //   - runs in Update (Night4PhysicsFence, the first Update of the frame), before anything of that frame is drawn;
-        //   - waits while the lamps are off: the views are found on the processor as before, but the atlas goes up only when the lamps
-        //     come on, and no texture is measured and no material changed before that. A city loaded with its lamps on measures all
-        //     its materials at once behind the loading screen, as before; lamps that come on later have them N4MeanDrip a frame.
-        // PSX_N4_SAFE=0: as in PC140.
+        // no lamp is lit and no picture reads any of it. First cure (1100f795): all of it in Update (Night4PhysicsFence, the first
+        // Update of the frame), before anything of that frame is drawn, and by day only the lamps' rays, nothing to the card. It did
+        // NOT hold: four runs by day, driver error in each (10:07 to 10:13), one of them with no texture of NIGHT 4 ever written. What
+        // was left by day beside the clean runs: the rays on the job threads, the empty field cleared again after each batch, and a
+        // few numbers no shader uses by day. Not one of them hands the card anything it reads, so WHY it helps the card to fall over
+        // is not known. Therefore, second cure:
+        //   - BOTH ROWS REST WHILE THE STREET LAMPS ARE OFF (n4Rest): no ray, no batch, no gathering of their own, the shaders' numbers
+        //     zero - the very state of the three clean runs with both rows off, and the same picture, for by day there is nothing of
+        //     theirs to see. They wake when the hour lights the lamps, and find every view and mean at once, as at a load.
+        //     (A car's own beams are cut by walls whenever ITS lamps are on, by day in the rain too: CarLights.Occlusion.cs.)
+        //   - AWAKE, NO RAY OF THE STREET LAMPS ON THE JOB THREADS (N4Jobs): the threads that also record the pictures. While driving
+        //     N4SliceMs a frame on the main thread; at a load or a jump at once.
+        // PSX_N4_SAFE=0: as in PC140. PSX_N4_JOBS=1: the rays on the job threads. PSX_N4_DAY=1: no rest by day (tests).
         const int N4MeanDrip = 64;
         public static readonly bool N4Safe = System.Environment.GetEnvironmentVariable("PSX_N4_SAFE") != "0";
         static bool n4InUpdate, n4Force, n4MeanHeld;
@@ -75,6 +82,24 @@ namespace PSXRacing
         static bool N4NotHere => N4SafeNow && !n4InUpdate;
         /// <summary>The lamps are off: nothing of NIGHT 4 goes to the card.</summary>
         static bool N4Quiet => N4SafeNow && !StreetOn;
+        static readonly bool N4Day = System.Environment.GetEnvironmentVariable("PSX_N4_DAY") == "1";
+        static readonly bool N4Jobs = !N4Safe || System.Environment.GetEnvironmentVariable("PSX_N4_JOBS") == "1";
+        /// <summary>Main-thread milliseconds a frame may spend casting lamps' rays while driving.</summary>
+        public static float N4SliceMs = 0.6f;
+        static bool n4Rest;
+        /// <summary>The street lamps' half of the two rows is at work: a row is on and the lamps are lit (else as if both were off).</summary>
+        static bool N4Awake => OccOn && !n4Rest;
+        /// <summary>Asked at every camera and every Update, before anything of the two rows is.</summary>
+        static void N4RestTick(float night)
+        {
+            bool rest = N4SafeNow && !N4Day && !StreetOn && night <= 0.001f;
+            if (rest == n4Rest) return;
+            n4Rest = rest;
+            n4Backlog = false; n4Waiting = 0; n4WasOn = false;
+            if (!OccOn) return;
+            if (!rest) { n4EyeKnown = false; N4TouchNow(); }
+            Debug.Log("[StreetLights] NIGHT 4 / LIGHTS STOP AT WALLS " + (rest ? "rest: the street lamps are off" : "awake: the street lamps are on"));
+        }
 
         /// <summary>The LAB row's default.</summary>
         public static bool LightWallsDefault => false;
@@ -218,7 +243,7 @@ namespace PSXRacing
         /// and v (0..1, its row's centre); -1 when NIGHT 4 is off or the lamp has no view yet.</summary>
         static Vector2 N4Slot(int slot)
         {
-            if (!OccOn || n4Atlas == null || slot >= n4Known.Length || !n4Known[slot] || (n4Dirty && N4SafeNow)) return new Vector2(-1f, 0f);   // (dirty: goes up in the next Update, then splatted again)
+            if (!N4Awake || n4Atlas == null || slot >= n4Known.Length || !n4Known[slot] || (n4Dirty && N4SafeNow)) return new Vector2(-1f, 0f);   // (dirty: goes up in the next Update, then splatted again)
             int col = slot % N4PerRow, row = slot / N4PerRow;
             if (row >= n4Rows) return new Vector2(-1f, 0f);
             float W = N4PerRow * N4Block;
@@ -232,7 +257,7 @@ namespace PSXRacing
         static void N4UpdateVis()
         {
             // (fix round) only while NIGHT 4 is on, as night5 (round 3 found them while it was off too: the OFF game paid)
-            if (!OccOn || !(Application.isPlaying || N4ToolEdit)) { n4WasOn = false; return; }
+            if (!N4Awake || !(Application.isPlaying || N4ToolEdit)) { n4WasOn = false; return; }
             if (N4NotHere) return;
             // (night5) NIGHT 4 SWITCHED ON in the middle of a drive (it starts OFF; the LAB row): every lamp that
             // has no view yet is found at once, as at a load - the 24-a-look budget would have left lamps NIGHT 3
@@ -340,6 +365,22 @@ namespace PSXRacing
         {
             int K = N4Radii.Length, per = N4Bearings * K;
             int total = todo.Count * per;
+            if (N4SafeNow && !N4Jobs)
+            {
+                // (N4Safe) on the main thread, a lamp after the other (a batch still out is dropped: its lamps are among these)
+                N4DropAsync();
+                N4JobRoom(1);
+                foreach (int slot in todo)
+                {
+                    ref Entry e = ref entries[slot];
+                    float eg = N4GroundOf(slot, ref e, true);
+                    var h = e.pos + Vector3.down * 0.15f;
+                    n4JH[0] = h; n4JG[0] = eg;
+                    for (int r = 0; r < per; r++) N4CastOne(r, per);
+                    N4ReadLamp(n4Hits, 0, slot, h, eg, ref shadowed);
+                }
+                return total;
+            }
             var cmds = new NativeArray<RaycastCommand>(total, Allocator.TempJob);
             var hits = new NativeArray<RaycastHit>(total * 2, Allocator.TempJob);
             var qp = new QueryParameters(N4Mask, false, QueryTriggerInteraction.Ignore, false);
@@ -471,9 +512,26 @@ namespace PSXRacing
         static int n4StagingW;
         static bool n4QuitHooked;
 
-        static void N4ScheduleAsync(List<int> todo)
+        static int n4SliceAt, n4SliceN;   // the rays cast so far of the batch on the main thread, and all of it (0: it is on the job threads)
+        static readonly RaycastHit[] n4Two = new RaycastHit[2];
+
+        /// <summary>One ray of a batch of lamps, on the main thread (the same ray, mask and two hits as the job's).</summary>
+        static void N4CastOne(int index, int per)
         {
-            int per = N4Bearings * N4Radii.Length, total = todo.Count * per;
+            int K = N4Radii.Length, t = index / per, rem = index - t * per, b = rem / K, k = rem - b * K;
+            var h = n4JH[t];
+            var c = n4Dirs[b];
+            var d = new Vector3(h.x + c.x * N4Radii[k], n4JG[t], h.z + c.y * N4Radii[k]) - h;
+            float len = d.magnitude;
+            int n = Physics.RaycastNonAlloc(h, d / Mathf.Max(len, 1e-4f), n4Two, len + 1.0f, N4Mask, QueryTriggerInteraction.Ignore);
+            n4Hits[index * 2] = n > 0 ? n4Two[0] : default;
+            n4Hits[index * 2 + 1] = n > 1 ? n4Two[1] : default;
+        }
+
+        /// <summary>Room for a batch of <paramref name="lamps"/> lamps (no batch may be out).</summary>
+        static void N4JobRoom(int lamps)
+        {
+            int per = N4Bearings * N4Radii.Length, total = lamps * per;
             if (!n4QuitHooked) { n4QuitHooked = true; Application.quitting += N4DropAsync; }
             if (!n4Cmds.IsCreated || n4Cmds.Length < total)
             {
@@ -483,12 +541,10 @@ namespace PSXRacing
                 n4Cmds = new NativeArray<RaycastCommand>(cap, Allocator.Persistent);
                 n4Hits = new NativeArray<RaycastHit>(cap * 2, Allocator.Persistent);
             }
-            n4JobSlots.Clear(); n4JobSlots.AddRange(todo);
-            if (n4JobHeads.Length < todo.Count) { n4JobHeads = new Vector3[todo.Count]; n4JobGrounds = new float[todo.Count]; }
-            if (!n4JH.IsCreated || n4JH.Length < todo.Count)
+            if (!n4JH.IsCreated || n4JH.Length < lamps)
             {
                 if (n4JH.IsCreated) { n4JH.Dispose(); n4JG.Dispose(); }
-                int capL = Mathf.Max(todo.Count, N4LampsPerLook);
+                int capL = Mathf.Max(lamps, N4LampsPerLook);
                 n4JH = new NativeArray<Vector3>(capL, Allocator.Persistent);
                 n4JG = new NativeArray<float>(capL, Allocator.Persistent);
             }
@@ -498,6 +554,14 @@ namespace PSXRacing
                 for (int b = 0; b < N4Bearings; b++) { float a = (b + 0.5f) / N4Bearings * Mathf.PI * 2f; n4Dirs[b] = new Vector2(Mathf.Cos(a), Mathf.Sin(a)); }
                 n4RadiiN = new NativeArray<float>(N4Radii, Allocator.Persistent);
             }
+        }
+
+        static void N4ScheduleAsync(List<int> todo)
+        {
+            int per = N4Bearings * N4Radii.Length, total = todo.Count * per;
+            N4JobRoom(todo.Count);
+            n4JobSlots.Clear(); n4JobSlots.AddRange(todo);
+            if (n4JobHeads.Length < todo.Count) { n4JobHeads = new Vector3[todo.Count]; n4JobGrounds = new float[todo.Count]; }
             for (int t = 0; t < todo.Count; t++)
             {
                 ref Entry e = ref entries[todo[t]];
@@ -505,6 +569,15 @@ namespace PSXRacing
                 var h = e.pos + Vector3.down * 0.15f;
                 n4JobHeads[t] = h; n4JobGrounds[t] = eg;
                 n4JH[t] = h; n4JG[t] = eg;
+            }
+            n4SliceAt = 0; n4SliceN = 0;
+            if (N4SafeNow && !N4Jobs)
+            {
+                // (N4Safe) no job: N4Tick casts them, a few a frame
+                n4Job = default; n4SliceN = total;
+                n4JobPending = true; n4JobRead = 0;
+                n4JobAt = Time.realtimeSinceStartup;
+                return;
             }
             // the commands on the job threads as well: the main thread only schedules
             var fill = new N4FieldFillJob
@@ -544,7 +617,8 @@ namespace PSXRacing
         /// <summary>(N4Safe) All of NIGHT 4's work for the frame, before its first picture; the cameras' callbacks only read.</summary>
         static void N4SafeTick()
         {
-            if (!OccOn) { N4DropAsync(); n4WasOn = false; }   // (switched off with a batch out: it is dropped, nothing of it goes up)
+            N4RestTick(Mathf.Clamp01(Shader.GetGlobalFloat(NightGlobalId)));
+            if (!N4Awake) { N4DropAsync(); n4WasOn = false; }   // (at rest, or switched off with a batch out: it is dropped, nothing of it goes up)
             else
             {
                 if (n4JobPending && !n4Job.IsCompleted && Time.realtimeSinceStartup - n4JobAt > 1f) n4Job.Complete();
@@ -562,7 +636,7 @@ namespace PSXRacing
                 // the lamps came on: what was found by day goes up now
                 if (StreetOn && n4Dirty && n4Atlas != null) { N4Upload(); N4TouchNow(); n4SeenV = n3Version; n4Force = false; }
             }
-            N4MeanTick();
+            if (!n4Rest) N4MeanTick();
         }
         static int N4SyncRuns;
         /// <summary>Self-test (Editor/Night4SelfTest): one lamp's view found the WHILE-DRIVING way - scheduled on
@@ -606,7 +680,14 @@ namespace PSXRacing
             if (N4NotHere || !n4JobPending || !n4Job.IsCompleted) return;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             n4Job.Complete();   // (done: costs nothing)
-            int shadowed = 0;
+            int shadowed = 0, per = N4Bearings * N4Radii.Length;
+            if (n4SliceAt < n4SliceN)
+            {
+                do { N4CastOne(n4SliceAt++, per); }
+                while (n4SliceAt < n4SliceN && ((n4SliceAt & 15) != 0 || clock.Elapsed.TotalMilliseconds < N4SliceMs));
+                if (n4SliceAt < n4SliceN) { Night4Clock.Tick((float)clock.Elapsed.TotalMilliseconds); return; }   // (read when all are cast)
+                clock.Restart();
+            }
             N4EnsureAtlasRows();
             while (n4JobRead < n4JobSlots.Count)
             {
@@ -1247,8 +1328,9 @@ namespace PSXRacing
         static void PushNight4Globals(float night)
         {
             if (N4SafeNow && (OccOn || n4JobPending)) Night4PhysicsFence.Ensure();   // (its Update does the work: N4SafeTick)
-            Shader.SetGlobalFloat(N4TightId, OccOn && N4Tight ? 1f : 0f);
-            Shader.SetGlobalFloat(LightWallsId, LightWalls ? 1f : 0f);
+            N4RestTick(night);
+            Shader.SetGlobalFloat(N4TightId, OccOn && N4Tight && (!n4Rest || CarLights.AllOn) ? 1f : 0f);   // (a car's beams read it too)
+            Shader.SetGlobalFloat(LightWallsId, LightWalls && !n4Rest ? 1f : 0f);
             if (LightWalls != n4SeenLW)
             {
                 // the row flipped: the lamps' views are found again with their own grounds, the field splatted again
@@ -1276,6 +1358,7 @@ namespace PSXRacing
                 float dt = Application.isPlaying ? Mathf.Min(PictureClock.delta, 0.1f) : 1f;
                 n4CityW = Mathf.MoveTowards(n4CityW, target, dt * 0.5f);
             }
+            if (n4Rest) { Shader.SetGlobalVector(N4Id, Vector4.zero); return; }
             float w = n4CityW * Mathf.Clamp01(night);
             // w: 1 the per-texel cap, 2 night5's mean cap, 3 (round 3) with the facades' columns and the atlas cells
             Shader.SetGlobalVector(N4Id, new Vector4(w, N4SkyMix, N4AlbedoCap, N4PaintKeep ? (N4CellMeans ? 3f : 2f) : 1f));

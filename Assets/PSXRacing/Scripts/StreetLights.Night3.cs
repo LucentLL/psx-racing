@@ -121,7 +121,7 @@ namespace PSXRacing
             var shape = new Vector4(N3PoolM, N3PoolGain, N3GlowM, N3GlowGain);
             // a lamp change (streamed tiles; the ring's edge is past the far plane) is gathered at most twice a second
             // (NIGHT 4, 4b) a batch of lamps' rays back from the job threads: read a few a frame
-            if (OccOn) N4Tick();
+            if (N4Awake) N4Tick();
             // (NIGHT 4) lamps waiting for the tiles round them are looked at again every second
             if (n3MeshVersion == n3Version && Time.unscaledTime - n3MeshAt > (n4Backlog ? 0.5f : 1f) && N4WaitingDue()) n3Version++;
             // (night5) a NIGHT 4 switch flipped (N4TouchNow) is gathered at once, not after the half second: the PC67 exe's
@@ -221,7 +221,7 @@ namespace PSXRacing
             {
                 n3Cmd.SetViewProjectionMatrices(Matrix4x4.identity, SplatProj(span));
                 // w: (round 3; fix round) the penumbra and the texels' coverage (PSXLampSplat pass 0; 0 while NIGHT 4 is off)
-                n3Mat.SetVector(SplatRId, new Vector4(1f / (N3PoolM * N3PoolM), 1f / (N3GlowM * N3GlowM), N4UScale, OccOn && N4Penumbra ? 1f : 0f));
+                n3Mat.SetVector(SplatRId, new Vector4(1f / (N3PoolM * N3PoolM), 1f / (N3GlowM * N3GlowM), N4UScale, N4Awake && N4Penumbra ? 1f : 0f));
                 N4BindSplat(n3Mat);
                 n3Cmd.DrawMesh(n3Mesh, Matrix4x4.Translate(new Vector3(-origin.x, -origin.y, 0f)), n3Mat, 0, 0);
             }
