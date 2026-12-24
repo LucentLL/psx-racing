@@ -140,6 +140,13 @@ namespace PSXRacing.EditorTools
                     mouths.Clear(); top.Clear(); topS.Clear(); mCell.Clear(); mP.Clear(); var o2 = new Vector2(tm.origin.x, tm.origin.z);
                     foreach (var e in eMouth) if (e.Item2.x >= o2.x && e.Item2.y >= o2.y && e.Item2.x < o2.x + 256f && e.Item2.y < o2.y + 256f) mouths.Add(e);
                     foreach (var d in drives) if (d.foot.x >= o2.x && d.foot.y >= o2.y && d.foot.x < o2.x + 256f && d.foot.y < o2.y + 256f) mouths.Add(('D', d.foot, (d.target - d.foot).normalized, d.along, 1.6f));
+                    // (PC139: with the county survey the mouths are the grade pass's own list, CityMeshes.MouthGrade.cs: S a home's, L a lot's)
+                    if (typeof(CityMeshes).GetField("mouthRecs", BF)?.GetValue(null) is System.Collections.IList recs && recs.Count > 0)
+                    {
+                        mouths.Clear(); var rt = recs[0].GetType(); System.Reflection.FieldInfo RF(string n) => rt.GetField(n, BF | System.Reflection.BindingFlags.Instance);
+                        var fF = RF("F"); var fn = RF("n"); var ft = RF("t"); var fh = RF("hw"); var fl = RF("lot");
+                        foreach (var r in recs) { var F = (Vector2)fF.GetValue(r); if (F.x >= o2.x && F.y >= o2.y && F.x < o2.x + 256f && F.y < o2.y + 256f) mouths.Add(((bool)fl.GetValue(r) ? 'L' : 'S', F, (Vector2)fn.GetValue(r), (Vector2)ft.GetValue(r), (float)fh.GetValue(r))); }
+                    }
                     foreach (var q in mouths) for (int l = -1; l <= 1; l++) for (int k = 0; k < MV; k++) { var p = q.m + q.n * (k * 0.5f - 1f) + q.t * (0.6f * l * q.half) - o2; int cell = Mathf.FloorToInt(p.x / 4f) * 1000 + Mathf.FloorToInt(p.y / 4f); if (!mCell.TryGetValue(cell, out var cl)) mCell[cell] = cl = new List<int>(8); cl.Add(mP.Count); mP.Add(p); top.Add(float.NaN); topS.Add(0); }
                     void Drape(Mesh m, System.Func<int, int> slotOf)
                     {
