@@ -88,11 +88,36 @@ namespace PSXRacing
         /// <summary>The boulders the river breaks at, for tools: place at the surface, and how strongly (w).</summary>
         public static readonly System.Collections.Generic.List<Vector4> Breaks = new System.Collections.Generic.List<Vector4>();
 
+        // ---- the sheltered shore: no wash where no swell comes ----
+        static readonly int CalmId = Shader.PropertyToID("_PSXShoreCalm"); static int calmScene = int.MinValue;
+        /// <summary>
+        /// (seaspeed-1223) The sand's wave line runs on a clock of its own, up every shore alike: at the owner's place, a cove behind
+        /// the island, a white line crept up three metres of sand and ran along it with no wave under it. Where the ocean beach is
+        /// drawn by the surf strip, the strips' centres give the ocean front as one line on the map (Emerald Isle: 16 m at worst off
+        /// it), and PSX/Lit takes the sand well behind that line for sheltered. Three strips or more, or nothing changes.
+        /// </summary>
+        public static void ShoreCalm(System.Collections.Generic.List<Renderer> water, int scene)
+        {
+            double n = 0, x = 0, z = 0, xx = 0, xz = 0;
+            foreach (var r in water)
+            {
+                if (r == null || !r.name.StartsWith("SeaSurf", StringComparison.Ordinal)) continue;
+                var c = r.bounds.center; n++; x += c.x; z += c.z; xx += (double)c.x * c.x; xz += (double)c.x * c.z;
+            }
+            double d = n * xx - x * x;
+            calmScene = scene;
+            if (n < 3 || d < 1.0) { Shader.SetGlobalVector(CalmId, Vector4.zero); return; }
+            double k = (n * xz - x * z) / d;
+            Shader.SetGlobalVector(CalmId, new Vector4((float)k, (float)((z - k * x) / n), 0f, 1f));
+            Debug.Log($"[StageWater] the shore behind the island is calm: ocean front z = {k:0.000} x {(z - k * x) / n:+0;-0} from {n:0} strips");
+        }
+
         /// <summary>No other scene's water may read this river's map.</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void Hook()
         {
-            Shader.SetGlobalVector(FoamPId, Vector4.zero);
+            Shader.SetGlobalVector(FoamPId, Vector4.zero); Shader.SetGlobalVector(CalmId, Vector4.zero);
+            SceneManager.sceneUnloaded += s => { if (s.GetHashCode() == calmScene) { calmScene = int.MinValue; Shader.SetGlobalVector(CalmId, Vector4.zero); } };
             SceneManager.sceneUnloaded += s => { if (s.GetHashCode() != foamScene) return; Shader.SetGlobalVector(FoamPId, Vector4.zero); if (foam != null) UnityEngine.Object.Destroy(foam); foam = null; foamScene = int.MinValue; };
         }
 

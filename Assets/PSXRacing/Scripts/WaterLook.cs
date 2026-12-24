@@ -156,6 +156,7 @@ namespace PSXRacing
                 if (SeaOn || !seaHere) foreach (var m in scanBuf) QueueMaterial(m);
                 scanBuf.Clear();
                 if (waterHere && (SeaOn || !seaHere)) Warm();
+                StageWater.ShoreCalm(waters, h);
                 if (waterHere) StageWater.DrawRiver(true);   // (in full precision: its ripples and its foam lie in the river's own metres)
             }
             return waterHere && (SeaOn || !seaHere);
