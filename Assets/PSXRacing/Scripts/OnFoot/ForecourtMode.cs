@@ -309,6 +309,7 @@ namespace PSXRacing.OnFoot
             // implementation of buying fuel and not two.
             GasPump.WalkerAtNozzle = interactor != null && interactor.Current != null &&
                                      pumpTargets.Contains(interactor.Current);
+            Flap();
 
             RefreshLabels();
         }
@@ -423,12 +424,12 @@ namespace PSXRacing.OnFoot
                 // makes "off" mean off rather than "idling quietly".
                 engine.masterVolume = 0f;
             }
-            Play(FootAudio.Crackle, 0.55f);
+            Play(PackSounds.Live ? PackSounds.One("cooling") ?? FootAudio.Crackle : FootAudio.Crackle, 0.55f);
 
             yield return new WaitForSeconds(0.6f);
-            Play(FootAudio.DoorOpen, 0.9f);
+            Play(PackSounds.Door(playerCar, true) ?? FootAudio.DoorOpen, 0.9f);
             yield return new WaitForSeconds(0.55f);
-            Play(FootAudio.DoorClose, 1f);
+            Play(PackSounds.Door(playerCar, false) ?? FootAudio.DoorClose, 1f);
             yield return new WaitForSeconds(0.25f);
 
             EnsureRig();
@@ -492,6 +493,7 @@ namespace PSXRacing.OnFoot
             if (playerCar != null) CarPartsFoot.Detach(playerCar.transform);
             parts = null;
             GasPump.WalkerAtNozzle = false;
+            Flap();
             OnFoot = false;
 
             if (screen != null) screen.show = false;
@@ -499,9 +501,9 @@ namespace PSXRacing.OnFoot
             ReleaseCamera();
             SetDrivingPanel(drivingPanelWasVisible);
 
-            Play(FootAudio.DoorOpen, 0.9f);
+            Play(PackSounds.Door(playerCar, true) ?? FootAudio.DoorOpen, 0.9f);
             yield return new WaitForSeconds(0.5f);
-            Play(FootAudio.DoorClose, 1f);
+            Play(PackSounds.Door(playerCar, false) ?? FootAudio.DoorClose, 1f);
             yield return new WaitForSeconds(0.35f);
 
             // Key on.
@@ -517,6 +519,16 @@ namespace PSXRacing.OnFoot
             if (carInput != null) carInput.inputEnabled = true;
             phase = Phase.InCar;
         }
+
+        /// <summary>(sounds-1224) The filler flap: let go when the nozzle first runs, pushed shut on leaving the pump.</summary>
+        void Flap()
+        {
+            bool open = flapOpen ? GasPump.WalkerAtNozzle : GasPump.WalkerAtNozzle && GasPump.Fuelling;
+            if (open == flapOpen) return;
+            flapOpen = open;
+            if (PackSounds.Live) Play(PackSounds.Pick(open ? "flap_open" : "flap_shut"), 0.8f);
+        }
+        bool flapOpen;
 
         void Play(AudioClip clip, float volume)
         {

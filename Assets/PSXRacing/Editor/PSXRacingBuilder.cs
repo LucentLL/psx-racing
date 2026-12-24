@@ -1342,6 +1342,8 @@ namespace PSXRacing.EditorTools
             // The muffler crackle one-shots (EngineAudio): short transients,
             // 160 kbps on WebGL, decoded when the player's car first pops.
             ConfigureAudioFolder(Root + "/Resources/Crackle", 0.6f, false);
+            // The clips of the owner's sound packs (tools/sound-packs.py), where they are staged.
+            ConfigureAudioFolder(Root + "/Resources/SfxPack", 0.8f, true);
             Log($"Configured {core} core audio importers (Vorbis q1.0, preloaded) and " +
                 $"{engines} engine-family clips (Vorbis q{EngineClipQuality:0.00}, load-on-demand).");
         }
