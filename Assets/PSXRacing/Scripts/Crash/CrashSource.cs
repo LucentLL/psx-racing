@@ -61,7 +61,9 @@ namespace PSXRacing
         /// <summary>The source of a body mesh; null when the mesh cannot be read (its importer's Read/Write flag:
         /// the model is not in the prototype). Not <see cref="ready"/> until its worker is done, unless
         /// <paramref name="now"/>.</summary>
-        public static CrashSource Of(Mesh m, Mesh covers, bool now)
+        /// <paramref name="whole"/>: the closed body this mesh is a piece of (a panel of its own, the open body): what is
+        /// a small loose shell and where the windows are is asked of the whole car.
+        public static CrashSource Of(Mesh m, Mesh covers, bool now, Mesh whole = null)
         {
             if (m == null || !m.isReadable) return null;
             if (Application.isMobilePlatform) EdgeM = 0.14f;
@@ -71,7 +73,7 @@ namespace PSXRacing
                 return s.failed == null ? s : null;
             }
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            s = new CrashSource { name = m.name, pos = m.vertices, nrm = m.normals, tan = m.tangents, uv = m.uv, bounds = m.bounds };
+            s = new CrashSource { name = m.name, pos = m.vertices, nrm = m.normals, tan = m.tangents, uv = m.uv, bounds = whole != null ? whole.bounds : m.bounds };
             int subs = m.subMeshCount;
             var sub = new int[subs][];
             for (int i = 0; i < subs; i++) sub[i] = m.GetTriangles(i);
@@ -331,7 +333,12 @@ namespace PSXRacing
             return r;
         }
 
-        public void Run(CrashSource s, Matrix4x4 toBox, Dent[] dents)
+        /// <summary>The blows as last worked out, each with the place where it met the skin (CarParts asks how far a mount moved).</summary>
+        public DentField[] fields = Array.Empty<DentField>();
+
+        /// <param name="whole">The closed body, when <paramref name="s"/> is only a piece of it: a blow starts at the car's
+        /// skin, not at the panel's, so both sides of a cut bend alike.</param>
+        public void Run(CrashSource s, Matrix4x4 toBox, Dent[] dents, CrashSource whole = null)
         {
             var sw = System.Diagnostics.Stopwatch.StartNew();
             int wc = s.wpos.Length;
@@ -351,20 +358,28 @@ namespace PSXRacing
             var X = new Vector3[wc];
             for (int i = 0; i < wc; i++) X[i] = toBox.MultiplyPoint3x4(s.wpos[i]);
             // THE SKIN IS WHERE THE CONTACT STARTS: the collision box stands off a rounded nose, the metal does not
+            var skin = whole ?? s;
+            var XS = X;
+            if (skin != s)
+            {
+                XS = new Vector3[skin.wpos.Length];
+                for (int i = 0; i < XS.Length; i++) XS[i] = toBox.MultiplyPoint3x4(skin.wpos[i]);
+            }
             for (int k = 0; k < F.Length; k++)
             {
                 float s0 = float.MaxValue, wide = float.MaxValue;
-                for (int i = 0; i < wc; i++)
+                for (int i = 0; i < XS.Length; i++)
                 {
-                    if (s.stiff[s.wcomp[i]]) continue;
-                    float w = F[k].Across(X[i]);
+                    if (skin.stiff[skin.wcomp[i]]) continue;
+                    float w = F[k].Across(XS[i]);
                     if (w <= 0f) continue;
-                    float d = Vector3.Dot(X[i] - F[k].P, F[k].D);
+                    float d = Vector3.Dot(XS[i] - F[k].P, F[k].D);
                     if (w > 0.75f) { if (d < s0) s0 = d; }
                     else if (d < wide) wide = d;
                 }
                 F[k].s0 = s0 < 1e8f ? s0 : wide < 1e8f ? wide : 0f;
             }
+            fields = F;
             int places = 0; float deep = 0f;
             var stiffMove = new Vector3[s.stiff.Length];
             for (int c = 0; c < stiffMove.Length; c++)

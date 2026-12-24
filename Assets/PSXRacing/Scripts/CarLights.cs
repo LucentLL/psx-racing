@@ -897,9 +897,10 @@ namespace PSXRacing
                 // CarParts' open body and the closed one are the same shell:
                 // the swap is not a new shell (as PopUps' swap is not)
                 var d = Def;
-                if (d != null && d.bodyOpenMesh != null && d.IsBodyOf(m) && d.IsBodyOf(fittedMesh))
+                if (d != null && (d.IsOpenBody(m) || d.IsOpenBody(fittedMesh)) && d.IsBodyOf(m) && d.IsBodyOf(fittedMesh))
                 {
                     fittedMesh = m;
+                    PopUps();   // (a re-dress that shut the parts put the lamps-down body on)
                     return false;
                 }
                 return true;
@@ -1054,16 +1055,22 @@ namespace PSXRacing
             if (def == null || def.lampsUpMesh == null) return;
             var f = ShellFilter(def);
             if (f == null) return;
-            // refused (CarParts.Allowed): a pop-up shell never has a part open
-            Debug.Assert(CarParts.Find(f) == null, "[CarParts] a pop-up shell with parts open");
+            // a car with a part open or loose wears its OPEN body: the same trade between the two of those
+            // (CarParts dresses its covers and tells its readers)
+            var worn = CrashBody.Wears(f);   // (DAMAGE-1224: a bent body counts as the shell's own, and is bent again)
+            if (def.IsOpenBody(worn))
+            {
+                var open = CarParts.Find(f);
+                if (open != null) open.LampsTurned();
+                return;
+            }
             var want = def.BodyMeshFor(LitNow);
             // Only ever trade one of this shell's two bodies for the other.
-            if (f.sharedMesh == want || (f.sharedMesh != def.bodyMesh && f.sharedMesh != def.lampsUpMesh)) return;
-            f.sharedMesh = want;
+            if (worn == want || (worn != def.bodyMesh && worn != def.lampsUpMesh)) return;
             // ...and its clear covers with it (CarCovers: the raised lamps' own)
-            CarCovers.Dress(f, def);
+            CrashBody.Swap(f, want, def);
             // The swap is not a new shell: ShellChanged must not re-fit on it.
-            if (body != null) fittedMesh = want;
+            if (body != null) fittedMesh = CrashBody.Rest(f.sharedMesh);
         }
 
         MeshFilter shellFilter;
@@ -1090,6 +1097,14 @@ namespace PSXRacing
                 if (headLens[i] != null) into.Add(headLens[i].transform);
                 if (tailLens[i] != null) into.Add(tailLens[i].transform);
             }
+            if (plateHolder != null) into.Add(plateHolder.transform);
+            if (plateFace != null) into.Add(plateFace.transform);
+            if (plateLens != null) into.Add(plateLens.transform);
+        }
+
+        /// <summary>DAMAGE-1224: the plate, its frame and its lamp: they go with the panel they are screwed to (CarParts).</summary>
+        internal void PlateOnTheSkin(List<Transform> into)
+        {
             if (plateHolder != null) into.Add(plateHolder.transform);
             if (plateFace != null) into.Add(plateFace.transform);
             if (plateLens != null) into.Add(plateLens.transform);

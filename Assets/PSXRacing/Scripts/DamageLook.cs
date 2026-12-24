@@ -375,7 +375,7 @@ namespace PSXRacing
             if ((CrashShape.On || dents.Count > 0 || bentShown) && body != null && body.bodyFilter != null && bx != null)
             {
                 Matrix4x4 bl = body.bodyFilter.transform.localToWorldMatrix;
-                CrashBody.Apply(body.bodyFilter, CrashShape.ToBox(bt, bx.center, root != null ? restM * bl : bl), dents, ledger != null && (ledger.Acts || bodyOnly && car.GetComponent<AIDriver>() == null));
+                CrashBody.Apply(body.bodyFilter, CrashShape.ToBox(bt, bx.center, root != null ? restM * bl : bl), dents, ledger != null && (ledger.Acts || bodyOnly && car.GetComponent<AIDriver>() == null), false, body.Def);
                 bentShown = dents.Count > 0;
             }
             // round 3: the cockpit model through a shattered pane (DamageCabin)

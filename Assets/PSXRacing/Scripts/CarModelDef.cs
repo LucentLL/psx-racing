@@ -224,9 +224,16 @@ namespace PSXRacing
         /// OBJ's frame after the converter's scale, i.e. <see cref="bodyMesh"/>'s.
         /// </summary>
         public Mesh bodyOpenMesh;
+        /// <summary>DAMAGE-1224: <see cref="bodyOpenMesh"/> with the pop-up lamps RAISED (a pop-up car's second
+        /// body, cut along the same lines: its panels are the same objects). Null for a car with fixed lamps.</summary>
+        public Mesh bodyOpenUpMesh;
         /// <summary>One per outer panel present (Hood, Trunk or Hatch, Door_L,
         /// Door_R, Door_RL, Door_RR).</summary>
         public OpeningPart[] openingParts;
+        /// <summary>DAMAGE-1224, THE LOOSE PANELS (Bumper_F, Bumper_R, Fender_L, Fender_R; parts.json `loose`): cut
+        /// out of <see cref="bodyOpenMesh"/> like the ones that open, but they open for nobody (openDeg 0): they
+        /// hang from one of their two mounts, or are gone.</summary>
+        public OpeningPart[] looseParts;
 
         [System.Serializable]
         public struct OpeningPart
@@ -240,8 +247,10 @@ namespace PSXRacing
             public Vector3 pivot;
             /// <summary>Unit hinge axis, body mesh space; a positive angle opens.</summary>
             public Vector3 axis;
-            /// <summary>How far it opens, positive degrees.</summary>
+            /// <summary>How far it opens, positive degrees (0 = a loose panel).</summary>
             public float openDeg;
+            /// <summary>A loose panel's two end mounts, body mesh space (a fender's: the rear bolt, the front one).</summary>
+            public Vector3 mountA, mountB;
             /// <summary>A clear cover the panel carries (a lid's lamp cover),
             /// drawn with <see cref="coverMaterial"/> on the moving part; null
             /// for none.</summary>
@@ -252,6 +261,8 @@ namespace PSXRacing
         /// <see cref="bodyOpenMesh"/>; <see cref="coverMesh"/> (every cover)
         /// stays the closed body's.</summary>
         public Mesh coverOpenMesh;
+        /// <summary>...and over <see cref="bodyOpenUpMesh"/> (the raised lamps' own).</summary>
+        public Mesh coverOpenUpMesh;
 
         /// <summary>The engine's seat (5A `Engine_Mount`): origin on the crank
         /// centreline at the flywheel face, +Y along the crank to the timing
@@ -292,6 +303,22 @@ namespace PSXRacing
 
         /// <summary>This shell has panels that open (5A art, or the test stand-in).</summary>
         public bool HasParts => openingParts != null && openingParts.Length > 0;
+        /// <summary>...and panels that can only come off.</summary>
+        public bool HasLoose => looseParts != null && looseParts.Length > 0;
+
+        /// <summary>The def this shell's parts come from while it is not the shell itself (the test stand-in sets it).</summary>
+        [System.NonSerialized] public CarModelDef partsFrom;
+        CarModelDef Parts => partsFrom != null ? partsFrom : this;
+
+        /// <summary>The open body with the lamps up or down (null: no open body).</summary>
+        public Mesh OpenBodyFor(bool lightsOn) => lightsOn && bodyOpenUpMesh != null ? bodyOpenUpMesh : bodyOpenMesh;
+        /// <summary>Is <paramref name="m"/> this shell's open body, lamps down or up?</summary>
+        public bool IsOpenBody(Mesh m)
+        {
+            m = CrashBody.Rest(m);
+            var p = Parts;
+            return m != null && (m == p.bodyOpenMesh || m == p.bodyOpenUpMesh);
+        }
 
         /// <summary>Is <paramref name="m"/> one of THIS shell's bodies (closed,
         /// lamps-up or open)? The one test every reader that finds the body by
@@ -300,7 +327,7 @@ namespace PSXRacing
         public bool IsBodyOf(Mesh m)
         {
             m = CrashBody.Rest(m);   // DAMAGE-1224: a car's bent body is still this shell's
-            return m != null && (m == bodyMesh || m == lampsUpMesh || m == bodyOpenMesh);
+            return m != null && (m == bodyMesh || m == lampsUpMesh || IsOpenBody(m));
         }
 
         /// <summary><see cref="IsBodyOf(Mesh)"/> for a def that may be null.</summary>

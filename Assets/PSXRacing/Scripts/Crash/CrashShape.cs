@@ -40,6 +40,8 @@ namespace PSXRacing
         }
 
         public const int DentsPerIncident = 4, DentsPerCar = 24;
+        /// <summary>When a blow last landed anywhere (Time.time): a panel lost just now flies, one lost long ago is simply gone.</summary>
+        public static float LastBlow = -100f;
 
         /// <summary>One collider's blow while its pulse lasts.</summary>
         public struct Blow
@@ -91,6 +93,7 @@ namespace PSXRacing
         public static bool Put(Incident inc, ref Blow k, float depth, float reach, int kind)
         {
             if (inc.dents == null) inc.dents = new List<Dent>(2);
+            if (Application.isPlaying) LastBlow = Time.time;
             var l = inc.dents;
             if (k.ix < 0)
             {

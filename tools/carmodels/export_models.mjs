@@ -764,6 +764,9 @@ const TEST_MODELS = ['test5a_2door', 'test5a_4door'].map(k => ({
 /// the open-only set inside its own pilot cap. A car over either is refused.
 // (CM_CAP_CLOSED / CM_CAP_OPEN: test/test_caps.mjs lowers them to prove the refusal)
 const CLOSED_CAP = +(process.env.CM_CAP_CLOSED || 10000);
+// (`closedCap` on a model's entry: that car's own limit for the closed set, from its notes; the HD shells pass 10,000)
+// THE LOOSE PANELS (Bumper_*, Fender_*, 2026-12-24) bring their own rears, crash bars and wheel wells: extra open-only triangles.
+const LOOSE_OPEN_EXTRA = +(process.env.CM_CAP_LOOSE || 1200);
 const OPEN_CAP_2DOOR = +(process.env.CM_CAP_OPEN || 3000), OPEN_CAP_4DOOR = +(process.env.CM_CAP_OPEN || 3500);
 const tris = faces => faces.reduce((a, f) => a + Math.max(0, f.length - 2), 0);
 
@@ -1300,33 +1303,44 @@ for (const m of MODELS.concat(TEST_MODELS)) {
   //   <key>_covers.obj        every clear cover (over the closed body, as today);
   //   <key>_covers_open.obj   the covers on Body (over the open body);
   //   <key>_part_<Panel>_covers.obj  a cover a lid carries (it moves with the lid)
+  //   <key>_open_up.obj       (pop-up car, `lampsUp`) the open body with the lamps raised, cut along the same lines;
+  //   <key>_covers_open_up.obj  its covers on Body. The panels are the same objects in both states: one file each,
+  //                           and the export fails where the two deliveries' panels differ.
   //   <key>_parts.json        the hinges, the mount and the kit empties, scaled
   //                           by the body's factor s, in the vertices' frame.
   // Open-only objects never enter the closed body. A cover's faces never enter
   // an opaque mesh (the OBJ path would paint them opaque).
   let opening = null;
   if (m.opening) {
-    if (m.lampsUp || m.lens) throw new Error(`${m.key}: opening parts are refused on a pop-up (lampsUp) or lens-variant shell this round`);
+    if (m.lens) throw new Error(`${m.key}: opening parts are refused on a lens-variant shell`);
     const pj = JSON.parse(fs.readFileSync(m.opening, 'utf8'));
+    // `loose` (Bumper_F, Bumper_R, Fender_L, Fender_R): cut out like the panels that open, but they only hang or come off
+    const loose = pj.loose || [];
+    for (const p of loose) { p.open_deg = 0; if (!p.mounts || p.mounts.length !== 2) throw new Error(`${m.key}: ${p.name} has no two mounts in ${path.basename(m.opening)}`); }
+    const cutOut = pj.panels.concat(loose);
     if (pj.problems && pj.problems.length) throw new Error(`${m.key}: ${m.opening} carries glb2parts problems: ${pj.problems.join('; ')}`);
-    const panelNames = new Set(pj.panels.map(p => p.name));
+    const panelNames = new Set(cutOut.map(p => p.name));
     const parentOf = new Map(), setOf = new Map();
-    for (const p of pj.panels) { parentOf.set(p.name, p.parent); setOf.set(p.name, 'closed'); }
+    for (const p of cutOut) { parentOf.set(p.name, p.parent); setOf.set(p.name, 'closed'); }
     for (const o of pj.objects) { parentOf.set(o.name, o.parent); setOf.set(o.name, o.set); }
     const carrier = n => { for (let c = n, i = 0; c && i < 64; c = parentOf.get(c), i++) if (panelNames.has(c)) return c; return null; };
     if (m.parts) {
       const missing = [...setOf.keys()].filter(n => !wheelSlot(n) && !m.parts.includes(n));
       if (missing.length) throw new Error(`${m.key}: an opening car's parts list must be null or name every 5A object; missing ${missing.join(', ')}`);
     }
-    const objFaces = new Map();
-    for (const o of src.objects) {
-      if (!setOf.has(o.name)) throw new Error(`${m.key}: OBJ object ${o.name} is not in ${path.basename(m.opening)}`);
-      objFaces.set(o.name, o.faces);
-    }
+    const facesOf = (from, what) => {
+      const map = new Map();
+      for (const o of from.objects) {
+        if (!setOf.has(o.name)) throw new Error(`${m.key}: ${what} object ${o.name} is not in ${path.basename(m.opening)}`);
+        map.set(o.name, o.faces);
+      }
+      return map;
+    };
+    const objFaces = facesOf(src, 'OBJ');
     const isCov = f => isCover(m, f.mtl);
-    const pick = (test, cov = false) => {
+    const pick = (test, cov = false, from = objFaces) => {
       const out = [];
-      for (const [n, faces] of objFaces) {
+      for (const [n, faces] of from) {
         if (wheelSlot(n) || (m.parts && !m.parts.includes(n)) || !test(n)) continue;
         out.push(...faces.filter(f => keepFace(m, f) && (cov ? isCov(f) : !isCov(f))));
       }
@@ -1335,8 +1349,8 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     const closedF = pick(n => setOf.get(n) === 'closed');
     const openF = pick(n => carrier(n) === null);
     const onlyF = pick(n => setOf.get(n) === 'open');
-    const partF = new Map(pj.panels.map(p => [p.name, pick(n => carrier(n) === p.name)]));
-    const partCov = new Map(pj.panels.map(p => [p.name, pick(n => carrier(n) === p.name, true)]));
+    const partF = new Map(cutOut.map(p => [p.name, pick(n => carrier(n) === p.name)]));
+    const partCov = new Map(cutOut.map(p => [p.name, pick(n => carrier(n) === p.name, true)]));
     const allCov = pick(() => true, true);
     const bodyCov = pick(n => carrier(n) === null, true);
     // the triangle report: per object, the two sets, the caps
@@ -1344,29 +1358,45 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     const closedTris = perObj.filter(o => o.set === 'closed').reduce((a, o) => a + o.tris, 0);
     const openTris = perObj.filter(o => o.set === 'open').reduce((a, o) => a + o.tris, 0);
     const doors = pj.panels.some(p => p.name === 'Door_RL' || p.name === 'Door_RR') ? 4 : 2;
-    const openCap = doors === 4 ? OPEN_CAP_4DOOR : OPEN_CAP_2DOOR;
-    report.push(`${m.key.padEnd(14)} 5A ${doors}-door: closed set ${closedTris} tris (cap ${CLOSED_CAP}), open-only set ${openTris} tris (cap ${openCap})`);
+    const openCap = (doors === 4 ? OPEN_CAP_4DOOR : OPEN_CAP_2DOOR) + (loose.length ? LOOSE_OPEN_EXTRA : 0);
+    const closedCap = m.closedCap || CLOSED_CAP;
+    report.push(`${m.key.padEnd(14)} 5A ${doors}-door: closed set ${closedTris} tris (cap ${closedCap}), open-only set ${openTris} tris (cap ${openCap})`);
     for (const o of perObj) report.push(`    ${o.name.padEnd(18)} ${o.set.padEnd(6)} ${String(o.tris).padStart(5)} tris  ${o.carrier ? 'on ' + o.carrier : 'on Body'}`);
-    if (closedTris > CLOSED_CAP) throw new Error(`${m.key}: closed set ${closedTris} tris over the cap ${CLOSED_CAP}`);
+    if (closedTris > closedCap) throw new Error(`${m.key}: closed set ${closedTris} tris over the cap ${closedCap}`);
     if (openTris > openCap) throw new Error(`${m.key}: open-only set ${openTris} tris over the ${doors}-door cap ${openCap}`);
     // the hinge data in the vertices' frame: scaled by the body's factor s
     const S = v => v.map(x => x * s);
-    const bounds = faces => {
+    const bounds = (faces, from = src) => {
       const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-      for (const f of faces) for (const c of f) { const p = src.v[c.v - 1]; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); } }
+      for (const f of faces) for (const c of f) { const p = from.v[c.v - 1]; for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); } }
       return { lo, hi };
     };
     const em = pj.engine_mount;
+    const panelJson = p => {
+      const b = bounds(partF.get(p.name));
+      return { name: p.name, file: `${m.key}_part_${p.name}`, coverFile: partCov.get(p.name).length ? `${m.key}_part_${p.name}_covers` : '',
+               origin: S(p.origin), axis: p.axis, openDeg: p.open_deg, boundsMin: b.lo, boundsMax: b.hi,
+               ...(p.mounts ? { mountA: S(p.mounts[0]), mountB: S(p.mounts[1]) } : {}) };
+    };
+    // the lamps-up delivery through the same sieve (called where that file is read, below)
+    const raised = up => {
+      const upFaces = facesOf(up, 'lamps-up');
+      for (const p of cutOut) {
+        const a = partF.get(p.name), b = pick(n => carrier(n) === p.name, false, upFaces), ba = bounds(a), bb = bounds(b, up);
+        const off = Math.max(...[0, 1, 2].flatMap(k => [Math.abs(ba.lo[k] - bb.lo[k]), Math.abs(ba.hi[k] - bb.hi[k])]));
+        if (tris(a) !== tris(b) || !(off < 0.001)) throw new Error(`${m.key}: ${p.name} is not the same with the lamps up (${tris(a)} / ${tris(b)} tris, ${(off * 1000).toFixed(1)} mm apart): cut both states alike`);
+      }
+      return { closedF: pick(n => setOf.get(n) === 'closed', false, upFaces), openF: pick(n => carrier(n) === null, false, upFaces),
+               allCov: pick(() => true, true, upFaces), bodyCov: pick(n => carrier(n) === null, true, upFaces) };
+    };
     opening = {
-      closedF, openF, onlyF, partF, partCov, allCov, bodyCov,
+      closedF, openF, onlyF, partF, partCov, allCov, bodyCov, raised,
       json: {
         key: m.key, scale: s, doors, trisClosed: closedTris, trisOpenOnly: openTris,
         space: 'OBJ / GLB frame (metres, Y up, nose -Z), scaled by the body factor; Unity imports it with x negated',
-        panels: pj.panels.map(p => {
-          const b = bounds(partF.get(p.name));
-          return { name: p.name, file: `${m.key}_part_${p.name}`, coverFile: partCov.get(p.name).length ? `${m.key}_part_${p.name}_covers` : '',
-                   origin: S(p.origin), axis: p.axis, openDeg: p.open_deg, boundsMin: b.lo, boundsMax: b.hi };
-        }),
+        panels: pj.panels.map(panelJson),
+        loose: loose.map(panelJson),
+        plates: (pj.plates || []).map(p => ({ name: p.name, parent: p.parent || '', origin: S(p.origin), normal: p.normal })),
         hasMount: !!em,
         mount: em ? { origin: S(em.origin), x: em.axes.x, y: em.axes.y, z: em.axes.z, layout: em.layout || '',
                       clearBox: S(em.clear_box_m || []), downpipe: em.downpipe_m ? S(em.downpipe_m) : [0, 0, 0],
@@ -1431,14 +1461,14 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     for (const f of fs.readdirSync(dir)) if (f.startsWith(m.key + '_part_') && !f.endsWith('.meta')) fs.unlinkSync(path.join(dir, f));
     writeMesh(m.key + '_open', opening.openF, true);
     writeMesh(m.key + '_openonly', opening.onlyF, true);
-    for (const p of opening.json.panels) {
+    for (const p of opening.json.panels.concat(opening.json.loose)) {
       writeMesh(p.file, opening.partF.get(p.name), true);
       if (p.coverFile) writeMesh(p.coverFile, opening.partCov.get(p.name), false);
     }
     writeCovers(opening.bodyCov, '_covers_open', src);
     fs.writeFileSync(path.join(dir, m.key + '_parts.json'), JSON.stringify(opening.json, null, 1));
     report.push(`${m.key.padEnd(14)} 5A files: _open ${stats[m.key + '_open'].faces}f, ` +
-      opening.json.panels.map(p => `${p.name} ${stats[p.file].faces}f${p.coverFile ? ' +cover ' + stats[p.coverFile].faces + 'f' : ''}`).join(', ') +
+      opening.json.panels.concat(opening.json.loose).map(p => `${p.name}${p.mountA ? ' (loose)' : ''} ${stats[p.file].faces}f${p.coverFile ? ' +cover ' + stats[p.coverFile].faces + 'f' : ''}`).join(', ') +
       `, covers ${opening.allCov.length}f (on Body ${opening.bodyCov.length}f), mount ${opening.json.hasMount ? opening.json.mount.layout : 'none'}, kits ${opening.json.kits.map(k => k.name).join('+') || 'none'}`);
   }
   coverReport.push(`${m.key.padEnd(17)} covers ${String(nCovers).padStart(4)}f` +
@@ -1455,8 +1485,9 @@ for (const m of MODELS.concat(TEST_MODELS)) {
     turnMirrors(m, up, 'lamps up');
     seatExhaust(m, up, 'lamps up');
     openPlateSeat(m, up, 'lamps up');
-    const upFaces = [];
-    for (const o of up.objects)
+    const upFaces = [], cut = opening ? opening.raised(up) : null;
+    if (cut) upFaces.push(...cut.closedF);
+    else for (const o of up.objects)
       if (!wheelSlot(o.name) && (!m.parts || m.parts.includes(o.name))) upFaces.push(...o.faces.filter(f => keepFace(m, f)));
     if (upFaces.length === 0) throw new Error(`${m.key}: no lamps-up body faces`);
     const mtl = m.key + '_lampsup';
@@ -1470,7 +1501,15 @@ illum 1
 map_Kd textures/${first}.png
 `);
     report.push(`${m.key.padEnd(14)} lamps-up body=${stats[mtl].faces}f (x${s.toFixed(4)}, the body's scale)`);
-    const nUp = writeCovers(coverFaces(m, up), '_covers_up', up);
+    const nUp = writeCovers(cut ? cut.allCov : coverFaces(m, up), '_covers_up', up);
+    if (cut) {
+      // the open body with the lamps up: what CarLights trades the open body for
+      const om = m.key + '_open_up';
+      stats[om] = writeObj(path.join(dir, om + '.obj'), up, [{ name: om, faces: cut.openF }], om);
+      fs.writeFileSync(path.join(dir, om + '.mtl'), `# PSX Racing car model\nnewmtl ${om}\nKa 1 1 1\nKd 1 1 1\nillum 1\nmap_Kd textures/${first}.png\n`);
+      writeCovers(cut.bodyCov, '_covers_open_up', up);
+      report.push(`${m.key.padEnd(14)} 5A lamps up: _open_up ${stats[om].faces}f, covers on Body ${cut.bodyCov.length}f, every panel the same in both states`);
+    }
     if (nCovers || nUp) coverReport.push(`${m.key.padEnd(17)} covers on the lamps-up body ${String(nUp).padStart(4)}f`);
   }
 

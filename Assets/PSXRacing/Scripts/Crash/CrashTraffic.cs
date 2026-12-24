@@ -173,7 +173,7 @@ namespace PSXRacing
             }
             if (lights != null) lights.SetLampOut(look.lampOut);
             CrashShape.DentsOf(null, incidents, float.PositiveInfinity, shell.half, dents);
-            CrashBody.Apply(body, CrashShape.ToBox(transform, centre, body.transform.localToWorldMatrix), dents, false, now);
+            CrashBody.Apply(body, CrashShape.ToBox(transform, centre, body.transform.localToWorldMatrix), dents, false, now, def);
         }
 
         /// <summary>The pool put the car away: the next driver's car is whole.</summary>
