@@ -14,7 +14,10 @@ namespace PSXRacing.EditorTools
     /// kept in memory until it is whole: a row a car and side (behind, the tail in a turn, the windscreen, the flank), a
     /// column a curve: OLD, then GS_CURVES. Beside it what a plain mirror would see: the car's own panorama.
     /// Then the PAINT the same way (LAB row "paintedge"): OLD, brightest channel of the lit paint, of the paint's colour.
-    /// Env: GS_JOBS (glass, panes, late, mirror, paint); per job, here for the glass (GP_ for the paint): GS_SCENES (a scene; scene@woods = the
+    /// And the SUN in the glass (LAB row "glasssun", job "sun", GU_): each car turned to where its rear window mirrors the sun,
+    /// OLD and the sizes of GU_COLS (core/reach/halo) at the picture's own pixels; then twelve frames of a turn, half a degree a
+    /// frame (30 degrees a second at 60 fps), and how much the sun's light on the pane jumps from one to the next.
+    /// Env: GS_JOBS (glass, panes, late, mirror, paint, sun); per job, here for the glass (GP_ for the paint): GS_SCENES (a scene; scene@woods = the
     /// place on its road with crowns over about half the sky; scene@half = where trees shade about half of the paint; UptownLoop@m3115 = that metre of the course, the city stood up round it), GS_SKIES hour:sky[:day] (sky "game" = the calendar day's own under Clear), GS_CARS key[:skin], GS_VIEWS
     /// (chase,turn,front,side), GS_COLS curve/rise/pivot or lit or sheet. Writes Screenshots/glasssky/*.png and the dots on the
     /// paint (CarDotsShots.Contrast) per column.
@@ -43,11 +46,12 @@ namespace PSXRacing.EditorTools
                     if (job == "mirror") { DoorMirrorShots.Edge(); continue; }   // the door mirrors' edges, their own folder
                     bool paint = job == "paint";
                     bool side = job == "panes", late = job == "late";   // glass: the rear window at noon; panes: side windows and windscreen; late: evening, overcast
-                    string k = paint ? "GP_" : side ? "GW_" : late ? "GL_" : "GS_";
-                    string[] cars = Env(k + "CARS", paint ? "charger_70,roadster_99,roadster_na_popup,civic_eg,gtr_99,gt_coupe_92,fastback_96,gt_hardtop_73" : "charger_70,fullsize_police,roadster_99,roadster_na_popup,gtr_99,rotary_coupe_87").Split(',');
+                    bool suns = job == "sun";
+                    string k = suns ? "GU_" : paint ? "GP_" : side ? "GW_" : late ? "GL_" : "GS_";
+                    string[] cars = Env(k + "CARS", suns ? "fullsize_police,roadster_99,lux_coupe_97" : paint ? "charger_70,roadster_99,roadster_na_popup,civic_eg,gtr_99,gt_coupe_92,fastback_96,gt_hardtop_73" : "charger_70,fullsize_police,roadster_99,roadster_na_popup,gtr_99,rotary_coupe_87").Split(',');
                     string[] views = Env(k + "VIEWS", side ? "side,front" : "chase,turn").Split(',');
-                    string[] cols = Env(k + "COLS", paint ? "lit,sheet" : "0.3/0.1/0.3,0/0/0.4").Split(',');
-                    string[] skies = Env(k + "SKIES", paint ? "NOON:clear,NOON:partly" : side ? "NOON:game:162" : late ? "SUNSET:partly:162,NOON:overcast:162" : "NOON:game:162,NOON:partly:162").Split(',');
+                    string[] cols = Env(k + "COLS", suns ? "0.3/1/0.1,0.5/1.5/0.15,1/2/0.2" : paint ? "lit,sheet" : "0.3/0.1/0.3,0/0/0.4").Split(',');
+                    string[] skies = Env(k + "SKIES", suns ? "NOON:game:162" : paint ? "NOON:clear,NOON:partly" : side ? "NOON:game:162" : late ? "SUNSET:partly:162,NOON:overcast:162" : "NOON:game:162,NOON:partly:162").Split(',');
                     log.AppendLine(job + ": cars " + string.Join(",", cars) + " | views " + string.Join(",", views) + " | columns OLD," + string.Join(",", cols));
                     foreach (var scene in Env(k + "SCENES", paint ? "BlueRidge,BlueRidge@woods,BlueRidge@half" : "UptownLoop@m3115").Split(','))
                         try { Place(job, scene, dir, cars, views, cols, skies, log); }
@@ -112,6 +116,7 @@ namespace PSXRacing.EditorTools
                 DynamicSky.PrimeClouds(sp.position + Vector3.up * 3f);
                 if (seek != "") { Seek(seek, sp, cam, output, log); seek = ""; DynamicSky.PrimeClouds(sp.position + Vector3.up * 3f); }
 
+                if (job == "sun") { SunInGlass(dir, place + "_" + p[0] + "_" + p[1], sp, cam, output, cars, curves, sun, log); continue; }
                 int TW = paint ? 640 : 480, TH = paint ? 360 : 270;
                 int cols = 1 + curves.Length, wide = cols + (shade ? 1 : 0), rows = cars.Length * views.Length, row = 0;
                 var sheet = new Texture2D(TW * wide, TH * rows, TextureFormat.RGB24, false);
@@ -319,6 +324,122 @@ namespace PSXRacing.EditorTools
         }
 
         /// <summary>The picture's middle two thirds, small, into the sheet.</summary>
+        /// <summary>Where the rear window mirrors the sun: the car turned with the chase camera behind it, OLD against no sun at all.</summary>
+        static void SunInGlass(string dir, string name, Transform sp, Camera cam, PSXCameraOutput output, string[] cars, string[] sizes, Light sun, StringBuilder log)
+        {
+            const int CX = 280, CY = 220, CW = 720, CH = 300;   // the window in a 1280 x 720 chase picture, from its lower left
+            Quaternion rest = sp.rotation;
+            var g = Object.FindFirstObjectByType<PSXGlobals>();
+            void Pose(Transform shell, float yaw)
+            {
+                sp.rotation = Quaternion.Euler(0f, yaw, 0f) * rest;
+                Vector3 c = sp.position, eye = c - sp.forward * 5.4f + Vector3.up * 2.15f;
+                cam.fieldOfView = 34f;
+                cam.transform.SetPositionAndRotation(eye, Quaternion.LookRotation(c + Vector3.up * 0.85f - eye));
+                if (g != null) { g.adapt = ExposureAdapt.SteadyFor(eye, shell, sun != null ? -sun.transform.forward : Vector3.up, g.night, null, TrackCatalog.At(TrackCatalog.IndexOf("UptownLoop")), g.dayFill); g.Apply(); }
+                SunShadows.RenderFor(cam);
+                CarReflections.CaptureNow(shell, cam);
+            }
+            Color32[] Draw(string size, bool shown, out Texture2D t)
+            {
+                GlassSun.On = size != "";
+                if (size != "") { var q = size.Split('/'); GlassSun.Core = F(q[0]); GlassSun.Reach = F(q[1]); GlassSun.Halo = F(q[2]); }
+                t = CarDotsShots.Render(cam, output, shown);
+                return t.GetPixels32();
+            }
+            // the sun's light in the window, in whole white pixels, and the count of clearly lit ones, against the same picture without it
+            Vector2 Lit(Color32[] a, Color32[] none, int w, int h)
+            {
+                float sum = 0f; int n = 0;
+                for (int y = CY * h / 720; y < (CY + CH) * h / 720; y++)
+                    for (int x = CX * w / 1280; x < (CX + CW) * w / 1280; x++)
+                    {
+                        Color32 p = a[y * w + x], q = none[y * w + x];
+                        float d = (0.2126f * (p.r - q.r) + 0.7152f * (p.g - q.g) + 0.0722f * (p.b - q.b)) / 255f;
+                        if (d > 0.02f) sum += d;
+                        if (d > 0.25f) n++;
+                    }
+                return new Vector2(sum, n);
+            }
+            var cols = new[] { "" }.Concat(sizes).ToArray();
+            GlassSky.On = true;
+            var sheet = new Texture2D(CW * cols.Length, CH * cars.Length, TextureFormat.RGB24, false);
+            int row = 0;
+            try
+            {
+                foreach (var key in cars)
+                {
+                    sp.rotation = rest;
+                    var def = CarModelLibrary.Load(key);
+                    var shell = def != null ? CarShell.Spawn(sp, def, 0, out _, solid: false) : null;
+                    if (shell == null) { log.AppendLine("no shell " + key); row++; continue; }
+                    PSXTexDecode.StampTree(shell.gameObject); CarMatMask.Apply(def); PaintGloss.WriteAll(shell, 1f);
+                    CarDotsShots.W = 320; CarDotsShots.H = 180;
+                    float best = 0f, most = -1f;
+                    for (int y = 0; y < 360; y += 10)
+                    {
+                        Pose(shell, y);
+                        var none = Draw("0/0.1/0", false, out var t0); Object.DestroyImmediate(t0);
+                        var old = Draw("", false, out var t1); Object.DestroyImmediate(t1);
+                        float n = Lit(old, none, 320, 180).y;
+                        if (n > most) { most = n; best = y; }
+                    }
+                    CarDotsShots.W = 1280; CarDotsShots.H = 720;
+                    Pose(shell, best);
+                    string line = $"  {key}: turned {best:0}, OLD lights {most * 16f:0} px";
+                    var bare = Draw("0/0.1/0", true, out var t2); Object.DestroyImmediate(t2);
+                    for (int k = 0; k < cols.Length; k++)
+                    {
+                        var px = Draw(cols[k], true, out var t);
+                        var l = Lit(px, bare, 1280, 720);
+                        line += $" | {(k == 0 ? "OLD" : cols[k])}: {l.y:0} px lit, light {l.x:0}";
+                        sheet.SetPixels(k * CW, (cars.Length - 1 - row) * CH, CW, CH, t.GetPixels(CX, CY, CW, CH));
+                        Object.DestroyImmediate(t);
+                    }
+                    log.AppendLine(line);
+                    // twelve frames of a turn
+                    const int N = 12;
+                    var strip = new Texture2D(CW * 2, CH * N, TextureFormat.RGB24, false);
+                    var series = new Vector2[2, N];
+                    string mid = sizes[Mathf.Min(1, sizes.Length - 1)];
+                    for (int n = 0; n < N; n++)
+                    {
+                        Pose(shell, best + (n - N / 2) * 0.5f);
+                        bare = Draw("0/0.1/0", true, out var tb); Object.DestroyImmediate(tb);
+                        for (int k = 0; k < 2; k++)
+                        {
+                            var px = Draw(k == 0 ? "" : mid, true, out var t);
+                            series[k, n] = Lit(px, bare, 1280, 720);
+                            strip.SetPixels(k * CW, (N - 1 - n) * CH, CW, CH, t.GetPixels(CX, CY, CW, CH));
+                            Object.DestroyImmediate(t);
+                        }
+                    }
+                    for (int k = 0; k < 2; k++)
+                    {
+                        float mean = 0f, jump = 0f; string all = "";
+                        for (int n = 0; n < N; n++) { mean += series[k, n].x / N; all += $" {series[k, n].x:0.0}"; }
+                        for (int n = 1; n < N - 1; n++) jump = Mathf.Max(jump, Mathf.Abs(series[k, n].x - 0.5f * (series[k, n - 1].x + series[k, n + 1].x)));
+                        log.AppendLine($"    turn {(k == 0 ? "OLD" : mid)}: light{all} | mean {mean:0.0}, worst jump off its neighbours {jump:0.0} ({100f * jump / Mathf.Max(mean, 0.01f):0}%)");
+                    }
+                    strip.Apply();
+                    File.WriteAllBytes(Path.Combine(dir, "sun_turn_" + key + ".png"), strip.EncodeToPNG());
+                    Object.DestroyImmediate(strip);
+                    Object.DestroyImmediate(shell.gameObject);
+                    row++;
+                }
+            }
+            finally
+            {
+                GlassSun.On = false; GlassSun.Core = 0.5f; GlassSun.Reach = 1.5f; GlassSun.Halo = 0.15f; GlassSky.On = false;
+                CarDotsShots.W = 1280; CarDotsShots.H = 720; sp.rotation = rest;
+            }
+            sheet.Apply();
+            File.WriteAllBytes(Path.Combine(dir, "sun_" + name.Replace('@', '_') + ".png"), sheet.EncodeToPNG());
+            Object.DestroyImmediate(sheet);
+            File.WriteAllText(Path.Combine(dir, "glasssky.txt"), log.ToString());
+            Debug.Log("[GlassSky] sheet sun " + name);
+        }
+
         static void Tile(Texture2D t, Texture2D sheet, int x, int y, int w, int h)
         {
             var rt = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB);

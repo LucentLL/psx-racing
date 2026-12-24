@@ -503,6 +503,11 @@ Shader "PSX/CarPaint"
             // THE SUN IN THE PAINT: a glint in the lacquer, a sheen in the flake.
             #define SUN_GLINT          0.70   // the sun's mirror image...
             #define SUN_GLINT_POW      160.0  // ...about six degrees across (doubled on glass)
+            #define GSUN_CORE          8.0    // (glasssun) the core on glass, x the sun's light: white to its edge...
+            #define GSUN_FOOT          0.9    // ...and no smaller than this many of the pixel's own steps on the mirror
+            #define GSUN_LOD           3.0    // the panorama is asked at the sun over about 3 degrees...
+            #define GSUN_SEEN_LO       0.55   // ...under this it is behind a cloud or a tree: nothing
+            #define GSUN_SEEN_HI       0.92   // ...from here on it stands free
             #define FLAKE_SHEEN        0.10   // the broad metallic lobe, in the paint's own colour
             #define FLAKE_POW          14.0
             #define DULL_REFLECT       0.10   // a wheel's reflection, as a fraction
@@ -768,6 +773,7 @@ Shader "PSX/CarPaint"
             /// _PSXExposure x _PSXAdapt. At 0 this is the old lookup bit for bit.
             float4 _PSXPaintWorld;
             float4 _PSXPaintEdge;  // PaintEdge.cs: x on, y 0 the lit paint, 1 its own colour
+            float4 _PSXGlassSun;   // GlassSun.cs: x on, y the core's radius, z the halo's reach (radians), w its middle
             float4 _PSXGlassSky;   // GlassSky.cs: x on, y the curve, z the share of the white's lift, w the gain at luminance 1
 
             float3 SkyIn(float3 R, float lod)
@@ -1174,6 +1180,25 @@ Shader "PSX/CarPaint"
                 float3 H = normalize(L + V);
                 float ndh = saturate(dot(N, H));
                 float glint = pow(ndh, SUN_GLINT_POW * (1.0 + glass)) * SUN_GLINT * (1.0 + glass * 0.8) * hdRoughK;
+                // (glasssun-1224, LAB row "glasssun") THE SUN IN THE GLASS by day: that power is 15 degrees of mirror wide, a
+                // fifth of a rear window. A small core where the panorama has the sun (Renv, the ray it is read with: one
+                // sun, not two) and a faint halo close round it (GlassSun.cs).
+                if (_PSXGlassSun.x > 0.5)
+                {
+                    float gsFoot = 0.5 * length(fwidth(Renv));
+                    float gsW = glass * dayW;
+                    if (gsW > 0.004)
+                    {
+                        float3 gsD = Renv - L;
+                        float gsA = dot(gsD, gsD);   // (the angle squared, near the sun)
+                        float gsS = _PSXGlassSun.y * _PSXGlassSun.y * 0.2025 + gsFoot * gsFoot * (GSUN_FOOT * GSUN_FOOT);
+                        float gsQ = 1.0 + gsA / (_PSXGlassSun.z * _PSXGlassSun.z);
+                        float gsun = (_PSXGlassSun.y > 0.0 ? GSUN_CORE : 0.0) * exp(-0.5 * gsA / gsS) + _PSXGlassSun.w / (gsQ * sqrt(gsQ));
+                        if (_PSXEnvOn > 0.5)
+                            gsun *= smoothstep(GSUN_SEEN_LO, GSUN_SEEN_HI, dot(PSXEnvIn(L, GSUN_LOD), float3(0.2126, 0.7152, 0.0722)));
+                        glint = lerp(glint, gsun * hdRoughK, gsW);
+                    }
+                }
                 float sheen = pow(ndh, FLAKE_POW) * FLAKE_SHEEN * (1.0 - glass) * step(0.0001, ndl);
                 float dullSpec = lerp(1.0, DULL_SPEC, dull);
                 float3 hi = _PSXLightColor.rgb * ((glint + sheen * body) * dullSpec * sunVis);
