@@ -103,8 +103,11 @@ namespace PSXRacing
         /// as light as it should be (64 against 155). PSX/Lit has no marking pass, so the plate is drawn at this queue instead - first
         /// of the transparents, just AFTER the occlusion was laid over the frame. Same pixels, same depth test and write, no pass and
         /// no draw more. -1 = the shader's own queue (row OLD, or no occlusion on this machine).
+        /// (12-24) WHOEVER DRAWS "the solid parts of a car" by queue has to reach up to <see cref="PlateAt"/>: SPEED BLUR's car
+        /// mask stopped at 2500, so the plate counted as road and was smeared (SpeedBlurFeature.CarMaskQueues).
         /// </summary>
-        public static int PlateQueue => plate && On && PlatformProfile.PCAO ? 2510 : -1;
+        public static int PlateQueue => plate && On && PlatformProfile.PCAO ? PlateAt : -1;
+        public const int PlateAt = 2510;
         /// <summary>The row's switch. PSX_PLATEDOTS=0 = OLD.</summary>
         public static bool Plate { get => plate; set { if (plate == value) return; plate = value; PlateLamps.Requeue(); } }
         static bool plate = System.Environment.GetEnvironmentVariable("PSX_PLATEDOTS") != "0";
